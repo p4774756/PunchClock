@@ -36,6 +36,32 @@ const KEY_MAP = {
   ShiftRight: 'select'
 };
 
+/**
+ * 各種事件的音效：一串短音符（at 起點秒、dur 長度秒、gain 音量），純資料方便單測。
+ * 方波帶一點復古掌機味；音量夠大才聽得到（舊版 0.04、30ms 正弦波幾乎無聲）。
+ */
+export function pocketSoundPlan(kind) {
+  const sq = (freq, at, dur, gain) => ({ type: 'square', freq, at, dur, gain: gain == null ? 0.09 : gain });
+  switch (kind) {
+    case 'bet':
+      return [sq(880, 0, 0.05)];
+    case 'tick':
+      return [sq(330, 0, 0.035, 0.07)];
+    case 'start':
+      return [sq(392, 0, 0.07), sq(523, 0.07, 0.09)];
+    case 'win':
+      return [sq(523, 0, 0.09), sq(659, 0.09, 0.09), sq(784, 0.18, 0.09), sq(1047, 0.27, 0.22, 0.1)];
+    case 'lose':
+      return [{ type: 'triangle', freq: 220, at: 0, dur: 0.12, gain: 0.16 }, { type: 'triangle', freq: 165, at: 0.12, dur: 0.2, gain: 0.16 }];
+    case 'refill':
+      return [sq(660, 0, 0.08), sq(880, 0.08, 0.14)];
+    case 'on':
+      return [sq(784, 0, 0.06), sq(988, 0.06, 0.08)];
+    default:
+      return [sq(440, 0, 0.05)];
+  }
+}
+
 export function pocketButtonFromKeyboard(ev) {
   if (!ev || ev.code == null) return '';
   return KEY_MAP[ev.code] || '';
@@ -87,6 +113,7 @@ export function wireGameBoyModal(opts) {
   let lastFocus = null;
   let chips = 0;
   let soundOn = false;
+  let audioCtx = null;
   let pressedKeys = {};
   let animFrame = 0;
   let animTimer = 0;
@@ -154,23 +181,57 @@ export function wireGameBoyModal(opts) {
     if (btn) btn.classList.toggle('is-pressed', !!on);
   }
 
+  /** 共用一個 AudioContext：在按鍵手勢內建立／resume，之後旋轉格子（rAF）才不會被瀏覽器靜音。 */
+  function ensureAudio() {
+    try {
+      if (!audioCtx) {
+        const Ctx = win.AudioContext || win.webkitAudioContext;
+        if (!Ctx) return null;
+        audioCtx = new Ctx();
+      }
+      if (audioCtx.state === 'suspended' && typeof audioCtx.resume === 'function') {
+        const r = audioCtx.resume();
+        if (r && typeof r.catch === 'function') r.catch(() => {});
+      }
+      return audioCtx;
+    } catch (_e) {
+      return null;
+    }
+  }
+
+  function releaseAudio() {
+    const ac = audioCtx;
+    audioCtx = null;
+    if (ac && typeof ac.close === 'function') {
+      try {
+        const r = ac.close();
+        if (r && typeof r.catch === 'function') r.catch(() => {});
+      } catch (_e) {
+        /* noop */
+      }
+    }
+  }
+
   function maybeBeep(kind) {
     if (!soundOn) return;
+    const ac = ensureAudio();
+    if (!ac) return;
     try {
-      const Ctx = win.AudioContext || win.webkitAudioContext;
-      if (!Ctx) return;
-      const ac = new Ctx();
-      const osc = ac.createOscillator();
-      const gain = ac.createGain();
-      const freq = kind === 'win' ? 620 : kind === 'spin' ? 280 : 440;
-      osc.frequency.value = freq;
-      gain.gain.value = 0.04;
-      osc.connect(gain);
-      gain.connect(ac.destination);
-      const dur = kind === 'spin' ? 0.03 : 0.05;
-      osc.start();
-      osc.stop(ac.currentTime + dur);
-      osc.onended = () => ac.close();
+      const t0 = ac.currentTime + 0.01;
+      pocketSoundPlan(kind).forEach((n) => {
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = n.type;
+        osc.frequency.setValueAtTime(n.freq, t0 + n.at);
+        const t1 = t0 + n.at;
+        gain.gain.setValueAtTime(0.0001, t1);
+        gain.gain.linearRampToValueAtTime(n.gain, t1 + 0.006);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t1 + n.dur);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(t1);
+        osc.stop(t1 + n.dur + 0.02);
+      });
     } catch (_e) {
       /* noop */
     }
@@ -193,13 +254,13 @@ export function wireGameBoyModal(opts) {
     mary = out.state;
     if (out.settled) {
       stopSpinLoop();
-      maybeBeep(mary.pendingWin > 0 ? 'win' : 'spin');
+      maybeBeep(mary.pendingWin > 0 ? 'win' : 'lose');
       paintChipReadout();
       paintLcd();
       return;
     }
     if (out.again) {
-      maybeBeep('spin');
+      maybeBeep('tick');
     }
     paintLcd();
     spinRaf = win.requestAnimationFrame(spinLoop);
@@ -212,7 +273,7 @@ export function wireGameBoyModal(opts) {
     mary = out.state;
     saveChips();
     paintChipReadout();
-    maybeBeep('spin');
+    maybeBeep('start');
     stopSpinLoop();
     spinRaf = win.requestAnimationFrame(spinLoop);
     paintLcd();
@@ -237,7 +298,7 @@ export function wireGameBoyModal(opts) {
         chips = next;
         saveChips();
         paintChipReadout();
-        maybeBeep('spin');
+        maybeBeep('refill');
       }
     } else {
       const out = maryApplyBetButton(mary, mary.credit, key);
@@ -247,8 +308,7 @@ export function wireGameBoyModal(opts) {
         saveChips();
         paintChipReadout();
       }
-      if (key === 'a' && mary.phase === MARY_PHASE.BET) maybeBeep('spin');
-      else maybeBeep('spin');
+      maybeBeep('bet');
     }
 
     win.clearTimeout(animTimer);
@@ -285,6 +345,7 @@ export function wireGameBoyModal(opts) {
       if (focusTarget && focusTarget.focus) focusTarget.focus({ preventScroll: true });
     } else {
       stopSpinLoop();
+      releaseAudio();
       if (mary.phase === MARY_PHASE.WIN && mary.pendingWin > 0) {
         const collected = maryCollectWin(mary, mary.credit);
         mary = collected.state;
@@ -314,6 +375,7 @@ export function wireGameBoyModal(opts) {
     saveChips();
     paintChipReadout();
     paintLcd();
+    maybeBeep('refill');
   }
 
   function onSoundClick(ev) {
@@ -321,6 +383,12 @@ export function wireGameBoyModal(opts) {
     soundOn = !soundOn;
     writePocketSoundEnabled(win.localStorage, soundKey, soundOn);
     paintSoundBtn();
+    if (soundOn) {
+      ensureAudio();
+      maybeBeep('on');
+    } else {
+      releaseAudio();
+    }
   }
 
   board.querySelectorAll('[data-pocket-btn]').forEach((btn) => {
