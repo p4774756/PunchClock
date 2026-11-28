@@ -1,0 +1,396 @@
+import * as THREE from './vendor/three.module.min.js';
+import { privateTeamPinchZoomFactor, privateTeamDragExceedsThreshold, privateTeamYawFromDragDelta, privateTeamYawDragVelocityRadPerMs, privateTeamPitchDragVelocityRadPerMs, privateTeamPitchFromDragDelta } from './private-team-scene-controls.js';
+import { privateTeamWindowCyclePreviewMode } from './private-team-scene-window.js';
+import { nextLeftPosterIndex, formatLeftPosterIndexForStorage, PRIVATE_TEAM_LEFT_POSTER_IDX_KEY } from './private-team-scene-room.js';
+
+/** 由 private-team-scene.js 拆出（OKI-232）：不改行為，只搬位置。 */
+export function buildPointerInput(ctx) {
+  const {
+    applyCameraView,
+    applyWindowScenePeriod,
+    applyZoom,
+    bubble,
+    camera,
+    canvas,
+    clickables,
+    dismissPanHint,
+    ensurePosterTexture,
+    monitors,
+    officeMusic,
+    opts,
+    playSecretaryWave,
+    posterMat,
+    resolveVistaPeriod,
+    sceneState,
+    sceneViewportSize,
+    showWindowVistaToast,
+    vinylTurntable,
+    win,
+    windowSillHandheld
+  } = ctx;
+
+  const raycaster = new THREE.Raycaster();
+  raycaster.params.Line.threshold = 0.08;
+  raycaster.params.Points.threshold = 0.08;
+  const pointer = new THREE.Vector2();
+  const onActivate = typeof (opts && opts.onActivate) === 'function' ? opts.onActivate : null;
+  sceneState.sceneInputEnabled = true;
+  sceneState.monitorHovered = false;
+  sceneState.monitorHighlightUntil = 0;
+  let handheldHovered = false;
+  let handheldHighlightUntil = 0;
+  let leftPosterHovered = false;
+  let leftPosterHighlightUntil = 0;
+
+  function applyLeftPosterHighlight(hovered, tapMs) {
+    leftPosterHovered = !!hovered;
+    if (tapMs) leftPosterHighlightUntil = tapMs;
+    if (!posterMat || !posterMat.emissive) return;
+    const on = leftPosterHovered || performance.now() < leftPosterHighlightUntil;
+    posterMat.emissive.setHex(on ? 0x6a5040 : 0x120c08);
+    posterMat.emissiveIntensity = on ? 0.22 : 0.07;
+  }
+
+  function applyHandheldHighlight(hovered, tapMs) {
+    handheldHovered = !!hovered;
+    if (tapMs) handheldHighlightUntil = tapMs;
+    const body = windowSillHandheld.body;
+    const mat = body && body.material;
+    if (!mat || !mat.emissive) return;
+    const on = handheldHovered || performance.now() < handheldHighlightUntil;
+    mat.emissive.setHex(on ? 0x4a8a48 : 0x000000);
+    mat.emissiveIntensity = on ? 0.35 : 0;
+  }
+
+  function applyMonitorHighlight(hovered, tapMs) {
+    sceneState.monitorHovered = !!hovered;
+    if (tapMs) sceneState.monitorHighlightUntil = tapMs;
+  }
+
+  function monitorHighlightActive(now) {
+    return sceneState.monitorHovered || now < sceneState.monitorHighlightUntil;
+  }
+
+  function setMonitorPanelHighlight(on) {
+    for (let mi = 0; mi < monitors.length; mi++) {
+      const panel = monitors[mi].panel;
+      const edge = monitors[mi].edge;
+      if (panel && panel.material) {
+        panel.material.opacity = on ? 0.98 : 0.9;
+      }
+      if (edge && edge.material) {
+        edge.material.opacity = on ? 0.66 : 0.38;
+      }
+    }
+  }
+
+  function setMonitorHud(data) {
+    if (!data || typeof data !== 'object') return;
+    for (let mi = 0; mi < monitors.length; mi++) {
+      monitors[mi].painter.setHudData(data);
+    }
+  }
+
+  function pickRoleFromObject(obj) {
+    let cur = obj;
+    while (cur) {
+      const role = cur.userData && cur.userData.pickRole;
+      if (role) return role;
+      cur = cur.parent;
+    }
+    return null;
+  }
+
+  /** 多重重疊時優先回傳掌機，避免窗台區被對話泡泡等較近 pick 搶走。 */
+  function pickRoleFromHits(hits) {
+    let fallback = null;
+    for (let i = 0; i < hits.length; i++) {
+      const role = pickRoleFromObject(hits[i].object);
+      if (!role) continue;
+      if (role === 'handheld') return 'handheld';
+      if (!fallback) fallback = role;
+    }
+    return fallback;
+  }
+
+  const activePointers = new Map();
+  let pinchActive = false;
+  let pinchStartDist = 0;
+  let pinchStartZoom = 1;
+  let orbitPointerId = null;
+  let orbitStartX = 0;
+  let orbitStartY = 0;
+  let orbitStartYaw = 0;
+  let orbitStartPitch = 0;
+  let orbitDragged = false;
+  let orbitPendingRole = null;
+  let orbitLastMoveMs = 0;
+  let orbitLastClientX = 0;
+  let orbitLastClientY = 0;
+
+  function pointerDistance() {
+    const pts = [...activePointers.values()];
+    if (pts.length < 2) return 0;
+    const dx = pts[0].x - pts[1].x;
+    const dy = pts[0].y - pts[1].y;
+    return Math.hypot(dx, dy);
+  }
+
+  function pickTarget(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    camera.updateMatrixWorld(true);
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(clickables, true);
+    if (!hits.length) return null;
+    return pickRoleFromHits(hits);
+  }
+
+  const projectWorld = new THREE.Vector3();
+  function projectPickRoleToClient(role) {
+    let obj = null;
+    if (role === 'handheld') obj = windowSillHandheld && windowSillHandheld.group;
+    else if (role === 'secretary') obj = bubble;
+    else if (role === 'vinyl') obj = vinylTurntable;
+    if (!obj) return null;
+    camera.updateMatrixWorld(true);
+    obj.updateWorldMatrix(true, false);
+    obj.getWorldPosition(projectWorld);
+    projectWorld.project(camera);
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    const visible =
+      Math.abs(projectWorld.x) <= 1 &&
+      Math.abs(projectWorld.y) <= 1 &&
+      projectWorld.z >= -1 &&
+      projectWorld.z <= 1;
+    return {
+      x: rect.left + ((projectWorld.x + 1) / 2) * rect.width,
+      y: rect.top + ((1 - projectWorld.y) / 2) * rect.height,
+      ndcX: projectWorld.x,
+      ndcY: projectWorld.y,
+      visible
+    };
+  }
+
+  function resetOrbitGesture() {
+    orbitPointerId = null;
+    orbitPendingRole = null;
+    orbitDragged = false;
+  }
+
+  function activatePickRole(target) {
+    if (!target) return;
+    if (target === 'windowVista') {
+      sceneState.windowPreviewMode = privateTeamWindowCyclePreviewMode(sceneState.windowPreviewMode);
+      showWindowVistaToast(sceneState.windowPreviewMode);
+      applyWindowScenePeriod(resolveVistaPeriod());
+      return;
+    }
+    if (target === 'leftPoster') {
+      sceneState.leftPosterIndex = nextLeftPosterIndex(sceneState.leftPosterIndex);
+      const posterTex = ensurePosterTexture(sceneState.leftPosterIndex);
+      if (posterTex) posterMat.map = posterTex;
+      try {
+        if (win.localStorage) {
+          win.localStorage.setItem(
+            PRIVATE_TEAM_LEFT_POSTER_IDX_KEY,
+            formatLeftPosterIndexForStorage(sceneState.leftPosterIndex)
+          );
+        }
+      } catch (_e) { /* noop */ }
+      applyLeftPosterHighlight(true, performance.now() + 260);
+      return;
+    }
+    if (target === 'vinyl') {
+      // 唱片機只切換音樂，不要打開狀態卡。
+      officeMusic.toggle();
+      return;
+    }
+    if (target === 'secretary') playSecretaryWave();
+    if (target === 'monitor') applyMonitorHighlight(true, performance.now() + 240);
+    if (target === 'handheld') applyHandheldHighlight(true, performance.now() + 280);
+    if (onActivate) onActivate(target);
+  }
+
+  function handlePointerDown(ev) {
+    if (!sceneState.sceneInputEnabled) return;
+    activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (activePointers.size >= 2) {
+      pinchActive = true;
+      pinchStartDist = pointerDistance();
+      pinchStartZoom = sceneState.zoomFactor;
+      resetOrbitGesture();
+      ev.preventDefault();
+      return;
+    }
+    if (pinchActive) return;
+    orbitPointerId = ev.pointerId;
+    orbitStartX = ev.clientX;
+    orbitStartY = ev.clientY;
+    orbitStartYaw = sceneState.yawRadians;
+    orbitStartPitch = sceneState.pitchRadians;
+    orbitDragged = false;
+    orbitPendingRole = pickTarget(ev.clientX, ev.clientY);
+    orbitLastMoveMs = performance.now();
+    orbitLastClientX = ev.clientX;
+    orbitLastClientY = ev.clientY;
+    sceneState.yawMomentumVel = 0;
+    sceneState.pitchMomentumVel = 0;
+    if (orbitPendingRole) {
+      ev.preventDefault();
+    }
+  }
+
+  function handlePointerMove(ev) {
+    if (!activePointers.has(ev.pointerId)) return;
+    activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (pinchActive && activePointers.size >= 2 && pinchStartDist > 0) {
+      const dist = pointerDistance();
+      applyZoom(privateTeamPinchZoomFactor(pinchStartZoom, pinchStartDist, dist), true);
+      ev.preventDefault();
+      return;
+    }
+    if (
+      !pinchActive &&
+      sceneState.sceneInputEnabled &&
+      orbitPointerId === ev.pointerId &&
+      activePointers.size === 1
+    ) {
+      const dx = ev.clientX - orbitStartX;
+      const dy = ev.clientY - orbitStartY;
+      if (!orbitDragged && privateTeamDragExceedsThreshold(dx, dy)) {
+        orbitDragged = true;
+        sceneState.userAdjustedOrbit = true;
+        try {
+          canvas.setPointerCapture(ev.pointerId);
+        } catch (_e) { /* noop */ }
+      }
+      if (orbitDragged) {
+        const rect = canvas.getBoundingClientRect();
+        const vp = sceneViewportSize();
+        const now = performance.now();
+        orbitLastClientX = ev.clientX;
+        orbitLastClientY = ev.clientY;
+        orbitLastMoveMs = now;
+        const canvasH = vp.h || rect.height;
+        sceneState.yawRadians = privateTeamYawFromDragDelta(
+          dx,
+          rect.width,
+          orbitStartYaw,
+          canvasH
+        );
+        sceneState.pitchRadians = privateTeamPitchFromDragDelta(dy, canvasH, orbitStartPitch);
+        applyCameraView();
+        ev.preventDefault();
+        canvas.style.cursor = 'grabbing';
+        return;
+      }
+    }
+    if (!pinchActive && sceneState.sceneInputEnabled && !orbitDragged) {
+      updatePointerHover(ev.clientX, ev.clientY);
+    }
+  }
+
+  function updatePointerHover(clientX, clientY) {
+    if (!sceneState.sceneInputEnabled || pinchActive || orbitDragged) {
+      if (!sceneState.sceneInputEnabled) {
+        canvas.style.cursor = '';
+        applyMonitorHighlight(false);
+        applyHandheldHighlight(false);
+        applyLeftPosterHighlight(false);
+        setMonitorPanelHighlight(false);
+      }
+      return;
+    }
+    const hover = pickTarget(clientX, clientY);
+    canvas.style.cursor = hover ? 'pointer' : '';
+    const mon = hover === 'monitor';
+    const hand = hover === 'handheld';
+    const poster = hover === 'leftPoster';
+    applyMonitorHighlight(mon);
+    applyHandheldHighlight(hand);
+    applyLeftPosterHighlight(poster);
+    if (hand && !mon) {
+      canvas.style.cursor = 'pointer';
+    }
+    setMonitorPanelHighlight(mon || monitorHighlightActive(performance.now()));
+  }
+
+  function handleHoverMove(ev) {
+    if (orbitDragged || pinchActive) return;
+    updatePointerHover(ev.clientX, ev.clientY);
+  }
+
+  function handlePointerLeave() {
+    if (orbitDragged || pinchActive) return;
+    canvas.style.cursor = '';
+    applyMonitorHighlight(false);
+    applyLeftPosterHighlight(false);
+    setMonitorPanelHighlight(monitorHighlightActive(performance.now()));
+  }
+
+  function clearPointer(ev) {
+    activePointers.delete(ev.pointerId);
+    if (activePointers.size < 2) {
+      pinchActive = false;
+      pinchStartDist = 0;
+    }
+  }
+
+  function handlePointerUp(ev) {
+    if (ev.pointerId === orbitPointerId) {
+      if (!orbitDragged && orbitPendingRole) {
+        activatePickRole(orbitPendingRole);
+      } else if (orbitDragged) {
+        dismissPanHint(true);
+        if (!sceneState.reducedMotion) {
+          const vp = sceneViewportSize();
+          const rect = canvas.getBoundingClientRect();
+          const dt = Math.max(performance.now() - orbitLastMoveMs, 16);
+          const canvasH = vp.h || rect.height;
+          const recentDx = ev.clientX - orbitLastClientX;
+          const recentDy = ev.clientY - orbitLastClientY;
+          sceneState.yawMomentumVel = privateTeamYawDragVelocityRadPerMs(
+            recentDx,
+            dt,
+            rect.width,
+            canvasH
+          );
+          sceneState.pitchMomentumVel = privateTeamPitchDragVelocityRadPerMs(recentDy, dt, canvasH);
+        }
+      }
+      resetOrbitGesture();
+      canvas.style.cursor = '';
+      try {
+        if (canvas.hasPointerCapture(ev.pointerId)) {
+          canvas.releasePointerCapture(ev.pointerId);
+        }
+      } catch (_e) { /* noop */ }
+    }
+    clearPointer(ev);
+  }
+
+  function onWheel(ev) {
+    if (!sceneState.sceneInputEnabled) return;
+    ev.preventDefault();
+    const delta = ev.deltaY;
+    const step = delta > 0 ? 0.045 : -0.045;
+    applyZoom(sceneState.zoomFactor * (1 + step), true);
+  }
+
+  return {
+    handleHoverMove,
+    handlePointerDown,
+    handlePointerLeave,
+    handlePointerMove,
+    handlePointerUp,
+    monitorHighlightActive,
+    onWheel,
+    projectPickRoleToClient,
+    setMonitorHud,
+    setMonitorPanelHighlight
+  };
+}

@@ -22,7 +22,11 @@ const SCENE_BUNDLE_FILES = [
   'private-team-scene-build-lounge-props.js',
   'private-team-scene-build-moonlight.js',
   'private-team-scene-build-poster.js',
-  'private-team-scene-build-desk.js'
+  'private-team-scene-build-desk.js',
+  'private-team-scene-build-secretary.js',
+  'private-team-scene-build-input.js',
+  'private-team-scene-build-window-period.js',
+  'private-team-scene-build-tick.js'
 ];
 
 /** 拆檔後單元測試仍可 grep 完整場景原始碼（與舊版讀單檔行為等價）。 */
