@@ -106,8 +106,8 @@ test('場景：點唱片機只切換音樂，不開狀態卡；頁面隱藏時�
   const src = readPrivateTeamSceneBundle();
   assert.match(src, /userData\.pickRole = 'vinyl'/);
   assert.match(src, /if \(target === 'vinyl'\) \{[\s\S]{0,160}officeMusic\.toggle\(\);\s*return;/);
-  assert.match(src, /if \(pageHidden\) officeMusic\.stop\(\)/);
-  assert.match(src, /vinylTurntable\]/);
+  assert.match(src, /if \(sceneState\.pageHidden\) officeMusic\.stop\(\)/);
+  assert.match(src, /vinylTurntable[\])]/);
   assert.match(src, /toggleMusic\(\)/);
 });
 

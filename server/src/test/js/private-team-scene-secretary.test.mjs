@@ -139,16 +139,16 @@ test('慶祝小跳高點時間軸與 jumpOffset、換貼圖保留 Y', () => {
   assert.equal(secretaryCelebrateStateAt(1699).kind, 'frame');
   assert.equal(secretaryCelebrateJumpOffsetAt(1699), 0);
   const src = sceneSrc;
-  assert.match(src, /dancePlayback\.jumpOffset != null/);
+  assert.match(src, /sceneState\.dancePlayback\.jumpOffset != null/);
   const retexture = src.slice(
     src.indexOf('function retextureSecretarySprite'),
     src.indexOf('function disposeUnusedSpriteTexture')
   );
-  assert.match(retexture, /if \(dancePlayback\)/);
+  assert.match(retexture, /if \(sceneState\.dancePlayback\)/);
   assert.match(retexture, /secretarySprite\.position\.x = 0/);
   assert.match(retexture, /secretarySprite\.position\.z = 0/);
   const danceBranch = retexture.slice(
-    retexture.indexOf('if (dancePlayback)'),
+    retexture.indexOf('if (sceneState.dancePlayback)'),
     retexture.indexOf('} else {')
   );
   assert.doesNotMatch(danceBranch, /position\.y/);
