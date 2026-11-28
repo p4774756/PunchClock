@@ -211,7 +211,9 @@ test('首頁進入口走版本化 JS 根路徑，相對模組才能一起換 URL
   assert.match(html, /src="\{\{SERVER_JS_BASE\}\}\/office-page\.js"/);
   assert.match(html, /src="\{\{SERVER_JS_BASE\}\}\/device-fold\.js"/);
   assert.doesNotMatch(html, /src="\/js\/office-page\.js\?v=/);
-  const scene = readFileSync(join(publicRoot, 'js/private-team-scene.js'), 'utf8');
+  const scene =
+    readFileSync(join(publicRoot, 'js/private-team-scene.js'), 'utf8') +
+    readFileSync(join(publicRoot, 'js/private-team-scene-build-secretary.js'), 'utf8');
   assert.match(scene, /secretaryEquivalentSpriteUrl\(next, 'default'\)/);
   assert.match(scene, /\[px, py, pz, scale\]\.every\(Number\.isFinite\)/);
 });

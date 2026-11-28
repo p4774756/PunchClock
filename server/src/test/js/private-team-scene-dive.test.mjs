@@ -88,13 +88,15 @@ test('減少動態：只留浮在水面的靜態停留，沒有拋物線', () =>
 
 test('場景接上跳水：按鈕、API、不用 emoji、不動 onBeforeCompile 為 null', () => {
   const page = readFileSync(join(publicRoot, 'js/private-team-page.js'), 'utf8');
-  const scene = readFileSync(join(publicRoot, 'js/private-team-scene.js'), 'utf8');
+  const scene =
+    readFileSync(join(publicRoot, 'js/private-team-scene.js'), 'utf8') +
+    readFileSync(join(publicRoot, 'js/private-team-scene-build-secretary.js'), 'utf8');
   const fx = readFileSync(join(publicRoot, 'js/private-team-scene-dive-fx.js'), 'utf8');
   assert.match(page, /data-pt-dive-btn/);
   assert.match(page, /data-pt-dive-label>跳水<\/span>/);
   assert.match(page, /scene\.playSecretaryDive\(/);
   assert.match(scene, /playSecretaryDive/);
-  assert.match(scene, /refreshSecretaryDisplay\(\) \{\s*if \(dancePlayback \|\| divePlayback\) return;/);
+  assert.match(scene, /refreshSecretaryDisplay\(\) \{\s*if \(sceneState\.dancePlayback \|\| sceneState\.divePlayback\) return;/);
   assert.doesNotMatch(scene + fx, /onBeforeCompile\s*=\s*null/);
   assert.doesNotMatch(page + scene + fx, /[\u{1F300}-\u{1FAFF}]/u);
 });

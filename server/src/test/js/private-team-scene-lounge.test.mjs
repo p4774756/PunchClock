@@ -85,7 +85,7 @@ test('休憩區家具名稱與秘書沙發錨點', async () => {
 
 test('場景在沙發姿勢依服裝套用相對偏移，且不寫死沙發錨點', () => {
   const src = sceneSrc;
-  assert.match(src, /secretarySofaPlacementForOutfit\(secretaryOutfitId\)/);
+  assert.match(src, /secretarySofaPlacementForOutfit\(sceneState\.secretaryOutfitId\)/);
   assert.match(src, /secretaryRoot\.scale\.set\(sc, sc, sc\)/);
   assert.match(src, /\[px, py, pz, scale\]\.every\(Number\.isFinite\)/);
   assert.match(src, /secretaryRoot\.scale\.set\(SECRETARY_TUB_SCALE, SECRETARY_TUB_SCALE, SECRETARY_TUB_SCALE\)/);
