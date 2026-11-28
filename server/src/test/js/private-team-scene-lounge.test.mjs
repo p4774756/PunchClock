@@ -39,7 +39,9 @@ test('休憩區家具名稱與秘書沙發錨點', async () => {
   } = await loadPublicModule('private-team-scene-lounge.js');
   assert.deepEqual(SECRETARY_SOFA_POSITION, { x: 1.28, y: 0, z: -0.3 });
   assert.deepEqual(SECRETARY_SHADOW_SOFA, { x: -0.03, y: 0.072, z: 0.16 });
-  assert.deepEqual(SECRETARY_BUBBLE_SOFA, { x: 1.4, z: 0.2 });
+  // 氣泡移到秘書左側（朝水缸方向），不再蓋住唱片機與 ♪ 提示（#925）。
+  assert.ok(Math.abs(SECRETARY_BUBBLE_SOFA.x - 0.86) < 1e-9);
+  assert.ok(Math.abs(SECRETARY_BUBBLE_SOFA.z - 0.32) < 1e-9);
   void SOFA_HALF_WIDTH_X;
   void SOFA_ARM_RADIUS;
   void SOFA_WORLD_SCALE_X;

@@ -118,3 +118,26 @@ test('伺服器有 /audio 靜態路徑', () => {
   );
   assert.match(java, /hostedPath = "\/audio"/);
 });
+
+test('唱片機重做：木座、防塵蓋、電源燈、♪ 提示，氣泡不擋點擊', () => {
+  const src = readPrivateTeamSceneBundle();
+  assert.match(src, /name = 'vinylDustCover'/);
+  assert.match(src, /name = 'vinylPowerLed'/);
+  assert.match(src, /name = 'vinylNoteHint'/);
+  assert.match(src, /userData\.noteSprite/);
+  assert.match(src, /if \(vinylHit && fallback === 'secretary'\) return 'vinyl'/);
+});
+
+test('tickVinylSpin：電源燈與 ♪ 提示依播放狀態切換', () => {
+  const led = { material: { color: { hex: 0, setHex(h) { this.hex = h; } } } };
+  const platter = { rotation: { y: 0 }, parent: { userData: { led } } };
+  const sprite = { visible: true, position: { y: 0 }, material: { opacity: 1 } };
+  const hint = { visible: true, material: { opacity: 0 }, userData: { noteSprite: sprite } };
+  lounge.tickVinylSpin(platter, null, false, false, 1, 0.016, null, hint);
+  assert.equal(led.material.color.hex, 0x4a1414);
+  assert.equal(sprite.visible, true);
+  lounge.tickVinylSpin(platter, null, true, false, 1, 0.016, null, hint);
+  assert.equal(led.material.color.hex, 0xff3a2a);
+  assert.equal(sprite.visible, false);
+  assert.equal(hint.visible, false);
+});
