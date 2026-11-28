@@ -190,6 +190,14 @@ import {
   applyTubFloorAquariumPeek,
   privateTeamBathWaterSurfaceOpacity
 } from './private-team-scene-aquarium.js';
+import { buildDeskAndLamp } from './private-team-scene-build-desk.js';
+import { buildLeftPoster } from './private-team-scene-build-poster.js';
+import { buildMoonlight } from './private-team-scene-build-moonlight.js';
+import { buildLoungeProps } from './private-team-scene-build-lounge-props.js';
+import { buildWindowFrame } from './private-team-scene-build-window-frame.js';
+import { buildWindowVista } from './private-team-scene-build-window-vista.js';
+import { buildWalls } from './private-team-scene-build-walls.js';
+import { buildTub } from './private-team-scene-build-tub.js';
 
 export {
   SECRETARY_SPRITE_URL_TYPING,
@@ -424,223 +432,46 @@ export function mountPrivateTeamScene(canvas, opts) {
 
   const root = new THREE.Group();
   scene.add(root);
-
-  const TUB_CX = 0;
-  const TUB_CZ = 0.64;
-  const TUB_HW = 0.84;
-  const TUB_HD = 0.52;
-
-  const marbleTex = makeMarbleFloorTexture(2.2, 2.2);
-  const floorMat = new THREE.MeshStandardMaterial({
-    map: marbleTex,
-    color: 0xd6dae2,
-    roughness: 0.46,
-    metalness: 0.06,
-    side: THREE.DoubleSide
-  });
-  const floor = extrudedRoundedPlateWithRectHole(
-    FLOOR_HALF,
-    FLOOR_HALF,
+  const {
+    RIM_TOP_Y,
+    TRAY_TOP_Y,
     TUB_CX,
     TUB_CZ,
-    TUB_HW + 0.06,
-    TUB_HD + 0.05,
-    0.035,
-    0.08,
-    floorMat
-  );
-  floor.position.y = 0;
-  floor.name = 'marbleFloor';
-  root.add(floor);
-
-  const TRAY_THICK = 0.036;
-  const TRAY_TOP_Y = PRIVATE_TEAM_TRAY_SURFACE_Y;
-  const trayZ = 0.12;
-  const WATER_Y = PRIVATE_TEAM_WATER_Y;
-  const RIM_TOP_Y = PRIVATE_TEAM_TUB_RIM_TOP_Y;
-  const WALL_T = 0.05;
-  const IN_HW = TUB_HW - WALL_T;
-  const IN_HD = TUB_HD - WALL_T;
-  const TUB_BASE_Y = PRIVATE_TEAM_TUB_SHELL_BOTTOM_Y;
-  const outerH = RIM_TOP_Y - TUB_BASE_Y;
-  const outerMidY = TUB_BASE_Y + outerH / 2;
-  const tileTex = makeStoneTileTexture(8, 3);
-  const tileSideTex = makeStoneTileTexture(8, 4);
-  const glassSideMat = new THREE.MeshLambertMaterial({
-    map: tileSideTex,
-    color: 0xc0d8e4,
-    transparent: true,
-    opacity: 0.32,
-    depthWrite: false
+    WATER_Y,
+    backZTub,
+    causticsMat,
+    causticsTex,
+    rippleMat,
+    steamPuffs,
+    tubFloor,
+    tubFloorCaustics,
+    tubLinings,
+    waterMat,
+    waterRippleTex,
+    waterYUniform
+  } = buildTub({
+    deskTex,
+    root
   });
-  const innerMat = new THREE.MeshLambertMaterial({ color: COL.tubInner });
-  const rimMat = new THREE.MeshLambertMaterial({ map: tileTex, color: COL.tubRim });
-  const waterYUniform = { value: WATER_Y };
-
-  const tubFloor = box(IN_HW * 2 - 0.02, 0.03, IN_HD * 2 - 0.02, COL.tubInner);
-  tubFloor.position.set(TUB_CX, PRIVATE_TEAM_TUB_PIT_FLOOR_Y, TUB_CZ);
-  tubFloor.name = 'bathtubFloor';
-  root.add(tubFloor);
-
-  const frontZ = TUB_CZ + TUB_HD - WALL_T / 2;
-  const backZTub = TUB_CZ - TUB_HD + WALL_T / 2;
-  const tubFront = box(TUB_HW * 2, outerH, WALL_T, COL.tub);
-  tubFront.material = glassSideMat.clone();
-  tubFront.position.set(TUB_CX, outerMidY, frontZ);
-  tubFront.name = 'bathtubFront';
-  root.add(tubFront);
-  const tubBack = box(TUB_HW * 2, outerH, WALL_T, COL.tub);
-  tubBack.material = glassSideMat.clone();
-  tubBack.position.set(TUB_CX, outerMidY, backZTub);
-  tubBack.name = 'bathtubBack';
-  root.add(tubBack);
-  const tubLeft = box(WALL_T, outerH, TUB_HD * 2 - WALL_T * 2, COL.tub);
-  tubLeft.material = glassSideMat.clone();
-  tubLeft.position.set(TUB_CX - TUB_HW + WALL_T / 2, outerMidY, TUB_CZ);
-  tubLeft.name = 'bathtubLeft';
-  root.add(tubLeft);
-  const tubRight = box(WALL_T, outerH, TUB_HD * 2 - WALL_T * 2, COL.tub);
-  tubRight.material = glassSideMat.clone();
-  tubRight.position.set(TUB_CX + TUB_HW - WALL_T / 2, outerMidY, TUB_CZ);
-  tubRight.name = 'bathtubRight';
-  root.add(tubRight);
-
-  const rim = extrudedRoundedRing(TUB_HW + 0.03, TUB_HD + 0.03, IN_HW, IN_HD, 0.04, 0.06, rimMat);
-  rim.position.set(TUB_CX, RIM_TOP_Y - 0.028, TUB_CZ);
-  rim.name = 'bathtubRim';
-  root.add(rim);
-  const liningH = RIM_TOP_Y - PRIVATE_TEAM_TUB_PIT_FLOOR_Y;
-  const liningY = PRIVATE_TEAM_TUB_PIT_FLOOR_Y + liningH / 2;
-  const tubLinings = [];
-  const liningT = 0.02;
-  function addLining(name, w, h, d, x, y, z) {
-    const mesh = box(w, h, d, COL.tubInner);
-    mesh.position.set(x, y, z);
-    mesh.name = name;
-    root.add(mesh);
-    tubLinings.push(mesh);
-    return mesh;
-  }
-  addLining('bathtubInnerFront', IN_HW * 2, liningH, liningT, TUB_CX, liningY, TUB_CZ + IN_HD - liningT / 2);
-  addLining('bathtubInnerBack', IN_HW * 2, liningH, liningT, TUB_CX, liningY, TUB_CZ - IN_HD + liningT / 2);
-  addLining('bathtubInnerLeft', liningT, liningH, IN_HD * 2 - liningT * 2, TUB_CX - IN_HW + liningT / 2, liningY, TUB_CZ);
-  addLining('bathtubInnerRight', liningT, liningH, IN_HD * 2 - liningT * 2, TUB_CX + IN_HW - liningT / 2, liningY, TUB_CZ);
-
-  const waterMat = new THREE.MeshLambertMaterial({
-    color: COL.water,
-    transparent: true,
-    opacity: PRIVATE_TEAM_BATH_WATER_SURFACE_OPACITY,
-    depthWrite: false
+  const {
+    WINDOW_SILL_BASE_Y,
+    backZ,
+    leftX,
+    tubBackWarmWash,
+    wallH,
+    wallY,
+    winBottom,
+    winH,
+    winLeft,
+    winRight,
+    winTop,
+    winW
+  } = buildWalls({
+    TUB_CX,
+    backZTub,
+    root,
+    wallTex
   });
-  const water = extrudedRoundedPlate(IN_HW - 0.02, IN_HD - 0.02, 0.012, 0.05, waterMat);
-  water.position.set(TUB_CX, WATER_Y, TUB_CZ);
-  water.name = 'bathtubWater';
-  water.renderOrder = 1;
-  root.add(water);
-  const waterRippleTex = makeWaterRippleTexture();
-  const rippleMat = new THREE.MeshBasicMaterial({
-    map: waterRippleTex,
-    color: COL.waterHi,
-    transparent: true,
-    opacity: 0.28,
-    depthWrite: false
-  });
-  const waterRipple = extrudedRoundedPlate(IN_HW - 0.04, IN_HD - 0.04, 0.004, 0.05, rippleMat);
-  waterRipple.position.set(TUB_CX, WATER_Y + 0.008, TUB_CZ);
-  waterRipple.name = 'bathtubWaterHighlight';
-  waterRipple.renderOrder = 1;
-  root.add(waterRipple);
-
-  const causticsTex = makeBathtubCausticsTexture();
-  const causticsMat = new THREE.MeshBasicMaterial({
-    map: causticsTex,
-    color: 0xb0dcff,
-    transparent: true,
-    opacity: 0.44,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending
-  });
-  const bathtubCaustics = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 0.9), causticsMat);
-  bathtubCaustics.rotation.x = -Math.PI / 2;
-  bathtubCaustics.position.set(TUB_CX, 0.021, TUB_CZ + 0.52);
-  bathtubCaustics.name = 'bathtubCaustics';
-  root.add(bathtubCaustics);
-  const tubFloorCaustics = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.38), causticsMat.clone());
-  tubFloorCaustics.rotation.x = -Math.PI / 2;
-  tubFloorCaustics.position.set(TUB_CX, WATER_Y + 0.006, TUB_CZ);
-  tubFloorCaustics.name = 'bathtubWaterCaustics';
-  tubFloorCaustics.renderOrder = 2;
-  root.add(tubFloorCaustics);
-
-  const trayMat = new THREE.MeshLambertMaterial({ map: deskTex, color: COL.desk });
-  const tray = extrudedRoundedPlate(0.54, 0.26, TRAY_THICK, 0.04, trayMat);
-  tray.position.set(0, TRAY_TOP_Y - TRAY_THICK, trayZ);
-  tray.name = 'keyboardTray';
-  // 平貼在浴缸後緣、像一片浮在水面上的木板，腿又會穿過它（#913）：隱藏，鍵盤已畫在秘書立繪裡。
-  tray.visible = false;
-  root.add(tray);
-  const steamPuffs = [];
-  const steamGroup = new THREE.Group();
-  steamGroup.position.set(-0.08, WATER_Y + 0.04, TUB_CZ + 0.22);
-  steamGroup.name = 'tubSteam';
-  for (let si = 0; si < 4; si++) {
-    const puffMat = new THREE.MeshBasicMaterial({
-      color: 0xf8fbff,
-      transparent: true,
-      opacity: 0.07,
-      depthWrite: false
-    });
-    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.035 + si * 0.008, 6, 5), puffMat);
-    puff.position.set((si - 1.5) * 0.055, si * 0.045, 0);
-    steamGroup.add(puff);
-    steamPuffs.push(puff);
-  }
-  root.add(steamGroup);
-
-  const wallMat = new THREE.MeshLambertMaterial({ map: wallTex, color: 0xd8e4f4 });
-  const backZ = -FLOOR_HALF;
-  const leftX = -FLOOR_HALF;
-  const wallY = 1.22;
-  const wallH = 2.44;
-
-  function wallSlab(w, h, x, y, z, depthZ) {
-    const dz = depthZ == null ? WALL_THICK : depthZ;
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, dz), wallMat);
-    m.position.set(x, y, z);
-    root.add(m);
-  }
-
-  const winW = 2.55;
-  // 落地窗：玻璃從地板（飾邊上緣）一路到接近天花板；窗台長凳維持原高度 WINDOW_SILL_BASE_Y。
-  const WINDOW_SILL_BASE_Y = 0.38;
-  const winBottom = 0.07;
-  const winH = 2.3;
-  const winTop = winBottom + winH;
-  const winLeft = -winW / 2;
-  const winRight = winW / 2;
-
-  wallSlab(FLOOR_HALF - winRight, wallH, (winRight + FLOOR_HALF) / 2, wallY, backZ - WALL_THICK / 2);
-  wallSlab(FLOOR_HALF + winLeft, wallH, (winLeft - FLOOR_HALF) / 2, wallY, backZ - WALL_THICK / 2);
-  wallSlab(winW, wallH - winTop, 0, winTop + (wallH - winTop) / 2 - 0.02, backZ - WALL_THICK / 2);
-  wallSlab(winW, winBottom, 0, winBottom / 2, backZ - WALL_THICK / 2);
-  wallSlab(WALL_THICK, wallH, leftX + WALL_THICK / 2, wallY, 0, FLOOR_SIZE);
-
-  const tubBackWarmWash = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.55, 0.42),
-    new THREE.MeshBasicMaterial({
-      color: 0xffc890,
-      transparent: true,
-      opacity: 0.22,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending
-    })
-  );
-  // 貼在浴缸後牆，不要放在天花板高度（常用機位會看成窗上橫條）。
-  tubBackWarmWash.position.set(TUB_CX, 0.38, backZTub - WALL_THICK / 2 - 0.01);
-  tubBackWarmWash.name = 'tubBackWarmWash';
-  // 浴缸後面沒有牆，這片暖光牆洗會變成浮在半空的半透明灰片（秘書身後）：隱藏。
-  tubBackWarmWash.visible = false;
-  root.add(tubBackWarmWash);
   // 不再放天花板水平亮帶：從常用機位會看成窗戶上方的破圖橫條。暖色洗牆改由 tubBackWarmWash 承擔。
 
   const coarsePointer =
@@ -665,223 +496,73 @@ export function mountPrivateTeamScene(canvas, opts) {
     }
   }
 
-  const vistaTex = {};
-  ensureWindowVistaTexture(texLoader, vistaTex, windowVistaPeriod);
-
-  const windowVistaMat = new THREE.MeshBasicMaterial({ map: vistaTex[windowVistaPeriod] });
-  const windowSky = new THREE.Mesh(new THREE.PlaneGeometry(winW + 0.02, winH + 0.02), windowVistaMat);
-  const windowSkyY = vistaCenterY;
-  const windowSkyZ = backZ - WALL_THICK - PRIVATE_TEAM_WINDOW_SKY_Z;
-  windowSky.position.set(0, windowSkyY, windowSkyZ);
-  windowSky.name = 'windowVista';
-  root.add(windowSky);
-  trackVistaParallax(windowSky, 0, windowSkyY, windowSkyZ, PRIVATE_TEAM_WINDOW_SKYLINE_PARALLAX.sky);
-
-  const towerBeacon = makeWindowTowerBeaconOverlayTexture();
-  const windowVistaBeacon = new THREE.Mesh(
-    new THREE.PlaneGeometry(winW + 0.02, winH + 0.02),
-    new THREE.MeshBasicMaterial({
-      map: towerBeacon.tex,
-      transparent: true,
-      depthWrite: false,
-      opacity: 0.82,
-      blending: THREE.AdditiveBlending
-    })
-  );
-  const beaconZ = windowSkyZ + 0.008;
-  windowVistaBeacon.position.set(0, windowSkyY, beaconZ);
-  windowVistaBeacon.name = 'windowVistaBeacon';
-  root.add(windowVistaBeacon);
-  trackVistaParallax(windowVistaBeacon, 0, windowSkyY, beaconZ, PRIVATE_TEAM_WINDOW_SKYLINE_PARALLAX.flicker);
-
-  const skylineFlicker = makeSkylineFlickerLightsTexture();
-  const windowVistaFlicker = new THREE.Mesh(
-    new THREE.PlaneGeometry(winW + 0.02, winH + 0.02),
-    new THREE.MeshBasicMaterial({
-      map: skylineFlicker.tex,
-      transparent: true,
-      depthWrite: false,
-      opacity: 0.76,
-      blending: THREE.AdditiveBlending
-    })
-  );
-  windowVistaFlicker.position.set(0, windowSkyY, beaconZ + 0.002);
-  windowVistaFlicker.name = 'windowVistaFlicker';
-  root.add(windowVistaFlicker);
-  trackVistaParallax(windowVistaFlicker, 0, windowSkyY, beaconZ + 0.002, PRIVATE_TEAM_WINDOW_SKYLINE_PARALLAX.mid);
-
-  const vistaAirplane = makeWindowVistaAirplaneOverlayTexture();
-  const windowVistaAirBeacon = new THREE.Mesh(
-    new THREE.PlaneGeometry(winW + 0.02, winH + 0.02),
-    new THREE.MeshBasicMaterial({
-      map: vistaAirplane.tex,
-      transparent: true,
-      depthWrite: false,
-      opacity: 0.78,
-      blending: THREE.AdditiveBlending
-    })
-  );
-  windowVistaAirBeacon.position.set(0, windowSkyY, beaconZ + 0.004);
-  windowVistaAirBeacon.name = 'windowVistaAirBeacon';
-  root.add(windowVistaAirBeacon);
-  trackVistaParallax(windowVistaAirBeacon, 0, windowSkyY, beaconZ + 0.004, PRIVATE_TEAM_WINDOW_SKYLINE_PARALLAX.far);
-
-  const dayCloudTex = makeDayVistaCloudLayerTexture();
-  const cloudZ = beaconZ + 0.01;
-  const cloudPlaneH = winH * 0.48;
-  const cloudY = winBottom + winH - cloudPlaneH * 0.52;
-  const windowVistaClouds = new THREE.Mesh(
-    new THREE.PlaneGeometry(winW + 0.08, cloudPlaneH),
-    new THREE.MeshBasicMaterial({
-      map: dayCloudTex,
-      transparent: true,
-      depthWrite: false,
-      opacity: 0.42,
-      blending: THREE.NormalBlending
-    })
-  );
-  windowVistaClouds.position.set(0, cloudY, cloudZ);
-  windowVistaClouds.name = 'windowVistaClouds';
-  root.add(windowVistaClouds);
-  trackVistaParallax(windowVistaClouds, 0, cloudY, cloudZ, PRIVATE_TEAM_WINDOW_SKYLINE_PARALLAX.clouds);
-
   let vistaFlickerAccumMs = 0;
-
-  const streetTrafficTex = makeWindowVistaTrafficOverlayTexture();
-  const windowStreetTraffic = new THREE.Mesh(
-    new THREE.PlaneGeometry(winW + 0.02, winH * 0.22),
-    new THREE.MeshBasicMaterial({
-      map: streetTrafficTex,
-      transparent: true,
-      depthWrite: false,
-      opacity: 0.42,
-      blending: THREE.AdditiveBlending
-    })
-  );
-  const trafficY = winBottom + winH * 0.24;
-  const trafficZ = beaconZ + 0.006;
-  windowStreetTraffic.position.set(0, trafficY, trafficZ);
-  windowStreetTraffic.name = 'windowStreetTraffic';
-  root.add(windowStreetTraffic);
-  trackVistaParallax(windowStreetTraffic, 0, trafficY, trafficZ, PRIVATE_TEAM_WINDOW_SKYLINE_PARALLAX.near);
-
-  const riverShimmerTex = makeWindowRiverShimmerTexture();
-  const windowVistaRiver = new THREE.Mesh(
-    new THREE.PlaneGeometry(winW + 0.02, winH * 0.14),
-    new THREE.MeshBasicMaterial({
-      map: riverShimmerTex,
-      transparent: true,
-      depthWrite: false,
-      opacity: PRIVATE_TEAM_WINDOW_RIVER_OPACITY.night,
-      blending: THREE.AdditiveBlending
-    })
-  );
-  windowVistaRiver.userData.riverBaseOpacity = PRIVATE_TEAM_WINDOW_RIVER_OPACITY.night;
-  const riverY = winBottom + winH * 0.06;
-  const riverZ = trafficZ + 0.004;
-  windowVistaRiver.position.set(0, riverY, riverZ);
-  windowVistaRiver.name = 'windowVistaRiver';
-  root.add(windowVistaRiver);
-  trackVistaParallax(windowVistaRiver, 0, riverY, riverZ, PRIVATE_TEAM_WINDOW_SKYLINE_PARALLAX.mid);
-
-  const glassY = winBottom + winH / 2;
-  const glassMat = new THREE.MeshLambertMaterial({
-    color: 0x6e88c8,
-    emissive: 0x243878,
-    emissiveIntensity: 0.42,
-    transparent: true,
-    opacity: 0.11,
-    depthWrite: false
+  const {
+    dayCloudTex,
+    glassY,
+    paneW,
+    riverShimmerTex,
+    skylineFlicker,
+    streetTrafficTex,
+    towerBeacon,
+    vistaAirplane,
+    vistaTex,
+    windowStreetTraffic,
+    windowVistaAirBeacon,
+    windowVistaBeacon,
+    windowVistaClickables,
+    windowVistaClouds,
+    windowVistaFlicker,
+    windowVistaMat,
+    windowVistaRiver
+  } = buildWindowVista({
+    backZ,
+    root,
+    texLoader,
+    trackVistaParallax,
+    vistaCenterY,
+    winBottom,
+    winH,
+    winW,
+    windowVistaPeriod
   });
-  const paneW = (winW - 0.12) / 3;
-  const glassZ = backZ + 0.02;
-  const windowVistaClickables = [];
-  [-paneW - 0.04, 0, paneW + 0.04].forEach((px) => {
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(paneW, winH - 0.08, 0.02), glassMat);
-    glass.position.set(px, glassY, glassZ);
-    glass.name = 'windowGlass';
-    glass.userData.pickRole = 'windowVista';
-    root.add(glass);
-    windowVistaClickables.push(glass);
+  const {
+    sillMugX,
+    sillY,
+    sillZ,
+    windowSillMugSteamPuffs
+  } = buildWindowFrame({
+    WINDOW_SILL_BASE_Y,
+    backZ,
+    glassY,
+    paneW,
+    root,
+    winBottom,
+    winH,
+    winLeft,
+    winRight,
+    winTop,
+    winW,
+    windowVistaClickables
   });
-
-  function frameBar(w, h, x, y) {
-    const m = box(w, h, 0.09, COL.frame);
-    m.position.set(x, y, backZ + 0.06);
-    m.userData.pickRole = 'windowVista';
-    root.add(m);
-    windowVistaClickables.push(m);
-  }
-  frameBar(0.11, winH, winLeft - 0.055, glassY);
-  frameBar(0.11, winH, winRight + 0.055, glassY);
-  frameBar(winW + 0.14, 0.1, 0, winBottom - 0.02);
-  frameBar(winW + 0.14, 0.1, 0, winTop + 0.02);
-  frameBar(0.09, winH, -paneW / 2 - 0.02, glassY);
-  frameBar(0.09, winH, paneW / 2 + 0.02, glassY);
-  frameBar(winW + 0.14, 0.05, 0, glassY);
-
-  const sillZ = backZ + 0.13;
-  const sillY = WINDOW_SILL_BASE_Y + 0.03;
-  const windowSill = box(winW + 0.04, 0.06, 0.16, COL.frame);
-  windowSill.position.set(0, sillY, sillZ);
-  windowSill.name = 'windowSill';
-  root.add(windowSill);
-
-  const sillPlantX = -0.38;
-  const sillPlantPot = cyl(0.045, 0.038, 0.055, 8, COL.pot);
-  sillPlantPot.position.set(sillPlantX, sillY + 0.05, sillZ + 0.06);
-  sillPlantPot.name = 'windowSillPlant';
-  root.add(sillPlantPot);
-  const sillLeafMat = new THREE.MeshLambertMaterial({ color: COL.plant });
-  for (let pi = 0; pi < 4; pi++) {
-    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.032, 5, 4), sillLeafMat);
-    const pa = (pi / 4) * Math.PI * 2;
-    leaf.position.set(
-      sillPlantX + Math.cos(pa) * 0.038,
-      sillY + 0.1 + (pi % 2) * 0.025,
-      sillZ + 0.06 + Math.sin(pa) * 0.032
-    );
-    leaf.scale.set(0.9, 0.45, 0.8);
-    root.add(leaf);
-  }
-
-  const sillMugX = 0.4;
-  const windowSillMug = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.048, 0.04, 0.1, 10),
-    new THREE.MeshLambertMaterial({ color: COL.mug })
-  );
-  windowSillMug.position.set(sillMugX, sillY + 0.07, sillZ + 0.07);
-  windowSillMug.name = 'windowSillMug';
-  root.add(windowSillMug);
-
-  const windowSillMugSteamPuffs = [];
-  const windowSillMugSteam = new THREE.Group();
-  windowSillMugSteam.position.set(sillMugX, sillY + 0.13, sillZ + 0.08);
-  windowSillMugSteam.name = 'windowSillMugSteam';
-  for (let si = 0; si < 3; si++) {
-    const puffMat = new THREE.MeshBasicMaterial({
-      color: 0xf0f6ff,
-      transparent: true,
-      opacity: 0.06,
-      depthWrite: false
-    });
-    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.022 + si * 0.006, 5, 4), puffMat);
-    puff.position.set((si - 1) * 0.028, si * 0.032, 0);
-    windowSillMugSteam.add(puff);
-    windowSillMugSteamPuffs.push(puff);
-  }
-  root.add(windowSillMugSteam);
-
-  const windowSillHandheld = addWindowSillHandheld(root, sillY, sillZ, sillMugX);
-
-  const loungeFurnishing = addLoungeFurnishings(root, texLoader, { backZ, winBottom });
-  const vinylDisc = loungeFurnishing.vinylDisc;
-  const vinylNotes = loungeFurnishing.vinylNotes;
-  const vinylArm = loungeFurnishing.vinylArm;
-  const vinylHint = loungeFurnishing.vinylHint;
-  const vinylTurntable = loungeFurnishing.vinylTurntable;
-  // 背景音樂：只有點唱片機（使用者手勢）才開始播，瀏覽器才不會擋。
-  const officeMusic = createOfficeMusic({ win, url: OFFICE_MUSIC_URL });
+  const {
+    officeMusic,
+    vinylArm,
+    vinylDisc,
+    vinylHint,
+    vinylNotes,
+    vinylTurntable,
+    windowSillHandheld
+  } = buildLoungeProps({
+    backZ,
+    root,
+    sillMugX,
+    sillY,
+    sillZ,
+    texLoader,
+    win,
+    winBottom
+  });
 
   galleryLighting = addPrivateTeamGalleryLighting(root, {
     wallH,
@@ -892,311 +573,57 @@ export function mountPrivateTeamScene(canvas, opts) {
     tubCz: TUB_CZ,
     rimTopY: RIM_TOP_Y
   });
-
-  const moonTex = makeWindowMoonlightFloorTexture();
-  moonTex.repeat.set(1.1, 1);
-  const moonFloorMat = new THREE.MeshBasicMaterial({
-    map: moonTex,
-    transparent: true,
-    opacity: 0.36,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending
+  const {
+    moonFloorMat,
+    moonWallMat,
+    windowMoonlightWallLeftFlank,
+    windowMoonlightWallRight
+  } = buildMoonlight({
+    backZ,
+    root,
+    winBottom,
+    winRight,
+    winW
   });
-  const windowMoonlight = new THREE.Mesh(new THREE.PlaneGeometry(2.28, 0.9), moonFloorMat);
-  windowMoonlight.rotation.x = -Math.PI / 2;
-  windowMoonlight.rotation.z = 0.34;
-  windowMoonlight.position.set(0.28, 0.056, -0.98);
-  windowMoonlight.name = 'windowMoonlight';
-  root.add(windowMoonlight);
-  const moonWallTex = makeWindowMoonlightWallTexture();
-  const moonWallMat = new THREE.MeshBasicMaterial({
-    map: moonWallTex,
-    transparent: true,
-    opacity: 0.52,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending
+  const {
+    ensurePosterTexture,
+    leftPosterGroup,
+    leftPosterIndexInit,
+    leftWallMat,
+    posterMat
+  } = buildLeftPoster({
+    leftX,
+    moonWallMat,
+    root,
+    texLoader,
+    wallH,
+    wallY,
+    win
   });
-  // 貼在窗下牆帶，不要蓋到窗洞（舊版中心在 winBottom+0.22，大半落在窗玻璃上所以幾乎看不見）。
-  const windowMoonlightWall = new THREE.Mesh(new THREE.PlaneGeometry(winW + 0.2, winBottom + 0.04), moonWallMat);
-  windowMoonlightWall.position.set(0, winBottom / 2 + 0.01, backZ + 0.012);
-  windowMoonlightWall.name = 'windowMoonlightWall';
-  // 落地窗下方已無窗下牆帶，這片貼牆月光會懸在玻璃上：隱藏。
-  windowMoonlightWall.visible = false;
-  root.add(windowMoonlightWall);
-  const flankW = FLOOR_HALF - winRight;
-  const flankXOff = (winRight + FLOOR_HALF) / 2;
-  const flankH = 1.55;
-  const flankY = 0.92;
-  const flankZ = backZ + 0.012;
-  const flankMat = moonWallMat.clone();
-  flankMat.opacity = 0.16;
-  const windowMoonlightWallRight = new THREE.Mesh(new THREE.PlaneGeometry(flankW, flankH), flankMat);
-  windowMoonlightWallRight.position.set(flankXOff, flankY, flankZ);
-  windowMoonlightWallRight.name = 'windowMoonlightWallRight';
-  root.add(windowMoonlightWallRight);
-  const windowMoonlightWallLeftFlank = new THREE.Mesh(new THREE.PlaneGeometry(flankW, flankH), flankMat.clone());
-  windowMoonlightWallLeftFlank.position.set(-flankXOff, flankY, flankZ);
-  windowMoonlightWallLeftFlank.name = 'windowMoonlightWallLeftFlank';
-  root.add(windowMoonlightWallLeftFlank);
-  const LEFT_POSTER_MARGIN = 0.07;
-  let LEFT_POSTER_W = FLOOR_SIZE * (1 - 2 * LEFT_POSTER_MARGIN);
-  let LEFT_POSTER_H = (LEFT_POSTER_W * 9) / 16;
-  const leftPosterWallMaxH = wallH * (1 - 2 * LEFT_POSTER_MARGIN);
-  if (LEFT_POSTER_H > leftPosterWallMaxH) {
-    LEFT_POSTER_H = leftPosterWallMaxH;
-    LEFT_POSTER_W = (LEFT_POSTER_H * 16) / 9;
-  }
-  // 左牆畫縮小（原本幾乎佔滿整面牆）；吊燈、燈罩、光錐都由 W／H 推算，會跟著縮。
-  const LEFT_POSTER_SCALE = 0.7;
-  LEFT_POSTER_W *= LEFT_POSTER_SCALE;
-  LEFT_POSTER_H *= LEFT_POSTER_SCALE;
 
-  /* 左牆月光洗牆不要蓋住壁畫：半透明加法材質若與畫布重疊，透明排序一翻
-     整幅畫就會整片亮暗閃。畫比洗牆還高時改成兩側窄條，中間完全讓給壁畫。 */
-  const leftWallMat = moonWallMat.clone();
-  leftWallMat.opacity = 0.34;
-  const LEFT_MOON_WASH_W = FLOOR_SIZE - 0.14;
-  const LEFT_MOON_WASH_H = 1.68;
-  const LEFT_MOON_WASH_Y = 1.02;
-  const LEFT_MOON_WASH_GAP = LEFT_POSTER_W + 0.04;
-  const leftMoonWashSideW = Math.max(0, (LEFT_MOON_WASH_W - LEFT_MOON_WASH_GAP) / 2);
-  if (leftMoonWashSideW > 0.01) {
-    const leftMoonWashX = leftX + WALL_THICK + 0.006;
-    const sideOff = (LEFT_MOON_WASH_GAP + leftMoonWashSideW) / 2;
-    function addLeftMoonWashSide(name, localX) {
-      const mesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(leftMoonWashSideW, LEFT_MOON_WASH_H),
-        leftWallMat
-      );
-      mesh.rotation.y = Math.PI / 2;
-      mesh.position.set(leftMoonWashX, LEFT_MOON_WASH_Y, -localX);
-      mesh.renderOrder = 1;
-      mesh.name = name;
-      root.add(mesh);
-      return mesh;
-    }
-    addLeftMoonWashSide('windowMoonlightLeftWall', -sideOff);
-    addLeftMoonWashSide('windowMoonlightLeftWallRight', sideOff);
-  }
-
-  const leftPosterFrameW = 0.028;
-  const leftPosterGroup = new THREE.Group();
-  leftPosterGroup.name = 'leftWallPoster';
-  leftPosterGroup.position.set(leftX + WALL_THICK + 0.02, wallY, 0);
-  leftPosterGroup.rotation.y = Math.PI / 2;
-  leftPosterGroup.userData.pickRole = 'leftPoster';
-
-  const posterTextures = new Array(LEFT_WALL_POSTER_URLS.length).fill(null);
-  function ensurePosterTexture(index) {
-    const idx = Number(index);
-    if (!Number.isFinite(idx) || idx < 0 || idx >= LEFT_WALL_POSTER_URLS.length) return null;
-    if (posterTextures[idx]) return posterTextures[idx];
-    const ptx = texLoader.load(LEFT_WALL_POSTER_URLS[idx]);
-    ptx.colorSpace = THREE.SRGBColorSpace;
-    posterTextures[idx] = ptx;
-    return ptx;
-  }
-  let leftPosterIndex = readLeftPosterIndexFromStorage((key) => {
-    try {
-      return win.localStorage && win.localStorage.getItem(key);
-    } catch (_e) {
-      return null;
-    }
+  let leftPosterIndex = leftPosterIndexInit;
+  const {
+    journalBoard,
+    lampBulbMat,
+    lampHalo,
+    lampHaloMat,
+    lampPoint,
+    lampShadeMat,
+    lampSpot,
+    monitorLook,
+    monitors,
+    romanceCandles
+  } = buildDeskAndLamp({
+    RIM_TOP_Y,
+    TRAY_TOP_Y,
+    TUB_CX,
+    TUB_CZ,
+    backZ,
+    lighting,
+    root,
+    sillY,
+    sillZ
   });
-  ensurePosterTexture(leftPosterIndex);
-  const posterMat = new THREE.MeshLambertMaterial({
-    map: posterTextures[leftPosterIndex] || ensurePosterTexture(0),
-    color: 0xfff4ec,
-    emissive: 0x120c08,
-    emissiveIntensity: 0.07,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2
-  });
-  const posterPlane = new THREE.Mesh(new THREE.PlaneGeometry(LEFT_POSTER_W, LEFT_POSTER_H), posterMat);
-  posterPlane.position.set(0, 0, 0.036);
-  posterPlane.renderOrder = 3;
-  posterPlane.userData.pickRole = 'leftPoster';
-  leftPosterGroup.add(posterPlane);
-
-  const frameDk = 0x241c14;
-  function addPosterFrameBar(w, h, d, x, y, z) {
-    const bar = box(w, h, d, frameDk);
-    bar.position.set(x, y, z);
-    leftPosterGroup.add(bar);
-  }
-  addPosterFrameBar(
-    LEFT_POSTER_W + 0.04,
-    leftPosterFrameW,
-    0.032,
-    0,
-    LEFT_POSTER_H / 2 + leftPosterFrameW / 2,
-    0.01
-  );
-  addPosterFrameBar(
-    LEFT_POSTER_W + 0.04,
-    leftPosterFrameW,
-    0.032,
-    0,
-    -(LEFT_POSTER_H / 2 + leftPosterFrameW / 2),
-    0.01
-  );
-  addPosterFrameBar(
-    leftPosterFrameW,
-    LEFT_POSTER_H,
-    0.032,
-    -(LEFT_POSTER_W / 2 + leftPosterFrameW / 2),
-    0,
-    0.01
-  );
-  addPosterFrameBar(
-    leftPosterFrameW,
-    LEFT_POSTER_H,
-    0.032,
-    LEFT_POSTER_W / 2 + leftPosterFrameW / 2,
-    0,
-    0.01
-  );
-
-  const brassPic = 0xc9a84c;
-  const brassPicDk = 0x8b6914;
-  const posterFrameTopY = LEFT_POSTER_H / 2 + leftPosterFrameW / 2;
-
-  function addPicLampHead(xOff) {
-    const mount = box(0.038, 0.024, 0.034, brassPic);
-    mount.material.emissive = new THREE.Color(0xffc878);
-    mount.material.emissiveIntensity = 0.38;
-    mount.position.set(xOff, posterFrameTopY + 0.01, 0.032);
-    leftPosterGroup.add(mount);
-    const arm = box(0.022, 0.052, 0.03, brassPicDk);
-    arm.position.set(xOff, posterFrameTopY - 0.028, 0.036);
-    leftPosterGroup.add(arm);
-    const shadeW = LEFT_POSTER_W * 0.22;
-    const shade = box(shadeW, 0.042, 0.062, brassPic);
-    shade.material.emissive = new THREE.Color(0xffc888);
-    shade.material.emissiveIntensity = 0.88;
-    shade.position.set(xOff, posterFrameTopY - 0.078, 0.052);
-    shade.rotation.x = 0.42;
-    leftPosterGroup.add(shade);
-    const bulbY = posterFrameTopY - 0.092;
-    const bulbZ = 0.06;
-    const bulb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.015, 8, 8),
-      new THREE.MeshBasicMaterial({ color: 0xffe8c0, transparent: true, opacity: 0.92 })
-    );
-    bulb.position.set(xOff, bulbY, bulbZ);
-    leftPosterGroup.add(bulb);
-
-    const picLampSpot = new THREE.SpotLight(0xffc888, 1.12, 3.6, Math.PI / 8.2, 0.38, 1.52);
-    picLampSpot.castShadow = false;
-    picLampSpot.position.set(xOff, bulbY, bulbZ);
-    const picLampSpotTarget = new THREE.Object3D();
-    picLampSpotTarget.position.set(xOff, LEFT_POSTER_H * 0.26, 0.036);
-    leftPosterGroup.add(picLampSpotTarget);
-    picLampSpot.target = picLampSpotTarget;
-    leftPosterGroup.add(picLampSpot);
-
-    const coneH = LEFT_POSTER_H * 0.36;
-    const coneR = shadeW * 0.92;
-    const picLampCone = new THREE.Mesh(
-      new THREE.ConeGeometry(coneR, coneH, 14, 1, true),
-      new THREE.MeshBasicMaterial({
-        map: lampGlowTexture(),
-        color: 0xffc888,
-        transparent: true,
-        opacity: 0.26,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending
-      })
-    );
-    picLampCone.userData.posterPicLampCone = true;
-    picLampCone.renderOrder = 5;
-    picLampCone.position.set(xOff, bulbY - coneH * 0.46, bulbZ - 0.012);
-    picLampCone.rotation.x = 1.08;
-    leftPosterGroup.add(picLampCone);
-  }
-  addPicLampHead(-LEFT_POSTER_W * 0.3);
-  addPicLampHead(LEFT_POSTER_W * 0.3);
-
-  root.add(leftPosterGroup);
-
-  const romanceCandles = [];
-  romanceCandles.push(
-    addRomanceCandle(root, -0.14, sillY + 0.1, sillZ + 0.1, 'windowSillCandle')
-  );
-  romanceCandles.push(
-    addRomanceCandle(root, TUB_CX - 0.58, RIM_TOP_Y + 0.02, TUB_CZ + 0.34, 'bathtubEdgeCandle')
-  );
-
-  const monitorLook = new THREE.Vector3(0.02, 1.02, 0.72);
-  const monitors = [addMonitor(root, monitorLook, -0.96, 0.94, 0.98, 0.02)];
-  const journalBoard = addJournalBoard(root, 1.12, 1.38, backZ + 0.07, monitorLook);
-
-  const lampGroup = new THREE.Group();
-  lampGroup.position.set(0.78, TRAY_TOP_Y + 0.016, 0.36);
-  lampGroup.rotation.y = 1.35;
-  const lampBase = cyl(0.07, 0.095, 0.045, 12, COL.lampBase);
-  lampBase.position.y = 0.022;
-  lampGroup.add(lampBase);
-  const lampStem = cyl(0.016, 0.016, 0.1, 8, COL.lampMetal);
-  lampStem.position.y = 0.09;
-  lampGroup.add(lampStem);
-  const lampArm = box(0.22, 0.028, 0.028, COL.lampMetal);
-  lampArm.position.set(0.07, 0.16, 0);
-  lampArm.rotation.z = -0.22;
-  lampGroup.add(lampArm);
-  const lampShadeMat = new THREE.MeshLambertMaterial({
-    color: COL.lampShade,
-    emissive: 0xffb060,
-    emissiveIntensity: lighting.shadeEmissive
-  });
-  const lampShade = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.05, 0.085, 0.075, 12),
-    lampShadeMat
-  );
-  lampShade.position.set(0.16, 0.19, 0);
-  lampGroup.add(lampShade);
-  const lampBulbMat = new THREE.MeshBasicMaterial({
-    color: 0xfff2d8,
-    transparent: true,
-    opacity: lighting.bulbOpacity,
-    depthWrite: false
-  });
-  const lampBulb = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 10), lampBulbMat);
-  lampBulb.position.set(0.16, 0.142, 0);
-  lampGroup.add(lampBulb);
-  const lampHaloMat = new THREE.MeshBasicMaterial({
-    map: lampGlowTexture(),
-    transparent: true,
-    opacity: lighting.haloOpacity,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending
-  });
-  const lampHalo = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.36), lampHaloMat);
-  lampHalo.position.set(0.16, 0.18, 0.02);
-  lampGroup.add(lampHalo);
-  root.add(lampGroup);
-
-  const lampLightLocal = new THREE.Vector3(0.16, 0.17, 0);
-  const lampPoint = new THREE.PointLight(0xffc888, lighting.point, lighting.pointDistance, 1.65);
-  lampPoint.position.copy(lampLightLocal);
-  lampGroup.add(lampPoint);
-  const lampSpot = new THREE.SpotLight(
-    0xffc888,
-    lighting.spot,
-    lighting.spotDistance,
-    Math.PI / 2.55,
-    lighting.spotPenumbra,
-    lighting.spotDecay
-  );
-  lampSpot.position.copy(lampLightLocal);
-  const lampTarget = new THREE.Object3D();
-  lampGroup.add(lampTarget);
-  lampGroup.updateMatrixWorld(true);
-  lampTarget.position.copy(lampGroup.worldToLocal(new THREE.Vector3(0.2, 0.52, 0.35)));
-  lampSpot.target = lampTarget;
-  lampGroup.add(lampSpot);
 
   let lampPointBase = lighting.point;
   let lampSpotBase = lighting.spot;

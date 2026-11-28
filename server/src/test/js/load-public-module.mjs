@@ -14,7 +14,15 @@ const SCENE_BUNDLE_FILES = [
   'private-team-scene-lounge.js',
   'private-team-scene-aquarium.js',
   'private-team-scene-gallery-lighting.js',
-  'private-team-scene-music.js'
+  'private-team-scene-music.js',
+  'private-team-scene-build-tub.js',
+  'private-team-scene-build-walls.js',
+  'private-team-scene-build-window-vista.js',
+  'private-team-scene-build-window-frame.js',
+  'private-team-scene-build-lounge-props.js',
+  'private-team-scene-build-moonlight.js',
+  'private-team-scene-build-poster.js',
+  'private-team-scene-build-desk.js'
 ];
 
 /** 拆檔後單元測試仍可 grep 完整場景原始碼（與舊版讀單檔行為等價）。 */
