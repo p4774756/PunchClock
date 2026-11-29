@@ -2741,59 +2741,92 @@ button.pt-hud-id-plate {
     font-size: 1.3rem;
   }
 }
-/* OKI-239：二樓經絡／區域下拉選單（藍底金框，說明卡在下面）。
+/* OKI-246／#976：二樓穴位選單收成一張 HUD 風格面板（深藍玻璃、細金邊），
    掛在 .pt-hud-tl 裡，跟在登入與輪班秘書小卡後面，不要蓋住「Oki 親自上工中」。 */
 .pt-2f-mer {
   position: relative;
   left: auto;
   top: auto;
   z-index: 6;
-  width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: auto;
+  min-width: 200px;
   max-width: 100%;
+  align-self: stretch;
   margin-top: 4px;
+  padding: 6px 7px 7px;
+  box-sizing: border-box;
   pointer-events: none;
+  overflow: visible;
+  font: inherit;
+  background: linear-gradient(
+    180deg,
+    rgba(30, 77, 140, 0.88),
+    rgba(22, 58, 112, 0.9) 55%,
+    rgba(16, 37, 72, 0.92)
+  );
+  border: 2px solid #c9a64a;
+  border-radius: 8px;
+  box-shadow: var(--maple-shadow, 3px 4px 0 rgba(0, 0, 0, 0.31)),
+    inset 0 1px 0 rgba(243, 227, 166, 0.35);
 }
 .pt-2f-mer[hidden] {
-  display: none;
+  display: none !important;
 }
 .pt-2f-mer-toolbar,
 .pt-2f-mer-drop,
 .pt-2f-mer-modes,
-.pt-2f-mer-info {
+.pt-2f-mer-info,
+.pt-2f-mer-select {
   pointer-events: auto;
 }
 .pt-2f-mer-toolbar {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 .pt-2f-mer-modes {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0;
-  border: 2px solid var(--maple-navy, #163a70);
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid rgba(201, 166, 74, 0.45);
   border-radius: 6px;
   overflow: hidden;
-  background: rgba(255, 251, 242, 0.92);
-  box-shadow: 1px 2px 0 rgba(0, 0, 0, 0.25);
+  background: rgba(11, 26, 51, 0.55);
 }
 .pt-2f-mer-mode {
-  min-height: 30px;
-  padding: 0 0.4rem;
+  min-height: 26px;
+  padding: 0 0.35rem;
   border: 0;
+  border-radius: 4px;
   background: transparent;
-  color: #2b2418;
+  color: rgba(248, 251, 255, 0.82);
   font: inherit;
-  font-size: 0.82rem;
-  font-weight: 600;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
   cursor: pointer;
 }
 .pt-2f-mer-mode + .pt-2f-mer-mode {
-  border-left: 1px solid var(--maple-navy, #163a70);
+  border-left: 0;
 }
 .pt-2f-mer-mode[aria-pressed='true'] {
-  background: var(--maple-navy, #163a70);
-  color: #fff;
+  background: linear-gradient(
+    180deg,
+    var(--maple-gold-hi, #f8dc6e),
+    var(--maple-gold, #ecc440) 42%,
+    #c9a64a
+  );
+  color: var(--maple-navy, #163a70);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.pt-2f-mer-mode:focus-visible,
+.pt-2f-mer-select:focus-visible {
+  outline: 2px solid #ffe08a;
+  outline-offset: 1px;
 }
 .pt-2f-mer-drop {
   position: relative;
@@ -2803,18 +2836,18 @@ button.pt-hud-id-plate {
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  min-height: 34px;
-  padding: 0 0.45rem 0 0.35rem;
-  border: 2px solid var(--maple-navy, #163a70);
-  border-left: 6px solid var(--maple-gold, #f3c94a);
+  min-height: 30px;
+  padding: 0 0.45rem;
+  border: 1px solid #c9a64a;
   border-radius: 6px;
-  background: rgba(255, 251, 242, 0.95);
-  color: #2b2418;
+  background: rgba(11, 26, 51, 0.55);
+  color: var(--maple-white, #f8fbff);
   font: inherit;
-  font-size: 0.86rem;
-  font-weight: 600;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-align: left;
   cursor: pointer;
-  box-shadow: 1px 2px 0 rgba(0, 0, 0, 0.25);
+  box-shadow: inset 0 1px 0 rgba(243, 227, 166, 0.18);
 }
 .pt-2f-mer-select-label {
   overflow: hidden;
@@ -2828,55 +2861,68 @@ button.pt-hud-id-plate {
   margin-left: 8px;
   border-left: 5px solid transparent;
   border-right: 5px solid transparent;
-  border-top: 6px solid var(--maple-navy, #163a70);
+  border-top: 6px solid #f3e3a6;
 }
 .pt-2f-mer-select[aria-expanded='true'] .pt-2f-mer-caret {
   border-top: 0;
-  border-bottom: 6px solid var(--maple-navy, #163a70);
+  border-bottom: 6px solid #f3e3a6;
 }
 .pt-2f-mer-menu {
   position: absolute;
   left: 0;
   right: 0;
   top: calc(100% + 4px);
-  z-index: 7;
+  z-index: 8;
   max-height: min(52vh, 360px);
   margin: 0;
   padding: 4px 0;
   overflow-y: auto;
   list-style: none;
-  border: 2px solid var(--maple-navy, #163a70);
-  border-radius: 6px;
-  background: rgba(255, 251, 242, 0.98);
-  box-shadow: 1px 3px 0 rgba(0, 0, 0, 0.25);
+  border: 2px solid #c9a64a;
+  border-radius: 8px;
+  background: linear-gradient(
+    180deg,
+    rgba(30, 77, 140, 0.96),
+    rgba(22, 58, 112, 0.97) 55%,
+    rgba(16, 37, 72, 0.98)
+  );
+  box-shadow: var(--maple-shadow, 3px 4px 0 rgba(0, 0, 0, 0.31)),
+    inset 0 1px 0 rgba(243, 227, 166, 0.35);
 }
 .pt-2f-mer-menu[hidden] {
-  display: none;
+  display: none !important;
 }
 .pt-2f-mer-opt {
   padding: 0.35rem 0.6rem 0.35rem 0.5rem;
-  border-left: 6px solid var(--mer, #f3c94a);
-  color: #2b2418;
-  font-size: 0.84rem;
+  border-left: 6px solid var(--mer, #c9a64a);
+  color: var(--maple-white, #f8fbff);
+  font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
 }
 .pt-2f-mer-opt:hover,
 .pt-2f-mer-opt:focus {
-  background: rgba(22, 58, 112, 0.12);
+  background: rgba(243, 227, 166, 0.16);
 }
 .pt-2f-mer-opt[aria-selected='true'] {
-  background: var(--maple-navy, #163a70);
-  color: #fff;
+  background: linear-gradient(
+    180deg,
+    var(--maple-gold-hi, #f8dc6e),
+    var(--maple-gold, #ecc440) 42%,
+    #c9a64a
+  );
+  color: var(--maple-navy, #163a70);
 }
 .pt-2f-mer-info {
-  margin: 6px 0 0;
-  padding: 0.25rem 0.4rem;
-  border-radius: 6px;
-  background: rgba(22, 58, 112, 0.85);
-  color: #fff;
-  font-size: 0.78rem;
-  line-height: 1.4;
+  margin: 0;
+  padding: 1px 2px 0;
+  border-radius: 0;
+  background: transparent;
+  color: #f3e3a6;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.35;
 }
 .pt-2f-mer-info:empty {
   display: none;

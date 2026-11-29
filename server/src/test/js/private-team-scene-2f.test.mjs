@@ -188,6 +188,16 @@ test('二樓隱藏跳水、回一樓再顯示；服裝不動', () => {
   assert.match(css, /不要蓋住/);
   assert.match(css, /position: relative;/);
   assert.match(css, /button\.pt-hud-sq\[hidden\]/);
+  assert.match(css, /\.pt-2f-mer\[hidden\]/);
+  assert.match(css, /\.pt-2f-mer-menu\[hidden\]/);
+  assert.match(css, /OKI-246/);
+  assert.match(css, /border: 2px solid #c9a64a/);
+  assert.match(css, /\.pt-2f-mer-mode\[aria-pressed='true'\]/);
+  assert.match(css, /var\(--maple-gold/);
+  assert.match(css, /\.pt-2f-mer-caret/);
+  assert.match(css, /\.pt-2f-mer-info/);
   assert.doesNotMatch(css, /top: 86px/);
   assert.doesNotMatch(css, /top: 132px/);
+  assert.doesNotMatch(css, /rgba\(255, 251, 242, 0\.92\)/);
+  assert.doesNotMatch(css, /rgba\(255, 251, 242, 0\.95\)/);
 });
