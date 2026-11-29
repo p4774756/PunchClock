@@ -8,3 +8,10 @@
 4. `python3 points.py`／`points2.py`／`genjs.py`：重投影穴位（本輪不需要）。
 
 需要 numpy、Pillow、pypinyin（只拿來查注音，輸出不含拼音；破音字在 points2.py 的 ZY 表手動校正）。
+
+## 泳裝款式遮罩（#1003）
+
+皮膚底圖與款式遮罩用 `python3 swim_masks.py` 產出（需本機的 `anime-assistant.glb`）。
+- `body_skin.webp`：只有皮膚，沒有泳裝（write.py 打進身體貼圖）。
+- `swim-masks/mask-a.webp` …：R＝布料、G＝同色略深的邊緣、B＝深淺。不要畫白邊。
+加新款時在 `swim_masks.py` 的 `STYLES` 加占用函式，並在 `private-team-2f-swim.js` 的 `SWIM_STYLES` 加一筆；遮罩放到 `assets/private-team/2f/swim/`。不必重投影穴位。

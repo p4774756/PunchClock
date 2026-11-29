@@ -50,7 +50,7 @@ prim_out=[]
 for p in prims:
   m=j['materials'][p['mi']]; pbr=m['pbrMetallicRoughness']; src_tex=j['textures'][pbr['baseColorTexture']['index']]['source']
   body='Body_00_SKIN' in p['name']
-  ti=add_image(src_tex,'body_swimsuit.webp' if body else None)
+  ti=add_image(src_tex,'body_skin.webp' if body else None)
   mat={'name':p['name'],'pbrMetallicRoughness':{'baseColorTexture':{'index':ti},'baseColorFactor':pbr.get('baseColorFactor',[1,1,1,1]),'metallicFactor':0,'roughnessFactor':1},'alphaMode':m.get('alphaMode','OPAQUE'),'doubleSided':m.get('doubleSided',False),'extensions':{'KHR_materials_unlit':{}}}
   if mat['alphaMode']=='MASK': mat['alphaCutoff']=m.get('alphaCutoff',0.5)
   materials.append(mat)

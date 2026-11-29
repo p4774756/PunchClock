@@ -12,6 +12,13 @@ import {
 } from './private-team-2f-regions.js';
 
 export { acuFilterHtml, meridianBarHtml } from './private-team-2f-regions.js';
+import {
+  SWIM_STYLES,
+  composeSwimInto,
+  loadSwimChoice,
+  saveSwimChoice,
+  swimMaskUrl
+} from './private-team-2f-swim.js';
 
 /**
  * OKI-236／#968：二樓經絡模特（VRoid 官方範例角色 CC0，離線烘焙成無袖兩件式泳裝靜態網格）＋穴位光點與說明卡。
@@ -100,35 +107,135 @@ export async function mountMeridianGirl(ctx) {
   const grad = toonGradient();
   const toonMats = [];
   const skinMeshes = [];
+  const skinMats = [];
+  const GIRL_LAYER = 2;
+  const coarse = !!(win.matchMedia && win.matchMedia('(pointer: coarse)').matches);
+  let swimChoice = loadSwimChoice(win.localStorage);
+  let swimCanvas = null;
+  let swimTex = null;
+  let skinAlbedo = null;
+  const maskImgs = {};
+  let rimLight = null;
+
   model.traverse((o) => {
     if (!o.isMesh) return;
+    o.layers.enable(GIRL_LAYER);
     const src = o.material;
-    const m = new THREE.MeshToonMaterial({
-      map: src.map,
-      color: src.color,
-      gradientMap: grad,
-      transparent: src.transparent,
-      alphaTest: src.alphaTest,
-      side: src.side,
-      depthWrite: src.depthWrite,
-      emissive: 0xffffff,
-      emissiveMap: src.map,
-      emissiveIntensity: 0.08
-    });
-    m.name = src.name;
-    // 原模型是銀灰髮；概念圖 C 是黑髮，乘上深色讓頭髮接近墨黑。
-    if (/HAIR/.test(src.name)) {
-      m.color = new THREE.Color(0x343a4e);
-      m.emissiveIntensity = 0.02;
-      m.emissive = new THREE.Color(0x343a4e);
-      m.userData.hair = true;
+    const isBodySkin = /Body_00_SKIN/.test(src.name);
+    let m;
+    if (isBodySkin) {
+      skinAlbedo = src.map && src.map.image;
+      const w = (skinAlbedo && (skinAlbedo.width || skinAlbedo.naturalWidth)) || 1024;
+      const h = (skinAlbedo && (skinAlbedo.height || skinAlbedo.naturalHeight)) || 1024;
+      swimCanvas = doc.createElement('canvas');
+      swimCanvas.width = w;
+      swimCanvas.height = h;
+      swimTex = new THREE.CanvasTexture(swimCanvas);
+      swimTex.colorSpace = THREE.SRGBColorSpace;
+      swimTex.flipY = !!(src.map && src.map.flipY);
+      if (src.map) {
+        swimTex.wrapS = src.map.wrapS;
+        swimTex.wrapT = src.map.wrapT;
+      }
+      const matOpts = {
+        map: swimTex,
+        color: src.color,
+        roughness: coarse ? 0.58 : 0.45,
+        metalness: 0,
+        emissive: new THREE.Color(0x4a2a1c),
+        emissiveIntensity: coarse ? 0.03 : 0.04
+      };
+      if (!coarse && THREE.MeshPhysicalMaterial) {
+        m = new THREE.MeshPhysicalMaterial(Object.assign({}, matOpts, {
+          clearcoat: 0.16,
+          clearcoatRoughness: 0.62
+        }));
+        if ('sheen' in m) {
+          m.sheen = 0.28;
+          if (m.sheenColor) m.sheenColor.set(0xe8b89a);
+          if ('sheenRoughness' in m) m.sheenRoughness = 0.65;
+        }
+      } else {
+        m = new THREE.MeshStandardMaterial(matOpts);
+      }
+      m.name = src.name;
+      skinMats.push(m);
+    } else {
+      m = new THREE.MeshToonMaterial({
+        map: src.map,
+        color: src.color,
+        gradientMap: grad,
+        transparent: src.transparent,
+        alphaTest: src.alphaTest,
+        side: src.side,
+        depthWrite: src.depthWrite,
+        emissive: 0xffffff,
+        emissiveMap: src.map,
+        emissiveIntensity: 0.08
+      });
+      m.name = src.name;
+      // 原模型是銀灰髮；概念圖 C 是黑髮，乘上深色讓頭髮接近墨黑。
+      if (/HAIR/.test(src.name)) {
+        m.color = new THREE.Color(0x343a4e);
+        m.emissiveIntensity = 0.02;
+        m.emissive = new THREE.Color(0x343a4e);
+        m.userData.hair = true;
+      }
+      toonMats.push(m);
     }
     o.material = m;
-    toonMats.push(m);
     if (/SKIN/.test(src.name)) skinMeshes.push(o);
     o.userData.pickRole = '2f:girl';
     src.dispose();
   });
+
+  if (!coarse) {
+    rimLight = new THREE.DirectionalLight(0xffe2c8, 0.4);
+    rimLight.name = 'meridianGirlRim';
+    // 模型原本朝 -Z，背後是 +Z；燈放在背後當輪廓光，只用 layer 2 以免照亮房間。
+    rimLight.position.set(0.15, 1.4, 0.7);
+    rimLight.layers.set(GIRL_LAYER);
+    model.add(rimLight);
+  }
+
+  function dirtyScene() {
+    if (sceneState) {
+      sceneState.renderDirty = true;
+      if (typeof sceneState.startLoop === 'function') sceneState.startLoop();
+    }
+  }
+
+  function paintSwim() {
+    if (!swimCanvas || !skinAlbedo) return;
+    const g = swimCanvas.getContext('2d');
+    composeSwimInto(g, skinAlbedo, maskImgs[swimChoice.style] || null, swimChoice.color);
+    if (swimTex) swimTex.needsUpdate = true;
+    dirtyScene();
+  }
+
+  function loadMask(id) {
+    if (maskImgs[id]) return Promise.resolve(maskImgs[id]);
+    return new Promise((resolve) => {
+      const img = new (win.Image || Image)();
+      img.onload = () => { maskImgs[id] = img; resolve(img); };
+      img.onerror = () => resolve(null);
+      img.src = swimMaskUrl(id);
+    });
+  }
+
+  async function ensureMasks() {
+    await Promise.all(SWIM_STYLES.map((s) => loadMask(s.id)));
+  }
+
+  function setMeridianSwim(next) {
+    swimChoice = saveSwimChoice(win.localStorage, next);
+    paintSwim();
+    return swimChoice;
+  }
+
+  function getMeridianSwim() {
+    return { style: swimChoice.style, color: swimChoice.color };
+  }
 
   // 後腦髮髻（成年模特、利落盤髮；舊研習室同位置：頭骨上方偏後）。
   const hairMat = new THREE.MeshToonMaterial({ color: 0x1b2438, gradientMap: grad, emissive: 0x1b2438, emissiveIntensity: 0.15 });
@@ -414,9 +521,11 @@ export async function mountMeridianGirl(ctx) {
     if (sceneState.reducedMotion) {
       body.rotation.y = to;
       turn = { from: to, to, start: 0 };
+      dirtyScene();
       return;
     }
     turn = { from: body.rotation.y, to, start: performance.now() };
+    dirtyScene();
   }
 
   function instVisible(ii) {
@@ -531,6 +640,7 @@ export async function mountMeridianGirl(ctx) {
       startTurn(0);
     }
     frameCurrent();
+    dirtyScene();
   }
 
   function setMeridian(id) {
@@ -620,9 +730,12 @@ export async function mountMeridianGirl(ctx) {
     const glow = night ? 0.42 : period === 'sunset' ? 0.18 : 0.08;
     for (const m of toonMats) m.emissiveIntensity = m.userData.hair ? glow * 0.25 : glow;
     hairMat.emissiveIntensity = night ? 0.3 : 0.12;
+    for (const m of skinMats) m.emissiveIntensity = night ? (coarse ? 0.05 : 0.07) : (coarse ? 0.03 : 0.04);
+    if (rimLight) rimLight.intensity = night ? 0.28 : 0.4;
     dotMat.size = (night ? 0.045 : 0.042) * (filterBoost() ? 1.35 : 1);
     isNight = night;
     applyLineLook();
+    dirtyScene();
   }
 
   let isNight = false;
@@ -669,6 +782,8 @@ export async function mountMeridianGirl(ctx) {
     return { x: rect.left + ((ndc.x + 1) / 2) * rect.width, y: rect.top + ((1 - ndc.y) / 2) * rect.height, inst: ii };
   }
 
+  ensureMasks().then(() => { paintSwim(); });
+
   return {
     body,
     points,
@@ -686,6 +801,8 @@ export async function mountMeridianGirl(ctx) {
     getMeridian: () => meridian,
     getFilter: () => ({ mode, meridian, region }),
     openMenu,
-    turnTo: startTurn
+    turnTo: startTurn,
+    setMeridianSwim,
+    getMeridianSwim
   };
 }

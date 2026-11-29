@@ -192,14 +192,19 @@ test('下拉選單：經絡是全部加 14 條，區域是 12 區，不再用按
   assert.doesNotMatch(reg, /全部/);
 });
 
-test('二樓隱藏跳水、回一樓再顯示；服裝不動', () => {
+test('二樓隱藏跳水、回一樓再顯示；服裝鈕改開經絡模特挑選面板', () => {
   const root = join(dirname(fileURLToPath(import.meta.url)), '../../main/resources/public');
   const page = readFileSync(join(root, 'js/private-team-page.js'), 'utf8');
   assert.match(page, /dive\.hidden = floor === 2/);
   assert.match(page, /data-pt-dive-btn/);
   assert.match(page, /data-pt-secretary-outfit-btn/);
+  assert.match(page, /data-pt-2f-swim-picker/);
+  assert.match(page, /setMeridianSwim/);
+  assert.doesNotMatch(page, /outfit\.hidden = floor === 2/);
   const girl = readFileSync(join(root, 'js/private-team-2f-girl.js'), 'utf8');
   assert.match(girl, /meridian-girl-v5\.glb/);
+  assert.match(girl, /setMeridianSwim/);
+  assert.match(girl, /private-team-2f-swim\.js/);
   assert.match(girl, /經絡模特/);
   assert.doesNotMatch(girl, /經絡少女/);
   assert.doesNotMatch(girl, /meridian-girl-v1\.glb/);
