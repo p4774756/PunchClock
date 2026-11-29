@@ -12,6 +12,9 @@ import {
   rectangleToQuadMatrix3d
 } from './office-tv-quad.js';
 
+/** 對齊 iframe 的迴圈不必跟著螢幕刷新率跑。 */
+export const OFFICE_TV_INWALL_ALIGN_FPS = 15;
+
 export function wireOfficeTvInWall(opts) {
   const doc = (opts && opts.doc) || globalThis.document;
   const win = (opts && opts.win) || globalThis;
@@ -48,6 +51,8 @@ export function wireOfficeTvInWall(opts) {
   let iframeEl = null;
   let raf = 0;
   let autoplayNext = false;
+  let lastAlignMs = 0;
+  let pageHidden = !!(doc && (doc.hidden || doc.visibilityState === 'hidden'));
 
   function paintMeta() {
     const clip = officeTvClipAt(index, clips);
@@ -138,10 +143,15 @@ export function wireOfficeTvInWall(opts) {
     raf = 0;
   }
 
-  function loop() {
+  function loop(now) {
     raf = 0;
-    if (!openState) return;
-    sync();
+    if (!openState || pageHidden) return;
+    const t = Number(now);
+    const minMs = 1000 / OFFICE_TV_INWALL_ALIGN_FPS;
+    if (!(lastAlignMs > 0) || (Number.isFinite(t) && t - lastAlignMs >= minMs)) {
+      lastAlignMs = Number.isFinite(t) ? t : lastAlignMs;
+      sync();
+    }
     if (win && typeof win.requestAnimationFrame === 'function') {
       raf = win.requestAnimationFrame(loop);
     }
@@ -149,7 +159,9 @@ export function wireOfficeTvInWall(opts) {
 
   function startLoop() {
     stopLoop();
+    lastAlignMs = 0;
     sync();
+    if (pageHidden) return;
     if (win && typeof win.requestAnimationFrame === 'function') {
       raf = win.requestAnimationFrame(loop);
     }
@@ -212,8 +224,22 @@ export function wireOfficeTvInWall(opts) {
       setOpen(false);
     }
   }
+  function onVisibilityChange() {
+    pageHidden = !!(doc && (doc.hidden || doc.visibilityState === 'hidden' || doc.visibilityState !== 'visible'));
+    if (!openState) return;
+    if (pageHidden) {
+      stopLoop();
+      clearFrame();
+      if (screenEl) screenEl.style.visibility = 'hidden';
+    } else {
+      autoplayNext = true;
+      mountFrame();
+      startLoop();
+    }
+  }
   if (doc && typeof doc.addEventListener === 'function') {
     doc.addEventListener('keydown', onKeyDown);
+    doc.addEventListener('visibilitychange', onVisibilityChange);
   }
   function onViewport() {
     if (openState) sync();
@@ -252,6 +278,7 @@ export function wireOfficeTvInWall(opts) {
     destroy() {
       if (doc && typeof doc.removeEventListener === 'function') {
         doc.removeEventListener('keydown', onKeyDown);
+        doc.removeEventListener('visibilitychange', onVisibilityChange);
       }
       if (win && typeof win.removeEventListener === 'function') {
         win.removeEventListener('resize', onViewport);
