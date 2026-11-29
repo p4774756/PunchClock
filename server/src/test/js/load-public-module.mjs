@@ -13,6 +13,7 @@ const SCENE_BUNDLE_FILES = [
   'private-team-scene-room.js',
   'private-team-scene-lounge.js',
   'private-team-scene-aquarium.js',
+  'private-team-scene-reef.js',
   'private-team-scene-gallery-lighting.js',
   'private-team-scene-music.js',
   'private-team-scene-build-tub.js',

@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import { FLOOR_SIZE, box, makeBathtubCausticsTexture } from './private-team-scene-room.js';
+import { buildReefs, privateTeamReefTopY, privateTeamReefCreviceClumps, PRIVATE_TEAM_REEF_FISH_MARGIN } from './private-team-scene-reef.js';
 
 /** 盆緣與地板齊平（地板頂約 0.047），不突出地面 */
 export const PRIVATE_TEAM_TUB_RIM_TOP_Y = 0.056;
@@ -139,6 +140,11 @@ export function updateFish(fish, t) {
       s.y + m.off[1] + Math.sin(t * 0.8 + m.phase) * 0.05,
       lz + m.off[2] * breathe
     );
+    // 游過石礁上方時抬高，不穿進礁石（#928）。
+    const reefTop = privateTeamReefTopY(_fp.x, _fp.z);
+    if (reefTop != null && _fp.y < reefTop + PRIVATE_TEAM_REEF_FISH_MARGIN) {
+      _fp.y = reefTop + PRIVATE_TEAM_REEF_FISH_MARGIN;
+    }
     _fe.set(0, yaw, Math.sin(t * 1.3 + m.phase) * 0.05);
     _fq.setFromEuler(_fe);
     _fm.compose(_fp, _fq, _fs.set(1, 1, 1));
@@ -160,8 +166,9 @@ export function updateFish(fish, t) {
 
 /* ---------- 水草（錐形葉片，頂點隨時間輕輕擺動） ---------- */
 export const PRIVATE_TEAM_SEAWEED_CLUMPS = [
-  [-1.45, 0.9], [-1.2, -0.8], [-0.6, 1.15], [0.5, 1.2], [1.3, 0.9],
-  [1.45, -0.3], [1.0, -1.1], [-0.1, -1.15], [-1.5, 0.1]
+  [-1.45, 0.9], [-0.6, 1.15], [1.3, 0.9], [1.45, -0.3], [-0.1, -1.15],
+  // 其餘幾叢長在石礁的縫隙邊（#928）
+  ...privateTeamReefCreviceClumps()
 ];
 
 export function buildSeaweed(group, tankBottom) {
@@ -295,26 +302,7 @@ export function buildFloorAquarium(root, waterY) {
   rightWall.name = 'aquariumGlassRight';
   group.add(rightWall);
 
-  const decorMat = new THREE.MeshLambertMaterial({
-    color: 0x3d8a7a,
-    emissive: 0x1a5048,
-    emissiveIntensity: 0.35
-  });
-  const coralGeos = [];
-  const coralOffsets = [
-    [-0.95, -0.42, 0.78],
-    [0.62, -0.55, -0.48],
-    [-0.35, -0.62, -0.82],
-    [1.05, -0.48, 0.35]
-  ];
-  for (let ci = 0; ci < coralOffsets.length; ci++) {
-    const [cx, by, cz] = coralOffsets[ci];
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.06 + (ci % 2) * 0.03, 0.14 + ci * 0.02, 5), decorMat);
-    cone.position.set(cx, tankBottom + 0.07 + by * 0.02, 0.04 + cz);
-    cone.name = 'aquariumCoral' + ci;
-    group.add(cone);
-    coralGeos.push(cone);
-  }
+  const reef = buildReefs(group);
   const seagrass = buildSeaweed(group, tankBottom);
 
   const causticsTex = makeBathtubCausticsTexture();
@@ -369,6 +357,7 @@ export function buildFloorAquarium(root, waterY) {
     causticsMat,
     fish,
     seagrass,
+    reef,
     aquaGlow,
     underGlow,
     underHemi,
