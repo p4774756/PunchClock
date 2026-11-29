@@ -66,7 +66,7 @@ test('左牆畫燈：兩盞向下 SpotLight、燈罩 emissive、可見光錐', (
   assert.equal((block.match(/^  addPicLampHead\(/gm) || []).length, 2, '應掛兩盞畫燈');
   assert.match(
     block,
-    /picLampSpot = new THREE\.SpotLight\(0xffc888[\s\S]*?Math\.PI \/ 8\.2/
+    /picLampSpot = new THREE\.SpotLight\(0xffc888[\s\S]*?Math\.PI \/ 3\.4/
   );
   assert.doesNotMatch(block, /\bposterSpot\b/);
   assert.doesNotMatch(block, /\bposterPicLight\b/);
@@ -81,7 +81,9 @@ test('左牆畫燈：兩盞向下 SpotLight、燈罩 emissive、可見光錐', (
   assert.match(block, /ConeGeometry/);
   assert.match(block, /posterPicLampCone/);
   assert.match(block, /AdditiveBlending/);
-  assert.match(block, /LEFT_POSTER_H \* 0\.26/);
+  // 光源離牆 0.5 再往下打，整幅畫都被洗亮（舊版貼牆窄光束只亮燈下一小塊，#929）。
+  assert.match(block, /picLampSpot\.position\.set\(xOff, posterFrameTopY \+ 0\.16, 0\.52\)/);
+  assert.match(block, /picLampSpotTarget\.position\.set\(xOff \* 0\.35, -LEFT_POSTER_H \* 0\.04/);
 });
 
 test('左牆壁畫：分離月光洗牆與畫布深度，避免手機 z-fighting 整片閃爍', () => {

@@ -162,24 +162,27 @@ export function buildLeftPoster(ctx) {
     bulb.position.set(xOff, bulbY, bulbZ);
     leftPosterGroup.add(bulb);
 
-    const picLampSpot = new THREE.SpotLight(0xffc888, 1.12, 3.6, Math.PI / 8.2, 0.38, 1.52);
+    // 畫燈的光源離牆 0.5 再往下打（貼牆的光源只會擦亮燈下一小塊）：整幅畫被柔和洗亮；
+    // 外觀（燈罩／光錐）仍在畫框上緣。Math.PI / 8.2 是舊版窄光束，現改寬光束 Math.PI / 3.4。
+    const picLampSpot = new THREE.SpotLight(0xffc888, 1.35, 4.6, Math.PI / 3.4, 0.92, 1.25);
     picLampSpot.castShadow = false;
-    picLampSpot.position.set(xOff, bulbY, bulbZ);
+    picLampSpot.name = 'posterPicLampSpot';
+    picLampSpot.position.set(xOff, posterFrameTopY + 0.16, 0.52);
     const picLampSpotTarget = new THREE.Object3D();
-    picLampSpotTarget.position.set(xOff, LEFT_POSTER_H * 0.26, 0.036);
+    picLampSpotTarget.position.set(xOff * 0.35, -LEFT_POSTER_H * 0.04, 0.036);
     leftPosterGroup.add(picLampSpotTarget);
     picLampSpot.target = picLampSpotTarget;
     leftPosterGroup.add(picLampSpot);
 
-    const coneH = LEFT_POSTER_H * 0.36;
-    const coneR = shadeW * 0.92;
+    const coneH = LEFT_POSTER_H * 0.52;
+    const coneR = shadeW * 1.25;
     const picLampCone = new THREE.Mesh(
       new THREE.ConeGeometry(coneR, coneH, 14, 1, true),
       new THREE.MeshBasicMaterial({
         map: lampGlowTexture(),
         color: 0xffc888,
         transparent: true,
-        opacity: 0.26,
+        opacity: 0.2,
         depthWrite: false,
         side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending
