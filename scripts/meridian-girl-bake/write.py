@@ -1,6 +1,22 @@
 import json,struct,io,numpy as np
 from PIL import Image
 from glb import GLB
+
+def mature_face(im):
+  """只改 Face_00 貼圖：淡腮紅與略深的唇色，不動網格。"""
+  a=np.array(im.convert('RGBA')).astype(np.float64)
+  h,w=a.shape[:2]
+  yy,xx=np.ogrid[0:h,0:w]
+  # 兩頰（眼窩下方外側），很淡的成年腮紅
+  for cx,cy,rx,ry in ((0.33,0.62,0.15,0.11),(0.67,0.62,0.15,0.11)):
+    d=((xx-cx*w)/(rx*w))**2+((yy-cy*h)/(ry*h))**2
+    m=np.clip(1-d,0,1)**1.6
+    a[:,:,0]+=m*10; a[:,:,1]+=m*-4; a[:,:,2]+=m*-6
+  # 唇（貼圖下方中央那一小塊）
+  d=((xx-0.50*w)/(0.035*w))**2+((yy-0.695*h)/(0.018*h))**2
+  m=np.clip(1-d,0,1)**1.2
+  a[:,:,0]+=m*18; a[:,:,1]+=m*-8; a[:,:,2]+=m*-6
+  return Image.fromarray(a.clip(0,255).astype(np.uint8))
 g=GLB('anime-assistant.glb'); j=g.j
 prims=np.load('prims.npy',allow_pickle=True); meta=json.load(open('meta.json'))
 binb=bytearray(); views=[]; accs=[]
@@ -21,11 +37,14 @@ def add_image(src_i,override=None):
   else:
     data,_=g.image(src_i); im=Image.open(io.BytesIO(data))
   im=im.convert('RGBA')
+  name=j['images'][src_i].get('name') or ''
+  if name.endswith('Face_00') and 'Mouth' not in name and 'Eyeline' not in name and 'Eyelash' not in name and 'Brow' not in name:
+    im=mature_face(im)
   if max(im.size)>1024: im=im.resize((im.size[0]*1024//max(im.size),im.size[1]*1024//max(im.size)),Image.LANCZOS)
   import os
   os.makedirs('tex',exist_ok=True); fn='t%02d.webp'%len(images)
   im.save('tex/'+fn,'WEBP',quality=88)
-  images.append({'uri':'meridian-girl-v2/'+fn,'name':j['images'][src_i].get('name')}); textures.append({'source':len(images)-1,'sampler':0})
+  images.append({'uri':'meridian-girl-v3/'+fn,'name':j['images'][src_i].get('name')}); textures.append({'source':len(images)-1,'sampler':0})
   imgmap[key]=len(textures)-1; return imgmap[key]
 prim_out=[]
 for p in prims:
@@ -42,7 +61,7 @@ for p in prims:
   a_i=add_acc(ii,5123 if ii.dtype==np.uint16 else 5125,'SCALAR',34963)
   prim_out.append({'attributes':{'POSITION':a_p,'NORMAL':a_n,'TEXCOORD_0':a_t},'indices':a_i,'material':len(materials)-1})
 while len(binb)%4: binb.append(0)
-gj={'asset':{'version':'2.0','generator':'oki-244 bake (經絡模特 swimsuit, from VRoid sample CC0)'},'extensionsUsed':['KHR_materials_unlit'],
+gj={'asset':{'version':'2.0','generator':'oki-244-r2 bake (經絡模特 two-piece swimsuit, from VRoid sample CC0)'},'extensionsUsed':['KHR_materials_unlit'],
  'scene':0,'scenes':[{'nodes':[0]}],'nodes':[{'name':'MeridianModel','mesh':0}],'meshes':[{'name':'MeridianModel','primitives':prim_out}],
  'materials':materials,'textures':textures,'images':images,'samplers':[{'magFilter':9729,'minFilter':9987,'wrapS':10497,'wrapT':10497}],
  'accessors':accs,'bufferViews':views,'buffers':[{'byteLength':len(binb)}]}
