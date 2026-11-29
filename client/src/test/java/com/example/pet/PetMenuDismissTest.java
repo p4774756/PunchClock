@@ -3,6 +3,8 @@ package com.example.pet;
 import org.junit.Test;
 
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
+import java.awt.Rectangle;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -60,5 +62,48 @@ public class PetMenuDismissTest {
         assertEquals(t0 + 2_000L, leftAgain);
         assertFalse(PetMenuDismiss.shouldAutoClose(true, false, leftAgain, t0 + 2_000L + 3_999L));
         assertTrue(PetMenuDismiss.shouldAutoClose(true, false, leftAgain, t0 + 2_000L + 4_000L));
+    }
+
+    @Test
+    public void openingEventDoesNotCloseButLaterOutsideClickDoes() {
+        assertFalse(PetMenuDismiss.isOpeningEvent(10L, -1L));
+        assertTrue(PetMenuDismiss.isOpeningEvent(10L, 10L));
+        assertFalse(PetMenuDismiss.isOpeningEvent(11L, 10L));
+        assertFalse(PetMenuDismiss.shouldCloseOnOutsideClick(true, false, true));
+        assertTrue(PetMenuDismiss.shouldCloseOnOutsideClick(true, false, false));
+        assertFalse(PetMenuDismiss.shouldCloseOnOutsideClick(true, true, false));
+        assertFalse(PetMenuDismiss.shouldCloseOnOutsideClick(false, false, false));
+    }
+
+    @Test
+    public void leftRightAndMiddleButtonsDismiss() {
+        assertTrue(PetMenuDismiss.isDismissButton(MouseEvent.BUTTON1));
+        assertTrue(PetMenuDismiss.isDismissButton(MouseEvent.BUTTON2));
+        assertTrue(PetMenuDismiss.isDismissButton(MouseEvent.BUTTON3));
+        assertFalse(PetMenuDismiss.isDismissButton(MouseEvent.NOBUTTON));
+    }
+
+    @Test
+    public void focusLostIsIgnoredOnlyDuringArmingGrace() {
+        long armed = 5_000L;
+        assertTrue(PetMenuDismiss.shouldIgnoreFocusLostWhileArming(armed, armed));
+        assertTrue(PetMenuDismiss.shouldIgnoreFocusLostWhileArming(
+                armed + PetMenuDismiss.FOCUS_ARM_GRACE_MS - 1, armed));
+        assertFalse(PetMenuDismiss.shouldIgnoreFocusLostWhileArming(
+                armed + PetMenuDismiss.FOCUS_ARM_GRACE_MS, armed));
+        assertFalse(PetMenuDismiss.shouldIgnoreFocusLostWhileArming(armed, -1L));
+    }
+
+    @Test
+    public void catcherCoversUnionOfScreens() {
+        Rectangle one = new Rectangle(0, 0, 1280, 800);
+        Rectangle two = new Rectangle(1280, -200, 1920, 1080);
+        assertEquals(new Rectangle(0, -200, 3200, 1080),
+                PetMenuDismissCatcher.unionBounds(new Rectangle[] {one, two}));
+        assertEquals(new Rectangle(), PetMenuDismissCatcher.unionBounds(new Rectangle[0]));
+        assertEquals(new Rectangle(), PetMenuDismissCatcher.unionBounds(null));
+        assertTrue(PetMenuDismissCatcher.containsPoint(one, 10, 10));
+        assertFalse(PetMenuDismissCatcher.containsPoint(one, -1, 10));
+        assertFalse(PetMenuDismissCatcher.containsPoint(null, 0, 0));
     }
 }
