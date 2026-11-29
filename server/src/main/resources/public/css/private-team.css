@@ -2471,3 +2471,197 @@ button.pt-hud-id-plate {
   color: #2a5aa8;
   width: fit-content;
 }
+
+/* OKI-236：二樓穴位說明卡。桌面靠右，手機貼底。 */
+.pt-2f-card {
+  position: absolute;
+  right: max(14px, env(safe-area-inset-right, 0px));
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(300px, calc(100vw - 28px));
+  padding: 0.7rem 0.85rem 0.6rem;
+  border: 3px solid var(--maple-navy, #163a70);
+  outline: 1px solid var(--maple-blue-lt, #a8d0f2);
+  outline-offset: -5px;
+  border-radius: 8px;
+  background: rgba(255, 251, 242, 0.96);
+  color: #2b2418;
+  box-shadow: 2px 3px 0 rgba(0, 0, 0, 0.3);
+  z-index: 7;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+.pt-2f-card[hidden] {
+  display: none;
+}
+.pt-2f-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.pt-2f-card-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.55rem;
+}
+.pt-2f-card-name {
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: #163a70;
+  letter-spacing: 0.06em;
+}
+.pt-2f-card-zhuyin {
+  font-size: 0.95rem;
+  color: #7a5a2a;
+  letter-spacing: 0.08em;
+}
+.pt-2f-card-close {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--maple-navy, #163a70);
+  border-radius: 6px;
+  background: var(--maple-blue, #3a7ac4);
+  color: #fff;
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.pt-2f-card-sub {
+  margin: 0.15rem 0 0.4rem;
+  color: #5c5242;
+  font-size: 0.85rem;
+}
+.pt-2f-card-group {
+  margin-left: 0.5rem;
+  padding: 0 0.4rem;
+  border-radius: 4px;
+  background: #e8dcc2;
+}
+.pt-2f-card-row {
+  margin: 0.25rem 0;
+}
+.pt-2f-card-row b {
+  display: inline-block;
+  margin-right: 0.45rem;
+  padding: 0 0.35rem;
+  border-radius: 4px;
+  background: #163a70;
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.pt-2f-card-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 0.5rem;
+}
+.pt-2f-card-nav button {
+  min-width: 72px;
+  min-height: 34px;
+  border: 2px solid var(--maple-navy, #163a70);
+  border-radius: 6px;
+  background: #f3c94a;
+  color: #2b2418;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pt-2f-card-count {
+  color: #7a6a52;
+  font-size: 0.8rem;
+}
+@media (max-width: 520px) {
+  .pt-2f-card {
+    top: auto;
+    transform: none;
+    left: 10px;
+    right: 10px;
+    width: auto;
+    bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 96px);
+    font-size: 0.88rem;
+  }
+  .pt-2f-card-name {
+    font-size: 1.3rem;
+  }
+}
+/* OKI-236：二樓經絡選單（桌機左側直排、手機頂部橫向捲動） */
+.pt-2f-mer {
+  position: absolute;
+  left: max(14px, env(safe-area-inset-left, 0px));
+  top: 86px;
+  z-index: 6;
+  width: 132px;
+  pointer-events: none;
+}
+.pt-2f-mer[hidden] {
+  display: none;
+}
+.pt-2f-mer-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  pointer-events: auto;
+}
+.pt-2f-mer-chip {
+  min-height: 30px;
+  padding: 0 0.3rem;
+  border: 2px solid var(--maple-navy, #163a70);
+  border-left: 6px solid var(--mer, #f3c94a);
+  border-radius: 6px;
+  background: rgba(255, 251, 242, 0.92);
+  color: #2b2418;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 1px 2px 0 rgba(0, 0, 0, 0.25);
+}
+.pt-2f-mer-chip[aria-pressed='true'] {
+  background: var(--maple-navy, #163a70);
+  color: #fff;
+}
+.pt-2f-mer-info {
+  margin: 6px 0 0;
+  padding: 0.25rem 0.4rem;
+  border-radius: 6px;
+  background: rgba(22, 58, 112, 0.85);
+  color: #fff;
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+.pt-2f-mer-info:empty {
+  display: none;
+}
+@media (max-width: 520px) {
+  .pt-2f-mer {
+    left: 0;
+    right: 0;
+    top: 132px;
+    width: auto;
+  }
+  .pt-2f-mer-list {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 2px 10px 4px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .pt-2f-mer-list::-webkit-scrollbar {
+    display: none;
+  }
+  .pt-2f-mer-chip {
+    flex: none;
+    min-height: 32px;
+    padding: 0 0.55rem;
+  }
+  .pt-2f-mer-info {
+    margin: 4px 10px 0;
+    display: inline-block;
+  }
+}

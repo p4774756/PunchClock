@@ -1,0 +1,440 @@
+import * as THREE from './vendor/three.module.min.js';
+import { GLTFLoader } from './vendor/GLTFLoader.js';
+import { ACUPOINT_DEFAULT_CODES, ACUPOINT_MERIDIANS, acupointsByCodes, acupointCardModel, acupointMeridianPairs, acupointMeridian } from './private-team-2f-acupoints.js';
+
+/**
+ * OKI-236：二樓經絡少女（VRoid 官方範例角色 CC0，離線烘焙成練習裝靜態網格）＋穴位光點與說明卡。
+ * 第一次上二樓才載入這個模組與模型，一樓不受影響。
+ */
+export const MERIDIAN_GIRL_URL = '/assets/private-team/2f/meridian-girl-v1.glb';
+export const ACUPOINT_DOT_OFFSET = 0.004;
+export const GIRL_TURN_MS = 700;
+
+/** 說明卡 HTML（純文字跳脫）。 */
+export function acupointCardHtml(model, index, total) {
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  if (!model) return '';
+  return (
+    '<div class="pt-2f-card-head">' +
+    '<div class="pt-2f-card-title"><span class="pt-2f-card-name">' + esc(model.title) + '</span>' +
+    (model.zhuyin ? '<span class="pt-2f-card-zhuyin">' + esc(model.zhuyin) + '</span>' : '') + '</div>' +
+    '<button type="button" class="pt-2f-card-close" data-pt-2f-close aria-label="關閉穴位說明">×</button></div>' +
+    '<p class="pt-2f-card-sub">' + esc(model.sub) + (model.group ? '<span class="pt-2f-card-group">' + esc(model.group) + '</span>' : '') + '</p>' +
+    (model.loc ? '<p class="pt-2f-card-row"><b>位置</b>' + esc(model.loc) + '</p>' : '') +
+    (model.fx ? '<p class="pt-2f-card-row"><b>功效</b>' + esc(model.fx) + '</p>' : '') +
+    '<div class="pt-2f-card-nav"><button type="button" data-pt-2f-prev>上一穴</button>' +
+    '<span class="pt-2f-card-count">' + (index + 1) + '／' + total + '</span>' +
+    '<button type="button" data-pt-2f-next>下一穴</button></div>'
+  );
+}
+
+/** 經絡選單 HTML：「全部」＋十二經絡與任督二脈。 */
+export function meridianBarHtml(currentId) {
+  const btn = (id, label, color) =>
+    '<button type="button" class="pt-2f-mer-chip" data-pt-2f-mer="' + id + '"' +
+    (color ? ' style="--mer:' + color + '"' : '') +
+    ' aria-pressed="' + ((currentId || '') === id ? 'true' : 'false') + '">' + label + '</button>';
+  return (
+    '<div class="pt-2f-mer-list" role="group" aria-label="選經絡">' +
+    btn('', '全部', '') +
+    ACUPOINT_MERIDIANS.map((m) => btn(m.id, m.short, m.color)).join('') +
+    '</div><p class="pt-2f-mer-info" data-pt-2f-mer-info></p>'
+  );
+}
+
+/** 選某條經絡時，說明卡上一穴／下一穴照走向順序。 */
+export function meridianOrder(points, meridianId) {
+  const m = acupointMeridian(meridianId);
+  if (!m) return points.map((_, i) => i);
+  const idx = new Map(points.map((p, i) => [p.code, i]));
+  const out = [];
+  const seen = new Set();
+  for (const path of m.paths) {
+    for (const c of path) {
+      const i = idx.get(c);
+      if (i !== undefined && !seen.has(i)) {
+        seen.add(i);
+        out.push(i);
+      }
+    }
+  }
+  return out;
+}
+
+function toonGradient() {
+  const t = new THREE.DataTexture(new Uint8Array([150, 150, 150, 255, 212, 212, 212, 255, 255, 255, 255, 255]), 3, 1);
+  t.minFilter = THREE.NearestFilter;
+  t.magFilter = THREE.NearestFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+function dotTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0, 'rgba(255,250,220,1)');
+  grd.addColorStop(0.28, 'rgba(255,214,96,1)');
+  grd.addColorStop(0.5, 'rgba(255,190,60,0.55)');
+  grd.addColorStop(1, 'rgba(255,170,40,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+export async function mountMeridianGirl(ctx) {
+  const { anchor, camera, canvas, doc, win, sceneState } = ctx;
+  const codes = (ctx.opts && Array.isArray(ctx.opts.acupointCodes)) ? ctx.opts.acupointCodes : ACUPOINT_DEFAULT_CODES;
+  const points = acupointsByCodes(codes);
+  const gltf = await new GLTFLoader().loadAsync(MERIDIAN_GIRL_URL);
+
+  const body = new THREE.Group();
+  body.name = 'meridianGirlBody';
+  anchor.add(body);
+  const model = gltf.scene;
+  // 烘焙檔面向 -Z（VRM0）；轉 180° 讓她面向房間前方。
+  model.rotation.y = Math.PI;
+  body.add(model);
+
+  const grad = toonGradient();
+  const toonMats = [];
+  const skinMeshes = [];
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    const src = o.material;
+    const m = new THREE.MeshToonMaterial({
+      map: src.map,
+      color: src.color,
+      gradientMap: grad,
+      transparent: src.transparent,
+      alphaTest: src.alphaTest,
+      side: src.side,
+      depthWrite: src.depthWrite,
+      emissive: 0xffffff,
+      emissiveMap: src.map,
+      emissiveIntensity: 0.08
+    });
+    m.name = src.name;
+    // 原模型是銀灰髮；概念圖 C 是黑髮，乘上深色讓頭髮接近墨黑。
+    if (/HAIR/.test(src.name)) {
+      m.color = new THREE.Color(0x343a4e);
+      m.emissiveIntensity = 0.02;
+      m.userData.hair = true;
+    }
+    o.material = m;
+    toonMats.push(m);
+    if (/SKIN/.test(src.name)) skinMeshes.push(o);
+    o.userData.pickRole = '2f:girl';
+    src.dispose();
+  });
+
+  // 練習裝的髮髻（舊研習室同位置：頭骨上方偏後）。
+  const hairMat = new THREE.MeshToonMaterial({ color: 0x1b2438, gradientMap: grad, emissive: 0x1b2438, emissiveIntensity: 0.15 });
+  toonMats.push(hairMat);
+  const bun = new THREE.Mesh(new THREE.SphereGeometry(0.056, 20, 14), hairMat);
+  bun.scale.set(1.02, 0.86, 1.02);
+  bun.position.set(0, 1.6, 0.075);
+  const coil = new THREE.Mesh(new THREE.TorusGeometry(0.039, 0.013, 8, 20), hairMat);
+  coil.rotation.x = Math.PI / 2;
+  coil.position.set(0, 1.585, 0.073);
+  model.add(bun, coil);
+
+  // ---- 穴位光點與經絡細線（模型座標，掛在 model 底下一起轉）。
+  const inst = [];
+  const pos = [];
+  points.forEach((p, pi) => {
+    p.pts.forEach((v, side) => {
+      inst.push({ pi, side, p: new THREE.Vector3(v[0], v[1], v[2]), n: new THREE.Vector3(v[3], v[4], v[5]).normalize() });
+      pos.push(v[0] + v[3] * ACUPOINT_DOT_OFFSET, v[1] + v[4] * ACUPOINT_DOT_OFFSET, v[2] + v[5] * ACUPOINT_DOT_OFFSET);
+    });
+  });
+  const dotGeo = new THREE.BufferGeometry();
+  dotGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  const dotMat = new THREE.PointsMaterial({ map: dotTexture(), size: 0.042, sizeAttenuation: true, transparent: true, depthWrite: false, alphaTest: 0.02 });
+  const dots = new THREE.Points(dotGeo, dotMat);
+  dots.name = 'meridianGirlAcupoints';
+  dots.renderOrder = 4;
+  model.add(dots);
+
+  function linePositions(meridianId) {
+    const out = [];
+    const o = ACUPOINT_DOT_OFFSET * 0.6;
+    for (const [pa, sa, pb, sb] of acupointMeridianPairs(points, meridianId)) {
+      const a = points[pa].pts[sa];
+      const b = points[pb].pts[sb];
+      out.push(a[0] + a[3] * o, a[1] + a[4] * o, a[2] + a[5] * o, b[0] + b[3] * o, b[1] + b[4] * o, b[2] + b[5] * o);
+    }
+    return out;
+  }
+  const lineGeo = new THREE.BufferGeometry();
+  lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePositions(null), 3));
+  const lineMat = new THREE.LineBasicMaterial({ color: 0xffcf6a, transparent: true, opacity: 0.45, depthWrite: false });
+  const lines = new THREE.LineSegments(lineGeo, lineMat);
+  lines.name = 'meridianGirlMeridianLines';
+  model.add(lines);
+
+  const ring = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotMat.map, color: 0xff8a3c, transparent: true, depthWrite: false, depthTest: false }));
+  ring.scale.set(0.06, 0.06, 1);
+  ring.visible = false;
+  ring.renderOrder = 5;
+  model.add(ring);
+
+  // ---- 說明卡
+  const stage = canvas.parentElement;
+  const card = doc.createElement('div');
+  card.className = 'pt-2f-card';
+  card.hidden = true;
+  card.setAttribute('role', 'dialog');
+  card.setAttribute('aria-label', '穴位說明');
+  if (stage) stage.appendChild(card);
+  const stop = (ev) => ev.stopPropagation();
+  card.addEventListener('pointerdown', stop);
+  card.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const t = ev.target;
+    if (!t || !t.closest) return;
+    if (t.closest('[data-pt-2f-close]')) closeCard();
+    else if (t.closest('[data-pt-2f-prev]')) step(-1);
+    else if (t.closest('[data-pt-2f-next]')) step(1);
+  });
+
+  // ---- 經絡選單
+  const bar = doc.createElement('div');
+  bar.className = 'pt-2f-mer';
+  bar.innerHTML = meridianBarHtml('');
+  if (stage) stage.appendChild(bar);
+  bar.addEventListener('pointerdown', stop);
+  bar.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const t = ev.target && ev.target.closest ? ev.target.closest('[data-pt-2f-mer]') : null;
+    if (t) setMeridian(t.getAttribute('data-pt-2f-mer') || null);
+  });
+
+  let meridian = null; // null = 全部
+  let order = points.map((_, i) => i);
+  let selected = -1; // inst index
+  let active = true;
+  let turn = { from: 0, to: 0, start: 0 };
+  let facing = 0; // 0 正面、1 背面
+  const tmpW = new THREE.Vector3();
+  const tmpN = new THREE.Vector3();
+  const tmpC = new THREE.Vector3();
+  const nm = new THREE.Matrix3();
+  const raycaster = new THREE.Raycaster();
+
+  function instFacesCamera(ii, bodyYawOverride) {
+    const it = inst[ii];
+    if (bodyYawOverride != null) {
+      const saved = body.rotation.y;
+      body.rotation.y = bodyYawOverride;
+      body.updateMatrixWorld(true);
+      const r = instFacesCamera(ii);
+      body.rotation.y = saved;
+      body.updateMatrixWorld(true);
+      return r;
+    }
+    model.updateMatrixWorld(true);
+    tmpW.copy(it.p).applyMatrix4(model.matrixWorld);
+    nm.getNormalMatrix(model.matrixWorld);
+    tmpN.copy(it.n).applyMatrix3(nm).normalize();
+    tmpC.copy(camera.position).sub(tmpW).normalize();
+    return tmpN.dot(tmpC) > 0.12;
+  }
+
+  function startTurn(toFacing) {
+    if (toFacing === facing) return;
+    facing = toFacing;
+    const to = facing ? Math.PI : 0;
+    if (sceneState.reducedMotion) {
+      body.rotation.y = to;
+      turn = { from: to, to, start: 0 };
+      return;
+    }
+    turn = { from: body.rotation.y, to, start: performance.now() };
+  }
+
+  function instVisible(ii) {
+    return !meridian || points[inst[ii].pi].meridianId === meridian;
+  }
+
+  function rebuildDots() {
+    const arr = [];
+    for (let i = 0; i < inst.length; i++) {
+      if (!instVisible(i)) continue;
+      const it = inst[i];
+      arr.push(it.p.x + it.n.x * ACUPOINT_DOT_OFFSET, it.p.y + it.n.y * ACUPOINT_DOT_OFFSET, it.p.z + it.n.z * ACUPOINT_DOT_OFFSET);
+    }
+    dotGeo.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
+    dotGeo.computeBoundingSphere();
+  }
+
+  function setMeridian(id) {
+    const m = id ? acupointMeridian(id) : null;
+    meridian = m ? m.id : null;
+    order = m ? meridianOrder(points, m.id) : points.map((_, i) => i);
+    closeCard();
+    rebuildDots();
+    lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePositions(meridian), 3));
+    lineGeo.computeBoundingSphere();
+    lineMat.color.set(m ? m.color : 0xffcf6a);
+    dotMat.color.set(0xffffff);
+    if (m) dotMat.color.set(m.color).lerp(new THREE.Color(0xffffff), 0.35);
+    applyLineLook();
+    bar.querySelectorAll('[data-pt-2f-mer]').forEach((b) => {
+      b.setAttribute('aria-pressed', (b.getAttribute('data-pt-2f-mer') || '') === (meridian || '') ? 'true' : 'false');
+    });
+    const info = bar.querySelector('[data-pt-2f-mer-info]');
+    if (info) info.textContent = m ? m.name + '・' + m.direction + '・' + order.length + ' 穴' : '';
+    if (m && order.length) {
+      // 穴位大多在背面（膀胱經、督脈）就轉身。
+      let nz = 0;
+      for (const pi of order) nz += points[pi].pts[0][5];
+      startTurn(nz / order.length > 0.25 ? 1 : 0);
+    }
+  }
+
+  function select(ii) {
+    if (ii < 0 || ii >= inst.length) return;
+    selected = ii;
+    const it = inst[ii];
+    ring.position.copy(it.p).addScaledVector(it.n, ACUPOINT_DOT_OFFSET * 1.5);
+    ring.visible = true;
+    const target = facing ? 0 : Math.PI;
+    if (!instFacesCamera(ii) && instFacesCamera(ii, target)) startTurn(facing ? 0 : 1);
+    const at = order.indexOf(it.pi);
+    card.innerHTML = acupointCardHtml(acupointCardModel(points[it.pi]), at < 0 ? it.pi : at, at < 0 ? points.length : order.length);
+    card.hidden = false;
+  }
+
+  function bestInstForPoint(pi) {
+    let first = -1;
+    for (let i = 0; i < inst.length; i++) {
+      if (inst[i].pi !== pi || !instVisible(i)) continue;
+      if (first < 0) first = i;
+      if (instFacesCamera(i)) return i;
+    }
+    return first;
+  }
+
+  function step(dir) {
+    if (!order.length) return;
+    const cur = selected >= 0 ? order.indexOf(inst[selected].pi) : -1;
+    const k = cur < 0 ? (dir > 0 ? 0 : order.length - 1) : (cur + dir + order.length) % order.length;
+    select(bestInstForPoint(order[k]));
+  }
+
+  function closeCard() {
+    selected = -1;
+    ring.visible = false;
+    card.hidden = true;
+  }
+
+  const ndc = new THREE.Vector3();
+  const ptr = new THREE.Vector2();
+  function pick(clientX, clientY) {
+    if (!active) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    camera.updateMatrixWorld(true);
+    model.updateMatrixWorld(true);
+    const coarse = !!(win.matchMedia && win.matchMedia('(pointer: coarse)').matches);
+    const radius = coarse ? 22 : 13;
+    ptr.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(ptr, camera);
+    const bodyHits = raycaster.intersectObjects(skinMeshes.length ? skinMeshes : [model], true);
+    const bodyDist = bodyHits.length ? bodyHits[0].distance : Infinity;
+    let best = -1;
+    let bestD = radius;
+    for (let i = 0; i < inst.length; i++) {
+      if (!instVisible(i) || !instFacesCamera(i)) continue;
+      ndc.copy(tmpW).project(camera);
+      const sx = rect.left + ((ndc.x + 1) / 2) * rect.width;
+      const sy = rect.top + ((1 - ndc.y) / 2) * rect.height;
+      const d = Math.hypot(sx - clientX, sy - clientY);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    if (best >= 0) return '2f:acu:' + best;
+    if (bodyDist < Infinity) return '2f:girl';
+    const anyHit = raycaster.intersectObject(model, true);
+    return anyHit.length ? '2f:girl' : null;
+  }
+
+  function activate(role) {
+    if (role === '2f:girl') {
+      startTurn(facing ? 0 : 1);
+      return;
+    }
+    const m = /^2f:acu:(\d+)$/.exec(role || '');
+    if (m) select(Number(m[1]));
+  }
+
+  function applyPeriod(period) {
+    const night = period === 'night';
+    const glow = night ? 0.42 : period === 'sunset' ? 0.18 : 0.08;
+    for (const m of toonMats) m.emissiveIntensity = m.userData.hair ? glow * 0.25 : glow;
+    hairMat.emissiveIntensity = night ? 0.3 : 0.12;
+    dotMat.size = night ? 0.045 : 0.042;
+    isNight = night;
+    applyLineLook();
+  }
+
+  let isNight = false;
+  function applyLineLook() {
+    lineMat.opacity = meridian ? 0.95 : isNight ? 0.5 : 0.4;
+  }
+
+  function setActive(on) {
+    active = !!on;
+    dots.visible = active;
+    lines.visible = active;
+    bar.hidden = !active;
+    if (!active) closeCard();
+  }
+
+  function tick(now, elapsed) {
+    if (turn.start) {
+      const k = Math.min(1, (now - turn.start) / GIRL_TURN_MS);
+      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      body.rotation.y = turn.from + (turn.to - turn.from) * e;
+      if (k >= 1) turn.start = 0;
+    }
+    if (ring.visible) {
+      const s = sceneState.reducedMotion ? 0.06 : 0.055 + Math.sin(elapsed * 5) * 0.012;
+      ring.scale.set(s, s, 1);
+    }
+  }
+
+  /** 測試／截圖用：某穴（面向鏡頭那一側）在畫面上的位置。 */
+  function screenPosOf(code) {
+    const pi = points.findIndex((p) => p.code === code);
+    if (pi < 0) return null;
+    const ii = bestInstForPoint(pi);
+    if (ii < 0 || !instFacesCamera(ii)) return null;
+    const rect = canvas.getBoundingClientRect();
+    ndc.copy(tmpW).project(camera);
+    return { x: rect.left + ((ndc.x + 1) / 2) * rect.width, y: rect.top + ((1 - ndc.y) / 2) * rect.height, inst: ii };
+  }
+
+  return {
+    body,
+    points,
+    screenPosOf,
+    instances: inst,
+    pick,
+    activate,
+    applyPeriod,
+    setActive,
+    tick,
+    closeCard,
+    select,
+    setMeridian,
+    getMeridian: () => meridian,
+    turnTo: startTurn
+  };
+}
