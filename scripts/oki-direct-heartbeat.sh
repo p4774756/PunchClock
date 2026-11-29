@@ -108,7 +108,9 @@ cmd_run() {
     echo "用法：$0 run [備註] -- 指令…" >&2
     return 2
   fi
-  ( trap 'exit 0' TERM; while :; do cmd_beat "$note"; sleep "$INTERVAL"; done ) &
+  # sleep 放背景再 wait，收到 TERM 時能立刻結束（不用等滿一個間隔才 stop）。
+  ( sp=""; trap '[ -n "$sp" ] && kill "$sp" 2>/dev/null; exit 0' TERM
+    while :; do cmd_beat "$note"; sleep "$INTERVAL" & sp=$!; wait "$sp"; done ) &
   beater=$!
   "$@"
   rc=$?
