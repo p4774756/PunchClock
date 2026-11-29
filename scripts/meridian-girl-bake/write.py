@@ -44,7 +44,7 @@ def add_image(src_i,override=None):
   import os
   os.makedirs('tex',exist_ok=True); fn='t%02d.webp'%len(images)
   im.save('tex/'+fn,'WEBP',quality=88)
-  images.append({'uri':'meridian-girl-v4/'+fn,'name':j['images'][src_i].get('name')}); textures.append({'source':len(images)-1,'sampler':0})
+  images.append({'uri':'meridian-girl-v5/'+fn,'name':j['images'][src_i].get('name')}); textures.append({'source':len(images)-1,'sampler':0})
   imgmap[key]=len(textures)-1; return imgmap[key]
 prim_out=[]
 for p in prims:
@@ -61,7 +61,7 @@ for p in prims:
   a_i=add_acc(ii,5123 if ii.dtype==np.uint16 else 5125,'SCALAR',34963)
   prim_out.append({'attributes':{'POSITION':a_p,'NORMAL':a_n,'TEXCOORD_0':a_t},'indices':a_i,'material':len(materials)-1})
 while len(binb)%4: binb.append(0)
-gj={'asset':{'version':'2.0','generator':'oki-244-r3 bake (經絡模特 triangle bikini + thong, from VRoid sample CC0)'},'extensionsUsed':['KHR_materials_unlit'],
+gj={'asset':{'version':'2.0','generator':'oki-244-r4 bake (經絡模特 bandeau + swim brief, from VRoid sample CC0)'},'extensionsUsed':['KHR_materials_unlit'],
  'scene':0,'scenes':[{'nodes':[0]}],'nodes':[{'name':'MeridianModel','mesh':0}],'meshes':[{'name':'MeridianModel','primitives':prim_out}],
  'materials':materials,'textures':textures,'images':images,'samplers':[{'magFilter':9729,'minFilter':9987,'wrapS':10497,'wrapT':10497}],
  'accessors':accs,'bufferViews':views,'buffers':[{'byteLength':len(binb)}]}

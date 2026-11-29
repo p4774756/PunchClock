@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
-import { ACUPOINT_DEFAULT_CODES, acupointsByCodes, acupointMeridianPairs, acupointMeridian } from './private-team-2f-acupoints.js';
+import { ACUPOINT_DEFAULT_CODES, acupointsByCodes, acupointMeridianPairs, acupointMeridian, sampleMeridianPolyline } from './private-team-2f-acupoints.js';
 import {
   ACUPOINT_REGIONS,
   acuFilterHtml,
@@ -17,7 +17,7 @@ export { acuFilterHtml, meridianBarHtml } from './private-team-2f-regions.js';
  * OKI-236／#968：二樓經絡模特（VRoid 官方範例角色 CC0，離線烘焙成無袖兩件式泳裝靜態網格）＋穴位光點與說明卡。
  * 第一次上二樓才載入這個模組與模型，一樓不受影響。
  */
-export const MERIDIAN_GIRL_URL = '/assets/private-team/2f/meridian-girl-v4.glb';
+export const MERIDIAN_GIRL_URL = '/assets/private-team/2f/meridian-girl-v5.glb';
 export const ACUPOINT_DOT_OFFSET = 0.004;
 export const GIRL_TURN_MS = 700;
 
@@ -158,13 +158,52 @@ export async function mountMeridianGirl(ctx) {
   dots.renderOrder = 4;
   model.add(dots);
 
+  // 沿皮膚表面投影長距連線（任脈天突→膻中、督脈過頭頂），避免直線穿進網格被擋住。
+  const skinRaycaster = new THREE.Raycaster();
+  const _projOrigin = new THREE.Vector3();
+  const _projInward = new THREE.Vector3();
+  const _projN = new THREE.Vector3();
+  function projectToSkin(pos, nrm) {
+    const o = ACUPOINT_DOT_OFFSET * 0.9;
+    _projN.set(nrm[0], nrm[1], nrm[2]).normalize();
+    if (!skinMeshes.length) {
+      return [pos[0] + _projN.x * o, pos[1] + _projN.y * o, pos[2] + _projN.z * o];
+    }
+    _projOrigin.set(pos[0], pos[1], pos[2]).addScaledVector(_projN, 0.16);
+    _projInward.set(pos[0], pos[1], pos[2]).addScaledVector(_projN, -0.10);
+    model.localToWorld(_projOrigin);
+    model.localToWorld(_projInward);
+    const dir = _projInward.sub(_projOrigin);
+    const L = dir.length();
+    if (L < 1e-8) return [pos[0] + _projN.x * o, pos[1] + _projN.y * o, pos[2] + _projN.z * o];
+    dir.multiplyScalar(1 / L);
+    skinRaycaster.set(_projOrigin, dir);
+    skinRaycaster.far = L + 0.02;
+    const hits = skinRaycaster.intersectObjects(skinMeshes, false);
+    if (hits.length) {
+      const hit = hits[0].point;
+      model.worldToLocal(hit);
+      hit.addScaledVector(_projN, o);
+      return [hit.x, hit.y, hit.z];
+    }
+    return [pos[0] + _projN.x * o, pos[1] + _projN.y * o, pos[2] + _projN.z * o];
+  }
+  function pairPolyline(pa, sa, pb, sb) {
+    const A = points[pa].pts[sa];
+    const B = points[pb].pts[sb];
+    return sampleMeridianPolyline(
+      [A[0], A[1], A[2]], [A[3], A[4], A[5]],
+      [B[0], B[1], B[2]], [B[3], B[4], B[5]],
+      projectToSkin
+    );
+  }
   function linePositions(meridianId) {
     const out = [];
-    const o = ACUPOINT_DOT_OFFSET * 0.6;
     for (const [pa, sa, pb, sb] of acupointMeridianPairs(points, meridianId)) {
-      const a = points[pa].pts[sa];
-      const b = points[pb].pts[sb];
-      out.push(a[0] + a[3] * o, a[1] + a[4] * o, a[2] + a[5] * o, b[0] + b[3] * o, b[1] + b[4] * o, b[2] + b[5] * o);
+      const poly = pairPolyline(pa, sa, pb, sb);
+      for (let i = 1; i < poly.length; i++) {
+        out.push(poly[i - 1][0], poly[i - 1][1], poly[i - 1][2], poly[i][0], poly[i][1], poly[i][2]);
+      }
     }
     return out;
   }
@@ -193,12 +232,13 @@ export async function mountMeridianGirl(ctx) {
     const u = new THREE.Vector3();
     const v = new THREE.Vector3();
     const up = new THREE.Vector3(0, 1, 0);
-    const o = ACUPOINT_DOT_OFFSET * 0.8;
     for (const [pa, sa, pb, sb] of acupointMeridianPairs(points, meridianId)) {
-      const A = points[pa].pts[sa];
-      const B = points[pb].pts[sb];
-      a.set(A[0] + A[3] * o, A[1] + A[4] * o, A[2] + A[5] * o);
-      b.set(B[0] + B[3] * o, B[1] + B[4] * o, B[2] + B[5] * o);
+      const poly = pairPolyline(pa, sa, pb, sb);
+      for (let i = 1; i < poly.length; i++) {
+      const A = poly[i - 1];
+      const B = poly[i];
+      a.set(A[0], A[1], A[2]);
+      b.set(B[0], B[1], B[2]);
       dir.subVectors(b, a);
       if (dir.lengthSq() < 1e-10) continue;
       dir.normalize();
@@ -218,6 +258,7 @@ export async function mountMeridianGirl(ctx) {
       for (let k = 0; k < seg; k++) {
         const k2 = (k + 1) % seg;
         idxArr.push(base + k, base + seg + k, base + k2, base + k2, base + seg + k, base + seg + k2);
+      }
       }
     }
     const g = new THREE.BufferGeometry();
