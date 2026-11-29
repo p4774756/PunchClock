@@ -21,8 +21,9 @@ import {
 
 test('預設是 A 款青綠，顏色清單含示意圖六色且沒有白邊設定', () => {
   assert.deepEqual(SWIM_DEFAULT, { style: 'A', color: 'teal' });
-  assert.equal(SWIM_STYLES.length, 5);
-  assert.deepEqual(SWIM_STYLES.map((s) => s.id), ['A', 'B', 'C', 'D', 'E']);
+  assert.equal(SWIM_STYLES.length, 10);
+  assert.deepEqual(SWIM_STYLES.map((s) => s.id), ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J']);
+  assert.ok(swimColor('white').rgb.every((n) => n >= 255));
   const ids = SWIM_COLORS.map((c) => c.id);
   assert.deepEqual(ids, ['teal', 'white', 'black', 'pink', 'navy', 'wine', 'lavender']);
   for (const c of SWIM_COLORS) {
@@ -32,13 +33,20 @@ test('預設是 A 款青綠，顏色清單含示意圖六色且沒有白邊設�
   assert.ok(SWIM_EDGE_SHADE < 1 && SWIM_EDGE_SHADE > 0.5);
 });
 
-test('normalize 會擋下不明款式與顏色，方便日後加 F–J', () => {
+test('normalize 會擋下不明款式與顏色，已支援 F–J', () => {
   assert.deepEqual(normalizeSwimChoice({ style: 'B', color: 'navy' }), { style: 'B', color: 'navy' });
   assert.deepEqual(normalizeSwimChoice({ style: 'Z', color: 'gold' }), SWIM_DEFAULT);
   assert.deepEqual(normalizeSwimChoice(null), SWIM_DEFAULT);
   assert.equal(swimStyle('C').label, '露背連身泳裝');
   assert.equal(swimColor('wine').label, '酒紅');
   assert.equal(swimMaskUrl('E'), '/assets/private-team/2f/swim/mask-e.webp');
+  assert.equal(swimMaskUrl('I'), '/assets/private-team/2f/swim/mask-i.webp');
+  assert.equal(swimStyle('F').label, '綁帶比基尼');
+  assert.equal(swimStyle('G').label, '荷葉邊比基尼');
+  assert.equal(swimStyle('H').label, '交叉帶比基尼');
+  assert.equal(swimStyle('I').label, '高衩開背連身');
+  assert.equal(swimStyle('J').label, '小裙比基尼');
+  assert.deepEqual(normalizeSwimChoice({ style: 'I', color: 'white' }), { style: 'I', color: 'white' });
   assert.equal(swimMaskUrl('nope'), '/assets/private-team/2f/swim/mask-a.webp');
 });
 
@@ -73,9 +81,9 @@ test('挑選面板列出所有款式與色票，選中項有 aria-pressed', () =
 
 test('加一個款式到 SWIM_STYLES 時，遮罩路徑與面板會跟著走（擴充契約）', () => {
   // 契約：新款只靠 id 小寫當檔名。這裡不真的改匯出陣列，只鎖定規則。
-  const fakeId = 'F';
+  const fakeId = 'K';
   const url = '/assets/private-team/2f/swim/mask-' + fakeId.toLowerCase() + '.webp';
-  assert.equal(url, '/assets/private-team/2f/swim/mask-f.webp');
+  assert.equal(url, '/assets/private-team/2f/swim/mask-k.webp');
   const painted = swimPickerHtml({ style: 'A', color: 'teal' });
   assert.equal((painted.match(/data-pt-2f-swim-style=/g) || []).length, SWIM_STYLES.length);
   assert.equal((painted.match(/data-pt-2f-swim-color=/g) || []).length, SWIM_COLORS.length);
@@ -103,4 +111,14 @@ test('2F 服裝鈕在 page 裡改走挑選面板，一樓仍用秘書換裝；�
   assert.doesNotMatch(css, /\.pt-hud-br\s*\{[^}]*position:\s*relative/);
   assert.match(girl, /function startTurn[\s\S]*dirtyScene\(\)/);
   assert.match(girl, /frameCurrent\(\);\s*dirtyScene\(\);/);
+});
+
+test('A–J 遮罩檔都在資產目錄', () => {
+  const dir = join(dirname(fileURLToPath(import.meta.url)), '../../main/resources/public/assets/private-team/2f/swim');
+  for (const id of SWIM_STYLES.map((s) => s.id)) {
+    const p = join(dir, 'mask-' + id.toLowerCase() + '.webp');
+    const buf = readFileSync(p);
+    assert.ok(buf.length > 400, p);
+    assert.equal(buf[0], 0x52); // RIFF / webp
+  }
 });

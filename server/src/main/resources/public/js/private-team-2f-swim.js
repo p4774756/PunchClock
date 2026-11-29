@@ -14,7 +14,12 @@ export const SWIM_STYLES = [
   { id: 'B', label: '運動短上衣+平口褲' },
   { id: 'C', label: '露背連身泳裝' },
   { id: 'D', label: '繞頸比基尼' },
-  { id: 'E', label: '高領短上衣+高腰褲' }
+  { id: 'E', label: '高領短上衣+高腰褲' },
+  { id: 'F', label: '綁帶比基尼' },
+  { id: 'G', label: '荷葉邊比基尼' },
+  { id: 'H', label: '交叉帶比基尼' },
+  { id: 'I', label: '高衩開背連身' },
+  { id: 'J', label: '小裙比基尼' }
 ];
 
 /**
@@ -23,7 +28,7 @@ export const SWIM_STYLES = [
  */
 export const SWIM_COLORS = [
   { id: 'teal', label: '青綠', rgb: [8, 158, 152] },
-  { id: 'white', label: '白色', rgb: [248, 250, 252] },
+  { id: 'white', label: '白色', rgb: [255, 255, 255] },
   { id: 'black', label: '黑色', rgb: [22, 22, 26] },
   { id: 'pink', label: '粉紅', rgb: [216, 128, 148] },
   { id: 'navy', label: '深藍', rgb: [22, 50, 102] },
@@ -104,13 +109,16 @@ export function composeSwimInto(destCtx, skinImg, maskImg, colorId) {
   const md = mask.data;
   const col = swimColor(colorId);
   const cr = col.rgb[0], cg = col.rgb[1], cb = col.rgb[2];
-  const edge = SWIM_EDGE_SHADE;
+  const isWhite = colorId === 'white';
+  const edge = isWhite ? 0.9 : SWIM_EDGE_SHADE;
+  const toneLo = isWhite ? 0.82 : 0.55;
+  const toneHi = isWhite ? 0.18 : 0.45;
   for (let i = 0; i < bd.length; i += 4) {
     const cov = md[i] / 255;
     if (cov <= 0.01) continue;
     const rim = md[i + 1] / 255;
     const shade = md[i + 2] > 0 ? md[i + 2] / 255 : 0.92;
-    const tone = (0.55 + 0.45 * shade) * (1 - rim * (1 - edge));
+    const tone = Math.min(1, (toneLo + toneHi * shade) * (1 - rim * (1 - edge)));
     bd[i] = Math.round(bd[i] * (1 - cov) + cr * tone * cov);
     bd[i + 1] = Math.round(bd[i + 1] * (1 - cov) + cg * tone * cov);
     bd[i + 2] = Math.round(bd[i + 2] * (1 - cov) + cb * tone * cov);
