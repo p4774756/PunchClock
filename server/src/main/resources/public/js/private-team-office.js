@@ -1,6 +1,7 @@
 // 首頁秘書：GET /api/office/public 的 tiger 欄位解析與小卡內容組裝。
 
 import { formatTaipeiClock, viewerCanLink } from './dev-machines-format.js';
+import { okiStaffById } from './private-team-oki-staff.js';
 import {
   parseSecretaryOutfitId,
   secretarySpritePackForOutfit
@@ -22,6 +23,10 @@ const STAGE_TO_SEGMENT = {
   // CI 全數通過、只等人合併：第 3 格完成、第 4 格 current。
   '等合併': 3
 };
+
+/** 進行中 pipeline 負責人：僅四聖獸或 Oki 親自做，不顯示埠號。 */
+export const OKI_OWNER_LABEL = 'Oki 親自做';
+const VALID_OWNER_CHAINS = new Set(['青龍', '白虎', '朱雀', '玄武']);
 
 /** 今日完成列穩定鍵（供輪詢差量比對新完成，不需另打 dev-status）。 */
 export function completedTodayKeys(list) {
@@ -87,63 +92,6 @@ export async function fetchOfficePublicWithRetry(fetchFn, opts) {
     if (i < delays.length) await sleep(delays[i]);
   }
   return null;
-}
-
-export function secretarySystemMetricsVisible(tiger) {
-  if (!tiger || typeof tiger !== 'object') return false;
-  return tiger.cpuPercent != null || tiger.ramPercent != null
-    || (tiger.ramUsedGb != null && tiger.ramTotalGb != null);
-}
-
-function formatMetricOneDecimal(n) {
-  const v = Number(n);
-  if (!Number.isFinite(v)) return '--';
-  if (Math.abs(v - Math.round(v)) < 0.05) return String(Math.round(v));
-  return v.toFixed(1);
-}
-
-function renderSystemMetrics(doc, tiger) {
-  const wrap = el(doc, 'div', 'pt-status-sys');
-  const cpu = tiger.cpuPercent;
-  const ramPct = tiger.ramPercent;
-  const hasRam = tiger.ramUsedGb != null && tiger.ramTotalGb != null;
-  const showCpu = cpu != null;
-  const showRam = hasRam || ramPct != null;
-
-  if (showCpu) {
-    wrap.appendChild(renderMetricBar(doc, 'CPU', cpu, cpu + '%', cpu));
-  }
-  if (showRam) {
-    let pct = ramPct;
-    if (pct == null && hasRam && tiger.ramTotalGb > 0) {
-      pct = Math.round((tiger.ramUsedGb / tiger.ramTotalGb) * 100);
-    }
-    const valueText = hasRam
-      ? formatMetricOneDecimal(tiger.ramUsedGb) + ' / ' + formatMetricOneDecimal(tiger.ramTotalGb)
-        + 'G' + (pct != null ? ' (' + Math.round(pct) + '%)' : '')
-      : (pct != null ? Math.round(pct) + '%' : '--');
-    wrap.appendChild(renderMetricBar(doc, 'RAM', pct, valueText, pct));
-  }
-  return wrap;
-}
-
-function renderMetricBar(doc, shortLabel, fraction, text, warnAt) {
-  const block = el(doc, 'div', 'pt-status-sys-row');
-  const head = el(doc, 'div', 'pt-status-sys-head');
-  const label = shortLabel.startsWith('RAM') ? 'RAM' : shortLabel;
-  head.appendChild(el(doc, 'span', 'pt-status-sys-label', label));
-  head.appendChild(el(doc, 'span', 'pt-status-sys-value', text));
-  block.appendChild(head);
-  const track = el(doc, 'div', 'pt-status-sys-track');
-  const fill = el(doc, 'span', 'pt-status-sys-fill');
-  const pct = fraction == null ? 0 : Math.min(100, Math.max(0, Number(fraction)));
-  fill.style.width = fraction == null ? '0%' : pct + '%';
-  if (warnAt != null && Number(warnAt) > 85) {
-    block.className = 'pt-status-sys-row pt-status-sys-warn';
-  }
-  track.appendChild(fill);
-  block.appendChild(track);
-  return block;
 }
 
 /** 合併 GitHub 與辦公室公開 API 的排隊列（以 issue 去重，心跳 waiter 優先補洞）。 */
@@ -495,6 +443,77 @@ export function statusLineForActive(item) {
   return stage + minText;
 }
 
+/** 進行中單的負責人：只接受四聖獸或「Oki 親自做」，其它（含埠號）一律忽略。 */
+export function ownerForActive(row) {
+  const item = row && typeof row === 'object' ? row : {};
+  const chain = item.chain != null ? String(item.chain).trim() : '';
+  if (VALID_OWNER_CHAINS.has(chain)) {
+    return { kind: 'chain', name: chain, slug: chainAvatarSlug(chain) };
+  }
+  const owner = item.owner != null ? String(item.owner).trim() : '';
+  if (VALID_OWNER_CHAINS.has(owner)) {
+    return { kind: 'chain', name: owner, slug: chainAvatarSlug(owner) };
+  }
+  if (owner === OKI_OWNER_LABEL) {
+    const staff = item.ownerStaff === 'g' || item.staff === 'g' ? 'g' : 'f';
+    if (item.ownerStaff === 'g' || item.ownerStaff === 'f') {
+      return { kind: 'oki', name: OKI_OWNER_LABEL, staff: item.ownerStaff };
+    }
+    return { kind: 'oki', name: OKI_OWNER_LABEL, staff };
+  }
+  return null;
+}
+
+function renderPipelineOwner(doc, owner) {
+  const line = el(doc, 'div', 'pt-status-progress-owner pt-status-chain-line');
+  const name = owner && owner.name ? String(owner.name) : '';
+  if (owner && owner.kind === 'oki') {
+    const staff = okiStaffById(owner.staff);
+    const img = el(doc, 'img', 'pt-status-chain-avatar is-oki');
+    img.setAttribute('width', '24');
+    img.setAttribute('height', '24');
+    img.setAttribute('alt', OKI_OWNER_LABEL);
+    img.setAttribute('loading', 'lazy');
+    img.setAttribute('decoding', 'async');
+    img.setAttribute('src', staff.avatar);
+    if (typeof img.addEventListener === 'function') {
+      img.addEventListener('error', () => {
+        line.classList.add('is-avatar-error');
+      });
+    }
+    const dot = el(doc, 'span', 'pt-status-chain-dot is-oki');
+    dot.setAttribute('aria-hidden', 'true');
+    line.appendChild(img);
+    line.appendChild(dot);
+    line.appendChild(el(doc, 'span', 'pt-status-chain-name', OKI_OWNER_LABEL));
+    return line;
+  }
+  const chain = name;
+  const dotCls = chainDotClass(chain);
+  const dot = el(doc, 'span', 'pt-status-chain-dot ' + dotCls);
+  dot.setAttribute('aria-hidden', 'true');
+  const slug = owner && owner.slug ? owner.slug : chainAvatarSlug(chain);
+  if (slug) {
+    const img = el(doc, 'img', 'pt-status-chain-avatar ' + dotCls);
+    img.setAttribute('width', '24');
+    img.setAttribute('height', '24');
+    img.setAttribute('alt', chain);
+    img.setAttribute('loading', 'lazy');
+    img.setAttribute('decoding', 'async');
+    img.setAttribute('src', chainAvatarSrc(slug));
+    img.setAttribute('srcset', chainAvatarSrcSet(slug));
+    if (typeof img.addEventListener === 'function') {
+      img.addEventListener('error', () => {
+        line.classList.add('is-avatar-error');
+      });
+    }
+    line.appendChild(img);
+  }
+  line.appendChild(dot);
+  if (chain) line.appendChild(el(doc, 'span', 'pt-status-chain-name', chain));
+  return line;
+}
+
 function chainDotClass(chain) {
   const c = chain == null ? '' : String(chain).trim();
   if (c === '青龍') return 'is-azure';
@@ -525,9 +544,15 @@ function chainAvatarSrcSet(slug) {
 function renderStageProgress(doc, item) {
   const row = item && typeof item === 'object' ? item : {};
   const segments = progressSegmentsForActive(row);
-  const track = el(doc, 'div', 'pt-status-progress');
-  track.setAttribute('role', 'group');
-  track.setAttribute('aria-label', progressAriaLabelForActive(row));
+  const box = el(doc, 'div', 'pt-status-progress');
+  const owner = ownerForActive(row);
+  const stageLabel = progressAriaLabelForActive(row);
+  box.setAttribute('role', 'group');
+  box.setAttribute('aria-label', owner ? (owner.name + '・' + stageLabel) : stageLabel);
+  if (owner) {
+    box.appendChild(renderPipelineOwner(doc, owner));
+  }
+  const track = el(doc, 'div', 'pt-status-progress-track');
   segments.forEach((seg, index) => {
     const step = el(doc, 'div', 'pt-status-progress-step');
     const node = el(doc, 'div', 'pt-status-progress-node ' + seg.state + (seg.waiting ? ' is-waiting' : ''));
@@ -554,7 +579,8 @@ function renderStageProgress(doc, item) {
     }
     track.appendChild(step);
   });
-  return track;
+  box.appendChild(track);
+  return box;
 }
 
 function el(doc, tag, className, text) {
@@ -601,33 +627,6 @@ export function renderActiveBlock(doc, item) {
   const row = item && typeof item === 'object' ? item : {};
   const wrap = el(doc, 'div', 'pt-status-active-item pt-status-stage-card');
   const head = el(doc, 'div', 'pt-status-stage-head');
-  const chain = row.chain && isSafePublicText(row.chain) ? String(row.chain).trim() : '';
-  if (chain) {
-    const chainLine = el(doc, 'span', 'pt-status-chain-line');
-    const dotCls = chainDotClass(chain);
-    const dot = el(doc, 'span', 'pt-status-chain-dot ' + dotCls);
-    dot.setAttribute('aria-hidden', 'true');
-    const slug = chainAvatarSlug(chain);
-    if (slug) {
-      const img = el(doc, 'img', 'pt-status-chain-avatar ' + dotCls);
-      img.setAttribute('width', '24');
-      img.setAttribute('height', '24');
-      img.setAttribute('alt', chain);
-      img.setAttribute('loading', 'lazy');
-      img.setAttribute('decoding', 'async');
-      img.setAttribute('src', chainAvatarSrc(slug));
-      img.setAttribute('srcset', chainAvatarSrcSet(slug));
-      if (typeof img.addEventListener === 'function') {
-        img.addEventListener('error', () => {
-          chainLine.classList.add('is-avatar-error');
-        });
-      }
-      chainLine.appendChild(img);
-    }
-    chainLine.appendChild(dot);
-    chainLine.appendChild(el(doc, 'span', 'pt-status-chain-name', chain));
-    head.appendChild(chainLine);
-  }
   const issue = Number(row.issue);
   if (Number.isFinite(issue) && issue > 0) {
     const issueLink = linkIssue(doc, row, 'pt-status-link pt-status-stage-issue');
@@ -777,9 +776,6 @@ export function fillStatusCard(doc, bodyEl, view, opts) {
   stateWrap.appendChild(el(doc, 'h3', 'pt-status-heading', '狀態'));
   const statusText = tiger.status == null || tiger.status === '' ? '待命中' : String(tiger.status);
   stateWrap.appendChild(el(doc, 'p', 'pt-status-state', statusText));
-  if (secretarySystemMetricsVisible(tiger)) {
-    stateWrap.appendChild(renderSystemMetrics(doc, tiger));
-  }
   bodyEl.appendChild(stateWrap);
 
   const activeWrap = el(doc, 'section', 'pt-status-section');

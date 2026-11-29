@@ -983,64 +983,6 @@ button.pt-hud-id-plate {
   color: var(--maple-blue, #3a7ac4);
 }
 
-.pt-status-sys {
-  margin-top: 0.55rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  max-width: 100%;
-}
-
-.pt-status-sys-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem;
-  font-size: 0.72rem;
-  font-weight: 700;
-  line-height: 1.3;
-}
-
-.pt-status-sys-label {
-  flex: 0 0 auto;
-  color: var(--maple-blue, #3a7ac4);
-}
-
-.pt-status-sys-value {
-  flex: 1 1 auto;
-  text-align: right;
-  color: #4a5568;
-  font-variant-numeric: tabular-nums;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pt-status-sys-track {
-  height: 4px;
-  border-radius: 999px;
-  background: rgba(58, 122, 196, 0.18);
-  overflow: hidden;
-}
-
-.pt-status-sys-fill {
-  display: block;
-  height: 100%;
-  width: 0%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #6ba8e8, #3a7ac4);
-  transition: width 0.35s ease;
-}
-
-.pt-status-sys-warn .pt-status-sys-fill {
-  background: linear-gradient(90deg, #f6ad55, #e53e3e);
-}
-
-.pt-status-sys-warn .pt-status-sys-value,
-.pt-status-sys-warn .pt-status-sys-label {
-  color: #c05621;
-}
-
 .pt-status-phrase {
   margin: 0 0 0.35rem;
   font-size: 0.92rem;
@@ -1208,20 +1150,54 @@ button.pt-hud-id-plate {
   word-break: break-word;
 }
 
-/* Pipeline: even circle nodes + rounded tracks */
+/* Pipeline: owner strip + even circle nodes in one rounded box */
 .pt-status-progress {
   display: flex;
-  align-items: flex-start;
+  flex-direction: column;
+  align-items: stretch;
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
   margin: 0.1rem 0 0.55rem;
-  padding: 0.8rem 0.55rem 0.7rem;
+  padding: 0.55rem 0.55rem 0.7rem;
   gap: 0;
   background:
     linear-gradient(180deg, rgba(22, 58, 112, 0.055) 0%, rgba(22, 58, 112, 0.02) 100%);
   border: 1px solid rgba(22, 58, 112, 0.1);
   border-radius: 12px;
+}
+
+.pt-status-progress-owner {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  margin: 0 0.1rem 0.45rem;
+  padding: 0 0 0.4rem;
+  border-bottom: 1px solid rgba(22, 58, 112, 0.1);
+}
+
+.pt-status-progress-owner .pt-status-chain-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pt-status-chain-avatar.is-oki {
+  border-color: var(--maple-gold, #ecc440);
+}
+
+.pt-status-chain-dot.is-oki {
+  background: var(--maple-gold, #ecc440);
+  border-color: var(--maple-navy, #163a70);
+}
+
+.pt-status-progress-track {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  min-width: 0;
+  gap: 0;
 }
 
 .pt-status-progress-step {
@@ -1679,7 +1655,12 @@ button.pt-hud-id-plate {
   }
 
   .pt-status-progress {
-    padding: 0.7rem 0.3rem 0.55rem;
+    padding: 0.5rem 0.4rem 0.55rem;
+  }
+
+  .pt-status-progress-owner {
+    margin: 0 0.05rem 0.35rem;
+    padding: 0 0 0.32rem;
   }
 
   .pt-status-progress-node-icon {
