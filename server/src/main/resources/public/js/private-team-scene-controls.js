@@ -181,12 +181,93 @@ export function privateTeamYawMomentumTick(yaw, velRadPerMs, dtMs, canvasWidth, 
   return { yaw: y, vel: v };
 }
 
+/** 與 private-team-scene.js 的 camLook／camBase 保持相同。 */
+export const PRIVATE_TEAM_CAM_LOOK = Object.freeze({ x: 0, y: 0.92, z: -0.08 });
+export const PRIVATE_TEAM_CAM_BASE = Object.freeze({ x: 3.25, y: 3.5, z: 4.15 });
+
 /** 上下俯仰上限（度，相對基準鏡頭 camBase→camLook）：上拉平視、下拉俯瞰 */
 export const PRIVATE_TEAM_PITCH_MAX_UP_DEG = 24;
-/** 加大下拉角度，讓鏡頭可探到地板下看水族箱 */
-export const PRIVATE_TEAM_PITCH_MAX_DOWN_DEG = 78;
+/**
+ * 離天頂至少保留的角度。#831 曾把下俯上限設為 78°，
+ * 但基準鏡位到天頂只有約 64°，超過後 lookAt 會翻轉 180°。
+ */
+export const PRIVATE_TEAM_PITCH_ZENITH_MARGIN_DEG = 12;
+
+function privateTeamVec3(v, fallback) {
+  if (!v || !Number.isFinite(Number(v.x)) || !Number.isFinite(Number(v.y)) || !Number.isFinite(Number(v.z))) {
+    return fallback;
+  }
+  return v;
+}
+
+/** 基準鏡頭相對注視點的仰角（水平為 0、天頂為 90°） */
+export function privateTeamBaseElevationRadians(camBase, camLook) {
+  const base = privateTeamVec3(camBase, PRIVATE_TEAM_CAM_BASE);
+  const look = privateTeamVec3(camLook, PRIVATE_TEAM_CAM_LOOK);
+  const dy = Number(base.y) - Number(look.y);
+  const horiz = Math.hypot(Number(base.x) - Number(look.x), Number(base.z) - Number(look.z));
+  if (!(horiz > 1e-9) || !Number.isFinite(dy)) return 0;
+  return Math.atan2(dy, horiz);
+}
+
+/** 不會越過天頂的最大下俯角（弧度） */
+export function privateTeamPitchMaxDownRadians(camBase, camLook) {
+  const elev = privateTeamBaseElevationRadians(camBase, camLook);
+  const margin = (PRIVATE_TEAM_PITCH_ZENITH_MARGIN_DEG * Math.PI) / 180;
+  return Math.max(0, Math.PI / 2 - margin - elev);
+}
+
+/** 安全下俯上限（約 52°；仍大於水族箱水面減淡所需的約 47°） */
+export const PRIVATE_TEAM_PITCH_MAX_DOWN_RAD = privateTeamPitchMaxDownRadians();
+export const PRIVATE_TEAM_PITCH_MAX_DOWN_DEG =
+  (PRIVATE_TEAM_PITCH_MAX_DOWN_RAD * 180) / Math.PI;
 const PRIVATE_TEAM_PITCH_MAX_UP_RAD = (PRIVATE_TEAM_PITCH_MAX_UP_DEG * Math.PI) / 180;
-const PRIVATE_TEAM_PITCH_MAX_DOWN_RAD = (PRIVATE_TEAM_PITCH_MAX_DOWN_DEG * Math.PI) / 180;
+
+function rotateVecAroundAxis(x, y, z, ax, ay, az, angle) {
+  const len = Math.hypot(ax, ay, az);
+  if (!(len > 1e-12) || !Number.isFinite(angle) || angle === 0) return { x, y, z };
+  ax /= len;
+  ay /= len;
+  az /= len;
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  const kdot = ax * x + ay * y + az * z;
+  return {
+    x: x * c + (ay * z - az * y) * s + ax * kdot * (1 - c),
+    y: y * c + (az * x - ax * z) * s + ay * kdot * (1 - c),
+    z: z * c + (ax * y - ay * x) * s + az * kdot * (1 - c)
+  };
+}
+
+/**
+ * 套用偏航再俯仰後，鏡頭相對注視點的偏移（倍率 1，與 applyCameraView 相同順序）。
+ */
+export function privateTeamOrbitOffset(yawRadians, pitchRadians, camBase, camLook) {
+  const base = privateTeamVec3(camBase, PRIVATE_TEAM_CAM_BASE);
+  const look = privateTeamVec3(camLook, PRIVATE_TEAM_CAM_LOOK);
+  let x = Number(base.x) - Number(look.x);
+  let y = Number(base.y) - Number(look.y);
+  let z = Number(base.z) - Number(look.z);
+  const yawed = rotateVecAroundAxis(x, y, z, 0, 1, 0, Number(yawRadians) || 0);
+  // 俯仰軸 = Y × 方向 = (z, 0, -x)，與場景中 crossVectors(camYawAxis, camOrbitDir) 一致
+  const pitched = rotateVecAroundAxis(
+    yawed.x,
+    yawed.y,
+    yawed.z,
+    yawed.z,
+    0,
+    -yawed.x,
+    Number(pitchRadians) || 0
+  );
+  return pitched;
+}
+
+/** 水平投影與基準鏡位的點積；越過天頂後為負（畫面會左右對調） */
+export function privateTeamOrbitHorizontalDot(yawRadians, pitchRadians, camBase, camLook) {
+  const a = privateTeamOrbitOffset(0, 0, camBase, camLook);
+  const b = privateTeamOrbitOffset(yawRadians, pitchRadians, camBase, camLook);
+  return a.x * b.x + a.z * b.z;
+}
 
 export function clampPrivateTeamPitch(radians) {
   const n = Number(radians);
