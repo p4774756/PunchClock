@@ -1,0 +1,1464 @@
+{
+ "source": "使用者中醫課講義（十二經絡單一穴位取穴及功能，編號27–150；任脈另頁1–14），2026-11-29 Oki 依照片轉錄",
+ "note": "zhuyin 欄位待補（不可用拼音）",
+ "meridians": [
+  {
+   "key": "LU",
+   "name": "肺經",
+   "direction": "胸走手",
+   "points": [
+    {
+     "handoutNo": 27,
+     "code": "LU5",
+     "name": "尺澤",
+     "location": "肘紋大筋外",
+     "functions": "肘臂攣麻疼痛、瘦手臂",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 28,
+     "code": "LU6",
+     "name": "孔最",
+     "location": "肘紋(尺澤)下3寸",
+     "functions": "上吐下瀉、肘肩疼痛、咳嗽",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 29,
+     "code": "LU7",
+     "name": "列缺",
+     "location": "腕橫紋上1.5寸，橈骨莖突上方",
+     "functions": "牙痛、頭痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 30,
+     "code": "LU9",
+     "name": "太淵",
+     "location": "腕橫紋外側端",
+     "functions": "心悸、牙痛、胃痛、嘔吐",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 31,
+     "code": "LU10",
+     "name": "魚際",
+     "location": "太淵下1寸赤白肉際",
+     "functions": "失音、咳血、頭痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 32,
+     "code": "LU11",
+     "name": "少商",
+     "location": "大指外側指甲旁",
+     "functions": "咽喉腫痛、鼻出血、發熱、中暑",
+     "zhuyin": null,
+     "source": "handout"
+    }
+   ]
+  },
+  {
+   "key": "LI",
+   "name": "大腸經",
+   "direction": "手走頭",
+   "points": [
+    {
+     "handoutNo": 33,
+     "code": "LI1",
+     "name": "商陽",
+     "location": "食指外側指甲旁",
+     "functions": "牙痛、哮喘、昏迷、手足麻木",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 34,
+     "code": "LI4",
+     "name": "合谷",
+     "location": "食指拇指掌骨間",
+     "functions": "口眼歪斜、下牙痛、小兒驚風、部分瘦身(背部)",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 35,
+     "code": "LI5",
+     "name": "陽谿",
+     "location": "腕關節上拇指上翹兩筋凹陷處",
+     "functions": "手腳扭傷、腱鞘炎、耳鳴",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 36,
+     "code": "LI10",
+     "name": "手三里",
+     "location": "曲池下2寸",
+     "functions": "上肢麻木、手肘痛、腹瀉",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 37,
+     "code": "LI11",
+     "name": "曲池",
+     "location": "屈肘橫紋頭之外骨邊",
+     "functions": "肘臂麻木、皮膚粗糙、瘦手臂",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 38,
+     "code": "LI14",
+     "name": "臂臑",
+     "location": "曲池上7寸，三角肌下端",
+     "functions": "肩臂麻木、五十肩、目痛流淚",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 39,
+     "code": "LI15",
+     "name": "肩髃",
+     "location": "以手前舉肩關節凹陷處",
+     "functions": "五十肩、肩肘痛麻、脫肛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 40,
+     "code": "LI17",
+     "name": "天鼎",
+     "location": "扶突下1寸",
+     "functions": "打嗝、咳喘、喉嚨痛啞、扁桃腺炎",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 41,
+     "code": "LI18",
+     "name": "扶突",
+     "location": "廉泉旁開3寸",
+     "functions": "多痰、聲音沙啞",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": "41-1",
+     "code": "LI20",
+     "name": "迎香",
+     "location": "鼻孔旁5分鼻唇溝上",
+     "functions": "鼻水、鼻塞、鼻出血、小皺紋",
+     "zhuyin": null,
+     "source": "handout"
+    }
+   ]
+  },
+  {
+   "key": "ST",
+   "name": "胃經",
+   "direction": "頭走足",
+   "points": [
+    {
+     "handoutNo": 42,
+     "code": "ST1",
+     "name": "承泣",
+     "location": "下眼框骨中央",
+     "functions": "眩暈頭痛、口眼歪斜流淚",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 43,
+     "code": "ST2",
+     "name": "四白",
+     "location": "眼框骨下緣下1寸",
+     "functions": "顏面神經麻痺、眼疾、皺紋、鬆弛、瘦臉",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 44,
+     "code": "ST3",
+     "name": "巨髎",
+     "location": "鼻孔旁8分",
+     "functions": "鼻出血、鼻塞流涕、口角炎",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 45,
+     "code": "ST4",
+     "name": "地倉",
+     "location": "嘴角外4分",
+     "functions": "顏面神經麻痺、三叉神經痛、口角炎、皺紋、鬆弛、瘦臉",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 46,
+     "code": "ST6",
+     "name": "頰車",
+     "location": "耳下8分張口現凹咬肌彈",
+     "functions": "牙痛齦腫、上下顎咬合不全、瘦臉",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 47,
+     "code": "ST7",
+     "name": "下關",
+     "location": "顴骨弓下閉口有凹",
+     "functions": "三叉神經痛、牙痛、臉部淋巴",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 48,
+     "code": "ST9",
+     "name": "人迎",
+     "location": "廉泉旁開1.5寸",
+     "functions": "咳痰、梅核氣、甲亢",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 49,
+     "code": "ST10",
+     "name": "水突",
+     "location": "人迎至氣舍之中點",
+     "functions": "打嗝、喘息氣短、甲亢、扁桃腺炎、喉嚨痛、聲音沙啞",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 50,
+     "code": "ST11",
+     "name": "氣舍",
+     "location": "胸鎖關節凹陷處",
+     "functions": "嘔心、胸悶、打嗝、扁桃腺炎、喉嚨痛、聲音沙啞",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 51,
+     "code": "ST12",
+     "name": "缺盆",
+     "location": "鎖骨上窩中央",
+     "functions": "落枕、頸項僵硬酸痛、喘咳",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 52,
+     "code": "ST18",
+     "name": "乳根",
+     "location": "去任脈4寸5.6肋間",
+     "functions": "乳部紅腫疼痛、乳癰、少乳",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 53,
+     "code": "ST25",
+     "name": "天樞",
+     "location": "神闕旁開2寸",
+     "functions": "胃痛、經痛、水分型肥胖、瘦腰、氣喘",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 54,
+     "code": "ST35",
+     "name": "犢鼻",
+     "location": "膝蓋骨下外側凹處",
+     "functions": "膝關節腫痛、退化",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 55,
+     "code": "ST36",
+     "name": "足三里",
+     "location": "外膝眼(犢鼻)下3寸",
+     "functions": "嘔吐、胃痛、腹瀉、便秘、瘦大腿小腿",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 56,
+     "code": "ST38",
+     "name": "條口",
+     "location": "足三里下5寸",
+     "functions": "關節疼痛、小腿抽筋",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 57,
+     "code": "ST40",
+     "name": "豐隆",
+     "location": "足三里下5寸外1寸",
+     "functions": "多痰、嘔吐、半身不遂、足跟痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 58,
+     "code": "ST41",
+     "name": "解谿",
+     "location": "踝關節前面之中央",
+     "functions": "眩暈、頭痛、足跟痛、腰痛、閃腰、手腳扭傷",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 59,
+     "code": "ST44",
+     "name": "內庭",
+     "location": "第二腳趾外側本節前陷中",
+     "functions": "牙痛、胃痛、腹瀉腸鳴",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 60,
+     "code": "ST45",
+     "name": "厲兌",
+     "location": "第二腳趾外側趾甲旁",
+     "functions": "牙痛、喉痛、胃痛",
+     "zhuyin": null,
+     "source": "handout"
+    }
+   ]
+  },
+  {
+   "key": "SP",
+   "name": "脾經",
+   "direction": "足走腹胸",
+   "points": [
+    {
+     "handoutNo": 61,
+     "code": "SP1",
+     "name": "隱白",
+     "location": "足大趾內側趾甲旁",
+     "functions": "便血、尿血、失眠、昏厥",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 62,
+     "code": "SP4",
+     "name": "公孫",
+     "location": "足大趾本節後1寸",
+     "functions": "心煩失眠、胃痛腹脹、上吐下瀉",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 63,
+     "code": "SP5",
+     "name": "商丘",
+     "location": "足內踝下微前陷中",
+     "functions": "足跟痛、手腳扭傷、小兒驚風、失眠",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 64,
+     "code": "SP6",
+     "name": "三陰交",
+     "location": "內踝除踝上3寸",
+     "functions": "閉經、腳抽筋、腳浮腫、疲倦、體質虛冷",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 65,
+     "code": "SP9",
+     "name": "陰陵泉",
+     "location": "屈膝橫紋頭內側盡處脛骨邊",
+     "functions": "上吐下瀉、陰莖痛、腰腿脹麻、閃腰、食慾不振",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 66,
+     "code": "SP10",
+     "name": "血海",
+     "location": "髕骨內上方2.5寸",
+     "functions": "月經不調、痛經、陰部濕癢、膝痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 67,
+     "code": "SP12",
+     "name": "衝門",
+     "location": "大橫直下5寸",
+     "functions": "疝氣、腿部肌肉痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 68,
+     "code": "SP18",
+     "name": "天谿",
+     "location": "乳中向外2寸",
+     "functions": "胃酸過多、乳汁不足",
+     "zhuyin": null,
+     "source": "handout"
+    }
+   ]
+  },
+  {
+   "key": "HT",
+   "name": "心經",
+   "direction": "胸走手",
+   "points": [
+    {
+     "handoutNo": 69,
+     "code": "HT3",
+     "name": "少海",
+     "location": "屈肘肘橫紋內側盡處",
+     "functions": "上肢麻木",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 70,
+     "code": "HT7",
+     "name": "神門",
+     "location": "腕橫紋尺側銳骨邊",
+     "functions": "紓解壓力、焦躁、心情低落、失眠健忘、肘腕麻痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 71,
+     "code": "HT8",
+     "name": "少府",
+     "location": "曲小指指尖掌紋上",
+     "functions": "遺尿、手指拘攣",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 72,
+     "code": "HT9",
+     "name": "少衝",
+     "location": "小指內側指甲旁",
+     "functions": "心悸、四肢冰冷、手指麻木、昏迷",
+     "zhuyin": null,
+     "source": "handout"
+    }
+   ]
+  },
+  {
+   "key": "SI",
+   "name": "小腸經",
+   "direction": "手走頭",
+   "points": [
+    {
+     "handoutNo": 73,
+     "code": "SI1",
+     "name": "少澤",
+     "location": "小指外側指甲旁",
+     "functions": "口舌生瘡、乳汁不足、肘臂麻木",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 74,
+     "code": "SI5",
+     "name": "陽谷",
+     "location": "腕橫紋小指側端凹陷處",
+     "functions": "腱鞘炎、手腳扭傷、解熱",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 75,
+     "code": "SI6",
+     "name": "養老",
+     "location": "曲腕內旋尺骨莖突後緣，即腕後1寸",
+     "functions": "防止老化、目視不明、癲癇",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 76,
+     "code": "SI8",
+     "name": "小海",
+     "location": "屈肘內側兩肘頂之三角尖",
+     "functions": "忽冷忽熱、肘臂疼痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 77,
+     "code": "SI9",
+     "name": "肩貞",
+     "location": "肩關節後側，腋縫直上2寸",
+     "functions": "五十肩、肩周炎、肩胛痠痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 78,
+     "code": "SI10",
+     "name": "臑俞",
+     "location": "腋縫直上至肩胛崗微外些",
+     "functions": "五十肩、肩周炎、肩胛痠痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 79,
+     "code": "SI11",
+     "name": "天宗",
+     "location": "將臂後伸肩胛骨凹陷處",
+     "functions": "五十肩、肩周炎、肩胛痠痛、肘臂痛、落枕",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 80,
+     "code": "SI13",
+     "name": "曲垣",
+     "location": "肩胛崗起始部之上窩中",
+     "functions": "手部冰冷、肩背疼痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 81,
+     "code": "SI14",
+     "name": "肩外俞",
+     "location": "第一胸椎下旁開3寸",
+     "functions": "頸肩背酸痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 82,
+     "code": "SI15",
+     "name": "肩中俞",
+     "location": "第一胸椎上(大椎)旁開2寸",
+     "functions": "視物不清、肩背疼痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 83,
+     "code": "SI18",
+     "name": "顴髎",
+     "location": "顴骨下緣外眼角直下",
+     "functions": "耳鳴、頭痛、臉部皺紋、鬆弛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 84,
+     "code": "SI19",
+     "name": "聽宮",
+     "location": "耳珠前方陷中",
+     "functions": "耳聾、耳鳴",
+     "zhuyin": null,
+     "source": "handout"
+    }
+   ]
+  },
+  {
+   "key": "BL",
+   "name": "膀胱經",
+   "direction": "頭走足",
+   "points": [
+    {
+     "handoutNo": 85,
+     "code": "BL1",
+     "name": "睛明",
+     "location": "眼內角斜外約1分",
+     "functions": "迎風流淚、視物不清、夜盲",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 86,
+     "code": "BL2",
+     "name": "攢竹",
+     "location": "眉毛頭陷中",
+     "functions": "頭痛、目眩、過敏性鼻炎、皺紋、鬆弛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 87,
+     "code": "BL7",
+     "name": "通天",
+     "location": "百會旁開1.5寸",
+     "functions": "掉髮、白髮、頭痛、目眩",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 88,
+     "code": "BL10",
+     "name": "天柱",
+     "location": "風府下5分再外開1.5寸",
+     "functions": "後頭痛、落枕、頸肩僵硬疼痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 89,
+     "code": "BL12",
+     "name": "風門",
+     "location": "第二胸椎下旁開1.5寸",
+     "functions": "初期感冒、咳喘、呼吸不暢、胸背酸痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 90,
+     "code": "BL13",
+     "name": "肺俞",
+     "location": "第三胸椎下旁開1.5寸",
+     "functions": "初期感冒、咳嗽、筋骨酸痛、四肢無力",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 91,
+     "code": "BL14",
+     "name": "厥陰俞",
+     "location": "第四胸椎下旁開1.5寸",
+     "functions": "低血壓、心悸、氣短、肩胛疼痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 92,
+     "code": "BL17",
+     "name": "膈俞",
+     "location": "第七胸椎下旁開1.5寸",
+     "functions": "打嗝、消化不良、腎虧",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 93,
+     "code": "BL18",
+     "name": "肝俞",
+     "location": "第九胸椎下旁開1.5寸",
+     "functions": "胃痛、舒肝理氣、目疾、頭風眩暈",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 94,
+     "code": "BL19",
+     "name": "膽俞",
+     "location": "第十胸椎下旁開1.5寸",
+     "functions": "口乾口苦、消化不良、胸肋疼痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 95,
+     "code": "BL20",
+     "name": "脾俞",
+     "location": "第十一胸椎下旁開1.5寸",
+     "functions": "腸胃脹滿、嘔吐",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 96,
+     "code": "BL23",
+     "name": "腎俞",
+     "location": "第二腰椎下旁開1.5寸",
+     "functions": "腰腿痠麻、遺精、閃腰、頻尿、生理痛不順、瘦腰背臀",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 97,
+     "code": "BL28",
+     "name": "膀胱俞",
+     "location": "第二薦椎下旁開1.5寸",
+     "functions": "遺精、遺尿、下肢酸痛無力",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 98,
+     "code": "BL30",
+     "name": "白環俞",
+     "location": "腰俞旁開1.5寸",
+     "functions": "腰膝酸痛、經痛、白帶",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 99,
+     "code": "BL34",
+     "name": "下髎",
+     "location": "即第四薦骨孔",
+     "functions": "男女性功能及生殖系統疾病、腰腿疼痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 100,
+     "code": "BL43",
+     "name": "膏肓",
+     "location": "厥陰俞旁開1.5寸",
+     "functions": "益氣補虛、失眠、健忘、背部僵硬酸痛、瘦背",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 101,
+     "code": "BL52",
+     "name": "志室",
+     "location": "腎俞旁開1.5寸",
+     "functions": "脊背酸痛、閃腰、瘦腰",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 102,
+     "code": "BL53",
+     "name": "胞肓",
+     "location": "第二薦椎下旁開3寸(膀胱俞旁開1.5寸)",
+     "functions": "小便不利、生理痛、生理不順",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 103,
+     "code": "BL54",
+     "name": "秩邊",
+     "location": "白環俞旁開1.5寸",
+     "functions": "腰痛、便秘、脫肛、下肢麻脹",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 104,
+     "code": "BL36",
+     "name": "承扶",
+     "location": "臀下橫紋中央",
+     "functions": "坐骨神經痛、腰腿酸痛麻木、瘦大小腿",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 105,
+     "code": "BL37",
+     "name": "殷門",
+     "location": "大腿後側正中",
+     "functions": "坐骨神經痛、下肢麻木、瘦大小腿",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 106,
+     "code": "BL40",
+     "name": "委中",
+     "location": "膝膕窩中央膝紋中",
+     "functions": "背腰酸痛、嘔吐、腹瀉、腳抽筋、半身不遂",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 107,
+     "code": "BL55",
+     "name": "合陽",
+     "location": "委中直下2寸",
+     "functions": "腰腿痛、白帶過多、陰部癢",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 108,
+     "code": "BL56",
+     "name": "承筋",
+     "location": "小腿肚中央",
+     "functions": "腰腿酸痛、下肢麻木",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 109,
+     "code": "BL57",
+     "name": "承山",
+     "location": "小腿肚下尖凹處",
+     "functions": "腰腿脹痛、小腿抽筋、瘦大小腿",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 110,
+     "code": "BL58",
+     "name": "飛揚",
+     "location": "足外踝後際(崑崙)上7寸",
+     "functions": "忽冷忽熱、鼻水、鼻塞、鼻出血",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 111,
+     "code": "BL60",
+     "name": "崑崙",
+     "location": "足外踝後5分陷中",
+     "functions": "中暑、腳跟痛、腳踝扭傷、瘦腳踝",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 112,
+     "code": "BL67",
+     "name": "至陰",
+     "location": "足小趾外側指甲旁",
+     "functions": "目翳、難產",
+     "zhuyin": null,
+     "source": "handout"
+    }
+   ]
+  },
+  {
+   "key": "KI",
+   "name": "腎經",
+   "direction": "足走腹胸",
+   "points": [
+    {
+     "handoutNo": 113,
+     "code": "KI1",
+     "name": "湧泉",
+     "location": "腳底足心中央凹陷處",
+     "functions": "提振精神、疲倦、昏厥、脂肪型肥胖、瘦腳踝",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 114,
+     "code": "KI3",
+     "name": "太谿",
+     "location": "足內踝後5分陷中",
+     "functions": "中暑、腳跟痛、腳踝扭傷、頭昏眼花、卑泄、瘦腳踝",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 115,
+     "code": "KI7",
+     "name": "復溜",
+     "location": "太谿直上2寸",
+     "functions": "腸鳴溏瀉、水腫、盜汗、水份型肥胖、瘦下腹部",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 116,
+     "code": "KI9",
+     "name": "築賓",
+     "location": "太谿直上5寸",
+     "functions": "腿足腫脹、疲倦、嘔心、胸悶、體質虛冷、雀斑",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 117,
+     "code": "KI10",
+     "name": "陰谷",
+     "location": "屈膝橫紋內側大筋之下小筋之上",
+     "functions": "濕疹、陽痿、遺尿、腿膝疼痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 118,
+     "code": "KI16",
+     "name": "肓俞",
+     "location": "神闕旁開5分",
+     "functions": "黃疸、腹瀉、小腹痛",
+     "zhuyin": null,
+     "source": "handout"
+    }
+   ]
+  },
+  {
+   "key": "PC",
+   "name": "心包經",
+   "direction": "胸走手",
+   "points": [
+    {
+     "handoutNo": 119,
+     "code": "PC1",
+     "name": "天池",
+     "location": "乳中向外1寸",
+     "functions": "清肺止咳、頭痛、肘臂痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 120,
+     "code": "PC3",
+     "name": "曲澤",
+     "location": "屈肘橫紋上大筋內",
+     "functions": "養血安神、癡呆、肘臂痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 121,
+     "code": "PC6",
+     "name": "內關",
+     "location": "腕紋正中(大陵)上2寸",
+     "functions": "心慌氣短、胸悶、咳喘、癡呆、失眠、嘔吐、肘臂酸痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 122,
+     "code": "PC7",
+     "name": "大陵",
+     "location": "陰面腕橫紋中央",
+     "functions": "煩躁不安、腱鞘炎、手腳扭傷",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 123,
+     "code": "PC8",
+     "name": "勞宮",
+     "location": "中指無名指屈指間掌紋上",
+     "functions": "煩躁、疲倦、昏厥、失眠、健忘、手掌痛麻",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 124,
+     "code": "PC9",
+     "name": "中衝",
+     "location": "中指指尖",
+     "functions": "上肢麻木、昏厥",
+     "zhuyin": null,
+     "source": "handout"
+    }
+   ]
+  },
+  {
+   "key": "TE",
+   "name": "三焦經",
+   "direction": "手走頭",
+   "points": [
+    {
+     "handoutNo": 125,
+     "code": "TE1",
+     "name": "關衝",
+     "location": "無名指外側指甲旁",
+     "functions": "口乾舌燥、昏厥",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 126,
+     "code": "TE4",
+     "name": "陽池",
+     "location": "陽面腕橫紋中央",
+     "functions": "腱鞘炎、手腳扭傷、瘦手臂",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 127,
+     "code": "TE5",
+     "name": "外關",
+     "location": "陽池上2寸",
+     "functions": "頭痛、牙痛、眼睛紅腫、耳鳴、手肘疼痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 128,
+     "code": "TE10",
+     "name": "天井",
+     "location": "屈肘45度肘尖上1寸",
+     "functions": "肘臂痛、胸痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 129,
+     "code": "TE14",
+     "name": "肩髎",
+     "location": "上臂外展肩端外側凹陷處",
+     "functions": "五十肩、上肢麻木、肩酸痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 130,
+     "code": "TE17",
+     "name": "翳風",
+     "location": "耳根後下方凹陷處",
+     "functions": "耳聾耳鳴、臉部紅腫、偏頭痛、暈車",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 131,
+     "code": "TE21",
+     "name": "耳門",
+     "location": "耳珠之上缺口外陷中",
+     "functions": "耳聾耳鳴",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 132,
+     "code": "TE23",
+     "name": "絲竹空",
+     "location": "眉毛外側盡處凹陷中",
+     "functions": "頭痛、目眩、焦躁、眼睛疲勞",
+     "zhuyin": null,
+     "source": "handout"
+    }
+   ]
+  },
+  {
+   "key": "GB",
+   "name": "膽經",
+   "direction": "頭走足",
+   "points": [
+    {
+     "handoutNo": 133,
+     "code": "GB1",
+     "name": "瞳子髎",
+     "location": "眼外角旁5分",
+     "functions": "迎風流淚、視物不明、夜盲症、皺紋、額頭面皰",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 134,
+     "code": "GB2",
+     "name": "聽會",
+     "location": "耳珠之下微前張口有凹",
+     "functions": "耳鳴、耳聾、牙痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 135,
+     "code": "GB14",
+     "name": "陽白",
+     "location": "眉毛中央上方約1寸",
+     "functions": "前額痛、目眩、皺紋",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 136,
+     "code": "GB20",
+     "name": "風池",
+     "location": "枕骨兩側凹處",
+     "functions": "醒腦明目、感冒初期",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 137,
+     "code": "GB21",
+     "name": "肩井",
+     "location": "肩之中央",
+     "functions": "頸肩僵硬酸痛、落枕、咳喘",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 138,
+     "code": "GB26",
+     "name": "帶脈",
+     "location": "大橫旁開4寸",
+     "functions": "月經紊亂、子宮下垂、頻尿、遺尿、瘦腰臀",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 139,
+     "code": "GB30",
+     "name": "環跳",
+     "location": "臀肌中央凹陷處",
+     "functions": "腰腿酸痛、白帶過多、月事不調",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 140,
+     "code": "GB31",
+     "name": "風市",
+     "location": "大腿外側中央",
+     "functions": "腰腿酸痛、白帶過多、月事不調",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 141,
+     "code": "GB34",
+     "name": "陽陵泉",
+     "location": "腓骨頭前下凹陷處",
+     "functions": "肌肉萎縮、肌無力、口苦咽乾",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 142,
+     "code": "GB37",
+     "name": "光明",
+     "location": "外踝除踝上5寸",
+     "functions": "清肝明目、下肢麻痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 143,
+     "code": "GB39",
+     "name": "懸鐘",
+     "location": "足外踝上3寸",
+     "functions": "膝關節痛、半身不遂",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 144,
+     "code": "GB40",
+     "name": "丘墟",
+     "location": "外踝前下方凹陷處",
+     "functions": "腳踝腫痛、腳抽筋",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 145,
+     "code": "GB44",
+     "name": "足竅陰",
+     "location": "第四腳趾外側指甲旁",
+     "functions": "哮喘、肝陽上亢",
+     "zhuyin": null,
+     "source": "handout"
+    }
+   ]
+  },
+  {
+   "key": "LR",
+   "name": "肝經",
+   "direction": "足走腹胸",
+   "points": [
+    {
+     "handoutNo": 146,
+     "code": "LR1",
+     "name": "大敦",
+     "location": "大腳趾外側指甲旁",
+     "functions": "昏迷不醒、足趾腫痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 147,
+     "code": "LR3",
+     "name": "太衝",
+     "location": "足大趾本節後2寸",
+     "functions": "膀胱炎、雀斑",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 148,
+     "code": "LR4",
+     "name": "中封",
+     "location": "足內踝前解谿旁兩筋間",
+     "functions": "肌肉萎縮、腳冰冷",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 149,
+     "code": "LR8",
+     "name": "曲泉",
+     "location": "屈膝橫紋內側小筋之下大筋之上",
+     "functions": "腿足麻痛、不孕症",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 150,
+     "code": "LR14",
+     "name": "期門",
+     "location": "巨闕旁開3.5寸",
+     "functions": "消化不良、肝脾腫大、脂肪型肥胖",
+     "zhuyin": null,
+     "source": "handout"
+    }
+   ]
+  },
+  {
+   "key": "CV",
+   "name": "任脈",
+   "direction": "承漿↔會陰",
+   "points": [
+    {
+     "handoutNo": 1,
+     "code": "CV24",
+     "name": "承漿",
+     "location": "下唇中央陷中",
+     "functions": "口角炎、口腔炎、面皰、頭頸僵硬疼痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 2,
+     "code": "CV23",
+     "name": "廉泉",
+     "location": "結喉上約3分",
+     "functions": "清熱化痰、舌頭活動不利、咽喉痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 3,
+     "code": "CV22",
+     "name": "天突",
+     "location": "胸骨上際凹陷處",
+     "functions": "咳嗽、喉嚨痛、聲音沙啞、扁桃腺炎",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 4,
+     "code": "CV17",
+     "name": "膻中",
+     "location": "兩乳之中間",
+     "functions": "胸悶、壓力、焦躁、氣喘、提振精神、脂肪型肥胖",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 5,
+     "code": "CV15",
+     "name": "鳩尾",
+     "location": "胸骨劍突下5分",
+     "functions": "心悸、胸滿胃痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 6,
+     "code": "CV14",
+     "name": "巨闕",
+     "location": "胸骨劍突下1.5寸",
+     "functions": "打嗝、壓力、焦躁、胸滿腹脹",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 7,
+     "code": "CV13",
+     "name": "上脘",
+     "location": "臍上5寸",
+     "functions": "胃寒腹脹、胃酸過多",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 8,
+     "code": "CV12",
+     "name": "中脘",
+     "location": "臍上4寸",
+     "functions": "胃痛、消化不良、食慾不振、水份型肥胖",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 9,
+     "code": "CV10",
+     "name": "下脘",
+     "location": "臍上2寸",
+     "functions": "腹痛、腹瀉",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 10,
+     "code": "CV9",
+     "name": "水分",
+     "location": "肚臍上1寸",
+     "functions": "腳部浮腫、頻尿、脂肪型及水份型肥胖、瘦臉及下腹部",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 11,
+     "code": "CV8",
+     "name": "神闕",
+     "location": "當臍中央",
+     "functions": "腹痛、嘔吐、下痢、昏厥、脫肛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 12,
+     "code": "CV6",
+     "name": "氣海",
+     "location": "肚臍下1.5寸",
+     "functions": "四肢無力、生理痛、月事不順、不孕症、脂肪型肥胖",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 13,
+     "code": "CV4",
+     "name": "關元",
+     "location": "肚臍下3寸",
+     "functions": "男強精、女調經、掉髮、白髮、體質虛冷、瘦小腹",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 14,
+     "code": "CV3",
+     "name": "中極",
+     "location": "肚臍下4寸",
+     "functions": "男強精、女調經、疝氣、小腹痛、腰痛",
+     "zhuyin": null,
+     "source": "handout"
+    }
+   ]
+  },
+  {
+   "key": "GV",
+   "name": "督脈",
+   "direction": "水溝↔長強",
+   "points": [
+    {
+     "handoutNo": 15,
+     "code": "GV26",
+     "name": "水溝",
+     "location": "鼻唇溝上1/3處",
+     "functions": "腰扭傷、中風、中暑、昏迷",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 16,
+     "code": "GV24",
+     "name": "神庭",
+     "location": "入髮際5分",
+     "functions": "頭風、流鼻水、過敏性鼻炎",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 17,
+     "code": "GV23",
+     "name": "上星",
+     "location": "入前髮際1寸",
+     "functions": "打鼾、鼻塞、鼻出血、頭痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 18,
+     "code": "GV20",
+     "name": "百會",
+     "location": "頭頂正中稍後",
+     "functions": "頭暈目眩、掉髮、白髮、低血壓、遺尿、脫肛、脂肪型肥胖",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 19,
+     "code": "GV16",
+     "name": "風府",
+     "location": "枕骨直下凹陷處",
+     "functions": "感冒頭痛、失眠、健忘",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 20,
+     "code": "GV15",
+     "name": "瘂門",
+     "location": "風府下5分",
+     "functions": "聾啞、後頭痛",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 21,
+     "code": "GV14",
+     "name": "大椎",
+     "location": "第一胸椎之上，陷中",
+     "functions": "感冒風寒、半身不遂",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 22,
+     "code": "GV11",
+     "name": "神道",
+     "location": "第五胸椎下，陷中",
+     "functions": "風寒頭痛、健忘、驚悸",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 23,
+     "code": "GV8",
+     "name": "筋縮",
+     "location": "第九胸椎下，陷中(肩胛下角平對第四胸椎)",
+     "functions": "腰背部肌肉強直僵硬",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 24,
+     "code": "GV4",
+     "name": "命門",
+     "location": "第二腰椎下與臍相平",
+     "functions": "男強精、女調經、腰痛、下肢麻木",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 25,
+     "code": "GV3",
+     "name": "腰陽關",
+     "location": "第四腰椎下，陷中",
+     "functions": "急性腰扭傷",
+     "zhuyin": null,
+     "source": "handout"
+    },
+    {
+     "handoutNo": 26,
+     "code": "GV2",
+     "name": "腰俞",
+     "location": "兩個第四薦骨孔之中央",
+     "functions": "腰痛、下肢麻痺、癱瘓",
+     "zhuyin": null,
+     "source": "handout"
+    }
+   ]
+  }
+ ],
+ "missing": []
+}
