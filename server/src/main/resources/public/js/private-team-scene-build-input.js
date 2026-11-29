@@ -21,6 +21,7 @@ export function buildPointerInput(ctx) {
     opts,
     playSecretaryWave,
     posterMat,
+    posterTubeGroup,
     resolveVistaPeriod,
     sceneState,
     sceneViewportSize,
@@ -42,6 +43,8 @@ export function buildPointerInput(ctx) {
   let handheldHighlightUntil = 0;
   let leftPosterHovered = false;
   let leftPosterHighlightUntil = 0;
+  let posterTubeHovered = false;
+  let posterTubeHighlightUntil = 0;
 
   function applyLeftPosterHighlight(hovered, tapMs) {
     leftPosterHovered = !!hovered;
@@ -50,6 +53,14 @@ export function buildPointerInput(ctx) {
     const on = leftPosterHovered || performance.now() < leftPosterHighlightUntil;
     posterMat.emissive.setHex(on ? 0x6a5040 : 0x120c08);
     posterMat.emissiveIntensity = on ? 0.22 : 0.07;
+  }
+
+  function applyPosterTubeHover(hovered, tapMs) {
+    posterTubeHovered = !!hovered;
+    if (tapMs) posterTubeHighlightUntil = tapMs;
+    const on = posterTubeHovered || performance.now() < posterTubeHighlightUntil;
+    const apply = posterTubeGroup && posterTubeGroup.userData && posterTubeGroup.userData.applyHighlight;
+    if (typeof apply === 'function') apply(on);
   }
 
   function applyHandheldHighlight(hovered, tapMs) {
@@ -163,6 +174,7 @@ export function buildPointerInput(ctx) {
     if (role === 'handheld') obj = windowSillHandheld && windowSillHandheld.group;
     else if (role === 'secretary') obj = bubble;
     else if (role === 'vinyl') obj = vinylTurntable;
+    else if (role === 'posterTube') obj = posterTubeGroup;
     if (!obj) return null;
     camera.updateMatrixWorld(true);
     obj.updateWorldMatrix(true, false);
@@ -206,6 +218,11 @@ export function buildPointerInput(ctx) {
     if (target === 'leftPoster') {
       applyLeftPosterHighlight(true, performance.now() + 260);
       if (onActivate) onActivate(target);
+      return;
+    }
+    if (target === 'posterTube') {
+      applyPosterTubeHover(true, performance.now() + 280);
+      cycleLeftPoster();
       return;
     }
     if (target === 'vinyl') {
@@ -306,6 +323,8 @@ export function buildPointerInput(ctx) {
         applyMonitorHighlight(false);
         applyHandheldHighlight(false);
         applyLeftPosterHighlight(false);
+        applyPosterTubeHover(false);
+        if (canvas && 'title' in canvas) canvas.title = '';
         if (journalBoard) journalBoard.hovered = false;
         setMonitorPanelHighlight(false);
       }
@@ -316,10 +335,16 @@ export function buildPointerInput(ctx) {
     const mon = hover === 'monitor';
     const hand = hover === 'handheld';
     const poster = hover === 'leftPoster';
+    const tube = hover === 'posterTube';
     if (journalBoard) journalBoard.hovered = hover === 'journal';
     applyMonitorHighlight(mon);
     applyHandheldHighlight(hand);
     applyLeftPosterHighlight(poster);
+    applyPosterTubeHover(tube);
+    if (canvas && 'title' in canvas) {
+      const hint = (posterTubeGroup && posterTubeGroup.userData && posterTubeGroup.userData.hint) || '換海報';
+      canvas.title = tube ? hint : '';
+    }
     if (hand && !mon) {
       canvas.style.cursor = 'pointer';
     }
@@ -336,6 +361,8 @@ export function buildPointerInput(ctx) {
     canvas.style.cursor = '';
     applyMonitorHighlight(false);
     applyLeftPosterHighlight(false);
+    applyPosterTubeHover(false);
+    if (canvas && 'title' in canvas) canvas.title = '';
     if (journalBoard) journalBoard.hovered = false;
     setMonitorPanelHighlight(monitorHighlightActive(performance.now()));
   }

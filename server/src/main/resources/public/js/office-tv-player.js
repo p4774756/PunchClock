@@ -10,7 +10,6 @@ import {
 export function wireOfficeTvPlayer(opts) {
   const doc = (opts && opts.doc) || globalThis.document;
   const win = (opts && opts.win) || globalThis;
-  const onCyclePoster = opts && opts.onCyclePoster;
   const officeModal = opts && opts.officeModal;
   const getScene = typeof (opts && opts.getScene) === 'function' ? opts.getScene : null;
   const onModalOpenChange = typeof (opts && opts.onModalOpenChange) === 'function' ? opts.onModalOpenChange : null;
@@ -22,7 +21,6 @@ export function wireOfficeTvPlayer(opts) {
     win,
     clips,
     officeModal,
-    onCyclePoster,
     onOpenChange(open) {
       if (onModalOpenChange) onModalOpenChange(open);
     }
@@ -40,7 +38,6 @@ export function wireOfficeTvPlayer(opts) {
     doc,
     win,
     clips,
-    onCyclePoster,
     getQuad: readQuad,
     onOpenChange(open) {
       if (onInWallOpenChange) onInWallOpenChange(open);

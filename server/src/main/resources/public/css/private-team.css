@@ -2489,10 +2489,6 @@ button.pt-hud-id-plate {
   gap: 0.5rem;
 }
 
-.pt-tv-poster-btn {
-  align-self: flex-start;
-}
-
 .pt-tv-watch {
   font-size: 0.85rem;
   color: #2a5aa8;

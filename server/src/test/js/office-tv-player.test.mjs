@@ -131,7 +131,6 @@ function makeDoc() {
   add('button', 'data-tv-close');
   add('button', 'data-tv-prev');
   add('button', 'data-tv-next');
-  add('button', 'data-tv-cycle-poster');
   const frameHost = add('div', 'data-tv-frame');
   board.appendChild(panel);
 

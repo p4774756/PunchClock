@@ -112,11 +112,9 @@ function miniDoc() {
   prevBtn.setAttribute('data-tv-prev', '');
   const nextBtn = el('button', {});
   nextBtn.setAttribute('data-tv-next', '');
-  const posterBtn = el('button', {});
-  posterBtn.setAttribute('data-tv-cycle-poster', '');
   const frameHost = el('div', {});
   frameHost.setAttribute('data-tv-frame', '');
-  for (const c of [title, channel, count, closeBtn, prevBtn, nextBtn, posterBtn, frameHost]) panel.appendChild(c);
+  for (const c of [title, channel, count, closeBtn, prevBtn, nextBtn, frameHost]) panel.appendChild(c);
   board.appendChild(panel);
 
   const listeners = {};
@@ -131,7 +129,7 @@ function miniDoc() {
     },
     _listeners: listeners
   };
-  return { doc, board, frameHost, title, channel, closeBtn, prevBtn, nextBtn, posterBtn, listeners };
+  return { doc, board, frameHost, title, channel, closeBtn, prevBtn, nextBtn, listeners };
 }
 
 test('打開浮窗才掛 iframe，關閉就卸掉', () => {
@@ -165,19 +163,19 @@ test('上一則／下一則會換片並更新 iframe', () => {
   modal.destroy();
 });
 
-test('換壁紙回呼只在有提供時啟用', () => {
-  const a = miniDoc();
-  let n = 0;
-  const modal = wireOfficeTvModal({
-    doc: a.doc,
-    win: {},
-    clips: OFFICE_TV_CLIPS,
-    onCyclePoster() { n += 1; }
-  });
-  assert.equal(a.posterBtn.hidden, false);
-  a.posterBtn.listeners.click[0]({ preventDefault() {} });
-  assert.equal(n, 1);
-  modal.destroy();
+test('浮窗與牆上控制列都沒有換壁紙按鈕，也沒有 onCyclePoster 接線', () => {
+  const html = readFileSync(join(publicRoot, 'index.html'), 'utf8');
+  const modalJs = readFileSync(join(publicRoot, 'js/office-tv-modal.js'), 'utf8');
+  const inwallJs = readFileSync(join(publicRoot, 'js/office-tv-inwall.js'), 'utf8');
+  const playerJs = readFileSync(join(publicRoot, 'js/office-tv-player.js'), 'utf8');
+  const pageJs = readFileSync(join(publicRoot, 'js/private-team-page.js'), 'utf8');
+  assert.doesNotMatch(html, /換壁紙/);
+  assert.doesNotMatch(html, /data-tv-cycle-poster/);
+  assert.doesNotMatch(html, /data-tv-inwall-poster/);
+  assert.doesNotMatch(modalJs, /onCyclePoster/);
+  assert.doesNotMatch(inwallJs, /onCyclePoster/);
+  assert.doesNotMatch(playerJs, /onCyclePoster/);
+  assert.doesNotMatch(pageJs, /onCyclePoster/);
 });
 
 test('場景點海報改開電視，而且沒有把舊新聞電視加回來', () => {

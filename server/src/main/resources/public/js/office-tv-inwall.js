@@ -16,7 +16,6 @@ export function wireOfficeTvInWall(opts) {
   const doc = (opts && opts.doc) || globalThis.document;
   const win = (opts && opts.win) || globalThis;
   const onOpenChange = typeof (opts && opts.onOpenChange) === 'function' ? opts.onOpenChange : null;
-  const onCyclePoster = typeof (opts && opts.onCyclePoster) === 'function' ? opts.onCyclePoster : null;
   const onExpand = typeof (opts && opts.onExpand) === 'function' ? opts.onExpand : null;
   const getQuad = typeof (opts && opts.getQuad) === 'function' ? opts.getQuad : null;
   const clips = (opts && Array.isArray(opts.clips) && opts.clips.length) ? opts.clips : OFFICE_TV_CLIPS;
@@ -42,7 +41,6 @@ export function wireOfficeTvInWall(opts) {
   const prevBtn = root.querySelector('[data-tv-inwall-prev]');
   const nextBtn = root.querySelector('[data-tv-inwall-next]');
   const expandBtn = root.querySelector('[data-tv-inwall-expand]');
-  const posterBtn = root.querySelector('[data-tv-inwall-poster]');
   const watchLink = root.querySelector('[data-tv-inwall-watch]');
 
   let openState = false;
@@ -201,14 +199,6 @@ export function wireOfficeTvInWall(opts) {
     ev.stopPropagation();
     if (onExpand) onExpand(index);
   });
-  if (posterBtn) {
-    posterBtn.hidden = !onCyclePoster;
-    posterBtn.addEventListener('click', (ev) => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      if (onCyclePoster) onCyclePoster();
-    });
-  }
   if (root) {
     root.addEventListener('click', (ev) => ev.stopPropagation());
   }
