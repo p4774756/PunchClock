@@ -334,3 +334,69 @@ export function privateTeamSceneRenderDue(lastRenderMs, now, fps) {
 export function privateTeamSceneAnimationPaused(modalPaused, pageHidden) {
   return !!(modalPaused || pageHidden);
 }
+
+/** 數秒沒輸入後降到此幀率；手機前景閒置也用這個上限。 */
+export const PRIVATE_TEAM_SCENE_IDLE_FPS = 30;
+/** 沒有指標／觸控／鍵盤／滾輪後，開始降幀的時間。 */
+export const PRIVATE_TEAM_SCENE_IDLE_MS = 3000;
+/** 再久一點改成有變化才畫。 */
+export const PRIVATE_TEAM_SCENE_HOLD_MS = 15000;
+/** 窗外燈塔、飛機 canvas 重畫並上傳的幀率。 */
+export const PRIVATE_TEAM_WINDOW_OVERLAY_FPS = 12;
+export const PRIVATE_TEAM_SCENE_MOBILE_PIXEL_RATIO_CAP = 1.25;
+export const PRIVATE_TEAM_SCENE_DESKTOP_PIXEL_RATIO_CAP = 2;
+export const PRIVATE_TEAM_SCENE_NARROW_WIDTH = 640;
+
+export function privateTeamSceneIsCoarseOrNarrow(win, width) {
+  const w = Number.isFinite(Number(width)) ? Number(width) : (win && Number(win.innerWidth)) || 1024;
+  const narrow = w < PRIVATE_TEAM_SCENE_NARROW_WIDTH;
+  const coarse =
+    !!(win && typeof win.matchMedia === 'function' && win.matchMedia('(pointer: coarse)').matches);
+  return !!(coarse || narrow);
+}
+
+export function privateTeamSceneAntialiasEnabled(win, width) {
+  return !privateTeamSceneIsCoarseOrNarrow(win, width);
+}
+
+export function privateTeamScenePixelRatio(win, width) {
+  const dpr = (win && Number(win.devicePixelRatio)) || 1;
+  const cap = privateTeamSceneIsCoarseOrNarrow(win, width)
+    ? PRIVATE_TEAM_SCENE_MOBILE_PIXEL_RATIO_CAP
+    : PRIVATE_TEAM_SCENE_DESKTOP_PIXEL_RATIO_CAP;
+  const n = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
+  return Math.min(n, cap);
+}
+
+export function privateTeamSceneIdlePhase(idleMs) {
+  const n = Number(idleMs);
+  if (!Number.isFinite(n) || n < PRIVATE_TEAM_SCENE_IDLE_MS) return 'active';
+  if (n < PRIVATE_TEAM_SCENE_HOLD_MS) return 'idle';
+  return 'hold';
+}
+
+export function privateTeamSceneTargetFpsForPhase(phase) {
+  return phase === 'active' ? PRIVATE_TEAM_SCENE_TARGET_FPS : PRIVATE_TEAM_SCENE_IDLE_FPS;
+}
+
+/**
+ * 是否該畫這一幀。hidden／浮窗暫停時不畫；
+ * hold 階段沒有必須播放的動畫、也沒有髒標記時不畫；
+ * 其餘依階段幀率節流。
+ */
+export function privateTeamSceneShouldRender(opts) {
+  const o = opts || {};
+  if (o.hidden || o.paused) return false;
+  const phase = o.phase || 'active';
+  const mustShow = !!o.mustShow;
+  const dirty = !!o.dirty;
+  if (phase === 'hold' && !mustShow && !dirty) return false;
+  if (phase === 'hold' && dirty && !mustShow) return true;
+  const fps = privateTeamSceneTargetFpsForPhase(mustShow && phase === 'hold' ? 'idle' : phase);
+  return privateTeamSceneRenderDue(o.lastRenderMs, o.now, fps);
+}
+
+export function privateTeamWindowOverlayDue(lastMs, now, fps) {
+  const rate = Number(fps);
+  return privateTeamSceneRenderDue(lastMs, now, Number.isFinite(rate) && rate > 0 ? rate : PRIVATE_TEAM_WINDOW_OVERLAY_FPS);
+}

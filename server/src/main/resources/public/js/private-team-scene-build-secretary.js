@@ -206,6 +206,8 @@ export function buildSecretary(ctx) {
 
   function playSecretaryDance(now) {
     if (sceneState.reducedMotion) return;
+    sceneState.renderDirty = true;
+    if (typeof sceneState.startLoop === 'function') sceneState.startLoop();
     primeSecretaryCelebrateFramesIfNeeded();
     const t = Number.isFinite(now) ? now : performance.now();
     sceneState.overlayActive = null;
@@ -546,6 +548,8 @@ export function buildSecretary(ctx) {
   }
 
   function noteTigerStatus(status, now) {
+    sceneState.renderDirty = true;
+    if (typeof sceneState.startLoop === 'function') sceneState.startLoop();
     const next = status == null ? '' : String(status).trim() || '待命中';
     const t = Number.isFinite(now) ? now : performance.now();
     const wasStandby = isStandbyTigerStatus(sceneState.tigerStatus);
@@ -667,6 +671,8 @@ export function buildSecretary(ctx) {
   }
 
   function setSecretarySprite(url) {
+    sceneState.renderDirty = true;
+    if (typeof sceneState.startLoop === 'function') sceneState.startLoop();
     const next = url == null ? '' : String(url).trim();
     if (!next) return;
     if (shouldIgnoreStandbyIdleSpriteUpdate(sceneState.statusBaseUrl, next, sceneState.secretaryPack)) return;
