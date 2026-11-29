@@ -122,6 +122,7 @@ export async function mountMeridianGirl(ctx) {
     if (/HAIR/.test(src.name)) {
       m.color = new THREE.Color(0x343a4e);
       m.emissiveIntensity = 0.02;
+      m.emissive = new THREE.Color(0x343a4e);
       m.userData.hair = true;
     }
     o.material = m;
@@ -175,6 +176,58 @@ export async function mountMeridianGirl(ctx) {
   const lines = new THREE.LineSegments(lineGeo, lineMat);
   lines.name = 'meridianGirlMeridianLines';
   model.add(lines);
+
+  // 選了經絡時，走向用細圓管畫（WebGL 線寬固定 1px，太淡看不到）。
+  const tubeMat = new THREE.MeshBasicMaterial({ color: 0xffcf6a, transparent: true, opacity: 0.9, depthWrite: false });
+  const tubes = new THREE.Mesh(new THREE.BufferGeometry(), tubeMat);
+  tubes.name = 'meridianGirlMeridianTubes';
+  tubes.renderOrder = 3;
+  tubes.visible = false;
+  model.add(tubes);
+  const TUBE_R = 0.0028;
+  function tubeGeometry(meridianId) {
+    const seg = 6;
+    const posArr = [];
+    const idxArr = [];
+    const a = new THREE.Vector3();
+    const b = new THREE.Vector3();
+    const dir = new THREE.Vector3();
+    const u = new THREE.Vector3();
+    const v = new THREE.Vector3();
+    const up = new THREE.Vector3(0, 1, 0);
+    const o = ACUPOINT_DOT_OFFSET * 0.8;
+    for (const [pa, sa, pb, sb] of acupointMeridianPairs(points, meridianId)) {
+      const A = points[pa].pts[sa];
+      const B = points[pb].pts[sb];
+      a.set(A[0] + A[3] * o, A[1] + A[4] * o, A[2] + A[5] * o);
+      b.set(B[0] + B[3] * o, B[1] + B[4] * o, B[2] + B[5] * o);
+      dir.subVectors(b, a);
+      if (dir.lengthSq() < 1e-10) continue;
+      dir.normalize();
+      u.crossVectors(dir, Math.abs(dir.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : up).normalize();
+      v.crossVectors(dir, u).normalize();
+      const base = posArr.length / 3;
+      for (const end of [a, b]) {
+        for (let k = 0; k < seg; k++) {
+          const t = (k / seg) * Math.PI * 2;
+          posArr.push(
+            end.x + (u.x * Math.cos(t) + v.x * Math.sin(t)) * TUBE_R,
+            end.y + (u.y * Math.cos(t) + v.y * Math.sin(t)) * TUBE_R,
+            end.z + (u.z * Math.cos(t) + v.z * Math.sin(t)) * TUBE_R
+          );
+        }
+      }
+      for (let k = 0; k < seg; k++) {
+        const k2 = (k + 1) % seg;
+        idxArr.push(base + k, base + seg + k, base + k2, base + k2, base + seg + k, base + seg + k2);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
+    g.setIndex(idxArr);
+    g.computeBoundingSphere();
+    return g;
+  }
 
   const ring = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotMat.map, color: 0xff8a3c, transparent: true, depthWrite: false, depthTest: false }));
   ring.scale.set(0.06, 0.06, 1);
@@ -280,9 +333,15 @@ export async function mountMeridianGirl(ctx) {
     lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePositions(meridian), 3));
     lineGeo.computeBoundingSphere();
     lineMat.color.set(m ? m.color : 0xffcf6a);
+    tubes.geometry.dispose();
+    tubes.geometry = m ? tubeGeometry(m.id) : new THREE.BufferGeometry();
+    tubeMat.color.set(m ? m.color : 0xffcf6a);
+    tubes.visible = !!m && active;
+    lines.visible = !m && active;
     dotMat.color.set(0xffffff);
-    if (m) dotMat.color.set(m.color).lerp(new THREE.Color(0xffffff), 0.35);
+    if (m) dotMat.color.set(m.color).lerp(new THREE.Color(0xffffff), 0.2);
     applyLineLook();
+    dotMat.size = (isNight ? 0.045 : 0.042) * (meridian ? 1.35 : 1);
     bar.querySelectorAll('[data-pt-2f-mer]').forEach((b) => {
       b.setAttribute('aria-pressed', (b.getAttribute('data-pt-2f-mer') || '') === (meridian || '') ? 'true' : 'false');
     });
@@ -379,7 +438,7 @@ export async function mountMeridianGirl(ctx) {
     const glow = night ? 0.42 : period === 'sunset' ? 0.18 : 0.08;
     for (const m of toonMats) m.emissiveIntensity = m.userData.hair ? glow * 0.25 : glow;
     hairMat.emissiveIntensity = night ? 0.3 : 0.12;
-    dotMat.size = night ? 0.045 : 0.042;
+    dotMat.size = (night ? 0.045 : 0.042) * (meridian ? 1.35 : 1);
     isNight = night;
     applyLineLook();
   }
@@ -392,7 +451,8 @@ export async function mountMeridianGirl(ctx) {
   function setActive(on) {
     active = !!on;
     dots.visible = active;
-    lines.visible = active;
+    lines.visible = active && !meridian;
+    tubes.visible = active && !!meridian;
     bar.hidden = !active;
     if (!active) closeCard();
   }

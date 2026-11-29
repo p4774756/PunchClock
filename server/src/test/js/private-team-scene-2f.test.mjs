@@ -8,7 +8,7 @@ const { ACUPOINT_DATA, ACUPOINT_DEFAULT_CODES, ACUPOINT_MERIDIANS, acupointsByCo
 test('OKI-236 二樓穴位：講義十二經絡＋任脈全收，代碼不重複', () => {
   const codes = ACUPOINT_DATA.map((p) => p.code);
   assert.equal(new Set(codes).size, codes.length);
-  assert.ok(ACUPOINT_DATA.filter((p) => p.source === 'handout').length >= 132);
+  assert.ok(ACUPOINT_DATA.filter((p) => p.source === 'handout').length >= 151);
   for (const c of ['LU5', 'LI4', 'ST36', 'SP6', 'HT7', 'SI19', 'BL40', 'KI1', 'PC6', 'TE23', 'GB34', 'LR3', 'CV12', 'GV20']) {
     assert.ok(codes.includes(c), c);
   }
@@ -49,6 +49,13 @@ test('經絡走向：paths 剛好包住該經所有穴，連線不跨經', () =>
       assert.equal(ACUPOINT_DATA[b].meridianId, m.id);
     }
   }
+});
+
+test('督脈（講義 15–26）與三焦經（125–132）都是講義資料', () => {
+  const gv = acupointsByMeridian('GV').map((p) => p.code);
+  assert.deepEqual(gv, ['GV2', 'GV3', 'GV4', 'GV8', 'GV11', 'GV14', 'GV15', 'GV16', 'GV20', 'GV23', 'GV24', 'GV26']);
+  for (const p of acupointsByMeridian('TE')) assert.equal(p.source, 'handout', p.code);
+  assert.equal(ACUPOINT_DATA.find((p) => p.code === 'GV24+').meridianId, 'EX');
 });
 
 test('說明卡用講義文字', () => {
