@@ -104,12 +104,16 @@ export function buildPointerInput(ctx) {
   /** 多重重疊時優先回傳掌機，避免窗台區被對話泡泡等較近 pick 搶走。 */
   function pickRoleFromHits(hits) {
     let fallback = null;
+    let vinylHit = false;
     for (let i = 0; i < hits.length; i++) {
       const role = pickRoleFromObject(hits[i].object);
       if (!role) continue;
       if (role === 'handheld') return 'handheld';
+      if (role === 'vinyl') vinylHit = true;
       if (!fallback) fallback = role;
     }
+    // 待命中的對話泡泡正好飄在唱片機前面：同時點到時，唱片機優先，泡泡不要擋住它。
+    if (vinylHit && fallback === 'secretary') return 'vinyl';
     return fallback;
   }
 
