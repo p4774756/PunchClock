@@ -132,6 +132,15 @@ public class OfficePublicRoutesTest {
         JsonObject tiger = fetchPublic().getAsJsonObject("characters").getAsJsonObject("tiger");
         assertEquals("二聖獸結界展開中", tiger.get("status").getAsString());
         assertEquals(2, tiger.getAsJsonArray("active").size());
+        for (int i = 0; i < 2; i++) {
+            JsonObject item = tiger.getAsJsonArray("active").get(i).getAsJsonObject();
+            assertEquals("Oki 親自做", item.get("owner").getAsString());
+            assertFalse(item.has("chain"));
+            assertTrue(item.has("ownerStaff"));
+            String staff = item.get("ownerStaff").getAsString();
+            assertTrue("f".equals(staff) || "g".equals(staff));
+            assertFalse(item.has("9474"));
+        }
     }
 
     @Test
@@ -326,6 +335,8 @@ public class OfficePublicRoutesTest {
         JsonObject active = fetchPublic().getAsJsonObject("characters").getAsJsonObject("tiger")
                 .getAsJsonArray("active").get(0).getAsJsonObject();
         assertEquals("白虎", active.get("chain").getAsString());
+        assertEquals("白虎", active.get("owner").getAsString());
+        assertFalse(active.has("ownerStaff"));
         assertEquals("等 CI", active.get("stage").getAsString());
         assertTrue(active.get("failed").getAsBoolean());
         assertEquals(2, active.get("minutes").getAsInt());
@@ -857,6 +868,8 @@ public class OfficePublicRoutesTest {
         JsonObject active = fetchPublic().getAsJsonObject("characters").getAsJsonObject("tiger")
                 .getAsJsonArray("active").get(0).getAsJsonObject();
         assertEquals("白虎", active.get("chain").getAsString());
+        assertEquals("白虎", active.get("owner").getAsString());
+        assertFalse(active.has("ownerStaff"));
         assertEquals("審查中", active.get("stage").getAsString());
         assertEquals(5, active.get("minutes").getAsInt());
     }
@@ -979,5 +992,29 @@ public class OfficePublicRoutesTest {
         }
         store.okiDirect().stop();
         assertFalse(fetchPublic().getAsJsonObject("okiDirect").get("active").getAsBoolean());
+    }
+
+    @Test
+    public void githubCurrentItemOwnerIsOkiNotPort() throws Exception {
+        List<DevStatusModels.IssueRow> issues = new ArrayList<>();
+        issues.add(new DevStatusModels.IssueRow(977, "經絡模特改成三角比基尼與丁字泳褲",
+                true, 1L, 2L, null, Collections.emptyList(), null));
+        DevStatusModels.Snapshot snap = new DevStatusModels.Snapshot(issues, Collections.emptyList(),
+                new HashSet<>(List.of(977)));
+        status = new DevStatusService(repo -> snap);
+        startApp();
+
+        JsonObject item = fetchPublic().getAsJsonObject("characters").getAsJsonObject("tiger")
+                .getAsJsonArray("active").get(0).getAsJsonObject();
+        assertEquals(977, item.get("issue").getAsInt());
+        assertEquals("Oki 親自做", item.get("owner").getAsString());
+        assertFalse(item.has("chain"));
+        String staff = item.get("ownerStaff").getAsString();
+        assertTrue("f".equals(staff) || "g".equals(staff));
+        String raw = item.toString();
+        assertFalse(raw.contains("9474"));
+        assertFalse(raw.contains("9475"));
+        assertFalse(raw.contains("9476"));
+        assertFalse(raw.contains("9477"));
     }
 }

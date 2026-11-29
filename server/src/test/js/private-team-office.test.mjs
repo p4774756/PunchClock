@@ -9,7 +9,8 @@ const publicRoot = join(dirname(fileURLToPath(import.meta.url)), '../../main/res
 
 const {
   tigerFromPublic,
-  secretarySystemMetricsVisible,
+  ownerForActive,
+  OKI_OWNER_LABEL,
   bubbleTextForStatus,
   capsulesForActive,
   devQueueFromStatus,
@@ -104,7 +105,6 @@ test('tigerFromPublic 含 CPU RAM', () => {
   assert.equal(t.cpuPercent, 38);
   assert.equal(t.ramUsedGb, 11.4);
   assert.equal(t.ramPercent, 71);
-  assert.equal(secretarySystemMetricsVisible(t), true);
 });
 
 test('tigerFromPublic 解析公開欄位', () => {
@@ -295,7 +295,9 @@ test('renderActiveBlock 階段卡片 DOM', () => {
   assert.ok(flat.includes('pt-status-progress'));
   assert.ok(flat.includes('pt-status-progress-connector'));
   assert.ok(flat.includes('pt-status-progress-node current'));
-  assert.ok(flat.includes('"aria-label":"開發中・12 分"'));
+  assert.ok(flat.includes('"aria-label":"青龍・開發中・12 分"'));
+  assert.ok(flat.includes('pt-status-progress-owner'));
+  assert.ok(flat.includes('pt-status-progress-track'));
   assert.ok(flat.includes('12 分'));
   assert.ok(!flat.includes('pt-status-stage-meta'));
   assert.ok(!flat.includes('"BUTTON"'));
@@ -317,17 +319,59 @@ test('renderActiveBlock 四象頭像與未知鏈名', () => {
   const unknown = renderActiveBlock(miniDoc(), { chain: '未知鏈', stage: '開發中', issue: 2 });
   const unkFlat = JSON.stringify(unknown);
   assert.ok(!unkFlat.includes('pt-status-chain-avatar'));
-  assert.ok(unkFlat.includes('pt-status-chain-dot'));
+  assert.ok(!unkFlat.includes('未知鏈'));
+  assert.ok(!unkFlat.includes('pt-status-progress-owner'));
+  for (const port of ['9474', '9475', '9476', '9477']) {
+    const leaked = renderActiveBlock(miniDoc(), { chain: port, stage: '開發中', issue: 3 });
+    const leakedFlat = JSON.stringify(leaked);
+    assert.ok(!leakedFlat.includes(port), port);
+    assert.ok(!leakedFlat.includes('pt-status-progress-owner'), port);
+  }
 });
+
+function findByClass(node, cls) {
+  if (!node) return null;
+  const cn = node.className == null ? '' : String(node.className);
+  if (cn.split(/\s+/).includes(cls)) return node;
+  for (const child of node.childNodes || []) {
+    const found = findByClass(child, cls);
+    if (found) return found;
+  }
+  return null;
+}
 
 test('renderActiveBlock 頭像載入失敗退回色點', () => {
   const doc = miniDoc();
   const block = renderActiveBlock(doc, { chain: '青龍', stage: '開發中', issue: 3 });
-  const chainLine = block.childNodes[0].childNodes[0];
+  const chainLine = findByClass(block, 'pt-status-progress-owner');
+  assert.ok(chainLine);
   const img = chainLine.childNodes[0];
   assert.equal(typeof img._onError, 'function');
   img._onError();
   assert.ok(chainLine.classList._c.has('is-avatar-error'));
+});
+
+test('renderActiveBlock Oki 親自做頭像在 pipeline 盒內', () => {
+  const doc = miniDoc();
+  const block = renderActiveBlock(doc, {
+    owner: 'Oki 親自做',
+    ownerStaff: 'f',
+    title: '經絡模特改成三角比基尼與丁字泳褲',
+    issue: 977,
+    pr: 979,
+    stage: '等 CI',
+    minutes: 5
+  });
+  const flat = JSON.stringify(block);
+  assert.equal(ownerForActive({ owner: 'Oki 親自做', ownerStaff: 'f' }).name, OKI_OWNER_LABEL);
+  assert.ok(flat.includes('pt-status-progress-owner'));
+  assert.ok(flat.includes('Oki 親自做'));
+  assert.ok(flat.includes('/assets/private-team/secretary-oki-f-avatar.webp'));
+  assert.ok(flat.includes('"alt":"Oki 親自做"'));
+  assert.ok(flat.includes('"aria-label":"Oki 親自做・等 CI・5 分"'));
+  assert.ok(!flat.includes('9474'));
+  const night = renderActiveBlock(miniDoc(), { owner: 'Oki 親自做', ownerStaff: 'g', stage: '開發中', issue: 1 });
+  assert.ok(JSON.stringify(night).includes('secretary-oki-g-avatar.webp'));
 });
 
 test('progressSegmentsForActive 各階段與 CI 失敗', () => {
@@ -456,7 +500,7 @@ test('devQueueFromStatus 解析排隊', () => {
   assert.equal(q[0].title, '甲');
 });
 
-test('fillStatusCard CPU RAM 進度條與警示', () => {
+test('fillStatusCard 有 CPU RAM 也不畫進度條', () => {
   const doc = {
     createElement(tag) {
       const node = { tagName: tag.toUpperCase(), className: '', childNodes: [], textContent: '', style: {}, attributes: {} };
@@ -469,7 +513,7 @@ test('fillStatusCard CPU RAM 進度條與警示', () => {
   const body = doc.createElement('div');
   fillStatusCard(doc, body, {
     tiger: {
-      status: '待命中',
+      status: '工作中',
       cpuPercent: 90,
       ramUsedGb: 14,
       ramTotalGb: 16,
@@ -480,9 +524,13 @@ test('fillStatusCard CPU RAM 進度條與警示', () => {
     queue: []
   });
   const flat = JSON.stringify(body);
-  assert.ok(flat.includes('pt-status-sys'));
-  assert.ok(flat.includes('pt-status-sys-warn'));
-  assert.ok(flat.includes('14 / 16'));
+  assert.ok(flat.includes('狀態'));
+  assert.ok(flat.includes('工作中'));
+  assert.ok(!flat.includes('pt-status-sys'));
+  assert.ok(!flat.includes('pt-status-sys-warn'));
+  assert.ok(!flat.includes('14 / 16'));
+  assert.ok(!flat.includes('CPU'));
+  assert.ok(!flat.includes('RAM'));
 });
 
 test('fillStatusCard 缺系統欄位不誤顯 0%', () => {

@@ -259,6 +259,7 @@ public final class OfficePublicRoutes {
             String stage = OfficeActiveStage.forGithubItem(item, pull);
             row.put("stage", stage);
             dropMinutesWhenConflict(row, stage);
+            putActiveOwner(row, null, now);
             return row;
         }
 
@@ -408,6 +409,20 @@ public final class OfficePublicRoutes {
                 return s;
             }
             return null;
+        }
+
+        /** 進行中單的負責人：有效聖獸名稱，否則視為 Oki 親自做。不輸出埠號或其它原始 chain 字串。 */
+        static final String OKI_OWNER_LABEL = "Oki 親自做";
+
+        private static void putActiveOwner(Map<String, Object> row, String rawChain, long now) {
+            String chain = validSecretaryChain(rawChain);
+            if (chain != null) {
+                row.put("chain", chain);
+                row.put("owner", chain);
+                return;
+            }
+            row.put("owner", OKI_OWNER_LABEL);
+            row.put("ownerStaff", OkiDirectStore.staffForTime(now));
         }
 
         private static String resolveSecretaryChain(int n, long now, DevMachineStore store, String machineId,
@@ -569,9 +584,7 @@ public final class OfficePublicRoutes {
             String stage = OfficeActiveStage.forRun(run, machineAgentRunning, machineVerdict, machineRole, pull);
             row.put("stage", stage);
             dropMinutesWhenConflict(row, stage);
-            if (run.chain != null) {
-                row.put("chain", run.chain);
-            }
+            putActiveOwner(row, run.chain, now);
             String verdict = run.verdict != null ? run.verdict : machineVerdict;
             if (verdict != null) {
                 row.put("verdict", verdict);
@@ -620,9 +633,7 @@ public final class OfficePublicRoutes {
                     tiger.role, pull);
             row.put("stage", stage);
             dropMinutesWhenConflict(row, stage);
-            if (tiger.chain != null) {
-                row.put("chain", tiger.chain);
-            }
+            putActiveOwner(row, tiger.chain, now);
             String verdict = tiger.verdict;
             if (verdict != null) {
                 row.put("verdict", verdict);
