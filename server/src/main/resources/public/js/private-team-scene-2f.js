@@ -2,7 +2,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { FLOOR_SIZE, FLOOR_HALF, WALL_THICK, addLowPolyPlant, lampGlowTexture } from './private-team-scene-room.js';
 
 /**
- * OKI-236：二樓（經絡少女的房間）。概念圖 C：奶油色牆、淺木地板、一扇窗、一張草蓆、一盆植物。
+ * OKI-236：二樓（經絡模特的房間）。概念圖 C：奶油色牆、淺木地板、一扇窗、一張草蓆、一盆植物。
  * 疊在一樓牆頂上方；一樓前左角有旋轉梯接上來。日夜跟著網站時段，不加任何即時光源（手機效能）。
  */
 export const FLOOR2_SLAB_BOTTOM_Y = 2.44;
@@ -12,7 +12,7 @@ export const FLOOR2_WALL_H = 2.1;
 export const FLOOR2_STAIR_HOLE = { x0: -FLOOR_HALF, x1: -0.98, z0: 0.98, z1: FLOOR_HALF };
 export const FLOOR2_STAIR_CENTER = { x: -1.39, z: 1.39 };
 export const FLOOR2_CAMERA_MOVE_MS = 900;
-/** 二樓鏡頭距離倍率（少女和穴位要看得清楚）。 */
+/** 二樓鏡頭距離倍率（模特和穴位要看得清楚）。 */
 export const FLOOR2_ZOOM_MUL = 0.62;
 /** 二樓窗戶（後牆，房間座標）。 */
 export const FLOOR2_WINDOW = { x0: 0.15, x1: 1.35, y0: 0.72, y1: 1.78 };
@@ -21,7 +21,7 @@ export function floor2PeriodIsNight(period) {
   return period === 'night';
 }
 
-/** 鏡頭目標：一樓 0.92，二樓抬到二樓地板＋少女胸口高度。 */
+/** 鏡頭目標：一樓 0.92，二樓抬到二樓地板＋模特胸口高度。 */
 export function floor2CameraLookY(floor, baseY) {
   const b = Number.isFinite(baseY) ? baseY : 0.92;
   return floor === 2 ? FLOOR2_BASE_Y + 0.86 : b;
@@ -360,7 +360,7 @@ export function buildFloor2(ctx) {
   lamp.add(pool);
   group.add(lamp);
 
-  // 少女站位（模型與穴位由 private-team-2f-girl.js 第一次上樓才載入）。
+  // 經絡模特站位（模型與穴位由 private-team-2f-girl.js 第一次上樓才載入）。
   const girlAnchor = new THREE.Group();
   girlAnchor.name = 'floor2GirlAnchor';
   girlAnchor.position.set(0.05, 0.006, 0.22);
@@ -461,6 +461,7 @@ export function buildFloor2(ctx) {
     girlLoading: null,
     applyPeriod,
     setFloor,
+    frameAcupoints,
     getFloor: () => floor,
     onFloorChange(cb) {
       if (typeof cb === 'function') listeners.push(cb);
@@ -478,11 +479,11 @@ export function buildFloor2(ctx) {
         })
         .catch((e) => {
           api.girlLoading = null;
-          if (typeof console !== 'undefined') console.warn('[2F] 經絡少女載入失敗', e);
+          if (typeof console !== 'undefined') console.warn('[2F] 經絡模特載入失敗', e);
         });
       return api.girlLoading;
     },
-    /** 一樓的點擊挑選之前先問二樓：在二樓時穴位／少女優先。 */
+    /** 一樓的點擊挑選之前先問二樓：在二樓時穴位／模特優先。 */
     pick(clientX, clientY) {
       if (floor !== 2 || !api.girl) return null;
       return api.girl.pick(clientX, clientY);

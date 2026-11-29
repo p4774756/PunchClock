@@ -1,5 +1,5 @@
 /**
- * OKI-236：二樓經絡少女的穴位資料（自動產生，勿手改；產生器 scripts/meridian-girl-bake/points2.py＋genjs.py）。
+ * OKI-236／#968：二樓經絡模特的穴位資料（自動產生，勿手改；產生器 scripts/meridian-girl-bake/points2.py＋genjs.py）。
  * 來源優先順序：講義（十二經絡＋任脈，source='handout'）＞ 舊研習室資料（督脈、背俞等，source='old'）＞
  * 標準取穴補點（三焦經講義缺頁，source='standard'）。
  * 座標是烘焙後模型（meridian-girl）的模型座標：[x, y, z, nx, ny, nz]；左右對稱穴兩側各一筆。

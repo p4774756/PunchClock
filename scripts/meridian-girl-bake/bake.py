@@ -48,19 +48,28 @@ print('prims',[(o[0],len(o[5])) for o in out_prims])
 np.save('body_rest.npy',dict(P=body_rest['P'],idx=body_rest['idx'],M=body_rest['M'],Pp=body_rest['Pp']),allow_pickle=True)
 json.dump({k:G0[i][:3,3].tolist() for k,i in names.items() if k and k.startswith('J_Bip')},open('bones_rest.json','w'))
 # ---- body texture paint
+# 經絡模特：高領無袖運動泳裝上衣＋高腰中腿長泳褲（上下分離，胸口完全覆蓋）。
+# 座標是 rest／T 字姿勢（與舊練習裝相同）。胸口／乳中約 y=1.195，神闕約 y=1.020，膝約 y=0.50。
 SKIN=None
-TEAL=np.array([13,74,79],float); HEM=np.array([8,52,56],float)
+SWIM=np.array([16,58,88],float); TRIM=np.array([198,222,230],float)
 def cloth(x,y,z):
   ax=abs(x)
-  top=(y>=0.905)&(y<=1.37)&(ax<=0.20)
-  neck_front=(y>1.285)&(ax<0.07)&(z<0.0)
-  neck_back=(y>1.335)&(ax<0.06)
-  top&=~neck_front&~neck_back
-  sleeve=(ax>0.15)&(ax<=0.235)&(np.abs(y-1.295)<0.075)
-  shorts=(y>=0.565)&(y<=0.97)&(ax<=0.17)
-  c=top|sleeve|shorts
-  skin=((y<0.565)|((y>1.24)&~top&(ax<0.16)))&~c
-  hem=(shorts&(y<0.585))|(sleeve&(ax>0.218))|(top&(y>0.93)&(y<0.95))
+  # T 字時手臂往左右伸，ax 大於約 0.145 且 y 在肩高附近即為手臂，不要畫進上衣。
+  arm=(ax>0.145)&(y>=1.20)
+  top=(y>=1.125)&(y<=1.375)&(ax<=0.145)&~arm
+  shorts=(y>=0.73)&(y<=1.055)&(ax<=0.17)
+  c=top|shorts
+  # 腰腹中間那截、以及可能殘留原貼圖內衣的範圍，塗回膚色。
+  midriff=(y>1.055)&(y<1.125)&(ax<=0.16)
+  # y<0.73：舊練習裝曾把小腿襪子／鞋塗掉；新泳褲更短，仍要赤腳。
+  skin=(midriff|(y>1.375)|(y<0.73)|(arm&(y>=1.20)&(y<=1.38)))&~c
+  hem=(
+    (top&(y>1.352))|
+    (top&(y<1.145))|
+    (top&(ax>0.130)&(y>1.18))|
+    (shorts&(y>1.038))|
+    (shorts&(y<0.752))
+  )
   return c,hem,skin
 bi=[o for o in out_prims if 'Body_00_SKIN' in o[0]][0]
 tex_i=j['materials'][bi[1]]['pbrMetallicRoughness']['baseColorTexture']['index']
@@ -88,11 +97,11 @@ for t in idx:
     yy,xx=gy[sk],gx[sk]; im[yy,xx,:3]=SKIN; im[yy,xx,3]=255
   if not c.any(): continue
   yy,xx=gy[c],gx[c]
-  col=np.where(hm[c][:,None],HEM,TEAL)
+  col=np.where(hm[c][:,None],TRIM,SWIM)
   # keep a hint of original shading (luma) for fabric
   lum=(im[yy,xx,:3].mean(1,keepdims=True)/255.0)
   shade=0.82+0.18*lum
   im[yy,xx,:3]=col*shade; im[yy,xx,3]=255
-Image.fromarray(im.clip(0,255).astype(np.uint8)).save('body_practice.webp',quality=90)
+Image.fromarray(im.clip(0,255).astype(np.uint8)).save('body_swimsuit.webp',quality=90)
 np.save('prims.npy',np.array([dict(name=o[0],mi=o[1],P=o[2].astype(np.float32),N=o[3].astype(np.float32),UV=o[4].astype(np.float32),idx=o[5].astype(np.uint32)) for o in out_prims],dtype=object),allow_pickle=True)
 json.dump({'body_img':img_i},open('meta.json','w'))
