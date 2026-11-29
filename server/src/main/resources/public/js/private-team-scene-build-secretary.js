@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
-import { DIVE_GEOM_DEFAULTS, DIVE_SPRITE_URLS, DIVE_TOWEL_OFFSET, diveIsUnderwater, diveSkipElapsedMs, secretaryDiveStateAt } from './private-team-scene-dive.js';
+import { DIVE_GEOM_DEFAULTS, DIVE_SPRITE_URLS, DIVE_TOWEL_OFFSET, diveEnterMsBeforeSwim, diveExitTotalMs, diveIsUnderwater, isDiveSwimPhase, secretaryDiveStateAt } from './private-team-scene-dive.js';
+import { DESK_CHAIR_SPRITE_HEIGHT, DESK_CHAIR_SPRITE_URL, SWIM_SPRITE_HEIGHT, applySwimMovement, defaultSwimBounds, secretarySwimSpriteUrl, secretarySwimSpriteUrlsForOutfit, shouldParkDeskChair, swimBobY, swimFlipFromVelocity, swimLookTarget, swimStrokeFrame } from './private-team-scene-swim.js';
 import { createDiveFx } from './private-team-scene-dive-fx.js';
 import { SECRETARY_SPRITE_URL_IDLE, SECRETARY_WAVE_MS, SECRETARY_YEAH_MS, SECRETARY_SPRITE_HEIGHT, secretaryCelebrateFrameUrlAt, secretaryTypingDisplayUrl, shouldIgnoreStandbyIdleSpriteUpdate, isStandbyTigerStatus, secretaryTubFallbackUrlForStatus, isSecretarySofaSpriteUrl, secretarySpritePackForOutfit, secretaryCelebrateStepsForOutfit, secretaryStandbyIdleUrlsForOutfit, secretaryDanceDurationMsForSteps, secretaryEquivalentSpriteUrl, secretaryOutfitPreloadUrls, parseSecretaryOutfitId } from './private-team-scene-secretary.js';
 import { softShadowTexture, spriteAspectFromTexture, applyUnderwaterTint, stripUnderwaterTint } from './private-team-scene-room.js';
@@ -89,6 +90,16 @@ export function buildSecretary(ctx) {
     const keys = Object.keys(DIVE_SPRITE_URLS);
     for (let i = 0; i < keys.length; i++) {
       loader.load(DIVE_SPRITE_URLS[keys[i]], () => {}, undefined, () => {});
+    }
+    const swimUrls = secretarySwimSpriteUrlsForOutfit(sceneState.secretaryOutfitId).concat(
+      secretarySwimSpriteUrlsForOutfit(sceneState.secretaryOutfitId === 'stage' ? 'default' : 'stage')
+    );
+    swimUrls.push(DESK_CHAIR_SPRITE_URL);
+    const seen = new Set();
+    for (let i = 0; i < swimUrls.length; i++) {
+      if (!swimUrls[i] || seen.has(swimUrls[i])) continue;
+      seen.add(swimUrls[i]);
+      loader.load(swimUrls[i], () => {}, undefined, () => {});
     }
   }
 
@@ -218,39 +229,146 @@ export function buildSecretary(ctx) {
   }
 
   function diveSpriteUrl(kind) {
+    if (kind === 'swim' || kind === 'swimA') {
+      return secretarySwimSpriteUrl(sceneState.secretaryOutfitId, 'a');
+    }
+    if (kind === 'swimB') {
+      return secretarySwimSpriteUrl(sceneState.secretaryOutfitId, 'b');
+    }
     if (DIVE_SPRITE_URLS[kind]) return DIVE_SPRITE_URLS[kind];
     if (kind === 'yeah') return sceneState.secretaryPack.yeah;
     if (kind === 'wave') return sceneState.secretaryPack.wave;
     return sceneState.secretaryPack.idle;
   }
 
-  /** 跳水：第一次呼叫開始；播放中再呼叫＝直接上岸。 */
-  function playSecretaryDive(now) {
-    const t = Number.isFinite(now) ? now : performance.now();
-    if (sceneState.divePlayback) {
-      const elapsed = t - sceneState.divePlayback.startMs;
-      const next = diveSkipElapsedMs(elapsed, sceneState.divePlayback.geom.fromLounge, sceneState.divePlayback.geom.reduced);
-      sceneState.divePlayback.startMs = t - next;
+  function isSwimSpriteKind(kind) {
+    return kind === 'swim' || kind === 'swimA' || kind === 'swimB';
+  }
+
+  function diveRootScale(spriteKind) {
+    if (isSwimSpriteKind(spriteKind)) {
+      return SWIM_SPRITE_HEIGHT / SECRETARY_SPRITE_HEIGHT;
+    }
+    return SECRETARY_TUB_SCALE;
+  }
+
+  if (!sceneState.swimInput) sceneState.swimInput = { x: 0, y: 0, z: 0 };
+
+  function setSecretarySwimInput(next) {
+    const cur = sceneState.swimInput;
+    cur.x = Number(next && next.x) || 0;
+    cur.y = Number(next && next.y) || 0;
+    cur.z = Number(next && next.z) || 0;
+  }
+
+  function isSecretarySwimming() {
+    const dp = sceneState.divePlayback;
+    return !!(dp && (dp.mode === 'swim' || dp.phase === 'swim'));
+  }
+
+  let deskChair = null;
+  function ensureDeskChair() {
+    if (deskChair) return deskChair;
+    const grp = new THREE.Group();
+    grp.name = 'secretaryDeskChair';
+    grp.visible = false;
+    const mat = new THREE.MeshBasicMaterial({
+      transparent: true,
+      alphaTest: 0.02,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(DESK_CHAIR_SPRITE_HEIGHT * 0.62, DESK_CHAIR_SPRITE_HEIGHT), mat);
+    mesh.position.y = DESK_CHAIR_SPRITE_HEIGHT / 2;
+    mesh.name = 'secretaryDeskChairSprite';
+    mesh.renderOrder = 2;
+    grp.add(mesh);
+    grp.position.set(0.7, DIVE_GEOM_DEFAULTS.floorY, 0.18);
+    root.add(grp);
+    deskChair = grp;
+    loader.load(DESK_CHAIR_SPRITE_URL, (tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.premultiplyAlpha = true;
+      const aspect = spriteAspectFromTexture(tex);
+      const prev = mesh.geometry;
+      mesh.geometry = new THREE.PlaneGeometry(DESK_CHAIR_SPRITE_HEIGHT * aspect, DESK_CHAIR_SPRITE_HEIGHT);
+      if (prev) prev.dispose();
+      mesh.material.map = tex;
+      mesh.material.needsUpdate = true;
+    }, undefined, () => {});
+    return grp;
+  }
+
+  function setDeskChairVisible(show) {
+    const chair = ensureDeskChair();
+    chair.visible = !!show;
+  }
+
+  function beginDiveExit(t) {
+    const dp = sceneState.divePlayback;
+    if (!dp) return 'none';
+    if (dp.geom.reduced) {
+      endSecretaryDive();
+      return 'end';
+    }
+    if (dp.mode === 'exit') {
+      const total = diveExitTotalMs(dp.geom.fromLounge, dp.geom.reduced);
+      const elapsed = t - dp.startMs;
+      if (elapsed < total - 500) dp.startMs = t - Math.max(total - 500, 0);
       return 'skip';
     }
+    const landPhases = { standup: 1, walk: 1, prep: 1 };
+    if (dp.mode === 'enter' && landPhases[dp.phase]) {
+      endSecretaryDive();
+      return 'end';
+    }
+    dp.mode = 'exit';
+    dp.geom.track = 'exit';
+    dp.geom.exitX = secretaryRoot.position.x;
+    dp.geom.exitZ = secretaryRoot.position.z;
+    dp.geom.exitY = Number.isFinite(dp.geom.swimY) ? dp.geom.swimY : secretaryRoot.position.y;
+    dp.startMs = t;
+    dp.phase = '';
+    dp.sprite = '';
+    return 'exit';
+  }
+
+  /** 跳水：第一次呼叫開始；播放中再呼叫＝上岸。 */
+  function playSecretaryDive(now) {
+    const t = Number.isFinite(now) ? now : performance.now();
+    if (sceneState.divePlayback) return beginDiveExit(t);
     if (!sceneState.secretarySprite) return 'none';
     if (sceneState.dancePlayback) stopSecretaryDance();
     sceneState.overlayActive = null;
     overlayPending = null;
     if (!sceneState.reducedMotion) ensureFloorAquarium();
+    else ensureFloorAquarium();
     primeDiveSprites();
     const spriteH = SECRETARY_SPRITE_HEIGHT * SECRETARY_TUB_SCALE;
+    const fromLounge = sceneState.secretaryInLoungePose;
     const geom = Object.assign({}, DIVE_GEOM_DEFAULTS, {
       startX: secretaryRoot.position.x,
       startZ: secretaryRoot.position.z,
-      fromLounge: sceneState.secretaryInLoungePose,
+      fromLounge,
       reduced: sceneState.reducedMotion,
       waterY: WATER_Y,
-      spriteH
+      spriteH,
+      track: 'enter'
     });
-    sceneState.divePlayback = { startMs: t, geom, phase: '', sprite: '', lastBubbleMs: 0 };
+    sceneState.divePlayback = {
+      startMs: t,
+      geom,
+      mode: 'enter',
+      phase: '',
+      sprite: '',
+      lastBubbleMs: 0,
+      flipX: false,
+      swimStarted: false
+    };
+    sceneState.swimInput = { x: 0, y: 0, z: 0 };
     stripUnderwaterTint(sceneState.secretarySprite.material);
     sceneState.syncSecretaryPlacement();
+    setDeskChairVisible(shouldParkDeskChair(fromLounge));
     if (!sceneState.reducedMotion && !diveFx) diveFx = createDiveFx(root);
     notifyDiveChange(true);
     return 'start';
@@ -259,8 +377,11 @@ export function buildSecretary(ctx) {
   function endSecretaryDive() {
     if (!sceneState.divePlayback) return;
     sceneState.divePlayback = null;
+    sceneState.swimCameraPos = null;
+    sceneState.swimInput = { x: 0, y: 0, z: 0 };
     if (diveFx) diveFx.clear();
     if (diveTowel) diveTowel.visible = false;
+    setDeskChairVisible(false);
     if (sceneState.secretarySprite) sceneState.secretarySprite.scale.x = 1;
     bubble.visible = true;
     shadow.visible = true;
@@ -310,14 +431,67 @@ export function buildSecretary(ctx) {
 
   function tickSecretaryDive(now, dtMs) {
     const dp = sceneState.divePlayback;
-    if (!dp) return;
+    if (!dp) {
+      sceneState.swimCameraPos = null;
+      return;
+    }
+    if (deskChair && deskChair.visible && sceneState.secretarySprite) {
+      deskChair.children[0] && deskChair.children[0].lookAt && null;
+    }
+
+    if (dp.mode !== 'exit' && !dp.swimStarted) {
+      const entered = secretaryDiveStateAt(now - dp.startMs, dp.geom);
+      if (isDiveSwimPhase(entered) || dp.geom.reduced || entered.phase === 'swim') {
+        const tubScale = SECRETARY_TUB_SCALE;
+        const centerY = entered.feetY + SECRETARY_SPRITE_HEIGHT * tubScale * 0.45;
+        dp.geom.swimX = Number.isFinite(entered.x) ? entered.x : DIVE_GEOM_DEFAULTS.landX;
+        dp.geom.swimZ = Number.isFinite(entered.z) ? entered.z : DIVE_GEOM_DEFAULTS.landZ;
+        dp.geom.swimY = centerY - SWIM_SPRITE_HEIGHT * 0.5;
+        dp.swimStarted = true;
+        dp.mode = 'swim';
+        dp.phase = 'swim';
+        dp.geom.track = 'enter';
+      }
+    }
+
+    if (dp.mode === 'swim') {
+      const bounds = defaultSwimBounds(WATER_Y);
+      const prevX = Number(dp.geom.swimX);
+      const prevZ = Number(dp.geom.swimZ);
+      const moved = applySwimMovement(
+        { x: dp.geom.swimX, y: dp.geom.swimY, z: dp.geom.swimZ },
+        sceneState.swimInput || { x: 0, y: 0, z: 0 },
+        (Number(dtMs) || 0) / 1000,
+        bounds,
+        {
+          waterY: WATER_Y,
+          camForward: sceneState.swimCamForward,
+          camRight: sceneState.swimCamRight
+        }
+      );
+      dp.geom.swimX = moved.x;
+      dp.geom.swimY = moved.y;
+      dp.geom.swimZ = moved.z;
+      const inp = sceneState.swimInput || { x: 0, y: 0, z: 0 };
+      const moving = Math.abs(inp.x) + Math.abs(inp.y) + Math.abs(inp.z) > 0;
+      dp.geom.swimFrame = swimStrokeFrame(now - dp.startMs, moving);
+      dp.flipX = swimFlipFromVelocity(moved.x - prevX, moved.z - prevZ, sceneState.swimCamRight, dp.flipX);
+      dp.geom.flipX = dp.flipX;
+    }
+
     const st = secretaryDiveStateAt(now - dp.startMs, dp.geom);
     if (st.done) {
       endSecretaryDive();
       return;
     }
-    const s = SECRETARY_TUB_SCALE;
-    secretaryRoot.position.set(st.x, st.feetY - 0.02 * s, st.z);
+
+    const swimLike = isSwimSpriteKind(st.sprite);
+    const s = diveRootScale(st.sprite);
+    let feetY = st.feetY;
+    if (dp.mode === 'swim' && swimLike) {
+      feetY = st.feetY + swimBobY(now - dp.startMs, dp.geom.reduced);
+    }
+    secretaryRoot.position.set(st.x, feetY - 0.02 * s, st.z);
     secretaryRoot.scale.set(s, s, s);
     secretaryRoot.rotation.y = 0;
     bubble.visible = false;
@@ -335,11 +509,12 @@ export function buildSecretary(ctx) {
       diveTowel.visible = false;
     }
     if (sceneState.secretarySprite && sceneState.secretarySprite.material) {
-      sceneState.secretarySprite.scale.x = st.flipX ? -1 : 1;
-      sceneState.secretarySprite.rotateZ(st.rotZ);
+      sceneState.secretarySprite.scale.x = st.flipX || dp.flipX ? -1 : 1;
+      if (st.rotZ) sceneState.secretarySprite.rotateZ(st.rotZ);
       const m = sceneState.secretarySprite.material;
-      m.color.setRGB(1 - 0.5 * st.submerge, 1 - 0.18 * st.submerge, 1 - 0.1 * st.submerge);
-      m.opacity = 1 - 0.18 * st.submerge;
+      const sub = swimLike ? Math.max(st.submerge, 0.55) : st.submerge;
+      m.color.setRGB(1 - 0.5 * sub, 1 - 0.18 * sub, 1 - 0.1 * sub);
+      m.opacity = 1 - 0.18 * sub;
       m.transparent = true;
     }
     if (diveFx) {
@@ -347,13 +522,27 @@ export function buildSecretary(ctx) {
         if (st.phase === 'sink') diveFx.splash(st.x, WATER_Y, st.z, 18);
         if (st.phase === 'hop') diveFx.splash(st.x, WATER_Y, st.z, 10);
       }
-      if (diveIsUnderwater(st, dp.geom) && now - dp.lastBubbleMs > 170) {
+      const under = swimLike || diveIsUnderwater(st, dp.geom);
+      if (under && now - dp.lastBubbleMs > 220) {
         dp.lastBubbleMs = now;
-        diveFx.bubble(st.x, st.feetY + dp.geom.spriteH * 0.8, st.z);
+        diveFx.bubble(st.x, feetY + (swimLike ? SWIM_SPRITE_HEIGHT * 0.45 : dp.geom.spriteH * 0.8), st.z);
       }
       diveFx.tick(dtMs / 1000, WATER_Y);
     }
     dp.phase = st.phase;
+    if (dp.mode === 'swim' || st.phase === 'sink') {
+      sceneState.swimCameraPos = { x: st.x, y: feetY + (swimLike ? SWIM_SPRITE_HEIGHT * 0.4 : 0.5), z: st.z };
+    } else if (st.phase === 'rise') {
+      sceneState.swimCameraPos = { x: st.x, y: feetY + 0.5, z: st.z };
+    } else {
+      sceneState.swimCameraPos = null;
+    }
+    if (deskChair && deskChair.visible) {
+      const sprite = deskChair.children[0];
+      if (sprite && sceneState.swimCamForward) {
+        /* 椅子面向預設鏡頭即可，不跟著轉以免晃 */
+      }
+    }
   }
 
   function noteTigerStatus(status, now) {
@@ -522,6 +711,12 @@ export function buildSecretary(ctx) {
     }
     sceneState.typingShowB = false;
     refreshPoseAnimMode();
+    if (sceneState.divePlayback) {
+      const urls = secretarySwimSpriteUrlsForOutfit(nextId);
+      for (let i = 0; i < urls.length; i++) loader.load(urls[i], () => {}, undefined, () => {});
+      sceneState.divePlayback.sprite = '';
+      return;
+    }
     refreshSecretaryDisplay();
     sceneState.syncSecretaryPlacement();
   }
@@ -530,6 +725,11 @@ export function buildSecretary(ctx) {
   applySecretarySpriteUrl(resolveRestSpriteUrl());
 
   sceneState.syncSecretaryPlacement = function syncSecretaryPlacementImpl() {
+    if (sceneState.divePlayback) {
+      sceneState.secretaryInLoungePose = false;
+      if (bathLegsGroup) bathLegsGroup.visible = false;
+      return;
+    }
     const wantLounge = !sceneState.dancePlayback && !sceneState.divePlayback && secretaryAtLoungePose(sceneState.tigerStatus, true);
     const poseChanged = sceneState.secretaryInLoungePose !== wantLounge;
     sceneState.secretaryInLoungePose = wantLounge;
@@ -588,6 +788,8 @@ export function buildSecretary(ctx) {
     playSecretaryDive,
     playSecretaryWave,
     playSecretaryYeah,
+    setSecretarySwimInput,
+    isSecretarySwimming,
     primeSecretaryStandbyIdleFramesIfNeeded,
     refreshPoseAnimMode,
     refreshSecretaryDisplay,

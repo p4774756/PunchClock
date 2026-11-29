@@ -31,15 +31,15 @@ export const DIVE_MS = {
   prep: 650,
   jump: 800,
   sink: 1300,
-  float: 2600,
+  swim: Infinity,
   rise: 1100,
   hop: 850,
-  walkBack: 1200,
-  reducedFloat: 2400
+  walkBack: 1200
 };
 
-export function diveTimeline(fromLounge, reduced) {
-  if (reduced) return [{ name: 'float', ms: DIVE_MS.reducedFloat }];
+/** 入水前的時間軸；入水後停在 swim，直到「上岸」才走 exit。 */
+export function diveEnterTimeline(fromLounge, reduced) {
+  if (reduced) return [{ name: 'swim', ms: Infinity }];
   const list = [];
   if (fromLounge) {
     list.push({ name: 'standup', ms: DIVE_MS.standup });
@@ -48,35 +48,42 @@ export function diveTimeline(fromLounge, reduced) {
   list.push({ name: 'prep', ms: DIVE_MS.prep });
   list.push({ name: 'jump', ms: DIVE_MS.jump });
   list.push({ name: 'sink', ms: DIVE_MS.sink });
-  list.push({ name: 'float', ms: DIVE_MS.float });
-  list.push({ name: 'rise', ms: DIVE_MS.rise });
-  list.push({ name: 'hop', ms: DIVE_MS.hop });
+  list.push({ name: 'swim', ms: Infinity });
+  return list;
+}
+
+/** 與 diveEnterTimeline 相同，保留舊名給既有測試與呼叫端。 */
+export function diveTimeline(fromLounge, reduced) {
+  return diveEnterTimeline(fromLounge, reduced);
+}
+
+export function diveExitTimeline(fromLounge, reduced) {
+  if (reduced) return [];
+  const list = [{ name: 'rise', ms: DIVE_MS.rise }, { name: 'hop', ms: DIVE_MS.hop }];
   if (fromLounge) list.push({ name: 'walkBack', ms: DIVE_MS.walkBack });
   return list;
 }
 
-export function diveTotalMs(fromLounge, reduced) {
-  return diveTimeline(fromLounge, reduced).reduce((sum, seg) => sum + seg.ms, 0);
+export function diveEnterMsBeforeSwim(fromLounge, reduced) {
+  return diveEnterTimeline(fromLounge, reduced).reduce((sum, seg) => {
+    const ms = Number(seg.ms);
+    if (!Number.isFinite(ms)) return sum;
+    return sum + ms;
+  }, 0);
 }
 
-/** 點「上岸」時直接跳到浮起階段。回傳該階段的起點毫秒；已在之後則回傳 null。 */
-export function diveRiseStartMs(fromLounge, reduced) {
-  const tl = diveTimeline(fromLounge, reduced);
-  let t = 0;
-  for (let i = 0; i < tl.length; i++) {
-    if (tl[i].name === 'rise') return t;
-    t += tl[i].ms;
-  }
-  return null;
+export function diveExitTotalMs(fromLounge, reduced) {
+  return diveExitTimeline(fromLounge, reduced).reduce((sum, seg) => sum + seg.ms, 0);
+}
+
+/** @deprecated 入水後會停在游泳階段，總時長不再是有限值。改用 diveEnterMsBeforeSwim 或 diveExitTotalMs。 */
+export function diveTotalMs(fromLounge, reduced) {
+  return diveEnterMsBeforeSwim(fromLounge, reduced);
 }
 
 export function diveSkipElapsedMs(elapsedMs, fromLounge, reduced) {
-  const rise = diveRiseStartMs(fromLounge, reduced);
-  if (rise == null) {
-    const total = diveTotalMs(fromLounge, reduced);
-    return Math.max(Number(elapsedMs) || 0, total - 600);
-  }
-  return Math.max(Number(elapsedMs) || 0, rise);
+  const start = diveEnterMsBeforeSwim(fromLounge, reduced);
+  return Math.max(Number(elapsedMs) || 0, start);
 }
 
 function clamp01(v) {
@@ -92,9 +99,26 @@ function easeInOut(u) {
   return u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
 }
 
+function pickPhase(tl, elapsedMs) {
+  let t = Number(elapsedMs);
+  if (!Number.isFinite(t) || t < 0) t = 0;
+  let name = 'done';
+  let u = 1;
+  for (let i = 0; i < tl.length; i++) {
+    const ms = Number(tl[i].ms);
+    if (!Number.isFinite(ms) || t < ms) {
+      name = tl[i].name;
+      u = Number.isFinite(ms) && ms > 0 ? t / ms : 0;
+      break;
+    }
+    t -= ms;
+  }
+  return { name, u };
+}
+
 /**
  * @param {number} elapsedMs
- * @param {object} g geom：startX/startZ/fromLounge/reduced 與 DIVE_GEOM_DEFAULTS
+ * @param {object} g geom：startX/startZ/fromLounge/reduced/track 與 DIVE_GEOM_DEFAULTS
  * @returns {{phase:string,x:number,z:number,feetY:number,rotZ:number,sprite:string,submerge:number,done:boolean}}
  */
 export function secretaryDiveStateAt(elapsedMs, g) {
@@ -102,19 +126,11 @@ export function secretaryDiveStateAt(elapsedMs, g) {
   const fromLounge = !!geom.fromLounge;
   const startX = Number.isFinite(geom.startX) ? geom.startX : geom.edgeX;
   const startZ = Number.isFinite(geom.startZ) ? geom.startZ : geom.edgeZ;
-  const tl = diveTimeline(fromLounge, !!geom.reduced);
-  let t = Number(elapsedMs);
-  if (!Number.isFinite(t) || t < 0) t = 0;
-  let name = 'done';
-  let u = 1;
-  for (let i = 0; i < tl.length; i++) {
-    if (t < tl[i].ms) {
-      name = tl[i].name;
-      u = tl[i].ms > 0 ? t / tl[i].ms : 1;
-      break;
-    }
-    t -= tl[i].ms;
-  }
+  const exitTrack = geom.track === 'exit';
+  const tl = exitTrack ? diveExitTimeline(fromLounge, !!geom.reduced) : diveEnterTimeline(fromLounge, !!geom.reduced);
+  const picked = pickPhase(tl, elapsedMs);
+  const name = picked.name;
+  const u = picked.u;
 
   const water = geom.waterY;
   const floor = geom.floorY;
@@ -150,24 +166,29 @@ export function secretaryDiveStateAt(elapsedMs, g) {
     feetY = lerp(floor, water, u) + 0.32 * 4 * u * (1 - u);
     rotZ = 0.08 * Math.sin(u * Math.PI);
   } else if (name === 'sink') {
-    sprite = u < 0.55 ? 'plunge' : 'idle';
+    sprite = u < 0.55 ? 'plunge' : 'swim';
     const e = easeOutCubic(u);
     x = lerp(geom.landX, geom.landX - 0.06, e);
     z = geom.landZ;
     feetY = lerp(water, deep, e);
     rotZ = 0.22 * Math.sin(u * Math.PI);
-  } else if (name === 'float') {
-    x = geom.landX - 0.06 + 0.04 * Math.sin(u * Math.PI * 2);
-    z = geom.landZ;
-    feetY = (geom.reduced ? afloat : deep) + 0.05 * Math.sin(u * Math.PI * 3);
-    rotZ = 0.1 * Math.sin(u * Math.PI * 2);
+  } else if (name === 'swim') {
+    sprite = geom.swimFrame === 'b' ? 'swimB' : 'swim';
+    x = Number.isFinite(geom.swimX) ? geom.swimX : geom.landX - 0.06;
+    z = Number.isFinite(geom.swimZ) ? geom.swimZ : geom.landZ;
+    feetY = Number.isFinite(geom.swimY) ? geom.swimY : deep;
+    rotZ = geom.reduced ? 0 : 0.08 * Math.sin(u * Math.PI * 2);
+    if (geom.flipX) flipX = true;
   } else if (name === 'rise') {
-    // 上浮：水下維持游泳圖，快到水面換成站起的泳裝圖（不再用帶椅子的揮手圖）。
-    sprite = u < 0.5 ? 'idle' : 'standup';
+    // 上浮：水下維持游泳圖，快到水面換成站起的泳裝圖（不要用帶椅子的坐姿圖）。
+    sprite = u < 0.55 ? 'swim' : 'standup';
     const e = easeInOut(u);
-    x = lerp(geom.landX - 0.06, geom.landX, e);
-    z = geom.landZ;
-    feetY = lerp(deep, afloat, e);
+    const fromX = Number.isFinite(geom.exitX) ? geom.exitX : geom.landX - 0.06;
+    const fromZ = Number.isFinite(geom.exitZ) ? geom.exitZ : geom.landZ;
+    const fromY = Number.isFinite(geom.exitY) ? geom.exitY : deep;
+    x = lerp(fromX, geom.landX, e);
+    z = lerp(fromZ, geom.landZ, e);
+    feetY = lerp(fromY, afloat, e);
   } else if (name === 'hop') {
     sprite = 'standup';
     x = lerp(geom.landX, geom.edgeX, u);
@@ -185,17 +206,20 @@ export function secretaryDiveStateAt(elapsedMs, g) {
   } else {
     x = fromLounge ? startX : geom.edgeX;
     z = fromLounge ? startZ : geom.edgeZ;
-  }
-  if (geom.reduced && name === 'float') {
-    x = geom.landX;
-    z = geom.landZ;
-    rotZ = 0;
+    if (exitTrack && geom.reduced) {
+      x = fromLounge ? startX : (Number.isFinite(geom.startX) ? startX : geom.edgeX);
+      z = fromLounge ? startZ : (Number.isFinite(geom.startZ) ? startZ : geom.edgeZ);
+    }
   }
 
   const submerge = clamp01((water - feetY) / geom.spriteH);
   // 毛巾：從沙發出發時，走到池邊放下（預備到上岸），走回時撿起來。
-  const towel = fromLounge && !geom.reduced && ['prep', 'jump', 'sink', 'float', 'rise', 'hop'].indexOf(name) !== -1;
+  const towel = fromLounge && !geom.reduced && ['prep', 'jump', 'sink', 'swim', 'rise', 'hop'].indexOf(name) !== -1;
   return { phase: name, x, z, feetY, rotZ, sprite, flipX, towel, submerge, done: name === 'done' };
+}
+
+export function isDiveSwimPhase(state) {
+  return !!state && state.phase === 'swim';
 }
 
 /** 水下時是否該冒氣泡（頭低於水面）。 */

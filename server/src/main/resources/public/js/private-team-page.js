@@ -25,6 +25,7 @@ import {
   secretaryOutfitLabel,
   SECRETARY_OUTFIT_STORAGE_KEY
 } from './private-team-secretary-outfit.js';
+import { isEditableKeyboardTarget, isSwimKeyCode, swimInputFromKeySet } from './private-team-scene-swim.js';
 
 export { SECRETARY_OUTFIT_STORAGE_KEY, parseSecretaryOutfitId, readSecretaryOutfitFromStorage, writeSecretaryOutfitToStorage };
 
@@ -363,6 +364,17 @@ export function mountPrivateTeamPage(opts) {
       '<span class="pt-hud-sq-label">下載</span></button></div>' +
       // OKI-233：跳水、服裝移到右下角，兩顆分開放，在左下版本列上方的高度。
       '<div class="pt-hud-br" aria-label="秘書動作">' +
+      '<div class="pt-hud-swim" data-pt-swim-pad hidden>' +
+      '<div class="pt-hud-swim-pad" role="group" aria-label="水中移動">' +
+      '<button type="button" class="pt-hud-sq pt-hud-swim-btn" data-pt-swim-axis="z" data-pt-swim-dir="1" aria-label="向前">前</button>' +
+      '<button type="button" class="pt-hud-sq pt-hud-swim-btn" data-pt-swim-axis="x" data-pt-swim-dir="-1" aria-label="向左">左</button>' +
+      '<button type="button" class="pt-hud-sq pt-hud-swim-btn" data-pt-swim-axis="z" data-pt-swim-dir="-1" aria-label="向後">後</button>' +
+      '<button type="button" class="pt-hud-sq pt-hud-swim-btn" data-pt-swim-axis="x" data-pt-swim-dir="1" aria-label="向右">右</button>' +
+      '</div>' +
+      '<div class="pt-hud-swim-vert" role="group" aria-label="上浮下潛">' +
+      '<button type="button" class="pt-hud-sq pt-hud-swim-btn" data-pt-swim-axis="y" data-pt-swim-dir="1" aria-label="向上">上</button>' +
+      '<button type="button" class="pt-hud-sq pt-hud-swim-btn" data-pt-swim-axis="y" data-pt-swim-dir="-1" aria-label="向下">下</button>' +
+      '</div></div>' +
       '<button type="button" class="pt-hud-dive pt-hud-sq" data-pt-dive-btn aria-label="秘書跳水，跳進下方水缸" title="跳水">' +
       DIVE_SVG +
       '<span class="pt-hud-sq-label" data-pt-dive-label>跳水</span></button>' +
@@ -867,6 +879,11 @@ export function mountPrivateTeamPage(opts) {
     floorBtn.title = up ? '二樓' : '一樓';
     const dive = hud.querySelector('[data-pt-dive-btn]');
     if (dive) dive.hidden = floor === 2;
+    const pad = hud.querySelector('[data-pt-swim-pad]');
+    if (pad && floor === 2) {
+      pad.hidden = true;
+      pad.setAttribute('aria-hidden', 'true');
+    }
   }
   if (floorBtn) {
     const stopFloorDrag = (ev) => {
@@ -886,13 +903,19 @@ export function mountPrivateTeamPage(opts) {
   }
 
   const diveBtn = hud.querySelector('[data-pt-dive-btn]');
+  const swimPad = hud.querySelector('[data-pt-swim-pad]');
   function paintDiveBtn(active) {
     if (!diveBtn) return;
     const diveLabel = diveBtn.querySelector('[data-pt-dive-label]');
     if (diveLabel) diveLabel.textContent = active ? '上岸' : '跳水';
     diveBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
-    diveBtn.setAttribute('aria-label', active ? '秘書上岸，回到沙發' : '秘書跳水，跳進下方水缸');
+    diveBtn.setAttribute('aria-label', active ? '秘書上岸，回到座位' : '秘書跳水，跳進下方水缸');
     diveBtn.title = active ? '上岸' : '跳水';
+    if (swimPad) {
+      const show = !!active && !diveBtn.hidden;
+      swimPad.hidden = !show;
+      swimPad.setAttribute('aria-hidden', show ? 'false' : 'true');
+    }
   }
   if (diveBtn) {
     const stopSceneDrag = (ev) => {
@@ -908,6 +931,62 @@ export function mountPrivateTeamPage(opts) {
       const now = typeof win.performance !== 'undefined' && win.performance.now ? win.performance.now() : Date.now();
       scene.playSecretaryDive(now);
     });
+  }
+
+  const swimHeld = { x: 0, y: 0, z: 0 };
+  const swimKeyCodes = new Set();
+  function publishSwimInput() {
+    if (typeof scene.setSecretarySwimInput !== 'function') return;
+    const keys = swimInputFromKeySet(swimKeyCodes);
+    scene.setSecretarySwimInput({
+      x: keys.x || swimHeld.x,
+      y: keys.y || swimHeld.y,
+      z: keys.z || swimHeld.z
+    });
+  }
+  function clearSwimInput() {
+    swimHeld.x = 0;
+    swimHeld.y = 0;
+    swimHeld.z = 0;
+    swimKeyCodes.clear();
+    publishSwimInput();
+  }
+  if (swimPad) {
+    const stopPad = (ev) => {
+      if (ev.stopPropagation) ev.stopPropagation();
+      if (ev.preventDefault) ev.preventDefault();
+    };
+    const buttons = swimPad.querySelectorAll('[data-pt-swim-axis]');
+    for (let i = 0; i < buttons.length; i++) {
+      const btn = buttons[i];
+      const axis = btn.getAttribute('data-pt-swim-axis');
+      const dir = Number(btn.getAttribute('data-pt-swim-dir')) || 0;
+      const press = (ev) => {
+        stopPad(ev);
+        if (axis === 'x' || axis === 'y' || axis === 'z') swimHeld[axis] = dir;
+        publishSwimInput();
+      };
+      const release = (ev) => {
+        stopPad(ev);
+        if ((axis === 'x' || axis === 'y' || axis === 'z') && swimHeld[axis] === dir) swimHeld[axis] = 0;
+        publishSwimInput();
+      };
+      btn.addEventListener('pointerdown', press);
+      btn.addEventListener('pointerup', release);
+      btn.addEventListener('pointerleave', release);
+      btn.addEventListener('pointercancel', release);
+      btn.addEventListener('mousedown', stopPad);
+    }
+    if (doc.addEventListener) {
+      doc.addEventListener('pointerup', () => {
+        if (swimHeld.x || swimHeld.y || swimHeld.z) {
+          swimHeld.x = 0;
+          swimHeld.y = 0;
+          swimHeld.z = 0;
+          publishSwimInput();
+        }
+      });
+    }
   }
 
   doc.addEventListener('click', (ev) => {
@@ -934,6 +1013,13 @@ export function mountPrivateTeamPage(opts) {
   }
 
   function onKeyDown(ev) {
+    const diving = typeof scene.isSecretaryDiving === 'function' && scene.isSecretaryDiving();
+    if (diving && isSwimKeyCode(ev.code) && !isEditableKeyboardTarget(ev.target)) {
+      ev.preventDefault();
+      swimKeyCodes.add(ev.code);
+      publishSwimInput();
+      return;
+    }
     if (ev.key === 'Escape') {
       if (tvOpen || tvInWallOpen) {
         ev.preventDefault();
@@ -982,7 +1068,20 @@ export function mountPrivateTeamPage(opts) {
       openStatusCard();
     }
   }
+  function onKeyUp(ev) {
+    if (!swimKeyCodes.size) return;
+    if (isSwimKeyCode(ev.code)) {
+      ev.preventDefault();
+      swimKeyCodes.delete(ev.code);
+      publishSwimInput();
+    }
+  }
+  function onWindowBlur() {
+    if (swimKeyCodes.size || swimHeld.x || swimHeld.y || swimHeld.z) clearSwimInput();
+  }
   doc.addEventListener('keydown', onKeyDown);
+  doc.addEventListener('keyup', onKeyUp);
+  if (win && win.addEventListener) win.addEventListener('blur', onWindowBlur);
 
   /** 進度列永遠顯示：沒資料（載入中／失敗／今日還沒有任務）時用「今日完成 —」佔位，不再整列消失。 */
   function applyTaskBar(tiger) {
