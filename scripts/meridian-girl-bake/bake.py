@@ -48,27 +48,32 @@ print('prims',[(o[0],len(o[5])) for o in out_prims])
 np.save('body_rest.npy',dict(P=body_rest['P'],idx=body_rest['idx'],M=body_rest['M'],Pp=body_rest['Pp']),allow_pickle=True)
 json.dump({k:G0[i][:3,3].tolist() for k,i in names.items() if k and k.startswith('J_Bip')},open('bones_rest.json','w'))
 # ---- body texture paint
-# 經絡模特：高領無袖運動泳裝上衣＋高腰中腿長泳褲（上下分離，胸口完全覆蓋）。
-# 座標是 rest／T 字姿勢（與舊練習裝相同）。胸口／乳中約 y=1.195，神闕約 y=1.020，膝約 y=0.50。
+# 經絡模特 r2：無袖繞頸／高領泳裝上衣＋短 boyshorts，布料用較亮、略帶光澤的青綠。
+# 座標是 rest／T 字姿勢。胸口／乳中約 y=1.195，神闕約 y=1.020，膝約 y=0.50。
 SKIN=None
-SWIM=np.array([16,58,88],float); TRIM=np.array([198,222,230],float)
+SWIM=np.array([8,158,152],float); TRIM=np.array([245,250,252],float)
 def cloth(x,y,z):
   ax=abs(x)
-  # T 字時手臂往左右伸，ax 大於約 0.145 且 y 在肩高附近即為手臂，不要畫進上衣。
-  arm=(ax>0.145)&(y>=1.20)
-  top=(y>=1.125)&(y<=1.375)&(ax<=0.145)&~arm
-  shorts=(y>=0.73)&(y<=1.055)&(ax<=0.17)
+  # T 字時手臂往左右伸；門檻比 r1 更緊，避免肩頭出現蓋袖。
+  arm=(ax>0.118)&(y>=1.22)
+  # 無袖泳裝上衣：軀幹完整覆蓋胸口，上方收成繞頸／高領，肩膀空出。
+  body_panel=(y>=1.145)&(y<=1.305)&(ax<=0.118)&~arm
+  collar=(y>1.285)&(y<=1.372)&(ax<=0.078)&~arm
+  straps=(y>1.275)&(y<=1.345)&(ax>=0.035)&(ax<=0.100)&~arm
+  top=body_panel|collar|straps
+  # 高腰短 boyshorts（蓋住臀部，下擺停在大腿上段，不是中腿車褲）。
+  shorts=(y>=0.845)&(y<=1.032)&(ax<=0.17)
   c=top|shorts
-  # 腰腹中間那截、以及可能殘留原貼圖內衣的範圍，塗回膚色。
-  midriff=(y>1.055)&(y<1.125)&(ax<=0.16)
-  # y<0.73：舊練習裝曾把小腿襪子／鞋塗掉；新泳褲更短，仍要赤腳。
-  skin=(midriff|(y>1.375)|(y<0.73)|(arm&(y>=1.20)&(y<=1.38)))&~c
+  midriff=(y>1.032)&(y<1.145)&(ax<=0.16)
+  # 無袖後露出的肩頭／三角肌會留下原貼圖黑塊，一併塗回膚色。
+  shoulder=(y>=1.18)&(y<=1.40)&(ax>=0.08)
+  skin=(midriff|(y>1.372)|(y<0.845)|shoulder|arm)&~c
   hem=(
-    (top&(y>1.352))|
-    (top&(y<1.145))|
-    (top&(ax>0.130)&(y>1.18))|
-    (shorts&(y>1.038))|
-    (shorts&(y<0.752))
+    (top&(y>1.350))|
+    (top&(y<1.162))|
+    (top&(ax>0.105)&(y>1.18)&(y<1.31))|
+    (shorts&(y>1.016))|
+    (shorts&(y<0.862))
   )
   return c,hem,skin
 bi=[o for o in out_prims if 'Body_00_SKIN' in o[0]][0]
@@ -98,9 +103,13 @@ for t in idx:
   if not c.any(): continue
   yy,xx=gy[c],gx[c]
   col=np.where(hm[c][:,None],TRIM,SWIM)
-  # keep a hint of original shading (luma) for fabric
+  # 泳裝光澤：對比拉高，正面略亮，再加一層很淡的波紋。
   lum=(im[yy,xx,:3].mean(1,keepdims=True)/255.0)
-  shade=0.82+0.18*lum
+  front=np.clip(0.55-Z[c]*2.2,0,1)[:,None]
+  wave=(0.5+0.5*np.sin((X[c]*36+Y[c]*20)*np.pi))[:,None]
+  shade=(0.70+0.20*lum+0.16*front)*(0.95+0.08*wave)
+  # 滾邊維持較亮、較平，不要被波紋弄髒。
+  shade=np.where(hm[c][:,None],0.92+0.08*lum,shade)
   im[yy,xx,:3]=col*shade; im[yy,xx,3]=255
 Image.fromarray(im.clip(0,255).astype(np.uint8)).save('body_swimsuit.webp',quality=90)
 np.save('prims.npy',np.array([dict(name=o[0],mi=o[1],P=o[2].astype(np.float32),N=o[3].astype(np.float32),UV=o[4].astype(np.float32),idx=o[5].astype(np.uint32)) for o in out_prims],dtype=object),allow_pickle=True)
