@@ -120,11 +120,20 @@ export function wireOfficeTvInWall(opts) {
       const midY = Math.max(quad.bl.y, quad.br.y) + 8;
       const vw = (win && win.innerWidth) || 0;
       const vh = (win && win.innerHeight) || 0;
+      const pad = 8;
+      const barW = barEl.offsetWidth || 0;
       const barH = barEl.offsetHeight || 48;
+      const half = barW / 2;
       let x = midX;
       let y = midY;
-      if (vw) x = Math.min(Math.max(x, 8), vw - 8);
-      if (vh) y = Math.min(Math.max(y, 8), vh - barH - 8);
+      // 控制列以 translate(-50%) 置中，水平夾取要用半寬，避免窄螢幕左半超出。
+      if (vw) {
+        const minX = pad + half;
+        const maxX = vw - pad - half;
+        if (minX <= maxX) x = Math.min(Math.max(x, minX), maxX);
+        else x = vw / 2;
+      }
+      if (vh) y = Math.min(Math.max(y, pad), vh - barH - pad);
       barEl.style.left = x + 'px';
       barEl.style.top = y + 'px';
       barEl.style.visibility = 'visible';

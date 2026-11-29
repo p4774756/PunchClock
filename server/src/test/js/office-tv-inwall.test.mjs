@@ -105,6 +105,7 @@ function makeDoc() {
   screen.appendChild(frame);
   const bar = el('div');
   bar.setAttribute('data-tv-inwall-bar', '');
+  bar.offsetWidth = 320;
   bar.offsetHeight = 52;
   const addBar = (tag, attr) => {
     const n = el(tag);
@@ -287,5 +288,56 @@ test('分頁隱藏時卸載墙上 iframe，回到前景再掛回去', () => {
   doc.visibilityState = 'visible';
   for (const fn of listeners.visibilitychange || []) fn();
   assert.equal(frame.children.length, 1, '回到前景要再掛上');
+  wall.destroy();
+});
+
+
+test('控制列靠近左緣時會依自身半寬留在視窗內', () => {
+  const { doc, bar } = makeDoc();
+  bar.offsetWidth = 342;
+  bar.offsetHeight = 52;
+  const quad = {
+    visible: true,
+    tl: { x: 20, y: 100 },
+    tr: { x: 220, y: 100 },
+    br: { x: 220, y: 300 },
+    bl: { x: 20, y: 300 }
+  };
+  const wall = wireOfficeTvInWall({
+    doc,
+    win: { innerWidth: 412, innerHeight: 860, addEventListener() {}, removeEventListener() {} },
+    clips: OFFICE_TV_CLIPS,
+    getQuad: () => quad
+  });
+  wall.open();
+  wall.sync();
+  // midX = 120，半寬 171，左緣至少留 8px → left = 179
+  assert.equal(bar.style.left, (8 + 342 / 2) + 'px');
+  const left = Number(String(bar.style.left).replace('px', ''));
+  assert.ok(left - 342 / 2 >= 8);
+  assert.ok(left + 342 / 2 <= 412 - 8);
+  wall.destroy();
+});
+
+test('控制列比視窗還寬時改置中', () => {
+  const { doc, bar } = makeDoc();
+  bar.offsetWidth = 500;
+  bar.offsetHeight = 96;
+  const quad = {
+    visible: true,
+    tl: { x: 10, y: 40 },
+    tr: { x: 210, y: 40 },
+    br: { x: 210, y: 200 },
+    bl: { x: 10, y: 200 }
+  };
+  const wall = wireOfficeTvInWall({
+    doc,
+    win: { innerWidth: 412, innerHeight: 860, addEventListener() {}, removeEventListener() {} },
+    clips: OFFICE_TV_CLIPS,
+    getQuad: () => quad
+  });
+  wall.open();
+  wall.sync();
+  assert.equal(bar.style.left, (412 / 2) + 'px');
   wall.destroy();
 });
