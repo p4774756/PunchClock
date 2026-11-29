@@ -559,10 +559,10 @@ export function acupointMeridian(id) {
  * a/b 是位置 [x,y,z]，na/nb 是法線。project(pos, nrm) 可選，把點投到皮膚外。
  * 回傳 [[x,y,z], ...]，至少包含兩端。
  */
-export function sampleMeridianPolyline(a, na, b, nb, project, spacing = 0.012) {
+export function sampleMeridianPolyline(a, na, b, nb, project, spacing = 0.008) {
   const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
   const len = Math.hypot(dx, dy, dz);
-  const n = Math.max(1, Math.ceil(len / Math.max(spacing || 0.012, 1e-6)));
+  const n = Math.max(1, Math.ceil(len / Math.max(spacing || 0.008, 1e-6)));
   const out = [];
   for (let i = 0; i <= n; i++) {
     const t = i / n;
