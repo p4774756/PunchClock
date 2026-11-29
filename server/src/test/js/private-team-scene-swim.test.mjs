@@ -7,14 +7,18 @@ import { loadPublicModule } from './load-public-module.mjs';
 
 const {
   DESK_CHAIR_SPRITE_URL,
+  SWIM_CAM_MAX_PITCH_ABS,
   applySwimMovement,
   clampSwimPosition,
   defaultSwimBounds,
   secretarySwimSpriteUrl,
   secretarySwimSpriteUrlsForOutfit,
   shouldParkDeskChair,
+  stepSwimCamera,
+  swimCameraFraming,
   swimFlipFromVelocity,
   swimInputFromKeySet,
+  swimLookTarget,
   swimStrokeFrame,
   isEditableKeyboardTarget
 } = await loadPublicModule('private-team-scene-swim.js');
@@ -100,4 +104,69 @@ test('鍵盤輸入：WASD／方向鍵與 Space、Shift、Q／E；輸入框不搶
   assert.equal(swimStrokeFrame(280, true), 'b');
   assert.equal(swimFlipFromVelocity(-0.2, 0, { x: 1, z: 0 }, false), true);
   assert.equal(swimFlipFromVelocity(0.2, 0, { x: 1, z: 0 }, true), false);
+});
+
+const HOME_LOOK = { x: 0, y: 0.92, z: -0.08 };
+
+test('潛水鏡頭維持正面 3/4：深水時也不會變成俯視，look.y 不會掉到地板下', () => {
+  const deep = { x: 0.4, y: -2.4, z: 0.2 };
+  const framing = swimCameraFraming(deep, HOME_LOOK, { narrowPortrait: false, defaultYaw: 0, defaultZoom: 1 });
+  assert.ok(framing.look.y > 0.3, 'look.y should stay near office height, got ' + framing.look.y);
+  assert.ok(Math.abs(framing.pitch) < SWIM_CAM_MAX_PITCH_ABS);
+  assert.ok(framing.pitch > -0.3);
+  assert.equal(framing.look.x, HOME_LOOK.x + deep.x * 0.12);
+  const oldStyleY = Math.min(HOME_LOOK.y, deep.y + 0.55);
+  assert.ok(framing.look.y > oldStyleY + 1, 'must not track swimmer depth the way the old camera did');
+
+  const mobile = swimCameraFraming(deep, HOME_LOOK, {
+    narrowPortrait: true,
+    defaultYaw: -0.25,
+    defaultZoom: 1.52
+  });
+  assert.equal(mobile.pitch, 0);
+  assert.equal(mobile.yaw, -0.25);
+  assert.equal(mobile.zoom, 1.52);
+  assert.ok(mobile.look.y > 0.7);
+
+  const look = swimLookTarget(deep, HOME_LOOK);
+  assert.equal(look.y, framing.look.y);
+  assert.notEqual(look.y, deep.y + 0.42);
+});
+
+test('潛水鏡頭：未手動環視時輕跟水平位置；已環視則不覆寫俯仰', () => {
+  let state = {
+    look: { ...HOME_LOOK },
+    pitch: 0,
+    yaw: 0,
+    zoom: 1,
+    userAdjustedOrbit: false,
+    userAdjustedZoom: false,
+    active: false
+  };
+  const deep = { x: 1.2, y: -2.5, z: -0.8 };
+  for (let i = 0; i < 80; i++) {
+    state = stepSwimCamera(state, deep, HOME_LOOK, { dtMs: 50, narrowPortrait: false, defaultYaw: 0, defaultZoom: 1 });
+  }
+  assert.equal(state.active, true);
+  assert.ok(Math.abs(state.pitch) < SWIM_CAM_MAX_PITCH_ABS);
+  assert.ok(state.look.y > 0.3);
+  assert.ok(Math.abs(state.look.x - (HOME_LOOK.x + deep.x * 0.12)) < 0.02);
+
+  const heldPitch = -0.7;
+  state.userAdjustedOrbit = true;
+  state.pitch = heldPitch;
+  const heldLook = { ...state.look };
+  state = stepSwimCamera(state, deep, HOME_LOOK, { dtMs: 200, narrowPortrait: false, defaultYaw: 0, defaultZoom: 1 });
+  assert.equal(state.pitch, heldPitch);
+  assert.equal(state.look.x, heldLook.x);
+  assert.equal(state.look.y, heldLook.y);
+
+  // 上岸後回到辦公室預設鏡頭
+  for (let i = 0; i < 80; i++) {
+    state = stepSwimCamera(state, null, HOME_LOOK, { dtMs: 50, narrowPortrait: false, defaultYaw: 0, defaultZoom: 1 });
+  }
+  assert.equal(state.active, false);
+  assert.equal(state.pitch, 0);
+  assert.equal(state.look.y, HOME_LOOK.y);
+  assert.equal(state.userAdjustedOrbit, false);
 });

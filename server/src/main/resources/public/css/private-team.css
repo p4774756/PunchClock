@@ -250,21 +250,41 @@
 }
 
 .pt-hud-swim {
+  position: absolute;
+  left: max(12px, env(safe-area-inset-left, 0px));
+  bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 36px);
   display: none;
   flex-direction: row;
   align-items: flex-end;
-  gap: 8px;
+  gap: 10px;
+  z-index: 6;
   pointer-events: auto;
 }
 
 .pt-hud-swim-pad {
+  position: relative;
+  box-sizing: border-box;
+  width: 136px;
+  height: 136px;
   display: grid;
   grid-template-columns: 44px 44px 44px;
-  grid-template-rows: 40px 40px;
-  gap: 4px;
+  grid-template-rows: 44px 44px 44px;
+  place-content: center;
   grid-template-areas:
     ". fwd ."
-    "left back right";
+    "left mid right"
+    ". back .";
+  border-radius: 50%;
+  background: linear-gradient(
+    180deg,
+    rgba(30, 77, 140, 0.72),
+    rgba(22, 58, 112, 0.78) 55%,
+    rgba(16, 37, 72, 0.84)
+  );
+  border: 2px solid #c9a64a;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(243, 227, 166, 0.35);
+  overflow: hidden;
 }
 
 .pt-hud-swim-pad [data-pt-swim-axis='z'][data-pt-swim-dir='1'] { grid-area: fwd; }
@@ -272,34 +292,129 @@
 .pt-hud-swim-pad [data-pt-swim-axis='z'][data-pt-swim-dir='-1'] { grid-area: back; }
 .pt-hud-swim-pad [data-pt-swim-axis='x'][data-pt-swim-dir='1'] { grid-area: right; }
 
+.pt-hud-swim-dot {
+  grid-area: mid;
+  width: 14px;
+  height: 14px;
+  margin: auto;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #f8dc6e, #c9a64a 60%, #8a6a28);
+  box-shadow: 0 0 0 2px rgba(16, 37, 72, 0.55);
+  pointer-events: none;
+}
+
 .pt-hud-swim-vert {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  width: 44px;
+  border-radius: 22px;
+  overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    rgba(30, 77, 140, 0.72),
+    rgba(22, 58, 112, 0.78) 55%,
+    rgba(16, 37, 72, 0.84)
+  );
+  border: 2px solid #c9a64a;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(243, 227, 166, 0.35);
 }
 
 button.pt-hud-swim-btn {
+  box-sizing: border-box;
   width: 44px;
   min-width: 44px;
-  height: 40px;
-  min-height: 40px;
+  height: 44px;
+  min-height: 44px;
   padding: 0;
-  font-size: 0.78rem;
-  font-weight: 700;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: #fff8dc;
-  border: 3px solid var(--maple-navy, #163a70);
-  outline: 1px solid #f3e3a6;
-  outline-offset: -4px;
-  background: var(--maple-blue, #3a7ac4);
+  font: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
-button.pt-hud-swim-btn:active {
-  background: var(--maple-navy, #163a70);
+button.pt-hud-swim-btn:hover {
+  background: rgba(243, 227, 166, 0.16);
+}
+
+button.pt-hud-swim-btn:focus-visible {
+  outline: 2px solid #ffe08a;
+  outline-offset: -4px;
+}
+
+button.pt-hud-swim-btn:active,
+button.pt-hud-swim-btn.is-pressed {
+  background: linear-gradient(
+    180deg,
+    var(--maple-gold-hi, #f8dc6e),
+    var(--maple-gold, #ecc440) 42%,
+    #c9a64a
+  );
+  color: var(--maple-navy, #163a70);
+}
+
+.pt-hud-swim-ico {
+  width: 18px;
+  height: 18px;
+  display: block;
+  pointer-events: none;
+}
+
+.pt-hud-swim-left .pt-hud-swim-ico { transform: rotate(-90deg); }
+.pt-hud-swim-right .pt-hud-swim-ico { transform: rotate(90deg); }
+.pt-hud-swim-back .pt-hud-swim-ico,
+.pt-hud-swim-down .pt-hud-swim-ico { transform: rotate(180deg); }
+
+.pt-hud-swim-keys {
+  display: none;
+  margin: 0;
+  padding: 0.28rem 0.55rem;
+  max-width: 22rem;
+  white-space: nowrap;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.35;
+  color: var(--maple-white, #f8fbff);
+  background: linear-gradient(
+    180deg,
+    rgba(30, 77, 140, 0.72),
+    rgba(22, 58, 112, 0.78) 55%,
+    rgba(16, 37, 72, 0.84)
+  );
+  border: 2px solid #c9a64a;
+  border-radius: 8px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(243, 227, 166, 0.35);
 }
 
 @media (max-width: 520px), (pointer: coarse) {
   .pt-hud-swim:not([hidden]) {
     display: flex;
+  }
+  .pt-hud-swim-keys {
+    display: none;
+  }
+}
+
+@media (min-width: 521px) and (pointer: fine) {
+  .pt-hud-swim:not([hidden]) {
+    display: flex;
+  }
+  .pt-hud-swim-pad,
+  .pt-hud-swim-vert {
+    display: none;
+  }
+  .pt-hud-swim-keys {
+    display: block;
   }
 }
 

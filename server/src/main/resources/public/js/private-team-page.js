@@ -276,6 +276,8 @@ const OUTFIT_SVG =
   '<svg class="pt-hud-sq-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3L3 6.5l2 4 2.5-1V21h9V9.5l2.5 1 2-4L15 3c-.6 1.6-1.7 2.4-3 2.4S9.6 4.6 9 3z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>';
 const DIVE_SVG =
   '<svg class="pt-hud-sq-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><path d="M8.5 9l3.5 4 3.5-4" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 16c2 0 2-1.6 4.5-1.6S9.5 16 12 16s2-1.6 4.5-1.6S19 16 21 16M3 20c2 0 2-1.6 4.5-1.6S9.5 20 12 20s2-1.6 4.5-1.6S19 20 21 20" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>';
+const SWIM_ARROW_SVG =
+  '<svg class="pt-hud-swim-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 5.2 6.2 12.4h3.4V18.8h4.8V12.4h3.4z"/></svg>';
 
 const FRAME_CORNER_SVG =
   '<svg viewBox="0 0 22 22" fill="none" aria-hidden="true">' +
@@ -382,19 +384,23 @@ export function mountPrivateTeamPage(opts) {
       '<span class="pt-hud-sq-label" data-pt-floor-label>二樓</span></button>' +
       '<button type="button" class="pt-hud-download pt-hud-sq" data-pt-open-download aria-label="下載 App" title="下載 App">' + DL_SVG +
       '<span class="pt-hud-sq-label">下載</span></button></div>' +
-      // OKI-233：跳水、服裝移到右下角，兩顆分開放，在左下版本列上方的高度。
-      '<div class="pt-hud-br" aria-label="秘書動作">' +
+      // 水中方向盤放左下、版本列上方；跳水／服裝留在右下，互不擋住。
       '<div class="pt-hud-swim" data-pt-swim-pad hidden>' +
       '<div class="pt-hud-swim-pad" role="group" aria-label="水中移動">' +
-      '<button type="button" class="pt-hud-sq pt-hud-swim-btn" data-pt-swim-axis="z" data-pt-swim-dir="1" aria-label="向前">前</button>' +
-      '<button type="button" class="pt-hud-sq pt-hud-swim-btn" data-pt-swim-axis="x" data-pt-swim-dir="-1" aria-label="向左">左</button>' +
-      '<button type="button" class="pt-hud-sq pt-hud-swim-btn" data-pt-swim-axis="z" data-pt-swim-dir="-1" aria-label="向後">後</button>' +
-      '<button type="button" class="pt-hud-sq pt-hud-swim-btn" data-pt-swim-axis="x" data-pt-swim-dir="1" aria-label="向右">右</button>' +
+      '<button type="button" class="pt-hud-swim-btn pt-hud-swim-fwd" data-pt-swim-axis="z" data-pt-swim-dir="1" aria-label="向前" title="向前（W／↑）">' + SWIM_ARROW_SVG + '</button>' +
+      '<button type="button" class="pt-hud-swim-btn pt-hud-swim-left" data-pt-swim-axis="x" data-pt-swim-dir="-1" aria-label="向左" title="向左（A／←）">' + SWIM_ARROW_SVG + '</button>' +
+      '<span class="pt-hud-swim-dot" aria-hidden="true"></span>' +
+      '<button type="button" class="pt-hud-swim-btn pt-hud-swim-back" data-pt-swim-axis="z" data-pt-swim-dir="-1" aria-label="向後" title="向後（S／↓）">' + SWIM_ARROW_SVG + '</button>' +
+      '<button type="button" class="pt-hud-swim-btn pt-hud-swim-right" data-pt-swim-axis="x" data-pt-swim-dir="1" aria-label="向右" title="向右（D／→）">' + SWIM_ARROW_SVG + '</button>' +
       '</div>' +
       '<div class="pt-hud-swim-vert" role="group" aria-label="上浮下潛">' +
-      '<button type="button" class="pt-hud-sq pt-hud-swim-btn" data-pt-swim-axis="y" data-pt-swim-dir="1" aria-label="向上">上</button>' +
-      '<button type="button" class="pt-hud-sq pt-hud-swim-btn" data-pt-swim-axis="y" data-pt-swim-dir="-1" aria-label="向下">下</button>' +
-      '</div></div>' +
+      '<button type="button" class="pt-hud-swim-btn pt-hud-swim-up" data-pt-swim-axis="y" data-pt-swim-dir="1" aria-label="向上" title="向上（空白鍵／E）">' + SWIM_ARROW_SVG + '</button>' +
+      '<button type="button" class="pt-hud-swim-btn pt-hud-swim-down" data-pt-swim-axis="y" data-pt-swim-dir="-1" aria-label="向下" title="向下（Shift／Q）">' + SWIM_ARROW_SVG + '</button>' +
+      '</div>' +
+      '<p class="pt-hud-swim-keys">W A S D 移動・空白鍵／E 上浮・Shift／Q 下潛</p>' +
+      '</div>' +
+      // OKI-233：跳水、服裝移到右下角，兩顆分開放，在左下版本列上方的高度。
+      '<div class="pt-hud-br" aria-label="秘書動作">' +
       '<button type="button" class="pt-hud-dive pt-hud-sq" data-pt-dive-btn aria-label="秘書跳水，跳進下方水缸" title="跳水">' +
       DIVE_SVG +
       '<span class="pt-hud-sq-label" data-pt-dive-label>跳水</span></button>' +
@@ -1111,11 +1117,13 @@ export function mountPrivateTeamPage(opts) {
       const press = (ev) => {
         stopPad(ev);
         if (axis === 'x' || axis === 'y' || axis === 'z') swimHeld[axis] = dir;
+        if (btn.classList && btn.classList.add) btn.classList.add('is-pressed');
         publishSwimInput();
       };
       const release = (ev) => {
         stopPad(ev);
         if ((axis === 'x' || axis === 'y' || axis === 'z') && swimHeld[axis] === dir) swimHeld[axis] = 0;
+        if (btn.classList && btn.classList.remove) btn.classList.remove('is-pressed');
         publishSwimInput();
       };
       btn.addEventListener('pointerdown', press);
@@ -1126,6 +1134,10 @@ export function mountPrivateTeamPage(opts) {
     }
     if (doc.addEventListener) {
       doc.addEventListener('pointerup', () => {
+        const pressed = swimPad.querySelectorAll('.is-pressed');
+        for (let p = 0; p < pressed.length; p++) {
+          if (pressed[p].classList && pressed[p].classList.remove) pressed[p].classList.remove('is-pressed');
+        }
         if (swimHeld.x || swimHeld.y || swimHeld.z) {
           swimHeld.x = 0;
           swimHeld.y = 0;

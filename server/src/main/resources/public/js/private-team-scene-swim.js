@@ -169,15 +169,112 @@ export function lerpSwimCameraLook(look, target, t) {
   };
 }
 
-export function swimLookTarget(pos, homeLook) {
+/** 水平輕跟係數；只作用在 look 的 x／z，不跟著人的深度走。 */
+export const SWIM_CAM_FOLLOW = 0.12;
+/** 桌機略降視點，讓整缸進畫面；仍遠高於地板。 */
+export const SWIM_CAM_LOOK_DROP = 0.42;
+/** 窄螢幕直向預設已拉遠、FOV 較大，幾乎不必再降。 */
+export const SWIM_CAM_LOOK_DROP_NARROW = 0.12;
+/** 桌機很淺的下俯（約 4.6°），不要再用 -0.58／-0.78 的俯視。 */
+export const SWIM_CAM_PITCH = -0.08;
+export const SWIM_CAM_PITCH_NARROW = 0;
+/** 單元測試用：游泳取景的俯仰絕對值不得超過這個值。 */
+export const SWIM_CAM_MAX_PITCH_ABS = 0.28;
+
+export function swimCameraFraming(pos, homeLook, opts) {
+  const narrow = !!(opts && opts.narrowPortrait);
+  const drop = narrow ? SWIM_CAM_LOOK_DROP_NARROW : SWIM_CAM_LOOK_DROP;
   const hx = Number(homeLook && homeLook.x) || 0;
   const hy = Number(homeLook && homeLook.y) || 0;
   const hz = Number(homeLook && homeLook.z) || 0;
+  const defaultYaw = Number(opts && opts.defaultYaw);
+  const defaultZoom = Number(opts && opts.defaultZoom);
   return {
-    x: hx + (Number(pos && pos.x) || 0) * 0.28,
-    y: (Number(pos && pos.y) || 0) + 0.42,
-    z: hz + (Number(pos && pos.z) || 0) * 0.28
+    look: {
+      x: hx + (Number(pos && pos.x) || 0) * SWIM_CAM_FOLLOW,
+      y: hy - drop,
+      z: hz + (Number(pos && pos.z) || 0) * SWIM_CAM_FOLLOW
+    },
+    pitch: narrow ? SWIM_CAM_PITCH_NARROW : SWIM_CAM_PITCH,
+    yaw: Number.isFinite(defaultYaw) ? defaultYaw : 0,
+    zoom: Number.isFinite(defaultZoom) ? defaultZoom : narrow ? 1.52 : 1
   };
+}
+
+/** 舊名：只回 look。不再把 y 對準游泳深度，避免變成俯視。 */
+export function swimLookTarget(pos, homeLook, opts) {
+  return swimCameraFraming(pos, homeLook, opts).look;
+}
+
+const SWIM_CAM_BLEND_PER_SEC = 2.4;
+const SWIM_CAM_SETTLE = 0.01;
+
+export function stepSwimCamera(state, pos, homeLook, opts) {
+  const k = Math.min(1, ((Number(opts && opts.dtMs) || 16) / 1000) * SWIM_CAM_BLEND_PER_SEC);
+  const home = {
+    x: Number(homeLook && homeLook.x) || 0,
+    y: Number(homeLook && homeLook.y) || 0,
+    z: Number(homeLook && homeLook.z) || 0
+  };
+  const narrow = !!(opts && opts.narrowPortrait);
+  const homeYaw = Number.isFinite(opts && opts.defaultYaw) ? Number(opts.defaultYaw) : 0;
+  const homeZoom = Number.isFinite(opts && opts.defaultZoom) ? Number(opts.defaultZoom) : narrow ? 1.52 : 1;
+  const next = {
+    look: {
+      x: Number(state && state.look && state.look.x) || 0,
+      y: Number(state && state.look && state.look.y) || 0,
+      z: Number(state && state.look && state.look.z) || 0
+    },
+    pitch: Number(state && state.pitch) || 0,
+    yaw: Number(state && state.yaw) || 0,
+    zoom: Number.isFinite(state && state.zoom) ? Number(state.zoom) : homeZoom,
+    userAdjustedOrbit: !!(state && state.userAdjustedOrbit),
+    userAdjustedZoom: !!(state && state.userAdjustedZoom),
+    active: !!(state && state.active)
+  };
+  const swimming =
+    !!pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && Number.isFinite(pos.z);
+  if (swimming) {
+    if (!next.active) {
+      next.userAdjustedOrbit = false;
+      next.userAdjustedZoom = false;
+    }
+    next.active = true;
+    const framing = swimCameraFraming(pos, home, {
+      narrowPortrait: narrow,
+      defaultYaw: homeYaw,
+      defaultZoom: homeZoom
+    });
+    if (!next.userAdjustedOrbit) {
+      next.look = lerpSwimCameraLook(next.look, framing.look, k);
+      next.pitch = next.pitch + (framing.pitch - next.pitch) * k;
+      next.yaw = next.yaw + (framing.yaw - next.yaw) * k;
+    }
+    if (!next.userAdjustedZoom) {
+      next.zoom = next.zoom + (framing.zoom - next.zoom) * k;
+    }
+    return next;
+  }
+  if (!next.active) return next;
+  next.look = lerpSwimCameraLook(next.look, home, k);
+  next.pitch = next.pitch + (0 - next.pitch) * k;
+  next.yaw = next.yaw + (homeYaw - next.yaw) * k;
+  next.zoom = next.zoom + (homeZoom - next.zoom) * k;
+  if (
+    Math.abs(next.look.x - home.x) < SWIM_CAM_SETTLE &&
+    Math.abs(next.look.y - home.y) < SWIM_CAM_SETTLE &&
+    Math.abs(next.look.z - home.z) < SWIM_CAM_SETTLE &&
+    Math.abs(next.pitch) < SWIM_CAM_SETTLE
+  ) {
+    next.look = { x: home.x, y: home.y, z: home.z };
+    next.pitch = 0;
+    next.yaw = homeYaw;
+    next.zoom = homeZoom;
+    next.userAdjustedOrbit = false;
+    next.userAdjustedZoom = false;
+    next.active = false;
+  }
+  return next;
 }
 
 export function isSwimKeyCode(code) {
