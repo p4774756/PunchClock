@@ -176,7 +176,7 @@ export {
 };
 
 /** 「待命中」泡泡掛在秘書頭上（OKI-233）：泡泡中心比貼圖頂端高這麼多（世界座標，未乘縮放前）。 */
-export const SECRETARY_BUBBLE_HEAD_GAP = -0.03;
+export const SECRETARY_BUBBLE_HEAD_GAP = 0.01;
 /** 泡泡往鏡頭方向挪一點，免得被沙發背或唱盤底座擋住。 */
 export const SECRETARY_BUBBLE_TOWARD_CAMERA = 0.14;
 
