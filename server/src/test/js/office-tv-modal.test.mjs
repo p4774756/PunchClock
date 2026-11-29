@@ -186,7 +186,8 @@ test('場景點海報改開電視，而且沒有把舊新聞電視加回來', ()
   const posterJs = readFileSync(join(publicRoot, 'js/private-team-scene-build-poster.js'), 'utf8');
   const html = readFileSync(join(publicRoot, 'index.html'), 'utf8');
   assert.match(pageJs, /target === 'leftPoster'/);
-  assert.match(pageJs, /tvModal\.open/);
+  assert.match(pageJs, /tvPlayer\.openFromPoster/);
+  assert.match(html, /id="officeTvInWall"/);
   assert.match(inputJs, /if \(target === 'leftPoster'\)[\s\S]*onActivate\(target\)/);
   assert.match(inputJs, /function cycleLeftPoster\(/);
   assert.match(posterJs, /leftPosterPlayBadge/);

@@ -43,6 +43,7 @@ export function wireOfficeTvModal(opts) {
   let openState = false;
   let index = 0;
   let iframeEl = null;
+  let autoplayNext = false;
 
   function paintMeta() {
     const clip = officeTvClipAt(index, clips);
@@ -67,7 +68,8 @@ export function wireOfficeTvModal(opts) {
   function mountFrame() {
     if (!frameHost) return;
     const clip = officeTvClipAt(index, clips);
-    const src = clip ? officeTvEmbedUrl(clip.id) : '';
+    const src = clip ? officeTvEmbedUrl(clip.id, { autoplay: autoplayNext }) : '';
+    autoplayNext = false;
     if (!src) {
       clearFrame();
       return;
@@ -100,6 +102,7 @@ export function wireOfficeTvModal(opts) {
     if (openState) {
       ensureHomeRoadmapCss(win, doc).catch(() => {});
       paintMeta();
+      autoplayNext = !!(meta && meta.autoplay);
       mountFrame();
       if (officeModal) officeModal.notifyOpened('tv', meta && meta.trigger);
       const focusTarget = closeBtn || panel;
@@ -164,6 +167,11 @@ export function wireOfficeTvModal(opts) {
   return {
     root: board,
     open(meta) { setOpen(true, meta); },
+    setIndex(nextIndex) {
+      index = officeTvIndexAfter(nextIndex, 0, clips.length);
+      paintMeta();
+      if (openState) mountFrame();
+    },
     close(meta) {
       const silent = meta && meta.silent;
       const fromManager = meta && meta.fromManager;

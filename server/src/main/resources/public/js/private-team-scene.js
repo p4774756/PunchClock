@@ -597,7 +597,9 @@ export function mountPrivateTeamScene(canvas, opts) {
     leftPosterGroup,
     leftPosterIndexInit,
     leftWallMat,
-    posterMat
+    playBadge,
+    posterMat,
+    posterPlane
   } = buildLeftPoster({
     leftX,
     moonWallMat,
@@ -990,6 +992,76 @@ export function mountPrivateTeamScene(canvas, opts) {
     },
     cycleLeftPoster() {
       return cycleLeftPoster();
+    },
+    /** 把左牆 16:9 畫面四角投到螢幕座標，給電視 iframe 對齊用。 */
+    projectLeftPosterQuad() {
+      if (!posterPlane || !camera || !canvas) return null;
+      const geom = posterPlane.geometry;
+      const w = geom && geom.parameters ? Number(geom.parameters.width) : 0;
+      const h = geom && geom.parameters ? Number(geom.parameters.height) : 0;
+      if (!(w > 0) || !(h > 0)) return null;
+      camera.updateMatrixWorld(true);
+      posterPlane.updateWorldMatrix(true, false);
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      const hw = w / 2;
+      const hh = h / 2;
+      const locals = [
+        [-hw, hh, 0],
+        [hw, hh, 0],
+        [hw, -hh, 0],
+        [-hw, -hh, 0]
+      ];
+      const points = [];
+      let behind = false;
+      let visibleCount = 0;
+      const v = new THREE.Vector3();
+      for (let i = 0; i < 4; i++) {
+        v.set(locals[i][0], locals[i][1], locals[i][2]);
+        v.applyMatrix4(posterPlane.matrixWorld);
+        v.project(camera);
+        if (v.z < -1 || v.z > 1) behind = true;
+        if (Math.abs(v.x) <= 1.2 && Math.abs(v.y) <= 1.2 && v.z >= -1 && v.z <= 1) {
+          visibleCount += 1;
+        }
+        points.push({
+          x: rect.left + ((v.x + 1) / 2) * rect.width,
+          y: rect.top + ((1 - v.y) / 2) * rect.height,
+          ndcX: v.x,
+          ndcY: v.y,
+          ndcZ: v.z
+        });
+      }
+      const tl = points[0];
+      const tr = points[1];
+      const br = points[2];
+      const bl = points[3];
+      const width = (
+        Math.hypot(tr.x - tl.x, tr.y - tl.y) + Math.hypot(br.x - bl.x, br.y - bl.y)
+      ) / 2;
+      const height = (
+        Math.hypot(bl.x - tl.x, bl.y - tl.y) + Math.hypot(br.x - tr.x, br.y - tr.y)
+      ) / 2;
+      return {
+        tl,
+        tr,
+        br,
+        bl,
+        width,
+        height,
+        visible: !behind && visibleCount >= 3
+      };
+    },
+    setLeftPosterPlaying(next) {
+      if (playBadge) playBadge.visible = !next;
+    },
+    setWindowPreviewMode(mode) {
+      if (mode === 'day' || mode === 'sunset' || mode === 'night' || mode === 'auto') {
+        sceneState.windowPreviewMode = mode;
+        const period = mode === 'auto' ? resolveVistaPeriod() : mode;
+        applyWindowScenePeriod(period);
+      }
+      return sceneState.windowPreviewMode;
     },
     setSceneAnimationPaused(next) {
       sceneState.animationPaused = !!next;
