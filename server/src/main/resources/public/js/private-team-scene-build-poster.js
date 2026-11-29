@@ -89,6 +89,7 @@ export function buildLeftPoster(ctx) {
     polygonOffsetUnits: -2
   });
   const posterPlane = new THREE.Mesh(new THREE.PlaneGeometry(LEFT_POSTER_W, LEFT_POSTER_H), posterMat);
+  posterPlane.name = 'leftWallPosterPlane';
   posterPlane.position.set(0, 0, 0.036);
   posterPlane.renderOrder = 3;
   posterPlane.userData.pickRole = 'leftPoster';
@@ -239,6 +240,8 @@ export function buildLeftPoster(ctx) {
     leftPosterGroup,
     leftPosterIndexInit,
     leftWallMat,
-    posterMat
+    playBadge,
+    posterMat,
+    posterPlane
   };
 }
