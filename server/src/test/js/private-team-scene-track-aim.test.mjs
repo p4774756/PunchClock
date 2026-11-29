@@ -39,3 +39,19 @@ test('窗邊櫃的小檯燈已移除、軌道燈頭用目標瞄準', () => {
   assert.match(lounge, /sofaFloorLamp/);
   assert.match(lighting, /headAims\[i\]/);
 });
+
+test('軌道燈光圈：寬光束、軟邊貼圖、地面光圈半徑夠大（#929）', () => {
+  const src = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), '../../main/resources/public/js/private-team-scene-gallery-lighting.js'),
+    'utf8'
+  );
+  assert.match(src, /export function softPoolTexture/);
+  assert.match(src, /map: softPoolTexture\(\)/);
+  const radii = [...src.matchAll(/poolRadius: ([\d.]+)/g)].map((m) => Number(m[1]));
+  assert.ok(radii.filter((r) => r >= 0.9).length >= 2, '浴缸與沙發的地面光圈半徑應 >= 0.9');
+  assert.doesNotMatch(src, /poolRadius: 0\.52|poolRadius: 0\.48/);
+  const angles = [...src.matchAll(/angle: Math\.PI \/ ([\d.]+)/g)].map((m) => Number(m[1]));
+  assert.ok(angles.every((d) => d <= 4.8), `光束角應 >= PI/4.8，實際分母 ${angles}`);
+  const penumbras = [...src.matchAll(/penumbra: ([\d.]+)/g)].map((m) => Number(m[1]));
+  assert.ok(penumbras.every((v) => v >= 0.85), '半影夠大才是柔邊');
+});
