@@ -771,6 +771,7 @@ export function mountPrivateTeamScene(canvas, opts) {
   const {
     applySecretarySpriteUrl,
     bathLegsGroup,
+    deskLegsMesh,
     endSecretaryOverlay,
     ensureFloorAquarium,
     noteTigerStatus,
@@ -980,6 +981,7 @@ export function mountPrivateTeamScene(canvas, opts) {
     applySecretarySpriteUrl,
     applyWindowScenePeriod,
     bathLegsGroup,
+    deskLegsMesh,
     bubble,
     bubbleFloatMin,
     bubbleFloatSpan,

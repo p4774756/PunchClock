@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { loadPublicModule, readPrivateTeamSceneBundle } from './load-public-module.mjs';
 
-const { stripUnderwaterTint, applyUnderwaterTint } = await loadPublicModule('private-team-scene-room.js');
+const { stripUnderwaterTint, applyUnderwaterTint, underwaterTintCacheKey, UNDERWATER_TINT_FADE_DEFAULT, UNDERWATER_TINT_FADE_DESK } = await loadPublicModule('private-team-scene-room.js');
 
 test('stripUnderwaterTint 不得留下 null 的 onBeforeCompile', () => {
   const mat = {
@@ -23,7 +23,12 @@ test('applyUnderwaterTint 設回函式並標 needsUpdate', () => {
   applyUnderwaterTint(mat, waterYUniform);
   assert.equal(typeof mat.onBeforeCompile, 'function');
   assert.equal(mat.needsUpdate, true);
-  assert.equal(mat.customProgramCacheKey(), 'secretary-underwater-tint-v2');
+  assert.equal(mat.customProgramCacheKey(), underwaterTintCacheKey(UNDERWATER_TINT_FADE_DEFAULT));
+  assert.match(mat.customProgramCacheKey(), /^secretary-underwater-tint-v3:/);
+  const deskMat = { needsUpdate: false };
+  applyUnderwaterTint(deskMat, waterYUniform, UNDERWATER_TINT_FADE_DESK);
+  assert.equal(deskMat.customProgramCacheKey(), underwaterTintCacheKey(UNDERWATER_TINT_FADE_DESK));
+  assert.notEqual(deskMat.customProgramCacheKey(), mat.customProgramCacheKey());
 });
 
 test('場景 sync 僅在姿勢變化時切換水下著色', () => {

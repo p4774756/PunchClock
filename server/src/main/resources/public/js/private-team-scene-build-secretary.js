@@ -3,7 +3,12 @@ import { DIVE_GEOM_DEFAULTS, DIVE_SPRITE_URLS, DIVE_TOWEL_OFFSET, diveEnterMsBef
 import { DESK_CHAIR_SPRITE_HEIGHT, DESK_CHAIR_SPRITE_URL, SWIM_SPRITE_HEIGHT, applySwimMovement, defaultSwimBounds, secretarySwimSpriteUrl, secretarySwimSpriteUrlsForOutfit, shouldParkDeskChair, swimBobY, swimFlipFromVelocity, swimLookTarget, swimStrokeFrame } from './private-team-scene-swim.js';
 import { createDiveFx } from './private-team-scene-dive-fx.js';
 import { SECRETARY_SPRITE_URL_IDLE, SECRETARY_WAVE_MS, SECRETARY_YEAH_MS, SECRETARY_SPRITE_HEIGHT, secretaryCelebrateFrameUrlAt, secretaryTypingDisplayUrl, shouldIgnoreStandbyIdleSpriteUpdate, isStandbyTigerStatus, secretaryTubFallbackUrlForStatus, isSecretarySofaSpriteUrl, secretarySpritePackForOutfit, secretaryCelebrateStepsForOutfit, secretaryStandbyIdleUrlsForOutfit, secretaryDanceDurationMsForSteps, secretaryEquivalentSpriteUrl, secretaryOutfitPreloadUrls, parseSecretaryOutfitId } from './private-team-scene-secretary.js';
-import { softShadowTexture, spriteAspectFromTexture, applyUnderwaterTint, stripUnderwaterTint } from './private-team-scene-room.js';
+import { softShadowTexture, spriteAspectFromTexture, applyUnderwaterTint, stripUnderwaterTint, UNDERWATER_TINT_FADE_DESK } from './private-team-scene-room.js';
+import {
+  SECRETARY_DESK_LEGS_URL,
+  secretaryDeskLegsShouldShow,
+  secretaryDeskLegsLayout
+} from './private-team-scene-desk-legs.js';
 import { SECRETARY_TUB_POSITION, SECRETARY_TUB_SCALE, SECRETARY_TUB_ROOT_Y, SECRETARY_SOFA_POSITION, SECRETARY_SHADOW_TUB, SECRETARY_SOFA_ROTATION_Y, secretarySofaShadowLocal, SECRETARY_BUBBLE_TUB, SECRETARY_BUBBLE_SOFA, secretaryAtLoungePose, secretarySofaPlacementForOutfit } from './private-team-scene-lounge.js';
 import { buildFloorAquarium, addSecretaryBathLegs, PRIVATE_TEAM_BATH_LEGS_VISIBLE, applyTubFloorAquariumPeek } from './private-team-scene-aquarium.js';
 
@@ -66,6 +71,46 @@ export function buildSecretary(ctx) {
   let desiredSpriteUrl = '';
   let spriteLoadSeq = 0;
   const loader = new THREE.TextureLoader();
+
+  const deskLegsLayout0 = secretaryDeskLegsLayout(SECRETARY_SPRITE_HEIGHT, SECRETARY_SPRITE_HEIGHT / 2 + 0.02);
+  const deskLegsMat = new THREE.MeshBasicMaterial({
+    transparent: true,
+    alphaTest: 0.02,
+    depthWrite: false,
+    // depthTest 由 syncSecretaryDeskLegs 依鏡頭高度切換：一樓俯視關閉，以免坑底擋住小腿。
+    depthTest: true,
+    side: THREE.DoubleSide
+  });
+  const deskLegsMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(deskLegsLayout0.width, deskLegsLayout0.height),
+    deskLegsMat
+  );
+  deskLegsMesh.name = 'secretaryDeskLegs';
+  deskLegsMesh.position.set(deskLegsLayout0.x, deskLegsLayout0.y, 0);
+  deskLegsMesh.renderOrder = 1;
+  deskLegsMesh.visible = false;
+  deskLegsMesh.frustumCulled = false;
+  secretaryRoot.add(deskLegsMesh);
+  loader.load(SECRETARY_DESK_LEGS_URL, (tex) => {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.premultiplyAlpha = true;
+    deskLegsMat.map = tex;
+    deskLegsMat.needsUpdate = true;
+    applyUnderwaterTint(deskLegsMat, waterYUniform, UNDERWATER_TINT_FADE_DESK);
+    sceneState.renderDirty = true;
+  }, undefined, () => {});
+
+  function refreshDeskLegsVisible() {
+    const show = secretaryDeskLegsShouldShow({
+      inLoungePose: !!sceneState.secretaryInLoungePose,
+      divePlayback: !!sceneState.divePlayback
+    });
+    deskLegsMesh.visible = show;
+    if (show && deskLegsMat.map && !deskLegsMat.onBeforeCompile) {
+      applyUnderwaterTint(deskLegsMat, waterYUniform, UNDERWATER_TINT_FADE_DESK);
+    }
+  }
+
 
   sceneState.secretaryOutfitId = 'default';
   sceneState.secretaryPack = secretarySpritePackForOutfit('default');
@@ -394,7 +439,7 @@ export function buildSecretary(ctx) {
     refreshSecretaryDisplay();
     sceneState.syncSecretaryPlacement();
     if (!sceneState.secretaryInLoungePose && sceneState.secretarySprite && sceneState.secretarySprite.material) {
-      applyUnderwaterTint(sceneState.secretarySprite.material, waterYUniform);
+      applyUnderwaterTint(sceneState.secretarySprite.material, waterYUniform, UNDERWATER_TINT_FADE_DESK);
     }
     notifyDiveChange(false);
   }
@@ -625,7 +670,7 @@ export function buildSecretary(ctx) {
     if (sceneState.secretaryInLoungePose || sceneState.divePlayback) {
       stripUnderwaterTint(mat);
     } else {
-      applyUnderwaterTint(mat, waterYUniform);
+      applyUnderwaterTint(mat, waterYUniform, UNDERWATER_TINT_FADE_DESK);
     }
     sceneState.secretarySprite = new THREE.Mesh(new THREE.PlaneGeometry(spriteW, SECRETARY_SPRITE_HEIGHT), mat);
     sceneState.secretarySprite.position.set(0, spriteBaseY, 0);
@@ -653,7 +698,7 @@ export function buildSecretary(ctx) {
     if (sceneState.secretaryInLoungePose || sceneState.divePlayback) {
       stripUnderwaterTint(sceneState.secretarySprite.material);
     } else {
-      applyUnderwaterTint(sceneState.secretarySprite.material, waterYUniform);
+      applyUnderwaterTint(sceneState.secretarySprite.material, waterYUniform, UNDERWATER_TINT_FADE_DESK);
     }
     if (oldMap && oldMap !== tex) oldMap.dispose();
     if (sceneState.dancePlayback) {
@@ -734,6 +779,7 @@ export function buildSecretary(ctx) {
     if (sceneState.divePlayback) {
       sceneState.secretaryInLoungePose = false;
       if (bathLegsGroup) bathLegsGroup.visible = false;
+      refreshDeskLegsVisible();
       return;
     }
     const wantLounge = !sceneState.dancePlayback && !sceneState.divePlayback && secretaryAtLoungePose(sceneState.tigerStatus, true);
@@ -766,6 +812,7 @@ export function buildSecretary(ctx) {
         stripUnderwaterTint(sceneState.secretarySprite.material);
       }
       if (bathLegsGroup) bathLegsGroup.visible = false;
+      refreshDeskLegsVisible();
     } else {
       secretaryRoot.position.set(
         SECRETARY_TUB_POSITION.x,
@@ -777,9 +824,10 @@ export function buildSecretary(ctx) {
       shadow.position.set(SECRETARY_SHADOW_TUB.x, SECRETARY_SHADOW_TUB.y, SECRETARY_SHADOW_TUB.z);
       bubble.position.set(secretaryBubbleX, bubble.position.y, SECRETARY_BUBBLE_TUB.z);
       if (poseChanged && sceneState.secretarySprite && sceneState.secretarySprite.material && !sceneState.divePlayback) {
-        applyUnderwaterTint(sceneState.secretarySprite.material, waterYUniform);
+        applyUnderwaterTint(sceneState.secretarySprite.material, waterYUniform, UNDERWATER_TINT_FADE_DESK);
       }
       if (bathLegsGroup) bathLegsGroup.visible = PRIVATE_TEAM_BATH_LEGS_VISIBLE;
+      refreshDeskLegsVisible();
     }
   };
   sceneState.syncSecretaryPlacement();
@@ -787,6 +835,7 @@ export function buildSecretary(ctx) {
   return {
     applySecretarySpriteUrl,
     bathLegsGroup,
+    deskLegsMesh,
     endSecretaryOverlay,
     ensureFloorAquarium,
     noteTigerStatus,
