@@ -48,10 +48,50 @@ test('可見文案為留言板且短文上限 280', () => {
   assert.match(html, /placeholder="寫點什麼…"/);
   assert.match(html, /maxlength="280"/);
   assert.doesNotMatch(html, /心得動態牆|心得牆|<h2>心得<\/h2>|寫下心得/);
-  assert.match(page, /pt-hud-sq-label">留言板<\/span><\/a>/);
+  assert.doesNotMatch(page, /data-pt-open-journal|pt-hud-journal|JOURNAL_SVG/, 'HUD 不再有留言板按鈕，只留 3D 場景留言板');
   assert.doesNotMatch(page, /心得牆/);
   assert.match(room, /fillText\('留言板'/);
   assert.doesNotMatch(room, /fillText\('心得'|fillText\('動態牆'/);
   assert.match(core, /BODY_MAX = 280/);
   assert.match(panel, /尚無留言/);
+});
+
+test('3D 留言板是軟木板：木框、便利貼、圖釘、銘牌、光暈提示（#926）', () => {
+  const room = readFileSync(join(publicRoot, 'js/private-team-scene-room.js'), 'utf8');
+  const tick = readFileSync(join(publicRoot, 'js/private-team-scene-build-tick.js'), 'utf8');
+  const input = readFileSync(join(publicRoot, 'js/private-team-scene-build-input.js'), 'utf8');
+  assert.match(room, /journalBoardFrame/);
+  assert.match(room, /journalBoardPin/);
+  assert.match(room, /journalBoardPlaque/);
+  assert.match(room, /journalBoardGlow/);
+  assert.match(room, /JOURNAL_NOTE_SPECS/);
+  assert.match(room, /fillText\('留言板', 128, 42\)/);
+  assert.match(tick, /tickJournalBoard\(journalBoard/);
+  assert.match(input, /journalBoard\.hovered = hover === 'journal'/);
+  assert.match(input, /journalBoard\.tapUntil/);
+});
+
+test('tickJournalBoard：滑過／剛點過變亮，減少動態時不呼吸', async () => {
+  const { loadPublicModule } = await import('./load-public-module.mjs');
+  const { tickJournalBoard } = await loadPublicModule('private-team-scene-room.js');
+  const mk = () => ({
+    glow: { material: { opacity: 0 }, scale: { set(x, y) { this.x = x; this.y = y; } } },
+    plane: { material: { emissiveIntensity: 0 } },
+    hovered: false,
+    tapUntil: 0
+  });
+  const idle = mk();
+  tickJournalBoard(idle, 0.4, false, 1000);
+  assert.ok(idle.glow.material.opacity >= 0.2 && idle.glow.material.opacity <= 0.34);
+  const hov = mk();
+  hov.hovered = true;
+  tickJournalBoard(hov, 0.4, false, 1000);
+  assert.ok(hov.glow.material.opacity > idle.glow.material.opacity + 0.3);
+  const tap = mk();
+  tap.tapUntil = 1500;
+  tickJournalBoard(tap, 0.4, false, 1000);
+  assert.ok(tap.glow.material.opacity > 0.6);
+  tickJournalBoard(tap, 0.4, true, 2000);
+  assert.ok(tap.glow.material.opacity < 0.4);
+  assert.doesNotThrow(() => tickJournalBoard(null, 0, false, 0));
 });

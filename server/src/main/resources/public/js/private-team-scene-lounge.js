@@ -29,7 +29,7 @@ export const SOFA_YAW = SECRETARY_SOFA_ROTATION_Y;
 export const SOFA_SEAT_PIVOT_OFFSET = { x: 0.05, z: 0.12 };
 export const SECRETARY_BUBBLE_TUB = { x: 0.56, z: 0.72 };
 export const SECRETARY_BUBBLE_SOFA = {
-  x: SECRETARY_SOFA_POSITION.x + 0.12,
+  x: SECRETARY_SOFA_POSITION.x - 0.46,
   z: SECRETARY_SOFA_POSITION.z + 0.5
 };
 
@@ -186,8 +186,8 @@ export function loungeObstacleFootprints() {
  */
 export const SECRETARY_STAGE_SOFA_SCALE = 0.96;
 export const SECRETARY_STAGE_SOFA_OFFSET = { x: 0.02, y: -0.25, z: 0.22 };
-export const SECRETARY_STAGE_SOFA_BUBBLE_OFFSET = { x: 0.12, z: 0.22 };
-export const SECRETARY_STAGE_SOFA_BUBBLE_Y = 1.16;
+export const SECRETARY_STAGE_SOFA_BUBBLE_OFFSET = { x: -0.46, z: 0.5 };
+export const SECRETARY_STAGE_SOFA_BUBBLE_Y = 1.02;
 
 /**
  * 預設服沙發立繪也已去背（只留人物、不含畫上去的沙發），與舞台服一樣縮小後
@@ -385,24 +385,114 @@ function makeWalnutWoodTexture() {
 }
 
 function makeVinylGrooveTexture() {
+  const size = 256;
   const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
+  canvas.width = size;
+  canvas.height = size;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#141414';
-  ctx.fillRect(0, 0, 128, 128);
-  const cx = 64;
-  const cy = 64;
-  for (let r = 58; r > 14; r -= 2) {
-    ctx.strokeStyle = r % 4 === 0 ? '#0a0a0a' : '#1c1c1c';
-    ctx.lineWidth = 0.6;
+  ctx.fillStyle = '#121212';
+  ctx.fillRect(0, 0, size, size);
+  const c = size / 2;
+  // 曲目分隔帶（較亮、較窄的環）＋細溝紋。
+  for (let r = c - 4; r > 44; r -= 1.6) {
+    const band = Math.floor((c - r) / 18) % 2 === 0;
+    ctx.strokeStyle = band ? '#232323' : '#0b0b0b';
+    ctx.lineWidth = 0.7;
     ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.arc(c, c, r, 0, Math.PI * 2);
     ctx.stroke();
+  }
+  for (const r of [c - 40, c - 78, c - 104]) {
+    ctx.strokeStyle = '#3a3a3a';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(c, c, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  // 扇形反光，轉起來才看得出來在轉。
+  for (const a0 of [0.35, 0.35 + Math.PI]) {
+    const g = ctx.createConicGradient ? ctx.createConicGradient(a0, c, c) : null;
+    if (g) {
+      g.addColorStop(0, 'rgba(255,255,255,0.0)');
+      g.addColorStop(0.03, 'rgba(255,255,255,0.20)');
+      g.addColorStop(0.07, 'rgba(255,255,255,0.0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(c, c, c - 4, 0, Math.PI * 2);
+      ctx.arc(c, c, 44, 0, Math.PI * 2, true);
+      ctx.fill('evenodd');
+    }
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
+  return tex;
+}
+
+function makeSleeveArtTexture(index) {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const palettes = [
+    ['#2f4a7a', '#f2c14e', '#e9e2cf'],
+    ['#8b3a3a', '#f0d9a8', '#2b2b2b'],
+    ['#3d6b55', '#f2e6b1', '#d96a3a']
+  ];
+  const [bg, a, b] = palettes[index % palettes.length];
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, size, size);
+  if (index % 3 === 0) {
+    ctx.fillStyle = a;
+    ctx.beginPath();
+    ctx.arc(64, 58, 30, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = b;
+    ctx.fillRect(14, 96, 100, 8);
+  } else if (index % 3 === 1) {
+    for (let i = 0; i < 5; i++) {
+      ctx.fillStyle = i % 2 ? a : b;
+      ctx.fillRect(14 + i * 20, 20, 12, 88);
+    }
+  } else {
+    ctx.fillStyle = a;
+    ctx.fillRect(24, 24, 80, 80);
+    ctx.fillStyle = b;
+    ctx.beginPath();
+    ctx.moveTo(24, 104);
+    ctx.lineTo(64, 40);
+    ctx.lineTo(104, 104);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeNoteHintTexture() {
+  const size = 96;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createRadialGradient(48, 48, 6, 48, 48, 46);
+  g.addColorStop(0, 'rgba(255, 190, 110, 0.55)');
+  g.addColorStop(1, 'rgba(255, 190, 110, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = '#fff1d6';
+  ctx.beginPath();
+  ctx.ellipse(38, 66, 11, 8, -0.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillRect(46, 22, 5, 44);
+  ctx.beginPath();
+  ctx.moveTo(51, 22);
+  ctx.quadraticCurveTo(70, 28, 66, 50);
+  ctx.quadraticCurveTo(62, 38, 51, 36);
+  ctx.fill();
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
@@ -739,128 +829,225 @@ export function addLoungeFurnishings(root, texLoader, layout) {
   }
   root.add(sb);
 
-  const sleeveColors = [0x3a4a6a, 0x6a3a3a, 0x4a5a38, 0x5a4840];
-  for (let ri = 0; ri < sleeveColors.length; ri++) {
-    const sleeveMat = new THREE.MeshStandardMaterial({
-      color: sleeveColors[ri],
-      roughness: 0.78,
-      metalness: 0.02
-    });
-    const sleeve = box(0.24, 0.24, 0.005, sleeveColors[ri]);
-    sleeve.material = sleeveMat;
-    sleeve.rotation.y = -0.35 + ri * 0.08;
-    sleeve.position.set(
-      sbX + 0.42 + ri * 0.018,
-      sbTopY + 0.12 + ri * 0.002,
-      sbZ + 0.12 + ri * 0.04
-    );
+  // 唱片封套：貼牆斜靠在矮櫃右後方，封面有簡單圖案，露出一點黑膠邊。
+  for (let ri = 0; ri < 3; ri++) {
+    const sleeve = new THREE.Group();
     sleeve.name = 'vinylRecordSleeve';
+    const cover = new THREE.Mesh(
+      new THREE.BoxGeometry(0.2, 0.2, 0.008),
+      new THREE.MeshStandardMaterial({ map: makeSleeveArtTexture(ri), roughness: 0.72, metalness: 0.02 })
+    );
+    sleeve.add(cover);
+    const edge = new THREE.Mesh(
+      new THREE.BoxGeometry(0.19, 0.19, 0.004),
+      new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.5 })
+    );
+    edge.position.set(0.006, 0.004, -0.006);
+    sleeve.add(edge);
+    sleeve.rotation.set(-0.16, -0.5 + ri * 0.14, 0);
+    sleeve.position.set(sbX + 0.3 + ri * 0.075, sbTopY + 0.105, sbZ - 0.1 + ri * 0.012);
     root.add(sleeve);
   }
 
   const turntable = new THREE.Group();
   turntable.name = 'vinylTurntable';
   const ttY = sbTopY + 0.012;
-  turntable.position.set(sbX, ttY, sbZ);
+  turntable.position.set(sbX - 0.04, ttY, sbZ + 0.03);
   // 手機上整張矮櫃只有幾十像素寬，唱機放大一點才看得到、點得到。
-  turntable.scale.setScalar(1.3);
-  const baseMat = new THREE.MeshStandardMaterial({ color: 0x2a2420, metalness: 0.12, roughness: 0.55 });
-  const ttBase = extrudedRoundedPlate(0.21, 0.165, 0.038, 0.028, baseMat);
-  ttBase.position.set(0, 0.019, 0);
-  turntable.add(ttBase);
+  turntable.scale.setScalar(1.4);
+  const woodMat = walnutMaterial(walnutTex, 0xffd2a0);
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd8dce2, metalness: 0.85, roughness: 0.22 });
+  const blackMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1c, metalness: 0.3, roughness: 0.4 });
+  // 暖色木座（比深色矮櫃亮，輪廓才跳得出來）。
+  const plinth = extrudedRoundedPlate(0.245, 0.2, 0.05, 0.03, woodMat);
+  plinth.position.set(0.04, 0.0, 0.02);
+  turntable.add(plinth);
+  const plinthTop = new THREE.Mesh(
+    new THREE.BoxGeometry(0.46, 0.004, 0.36),
+    new THREE.MeshStandardMaterial({ color: 0x2c2926, metalness: 0.5, roughness: 0.36 })
+  );
+  plinthTop.position.set(0.04, 0.066, 0.02);
+  turntable.add(plinthTop);
+  for (const fx of [-0.17, 0.25]) {
+    for (const fz of [-0.15, 0.19]) {
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.014, 10), chromeMat);
+      foot.position.set(fx, -0.004, fz);
+      turntable.add(foot);
+    }
+  }
+  // 銀色轉盤底盤＋黑膠唱片（有溝紋、曲目環）＋紅色中心標籤。
+  const platterR = 0.17;
+  const platterBase = new THREE.Mesh(new THREE.CylinderGeometry(platterR + 0.008, platterR + 0.008, 0.012, 56), chromeMat);
+  platterBase.position.set(0, 0.074, 0);
+  turntable.add(platterBase);
   const vinylGrooveTex = makeVinylGrooveTexture();
-  const platterR = 0.165;
   const platter = new THREE.Mesh(
-    new THREE.CylinderGeometry(platterR, platterR, 0.014, 56),
+    new THREE.CylinderGeometry(platterR - 0.006, platterR - 0.006, 0.01, 64),
     new THREE.MeshStandardMaterial({
-      color: 0x111111,
+      color: 0xffffff,
       map: vinylGrooveTex,
-      metalness: 0.06,
-      roughness: 0.42
+      metalness: 0.2,
+      roughness: 0.3
     })
   );
-  platter.position.set(0, 0.055, 0);
+  platter.position.set(0, 0.085, 0);
   platter.name = 'vinylDisc';
   turntable.add(platter);
-  const spindle = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.01, 0.012, 0.022, 12),
-    new THREE.MeshStandardMaterial({ color: 0x888078, metalness: 0.55, roughness: 0.38 })
-  );
-  spindle.position.set(0, 0.072, 0);
+  const spindle = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.007, 0.03, 12), chromeMat);
+  spindle.position.set(0, 0.016, 0);
   platter.add(spindle);
   const label = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.042, 0.042, 0.016, 28),
-    new THREE.MeshStandardMaterial({ color: 0xc43c3c, roughness: 0.55, metalness: 0.02 })
+    new THREE.CylinderGeometry(0.052, 0.052, 0.012, 32),
+    new THREE.MeshStandardMaterial({ color: 0xc43c3c, roughness: 0.5, metalness: 0.02 })
   );
-  label.position.set(0, 0.009, 0);
+  label.position.set(0, 0.002, 0);
   platter.add(label);
-  const armPivot = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.02, 0.022, 0.028, 14),
-    new THREE.MeshStandardMaterial({ color: 0x5a544c, metalness: 0.4, roughness: 0.42 })
+  const labelRing = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.034, 0.034, 0.014, 28),
+    new THREE.MeshStandardMaterial({ color: 0xf0d9a8, roughness: 0.5 })
   );
-  armPivot.position.set(VINYL_ARM_PIVOT.x, 0.058, VINYL_ARM_PIVOT.z);
-  turntable.add(armPivot);
-  // 唱針臂（管＋唱頭＋唱針）掛在樞軸群組上，播放時繞樞軸 Y 軸轉到唱片上。
+  labelRing.position.set(0, 0.002, 0);
+  platter.add(labelRing);
+  const labelCore = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.02, 0.02, 0.016, 24),
+    new THREE.MeshStandardMaterial({ color: 0xc43c3c, roughness: 0.5 })
+  );
+  labelCore.position.set(0, 0.002, 0);
+  platter.add(labelCore);
+  // 唱臂：底座＋銀色臂管＋唱頭殼＋唱針＋配重，整組繞樞軸 Y 軸轉到唱片上。
+  const armBase = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.03, 0.03, 20), chromeMat);
+  armBase.position.set(VINYL_ARM_PIVOT.x, 0.081, VINYL_ARM_PIVOT.z);
+  turntable.add(armBase);
+  const armCap = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.012, 16), blackMat);
+  armCap.position.set(VINYL_ARM_PIVOT.x, 0.1, VINYL_ARM_PIVOT.z);
+  turntable.add(armCap);
   const vinylArm = new THREE.Group();
   vinylArm.name = 'vinylArm';
-  vinylArm.position.set(VINYL_ARM_PIVOT.x, 0, VINYL_ARM_PIVOT.z);
+  vinylArm.position.set(VINYL_ARM_PIVOT.x, 0.11, VINYL_ARM_PIVOT.z);
   turntable.add(vinylArm);
-  const armTube = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.008, 0.009, 0.18, 12),
-    new THREE.MeshStandardMaterial({ color: 0x6a6058, metalness: 0.35, roughness: 0.48 })
+  // 臂向量（相對樞軸）＝ 唱頭在 (0.05, 0.14)。
+  const tonearmYaw = Math.atan2(0.05, 0.14);
+  const tonearmLen = Math.hypot(0.05, 0.14);
+  const tonearmAxis = new THREE.Group();
+  tonearmAxis.rotation.y = tonearmYaw;
+  vinylArm.add(tonearmAxis);
+  const armTube = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, tonearmLen + 0.05, 12), chromeMat);
+  armTube.rotation.x = Math.PI / 2;
+  armTube.position.set(0, 0, tonearmLen / 2 - 0.025);
+  tonearmAxis.add(armTube);
+  const counterweight = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.04, 18), blackMat);
+  counterweight.rotation.x = Math.PI / 2;
+  counterweight.position.set(0, 0, -0.07);
+  tonearmAxis.add(counterweight);
+  const cwRing = new THREE.Mesh(new THREE.CylinderGeometry(0.0215, 0.0215, 0.006, 18), chromeMat);
+  cwRing.rotation.x = Math.PI / 2;
+  cwRing.position.set(0, 0, -0.056);
+  tonearmAxis.add(cwRing);
+  const headshell = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.014, 0.05), blackMat);
+  headshell.position.set(0, -0.006, tonearmLen + 0.012);
+  tonearmAxis.add(headshell);
+  const cartridge = new THREE.Mesh(
+    new THREE.BoxGeometry(0.02, 0.016, 0.024),
+    new THREE.MeshStandardMaterial({ color: 0xc8a050, metalness: 0.4, roughness: 0.5 })
   );
-  armTube.rotation.x = 0.32;
-  armTube.rotation.z = -0.52;
-  armTube.position.set(0.158 - VINYL_ARM_PIVOT.x, 0.088, -0.03 - VINYL_ARM_PIVOT.z);
-  vinylArm.add(armTube);
-  const headshell = box(0.032, 0.018, 0.042, 0x4a443c);
-  headshell.material = new THREE.MeshStandardMaterial({
-    color: 0x4a443c,
-    metalness: 0.25,
-    roughness: 0.5
-  });
-  headshell.position.set(0.2 - VINYL_ARM_PIVOT.x, 0.078, 0.05 - VINYL_ARM_PIVOT.z);
-  vinylArm.add(headshell);
-  const stylus = box(0.006, 0.016, 0.008, 0x2a2824);
-  stylus.material = new THREE.MeshStandardMaterial({
-    color: 0x2a2824,
-    metalness: 0.15,
-    roughness: 0.6
-  });
-  stylus.position.set(0.214 - VINYL_ARM_PIVOT.x, 0.068, 0.058 - VINYL_ARM_PIVOT.z);
-  vinylArm.add(stylus);
-  const knobMat = new THREE.MeshStandardMaterial({ color: 0x8a8078, metalness: 0.2, roughness: 0.52 });
-  for (const kx of [-0.14, 0.12]) {
-    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.01, 14), knobMat);
-    knob.position.set(kx, 0.044, 0.12);
+  cartridge.position.set(0, -0.018, tonearmLen + 0.022);
+  tonearmAxis.add(cartridge);
+  const stylus = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.012, 0.004), chromeMat);
+  stylus.position.set(0, -0.03, tonearmLen + 0.03);
+  tonearmAxis.add(stylus);
+  // 控制區：兩顆旋鈕、33/45 轉速撥桿、電源指示燈（播放時亮紅燈）。
+  const knobMat = new THREE.MeshStandardMaterial({ color: 0xd8dce2, metalness: 0.7, roughness: 0.3 });
+  for (const kx of [-0.14, -0.09]) {
+    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.014, 0.014, 16), knobMat);
+    knob.position.set(kx, 0.074, 0.19);
     turntable.add(knob);
+    const tick = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.002, 0.012), blackMat);
+    tick.position.set(kx, 0.082, 0.186);
+    turntable.add(tick);
   }
+  const slider = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.006, 0.014), blackMat);
+  slider.position.set(0.0, 0.07, 0.19);
+  turntable.add(slider);
+  const sliderKnob = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.01, 0.016), chromeMat);
+  sliderKnob.position.set(-0.012, 0.075, 0.19);
+  turntable.add(sliderKnob);
+  const ledMat = new THREE.MeshBasicMaterial({ color: 0x4a1414 });
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.008, 12, 10), ledMat);
+  led.position.set(0.23, 0.073, 0.19);
+  led.name = 'vinylPowerLed';
+  turntable.add(led);
+  turntable.userData.led = led;
+  // 半透明煙燻防塵蓋，鉸鏈在後緣，掀開立起。
+  const lid = new THREE.Group();
+  lid.name = 'vinylDustCover';
+  lid.position.set(0.04, 0.066, -0.16);
+  lid.rotation.x = -1.62;
+  const lidMat = new THREE.MeshStandardMaterial({
+    color: 0x3a4250,
+    metalness: 0.15,
+    roughness: 0.12,
+    transparent: true,
+    opacity: 0.34,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+  const lidTop = new THREE.Mesh(new THREE.BoxGeometry(0.47, 0.004, 0.32), lidMat);
+  lidTop.position.set(0, 0, 0.16);
+  lid.add(lidTop);
+  const lidFront = new THREE.Mesh(new THREE.BoxGeometry(0.47, 0.07, 0.004), lidMat);
+  lidFront.position.set(0, -0.035, 0.32);
+  lid.add(lidFront);
+  for (const sx of [-0.235, 0.235]) {
+    const lidSide = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.07, 0.32), lidMat);
+    lidSide.position.set(sx, -0.035, 0.16);
+    lid.add(lidSide);
+  }
+  for (const hx of [-0.17, 0.17]) {
+    const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.04, 10), chromeMat);
+    hinge.rotation.z = Math.PI / 2;
+    hinge.position.set(hx, 0, 0);
+    lid.add(hinge);
+  }
+  turntable.add(lid);
   // 點唱片機（含周圍一圈）切換背景音樂：加一個看不見的大 hit box，手機好點。
   turntable.userData.pickRole = 'vinyl';
   const vinylPick = new THREE.Mesh(
-    new THREE.BoxGeometry(0.5, 0.22, 0.42),
+    new THREE.BoxGeometry(0.62, 0.3, 0.5),
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
   );
-  vinylPick.position.set(0, 0.09, 0);
+  vinylPick.position.set(0.04, 0.12, 0.02);
   vinylPick.userData.pickRole = 'vinyl';
   vinylPick.name = 'vinylPick';
   turntable.add(vinylPick);
-  // 閒置時唱盤外圈有一圈會呼吸的暖光，提示「這個可以點」（播放中或減少動態時不閃）。
+  // 閒置時：唱盤外圈有一圈會呼吸的暖光，上方再飄一個 ♪ 小圖示，提示「這個可以點」。
   const vinylHint = new THREE.Mesh(
-    new THREE.RingGeometry(0.085, 0.115, 40),
+    new THREE.RingGeometry(0.19, 0.225, 48),
     new THREE.MeshBasicMaterial({
       color: 0xffc27a,
       transparent: true,
-      opacity: 0.25,
+      opacity: 0.3,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide
     })
   );
   vinylHint.rotation.x = -Math.PI / 2;
-  vinylHint.position.set(0, 0.065, 0);
+  vinylHint.position.set(0, 0.092, 0);
   vinylHint.name = 'vinylTapHint';
   turntable.add(vinylHint);
+  const noteHint = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: makeNoteHintTexture(),
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.9
+    })
+  );
+  noteHint.scale.set(0.2, 0.2, 1);
+  noteHint.position.set(0.04, 0.34, 0.0);
+  noteHint.name = 'vinylNoteHint';
+  turntable.add(noteHint);
+  vinylHint.userData.noteSprite = noteHint;
   root.add(turntable);
 
   // 窗邊櫃上的小檯燈已移除（燈太多，#911）。
@@ -908,9 +1095,23 @@ export function tickVinylSpin(platter, notes, playing, reducedMotion, elapsed, d
   }
   if (hint) {
     hint.visible = !playing;
+    const pulse = reducedMotion ? 0.5 : (Math.sin(elapsed * 2.4) + 1) / 2;
     if (!playing) {
-      hint.material.opacity = reducedMotion ? 0.4 : 0.22 + ((Math.sin(elapsed * 2.4) + 1) / 2) * 0.4;
+      hint.material.opacity = reducedMotion ? 0.5 : 0.28 + pulse * 0.45;
     }
+    const sprite = hint.userData && hint.userData.noteSprite;
+    if (sprite) {
+      sprite.visible = !playing;
+      if (!playing) {
+        sprite.material.opacity = 0.65 + pulse * 0.35;
+        sprite.position.y = 0.34 + (reducedMotion ? 0 : Math.sin(elapsed * 2.4) * 0.012);
+      }
+    }
+  }
+  const tt = platter && platter.parent;
+  const led = tt && tt.userData && tt.userData.led;
+  if (led) {
+    led.material.color.setHex(playing ? 0xff3a2a : 0x4a1414);
   }
   const showNotes = spin;
   if (notes) {

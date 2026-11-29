@@ -15,6 +15,7 @@ export function buildPointerInput(ctx) {
     clickables,
     dismissPanHint,
     ensurePosterTexture,
+    journalBoard,
     monitors,
     officeMusic,
     opts,
@@ -104,12 +105,16 @@ export function buildPointerInput(ctx) {
   /** 多重重疊時優先回傳掌機，避免窗台區被對話泡泡等較近 pick 搶走。 */
   function pickRoleFromHits(hits) {
     let fallback = null;
+    let vinylHit = false;
     for (let i = 0; i < hits.length; i++) {
       const role = pickRoleFromObject(hits[i].object);
       if (!role) continue;
       if (role === 'handheld') return 'handheld';
+      if (role === 'vinyl') vinylHit = true;
       if (!fallback) fallback = role;
     }
+    // 待命中的對話泡泡正好飄在唱片機前面：同時點到時，唱片機優先，泡泡不要擋住它。
+    if (vinylHit && fallback === 'secretary') return 'vinyl';
     return fallback;
   }
 
@@ -212,6 +217,7 @@ export function buildPointerInput(ctx) {
     if (target === 'secretary') playSecretaryWave();
     if (target === 'monitor') applyMonitorHighlight(true, performance.now() + 240);
     if (target === 'handheld') applyHandheldHighlight(true, performance.now() + 280);
+    if (target === 'journal' && journalBoard) journalBoard.tapUntil = performance.now() + 700;
     if (onActivate) onActivate(target);
   }
 
@@ -301,6 +307,7 @@ export function buildPointerInput(ctx) {
         applyMonitorHighlight(false);
         applyHandheldHighlight(false);
         applyLeftPosterHighlight(false);
+        if (journalBoard) journalBoard.hovered = false;
         setMonitorPanelHighlight(false);
       }
       return;
@@ -310,6 +317,7 @@ export function buildPointerInput(ctx) {
     const mon = hover === 'monitor';
     const hand = hover === 'handheld';
     const poster = hover === 'leftPoster';
+    if (journalBoard) journalBoard.hovered = hover === 'journal';
     applyMonitorHighlight(mon);
     applyHandheldHighlight(hand);
     applyLeftPosterHighlight(poster);
@@ -329,6 +337,7 @@ export function buildPointerInput(ctx) {
     canvas.style.cursor = '';
     applyMonitorHighlight(false);
     applyLeftPosterHighlight(false);
+    if (journalBoard) journalBoard.hovered = false;
     setMonitorPanelHighlight(monitorHighlightActive(performance.now()));
   }
 
