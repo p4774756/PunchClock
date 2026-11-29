@@ -92,6 +92,11 @@ test('2F 服裝鈕在 page 裡改走挑選面板，一樓仍用秘書換裝；�
   assert.match(girl, /setMeridianSwim/);
   assert.match(girl, /private-team-2f-swim\.js/);
   assert.match(girl, /MeshPhysicalMaterial|MeshStandardMaterial/);
+  // #1019：白皙底色靠 emissiveMap=皮膚貼圖，不能再用深褐色 emissive。
+  assert.match(girl, /emissiveMap:\s*swimTex/);
+  assert.match(girl, /emissive:\s*new THREE\.Color\(0xffffff\)/);
+  assert.doesNotMatch(girl, /0x4a2a1c/);
+  assert.match(girl, /emissiveIntensity = night \? \(coarse \? 0\.5/);
   const css = readFileSync(join(root, 'css/private-team.css'), 'utf8');
   assert.match(css, /\.pt-2f-swim-picker/);
   assert.match(css, /#c9a64a/);
