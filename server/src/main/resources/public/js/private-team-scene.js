@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
+import { loadSwimChoice, saveSwimChoice } from './private-team-2f-swim.js';
 import { DIVE_GEOM_DEFAULTS, diveIsUnderwater, diveSkipElapsedMs, secretaryDiveStateAt } from './private-team-scene-dive.js';
 import { stepSwimCamera } from './private-team-scene-swim.js';
 import { createDiveFx } from './private-team-scene-dive-fx.js';
@@ -1162,6 +1163,23 @@ export function mountPrivateTeamScene(canvas, opts) {
     /** 測試用：二樓物件（含載入後的 girl）。 */
     getFloor2() {
       return sceneState.floor2 || null;
+    },
+    setMeridianSwim(next) {
+      const choice = saveSwimChoice(win.localStorage, next);
+      const girl = sceneState.floor2 && sceneState.floor2.girl;
+      if (girl && typeof girl.setMeridianSwim === 'function') girl.setMeridianSwim(choice);
+      markSceneDirty();
+      return choice;
+    },
+    getMeridianSwim() {
+      const girl = sceneState.floor2 && sceneState.floor2.girl;
+      if (girl && typeof girl.getMeridianSwim === 'function') return girl.getMeridianSwim();
+      return loadSwimChoice(win.localStorage);
+    },
+    ensureMeridianGirl() {
+      return sceneState.floor2 && typeof sceneState.floor2.ensureGirl === 'function'
+        ? sceneState.floor2.ensureGirl()
+        : Promise.resolve(null);
     },
     setSceneInputEnabled(next) {
       sceneState.sceneInputEnabled = !!next;

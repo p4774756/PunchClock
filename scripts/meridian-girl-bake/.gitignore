@@ -11,3 +11,7 @@ preview.py
 tex/
 girl-points*.json
 __pycache__/
+body_skin.webp
+swim-masks/
+swim-preview/
+t09-swimsuit-backup.webp

@@ -35,6 +35,12 @@ import {
   SECRETARY_OUTFIT_STORAGE_KEY
 } from './private-team-secretary-outfit.js';
 import { isEditableKeyboardTarget, isSwimKeyCode, swimInputFromKeySet } from './private-team-scene-swim.js';
+import {
+  loadSwimChoice,
+  paintSwimPicker,
+  saveSwimChoice,
+  swimPickerHtml
+} from './private-team-2f-swim.js';
 
 export { SECRETARY_OUTFIT_STORAGE_KEY, parseSecretaryOutfitId, readSecretaryOutfitFromStorage, writeSecretaryOutfitToStorage };
 
@@ -413,6 +419,10 @@ export function mountPrivateTeamPage(opts) {
       '</div>' +
       '<p class="pt-hud-deploy-ver" data-pt-deploy-ver hidden aria-hidden="true"></p>';
     stage.appendChild(hud);
+  }
+  const brHud = hud.querySelector('.pt-hud-br');
+  if (brHud && !hud.querySelector('[data-pt-2f-swim-picker]')) {
+    brHud.insertAdjacentHTML('beforeend', swimPickerHtml(loadSwimChoice(win.localStorage)));
   }
   mountDeployVersion(hud, win, doc);
 
@@ -841,8 +851,13 @@ export function mountPrivateTeamPage(opts) {
       const nameEl = outfitBtn.querySelector('[data-pt-secretary-outfit-name]');
       if (nameEl) nameEl.textContent = curLabel;
       outfitBtn.setAttribute('data-outfit', cur);
-      outfitBtn.setAttribute('aria-label', '秘書服裝：' + curLabel + '，點一下換成' + nextLabel);
-      outfitBtn.setAttribute('title', '換成' + nextLabel);
+      const on2f = typeof scene.getFloor === 'function' && scene.getFloor() === 2;
+      if (!on2f) {
+        outfitBtn.setAttribute('aria-label', '秘書服裝：' + curLabel + '，點一下換成' + nextLabel);
+        outfitBtn.setAttribute('title', '換成' + nextLabel);
+        outfitBtn.removeAttribute('aria-haspopup');
+        outfitBtn.setAttribute('aria-expanded', 'false');
+      }
     }
   }
 
@@ -993,6 +1008,22 @@ export function mountPrivateTeamPage(opts) {
   }
 
   const outfitBtn = hud.querySelector('[data-pt-secretary-outfit-btn]');
+  const swimPicker = hud.querySelector('[data-pt-2f-swim-picker]');
+  function setSwimPickerOpen(on) {
+    if (!swimPicker) return;
+    swimPicker.hidden = !on;
+    if (outfitBtn) outfitBtn.setAttribute('aria-expanded', on ? 'true' : 'false');
+  }
+  function applyMeridianSwim(partial) {
+    const cur = typeof scene.getMeridianSwim === 'function'
+      ? scene.getMeridianSwim()
+      : loadSwimChoice(win.localStorage);
+    const next = Object.assign({}, cur, partial);
+    if (typeof scene.setMeridianSwim === 'function') scene.setMeridianSwim(next);
+    else saveSwimChoice(win.localStorage, next);
+    paintSwimPicker(swimPicker, next);
+    if (typeof scene.ensureMeridianGirl === 'function') scene.ensureMeridianGirl();
+  }
   if (outfitBtn) {
     syncSecretaryOutfitHud();
     const stopSceneDrag = (ev) => {
@@ -1000,13 +1031,35 @@ export function mountPrivateTeamPage(opts) {
     };
     outfitBtn.addEventListener('pointerdown', stopSceneDrag);
     outfitBtn.addEventListener('mousedown', stopSceneDrag);
-    /* 原生 button：Enter／空白鍵也會觸發 click，每按一次切到下一套。 */
+    /* 一樓：循環切換秘書服裝。二樓：打開經絡模特款式／顏色面板。 */
     outfitBtn.addEventListener('click', (ev) => {
       stopSceneDrag(ev);
       if (ev.preventDefault) ev.preventDefault();
+      const floor = typeof scene.getFloor === 'function' ? scene.getFloor() : 1;
+      if (floor === 2) {
+        const open = !!(swimPicker && swimPicker.hidden);
+        setSwimPickerOpen(open);
+        if (open && typeof scene.ensureMeridianGirl === 'function') scene.ensureMeridianGirl();
+        return;
+      }
+      setSwimPickerOpen(false);
       applySecretaryOutfitChoice(nextSecretaryOutfitId(secretaryOutfitId));
       const live = hud.querySelector('[data-pt-secretary-outfit-status]');
       if (live) live.textContent = '已換成' + secretaryOutfitLabel(secretaryOutfitId);
+    });
+  }
+  if (swimPicker) {
+    const stopPickerDrag = (ev) => {
+      if (ev.stopPropagation) ev.stopPropagation();
+    };
+    swimPicker.addEventListener('pointerdown', stopPickerDrag);
+    swimPicker.addEventListener('mousedown', stopPickerDrag);
+    swimPicker.addEventListener('click', (ev) => {
+      stopPickerDrag(ev);
+      const styleBtn = ev.target && ev.target.closest && ev.target.closest('[data-pt-2f-swim-style]');
+      const colorBtn = ev.target && ev.target.closest && ev.target.closest('[data-pt-2f-swim-color]');
+      if (styleBtn) applyMeridianSwim({ style: styleBtn.getAttribute('data-pt-2f-swim-style') });
+      if (colorBtn) applyMeridianSwim({ color: colorBtn.getAttribute('data-pt-2f-swim-color') });
     });
   }
 
@@ -1036,6 +1089,17 @@ export function mountPrivateTeamPage(opts) {
     if (pad && floor === 2) {
       pad.hidden = true;
       pad.setAttribute('aria-hidden', 'true');
+    }
+    const outfit = hud.querySelector('[data-pt-secretary-outfit-btn]');
+    if (floor === 2) {
+      if (outfit) {
+        outfit.setAttribute('aria-label', '經絡模特服裝');
+        outfit.setAttribute('title', '換泳裝');
+        outfit.setAttribute('aria-haspopup', 'dialog');
+      }
+    } else {
+      setSwimPickerOpen(false);
+      syncSecretaryOutfitHud();
     }
   }
   if (floorBtn) {

@@ -3260,3 +3260,110 @@ a.pt-tv-inwall-watch {
     max-height: min(46vh, 280px);
   }
 }
+
+/* 二樓經絡模特服裝挑選面板（夜間 HUD，風格比照 .pt-2f-mer）
+   不改 .pt-hud-br 的 position：它本身已是 absolute，再設 relative 會把右下 HUD 推離定位。 */
+.pt-2f-swim-picker {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 8;
+  width: min(280px, calc(100vw - 24px));
+  padding: 8px 8px 10px;
+  box-sizing: border-box;
+  border: 2px solid #c9a64a;
+  border-radius: 8px;
+  background: linear-gradient(
+    180deg,
+    rgba(30, 77, 140, 0.96),
+    rgba(22, 58, 112, 0.97) 55%,
+    rgba(16, 37, 72, 0.98)
+  );
+  box-shadow: var(--maple-shadow, 3px 4px 0 rgba(0, 0, 0, 0.31)),
+    inset 0 1px 0 rgba(243, 227, 166, 0.35);
+  pointer-events: auto;
+}
+.pt-2f-swim-picker[hidden] {
+  display: none !important;
+}
+.pt-2f-swim-heading {
+  margin: 0 2px 4px;
+  color: #f3e3a6;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.pt-2f-swim-heading + .pt-2f-swim-colors,
+.pt-2f-swim-styles + .pt-2f-swim-heading {
+  margin-top: 8px;
+}
+.pt-2f-swim-styles {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.pt-2f-swim-style {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 0.45rem;
+  border: 1px solid rgba(201, 166, 74, 0.45);
+  border-radius: 6px;
+  background: rgba(11, 26, 51, 0.55);
+  color: var(--maple-white, #f8fbff);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.pt-2f-swim-style-id {
+  flex: none;
+  width: 1.1em;
+  color: #f3e3a6;
+}
+.pt-2f-swim-style[aria-pressed='true'] {
+  background: linear-gradient(
+    180deg,
+    var(--maple-gold-hi, #f8dc6e),
+    var(--maple-gold, #ecc440) 42%,
+    #c9a64a
+  );
+  color: var(--maple-navy, #163a70);
+  border-color: #c9a64a;
+}
+.pt-2f-swim-style[aria-pressed='true'] .pt-2f-swim-style-id {
+  color: var(--maple-navy, #163a70);
+}
+.pt-2f-swim-style:focus-visible,
+.pt-2f-swim-swatch:focus-visible {
+  outline: 2px solid #ffe08a;
+  outline-offset: 1px;
+}
+.pt-2f-swim-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pt-2f-swim-swatch {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 2px solid rgba(243, 227, 166, 0.45);
+  border-radius: 50%;
+  background: var(--sw, #0e9e98);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  cursor: pointer;
+}
+.pt-2f-swim-swatch[aria-pressed='true'] {
+  border-color: #f8dc6e;
+  box-shadow: 0 0 0 2px rgba(201, 166, 74, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+@media (max-width: 520px) {
+  .pt-2f-swim-picker {
+    width: min(260px, calc(100vw - 16px));
+    right: -4px;
+  }
+}
