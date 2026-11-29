@@ -174,3 +174,31 @@ export {
   SECRETARY_YEAH_MS,
   SECRETARY_SPRITE_HEIGHT
 };
+
+/** 「待命中」泡泡掛在秘書頭上（OKI-233）：泡泡中心比貼圖頂端高這麼多（世界座標，未乘縮放前）。 */
+export const SECRETARY_BUBBLE_HEAD_GAP = 0.01;
+/** 泡泡往鏡頭方向挪一點，免得被沙發背或唱盤底座擋住。 */
+export const SECRETARY_BUBBLE_TOWARD_CAMERA = 0.14;
+
+/**
+ * 依秘書貼圖頭頂的世界座標與鏡頭位置，算出泡泡中心（OKI-233）。
+ * 回傳 {x, y, z}；y 不含上下漂浮量。
+ */
+export function secretaryBubbleAnchorFromHead(head, cam, worldScale = 1) {
+  const s = Number.isFinite(worldScale) && worldScale > 0 ? worldScale : 1;
+  let dx = cam.x - head.x;
+  let dz = cam.z - head.z;
+  const len = Math.hypot(dx, dz);
+  if (len > 1e-6) {
+    dx /= len;
+    dz /= len;
+  } else {
+    dx = 0;
+    dz = 0;
+  }
+  return {
+    x: head.x + dx * SECRETARY_BUBBLE_TOWARD_CAMERA,
+    y: head.y + SECRETARY_BUBBLE_HEAD_GAP + 0.15 * Math.min(1, s),
+    z: head.z + dz * SECRETARY_BUBBLE_TOWARD_CAMERA
+  };
+}

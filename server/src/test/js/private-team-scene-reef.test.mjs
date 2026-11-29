@@ -6,6 +6,10 @@ const THREE = await loadPublicModule('vendor/three.module.min.js');
 const {
   PRIVATE_TEAM_REEFS,
   PRIVATE_TEAM_REEF_FISH_MARGIN,
+  PRIVATE_TEAM_REEF_FISH_CLEAR_Y,
+  PRIVATE_TEAM_REEF_FISH_SIDE_MARGIN,
+  privateTeamReefAvoid,
+  privateTeamReefRadiusAtY,
   privateTeamReefTopY,
   privateTeamReefCreviceClumps,
   buildReefs
@@ -55,12 +59,12 @@ test('礁頂高度函數：礁中心最高、礁外為 null、連續', () => {
   assert.ok(edge == null || edge < -3.068 + 0.05, '礁邊緣接近沙面');
 });
 
-test('魚游過礁上方時一律高於礁頂＋間距，不穿進礁石', () => {
+test('魚從礁石旁邊繞過去：高度照原路線，不穿進礁石（OKI-233）', () => {
   const group = new THREE.Group();
   const fish = buildFish(group);
   const m = new THREE.Matrix4();
   const p = new THREE.Vector3();
-  let lifted = 0;
+  let skirted = 0;
   for (let t = 0; t < 400; t += 0.5) {
     updateFish(fish, t);
     for (let i = 0; i < fish.body.count; i++) {
@@ -68,13 +72,32 @@ test('魚游過礁上方時一律高於礁頂＋間距，不穿進礁石', () =>
       p.setFromMatrixPosition(m);
       const top = privateTeamReefTopY(p.x, p.z);
       if (top != null) {
-        assert.ok(p.y >= top + PRIVATE_TEAM_REEF_FISH_MARGIN - 1e-6, `t=${t} i=${i} y=${p.y} top=${top}`);
-        if (p.y < top + PRIVATE_TEAM_REEF_FISH_MARGIN + 0.02) lifted++;
+        assert.ok(p.y >= top + PRIVATE_TEAM_REEF_FISH_CLEAR_Y - 1e-6, `t=${t} i=${i} y=${p.y} top=${top}`);
       }
+      for (const rf of PRIVATE_TEAM_REEFS) {
+        const rad = privateTeamReefRadiusAtY(rf, p.y - PRIVATE_TEAM_REEF_FISH_CLEAR_Y);
+        if (rad <= 0) continue;
+        const d = Math.hypot(p.x - rf.x, p.z - rf.z);
+        if (d < rad + PRIVATE_TEAM_REEF_FISH_SIDE_MARGIN + 0.01) skirted++;
+      }
+      assert.ok(Math.abs(p.x) <= 1.6 + 1e-6 && Math.abs(p.z) <= 1.6 + 1e-6);
       assert.ok(p.y < -0.4 && p.y > -3.0);
     }
   }
-  assert.ok(lifted > 0, '確實有魚被抬高過（路徑真的跨過礁）');
+  assert.ok(skirted > 0, '確實有魚沿著礁邊繞過（路徑真的碰到礁）');
+});
+
+test('privateTeamReefAvoid：礁裡的點被推到礁邊，高度不變；礁頂之上不動', () => {
+  const rf = PRIVATE_TEAM_REEFS[1];
+  const p = new THREE.Vector3(rf.x + 0.05, -3.0, rf.z);
+  const hit = privateTeamReefAvoid(p);
+  assert.equal(hit, rf);
+  assert.equal(p.y, -3.0);
+  const d = Math.hypot(p.x - rf.x, p.z - rf.z);
+  assert.ok(d >= privateTeamReefRadiusAtY(rf, -3.0 - PRIVATE_TEAM_REEF_FISH_CLEAR_Y) + PRIVATE_TEAM_REEF_FISH_SIDE_MARGIN - 1e-6);
+  const high = new THREE.Vector3(rf.x, -1.0, rf.z);
+  assert.equal(privateTeamReefAvoid(high), null);
+  assert.equal(high.x, rf.x);
 });
 
 test('水草：有幾叢長在礁縫邊緣，而且不在礁頂範圍裡', () => {

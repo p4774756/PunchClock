@@ -1,6 +1,10 @@
 import * as THREE from './vendor/three.module.min.js';
 import { box, cyl, addRomanceCandle, lampGlowTexture, addMonitor, addJournalBoard, COL } from './private-team-scene-room.js';
 
+/** OKI-233：留言板側轉角度（弧度）與離後牆距離。 */
+export const JOURNAL_BOARD_YAW = 0.42;
+export const JOURNAL_BOARD_WALL_OFFSET = 0.27;
+
 /** 由 private-team-scene.js 拆出（OKI-232）：不改行為，只搬位置。 */
 export function buildDeskAndLamp(ctx) {
   const {
@@ -25,7 +29,15 @@ export function buildDeskAndLamp(ctx) {
 
   const monitorLook = new THREE.Vector3(0.02, 1.02, 0.72);
   const monitors = [addMonitor(root, monitorLook, -0.96, 0.94, 0.98, 0.02)];
-  const journalBoard = addJournalBoard(root, 0.92, 1.34, backZ + 0.17, new THREE.Vector3(1.5, 1.45, 3.4));
+  // OKI-233：留言板像左邊的電腦看板一樣側轉約 32 度，朝房間中央；左緣靠牆、右緣往前。
+  const journalBoardZ = backZ + JOURNAL_BOARD_WALL_OFFSET;
+  const journalBoard = addJournalBoard(
+    root,
+    0.92,
+    1.34,
+    journalBoardZ,
+    new THREE.Vector3(0.92 - Math.sin(JOURNAL_BOARD_YAW) * 3, 1.34, journalBoardZ + Math.cos(JOURNAL_BOARD_YAW) * 3)
+  );
 
   const lampGroup = new THREE.Group();
   lampGroup.position.set(0.78, TRAY_TOP_Y + 0.016, 0.36);

@@ -57,7 +57,8 @@ export function buildTub(ctx) {
     map: tileSideTex,
     color: 0xc0d8e4,
     transparent: true,
-    opacity: 0.32,
+    // OKI-233：浴缸外殼往下延伸進水族箱那段也更透明，不擋魚。
+    opacity: 0.16,
     depthWrite: false
   });
   const innerMat = new THREE.MeshLambertMaterial({ color: COL.tubInner });
