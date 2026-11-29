@@ -202,6 +202,7 @@ import { buildSecretary } from './private-team-scene-build-secretary.js';
 import { buildPointerInput } from './private-team-scene-build-input.js';
 import { buildTick } from './private-team-scene-build-tick.js';
 import { buildWindowPeriod } from './private-team-scene-build-window-period.js';
+import { buildOkiStaff } from './private-team-scene-oki-staff.js';
 
 export {
   SECRETARY_SPRITE_URL_TYPING,
@@ -706,6 +707,8 @@ export function mountPrivateTeamScene(canvas, opts) {
   bubble.userData.pickRole = 'secretary';
   root.add(bubble);
 
+  const okiStaff = buildOkiStaff(root);
+
   const clickables = [];
   const onDiveChange = typeof (opts && opts.onDiveChange) === 'function' ? opts.onDiveChange : null;
   const {
@@ -913,6 +916,7 @@ export function mountPrivateTeamScene(canvas, opts) {
     vinylDisc,
     vinylHint,
     journalBoard,
+    okiStaff,
     vinylNotes,
     vistaAirplane,
     waterMat,
@@ -944,6 +948,13 @@ export function mountPrivateTeamScene(canvas, opts) {
     projectPickRoleToClient,
     setBubbleText(text) {
       bubbleDrawer.draw(text);
+    },
+    /** OKI-225：Oki 親自開發時的輪班秘書（{active, staff:'f'|'g', note}）。 */
+    setOkiDirect(view) {
+      okiStaff.setState(view);
+    },
+    getOkiDirectState() {
+      return okiStaff.getState();
     },
     setReducedMotion(next) {
       sceneState.reducedMotion = !!next;

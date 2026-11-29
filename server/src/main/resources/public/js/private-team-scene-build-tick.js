@@ -57,6 +57,7 @@ export function buildTick(ctx) {
     vinylDisc,
     vinylHint,
     journalBoard,
+    okiStaff,
     vinylNotes,
     vistaAirplane,
     waterMat,
@@ -355,6 +356,7 @@ export function buildTick(ctx) {
     );
 
     tickJournalBoard(journalBoard, elapsed, sceneState.reducedMotion, now);
+    if (okiStaff) okiStaff.tick(camera.position, elapsed, sceneState.reducedMotion);
 
     bubble.lookAt(camera.position);
     lampHalo.lookAt(camera.position);
