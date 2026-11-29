@@ -176,6 +176,8 @@ public final class ServerApp {
                 sf.directory = "/public/assets";
                 sf.location = Location.CLASSPATH;
                 sf.mimeTypes.add("image/webp", "webp");
+                /* OKI-236：二樓經絡少女模型。 */
+                sf.mimeTypes.add("model/gltf-binary", "glb");
                 applyStaticCache(sf, "public, max-age=86400");
             });
             /* 辦公室背景音樂（點 3D 唱片機播放）：自製 lo-fi 循環，m4a(AAC) 約 370KB。 */

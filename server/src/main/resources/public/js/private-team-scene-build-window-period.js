@@ -112,6 +112,8 @@ export function buildWindowPeriod(ctx) {
     if (sceneState.galleryLighting && sceneState.galleryLighting.applyPeriod) {
       sceneState.galleryLighting.applyPeriod(lt);
     }
+    // OKI-236：二樓牆面、窗外天空、夜燈跟著時段。
+    if (sceneState.floor2) sceneState.floor2.applyPeriod(period);
     // OKI-233：落地燈往下灑的光跟時段走，晚上最明顯。
     const sofaLamp = root.getObjectByName('sofaFloorLamp');
     if (sofaLamp) {

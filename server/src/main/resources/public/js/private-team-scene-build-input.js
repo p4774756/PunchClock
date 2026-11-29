@@ -146,6 +146,10 @@ export function buildPointerInput(ctx) {
     if (!rect.width || !rect.height) return null;
     pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    if (sceneState.floor2) {
+      const role2 = sceneState.floor2.pick(clientX, clientY);
+      if (role2) return role2;
+    }
     camera.updateMatrixWorld(true);
     raycaster.setFromCamera(pointer, camera);
     const hits = raycaster.intersectObjects(clickables, true);
@@ -188,6 +192,11 @@ export function buildPointerInput(ctx) {
 
   function activatePickRole(target) {
     if (!target) return;
+    // OKI-236：二樓（樓梯、穴位、少女）交給 floor2 處理。
+    if (typeof target === 'string' && target.startsWith('2f:')) {
+      if (sceneState.floor2) sceneState.floor2.activate(target);
+      return;
+    }
     if (target === 'windowVista') {
       sceneState.windowPreviewMode = privateTeamWindowCyclePreviewMode(sceneState.windowPreviewMode);
       showWindowVistaToast(sceneState.windowPreviewMode);

@@ -203,6 +203,7 @@ import { buildPointerInput } from './private-team-scene-build-input.js';
 import { buildTick } from './private-team-scene-build-tick.js';
 import { buildWindowPeriod } from './private-team-scene-build-window-period.js';
 import { buildOkiStaff } from './private-team-scene-oki-staff.js';
+import { buildFloor2 } from './private-team-scene-2f.js';
 
 export {
   SECRETARY_SPRITE_URL_TYPING,
@@ -410,7 +411,9 @@ export function mountPrivateTeamScene(canvas, opts) {
       camPitchAxis.normalize();
     }
     camOrbitDir.applyAxisAngle(camPitchAxis, sceneState.pitchRadians);
-    camera.position.copy(camLook).add(camOrbitDir.multiplyScalar(sceneState.zoomFactor));
+    // OKI-236：二樓鏡頭拉近（floorZoomMul 由 floor2 平滑調整）。
+    const floorZoomMul = Number.isFinite(sceneState.floorZoomMul) ? sceneState.floorZoomMul : 1;
+    camera.position.copy(camLook).add(camOrbitDir.multiplyScalar(sceneState.zoomFactor * floorZoomMul));
     camera.lookAt(camLook);
     camera.updateMatrixWorld(true);
   }
@@ -789,6 +792,24 @@ export function mountPrivateTeamScene(canvas, opts) {
     windowSillHandheld
   });
 
+  // OKI-236：二樓（疊在一樓牆頂上方，一樓前左角旋轉梯）。少女模型第一次上樓才載入。
+  sceneState.currentFloor = 1;
+  sceneState.floor2 = buildFloor2({
+    root,
+    sceneState,
+    camLook,
+    camBase,
+    applyCameraView,
+    camera,
+    canvas,
+    clickables,
+    doc,
+    win,
+    opts
+  });
+  const onFloorChange = typeof (opts && opts.onFloorChange) === 'function' ? opts.onFloorChange : null;
+  if (onFloorChange) sceneState.floor2.onFloorChange(onFloorChange);
+
   canvas.addEventListener('pointerdown', handlePointerDown);
   canvas.addEventListener('pointermove', handlePointerMove);
   canvas.addEventListener('pointermove', handleHoverMove);
@@ -986,6 +1007,17 @@ export function mountPrivateTeamScene(canvas, opts) {
     },
     stopMusic() {
       officeMusic.stop();
+    },
+    /** OKI-236：1＝一樓辦公室，2＝二樓經絡少女。 */
+    setFloor(next) {
+      return sceneState.floor2 ? sceneState.floor2.setFloor(next) : 1;
+    },
+    getFloor() {
+      return sceneState.floor2 ? sceneState.floor2.getFloor() : 1;
+    },
+    /** 測試用：二樓物件（含載入後的 girl）。 */
+    getFloor2() {
+      return sceneState.floor2 || null;
     },
     setSceneInputEnabled(next) {
       sceneState.sceneInputEnabled = !!next;

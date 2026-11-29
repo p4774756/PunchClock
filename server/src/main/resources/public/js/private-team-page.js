@@ -245,6 +245,9 @@ function mountDeployVersion(hud, win, doc) {
   el.removeAttribute('aria-hidden');
 }
 
+/** OKI-236：上下樓圖示（階梯）。 */
+const FLOOR_SVG =
+  '<svg class="pt-hud-sq-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h5v-5h5v-5h5V5h3" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const DL_SVG =
   '<svg class="pt-hud-sq-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><path d="M8 12l4 4 4-4" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="5" y="18" width="14" height="2" fill="#fff"/></svg>';
 
@@ -353,6 +356,9 @@ export function mountPrivateTeamPage(opts) {
       okiStaffHudMarkup() +
       '</div>' +
       '<div class="pt-hud-actions" aria-label="功能按鈕">' +
+      // OKI-236：上二樓（經絡少女）／回一樓。
+      '<button type="button" class="pt-hud-download pt-hud-floor pt-hud-sq" data-pt-floor-btn aria-label="上二樓" title="二樓" aria-pressed="false">' + FLOOR_SVG +
+      '<span class="pt-hud-sq-label" data-pt-floor-label>二樓</span></button>' +
       '<button type="button" class="pt-hud-download pt-hud-sq" data-pt-open-download aria-label="下載 App" title="下載 App">' + DL_SVG +
       '<span class="pt-hud-sq-label">下載</span></button></div>' +
       // OKI-233：跳水、服裝移到右下角，兩顆分開放，在左下版本列上方的高度。
@@ -711,7 +717,8 @@ export function mountPrivateTeamPage(opts) {
           win,
           doc,
           onActivate: onSceneActivate,
-          onDiveChange: paintDiveBtn
+          onDiveChange: paintDiveBtn,
+          onFloorChange: paintFloorBtn
         });
         canvas.__privateTeamScene = scene;
         scene.setSecretaryOutfit(secretaryOutfitId);
@@ -849,6 +856,33 @@ export function mountPrivateTeamPage(opts) {
       closeStatusCard();
       closeAuthMenu();
       openDownload(downloadBtn);
+    });
+  }
+
+  const floorBtn = hud.querySelector('[data-pt-floor-btn]');
+  function paintFloorBtn(floor) {
+    if (!floorBtn) return;
+    const up = floor !== 2;
+    const label = floorBtn.querySelector('[data-pt-floor-label]');
+    if (label) label.textContent = up ? '二樓' : '一樓';
+    floorBtn.setAttribute('aria-pressed', up ? 'false' : 'true');
+    floorBtn.setAttribute('aria-label', up ? '上二樓' : '回一樓');
+    floorBtn.title = up ? '二樓' : '一樓';
+  }
+  if (floorBtn) {
+    const stopFloorDrag = (ev) => {
+      if (ev.stopPropagation) ev.stopPropagation();
+    };
+    floorBtn.addEventListener('pointerdown', stopFloorDrag);
+    floorBtn.addEventListener('mousedown', stopFloorDrag);
+    floorBtn.addEventListener('click', (ev) => {
+      stopFloorDrag(ev);
+      if (ev.preventDefault) ev.preventDefault();
+      closeStatusCard();
+      closeAuthMenu();
+      if (typeof scene.setFloor !== 'function') return;
+      const cur = typeof scene.getFloor === 'function' ? scene.getFloor() : 1;
+      paintFloorBtn(scene.setFloor(cur === 2 ? 1 : 2));
     });
   }
 
