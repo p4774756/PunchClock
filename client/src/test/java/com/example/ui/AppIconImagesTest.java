@@ -39,6 +39,29 @@ public class AppIconImagesTest {
                 ((java.awt.image.BufferedImage) swim).getRGB(64, 64));
     }
 
+    @Test
+    public void defaultIconHasTransparentMacGridMargin() {
+        java.awt.image.BufferedImage icon = readMaster("/app-icon.png");
+        assertNotNull(icon);
+        assertEquals(512, icon.getWidth());
+        assertEquals(512, icon.getHeight());
+        // macOS 824/1024 grid: corners and mid-edges stay transparent
+        // so the Dock icon matches neighboring app sizes.
+        assertEquals(0, alpha(icon, 0, 0));
+        assertEquals(0, alpha(icon, 511, 0));
+        assertEquals(0, alpha(icon, 0, 511));
+        assertEquals(0, alpha(icon, 511, 511));
+        assertEquals(0, alpha(icon, 256, 0));
+        assertEquals(0, alpha(icon, 0, 256));
+        assertEquals(0, alpha(icon, 511, 256));
+        assertEquals(0, alpha(icon, 256, 511));
+        org.junit.Assert.assertTrue(alpha(icon, 256, 256) > 200);
+    }
+
+    private static int alpha(java.awt.image.BufferedImage image, int x, int y) {
+        return (image.getRGB(x, y) >>> 24) & 0xff;
+    }
+
     private static java.awt.image.BufferedImage readMaster(String path) {
         try (java.io.InputStream in = AppIconImagesTest.class.getResourceAsStream(path)) {
             if (in == null) {
