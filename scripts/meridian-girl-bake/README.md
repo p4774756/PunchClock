@@ -1,9 +1,9 @@
-# 經絡模特離線烘焙（OKI-236／#968／#974／#977）
+# 經絡模特離線烘焙（OKI-236／#968／#974／#977／#982）
 
-二樓 `meridian-girl-v4.glb` 與 `private-team-2f-acupoints.js` 的產生器，只在本機跑，網站不會用到。
+二樓 `meridian-girl-v5.glb` 與 `private-team-2f-acupoints.js` 的產生器，只在本機跑，網站不會用到。
 
 1. 從 git 歷史取回 `c5e41f9^:atlas-src/tcm-3d/`（模型、`anime-points.json`、`teaching.ts`）放到 `../old/`。模型也可只放 `anime-assistant.glb`（不要提交這份來源檔）。
-2. `python3 bake.py && python3 write.py`：手臂放下、拿掉制服，把三角比基尼與丁字泳褲畫進皮膚貼圖，貼圖外部化（CSP 不允許 blob:）。輸出複製到 `server/src/main/resources/public/assets/private-team/2f/meridian-girl-v4.glb` 與 `meridian-girl-v4/`。
+2. `python3 bake.py && python3 write.py`：手臂放下、拿掉制服，把繞身一圈的平口抹胸與完整覆蓋的泳褲畫進皮膚貼圖，貼圖外部化（CSP 不允許 blob:）。輸出複製到 `server/src/main/resources/public/assets/private-team/2f/meridian-girl-v5.glb` 與 `meridian-girl-v5/`。
 3. 若只改服裝貼圖、沒動網格，不必重跑穴位投影。若有改比例或姿勢，再跑下面兩步。
 4. `python3 points.py`／`points2.py`／`genjs.py`：重投影穴位（本輪不需要）。
 

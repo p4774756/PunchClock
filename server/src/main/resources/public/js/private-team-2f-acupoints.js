@@ -551,6 +551,32 @@ export function acupointMeridian(id) {
  * 回傳 [pointIndexA, sideA, pointIndexB, sideB, meridianId]；正中線穴只有一側（side 0）。
  * meridianId 有給就只回傳那條經。
  */
+
+/**
+ * 兩穴之間沿路徑取樣折線，避免直線穿進身體。
+ * 講義任脈從天突（CV22）下一穴就是膻中（CV17），中間沒有璇璣／華蓋等穴；
+ * 若用直線連接會穿過上胸網格，正面看起來就像任脈斷了。督脈頭頂附近也有同樣的長距。
+ * a/b 是位置 [x,y,z]，na/nb 是法線。project(pos, nrm) 可選，把點投到皮膚外。
+ * 回傳 [[x,y,z], ...]，至少包含兩端。
+ */
+export function sampleMeridianPolyline(a, na, b, nb, project, spacing = 0.012) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+  const len = Math.hypot(dx, dy, dz);
+  const n = Math.max(1, Math.ceil(len / Math.max(spacing || 0.012, 1e-6)));
+  const out = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const p = [a[0] + dx * t, a[1] + dy * t, a[2] + dz * t];
+    const nx = na[0] + (nb[0] - na[0]) * t;
+    const ny = na[1] + (nb[1] - na[1]) * t;
+    const nz = na[2] + (nb[2] - na[2]) * t;
+    const L = Math.hypot(nx, ny, nz) || 1;
+    const nrm = [nx / L, ny / L, nz / L];
+    out.push(project ? project(p, nrm) : p);
+  }
+  return out;
+}
+
 export function acupointMeridianPairs(points, meridianId) {
   const idx = new Map(points.map((p, i) => [p.code, i]));
   const pairs = [];

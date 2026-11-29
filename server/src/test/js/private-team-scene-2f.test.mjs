@@ -3,7 +3,7 @@ import test from 'node:test';
 import { loadPublicModule } from './load-public-module.mjs';
 
 const acu = await loadPublicModule('private-team-2f-acupoints.js');
-const { ACUPOINT_DATA, ACUPOINT_DEFAULT_CODES, ACUPOINT_MERIDIANS, acupointsByCodes, acupointsByMeridian, acupointCardModel, acupointMeridianPairs } = acu;
+const { ACUPOINT_DATA, ACUPOINT_DEFAULT_CODES, ACUPOINT_MERIDIANS, acupointsByCodes, acupointsByMeridian, acupointCardModel, acupointMeridianPairs, sampleMeridianPolyline } = acu;
 
 test('OKI-236 二樓穴位：講義十二經絡＋任脈全收，代碼不重複', () => {
   const codes = ACUPOINT_DATA.map((p) => p.code);
@@ -49,6 +49,28 @@ test('經絡走向：paths 剛好包住該經所有穴，連線不跨經', () =>
       assert.equal(ACUPOINT_DATA[b].meridianId, m.id);
     }
   }
+});
+
+
+test('任脈天突到膻中會沿表面取樣，避免直線穿胸', () => {
+  const cv17 = ACUPOINT_DATA.find((p) => p.code === 'CV17').pts[0];
+  const cv22 = ACUPOINT_DATA.find((p) => p.code === 'CV22').pts[0];
+  const a = cv17.slice(0, 3);
+  const na = cv17.slice(3);
+  const b = cv22.slice(0, 3);
+  const nb = cv22.slice(3);
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  assert.ok(len > 0.12, '天突與膻中距離應明顯長於一般相鄰穴');
+  const poly = sampleMeridianPolyline(a, na, b, nb, null, 0.012);
+  assert.ok(poly.length >= 10, '長距要切成多段，現在是 ' + poly.length);
+  const near = (p, q) => p.every((v, i) => Math.abs(v - q[i]) < 1e-9);
+  assert.ok(near(poly[0], a), '起點應是膻中');
+  assert.ok(near(poly[poly.length - 1], b), '終點應是天突');
+  const short = sampleMeridianPolyline(a, na, a, na, null, 0.012);
+  assert.equal(short.length, 2);
+  const lifted = sampleMeridianPolyline(a, na, b, nb, (p, n) => [p[0] + n[0] * 0.01, p[1] + n[1] * 0.01, p[2] + n[2] * 0.01], 0.02);
+  assert.ok(lifted.length >= 7);
+  assert.notDeepEqual(lifted[0], a);
 });
 
 test('督脈（講義 15–26）與三焦經（125–132）都是講義資料', () => {
@@ -175,12 +197,13 @@ test('二樓隱藏跳水、回一樓再顯示；服裝不動', () => {
   assert.match(page, /data-pt-dive-btn/);
   assert.match(page, /data-pt-secretary-outfit-btn/);
   const girl = readFileSync(join(root, 'js/private-team-2f-girl.js'), 'utf8');
-  assert.match(girl, /meridian-girl-v4\.glb/);
+  assert.match(girl, /meridian-girl-v5\.glb/);
   assert.match(girl, /經絡模特/);
   assert.doesNotMatch(girl, /經絡少女/);
   assert.doesNotMatch(girl, /meridian-girl-v1\.glb/);
   assert.doesNotMatch(girl, /meridian-girl-v2\.glb/);
   assert.doesNotMatch(girl, /meridian-girl-v3\.glb/);
+  assert.doesNotMatch(girl, /meridian-girl-v4\.glb/);
   assert.match(girl, /setFilter/);
   assert.match(girl, /acuFilterHtml/);
   assert.match(girl, /querySelector\('\.pt-hud-tl'\)/);
