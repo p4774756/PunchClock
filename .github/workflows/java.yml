@@ -31,7 +31,9 @@ jobs:
         run: mvn -B -Djava.awt.headless=true test
 
       - name: Office layout node tests
-        run: node --test --test-timeout=60000 server/src/test/js/*.test.mjs
+        # 場景測試會載入 three.js；限制平行數避免跟立繪檢查搶 CPU。
+        # timeout 90s 只是保險，#971 已改掉巢狀 data URL 的載入瓶頸。
+        run: node --test --test-concurrency=2 --test-timeout=90000 server/src/test/js/*.test.mjs
 
       - name: Dev heartbeat selftest
         run: sh scripts/dev-heartbeat-selftest.sh
