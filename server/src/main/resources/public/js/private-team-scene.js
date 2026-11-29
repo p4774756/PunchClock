@@ -333,6 +333,7 @@ export function mountPrivateTeamScene(canvas, opts) {
   sceneState.windowPreviewMode = 'auto';
 
   const camLook = new THREE.Vector3(0, 0.92, -0.08);
+  const camLookHome = camLook.clone();
   const camBase = new THREE.Vector3(3.25, 3.5, 4.15);
   const camYawAxis = new THREE.Vector3(0, 1, 0);
   sceneState.zoomFactor = 1;
@@ -416,6 +417,15 @@ export function mountPrivateTeamScene(canvas, opts) {
     camera.position.copy(camLook).add(camOrbitDir.multiplyScalar(sceneState.zoomFactor * floorZoomMul));
     camera.lookAt(camLook);
     camera.updateMatrixWorld(true);
+    const e = camera.matrixWorld.elements;
+    let fx = -e[8];
+    let fz = -e[10];
+    const fh = Math.hypot(fx, fz) || 1;
+    sceneState.swimCamForward = { x: fx / fh, z: fz / fh };
+    sceneState.swimCamRight = { x: e[0], z: e[2] };
+    const rh = Math.hypot(sceneState.swimCamRight.x, sceneState.swimCamRight.z) || 1;
+    sceneState.swimCamRight.x /= rh;
+    sceneState.swimCamRight.z /= rh;
   }
   function applyZoom(factor, fromUser) {
     sceneState.zoomFactor = clampPrivateTeamZoom(factor);
@@ -423,6 +433,37 @@ export function mountPrivateTeamScene(canvas, opts) {
     applyCameraView();
   }
   applyCameraView();
+
+  function tickSwimCamera(dtMs) {
+    const floor = sceneState.floor2 && typeof sceneState.floor2.getFloor === 'function' ? sceneState.floor2.getFloor() : 1;
+    const pos = floor === 1 ? sceneState.swimCameraPos : null;
+    const dt = Number(dtMs) || 16;
+    const k = Math.min(1, (dt / 1000) * 2.4);
+    if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && Number.isFinite(pos.z)) {
+      sceneState.swimCamActive = true;
+      const tx = camLookHome.x + pos.x * 0.22;
+      const ty = Math.min(camLookHome.y, pos.y + 0.55);
+      const tz = camLookHome.z + pos.z * 0.22;
+      camLook.x += (tx - camLook.x) * k;
+      camLook.y += (ty - camLook.y) * k;
+      camLook.z += (tz - camLook.z) * k;
+      const wantPitch = pos.y < -1.2 ? -0.78 : -0.58;
+      sceneState.pitchRadians = clampPrivateTeamPitch(
+        sceneState.pitchRadians + (wantPitch - sceneState.pitchRadians) * k * 0.9
+      );
+      applyCameraView();
+    } else if (sceneState.swimCamActive) {
+      camLook.x += (camLookHome.x - camLook.x) * k;
+      camLook.y += (camLookHome.y - camLook.y) * k;
+      camLook.z += (camLookHome.z - camLook.z) * k;
+      if (Math.abs(camLook.x - camLookHome.x) < 0.01 && Math.abs(camLook.y - camLookHome.y) < 0.01 && Math.abs(camLook.z - camLookHome.z) < 0.01) {
+        camLook.copy(camLookHome);
+        sceneState.swimCamActive = false;
+      }
+      applyCameraView();
+    }
+  }
+  sceneState.tickSwimCamera = tickSwimCamera;
 
   sceneState.windowVistaPeriod = privateTeamWindowPeriodFromTaipeiDate(sceneNow());
   const lighting = privateTeamSceneLighting(sceneState.windowVistaPeriod);
@@ -727,6 +768,8 @@ export function mountPrivateTeamScene(canvas, opts) {
     playSecretaryDive,
     playSecretaryWave,
     playSecretaryYeah,
+    setSecretarySwimInput,
+    isSecretarySwimming,
     primeSecretaryStandbyIdleFramesIfNeeded,
     refreshPoseAnimMode,
     refreshSecretaryDisplay,
@@ -999,6 +1042,25 @@ export function mountPrivateTeamScene(canvas, opts) {
     },
     isSecretaryDiving() {
       return !!sceneState.divePlayback;
+    },
+    isSecretarySwimming() {
+      const dp = sceneState.divePlayback;
+      return !!(dp && (dp.mode === 'swim' || dp.phase === 'swim'));
+    },
+    getSecretaryDiveDebug() {
+      const dp = sceneState.divePlayback;
+      if (!dp) return null;
+      return { mode: dp.mode, phase: dp.phase, swimY: dp.geom && dp.geom.swimY, swimX: dp.geom && dp.geom.swimX, swimZ: dp.geom && dp.geom.swimZ };
+    },
+    setSecretarySwimInput(next) {
+      if (typeof setSecretarySwimInput === 'function') setSecretarySwimInput(next);
+    },
+    nudgeSecretarySwim(dtMs) {
+      if (!sceneState.divePlayback) return;
+      const dt = Number(dtMs);
+      const ms = Number.isFinite(dt) && dt > 0 ? Math.min(200, dt) : 16;
+      tickSecretaryDive(performance.now(), ms);
+      if (typeof sceneState.tickSwimCamera === 'function') sceneState.tickSwimCamera(ms);
     },
     noteTigerStatus,
     setMonitorHud,

@@ -175,6 +175,7 @@ export function buildTick(ctx) {
     }
 
     if (sceneState.divePlayback) tickSecretaryDive(now, frameDt);
+    if (typeof sceneState.tickSwimCamera === 'function') sceneState.tickSwimCamera(frameDt);
 
     // OKI-233：泡泡跟著秘書貼圖走，固定在頭頂上方（沙發、浴缸、跳舞都一樣）。
     let bubbleFloatBase = null;
