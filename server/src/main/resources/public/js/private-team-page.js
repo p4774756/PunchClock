@@ -4,11 +4,20 @@ import { wireGameBoyModal } from './private-team-pocket.js';
 import { wireOfficeTvPlayer } from './office-tv-player.js';
 import { OKI_STAFF_HUD_LABEL, okiDirectFromPublic, okiStaffById, okiStaffHudAriaLabel } from './private-team-oki-staff.js';
 import {
+  OKI_STATUS_TITLE,
+  OKI_SUMMON_MS,
+  fillOkiStatusCard,
+  okiPillView,
+  okiStatusView,
+  rememberOkiWork
+} from './private-team-oki-status.js';
+import {
   bubbleTextForStatus,
   completedTodayKeys,
   fetchOfficePublicWithRetry,
   fetchSecretaryDevQueue,
   fillStatusCard,
+  renderStageProgress,
   syncStatusBodyScroll,
   hasNewCompletedToday,
   secretarySpriteUrlForStatus,
@@ -295,15 +304,15 @@ function taskHudMarkup() {
   );
 }
 
-/** OKI-225：Oki 親自開發時，主秘書頭像下方多一張輪班秘書小卡（預設隱藏，啟用後才載頭像）。 */
+/** 左上角 Oki 小卡常駐：上工／休息都能點開她自己的工作狀態。 */
 function okiStaffHudMarkup() {
   return (
-    '<div class="pt-hud-oki-staff" data-pt-oki-staff hidden role="status" aria-live="polite">' +
+    '<button type="button" class="pt-hud-oki-staff is-idle" data-pt-oki-staff aria-live="polite">' +
     '<span class="pt-oki-staff-frame"><img data-pt-oki-staff-avatar alt="" aria-hidden="true" width="40" height="40" decoding="async"></span>' +
     '<span class="pt-oki-staff-text">' +
-    '<span class="pt-oki-staff-title">' + OKI_STAFF_HUD_LABEL + '</span>' +
+    '<span class="pt-oki-staff-title" data-pt-oki-staff-title>' + OKI_STAFF_HUD_LABEL + '</span>' +
     '<span class="pt-oki-staff-sub" data-pt-oki-staff-sub></span>' +
-    '</span></div>'
+    '</span></button>'
   );
 }
 
@@ -413,6 +422,30 @@ export function mountPrivateTeamPage(opts) {
   cardScroll = cardBackdrop.querySelector('[data-pt-status-scroll]');
   cardBody = cardBackdrop.querySelector('[data-pt-status-body]');
   closeBtn = cardBackdrop.querySelector('[data-pt-status-close]');
+
+  let okiCardBackdrop = stage.querySelector('[data-pt-oki-status-card]');
+  if (!okiCardBackdrop) {
+    okiCardBackdrop = doc.createElement('div');
+    okiCardBackdrop.className = 'pt-status-backdrop';
+    okiCardBackdrop.setAttribute('data-pt-oki-status-card', '');
+    okiCardBackdrop.hidden = true;
+    okiCardBackdrop.innerHTML =
+      '<div class="pt-status-card pt-oki-status-card maple-window" role="dialog" aria-modal="true" aria-labelledby="pt-oki-status-title" tabindex="-1">' +
+      '<button type="button" class="pt-status-close" data-pt-oki-status-close aria-label="關閉 Oki 工作狀態">×</button>' +
+      '<div class="pt-oki-status-heading">' +
+      '<img class="pt-oki-status-avatar" data-pt-oki-status-avatar alt="" width="56" height="56" />' +
+      '<h2 id="pt-oki-status-title" class="pt-status-title">' + OKI_STATUS_TITLE + '</h2>' +
+      '</div>' +
+      '<div class="pt-status-scroll" data-pt-oki-status-scroll>' +
+      '<div class="pt-status-body" data-pt-oki-status-body></div>' +
+      '</div>' +
+      '</div>';
+    stage.appendChild(okiCardBackdrop);
+  }
+  const okiCardDialog = okiCardBackdrop.querySelector('.pt-oki-status-card');
+  const okiCardBody = okiCardBackdrop.querySelector('[data-pt-oki-status-body]');
+  const okiCloseBtn = okiCardBackdrop.querySelector('[data-pt-oki-status-close]');
+  const okiAvatarEl = okiCardBackdrop.querySelector('[data-pt-oki-status-avatar]');
 
   function refreshStatusBodyScroll() {
     syncStatusBodyScroll(cardScroll, cardBody);
@@ -558,6 +591,84 @@ export function mountPrivateTeamPage(opts) {
     lastFocus = null;
   }
 
+  let okiCardOpen = false;
+  let okiLastFocus = null;
+  let okiWorkCache = { note: '', since: null, issue: 0, issueUrl: '' };
+  let okiSummoned = false;
+  let okiSummonTimer = null;
+
+  function paintOkiStatusCard() {
+    if (!okiCardBody) return;
+    const view = okiStatusView(okiDirectView, okiWorkCache, Date.now(), okiSummoned);
+    const staff = okiStaffById(view.staff);
+    if (okiAvatarEl && okiAvatarEl.getAttribute('src') !== staff.avatar) {
+      okiAvatarEl.setAttribute('src', staff.avatar);
+    }
+    fillOkiStatusCard(okiCardBody, view, {
+      fillPipeline: (mount, stage) => {
+        if (!mount || !stage) return;
+        mount.appendChild(renderStageProgress(doc, {
+          issue: view.issue,
+          title: view.note,
+          pr: view.pr,
+          stage
+        }));
+      },
+      onSummon: summonOkiFigure,
+      onDismiss: dismissOkiFigure
+    });
+  }
+
+  function closeOkiStatusCard() {
+    if (!okiCardOpen) return;
+    okiCardOpen = false;
+    okiCardBackdrop.hidden = true;
+    if (okiLastFocus && typeof okiLastFocus.focus === 'function') {
+      try {
+        okiLastFocus.focus({ preventScroll: true });
+      } catch (_e) { /* ignore */ }
+    }
+    okiLastFocus = null;
+  }
+
+  function openOkiStatusCard() {
+    closeStatusCard();
+    paintOkiStatusCard();
+    if (okiCardOpen) return;
+    okiLastFocus = doc.activeElement;
+    okiCardOpen = true;
+    okiCardBackdrop.hidden = false;
+    if (okiCloseBtn) okiCloseBtn.focus({ preventScroll: true });
+  }
+
+  function clearOkiSummonTimer() {
+    if (okiSummonTimer != null) {
+      const clear = win.clearTimeout || clearTimeout;
+      clear(okiSummonTimer);
+      okiSummonTimer = null;
+    }
+  }
+
+  function dismissOkiFigure() {
+    okiSummoned = false;
+    clearOkiSummonTimer();
+    if (scene && typeof scene.setOkiSummoned === 'function') scene.setOkiSummoned(false);
+    if (okiCardOpen) paintOkiStatusCard();
+  }
+
+  function summonOkiFigure() {
+    if (okiDirectView && okiDirectView.active) return;
+    okiSummoned = true;
+    clearOkiSummonTimer();
+    const start = win.setTimeout || setTimeout;
+    okiSummonTimer = unrefTimer(start(() => {
+      okiSummonTimer = null;
+      dismissOkiFigure();
+    }, OKI_SUMMON_MS));
+    if (scene && typeof scene.setOkiSummoned === 'function') scene.setOkiSummoned(true);
+    if (okiCardOpen) paintOkiStatusCard();
+  }
+
   function statusCardUiOpts() {
     return {
       canLinkGithub: sessionAuthed,
@@ -588,6 +699,7 @@ export function mountPrivateTeamPage(opts) {
   }
 
   function openStatusCard() {
+    closeOkiStatusCard();
     if (cardOpen) return;
     lastFocus = doc.activeElement;
     paintStatusCard();
@@ -597,6 +709,10 @@ export function mountPrivateTeamPage(opts) {
   }
 
   function onSceneActivate(target) {
+    if (target === 'okiStaff') {
+      openOkiStatusCard();
+      return;
+    }
     if (target === 'monitor') {
       if (!sessionAuthed) {
         showGuestMonitorHintToast(doc, win);
@@ -635,7 +751,7 @@ export function mountPrivateTeamPage(opts) {
 
   let scene = createScenePlaceholder();
   let sceneMounted = false;
-  let okiDirectView = { active: false, staff: 'f', note: '', since: null };
+  let okiDirectView = { active: false, staff: 'f', note: '', since: null, lastNote: '', lastSince: null, issue: 0, issueUrl: '', pr: 0, prUrl: '', stage: null };
 
   function syncSceneOverlay() {
     const sceneBlocked = tasksOpen || downloadOpen || journalOpen || pocketOpen || tvOpen;
@@ -1012,6 +1128,27 @@ export function mountPrivateTeamPage(opts) {
     cardDialog.addEventListener('click', (ev) => ev.stopPropagation());
   }
 
+  okiCardBackdrop.addEventListener('click', (ev) => {
+    if (ev.target === okiCardBackdrop) closeOkiStatusCard();
+  });
+  if (okiCardDialog) {
+    okiCardDialog.addEventListener('click', (ev) => ev.stopPropagation());
+  }
+  if (okiCloseBtn) {
+    okiCloseBtn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      closeOkiStatusCard();
+    });
+  }
+  const okiChipBtn = hud.querySelector('[data-pt-oki-staff]');
+  if (okiChipBtn) {
+    okiChipBtn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      openOkiStatusCard();
+    });
+  }
+
   function onKeyDown(ev) {
     const diving = typeof scene.isSecretaryDiving === 'function' && scene.isSecretaryDiving();
     if (diving && isSwimKeyCode(ev.code) && !isEditableKeyboardTarget(ev.target)) {
@@ -1039,6 +1176,11 @@ export function mountPrivateTeamPage(opts) {
       if (loginOpen) {
         ev.preventDefault();
         loginModal.close();
+        return;
+      }
+      if (okiCardOpen) {
+        ev.preventDefault();
+        closeOkiStatusCard();
         return;
       }
       if (cardOpen) {
@@ -1148,23 +1290,27 @@ export function mountPrivateTeamPage(opts) {
   }
 
   function applyOkiDirect(view) {
-    okiDirectView = view || { active: false, staff: 'f', note: '', since: null };
+    okiDirectView = view || { active: false, staff: 'f', note: '', since: null, lastNote: '', lastSince: null, issue: 0, issueUrl: '', pr: 0, prUrl: '', stage: null };
+    okiWorkCache = rememberOkiWork(okiWorkCache, okiDirectView);
+    if (okiDirectView.active && okiSummoned) {
+      dismissOkiFigure();
+    }
     if (scene && typeof scene.setOkiDirect === 'function') scene.setOkiDirect(okiDirectView);
     const chip = hud && hud.querySelector ? hud.querySelector('[data-pt-oki-staff]') : null;
     if (!chip) return;
-    if (!okiDirectView.active) {
-      chip.hidden = true;
-      chip.removeAttribute('aria-label');
-      return;
-    }
+    const pill = okiPillView(okiDirectView, okiWorkCache);
     const staff = okiStaffById(okiDirectView.staff);
     const img = chip.querySelector('[data-pt-oki-staff-avatar]');
     if (img && img.getAttribute('src') !== staff.avatar) img.setAttribute('src', staff.avatar);
+    const titleEl = chip.querySelector('[data-pt-oki-staff-title]');
+    if (titleEl) titleEl.textContent = pill.title;
     const sub = chip.querySelector('[data-pt-oki-staff-sub]');
-    if (sub) sub.textContent = staff.shiftLabel + ' ' + staff.name + (okiDirectView.note ? '・' + okiDirectView.note : '');
+    if (sub) sub.textContent = pill.sub;
     chip.setAttribute('data-staff', staff.id);
-    chip.setAttribute('aria-label', okiStaffHudAriaLabel(okiDirectView));
+    chip.setAttribute('aria-label', pill.ariaLabel);
+    chip.classList.toggle('is-idle', !pill.active);
     chip.hidden = false;
+    if (okiCardOpen) paintOkiStatusCard();
   }
 
   function refreshOfficePublic() {
@@ -1232,6 +1378,8 @@ export function mountPrivateTeamPage(opts) {
       loginModal.destroy();
       closeAuthMenu();
       closeStatusCard();
+      closeOkiStatusCard();
+      clearOkiSummonTimer();
       setTasksOpen(false);
       if (closeTasks) closeTasks();
       scene.destroy();

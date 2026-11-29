@@ -134,11 +134,9 @@ public class OfficePublicRoutesTest {
         assertEquals(2, tiger.getAsJsonArray("active").size());
         for (int i = 0; i < 2; i++) {
             JsonObject item = tiger.getAsJsonArray("active").get(i).getAsJsonObject();
-            assertEquals("Oki 親自做", item.get("owner").getAsString());
+            assertFalse("秘書面板不應出現 Oki 負責人", item.has("owner"));
             assertFalse(item.has("chain"));
-            assertTrue(item.has("ownerStaff"));
-            String staff = item.get("ownerStaff").getAsString();
-            assertTrue("f".equals(staff) || "g".equals(staff));
+            assertFalse(item.has("ownerStaff"));
             assertFalse(item.has("9474"));
         }
     }
@@ -986,12 +984,20 @@ public class OfficePublicRoutesTest {
         assertTrue(on.get("active").getAsBoolean());
         assertEquals("修 #934", on.get("note").getAsString());
         assertEquals(Instant.ofEpochMilli(9_000_000L).toString(), on.get("since").getAsString());
+        assertEquals(934, on.get("issue").getAsInt());
+        if (on.has("issueUrl")) {
+            assertTrue(on.get("issueUrl").getAsString().contains("/issues/934"));
+        }
         for (String key : on.keySet()) {
             assertTrue("unexpected okiDirect key: " + key,
-                    Set.of("active", "staff", "since", "note").contains(key));
+                    Set.of("active", "staff", "since", "note", "lastNote", "lastSince",
+                            "issue", "issueUrl", "pr", "prUrl", "stage", "minutes").contains(key));
         }
         store.okiDirect().stop();
-        assertFalse(fetchPublic().getAsJsonObject("okiDirect").get("active").getAsBoolean());
+        JsonObject afterStop = fetchPublic().getAsJsonObject("okiDirect");
+        assertFalse(afterStop.get("active").getAsBoolean());
+        assertEquals("修 #934", afterStop.get("lastNote").getAsString());
+        assertEquals(934, afterStop.get("issue").getAsInt());
     }
 
     @Test
@@ -1007,14 +1013,32 @@ public class OfficePublicRoutesTest {
         JsonObject item = fetchPublic().getAsJsonObject("characters").getAsJsonObject("tiger")
                 .getAsJsonArray("active").get(0).getAsJsonObject();
         assertEquals(977, item.get("issue").getAsInt());
-        assertEquals("Oki 親自做", item.get("owner").getAsString());
+        assertFalse("秘書面板不應出現 Oki 負責人", item.has("owner"));
         assertFalse(item.has("chain"));
-        String staff = item.get("ownerStaff").getAsString();
-        assertTrue("f".equals(staff) || "g".equals(staff));
+        assertFalse(item.has("ownerStaff"));
         String raw = item.toString();
         assertFalse(raw.contains("9474"));
         assertFalse(raw.contains("9475"));
         assertFalse(raw.contains("9476"));
         assertFalse(raw.contains("9477"));
+    }
+
+    @Test
+    public void okiDirectIssueIsOmittedFromSecretaryActive() throws Exception {
+        List<DevStatusModels.IssueRow> issues = new ArrayList<>();
+        issues.add(new DevStatusModels.IssueRow(984, "Oki 特助面板",
+                true, 1L, 2L, null, Collections.emptyList(), null));
+        DevStatusModels.Snapshot snap = new DevStatusModels.Snapshot(issues, Collections.emptyList(),
+                new HashSet<>(List.of(984)));
+        status = new DevStatusService(repo -> snap);
+        startApp();
+        store.okiDirect().beat("#984 Oki 特助面板、泡泡與叫出來");
+
+        JsonObject body = fetchPublic();
+        JsonObject tiger = body.getAsJsonObject("characters").getAsJsonObject("tiger");
+        assertEquals(0, tiger.getAsJsonArray("active").size());
+        JsonObject oki = body.getAsJsonObject("okiDirect");
+        assertTrue(oki.get("active").getAsBoolean());
+        assertEquals(984, oki.get("issue").getAsInt());
     }
 }

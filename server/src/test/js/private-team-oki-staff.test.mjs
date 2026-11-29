@@ -47,7 +47,7 @@ test('輪班：台北 08:00–19:59 白班 F，其餘夜班 G', () => {
 
 test('okiDirect 解析：沒有欄位或格式錯誤一律隱藏', () => {
   const day = Date.parse('2026-11-29T02:00:00Z');
-  assert.deepEqual(okiDirectFromPublic(null, day), { active: false, staff: 'f', note: '', since: null });
+  assert.deepEqual(okiDirectFromPublic(null, day), { active: false, staff: 'f', note: '', since: null, lastNote: '', lastSince: null, issue: 0, issueUrl: '', pr: 0, prUrl: '', stage: null });
   assert.deepEqual(okiDirectFromPublic({ success: true }, day).active, false);
   assert.equal(okiDirectFromPublic({ okiDirect: { active: 'true' } }, day).active, false);
   assert.equal(okiDirectFromPublic({ okiDirect: { active: 1 } }, day).active, false);
@@ -58,9 +58,13 @@ test('okiDirect 解析：沒有欄位或格式錯誤一律隱藏', () => {
 test('okiDirect 解析：伺服器給的輪班優先，備註只在啟用時保留', () => {
   const day = Date.parse('2026-11-29T02:00:00Z');
   const on = okiDirectFromPublic({ okiDirect: { active: true, staff: 'g', note: ' 修 #935 ', since: '2026-11-29T01:00:00Z' } }, day);
-  assert.deepEqual(on, { active: true, staff: 'g', note: '修 #935', since: '2026-11-29T01:00:00Z' });
+  assert.deepEqual(on, { active: true, staff: 'g', note: '修 #935', since: '2026-11-29T01:00:00Z', lastNote: '', lastSince: null, issue: 0, issueUrl: '', pr: 0, prUrl: '', stage: null });
   const off = okiDirectFromPublic({ okiDirect: { active: false, staff: 'f', note: 'x' } }, day);
   assert.equal(off.note, '');
+  const remembered = okiDirectFromPublic({ okiDirect: { active: false, lastNote: '修 #935', lastSince: '2026-11-29T01:00:00Z', issue: 935 } }, day);
+  assert.equal(remembered.lastNote, '修 #935');
+  assert.equal(remembered.issue, 935);
+  assert.equal(remembered.note, '');
   assert.equal(okiDirectFromPublic({ okiDirect: { active: true, staff: 'zz' } }, day).staff, 'f');
   const longNote = '#960 二樓穴位改下拉選單，可照經絡或講義 12 區看；二樓隱藏跳水';
   assert.ok(longNote.length > 24);
@@ -73,17 +77,21 @@ test('okiDirect 解析：伺服器給的輪班優先，備註只在啟用時保�
 
 test('泡泡與 HUD 文字', () => {
   assert.equal(okiStaffBubbleText({ active: false }), '');
+  assert.equal(okiStaffBubbleText({ active: false, summoned: true }), '休息中，有事叫我');
   assert.equal(okiStaffBubbleText({ active: true, note: '' }), OKI_STAFF_DEFAULT_BUBBLE);
   assert.equal(okiStaffBubbleText({ active: true, note: 'OKI-225' }), 'OKI-225');
   assert.match(okiStaffHudAriaLabel({ active: true, staff: 'f', note: '' }), /白班秘書 F/);
   assert.match(okiStaffHudAriaLabel({ active: true, staff: 'g', note: '修燈' }), /夜班秘書 G：修燈/);
-  assert.equal(okiStaffHudAriaLabel({ active: false }), '');
+  assert.match(okiStaffHudAriaLabel({ active: false }), /休息中/);
   assert.equal(okiStaffById('x').id, 'f');
   const longNote = '#960 二樓穴位改下拉選單，可照經絡或講義 12 區看';
   assert.equal(okiStaffBubbleText({ active: true, note: longNote }), longNote);
   const canvas = okiStaffBubbleCanvasText({ active: true, note: longNote });
-  assert.ok(canvas.endsWith('…'));
-  assert.equal(Array.from(canvas).length, OKI_STAFF_BUBBLE_MAX);
+  assert.ok(Array.from(canvas).length <= OKI_STAFF_BUBBLE_MAX);
+  const tooLong = '字'.repeat(OKI_STAFF_BUBBLE_MAX + 8);
+  const clipped = okiStaffBubbleCanvasText({ active: true, note: tooLong });
+  assert.ok(clipped.endsWith('…'));
+  assert.equal(Array.from(clipped).length, OKI_STAFF_BUBBLE_MAX);
   assert.equal(okiStaffBubbleCanvasText({ active: true, note: 'OKI-225' }), 'OKI-225');
 });
 
@@ -130,23 +138,33 @@ test('F 立繪裁切處藏在桌面下方；G 全身站在桌旁', () => {
 test('場景：預設隱藏、只靠 setOkiDirect 開關，tick 有呼叫', () => {
   const src = readPrivateTeamSceneBundle();
   assert.match(src, /group\.visible = false;/);
-  assert.match(src, /group\.visible = active;/);
+  assert.match(src, /group\.visible = active \|\| summoned;/);
   assert.match(src, /const okiStaff = buildOkiStaff\(root\)/);
-  assert.match(src, /setOkiDirect\(view\) \{\s*okiStaff\.setState\(view\);/);
+  assert.match(src, /setOkiSummoned\(on\)/);
+  assert.match(src, /summoned: active \? false/);
   assert.match(src, /okiStaff\.tick\(camera\.position, elapsed, sceneState\.reducedMotion\)/);
 });
 
-test('HUD：輪班秘書小卡預設 hidden，讀 /api/office/public 的 okiDirect 後才顯示', () => {
+test('HUD：Oki 小卡常駐，休息時變灰，點得開自己的工作狀態', () => {
   const js = readFileSync(join(publicRoot, 'js/private-team-page.js'), 'utf8');
-  assert.match(js, /class="pt-hud-oki-staff" data-pt-oki-staff hidden/);
+  assert.match(js, /<button type="button" class="pt-hud-oki-staff is-idle" data-pt-oki-staff/);
+  assert.doesNotMatch(js, /data-pt-oki-staff hidden/);
   assert.match(js, /applyOkiDirect\(okiDirectFromPublic\(body, Date\.now\(\)\)\)/);
   assert.match(js, /scene\.setOkiDirect\(okiDirectView\)/);
+  assert.match(js, /openOkiStatusCard/);
+  assert.match(js, /summonOkiFigure/);
+  assert.match(js, /target === 'okiStaff'/);
+  const status = readFileSync(join(publicRoot, 'js/private-team-oki-status.js'), 'utf8');
+  assert.match(status, /叫 Oki 出來/);
+  assert.match(status, /讓她休息/);
   assert.match(js, /setOkiDirect: noop/);
   const css = readFileSync(join(publicRoot, 'css/private-team.css'), 'utf8');
-  assert.match(css, /\.pt-hud-oki-staff\[hidden\] \{\s*display: none;/);
+  assert.match(css, /\.pt-hud-oki-staff[\s\S]*pointer-events:\s*auto/);
+  assert.match(css, /\.pt-hud-oki-staff\.is-idle/);
   assert.match(css, /\.pt-oki-staff-text[\s\S]*max-width:\s*min\(18rem, calc\(100vw - 7\.25rem\)\)/);
   assert.match(css, /\.pt-oki-staff-sub[\s\S]*-webkit-line-clamp:\s*2/);
   const scene = readFileSync(join(publicRoot, 'js/private-team-scene-oki-staff.js'), 'utf8');
   assert.match(scene, /okiStaffBubbleCanvasText/);
+  assert.match(scene, /pickRole = 'okiStaff'/);
   assert.doesNotMatch(scene, /okiStaffBubbleText\(/);
 });

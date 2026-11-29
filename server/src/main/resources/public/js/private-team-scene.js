@@ -131,6 +131,9 @@ import {
   addRomanceCandle,
   addBathPillow,
   makeBubbleDrawer,
+  applySpeechBubbleLayout,
+  SECRETARY_BUBBLE_GEOM_W,
+  SECRETARY_BUBBLE_GEOM_H,
   lampGlowTexture,
   softShadowTexture,
   spriteAspectFromTexture,
@@ -793,6 +796,7 @@ export function mountPrivateTeamScene(canvas, opts) {
   });
 
   clickables.push(windowSillHandheld.group, bubble, leftPosterGroup, journalBoard.group, vinylTurntable);
+  clickables.push(okiStaff.group);
   clickables.push(posterTubeGroup);
   for (let wi = 0; wi < windowVistaClickables.length; wi++) {
     clickables.push(windowVistaClickables[wi]);
@@ -1017,14 +1021,28 @@ export function mountPrivateTeamScene(canvas, opts) {
     },
     projectPickRoleToClient,
     setBubbleText(text) {
-      bubbleDrawer.draw(text);
+      const layout = bubbleDrawer.draw(text);
+      applySpeechBubbleLayout(bubble, layout, SECRETARY_BUBBLE_GEOM_W, SECRETARY_BUBBLE_GEOM_H);
     },
     /** OKI-225：Oki 親自開發時的輪班秘書（{active, staff:'f'|'g', note}）。 */
     setOkiDirect(view) {
-      okiStaff.setState(view);
+      const prev = okiStaff.getState();
+      const active = !!(view && view.active);
+      okiStaff.setState({
+        ...(view || {}),
+        summoned: active ? false : !!(prev && prev.summoned)
+      });
     },
     getOkiDirectState() {
       return okiStaff.getState();
+    },
+    setOkiSummoned(on) {
+      const prev = okiStaff.getState();
+      if (prev && prev.active) {
+        okiStaff.setState({ ...prev, summoned: false });
+        return;
+      }
+      okiStaff.setState({ ...(prev || {}), summoned: !!on });
     },
     setReducedMotion(next) {
       sceneState.reducedMotion = !!next;

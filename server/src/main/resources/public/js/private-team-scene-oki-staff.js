@@ -1,6 +1,9 @@
 import * as THREE from './vendor/three.module.min.js';
-import { makeBubbleDrawer, softShadowTexture, spriteAspectFromTexture } from './private-team-scene-room.js';
-import { okiStaffById, okiStaffBubbleCanvasText } from './private-team-oki-staff.js';
+import { applySpeechBubbleLayout, makeBubbleDrawer, softShadowTexture, spriteAspectFromTexture } from './private-team-scene-room.js';
+import { OKI_SUMMON_BUBBLE, okiStaffById, okiStaffBubbleCanvasText } from './private-team-oki-staff.js';
+
+export const OKI_STAFF_BUBBLE_GEOM_W = 0.86;
+export const OKI_STAFF_BUBBLE_GEOM_H = 0.3;
 
 /**
  * OKI-225：輪班秘書的站立式工作桌在左後方（海報牆與窗之間的空地），
@@ -130,6 +133,7 @@ function buildDesk() {
 export function buildOkiStaff(root) {
   const group = new THREE.Group();
   group.name = 'okiStaff';
+  group.userData.pickRole = 'okiStaff';
   group.position.set(OKI_STAFF_DESK_POSITION.x, 0, OKI_STAFF_DESK_POSITION.z);
   group.visible = false;
   root.add(group);
@@ -153,16 +157,17 @@ export function buildOkiStaff(root) {
 
   const bubbleDrawer = makeBubbleDrawer();
   const bubble = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.86, 0.3),
+    new THREE.PlaneGeometry(OKI_STAFF_BUBBLE_GEOM_W, OKI_STAFF_BUBBLE_GEOM_H),
     new THREE.MeshBasicMaterial({ map: bubbleDrawer.tex, transparent: true, depthWrite: false })
   );
   bubble.name = 'okiStaffBubble';
+  bubble.userData.pickRole = 'okiStaff';
   bubble.renderOrder = 3;
   group.add(bubble);
 
   const loader = new THREE.TextureLoader();
   const textures = {};
-  let state = { active: false, staff: 'f', note: '' };
+  let state = { active: false, staff: 'f', note: '', summoned: false };
   let loadSeq = 0;
   let bubbleText = '';
 
@@ -215,20 +220,26 @@ export function buildOkiStaff(root) {
     );
   }
 
+  function applyBubble(text) {
+    const layout = bubbleDrawer.draw(text);
+    applySpeechBubbleLayout(bubble, layout, OKI_STAFF_BUBBLE_GEOM_W, OKI_STAFF_BUBBLE_GEOM_H);
+  }
+
   function setState(next) {
     const active = !!(next && next.active);
+    const summoned = !active && !!(next && next.summoned);
     const staff = next && next.staff === 'g' ? 'g' : 'f';
     const note = next && typeof next.note === 'string' ? next.note : '';
     const staffChanged = staff !== state.staff || !sprite || (sprite && sprite.userData.staff !== staff);
-    state = { active, staff, note };
-    group.visible = active;
-    if (!active) return;
+    state = { active, staff, note, summoned };
+    group.visible = active || summoned;
+    if (!group.visible) return;
     placeFor(staff);
     if (staffChanged) ensureSprite(staff);
-    const text = okiStaffBubbleCanvasText(state);
+    const text = active ? okiStaffBubbleCanvasText(state) : OKI_SUMMON_BUBBLE;
     if (text !== bubbleText) {
       bubbleText = text;
-      bubbleDrawer.draw(text);
+      applyBubble(text);
     }
   }
 
