@@ -225,3 +225,67 @@ test('控制列貼底時會依自身高度留出空隙，避免超出視窗', ()
   assert.equal(bar.style.top, (800 - 52 - 8) + 'px');
   wall.destroy();
 });
+
+test('對齊迴圈有幀率上限，不必每一顯示幀都重算', async () => {
+  const { wireOfficeTvInWall: wire, OFFICE_TV_INWALL_ALIGN_FPS } = await loadPublicModule('office-tv-inwall.js');
+  assert.equal(OFFICE_TV_INWALL_ALIGN_FPS, 15);
+  const { doc, frame } = makeDoc();
+  const times = [];
+  const win = {
+    innerWidth: 1280,
+    innerHeight: 800,
+    addEventListener() {},
+    removeEventListener() {},
+    requestAnimationFrame(fn) {
+      times.push(fn);
+      return times.length;
+    },
+    cancelAnimationFrame() { times.length = 0; }
+  };
+  let quadCalls = 0;
+  const wall = wire({
+    doc,
+    win,
+    clips: OFFICE_TV_CLIPS,
+    getQuad() {
+      quadCalls += 1;
+      return { visible: true, tl: { x: 0, y: 0 }, tr: { x: 16, y: 0 }, br: { x: 16, y: 9 }, bl: { x: 0, y: 9 } };
+    }
+  });
+  wall.open();
+  const afterOpen = quadCalls;
+  assert.ok(afterOpen >= 1);
+  assert.ok(times.length >= 1);
+  const fn = times[times.length - 1];
+  times.length = 0;
+  fn(16);
+  const afterFirst = quadCalls;
+  times[times.length - 1](20);
+  assert.equal(quadCalls, afterFirst, '間隔太短時不該再對齊');
+  times[times.length - 1](16 + 1000 / 15 + 1);
+  assert.ok(quadCalls > afterFirst, '到了 15fps 間隔就該再對齊');
+  wall.destroy();
+  assert.equal(frame.children.length, 0);
+});
+
+test('分頁隱藏時卸載墙上 iframe，回到前景再掛回去', () => {
+  const { doc, frame, listeners } = makeDoc();
+  doc.hidden = false;
+  doc.visibilityState = 'visible';
+  const wall = wireOfficeTvInWall({
+    doc,
+    win: { innerWidth: 1280, innerHeight: 800, addEventListener() {}, removeEventListener() {} },
+    clips: OFFICE_TV_CLIPS
+  });
+  wall.open();
+  assert.equal(frame.children.length, 1);
+  doc.hidden = true;
+  doc.visibilityState = 'hidden';
+  for (const fn of listeners.visibilitychange || []) fn();
+  assert.equal(frame.children.length, 0, '隱藏時要卸掉 iframe');
+  doc.hidden = false;
+  doc.visibilityState = 'visible';
+  for (const fn of listeners.visibilitychange || []) fn();
+  assert.equal(frame.children.length, 1, '回到前景要再掛上');
+  wall.destroy();
+});
