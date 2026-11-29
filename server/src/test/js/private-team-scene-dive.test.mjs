@@ -7,6 +7,7 @@ import { loadPublicModule } from './load-public-module.mjs';
 
 const {
   DIVE_GEOM_DEFAULTS,
+  DIVE_SPRITE_URLS,
   diveIsUnderwater,
   diveSkipElapsedMs,
   diveTimeline,
@@ -23,9 +24,9 @@ function phaseAt(ms, g = geom) {
 
 test('時間軸依序：走到板緣、跳、沉、浮、上岸、走回', () => {
   const names = diveTimeline(true, false).map((s) => s.name);
-  assert.deepEqual(names, ['walk', 'prep', 'jump', 'sink', 'float', 'rise', 'hop', 'walkBack']);
+  assert.deepEqual(names, ['standup', 'walk', 'prep', 'jump', 'sink', 'float', 'rise', 'hop', 'walkBack']);
   assert.deepEqual(diveTimeline(false, false).map((s) => s.name), ['prep', 'jump', 'sink', 'float', 'rise', 'hop']);
-  assert.equal(phaseAt(0), 'walk');
+  assert.equal(phaseAt(0), 'standup');
   assert.equal(phaseAt(diveTotalMs(true, false) + 1), 'done');
   assert.equal(secretaryDiveStateAt(diveTotalMs(true, false) + 1, geom).done, true);
 });
@@ -51,7 +52,7 @@ test('跳躍是拋物線：中點最高、落點在水面', () => {
   assert.ok(mid.feetY > early.feetY);
   assert.ok(mid.feetY > geom.floorY + 0.4);
   assert.ok(Math.abs(end.feetY - geom.waterY) < 0.05);
-  assert.equal(mid.sprite, 'yeah');
+  assert.equal(mid.sprite, 'plunge');
 });
 
 test('下沉後完全沒入水中，氣泡條件成立；浮起時頭在水面上', () => {
@@ -99,4 +100,39 @@ test('場景接上跳水：按鈕、API、不用 emoji、不動 onBeforeCompile 
   assert.match(scene, /refreshSecretaryDisplay\(\) \{\s*if \(sceneState\.dancePlayback \|\| sceneState\.divePlayback\) return;/);
   assert.doesNotMatch(scene + fx, /onBeforeCompile\s*=\s*null/);
   assert.doesNotMatch(page + scene + fx, /[\u{1F300}-\u{1FAFF}]/u);
+});
+
+test('OKI-234 跳水分鏡：起身 → 抱毛巾走 → 預備 → 垂直入水 → 水下游；毛巾放池邊、走回時撿起', () => {
+  const tl = diveTimeline(true, false);
+  const at = (name, frac) => {
+    let t = 0;
+    for (const seg of tl) {
+      if (seg.name === name) return secretaryDiveStateAt(t + seg.ms * frac, geom);
+      t += seg.ms;
+    }
+    throw new Error(name);
+  };
+  assert.equal(at('standup', 0.5).sprite, 'standup');
+  assert.equal(at('walk', 0.5).sprite, 'walkTowel');
+  assert.equal(at('walk', 0.5).towel, false);
+  assert.equal(at('prep', 0.5).sprite, 'ready');
+  assert.equal(at('prep', 0.5).towel, true);
+  assert.equal(at('jump', 0.5).sprite, 'plunge');
+  assert.equal(at('sink', 0.2).sprite, 'plunge');
+  assert.equal(at('float', 0.5).sprite, 'idle');
+  assert.equal(at('float', 0.5).towel, true);
+  const back = at('walkBack', 0.5);
+  assert.equal(back.sprite, 'walkTowel');
+  assert.equal(back.flipX, true);
+  assert.equal(back.towel, false);
+  // 從浴缸直接跳（不是沙發）：沒有毛巾
+  const g2 = Object.assign({}, geom, { fromLounge: false });
+  assert.equal(secretaryDiveStateAt(100, g2).towel, false);
+  for (const k of ['standup', 'walkTowel', 'ready', 'plunge']) {
+    const url = DIVE_SPRITE_URLS[k];
+    assert.match(url, /^\/assets\/private-team\/secretary-dive-[a-z-]+\.webp$/);
+    const buf = readFileSync(join(publicRoot, url.replace(/^\//, '')));
+    assert.equal(buf.toString('ascii', 0, 4), 'RIFF');
+    assert.equal(buf.toString('ascii', 8, 12), 'WEBP');
+  }
 });
