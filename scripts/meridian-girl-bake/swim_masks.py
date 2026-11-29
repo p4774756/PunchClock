@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bake a skin-only body albedo and 5 swimsuit style masks (R=cloth, G=trim, B=shade).
+"""Bake a skin-only body albedo and swimsuit style masks (R=cloth, G=edge, B=shade).
 
 Uses the same rest-pose UV rasterizer as bake.py. Does not change the mesh
 or re-project acupoints. Intermediate files stay in this folder (gitignored).
@@ -257,7 +257,145 @@ def style_E(x, y, z):
     return cloth, hem
 
 
-STYLES = [('A', style_A), ('B', style_B), ('C', style_C), ('D', style_D), ('E', style_E)]
+def triangle_top(x, y, z):
+    """Triangle bikini cups with full chest coverage, slightly narrower toward the top."""
+    ax = np.abs(x)
+    y0, y1 = 1.138, 1.255
+    t = np.clip((y - y0) / (y1 - y0), 0, 1)
+    hw = 0.132 - 0.026 * t
+    cups = (y >= y0) & (y <= y1) & (ax <= hw)
+    return cups | halter_straps(x, y, z), y0, y1, hw
+
+
+def side_ties(x, y, z):
+    """Hip side-tie bows; stay at the sides, not a thong."""
+    ax = np.abs(x)
+    bow = (y >= 0.918) & (y <= 0.995) & (ax >= 0.110) & (ax <= 0.158)
+    string = (y >= 0.900) & (y <= 1.018) & (ax >= 0.118) & (ax <= 0.136)
+    return bow | string
+
+
+def ruffle_along_y(x, y, y_center, half=0.020, amp=0.010, freq=22.0):
+    # 低頻圓弧荷葉，避免鋸齒。
+    wave = amp * np.sin(x * freq * np.pi)
+    return np.abs(y - (y_center + wave)) <= (half + 0.35 * np.abs(wave))
+
+
+def x_back_straps(x, y, z):
+    """X straps on the back only, from shoulders down to the waist."""
+    ax = np.abs(x)
+    y0, y1 = 1.028, 1.348
+    in_y = (y >= y0) & (y <= y1) & (z > 0.0) & (ax <= 0.118)
+    t = np.clip((y - y0) / (y1 - y0), 0, 1)
+    half = 0.016
+    s1 = np.abs(x - (-0.100 + 0.200 * t)) <= half
+    s2 = np.abs(x - (0.100 - 0.200 * t)) <= half
+    return in_y & (s1 | s2)
+
+
+def center_knot(x, y, z):
+    """Small gathered knot at the front centre of the bandeau."""
+    return (z <= 0.02) & (np.abs(x) <= 0.030) & (y >= 1.180) & (y <= 1.232)
+
+
+def mini_skirt(x, y, z):
+    """Very short skirt over the hips; curved hem so it doesn't look like shorts."""
+    ax = np.abs(x)
+    y1 = 1.018
+    # 中間稍短、兩側較長，看起來像裙襬而不是平口褲。
+    y0 = 0.862 - 0.028 * np.clip(ax / 0.14, 0, 1)
+    t = np.clip((y1 - y) / np.maximum(0.08, y1 - y0), 0, 1)
+    hw = 0.130 + 0.036 * t
+    return (y >= y0) & (y <= y1) & (ax <= hw)
+
+
+def style_F(x, y, z):
+    top, y0t, y1t, hwt = triangle_top(x, y, z)
+    bot, y0b, y1b, hwb = brief(x, y, z)
+    ties = side_ties(x, y, z)
+    cloth = top | bot | ties
+    ax = np.abs(x)
+    top_hem = top & ((y < y0t + 0.012) | ((y > y1t - 0.012) & (y <= y1t + 0.004)))
+    strap_edge = top & (y > 1.348)
+    leg_edge = bot & (ax > hwb - 0.012) & (y < y1b - 0.016)
+    waist_edge = bot & (y > y1b - 0.012)
+    tie_edge = ties & (ax > 0.148)
+    hem = top_hem | strap_edge | leg_edge | waist_edge | tie_edge
+    return cloth, hem
+
+
+def style_G(x, y, z):
+    top, y0t, y1t, hwt = bandeau(x, y, z)
+    bot, y0b, y1b, hwb = brief(x, y, z)
+    ax = np.abs(x)
+    top_ruffle = (ax <= np.maximum(hwt, 0.12) + 0.010) & ruffle_along_y(x, y, y0t - 0.004)
+    waist_ruffle = (ax <= 0.132) & ruffle_along_y(x, y, y1b + 0.004, freq=20.0)
+    leg_wave = 0.012 * (0.6 + 0.4 * np.sin(y * 22 * np.pi))
+    leg_ruffle = (y >= y0b) & (y <= y1b - 0.01) & (ax >= hwb - 0.004) & (ax <= hwb + 0.020 + leg_wave)
+    neck_ruffle = (z <= 0.02) & (ax <= 0.124) & ruffle_along_y(x, y, y1t + 0.002, freq=20.0)
+    cloth = top | bot | top_ruffle | waist_ruffle | leg_ruffle | neck_ruffle
+    hem = top_ruffle | waist_ruffle | leg_ruffle | neck_ruffle
+    return cloth, hem
+
+
+def style_H(x, y, z):
+    top, y0t, y1t, hwt = bandeau(x, y, z)
+    knot = center_knot(x, y, z)
+    straps = x_back_straps(x, y, z)
+    bot, y0b, y1b, hwb = brief(x, y, z)
+    cloth = top | knot | straps | bot
+    ax = np.abs(x)
+    top_hem = top & ((y < y0t + 0.012) | ((y > y1t - 0.012) & (y <= y1t + 0.004)))
+    knot_edge = knot & (ax > 0.024) & ((y < 1.186) | (y > 1.226))
+    strap_edge = straps & ((y > 1.335) | (y < 1.040) | (ax > 0.100))
+    leg_edge = bot & (ax > hwb - 0.012) & (y < y1b - 0.016)
+    waist_edge = bot & (y > y1b - 0.012)
+    hem = top_hem | knot_edge | strap_edge | leg_edge | waist_edge
+    return cloth, hem
+
+
+def style_I(x, y, z):
+    """High-leg one-piece with a low open scoop back; seat stays fully covered."""
+    top, y0t, y1t, hwt = bandeau(x, y, z)
+    bot, y0b, y1b, hwb = brief(
+        x, y, z, y0=0.872, y1=1.024, front_k=1.35, back_k=0.88,
+        front_w=0.114, back_w=0.132, crotch=0.042
+    )
+    ax = np.abs(x)
+    mid = (y > 1.024) & (y < 1.138) & (ax <= 0.128)
+    cloth = top | bot | mid | tank_straps(x, y, z)
+    # 單一 scoop：從臀部上緣一路開到上背，中間不要留橫帶，督脈要露出。
+    open_y = (y >= 1.022) & (y <= 1.308)
+    t = np.clip((y - 1.022) / (1.308 - 1.022), 0, 1)
+    hole_hw = np.where(t < 0.78, 0.102, 0.102 - 0.050 * np.clip((t - 0.78) / 0.22, 0, 1))
+    hole = (z > 0.01) & open_y & (ax <= hole_hw)
+    cloth = cloth & ~hole
+    neck = cloth & (z <= 0.01) & (y > 1.243) & (y < 1.262) & (ax <= 0.12)
+    back_rim = cloth & (z > 0.01) & open_y & (ax >= hole_hw - 0.012) & (ax <= hole_hw + 0.016)
+    lower_rim = cloth & (z > 0.01) & (y > 1.010) & (y < 1.036) & (ax < 0.11)
+    upper_rim = cloth & (z > 0.01) & (y > 1.292) & (y < 1.320) & (ax < 0.09)
+    leg_edge = bot & (ax > hwb - 0.012) & (y < y1b - 0.016)
+    hem = neck | back_rim | lower_rim | upper_rim | leg_edge
+    return cloth, hem
+
+
+def style_J(x, y, z):
+    top, y0t, y1t, hwt = bandeau(x, y, z)
+    bot, y0b, y1b, hwb = brief(x, y, z)
+    skirt = mini_skirt(x, y, z)
+    cloth = top | bot | skirt
+    ax = np.abs(x)
+    top_edge = top & ((y > y1t - 0.012) | (y < y0t + 0.012))
+    skirt_hem = skirt & (y < (0.880 - 0.020 * np.clip(ax / 0.14, 0, 1)))
+    waist_edge = (bot | skirt) & (y > 1.006)
+    hem = top_edge | skirt_hem | waist_edge
+    return cloth, hem
+
+
+STYLES = [
+    ('A', style_A), ('B', style_B), ('C', style_C), ('D', style_D), ('E', style_E),
+    ('F', style_F), ('G', style_G), ('H', style_H), ('I', style_I), ('J', style_J),
+]
 
 
 def dilate_mask(rgba, n=3):
@@ -414,7 +552,10 @@ os.makedirs('swim-preview', exist_ok=True)
 union = np.zeros((H, Wd), dtype=bool)
 masks = {}
 TEAL = (8, 158, 152)
+ONLY = set(filter(None, os.environ.get('SWIM_ONLY', '').upper().split(',')))
 for key, fn in STYLES:
+    if ONLY and key not in ONLY:
+        continue
     print('raster', key, '...')
     m = raster_style(fn)
     masks[key] = m
@@ -445,7 +586,7 @@ else:
 
 skin_im = fill_skin(base_im, union)
 Image.fromarray(skin_im.clip(0, 255).astype(np.uint8)).save('body_skin.webp', quality=92)
-print('wrote body_skin.webp and 5 masks')
+print('wrote body_skin.webp and %d masks' % len(STYLES))
 
 # also a default A+teal preview of composited body (for write.py default, we keep skin-only)
 print('done')
