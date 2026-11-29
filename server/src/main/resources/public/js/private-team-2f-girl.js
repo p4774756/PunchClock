@@ -1,6 +1,17 @@
 import * as THREE from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
-import { ACUPOINT_DEFAULT_CODES, ACUPOINT_MERIDIANS, acupointsByCodes, acupointCardModel, acupointMeridianPairs, acupointMeridian } from './private-team-2f-acupoints.js';
+import { ACUPOINT_DEFAULT_CODES, acupointsByCodes, acupointMeridianPairs, acupointMeridian } from './private-team-2f-acupoints.js';
+import {
+  ACUPOINT_REGIONS,
+  acuFilterHtml,
+  acupointCardModelWithRegion,
+  regionCodes,
+  regionDefaultFacingBack,
+  regionInfoText,
+  regionOrder
+} from './private-team-2f-regions.js';
+
+export { acuFilterHtml, meridianBarHtml } from './private-team-2f-regions.js';
 
 /**
  * OKI-236：二樓經絡少女（VRoid 官方範例角色 CC0，離線烘焙成練習裝靜態網格）＋穴位光點與說明卡。
@@ -22,23 +33,10 @@ export function acupointCardHtml(model, index, total) {
     '<p class="pt-2f-card-sub">' + esc(model.sub) + (model.group ? '<span class="pt-2f-card-group">' + esc(model.group) + '</span>' : '') + '</p>' +
     (model.loc ? '<p class="pt-2f-card-row"><b>位置</b>' + esc(model.loc) + '</p>' : '') +
     (model.fx ? '<p class="pt-2f-card-row"><b>功效</b>' + esc(model.fx) + '</p>' : '') +
+    (model.region ? '<p class="pt-2f-card-row"><b>區域</b>' + esc(model.region) + '</p>' : '') +
     '<div class="pt-2f-card-nav"><button type="button" data-pt-2f-prev>上一穴</button>' +
     '<span class="pt-2f-card-count">' + (index + 1) + '／' + total + '</span>' +
     '<button type="button" data-pt-2f-next>下一穴</button></div>'
-  );
-}
-
-/** 經絡選單 HTML：「全部」＋十二經絡與任督二脈。 */
-export function meridianBarHtml(currentId) {
-  const btn = (id, label, color) =>
-    '<button type="button" class="pt-2f-mer-chip" data-pt-2f-mer="' + id + '"' +
-    (color ? ' style="--mer:' + color + '"' : '') +
-    ' aria-pressed="' + ((currentId || '') === id ? 'true' : 'false') + '">' + label + '</button>';
-  return (
-    '<div class="pt-2f-mer-list" role="group" aria-label="選經絡">' +
-    btn('', '全部', '') +
-    ACUPOINT_MERIDIANS.map((m) => btn(m.id, m.short, m.color)).join('') +
-    '</div><p class="pt-2f-mer-info" data-pt-2f-mer-info></p>'
   );
 }
 
@@ -254,19 +252,47 @@ export async function mountMeridianGirl(ctx) {
     else if (t.closest('[data-pt-2f-next]')) step(1);
   });
 
-  // ---- 經絡選單
+  // ---- 經絡／區域下拉選單
   const bar = doc.createElement('div');
   bar.className = 'pt-2f-mer';
-  bar.innerHTML = meridianBarHtml('');
-  if (stage) stage.appendChild(bar);
+  bar.innerHTML = acuFilterHtml('meridian', '');
+  // 掛在左上 HUD 欄裡，排在登入與「Oki 親自上工中」小卡下面，避免蓋住狀態列。
+  const hudTl = stage && stage.querySelector ? stage.querySelector('.pt-hud-tl') : null;
+  if (hudTl) hudTl.appendChild(bar);
+  else if (stage) stage.appendChild(bar);
   bar.addEventListener('pointerdown', stop);
   bar.addEventListener('click', (ev) => {
     ev.stopPropagation();
-    const t = ev.target && ev.target.closest ? ev.target.closest('[data-pt-2f-mer]') : null;
-    if (t) setMeridian(t.getAttribute('data-pt-2f-mer') || null);
+    const t = ev.target && ev.target.closest ? ev.target : null;
+    if (!t || !t.closest) return;
+    const modeBtn = t.closest('[data-pt-2f-mode]');
+    if (modeBtn) {
+      const next = modeBtn.getAttribute('data-pt-2f-mode') === 'region' ? 'region' : 'meridian';
+      setFilter(next, next === 'region' ? (region || ACUPOINT_REGIONS[0].id) : meridian);
+      return;
+    }
+    if (t.closest('[data-pt-2f-drop]')) {
+      const menu = bar.querySelector('[data-pt-2f-menu]');
+      openMenu(!!(menu && menu.hasAttribute('hidden')));
+      return;
+    }
+    const opt = t.closest('[data-pt-2f-opt]');
+    if (opt) setFilter(mode, opt.getAttribute('data-pt-2f-opt') || null);
   });
+  const onDocPointer = (ev) => {
+    if (!bar.contains(ev.target)) openMenu(false);
+  };
+  const onDocKey = (ev) => {
+    if (ev.key === 'Escape') openMenu(false);
+  };
+  if (doc.addEventListener) {
+    doc.addEventListener('pointerdown', onDocPointer);
+    doc.addEventListener('keydown', onDocKey);
+  }
 
+  let mode = 'meridian'; // 'meridian' | 'region'
   let meridian = null; // null = 全部
+  let region = null;
   let order = points.map((_, i) => i);
   let selected = -1; // inst index
   let active = true;
@@ -310,7 +336,61 @@ export async function mountMeridianGirl(ctx) {
   }
 
   function instVisible(ii) {
-    return !meridian || points[inst[ii].pi].meridianId === meridian;
+    const p = points[inst[ii].pi];
+    if (mode === 'region') return regionSet.has(p.code);
+    return !meridian || p.meridianId === meridian;
+  }
+
+  function openMenu(on) {
+    const btn = bar.querySelector('[data-pt-2f-drop]');
+    const menu = bar.querySelector('[data-pt-2f-menu]');
+    if (!btn || !menu) return;
+    if (on) menu.removeAttribute('hidden');
+    else menu.setAttribute('hidden', '');
+    btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+  }
+
+  let regionSet = new Set();
+
+  function filterBoost() {
+    return !!(meridian || mode === 'region');
+  }
+
+  function frameCurrent() {
+    if (typeof ctx.frameAcupoints !== 'function') return;
+    if (mode !== 'region' || !order.length) {
+      ctx.frameAcupoints(null);
+      return;
+    }
+    let minY = Infinity;
+    let maxY = -Infinity;
+    let sum = 0;
+    let n = 0;
+    for (const pi of order) {
+      for (const v of points[pi].pts) {
+        minY = Math.min(minY, v[1]);
+        maxY = Math.max(maxY, v[1]);
+        sum += v[1];
+        n++;
+      }
+    }
+    if (!n) {
+      ctx.frameAcupoints(null);
+      return;
+    }
+    ctx.frameAcupoints({ midY: sum / n, span: maxY - minY });
+  }
+
+  function paintFilter() {
+    const selected = mode === 'region' ? (region || ACUPOINT_REGIONS[0].id) : (meridian || '');
+    bar.innerHTML = acuFilterHtml(mode, selected);
+    const info = bar.querySelector('[data-pt-2f-mer-info]');
+    if (!info) return;
+    if (mode === 'region') info.textContent = regionInfoText(region);
+    else {
+      const m = meridian ? acupointMeridian(meridian) : null;
+      info.textContent = m ? m.name + '・' + m.direction + '・' + order.length + ' 穴' : '';
+    }
   }
 
   function rebuildDots() {
@@ -324,10 +404,22 @@ export async function mountMeridianGirl(ctx) {
     dotGeo.computeBoundingSphere();
   }
 
-  function setMeridian(id) {
-    const m = id ? acupointMeridian(id) : null;
-    meridian = m ? m.id : null;
-    order = m ? meridianOrder(points, m.id) : points.map((_, i) => i);
+  function setFilter(nextMode, nextId) {
+    mode = nextMode === 'region' ? 'region' : 'meridian';
+    let m = null;
+    if (mode === 'region') {
+      const r = ACUPOINT_REGIONS.find((x) => x.id === nextId) || ACUPOINT_REGIONS[0];
+      region = r.id;
+      regionSet = new Set(regionCodes(r));
+      meridian = null;
+      order = regionOrder(points, r.id);
+    } else {
+      region = null;
+      regionSet = new Set();
+      m = nextId ? acupointMeridian(nextId) : null;
+      meridian = m ? m.id : null;
+      order = m ? meridianOrder(points, m.id) : points.map((_, i) => i);
+    }
     closeCard();
     rebuildDots();
     lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePositions(meridian), 3));
@@ -336,23 +428,29 @@ export async function mountMeridianGirl(ctx) {
     tubes.geometry.dispose();
     tubes.geometry = m ? tubeGeometry(m.id) : new THREE.BufferGeometry();
     tubeMat.color.set(m ? m.color : 0xffcf6a);
-    tubes.visible = !!m && active;
-    lines.visible = !m && active;
+    const showPath = mode === 'meridian' && !!m && active;
+    tubes.visible = showPath;
+    lines.visible = mode === 'meridian' && !m && active;
     dotMat.color.set(0xffffff);
     if (m) dotMat.color.set(m.color).lerp(new THREE.Color(0xffffff), 0.2);
     applyLineLook();
-    dotMat.size = (isNight ? 0.045 : 0.042) * (meridian ? 1.35 : 1);
-    bar.querySelectorAll('[data-pt-2f-mer]').forEach((b) => {
-      b.setAttribute('aria-pressed', (b.getAttribute('data-pt-2f-mer') || '') === (meridian || '') ? 'true' : 'false');
-    });
-    const info = bar.querySelector('[data-pt-2f-mer-info]');
-    if (info) info.textContent = m ? m.name + '・' + m.direction + '・' + order.length + ' 穴' : '';
-    if (m && order.length) {
+    dotMat.size = (isNight ? 0.045 : 0.042) * (filterBoost() ? 1.35 : 1);
+    paintFilter();
+    if (mode === 'region') {
+      startTurn(regionDefaultFacingBack(region) ? 1 : 0);
+    } else if (m && order.length) {
       // 穴位大多在背面（膀胱經、督脈）就轉身。
       let nz = 0;
       for (const pi of order) nz += points[pi].pts[0][5];
       startTurn(nz / order.length > 0.25 ? 1 : 0);
+    } else {
+      startTurn(0);
     }
+    frameCurrent();
+  }
+
+  function setMeridian(id) {
+    setFilter('meridian', id);
   }
 
   function select(ii) {
@@ -364,7 +462,7 @@ export async function mountMeridianGirl(ctx) {
     const target = facing ? 0 : Math.PI;
     if (!instFacesCamera(ii) && instFacesCamera(ii, target)) startTurn(facing ? 0 : 1);
     const at = order.indexOf(it.pi);
-    card.innerHTML = acupointCardHtml(acupointCardModel(points[it.pi]), at < 0 ? it.pi : at, at < 0 ? points.length : order.length);
+    card.innerHTML = acupointCardHtml(acupointCardModelWithRegion(points[it.pi]), at < 0 ? it.pi : at, at < 0 ? points.length : order.length);
     card.hidden = false;
   }
 
@@ -438,7 +536,7 @@ export async function mountMeridianGirl(ctx) {
     const glow = night ? 0.42 : period === 'sunset' ? 0.18 : 0.08;
     for (const m of toonMats) m.emissiveIntensity = m.userData.hair ? glow * 0.25 : glow;
     hairMat.emissiveIntensity = night ? 0.3 : 0.12;
-    dotMat.size = (night ? 0.045 : 0.042) * (meridian ? 1.35 : 1);
+    dotMat.size = (night ? 0.045 : 0.042) * (filterBoost() ? 1.35 : 1);
     isNight = night;
     applyLineLook();
   }
@@ -451,10 +549,16 @@ export async function mountMeridianGirl(ctx) {
   function setActive(on) {
     active = !!on;
     dots.visible = active;
-    lines.visible = active && !meridian;
-    tubes.visible = active && !!meridian;
+    lines.visible = active && mode === 'meridian' && !meridian;
+    tubes.visible = active && mode === 'meridian' && !!meridian;
     bar.hidden = !active;
-    if (!active) closeCard();
+    if (!active) {
+      openMenu(false);
+      closeCard();
+      if (typeof ctx.frameAcupoints === 'function') ctx.frameAcupoints(null);
+    } else {
+      frameCurrent();
+    }
   }
 
   function tick(now, elapsed) {
@@ -494,7 +598,10 @@ export async function mountMeridianGirl(ctx) {
     closeCard,
     select,
     setMeridian,
+    setFilter,
     getMeridian: () => meridian,
+    getFilter: () => ({ mode, meridian, region }),
+    openMenu,
     turnTo: startTurn
   };
 }

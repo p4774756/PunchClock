@@ -868,6 +868,8 @@ export function mountPrivateTeamPage(opts) {
     floorBtn.setAttribute('aria-pressed', up ? 'false' : 'true');
     floorBtn.setAttribute('aria-label', up ? '上二樓' : '回一樓');
     floorBtn.title = up ? '二樓' : '一樓';
+    const dive = hud.querySelector('[data-pt-dive-btn]');
+    if (dive) dive.hidden = floor === 2;
   }
   if (floorBtn) {
     const stopFloorDrag = (ev) => {
