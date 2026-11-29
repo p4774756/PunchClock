@@ -2578,32 +2578,126 @@ button.pt-hud-id-plate {
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 0.25rem 0.35rem;
-  max-width: min(96vw, 28rem);
-  padding: 0.22rem 0.4rem;
-  background: rgba(248, 251, 255, 0.94);
-  border: 2px solid var(--maple-navy, #1d3557);
-  border-radius: 6px;
+  gap: 0.28rem 0.32rem;
+  max-width: min(96vw, 32rem);
+  padding: 0.28rem 0.4rem;
+  box-sizing: border-box;
+  background: linear-gradient(
+    180deg,
+    rgba(30, 77, 140, 0.92),
+    rgba(22, 58, 112, 0.94) 55%,
+    rgba(16, 37, 72, 0.96)
+  );
+  border: 2px solid #c9a64a;
+  border-radius: 8px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(243, 227, 166, 0.35);
   transform: translate(-50%, 0);
-  font-size: 0.78rem;
-  color: var(--maple-navy, #1d3557);
+  font-size: 0.72rem;
+  color: var(--maple-white, #f8fbff);
 }
 
-.pt-tv-inwall-bar .btn {
-  font-size: 0.78rem;
-  padding: 0.15rem 0.45rem;
-  min-height: 0;
+button.pt-tv-inwall-btn,
+a.pt-tv-inwall-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.28rem;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0 0.5rem;
+  margin: 0;
+  border: 1px solid rgba(201, 166, 74, 0.55);
+  border-radius: 6px;
+  background: rgba(11, 26, 51, 0.45);
+  color: var(--maple-white, #f8fbff);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow: inset 0 1px 0 rgba(243, 227, 166, 0.18);
+}
+
+button.pt-tv-inwall-btn:hover,
+a.pt-tv-inwall-btn:hover {
+  background: rgba(243, 227, 166, 0.16);
+  border-color: #f3e3a6;
+  color: #fff8d6;
+}
+
+button.pt-tv-inwall-btn:focus-visible,
+a.pt-tv-inwall-btn:focus-visible {
+  outline: 2px solid #ffe08a;
+  outline-offset: 2px;
+}
+
+button.pt-tv-inwall-btn:active,
+a.pt-tv-inwall-btn:active {
+  background: linear-gradient(
+    180deg,
+    var(--maple-gold-hi, #f8dc6e),
+    var(--maple-gold, #ecc440) 42%,
+    #c9a64a
+  );
+  color: var(--maple-navy, #163a70);
+  border-color: #c9a64a;
+}
+
+.pt-tv-inwall-ico {
+  font-size: 0.7rem;
+  line-height: 1;
+}
+
+.pt-tv-inwall-ico-svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  display: block;
+}
+
+.pt-tv-inwall-lbl {
+  white-space: nowrap;
 }
 
 .pt-tv-inwall-count {
-  min-width: 2.4rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.8rem;
+  min-height: 40px;
+  padding: 0 0.45rem;
+  box-sizing: border-box;
+  border: 1px solid rgba(201, 166, 74, 0.45);
+  border-radius: 6px;
+  background: rgba(11, 26, 51, 0.55);
+  color: #f3e3a6;
   text-align: center;
   font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: 0.04em;
 }
 
-.pt-tv-inwall-watch {
-  color: #2a5aa8;
-  white-space: nowrap;
+a.pt-tv-inwall-watch {
+  color: var(--maple-white, #f8fbff);
+  text-decoration: none;
+}
+
+@media (max-width: 430px) {
+  .pt-tv-inwall-bar {
+    max-width: calc(100vw - 16px);
+    padding: 0.24rem 0.3rem;
+    gap: 0.22rem 0.24rem;
+  }
+  button.pt-tv-inwall-btn,
+  a.pt-tv-inwall-btn {
+    padding: 0 0.4rem;
+  }
 }
 
 /* OKI-236：二樓穴位說明卡。桌面靠右，手機貼底。 */

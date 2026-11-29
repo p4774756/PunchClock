@@ -55,7 +55,8 @@ export function wireOfficeTvInWall(opts) {
     if (watchLink) {
       const href = clip ? officeTvWatchUrl(clip.id) : '';
       if (href) watchLink.setAttribute('href', href);
-      watchLink.textContent = '在 YouTube 觀看';
+      watchLink.setAttribute('aria-label', '在 YouTube 觀看');
+      watchLink.setAttribute('title', '在 YouTube 觀看');
     }
     if (root) root.setAttribute('aria-label', clip ? ('辦公室電視：' + clip.title) : '辦公室電視');
     if (screenEl) screenEl.setAttribute('aria-label', clip ? clip.title : '辦公室電視');
@@ -114,10 +115,11 @@ export function wireOfficeTvInWall(opts) {
       const midY = Math.max(quad.bl.y, quad.br.y) + 8;
       const vw = (win && win.innerWidth) || 0;
       const vh = (win && win.innerHeight) || 0;
+      const barH = barEl.offsetHeight || 48;
       let x = midX;
       let y = midY;
       if (vw) x = Math.min(Math.max(x, 8), vw - 8);
-      if (vh) y = Math.min(Math.max(y, 8), vh - 36);
+      if (vh) y = Math.min(Math.max(y, 8), vh - barH - 8);
       barEl.style.left = x + 'px';
       barEl.style.top = y + 'px';
       barEl.style.visibility = 'visible';
