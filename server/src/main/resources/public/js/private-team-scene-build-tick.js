@@ -1,4 +1,4 @@
-import { SECRETARY_IDLE_ROTATE_MS, SECRETARY_TYPING_FRAME_MS, SECRETARY_SPRITE_HEIGHT, secretaryCelebrateStateAt, secretaryCelebrateJumpOffsetAt, shouldTriggerIdleStandbyDance, pickNextStandbyIdleUrl, isSecretaryStandbyIdleUrl, isStandbyTigerStatus } from './private-team-scene-secretary.js';
+import { SECRETARY_IDLE_ROTATE_MS, SECRETARY_TYPING_FRAME_MS, SECRETARY_SPRITE_HEIGHT, secretaryCelebrateStateAt, secretaryCelebrateJumpOffsetAt, shouldTriggerIdleStandbyDance, pickNextStandbyIdleUrl, isSecretaryStandbyIdleUrl, isStandbyTigerStatus, secretaryBubbleAnchorFromHead } from './private-team-scene-secretary.js';
 import { privateTeamYawMomentumTick, privateTeamPitchMomentumTick, PRIVATE_TEAM_SCENE_TARGET_FPS, privateTeamSceneRenderDue, privateTeamSceneAnimationPaused } from './private-team-scene-controls.js';
 import { privateTeamCandleFlickerMultiplier, privateTeamWindowPeriodFromTaipeiDate, stepSkylineFlickerLights, PRIVATE_TEAM_WINDOW_CLOUD_DRIFT_U_PER_SEC, PRIVATE_TEAM_WINDOW_TRAFFIC_DRIFT_U_PER_SEC, privateTeamWindowRiverShimmerMul, privateTeamWindowAmbientMotionEnabled, privateTeamWindowTowerBeaconOpacity, privateTeamWindowAirplaneBeaconOpacity } from './private-team-scene-window.js';
 import { tickVinylSpin, secretarySofaPlacementForOutfit } from './private-team-scene-lounge.js';
@@ -68,6 +68,7 @@ export function buildTick(ctx) {
     windowVistaBeacon,
     windowVistaRiver
   } = ctx;
+  const bubbleHeadWorld = bubble.position.clone();
 
 
   function tick(now) {
@@ -175,11 +176,28 @@ export function buildTick(ctx) {
 
     if (sceneState.divePlayback) tickSecretaryDive(now, frameDt);
 
-    const bubbleFloatBase = (() => {
-      if (!sceneState.secretaryInLoungePose) return bubbleFloatMin;
-      const y = secretarySofaPlacementForOutfit(sceneState.secretaryOutfitId).bubble.y;
-      return y == null ? bubbleFloatMin : y;
-    })();
+    // OKI-233：泡泡跟著秘書貼圖走，固定在頭頂上方（沙發、浴缸、跳舞都一樣）。
+    let bubbleFloatBase = null;
+    const bubbleSprite = sceneState.secretarySprite;
+    if (bubbleSprite && bubbleSprite.parent && bubble.visible) {
+      secretaryRoot.updateMatrixWorld();
+      const sx = bubbleSprite.position.x;
+      const sz = bubbleSprite.position.z;
+      bubbleHeadWorld.set(sx, spriteBaseY + SECRETARY_SPRITE_HEIGHT / 2, sz);
+      secretaryRoot.localToWorld(bubbleHeadWorld);
+      const anchor = secretaryBubbleAnchorFromHead(bubbleHeadWorld, camera.position, secretaryRoot.scale.y);
+      bubble.position.x = anchor.x;
+      bubble.position.z = anchor.z;
+      bubbleFloatBase = anchor.y;
+    }
+    if (bubbleFloatBase == null) {
+      if (!sceneState.secretaryInLoungePose) {
+        bubbleFloatBase = bubbleFloatMin;
+      } else {
+        const y = secretarySofaPlacementForOutfit(sceneState.secretaryOutfitId).bubble.y;
+        bubbleFloatBase = y == null ? bubbleFloatMin : y;
+      }
+    }
     if (sceneState.reducedMotion) {
       bubble.position.y = bubbleFloatBase + bubbleFloatSpan / 2;
       bubbleMat.opacity = 0.92;

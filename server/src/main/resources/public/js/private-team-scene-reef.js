@@ -35,6 +35,66 @@ export function privateTeamReefTopY(x, z, reefs = PRIVATE_TEAM_REEFS) {
   return top;
 }
 
+/** OKI-233：魚改成從礁石旁邊繞過去（不再往上抬）。魚身要高出礁面這麼多才算沒碰到。 */
+export const PRIVATE_TEAM_REEF_FISH_CLEAR_Y = 0.1;
+/** 繞礁時離礁邊再留的水平距離。 */
+export const PRIVATE_TEAM_REEF_FISH_SIDE_MARGIN = 0.1;
+/** 魚被推開後不超出缸壁。 */
+const FISH_WALL_LIMIT = 1.6;
+
+function reefProfile(d) {
+  const k = 1 - d * d;
+  return Math.sqrt(Math.max(0, k)) * (0.35 + 0.65 * k);
+}
+
+/** 該礁在高度 y 的水平截面半徑（礁中心算起，世界單位）。y 高於礁頂回傳 0。 */
+export function privateTeamReefRadiusAtY(rf, y) {
+  const need = (y - REEF_BASE_Y) / rf.h;
+  if (need >= 1) return 0;
+  if (need <= 0) return rf.r;
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 22; i++) {
+    const mid = (lo + hi) / 2;
+    if (reefProfile(mid) > need) lo = mid;
+    else hi = mid;
+  }
+  return hi * rf.r;
+}
+
+/**
+ * 魚的位置若會碰到礁，就沿著離礁中心的方向往外推到礁邊（保持原本高度）。
+ * 回傳被推開的礁（給轉向用）或 null；會直接改 p.x / p.z。
+ */
+export function privateTeamReefAvoid(p, reefs = PRIVATE_TEAM_REEFS) {
+  let hit = null;
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < reefs.length; i++) {
+      const rf = reefs[i];
+      const rad = privateTeamReefRadiusAtY(rf, p.y - PRIVATE_TEAM_REEF_FISH_CLEAR_Y);
+      if (rad <= 0) continue;
+      const want = rad + PRIVATE_TEAM_REEF_FISH_SIDE_MARGIN;
+      let dx = p.x - rf.x;
+      let dz = p.z - rf.z;
+      const d = Math.hypot(dx, dz);
+      if (d >= want) continue;
+      if (d < 1e-6) {
+        dx = 1;
+        dz = 0;
+      } else {
+        dx /= d;
+        dz /= d;
+      }
+      p.x = rf.x + dx * want;
+      p.z = rf.z + dz * want;
+      hit = rf;
+    }
+    p.x = Math.max(-FISH_WALL_LIMIT, Math.min(FISH_WALL_LIMIT, p.x));
+    p.z = Math.max(-FISH_WALL_LIMIT, Math.min(FISH_WALL_LIMIT, p.z));
+  }
+  return hit;
+}
+
 /** 水草長在礁縫：每座礁挑一個角度，落在礁邊緣的沙地上。 */
 export function privateTeamReefCreviceClumps(reefs = PRIVATE_TEAM_REEFS) {
   const angles = [3.5, 1.7, 5.2, 0.35, 2.6];

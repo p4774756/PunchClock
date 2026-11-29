@@ -76,8 +76,9 @@ const SCENE_LIGHTING_BY_PERIOD = {
     wallWash: 0.28,
     tubWarm: 0.05,
     candleMul: 0.12,
-    galleryMul: 0.1,
-    galleryPoolMul: 0.08,
+    // OKI-233：白天燈光地面光斑稍微亮一點（原本 0.1 / 0.08 幾乎看不到）。
+    galleryMul: 0.16,
+    galleryPoolMul: 0.22,
     galleryIndirectMul: 0.12
   },
   sunset: {

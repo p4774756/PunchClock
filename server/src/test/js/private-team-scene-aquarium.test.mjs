@@ -14,6 +14,7 @@ const {
   PRIVATE_TEAM_AQUARIUM_LAZY_CAMERA_Y,
   PRIVATE_TEAM_AQUARIUM_UNDER_GLOW,
   PRIVATE_TEAM_AQUARIUM_GLASS_OPACITY,
+  PRIVATE_TEAM_AQUARIUM_WATER_OPACITY,
   shouldLazyBuildFloorAquarium,
   privateTeamBathWaterSurfaceOpacity
 } = await loadPublicModule('private-team-scene-aquarium.js');
@@ -30,7 +31,9 @@ test('浴缸下沉與海底水族箱懶建立', () => {
   assert.ok(PRIVATE_TEAM_AQUARIUM_LAZY_CAMERA_Y > 1.2);
   assert.ok(PRIVATE_TEAM_AQUARIUM_LAZY_PITCH_RAD > -0.4 && PRIVATE_TEAM_AQUARIUM_LAZY_PITCH_RAD < -0.2);
   assert.ok(PRIVATE_TEAM_AQUARIUM_UNDER_GLOW >= 1);
-  assert.ok(PRIVATE_TEAM_AQUARIUM_GLASS_OPACITY >= 0.3);
+  // OKI-233：玻璃要透明到看得清裡面，但還看得出是玻璃。
+  assert.ok(PRIVATE_TEAM_AQUARIUM_GLASS_OPACITY >= 0.1 && PRIVATE_TEAM_AQUARIUM_GLASS_OPACITY <= 0.25);
+  assert.ok(PRIVATE_TEAM_AQUARIUM_WATER_OPACITY > 0 && PRIVATE_TEAM_AQUARIUM_WATER_OPACITY <= 0.3);
   const atAcceptance = privateTeamBathWaterSurfaceOpacity(-PRIVATE_TEAM_PITCH_ACCEPTANCE_DOWN_RAD);
   assert.ok(atAcceptance <= 0.28, '45° 俯視時水面應夠淡以露出腿部');
   assert.ok(privateTeamBathWaterSurfaceOpacity(0) > atAcceptance);

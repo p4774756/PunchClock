@@ -151,6 +151,102 @@ export function rectGap(a, b) {
  * 落地燈世界位置：放在沙發右後方（靠右後角、盆栽前）。
  * 沙發轉向後，原本左後方的位置會正好擋在窗邊矮櫃（唱片機）前面，所以改到右後方。
  */
+/** OKI-233：落地燈晚上往下灑的光（錐形光束＋地板光池＋沙發扶手光斑）基準透明度。 */
+export const SOFA_LAMP_SPILL = { cone: 0.34, floor: 0.7, arm: 0.6 };
+
+function sofaLampConeTexture() {
+  const c = document.createElement('canvas');
+  c.width = 4;
+  c.height = 64;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, 64);
+  grad.addColorStop(0, 'rgba(255,214,150,1)');
+  grad.addColorStop(0.35, 'rgba(255,180,100,0.55)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, 4, 64);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 4, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function addSofaLampSpill(sofaLamp, sofaGrp, armXs, armRad) {
+  const shadeBottomY = 0.85;
+  const coneH = shadeBottomY - 0.02;
+  const cone = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.17, 0.52, coneH, 28, 1, true),
+    new THREE.MeshBasicMaterial({
+      map: sofaLampConeTexture(),
+      color: 0xffc27a,
+      transparent: true,
+      opacity: SOFA_LAMP_SPILL.cone,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending
+    })
+  );
+  cone.position.set(0, 0.02 + coneH / 2, 0);
+  cone.renderOrder = 3;
+  cone.name = 'sofaFloorLampCone';
+  cone.userData.lampBaseOpacity = SOFA_LAMP_SPILL.cone;
+  sofaLamp.add(cone);
+
+  const floorPool = new THREE.Mesh(
+    new THREE.CircleGeometry(0.48, 32),
+    new THREE.MeshBasicMaterial({
+      map: lampGlowTexture(),
+      color: 0xffb46a,
+      transparent: true,
+      opacity: SOFA_LAMP_SPILL.floor,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    })
+  );
+  floorPool.rotation.x = -Math.PI / 2;
+  // 往房間內偏一點，光池不超出右牆外的地板邊。
+  floorPool.position.set(-0.22, 0.014, 0.08);
+  floorPool.renderOrder = 2;
+  floorPool.name = 'sofaFloorLampFloorPool';
+  floorPool.userData.lampBaseOpacity = SOFA_LAMP_SPILL.floor;
+  sofaLamp.add(floorPool);
+
+  // 靠燈那一側的沙發扶手頂上一小圈暖光。
+  sofaGrp.updateMatrixWorld(true);
+  let best = null;
+  for (let i = 0; i < armXs.length; i++) {
+    const w = sofaGrp.localToWorld(new THREE.Vector3(armXs[i], 0.35 + armRad * 1.25, 0.01));
+    const d = Math.hypot(w.x - sofaLamp.position.x, w.z - sofaLamp.position.z);
+    if (!best || d < best.d) best = { w, d };
+  }
+  if (best) {
+    const armPool = new THREE.Mesh(
+      new THREE.CircleGeometry(0.2, 24),
+      new THREE.MeshBasicMaterial({
+        map: lampGlowTexture(),
+        color: 0xffb46a,
+        transparent: true,
+        opacity: SOFA_LAMP_SPILL.arm,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      })
+    );
+    armPool.rotation.x = -Math.PI / 2;
+    armPool.position.set(best.w.x - sofaLamp.position.x, best.w.y + 0.004, best.w.z - sofaLamp.position.z);
+    armPool.renderOrder = 3;
+    armPool.name = 'sofaFloorLampArmPool';
+    armPool.userData.lampBaseOpacity = SOFA_LAMP_SPILL.arm;
+    sofaLamp.add(armPool);
+  }
+}
+
+/** 白天落地燈的光幾乎看不見；晚上最亮（galleryMul 0.16→1）。 */
+export function sofaLampSpillOpacity(base, galleryMul) {
+  const m = Number.isFinite(galleryMul) ? Math.max(0, Math.min(1, galleryMul)) : 1;
+  return base * (0.25 + 0.75 * m);
+}
+
 export function loungeFloorLampPosition() {
   return { x: SECRETARY_SOFA_POSITION.x + 0.3, z: SECRETARY_SOFA_POSITION.z - 0.62 };
 }
@@ -779,6 +875,8 @@ export function addLoungeFurnishings(root, texLoader, layout) {
   sfPool.renderOrder = 2;
   sfPool.name = 'sofaFloorLampPool';
   sofaLamp.add(sfPool);
+  sfPool.userData.lampBaseOpacity = 0.3;
+  addSofaLampSpill(sofaLamp, sofaGrp, armXs, armRad);
   root.add(sofaLamp);
 
   addMonstera(root, LOUNGE_MONSTERA_POSITION.x, LOUNGE_MONSTERA_POSITION.z);

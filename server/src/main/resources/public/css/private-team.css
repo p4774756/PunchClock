@@ -237,6 +237,19 @@
   z-index: 6;
 }
 
+/* OKI-233：右下角放跳水、服裝，兩顆中間留空，不疊成一塊；高度在左下版本列上方。 */
+.pt-hud-br {
+  position: absolute;
+  right: max(14px, env(safe-area-inset-right, 0px));
+  bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 30px);
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  gap: 22px;
+  z-index: 6;
+}
+
+.pt-hud-br .pt-hud-sq,
 .pt-hud-actions .pt-hud-sq {
   width: 60px;
   height: 52px;

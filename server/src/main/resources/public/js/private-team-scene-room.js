@@ -735,6 +735,42 @@ export function addWindowSillHandheld(root, sillY, sillZ, mugX) {
   return { group, body, screen, glow, pick };
 }
 
+/** OKI-233：掌機改放在壁畫與落地窗之間的牆角，立在小展示架上。 */
+export const HANDHELD_CORNER_STAND = { x: -1.58, z: -1.58, topY: 0.98, yaw: Math.PI / 4, scale: 2.3 };
+
+export function addCornerHandheldStand(root, spec = HANDHELD_CORNER_STAND) {
+  const stand = new THREE.Group();
+  stand.name = 'handheldCornerStand';
+  stand.position.set(spec.x, 0, spec.z);
+  const metal = new THREE.MeshLambertMaterial({ color: 0x2a2d36, emissive: 0x101218, emissiveIntensity: 0.4 });
+  const wood = new THREE.MeshLambertMaterial({ color: 0x8a5a34, emissive: 0x2a1608, emissiveIntensity: 0.3 });
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.03, 16), metal);
+  base.position.y = 0.015;
+  stand.add(base);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, spec.topY - 0.05, 10), metal);
+  pole.position.y = 0.03 + (spec.topY - 0.05) / 2;
+  stand.add(pole);
+  const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.1, 0.03, 16), wood);
+  plate.position.y = spec.topY - 0.015;
+  plate.name = 'handheldCornerStandPlate';
+  stand.add(plate);
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.006, 6, 20), metal);
+  lip.rotation.x = Math.PI / 2;
+  lip.position.y = spec.topY;
+  stand.add(lip);
+  root.add(stand);
+  return stand;
+}
+
+/** 把掌機移到牆角展示架上（保留點擊）。 */
+export function placeHandheldOnCornerStand(handheld, spec = HANDHELD_CORNER_STAND) {
+  if (!handheld || !handheld.group) return;
+  const g = handheld.group;
+  g.position.set(spec.x, spec.topY + 0.049 * spec.scale, spec.z);
+  g.rotation.set(-0.12, spec.yaw, 0, 'YXZ');
+  g.scale.setScalar(spec.scale);
+}
+
 /** 軟木板上的便利貼配色與擺放（供貼圖與單測共用）。 */
 export const JOURNAL_NOTE_SPECS = [
   { x: 0.1, y: 0.1, w: 0.34, h: 0.34, rot: -0.07, color: '#ffe066', ink: '#6a5a1a', text: '早安' },

@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import { FLOOR_SIZE, box, makeBathtubCausticsTexture } from './private-team-scene-room.js';
-import { buildReefs, privateTeamReefTopY, privateTeamReefCreviceClumps, PRIVATE_TEAM_REEF_FISH_MARGIN } from './private-team-scene-reef.js';
+import { buildReefs, privateTeamReefAvoid, privateTeamReefCreviceClumps } from './private-team-scene-reef.js';
 
 /** 盆緣與地板齊平（地板頂約 0.047），不突出地面 */
 export const PRIVATE_TEAM_TUB_RIM_TOP_Y = 0.056;
@@ -24,7 +24,9 @@ export const PRIVATE_TEAM_BATH_WATER_PITCH_PEEK_START_RAD = 0.52;
 export const PRIVATE_TEAM_BATH_WATER_PITCH_PEEK_END_RAD = 0.82;
 export const PRIVATE_TEAM_TUB_FLOOR_AQUARIUM_OPACITY = 0.06;
 export const PRIVATE_TEAM_AQUARIUM_UNDER_GLOW = 1.15;
-export const PRIVATE_TEAM_AQUARIUM_GLASS_OPACITY = 0.38;
+// OKI-233：遠看水族箱霧霧的；玻璃更透明、水色更淡，看得清魚、礁石與珊瑚。
+export const PRIVATE_TEAM_AQUARIUM_GLASS_OPACITY = 0.18;
+export const PRIVATE_TEAM_AQUARIUM_WATER_OPACITY = 0.24;
 
 const SAND = 0xc4a882;
 const GLASS = 0xb8d4e4;
@@ -133,18 +135,29 @@ export function updateFish(fish, t) {
     const lz = 0.04 + s.cz + s.az * Math.sin(b);
     const vx = s.ax * s.w * Math.cos(a);
     const vz = s.az * s.w * 0.77 * Math.cos(b);
-    const yaw = Math.atan2(-vz, vx) + Math.sin(t * 0.9 + m.phase) * 0.12;
+    let hx = vx;
+    let hz = vz;
     const breathe = 1 + 0.18 * Math.sin(t * 0.6 + m.phase);
     _fp.set(
       lx + m.off[0] * breathe,
       s.y + m.off[1] + Math.sin(t * 0.8 + m.phase) * 0.05,
       lz + m.off[2] * breathe
     );
-    // 游過石礁上方時抬高，不穿進礁石（#928）。
-    const reefTop = privateTeamReefTopY(_fp.x, _fp.z);
-    if (reefTop != null && _fp.y < reefTop + PRIVATE_TEAM_REEF_FISH_MARGIN) {
-      _fp.y = reefTop + PRIVATE_TEAM_REEF_FISH_MARGIN;
+    // 碰到礁石就從旁邊繞過去（OKI-233，取代 #928 的往上抬），轉向沿著礁邊走。
+    const reef = privateTeamReefAvoid(_fp);
+    if (reef) {
+      let nx = _fp.x - reef.x;
+      let nz = _fp.z - reef.z;
+      const nl = Math.hypot(nx, nz) || 1;
+      nx /= nl;
+      nz /= nl;
+      const dot = hx * nx + hz * nz;
+      if (dot < 0) {
+        hx -= dot * nx;
+        hz -= dot * nz;
+      }
     }
+    const yaw = Math.atan2(-hz, hx) + Math.sin(t * 0.9 + m.phase) * 0.12;
     _fe.set(0, yaw, Math.sin(t * 1.3 + m.phase) * 0.05);
     _fq.setFromEuler(_fe);
     _fm.compose(_fp, _fq, _fs.set(1, 1, 1));
@@ -244,8 +257,8 @@ export function buildFloorAquarium(root, waterY) {
   waterGradCanvas.height = 128;
   const wCtx = waterGradCanvas.getContext('2d');
   const grad = wCtx.createLinearGradient(0, 0, 0, 128);
-  grad.addColorStop(0, '#3a9aaa');
-  grad.addColorStop(1, '#0e4a62');
+  grad.addColorStop(0, '#62c4d0');
+  grad.addColorStop(1, '#2a7a92');
   wCtx.fillStyle = grad;
   wCtx.fillRect(0, 0, 4, 128);
   const waterGradTex = new THREE.CanvasTexture(waterGradCanvas);
@@ -257,10 +270,10 @@ export function buildFloorAquarium(root, waterY) {
   const waterVol = new THREE.Mesh(
     new THREE.BoxGeometry(innerW - 0.12, waterFillH, innerD - 0.12),
     new THREE.MeshLambertMaterial({
-      color: 0x2a7a8a,
+      color: 0x4aa6b4,
       map: waterGradTex,
       transparent: true,
-      opacity: 0.42,
+      opacity: PRIVATE_TEAM_AQUARIUM_WATER_OPACITY,
       depthWrite: false
     })
   );
@@ -272,7 +285,7 @@ export function buildFloorAquarium(root, waterY) {
     new THREE.MeshLambertMaterial({
       color: GLASS,
       emissive: 0x3a7088,
-      emissiveIntensity: 0.42,
+      emissiveIntensity: 0.18,
       transparent: true,
       opacity: PRIVATE_TEAM_AQUARIUM_GLASS_OPACITY,
       depthWrite: false,

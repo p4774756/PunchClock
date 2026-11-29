@@ -352,6 +352,10 @@ export function mountPrivateTeamPage(opts) {
       okiStaffHudMarkup() +
       '</div>' +
       '<div class="pt-hud-actions" aria-label="功能按鈕">' +
+      '<button type="button" class="pt-hud-download pt-hud-sq" data-pt-open-download aria-label="下載 App" title="下載 App">' + DL_SVG +
+      '<span class="pt-hud-sq-label">下載</span></button></div>' +
+      // OKI-233：跳水、服裝移到右下角，兩顆分開放，在左下版本列上方的高度。
+      '<div class="pt-hud-br" aria-label="秘書動作">' +
       '<button type="button" class="pt-hud-dive pt-hud-sq" data-pt-dive-btn aria-label="秘書跳水，跳進下方水缸" title="跳水">' +
       DIVE_SVG +
       '<span class="pt-hud-sq-label" data-pt-dive-label>跳水</span></button>' +
@@ -361,8 +365,7 @@ export function mountPrivateTeamPage(opts) {
       '<span class="pt-hud-sr-only" aria-hidden="true" data-pt-secretary-outfit-name>預設</span>' +
       '</button>' +
       '<span class="pt-hud-sr-only" role="status" aria-live="polite" data-pt-secretary-outfit-status></span>' +
-      '<button type="button" class="pt-hud-download pt-hud-sq" data-pt-open-download aria-label="下載 App" title="下載 App">' + DL_SVG +
-      '<span class="pt-hud-sq-label">下載</span></button></div>' +
+      '</div>' +
       '<p class="pt-hud-deploy-ver" data-pt-deploy-ver hidden aria-hidden="true"></p>';
     stage.appendChild(hud);
   }

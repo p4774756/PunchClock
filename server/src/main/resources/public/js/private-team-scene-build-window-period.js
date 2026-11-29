@@ -1,4 +1,5 @@
 import { privateTeamSceneLighting, ensureWindowVistaTexture, privateTeamWindowPeriodFromTaipeiDate, privateTeamWindowPreviewToastLabel, PRIVATE_TEAM_WINDOW_RIVER_OPACITY } from './private-team-scene-window.js';
+import { sofaLampSpillOpacity } from './private-team-scene-lounge.js';
 
 /** 由 private-team-scene.js 拆出（OKI-232）：不改行為，只搬位置。 */
 export function buildWindowPeriod(ctx) {
@@ -110,6 +111,16 @@ export function buildWindowPeriod(ctx) {
     windowStreetTraffic.material.opacity = period === 'day' ? 0.32 : 0.4;
     if (sceneState.galleryLighting && sceneState.galleryLighting.applyPeriod) {
       sceneState.galleryLighting.applyPeriod(lt);
+    }
+    // OKI-233：落地燈往下灑的光跟時段走，晚上最明顯。
+    const sofaLamp = root.getObjectByName('sofaFloorLamp');
+    if (sofaLamp) {
+      for (const name of ['sofaFloorLampCone', 'sofaFloorLampFloorPool', 'sofaFloorLampArmPool', 'sofaFloorLampPool']) {
+        const o = sofaLamp.getObjectByName(name);
+        if (o && o.material && o.userData.lampBaseOpacity != null) {
+          o.material.opacity = sofaLampSpillOpacity(o.userData.lampBaseOpacity, lt.galleryMul);
+        }
+      }
     }
   }
 
