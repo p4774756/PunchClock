@@ -299,7 +299,39 @@ export function stripUnderwaterTint(mat) {
   mat.needsUpdate = true;
 }
 
-export function applyUnderwaterTint(mat, waterYUniform) {
+/** 舊的緊密淡出：水面下約 12cm 就幾乎看不見（泡澡立繪腰以下）。 */
+export const UNDERWATER_TINT_FADE_DEFAULT = Object.freeze({
+  colorEnd: 0.08,
+  alphaStart: 0.015,
+  alphaEnd: 0.12
+});
+/** 前台坐姿：裁切線與椅腳附近仍清楚，只在水族箱較深處才淡出。 */
+export const UNDERWATER_TINT_FADE_DESK = Object.freeze({
+  colorEnd: 0.55,
+  alphaStart: 0.7,
+  alphaEnd: 1.45
+});
+
+function underwaterTintFadeValues(fade) {
+  const d = UNDERWATER_TINT_FADE_DEFAULT;
+  const colorEnd = fade && Number.isFinite(Number(fade.colorEnd)) ? Number(fade.colorEnd) : d.colorEnd;
+  const alphaStart = fade && Number.isFinite(Number(fade.alphaStart)) ? Number(fade.alphaStart) : d.alphaStart;
+  const alphaEnd = fade && Number.isFinite(Number(fade.alphaEnd)) ? Number(fade.alphaEnd) : d.alphaEnd;
+  return { colorEnd, alphaStart, alphaEnd };
+}
+
+export function underwaterTintCacheKey(fade) {
+  const f = underwaterTintFadeValues(fade);
+  return 'secretary-underwater-tint-v3:' + f.colorEnd + ':' + f.alphaStart + ':' + f.alphaEnd;
+}
+
+export function applyUnderwaterTint(mat, waterYUniform, fade) {
+  if (!mat) return;
+  const f = underwaterTintFadeValues(fade);
+  const key = underwaterTintCacheKey(f);
+  const colorEnd = f.colorEnd.toFixed(4);
+  const alphaStart = f.alphaStart.toFixed(4);
+  const alphaEnd = f.alphaEnd.toFixed(4);
   mat.alphaTest = 0.02;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWaterY = waterYUniform;
@@ -313,15 +345,15 @@ export function applyUnderwaterTint(mat, waterYUniform) {
         '#include <dithering_fragment>',
         'float sub = uWaterY - vWorldPos.y;',
         'if (sub > 0.0) {',
-        '  float fade = smoothstep(0.0, 0.08, sub);',
+        '  float fade = smoothstep(0.0, ' + colorEnd + ', sub);',
         '  gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * vec3(0.22, 0.48, 0.58), fade);',
-        '  gl_FragColor.a *= 1.0 - 0.97 * smoothstep(0.015, 0.12, sub);',
+        '  gl_FragColor.a *= 1.0 - 0.97 * smoothstep(' + alphaStart + ', ' + alphaEnd + ', sub);',
         '  if (gl_FragColor.a < 0.03) discard;',
         '}'
       ].join('\n')
     );
   };
-  mat.customProgramCacheKey = () => 'secretary-underwater-tint-v2';
+  mat.customProgramCacheKey = () => key;
   mat.needsUpdate = true;
 }
 

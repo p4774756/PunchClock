@@ -4,6 +4,7 @@ import { privateTeamCandleFlickerMultiplier, privateTeamWindowPeriodFromTaipeiDa
 import { tickVinylSpin, secretarySofaPlacementForOutfit } from './private-team-scene-lounge.js';
 import { tickJournalBoard } from './private-team-scene-room.js';
 import { shouldLazyBuildFloorAquarium, tickFloorAquarium, syncSecretaryBathLegs, privateTeamBathWaterSurfaceOpacity } from './private-team-scene-aquarium.js';
+import { syncSecretaryDeskLegs } from './private-team-scene-desk-legs.js';
 
 /** 由 private-team-scene.js 拆出（OKI-232）：不改行為，只搬位置。 */
 export function buildTick(ctx) {
@@ -12,6 +13,7 @@ export function buildTick(ctx) {
     applySecretarySpriteUrl,
     applyWindowScenePeriod,
     bathLegsGroup,
+    deskLegsMesh,
     bubble,
     bubbleFloatMin,
     bubbleFloatSpan,
@@ -200,6 +202,15 @@ export function buildTick(ctx) {
       sceneState.secretarySprite.lookAt(camera.position);
       if (bathLegsGroup && !sceneState.secretaryInLoungePose) {
         syncSecretaryBathLegs(secretaryRoot, sceneState.secretarySprite, SECRETARY_SPRITE_HEIGHT);
+      }
+      if (deskLegsMesh && deskLegsMesh.visible) {
+        syncSecretaryDeskLegs(
+          deskLegsMesh,
+          sceneState.secretarySprite,
+          SECRETARY_SPRITE_HEIGHT,
+          sceneState.secretarySprite.position.y,
+          camera.position
+        );
       }
     }
 

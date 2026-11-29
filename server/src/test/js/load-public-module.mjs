@@ -32,6 +32,7 @@ const SCENE_BUNDLE_FILES = [
   'private-team-scene-build-poster.js',
   'private-team-scene-build-desk.js',
   'private-team-scene-build-secretary.js',
+  'private-team-scene-desk-legs.js',
   'private-team-scene-build-input.js',
   'private-team-scene-build-window-period.js',
   'private-team-scene-build-tick.js',
