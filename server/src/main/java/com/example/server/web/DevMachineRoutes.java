@@ -20,7 +20,7 @@ import java.util.Map;
 
 public final class DevMachineRoutes {
 
-    static final int OKI_DIRECT_MAX_BODY_BYTES = 512;
+    static final int OKI_DIRECT_MAX_BODY_BYTES = 2048;
     private static final Type MAP_TYPE = new TypeToken<Map<String, Object>>() { }.getType();
 
     private final AuthService authService;
