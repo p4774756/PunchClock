@@ -97,9 +97,9 @@ export function buildLeftPoster(ctx) {
   const playBadge = new THREE.Group();
   playBadge.name = 'leftPosterPlayBadge';
   playBadge.userData.pickRole = 'leftPoster';
-  playBadge.position.set(LEFT_POSTER_W * 0.36, -LEFT_POSTER_H * 0.32, 0.05);
+  playBadge.position.set(0, 0, 0.05);
   const playDisc = new THREE.Mesh(
-    new THREE.CircleGeometry(0.085, 24),
+    new THREE.CircleGeometry(0.12, 24),
     new THREE.MeshBasicMaterial({
       color: 0x141414,
       transparent: true,

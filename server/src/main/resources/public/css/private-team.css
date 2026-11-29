@@ -2375,13 +2375,51 @@ button.pt-hud-id-plate {
 }
 
 
-/* 一樓辦公室電視浮窗（官方 YouTube 嵌入） */
+/* 一樓辦公室電視浮窗（官方 YouTube 嵌入）。標題列寫在常駐表，不依賴延後載入的 roadmap.css。 */
 .pt-tv-panel {
   display: flex;
   flex-direction: column;
   width: min(96vw, 52rem);
   max-height: min(92vh, 40rem);
   overflow: hidden;
+  background: var(--maple-white, #f8fbff);
+  border: 3px solid var(--maple-navy, #1d3557);
+  border-radius: 6px;
+  box-shadow: 0 16px 40px rgba(8, 16, 32, 0.35);
+}
+
+.pt-tv-panel .roadmap-win-head,
+.pt-tv-panel .maple-win-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 36px;
+  padding: 0.35rem 0.65rem;
+  background: var(--maple-blue, #3d6ea8);
+  border-bottom: 3px solid var(--maple-navy, #1d3557);
+}
+
+.pt-tv-panel .maple-win-title h2,
+.pt-tv-panel .roadmap-win-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.pt-tv-panel .roadmap-close-x {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 2px solid var(--maple-navy, #1d3557);
+  border-radius: 4px;
+  background: #f3f6fb;
+  color: var(--maple-navy, #1d3557);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
 }
 
 .pt-tv-body {
@@ -2426,4 +2464,10 @@ button.pt-hud-id-plate {
 
 .pt-tv-poster-btn {
   align-self: flex-start;
+}
+
+.pt-tv-watch {
+  font-size: 0.85rem;
+  color: #2a5aa8;
+  width: fit-content;
 }

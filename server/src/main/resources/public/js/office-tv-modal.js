@@ -1,11 +1,13 @@
 /** 一樓辦公室電視浮窗：延遲載入官方 YouTube iframe。 */
 
+import { ensureHomeRoadmapCss } from './home-panel-css-loader.js';
 import {
   OFFICE_TV_CLIPS,
   officeTvClipAt,
   officeTvEmbedUrl,
   officeTvIndexAfter,
-  officeTvThumbUrl
+  officeTvThumbUrl,
+  officeTvWatchUrl
 } from './office-tv-clips.js';
 
 export function wireOfficeTvModal(opts) {
@@ -35,6 +37,7 @@ export function wireOfficeTvModal(opts) {
   const prevBtn = board.querySelector('[data-tv-prev]');
   const nextBtn = board.querySelector('[data-tv-next]');
   const posterBtn = board.querySelector('[data-tv-cycle-poster]');
+  const watchLink = board.querySelector('[data-tv-watch]');
   const panel = board.querySelector('.pt-tv-panel') || board.querySelector('.roadmap-panel');
 
   let openState = false;
@@ -46,6 +49,11 @@ export function wireOfficeTvModal(opts) {
     if (titleEl) titleEl.textContent = clip ? clip.title : '';
     if (channelEl) channelEl.textContent = clip ? ('頻道：' + clip.channel) : '';
     if (countEl) countEl.textContent = (index + 1) + ' / ' + clips.length;
+    if (watchLink) {
+      const href = clip ? officeTvWatchUrl(clip.id) : '';
+      if (href) watchLink.setAttribute('href', href);
+      watchLink.textContent = clip ? ('在 YouTube 觀看：' + clip.channel) : '在 YouTube 官方頻道觀看';
+    }
     if (board) board.setAttribute('aria-label', clip ? ('辦公室電視：' + clip.title) : '辦公室電視');
   }
 
@@ -90,6 +98,7 @@ export function wireOfficeTvModal(opts) {
     board.hidden = !openState;
     board.setAttribute('aria-hidden', openState ? 'false' : 'true');
     if (openState) {
+      ensureHomeRoadmapCss(win, doc).catch(() => {});
       paintMeta();
       mountFrame();
       if (officeModal) officeModal.notifyOpened('tv', meta && meta.trigger);
