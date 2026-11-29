@@ -25,7 +25,7 @@ export function buildDeskAndLamp(ctx) {
 
   const monitorLook = new THREE.Vector3(0.02, 1.02, 0.72);
   const monitors = [addMonitor(root, monitorLook, -0.96, 0.94, 0.98, 0.02)];
-  const journalBoard = addJournalBoard(root, 1.12, 1.38, backZ + 0.07, monitorLook);
+  const journalBoard = addJournalBoard(root, 0.92, 1.34, backZ + 0.17, new THREE.Vector3(1.5, 1.45, 3.4));
 
   const lampGroup = new THREE.Group();
   lampGroup.position.set(0.78, TRAY_TOP_Y + 0.016, 0.36);

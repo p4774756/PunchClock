@@ -15,6 +15,7 @@ export function buildPointerInput(ctx) {
     clickables,
     dismissPanHint,
     ensurePosterTexture,
+    journalBoard,
     monitors,
     officeMusic,
     opts,
@@ -216,6 +217,7 @@ export function buildPointerInput(ctx) {
     if (target === 'secretary') playSecretaryWave();
     if (target === 'monitor') applyMonitorHighlight(true, performance.now() + 240);
     if (target === 'handheld') applyHandheldHighlight(true, performance.now() + 280);
+    if (target === 'journal' && journalBoard) journalBoard.tapUntil = performance.now() + 700;
     if (onActivate) onActivate(target);
   }
 
@@ -305,6 +307,7 @@ export function buildPointerInput(ctx) {
         applyMonitorHighlight(false);
         applyHandheldHighlight(false);
         applyLeftPosterHighlight(false);
+        if (journalBoard) journalBoard.hovered = false;
         setMonitorPanelHighlight(false);
       }
       return;
@@ -314,6 +317,7 @@ export function buildPointerInput(ctx) {
     const mon = hover === 'monitor';
     const hand = hover === 'handheld';
     const poster = hover === 'leftPoster';
+    if (journalBoard) journalBoard.hovered = hover === 'journal';
     applyMonitorHighlight(mon);
     applyHandheldHighlight(hand);
     applyLeftPosterHighlight(poster);
@@ -333,6 +337,7 @@ export function buildPointerInput(ctx) {
     canvas.style.cursor = '';
     applyMonitorHighlight(false);
     applyLeftPosterHighlight(false);
+    if (journalBoard) journalBoard.hovered = false;
     setMonitorPanelHighlight(monitorHighlightActive(performance.now()));
   }
 

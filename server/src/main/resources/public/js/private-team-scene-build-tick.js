@@ -2,6 +2,7 @@ import { SECRETARY_IDLE_ROTATE_MS, SECRETARY_TYPING_FRAME_MS, SECRETARY_SPRITE_H
 import { privateTeamYawMomentumTick, privateTeamPitchMomentumTick, PRIVATE_TEAM_SCENE_TARGET_FPS, privateTeamSceneRenderDue, privateTeamSceneAnimationPaused } from './private-team-scene-controls.js';
 import { privateTeamCandleFlickerMultiplier, privateTeamWindowPeriodFromTaipeiDate, stepSkylineFlickerLights, PRIVATE_TEAM_WINDOW_CLOUD_DRIFT_U_PER_SEC, PRIVATE_TEAM_WINDOW_TRAFFIC_DRIFT_U_PER_SEC, privateTeamWindowRiverShimmerMul, privateTeamWindowAmbientMotionEnabled, privateTeamWindowTowerBeaconOpacity, privateTeamWindowAirplaneBeaconOpacity } from './private-team-scene-window.js';
 import { tickVinylSpin, secretarySofaPlacementForOutfit } from './private-team-scene-lounge.js';
+import { tickJournalBoard } from './private-team-scene-room.js';
 import { shouldLazyBuildFloorAquarium, tickFloorAquarium, syncSecretaryBathLegs, privateTeamBathWaterSurfaceOpacity } from './private-team-scene-aquarium.js';
 
 /** 由 private-team-scene.js 拆出（OKI-232）：不改行為，只搬位置。 */
@@ -55,6 +56,7 @@ export function buildTick(ctx) {
     vinylArm,
     vinylDisc,
     vinylHint,
+    journalBoard,
     vinylNotes,
     vistaAirplane,
     waterMat,
@@ -351,6 +353,8 @@ export function buildTick(ctx) {
       vinylArm,
       vinylHint
     );
+
+    tickJournalBoard(journalBoard, elapsed, sceneState.reducedMotion, now);
 
     bubble.lookAt(camera.position);
     lampHalo.lookAt(camera.position);
