@@ -107,6 +107,9 @@ public final class DesktopPetWindow extends JFrame {
     private long menuPointerLeftAt = -1L;
     private AWTEventListener menuEventListener;
     private boolean suppressMenuOnRelease;
+    private JWindow menuDismissCatcher;
+    private long menuArmedEventWhen = -1L;
+    private long menuArmedAtMs = -1L;
     private boolean controlWindowFocused = true;
     private Timer controlFocusTimer;
     private KeyEventDispatcher controlKeyDispatcher;
@@ -852,6 +855,13 @@ public final class DesktopPetWindow extends JFrame {
         return new MouseAdapter() {
             @Override
             public void mousePressed(MouseEvent e) {
+                if (petMenuVisible()
+                        && !PetMenuDismiss.isOpeningEvent(e.getWhen(), menuArmedEventWhen)
+                        && !isPetMenuGesture(e)) {
+                    // 左鍵點角色：先收起選單，這一次不當成抓取。
+                    hidePetMenu();
+                    return;
+                }
                 if (isPetMenuGesture(e)) {
                     if (careEnabled()
                             && SwingUtilities.isRightMouseButton(e)
@@ -1084,8 +1094,13 @@ public final class DesktopPetWindow extends JFrame {
         petMenuPanel = panel;
         suppressMenuOnRelease = false;
         menuPointerLeftAt = -1L;
+        menuArmedEventWhen = e != null ? e.getWhen() : -1L;
+        menuArmedAtMs = System.currentTimeMillis();
         petMenuWindow = new JWindow(this);
-        petMenuWindow.setFocusableWindowState(false);
+        // 選單可成為 key window，才能收到 Esc，點桌面也才會觸發 focus-lost。
+        // 寵物本體維持 POPUP，避免把主視窗拉到前景。
+        petMenuWindow.setFocusableWindowState(true);
+        petMenuWindow.setAutoRequestFocus(false);
         try {
             petMenuWindow.setAlwaysOnTop(true);
         } catch (SecurityException ex) {
@@ -1096,6 +1111,13 @@ public final class DesktopPetWindow extends JFrame {
         petMenuWindow.getContentPane().add(panel);
         petMenuWindow.pack();
         placePetMenuWindow();
+        petMenuWindow.addWindowFocusListener(new WindowAdapter() {
+            @Override
+            public void windowLostFocus(WindowEvent ev) {
+                Window opposite = ev.getOppositeWindow();
+                SwingUtilities.invokeLater(() -> maybeHidePetMenuAfterFocusLost(opposite));
+            }
+        });
         claimMenuKeyboardFocus();
         menuEventListener = ev -> onPetMenuAwtEvent(ev);
         Toolkit.getDefaultToolkit().addAWTEventListener(
@@ -1103,11 +1125,13 @@ public final class DesktopPetWindow extends JFrame {
         menuAutoCloseTimer = new Timer(200, ev -> tickPetMenuAutoClose());
         menuAutoCloseTimer.setRepeats(true);
         menuAutoCloseTimer.start();
+        installMenuDismissCatcher();
         petMenuWindow.setVisible(true);
-        petMenuWindow.toFront();
+        restackMenuWindows();
+        petMenuWindow.requestFocus();
     }
 
-    /** 看板不收鍵，Esc 要打到寵物視窗。還沒有焦點時主動要；呼叫端接著把看板顯示並 toFront。 */
+    /** 選單與寵物視窗都可收鍵。還沒有焦點時主動要；接著顯示選單並 toFront。 */
     private void claimMenuKeyboardFocus() {
         if (!control.isActive()) {
             setFocusableWindowState(true);
@@ -1150,6 +1174,9 @@ public final class DesktopPetWindow extends JFrame {
             menuAutoCloseTimer = null;
         }
         menuPointerLeftAt = -1L;
+        menuArmedEventWhen = -1L;
+        menuArmedAtMs = -1L;
+        disposeMenuDismissCatcher();
         if (petMenuWindow != null) {
             petMenuWindow.dispose();
             petMenuWindow = null;
@@ -1181,13 +1208,23 @@ public final class DesktopPetWindow extends JFrame {
         if (mouse.getID() != MouseEvent.MOUSE_PRESSED) {
             return;
         }
-        boolean inside = isEventInsideMenu(mouse);
-        if (isEventOnPet(mouse)) {
+        if (!PetMenuDismiss.isDismissButton(mouse.getButton())) {
             return;
         }
-        if (PetMenuDismiss.shouldCloseOnOutsideClick(true, inside)) {
+        boolean opening = PetMenuDismiss.isOpeningEvent(mouse.getWhen(), menuArmedEventWhen);
+        boolean inside = isEventInsideMenu(mouse);
+        if (PetMenuDismiss.shouldCloseOnOutsideClick(true, inside, opening)) {
             hidePetMenu();
         }
+    }
+
+    /** 測試用：把滑鼠／按鍵事件送進選單的全域監聽路徑。 */
+    void processMenuDismissEvent(AWTEvent ev) {
+        onPetMenuAwtEvent(ev);
+    }
+
+    boolean menuCatcherVisible() {
+        return menuDismissCatcher != null && menuDismissCatcher.isVisible();
     }
 
     private void tickPetMenuAutoClose() {
@@ -1228,18 +1265,6 @@ public final class DesktopPetWindow extends JFrame {
         }
     }
 
-    private boolean isEventOnPet(MouseEvent mouse) {
-        Object src = mouse.getSource();
-        if (src == this || src == stage) {
-            return true;
-        }
-        if (src instanceof java.awt.Component) {
-            java.awt.Component component = (java.awt.Component) src;
-            return component == this || isAncestorOf(component) || stage.isAncestorOf(component);
-        }
-        return false;
-    }
-
     private boolean isPointerOverMenu() {
         if (petMenuWindow == null || !petMenuWindow.isVisible()) {
             return false;
@@ -1261,6 +1286,9 @@ public final class DesktopPetWindow extends JFrame {
         if (!petMenuVisible()) {
             return;
         }
+        if (PetMenuDismiss.shouldIgnoreFocusLostWhileArming(System.currentTimeMillis(), menuArmedAtMs)) {
+            return;
+        }
         Window focused = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusedWindow();
         boolean stayedOnMenu = isPetMenuWindow(opposite) || isPetMenuWindow(focused) || isPointerOverMenu();
         if (PetMenuDismiss.shouldCloseOnFocusLost(true, stayedOnMenu)) {
@@ -1273,6 +1301,83 @@ public final class DesktopPetWindow extends JFrame {
             return false;
         }
         return window == petMenuWindow;
+    }
+
+    private void installMenuDismissCatcher() {
+        disposeMenuDismissCatcher();
+        if (Boolean.getBoolean("punchclock.pet.test.skipMenuCatcher")) {
+            return;
+        }
+        Rectangle bounds = PetMenuDismissCatcher.unionBounds(screenRects());
+        if (bounds.isEmpty()) {
+            return;
+        }
+        DismissCatcherWindow catcher = new DismissCatcherWindow();
+        catcher.setFocusableWindowState(false);
+        catcher.setAutoRequestFocus(false);
+        try {
+            catcher.setType(backgroundWindowType());
+        } catch (RuntimeException ex) {
+            // 不支援 POPUP 時仍可當一般視窗捕捉點擊。
+        }
+        try {
+            catcher.setAlwaysOnTop(true);
+        } catch (SecurityException ex) {
+            // 沒有置頂權限時仍盡量顯示捕捉層。
+        }
+        try {
+            catcher.setBackground(PetMenuDismissCatcher.HIT_COLOR);
+        } catch (RuntimeException ex) {
+            // 不支援透明底時仍覆蓋螢幕，點擊還是收得到。
+        }
+        JPanel glass = new JPanel() {
+            @Override
+            public boolean contains(int x, int y) {
+                return x >= 0 && y >= 0 && x < getWidth() && y < getHeight();
+            }
+        };
+        glass.setOpaque(true);
+        glass.setBackground(PetMenuDismissCatcher.HIT_COLOR);
+        glass.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                if (PetMenuDismiss.isDismissButton(e.getButton())) {
+                    hidePetMenu();
+                }
+            }
+        });
+        catcher.setContentPane(glass);
+        catcher.setBounds(bounds);
+        catcher.setVisible(true);
+        menuDismissCatcher = catcher;
+    }
+
+    private void restackMenuWindows() {
+        if (menuDismissCatcher != null) {
+            menuDismissCatcher.toFront();
+        }
+        if (isVisible()) {
+            toFront();
+        }
+        if (petMenuWindow != null) {
+            petMenuWindow.toFront();
+        }
+    }
+
+    private void disposeMenuDismissCatcher() {
+        if (menuDismissCatcher == null) {
+            return;
+        }
+        menuDismissCatcher.setVisible(false);
+        menuDismissCatcher.dispose();
+        menuDismissCatcher = null;
+    }
+
+    private static final class DismissCatcherWindow extends JWindow {
+        @Override
+        public boolean contains(int x, int y) {
+            return x >= 0 && y >= 0 && x < getWidth() && y < getHeight();
+        }
     }
 
     private void applyCareAction(DesktopPetCare.Action action, DesktopPetAnimation.Mode mode) {
