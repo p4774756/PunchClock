@@ -27,6 +27,43 @@ export const OKI_STAFF = {
   }
 };
 
+
+/** 上架的 4 套造型。伺服器 staff 仍是 f／g（白班／夜班），畫面用這裡的造型。 */
+export const OKI_LOOKS = {
+  suit: {
+    id: 'suit',
+    name: '日間西裝',
+    shiftLabel: '白班',
+    sprite: ASSET_BASE + '/secretary-oki-suit.webp',
+    avatar: ASSET_BASE + '/secretary-oki-suit-avatar.webp',
+    behindDesk: false
+  },
+  casual: {
+    id: 'casual',
+    name: '外出休閒',
+    shiftLabel: '外出',
+    sprite: ASSET_BASE + '/secretary-oki-casual.webp',
+    avatar: ASSET_BASE + '/secretary-oki-casual-avatar.webp',
+    behindDesk: false
+  },
+  knit: {
+    id: 'knit',
+    name: '夜班洋裝',
+    shiftLabel: '夜班',
+    sprite: ASSET_BASE + '/secretary-oki-knit.webp',
+    avatar: ASSET_BASE + '/secretary-oki-knit-avatar.webp',
+    behindDesk: false
+  },
+  lounge: {
+    id: 'lounge',
+    name: '居家',
+    shiftLabel: '休息',
+    sprite: ASSET_BASE + '/secretary-oki-lounge.webp',
+    avatar: ASSET_BASE + '/secretary-oki-lounge-avatar.webp',
+    behindDesk: false
+  }
+};
+
 export const OKI_STAFF_DEFAULT_BUBBLE = 'Oki 親自上工';
 export const OKI_STAFF_HUD_LABEL = 'Oki 上工中';
 export const OKI_STAFF_IDLE_LABEL = 'Oki 休息中';
@@ -51,6 +88,40 @@ export function okiStaffIdForTaipeiHour(hour) {
 export function okiStaffById(id) {
   return id === 'g' ? OKI_STAFF.g : OKI_STAFF.f;
 }
+
+
+/** 台北星期（0 日–6 六），用 UTC+8 換算，不依賴主機時區。 */
+export function taipeiWeekday(nowMs) {
+  const t = Number.isFinite(nowMs) ? nowMs : Date.now();
+  return new Date(t + 8 * 3600 * 1000).getUTCDay();
+}
+
+export function isTaipeiWeekend(nowMs) {
+  const d = taipeiWeekday(nowMs);
+  return d === 0 || d === 6;
+}
+
+/**
+ * 畫面造型：休息或叫出來時用居家；夜班上工用針織洋裝；
+ * 白天上工平日用西裝、週末用外出休閒。
+ */
+export function okiLookIdForView(view, nowMs) {
+  if (!view || !view.active || view.summoned) return 'lounge';
+  const staff = view.staff === 'g' || view.staff === 'f'
+    ? view.staff
+    : okiStaffIdForTaipeiHour(taipeiHour(nowMs));
+  if (staff === 'g') return 'knit';
+  return isTaipeiWeekend(nowMs) ? 'casual' : 'suit';
+}
+
+export function okiLookById(id) {
+  return (id && OKI_LOOKS[id]) ? OKI_LOOKS[id] : OKI_LOOKS.suit;
+}
+
+export function okiLookForView(view, nowMs) {
+  return okiLookById(okiLookIdForView(view, nowMs));
+}
+
 
 /**
  * 解析 /api/office/public 的 okiDirect；沒有欄位或格式不對一律視為「沒有親自開發」（隱藏）。
@@ -100,14 +171,14 @@ export function okiStaffBubbleText(view) {
 }
 
 /** HUD 小卡的 aria-label。 */
-export function okiStaffHudAriaLabel(view) {
+export function okiStaffHudAriaLabel(view, nowMs) {
   if (!view) return OKI_STAFF_IDLE_LABEL;
-  const staff = okiStaffById(view.staff);
+  const look = okiLookForView(view, nowMs);
   if (!view.active) {
-    return OKI_STAFF_IDLE_LABEL + '，' + staff.shiftLabel + '秘書 ' + staff.name;
+    return OKI_STAFF_IDLE_LABEL + '，' + look.name;
   }
   const extra = view.note ? '：' + view.note : '';
-  return OKI_STAFF_HUD_LABEL + '，' + staff.shiftLabel + '秘書 ' + staff.name + extra;
+  return OKI_STAFF_HUD_LABEL + '，' + look.shiftLabel + ' ' + look.name + extra;
 }
 
 function clipNote(raw) {
