@@ -6,6 +6,7 @@ import com.example.server.auth.DevStatusTokenAuth;
 import com.example.server.store.DevMachineStore;
 import com.example.server.store.DevStatusModels;
 import com.example.server.store.DevStatusService;
+import com.example.server.store.OkiDirectStore;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import io.javalin.Javalin;
@@ -34,6 +35,7 @@ public class DevMachineRoutesTest {
     private HttpClient http;
     private String base;
     private String adminCookie;
+    private DevMachineStore store;
     private final AtomicLong clock = new AtomicLong(2_000_000L);
 
     @Before
@@ -45,7 +47,7 @@ public class DevMachineRoutesTest {
                 Collections.emptySet()
         ), "p4774756/PunchClock");
         Gson gson = new GsonBuilder().disableHtmlEscaping().create();
-        DevMachineStore store = new DevMachineStore(clock::get);
+        store = new DevMachineStore(clock::get);
         clock.set(2_000_000L);
         AdminTestServer.IsolatedAuth auth = AdminTestServer.isolatedAuth();
         DevMachineRoutes routes = new DevMachineRoutes(
@@ -236,5 +238,55 @@ public class DevMachineRoutesTest {
             builder.GET();
         }
         return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    public void okiDirectRequiresTokenAndExpiresAfterTenMinutes() throws Exception {
+        assertEquals(401, sendOkiDirect(null, "{\"active\":true}").statusCode());
+        assertEquals(401, sendOkiDirect("Bearer wrong", "{\"active\":true}").statusCode());
+        assertEquals(400, sendOkiDirect("Bearer " + TOKEN, "{\"active\":\"yes\"}").statusCode());
+        assertEquals(400, sendOkiDirect("Bearer " + TOKEN, "{\"note\":\"/Users/x\"}").statusCode());
+        assertEquals(400, sendOkiDirect("Bearer " + TOKEN, "{bad").statusCode());
+
+        HttpResponse<String> on = sendOkiDirect("Bearer " + TOKEN, "{\"active\":true,\"note\":\"OKI-225\"}");
+        assertEquals(200, on.statusCode());
+        assertTrue(store.okiDirect().isActive(clock.get()));
+        assertEquals("OKI-225", store.okiDirect().note());
+
+        clock.set(2_000_000L + OkiDirectStore.ACTIVE_WINDOW_MS);
+        assertTrue(store.okiDirect().isActive(clock.get()));
+        clock.set(2_000_000L + OkiDirectStore.ACTIVE_WINDOW_MS + 1);
+        assertFalse(store.okiDirect().isActive(clock.get()));
+
+        assertEquals(200, sendOkiDirect("Bearer " + TOKEN, "").statusCode());
+        assertTrue(store.okiDirect().isActive(clock.get()));
+        assertEquals(clock.get(), store.okiDirect().sinceMs());
+        assertEquals(200, sendOkiDirect("Bearer " + TOKEN, "{\"active\":false}").statusCode());
+        assertFalse(store.okiDirect().isActive(clock.get()));
+    }
+
+    @Test
+    public void okiDirectDoesNotCreateDevMachine() throws Exception {
+        sendOkiDirect("Bearer " + TOKEN, "{\"active\":true}");
+        assertTrue(store.machineSnapshots().isEmpty());
+    }
+
+    @Test
+    public void okiDirectShiftAlternatesDayAndNight() {
+        long taipeiMidnightUtc = 16L * 3600_000L; // 1970-01-02 00:00 台北
+        assertEquals("g", OkiDirectStore.staffForTime(taipeiMidnightUtc + 7L * 3600_000L + 59L * 60_000L));
+        assertEquals("f", OkiDirectStore.staffForTime(taipeiMidnightUtc + 8L * 3600_000L));
+        assertEquals("f", OkiDirectStore.staffForTime(taipeiMidnightUtc + 19L * 3600_000L + 59L * 60_000L));
+        assertEquals("g", OkiDirectStore.staffForTime(taipeiMidnightUtc + 20L * 3600_000L));
+    }
+
+    private HttpResponse<String> sendOkiDirect(String auth, String json) throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(base + "/api/dev-machines/oki-direct"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
+        if (auth != null) {
+            b.header("Authorization", auth);
+        }
+        return http.send(b.build(), HttpResponse.BodyHandlers.ofString());
     }
 }

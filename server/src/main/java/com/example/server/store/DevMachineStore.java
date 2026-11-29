@@ -198,6 +198,8 @@ public final class DevMachineStore {
         }
     }
 
+    private final OkiDirectStore okiDirect;
+
     public DevMachineStore() {
         this(System::currentTimeMillis,
                 new OfficeDevStartStore(OfficeDevStartStore.defaultFile()),
@@ -216,6 +218,12 @@ public final class DevMachineStore {
         this.clock = clock == null ? System::currentTimeMillis : clock;
         this.devStartStore = devStartStore == null ? new OfficeDevStartStore(null) : devStartStore;
         this.agentWorkStore = agentWorkStore == null ? new OfficeIssueAgentWorkStore(null) : agentWorkStore;
+        this.okiDirect = new OkiDirectStore(this.clock);
+    }
+
+    /** Oki 親自開發訊號（與開發鏈心跳分開，OKI-225）。 */
+    public OkiDirectStore okiDirect() {
+        return okiDirect;
     }
 
     public Long recordedDevStart(int issue) {

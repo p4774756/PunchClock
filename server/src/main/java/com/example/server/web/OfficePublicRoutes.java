@@ -8,6 +8,7 @@ import com.example.server.store.DevStatusModels.IssueRow;
 import com.example.server.store.DevStatusModels.PullRow;
 import com.example.server.store.DevStatusModels.Snapshot;
 import com.example.server.store.DevStatusService;
+import com.example.server.store.OkiDirectStore;
 import com.example.server.store.SecretarySpeech;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
@@ -91,7 +92,25 @@ public final class OfficePublicRoutes {
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("success", true);
             out.put("characters", characters);
+            out.put("okiDirect", buildOkiDirect(now, store));
             return out;
+        }
+
+        /** Oki 親自開發（OKI-225）：只給是否在線、輪班是誰、開始時間與短備註。 */
+        static Map<String, Object> buildOkiDirect(long now, DevMachineStore store) {
+            OkiDirectStore direct = store.okiDirect();
+            Map<String, Object> row = new LinkedHashMap<>();
+            boolean active = direct.isActive(now);
+            row.put("active", active);
+            row.put("staff", OkiDirectStore.staffForTime(now));
+            if (active) {
+                row.put("since", Instant.ofEpochMilli(direct.sinceMs()).toString());
+                String note = direct.note();
+                if (note != null && !note.isEmpty()) {
+                    row.put("note", note);
+                }
+            }
+            return row;
         }
 
         static String coarseStatus(String charId, List<DevMachineStore.Snapshot> machines,
