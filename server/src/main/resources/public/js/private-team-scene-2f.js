@@ -27,6 +27,17 @@ export function floor2CameraLookY(floor, baseY) {
   return floor === 2 ? FLOOR2_BASE_Y + 0.86 : b;
 }
 
+/** 依區域穴位高度調整鏡頭目標與距離（模型座標 y，單位公尺）。 */
+export function floor2RegionFrame(midY, span) {
+  const mid = Number.isFinite(midY) ? midY : 0.86;
+  const s = Number.isFinite(span) ? span : 1;
+  let zoomMul = FLOOR2_ZOOM_MUL;
+  if (s < 0.35) zoomMul = 0.4;
+  else if (s < 0.7) zoomMul = 0.5;
+  const lookY = FLOOR2_BASE_Y + Math.max(0.2, Math.min(1.65, mid));
+  return { lookY, zoomMul };
+}
+
 export function floor2EaseInOut(t) {
   const x = Math.max(0, Math.min(1, t));
   return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
@@ -390,6 +401,20 @@ export function buildFloor2(ctx) {
     if (camBase) camBase.y += dy;
   }
 
+  function frameAcupoints(opts) {
+    if (move || floor !== 2) return;
+    if (!opts) {
+      setLookY(floor2CameraLookY(2, baseLookY));
+      sceneState.floorZoomMul = FLOOR2_ZOOM_MUL;
+      applyCameraView();
+      return;
+    }
+    const framed = floor2RegionFrame(opts.midY, opts.span);
+    setLookY(framed.lookY);
+    sceneState.floorZoomMul = framed.zoomMul;
+    applyCameraView();
+  }
+
   function setFloor(next, now) {
     const f = next === 2 ? 2 : 1;
     if (f === floor && !move) return floor;
@@ -444,7 +469,7 @@ export function buildFloor2(ctx) {
     ensureGirl() {
       if (api.girl || api.girlLoading) return api.girlLoading;
       api.girlLoading = import('./private-team-2f-girl.js')
-        .then((m) => m.mountMeridianGirl({ ...ctx, anchor: girlAnchor, period, isActive: () => floor === 2 }))
+        .then((m) => m.mountMeridianGirl({ ...ctx, anchor: girlAnchor, period, isActive: () => floor === 2, frameAcupoints }))
         .then((girl) => {
           api.girl = girl;
           girl.applyPeriod(period);

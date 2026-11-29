@@ -65,3 +65,124 @@ test('說明卡用講義文字', () => {
   assert.match(card.loc, /3寸/);
   assert.ok(card.fx.length > 0);
 });
+
+const { readFileSync } = await import('node:fs');
+const { dirname, join } = await import('node:path');
+const { fileURLToPath } = await import('node:url');
+const regions = await loadPublicModule('private-team-2f-regions.js');
+const {
+  ACUPOINT_REGIONS,
+  acuFilterHtml,
+  acupointCardModelWithRegion,
+  regionCodes,
+  regionDefaultFacingBack,
+  regionForCode,
+  regionInfoText,
+  regionOrder
+} = regions;
+
+const PRIMARY_NAMES = {
+  'head-neck': ['百會', '上星', '印堂', '水溝', '承漿', '廉泉', '天突', '攢竹', '睛明', '迎香', '陽白', '魚腰', '承泣', '四白', '巨髎', '地倉', '人迎', '絲竹空', '太陽', '瞳子髎', '顴髎', '耳門', '聽宮', '聽會', '頰車', '翳風', '肩井', '缺盆', '風府', '風池', '瘂門', '天柱', '大椎'],
+  chest: ['膻中', '神封', '乳中', '天池', '天谿'],
+  abdomen: ['巨闕', '神闕', '肓俞', '天樞', '大橫', '帶脈'],
+  back: ['厥陰俞', '膏肓', '天宗', '肩貞'],
+  waist: ['命門', '腎俞', '志室'],
+  buttock: ['腰俞', '下髎', '白環俞', '秩邊'],
+  shoulder: ['肩髃', '肩髎', '臑俞'],
+  elbow: ['尺澤', '曲澤', '少海', '曲池', '天井', '小海'],
+  wrist: ['太淵', '大陵', '神門', '陽谿', '陽池', '陽谷'],
+  hip: ['環跳', '衝門'],
+  knee: ['犢鼻', '陽陵泉', '委中', '陰陵泉', '曲泉', '陰谷'],
+  ankle: ['解谿', '丘墟', '崑崙', '中封', '商丘', '太谿']
+};
+
+const byCode = new Map(ACUPOINT_DATA.map((p) => [p.code, p]));
+
+test('講義基準穴 12 區：主名單人數與穴名都在 162 穴資料裡', () => {
+  assert.equal(ACUPOINT_REGIONS.length, 12);
+  for (const r of ACUPOINT_REGIONS) {
+    const names = PRIMARY_NAMES[r.id];
+    assert.ok(names, r.id);
+    assert.equal(r.codes.length, names.length, r.title + ' count');
+    assert.deepEqual(r.codes.map((c) => {
+      const p = byCode.get(c);
+      assert.ok(p, r.title + ' missing ' + c);
+      return p.name;
+    }), names, r.title);
+  }
+  assert.equal(PRIMARY_NAMES['head-neck'].length, 33);
+  assert.equal(PRIMARY_NAMES.knee.length, 6);
+  assert.equal(PRIMARY_NAMES.ankle.length, 6);
+});
+
+test('背俞依椎骨補進背部或腰部，主名單不重複', () => {
+  const back = ACUPOINT_REGIONS.find((r) => r.id === 'back');
+  const waist = ACUPOINT_REGIONS.find((r) => r.id === 'waist');
+  assert.deepEqual(back.extraCodes, ['BL11', 'BL12', 'BL13', 'BL15', 'BL16', 'BL17', 'BL18', 'BL19', 'BL20', 'BL21']);
+  assert.deepEqual(waist.extraCodes, ['BL22']);
+  for (const c of back.extraCodes.concat(waist.extraCodes)) {
+    assert.ok(byCode.has(c), c);
+    assert.equal(back.codes.includes(c) || waist.codes.includes(c), false, 'primary dup ' + c);
+  }
+  assert.equal(regionCodes(back).length, 14);
+  assert.equal(regionCodes(waist).length, 4);
+  assert.equal(regionForCode('BL13').id, 'back');
+  assert.equal(regionForCode('BL22').id, 'waist');
+  assert.equal(regionForCode('BL14').id, 'back');
+  assert.equal(regionForCode('BL23').id, 'waist');
+});
+
+test('區域說明卡與上一穴／下一穴照講義順序', () => {
+  assert.equal(regionInfoText('knee'), '十一、膝關節・6 穴');
+  assert.equal(regionInfoText('back'), '四、背部・14 穴');
+  const order = regionOrder(ACUPOINT_DATA, 'knee');
+  assert.deepEqual(order.map((i) => ACUPOINT_DATA[i].name), PRIMARY_NAMES.knee);
+  const card = acupointCardModelWithRegion(byCode.get('ST35'));
+  assert.equal(card.title, '犢鼻');
+  assert.equal(card.region, '十一、膝關節');
+  assert.doesNotMatch(JSON.stringify(card), /[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]/);
+  assert.equal(regionDefaultFacingBack('back'), true);
+  assert.equal(regionDefaultFacingBack('waist'), true);
+  assert.equal(regionDefaultFacingBack('buttock'), true);
+  assert.equal(regionDefaultFacingBack('knee'), false);
+  assert.equal(regionDefaultFacingBack('hip'), false);
+});
+
+test('下拉選單：經絡是全部加 14 條，區域是 12 區，不再用按鈕格', () => {
+  const mer = acuFilterHtml('meridian', 'GV');
+  assert.match(mer, /data-pt-2f-mode="meridian"/);
+  assert.match(mer, /data-pt-2f-mode="region"/);
+  assert.match(mer, />經絡</);
+  assert.match(mer, />區域</);
+  assert.match(mer, /data-pt-2f-drop/);
+  assert.match(mer, /data-pt-2f-menu/);
+  assert.match(mer, />全部</);
+  for (const m of ACUPOINT_MERIDIANS) assert.match(mer, new RegExp('>' + m.short + '<'));
+  assert.equal((mer.match(/data-pt-2f-opt=/g) || []).length, 15);
+  assert.match(mer, /data-pt-2f-opt="GV"[^>]*aria-selected="true"/);
+  assert.doesNotMatch(mer, /pt-2f-mer-chip|pt-2f-mer-list/);
+  const reg = acuFilterHtml('region', 'knee');
+  assert.match(reg, /十一、膝關節/);
+  assert.equal((reg.match(/data-pt-2f-opt=/g) || []).length, 12);
+  assert.match(reg, /aria-label="選區域"/);
+  assert.doesNotMatch(reg, /全部/);
+});
+
+test('二樓隱藏跳水、回一樓再顯示；服裝不動', () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), '../../main/resources/public');
+  const page = readFileSync(join(root, 'js/private-team-page.js'), 'utf8');
+  assert.match(page, /dive\.hidden = floor === 2/);
+  assert.match(page, /data-pt-dive-btn/);
+  assert.match(page, /data-pt-secretary-outfit-btn/);
+  const girl = readFileSync(join(root, 'js/private-team-2f-girl.js'), 'utf8');
+  assert.match(girl, /setFilter/);
+  assert.match(girl, /acuFilterHtml/);
+  assert.match(girl, /querySelector\('\.pt-hud-tl'\)/);
+  assert.doesNotMatch(girl, /pt-2f-mer-chip/);
+  const css = readFileSync(join(root, 'css/private-team.css'), 'utf8');
+  assert.match(css, /不要蓋住/);
+  assert.match(css, /position: relative;/);
+  assert.match(css, /button\.pt-hud-sq\[hidden\]/);
+  assert.doesNotMatch(css, /top: 86px/);
+  assert.doesNotMatch(css, /top: 132px/);
+});
