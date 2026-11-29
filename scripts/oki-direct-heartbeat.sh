@@ -4,7 +4,7 @@
 #
 # 設定沿用 dev-heartbeat.sh 的設定檔（同一個 DEV_STATUS_TOKEN，不新增 token）：
 #   DEV_STATUS_ENV（預設 ~/.punchclock/dev-status.env）
-#   OKI_DIRECT_URL（可省略；預設由 DEV_STATUS_URL 推得，或正式站）
+#   只讀設定檔裡的 DEV_STATUS_TOKEN 一行；網址用環境變數 OKI_DIRECT_URL 或 DEV_STATUS_URL，預設正式站。
 #
 # 子指令：
 #   beat [備註]         送一次心跳
@@ -20,9 +20,20 @@ ENV_FILE="${DEV_STATUS_ENV:-$HOME/.punchclock/dev-status.env}"
 DEFAULT_URL="https://ping-pong-server-jbot.onrender.com/api/dev-machines/oki-direct"
 INTERVAL="${OKI_DIRECT_INTERVAL:-180}"
 
-if [ -f "$ENV_FILE" ]; then
-  # shellcheck disable=SC1090
-  . "$ENV_FILE"
+# 只從設定檔讀 DEV_STATUS_TOKEN 這一行（不 source 整個檔案、不讀其他變數、不印出值）。
+# 環境變數已有 DEV_STATUS_TOKEN 時以環境變數為準。
+read_token_from_env_file() {
+  [ -r "$ENV_FILE" ] || return 0
+  line=$(grep -E '^[[:space:]]*(export[[:space:]]+)?DEV_STATUS_TOKEN=' "$ENV_FILE" 2>/dev/null | tail -n 1)
+  [ -n "$line" ] || return 0
+  val=${line#*DEV_STATUS_TOKEN=}
+  val=$(printf '%s' "$val" | sed -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/")
+  DEV_STATUS_TOKEN=$val
+  unset line val
+}
+
+if [ -z "${DEV_STATUS_TOKEN:-}" ]; then
+  read_token_from_env_file
 fi
 
 resolve_url() {
