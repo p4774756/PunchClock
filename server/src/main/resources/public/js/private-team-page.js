@@ -769,9 +769,6 @@ export function mountPrivateTeamPage(opts) {
     win,
     officeModal,
     getScene: () => scene,
-    onCyclePoster: () => {
-      if (scene && typeof scene.cycleLeftPoster === 'function') scene.cycleLeftPoster();
-    },
     onModalOpenChange: (open) => {
       tvOpen = !!open;
       syncSceneOverlay();

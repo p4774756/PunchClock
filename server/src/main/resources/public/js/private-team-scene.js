@@ -191,7 +191,7 @@ import {
   privateTeamBathWaterSurfaceOpacity
 } from './private-team-scene-aquarium.js';
 import { buildDeskAndLamp } from './private-team-scene-build-desk.js';
-import { buildLeftPoster } from './private-team-scene-build-poster.js';
+import { buildLeftPoster, buildPosterTube } from './private-team-scene-build-poster.js';
 import { buildMoonlight } from './private-team-scene-build-moonlight.js';
 import { buildLoungeProps } from './private-team-scene-build-lounge-props.js';
 import { buildWindowFrame } from './private-team-scene-build-window-frame.js';
@@ -614,6 +614,7 @@ export function mountPrivateTeamScene(canvas, opts) {
   });
 
   sceneState.leftPosterIndex = leftPosterIndexInit;
+  const { group: posterTubeGroup } = buildPosterTube({ root });
   const {
     journalBoard,
     lampBulbMat,
@@ -749,6 +750,7 @@ export function mountPrivateTeamScene(canvas, opts) {
   });
 
   clickables.push(windowSillHandheld.group, bubble, leftPosterGroup, journalBoard.group, vinylTurntable);
+  clickables.push(posterTubeGroup);
   for (let wi = 0; wi < windowVistaClickables.length; wi++) {
     clickables.push(windowVistaClickables[wi]);
   }
@@ -783,6 +785,7 @@ export function mountPrivateTeamScene(canvas, opts) {
     opts,
     playSecretaryWave,
     posterMat,
+    posterTubeGroup,
     resolveVistaPeriod,
     sceneState,
     sceneViewportSize,
