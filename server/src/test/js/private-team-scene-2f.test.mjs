@@ -190,10 +190,11 @@ test('下拉選單：經絡是全部加 14 條，區域是 12 區，不再用按
   assert.doesNotMatch(reg, /全部/);
 });
 
-test('二樓隱藏跳水、回一樓再顯示；服裝不動', () => {
+test('二樓隱藏跳水與服裝、回一樓再顯示', () => {
   const root = join(dirname(fileURLToPath(import.meta.url)), '../../main/resources/public');
   const page = readFileSync(join(root, 'js/private-team-page.js'), 'utf8');
   assert.match(page, /dive\.hidden = floor === 2/);
+  assert.match(page, /outfit\.hidden = floor === 2/);
   assert.match(page, /data-pt-dive-btn/);
   assert.match(page, /data-pt-secretary-outfit-btn/);
   const girl = readFileSync(join(root, 'js/private-team-2f-girl.js'), 'utf8');

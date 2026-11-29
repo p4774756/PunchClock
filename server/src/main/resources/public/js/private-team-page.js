@@ -995,6 +995,8 @@ export function mountPrivateTeamPage(opts) {
     floorBtn.title = up ? '二樓' : '一樓';
     const dive = hud.querySelector('[data-pt-dive-btn]');
     if (dive) dive.hidden = floor === 2;
+    const outfit = hud.querySelector('[data-pt-secretary-outfit-btn]');
+    if (outfit) outfit.hidden = floor === 2;
     const pad = hud.querySelector('[data-pt-swim-pad]');
     if (pad && floor === 2) {
       pad.hidden = true;
