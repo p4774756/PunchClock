@@ -341,6 +341,7 @@ export function mountPrivateTeamScene(canvas, opts) {
   const camLook = new THREE.Vector3(0, 0.92, -0.08);
   const camLookHome = camLook.clone();
   const camBase = new THREE.Vector3(3.25, 3.5, 4.15);
+  const camBaseHome = camBase.clone();
   const camYawAxis = new THREE.Vector3(0, 1, 0);
   sceneState.zoomFactor = 1;
   let userAdjustedZoom = false;
@@ -447,6 +448,7 @@ export function mountPrivateTeamScene(canvas, opts) {
     const next = stepSwimCamera(
       {
         look: { x: camLook.x, y: camLook.y, z: camLook.z },
+        base: { x: camBase.x, y: camBase.y, z: camBase.z },
         pitch: sceneState.pitchRadians,
         yaw: sceneState.yawRadians,
         zoom: sceneState.zoomFactor,
@@ -460,11 +462,13 @@ export function mountPrivateTeamScene(canvas, opts) {
         dtMs,
         narrowPortrait: privateTeamNarrowPortrait(vp.w, vp.h),
         defaultYaw: privateTeamDefaultYaw(vp.w, vp.h),
-        defaultZoom: privateTeamDefaultZoom(vp.w, vp.h)
+        defaultZoom: privateTeamDefaultZoom(vp.w, vp.h),
+        camBaseHome: { x: camBaseHome.x, y: camBaseHome.y, z: camBaseHome.z }
       }
     );
     if (!next.active && !sceneState.swimCamActive) return;
     camLook.set(next.look.x, next.look.y, next.look.z);
+    if (next.base) camBase.set(next.base.x, next.base.y, next.base.z);
     sceneState.pitchRadians = clampPrivateTeamPitch(next.pitch);
     sceneState.yawRadians = clampPrivateTeamYawViewport(next.yaw, vp.w, vp.h);
     sceneState.zoomFactor = clampPrivateTeamZoom(next.zoom);
