@@ -357,7 +357,7 @@ export function mountPrivateTeamPage(opts) {
       okiStaffHudMarkup() +
       '</div>' +
       '<div class="pt-hud-actions" aria-label="功能按鈕">' +
-      // OKI-236：上二樓（經絡少女）／回一樓。
+      // OKI-236：上二樓（經絡模特）／回一樓。
       '<button type="button" class="pt-hud-download pt-hud-floor pt-hud-sq" data-pt-floor-btn aria-label="上二樓" title="二樓" aria-pressed="false">' + FLOOR_SVG +
       '<span class="pt-hud-sq-label" data-pt-floor-label>二樓</span></button>' +
       '<button type="button" class="pt-hud-download pt-hud-sq" data-pt-open-download aria-label="下載 App" title="下載 App">' + DL_SVG +

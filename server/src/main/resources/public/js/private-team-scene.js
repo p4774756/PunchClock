@@ -838,7 +838,7 @@ export function mountPrivateTeamScene(canvas, opts) {
     windowSillHandheld
   });
 
-  // OKI-236：二樓（疊在一樓牆頂上方，一樓前左角旋轉梯）。少女模型第一次上樓才載入。
+  // OKI-236：二樓（疊在一樓牆頂上方，一樓前左角旋轉梯）。經絡模特第一次上樓才載入。
   sceneState.currentFloor = 1;
   sceneState.floor2 = buildFloor2({
     root,
@@ -1073,7 +1073,7 @@ export function mountPrivateTeamScene(canvas, opts) {
     stopMusic() {
       officeMusic.stop();
     },
-    /** OKI-236：1＝一樓辦公室，2＝二樓經絡少女。 */
+    /** OKI-236：1＝一樓辦公室，2＝二樓經絡模特。 */
     setFloor(next) {
       return sceneState.floor2 ? sceneState.floor2.setFloor(next) : 1;
     },
