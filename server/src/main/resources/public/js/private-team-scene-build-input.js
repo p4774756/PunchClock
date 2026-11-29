@@ -101,6 +101,8 @@ export function buildPointerInput(ctx) {
     for (let mi = 0; mi < monitors.length; mi++) {
       monitors[mi].painter.setHudData(data);
     }
+    sceneState.renderDirty = true;
+    if (typeof sceneState.startLoop === 'function') sceneState.startLoop();
   }
 
   function pickRoleFromObject(obj) {

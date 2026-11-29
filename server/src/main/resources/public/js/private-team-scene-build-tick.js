@@ -1,5 +1,5 @@
 import { SECRETARY_IDLE_ROTATE_MS, SECRETARY_TYPING_FRAME_MS, SECRETARY_SPRITE_HEIGHT, secretaryCelebrateStateAt, secretaryCelebrateJumpOffsetAt, shouldTriggerIdleStandbyDance, pickNextStandbyIdleUrl, isSecretaryStandbyIdleUrl, isStandbyTigerStatus, secretaryBubbleAnchorFromHead } from './private-team-scene-secretary.js';
-import { privateTeamYawMomentumTick, privateTeamPitchMomentumTick, PRIVATE_TEAM_SCENE_TARGET_FPS, privateTeamSceneRenderDue, privateTeamSceneAnimationPaused } from './private-team-scene-controls.js';
+import { privateTeamYawMomentumTick, privateTeamPitchMomentumTick, PRIVATE_TEAM_WINDOW_OVERLAY_FPS, privateTeamSceneIdlePhase, privateTeamSceneShouldRender, privateTeamWindowOverlayDue } from './private-team-scene-controls.js';
 import { privateTeamCandleFlickerMultiplier, privateTeamWindowPeriodFromTaipeiDate, stepSkylineFlickerLights, PRIVATE_TEAM_WINDOW_CLOUD_DRIFT_U_PER_SEC, PRIVATE_TEAM_WINDOW_TRAFFIC_DRIFT_U_PER_SEC, privateTeamWindowRiverShimmerMul, privateTeamWindowAmbientMotionEnabled, privateTeamWindowTowerBeaconOpacity, privateTeamWindowAirplaneBeaconOpacity } from './private-team-scene-window.js';
 import { tickVinylSpin, secretarySofaPlacementForOutfit } from './private-team-scene-lounge.js';
 import { tickJournalBoard } from './private-team-scene-room.js';
@@ -73,9 +73,38 @@ export function buildTick(ctx) {
 
   function tick(now) {
     if (!sceneState.running) return;
+    if (sceneState.pageHidden) {
+      if (sceneState.raf && typeof win.cancelAnimationFrame === 'function') {
+        win.cancelAnimationFrame(sceneState.raf);
+      }
+      sceneState.raf = 0;
+      return;
+    }
     sceneState.raf = win.requestAnimationFrame(tick);
-    if (privateTeamSceneAnimationPaused(sceneState.animationPaused, sceneState.pageHidden)) return;
-    if (!privateTeamSceneRenderDue(sceneState.lastRenderMs, now, PRIVATE_TEAM_SCENE_TARGET_FPS)) return;
+    if (sceneState.animationPaused && !sceneState.renderOnChange) return;
+    const idleMs = now - (Number(sceneState.lastInputMs) || sceneState.t0 || now);
+    const phase = sceneState.renderOnChange ? 'hold' : privateTeamSceneIdlePhase(idleMs);
+    const mustShow = !!(
+      sceneState.dancePlayback ||
+      sceneState.divePlayback ||
+      (sceneState.floor2 && typeof sceneState.floor2.isMoving === 'function' && sceneState.floor2.isMoving()) ||
+      (officeMusic && typeof officeMusic.isPlaying === 'function' && officeMusic.isPlaying()) ||
+      Math.abs(sceneState.yawMomentumVel) > 1e-6 ||
+      Math.abs(sceneState.pitchMomentumVel) > 1e-6
+    );
+    const dirty = !!sceneState.renderDirty;
+    if (
+      !privateTeamSceneShouldRender({
+        phase,
+        mustShow,
+        dirty,
+        lastRenderMs: sceneState.lastRenderMs,
+        now
+      })
+    ) {
+      return;
+    }
+    sceneState.renderDirty = false;
     const frameDt = sceneState.lastFrameMs ? now - sceneState.lastFrameMs : 0;
     sceneState.lastFrameMs = now;
     if (sceneState.dancePlayback) {
@@ -288,14 +317,22 @@ export function buildTick(ctx) {
     }
 
     if (privateTeamWindowAmbientMotionEnabled(sceneState.reducedMotion)) {
+      sceneState.vistaStaticPosted = false;
       streetTrafficTex.offset.x = (elapsed * PRIVATE_TEAM_WINDOW_TRAFFIC_DRIFT_U_PER_SEC) % 1;
       riverShimmerTex.offset.x = 0;
       const riverBase = windowVistaRiver.userData.riverBaseOpacity;
       if (Number.isFinite(riverBase)) {
         windowVistaRiver.material.opacity = riverBase * privateTeamWindowRiverShimmerMul(elapsed, sceneState.reducedMotion);
       }
-      towerBeacon.paint(elapsed);
-      towerBeacon.tex.needsUpdate = true;
+      if (privateTeamWindowOverlayDue(sceneState.lastVistaOverlayMs, now, PRIVATE_TEAM_WINDOW_OVERLAY_FPS)) {
+        sceneState.lastVistaOverlayMs = now;
+        towerBeacon.paint(elapsed);
+        towerBeacon.tex.needsUpdate = true;
+        if (sceneState.windowVistaPeriod === 'night' || sceneState.windowVistaPeriod === 'sunset') {
+          vistaAirplane.paint(elapsed);
+          vistaAirplane.tex.needsUpdate = true;
+        }
+      }
       const beaconOp = privateTeamWindowTowerBeaconOpacity(elapsed, sceneState.reducedMotion);
       windowVistaBeacon.material.opacity =
         sceneState.windowVistaPeriod === 'day' ? 0 : beaconOp * (sceneState.windowVistaPeriod === 'sunset' ? 0.62 : 0.82);
@@ -306,16 +343,15 @@ export function buildTick(ctx) {
           stepSkylineFlickerLights(skylineFlicker);
           skylineFlicker.tex.needsUpdate = true;
         }
-        vistaAirplane.paint(elapsed);
-        vistaAirplane.tex.needsUpdate = true;
         const airOp = privateTeamWindowAirplaneBeaconOpacity(elapsed, sceneState.reducedMotion);
         windowVistaAirBeacon.material.opacity = airOp * (sceneState.windowVistaPeriod === 'sunset' ? 0.55 : 0.78);
       }
       if (sceneState.windowVistaPeriod === 'day') {
+        // 只改 UV offset，不必把同一張雲重新上傳到 GPU。
         dayCloudTex.offset.x = (elapsed * PRIVATE_TEAM_WINDOW_CLOUD_DRIFT_U_PER_SEC) % 1;
-        dayCloudTex.needsUpdate = true;
       }
-    } else {
+    } else if (!sceneState.vistaStaticPosted) {
+      sceneState.vistaStaticPosted = true;
       streetTrafficTex.offset.x = 0;
       riverShimmerTex.offset.x = 0;
       const riverBaseStatic = windowVistaRiver.userData.riverBaseOpacity;

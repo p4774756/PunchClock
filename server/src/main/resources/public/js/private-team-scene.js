@@ -80,7 +80,9 @@ import {
   clampPrivateTeamPitch,
   PRIVATE_TEAM_SCENE_TARGET_FPS,
   privateTeamSceneRenderDue,
-  privateTeamSceneAnimationPaused
+  privateTeamSceneAnimationPaused,
+  privateTeamSceneAntialiasEnabled,
+  privateTeamScenePixelRatio
 } from './private-team-scene-controls.js';
 
 import {
@@ -317,17 +319,17 @@ export function mountPrivateTeamScene(canvas, opts) {
   const win = (opts && opts.win) || globalThis;
   const doc = (opts && opts.doc) || globalThis.document;
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: privateTeamSceneAntialiasEnabled(win),
+    alpha: false
+  });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.2;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   function scenePixelRatio() {
-    const coarse =
-      typeof win.matchMedia === 'function' && win.matchMedia('(pointer: coarse)').matches;
-    const narrow = (win.innerWidth || 1024) < 640;
-    const cap = coarse || narrow ? 1.5 : 2;
-    return Math.min(win.devicePixelRatio || 1, cap);
+    return privateTeamScenePixelRatio(win);
   }
   renderer.setPixelRatio(scenePixelRatio());
 
@@ -870,15 +872,43 @@ export function mountPrivateTeamScene(canvas, opts) {
 
   sceneState.running = true;
   sceneState.animationPaused = false;
+  sceneState.renderOnChange = false;
+  sceneState.renderDirty = true;
   sceneState.pageHidden = !!(doc && doc.hidden);
   sceneState.lastRenderMs = 0;
+  sceneState.lastInputMs = performance.now();
+  sceneState.lastVistaOverlayMs = 0;
+  sceneState.vistaStaticPosted = false;
+  function markSceneDirty() {
+    sceneState.renderDirty = true;
+    if (typeof sceneState.startLoop === 'function') sceneState.startLoop();
+  }
+  function noteSceneInput(now) {
+    const t = Number(now);
+    sceneState.lastInputMs = Number.isFinite(t) ? t : performance.now();
+    markSceneDirty();
+  }
+  function onSceneUserInput() {
+    noteSceneInput(performance.now());
+  }
   function onVisibilityChange() {
     if (!doc) return;
     sceneState.pageHidden = !!(doc.hidden || doc.visibilityState !== 'visible');
-    if (sceneState.pageHidden) officeMusic.stop();
+    if (sceneState.pageHidden) {
+      officeMusic.stop();
+      if (typeof sceneState.stopLoop === 'function') sceneState.stopLoop();
+    } else if (typeof sceneState.startLoop === 'function') {
+      markSceneDirty();
+      sceneState.startLoop();
+    }
   }
   if (doc && typeof doc.addEventListener === 'function') {
     doc.addEventListener('visibilitychange', onVisibilityChange);
+    doc.addEventListener('pointerdown', onSceneUserInput);
+    doc.addEventListener('pointermove', onSceneUserInput);
+    doc.addEventListener('touchstart', onSceneUserInput, { passive: true });
+    doc.addEventListener('keydown', onSceneUserInput);
+    doc.addEventListener('wheel', onSceneUserInput, { passive: true });
   }
   if (typeof win.matchMedia === 'function') {
     const mq = win.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1008,12 +1038,25 @@ export function mountPrivateTeamScene(canvas, opts) {
     const ro = new ResizeObserver(resize);
     ro.observe(canvas.parentElement);
   }
-  sceneState.raf = win.requestAnimationFrame(tick);
+  sceneState.stopLoop = function stopLoop() {
+    if (sceneState.raf && typeof win.cancelAnimationFrame === 'function') {
+      win.cancelAnimationFrame(sceneState.raf);
+    }
+    sceneState.raf = 0;
+  };
+  sceneState.startLoop = function startLoop() {
+    if (!sceneState.running || sceneState.pageHidden) return;
+    if (sceneState.animationPaused && !sceneState.renderOnChange) return;
+    if (sceneState.raf) return;
+    sceneState.raf = win.requestAnimationFrame(tick);
+  };
+  sceneState.startLoop();
 
   return {
     resize,
     setZoom(factor) {
       applyZoom(factor);
+      markSceneDirty();
       return sceneState.zoomFactor;
     },
     getZoom() {
@@ -1023,6 +1066,7 @@ export function mountPrivateTeamScene(canvas, opts) {
     setBubbleText(text) {
       const layout = bubbleDrawer.draw(text);
       applySpeechBubbleLayout(bubble, layout, SECRETARY_BUBBLE_GEOM_W, SECRETARY_BUBBLE_GEOM_H);
+      markSceneDirty();
     },
     /** OKI-225：Oki 親自開發時的輪班秘書（{active, staff:'f'|'g', note}）。 */
     setOkiDirect(view) {
@@ -1032,6 +1076,7 @@ export function mountPrivateTeamScene(canvas, opts) {
         ...(view || {}),
         summoned: active ? false : !!(prev && prev.summoned)
       });
+      markSceneDirty();
     },
     getOkiDirectState() {
       return okiStaff.getState();
@@ -1040,15 +1085,18 @@ export function mountPrivateTeamScene(canvas, opts) {
       const prev = okiStaff.getState();
       if (prev && prev.active) {
         okiStaff.setState({ ...prev, summoned: false });
+        markSceneDirty();
         return;
       }
       okiStaff.setState({ ...(prev || {}), summoned: !!on });
+      markSceneDirty();
     },
     setReducedMotion(next) {
       sceneState.reducedMotion = !!next;
       sceneState.typingShowB = false;
       if (sceneState.reducedMotion && sceneState.dancePlayback) stopSecretaryDance();
       else refreshSecretaryDisplay();
+      markSceneDirty();
     },
     setSecretarySprite,
     setSecretaryOutfit,
@@ -1093,7 +1141,9 @@ export function mountPrivateTeamScene(canvas, opts) {
     },
     /** OKI-236：1＝一樓辦公室，2＝二樓經絡模特。 */
     setFloor(next) {
-      return sceneState.floor2 ? sceneState.floor2.setFloor(next) : 1;
+      const floor = sceneState.floor2 ? sceneState.floor2.setFloor(next) : 1;
+      markSceneDirty();
+      return floor;
     },
     getFloor() {
       return sceneState.floor2 ? sceneState.floor2.getFloor() : 1;
@@ -1175,18 +1225,36 @@ export function mountPrivateTeamScene(canvas, opts) {
         sceneState.windowPreviewMode = mode;
         const period = mode === 'auto' ? resolveVistaPeriod() : mode;
         applyWindowScenePeriod(period);
+        markSceneDirty();
       }
       return sceneState.windowPreviewMode;
     },
     setSceneAnimationPaused(next) {
       sceneState.animationPaused = !!next;
+      if (sceneState.animationPaused && !sceneState.renderOnChange) {
+        if (typeof sceneState.stopLoop === 'function') sceneState.stopLoop();
+      } else if (typeof sceneState.startLoop === 'function') {
+        markSceneDirty();
+        sceneState.startLoop();
+      }
+    },
+    setSceneRenderOnChange(next) {
+      sceneState.renderOnChange = !!next;
+      markSceneDirty();
+      if (typeof sceneState.startLoop === 'function') sceneState.startLoop();
     },
     destroy() {
       sceneState.running = false;
       officeMusic.dispose();
-      win.cancelAnimationFrame(sceneState.raf);
+      if (typeof sceneState.stopLoop === 'function') sceneState.stopLoop();
+      else if (typeof win.cancelAnimationFrame === 'function') win.cancelAnimationFrame(sceneState.raf);
       if (doc && typeof doc.removeEventListener === 'function') {
         doc.removeEventListener('visibilitychange', onVisibilityChange);
+        doc.removeEventListener('pointerdown', onSceneUserInput);
+        doc.removeEventListener('pointermove', onSceneUserInput);
+        doc.removeEventListener('touchstart', onSceneUserInput);
+        doc.removeEventListener('keydown', onSceneUserInput);
+        doc.removeEventListener('wheel', onSceneUserInput);
       }
       win.removeEventListener('resize', resize);
       canvas.removeEventListener('pointerdown', handlePointerDown);

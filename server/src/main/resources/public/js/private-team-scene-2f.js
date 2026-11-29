@@ -467,6 +467,9 @@ export function buildFloor2(ctx) {
       if (typeof cb === 'function') listeners.push(cb);
     },
     tick,
+    isMoving() {
+      return !!move;
+    },
     ensureGirl() {
       if (api.girl || api.girlLoading) return api.girlLoading;
       api.girlLoading = import('./private-team-2f-girl.js')
