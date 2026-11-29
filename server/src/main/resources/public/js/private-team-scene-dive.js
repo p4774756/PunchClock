@@ -161,13 +161,14 @@ export function secretaryDiveStateAt(elapsedMs, g) {
     feetY = (geom.reduced ? afloat : deep) + 0.05 * Math.sin(u * Math.PI * 3);
     rotZ = 0.1 * Math.sin(u * Math.PI * 2);
   } else if (name === 'rise') {
-    sprite = 'wave';
+    // 上浮：水下維持游泳圖，快到水面換成站起的泳裝圖（不再用帶椅子的揮手圖）。
+    sprite = u < 0.5 ? 'idle' : 'standup';
     const e = easeInOut(u);
     x = lerp(geom.landX - 0.06, geom.landX, e);
     z = geom.landZ;
     feetY = lerp(deep, afloat, e);
   } else if (name === 'hop') {
-    sprite = 'yeah';
+    sprite = 'standup';
     x = lerp(geom.landX, geom.edgeX, u);
     z = lerp(geom.landZ, geom.edgeZ, u);
     feetY = lerp(afloat, floor, easeOutCubic(u)) + 0.7 * 4 * u * (1 - u);

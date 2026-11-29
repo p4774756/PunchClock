@@ -121,6 +121,8 @@ test('OKI-234 跳水分鏡：起身 → 抱毛巾走 → 預備 → 垂直入水
   assert.equal(at('sink', 0.2).sprite, 'plunge');
   assert.equal(at('float', 0.5).sprite, 'idle');
   assert.equal(at('float', 0.5).towel, true);
+  assert.equal(at('rise', 0.9).sprite, 'standup');
+  assert.equal(at('hop', 0.5).sprite, 'standup');
   const back = at('walkBack', 0.5);
   assert.equal(back.sprite, 'walkTowel');
   assert.equal(back.flipX, true);
