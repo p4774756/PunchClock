@@ -14,7 +14,10 @@ const {
   okiStaffById,
   okiDirectFromPublic,
   okiStaffBubbleText,
-  okiStaffHudAriaLabel
+  okiStaffBubbleCanvasText,
+  okiStaffHudAriaLabel,
+  OKI_STAFF_NOTE_MAX,
+  OKI_STAFF_BUBBLE_MAX
 } = await loadPublicModule('private-team-oki-staff.js');
 const {
   OKI_STAFF_DESK_POSITION,
@@ -59,6 +62,13 @@ test('okiDirect 解析：伺服器給的輪班優先，備註只在啟用時保�
   const off = okiDirectFromPublic({ okiDirect: { active: false, staff: 'f', note: 'x' } }, day);
   assert.equal(off.note, '');
   assert.equal(okiDirectFromPublic({ okiDirect: { active: true, staff: 'zz' } }, day).staff, 'f');
+  const longNote = '#960 二樓穴位改下拉選單，可照經絡或講義 12 區看；二樓隱藏跳水';
+  assert.ok(longNote.length > 24);
+  assert.ok(longNote.length <= OKI_STAFF_NOTE_MAX);
+  const long = okiDirectFromPublic({ okiDirect: { active: true, staff: 'g', note: '  ' + longNote + '  ' } }, day);
+  assert.equal(long.note, longNote);
+  const clipped = '字'.repeat(OKI_STAFF_NOTE_MAX + 5);
+  assert.equal(okiDirectFromPublic({ okiDirect: { active: true, note: clipped } }, day).note, '字'.repeat(OKI_STAFF_NOTE_MAX));
 });
 
 test('泡泡與 HUD 文字', () => {
@@ -69,6 +79,12 @@ test('泡泡與 HUD 文字', () => {
   assert.match(okiStaffHudAriaLabel({ active: true, staff: 'g', note: '修燈' }), /夜班秘書 G：修燈/);
   assert.equal(okiStaffHudAriaLabel({ active: false }), '');
   assert.equal(okiStaffById('x').id, 'f');
+  const longNote = '#960 二樓穴位改下拉選單，可照經絡或講義 12 區看';
+  assert.equal(okiStaffBubbleText({ active: true, note: longNote }), longNote);
+  const canvas = okiStaffBubbleCanvasText({ active: true, note: longNote });
+  assert.ok(canvas.endsWith('…'));
+  assert.equal(Array.from(canvas).length, OKI_STAFF_BUBBLE_MAX);
+  assert.equal(okiStaffBubbleCanvasText({ active: true, note: 'OKI-225' }), 'OKI-225');
 });
 
 test('F／G 立繪與頭像檔案都存在、尺寸合理', () => {
@@ -128,4 +144,9 @@ test('HUD：輪班秘書小卡預設 hidden，讀 /api/office/public 的 okiDire
   assert.match(js, /setOkiDirect: noop/);
   const css = readFileSync(join(publicRoot, 'css/private-team.css'), 'utf8');
   assert.match(css, /\.pt-hud-oki-staff\[hidden\] \{\s*display: none;/);
+  assert.match(css, /\.pt-oki-staff-text[\s\S]*max-width:\s*min\(18rem, calc\(100vw - 7\.25rem\)\)/);
+  assert.match(css, /\.pt-oki-staff-sub[\s\S]*-webkit-line-clamp:\s*2/);
+  const scene = readFileSync(join(publicRoot, 'js/private-team-scene-oki-staff.js'), 'utf8');
+  assert.match(scene, /okiStaffBubbleCanvasText/);
+  assert.doesNotMatch(scene, /okiStaffBubbleText\(/);
 });

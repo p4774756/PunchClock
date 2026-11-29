@@ -12,13 +12,19 @@
 #   loop [備註]         每 OKI_DIRECT_INTERVAL 秒（預設 180）送一次，收到 INT/TERM 會先 stop
 #   run [備註] -- 指令…  指令跑的期間保持心跳，結束後 stop
 #
-# 備註只允許字母、數字、空白與 ._·:#()+-，最多 24 字，會公開顯示在辦公室泡泡裡。
+# 備註會公開顯示在辦公室小卡。若備註是 #N 或純數字 N，會查 GitHub issue 標題
+# 並送出「#N 標題」（最多 80 字，依 N 快取）。查不到或伺服器拒收時退回 #N。
 
 set +e
 
 ENV_FILE="${DEV_STATUS_ENV:-$HOME/.punchclock/dev-status.env}"
 DEFAULT_URL="https://ping-pong-server-jbot.onrender.com/api/dev-machines/oki-direct"
 INTERVAL="${OKI_DIRECT_INTERVAL:-180}"
+ISSUE_REPO="${OKI_DIRECT_ISSUE_REPO:-p4774756/PunchClock}"
+TITLE_CACHE_DIR="${OKI_DIRECT_TITLE_CACHE:-$HOME/PunchClock-oki/tmp-oki/issue-title-cache}"
+MAX_NOTE_CHARS="${OKI_DIRECT_MAX_NOTE_CHARS:-80}"
+TITLE_TIMEOUT="${OKI_DIRECT_TITLE_TIMEOUT:-4}"
+TITLE_CACHE_TTL="${OKI_DIRECT_TITLE_CACHE_TTL:-21600}"
 
 # 只從設定檔讀 DEV_STATUS_TOKEN 這一行（不 source 整個檔案、不讀其他變數、不印出值）。
 # 環境變數已有 DEV_STATUS_TOKEN 時以環境變數為準。
@@ -54,6 +60,72 @@ json_escape() {
   printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
 }
 
+issue_id_from_note() {
+  printf '%s' "$1" | grep -E -x '#?[0-9]+' | tr -d '#'
+}
+
+trim_note() {
+  python3 -c '
+import sys
+s = sys.argv[1]
+max_n = int(sys.argv[2])
+cleaned = []
+for ch in s:
+    o = ord(ch)
+    if ch == "\t" or (o >= 32 and o != 127):
+        cleaned.append(ch)
+s = "".join(cleaned).strip()
+if len(s) > max_n:
+    s = s[:max_n]
+sys.stdout.write(s)
+' "$1" "$MAX_NOTE_CHARS"
+}
+
+lookup_issue_title() {
+  n=$1
+  python3 -c '
+import os, subprocess, sys, time
+n, repo, cache_dir, ttl, timeout = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), float(sys.argv[5])
+path = os.path.join(cache_dir, n)
+now = time.time()
+if os.path.isfile(path) and now - os.path.getmtime(path) < ttl:
+    sys.stdout.write(open(path, encoding="utf-8").read())
+    sys.exit(0)
+try:
+    r = subprocess.run(
+        ["gh", "issue", "view", n, "--repo", repo, "--json", "title", "-q", ".title"],
+        capture_output=True, text=True, timeout=timeout, check=False,
+    )
+except Exception:
+    sys.exit(1)
+title = (r.stdout or "").strip()
+if r.returncode != 0 or not title:
+    sys.exit(1)
+os.makedirs(cache_dir, mode=0o700, exist_ok=True)
+tmp = path + ".tmp"
+with open(tmp, "w", encoding="utf-8") as f:
+    f.write(title)
+os.replace(tmp, path)
+sys.stdout.write(title)
+' "$n" "$ISSUE_REPO" "$TITLE_CACHE_DIR" "$TITLE_CACHE_TTL" "$TITLE_TIMEOUT"
+}
+
+# 備註是 #N 或純數字時補上 issue 標題；其他自訂備註原樣（只裁長度）。
+expand_note() {
+  raw=$1
+  id=$(issue_id_from_note "$raw")
+  if [ -z "$id" ]; then
+    trim_note "$raw"
+    return
+  fi
+  title=$(lookup_issue_title "$id" 2>/dev/null)
+  if [ -n "$title" ]; then
+    trim_note "#$id $title"
+  else
+    printf '#%s' "$id"
+  fi
+}
+
 post() {
   payload=$1
   token="${DEV_STATUS_TOKEN:-}"
@@ -75,12 +147,31 @@ post() {
   esac
 }
 
-cmd_beat() {
-  if [ -n "$1" ]; then
-    post "{\"active\":true,\"note\":\"$(json_escape "$1")\"}"
+post_note() {
+  note=$1
+  if [ -n "$note" ]; then
+    post "{\"active\":true,\"note\":\"$(json_escape "$note")\"}"
   else
     post '{"active":true}'
   fi
+}
+
+cmd_beat() {
+  raw=$1
+  if [ -z "$raw" ]; then
+    post '{"active":true}'
+    return $?
+  fi
+  note=$(expand_note "$raw")
+  if post_note "$note"; then
+    return 0
+  fi
+  id=$(issue_id_from_note "$raw")
+  if [ -n "$id" ] && [ "$note" != "#$id" ]; then
+    post_note "#$id"
+    return $?
+  fi
+  return 1
 }
 
 cmd_stop() {

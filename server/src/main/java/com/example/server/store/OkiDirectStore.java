@@ -2,7 +2,6 @@ package com.example.server.store;
 
 import java.time.Instant;
 import java.time.ZoneId;
-import java.util.regex.Pattern;
 
 /**
  * Oki 親自在小秘書上開發的訊號（OKI-225）。
@@ -20,9 +19,10 @@ public final class OkiDirectStore {
     public static final int DAY_SHIFT_END_HOUR = 20;
     public static final String STAFF_DAY = "f";
     public static final String STAFF_NIGHT = "g";
+    /** 公開備註最長字元數（含「#N 標題」）。 */
+    public static final int MAX_NOTE_CHARS = 80;
 
     private static final ZoneId TAIPEI = ZoneId.of("Asia/Taipei");
-    private static final Pattern NOTE_PATTERN = Pattern.compile("^[\\p{L}\\p{N}\\s._·:#()+-]{1,24}$");
 
     private final DevMachineStore.Clock clock;
     private long lastBeatMs;
@@ -37,10 +37,13 @@ public final class OkiDirectStore {
 
     /** 記一次心跳；note 可為 null（顯示預設字樣）。 */
     public synchronized BeatResult beat(String rawNote) {
-        String trimmed = rawNote == null ? "" : rawNote.trim();
-        if (!trimmed.isEmpty() && !NOTE_PATTERN.matcher(trimmed).matches()) {
+        if (rawNote == null) {
+            rawNote = "";
+        }
+        if (!isAllowedNote(rawNote)) {
             return BeatResult.BAD_NOTE;
         }
+        String trimmed = trimOuterWhitespace(rawNote);
         long now = clock.now();
         if (lastBeatMs <= 0 || now - lastBeatMs > SESSION_GAP_MS || now < lastBeatMs) {
             sinceMs = now;
@@ -48,6 +51,68 @@ public final class OkiDirectStore {
         lastBeatMs = now;
         note = trimmed;
         return BeatResult.OK;
+    }
+
+    /** 允許公開顯示的 issue 標題備註；拒絕控制字元、過長，以及路徑／密鑰樣式。 */
+    public static boolean isAllowedNote(String raw) {
+        if (raw == null) {
+            return false;
+        }
+        String s = trimOuterWhitespace(raw);
+        if (s.isEmpty()) {
+            return true;
+        }
+        if (s.codePointCount(0, s.length()) > MAX_NOTE_CHARS) {
+            return false;
+        }
+        for (int i = 0; i < s.length(); ) {
+            int cp = s.codePointAt(i);
+            if (Character.isISOControl(cp)) {
+                return false;
+            }
+            i += Character.charCount(cp);
+        }
+        return !looksPrivate(s);
+    }
+
+    /** 只去掉兩端空白與換行，不會把控制字元吃掉以致漏判。 */
+    static String trimOuterWhitespace(String raw) {
+        int start = 0;
+        int end = raw.length();
+        while (start < end && isOuterWhitespace(raw.charAt(start))) {
+            start++;
+        }
+        while (end > start && isOuterWhitespace(raw.charAt(end - 1))) {
+            end--;
+        }
+        return raw.substring(start, end);
+    }
+
+    private static boolean isOuterWhitespace(char c) {
+        return c == ' ' || c == '\t' || c == '\n' || c == '\r';
+    }
+
+    static boolean looksPrivate(String s) {
+        String lower = s.toLowerCase();
+        if (s.contains("/Users/") || s.contains("PunchClock-oki/") || lower.contains("ai/issue-")) {
+            return true;
+        }
+        if (s.contains("~/.punchclock") || s.contains("$HOME/") || s.contains("$home/")) {
+            return true;
+        }
+        if (lower.contains("battery") || s.contains("電量") || s.contains("充電")) {
+            return true;
+        }
+        if (lower.contains("dev_status_token")
+                || lower.contains("password")
+                || lower.contains("passwd")
+                || lower.contains("secret")
+                || lower.contains("api_key")
+                || lower.contains("apikey")
+                || lower.contains("bearer ")) {
+            return true;
+        }
+        return lower.contains("token=") || lower.contains("token:");
     }
 
     /** 明確結束（腳本 stop）：立即隱藏。 */

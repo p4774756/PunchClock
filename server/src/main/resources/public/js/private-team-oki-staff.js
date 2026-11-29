@@ -29,6 +29,11 @@ export const OKI_STAFF = {
 
 export const OKI_STAFF_DEFAULT_BUBBLE = 'Oki 親自上工';
 export const OKI_STAFF_HUD_LABEL = 'Oki 親自上工中';
+/** 與伺服器 OkiDirectStore.MAX_NOTE_CHARS 相同。 */
+export const OKI_STAFF_NOTE_MAX = 80;
+/** 3D 泡泡畫布較窄，超過就截斷加省略號。 */
+export const OKI_STAFF_BUBBLE_MAX = 16;
+
 
 /** 台北時間的小時（0–23）。 */
 export function taipeiHour(nowMs) {
@@ -57,7 +62,7 @@ export function okiDirectFromPublic(body, nowMs) {
   }
   const staff = raw.staff === 'f' || raw.staff === 'g' ? raw.staff : fallbackStaff;
   const active = raw.active === true;
-  const note = active && typeof raw.note === 'string' ? raw.note.trim().slice(0, 24) : '';
+  const note = active && typeof raw.note === 'string' ? clipNote(raw.note.trim()) : '';
   const since = active && typeof raw.since === 'string' ? raw.since : null;
   return { active, staff, note, since };
 }
@@ -74,4 +79,24 @@ export function okiStaffHudAriaLabel(view) {
   const staff = okiStaffById(view.staff);
   const extra = view.note ? '：' + view.note : '';
   return OKI_STAFF_HUD_LABEL + '，' + staff.shiftLabel + '秘書 ' + staff.name + extra;
+}
+
+function clipNote(raw) {
+  const s = String(raw || '');
+  const chars = Array.from(s);
+  if (chars.length <= OKI_STAFF_NOTE_MAX) return s;
+  return chars.slice(0, OKI_STAFF_NOTE_MAX).join('');
+}
+
+function clipToChars(raw, max) {
+  const s = String(raw || '');
+  const chars = Array.from(s);
+  if (chars.length <= max) return s;
+  if (max <= 1) return '…';
+  return chars.slice(0, max - 1).join('') + '…';
+}
+
+/** 3D 泡泡用的短標：畫不下就截斷，不影響 HUD 小卡全文。 */
+export function okiStaffBubbleCanvasText(view) {
+  return clipToChars(okiStaffBubbleText(view), OKI_STAFF_BUBBLE_MAX);
 }

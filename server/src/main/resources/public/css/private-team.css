@@ -2371,7 +2371,7 @@ button.pt-hud-id-plate {
   background: linear-gradient(180deg, #2a2350, #1a1838 60%, #121028);
   color: #f3ecff;
   line-height: 1.15;
-  max-width: 11rem;
+  max-width: min(18rem, calc(100vw - 7.25rem));
 }
 
 .pt-oki-staff-title {
@@ -2396,9 +2396,13 @@ button.pt-hud-id-plate {
 .pt-oki-staff-sub {
   font-size: 0.68rem;
   color: #cfc4f0;
-  white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.25;
+  white-space: normal;
+  word-break: break-word;
 }
 
 

@@ -266,7 +266,31 @@ public class DevMachineRoutesTest {
     }
 
     @Test
-    public void okiDirectDoesNotCreateDevMachine() throws Exception {
+    public void okiDirectAcceptsLongIssueTitleNote() throws Exception {
+        String note = "#960 二樓穴位改下拉選單，可照經絡或講義 12 區看";
+        HttpResponse<String> on = sendOkiDirect("Bearer " + TOKEN,
+                "{\"active\":true,\"note\":\"" + note + "\"}");
+        assertEquals(200, on.statusCode());
+        assertEquals(note, store.okiDirect().note());
+        assertEquals(400, sendOkiDirect("Bearer " + TOKEN,
+                "{\"active\":true,\"note\":\"/Users/x\"}").statusCode());
+        char[] chars = new char[OkiDirectStore.MAX_NOTE_CHARS + 1];
+        java.util.Arrays.fill(chars, '字');
+        String tooLong = new String(chars);
+        assertEquals(400, sendOkiDirect("Bearer " + TOKEN,
+                "{\"active\":true,\"note\":\"" + tooLong + "\"}").statusCode());
+        byte[] huge = new byte[DevMachineRoutes.OKI_DIRECT_MAX_BODY_BYTES + 1];
+        java.util.Arrays.fill(huge, (byte) 'a');
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(base + "/api/dev-machines/oki-direct"))
+                .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + TOKEN)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(huge));
+        HttpResponse<String> oversized = http.send(b.build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(400, oversized.statusCode());
+    }
+
+    @Test
+        public void okiDirectDoesNotCreateDevMachine() throws Exception {
         sendOkiDirect("Bearer " + TOKEN, "{\"active\":true}");
         assertTrue(store.machineSnapshots().isEmpty());
     }

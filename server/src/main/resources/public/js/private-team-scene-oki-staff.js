@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import { makeBubbleDrawer, softShadowTexture, spriteAspectFromTexture } from './private-team-scene-room.js';
-import { okiStaffById, okiStaffBubbleText } from './private-team-oki-staff.js';
+import { okiStaffById, okiStaffBubbleCanvasText } from './private-team-oki-staff.js';
 
 /**
  * OKI-225：輪班秘書的站立式工作桌在左後方（海報牆與窗之間的空地），
@@ -225,7 +225,7 @@ export function buildOkiStaff(root) {
     if (!active) return;
     placeFor(staff);
     if (staffChanged) ensureSprite(staff);
-    const text = okiStaffBubbleText(state);
+    const text = okiStaffBubbleCanvasText(state);
     if (text !== bubbleText) {
       bubbleText = text;
       bubbleDrawer.draw(text);
