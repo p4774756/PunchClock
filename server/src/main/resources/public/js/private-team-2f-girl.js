@@ -137,23 +137,26 @@ export async function mountMeridianGirl(ctx) {
         swimTex.wrapS = src.map.wrapS;
         swimTex.wrapT = src.map.wrapT;
       }
+      // 跟 r5 的 toon 一樣用「貼圖當 emissiveMap」把夜間底色拉亮；
+      // 不要用深褐色 emissive，否則 Physical 在沒有 IBL 時會偏灰褐。
       const matOpts = {
         map: swimTex,
-        color: src.color,
-        roughness: coarse ? 0.58 : 0.45,
+        color: 0xffffff,
+        roughness: coarse ? 0.5 : 0.4,
         metalness: 0,
-        emissive: new THREE.Color(0x4a2a1c),
-        emissiveIntensity: coarse ? 0.03 : 0.04
+        emissive: new THREE.Color(0xffffff),
+        emissiveMap: swimTex,
+        emissiveIntensity: coarse ? 0.1 : 0.12
       };
       if (!coarse && THREE.MeshPhysicalMaterial) {
         m = new THREE.MeshPhysicalMaterial(Object.assign({}, matOpts, {
-          clearcoat: 0.16,
-          clearcoatRoughness: 0.62
+          clearcoat: 0.22,
+          clearcoatRoughness: 0.35
         }));
         if ('sheen' in m) {
-          m.sheen = 0.28;
-          if (m.sheenColor) m.sheenColor.set(0xe8b89a);
-          if ('sheenRoughness' in m) m.sheenRoughness = 0.65;
+          m.sheen = 0.35;
+          if (m.sheenColor) m.sheenColor.set(0xffe0cc);
+          if ('sheenRoughness' in m) m.sheenRoughness = 0.45;
         }
       } else {
         m = new THREE.MeshStandardMaterial(matOpts);
@@ -189,13 +192,19 @@ export async function mountMeridianGirl(ctx) {
     src.dispose();
   });
 
+  let fillLight = null;
   if (!coarse) {
-    rimLight = new THREE.DirectionalLight(0xffe2c8, 0.4);
+    rimLight = new THREE.DirectionalLight(0xffe2c8, 0.5);
     rimLight.name = 'meridianGirlRim';
     // 模型原本朝 -Z，背後是 +Z；燈放在背後當輪廓光，只用 layer 2 以免照亮房間。
     rimLight.position.set(0.15, 1.4, 0.7);
     rimLight.layers.set(GIRL_LAYER);
     model.add(rimLight);
+    // 補一點環境光給 Physical 的 clearcoat 當反射，避免沒有 IBL 時只有泥色陰影。
+    fillLight = new THREE.HemisphereLight(0xfff0e4, 0x2a2438, 0.28);
+    fillLight.name = 'meridianGirlFill';
+    fillLight.layers.set(GIRL_LAYER);
+    model.add(fillLight);
   }
 
   function dirtyScene() {
@@ -730,8 +739,10 @@ export async function mountMeridianGirl(ctx) {
     const glow = night ? 0.42 : period === 'sunset' ? 0.18 : 0.08;
     for (const m of toonMats) m.emissiveIntensity = m.userData.hair ? glow * 0.25 : glow;
     hairMat.emissiveIntensity = night ? 0.3 : 0.12;
-    for (const m of skinMats) m.emissiveIntensity = night ? (coarse ? 0.05 : 0.07) : (coarse ? 0.03 : 0.04);
-    if (rimLight) rimLight.intensity = night ? 0.28 : 0.4;
+    // 夜間 toon 約 0.42；Physical 沒有 IBL，身體要再拉高才趕得上 r5 近乎平塗的白皙底。
+    for (const m of skinMats) m.emissiveIntensity = night ? (coarse ? 0.5 : 0.55) : (coarse ? 0.1 : 0.12);
+    if (rimLight) rimLight.intensity = night ? 0.58 : 0.62;
+    if (fillLight) fillLight.intensity = night ? 0.48 : 0.28;
     dotMat.size = (night ? 0.045 : 0.042) * (filterBoost() ? 1.35 : 1);
     isNight = night;
     applyLineLook();
