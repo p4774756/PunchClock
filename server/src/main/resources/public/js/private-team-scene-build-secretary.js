@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
-import { DIVE_GEOM_DEFAULTS, diveIsUnderwater, diveSkipElapsedMs, secretaryDiveStateAt } from './private-team-scene-dive.js';
+import { DIVE_GEOM_DEFAULTS, DIVE_SPRITE_URLS, DIVE_TOWEL_OFFSET, diveIsUnderwater, diveSkipElapsedMs, secretaryDiveStateAt } from './private-team-scene-dive.js';
 import { createDiveFx } from './private-team-scene-dive-fx.js';
 import { SECRETARY_SPRITE_URL_IDLE, SECRETARY_WAVE_MS, SECRETARY_YEAH_MS, SECRETARY_SPRITE_HEIGHT, secretaryCelebrateFrameUrlAt, secretaryTypingDisplayUrl, shouldIgnoreStandbyIdleSpriteUpdate, isStandbyTigerStatus, secretaryTubFallbackUrlForStatus, isSecretarySofaSpriteUrl, secretarySpritePackForOutfit, secretaryCelebrateStepsForOutfit, secretaryStandbyIdleUrlsForOutfit, secretaryDanceDurationMsForSteps, secretaryEquivalentSpriteUrl, secretaryOutfitPreloadUrls, parseSecretaryOutfitId } from './private-team-scene-secretary.js';
 import { softShadowTexture, spriteAspectFromTexture, applyUnderwaterTint, stripUnderwaterTint } from './private-team-scene-room.js';
@@ -80,6 +80,17 @@ export function buildSecretary(ctx) {
     }
   }
   preloadSecretaryOutfitUrls('stage');
+
+  // OKI-234：跳水專用貼圖先載好，按下跳水時才不會閃一下舊圖。
+  let diveSpritesPrimed = false;
+  function primeDiveSprites() {
+    if (diveSpritesPrimed) return;
+    diveSpritesPrimed = true;
+    const keys = Object.keys(DIVE_SPRITE_URLS);
+    for (let i = 0; i < keys.length; i++) {
+      loader.load(DIVE_SPRITE_URLS[keys[i]], () => {}, undefined, () => {});
+    }
+  }
 
   let secretaryCelebrateFramesPrimed = false;
   let secretaryStandbyIdleFramesPrimed = false;
@@ -207,6 +218,7 @@ export function buildSecretary(ctx) {
   }
 
   function diveSpriteUrl(kind) {
+    if (DIVE_SPRITE_URLS[kind]) return DIVE_SPRITE_URLS[kind];
     if (kind === 'yeah') return sceneState.secretaryPack.yeah;
     if (kind === 'wave') return sceneState.secretaryPack.wave;
     return sceneState.secretaryPack.idle;
@@ -226,6 +238,7 @@ export function buildSecretary(ctx) {
     sceneState.overlayActive = null;
     overlayPending = null;
     if (!sceneState.reducedMotion) ensureFloorAquarium();
+    primeDiveSprites();
     const spriteH = SECRETARY_SPRITE_HEIGHT * SECRETARY_TUB_SCALE;
     const geom = Object.assign({}, DIVE_GEOM_DEFAULTS, {
       startX: secretaryRoot.position.x,
@@ -247,6 +260,8 @@ export function buildSecretary(ctx) {
     if (!sceneState.divePlayback) return;
     sceneState.divePlayback = null;
     if (diveFx) diveFx.clear();
+    if (diveTowel) diveTowel.visible = false;
+    if (sceneState.secretarySprite) sceneState.secretarySprite.scale.x = 1;
     bubble.visible = true;
     shadow.visible = true;
     if (sceneState.secretarySprite && sceneState.secretarySprite.material) {
@@ -259,6 +274,38 @@ export function buildSecretary(ctx) {
       applyUnderwaterTint(sceneState.secretarySprite.material, waterYUniform);
     }
     notifyDiveChange(false);
+  }
+
+  // 池邊的彩虹毛巾（跳水時放下、走回沙發時撿走）。
+  let diveTowel = null;
+  function ensureDiveTowel() {
+    if (diveTowel) return diveTowel;
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 16;
+    const g = c.getContext('2d');
+    const stripes = ['#ff8fa3', '#ffc36b', '#fff08a', '#9be38f', '#8fd3ff', '#b49bff'];
+    for (let i = 0; i < stripes.length; i++) {
+      g.fillStyle = stripes[i];
+      g.fillRect(Math.round((i * 64) / stripes.length), 0, Math.ceil(64 / stripes.length), 16);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.MeshLambertMaterial({ map: tex, emissive: 0x2a2018, emissiveIntensity: 0.35 });
+    const grp = new THREE.Group();
+    grp.name = 'diveTowel';
+    const fold = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.035, 0.15), mat);
+    fold.position.y = 0.05;
+    grp.add(fold);
+    const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.15, 14), mat);
+    roll.rotation.x = Math.PI / 2;
+    roll.position.set(0.1, 0.09, 0);
+    grp.add(roll);
+    grp.rotation.y = 0.5;
+    grp.visible = false;
+    root.add(grp);
+    diveTowel = grp;
+    return grp;
   }
 
   function tickSecretaryDive(now, dtMs) {
@@ -280,7 +327,15 @@ export function buildSecretary(ctx) {
       dp.sprite = st.sprite;
       applySecretarySpriteUrl(diveSpriteUrl(st.sprite));
     }
+    if (st.towel) {
+      const towel = ensureDiveTowel();
+      towel.position.set(dp.geom.edgeX + DIVE_TOWEL_OFFSET.x, dp.geom.floorY - 0.03, dp.geom.edgeZ + DIVE_TOWEL_OFFSET.z);
+      towel.visible = true;
+    } else if (diveTowel) {
+      diveTowel.visible = false;
+    }
     if (sceneState.secretarySprite && sceneState.secretarySprite.material) {
+      sceneState.secretarySprite.scale.x = st.flipX ? -1 : 1;
       sceneState.secretarySprite.rotateZ(st.rotZ);
       const m = sceneState.secretarySprite.material;
       m.color.setRGB(1 - 0.5 * st.submerge, 1 - 0.18 * st.submerge, 1 - 0.1 * st.submerge);

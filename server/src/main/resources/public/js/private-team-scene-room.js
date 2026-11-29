@@ -735,8 +735,8 @@ export function addWindowSillHandheld(root, sillY, sillZ, mugX) {
   return { group, body, screen, glow, pick };
 }
 
-/** OKI-233：掌機改放在壁畫與落地窗之間的牆角，立在小展示架上。 */
-export const HANDHELD_CORNER_STAND = { x: -1.58, z: -1.58, topY: 0.98, yaw: Math.PI / 4, scale: 2.3 };
+/** OKI-233：掌機改放在壁畫與落地窗之間的牆角，立在小展示架上；OKI-234 沿後牆往右挪，夜班 G 站著時不擋到。 */
+export const HANDHELD_CORNER_STAND = { x: -1.42, z: -1.64, topY: 0.98, yaw: 0.62, scale: 2.3 };
 
 export function addCornerHandheldStand(root, spec = HANDHELD_CORNER_STAND) {
   const stand = new THREE.Group();
