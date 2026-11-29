@@ -57,6 +57,9 @@ test('embed 只用 youtube-nocookie，而且不要自動播放', () => {
     'https://www.youtube-nocookie.com/embed/6n9ESFJTnHs?rel=0&modestbranding=1&playsinline=1'
   );
   assert.doesNotMatch(url, /autoplay=1/);
+  const auto = officeTvEmbedUrl('6n9ESFJTnHs', { autoplay: true });
+  assert.match(auto, /autoplay=1/);
+  assert.match(auto, /youtube-nocookie\.com\/embed\/6n9ESFJTnHs/);
   assert.equal(officeTvEmbedUrl('bad'), '');
   assert.equal(officeTvEmbedUrl('https://www.youtube.com/watch?v=6n9ESFJTnHs'), '');
   assert.equal(officeTvThumbUrl('6n9ESFJTnHs'), 'https://i.ytimg.com/vi/6n9ESFJTnHs/hqdefault.jpg');

@@ -2472,6 +2472,78 @@ button.pt-hud-id-plate {
   width: fit-content;
 }
 
+
+/* 一樓辦公室電視：貼在牆上天視畫面裡的播放器（#955） */
+.pt-tv-inwall {
+  position: fixed;
+  inset: 0;
+  z-index: 22;
+  pointer-events: none;
+}
+
+.pt-tv-inwall[hidden] {
+  display: none !important;
+}
+
+.pt-tv-inwall-screen {
+  position: fixed;
+  left: 0;
+  top: 0;
+  overflow: hidden;
+  pointer-events: auto;
+  background: #000;
+  transform-origin: 0 0;
+  will-change: transform;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+
+.pt-tv-inwall-frame,
+.pt-tv-inwall-iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: #000;
+}
+
+.pt-tv-inwall-bar {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 23;
+  pointer-events: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem 0.35rem;
+  max-width: min(96vw, 28rem);
+  padding: 0.22rem 0.4rem;
+  background: rgba(248, 251, 255, 0.94);
+  border: 2px solid var(--maple-navy, #1d3557);
+  border-radius: 6px;
+  transform: translate(-50%, 0);
+  font-size: 0.78rem;
+  color: var(--maple-navy, #1d3557);
+}
+
+.pt-tv-inwall-bar .btn {
+  font-size: 0.78rem;
+  padding: 0.15rem 0.45rem;
+  min-height: 0;
+}
+
+.pt-tv-inwall-count {
+  min-width: 2.4rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.pt-tv-inwall-watch {
+  color: #2a5aa8;
+  white-space: nowrap;
+}
+
 /* OKI-236：二樓穴位說明卡。桌面靠右，手機貼底。 */
 .pt-2f-card {
   position: absolute;

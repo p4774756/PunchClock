@@ -1,7 +1,7 @@
 import { notifyAuthChanged } from './admin-session.js';
 import { wireHomeLoginModal } from './home-login-modal.js';
 import { wireGameBoyModal } from './private-team-pocket.js';
-import { wireOfficeTvModal } from './office-tv-modal.js';
+import { wireOfficeTvPlayer } from './office-tv-player.js';
 import { OKI_STAFF_HUD_LABEL, okiDirectFromPublic, okiStaffById, okiStaffHudAriaLabel } from './private-team-oki-staff.js';
 import {
   bubbleTextForStatus,
@@ -608,7 +608,7 @@ export function mountPrivateTeamPage(opts) {
     if (target === 'leftPoster') {
       closeStatusCard();
       closeAuthMenu();
-      tvModal.open(canvas);
+      tvPlayer.openFromPoster(canvas);
       return;
     }
     openStatusCard();
@@ -619,6 +619,7 @@ export function mountPrivateTeamPage(opts) {
   let journalOpen = false;
   let pocketOpen = false;
   let tvOpen = false;
+  let tvInWallOpen = false;
 
   let scene = createScenePlaceholder();
   let sceneMounted = false;
@@ -763,14 +764,15 @@ export function mountPrivateTeamPage(opts) {
     }
   });
 
-  const tvModal = wireOfficeTvModal({
+  const tvPlayer = wireOfficeTvPlayer({
     doc,
     win,
     officeModal,
+    getScene: () => scene,
     onCyclePoster: () => {
       if (scene && typeof scene.cycleLeftPoster === 'function') scene.cycleLeftPoster();
     },
-    onOpenChange: (open) => {
+    onModalOpenChange: (open) => {
       tvOpen = !!open;
       syncSceneOverlay();
       if (open) {
@@ -778,8 +780,20 @@ export function mountPrivateTeamPage(opts) {
         closeAuthMenu();
         loginModal.close({ fromManager: true, silent: true });
       }
+    },
+    onInWallOpenChange: (open) => {
+      tvInWallOpen = !!open;
+      if (scene && typeof scene.setLeftPosterPlaying === 'function') {
+        scene.setLeftPosterPlaying(open);
+      }
+      if (open) {
+        closeStatusCard();
+        closeAuthMenu();
+        loginModal.close({ fromManager: true, silent: true });
+      }
     }
   });
+  const tvModal = tvPlayer.modal;
   if (officeModal && typeof officeModal.register === 'function') {
     officeModal.register('tv', tvModal);
   }
@@ -922,9 +936,9 @@ export function mountPrivateTeamPage(opts) {
 
   function onKeyDown(ev) {
     if (ev.key === 'Escape') {
-      if (tvOpen) {
+      if (tvOpen || tvInWallOpen) {
         ev.preventDefault();
-        tvModal.close();
+        tvPlayer.close();
         return;
       }
       if (pocketOpen) {
@@ -959,6 +973,7 @@ export function mountPrivateTeamPage(opts) {
       !journalOpen &&
       !pocketOpen &&
       !tvOpen &&
+      !tvInWallOpen &&
       !cardOpen &&
       (ev.key === 'Enter' || ev.key === ' ') &&
       ev.target === canvas
@@ -1094,10 +1109,16 @@ export function mountPrivateTeamPage(opts) {
       return tvModal;
     },
     openTv(trigger) {
-      tvModal.open(trigger);
+      tvPlayer.openFromPoster(trigger);
     },
     closeTv(meta) {
-      tvModal.close(meta);
+      tvPlayer.close(meta);
+    },
+    openFromPoster(trigger) {
+      return tvPlayer.openFromPoster(trigger);
+    },
+    isTvInWall() {
+      return tvPlayer.isInWall();
     },
     setSceneAnimationPaused(paused) {
       scene.setSceneAnimationPaused(paused);

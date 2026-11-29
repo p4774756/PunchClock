@@ -112,3 +112,11 @@ test('落地窗接近地板到天花板、左牆畫縮到 0.7 倍', () => {
   assert.match(src, /LEFT_POSTER_SCALE = 0\.7/);
   assert.match(src, /LEFT_POSTER_W \*= LEFT_POSTER_SCALE/);
 });
+
+test('場景可把左牆電視四角投到螢幕，並隱藏播放鈕', () => {
+  const sceneJs = readFileSync(join(publicRoot, 'js/private-team-scene.js'), 'utf8');
+  const posterJs = readFileSync(join(publicRoot, 'js/private-team-scene-build-poster.js'), 'utf8');
+  assert.match(posterJs, /leftWallPosterPlane/);
+  assert.match(sceneJs, /projectLeftPosterQuad\(/);
+  assert.match(sceneJs, /setLeftPosterPlaying\(/);
+});

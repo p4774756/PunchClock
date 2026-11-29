@@ -74,11 +74,13 @@ export function sanitizeOfficeTvId(raw) {
   return YT_ID_RE.test(id) ? id : '';
 }
 
-export function officeTvEmbedUrl(id) {
+export function officeTvEmbedUrl(id, opts) {
   const safe = sanitizeOfficeTvId(id);
   if (!safe) return '';
-  return 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(safe)
+  let url = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(safe)
     + '?rel=0&modestbranding=1&playsinline=1';
+  if (opts && opts.autoplay) url += '&autoplay=1';
+  return url;
 }
 
 export function officeTvThumbUrl(id) {
