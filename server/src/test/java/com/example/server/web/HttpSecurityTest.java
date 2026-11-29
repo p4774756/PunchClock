@@ -70,6 +70,8 @@ public class HttpSecurityTest {
         assertEquals("strict-origin-when-cross-origin", header(login, "Referrer-Policy"));
         assertTrue(header(login, "Content-Security-Policy").contains("frame-ancestors 'none'"));
         assertTrue(header(login, "Content-Security-Policy").contains("fonts.googleapis.com"));
+        assertTrue(header(login, "Content-Security-Policy").contains("frame-src https://www.youtube-nocookie.com"));
+        assertTrue(header(login, "Content-Security-Policy").contains("https://i.ytimg.com"));
     }
 
     @Test

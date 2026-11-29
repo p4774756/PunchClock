@@ -45,6 +45,7 @@ test('左牆海報靜態資源與場景掛載', () => {
   const src = sceneSrc;
   assert.match(src, /leftWallPoster/);
   assert.match(src, /pickRole = 'leftPoster'/);
+  assert.match(src, /leftPosterPlayBadge/);
   assert.match(src, /applyLeftPosterHighlight/);
   assert.match(src, /PRIVATE_TEAM_LEFT_POSTER_IDX_KEY/);
   assert.match(src, /clickables\.push\(windowSillHandheld\.group, bubble, leftPosterGroup, journalBoard\.group(, vinylTurntable)?\)/);

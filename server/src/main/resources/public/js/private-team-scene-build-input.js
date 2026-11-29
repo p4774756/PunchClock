@@ -195,18 +195,8 @@ export function buildPointerInput(ctx) {
       return;
     }
     if (target === 'leftPoster') {
-      sceneState.leftPosterIndex = nextLeftPosterIndex(sceneState.leftPosterIndex);
-      const posterTex = ensurePosterTexture(sceneState.leftPosterIndex);
-      if (posterTex) posterMat.map = posterTex;
-      try {
-        if (win.localStorage) {
-          win.localStorage.setItem(
-            PRIVATE_TEAM_LEFT_POSTER_IDX_KEY,
-            formatLeftPosterIndexForStorage(sceneState.leftPosterIndex)
-          );
-        }
-      } catch (_e) { /* noop */ }
       applyLeftPosterHighlight(true, performance.now() + 260);
+      if (onActivate) onActivate(target);
       return;
     }
     if (target === 'vinyl') {
@@ -390,7 +380,24 @@ export function buildPointerInput(ctx) {
     applyZoom(sceneState.zoomFactor * (1 + step), true);
   }
 
+  function cycleLeftPoster() {
+    sceneState.leftPosterIndex = nextLeftPosterIndex(sceneState.leftPosterIndex);
+    const posterTex = ensurePosterTexture(sceneState.leftPosterIndex);
+    if (posterTex) posterMat.map = posterTex;
+    try {
+      if (win.localStorage) {
+        win.localStorage.setItem(
+          PRIVATE_TEAM_LEFT_POSTER_IDX_KEY,
+          formatLeftPosterIndexForStorage(sceneState.leftPosterIndex)
+        );
+      }
+    } catch (_e) { /* noop */ }
+    applyLeftPosterHighlight(true, performance.now() + 260);
+    return sceneState.leftPosterIndex;
+  }
+
   return {
+    cycleLeftPoster,
     handleHoverMove,
     handlePointerDown,
     handlePointerLeave,
