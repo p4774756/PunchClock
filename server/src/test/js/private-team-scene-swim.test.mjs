@@ -108,13 +108,13 @@ test('鍵盤輸入：WASD／方向鍵與 Space、Shift、Q／E；輸入框不搶
 
 const HOME_LOOK = { x: 0, y: 0.92, z: -0.08 };
 
-test('潛水鏡頭維持正面 3/4：深水時也不會變成俯視，look.y 不會掉到地板下', () => {
+test('潛水鏡頭對準水族箱：窄螢幕 look 降到缸中、拉遠，但不會變成舊的俯視算法', () => {
   const deep = { x: 0.4, y: -2.4, z: 0.2 };
   const framing = swimCameraFraming(deep, HOME_LOOK, { narrowPortrait: false, defaultYaw: 0, defaultZoom: 1 });
-  assert.ok(framing.look.y > 0.3, 'look.y should stay near office height, got ' + framing.look.y);
   assert.ok(Math.abs(framing.pitch) < SWIM_CAM_MAX_PITCH_ABS);
   assert.ok(framing.pitch > -0.3);
   assert.equal(framing.look.x, HOME_LOOK.x + deep.x * 0.12);
+  assert.ok(framing.zoom > 1);
   const oldStyleY = Math.min(HOME_LOOK.y, deep.y + 0.55);
   assert.ok(framing.look.y > oldStyleY + 1, 'must not track swimmer depth the way the old camera did');
 
@@ -123,10 +123,13 @@ test('潛水鏡頭維持正面 3/4：深水時也不會變成俯視，look.y 不
     defaultYaw: -0.25,
     defaultZoom: 1.52
   });
-  assert.equal(mobile.pitch, 0);
+  assert.ok(Math.abs(mobile.pitch) < SWIM_CAM_MAX_PITCH_ABS);
+  assert.ok(mobile.pitch < 0);
   assert.equal(mobile.yaw, -0.25);
-  assert.equal(mobile.zoom, 1.52);
-  assert.ok(mobile.look.y > 0.7);
+  assert.ok(mobile.zoom > 1.52);
+  assert.ok(mobile.look.y < 0, 'mobile look should drop to tank mid, got ' + mobile.look.y);
+  assert.ok(mobile.look.y > -2, 'must not drop as far as the old swimmer-tracking look');
+  assert.ok(mobile.look.y > oldStyleY + 0.5);
 
   const look = swimLookTarget(deep, HOME_LOOK);
   assert.equal(look.y, framing.look.y);
@@ -149,7 +152,8 @@ test('潛水鏡頭：未手動環視時輕跟水平位置；已環視則不覆�
   }
   assert.equal(state.active, true);
   assert.ok(Math.abs(state.pitch) < SWIM_CAM_MAX_PITCH_ABS);
-  assert.ok(state.look.y > 0.3);
+  assert.ok(state.look.y < HOME_LOOK.y);
+  assert.ok(state.look.y > -1.2);
   assert.ok(Math.abs(state.look.x - (HOME_LOOK.x + deep.x * 0.12)) < 0.02);
 
   const heldPitch = -0.7;

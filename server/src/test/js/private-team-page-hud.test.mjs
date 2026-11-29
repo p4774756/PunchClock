@@ -314,7 +314,9 @@ test('潛水方向盤改成夜間 HUD 圓形方向盤，桌面改顯示鍵盤提
   assert.doesNotMatch(js, />左<\/button>/);
   assert.doesNotMatch(js, /class="pt-hud-sq pt-hud-swim-btn"/);
   assert.match(css, /border: 2px solid #c9a64a/);
+  assert.match(css, /\.pt-hud-swim-pad \{[\s\S]*width: 124px/);
   assert.match(css, /\.pt-hud-swim-pad \{[\s\S]*border-radius: 50%/);
+  assert.match(css, /rgba\(30, 77, 140, 0\.46\)/);
   assert.match(css, /button\.pt-hud-swim-btn\.is-pressed/);
   assert.match(css, /min-height: 44px/);
   assert.match(css, /safe-area-inset-left/);
