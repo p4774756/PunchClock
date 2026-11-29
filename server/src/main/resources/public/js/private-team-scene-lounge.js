@@ -29,8 +29,8 @@ export const SOFA_YAW = SECRETARY_SOFA_ROTATION_Y;
 export const SOFA_SEAT_PIVOT_OFFSET = { x: 0.05, z: 0.12 };
 export const SECRETARY_BUBBLE_TUB = { x: 0.56, z: 0.72 };
 export const SECRETARY_BUBBLE_SOFA = {
-  x: SECRETARY_SOFA_POSITION.x - 0.42,
-  z: SECRETARY_SOFA_POSITION.z + 0.62
+  x: SECRETARY_SOFA_POSITION.x - 0.46,
+  z: SECRETARY_SOFA_POSITION.z + 0.5
 };
 
 /** 供單測推算沙發左緣與浴缸空隙（浴缸右緣約 x = 0.84） */
