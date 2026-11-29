@@ -297,3 +297,27 @@ test('打開／關閉工作狀態會同步場景暫停', () => {
   assert.match(js, /function closeStatusCard\(\) \{[\s\S]{0,500}applyScenePower\(\)/);
   assert.match(js, /setSceneAnimationPaused\(paused\) \{\s*modalPaused = !!paused;\s*applyScenePower\(\);/);
 });
+
+test('潛水方向盤改成夜間 HUD 圓形方向盤，桌面改顯示鍵盤提示', () => {
+  const js = readFileSync(join(publicRoot, 'js/private-team-page.js'), 'utf8');
+  const css = readFileSync(join(publicRoot, 'css/private-team.css'), 'utf8');
+  assert.match(js, /class="pt-hud-swim" data-pt-swim-pad/);
+  assert.match(js, /class="pt-hud-swim-pad"/);
+  assert.match(js, /class="pt-hud-swim-dot"/);
+  assert.match(js, /aria-label="向前"/);
+  assert.match(js, /title="向前（W／↑）"/);
+  assert.match(js, /aria-label="向上"/);
+  assert.match(js, /pt-hud-swim-keys/);
+  assert.match(js, /W A S D 移動/);
+  assert.match(js, /classList\.add\('is-pressed'\)/);
+  assert.doesNotMatch(js, />前<\/button>/);
+  assert.doesNotMatch(js, />左<\/button>/);
+  assert.doesNotMatch(js, /class="pt-hud-sq pt-hud-swim-btn"/);
+  assert.match(css, /border: 2px solid #c9a64a/);
+  assert.match(css, /\.pt-hud-swim-pad \{[\s\S]*border-radius: 50%/);
+  assert.match(css, /button\.pt-hud-swim-btn\.is-pressed/);
+  assert.match(css, /min-height: 44px/);
+  assert.match(css, /safe-area-inset-left/);
+  assert.match(css, /@media \(min-width: 521px\) and \(pointer: fine\)/);
+  assert.match(css, /\.pt-hud-swim-keys \{[\s\S]*display: block/);
+});

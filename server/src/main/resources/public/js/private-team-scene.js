@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import { DIVE_GEOM_DEFAULTS, diveIsUnderwater, diveSkipElapsedMs, secretaryDiveStateAt } from './private-team-scene-dive.js';
+import { stepSwimCamera } from './private-team-scene-swim.js';
 import { createDiveFx } from './private-team-scene-dive-fx.js';
 import { POCKET_LCD_H, POCKET_LCD_W, drawPocketMaryPreviewLcd } from './private-team-pocket-lcd.js';
 import {
@@ -442,31 +443,35 @@ export function mountPrivateTeamScene(canvas, opts) {
   function tickSwimCamera(dtMs) {
     const floor = sceneState.floor2 && typeof sceneState.floor2.getFloor === 'function' ? sceneState.floor2.getFloor() : 1;
     const pos = floor === 1 ? sceneState.swimCameraPos : null;
-    const dt = Number(dtMs) || 16;
-    const k = Math.min(1, (dt / 1000) * 2.4);
-    if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && Number.isFinite(pos.z)) {
-      sceneState.swimCamActive = true;
-      const tx = camLookHome.x + pos.x * 0.22;
-      const ty = Math.min(camLookHome.y, pos.y + 0.55);
-      const tz = camLookHome.z + pos.z * 0.22;
-      camLook.x += (tx - camLook.x) * k;
-      camLook.y += (ty - camLook.y) * k;
-      camLook.z += (tz - camLook.z) * k;
-      const wantPitch = pos.y < -1.2 ? -0.78 : -0.58;
-      sceneState.pitchRadians = clampPrivateTeamPitch(
-        sceneState.pitchRadians + (wantPitch - sceneState.pitchRadians) * k * 0.9
-      );
-      applyCameraView();
-    } else if (sceneState.swimCamActive) {
-      camLook.x += (camLookHome.x - camLook.x) * k;
-      camLook.y += (camLookHome.y - camLook.y) * k;
-      camLook.z += (camLookHome.z - camLook.z) * k;
-      if (Math.abs(camLook.x - camLookHome.x) < 0.01 && Math.abs(camLook.y - camLookHome.y) < 0.01 && Math.abs(camLook.z - camLookHome.z) < 0.01) {
-        camLook.copy(camLookHome);
-        sceneState.swimCamActive = false;
+    const vp = sceneViewportSize();
+    const next = stepSwimCamera(
+      {
+        look: { x: camLook.x, y: camLook.y, z: camLook.z },
+        pitch: sceneState.pitchRadians,
+        yaw: sceneState.yawRadians,
+        zoom: sceneState.zoomFactor,
+        userAdjustedOrbit: sceneState.userAdjustedOrbit,
+        userAdjustedZoom,
+        active: sceneState.swimCamActive
+      },
+      pos,
+      camLookHome,
+      {
+        dtMs,
+        narrowPortrait: privateTeamNarrowPortrait(vp.w, vp.h),
+        defaultYaw: privateTeamDefaultYaw(vp.w, vp.h),
+        defaultZoom: privateTeamDefaultZoom(vp.w, vp.h)
       }
-      applyCameraView();
-    }
+    );
+    if (!next.active && !sceneState.swimCamActive) return;
+    camLook.set(next.look.x, next.look.y, next.look.z);
+    sceneState.pitchRadians = clampPrivateTeamPitch(next.pitch);
+    sceneState.yawRadians = clampPrivateTeamYawViewport(next.yaw, vp.w, vp.h);
+    sceneState.zoomFactor = clampPrivateTeamZoom(next.zoom);
+    sceneState.userAdjustedOrbit = next.userAdjustedOrbit;
+    userAdjustedZoom = next.userAdjustedZoom;
+    sceneState.swimCamActive = next.active;
+    applyCameraView();
   }
   sceneState.tickSwimCamera = tickSwimCamera;
 
