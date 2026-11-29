@@ -50,7 +50,7 @@ test('跳躍是拋物線：中點最高、落點在水面', () => {
   const early = secretaryDiveStateAt(t + jumpMs * 0.1, geom);
   const end = secretaryDiveStateAt(t + jumpMs - 1, geom);
   assert.ok(mid.feetY > early.feetY);
-  assert.ok(mid.feetY > geom.floorY + 0.4);
+  assert.ok(mid.feetY > geom.floorY + 0.2);
   assert.ok(Math.abs(end.feetY - geom.waterY) < 0.05);
   assert.equal(mid.sprite, 'plunge');
 });

@@ -146,7 +146,8 @@ export function secretaryDiveStateAt(elapsedMs, g) {
     sprite = 'plunge';
     x = lerp(geom.edgeX, geom.landX, u);
     z = lerp(geom.edgeZ, geom.landZ, u);
-    feetY = lerp(floor, water, u) + 0.62 * 4 * u * (1 - u);
+    // 弧度壓低：倒立的身形本身就高，抬太高會像飛在半空。
+    feetY = lerp(floor, water, u) + 0.32 * 4 * u * (1 - u);
     rotZ = 0.08 * Math.sin(u * Math.PI);
   } else if (name === 'sink') {
     sprite = u < 0.55 ? 'plunge' : 'idle';
