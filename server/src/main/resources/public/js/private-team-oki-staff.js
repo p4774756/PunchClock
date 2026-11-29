@@ -28,11 +28,13 @@ export const OKI_STAFF = {
 };
 
 export const OKI_STAFF_DEFAULT_BUBBLE = 'Oki 親自上工';
-export const OKI_STAFF_HUD_LABEL = 'Oki 親自上工中';
+export const OKI_STAFF_HUD_LABEL = 'Oki 上工中';
+export const OKI_STAFF_IDLE_LABEL = 'Oki 休息中';
+export const OKI_SUMMON_BUBBLE = '休息中，有事叫我';
 /** 與伺服器 OkiDirectStore.MAX_NOTE_CHARS 相同。 */
 export const OKI_STAFF_NOTE_MAX = 80;
-/** 3D 泡泡畫布較窄，超過就截斷加省略號。 */
-export const OKI_STAFF_BUBBLE_MAX = 16;
+/** 泡泡最多兩行，這裡只做安全上限，實際截斷交給 makeBubbleDrawer。 */
+export const OKI_STAFF_BUBBLE_MAX = 40;
 
 
 /** 台北時間的小時（0–23）。 */
@@ -58,25 +60,52 @@ export function okiDirectFromPublic(body, nowMs) {
   const raw = body && typeof body === 'object' ? body.okiDirect : null;
   const fallbackStaff = okiStaffIdForTaipeiHour(taipeiHour(nowMs));
   if (!raw || typeof raw !== 'object') {
-    return { active: false, staff: fallbackStaff, note: '', since: null };
+    return emptyOkiDirect(fallbackStaff);
   }
   const staff = raw.staff === 'f' || raw.staff === 'g' ? raw.staff : fallbackStaff;
   const active = raw.active === true;
   const note = active && typeof raw.note === 'string' ? clipNote(raw.note.trim()) : '';
   const since = active && typeof raw.since === 'string' ? raw.since : null;
-  return { active, staff, note, since };
+  const lastNote = !active && typeof raw.lastNote === 'string' ? clipNote(raw.lastNote.trim()) : '';
+  const lastSince = !active && typeof raw.lastSince === 'string' ? raw.lastSince : null;
+  const issue = Number.isInteger(raw.issue) && raw.issue > 0 ? raw.issue : 0;
+  const issueUrl = typeof raw.issueUrl === 'string' ? raw.issueUrl : '';
+  const pr = Number.isInteger(raw.pr) && raw.pr > 0 ? raw.pr : 0;
+  const prUrl = typeof raw.prUrl === 'string' ? raw.prUrl : '';
+  const stage = raw.stage && typeof raw.stage === 'object' ? raw.stage : (typeof raw.stage === 'string' ? raw.stage : null);
+  return { active, staff, note, since, lastNote, lastSince, issue, issueUrl, pr, prUrl, stage };
 }
 
-/** 3D 泡泡文字：有備註就顯示備註，否則顯示預設字樣。 */
+function emptyOkiDirect(staff) {
+  return {
+    active: false,
+    staff,
+    note: '',
+    since: null,
+    lastNote: '',
+    lastSince: null,
+    issue: 0,
+    issueUrl: '',
+    pr: 0,
+    prUrl: '',
+    stage: null
+  };
+}
+
+/** 3D 泡泡文字：上工顯示備註；本機叫出來時顯示休息字樣。 */
 export function okiStaffBubbleText(view) {
-  if (!view || !view.active) return '';
-  return view.note ? view.note : OKI_STAFF_DEFAULT_BUBBLE;
+  if (view && view.active) return view.note ? view.note : OKI_STAFF_DEFAULT_BUBBLE;
+  if (view && view.summoned) return OKI_SUMMON_BUBBLE;
+  return '';
 }
 
 /** HUD 小卡的 aria-label。 */
 export function okiStaffHudAriaLabel(view) {
-  if (!view || !view.active) return '';
+  if (!view) return OKI_STAFF_IDLE_LABEL;
   const staff = okiStaffById(view.staff);
+  if (!view.active) {
+    return OKI_STAFF_IDLE_LABEL + '，' + staff.shiftLabel + '秘書 ' + staff.name;
+  }
   const extra = view.note ? '：' + view.note : '';
   return OKI_STAFF_HUD_LABEL + '，' + staff.shiftLabel + '秘書 ' + staff.name + extra;
 }

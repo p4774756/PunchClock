@@ -541,7 +541,7 @@ function chainAvatarSrcSet(slug) {
   return base + '-96.webp 1x, ' + base + '-192.webp 2x';
 }
 
-function renderStageProgress(doc, item) {
+export function renderStageProgress(doc, item) {
   const row = item && typeof item === 'object' ? item : {};
   const segments = progressSegmentsForActive(row);
   const box = el(doc, 'div', 'pt-status-progress');

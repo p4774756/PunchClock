@@ -24,6 +24,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** 辦公室訪客可見的粗略角色狀態（白名單欄位，無機敏細節）。 */
 public final class OfficePublicRoutes {
@@ -81,7 +83,8 @@ public final class OfficePublicRoutes {
                 if ("tiger".equals(id)) {
                     DevMachineStore.Snapshot tiger = findSecretaryMachine(machines, now);
                     String machineId = secretaryMachineId(tiger);
-                    row.put("active", buildActive(now, store, machineId, tiger, doc, github, repo, devStatusService));
+                    row.put("active", buildActive(now, store, machineId, tiger, doc, github, repo, devStatusService,
+                            okiDirectIssue(now, store)));
                     row.put("queue", buildTigerQueue(now, store, machineId, tiger, doc, github, repo, devStatusService));
                     row.put("completedToday", buildCompletedToday(now, store, machines, github, repo));
                     appendTigerSystemMetrics(row, tiger, now);
@@ -92,22 +95,78 @@ public final class OfficePublicRoutes {
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("success", true);
             out.put("characters", characters);
-            out.put("okiDirect", buildOkiDirect(now, store));
+            out.put("okiDirect", buildOkiDirect(now, store, github, repo, devStatusService));
             return out;
         }
 
-        /** Oki 親自開發（OKI-225）：只給是否在線、輪班是誰、開始時間與短備註。 */
+        private static final Pattern ISSUE_IN_NOTE = Pattern.compile("#(\\d+)");
+
+        static int issueFromNote(String note) {
+            if (note == null || note.isEmpty()) {
+                return 0;
+            }
+            Matcher m = ISSUE_IN_NOTE.matcher(note);
+            if (!m.find()) {
+                return 0;
+            }
+            try {
+                int n = Integer.parseInt(m.group(1));
+                return n > 0 ? n : 0;
+            } catch (NumberFormatException e) {
+                return 0;
+            }
+        }
+
+        static int okiDirectIssue(long now, DevMachineStore store) {
+            OkiDirectStore direct = store.okiDirect();
+            if (direct == null || !direct.isActive(now)) {
+                return 0;
+            }
+            return issueFromNote(direct.note());
+        }
+
+        /** Oki 親自開發：在線狀態、輪班、備註；休息時給 lastNote，不影響秘書面板。 */
         static Map<String, Object> buildOkiDirect(long now, DevMachineStore store) {
+            return buildOkiDirect(now, store, null, null, null);
+        }
+
+        static Map<String, Object> buildOkiDirect(long now, DevMachineStore store, Snapshot github,
+                                                 String repo, DevStatusService devStatusService) {
             OkiDirectStore direct = store.okiDirect();
             Map<String, Object> row = new LinkedHashMap<>();
             boolean active = direct.isActive(now);
             row.put("active", active);
             row.put("staff", OkiDirectStore.staffForTime(now));
+            String displayNote = active ? direct.note() : direct.lastNote();
             if (active) {
-                row.put("since", Instant.ofEpochMilli(direct.sinceMs()).toString());
+                if (direct.sinceMs() > 0) {
+                    row.put("since", Instant.ofEpochMilli(direct.sinceMs()).toString());
+                }
                 String note = direct.note();
                 if (note != null && !note.isEmpty()) {
                     row.put("note", note);
+                }
+            } else if (direct.lastNote() != null && !direct.lastNote().isEmpty()) {
+                row.put("lastNote", direct.lastNote());
+                if (direct.lastSinceMs() > 0) {
+                    row.put("lastSince", Instant.ofEpochMilli(direct.lastSinceMs()).toString());
+                }
+            }
+            int issue = issueFromNote(displayNote);
+            if (issue > 0) {
+                row.put("issue", issue);
+                if (repo != null && !repo.isEmpty()) {
+                    row.put("issueUrl", issueUrl(repo, issue));
+                    if (github != null) {
+                        PullRow pull = findPullForIssue(github, issue);
+                        if (pull != null && pull.number > 0) {
+                            row.put("pr", pull.number);
+                            row.put("prUrl", pullUrl(repo, pull.number));
+                            if (active) {
+                                row.put("stage", OfficeActiveStage.forGithubItem(null, pull));
+                            }
+                        }
+                    }
                 }
             }
             return row;
@@ -126,7 +185,7 @@ public final class OfficePublicRoutes {
             if ("tiger".equals(charId)) {
                 DevMachineStore.Snapshot tiger = findSecretaryMachine(machines, now);
                 String machineId = secretaryMachineId(tiger);
-                int n = secretaryWorkCount(now, store, machineId, tiger, doc, github);
+                int n = secretaryWorkCount(now, store, machineId, tiger, doc, github, okiDirectIssue(now, store));
                 if (n > 0) {
                     String chain = resolveSecretaryChain(n, now, store, machineId, tiger, github);
                     return secretaryStatusLabel(n, chain);
@@ -180,7 +239,8 @@ public final class OfficePublicRoutes {
 
         static List<Map<String, Object>> buildActive(long now, DevMachineStore store, String machineId,
                                                    DevMachineStore.Snapshot tiger, DevStatusModels.Document doc,
-                                                   Snapshot github, String repo, DevStatusService devStatusService) {
+                                                   Snapshot github, String repo, DevStatusService devStatusService,
+                                                   int okiIssue) {
             List<Map<String, Object>> out = new ArrayList<>();
             Set<Integer> seen = new HashSet<>();
             appendRunsToActive(now, effectiveRuns(now, store, machineId, tiger), out, seen, github, repo, tiger,
@@ -188,13 +248,16 @@ public final class OfficePublicRoutes {
             if (out.isEmpty() && tiger != null && isOnline(tiger, now)
                     && (tiger.agentRunning || (tiger.issue != null && tiger.issue > 0))) {
                 int issue = tiger.issue != null ? tiger.issue : 0;
-                if (issue > 0 && seen.add(issue) && !isIssueMerged(github, issue)) {
+                if (issue > 0 && (okiIssue <= 0 || issue != okiIssue) && seen.add(issue) && !isIssueMerged(github, issue)) {
                     out.add(activeEntryFromMachine(now, issue, tiger, github, repo, devStatusService));
                 }
             }
             if (out.isEmpty() && doc != null && doc.now != null && doc.now.current != null) {
                 for (DevStatusModels.Item item : doc.now.current) {
                     if (item == null || item.issue <= 0 || !seen.add(item.issue)) {
+                        continue;
+                    }
+                    if (okiIssue > 0 && item.issue == okiIssue) {
                         continue;
                     }
                     if (isIssueMerged(github, item.issue)) {
@@ -411,7 +474,7 @@ public final class OfficePublicRoutes {
             return null;
         }
 
-        /** 進行中單的負責人：有效聖獸名稱，否則視為 Oki 親自做。不輸出埠號或其它原始 chain 字串。 */
+        /** 進行中單的負責人：只標四聖獸。Oki 的工作不出現在秘書面板。 */
         static final String OKI_OWNER_LABEL = "Oki 親自做";
 
         private static void putActiveOwner(Map<String, Object> row, String rawChain, long now) {
@@ -419,10 +482,7 @@ public final class OfficePublicRoutes {
             if (chain != null) {
                 row.put("chain", chain);
                 row.put("owner", chain);
-                return;
             }
-            row.put("owner", OKI_OWNER_LABEL);
-            row.put("ownerStaff", OkiDirectStore.staffForTime(now));
         }
 
         private static String resolveSecretaryChain(int n, long now, DevMachineStore store, String machineId,
@@ -452,7 +512,7 @@ public final class OfficePublicRoutes {
 
         private static int secretaryWorkCount(long now, DevMachineStore store, String machineId,
                                               DevMachineStore.Snapshot tiger, DevStatusModels.Document doc,
-                                              Snapshot github) {
+                                              Snapshot github, int okiIssue) {
             List<DevMachineStore.RunEntry> runs = effectiveRuns(now, store, machineId, tiger);
             int n = 0;
             if (runs != null) {
@@ -478,7 +538,8 @@ public final class OfficePublicRoutes {
             if (doc != null && doc.now != null && doc.now.current != null) {
                 int q = 0;
                 for (DevStatusModels.Item item : doc.now.current) {
-                    if (item != null && item.issue > 0 && !isIssueMerged(github, item.issue)) {
+                    if (item != null && item.issue > 0 && (okiIssue <= 0 || item.issue != okiIssue)
+                            && !isIssueMerged(github, item.issue)) {
                         q++;
                     }
                 }

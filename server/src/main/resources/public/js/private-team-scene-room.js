@@ -2,6 +2,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { POCKET_LCD_H, POCKET_LCD_W, drawPocketMaryPreviewLcd } from './private-team-pocket-lcd.js';
 import { pocketShellTheme, pocketShellThreeColor } from './private-team-pocket-shell.js';
 import { privateTeamSeededRand } from './private-team-scene-window.js';
+import { paintSpeechBubble } from './private-team-bubble-fit.js';
 
 /** 立繪在場景中的高度（公尺比例）；寬度依紋理長寬比計算 */
 const SECRETARY_SPRITE_HEIGHT = 1.42;
@@ -484,47 +485,48 @@ export function makeHologramPanelPainter() {
   return { tex, setHudData, tickRedraw };
 }
 
+export const SECRETARY_BUBBLE_GEOM_W = 0.78;
+export const SECRETARY_BUBBLE_GEOM_H = 0.3;
+
+/** 依畫出來的泡泡尺寸縮放平面，文字永遠落在泡泡裡。 */
+export function applySpeechBubbleLayout(mesh, layout, baseW, baseH) {
+  if (!mesh || !layout) return;
+  const w = Number(baseW) > 0 ? Number(baseW) : SECRETARY_BUBBLE_GEOM_W;
+  const h = Number(baseH) > 0 ? Number(baseH) : SECRETARY_BUBBLE_GEOM_H;
+  const worldW = Number(layout.worldW) > 0 ? layout.worldW : w;
+  const worldH = Number(layout.worldH) > 0 ? layout.worldH : h;
+  mesh.scale.set(worldW / w, worldH / h, 1);
+}
+
 export function makeBubbleDrawer() {
   const canvas = document.createElement('canvas');
-  canvas.width = 320;
-  canvas.height = 112;
+  canvas.width = 512;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d');
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  function resizeCanvas(w, h) {
+    const nextW = Math.max(32, Math.ceil(w));
+    const nextH = Math.max(32, Math.ceil(h));
+    if (canvas.width === nextW && canvas.height === nextH) return;
+    canvas.width = nextW;
+    canvas.height = nextH;
+  }
   function draw(text) {
+    // 先在固定畫布量字，再裁成內容尺寸重畫，UV 不用偏移。
+    if (canvas.width !== 512 || canvas.height !== 256) {
+      canvas.width = 512;
+      canvas.height = 256;
+    }
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    const x = 20;
-    const y = 16;
-    const w = 272;
-    const h = 56;
-    const r = h / 2;
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.lineTo(x + w - r, y);
-    ctx.arc(x + w - r, y + r, r, -Math.PI / 2, Math.PI / 2);
-    ctx.lineTo(x + 168, y + h);
-    ctx.lineTo(x + 154, y + h + 12);
-    ctx.lineTo(x + 148, y + h);
-    ctx.lineTo(x + r, y + h);
-    ctx.arc(x + r, y + r, r, Math.PI / 2, -Math.PI / 2);
-    ctx.closePath();
-    ctx.fillStyle = 'rgba(18,32,58,0.74)';
-    ctx.fill();
-    ctx.strokeStyle = '#c9a850';
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-    ctx.fillStyle = '#52d86e';
-    ctx.beginPath();
-    ctx.arc(x + 22, y + r, 5, 0, Math.PI * 2);
-    ctx.fill();
-    const label = text == null || String(text).trim() === '' ? '…' : String(text);
-    const size = label.length > 6 ? 26 : label.length > 4 ? 30 : 34;
-    ctx.fillStyle = '#e6f0ff';
-    ctx.font = size + 'px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, x + w / 2 + 6, y + r);
+    let layout = paintSpeechBubble(ctx, text);
+    resizeCanvas(layout.pixelW, layout.pixelH);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    layout = paintSpeechBubble(ctx, text);
     tex.needsUpdate = true;
+    return layout;
   }
   draw('…');
   return { tex, draw };

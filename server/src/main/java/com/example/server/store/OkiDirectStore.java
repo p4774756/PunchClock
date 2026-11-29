@@ -28,6 +28,8 @@ public final class OkiDirectStore {
     private long lastBeatMs;
     private long sinceMs;
     private String note = "";
+    private String lastNote = "";
+    private long lastSinceMs;
 
     public OkiDirectStore(DevMachineStore.Clock clock) {
         this.clock = clock == null ? System::currentTimeMillis : clock;
@@ -50,6 +52,8 @@ public final class OkiDirectStore {
         }
         lastBeatMs = now;
         note = trimmed;
+        lastNote = trimmed;
+        lastSinceMs = sinceMs;
         return BeatResult.OK;
     }
 
@@ -132,6 +136,14 @@ public final class OkiDirectStore {
 
     public synchronized String note() {
         return note;
+    }
+
+    public synchronized String lastNote() {
+        return lastNote;
+    }
+
+    public synchronized long lastSinceMs() {
+        return lastSinceMs;
     }
 
     /** 依台北時間輪班：08:00–19:59 白班 F，其餘夜班 G。 */

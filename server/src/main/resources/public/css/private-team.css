@@ -2355,17 +2355,46 @@ button.pt-hud-id-plate {
   }
 }
 
-/* OKI-225：Oki 親自開發時的輪班秘書小卡（主秘書頭像下方）。 */
+/* 左上角 Oki 小卡：上工／休息都常駐，可點開她自己的工作狀態。 */
 .pt-hud-oki-staff {
   display: flex;
   align-items: center;
   gap: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  color: inherit;
   filter: drop-shadow(var(--maple-shadow, 3px 4px 0 rgba(0, 0, 0, 0.31)));
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.pt-hud-oki-staff:focus-visible {
+  outline: 2px solid #c9a64a;
+  outline-offset: 3px;
 }
 
 .pt-hud-oki-staff[hidden] {
   display: none;
+}
+
+.pt-hud-oki-staff.is-idle {
+  opacity: 0.82;
+  filter: grayscale(0.72) drop-shadow(var(--maple-shadow, 3px 4px 0 rgba(0, 0, 0, 0.31)));
+}
+
+.pt-hud-oki-staff.is-idle .pt-oki-staff-title::before {
+  background: #8d8d8d;
+  box-shadow: none;
+}
+
+.pt-hud-oki-staff.is-idle .pt-oki-staff-text {
+  border-color: #8a7e62;
+  background: linear-gradient(180deg, #2a2a38, #1a1a28 60%, #12121c);
+  color: #ddd8e8;
 }
 
 .pt-oki-staff-frame {
@@ -2438,6 +2467,92 @@ button.pt-hud-id-plate {
   line-height: 1.25;
   white-space: normal;
   word-break: break-word;
+}
+
+.pt-oki-status-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.85rem 2.6rem 0.35rem 1rem;
+}
+
+.pt-oki-status-avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 2px solid #c9a64a;
+  background: #1b2440;
+  flex: 0 0 56px;
+}
+
+.pt-oki-status-heading .pt-status-title {
+  margin: 0;
+}
+
+.pt-oki-status-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.7rem;
+}
+
+.pt-oki-status-state {
+  margin: 0;
+  font-weight: 700;
+  font-size: 1.05rem;
+}
+
+.pt-oki-status-state.is-on {
+  color: #1d6b3a;
+}
+
+.pt-oki-status-state.is-off {
+  color: #5c5c68;
+}
+
+.pt-oki-status-elapsed,
+.pt-oki-status-idle,
+.pt-oki-status-last,
+.pt-oki-status-pr {
+  margin: 0 0 0.6rem;
+  font-size: 0.92rem;
+}
+
+.pt-oki-status-h {
+  margin: 0 0 0.35rem;
+  font-size: 0.86rem;
+  letter-spacing: 0.04em;
+  color: #4a5568;
+}
+
+.pt-oki-status-work {
+  margin-bottom: 0.5rem;
+  font-size: 1rem;
+}
+
+.pt-oki-status-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.8rem;
+}
+
+.pt-oki-status-btn {
+  appearance: none;
+  border: 2px solid var(--maple-navy, #1d3557);
+  border-radius: 6px;
+  background: linear-gradient(180deg, #fff8e8, #f0d48a);
+  color: var(--maple-navy, #1d3557);
+  font: inherit;
+  font-weight: 700;
+  padding: 0.4rem 0.9rem;
+  cursor: pointer;
+}
+
+.pt-oki-status-btn:focus-visible {
+  outline: 2px solid #c9a64a;
+  outline-offset: 2px;
 }
 
 
