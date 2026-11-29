@@ -169,44 +169,66 @@ export function lerpSwimCameraLook(look, target, t) {
   };
 }
 
-/** 水平輕跟係數；只作用在 look 的 x／z，不跟著人的深度走。 */
-export const SWIM_CAM_FOLLOW = 0.12;
-/** 桌機略降視點，讓整缸進畫面。 */
-export const SWIM_CAM_LOOK_DROP = 1.35;
-/** 窄螢幕直向對準水缸中段，房間留在畫面上緣。 */
-export const SWIM_CAM_LOOK_DROP_NARROW = 2.2;
-/** 桌機很淺的下俯，不要再用 -0.58／-0.78 的俯視。 */
-export const SWIM_CAM_PITCH = -0.12;
-export const SWIM_CAM_PITCH_NARROW = -0.18;
-/** 相對該視窗預設距離再略為拉遠，讓整缸高於方向盤、仍夠大。 */
-export const SWIM_CAM_ZOOM_EXTRA = 0.1;
-export const SWIM_CAM_ZOOM_EXTRA_NARROW = 0.08;
+/** 水平輕跟係數（look 的 x／z）。 */
+export const SWIM_CAM_FOLLOW = 0.16;
+/** 注視點基準高度：水族箱中段（地板約 0、缸底約 -3.1）。 */
+export const SWIM_CAM_LOOK_Y = -1.45;
+/** 輕跟秘書深度，但夾在地板以下、缸底以上。 */
+export const SWIM_CAM_FOLLOW_Y = 0.28;
+export const SWIM_CAM_LOOK_Y_MIN = -2.2;
+export const SWIM_CAM_LOOK_Y_MAX = -0.55;
+/** 相機略高於注視點，幾乎平視正面玻璃。 */
+export const SWIM_CAM_RISE = 0.4;
+/** 幾乎水平的淺俯仰（約 -0.05 到 -0.12）。 */
+export const SWIM_CAM_PITCH = -0.08;
+export const SWIM_CAM_PITCH_NARROW = -0.1;
+/** 機位到注視點的水平距離；窄螢幕稍遠，讓 412 直向放下整缸寬。 */
+export const SWIM_CAM_DISTANCE = 6.4;
+export const SWIM_CAM_DISTANCE_NARROW = 8.4;
 /** 單元測試用：游泳取景的俯仰絕對值不得超過這個值。 */
 export const SWIM_CAM_MAX_PITCH_ABS = 0.28;
+export const SWIM_CAM_OFFICE_BASE = { x: 3.25, y: 3.5, z: 4.15 };
+
+function clampSwimLookY(y) {
+  const n = Number(y);
+  if (!Number.isFinite(n)) return SWIM_CAM_LOOK_Y;
+  return Math.min(SWIM_CAM_LOOK_Y_MAX, Math.max(SWIM_CAM_LOOK_Y_MIN, n));
+}
 
 export function swimCameraFraming(pos, homeLook, opts) {
   const narrow = !!(opts && opts.narrowPortrait);
-  const drop = narrow ? SWIM_CAM_LOOK_DROP_NARROW : SWIM_CAM_LOOK_DROP;
   const hx = Number(homeLook && homeLook.x) || 0;
-  const hy = Number(homeLook && homeLook.y) || 0;
   const hz = Number(homeLook && homeLook.z) || 0;
+  const py = Number(pos && pos.y);
+  const lookY = clampSwimLookY(
+    SWIM_CAM_LOOK_Y + (Number.isFinite(py) ? (py - SWIM_CAM_LOOK_Y) * SWIM_CAM_FOLLOW_Y : 0)
+  );
+  const look = {
+    x: hx + (Number(pos && pos.x) || 0) * SWIM_CAM_FOLLOW,
+    y: lookY,
+    z: hz + (Number(pos && pos.z) || 0) * SWIM_CAM_FOLLOW
+  };
+  const officeBase = (opts && opts.camBaseHome) || SWIM_CAM_OFFICE_BASE;
+  const dx = (Number(officeBase.x) || SWIM_CAM_OFFICE_BASE.x) - hx;
+  const dz = (Number(officeBase.z) || SWIM_CAM_OFFICE_BASE.z) - hz;
+  const horiz = Math.hypot(dx, dz) || 1;
+  const dist = narrow ? SWIM_CAM_DISTANCE_NARROW : SWIM_CAM_DISTANCE;
+  const base = {
+    x: look.x + (dx / horiz) * dist,
+    y: look.y + SWIM_CAM_RISE,
+    z: look.z + (dz / horiz) * dist
+  };
   const defaultYaw = Number(opts && opts.defaultYaw);
-  const defaultZoom = Number(opts && opts.defaultZoom);
-  const baseZoom = Number.isFinite(defaultZoom) ? defaultZoom : narrow ? 1.52 : 1;
-  const extra = narrow ? SWIM_CAM_ZOOM_EXTRA_NARROW : SWIM_CAM_ZOOM_EXTRA;
   return {
-    look: {
-      x: hx + (Number(pos && pos.x) || 0) * SWIM_CAM_FOLLOW,
-      y: hy - drop,
-      z: hz + (Number(pos && pos.z) || 0) * SWIM_CAM_FOLLOW
-    },
+    look,
+    base,
     pitch: narrow ? SWIM_CAM_PITCH_NARROW : SWIM_CAM_PITCH,
     yaw: Number.isFinite(defaultYaw) ? defaultYaw : 0,
-    zoom: baseZoom + extra
+    zoom: 1
   };
 }
 
-/** 舊名：只回 look。不再把 y 對準游泳深度，避免變成俯視。 */
+/** 舊名：只回 look。 */
 export function swimLookTarget(pos, homeLook, opts) {
   return swimCameraFraming(pos, homeLook, opts).look;
 }
@@ -224,11 +246,22 @@ export function stepSwimCamera(state, pos, homeLook, opts) {
   const narrow = !!(opts && opts.narrowPortrait);
   const homeYaw = Number.isFinite(opts && opts.defaultYaw) ? Number(opts.defaultYaw) : 0;
   const homeZoom = Number.isFinite(opts && opts.defaultZoom) ? Number(opts.defaultZoom) : narrow ? 1.52 : 1;
+  const officeBase = (opts && opts.camBaseHome) || SWIM_CAM_OFFICE_BASE;
+  const homeBase = {
+    x: Number(officeBase.x) || SWIM_CAM_OFFICE_BASE.x,
+    y: Number(officeBase.y) || SWIM_CAM_OFFICE_BASE.y,
+    z: Number(officeBase.z) || SWIM_CAM_OFFICE_BASE.z
+  };
   const next = {
     look: {
       x: Number(state && state.look && state.look.x) || 0,
       y: Number(state && state.look && state.look.y) || 0,
       z: Number(state && state.look && state.look.z) || 0
+    },
+    base: {
+      x: Number(state && state.base && state.base.x),
+      y: Number(state && state.base && state.base.y),
+      z: Number(state && state.base && state.base.z)
     },
     pitch: Number(state && state.pitch) || 0,
     yaw: Number(state && state.yaw) || 0,
@@ -237,6 +270,9 @@ export function stepSwimCamera(state, pos, homeLook, opts) {
     userAdjustedZoom: !!(state && state.userAdjustedZoom),
     active: !!(state && state.active)
   };
+  if (!Number.isFinite(next.base.x) || !Number.isFinite(next.base.y) || !Number.isFinite(next.base.z)) {
+    next.base = { x: homeBase.x, y: homeBase.y, z: homeBase.z };
+  }
   const swimming =
     !!pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && Number.isFinite(pos.z);
   if (swimming) {
@@ -248,10 +284,12 @@ export function stepSwimCamera(state, pos, homeLook, opts) {
     const framing = swimCameraFraming(pos, home, {
       narrowPortrait: narrow,
       defaultYaw: homeYaw,
-      defaultZoom: homeZoom
+      defaultZoom: homeZoom,
+      camBaseHome: homeBase
     });
     if (!next.userAdjustedOrbit) {
       next.look = lerpSwimCameraLook(next.look, framing.look, k);
+      next.base = lerpSwimCameraLook(next.base, framing.base, k);
       next.pitch = next.pitch + (framing.pitch - next.pitch) * k;
       next.yaw = next.yaw + (framing.yaw - next.yaw) * k;
     }
@@ -262,6 +300,7 @@ export function stepSwimCamera(state, pos, homeLook, opts) {
   }
   if (!next.active) return next;
   next.look = lerpSwimCameraLook(next.look, home, k);
+  next.base = lerpSwimCameraLook(next.base, homeBase, k);
   next.pitch = next.pitch + (0 - next.pitch) * k;
   next.yaw = next.yaw + (homeYaw - next.yaw) * k;
   next.zoom = next.zoom + (homeZoom - next.zoom) * k;
@@ -269,9 +308,11 @@ export function stepSwimCamera(state, pos, homeLook, opts) {
     Math.abs(next.look.x - home.x) < SWIM_CAM_SETTLE &&
     Math.abs(next.look.y - home.y) < SWIM_CAM_SETTLE &&
     Math.abs(next.look.z - home.z) < SWIM_CAM_SETTLE &&
+    Math.abs(next.base.y - homeBase.y) < SWIM_CAM_SETTLE &&
     Math.abs(next.pitch) < SWIM_CAM_SETTLE
   ) {
     next.look = { x: home.x, y: home.y, z: home.z };
+    next.base = { x: homeBase.x, y: homeBase.y, z: homeBase.z };
     next.pitch = 0;
     next.yaw = homeYaw;
     next.zoom = homeZoom;
