@@ -421,7 +421,14 @@ export function mountPrivateTeamPage(opts) {
     stage.appendChild(hud);
   }
   const brHud = hud.querySelector('.pt-hud-br');
-  if (brHud && !hud.querySelector('[data-pt-2f-swim-picker]')) {
+  // 首頁登入等單元測試用精簡 DOM，沒有 HTMLElement / insertAdjacentHTML，
+  // 勉強用 innerHTML 補會讓解析器卡住，所以只在瀏覽器真實節點上插入。
+  if (
+    brHud &&
+    !hud.querySelector('[data-pt-2f-swim-picker]') &&
+    typeof HTMLElement === 'function' &&
+    brHud instanceof HTMLElement
+  ) {
     brHud.insertAdjacentHTML('beforeend', swimPickerHtml(loadSwimChoice(win.localStorage)));
   }
   mountDeployVersion(hud, win, doc);
