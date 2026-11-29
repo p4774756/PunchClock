@@ -751,6 +751,7 @@ export function mountPrivateTeamScene(canvas, opts) {
     clickables.push(monitors[mi].group);
   }
   const {
+    cycleLeftPoster,
     handleHoverMove,
     handlePointerDown,
     handlePointerLeave,
@@ -986,6 +987,9 @@ export function mountPrivateTeamScene(canvas, opts) {
     },
     setSceneInputEnabled(next) {
       sceneState.sceneInputEnabled = !!next;
+    },
+    cycleLeftPoster() {
+      return cycleLeftPoster();
     },
     setSceneAnimationPaused(next) {
       sceneState.animationPaused = !!next;

@@ -94,6 +94,41 @@ export function buildLeftPoster(ctx) {
   posterPlane.userData.pickRole = 'leftPoster';
   leftPosterGroup.add(posterPlane);
 
+  const playBadge = new THREE.Group();
+  playBadge.name = 'leftPosterPlayBadge';
+  playBadge.userData.pickRole = 'leftPoster';
+  playBadge.position.set(0, 0, 0.05);
+  const playDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(0.12, 24),
+    new THREE.MeshBasicMaterial({
+      color: 0x141414,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false
+    })
+  );
+  playDisc.renderOrder = 6;
+  playDisc.userData.pickRole = 'leftPoster';
+  playBadge.add(playDisc);
+  const playTriGeo = new THREE.BufferGeometry();
+  playTriGeo.setAttribute(
+    'position',
+    new THREE.BufferAttribute(new Float32Array([
+      -0.028, -0.034, 0,
+      0.036, 0, 0,
+      -0.028, 0.034, 0
+    ]), 3)
+  );
+  const playTri = new THREE.Mesh(
+    playTriGeo,
+    new THREE.MeshBasicMaterial({ color: 0xf4f0ea, depthWrite: false, side: THREE.DoubleSide })
+  );
+  playTri.position.set(0.006, 0, 0.001);
+  playTri.renderOrder = 7;
+  playTri.userData.pickRole = 'leftPoster';
+  playBadge.add(playTri);
+  leftPosterGroup.add(playBadge);
+
   const frameDk = 0x241c14;
   function addPosterFrameBar(w, h, d, x, y, z) {
     const bar = box(w, h, d, frameDk);

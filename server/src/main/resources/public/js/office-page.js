@@ -23,6 +23,9 @@ const modalMgr = createOfficeModalManager({
       if (window.PUNCHCLOCK_AUTHENTICATED) openTasksFromHud();
     } else if (token === 'download') download.open();
     else if (token === 'journal') openJournalFromHud();
+    else if (token === 'tv' && privateTeam && typeof privateTeam.openTv === 'function') {
+      privateTeam.openTv();
+    }
   }
 });
 
