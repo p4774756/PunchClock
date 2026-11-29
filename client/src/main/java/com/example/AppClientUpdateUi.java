@@ -363,8 +363,13 @@ final class AppClientUpdateUi {
     }
     TransferProgressDialog progress = holder[0];
     try {
-      return app.heartbeatService.downloadClientUpdate(
+      if (notice.size > 0) {
+        progress.setProgress(0L, notice.size);
+      }
+      Path jar = app.heartbeatService.downloadClientUpdate(
               notice.path, notice.size, TransferIo.throttle(progress::setProgress), cancel);
+      progress.finishAndAwait();
+      return jar;
     } finally {
       progress.close();
     }

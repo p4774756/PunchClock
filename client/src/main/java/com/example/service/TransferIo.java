@@ -47,7 +47,10 @@ public final class TransferIo {
                             TransferCancel cancel) throws IOException {
         byte[] buf = new byte[BUFFER_SIZE];
         long transferred = 0L;
-        long lastReported = -REPORT_EVERY;
+        long lastReported = 0L;
+        if (progress != null) {
+            progress.onProgress(0L, total);
+        }
         int n;
         while (true) {
             if (cancel != null) {
