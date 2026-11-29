@@ -14,10 +14,10 @@ import {
 export { acuFilterHtml, meridianBarHtml } from './private-team-2f-regions.js';
 
 /**
- * OKI-236：二樓經絡少女（VRoid 官方範例角色 CC0，離線烘焙成練習裝靜態網格）＋穴位光點與說明卡。
+ * OKI-236／#968：二樓經絡模特（VRoid 官方範例角色 CC0，離線烘焙成高領兩件式運動泳裝靜態網格）＋穴位光點與說明卡。
  * 第一次上二樓才載入這個模組與模型，一樓不受影響。
  */
-export const MERIDIAN_GIRL_URL = '/assets/private-team/2f/meridian-girl-v1.glb';
+export const MERIDIAN_GIRL_URL = '/assets/private-team/2f/meridian-girl-v2.glb';
 export const ACUPOINT_DOT_OFFSET = 0.004;
 export const GIRL_TURN_MS = 700;
 
@@ -130,7 +130,7 @@ export async function mountMeridianGirl(ctx) {
     src.dispose();
   });
 
-  // 練習裝的髮髻（舊研習室同位置：頭骨上方偏後）。
+  // 後腦髮髻（成年模特、利落盤髮；舊研習室同位置：頭骨上方偏後）。
   const hairMat = new THREE.MeshToonMaterial({ color: 0x1b2438, gradientMap: grad, emissive: 0x1b2438, emissiveIntensity: 0.15 });
   toonMats.push(hairMat);
   const bun = new THREE.Mesh(new THREE.SphereGeometry(0.056, 20, 14), hairMat);

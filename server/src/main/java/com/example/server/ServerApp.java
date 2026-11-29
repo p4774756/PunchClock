@@ -176,7 +176,7 @@ public final class ServerApp {
                 sf.directory = "/public/assets";
                 sf.location = Location.CLASSPATH;
                 sf.mimeTypes.add("image/webp", "webp");
-                /* OKI-236：二樓經絡少女模型。 */
+                /* OKI-236／#968：二樓經絡模特模型。 */
                 sf.mimeTypes.add("model/gltf-binary", "glb");
                 applyStaticCache(sf, "public, max-age=86400");
             });
