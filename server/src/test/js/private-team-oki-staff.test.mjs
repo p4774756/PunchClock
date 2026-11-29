@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFileSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadPublicModule, readPrivateTeamSceneBundle } from './load-public-module.mjs';
+
+const publicRoot = join(dirname(fileURLToPath(import.meta.url)), '../../main/resources/public');
+const {
+  OKI_STAFF,
+  OKI_STAFF_DEFAULT_BUBBLE,
+  taipeiHour,
+  okiStaffIdForTaipeiHour,
+  okiStaffById,
+  okiDirectFromPublic,
+  okiStaffBubbleText,
+  okiStaffHudAriaLabel
+} = await loadPublicModule('private-team-oki-staff.js');
+const {
+  OKI_STAFF_DESK_POSITION,
+  OKI_STAFF_DESK_W,
+  OKI_STAFF_DESK_D,
+  OKI_STAFF_DESK_TOP_Y,
+  OKI_STAFF_SPRITE_LAYOUT,
+  okiStaffSpriteLayout
+} = await loadPublicModule('private-team-scene-oki-staff.js');
+const {
+  SECRETARY_SOFA_POSITION,
+  SECRETARY_TUB_POSITION,
+  LOUNGE_TUB_FOOTPRINT
+} = await loadPublicModule('private-team-scene-lounge.js');
+const { FLOOR_HALF } = await loadPublicModule('private-team-scene-room.js');
+
+test('輪班：台北 08:00–19:59 白班 F，其餘夜班 G', () => {
+  assert.equal(okiStaffIdForTaipeiHour(7), 'g');
+  assert.equal(okiStaffIdForTaipeiHour(8), 'f');
+  assert.equal(okiStaffIdForTaipeiHour(19), 'f');
+  assert.equal(okiStaffIdForTaipeiHour(20), 'g');
+  assert.equal(okiStaffIdForTaipeiHour(0), 'g');
+  // 2026-11-29 00:30Z = 台北 08:30
+  assert.equal(taipeiHour(Date.parse('2026-11-29T00:30:00Z')), 8);
+  assert.equal(taipeiHour(Date.parse('2026-11-29T12:00:00Z')), 20);
+});
+
+test('okiDirect 解析：沒有欄位或格式錯誤一律隱藏', () => {
+  const day = Date.parse('2026-11-29T02:00:00Z');
+  assert.deepEqual(okiDirectFromPublic(null, day), { active: false, staff: 'f', note: '', since: null });
+  assert.deepEqual(okiDirectFromPublic({ success: true }, day).active, false);
+  assert.equal(okiDirectFromPublic({ okiDirect: { active: 'true' } }, day).active, false);
+  assert.equal(okiDirectFromPublic({ okiDirect: { active: 1 } }, day).active, false);
+  const night = Date.parse('2026-11-29T14:00:00Z');
+  assert.equal(okiDirectFromPublic({ okiDirect: { active: true } }, night).staff, 'g');
+});
+
+test('okiDirect 解析：伺服器給的輪班優先，備註只在啟用時保留', () => {
+  const day = Date.parse('2026-11-29T02:00:00Z');
+  const on = okiDirectFromPublic({ okiDirect: { active: true, staff: 'g', note: ' 修 #935 ', since: '2026-11-29T01:00:00Z' } }, day);
+  assert.deepEqual(on, { active: true, staff: 'g', note: '修 #935', since: '2026-11-29T01:00:00Z' });
+  const off = okiDirectFromPublic({ okiDirect: { active: false, staff: 'f', note: 'x' } }, day);
+  assert.equal(off.note, '');
+  assert.equal(okiDirectFromPublic({ okiDirect: { active: true, staff: 'zz' } }, day).staff, 'f');
+});
+
+test('泡泡與 HUD 文字', () => {
+  assert.equal(okiStaffBubbleText({ active: false }), '');
+  assert.equal(okiStaffBubbleText({ active: true, note: '' }), OKI_STAFF_DEFAULT_BUBBLE);
+  assert.equal(okiStaffBubbleText({ active: true, note: 'OKI-225' }), 'OKI-225');
+  assert.match(okiStaffHudAriaLabel({ active: true, staff: 'f', note: '' }), /白班秘書 F/);
+  assert.match(okiStaffHudAriaLabel({ active: true, staff: 'g', note: '修燈' }), /夜班秘書 G：修燈/);
+  assert.equal(okiStaffHudAriaLabel({ active: false }), '');
+  assert.equal(okiStaffById('x').id, 'f');
+});
+
+test('F／G 立繪與頭像檔案都存在、尺寸合理', () => {
+  for (const id of ['f', 'g']) {
+    for (const url of [OKI_STAFF[id].sprite, OKI_STAFF[id].avatar]) {
+      const size = statSync(join(publicRoot, url)).size;
+      assert.ok(size > 2000 && size < 160000, url + ' size ' + size);
+    }
+  }
+});
+
+function rectsOverlap(a, b) {
+  return Math.abs(a.x - b.x) < a.hw + b.hw && Math.abs(a.z - b.z) < a.hd + b.hd;
+}
+
+test('工作桌與輪班秘書在房間內，且不跟浴缸、沙發、主秘書重疊', () => {
+  const desk = { x: OKI_STAFF_DESK_POSITION.x, z: OKI_STAFF_DESK_POSITION.z, hw: OKI_STAFF_DESK_W / 2, hd: OKI_STAFF_DESK_D / 2 };
+  assert.ok(Math.abs(desk.x) + desk.hw < FLOOR_HALF - 0.1);
+  assert.ok(Math.abs(desk.z) + desk.hd < FLOOR_HALF - 0.1);
+  const tub = { x: LOUNGE_TUB_FOOTPRINT.cx, z: LOUNGE_TUB_FOOTPRINT.cz, hw: LOUNGE_TUB_FOOTPRINT.hw, hd: LOUNGE_TUB_FOOTPRINT.hd };
+  const sofa = { x: SECRETARY_SOFA_POSITION.x, z: SECRETARY_SOFA_POSITION.z, hw: 0.6, hd: 0.5 };
+  assert.ok(!rectsOverlap(desk, tub));
+  assert.ok(!rectsOverlap(desk, sofa));
+  for (const id of ['f', 'g']) {
+    const l = okiStaffSpriteLayout(id);
+    const p = { x: desk.x + l.offsetX, z: desk.z + l.offsetZ, hw: 0.25, hd: 0.12 };
+    assert.ok(!rectsOverlap(p, tub), id + ' vs tub');
+    assert.ok(!rectsOverlap(p, sofa), id + ' vs sofa');
+    assert.ok(Math.hypot(p.x - SECRETARY_TUB_POSITION.x, p.z - SECRETARY_TUB_POSITION.z) > 1.2);
+  }
+});
+
+test('F 立繪裁切處藏在桌面下方；G 全身站在桌旁', () => {
+  const f = OKI_STAFF_SPRITE_LAYOUT.f;
+  assert.ok(f.bottomY < OKI_STAFF_DESK_TOP_Y - 0.1);
+  assert.ok(f.bottomY + f.height > OKI_STAFF_DESK_TOP_Y + 0.4);
+  assert.ok(f.offsetZ < 0, 'F 在桌後');
+  const g = OKI_STAFF_SPRITE_LAYOUT.g;
+  assert.equal(g.bottomY, 0);
+  assert.ok(Math.abs(g.offsetX) > OKI_STAFF_DESK_W / 2 - 0.05, 'G 在桌旁');
+});
+
+test('場景：預設隱藏、只靠 setOkiDirect 開關，tick 有呼叫', () => {
+  const src = readPrivateTeamSceneBundle();
+  assert.match(src, /group\.visible = false;/);
+  assert.match(src, /group\.visible = active;/);
+  assert.match(src, /const okiStaff = buildOkiStaff\(root\)/);
+  assert.match(src, /setOkiDirect\(view\) \{\s*okiStaff\.setState\(view\);/);
+  assert.match(src, /okiStaff\.tick\(camera\.position, elapsed, sceneState\.reducedMotion\)/);
+});
+
+test('HUD：輪班秘書小卡預設 hidden，讀 /api/office/public 的 okiDirect 後才顯示', () => {
+  const js = readFileSync(join(publicRoot, 'js/private-team-page.js'), 'utf8');
+  assert.match(js, /class="pt-hud-oki-staff" data-pt-oki-staff hidden/);
+  assert.match(js, /applyOkiDirect\(okiDirectFromPublic\(body, Date\.now\(\)\)\)/);
+  assert.match(js, /scene\.setOkiDirect\(okiDirectView\)/);
+  assert.match(js, /setOkiDirect: noop/);
+  const css = readFileSync(join(publicRoot, 'css/private-team.css'), 'utf8');
+  assert.match(css, /\.pt-hud-oki-staff\[hidden\] \{\s*display: none;/);
+});

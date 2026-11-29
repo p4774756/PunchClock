@@ -1,6 +1,7 @@
 import { notifyAuthChanged } from './admin-session.js';
 import { wireHomeLoginModal } from './home-login-modal.js';
 import { wireGameBoyModal } from './private-team-pocket.js';
+import { OKI_STAFF_HUD_LABEL, okiDirectFromPublic, okiStaffById, okiStaffHudAriaLabel } from './private-team-oki-staff.js';
 import {
   bubbleTextForStatus,
   completedTodayKeys,
@@ -122,6 +123,7 @@ function createScenePlaceholder() {
     setSecretarySprite: noop,
     setSecretaryOutfit: noop,
     setMonitorHud: noop,
+    setOkiDirect: noop,
     destroy: noop
   };
 }
@@ -288,6 +290,18 @@ function taskHudMarkup() {
   );
 }
 
+/** OKI-225：Oki 親自開發時，主秘書頭像下方多一張輪班秘書小卡（預設隱藏，啟用後才載頭像）。 */
+function okiStaffHudMarkup() {
+  return (
+    '<div class="pt-hud-oki-staff" data-pt-oki-staff hidden role="status" aria-live="polite">' +
+    '<span class="pt-oki-staff-frame"><img data-pt-oki-staff-avatar alt="" aria-hidden="true" width="40" height="40" decoding="async"></span>' +
+    '<span class="pt-oki-staff-text">' +
+    '<span class="pt-oki-staff-title">' + OKI_STAFF_HUD_LABEL + '</span>' +
+    '<span class="pt-oki-staff-sub" data-pt-oki-staff-sub></span>' +
+    '</span></div>'
+  );
+}
+
 export function mountPrivateTeamPage(opts) {
   const doc = (opts && opts.doc) || globalThis.document;
   const win = (opts && opts.win) || globalThis;
@@ -335,6 +349,7 @@ export function mountPrivateTeamPage(opts) {
     hud.innerHTML =
       '<div class="pt-hud-tl">' +
       taskHudMarkup() +
+      okiStaffHudMarkup() +
       '</div>' +
       '<div class="pt-hud-actions" aria-label="功能按鈕">' +
       '<button type="button" class="pt-hud-dive pt-hud-sq" data-pt-dive-btn aria-label="秘書跳水，跳進下方水缸" title="跳水">' +
@@ -590,6 +605,7 @@ export function mountPrivateTeamPage(opts) {
 
   let scene = createScenePlaceholder();
   let sceneMounted = false;
+  let okiDirectView = { active: false, staff: 'f', note: '', since: null };
 
   function syncSceneOverlay() {
     const sceneBlocked = tasksOpen || downloadOpen || journalOpen || pocketOpen;
@@ -688,6 +704,7 @@ export function mountPrivateTeamPage(opts) {
         canvas.__privateTeamScene = scene;
         scene.setSecretaryOutfit(secretaryOutfitId);
         paintSceneFromTiger();
+        if (typeof scene.setOkiDirect === 'function') scene.setOkiDirect(okiDirectView);
         refreshCanvasA11y();
         syncSceneOverlay();
       })
@@ -945,12 +962,33 @@ export function mountPrivateTeamPage(opts) {
     }, 12_000));
   }
 
+  function applyOkiDirect(view) {
+    okiDirectView = view || { active: false, staff: 'f', note: '', since: null };
+    if (scene && typeof scene.setOkiDirect === 'function') scene.setOkiDirect(okiDirectView);
+    const chip = hud && hud.querySelector ? hud.querySelector('[data-pt-oki-staff]') : null;
+    if (!chip) return;
+    if (!okiDirectView.active) {
+      chip.hidden = true;
+      chip.removeAttribute('aria-label');
+      return;
+    }
+    const staff = okiStaffById(okiDirectView.staff);
+    const img = chip.querySelector('[data-pt-oki-staff-avatar]');
+    if (img && img.getAttribute('src') !== staff.avatar) img.setAttribute('src', staff.avatar);
+    const sub = chip.querySelector('[data-pt-oki-staff-sub]');
+    if (sub) sub.textContent = staff.shiftLabel + ' ' + staff.name + (okiDirectView.note ? '・' + okiDirectView.note : '');
+    chip.setAttribute('data-staff', staff.id);
+    chip.setAttribute('aria-label', okiStaffHudAriaLabel(okiDirectView));
+    chip.hidden = false;
+  }
+
   function refreshOfficePublic() {
     if (!fetchFn) return;
     fetchOfficePublicWithRetry(fetchFn, {
       url: '/api/office/public',
       sleep: (ms) => new Promise((resolve) => unrefTimer((win.setTimeout || setTimeout)(resolve, ms)))
     }).then((body) => {
+      if (body) applyOkiDirect(okiDirectFromPublic(body, Date.now()));
       const tiger = tigerFromPublic(body);
       if (tiger) {
         officeLoadedOnce = true;

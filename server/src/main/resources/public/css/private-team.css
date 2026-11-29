@@ -2279,3 +2279,84 @@ button.pt-hud-id-plate {
     filter: drop-shadow(3px 4px 0 rgba(0, 0, 0, 0.31)) drop-shadow(0 0 10px rgba(243, 227, 166, 0.8));
   }
 }
+
+/* OKI-225：Oki 親自開發時的輪班秘書小卡（主秘書頭像下方）。 */
+.pt-hud-oki-staff {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  filter: drop-shadow(var(--maple-shadow, 3px 4px 0 rgba(0, 0, 0, 0.31)));
+  pointer-events: none;
+}
+
+.pt-hud-oki-staff[hidden] {
+  display: none;
+}
+
+.pt-oki-staff-frame {
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  padding: 2px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #e7dcff, #a891d6 45%, #5d4a8f);
+}
+
+.pt-hud-oki-staff[data-staff='g'] .pt-oki-staff-frame {
+  background: linear-gradient(180deg, #ffb3a8, #b0413a 45%, #5a1a20);
+}
+
+.pt-oki-staff-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 4px;
+  background: #1b2440;
+}
+
+.pt-oki-staff-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  margin-left: -4px;
+  padding: 4px 10px 4px 11px;
+  border: 2px solid #c9a64a;
+  border-left: 0;
+  border-radius: 0 6px 6px 0;
+  background: linear-gradient(180deg, #2a2350, #1a1838 60%, #121028);
+  color: #f3ecff;
+  line-height: 1.15;
+  max-width: 11rem;
+}
+
+.pt-oki-staff-title {
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.pt-oki-staff-title::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: #52d86e;
+  box-shadow: 0 0 6px rgba(82, 216, 110, 0.85);
+  vertical-align: 1px;
+}
+
+.pt-oki-staff-sub {
+  font-size: 0.68rem;
+  color: #cfc4f0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
