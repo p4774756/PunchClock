@@ -5,6 +5,7 @@ import com.example.server.auth.DevStatusTokenAuth;
 import com.example.server.store.DevMachineStore;
 import com.example.server.store.DevStatusModels.Item;
 import com.example.server.store.DevStatusService;
+import com.example.server.store.OkiDirectStore;
 import com.google.gson.Gson;
 import com.google.gson.JsonSyntaxException;
 import com.google.gson.reflect.TypeToken;
@@ -19,6 +20,7 @@ import java.util.Map;
 
 public final class DevMachineRoutes {
 
+    static final int OKI_DIRECT_MAX_BODY_BYTES = 512;
     private static final Type MAP_TYPE = new TypeToken<Map<String, Object>>() { }.getType();
 
     private final AuthService authService;
@@ -43,6 +45,7 @@ public final class DevMachineRoutes {
 
     public void register(Javalin app) {
         app.post("/api/dev-machines/heartbeat", this::heartbeat);
+        app.post("/api/dev-machines/oki-direct", this::okiDirect);
         app.get("/api/dev-machines", this::list);
         app.get("/dev-status", this::devStatusRedirect);
     }
@@ -117,6 +120,78 @@ public final class DevMachineRoutes {
             return;
         }
         ctx.json(Map.of("success", true));
+    }
+
+    /**
+     * Oki 親自開發訊號（OKI-225）：沿用同一個 DEV_STATUS_TOKEN Bearer，不新增任何認證方式。
+     * body：{"active": true, "note": "可省略"}；active=false 立即結束。10 分鐘沒心跳自動失效。
+     */
+    private void okiDirect(Context ctx) {
+        if (!tokenAuth.isConfigured()) {
+            ctx.status(HttpStatus.SERVICE_UNAVAILABLE).json(Map.of(
+                    "success", false,
+                    "message", "開發機狀態回報未啟用"
+            ));
+            return;
+        }
+        if (!tokenAuth.authorize(ctx)) {
+            ctx.status(HttpStatus.UNAUTHORIZED).json(Map.of(
+                    "success", false,
+                    "message", "Unauthorized"
+            ));
+            return;
+        }
+        byte[] bodyBytes = ctx.bodyAsBytes();
+        if (bodyBytes.length > OKI_DIRECT_MAX_BODY_BYTES) {
+            ctx.status(HttpStatus.BAD_REQUEST).json(Map.of(
+                    "success", false,
+                    "message", "request body 過大"
+            ));
+            return;
+        }
+        Map<String, Object> body;
+        try {
+            body = bodyBytes.length == 0 ? Map.of() : gson.fromJson(ctx.body(), MAP_TYPE);
+        } catch (JsonSyntaxException ex) {
+            ctx.status(HttpStatus.BAD_REQUEST).json(Map.of(
+                    "success", false,
+                    "message", "JSON 格式錯誤"
+            ));
+            return;
+        }
+        if (body == null) {
+            body = Map.of();
+        }
+        Object activeRaw = body.get("active");
+        if (activeRaw != null && !(activeRaw instanceof Boolean)) {
+            ctx.status(HttpStatus.BAD_REQUEST).json(Map.of(
+                    "success", false,
+                    "message", "active 必須是 true 或 false"
+            ));
+            return;
+        }
+        OkiDirectStore direct = store.okiDirect();
+        if (Boolean.FALSE.equals(activeRaw)) {
+            direct.stop();
+            ctx.json(Map.of("success", true, "active", false));
+            return;
+        }
+        Object noteRaw = body.get("note");
+        if (noteRaw != null && !(noteRaw instanceof String)) {
+            ctx.status(HttpStatus.BAD_REQUEST).json(Map.of(
+                    "success", false,
+                    "message", "note 必須是字串"
+            ));
+            return;
+        }
+        if (direct.beat((String) noteRaw) == OkiDirectStore.BeatResult.BAD_NOTE) {
+            ctx.status(HttpStatus.BAD_REQUEST).json(Map.of(
+                    "success", false,
+                    "message", "note 格式錯誤"
+            ));
+            return;
+        }
+        ctx.json(Map.of("success", true, "active", true));
     }
 
     private void list(Context ctx) {

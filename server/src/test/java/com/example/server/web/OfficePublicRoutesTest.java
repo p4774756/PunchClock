@@ -43,7 +43,7 @@ public class OfficePublicRoutesTest {
 
     private static final Pattern FORBIDDEN = Pattern.compile(
             "ai/issue-|/Users/|battery|charging|worktree", Pattern.CASE_INSENSITIVE);
-    private static final Set<String> ALLOWED_TOP = Set.of("success", "characters");
+    private static final Set<String> ALLOWED_TOP = Set.of("success", "characters", "okiDirect");
     private static final Set<String> ALLOWED_CHAR_BASE = Set.of("status", "updatedAt");
     private static final Set<String> ALLOWED_TIGER_EXTRA = Set.of(
             "active", "completedToday", "queue", "cpuPercent", "ramUsedGb", "ramTotalGb", "ramPercent");
@@ -958,5 +958,26 @@ public class OfficePublicRoutesTest {
                 assertTrue(st, REVIEWER_STATUS.matcher(st).matches());
             }
         }
+    }
+
+    @Test
+    public void okiDirectHiddenByDefaultAndShownAfterBeat() throws Exception {
+        JsonObject idle = fetchPublic().getAsJsonObject("okiDirect");
+        assertFalse(idle.get("active").getAsBoolean());
+        assertEquals("f", idle.get("staff").getAsString());
+        assertFalse(idle.has("since"));
+        assertFalse(idle.has("note"));
+
+        store.okiDirect().beat("修 #934");
+        JsonObject on = fetchPublic().getAsJsonObject("okiDirect");
+        assertTrue(on.get("active").getAsBoolean());
+        assertEquals("修 #934", on.get("note").getAsString());
+        assertEquals(Instant.ofEpochMilli(9_000_000L).toString(), on.get("since").getAsString());
+        for (String key : on.keySet()) {
+            assertTrue("unexpected okiDirect key: " + key,
+                    Set.of("active", "staff", "since", "note").contains(key));
+        }
+        store.okiDirect().stop();
+        assertFalse(fetchPublic().getAsJsonObject("okiDirect").get("active").getAsBoolean());
     }
 }
