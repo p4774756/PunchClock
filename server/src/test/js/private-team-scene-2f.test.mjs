@@ -63,6 +63,8 @@ test('任脈天突到膻中會沿表面取樣，避免直線穿胸', () => {
   assert.ok(len > 0.12, '天突與膻中距離應明顯長於一般相鄰穴');
   const poly = sampleMeridianPolyline(a, na, b, nb, null, 0.012);
   assert.ok(poly.length >= 10, '長距要切成多段，現在是 ' + poly.length);
+  const dense = sampleMeridianPolyline(a, na, b, nb, null);
+  assert.ok(dense.length >= poly.length, '預設間距應更密');
   const near = (p, q) => p.every((v, i) => Math.abs(v - q[i]) < 1e-9);
   assert.ok(near(poly[0], a), '起點應是膻中');
   assert.ok(near(poly[poly.length - 1], b), '終點應是天突');

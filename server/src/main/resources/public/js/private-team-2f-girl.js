@@ -159,34 +159,67 @@ export async function mountMeridianGirl(ctx) {
   model.add(dots);
 
   // 沿皮膚表面投影長距連線（任脈天突→膻中、督脈過頭頂），避免直線穿進網格被擋住。
+  // #997：天突法線帶明顯上向，若沿法線往下打，射線會錯過凹陷的上胸骨、打到抹胸上緣，
+  // 正面就只剩喉下光點與抹胸上的線，中間一段皮膚是空的。改先沿水平方向（忽略法線 y）投射，
+  // 並把圓管再往外抬一點；仍做深度測試，避免背面看穿。
   const skinRaycaster = new THREE.Raycaster();
   const _projOrigin = new THREE.Vector3();
   const _projInward = new THREE.Vector3();
   const _projN = new THREE.Vector3();
-  function projectToSkin(pos, nrm) {
-    const o = ACUPOINT_DOT_OFFSET * 0.9;
-    _projN.set(nrm[0], nrm[1], nrm[2]).normalize();
-    if (!skinMeshes.length) {
-      return [pos[0] + _projN.x * o, pos[1] + _projN.y * o, pos[2] + _projN.z * o];
-    }
-    _projOrigin.set(pos[0], pos[1], pos[2]).addScaledVector(_projN, 0.16);
-    _projInward.set(pos[0], pos[1], pos[2]).addScaledVector(_projN, -0.10);
+  const _projFlat = new THREE.Vector3();
+  const _projFront = new THREE.Vector3();
+  const TUBE_SKIN_OFFSET = 0.014;
+  const MERIDIAN_SAMPLE_SPACING = 0.008;
+  function offsetAlong(pos, dir, o) {
+    return [pos[0] + dir.x * o, pos[1] + dir.y * o, pos[2] + dir.z * o];
+  }
+  function raycastToSkin(pos, dirN, o) {
+    _projOrigin.set(pos[0], pos[1], pos[2]).addScaledVector(dirN, 0.24);
+    _projInward.set(pos[0], pos[1], pos[2]).addScaledVector(dirN, -0.14);
     model.localToWorld(_projOrigin);
     model.localToWorld(_projInward);
     const dir = _projInward.sub(_projOrigin);
     const L = dir.length();
-    if (L < 1e-8) return [pos[0] + _projN.x * o, pos[1] + _projN.y * o, pos[2] + _projN.z * o];
+    if (L < 1e-8) return null;
     dir.multiplyScalar(1 / L);
     skinRaycaster.set(_projOrigin, dir);
-    skinRaycaster.far = L + 0.02;
+    skinRaycaster.near = 0;
+    skinRaycaster.far = L + 0.05;
     const hits = skinRaycaster.intersectObjects(skinMeshes, false);
-    if (hits.length) {
-      const hit = hits[0].point;
-      model.worldToLocal(hit);
-      hit.addScaledVector(_projN, o);
-      return [hit.x, hit.y, hit.z];
+    if (!hits.length) return null;
+    const hit = hits[0].point;
+    model.worldToLocal(hit);
+    hit.addScaledVector(dirN, o);
+    return [hit.x, hit.y, hit.z];
+  }
+  function projectToSkin(pos, nrm) {
+    const o = TUBE_SKIN_OFFSET;
+    _projN.set(nrm[0], nrm[1], nrm[2]).normalize();
+    _projFlat.set(_projN.x, 0, _projN.z);
+    const dirs = [];
+    if (_projFlat.lengthSq() > 0.06) dirs.push(_projFlat.normalize());
+    _projFront.set(0, 0, _projN.z < 0 ? -1 : 1);
+    dirs.push(_projFront);
+    dirs.push(_projN);
+    if (!skinMeshes.length) {
+      const d = dirs[0] || _projN;
+      return offsetAlong(pos, d, o);
     }
-    return [pos[0] + _projN.x * o, pos[1] + _projN.y * o, pos[2] + _projN.z * o];
+    let best = null;
+    let bestDy = 1e9;
+    for (const d of dirs) {
+      const hit = raycastToSkin(pos, d, o);
+      if (!hit) continue;
+      const dy = Math.abs(hit[1] - pos[1]);
+      if (dy < bestDy) {
+        bestDy = dy;
+        best = hit;
+      }
+      if (dy < 0.018) return hit;
+    }
+    if (best && bestDy < 0.045) return best;
+    const d = dirs[0] || _projN;
+    return offsetAlong(pos, d, o);
   }
   function pairPolyline(pa, sa, pb, sb) {
     const A = points[pa].pts[sa];
@@ -194,7 +227,8 @@ export async function mountMeridianGirl(ctx) {
     return sampleMeridianPolyline(
       [A[0], A[1], A[2]], [A[3], A[4], A[5]],
       [B[0], B[1], B[2]], [B[3], B[4], B[5]],
-      projectToSkin
+      projectToSkin,
+      MERIDIAN_SAMPLE_SPACING
     );
   }
   function linePositions(meridianId) {
@@ -215,13 +249,22 @@ export async function mountMeridianGirl(ctx) {
   model.add(lines);
 
   // 選了經絡時，走向用細圓管畫（WebGL 線寬固定 1px，太淡看不到）。
-  const tubeMat = new THREE.MeshBasicMaterial({ color: 0xffcf6a, transparent: true, opacity: 0.9, depthWrite: false });
+  const tubeMat = new THREE.MeshBasicMaterial({
+    color: 0xffcf6a,
+    transparent: true,
+    opacity: 0.95,
+    depthTest: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2
+  });
   const tubes = new THREE.Mesh(new THREE.BufferGeometry(), tubeMat);
   tubes.name = 'meridianGirlMeridianTubes';
   tubes.renderOrder = 3;
   tubes.visible = false;
   model.add(tubes);
-  const TUBE_R = 0.0028;
+  const TUBE_R = 0.0034;
   function tubeGeometry(meridianId) {
     const seg = 6;
     const posArr = [];
