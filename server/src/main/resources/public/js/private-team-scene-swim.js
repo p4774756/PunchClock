@@ -171,13 +171,16 @@ export function lerpSwimCameraLook(look, target, t) {
 
 /** 水平輕跟係數；只作用在 look 的 x／z，不跟著人的深度走。 */
 export const SWIM_CAM_FOLLOW = 0.12;
-/** 桌機略降視點，讓整缸進畫面；仍遠高於地板。 */
-export const SWIM_CAM_LOOK_DROP = 0.42;
-/** 窄螢幕直向預設已拉遠、FOV 較大，幾乎不必再降。 */
-export const SWIM_CAM_LOOK_DROP_NARROW = 0.12;
-/** 桌機很淺的下俯（約 4.6°），不要再用 -0.58／-0.78 的俯視。 */
-export const SWIM_CAM_PITCH = -0.08;
-export const SWIM_CAM_PITCH_NARROW = 0;
+/** 桌機略降視點，讓整缸進畫面。 */
+export const SWIM_CAM_LOOK_DROP = 1.35;
+/** 窄螢幕直向對準水缸中段，房間留在畫面上緣。 */
+export const SWIM_CAM_LOOK_DROP_NARROW = 2.2;
+/** 桌機很淺的下俯，不要再用 -0.58／-0.78 的俯視。 */
+export const SWIM_CAM_PITCH = -0.12;
+export const SWIM_CAM_PITCH_NARROW = -0.18;
+/** 相對該視窗預設距離再略為拉遠，讓整缸高於方向盤、仍夠大。 */
+export const SWIM_CAM_ZOOM_EXTRA = 0.1;
+export const SWIM_CAM_ZOOM_EXTRA_NARROW = 0.08;
 /** 單元測試用：游泳取景的俯仰絕對值不得超過這個值。 */
 export const SWIM_CAM_MAX_PITCH_ABS = 0.28;
 
@@ -189,6 +192,8 @@ export function swimCameraFraming(pos, homeLook, opts) {
   const hz = Number(homeLook && homeLook.z) || 0;
   const defaultYaw = Number(opts && opts.defaultYaw);
   const defaultZoom = Number(opts && opts.defaultZoom);
+  const baseZoom = Number.isFinite(defaultZoom) ? defaultZoom : narrow ? 1.52 : 1;
+  const extra = narrow ? SWIM_CAM_ZOOM_EXTRA_NARROW : SWIM_CAM_ZOOM_EXTRA;
   return {
     look: {
       x: hx + (Number(pos && pos.x) || 0) * SWIM_CAM_FOLLOW,
@@ -197,7 +202,7 @@ export function swimCameraFraming(pos, homeLook, opts) {
     },
     pitch: narrow ? SWIM_CAM_PITCH_NARROW : SWIM_CAM_PITCH,
     yaw: Number.isFinite(defaultYaw) ? defaultYaw : 0,
-    zoom: Number.isFinite(defaultZoom) ? defaultZoom : narrow ? 1.52 : 1
+    zoom: baseZoom + extra
   };
 }
 
