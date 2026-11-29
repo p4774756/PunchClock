@@ -6,6 +6,25 @@ const ACCENT_COLOR = 0xffd4a8;
 const TRACK_COLOR = 0x3a3e44;
 const TRACK_CUP = 0x1a1c20;
 
+/** 軟邊光圈貼圖：中心亮、緩慢衰減到 0（比 lampGlowTexture 更寬更柔，邊緣不會有一圈硬線）。 */
+export function softPoolTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 126);
+  g.addColorStop(0, 'rgba(255, 232, 190, 0.85)');
+  g.addColorStop(0.25, 'rgba(255, 214, 160, 0.55)');
+  g.addColorStop(0.55, 'rgba(255, 190, 120, 0.22)');
+  g.addColorStop(0.82, 'rgba(255, 175, 100, 0.06)');
+  g.addColorStop(1, 'rgba(255, 170, 90, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function addSpotWithPool(root, spec) {
   const spot = new THREE.SpotLight(
     spec.color || ACCENT_COLOR,
@@ -29,14 +48,14 @@ function addSpotWithPool(root, spec) {
   let poolMat = null;
   if (spec.poolRadius > 0) {
     poolMat = new THREE.MeshBasicMaterial({
-      map: lampGlowTexture(),
+      map: softPoolTexture(),
       color: spec.color || ACCENT_COLOR,
       transparent: true,
       opacity: spec.poolOpacity != null ? spec.poolOpacity : 0.36,
       depthWrite: false,
       blending: THREE.AdditiveBlending
     });
-    pool = new THREE.Mesh(new THREE.CircleGeometry(spec.poolRadius, 26), poolMat);
+    pool = new THREE.Mesh(new THREE.CircleGeometry(spec.poolRadius, 40), poolMat);
     pool.rotation.x = -Math.PI / 2;
     pool.position.set(spec.toX, 0.059, spec.toZ);
     pool.name = spec.name + 'LightPool';
@@ -153,18 +172,18 @@ function addTrackHead(parent, x, y, z, name, aimTarget) {
     map: lampGlowTexture(),
     color: 0xffd4a0,
     transparent: true,
-    opacity: 0.2,
+    opacity: 0.13,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide
   });
-  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.34, 16, 1, true), coneMat);
-  cone.position.set(0, -0.25, 0);
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.62, 20, 1, true), coneMat);
+  cone.position.set(0, -0.39, 0);
   cone.name = name + 'Beam';
   cone.renderOrder = 2;
   group.add(cone);
 
-  return { cupMat, lensMat, coneMat, emissiveBase: 0.55, lensBase: 0.96, coneBase: 0.2 };
+  return { cupMat, lensMat, coneMat, emissiveBase: 0.55, lensBase: 0.96, coneBase: 0.13 };
 }
 
 /**
@@ -233,9 +252,9 @@ export function addPrivateTeamGalleryLighting(root, layout) {
       toY: posterY,
       toZ: 0,
       intensity: 2.15,
-      distance: 4.2,
-      angle: Math.PI / 6.8,
-      penumbra: 0.58,
+      distance: 5.2,
+      angle: Math.PI / 4.8,
+      penumbra: 0.85,
       poolRadius: 0 // 目標在牆上：不在地板打光圈，避免地面出現零散亮斑
     }),
     addSpotWithPool(root, {
@@ -246,11 +265,12 @@ export function addPrivateTeamGalleryLighting(root, layout) {
       toX: tubCx,
       toY: rimTopY - 0.05,
       toZ: tubCz,
-      intensity: 2.55,
-      distance: 4.8,
-      angle: Math.PI / 5.4,
-      penumbra: 0.55,
-      poolRadius: 0.52
+      intensity: 2.45,
+      distance: 5.8,
+      angle: Math.PI / 3.7,
+      penumbra: 0.88,
+      poolRadius: 1.05,
+      poolOpacity: 0.48
     }),
     addSpotWithPool(root, {
       name: 'galleryAccentSpotSofa',
@@ -260,11 +280,12 @@ export function addPrivateTeamGalleryLighting(root, layout) {
       toX: sofaX,
       toY: 0.38,
       toZ: sofaZ,
-      intensity: 2.35,
-      distance: 4.6,
-      angle: Math.PI / 5.6,
-      penumbra: 0.6,
-      poolRadius: 0.48
+      intensity: 2.25,
+      distance: 5.6,
+      angle: Math.PI / 3.8,
+      penumbra: 0.88,
+      poolRadius: 0.95,
+      poolOpacity: 0.44
     }),
     addSpotWithPool(root, {
       name: 'galleryAccentSpotVinyl',
@@ -275,9 +296,9 @@ export function addPrivateTeamGalleryLighting(root, layout) {
       toY: 0.62,
       toZ: vinylZ,
       intensity: 2.05,
-      distance: 4.4,
-      angle: Math.PI / 6.2,
-      penumbra: 0.62,
+      distance: 5.2,
+      angle: Math.PI / 4.4,
+      penumbra: 0.85,
       poolRadius: 0 // 目標在窗邊櫃上，同上
     })
   ];
