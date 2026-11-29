@@ -269,3 +269,31 @@ test('今日完成進度列沒資料時顯示「—」佔位、不再 hidden；�
   const never = await office.fetchOfficePublicWithRetry(async () => ({ ok: false }), { sleep: async () => {}, delays: [1, 1] });
   assert.equal(never, null);
 });
+
+const { privateTeamOverlaysPauseScene } = await loadPublicModule('private-team-page.js');
+
+test('打開工作狀態或 Oki 面板時要暫停 3D', () => {
+  assert.deepEqual(privateTeamOverlaysPauseScene({}), { animationPaused: false, renderOnChange: false });
+  assert.deepEqual(privateTeamOverlaysPauseScene({ cardOpen: true }), { animationPaused: true, renderOnChange: false });
+  assert.deepEqual(privateTeamOverlaysPauseScene({ okiCardOpen: true }), { animationPaused: true, renderOnChange: false });
+  assert.deepEqual(privateTeamOverlaysPauseScene({ modalPaused: true }), { animationPaused: true, renderOnChange: false });
+});
+
+test('牆上電視播放時改為有變化才畫，但面板開著仍完整暫停', () => {
+  assert.deepEqual(privateTeamOverlaysPauseScene({ tvInWallOpen: true }), {
+    animationPaused: false,
+    renderOnChange: true
+  });
+  assert.deepEqual(privateTeamOverlaysPauseScene({ tvInWallOpen: true, cardOpen: true }), {
+    animationPaused: true,
+    renderOnChange: false
+  });
+});
+
+test('打開／關閉工作狀態會同步場景暫停', () => {
+  const js = readFileSync(join(publicRoot, 'js/private-team-page.js'), 'utf8');
+  assert.match(js, /function applyScenePower\(/);
+  assert.match(js, /function openStatusCard\(\) \{[\s\S]{0,400}applyScenePower\(\)/);
+  assert.match(js, /function closeStatusCard\(\) \{[\s\S]{0,500}applyScenePower\(\)/);
+  assert.match(js, /setSceneAnimationPaused\(paused\) \{\s*modalPaused = !!paused;\s*applyScenePower\(\);/);
+});

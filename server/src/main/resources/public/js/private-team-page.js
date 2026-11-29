@@ -109,6 +109,16 @@ export const GUEST_MONITOR_HINT_MS = 4000;
 export const GUEST_MONITOR_HINT_TOAST_CLASS = 'pt-guest-hint-toast';
 export const GUEST_MONITOR_HINT_PULSE_CLASS = 'pt-hud-task--hint-pulse';
 
+/** 浮窗／工作狀態面板／牆上電視是否該暫停 3D，或只在鏡頭移動時補畫。 */
+export function privateTeamOverlaysPauseScene(flags) {
+  const f = flags || {};
+  const animationPaused = !!(f.modalPaused || f.cardOpen || f.okiCardOpen);
+  return {
+    animationPaused,
+    renderOnChange: !!(f.tvInWallOpen && !animationPaused)
+  };
+}
+
 let guestMonitorHintDismiss = null;
 let guestMonitorHintTimer = null;
 let guestMonitorHintClear = null;
@@ -127,6 +137,7 @@ function createScenePlaceholder() {
     setSceneInputEnabled: noop,
     setBubbleText: noop,
     setSceneAnimationPaused: noop,
+    setSceneRenderOnChange: noop,
     playSecretaryWave: noop,
     playSecretaryDance: noop,
     playSecretaryDive: noop,
@@ -589,6 +600,7 @@ export function mountPrivateTeamPage(opts) {
       } catch (_e) { /* ignore */ }
     }
     lastFocus = null;
+    applyScenePower();
   }
 
   let okiCardOpen = false;
@@ -629,6 +641,7 @@ export function mountPrivateTeamPage(opts) {
       } catch (_e) { /* ignore */ }
     }
     okiLastFocus = null;
+    applyScenePower();
   }
 
   function openOkiStatusCard() {
@@ -639,6 +652,7 @@ export function mountPrivateTeamPage(opts) {
     okiCardOpen = true;
     okiCardBackdrop.hidden = false;
     if (okiCloseBtn) okiCloseBtn.focus({ preventScroll: true });
+    applyScenePower();
   }
 
   function clearOkiSummonTimer() {
@@ -706,6 +720,7 @@ export function mountPrivateTeamPage(opts) {
     cardOpen = true;
     cardBackdrop.hidden = false;
     if (closeBtn) closeBtn.focus({ preventScroll: true });
+    applyScenePower();
   }
 
   function onSceneActivate(target) {
@@ -748,6 +763,21 @@ export function mountPrivateTeamPage(opts) {
   let pocketOpen = false;
   let tvOpen = false;
   let tvInWallOpen = false;
+  let modalPaused = false;
+
+  function applyScenePower() {
+    const power = privateTeamOverlaysPauseScene({
+      modalPaused,
+      cardOpen,
+      okiCardOpen,
+      tvInWallOpen
+    });
+    scene.setSceneAnimationPaused(power.animationPaused);
+    if (scene && typeof scene.setSceneRenderOnChange === 'function') {
+      scene.setSceneRenderOnChange(power.renderOnChange);
+    }
+  }
+
 
   let scene = createScenePlaceholder();
   let sceneMounted = false;
@@ -908,6 +938,7 @@ export function mountPrivateTeamPage(opts) {
     },
     onInWallOpenChange: (open) => {
       tvInWallOpen = !!open;
+      applyScenePower();
       if (scene && typeof scene.setLeftPosterPlaying === 'function') {
         scene.setLeftPosterPlaying(open);
       }
@@ -1365,7 +1396,8 @@ export function mountPrivateTeamPage(opts) {
       return tvPlayer.isInWall();
     },
     setSceneAnimationPaused(paused) {
-      scene.setSceneAnimationPaused(paused);
+      modalPaused = !!paused;
+      applyScenePower();
     },
     destroy() {
       if (unbindPageViewport) {
