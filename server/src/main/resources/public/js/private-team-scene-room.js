@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import { POCKET_LCD_H, POCKET_LCD_W, drawPocketMaryPreviewLcd } from './private-team-pocket-lcd.js';
+import { pocketShellTheme, pocketShellThreeColor } from './private-team-pocket-shell.js';
 import { privateTeamSeededRand } from './private-team-scene-window.js';
 
 /** 立繪在場景中的高度（公尺比例）；寬度依紋理長寬比計算 */
@@ -686,26 +687,51 @@ export function addWindowSillHandheld(root, sillY, sillZ, mugX) {
   group.rotation.y = -0.3;
   group.scale.set(1.9, 1.9, 1.9);
 
+  const theme = pocketShellTheme();
+  const bodyColor = pocketShellThreeColor(theme.id);
   const bodyMat = new THREE.MeshLambertMaterial({
-    color: 0xc8dc88,
-    emissive: 0x1e542e,
-    emissiveIntensity: 0.28
+    color: bodyColor,
+    emissive: bodyColor,
+    emissiveIntensity: 0.1
   });
-  const body = box(0.056, 0.098, 0.03, bodyMat);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.098, 0.03), bodyMat);
   body.name = 'windowSillHandheldBody';
   body.userData.pickRole = 'handheld';
   group.add(body);
+
+  const bezelMat = new THREE.MeshLambertMaterial({ color: 0x2a2a30, emissive: 0x101014, emissiveIntensity: 0.2 }); // 深色框，對應 theme.bezel
+  const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.05, 0.006), bezelMat);
+  bezel.position.set(0, 0.02, 0.013);
+  bezel.name = 'windowSillHandheldBezel';
+  group.add(bezel);
 
   const lcdTex = makeHandheldPreviewLcdTexture();
   const screenMat = new THREE.MeshBasicMaterial({
     map: lcdTex,
     toneMapped: false
   });
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.046), screenMat);
-  screen.position.set(0, 0.02, 0.016);
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.046, 0.041), screenMat);
+  screen.position.set(0, 0.021, 0.0164);
   screen.name = 'windowSillHandheldScreen';
   screen.userData.pickRole = 'handheld';
   group.add(screen);
+
+  const btnMat = new THREE.MeshLambertMaterial({ color: 0x2a2a2e });
+  const dpadV = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.02, 0.004), btnMat);
+  dpadV.position.set(-0.014, -0.02, 0.016);
+  dpadV.name = 'windowSillHandheldDpad';
+  group.add(dpadV);
+  const dpadH = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.007, 0.004), btnMat);
+  dpadH.position.set(-0.014, -0.02, 0.016);
+  group.add(dpadH);
+  const btnB = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.004, 12), btnMat);
+  btnB.rotation.x = Math.PI / 2;
+  btnB.position.set(0.01, -0.024, 0.016);
+  group.add(btnB);
+  const btnA = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.004, 12), btnMat);
+  btnA.rotation.x = Math.PI / 2;
+  btnA.position.set(0.018, -0.016, 0.016);
+  group.add(btnA);
 
   const lens = box(0.008, 0.008, 0.004, 0x302018, true);
   lens.position.set(-0.015, -0.03, 0.016);
@@ -725,7 +751,7 @@ export function addWindowSillHandheld(root, sillY, sillZ, mugX) {
   pick.renderOrder = 10;
   group.add(pick);
 
-  const glow = new THREE.PointLight(0x5ec87a, 0.62, 1.05, 2);
+  const glow = new THREE.PointLight(0xf0e0a0, 0.5, 1.05, 2);
   glow.position.set(0, 0.024, 0.038);
   glow.name = 'windowSillHandheldGlow';
   group.add(glow);

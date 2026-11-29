@@ -95,7 +95,7 @@ test('小瑪莉外圈方形格位', () => {
   assert.ok(hole.x > p0.x && hole.x < p7.x);
   assert.ok(hole.y > p0.y && hole.y < p19.y);
 });
-test('LCD 圖示為 12×12 雙色像素剪影，中間字加大，選中格用最深底', () => {
+test('LCD 圖示為 12×12 彩色像素圖，中間字加大，選中格加框', () => {
   const lcd = readFileSync(join(publicRoot, 'js/private-team-pocket-lcd.js'), 'utf8');
   assert.match(lcd, /12×12 像素圖/);
   assert.match(lcd, /imageSmoothingEnabled = false/);
@@ -103,9 +103,46 @@ test('LCD 圖示為 12×12 雙色像素剪影，中間字加大，選中格用�
   assert.match(lcd, /bold 10px monospace/);
   assert.match(lcd, /bold 8px monospace/);
   assert.match(lcd, /總注 /);
+  assert.match(lcd, /PRESS A/);
   assert.match(lcd, /ctx\.fillStyle = PAL\.ink;\s*ctx\.fillRect\(x \+ 2/);
-  assert.match(lcd, /watermelon:[\s\S]{0,400}1111111111/);
+  assert.match(lcd, /PX_PAL/);
+  assert.match(lcd, /PAL\.gold/);
+  assert.match(lcd, /#efe6c4/);
+  assert.doesNotMatch(lcd, /#9bbc0f/);
   const rows = lcd.match(/apple: \[([\s\S]*?)\]/)[1].match(/'([^']*)'/g);
   assert.equal(rows.length, 12);
   assert.ok(rows.every((r) => r.length === 14));
+});
+
+test('機殼色集中在一個色盤，預設奶油黃不透明霧面', async () => {
+  const {
+    POCKET_SHELL_COLOR_ID,
+    POCKET_SHELL_COLORS,
+    pocketShellTheme,
+    applyPocketShellTheme
+  } = await loadPublicModule('private-team-pocket-shell.js');
+  assert.equal(POCKET_SHELL_COLOR_ID, 'yellow');
+  assert.equal(POCKET_SHELL_COLORS.yellow.body.toUpperCase(), '#F2B632');
+  assert.equal(POCKET_SHELL_COLORS.yellow.name, '奶油黃');
+  assert.ok(POCKET_SHELL_COLORS.cream && POCKET_SHELL_COLORS.berry);
+  const theme = pocketShellTheme();
+  assert.equal(theme.id, 'yellow');
+  assert.equal(theme.body.toUpperCase(), '#F2B632');
+  assert.equal(theme.dpad.toUpperCase(), '#2A2A2E');
+  assert.equal(theme.ab.toUpperCase(), '#2A2A2E');
+  const el = { style: { props: {}, setProperty(k, v) { this.props[k] = v; } } };
+  applyPocketShellTheme(el);
+  assert.equal(el.style.props['--pt-pocket-shell'].toUpperCase(), '#F2B632');
+  const css = readFileSync(join(publicRoot, 'css/private-team.css'), 'utf8');
+  const pocketCss = css.slice(css.indexOf('Game Boy 彈窗'), css.indexOf('.lab-office-stage.pt-pocket-open'));
+  assert.match(pocketCss, /--pt-pocket-shell:\s*#F2B632/i);
+  assert.match(pocketCss, /radial-gradient\([\s\S]*--pt-pocket-speaker/);
+  assert.doesNotMatch(pocketCss, /circuit|pcb/i);
+  const pocketJs = readFileSync(join(publicRoot, 'js/private-team-pocket.js'), 'utf8');
+  assert.match(pocketJs, /applyPocketShellTheme/);
+  assert.doesNotMatch(pocketJs, /private-team-pocket-pcb/);
+  const room = readFileSync(join(publicRoot, 'js/private-team-scene-room.js'), 'utf8');
+  assert.match(room, /pocketShellTheme|pocketShellThreeColor/);
+  assert.doesNotMatch(room, /0xc8dc88/);
+  assert.doesNotMatch(room, /drawPocketCircuitBoard|private-team-pocket-pcb/);
 });
