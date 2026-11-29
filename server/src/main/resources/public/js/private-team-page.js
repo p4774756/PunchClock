@@ -245,8 +245,6 @@ function mountDeployVersion(hud, win, doc) {
 const DL_SVG =
   '<svg class="pt-hud-sq-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><path d="M8 12l4 4 4-4" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="5" y="18" width="14" height="2" fill="#fff"/></svg>';
 
-const JOURNAL_SVG =
-  '<svg class="pt-hud-sq-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M7.5 9h9M7.5 12.5h5.5" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>';
 const OUTFIT_SVG =
   '<svg class="pt-hud-sq-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3L3 6.5l2 4 2.5-1V21h9V9.5l2.5 1 2-4L15 3c-.6 1.6-1.7 2.4-3 2.4S9.6 4.6 9 3z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>';
 const DIVE_SVG =
@@ -339,9 +337,6 @@ export function mountPrivateTeamPage(opts) {
       taskHudMarkup() +
       '</div>' +
       '<div class="pt-hud-actions" aria-label="功能按鈕">' +
-      '<a href="/?open=journal" class="pt-hud-journal pt-hud-sq" data-pt-open-journal aria-label="留言板" title="留言板">' +
-      JOURNAL_SVG +
-      '<span class="pt-hud-sq-label">留言板</span></a>' +
       '<button type="button" class="pt-hud-dive pt-hud-sq" data-pt-dive-btn aria-label="秘書跳水，跳進下方水缸" title="跳水">' +
       DIVE_SVG +
       '<span class="pt-hud-sq-label" data-pt-dive-label>跳水</span></button>' +
@@ -816,17 +811,6 @@ export function mountPrivateTeamPage(opts) {
       closeAuthMenu();
       const now = typeof win.performance !== 'undefined' && win.performance.now ? win.performance.now() : Date.now();
       scene.playSecretaryDive(now);
-    });
-  }
-
-  const journalLink = hud.querySelector('[data-pt-open-journal]');
-  if (journalLink && openJournal) {
-    journalLink.addEventListener('click', (ev) => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      closeStatusCard();
-      closeAuthMenu();
-      openJournal(journalLink);
     });
   }
 

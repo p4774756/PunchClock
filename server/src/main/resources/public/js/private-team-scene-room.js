@@ -735,78 +735,216 @@ export function addWindowSillHandheld(root, sillY, sillZ, mugX) {
   return { group, body, screen, glow, pick };
 }
 
-/** 牆上留言板（靠後牆右側，不擋窗景與左畫）。 */
+/** 軟木板上的便利貼配色與擺放（供貼圖與單測共用）。 */
+export const JOURNAL_NOTE_SPECS = [
+  { x: 0.1, y: 0.1, w: 0.34, h: 0.34, rot: -0.07, color: '#ffe066', ink: '#6a5a1a', text: '早安' },
+  { x: 0.52, y: 0.08, w: 0.36, h: 0.3, rot: 0.06, color: '#ff9fb8', ink: '#7a2a44', text: '加油!' },
+  { x: 0.18, y: 0.55, w: 0.3, h: 0.34, rot: 0.05, color: '#8fd9f0', ink: '#1d4f66', text: '+1' },
+  { x: 0.56, y: 0.48, w: 0.34, h: 0.4, rot: -0.05, color: '#b6e88a', ink: '#2f5a1a', text: '午餐?' }
+];
+
+function makeJournalCorkTexture() {
+  const W = 512;
+  const H = 384;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#b9824f';
+  ctx.fillRect(0, 0, W, H);
+  const rand = privateTeamSeededRand(926);
+  for (let i = 0; i < 1400; i++) {
+    const shade = rand();
+    ctx.fillStyle = shade < 0.5 ? 'rgba(120,76,38,0.32)' : 'rgba(228,176,118,0.30)';
+    const r = 1 + rand() * 2.6;
+    ctx.beginPath();
+    ctx.arc(rand() * W, rand() * H, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (const n of JOURNAL_NOTE_SPECS) {
+    const nx = n.x * W;
+    const ny = n.y * H;
+    const nw = n.w * W * 0.78;
+    const nh = n.h * H * 0.78;
+    ctx.save();
+    ctx.translate(nx + nw / 2, ny + nh / 2);
+    ctx.rotate(n.rot);
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.fillRect(-nw / 2 + 5, -nh / 2 + 6, nw, nh);
+    ctx.fillStyle = n.color;
+    ctx.fillRect(-nw / 2, -nh / 2, nw, nh);
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.fillRect(-nw / 2, -nh / 2, nw, nh * 0.16);
+    ctx.fillStyle = n.ink;
+    ctx.font = 'bold 34px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(n.text, 0, -nh * 0.08);
+    ctx.strokeStyle = n.ink;
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-nw * 0.34, nh * 0.22);
+    ctx.lineTo(nw * 0.32, nh * 0.22);
+    ctx.moveTo(-nw * 0.34, nh * 0.34);
+    ctx.lineTo(nw * 0.12, nh * 0.34);
+    ctx.stroke();
+    ctx.restore();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makeJournalPlaqueTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 80;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#c9a24a';
+  ctx.fillRect(0, 0, 256, 80);
+  ctx.strokeStyle = '#6e5320';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(3, 3, 250, 74);
+  ctx.strokeStyle = 'rgba(255,240,190,0.7)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(10, 10, 236, 60);
+  ctx.fillStyle = '#3a2808';
+  ctx.font = 'bold 44px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('留言板', 128, 42);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makeJournalGlowTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createRadialGradient(64, 64, 8, 64, 64, 62);
+  g.addColorStop(0, 'rgba(255,214,140,0.95)');
+  g.addColorStop(0.55, 'rgba(255,190,110,0.45)');
+  g.addColorStop(1, 'rgba(255,170,90,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * 牆上留言板（#926）：胡桃木框軟木板，四張便利貼加圖釘，上緣黃銅「留言板」銘牌；
+ * 板後有暖色光暈，輕輕呼吸、滑過或點一下會變亮，提示可以點。
+ * 靠後牆右側，不擋窗景與左畫。
+ */
 export function addJournalBoard(root, x, y, z, lookTarget) {
   const group = new THREE.Group();
   group.name = 'journalBoard';
   group.userData.pickRole = 'journal';
   group.position.set(x, y, z);
+  // 放大到預設鏡頭下看得清便利貼與銘牌。
+  group.scale.setScalar(1.45);
 
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 192;
-  const ctx = canvas.getContext('2d');
-  // 與 HUD 的「留言板」按鈕同一套外觀：藍底、深藍框、淺藍內框、白色對話框圖示＋文字（#915）。
-  ctx.fillStyle = '#3a7ac4';
-  ctx.fillRect(0, 0, 256, 192);
-  ctx.strokeStyle = '#163a70';
-  ctx.lineWidth = 14;
-  ctx.strokeRect(7, 7, 242, 178);
-  ctx.strokeStyle = '#a8d0f2';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(20, 20, 216, 152);
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 9;
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(78, 40);
-  ctx.lineTo(178, 40);
-  ctx.quadraticCurveTo(190, 40, 190, 52);
-  ctx.lineTo(190, 92);
-  ctx.quadraticCurveTo(190, 104, 178, 104);
-  ctx.lineTo(118, 104);
-  ctx.lineTo(92, 124);
-  ctx.lineTo(92, 104);
-  ctx.lineTo(78, 104);
-  ctx.quadraticCurveTo(66, 104, 66, 92);
-  ctx.lineTo(66, 52);
-  ctx.quadraticCurveTo(66, 40, 78, 40);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(92, 62);
-  ctx.lineTo(164, 62);
-  ctx.moveTo(92, 82);
-  ctx.lineTo(138, 82);
-  ctx.stroke();
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 34px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('留言板', 128, 146);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
+  const BW = 0.56;
+  const BH = 0.42;
+  const FR = 0.032;
+  const wood = new THREE.MeshLambertMaterial({ color: 0x6a4224 });
+  const frameParts = [
+    [BW + FR * 2, FR, 0, BH / 2 + FR / 2],
+    [BW + FR * 2, FR, 0, -BH / 2 - FR / 2],
+    [FR, BH, -BW / 2 - FR / 2, 0],
+    [FR, BH, BW / 2 + FR / 2, 0]
+  ];
+  for (const [w, h, px, py] of frameParts) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.045), wood);
+    bar.position.set(px, py, 0.012);
+    bar.name = 'journalBoardFrame';
+    bar.userData.pickRole = 'journal';
+    group.add(bar);
+  }
 
+  const corkTex = makeJournalCorkTexture();
   const plane = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.34, 0.26),
-    new THREE.MeshLambertMaterial({ map: tex, color: 0xffffff })
+    new THREE.PlaneGeometry(BW, BH),
+    new THREE.MeshLambertMaterial({ map: corkTex, color: 0xffffff, emissive: 0x3a2410, emissiveIntensity: 0.35 })
   );
+  plane.name = 'journalBoardCork';
   plane.userData.pickRole = 'journal';
+  plane.position.z = 0.005;
   group.add(plane);
+
+  const pinColors = [0xe53935, 0x1e88e5, 0xfdd835, 0x43a047];
+  for (let i = 0; i < JOURNAL_NOTE_SPECS.length; i++) {
+    const n = JOURNAL_NOTE_SPECS[i];
+    const pin = new THREE.Mesh(
+      new THREE.SphereGeometry(0.0125, 10, 8),
+      new THREE.MeshLambertMaterial({ color: pinColors[i % pinColors.length], emissive: 0x220000, emissiveIntensity: 0.3 })
+    );
+    pin.name = 'journalBoardPin';
+    pin.position.set(
+      -BW / 2 + (n.x + n.w * 0.39) * BW,
+      BH / 2 - (n.y + 0.035) * BH,
+      0.02
+    );
+    pin.userData.pickRole = 'journal';
+    group.add(pin);
+  }
+
+  const plaque = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.2, 0.0625),
+    new THREE.MeshLambertMaterial({ map: makeJournalPlaqueTexture(), color: 0xffffff, emissive: 0x2a1c06, emissiveIntensity: 0.4 })
+  );
+  plaque.name = 'journalBoardPlaque';
+  plaque.position.set(0, BH / 2 + FR + 0.045, 0.036);
+  plaque.userData.pickRole = 'journal';
+  group.add(plaque);
+
+  const glowMat = new THREE.MeshBasicMaterial({
+    map: makeJournalGlowTexture(),
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  });
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(BW * 1.9, BH * 2.1), glowMat);
+  glow.name = 'journalBoardGlow';
+  glow.position.z = -0.02;
+  glow.renderOrder = 1;
+  group.add(glow);
 
   const pickMat = new THREE.MeshBasicMaterial({
     transparent: true,
     opacity: 0,
     depthWrite: false
   });
-  const pick = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.32, 0.08), pickMat);
+  const pick = new THREE.Mesh(new THREE.BoxGeometry(BW + 0.16, BH + 0.2, 0.1), pickMat);
+  pick.position.y = 0.03;
   pick.userData.pickRole = 'journal';
   group.add(pick);
 
   if (lookTarget) group.lookAt(lookTarget.x, lookTarget.y, lookTarget.z);
   root.add(group);
-  return { group, plane };
+  return { group, plane, glow, hovered: false, tapUntil: 0 };
+}
+
+/** 留言板光暈：平常輕輕呼吸，滑過或剛點過時較亮；減少動態時固定亮度。 */
+export function tickJournalBoard(board, elapsed, reducedMotion, nowMs) {
+  if (!board || !board.glow || !board.glow.material) return;
+  const hot = !!board.hovered || (board.tapUntil && nowMs < board.tapUntil);
+  const pulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(elapsed * 1.9);
+  const base = 0.2 + pulse * 0.14;
+  board.glow.material.opacity = hot ? 0.72 : base;
+  const s = hot ? 1.08 : 1;
+  board.glow.scale.set(s, s, 1);
+  const cork = board.plane && board.plane.material;
+  if (cork) cork.emissiveIntensity = hot ? 0.75 : 0.35;
 }
 
 export function addLowPolyPlant(root, x, z) {
