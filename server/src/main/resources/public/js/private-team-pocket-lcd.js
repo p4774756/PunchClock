@@ -1,4 +1,4 @@
-/** 160×144 復古綠 LCD（窗邊預覽與彈窗共用繪製）。 */
+/** 160×144 Game Boy Color 風 LCD（窗邊預覽與彈窗共用繪製）。 */
 
 import {
   MARY_PHASE,
@@ -14,56 +14,59 @@ export const POCKET_LCD_W = 160;
 export const POCKET_LCD_H = 144;
 
 const PAL = {
-  bg: '#9bbc0f',
-  bgHi: '#8bac0f',
-  ink: '#0f380f',
-  inkLo: '#306230',
-  lit: '#0f380f',
-  dim: '#8bac0f'
+  bg: '#efe6c4',
+  bgHi: '#e4d9b0',
+  ink: '#2a2018',
+  inkLo: '#6a5840',
+  gold: '#e6c44a',
+  goldHi: '#f8e07a',
+  goldLo: '#b88918',
+  panel: '#f7edd0',
+  select: '#6a4a18'
 };
 
-/** 12×12 像素圖：1=主色（最深綠）2=次色（深綠陰影）；比舊 8×8 更大、剪影更易辨認。 */
+/** 12×12 像素圖：每格約 4 色（1–4），對應 PX_PAL。 */
 const PX = {
   apple: [
     '....11......',
-    '...111......',
-    '....1.22....',
-    '...111111...',
-    '..11111111..',
-    '..11122111..',
-    '..11222211..',
-    '..11222211..',
-    '..11122111..',
-    '...111111...',
-    '....1111....',
+    '...122......',
+    '....2.33....',
+    '...333333...',
+    '..33333333..',
+    '..33443333..',
+    '..33444333..',
+    '..33344333..',
+    '..33333333..',
+    '...333333...',
+    '....3333....',
     '............'
   ],
   orange: [
     '......11....',
     '.....122....',
-    '...111111...',
-    '..11222211..',
-    '..12222221..',
-    '..12222221..',
-    '..12222221..',
-    '..12222221..',
-    '..11222211..',
-    '...111111...',
-    '....1..1....',
+    '...222222...',
+    '..22333322..',
+    '..23333332..',
+    '..23344332..',
+    '..23344332..',
+    '..23333332..',
+    '..22333322..',
+    '...222222...',
+    '....2..2....',
     '............'
   ],
   lemon: [
     '............',
-    '.....11.....',
+    '.....13.....',
+    '...111111...',
+    '..11441111..',
+    '.1111111111.',
+    '111111111111',
+    '111111111111',
+    '.1111111111.',
+    '..11111111..',
     '...122221...',
-    '..12222221..',
-    '.1222222221.',
-    '122222222221',
-    '122222222221',
-    '.1222222221.',
-    '..12222221..',
-    '...122221...',
-    '.....11.....',
+    '.....22.....',
     '............'
   ],
   bell: [
@@ -76,42 +79,42 @@ const PX = {
     '..12222221..',
     '.1222222221.',
     '..11111111..',
-    '.1111111111.',
-    '.....11.....',
+    '.11..44..11.',
+    '.....44.....',
     '............'
   ],
   watermelon: [
     '............',
     '.1111111111.',
-    '112222222211',
-    '121212121211',
-    '112121212211',
-    '.1212121211.',
-    '.1111111111.',
-    '..22222222..',
-    '...222222...',
-    '....2222....',
-    '.....22.....',
+    '122222222221',
+    '123333333321',
+    '123434343321',
+    '.1233333321.',
+    '.1122222211.',
+    '..11111111..',
+    '...1....1...',
+    '............',
+    '............',
     '............'
   ],
   star: [
-    '.....11.....',
-    '.....11.....',
-    '....1111....',
-    '111111111111',
-    '.1111111111.',
-    '..11111111..',
-    '..11111111..',
-    '.1111..1111.',
-    '.111....111.',
-    '11........11',
-    '1..........1',
+    '.....22.....',
+    '.....22.....',
+    '....2222....',
+    '222222222222',
+    '.2222112222.',
+    '..22222222..',
+    '..22222222..',
+    '.2222..2222.',
+    '.333....333.',
+    '33........33',
+    '3..........3',
     '............'
   ],
   seven: [
     '.1111111111.',
     '11111111111.',
-    '11.......11.',
+    '11222222211.',
     '........11..',
     '.......11...',
     '......11....',
@@ -126,28 +129,28 @@ const PX = {
     '............',
     '111111111111',
     '1..........1',
-    '1.11.1.111.1',
-    '1.1.1.1.1.11',
-    '1.11.1.111.1',
-    '1.1.1.1.1.1.',
-    '1.11.1.1.11.',
+    '1.22.2.222.1',
+    '1.2.2.2.2.21',
+    '1.22.2.222.1',
+    '1.2.2.2.2.2.',
+    '1.22.2.2.22.',
     '1..........1',
     '111111111111',
     '............',
     '............'
   ],
   lucky: [
-    '...11..11...',
-    '..12211221..',
-    '..12211221..',
-    '...111111...',
-    '..12211221..',
-    '..12211221..',
-    '...11..11...',
+    '............',
     '.....11.....',
+    '....1221....',
+    '...122221...',
+    '..12233221..',
+    '.1223333221.',
+    '.1233333321.',
+    '..12333321..',
+    '...123321...',
+    '....1221....',
     '.....11.....',
-    '.....11.....',
-    '....1111....',
     '............'
   ],
   again: [
@@ -155,8 +158,8 @@ const PX = {
     '...1....2...',
     '..1......2..',
     '.1........2.',
-    '.1..........',
-    '.1........2.',
+    '.1......11..',
+    '.1.....1111.',
     '.2........1.',
     '..........1.',
     '.2........1.',
@@ -164,6 +167,19 @@ const PX = {
     '...2....1...',
     '....2222....'
   ]
+};
+
+const PX_PAL = {
+  apple: { '1': '#2d5a1e', '2': '#4a8c2a', '3': '#d22a2a', '4': '#f0c8c0' },
+  orange: { '1': '#2d6a1e', '2': '#e87818', '3': '#c05808', '4': '#f0b040' },
+  lemon: { '1': '#f0d030', '2': '#c8a010', '3': '#6a8c20', '4': '#fff4a0' },
+  bell: { '1': '#e8c430', '2': '#b88810', '3': '#fff4d0', '4': '#c82020' },
+  watermelon: { '1': '#1a6a28', '2': '#5aab40', '3': '#d23040', '4': '#2a1810' },
+  star: { '1': '#fff8d0', '2': '#f0c430', '3': '#d09010', '4': '#ffe878' },
+  seven: { '1': '#d01818', '2': '#fff0f0', '3': '#8a1010', '4': '#ffd0d0' },
+  bar: { '1': '#1a2040', '2': '#f0f0f8', '3': '#c01818', '4': '#8890b0' },
+  lucky: { '1': '#e8f4ff', '2': '#40c0f0', '3': '#1868c8', '4': '#0a3878' },
+  again: { '1': '#20a848', '2': '#0e6a28', '3': '#e8ffe8', '4': '#f0d060' }
 };
 
 const SYM_KEYS = ['apple', 'orange', 'lemon', 'bell', 'watermelon', 'star', 'seven', 'bar'];
@@ -224,20 +240,19 @@ function spriteKey(cell) {
   return 'apple';
 }
 
-function drawPixelSprite(ctx, key, cx, cy, on, flashOn) {
+function drawPixelSprite(ctx, key, cx, cy) {
   const rows = PX[key];
-  if (!rows) return;
+  const pal = PX_PAL[key];
+  if (!rows || !pal) return;
   const sz = rows.length;
   const x0 = Math.round(cx - sz / 2);
   const y0 = Math.round(cy - sz / 2);
-  const ink = on && flashOn ? PAL.bg : on ? PAL.bgHi : PAL.ink;
-  const inkLo = on && flashOn ? PAL.bgHi : on ? PAL.dim : PAL.inkLo;
   for (let y = 0; y < rows.length; y++) {
     const row = rows[y];
     for (let x = 0; x < row.length; x++) {
       const c = row[x];
-      if (c === '.' || (c !== '1' && c !== '2')) continue;
-      ctx.fillStyle = c === '2' ? inkLo : ink;
+      if (c === '.' || !pal[c]) continue;
+      ctx.fillStyle = pal[c];
       ctx.fillRect(x0 + x, y0 + y, 1, 1);
     }
   }
@@ -251,14 +266,22 @@ function drawRingCell(ctx, i, lit, flashOn) {
   const h = RING_CELL;
   const x = p.x - w / 2;
   const y = p.y - h / 2;
-  ctx.fillStyle = on && flashOn ? PAL.ink : on ? PAL.inkLo : PAL.dim;
-  if (on) ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
-  ctx.fillStyle = on ? (flashOn ? PAL.ink : PAL.inkLo) : PAL.bgHi;
-  ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = PAL.ink;
-  ctx.lineWidth = 1;
-  ctx.strokeRect(x, y, w, h);
-  drawPixelSprite(ctx, spriteKey(cell), p.x, p.y, on, flashOn);
+  if (on) {
+    ctx.fillStyle = flashOn ? PAL.goldHi : PAL.gold;
+    ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+    ctx.fillStyle = '#fff6c8';
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = PAL.goldLo;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  } else {
+    ctx.fillStyle = PAL.bgHi;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = PAL.ink;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x, y, w, h);
+  }
+  drawPixelSprite(ctx, spriteKey(cell), p.x, p.y);
 }
 
 function drawMaryTitle(ctx, cx, cy, frame) {
@@ -268,7 +291,7 @@ function drawMaryTitle(ctx, cx, cy, frame) {
   ctx.font = 'bold 11px monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('小瑪莉', cx - shift, cy - 11);
+  ctx.fillText('小瑪莉', cx - shift, cy - 14);
 }
 
 function drawBetRow(ctx, st, lit, flashOn, frame) {
@@ -280,20 +303,18 @@ function drawBetRow(ctx, st, lit, flashOn, frame) {
   const fr = frame != null ? Math.floor(Number(frame)) : 0;
   for (let id = 0; id < n; id++) {
     const cx = slotW * id + slotW / 2;
-    const on = st.phase !== MARY_PHASE.BET && lit >= 0 && POCKET_MARY_RING[lit] &&
-      POCKET_MARY_RING[lit].t === 'sym' && POCKET_MARY_RING[lit].id === id;
     const cur = st.phase === MARY_PHASE.BET && st.cursor === id;
     if (cur) {
-      // 最深底＋淺色外框，對比比舊的中綠底明顯；外框輕微閃爍方便在手機上找到游標。
+      // 金色外框＋深色內底，選中格在奶油底上對比較強。
       const x = Math.round(cx - 10);
       const y = yIcon - 8;
       const blink = fr % 16 < 10;
-      ctx.fillStyle = blink ? PAL.bg : PAL.bgHi;
+      ctx.fillStyle = blink ? PAL.goldHi : PAL.gold;
       ctx.fillRect(x, y, 20, 26);
       ctx.fillStyle = PAL.ink;
       ctx.fillRect(x + 2, y + 2, 16, 22);
     }
-    drawPixelSprite(ctx, SYM_KEYS[id], cx, yIcon - 1, on || cur, cur ? true : flashOn);
+    drawPixelSprite(ctx, SYM_KEYS[id], cx, yIcon - 1);
     const amt = Math.max(0, Math.floor(bets[id] || 0));
     ctx.fillStyle = cur ? PAL.bg : PAL.ink;
     ctx.font = '7px monospace';
@@ -329,7 +350,7 @@ export function drawPocketMaryLcd(ctx, state, frame) {
   const { x: cx, y: cy } = pocketMaryRingHoleCenter();
   const panelHalfH = 24;
   const panelHalfW = 38;
-  ctx.fillStyle = PAL.bgHi;
+  ctx.fillStyle = PAL.panel;
   ctx.fillRect(cx - panelHalfW, cy - panelHalfH, panelHalfW * 2, panelHalfH * 2);
   ctx.strokeStyle = PAL.ink;
   ctx.lineWidth = 1;
@@ -342,12 +363,15 @@ export function drawPocketMaryLcd(ctx, state, frame) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const statusShort = st.status || '';
-  ctx.fillText(statusShort.slice(0, 8), cx, cy + 3);
+  ctx.fillText(statusShort.slice(0, 8), cx, cy);
 
   if (st.phase === MARY_PHASE.BET) {
     const total = maryTotalBet(st);
     ctx.font = 'bold 8px monospace';
-    ctx.fillText('總注 ' + total, cx, cy + 15);
+    ctx.fillText('總注 ' + total, cx, cy + 12);
+    ctx.font = '7px monospace';
+    ctx.fillStyle = PAL.inkLo;
+    ctx.fillText('PRESS A', cx, cy + 20);
   } else if (st.phase === MARY_PHASE.DOUBLE) {
     const hint = st.doublePick === 'small' ? '1-6小' : st.doublePick === 'big' ? '8-13大' : '左右押';
     ctx.font = 'bold 8px monospace';

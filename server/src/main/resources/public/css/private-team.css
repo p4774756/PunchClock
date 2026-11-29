@@ -1713,7 +1713,7 @@ button.pt-hud-id-plate {
   }
 }
 
-/* Game Boy 彈窗（DMG 復古灰白外型） */
+/* Game Boy 彈窗（不透明霧面機殼＋GBC 彩色畫面） */
 .pt-pocket-board {
   z-index: 28;
   align-items: center;
@@ -1759,13 +1759,30 @@ button.pt-hud-id-plate {
   transform: scale(var(--pt-pocket-scale));
   transform-origin: top left;
   padding: 36px 16px 24px;
-  border-radius: 10px 10px 56px 10px;
-  background: linear-gradient(168deg, #ece8e2 0%, #d4d0ca 48%, #c4c0ba 100%);
-  border: 2px solid #b8b4ae;
+  border-radius: 22px 22px 32px 22px;
+  --pt-pocket-shell: #F2B632;
+  --pt-pocket-shell-hi: #F5C542;
+  --pt-pocket-shell-lo: #D89A1C;
+  --pt-pocket-shell-border: #C48A14;
+  --pt-pocket-dpad: #2A2A2E;
+  --pt-pocket-ab: #2A2A2E;
+  --pt-pocket-pill: #4A4A50;
+  --pt-pocket-label: #3A3220;
+  --pt-pocket-meta: #3A3220;
+  --pt-pocket-speaker: #A07818;
+  --pt-pocket-bezel: #2A2A30;
+  --pt-pocket-face-label: #C8C4C0;
+  background: linear-gradient(
+    168deg,
+    var(--pt-pocket-shell-hi) 0%,
+    var(--pt-pocket-shell) 48%,
+    var(--pt-pocket-shell-lo) 100%
+  );
+  border: 2px solid var(--pt-pocket-shell-border);
   box-shadow:
     0 18px 40px rgba(0, 0, 0, 0.42),
-    inset 0 2px 0 rgba(255, 255, 255, 0.65),
-    inset 0 -3px 8px rgba(0, 0, 0, 0.06);
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -2px 6px rgba(0, 0, 0, 0.08);
 }
 
 .pt-pocket-close {
@@ -1807,9 +1824,9 @@ button.pt-hud-id-plate {
   width: 100%;
   max-width: min(92vw, 380px);
   padding: 6px 8px 5px;
-  background: linear-gradient(180deg, #54545c 0%, #3e3e46 100%);
-  border-radius: 6px 6px 18px 6px;
-  border: 2px solid #2e2e34;
+  background: linear-gradient(180deg, #3a3a42 0%, var(--pt-pocket-bezel, #2A2A30) 100%);
+  border-radius: 8px 8px 16px 8px;
+  border: 2px solid #1a1a1e;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.08),
     0 2px 4px rgba(0, 0, 0, 0.2);
@@ -1835,9 +1852,9 @@ button.pt-hud-id-plate {
   position: relative;
   width: 100%;
   padding: 3px;
-  background: #2a2a30;
+  background: #1a1a1e;
   border-radius: 4px;
-  border: 1px solid #1a1a1e;
+  border: 1px solid #101014;
   box-sizing: border-box;
 }
 
@@ -1848,7 +1865,7 @@ button.pt-hud-id-plate {
   aspect-ratio: 160 / 144;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
-  background: #9bbc0f;
+  background: #efe6c4;
 }
 
 .pt-pocket-face-label {
@@ -1857,7 +1874,7 @@ button.pt-hud-id-plate {
   font-size: 0.58rem;
   font-weight: 700;
   letter-spacing: 0.14em;
-  color: #b8b4b0;
+  color: var(--pt-pocket-face-label, #C8C4C0);
   text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
 }
 
@@ -1869,7 +1886,7 @@ button.pt-hud-id-plate {
   gap: 8px;
   width: 100%;
   font-size: 0.78rem;
-  color: #3a3a42;
+  color: var(--pt-pocket-meta, #3A3220);
 }
 
 .pt-pocket-chips {
@@ -1879,9 +1896,9 @@ button.pt-hud-id-plate {
 
 .pt-pocket-refill,
 .pt-pocket-sound {
-  border: 1px solid #a8a4a0;
-  background: rgba(255, 255, 255, 0.45);
-  color: #3a3a42;
+  border: 1px solid rgba(58, 50, 32, 0.35);
+  background: rgba(255, 255, 255, 0.28);
+  color: var(--pt-pocket-meta, #3A3220);
   border-radius: 6px;
   padding: 4px 10px;
   font-size: 0.72rem;
@@ -1915,12 +1932,12 @@ button.pt-hud-id-plate {
   transform: translate(-50%, -50%);
   width: 36px;
   height: 96px;
-  background: linear-gradient(90deg, #141418 0%, #222228 50%, #141418 100%);
-  border-radius: 4px;
+  background: linear-gradient(90deg, #1a1a1e 0%, var(--pt-pocket-dpad, #2A2A2E) 50%, #1a1a1e 100%);
+  border-radius: 6px;
   pointer-events: none;
   box-shadow:
-    0 2px 0 rgba(255, 255, 255, 0.06),
-    0 3px 6px rgba(0, 0, 0, 0.35);
+    0 2px 0 #111114,
+    0 3px 6px rgba(0, 0, 0, 0.28);
 }
 
 .pt-pocket-dpad-cross::before {
@@ -1932,7 +1949,7 @@ button.pt-hud-id-plate {
   width: 96px;
   height: 36px;
   background: inherit;
-  border-radius: 4px;
+  border-radius: 6px;
   box-shadow: inherit;
 }
 
@@ -1979,7 +1996,7 @@ button.pt-hud-id-plate {
 }
 
 .pt-pocket-dpad .pt-pocket-btn.is-pressed {
-  background: rgba(0, 0, 0, 0.18);
+  background: rgba(0, 0, 0, 0.22);
   box-shadow: none;
 }
 
@@ -2029,7 +2046,7 @@ button.pt-hud-id-plate {
   font-size: 0.62rem;
   font-weight: 700;
   letter-spacing: 0.06em;
-  color: #5a5a62;
+  color: var(--pt-pocket-label, #3A3220);
 }
 
 .pt-pocket-startsel {
@@ -2054,7 +2071,7 @@ button.pt-hud-id-plate {
   font-size: 0.5rem;
   font-weight: 700;
   letter-spacing: 0.08em;
-  color: #6a6a72;
+  color: var(--pt-pocket-label, #3A3220);
   transform: rotate(25deg);
 }
 
@@ -2071,11 +2088,16 @@ button.pt-hud-id-plate {
   width: 46px;
   height: 46px;
   border-radius: 50%;
-  background: linear-gradient(145deg, #a83252 0%, #7a1838 100%);
+  background: radial-gradient(
+    circle at 32% 28%,
+    #4a4a52 0%,
+    var(--pt-pocket-ab, #2A2A2E) 48%,
+    #16161a 100%
+  );
   box-shadow:
-    0 3px 0 #5a1028,
+    0 3px 0 #111114,
     0 4px 8px rgba(0, 0, 0, 0.28),
-    inset 0 2px 0 rgba(255, 255, 255, 0.22);
+    inset 0 2px 0 rgba(255, 255, 255, 0.12);
 }
 
 .pt-pocket-select,
@@ -2083,46 +2105,50 @@ button.pt-hud-id-plate {
   width: 52px;
   height: 14px;
   border-radius: 8px;
-  background: linear-gradient(180deg, #9898a4 0%, #6a6a74 100%);
+  background: linear-gradient(180deg, #6a6a72 0%, var(--pt-pocket-pill, #4A4A50) 100%);
   box-shadow:
-    0 2px 0 #4a4a52,
-    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    0 2px 0 #2a2a30,
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
 .pt-pocket-a.is-pressed,
 .pt-pocket-b.is-pressed {
   transform: translateY(2px);
   box-shadow:
-    0 1px 0 #5a1028,
-    inset 0 2px 6px rgba(0, 0, 0, 0.35);
+    0 1px 0 #111114,
+    inset 0 2px 6px rgba(0, 0, 0, 0.45);
 }
 
 .pt-pocket-select.is-pressed,
 .pt-pocket-start.is-pressed {
   transform: translateY(1px);
   box-shadow:
-    0 1px 0 #4a4a52,
-    inset 0 2px 5px rgba(0, 0, 0, 0.3);
+    0 1px 0 #2a2a30,
+    inset 0 2px 5px rgba(0, 0, 0, 0.35);
 }
 
 .pt-pocket-speaker {
   position: absolute;
-  right: 2px;
-  bottom: 2px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  transform: rotate(-32deg);
+  right: 10px;
+  bottom: 16px;
+  display: block;
+  width: 46px;
+  height: 38px;
+  transform: none;
   pointer-events: none;
+  background-image: radial-gradient(
+    circle,
+    var(--pt-pocket-speaker, #A07818) 1.15px,
+    transparent 1.25px
+  );
+  background-size: 6px 6px;
+  background-position: 0 0;
+  border-radius: 4px;
+  opacity: 0.9;
 }
 
 .pt-pocket-speaker span {
-  display: block;
-  width: 34px;
-  height: 3px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, transparent 0%, #a8a4a0 12%, #a8a4a0 88%, transparent 100%);
-  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.15);
+  display: none;
 }
 
 .lab-office-stage.pt-pocket-open .private-team-canvas {
@@ -2132,7 +2158,7 @@ button.pt-hud-id-plate {
 @media (max-width: 420px) {
   .pt-pocket-shell {
     padding: 28px 8px 14px;
-    border-radius: 8px 8px 48px 8px;
+    border-radius: 18px 18px 28px 18px;
   }
 
   .pt-pocket-screen-bezel {
@@ -2190,17 +2216,14 @@ button.pt-hud-id-plate {
   }
 
   .pt-pocket-speaker {
-    right: 0;
-    bottom: 0;
-  }
-
-  .pt-pocket-speaker span {
-    width: 30px;
+    right: 6px;
+    bottom: 10px;
+    width: 40px;
+    height: 32px;
   }
 }
 
 
-/* 訪客點螢幕：請先從左上角登入。獨立樣式，不依賴無後備的 --maple-*。 */
 .pt-guest-hint-toast,
 .dev-login-toast.pt-guest-hint-toast {
   position: fixed;

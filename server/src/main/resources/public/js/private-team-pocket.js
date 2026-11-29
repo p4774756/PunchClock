@@ -12,6 +12,7 @@ import {
   writePocketSoundEnabled
 } from './private-team-pocket-chips.js';
 import { POCKET_LCD_H, POCKET_LCD_W, drawPocketMaryLcd, makePocketLcdCanvas } from './private-team-pocket-lcd.js';
+import { applyPocketShellTheme } from './private-team-pocket-shell.js';
 import {
   MARY_PHASE,
   createMaryState,
@@ -93,6 +94,9 @@ export function wireGameBoyModal(opts) {
   const officeModal = opts && opts.officeModal;
 
   const board = doc.getElementById('pocketBoard');
+  if (board) {
+    applyPocketShellTheme(board.querySelector('.pt-pocket-shell') || board);
+  }
   if (!board) {
     return {
       open() {},
