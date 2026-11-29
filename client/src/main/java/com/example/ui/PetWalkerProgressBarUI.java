@@ -270,6 +270,7 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
             displayValue = Math.max(targetValue, displayValue - step);
         }
         animTick++;
+        syncStringFromDisplay();
         progressBar.repaint();
         syncMotion();
     }
@@ -298,7 +299,47 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
             animTick = 2; // 第 3 幀跨步最明顯
         }
         hopTick = -1;
+        syncStringFromDisplay();
         progressBar.repaint();
+    }
+
+    /** 下載結束時立刻對齊填色與 100%，避免百分比超前。 */
+    void completeNow() {
+        int max = Math.max(1, progressBar.getMaximum());
+        if (progressBar.isIndeterminate()) {
+            progressBar.setIndeterminate(false);
+        }
+        progressBar.setValue(max);
+        targetValue = max;
+        displayValue = max;
+        prevTargetValue = max;
+        waveDoneAtFull = true;
+        motion = Motion.IDLE;
+        hopTick = -1;
+        waveLeft = 0;
+        progressBar.setStringPainted(true);
+        progressBar.setString("100%");
+        stopMotionTimer();
+        progressBar.repaint();
+    }
+
+    int displayPercent() {
+        int max = Math.max(1, progressBar.getMaximum());
+        return (int) Math.min(100L, Math.round(100.0 * displayValue / max));
+    }
+
+    private String percentText() {
+        return displayPercent() + "%";
+    }
+
+    private void syncStringFromDisplay() {
+        if (progressBar == null || progressBar.isIndeterminate() || !progressBar.isStringPainted()) {
+            return;
+        }
+        String next = percentText();
+        if (!next.equals(progressBar.getString())) {
+            progressBar.setString(next);
+        }
     }
 
     /** Headless 測試：定住進度並指定跑步影格（0-based）。 */
@@ -366,7 +407,7 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
             int x = b.left;
             int y = b.top;
             PetMetrics pet = measurePet();
-            String text = progressBar.isStringPainted() ? progressBar.getString() : null;
+            String text = !indeterminate && progressBar.isStringPainted() ? percentText() : null;
             int textLeft = x + width;
             if (text != null && !text.isEmpty()) {
                 FontMetrics fm = g2.getFontMetrics();
