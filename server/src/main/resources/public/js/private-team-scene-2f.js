@@ -2,7 +2,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { FLOOR_SIZE, FLOOR_HALF, WALL_THICK, addLowPolyPlant, lampGlowTexture } from './private-team-scene-room.js';
 
 /**
- * OKI-236：二樓（經絡模特的房間）。概念圖 C：奶油色牆、淺木地板、一扇窗、一張草蓆、一盆植物。
+ * OKI-236：二樓（經絡模特的房間）。概念圖 C：奶油色牆、淺木地板、後牆整片落地窗、一張草蓆、一盆植物。
  * 疊在一樓牆頂上方；一樓前左角有旋轉梯接上來。日夜跟著網站時段，不加任何即時光源（手機效能）。
  */
 export const FLOOR2_SLAB_BOTTOM_Y = 2.44;
@@ -14,8 +14,12 @@ export const FLOOR2_STAIR_CENTER = { x: -1.39, z: 1.39 };
 export const FLOOR2_CAMERA_MOVE_MS = 900;
 /** 二樓鏡頭距離倍率（模特和穴位要看得清楚）。 */
 export const FLOOR2_ZOOM_MUL = 0.62;
-/** 二樓窗戶（後牆，房間座標）。 */
-export const FLOOR2_WINDOW = { x0: 0.15, x1: 1.35, y0: 0.72, y1: 1.78 };
+/** 二樓落地窗（後牆，房間座標）：接近地板到天花板，佔後牆大部分寬度。 */
+export const FLOOR2_WINDOW = { x0: -1.46, x1: 1.46, y0: 0.06, y1: 2.04 };
+/** 細深色窗櫺，與一樓框色相同，日夜都不再改色。 */
+export const FLOOR2_WINDOW_FRAME = 0x141c28;
+export const FLOOR2_PLANT = { x: 1.42, z: -1.38 };
+export const FLOOR2_GIRL_ANCHOR = { x: 0.05, y: 0.006, z: 0.22 };
 
 export function floor2PeriodIsNight(period) {
   return period === 'night';
@@ -105,49 +109,83 @@ function strawMatTexture() {
   });
 }
 
-/** 窗外：白天藍天白雲；晚上深藍夜空＋星星＋月亮。 */
+/**
+ * 窗外靜態貼圖（建置時畫一次，之後只在切日夜時換 map，tick 絕不重畫或重傳）。
+ * 白天藍天白雲；晚上深藍夜空＋星星＋彎月，底部淡淡的城市光暈。
+ */
 function skyTexture(night) {
-  return canvasTex(256, 256, (g, w, h) => {
+  return canvasTex(512, 512, (g, w, h) => {
     const grd = g.createLinearGradient(0, 0, 0, h);
     if (night) {
-      grd.addColorStop(0, '#0b1636');
-      grd.addColorStop(1, '#25386a');
+      grd.addColorStop(0, '#070e24');
+      grd.addColorStop(0.42, '#0b1636');
+      grd.addColorStop(0.7, '#1a2a55');
+      grd.addColorStop(0.86, '#3a2a48');
+      grd.addColorStop(1, '#5a3a38');
     } else {
-      grd.addColorStop(0, '#5aa6ec');
-      grd.addColorStop(1, '#bfe2fb');
+      grd.addColorStop(0, '#4a9ae8');
+      grd.addColorStop(0.55, '#87c6f4');
+      grd.addColorStop(0.82, '#c5e4fb');
+      grd.addColorStop(1, '#d8e8f0');
     }
     g.fillStyle = grd;
     g.fillRect(0, 0, w, h);
     if (night) {
       let s = 7;
       const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
-      for (let i = 0; i < 70; i++) {
-        const r = rnd() < 0.15 ? 1.6 : 0.9;
-        g.fillStyle = `rgba(255,255,240,${0.5 + rnd() * 0.5})`;
+      for (let i = 0; i < 140; i++) {
+        const r = rnd() < 0.12 ? 1.8 : 0.9;
+        g.fillStyle = `rgba(255,255,240,${0.45 + rnd() * 0.55})`;
         g.beginPath();
-        g.arc(rnd() * w, rnd() * h * 0.85, r, 0, Math.PI * 2);
+        g.arc(rnd() * w, rnd() * h * 0.78, r, 0, Math.PI * 2);
         g.fill();
       }
+      // 彎月（靜態，不每幀重畫）
       g.fillStyle = '#fff6d6';
       g.beginPath();
-      g.arc(w * 0.72, h * 0.26, 16, 0, Math.PI * 2);
+      g.arc(w * 0.72, h * 0.22, 22, 0, Math.PI * 2);
       g.fill();
-      g.fillStyle = '#12204a';
+      g.fillStyle = '#0d1a3c';
       g.beginPath();
-      g.arc(w * 0.72 + 7, h * 0.26 - 5, 14, 0, Math.PI * 2);
+      g.arc(w * 0.72 + 9, h * 0.22 - 6, 19, 0, Math.PI * 2);
       g.fill();
+      // 底部淡城市光暈＋遠方輪廓（靜態）
+      const glow = g.createLinearGradient(0, h * 0.78, 0, h);
+      glow.addColorStop(0, 'rgba(90,55,50,0)');
+      glow.addColorStop(0.45, 'rgba(255,170,90,0.16)');
+      glow.addColorStop(1, 'rgba(255,150,80,0.32)');
+      g.fillStyle = glow;
+      g.fillRect(0, h * 0.78, w, h * 0.22);
+      g.fillStyle = 'rgba(6,8,16,0.78)';
+      const sil = [0.04, 0.1, 0.16, 0.2, 0.18, 0.28, 0.14, 0.22, 0.12, 0.3, 0.2, 0.15, 0.26, 0.11, 0.17, 0.08];
+      const baseY = h * 0.93;
+      const span = w / sil.length;
+      g.beginPath();
+      g.moveTo(0, h);
+      sil.forEach((hh, i) => {
+        const x = i * span;
+        g.lineTo(x, baseY - hh * h * 0.16);
+        g.lineTo(x + span * 0.85, baseY - hh * h * 0.16);
+      });
+      g.lineTo(w, h);
+      g.closePath();
+      g.fill();
+      for (let i = 0; i < 28; i++) {
+        g.fillStyle = `rgba(255,210,140,${0.18 + rnd() * 0.4})`;
+        g.fillRect(rnd() * w, baseY - rnd() * h * 0.1, 1.6, 1.6);
+      }
     } else {
       g.fillStyle = 'rgba(255,255,255,0.92)';
       const cloud = (cx, cy, k) => {
-        for (const [dx, dy, r] of [[0, 0, 18], [16, -6, 16], [32, 0, 15], [14, 6, 14], [-14, 4, 12]]) {
+        for (const [dx, dy, r] of [[0, 0, 28], [24, -8, 24], [48, 0, 22], [20, 8, 20], [-20, 6, 18]]) {
           g.beginPath();
           g.arc(cx + dx * k, cy + dy * k, r * k, 0, Math.PI * 2);
           g.fill();
         }
       };
-      cloud(60, 70, 1.1);
-      cloud(170, 120, 1.3);
-      cloud(110, 200, 0.9);
+      cloud(90, 110, 1.05);
+      cloud(300, 180, 1.25);
+      cloud(180, 300, 0.85);
     }
   });
 }
@@ -256,34 +294,63 @@ function buildWalls2f(group, mats, skyMat) {
   const left = new THREE.Mesh(new THREE.BoxGeometry(WALL_THICK, H, FLOOR_SIZE + WALL_THICK), mats.wall);
   left.position.set(leftX - WALL_THICK / 2, H / 2, -WALL_THICK / 2);
   group.add(left);
-  // 踢腳板
-  const base1 = new THREE.Mesh(new THREE.BoxGeometry(FLOOR_SIZE, 0.07, 0.02), mats.trim);
-  base1.position.set(0, 0.035, backZ + 0.01);
-  group.add(base1);
+  // 踢腳板：只留在實牆段，不要橫過落地窗玻璃。
+  const addBaseX = (x0, x1) => {
+    const len = x1 - x0;
+    if (len < 0.04) return;
+    const b = new THREE.Mesh(new THREE.BoxGeometry(len, 0.07, 0.02), mats.trim);
+    b.position.set((x0 + x1) / 2, 0.035, backZ + 0.01);
+    group.add(b);
+  };
+  addBaseX(-FLOOR_HALF, w.x0);
+  addBaseX(w.x1, FLOOR_HALF);
   const base2 = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.07, FLOOR_SIZE), mats.trim);
   base2.position.set(leftX + 0.01, 0.035, 0);
   group.add(base2);
-  // 窗：天空貼圖＋白色窗框與十字窗櫺。
+  // 窗：靜態天空貼圖＋細深色窗櫺（三開兩橫，靠近一樓落地窗）。
   const ww = w.x1 - w.x0;
   const wh = w.y1 - w.y0;
+  const cx = (w.x0 + w.x1) / 2;
+  const cy = (w.y0 + w.y1) / 2;
   const sky = new THREE.Mesh(new THREE.PlaneGeometry(ww, wh), skyMat);
-  sky.position.set((w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2, backZ - WALL_THICK * 0.6);
+  sky.position.set(cx, cy, backZ - WALL_THICK * 0.6);
   sky.name = 'floor2WindowSky';
   group.add(sky);
-  const fr = 0.05;
-  const frame = (sx, sy, cx, cy) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, 0.06), mats.trim);
-    m.position.set(cx, cy, backZ + 0.01);
+  const glass = new THREE.Mesh(
+    new THREE.PlaneGeometry(ww, wh),
+    new THREE.MeshLambertMaterial({
+      color: 0x6e88c8,
+      emissive: 0x243878,
+      emissiveIntensity: 0.22,
+      transparent: true,
+      opacity: 0.08,
+      depthWrite: false
+    })
+  );
+  glass.position.set(cx, cy, backZ + 0.012);
+  glass.name = 'floor2WindowGlass';
+  group.add(glass);
+  const outer = 0.042;
+  const bar = 0.032;
+  const frameZ = backZ + 0.02;
+  const frame = (sx, sy, fx, fy, thick = 0.05) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, thick), mats.frame);
+    m.position.set(fx, fy, frameZ);
+    m.name = 'floor2WindowMullion';
     group.add(m);
   };
-  frame(ww + fr * 2, fr, (w.x0 + w.x1) / 2, w.y0 - fr / 2);
-  frame(ww + fr * 2, fr, (w.x0 + w.x1) / 2, w.y1 + fr / 2);
-  frame(fr, wh, w.x0 - fr / 2, (w.y0 + w.y1) / 2);
-  frame(fr, wh, w.x1 + fr / 2, (w.y0 + w.y1) / 2);
-  frame(0.035, wh, (w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2);
-  const sill = new THREE.Mesh(new THREE.BoxGeometry(ww + 0.16, 0.035, 0.12), mats.trim);
-  sill.position.set((w.x0 + w.x1) / 2, w.y0 - fr, backZ + 0.05);
-  group.add(sill);
+  frame(ww + outer * 2, outer, cx, w.y0 - outer / 2);
+  frame(ww + outer * 2, outer, cx, w.y1 + outer / 2);
+  frame(outer, wh + outer * 2, w.x0 - outer / 2, cy);
+  frame(outer, wh + outer * 2, w.x1 + outer / 2, cy);
+  const paneW = ww / 3;
+  frame(bar, wh, w.x0 + paneW, cy);
+  frame(bar, wh, w.x0 + paneW * 2, cy);
+  frame(ww, bar, cx, cy);
+  const threshold = new THREE.Mesh(new THREE.BoxGeometry(ww + outer * 2, 0.03, 0.08), mats.frame);
+  threshold.position.set(cx, 0.015, backZ + 0.04);
+  threshold.name = 'floor2WindowThreshold';
+  group.add(threshold);
 }
 
 /**
@@ -301,6 +368,7 @@ export function buildFloor2(ctx) {
   const mats = {
     wall: new THREE.MeshLambertMaterial({ color: 0xf4ead8 }),
     trim: new THREE.MeshLambertMaterial({ color: 0xffffff }),
+    frame: new THREE.MeshLambertMaterial({ color: FLOOR2_WINDOW_FRAME }),
     floor: new THREE.MeshLambertMaterial({ map: floorTex, color: 0xffffff }),
     slabEdge: new THREE.MeshLambertMaterial({ color: 0x8a6440 }),
     rail: new THREE.MeshLambertMaterial({ color: 0x9b6f45 }),
@@ -321,13 +389,13 @@ export function buildFloor2(ctx) {
   mat.rotation.x = -Math.PI / 2;
   mat.position.set(0.05, 0.004, 0.25);
   group.add(mat);
-  addLowPolyPlant(group, 1.42, -1.38);
+  addLowPolyPlant(group, FLOOR2_PLANT.x, FLOOR2_PLANT.z);
 
   // 白天：窗戶灑在地上的光斑（加法混色平面，不是光源）。
   const sunMat = new THREE.MeshBasicMaterial({ map: radialGlowTexture('rgba(255,244,214,0.9)', 'rgba(255,244,214,0)'), color: 0xfff1c8, transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending });
   const sun = new THREE.Group();
   sun.name = 'floor2SunPatches';
-  for (const [x, z, w, d] of [[0.55, -0.85, 0.9, 1.3], [1.15, -0.8, 0.8, 1.2]]) {
+  for (const [x, z, w, d] of [[-0.95, -0.85, 1.25, 1.4], [0.1, -0.7, 1.35, 1.5], [1.05, -0.82, 1.15, 1.3]]) {
     const p = new THREE.Mesh(new THREE.PlaneGeometry(w, d), sunMat);
     p.rotation.x = -Math.PI / 2;
     p.rotation.z = 0.35;
@@ -363,7 +431,7 @@ export function buildFloor2(ctx) {
   // 經絡模特站位（模型與穴位由 private-team-2f-girl.js 第一次上樓才載入）。
   const girlAnchor = new THREE.Group();
   girlAnchor.name = 'floor2GirlAnchor';
-  girlAnchor.position.set(0.05, 0.006, 0.22);
+  girlAnchor.position.set(FLOOR2_GIRL_ANCHOR.x, FLOOR2_GIRL_ANCHOR.y, FLOOR2_GIRL_ANCHOR.z);
   // 面向預設鏡頭（右前方）一點。
   girlAnchor.rotation.y = 0.42;
   group.add(girlAnchor);
