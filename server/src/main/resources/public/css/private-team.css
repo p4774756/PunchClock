@@ -2528,6 +2528,22 @@ button.pt-hud-id-plate {
   background: linear-gradient(180deg, #ffb3a8, #b0413a 45%, #5a1a20);
 }
 
+.pt-hud-oki-staff[data-look='suit'] .pt-oki-staff-frame {
+  background: linear-gradient(180deg, #c9d7ff, #4a6aa8 45%, #243868);
+}
+
+.pt-hud-oki-staff[data-look='casual'] .pt-oki-staff-frame {
+  background: linear-gradient(180deg, #f3e4cc, #c4a27a 45%, #7a5a38);
+}
+
+.pt-hud-oki-staff[data-look='knit'] .pt-oki-staff-frame {
+  background: linear-gradient(180deg, #f0c4c8, #8a3040 45%, #4a1820);
+}
+
+.pt-hud-oki-staff[data-look='lounge'] .pt-oki-staff-frame {
+  background: linear-gradient(180deg, #efe6d6, #c8b8a0 45%, #6d5c48);
+}
+
 .pt-oki-staff-frame img {
   display: block;
   width: 100%;

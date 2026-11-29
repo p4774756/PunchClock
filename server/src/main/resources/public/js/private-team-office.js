@@ -1,7 +1,7 @@
 // 首頁秘書：GET /api/office/public 的 tiger 欄位解析與小卡內容組裝。
 
 import { formatTaipeiClock, viewerCanLink } from './dev-machines-format.js';
-import { okiStaffById } from './private-team-oki-staff.js';
+import { okiLookForView } from './private-team-oki-staff.js';
 import {
   parseSecretaryOutfitId,
   secretarySpritePackForOutfit
@@ -468,14 +468,14 @@ function renderPipelineOwner(doc, owner) {
   const line = el(doc, 'div', 'pt-status-progress-owner pt-status-chain-line');
   const name = owner && owner.name ? String(owner.name) : '';
   if (owner && owner.kind === 'oki') {
-    const staff = okiStaffById(owner.staff);
+    const look = okiLookForView({ active: true, staff: owner.staff }, owner.nowMs);
     const img = el(doc, 'img', 'pt-status-chain-avatar is-oki');
     img.setAttribute('width', '24');
     img.setAttribute('height', '24');
     img.setAttribute('alt', OKI_OWNER_LABEL);
     img.setAttribute('loading', 'lazy');
     img.setAttribute('decoding', 'async');
-    img.setAttribute('src', staff.avatar);
+    img.setAttribute('src', look.avatar);
     if (typeof img.addEventListener === 'function') {
       img.addEventListener('error', () => {
         line.classList.add('is-avatar-error');
@@ -550,7 +550,7 @@ export function renderStageProgress(doc, item) {
   box.setAttribute('role', 'group');
   box.setAttribute('aria-label', owner ? (owner.name + '・' + stageLabel) : stageLabel);
   if (owner) {
-    box.appendChild(renderPipelineOwner(doc, owner));
+    box.appendChild(renderPipelineOwner(doc, owner && row.nowMs != null ? { ...owner, nowMs: row.nowMs } : owner));
   }
   const track = el(doc, 'div', 'pt-status-progress-track');
   segments.forEach((seg, index) => {

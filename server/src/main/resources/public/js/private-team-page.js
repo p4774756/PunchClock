@@ -2,7 +2,7 @@ import { notifyAuthChanged } from './admin-session.js';
 import { wireHomeLoginModal } from './home-login-modal.js';
 import { wireGameBoyModal } from './private-team-pocket.js';
 import { wireOfficeTvPlayer } from './office-tv-player.js';
-import { OKI_STAFF_HUD_LABEL, okiDirectFromPublic, okiStaffById, okiStaffHudAriaLabel } from './private-team-oki-staff.js';
+import { OKI_STAFF_HUD_LABEL, okiDirectFromPublic, okiLookForView } from './private-team-oki-staff.js';
 import {
   OKI_STATUS_TITLE,
   OKI_SUMMON_MS,
@@ -618,9 +618,9 @@ export function mountPrivateTeamPage(opts) {
   function paintOkiStatusCard() {
     if (!okiCardBody) return;
     const view = okiStatusView(okiDirectView, okiWorkCache, Date.now(), okiSummoned);
-    const staff = okiStaffById(view.staff);
-    if (okiAvatarEl && okiAvatarEl.getAttribute('src') !== staff.avatar) {
-      okiAvatarEl.setAttribute('src', staff.avatar);
+    const look = okiLookForView({ ...view, summoned: okiSummoned || !!(view && view.summoned) }, Date.now());
+    if (okiAvatarEl && okiAvatarEl.getAttribute('src') !== look.avatar) {
+      okiAvatarEl.setAttribute('src', look.avatar);
     }
     fillOkiStatusCard(okiCardBody, view, {
       fillPipeline: (mount, stage) => {
@@ -1342,14 +1342,15 @@ export function mountPrivateTeamPage(opts) {
     const chip = hud && hud.querySelector ? hud.querySelector('[data-pt-oki-staff]') : null;
     if (!chip) return;
     const pill = okiPillView(okiDirectView, okiWorkCache);
-    const staff = okiStaffById(okiDirectView.staff);
+    const look = okiLookForView({ ...okiDirectView, summoned: okiSummoned }, Date.now());
     const img = chip.querySelector('[data-pt-oki-staff-avatar]');
-    if (img && img.getAttribute('src') !== staff.avatar) img.setAttribute('src', staff.avatar);
+    if (img && img.getAttribute('src') !== look.avatar) img.setAttribute('src', look.avatar);
     const titleEl = chip.querySelector('[data-pt-oki-staff-title]');
     if (titleEl) titleEl.textContent = pill.title;
     const sub = chip.querySelector('[data-pt-oki-staff-sub]');
     if (sub) sub.textContent = pill.sub;
-    chip.setAttribute('data-staff', staff.id);
+    chip.setAttribute('data-staff', okiDirectView.staff === 'g' ? 'g' : 'f');
+    chip.setAttribute('data-look', look.id);
     chip.setAttribute('aria-label', pill.ariaLabel);
     chip.classList.toggle('is-idle', !pill.active);
     chip.hidden = false;

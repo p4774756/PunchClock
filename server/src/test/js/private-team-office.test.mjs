@@ -353,6 +353,9 @@ test('renderActiveBlock 頭像載入失敗退回色點', () => {
 
 test('renderActiveBlock Oki 親自做頭像在 pipeline 盒內', () => {
   const doc = miniDoc();
+  const weekdayDay = Date.parse('2026-11-30T02:00:00Z');
+  const weekendDay = Date.parse('2026-11-28T02:00:00Z');
+  const nightMs = Date.parse('2026-11-29T14:00:00Z');
   const block = renderActiveBlock(doc, {
     owner: 'Oki 親自做',
     ownerStaff: 'f',
@@ -360,18 +363,21 @@ test('renderActiveBlock Oki 親自做頭像在 pipeline 盒內', () => {
     issue: 977,
     pr: 979,
     stage: '等 CI',
-    minutes: 5
+    minutes: 5,
+    nowMs: weekdayDay
   });
   const flat = JSON.stringify(block);
   assert.equal(ownerForActive({ owner: 'Oki 親自做', ownerStaff: 'f' }).name, OKI_OWNER_LABEL);
   assert.ok(flat.includes('pt-status-progress-owner'));
   assert.ok(flat.includes('Oki 親自做'));
-  assert.ok(flat.includes('/assets/private-team/secretary-oki-f-avatar.webp'));
+  assert.ok(flat.includes('/assets/private-team/secretary-oki-suit-avatar.webp'));
   assert.ok(flat.includes('"alt":"Oki 親自做"'));
   assert.ok(flat.includes('"aria-label":"Oki 親自做・等 CI・5 分"'));
   assert.ok(!flat.includes('9474'));
-  const night = renderActiveBlock(miniDoc(), { owner: 'Oki 親自做', ownerStaff: 'g', stage: '開發中', issue: 1 });
-  assert.ok(JSON.stringify(night).includes('secretary-oki-g-avatar.webp'));
+  const night = renderActiveBlock(miniDoc(), { owner: 'Oki 親自做', ownerStaff: 'g', stage: '開發中', issue: 1, nowMs: nightMs });
+  assert.ok(JSON.stringify(night).includes('secretary-oki-knit-avatar.webp'));
+  const weekend = renderActiveBlock(miniDoc(), { owner: 'Oki 親自做', ownerStaff: 'f', stage: '開發中', issue: 1, nowMs: weekendDay });
+  assert.ok(JSON.stringify(weekend).includes('secretary-oki-casual-avatar.webp'));
 });
 
 test('progressSegmentsForActive 各階段與 CI 失敗', () => {

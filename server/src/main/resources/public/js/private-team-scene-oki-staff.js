@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import { applySpeechBubbleLayout, makeBubbleDrawer, softShadowTexture, spriteAspectFromTexture } from './private-team-scene-room.js';
-import { OKI_SUMMON_BUBBLE, okiStaffById, okiStaffBubbleCanvasText } from './private-team-oki-staff.js';
+import { OKI_SUMMON_BUBBLE, okiLookById, okiLookIdForView, okiStaffBubbleCanvasText } from './private-team-oki-staff.js';
 
 export const OKI_STAFF_BUBBLE_GEOM_W = 0.86;
 export const OKI_STAFF_BUBBLE_GEOM_H = 0.3;
@@ -21,7 +21,8 @@ export const OKI_STAFF_SPRITE_LAYOUT = {
 };
 
 export function okiStaffSpriteLayout(staffId) {
-  return staffId === 'g' ? OKI_STAFF_SPRITE_LAYOUT.g : OKI_STAFF_SPRITE_LAYOUT.f;
+  /* F 是半身裁切，其餘（G 與 4 套新全身造型）都站在桌旁。 */
+  return staffId === 'f' ? OKI_STAFF_SPRITE_LAYOUT.f : OKI_STAFF_SPRITE_LAYOUT.g;
 }
 
 function woodTexture() {
@@ -167,7 +168,7 @@ export function buildOkiStaff(root) {
 
   const loader = new THREE.TextureLoader();
   const textures = {};
-  let state = { active: false, staff: 'f', note: '', summoned: false };
+  let state = { active: false, staff: 'f', note: '', summoned: false, lookId: 'lounge' };
   let loadSeq = 0;
   let bubbleText = '';
 
@@ -200,11 +201,11 @@ export function buildOkiStaff(root) {
     sprite.userData.staff = staffId;
   }
 
-  function ensureSprite(staffId) {
-    const info = okiStaffById(staffId);
+  function ensureSprite(lookId) {
+    const info = okiLookById(lookId);
     const seq = ++loadSeq;
-    if (textures[staffId]) {
-      mountTexture(staffId, textures[staffId]);
+    if (textures[lookId]) {
+      mountTexture(lookId, textures[lookId]);
       return;
     }
     loader.load(
@@ -212,8 +213,8 @@ export function buildOkiStaff(root) {
       (tex) => {
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.premultiplyAlpha = true;
-        textures[staffId] = tex;
-        if (seq === loadSeq && state.staff === staffId) mountTexture(staffId, tex);
+        textures[lookId] = tex;
+        if (seq === loadSeq && state.lookId === lookId) mountTexture(lookId, tex);
       },
       undefined,
       () => {}
@@ -230,12 +231,14 @@ export function buildOkiStaff(root) {
     const summoned = !active && !!(next && next.summoned);
     const staff = next && next.staff === 'g' ? 'g' : 'f';
     const note = next && typeof next.note === 'string' ? next.note : '';
-    const staffChanged = staff !== state.staff || !sprite || (sprite && sprite.userData.staff !== staff);
-    state = { active, staff, note, summoned };
+    const nowMs = next && Number.isFinite(next.nowMs) ? next.nowMs : Date.now();
+    const lookId = okiLookIdForView({ active, staff, summoned }, nowMs);
+    const lookChanged = lookId !== state.lookId || !sprite || (sprite && sprite.userData.staff !== lookId);
+    state = { active, staff, note, summoned, lookId };
     group.visible = active || summoned;
     if (!group.visible) return;
-    placeFor(staff);
-    if (staffChanged) ensureSprite(staff);
+    placeFor(lookId);
+    if (lookChanged) ensureSprite(lookId);
     const text = active ? okiStaffBubbleCanvasText(state) : OKI_SUMMON_BUBBLE;
     if (text !== bubbleText) {
       bubbleText = text;
@@ -252,7 +255,7 @@ export function buildOkiStaff(root) {
     spriteHolder.rotation.y = Math.atan2(cameraPos.x - wx, cameraPos.z - wz);
     bubble.lookAt(cameraPos);
     if (!reducedMotion) {
-      const layout = okiStaffSpriteLayout(state.staff);
+      const layout = okiStaffSpriteLayout(state.lookId || state.staff);
       bubble.position.y = layout.bottomY + layout.height + 0.2 + Math.sin(t * 1.6) * 0.025;
       glow.material.opacity = 0.14 + Math.sin(t * 2.3) * 0.03;
       if (sprite) sprite.position.y = layout.height / 2 + Math.sin(t * 1.1) * 0.006;
