@@ -204,7 +204,7 @@ export function buildPointerInput(ctx) {
 
   function activatePickRole(target) {
     if (!target) return;
-    // OKI-236：二樓（樓梯、穴位、少女）交給 floor2 處理。
+    // OKI-236：二樓（樓梯、穴位、經絡模特）交給 floor2 處理。
     if (typeof target === 'string' && target.startsWith('2f:')) {
       if (sceneState.floor2) sceneState.floor2.activate(target);
       return;

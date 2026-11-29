@@ -17,7 +17,7 @@ export { acuFilterHtml, meridianBarHtml } from './private-team-2f-regions.js';
  * OKI-236／#968：二樓經絡模特（VRoid 官方範例角色 CC0，離線烘焙成無袖兩件式泳裝靜態網格）＋穴位光點與說明卡。
  * 第一次上二樓才載入這個模組與模型，一樓不受影響。
  */
-export const MERIDIAN_GIRL_URL = '/assets/private-team/2f/meridian-girl-v3.glb';
+export const MERIDIAN_GIRL_URL = '/assets/private-team/2f/meridian-girl-v4.glb';
 export const ACUPOINT_DOT_OFFSET = 0.004;
 export const GIRL_TURN_MS = 700;
 

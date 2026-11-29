@@ -175,11 +175,12 @@ test('二樓隱藏跳水、回一樓再顯示；服裝不動', () => {
   assert.match(page, /data-pt-dive-btn/);
   assert.match(page, /data-pt-secretary-outfit-btn/);
   const girl = readFileSync(join(root, 'js/private-team-2f-girl.js'), 'utf8');
-  assert.match(girl, /meridian-girl-v3\.glb/);
+  assert.match(girl, /meridian-girl-v4\.glb/);
   assert.match(girl, /經絡模特/);
   assert.doesNotMatch(girl, /經絡少女/);
   assert.doesNotMatch(girl, /meridian-girl-v1\.glb/);
   assert.doesNotMatch(girl, /meridian-girl-v2\.glb/);
+  assert.doesNotMatch(girl, /meridian-girl-v3\.glb/);
   assert.match(girl, /setFilter/);
   assert.match(girl, /acuFilterHtml/);
   assert.match(girl, /querySelector\('\.pt-hud-tl'\)/);
