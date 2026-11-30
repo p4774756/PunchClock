@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import { FLOOR_SIZE, FLOOR_HALF, WALL_THICK, addLowPolyPlant, lampGlowTexture } from './private-team-scene-room.js';
-import { buildOfficePortal, PORTAL_ROLE_2F } from './private-team-scene-portal.js';
+import { buildOfficePortal, FLOOR2_PORTAL_POSITION, PORTAL_ROLE_2F } from './private-team-scene-portal.js';
 
 /**
  * OKI-236：二樓（經絡模特的房間）。概念圖 C：奶油色牆、淺木地板、後牆整片落地窗、一張草蓆、一盆植物。
@@ -416,7 +416,7 @@ export function buildFloor2(ctx) {
   mat.position.set(0.05, 0.004, 0.25);
   group.add(mat);
   addLowPolyPlant(group, FLOOR2_PLANT.x, FLOOR2_PLANT.z);
-  const floor2Portal = buildOfficePortal({ root: group, pickRole: PORTAL_ROLE_2F });
+  const floor2Portal = buildOfficePortal({ root: group, pickRole: PORTAL_ROLE_2F, position: FLOOR2_PORTAL_POSITION });
   clickables.push(floor2Portal.group);
 
   // 白天：窗戶灑在地上的光斑（加法混色平面，不是光源）。

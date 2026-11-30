@@ -4,8 +4,13 @@
  */
 import * as THREE from './vendor/three.module.min.js';
 
-/** 房間右前方空地（避開樓梯井、水池、畫卷、經絡模特、留言板、秘書）。 */
+/** 一樓右前方空地（避開樓梯井、水池、畫卷、留言板、秘書沙發）。 */
 export const OFFICE_PORTAL_POSITION = Object.freeze({ x: 1.32, z: 1.38 });
+/**
+ * 二樓預設鏡頭看向窗邊的模特，右前方地板會出畫，
+ * 所以改放在榻榻米右側、盆栽前方的空地。
+ */
+export const FLOOR2_PORTAL_POSITION = Object.freeze({ x: 1.35, z: -0.72 });
 export const OFFICE_PORTAL_RADIUS = 0.2;
 
 export const PORTAL_ROLE = 'pipeline-portal';
@@ -62,6 +67,32 @@ export function officePortalClearance(x, z, radius) {
 
 export function officePortalIsClear(x, z, radius) {
   const g = officePortalClearance(x, z, radius);
+  return Object.keys(g).every((k) => g[k] > 0);
+}
+
+/** 二樓傳送墊：避開樓梯井、經絡模特、榻榻米、盆栽與左牆書架。 */
+export function floor2PortalClearance(x, z, radius) {
+  const r = Number.isFinite(radius) ? radius : OFFICE_PORTAL_RADIUS;
+  const stair = { x0: -1.8, x1: -0.98, z0: 0.98, z1: 1.8 };
+  const mat = { x0: -0.45, x1: 0.55, z0: -0.375, z1: 0.875 };
+  const rectGap = (box) => {
+    const cx = Math.max(box.x0, Math.min(x, box.x1));
+    const cz = Math.max(box.z0, Math.min(z, box.z1));
+    return Math.hypot(x - cx, z - cz) - r;
+  };
+  return {
+    stair: rectGap(stair),
+    mat: rectGap(mat),
+    girl: Math.hypot(x - 0.05, z - 0.22) - (r + 0.7),
+    plant2f: Math.hypot(x - 1.42, z - -1.38) - (r + 0.28),
+    shelf: Math.hypot(x - -1.72, z - 0.42) - (r + 0.22),
+    wallX: 1.8 - 0.08 - (x + r),
+    wallZBack: (z - r) - (-1.8 + 0.08)
+  };
+}
+
+export function floor2PortalIsClear(x, z, radius) {
+  const g = floor2PortalClearance(x, z, radius);
   return Object.keys(g).every((k) => g[k] > 0);
 }
 

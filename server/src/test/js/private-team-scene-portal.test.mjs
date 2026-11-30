@@ -8,6 +8,9 @@ import { loadPublicModule } from './load-public-module.mjs';
 const {
   OFFICE_PORTAL_POSITION,
   OFFICE_PORTAL_RADIUS,
+  FLOOR2_PORTAL_POSITION,
+  floor2PortalClearance,
+  floor2PortalIsClear,
   PORTAL_HINT_BACK,
   PORTAL_HINT_GO,
   PORTAL_ROLE,
@@ -38,6 +41,17 @@ test('一樓傳送墊擺在右前方空地，不擋樓梯、水池、畫卷、�
   }
   assert.equal(officePortalIsClear(-1.2, 1.2, 0.2), false, '樓梯井應判定為碰撞');
   assert.equal(officePortalIsClear(0, 0.64, 0.2), false, '水池應判定為碰撞');
+});
+
+test('二樓傳送墊放在榻榻米右側、盆栽前方，預設鏡頭看得到且不擋模特', () => {
+  const { x, z } = FLOOR2_PORTAL_POSITION;
+  assert.ok(x > 1.1 && z < 0, '要在房間右側偏窗');
+  assert.equal(floor2PortalIsClear(x, z, OFFICE_PORTAL_RADIUS), true);
+  const g = floor2PortalClearance(x, z, OFFICE_PORTAL_RADIUS);
+  for (const key of Object.keys(g)) {
+    assert.ok(g[key] > 0, key + ' 間距應為正，實際 ' + g[key]);
+  }
+  assert.equal(floor2PortalIsClear(0.05, 0.22, 0.2), false, '模特腳下應判定為碰撞');
 });
 
 test('角色與提示文案', () => {
@@ -81,7 +95,7 @@ test('一樓／二樓接上點擊，超時空回程門呼叫 onExit', () => {
   assert.match(sceneJs, /buildOfficePortal\(\{ root, pickRole: PORTAL_ROLE \}\)/);
   assert.match(sceneJs, /clickables\.push\(officePortal\.group\)/);
 
-  assert.match(twoF, /buildOfficePortal\(\{ root: group, pickRole: PORTAL_ROLE_2F \}\)/);
+  assert.match(twoF, /buildOfficePortal\(\{ root: group, pickRole: PORTAL_ROLE_2F, position: FLOOR2_PORTAL_POSITION \}\)/);
   assert.match(twoF, /clickables\.push\(floor2Portal\.group\)/);
 
   assert.match(input, /isOfficePortalRole\(target\)/);
