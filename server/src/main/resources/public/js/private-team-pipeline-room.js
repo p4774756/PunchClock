@@ -516,7 +516,7 @@ export async function mountPipelineRoom(opts) {
   labelLayer.setAttribute('aria-hidden', 'true');
   root.appendChild(labelLayer);
   const head = el(doc, 'div', 'pt-pipe-head');
-  const headTitle = el(doc, 'p', 'pt-pipe-title', '三樓・管線室');
+  const headTitle = el(doc, 'p', 'pt-pipe-title', '超時空・管線室');
   const headSub = el(doc, 'p', 'pt-pipe-sub', '全員待命中');
   headSub.setAttribute('data-pt-pipe-summary', '');
   headSub.setAttribute('role', 'status');

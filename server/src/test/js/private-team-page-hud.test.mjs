@@ -285,13 +285,17 @@ test('進管線室時一樓場景完全暫停（不在背後偷畫）', () => {
   assert.deepEqual(privateTeamOverlaysPauseScene({ pipelineOpen: true, tvInWallOpen: true }), { animationPaused: true, renderOnChange: false });
 });
 
-test('樓層選單有三樓管線室、二樓、一樓', () => {
+test('樓層選單有超時空管線室、二樓、一樓', () => {
   assert.deepEqual(PRIVATE_TEAM_FLOORS.map((f) => f.floor), [3, 2, 1]);
-  assert.equal(PRIVATE_TEAM_FLOORS[0].label, '三樓');
+  assert.equal(PRIVATE_TEAM_FLOORS[0].label, '超時空');
+  assert.ok(!PRIVATE_TEAM_FLOORS.some((f) => f.label === '三樓'), '不再叫三樓');
   assert.equal(PRIVATE_TEAM_FLOORS[0].name, '管線室');
 });
 
-test('右上角樓層鈕選三樓進管線室，延遲載入管線室模組', () => {
+test('右上角樓層鈕選超時空進管線室，延遲載入管線室模組', () => {
+  const room = readFileSync(join(publicRoot, 'js/private-team-pipeline-room.js'), 'utf8');
+  assert.match(room, /'超時空・管線室'/);
+  assert.doesNotMatch(room, /三樓・管線室/);
   const js = readFileSync(join(publicRoot, 'js/private-team-page.js'), 'utf8');
   assert.doesNotMatch(js, /data-pt-pipe-btn/);
   assert.match(js, /data-pt-floor-menu/);

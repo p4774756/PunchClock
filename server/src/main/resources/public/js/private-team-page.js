@@ -274,9 +274,9 @@ function mountDeployVersion(hud, win, doc) {
 /** OKI-236：上下樓圖示（階梯）。 */
 const FLOOR_SVG =
   '<svg class="pt-hud-sq-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h5v-5h5v-5h5V5h3" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-/** OKI-1050：樓層選單；三樓是管線室（不是主場景的樓層，另開一個 3D 房間）。 */
+/** OKI-1050：樓層選單；「超時空」是管線室（不是主場景的樓層，另開一個漂浮星空的 3D 房間）。 */
 export const PRIVATE_TEAM_FLOORS = Object.freeze([
-  Object.freeze({ floor: 3, label: '三樓', name: '管線室' }),
+  Object.freeze({ floor: 3, label: '超時空', name: '管線室' }),
   Object.freeze({ floor: 2, label: '二樓', name: '經絡研習室' }),
   Object.freeze({ floor: 1, label: '一樓', name: '辦公室' })
 ]);
@@ -397,7 +397,7 @@ export function mountPrivateTeamPage(opts) {
       okiStaffHudMarkup() +
       '</div>' +
       '<div class="pt-hud-actions" aria-label="功能按鈕">' +
-      // OKI-236／OKI-1050：樓層鈕打開選單，選一樓、二樓（經絡模特）或三樓（管線室）。
+      // OKI-236／OKI-1050：樓層鈕打開選單，選一樓、二樓（經絡模特）或超時空（管線室）。
       '<div class="pt-floor-wrap">' +
       '<button type="button" class="pt-hud-download pt-hud-floor pt-hud-sq" data-pt-floor-btn aria-label="切換樓層（目前一樓）" title="樓層" aria-haspopup="menu" aria-expanded="false">' + FLOOR_SVG +
       '<span class="pt-hud-sq-label" data-pt-floor-label>樓層</span></button>' +
@@ -1091,7 +1091,7 @@ export function mountPrivateTeamPage(opts) {
   }
   function paintFloorMenu() {
     const cur = currentFloor();
-    const name = cur === 3 ? '三樓' : cur === 2 ? '二樓' : '一樓';
+    const name = cur === 3 ? '超時空' : cur === 2 ? '二樓' : '一樓';
     if (floorBtn) {
       floorBtn.setAttribute('aria-label', '切換樓層（目前' + name + '）');
       floorBtn.title = '樓層：目前' + name;
