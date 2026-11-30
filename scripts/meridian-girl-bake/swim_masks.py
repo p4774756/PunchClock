@@ -107,13 +107,15 @@ def bandeau(x, y, z):
     return (y >= y0) & (y <= y1) & (ax <= hw_top), y0, y1, hw_top
 
 
-def crotch_gusset(x, y, z, y_lo=0.785, y_hi=0.900, hw_lo=0.030, hw_hi=0.040):
-    """Wrap front, underside and back between the thighs. Narrow point, not a thong."""
-    # The perineum sits around y≈0.80, z≈0; y0 of the hip brief alone is too high.
+def crotch_gusset(x, y, z, y_lo=0.796, y_hi=0.900, hw_lo=0.018, hw_hi=0.036):
+    """Wrap the perineum only (front, underside, back). Do not paint the inner thighs."""
+    # Underside verts sit at y≈0.798, |x|≲0.013, |z|≲0.037.
+    # Inner-thigh flaps in #1025 were at the same height but |x|≳0.027 and |z|≳0.044.
     ax = np.abs(x)
     t = np.clip((y - y_lo) / max(1e-6, y_hi - y_lo), 0, 1)
     hw = hw_lo + (hw_hi - hw_lo) * t
-    return (y >= y_lo) & (y <= y_hi) & (ax <= hw)
+    z_lim = 0.035 + 0.065 * t
+    return (y >= y_lo) & (y <= y_hi) & (ax <= hw) & (np.abs(z) <= z_lim)
 
 
 def brief(x, y, z, y0=0.845, y1=1.022, front_k=1.30, back_k=0.85, front_w=0.118, back_w=0.124, crotch=0.030):
@@ -123,13 +125,11 @@ def brief(x, y, z, y0=0.845, y1=1.022, front_k=1.30, back_k=0.85, front_w=0.118,
     front_hw = crotch + front_w * (t ** front_k)
     back_hw = crotch + back_w * (t ** back_k)
     hw = np.where(z > 0.0, back_hw, front_hw)
-    gusset = crotch_gusset(
-        x, y, z,
-        y_hi=max(y0 + 0.02, 0.900),
-        hw_lo=crotch,
-        hw_hi=max(crotch + 0.010, 0.040),
-    )
-    return (in_b & (ax <= hw)) | gusset, y0, y1, hw
+    # Keep the default narrow gusset; do not widen hw_lo to `crotch` (that painted the thighs).
+    gusset = crotch_gusset(x, y, z, y_hi=max(y0 + 0.02, 0.900))
+    # Inner-thigh sides just below the crotch (the #1026 flaps), not the outer hips.
+    thigh_flap = (y < 0.845) & (ax > 0.022) & (ax < 0.055) & (np.abs(z) > 0.040)
+    return ((in_b & (ax <= hw) & ~thigh_flap) | gusset), y0, y1, hw
 
 
 def tank_straps(x, y, z):
@@ -440,6 +440,58 @@ def dilate_mask(rgba, n=3):
     return col
 
 
+def erase_inner_thigh_flaps(rgba, radius=5):
+    """Clear dilated cloth that spilled onto inner-thigh UVs near the gusset."""
+    P, UV, idx = body['P'], body['UV'], body['idx']
+    H, W, _ = rgba.shape
+    flap = np.zeros((H, W), dtype=bool)
+    for t in idx:
+        uv = UV[t]
+        pts = P[t]
+        ax = np.abs(pts[:, 0])
+        is_flap = (pts[:, 1] < 0.845) & (ax > 0.022) & (ax < 0.055) & (np.abs(pts[:, 2]) > 0.040)
+        if not is_flap.any():
+            continue
+        xs = uv[:, 0] * (W - 1)
+        ys = uv[:, 1] * (H - 1)
+        x0, x1 = int(max(0, np.floor(xs.min()))), int(min(W - 1, np.ceil(xs.max())))
+        y0, y1 = int(max(0, np.floor(ys.min()))), int(min(H - 1, np.ceil(ys.max())))
+        den = (xs[1] - xs[0]) * (ys[2] - ys[0]) - (xs[2] - xs[0]) * (ys[1] - ys[0])
+        if abs(den) < 1e-9:
+            continue
+        gx, gy = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1))
+        w1 = ((gx - xs[0]) * (ys[2] - ys[0]) - (xs[2] - xs[0]) * (gy - ys[0])) / den
+        w2 = ((xs[1] - xs[0]) * (gy - ys[0]) - (gx - xs[0]) * (ys[1] - ys[0])) / den
+        w0 = 1 - w1 - w2
+        m = (w0 >= -0.02) & (w1 >= -0.02) & (w2 >= -0.02)
+        if not m.any():
+            continue
+        Y = w0 * pts[0, 1] + w1 * pts[1, 1] + w2 * pts[2, 1]
+        X = w0 * pts[0, 0] + w1 * pts[1, 0] + w2 * pts[2, 0]
+        Z = w0 * pts[0, 2] + w1 * pts[1, 2] + w2 * pts[2, 2]
+        axp = np.abs(X)
+        keep = m & (Y < 0.845) & (axp > 0.022) & (axp < 0.055) & (np.abs(Z) > 0.040)
+        if keep.any():
+            flap[gy[keep], gx[keep]] = True
+    if not flap.any():
+        return rgba
+    # Expand a few pixels to beat cloth dilation, but stay short of the perineum UVs (~23px away).
+    shifts = ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1))
+    cur = flap.copy()
+    for _ in range(radius):
+        acc = np.zeros(cur.shape, np.int32)
+        for dy, dx in shifts:
+            y0, y1 = max(0, dy), min(H, H + dy)
+            x0, x1 = max(0, dx), min(W, W + dx)
+            sy0, sy1 = max(0, -dy), min(H, H - dy)
+            sx0, sx1 = max(0, -dx), min(W, W - dx)
+            acc[y0:y1, x0:x1] += cur[sy0:sy1, sx0:sx1]
+        cur |= acc > 0
+    out = rgba.copy()
+    out[cur] = 0
+    return out
+
+
 def raster_style(fn):
     mask = np.zeros((H, Wd, 4), dtype=np.float64)
     P, UV, idx = body['P'], body['UV'], body['idx']
@@ -473,7 +525,7 @@ def raster_style(fn):
         mask[yy, xx, 1] = 0  # no outline / edge channel
         mask[yy, xx, 2] = np.clip(sh * 255, 0, 255)
         mask[yy, xx, 3] = 255
-    return dilate_mask(mask, 3)
+    return erase_inner_thigh_flaps(dilate_mask(mask, 3), 5)
 
 
 def fill_skin(im, union):
