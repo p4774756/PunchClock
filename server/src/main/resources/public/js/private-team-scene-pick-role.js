@@ -41,3 +41,33 @@ export function preferFloor2PickRole(role2, clickableRole) {
   if (isFloor2PropRole(clickableRole)) return clickableRole;
   return role2 || clickableRole || null;
 }
+
+export function isFloor2PickRole(role) {
+  return !!role && String(role).indexOf('2f:') === 0;
+}
+
+/**
+ * 只回傳目前所在樓層可點的角色。二樓地板／牆壁即使沒列在 clickables，
+ * 一樓物件在二樓或超時空也不可點（含從樓梯開口「穿過」一樓的情況）。
+ * floor：1 辦公室、2 經絡研習室、3 超時空。
+ */
+export function pickRoleForFloor(floor, role2, clickableRoles) {
+  const n = Number(floor);
+  if (n === 3) return null;
+  const roles = Array.isArray(clickableRoles) ? clickableRoles : [];
+  if (n === 2) {
+    let clickable2f = null;
+    for (let i = 0; i < roles.length; i++) {
+      const role = roles[i];
+      if (!isFloor2PickRole(role)) continue;
+      if (isFloor2PropRole(role)) return preferFloor2PickRole(role2, role);
+      if (!clickable2f) clickable2f = role;
+    }
+    return preferFloor2PickRole(role2, clickable2f);
+  }
+  const onlyOffice = [];
+  for (let i = 0; i < roles.length; i++) {
+    if (roles[i] && !isFloor2PickRole(roles[i])) onlyOffice.push(roles[i]);
+  }
+  return preferOfficePickRole(onlyOffice);
+}

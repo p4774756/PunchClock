@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { loadPublicModule } from './load-public-module.mjs';
 
-const { isFloor2PropRole, preferFloor2PickRole, preferOfficePickRole } = await loadPublicModule('private-team-scene-pick-role.js');
+const { isFloor2PropRole, isFloor2PickRole, preferFloor2PickRole, preferOfficePickRole, pickRoleForFloor } = await loadPublicModule('private-team-scene-pick-role.js');
 
 describe('preferFloor2PickRole', () => {
   test('穴位仍最優先', () => {
@@ -46,5 +46,36 @@ describe('preferOfficePickRole', () => {
     assert.equal(preferOfficePickRole(['windowVista', 'monitor']), 'windowVista');
     assert.equal(preferOfficePickRole([null, 'okiStaff']), 'okiStaff');
     assert.equal(preferOfficePickRole([]), null);
+  });
+});
+
+describe('pickRoleForFloor：點擊只作用在目前樓層', () => {
+  test('二樓點地板不能命中一樓海報或電視', () => {
+    assert.equal(pickRoleForFloor(2, null, ['leftPoster']), null);
+    assert.equal(pickRoleForFloor(2, null, ['leftPoster', 'monitor', 'secretary']), null);
+    assert.equal(pickRoleForFloor(2, null, ['windowVista', 'journal']), null);
+  });
+
+  test('二樓仍可點書架、時鐘、樓梯與穴位，即使射線後面有一樓物件', () => {
+    assert.equal(pickRoleForFloor(2, null, ['leftPoster', '2f:ziwu-clock']), '2f:ziwu-clock');
+    assert.equal(pickRoleForFloor(2, null, ['2f:bamboo-shelf', 'journal']), '2f:bamboo-shelf');
+    assert.equal(pickRoleForFloor(2, '2f:acu:ST36', ['leftPoster']), '2f:acu:ST36');
+    assert.equal(pickRoleForFloor(2, '2f:girl', ['2f:stairs', 'vinyl']), '2f:stairs');
+  });
+
+  test('一樓只點辦公室物件，忽略二樓角色', () => {
+    assert.equal(pickRoleForFloor(1, '2f:girl', ['journal']), 'journal');
+    assert.equal(pickRoleForFloor(1, '2f:bamboo-shelf', ['leftPoster']), 'leftPoster');
+    assert.equal(pickRoleForFloor(1, null, ['2f:ziwu-clock', 'vinyl']), 'vinyl');
+  });
+
+  test('超時空不點一樓或二樓物件', () => {
+    assert.equal(pickRoleForFloor(3, '2f:girl', ['leftPoster']), null);
+    assert.equal(pickRoleForFloor(3, null, ['journal', '2f:stairs']), null);
+  });
+
+  test('二樓角色辨識', () => {
+    assert.equal(isFloor2PickRole('2f:ziwu-clock'), true);
+    assert.equal(isFloor2PickRole('leftPoster'), false);
   });
 });

@@ -3425,10 +3425,11 @@ a.pt-tv-inwall-btn:active {
   transform: translate(-50%, -50%);
   width: min(440px, calc(100vw - 28px));
   max-height: min(78vh, 640px);
-  overflow: auto;
-  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   box-sizing: border-box;
-  padding: 0.8rem 0.95rem 0.95rem;
+  padding: 0;
   z-index: 8;
   border: 3px solid var(--maple-navy, #163a70);
   outline: 1px solid #c9a64a;
@@ -3448,6 +3449,33 @@ a.pt-tv-inwall-btn:active {
   align-items: flex-start;
   justify-content: space-between;
   gap: 0.5rem;
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 2;
+  box-sizing: border-box;
+}
+.pt-2f-neijing-shelf-head {
+  padding: 0.8rem 0.95rem 0.55rem;
+  background: rgba(255, 248, 230, 0.97);
+  box-shadow: 0 1px 0 rgba(22, 58, 112, 0.16);
+}
+.pt-2f-neijing-card-head {
+  padding: 0.7rem 0.85rem 0.45rem;
+  background: rgba(255, 251, 242, 0.96);
+  box-shadow: 0 1px 0 rgba(22, 58, 112, 0.16);
+}
+.pt-2f-neijing-shelf-body,
+.pt-2f-neijing-card-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.pt-2f-neijing-shelf-body {
+  padding: 0 0.95rem 0.95rem;
+}
+.pt-2f-neijing-card-body {
+  padding: 0 0.85rem 0.65rem;
 }
 .pt-2f-neijing-shelf-title,
 .pt-2f-neijing-card-title {
@@ -3560,10 +3588,11 @@ a.pt-tv-inwall-btn:active {
   transform: none;
   width: min(320px, calc(100vw - 28px));
   max-height: min(56vh, 500px);
-  overflow: auto;
-  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   box-sizing: border-box;
-  padding: 0.7rem 0.85rem 0.65rem;
+  padding: 0;
   z-index: 7;
   border: 3px solid var(--maple-navy, #163a70);
   outline: 1px solid var(--maple-blue-lt, #a8d0f2);
@@ -3665,6 +3694,14 @@ a.pt-tv-inwall-btn:active {
     bottom: max(12px, env(safe-area-inset-bottom, 0px));
     border-radius: 12px 12px 8px 8px;
   }
+}
+
+/* #1075：進超時空時不要讓二樓面板／經絡列浮在星空上。 */
+.pt-pipe-open .pt-2f-neijing-shelf,
+.pt-pipe-open .pt-2f-neijing-card,
+.pt-pipe-open .pt-2f-mer,
+.pt-pipe-open .pt-2f-card {
+  display: none !important;
 }
 
 /* OKI-1050：管線室（3F）。漂浮星空、綠紫全息 HUD。 */
