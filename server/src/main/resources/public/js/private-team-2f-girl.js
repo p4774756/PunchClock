@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
-import { ACUPOINT_DEFAULT_CODES, acupointsByCodes, acupointMeridianPairs, acupointMeridian, sampleMeridianPolyline } from './private-team-2f-acupoints.js';
+import { ACUPOINT_DEFAULT_CODES, ACUPOINT_MERIDIANS, acupointsByCodes, acupointMeridianPairs, acupointMeridian, sampleMeridianPolyline } from './private-team-2f-acupoints.js';
 import {
   ACUPOINT_REGIONS,
   acuFilterHtml,
@@ -10,6 +10,7 @@ import {
   regionInfoText,
   regionOrder
 } from './private-team-2f-regions.js';
+import { acuFilterGeomAction } from './private-team-2f-filter.js';
 
 export { acuFilterHtml, meridianBarHtml } from './private-team-2f-regions.js';
 import {
@@ -347,20 +348,48 @@ export async function mountMeridianGirl(ctx) {
       MERIDIAN_SAMPLE_SPACING
     );
   }
+  const polylineCache = new Map();
+  const lineGeoCache = new Map();
+  const tubeGeoCache = new Map();
+  const emptyTubeGeo = new THREE.BufferGeometry();
+  function polylinesFor(meridianId) {
+    const key = meridianId || '';
+    let list = polylineCache.get(key);
+    if (list) return list;
+    if (!meridianId) {
+      list = [];
+      for (const mer of ACUPOINT_MERIDIANS) list.push(...polylinesFor(mer.id));
+      polylineCache.set('', list);
+      return list;
+    }
+    list = [];
+    for (const [pa, sa, pb, sb] of acupointMeridianPairs(points, meridianId)) {
+      list.push(pairPolyline(pa, sa, pb, sb));
+    }
+    polylineCache.set(key, list);
+    return list;
+  }
   function linePositions(meridianId) {
     const out = [];
-    for (const [pa, sa, pb, sb] of acupointMeridianPairs(points, meridianId)) {
-      const poly = pairPolyline(pa, sa, pb, sb);
+    for (const poly of polylinesFor(meridianId)) {
       for (let i = 1; i < poly.length; i++) {
         out.push(poly[i - 1][0], poly[i - 1][1], poly[i - 1][2], poly[i][0], poly[i][1], poly[i][2]);
       }
     }
     return out;
   }
-  const lineGeo = new THREE.BufferGeometry();
-  lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePositions(null), 3));
+  function getLineGeometry(meridianId) {
+    const key = meridianId || '';
+    let geo = lineGeoCache.get(key);
+    if (geo) return geo;
+    geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(linePositions(meridianId), 3));
+    geo.computeBoundingSphere();
+    lineGeoCache.set(key, geo);
+    return geo;
+  }
   const lineMat = new THREE.LineBasicMaterial({ color: 0xffcf6a, transparent: true, opacity: 0.45, depthWrite: false });
-  const lines = new THREE.LineSegments(lineGeo, lineMat);
+  const lines = new THREE.LineSegments(getLineGeometry(null), lineMat);
   lines.name = 'meridianGirlMeridianLines';
   model.add(lines);
 
@@ -375,7 +404,7 @@ export async function mountMeridianGirl(ctx) {
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2
   });
-  const tubes = new THREE.Mesh(new THREE.BufferGeometry(), tubeMat);
+  const tubes = new THREE.Mesh(emptyTubeGeo, tubeMat);
   tubes.name = 'meridianGirlMeridianTubes';
   tubes.renderOrder = 3;
   tubes.visible = false;
@@ -391,8 +420,7 @@ export async function mountMeridianGirl(ctx) {
     const u = new THREE.Vector3();
     const v = new THREE.Vector3();
     const up = new THREE.Vector3(0, 1, 0);
-    for (const [pa, sa, pb, sb] of acupointMeridianPairs(points, meridianId)) {
-      const poly = pairPolyline(pa, sa, pb, sb);
+    for (const poly of polylinesFor(meridianId)) {
       for (let i = 1; i < poly.length; i++) {
       const A = poly[i - 1];
       const B = poly[i];
@@ -425,6 +453,14 @@ export async function mountMeridianGirl(ctx) {
     g.setIndex(idxArr);
     g.computeBoundingSphere();
     return g;
+  }
+  function getTubeGeometry(meridianId) {
+    if (!meridianId) return emptyTubeGeo;
+    let geo = tubeGeoCache.get(meridianId);
+    if (geo) return geo;
+    geo = tubeGeometry(meridianId);
+    tubeGeoCache.set(meridianId, geo);
+    return geo;
   }
 
   const ring = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotMat.map, color: 0xff8a3c, transparent: true, depthWrite: false, depthTest: false }));
@@ -585,13 +621,36 @@ export async function mountMeridianGirl(ctx) {
 
   function paintFilter() {
     const selected = mode === 'region' ? (region || ACUPOINT_REGIONS[0].id) : (meridian || '');
-    bar.innerHTML = acuFilterHtml(mode, selected);
+    const isMer = mode !== 'region';
+    const menuFits = !!(
+      bar.querySelector('[data-pt-2f-menu]') &&
+      (isMer ? bar.querySelector('[data-pt-2f-opt=""]') : bar.querySelector('[data-pt-2f-opt="head-neck"]') && !bar.querySelector('[data-pt-2f-opt=""]'))
+    );
+    if (!menuFits) bar.innerHTML = acuFilterHtml(mode, selected);
+    else {
+      for (const btn of bar.querySelectorAll('[data-pt-2f-mode]')) {
+        const merBtn = btn.getAttribute('data-pt-2f-mode') === 'meridian';
+        btn.setAttribute('aria-pressed', merBtn === isMer ? 'true' : 'false');
+      }
+      const drop = bar.querySelector('[data-pt-2f-drop]');
+      const dropLabel = bar.querySelector('[data-pt-2f-drop-label]');
+      const opt = bar.querySelector('[data-pt-2f-opt="' + selected + '"]');
+      if (dropLabel && opt) dropLabel.textContent = opt.textContent;
+      if (drop) {
+        drop.setAttribute('aria-label', isMer ? '選經絡' : '選區域');
+        drop.setAttribute('aria-expanded', 'false');
+      }
+      for (const el of bar.querySelectorAll('[data-pt-2f-opt]')) {
+        el.setAttribute('aria-selected', el.getAttribute('data-pt-2f-opt') === selected ? 'true' : 'false');
+      }
+      openMenu(false);
+    }
     const info = bar.querySelector('[data-pt-2f-mer-info]');
     if (!info) return;
     if (mode === 'region') info.textContent = regionInfoText(region);
     else {
-      const m = meridian ? acupointMeridian(meridian) : null;
-      info.textContent = m ? m.name + '・' + m.direction + '・' + order.length + ' 穴' : '';
+      const mer = meridian ? acupointMeridian(meridian) : null;
+      info.textContent = mer ? mer.name + '・' + mer.direction + '・' + order.length + ' 穴' : '';
     }
   }
 
@@ -607,10 +666,26 @@ export async function mountMeridianGirl(ctx) {
   }
 
   function setFilter(nextMode, nextId) {
-    mode = nextMode === 'region' ? 'region' : 'meridian';
+    const next = nextMode === 'region' ? 'region' : 'meridian';
     let m = null;
-    if (mode === 'region') {
+    let nextRegion = null;
+    let nextMeridian = null;
+    if (next === 'region') {
       const r = ACUPOINT_REGIONS.find((x) => x.id === nextId) || ACUPOINT_REGIONS[0];
+      nextRegion = r.id;
+    } else {
+      m = nextId ? acupointMeridian(nextId) : null;
+      nextMeridian = m ? m.id : null;
+    }
+    const action = acuFilterGeomAction(
+      { mode, meridian, region },
+      { mode: next, meridian: nextMeridian, region: nextRegion }
+    );
+    openMenu(false);
+    if (action === 'noop') return;
+    mode = next;
+    if (mode === 'region') {
+      const r = ACUPOINT_REGIONS.find((x) => x.id === nextRegion) || ACUPOINT_REGIONS[0];
       region = r.id;
       regionSet = new Set(regionCodes(r));
       meridian = null;
@@ -618,18 +693,19 @@ export async function mountMeridianGirl(ctx) {
     } else {
       region = null;
       regionSet = new Set();
-      m = nextId ? acupointMeridian(nextId) : null;
-      meridian = m ? m.id : null;
+      meridian = nextMeridian;
       order = m ? meridianOrder(points, m.id) : points.map((_, i) => i);
     }
     closeCard();
     rebuildDots();
-    lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePositions(meridian), 3));
-    lineGeo.computeBoundingSphere();
-    lineMat.color.set(m ? m.color : 0xffcf6a);
-    tubes.geometry.dispose();
-    tubes.geometry = m ? tubeGeometry(m.id) : new THREE.BufferGeometry();
-    tubeMat.color.set(m ? m.color : 0xffcf6a);
+    if (action === 'lines-and-dots') {
+      const nextLine = getLineGeometry(meridian);
+      if (lines.geometry !== nextLine) lines.geometry = nextLine;
+      lineMat.color.set(m ? m.color : 0xffcf6a);
+      const nextTube = m ? getTubeGeometry(m.id) : emptyTubeGeo;
+      if (tubes.geometry !== nextTube) tubes.geometry = nextTube;
+      tubeMat.color.set(m ? m.color : 0xffcf6a);
+    }
     const showPath = mode === 'meridian' && !!m && active;
     tubes.visible = showPath;
     lines.visible = mode === 'meridian' && !m && active;
