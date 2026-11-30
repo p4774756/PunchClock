@@ -94,3 +94,11 @@ test('首頁關鍵路徑傳輸量低於瘦身前基準（檔案加總）', () =>
   assert.ok(deferredBlocking > 600_000, 'Three 仍應存在但延後');
   assert.ok(afterFirstPaint < beforeApprox - 650_000, '關鍵路徑應明顯小於含 Three+三窗景+非關鍵 CSS');
 });
+test('首屏 HTML 帶有第一次載入過場', () => {
+  const html = readFileSync(join(publicRoot, 'index.html'), 'utf8');
+  assert.match(html, /data-pt-transition/);
+  assert.match(html, /準備中…/);
+  const page = readFileSync(join(publicRoot, 'js/private-team-page.js'), 'utf8');
+  assert.match(page, /createTransitionController/);
+  assert.match(page, /cover\('boot'/);
+});

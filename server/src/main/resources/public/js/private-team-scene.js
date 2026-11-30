@@ -214,6 +214,7 @@ import { buildTick } from './private-team-scene-build-tick.js';
 import { buildWindowPeriod } from './private-team-scene-build-window-period.js';
 import { buildOkiStaff } from './private-team-scene-oki-staff.js';
 import { buildFloor2 } from './private-team-scene-2f.js';
+import { warmWebGLRenderer } from './private-team-transition.js';
 
 export {
   SECRETARY_SPRITE_URL_TYPING,
@@ -323,6 +324,7 @@ export function mountPrivateTeamScene(canvas, opts) {
   const sceneState = {};
   const win = (opts && opts.win) || globalThis;
   const doc = (opts && opts.doc) || globalThis.document;
+  sceneState.transition = (opts && opts.transition) || null;
 
   const renderer = new THREE.WebGLRenderer({
     canvas,
@@ -1065,6 +1067,9 @@ export function mountPrivateTeamScene(canvas, opts) {
     if (sceneState.raf) return;
     sceneState.raf = win.requestAnimationFrame(tick);
   };
+  sceneState.warmUp = function warmUp() {
+    return warmWebGLRenderer(renderer, scene, camera, win, { frames: 3 });
+  };
   sceneState.startLoop();
 
   return {
@@ -1297,6 +1302,15 @@ export function mountPrivateTeamScene(canvas, opts) {
       sceneState.renderOnChange = !!next;
       markSceneDirty();
       if (typeof sceneState.startLoop === 'function') sceneState.startLoop();
+    },
+    warmUp() {
+      return sceneState.warmUp ? sceneState.warmUp() : Promise.resolve();
+    },
+    hasFloorAquarium() {
+      return !!sceneState.floorAquariumState;
+    },
+    prefetchFloorAquarium() {
+      return typeof ensureFloorAquarium === 'function' ? (ensureFloorAquarium() || sceneState.floorAquariumState) : null;
     },
     destroy() {
       sceneState.running = false;

@@ -500,8 +500,17 @@ export function buildFloor2(ctx) {
     }
     floor = f;
     sceneState.currentFloor = f;
-    if (f === 2) api.ensureGirl();
-    else if (api.girl && api.girl.closeCard) api.girl.closeCard();
+    if (f === 2) {
+      const pending = api.ensureGirl();
+      const trans = sceneState.transition;
+      if (pending && trans && !api.girl && typeof trans.wasShown === 'function' && !trans.wasShown('floor2') && typeof trans.cover === 'function') {
+        trans.cover('floor2', async () => {
+          const girl = await pending;
+          if (girl && typeof girl.whenLinesReady === 'function') await girl.whenLinesReady();
+          if (typeof sceneState.warmUp === 'function') await sceneState.warmUp();
+        }).catch(() => {});
+      }
+    } else if (api.girl && api.girl.closeCard) api.girl.closeCard();
     if (api.girl) api.girl.setActive(f === 2);
     for (const cb of listeners) cb(f);
     return f;

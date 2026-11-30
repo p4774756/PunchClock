@@ -1,0 +1,353 @@
+/**
+ * 第一次載入過場：遮住首屏、上樓、水族箱等第一次明顯卡頓。
+ * 已完成的 key 在同一個頁面生命週期內不再顯示（重新整理會再出現首屏過場）。
+ */
+
+export const TRANSITION_COPY = {
+  boot: '準備中…',
+  floor2: '前往二樓…',
+  aquarium: '注水中…',
+  tv: '開啟影音…',
+  projection: '展開投影…',
+  dive: '入水中…',
+  outfit: '準備服裝…',
+  lounge: '準備座位…',
+  panel: '載入面板…'
+};
+
+export const TRANSITION_KEYS = Object.keys(TRANSITION_COPY);
+
+export const TRANSITION_SAFETY_MS = 20000;
+export const TRANSITION_FADE_MS = 320;
+export const TRANSITION_FADE_REDUCED_MS = 80;
+
+export function transitionLabel(key) {
+  return TRANSITION_COPY[key] || TRANSITION_COPY.boot;
+}
+
+export function prefersReducedMotion(win) {
+  try {
+    return !!(win && win.matchMedia && win.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  } catch (_e) {
+    return false;
+  }
+}
+
+export function waitForPaint(win, frames) {
+  const w = win || globalThis;
+  const n = Math.max(1, Number(frames) || 2);
+  return new Promise((resolve) => {
+    let left = n;
+    const step = () => {
+      left -= 1;
+      if (left <= 0) {
+        resolve();
+        return;
+      }
+      if (typeof w.requestAnimationFrame === 'function') w.requestAnimationFrame(step);
+      else w.setTimeout(step, 16);
+    };
+    if (typeof w.requestAnimationFrame === 'function') w.requestAnimationFrame(step);
+    else w.setTimeout(step, 0);
+  });
+}
+
+export function yieldToMain(win) {
+  const w = win || globalThis;
+  return new Promise((resolve) => {
+    if (typeof w.requestIdleCallback === 'function') {
+      w.requestIdleCallback(() => resolve(), { timeout: 48 });
+      return;
+    }
+    if (typeof w.requestAnimationFrame === 'function') {
+      w.requestAnimationFrame(() => resolve());
+      return;
+    }
+    w.setTimeout(resolve, 0);
+  });
+}
+
+/** 把工作拆成每塊最多 chunkSize 個，中間把主執行緒讓出來。 */
+export async function runInChunks(items, fn, yieldFn, chunkSize) {
+  const list = items || [];
+  const size = Math.max(1, Number(chunkSize) || 1);
+  const yieldStep = typeof yieldFn === 'function' ? yieldFn : null;
+  for (let i = 0; i < list.length; i += size) {
+    const end = Math.min(list.length, i + size);
+    for (let j = i; j < end; j++) fn(list[j], j);
+    if (end < list.length && yieldStep) await yieldStep();
+  }
+}
+
+function isOpenEl(el) {
+  return !!(el && !el.hidden && el.classList.contains('is-open'));
+}
+
+/**
+ * @param {{ doc?: Document, win?: Window, host?: Element, reducedMotion?: boolean }} opts
+ */
+export function createTransitionController(opts) {
+  const doc = (opts && opts.doc) || (typeof document !== 'undefined' ? document : null);
+  const win = (opts && opts.win) || (typeof window !== 'undefined' ? window : globalThis);
+  const reduced = opts && typeof opts.reducedMotion === 'boolean'
+    ? opts.reducedMotion
+    : prefersReducedMotion(win);
+  const done = new Set();
+  let host = (opts && opts.host) || (doc && doc.querySelector('[data-pt-transition]'));
+  let labelEl = null;
+  let barEl = null;
+  let fillEl = null;
+  let currentKey = null;
+  let hideTimer = 0;
+  let safetyTimer = 0;
+  let hideWaiters = [];
+
+  function bind() {
+    if (!host && doc) host = doc.querySelector('[data-pt-transition]');
+    if (!host) return;
+    labelEl = host.querySelector('[data-pt-transition-label]');
+    barEl = host.querySelector('[data-pt-transition-bar]');
+    fillEl = host.querySelector('[data-pt-transition-fill]') || (barEl && barEl.querySelector('i'));
+    if (reduced) host.classList.add('is-reduced');
+    else host.classList.remove('is-reduced');
+  }
+
+  function clearSafety() {
+    if (safetyTimer && win && typeof win.clearTimeout === 'function') {
+      win.clearTimeout(safetyTimer);
+    }
+    safetyTimer = 0;
+  }
+
+  function armSafety() {
+    clearSafety();
+    if (!win || typeof win.setTimeout !== 'function') return;
+    safetyTimer = win.setTimeout(() => {
+      safetyTimer = 0;
+      hide(currentKey || 'boot', { force: true });
+    }, TRANSITION_SAFETY_MS);
+  }
+
+  function setProgress(value) {
+    bind();
+    if (!barEl) return;
+    const n = value == null || value === '' ? NaN : Number(value);
+    const determinate = Number.isFinite(n);
+    barEl.classList.toggle('is-indeterminate', !determinate);
+    if (fillEl) {
+      const pct = determinate ? Math.max(0, Math.min(1, n)) * 100 : 0;
+      fillEl.style.width = determinate ? pct + '%' : '';
+    }
+    if (host) {
+      if (determinate) host.setAttribute('aria-valuenow', String(Math.round(Math.max(0, Math.min(1, n)) * 100)));
+      else host.removeAttribute('aria-valuenow');
+    }
+  }
+
+  function show(key, progress) {
+    bind();
+    const k = TRANSITION_COPY[key] ? key : 'boot';
+    if (done.has(k) && k !== 'boot') return false;
+    // boot 只在這個頁面還沒關過時顯示；關過就不再擋。
+    if (done.has('boot') && k === 'boot' && host && !isOpenEl(host)) return false;
+    currentKey = k;
+    if (!host) return false;
+    if (hideTimer && win && typeof win.clearTimeout === 'function') {
+      win.clearTimeout(hideTimer);
+      hideTimer = 0;
+    }
+    host.hidden = false;
+    host.classList.remove('is-leaving');
+    host.classList.add('is-open');
+    host.setAttribute('aria-busy', 'true');
+    host.setAttribute('aria-hidden', 'false');
+    if (labelEl) labelEl.textContent = transitionLabel(k);
+    setProgress(progress == null ? null : progress);
+    armSafety();
+    return true;
+  }
+
+  function hide(key, hideOpts) {
+    bind();
+    const force = !!(hideOpts && hideOpts.force);
+    const k = key || currentKey;
+    if (k) done.add(k);
+    // 首屏關過之後，這個頁面不再因 boot 打開。
+    if (k === 'boot' || currentKey === 'boot') done.add('boot');
+    clearSafety();
+    if (!host || !isOpenEl(host)) {
+      currentKey = null;
+      hideWaiters.splice(0).forEach((fn) => fn());
+      return Promise.resolve();
+    }
+    const fade = reduced ? 0 : TRANSITION_FADE_MS;
+    host.classList.add('is-leaving');
+    host.classList.remove('is-open');
+    host.setAttribute('aria-busy', 'false');
+    host.setAttribute('aria-hidden', 'true');
+    currentKey = null;
+    return new Promise((resolve) => {
+      hideWaiters.push(resolve);
+      const finish = () => {
+        if (hideTimer && win && typeof win.clearTimeout === 'function') win.clearTimeout(hideTimer);
+        hideTimer = 0;
+        if (host) {
+          host.hidden = true;
+          host.classList.remove('is-leaving');
+        }
+        hideWaiters.splice(0).forEach((fn) => fn());
+      };
+      if (force || reduced || fade <= 0) {
+        finish();
+        return;
+      }
+      hideTimer = win.setTimeout(finish, fade + 40);
+    });
+  }
+
+  async function cover(key, work, coverOpts) {
+    const k = TRANSITION_COPY[key] ? key : 'boot';
+    const already = wasShown(k);
+    if (already) {
+      return typeof work === 'function' ? work() : work;
+    }
+    show(k, coverOpts && 'progress' in coverOpts ? coverOpts.progress : null);
+    const paintFrames = (coverOpts && coverOpts.paintFrames) || 2;
+    if (!reduced || (coverOpts && coverOpts.forcePaint)) {
+      await waitForPaint(win, paintFrames);
+    } else {
+      await waitForPaint(win, 1);
+    }
+    let result;
+    try {
+      result = await (typeof work === 'function' ? work() : work);
+      if (coverOpts && typeof coverOpts.warm === 'function') await coverOpts.warm();
+    } catch (err) {
+      await hide(k, { force: true });
+      throw err;
+    }
+    await hide(k);
+    return result;
+  }
+
+  function wasShown(key) {
+    return done.has(key);
+  }
+
+  function isOpen() {
+    bind();
+    return isOpenEl(host);
+  }
+
+  function remember(key) {
+    if (key) done.add(key);
+  }
+
+  function resetForTests() {
+    done.clear();
+    currentKey = null;
+    clearSafety();
+    if (hideTimer && win && typeof win.clearTimeout === 'function') win.clearTimeout(hideTimer);
+    hideTimer = 0;
+    if (host) {
+      host.hidden = true;
+      host.classList.remove('is-open', 'is-leaving');
+      host.setAttribute('aria-busy', 'false');
+    }
+  }
+
+  bind();
+  return {
+    show,
+    hide,
+    cover,
+    setProgress,
+    wasShown,
+    isOpen,
+    remember,
+    resetForTests,
+    get key() {
+      return currentKey;
+    },
+    get host() {
+      return host;
+    },
+    reducedMotion: reduced
+  };
+}
+
+/**
+ * 閒置時預載。隱藏分頁不跑；手機（coarse）延後較久。
+ * task 應自己再檢查 document.hidden。
+ */
+export function scheduleIdlePrefetch(win, task, prefetchOpts) {
+  const w = win || globalThis;
+  const opts = prefetchOpts || {};
+  const coarse = typeof opts.coarse === 'boolean'
+    ? opts.coarse
+    : !!(w.matchMedia && w.matchMedia('(pointer: coarse)').matches);
+  const delay = Number.isFinite(opts.delay) ? opts.delay : (coarse ? 4000 : 1200);
+  const idleTimeout = Number.isFinite(opts.idleTimeout) ? opts.idleTimeout : (coarse ? 8000 : 4000);
+  let cancelled = false;
+  const doc = w.document;
+  const run = () => {
+    if (cancelled) return;
+    if (doc && doc.hidden) return;
+    if (opts.reducedMotion && coarse) return;
+    try {
+      const result = task();
+      if (result && typeof result.then === 'function') result.catch(() => {});
+    } catch (_e) { /* 預載失敗可忽略 */ }
+  };
+  const kick = () => {
+    if (cancelled) return;
+    if (typeof w.requestIdleCallback === 'function') w.requestIdleCallback(run, { timeout: idleTimeout });
+    else w.setTimeout(run, 0);
+  };
+  const timer = w.setTimeout(kick, delay);
+  return () => {
+    cancelled = true;
+    if (typeof w.clearTimeout === 'function') w.clearTimeout(timer);
+  };
+}
+
+export function canPrefetchNow(win) {
+  const w = win || globalThis;
+  const doc = w.document;
+  if (doc && doc.hidden) return false;
+  return true;
+}
+
+
+const TEXTURE_KEYS = ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'alphaMap', 'gradientMap', 'sheenColorMap', 'clearcoatMap'];
+
+/** 過場關掉前暖機：編譯 shader、initTexture、先畫幾幀。沒有 renderer 時靜默略過。 */
+export async function warmWebGLRenderer(renderer, scene, camera, win, warmOpts) {
+  if (!renderer) return;
+  try {
+    if (typeof renderer.compile === 'function' && scene && camera) renderer.compile(scene, camera);
+  } catch (_e) { /* 編譯失敗仍繼續畫幀 */ }
+  if (typeof renderer.initTexture === 'function' && scene && typeof scene.traverse === 'function') {
+    scene.traverse((obj) => {
+      const raw = obj && obj.material;
+      const mats = Array.isArray(raw) ? raw : raw ? [raw] : [];
+      for (let i = 0; i < mats.length; i++) {
+        const m = mats[i];
+        if (!m) continue;
+        for (let k = 0; k < TEXTURE_KEYS.length; k++) {
+          const tex = m[TEXTURE_KEYS[k]];
+          if (tex) {
+            try { renderer.initTexture(tex); } catch (_e) { /* 略過 */ }
+          }
+        }
+      }
+    });
+  }
+  const frames = Math.max(0, Number(warmOpts && warmOpts.frames) || 3);
+  for (let i = 0; i < frames; i++) {
+    try {
+      if (scene && camera && typeof renderer.render === 'function') renderer.render(scene, camera);
+    } catch (_e) { /* 略過 */ }
+    if (win) await waitForPaint(win, 1);
+  }
+}

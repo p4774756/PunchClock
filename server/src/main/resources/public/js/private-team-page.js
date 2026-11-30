@@ -41,6 +41,11 @@ import {
   saveSwimChoice,
   swimPickerHtml
 } from './private-team-2f-swim.js';
+import {
+  canPrefetchNow,
+  createTransitionController,
+  scheduleIdlePrefetch
+} from './private-team-transition.js';
 
 export { SECRETARY_OUTFIT_STORAGE_KEY, parseSecretaryOutfitId, readSecretaryOutfitFromStorage, writeSecretaryOutfitToStorage };
 
@@ -361,6 +366,13 @@ export function mountPrivateTeamPage(opts) {
     typeof pageHooks.openJournal === 'function' ? pageHooks.openJournal : null;
   const closeJournal =
     typeof pageHooks.closeJournal === 'function' ? pageHooks.closeJournal : null;
+
+  const transition = createTransitionController({
+    doc,
+    win,
+    host: stage.querySelector('[data-pt-transition]')
+  });
+  let cancelPrefetch = null;
 
   let canvas = stage.querySelector('[data-private-team-canvas]');
   if (!canvas) {
@@ -893,18 +905,19 @@ export function mountPrivateTeamPage(opts) {
   }
 
   function mountSceneWhenReady() {
-    if (sceneMounted) return;
+    if (sceneMounted) return Promise.resolve(scene);
     sceneMounted = true;
-    import('./private-team-scene.js')
+    return import('./private-team-scene.js')
       .then(({ mountPrivateTeamScene }) => {
-        if (!canvas.parentElement) return;
+        if (!canvas.parentElement) return null;
         scene.destroy();
         scene = mountPrivateTeamScene(canvas, {
           win,
           doc,
           onActivate: onSceneActivate,
           onDiveChange: paintDiveBtn,
-          onFloorChange: paintFloorBtn
+          onFloorChange: paintFloorBtn,
+          transition
         });
         canvas.__privateTeamScene = scene;
         scene.setSecretaryOutfit(secretaryOutfitId);
@@ -912,18 +925,38 @@ export function mountPrivateTeamPage(opts) {
         if (typeof scene.setOkiDirect === 'function') scene.setOkiDirect(okiDirectView);
         refreshCanvasA11y();
         syncSceneOverlay();
+        return scene;
       })
-      .catch(() => {
+      .catch((err) => {
         sceneMounted = false;
+        throw err;
       });
   }
 
+  function scheduleIdleAssetPrefetch() {
+    if (cancelPrefetch) return;
+    cancelPrefetch = scheduleIdlePrefetch(win, () => {
+      if (!canPrefetchNow(win)) return;
+      return import('./private-team-2f-girl.js')
+        .then((m) => (typeof m.prefetchMeridianAssets === 'function' ? m.prefetchMeridianAssets(win) : null))
+        .catch(() => null);
+    });
+  }
+
   function scheduleMountScene() {
-    const run = () => mountSceneWhenReady();
+    const run = () => {
+      const work = transition.cover('boot', async () => {
+        const mounted = await mountSceneWhenReady();
+        if (mounted && typeof mounted.warmUp === 'function') await mounted.warmUp();
+      });
+      Promise.resolve(work).then(scheduleIdleAssetPrefetch).catch(() => {
+        scheduleIdleAssetPrefetch();
+      });
+    };
     if (typeof win.requestAnimationFrame === 'function') {
       win.requestAnimationFrame(() => {
         if (typeof win.requestIdleCallback === 'function') {
-          win.requestIdleCallback(run, { timeout: 2500 });
+          win.requestIdleCallback(run, { timeout: 400 });
         } else {
           win.setTimeout(run, 0);
         }
@@ -1492,6 +1525,7 @@ export function mountPrivateTeamPage(opts) {
       applyScenePower();
     },
     destroy() {
+      if (typeof cancelPrefetch === 'function') cancelPrefetch();
       if (unbindPageViewport) {
         unbindPageViewport();
         unbindPageViewport = null;
