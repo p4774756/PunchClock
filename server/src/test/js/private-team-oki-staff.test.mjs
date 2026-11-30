@@ -178,7 +178,28 @@ test('場景：休息中留下畫卷與「特助休息中」，上工才現身�
   assert.match(src, /const okiStaff = buildOkiStaff\(root\)/);
   assert.match(src, /setOkiSummoned\(on\)/);
   assert.match(src, /summoned: active \? false/);
-  assert.match(src, /okiStaff\.tick\(camera\.position, elapsed, sceneState\.reducedMotion\)/);
+  assert.match(src, /okiStaff\.tick\(camera\.position, elapsed, sceneState\.reducedMotion, labelFloor\)/);
+});
+
+test('一樓對話泡泡與休息標籤在二樓或超時空要隱藏，避免穿出樓板（#1101）', () => {
+  const scene = readFileSync(join(publicRoot, 'js/private-team-scene-oki-staff.js'), 'utf8');
+  assert.match(scene, /okiStaffLabelFlags/);
+  assert.match(scene, /setLabelFloor/);
+  // 一樓仍關掉 depthTest，避免回歸 OKI-1071 被牆和電視擋住。
+  assert.match(scene, /depthTest: false/);
+  const tick = readFileSync(join(publicRoot, 'js/private-team-scene-build-tick.js'), 'utf8');
+  assert.match(tick, /effectiveOfficeFloor/);
+  assert.match(tick, /floorBoundLabelVisible\(1, labelFloor\)/);
+  const page = readFileSync(join(publicRoot, 'js/private-team-page.js'), 'utf8');
+  assert.match(page, /scene\.setPipelineOpen\(true\)/);
+  assert.match(page, /scene\.setPipelineOpen\(false\)/);
+  const main = readFileSync(join(publicRoot, 'js/private-team-scene.js'), 'utf8');
+  assert.match(main, /setPipelineOpen\(on\)/);
+  const helper = readFileSync(join(publicRoot, 'js/private-team-scene-floor-labels.js'), 'utf8');
+  assert.match(helper, /floorBoundLabelVisible/);
+  // 泡泡繪製仍走 #1073 的套用流程，尺寸變了會重建貼圖。
+  const room = readFileSync(join(publicRoot, 'js/private-team-scene-room.js'), 'utf8');
+  assert.match(room, /applySpeechBubbleLayout/);
 });
 
 test('HUD：Oki 小卡常駐，休息時變灰，點得開自己的工作狀態', () => {

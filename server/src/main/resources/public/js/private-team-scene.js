@@ -182,6 +182,7 @@ import {
   secretaryAtLoungePose,
   secretarySofaPlacementForOutfit
 } from './private-team-scene-lounge.js';
+import { effectiveOfficeFloor } from './private-team-scene-floor-labels.js';
 
 import { addPrivateTeamGalleryLighting } from './private-team-scene-gallery-lighting.js';
 import { createOfficeMusic, OFFICE_MUSIC_URL } from './private-team-scene-music.js';
@@ -775,6 +776,7 @@ export function mountPrivateTeamScene(canvas, opts) {
   bubble.renderOrder = 3;
   bubble.name = 'secretaryBubble';
   bubble.userData.pickRole = 'secretary';
+  bubble.userData.wanted = true;
   root.add(bubble);
 
   const okiStaff = buildOkiStaff(root);
@@ -1201,8 +1203,22 @@ export function mountPrivateTeamScene(canvas, opts) {
     /** OKI-236：1＝一樓辦公室，2＝二樓經絡模特。 */
     setFloor(next) {
       const floor = sceneState.floor2 ? sceneState.floor2.setFloor(next) : 1;
+      const labelFloor = effectiveOfficeFloor(sceneState);
+      if (okiStaff && typeof okiStaff.setLabelFloor === 'function') okiStaff.setLabelFloor(labelFloor);
+      if (typeof sceneState.setSecretaryBubbleWanted === 'function') {
+        sceneState.setSecretaryBubbleWanted(bubble.userData.wanted !== false);
+      }
       markSceneDirty();
       return floor;
+    },
+    setPipelineOpen(on) {
+      sceneState.pipelineOpen = !!on;
+      const floor = effectiveOfficeFloor(sceneState);
+      if (okiStaff && typeof okiStaff.setLabelFloor === 'function') okiStaff.setLabelFloor(floor);
+      if (typeof sceneState.setSecretaryBubbleWanted === 'function') {
+        sceneState.setSecretaryBubbleWanted(bubble.userData.wanted !== false);
+      }
+      markSceneDirty();
     },
     getFloor() {
       return sceneState.floor2 ? sceneState.floor2.getFloor() : 1;

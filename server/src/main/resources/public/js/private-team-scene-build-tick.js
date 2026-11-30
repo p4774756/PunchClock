@@ -1,4 +1,5 @@
 import { SECRETARY_IDLE_ROTATE_MS, SECRETARY_TYPING_FRAME_MS, SECRETARY_SPRITE_HEIGHT, secretaryCelebrateStateAt, secretaryCelebrateJumpOffsetAt, shouldTriggerIdleStandbyDance, pickNextStandbyIdleUrl, isSecretaryStandbyIdleUrl, isStandbyTigerStatus, secretaryBubbleAnchorFromHead } from './private-team-scene-secretary.js';
+import { effectiveOfficeFloor, floorBoundLabelVisible } from './private-team-scene-floor-labels.js';
 import { privateTeamYawMomentumTick, privateTeamPitchMomentumTick, PRIVATE_TEAM_WINDOW_OVERLAY_FPS, privateTeamSceneIdlePhase, privateTeamSceneShouldRender, privateTeamWindowOverlayDue } from './private-team-scene-controls.js';
 import { privateTeamCandleFlickerMultiplier, privateTeamWindowPeriodFromTaipeiDate, stepSkylineFlickerLights, PRIVATE_TEAM_WINDOW_CLOUD_DRIFT_U_PER_SEC, PRIVATE_TEAM_WINDOW_TRAFFIC_DRIFT_U_PER_SEC, privateTeamWindowRiverShimmerMul, privateTeamWindowAmbientMotionEnabled, privateTeamWindowTowerBeaconOpacity, privateTeamWindowAirplaneBeaconOpacity } from './private-team-scene-window.js';
 import { tickVinylSpin, secretarySofaPlacementForOutfit } from './private-team-scene-lounge.js';
@@ -422,7 +423,12 @@ export function buildTick(ctx) {
     );
 
     tickJournalBoard(journalBoard, elapsed, sceneState.reducedMotion, now);
-    if (okiStaff) okiStaff.tick(camera.position, elapsed, sceneState.reducedMotion);
+    const labelFloor = effectiveOfficeFloor(sceneState);
+    if (okiStaff) okiStaff.tick(camera.position, elapsed, sceneState.reducedMotion, labelFloor);
+    if (bubble) {
+      const wanted = bubble.userData.wanted !== false;
+      bubble.visible = wanted && floorBoundLabelVisible(1, labelFloor);
+    }
 
     if (sceneState.officePortal && typeof sceneState.officePortal.tick === 'function') {
       sceneState.officePortal.tick(now, sceneState.reducedMotion);

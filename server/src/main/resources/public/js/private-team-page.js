@@ -1327,6 +1327,7 @@ export function mountPrivateTeamPage(opts) {
   function openPipelineRoom() {
     if (pipelineOpen) return Promise.resolve(pipelineRoom);
     pipelineOpen = true;
+    if (scene && typeof scene.setPipelineOpen === 'function') scene.setPipelineOpen(true);
     const token = ++pipelineToken;
     closeFirstFloorOverlays();
     dismissSecondFloorOverlays();
@@ -1363,6 +1364,7 @@ export function mountPrivateTeamPage(opts) {
   function finishClosePipelineRoom() {
     if (!pipelineOpen && !pipelineRoom) return;
     pipelineOpen = false;
+    if (scene && typeof scene.setPipelineOpen === 'function') scene.setPipelineOpen(false);
     pipelineToken++;
     if (pipelineRoom) {
       pipelineRoom.destroy();
