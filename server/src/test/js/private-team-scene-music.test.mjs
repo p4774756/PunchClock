@@ -125,7 +125,12 @@ test('唱片機重做：木座、防塵蓋、電源燈、♪ 提示，氣泡不�
   assert.match(src, /name = 'vinylPowerLed'/);
   assert.match(src, /name = 'vinylNoteHint'/);
   assert.match(src, /userData\.noteSprite/);
-  assert.match(src, /if \(vinylHit && fallback === 'secretary'\) return 'vinyl'/);
+  assert.match(src, /preferOfficePickRole/);
+  const pickRole = readFileSync(
+    new URL('../../main/resources/public/js/private-team-scene-pick-role.js', import.meta.url),
+    'utf8'
+  );
+  assert.match(pickRole, /if \(hasVinyl && fallback === 'secretary'\) return 'vinyl'/);
 });
 
 test('tickVinylSpin：電源燈與 ♪ 提示依播放狀態切換', () => {

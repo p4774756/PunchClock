@@ -29,7 +29,9 @@ test('一樓後左角有可點的海報捲筒，點了呼叫 cycleLeftPoster', (
   assert.match(sceneJs, /clickables\.push\(posterTubeGroup\)/);
   assert.match(inputJs, /if \(target === 'posterTube'\)/);
   assert.match(inputJs, /cycleLeftPoster\(\)/);
-  assert.match(inputJs, /canvas\.title = tube \? hint : ''/);
+  assert.match(inputJs, /if \(tube\) canvas\.title = tubeHint;/);
+  assert.match(inputJs, /hover === 'okiStaff' && okiHint/);
+  assert.match(inputJs, /hover === 'journal'[\s\S]{0,80}canvas\.title = '留言板'/);
   assert.match(inputJs, /'換海報'/);
   assert.match(inputJs, /applyPosterTubeHover/);
   assert.doesNotMatch(inputJs, /from '\.\/private-team-scene-build-poster-tube\.js'/);
