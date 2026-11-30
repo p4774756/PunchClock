@@ -24,15 +24,23 @@ public final class AppIconImages {
 
     /** @param dockIconSwimsuit {@code true} 使用泳裝角色 Dock 圖示 */
     public static List<Image> loadAll(boolean dockIconSwimsuit) {
+        return loadAll(dockIconSwimsuit, useMacDockTemplate());
+    }
+
+    /**
+     * @param dockIconSwimsuit {@code true} 使用泳裝角色 Dock 圖示
+     * @param macDockTemplate {@code true} 使用已依 macOS Big Sur 格線留邊的泳裝圖示
+     */
+    public static List<Image> loadAll(boolean dockIconSwimsuit, boolean macDockTemplate) {
         List<Image> images = new ArrayList<>();
         for (int size : SIZES) {
-            Image img = loadSized(size, dockIconSwimsuit);
+            Image img = loadSized(size, dockIconSwimsuit, macDockTemplate);
             if (img != null) {
                 images.add(img);
             }
         }
         if (images.isEmpty()) {
-            Image fallback = loadResource(dockIconSwimsuit ? "/dock-icon-b.png" : "/app-icon.png");
+            Image fallback = loadResource(fallbackPath(dockIconSwimsuit, macDockTemplate));
             if (fallback != null) {
                 images.add(fallback);
             }
@@ -45,15 +53,40 @@ public final class AppIconImages {
     }
 
     public static Image primary(boolean dockIconSwimsuit) {
-        List<Image> all = loadAll(dockIconSwimsuit);
+        return primary(dockIconSwimsuit, useMacDockTemplate());
+    }
+
+    public static Image primary(boolean dockIconSwimsuit, boolean macDockTemplate) {
+        List<Image> all = loadAll(dockIconSwimsuit, macDockTemplate);
         if (all.isEmpty()) {
             return null;
         }
         return all.get(all.size() - 1);
     }
 
-    private static Image loadSized(int size, boolean dockIconSwimsuit) {
+    static boolean useMacDockTemplate() {
+        return System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("mac");
+    }
+
+    private static String fallbackPath(boolean dockIconSwimsuit, boolean macDockTemplate) {
         if (dockIconSwimsuit) {
+            return macDockTemplate ? "/dock-icon-b-mac.png" : "/dock-icon-b.png";
+        }
+        return "/app-icon.png";
+    }
+
+    private static Image loadSized(int size, boolean dockIconSwimsuit, boolean macDockTemplate) {
+        if (dockIconSwimsuit) {
+            if (macDockTemplate) {
+                Image macSized = loadResource("/icons/dock-icon-b-mac-" + size + ".png");
+                if (macSized != null) {
+                    return macSized;
+                }
+                BufferedImage macMaster = readBuffered("/dock-icon-b-mac.png");
+                if (macMaster != null) {
+                    return scaleNearest(macMaster, size);
+                }
+            }
             Image sized = loadResource("/icons/dock-icon-b-" + size + ".png");
             if (sized != null) {
                 return sized;
