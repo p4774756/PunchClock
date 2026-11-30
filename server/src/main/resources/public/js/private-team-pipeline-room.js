@@ -10,6 +10,7 @@ import {
   PIPELINE_CHAINS,
   PIPELINE_GATES,
   PIPELINE_OKI,
+  pipelinePadGates,
   pipelinePadStatusText,
   pipelineQueuePreview,
   pipelineSummaryText
@@ -947,7 +948,9 @@ export async function mountPipelineRoom(opts) {
     for (const line of items) srList.appendChild(el(doc, 'li', null, line));
     for (const gate of gates) gate.busy = 0;
     for (const p of list) {
-      if (p && p.active && p.gate >= 0 && gates[p.gate]) gates[p.gate].busy += 1;
+      for (const g of pipelinePadGates(p)) {
+        if (gates[g]) gates[g].busy += 1;
+      }
     }
   }
 
