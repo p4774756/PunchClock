@@ -17,7 +17,9 @@ const {
   GUEST_MONITOR_HINT_PULSE_CLASS,
   syncPrivateTeamPageViewport,
   bindPrivateTeamPageViewport,
-  PRIVATE_TEAM_FLOORS
+  PRIVATE_TEAM_FLOORS,
+  isDownloadHudVisibleForFloor,
+  syncDownloadHudVisibility
 } = await loadPublicModule('private-team-page.js');
 
 test('私人女秘書 HUD 標記與身分文案', () => {
@@ -290,6 +292,46 @@ test('樓層選單有超時空管線室、二樓、一樓', () => {
   assert.equal(PRIVATE_TEAM_FLOORS[0].label, '超時空');
   assert.ok(!PRIVATE_TEAM_FLOORS.some((f) => f.label === '三樓'), '不再叫三樓');
   assert.equal(PRIVATE_TEAM_FLOORS[0].name, '管線室');
+});
+
+test('右上下載鈕只在一樓顯示，二樓與超時空隱藏', () => {
+  assert.equal(isDownloadHudVisibleForFloor(1), true);
+  assert.equal(isDownloadHudVisibleForFloor(2), false);
+  assert.equal(isDownloadHudVisibleForFloor(3), false);
+  assert.equal(isDownloadHudVisibleForFloor('1'), true);
+  assert.equal(isDownloadHudVisibleForFloor('2'), false);
+  assert.equal(isDownloadHudVisibleForFloor(undefined), false);
+
+  const btn = {
+    hidden: false,
+    attrs: {},
+    setAttribute(k, v) {
+      this.attrs[k] = v;
+    },
+    removeAttribute(k) {
+      delete this.attrs[k];
+    }
+  };
+  assert.equal(syncDownloadHudVisibility(null, 1), false);
+  assert.equal(syncDownloadHudVisibility(btn, 1), true);
+  assert.equal(btn.hidden, false);
+  assert.equal(btn.attrs['aria-hidden'], undefined);
+  assert.equal(syncDownloadHudVisibility(btn, 2), false);
+  assert.equal(btn.hidden, true);
+  assert.equal(btn.attrs['aria-hidden'], 'true');
+  assert.equal(syncDownloadHudVisibility(btn, 3), false);
+  assert.equal(btn.hidden, true);
+  assert.equal(syncDownloadHudVisibility(btn, 1), true);
+  assert.equal(btn.hidden, false);
+  assert.equal(btn.attrs['aria-hidden'], undefined);
+
+  const js = readFileSync(join(publicRoot, 'js/private-team-page.js'), 'utf8');
+  const css = readFileSync(join(publicRoot, 'css/private-team.css'), 'utf8');
+  assert.match(js, /syncDownloadHudVisibility\(downloadBtn, cur\)/);
+  assert.match(js, /if \(!showDl && closeDownload\) closeDownload\(\)/);
+  assert.match(js, /paintFloorBtn\(typeof scene\.getFloor === 'function' \? scene\.getFloor\(\) : currentFloor\(\)\)/);
+  assert.match(css, /button\.pt-hud-sq\[hidden\] \{\s*display: none;/);
+  assert.match(css, /\.pt-hud-actions \{[\s\S]*justify-content: flex-end;/);
 });
 
 test('右上角樓層鈕選超時空進管線室，延遲載入管線室模組', () => {
