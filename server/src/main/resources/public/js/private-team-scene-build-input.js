@@ -3,6 +3,7 @@ import { privateTeamPinchZoomFactor, privateTeamDragExceedsThreshold, privateTea
 import { privateTeamWindowCyclePreviewMode } from './private-team-scene-window.js';
 import { nextLeftPosterIndex, formatLeftPosterIndexForStorage, PRIVATE_TEAM_LEFT_POSTER_IDX_KEY } from './private-team-scene-room.js';
 import { preferOfficePickRole, pickRoleForFloor } from './private-team-scene-pick-role.js';
+import { isOfficePortalRole, PORTAL_HINT_GO } from './private-team-scene-portal.js';
 
 /** 由 private-team-scene.js 拆出（OKI-232）：不改行為，只搬位置。 */
 export function buildPointerInput(ctx) {
@@ -183,6 +184,8 @@ export function buildPointerInput(ctx) {
     else if (role === 'secretary') obj = bubble;
     else if (role === 'vinyl') obj = vinylTurntable;
     else if (role === 'posterTube') obj = posterTubeGroup;
+    else if (role === 'pipeline-portal') obj = sceneState.officePortal && sceneState.officePortal.group;
+    else if (role === '2f:pipeline-portal') obj = sceneState.floor2 && sceneState.floor2.portal && sceneState.floor2.portal.group;
     if (!obj) return null;
     camera.updateMatrixWorld(true);
     obj.updateWorldMatrix(true, false);
@@ -212,6 +215,10 @@ export function buildPointerInput(ctx) {
 
   function activatePickRole(target) {
     if (!target) return;
+    if (isOfficePortalRole(target)) {
+      if (onActivate) onActivate('pipeline-portal');
+      return;
+    }
     // OKI-236：二樓（樓梯、穴位、經絡模特）交給 floor2 處理。
     if (typeof target === 'string' && target.startsWith('2f:')) {
       if (sceneState.floor2) sceneState.floor2.activate(target);
@@ -360,6 +367,7 @@ export function buildPointerInput(ctx) {
       else if (hover === '2f:bamboo-shelf') canvas.title = '竹簡';
       else if (hover === '2f:ziwu-clock') canvas.title = '子午流注（後世整理，非內經原文），點選當令經絡';
       else if (hover === '2f:stairs') canvas.title = currentPickFloor() === 2 ? '下樓' : '上樓';
+      else if (isOfficePortalRole(hover)) canvas.title = PORTAL_HINT_GO;
       else canvas.title = '';
     }
     if (hand && !mon) {

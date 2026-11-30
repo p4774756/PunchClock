@@ -795,6 +795,12 @@ export function mountPrivateTeamPage(opts) {
       if (openJournal) openJournal();
       return;
     }
+    if (target === 'pipeline-portal') {
+      closeStatusCard();
+      closeAuthMenu();
+      goFloor(3);
+      return;
+    }
     if (target === 'leftPoster') {
       closeStatusCard();
       closeAuthMenu();
@@ -1186,11 +1192,17 @@ export function mountPrivateTeamPage(opts) {
       openPipelineRoom();
       return;
     }
-    if (pipelineOpen) closePipelineRoom();
-    if (typeof scene.setFloor !== 'function') return;
-    const cur = typeof scene.getFloor === 'function' ? scene.getFloor() : 1;
-    paintFloorBtn(cur === n ? cur : scene.setFloor(n));
-    if (n === 2) restoreSecondFloorOverlaysIfNeeded();
+    const finishOfficeFloor = () => {
+      if (typeof scene.setFloor !== 'function') return;
+      const cur = typeof scene.getFloor === 'function' ? scene.getFloor() : 1;
+      paintFloorBtn(cur === n ? cur : scene.setFloor(n));
+      if (n === 2) restoreSecondFloorOverlaysIfNeeded();
+    };
+    if (pipelineOpen) {
+      Promise.resolve(closePipelineRoom({ transition: true })).then(finishOfficeFloor);
+      return;
+    }
+    finishOfficeFloor();
   }
   if (floorBtn) {
     const stopFloorDrag = (ev) => {
@@ -1277,7 +1289,7 @@ export function mountPrivateTeamPage(opts) {
         before: hud,
         win,
         doc,
-        onExit: closePipelineRoom
+        onExit: () => closePipelineRoom({ transition: true })
       });
       if (token !== pipelineToken || !pipelineOpen) {
         room.destroy();
@@ -1290,13 +1302,13 @@ export function mountPrivateTeamPage(opts) {
       await room.warmUp();
       return room;
     };
-    return transition.cover('pipeline', build).catch((e) => {
+    return transition.cover('pipeline', build, { always: true }).catch((e) => {
       if (typeof console !== 'undefined') console.warn('[3F] 管線室載入失敗', e);
       if (token === pipelineToken) closePipelineRoom();
       return null;
     });
   }
-  function closePipelineRoom() {
+  function finishClosePipelineRoom() {
     if (!pipelineOpen && !pipelineRoom) return;
     pipelineOpen = false;
     pipelineToken++;
@@ -1312,6 +1324,17 @@ export function mountPrivateTeamPage(opts) {
     if (canvas && typeof canvas.focus === 'function') {
       try { canvas.focus({ preventScroll: true }); } catch (_e) { /* 略過 */ }
     }
+  }
+  function closePipelineRoom(opts) {
+    const withTransition = !!(opts && opts.transition);
+    if (!withTransition) {
+      finishClosePipelineRoom();
+      return;
+    }
+    if (!pipelineOpen && !pipelineRoom) return Promise.resolve();
+    return transition.cover('pipelineExit', async () => {
+      finishClosePipelineRoom();
+    }, { always: true });
   }
   const diveBtn = hud.querySelector('[data-pt-dive-btn]');
   const swimPad = hud.querySelector('[data-pt-swim-pad]');

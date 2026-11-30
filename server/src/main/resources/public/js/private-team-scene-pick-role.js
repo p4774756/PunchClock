@@ -29,8 +29,8 @@ export function preferOfficePickRole(roles) {
   return fallback || null;
 }
 
-/** 二樓道具（時鐘、書架、樓梯）。點這些時不要被模特身體的泛用命中搶走。 */
-export const FLOOR2_PROP_ROLES = ['2f:bamboo-shelf', '2f:ziwu-clock', '2f:stairs'];
+/** 二樓道具（時鐘、書架、樓梯、超時空傳送門）。點這些時不要被模特身體的泛用命中搶走。 */
+export const FLOOR2_PROP_ROLES = ['2f:bamboo-shelf', '2f:ziwu-clock', '2f:stairs', '2f:pipeline-portal'];
 
 export function isFloor2PropRole(role) {
   return FLOOR2_PROP_ROLES.indexOf(role) >= 0;
