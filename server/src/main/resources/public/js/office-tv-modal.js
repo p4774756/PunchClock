@@ -6,8 +6,7 @@ import {
   officeTvClipAt,
   officeTvEmbedUrl,
   officeTvIndexAfter,
-  officeTvThumbUrl,
-  officeTvWatchUrl
+  officeTvThumbUrl
 } from './office-tv-clips.js';
 
 export function wireOfficeTvModal(opts) {
@@ -37,7 +36,6 @@ export function wireOfficeTvModal(opts) {
   const prevBtn = board.querySelector('[data-tv-prev]');
   const nextBtn = board.querySelector('[data-tv-next]');
   const fullscreenBtn = board.querySelector('[data-tv-fullscreen]');
-  const watchLink = board.querySelector('[data-tv-watch]');
   const panel = board.querySelector('.pt-tv-panel') || board.querySelector('.roadmap-panel');
 
   let openState = false;
@@ -50,11 +48,6 @@ export function wireOfficeTvModal(opts) {
     if (titleEl) titleEl.textContent = clip ? clip.title : '';
     if (channelEl) channelEl.textContent = clip ? ('頻道：' + clip.channel) : '';
     if (countEl) countEl.textContent = (index + 1) + ' / ' + clips.length;
-    if (watchLink) {
-      const href = clip ? officeTvWatchUrl(clip.id) : '';
-      if (href) watchLink.setAttribute('href', href);
-      watchLink.textContent = clip ? ('在 YouTube 觀看：' + clip.channel) : '在 YouTube 官方頻道觀看';
-    }
     if (board) board.setAttribute('aria-label', clip ? ('辦公室電視：' + clip.title) : '辦公室電視');
   }
 

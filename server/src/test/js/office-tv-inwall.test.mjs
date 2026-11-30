@@ -7,7 +7,7 @@ import { loadPublicModule } from './load-public-module.mjs';
 
 const publicRoot = join(dirname(fileURLToPath(import.meta.url)), '../../main/resources/public');
 const { wireOfficeTvInWall } = await loadPublicModule('office-tv-inwall.js');
-const { OFFICE_TV_CLIPS, officeTvWatchUrl } = await loadPublicModule('office-tv-clips.js');
+const { OFFICE_TV_CLIPS } = await loadPublicModule('office-tv-clips.js');
 
 function el(tag, attrs) {
   const node = {
@@ -29,9 +29,14 @@ function el(tag, attrs) {
     setAttribute(k, v) {
       this.attrs.set(k, String(v));
       if (k === 'class') node.className = String(v);
+      if (k === 'hidden') node.hidden = true;
     },
     getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; },
     hasAttribute(k) { return this.attrs.has(k); },
+    removeAttribute(k) {
+      this.attrs.delete(k);
+      if (k === 'hidden') node.hidden = false;
+    },
     addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); },
     appendChild(child) {
       child.parent = this;
@@ -116,15 +121,25 @@ function makeDoc() {
   const prevBtn = addBar('button', 'data-tv-inwall-prev');
   const countEl = addBar('span', 'data-tv-inwall-count');
   const nextBtn = addBar('button', 'data-tv-inwall-next');
+  const playBtn = addBar('button', 'data-tv-inwall-play');
+  playBtn.setAttribute('aria-label', '播放');
+  playBtn.setAttribute('title', '播放');
+  const playIco = el('svg');
+  playIco.setAttribute('data-tv-inwall-ico-play', '');
+  const pauseIco = el('svg');
+  pauseIco.setAttribute('data-tv-inwall-ico-pause', '');
+  pauseIco.hidden = true;
+  pauseIco.setAttribute('hidden', '');
+  const playLbl = el('span');
+  playLbl.setAttribute('data-tv-inwall-play-lbl', '');
+  playLbl.textContent = '播放';
+  playBtn.appendChild(playIco);
+  playBtn.appendChild(pauseIco);
+  playBtn.appendChild(playLbl);
   const fullscreenBtn = addBar('button', 'data-tv-inwall-fullscreen');
   fullscreenBtn.setAttribute('aria-label', '全螢幕');
   fullscreenBtn.setAttribute('title', '全螢幕');
   fullscreenBtn.setAttribute('aria-pressed', 'false');
-  const expandBtn = addBar('button', 'data-tv-inwall-expand');
-  const watchLink = addBar('a', 'data-tv-inwall-watch');
-  const icon = el('svg');
-  icon._text = 'icon';
-  watchLink.appendChild(icon);
   const closeBtn = addBar('button', 'data-tv-inwall-close');
   root.appendChild(screen);
   root.appendChild(bar);
@@ -132,14 +147,23 @@ function makeDoc() {
   const listeners = {};
   const doc = {
     getElementById(id) { return id === 'officeTvInWall' ? root : null; },
-    createElement(tag) { return el(tag); },
+    createElement(tag) {
+      const n = el(tag);
+      if (String(tag).toLowerCase() === 'iframe') {
+        n.contentWindow = {
+          posts: [],
+          postMessage(msg, origin) { this.posts.push({ msg, origin }); }
+        };
+      }
+      return n;
+    },
     addEventListener(type, fn) { (listeners[type] ||= []).push(fn); },
     removeEventListener(type, fn) {
       listeners[type] = (listeners[type] || []).filter((f) => f !== fn);
     }
   };
   return {
-    doc, root, frame, bar, prevBtn, nextBtn, countEl, fullscreenBtn, expandBtn, watchLink, closeBtn, listeners
+    doc, root, frame, bar, prevBtn, nextBtn, countEl, playBtn, playIco, pauseIco, playLbl, fullscreenBtn, closeBtn, listeners
   };
 }
 
@@ -152,30 +176,36 @@ test('牆上控制列改成 HUD 圖示按鈕，不再用白底瀏覽器按鈕或
   );
   assert.match(bar, /data-tv-inwall-prev[^>]*aria-label="上一則"/);
   assert.match(bar, /data-tv-inwall-next[^>]*aria-label="下一則"/);
+  assert.match(bar, /data-tv-inwall-play[^>]*aria-label="播放"/);
   assert.match(bar, /data-tv-inwall-fullscreen[^>]*aria-label="全螢幕"/);
-  assert.match(bar, /data-tv-inwall-expand[^>]*aria-label="放大"/);
-  const fullSvg = bar.slice(bar.indexOf('data-tv-inwall-fullscreen'), bar.indexOf('data-tv-inwall-expand'));
-  const expandSvg = bar.slice(bar.indexOf('data-tv-inwall-expand'), bar.indexOf('data-tv-inwall-watch'));
+  assert.match(bar, /data-tv-inwall-ico-play/);
+  assert.match(bar, /data-tv-inwall-ico-pause/);
+  const playSvg = bar.slice(bar.indexOf('data-tv-inwall-play'), bar.indexOf('data-tv-inwall-fullscreen'));
+  const fullSvg = bar.slice(bar.indexOf('data-tv-inwall-fullscreen'), bar.indexOf('data-tv-inwall-close'));
+  const playPath = (playSvg.match(/data-tv-inwall-ico-play[\s\S]*?path fill="currentColor" d="([^"]+)"/) || [])[1];
+  const pausePath = (playSvg.match(/data-tv-inwall-ico-pause[\s\S]*?path fill="currentColor" d="([^"]+)"/) || [])[1];
   const fullPath = (fullSvg.match(/path fill="currentColor" d="([^"]+)"/) || [])[1];
-  const expandPath = (expandSvg.match(/path fill="currentColor" d="([^"]+)"/) || [])[1];
-  assert.ok(fullPath && expandPath);
-  assert.notEqual(fullPath, expandPath);
+  assert.ok(playPath && pausePath && fullPath);
+  assert.notEqual(playPath, pausePath);
   assert.match(fullSvg, /title="全螢幕（空中投影）"/);
-  assert.match(expandSvg, /title="放大（浮窗）"/);
   assert.match(bar, /data-tv-inwall-close[^>]*aria-label="關閉"/);
-  assert.match(bar, /data-tv-inwall-watch[^>]*aria-label="在 YouTube 觀看"/);
+  assert.doesNotMatch(bar, /data-tv-inwall-expand/);
+  assert.doesNotMatch(bar, /data-tv-inwall-watch/);
   assert.doesNotMatch(bar, /btn btn-ghost/);
   assert.doesNotMatch(bar, />在 YouTube 觀看</);
+  assert.doesNotMatch(html, /data-tv-watch/);
   assert.match(css, /\.pt-tv-inwall-bar\s*\{[^}]*rgba\(16, 37, 72/);
   assert.match(css, /\.pt-tv-inwall-bar\s*\{[^}]*#c9a64a/);
   assert.doesNotMatch(css, /\.pt-tv-inwall-bar\s*\{[^}]*rgba\(248, 251, 255, 0\.94\)/);
   assert.doesNotMatch(css, /\.pt-tv-inwall-bar \.btn/);
-  assert.doesNotMatch(css, /a\.pt-tv-inwall-watch\s*\{[^}]*#2a5aa8/);
+  assert.doesNotMatch(css, /a\.pt-tv-inwall-watch/);
+  assert.doesNotMatch(css, /\.pt-tv-watch\s*\{/);
   assert.match(css, /button\.pt-tv-inwall-btn,\s*a\.pt-tv-inwall-btn\s*\{[^}]*min-height:\s*40px/);
+  assert.match(css, /\.pt-tv-inwall-ico-svg\[hidden\]\s*\{[^}]*display:\s*none/);
 });
 
-test('paintMeta 會更新計數與 YouTube 連結，但不會清掉圖示', () => {
-  const { doc, watchLink, countEl } = makeDoc();
+test('paintMeta 會更新計數，播放按鈕預設為播放', () => {
+  const { doc, countEl, playBtn, playIco, pauseIco, playLbl, frame } = makeDoc();
   const wall = wireOfficeTvInWall({
     doc,
     win: { innerWidth: 1280, innerHeight: 800, addEventListener() {}, removeEventListener() {} },
@@ -183,22 +213,21 @@ test('paintMeta 會更新計數與 YouTube 連結，但不會清掉圖示', () =
   });
   wall.open();
   assert.equal(countEl.textContent, '1 / ' + OFFICE_TV_CLIPS.length);
-  assert.equal(watchLink.getAttribute('href'), officeTvWatchUrl(OFFICE_TV_CLIPS[0].id));
-  assert.equal(watchLink.getAttribute('aria-label'), '在 YouTube 觀看');
-  assert.equal(watchLink.getAttribute('title'), '在 YouTube 觀看');
-  assert.equal(watchLink.children.length, 1);
+  assert.equal(playBtn.getAttribute('aria-label'), '播放');
+  assert.equal(playLbl.textContent, '播放');
+  assert.equal(playIco.hidden, false);
+  assert.equal(pauseIco.hidden, true);
+  assert.match(frame.children[0].getAttribute('src'), /enablejsapi=1/);
   wall.destroy();
 });
 
-test('上一則／下一則／放大／關閉行為不變', () => {
-  const { doc, prevBtn, nextBtn, expandBtn, closeBtn, countEl, frame } = makeDoc();
-  let expandIdx = null;
+test('上一則／下一則／關閉行為不變', () => {
+  const { doc, prevBtn, nextBtn, closeBtn, countEl, frame } = makeDoc();
   let openState = null;
   const wall = wireOfficeTvInWall({
     doc,
     win: { innerWidth: 1280, innerHeight: 800, addEventListener() {}, removeEventListener() {} },
     clips: OFFICE_TV_CLIPS,
-    onExpand(i) { expandIdx = i; },
     onOpenChange(open) { openState = open; }
   });
   wall.open();
@@ -209,12 +238,47 @@ test('上一則／下一則／放大／關閉行為不變', () => {
   assert.equal(countEl.textContent, '2 / ' + OFFICE_TV_CLIPS.length);
   prevBtn.listeners.click[0]({ preventDefault() {}, stopPropagation() {} });
   assert.equal(wall.getIndex(), 0);
-  expandBtn.listeners.click[0]({ preventDefault() {}, stopPropagation() {} });
-  assert.equal(expandIdx, 0);
   closeBtn.listeners.click[0]({ preventDefault() {}, stopPropagation() {} });
   assert.equal(wall.isOpen(), false);
   assert.equal(openState, false);
   assert.equal(frame.children.length, 0);
+  wall.destroy();
+});
+
+test('播放／暫停會對 iframe 送指令，也會跟著播放狀態改圖示', () => {
+  const { doc, playBtn, playIco, pauseIco, playLbl, frame, listeners } = makeDoc();
+  const win = {
+    innerWidth: 1280,
+    innerHeight: 800,
+    addEventListener(type, fn) { (listeners[type] ||= []).push(fn); },
+    removeEventListener(type, fn) {
+      listeners[type] = (listeners[type] || []).filter((f) => f !== fn);
+    }
+  };
+  const wall = wireOfficeTvInWall({ doc, win, clips: OFFICE_TV_CLIPS });
+  wall.open({ autoplay: true });
+  const iframe = frame.children[0];
+  assert.ok(iframe);
+  assert.match(iframe.getAttribute('src'), /autoplay=1/);
+  assert.equal(playBtn.getAttribute('aria-label'), '暫停');
+  assert.equal(playLbl.textContent, '暫停');
+  assert.equal(playIco.hidden, true);
+  assert.equal(pauseIco.hidden, false);
+  playBtn.listeners.click[0]({ preventDefault() {}, stopPropagation() {} });
+  assert.equal(playBtn.getAttribute('aria-label'), '播放');
+  const posts = iframe.contentWindow.posts;
+  assert.ok(posts.some((p) => String(p.msg).includes('pauseVideo')));
+  // 模擬使用者在影片裡按播放
+  for (const fn of listeners.message || []) {
+    fn({
+      origin: 'https://www.youtube-nocookie.com',
+      source: iframe.contentWindow,
+      data: JSON.stringify({ event: 'onStateChange', info: 1 })
+    });
+  }
+  assert.equal(playBtn.getAttribute('aria-label'), '暫停');
+  assert.equal(playLbl.textContent, '暫停');
+  assert.equal(pauseIco.hidden, false);
   wall.destroy();
 });
 

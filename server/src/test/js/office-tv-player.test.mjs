@@ -153,8 +153,20 @@ function makeDoc() {
   addBar('span', 'data-tv-inwall-count');
   const closeBtn = addBar('button', 'data-tv-inwall-close');
   const nextBtn = addBar('button', 'data-tv-inwall-next');
+  const playBtn = addBar('button', 'data-tv-inwall-play');
+  playBtn.setAttribute('aria-label', '播放');
+  const playIco = el('svg');
+  playIco.setAttribute('data-tv-inwall-ico-play', '');
+  const pauseIco = el('svg');
+  pauseIco.setAttribute('data-tv-inwall-ico-pause', '');
+  pauseIco.hidden = true;
+  const playLbl = el('span');
+  playLbl.setAttribute('data-tv-inwall-play-lbl', '');
+  playLbl.textContent = '播放';
+  playBtn.appendChild(playIco);
+  playBtn.appendChild(pauseIco);
+  playBtn.appendChild(playLbl);
   const fullscreenBtn = addBar('button', 'data-tv-inwall-fullscreen');
-  const expandBtn = addBar('button', 'data-tv-inwall-expand');
   inwall.appendChild(screen);
   inwall.appendChild(bar);
 
@@ -171,7 +183,7 @@ function makeDoc() {
     },
     _listeners: listeners
   };
-  return { doc, board, frameHost, inwall, inFrame, closeBtn, nextBtn, expandBtn, fullscreenBtn, modalFullscreenBtn, listeners };
+  return { doc, board, frameHost, inwall, inFrame, closeBtn, nextBtn, playBtn, fullscreenBtn, modalFullscreenBtn, listeners };
 }
 
 function makeWin(innerWidth, innerHeight) {
@@ -232,23 +244,6 @@ test('手機上天視太窄時改開浮窗', () => {
   assert.equal(inFrame.children.length, 0);
   assert.equal(frameHost.children.length, 1);
   assert.match(frameHost.children[0].getAttribute('src'), /autoplay=1/);
-  player.destroy();
-});
-
-test('牆上播放器的放大會改開浮窗並卸掉牆上 iframe', () => {
-  const { doc, frameHost, inFrame, expandBtn } = makeDoc();
-  const player = wireOfficeTvPlayer({
-    doc,
-    win: makeWin(1280),
-    clips: OFFICE_TV_CLIPS,
-    getScene: () => ({ projectLeftPosterQuad: desktopQuad })
-  });
-  player.openFromPoster();
-  expandBtn.listeners.click[0]({ preventDefault() {}, stopPropagation() {} });
-  assert.equal(player.isInWall(), false);
-  assert.equal(player.isModalOpen(), true);
-  assert.equal(inFrame.children.length, 0);
-  assert.equal(frameHost.children.length, 1);
   player.destroy();
 });
 
