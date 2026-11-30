@@ -3923,11 +3923,11 @@ a.pt-tv-inwall-btn:active {
   font-size: 12px;
   color: #cfe3ff;
 }
-[data-private-team-stage].pt-pipe-open button.pt-hud-floor {
-  border-color: #0d3b2a;
-  outline-color: rgba(61, 255, 154, 0.85);
-  background: #12382c;
-  box-shadow: 0 0 12px rgba(61, 255, 154, 0.55);
+[data-private-team-stage].pt-pipe-open .pt-floor-wrap {
+  display: none !important;
+}
+.pt-floor-wrap[hidden] {
+  display: none;
 }
 @media (max-width: 520px) {
   .pt-pipe-tag {

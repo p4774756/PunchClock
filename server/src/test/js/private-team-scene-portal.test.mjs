@@ -76,11 +76,17 @@ test('超時空回程門避開四聖獸與 Oki 浮台（橫式與直式）', asy
   const port = pipelineReturnPortalPlacement(true);
   assert.deepEqual(land, PIPELINE_RETURN_PORTAL);
   assert.deepEqual(port, PIPELINE_RETURN_PORTAL_PORTRAIT);
-  const gap = (a, b, padR, portalR) => Math.hypot(a.x - b.x, a.z - b.z) - padR - portalR;
-  assert.ok(gap(land, landOki, landOki.r, 0.38) > 0.4, '橫式離 Oki 浮台要有距離');
-  assert.ok(gap(land, landXuan, landXuan.r, 0.38) > 0.4, '橫式離玄武浮台要有距離');
-  assert.ok(gap(port, portOki, (portOki.r || 0.52) * (portOki.s || 1), 0.38 * (port.s || 1)) > 0.25, '直式離 Oki 浮台要有距離');
-  assert.ok(gap(port, portXuan, (portXuan.r || 0.66) * (portXuan.s || 1), 0.38 * (port.s || 1)) > 0.25, '直式離玄武浮台要有距離');
+  const portalR = 0.48;
+  const gap = (a, b, padR, pr) => Math.hypot(a.x - b.x, a.z - b.z) - padR - pr;
+  assert.ok(gap(land, landOki, landOki.r, portalR * (land.s || 1)) > 0.4, '橫式離 Oki 浮台要有距離');
+  assert.ok(gap(land, landXuan, landXuan.r, portalR * (land.s || 1)) > 0.4, '橫式離玄武浮台要有距離');
+  assert.ok(gap(port, portOki, (portOki.r || 0.52) * (portOki.s || 1), portalR * (port.s || 1)) > 0.25, '直式離 Oki 浮台要有距離');
+  assert.ok(gap(port, portXuan, (portXuan.r || 0.66) * (portXuan.s || 1), portalR * (port.s || 1)) > 0.25, '直式離玄武浮台要有距離');
+  assert.ok(port.z > portXuan.z + 1.2 && port.y <= portXuan.y, "直式回程門要在玄武浮台前方偏下，避免疊在人身上");
+  assert.ok(port.s >= 1.2, '直式回程門要放大，方便點擊');
+  const portalJs = read('js/private-team-scene-portal.js');
+  assert.match(portalJs, /PORTAL_HINT_BACK/);
+  assert.match(portalJs, /CylinderGeometry\(0\.48, 0\.48/);
 });
 
 test('一樓／二樓接上點擊，超時空回程門呼叫 onExit', () => {

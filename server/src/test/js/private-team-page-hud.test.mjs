@@ -20,7 +20,9 @@ const {
   PRIVATE_TEAM_FLOORS,
   PRIVATE_TEAM_PIPELINE_FLOOR,
   isDownloadHudVisibleForFloor,
-  syncDownloadHudVisibility
+  syncDownloadHudVisibility,
+  isFloorHudVisibleForFloor,
+  syncFloorHudVisibility
 } = await loadPublicModule('private-team-page.js');
 
 test('私人女秘書 HUD 標記與身分文案', () => {
@@ -306,6 +308,45 @@ test('樓層選單只剩二樓與一樓，超時空改由傳送門進出', () =>
   assert.match(js, /target === 'pipeline-portal'/);
   assert.match(js, /goFloor\(3\)/);
   assert.match(js, /const name = cur === 3 \? '超時空'/);
+});
+
+test('超時空隱藏樓層鈕與選單，一樓二樓仍顯示', () => {
+  assert.equal(isFloorHudVisibleForFloor(1), true);
+  assert.equal(isFloorHudVisibleForFloor(2), true);
+  assert.equal(isFloorHudVisibleForFloor(3), false);
+  assert.equal(isFloorHudVisibleForFloor('3'), false);
+  assert.equal(isFloorHudVisibleForFloor('1'), true);
+
+  const wrap = {
+    hidden: false,
+    attrs: {},
+    setAttribute(k, v) {
+      this.attrs[k] = v;
+    },
+    removeAttribute(k) {
+      delete this.attrs[k];
+    }
+  };
+  assert.equal(syncFloorHudVisibility(null, 1), false);
+  assert.equal(syncFloorHudVisibility(wrap, 1), true);
+  assert.equal(wrap.hidden, false);
+  assert.equal(wrap.attrs['aria-hidden'], undefined);
+  assert.equal(syncFloorHudVisibility(wrap, 2), true);
+  assert.equal(wrap.hidden, false);
+  assert.equal(syncFloorHudVisibility(wrap, 3), false);
+  assert.equal(wrap.hidden, true);
+  assert.equal(wrap.attrs['aria-hidden'], 'true');
+  assert.equal(syncFloorHudVisibility(wrap, 1), true);
+  assert.equal(wrap.hidden, false);
+
+  const js = readFileSync(join(publicRoot, 'js/private-team-page.js'), 'utf8');
+  const css = readFileSync(join(publicRoot, 'css/private-team.css'), 'utf8');
+  assert.match(js, /syncFloorHudVisibility\(floorWrap, cur\)/);
+  assert.match(js, /const canShow = isFloorHudVisibleForFloor\(currentFloor\(\)\)/);
+  assert.match(js, /if \(pipelineOpen && !cardOpen && !okiCardOpen\) \{[\s\S]*?closePipelineRoom\(\{ transition: true \}\)/);
+  assert.match(css, /\[data-private-team-stage\]\.pt-pipe-open \.pt-floor-wrap \{[\s\S]*display: none/);
+  assert.match(css, /\.pt-floor-wrap\[hidden\] \{[\s\S]*display: none/);
+  assert.doesNotMatch(css, /pt-pipe-open button\.pt-hud-floor/);
 });
 
 test('右上下載鈕只在一樓顯示，二樓與超時空隱藏', () => {
