@@ -2,6 +2,26 @@
 
 import { ensureJournalAssets } from './journal-loader.js';
 
+let panelModulePromise = null;
+
+function loadJournalPanelModule() {
+  if (!panelModulePromise) {
+    panelModulePromise = import('./journal-panel.js').catch((err) => {
+      panelModulePromise = null;
+      throw err;
+    });
+  }
+  return panelModulePromise;
+}
+
+/**
+ * OKI-1085：閒置時先載留言板 CSS 與模組（共 3 個 CSS、3 個 JS 依序抓），
+ * 第一次點留言板不用再等這串網路請求。
+ */
+export function prefetchJournalPanel(win, doc) {
+  return ensureJournalAssets(win, doc).then(() => loadJournalPanelModule());
+}
+
 export function createHomeJournalController(opts) {
   const doc = (opts && opts.doc) || globalThis.document;
   const win = (opts && opts.win) || globalThis;
@@ -20,7 +40,7 @@ export function createHomeJournalController(opts) {
     const startOpen = () => finishOpen(meta);
     if (want) {
       ensureJournalAssets(win, doc)
-        .then(() => import('./journal-panel.js'))
+        .then(() => loadJournalPanelModule())
         .then((mod) => {
           if (!mounted && mod && typeof mod.mountJournalPanel === 'function') {
             panelApi = mod.mountJournalPanel({ doc, win, root });

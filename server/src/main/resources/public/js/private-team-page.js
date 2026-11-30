@@ -39,7 +39,8 @@ import { isEditableKeyboardTarget, isSwimKeyCode, swimInputFromKeySet } from './
 import {
   canPrefetchNow,
   createTransitionController,
-  scheduleIdlePrefetch
+  scheduleIdlePrefetch,
+  yieldToMain
 } from './private-team-transition.js';
 
 export { SECRETARY_OUTFIT_STORAGE_KEY, parseSecretaryOutfitId, readSecretaryOutfitFromStorage, writeSecretaryOutfitToStorage };
@@ -956,13 +957,30 @@ export function mountPrivateTeamPage(opts) {
       });
   }
 
+  /**
+   * OKI-1085：開場後閒置時把「第一次用」才載的東西先備好，第一次點才不會卡：
+   * 水族箱（預建＋預編譯，藏起來）、留言板與其他彈窗的 CSS／模組、超時空模組、二樓經絡素材。
+   * 一項做完讓出主執行緒再做下一項。
+   */
   function scheduleIdleAssetPrefetch() {
     if (cancelPrefetch) return;
-    cancelPrefetch = scheduleIdlePrefetch(win, () => {
-      if (!canPrefetchNow(win)) return;
-      return import('./private-team-2f-girl.js')
-        .then((m) => (typeof m.prefetchMeridianAssets === 'function' ? m.prefetchMeridianAssets(win) : null))
-        .catch(() => null);
+    cancelPrefetch = scheduleIdlePrefetch(win, async () => {
+      const steps = [
+        () => (scene && typeof scene.prefetchFloorAquarium === 'function' ? scene.prefetchFloorAquarium() : null),
+        () => import('./home-journal-panel.js').then((m) => (typeof m.prefetchJournalPanel === 'function' ? m.prefetchJournalPanel(win, doc) : null)),
+        () => import('./home-panel-css-loader.js').then((m) => Promise.all([
+          typeof m.ensureHomeLoginCss === 'function' ? m.ensureHomeLoginCss(win, doc) : null,
+          typeof m.ensureHomeDownloadCss === 'function' ? m.ensureHomeDownloadCss(win, doc) : null
+        ])),
+        () => loadPipelineModules(),
+        () => import('./private-team-2f-girl.js')
+          .then((m) => (typeof m.prefetchMeridianAssets === 'function' ? m.prefetchMeridianAssets(win) : null))
+      ];
+      for (let i = 0; i < steps.length; i++) {
+        if (!canPrefetchNow(win)) return;
+        try { await steps[i](); } catch (_e) { /* 預載失敗可忽略，第一次用時再載 */ }
+        await yieldToMain(win);
+      }
     });
   }
 

@@ -215,7 +215,7 @@ import { buildWindowPeriod } from './private-team-scene-build-window-period.js';
 import { buildOkiStaff } from './private-team-scene-oki-staff.js';
 import { buildFloor2 } from './private-team-scene-2f.js';
 import { buildOfficePortal, PORTAL_ROLE } from './private-team-scene-portal.js';
-import { warmWebGLRenderer } from './private-team-transition.js';
+import { warmWebGLRenderer, warmWebGLObject } from './private-team-transition.js';
 
 export {
   SECRETARY_SPRITE_URL_TYPING,
@@ -787,6 +787,7 @@ export function mountPrivateTeamScene(canvas, opts) {
     deskLegsMesh,
     endSecretaryOverlay,
     ensureFloorAquarium,
+    warmFloorAquarium,
     noteTigerStatus,
     playSecretaryDance,
     playSecretaryDive,
@@ -1075,6 +1076,11 @@ export function mountPrivateTeamScene(canvas, opts) {
   sceneState.warmUp = function warmUp() {
     return warmWebGLRenderer(renderer, scene, camera, win, { frames: 3 });
   };
+  /** OKI-1085：只預編譯一個（可能藏起來的）物件的材質與貼圖，不重畫整個場景。 */
+  sceneState.warmObject = function warmObject(obj) {
+    return warmWebGLObject(renderer, obj, scene, camera);
+  };
+  sceneState.markSceneDirty = markSceneDirty;
   sceneState.startLoop();
 
   return {
@@ -1314,8 +1320,9 @@ export function mountPrivateTeamScene(canvas, opts) {
     hasFloorAquarium() {
       return !!sceneState.floorAquariumState;
     },
+    /** OKI-1085：閒置時先建好並預編譯水族箱（藏起來），第一次往下看只要切換顯示。 */
     prefetchFloorAquarium() {
-      return typeof ensureFloorAquarium === 'function' ? (ensureFloorAquarium() || sceneState.floorAquariumState) : null;
+      return typeof warmFloorAquarium === 'function' ? warmFloorAquarium() : Promise.resolve(null);
     },
     destroy() {
       sceneState.running = false;
