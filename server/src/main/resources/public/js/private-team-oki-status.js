@@ -19,6 +19,49 @@ export function parseOkiIssueRef(text) {
   return Number.isInteger(n) && n > 0 ? n : 0;
 }
 
+function asPositiveIssue(value) {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : 0;
+}
+
+function normalizeOkiWorkItem(row) {
+  if (!row || typeof row !== 'object') return null;
+  const issue = asPositiveIssue(row.issue) || parseOkiIssueRef(row.note || row.title || '');
+  const note = typeof row.note === 'string' && row.note.trim()
+    ? row.note.trim()
+    : (typeof row.title === 'string' ? row.title.trim() : '');
+  if (!issue && !note) return null;
+  return {
+    issue,
+    issueUrl: typeof row.issueUrl === 'string' ? row.issueUrl : '',
+    note,
+    title: typeof row.title === 'string' ? row.title : note,
+    pr: asPositiveIssue(row.pr),
+    prUrl: typeof row.prUrl === 'string' ? row.prUrl : '',
+    stage: row.stage != null && row.stage !== '' ? row.stage : null,
+    since: typeof row.since === 'string' ? row.since : null
+  };
+}
+
+/** 進行中列表：優先用 items，沒有就退回單筆 note／issue。 */
+export function okiStatusItems(view) {
+  const rows = view && Array.isArray(view.items) ? view.items.map(normalizeOkiWorkItem).filter(Boolean) : [];
+  const seen = new Set(rows.map((row) => row.issue).filter(Boolean));
+  const fallback = normalizeOkiWorkItem(view);
+  if (fallback && fallback.issue && !seen.has(fallback.issue)) {
+    rows.push(fallback);
+  } else if (fallback && !fallback.issue && !rows.length && fallback.note) {
+    rows.push(fallback);
+  }
+  return rows;
+}
+
+export function okiStatusQueue(view) {
+  const rows = view && Array.isArray(view.queue) ? view.queue.map(normalizeOkiWorkItem).filter(Boolean) : [];
+  const busy = new Set(okiStatusItems(view).map((row) => row.issue).filter(Boolean));
+  return rows.filter((row) => !row.issue || !busy.has(row.issue));
+}
+
 export function formatOkiElapsed(sinceIso, nowMs) {
   if (!sinceIso || !Number.isFinite(nowMs)) return '';
   const t = Date.parse(sinceIso);
@@ -55,17 +98,21 @@ export function rememberOkiWork(cache, view) {
 }
 
 export function okiPillView(view, cache) {
+  const items = okiStatusItems(view);
+  const queue = okiStatusQueue(view);
   const active = !!(view && view.active);
   const remembered = rememberOkiWork(cache, view);
-  const note = active ? (view.note || '') : (remembered.note || '');
-  return {
-    active,
-    title: active ? OKI_STAFF_HUD_LABEL : OKI_STAFF_IDLE_LABEL,
-    sub: note,
-    ariaLabel: active
-      ? (note ? OKI_STAFF_HUD_LABEL + '：' + note : OKI_STAFF_HUD_LABEL)
-      : (note ? OKI_STAFF_IDLE_LABEL + '：上次 ' + note : OKI_STAFF_IDLE_LABEL)
-  };
+  const newest = items.length ? items[items.length - 1] : null;
+  const note = active
+    ? ((newest && (newest.note || newest.title)) || view.note || '')
+    : (remembered.note || '');
+  let title = active ? OKI_STAFF_HUD_LABEL : OKI_STAFF_IDLE_LABEL;
+  if (active && items.length > 1) title = OKI_STAFF_HUD_LABEL + ' · ' + items.length + ' 張';
+  else if (active && items.length === 0 && queue.length > 0) title = OKI_STAFF_HUD_LABEL + ' · 排隊 ' + queue.length + ' 張';
+  const aria = active
+    ? (note ? title + '：' + note : title)
+    : (note ? OKI_STAFF_IDLE_LABEL + '：上次 ' + note : OKI_STAFF_IDLE_LABEL);
+  return { active, title, sub: note, count: items.length, queued: queue.length, ariaLabel: aria };
 }
 
 export function okiStatusView(view, cache, nowMs, summoned) {
@@ -82,11 +129,17 @@ export function okiStatusView(view, cache, nowMs, summoned) {
   const pr = Number(view && view.pr) > 0 ? Number(view.pr) : 0;
   const prUrl = view && typeof view.prUrl === 'string' ? view.prUrl : '';
   const stage = view && view.stage != null && view.stage !== '' ? view.stage : null;
+  const items = okiStatusItems(view).map((row) => ({
+    ...row,
+    elapsed: formatOkiElapsed(row.since || since, nowMs)
+  }));
+  const queue = okiStatusQueue(view);
+  const count = items.length;
   return {
     active,
     summoned: !active && !!summoned,
     staff: view && (view.staff === 'f' || view.staff === 'g') ? view.staff : 'f',
-    statusLabel: active ? '上工中' : '休息中',
+    statusLabel: active ? (count > 1 ? '上工中 · ' + count + ' 張' : '上工中') : '休息中',
     note,
     since,
     elapsed: formatOkiElapsed(since, nowMs),
@@ -95,6 +148,8 @@ export function okiStatusView(view, cache, nowMs, summoned) {
     pr,
     prUrl,
     stage,
+    items,
+    queue,
     idleLine: OKI_IDLE_LINE
   };
 }
@@ -137,17 +192,43 @@ export function fillOkiStatusCard(bodyEl, view, opts) {
     parts.push('<p class="pt-oki-status-elapsed">' + escapeHtml(view.elapsed) + '</p>');
   }
   parts.push('</div>');
-  if (active) {
-    parts.push('<section class="pt-oki-status-current" aria-label="正在進行">');
-    parts.push('<h3 class="pt-oki-status-h">正在進行</h3>');
-    parts.push('<div class="pt-oki-status-work">' + issueLinkHtml(view.issue, view.issueUrl, view.note) + '</div>');
-    if (view.pr > 0 && view.prUrl) {
-      parts.push('<p class="pt-oki-status-pr">PR <a href="' + escapeHtml(view.prUrl) + '" target="_blank" rel="noopener noreferrer">#' + view.pr + '</a></p>');
+  const items = view && Array.isArray(view.items) ? view.items : [];
+  const queue = view && Array.isArray(view.queue) ? view.queue : [];
+  if (active || items.length || queue.length) {
+    if (items.length) {
+      parts.push('<section class="pt-oki-status-current" aria-label="正在進行">');
+      parts.push('<h3 class="pt-oki-status-h">正在進行</h3>');
+      parts.push('<ul class="pt-oki-status-list">');
+      items.forEach((item, index) => {
+        parts.push('<li class="pt-oki-status-item">');
+        parts.push('<div class="pt-oki-status-work">' + issueLinkHtml(item.issue, item.issueUrl, item.note || item.title) + '</div>');
+        if (item.pr > 0 && item.prUrl) {
+          parts.push('<p class="pt-oki-status-pr">PR <a href="' + escapeHtml(item.prUrl) + '" target="_blank" rel="noopener noreferrer">#' + item.pr + '</a></p>');
+        }
+        if (item.elapsed) {
+          parts.push('<p class="pt-oki-status-elapsed is-item">' + escapeHtml(item.elapsed) + '</p>');
+        }
+        if (item.stage) {
+          parts.push('<div class="pt-oki-status-pipeline" data-pt-oki-stage="' + index + '"></div>');
+        }
+        parts.push('</li>');
+      });
+      parts.push('</ul></section>');
+    } else if (active) {
+      parts.push('<section class="pt-oki-status-current" aria-label="正在進行">');
+      parts.push('<h3 class="pt-oki-status-h">正在進行</h3>');
+      parts.push('<div class="pt-oki-status-work">' + issueLinkHtml(view.issue, view.issueUrl, view.note) + '</div>');
+      parts.push('</section>');
     }
-    if (view.stage) {
-      parts.push('<div class="pt-oki-status-pipeline" data-pt-oki-stage></div>');
+    if (queue.length) {
+      parts.push('<section class="pt-oki-status-queue" aria-label="排隊中">');
+      parts.push('<h3 class="pt-oki-status-h">排隊中</h3>');
+      parts.push('<ul class="pt-oki-status-list is-queue">');
+      queue.forEach((item) => {
+        parts.push('<li class="pt-oki-status-item">' + issueLinkHtml(item.issue, item.issueUrl, item.note || item.title) + '</li>');
+      });
+      parts.push('</ul></section>');
     }
-    parts.push('</section>');
   } else {
     parts.push('<p class="pt-oki-status-idle">' + escapeHtml(view.idleLine || OKI_IDLE_LINE) + '</p>');
     if (view.note) {
@@ -162,9 +243,16 @@ export function fillOkiStatusCard(bodyEl, view, opts) {
     parts.push('</div>');
   }
   bodyEl.innerHTML = parts.join('');
-  const stageMount = bodyEl.querySelector('[data-pt-oki-stage]');
   const fillPipeline = opts && typeof opts.fillPipeline === 'function' ? opts.fillPipeline : null;
-  if (stageMount && fillPipeline && view.stage) fillPipeline(stageMount, view.stage);
+  if (fillPipeline) {
+    const mounts = bodyEl.querySelectorAll ? bodyEl.querySelectorAll('[data-pt-oki-stage]') : [];
+    const list = mounts.length != null ? mounts : (bodyEl.querySelector('[data-pt-oki-stage]') ? [bodyEl.querySelector('[data-pt-oki-stage]')] : []);
+    list.forEach((mount) => {
+      const index = Number(mount.getAttribute && mount.getAttribute('data-pt-oki-stage'));
+      const item = items[index] || items[0] || view;
+      if (item && item.stage) fillPipeline(mount, item);
+    });
+  }
   const summonBtn = bodyEl.querySelector('[data-pt-oki-summon]');
   const dismissBtn = bodyEl.querySelector('[data-pt-oki-dismiss]');
   if (summonBtn && opts && typeof opts.onSummon === 'function') {

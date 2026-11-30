@@ -48,6 +48,10 @@ public final class OkiDirectStore {
     public static final String STAFF_NIGHT = "g";
     /** 公開備註最長字元數（含「#N 標題」）。 */
     public static final int MAX_NOTE_CHARS = 80;
+    /** 排隊中的單超過這段時間沒再登記就移除。 */
+    public static final long QUEUE_TTL_MS = 72L * 60L * 60L * 1000L;
+    /** 帳本裡的單超過這段時間沒心跳，且也還沒被 GitHub 標為完成時，視為過期。 */
+    public static final long LEDGER_STALE_MS = 72L * 60L * 60L * 1000L;
 
     private static final ZoneId TAIPEI = ZoneId.of("Asia/Taipei");
 
@@ -59,6 +63,7 @@ public final class OkiDirectStore {
     private String lastNote = "";
     private long lastSinceMs;
     private final LinkedHashMap<Integer, LedgerItem> ledger = new LinkedHashMap<>();
+    private final LinkedHashMap<Integer, QueueItem> queue = new LinkedHashMap<>();
 
     public static final class LedgerItem {
         public final int issue;
@@ -67,6 +72,20 @@ public final class OkiDirectStore {
         public final long lastBeatMs;
 
         public LedgerItem(int issue, String note, long sinceMs, long lastBeatMs) {
+            this.issue = issue;
+            this.note = note == null ? "" : note;
+            this.sinceMs = sinceMs;
+            this.lastBeatMs = lastBeatMs;
+        }
+    }
+
+    public static final class QueueItem {
+        public final int issue;
+        public final String note;
+        public final long sinceMs;
+        public final long lastBeatMs;
+
+        public QueueItem(int issue, String note, long sinceMs, long lastBeatMs) {
             this.issue = issue;
             this.note = note == null ? "" : note;
             this.sinceMs = sinceMs;
@@ -139,9 +158,56 @@ public final class OkiDirectStore {
             long since = prev != null && prev.sinceMs > 0 ? prev.sinceMs : now;
             ledger.remove(issue);
             ledger.put(issue, new LedgerItem(issue, trimmed, since, now));
-            saveQuietly();
+            if (queue.remove(issue) != null || prev == null) {
+                saveQuietly();
+            } else {
+                saveQuietly();
+            }
         }
         return BeatResult.OK;
+    }
+
+    public enum QueueResult { OK, BAD_NOTE, MISSING }
+
+    /** 把一張單放到排隊；已在進行中的單維持進行中，不重複排隊。 */
+    public synchronized QueueResult queueAdd(String rawNote) {
+        if (rawNote == null) {
+            rawNote = "";
+        }
+        if (!isAllowedNote(rawNote)) {
+            return QueueResult.BAD_NOTE;
+        }
+        String trimmed = trimOuterWhitespace(rawNote);
+        int issue = issueFromNote(trimmed);
+        if (issue < 1) {
+            return QueueResult.MISSING;
+        }
+        if (ledger.containsKey(issue)) {
+            return QueueResult.OK;
+        }
+        long now = clock.now();
+        QueueItem prev = queue.get(issue);
+        long since = prev != null && prev.sinceMs > 0 ? prev.sinceMs : now;
+        queue.remove(issue);
+        queue.put(issue, new QueueItem(issue, trimmed, since, now));
+        saveQuietly();
+        return QueueResult.OK;
+    }
+
+    /** 從排隊拿掉一張單。 */
+    public synchronized QueueResult queueRemove(int issue) {
+        if (issue < 1) {
+            return QueueResult.MISSING;
+        }
+        if (queue.remove(issue) != null) {
+            saveQuietly();
+        }
+        return QueueResult.OK;
+    }
+
+    public synchronized QueueResult queueRemoveNote(String rawNote) {
+        int issue = issueFromNote(rawNote == null ? "" : rawNote);
+        return queueRemove(issue);
     }
 
     /** 允許公開顯示的 issue 標題備註；拒絕控制字元、過長，以及路徑／密鑰樣式。 */
@@ -218,7 +284,7 @@ public final class OkiDirectStore {
 
     /** 還有現場心跳，或帳本裡仍有未完成的單。 */
     public synchronized boolean hasOpenWork() {
-        return !ledger.isEmpty();
+        return !ledger.isEmpty() || !queue.isEmpty();
     }
 
     public synchronized List<LedgerItem> ledgerItems() {
@@ -227,7 +293,20 @@ public final class OkiDirectStore {
 
     public synchronized String noteForIssue(int issue) {
         LedgerItem item = ledger.get(issue);
-        return item == null ? "" : item.note;
+        if (item != null) {
+            return item.note;
+        }
+        QueueItem queued = queue.get(issue);
+        return queued == null ? "" : queued.note;
+    }
+
+    public synchronized List<QueueItem> queueItems() {
+        return Collections.unmodifiableList(new ArrayList<>(queue.values()));
+    }
+
+    public synchronized long sinceForIssue(int issue) {
+        LedgerItem item = ledger.get(issue);
+        return item == null ? 0L : item.sinceMs;
     }
 
     /** 拿掉已合併或已關閉的單。 */
@@ -240,6 +319,30 @@ public final class OkiDirectStore {
         while (it.hasNext()) {
             Map.Entry<Integer, LedgerItem> entry = it.next();
             if (entry.getKey() != null && finished.test(entry.getKey())) {
+                it.remove();
+                changed = true;
+            }
+        }
+        if (changed) {
+            saveQuietly();
+        }
+    }
+
+    /** 拿掉過期的排隊與帳本單。 */
+    public synchronized void dropStale(long now) {
+        boolean changed = false;
+        Iterator<Map.Entry<Integer, QueueItem>> qit = queue.entrySet().iterator();
+        while (qit.hasNext()) {
+            QueueItem item = qit.next().getValue();
+            if (item == null || now - item.lastBeatMs > QUEUE_TTL_MS || now < item.lastBeatMs) {
+                qit.remove();
+                changed = true;
+            }
+        }
+        Iterator<Map.Entry<Integer, LedgerItem>> it = ledger.entrySet().iterator();
+        while (it.hasNext()) {
+            LedgerItem item = it.next().getValue();
+            if (item == null || now - item.lastBeatMs > LEDGER_STALE_MS || now < item.lastBeatMs) {
                 it.remove();
                 changed = true;
             }
@@ -287,18 +390,32 @@ public final class OkiDirectStore {
         try {
             String raw = Files.readString(file, StandardCharsets.UTF_8);
             Saved saved = GSON.fromJson(raw, Saved.class);
-            if (saved == null || saved.items == null) {
+            if (saved == null) {
                 return;
             }
-            for (SavedItem row : saved.items) {
-                if (row == null || row.issue <= 0) {
-                    continue;
+            if (saved.items != null) {
+                for (SavedItem row : saved.items) {
+                    if (row == null || row.issue <= 0) {
+                        continue;
+                    }
+                    String n = row.note == null ? "" : row.note;
+                    if (!n.isEmpty() && !isAllowedNote(n)) {
+                        n = "#" + row.issue;
+                    }
+                    ledger.put(row.issue, new LedgerItem(row.issue, n, row.sinceMs, row.lastBeatMs));
                 }
-                String n = row.note == null ? "" : row.note;
-                if (!n.isEmpty() && !isAllowedNote(n)) {
-                    n = "#" + row.issue;
+            }
+            if (saved.queue != null) {
+                for (SavedItem row : saved.queue) {
+                    if (row == null || row.issue <= 0 || ledger.containsKey(row.issue)) {
+                        continue;
+                    }
+                    String n = row.note == null ? "" : row.note;
+                    if (!n.isEmpty() && !isAllowedNote(n)) {
+                        n = "#" + row.issue;
+                    }
+                    queue.put(row.issue, new QueueItem(row.issue, n, row.sinceMs, row.lastBeatMs));
                 }
-                ledger.put(row.issue, new LedgerItem(row.issue, n, row.sinceMs, row.lastBeatMs));
             }
         } catch (Exception e) {
             LOG.log(Level.WARNING, "無法讀取特助進行中帳本：" + file, e);
@@ -324,6 +441,15 @@ public final class OkiDirectStore {
                 row.lastBeatMs = item.lastBeatMs;
                 saved.items.add(row);
             }
+            saved.queue = new ArrayList<>();
+            for (QueueItem item : queue.values()) {
+                SavedItem row = new SavedItem();
+                row.issue = item.issue;
+                row.note = item.note;
+                row.sinceMs = item.sinceMs;
+                row.lastBeatMs = item.lastBeatMs;
+                saved.queue.add(row);
+            }
             Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
             Files.writeString(tmp, GSON.toJson(saved), StandardCharsets.UTF_8);
             try {
@@ -338,6 +464,7 @@ public final class OkiDirectStore {
 
     private static final class Saved {
         List<SavedItem> items;
+        List<SavedItem> queue;
     }
 
     private static final class SavedItem {

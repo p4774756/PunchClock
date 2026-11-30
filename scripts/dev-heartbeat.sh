@@ -138,6 +138,32 @@ read_waiter_queued() {
       sub(/^[ \t]+/, "", tail)
       return tail
     }
+    function chain_name(port,    p) {
+      p = port + 0
+      if (p == 9474) return "青龍"
+      if (p == 9475) return "白虎"
+      if (p == 9476) return "朱雀"
+      if (p == 9477) return "玄武"
+      return ""
+    }
+    function line_chain(line,    name, port) {
+      if (line ~ /青龍/) return "青龍"
+      if (line ~ /白虎/) return "白虎"
+      if (line ~ /朱雀/) return "朱雀"
+      if (line ~ /玄武/) return "玄武"
+      if (match(line, /chain-947[4-7]/)) {
+        port = substr(line, RSTART + 6, 4) + 0
+        return chain_name(port)
+      }
+      # Use a string pattern: "/" inside /regex/ would terminate the awk literal.
+      if (match(line, "(^|[ \t/|-])947[4-7]([ \t/|-]|$)")) {
+        if (match(line, /947[4-7]/)) {
+          port = substr(line, RSTART, 4) + 0
+          return chain_name(port)
+        }
+      }
+      return ""
+    }
     function emit(issue, after,    key) {
       if (issue < 1) return
       key = issue SUBSEP after
@@ -145,7 +171,7 @@ read_waiter_queued() {
       seen[key] = 1
       if (count >= 12) return
       count++
-      printf "%s\t%s\n", issue, after
+      printf "%s\t%s\t%s\n", issue, after, line_chain($0)
     }
   function append_issues(spec, after) {
       n = split(spec, parts, "-")
@@ -230,13 +256,19 @@ read_waiter_queued() {
   [ -z "$tsv" ] && return 0
   json="["
   sep=""
-  while IFS='	' read -r issue after; do
+  while IFS='	' read -r issue after chain; do
     [ -z "$issue" ] && continue
     if [ -n "$after" ] && [ "$after" -gt 0 ] 2>/dev/null; then
       part=$(printf '{"issue":%s,"afterIssue":%s}' "$issue" "$after")
     else
       part=$(printf '{"issue":%s}' "$issue")
     fi
+    case "$chain" in
+      青龍|白虎|朱雀|玄武)
+        part=$(printf '%s' "$part" | sed 's/}$//')
+        part=$(printf '%s,"chain":"%s"}' "$part" "$chain")
+        ;;
+    esac
     json="$json$sep$part"
     sep=","
   done <<EOF

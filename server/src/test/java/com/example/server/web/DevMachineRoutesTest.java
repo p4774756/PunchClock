@@ -296,6 +296,24 @@ public class DevMachineRoutesTest {
     }
 
     @Test
+    public void okiDirectQueueAddAndRemoveKeepLegacyBeat() throws Exception {
+        assertEquals(200, sendOkiDirect("Bearer " + TOKEN, "{\"op\":\"queue-add\",\"note\":\"#1109 Oki狀態多單列表\"}").statusCode());
+        assertEquals(1, store.okiDirect().queueItems().size());
+        assertEquals(1109, store.okiDirect().queueItems().get(0).issue);
+        assertFalse(store.okiDirect().isActive(clock.get()));
+
+        assertEquals(200, sendOkiDirect("Bearer " + TOKEN, "{\"active\":true,\"note\":\"#1109 Oki狀態多單列表\"}").statusCode());
+        assertEquals(0, store.okiDirect().queueItems().size());
+        assertEquals(1, store.okiDirect().ledgerItems().size());
+        assertTrue(store.okiDirect().isActive(clock.get()));
+
+        assertEquals(200, sendOkiDirect("Bearer " + TOKEN, "{\"op\":\"queue-add\",\"note\":\"#1110 排隊單\"}").statusCode());
+        assertEquals(200, sendOkiDirect("Bearer " + TOKEN, "{\"op\":\"queue-remove\",\"issue\":1110}").statusCode());
+        assertEquals(0, store.okiDirect().queueItems().size());
+        assertEquals(400, sendOkiDirect("Bearer " + TOKEN, "{\"op\":\"queue-add\",\"note\":\"沒有單號\"}").statusCode());
+    }
+
+    @Test
     public void okiDirectShiftAlternatesDayAndNight() {
         long taipeiMidnightUtc = 16L * 3600_000L; // 1970-01-02 00:00 台北
         assertEquals("g", OkiDirectStore.staffForTime(taipeiMidnightUtc + 7L * 3600_000L + 59L * 60_000L));

@@ -163,6 +163,21 @@ public class DevMachineStoreTest {
     }
 
     @Test
+    public void heartbeatQueuedChainField() {
+        DevMachineStore store = new DevMachineStore();
+        Map<String, Object> body = payload("tiger", 1, "a", 1L);
+        body.put("queued", List.of(Map.of("issue", 566, "afterIssue", 559, "chain", "玄武")));
+        assertEquals(DevMachineStore.ApplyResult.OK, store.applyHeartbeat("tiger", body));
+        DevMachineStore.QueuedEntry entry = store.machineSnapshots().get(0).queued.get(0);
+        assertEquals(566, entry.issue);
+        assertEquals("玄武", entry.chain);
+        body.put("queued", List.of(Map.of("issue", 567, "chain", "不是聖獸")));
+        assertEquals(DevMachineStore.ApplyResult.OK, store.applyHeartbeat("tiger", body));
+        assertEquals(567, store.machineSnapshots().get(0).queued.get(0).issue);
+        assertNull(store.machineSnapshots().get(0).queued.get(0).chain);
+    }
+
+    @Test
     public void machineLevelChainStageStartedAtParsed() {
         DevMachineStore store = new DevMachineStore();
         Map<String, Object> body = payload("tiger", 640, "ai/issue-640", 1000L);

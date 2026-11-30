@@ -80,6 +80,50 @@ public class OkiDirectStoreTest {
         assertEquals("#1078 進行中狀態統一資料源", reloaded.noteForIssue(1078));
     }
 
+    @Test
+    public void queueAddRemoveAndPromoteOnBeat() throws Exception {
+        AtomicLong clock = new AtomicLong(10_000L);
+        java.nio.file.Path file = Files.createTempFile("oki-ledger", ".json");
+        file.toFile().deleteOnExit();
+        OkiDirectStore store = new OkiDirectStore(clock::get, file);
+        assertEquals(OkiDirectStore.QueueResult.OK, store.queueAdd("#1109 Oki狀態多單列表"));
+        assertEquals(OkiDirectStore.QueueResult.MISSING, store.queueAdd("沒有單號"));
+        assertEquals(1, store.queueItems().size());
+        assertEquals(1109, store.queueItems().get(0).issue);
+        clock.addAndGet(1_000L);
+        assertEquals(OkiDirectStore.BeatResult.OK, store.beat("#1109 Oki狀態多單列表"));
+        assertEquals(0, store.queueItems().size());
+        assertEquals(1, store.ledgerItems().size());
+        assertEquals(1109, store.ledgerItems().get(0).issue);
+
+        assertEquals(OkiDirectStore.QueueResult.OK, store.queueAdd("#1110 排隊單"));
+        assertEquals(OkiDirectStore.QueueResult.OK, store.queueRemove(1110));
+        assertEquals(0, store.queueItems().size());
+
+        OkiDirectStore reloaded = new OkiDirectStore(clock::get, file);
+        assertEquals(1, reloaded.ledgerItems().size());
+        assertEquals(0, reloaded.queueItems().size());
+    }
+
+    @Test
+    public void queueAndLedgerExpireAfterTtl() {
+        AtomicLong clock = new AtomicLong(10_000L);
+        OkiDirectStore store = new OkiDirectStore(clock::get);
+        assertEquals(OkiDirectStore.QueueResult.OK, store.queueAdd("#1110 排隊單"));
+        clock.addAndGet(OkiDirectStore.QUEUE_TTL_MS);
+        store.dropStale(clock.get());
+        assertEquals(1, store.queueItems().size());
+        clock.addAndGet(1L);
+        store.dropStale(clock.get());
+        assertEquals(0, store.queueItems().size());
+
+        clock.set(20_000L);
+        assertEquals(OkiDirectStore.BeatResult.OK, store.beat("#1109 Oki狀態多單列表"));
+        clock.addAndGet(OkiDirectStore.LEDGER_STALE_MS + 1L);
+        store.dropStale(clock.get());
+        assertEquals(0, store.ledgerItems().size());
+    }
+
     private static String repeat(String unit, int times) {
         StringBuilder sb = new StringBuilder(times);
         for (int i = 0; i < times; i++) {

@@ -365,6 +365,70 @@ public class OfficePublicRoutesTest {
     }
 
     @Test
+    public void tigerQueueIncludesExplicitChainAndInfersFromActiveRun() throws Exception {
+        Map<String, Object> run = new HashMap<>();
+        run.put("issue", 559);
+        run.put("round", 1);
+        run.put("branch", "ai/issue-559");
+        run.put("startedAt", 9_000_000L - 60_000L);
+        run.put("chain", "玄武");
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("machine", "tiger");
+        body.put("agentRunning", true);
+        body.put("runs", Collections.singletonList(run));
+        body.put("queued", List.of(
+                Map.of("issue", 566, "afterIssue", 559),
+                Map.of("issue", 567, "afterIssue", 559, "chain", "青龍")));
+        assertEquals(DevMachineStore.ApplyResult.OK, store.applyHeartbeat("tiger", body));
+
+        JsonArray queue = fetchPublic().getAsJsonObject("characters").getAsJsonObject("tiger")
+                .getAsJsonArray("queue");
+        assertEquals(2, queue.size());
+        JsonObject inferred = queue.get(0).getAsJsonObject();
+        assertEquals(566, inferred.get("issue").getAsInt());
+        assertEquals("玄武", inferred.get("chain").getAsString());
+        JsonObject explicit = queue.get(1).getAsJsonObject();
+        assertEquals(567, explicit.get("issue").getAsInt());
+        assertEquals("青龍", explicit.get("chain").getAsString());
+    }
+
+    @Test
+    public void okiDirectQueueAppearsAndPromotesOnBeat() throws Exception {
+        assertEquals(com.example.server.store.OkiDirectStore.QueueResult.OK,
+                store.okiDirect().queueAdd("#1201 排隊示意"));
+        JsonObject on = fetchPublic().getAsJsonObject("okiDirect");
+        assertTrue(on.get("active").getAsBoolean());
+        assertTrue(on.has("queue"));
+        JsonArray queue = on.getAsJsonArray("queue");
+        assertEquals(1, queue.size());
+        assertEquals(1201, queue.get(0).getAsJsonObject().get("issue").getAsInt());
+        assertEquals("#1201 排隊示意", queue.get(0).getAsJsonObject().get("note").getAsString());
+        for (String key : on.keySet()) {
+            assertTrue("unexpected okiDirect key: " + key,
+                    Set.of("active", "staff", "since", "note", "lastNote", "lastSince",
+                            "issue", "issueUrl", "pr", "prUrl", "stage", "minutes", "items", "queue")
+                            .contains(key));
+        }
+
+        assertEquals(com.example.server.store.OkiDirectStore.BeatResult.OK,
+                store.okiDirect().beat("#1201 排隊示意"));
+        JsonObject after = fetchPublic().getAsJsonObject("okiDirect");
+        assertTrue(after.get("active").getAsBoolean());
+        assertFalse(after.has("queue"));
+        boolean found = false;
+        JsonArray items = after.getAsJsonArray("items");
+        for (int i = 0; i < items.size(); i++) {
+            if (items.get(i).getAsJsonObject().get("issue").getAsInt() == 1201) {
+                found = true;
+                break;
+            }
+        }
+        assertTrue("ledger should contain promoted #1201", found);
+        store.okiDirect().dropFinished(n -> n == 1201);
+        store.okiDirect().queueRemove(1201);
+    }
+
+    @Test
     public void tigerOfflineResting() throws Exception {
         JsonObject tiger = fetchPublic().getAsJsonObject("characters").getAsJsonObject("tiger");
         assertEquals("休息中", tiger.get("status").getAsString());
@@ -991,7 +1055,7 @@ public class OfficePublicRoutesTest {
         for (String key : on.keySet()) {
             assertTrue("unexpected okiDirect key: " + key,
                     Set.of("active", "staff", "since", "note", "lastNote", "lastSince",
-                            "issue", "issueUrl", "pr", "prUrl", "stage", "minutes", "items").contains(key));
+                            "issue", "issueUrl", "pr", "prUrl", "stage", "minutes", "items", "queue").contains(key));
         }
         store.okiDirect().stop();
         JsonObject afterStop = fetchPublic().getAsJsonObject("okiDirect");

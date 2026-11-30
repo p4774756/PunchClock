@@ -53,7 +53,7 @@ test('輪班：台北 08:00–19:59 白班 F，其餘夜班 G', () => {
 
 test('okiDirect 解析：沒有欄位或格式錯誤一律隱藏', () => {
   const day = Date.parse('2026-11-29T02:00:00Z');
-  assert.deepEqual(okiDirectFromPublic(null, day), { active: false, staff: 'f', note: '', since: null, lastNote: '', lastSince: null, issue: 0, issueUrl: '', pr: 0, prUrl: '', stage: null, items: [] });
+  assert.deepEqual(okiDirectFromPublic(null, day), { active: false, staff: 'f', note: '', since: null, lastNote: '', lastSince: null, issue: 0, issueUrl: '', pr: 0, prUrl: '', stage: null, items: [], queue: [] });
   assert.deepEqual(okiDirectFromPublic({ success: true }, day).active, false);
   assert.equal(okiDirectFromPublic({ okiDirect: { active: 'true' } }, day).active, false);
   assert.equal(okiDirectFromPublic({ okiDirect: { active: 1 } }, day).active, false);
@@ -64,7 +64,7 @@ test('okiDirect 解析：沒有欄位或格式錯誤一律隱藏', () => {
 test('okiDirect 解析：伺服器給的輪班優先，備註只在啟用時保留', () => {
   const day = Date.parse('2026-11-29T02:00:00Z');
   const on = okiDirectFromPublic({ okiDirect: { active: true, staff: 'g', note: ' 修 #935 ', since: '2026-11-29T01:00:00Z' } }, day);
-  assert.deepEqual(on, { active: true, staff: 'g', note: '修 #935', since: '2026-11-29T01:00:00Z', lastNote: '', lastSince: null, issue: 0, issueUrl: '', pr: 0, prUrl: '', stage: null, items: [] });
+  assert.deepEqual(on, { active: true, staff: 'g', note: '修 #935', since: '2026-11-29T01:00:00Z', lastNote: '', lastSince: null, issue: 0, issueUrl: '', pr: 0, prUrl: '', stage: null, items: [], queue: [] });
   const off = okiDirectFromPublic({ okiDirect: { active: false, staff: 'f', note: 'x' } }, day);
   assert.equal(off.note, '');
   const remembered = okiDirectFromPublic({ okiDirect: { active: false, lastNote: '修 #935', lastSince: '2026-11-29T01:00:00Z', issue: 935 } }, day);

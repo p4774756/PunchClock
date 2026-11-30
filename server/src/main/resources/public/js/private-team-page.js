@@ -692,13 +692,13 @@ export function mountPrivateTeamPage(opts) {
       okiAvatarEl.setAttribute('src', look.avatar);
     }
     fillOkiStatusCard(okiCardBody, view, {
-      fillPipeline: (mount, stage) => {
-        if (!mount || !stage) return;
+      fillPipeline: (mount, item) => {
+        if (!mount || !item) return;
         mount.appendChild(renderStageProgress(doc, {
-          issue: view.issue,
-          title: view.note,
-          pr: view.pr,
-          stage
+          issue: item.issue,
+          title: item.note || item.title,
+          pr: item.pr,
+          stage: item.stage
         }));
       },
       onSummon: summonOkiFigure,
@@ -865,7 +865,7 @@ export function mountPrivateTeamPage(opts) {
   let scene = createScenePlaceholder();
   let sceneMounted = false;
   let officeWorkView = null;
-  let okiDirectView = { active: false, staff: 'f', note: '', since: null, lastNote: '', lastSince: null, issue: 0, issueUrl: '', pr: 0, prUrl: '', stage: null };
+  let okiDirectView = { active: false, staff: 'f', note: '', since: null, lastNote: '', lastSince: null, issue: 0, issueUrl: '', pr: 0, prUrl: '', stage: null, items: [], queue: [] };
 
   function syncSceneOverlay() {
     const sceneBlocked = tasksOpen || downloadOpen || journalOpen || pocketOpen || tvOpen;
@@ -1698,7 +1698,7 @@ export function mountPrivateTeamPage(opts) {
   }
 
   function applyOkiDirect(view) {
-    okiDirectView = view || { active: false, staff: 'f', note: '', since: null, lastNote: '', lastSince: null, issue: 0, issueUrl: '', pr: 0, prUrl: '', stage: null };
+    okiDirectView = view || { active: false, staff: 'f', note: '', since: null, lastNote: '', lastSince: null, issue: 0, issueUrl: '', pr: 0, prUrl: '', stage: null, items: [], queue: [] };
     okiWorkCache = rememberOkiWork(okiWorkCache, okiDirectView);
     if (okiDirectView.active && okiSummoned) {
       dismissOkiFigure();
