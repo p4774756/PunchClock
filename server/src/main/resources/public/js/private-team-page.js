@@ -123,7 +123,7 @@ export const GUEST_MONITOR_HINT_PULSE_CLASS = 'pt-hud-task--hint-pulse';
 /** 浮窗／工作狀態面板／牆上電視是否該暫停 3D，或只在鏡頭移動時補畫。 */
 export function privateTeamOverlaysPauseScene(flags) {
   const f = flags || {};
-  const animationPaused = !!(f.modalPaused || f.cardOpen || f.okiCardOpen);
+  const animationPaused = !!(f.modalPaused || f.cardOpen || f.okiCardOpen || f.pipelineOpen);
   return {
     animationPaused,
     renderOnChange: !!(f.tvInWallOpen && !animationPaused)
@@ -280,6 +280,9 @@ function mountDeployVersion(hud, win, doc) {
 /** OKI-236：上下樓圖示（階梯）。 */
 const FLOOR_SVG =
   '<svg class="pt-hud-sq-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h5v-5h5v-5h5V5h3" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+/** OKI-1050：管線室圖示（環軌＋奇點）。 */
+const PIPE_SVG =
+  '<svg class="pt-hud-sq-icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="9" ry="4.2" fill="none" stroke="#fff" stroke-width="2" transform="rotate(-18 12 12)"/><ellipse cx="12" cy="12" rx="4.2" ry="9" fill="none" stroke="#fff" stroke-width="1.6" transform="rotate(-18 12 12)"/><circle cx="12" cy="12" r="2.4" fill="#fff"/></svg>';
 const DL_SVG =
   '<svg class="pt-hud-sq-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><path d="M8 12l4 4 4-4" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="5" y="18" width="14" height="2" fill="#fff"/></svg>';
 
@@ -397,6 +400,9 @@ export function mountPrivateTeamPage(opts) {
       okiStaffHudMarkup() +
       '</div>' +
       '<div class="pt-hud-actions" aria-label="功能按鈕">' +
+      // OKI-1050：管線室（四聖獸與特助的 3D 開發管線）。
+      '<button type="button" class="pt-hud-download pt-hud-pipe pt-hud-sq" data-pt-pipe-btn aria-label="進入管線室" title="管線室" aria-pressed="false">' + PIPE_SVG +
+      '<span class="pt-hud-sq-label" data-pt-pipe-label>管線</span></button>' +
       // OKI-236：上二樓（經絡模特）／回一樓。
       '<button type="button" class="pt-hud-download pt-hud-floor pt-hud-sq" data-pt-floor-btn aria-label="上二樓" title="二樓" aria-pressed="false">' + FLOOR_SVG +
       '<span class="pt-hud-sq-label" data-pt-floor-label>二樓</span></button>' +
@@ -799,13 +805,15 @@ export function mountPrivateTeamPage(opts) {
   let tvOpen = false;
   let tvInWallOpen = false;
   let modalPaused = false;
+  let pipelineOpen = false;
 
   function applyScenePower() {
     const power = privateTeamOverlaysPauseScene({
       modalPaused,
       cardOpen,
       okiCardOpen,
-      tvInWallOpen
+      tvInWallOpen,
+      pipelineOpen
     });
     scene.setSceneAnimationPaused(power.animationPaused);
     if (scene && typeof scene.setSceneRenderOnChange === 'function') {
@@ -822,7 +830,7 @@ export function mountPrivateTeamPage(opts) {
     const sceneBlocked = tasksOpen || downloadOpen || journalOpen || pocketOpen || tvOpen;
     stage.classList.toggle('pt-roadmap-open', sceneBlocked);
     stage.classList.toggle('pt-pocket-open', pocketOpen);
-    scene.setSceneInputEnabled(!sceneBlocked && !loginOpen);
+    scene.setSceneInputEnabled(!sceneBlocked && !loginOpen && !pipelineOpen);
   }
 
   function setTasksOpen(open) {
@@ -1165,6 +1173,105 @@ export function mountPrivateTeamPage(opts) {
     });
   }
 
+  /* OKI-1050：管線室（3F）。第一次進入用統一過場；離開就整個釋放。 */
+  const pipeBtn = hud.querySelector('[data-pt-pipe-btn]');
+  let pipelineRoom = null;
+  let pipelineMods = null;
+  let pipelineToken = 0;
+  function pipelineStatusView() {
+    if (!pipelineMods) return null;
+    return pipelineMods.status.pipelineViewFromOffice(tigerView, okiDirectView);
+  }
+  function syncPipelineStatus() {
+    if (pipelineRoom) pipelineRoom.setStatus(pipelineStatusView());
+  }
+  function paintPipeBtn() {
+    if (!pipeBtn) return;
+    const label = pipeBtn.querySelector('[data-pt-pipe-label]');
+    if (label) label.textContent = pipelineOpen ? '返回' : '管線';
+    pipeBtn.setAttribute('aria-pressed', pipelineOpen ? 'true' : 'false');
+    pipeBtn.setAttribute('aria-label', pipelineOpen ? '離開管線室' : '進入管線室');
+    pipeBtn.title = pipelineOpen ? '離開管線室' : '管線室';
+    stage.classList.toggle('pt-pipe-open', pipelineOpen);
+  }
+  function loadPipelineModules() {
+    if (pipelineMods) return Promise.resolve(pipelineMods);
+    return Promise.all([
+      import('./private-team-pipeline-room.js'),
+      import('./private-team-pipeline-status.js')
+    ]).then(([room, status]) => {
+      pipelineMods = { room, status };
+      return pipelineMods;
+    });
+  }
+  function openPipelineRoom() {
+    if (pipelineOpen) return Promise.resolve(pipelineRoom);
+    pipelineOpen = true;
+    const token = ++pipelineToken;
+    closeStatusCard();
+    closeOkiStatusCard();
+    closeAuthMenu();
+    setSwimPickerOpen(false);
+    paintPipeBtn();
+    applyScenePower();
+    syncSceneOverlay();
+    const build = async () => {
+      const mods = await loadPipelineModules();
+      if (token !== pipelineToken || !pipelineOpen) return null;
+      const room = await mods.room.mountPipelineRoom({
+        host: stage,
+        before: hud,
+        win,
+        doc,
+        onExit: closePipelineRoom
+      });
+      if (token !== pipelineToken || !pipelineOpen) {
+        room.destroy();
+        return null;
+      }
+      pipelineRoom = room;
+      stage.__pipelineRoom = room;
+      room.setStatus(pipelineStatusView());
+      room.setActive(true);
+      await room.warmUp();
+      return room;
+    };
+    return transition.cover('pipeline', build).catch((e) => {
+      if (typeof console !== 'undefined') console.warn('[3F] 管線室載入失敗', e);
+      if (token === pipelineToken) closePipelineRoom();
+      return null;
+    });
+  }
+  function closePipelineRoom() {
+    if (!pipelineOpen && !pipelineRoom) return;
+    pipelineOpen = false;
+    pipelineToken++;
+    if (pipelineRoom) {
+      pipelineRoom.destroy();
+      pipelineRoom = null;
+      stage.__pipelineRoom = null;
+    }
+    paintPipeBtn();
+    applyScenePower();
+    syncSceneOverlay();
+    if (canvas && typeof canvas.focus === 'function') {
+      try { canvas.focus({ preventScroll: true }); } catch (_e) { /* 略過 */ }
+    }
+  }
+  if (pipeBtn) {
+    const stopPipeDrag = (ev) => {
+      if (ev.stopPropagation) ev.stopPropagation();
+    };
+    pipeBtn.addEventListener('pointerdown', stopPipeDrag);
+    pipeBtn.addEventListener('mousedown', stopPipeDrag);
+    pipeBtn.addEventListener('click', (ev) => {
+      stopPipeDrag(ev);
+      if (ev.preventDefault) ev.preventDefault();
+      if (pipelineOpen) closePipelineRoom();
+      else openPipelineRoom();
+    });
+  }
+
   const diveBtn = hud.querySelector('[data-pt-dive-btn]');
   const swimPad = hud.querySelector('[data-pt-swim-pad]');
   function paintDiveBtn(active) {
@@ -1311,6 +1418,11 @@ export function mountPrivateTeamPage(opts) {
       return;
     }
     if (ev.key === 'Escape') {
+      if (pipelineOpen && !cardOpen && !okiCardOpen) {
+        ev.preventDefault();
+        closePipelineRoom();
+        return;
+      }
       if (tvOpen || tvInWallOpen) {
         ev.preventDefault();
         if (tvInWallOpen && tvPlayer.isFloating && tvPlayer.isFloating()) {
@@ -1415,6 +1527,7 @@ export function mountPrivateTeamPage(opts) {
     seenCompletedKeys = completedTodayKeys(tiger.completedToday);
     tigerView = tiger;
     paintSceneFromTiger();
+    syncPipelineStatus();
     refreshCanvasA11y();
     applyTaskBar(tiger);
     if (cardOpen) paintStatusCard();
@@ -1453,6 +1566,7 @@ export function mountPrivateTeamPage(opts) {
       dismissOkiFigure();
     }
     if (scene && typeof scene.setOkiDirect === 'function') scene.setOkiDirect(okiDirectView);
+    syncPipelineStatus();
     const chip = hud && hud.querySelector ? hud.querySelector('[data-pt-oki-staff]') : null;
     if (!chip) return;
     const pill = okiPillView(okiDirectView, okiWorkCache);
@@ -1526,6 +1640,11 @@ export function mountPrivateTeamPage(opts) {
       modalPaused = !!paused;
       applyScenePower();
     },
+    openPipelineRoom,
+    closePipelineRoom,
+    isPipelineOpen() {
+      return pipelineOpen;
+    },
     destroy() {
       if (typeof cancelPrefetch === 'function') cancelPrefetch();
       if (unbindPageViewport) {
@@ -1540,6 +1659,7 @@ export function mountPrivateTeamPage(opts) {
       closeStatusCard();
       closeOkiStatusCard();
       clearOkiSummonTimer();
+      closePipelineRoom();
       setTasksOpen(false);
       if (closeTasks) closeTasks();
       scene.destroy();

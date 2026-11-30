@@ -279,6 +279,18 @@ test('打開工作狀態或 Oki 面板時要暫停 3D', () => {
   assert.deepEqual(privateTeamOverlaysPauseScene({ modalPaused: true }), { animationPaused: true, renderOnChange: false });
 });
 
+test('進管線室時一樓場景完全暫停（不在背後偷畫）', () => {
+  assert.deepEqual(privateTeamOverlaysPauseScene({ pipelineOpen: true }), { animationPaused: true, renderOnChange: false });
+  assert.deepEqual(privateTeamOverlaysPauseScene({ pipelineOpen: true, tvInWallOpen: true }), { animationPaused: true, renderOnChange: false });
+});
+
+test('右上角有管線室按鈕，延遲載入管線室模組', () => {
+  const js = readFileSync(join(publicRoot, 'js/private-team-page.js'), 'utf8');
+  assert.match(js, /data-pt-pipe-btn/);
+  assert.match(js, /transition\.cover\('pipeline'/);
+  assert.match(js, /pipelineRoom\.destroy\(\)/);
+});
+
 test('牆上電視播放時改為有變化才畫，但面板開著仍完整暫停', () => {
   assert.deepEqual(privateTeamOverlaysPauseScene({ tvInWallOpen: true }), {
     animationPaused: false,
