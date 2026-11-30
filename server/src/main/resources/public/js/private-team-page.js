@@ -36,12 +36,6 @@ import {
 } from './private-team-secretary-outfit.js';
 import { isEditableKeyboardTarget, isSwimKeyCode, swimInputFromKeySet } from './private-team-scene-swim.js';
 import {
-  loadSwimChoice,
-  paintSwimPicker,
-  saveSwimChoice,
-  swimPickerHtml
-} from './private-team-2f-swim.js';
-import {
   canPrefetchNow,
   createTransitionController,
   scheduleIdlePrefetch
@@ -431,17 +425,6 @@ export function mountPrivateTeamPage(opts) {
       '</div>' +
       '<p class="pt-hud-deploy-ver" data-pt-deploy-ver hidden aria-hidden="true"></p>';
     stage.appendChild(hud);
-  }
-  const brHud = hud.querySelector('.pt-hud-br');
-  // 首頁登入等單元測試用精簡 DOM，沒有 HTMLElement / insertAdjacentHTML，
-  // 勉強用 innerHTML 補會讓解析器卡住，所以只在瀏覽器真實節點上插入。
-  if (
-    brHud &&
-    !hud.querySelector('[data-pt-2f-swim-picker]') &&
-    typeof HTMLElement === 'function' &&
-    brHud instanceof HTMLElement
-  ) {
-    brHud.insertAdjacentHTML('beforeend', swimPickerHtml(loadSwimChoice(win.localStorage)));
   }
   mountDeployVersion(hud, win, doc);
 
@@ -1054,22 +1037,6 @@ export function mountPrivateTeamPage(opts) {
   }
 
   const outfitBtn = hud.querySelector('[data-pt-secretary-outfit-btn]');
-  const swimPicker = hud.querySelector('[data-pt-2f-swim-picker]');
-  function setSwimPickerOpen(on) {
-    if (!swimPicker) return;
-    swimPicker.hidden = !on;
-    if (outfitBtn) outfitBtn.setAttribute('aria-expanded', on ? 'true' : 'false');
-  }
-  function applyMeridianSwim(partial) {
-    const cur = typeof scene.getMeridianSwim === 'function'
-      ? scene.getMeridianSwim()
-      : loadSwimChoice(win.localStorage);
-    const next = Object.assign({}, cur, partial);
-    if (typeof scene.setMeridianSwim === 'function') scene.setMeridianSwim(next);
-    else saveSwimChoice(win.localStorage, next);
-    paintSwimPicker(swimPicker, next);
-    if (typeof scene.ensureMeridianGirl === 'function') scene.ensureMeridianGirl();
-  }
   if (outfitBtn) {
     syncSecretaryOutfitHud();
     const stopSceneDrag = (ev) => {
@@ -1077,35 +1044,15 @@ export function mountPrivateTeamPage(opts) {
     };
     outfitBtn.addEventListener('pointerdown', stopSceneDrag);
     outfitBtn.addEventListener('mousedown', stopSceneDrag);
-    /* 一樓：循環切換秘書服裝。二樓：打開經絡模特款式／顏色面板。 */
+    /* 一樓：循環切換秘書服裝。二樓只留固定的 E 款酒紅，隱藏服裝鈕。 */
     outfitBtn.addEventListener('click', (ev) => {
       stopSceneDrag(ev);
       if (ev.preventDefault) ev.preventDefault();
       const floor = typeof scene.getFloor === 'function' ? scene.getFloor() : 1;
-      if (floor === 2) {
-        const open = !!(swimPicker && swimPicker.hidden);
-        setSwimPickerOpen(open);
-        if (open && typeof scene.ensureMeridianGirl === 'function') scene.ensureMeridianGirl();
-        return;
-      }
-      setSwimPickerOpen(false);
+      if (floor === 2) return;
       applySecretaryOutfitChoice(nextSecretaryOutfitId(secretaryOutfitId));
       const live = hud.querySelector('[data-pt-secretary-outfit-status]');
       if (live) live.textContent = '已換成' + secretaryOutfitLabel(secretaryOutfitId);
-    });
-  }
-  if (swimPicker) {
-    const stopPickerDrag = (ev) => {
-      if (ev.stopPropagation) ev.stopPropagation();
-    };
-    swimPicker.addEventListener('pointerdown', stopPickerDrag);
-    swimPicker.addEventListener('mousedown', stopPickerDrag);
-    swimPicker.addEventListener('click', (ev) => {
-      stopPickerDrag(ev);
-      const styleBtn = ev.target && ev.target.closest && ev.target.closest('[data-pt-2f-swim-style]');
-      const colorBtn = ev.target && ev.target.closest && ev.target.closest('[data-pt-2f-swim-color]');
-      if (styleBtn) applyMeridianSwim({ style: styleBtn.getAttribute('data-pt-2f-swim-style') });
-      if (colorBtn) applyMeridianSwim({ color: colorBtn.getAttribute('data-pt-2f-swim-color') });
     });
   }
 
@@ -1137,16 +1084,8 @@ export function mountPrivateTeamPage(opts) {
       pad.setAttribute('aria-hidden', 'true');
     }
     const outfit = hud.querySelector('[data-pt-secretary-outfit-btn]');
-    if (floor === 2) {
-      if (outfit) {
-        outfit.setAttribute('aria-label', '經絡模特服裝');
-        outfit.setAttribute('title', '換泳裝');
-        outfit.setAttribute('aria-haspopup', 'dialog');
-      }
-    } else {
-      setSwimPickerOpen(false);
-      syncSecretaryOutfitHud();
-    }
+    if (outfit) outfit.hidden = floor === 2;
+    if (floor !== 2) syncSecretaryOutfitHud();
   }
   if (floorBtn) {
     const stopFloorDrag = (ev) => {
