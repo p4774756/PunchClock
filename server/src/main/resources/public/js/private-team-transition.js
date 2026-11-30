@@ -382,11 +382,17 @@ export async function warmWebGLObject(renderer, obj, scene, camera) {
 
 const TEXTURE_KEYS = ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'alphaMap', 'gradientMap', 'sheenColorMap', 'clearcoatMap'];
 
-/** 過場關掉前暖機：編譯 shader、initTexture、先畫幾幀。沒有 renderer 時靜默略過。 */
+/** 過場關掉前暖機：編譯 shader、initTexture、先畫幾幀。沒有 renderer 時靜默略過。
+ * 有 compileAsync 時走非同步編譯（KHR_parallel_shader_compile），避免同步 compile 卡住主執行緒。
+ */
 export async function warmWebGLRenderer(renderer, scene, camera, win, warmOpts) {
   if (!renderer) return;
   try {
-    if (typeof renderer.compile === 'function' && scene && camera) renderer.compile(scene, camera);
+    if (scene && camera && typeof renderer.compileAsync === 'function') {
+      await renderer.compileAsync(scene, camera);
+    } else if (scene && camera && typeof renderer.compile === 'function') {
+      renderer.compile(scene, camera);
+    }
   } catch (_e) { /* 編譯失敗仍繼續畫幀 */ }
   if (typeof renderer.initTexture === 'function' && scene && typeof scene.traverse === 'function') {
     scene.traverse((obj) => {
