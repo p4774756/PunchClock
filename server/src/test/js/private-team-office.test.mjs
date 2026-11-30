@@ -373,14 +373,14 @@ test('renderActiveBlock 特助 Oki 頭像在 pipeline 盒內，相容舊標籤',
   assert.equal(ownerForActive({ owner: '特助 Oki', ownerStaff: 'f' }).name, '特助 Oki');
   assert.ok(flat.includes('pt-status-progress-owner'));
   assert.ok(flat.includes('特助 Oki'));
-  assert.ok(flat.includes('/assets/private-team/secretary-oki-suit-avatar.webp'));
+  assert.ok(flat.includes('/assets/private-team/secretary-oki-sheath-avatar.webp'));
   assert.ok(flat.includes('"alt":"特助 Oki"'));
   assert.ok(flat.includes('"aria-label":"特助 Oki・等 CI・5 分"'));
   assert.ok(!flat.includes('9474'));
   const night = renderActiveBlock(miniDoc(), { owner: 'Oki 親自做', ownerStaff: 'g', stage: '開發中', issue: 1, nowMs: nightMs });
   assert.ok(JSON.stringify(night).includes('secretary-oki-knit-avatar.webp'));
   const weekend = renderActiveBlock(miniDoc(), { owner: 'Oki 親自做', ownerStaff: 'f', stage: '開發中', issue: 1, nowMs: weekendDay });
-  assert.ok(JSON.stringify(weekend).includes('secretary-oki-casual-avatar.webp'));
+  assert.ok(JSON.stringify(weekend).includes('secretary-oki-sweater-avatar.webp'));
 });
 
 test('progressSegmentsForActive 各階段與 CI 失敗', () => {

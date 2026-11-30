@@ -22,7 +22,7 @@ export const OKI_STAFF_SPRITE_LAYOUT = {
 };
 
 export function okiStaffSpriteLayout(staffId) {
-  /* F 是半身裁切，其餘（G 與 4 套新全身造型）都站在桌旁。 */
+  /* F 是半身裁切，其餘（G 與上架的全身造型）都站在桌旁。 */
   return staffId === 'f' ? OKI_STAFF_SPRITE_LAYOUT.f : OKI_STAFF_SPRITE_LAYOUT.g;
 }
 
@@ -309,7 +309,7 @@ export function buildOkiStaff(root) {
 
   const loader = new THREE.TextureLoader();
   const textures = {};
-  let state = { active: false, staff: 'f', note: '', summoned: false, lookId: 'lounge' };
+  let state = { active: false, staff: 'f', note: '', summoned: false, lookId: 'sweater' };
   let loadSeq = 0;
   let bubbleText = '';
   let labelFloor = 1;

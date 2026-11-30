@@ -28,22 +28,24 @@ export const OKI_STAFF = {
 };
 
 
-/** 上架的 4 套造型。伺服器 staff 仍是 f／g（白班／夜班），畫面用這裡的造型。 */
+/** 上架的貼身造型。伺服器 staff 仍是 f／g（白班／夜班），畫面用這裡的造型。 */
+export const OKI_LOOK_DEFAULT = 'sheath';
+
 export const OKI_LOOKS = {
-  suit: {
-    id: 'suit',
-    name: '日間西裝',
+  sheath: {
+    id: 'sheath',
+    name: '無袖洋裝',
     shiftLabel: '白班',
-    sprite: ASSET_BASE + '/secretary-oki-suit.webp',
-    avatar: ASSET_BASE + '/secretary-oki-suit-avatar.webp',
+    sprite: ASSET_BASE + '/secretary-oki-sheath.webp',
+    avatar: ASSET_BASE + '/secretary-oki-sheath-avatar.webp',
     behindDesk: false
   },
-  casual: {
-    id: 'casual',
-    name: '外出休閒',
+  sweater: {
+    id: 'sweater',
+    name: '駝色針織',
     shiftLabel: '外出',
-    sprite: ASSET_BASE + '/secretary-oki-casual.webp',
-    avatar: ASSET_BASE + '/secretary-oki-casual-avatar.webp',
+    sprite: ASSET_BASE + '/secretary-oki-sweater.webp',
+    avatar: ASSET_BASE + '/secretary-oki-sweater-avatar.webp',
     behindDesk: false
   },
   knit: {
@@ -52,14 +54,6 @@ export const OKI_LOOKS = {
     shiftLabel: '夜班',
     sprite: ASSET_BASE + '/secretary-oki-knit.webp',
     avatar: ASSET_BASE + '/secretary-oki-knit-avatar.webp',
-    behindDesk: false
-  },
-  lounge: {
-    id: 'lounge',
-    name: '居家',
-    shiftLabel: '休息',
-    sprite: ASSET_BASE + '/secretary-oki-lounge.webp',
-    avatar: ASSET_BASE + '/secretary-oki-lounge-avatar.webp',
     behindDesk: false
   }
 };
@@ -102,20 +96,25 @@ export function isTaipeiWeekend(nowMs) {
 }
 
 /**
- * 畫面造型：休息或叫出來時用居家；夜班上工用針織洋裝；
- * 白天上工平日用西裝、週末用外出休閒。
+ * 畫面造型：休息或叫出來時用駝色針織；夜班上工用既有夜班洋裝；
+ * 白天上工平日用無袖洋裝、週末用駝色針織。
+ * 已下架的 suit／casual／lounge 與未知 id 一律回退到無袖洋裝。
  */
+export function parseOkiLookId(id) {
+  return (id && OKI_LOOKS[id]) ? id : OKI_LOOK_DEFAULT;
+}
+
 export function okiLookIdForView(view, nowMs) {
-  if (!view || !view.active || view.summoned) return 'lounge';
+  if (!view || !view.active || view.summoned) return 'sweater';
   const staff = view.staff === 'g' || view.staff === 'f'
     ? view.staff
     : okiStaffIdForTaipeiHour(taipeiHour(nowMs));
   if (staff === 'g') return 'knit';
-  return isTaipeiWeekend(nowMs) ? 'casual' : 'suit';
+  return isTaipeiWeekend(nowMs) ? 'sweater' : 'sheath';
 }
 
 export function okiLookById(id) {
-  return (id && OKI_LOOKS[id]) ? OKI_LOOKS[id] : OKI_LOOKS.suit;
+  return OKI_LOOKS[parseOkiLookId(id)];
 }
 
 export function okiLookForView(view, nowMs) {
