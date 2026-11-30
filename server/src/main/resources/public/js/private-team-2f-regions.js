@@ -31,7 +31,8 @@ export const ACUPOINT_REGIONS = [
     name: '胸部',
     title: '二、胸部',
     note: '橫膈膜以上',
-    codes: ['CV17', 'KI23', 'ST17', 'PC1', 'SP18']
+    codes: ['CV17', 'KI23', 'ST17', 'PC1', 'SP18'],
+    extraCodes: ['LU2', 'LU1']
   },
   {
     id: 'abdomen',

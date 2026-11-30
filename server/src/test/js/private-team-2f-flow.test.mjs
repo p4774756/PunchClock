@@ -23,7 +23,7 @@ const {
 } = await loadPublicModule('private-team-2f-flow.js');
 
 const EXPECTED_ENDS = {
-  LU: { first: 'LU5', last: 'LU11', firstName: '尺澤', lastName: '少商' },
+  LU: { first: 'LU1', last: 'LU11', firstName: '中府', lastName: '少商' },
   LI: { first: 'LI1', last: 'LI20', firstName: '商陽', lastName: '迎香' },
   ST: { first: 'ST1', last: 'ST45', firstName: '承泣', lastName: '厲兌' },
   SP: { first: 'SP1', last: 'SP18' },
@@ -74,11 +74,11 @@ describe('十二經流注順序與方向', () => {
     }
   });
 
-  test('肺經現有資料從尺澤走到少商；大腸經從商陽走到迎香', () => {
+  test('肺經從中府經雲門走到少商；大腸經從商陽走到迎香', () => {
     const lu = meridianFlowCodes('LU');
-    assert.equal(lu[0], 'LU5');
+    assert.deepEqual(lu, ['LU1', 'LU2', 'LU5', 'LU6', 'LU7', 'LU9', 'LU10', 'LU11']);
+    assert.equal(lu[0], 'LU1');
     assert.equal(lu[lu.length - 1], 'LU11');
-    assert.ok(!lu.includes('LU1'), '模型沒有中府就不要杜撰');
     const li = meridianFlowCodes('LI');
     assert.equal(li[0], 'LI1');
     assert.equal(li[li.length - 1], 'LI20');
@@ -160,11 +160,11 @@ describe('流注取樣與說明', () => {
     const info = flowInfoText(meta, meta.first);
     assert.match(html, /肺經/);
     assert.match(html, /ㄈㄟˋ ㄐㄧㄥ/);
-    assert.match(html, /尺澤/);
-    assert.match(html, /ㄔˇ ㄗㄜˊ/);
+    assert.match(html, /中府/);
+    assert.match(html, /ㄓㄨㄥ ㄈㄨˇ/);
     assert.match(info, /手太陰肺經/);
     assert.match(info, /胸走手/);
-    assert.match(info, /尺澤/);
+    assert.match(info, /中府/);
     assert.doesNotMatch(html + info + meta.nameZy + meta.shortZy, /[A-Za-z]{2,} jing|fei |dachang|weig jing|pinyin/i);
     for (const id of TWELVE_MERIDIAN_IDS) {
       const m = meridianFlowMeta(id);

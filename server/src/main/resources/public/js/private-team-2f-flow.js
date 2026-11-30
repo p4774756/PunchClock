@@ -70,7 +70,7 @@ function uniqueCodes(codes) {
 /**
  * 十二經流注主幹的穴位代碼，依循行方向。
  * 胃經把顏面段接到軀幹／下肢（承泣→厲兌）；膀胱經用第一側線（睛明→至陰）。
- * 模型沒有的穴（例如肺經中府）不會出現，從現有第一穴走到最後一穴。
+ * 模型沒有的穴不會出現，從現有第一穴走到最後一穴。肺經已補中府、雲門，從中府走到少商。
  */
 export function meridianFlowCodes(meridianId, meridians) {
   if (!isTwelveMeridian(meridianId)) return [];
