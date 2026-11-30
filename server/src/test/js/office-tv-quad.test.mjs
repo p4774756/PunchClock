@@ -10,6 +10,8 @@ const {
   officeTvPosterLocalCorners,
   officeTvFloatingViewportBox,
   officeTvQuadOverflow,
+  officeTvWallFacingYaw,
+  OFFICE_TV_FLOATING_MARGIN_NARROW,
   fitOfficeTvFloatingOrbit,
   isOfficeTvMobileViewport,
   shouldUseOfficeTvModalFallback,
@@ -154,6 +156,48 @@ test('空中投影超出視窗的量，以及收進畫面的鏡頭微調', () =>
   assert.equal(result.start.yaw, 0);
   assert.ok(result.changed);
   assert.ok(result.orbit.yaw > 0);
+  assert.ok(result.overflow.total <= 0.5);
+  assert.ok(yaw === result.orbit.yaw);
+});
+
+
+test('正對左牆的偏航約把相機轉到 +X 軸', () => {
+  const yaw = officeTvWallFacingYaw({ x: 3.25, y: 3.5, z: 4.15 }, { x: 0, y: 0.92, z: -0.08 });
+  const expected = Math.atan2(4.15 - (-0.08), 3.25 - 0);
+  assert.ok(Math.abs(yaw - expected) < 1e-10);
+  assert.ok(yaw > 0.85);
+  assert.ok(yaw < 1.0);
+  assert.equal(OFFICE_TV_FLOATING_MARGIN_NARROW, 14);
+});
+
+test('窄螢幕會選正視大畫面，而不是已入畫的側視窄梯形', () => {
+  const box = officeTvFloatingViewportBox(412, 860, { barHeight: 96, margin: OFFICE_TV_FLOATING_MARGIN_NARROW });
+  assert.equal(box.left, 14);
+  assert.equal(box.right, 398);
+
+  let yaw = -0.25;
+  let zoom = 1.52;
+  const cinema = officeTvWallFacingYaw();
+  const result = fitOfficeTvFloatingOrbit({
+    getOrbit: () => ({ yaw, pitch: 0, zoom }),
+    setOrbit: (o) => { yaw = o.yaw; zoom = o.zoom; },
+    getQuad: () => {
+      const frontal = yaw > 0.6;
+      const left = frontal ? 14 : -90;
+      const w = frontal ? 384 : 170;
+      return {
+        tl: { x: left, y: 80 },
+        tr: { x: left + w, y: 80 },
+        br: { x: left + w, y: 400 },
+        bl: { x: left, y: 400 }
+      };
+    },
+    box,
+    narrowPortrait: true
+  });
+  assert.equal(result.start.yaw, -0.25);
+  assert.ok(result.changed);
+  assert.ok(Math.abs(result.orbit.yaw - cinema) < 1e-6);
   assert.ok(result.overflow.total <= 0.5);
   assert.ok(yaw === result.orbit.yaw);
 });
