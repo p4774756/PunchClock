@@ -1,0 +1,482 @@
+/**
+ * 二樓黃帝內經資料與純函式（#1046）。
+ * 原文取自公有領域《黃帝內經》（Wikisource／明趙府居敬堂系），不得杜撰。
+ * 只提供繁中與注音，絕不用拼音。
+ * 本檔由第一次上二樓時動態 import，不要從首屏模組靜態引入。
+ */
+
+export const NEIJING_SOURCE_NOTE = '原文據公有領域《黃帝內經》，對照 Wikisource 與明趙府居敬堂系文本。';
+
+const PINYIN_RE = /[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜüĀÁǍÀĒÉĚÈĪÍǏÌŌÓǑÒŪÚǓÙǕǗǙǛ]|pinyin|Pinyin|拼音/;
+
+export function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }[c]));
+}
+
+/** 將「字+注音」編成 <ruby>。無注音的字直接跳脫。 */
+export function rubyHtml(parts) {
+  let out = '';
+  for (const part of parts) {
+    const ch = typeof part === 'string' ? part : part.ch;
+    const zy = typeof part === 'string' ? '' : (part.zy || '');
+    if (!ch) continue;
+    if (!zy) {
+      out += esc(ch);
+      continue;
+    }
+    out += '<ruby>' + esc(ch) + '<rt>' + esc(zy) + '</rt></ruby>';
+  }
+  return out;
+}
+
+/** 方便寫法：字串與「字:注音」物件交錯，標點直接當字串。 */
+export function zy(ch, tone) {
+  return { ch, zy: tone };
+}
+
+export const NEIJING_QUOTES = [
+  {
+    id: 'shang-gong',
+    title: '上工治未病',
+    source: '《靈樞・逆順》',
+    text: '上工治未病，不治已病。',
+    parts: [
+      zy('上', 'ㄕㄤˋ'), zy('工', 'ㄍㄨㄥ'), zy('治', 'ㄓˋ'), zy('未', 'ㄨㄟˋ'), zy('病', 'ㄅㄧㄥˋ'),
+      '，',
+      zy('不', 'ㄅㄨˋ'), zy('治', 'ㄓˋ'), zy('已', 'ㄧˇ'), zy('病', 'ㄅㄧㄥˋ'), '。'
+    ],
+    plain: '最高明的醫者，在病還沒成形時就調理，而不是等病已經發作才動手。'
+  },
+  {
+    id: 'sheng-ren-wei-bing',
+    title: '聖人不治已病治未病',
+    source: '《素問・四氣調神大論》',
+    text: '聖人不治已病治未病，不治已亂治未亂。',
+    parts: [
+      zy('聖', 'ㄕㄥˋ'), zy('人', 'ㄖㄣˊ'), zy('不', 'ㄅㄨˋ'), zy('治', 'ㄓˋ'), zy('已', 'ㄧˇ'), zy('病', 'ㄅㄧㄥˋ'),
+      zy('治', 'ㄓˋ'), zy('未', 'ㄨㄟˋ'), zy('病', 'ㄅㄧㄥˋ'), '，',
+      zy('不', 'ㄅㄨˋ'), zy('治', 'ㄓˋ'), zy('已', 'ㄧˇ'), zy('亂', 'ㄌㄨㄢˋ'),
+      zy('治', 'ㄓˋ'), zy('未', 'ㄨㄟˋ'), zy('亂', 'ㄌㄨㄢˋ'), '。'
+    ],
+    plain: '懂得養生的人，重在預防：病還沒發生、亂還沒起來，就先順著四時把身體顧好。後文以「渴而穿井」比喻事後再治往往太晚。'
+  },
+  {
+    id: 'tian-dan',
+    title: '恬淡虛無，真氣從之',
+    source: '《素問・上古天真論》',
+    text: '虛邪賊風，避之有時；恬淡虛無，真氣從之；精神內守，病安從來？',
+    parts: [
+      zy('虛', 'ㄒㄩ'), zy('邪', 'ㄒㄧㄝˊ'), zy('賊', 'ㄗㄟˊ'), zy('風', 'ㄈㄥ'), '，',
+      zy('避', 'ㄅㄧˋ'), zy('之', 'ㄓ'), zy('有', 'ㄧㄡˇ'), zy('時', 'ㄕˊ'), '；',
+      zy('恬', 'ㄊㄧㄢˊ'), zy('淡', 'ㄉㄢˋ'), zy('虛', 'ㄒㄩ'), zy('無', 'ㄨˊ'), '，',
+      zy('真', 'ㄓㄣ'), zy('氣', 'ㄑㄧˋ'), zy('從', 'ㄘㄨㄥˊ'), zy('之', 'ㄓ'), '；',
+      zy('精', 'ㄐㄧㄥ'), zy('神', 'ㄕㄣˊ'), zy('內', 'ㄋㄟˋ'), zy('守', 'ㄕㄡˇ'), '，',
+      zy('病', 'ㄅㄧㄥˋ'), zy('安', 'ㄢ'), zy('從', 'ㄘㄨㄥˊ'), zy('來', 'ㄌㄞˊ'), '？'
+    ],
+    plain: '該避的風邪按時候避開；內心恬淡清靜，真氣就會跟從；精神守在裡面，病從哪裡來呢？底本用「恬淡」，不是後世俗寫的「恬惔」。'
+  },
+  {
+    id: 'zheng-qi',
+    title: '正氣存內，邪不可干',
+    source: '《素問・刺法論》（遺篇）',
+    text: '正氣存內，邪不可干。',
+    parts: [
+      zy('正', 'ㄓㄥˋ'), zy('氣', 'ㄑㄧˋ'), zy('存', 'ㄘㄨㄣˊ'), zy('內', 'ㄋㄟˋ'), '，',
+      zy('邪', 'ㄒㄧㄝˊ'), zy('不', 'ㄅㄨˋ'), zy('可', 'ㄎㄜˇ'), zy('干', 'ㄍㄢ'), '。'
+    ],
+    plain: '體內正氣充足，外邪就侵擾不了。此句出於《素問》後世補入的「遺篇」，不是王冰注本原有的七十二篇正文，但仍是歷來常引的內經文句。'
+  },
+  {
+    id: 'xie-cou',
+    title: '邪之所湊，其氣必虛',
+    source: '《素問・評熱病論》',
+    text: '邪之所湊，其氣必虛。',
+    parts: [
+      zy('邪', 'ㄒㄧㄝˊ'), zy('之', 'ㄓ'), zy('所', 'ㄙㄨㄛˇ'), zy('湊', 'ㄘㄡˋ'), '，',
+      zy('其', 'ㄑㄧˊ'), zy('氣', 'ㄑㄧˋ'), zy('必', 'ㄅㄧˋ'), zy('虛', 'ㄒㄩ'), '。'
+    ],
+    plain: '邪氣會聚到某一處，一定是那裡的正氣先虛了。和「正氣存內，邪不可干」是一體兩面。'
+  },
+  {
+    id: 'jing-mai',
+    title: '經脈者，所以能決死生',
+    source: '《靈樞・經脈》',
+    text: '經脈者，所以能決死生，處百病，調虛實，不可不通。',
+    parts: [
+      zy('經', 'ㄐㄧㄥ'), zy('脈', 'ㄇㄞˋ'), zy('者', 'ㄓㄜˇ'), '，',
+      zy('所', 'ㄙㄨㄛˇ'), zy('以', 'ㄧˇ'), zy('能', 'ㄋㄥˊ'), zy('決', 'ㄐㄩㄝˊ'), zy('死', 'ㄙˇ'), zy('生', 'ㄕㄥ'), '，',
+      zy('處', 'ㄔㄨˇ'), zy('百', 'ㄅㄞˇ'), zy('病', 'ㄅㄧㄥˋ'), '，',
+      zy('調', 'ㄊㄧㄠˊ'), zy('虛', 'ㄒㄩ'), zy('實', 'ㄕˊ'), '，',
+      zy('不', 'ㄅㄨˋ'), zy('可', 'ㄎㄜˇ'), zy('不', 'ㄅㄨˋ'), zy('通', 'ㄊㄨㄥ'), '。'
+    ],
+    plain: '經脈是用來判斷生死、處理各種病、調和虛實的，所以不能不弄懂它的循行。'
+  },
+  {
+    id: 'shi-yin',
+    title: '食飲有節，起居有常',
+    source: '《素問・上古天真論》',
+    text: '食飲有節，起居有常，不妄作勞。',
+    parts: [
+      zy('食', 'ㄕˊ'), zy('飲', 'ㄧㄣˇ'), zy('有', 'ㄧㄡˇ'), zy('節', 'ㄐㄧㄝˊ'), '，',
+      zy('起', 'ㄑㄧˇ'), zy('居', 'ㄐㄩ'), zy('有', 'ㄧㄡˇ'), zy('常', 'ㄔㄤˊ'), '，',
+      zy('不', 'ㄅㄨˋ'), zy('妄', 'ㄨㄤˋ'), zy('作', 'ㄗㄨㄛˋ'), zy('勞', 'ㄌㄠˊ'), '。'
+    ],
+    plain: '飲食有節制，作息有規律，不要胡亂勞累，形神才能一起活到天年。底本是「食飲有節」，不是後來常寫的「飲食」。'
+  },
+  {
+    id: 'si-shi',
+    title: '春夏養陽，秋冬養陰',
+    source: '《素問・四氣調神大論》',
+    text: '聖人春夏養陽，秋冬養陰，以從其根。',
+    parts: [
+      zy('聖', 'ㄕㄥˋ'), zy('人', 'ㄖㄣˊ'),
+      zy('春', 'ㄔㄨㄣ'), zy('夏', 'ㄒㄧㄚˋ'), zy('養', 'ㄧㄤˇ'), zy('陽', 'ㄧㄤˊ'), '，',
+      zy('秋', 'ㄑㄧㄡ'), zy('冬', 'ㄉㄨㄥ'), zy('養', 'ㄧㄤˇ'), zy('陰', 'ㄧㄣ'), '，',
+      zy('以', 'ㄧˇ'), zy('從', 'ㄘㄨㄥˊ'), zy('其', 'ㄑㄧˊ'), zy('根', 'ㄍㄣ'), '。'
+    ],
+    plain: '春夏保養陽氣、秋冬保養陰氣，是順著四時這個根本。逆著來就等於砍掉自己的根。'
+  },
+  {
+    id: 'yin-yang-ben',
+    title: '治病必求於本',
+    source: '《素問・陰陽應象大論》',
+    text: '陰陽者，天地之道也。治病必求於本。',
+    parts: [
+      zy('陰', 'ㄧㄣ'), zy('陽', 'ㄧㄤˊ'), zy('者', 'ㄓㄜˇ'), '，',
+      zy('天', 'ㄊㄧㄢ'), zy('地', 'ㄉㄧˋ'), zy('之', 'ㄓ'), zy('道', 'ㄉㄠˋ'), zy('也', 'ㄧㄝˇ'), '。',
+      zy('治', 'ㄓˋ'), zy('病', 'ㄅㄧㄥˋ'), zy('必', 'ㄅㄧˋ'), zy('求', 'ㄑㄧㄡˊ'), zy('於', 'ㄩˊ'), zy('本', 'ㄅㄣˇ'), '。'
+    ],
+    plain: '陰陽是天地運行的道理。治病一定要求這個根本：病在陰還是在陽、在氣還是在血，先辨清楚再下手。'
+  },
+  {
+    id: 'yin-ping',
+    title: '陰平陽祕，精神乃治',
+    source: '《素問・生氣通天論》',
+    text: '陰平陽祕，精神乃治。',
+    parts: [
+      zy('陰', 'ㄧㄣ'), zy('平', 'ㄆㄧㄥˊ'), zy('陽', 'ㄧㄤˊ'), zy('祕', 'ㄇㄧˋ'), '，',
+      zy('精', 'ㄐㄧㄥ'), zy('神', 'ㄕㄣˊ'), zy('乃', 'ㄋㄞˇ'), zy('治', 'ㄓˋ'), '。'
+    ],
+    plain: '陰氣平和、陽氣密固，精神才能安定。後面接著說「陰陽離決，精氣乃絕」，強調兩邊要互相守住。'
+  }
+];
+
+/** 難字注音（循行文只用這些，其餘本字不加 ruby，以免手機太密）。 */
+export const PASSAGE_ZHUYIN = {
+  '臑': 'ㄋㄠˋ',
+  '缺': 'ㄑㄩㄝ',
+  '盆': 'ㄆㄣˊ',
+  '髃': 'ㄩˊ',
+  '頰': 'ㄐㄧㄚˊ',
+  '挾': 'ㄒㄧㄝˊ',
+  '頞': 'ㄜˋ',
+  '頤': 'ㄧˊ',
+  '髀': 'ㄅㄧˋ',
+  '臏': 'ㄅㄧㄣˋ',
+  '脛': 'ㄐㄧㄥˋ',
+  '跗': 'ㄈㄨ',
+  '腨': 'ㄕㄨㄢˋ',
+  '踹': 'ㄕㄨㄢˋ',
+  '膕': 'ㄍㄨㄛˊ',
+  '膂': 'ㄌㄩˇ',
+  '眥': 'ㄗˋ',
+  '䪼': 'ㄓㄨㄛˊ',
+  '膻': 'ㄉㄢˋ',
+  '頷': 'ㄏㄢˋ',
+  '焞': 'ㄊㄨㄣ',
+  '頏': 'ㄏㄤˊ',
+  '顙': 'ㄙㄤˇ',
+  '俛': 'ㄈㄨˇ',
+  '癃': 'ㄌㄨㄥˊ',
+  '飧': 'ㄙㄨㄣ',
+  '絡': 'ㄌㄨㄛˋ',
+  '屬': 'ㄕㄨˇ',
+  '循': 'ㄒㄩㄣˊ',
+  '膈': 'ㄍㄜˊ',
+  '腋': 'ㄧㄝˋ',
+  '廉': 'ㄌㄧㄢˊ',
+  '魚': 'ㄩˊ',
+  '際': 'ㄐㄧˋ',
+  '巔': 'ㄉㄧㄢ',
+  '髆': 'ㄅㄛˊ',
+  '胛': 'ㄐㄧㄚˇ',
+  '踝': 'ㄏㄨㄞˊ',
+  '跟': 'ㄍㄣ',
+  '臍': 'ㄑㄧˊ',
+  '嚨': 'ㄌㄨㄥˊ',
+  '腕': 'ㄨㄢˋ',
+  '肘': 'ㄓㄡˇ',
+  '項': 'ㄒㄧㄤˋ',
+  '額': 'ㄜˊ',
+  '顱': 'ㄌㄨˊ',
+  '歧': 'ㄑㄧˊ',
+  '厭': 'ㄧㄢˋ',
+  '季': 'ㄐㄧˋ',
+  '脇': 'ㄒㄧㄝˊ',
+  '輔': 'ㄈㄨˇ',
+  '叢': 'ㄘㄨㄥˊ',
+  '器': 'ㄑㄧˋ',
+  '注': 'ㄓㄨˋ'
+};
+
+function passageRuby(text) {
+  const parts = [];
+  for (const ch of text) {
+    const tone = PASSAGE_ZHUYIN[ch];
+    if (tone) parts.push(zy(ch, tone));
+    else parts.push(ch);
+  }
+  return rubyHtml(parts);
+}
+
+/**
+ * 十二經《靈樞・經脈》循行原文（至「是動則病」之前）。
+ * 任、督不在本篇十二經條目中，見 REN_DU_NOTE。
+ */
+export const JINGMAI_PASSAGES = {
+  LU: {
+    id: 'LU',
+    name: '手太陰肺經',
+    short: '肺經',
+    source: '《靈樞・經脈》',
+    text: '肺手太陰之脈，起於中焦，下絡大腸，還循胃口，上膈，屬肺，從肺系橫出腋下，下循臑內，行少陰、心主之前，下肘中，循臂內上骨下廉，入寸口，上魚，循魚際，出大指之端。其支者，從腕後直出次指內廉，出其端。',
+    plain: '肺經從中焦出發，向下聯絡大腸，再繞回胃口，上膈歸於肺；沿喉嚨橫出腋下，走手臂內側前方，經肘、寸口、魚際，到拇指端。支脈從腕後走到食指內側，交接手陽明大腸經。'
+  },
+  LI: {
+    id: 'LI',
+    name: '手陽明大腸經',
+    short: '大腸經',
+    source: '《靈樞・經脈》',
+    text: '大腸手陽明之脈，起於大指次指之端，循指上廉，出合谷兩骨之間，上入兩筋之中，循臂上廉，入肘外廉，上臑外前廉，上肩，出髃骨之前廉，上出於柱骨之會上，下入缺盆，絡肺，下膈，屬大腸。其支者，從缺盆上頸，貫頰，入下齒中，還出挾口，交人中，左之右，右之左，上挾鼻孔。',
+    plain: '大腸經從食指端起，經合谷、臂外側、肩、髃骨，入缺盆，絡肺、下膈，歸於大腸。支脈從缺盆上頸穿頰入下齒，繞出口旁，在人中左右交叉，夾著鼻孔上行。'
+  },
+  ST: {
+    id: 'ST',
+    name: '足陽明胃經',
+    short: '胃經',
+    source: '《靈樞・經脈》',
+    text: '胃足陽明之脈，起於鼻，交頞中，旁納太陽之脈，下循鼻外，入上齒中，還出挾口，環唇，下交承漿，卻循頤後下廉，出大迎，循頰車，上耳前，過客主人，循髮際，至額顱。其支者，從大迎前下人迎，循喉嚨，入缺盆，下膈，屬胃，絡脾。其直者，從缺盆下乳內廉，下挾臍，入氣街中。其支者，起於胃口，下循腹裏，下至氣街中而合，以下髀關，抵伏兔，下膝臏中，下循脛外廉，下足跗，入中指內間。其支者，下廉三寸而別，下入中指外間。其支者，別跗上，入大指間，出其端。',
+    plain: '胃經從鼻旁交會於鼻根，夾口環唇，經頰車上到額顱。一條支脈入缺盆，下膈屬胃絡脾；直行的從缺盆下乳、夾臍到氣街，再沿大腿前、膝、小腿外側走到足背、中趾。另有分支到中趾外側，以及足背到大趾，交接脾經。'
+  },
+  SP: {
+    id: 'SP',
+    name: '足太陰脾經',
+    short: '脾經',
+    source: '《靈樞・經脈》',
+    text: '脾足太陰之脈，起於大指之端，循指內側白肉際，過核骨後，上內踝前廉，上踹內，循脛骨後，交出厥陰之前，上膝股內前廉，入腹，屬脾，絡胃，上膈，挾咽，連舌本，散舌下。其支者，復從胃別上膈，注心中。',
+    plain: '脾經從大趾端內側上行，過內踝、小腿內側，在內踝上八寸處交到肝經前方，入腹屬脾絡胃，上膈夾咽，連到舌根、散於舌下。支脈再從胃上膈，注入心中，交接心經。「踹」與「腨」通，指小腿肚。'
+  },
+  HT: {
+    id: 'HT',
+    name: '手少陰心經',
+    short: '心經',
+    source: '《靈樞・經脈》',
+    text: '心手少陰之脈，起於心中，出屬心系，下膈，絡小腸。其支者，從心系上挾咽，繫目系。其直者，復從心系卻上肺，下出腋下，下循臑內後廉，行手太陰、心主之後，下肘內，循臂內後廉，抵掌後銳骨之端，入掌內後廉，循小指之內出其端。',
+    plain: '心經從心中出發，沿心系下膈聯絡小腸。一條支脈夾咽連到目系；直行的再上肺、出腋下，走手臂內側後方（在肺經、心包經之後），經肘內到小指內側端。'
+  },
+  SI: {
+    id: 'SI',
+    name: '手太陽小腸經',
+    short: '小腸經',
+    source: '《靈樞・經脈》',
+    text: '小腸手太陽之脈，起於小指之端，循手外側，上腕，出踝中，直上循臂骨下廉，出肘內側兩筋之間，上循臑外後廉，出肩解，繞肩胛，交肩上，入缺盆，絡心，循咽下膈，抵胃，屬小腸。其支者，從缺盆循頸，上頰，至目銳眥，卻入耳中。其支者，別頰，上䪼，抵鼻，至目內眥，斜絡於顴。',
+    plain: '小腸經從小指端沿手背外側上行，經腕、肘後、肩胛，入缺盆絡心，下膈抵胃，歸於小腸。一支從缺盆上頸到外眼角、入耳；另一支到顴、鼻，抵達內眼角，交接膀胱經。'
+  },
+  BL: {
+    id: 'BL',
+    name: '足太陽膀胱經',
+    short: '膀胱經',
+    source: '《靈樞・經脈》',
+    text: '膀胱足太陽之脈，起於目內眥，上額，交巔。其支者，從巔至耳上角。其直者，從巔入絡腦，還出別下項，循肩髆內，挾脊，抵腰中，入循膂，絡腎，屬膀胱。其支者，從腰中下挾脊，貫臀，入膕中。其支者，從髆內左右別下貫胛，挾脊內，過髀樞，循髀外，從後廉下合膕中，以下貫腨內，出外踝之後，循京骨，至小指外側。',
+    plain: '膀胱經從內眼角上額交會於巔頂，入絡腦後下項，夾脊到腰，絡腎、屬膀胱。腰部分支貫臀到膝膕；另一支從肩胛夾脊下行，在膕窩會合，再經小腿肚、外踝後、京骨，走到小趾外側。'
+  },
+  KI: {
+    id: 'KI',
+    name: '足少陰腎經',
+    short: '腎經',
+    source: '《靈樞・經脈》',
+    text: '腎足少陰之脈，起於小指之下，斜走足心，出於然谷之下，循內踝之後，別入跟中，以上腨內，出膕內廉，上股內後廉，貫脊，屬腎，絡膀胱。其直者，從腎上貫肝膈，入肺中，循喉嚨，挾舌本。其支者，從肺出絡心，注胸中。',
+    plain: '腎經從小趾下斜走足心，出然谷，經內踝後入跟，上小腿內側、股內後側，貫脊屬腎絡膀胱。直行的從腎上貫肝膈入肺，沿喉嚨夾舌本；支脈從肺絡心，注入胸中，交接心包經。'
+  },
+  PC: {
+    id: 'PC',
+    name: '手厥陰心包經',
+    short: '心包經',
+    source: '《靈樞・經脈》',
+    text: '心主手厥陰心包絡之脈，起於胸中，出屬心包絡，下膈，歷絡三焦。其支者，循胸出脇，下腋三寸，上抵腋下，循臑內，行太陰、少陰之間，入肘中，下臂行兩筋之間，入掌中，循中指出其端。其支者，別掌中，循小指次指出其端。',
+    plain: '心包經從胸中出發，屬心包絡，下膈依次聯絡上中下三焦。支脈從胸出脇、到腋下，走手臂內側（在肺經與心經中間），經肘、兩筋之間入掌，到中指端；另有分支從掌到無名指端，交接三焦經。'
+  },
+  TE: {
+    id: 'TE',
+    name: '手少陽三焦經',
+    short: '三焦經',
+    source: '《靈樞・經脈》',
+    text: '三焦手少陽之脈，起於小指次指之端，上出兩指之間，循手表腕，出臂外兩骨之間，上貫肘，循臑外，上肩而交出足少陽之後，入缺盆，布膻中，散絡心包，下膈，循屬三焦。其支者，從膻中上出缺盆，上項，繫耳後，直上出耳上角，以屈下頰至䪼。其支者，從耳後入耳中，出走耳前，過客主人前，交頰，至目銳眥。',
+    plain: '三焦經從無名指端沿手背（「手表」指手的外側，不是現代的手錶）上行，經臂外側、肩，入缺盆，散布膻中，絡心包、下膈，歸於三焦。一支從膻中上項繞耳到頰；另一支從耳後入耳、出耳前，到外眼角，交接膽經。'
+  },
+  GB: {
+    id: 'GB',
+    name: '足少陽膽經',
+    short: '膽經',
+    source: '《靈樞・經脈》',
+    text: '膽足少陽之脈，起於目銳眥，上抵頭角，下耳後，循頸，行手少陽之前，至肩上，卻交出手少陽之後，入缺盆。其支者，從耳後入耳中，出走耳前，至目銳眥後。其支者，別銳眥，下大迎，合於手少陽，抵於䪼，下加頰車，下頸，合缺盆，以下胸中，貫膈，絡肝，屬膽，循脇裏，出氣街，繞毛際，橫入髀厭中。其直者，從缺盆下腋，循胸，過季脇，下合髀厭中，以下循髀陽，出膝外廉，下外輔骨之前，直下抵絕骨之端，下出外踝之前，循足跗上，入小指次指之間。其支者，別跗上，入大指之間，循大指歧骨內出其端，還貫爪甲，出三毛。',
+    plain: '膽經從外眼角上到頭角，繞耳後、頸、肩，入缺盆。有分支入耳、到外眼角；另一支下面合入缺盆，貫膈絡肝屬膽，沿脇到髀厭。直行的從缺盆下腋、過季脇，沿大腿外側、膝外、外踝前走到足背、第四趾；再有分支到大趾端，交接肝經。'
+  },
+  LR: {
+    id: 'LR',
+    name: '足厥陰肝經',
+    short: '肝經',
+    source: '《靈樞・經脈》',
+    text: '肝足厥陰之脈，起於大指叢毛之際，上循足跗上廉，去內踝一寸，上踝八寸，交出太陰之後，上膕內廉，循股陰，入毛中，過陰器，抵小腹，挾胃，屬肝，絡膽，上貫膈，布脇肋，循喉嚨之後，上入頏顙，連目系，上出額，與督脈會於巔。其支者，從目系下頰裏，環唇內。其支者，復從肝別，貫膈，上注肺。',
+    plain: '肝經從大趾叢毛處沿足背上行，內踝上八寸交到脾經後方，經膝內、股內，過陰器到小腹，夾胃屬肝絡膽，貫膈布於脇肋，沿喉嚨後上行到頏顙（鼻咽處）、連目系，出額與督脈會於巔頂。一支從目系下頰環繞唇內；另一支從肝別出貫膈，上注於肺，循環再交肺經。'
+  }
+};
+
+export const REN_DU_NOTE = {
+  GV: {
+    id: 'GV',
+    name: '督脈',
+    short: '督脈',
+    source: '《靈樞・經脈》未載十二經以外的循行',
+    text: '',
+    plain: '《靈樞・經脈》所載是十二經脈循行。督脈的路線見於《素問・骨空論》等篇，這裡不另行撰寫，以免混進經脈篇。'
+  },
+  CV: {
+    id: 'CV',
+    name: '任脈',
+    short: '任脈',
+    source: '《靈樞・經脈》未載十二經以外的循行',
+    text: '',
+    plain: '《靈樞・經脈》所載是十二經脈循行。任脈的路線見於《素問・骨空論》等篇，這裡不另行撰寫，以免混進經脈篇。'
+  }
+};
+
+export function passageFor(meridianId) {
+  if (!meridianId) return null;
+  if (JINGMAI_PASSAGES[meridianId]) return JINGMAI_PASSAGES[meridianId];
+  if (REN_DU_NOTE[meridianId]) return REN_DU_NOTE[meridianId];
+  return null;
+}
+
+export function shouldShowPassageCard(filter) {
+  if (!filter || filter.mode !== 'meridian') return false;
+  return !!filter.meridian;
+}
+
+export function passageCardHtml(filter) {
+  if (!shouldShowPassageCard(filter)) return '';
+  const row = passageFor(filter.meridian);
+  if (!row) return '';
+  const hasText = !!row.text;
+  return (
+    '<div class="pt-2f-neijing-card-head">' +
+    '<div class="pt-2f-neijing-card-title">' + esc(row.short || row.name) +
+    '<span class="pt-2f-neijing-card-sub">' + esc(row.name) + '</span></div>' +
+    '<button type="button" class="pt-2f-card-close" data-pt-2f-neijing-close aria-label="關閉經絡原文">×</button></div>' +
+    '<p class="pt-2f-neijing-source">' + esc(row.source) + '</p>' +
+    (hasText ? '<p class="pt-2f-neijing-passage">' + passageRuby(row.text) + '</p>' : '') +
+    '<p class="pt-2f-neijing-plain"><b>白話</b>' + esc(row.plain) + '</p>'
+  );
+}
+
+export function quoteListHtml() {
+  const items = NEIJING_QUOTES.map((q) => (
+    '<article class="pt-2f-neijing-quote" data-quote-id="' + esc(q.id) + '">' +
+    '<h3 class="pt-2f-neijing-quote-title">' + esc(q.title) + '</h3>' +
+    '<p class="pt-2f-neijing-quote-text">' + rubyHtml(q.parts) + '</p>' +
+    '<p class="pt-2f-neijing-source">' + esc(q.source) + '</p>' +
+    '<p class="pt-2f-neijing-plain"><b>白話</b>' + esc(q.plain) + '</p>' +
+    '</article>'
+  )).join('');
+  return (
+    '<div class="pt-2f-neijing-shelf-head">' +
+    '<div class="pt-2f-neijing-shelf-title">黃帝內經・竹簡</div>' +
+    '<button type="button" class="pt-2f-card-close" data-pt-2f-shelf-close aria-label="關閉竹簡">×</button></div>' +
+    '<p class="pt-2f-neijing-note">' + esc(NEIJING_SOURCE_NOTE) + '</p>' +
+    '<div class="pt-2f-neijing-quote-list">' + items + '</div>'
+  );
+}
+
+/** 子午流注納子法：十二經納支。這是後世針灸時辰對應，不是內經原文。 */
+export const ZIWU_PERIODS = [
+  { branch: '子', branchZy: 'ㄗˇ', startHour: 23, endHour: 1, meridianId: 'GB', short: '膽經', name: '足少陽膽經' },
+  { branch: '丑', branchZy: 'ㄔㄡˇ', startHour: 1, endHour: 3, meridianId: 'LR', short: '肝經', name: '足厥陰肝經' },
+  { branch: '寅', branchZy: 'ㄧㄣˊ', startHour: 3, endHour: 5, meridianId: 'LU', short: '肺經', name: '手太陰肺經' },
+  { branch: '卯', branchZy: 'ㄇㄠˇ', startHour: 5, endHour: 7, meridianId: 'LI', short: '大腸經', name: '手陽明大腸經' },
+  { branch: '辰', branchZy: 'ㄔㄣˊ', startHour: 7, endHour: 9, meridianId: 'ST', short: '胃經', name: '足陽明胃經' },
+  { branch: '巳', branchZy: 'ㄙˋ', startHour: 9, endHour: 11, meridianId: 'SP', short: '脾經', name: '足太陰脾經' },
+  { branch: '午', branchZy: 'ㄨˇ', startHour: 11, endHour: 13, meridianId: 'HT', short: '心經', name: '手少陰心經' },
+  { branch: '未', branchZy: 'ㄨㄟˋ', startHour: 13, endHour: 15, meridianId: 'SI', short: '小腸經', name: '手太陽小腸經' },
+  { branch: '申', branchZy: 'ㄕㄣ', startHour: 15, endHour: 17, meridianId: 'BL', short: '膀胱經', name: '足太陽膀胱經' },
+  { branch: '酉', branchZy: 'ㄧㄡˇ', startHour: 17, endHour: 19, meridianId: 'KI', short: '腎經', name: '足少陰腎經' },
+  { branch: '戌', branchZy: 'ㄒㄩ', startHour: 19, endHour: 21, meridianId: 'PC', short: '心包經', name: '手厥陰心包經' },
+  { branch: '亥', branchZy: 'ㄏㄞˋ', startHour: 21, endHour: 23, meridianId: 'TE', short: '三焦經', name: '手少陽三焦經' }
+];
+
+export const ZIWU_TZ = 'Asia/Taipei';
+
+export function taipeiHourMinute(date) {
+  const d = date instanceof Date ? date : new Date(date);
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: ZIWU_TZ,
+    hour: 'numeric',
+    minute: 'numeric',
+    hourCycle: 'h23'
+  }).formatToParts(d);
+  const map = {};
+  for (const p of parts) {
+    if (p.type === 'hour' || p.type === 'minute') map[p.type] = Number(p.value);
+  }
+  return { hour: map.hour, minute: map.minute };
+}
+
+/** 子時 23:00–01:00 跨日：hour 23 與 0 都是子。 */
+export function ziwuIndexForHour(hour) {
+  const h = ((Number(hour) % 24) + 24) % 24;
+  return Math.floor(((h + 1) % 24) / 2);
+}
+
+export function ziwuPeriodAt(date) {
+  const { hour, minute } = taipeiHourMinute(date || new Date());
+  const index = ziwuIndexForHour(hour);
+  const period = ZIWU_PERIODS[index];
+  return { ...period, index, hour, minute };
+}
+
+export function formatZiwuRange(period) {
+  const pad = (n) => String(n).padStart(2, '0');
+  if (period.branch === '子') return '23:00–01:00';
+  return pad(period.startHour) + ':00–' + pad(period.endHour) + ':00';
+}
+
+export function clockHudHtml(period) {
+  const p = period || ziwuPeriodAt();
+  return (
+    '<button type="button" class="pt-2f-ziwu-chip" data-pt-2f-ziwu aria-label="選取當令' +
+    esc(p.short) + '">' +
+    '<span class="pt-2f-ziwu-branch"><ruby>' + esc(p.branch) + '<rt>' + esc(p.branchZy) + '</rt></ruby>時</span>' +
+    '<span class="pt-2f-ziwu-mer">' + esc(p.short) + '當令</span>' +
+    '<span class="pt-2f-ziwu-range">' + esc(formatZiwuRange(p)) + '</span>' +
+    '</button>' +
+    '<button type="button" class="pt-2f-neijing-shelf-btn" data-pt-2f-shelf-open>竹簡</button>'
+  );
+}
+
+export function hasPinyin(s) {
+  return PINYIN_RE.test(String(s || ''));
+}
+
+export function neijingCorpusHasPinyin() {
+  const blobs = [NEIJING_SOURCE_NOTE, REN_DU_NOTE.GV.plain, REN_DU_NOTE.CV.plain];
+  for (const q of NEIJING_QUOTES) blobs.push(q.title, q.source, q.text, q.plain, ...q.parts.map((p) => (typeof p === 'string' ? p : p.ch + p.zy)));
+  for (const row of Object.values(JINGMAI_PASSAGES)) blobs.push(row.name, row.text, row.plain, row.source);
+  for (const p of ZIWU_PERIODS) blobs.push(p.branch, p.branchZy, p.short, p.name);
+  for (const [ch, zy] of Object.entries(PASSAGE_ZHUYIN)) blobs.push(ch, zy);
+  return blobs.some(hasPinyin);
+}

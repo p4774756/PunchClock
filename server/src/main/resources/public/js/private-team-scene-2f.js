@@ -502,6 +502,7 @@ export function buildFloor2(ctx) {
     sceneState.currentFloor = f;
     if (f === 2) {
       const pending = api.ensureGirl();
+      api.ensureNeijing();
       const trans = sceneState.transition;
       if (pending && trans && !api.girl && typeof trans.wasShown === 'function' && !trans.wasShown('floor2') && typeof trans.cover === 'function') {
         trans.cover('floor2', async () => {
@@ -510,7 +511,10 @@ export function buildFloor2(ctx) {
           if (typeof sceneState.warmUp === 'function') await sceneState.warmUp();
         }).catch(() => {});
       }
-    } else if (api.girl && api.girl.closeCard) api.girl.closeCard();
+    } else {
+      if (api.girl && api.girl.closeCard) api.girl.closeCard();
+      if (api.neijing && api.neijing.setActive) api.neijing.setActive(false);
+    }
     if (api.girl) api.girl.setActive(f === 2);
     for (const cb of listeners) cb(f);
     return f;
@@ -528,6 +532,7 @@ export function buildFloor2(ctx) {
       }
     }
     if (api.girl && api.girl.tick) api.girl.tick(now, elapsed);
+    if (api.neijing && api.neijing.tick) api.neijing.tick(now, elapsed);
   }
 
   const api = {
@@ -536,6 +541,8 @@ export function buildFloor2(ctx) {
     stair,
     girl: null,
     girlLoading: null,
+    neijing: null,
+    neijingLoading: null,
     applyPeriod,
     setFloor,
     frameAcupoints,
@@ -555,6 +562,8 @@ export function buildFloor2(ctx) {
           api.girl = girl;
           girl.applyPeriod(period);
           girl.setActive(floor === 2);
+          if (api.neijing && api.neijing.attachGirl) api.neijing.attachGirl(girl);
+          api.ensureNeijing();
           return girl;
         })
         .catch((e) => {
@@ -568,9 +577,40 @@ export function buildFloor2(ctx) {
       if (floor !== 2 || !api.girl) return null;
       return api.girl.pick(clientX, clientY);
     },
+    ensureNeijing() {
+      if (api.neijing || api.neijingLoading) return api.neijingLoading;
+      api.neijingLoading = import('./private-team-2f-neijing-ui.js')
+        .then((m) => m.mountNeijingFloor2({
+          ...ctx,
+          group,
+          clickables,
+          isActive: () => floor === 2,
+          getGirl: () => api.girl,
+          period
+        }))
+        .then((nj) => {
+          api.neijing = nj;
+          if (api.girl) nj.attachGirl(api.girl);
+          nj.setActive(floor === 2);
+          return nj;
+        })
+        .catch((e) => {
+          api.neijingLoading = null;
+          if (typeof console !== 'undefined') console.warn('[2F] 黃帝內經道具載入失敗', e);
+        });
+      return api.neijingLoading;
+    },
     activate(role) {
       if (role === '2f:stairs') {
         setFloor(floor === 2 ? 1 : 2);
+        return;
+      }
+      if (role === '2f:bamboo-shelf') {
+        Promise.resolve(api.ensureNeijing()).then((nj) => nj && nj.openShelf());
+        return;
+      }
+      if (role === '2f:ziwu-clock') {
+        Promise.resolve(api.ensureNeijing()).then((nj) => nj && nj.selectCurrentMeridian());
         return;
       }
       if (api.girl) api.girl.activate(role);

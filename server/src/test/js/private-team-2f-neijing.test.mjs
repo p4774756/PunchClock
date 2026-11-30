@@ -1,0 +1,168 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+import { loadPublicModule } from './load-public-module.mjs';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '../../main/resources/public/js');
+const {
+  JINGMAI_PASSAGES,
+  NEIJING_QUOTES,
+  REN_DU_NOTE,
+  ZIWU_PERIODS,
+  ZIWU_TZ,
+  clockHudHtml,
+  formatZiwuRange,
+  hasPinyin,
+  neijingCorpusHasPinyin,
+  passageCardHtml,
+  passageFor,
+  quoteListHtml,
+  shouldShowPassageCard,
+  taipeiHourMinute,
+  ziwuIndexForHour,
+  ziwuPeriodAt
+} = await loadPublicModule('private-team-2f-neijing.js');
+
+function taipeiDate(isoLocal) {
+  // isoLocal: '2026-11-30T12:00:00' interpreted as Asia/Taipei.
+  const asUtc = new Date(isoLocal + '+08:00');
+  return asUtc;
+}
+
+test('金句都有可靠篇名與全文注音，語料不含拼音', () => {
+  assert.equal(NEIJING_QUOTES.length, 10);
+  const ids = new Set();
+  for (const q of NEIJING_QUOTES) {
+    assert.ok(q.id && !ids.has(q.id), q.id);
+    ids.add(q.id);
+    assert.ok(q.title && q.text && q.plain && q.source.startsWith('《'), q.id);
+    assert.ok(q.parts.length > 0, q.id);
+    const chars = q.text.replace(/[，。；？、]/g, '');
+    const rubyChars = q.parts.filter((p) => typeof p !== 'string').map((p) => p.ch).join('');
+    assert.equal(rubyChars, chars, q.id + ' ruby 應覆蓋全部漢字');
+    for (const p of q.parts) {
+      if (typeof p === 'string') continue;
+      assert.match(p.zy, /^[\u3105-\u3129\u02ca\u02c7\u02cb\u02d9]+$/, q.id + ' ' + p.ch);
+    }
+  }
+  assert.equal(
+    NEIJING_QUOTES.find((q) => q.id === 'shang-gong').source,
+    '《靈樞・逆順》'
+  );
+  assert.equal(
+    NEIJING_QUOTES.find((q) => q.id === 'zheng-qi').source,
+    '《素問・刺法論》（遺篇）'
+  );
+  assert.match(NEIJING_QUOTES.find((q) => q.id === 'shi-yin').text, /食飲有節/);
+  assert.match(NEIJING_QUOTES.find((q) => q.id === 'tian-dan').text, /恬淡虛無/);
+  assert.match(NEIJING_QUOTES.find((q) => q.id === 'yin-ping').text, /陰平陽祕/);
+  assert.equal(neijingCorpusHasPinyin(), false);
+});
+
+test('竹簡面板 HTML 有 ruby、來源與跳脫', () => {
+  const html = quoteListHtml();
+  assert.match(html, /<ruby>上<rt>ㄕㄤˋ<\/rt><\/ruby>/);
+  assert.match(html, /《靈樞・逆順》/);
+  assert.match(html, /黃帝內經・竹簡/);
+  assert.doesNotMatch(html, /[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]/);
+  assert.equal(hasPinyin(html), false);
+  assert.match(html, /data-pt-2f-shelf-close/);
+});
+
+test('十二經都有《靈樞・經脈》循行，到是動則病之前', () => {
+  const ids = ['LU', 'LI', 'ST', 'SP', 'HT', 'SI', 'BL', 'KI', 'PC', 'TE', 'GB', 'LR'];
+  assert.deepEqual(Object.keys(JINGMAI_PASSAGES).sort(), ids.slice().sort());
+  for (const id of ids) {
+    const row = passageFor(id);
+    assert.equal(row.source, '《靈樞・經脈》');
+    assert.ok(row.text.length > 20, id);
+    assert.doesNotMatch(row.text, /是動則病/);
+    assert.doesNotMatch(row.text, /一作/);
+    assert.ok(row.plain.length > 10, id);
+  }
+  assert.match(passageFor('LU').text, /起於中焦，下絡大腸/);
+  assert.match(passageFor('TE').text, /循手表腕/);
+  assert.doesNotMatch(passageFor('TE').text, /手錶腕/);
+});
+
+test('全部與區域模式不顯示對照卡；任督不杜撰循行', () => {
+  assert.equal(shouldShowPassageCard({ mode: 'meridian', meridian: null }), false);
+  assert.equal(shouldShowPassageCard({ mode: 'meridian', meridian: '' }), false);
+  assert.equal(shouldShowPassageCard({ mode: 'region', meridian: 'LU', region: 'waist' }), false);
+  assert.equal(shouldShowPassageCard({ mode: 'meridian', meridian: 'LU' }), true);
+  assert.equal(passageCardHtml({ mode: 'meridian', meridian: null }), '');
+  const lu = passageCardHtml({ mode: 'meridian', meridian: 'LU' });
+  assert.match(lu, /起於中焦/);
+  assert.match(lu, /<ruby>臑<rt>ㄋㄠˋ<\/rt><\/ruby>/);
+  assert.match(lu, /白話/);
+  const gv = passageFor('GV');
+  const cv = passageFor('CV');
+  assert.equal(gv.text, '');
+  assert.equal(cv.text, '');
+  assert.equal(gv, REN_DU_NOTE.GV);
+  assert.match(gv.plain, /骨空論/);
+  const gvHtml = passageCardHtml({ mode: 'meridian', meridian: 'GV' });
+  assert.doesNotMatch(gvHtml, /起於/);
+  assert.match(gvHtml, /骨空論/);
+});
+
+test('子午流注納子法：臺北時間、含子時跨日', () => {
+  assert.equal(ZIWU_TZ, 'Asia/Taipei');
+  assert.equal(ZIWU_PERIODS.length, 12);
+  assert.deepEqual(
+    ZIWU_PERIODS.map((p) => p.meridianId),
+    ['GB', 'LR', 'LU', 'LI', 'ST', 'SP', 'HT', 'SI', 'BL', 'KI', 'PC', 'TE']
+  );
+  assert.equal(ziwuIndexForHour(23), 0);
+  assert.equal(ziwuIndexForHour(0), 0);
+  assert.equal(ziwuIndexForHour(1), 1);
+  assert.equal(ziwuIndexForHour(11), 6);
+  assert.equal(ziwuIndexForHour(12), 6);
+  assert.equal(ziwuIndexForHour(22), 11);
+
+  const noon = ziwuPeriodAt(taipeiDate('2026-11-30T12:00:00'));
+  assert.equal(noon.branch, '午');
+  assert.equal(noon.meridianId, 'HT');
+  assert.equal(noon.hour, 12);
+  assert.equal(formatZiwuRange(noon), '11:00–13:00');
+
+  const ziLate = ziwuPeriodAt(taipeiDate('2026-11-30T23:30:00'));
+  assert.equal(ziLate.branch, '子');
+  assert.equal(ziLate.meridianId, 'GB');
+  assert.equal(formatZiwuRange(ziLate), '23:00–01:00');
+
+  const ziEarly = ziwuPeriodAt(taipeiDate('2026-12-01T00:30:00'));
+  assert.equal(ziEarly.branch, '子');
+  assert.equal(ziEarly.meridianId, 'GB');
+
+  const yin = ziwuPeriodAt(taipeiDate('2026-11-30T03:00:00'));
+  assert.equal(yin.branch, '寅');
+  assert.equal(yin.meridianId, 'LU');
+
+  const hm = taipeiHourMinute(new Date('2026-11-30T04:00:00Z'));
+  assert.equal(hm.hour, 12);
+  assert.equal(hm.minute, 0);
+});
+
+test('時鐘 HUD 指出當令經絡，點擊用的屬性齊全', () => {
+  const html = clockHudHtml(ziwuPeriodAt(taipeiDate('2026-11-30T12:00:00')));
+  assert.match(html, /data-pt-2f-ziwu/);
+  assert.match(html, /心經當令/);
+  assert.match(html, /<ruby>午<rt>ㄨˇ<\/rt><\/ruby>/);
+  assert.match(html, /data-pt-2f-shelf-open/);
+  assert.match(html, /竹簡/);
+});
+
+test('首屏模組不靜態引入內經資料，二樓用動態 import', () => {
+  const page = readFileSync(join(root, 'private-team-page.js'), 'utf8');
+  const scene = readFileSync(join(root, 'private-team-scene.js'), 'utf8');
+  const floor2 = readFileSync(join(root, 'private-team-scene-2f.js'), 'utf8');
+  assert.doesNotMatch(page, /private-team-2f-neijing/);
+  assert.doesNotMatch(scene, /private-team-2f-neijing/);
+  assert.match(floor2, /import\('\.\/private-team-2f-neijing-ui\.js'\)/);
+  assert.doesNotMatch(floor2, /^import .+private-team-2f-neijing/m);
+  assert.match(floor2, /2f:bamboo-shelf/);
+  assert.match(floor2, /2f:ziwu-clock/);
+});
