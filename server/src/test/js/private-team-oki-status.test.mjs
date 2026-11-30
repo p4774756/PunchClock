@@ -9,6 +9,7 @@ const {
   OKI_IDLE_LINE,
   OKI_SUMMON_MS,
   parseOkiIssueRef,
+  stripConventionalCommitPrefix,
   formatOkiElapsed,
   rememberOkiWork,
   okiPillView,
@@ -150,4 +151,43 @@ test('同時進行多張與排隊中，小卡顯示張數', () => {
   assert.match(body.html, /排隊中/);
   assert.match(body.html, /#1110/);
   assert.equal(pipeline, 2);
+});
+
+test('顯示標題會拿掉 fix()/feat() 這類前綴，保留 #N', () => {
+  assert.equal(stripConventionalCommitPrefix('fix(office): 一樓老鼠移到真實牆角'), '一樓老鼠移到真實牆角');
+  assert.equal(stripConventionalCommitPrefix('#1114 fix(office): 一樓老鼠移到真實牆角'), '#1114 一樓老鼠移到真實牆角');
+  assert.equal(stripConventionalCommitPrefix('feat: 加一個按鈕'), '加一個按鈕');
+  assert.equal(stripConventionalCommitPrefix('perf(office): 加速第一次上樓'), '加速第一次上樓');
+  assert.equal(stripConventionalCommitPrefix('#984 泡泡'), '#984 泡泡');
+  assert.equal(stripConventionalCommitPrefix('修燈'), '修燈');
+
+  const pill = okiPillView({
+    active: true,
+    note: 'fix(office): 一樓老鼠移到真實牆角',
+    items: [{ issue: 1114, title: 'fix(office): 一樓老鼠移到真實牆角，拿掉懸空踢腳板' }]
+  }, null);
+  assert.equal(pill.sub, '一樓老鼠移到真實牆角，拿掉懸空踢腳板');
+
+  const body = {
+    html: '',
+    set innerHTML(v) { this.html = v; },
+    get innerHTML() { return this.html; },
+    querySelectorAll() { return []; },
+    querySelector() { return null; }
+  };
+  const status = okiStatusView({
+    active: true,
+    note: '#1114 fix(office): 一樓老鼠移到真實牆角',
+    issue: 1114,
+    issueUrl: 'https://github.com/p4774756/PunchClock/issues/1114',
+    items: [{
+      issue: 1114,
+      note: '#1114 fix(office): 一樓老鼠移到真實牆角，拿掉懸空踢腳板',
+      issueUrl: 'https://github.com/p4774756/PunchClock/issues/1114',
+      stage: '開發中'
+    }]
+  }, null, Date.now(), false);
+  fillOkiStatusCard(body, status, {});
+  assert.match(body.html, /一樓老鼠移到真實牆角，拿掉懸空踢腳板/);
+  assert.doesNotMatch(body.html, /fix\(office\):/);
 });

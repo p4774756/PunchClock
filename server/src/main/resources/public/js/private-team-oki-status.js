@@ -11,6 +11,15 @@ export const OKI_SUMMON_BTN = '叫 Oki 出來';
 export const OKI_DISMISS_BTN = '讓她休息';
 
 const ISSUE_RE = /#(\d+)/;
+const CONVENTIONAL_COMMIT_RE = /^(#\d+\s*)?(?:feat|fix|perf|chore|docs|style|refactor|test|build|ci|revert)(\([^)]*\))?:\s*/i;
+
+/** 顯示用：拿掉 conventional commit 前綴（fix(office):、feat: 等），保留開頭的 #N。 */
+export function stripConventionalCommitPrefix(text) {
+  const raw = String(text == null ? '' : text).trim();
+  const m = raw.match(CONVENTIONAL_COMMIT_RE);
+  if (!m) return raw;
+  return ((m[1] || '') + raw.slice(m[0].length)).trim();
+}
 
 export function parseOkiIssueRef(text) {
   const m = String(text == null ? '' : text).match(ISSUE_RE);
@@ -103,9 +112,9 @@ export function okiPillView(view, cache) {
   const active = !!(view && view.active);
   const remembered = rememberOkiWork(cache, view);
   const newest = items.length ? items[items.length - 1] : null;
-  const note = active
+  const note = stripConventionalCommitPrefix(active
     ? ((newest && (newest.note || newest.title)) || view.note || '')
-    : (remembered.note || '');
+    : (remembered.note || ''));
   let title = active ? OKI_STAFF_HUD_LABEL : OKI_STAFF_IDLE_LABEL;
   if (active && items.length > 1) title = OKI_STAFF_HUD_LABEL + ' · ' + items.length + ' 張';
   else if (active && items.length === 0 && queue.length > 0) title = OKI_STAFF_HUD_LABEL + ' · 排隊 ' + queue.length + ' 張';
@@ -163,9 +172,10 @@ function escapeHtml(s) {
 }
 
 function titleWithoutIssuePrefix(note, issue) {
-  let title = String(note == null ? '' : note).trim();
+  let title = stripConventionalCommitPrefix(note);
   if (issue > 0) {
     title = title.replace(new RegExp('^#?' + issue + '\\s*'), '').trim();
+    title = stripConventionalCommitPrefix(title);
   }
   return title;
 }
