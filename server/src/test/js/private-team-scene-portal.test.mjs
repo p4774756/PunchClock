@@ -93,9 +93,10 @@ function officeDefaultNdc(x, y, z, width, height) {
   return { x: camX / (camZ * tan * aspect), y: camY / (camZ * tan), z: camZ };
 }
 
-test('一樓老鼠擺在左後牆角，不擋樓梯、水池、畫卷、書桌、秘書沙發', () => {
+test('一樓老鼠擺在左牆可見處，不擋樓梯、水池、畫卷、輪班秘書桌', () => {
   const { x, z } = OFFICE_PORTAL_POSITION;
-  assert.ok(x < -1.3 && x > -1.62 && z < -1.35 && z > -1.75, '要在左牆與後牆交角');
+  assert.ok(x < -1.3 && x > -1.62 && z > 0.15 && z < 0.7, '要在左牆、盆栽與畫卷之間的可見空地');
+  assert.ok(z > -0.7, '不要藏在輪班秘書桌後面');
   assert.equal(officePortalIsClear(x, z, OFFICE_PORTAL_RADIUS), true);
   const g = officePortalClearance(x, z, OFFICE_PORTAL_RADIUS);
   for (const key of Object.keys(g)) {
@@ -103,6 +104,7 @@ test('一樓老鼠擺在左後牆角，不擋樓梯、水池、畫卷、書桌�
   }
   assert.equal(officePortalIsClear(-1.2, 1.2, 0.2), false, '樓梯井應判定為碰撞');
   assert.equal(officePortalIsClear(0, 0.64, 0.2), false, '水池應判定為碰撞');
+  assert.equal(officePortalIsClear(-1.50, -1.62, 0.14), false, '左後牆角（秘書桌後）應判定為碰撞');
   assert.ok(OFFICE_LEFT_WALL_INNER_X < -1.6 && OFFICE_LEFT_WALL_INNER_X > -1.7);
 });
 

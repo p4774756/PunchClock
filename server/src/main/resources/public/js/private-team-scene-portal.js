@@ -5,10 +5,11 @@
 import * as THREE from './vendor/three.module.min.js';
 
 /**
- * 一樓左牆與後牆交角（海報後方的實牆，不是樓板切邊）。
+ * 一樓左牆底部、海報下方：盆栽與畫卷之間的空地。
+ * 不要放在左後牆角，那邊是輪班秘書桌，預設鏡頭會擋住。
  * 洞口貼在左牆內側底部，不另建踢腳板。
  */
-export const OFFICE_PORTAL_POSITION = Object.freeze({ x: -1.50, z: -1.62 });
+export const OFFICE_PORTAL_POSITION = Object.freeze({ x: -1.50, z: 0.52 });
 /** 左牆朝房間的內側（leftX + WALL_THICK）。 */
 export const OFFICE_LEFT_WALL_INNER_X = -1.66;
 /**
@@ -54,15 +55,17 @@ export function officePortalClearance(x, z, radius) {
     return Math.hypot(x - cx, z - cz) - r;
   };
   const circles = {
-    posterTube: Math.hypot(x - -1.18, z - 0.2) - (r + 0.28),
+    posterTube: Math.hypot(x - -1.18, z - 0.2) - (r + 0.22),
     girl: Math.hypot(x - 0.05, z - 0.22) - (r + 0.7),
     journal: Math.hypot(x - 0.92, z - -1.53) - (r + 0.5),
     sofa: Math.hypot(x - 1.28, z - -0.3) - (r + 0.65),
     plant2f: Math.hypot(x - 1.42, z - -1.38) - (r + 0.28),
-    shelf: Math.hypot(x - -1.72, z - 0.42) - (r + 0.22),
-    desk: Math.hypot(x - 0.02, z - -0.52) - (r + 0.45),
     lamp: Math.hypot(x - 1.58, z - -0.92) - (r + 0.22),
-    plant1f: Math.hypot(x - -1.15, z - 0.82) - (r + 0.22)
+    plant1f: Math.hypot(x - -1.15, z - 0.82) - (r + 0.28),
+    okiDesk: Math.hypot(x - -0.9, z - -0.98) - (r + 0.55),
+    okiStaff: Math.hypot(x - -1.40, z - -0.92) - (r + 0.45),
+    // 左後牆角在預設鏡頭會被輪班秘書桌擋住，不能只看地板間距。
+    behindOkiDesk: (x < -1.15 && z < -1.15) ? -1 : 1
   };
   return {
     pool: rectGap(pool),
@@ -358,7 +361,7 @@ export function buildOfficePortal(opts) {
     const hole = new THREE.Mesh(new THREE.CircleGeometry(0.028, 16), lambert(0x1a1410));
     hole.name = 'officePortalHole';
     hole.rotation.y = Math.PI / 2;
-    hole.position.set(OFFICE_LEFT_WALL_INNER_X - pos.x + 0.002, 0.034, -0.04);
+    hole.position.set(OFFICE_LEFT_WALL_INNER_X - pos.x + 0.002, 0.034, 0);
     group.add(hole);
     addInvisibleHit(group, 'officePortalHit', 0.24, 0.4, 0.2);
     const earL0z = mouse.earL.rotation.z;
