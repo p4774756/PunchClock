@@ -8,6 +8,7 @@ DESKTOP_BUILD="$ROOT/build/desktop"
 APP_NAME="小寶貝"
 MAIN_CLASS="com.example.SklbabyLauncher"
 ICON="${1:?icon file (.icns or .ico)}"
+# macOS 請用 client/packaging/macos/AppIcon.icns（已依 Big Sur 格線留邊）。
 PACKAGE_TYPE="${2:?dmg|exe}"
 VERSION="${3:-4.0.0}"
 DMG_NAME="${4:-SKLbaby-mac.dmg}"
