@@ -164,7 +164,9 @@ export function mountNeijingFloor2(ctx) {
 
   let period = ziwuPeriodAt();
   const clock = buildZiwuClock(THREE, period);
-  clock.position.set(-FLOOR_HALF + 0.09, 1.42, -0.42);
+  // 左牆靠後、紙燈與落地窗之間的空牆，並略為抬高，避免預設鏡頭被模特頭髮擋住（#1074）。
+  // 紙燈在 (-1.35, 0, -1.3)，燈罩頂約 0.6 公尺，鐘面在其上方不會相撞。
+  clock.position.set(-FLOOR_HALF + 0.09, 1.58, -1.08);
   clock.rotation.y = Math.PI / 2;
   group.add(clock);
   clickables.push(clock);

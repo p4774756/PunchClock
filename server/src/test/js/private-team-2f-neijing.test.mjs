@@ -189,6 +189,15 @@ test('子午流注指針：23:00 在子格前緣，00:00 正指子，正午指�
   near(ziwuHandAngle(noon), Math.PI / 2);
 });
 
+test('時辰鐘掛在左牆靠窗空牆，避開架子、紙燈與落地窗', () => {
+  const ui = readFileSync(join(root, 'private-team-2f-neijing-ui.js'), 'utf8');
+  // 仍在左牆、面向房內；比舊位置更靠後牆、略高，不會疊到竹簡架或落地窗。
+  assert.match(ui, /clock\.position\.set\(-FLOOR_HALF \+ 0\.09, 1\.58, -1\.08\)/);
+  assert.doesNotMatch(ui, /clock\.position\.set\(-FLOOR_HALF \+ 0\.09, 1\.42, -0\.42\)/);
+  assert.match(ui, /clock\.rotation\.y = Math\.PI \/ 2/);
+  assert.match(ui, /2f:ziwu-clock/);
+});
+
 test('時辰方塊已拿掉，改由牆上銅鐘顯示並可點選當令經', () => {
   const data = readFileSync(join(root, 'private-team-2f-neijing.js'), 'utf8');
   const ui = readFileSync(join(root, 'private-team-2f-neijing-ui.js'), 'utf8');
