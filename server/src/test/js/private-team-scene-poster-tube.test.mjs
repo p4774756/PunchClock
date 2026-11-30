@@ -47,30 +47,25 @@ test('一樓後左角有可點的海報捲筒，點了呼叫 cycleLeftPoster', (
   assert.match(inputJs, /function cycleLeftPoster\(/);
 });
 
-test('海報捲筒放在後左角，不擋樓梯、浴缸、沙發或電視', () => {
+test('換海報捲軸橫躺在旋轉梯與水池之間的地上，不擋樓梯、水池、盆栽、全息面板或特助桌', () => {
   const tubeJs = read('js/private-team-scene-build-poster.js');
   const twoF = read('js/private-team-scene-2f.js');
-  // 位置常數寫在 private-team-scene-build-poster.js
-  assert.match(tubeJs, /x: -1\.18/);
-  assert.match(tubeJs, /z: -1\.22/);
+  const oki = read('js/private-team-scene-oki-staff.js');
+  assert.match(tubeJs, /x: -1\.18,/);
+  assert.match(tubeJs, /z: 0\.2\n/);
+  assert.match(tubeJs, /stick\.rotation\.x = Math\.PI \/ 2/, '捲軸要橫躺');
   const x = -1.18;
-  const z = -1.22;
-  assert.ok(x < -1.0 && z < -1.0, 'should sit in the back-left area');
+  const z = 0.2;
+  const halfLen = 0.39; // 點擊盒半長（含轉角），保守估計
+  assert.ok(x < -1.0 && z > -0.2 && z < 0.9, '要在房間左前方、電視牆下方');
   const hole = /FLOOR2_STAIR_HOLE = \{ x0: -FLOOR_HALF, x1: ([-\d.]+), z0: ([-\d.]+), z1: FLOOR_HALF \}/.exec(twoF);
   assert.ok(hole, 'stair hole constants');
-  const x1 = Number(hole[1]);
-  const z0 = Number(hole[2]);
-  const inStair = x >= -1.8 && x <= x1 && z >= z0 && z <= 1.8;
-  assert.equal(inStair, false, 'must not sit in the front-left stair well');
-  const inTub = Math.abs(x - 0) <= 0.9 && z >= 0.08 && z <= 1.22;
-  assert.equal(inTub, false, 'must not overlap the aquarium');
-  const sofaX = 1.28;
-  const sofaZ = -0.3;
-  assert.ok(Math.hypot(x - sofaX, z - sofaZ) > 1.2, 'must stay clear of the sofa');
-  // 電視在左牆 z=0、約 y=1.22；捲筒在地面後左角，不蓋住畫面。
-  assert.ok(Math.abs(z - 0) > 1.0, 'must not sit under the TV centre');
-  const standX = -1.42;
-  const standZ = -1.64;
-  assert.ok(Math.hypot(x - standX, z - standZ) > 0.4, 'must stay clear of the handheld corner stand');
+  assert.ok(z + halfLen < Number(hole[2]), '不能伸進樓梯井');
+  assert.ok(x + 0.25 < -0.9, '不能碰到水池');
+  assert.ok(Math.hypot(x - -1.15, z - 0.82) > 0.4, '離盆栽要有距離');
+  assert.ok(Math.hypot(x - -0.96, z - 0.94) > 0.6, '離全息面板要有距離');
+  const desk = /OKI_STAFF_DESK_POSITION = \{ x: ([-\d.]+), z: ([-\d.]+) \}/.exec(oki);
+  assert.ok(desk);
+  assert.ok(Math.hypot(x - Number(desk[1]), z - Number(desk[2])) > 1.0, '要離特助的桌子夠遠，不會再被她擋住');
+  assert.ok(x - 0.25 > -1.8 + 0.1, '不能穿進左牆');
 });
-

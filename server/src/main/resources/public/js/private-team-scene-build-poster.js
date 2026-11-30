@@ -246,16 +246,16 @@ export function buildLeftPoster(ctx) {
   };
 }
 
-/** 一樓後左角海報捲筒：點了輪換左牆電視的待機海報。 */
 /**
- * 放在後左角、壁畫與落地窗之間的空地上。
- * 那個牆角已經有掌機展示架（HANDHELD_CORNER_STAND，約 -1.42, -1.64），
- * 所以捲筒往房間裡、靠電視一點，避免重疊。
- * 前左角是旋轉梯，浴缸在前方中央，沙發／落地燈／盆栽／矮櫃在右側與右後。
+ * 一樓「換海報」捲軸：點了輪換左牆電視的待機海報。
+ * OKI-1071：原本直立放在後左角，特助站在桌旁時常常擋住它；
+ * 改成橫躺在地上，放在旋轉梯與水池之間、電視牆下方的空地（房間左前方）。
+ * 樓梯井在 x < -0.98、z > 0.98；水池在 |x| < 0.9、0.08 < z < 1.22；
+ * 盆栽在 (-1.15, 0.82)、全息面板在 (-0.96, 0.94)，所以放在它們後面一點。
  */
 export const POSTER_TUBE_POSITION = Object.freeze({
   x: -1.18,
-  z: -1.22
+  z: 0.2
 });
 export const POSTER_TUBE_RADIUS = 0.16;
 export const POSTER_TUBE_HINT = '換海報';
@@ -301,49 +301,46 @@ export function buildPosterTube(ctx) {
   group.name = 'posterTube';
   group.userData.pickRole = 'posterTube';
   group.position.set(POSTER_TUBE_POSITION.x, 0, POSTER_TUBE_POSITION.z);
+  // 捲軸長軸沿著 z（與電視牆平行），整組微微轉向房間中央，從預設鏡頭看得到側面與名牌。
+  group.rotation.y = 0.35;
 
-  const bucketH = 0.36;
-  const bucket = cyl(0.155, 0.132, bucketH, 14, 0x6a3d1e);
-  bucket.position.y = bucketH / 2 + 0.012;
-  bucket.name = 'posterTubeBucket';
-  bucket.userData.pickRole = 'posterTube';
-  group.add(bucket);
-
-  const rim = cyl(0.162, 0.162, 0.024, 14, 0xd2b48c);
-  rim.position.y = bucketH + 0.012;
-  rim.name = 'posterTubeRim';
-  rim.userData.pickRole = 'posterTube';
-  group.add(rim);
-
-  const inner = cyl(0.125, 0.125, 0.06, 12, 0x2a1810);
-  inner.position.y = bucketH - 0.01;
-  inner.name = 'posterTubeInner';
-  group.add(inner);
-
-  group.rotation.y = Math.atan2(-POSTER_TUBE_POSITION.x, -POSTER_TUBE_POSITION.z);
+  // 低矮木托架：一塊底板加兩個 U 形托座，捲軸橫躺在上面。
+  const base = box(0.3, 0.03, 0.62, 0x6a3d1e);
+  base.position.y = 0.015;
+  base.name = 'posterTubeBucket';
+  base.userData.pickRole = 'posterTube';
+  group.add(base);
+  for (const zz of [-0.22, 0.22]) {
+    const saddle = box(0.28, 0.07, 0.05, 0x8a5a32);
+    saddle.position.set(0, 0.065, zz);
+    saddle.name = 'posterTubeSaddle';
+    saddle.userData.pickRole = 'posterTube';
+    group.add(saddle);
+  }
 
   const rolls = [
-    { color: 0xf6e6c8, y: 0.58, rotZ: 0.18, rotX: 0.08, x: 0.02, z: 0.01 },
-    { color: 0x7ec8c4, y: 0.54, rotZ: -0.26, rotX: 0.10, x: -0.045, z: 0.03 },
-    { color: 0xe06a48, y: 0.52, rotZ: 0.06, rotX: -0.22, x: 0.04, z: -0.03 },
-    { color: 0xf0d060, y: 0.48, rotZ: -0.12, rotX: 0.16, x: -0.01, z: -0.04 }
+    { color: 0xf6e6c8, x: -0.08, y: 0.135, z: 0.0 },
+    { color: 0x7ec8c4, x: 0.0, y: 0.135, z: 0.02 },
+    { color: 0xe06a48, x: 0.08, y: 0.135, z: -0.01 },
+    { color: 0xf0d060, x: -0.04, y: 0.2, z: 0.03 }
   ];
   for (let i = 0; i < rolls.length; i++) {
     const r = rolls[i];
     const stick = new THREE.Group();
     stick.position.set(r.x, r.y, r.z);
-    stick.rotation.z = r.rotZ;
-    stick.rotation.x = r.rotX;
+    stick.rotation.x = Math.PI / 2;
     stick.name = 'posterTubeRoll';
     stick.userData.pickRole = 'posterTube';
-    const roll = cyl(0.036, 0.036, 0.48, 8, r.color);
+    const roll = cyl(0.036, 0.036, 0.56, 10, r.color);
     roll.userData.pickRole = 'posterTube';
     stick.add(roll);
-    const cap = cyl(0.038, 0.038, 0.016, 8, 0xc4a070);
-    cap.position.y = 0.248;
-    cap.userData.pickRole = 'posterTube';
-    cap.name = 'posterTubeRollCap';
-    stick.add(cap);
+    for (const end of [-1, 1]) {
+      const cap = cyl(0.039, 0.039, 0.016, 10, 0xc4a070);
+      cap.position.y = end * 0.288;
+      cap.userData.pickRole = 'posterTube';
+      cap.name = 'posterTubeRollCap';
+      stick.add(cap);
+    }
     group.add(stick);
   }
 
@@ -357,7 +354,11 @@ export function buildPosterTube(ctx) {
     })
   );
   plaque.name = 'posterTubePlaque';
-  plaque.position.set(0.0, 0.19, 0.165);
+  // 名牌立在托架朝房間的那一側，稍微往後仰，從上方鏡頭看得清楚。
+  plaque.position.set(0.17, 0.075, 0);
+  plaque.rotation.y = Math.PI / 2;
+  plaque.rotation.x = -0.5;
+  plaque.rotation.order = 'YXZ';
   plaque.userData.pickRole = 'posterTube';
   group.add(plaque);
 
@@ -366,8 +367,9 @@ export function buildPosterTube(ctx) {
     opacity: 0,
     depthWrite: false
   });
-  const pick = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.18, 0.72, 10), pickMat);
-  pick.position.y = 0.36;
+  // 橫躺後很矮，點擊範圍放大成一個比托架大一圈的盒子，手機上也好點。
+  const pick = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.3, 0.78), pickMat);
+  pick.position.y = 0.15;
   pick.name = 'posterTubePick';
   pick.userData.pickRole = 'posterTube';
   group.add(pick);
