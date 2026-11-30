@@ -421,9 +421,9 @@ def style_J(x, y, z):
     return cloth, hem
 
 
+# 網站只使用 E 款。其他 style_* 仍留著方便之後重烤對照，不會寫進資產。
 STYLES = [
-    ('A', style_A), ('B', style_B), ('C', style_C), ('D', style_D), ('E', style_E),
-    ('F', style_F), ('G', style_G), ('H', style_H), ('I', style_I), ('J', style_J),
+    ('E', style_E),
 ]
 
 
