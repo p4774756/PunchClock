@@ -889,7 +889,7 @@ export async function mountPipelineRoom(opts) {
       const pv = list.find((p) => p && p.id === def.id);
       const active = !!(pv && pv.active);
       pad.target = active ? 1 : 0;
-      const state = pad.isOki ? (active ? '親自開發中' : '休息中') : pipelinePadStatusText(pv);
+      const state = active ? pipelinePadStatusText(pv) : (pad.isOki ? '休息中' : '待命');
       pad.stEl.textContent = state;
       const tag = active && pv.tag ? Array.from(pv.tag).slice(0, labelMax).join('') + (Array.from(pv.tag).length > labelMax ? '…' : '') : '';
       pad.issueEl.textContent = tag;

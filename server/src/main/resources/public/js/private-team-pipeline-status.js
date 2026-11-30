@@ -1,5 +1,6 @@
 // OKI-1050：管線室（3F）用的純資料：把 /api/office/public 的 tiger.active 與 okiDirect
-// 整理成四座浮台＋Oki 控制台的狀態。不碰 three.js，單測直接跑。
+// 整理成四座浮台＋Oki 控制台的狀態。進行中列的 owner／chain 與一樓狀態視窗相同，
+// 不依賴現場心跳才點亮。不碰 three.js，單測直接跑。
 
 const FORBIDDEN = /(?:ai\/issue-|\/Users\/|worktree|battery|charging|\.log\b)/i;
 
@@ -12,6 +13,9 @@ export const PIPELINE_CHAINS = Object.freeze([
 ]);
 
 export const PIPELINE_OKI = Object.freeze({ id: 'oki', name: '特助 Oki', color: 0x9fd0ff, css: '#9fd0ff' });
+
+/** 與一樓狀態視窗相同：進行中負責人「特助 Oki」（相容舊標籤）。 */
+export const PIPELINE_OKI_OWNER_LABELS = Object.freeze(['特助 Oki', 'Oki 親自做']);
 
 /** 環軌上的四道關卡（與秘書面板四段進度條同名）。 */
 export const PIPELINE_GATES = Object.freeze(['開發', '審核', 'CI', '合併']);
@@ -44,6 +48,13 @@ function clip(s, max) {
 function chainByName(name) {
   const n = name == null ? '' : String(name).trim();
   return PIPELINE_CHAINS.find((c) => c.name === n) || null;
+}
+
+/** 進行中列是否標為特助親自做（不看現場心跳）。 */
+export function isPipelineOkiOwner(row) {
+  if (!row || typeof row !== 'object') return false;
+  const owner = row.owner == null ? '' : String(row.owner).trim();
+  return PIPELINE_OKI_OWNER_LABELS.indexOf(owner) >= 0;
 }
 
 /** 秘書狀態字串只點名一隻時（例如「青龍結界展開中」）回傳那隻。 */
@@ -110,6 +121,7 @@ export function pipelineViewFromOffice(tiger, okiDirect) {
     const chain = chainByName(row.chain) || chainByName(row.owner);
     const work = workFromRow(row);
     if (chain) byId.get(chain.id).work.push(work);
+    else if (isPipelineOkiOwner(row)) oki.work.push(work);
     else loose.push(work);
   }
   // 只有一單、沒標負責人，但秘書狀態點名某隻：交給那隻。
@@ -119,13 +131,44 @@ export function pipelineViewFromOffice(tiger, okiDirect) {
   }
   const od = okiDirect && typeof okiDirect === 'object' ? okiDirect : null;
   if (od && od.active === true) {
-    oki.active = true;
     const okiIssue = Number.isInteger(od.issue) && od.issue > 0 ? od.issue : 0;
     const note = safeText(od.note);
-    const mine = loose.filter((w) => okiIssue && w.issue === okiIssue);
-    oki.work = mine.length ? mine : loose.slice();
+    const mine = [];
+    const rest = [];
+    for (const w of loose) {
+      if (okiIssue && w.issue === okiIssue) mine.push(w);
+      else rest.push(w);
+    }
+    loose.length = 0;
+    // 心跳對得上的未標單歸特助；若特助尚無工作，其餘未標單也先掛在她身上（舊行為）。
+    if (mine.length) {
+      oki.work.push(...mine);
+      loose.push(...rest);
+    } else if (!oki.work.length && rest.length) {
+      oki.work.push(...rest);
+    } else {
+      loose.push(...rest);
+    }
+    if (!oki.work.length) {
+      const stage = od.stage == null ? '' : String(od.stage).trim();
+      oki.work.push({
+        issue: okiIssue,
+        title: note,
+        stage: stage || '開發中',
+        gate: gateIndexForStage(stage),
+        failed: false,
+        conflict: stage === '有衝突',
+        waiting: stage === '等合併',
+        tag: pipelineTagText(okiIssue, note) || '親自開發中'
+      });
+    }
     oki.tag = pipelineTagText(okiIssue, note) || (oki.work[0] ? oki.work[0].tag : '親自開發中');
-    oki.gate = oki.work.length ? oki.work[0].gate : 0;
+    oki.gate = oki.work[0].gate;
+  }
+  if (oki.work.length) {
+    oki.active = true;
+    if (!oki.tag) oki.tag = oki.work[0].tag || '親自開發中';
+    if (!(oki.gate >= 0)) oki.gate = oki.work[0].gate;
   }
   for (const p of pads) {
     if (!p.work.length) continue;
@@ -134,7 +177,7 @@ export function pipelineViewFromOffice(tiger, okiDirect) {
     p.gate = p.work[0].gate;
   }
   const activeCount = pads.filter((p) => p.active).length + (oki.active ? 1 : 0);
-  return { pads, oki, activeCount, loose: od && od.active ? [] : loose };
+  return { pads, oki, activeCount, loose };
 }
 
 /** HUD 上方摘要。 */
