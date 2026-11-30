@@ -210,6 +210,30 @@ export function mountNeijingFloor2(ctx) {
       });
     }
     if (canvas) canvas.__privateTeamNeijing = api;
+    bindOverlayDismiss();
+  }
+
+  function bindOverlayDismiss() {
+    if (!doc || doc.__ptNeijingOverlayDismiss) return;
+    doc.__ptNeijingOverlayDismiss = true;
+    doc.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Escape') return;
+      const shelfOpen = shelfPanel && !shelfPanel.hidden;
+      const cardOpen = passageCard && !passageCard.hidden;
+      if (!shelfOpen && !cardOpen) return;
+      ev.preventDefault();
+      if (shelfOpen) closeShelf();
+      else {
+        closedPassage = true;
+        passageCard.hidden = true;
+      }
+    });
+    doc.addEventListener('pointerdown', (ev) => {
+      if (!shelfPanel || shelfPanel.hidden) return;
+      const t = ev.target;
+      if (t && t.closest && t.closest('.pt-2f-neijing-shelf')) return;
+      closeShelf();
+    }, true);
   }
 
   function syncPassage() {

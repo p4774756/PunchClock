@@ -305,6 +305,26 @@ test('右上角樓層鈕選超時空進管線室，延遲載入管線室模組',
   assert.match(js, /pipelineRoom\.destroy\(\)/);
 });
 
+test('換樓層要關掉竹簡、原文卡、一樓電視，並只讓該樓物件可點', () => {
+  const js = readFileSync(join(publicRoot, 'js/private-team-page.js'), 'utf8');
+  const input = readFileSync(join(publicRoot, 'js/private-team-scene-build-input.js'), 'utf8');
+  const css = readFileSync(join(publicRoot, 'css/private-team.css'), 'utf8');
+  const neijing = readFileSync(join(publicRoot, 'js/private-team-2f-neijing.js'), 'utf8');
+  assert.match(js, /function closeFirstFloorOverlays\(\)/);
+  assert.match(js, /function dismissSecondFloorOverlays\(\)/);
+  assert.match(js, /tvPlayer\.close\(\)/);
+  assert.match(js, /closeFirstFloorOverlays\(\);\s*if \(n !== 2\) dismissSecondFloorOverlays\(\);/);
+  assert.match(js, /openPipelineRoom[\s\S]*closeFirstFloorOverlays\(\);\s*dismissSecondFloorOverlays\(\);/);
+  assert.match(js, /restoreSecondFloorOverlaysIfNeeded\(\)/);
+  assert.match(input, /pickRoleForFloor\(floor, role2, roles\)/);
+  assert.match(input, /if \(floor === 3\) return null;/);
+  assert.match(neijing, /pt-2f-neijing-shelf-body/);
+  assert.match(neijing, /pt-2f-neijing-card-body/);
+  assert.match(css, /\.pt-2f-neijing-shelf \{[\s\S]*display: flex;[\s\S]*overflow: hidden;/);
+  assert.match(css, /\.pt-2f-neijing-shelf-body,[\s\S]*overflow: auto;/);
+  assert.match(css, /\.pt-pipe-open \.pt-2f-neijing-shelf/);
+});
+
 test('牆上電視播放時改為有變化才畫，但面板開著仍完整暫停', () => {
   assert.deepEqual(privateTeamOverlaysPauseScene({ tvInWallOpen: true }), {
     animationPaused: false,

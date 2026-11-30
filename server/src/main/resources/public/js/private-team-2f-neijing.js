@@ -650,9 +650,10 @@ export function passageCardHtml(filter) {
     '<div class="pt-2f-neijing-card-title">' + esc(row.short || row.name) +
     '<span class="pt-2f-neijing-card-sub">' + esc(row.name) + '</span></div>' +
     '<button type="button" class="pt-2f-card-close" data-pt-2f-neijing-close aria-label="關閉經絡原文">×</button></div>' +
+    '<div class="pt-2f-neijing-card-body">' +
     '<p class="pt-2f-neijing-source">' + esc(row.source) + '</p>' +
     (hasText ? '<p class="pt-2f-neijing-passage">' + passageRuby(row.text) + '</p>' : '') +
-    '<p class="pt-2f-neijing-plain"><b>白話</b>' + esc(row.plain) + '</p>'
+    '<p class="pt-2f-neijing-plain"><b>白話</b>' + esc(row.plain) + '</p></div>'
   );
 }
 
@@ -711,10 +712,11 @@ export function quoteListHtml(date) {
     '<div class="pt-2f-neijing-shelf-head">' +
     '<div class="pt-2f-neijing-shelf-title">黃帝內經・竹簡</div>' +
     '<button type="button" class="pt-2f-card-close" data-pt-2f-shelf-close aria-label="關閉竹簡">×</button></div>' +
+    '<div class="pt-2f-neijing-shelf-body">' +
     '<p class="pt-2f-neijing-note">' + esc(NEIJING_SOURCE_NOTE) + '</p>' +
     (today ? '<div class="pt-2f-neijing-daily">' + quoteArticleHtml(today, true) + '</div>' : '') +
     '<h3 class="pt-2f-neijing-list-heading">竹簡全文</h3>' +
-    '<div class="pt-2f-neijing-quote-list">' + items + '</div>'
+    '<div class="pt-2f-neijing-quote-list">' + items + '</div></div>'
   );
 }
 

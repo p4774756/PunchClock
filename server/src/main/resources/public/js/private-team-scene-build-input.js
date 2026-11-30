@@ -2,7 +2,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { privateTeamPinchZoomFactor, privateTeamDragExceedsThreshold, privateTeamYawFromDragDelta, privateTeamYawDragVelocityRadPerMs, privateTeamPitchDragVelocityRadPerMs, privateTeamPitchFromDragDelta } from './private-team-scene-controls.js';
 import { privateTeamWindowCyclePreviewMode } from './private-team-scene-window.js';
 import { nextLeftPosterIndex, formatLeftPosterIndexForStorage, PRIVATE_TEAM_LEFT_POSTER_IDX_KEY } from './private-team-scene-room.js';
-import { preferFloor2PickRole, preferOfficePickRole } from './private-team-scene-pick-role.js';
+import { preferOfficePickRole, pickRoleForFloor } from './private-team-scene-pick-role.js';
 
 /** 由 private-team-scene.js 拆出（OKI-232）：不改行為，只搬位置。 */
 export function buildPointerInput(ctx) {
@@ -154,17 +154,26 @@ export function buildPointerInput(ctx) {
     return Math.hypot(dx, dy);
   }
 
+  function currentPickFloor() {
+    if (sceneState.pipelineOpen) return 3;
+    if (sceneState.floor2 && typeof sceneState.floor2.getFloor === 'function') return sceneState.floor2.getFloor();
+    return Number(sceneState.currentFloor) || 1;
+  }
+
   function pickTarget(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return null;
+    const floor = currentPickFloor();
+    if (floor === 3) return null;
     pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     camera.updateMatrixWorld(true);
     raycaster.setFromCamera(pointer, camera);
     const hits = raycaster.intersectObjects(clickables, true);
-    const clickableRole = hits.length ? pickRoleFromHits(hits) : null;
-    const role2 = sceneState.floor2 ? sceneState.floor2.pick(clientX, clientY) : null;
-    return preferFloor2PickRole(role2, clickableRole);
+    const roles = [];
+    for (let i = 0; i < hits.length; i++) roles.push(pickRoleFromObject(hits[i].object));
+    const role2 = floor === 2 && sceneState.floor2 ? sceneState.floor2.pick(clientX, clientY) : null;
+    return pickRoleForFloor(floor, role2, roles);
   }
 
   const projectWorld = new THREE.Vector3();

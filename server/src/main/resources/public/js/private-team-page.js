@@ -1130,10 +1130,38 @@ export function mountPrivateTeamPage(opts) {
       if (cur && typeof cur.focus === 'function') cur.focus();
     }
   }
+  function closeFirstFloorOverlays() {
+    closeStatusCard();
+    closeOkiStatusCard();
+    closeAuthMenu();
+    if ((tvOpen || tvInWallOpen) && tvPlayer && typeof tvPlayer.close === 'function') {
+      tvPlayer.close();
+    }
+    if (journalOpen && closeJournal) closeJournal();
+  }
+
+  function dismissSecondFloorOverlays() {
+    const f2 = typeof scene.getFloor2 === 'function' ? scene.getFloor2() : null;
+    const nj = (f2 && f2.neijing) || (canvas && canvas.__privateTeamNeijing);
+    if (nj && typeof nj.setActive === 'function') nj.setActive(false);
+    else if (nj && typeof nj.closeShelf === 'function') nj.closeShelf();
+    const girl = f2 && f2.girl;
+    if (girl && typeof girl.setActive === 'function') girl.setActive(false);
+    if (canvas && 'title' in canvas) canvas.title = '';
+  }
+
+  function restoreSecondFloorOverlaysIfNeeded() {
+    if (pipelineOpen) return;
+    if (typeof scene.getFloor !== 'function' || scene.getFloor() !== 2) return;
+    const f2 = typeof scene.getFloor2 === 'function' ? scene.getFloor2() : null;
+    if (f2 && f2.neijing && typeof f2.neijing.setActive === 'function') f2.neijing.setActive(true);
+    if (f2 && f2.girl && typeof f2.girl.setActive === 'function') f2.girl.setActive(true);
+  }
+
   function goFloor(n) {
     setFloorMenuOpen(false);
-    closeStatusCard();
-    closeAuthMenu();
+    closeFirstFloorOverlays();
+    if (n !== 2) dismissSecondFloorOverlays();
     if (n === 3) {
       openPipelineRoom();
       return;
@@ -1142,6 +1170,7 @@ export function mountPrivateTeamPage(opts) {
     if (typeof scene.setFloor !== 'function') return;
     const cur = typeof scene.getFloor === 'function' ? scene.getFloor() : 1;
     paintFloorBtn(cur === n ? cur : scene.setFloor(n));
+    if (n === 2) restoreSecondFloorOverlaysIfNeeded();
   }
   if (floorBtn) {
     const stopFloorDrag = (ev) => {
@@ -1213,9 +1242,8 @@ export function mountPrivateTeamPage(opts) {
     if (pipelineOpen) return Promise.resolve(pipelineRoom);
     pipelineOpen = true;
     const token = ++pipelineToken;
-    closeStatusCard();
-    closeOkiStatusCard();
-    closeAuthMenu();
+    closeFirstFloorOverlays();
+    dismissSecondFloorOverlays();
     paintPipeBtn();
     applyScenePower();
     syncSceneOverlay();
@@ -1258,6 +1286,7 @@ export function mountPrivateTeamPage(opts) {
     paintPipeBtn();
     applyScenePower();
     syncSceneOverlay();
+    restoreSecondFloorOverlaysIfNeeded();
     if (canvas && typeof canvas.focus === 'function') {
       try { canvas.focus({ preventScroll: true }); } catch (_e) { /* 略過 */ }
     }
