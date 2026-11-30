@@ -107,29 +107,42 @@ def bandeau(x, y, z):
     return (y >= y0) & (y <= y1) & (ax <= hw_top), y0, y1, hw_top
 
 
-def crotch_gusset(x, y, z, y_lo=0.796, y_hi=0.900, hw_lo=0.018, hw_hi=0.036):
-    """Wrap the perineum only (front, underside, back). Do not paint the inner thighs."""
-    # Underside verts sit at y≈0.798, |x|≲0.013, |z|≲0.037.
-    # Inner-thigh flaps in #1025 were at the same height but |x|≳0.027 and |z|≳0.044.
+# Downward-facing perineum starts at y≈0.845 (ny≈-1). The inner-thigh *walls*
+# of the cleft sit lower, at y≈0.798–0.831, with mostly lateral normals.
+# Painting those walls looks like a hanging tab from the front camera.
+Y_CROTCH = 0.843
+
+
+def crotch_gusset(x, y, z, y_lo=Y_CROTCH, y_hi=0.900, hw_lo=0.016, hw_hi=0.036):
+    """Wrap the downward-facing perineum only (front, underside, back)."""
     ax = np.abs(x)
     t = np.clip((y - y_lo) / max(1e-6, y_hi - y_lo), 0, 1)
     hw = hw_lo + (hw_hi - hw_lo) * t
-    z_lim = 0.035 + 0.065 * t
+    # Downward crotch verts sit at z≈-0.031 to +0.017 around y≈0.845.
+    z_lim = 0.040 + 0.060 * t
     return (y >= y_lo) & (y <= y_hi) & (ax <= hw) & (np.abs(z) <= z_lim)
 
 
 def brief(x, y, z, y0=0.845, y1=1.022, front_k=1.30, back_k=0.85, front_w=0.118, back_w=0.124, crotch=0.030):
     ax = np.abs(x)
-    in_b = (y >= y0) & (y <= y1)
+    # U-shaped leg opening: the midline stays at the downward crotch, then the
+    # hem follows the groin. Boy shorts may lower the *outer* hem (y0 < Y_CROTCH)
+    # without dropping the crotch onto the inner-thigh walls.
+    u = np.clip(ax / 0.108, 0, 1)
+    if np.isscalar(y0) and y0 < Y_CROTCH:
+        y_edge = Y_CROTCH + (y0 - Y_CROTCH) * (u ** 0.85)
+    else:
+        # Modest rise along the groin so the front opening reads as a U.
+        rise = np.where(z > 0.0, 0.012, 0.024)
+        y_edge = max(y0, Y_CROTCH) + rise * (u ** 1.45)
+    in_b = (y >= y_edge) & (y <= y1)
     t = np.clip((y - y0) / (y1 - y0), 0, 1)
     front_hw = crotch + front_w * (t ** front_k)
     back_hw = crotch + back_w * (t ** back_k)
     hw = np.where(z > 0.0, back_hw, front_hw)
-    # Keep the default narrow gusset; do not widen hw_lo to `crotch` (that painted the thighs).
-    gusset = crotch_gusset(x, y, z, y_hi=max(y0 + 0.02, 0.900))
-    # Inner-thigh sides just below the crotch (the #1026 flaps), not the outer hips.
-    thigh_flap = (y < 0.845) & (ax > 0.022) & (ax < 0.055) & (np.abs(z) > 0.040)
-    return ((in_b & (ax <= hw) & ~thigh_flap) | gusset), y0, y1, hw
+    gusset = crotch_gusset(x, y, z, y_hi=max(max(y0, Y_CROTCH) + 0.02, 0.900))
+    inner_wall = (y < Y_CROTCH) & (ax < 0.055)
+    return ((in_b & (ax <= hw) & ~inner_wall) | gusset), y0, y1, hw
 
 
 def tank_straps(x, y, z):
@@ -205,7 +218,7 @@ def style_B(x, y, z):
     top, y0t, y1t, hwt = bandeau(x, y, z)
     straps = tank_straps(x, y, z)
     top = top | straps
-    # boy shorts: longer legs, less taper, still full crotch coverage
+    # boy shorts: longer *outer* legs; crotch still stops at the downward perineum
     bot, y0b, y1b, hwb = brief(x, y, z, y0=0.830, y1=1.028, front_k=1.30, back_k=0.85, front_w=0.128, back_w=0.136, crotch=0.030)
     cloth = top | bot
     ax = np.abs(x)
@@ -441,7 +454,7 @@ def dilate_mask(rgba, n=3):
 
 
 def erase_inner_thigh_flaps(rgba, radius=5):
-    """Clear dilated cloth that spilled onto inner-thigh UVs near the gusset."""
+    """Clear cloth that spilled onto inner-thigh wall UVs below the downward crotch."""
     P, UV, idx = body['P'], body['UV'], body['idx']
     H, W, _ = rgba.shape
     flap = np.zeros((H, W), dtype=bool)
@@ -449,7 +462,7 @@ def erase_inner_thigh_flaps(rgba, radius=5):
         uv = UV[t]
         pts = P[t]
         ax = np.abs(pts[:, 0])
-        is_flap = (pts[:, 1] < 0.845) & (ax > 0.022) & (ax < 0.055) & (np.abs(pts[:, 2]) > 0.040)
+        is_flap = (pts[:, 1] < Y_CROTCH) & (ax < 0.055)
         if not is_flap.any():
             continue
         xs = uv[:, 0] * (W - 1)
@@ -470,12 +483,12 @@ def erase_inner_thigh_flaps(rgba, radius=5):
         X = w0 * pts[0, 0] + w1 * pts[1, 0] + w2 * pts[2, 0]
         Z = w0 * pts[0, 2] + w1 * pts[1, 2] + w2 * pts[2, 2]
         axp = np.abs(X)
-        keep = m & (Y < 0.845) & (axp > 0.022) & (axp < 0.055) & (np.abs(Z) > 0.040)
+        keep = m & (Y < Y_CROTCH) & (axp < 0.055)
         if keep.any():
             flap[gy[keep], gx[keep]] = True
     if not flap.any():
         return rgba
-    # Expand a few pixels to beat cloth dilation, but stay short of the perineum UVs (~23px away).
+    # Wall UVs are ≥78px from the downward-crotch island, so a small radius is safe.
     shifts = ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1))
     cur = flap.copy()
     for _ in range(radius):
