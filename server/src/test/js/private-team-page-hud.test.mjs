@@ -18,6 +18,7 @@ const {
   syncPrivateTeamPageViewport,
   bindPrivateTeamPageViewport,
   PRIVATE_TEAM_FLOORS,
+  PRIVATE_TEAM_PIPELINE_FLOOR,
   isDownloadHudVisibleForFloor,
   syncDownloadHudVisibility
 } = await loadPublicModule('private-team-page.js');
@@ -287,11 +288,24 @@ test('進管線室時一樓場景完全暫停（不在背後偷畫）', () => {
   assert.deepEqual(privateTeamOverlaysPauseScene({ pipelineOpen: true, tvInWallOpen: true }), { animationPaused: true, renderOnChange: false });
 });
 
-test('樓層選單有超時空管線室、二樓、一樓', () => {
-  assert.deepEqual(PRIVATE_TEAM_FLOORS.map((f) => f.floor), [3, 2, 1]);
-  assert.equal(PRIVATE_TEAM_FLOORS[0].label, '超時空');
-  assert.ok(!PRIVATE_TEAM_FLOORS.some((f) => f.label === '三樓'), '不再叫三樓');
-  assert.equal(PRIVATE_TEAM_FLOORS[0].name, '管線室');
+test('樓層選單只剩二樓與一樓，超時空改由傳送門進出', () => {
+  assert.deepEqual(PRIVATE_TEAM_FLOORS.map((f) => f.floor), [2, 1]);
+  assert.equal(PRIVATE_TEAM_FLOORS[0].label, '二樓');
+  assert.equal(PRIVATE_TEAM_FLOORS[0].name, '經絡研習室');
+  assert.equal(PRIVATE_TEAM_FLOORS[1].label, '一樓');
+  assert.equal(PRIVATE_TEAM_FLOORS[1].name, '辦公室');
+  assert.ok(!PRIVATE_TEAM_FLOORS.some((f) => f.floor === 3 || f.label === '超時空' || f.label === '三樓'));
+  assert.equal(PRIVATE_TEAM_PIPELINE_FLOOR.floor, 3);
+  assert.equal(PRIVATE_TEAM_PIPELINE_FLOOR.label, '超時空');
+  assert.equal(PRIVATE_TEAM_PIPELINE_FLOOR.name, '管線室');
+  const js = readFileSync(join(publicRoot, 'js/private-team-page.js'), 'utf8');
+  assert.match(js, /data-pt-floor-menu/);
+  assert.match(js, /PRIVATE_TEAM_FLOORS\.map\(\s*\(f\) =>/);
+  assert.doesNotMatch(js, /data-pt-floor-go="3"/);
+  assert.match(js, /if \(n === 3\) \{\s*openPipelineRoom\(\);/);
+  assert.match(js, /target === 'pipeline-portal'/);
+  assert.match(js, /goFloor\(3\)/);
+  assert.match(js, /const name = cur === 3 \? '超時空'/);
 });
 
 test('右上下載鈕只在一樓顯示，二樓與超時空隱藏', () => {
@@ -334,7 +348,7 @@ test('右上下載鈕只在一樓顯示，二樓與超時空隱藏', () => {
   assert.match(css, /\.pt-hud-actions \{[\s\S]*justify-content: flex-end;/);
 });
 
-test('右上角樓層鈕選超時空進管線室，延遲載入管線室模組', () => {
+test('傳送門與 goFloor(3) 仍進管線室，選單不再列出超時空', () => {
   const room = readFileSync(join(publicRoot, 'js/private-team-pipeline-room.js'), 'utf8');
   assert.match(room, /'超時空・管線室'/);
   assert.doesNotMatch(room, /三樓・管線室/);
@@ -342,7 +356,11 @@ test('右上角樓層鈕選超時空進管線室，延遲載入管線室模組',
   assert.doesNotMatch(js, /data-pt-pipe-btn/);
   assert.match(js, /data-pt-floor-menu/);
   assert.match(js, /data-pt-floor-go=/);
+  assert.doesNotMatch(js, /data-pt-floor-go="3"/);
   assert.match(js, /if \(n === 3\) \{\s*openPipelineRoom\(\);/);
+  assert.match(js, /target === 'pipeline-portal'/);
+  assert.match(js, /goFloor\(3\)/);
+  assert.match(js, /if \(pipelineOpen\) \{\s*Promise\.resolve\(closePipelineRoom\(\{ transition: true \}\)\)\.then\(finishOfficeFloor\);/);
   assert.match(js, /transition\.cover\('pipeline'/);
   assert.match(js, /pipelineRoom\.destroy\(\)/);
 });

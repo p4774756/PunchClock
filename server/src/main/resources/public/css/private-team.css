@@ -3865,7 +3865,7 @@ a.pt-tv-inwall-btn:active {
 [data-private-team-stage].pt-pipe-open .pt-pan-hint {
   display: none !important;
 }
-/* OKI-1050：右上樓層鈕打開的選單（超時空管線室／二樓／一樓）。 */
+/* 右上樓層鈕打開的選單（二樓／一樓）；超時空改由傳送門進出。 */
 .pt-floor-wrap {
   position: relative;
   display: inline-flex;
@@ -3922,9 +3922,6 @@ a.pt-tv-inwall-btn:active {
 .pt-floor-opt-name {
   font-size: 12px;
   color: #cfe3ff;
-}
-.pt-floor-opt[data-pt-floor-go="3"] .pt-floor-opt-name {
-  color: #7dffc4;
 }
 [data-private-team-stage].pt-pipe-open button.pt-hud-floor {
   border-color: #0d3b2a;
