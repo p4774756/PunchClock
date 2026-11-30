@@ -424,6 +424,9 @@ export function buildTick(ctx) {
     tickJournalBoard(journalBoard, elapsed, sceneState.reducedMotion, now);
     if (okiStaff) okiStaff.tick(camera.position, elapsed, sceneState.reducedMotion);
 
+    if (sceneState.officePortal && typeof sceneState.officePortal.tick === 'function') {
+      sceneState.officePortal.tick(now, sceneState.reducedMotion);
+    }
     if (sceneState.floor2) sceneState.floor2.tick(now, elapsed);
 
     bubble.lookAt(camera.position);

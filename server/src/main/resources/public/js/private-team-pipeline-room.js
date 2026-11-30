@@ -1,6 +1,12 @@
 import * as THREE from './vendor/three.module.min.js';
 import { prefersReducedMotion, warmWebGLRenderer, yieldToMain } from './private-team-transition.js';
 import {
+  buildPipelineReturnPortal,
+  pipelineReturnPortalPlacement,
+  PORTAL_HINT_BACK,
+  PORTAL_ROLE_RETURN
+} from './private-team-scene-portal.js';
+import {
   PIPELINE_CHAINS,
   PIPELINE_GATES,
   PIPELINE_OKI,
@@ -835,6 +841,7 @@ export async function mountPipelineRoom(opts) {
   let paths = [];
 
   let portrait = false;
+  let returnPortal = null;
   function applyLayout(nextPortrait) {
     portrait = !!nextPortrait;
     hub.scale.setScalar(portrait ? PIPELINE_HUB_SCALE_PORTRAIT : 1);
@@ -844,8 +851,15 @@ export async function mountPipelineRoom(opts) {
       pad.group.position.set(pad.place.x, pad.place.y, pad.place.z);
       pad.group.scale.setScalar(pad.place.s);
     }
+    if (returnPortal && typeof returnPortal.setPlacement === 'function') {
+      returnPortal.setPlacement(pipelineReturnPortalPlacement(portrait));
+    }
   }
   for (const def of padDefs) pads[def.id].place = pipelinePadPlacement(def.id, false);
+  returnPortal = buildPipelineReturnPortal({
+    parent: scene,
+    placement: pipelineReturnPortalPlacement(false)
+  });
 
   let view = null;
   let running = false;
@@ -1056,6 +1070,7 @@ export async function mountPipelineRoom(opts) {
     pktGeo.setDrawRange(0, n);
     pktGeo.attributes.position.needsUpdate = true;
     pktGeo.attributes.color.needsUpdate = true;
+    if (returnPortal && typeof returnPortal.tick === 'function') returnPortal.tick(nowMs(), reduced);
     applyCamera(t);
     renderer.render(scene, camera);
     const w = root.clientWidth || 1;
@@ -1076,11 +1091,32 @@ export async function mountPipelineRoom(opts) {
     raf = 0;
   }
 
-  // ---- 互動：拖曳轉視角、滾輪／雙指縮放 ----
+  // ---- 互動：拖曳轉視角、滾輪／雙指縮放；點回程門離開 ----
   let drag = null;
   const pointers = new Map();
   let pinch0 = 0;
   let pinchZoom = 1;
+  let portalDown = null;
+  const portalRay = new THREE.Raycaster();
+  const portalNdc = new THREE.Vector2();
+  function portalHitAt(clientX, clientY) {
+    if (!returnPortal || !returnPortal.group) return false;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return false;
+    portalNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    portalNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    camera.updateMatrixWorld(true);
+    portalRay.setFromCamera(portalNdc, camera);
+    const hits = portalRay.intersectObject(returnPortal.group, true);
+    return !!(hits && hits.length);
+  }
+  function paintPortalHover(clientX, clientY) {
+    if (pointers.size > 0) return;
+    const hit = portalHitAt(clientX, clientY);
+    canvas.style.cursor = hit ? 'pointer' : '';
+    canvas.title = hit ? PORTAL_HINT_BACK : '';
+    if (returnPortal && typeof returnPortal.setHovered === 'function') returnPortal.setHovered(hit);
+  }
   function onDown(ev) {
     pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     if (pointers.size === 2) {
@@ -1088,15 +1124,21 @@ export async function mountPipelineRoom(opts) {
       pinch0 = Math.hypot(a.x - b.x, a.y - b.y);
       pinchZoom = orbit.zoom;
       drag = null;
+      portalDown = null;
     } else {
-      drag = { x: ev.clientX, y: ev.clientY, yaw: orbit.userYaw, pitch: orbit.userPitch };
+      const onPortal = portalHitAt(ev.clientX, ev.clientY);
+      portalDown = onPortal ? { x: ev.clientX, y: ev.clientY, role: PORTAL_ROLE_RETURN } : null;
+      drag = onPortal ? null : { x: ev.clientX, y: ev.clientY, yaw: orbit.userYaw, pitch: orbit.userPitch };
     }
     if (canvas.setPointerCapture) {
       try { canvas.setPointerCapture(ev.pointerId); } catch (_e) { /* 略過 */ }
     }
   }
   function onMove(ev) {
-    if (!pointers.has(ev.pointerId)) return;
+    if (!pointers.has(ev.pointerId)) {
+      paintPortalHover(ev.clientX, ev.clientY);
+      return;
+    }
     pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     if (pointers.size === 2 && pinch0 > 0) {
       const [a, b] = Array.from(pointers.values());
@@ -1112,9 +1154,18 @@ export async function mountPipelineRoom(opts) {
     start();
   }
   function onUp(ev) {
+    const startClick = portalDown;
     pointers.delete(ev.pointerId);
     if (pointers.size < 2) pinch0 = 0;
-    if (pointers.size === 0) drag = null;
+    if (pointers.size === 0) {
+      drag = null;
+      portalDown = null;
+      if (startClick && Math.hypot(ev.clientX - startClick.x, ev.clientY - startClick.y) < 12 && portalHitAt(ev.clientX, ev.clientY)) {
+        if (opts && typeof opts.onExit === 'function') opts.onExit();
+      } else {
+        paintPortalHover(ev.clientX, ev.clientY);
+      }
+    }
   }
   function onWheel(ev) {
     if (ev.cancelable) ev.preventDefault();
@@ -1185,6 +1236,9 @@ export async function mountPipelineRoom(opts) {
     isAnimating() {
       return !!raf;
     },
+    getReturnPortal() {
+      return returnPortal;
+    },
     getInfo() {
       return {
         paths: paths.length,
@@ -1215,6 +1269,8 @@ export async function mountPipelineRoom(opts) {
       for (const t of disposables) t.dispose();
       renderer.dispose();
       try { renderer.forceContextLoss(); } catch (_e) { /* 略過 */ }
+      canvas.style.cursor = '';
+      canvas.title = '';
       if (root.parentNode) root.parentNode.removeChild(root);
     }
   };

@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import { FLOOR_SIZE, FLOOR_HALF, WALL_THICK, addLowPolyPlant, lampGlowTexture } from './private-team-scene-room.js';
+import { buildOfficePortal, PORTAL_ROLE_2F } from './private-team-scene-portal.js';
 
 /**
  * OKI-236：二樓（經絡模特的房間）。概念圖 C：奶油色牆、淺木地板、後牆整片落地窗、一張草蓆、一盆植物。
@@ -415,6 +416,8 @@ export function buildFloor2(ctx) {
   mat.position.set(0.05, 0.004, 0.25);
   group.add(mat);
   addLowPolyPlant(group, FLOOR2_PLANT.x, FLOOR2_PLANT.z);
+  const floor2Portal = buildOfficePortal({ root: group, pickRole: PORTAL_ROLE_2F });
+  clickables.push(floor2Portal.group);
 
   // 白天：窗戶灑在地上的光斑（加法混色平面，不是光源）。
   const sunMat = new THREE.MeshBasicMaterial({ map: radialGlowTexture('rgba(255,244,214,0.9)', 'rgba(255,244,214,0)'), color: 0xfff1c8, transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -573,6 +576,7 @@ export function buildFloor2(ctx) {
         move = null;
       }
     }
+    if (floor2Portal && typeof floor2Portal.tick === 'function') floor2Portal.tick(now, sceneState.reducedMotion);
     if (api.girl && api.girl.tick) api.girl.tick(now, elapsed);
     if (api.neijing && api.neijing.tick) api.neijing.tick(now, elapsed);
   }
@@ -581,6 +585,7 @@ export function buildFloor2(ctx) {
     group,
     girlAnchor,
     stair,
+    portal: floor2Portal,
     girl: null,
     girlLoading: null,
     neijing: null,
@@ -643,6 +648,10 @@ export function buildFloor2(ctx) {
       return api.neijingLoading;
     },
     activate(role) {
+      if (role === '2f:pipeline-portal') {
+        // 由 page 的 onActivate('pipeline-portal') 進超時空；這裡不切樓層。
+        return;
+      }
       if (role === '2f:stairs') {
         setFloor(floor === 2 ? 1 : 2);
         return;

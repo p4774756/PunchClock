@@ -13,7 +13,8 @@ export const TRANSITION_COPY = {
   outfit: '準備服裝…',
   lounge: '準備座位…',
   panel: '載入面板…',
-  pipeline: '進入管線室…'
+  pipeline: '前往超時空…',
+  pipelineExit: '返回辦公室…'
 };
 
 export const TRANSITION_KEYS = Object.keys(TRANSITION_COPY);
@@ -210,7 +211,8 @@ export function createTransitionController(opts) {
   async function cover(key, work, coverOpts) {
     const k = TRANSITION_COPY[key] ? key : 'boot';
     const already = wasShown(k);
-    if (already) {
+    const always = !!(coverOpts && coverOpts.always);
+    if (already && !always) {
       return typeof work === 'function' ? work() : work;
     }
     show(k, coverOpts && 'progress' in coverOpts ? coverOpts.progress : null);

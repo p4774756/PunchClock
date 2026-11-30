@@ -56,17 +56,21 @@ describe('pickRoleForFloor：點擊只作用在目前樓層', () => {
     assert.equal(pickRoleForFloor(2, null, ['windowVista', 'journal']), null);
   });
 
-  test('二樓仍可點書架、時鐘、樓梯與穴位，即使射線後面有一樓物件', () => {
+  test('二樓仍可點書架、時鐘、樓梯、傳送門與穴位，即使射線後面有一樓物件', () => {
     assert.equal(pickRoleForFloor(2, null, ['leftPoster', '2f:ziwu-clock']), '2f:ziwu-clock');
     assert.equal(pickRoleForFloor(2, null, ['2f:bamboo-shelf', 'journal']), '2f:bamboo-shelf');
     assert.equal(pickRoleForFloor(2, '2f:acu:ST36', ['leftPoster']), '2f:acu:ST36');
     assert.equal(pickRoleForFloor(2, '2f:girl', ['2f:stairs', 'vinyl']), '2f:stairs');
+    assert.equal(pickRoleForFloor(2, '2f:girl', ['2f:pipeline-portal', 'leftPoster']), '2f:pipeline-portal');
+    assert.equal(isFloor2PropRole('2f:pipeline-portal'), true);
   });
 
   test('一樓只點辦公室物件，忽略二樓角色', () => {
     assert.equal(pickRoleForFloor(1, '2f:girl', ['journal']), 'journal');
     assert.equal(pickRoleForFloor(1, '2f:bamboo-shelf', ['leftPoster']), 'leftPoster');
     assert.equal(pickRoleForFloor(1, null, ['2f:ziwu-clock', 'vinyl']), 'vinyl');
+    assert.equal(pickRoleForFloor(1, '2f:pipeline-portal', ['pipeline-portal']), 'pipeline-portal');
+    assert.equal(pickRoleForFloor(1, null, ['2f:pipeline-portal']), null);
   });
 
   test('一樓可點旋轉梯上樓，不讓後方的留言板或二樓角色搶走', () => {
@@ -83,6 +87,7 @@ describe('pickRoleForFloor：點擊只作用在目前樓層', () => {
   test('超時空不點一樓或二樓物件', () => {
     assert.equal(pickRoleForFloor(3, '2f:girl', ['leftPoster']), null);
     assert.equal(pickRoleForFloor(3, null, ['journal', '2f:stairs']), null);
+    assert.equal(pickRoleForFloor(3, null, ['pipeline-portal', '2f:pipeline-portal']), null);
   });
 
   test('二樓角色辨識', () => {

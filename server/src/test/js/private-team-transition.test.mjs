@@ -154,6 +154,38 @@ test('cover：暖機完成後才關閉；已看過的 key 直接做工作不再�
   assert.equal(ctl.isOpen(), false);
 });
 
+test('cover always：已看過的 key 仍再顯示（傳送門每次都要短過場）', async () => {
+  const dom = makeDom();
+  const win = makeWin();
+  const ctl = createTransitionController({ host: dom.host, win, reducedMotion: true, doc: { querySelector: () => dom.host } });
+  const first = ctl.cover('pipeline', async () => 'a', { forcePaint: true, always: true });
+  win.flushRaf();
+  win.flushRaf();
+  assert.equal(await first, 'a');
+  win.flushTimeouts();
+  assert.equal(ctl.wasShown('pipeline'), true);
+  assert.equal(ctl.isOpen(), false);
+
+  const again = ctl.cover('pipeline', async () => 'again', { forcePaint: true, always: true });
+  win.flushRaf();
+  win.flushRaf();
+  assert.equal(await again, 'again');
+  win.flushTimeouts();
+  assert.equal(ctl.isOpen(), false);
+
+  let ran = 0;
+  const second = ctl.cover('pipelineExit', async () => {
+    ran += 1;
+    assert.equal(ctl.isOpen(), true);
+    return 'back';
+  }, { forcePaint: true, always: true });
+  win.flushRaf();
+  win.flushRaf();
+  assert.equal(await second, 'back');
+  assert.equal(ran, 1);
+  win.flushTimeouts();
+});
+
 test('真實進度與不定進度可切換', () => {
   const dom = makeDom();
   const win = makeWin();
@@ -248,5 +280,8 @@ test('warmWebGLRenderer 會 compile、initTexture 並畫暖機幀', async () => 
 });
 
 test('管線室過場文案', () => {
-  assert.equal(TRANSITION_COPY.pipeline, '進入管線室…');
+  assert.equal(TRANSITION_COPY.pipeline, '前往超時空…');
+  assert.equal(TRANSITION_COPY.pipelineExit, '返回辦公室…');
+  assert.equal(transitionLabel('pipeline'), '前往超時空…');
+  assert.equal(transitionLabel('pipelineExit'), '返回辦公室…');
 });

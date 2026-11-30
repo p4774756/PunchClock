@@ -214,6 +214,7 @@ import { buildTick } from './private-team-scene-build-tick.js';
 import { buildWindowPeriod } from './private-team-scene-build-window-period.js';
 import { buildOkiStaff } from './private-team-scene-oki-staff.js';
 import { buildFloor2 } from './private-team-scene-2f.js';
+import { buildOfficePortal, PORTAL_ROLE } from './private-team-scene-portal.js';
 import { warmWebGLRenderer } from './private-team-transition.js';
 
 export {
@@ -676,6 +677,8 @@ export function mountPrivateTeamScene(canvas, opts) {
 
   sceneState.leftPosterIndex = leftPosterIndexInit;
   const { group: posterTubeGroup } = buildPosterTube({ root });
+  const officePortal = buildOfficePortal({ root, pickRole: PORTAL_ROLE });
+  sceneState.officePortal = officePortal;
   const {
     journalBoard,
     lampBulbMat,
@@ -816,6 +819,7 @@ export function mountPrivateTeamScene(canvas, opts) {
   clickables.push(windowSillHandheld.group, bubble, leftPosterGroup, journalBoard.group, vinylTurntable);
   clickables.push(okiStaff.group);
   clickables.push(posterTubeGroup);
+  clickables.push(officePortal.group);
   for (let wi = 0; wi < windowVistaClickables.length; wi++) {
     clickables.push(windowVistaClickables[wi]);
   }

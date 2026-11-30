@@ -36,7 +36,8 @@ const SCENE_BUNDLE_FILES = [
   'private-team-scene-build-input.js',
   'private-team-scene-build-window-period.js',
   'private-team-scene-build-tick.js',
-  'private-team-scene-oki-staff.js'
+  'private-team-scene-oki-staff.js',
+  'private-team-scene-portal.js'
 ];
 
 /** 拆檔後單元測試仍可 grep 完整場景原始碼（與舊版讀單檔行為等價）。 */
