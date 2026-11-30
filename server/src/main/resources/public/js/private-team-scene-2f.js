@@ -15,6 +15,7 @@ export const FLOOR2_LAZY_MODULES = [
   './private-team-2f-neijing-ui.js',
   './private-team-2f-neijing.js',
   './private-team-2f-ziwu-clock.js',
+  './private-team-2f-skin-bvh.js',
   './vendor/GLTFLoader.js',
   './vendor/BufferGeometryUtils.js'
 ];
@@ -598,9 +599,18 @@ export function buildFloor2(ctx) {
       const trans = sceneState.transition;
       if (pending && trans && !api.girl && typeof trans.wasShown === 'function' && !trans.wasShown('floor2') && typeof trans.cover === 'function') {
         trans.cover('floor2', async () => {
+          if (typeof trans.setProgress === 'function') trans.setProgress(0.08);
           const girl = await pending;
+          if (typeof trans.setProgress === 'function') trans.setProgress(0.2);
           if (girl && typeof girl.whenLinesReady === 'function') await girl.whenLinesReady();
-          if (typeof sceneState.warmUp === 'function') await sceneState.warmUp();
+          if (typeof trans.setProgress === 'function') trans.setProgress(0.92);
+          // 優先只非同步編譯二樓（含經絡模特），不要對整場做同步 compile。
+          if (typeof sceneState.warmObject === 'function') {
+            await sceneState.warmObject(group);
+          } else if (typeof sceneState.warmUp === 'function') {
+            await sceneState.warmUp();
+          }
+          if (typeof trans.setProgress === 'function') trans.setProgress(1);
         }).catch(() => {});
       }
     } else {

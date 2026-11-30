@@ -35,6 +35,7 @@ import {
   swimMaskUrl
 } from './private-team-2f-swim.js';
 import { runInChunks, yieldToMain } from './private-team-transition.js';
+import { buildBvhFromTriangles, raycastBvh, trianglesFromSkinMeshes } from './private-team-2f-skin-bvh.js';
 
 /**
  * OKI-236／#968：二樓經絡模特（VRoid 官方範例角色 CC0，離線烘焙成無袖兩件式泳裝靜態網格）＋穴位光點與說明卡。
@@ -146,7 +147,19 @@ export async function mountMeridianGirl(ctx) {
   const { anchor, camera, canvas, doc, win, sceneState } = ctx;
   const codes = (ctx.opts && Array.isArray(ctx.opts.acupointCodes)) ? ctx.opts.acupointCodes : ACUPOINT_DEFAULT_CODES;
   const points = acupointsByCodes(codes);
+  const loadMarks = {};
+  const mark = (name) => {
+    const now = (win && win.performance && typeof win.performance.now === 'function')
+      ? win.performance.now()
+      : (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    loadMarks[name] = now;
+    if (win && win.performance && typeof win.performance.mark === 'function') {
+      try { win.performance.mark('2f:' + name); } catch (_e) { /* */ }
+    }
+  };
+  mark('mountStart');
   const gltf = await new GLTFLoader().loadAsync(MERIDIAN_GIRL_URL);
+  mark('gltfLoaded');
 
   const body = new THREE.Group();
   body.name = 'meridianGirlBody';
@@ -247,6 +260,10 @@ export async function mountMeridianGirl(ctx) {
     o.userData.pickRole = '2f:girl';
     src.dispose();
   });
+  mark('materialsReady');
+  if (typeof model.updateMatrixWorld === 'function') model.updateMatrixWorld(true);
+  const skinBvh = buildBvhFromTriangles(trianglesFromSkinMeshes(skinMeshes, model));
+  mark('skinBvhReady');
 
   let fillLight = null;
   if (!coarse) {
@@ -348,15 +365,28 @@ export async function mountMeridianGirl(ctx) {
   function raycastToSkin(pos, dirN, o) {
     _projOrigin.set(pos[0], pos[1], pos[2]).addScaledVector(dirN, 0.24);
     _projInward.set(pos[0], pos[1], pos[2]).addScaledVector(dirN, -0.14);
+    const lx = _projInward.x - _projOrigin.x;
+    const ly = _projInward.y - _projOrigin.y;
+    const lz = _projInward.z - _projOrigin.z;
+    const L = Math.hypot(lx, ly, lz);
+    if (L < 1e-8) return null;
+    const dx = lx / L, dy = ly / L, dz = lz / L;
+    if (skinBvh) {
+      const hit = raycastBvh(skinBvh, _projOrigin.x, _projOrigin.y, _projOrigin.z, dx, dy, dz, 0, L + 0.05);
+      if (!hit) return null;
+      return [hit.x + dirN.x * o, hit.y + dirN.y * o, hit.z + dirN.z * o];
+    }
+    // 沒有 BVH 時退回 Three.Raycaster（測試或舊資料）。
     model.localToWorld(_projOrigin);
+    _projInward.set(pos[0], pos[1], pos[2]).addScaledVector(dirN, -0.14);
     model.localToWorld(_projInward);
     const dir = _projInward.sub(_projOrigin);
-    const L = dir.length();
-    if (L < 1e-8) return null;
-    dir.multiplyScalar(1 / L);
+    const Lw = dir.length();
+    if (Lw < 1e-8) return null;
+    dir.multiplyScalar(1 / Lw);
     skinRaycaster.set(_projOrigin, dir);
     skinRaycaster.near = 0;
-    skinRaycaster.far = L + 0.05;
+    skinRaycaster.far = Lw + 0.05;
     const hits = skinRaycaster.intersectObjects(skinMeshes, false);
     if (!hits.length) return null;
     const hit = hits[0].point;
@@ -461,8 +491,19 @@ export async function mountMeridianGirl(ctx) {
   }
   async function buildAllLinesChunked() {
     const ids = ACUPOINT_MERIDIANS.map((m) => m.id);
-    await runInChunks(ids, (id) => { polylinesFor(id); }, () => yieldToMain(win), 1);
+    const trans = sceneState && sceneState.transition;
+    const total = ids.length || 1;
+    let done = 0;
+    await runInChunks(ids, (id) => {
+      polylinesFor(id);
+      done += 1;
+      if (trans && typeof trans.setProgress === 'function') {
+        trans.setProgress(0.2 + 0.65 * (done / total));
+      }
+    }, () => yieldToMain(win), 1);
     applyAllLines();
+    mark('linesReady');
+    if (trans && typeof trans.setProgress === 'function') trans.setProgress(0.9);
     if (linesReadyResolve) linesReadyResolve();
   }
   buildAllLinesChunked();
@@ -1272,6 +1313,7 @@ export async function mountMeridianGirl(ctx) {
     getMeridianSwim,
     getFlow,
     setFlowProgress,
-    whenLinesReady() { return linesReady; }
+    whenLinesReady() { return linesReady; },
+    getLoadMarks() { return { ...loadMarks }; }
   };
 }

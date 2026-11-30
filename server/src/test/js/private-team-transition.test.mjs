@@ -256,7 +256,7 @@ test('waitForPaint / yieldToMain 會使用 rAF 與 idle callback', async () => {
 });
 
 
-test('warmWebGLRenderer 會 compile、initTexture 並畫暖機幀', async () => {
+test('warmWebGLRenderer 沒有 compileAsync 時會 compile、initTexture 並畫暖機幀', async () => {
   const win = makeWin();
   const calls = [];
   const tex = { id: 'tex' };
@@ -277,6 +277,32 @@ test('warmWebGLRenderer 會 compile、initTexture 並畫暖機幀', async () => 
   assert.equal(calls[0], 'compile');
   assert.ok(calls.includes('init:tex'));
   assert.equal(calls.filter((c) => c === 'render').length, 2);
+});
+
+test('warmWebGLRenderer 優先用 compileAsync，不用同步 compile', async () => {
+  const win = makeWin();
+  const calls = [];
+  const tex = { id: 'tex' };
+  const renderer = {
+    compile() { calls.push('compile'); },
+    compileAsync: async () => { calls.push('compileAsync'); },
+    initTexture(t) { calls.push('init:' + t.id); },
+    render() { calls.push('render'); }
+  };
+  const scene = {
+    traverse(fn) { fn({ material: { map: tex } }); }
+  };
+  const p = warmWebGLRenderer(renderer, scene, { name: 'cam' }, win, { frames: 1 });
+  for (let i = 0; i < 20; i++) {
+    await Promise.resolve();
+    if (win.raf && win.raf.length) win.flushRaf();
+    if (calls.includes('render')) break;
+  }
+  await p;
+  assert.equal(calls[0], 'compileAsync');
+  assert.equal(calls.includes('compile'), false);
+  assert.ok(calls.includes('init:tex'));
+  assert.equal(calls.filter((c) => c === 'render').length, 1);
 });
 
 test('管線室過場文案', () => {

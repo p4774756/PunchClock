@@ -50,6 +50,7 @@ test('#1106 二樓惰性模組清單用相對路徑，含 girl、穴位、GLTFLo
   for (const f of [
     './private-team-2f-girl.js',
     './private-team-2f-acupoints.js',
+    './private-team-2f-skin-bvh.js',
     './vendor/GLTFLoader.js',
     './private-team-2f-neijing-ui.js'
   ]) {
@@ -79,4 +80,15 @@ test('#1106 過場開啟或分頁隱藏時不要再做閒置預建', () => {
   assert.equal(tr.canPrefetchNow({
     document: { hidden: false, querySelector: (sel) => (sel === '.pt-transition.is-open' ? open : null) }
   }), false);
+});
+
+test('#1123 立刻上樓的過場改為 warmObject 編譯二樓，不用整場同步 compile', () => {
+  const src = read('private-team-scene-2f.js');
+  const blockStart = src.indexOf("trans.cover('floor2'");
+  assert.ok(blockStart >= 0);
+  const block = src.slice(blockStart, blockStart + 900);
+  assert.ok(block.includes('warmObject'), '過場應優先 warmObject(group)');
+  assert.ok(block.includes('setProgress'), '過場可更新既有進度條');
+  assert.match(read('private-team-2f-girl.js'), /buildBvhFromTriangles/);
+  assert.match(read('private-team-transition.js'), /compileAsync/);
 });
