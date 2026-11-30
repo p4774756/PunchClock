@@ -327,10 +327,10 @@ test('手機浮窗的全螢幕會改成牆上的空中投影，離開後若太�
   player.destroy();
 });
 
-test('窄螢幕進入全螢幕會微調鏡頭讓投影入畫，離開時恢復', () => {
+test('窄螢幕進入全螢幕會把鏡頭轉到正對電視牆，離開時恢復', () => {
   const { doc, fullscreenBtn } = makeDoc();
-  let yaw = 0;
-  let zoom = 1;
+  let yaw = -0.25;
+  let zoom = 1.52;
   const player = wireOfficeTvPlayer({
     doc,
     win: makeWin(412, 860),
@@ -344,8 +344,19 @@ test('窄螢幕進入全螢幕會微調鏡頭讓投影入畫，離開時恢復',
       },
       projectLeftPosterQuad(opts) {
         const floating = !!(opts && opts.scale);
-        const left = floating ? (-80 + yaw * 2000) : 40;
-        const w = floating ? 300 : 220;
+        if (!floating) {
+          return {
+            visible: true,
+            width: 220,
+            tl: { x: 40, y: 80 },
+            tr: { x: 260, y: 80 },
+            br: { x: 260, y: 400 },
+            bl: { x: 40, y: 400 }
+          };
+        }
+        const frontal = yaw > 0.6;
+        const left = frontal ? 14 : -90;
+        const w = frontal ? 384 : 170;
         return {
           visible: true,
           width: w,
@@ -361,12 +372,14 @@ test('窄螢幕進入全螢幕會微調鏡頭讓投影入畫，離開時恢復',
   assert.equal(player.isInWall(), true);
   fullscreenBtn.listeners.click[0]({ preventDefault() {}, stopPropagation() {} });
   assert.equal(player.isFloating(), true);
-  assert.ok(yaw > 0, 'should yaw toward the wall to unclip the left edge');
+  assert.ok(yaw > 0.8, 'should face the TV wall nearly head-on');
   const yawWhileOpen = yaw;
+  const zoomWhileOpen = zoom;
   player.setFloating(false);
   assert.equal(player.isFloating(), false);
-  assert.equal(yaw, 0);
-  assert.equal(zoom, 1);
-  assert.ok(yawWhileOpen !== 0);
+  assert.equal(yaw, -0.25);
+  assert.equal(zoom, 1.52);
+  assert.ok(yawWhileOpen > 0.8);
+  assert.ok(zoomWhileOpen > 0);
   player.destroy();
 });

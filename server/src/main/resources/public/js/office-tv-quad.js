@@ -14,8 +14,27 @@ export const OFFICE_TV_INWALL_LAYOUT = { width: 640, height: 360 };
 export const OFFICE_TV_FLOATING_SCALE = 1.48;
 export const OFFICE_TV_FLOATING_FORWARD = 1.05;
 
-/** 空中投影與視窗邊緣的最小留白（px）。 */
+/** 空中投影與視窗邊緣的最小留白（px）。桌面維持 10；窄螢幕直向約 12–16。 */
 export const OFFICE_TV_FLOATING_MARGIN = 10;
+export const OFFICE_TV_FLOATING_MARGIN_NARROW = 14;
+
+/** 鏡頭基準與注視點（與 private-team-scene-controls 相同），用來算出正對左牆的偏航。 */
+const CINEMA_CAM_BASE = { x: 3.25, y: 3.5, z: 4.15 };
+const CINEMA_CAM_LOOK = { x: 0, y: 0.92, z: -0.08 };
+
+/** 把相機轉到左牆法線方向（沿 −X 正視投影）所需的偏航。setOrbit 會再依視窗夾限。 */
+export function officeTvWallFacingYaw(camBase, camLook) {
+  const base = camBase && Number.isFinite(Number(camBase.x)) && Number.isFinite(Number(camBase.z))
+    ? camBase
+    : CINEMA_CAM_BASE;
+  const look = camLook && Number.isFinite(Number(camLook.x)) && Number.isFinite(Number(camLook.z))
+    ? camLook
+    : CINEMA_CAM_LOOK;
+  const dx = Number(base.x) - Number(look.x);
+  const dz = Number(base.z) - Number(look.z);
+  if (!Number.isFinite(dx) || !Number.isFinite(dz) || (dx === 0 && dz === 0)) return 0;
+  return Math.atan2(dz, dx);
+}
 
 /** 全螢幕時投影要落在這個框內（底部再扣控制列高度）。 */
 export function officeTvFloatingViewportBox(vw, vh, opts) {
@@ -78,15 +97,34 @@ export function officeTvFloatingFitScore(overflow, bounds) {
 }
 
 /**
- * 嘗試微調偏航／拉遠，讓空中投影完整入畫，並盡量保持較大的正面面積。
- * 若一開始就已入畫，不改鏡頭。離開全螢幕時要用回傳的 start 還原。
+ * 窄螢幕正視投影的分數：先罰溢出與側影，再讓寬度尽量填滿框（左右約 12–16px）。
+ */
+export function officeTvFloatingCinemaScore(overflow, bounds, box) {
+  const over = overflow && Number.isFinite(Number(overflow.total)) ? Number(overflow.total) : 0;
+  const w = bounds && Number.isFinite(Number(bounds.width)) ? Number(bounds.width) : 0;
+  const h = bounds && Number.isFinite(Number(bounds.height)) ? Number(bounds.height) : 0;
+  const aspect = h > 1 ? w / h : 0;
+  const boxW = box ? Math.max(1, Number(box.right) - Number(box.left)) : 1;
+  const shortfall = Math.max(0, boxW - w);
+  const sliverPen = aspect < 0.5 ? (0.5 - aspect) * 20000 : 0;
+  return over * 8000 + sliverPen + shortfall * 12 - w * 0.05;
+}
+
+const CINEMA_ZOOM_MIN = 0.72;
+const CINEMA_ZOOM_MAX = 2.05;
+
+/**
+ * 嘗試微調鏡頭，讓空中投影完整入畫。
+ * 窄螢幕直向：直接轉到正對電視牆，再只搜尋距離，避免選到側視窄梯形。
+ * 其他情況：若一開始就已入畫則不改；否則微調偏航／拉遠。
+ * 離開全螢幕時要用回傳的 start 還原。
  */
 export function fitOfficeTvFloatingOrbit(opts) {
   const getOrbit = opts && opts.getOrbit;
   const setOrbit = opts && opts.setOrbit;
   const getQuad = opts && opts.getQuad;
   const box = opts && opts.box;
-  const maxSteps = Number(opts && opts.maxSteps) > 0 ? Math.floor(Number(opts.maxSteps)) : 24;
+  const narrow = !!(opts && opts.narrowPortrait);
   if (typeof getOrbit !== 'function' || typeof setOrbit !== 'function' || typeof getQuad !== 'function') {
     return { changed: false, start: null, orbit: null, overflow: officeTvQuadOverflow(null, box) };
   }
@@ -103,32 +141,52 @@ export function fitOfficeTvFloatingOrbit(opts) {
     const quad = getQuad();
     const overflow = officeTvQuadOverflow(quad, box);
     const bounds = officeTvQuadBounds(quad);
-    return { orbit: snapshot(o), overflow, bounds, score: officeTvFloatingFitScore(overflow, bounds) };
+    const score = narrow
+      ? officeTvFloatingCinemaScore(overflow, bounds, box)
+      : officeTvFloatingFitScore(overflow, bounds);
+    return { orbit: snapshot(o), overflow, bounds, score };
+  }
+  function valid(cand) {
+    return cand.bounds.width > 40 && cand.bounds.height > 40;
   }
   const start = snapshot(startRaw);
   let best = measure(start);
-  if (best.overflow.total <= 0.5) {
+  if (!narrow && best.overflow.total <= 0.5) {
     setOrbit(start);
     return { changed: false, start, orbit: snapshot(start), overflow: best.overflow };
   }
-  const yawSpan = 0.85;
-  const yawStep = 0.05;
-  const zoomMax = 2.05;
-  const zoomStep = 0.1;
-  for (let yaw = start.yaw - yawSpan; yaw <= start.yaw + yawSpan + 1e-9; yaw += yawStep) {
-    for (let zoom = start.zoom; zoom <= zoomMax + 1e-9; zoom += zoomStep) {
-      const cand = measure({
-        yaw,
-        pitch: start.pitch,
-        zoom
-      });
-      if (!(cand.bounds.width > 40) || !(cand.bounds.height > 40)) continue;
+  if (narrow) {
+    const cinemaYaw = officeTvWallFacingYaw(opts.camBase, opts.camLook);
+    const pitch = start.pitch;
+    best = measure({ yaw: cinemaYaw, pitch, zoom: start.zoom });
+    const zoomStep = 0.04;
+    for (let zoom = CINEMA_ZOOM_MIN; zoom <= CINEMA_ZOOM_MAX + 1e-9; zoom += zoomStep) {
+      const cand = measure({ yaw: cinemaYaw, pitch, zoom });
+      if (!valid(cand)) continue;
       if (cand.score < best.score - 0.01) best = cand;
+    }
+  } else {
+    const yawSpan = 0.85;
+    const yawStep = 0.05;
+    const zoomMax = CINEMA_ZOOM_MAX;
+    const zoomStep = 0.1;
+    for (let yaw = start.yaw - yawSpan; yaw <= start.yaw + yawSpan + 1e-9; yaw += yawStep) {
+      for (let zoom = start.zoom; zoom <= zoomMax + 1e-9; zoom += zoomStep) {
+        const cand = measure({
+          yaw,
+          pitch: start.pitch,
+          zoom
+        });
+        if (!valid(cand)) continue;
+        if (cand.score < best.score - 0.01) best = cand;
+      }
     }
   }
   setOrbit(best.orbit);
   return {
-    changed: Math.abs(best.orbit.yaw - start.yaw) > 1e-6 || Math.abs(best.orbit.zoom - start.zoom) > 1e-6,
+    changed: Math.abs(best.orbit.yaw - start.yaw) > 1e-6
+      || Math.abs(best.orbit.zoom - start.zoom) > 1e-6
+      || Math.abs(best.orbit.pitch - start.pitch) > 1e-6,
     start,
     orbit: best.orbit,
     overflow: best.overflow

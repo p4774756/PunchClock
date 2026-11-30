@@ -4,12 +4,41 @@ import { wireOfficeTvModal } from './office-tv-modal.js';
 import { wireOfficeTvInWall } from './office-tv-inwall.js';
 import {
   OFFICE_TV_FLOATING_FORWARD,
+  OFFICE_TV_FLOATING_MARGIN,
+  OFFICE_TV_FLOATING_MARGIN_NARROW,
   OFFICE_TV_FLOATING_SCALE,
   fitOfficeTvFloatingOrbit,
   isOfficeTvMobileViewport,
   officeTvFloatingViewportBox,
   shouldUseOfficeTvModalFallback
 } from './office-tv-quad.js';
+
+const FLOATING_ORBIT_ANIM_MS = 480;
+
+function easeInOutCubic(u) {
+  const t = Math.max(0, Math.min(1, Number(u) || 0));
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+function shouldAnimateOrbit(win) {
+  if (!win || typeof win.requestAnimationFrame !== 'function') return false;
+  try {
+    if (typeof win.matchMedia !== 'function') return false;
+    return !win.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch (_e) {
+    return false;
+  }
+}
+
+function lerpOrbit(from, to, t) {
+  const a = from || { yaw: 0, pitch: 0, zoom: 1 };
+  const b = to || a;
+  return {
+    yaw: (Number(a.yaw) || 0) + ((Number(b.yaw) || 0) - (Number(a.yaw) || 0)) * t,
+    pitch: (Number(a.pitch) || 0) + ((Number(b.pitch) || 0) - (Number(a.pitch) || 0)) * t,
+    zoom: (Number(a.zoom) || 1) + ((Number(b.zoom) || 1) - (Number(a.zoom) || 1)) * t
+  };
+}
 
 function floatingQuadOpts() {
   return { scale: OFFICE_TV_FLOATING_SCALE, forward: OFFICE_TV_FLOATING_FORWARD };
@@ -68,14 +97,61 @@ export function wireOfficeTvPlayer(opts) {
   });
 
   let savedOrbit = null;
+  let orbitAnim = null;
+
+  function cancelOrbitAnim() {
+    if (orbitAnim && orbitAnim.id != null && win && typeof win.cancelAnimationFrame === 'function') {
+      try { win.cancelAnimationFrame(orbitAnim.id); } catch (_e) { /* ignore */ }
+    }
+    orbitAnim = null;
+  }
+
+  function syncInWall() {
+    if (inwall && typeof inwall.sync === 'function') inwall.sync();
+  }
+
+  function animateOrbit(scene, from, to) {
+    cancelOrbitAnim();
+    if (!scene || typeof scene.setOrbit !== 'function') return;
+    if (!shouldAnimateOrbit(win)) {
+      scene.setOrbit(to);
+      syncInWall();
+      return;
+    }
+    scene.setOrbit(from);
+    syncInWall();
+    const t0 = (win.performance && typeof win.performance.now === 'function')
+      ? win.performance.now()
+      : Date.now();
+    function tick(nowRaw) {
+      if (!orbitAnim) return;
+      const now = Number(nowRaw);
+      const t = Number.isFinite(now) ? now : Date.now();
+      const u = Math.min(1, (t - t0) / FLOATING_ORBIT_ANIM_MS);
+      scene.setOrbit(lerpOrbit(from, to, easeInOutCubic(u)));
+      syncInWall();
+      if (u < 1) {
+        orbitAnim = { id: win.requestAnimationFrame(tick) };
+      } else {
+        orbitAnim = null;
+        scene.setOrbit(to);
+        syncInWall();
+      }
+    }
+    orbitAnim = { id: win.requestAnimationFrame(tick) };
+  }
 
   function applyFloatingCamera(on) {
     const scene = getScene ? getScene() : null;
     if (!on) {
-      if (scene && savedOrbit && typeof scene.setOrbit === 'function') {
-        scene.setOrbit(savedOrbit);
-      }
+      const restore = savedOrbit;
       savedOrbit = null;
+      if (scene && restore && typeof scene.setOrbit === 'function') {
+        const current = typeof scene.getOrbit === 'function' ? scene.getOrbit() : restore;
+        animateOrbit(scene, current, restore);
+      } else {
+        cancelOrbitAnim();
+      }
       return;
     }
     if (scene && typeof scene.getOrbit === 'function' && !savedOrbit) {
@@ -88,15 +164,22 @@ export function wireOfficeTvPlayer(opts) {
     const barH = barEl && Number(barEl.offsetHeight) > 0 ? Number(barEl.offsetHeight) : 56;
     const vw = viewportWidth();
     const vh = (win && Number(win.innerHeight) > 0) ? Number(win.innerHeight) : 0;
-    const box = officeTvFloatingViewportBox(vw, vh, { barHeight: barH });
-    fitOfficeTvFloatingOrbit({
+    const narrow = isOfficeTvMobileViewport(vw) && vh > vw;
+    const margin = narrow ? OFFICE_TV_FLOATING_MARGIN_NARROW : OFFICE_TV_FLOATING_MARGIN;
+    const box = officeTvFloatingViewportBox(vw, vh, { barHeight: barH, margin });
+    const result = fitOfficeTvFloatingOrbit({
       getOrbit: () => scene.getOrbit(),
       setOrbit: (o) => scene.setOrbit(o),
       getQuad: () => readQuad(floatingQuadOpts()),
       box,
-      maxSteps: 24
+      narrowPortrait: narrow
     });
-    if (inwall && typeof inwall.sync === 'function') inwall.sync();
+    if (result && result.changed) {
+      animateOrbit(scene, result.start, result.orbit);
+    } else {
+      cancelOrbitAnim();
+      syncInWall();
+    }
   }
 
   function maybeFallbackToModal() {
@@ -172,7 +255,13 @@ export function wireOfficeTvPlayer(opts) {
     isModalOpen() { return modal.isOpen(); },
     getIndex() { return inwall.isOpen() ? inwall.getIndex() : modal.getIndex(); },
     destroy() {
-      applyFloatingCamera(false);
+      cancelOrbitAnim();
+      const restore = savedOrbit;
+      savedOrbit = null;
+      if (restore) {
+        const scene = getScene ? getScene() : null;
+        if (scene && typeof scene.setOrbit === 'function') scene.setOrbit(restore);
+      }
       inwall.destroy();
       modal.destroy();
     }
