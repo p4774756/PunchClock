@@ -1003,7 +1003,9 @@ export function mountPrivateTeamPage(opts) {
             typeof m.ensureHomeLoginCss === 'function' ? m.ensureHomeLoginCss(win, doc) : null,
             typeof m.ensureHomeDownloadCss === 'function' ? m.ensureHomeDownloadCss(win, doc) : null
           ]))),
-          quiet(loadPipelineModules())
+          quiet(loadPipelineModules()),
+          // #1106：二樓模組／GLB／外連貼圖只花網路，跟留言板一樣提早抓，不必等水族箱預建。
+          quiet(scene && typeof scene.prefetchFloor2Network === 'function' ? scene.prefetchFloor2Network() : null)
         ]);
       }, { delay: 300, idleTimeout: 1500 });
     }
@@ -1011,8 +1013,7 @@ export function mountPrivateTeamPage(opts) {
     cancelPrefetch = scheduleIdlePrefetch(win, async () => {
       const steps = [
         () => (scene && typeof scene.prefetchFloorAquarium === 'function' ? scene.prefetchFloorAquarium() : null),
-        () => import('./private-team-2f-girl.js')
-          .then((m) => (typeof m.prefetchMeridianAssets === 'function' ? m.prefetchMeridianAssets(win) : null))
+        () => (scene && typeof scene.prefetchFloor2 === 'function' ? scene.prefetchFloor2() : null)
       ];
       for (let i = 0; i < steps.length; i++) {
         if (!canPrefetchNow(win)) return;

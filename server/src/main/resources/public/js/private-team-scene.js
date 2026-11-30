@@ -214,9 +214,9 @@ import { buildPointerInput } from './private-team-scene-build-input.js';
 import { buildTick } from './private-team-scene-build-tick.js';
 import { buildWindowPeriod } from './private-team-scene-build-window-period.js';
 import { buildOkiStaff } from './private-team-scene-oki-staff.js';
-import { buildFloor2 } from './private-team-scene-2f.js';
+import { buildFloor2, prefetchFloor2Network } from './private-team-scene-2f.js';
 import { buildOfficePortal, PORTAL_ROLE } from './private-team-scene-portal.js';
-import { warmWebGLRenderer, warmWebGLObject } from './private-team-transition.js';
+import { shouldPrebuildFloor2, warmWebGLRenderer, warmWebGLObject } from './private-team-transition.js';
 
 export {
   SECRETARY_SPRITE_URL_TYPING,
@@ -1339,6 +1339,36 @@ export function mountPrivateTeamScene(canvas, opts) {
     /** OKI-1085：閒置時先建好並預編譯水族箱（藏起來），第一次往下看只要切換顯示。 */
     prefetchFloorAquarium() {
       return typeof warmFloorAquarium === 'function' ? warmFloorAquarium() : Promise.resolve(null);
+    },
+    /** #1106：只預抓二樓模組與貼圖進 HTTP 快取，不掛模型。 */
+    prefetchFloor2Network() {
+      if (sceneState.floor2 && typeof sceneState.floor2.prefetchNetwork === 'function') {
+        return sceneState.floor2.prefetchNetwork();
+      }
+      return prefetchFloor2Network(win);
+    },
+    /**
+     * #1106：閒置時預掛經絡模特與內經道具，並預編譯二樓（含隱藏 group）的 shader。
+     * 記憶體小於 4GB 的裝置只做網路預載。
+     */
+    prefetchFloor2() {
+      const run = async () => {
+        if (!sceneState.floor2) return null;
+        if (typeof sceneState.floor2.prefetchFloor2 === 'function') {
+          await sceneState.floor2.prefetchFloor2();
+        } else if (typeof sceneState.floor2.ensureGirl === 'function' && shouldPrebuildFloor2(win)) {
+          const girl = await sceneState.floor2.ensureGirl();
+          if (girl && typeof girl.whenLinesReady === 'function') await girl.whenLinesReady();
+          if (typeof sceneState.floor2.ensureNeijing === 'function') await sceneState.floor2.ensureNeijing();
+        } else {
+          return prefetchFloor2Network(win);
+        }
+        if (shouldPrebuildFloor2(win) && sceneState.floor2.group && typeof sceneState.warmObject === 'function') {
+          await sceneState.warmObject(sceneState.floor2.group);
+        }
+        return sceneState.floor2.girl || null;
+      };
+      return run();
     },
     destroy() {
       sceneState.running = false;

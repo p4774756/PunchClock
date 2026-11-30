@@ -41,12 +41,28 @@ import { runInChunks, yieldToMain } from './private-team-transition.js';
  * 第一次上二樓才載入這個模組與模型，一樓不受影響。
  */
 
-/** 閒置預載：只把 GLB 與泳裝遮罩放進 HTTP 快取，不解析、不掛模型（避免閒置時卡主執行緒）。 */
+export const MERIDIAN_GIRL_URL = '/assets/private-team/2f/meridian-girl-v5.glb';
+export const MERIDIAN_GIRL_TEXTURE_COUNT = 13;
+
+/** GLB 外連的 webp（相對 MERIDIAN_GIRL_URL 所在目錄）。 */
+export function meridianGirlTextureUrls() {
+  const out = [];
+  for (let i = 0; i < MERIDIAN_GIRL_TEXTURE_COUNT; i++) {
+    const n = i < 10 ? '0' + i : String(i);
+    out.push('/assets/private-team/2f/meridian-girl-v5/t' + n + '.webp');
+  }
+  return out;
+}
+
+/** 閒置預載：把 GLB、外連貼圖與泳裝遮罩放進 HTTP 快取，不解析、不掛模型（避免閒置時卡主執行緒）。 */
 export function prefetchMeridianAssets(win) {
   const w = win || (typeof globalThis !== 'undefined' ? globalThis : null);
   const jobs = [];
   if (w && typeof w.fetch === 'function') {
     jobs.push(w.fetch(MERIDIAN_GIRL_URL, { cache: 'force-cache' }).catch(() => null));
+    for (const u of meridianGirlTextureUrls()) {
+      jobs.push(w.fetch(u, { cache: 'force-cache' }).catch(() => null));
+    }
   }
   const Img = (w && w.Image) || (typeof Image !== 'undefined' ? Image : null);
   if (Img) {
@@ -61,8 +77,6 @@ export function prefetchMeridianAssets(win) {
   }
   return Promise.all(jobs);
 }
-
-export const MERIDIAN_GIRL_URL = '/assets/private-team/2f/meridian-girl-v5.glb';
 export const ACUPOINT_DOT_OFFSET = 0.004;
 export const GIRL_TURN_MS = 700;
 
