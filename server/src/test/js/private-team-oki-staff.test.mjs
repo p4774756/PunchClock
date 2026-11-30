@@ -9,6 +9,7 @@ const publicRoot = join(dirname(fileURLToPath(import.meta.url)), '../../main/res
 const {
   OKI_STAFF,
   OKI_LOOKS,
+  OKI_LOOK_DEFAULT,
   OKI_STAFF_DEFAULT_BUBBLE,
   taipeiHour,
   taipeiWeekday,
@@ -16,6 +17,7 @@ const {
   okiStaffIdForTaipeiHour,
   okiStaffById,
   okiLookIdForView,
+  parseOkiLookId,
   okiLookById,
   okiLookForView,
   okiDirectFromPublic,
@@ -89,9 +91,9 @@ test('泡泡與 HUD 文字', () => {
   assert.equal(okiStaffBubbleText({ active: false, summoned: true }), '休息中，有事叫我');
   assert.equal(okiStaffBubbleText({ active: true, note: '' }), OKI_STAFF_DEFAULT_BUBBLE);
   assert.equal(okiStaffBubbleText({ active: true, note: 'OKI-225' }), 'OKI-225');
-  assert.match(okiStaffHudAriaLabel({ active: true, staff: 'f', note: '' }, Date.parse('2026-11-30T02:00:00Z')), /白班 日間西裝/);
+  assert.match(okiStaffHudAriaLabel({ active: true, staff: 'f', note: '' }, Date.parse('2026-11-30T02:00:00Z')), /白班 無袖洋裝/);
   assert.match(okiStaffHudAriaLabel({ active: true, staff: 'g', note: '修燈' }, Date.parse('2026-11-29T14:00:00Z')), /夜班 夜班洋裝：修燈/);
-  assert.match(okiStaffHudAriaLabel({ active: false }), /休息中，居家/);
+  assert.match(okiStaffHudAriaLabel({ active: false }), /休息中，駝色針織/);
   assert.equal(okiStaffById('x').id, 'f');
   const longNote = '#960 二樓穴位改下拉選單，可照經絡或講義 12 區看';
   assert.equal(okiStaffBubbleText({ active: true, note: longNote }), longNote);
@@ -113,23 +115,31 @@ test('F／G 立繪與頭像檔案都存在、尺寸合理', () => {
   }
 });
 
-test('4 套新造型：平日西裝、週末外出、夜間洋裝、休息居家', () => {
+test('貼身造型：平日無袖洋裝、週末與休息用駝色針織、夜間既有夜班洋裝', () => {
   const weekdayDay = Date.parse('2026-11-30T02:00:00Z');
   const weekendDay = Date.parse('2026-11-28T02:00:00Z');
   const night = Date.parse('2026-11-29T14:00:00Z');
   assert.equal(taipeiWeekday(weekdayDay), 1);
   assert.equal(isTaipeiWeekend(weekdayDay), false);
   assert.equal(isTaipeiWeekend(weekendDay), true);
-  assert.equal(okiLookIdForView({ active: true, staff: 'f' }, weekdayDay), 'suit');
-  assert.equal(okiLookIdForView({ active: true, staff: 'f' }, weekendDay), 'casual');
+  assert.equal(OKI_LOOK_DEFAULT, 'sheath');
+  assert.equal(okiLookIdForView({ active: true, staff: 'f' }, weekdayDay), 'sheath');
+  assert.equal(okiLookIdForView({ active: true, staff: 'f' }, weekendDay), 'sweater');
   assert.equal(okiLookIdForView({ active: true, staff: 'g' }, night), 'knit');
   assert.equal(okiLookIdForView({ active: true, staff: 'g' }, weekendDay), 'knit');
-  assert.equal(okiLookIdForView({ active: false, staff: 'f' }, weekdayDay), 'lounge');
-  assert.equal(okiLookIdForView({ active: false, summoned: true, staff: 'g' }, night), 'lounge');
-  assert.equal(okiLookIdForView({ active: true, summoned: true, staff: 'f' }, weekdayDay), 'lounge');
-  assert.equal(okiLookForView({ active: true, staff: 'f' }, weekdayDay).name, '日間西裝');
+  assert.equal(okiLookIdForView({ active: false, staff: 'f' }, weekdayDay), 'sweater');
+  assert.equal(okiLookIdForView({ active: false, summoned: true, staff: 'g' }, night), 'sweater');
+  assert.equal(okiLookIdForView({ active: true, summoned: true, staff: 'f' }, weekdayDay), 'sweater');
+  assert.equal(okiLookForView({ active: true, staff: 'f' }, weekdayDay).name, '無袖洋裝');
   assert.equal(okiLookById('knit').shiftLabel, '夜班');
-  for (const id of ['suit', 'casual', 'knit', 'lounge']) {
+  assert.equal(parseOkiLookId('suit'), 'sheath');
+  assert.equal(parseOkiLookId('casual'), 'sheath');
+  assert.equal(parseOkiLookId('lounge'), 'sheath');
+  assert.equal(parseOkiLookId('nope'), 'sheath');
+  assert.equal(okiLookById('suit').id, 'sheath');
+  assert.equal(okiLookById('').id, 'sheath');
+  assert.deepEqual(Object.keys(OKI_LOOKS).sort(), ['knit', 'sheath', 'sweater']);
+  for (const id of ['sheath', 'sweater', 'knit']) {
     assert.equal(okiStaffSpriteLayout(id), OKI_STAFF_SPRITE_LAYOUT.g);
     for (const url of [OKI_LOOKS[id].sprite, OKI_LOOKS[id].avatar]) {
       const size = statSync(join(publicRoot, url)).size;
@@ -150,7 +160,7 @@ test('工作桌與輪班秘書在房間內，且不跟浴缸、沙發、主秘�
   const sofa = { x: SECRETARY_SOFA_POSITION.x, z: SECRETARY_SOFA_POSITION.z, hw: 0.6, hd: 0.5 };
   assert.ok(!rectsOverlap(desk, tub));
   assert.ok(!rectsOverlap(desk, sofa));
-  for (const id of ['f', 'g', 'suit', 'casual', 'knit', 'lounge']) {
+  for (const id of ['f', 'g', 'sheath', 'sweater', 'knit']) {
     const l = okiStaffSpriteLayout(id);
     const p = { x: desk.x + l.offsetX, z: desk.z + l.offsetZ, hw: 0.25, hd: 0.12 };
     assert.ok(!rectsOverlap(p, tub), id + ' vs tub');

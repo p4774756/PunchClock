@@ -29,7 +29,7 @@ export const PIPELINE_FIGURE_URLS = Object.freeze({
   baihu: ASSET + '/pipeline/pipeline-baihu.webp',
   zhuque: ASSET + '/pipeline/pipeline-zhuque.webp',
   xuanwu: ASSET + '/pipeline/pipeline-xuanwu.webp',
-  oki: ASSET + '/secretary-oki-suit.webp'
+  oki: ASSET + '/secretary-oki-sheath.webp'
 });
 
 /** 浮台擺位（世界座標，y 為台面高度）。順序同 PIPELINE_CHAINS。 */
