@@ -64,6 +64,7 @@ test('3D 留言板是軟木板：木框、便利貼、圖釘、銘牌、光暈�
   assert.match(room, /journalBoardPin/);
   assert.match(room, /journalBoardPlaque/);
   assert.match(room, /journalBoardGlow/);
+  assert.match(room, /journalBoardHitbox/);
   assert.match(room, /JOURNAL_NOTE_SPECS/);
   assert.match(room, /fillText\('留言板', 128, 42\)/);
   assert.match(tick, /tickJournalBoard\(journalBoard/);

@@ -166,10 +166,12 @@ test('F 立繪裁切處藏在桌面下方；G 全身站在桌旁', () => {
   assert.ok(Math.abs(g.offsetX) > OKI_STAFF_DESK_W / 2 - 0.05, 'G 在桌旁');
 });
 
-test('場景：預設隱藏、只靠 setOkiDirect 開關，tick 有呼叫', () => {
+test('場景：休息中留下畫卷與「特助休息中」，上工才現身，tick 有呼叫', () => {
   const src = readPrivateTeamSceneBundle();
-  assert.match(src, /group\.visible = false;/);
-  assert.match(src, /group\.visible = active \|\| summoned;/);
+  assert.match(src, /OKI_STAFF_REST_HINT = '特助休息中'/);
+  assert.match(src, /buildScrollStand/);
+  assert.match(src, /const idle = !active && !summoned;/);
+  assert.match(src, /scroll\.visible = idle/);
   assert.match(src, /const okiStaff = buildOkiStaff\(root\)/);
   assert.match(src, /setOkiSummoned\(on\)/);
   assert.match(src, /summoned: active \? false/);

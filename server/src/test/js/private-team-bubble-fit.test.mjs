@@ -33,3 +33,14 @@ test('長文字最多兩行，超出在第二行加省略號', () => {
 test('空字會畫省略號，避免空泡泡', () => {
   assert.deepEqual(wrapBubbleLines('  ', measure, 200), ['…']);
 });
+
+test('量字失敗時不會把長句壓成看不清的短線', () => {
+  const zero = () => 0;
+  const lines = wrapBubbleLines('#1055 秘書工作桌修正', zero, 200, 2);
+  assert.ok(lines.length >= 1);
+  const joined = lines.join('');
+  assert.ok(joined.includes('#1055') || joined.includes('秘書'));
+  const layout = layoutSpeechBubble('#1055 秘書工作桌修正', zero);
+  assert.ok(layout.textW >= 64);
+  assert.ok(layout.lines.some((line) => line.includes('#') || line.includes('秘')));
+});

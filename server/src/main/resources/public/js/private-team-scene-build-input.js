@@ -2,7 +2,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { privateTeamPinchZoomFactor, privateTeamDragExceedsThreshold, privateTeamYawFromDragDelta, privateTeamYawDragVelocityRadPerMs, privateTeamPitchDragVelocityRadPerMs, privateTeamPitchFromDragDelta } from './private-team-scene-controls.js';
 import { privateTeamWindowCyclePreviewMode } from './private-team-scene-window.js';
 import { nextLeftPosterIndex, formatLeftPosterIndexForStorage, PRIVATE_TEAM_LEFT_POSTER_IDX_KEY } from './private-team-scene-room.js';
-import { preferFloor2PickRole } from './private-team-scene-pick-role.js';
+import { preferFloor2PickRole, preferOfficePickRole } from './private-team-scene-pick-role.js';
 
 /** 由 private-team-scene.js 拆出（OKI-232）：不改行為，只搬位置。 */
 export function buildPointerInput(ctx) {
@@ -19,6 +19,7 @@ export function buildPointerInput(ctx) {
     journalBoard,
     monitors,
     officeMusic,
+    okiStaff,
     opts,
     playSecretaryWave,
     posterMat,
@@ -116,20 +117,13 @@ export function buildPointerInput(ctx) {
     return null;
   }
 
-  /** 多重重疊時優先回傳掌機，避免窗台區被對話泡泡等較近 pick 搶走。 */
+  /** 多重重疊時的優先順序見 preferOfficePickRole。 */
   function pickRoleFromHits(hits) {
-    let fallback = null;
-    let vinylHit = false;
+    const roles = [];
     for (let i = 0; i < hits.length; i++) {
-      const role = pickRoleFromObject(hits[i].object);
-      if (!role) continue;
-      if (role === 'handheld') return 'handheld';
-      if (role === 'vinyl') vinylHit = true;
-      if (!fallback) fallback = role;
+      roles.push(pickRoleFromObject(hits[i].object));
     }
-    // 待命中的對話泡泡正好飄在唱片機前面：同時點到時，唱片機優先，泡泡不要擋住它。
-    if (vinylHit && fallback === 'secretary') return 'vinyl';
-    return fallback;
+    return preferOfficePickRole(roles);
   }
 
   const activePointers = new Map();
@@ -342,8 +336,12 @@ export function buildPointerInput(ctx) {
     applyLeftPosterHighlight(poster);
     applyPosterTubeHover(tube);
     if (canvas && 'title' in canvas) {
-      const hint = (posterTubeGroup && posterTubeGroup.userData && posterTubeGroup.userData.hint) || '換海報';
-      canvas.title = tube ? hint : '';
+      const tubeHint = (posterTubeGroup && posterTubeGroup.userData && posterTubeGroup.userData.hint) || '換海報';
+      const okiHint = okiStaff && okiStaff.group && okiStaff.group.userData && okiStaff.group.userData.hint;
+      if (tube) canvas.title = tubeHint;
+      else if (hover === 'okiStaff' && okiHint) canvas.title = okiHint;
+      else if (hover === 'journal') canvas.title = '留言板';
+      else canvas.title = '';
     }
     if (hand && !mon) {
       canvas.style.cursor = 'pointer';

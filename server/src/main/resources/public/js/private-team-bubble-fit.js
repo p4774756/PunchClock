@@ -3,7 +3,7 @@
 export const BUBBLE_MAX_LINES = 2;
 export const BUBBLE_MAX_TEXT_PX = 280;
 export const BUBBLE_MIN_TEXT_PX = 64;
-export const BUBBLE_PAD_LEFT = 44;
+export const BUBBLE_PAD_LEFT = 50;
 export const BUBBLE_PAD_RIGHT = 18;
 export const BUBBLE_PAD_Y = 12;
 export const BUBBLE_TAIL = 12;
@@ -18,9 +18,28 @@ export function bubbleFontSizeFor(text) {
   return 26;
 }
 
+function safeMeasure(measure, fallbackEm) {
+  const em = Number(fallbackEm) > 0 ? Number(fallbackEm) : 14;
+  return (s) => {
+    let w = 0;
+    try {
+      w = measure(s);
+    } catch (_e) {
+      w = 0;
+    }
+    if (!Number.isFinite(w) || w <= 0) {
+      return Array.from(String(s == null ? '' : s)).length * em;
+    }
+    return w;
+  };
+}
+
 export function wrapBubbleLines(text, measure, maxWidth, maxLines = BUBBLE_MAX_LINES) {
   const raw = String(text == null ? '' : text).trim() || '…';
-  const measureFn = typeof measure === 'function' ? measure : (s) => Array.from(s).length * 14;
+  const measureFn = safeMeasure(
+    typeof measure === 'function' ? measure : (s) => Array.from(s).length * 14,
+    14
+  );
   const width = Number(maxWidth);
   const maxW = Number.isFinite(width) && width > 8 ? width : BUBBLE_MAX_TEXT_PX;
   const limit = Number(maxLines) >= 1 ? Number(maxLines) : BUBBLE_MAX_LINES;
@@ -56,7 +75,10 @@ export function layoutSpeechBubble(text, measure, fontSize) {
   const label = String(text == null ? '' : text).trim() || '…';
   const size = Number(fontSize) > 0 ? Number(fontSize) : bubbleFontSizeFor(label);
   const lineHeight = Math.round(size * 1.18);
-  const measureFn = typeof measure === 'function' ? measure : (s) => Array.from(s).length * (size * 0.92);
+  const measureFn = safeMeasure(
+    typeof measure === 'function' ? measure : (s) => Array.from(s).length * (size * 0.92),
+    size * 0.92
+  );
   const lines = wrapBubbleLines(label, measureFn, BUBBLE_MAX_TEXT_PX, BUBBLE_MAX_LINES);
   let textW = 0;
   for (let i = 0; i < lines.length; i++) {
@@ -127,7 +149,8 @@ export function paintSpeechBubble(ctx, text) {
   const textX = x + BUBBLE_PAD_LEFT;
   const textTop = y + BUBBLE_PAD_Y + layout.lineHeight / 2;
   for (let i = 0; i < layout.lines.length; i++) {
-    ctx.fillText(layout.lines[i], textX, textTop + i * layout.lineHeight, layout.textW);
+    // 不要傳 maxWidth，避免量字偏小時把整行壓成「- - -」。
+    ctx.fillText(layout.lines[i], textX, textTop + i * layout.lineHeight);
   }
   return layout;
 }
