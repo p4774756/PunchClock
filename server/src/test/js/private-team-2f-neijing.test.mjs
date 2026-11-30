@@ -217,14 +217,16 @@ test('內經 UI 改訂閱 onFilterChange，書架正面朝房間', () => {
   assert.match(src, /竹簡/);
 });
 
-test('書架有漂浮竹簡標籤與游標高亮，HUD 不再放竹簡按鈕', () => {
+test('書架沒有漂浮標籤，仍有微光與游標高亮，HUD 不再放竹簡按鈕', () => {
   const ui = readFileSync(join(root, 'private-team-2f-neijing-ui.js'), 'utf8');
   const data = readFileSync(join(root, 'private-team-2f-neijing.js'), 'utf8');
   const input = readFileSync(join(root, 'private-team-scene-build-input.js'), 'utf8');
   assert.match(ui, /setBambooShelfHover/);
   assert.match(ui, /setShelfHover/);
-  assert.match(ui, /floor2BambooShelfSign/);
-  assert.match(ui, /fillText\('竹簡'/);
+  assert.doesNotMatch(ui, /floor2BambooShelfSign/);
+  assert.doesNotMatch(ui, /shelfLabelTexture/);
+  assert.match(ui, /floor2BambooShelfHit/);
+  assert.doesNotMatch(ui, /fillText\('竹簡'/);
   assert.match(ui, /shelfGlowTexture/);
   assert.match(data, /pt-2f-ziwu-short/);
   assert.doesNotMatch(data, /data-pt-2f-shelf-open/);

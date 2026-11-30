@@ -55,34 +55,6 @@ function bambooSlipTexture(title) {
   });
 }
 
-function shelfLabelTexture() {
-  return canvasTex(256, 96, (g, w, h) => {
-    g.clearRect(0, 0, w, h);
-    const r = 22;
-    g.beginPath();
-    g.moveTo(r, 8);
-    g.lineTo(w - r, 8);
-    g.quadraticCurveTo(w - 8, 8, w - 8, r);
-    g.lineTo(w - 8, h - r);
-    g.quadraticCurveTo(w - 8, h - 8, w - r, h - 8);
-    g.lineTo(r, h - 8);
-    g.quadraticCurveTo(8, h - 8, 8, h - r);
-    g.lineTo(8, r);
-    g.quadraticCurveTo(8, 8, r, 8);
-    g.closePath();
-    g.fillStyle = 'rgba(16, 37, 72, 0.88)';
-    g.fill();
-    g.strokeStyle = '#f3e3a6';
-    g.lineWidth = 6;
-    g.stroke();
-    g.fillStyle = '#f8dc6e';
-    g.font = 'bold 48px "Kaiti TC", "KaiTi", "STKaiti", "PingFang TC", "Noto Serif TC", serif';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('竹簡', w / 2, h / 2 + 2);
-  });
-}
-
 function shelfGlowTexture() {
   return canvasTex(128, 128, (g, w, h) => {
     const cx = w / 2;
@@ -100,7 +72,6 @@ export function setBambooShelfHover(shelf, on) {
   if (!shelf) return;
   shelf.userData.hovered = !!on;
   const glow = shelf.userData.glow;
-  const sign = shelf.userData.sign;
   if (on && glow && glow.material) glow.material.opacity = 0.92;
   const mats = shelf.userData.highlightMats || [];
   for (const mat of mats) {
@@ -108,10 +79,6 @@ export function setBambooShelfHover(shelf, on) {
     mat.emissive.setHex(on ? 0x5a3a12 : 0x000000);
     mat.emissiveIntensity = on ? 0.4 : 0;
   }
-  const baseW = 0.38;
-  const baseH = 0.14;
-  const s = on ? 1.12 : 1;
-  if (sign) sign.scale.set(baseW * s, baseH * s, 1);
 }
 
 function drawClockFace(g, w, h, period) {
@@ -191,23 +158,16 @@ export function buildBambooShelf(THREELib) {
   glow.position.set(0.08, 0.72, 0);
   glow.scale.set(0.95, 1.2, 1);
   group.add(glow);
-  const sign = new T.Sprite(new T.SpriteMaterial({
-    map: shelfLabelTexture(),
-    transparent: true,
-    depthWrite: false
-  }));
-  sign.name = 'floor2BambooShelfSign';
-  sign.position.set(0.18, 1.26, 0);
-  sign.scale.set(0.38, 0.14, 1);
-  group.add(sign);
+  // 熱區包住整座架子（含頂欄），不依賴已拿掉的漂浮標籤。
   const hit = new T.Mesh(
-    new T.BoxGeometry(0.22, 1.2, 0.78),
+    new T.BoxGeometry(0.24, 1.2, 0.78),
     new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
   );
+  hit.name = 'floor2BambooShelfHit';
   hit.position.set(0.08, 0.76, 0);
   group.add(hit);
   group.userData.glow = glow;
-  group.userData.sign = sign;
+  group.userData.hit = hit;
   group.userData.highlightMats = highlightMats;
   markPick(group, '2f:bamboo-shelf');
   return group;
@@ -468,7 +428,7 @@ export function mountNeijingFloor2(ctx) {
       if (!obj || !ctx.camera || !canvas) return null;
       const cam = ctx.camera;
       const world = new THREE.Vector3();
-      const aim = role === '2f:bamboo-shelf' && obj.userData && (obj.userData.sign || obj.userData.glow);
+      const aim = role === '2f:bamboo-shelf' && obj.userData && (obj.userData.hit || obj.userData.glow);
       if (aim && aim.getWorldPosition) aim.getWorldPosition(world);
       else obj.getWorldPosition(world);
       world.project(cam);
