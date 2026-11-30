@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import { applySpeechBubbleLayout, makeBubbleDrawer, softShadowTexture, spriteAspectFromTexture } from './private-team-scene-room.js';
+import { okiStaffLabelFlags } from './private-team-scene-floor-labels.js';
 import { OKI_SUMMON_BUBBLE, okiLookById, okiLookIdForView, okiStaffBubbleCanvasText } from './private-team-oki-staff.js';
 
 export const OKI_STAFF_BUBBLE_GEOM_W = 0.86;
@@ -297,6 +298,7 @@ export function buildOkiStaff(root) {
   const bubble = new THREE.Mesh(
     new THREE.PlaneGeometry(OKI_STAFF_BUBBLE_GEOM_W, OKI_STAFF_BUBBLE_GEOM_H),
     // OKI-1071：泡泡貼著左牆電視那側，寬一點的備註左半邊會被牆後的物件吃掉；當成標籤一律畫在最上層。
+    // 因此二樓／超時空不能靠深度測試遮住它，改由 okiStaffLabelFlags 依樓層隱藏（#1101）。
     new THREE.MeshBasicMaterial({ map: bubbleDrawer.tex, transparent: true, depthWrite: false, depthTest: false })
   );
   bubble.name = 'okiStaffBubble';
@@ -310,6 +312,7 @@ export function buildOkiStaff(root) {
   let state = { active: false, staff: 'f', note: '', summoned: false, lookId: 'lounge' };
   let loadSeq = 0;
   let bubbleText = '';
+  let labelFloor = 1;
 
   function placeFor(staffId) {
     const layout = okiStaffSpriteLayout(staffId);
@@ -375,13 +378,14 @@ export function buildOkiStaff(root) {
     const lookChanged = lookId !== state.lookId || !sprite || (sprite && sprite.userData.staff !== lookId);
     state = { active, staff, note, summoned, lookId };
     const idle = !active && !summoned;
+    const labels = okiStaffLabelFlags({ active, summoned, floor: labelFloor });
     group.visible = true;
     scroll.visible = idle;
-    restLabel.visible = idle;
+    restLabel.visible = labels.restLabel;
     desk.visible = !idle;
     shadow.visible = !idle;
     spriteHolder.visible = !idle;
-    bubble.visible = !idle;
+    bubble.visible = labels.bubble;
     group.userData.hint = idle ? OKI_STAFF_REST_HINT : '';
     if (idle) return;
     placeFor(lookId);
@@ -393,7 +397,17 @@ export function buildOkiStaff(root) {
     }
   }
 
-  function tick(cameraPos, elapsedSec, reducedMotion) {
+  function setLabelFloor(floor) {
+    const next = Number(floor) === 2 || Number(floor) === 3 ? Number(floor) : 1;
+    if (next === labelFloor) return;
+    labelFloor = next;
+    const labels = okiStaffLabelFlags({ active: state.active, summoned: state.summoned, floor: labelFloor });
+    restLabel.visible = labels.restLabel;
+    bubble.visible = labels.bubble;
+  }
+
+  function tick(cameraPos, elapsedSec, reducedMotion, floor) {
+    if (floor != null) setLabelFloor(floor);
     if (!group.visible || !cameraPos) return;
     const t = Number.isFinite(elapsedSec) ? elapsedSec : 0;
     if (restLabel.visible) restLabel.lookAt(cameraPos);
@@ -418,6 +432,7 @@ export function buildOkiStaff(root) {
       return { ...state };
     },
     setState,
+    setLabelFloor,
     tick
   };
 }

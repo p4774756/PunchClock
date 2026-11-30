@@ -11,6 +11,7 @@ import {
 } from './private-team-scene-desk-legs.js';
 import { SECRETARY_TUB_POSITION, SECRETARY_TUB_SCALE, SECRETARY_TUB_ROOT_Y, SECRETARY_SOFA_POSITION, SECRETARY_SHADOW_TUB, SECRETARY_SOFA_ROTATION_Y, secretarySofaShadowLocal, SECRETARY_BUBBLE_TUB, SECRETARY_BUBBLE_SOFA, secretaryAtLoungePose, secretarySofaPlacementForOutfit } from './private-team-scene-lounge.js';
 import { buildFloorAquarium, addSecretaryBathLegs, PRIVATE_TEAM_BATH_LEGS_VISIBLE, applyTubFloorAquariumPeek, createFloorAquariumLights, revealFloorAquarium } from './private-team-scene-aquarium.js';
+import { effectiveOfficeFloor, floorBoundLabelVisible } from './private-team-scene-floor-labels.js';
 
 /** 由 private-team-scene.js 拆出（OKI-232）：不改行為，只搬位置。 */
 export function buildSecretary(ctx) {
@@ -45,6 +46,13 @@ export function buildSecretary(ctx) {
   secretaryRoot.add(shadow);
   addSecretaryBathLegs(secretaryRoot);
   const bathLegsGroup = secretaryRoot.getObjectByName('secretaryBathLegs');
+  function setSecretaryBubbleWanted(on) {
+    if (!bubble) return;
+    bubble.userData.wanted = !!on;
+    bubble.visible = !!on && floorBoundLabelVisible(1, effectiveOfficeFloor(sceneState));
+  }
+  sceneState.setSecretaryBubbleWanted = setSecretaryBubbleWanted;
+
   sceneState.floorAquariumState = null;
 
   let secretarySofaSpriteOk = false;
@@ -508,7 +516,7 @@ export function buildSecretary(ctx) {
     if (diveTowel) diveTowel.visible = false;
     setDeskChairVisible(false);
     if (sceneState.secretarySprite) sceneState.secretarySprite.scale.x = 1;
-    bubble.visible = true;
+    setSecretaryBubbleWanted(true);
     shadow.visible = true;
     if (sceneState.secretarySprite && sceneState.secretarySprite.material) {
       sceneState.secretarySprite.material.color.setRGB(1, 1, 1);
@@ -619,7 +627,7 @@ export function buildSecretary(ctx) {
     secretaryRoot.position.set(st.x, feetY - 0.02 * s, st.z);
     secretaryRoot.scale.set(s, s, s);
     secretaryRoot.rotation.y = 0;
-    bubble.visible = false;
+    setSecretaryBubbleWanted(false);
     shadow.visible = false;
     if (bathLegsGroup) bathLegsGroup.visible = false;
     if (st.sprite !== dp.sprite) {
