@@ -274,9 +274,12 @@ function mountDeployVersion(hud, win, doc) {
 /** OKI-236：上下樓圖示（階梯）。 */
 const FLOOR_SVG =
   '<svg class="pt-hud-sq-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h5v-5h5v-5h5V5h3" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-/** OKI-1050：管線室圖示（環軌＋奇點）。 */
-const PIPE_SVG =
-  '<svg class="pt-hud-sq-icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="9" ry="4.2" fill="none" stroke="#fff" stroke-width="2" transform="rotate(-18 12 12)"/><ellipse cx="12" cy="12" rx="4.2" ry="9" fill="none" stroke="#fff" stroke-width="1.6" transform="rotate(-18 12 12)"/><circle cx="12" cy="12" r="2.4" fill="#fff"/></svg>';
+/** OKI-1050：樓層選單；三樓是管線室（不是主場景的樓層，另開一個 3D 房間）。 */
+export const PRIVATE_TEAM_FLOORS = Object.freeze([
+  Object.freeze({ floor: 3, label: '三樓', name: '管線室' }),
+  Object.freeze({ floor: 2, label: '二樓', name: '經絡研習室' }),
+  Object.freeze({ floor: 1, label: '一樓', name: '辦公室' })
+]);
 const DL_SVG =
   '<svg class="pt-hud-sq-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><path d="M8 12l4 4 4-4" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="5" y="18" width="14" height="2" fill="#fff"/></svg>';
 
@@ -394,12 +397,16 @@ export function mountPrivateTeamPage(opts) {
       okiStaffHudMarkup() +
       '</div>' +
       '<div class="pt-hud-actions" aria-label="功能按鈕">' +
-      // OKI-1050：管線室（四聖獸與特助的 3D 開發管線）。
-      '<button type="button" class="pt-hud-download pt-hud-pipe pt-hud-sq" data-pt-pipe-btn aria-label="進入管線室" title="管線室" aria-pressed="false">' + PIPE_SVG +
-      '<span class="pt-hud-sq-label" data-pt-pipe-label>管線</span></button>' +
-      // OKI-236：上二樓（經絡模特）／回一樓。
-      '<button type="button" class="pt-hud-download pt-hud-floor pt-hud-sq" data-pt-floor-btn aria-label="上二樓" title="二樓" aria-pressed="false">' + FLOOR_SVG +
-      '<span class="pt-hud-sq-label" data-pt-floor-label>二樓</span></button>' +
+      // OKI-236／OKI-1050：樓層鈕打開選單，選一樓、二樓（經絡模特）或三樓（管線室）。
+      '<div class="pt-floor-wrap">' +
+      '<button type="button" class="pt-hud-download pt-hud-floor pt-hud-sq" data-pt-floor-btn aria-label="切換樓層（目前一樓）" title="樓層" aria-haspopup="menu" aria-expanded="false">' + FLOOR_SVG +
+      '<span class="pt-hud-sq-label" data-pt-floor-label>樓層</span></button>' +
+      '<div class="pt-floor-menu" data-pt-floor-menu role="menu" aria-label="選樓層" hidden>' +
+      PRIVATE_TEAM_FLOORS.map((f) =>
+        '<button type="button" class="pt-floor-opt" role="menuitemradio" aria-checked="false" data-pt-floor-go="' + f.floor + '">' +
+        '<span class="pt-floor-opt-num">' + f.label + '</span><span class="pt-floor-opt-name">' + f.name + '</span></button>'
+      ).join('') +
+      '</div></div>' +
       '<button type="button" class="pt-hud-download pt-hud-sq" data-pt-open-download aria-label="下載 App" title="下載 App">' + DL_SVG +
       '<span class="pt-hud-sq-label">下載</span></button></div>' +
       // 水中方向盤放左下、版本列上方；跳水／服裝留在右下，互不擋住。
@@ -1076,14 +1083,33 @@ export function mountPrivateTeamPage(opts) {
   }
 
   const floorBtn = hud.querySelector('[data-pt-floor-btn]');
+  const floorMenu = hud.querySelector('[data-pt-floor-menu]');
+  let floorMenuOpen = false;
+  function currentFloor() {
+    if (pipelineOpen) return 3;
+    return typeof scene.getFloor === 'function' && scene.getFloor() === 2 ? 2 : 1;
+  }
+  function paintFloorMenu() {
+    const cur = currentFloor();
+    const name = cur === 3 ? '三樓' : cur === 2 ? '二樓' : '一樓';
+    if (floorBtn) {
+      floorBtn.setAttribute('aria-label', '切換樓層（目前' + name + '）');
+      floorBtn.title = '樓層：目前' + name;
+      floorBtn.setAttribute('aria-expanded', floorMenuOpen ? 'true' : 'false');
+      const label = floorBtn.querySelector('[data-pt-floor-label]');
+      if (label) label.textContent = cur === 1 ? '樓層' : name;
+      floorBtn.classList.toggle('is-up', cur !== 1);
+    }
+    if (floorMenu) {
+      floorMenu.querySelectorAll('[data-pt-floor-go]').forEach((opt) => {
+        const on = Number(opt.getAttribute('data-pt-floor-go')) === cur;
+        opt.setAttribute('aria-checked', on ? 'true' : 'false');
+        opt.classList.toggle('is-current', on);
+      });
+    }
+  }
   function paintFloorBtn(floor) {
-    if (!floorBtn) return;
-    const up = floor !== 2;
-    const label = floorBtn.querySelector('[data-pt-floor-label]');
-    if (label) label.textContent = up ? '二樓' : '一樓';
-    floorBtn.setAttribute('aria-pressed', up ? 'false' : 'true');
-    floorBtn.setAttribute('aria-label', up ? '上二樓' : '回一樓');
-    floorBtn.title = up ? '二樓' : '一樓';
+    paintFloorMenu();
     const dive = hud.querySelector('[data-pt-dive-btn]');
     if (dive) dive.hidden = floor === 2;
     const pad = hud.querySelector('[data-pt-swim-pad]');
@@ -1095,6 +1121,28 @@ export function mountPrivateTeamPage(opts) {
     if (outfit) outfit.hidden = floor === 2;
     if (floor !== 2) syncSecretaryOutfitHud();
   }
+  function setFloorMenuOpen(open, focusCurrent) {
+    floorMenuOpen = !!open && !!floorMenu;
+    if (floorMenu) floorMenu.hidden = !floorMenuOpen;
+    paintFloorMenu();
+    if (floorMenuOpen && focusCurrent && floorMenu) {
+      const cur = floorMenu.querySelector('.pt-floor-opt.is-current') || floorMenu.querySelector('.pt-floor-opt');
+      if (cur && typeof cur.focus === 'function') cur.focus();
+    }
+  }
+  function goFloor(n) {
+    setFloorMenuOpen(false);
+    closeStatusCard();
+    closeAuthMenu();
+    if (n === 3) {
+      openPipelineRoom();
+      return;
+    }
+    if (pipelineOpen) closePipelineRoom();
+    if (typeof scene.setFloor !== 'function') return;
+    const cur = typeof scene.getFloor === 'function' ? scene.getFloor() : 1;
+    paintFloorBtn(cur === n ? cur : scene.setFloor(n));
+  }
   if (floorBtn) {
     const stopFloorDrag = (ev) => {
       if (ev.stopPropagation) ev.stopPropagation();
@@ -1104,16 +1152,39 @@ export function mountPrivateTeamPage(opts) {
     floorBtn.addEventListener('click', (ev) => {
       stopFloorDrag(ev);
       if (ev.preventDefault) ev.preventDefault();
-      closeStatusCard();
-      closeAuthMenu();
-      if (typeof scene.setFloor !== 'function') return;
-      const cur = typeof scene.getFloor === 'function' ? scene.getFloor() : 1;
-      paintFloorBtn(scene.setFloor(cur === 2 ? 1 : 2));
+      setFloorMenuOpen(!floorMenuOpen, ev.detail === 0);
     });
   }
+  if (floorMenu) {
+    floorMenu.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    floorMenu.addEventListener('mousedown', (ev) => ev.stopPropagation());
+    floorMenu.addEventListener('click', (ev) => {
+      const opt = ev.target && ev.target.closest ? ev.target.closest('[data-pt-floor-go]') : null;
+      if (!opt) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      goFloor(Number(opt.getAttribute('data-pt-floor-go')));
+    });
+    floorMenu.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+      const opts = Array.from(floorMenu.querySelectorAll('[data-pt-floor-go]'));
+      const at = opts.indexOf(doc.activeElement);
+      const next = opts[(at + (ev.key === 'ArrowDown' ? 1 : opts.length - 1)) % opts.length];
+      if (next) {
+        ev.preventDefault();
+        next.focus();
+      }
+    });
+  }
+  function onFloorMenuOutside(ev) {
+    if (!floorMenuOpen) return;
+    const t = ev.target;
+    if (t && t.closest && t.closest('.pt-floor-wrap')) return;
+    setFloorMenuOpen(false);
+  }
+  doc.addEventListener('pointerdown', onFloorMenuOutside, true);
 
   /* OKI-1050：管線室（3F）。第一次進入用統一過場；離開就整個釋放。 */
-  const pipeBtn = hud.querySelector('[data-pt-pipe-btn]');
   let pipelineRoom = null;
   let pipelineMods = null;
   let pipelineToken = 0;
@@ -1125,13 +1196,8 @@ export function mountPrivateTeamPage(opts) {
     if (pipelineRoom) pipelineRoom.setStatus(pipelineStatusView());
   }
   function paintPipeBtn() {
-    if (!pipeBtn) return;
-    const label = pipeBtn.querySelector('[data-pt-pipe-label]');
-    if (label) label.textContent = pipelineOpen ? '返回' : '管線';
-    pipeBtn.setAttribute('aria-pressed', pipelineOpen ? 'true' : 'false');
-    pipeBtn.setAttribute('aria-label', pipelineOpen ? '離開管線室' : '進入管線室');
-    pipeBtn.title = pipelineOpen ? '離開管線室' : '管線室';
     stage.classList.toggle('pt-pipe-open', pipelineOpen);
+    paintFloorMenu();
   }
   function loadPipelineModules() {
     if (pipelineMods) return Promise.resolve(pipelineMods);
@@ -1196,20 +1262,6 @@ export function mountPrivateTeamPage(opts) {
       try { canvas.focus({ preventScroll: true }); } catch (_e) { /* 略過 */ }
     }
   }
-  if (pipeBtn) {
-    const stopPipeDrag = (ev) => {
-      if (ev.stopPropagation) ev.stopPropagation();
-    };
-    pipeBtn.addEventListener('pointerdown', stopPipeDrag);
-    pipeBtn.addEventListener('mousedown', stopPipeDrag);
-    pipeBtn.addEventListener('click', (ev) => {
-      stopPipeDrag(ev);
-      if (ev.preventDefault) ev.preventDefault();
-      if (pipelineOpen) closePipelineRoom();
-      else openPipelineRoom();
-    });
-  }
-
   const diveBtn = hud.querySelector('[data-pt-dive-btn]');
   const swimPad = hud.querySelector('[data-pt-swim-pad]');
   function paintDiveBtn(active) {
@@ -1356,6 +1408,12 @@ export function mountPrivateTeamPage(opts) {
       return;
     }
     if (ev.key === 'Escape') {
+      if (floorMenuOpen) {
+        ev.preventDefault();
+        setFloorMenuOpen(false);
+        if (floorBtn && typeof floorBtn.focus === 'function') floorBtn.focus();
+        return;
+      }
       if (pipelineOpen && !cardOpen && !okiCardOpen) {
         ev.preventDefault();
         closePipelineRoom();
@@ -1592,6 +1650,7 @@ export function mountPrivateTeamPage(opts) {
       win.clearInterval(poll);
       if (officeRecheckTimer != null) (win.clearTimeout || clearTimeout)(officeRecheckTimer);
       doc.removeEventListener('keydown', onKeyDown);
+      doc.removeEventListener('pointerdown', onFloorMenuOutside, true);
       loginModal.destroy();
       closeAuthMenu();
       closeStatusCard();
