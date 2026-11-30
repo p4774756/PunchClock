@@ -12,6 +12,7 @@ const {
   isPipelineOkiOwner,
   pipelineTagText,
   pipelineQueuePreview,
+  pipelinePadGates,
   pipelineViewFromOffice
 } = await loadPublicModule('private-team-pipeline-status.js');
 
@@ -33,6 +34,10 @@ test('stage 對應關卡', () => {
 test('HUD 文字：#N 標題，不重複 #N、會截斷、擋私密字串', () => {
   assert.equal(pipelineTagText(12, '修正按鈕'), '#12 修正按鈕');
   assert.equal(pipelineTagText(12, '#12 修正按鈕'), '#12 修正按鈕');
+  assert.equal(pipelineTagText(1116, '#1114 老鼠移到牆角'), '#1116 老鼠移到牆角');
+  assert.equal(pipelineTagText(1116, 'fix(office): 修正 Oki 排隊指令 JSON'), '#1116 修正 Oki 排隊指令 JSON');
+  assert.equal(pipelineTagText(1116, '#1114 fix(office): 老鼠移到牆角'), '#1116 老鼠移到牆角');
+  assert.equal(pipelineTagText(0, '#1114 老鼠移到牆角'), '#1114 老鼠移到牆角');
   assert.equal(pipelineTagText(0, '只有標題'), '只有標題');
   const long = pipelineTagText(1050, '一二三四五六七八九十一二三四五六七八九十');
   assert.ok(Array.from(long).length <= 22);
@@ -182,4 +187,59 @@ test('四象浮台列出排隊中的單，超過 3 張顯示 +N', () => {
   assert.equal(qing.queue.map((q) => q.issue).join(','), '11,12');
   assert.equal(bai.queue[0].issue, 21);
   assert.equal(v.oki.queue.length, 0);
+});
+
+test('過期心跳不會把特助關卡留在開發，標籤也不會出現兩個 #N', () => {
+  const v = pipelineViewFromOffice({
+    status: '待命中',
+    active: [{
+      phrase: 'fix(office): 修正 Oki 排隊指令 JSON，狀態標題拿掉 fix()/feat() 前綴',
+      title: 'fix(office): 修正 Oki 排隊指令 JSON，狀態標題拿掉 fix()/feat() 前綴',
+      issue: 1116,
+      stage: '等 CI',
+      owner: '特助 Oki',
+      ownerStaff: 'g',
+      pr: 1117
+    }]
+  }, {
+    active: true,
+    note: '#1114 老鼠移到牆角',
+    issue: 1114,
+    pr: 1115,
+    stage: '開發中',
+    items: [{
+      issue: 1116,
+      owner: '特助 Oki',
+      title: '#1116 排隊JSON與標題前綴',
+      note: '#1116 排隊JSON與標題前綴',
+      stage: '等 CI',
+      pr: 1117
+    }]
+  });
+  assert.equal(v.oki.active, true);
+  assert.equal(v.oki.work.length, 1);
+  assert.equal(v.oki.work[0].issue, 1116);
+  assert.equal(v.oki.gate, 2);
+  assert.equal(pipelinePadStatusText(v.oki), 'CI中');
+  assert.deepEqual(pipelinePadGates(v.oki), [2]);
+  assert.equal(v.oki.tag.startsWith('#1116 '), true);
+  assert.equal(v.oki.tag.includes('#1114'), false);
+  assert.equal(v.oki.tag.includes('fix(office):'), false);
+});
+
+test('心跳對得上其中一張時主標用它，但其他單的關卡也要點亮', () => {
+  const v = pipelineViewFromOffice({ active: [] }, {
+    active: true,
+    issue: 1109,
+    note: '#1109 Oki狀態多單列表',
+    items: [
+      { issue: 1106, title: '#1106 二樓首次載入加速', stage: '等 CI' },
+      { issue: 1109, title: '#1109 Oki狀態多單列表', stage: '開發中' }
+    ]
+  });
+  assert.equal(v.oki.work[0].issue, 1109);
+  assert.equal(v.oki.gate, 0);
+  assert.equal(v.oki.tag, '#1109 Oki狀態多單列表');
+  assert.equal(pipelinePadStatusText(v.oki), '開發中');
+  assert.deepEqual(pipelinePadGates(v.oki).slice().sort(), [0, 2]);
 });

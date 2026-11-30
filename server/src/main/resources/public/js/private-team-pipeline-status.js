@@ -2,6 +2,8 @@
 // 整理成四座浮台＋Oki 控制台的狀態。進行中列的 owner／chain 與一樓狀態視窗相同，
 // 不依賴現場心跳才點亮。不碰 three.js，單測直接跑。
 
+import { stripConventionalCommitPrefix } from './private-team-oki-status.js';
+
 const FORBIDDEN = /(?:ai\/issue-|\/Users\/|worktree|battery|charging|\.log\b)/i;
 
 /** 四聖獸浮台（順序＝場景擺位：左前、左後、右後、右前）。color 為霓虹邊框主色。 */
@@ -72,16 +74,60 @@ export function gateIndexForStage(stage) {
   return STAGE_TO_GATE[s] == null ? 0 : STAGE_TO_GATE[s];
 }
 
+const LEADING_ISSUE_RE = /^#(\d+)\s*/;
+
 /** 浮台 HUD 文字：「#N 標題」，太長截斷；沒 issue 就只放標題。 */
 export function pipelineTagText(issue, title, max) {
   const n = Number(issue);
-  const t = safeText(title);
   const limit = Number.isFinite(max) && max > 4 ? max : PIPELINE_TAG_MAX;
   const head = Number.isInteger(n) && n > 0 ? '#' + n : '';
-  // 備註本身已是「#N 標題」就不要再加一次。
-  const body = head && t.startsWith(head) ? t.slice(head.length).trim() : t;
-  const text = head ? (body ? head + ' ' + body : head) : body;
+  let body = stripConventionalCommitPrefix(safeText(title));
+  // 開頭不論是同一個或另一個 #N，都先拿掉，避免出現「#1116 #1114 …」。
+  const leading = body.match(LEADING_ISSUE_RE);
+  if (leading) body = stripConventionalCommitPrefix(body.slice(leading[0].length).trim());
+  let text;
+  if (head) text = body ? head + ' ' + body : head;
+  else if (leading) text = body ? '#' + leading[1] + ' ' + body : '#' + leading[1];
+  else text = body;
   return text ? clip(text, limit) : '';
+}
+
+/** 進行中的主要那張：心跳對得上就用它，否則用關卡最前面的。 */
+export function pickPrimaryPipelineWork(work, preferredIssue) {
+  const list = Array.isArray(work) ? work.filter(Boolean) : [];
+  if (!list.length) return null;
+  const want = Number(preferredIssue);
+  if (Number.isInteger(want) && want > 0) {
+    const hit = list.find((w) => w.issue === want);
+    if (hit) return hit;
+  }
+  return list.reduce((best, w) => (w.gate > best.gate ? w : best), list[0]);
+}
+
+function applyPadWork(pad, preferredIssue, idleTag) {
+  if (!pad.work.length && !pad.queue.length) return;
+  pad.active = pad.work.length > 0;
+  if (!pad.work.length) return;
+  const primary = pickPrimaryPipelineWork(pad.work, preferredIssue) || pad.work[0];
+  if (primary && pad.work[0] !== primary) {
+    pad.work = [primary].concat(pad.work.filter((w) => w !== primary));
+  }
+  pad.tag = primary.tag || idleTag;
+  pad.gate = primary.gate;
+}
+
+/** 這座浮台應該點亮的關卡（所有進行中的單，不只主標那張）。 */
+export function pipelinePadGates(pad) {
+  if (!pad || !pad.active) return [];
+  const fromWork = Array.isArray(pad.work)
+    ? pad.work.map((w) => (w && w.gate >= 0 ? w.gate : -1)).filter((g) => g >= 0)
+    : [];
+  const unique = [];
+  for (const g of fromWork) {
+    if (unique.indexOf(g) < 0) unique.push(g);
+  }
+  if (!unique.length && pad.gate >= 0) unique.push(pad.gate);
+  return unique;
 }
 
 export const PIPELINE_QUEUE_PREVIEW = 3;
@@ -153,7 +199,6 @@ export function pipelineViewFromOffice(tiger, okiDirect) {
   const od = okiDirect && typeof okiDirect === 'object' ? okiDirect : null;
   if (od && od.active === true) {
     const okiIssue = Number.isInteger(od.issue) && od.issue > 0 ? od.issue : 0;
-    const note = safeText(od.note);
     const mine = [];
     const rest = [];
     for (const w of loose) {
@@ -170,21 +215,7 @@ export function pipelineViewFromOffice(tiger, okiDirect) {
     } else {
       loose.push(...rest);
     }
-    if (!oki.work.length) {
-      const stage = od.stage == null ? '' : String(od.stage).trim();
-      oki.work.push({
-        issue: okiIssue,
-        title: note,
-        stage: stage || '開發中',
-        gate: gateIndexForStage(stage),
-        failed: false,
-        conflict: stage === '有衝突',
-        waiting: stage === '等合併',
-        tag: pipelineTagText(okiIssue, note) || '親自開發中'
-      });
-    }
-    oki.tag = pipelineTagText(okiIssue, note) || (oki.work[0] ? oki.work[0].tag : '親自開發中');
-    oki.gate = oki.work[0].gate;
+    // 心跳工作列與 tag／gate 等 items 合併後再決定，避免過期心跳把關卡釘在「開發」。
   }
   if (od && Array.isArray(od.items)) {
     const seen = new Set(oki.work.map((w) => w.issue).filter(Boolean));
@@ -235,19 +266,24 @@ export function pipelineViewFromOffice(tiger, okiDirect) {
       if (row.q.issue) claimed.add(row.q.issue);
     }
   }
-  if (oki.work.length || oki.queue.length) {
-    oki.active = oki.work.length > 0;
-    if (oki.work.length) {
-      if (!oki.tag) oki.tag = oki.work[0].tag || '親自開發中';
-      if (!(oki.gate >= 0)) oki.gate = oki.work[0].gate;
-    }
+  if (od && od.active === true && !oki.work.length) {
+    const okiIssue = Number.isInteger(od.issue) && od.issue > 0 ? od.issue : 0;
+    const note = safeText(od.note);
+    const stage = od.stage == null ? '' : String(od.stage).trim();
+    oki.work.push({
+      issue: okiIssue,
+      title: note,
+      stage: stage || '開發中',
+      gate: gateIndexForStage(stage),
+      failed: false,
+      conflict: stage === '有衝突',
+      waiting: stage === '等合併',
+      tag: pipelineTagText(okiIssue, note) || '親自開發中'
+    });
   }
-  for (const p of pads) {
-    if (!p.work.length) continue;
-    p.active = true;
-    p.tag = p.work[0].tag || p.name + '開發中';
-    p.gate = p.work[0].gate;
-  }
+  const okiPreferred = od && od.active === true && Number.isInteger(od.issue) && od.issue > 0 ? od.issue : 0;
+  applyPadWork(oki, okiPreferred, '親自開發中');
+  for (const p of pads) applyPadWork(p, 0, p.name + '開發中');
   const activeCount = pads.filter((p) => p.active).length + (oki.active ? 1 : 0);
   return { pads, oki, activeCount, loose };
 }
