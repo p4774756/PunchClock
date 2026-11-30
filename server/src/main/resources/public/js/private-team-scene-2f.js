@@ -25,10 +25,27 @@ export function floor2PeriodIsNight(period) {
   return period === 'night';
 }
 
-/** 鏡頭目標：一樓 0.92，二樓抬到二樓地板＋模特胸口高度。 */
-export function floor2CameraLookY(floor, baseY) {
+/** 手機直式、或短橫式（高度不夠）用收合 HUD，桌面維持完整面板。 */
+export function floor2UsesCompactHud(width, height) {
+  const w = Number(width);
+  const h = Number(height);
+  if (!(w > 0) || !(h > 0)) return false;
+  if (w < 640 && h > w) return true;
+  if (h <= 500 && w > h && w < 1100) return true;
+  return false;
+}
+
+/** 收合視窗略為拉遠，避免左上 HUD 擋住臉。 */
+export function floor2DefaultZoomMul(width, height) {
+  return floor2UsesCompactHud(width, height) ? 0.78 : FLOOR2_ZOOM_MUL;
+}
+
+/** 鏡頭目標：一樓 0.92，二樓抬到二樓地板＋模特胸口高度；收合視窗再略為上抬。 */
+export function floor2CameraLookY(floor, baseY, width, height) {
   const b = Number.isFinite(baseY) ? baseY : 0.92;
-  return floor === 2 ? FLOOR2_BASE_Y + 0.86 : b;
+  if (floor !== 2) return b;
+  const lift = floor2UsesCompactHud(width, height) ? 0.16 : 0;
+  return FLOOR2_BASE_Y + 0.86 + lift;
 }
 
 /** 依區域穴位高度調整鏡頭目標與距離（模型座標 y，單位公尺）。 */
@@ -469,11 +486,28 @@ export function buildFloor2(ctx) {
     if (camBase) camBase.y += dy;
   }
 
+  function viewSize() {
+    const c = ctx.canvas;
+    if (c && c.clientWidth > 0 && c.clientHeight > 0) return { w: c.clientWidth, h: c.clientHeight };
+    const win = ctx.win;
+    return { w: (win && win.innerWidth) || 0, h: (win && win.innerHeight) || 0 };
+  }
+
+  function floor2ViewLookY(f) {
+    const { w, h } = viewSize();
+    return floor2CameraLookY(f, baseLookY, w, h);
+  }
+
+  function floor2ViewZoomMul() {
+    const { w, h } = viewSize();
+    return floor2DefaultZoomMul(w, h);
+  }
+
   function frameAcupoints(opts) {
     if (move || floor !== 2) return;
     if (!opts) {
-      setLookY(floor2CameraLookY(2, baseLookY));
-      sceneState.floorZoomMul = FLOOR2_ZOOM_MUL;
+      setLookY(floor2ViewLookY(2));
+      sceneState.floorZoomMul = floor2ViewZoomMul();
       applyCameraView();
       return;
     }
@@ -488,7 +522,7 @@ export function buildFloor2(ctx) {
     if (f === floor && !move) return floor;
     const t0 = Number.isFinite(now) ? now : performance.now();
     const zFrom = Number.isFinite(sceneState.floorZoomMul) ? sceneState.floorZoomMul : 1;
-    move = { from: camLook.y, to: floor2CameraLookY(f, baseLookY), zFrom, zTo: f === 2 ? FLOOR2_ZOOM_MUL : 1, start: t0 };
+    move = { from: camLook.y, to: floor2ViewLookY(f), zFrom, zTo: f === 2 ? floor2ViewZoomMul() : 1, start: t0 };
     // 在一樓時二樓整個藏起來（不然二樓地板會擋住一樓的剖面視角）；上樓時先顯示。
     if (f === 2) group.visible = true;
     if (sceneState.reducedMotion) {

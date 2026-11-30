@@ -13,6 +13,8 @@ const {
   ZIWU_PERIODS,
   ZIWU_TZ,
   clockHudHtml,
+  dailyQuoteAt,
+  dailyQuoteIndex,
   formatZiwuRange,
   hasPinyin,
   neijingCorpusHasPinyin,
@@ -20,7 +22,9 @@ const {
   passageFor,
   quoteListHtml,
   shouldShowPassageCard,
+  taipeiDayNumber,
   taipeiHourMinute,
+  taipeiYmd,
   ziwuIndexForHour,
   ziwuPeriodAt
 } = await loadPublicModule('private-team-2f-neijing.js');
@@ -32,7 +36,7 @@ function taipeiDate(isoLocal) {
 }
 
 test('金句都有可靠篇名與全文注音，語料不含拼音', () => {
-  assert.equal(NEIJING_QUOTES.length, 10);
+  assert.equal(NEIJING_QUOTES.length, 31);
   const ids = new Set();
   for (const q of NEIJING_QUOTES) {
     assert.ok(q.id && !ids.has(q.id), q.id);
@@ -69,6 +73,35 @@ test('竹簡面板 HTML 有 ruby、來源與跳脫', () => {
   assert.doesNotMatch(html, /[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]/);
   assert.equal(hasPinyin(html), false);
   assert.match(html, /data-pt-2f-shelf-close/);
+  assert.match(html, /今日一句/);
+  assert.match(html, /data-pt-2f-daily-quote/);
+  assert.match(html, /竹簡全文/);
+  assert.equal((html.match(/data-pt-2f-daily-quote/g) || []).length, 1);
+  const today = dailyQuoteAt(taipeiDate('2026-11-30T12:00:00'));
+  const htmlOn = quoteListHtml(taipeiDate('2026-11-30T12:00:00'));
+  assert.match(htmlOn, new RegExp('data-pt-2f-daily-quote[^>]*data-quote-id="' + today.id + '"|data-quote-id="' + today.id + '"[^>]*data-pt-2f-daily-quote'));
+  assert.equal((htmlOn.match(new RegExp('data-quote-id="' + today.id + '"', 'g')) || []).length, 1);
+});
+
+test('今日一句依臺北日期穩定選句，一個月內不重複', () => {
+  const a = dailyQuoteIndex(taipeiDate('2026-11-30T00:00:00'));
+  const b = dailyQuoteIndex(taipeiDate('2026-11-30T23:59:00'));
+  const c = dailyQuoteIndex(taipeiDate('2026-12-01T00:00:00'));
+  assert.equal(a, b);
+  assert.notEqual(a, c);
+  assert.equal(dailyQuoteIndex(new Date('2026-11-30T15:00:00Z')), a);
+  assert.equal(dailyQuoteIndex(new Date('2026-11-30T16:00:00Z')), c);
+  assert.deepEqual(taipeiYmd(new Date('2026-11-30T16:00:00Z')), { year: 2026, month: 12, day: 1 });
+  const q = dailyQuoteAt(taipeiDate('2026-11-30T12:00:00'));
+  assert.equal(q, NEIJING_QUOTES[a]);
+  assert.equal(dailyQuoteAt(taipeiDate('2026-11-30T08:00:00')).id, q.id);
+  const seen = new Set();
+  for (let d = 1; d <= 31; d++) {
+    const iso = '2026-01-' + String(d).padStart(2, '0') + 'T12:00:00';
+    seen.add(dailyQuoteIndex(taipeiDate(iso)));
+  }
+  assert.equal(seen.size, 31);
+  assert.equal(typeof taipeiDayNumber(taipeiDate('2026-11-30T12:00:00')), 'number');
 });
 
 test('十二經都有《靈樞・經脈》循行，到是動則病之前', () => {
@@ -151,9 +184,11 @@ test('時鐘 HUD 指出當令經絡，點擊用的屬性齊全', () => {
   assert.match(html, /data-pt-2f-ziwu/);
   assert.match(html, /心經當令/);
   assert.match(html, /<ruby>午<rt>ㄨˇ<\/rt><\/ruby>/);
-  assert.match(html, /data-pt-2f-shelf-open/);
-  assert.match(html, /竹簡/);
+  assert.match(html, /午時・心經/);
+  assert.doesNotMatch(html, /data-pt-2f-shelf-open/);
+  assert.doesNotMatch(html, /竹簡/);
 });
+
 
 test('首屏模組不靜態引入內經資料，二樓用動態 import', () => {
   const page = readFileSync(join(root, 'private-team-page.js'), 'utf8');
@@ -182,3 +217,18 @@ test('內經 UI 改訂閱 onFilterChange，書架正面朝房間', () => {
   assert.match(src, /竹簡/);
 });
 
+test('書架有漂浮竹簡標籤與游標高亮，HUD 不再放竹簡按鈕', () => {
+  const ui = readFileSync(join(root, 'private-team-2f-neijing-ui.js'), 'utf8');
+  const data = readFileSync(join(root, 'private-team-2f-neijing.js'), 'utf8');
+  const input = readFileSync(join(root, 'private-team-scene-build-input.js'), 'utf8');
+  assert.match(ui, /setBambooShelfHover/);
+  assert.match(ui, /setShelfHover/);
+  assert.match(ui, /floor2BambooShelfSign/);
+  assert.match(ui, /fillText\('竹簡'/);
+  assert.match(ui, /shelfGlowTexture/);
+  assert.match(data, /pt-2f-ziwu-short/);
+  assert.doesNotMatch(data, /data-pt-2f-shelf-open/);
+  assert.match(input, /applyBambooShelfHover/);
+  assert.match(input, /hover === '2f:bamboo-shelf'/);
+  assert.match(input, /canvas\.title = '竹簡'/);
+});

@@ -207,9 +207,22 @@ function optionHtml(id, label, color, selected) {
   );
 }
 
+/** 手機收合按鈕上的短標：經絡・胃經／區域・頭頸部。 */
+export function acuFilterCompactLabel(mode, selectedId) {
+  const isMer = mode !== 'region';
+  if (isMer) {
+    if (!selectedId) return '經絡・全部';
+    const m = ACUPOINT_MERIDIANS.find((x) => x.id === selectedId);
+    return '經絡・' + (m ? m.short : '全部');
+  }
+  const r = ACUPOINT_REGIONS.find((x) => x.id === selectedId) || ACUPOINT_REGIONS[0];
+  return '區域・' + r.name;
+}
+
 /**
  * 經絡／區域下拉選單 HTML。mode 為 'meridian' 或 'region'。
  * 經絡：全部 + 14 條；區域：12 區（預設第一區）。
+ * 開頭的 compact 按鈕只在手機直式顯示，桌面用 CSS 隱藏。
  */
 export function acuFilterHtml(mode, selectedId) {
   const isMer = mode !== 'region';
@@ -220,7 +233,13 @@ export function acuFilterHtml(mode, selectedId) {
   const regOpts = ACUPOINT_REGIONS.map((r) => ({ id: r.id, label: r.title, color: '' }));
   const opts = isMer ? merOpts : regOpts;
   const current = opts.find((o) => o.id === sid) || opts[0];
+  const compact = acuFilterCompactLabel(isMer ? 'meridian' : 'region', sid);
   return (
+    '<button type="button" class="pt-2f-mer-compact" data-pt-2f-mer-compact aria-expanded="false" aria-label="' +
+    esc(compact) +
+    '，點一下展開篩選"><span data-pt-2f-mer-compact-label>' +
+    esc(compact) +
+    '</span><span class="pt-2f-mer-caret" aria-hidden="true"></span></button>' +
     '<div class="pt-2f-mer-toolbar">' +
     '<div class="pt-2f-mer-modes" role="group" aria-label="穴位看法">' +
     '<button type="button" class="pt-2f-mer-mode" data-pt-2f-mode="meridian" aria-pressed="' +

@@ -96,6 +96,7 @@ const { fileURLToPath } = await import('node:url');
 const regions = await loadPublicModule('private-team-2f-regions.js');
 const {
   ACUPOINT_REGIONS,
+  acuFilterCompactLabel,
   acuFilterHtml,
   acupointCardModelWithRegion,
   regionCodes,
@@ -185,6 +186,12 @@ test('下拉選單：經絡是全部加 14 條，區域是 12 區，不再用按
   assert.equal((mer.match(/data-pt-2f-opt=/g) || []).length, 15);
   assert.match(mer, /data-pt-2f-opt="GV"[^>]*aria-selected="true"/);
   assert.doesNotMatch(mer, /pt-2f-mer-chip|pt-2f-mer-list/);
+  assert.match(mer, /data-pt-2f-mer-compact/);
+  assert.match(mer, /經絡・督脈/);
+  assert.equal(acuFilterCompactLabel('meridian', ''), '經絡・全部');
+  assert.equal(acuFilterCompactLabel('meridian', 'ST'), '經絡・胃經');
+  assert.equal(acuFilterCompactLabel('region', 'head-neck'), '區域・頭頸部');
+  assert.equal(acuFilterCompactLabel('region', 'knee'), '區域・膝關節');
   const reg = acuFilterHtml('region', 'knee');
   assert.match(reg, /十一、膝關節/);
   assert.equal((reg.match(/data-pt-2f-opt=/g) || []).length, 12);
@@ -214,6 +221,8 @@ test('二樓隱藏跳水與服裝鈕，回一樓再顯示', () => {
   assert.match(girl, /acuFilterHtml/);
   assert.match(girl, /querySelector\('\.pt-hud-tl'\)/);
   assert.doesNotMatch(girl, /pt-2f-mer-chip/);
+  assert.match(girl, /data-pt-2f-mer-compact/);
+  assert.match(girl, /setPanelExpanded/);
   const css = readFileSync(join(root, 'css/private-team.css'), 'utf8');
   assert.match(css, /不要蓋住/);
   assert.match(css, /position: relative;/);
@@ -230,4 +239,18 @@ test('二樓隱藏跳水與服裝鈕，回一樓再顯示', () => {
   assert.doesNotMatch(css, /top: 132px/);
   assert.doesNotMatch(css, /rgba\(255, 251, 242, 0\.92\)/);
   assert.doesNotMatch(css, /rgba\(255, 251, 242, 0\.95\)/);
+});
+
+test('手機直式收合左上 HUD，桌面鏡頭維持原距', () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), '../../main/resources/public');
+  const src = readFileSync(join(root, 'js/private-team-scene-2f.js'), 'utf8');
+  const css = readFileSync(join(root, 'css/private-team.css'), 'utf8');
+  assert.match(src, /export function floor2UsesCompactHud/);
+  assert.match(src, /export function floor2DefaultZoomMul/);
+  assert.match(src, /0\.78/);
+  assert.match(src, /floor2ViewLookY/);
+  assert.match(css, /pt-2f-mer-compact/);
+  assert.match(css, /pt-2f-ziwu-short/);
+  assert.match(css, /max-width: 639px/);
+  assert.match(css, /#1061/);
 });
