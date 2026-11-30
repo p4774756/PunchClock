@@ -83,6 +83,26 @@ test('竹簡面板 HTML 有 ruby、來源與跳脫', () => {
   assert.equal((htmlOn.match(new RegExp('data-quote-id="' + today.id + '"', 'g')) || []).length, 1);
 });
 
+test('今日一句只顯示注音行，不重複純文字標題', () => {
+  const when = taipeiDate('2026-11-30T12:00:00');
+  const today = dailyQuoteAt(when);
+  assert.equal(today.id, 'xie-shi-jing-xu');
+  assert.equal(today.text, '邪氣盛則實，精氣奪則虛。');
+  const html = quoteListHtml(when);
+  const dailyMatch = html.match(/<div class="pt-2f-neijing-daily">([\s\S]*?)<\/div>/);
+  assert.ok(dailyMatch, '應有今日一句卡片');
+  const daily = dailyMatch[1];
+  assert.match(daily, /今日一句/);
+  assert.match(daily, /aria-label="邪氣盛則實，精氣奪則虛。"/);
+  assert.match(daily, /<ruby>邪<rt>ㄒㄧㄝˊ<\/rt><\/ruby>/);
+  assert.match(daily, /《素問・通評虛實論》/);
+  assert.match(daily, /白話/);
+  assert.doesNotMatch(daily, /pt-2f-neijing-quote-title/);
+  assert.doesNotMatch(daily, /<h3/);
+  assert.match(html, /class="pt-2f-neijing-quote-title"/);
+  assert.match(html, /<h3 class="pt-2f-neijing-quote-title">上工治未病<\/h3>/);
+});
+
 test('今日一句依臺北日期穩定選句，一個月內不重複', () => {
   const a = dailyQuoteIndex(taipeiDate('2026-11-30T00:00:00'));
   const b = dailyQuoteIndex(taipeiDate('2026-11-30T23:59:00'));

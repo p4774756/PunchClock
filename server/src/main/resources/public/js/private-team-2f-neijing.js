@@ -696,8 +696,10 @@ function quoteArticleHtml(q, featured) {
     '<article class="pt-2f-neijing-quote' + (featured ? ' is-daily' : '') + '" data-quote-id="' +
     esc(q.id) + '"' + (featured ? ' data-pt-2f-daily-quote' : '') + '>' +
     (featured ? '<p class="pt-2f-neijing-daily-label">今日一句</p>' : '') +
-    '<h3 class="pt-2f-neijing-quote-title">' + esc(q.title) + '</h3>' +
-    '<p class="pt-2f-neijing-quote-text">' + rubyHtml(q.parts) + '</p>' +
+    (featured ? '' : '<h3 class="pt-2f-neijing-quote-title">' + esc(q.title) + '</h3>') +
+    '<p class="pt-2f-neijing-quote-text"' +
+    (featured ? ' aria-label="' + esc(q.text) + '"' : '') + '>' +
+    rubyHtml(q.parts) + '</p>' +
     '<p class="pt-2f-neijing-source">' + esc(q.source) + '</p>' +
     '<p class="pt-2f-neijing-plain"><b>白話</b>' + esc(q.plain) + '</p>' +
     '</article>'
