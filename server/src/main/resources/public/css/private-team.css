@@ -2814,6 +2814,28 @@ button.pt-hud-id-plate {
   background: #000;
 }
 
+.pt-tv-inwall-frame {
+  overflow: hidden;
+}
+
+/* 與牆平行的空中投影：全息玻璃外框，不擋房間、不鋪滿瀏覽器。 */
+.pt-tv-inwall-floating .pt-tv-inwall-screen {
+  overflow: visible;
+  background: #000;
+  box-shadow:
+    0 0 0 2px rgba(140, 228, 255, 0.95),
+    0 0 0 7px rgba(8, 24, 48, 0.55),
+    0 0 28px 10px rgba(94, 200, 255, 0.42),
+    0 16px 40px rgba(0, 20, 40, 0.45);
+  outline: 1px solid rgba(180, 240, 255, 0.4);
+  outline-offset: 4px;
+}
+
+.pt-tv-inwall-floating[hidden] .pt-tv-inwall-screen {
+  box-shadow: none;
+  outline: none;
+}
+
 .pt-tv-inwall-bar {
   position: fixed;
   left: 0;

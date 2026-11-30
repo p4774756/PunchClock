@@ -8,6 +8,8 @@ import {
   officeTvWatchUrl
 } from './office-tv-clips.js';
 import {
+  OFFICE_TV_FLOATING_FORWARD,
+  OFFICE_TV_FLOATING_SCALE,
   OFFICE_TV_INWALL_LAYOUT,
   rectangleToQuadMatrix3d
 } from './office-tv-quad.js';
@@ -20,6 +22,7 @@ export function wireOfficeTvInWall(opts) {
   const win = (opts && opts.win) || globalThis;
   const onOpenChange = typeof (opts && opts.onOpenChange) === 'function' ? opts.onOpenChange : null;
   const onExpand = typeof (opts && opts.onExpand) === 'function' ? opts.onExpand : null;
+  const onFloatingChange = typeof (opts && opts.onFloatingChange) === 'function' ? opts.onFloatingChange : null;
   const getQuad = typeof (opts && opts.getQuad) === 'function' ? opts.getQuad : null;
   const clips = (opts && Array.isArray(opts.clips) && opts.clips.length) ? opts.clips : OFFICE_TV_CLIPS;
 
@@ -44,9 +47,11 @@ export function wireOfficeTvInWall(opts) {
   const prevBtn = root.querySelector('[data-tv-inwall-prev]');
   const nextBtn = root.querySelector('[data-tv-inwall-next]');
   const expandBtn = root.querySelector('[data-tv-inwall-expand]');
+  const fullscreenBtn = root.querySelector('[data-tv-inwall-fullscreen]');
   const watchLink = root.querySelector('[data-tv-inwall-watch]');
 
   let openState = false;
+  let floating = false;
   let index = 0;
   let iframeEl = null;
   let raf = 0;
@@ -65,6 +70,28 @@ export function wireOfficeTvInWall(opts) {
     }
     if (root) root.setAttribute('aria-label', clip ? ('辦公室電視：' + clip.title) : '辦公室電視');
     if (screenEl) screenEl.setAttribute('aria-label', clip ? clip.title : '辦公室電視');
+  }
+
+  function paintFloatingChrome() {
+    if (root && root.classList) {
+      if (floating) root.classList.add('pt-tv-inwall-floating');
+      else root.classList.remove('pt-tv-inwall-floating');
+    }
+    if (fullscreenBtn) {
+      const label = floating ? '離開全螢幕' : '全螢幕';
+      fullscreenBtn.setAttribute('aria-label', label);
+      fullscreenBtn.setAttribute('title', label);
+      fullscreenBtn.setAttribute('aria-pressed', floating ? 'true' : 'false');
+    }
+  }
+
+  function resetFloating() {
+    if (!floating) {
+      paintFloatingChrome();
+      return;
+    }
+    floating = false;
+    paintFloatingChrome();
   }
 
   function clearFrame() {
@@ -95,6 +122,39 @@ export function wireOfficeTvInWall(opts) {
     if (iframeEl.getAttribute('src') !== src) iframeEl.setAttribute('src', src);
   }
 
+  function placeBar(quad) {
+    if (!barEl) return;
+    const vw = (win && win.innerWidth) || 0;
+    const vh = (win && win.innerHeight) || 0;
+    const pad = 8;
+    const barW = barEl.offsetWidth || 0;
+    const barH = barEl.offsetHeight || 48;
+    const half = barW / 2;
+    let x;
+    let y;
+    if (floating) {
+      // 全螢幕時控制列固定在視窗底部，避免被超大投影擋住。
+      x = vw ? vw / 2 : 0;
+      y = vh ? vh - barH - pad : pad;
+    } else {
+      const midX = (quad.bl.x + quad.br.x) / 2;
+      const midY = Math.max(quad.bl.y, quad.br.y) + 8;
+      x = midX;
+      y = midY;
+    }
+    // 控制列以 translate(-50%) 置中，水平夾取要用半寬，避免窄螢幕左半超出。
+    if (vw) {
+      const minX = pad + half;
+      const maxX = vw - pad - half;
+      if (minX <= maxX) x = Math.min(Math.max(x, minX), maxX);
+      else x = vw / 2;
+    }
+    if (vh) y = Math.min(Math.max(y, pad), vh - barH - pad);
+    barEl.style.left = x + 'px';
+    barEl.style.top = y + 'px';
+    barEl.style.visibility = 'visible';
+  }
+
   function applyQuad(quad) {
     if (!screenEl || !quad || !quad.tl) {
       if (screenEl) screenEl.style.visibility = 'hidden';
@@ -115,34 +175,26 @@ export function wireOfficeTvInWall(opts) {
     } else {
       screenEl.style.visibility = 'hidden';
     }
-    if (barEl) {
-      const midX = (quad.bl.x + quad.br.x) / 2;
-      const midY = Math.max(quad.bl.y, quad.br.y) + 8;
-      const vw = (win && win.innerWidth) || 0;
-      const vh = (win && win.innerHeight) || 0;
-      const pad = 8;
-      const barW = barEl.offsetWidth || 0;
-      const barH = barEl.offsetHeight || 48;
-      const half = barW / 2;
-      let x = midX;
-      let y = midY;
-      // 控制列以 translate(-50%) 置中，水平夾取要用半寬，避免窄螢幕左半超出。
-      if (vw) {
-        const minX = pad + half;
-        const maxX = vw - pad - half;
-        if (minX <= maxX) x = Math.min(Math.max(x, minX), maxX);
-        else x = vw / 2;
-      }
-      if (vh) y = Math.min(Math.max(y, pad), vh - barH - pad);
-      barEl.style.left = x + 'px';
-      barEl.style.top = y + 'px';
-      barEl.style.visibility = 'visible';
-    }
+    placeBar(quad);
   }
 
   function sync() {
     if (!openState || !getQuad) return;
-    applyQuad(getQuad());
+    const quadOpts = floating
+      ? { scale: OFFICE_TV_FLOATING_SCALE, forward: OFFICE_TV_FLOATING_FORWARD }
+      : undefined;
+    applyQuad(getQuad(quadOpts));
+  }
+
+  function setFloating(want) {
+    if (!openState) return;
+    const next = !!want;
+    if (next === floating) return;
+    floating = next;
+    paintFloatingChrome();
+    // 只改投影位置，不重掛 iframe，播放可連續。
+    sync();
+    if (onFloatingChange) onFloatingChange(floating);
   }
 
   function stopLoop() {
@@ -192,10 +244,12 @@ export function wireOfficeTvInWall(opts) {
     if (openState) {
       autoplayNext = !!(meta && meta.autoplay);
       paintMeta();
+      paintFloatingChrome();
       mountFrame();
       startLoop();
     } else {
       stopLoop();
+      resetFloating();
       clearFrame();
       if (screenEl) screenEl.style.visibility = 'hidden';
     }
@@ -222,6 +276,11 @@ export function wireOfficeTvInWall(opts) {
     ev.stopPropagation();
     if (onExpand) onExpand(index);
   });
+  if (fullscreenBtn) fullscreenBtn.addEventListener('click', (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    setFloating(!floating);
+  });
   if (root) {
     root.addEventListener('click', (ev) => ev.stopPropagation());
   }
@@ -230,7 +289,9 @@ export function wireOfficeTvInWall(opts) {
     if (!openState || !ev) return;
     if (ev.key === 'Escape' || ev.key === 'Esc') {
       if (typeof ev.preventDefault === 'function') ev.preventDefault();
-      setOpen(false);
+      if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+      if (floating) setFloating(false);
+      else setOpen(false);
     }
   }
   function onVisibilityChange() {
@@ -272,11 +333,14 @@ export function wireOfficeTvInWall(opts) {
       root.hidden = true;
       root.setAttribute('aria-hidden', 'true');
       stopLoop();
+      resetFloating();
       clearFrame();
       if (screenEl) screenEl.style.visibility = 'hidden';
       if (!silent && onOpenChange) onOpenChange(false);
     },
     isOpen() { return openState; },
+    isFloating() { return !!(openState && floating); },
+    setFloating,
     getIndex() { return index; },
     setIndex(nextIndex) {
       index = officeTvIndexAfter(nextIndex, 0, clips.length);

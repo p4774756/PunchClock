@@ -131,6 +131,7 @@ function makeDoc() {
   add('button', 'data-tv-close');
   add('button', 'data-tv-prev');
   add('button', 'data-tv-next');
+  const modalFullscreenBtn = add('button', 'data-tv-fullscreen');
   const frameHost = add('div', 'data-tv-frame');
   board.appendChild(panel);
 
@@ -152,6 +153,7 @@ function makeDoc() {
   addBar('span', 'data-tv-inwall-count');
   const closeBtn = addBar('button', 'data-tv-inwall-close');
   const nextBtn = addBar('button', 'data-tv-inwall-next');
+  const fullscreenBtn = addBar('button', 'data-tv-inwall-fullscreen');
   const expandBtn = addBar('button', 'data-tv-inwall-expand');
   inwall.appendChild(screen);
   inwall.appendChild(bar);
@@ -169,7 +171,7 @@ function makeDoc() {
     },
     _listeners: listeners
   };
-  return { doc, board, frameHost, inwall, inFrame, closeBtn, nextBtn, expandBtn, listeners };
+  return { doc, board, frameHost, inwall, inFrame, closeBtn, nextBtn, expandBtn, fullscreenBtn, modalFullscreenBtn, listeners };
 }
 
 function makeWin(innerWidth) {
@@ -246,5 +248,80 @@ test('牆上播放器的放大會改開浮窗並卸掉牆上 iframe', () => {
   assert.equal(player.isModalOpen(), true);
   assert.equal(inFrame.children.length, 0);
   assert.equal(frameHost.children.length, 1);
+  player.destroy();
+});
+
+test('播放器全螢幕是牆上的空中投影，不是改開浮窗', () => {
+  const { doc, inFrame, frameHost, fullscreenBtn } = makeDoc();
+  const player = wireOfficeTvPlayer({
+    doc,
+    win: makeWin(1280),
+    clips: OFFICE_TV_CLIPS,
+    getScene: () => ({
+      projectLeftPosterQuad(opts) {
+        const y2 = opts && opts.scale ? 80 : 200;
+        return {
+          visible: true,
+          width: opts && opts.scale ? 900 : 400,
+          tl: { x: 100, y: y2 },
+          tr: { x: 500, y: y2 },
+          br: { x: 500, y: y2 + 225 },
+          bl: { x: 100, y: y2 + 225 }
+        };
+      }
+    })
+  });
+  player.openFromPoster();
+  assert.equal(player.isInWall(), true);
+  assert.equal(player.isFloating(), false);
+  const iframe = inFrame.children[0];
+  assert.ok(iframe);
+  fullscreenBtn.listeners.click[0]({ preventDefault() {}, stopPropagation() {} });
+  assert.equal(player.isInWall(), true);
+  assert.equal(player.isFloating(), true);
+  assert.equal(player.isModalOpen(), false);
+  assert.equal(inFrame.children[0], iframe);
+  assert.equal(frameHost.children.length, 0);
+  player.setFloating(false);
+  assert.equal(player.isFloating(), false);
+  assert.equal(player.isInWall(), true);
+  assert.equal(inFrame.children[0], iframe);
+  player.destroy();
+});
+
+test('手機浮窗的全螢幕會改成牆上的空中投影，離開後若太窄再回到浮窗', () => {
+  const { doc, inFrame, frameHost, modalFullscreenBtn } = makeDoc();
+  const player = wireOfficeTvPlayer({
+    doc,
+    win: makeWin(412),
+    clips: OFFICE_TV_CLIPS,
+    getScene: () => ({
+      projectLeftPosterQuad(opts) {
+        const wide = !!(opts && opts.scale);
+        const w = wide ? 280 : 120;
+        return {
+          visible: true,
+          width: w,
+          tl: { x: 10, y: 80 },
+          tr: { x: 10 + w, y: 80 },
+          br: { x: 10 + w, y: 200 },
+          bl: { x: 10, y: 200 }
+        };
+      }
+    })
+  });
+  player.openFromPoster();
+  assert.equal(player.isModalOpen(), true);
+  assert.equal(player.isInWall(), false);
+  modalFullscreenBtn.listeners.click[0]({ preventDefault() {}, stopPropagation() {} });
+  assert.equal(player.isModalOpen(), false);
+  assert.equal(player.isInWall(), true);
+  assert.equal(player.isFloating(), true);
+  assert.equal(inFrame.children.length, 1);
+  assert.equal(frameHost.children.length, 0);
+  player.setFloating(false);
+  assert.equal(player.isFloating(), false);
+  assert.equal(player.isInWall(), false);
+  assert.equal(player.isModalOpen(), true);
   player.destroy();
 });

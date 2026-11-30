@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
+import { officeTvPosterLocalCorners } from './office-tv-quad.js';
 import { loadSwimChoice, saveSwimChoice } from './private-team-2f-swim.js';
 import { DIVE_GEOM_DEFAULTS, diveIsUnderwater, diveSkipElapsedMs, secretaryDiveStateAt } from './private-team-scene-dive.js';
 import { stepSwimCamera } from './private-team-scene-swim.js';
@@ -1188,7 +1189,7 @@ export function mountPrivateTeamScene(canvas, opts) {
       return cycleLeftPoster();
     },
     /** 把左牆 16:9 畫面四角投到螢幕座標，給電視 iframe 對齊用。 */
-    projectLeftPosterQuad() {
+    projectLeftPosterQuad(opts) {
       if (!posterPlane || !camera || !canvas) return null;
       const geom = posterPlane.geometry;
       const w = geom && geom.parameters ? Number(geom.parameters.width) : 0;
@@ -1198,23 +1199,17 @@ export function mountPrivateTeamScene(canvas, opts) {
       posterPlane.updateWorldMatrix(true, false);
       const rect = canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return null;
-      const hw = w / 2;
-      const hh = h / 2;
-      const locals = [
-        [-hw, hh, 0],
-        [hw, hh, 0],
-        [hw, -hh, 0],
-        [-hw, -hh, 0]
-      ];
+      const corners = officeTvPosterLocalCorners(w, h, opts);
+      const locals = [corners.tl, corners.tr, corners.br, corners.bl];
       const points = [];
-      let behind = false;
+      let clipOut = 0;
       let visibleCount = 0;
       const v = new THREE.Vector3();
       for (let i = 0; i < 4; i++) {
-        v.set(locals[i][0], locals[i][1], locals[i][2]);
+        v.set(locals[i].x, locals[i].y, locals[i].z);
         v.applyMatrix4(posterPlane.matrixWorld);
         v.project(camera);
-        if (v.z < -1 || v.z > 1) behind = true;
+        if (v.z < -1 || v.z > 1) clipOut += 1;
         if (Math.abs(v.x) <= 1.2 && Math.abs(v.y) <= 1.2 && v.z >= -1 && v.z <= 1) {
           visibleCount += 1;
         }
@@ -1243,7 +1238,8 @@ export function mountPrivateTeamScene(canvas, opts) {
         bl,
         width,
         height,
-        visible: !behind && visibleCount >= 3
+        // 超大空中投影可能有一角剛出視錐，仍要顯示。
+        visible: clipOut < 2 && visibleCount >= 2
       };
     },
     setLeftPosterPlaying(next) {

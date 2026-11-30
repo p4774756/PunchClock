@@ -116,6 +116,10 @@ function makeDoc() {
   const prevBtn = addBar('button', 'data-tv-inwall-prev');
   const countEl = addBar('span', 'data-tv-inwall-count');
   const nextBtn = addBar('button', 'data-tv-inwall-next');
+  const fullscreenBtn = addBar('button', 'data-tv-inwall-fullscreen');
+  fullscreenBtn.setAttribute('aria-label', '全螢幕');
+  fullscreenBtn.setAttribute('title', '全螢幕');
+  fullscreenBtn.setAttribute('aria-pressed', 'false');
   const expandBtn = addBar('button', 'data-tv-inwall-expand');
   const watchLink = addBar('a', 'data-tv-inwall-watch');
   const icon = el('svg');
@@ -135,7 +139,7 @@ function makeDoc() {
     }
   };
   return {
-    doc, root, frame, bar, prevBtn, nextBtn, countEl, expandBtn, watchLink, closeBtn, listeners
+    doc, root, frame, bar, prevBtn, nextBtn, countEl, fullscreenBtn, expandBtn, watchLink, closeBtn, listeners
   };
 }
 
@@ -148,6 +152,7 @@ test('牆上控制列改成 HUD 圖示按鈕，不再用白底瀏覽器按鈕或
   );
   assert.match(bar, /data-tv-inwall-prev[^>]*aria-label="上一則"/);
   assert.match(bar, /data-tv-inwall-next[^>]*aria-label="下一則"/);
+  assert.match(bar, /data-tv-inwall-fullscreen[^>]*aria-label="全螢幕"/);
   assert.match(bar, /data-tv-inwall-expand[^>]*aria-label="放大"/);
   assert.match(bar, /data-tv-inwall-close[^>]*aria-label="關閉"/);
   assert.match(bar, /data-tv-inwall-watch[^>]*aria-label="在 YouTube 觀看"/);
@@ -339,5 +344,108 @@ test('控制列比視窗還寬時改置中', () => {
   wall.open();
   wall.sync();
   assert.equal(bar.style.left, (412 / 2) + 'px');
+  wall.destroy();
+});
+
+function wallQuad() {
+  return {
+    visible: true,
+    tl: { x: 200, y: 200 },
+    tr: { x: 600, y: 200 },
+    br: { x: 600, y: 425 },
+    bl: { x: 200, y: 425 }
+  };
+}
+
+function floatQuad() {
+  return {
+    visible: true,
+    tl: { x: 80, y: 40 },
+    tr: { x: 1200, y: 50 },
+    br: { x: 1180, y: 680 },
+    bl: { x: 70, y: 670 }
+  };
+}
+
+test('全螢幕改成與牆平行的空中投影，不重載 iframe，也不呼叫 requestFullscreen', () => {
+  const { doc, root, frame, fullscreenBtn, bar } = makeDoc();
+  const quadCalls = [];
+  const wall = wireOfficeTvInWall({
+    doc,
+    win: { innerWidth: 1280, innerHeight: 800, addEventListener() {}, removeEventListener() {} },
+    clips: OFFICE_TV_CLIPS,
+    getQuad(opts) {
+      quadCalls.push(opts);
+      return opts && opts.scale ? floatQuad() : wallQuad();
+    }
+  });
+  const origFullscreen = doc.requestFullscreen;
+  let fullscreenCalls = 0;
+  doc.requestFullscreen = () => { fullscreenCalls += 1; };
+  wall.open();
+  const iframe = frame.children[0];
+  assert.ok(iframe);
+  const src = iframe.getAttribute('src');
+  assert.ok(src);
+  assert.equal(wall.isFloating(), false);
+  assert.equal(root.classList.contains('pt-tv-inwall-floating'), false);
+
+  fullscreenBtn.listeners.click[0]({ preventDefault() {}, stopPropagation() {} });
+  assert.equal(wall.isFloating(), true);
+  assert.equal(root.classList.contains('pt-tv-inwall-floating'), true);
+  assert.equal(fullscreenBtn.getAttribute('aria-label'), '離開全螢幕');
+  assert.equal(fullscreenBtn.getAttribute('aria-pressed'), 'true');
+  assert.equal(frame.children[0], iframe);
+  assert.equal(iframe.getAttribute('src'), src);
+  const floatingCall = quadCalls.find((c) => c && c.scale);
+  assert.ok(floatingCall);
+  assert.ok(floatingCall.scale > 1);
+  assert.ok(floatingCall.forward > 0);
+  // 控制列釘在視窗底部
+  assert.equal(bar.style.top, (800 - 52 - 8) + 'px');
+  assert.equal(bar.style.left, '640px');
+  assert.equal(fullscreenCalls, 0);
+
+  fullscreenBtn.listeners.click[0]({ preventDefault() {}, stopPropagation() {} });
+  assert.equal(wall.isFloating(), false);
+  assert.equal(root.classList.contains('pt-tv-inwall-floating'), false);
+  assert.equal(fullscreenBtn.getAttribute('aria-label'), '全螢幕');
+  assert.equal(frame.children[0], iframe);
+  assert.equal(iframe.getAttribute('src'), src);
+  doc.requestFullscreen = origFullscreen;
+  wall.destroy();
+});
+
+test('Esc 先離開空中投影，再按一次才關電視', () => {
+  const { doc, listeners, frame } = makeDoc();
+  const wall = wireOfficeTvInWall({
+    doc,
+    win: { innerWidth: 1280, innerHeight: 800, addEventListener() {}, removeEventListener() {} },
+    clips: OFFICE_TV_CLIPS,
+    getQuad(opts) { return opts && opts.scale ? floatQuad() : wallQuad(); }
+  });
+  wall.open();
+  wall.setFloating(true);
+  assert.equal(wall.isFloating(), true);
+  const iframe = frame.children[0];
+  const ev1 = {
+    key: 'Escape',
+    preventDefault() { this.prevented = true; },
+    stopImmediatePropagation() { this.stopped = true; }
+  };
+  listeners.keydown[0](ev1);
+  assert.equal(wall.isOpen(), true);
+  assert.equal(wall.isFloating(), false);
+  assert.equal(ev1.prevented, true);
+  assert.equal(ev1.stopped, true);
+  assert.equal(frame.children[0], iframe);
+  const ev2 = {
+    key: 'Escape',
+    preventDefault() {},
+    stopImmediatePropagation() {}
+  };
+  listeners.keydown[0](ev2);
+  assert.equal(wall.isOpen(), false);
+  assert.equal(frame.children.length, 0);
   wall.destroy();
 });
