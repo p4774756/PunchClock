@@ -201,6 +201,7 @@ import {
   privateTeamBathWaterSurfaceOpacity
 } from './private-team-scene-aquarium.js';
 import { buildDeskAndLamp } from './private-team-scene-build-desk.js';
+import { buildSecretaryWorkDesk } from './private-team-scene-build-work-desk.js';
 import { buildLeftPoster, buildPosterTube } from './private-team-scene-build-poster.js';
 import { buildMoonlight } from './private-team-scene-build-moonlight.js';
 import { buildLoungeProps } from './private-team-scene-build-lounge-props.js';
@@ -698,6 +699,9 @@ export function mountPrivateTeamScene(canvas, opts) {
     sillY,
     sillZ
   });
+
+  // OKI-1056：秘書工作中要坐在真的桌子前，不是對著空氣打字。
+  buildSecretaryWorkDesk({ root, deskTex, doc });
 
   sceneState.lampPointBase = lighting.point;
   sceneState.lampSpotBase = lighting.spot;
