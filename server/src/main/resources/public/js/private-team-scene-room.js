@@ -546,6 +546,12 @@ export function makeBubbleDrawer() {
     canvas.width = nextW;
     canvas.height = nextH;
   }
+  // OKI-1071：WebGL 貼圖記憶體在第一次上傳時就固定尺寸（texStorage2D）。
+  // 過場暖機（#1041）會先 initTexture 一次，那時畫布還是「…」的小尺寸；
+  // 之後畫布變大也上傳不進去，特助泡泡就一直是被拉長的「…」，看起來像「- - -」。
+  // 所以最終尺寸跟上次上傳的不同時，先 dispose，讓 Three 下次用新尺寸重新配置。
+  let uploadedW = 0;
+  let uploadedH = 0;
   function draw(text) {
     // 先在固定畫布量字，再裁成內容尺寸重畫，UV 不用偏移。
     if (canvas.width !== 512 || canvas.height !== 256) {
@@ -557,6 +563,11 @@ export function makeBubbleDrawer() {
     resizeCanvas(layout.pixelW, layout.pixelH);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     layout = paintSpeechBubble(ctx, text);
+    if (canvas.width !== uploadedW || canvas.height !== uploadedH) {
+      if (uploadedW || uploadedH) tex.dispose();
+      uploadedW = canvas.width;
+      uploadedH = canvas.height;
+    }
     // 畫布尺寸變了之後，Three 要重新綁 image，否則會一直停在第一次畫的「待命中」。
     tex.image = canvas;
     tex.needsUpdate = true;

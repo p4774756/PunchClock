@@ -296,7 +296,8 @@ export function buildOkiStaff(root) {
   const bubbleDrawer = makeBubbleDrawer();
   const bubble = new THREE.Mesh(
     new THREE.PlaneGeometry(OKI_STAFF_BUBBLE_GEOM_W, OKI_STAFF_BUBBLE_GEOM_H),
-    new THREE.MeshBasicMaterial({ map: bubbleDrawer.tex, transparent: true, depthWrite: false })
+    // OKI-1071：泡泡貼著左牆電視那側，寬一點的備註左半邊會被牆後的物件吃掉；當成標籤一律畫在最上層。
+    new THREE.MeshBasicMaterial({ map: bubbleDrawer.tex, transparent: true, depthWrite: false, depthTest: false })
   );
   bubble.name = 'okiStaffBubble';
   bubble.userData.pickRole = 'okiStaff';
