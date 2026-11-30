@@ -3863,7 +3863,7 @@ a.pt-tv-inwall-btn:active {
 [data-private-team-stage].pt-pipe-open .pt-pan-hint {
   display: none !important;
 }
-/* OKI-1050：右上樓層鈕打開的選單（三樓管線室／二樓／一樓）。 */
+/* OKI-1050：右上樓層鈕打開的選單（超時空管線室／二樓／一樓）。 */
 .pt-floor-wrap {
   position: relative;
   display: inline-flex;
