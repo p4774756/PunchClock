@@ -59,7 +59,7 @@ test('一樓老鼠擺在右前方空地，不擋樓梯、水池、畫卷、模�
 
 test('二樓衛生紙放在榻榻米右側、盆栽前方，預設鏡頭看得到且不擋模特', () => {
   const { x, z } = FLOOR2_PORTAL_POSITION;
-  assert.ok(x > 0.85 && x < 1.5 && z < 0 && z > -1.2, '要在榻榻米右側、窗前空地');
+  assert.ok(x > 0.70 && x < 1.2 && z < 0 && z > -0.8, '要在榻榻米右側、偏鏡頭內的空地');
   assert.equal(floor2PortalIsClear(x, z, OFFICE_PORTAL_RADIUS), true);
   const g = floor2PortalClearance(x, z, OFFICE_PORTAL_RADIUS);
   for (const key of Object.keys(g)) {
@@ -118,6 +118,14 @@ test('一樓是老鼠、二樓是衛生紙、超時空是內褲，都不發光',
   assert.ok(ret.group.getObjectByName('pipelineReturnPanties'));
   assert.ok(ret.group.getObjectByName('pipelineReturnBow'));
   assert.ok(ret.group.getObjectByName('pipelineReturnHit'));
+  ret.group.getObjectByName('pipelineReturnPanties').traverse((o) => {
+    const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+    for (const mat of mats) {
+      if (!mat || mat.visible === false) continue;
+      assert.equal(mat.type, 'MeshBasicMaterial', (o.name || 'mesh') + ' 在超時空要用無光材質');
+    }
+  });
+  assert.ok(one.group.getObjectByName('officePortalMouse').scale.x >= 1.5, '一樓老鼠要略放大');
   assertNoGlow(one.group);
   assertNoGlow(two.group);
   assertNoGlow(ret.group);
