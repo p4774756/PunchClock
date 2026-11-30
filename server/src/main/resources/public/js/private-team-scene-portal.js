@@ -20,8 +20,8 @@ export const PORTAL_HINT_GO = '前往超時空';
 export const PORTAL_HINT_BACK = '返回辦公室';
 
 /** 超時空回程門：預設鏡頭從 +Z 看向中央渾天儀，放在右前方空地。直式要放在畫面下方、避開玄武與 Oki。 */
-export const PIPELINE_RETURN_PORTAL = Object.freeze({ x: 2.05, y: -0.28, z: 3.72, s: 1.18 });
-export const PIPELINE_RETURN_PORTAL_PORTRAIT = Object.freeze({ x: 1.28, y: -2.38, z: 3.55, s: 1.28 });
+export const PIPELINE_RETURN_PORTAL = Object.freeze({ x: 1.90, y: 0.42, z: 3.40, s: 1.20 });
+export const PIPELINE_RETURN_PORTAL_PORTRAIT = Object.freeze({ x: 1.32, y: -1.92, z: 3.48, s: 1.28 });
 
 export function pipelineReturnPortalPlacement(portrait) {
   return portrait ? PIPELINE_RETURN_PORTAL_PORTRAIT : PIPELINE_RETURN_PORTAL;

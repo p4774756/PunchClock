@@ -82,7 +82,7 @@ test('超時空回程門避開四聖獸與 Oki 浮台（橫式與直式）', asy
   assert.ok(gap(land, landXuan, landXuan.r, portalR * (land.s || 1)) > 0.4, '橫式離玄武浮台要有距離');
   assert.ok(gap(port, portOki, (portOki.r || 0.52) * (portOki.s || 1), portalR * (port.s || 1)) > 0.25, '直式離 Oki 浮台要有距離');
   assert.ok(gap(port, portXuan, (portXuan.r || 0.66) * (portXuan.s || 1), portalR * (port.s || 1)) > 0.25, '直式離玄武浮台要有距離');
-  assert.ok(port.y < portXuan.y - 0.4, '直式回程門要在玄武浮台下方，避免疊在人身上');
+  assert.ok(port.z > portXuan.z + 1.2 && port.y <= portXuan.y, "直式回程門要在玄武浮台前方偏下，避免疊在人身上");
   assert.ok(port.s >= 1.2, '直式回程門要放大，方便點擊');
   const portalJs = read('js/private-team-scene-portal.js');
   assert.match(portalJs, /PORTAL_HINT_BACK/);
