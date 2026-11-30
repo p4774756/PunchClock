@@ -54,9 +54,12 @@ test('embed 只用 youtube-nocookie，而且不要自動播放', () => {
   const url = officeTvEmbedUrl('6n9ESFJTnHs');
   assert.equal(
     url,
-    'https://www.youtube-nocookie.com/embed/6n9ESFJTnHs?rel=0&modestbranding=1&playsinline=1'
+    'https://www.youtube-nocookie.com/embed/6n9ESFJTnHs?rel=0&modestbranding=1&playsinline=1&enablejsapi=1'
   );
   assert.doesNotMatch(url, /autoplay=1/);
+  const withOrigin = officeTvEmbedUrl('6n9ESFJTnHs', { origin: 'https://example.com' });
+  assert.match(withOrigin, /enablejsapi=1/);
+  assert.match(withOrigin, /origin=https%3A%2F%2Fexample.com/);
   const auto = officeTvEmbedUrl('6n9ESFJTnHs', { autoplay: true });
   assert.match(auto, /autoplay=1/);
   assert.match(auto, /youtube-nocookie\.com\/embed\/6n9ESFJTnHs/);

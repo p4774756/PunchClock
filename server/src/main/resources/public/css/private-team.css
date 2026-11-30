@@ -2774,12 +2774,6 @@ button.pt-hud-id-plate {
   gap: 0.5rem;
 }
 
-.pt-tv-watch {
-  font-size: 0.85rem;
-  color: #2a5aa8;
-  width: fit-content;
-}
-
 
 /* 一樓辦公室電視：貼在牆上天視畫面裡的播放器（#955） */
 .pt-tv-inwall {
@@ -2935,6 +2929,10 @@ a.pt-tv-inwall-btn:active {
   display: block;
 }
 
+.pt-tv-inwall-ico-svg[hidden] {
+  display: none;
+}
+
 .pt-tv-inwall-lbl {
   white-space: nowrap;
 }
@@ -2955,11 +2953,6 @@ a.pt-tv-inwall-btn:active {
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   letter-spacing: 0.04em;
-}
-
-a.pt-tv-inwall-watch {
-  color: var(--maple-white, #f8fbff);
-  text-decoration: none;
 }
 
 @media (max-width: 430px) {

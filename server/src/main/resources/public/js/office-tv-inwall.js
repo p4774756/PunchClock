@@ -4,9 +4,9 @@ import {
   OFFICE_TV_CLIPS,
   officeTvClipAt,
   officeTvEmbedUrl,
-  officeTvIndexAfter,
-  officeTvWatchUrl
+  officeTvIndexAfter
 } from './office-tv-clips.js';
+import { bindOfficeTvYtIframe, officeTvYtIsPlaying } from './office-tv-yt-bridge.js';
 import {
   OFFICE_TV_FLOATING_FORWARD,
   OFFICE_TV_FLOATING_SCALE,
@@ -21,7 +21,6 @@ export function wireOfficeTvInWall(opts) {
   const doc = (opts && opts.doc) || globalThis.document;
   const win = (opts && opts.win) || globalThis;
   const onOpenChange = typeof (opts && opts.onOpenChange) === 'function' ? opts.onOpenChange : null;
-  const onExpand = typeof (opts && opts.onExpand) === 'function' ? opts.onExpand : null;
   const onFloatingChange = typeof (opts && opts.onFloatingChange) === 'function' ? opts.onFloatingChange : null;
   const getQuad = typeof (opts && opts.getQuad) === 'function' ? opts.getQuad : null;
   const clips = (opts && Array.isArray(opts.clips) && opts.clips.length) ? opts.clips : OFFICE_TV_CLIPS;
@@ -46,28 +45,57 @@ export function wireOfficeTvInWall(opts) {
   const closeBtn = root.querySelector('[data-tv-inwall-close]');
   const prevBtn = root.querySelector('[data-tv-inwall-prev]');
   const nextBtn = root.querySelector('[data-tv-inwall-next]');
-  const expandBtn = root.querySelector('[data-tv-inwall-expand]');
   const fullscreenBtn = root.querySelector('[data-tv-inwall-fullscreen]');
-  const watchLink = root.querySelector('[data-tv-inwall-watch]');
+  const playBtn = root.querySelector('[data-tv-inwall-play]');
+  const playIco = root.querySelector('[data-tv-inwall-ico-play]');
+  const pauseIco = root.querySelector('[data-tv-inwall-ico-pause]');
+  const playLbl = root.querySelector('[data-tv-inwall-play-lbl]');
 
   let openState = false;
   let floating = false;
   let index = 0;
   let iframeEl = null;
+  let ytPlayer = null;
+  let playing = false;
   let raf = 0;
   let autoplayNext = false;
   let lastAlignMs = 0;
   let pageHidden = !!(doc && (doc.hidden || doc.visibilityState === 'hidden'));
 
+  function pageOrigin() {
+    try {
+      const origin = win && win.location && win.location.origin;
+      return /^https?:\/\//i.test(String(origin || '')) ? String(origin) : '';
+    } catch (_e) {
+      return '';
+    }
+  }
+
+  function setHidden(el, hide) {
+    if (!el) return;
+    el.hidden = !!hide;
+    if (typeof el.setAttribute === 'function' && typeof el.removeAttribute === 'function') {
+      if (hide) el.setAttribute('hidden', '');
+      else el.removeAttribute('hidden');
+    }
+  }
+
+  function paintPlay(on) {
+
+    const playingOn = !!on;
+    const label = playingOn ? '暫停' : '播放';
+    if (playBtn) {
+      playBtn.setAttribute('aria-label', label);
+      playBtn.setAttribute('title', label);
+    }
+    if (playIco) setHidden(playIco, playingOn);
+    if (pauseIco) setHidden(pauseIco, !playingOn);
+    if (playLbl) playLbl.textContent = label;
+  }
+
   function paintMeta() {
     const clip = officeTvClipAt(index, clips);
     if (countEl) countEl.textContent = (index + 1) + ' / ' + clips.length;
-    if (watchLink) {
-      const href = clip ? officeTvWatchUrl(clip.id) : '';
-      if (href) watchLink.setAttribute('href', href);
-      watchLink.setAttribute('aria-label', '在 YouTube 觀看');
-      watchLink.setAttribute('title', '在 YouTube 觀看');
-    }
     if (root) root.setAttribute('aria-label', clip ? ('辦公室電視：' + clip.title) : '辦公室電視');
     if (screenEl) screenEl.setAttribute('aria-label', clip ? clip.title : '辦公室電視');
   }
@@ -94,22 +122,45 @@ export function wireOfficeTvInWall(opts) {
     paintFloatingChrome();
   }
 
+  function unbindYt() {
+    if (ytPlayer && typeof ytPlayer.destroy === 'function') ytPlayer.destroy();
+    ytPlayer = null;
+  }
+
   function clearFrame() {
+    unbindYt();
+    playing = false;
+    paintPlay(false);
     if (!frameHost) return;
     if (iframeEl && iframeEl.parentNode) iframeEl.parentNode.removeChild(iframeEl);
     iframeEl = null;
     frameHost.textContent = '';
   }
 
+  function bindYt() {
+    unbindYt();
+    if (!iframeEl) return;
+    ytPlayer = bindOfficeTvYtIframe({
+      iframe: iframeEl,
+      win,
+      onStateChange(state) {
+        playing = officeTvYtIsPlaying(state);
+        paintPlay(playing);
+      }
+    });
+  }
+
   function mountFrame() {
     if (!frameHost) return;
     const clip = officeTvClipAt(index, clips);
-    const src = clip ? officeTvEmbedUrl(clip.id, { autoplay: autoplayNext }) : '';
+    const wantAuto = autoplayNext;
     autoplayNext = false;
+    const src = clip ? officeTvEmbedUrl(clip.id, { autoplay: wantAuto, origin: pageOrigin() }) : '';
     if (!src) {
       clearFrame();
       return;
     }
+    const prevSrc = iframeEl ? iframeEl.getAttribute('src') : null;
     if (!iframeEl) {
       iframeEl = doc.createElement('iframe');
       iframeEl.setAttribute('title', 'YouTube 官方影片播放器');
@@ -119,7 +170,13 @@ export function wireOfficeTvInWall(opts) {
       iframeEl.className = 'pt-tv-inwall-iframe';
       frameHost.appendChild(iframeEl);
     }
-    if (iframeEl.getAttribute('src') !== src) iframeEl.setAttribute('src', src);
+    if (prevSrc !== src) {
+      unbindYt();
+      iframeEl.setAttribute('src', src);
+    }
+    playing = !!wantAuto;
+    paintPlay(playing);
+    bindYt();
   }
 
   function placeBar(quad) {
@@ -271,10 +328,14 @@ export function wireOfficeTvInWall(opts) {
     ev.stopPropagation();
     showIndex(officeTvIndexAfter(index, 1, clips.length), true);
   });
-  if (expandBtn) expandBtn.addEventListener('click', (ev) => {
+  if (playBtn) playBtn.addEventListener('click', (ev) => {
     ev.preventDefault();
     ev.stopPropagation();
-    if (onExpand) onExpand(index);
+    if (!ytPlayer) return;
+    if (playing) ytPlayer.pause();
+    else ytPlayer.play();
+    playing = !playing;
+    paintPlay(playing);
   });
   if (fullscreenBtn) fullscreenBtn.addEventListener('click', (ev) => {
     ev.preventDefault();

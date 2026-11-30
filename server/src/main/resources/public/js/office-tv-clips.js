@@ -78,7 +78,11 @@ export function officeTvEmbedUrl(id, opts) {
   const safe = sanitizeOfficeTvId(id);
   if (!safe) return '';
   let url = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(safe)
-    + '?rel=0&modestbranding=1&playsinline=1';
+    + '?rel=0&modestbranding=1&playsinline=1&enablejsapi=1';
+  const origin = opts && opts.origin != null ? String(opts.origin).trim() : '';
+  if (/^https?:\/\//i.test(origin)) {
+    url += '&origin=' + encodeURIComponent(origin);
+  }
   if (opts && opts.autoplay) url += '&autoplay=1';
   return url;
 }

@@ -83,12 +83,6 @@ export function wireOfficeTvPlayer(opts) {
     onOpenChange(open) {
       if (onInWallOpenChange) onInWallOpenChange(open);
     },
-    onExpand(index) {
-      inwall.close({ silent: true });
-      if (onInWallOpenChange) onInWallOpenChange(false);
-      if (typeof modal.setIndex === 'function') modal.setIndex(index);
-      modal.open({ autoplay: true });
-    },
     onFloatingChange(floating) {
       applyFloatingCamera(!!floating);
       if (!floating) maybeFallbackToModal();

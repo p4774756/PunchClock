@@ -172,6 +172,9 @@ test('浮窗與牆上控制列都沒有換壁紙按鈕，也沒有 onCyclePoster
   assert.doesNotMatch(html, /換壁紙/);
   assert.doesNotMatch(html, /data-tv-cycle-poster/);
   assert.doesNotMatch(html, /data-tv-inwall-poster/);
+  assert.doesNotMatch(html, /data-tv-watch/);
+  assert.doesNotMatch(html, /data-tv-inwall-watch/);
+  assert.doesNotMatch(html, /data-tv-inwall-expand/);
   assert.doesNotMatch(modalJs, /onCyclePoster/);
   assert.doesNotMatch(inwallJs, /onCyclePoster/);
   assert.doesNotMatch(playerJs, /onCyclePoster/);

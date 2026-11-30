@@ -140,24 +140,21 @@
         <span class="pt-tv-inwall-ico" aria-hidden="true">▶</span>
         <span class="pt-tv-inwall-lbl">下一則</span>
       </button>
+      <button type="button" class="pt-tv-inwall-btn" data-tv-inwall-play aria-label="播放" title="播放">
+        <svg class="pt-tv-inwall-ico-svg" data-tv-inwall-ico-play viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+          <path fill="currentColor" d="M5 3.5v9l8-4.5-8-4.5z"/>
+        </svg>
+        <svg class="pt-tv-inwall-ico-svg" data-tv-inwall-ico-pause viewBox="0 0 16 16" aria-hidden="true" focusable="false" hidden>
+          <path fill="currentColor" d="M4.2 3.2h2.4v9.6H4.2zm5.2 0h2.4v9.6H9.4z"/>
+        </svg>
+        <span class="pt-tv-inwall-lbl" data-tv-inwall-play-lbl>播放</span>
+      </button>
       <button type="button" class="pt-tv-inwall-btn" data-tv-inwall-fullscreen aria-label="全螢幕" title="全螢幕（空中投影）" aria-pressed="false">
         <svg class="pt-tv-inwall-ico-svg" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
           <path fill="currentColor" d="M2 2h4v1.6H3.6V6H2V2zm8 0h4v4h-1.6V3.6H10V2zM2 10h1.6v2.4H6V14H2v-4zm10.4 0H14v4h-4v-1.6h2.4V10z"/>
           <path fill="currentColor" d="M5.2 5.2h5.6v5.6H5.2z"/>
         </svg>
       </button>
-      <button type="button" class="pt-tv-inwall-btn" data-tv-inwall-expand aria-label="放大" title="放大（浮窗）">
-        <svg class="pt-tv-inwall-ico-svg" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-          <path fill="currentColor" d="M2.4 3.2h11.2v2H2.4v-2zm0 3.2h11.2v7.2H2.4V6.4zm1.6 1.6v4h8v-4h-8z"/>
-        </svg>
-      </button>
-      <a class="pt-tv-inwall-btn pt-tv-inwall-watch" data-tv-inwall-watch href="https://www.youtube.com/@TheChaplinFilms" target="_blank" rel="noopener noreferrer" aria-label="在 YouTube 觀看" title="在 YouTube 觀看">
-        <svg class="pt-tv-inwall-ico-svg" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-          <path fill="currentColor" d="M10.2 8.15 6.4 5.85v4.6l3.8-2.3z"/>
-          <path fill="none" stroke="currentColor" stroke-width="1.2" d="M2.2 3.4h11.6v9.2H2.2z"/>
-          <path fill="currentColor" d="M12.2 1.6h2.2v2.2h-1.1V2.7h-1.1V1.6zM14.4 12.2V14.4h-2.2v-1.1h1.1v-1.1h1.1z"/>
-        </svg>
-      </a>
       <button type="button" class="pt-tv-inwall-btn" data-tv-inwall-close aria-label="關閉" title="關閉">
         <span class="pt-tv-inwall-ico" aria-hidden="true">✕</span>
         <span class="pt-tv-inwall-lbl">關閉</span>
@@ -173,7 +170,6 @@
       <div class="pt-tv-body">
         <div class="pt-tv-frame" data-tv-frame></div>
         <p class="pt-tv-channel" data-tv-channel></p>
-        <a class="pt-tv-watch" data-tv-watch href="https://www.youtube.com/@TheChaplinFilms" target="_blank" rel="noopener noreferrer">在 YouTube 官方頻道觀看</a>
         <div class="pt-tv-toolbar">
           <button type="button" class="btn btn-ghost" data-tv-prev>上一則</button>
           <span class="pt-tv-count" data-tv-count></span>
