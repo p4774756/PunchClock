@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { FLOOR_SIZE, FLOOR_HALF, WALL_THICK, addLowPolyPlant, lampGlowTexture } from './private-team-scene-room.js';
 import { buildOfficePortal, FLOOR2_PORTAL_POSITION, PORTAL_ROLE_2F } from './private-team-scene-portal.js';
-import { shouldPrebuildFloor2 } from './private-team-transition.js';
+import { shouldPrebuildFloor2, waitForPaint } from './private-team-transition.js';
 import { swimMaskUrl, SWIM_STYLES } from './private-team-2f-swim.js';
 
 /** 第一次上二樓才動態載入的模組（#873：用相對路徑，走已版本化的 /js/v-…/）。 */
@@ -599,18 +599,16 @@ export function buildFloor2(ctx) {
       const trans = sceneState.transition;
       if (pending && trans && !api.girl && typeof trans.wasShown === 'function' && !trans.wasShown('floor2') && typeof trans.cover === 'function') {
         trans.cover('floor2', async () => {
-          if (typeof trans.setProgress === 'function') trans.setProgress(0.08);
+          if (typeof trans.setProgress === 'function') trans.setProgress(0.15);
           const girl = await pending;
-          if (typeof trans.setProgress === 'function') trans.setProgress(0.2);
-          if (girl && typeof girl.whenLinesReady === 'function') await girl.whenLinesReady();
-          if (typeof trans.setProgress === 'function') trans.setProgress(0.92);
-          // 優先只非同步編譯二樓（含經絡模特），不要對整場做同步 compile。
-          if (typeof sceneState.warmObject === 'function') {
-            await sceneState.warmObject(group);
-          } else if (typeof sceneState.warmUp === 'function') {
-            await sceneState.warmUp();
-          }
+          if (ctx && ctx.win) await waitForPaint(ctx.win, 1);
           if (typeof trans.setProgress === 'function') trans.setProgress(1);
+          // #1132：模特掛上後即可關過場；經絡線與 shader 在背景補完，不擋操作。
+          if (typeof sceneState.warmObject === 'function') {
+            Promise.resolve(sceneState.warmObject(group)).catch(() => {});
+          } else if (typeof sceneState.warmUp === 'function') {
+            Promise.resolve(sceneState.warmUp()).catch(() => {});
+          }
         }).catch(() => {});
       }
     } else {
