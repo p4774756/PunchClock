@@ -2,7 +2,8 @@ import { notifyAuthChanged } from './admin-session.js';
 import { wireHomeLoginModal } from './home-login-modal.js';
 import { wireGameBoyModal } from './private-team-pocket.js';
 import { wireOfficeTvPlayer } from './office-tv-player.js';
-import { OKI_STAFF_HUD_LABEL, okiDirectFromPublic, okiLookForView } from './private-team-oki-staff.js';
+import { OKI_STAFF_HUD_LABEL, okiLookForView } from './private-team-oki-staff.js';
+import { officeWorkViewFromPublic } from './private-team-office-work.js';
 import {
   OKI_STATUS_TITLE,
   OKI_SUMMON_MS,
@@ -814,6 +815,7 @@ export function mountPrivateTeamPage(opts) {
 
   let scene = createScenePlaceholder();
   let sceneMounted = false;
+  let officeWorkView = null;
   let okiDirectView = { active: false, staff: 'f', note: '', since: null, lastNote: '', lastSince: null, issue: 0, issueUrl: '', pr: 0, prUrl: '', stage: null };
 
   function syncSceneOverlay() {
@@ -1218,6 +1220,7 @@ export function mountPrivateTeamPage(opts) {
   let pipelineMods = null;
   let pipelineToken = 0;
   function pipelineStatusView() {
+    if (officeWorkView && officeWorkView.pipeline) return officeWorkView.pipeline;
     if (!pipelineMods) return null;
     return pipelineMods.status.pipelineViewFromOffice(tigerView, okiDirectView);
   }
@@ -1616,12 +1619,13 @@ export function mountPrivateTeamPage(opts) {
       url: '/api/office/public',
       sleep: (ms) => new Promise((resolve) => unrefTimer((win.setTimeout || setTimeout)(resolve, ms)))
     }).then((body) => {
-      if (body) applyOkiDirect(okiDirectFromPublic(body, Date.now()));
-      const tiger = tigerFromPublic(body);
-      if (tiger) {
+      if (body) {
+        const work = officeWorkViewFromPublic(body, Date.now());
+        officeWorkView = work;
+        applyOkiDirect(work.okiDirect);
         officeLoadedOnce = true;
-        applyTiger(tiger);
-        if (taskProgressFromTiger(tiger)) officeRecheckCount = 0;
+        applyTiger(work.tiger);
+        if (taskProgressFromTiger(work.tiger)) officeRecheckCount = 0;
         else scheduleOfficeRecheck();
         return;
       }

@@ -53,7 +53,7 @@ test('輪班：台北 08:00–19:59 白班 F，其餘夜班 G', () => {
 
 test('okiDirect 解析：沒有欄位或格式錯誤一律隱藏', () => {
   const day = Date.parse('2026-11-29T02:00:00Z');
-  assert.deepEqual(okiDirectFromPublic(null, day), { active: false, staff: 'f', note: '', since: null, lastNote: '', lastSince: null, issue: 0, issueUrl: '', pr: 0, prUrl: '', stage: null });
+  assert.deepEqual(okiDirectFromPublic(null, day), { active: false, staff: 'f', note: '', since: null, lastNote: '', lastSince: null, issue: 0, issueUrl: '', pr: 0, prUrl: '', stage: null, items: [] });
   assert.deepEqual(okiDirectFromPublic({ success: true }, day).active, false);
   assert.equal(okiDirectFromPublic({ okiDirect: { active: 'true' } }, day).active, false);
   assert.equal(okiDirectFromPublic({ okiDirect: { active: 1 } }, day).active, false);
@@ -64,13 +64,16 @@ test('okiDirect 解析：沒有欄位或格式錯誤一律隱藏', () => {
 test('okiDirect 解析：伺服器給的輪班優先，備註只在啟用時保留', () => {
   const day = Date.parse('2026-11-29T02:00:00Z');
   const on = okiDirectFromPublic({ okiDirect: { active: true, staff: 'g', note: ' 修 #935 ', since: '2026-11-29T01:00:00Z' } }, day);
-  assert.deepEqual(on, { active: true, staff: 'g', note: '修 #935', since: '2026-11-29T01:00:00Z', lastNote: '', lastSince: null, issue: 0, issueUrl: '', pr: 0, prUrl: '', stage: null });
+  assert.deepEqual(on, { active: true, staff: 'g', note: '修 #935', since: '2026-11-29T01:00:00Z', lastNote: '', lastSince: null, issue: 0, issueUrl: '', pr: 0, prUrl: '', stage: null, items: [] });
   const off = okiDirectFromPublic({ okiDirect: { active: false, staff: 'f', note: 'x' } }, day);
   assert.equal(off.note, '');
   const remembered = okiDirectFromPublic({ okiDirect: { active: false, lastNote: '修 #935', lastSince: '2026-11-29T01:00:00Z', issue: 935 } }, day);
   assert.equal(remembered.lastNote, '修 #935');
   assert.equal(remembered.issue, 935);
   assert.equal(remembered.note, '');
+  const withItems = okiDirectFromPublic({ okiDirect: { active: true, items: [{ issue: 1076, title: '泳褲', owner: '特助 Oki' }, null] } }, day);
+  assert.equal(withItems.items.length, 1);
+  assert.equal(withItems.items[0].issue, 1076);
   assert.equal(okiDirectFromPublic({ okiDirect: { active: true, staff: 'zz' } }, day).staff, 'f');
   const longNote = '#960 二樓穴位改下拉選單，可照經絡或講義 12 區看；二樓隱藏跳水';
   assert.ok(longNote.length > 24);
@@ -182,7 +185,8 @@ test('HUD：Oki 小卡常駐，休息時變灰，點得開自己的工作狀態'
   const js = readFileSync(join(publicRoot, 'js/private-team-page.js'), 'utf8');
   assert.match(js, /<button type="button" class="pt-hud-oki-staff is-idle" data-pt-oki-staff/);
   assert.doesNotMatch(js, /data-pt-oki-staff hidden/);
-  assert.match(js, /applyOkiDirect\(okiDirectFromPublic\(body, Date\.now\(\)\)\)/);
+  assert.match(js, /officeWorkViewFromPublic\(body, Date\.now\(\)\)/);
+  assert.match(js, /applyOkiDirect\(work\.okiDirect\)/);
   assert.match(js, /scene\.setOkiDirect\(okiDirectView\)/);
   assert.match(js, /openOkiStatusCard/);
   assert.match(js, /summonOkiFigure/);

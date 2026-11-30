@@ -1,16 +1,43 @@
 package com.example.server.store;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.IntPredicate;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.reflect.TypeToken;
 
 /**
  * Oki 親自在小秘書上開發的訊號（OKI-225）。
- * 與四聖獸開發鏈的 /api/dev-machines/heartbeat 分開：只記最後一次心跳時間，10 分鐘沒有新心跳就自動失效。
- * 只存在記憶體，伺服器重開後等下一次心跳即可恢復。
+ * 與四聖獸開發鏈的 /api/dev-machines/heartbeat 分開。
+ * 現場心跳 10 分鐘沒更新就視為「這段指令結束」；尚未合併的單會留在帳本裡，
+ * 可同時多筆，stop 不會清掉，給一樓與超時空同一個進行中來源。
  */
 public final class OkiDirectStore {
 
-    /** 超過這段時間沒心跳就視為沒有在親自開發。 */
+    private static final Logger LOG = Logger.getLogger(OkiDirectStore.class.getName());
+    private static final Path PERSISTENT_ROOT = Paths.get("/var/data");
+    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
+    private static final Pattern ISSUE_IN_NOTE = Pattern.compile("#(\\d+)");
+
+    /** 超過這段時間沒心跳就視為沒有在親自打指令。 */
     public static final long ACTIVE_WINDOW_MS = 10L * 60L * 1000L;
     /** 同一段連續工作中，心跳間隔超過這段時間就重算開始時間。 */
     public static final long SESSION_GAP_MS = ACTIVE_WINDOW_MS;
@@ -25,19 +52,71 @@ public final class OkiDirectStore {
     private static final ZoneId TAIPEI = ZoneId.of("Asia/Taipei");
 
     private final DevMachineStore.Clock clock;
+    private final Path file;
     private long lastBeatMs;
     private long sinceMs;
     private String note = "";
     private String lastNote = "";
     private long lastSinceMs;
+    private final LinkedHashMap<Integer, LedgerItem> ledger = new LinkedHashMap<>();
+
+    public static final class LedgerItem {
+        public final int issue;
+        public final String note;
+        public final long sinceMs;
+        public final long lastBeatMs;
+
+        public LedgerItem(int issue, String note, long sinceMs, long lastBeatMs) {
+            this.issue = issue;
+            this.note = note == null ? "" : note;
+            this.sinceMs = sinceMs;
+            this.lastBeatMs = lastBeatMs;
+        }
+    }
 
     public OkiDirectStore(DevMachineStore.Clock clock) {
+        this(clock, null);
+    }
+
+    public OkiDirectStore(DevMachineStore.Clock clock, Path file) {
         this.clock = clock == null ? System::currentTimeMillis : clock;
+        this.file = file;
+        if (file != null) {
+            load();
+        }
+    }
+
+    public static Path defaultFile() {
+        String home = System.getProperty("user.home", ".");
+        Path dir = StorageLocation.resolve(
+                System.getProperty("punchclock.office.dir"),
+                System.getenv("OFFICE_STORAGE_DIR"),
+                Files.isDirectory(PERSISTENT_ROOT),
+                PERSISTENT_ROOT.resolve("office"),
+                Paths.get(home, ".punchclock", "office"));
+        return dir.resolve("oki-direct-ledger.json");
     }
 
     public enum BeatResult { OK, BAD_NOTE }
 
-    /** 記一次心跳；note 可為 null（顯示預設字樣）。 */
+    /** 從公開備註取出 #N。 */
+    public static int issueFromNote(String note) {
+        if (note == null || note.isEmpty()) {
+            return 0;
+        }
+        Matcher m = ISSUE_IN_NOTE.matcher(note);
+        if (!m.find()) {
+            return 0;
+        }
+        try {
+            int n = Integer.parseInt(m.group(1));
+            return n > 0 ? n : 0;
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /** 記一次心跳；note 可為 null（顯示預設字樣）。有單號就寫入帳本。 */
     public synchronized BeatResult beat(String rawNote) {
         if (rawNote == null) {
             rawNote = "";
@@ -54,6 +133,14 @@ public final class OkiDirectStore {
         note = trimmed;
         lastNote = trimmed;
         lastSinceMs = sinceMs;
+        int issue = issueFromNote(trimmed);
+        if (issue > 0) {
+            LedgerItem prev = ledger.get(issue);
+            long since = prev != null && prev.sinceMs > 0 ? prev.sinceMs : now;
+            ledger.remove(issue);
+            ledger.put(issue, new LedgerItem(issue, trimmed, since, now));
+            saveQuietly();
+        }
         return BeatResult.OK;
     }
 
@@ -79,7 +166,6 @@ public final class OkiDirectStore {
         return !looksPrivate(s);
     }
 
-    /** 只去掉兩端空白與換行，不會把控制字元吃掉以致漏判。 */
     static String trimOuterWhitespace(String raw) {
         int start = 0;
         int end = raw.length();
@@ -119,7 +205,7 @@ public final class OkiDirectStore {
         return lower.contains("token=") || lower.contains("token:");
     }
 
-    /** 明確結束（腳本 stop）：立即隱藏。 */
+    /** 明確結束（腳本 stop）：立刻結束現場心跳，但帳本裡未完成的單仍保留。 */
     public synchronized void stop() {
         lastBeatMs = 0;
         sinceMs = 0;
@@ -128,6 +214,39 @@ public final class OkiDirectStore {
 
     public synchronized boolean isActive(long now) {
         return lastBeatMs > 0 && now >= lastBeatMs && now - lastBeatMs <= ACTIVE_WINDOW_MS;
+    }
+
+    /** 還有現場心跳，或帳本裡仍有未完成的單。 */
+    public synchronized boolean hasOpenWork() {
+        return !ledger.isEmpty();
+    }
+
+    public synchronized List<LedgerItem> ledgerItems() {
+        return Collections.unmodifiableList(new ArrayList<>(ledger.values()));
+    }
+
+    public synchronized String noteForIssue(int issue) {
+        LedgerItem item = ledger.get(issue);
+        return item == null ? "" : item.note;
+    }
+
+    /** 拿掉已合併或已關閉的單。 */
+    public synchronized void dropFinished(IntPredicate finished) {
+        if (finished == null || ledger.isEmpty()) {
+            return;
+        }
+        boolean changed = false;
+        Iterator<Map.Entry<Integer, LedgerItem>> it = ledger.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<Integer, LedgerItem> entry = it.next();
+            if (entry.getKey() != null && finished.test(entry.getKey())) {
+                it.remove();
+                changed = true;
+            }
+        }
+        if (changed) {
+            saveQuietly();
+        }
     }
 
     public synchronized long sinceMs() {
@@ -146,9 +265,85 @@ public final class OkiDirectStore {
         return lastSinceMs;
     }
 
+    /** 帳本裡最近一筆（後寫的在後面）。 */
+    public synchronized LedgerItem latestLedgerItem() {
+        LedgerItem last = null;
+        for (LedgerItem item : ledger.values()) {
+            last = item;
+        }
+        return last;
+    }
+
     /** 依台北時間輪班：08:00–19:59 白班 F，其餘夜班 G。 */
     public static String staffForTime(long nowMs) {
         int hour = Instant.ofEpochMilli(nowMs).atZone(TAIPEI).getHour();
         return hour >= DAY_SHIFT_START_HOUR && hour < DAY_SHIFT_END_HOUR ? STAFF_DAY : STAFF_NIGHT;
+    }
+
+    private void load() {
+        if (file == null || !Files.isRegularFile(file)) {
+            return;
+        }
+        try {
+            String raw = Files.readString(file, StandardCharsets.UTF_8);
+            Saved saved = GSON.fromJson(raw, Saved.class);
+            if (saved == null || saved.items == null) {
+                return;
+            }
+            for (SavedItem row : saved.items) {
+                if (row == null || row.issue <= 0) {
+                    continue;
+                }
+                String n = row.note == null ? "" : row.note;
+                if (!n.isEmpty() && !isAllowedNote(n)) {
+                    n = "#" + row.issue;
+                }
+                ledger.put(row.issue, new LedgerItem(row.issue, n, row.sinceMs, row.lastBeatMs));
+            }
+        } catch (Exception e) {
+            LOG.log(Level.WARNING, "無法讀取特助進行中帳本：" + file, e);
+        }
+    }
+
+    private void saveQuietly() {
+        if (file == null) {
+            return;
+        }
+        try {
+            Path parent = file.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            Saved saved = new Saved();
+            saved.items = new ArrayList<>();
+            for (LedgerItem item : ledger.values()) {
+                SavedItem row = new SavedItem();
+                row.issue = item.issue;
+                row.note = item.note;
+                row.sinceMs = item.sinceMs;
+                row.lastBeatMs = item.lastBeatMs;
+                saved.items.add(row);
+            }
+            Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+            Files.writeString(tmp, GSON.toJson(saved), StandardCharsets.UTF_8);
+            try {
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (IOException atomicFailed) {
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (Exception e) {
+            LOG.log(Level.WARNING, "無法寫入特助進行中帳本：" + file, e);
+        }
+    }
+
+    private static final class Saved {
+        List<SavedItem> items;
+    }
+
+    private static final class SavedItem {
+        int issue;
+        String note;
+        long sinceMs;
+        long lastBeatMs;
     }
 }
