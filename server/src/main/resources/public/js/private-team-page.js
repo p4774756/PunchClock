@@ -276,9 +276,10 @@ function mountDeployVersion(hud, win, doc) {
 /** OKI-236：上下樓圖示（階梯）。 */
 const FLOOR_SVG =
   '<svg class="pt-hud-sq-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h5v-5h5v-5h5V5h3" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-/** OKI-1050：樓層選單；「超時空」是管線室（不是主場景的樓層，另開一個漂浮星空的 3D 房間）。 */
+/** 超時空仍由 goFloor(3)／傳送門進出，不進樓層選單。 */
+export const PRIVATE_TEAM_PIPELINE_FLOOR = Object.freeze({ floor: 3, label: '超時空', name: '管線室' });
+/** 樓層選單只列一樓、二樓；超時空改走傳送門。 */
 export const PRIVATE_TEAM_FLOORS = Object.freeze([
-  Object.freeze({ floor: 3, label: '超時空', name: '管線室' }),
   Object.freeze({ floor: 2, label: '二樓', name: '經絡研習室' }),
   Object.freeze({ floor: 1, label: '一樓', name: '辦公室' })
 ]);
@@ -414,7 +415,7 @@ export function mountPrivateTeamPage(opts) {
       okiStaffHudMarkup() +
       '</div>' +
       '<div class="pt-hud-actions" aria-label="功能按鈕">' +
-      // OKI-236／OKI-1050：樓層鈕打開選單，選一樓、二樓（經絡模特）或超時空（管線室）。
+      // 樓層鈕打開選單，選一樓或二樓。超時空改由傳送門進出；人在超時空時仍可用選單回辦公室。
       '<div class="pt-floor-wrap">' +
       '<button type="button" class="pt-hud-download pt-hud-floor pt-hud-sq" data-pt-floor-btn aria-label="切換樓層（目前一樓）" title="樓層" aria-haspopup="menu" aria-expanded="false">' + FLOOR_SVG +
       '<span class="pt-hud-sq-label" data-pt-floor-label>樓層</span></button>' +
