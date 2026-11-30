@@ -126,6 +126,7 @@ export function createTransitionController(opts) {
       safetyTimer = 0;
       hide(currentKey || 'boot', { force: true });
     }, TRANSITION_SAFETY_MS);
+    if (safetyTimer && typeof safetyTimer.unref === 'function') safetyTimer.unref();
   }
 
   function setProgress(value) {

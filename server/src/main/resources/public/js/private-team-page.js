@@ -904,6 +904,7 @@ export function mountPrivateTeamPage(opts) {
     });
   }
 
+  /* SCENE_MOUNT_START */
   function mountSceneWhenReady() {
     if (sceneMounted) return Promise.resolve(scene);
     sceneMounted = true;
@@ -927,9 +928,9 @@ export function mountPrivateTeamPage(opts) {
         syncSceneOverlay();
         return scene;
       })
-      .catch((err) => {
+      .catch(() => {
         sceneMounted = false;
-        throw err;
+        return null;
       });
   }
 
@@ -965,6 +966,7 @@ export function mountPrivateTeamPage(opts) {
       win.setTimeout(run, 0);
     }
   }
+  /* SCENE_MOUNT_END */
 
   refreshCanvasA11y();
 

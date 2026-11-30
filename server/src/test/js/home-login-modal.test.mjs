@@ -460,11 +460,11 @@ test('左上徽章登入與螢幕待開裝置', { concurrency: false }, async ()
   assert.match(raw, /import\('\.\/private-team-scene\.js'\)/);
   const withoutScene = raw
     .replace(
-      /function mountSceneWhenReady\(\) \{[\s\S]*?sceneMounted = false;\s*\}\);\s*\}\n\n/,
-      'function mountSceneWhenReady() { if (sceneMounted) return; sceneMounted = true; scene.destroy(); scene = mountPrivateTeamScene(canvas, { win, doc, onActivate: onSceneActivate }); canvas.__privateTeamScene = scene; paintSceneFromTiger(); refreshCanvasA11y(); syncSceneOverlay(); }\n\n'
+      /\/\* SCENE_MOUNT_START \*\/[\s\S]*?\/\* SCENE_MOUNT_END \*\//,
+      'function mountSceneWhenReady() { if (sceneMounted) return Promise.resolve(scene); sceneMounted = true; scene.destroy(); scene = mountPrivateTeamScene(canvas, { win, doc, onActivate: onSceneActivate, transition }); canvas.__privateTeamScene = scene; paintSceneFromTiger(); refreshCanvasA11y(); syncSceneOverlay(); return Promise.resolve(scene); }\n  function scheduleIdleAssetPrefetch() {}\n  function scheduleMountScene() {}'
     )
-    .replace(/function scheduleMountScene\(\) \{[\s\S]*?\}\n\n/, '')
     .replace(/scheduleMountScene\(\);/, 'mountSceneWhenReady();');
+
   const source = ('function mountPrivateTeamScene(canvas,opts){globalThis.__ptOnActivate=opts&&opts.onActivate;return {setSceneInputEnabled(){},setBubbleText(){},setSecretarySprite(){},noteTigerStatus(){},setMonitorHud(){},destroy(){}};}\n' +
     withoutScene).replace(/from\s+(['"])\.\/([^'"]+)\1/g, (all, quote, dep) => {
     const bundled = bundleSource(dep);
