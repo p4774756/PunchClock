@@ -96,7 +96,7 @@ export function buildSecretary(ctx) {
     tex.premultiplyAlpha = true;
     deskLegsMat.map = tex;
     deskLegsMat.needsUpdate = true;
-    stripUnderwaterTint(deskLegsMat);
+    applyUnderwaterTint(deskLegsMat, waterYUniform, UNDERWATER_TINT_FADE_DESK);
     sceneState.renderDirty = true;
   }, undefined, () => {});
 
@@ -106,8 +106,8 @@ export function buildSecretary(ctx) {
       divePlayback: !!sceneState.divePlayback
     });
     deskLegsMesh.visible = show;
-    if (show && deskLegsMat.map) {
-      stripUnderwaterTint(deskLegsMat);
+    if (show && deskLegsMat.map && !deskLegsMat.onBeforeCompile) {
+      applyUnderwaterTint(deskLegsMat, waterYUniform, UNDERWATER_TINT_FADE_DESK);
     }
   }
 
@@ -354,7 +354,7 @@ export function buildSecretary(ctx) {
     mesh.name = 'secretaryDeskChairSprite';
     mesh.renderOrder = 2;
     grp.add(mesh);
-    grp.position.set(SECRETARY_TUB_POSITION.x + 0.22, DIVE_GEOM_DEFAULTS.floorY, SECRETARY_TUB_POSITION.z + 0.12);
+    grp.position.set(0.7, DIVE_GEOM_DEFAULTS.floorY, 0.18);
     root.add(grp);
     deskChair = grp;
     loader.load(DESK_CHAIR_SPRITE_URL, (tex) => {
@@ -465,7 +465,7 @@ export function buildSecretary(ctx) {
     refreshSecretaryDisplay();
     sceneState.syncSecretaryPlacement();
     if (!sceneState.secretaryInLoungePose && sceneState.secretarySprite && sceneState.secretarySprite.material) {
-      stripUnderwaterTint(sceneState.secretarySprite.material);
+      applyUnderwaterTint(sceneState.secretarySprite.material, waterYUniform, UNDERWATER_TINT_FADE_DESK);
     }
     notifyDiveChange(false);
   }
@@ -693,10 +693,10 @@ export function buildSecretary(ctx) {
       depthWrite: false,
       side: THREE.DoubleSide
     });
-    if (sceneState.divePlayback) {
-      applyUnderwaterTint(mat, waterYUniform, UNDERWATER_TINT_FADE_DESK);
-    } else {
+    if (sceneState.secretaryInLoungePose || sceneState.divePlayback) {
       stripUnderwaterTint(mat);
+    } else {
+      applyUnderwaterTint(mat, waterYUniform, UNDERWATER_TINT_FADE_DESK);
     }
     sceneState.secretarySprite = new THREE.Mesh(new THREE.PlaneGeometry(spriteW, SECRETARY_SPRITE_HEIGHT), mat);
     sceneState.secretarySprite.position.set(0, spriteBaseY, 0);
@@ -721,10 +721,10 @@ export function buildSecretary(ctx) {
     const oldMap = sceneState.secretarySprite.material.map;
     sceneState.secretarySprite.material.map = tex;
     sceneState.secretarySprite.material.needsUpdate = true;
-    if (sceneState.divePlayback) {
-      applyUnderwaterTint(sceneState.secretarySprite.material, waterYUniform, UNDERWATER_TINT_FADE_DESK);
-    } else {
+    if (sceneState.secretaryInLoungePose || sceneState.divePlayback) {
       stripUnderwaterTint(sceneState.secretarySprite.material);
+    } else {
+      applyUnderwaterTint(sceneState.secretarySprite.material, waterYUniform, UNDERWATER_TINT_FADE_DESK);
     }
     if (oldMap && oldMap !== tex) oldMap.dispose();
     if (sceneState.dancePlayback) {
@@ -811,8 +811,6 @@ export function buildSecretary(ctx) {
     const wantLounge = !sceneState.dancePlayback && !sceneState.divePlayback && secretaryAtLoungePose(sceneState.tigerStatus, true);
     const poseChanged = sceneState.secretaryInLoungePose !== wantLounge;
     sceneState.secretaryInLoungePose = wantLounge;
-    // OKI-1056：她去沙發時，工作桌前留一張空椅子；坐回桌前時椅子已畫在立繪裡，收起來。
-    setDeskChairVisible(wantLounge);
     if (wantLounge) {
       const sofaPlace = secretarySofaPlacementForOutfit(sceneState.secretaryOutfitId);
       const px = Number(sofaPlace.position.x);
@@ -852,7 +850,7 @@ export function buildSecretary(ctx) {
       shadow.position.set(SECRETARY_SHADOW_TUB.x, SECRETARY_SHADOW_TUB.y, SECRETARY_SHADOW_TUB.z);
       bubble.position.set(secretaryBubbleX, bubble.position.y, SECRETARY_BUBBLE_TUB.z);
       if (poseChanged && sceneState.secretarySprite && sceneState.secretarySprite.material && !sceneState.divePlayback) {
-        stripUnderwaterTint(sceneState.secretarySprite.material);
+        applyUnderwaterTint(sceneState.secretarySprite.material, waterYUniform, UNDERWATER_TINT_FADE_DESK);
       }
       if (bathLegsGroup) bathLegsGroup.visible = PRIVATE_TEAM_BATH_LEGS_VISIBLE;
       refreshDeskLegsVisible();
