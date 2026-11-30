@@ -349,7 +349,7 @@ export function buildPointerInput(ctx) {
       else if (hover === 'okiStaff' && okiHint) canvas.title = okiHint;
       else if (hover === 'journal') canvas.title = '留言板';
       else if (hover === '2f:bamboo-shelf') canvas.title = '竹簡';
-      else if (hover === '2f:ziwu-clock') canvas.title = '子午流注，點選當令經絡';
+      else if (hover === '2f:ziwu-clock') canvas.title = '子午流注（後世整理，非內經原文），點選當令經絡';
       else canvas.title = '';
     }
     if (hand && !mon) {

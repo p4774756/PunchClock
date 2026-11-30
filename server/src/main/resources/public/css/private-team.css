@@ -3125,8 +3125,7 @@ a.pt-tv-inwall-btn:active {
 .pt-2f-mer-compact {
   pointer-events: auto;
 }
-.pt-2f-mer-compact,
-.pt-2f-ziwu-short {
+.pt-2f-mer-compact {
   display: none;
 }
 .pt-2f-mer-toolbar {
@@ -3413,65 +3412,11 @@ a.pt-tv-inwall-btn:active {
   }
 }
 
-/* #1046：二樓黃帝內經竹簡、經絡原文卡、子午流注時鐘 */
-.pt-2f-neijing-hud {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
-  gap: 5px;
-  margin-top: 4px;
-  pointer-events: none;
-}
-.pt-2f-neijing-hud[hidden] {
-  display: none !important;
-}
-.pt-2f-ziwu-chip,
-.pt-2f-neijing-shelf-btn {
-  pointer-events: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-height: 34px;
-  padding: 0.2rem 0.55rem;
-  border: 2px solid #c9a64a;
-  border-radius: 7px;
-  background: linear-gradient(180deg, rgba(30, 77, 140, 0.92), rgba(16, 37, 72, 0.95));
-  color: #f3e3a6;
-  font: inherit;
-  font-weight: 650;
-  cursor: pointer;
-}
-.pt-2f-neijing-shelf-btn {
-  background: linear-gradient(180deg, #f8e7b0, #d4b15a 55%, #c9a64a);
-  color: #3a2410;
-  border-color: #8a5a28;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-}
-.pt-2f-ziwu-chip:focus-visible,
-.pt-2f-neijing-shelf-btn:focus-visible,
+/* #1046：二樓黃帝內經竹簡、經絡原文卡；#1066：時辰只顯示在牆上銅鐘 */
 .pt-2f-neijing-shelf .pt-2f-card-close:focus-visible,
 .pt-2f-neijing-card .pt-2f-card-close:focus-visible {
   outline: 2px solid #f8dc6e;
   outline-offset: 2px;
-}
-.pt-2f-ziwu-branch ruby {
-  ruby-position: over;
-  ruby-align: center;
-}
-.pt-2f-ziwu-branch rt {
-  font-size: 0.55em;
-  font-weight: 600;
-  color: #f8dc6e;
-}
-.pt-2f-ziwu-mer {
-  color: #f8dc6e;
-}
-.pt-2f-ziwu-range {
-  color: #d9c88a;
-  font-size: 0.78rem;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
 }
 .pt-2f-neijing-shelf {
   position: absolute;
@@ -3574,8 +3519,7 @@ a.pt-tv-inwall-btn:active {
   letter-spacing: 0;
 }
 .pt-2f-neijing-quote-text ruby,
-.pt-2f-neijing-passage ruby,
-.pt-2f-ziwu-chip ruby {
+.pt-2f-neijing-passage ruby {
   ruby-position: over;
   ruby-align: center;
   margin-inline: 0.02em;
@@ -3630,14 +3574,6 @@ a.pt-tv-inwall-btn:active {
   box-shadow: 2px 3px 0 rgba(0, 0, 0, 0.3);
 }
 @media (max-width: 520px) {
-  .pt-2f-neijing-hud {
-    max-width: 100%;
-  }
-  .pt-2f-ziwu-chip,
-  .pt-2f-neijing-shelf-btn {
-    min-height: 36px;
-    font-size: 0.86rem;
-  }
   .pt-2f-neijing-shelf {
     top: auto;
     bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 76px);
@@ -3663,8 +3599,7 @@ a.pt-tv-inwall-btn:active {
     line-height: 2.25;
   }
   .pt-2f-neijing-quote-text rt,
-  .pt-2f-neijing-passage rt,
-  .pt-2f-ziwu-branch rt {
+  .pt-2f-neijing-passage rt {
     font-size: 10px;
   }
 }
@@ -3724,24 +3659,6 @@ a.pt-tv-inwall-btn:active {
   }
   .pt-2f-mer.is-expanded .pt-2f-mer-compact {
     margin-bottom: 2px;
-  }
-  .pt-2f-ziwu-short {
-    display: inline;
-  }
-  .pt-2f-ziwu-branch,
-  .pt-2f-ziwu-mer,
-  .pt-2f-ziwu-range {
-    display: none;
-  }
-  .pt-2f-ziwu-chip {
-    min-height: 32px;
-    font-size: 0.8rem;
-    padding: 0.12rem 0.5rem;
-    gap: 0;
-  }
-  .pt-2f-neijing-hud {
-    margin-top: 2px;
-    gap: 4px;
   }
   .pt-2f-neijing-card {
     max-height: min(28vh, 220px);
