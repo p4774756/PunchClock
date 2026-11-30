@@ -109,8 +109,17 @@ def bandeau(x, y, z):
 
 # Downward-facing perineum starts at y≈0.845 (ny≈-1). The inner-thigh *walls*
 # of the cleft sit lower, at y≈0.798–0.831, with mostly lateral normals.
-# Painting those walls looks like a hanging tab from the front camera.
+# The same 3D groin is also unwrapped onto the left/right thigh UV islands
+# (u ≲ 0.39 or u ≳ 0.63). Painting those islands, even above Y_CROTCH, shows
+# up as a fabric flap hanging down the inner thigh.
 Y_CROTCH = 0.843
+# Upper bound for erasing thigh-island inner-thigh cloth. Hip / torso sides
+# share those islands above this, so do not raise it blindly.
+Y_INNER_THIGH = 0.940
+AX_INNER_THIGH = 0.065
+# UV u of the central crotch / abdomen island (in 0–1).
+U_THIGH_LO = 800 / 2048
+U_THIGH_HI = 1300 / 2048
 
 
 def crotch_gusset(x, y, z, y_lo=Y_CROTCH, y_hi=0.900, hw_lo=0.016, hw_hi=0.036):
@@ -453,8 +462,17 @@ def dilate_mask(rgba, n=3):
     return col
 
 
+def _is_thigh_island(u):
+    return (u < U_THIGH_LO) | (u > U_THIGH_HI)
+
+
 def erase_inner_thigh_flaps(rgba, radius=5):
-    """Clear cloth that spilled onto inner-thigh wall UVs below the downward crotch."""
+    """Clear cloth that spilled onto inner-thigh UVs.
+
+    Two sources: (1) cleft walls below Y_CROTCH on any island, and (2) the
+    leftover groin / inner-thigh faces unwrapped onto the thigh UV islands
+    above Y_CROTCH, which hang below a normal brief leg line.
+    """
     P, UV, idx = body['P'], body['UV'], body['idx']
     H, W, _ = rgba.shape
     flap = np.zeros((H, W), dtype=bool)
@@ -462,7 +480,10 @@ def erase_inner_thigh_flaps(rgba, radius=5):
         uv = UV[t]
         pts = P[t]
         ax = np.abs(pts[:, 0])
-        is_flap = (pts[:, 1] < Y_CROTCH) & (ax < 0.055)
+        thigh = _is_thigh_island(uv[:, 0])
+        low_wall = (pts[:, 1] < Y_CROTCH) & (ax < 0.055)
+        inner_thigh = thigh & (ax < AX_INNER_THIGH) & (pts[:, 1] > 0.80) & (pts[:, 1] < Y_INNER_THIGH)
+        is_flap = low_wall | inner_thigh
         if not is_flap.any():
             continue
         xs = uv[:, 0] * (W - 1)
@@ -483,12 +504,15 @@ def erase_inner_thigh_flaps(rgba, radius=5):
         X = w0 * pts[0, 0] + w1 * pts[1, 0] + w2 * pts[2, 0]
         Z = w0 * pts[0, 2] + w1 * pts[1, 2] + w2 * pts[2, 2]
         axp = np.abs(X)
-        keep = m & (Y < Y_CROTCH) & (axp < 0.055)
+        U = w0 * uv[0, 0] + w1 * uv[1, 0] + w2 * uv[2, 0]
+        low_px = (Y < Y_CROTCH) & (axp < 0.055)
+        thigh_px = _is_thigh_island(U) & (Y > 0.80) & (Y < Y_INNER_THIGH) & (axp < AX_INNER_THIGH)
+        keep = m & (low_px | thigh_px)
         if keep.any():
             flap[gy[keep], gx[keep]] = True
     if not flap.any():
         return rgba
-    # Wall UVs are ≥78px from the downward-crotch island, so a small radius is safe.
+    # Thigh-island UVs are ≥460px from the downward-crotch island; radius is safe.
     shifts = ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1))
     cur = flap.copy()
     for _ in range(radius):
