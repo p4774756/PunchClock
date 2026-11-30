@@ -281,6 +281,21 @@ export const PRIVATE_TEAM_FLOORS = Object.freeze([
   Object.freeze({ floor: 2, label: '二樓', name: '經絡研習室' }),
   Object.freeze({ floor: 1, label: '一樓', name: '辦公室' })
 ]);
+
+/** 右上「下載」只在一樓顯示；二樓與超時空都隱藏。 */
+export function isDownloadHudVisibleForFloor(floor) {
+  return Number(floor) === 1;
+}
+
+export function syncDownloadHudVisibility(downloadBtn, floor) {
+  if (!downloadBtn) return false;
+  const show = isDownloadHudVisibleForFloor(floor);
+  downloadBtn.hidden = !show;
+  if (show) downloadBtn.removeAttribute('aria-hidden');
+  else downloadBtn.setAttribute('aria-hidden', 'true');
+  return show;
+}
+
 const DL_SVG =
   '<svg class="pt-hud-sq-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><path d="M8 12l4 4 4-4" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="5" y="18" width="14" height="2" fill="#fff"/></svg>';
 
@@ -926,6 +941,7 @@ export function mountPrivateTeamPage(opts) {
         if (typeof scene.setOkiDirect === 'function') scene.setOkiDirect(okiDirectView);
         refreshCanvasA11y();
         syncSceneOverlay();
+        paintFloorBtn(typeof scene.getFloor === 'function' ? scene.getFloor() : currentFloor());
         return scene;
       })
       .catch(() => {
@@ -1109,6 +1125,8 @@ export function mountPrivateTeamPage(opts) {
         opt.classList.toggle('is-current', on);
       });
     }
+    const showDl = syncDownloadHudVisibility(downloadBtn, cur);
+    if (!showDl && closeDownload) closeDownload();
   }
   function paintFloorBtn(floor) {
     paintFloorMenu();
@@ -1231,6 +1249,7 @@ export function mountPrivateTeamPage(opts) {
     stage.classList.toggle('pt-pipe-open', pipelineOpen);
     paintFloorMenu();
   }
+  paintFloorMenu();
   function loadPipelineModules() {
     if (pipelineMods) return Promise.resolve(pipelineMods);
     return Promise.all([
