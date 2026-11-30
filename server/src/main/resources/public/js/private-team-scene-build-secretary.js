@@ -96,7 +96,7 @@ export function buildSecretary(ctx) {
     tex.premultiplyAlpha = true;
     deskLegsMat.map = tex;
     deskLegsMat.needsUpdate = true;
-    applyUnderwaterTint(deskLegsMat, waterYUniform, UNDERWATER_TINT_FADE_DESK);
+    stripUnderwaterTint(deskLegsMat);
     sceneState.renderDirty = true;
   }, undefined, () => {});
 
@@ -106,8 +106,8 @@ export function buildSecretary(ctx) {
       divePlayback: !!sceneState.divePlayback
     });
     deskLegsMesh.visible = show;
-    if (show && deskLegsMat.map && !deskLegsMat.onBeforeCompile) {
-      applyUnderwaterTint(deskLegsMat, waterYUniform, UNDERWATER_TINT_FADE_DESK);
+    if (show && deskLegsMat.map) {
+      stripUnderwaterTint(deskLegsMat);
     }
   }
 
@@ -330,7 +330,7 @@ export function buildSecretary(ctx) {
     mesh.name = 'secretaryDeskChairSprite';
     mesh.renderOrder = 2;
     grp.add(mesh);
-    grp.position.set(0.7, DIVE_GEOM_DEFAULTS.floorY, 0.18);
+    grp.position.set(SECRETARY_TUB_POSITION.x + 0.22, DIVE_GEOM_DEFAULTS.floorY, SECRETARY_TUB_POSITION.z + 0.12);
     root.add(grp);
     deskChair = grp;
     loader.load(DESK_CHAIR_SPRITE_URL, (tex) => {
@@ -439,7 +439,7 @@ export function buildSecretary(ctx) {
     refreshSecretaryDisplay();
     sceneState.syncSecretaryPlacement();
     if (!sceneState.secretaryInLoungePose && sceneState.secretarySprite && sceneState.secretarySprite.material) {
-      applyUnderwaterTint(sceneState.secretarySprite.material, waterYUniform, UNDERWATER_TINT_FADE_DESK);
+      stripUnderwaterTint(sceneState.secretarySprite.material);
     }
     notifyDiveChange(false);
   }
@@ -667,10 +667,10 @@ export function buildSecretary(ctx) {
       depthWrite: false,
       side: THREE.DoubleSide
     });
-    if (sceneState.secretaryInLoungePose || sceneState.divePlayback) {
-      stripUnderwaterTint(mat);
-    } else {
+    if (sceneState.divePlayback) {
       applyUnderwaterTint(mat, waterYUniform, UNDERWATER_TINT_FADE_DESK);
+    } else {
+      stripUnderwaterTint(mat);
     }
     sceneState.secretarySprite = new THREE.Mesh(new THREE.PlaneGeometry(spriteW, SECRETARY_SPRITE_HEIGHT), mat);
     sceneState.secretarySprite.position.set(0, spriteBaseY, 0);
@@ -695,10 +695,10 @@ export function buildSecretary(ctx) {
     const oldMap = sceneState.secretarySprite.material.map;
     sceneState.secretarySprite.material.map = tex;
     sceneState.secretarySprite.material.needsUpdate = true;
-    if (sceneState.secretaryInLoungePose || sceneState.divePlayback) {
-      stripUnderwaterTint(sceneState.secretarySprite.material);
-    } else {
+    if (sceneState.divePlayback) {
       applyUnderwaterTint(sceneState.secretarySprite.material, waterYUniform, UNDERWATER_TINT_FADE_DESK);
+    } else {
+      stripUnderwaterTint(sceneState.secretarySprite.material);
     }
     if (oldMap && oldMap !== tex) oldMap.dispose();
     if (sceneState.dancePlayback) {
@@ -824,7 +824,7 @@ export function buildSecretary(ctx) {
       shadow.position.set(SECRETARY_SHADOW_TUB.x, SECRETARY_SHADOW_TUB.y, SECRETARY_SHADOW_TUB.z);
       bubble.position.set(secretaryBubbleX, bubble.position.y, SECRETARY_BUBBLE_TUB.z);
       if (poseChanged && sceneState.secretarySprite && sceneState.secretarySprite.material && !sceneState.divePlayback) {
-        applyUnderwaterTint(sceneState.secretarySprite.material, waterYUniform, UNDERWATER_TINT_FADE_DESK);
+        stripUnderwaterTint(sceneState.secretarySprite.material);
       }
       if (bathLegsGroup) bathLegsGroup.visible = PRIVATE_TEAM_BATH_LEGS_VISIBLE;
       refreshDeskLegsVisible();

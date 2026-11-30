@@ -232,12 +232,10 @@ export function workingBubbleTextFromApiStatus(status) {
   return '聖獸正在努力中喔';
 }
 
-/** 3D 泡泡用短標（工作中秘書口吻；待命／休息維持原字）。 */
+/** 3D 泡泡用短標：與秘書面板狀態列同一份字串（工作中／結界展開中／待命／休息）。 */
 export function bubbleTextForStatus(status) {
   const s = status == null ? '' : String(status).trim();
-  if (isWorkingStatus(s)) return workingBubbleTextFromApiStatus(s);
-  if (s === '待命中') return '待命中';
-  if (s === '休息中') return '休息中';
+  if (isWorkingStatus(s) || s === '待命中' || s === '休息中') return s;
   return '待命中';
 }
 

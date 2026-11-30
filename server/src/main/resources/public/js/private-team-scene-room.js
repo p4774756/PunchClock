@@ -557,7 +557,10 @@ export function makeBubbleDrawer() {
     resizeCanvas(layout.pixelW, layout.pixelH);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     layout = paintSpeechBubble(ctx, text);
+    // 畫布尺寸變了之後，Three 要重新綁 image，否則會一直停在第一次畫的「待命中」。
+    tex.image = canvas;
     tex.needsUpdate = true;
+    if (tex.source) tex.source.needsUpdate = true;
     return layout;
   }
   draw('…');

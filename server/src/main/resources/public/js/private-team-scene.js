@@ -168,6 +168,7 @@ import {
   makeMarbleFloorTexture,
   addLoungeFurnishings,
   tickVinylSpin,
+  SECRETARY_POOL_ANCHOR,
   SECRETARY_TUB_POSITION,
   SECRETARY_TUB_SCALE,
   SECRETARY_TUB_ROOT_Y,
@@ -175,6 +176,7 @@ import {
   SECRETARY_SHADOW_TUB,
   SECRETARY_SOFA_ROTATION_Y,
   secretarySofaShadowLocal,
+  SECRETARY_BUBBLE_WORK,
   SECRETARY_BUBBLE_TUB,
   SECRETARY_BUBBLE_SOFA,
   secretaryAtLoungePose,
@@ -747,13 +749,13 @@ export function mountPrivateTeamScene(canvas, opts) {
   addLowPolyPlant(root, -1.15, 0.82);
 
   const bathPillowTubAnchor = new THREE.Group();
-  bathPillowTubAnchor.position.set(SECRETARY_TUB_POSITION.x, SECRETARY_TUB_POSITION.y, SECRETARY_TUB_POSITION.z);
+  bathPillowTubAnchor.position.set(SECRETARY_POOL_ANCHOR.x, SECRETARY_POOL_ANCHOR.y, SECRETARY_POOL_ANCHOR.z);
   root.add(bathPillowTubAnchor);
   addBathPillow(bathPillowTubAnchor);
   // 手機上像認不出來的白色團塊（#913），隱藏；程式碼保留。
   bathPillowTubAnchor.visible = false;
 
-  const secretaryBubbleX = 0.56;
+  const secretaryBubbleX = SECRETARY_BUBBLE_WORK.x;
   const bubbleDrawer = makeBubbleDrawer();
   const bubbleMat = new THREE.MeshBasicMaterial({
     map: bubbleDrawer.tex,
@@ -764,7 +766,7 @@ export function mountPrivateTeamScene(canvas, opts) {
   const bubbleFloatMin = SECRETARY_TUB_ROOT_Y + (SECRETARY_SPRITE_HEIGHT + 0.02) * SECRETARY_TUB_SCALE + 0.2;
   const bubbleFloatSpan = 0.07;
   const bubbleRestY = bubbleFloatMin + bubbleFloatSpan / 2;
-  bubble.position.set(secretaryBubbleX, bubbleRestY, 0.72);
+  bubble.position.set(secretaryBubbleX, bubbleRestY, SECRETARY_BUBBLE_WORK.z);
   bubble.renderOrder = 3;
   bubble.name = 'secretaryBubble';
   bubble.userData.pickRole = 'secretary';

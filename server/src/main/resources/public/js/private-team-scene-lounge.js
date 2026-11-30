@@ -12,12 +12,25 @@ import { privateTeamSeededRand } from './private-team-scene-window.js';
 import { vinylPlaybackSpin, vinylArmTarget } from './private-team-scene-music.js';
 import { isLoungeTigerStatus, isWorkingTigerStatus, parseSecretaryOutfitId } from './private-team-scene-secretary.js';
 
-export const SECRETARY_TUB_POSITION = { x: 0.02, y: -0.44, z: 0.56 };
-/** 泡澡時秘書比例（原 1.0 比沙發上的她大一圈）；縮小後鍵盤／水面對齊點不變，所以根節點 y 要補償。 */
-export const SECRETARY_TUB_SCALE = 0.84;
-export const SECRETARY_TUB_ROOT_Y = SECRETARY_TUB_POSITION.y + 0.5 * (1 - SECRETARY_TUB_SCALE);
+/** 室內水池（舊浴缸）世界錨點：隱藏的泡澡枕頭等仍留在這裡，不要跟辦公桌走。 */
+export const SECRETARY_POOL_ANCHOR = { x: 0.02, y: -0.44, z: 0.56 };
+/**
+ * 工作中辦公桌／座椅／人的世界座標。
+ * 早期秘書在房間中央浴缸裡打字（y 沉在水面下）；浴缸改成室內水池後，
+ * 改放後窗前方、偏右側的乾燥地板，避開水池、沙發、樓梯、唱片機矮櫃、落地燈與 Oki 工作桌。
+ */
+export const SECRETARY_WORK_POSITION = { x: 0.32, y: 0, z: -0.68 };
+/** 工作中立繪比例（與舊浴缸坐姿相同，避免比沙發上的她大一圈）。 */
+export const SECRETARY_WORK_SCALE = 0.84;
+export const SECRETARY_WORK_ROOT_Y = SECRETARY_WORK_POSITION.y + 0.5 * (1 - SECRETARY_WORK_SCALE);
+/** 舊名：工作位置曾在浴缸，常數名保留以免大量改動呼叫端。 */
+export const SECRETARY_TUB_POSITION = SECRETARY_WORK_POSITION;
+export const SECRETARY_TUB_SCALE = SECRETARY_WORK_SCALE;
+export const SECRETARY_TUB_ROOT_Y = SECRETARY_WORK_ROOT_Y;
 export const SECRETARY_SOFA_POSITION = { x: 1.28, y: 0, z: -0.3 };
-export const SECRETARY_SHADOW_TUB = { x: 0.06, y: 0.072, z: -0.42 };
+/** 工作姿勢腳下陰影（相對 secretaryRoot 的本地座標）。 */
+export const SECRETARY_SHADOW_WORK = { x: 0.06, y: 0.072, z: -0.42 };
+export const SECRETARY_SHADOW_TUB = SECRETARY_SHADOW_WORK;
 /** 沙發姿勢的腳下陰影：相對沙發錨點的「世界」偏移（不隨立繪縮放／偏移移動）。 */
 export const SECRETARY_SHADOW_SOFA = { x: -0.03, y: 0.072, z: 0.16 };
 export const SECRETARY_SOFA_ROTATION_Y = -0.42;
@@ -27,7 +40,12 @@ export const SECRETARY_SOFA_ROTATION_Y = -0.42;
  */
 export const SOFA_YAW = SECRETARY_SOFA_ROTATION_Y;
 export const SOFA_SEAT_PIVOT_OFFSET = { x: 0.05, z: 0.12 };
-export const SECRETARY_BUBBLE_TUB = { x: 0.56, z: 0.72 };
+/** 工作中泡泡後備位置（每幀仍會改掛到頭頂）。 */
+export const SECRETARY_BUBBLE_WORK = {
+  x: SECRETARY_WORK_POSITION.x + 0.4,
+  z: SECRETARY_WORK_POSITION.z + 0.14
+};
+export const SECRETARY_BUBBLE_TUB = SECRETARY_BUBBLE_WORK;
 export const SECRETARY_BUBBLE_SOFA = {
   x: SECRETARY_SOFA_POSITION.x - 0.46,
   z: SECRETARY_SOFA_POSITION.z + 0.5
@@ -58,6 +76,13 @@ export const LOUNGE_MONSTERA_POSITION = { x: 1.62, z: -1.38 };
 export const LOUNGE_MONSTERA_RADIUS = 0.16;
 /** 後窗胡桃木矮櫃（對應 addLoungeFurnishings 的 sbX／sbZ／sbHalfW）。 */
 export const LOUNGE_SIDEBOARD_FOOTPRINT = { cx: 0.86, cz: -1.42, hw: 0.47, hd: 0.26 };
+/** 工作桌佔地（保守外接，供淨空檢查）。 */
+export const SECRETARY_WORK_FOOTPRINT = {
+  cx: SECRETARY_WORK_POSITION.x,
+  cz: SECRETARY_WORK_POSITION.z,
+  hw: 0.42,
+  hd: 0.28
+};
 
 /** 座位點（沙發旋轉的軸心，世界座標 XZ）。 */
 export function sofaSeatPivot() {

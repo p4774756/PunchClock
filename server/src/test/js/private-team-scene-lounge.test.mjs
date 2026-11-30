@@ -230,3 +230,41 @@ test('泡澡與沙發上的秘書比例相近（差距不超過 25%）', async (
   assert.ok(r2 > 0.75 && r2 < 1.25 + 0.0001 + 0.0, 'stage sofa/tub ratio ' + r2);
   assert.ok(lounge.SECRETARY_TUB_ROOT_Y > lounge.SECRETARY_TUB_POSITION.y);
 });
+
+test('工作桌在乾燥地板，不與水池、沙發、樓梯、矮櫃、落地燈重疊', async () => {
+  const L = await loadPublicModule('private-team-scene-lounge.js');
+  const { FLOOR2_STAIR_HOLE } = await loadPublicModule('private-team-scene-2f.js');
+  const oki = await loadPublicModule('private-team-scene-oki-staff.js');
+  const work = L.SECRETARY_WORK_FOOTPRINT;
+  assert.equal(L.SECRETARY_WORK_POSITION.y, 0);
+  assert.equal(L.SECRETARY_TUB_POSITION, L.SECRETARY_WORK_POSITION);
+  assert.ok(L.SECRETARY_WORK_POSITION.y >= 0, '腳要站在地板上，不能沉進水池');
+  const f = L.loungeObstacleFootprints();
+  assert.ok(L.rectGap(work, f.tub) > 0.2, '工作桌與水池重疊或太近 ' + L.rectGap(work, f.tub));
+  assert.ok(L.rectGap(work, f.sideboard) > 0, '工作桌與唱片機矮櫃重疊');
+  assert.ok(L.rectGap(work, f.lamp) > 0, '工作桌與落地燈重疊');
+  assert.ok(L.rectGap(work, f.plant) > 0, '工作桌與盆栽重疊');
+  const sofaGap = polyRectGap(L, L.loungeSofaCorners(), work);
+  assert.ok(sofaGap > 0, '工作桌與沙發重疊 gap=' + sofaGap);
+  const stair = {
+    cx: (FLOOR2_STAIR_HOLE.x0 + FLOOR2_STAIR_HOLE.x1) / 2,
+    cz: (FLOOR2_STAIR_HOLE.z0 + FLOOR2_STAIR_HOLE.z1) / 2,
+    hw: (FLOOR2_STAIR_HOLE.x1 - FLOOR2_STAIR_HOLE.x0) / 2,
+    hd: (FLOOR2_STAIR_HOLE.z1 - FLOOR2_STAIR_HOLE.z0) / 2
+  };
+  assert.ok(L.rectGap(work, stair) > 0, '工作桌與樓梯重疊');
+  const okiDesk = {
+    cx: oki.OKI_STAFF_DESK_POSITION.x,
+    cz: oki.OKI_STAFF_DESK_POSITION.z,
+    hw: oki.OKI_STAFF_DESK_W / 2,
+    hd: oki.OKI_STAFF_DESK_D / 2
+  };
+  assert.ok(L.rectGap(work, okiDesk) > 0, '工作桌與 Oki 桌重疊');
+  assert.ok(Math.abs(work.cx) + work.hw < L.LOUNGE_FLOOR_HALF - 0.1);
+  assert.ok(Math.abs(work.cz) + work.hd < L.LOUNGE_FLOOR_HALF - 0.1);
+  // 舊浴缸位置必須仍在水池裡，證明我們真的搬走了
+  const oldTub = { cx: L.SECRETARY_POOL_ANCHOR.x, cz: L.SECRETARY_POOL_ANCHOR.z, hw: 0.05, hd: 0.05 };
+  assert.equal(L.rectGap(oldTub, f.tub), 0, '舊工作位置應該還在水池裡');
+  assert.match(sceneSrc, /bathPillowTubAnchor\.position\.set\(SECRETARY_POOL_ANCHOR/);
+  assert.match(sceneSrc, /grp\.position\.set\(SECRETARY_TUB_POSITION\.x \+ 0\.22/);
+});
