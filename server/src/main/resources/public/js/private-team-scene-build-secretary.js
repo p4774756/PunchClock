@@ -324,7 +324,12 @@ export function buildSecretary(ctx) {
     if (sceneState.floorAquariumPending) return sceneState.floorAquariumPending;
     const work = async () => {
       await warmFloorAquarium();
-      return buildFloorAquariumNow();
+      const st = buildFloorAquariumNow();
+      // #1085 追加：沒有平行編譯的瀏覽器，第一次真正畫出來才會等 shader 連結；
+      // 讓這幾幀在「注水中」蓋著時畫完，收起過場後就不會再卡。
+      const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 16);
+      for (let i = 0; i < 3; i++) await new Promise((resolve) => raf(() => resolve()));
+      return st;
     };
     const trans = sceneState.transition;
     const canCover = trans && typeof trans.wasShown === 'function' && !trans.wasShown('aquarium') && typeof trans.cover === 'function';
