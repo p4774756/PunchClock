@@ -20,6 +20,7 @@ const {
   passageCardHtml,
   passageFor,
   quoteListHtml,
+  quoteTitleDuplicatesText,
   shouldShowPassageCard,
   taipeiDayNumber,
   taipeiHourMinute,
@@ -99,8 +100,41 @@ test('今日一句只顯示注音行，不重複純文字標題', () => {
   assert.match(daily, /白話/);
   assert.doesNotMatch(daily, /pt-2f-neijing-quote-title/);
   assert.doesNotMatch(daily, /<h3/);
-  assert.match(html, /class="pt-2f-neijing-quote-title"/);
-  assert.match(html, /<h3 class="pt-2f-neijing-quote-title">上工治未病<\/h3>/);
+});
+
+test('標題若是引文子字串則視為重複，濃縮標題則否', () => {
+  assert.equal(quoteTitleDuplicatesText('上工治未病', '上工治未病，不治已病。'), true);
+  assert.equal(quoteTitleDuplicatesText('聖人不治已病治未病', '聖人不治已病治未病，不治已亂治未亂。'), true);
+  assert.equal(quoteTitleDuplicatesText('正氣存內，邪不可干', '正氣存內，邪不可干。'), true);
+  assert.equal(quoteTitleDuplicatesText('恬淡虛無，真氣從之', '虛邪賊風，避之有時；恬淡虛無，真氣從之；精神內守，病安從來？'), true);
+  assert.equal(quoteTitleDuplicatesText('天覆地載，莫貴於人', '天覆地載，萬物悉備，莫貴於人。'), false);
+  assert.equal(quoteTitleDuplicatesText('', '上工治未病，不治已病。'), false);
+});
+
+test('竹簡全文拿掉與引文重複的標題，濃縮標題保留', () => {
+  const when = taipeiDate('2026-11-30T12:00:00');
+  const html = quoteListHtml(when);
+  const listMatch = html.match(/<div class="pt-2f-neijing-quote-list">([\s\S]*?)<\/div>/);
+  assert.ok(listMatch, '應有竹簡全文清單');
+  const list = listMatch[1];
+  assert.doesNotMatch(list, /<h3 class="pt-2f-neijing-quote-title">上工治未病<\/h3>/);
+  assert.doesNotMatch(list, /<h3 class="pt-2f-neijing-quote-title">聖人不治已病治未病<\/h3>/);
+  assert.doesNotMatch(list, /<h3 class="pt-2f-neijing-quote-title">正氣存內，邪不可干<\/h3>/);
+  const shang = list.match(/<article class="pt-2f-neijing-quote" data-quote-id="shang-gong">([\s\S]*?)<\/article>/);
+  assert.ok(shang, '應有上工治未病這一則');
+  assert.doesNotMatch(shang[1], /pt-2f-neijing-quote-title/);
+  assert.match(shang[1], /<ruby>上<rt>ㄕㄤˋ<\/rt><\/ruby>/);
+  assert.match(shang[1], /《靈樞・逆順》/);
+  assert.match(shang[1], /白話/);
+  assert.match(list, /<h3 class="pt-2f-neijing-quote-title">天覆地載，莫貴於人<\/h3>/);
+  const kept = list.match(/<article class="pt-2f-neijing-quote" data-quote-id="mo-gui-yu-ren">([\s\S]*?)<\/article>/);
+  assert.ok(kept);
+  assert.match(kept[1], /<h3 class="pt-2f-neijing-quote-title">天覆地載，莫貴於人<\/h3>/);
+  assert.match(kept[1], /<ruby>天<rt>ㄊㄧㄢ<\/rt><\/ruby>/);
+  assert.match(kept[1], /《素問・寶命全形論》/);
+  assert.match(kept[1], /白話/);
+  const titles = list.match(/<h3 class="pt-2f-neijing-quote-title">/g) || [];
+  assert.equal(titles.length, 1);
 });
 
 test('今日一句依臺北日期穩定選句，一個月內不重複', () => {

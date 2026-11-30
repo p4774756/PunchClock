@@ -691,12 +691,20 @@ export function dailyQuoteAt(date, quotes) {
   return list[dailyQuoteIndex(date, list)] || null;
 }
 
+/** 去掉標點後，標題若整段出現在引文裡，就視為重複。 */
+export function quoteTitleDuplicatesText(title, text) {
+  const t = String(title || '').replace(/[，。；？、,.!?;:\s「」『』《》]+/g, '');
+  const q = String(text || '').replace(/[，。；？、,.!?;:\s「」『』《》]+/g, '');
+  return t.length > 0 && q.indexOf(t) !== -1;
+}
+
 function quoteArticleHtml(q, featured) {
+  const hideTitle = featured || quoteTitleDuplicatesText(q.title, q.text);
   return (
     '<article class="pt-2f-neijing-quote' + (featured ? ' is-daily' : '') + '" data-quote-id="' +
     esc(q.id) + '"' + (featured ? ' data-pt-2f-daily-quote' : '') + '>' +
     (featured ? '<p class="pt-2f-neijing-daily-label">今日一句</p>' : '') +
-    (featured ? '' : '<h3 class="pt-2f-neijing-quote-title">' + esc(q.title) + '</h3>') +
+    (hideTitle ? '' : '<h3 class="pt-2f-neijing-quote-title">' + esc(q.title) + '</h3>') +
     '<p class="pt-2f-neijing-quote-text"' +
     (featured ? ' aria-label="' + esc(q.text) + '"' : '') + '>' +
     rubyHtml(q.parts) + '</p>' +
