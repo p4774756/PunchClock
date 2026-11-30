@@ -31,27 +31,42 @@ function markPick(root, role) {
 }
 
 function bambooSlipTexture(title) {
-  return canvasTex(64, 256, (g, w, h) => {
-    g.fillStyle = '#c9a45a';
+  return canvasTex(96, 280, (g, w, h) => {
+    g.fillStyle = '#e8c57a';
     g.fillRect(0, 0, w, h);
-    g.fillStyle = '#b8893d';
-    for (let y = 0; y < h; y += 8) {
-      g.globalAlpha = 0.18 + ((y * 13) % 7) / 40;
+    g.fillStyle = '#c9a45a';
+    for (let y = 0; y < h; y += 7) {
+      g.globalAlpha = 0.22 + ((y * 13) % 7) / 35;
       g.fillRect(0, y, w, 3);
     }
     g.globalAlpha = 1;
-    g.fillStyle = '#5a3a14';
-    g.fillRect(2, 0, 2, h);
-    g.fillRect(w - 4, 0, 2, h);
+    g.fillStyle = '#8a5a28';
+    g.fillRect(0, 0, 3, h);
+    g.fillRect(w - 3, 0, 3, h);
     g.fillStyle = '#3a2410';
-    g.font = 'bold 28px "Kaiti TC", "KaiTi", "STKaiti", serif';
+    g.font = 'bold 36px "Kaiti TC", "KaiTi", "STKaiti", "Noto Serif TC", serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     const chars = Array.from(title);
-    const step = Math.min(36, (h - 40) / Math.max(chars.length, 1));
+    const step = Math.min(40, (h - 36) / Math.max(chars.length, 1));
     chars.forEach((ch, i) => {
       g.fillText(ch, w / 2, 28 + i * step);
     });
+  });
+}
+
+function shelfPlaqueTexture() {
+  return canvasTex(256, 72, (g, w, h) => {
+    g.fillStyle = '#f0d38a';
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#6a4a1c';
+    g.lineWidth = 8;
+    g.strokeRect(4, 4, w - 8, h - 8);
+    g.fillStyle = '#3a2410';
+    g.font = 'bold 40px "Kaiti TC", "KaiTi", "STKaiti", "Noto Serif TC", serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('竹簡', w / 2, h / 2 + 2);
   });
 }
 
@@ -93,24 +108,44 @@ export function buildBambooShelf(THREELib) {
   const T = THREELib || THREE;
   const group = new T.Group();
   group.name = 'floor2BambooShelf';
-  const wood = new T.MeshLambertMaterial({ color: 0x8a5a28 });
-  const dark = new T.MeshLambertMaterial({ color: 0x5a3a14 });
-  const frame = new T.Mesh(new T.BoxGeometry(0.08, 0.92, 0.62), wood);
-  frame.position.set(0, 0.62, 0);
+  // 薄邊在 X，正面朝房間＋X。不要再轉 90 度，否則從房內只看得到側邊深色板。
+  const wood = new T.MeshLambertMaterial({ color: 0xc4a05a });
+  const frame = new T.Mesh(new T.BoxGeometry(0.04, 0.98, 0.72), wood);
+  frame.position.set(-0.01, 0.66, 0);
   group.add(frame);
-  const back = new T.Mesh(new T.BoxGeometry(0.02, 0.84, 0.56), dark);
-  back.position.set(-0.04, 0.62, 0);
+  const back = new T.Mesh(new T.BoxGeometry(0.015, 0.86, 0.64), new T.MeshLambertMaterial({ color: 0x8a6230 }));
+  back.position.set(-0.02, 0.68, 0);
   group.add(back);
-  const titles = ['上工', '治未病', '四氣', '經脈'];
+  const titles = ['上工', '治未病', '四氣', '經脈', '陰陽'];
+  const slipW = 0.10;
+  const startZ = -((titles.length - 1) * 0.115) / 2;
   titles.forEach((title, i) => {
     const mat = new T.MeshLambertMaterial({ map: bambooSlipTexture(title) });
-    const slip = new T.Mesh(new T.BoxGeometry(0.02, 0.7, 0.09), mat);
-    slip.position.set(0.03, 0.66, -0.2 + i * 0.13);
+    const slip = new T.Mesh(new T.BoxGeometry(0.018, 0.74, slipW), mat);
+    slip.position.set(0.03, 0.70, startZ + i * 0.115);
+    slip.rotation.y = (i - 2) * 0.03;
     group.add(slip);
   });
-  const rail = new T.Mesh(new T.BoxGeometry(0.05, 0.03, 0.58), wood);
-  rail.position.set(0.03, 0.28, 0);
+  const rail = new T.Mesh(new T.BoxGeometry(0.05, 0.03, 0.68), wood);
+  rail.position.set(0.03, 0.30, 0);
   group.add(rail);
+  const topRail = new T.Mesh(new T.BoxGeometry(0.05, 0.03, 0.68), wood);
+  topRail.position.set(0.03, 1.08, 0);
+  group.add(topRail);
+  const plaque = new T.Mesh(
+    new T.PlaneGeometry(0.30, 0.09),
+    new T.MeshBasicMaterial({ map: shelfPlaqueTexture(), side: T.DoubleSide })
+  );
+  plaque.position.set(0.045, 1.16, 0);
+  plaque.rotation.y = Math.PI / 2;
+  // Plane 預設朝 +Z；轉 Y 90° 後朝 +X，讓房內看得見「竹簡」。
+  group.add(plaque);
+  const hit = new T.Mesh(
+    new T.BoxGeometry(0.12, 1.05, 0.78),
+    new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+  );
+  hit.position.set(0.04, 0.70, 0);
+  group.add(hit);
   markPick(group, '2f:bamboo-shelf');
   return group;
 }
@@ -120,16 +155,22 @@ export function buildZiwuClock(THREELib, period) {
   const group = new T.Group();
   group.name = 'floor2ZiwuClock';
   const tex = canvasTex(256, 256, (g, w, h) => drawClockFace(g, w, h, period || ziwuPeriodAt()));
-  const mat = new T.MeshBasicMaterial({ map: tex });
-  const disc = new T.Mesh(new T.CircleGeometry(0.16, 32), mat);
+  const mat = new T.MeshBasicMaterial({ map: tex, side: T.DoubleSide });
+  const disc = new T.Mesh(new T.CircleGeometry(0.22, 48), mat);
   disc.name = 'floor2ZiwuClockFace';
   group.add(disc);
   const rim = new T.Mesh(
-    new T.RingGeometry(0.16, 0.175, 32),
+    new T.RingGeometry(0.22, 0.245, 48),
     new T.MeshBasicMaterial({ color: 0xc9a64a, side: T.DoubleSide })
   );
   rim.position.z = 0.001;
   group.add(rim);
+  const hit = new T.Mesh(
+    new T.CircleGeometry(0.28, 32),
+    new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide })
+  );
+  hit.position.z = 0.002;
+  group.add(hit);
   group.userData.clockTex = tex;
   markPick(group, '2f:ziwu-clock');
   return group;
@@ -158,9 +199,8 @@ export function mountNeijingFloor2(ctx) {
     null;
 
   const shelf = buildBambooShelf(THREE);
-  // 左牆內側、避開後牆紙燈（z≈-1.3）與前左樓梯開口。
-  shelf.position.set(-FLOOR_HALF + 0.10, 0, 0.42);
-  shelf.rotation.y = Math.PI / 2;
+  // 左牆內側、避開後牆紙燈（z≈-1.3）與前左樓梯開口。正面朝房間，不再旋轉。
+  shelf.position.set(-FLOOR_HALF + 0.08, 0, 0.42);
   group.add(shelf);
   clickables.push(shelf);
 
@@ -176,8 +216,10 @@ export function mountNeijingFloor2(ctx) {
   let passageCard = null;
   let girlRef = ctx.getGirl ? ctx.getGirl() : null;
   let rawSetFilter = null;
+  let unsubFilter = null;
   let closedPassage = false;
   let lastMinute = -1;
+  let lastFilterKey = '';
 
   function bindStage() {
     if (!doc || !stage) return;
@@ -250,25 +292,41 @@ export function mountNeijingFloor2(ctx) {
     passageCard.hidden = false;
   }
 
+  function filterKeyOf(filter) {
+    if (!filter) return '';
+    return String(filter.mode || '') + ':' + String(filter.meridian || '') + ':' + String(filter.region || '');
+  }
+
   function attachGirl(girl) {
+    if (unsubFilter) {
+      unsubFilter();
+      unsubFilter = null;
+    }
     girlRef = girl || null;
-    if (!girlRef || !girlRef.setFilter) return;
-    if (girlRef.setFilter._neijingWrapped) {
-      rawSetFilter = girlRef.setFilter;
-      return;
+    if (!girlRef) return;
+    // 下拉選單走 girl.js 的區域閉包 setFilter，只包 girl.setFilter 不會被叫到。
+    if (typeof girlRef.onFilterChange === 'function') {
+      unsubFilter = girlRef.onFilterChange(function () {
+        closedPassage = false;
+        lastFilterKey = filterKeyOf(girlRef.getFilter ? girlRef.getFilter() : null);
+        syncPassage();
+      });
     }
-    rawSetFilter = girlRef.setFilter.bind(girlRef);
-    const wrapped = (mode, id) => {
-      const ret = rawSetFilter(mode, id);
-      closedPassage = false;
-      syncPassage();
-      return ret;
-    };
-    wrapped._neijingWrapped = true;
-    girlRef.setFilter = wrapped;
-    if (typeof girlRef.setMeridian === 'function') {
-      girlRef.setMeridian = (id) => girlRef.setFilter('meridian', id);
+    if (girlRef.setFilter && !girlRef.setFilter._neijingWrapped) {
+      rawSetFilter = girlRef.setFilter.bind(girlRef);
+      const wrapped = (mode, id) => {
+        const ret = rawSetFilter(mode, id);
+        closedPassage = false;
+        syncPassage();
+        return ret;
+      };
+      wrapped._neijingWrapped = true;
+      girlRef.setFilter = wrapped;
+      if (typeof girlRef.setMeridian === 'function') {
+        girlRef.setMeridian = (id) => girlRef.setFilter('meridian', id);
+      }
     }
+    lastFilterKey = filterKeyOf(girlRef.getFilter ? girlRef.getFilter() : null);
     syncPassage();
   }
 
@@ -311,11 +369,19 @@ export function mountNeijingFloor2(ctx) {
 
   function tick(now) {
     const p = ziwuPeriodAt();
-    if (p.minute === lastMinute && p.hour === period.hour && p.branch === period.branch) return;
-    lastMinute = p.minute;
-    period = p;
-    paintHud();
-    paintZiwuClock(clock, period);
+    if (!(p.minute === lastMinute && p.hour === period.hour && p.branch === period.branch)) {
+      lastMinute = p.minute;
+      period = p;
+      paintHud();
+      paintZiwuClock(clock, period);
+    }
+    const filter = girlRef && girlRef.getFilter ? girlRef.getFilter() : null;
+    const key = filterKeyOf(filter);
+    if (key !== lastFilterKey) {
+      lastFilterKey = key;
+      closedPassage = false;
+      syncPassage();
+    }
   }
 
   const api = {

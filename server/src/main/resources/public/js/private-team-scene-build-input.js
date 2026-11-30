@@ -2,6 +2,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { privateTeamPinchZoomFactor, privateTeamDragExceedsThreshold, privateTeamYawFromDragDelta, privateTeamYawDragVelocityRadPerMs, privateTeamPitchDragVelocityRadPerMs, privateTeamPitchFromDragDelta } from './private-team-scene-controls.js';
 import { privateTeamWindowCyclePreviewMode } from './private-team-scene-window.js';
 import { nextLeftPosterIndex, formatLeftPosterIndexForStorage, PRIVATE_TEAM_LEFT_POSTER_IDX_KEY } from './private-team-scene-room.js';
+import { preferFloor2PickRole } from './private-team-scene-pick-role.js';
 
 /** 由 private-team-scene.js 拆出（OKI-232）：不改行為，只搬位置。 */
 export function buildPointerInput(ctx) {
@@ -159,15 +160,12 @@ export function buildPointerInput(ctx) {
     if (!rect.width || !rect.height) return null;
     pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-    if (sceneState.floor2) {
-      const role2 = sceneState.floor2.pick(clientX, clientY);
-      if (role2) return role2;
-    }
     camera.updateMatrixWorld(true);
     raycaster.setFromCamera(pointer, camera);
     const hits = raycaster.intersectObjects(clickables, true);
-    if (!hits.length) return null;
-    return pickRoleFromHits(hits);
+    const clickableRole = hits.length ? pickRoleFromHits(hits) : null;
+    const role2 = sceneState.floor2 ? sceneState.floor2.pick(clientX, clientY) : null;
+    return preferFloor2PickRole(role2, clickableRole);
   }
 
   const projectWorld = new THREE.Vector3();

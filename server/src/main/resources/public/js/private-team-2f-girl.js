@@ -707,6 +707,24 @@ export async function mountMeridianGirl(ctx) {
     dotGeo.computeBoundingSphere();
   }
 
+  const filterListeners = [];
+  function notifyFilterChange() {
+    const snapshot = { mode, meridian, region };
+    for (const cb of filterListeners) {
+      try { cb(snapshot); } catch (err) {
+        if (typeof console !== 'undefined') console.warn('[2F] onFilterChange', err);
+      }
+    }
+  }
+  function onFilterChange(cb) {
+    if (typeof cb !== 'function') return function () {};
+    filterListeners.push(cb);
+    return function () {
+      const i = filterListeners.indexOf(cb);
+      if (i >= 0) filterListeners.splice(i, 1);
+    };
+  }
+
   function setFilter(nextMode, nextId) {
     const next = nextMode === 'region' ? 'region' : 'meridian';
     let m = null;
@@ -768,6 +786,7 @@ export async function mountMeridianGirl(ctx) {
     }
     frameCurrent();
     dirtyScene();
+    notifyFilterChange();
   }
 
   function setMeridian(id) {
@@ -927,6 +946,7 @@ export async function mountMeridianGirl(ctx) {
     select,
     setMeridian,
     setFilter,
+    onFilterChange,
     getMeridian: () => meridian,
     getFilter: () => ({ mode, meridian, region }),
     openMenu,

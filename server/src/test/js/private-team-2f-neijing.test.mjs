@@ -166,3 +166,19 @@ test('首屏模組不靜態引入內經資料，二樓用動態 import', () => {
   assert.match(floor2, /2f:bamboo-shelf/);
   assert.match(floor2, /2f:ziwu-clock/);
 });
+
+test('girl.setFilter 本體會通知 onFilterChange，不是只包外層參考', () => {
+  const src = readFileSync(join(root, 'private-team-2f-girl.js'), 'utf8');
+  assert.match(src, /function setFilter\([\s\S]*notifyFilterChange\(\)/);
+  assert.match(src, /function onFilterChange\(/);
+  assert.match(src, /onFilterChange,/);
+});
+
+test('內經 UI 改訂閱 onFilterChange，書架正面朝房間', () => {
+  const src = readFileSync(join(root, 'private-team-2f-neijing-ui.js'), 'utf8');
+  assert.match(src, /onFilterChange/);
+  assert.match(src, /不要再轉 90 度/);
+  assert.doesNotMatch(src, /shelf\.rotation\.y\s*=\s*Math\.PI\s*\/\s*2/);
+  assert.match(src, /竹簡/);
+});
+

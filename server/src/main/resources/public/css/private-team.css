@@ -3436,6 +3436,13 @@ a.pt-tv-inwall-btn:active {
   font-weight: 650;
   cursor: pointer;
 }
+.pt-2f-neijing-shelf-btn {
+  background: linear-gradient(180deg, #f8e7b0, #d4b15a 55%, #c9a64a);
+  color: #3a2410;
+  border-color: #8a5a28;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
 .pt-2f-ziwu-chip:focus-visible,
 .pt-2f-neijing-shelf-btn:focus-visible,
 .pt-2f-neijing-shelf .pt-2f-card-close:focus-visible,
