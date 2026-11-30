@@ -47,7 +47,16 @@ final class PetMenuDismiss {
      * 點在選單外面要收起。打開選單的那一次滑鼠事件不可立刻把自己關掉。
      */
     static boolean shouldCloseOnOutsideClick(boolean menuVisible, boolean clickInsideMenu, boolean openingEvent) {
-        return menuVisible && !clickInsideMenu && !openingEvent;
+        return shouldCloseOnOutsideClick(menuVisible, clickInsideMenu, openingEvent, false);
+    }
+
+    /**
+     * 點在萌寵本體上不要當「外面」先關，否則全域 listener 先收起後，
+     * 本體的右鍵手勢又會把面板打開。讓本體自己用 {@link #shouldCloseOnToggle} 切換。
+     */
+    static boolean shouldCloseOnOutsideClick(boolean menuVisible, boolean clickInsideMenu,
+                                             boolean openingEvent, boolean clickOnPet) {
+        return menuVisible && !clickInsideMenu && !openingEvent && !clickOnPet;
     }
 
     /** 打開選單的那一次 pressed／released，用時間戳辨識同一個 AWT 事件。 */
