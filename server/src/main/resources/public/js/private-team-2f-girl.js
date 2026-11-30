@@ -480,30 +480,53 @@ export async function mountMeridianGirl(ctx) {
 
   let linesReadyResolve;
   const linesReady = new Promise((resolve) => { linesReadyResolve = resolve; });
-  function applyAllLines() {
-    const next = getLineGeometry(null);
-    if (lines.geometry !== next) {
-      const prev = lines.geometry;
-      lines.geometry = next;
-      if (prev && prev !== next && typeof prev.dispose === 'function') prev.dispose();
+  const lineGeoOwned = new Set();
+  function replaceLineGeometry(next, owned) {
+    const prev = lines.geometry;
+    if (prev === next) return;
+    lines.geometry = next;
+    if (prev && lineGeoOwned.has(prev) && typeof prev.dispose === 'function') {
+      lineGeoOwned.delete(prev);
+      prev.dispose();
     }
+    if (owned) lineGeoOwned.add(next);
     dirtyScene();
+  }
+  function applyAllLines() {
+    replaceLineGeometry(getLineGeometry(null), false);
+  }
+  // 每建完一條經絡就併入線段，過場關掉後線條會陸續出現。
+  function applyVisibleLines(ids) {
+    const out = [];
+    for (let i = 0; i < ids.length; i++) {
+      const pos = linePositions(ids[i]);
+      for (let j = 0; j < pos.length; j++) out.push(pos[j]);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+    geo.computeBoundingSphere();
+    replaceLineGeometry(geo, true);
+  }
+  function floor2CoverStillOpen() {
+    const trans = sceneState && sceneState.transition;
+    return !!(trans && trans.key === 'floor2' && typeof trans.isOpen === 'function' && trans.isOpen()
+      && typeof trans.setProgress === 'function');
   }
   async function buildAllLinesChunked() {
     const ids = ACUPOINT_MERIDIANS.map((m) => m.id);
-    const trans = sceneState && sceneState.transition;
     const total = ids.length || 1;
-    let done = 0;
+    const completed = [];
     await runInChunks(ids, (id) => {
       polylinesFor(id);
-      done += 1;
-      if (trans && typeof trans.setProgress === 'function') {
-        trans.setProgress(0.2 + 0.65 * (done / total));
+      completed.push(id);
+      applyVisibleLines(completed);
+      if (floor2CoverStillOpen()) {
+        sceneState.transition.setProgress(0.2 + 0.65 * (completed.length / total));
       }
     }, () => yieldToMain(win), 1);
     applyAllLines();
     mark('linesReady');
-    if (trans && typeof trans.setProgress === 'function') trans.setProgress(0.9);
+    if (floor2CoverStillOpen()) sceneState.transition.setProgress(0.9);
     if (linesReadyResolve) linesReadyResolve();
   }
   buildAllLinesChunked();
