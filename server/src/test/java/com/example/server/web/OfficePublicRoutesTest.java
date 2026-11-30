@@ -991,13 +991,21 @@ public class OfficePublicRoutesTest {
         for (String key : on.keySet()) {
             assertTrue("unexpected okiDirect key: " + key,
                     Set.of("active", "staff", "since", "note", "lastNote", "lastSince",
-                            "issue", "issueUrl", "pr", "prUrl", "stage", "minutes").contains(key));
+                            "issue", "issueUrl", "pr", "prUrl", "stage", "minutes", "items").contains(key));
         }
         store.okiDirect().stop();
         JsonObject afterStop = fetchPublic().getAsJsonObject("okiDirect");
-        assertFalse(afterStop.get("active").getAsBoolean());
-        assertEquals("修 #934", afterStop.get("lastNote").getAsString());
+        // stop 只結束現場心跳，#934 仍在帳本，尚未合併所以還是進行中。
+        assertTrue(afterStop.get("active").getAsBoolean());
+        assertEquals("修 #934", afterStop.get("note").getAsString());
         assertEquals(934, afterStop.get("issue").getAsInt());
+        assertTrue(afterStop.has("items"));
+        assertEquals(1, afterStop.getAsJsonArray("items").size());
+        JsonObject tigerAfter = fetchPublic().getAsJsonObject("characters").getAsJsonObject("tiger");
+        assertEquals(1, tigerAfter.getAsJsonArray("active").size());
+        JsonObject item = tigerAfter.getAsJsonArray("active").get(0).getAsJsonObject();
+        assertEquals(934, item.get("issue").getAsInt());
+        assertEquals("特助 Oki", item.get("owner").getAsString());
     }
 
     @Test

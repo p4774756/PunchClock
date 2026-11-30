@@ -203,22 +203,28 @@ public final class DevMachineStore {
     public DevMachineStore() {
         this(System::currentTimeMillis,
                 new OfficeDevStartStore(OfficeDevStartStore.defaultFile()),
-                new OfficeIssueAgentWorkStore(OfficeIssueAgentWorkStore.defaultFile()));
+                new OfficeIssueAgentWorkStore(OfficeIssueAgentWorkStore.defaultFile()),
+                OkiDirectStore.defaultFile());
     }
 
     public DevMachineStore(Clock clock) {
-        this(clock, new OfficeDevStartStore(null), new OfficeIssueAgentWorkStore(null));
+        this(clock, new OfficeDevStartStore(null), new OfficeIssueAgentWorkStore(null), null);
     }
 
     DevMachineStore(Clock clock, OfficeDevStartStore devStartStore) {
-        this(clock, devStartStore, new OfficeIssueAgentWorkStore(null));
+        this(clock, devStartStore, new OfficeIssueAgentWorkStore(null), null);
     }
 
     DevMachineStore(Clock clock, OfficeDevStartStore devStartStore, OfficeIssueAgentWorkStore agentWorkStore) {
+        this(clock, devStartStore, agentWorkStore, null);
+    }
+
+    DevMachineStore(Clock clock, OfficeDevStartStore devStartStore, OfficeIssueAgentWorkStore agentWorkStore,
+                    java.nio.file.Path okiLedgerFile) {
         this.clock = clock == null ? System::currentTimeMillis : clock;
         this.devStartStore = devStartStore == null ? new OfficeDevStartStore(null) : devStartStore;
         this.agentWorkStore = agentWorkStore == null ? new OfficeIssueAgentWorkStore(null) : agentWorkStore;
-        this.okiDirect = new OkiDirectStore(this.clock);
+        this.okiDirect = new OkiDirectStore(this.clock, okiLedgerFile);
     }
 
     /** Oki 親自開發訊號（與開發鏈心跳分開，OKI-225）。 */

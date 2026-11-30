@@ -2,6 +2,7 @@ package com.example.server.store;
 
 import org.junit.Test;
 
+import java.nio.file.Files;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.Assert.assertEquals;
@@ -52,6 +53,31 @@ public class OkiDirectStoreTest {
         OkiDirectStore store = new OkiDirectStore(() -> 1L);
         assertEquals(OkiDirectStore.BeatResult.OK, store.beat(null));
         assertEquals("", store.note());
+    }
+
+    @Test
+    public void ledgerSurvivesStopAndKeepsMultipleIssues() throws Exception {
+        AtomicLong clock = new AtomicLong(10_000L);
+        java.nio.file.Path file = Files.createTempFile("oki-ledger", ".json");
+        file.toFile().deleteOnExit();
+        OkiDirectStore store = new OkiDirectStore(clock::get, file);
+        assertEquals(OkiDirectStore.BeatResult.OK, store.beat("#1076 二樓泳褲剪裁"));
+        clock.addAndGet(1_000L);
+        assertEquals(OkiDirectStore.BeatResult.OK, store.beat("#1078 進行中狀態統一資料源"));
+        store.stop();
+        assertFalse(store.isActive(clock.get()));
+        assertEquals(2, store.ledgerItems().size());
+        assertEquals(1076, store.ledgerItems().get(0).issue);
+        assertEquals(1078, store.ledgerItems().get(1).issue);
+        assertEquals("#1078 進行中狀態統一資料源", store.noteForIssue(1078));
+        store.dropFinished(n -> n == 1076);
+        assertEquals(1, store.ledgerItems().size());
+        assertEquals(1078, store.ledgerItems().get(0).issue);
+
+        OkiDirectStore reloaded = new OkiDirectStore(clock::get, file);
+        assertEquals(1, reloaded.ledgerItems().size());
+        assertEquals(1078, reloaded.ledgerItems().get(0).issue);
+        assertEquals("#1078 進行中狀態統一資料源", reloaded.noteForIssue(1078));
     }
 
     private static String repeat(String unit, int times) {
