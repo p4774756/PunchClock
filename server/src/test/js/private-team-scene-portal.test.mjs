@@ -8,6 +8,7 @@ import { loadPublicModule } from './load-public-module.mjs';
 const {
   OFFICE_PORTAL_POSITION,
   OFFICE_PORTAL_RADIUS,
+  OFFICE_LEFT_WALL_INNER_X,
   FLOOR2_PORTAL_POSITION,
   floor2PortalClearance,
   floor2PortalIsClear,
@@ -45,9 +46,56 @@ function assertNoGlow(root) {
   });
 }
 
-test('一樓老鼠擺在右前方空地，不擋樓梯、水池、畫卷、模特、留言板、秘書沙發', () => {
+/** 與 private-team-scene.js 預設鏡頭一致，用來確認一樓老鼠在預設畫面內。 */
+function officeDefaultNdc(x, y, z, width, height) {
+  const camLook = { x: 0, y: 0.92, z: -0.08 };
+  const camBase = { x: 3.25, y: 3.5, z: 4.15 };
+  const narrow = width < 640 && height > width;
+  const fov = narrow ? 50 : 42;
+  const yaw = narrow ? -0.25 : 0;
+  const zoom = narrow ? 1.52 : 1;
+  let ox = camBase.x - camLook.x;
+  let oy = camBase.y - camLook.y;
+  let oz = camBase.z - camLook.z;
+  const c = Math.cos(yaw);
+  const sn = Math.sin(yaw);
+  let x1 = ox * c + oz * sn;
+  let z1 = -ox * sn + oz * c;
+  const pl = Math.hypot(x1, z1) || 1;
+  const pax = z1 / pl;
+  const paz = -x1 / pl;
+  // 預設 pitch 為 0，不必再轉。
+  const cx = camLook.x + x1 * zoom;
+  const cy = camLook.y + oy * zoom;
+  const cz = camLook.z + z1 * zoom;
+  const fx = camLook.x - cx;
+  const fy = camLook.y - cy;
+  const fz = camLook.z - cz;
+  const fl = Math.hypot(fx, fy, fz) || 1;
+  const fwd = { x: fx / fl, y: fy / fl, z: fz / fl };
+  // right = forward × worldUp，再 up = right × forward
+  let rightX = fwd.y * 0 - fwd.z * 1;
+  let rightY = fwd.z * 0 - fwd.x * 0;
+  let rightZ = fwd.x * 1 - fwd.y * 0;
+  const rl = Math.hypot(rightX, rightY, rightZ) || 1;
+  rightX /= rl; rightY /= rl; rightZ /= rl;
+  const upX = rightY * fwd.z - rightZ * fwd.y;
+  const upY = rightZ * fwd.x - rightX * fwd.z;
+  const upZ = rightX * fwd.y - rightY * fwd.x;
+  const vx = x - cx;
+  const vy = y - cy;
+  const vz = z - cz;
+  const camZ = vx * fwd.x + vy * fwd.y + vz * fwd.z;
+  const camX = vx * rightX + vy * rightY + vz * rightZ;
+  const camY = vx * upX + vy * upY + vz * upZ;
+  const aspect = width / height;
+  const tan = Math.tan((fov * Math.PI) / 180 / 2);
+  return { x: camX / (camZ * tan * aspect), y: camY / (camZ * tan), z: camZ };
+}
+
+test('一樓老鼠擺在左後牆角，不擋樓梯、水池、畫卷、書桌、秘書沙發', () => {
   const { x, z } = OFFICE_PORTAL_POSITION;
-  assert.ok(x > 1.1 && z > 1.1, '要在房間右前方');
+  assert.ok(x < -1.3 && x > -1.62 && z < -1.35 && z > -1.75, '要在左牆與後牆交角');
   assert.equal(officePortalIsClear(x, z, OFFICE_PORTAL_RADIUS), true);
   const g = officePortalClearance(x, z, OFFICE_PORTAL_RADIUS);
   for (const key of Object.keys(g)) {
@@ -55,6 +103,18 @@ test('一樓老鼠擺在右前方空地，不擋樓梯、水池、畫卷、模�
   }
   assert.equal(officePortalIsClear(-1.2, 1.2, 0.2), false, '樓梯井應判定為碰撞');
   assert.equal(officePortalIsClear(0, 0.64, 0.2), false, '水池應判定為碰撞');
+  assert.ok(OFFICE_LEFT_WALL_INNER_X < -1.6 && OFFICE_LEFT_WALL_INNER_X > -1.7);
+});
+
+test('一樓老鼠在桌面 1280 與手機 412 預設畫面內，不會貼邊被裁掉', () => {
+  const { x, z } = OFFICE_PORTAL_POSITION;
+  const desk = officeDefaultNdc(x, 0.04, z, 1280, 800);
+  const mob = officeDefaultNdc(x, 0.04, z, 412, 892);
+  for (const [name, ndc] of [['desk', desk], ['mob', mob]]) {
+    assert.ok(Math.abs(ndc.x) <= 0.85, name + ' ndcX=' + ndc.x);
+    assert.ok(ndc.y > -0.75 && ndc.y < 0.85, name + ' ndcY=' + ndc.y);
+    assert.ok(ndc.z > 0, name + ' 應在鏡頭前方');
+  }
 });
 
 test('二樓衛生紙放在榻榻米右側、盆栽前方，預設鏡頭看得到且不擋模特', () => {
@@ -101,6 +161,9 @@ test('超時空回程物件避開四聖獸與 Oki 浮台（橫式與直式），
   const portalJs = read('js/private-team-scene-portal.js');
   assert.match(portalJs, /PORTAL_HINT_BACK/);
   assert.match(portalJs, /addInvisibleHit\(group, 'pipelineReturnHit', 0\.48/);
+  assert.doesNotMatch(portalJs, /TorusGeometry/, '內褲腰頭不要用圓環');
+  assert.doesNotMatch(portalJs, /officePortalBaseboard/, '不要懸空踢腳板');
+  assert.match(portalJs, /ShapeGeometry/);
 });
 
 test('一樓是老鼠、二樓是衛生紙、超時空是內褲，都不發光', () => {
@@ -109,7 +172,13 @@ test('一樓是老鼠、二樓是衛生紙、超時空是內褲，都不發光',
   const ret = buildPipelineReturnPortal({ placement: PIPELINE_RETURN_PORTAL });
   assert.equal(one.group.name, 'officePortal');
   assert.ok(one.group.getObjectByName('officePortalMouse'));
-  assert.ok(one.group.getObjectByName('officePortalBaseboard'));
+  assert.equal(one.group.getObjectByName('officePortalBaseboard'), undefined, '不要懸空踢腳板');
+  assert.ok(one.group.getObjectByName('officePortalHole'), '洞口要貼在真實牆面');
+  const hole = one.group.getObjectByName('officePortalHole');
+  assert.ok(Math.abs(hole.rotation.y - Math.PI / 2) < 0.05, '洞口朝向房間，貼在左牆');
+  one.group.updateMatrixWorld(true);
+  const holeX = hole.getWorldPosition(hole.position.clone()).x;
+  assert.ok(Math.abs(holeX - OFFICE_LEFT_WALL_INNER_X) < 0.02, '洞口應貼在左牆內側，實際 x=' + holeX);
   assert.ok(one.group.getObjectByName('officePortalMouseEarL'));
   assert.ok(one.group.getObjectByName('officePortalHit'));
   assert.equal(one.group.getObjectByName('officePortalTissue'), undefined);
@@ -118,6 +187,17 @@ test('一樓是老鼠、二樓是衛生紙、超時空是內褲，都不發光',
   assert.ok(ret.group.getObjectByName('pipelineReturnPanties'));
   assert.ok(ret.group.getObjectByName('pipelineReturnBow'));
   assert.ok(ret.group.getObjectByName('pipelineReturnHit'));
+  const waist = ret.group.getObjectByName('pipelineReturnWaist');
+  assert.ok(waist);
+  assert.equal(waist.geometry.type, 'BoxGeometry', '腰頭要是橫條，不要做成圓環提把');
+  const front = ret.group.getObjectByName('pipelineReturnFront');
+  assert.ok(front);
+  assert.equal(front.geometry.type, 'ShapeGeometry', '正面要是三角褲輪廓');
+  ret.group.traverse((o) => {
+    if (o.geometry) {
+      assert.notEqual(o.geometry.type, 'TorusGeometry', (o.name || 'mesh') + ' 不該用圓環');
+    }
+  });
   ret.group.getObjectByName('pipelineReturnPanties').traverse((o) => {
     const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
     for (const mat of mats) {

@@ -4,8 +4,13 @@
  */
 import * as THREE from './vendor/three.module.min.js';
 
-/** 一樓右前方空地（避開樓梯井、水池、畫卷、留言板、秘書沙發）。 */
-export const OFFICE_PORTAL_POSITION = Object.freeze({ x: 1.32, z: 1.38 });
+/**
+ * 一樓左牆與後牆交角（海報後方的實牆，不是樓板切邊）。
+ * 洞口貼在左牆內側底部，不另建踢腳板。
+ */
+export const OFFICE_PORTAL_POSITION = Object.freeze({ x: -1.50, z: -1.62 });
+/** 左牆朝房間的內側（leftX + WALL_THICK）。 */
+export const OFFICE_LEFT_WALL_INNER_X = -1.66;
 /**
  * 二樓預設鏡頭看向窗邊的模特，右前方地板會出畫，
  * 所以放在榻榻米右側、盆栽前方的空地。
@@ -54,13 +59,18 @@ export function officePortalClearance(x, z, radius) {
     journal: Math.hypot(x - 0.92, z - -1.53) - (r + 0.5),
     sofa: Math.hypot(x - 1.28, z - -0.3) - (r + 0.65),
     plant2f: Math.hypot(x - 1.42, z - -1.38) - (r + 0.28),
-    shelf: Math.hypot(x - -1.72, z - 0.42) - (r + 0.22)
+    shelf: Math.hypot(x - -1.72, z - 0.42) - (r + 0.22),
+    desk: Math.hypot(x - 0.02, z - -0.52) - (r + 0.45),
+    lamp: Math.hypot(x - 1.58, z - -0.92) - (r + 0.22),
+    plant1f: Math.hypot(x - -1.15, z - 0.82) - (r + 0.22)
   };
   return {
     pool: rectGap(pool),
     stair: rectGap(stair),
     wallX: 1.8 - 0.08 - (x + r),
     wallZ: 1.8 - 0.08 - (z + r),
+    wallXLeft: (x - r) - OFFICE_LEFT_WALL_INNER_X,
+    wallZBack: (z - r) - (-1.8),
     ...circles
   };
 }
@@ -153,17 +163,6 @@ function buildMouseProp() {
   const pink = lambert(0xe8a8a0);
   const noseMat = lambert(0xe88a90);
   const eyeMat = lambert(0x2a2420);
-
-  const board = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.07, 0.03), lambert(0xc4b49a));
-  board.position.set(0.07, 0.035, -0.055);
-  board.rotation.y = 0.2;
-  board.name = 'officePortalBaseboard';
-  g.add(board);
-  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.02, 14), lambert(0x1a1410));
-  hole.position.set(0.05, 0.032, -0.039);
-  hole.rotation.y = 0.2;
-  hole.name = 'officePortalHole';
-  g.add(hole);
 
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), fur);
   body.scale.set(1.12, 0.88, 1.4);
@@ -260,7 +259,10 @@ function buildTissueProp() {
   return g;
 }
 
-/** 淡粉色小蝶結內褲，低多邊、不露骨。 */
+/**
+ * 正面平放的三角褲輪廓：寬腰頭橫在上面（不是圓環／提把）、
+ * 兩側弧形褲管口、下面較窄，正面中央一小顆蝶結。
+ */
 function buildPantiesProp() {
   const g = new THREE.Group();
   g.name = 'pipelineReturnPanties';
@@ -268,32 +270,40 @@ function buildPantiesProp() {
   const clothDk = basic(0xe8a0b4);
   const bowMat = basic(0xf0c8d4);
 
-  const band = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.007, 6, 20), cloth);
-  band.rotation.x = Math.PI / 2;
-  band.position.y = 0.09;
-  band.name = 'pipelineReturnWaist';
-  g.add(band);
+  const topY = 0.07;
+  const topHalf = 0.088;
+  const crotchY = -0.035;
+  const crotchHalf = 0.016;
+  const brief = new THREE.Shape();
+  brief.moveTo(-topHalf, topY);
+  brief.lineTo(topHalf, topY);
+  brief.bezierCurveTo(topHalf + 0.01, topY - 0.045, crotchHalf + 0.035, crotchY + 0.035, crotchHalf, crotchY);
+  brief.quadraticCurveTo(0, crotchY - 0.012, -crotchHalf, crotchY);
+  brief.bezierCurveTo(-(crotchHalf + 0.035), crotchY + 0.035, -topHalf - 0.01, topY - 0.045, -topHalf, topY);
+  const briefGeom = new THREE.ShapeGeometry(brief);
 
-  const front = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.085), cloth);
-  front.position.set(0, 0.046, 0.028);
-  front.rotation.x = -0.18;
+  const front = new THREE.Mesh(briefGeom, cloth);
+  front.position.z = 0.006;
   front.name = 'pipelineReturnFront';
   g.add(front);
 
-  const back = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.09), clothDk);
-  back.position.set(0, 0.048, -0.024);
-  back.rotation.x = 0.2;
+  const back = new THREE.Mesh(briefGeom, clothDk);
+  back.position.z = -0.006;
   back.name = 'pipelineReturnBack';
   g.add(back);
 
-  const crotch = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.016, 0.055), cloth);
-  crotch.position.set(0, 0.012, 0.002);
-  crotch.name = 'pipelineReturnCrotch';
-  g.add(crotch);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.028, 0.014), cloth);
+  band.position.set(0, topY + 0.01, 0);
+  band.name = 'pipelineReturnWaist';
+  g.add(band);
+  const bandTrim = new THREE.Mesh(new THREE.BoxGeometry(0.202, 0.006, 0.015), clothDk);
+  bandTrim.position.set(0, topY + 0.022, 0);
+  bandTrim.name = 'pipelineReturnWaistTrim';
+  g.add(bandTrim);
 
   const bow = new THREE.Group();
   bow.name = 'pipelineReturnBow';
-  bow.position.set(0, 0.1, 0.03);
+  bow.position.set(0, topY + 0.01, 0.016);
   const knot = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), bowMat);
   knot.scale.set(1, 0.8, 0.7);
   bow.add(knot);
@@ -340,9 +350,16 @@ export function buildOfficePortal(opts) {
   } else {
     const mouse = buildMouseProp();
     group.add(mouse.group);
-    // 略放大並面向預設鏡頭，讓高角度機位仍看得出是老鼠。
+    // 略放大並面向預設鏡頭；坐在洞口前方地板上，不貼進牆裡。
     mouse.group.scale.setScalar(1.55);
-    mouse.group.rotation.y = 0.7;
+    mouse.group.position.set(0.05, 0, 0.04);
+    mouse.group.rotation.y = 0.95;
+    // 洞口貼在左牆內側底部，不另做懸空踢腳板。
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(0.028, 16), lambert(0x1a1410));
+    hole.name = 'officePortalHole';
+    hole.rotation.y = Math.PI / 2;
+    hole.position.set(OFFICE_LEFT_WALL_INNER_X - pos.x + 0.002, 0.034, -0.04);
+    group.add(hole);
     addInvisibleHit(group, 'officePortalHit', 0.24, 0.4, 0.2);
     const earL0z = mouse.earL.rotation.z;
     const earR0z = mouse.earR.rotation.z;
@@ -392,17 +409,20 @@ export function buildPipelineReturnPortal(opts) {
   tag(group, PORTAL_ROLE_RETURN);
   if (parent) parent.add(group);
   return attachTick(group, (now, reduced) => {
+    // 略朝鏡頭傾斜並保持正面輪廓，不要繞 Y 軸轉圈（否則會看成提包）。
+    const faceX = 0.32;
+    const faceY = -0.28;
     if (reduced) {
       drift.position.set(0, 0, 0);
-      drift.rotation.set(0.15, 0.4, 0);
+      drift.rotation.set(faceX, faceY, 0);
       return;
     }
     const t = (Number(now) || 0) / 1000;
     drift.position.y = Math.sin(t * 0.7) * 0.05;
     drift.position.x = Math.sin(t * 0.37) * 0.03;
-    drift.rotation.y = 0.35 + t * 0.18;
-    drift.rotation.z = Math.sin(t * 0.55) * 0.12;
-    drift.rotation.x = 0.12 + Math.sin(t * 0.4) * 0.08;
+    drift.rotation.y = faceY + Math.sin(t * 0.45) * 0.16;
+    drift.rotation.z = Math.sin(t * 0.55) * 0.08;
+    drift.rotation.x = faceX + Math.sin(t * 0.4) * 0.08;
   });
 }
 
