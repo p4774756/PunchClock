@@ -40,9 +40,11 @@ test('舊的款式與顏色會被改成 E 款酒紅', () => {
   assert.deepEqual(normalizeSwimChoice({ style: 'E', color: 'navy' }), SWIM_DEFAULT);
   assert.deepEqual(normalizeSwimChoice({ style: 'E', color: 'wine' }), { style: 'E', color: 'wine' });
   assert.deepEqual(normalizeSwimChoice(null), SWIM_DEFAULT);
-  assert.equal(swimMaskUrl('E'), '/assets/private-team/2f/swim/mask-e.webp');
-  assert.equal(swimMaskUrl('A'), '/assets/private-team/2f/swim/mask-e.webp');
-  assert.equal(swimMaskUrl('nope'), '/assets/private-team/2f/swim/mask-e.webp');
+  assert.equal(swimMaskUrl('E'), '/assets/private-team/2f/swim/mask-e.webp?v=1082');
+  assert.equal(swimMaskUrl('A'), '/assets/private-team/2f/swim/mask-e.webp?v=1082');
+  assert.equal(swimMaskUrl('nope'), '/assets/private-team/2f/swim/mask-e.webp?v=1082');
+  const swimUrlSrc = readFileSync(join(root, 'js/private-team-2f-swim.js'), 'utf8');
+  assert.match(swimUrlSrc, /SWIM_MASK_CACHE = '1082'/);
 });
 
 test('localStorage 讀寫，舊資料會被遷移，壞資料回預設', () => {
@@ -75,6 +77,9 @@ test('二樓不再插入挑選面板，服裝鈕會隱藏；一樓秘書鈕仍�
   assert.match(girl, /private-team-2f-swim\.js/);
   assert.match(girl, /MeshPhysicalMaterial|MeshStandardMaterial/);
   assert.match(girl, /emissiveMap:\s*swimTex/);
+  assert.match(girl, /generateMipmaps = true/);
+  assert.match(girl, /LinearMipmapLinearFilter/);
+  assert.match(girl, /anisotropy = 8/);
   assert.match(girl, /emissive:\s*new THREE\.Color\(0xffffff\)/);
   assert.doesNotMatch(girl, /0x4a2a1c/);
   assert.match(girl, /emissiveIntensity = night \? \(coarse \? 0\.5/);

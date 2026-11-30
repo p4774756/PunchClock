@@ -452,6 +452,19 @@ STYLES = [
 ]
 
 
+def soften_mask_edge(rgba, smooth=8.0, feather=5.0):
+    """Smooth jagged 0.5 isosurface, then feather for AA (#1082). Keeps the cut."""
+    from PIL import Image, ImageFilter
+    R = rgba[:, :, 0]
+    hard = Image.fromarray(np.where(R >= 128, 255, 0).astype(np.uint8), 'L')
+    sil = hard.filter(ImageFilter.GaussianBlur(radius=smooth))
+    sil_h = Image.fromarray(np.where(np.array(sil) >= 128, 255, 0).astype(np.uint8), 'L')
+    soft = sil_h.filter(ImageFilter.GaussianBlur(radius=feather))
+    out = rgba.copy()
+    out[:, :, 0] = np.array(soft)
+    return out
+
+
 def dilate_mask(rgba, n=3):
     """Pad cloth/trim/shade out by n pixels to cover UV seams."""
     H, W, _ = rgba.shape
@@ -687,6 +700,7 @@ for key, fn in STYLES:
     m = raster_style(fn)
     masks[key] = m
     union |= m[:, :, 0] > 0
+    m = soften_mask_edge(m)
     Image.fromarray(m.clip(0, 255).astype(np.uint8), 'RGBA').save(
         'swim-masks/mask-%s.webp' % key.lower(), quality=95, method=6
     )
