@@ -1,6 +1,6 @@
 /**
- * 一樓／二樓前往超時空的古銅全息傳送墊，以及超時空的回程全息環。
- * 只做 3D 物件與擺位，點擊與過場由場景輸入、page、管線室接上。
+ * 一樓老鼠、二樓衛生紙、超時空內褲：看起來像普通小物件，點了才傳送。
+ * 不發光、不打全息字；點擊與過場由場景輸入、page、管線室接上。
  */
 import * as THREE from './vendor/three.module.min.js';
 
@@ -8,10 +8,10 @@ import * as THREE from './vendor/three.module.min.js';
 export const OFFICE_PORTAL_POSITION = Object.freeze({ x: 1.32, z: 1.38 });
 /**
  * 二樓預設鏡頭看向窗邊的模特，右前方地板會出畫，
- * 所以改放在榻榻米右側、盆栽前方的空地。
+ * 所以放在榻榻米右側、盆栽前方的空地。
  */
 export const FLOOR2_PORTAL_POSITION = Object.freeze({ x: 0.98, z: -0.48 });
-export const OFFICE_PORTAL_RADIUS = 0.2;
+export const OFFICE_PORTAL_RADIUS = 0.14;
 
 export const PORTAL_ROLE = 'pipeline-portal';
 export const PORTAL_ROLE_2F = '2f:pipeline-portal';
@@ -19,7 +19,7 @@ export const PORTAL_ROLE_RETURN = 'pipeline-return';
 export const PORTAL_HINT_GO = '前往超時空';
 export const PORTAL_HINT_BACK = '返回辦公室';
 
-/** 超時空回程門：預設鏡頭從 +Z 看向中央渾天儀，放在右前方空地。直式要放在畫面下方、避開玄武與 Oki。 */
+/** 超時空回程物件：沿用 #1100 回程環位置，方便桌面與直式手機點到。 */
 export const PIPELINE_RETURN_PORTAL = Object.freeze({ x: 1.90, y: 0.42, z: 3.40, s: 1.20 });
 export const PIPELINE_RETURN_PORTAL_PORTRAIT = Object.freeze({ x: 1.32, y: -1.92, z: 3.48, s: 1.28 });
 
@@ -70,7 +70,7 @@ export function officePortalIsClear(x, z, radius) {
   return Object.keys(g).every((k) => g[k] > 0);
 }
 
-/** 二樓傳送墊：避開樓梯井、經絡模特、榻榻米、盆栽與左牆書架。 */
+/** 二樓傳送物件：避開樓梯井、經絡模特、榻榻米、盆栽與左牆書架。 */
 export function floor2PortalClearance(x, z, radius) {
   const r = Number.isFinite(radius) ? radius : OFFICE_PORTAL_RADIUS;
   const stair = { x0: -1.8, x1: -0.98, z0: 0.98, z1: 1.8 };
@@ -104,36 +104,14 @@ function tag(obj, role) {
   return obj;
 }
 
-function glowTexture() {
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
-  const g = c.getContext('2d');
-  const grd = g.createRadialGradient(64, 64, 6, 64, 64, 62);
-  grd.addColorStop(0, 'rgba(180, 230, 255, 0.95)');
-  grd.addColorStop(0.35, 'rgba(140, 120, 255, 0.45)');
-  grd.addColorStop(1, 'rgba(80, 40, 180, 0)');
-  g.fillStyle = grd;
-  g.fillRect(0, 0, 128, 128);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.needsUpdate = true;
-  return t;
+function lambert(color) {
+  return new THREE.MeshLambertMaterial({ color });
 }
 
-function attachTick(group, parts) {
+function attachTick(group, tickFn) {
   let hovered = false;
-  group.userData.setHovered = (on) => {
-    hovered = !!on;
-  };
   function tick(now, reduced) {
-    const t = (Number(now) || 0) / 1000;
-    const pulse = reduced ? 0.7 : 0.62 + Math.sin(t * 2.2) * 0.2;
-    const boost = hovered ? 1.25 : 1;
-    if (parts.hoopMat) parts.hoopMat.opacity = Math.max(0.25, Math.min(1, pulse * boost));
-    if (parts.glowMat) parts.glowMat.opacity = Math.max(0.2, Math.min(0.9, (reduced ? 0.4 : 0.38 + Math.sin(t * 1.6) * 0.16) * boost));
-    if (parts.inner && !reduced) parts.inner.rotation.z = t * 0.85;
-    if (parts.inner2 && !reduced) parts.inner2.rotation.z = -t * 0.6;
+    if (typeof tickFn === 'function') tickFn(now, reduced, hovered);
   }
   return {
     group,
@@ -149,8 +127,193 @@ function attachTick(group, parts) {
   };
 }
 
+function addInvisibleHit(group, name, radius, height, y) {
+  const hit = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius, radius, height, 16),
+    new THREE.MeshBasicMaterial({ visible: false })
+  );
+  hit.position.y = y;
+  hit.name = name;
+  group.add(hit);
+  return hit;
+}
+
+/** 低多邊灰鼠：圓耳、粉鼻、細尾巴，坐在踢腳板洞口旁。 */
+function buildMouseProp() {
+  const g = new THREE.Group();
+  g.name = 'officePortalMouse';
+
+  const fur = lambert(0x8a8680);
+  const furDk = lambert(0x6e6a66);
+  const pink = lambert(0xe8a8a0);
+  const noseMat = lambert(0xe88a90);
+  const eyeMat = lambert(0x2a2420);
+
+  const board = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.07, 0.03), lambert(0xc4b49a));
+  board.position.set(0.07, 0.035, -0.055);
+  board.rotation.y = 0.2;
+  board.name = 'officePortalBaseboard';
+  g.add(board);
+  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.02, 14), lambert(0x1a1410));
+  hole.position.set(0.05, 0.032, -0.039);
+  hole.rotation.y = 0.2;
+  hole.name = 'officePortalHole';
+  g.add(hole);
+
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), fur);
+  body.scale.set(1.12, 0.88, 1.4);
+  body.position.set(0, 0.028, 0.008);
+  body.name = 'officePortalMouseBody';
+  g.add(body);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.02, 10, 8), fur);
+  head.position.set(0, 0.04, 0.036);
+  head.name = 'officePortalMouseHead';
+  g.add(head);
+
+  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.01, 8, 6), fur);
+  muzzle.scale.set(1, 0.8, 1.15);
+  muzzle.position.set(0, 0.034, 0.05);
+  g.add(muzzle);
+
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.0045, 8, 6), noseMat);
+  nose.position.set(0, 0.035, 0.058);
+  nose.name = 'officePortalMouseNose';
+  g.add(nose);
+
+  for (const [sx, name] of [[-1, 'officePortalMouseEyeL'], [1, 'officePortalMouseEyeR']]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0032, 8, 6), eyeMat);
+    eye.position.set(sx * 0.008, 0.044, 0.052);
+    eye.name = name;
+    g.add(eye);
+  }
+
+  function makeEar(side, name) {
+    const ear = new THREE.Group();
+    ear.name = name;
+    const outer = new THREE.Mesh(new THREE.SphereGeometry(0.013, 10, 8), fur);
+    outer.scale.set(1, 1, 0.28);
+    ear.add(outer);
+    const inner = new THREE.Mesh(new THREE.SphereGeometry(0.008, 10, 8), pink);
+    inner.scale.set(1, 1, 0.28);
+    inner.position.z = 0.003;
+    ear.add(inner);
+    ear.position.set(side * 0.014, 0.056, 0.032);
+    ear.rotation.set(-0.15, side * 0.25, side * 0.2);
+    g.add(ear);
+    return ear;
+  }
+  const earL = makeEar(-1, 'officePortalMouseEarL');
+  const earR = makeEar(1, 'officePortalMouseEarR');
+
+  const tailPts = [
+    new THREE.Vector3(0, 0.02, -0.028),
+    new THREE.Vector3(0.012, 0.028, -0.055),
+    new THREE.Vector3(-0.006, 0.04, -0.085),
+    new THREE.Vector3(0.016, 0.036, -0.12)
+  ];
+  const tail = new THREE.Mesh(
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(tailPts), 14, 0.0038, 5, false),
+    furDk
+  );
+  tail.name = 'officePortalMouseTail';
+  g.add(tail);
+
+  for (const [sx, sz] of [[-0.012, 0.02], [0.012, 0.02], [-0.012, -0.01], [0.012, -0.01]]) {
+    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.006, 8, 6), fur);
+    paw.scale.set(1, 0.45, 1.1);
+    paw.position.set(sx, 0.004, sz);
+    g.add(paw);
+  }
+
+  return { group: g, earL, earR };
+}
+
+/** 揉成一團的普通白紙，不發光。 */
+function buildTissueProp() {
+  const g = new THREE.Group();
+  g.name = 'officePortalTissue';
+  const paper = lambert(0xf4f1ea);
+  const crease = lambert(0xe4e0d6);
+  const lumps = [
+    { x: 0, y: 0.016, z: 0, sx: 0.05, sy: 0.026, sz: 0.046, rx: 0.35, ry: 0.5, rz: 0.2, mat: paper },
+    { x: 0.016, y: 0.02, z: 0.008, sx: 0.038, sy: 0.022, sz: 0.034, rx: -0.7, ry: 0.9, rz: 0.3, mat: crease },
+    { x: -0.014, y: 0.018, z: 0.01, sx: 0.034, sy: 0.02, sz: 0.036, rx: 0.4, ry: -0.6, rz: 0.5, mat: paper },
+    { x: 0.004, y: 0.028, z: -0.01, sx: 0.03, sy: 0.018, sz: 0.028, rx: 0.8, ry: 0.2, rz: -0.4, mat: paper },
+    { x: -0.008, y: 0.012, z: -0.014, sx: 0.036, sy: 0.016, sz: 0.03, rx: -0.3, ry: 0.7, rz: 0.15, mat: crease },
+    { x: 0.01, y: 0.014, z: 0.018, sx: 0.028, sy: 0.014, sz: 0.024, rx: 0.2, ry: -0.4, rz: 0.6, mat: paper }
+  ];
+  for (let i = 0; i < lumps.length; i++) {
+    const L = lumps[i];
+    const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), L.mat);
+    m.scale.set(L.sx, L.sy, L.sz);
+    m.position.set(L.x, L.y, L.z);
+    m.rotation.set(L.rx, L.ry, L.rz);
+    m.name = 'officePortalTissueLump' + i;
+    g.add(m);
+  }
+  return g;
+}
+
+/** 淡粉色小蝶結內褲，低多邊、不露骨。 */
+function buildPantiesProp() {
+  const g = new THREE.Group();
+  g.name = 'pipelineReturnPanties';
+  const cloth = new THREE.MeshLambertMaterial({ color: 0xf3b8c8, side: THREE.DoubleSide });
+  const clothDk = new THREE.MeshLambertMaterial({ color: 0xe8a0b4, side: THREE.DoubleSide });
+  const bowMat = lambert(0xf0c8d4);
+
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.007, 6, 20), cloth);
+  band.rotation.x = Math.PI / 2;
+  band.position.y = 0.09;
+  band.name = 'pipelineReturnWaist';
+  g.add(band);
+
+  const front = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.085), cloth);
+  front.position.set(0, 0.046, 0.028);
+  front.rotation.x = -0.18;
+  front.name = 'pipelineReturnFront';
+  g.add(front);
+
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.09), clothDk);
+  back.position.set(0, 0.048, -0.024);
+  back.rotation.x = 0.2;
+  back.name = 'pipelineReturnBack';
+  g.add(back);
+
+  const crotch = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.016, 0.055), cloth);
+  crotch.position.set(0, 0.012, 0.002);
+  crotch.name = 'pipelineReturnCrotch';
+  g.add(crotch);
+
+  const bow = new THREE.Group();
+  bow.name = 'pipelineReturnBow';
+  bow.position.set(0, 0.1, 0.03);
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), bowMat);
+  knot.scale.set(1, 0.8, 0.7);
+  bow.add(knot);
+  for (const side of [-1, 1]) {
+    const loop = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), bowMat);
+    loop.scale.set(1.15, 0.7, 0.35);
+    loop.position.set(side * 0.016, 0, 0);
+    loop.rotation.z = side * -0.35;
+    bow.add(loop);
+  }
+  const tailL = new THREE.Mesh(new THREE.PlaneGeometry(0.016, 0.02), bowMat);
+  tailL.position.set(-0.008, -0.014, 0.001);
+  tailL.rotation.z = 0.5;
+  bow.add(tailL);
+  const tailR = new THREE.Mesh(new THREE.PlaneGeometry(0.016, 0.02), bowMat);
+  tailR.position.set(0.008, -0.014, 0.001);
+  tailR.rotation.z = -0.5;
+  bow.add(tailR);
+  g.add(bow);
+
+  return g;
+}
+
 /**
- * 辦公室／二樓：古銅圓墊＋小型站立全息光環。
+ * 辦公室／二樓小物件。
  * opts：{ root|parent, pickRole, hint, position }
  */
 export function buildOfficePortal(opts) {
@@ -158,89 +321,46 @@ export function buildOfficePortal(opts) {
   const role = (opts && opts.pickRole) || PORTAL_ROLE;
   const hint = (opts && opts.hint) || PORTAL_HINT_GO;
   const pos = (opts && opts.position) || OFFICE_PORTAL_POSITION;
+  const is2f = role === PORTAL_ROLE_2F;
   const group = new THREE.Group();
-  group.name = role === PORTAL_ROLE_2F ? 'floor2Portal' : 'officePortal';
+  group.name = is2f ? 'floor2Portal' : 'officePortal';
   group.userData.pickRole = role;
   group.userData.hint = hint;
   group.position.set(pos.x, 0, pos.z);
 
-  const plate = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.17, 0.185, 0.028, 28),
-    new THREE.MeshLambertMaterial({ color: 0x7a4e24 })
-  );
-  plate.position.y = 0.014;
-  plate.name = 'officePortalPlate';
-  group.add(plate);
-
-  const inlay = new THREE.Mesh(
-    new THREE.TorusGeometry(0.125, 0.011, 8, 32),
-    new THREE.MeshLambertMaterial({ color: 0xc9a24a, emissive: 0x5a3a10, emissiveIntensity: 0.4 })
-  );
-  inlay.rotation.x = Math.PI / 2;
-  inlay.position.y = 0.03;
-  inlay.name = 'officePortalInlay';
-  group.add(inlay);
-
-  const well = new THREE.Mesh(
-    new THREE.CircleGeometry(0.11, 24),
-    new THREE.MeshBasicMaterial({ color: 0x0a0714 })
-  );
-  well.rotation.x = -Math.PI / 2;
-  well.position.y = 0.029;
-  well.name = 'officePortalWell';
-  group.add(well);
-
-  const hoopMat = new THREE.MeshBasicMaterial({
-    color: 0x7cf0ff,
-    transparent: true,
-    opacity: 0.8,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false
-  });
-  const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.009, 8, 40), hoopMat);
-  hoop.position.y = 0.165;
-  hoop.name = 'officePortalHoop';
-  group.add(hoop);
-
-  const innerMat = hoopMat.clone();
-  innerMat.color = new THREE.Color(0xb388ff);
-  innerMat.opacity = 0.7;
-  const inner = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.006, 8, 32), innerMat);
-  inner.position.y = 0.165;
-  inner.name = 'officePortalInner';
-  group.add(inner);
-
-  const glowMat = new THREE.MeshBasicMaterial({
-    map: glowTexture(),
-    color: 0x9a88ff,
-    transparent: true,
-    opacity: 0.5,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide
-  });
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.58), glowMat);
-  glow.rotation.x = -Math.PI / 2;
-  glow.position.y = 0.018;
-  glow.renderOrder = 2;
-  glow.name = 'officePortalGlow';
-  group.add(glow);
-
-  const hit = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.21, 0.21, 0.4, 16),
-    new THREE.MeshBasicMaterial({ visible: false })
-  );
-  hit.position.y = 0.2;
-  hit.name = 'officePortalHit';
-  group.add(hit);
+  let tickFn = null;
+  if (is2f) {
+    group.add(buildTissueProp());
+    addInvisibleHit(group, 'officePortalHit', 0.22, 0.36, 0.18);
+  } else {
+    const mouse = buildMouseProp();
+    group.add(mouse.group);
+    // 面向房間內側偏鏡頭，讓預設機位看得到臉與洞口。
+    mouse.group.rotation.y = 0.55;
+    addInvisibleHit(group, 'officePortalHit', 0.24, 0.4, 0.2);
+    const earL0z = mouse.earL.rotation.z;
+    const earR0z = mouse.earR.rotation.z;
+    tickFn = (now, reduced) => {
+      if (reduced) {
+        mouse.earL.rotation.z = earL0z;
+        mouse.earR.rotation.z = earR0z;
+        return;
+      }
+      const t = (Number(now) || 0) / 1000;
+      const twitch = Math.sin(t * 13.5) > 0.93 || Math.sin(t * 2.7 + 1.2) > 0.88;
+      const kick = twitch ? 0.28 : 0;
+      mouse.earL.rotation.z = earL0z - kick;
+      mouse.earR.rotation.z = earR0z + kick * 0.6;
+    };
+  }
 
   tag(group, role);
   if (parent) parent.add(group);
-  return attachTick(group, { hoopMat, glowMat, inner });
+  return attachTick(group, tickFn);
 }
 
 /**
- * 超時空回程門：綠紫全息環，語彙與辦公室那座成對，尺寸稍大以便在星空裡看見。
+ * 超時空回程：淡粉內褲，擺在 #1100 回程環位置，用較大隱形熱區方便點擊。
  * opts：{ parent, placement, hint }
  */
 export function buildPipelineReturnPortal(opts) {
@@ -254,67 +374,28 @@ export function buildPipelineReturnPortal(opts) {
   group.position.set(place.x, place.y, place.z);
   if (Number.isFinite(place.s) && place.s !== 1) group.scale.setScalar(place.s);
 
-  const disc = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.3, 0.34, 0.04, 32),
-    new THREE.MeshBasicMaterial({ color: 0x100818 })
-  );
-  disc.position.y = 0.02;
-  disc.name = 'pipelineReturnDisc';
-  group.add(disc);
+  const drift = new THREE.Group();
+  drift.name = 'pipelineReturnDrift';
+  drift.add(buildPantiesProp());
+  group.add(drift);
 
-  const hoopMat = new THREE.MeshBasicMaterial({
-    color: 0x66ffe8,
-    transparent: true,
-    opacity: 0.85,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false
-  });
-  const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.018, 10, 48), hoopMat);
-  hoop.position.y = 0.34;
-  hoop.name = 'pipelineReturnHoop';
-  group.add(hoop);
-
-  const innerMat = hoopMat.clone();
-  innerMat.color = new THREE.Color(0xc5a0ff);
-  const inner = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.012, 8, 40), innerMat);
-  inner.position.y = 0.34;
-  inner.rotation.y = 0.4;
-  inner.name = 'pipelineReturnInner';
-  group.add(inner);
-
-  const inner2 = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.008, 8, 32), hoopMat.clone());
-  inner2.position.y = 0.34;
-  inner2.rotation.x = 0.5;
-  inner2.name = 'pipelineReturnInner2';
-  group.add(inner2);
-
-  const glowMat = new THREE.MeshBasicMaterial({
-    map: glowTexture(),
-    color: 0x88f0ff,
-    transparent: true,
-    opacity: 0.55,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide
-  });
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.05), glowMat);
-  glow.rotation.x = -Math.PI / 2;
-  glow.position.y = 0.03;
-  glow.renderOrder = 2;
-  glow.name = 'pipelineReturnGlow';
-  group.add(glow);
-
-  const hit = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.48, 0.48, 0.9, 16),
-    new THREE.MeshBasicMaterial({ visible: false })
-  );
-  hit.position.y = 0.36;
-  hit.name = 'pipelineReturnHit';
-  group.add(hit);
+  addInvisibleHit(group, 'pipelineReturnHit', 0.48, 0.9, 0.36);
 
   tag(group, PORTAL_ROLE_RETURN);
   if (parent) parent.add(group);
-  return attachTick(group, { hoopMat, glowMat, inner, inner2 });
+  return attachTick(group, (now, reduced) => {
+    if (reduced) {
+      drift.position.set(0, 0, 0);
+      drift.rotation.set(0.15, 0.4, 0);
+      return;
+    }
+    const t = (Number(now) || 0) / 1000;
+    drift.position.y = Math.sin(t * 0.7) * 0.05;
+    drift.position.x = Math.sin(t * 0.37) * 0.03;
+    drift.rotation.y = 0.35 + t * 0.18;
+    drift.rotation.z = Math.sin(t * 0.55) * 0.12;
+    drift.rotation.x = 0.12 + Math.sin(t * 0.4) * 0.08;
+  });
 }
 
 export function pickPortalHit(raycaster, group) {
