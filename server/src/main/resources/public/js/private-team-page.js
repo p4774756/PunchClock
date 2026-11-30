@@ -1150,7 +1150,6 @@ export function mountPrivateTeamPage(opts) {
     closeStatusCard();
     closeOkiStatusCard();
     closeAuthMenu();
-    setSwimPickerOpen(false);
     paintPipeBtn();
     applyScenePower();
     syncSceneOverlay();
