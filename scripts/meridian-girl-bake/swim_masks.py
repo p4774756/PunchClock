@@ -113,13 +113,31 @@ def bandeau(x, y, z):
 # (u ≲ 0.39 or u ≳ 0.63). Painting those islands, even above Y_CROTCH, shows
 # up as a fabric flap hanging down the inner thigh.
 Y_CROTCH = 0.843
-# Upper bound for erasing thigh-island inner-thigh cloth. Hip / torso sides
-# share those islands above this, so do not raise it blindly.
-Y_INNER_THIGH = 0.940
-AX_INNER_THIGH = 0.065
+# High-cut leg line at the sides (rest-pose metres). Midline stays at Y_CROTCH.
+# Front follows the inguinal crease; the side rises toward the iliac; the back
+# follows the gluteal fold so the buttocks stay covered and the hem does not
+# hang down the posterior thigh toward 殷門 (BL37, y≈0.70).
+Y_LEG_FRONT_SIDE = 0.932
+Y_LEG_LATERAL = 0.940
+Y_LEG_BACK_SIDE = 0.898
+AX_LEG = 0.112
 # UV u of the central crotch / abdomen island (in 0–1).
 U_THIGH_LO = 800 / 2048
 U_THIGH_HI = 1300 / 2048
+
+
+def leg_opening_y(ax, z):
+    """Y of the high-cut leg opening: crotch at the midline, rising at the sides."""
+    u = np.clip(np.asarray(ax, dtype=np.float64) / AX_LEG, 0.0, 1.0)
+    z = np.asarray(z, dtype=np.float64)
+    # Front (z≈-0.10) → side (z≈0) → back (z≈0.10), smoothstep blends.
+    t_fs = np.clip((z + 0.10) / 0.10, 0.0, 1.0)
+    s_fs = t_fs * t_fs * (3.0 - 2.0 * t_fs)
+    y_fs = Y_LEG_FRONT_SIDE + (Y_LEG_LATERAL - Y_LEG_FRONT_SIDE) * s_fs
+    t_sb = np.clip(z / 0.10, 0.0, 1.0)
+    s_sb = t_sb * t_sb * (3.0 - 2.0 * t_sb)
+    y_side = y_fs * (1.0 - s_sb) + Y_LEG_BACK_SIDE * s_sb
+    return Y_CROTCH + (y_side - Y_CROTCH) * (u ** 0.90)
 
 
 def crotch_gusset(x, y, z, y_lo=Y_CROTCH, y_hi=0.900, hw_lo=0.016, hw_hi=0.036):
@@ -134,24 +152,20 @@ def crotch_gusset(x, y, z, y_lo=Y_CROTCH, y_hi=0.900, hw_lo=0.016, hw_hi=0.036):
 
 def brief(x, y, z, y0=0.845, y1=1.022, front_k=1.30, back_k=0.85, front_w=0.118, back_w=0.124, crotch=0.030):
     ax = np.abs(x)
-    # U-shaped leg opening: the midline stays at the downward crotch, then the
-    # hem follows the groin. Boy shorts may lower the *outer* hem (y0 < Y_CROTCH)
-    # without dropping the crotch onto the inner-thigh walls.
-    u = np.clip(ax / 0.108, 0, 1)
+    # High-cut U: midline stays at the downward crotch; the hem follows the
+    # inguinal crease, the side of the hip, and the gluteal fold. A y0 below
+    # Y_CROTCH (boy shorts, unused on the site) only lowers the outer hem.
+    y_edge = leg_opening_y(ax, z)
     if np.isscalar(y0) and y0 < Y_CROTCH:
+        u = np.clip(ax / AX_LEG, 0, 1)
         y_edge = Y_CROTCH + (y0 - Y_CROTCH) * (u ** 0.85)
-    else:
-        # Modest rise along the groin so the front opening reads as a U.
-        rise = np.where(z > 0.0, 0.012, 0.024)
-        y_edge = max(y0, Y_CROTCH) + rise * (u ** 1.45)
     in_b = (y >= y_edge) & (y <= y1)
-    t = np.clip((y - y0) / (y1 - y0), 0, 1)
+    t = np.clip((y - y0) / max(1e-6, y1 - y0), 0, 1)
     front_hw = crotch + front_w * (t ** front_k)
     back_hw = crotch + back_w * (t ** back_k)
     hw = np.where(z > 0.0, back_hw, front_hw)
     gusset = crotch_gusset(x, y, z, y_hi=max(max(y0, Y_CROTCH) + 0.02, 0.900))
-    inner_wall = (y < Y_CROTCH) & (ax < 0.055)
-    return ((in_b & (ax <= hw) & ~inner_wall) | gusset), y0, y1, hw
+    return ((in_b & (ax <= hw)) | gusset), y0, y1, hw
 
 
 def tank_straps(x, y, z):
@@ -281,7 +295,9 @@ def style_D(x, y, z):
 def style_E(x, y, z):
     top = high_neck_top(x, y, z)
     # high-waist brief covers the navel (spine bone ~0.99, 關元 0.955)
-    bot, y0b, y1b, hwb = brief(x, y, z, y0=0.845, y1=1.095, front_k=1.25, back_k=0.8, front_w=0.122, back_w=0.128, crotch=0.030)
+    # Wider just above the raised hem so the cut reaches the hip side cleanly,
+    # without a leftover vertical strip or a hanging back-thigh corner.
+    bot, y0b, y1b, hwb = brief(x, y, z, y0=0.845, y1=1.095, front_k=0.55, back_k=0.55, front_w=0.160, back_w=0.166, crotch=0.028)
     cloth = top | bot
     ax = np.abs(x)
     neck_edge = top & (y > 1.342)
@@ -466,55 +482,9 @@ def _is_thigh_island(u):
     return (u < U_THIGH_LO) | (u > U_THIGH_HI)
 
 
-def erase_inner_thigh_flaps(rgba, radius=5):
-    """Clear cloth that spilled onto inner-thigh UVs.
-
-    Two sources: (1) cleft walls below Y_CROTCH on any island, and (2) the
-    leftover groin / inner-thigh faces unwrapped onto the thigh UV islands
-    above Y_CROTCH, which hang below a normal brief leg line.
-    """
-    P, UV, idx = body['P'], body['UV'], body['idx']
-    H, W, _ = rgba.shape
-    flap = np.zeros((H, W), dtype=bool)
-    for t in idx:
-        uv = UV[t]
-        pts = P[t]
-        ax = np.abs(pts[:, 0])
-        thigh = _is_thigh_island(uv[:, 0])
-        low_wall = (pts[:, 1] < Y_CROTCH) & (ax < 0.055)
-        inner_thigh = thigh & (ax < AX_INNER_THIGH) & (pts[:, 1] > 0.80) & (pts[:, 1] < Y_INNER_THIGH)
-        is_flap = low_wall | inner_thigh
-        if not is_flap.any():
-            continue
-        xs = uv[:, 0] * (W - 1)
-        ys = uv[:, 1] * (H - 1)
-        x0, x1 = int(max(0, np.floor(xs.min()))), int(min(W - 1, np.ceil(xs.max())))
-        y0, y1 = int(max(0, np.floor(ys.min()))), int(min(H - 1, np.ceil(ys.max())))
-        den = (xs[1] - xs[0]) * (ys[2] - ys[0]) - (xs[2] - xs[0]) * (ys[1] - ys[0])
-        if abs(den) < 1e-9:
-            continue
-        gx, gy = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1))
-        w1 = ((gx - xs[0]) * (ys[2] - ys[0]) - (xs[2] - xs[0]) * (gy - ys[0])) / den
-        w2 = ((xs[1] - xs[0]) * (gy - ys[0]) - (gx - xs[0]) * (ys[1] - ys[0])) / den
-        w0 = 1 - w1 - w2
-        m = (w0 >= -0.02) & (w1 >= -0.02) & (w2 >= -0.02)
-        if not m.any():
-            continue
-        Y = w0 * pts[0, 1] + w1 * pts[1, 1] + w2 * pts[2, 1]
-        X = w0 * pts[0, 0] + w1 * pts[1, 0] + w2 * pts[2, 0]
-        Z = w0 * pts[0, 2] + w1 * pts[1, 2] + w2 * pts[2, 2]
-        axp = np.abs(X)
-        U = w0 * uv[0, 0] + w1 * uv[1, 0] + w2 * uv[2, 0]
-        low_px = (Y < Y_CROTCH) & (axp < 0.055)
-        thigh_px = _is_thigh_island(U) & (Y > 0.80) & (Y < Y_INNER_THIGH) & (axp < AX_INNER_THIGH)
-        keep = m & (low_px | thigh_px)
-        if keep.any():
-            flap[gy[keep], gx[keep]] = True
-    if not flap.any():
-        return rgba
-    # Thigh-island UVs are ≥460px from the downward-crotch island; radius is safe.
+def _dilate_bool(cur, radius):
+    H, W = cur.shape
     shifts = ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1))
-    cur = flap.copy()
     for _ in range(radius):
         acc = np.zeros(cur.shape, np.int32)
         for dy, dx in shifts:
@@ -524,6 +494,61 @@ def erase_inner_thigh_flaps(rgba, radius=5):
             sx0, sx1 = max(0, -dx), min(W, W - dx)
             acc[y0:y1, x0:x1] += cur[sy0:sy1, sx0:sx1]
         cur |= acc > 0
+    return cur
+
+
+def erase_inner_thigh_flaps(rgba, radius=5):
+    """Clear cloth below the high-cut leg line, except the crotch gusset.
+
+    This removes: inner-thigh walls below the inguinal V (any UV island),
+    fabric hanging under the buttocks onto the posterior thigh, and leftover
+    side-hip strips below the cut. Thigh-island leftovers can be dilated more
+    because they sit far from the crotch gusset in UV; the centre island uses
+    a tight radius so the perineum stays covered.
+    """
+    P, UV, idx = body['P'], body['UV'], body['idx']
+    H, W, _ = rgba.shape
+    flap_c = np.zeros((H, W), dtype=bool)
+    flap_t = np.zeros((H, W), dtype=bool)
+    for t in idx:
+        uv = UV[t]
+        pts = P[t]
+        if pts[:, 1].max() < 0.70 or pts[:, 1].min() > 1.02:
+            continue
+        xs = uv[:, 0] * (W - 1)
+        ys = uv[:, 1] * (H - 1)
+        x0, x1 = int(max(0, np.floor(xs.min()))), int(min(W - 1, np.ceil(xs.max())))
+        y0, y1 = int(max(0, np.floor(ys.min()))), int(min(H - 1, np.ceil(ys.max())))
+        if x1 < x0 or y1 < y0:
+            continue
+        if rgba[y0:y1 + 1, x0:x1 + 1, 0].max() <= 0:
+            continue
+        den = (xs[1] - xs[0]) * (ys[2] - ys[0]) - (xs[2] - xs[0]) * (ys[1] - ys[0])
+        if abs(den) < 1e-9:
+            continue
+        gx, gy = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1))
+        w1 = ((gx - xs[0]) * (ys[2] - ys[0]) - (xs[2] - xs[0]) * (gy - ys[0])) / den
+        w2 = ((xs[1] - xs[0]) * (gy - ys[0]) - (gx - xs[0]) * (ys[1] - ys[0])) / den
+        w0 = 1 - w1 - w2
+        m = (w0 >= -0.02) & (w1 >= -0.02) & (w2 >= -0.02) & (rgba[gy, gx, 0] > 0)
+        if not m.any():
+            continue
+        Y = w0 * pts[0, 1] + w1 * pts[1, 1] + w2 * pts[2, 1]
+        X = w0 * pts[0, 0] + w1 * pts[1, 0] + w2 * pts[2, 0]
+        Z = w0 * pts[0, 2] + w1 * pts[1, 2] + w2 * pts[2, 2]
+        U = w0 * uv[0, 0] + w1 * uv[1, 0] + w2 * uv[2, 0]
+        axp = np.abs(X)
+        below = m & (Y < leg_opening_y(axp, Z)) & ~crotch_gusset(X, Y, Z)
+        if not below.any():
+            continue
+        thigh = _is_thigh_island(U)
+        if (below & thigh).any():
+            flap_t[gy[below & thigh], gx[below & thigh]] = True
+        if (below & ~thigh).any():
+            flap_c[gy[below & ~thigh], gx[below & ~thigh]] = True
+    if not (flap_c.any() or flap_t.any()):
+        return rgba
+    cur = _dilate_bool(flap_t.copy(), radius) | _dilate_bool(flap_c.copy(), 2)
     out = rgba.copy()
     out[cur] = 0
     return out
