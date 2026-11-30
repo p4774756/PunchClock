@@ -74,6 +74,7 @@ export function officeWorkViewFromPublic(body, nowMs) {
   const okiItems = items.filter(isOfficeOkiOwner);
   const okiActive = okiItems.length > 0;
   const primary = okiItems[0] || null;
+  const okiIssues = okiIssueSet(okiItems, okiDirect);
   const okiView = {
     ...okiDirect,
     active: okiActive,
@@ -88,7 +89,12 @@ export function officeWorkViewFromPublic(body, nowMs) {
     stage: (primary && primary.stage) || okiDirect.stage,
     items: okiItems
   };
-  const tigerView = { ...tiger, active: items };
+  // 秘書面板只看四象鏈上的單；特助的單走 okiView／超時空 Oki 浮台。
+  const tigerView = {
+    ...tiger,
+    active: items.filter((row) => !isSecretaryOkiWork(row, okiIssues)),
+    queue: secretaryQueueWithoutOki(tiger.queue, okiIssues)
+  };
   return {
     tiger: tigerView,
     okiDirect: okiView,
@@ -97,4 +103,30 @@ export function officeWorkViewFromPublic(body, nowMs) {
     okiActive,
     pipeline: pipelineViewFromOffice(tigerView, okiView)
   };
+}
+
+/** 特助進行中與排隊中的單號，用來從秘書列表剔除。 */
+export function okiIssueSet(okiItems, okiDirect) {
+  const out = new Set();
+  const add = (value) => {
+    const issue = Number(value);
+    if (Number.isInteger(issue) && issue > 0) out.add(issue);
+  };
+  (Array.isArray(okiItems) ? okiItems : []).forEach((row) => add(row && row.issue));
+  if (okiDirect && typeof okiDirect === 'object') {
+    add(okiDirect.issue);
+    (Array.isArray(okiDirect.items) ? okiDirect.items : []).forEach((row) => add(row && row.issue));
+    (Array.isArray(okiDirect.queue) ? okiDirect.queue : []).forEach((row) => add(row && row.issue));
+  }
+  return out;
+}
+
+export function isSecretaryOkiWork(row, okiIssues) {
+  if (isOfficeOkiOwner(row)) return true;
+  const issue = asIssue(row);
+  return issue > 0 && okiIssues instanceof Set && okiIssues.has(issue);
+}
+
+export function secretaryQueueWithoutOki(queue, okiIssues) {
+  return (Array.isArray(queue) ? queue : []).filter((row) => !isSecretaryOkiWork(row, okiIssues));
 }

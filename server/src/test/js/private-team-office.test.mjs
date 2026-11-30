@@ -38,6 +38,7 @@ const {
   progressBoardViewFromTiger,
   taskProgressFromTiger,
   mergeSecretaryQueues,
+  excludeOkiDirectFromSecretaryQueue,
   renderQueueList
 } = await loadPublicModule('private-team-office.js');
 
@@ -774,4 +775,26 @@ test('等合併階段：CI 格完成、合併格 current 並標「等合併」�
   assert.equal(waitCi[2].state, 'current');
   assert.equal(waitCi[3].state, 'pending');
   assert.equal(statusLineForActive({ stage: '等 CI', minutes: 5 }), '等 CI・5 分');
+});
+
+test('秘書排隊會拿掉只屬特助的單，其它排隊留下', () => {
+  const officeBody = {
+    success: true,
+    characters: { tiger: { status: '待命中', active: [], completedToday: [], queue: [] } },
+    okiDirect: {
+      active: true,
+      staff: 'f',
+      issue: 1122,
+      items: [{ issue: 1122, title: '中府' }],
+      queue: [{ issue: 1129, title: '特助排隊' }]
+    }
+  };
+  const rows = [
+    { issue: 1122, title: '不該出現在秘書排隊' },
+    { issue: 1129, title: '特助排隊' },
+    { owner: '特助 Oki', issue: 1132, title: '也是特助' },
+    { issue: 1131, title: '四象排隊' }
+  ];
+  const filtered = excludeOkiDirectFromSecretaryQueue(rows, officeBody);
+  assert.equal(filtered.map((i) => i.issue).join(','), '1131');
 });
