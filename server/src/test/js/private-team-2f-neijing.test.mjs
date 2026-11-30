@@ -12,7 +12,6 @@ const {
   REN_DU_NOTE,
   ZIWU_PERIODS,
   ZIWU_TZ,
-  clockHudHtml,
   dailyQuoteAt,
   dailyQuoteIndex,
   formatZiwuRange,
@@ -25,6 +24,7 @@ const {
   taipeiDayNumber,
   taipeiHourMinute,
   taipeiYmd,
+  ziwuHandAngle,
   ziwuIndexForHour,
   ziwuPeriodAt
 } = await loadPublicModule('private-team-2f-neijing.js');
@@ -179,16 +179,33 @@ test('子午流注納子法：臺北時間、含子時跨日', () => {
   assert.equal(hm.minute, 0);
 });
 
-test('時鐘 HUD 指出當令經絡，點擊用的屬性齊全', () => {
-  const html = clockHudHtml(ziwuPeriodAt(taipeiDate('2026-11-30T12:00:00')));
-  assert.match(html, /data-pt-2f-ziwu/);
-  assert.match(html, /心經當令/);
-  assert.match(html, /<ruby>午<rt>ㄨˇ<\/rt><\/ruby>/);
-  assert.match(html, /午時・心經/);
-  assert.doesNotMatch(html, /data-pt-2f-shelf-open/);
-  assert.doesNotMatch(html, /竹簡/);
+test('子午流注指針：23:00 在子格前緣，00:00 正指子，正午指午', () => {
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + ' != ' + b);
+  near(ziwuHandAngle(taipeiDate('2026-11-30T00:00:00')), -Math.PI / 2);
+  near(ziwuHandAngle(taipeiDate('2026-11-30T12:00:00')), Math.PI / 2);
+  near(ziwuHandAngle(taipeiDate('2026-11-30T23:00:00')), -Math.PI / 2 - Math.PI / 12);
+  near(ziwuHandAngle(taipeiDate('2026-11-30T15:00:00')), 3 * Math.PI / 4);
+  const noon = ziwuPeriodAt(taipeiDate('2026-11-30T12:00:00'));
+  near(ziwuHandAngle(noon), Math.PI / 2);
 });
 
+test('時辰方塊已拿掉，改由牆上銅鐘顯示並可點選當令經', () => {
+  const data = readFileSync(join(root, 'private-team-2f-neijing.js'), 'utf8');
+  const ui = readFileSync(join(root, 'private-team-2f-neijing-ui.js'), 'utf8');
+  const clock = readFileSync(join(root, 'private-team-2f-ziwu-clock.js'), 'utf8');
+  const input = readFileSync(join(root, 'private-team-scene-build-input.js'), 'utf8');
+  assert.doesNotMatch(data, /clockHudHtml/);
+  assert.doesNotMatch(data, /pt-2f-ziwu-chip/);
+  assert.doesNotMatch(ui, /clockHudHtml/);
+  assert.doesNotMatch(ui, /pt-2f-ziwu-chip/);
+  assert.doesNotMatch(ui, /pt-2f-neijing-hud/);
+  assert.match(ui, /private-team-2f-ziwu-clock\.js/);
+  assert.match(clock, /drawZiwuClockFace/);
+  assert.match(clock, /branchZy/);
+  assert.match(clock, /納子法・後世整理/);
+  assert.match(clock, /2f:ziwu-clock/);
+  assert.match(input, /子午流注（後世整理，非內經原文），點選當令經絡/);
+});
 
 test('首屏模組不靜態引入內經資料，二樓用動態 import', () => {
   const page = readFileSync(join(root, 'private-team-page.js'), 'utf8');
@@ -228,7 +245,7 @@ test('書架沒有漂浮標籤，仍有微光與游標高亮，HUD 不再放竹�
   assert.match(ui, /floor2BambooShelfHit/);
   assert.doesNotMatch(ui, /fillText\('竹簡'/);
   assert.match(ui, /shelfGlowTexture/);
-  assert.match(data, /pt-2f-ziwu-short/);
+  assert.doesNotMatch(data, /pt-2f-ziwu-chip/);
   assert.doesNotMatch(data, /data-pt-2f-shelf-open/);
   assert.match(input, /applyBambooShelfHover/);
   assert.match(input, /hover === '2f:bamboo-shelf'/);

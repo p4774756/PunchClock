@@ -250,7 +250,8 @@ test('手機直式收合左上 HUD，桌面鏡頭維持原距', () => {
   assert.match(src, /0\.78/);
   assert.match(src, /floor2ViewLookY/);
   assert.match(css, /pt-2f-mer-compact/);
-  assert.match(css, /pt-2f-ziwu-short/);
+  assert.doesNotMatch(css, /pt-2f-ziwu-chip/);
+  assert.doesNotMatch(css, /pt-2f-ziwu-short/);
   assert.match(css, /max-width: 639px/);
   assert.match(css, /#1061/);
 });

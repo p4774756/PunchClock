@@ -770,17 +770,23 @@ export function formatZiwuRange(period) {
   return pad(period.startHour) + ':00–' + pad(period.endHour) + ':00';
 }
 
-export function clockHudHtml(period) {
-  const p = period || ziwuPeriodAt();
-  return (
-    '<button type="button" class="pt-2f-ziwu-chip" data-pt-2f-ziwu aria-label="選取當令' +
-    esc(p.short) + '">' +
-    '<span class="pt-2f-ziwu-short">' + esc(p.branch) + '時・' + esc(p.short) + '</span>' +
-    '<span class="pt-2f-ziwu-branch"><ruby>' + esc(p.branch) + '<rt>' + esc(p.branchZy) + '</rt></ruby>時</span>' +
-    '<span class="pt-2f-ziwu-mer">' + esc(p.short) + '當令</span>' +
-    '<span class="pt-2f-ziwu-range">' + esc(formatZiwuRange(p)) + '</span>' +
-    '</button>'
-  );
+/**
+ * 牆上時鐘指針角度（canvas／直角座標，0 在 3 點鐘、順時針為正）。
+ * 23:00（子時起）在子格前緣，00:00 正指子；順時針一圈為一晝夜。
+ */
+export function ziwuHandAngle(dateOrPeriod) {
+  let hour;
+  let minute;
+  if (dateOrPeriod && Number.isFinite(dateOrPeriod.hour) && Number.isFinite(dateOrPeriod.minute)) {
+    hour = dateOrPeriod.hour;
+    minute = dateOrPeriod.minute;
+  } else {
+    const hm = taipeiHourMinute(dateOrPeriod || new Date());
+    hour = hm.hour;
+    minute = hm.minute;
+  }
+  const minutes = (((hour * 60 + minute) - 23 * 60) + 24 * 60) % (24 * 60);
+  return (minutes / 1440) * Math.PI * 2 - Math.PI / 2 - Math.PI / 12;
 }
 
 export function hasPinyin(s) {

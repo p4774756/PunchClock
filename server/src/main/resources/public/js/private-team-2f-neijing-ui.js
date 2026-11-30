@@ -5,12 +5,12 @@
 import * as THREE from './vendor/three.module.min.js';
 import { FLOOR_HALF } from './private-team-scene-room.js';
 import {
-  clockHudHtml,
   quoteListHtml,
   passageCardHtml,
   shouldShowPassageCard,
   ziwuPeriodAt
 } from './private-team-2f-neijing.js';
+import { buildZiwuClock, paintZiwuClock } from './private-team-2f-ziwu-clock.js';
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -81,39 +81,8 @@ export function setBambooShelfHover(shelf, on) {
   }
 }
 
-function drawClockFace(g, w, h, period) {
-  const cx = w / 2;
-  const cy = h / 2;
-  const r = w * 0.46;
-  g.clearRect(0, 0, w, h);
-  g.fillStyle = '#1a2744';
-  g.beginPath();
-  g.arc(cx, cy, r, 0, Math.PI * 2);
-  g.fill();
-  g.strokeStyle = '#c9a64a';
-  g.lineWidth = 6;
-  g.stroke();
-  const branches = '子丑寅卯辰巳午未申酉戌亥';
-  for (let i = 0; i < 12; i++) {
-    const ang = (i / 12) * Math.PI * 2 - Math.PI / 2;
-    const on = period && period.index === i;
-    g.fillStyle = on ? '#f8dc6e' : '#e8d9a8';
-    g.font = (on ? 'bold ' : '') + '28px "PingFang TC", "Noto Sans TC", sans-serif';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(branches[i], cx + Math.cos(ang) * r * 0.78, cy + Math.sin(ang) * r * 0.78);
-  }
-  g.fillStyle = '#f3e3a6';
-  g.font = 'bold 36px "PingFang TC", "Noto Sans TC", sans-serif';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  if (period) {
-    g.fillText(period.branch + '時', cx, cy - 18);
-    g.font = 'bold 28px "PingFang TC", "Noto Sans TC", sans-serif';
-    g.fillStyle = '#f8dc6e';
-    g.fillText(period.short, cx, cy + 22);
-  }
-}
+
+
 
 export function buildBambooShelf(THREELib) {
   const T = THREELib || THREE;
@@ -173,40 +142,6 @@ export function buildBambooShelf(THREELib) {
   return group;
 }
 
-export function buildZiwuClock(THREELib, period) {
-  const T = THREELib || THREE;
-  const group = new T.Group();
-  group.name = 'floor2ZiwuClock';
-  const tex = canvasTex(256, 256, (g, w, h) => drawClockFace(g, w, h, period || ziwuPeriodAt()));
-  const mat = new T.MeshBasicMaterial({ map: tex, side: T.DoubleSide });
-  const disc = new T.Mesh(new T.CircleGeometry(0.22, 48), mat);
-  disc.name = 'floor2ZiwuClockFace';
-  group.add(disc);
-  const rim = new T.Mesh(
-    new T.RingGeometry(0.22, 0.245, 48),
-    new T.MeshBasicMaterial({ color: 0xc9a64a, side: T.DoubleSide })
-  );
-  rim.position.z = 0.001;
-  group.add(rim);
-  const hit = new T.Mesh(
-    new T.CircleGeometry(0.28, 32),
-    new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide })
-  );
-  hit.position.z = 0.002;
-  group.add(hit);
-  group.userData.clockTex = tex;
-  markPick(group, '2f:ziwu-clock');
-  return group;
-}
-
-export function paintZiwuClock(group, period) {
-  const tex = group && group.userData && group.userData.clockTex;
-  if (!tex || !tex.image) return;
-  const ctx = tex.image.getContext('2d');
-  drawClockFace(ctx, tex.image.width, tex.image.height, period);
-  tex.needsUpdate = true;
-}
-
 /**
  * 掛上二樓的竹簡、時鐘與面板。
  * ctx：{ group, clickables, canvas, doc, win, isActive, getGirl, period }
@@ -234,7 +169,6 @@ export function mountNeijingFloor2(ctx) {
   group.add(clock);
   clickables.push(clock);
 
-  let hud = null;
   let shelfPanel = null;
   let passageCard = null;
   let girlRef = ctx.getGirl ? ctx.getGirl() : null;
@@ -246,21 +180,7 @@ export function mountNeijingFloor2(ctx) {
 
   function bindStage() {
     if (!doc || !stage) return;
-    if (!hud) {
-      hud = doc.createElement('div');
-      hud.className = 'pt-2f-neijing-hud';
-      hud.hidden = true;
-      const hudTl = stage.querySelector('.pt-hud-tl');
-      if (hudTl) hudTl.appendChild(hud);
-      else stage.appendChild(hud);
-      hud.addEventListener('click', (ev) => {
-        const chip = ev.target.closest('[data-pt-2f-ziwu]');
-        if (chip) {
-          ev.preventDefault();
-          selectCurrentMeridian();
-        }
-      });
-    }
+    // 時辰方塊已拿掉，只留牆上的子午流注銅鐘。
     if (!shelfPanel) {
       shelfPanel = doc.createElement('div');
       shelfPanel.className = 'pt-2f-neijing-shelf';
@@ -290,11 +210,6 @@ export function mountNeijingFloor2(ctx) {
       });
     }
     if (canvas) canvas.__privateTeamNeijing = api;
-  }
-
-  function paintHud() {
-    if (!hud) return;
-    hud.innerHTML = clockHudHtml(period);
   }
 
   function syncPassage() {
@@ -360,7 +275,6 @@ export function mountNeijingFloor2(ctx) {
 
   function selectCurrentMeridian() {
     period = ziwuPeriodAt();
-    paintHud();
     paintZiwuClock(clock, period);
     const girl = girlRef || (ctx.getGirl && ctx.getGirl());
     if (girl && girl.setFilter) girl.setFilter('meridian', period.meridianId);
@@ -371,13 +285,11 @@ export function mountNeijingFloor2(ctx) {
   function setActive(on) {
     bindStage();
     const active = !!on && (!ctx.isActive || ctx.isActive());
-    if (hud) hud.hidden = !active;
     if (!active) {
       closeShelf();
       if (passageCard) passageCard.hidden = true;
     } else {
       period = ziwuPeriodAt();
-      paintHud();
       paintZiwuClock(clock, period);
       syncPassage();
     }
@@ -394,7 +306,6 @@ export function mountNeijingFloor2(ctx) {
     if (!(p.minute === lastMinute && p.hour === period.hour && p.branch === period.branch)) {
       lastMinute = p.minute;
       period = p;
-      paintHud();
       paintZiwuClock(clock, period);
     }
     const filter = girlRef && girlRef.getFilter ? girlRef.getFilter() : null;
