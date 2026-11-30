@@ -8,6 +8,9 @@ const {
   OFFICE_TV_FLOATING_SCALE,
   OFFICE_TV_FLOATING_FORWARD,
   officeTvPosterLocalCorners,
+  officeTvFloatingViewportBox,
+  officeTvQuadOverflow,
+  fitOfficeTvFloatingOrbit,
   isOfficeTvMobileViewport,
   shouldUseOfficeTvModalFallback,
   quadScreenSize,
@@ -102,4 +105,55 @@ test('空中投影角點與牆平行：同一朝向，只有放大與往前偏�
   const posterW = 3.6 * (1 - 2 * 0.07) * 0.7;
   assert.ok(posterW * OFFICE_TV_FLOATING_SCALE < 3.6);
   assert.ok(OFFICE_TV_FLOATING_FORWARD > 0);
+});
+
+test('空中投影超出視窗的量，以及收進畫面的鏡頭微調', () => {
+  const box = officeTvFloatingViewportBox(412, 860, { barHeight: 96, margin: 10 });
+  assert.equal(box.left, 10);
+  assert.equal(box.top, 10);
+  assert.equal(box.right, 402);
+  assert.equal(box.bottom, 860 - 96 - 8);
+
+  const clipped = {
+    tl: { x: -80, y: 120 },
+    tr: { x: 260, y: 110 },
+    br: { x: 250, y: 700 },
+    bl: { x: -90, y: 710 }
+  };
+  const over = officeTvQuadOverflow(clipped, box);
+  assert.ok(over.left > 80);
+  assert.ok(over.total > 80);
+
+  const inside = {
+    tl: { x: 20, y: 40 },
+    tr: { x: 380, y: 40 },
+    br: { x: 380, y: 700 },
+    bl: { x: 20, y: 700 }
+  };
+  assert.equal(officeTvQuadOverflow(inside, box).total, 0);
+
+  let yaw = 0;
+  let zoom = 1;
+  const start = { yaw: 0, pitch: 0, zoom: 1 };
+  const result = fitOfficeTvFloatingOrbit({
+    getOrbit: () => ({ yaw, pitch: 0, zoom }),
+    setOrbit: (o) => { yaw = o.yaw; zoom = o.zoom; },
+    getQuad: () => {
+      // 模擬：偏航越大，左緣越進入畫面。
+      const left = -80 + yaw * 2000;
+      return {
+        tl: { x: left, y: 80 },
+        tr: { x: left + 300, y: 80 },
+        br: { x: left + 300, y: 500 },
+        bl: { x: left, y: 500 }
+      };
+    },
+    box,
+    maxSteps: 24
+  });
+  assert.equal(result.start.yaw, 0);
+  assert.ok(result.changed);
+  assert.ok(result.orbit.yaw > 0);
+  assert.ok(result.overflow.total <= 0.5);
+  assert.ok(yaw === result.orbit.yaw);
 });

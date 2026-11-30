@@ -2818,6 +2818,12 @@ button.pt-hud-id-plate {
   overflow: hidden;
 }
 
+/* 全螢幕空中投影時，隱藏右下角跳水／服裝，避免被底部控制列擋住。 */
+.pt-tv-floating-open .pt-hud-br {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 /* 與牆平行的空中投影：全息玻璃外框，不擋房間、不鋪滿瀏覽器。 */
 .pt-tv-inwall-floating .pt-tv-inwall-screen {
   overflow: visible;
