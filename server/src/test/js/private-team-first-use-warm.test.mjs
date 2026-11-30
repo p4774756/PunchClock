@@ -48,6 +48,10 @@ test('閒置預載：水族箱、留言板、其他彈窗 CSS 都排進去（#10
   assert.match(block, /ensureHomeLoginCss/);
   assert.match(block, /prefetchMeridianAssets/);
   assert.match(block, /yieldToMain\(win\)/);
+  // 網路類預載不等手機 4 秒延遲、不排在水族箱後面。
+  assert.match(block, /\{ delay: 300, idleTimeout: 1500 \}/);
+  assert.ok(block.indexOf('prefetchJournalPanel') < block.indexOf('prefetchFloorAquarium'), '留言板預載排在水族箱前');
+  assert.match(page, /cancelPanelPrefetch\(\)/);
   const scene = read('private-team-scene.js');
   assert.match(scene, /prefetchFloorAquarium\(\) \{\s*\n?\s*return typeof warmFloorAquarium === 'function'/);
   const journal = read('home-journal-panel.js');

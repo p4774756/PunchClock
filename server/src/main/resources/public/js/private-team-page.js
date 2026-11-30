@@ -962,17 +962,28 @@ export function mountPrivateTeamPage(opts) {
    * 水族箱（預建＋預編譯，藏起來）、留言板與其他彈窗的 CSS／模組、超時空模組、二樓經絡素材。
    * 一項做完讓出主執行緒再做下一項。
    */
+  let cancelPanelPrefetch = null;
   function scheduleIdleAssetPrefetch() {
+    // #1085 追加：留言板／彈窗 CSS、超時空模組只花網路、主執行緒很輕，開場後馬上（不等手機的 4 秒延遲）
+    // 平行先抓，不排在水族箱預建後面；實測手機原本 6 秒內還沒輪到留言板，第一次點仍要 1.2 秒。
+    if (!cancelPanelPrefetch) {
+      cancelPanelPrefetch = scheduleIdlePrefetch(win, () => {
+        if (!canPrefetchNow(win)) return null;
+        const quiet = (p) => Promise.resolve(p).catch(() => null);
+        return Promise.all([
+          quiet(import('./home-journal-panel.js').then((m) => (typeof m.prefetchJournalPanel === 'function' ? m.prefetchJournalPanel(win, doc) : null))),
+          quiet(import('./home-panel-css-loader.js').then((m) => Promise.all([
+            typeof m.ensureHomeLoginCss === 'function' ? m.ensureHomeLoginCss(win, doc) : null,
+            typeof m.ensureHomeDownloadCss === 'function' ? m.ensureHomeDownloadCss(win, doc) : null
+          ]))),
+          quiet(loadPipelineModules())
+        ]);
+      }, { delay: 300, idleTimeout: 1500 });
+    }
     if (cancelPrefetch) return;
     cancelPrefetch = scheduleIdlePrefetch(win, async () => {
       const steps = [
         () => (scene && typeof scene.prefetchFloorAquarium === 'function' ? scene.prefetchFloorAquarium() : null),
-        () => import('./home-journal-panel.js').then((m) => (typeof m.prefetchJournalPanel === 'function' ? m.prefetchJournalPanel(win, doc) : null)),
-        () => import('./home-panel-css-loader.js').then((m) => Promise.all([
-          typeof m.ensureHomeLoginCss === 'function' ? m.ensureHomeLoginCss(win, doc) : null,
-          typeof m.ensureHomeDownloadCss === 'function' ? m.ensureHomeDownloadCss(win, doc) : null
-        ])),
-        () => loadPipelineModules(),
         () => import('./private-team-2f-girl.js')
           .then((m) => (typeof m.prefetchMeridianAssets === 'function' ? m.prefetchMeridianAssets(win) : null))
       ];
@@ -983,6 +994,7 @@ export function mountPrivateTeamPage(opts) {
       }
     });
   }
+
 
   function scheduleMountScene() {
     const run = () => {
@@ -1736,6 +1748,7 @@ export function mountPrivateTeamPage(opts) {
     },
     destroy() {
       if (typeof cancelPrefetch === 'function') cancelPrefetch();
+      if (typeof cancelPanelPrefetch === 'function') cancelPanelPrefetch();
       if (unbindPageViewport) {
         unbindPageViewport();
         unbindPageViewport = null;
