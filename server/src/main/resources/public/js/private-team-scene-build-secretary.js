@@ -811,6 +811,8 @@ export function buildSecretary(ctx) {
     const wantLounge = !sceneState.dancePlayback && !sceneState.divePlayback && secretaryAtLoungePose(sceneState.tigerStatus, true);
     const poseChanged = sceneState.secretaryInLoungePose !== wantLounge;
     sceneState.secretaryInLoungePose = wantLounge;
+    // OKI-1056：她去沙發時，工作桌前留一張空椅子；坐回桌前時椅子已畫在立繪裡，收起來。
+    setDeskChairVisible(wantLounge);
     if (wantLounge) {
       const sofaPlace = secretarySofaPlacementForOutfit(sceneState.secretaryOutfitId);
       const px = Number(sofaPlace.position.x);
