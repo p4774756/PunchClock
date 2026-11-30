@@ -84,6 +84,27 @@ export function pipelineTagText(issue, title, max) {
   return text ? clip(text, limit) : '';
 }
 
+export const PIPELINE_QUEUE_PREVIEW = 3;
+
+function queueFromRow(row) {
+  if (!row || typeof row !== 'object') return null;
+  const issue = Number(row.issue);
+  const title = safeText(row.title) || safeText(row.note) || safeText(row.phrase);
+  if (!(Number.isInteger(issue) && issue > 0) && !title) return null;
+  return {
+    issue: Number.isInteger(issue) && issue > 0 ? issue : 0,
+    title,
+    tag: pipelineTagText(issue, title)
+  };
+}
+
+/** 浮台排隊預覽：最多 max 筆，其餘以 extra 表示。 */
+export function pipelineQueuePreview(queue, max) {
+  const list = Array.isArray(queue) ? queue.map(queueFromRow).filter(Boolean) : [];
+  const limit = Number.isFinite(max) && max > 0 ? max : PIPELINE_QUEUE_PREVIEW;
+  return { shown: list.slice(0, limit), extra: Math.max(0, list.length - limit) };
+}
+
 function workFromRow(row) {
   const issue = Number(row.issue);
   const title = safeText(row.title) || safeText(row.phrase);
@@ -103,7 +124,7 @@ function workFromRow(row) {
 }
 
 function idlePad(def) {
-  return { id: def.id, name: def.name, color: def.color, css: def.css, active: false, work: [], tag: '', gate: -1 };
+  return { id: def.id, name: def.name, color: def.color, css: def.css, active: false, work: [], queue: [], tag: '', gate: -1 };
 }
 
 /**
@@ -165,10 +186,61 @@ export function pipelineViewFromOffice(tiger, okiDirect) {
     oki.tag = pipelineTagText(okiIssue, note) || (oki.work[0] ? oki.work[0].tag : '親自開發中');
     oki.gate = oki.work[0].gate;
   }
-  if (oki.work.length) {
-    oki.active = true;
-    if (!oki.tag) oki.tag = oki.work[0].tag || '親自開發中';
-    if (!(oki.gate >= 0)) oki.gate = oki.work[0].gate;
+  if (od && Array.isArray(od.items)) {
+    const seen = new Set(oki.work.map((w) => w.issue).filter(Boolean));
+    for (const row of od.items) {
+      const work = workFromRow(row);
+      if (!work) continue;
+      if (work.issue && seen.has(work.issue)) continue;
+      if (work.issue) seen.add(work.issue);
+      oki.work.push(work);
+    }
+  }
+  if (od && Array.isArray(od.queue)) {
+    const busy = new Set(oki.work.map((w) => w.issue).filter(Boolean));
+    for (const row of od.queue) {
+      const q = queueFromRow(row);
+      if (!q || (q.issue && busy.has(q.issue))) continue;
+      oki.queue.push(q);
+    }
+  }
+  const tigerQueue = tiger && Array.isArray(tiger.queue) ? tiger.queue : [];
+  const claimed = new Set();
+  for (const p of pads) {
+    for (const w of p.work) {
+      if (w && w.issue) claimed.add(w.issue);
+    }
+  }
+  const leftover = [];
+  for (const row of tigerQueue) {
+    const q = queueFromRow(row);
+    if (!q) continue;
+    if (q.issue && claimed.has(q.issue)) continue;
+    const chain = chainByName(row && row.chain);
+    if (chain) {
+      byId.get(chain.id).queue.push(q);
+      if (q.issue) claimed.add(q.issue);
+    } else {
+      leftover.push({ q, waitingFor: Number(row && row.waitingFor) });
+    }
+  }
+  for (const row of leftover) {
+    let dest = null;
+    const wait = Number.isInteger(row.waitingFor) && row.waitingFor > 0 ? row.waitingFor : 0;
+    if (wait) {
+      dest = pads.find((p) => p.work.some((w) => w.issue === wait));
+    }
+    if (dest) {
+      dest.queue.push(row.q);
+      if (row.q.issue) claimed.add(row.q.issue);
+    }
+  }
+  if (oki.work.length || oki.queue.length) {
+    oki.active = oki.work.length > 0;
+    if (oki.work.length) {
+      if (!oki.tag) oki.tag = oki.work[0].tag || '親自開發中';
+      if (!(oki.gate >= 0)) oki.gate = oki.work[0].gate;
+    }
   }
   for (const p of pads) {
     if (!p.work.length) continue;

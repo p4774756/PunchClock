@@ -303,6 +303,10 @@ case "$QUEUED_JSON" in
   *'"afterIssue":559'*) ;;
   *) fail "waiter queue json missing afterIssue 559" ;;
 esac
+case "$QUEUED_JSON" in
+  *'"chain":"玄武"'*) ;;
+  *) fail "waiter queue json missing chain 玄武 for port 9477" ;;
+esac
 
 MOCK_PS_WAITERS='  01:00 sh /path/chain-9476-after581-i571-573-572-waiter.sh'
 RUNS_JSON='[{"issue":571,"startedAt":1000}]'

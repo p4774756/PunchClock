@@ -45,15 +45,21 @@ public final class DevMachineStore {
         public final int issue;
         public final Integer afterIssue;
         public final String title;
+        public final String chain;
 
         QueuedEntry(int issue, Integer afterIssue) {
-            this(issue, afterIssue, null);
+            this(issue, afterIssue, null, null);
         }
 
         QueuedEntry(int issue, Integer afterIssue, String title) {
+            this(issue, afterIssue, title, null);
+        }
+
+        QueuedEntry(int issue, Integer afterIssue, String title, String chain) {
             this.issue = issue;
             this.afterIssue = afterIssue;
             this.title = title;
+            this.chain = chain;
         }
     }
 
@@ -1021,10 +1027,22 @@ public final class DevMachineStore {
                 return null;
             }
         }
+        String chain = parseQueuedChain(map.get("chain"));
         if (issue < 1) {
-            return new QueuedEntry(0, afterIssue, title);
+            return new QueuedEntry(0, afterIssue, title, chain);
         }
-        return new QueuedEntry(issue, afterIssue, title);
+        return new QueuedEntry(issue, afterIssue, title, chain);
+    }
+
+    private static String parseQueuedChain(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        String s = String.valueOf(raw).trim();
+        if ("青龍".equals(s) || "白虎".equals(s) || "朱雀".equals(s) || "玄武".equals(s)) {
+            return s;
+        }
+        return null;
     }
 
     private static String parseRole(Object raw) {

@@ -12,6 +12,8 @@
 #   loop [備註]         每 OKI_DIRECT_INTERVAL 秒（預設 180）送一次，收到 INT/TERM 會先 stop
 #   run [備註] -- 指令…  指令跑的期間保持心跳；結束後再送一次，不立刻 stop
 #                       （伺服器 10 分鐘沒新心跳才視為下班；明確 stop 仍立刻結束）
+#   queue add [備註]    把 #N 標題登記為排隊中（不啟動心跳）
+#   queue remove [備註|#N]  從排隊拿掉
 #
 # 備註會公開顯示在辦公室小卡。若備註是 #N 或純數字 N，會查 GitHub issue 標題
 # 並送出「#N 標題」（最多 80 字，依 N 快取）。查不到或伺服器拒收時退回 #N。
@@ -179,6 +181,55 @@ cmd_stop() {
   post '{"active":false}'
 }
 
+cmd_queue_add() {
+  raw=$1
+  if [ -z "$raw" ]; then
+    echo "用法：$0 queue add \"#N 標題\"" >&2
+    return 2
+  fi
+  note=$(expand_note "$raw")
+  if post "{"op":"queue-add","note":"$(json_escape "$note")"}"; then
+    return 0
+  fi
+  id=$(issue_id_from_note "$raw")
+  if [ -n "$id" ] && [ "$note" != "#$id" ]; then
+    post "{"op":"queue-add","note":"$(json_escape "#$id")"}"
+    return $?
+  fi
+  return 1
+}
+
+cmd_queue_remove() {
+  raw=$1
+  if [ -z "$raw" ]; then
+    echo "用法：$0 queue remove \"#N\"" >&2
+    return 2
+  fi
+  id=$(issue_id_from_note "$raw")
+  if [ -z "$id" ]; then
+    # 允許「#1109 標題」這種備註
+    id=$(printf '%s' "$raw" | sed -n 's/.*#\([0-9][0-9]*\).*/\1/p')
+  fi
+  if [ -z "$id" ]; then
+    echo "queue remove 需要 #單號" >&2
+    return 2
+  fi
+  post "{"op":"queue-remove","issue":$id}"
+}
+
+cmd_queue() {
+  action=$1
+  shift
+  case "$action" in
+    add) cmd_queue_add "$1" ;;
+    remove|rm|del) cmd_queue_remove "$1" ;;
+    *)
+      echo "用法：$0 queue add \"#N 標題\" | queue remove \"#N\"" >&2
+      return 2
+      ;;
+  esac
+}
+
 cmd_loop() {
   note=$1
   trap 'cmd_stop; exit 0' INT TERM
@@ -220,8 +271,9 @@ case "$sub" in
   stop) cmd_stop ;;
   loop) cmd_loop "$1" ;;
   run) cmd_run "$@"; exit $? ;;
+  queue) cmd_queue "$@"; exit $? ;;
   *)
-    echo "用法：$0 beat [備註] | stop | loop [備註] | run [備註] -- 指令…" >&2
+    echo "用法：$0 beat [備註] | stop | loop [備註] | run [備註] -- 指令… | queue add \"#N 標題\" | queue remove \"#N\"" >&2
     exit 2
     ;;
 esac

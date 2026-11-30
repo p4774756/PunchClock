@@ -162,6 +162,20 @@ public final class DevMachineRoutes {
         if (body == null) {
             body = Map.of();
         }
+        Object opRaw = body.get("op");
+        if (opRaw != null && !(opRaw instanceof String)) {
+            ctx.status(HttpStatus.BAD_REQUEST).json(Map.of(
+                    "success", false,
+                    "message", "op 必須是字串"
+            ));
+            return;
+        }
+        OkiDirectStore direct = store.okiDirect();
+        String op = opRaw instanceof String ? ((String) opRaw).trim() : "";
+        if ("queue-add".equals(op) || "queue-remove".equals(op)) {
+            handleOkiDirectQueue(ctx, direct, body, op);
+            return;
+        }
         Object activeRaw = body.get("active");
         if (activeRaw != null && !(activeRaw instanceof Boolean)) {
             ctx.status(HttpStatus.BAD_REQUEST).json(Map.of(
@@ -170,7 +184,6 @@ public final class DevMachineRoutes {
             ));
             return;
         }
-        OkiDirectStore direct = store.okiDirect();
         if (Boolean.FALSE.equals(activeRaw)) {
             direct.stop();
             ctx.json(Map.of("success", true, "active", false));
@@ -192,6 +205,52 @@ public final class DevMachineRoutes {
             return;
         }
         ctx.json(Map.of("success", true, "active", true));
+    }
+
+    private void handleOkiDirectQueue(Context ctx, OkiDirectStore direct, Map<String, Object> body, String op) {
+        Object noteRaw = body.get("note");
+        if (noteRaw != null && !(noteRaw instanceof String)) {
+            ctx.status(HttpStatus.BAD_REQUEST).json(Map.of(
+                    "success", false,
+                    "message", "note 必須是字串"
+            ));
+            return;
+        }
+        if ("queue-add".equals(op)) {
+            OkiDirectStore.QueueResult result = direct.queueAdd((String) noteRaw);
+            if (result == OkiDirectStore.QueueResult.BAD_NOTE) {
+                ctx.status(HttpStatus.BAD_REQUEST).json(Map.of(
+                        "success", false,
+                        "message", "note 格式錯誤"
+                ));
+                return;
+            }
+            if (result == OkiDirectStore.QueueResult.MISSING) {
+                ctx.status(HttpStatus.BAD_REQUEST).json(Map.of(
+                        "success", false,
+                        "message", "排隊需要 #單號"
+                ));
+                return;
+            }
+            ctx.json(Map.of("success", true, "op", "queue-add"));
+            return;
+        }
+        int issue = 0;
+        Object issueRaw = body.get("issue");
+        if (issueRaw instanceof Number) {
+            issue = ((Number) issueRaw).intValue();
+        }
+        OkiDirectStore.QueueResult result = issue > 0
+                ? direct.queueRemove(issue)
+                : direct.queueRemoveNote((String) noteRaw);
+        if (result == OkiDirectStore.QueueResult.MISSING) {
+            ctx.status(HttpStatus.BAD_REQUEST).json(Map.of(
+                    "success", false,
+                    "message", "要取消排隊需要 #單號"
+            ));
+            return;
+        }
+        ctx.json(Map.of("success", true, "op", "queue-remove"));
     }
 
     private void list(Context ctx) {

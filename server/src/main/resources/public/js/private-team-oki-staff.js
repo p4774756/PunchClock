@@ -145,7 +145,8 @@ export function okiDirectFromPublic(body, nowMs) {
   const prUrl = typeof raw.prUrl === 'string' ? raw.prUrl : '';
   const stage = raw.stage && typeof raw.stage === 'object' ? raw.stage : (typeof raw.stage === 'string' ? raw.stage : null);
   const items = Array.isArray(raw.items) ? raw.items.filter((row) => row && typeof row === 'object') : [];
-  return { active, staff, note, since, lastNote, lastSince, issue, issueUrl, pr, prUrl, stage, items };
+  const queue = Array.isArray(raw.queue) ? raw.queue.filter((row) => row && typeof row === 'object') : [];
+  return { active, staff, note, since, lastNote, lastSince, issue, issueUrl, pr, prUrl, stage, items, queue };
 }
 
 function emptyOkiDirect(staff) {
@@ -161,7 +162,8 @@ function emptyOkiDirect(staff) {
     pr: 0,
     prUrl: '',
     stage: null,
-    items: []
+    items: [],
+    queue: []
   };
 }
 

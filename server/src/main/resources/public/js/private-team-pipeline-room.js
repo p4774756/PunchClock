@@ -11,6 +11,7 @@ import {
   PIPELINE_GATES,
   PIPELINE_OKI,
   pipelinePadStatusText,
+  pipelineQueuePreview,
   pipelineSummaryText
 } from './private-team-pipeline-status.js';
 
@@ -812,12 +813,21 @@ export async function mountPipelineRoom(opts) {
     const nameEl = el(doc, 'span', 'pt-pipe-tag-name', def.name);
     const stEl = el(doc, 'span', 'pt-pipe-tag-state', isOki ? '休息中' : '待命');
     const issueEl = el(doc, 'span', 'pt-pipe-tag-issue', '');
+    const worksEl = el(doc, 'ul', 'pt-pipe-tag-works');
+    const queueHead = el(doc, 'div', 'pt-pipe-tag-qh', '排隊中');
+    const queueEl = el(doc, 'ul', 'pt-pipe-tag-queue');
+    worksEl.hidden = true;
+    queueHead.hidden = true;
+    queueEl.hidden = true;
     label.appendChild(nameEl);
     label.appendChild(stEl);
     label.appendChild(issueEl);
+    label.appendChild(worksEl);
+    label.appendChild(queueHead);
+    label.appendChild(queueEl);
     labelLayer.appendChild(label);
     pads[def.id] = {
-      def, lay, isOki, group: g, topMat, edgeMat, beam, fig, halo, label, stEl, issueEl,
+      def, lay, isOki, group: g, topMat, edgeMat, beam, fig, halo, label, stEl, issueEl, worksEl, queueHead, queueEl,
       on: 0, target: 0, bobPhase: rnd() * Math.PI * 2, anchor: new THREE.Vector3()
     };
   }
@@ -903,15 +913,34 @@ export async function mountPipelineRoom(opts) {
       const pv = list.find((p) => p && p.id === def.id);
       const active = !!(pv && pv.active);
       pad.target = active ? 1 : 0;
-      const state = active ? pipelinePadStatusText(pv) : (pad.isOki ? '休息中' : '待命');
+      const queuePreview = pipelineQueuePreview(pv && pv.queue, 3);
+      const state = active ? pipelinePadStatusText(pv) : (queuePreview.shown.length ? '排隊中' : (pad.isOki ? '休息中' : '待命'));
       pad.stEl.textContent = state;
       const tag = active && pv.tag ? Array.from(pv.tag).slice(0, labelMax).join('') + (Array.from(pv.tag).length > labelMax ? '…' : '') : '';
       pad.issueEl.textContent = tag;
       pad.issueEl.hidden = !tag;
-      pad.label.classList.toggle('is-active', active);
+      const extraWork = active && pv && Array.isArray(pv.work) ? pv.work.slice(1) : [];
+      const workPreview = pipelineQueuePreview(extraWork, 2);
+      pad.worksEl.textContent = '';
+      for (const w of workPreview.shown) {
+        pad.worksEl.appendChild(el(doc, 'li', null, Array.from(w.tag || '').slice(0, labelMax).join('') + (Array.from(w.tag || '').length > labelMax ? '…' : '')));
+      }
+      if (workPreview.extra) pad.worksEl.appendChild(el(doc, 'li', 'pt-pipe-tag-more', '+' + workPreview.extra));
+      pad.worksEl.hidden = workPreview.shown.length === 0;
+      pad.queueEl.textContent = '';
+      for (const q of queuePreview.shown) {
+        const text = Array.from(q.tag || '').slice(0, labelMax).join('') + (Array.from(q.tag || '').length > labelMax ? '…' : '');
+        pad.queueEl.appendChild(el(doc, 'li', null, text));
+      }
+      if (queuePreview.extra) pad.queueEl.appendChild(el(doc, 'li', 'pt-pipe-tag-more', '+' + queuePreview.extra));
+      pad.queueHead.hidden = queuePreview.shown.length === 0;
+      pad.queueEl.hidden = queuePreview.shown.length === 0;
+      pad.label.classList.toggle('is-active', active || queuePreview.shown.length > 0);
       pad.label.classList.toggle('is-fail', !!(pv && pv.work && pv.work[0] && pv.work[0].failed));
+      pad.label.classList.toggle('has-queue', queuePreview.shown.length > 0);
       pad.labelW = 0;
-      items.push(def.name + '：' + state + (tag ? '，' + tag : ''));
+      const queueHint = queuePreview.shown.length ? '，排隊 ' + (queuePreview.shown.length + queuePreview.extra) + ' 張' : '';
+      items.push(def.name + '：' + state + (tag ? '，' + tag : '') + queueHint);
     }
     headSub.textContent = pipelineSummaryText(view);
     srList.textContent = '';

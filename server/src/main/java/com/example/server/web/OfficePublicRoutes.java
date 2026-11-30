@@ -137,6 +137,7 @@ public final class OfficePublicRoutes {
                 return out;
             }
             OkiDirectStore direct = store.okiDirect();
+            direct.dropStale(now);
             if (github != null) {
                 direct.dropFinished(issue -> isOkiIssueFinished(github, issue));
             }
@@ -176,7 +177,8 @@ public final class OfficePublicRoutes {
             Map<String, Object> row = new LinkedHashMap<>();
             Set<Integer> openIssues = okiDirectIssues(now, store, github);
             boolean heartbeat = direct.isActive(now);
-            boolean active = heartbeat || !openIssues.isEmpty();
+            boolean queued = direct.queueItems() != null && !direct.queueItems().isEmpty();
+            boolean active = heartbeat || !openIssues.isEmpty() || queued;
             row.put("active", active);
             row.put("staff", OkiDirectStore.staffForTime(now));
             OkiDirectStore.LedgerItem latest = direct.latestLedgerItem();
@@ -227,6 +229,18 @@ public final class OfficePublicRoutes {
             if (!items.isEmpty()) {
                 row.put("items", items);
             }
+            List<Map<String, Object>> queue = new ArrayList<>();
+            if (direct != null) {
+                for (OkiDirectStore.QueueItem qItem : direct.queueItems()) {
+                    if (qItem == null || qItem.issue <= 0) {
+                        continue;
+                    }
+                    queue.add(okiDirectPublicQueueItem(qItem, repo));
+                }
+            }
+            if (!queue.isEmpty()) {
+                row.put("queue", queue);
+            }
             return row;
         }
 
@@ -241,6 +255,10 @@ public final class OfficePublicRoutes {
                 item.put("title", note);
                 item.put("note", note);
             }
+            long since = store != null && store.okiDirect() != null ? store.okiDirect().sinceForIssue(issue) : 0L;
+            if (since > 0) {
+                item.put("since", Instant.ofEpochMilli(since).toString());
+            }
             if (repo != null && !repo.isEmpty()) {
                 item.put("issueUrl", issueUrl(repo, issue));
             }
@@ -250,6 +268,24 @@ public final class OfficePublicRoutes {
                 item.put("prUrl", pullUrl(repo, pull.number));
             }
             item.put("stage", OfficeActiveStage.forGithubItem(null, pull));
+            return item;
+        }
+
+
+        private static Map<String, Object> okiDirectPublicQueueItem(OkiDirectStore.QueueItem queued, String repo) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("issue", queued.issue);
+            String note = queued.note;
+            if (note != null && !note.isEmpty()) {
+                item.put("title", note);
+                item.put("note", note);
+            }
+            if (repo != null && !repo.isEmpty()) {
+                item.put("issueUrl", issueUrl(repo, queued.issue));
+            }
+            if (queued.sinceMs > 0) {
+                item.put("since", Instant.ofEpochMilli(queued.sinceMs).toString());
+            }
             return item;
         }
 
@@ -420,6 +456,13 @@ public final class OfficePublicRoutes {
             Set<Integer> seenIssues = new HashSet<>();
             Set<String> seenTitles = new HashSet<>();
             Set<Integer> activeIssues = activeIssueNumbers(now, store, machineId, tiger);
+            List<DevMachineStore.QueuedEntry> heartbeatQueued = effectiveQueued(now, store, machineId, tiger);
+            Set<Integer> heartbeatQueuedIssues = new HashSet<>();
+            for (DevMachineStore.QueuedEntry q : heartbeatQueued) {
+                if (q != null && q.issue > 0) {
+                    heartbeatQueuedIssues.add(q.issue);
+                }
+            }
             if (doc != null && doc.now != null && doc.now.queue != null) {
                 for (DevStatusModels.QueueEntry entry : doc.now.queue) {
                     if (entry == null || entry.item == null) {
@@ -427,7 +470,11 @@ public final class OfficePublicRoutes {
                     }
                     DevStatusModels.Item item = entry.item;
                     if (item.issue > 0) {
-                        if (activeIssues.contains(item.issue) || !seenIssues.add(item.issue)) {
+                        // Heartbeat rows were copied into doc by withHeartbeatQueued without chain;
+                        // skip them here so the loop below can attach chain / waitingFor.
+                        if (activeIssues.contains(item.issue)
+                                || heartbeatQueuedIssues.contains(item.issue)
+                                || !seenIssues.add(item.issue)) {
                             continue;
                         }
                         out.add(queueRowFromItem(item));
@@ -442,7 +489,7 @@ public final class OfficePublicRoutes {
                     out.add(row);
                 }
             }
-            for (DevMachineStore.QueuedEntry q : effectiveQueued(now, store, machineId, tiger)) {
+            for (DevMachineStore.QueuedEntry q : heartbeatQueued) {
                 if (q == null) {
                     continue;
                 }
@@ -482,9 +529,33 @@ public final class OfficePublicRoutes {
                 if (q.afterIssue != null && q.afterIssue > 0) {
                     row.put("waitingFor", q.afterIssue);
                 }
+                String chain = q.chain;
+                if (chain == null || chain.isEmpty()) {
+                    chain = chainForQueuedIssue(q, now, store, machineId, tiger);
+                }
+                if (chain != null && !chain.isEmpty()) {
+                    row.put("chain", chain);
+                }
                 out.add(row);
             }
             return Collections.unmodifiableList(out);
+        }
+
+        private static String chainForQueuedIssue(DevMachineStore.QueuedEntry queued, long now, DevMachineStore store,
+                                                 String machineId, DevMachineStore.Snapshot tiger) {
+            if (queued == null) {
+                return null;
+            }
+            int after = queued.afterIssue != null ? queued.afterIssue : 0;
+            if (after < 1) {
+                return null;
+            }
+            for (DevMachineStore.RunEntry run : effectiveRuns(now, store, machineId, tiger)) {
+                if (run != null && run.issue == after && run.chain != null && !run.chain.isEmpty()) {
+                    return run.chain;
+                }
+            }
+            return null;
         }
 
         private static Map<String, Object> queueRowFromItem(DevStatusModels.Item item) {

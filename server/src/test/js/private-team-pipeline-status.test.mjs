@@ -11,6 +11,7 @@ const {
   pipelineSummaryText,
   isPipelineOkiOwner,
   pipelineTagText,
+  pipelineQueuePreview,
   pipelineViewFromOffice
 } = await loadPublicModule('private-team-pipeline-status.js');
 
@@ -139,4 +140,46 @@ test('心跳與進行中負責人同時存在時不重複掛單', () => {
   assert.equal(v.oki.gate, 2);
   assert.equal(v.oki.tag, '#9 Oki 的單');
   assert.equal(v.activeCount, 1);
+});
+
+test('Oki 控制台列出多張進行中與排隊；不混進四象浮台', () => {
+  const v = pipelineViewFromOffice({ active: [] }, {
+    active: true,
+    issue: 1109,
+    note: '#1109 Oki狀態多單列表',
+    items: [
+      { issue: 1106, title: '#1106 二樓首次載入加速', stage: '等 CI' },
+      { issue: 1109, title: '#1109 Oki狀態多單列表', stage: '開發中' }
+    ],
+    queue: [{ issue: 1110, title: '#1110 排隊單' }]
+  });
+  assert.equal(v.oki.active, true);
+  assert.equal(v.oki.work.length, 2);
+  assert.equal(v.oki.queue.length, 1);
+  assert.equal(v.oki.queue[0].issue, 1110);
+  assert.ok(v.pads.every((p) => p.queue.length === 0 && p.work.length === 0));
+});
+
+test('四象浮台列出排隊中的單，超過 3 張顯示 +N', () => {
+  const preview = pipelineQueuePreview([
+    { issue: 1, title: 'A' },
+    { issue: 2, title: 'B' },
+    { issue: 3, title: 'C' },
+    { issue: 4, title: 'D' }
+  ], 3);
+  assert.equal(preview.shown.length, 3);
+  assert.equal(preview.extra, 1);
+  const v = pipelineViewFromOffice({
+    active: [{ chain: '青龍', issue: 10, title: '進行中', stage: '開發中' }],
+    queue: [
+      { chain: '青龍', issue: 11, title: '下一張' },
+      { chain: '白虎', issue: 21, title: '白虎排隊' },
+      { issue: 12, title: '跟在 10 後面', waitingFor: 10 }
+    ]
+  }, null);
+  const qing = v.pads.find((p) => p.id === 'qinglong');
+  const bai = v.pads.find((p) => p.id === 'baihu');
+  assert.equal(qing.queue.map((q) => q.issue).join(','), '11,12');
+  assert.equal(bai.queue[0].issue, 21);
+  assert.equal(v.oki.queue.length, 0);
 });
