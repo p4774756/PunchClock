@@ -2,6 +2,19 @@ import * as THREE from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { ACUPOINT_DEFAULT_CODES, ACUPOINT_MERIDIANS, acupointsByCodes, acupointMeridianPairs, acupointMeridian, sampleMeridianPolyline } from './private-team-2f-acupoints.js';
 import {
+  isTwelveMeridian,
+  meridianFlowCodes,
+  meridianFlowMeta,
+  accumulateFlowPath,
+  sampleFlowPath,
+  flowAcupointAt,
+  flowDistanceAtTime,
+  flowLoopDurationSec,
+  FLOW_END_PAUSE_SEC,
+  flowCaptionHtml,
+  flowInfoText
+} from './private-team-2f-flow.js';
+import {
   ACUPOINT_REGIONS,
   acuFilterCompactLabel,
   acuFilterHtml,
@@ -512,6 +525,48 @@ export async function mountMeridianGirl(ctx) {
   ring.renderOrder = 5;
   model.add(ring);
 
+  const FLOW_TRAIL_N = 10;
+  const flowGroup = new THREE.Group();
+  flowGroup.name = 'meridianGirlFlow';
+  flowGroup.visible = false;
+  model.add(flowGroup);
+  const flowHeadMat = new THREE.SpriteMaterial({
+    map: dotMat.map,
+    color: 0xfff4c8,
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+    blending: THREE.AdditiveBlending
+  });
+  const flowHeads = [0, 1].map(() => {
+    const s = new THREE.Sprite(flowHeadMat);
+    s.scale.set(0.058, 0.058, 1);
+    s.renderOrder = 6;
+    s.visible = false;
+    flowGroup.add(s);
+    return s;
+  });
+  const flowTrails = [0, 1].map(() => {
+    const arr = [];
+    for (let i = 0; i < FLOW_TRAIL_N; i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: dotMat.map,
+        color: 0xffe08a,
+        transparent: true,
+        depthWrite: false,
+        depthTest: false,
+        blending: THREE.AdditiveBlending,
+        opacity: 0.5
+      }));
+      s.scale.set(0.03, 0.03, 1);
+      s.renderOrder = 5;
+      s.visible = false;
+      flowGroup.add(s);
+      arr.push(s);
+    }
+    return arr;
+  });
+
   // ---- 說明卡
   const stage = canvas.parentElement;
   const card = doc.createElement('div');
@@ -520,6 +575,12 @@ export async function mountMeridianGirl(ctx) {
   card.setAttribute('role', 'dialog');
   card.setAttribute('aria-label', '穴位說明');
   if (stage) stage.appendChild(card);
+  const flowCaption = doc.createElement('div');
+  flowCaption.className = 'pt-2f-flow-caption';
+  flowCaption.hidden = true;
+  flowCaption.setAttribute('aria-live', 'polite');
+  if (stage) stage.appendChild(flowCaption);
+  const flowEsc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const stop = (ev) => ev.stopPropagation();
   card.addEventListener('pointerdown', stop);
   card.addEventListener('click', (ev) => {
@@ -595,6 +656,202 @@ export async function mountMeridianGirl(ctx) {
   const tmpC = new THREE.Vector3();
   const nm = new THREE.Matrix3();
   const raycaster = new THREE.Raycaster();
+
+  let flowState = { on: false, meta: null, paths: [], duration: 8, start: 0, u: 0, code: null, forcedU: null };
+
+  function stopFlow() {
+    flowState.on = false;
+    flowState.meta = null;
+    flowState.paths = [];
+    flowState.code = null;
+    flowState.forcedU = null;
+    flowGroup.visible = false;
+    flowCaption.hidden = true;
+    flowCaption.innerHTML = '';
+    for (const s of flowHeads) s.visible = false;
+    for (const trail of flowTrails) {
+      for (const s of trail) s.visible = false;
+    }
+  }
+
+  function buildFlowPaths(meridianId) {
+    const codes = meridianFlowCodes(meridianId);
+    if (codes.length < 2) return [];
+    const idx = new Map(points.map((pt, i) => [pt.code, i]));
+    let maxSide = 1;
+    for (const c of codes) {
+      const i = idx.get(c);
+      if (i !== undefined) maxSide = Math.max(maxSide, points[i].pts.length);
+    }
+    const sides = [];
+    for (let s = 0; s < maxSide; s++) {
+      const pts = [];
+      for (let k = 1; k < codes.length; k++) {
+        const ia = idx.get(codes[k - 1]);
+        const ib = idx.get(codes[k]);
+        if (ia === undefined || ib === undefined) continue;
+        const sa = Math.min(s, points[ia].pts.length - 1);
+        const sb = Math.min(s, points[ib].pts.length - 1);
+        const poly = pairPolyline(ia, sa, ib, sb);
+        const start = pts.length ? 1 : 0;
+        for (let j = start; j < poly.length; j++) {
+          const q = poly[j];
+          let code = null;
+          if (!pts.length && j === start) code = codes[k - 1];
+          if (j === poly.length - 1) code = codes[k];
+          pts.push({ x: q[0], y: q[1], z: q[2], code });
+        }
+      }
+      if (pts[0] && !pts[0].code) pts[0].code = codes[0];
+      if (pts.length >= 2) sides.push(accumulateFlowPath(pts));
+    }
+    return sides;
+  }
+
+  function startFlow(meridianId) {
+    if (!active || !isTwelveMeridian(meridianId)) {
+      stopFlow();
+      return;
+    }
+    const meta = meridianFlowMeta(meridianId);
+    const paths = buildFlowPaths(meridianId);
+    if (!meta || !paths.length || paths[0].total <= 1e-6) {
+      stopFlow();
+      return;
+    }
+    const color = new THREE.Color(meta.color || '#ffe08a');
+    flowHeadMat.color.copy(color).lerp(new THREE.Color(0xffffff), 0.55);
+    for (const trail of flowTrails) {
+      for (const s of trail) s.material.color.copy(color).lerp(new THREE.Color(0xffffff), 0.2);
+    }
+    flowState.on = true;
+    flowState.meta = meta;
+    flowState.paths = paths;
+    flowState.duration = flowLoopDurationSec(paths[0].total);
+    flowState.start = performance.now();
+    flowState.u = 0;
+    flowState.code = meta.codes[0];
+    flowState.forcedU = null;
+    flowGroup.visible = true;
+    paintFlow(performance.now(), true);
+  }
+
+  function distanceOfCode(path, code) {
+    for (let i = 0; i < path.points.length; i++) {
+      if (path.points[i].code === code) return path.dist[i];
+    }
+    return 0;
+  }
+
+  function flowDistanceNow(now) {
+    const path = flowState.paths[0];
+    if (!path) return 0;
+    if (flowState.forcedU != null) return flowState.forcedU * path.total;
+    const tSec = Math.max(0, ((now || performance.now()) - flowState.start) / 1000);
+    if (sceneState && sceneState.reducedMotion && flowState.meta) {
+      const n = flowState.meta.codes.length;
+      if (!n) return 0;
+      const i = Math.floor(tSec / 0.9) % n;
+      return distanceOfCode(path, flowState.meta.codes[i]);
+    }
+    return flowDistanceAtTime(path.total, tSec, flowState.duration, FLOW_END_PAUSE_SEC);
+  }
+
+  function paintFlow(now, force) {
+    if (!flowState.on || !active) return;
+    const path0 = flowState.paths[0];
+    if (!path0) return;
+    const dist = flowDistanceNow(now);
+    flowState.u = path0.total > 0 ? dist / path0.total : 0;
+    const code = flowAcupointAt(path0, dist);
+    const point = code ? points.find((pt) => pt.code === code) : null;
+    if (code !== flowState.code || force) {
+      flowState.code = code;
+      flowCaption.innerHTML = flowCaptionHtml(flowState.meta, point, flowEsc);
+      const info = bar.querySelector('[data-pt-2f-mer-info]');
+      if (info) info.textContent = flowInfoText(flowState.meta, point);
+    }
+    model.updateMatrixWorld(true);
+    let capX = 0;
+    let capY = 0;
+    let capBest = -1e9;
+    const reduced = !!(sceneState && sceneState.reducedMotion);
+    for (let si = 0; si < flowState.paths.length; si++) {
+      const path = flowState.paths[si];
+      const head = flowHeads[si];
+      if (!head) continue;
+      const d = path0.total > 1e-8 ? dist * (path.total / path0.total) : 0;
+      const samp = sampleFlowPath(path, d);
+      if (!samp) {
+        head.visible = false;
+        continue;
+      }
+      head.position.set(samp.x, samp.y, samp.z);
+      head.visible = true;
+      const trail = flowTrails[si];
+      if (trail && !reduced) {
+        const trailLen = Math.min(0.09, path.total * 0.14);
+        for (let i = 0; i < trail.length; i++) {
+          const td = d - trailLen * ((i + 1) / trail.length);
+          const sp = td >= 0 ? sampleFlowPath(path, td) : null;
+          if (!sp) {
+            trail[i].visible = false;
+            continue;
+          }
+          trail[i].position.set(sp.x, sp.y, sp.z);
+          trail[i].material.opacity = 0.58 * (1 - i / trail.length);
+          const sc = 0.034 * (1 - (i / trail.length) * 0.55);
+          trail[i].scale.set(sc, sc, 1);
+          trail[i].visible = true;
+        }
+      } else if (trail) {
+        for (const s of trail) s.visible = false;
+      }
+      if (camera && canvas) {
+        tmpW.set(samp.x, samp.y, samp.z).applyMatrix4(model.matrixWorld);
+        tmpW.project(camera);
+        if (Math.abs(tmpW.x) <= 1.15 && Math.abs(tmpW.y) <= 1.15 && tmpW.z >= -1 && tmpW.z <= 1) {
+          const score = -tmpW.z;
+          if (score > capBest) {
+            capBest = score;
+            const rect = canvas.getBoundingClientRect();
+            capX = rect.left + ((tmpW.x + 1) / 2) * rect.width;
+            capY = rect.top + ((1 - tmpW.y) / 2) * rect.height;
+          }
+        }
+      }
+    }
+    if (capBest > -1e8 && stage) {
+      const sr = stage.getBoundingClientRect();
+      flowCaption.style.left = (capX - sr.left) + 'px';
+      flowCaption.style.top = (capY - sr.top) + 'px';
+      flowCaption.hidden = false;
+    } else {
+      flowCaption.hidden = true;
+    }
+    dirtyScene();
+  }
+
+  function getFlow() {
+    if (!flowState.on || !flowState.meta) return null;
+    return {
+      meridianId: flowState.meta.id,
+      u: flowState.u,
+      code: flowState.code,
+      duration: flowState.duration,
+      name: flowState.meta.short,
+      first: flowState.meta.codes[0],
+      last: flowState.meta.codes[flowState.meta.codes.length - 1]
+    };
+  }
+
+  function setFlowProgress(u) {
+    if (!flowState.on) return null;
+    if (u == null || Number.isNaN(Number(u))) flowState.forcedU = null;
+    else flowState.forcedU = Math.max(0, Math.min(1, Number(u)));
+    paintFlow(performance.now(), true);
+    return getFlow();
+  }
 
   function instFacesCamera(ii, bodyYawOverride) {
     const it = inst[ii];
@@ -723,7 +980,10 @@ export async function mountMeridianGirl(ctx) {
     const info = bar.querySelector('[data-pt-2f-mer-info]');
     if (!info) return;
     if (mode === 'region') info.textContent = regionInfoText(region);
-    else {
+    else if (flowState.on && flowState.meta) {
+      const point = flowState.code ? points.find((pt) => pt.code === flowState.code) : null;
+      info.textContent = flowInfoText(flowState.meta, point);
+    } else {
       const mer = meridian ? acupointMeridian(meridian) : null;
       info.textContent = mer ? mer.name + '・' + mer.direction + '・' + order.length + ' 穴' : '';
     }
@@ -820,6 +1080,8 @@ export async function mountMeridianGirl(ctx) {
     frameCurrent();
     dirtyScene();
     notifyFilterChange();
+    if (mode === 'meridian' && isTwelveMeridian(meridian) && active) startFlow(meridian);
+    else stopFlow();
   }
 
   function setMeridian(id) {
@@ -934,9 +1196,11 @@ export async function mountMeridianGirl(ctx) {
       openMenu(false);
       setPanelExpanded(false);
       closeCard();
+      stopFlow();
       if (typeof ctx.frameAcupoints === 'function') ctx.frameAcupoints(null);
     } else {
       frameCurrent();
+      if (mode === 'meridian' && isTwelveMeridian(meridian)) startFlow(meridian);
     }
   }
 
@@ -951,6 +1215,7 @@ export async function mountMeridianGirl(ctx) {
       const s = sceneState.reducedMotion ? 0.06 : 0.055 + Math.sin(elapsed * 5) * 0.012;
       ring.scale.set(s, s, 1);
     }
+    if (flowState.on) paintFlow(now || performance.now(), false);
   }
 
   /** 測試／截圖用：某穴（面向鏡頭那一側）在畫面上的位置。 */
@@ -987,6 +1252,8 @@ export async function mountMeridianGirl(ctx) {
     turnTo: startTurn,
     setMeridianSwim,
     getMeridianSwim,
+    getFlow,
+    setFlowProgress,
     whenLinesReady() { return linesReady; }
   };
 }
