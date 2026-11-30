@@ -81,6 +81,11 @@ export function buildPointerInput(ctx) {
     if (tapMs) sceneState.monitorHighlightUntil = tapMs;
   }
 
+  function applyBambooShelfHover(on) {
+    const nj = (sceneState.floor2 && sceneState.floor2.neijing) || (canvas && canvas.__privateTeamNeijing);
+    if (nj && typeof nj.setShelfHover === 'function') nj.setShelfHover(!!on);
+  }
+
   function monitorHighlightActive(now) {
     return sceneState.monitorHovered || now < sceneState.monitorHighlightUntil;
   }
@@ -318,6 +323,7 @@ export function buildPointerInput(ctx) {
         applyHandheldHighlight(false);
         applyLeftPosterHighlight(false);
         applyPosterTubeHover(false);
+        applyBambooShelfHover(false);
         if (canvas && 'title' in canvas) canvas.title = '';
         if (journalBoard) journalBoard.hovered = false;
         setMonitorPanelHighlight(false);
@@ -335,12 +341,15 @@ export function buildPointerInput(ctx) {
     applyHandheldHighlight(hand);
     applyLeftPosterHighlight(poster);
     applyPosterTubeHover(tube);
+    applyBambooShelfHover(hover === '2f:bamboo-shelf');
     if (canvas && 'title' in canvas) {
       const tubeHint = (posterTubeGroup && posterTubeGroup.userData && posterTubeGroup.userData.hint) || '換海報';
       const okiHint = okiStaff && okiStaff.group && okiStaff.group.userData && okiStaff.group.userData.hint;
       if (tube) canvas.title = tubeHint;
       else if (hover === 'okiStaff' && okiHint) canvas.title = okiHint;
       else if (hover === 'journal') canvas.title = '留言板';
+      else if (hover === '2f:bamboo-shelf') canvas.title = '竹簡';
+      else if (hover === '2f:ziwu-clock') canvas.title = '子午流注，點選當令經絡';
       else canvas.title = '';
     }
     if (hand && !mon) {
@@ -360,6 +369,7 @@ export function buildPointerInput(ctx) {
     applyMonitorHighlight(false);
     applyLeftPosterHighlight(false);
     applyPosterTubeHover(false);
+    applyBambooShelfHover(false);
     if (canvas && 'title' in canvas) canvas.title = '';
     if (journalBoard) journalBoard.hovered = false;
     setMonitorPanelHighlight(monitorHighlightActive(performance.now()));

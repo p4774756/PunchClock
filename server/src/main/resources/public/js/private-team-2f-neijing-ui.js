@@ -55,19 +55,63 @@ function bambooSlipTexture(title) {
   });
 }
 
-function shelfPlaqueTexture() {
-  return canvasTex(256, 72, (g, w, h) => {
-    g.fillStyle = '#f0d38a';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#6a4a1c';
-    g.lineWidth = 8;
-    g.strokeRect(4, 4, w - 8, h - 8);
-    g.fillStyle = '#3a2410';
-    g.font = 'bold 40px "Kaiti TC", "KaiTi", "STKaiti", "Noto Serif TC", serif';
+function shelfLabelTexture() {
+  return canvasTex(256, 96, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    const r = 22;
+    g.beginPath();
+    g.moveTo(r, 8);
+    g.lineTo(w - r, 8);
+    g.quadraticCurveTo(w - 8, 8, w - 8, r);
+    g.lineTo(w - 8, h - r);
+    g.quadraticCurveTo(w - 8, h - 8, w - r, h - 8);
+    g.lineTo(r, h - 8);
+    g.quadraticCurveTo(8, h - 8, 8, h - r);
+    g.lineTo(8, r);
+    g.quadraticCurveTo(8, 8, r, 8);
+    g.closePath();
+    g.fillStyle = 'rgba(16, 37, 72, 0.88)';
+    g.fill();
+    g.strokeStyle = '#f3e3a6';
+    g.lineWidth = 6;
+    g.stroke();
+    g.fillStyle = '#f8dc6e';
+    g.font = 'bold 48px "Kaiti TC", "KaiTi", "STKaiti", "PingFang TC", "Noto Serif TC", serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText('竹簡', w / 2, h / 2 + 2);
   });
+}
+
+function shelfGlowTexture() {
+  return canvasTex(128, 128, (g, w, h) => {
+    const cx = w / 2;
+    const cy = h / 2;
+    const grd = g.createRadialGradient(cx, cy, 6, cx, cy, w / 2);
+    grd.addColorStop(0, 'rgba(255, 224, 130, 0.9)');
+    grd.addColorStop(0.45, 'rgba(232, 180, 80, 0.32)');
+    grd.addColorStop(1, 'rgba(232, 180, 80, 0)');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, w, h);
+  });
+}
+
+export function setBambooShelfHover(shelf, on) {
+  if (!shelf) return;
+  shelf.userData.hovered = !!on;
+  const glow = shelf.userData.glow;
+  const sign = shelf.userData.sign;
+  if (on && glow && glow.material) glow.material.opacity = 0.92;
+  const mats = shelf.userData.highlightMats || [];
+  for (const mat of mats) {
+    if (!mat || !mat.emissive) continue;
+    mat.emissive.setHex(on ? 0x5a3a12 : 0x000000);
+    mat.emissiveIntensity = on ? 0.4 : 0;
+  }
+  const baseW = 0.38;
+  const baseH = 0.14;
+  const s = on ? 1.12 : 1;
+  if (sign) sign.scale.set(baseW * s, baseH * s, 1);
 }
 
 function drawClockFace(g, w, h, period) {
@@ -109,11 +153,15 @@ export function buildBambooShelf(THREELib) {
   const group = new T.Group();
   group.name = 'floor2BambooShelf';
   // 薄邊在 X，正面朝房間＋X。不要再轉 90 度，否則從房內只看得到側邊深色板。
+  const highlightMats = [];
   const wood = new T.MeshLambertMaterial({ color: 0xc4a05a });
+  highlightMats.push(wood);
   const frame = new T.Mesh(new T.BoxGeometry(0.04, 0.98, 0.72), wood);
   frame.position.set(-0.01, 0.66, 0);
   group.add(frame);
-  const back = new T.Mesh(new T.BoxGeometry(0.015, 0.86, 0.64), new T.MeshLambertMaterial({ color: 0x8a6230 }));
+  const backMat = new T.MeshLambertMaterial({ color: 0x8a6230 });
+  highlightMats.push(backMat);
+  const back = new T.Mesh(new T.BoxGeometry(0.015, 0.86, 0.64), backMat);
   back.position.set(-0.02, 0.68, 0);
   group.add(back);
   const titles = ['上工', '治未病', '四氣', '經脈', '陰陽'];
@@ -121,6 +169,7 @@ export function buildBambooShelf(THREELib) {
   const startZ = -((titles.length - 1) * 0.115) / 2;
   titles.forEach((title, i) => {
     const mat = new T.MeshLambertMaterial({ map: bambooSlipTexture(title) });
+    highlightMats.push(mat);
     const slip = new T.Mesh(new T.BoxGeometry(0.018, 0.74, slipW), mat);
     slip.position.set(0.03, 0.70, startZ + i * 0.115);
     slip.rotation.y = (i - 2) * 0.03;
@@ -132,20 +181,34 @@ export function buildBambooShelf(THREELib) {
   const topRail = new T.Mesh(new T.BoxGeometry(0.05, 0.03, 0.68), wood);
   topRail.position.set(0.03, 1.08, 0);
   group.add(topRail);
-  const plaque = new T.Mesh(
-    new T.PlaneGeometry(0.30, 0.09),
-    new T.MeshBasicMaterial({ map: shelfPlaqueTexture(), side: T.DoubleSide })
-  );
-  plaque.position.set(0.045, 1.16, 0);
-  plaque.rotation.y = Math.PI / 2;
-  // Plane 預設朝 +Z；轉 Y 90° 後朝 +X，讓房內看得見「竹簡」。
-  group.add(plaque);
+  const glow = new T.Sprite(new T.SpriteMaterial({
+    map: shelfGlowTexture(),
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.5
+  }));
+  glow.name = 'floor2BambooShelfGlow';
+  glow.position.set(0.08, 0.72, 0);
+  glow.scale.set(0.95, 1.2, 1);
+  group.add(glow);
+  const sign = new T.Sprite(new T.SpriteMaterial({
+    map: shelfLabelTexture(),
+    transparent: true,
+    depthWrite: false
+  }));
+  sign.name = 'floor2BambooShelfSign';
+  sign.position.set(0.18, 1.26, 0);
+  sign.scale.set(0.38, 0.14, 1);
+  group.add(sign);
   const hit = new T.Mesh(
-    new T.BoxGeometry(0.12, 1.05, 0.78),
+    new T.BoxGeometry(0.22, 1.2, 0.78),
     new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
   );
-  hit.position.set(0.04, 0.70, 0);
+  hit.position.set(0.08, 0.76, 0);
   group.add(hit);
+  group.userData.glow = glow;
+  group.userData.sign = sign;
+  group.userData.highlightMats = highlightMats;
   markPick(group, '2f:bamboo-shelf');
   return group;
 }
@@ -235,12 +298,6 @@ export function mountNeijingFloor2(ctx) {
         if (chip) {
           ev.preventDefault();
           selectCurrentMeridian();
-          return;
-        }
-        const open = ev.target.closest('[data-pt-2f-shelf-open]');
-        if (open) {
-          ev.preventDefault();
-          openShelf();
         }
       });
     }
@@ -333,6 +390,7 @@ export function mountNeijingFloor2(ctx) {
   function openShelf() {
     bindStage();
     if (!shelfPanel) return;
+    shelfPanel.innerHTML = quoteListHtml();
     shelfPanel.hidden = false;
   }
 
@@ -367,6 +425,10 @@ export function mountNeijingFloor2(ctx) {
     if (clock) clock.visible = true;
   }
 
+  function setShelfHover(on) {
+    setBambooShelfHover(shelf, on);
+  }
+
   function tick(now) {
     const p = ziwuPeriodAt();
     if (!(p.minute === lastMinute && p.hour === period.hour && p.branch === period.branch)) {
@@ -382,6 +444,11 @@ export function mountNeijingFloor2(ctx) {
       closedPassage = false;
       syncPassage();
     }
+    const glow = shelf && shelf.userData && shelf.userData.glow;
+    if (glow && glow.material && !shelf.userData.hovered) {
+      const reduced = !!(ctx.sceneState && ctx.sceneState.reducedMotion);
+      glow.material.opacity = reduced ? 0.5 : 0.42 + Math.sin((now || 0) * 0.0022) * 0.12;
+    }
   }
 
   const api = {
@@ -392,6 +459,7 @@ export function mountNeijingFloor2(ctx) {
     selectCurrentMeridian,
     attachGirl,
     setActive,
+    setShelfHover,
     tick,
     syncPassage,
     getPeriod: () => period,
@@ -400,7 +468,9 @@ export function mountNeijingFloor2(ctx) {
       if (!obj || !ctx.camera || !canvas) return null;
       const cam = ctx.camera;
       const world = new THREE.Vector3();
-      obj.getWorldPosition(world);
+      const aim = role === '2f:bamboo-shelf' && obj.userData && (obj.userData.sign || obj.userData.glow);
+      if (aim && aim.getWorldPosition) aim.getWorldPosition(world);
+      else obj.getWorldPosition(world);
       world.project(cam);
       const rect = canvas.getBoundingClientRect();
       return {

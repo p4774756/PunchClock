@@ -3,6 +3,7 @@ import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { ACUPOINT_DEFAULT_CODES, ACUPOINT_MERIDIANS, acupointsByCodes, acupointMeridianPairs, acupointMeridian, sampleMeridianPolyline } from './private-team-2f-acupoints.js';
 import {
   ACUPOINT_REGIONS,
+  acuFilterCompactLabel,
   acuFilterHtml,
   acupointCardModelWithRegion,
   regionCodes,
@@ -554,14 +555,27 @@ export async function mountMeridianGirl(ctx) {
       openMenu(!!(menu && menu.hasAttribute('hidden')));
       return;
     }
+    if (t.closest('[data-pt-2f-mer-compact]')) {
+      setPanelExpanded(!panelExpanded);
+      return;
+    }
     const opt = t.closest('[data-pt-2f-opt]');
-    if (opt) setFilter(mode, opt.getAttribute('data-pt-2f-opt') || null);
+    if (opt) {
+      setFilter(mode, opt.getAttribute('data-pt-2f-opt') || null);
+      setPanelExpanded(false);
+    }
   });
   const onDocPointer = (ev) => {
-    if (!bar.contains(ev.target)) openMenu(false);
+    if (!bar.contains(ev.target)) {
+      openMenu(false);
+      setPanelExpanded(false);
+    }
   };
   const onDocKey = (ev) => {
-    if (ev.key === 'Escape') openMenu(false);
+    if (ev.key === 'Escape') {
+      openMenu(false);
+      setPanelExpanded(false);
+    }
   };
   if (doc.addEventListener) {
     doc.addEventListener('pointerdown', onDocPointer);
@@ -621,6 +635,8 @@ export async function mountMeridianGirl(ctx) {
     return !meridian || p.meridianId === meridian;
   }
 
+  let panelExpanded = false;
+
   function openMenu(on) {
     const btn = bar.querySelector('[data-pt-2f-drop]');
     const menu = bar.querySelector('[data-pt-2f-menu]');
@@ -628,6 +644,14 @@ export async function mountMeridianGirl(ctx) {
     if (on) menu.removeAttribute('hidden');
     else menu.setAttribute('hidden', '');
     btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+  }
+
+  function setPanelExpanded(on) {
+    panelExpanded = !!on;
+    bar.classList.toggle('is-expanded', panelExpanded);
+    const compact = bar.querySelector('[data-pt-2f-mer-compact]');
+    if (compact) compact.setAttribute('aria-expanded', panelExpanded ? 'true' : 'false');
+    if (!panelExpanded) openMenu(false);
   }
 
   let regionSet = new Set();
@@ -687,6 +711,15 @@ export async function mountMeridianGirl(ctx) {
       }
       openMenu(false);
     }
+    const compact = bar.querySelector('[data-pt-2f-mer-compact]');
+    const compactLabel = bar.querySelector('[data-pt-2f-mer-compact-label]');
+    const compactText = acuFilterCompactLabel(mode, selected);
+    if (compactLabel) compactLabel.textContent = compactText;
+    if (compact) {
+      compact.setAttribute('aria-label', compactText + '，點一下展開篩選');
+      compact.setAttribute('aria-expanded', panelExpanded ? 'true' : 'false');
+    }
+    bar.classList.toggle('is-expanded', panelExpanded);
     const info = bar.querySelector('[data-pt-2f-mer-info]');
     if (!info) return;
     if (mode === 'region') info.textContent = regionInfoText(region);
@@ -899,6 +932,7 @@ export async function mountMeridianGirl(ctx) {
     bar.hidden = !active;
     if (!active) {
       openMenu(false);
+      setPanelExpanded(false);
       closeCard();
       if (typeof ctx.frameAcupoints === 'function') ctx.frameAcupoints(null);
     } else {
