@@ -174,10 +174,11 @@ function makeDoc() {
   return { doc, board, frameHost, inwall, inFrame, closeBtn, nextBtn, expandBtn, fullscreenBtn, modalFullscreenBtn, listeners };
 }
 
-function makeWin(innerWidth) {
+function makeWin(innerWidth, innerHeight) {
   const raf = [];
   return {
     innerWidth,
+    innerHeight: innerHeight || 800,
     requestAnimationFrame(fn) {
       raf.push(fn);
       return raf.length;
@@ -323,5 +324,49 @@ test('手機浮窗的全螢幕會改成牆上的空中投影，離開後若太�
   assert.equal(player.isFloating(), false);
   assert.equal(player.isInWall(), false);
   assert.equal(player.isModalOpen(), true);
+  player.destroy();
+});
+
+test('窄螢幕進入全螢幕會微調鏡頭讓投影入畫，離開時恢復', () => {
+  const { doc, fullscreenBtn } = makeDoc();
+  let yaw = 0;
+  let zoom = 1;
+  const player = wireOfficeTvPlayer({
+    doc,
+    win: makeWin(412, 860),
+    clips: OFFICE_TV_CLIPS,
+    getScene: () => ({
+      getOrbit() { return { yaw, pitch: 0, zoom }; },
+      setOrbit(next) {
+        if (next && Number.isFinite(Number(next.yaw))) yaw = Number(next.yaw);
+        if (next && Number.isFinite(Number(next.zoom))) zoom = Number(next.zoom);
+        return { yaw, pitch: 0, zoom };
+      },
+      projectLeftPosterQuad(opts) {
+        const floating = !!(opts && opts.scale);
+        const left = floating ? (-80 + yaw * 2000) : 40;
+        const w = floating ? 300 : 220;
+        return {
+          visible: true,
+          width: w,
+          tl: { x: left, y: 80 },
+          tr: { x: left + w, y: 80 },
+          br: { x: left + w, y: 400 },
+          bl: { x: left, y: 400 }
+        };
+      }
+    })
+  });
+  player.openFromPoster();
+  assert.equal(player.isInWall(), true);
+  fullscreenBtn.listeners.click[0]({ preventDefault() {}, stopPropagation() {} });
+  assert.equal(player.isFloating(), true);
+  assert.ok(yaw > 0, 'should yaw toward the wall to unclip the left edge');
+  const yawWhileOpen = yaw;
+  player.setFloating(false);
+  assert.equal(player.isFloating(), false);
+  assert.equal(yaw, 0);
+  assert.equal(zoom, 1);
+  assert.ok(yawWhileOpen !== 0);
   player.destroy();
 });

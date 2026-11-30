@@ -154,6 +154,14 @@ test('牆上控制列改成 HUD 圖示按鈕，不再用白底瀏覽器按鈕或
   assert.match(bar, /data-tv-inwall-next[^>]*aria-label="下一則"/);
   assert.match(bar, /data-tv-inwall-fullscreen[^>]*aria-label="全螢幕"/);
   assert.match(bar, /data-tv-inwall-expand[^>]*aria-label="放大"/);
+  const fullSvg = bar.slice(bar.indexOf('data-tv-inwall-fullscreen'), bar.indexOf('data-tv-inwall-expand'));
+  const expandSvg = bar.slice(bar.indexOf('data-tv-inwall-expand'), bar.indexOf('data-tv-inwall-watch'));
+  const fullPath = (fullSvg.match(/path fill="currentColor" d="([^"]+)"/) || [])[1];
+  const expandPath = (expandSvg.match(/path fill="currentColor" d="([^"]+)"/) || [])[1];
+  assert.ok(fullPath && expandPath);
+  assert.notEqual(fullPath, expandPath);
+  assert.match(fullSvg, /title="全螢幕（空中投影）"/);
+  assert.match(expandSvg, /title="放大（浮窗）"/);
   assert.match(bar, /data-tv-inwall-close[^>]*aria-label="關閉"/);
   assert.match(bar, /data-tv-inwall-watch[^>]*aria-label="在 YouTube 觀看"/);
   assert.doesNotMatch(bar, /btn btn-ghost/);

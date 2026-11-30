@@ -14,7 +14,127 @@ export const OFFICE_TV_INWALL_LAYOUT = { width: 640, height: 360 };
 export const OFFICE_TV_FLOATING_SCALE = 1.48;
 export const OFFICE_TV_FLOATING_FORWARD = 1.05;
 
-/** 牆上 16:9 平面的四個角（海報 local 座標）。opts.scale／opts.forward 給空中投影用。 */
+/** 空中投影與視窗邊緣的最小留白（px）。 */
+export const OFFICE_TV_FLOATING_MARGIN = 10;
+
+/** 全螢幕時投影要落在這個框內（底部再扣控制列高度）。 */
+export function officeTvFloatingViewportBox(vw, vh, opts) {
+  const width = Number(vw);
+  const height = Number(vh);
+  const marginRaw = Number(opts && opts.margin);
+  const margin = Number.isFinite(marginRaw) && marginRaw >= 0 ? marginRaw : OFFICE_TV_FLOATING_MARGIN;
+  const barRaw = Number(opts && opts.barHeight);
+  const barH = Number.isFinite(barRaw) && barRaw > 0 ? barRaw : 0;
+  const pad = 8;
+  const left = margin;
+  const top = margin;
+  const right = (width > 0 ? width : 0) - margin;
+  const bottom = (height > 0 ? height : 0) - (barH > 0 ? barH + pad : margin);
+  return {
+    left,
+    top,
+    right: Math.max(left + 1, right),
+    bottom: Math.max(top + 1, bottom)
+  };
+}
+
+/** 投影四角超出 box 的像素（只計正值）。 */
+export function officeTvQuadOverflow(quad, box) {
+  const empty = { left: 0, right: 0, top: 0, bottom: 0, total: 0 };
+  if (!quad || !quad.tl || !quad.tr || !quad.br || !quad.bl || !box) return empty;
+  const xs = [quad.tl.x, quad.tr.x, quad.br.x, quad.bl.x].map(Number);
+  const ys = [quad.tl.y, quad.tr.y, quad.br.y, quad.bl.y].map(Number);
+  if (xs.some((n) => !Number.isFinite(n)) || ys.some((n) => !Number.isFinite(n))) return empty;
+  const minX = Math.min.apply(null, xs);
+  const maxX = Math.max.apply(null, xs);
+  const minY = Math.min.apply(null, ys);
+  const maxY = Math.max.apply(null, ys);
+  const left = Math.max(0, Number(box.left) - minX);
+  const right = Math.max(0, maxX - Number(box.right));
+  const top = Math.max(0, Number(box.top) - minY);
+  const bottom = Math.max(0, maxY - Number(box.bottom));
+  return { left, right, top, bottom, total: left + right + top + bottom };
+}
+
+export function officeTvQuadBounds(quad) {
+  const empty = { minX: 0, maxX: 0, minY: 0, maxY: 0, width: 0, height: 0 };
+  if (!quad || !quad.tl || !quad.tr || !quad.br || !quad.bl) return empty;
+  const xs = [quad.tl.x, quad.tr.x, quad.br.x, quad.bl.x].map(Number);
+  const ys = [quad.tl.y, quad.tr.y, quad.br.y, quad.bl.y].map(Number);
+  if (xs.some((n) => !Number.isFinite(n)) || ys.some((n) => !Number.isFinite(n))) return empty;
+  const minX = Math.min.apply(null, xs);
+  const maxX = Math.max.apply(null, xs);
+  const minY = Math.min.apply(null, ys);
+  const maxY = Math.max.apply(null, ys);
+  return { minX, maxX, minY, maxY, width: maxX - minX, height: maxY - minY };
+}
+
+/** 溢出很重罰，已入畫則獎勵較大的畫面，避免收成一條窄側影。 */
+export function officeTvFloatingFitScore(overflow, bounds) {
+  const over = overflow && Number.isFinite(Number(overflow.total)) ? Number(overflow.total) : 0;
+  const w = bounds && Number.isFinite(Number(bounds.width)) ? Number(bounds.width) : 0;
+  const h = bounds && Number.isFinite(Number(bounds.height)) ? Number(bounds.height) : 0;
+  return over * 5000 - w * h * 0.01;
+}
+
+/**
+ * 嘗試微調偏航／拉遠，讓空中投影完整入畫，並盡量保持較大的正面面積。
+ * 若一開始就已入畫，不改鏡頭。離開全螢幕時要用回傳的 start 還原。
+ */
+export function fitOfficeTvFloatingOrbit(opts) {
+  const getOrbit = opts && opts.getOrbit;
+  const setOrbit = opts && opts.setOrbit;
+  const getQuad = opts && opts.getQuad;
+  const box = opts && opts.box;
+  const maxSteps = Number(opts && opts.maxSteps) > 0 ? Math.floor(Number(opts.maxSteps)) : 24;
+  if (typeof getOrbit !== 'function' || typeof setOrbit !== 'function' || typeof getQuad !== 'function') {
+    return { changed: false, start: null, orbit: null, overflow: officeTvQuadOverflow(null, box) };
+  }
+  const startRaw = getOrbit() || { yaw: 0, pitch: 0, zoom: 1 };
+  function snapshot(o) {
+    return {
+      yaw: Number(o && o.yaw) || 0,
+      pitch: Number(o && o.pitch) || 0,
+      zoom: Number(o && o.zoom) || 1
+    };
+  }
+  function measure(o) {
+    setOrbit(o);
+    const quad = getQuad();
+    const overflow = officeTvQuadOverflow(quad, box);
+    const bounds = officeTvQuadBounds(quad);
+    return { orbit: snapshot(o), overflow, bounds, score: officeTvFloatingFitScore(overflow, bounds) };
+  }
+  const start = snapshot(startRaw);
+  let best = measure(start);
+  if (best.overflow.total <= 0.5) {
+    setOrbit(start);
+    return { changed: false, start, orbit: snapshot(start), overflow: best.overflow };
+  }
+  const yawSpan = 0.85;
+  const yawStep = 0.05;
+  const zoomMax = 2.05;
+  const zoomStep = 0.1;
+  for (let yaw = start.yaw - yawSpan; yaw <= start.yaw + yawSpan + 1e-9; yaw += yawStep) {
+    for (let zoom = start.zoom; zoom <= zoomMax + 1e-9; zoom += zoomStep) {
+      const cand = measure({
+        yaw,
+        pitch: start.pitch,
+        zoom
+      });
+      if (!(cand.bounds.width > 40) || !(cand.bounds.height > 40)) continue;
+      if (cand.score < best.score - 0.01) best = cand;
+    }
+  }
+  setOrbit(best.orbit);
+  return {
+    changed: Math.abs(best.orbit.yaw - start.yaw) > 1e-6 || Math.abs(best.orbit.zoom - start.zoom) > 1e-6,
+    start,
+    orbit: best.orbit,
+    overflow: best.overflow
+  };
+}
+
 export function officeTvPosterLocalCorners(width, height, opts) {
   const w = Number(width);
   const h = Number(height);

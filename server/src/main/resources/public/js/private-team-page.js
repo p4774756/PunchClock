@@ -970,11 +970,15 @@ export function mountPrivateTeamPage(opts) {
       if (scene && typeof scene.setLeftPosterPlaying === 'function') {
         scene.setLeftPosterPlaying(open);
       }
+      if (!open && stage) stage.classList.remove('pt-tv-floating-open');
       if (open) {
         closeStatusCard();
         closeAuthMenu();
         loginModal.close({ fromManager: true, silent: true });
       }
+    },
+    onFloatingChange: (floating) => {
+      if (stage) stage.classList.toggle('pt-tv-floating-open', !!floating);
     }
   });
   const tvModal = tvPlayer.modal;

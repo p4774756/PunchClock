@@ -1075,6 +1075,34 @@ export function mountPrivateTeamScene(canvas, opts) {
     getZoom() {
       return sceneState.zoomFactor;
     },
+    getOrbit() {
+      return {
+        yaw: sceneState.yawRadians,
+        pitch: sceneState.pitchRadians,
+        zoom: sceneState.zoomFactor
+      };
+    },
+    setOrbit(next) {
+      if (next && typeof next === 'object') {
+        const vp = sceneViewportSize();
+        if (Number.isFinite(Number(next.yaw))) {
+          sceneState.yawRadians = clampPrivateTeamYawViewport(Number(next.yaw), vp.w, vp.h);
+        }
+        if (Number.isFinite(Number(next.pitch))) {
+          sceneState.pitchRadians = clampPrivateTeamPitch(Number(next.pitch));
+        }
+        if (Number.isFinite(Number(next.zoom))) {
+          sceneState.zoomFactor = clampPrivateTeamZoom(Number(next.zoom));
+        }
+        applyCameraView();
+        markSceneDirty();
+      }
+      return {
+        yaw: sceneState.yawRadians,
+        pitch: sceneState.pitchRadians,
+        zoom: sceneState.zoomFactor
+      };
+    },
     projectPickRoleToClient,
     setBubbleText(text) {
       const layout = bubbleDrawer.draw(text);

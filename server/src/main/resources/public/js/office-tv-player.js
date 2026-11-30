@@ -3,9 +3,17 @@
 import { wireOfficeTvModal } from './office-tv-modal.js';
 import { wireOfficeTvInWall } from './office-tv-inwall.js';
 import {
+  OFFICE_TV_FLOATING_FORWARD,
+  OFFICE_TV_FLOATING_SCALE,
+  fitOfficeTvFloatingOrbit,
   isOfficeTvMobileViewport,
+  officeTvFloatingViewportBox,
   shouldUseOfficeTvModalFallback
 } from './office-tv-quad.js';
+
+function floatingQuadOpts() {
+  return { scale: OFFICE_TV_FLOATING_SCALE, forward: OFFICE_TV_FLOATING_FORWARD };
+}
 
 export function wireOfficeTvPlayer(opts) {
   const doc = (opts && opts.doc) || globalThis.document;
@@ -14,6 +22,7 @@ export function wireOfficeTvPlayer(opts) {
   const getScene = typeof (opts && opts.getScene) === 'function' ? opts.getScene : null;
   const onModalOpenChange = typeof (opts && opts.onModalOpenChange) === 'function' ? opts.onModalOpenChange : null;
   const onInWallOpenChange = typeof (opts && opts.onInWallOpenChange) === 'function' ? opts.onInWallOpenChange : null;
+  const onFloatingChange = typeof (opts && opts.onFloatingChange) === 'function' ? opts.onFloatingChange : null;
   const clips = opts && opts.clips;
 
   const modal = wireOfficeTvModal({
@@ -52,9 +61,43 @@ export function wireOfficeTvPlayer(opts) {
       modal.open({ autoplay: true });
     },
     onFloatingChange(floating) {
+      applyFloatingCamera(!!floating);
       if (!floating) maybeFallbackToModal();
+      if (onFloatingChange) onFloatingChange(!!(inwall.isFloating && inwall.isFloating()));
     }
   });
+
+  let savedOrbit = null;
+
+  function applyFloatingCamera(on) {
+    const scene = getScene ? getScene() : null;
+    if (!on) {
+      if (scene && savedOrbit && typeof scene.setOrbit === 'function') {
+        scene.setOrbit(savedOrbit);
+      }
+      savedOrbit = null;
+      return;
+    }
+    if (scene && typeof scene.getOrbit === 'function' && !savedOrbit) {
+      savedOrbit = scene.getOrbit();
+    }
+    if (!scene || typeof scene.setOrbit !== 'function' || typeof scene.getOrbit !== 'function') return;
+    const barEl = inwall && inwall.root && inwall.root.querySelector
+      ? inwall.root.querySelector('[data-tv-inwall-bar]')
+      : null;
+    const barH = barEl && Number(barEl.offsetHeight) > 0 ? Number(barEl.offsetHeight) : 56;
+    const vw = viewportWidth();
+    const vh = (win && Number(win.innerHeight) > 0) ? Number(win.innerHeight) : 0;
+    const box = officeTvFloatingViewportBox(vw, vh, { barHeight: barH });
+    fitOfficeTvFloatingOrbit({
+      getOrbit: () => scene.getOrbit(),
+      setOrbit: (o) => scene.setOrbit(o),
+      getQuad: () => readQuad(floatingQuadOpts()),
+      box,
+      maxSteps: 24
+    });
+    if (inwall && typeof inwall.sync === 'function') inwall.sync();
+  }
 
   function maybeFallbackToModal() {
     const quad = readQuad();
@@ -107,6 +150,7 @@ export function wireOfficeTvPlayer(opts) {
   }
 
   function close(meta) {
+    applyFloatingCamera(false);
     if (inwall.isOpen()) inwall.close(meta);
     if (modal.isOpen()) modal.close(meta);
   }
@@ -128,6 +172,7 @@ export function wireOfficeTvPlayer(opts) {
     isModalOpen() { return modal.isOpen(); },
     getIndex() { return inwall.isOpen() ? inwall.getIndex() : modal.getIndex(); },
     destroy() {
+      applyFloatingCamera(false);
       inwall.destroy();
       modal.destroy();
     }
