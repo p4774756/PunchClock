@@ -37,3 +37,6 @@ jobs:
 
       - name: Dev heartbeat selftest
         run: sh scripts/dev-heartbeat-selftest.sh
+
+      - name: Oki-direct heartbeat selftest
+        run: sh scripts/oki-direct-heartbeat-selftest.sh

@@ -63,6 +63,14 @@ json_escape() {
   printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
 }
 
+queue_add_json() {
+  printf '{"op":"queue-add","note":"%s"}' "$(json_escape "$1")"
+}
+
+queue_remove_json() {
+  printf '{"op":"queue-remove","issue":%s}' "$1"
+}
+
 issue_id_from_note() {
   printf '%s' "$1" | grep -E -x '#?[0-9]+' | tr -d '#'
 }
@@ -188,12 +196,12 @@ cmd_queue_add() {
     return 2
   fi
   note=$(expand_note "$raw")
-  if post "{"op":"queue-add","note":"$(json_escape "$note")"}"; then
+  if post "$(queue_add_json "$note")"; then
     return 0
   fi
   id=$(issue_id_from_note "$raw")
   if [ -n "$id" ] && [ "$note" != "#$id" ]; then
-    post "{"op":"queue-add","note":"$(json_escape "#$id")"}"
+    post "$(queue_add_json "#$id")"
     return $?
   fi
   return 1
@@ -214,7 +222,7 @@ cmd_queue_remove() {
     echo "queue remove 需要 #單號" >&2
     return 2
   fi
-  post "{"op":"queue-remove","issue":$id}"
+  post "$(queue_remove_json "$id")"
 }
 
 cmd_queue() {
@@ -272,6 +280,14 @@ case "$sub" in
   loop) cmd_loop "$1" ;;
   run) cmd_run "$@"; exit $? ;;
   queue) cmd_queue "$@"; exit $? ;;
+  json-queue-add)
+    queue_add_json "$1"
+    exit 0
+    ;;
+  json-queue-remove)
+    queue_remove_json "$1"
+    exit 0
+    ;;
   *)
     echo "用法：$0 beat [備註] | stop | loop [備註] | run [備註] -- 指令… | queue add \"#N 標題\" | queue remove \"#N\"" >&2
     exit 2
