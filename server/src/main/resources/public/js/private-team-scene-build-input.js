@@ -184,6 +184,8 @@ export function buildPointerInput(ctx) {
     else if (role === 'secretary') obj = bubble;
     else if (role === 'vinyl') obj = vinylTurntable;
     else if (role === 'posterTube') obj = posterTubeGroup;
+    else if (role === 'pipeline-portal') obj = sceneState.officePortal && sceneState.officePortal.group;
+    else if (role === '2f:pipeline-portal') obj = sceneState.floor2 && sceneState.floor2.portal && sceneState.floor2.portal.group;
     if (!obj) return null;
     camera.updateMatrixWorld(true);
     obj.updateWorldMatrix(true, false);
