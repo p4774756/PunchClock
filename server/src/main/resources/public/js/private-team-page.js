@@ -1274,6 +1274,10 @@ export function mountPrivateTeamPage(opts) {
     if (ev.key === 'Escape') {
       if (tvOpen || tvInWallOpen) {
         ev.preventDefault();
+        if (tvInWallOpen && tvPlayer.isFloating && tvPlayer.isFloating()) {
+          tvPlayer.setFloating(false);
+          return;
+        }
         tvPlayer.close();
         return;
       }

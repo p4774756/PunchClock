@@ -14,6 +14,7 @@ export function wireOfficeTvModal(opts) {
   const doc = (opts && opts.doc) || globalThis.document;
   const win = (opts && opts.win) || globalThis;
   const onOpenChange = typeof (opts && opts.onOpenChange) === 'function' ? opts.onOpenChange : null;
+  const onFullscreen = typeof (opts && opts.onFullscreen) === 'function' ? opts.onFullscreen : null;
   const officeModal = opts && opts.officeModal;
   const clips = (opts && Array.isArray(opts.clips) && opts.clips.length) ? opts.clips : OFFICE_TV_CLIPS;
 
@@ -35,6 +36,7 @@ export function wireOfficeTvModal(opts) {
   const closeBtn = board.querySelector('[data-tv-close]');
   const prevBtn = board.querySelector('[data-tv-prev]');
   const nextBtn = board.querySelector('[data-tv-next]');
+  const fullscreenBtn = board.querySelector('[data-tv-fullscreen]');
   const watchLink = board.querySelector('[data-tv-watch]');
   const panel = board.querySelector('.pt-tv-panel') || board.querySelector('.roadmap-panel');
 
@@ -127,6 +129,11 @@ export function wireOfficeTvModal(opts) {
   if (nextBtn) nextBtn.addEventListener('click', (ev) => {
     ev.preventDefault();
     showIndex(officeTvIndexAfter(index, 1, clips.length));
+  });
+  if (fullscreenBtn) fullscreenBtn.addEventListener('click', (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (onFullscreen) onFullscreen(index);
   });
 
   if (board) {

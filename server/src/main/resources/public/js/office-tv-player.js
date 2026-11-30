@@ -23,13 +23,16 @@ export function wireOfficeTvPlayer(opts) {
     officeModal,
     onOpenChange(open) {
       if (onModalOpenChange) onModalOpenChange(open);
+    },
+    onFullscreen(index) {
+      enterFloating(index);
     }
   });
 
-  function readQuad() {
+  function readQuad(opts) {
     const scene = getScene ? getScene() : null;
     if (scene && typeof scene.projectLeftPosterQuad === 'function') {
-      return scene.projectLeftPosterQuad();
+      return scene.projectLeftPosterQuad(opts);
     }
     return null;
   }
@@ -47,8 +50,39 @@ export function wireOfficeTvPlayer(opts) {
       if (onInWallOpenChange) onInWallOpenChange(false);
       if (typeof modal.setIndex === 'function') modal.setIndex(index);
       modal.open({ autoplay: true });
+    },
+    onFloatingChange(floating) {
+      if (!floating) maybeFallbackToModal();
     }
   });
+
+  function maybeFallbackToModal() {
+    const quad = readQuad();
+    const mobile = isOfficeTvMobileViewport(viewportWidth());
+    const screenWidth = quad && Number(quad.width) ? Number(quad.width) : 0;
+    if (!shouldUseOfficeTvModalFallback({ isMobile: mobile, screenWidth })) return false;
+    const idx = inwall.getIndex();
+    if (inwall.isOpen()) inwall.close({ silent: true });
+    if (onInWallOpenChange) onInWallOpenChange(false);
+    if (typeof modal.setIndex === 'function') modal.setIndex(idx);
+    modal.open({ autoplay: true });
+    return true;
+  }
+
+  function enterFloating(index) {
+    const idx = index == null
+      ? (inwall.isOpen() ? inwall.getIndex() : modal.getIndex())
+      : index;
+    if (modal.isOpen()) modal.close({ silent: true, fromManager: true });
+    if (typeof inwall.setIndex === 'function') inwall.setIndex(idx);
+    if (!inwall.isOpen()) inwall.open({ autoplay: true });
+    if (inwall.setFloating) inwall.setFloating(true);
+  }
+
+  function exitFloating() {
+    if (!inwall.isFloating || !inwall.isFloating()) return;
+    inwall.setFloating(false);
+  }
 
   function viewportWidth() {
     if (win && Number(win.innerWidth) > 0) return Number(win.innerWidth);
@@ -86,6 +120,11 @@ export function wireOfficeTvPlayer(opts) {
     close,
     isOpen() { return modal.isOpen() || inwall.isOpen(); },
     isInWall() { return inwall.isOpen(); },
+    isFloating() { return !!(inwall.isFloating && inwall.isFloating()); },
+    setFloating(next) {
+      if (next) enterFloating();
+      else exitFloating();
+    },
     isModalOpen() { return modal.isOpen(); },
     getIndex() { return inwall.isOpen() ? inwall.getIndex() : modal.getIndex(); },
     destroy() {

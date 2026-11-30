@@ -9,6 +9,36 @@ export const OFFICE_TV_MOBILE_MAX_WIDTH = 600;
 /** 牆上播放器用的固定 16:9 版面，實際大小交給 matrix3d 去對齊四角。 */
 export const OFFICE_TV_INWALL_LAYOUT = { width: 640, height: 360 };
 
+/** 全螢幕空中投影：與牆平行放大，沿海報 local +Z（房間內）往前浮出。
+ *  scale 要讓寬度仍小於房間 FLOOR_SIZE（3.6；牆上畫約 3.6×0.86×0.7）。 */
+export const OFFICE_TV_FLOATING_SCALE = 1.48;
+export const OFFICE_TV_FLOATING_FORWARD = 1.05;
+
+/** 牆上 16:9 平面的四個角（海報 local 座標）。opts.scale／opts.forward 給空中投影用。 */
+export function officeTvPosterLocalCorners(width, height, opts) {
+  const w = Number(width);
+  const h = Number(height);
+  const scale = Number(opts && opts.scale) > 0 ? Number(opts.scale) : 1;
+  const forwardRaw = Number(opts && opts.forward);
+  const z = Number.isFinite(forwardRaw) ? forwardRaw : 0;
+  if (!(w > 0) || !(h > 0)) {
+    return {
+      tl: { x: 0, y: 0, z },
+      tr: { x: 0, y: 0, z },
+      br: { x: 0, y: 0, z },
+      bl: { x: 0, y: 0, z }
+    };
+  }
+  const hw = (w * scale) / 2;
+  const hh = (h * scale) / 2;
+  return {
+    tl: { x: -hw, y: hh, z },
+    tr: { x: hw, y: hh, z },
+    br: { x: hw, y: -hh, z },
+    bl: { x: -hw, y: -hh, z }
+  };
+}
+
 export function isOfficeTvMobileViewport(width) {
   return Number(width) <= OFFICE_TV_MOBILE_MAX_WIDTH;
 }

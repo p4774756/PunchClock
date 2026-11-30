@@ -5,6 +5,9 @@ import { loadPublicModule } from './load-public-module.mjs';
 const {
   OFFICE_TV_INWALL_MIN_WIDTH,
   OFFICE_TV_INWALL_LAYOUT,
+  OFFICE_TV_FLOATING_SCALE,
+  OFFICE_TV_FLOATING_FORWARD,
+  officeTvPosterLocalCorners,
   isOfficeTvMobileViewport,
   shouldUseOfficeTvModalFallback,
   quadScreenSize,
@@ -67,4 +70,36 @@ test('矩形對到平移與梯形時，四個角會對到目標', () => {
   }
   const size = quadScreenSize(tl, tr, br, bl);
   assert.ok(size.width > 200 && size.height > 100);
+});
+
+test('空中投影角點與牆平行：同一朝向，只有放大與往前偏移', () => {
+  const w = 2.0;
+  const h = 1.125;
+  const wall = officeTvPosterLocalCorners(w, h);
+  assert.equal(wall.tl.z, 0);
+  assert.equal(wall.tr.z, 0);
+  assert.equal(wall.br.z, 0);
+  assert.equal(wall.bl.z, 0);
+  assert.equal(wall.tl.x, -1);
+  assert.equal(wall.tr.x, 1);
+  assert.equal(wall.tl.y, wall.tr.y);
+  assert.equal(wall.bl.y, wall.br.y);
+
+  const opts = { scale: OFFICE_TV_FLOATING_SCALE, forward: OFFICE_TV_FLOATING_FORWARD };
+  const float = officeTvPosterLocalCorners(w, h, opts);
+  // 四角同一 forward，沒有側轉（沒有左右不同的 z）。
+  assert.equal(float.tl.z, OFFICE_TV_FLOATING_FORWARD);
+  assert.equal(float.tr.z, OFFICE_TV_FLOATING_FORWARD);
+  assert.equal(float.br.z, OFFICE_TV_FLOATING_FORWARD);
+  assert.equal(float.bl.z, OFFICE_TV_FLOATING_FORWARD);
+  assert.equal(float.tl.x, -float.tr.x);
+  assert.equal(float.bl.x, -float.br.x);
+  assert.equal(float.tl.y, float.tr.y);
+  assert.equal(float.bl.y, float.br.y);
+  assert.ok(Math.abs(float.tr.x - wall.tr.x * OFFICE_TV_FLOATING_SCALE) < 1e-10);
+  assert.ok(Math.abs(float.tl.y - wall.tl.y * OFFICE_TV_FLOATING_SCALE) < 1e-10);
+  // 放大後仍應窄於房間寬 3.6（牆上畫約 3.6×0.86×0.7）。
+  const posterW = 3.6 * (1 - 2 * 0.07) * 0.7;
+  assert.ok(posterW * OFFICE_TV_FLOATING_SCALE < 3.6);
+  assert.ok(OFFICE_TV_FLOATING_FORWARD > 0);
 });
