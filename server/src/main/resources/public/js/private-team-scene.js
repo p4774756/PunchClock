@@ -1354,6 +1354,10 @@ export function mountPrivateTeamScene(canvas, opts) {
     prefetchFloor2() {
       const run = async () => {
         if (!sceneState.floor2) return null;
+        // 已經在上二樓或到了二樓：setFloor 的過場會自己等模特並 warmUp，這裡不要再 compile 一次。
+        if (typeof sceneState.floor2.getFloor === 'function' && sceneState.floor2.getFloor() === 2) {
+          return sceneState.floor2.girl || null;
+        }
         if (typeof sceneState.floor2.prefetchFloor2 === 'function') {
           await sceneState.floor2.prefetchFloor2();
         } else if (typeof sceneState.floor2.ensureGirl === 'function' && shouldPrebuildFloor2(win)) {
@@ -1362,6 +1366,9 @@ export function mountPrivateTeamScene(canvas, opts) {
           if (typeof sceneState.floor2.ensureNeijing === 'function') await sceneState.floor2.ensureNeijing();
         } else {
           return prefetchFloor2Network(win);
+        }
+        if (typeof sceneState.floor2.getFloor === 'function' && sceneState.floor2.getFloor() === 2) {
+          return sceneState.floor2.girl || null;
         }
         if (shouldPrebuildFloor2(win) && sceneState.floor2.group && typeof sceneState.warmObject === 'function') {
           await sceneState.warmObject(sceneState.floor2.group);

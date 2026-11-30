@@ -334,6 +334,8 @@ export function canPrefetchNow(win) {
   const w = win || globalThis;
   const doc = w.document;
   if (doc && doc.hidden) return false;
+  // #1106：過場（含第一次上樓的「前往二樓…」）進行中不要再啟動預建，避免跟 setFloor 的 warmUp 搶編譯。
+  if (doc && typeof doc.querySelector === 'function' && doc.querySelector('.pt-transition.is-open')) return false;
   return true;
 }
 

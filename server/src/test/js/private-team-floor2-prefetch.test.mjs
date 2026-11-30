@@ -71,3 +71,12 @@ test('#1106 一樓站穩後的閒置預載：先網路預抓二樓，再預建�
   assert.ok(net < aq, '二樓網路預載在 300ms 那批，早於水族箱預建');
   assert.ok(aq < build, '二樓預建排在水族箱之後');
 });
+
+test('#1106 過場開啟或分頁隱藏時不要再做閒置預建', () => {
+  assert.equal(tr.canPrefetchNow({ document: { hidden: false, querySelector: () => null } }), true);
+  assert.equal(tr.canPrefetchNow({ document: { hidden: true, querySelector: () => null } }), false);
+  const open = { classList: { contains: (c) => c === 'is-open' } };
+  assert.equal(tr.canPrefetchNow({
+    document: { hidden: false, querySelector: (sel) => (sel === '.pt-transition.is-open' ? open : null) }
+  }), false);
+});
