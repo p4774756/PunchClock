@@ -45,7 +45,7 @@ test('一樓傳送墊擺在右前方空地，不擋樓梯、水池、畫卷、�
 
 test('二樓傳送墊放在榻榻米右側、盆栽前方，預設鏡頭看得到且不擋模特', () => {
   const { x, z } = FLOOR2_PORTAL_POSITION;
-  assert.ok(x > 1.1 && z < 0, '要在房間右側偏窗');
+  assert.ok(x > 0.85 && x < 1.5 && z < 0 && z > -1.2, '要在榻榻米右側、窗前空地');
   assert.equal(floor2PortalIsClear(x, z, OFFICE_PORTAL_RADIUS), true);
   const g = floor2PortalClearance(x, z, OFFICE_PORTAL_RADIUS);
   for (const key of Object.keys(g)) {

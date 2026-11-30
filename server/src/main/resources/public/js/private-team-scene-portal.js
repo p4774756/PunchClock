@@ -10,7 +10,7 @@ export const OFFICE_PORTAL_POSITION = Object.freeze({ x: 1.32, z: 1.38 });
  * 二樓預設鏡頭看向窗邊的模特，右前方地板會出畫，
  * 所以改放在榻榻米右側、盆栽前方的空地。
  */
-export const FLOOR2_PORTAL_POSITION = Object.freeze({ x: 1.35, z: -0.72 });
+export const FLOOR2_PORTAL_POSITION = Object.freeze({ x: 0.98, z: -0.48 });
 export const OFFICE_PORTAL_RADIUS = 0.2;
 
 export const PORTAL_ROLE = 'pipeline-portal';
