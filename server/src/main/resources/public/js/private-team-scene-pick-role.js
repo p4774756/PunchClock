@@ -12,14 +12,18 @@ export function preferOfficePickRole(roles) {
   let fallback = null;
   let hasJournal = false;
   let hasVinyl = false;
+  let hasStairs = false;
   for (let i = 0; i < list.length; i++) {
     const role = list[i];
     if (!role) continue;
     if (role === 'handheld') return 'handheld';
+    if (role === '2f:stairs') hasStairs = true;
     if (role === 'journal') hasJournal = true;
     if (role === 'vinyl') hasVinyl = true;
     if (!fallback) fallback = role;
   }
+  // 旋轉梯在一樓房間裡，是上樓的入口；不要被後方的留言板或窗景搶走。
+  if (hasStairs) return '2f:stairs';
   if (hasJournal) return 'journal';
   if (hasVinyl && fallback === 'secretary') return 'vinyl';
   return fallback || null;
@@ -46,6 +50,11 @@ export function isFloor2PickRole(role) {
   return !!role && String(role).indexOf('2f:') === 0;
 }
 
+/** 旋轉梯建在一樓 root，連一樓與二樓；超時空不走樓梯。 */
+export function isSharedStairRole(role) {
+  return role === '2f:stairs';
+}
+
 /**
  * 只回傳目前所在樓層可點的角色。二樓地板／牆壁即使沒列在 clickables，
  * 一樓物件在二樓或超時空也不可點（含從樓梯開口「穿過」一樓的情況）。
@@ -67,7 +76,11 @@ export function pickRoleForFloor(floor, role2, clickableRoles) {
   }
   const onlyOffice = [];
   for (let i = 0; i < roles.length; i++) {
-    if (roles[i] && !isFloor2PickRole(roles[i])) onlyOffice.push(roles[i]);
+    const role = roles[i];
+    if (!role) continue;
+    // 旋轉梯是一樓／二樓共用入口，一樓要點得到；其他 2f: 角色仍忽略。
+    if (isFloor2PickRole(role) && !isSharedStairRole(role)) continue;
+    onlyOffice.push(role);
   }
   return preferOfficePickRole(onlyOffice);
 }
