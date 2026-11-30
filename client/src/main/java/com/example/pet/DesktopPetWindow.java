@@ -1213,7 +1213,8 @@ public final class DesktopPetWindow extends JFrame {
         }
         boolean opening = PetMenuDismiss.isOpeningEvent(mouse.getWhen(), menuArmedEventWhen);
         boolean inside = isEventInsideMenu(mouse);
-        if (PetMenuDismiss.shouldCloseOnOutsideClick(true, inside, opening)) {
+        boolean onPet = isEventInsidePet(mouse);
+        if (PetMenuDismiss.shouldCloseOnOutsideClick(true, inside, opening, onPet)) {
             hidePetMenu();
         }
     }
@@ -1236,6 +1237,30 @@ public final class DesktopPetWindow extends JFrame {
         menuPointerLeftAt = PetMenuDismiss.updateLeftAt(inside, menuPointerLeftAt, now);
         if (PetMenuDismiss.shouldAutoClose(true, inside, menuPointerLeftAt, now)) {
             hidePetMenu();
+        }
+    }
+
+    private boolean isEventInsidePet(MouseEvent mouse) {
+        if (mouse == null) {
+            return false;
+        }
+        Object src = mouse.getSource();
+        if (src instanceof Component) {
+            Component component = (Component) src;
+            if (component == this || component == stage || isAncestorOf(component)) {
+                return true;
+            }
+            Window sourceWindow = SwingUtilities.getWindowAncestor(component);
+            if (sourceWindow == this) {
+                return true;
+            }
+        }
+        try {
+            Point onScreen = mouse.getLocationOnScreen();
+            Point origin = getLocationOnScreen();
+            return new Rectangle(origin, getSize()).contains(onScreen);
+        } catch (RuntimeException ex) {
+            return false;
         }
     }
 

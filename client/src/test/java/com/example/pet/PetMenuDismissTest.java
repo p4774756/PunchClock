@@ -65,6 +65,16 @@ public class PetMenuDismissTest {
     }
 
     @Test
+    public void clickOnPetDoesNotCountAsOutsideClick() {
+        assertFalse(PetMenuDismiss.shouldCloseOnOutsideClick(true, false, false, true));
+        assertTrue(PetMenuDismiss.shouldCloseOnOutsideClick(true, false, false, false));
+        assertFalse(PetMenuDismiss.shouldCloseOnOutsideClick(true, true, false, true));
+        assertFalse(PetMenuDismiss.shouldCloseOnOutsideClick(true, false, true, true));
+        assertFalse(PetMenuDismiss.shouldCloseOnOutsideClick(false, false, false, false));
+        assertTrue(PetMenuDismiss.shouldCloseOnToggle(true));
+    }
+
+    @Test
     public void openingEventDoesNotCloseButLaterOutsideClickDoes() {
         assertFalse(PetMenuDismiss.isOpeningEvent(10L, -1L));
         assertTrue(PetMenuDismiss.isOpeningEvent(10L, 10L));

@@ -211,10 +211,31 @@ final class PetContextMenu extends JPanel {
         return PetMenuPlacement.placeBesidePet(petX, petY, petW, petH, menuW, menuH, screens);
     }
 
+    /**
+     * macOS 上 per-pixel 透明 JWindow 會先清掉整塊表面，但 Swing 可能只重畫
+     * dirty region（例如滑鼠移到某一列）。局部 repaint 一律擴大成整塊面板。
+     */
+    @Override
+    public void repaint(long tm, int x, int y, int width, int height) {
+        int w = getWidth();
+        int h = getHeight();
+        if (w > 0 && h > 0) {
+            x = 0;
+            y = 0;
+            width = w;
+            height = h;
+        }
+        super.repaint(tm, x, y, width, height);
+    }
+
     @Override
     protected void paintComponent(Graphics graphics) {
         Graphics2D g = (Graphics2D) graphics.create();
         try {
+            // 就算呼叫端設了局部 clip（或測試模擬透明視窗的 dirty region），也要畫完整塊。
+            int pw = Math.max(getWidth(), WIDTH + SHADOW_PAD * 2);
+            int ph = Math.max(getHeight(), layoutHeight() + SHADOW_PAD * 2);
+            g.setClip(0, 0, pw, ph);
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             int ox = SHADOW_PAD;
             int oy = SHADOW_PAD;
