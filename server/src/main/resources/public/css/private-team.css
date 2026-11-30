@@ -3696,11 +3696,54 @@ a.pt-tv-inwall-btn:active {
   }
 }
 
+.pt-2f-flow-caption {
+  position: absolute;
+  z-index: 7;
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 10px));
+  padding: 2px 8px 3px;
+  border-radius: 7px;
+  border: 1px solid #c9a64a;
+  background: rgba(16, 37, 72, 0.9);
+  color: #f3e3a6;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.35;
+  white-space: nowrap;
+  text-align: center;
+  box-shadow: 1px 2px 0 rgba(0, 0, 0, 0.3);
+}
+.pt-2f-flow-caption[hidden] {
+  display: none !important;
+}
+.pt-2f-flow-caption ruby {
+  ruby-position: over;
+  ruby-align: center;
+}
+.pt-2f-flow-caption rt {
+  font-size: 0.55em;
+  font-weight: 500;
+  color: #f3e3a6;
+  letter-spacing: 0;
+}
+.pt-2f-flow-sep {
+  margin: 0 0.15em;
+  opacity: 0.7;
+}
+@media (max-width: 520px) {
+  .pt-2f-flow-caption {
+    font-size: 0.7rem;
+    padding: 2px 6px 3px;
+  }
+}
+
 /* #1075：進超時空時不要讓二樓面板／經絡列浮在星空上。 */
 .pt-pipe-open .pt-2f-neijing-shelf,
 .pt-pipe-open .pt-2f-neijing-card,
 .pt-pipe-open .pt-2f-mer,
-.pt-pipe-open .pt-2f-card {
+.pt-pipe-open .pt-2f-card,
+.pt-pipe-open .pt-2f-flow-caption {
   display: none !important;
 }
 
