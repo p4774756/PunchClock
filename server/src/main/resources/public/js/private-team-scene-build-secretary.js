@@ -264,11 +264,35 @@ export function buildSecretary(ctx) {
     if (url) applySecretarySpriteUrl(url);
   }
 
-  function ensureFloorAquarium() {
-    if (sceneState.floorAquariumState) return;
+  function buildFloorAquariumNow() {
+    if (sceneState.floorAquariumState) return sceneState.floorAquariumState;
     sceneState.floorAquariumState = buildFloorAquarium(root, WATER_Y);
     applyTubFloorAquariumPeek(tubFloor);
     for (let li = 0; li < tubLinings.length; li++) tubLinings[li].visible = false;
+    return sceneState.floorAquariumState;
+  }
+
+  function whenAquariumReady() {
+    if (sceneState.floorAquariumState) return Promise.resolve(sceneState.floorAquariumState);
+    if (sceneState.floorAquariumPending) return sceneState.floorAquariumPending;
+    const work = async () => {
+      buildFloorAquariumNow();
+      if (typeof sceneState.warmUp === 'function') await sceneState.warmUp();
+      return sceneState.floorAquariumState;
+    };
+    const trans = sceneState.transition;
+    const canCover = trans && typeof trans.wasShown === 'function' && !trans.wasShown('aquarium') && typeof trans.cover === 'function';
+    const p = canCover ? trans.cover('aquarium', work) : work();
+    sceneState.floorAquariumPending = Promise.resolve(p).catch(() => sceneState.floorAquariumState).finally(() => {
+      sceneState.floorAquariumPending = null;
+    });
+    return sceneState.floorAquariumPending;
+  }
+
+  function ensureFloorAquarium() {
+    if (sceneState.floorAquariumState) return sceneState.floorAquariumState;
+    whenAquariumReady();
+    return sceneState.floorAquariumState;
   }
 
   function notifyDiveChange(active) {
@@ -388,8 +412,10 @@ export function buildSecretary(ctx) {
     if (sceneState.dancePlayback) stopSecretaryDance();
     sceneState.overlayActive = null;
     overlayPending = null;
-    if (!sceneState.reducedMotion) ensureFloorAquarium();
-    else ensureFloorAquarium();
+    if (!sceneState.floorAquariumState) {
+      whenAquariumReady().then(() => playSecretaryDive(t)).catch(() => {});
+      return 'pending';
+    }
     primeDiveSprites();
     const spriteH = SECRETARY_SPRITE_HEIGHT * SECRETARY_TUB_SCALE;
     const fromLounge = sceneState.secretaryInLoungePose;

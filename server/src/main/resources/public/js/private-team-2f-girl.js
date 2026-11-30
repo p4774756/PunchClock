@@ -20,11 +20,34 @@ import {
   saveSwimChoice,
   swimMaskUrl
 } from './private-team-2f-swim.js';
+import { runInChunks, yieldToMain } from './private-team-transition.js';
 
 /**
  * OKI-236／#968：二樓經絡模特（VRoid 官方範例角色 CC0，離線烘焙成無袖兩件式泳裝靜態網格）＋穴位光點與說明卡。
  * 第一次上二樓才載入這個模組與模型，一樓不受影響。
  */
+
+/** 閒置預載：只把 GLB 與泳裝遮罩放進 HTTP 快取，不解析、不掛模型（避免閒置時卡主執行緒）。 */
+export function prefetchMeridianAssets(win) {
+  const w = win || (typeof globalThis !== 'undefined' ? globalThis : null);
+  const jobs = [];
+  if (w && typeof w.fetch === 'function') {
+    jobs.push(w.fetch(MERIDIAN_GIRL_URL, { cache: 'force-cache' }).catch(() => null));
+  }
+  const Img = (w && w.Image) || (typeof Image !== 'undefined' ? Image : null);
+  if (Img) {
+    for (const s of SWIM_STYLES) {
+      jobs.push(new Promise((resolve) => {
+        const img = new Img();
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = swimMaskUrl(s.id);
+      }));
+    }
+  }
+  return Promise.all(jobs);
+}
+
 export const MERIDIAN_GIRL_URL = '/assets/private-team/2f/meridian-girl-v5.glb';
 export const ACUPOINT_DOT_OFFSET = 0.004;
 export const GIRL_TURN_MS = 700;
@@ -389,9 +412,28 @@ export async function mountMeridianGirl(ctx) {
     return geo;
   }
   const lineMat = new THREE.LineBasicMaterial({ color: 0xffcf6a, transparent: true, opacity: 0.45, depthWrite: false });
-  const lines = new THREE.LineSegments(getLineGeometry(null), lineMat);
+  const lines = new THREE.LineSegments(new THREE.BufferGeometry(), lineMat);
   lines.name = 'meridianGirlMeridianLines';
   model.add(lines);
+
+  let linesReadyResolve;
+  const linesReady = new Promise((resolve) => { linesReadyResolve = resolve; });
+  function applyAllLines() {
+    const next = getLineGeometry(null);
+    if (lines.geometry !== next) {
+      const prev = lines.geometry;
+      lines.geometry = next;
+      if (prev && prev !== next && typeof prev.dispose === 'function') prev.dispose();
+    }
+    dirtyScene();
+  }
+  async function buildAllLinesChunked() {
+    const ids = ACUPOINT_MERIDIANS.map((m) => m.id);
+    await runInChunks(ids, (id) => { polylinesFor(id); }, () => yieldToMain(win), 1);
+    applyAllLines();
+    if (linesReadyResolve) linesReadyResolve();
+  }
+  buildAllLinesChunked();
 
   // 選了經絡時，走向用細圓管畫（WebGL 線寬固定 1px，太淡看不到）。
   const tubeMat = new THREE.MeshBasicMaterial({
@@ -890,6 +932,7 @@ export async function mountMeridianGirl(ctx) {
     openMenu,
     turnTo: startTurn,
     setMeridianSwim,
-    getMeridianSwim
+    getMeridianSwim,
+    whenLinesReady() { return linesReady; }
   };
 }
