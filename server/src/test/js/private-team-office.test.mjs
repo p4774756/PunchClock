@@ -352,7 +352,7 @@ test('renderActiveBlock 頭像載入失敗退回色點', () => {
   assert.ok(chainLine.classList._c.has('is-avatar-error'));
 });
 
-test('renderActiveBlock Oki 親自做頭像在 pipeline 盒內', () => {
+test('renderActiveBlock 特助 Oki 頭像在 pipeline 盒內，相容舊標籤', () => {
   const doc = miniDoc();
   const weekdayDay = Date.parse('2026-11-30T02:00:00Z');
   const weekendDay = Date.parse('2026-11-28T02:00:00Z');
@@ -368,12 +368,14 @@ test('renderActiveBlock Oki 親自做頭像在 pipeline 盒內', () => {
     nowMs: weekdayDay
   });
   const flat = JSON.stringify(block);
-  assert.equal(ownerForActive({ owner: 'Oki 親自做', ownerStaff: 'f' }).name, OKI_OWNER_LABEL);
+  assert.equal(OKI_OWNER_LABEL, '特助 Oki');
+  assert.equal(ownerForActive({ owner: 'Oki 親自做', ownerStaff: 'f' }).name, '特助 Oki');
+  assert.equal(ownerForActive({ owner: '特助 Oki', ownerStaff: 'f' }).name, '特助 Oki');
   assert.ok(flat.includes('pt-status-progress-owner'));
-  assert.ok(flat.includes('Oki 親自做'));
+  assert.ok(flat.includes('特助 Oki'));
   assert.ok(flat.includes('/assets/private-team/secretary-oki-suit-avatar.webp'));
-  assert.ok(flat.includes('"alt":"Oki 親自做"'));
-  assert.ok(flat.includes('"aria-label":"Oki 親自做・等 CI・5 分"'));
+  assert.ok(flat.includes('"alt":"特助 Oki"'));
+  assert.ok(flat.includes('"aria-label":"特助 Oki・等 CI・5 分"'));
   assert.ok(!flat.includes('9474'));
   const night = renderActiveBlock(miniDoc(), { owner: 'Oki 親自做', ownerStaff: 'g', stage: '開發中', issue: 1, nowMs: nightMs });
   assert.ok(JSON.stringify(night).includes('secretary-oki-knit-avatar.webp'));

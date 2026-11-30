@@ -1024,7 +1024,7 @@ public class OfficePublicRoutesTest {
     }
 
     @Test
-    public void okiDirectIssueIsOmittedFromSecretaryActive() throws Exception {
+    public void okiDirectIssueAppearsInSecretaryActiveWithOkiOwner() throws Exception {
         List<DevStatusModels.IssueRow> issues = new ArrayList<>();
         issues.add(new DevStatusModels.IssueRow(984, "Oki 特助面板",
                 true, 1L, 2L, null, Collections.emptyList(), null));
@@ -1036,7 +1036,11 @@ public class OfficePublicRoutesTest {
 
         JsonObject body = fetchPublic();
         JsonObject tiger = body.getAsJsonObject("characters").getAsJsonObject("tiger");
-        assertEquals(0, tiger.getAsJsonArray("active").size());
+        assertEquals(1, tiger.getAsJsonArray("active").size());
+        JsonObject item = tiger.getAsJsonArray("active").get(0).getAsJsonObject();
+        assertEquals(984, item.get("issue").getAsInt());
+        assertEquals("特助 Oki", item.get("owner").getAsString());
+        assertEquals("f", item.get("ownerStaff").getAsString());
         JsonObject oki = body.getAsJsonObject("okiDirect");
         assertTrue(oki.get("active").getAsBoolean());
         assertEquals(984, oki.get("issue").getAsInt());

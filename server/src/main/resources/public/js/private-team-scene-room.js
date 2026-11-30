@@ -1023,8 +1023,9 @@ export function addJournalBoard(root, x, y, z, lookTarget) {
     opacity: 0,
     depthWrite: false
   });
-  const pick = new THREE.Mesh(new THREE.BoxGeometry(BW + 0.16, BH + 0.2, 0.1), pickMat);
-  pick.position.y = 0.03;
+  const pick = new THREE.Mesh(new THREE.BoxGeometry(BW + 0.32, BH + 0.4, 0.32), pickMat);
+  pick.name = 'journalBoardHitbox';
+  pick.position.set(0, 0.04, 0.08);
   pick.userData.pickRole = 'journal';
   group.add(pick);
 

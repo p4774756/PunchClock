@@ -25,7 +25,8 @@ const STAGE_TO_SEGMENT = {
 };
 
 /** 進行中 pipeline 負責人：僅四聖獸或 Oki 親自做，不顯示埠號。 */
-export const OKI_OWNER_LABEL = 'Oki 親自做';
+export const OKI_OWNER_LABEL = '特助 Oki';
+const OKI_OWNER_LABELS = new Set(['特助 Oki', 'Oki 親自做']);
 const VALID_OWNER_CHAINS = new Set(['青龍', '白虎', '朱雀', '玄武']);
 
 /** 今日完成列穩定鍵（供輪詢差量比對新完成，不需另打 dev-status）。 */
@@ -452,7 +453,7 @@ export function ownerForActive(row) {
   if (VALID_OWNER_CHAINS.has(owner)) {
     return { kind: 'chain', name: owner, slug: chainAvatarSlug(owner) };
   }
-  if (owner === OKI_OWNER_LABEL) {
+  if (OKI_OWNER_LABELS.has(owner)) {
     const staff = item.ownerStaff === 'g' || item.staff === 'g' ? 'g' : 'f';
     if (item.ownerStaff === 'g' || item.ownerStaff === 'f') {
       return { kind: 'oki', name: OKI_OWNER_LABEL, staff: item.ownerStaff };

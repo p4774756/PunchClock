@@ -851,6 +851,7 @@ export function mountPrivateTeamScene(canvas, opts) {
     journalBoard,
     monitors,
     officeMusic,
+    okiStaff,
     opts,
     playSecretaryWave,
     posterMat,

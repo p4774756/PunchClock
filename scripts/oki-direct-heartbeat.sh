@@ -10,7 +10,8 @@
 #   beat [備註]         送一次心跳
 #   stop                立即結束（秘書馬上下班）
 #   loop [備註]         每 OKI_DIRECT_INTERVAL 秒（預設 180）送一次，收到 INT/TERM 會先 stop
-#   run [備註] -- 指令…  指令跑的期間保持心跳，結束後 stop
+#   run [備註] -- 指令…  指令跑的期間保持心跳；結束後再送一次，不立刻 stop
+#                       （伺服器 10 分鐘沒新心跳才視為下班；明確 stop 仍立刻結束）
 #
 # 備註會公開顯示在辦公室小卡。若備註是 #N 或純數字 N，會查 GitHub issue 標題
 # 並送出「#N 標題」（最多 80 字，依 N 快取）。查不到或伺服器拒收時退回 #N。
@@ -207,7 +208,8 @@ cmd_run() {
   rc=$?
   kill "$beater" 2>/dev/null
   wait "$beater" 2>/dev/null
-  cmd_stop
+  # 不要立刻 stop：讓最後一次心跳留下 10 分鐘上工寬限，避免指令空檔變成「休息中」。
+  cmd_beat "$note"
   return $rc
 }
 

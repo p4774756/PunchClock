@@ -244,12 +244,12 @@ public final class OfficePublicRoutes {
             List<Map<String, Object>> out = new ArrayList<>();
             Set<Integer> seen = new HashSet<>();
             appendRunsToActive(now, effectiveRuns(now, store, machineId, tiger), out, seen, github, repo, tiger,
-                    devStatusService);
+                    devStatusService, okiIssue);
             if (out.isEmpty() && tiger != null && isOnline(tiger, now)
                     && (tiger.agentRunning || (tiger.issue != null && tiger.issue > 0))) {
                 int issue = tiger.issue != null ? tiger.issue : 0;
-                if (issue > 0 && (okiIssue <= 0 || issue != okiIssue) && seen.add(issue) && !isIssueMerged(github, issue)) {
-                    out.add(activeEntryFromMachine(now, issue, tiger, github, repo, devStatusService));
+                if (issue > 0 && seen.add(issue) && !isIssueMerged(github, issue)) {
+                    out.add(activeEntryFromMachine(now, issue, tiger, github, repo, devStatusService, okiIssue));
                 }
             }
             if (out.isEmpty() && doc != null && doc.now != null && doc.now.current != null) {
@@ -257,14 +257,14 @@ public final class OfficePublicRoutes {
                     if (item == null || item.issue <= 0 || !seen.add(item.issue)) {
                         continue;
                     }
-                    if (okiIssue > 0 && item.issue == okiIssue) {
-                        continue;
-                    }
                     if (isIssueMerged(github, item.issue)) {
                         continue;
                     }
-                    out.add(activeFromGithubItem(now, item, github, repo, devStatusService));
+                    out.add(activeFromGithubItem(now, item, github, repo, devStatusService, okiIssue));
                 }
+            }
+            if (okiIssue > 0 && seen.add(okiIssue) && !isIssueMerged(github, okiIssue)) {
+                out.add(0, activeOkiDirectItem(now, okiIssue, store, github, repo, devStatusService));
             }
             return Collections.unmodifiableList(out);
         }
@@ -272,7 +272,7 @@ public final class OfficePublicRoutes {
         private static void appendRunsToActive(long now, List<DevMachineStore.RunEntry> runs,
                                                List<Map<String, Object>> out, Set<Integer> seen,
                                                Snapshot github, String repo, DevMachineStore.Snapshot tiger,
-                                               DevStatusService devStatusService) {
+                                               DevStatusService devStatusService, int okiIssue) {
             if (runs == null || runs.isEmpty()) {
                 return;
             }
@@ -287,13 +287,13 @@ public final class OfficePublicRoutes {
                     continue;
                 }
                 out.add(activeEntry(now, run, agentRunning, machineVerdict, machineRole, github, repo,
-                        devStatusService));
+                        devStatusService, okiIssue));
             }
         }
 
         private static Map<String, Object> activeFromGithubItem(long now, DevStatusModels.Item item,
                                                                 Snapshot github, String repo,
-                                                                DevStatusService devStatusService) {
+                                                                DevStatusService devStatusService, int okiIssue) {
             IssueRow issueRow = resolveIssue(devStatusService, now, github, item.issue);
             Map<String, Object> row = new LinkedHashMap<>();
             if (item.title != null && !item.title.isEmpty()) {
@@ -322,7 +322,7 @@ public final class OfficePublicRoutes {
             String stage = OfficeActiveStage.forGithubItem(item, pull);
             row.put("stage", stage);
             dropMinutesWhenConflict(row, stage);
-            putActiveOwner(row, null, now);
+            putActiveOwner(row, null, now, okiIssue);
             return row;
         }
 
@@ -474,15 +474,51 @@ public final class OfficePublicRoutes {
             return null;
         }
 
-        /** 進行中單的負責人：只標四聖獸。Oki 的工作不出現在秘書面板。 */
-        static final String OKI_OWNER_LABEL = "Oki 親自做";
+        /** 進行中單的負責人：四聖獸或特助 Oki。 */
+        static final String OKI_OWNER_LABEL = "特助 Oki";
 
-        private static void putActiveOwner(Map<String, Object> row, String rawChain, long now) {
+        private static void putActiveOwner(Map<String, Object> row, String rawChain, long now, int okiIssue) {
             String chain = validSecretaryChain(rawChain);
             if (chain != null) {
                 row.put("chain", chain);
                 row.put("owner", chain);
+                return;
             }
+            Object issueObj = row == null ? null : row.get("issue");
+            int issue = issueObj instanceof Number ? ((Number) issueObj).intValue() : 0;
+            if (okiIssue > 0 && issue == okiIssue) {
+                row.put("owner", OKI_OWNER_LABEL);
+                row.put("ownerStaff", OkiDirectStore.staffForTime(now));
+            }
+        }
+
+        private static Map<String, Object> activeOkiDirectItem(long now, int issue, DevMachineStore store,
+                                                               Snapshot github, String repo,
+                                                               DevStatusService devStatusService) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            IssueRow issueRow = resolveIssue(devStatusService, now, github, issue);
+            putActivePhrase(row, issue, issueRow);
+            String publicTitle = publicIssueTitle(issueRow);
+            if (publicTitle != null) {
+                row.put("title", publicTitle);
+            } else {
+                String note = store != null && store.okiDirect() != null ? store.okiDirect().note() : "";
+                if (note != null && !note.isEmpty()) {
+                    row.put("title", note);
+                    row.put("phrase", note);
+                }
+            }
+            row.put("issue", issue);
+            row.put("issueUrl", issueUrl(repo, issue));
+            PullRow pull = findPullForIssue(github, issue);
+            if (pull != null && pull.number > 0) {
+                row.put("pr", pull.number);
+                row.put("prUrl", pullUrl(repo, pull.number));
+            }
+            String stage = OfficeActiveStage.forGithubItem(null, pull);
+            row.put("stage", stage);
+            putActiveOwner(row, null, now, issue);
+            return row;
         }
 
         private static String resolveSecretaryChain(int n, long now, DevMachineStore store, String machineId,
@@ -615,7 +651,7 @@ public final class OfficePublicRoutes {
         private static Map<String, Object> activeEntry(long now, DevMachineStore.RunEntry run,
                                                        boolean machineAgentRunning, String machineVerdict,
                                                        String machineRole, Snapshot github, String repo,
-                                                       DevStatusService devStatusService) {
+                                                       DevStatusService devStatusService, int okiIssue) {
             Map<String, Object> row = new LinkedHashMap<>();
             int issue = run.issue;
             IssueRow issueRow = resolveIssue(devStatusService, now, github, issue);
@@ -645,7 +681,7 @@ public final class OfficePublicRoutes {
             String stage = OfficeActiveStage.forRun(run, machineAgentRunning, machineVerdict, machineRole, pull);
             row.put("stage", stage);
             dropMinutesWhenConflict(row, stage);
-            putActiveOwner(row, run.chain, now);
+            putActiveOwner(row, run.chain, now, okiIssue);
             String verdict = run.verdict != null ? run.verdict : machineVerdict;
             if (verdict != null) {
                 row.put("verdict", verdict);
@@ -659,7 +695,7 @@ public final class OfficePublicRoutes {
         private static Map<String, Object> activeEntryFromMachine(long now, int issue,
                                                                   DevMachineStore.Snapshot tiger,
                                                                   Snapshot github, String repo,
-                                                                  DevStatusService devStatusService) {
+                                                                  DevStatusService devStatusService, int okiIssue) {
             Map<String, Object> row = new LinkedHashMap<>();
             IssueRow issueRow = resolveIssue(devStatusService, now, github, issue);
             putActivePhrase(row, issue, issueRow);
@@ -694,7 +730,7 @@ public final class OfficePublicRoutes {
                     tiger.role, pull);
             row.put("stage", stage);
             dropMinutesWhenConflict(row, stage);
-            putActiveOwner(row, tiger.chain, now);
+            putActiveOwner(row, tiger.chain, now, okiIssue);
             String verdict = tiger.verdict;
             if (verdict != null) {
                 row.put("verdict", verdict);

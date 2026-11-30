@@ -128,19 +128,155 @@ function buildDesk() {
   return { desk, glow };
 }
 
+
+export const OKI_STAFF_REST_HINT = '特助休息中';
+
+function restLabelTexture() {
+  const c = document.createElement('canvas');
+  c.width = 320;
+  c.height = 80;
+  const g = c.getContext('2d');
+  const w = 300;
+  const h = 56;
+  const x = 10;
+  const y = 8;
+  const r = 18;
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.lineTo(x + w - r, y);
+  g.quadraticCurveTo(x + w, y, x + w, y + r);
+  g.lineTo(x + w, y + h - r);
+  g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  g.lineTo(x + r, y + h);
+  g.quadraticCurveTo(x, y + h, x, y + h - r);
+  g.lineTo(x, y + r);
+  g.quadraticCurveTo(x, y, x + r, y);
+  g.closePath();
+  g.fillStyle = 'rgba(18, 32, 58, 0.9)';
+  g.fill();
+  g.strokeStyle = '#c9a850';
+  g.lineWidth = 3;
+  g.stroke();
+  g.fillStyle = '#f4e6c4';
+  g.font = '700 28px sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(OKI_STAFF_REST_HINT, x + w / 2, y + h / 2);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function scrollPaperTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 192;
+  const g = c.getContext('2d');
+  g.fillStyle = '#efe0c0';
+  g.fillRect(0, 0, 128, 192);
+  for (let i = 0; i < 14; i++) {
+    g.strokeStyle = 'rgba(140, 100, 50,' + (0.08 + (i % 3) * 0.04) + ')';
+    g.beginPath();
+    const x = 8 + i * 8;
+    g.moveTo(x, 0);
+    g.bezierCurveTo(x + 3, 60, x - 3, 120, x + 2, 192);
+    g.stroke();
+  }
+  g.fillStyle = '#8a5a28';
+  g.font = '700 22px sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('特', 64, 70);
+  g.fillText('助', 64, 108);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** 休息中留在位置上的畫卷：讓人看出這是特助的位子。 */
+function buildScrollStand() {
+  const group = new THREE.Group();
+  group.name = 'okiStaffScroll';
+  group.userData.pickRole = 'okiStaff';
+  const wood = new THREE.MeshLambertMaterial({ color: 0x6a4224 });
+  const dark = new THREE.MeshLambertMaterial({ color: 0x3a2410 });
+  const paper = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.28, 0.42),
+    new THREE.MeshLambertMaterial({ map: scrollPaperTexture() })
+  );
+  paper.position.set(0, 0.62, 0);
+  paper.userData.pickRole = 'okiStaff';
+  group.add(paper);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.42, 0.02), dark);
+  back.position.set(0, 0.62, -0.012);
+  back.userData.pickRole = 'okiStaff';
+  group.add(back);
+  for (const y of [0.42, 0.82]) {
+    const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.34, 14), wood);
+    roller.rotation.z = Math.PI / 2;
+    roller.position.set(0, y, 0);
+    roller.userData.pickRole = 'okiStaff';
+    group.add(roller);
+    for (const sx of [-1, 1]) {
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), dark);
+      cap.position.set(sx * 0.18, y, 0);
+      cap.userData.pickRole = 'okiStaff';
+      group.add(cap);
+    }
+  }
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.42, 10), wood);
+  pole.position.set(0, 0.21, 0);
+  pole.userData.pickRole = 'okiStaff';
+  group.add(pole);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.04, 12), dark);
+  base.position.y = 0.02;
+  base.userData.pickRole = 'okiStaff';
+  group.add(base);
+  const hit = new THREE.Mesh(
+    new THREE.BoxGeometry(0.46, 1.05, 0.22),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+  );
+  hit.name = 'okiStaffScrollHitbox';
+  hit.position.y = 0.52;
+  hit.userData.pickRole = 'okiStaff';
+  group.add(hit);
+  return group;
+}
+
+function buildRestLabel() {
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.62, 0.16),
+    new THREE.MeshBasicMaterial({ map: restLabelTexture(), transparent: true, depthWrite: false })
+  );
+  mesh.name = 'okiStaffRestLabel';
+  mesh.position.set(0, 1.12, 0.06);
+  mesh.userData.pickRole = 'okiStaff';
+  mesh.renderOrder = 4;
+  return mesh;
+}
+
 /**
- * 建立輪班秘書（預設隱藏）。setState({active, staff, note}) 切換；tick(cameraPos, elapsedSec, reducedMotion) 每格呼叫。
+ * 建立輪班秘書與休息畫卷。setState({active, staff, note}) 切換；tick(cameraPos, elapsedSec, reducedMotion) 每格呼叫。
  */
 export function buildOkiStaff(root) {
   const group = new THREE.Group();
   group.name = 'okiStaff';
   group.userData.pickRole = 'okiStaff';
+  group.userData.hint = OKI_STAFF_REST_HINT;
   group.position.set(OKI_STAFF_DESK_POSITION.x, 0, OKI_STAFF_DESK_POSITION.z);
-  group.visible = false;
+  group.visible = true;
   root.add(group);
 
   const { desk, glow } = buildDesk();
+  desk.visible = false;
   group.add(desk);
+
+  const scroll = buildScrollStand();
+  scroll.visible = true;
+  group.add(scroll);
+  const restLabel = buildRestLabel();
+  restLabel.visible = true;
+  group.add(restLabel);
 
   const shadow = new THREE.Mesh(
     new THREE.PlaneGeometry(1.0, 0.5),
@@ -149,6 +285,7 @@ export function buildOkiStaff(root) {
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.set(-0.12, 0.004, -0.02);
   shadow.renderOrder = 1;
+  shadow.visible = false;
   group.add(shadow);
 
   const spriteHolder = new THREE.Group();
@@ -164,6 +301,7 @@ export function buildOkiStaff(root) {
   bubble.name = 'okiStaffBubble';
   bubble.userData.pickRole = 'okiStaff';
   bubble.renderOrder = 3;
+  bubble.visible = false;
   group.add(bubble);
 
   const loader = new THREE.TextureLoader();
@@ -235,8 +373,16 @@ export function buildOkiStaff(root) {
     const lookId = okiLookIdForView({ active, staff, summoned }, nowMs);
     const lookChanged = lookId !== state.lookId || !sprite || (sprite && sprite.userData.staff !== lookId);
     state = { active, staff, note, summoned, lookId };
-    group.visible = active || summoned;
-    if (!group.visible) return;
+    const idle = !active && !summoned;
+    group.visible = true;
+    scroll.visible = idle;
+    restLabel.visible = idle;
+    desk.visible = !idle;
+    shadow.visible = !idle;
+    spriteHolder.visible = !idle;
+    bubble.visible = !idle;
+    group.userData.hint = idle ? OKI_STAFF_REST_HINT : '';
+    if (idle) return;
     placeFor(lookId);
     if (lookChanged) ensureSprite(lookId);
     const text = active ? okiStaffBubbleCanvasText(state) : OKI_SUMMON_BUBBLE;
@@ -249,6 +395,8 @@ export function buildOkiStaff(root) {
   function tick(cameraPos, elapsedSec, reducedMotion) {
     if (!group.visible || !cameraPos) return;
     const t = Number.isFinite(elapsedSec) ? elapsedSec : 0;
+    if (restLabel.visible) restLabel.lookAt(cameraPos);
+    if (!spriteHolder.visible) return;
     // 只繞 Y 軸轉向鏡頭，腳底不會離地。
     const wx = group.position.x + spriteHolder.position.x;
     const wz = group.position.z + spriteHolder.position.z;
