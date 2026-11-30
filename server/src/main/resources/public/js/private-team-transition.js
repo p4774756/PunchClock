@@ -337,6 +337,18 @@ export function canPrefetchNow(win) {
   return true;
 }
 
+/**
+ * #1106：裝置回報的記憶體小於 4GB 時，二樓只做網路預載，不預掛經絡模特，以免一樓就佔掉手機記憶體。
+ * 沒有 deviceMemory（例如 iOS）時照常預建。
+ */
+export function shouldPrebuildFloor2(win) {
+  const w = win || globalThis;
+  const nav = w && w.navigator;
+  const mem = nav ? Number(nav.deviceMemory) : NaN;
+  if (Number.isFinite(mem) && mem < 4) return false;
+  return true;
+}
+
 
 /**
  * OKI-1085：只預編譯一個物件（可藏起來）的材質，用場景的燈光；有 KHR_parallel_shader_compile 時

@@ -1,6 +1,53 @@
 import * as THREE from './vendor/three.module.min.js';
 import { FLOOR_SIZE, FLOOR_HALF, WALL_THICK, addLowPolyPlant, lampGlowTexture } from './private-team-scene-room.js';
 import { buildOfficePortal, FLOOR2_PORTAL_POSITION, PORTAL_ROLE_2F } from './private-team-scene-portal.js';
+import { shouldPrebuildFloor2 } from './private-team-transition.js';
+import { swimMaskUrl, SWIM_STYLES } from './private-team-2f-swim.js';
+
+/** 第一次上二樓才動態載入的模組（#873：用相對路徑，走已版本化的 /js/v-…/）。 */
+export const FLOOR2_LAZY_MODULES = [
+  './private-team-2f-girl.js',
+  './private-team-2f-acupoints.js',
+  './private-team-2f-flow.js',
+  './private-team-2f-regions.js',
+  './private-team-2f-filter.js',
+  './private-team-2f-swim.js',
+  './private-team-2f-neijing-ui.js',
+  './private-team-2f-neijing.js',
+  './private-team-2f-ziwu-clock.js',
+  './vendor/GLTFLoader.js',
+  './vendor/BufferGeometryUtils.js'
+];
+
+const FLOOR2_ASSET_URLS = [
+  '/assets/private-team/2f/meridian-girl-v5.glb'
+];
+for (let i = 0; i < 13; i++) {
+  const n = i < 10 ? '0' + i : String(i);
+  FLOOR2_ASSET_URLS.push('/assets/private-team/2f/meridian-girl-v5/t' + n + '.webp');
+}
+for (let i = 0; i < SWIM_STYLES.length; i++) {
+  FLOOR2_ASSET_URLS.push(swimMaskUrl(SWIM_STYLES[i].id));
+}
+
+/**
+ * #1106：只把二樓模組、GLB、外連貼圖、泳裝遮罩放進 HTTP 快取，不 parse、不掛模型。
+ * 可在一樓首屏之後立刻跑，不跟水族箱預建搶主執行緒。
+ */
+export function prefetchFloor2Network(win) {
+  const w = win || (typeof globalThis !== 'undefined' ? globalThis : null);
+  const jobs = [];
+  if (w && typeof w.fetch === 'function') {
+    const base = import.meta.url;
+    for (let i = 0; i < FLOOR2_LAZY_MODULES.length; i++) {
+      jobs.push(w.fetch(new URL(FLOOR2_LAZY_MODULES[i], base), { cache: 'force-cache' }).catch(() => null));
+    }
+    for (let i = 0; i < FLOOR2_ASSET_URLS.length; i++) {
+      jobs.push(w.fetch(FLOOR2_ASSET_URLS[i], { cache: 'force-cache' }).catch(() => null));
+    }
+  }
+  return jobs.length ? Promise.all(jobs) : Promise.resolve([]);
+}
 
 /**
  * OKI-236：二樓（經絡模特的房間）。概念圖 C：奶油色牆、淺木地板、後牆整片落地窗、一張草蓆、一盆植物。
@@ -646,6 +693,16 @@ export function buildFloor2(ctx) {
           if (typeof console !== 'undefined') console.warn('[2F] 黃帝內經道具載入失敗', e);
         });
       return api.neijingLoading;
+    },
+    prefetchNetwork() {
+      return prefetchFloor2Network(ctx.win);
+    },
+    /** #1106：閒置時預掛經絡模特與內經道具（二樓 group 在一樓本來就隱藏），並等經絡線建完。 */
+    prefetchFloor2() {
+      if (!shouldPrebuildFloor2(ctx.win)) return api.prefetchNetwork();
+      return Promise.resolve(api.ensureGirl())
+        .then((girl) => (girl && typeof girl.whenLinesReady === 'function' ? girl.whenLinesReady().then(() => girl) : girl))
+        .then((girl) => Promise.resolve(api.ensureNeijing()).then(() => girl));
     },
     activate(role) {
       if (role === '2f:pipeline-portal') {
