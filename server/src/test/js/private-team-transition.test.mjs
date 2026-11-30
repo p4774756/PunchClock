@@ -246,3 +246,7 @@ test('warmWebGLRenderer 會 compile、initTexture 並畫暖機幀', async () => 
   assert.ok(calls.includes('init:tex'));
   assert.equal(calls.filter((c) => c === 'render').length, 2);
 });
+
+test('管線室過場文案', () => {
+  assert.equal(TRANSITION_COPY.pipeline, '進入管線室…');
+});

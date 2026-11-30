@@ -16,7 +16,8 @@ const {
   GUEST_MONITOR_HINT_TOAST_CLASS,
   GUEST_MONITOR_HINT_PULSE_CLASS,
   syncPrivateTeamPageViewport,
-  bindPrivateTeamPageViewport
+  bindPrivateTeamPageViewport,
+  PRIVATE_TEAM_FLOORS
 } = await loadPublicModule('private-team-page.js');
 
 test('私人女秘書 HUD 標記與身分文案', () => {
@@ -277,6 +278,27 @@ test('打開工作狀態或 Oki 面板時要暫停 3D', () => {
   assert.deepEqual(privateTeamOverlaysPauseScene({ cardOpen: true }), { animationPaused: true, renderOnChange: false });
   assert.deepEqual(privateTeamOverlaysPauseScene({ okiCardOpen: true }), { animationPaused: true, renderOnChange: false });
   assert.deepEqual(privateTeamOverlaysPauseScene({ modalPaused: true }), { animationPaused: true, renderOnChange: false });
+});
+
+test('進管線室時一樓場景完全暫停（不在背後偷畫）', () => {
+  assert.deepEqual(privateTeamOverlaysPauseScene({ pipelineOpen: true }), { animationPaused: true, renderOnChange: false });
+  assert.deepEqual(privateTeamOverlaysPauseScene({ pipelineOpen: true, tvInWallOpen: true }), { animationPaused: true, renderOnChange: false });
+});
+
+test('樓層選單有三樓管線室、二樓、一樓', () => {
+  assert.deepEqual(PRIVATE_TEAM_FLOORS.map((f) => f.floor), [3, 2, 1]);
+  assert.equal(PRIVATE_TEAM_FLOORS[0].label, '三樓');
+  assert.equal(PRIVATE_TEAM_FLOORS[0].name, '管線室');
+});
+
+test('右上角樓層鈕選三樓進管線室，延遲載入管線室模組', () => {
+  const js = readFileSync(join(publicRoot, 'js/private-team-page.js'), 'utf8');
+  assert.doesNotMatch(js, /data-pt-pipe-btn/);
+  assert.match(js, /data-pt-floor-menu/);
+  assert.match(js, /data-pt-floor-go=/);
+  assert.match(js, /if \(n === 3\) \{\s*openPipelineRoom\(\);/);
+  assert.match(js, /transition\.cover\('pipeline'/);
+  assert.match(js, /pipelineRoom\.destroy\(\)/);
 });
 
 test('牆上電視播放時改為有變化才畫，但面板開著仍完整暫停', () => {

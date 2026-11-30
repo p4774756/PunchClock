@@ -12,7 +12,8 @@ export const TRANSITION_COPY = {
   dive: '入水中…',
   outfit: '準備服裝…',
   lounge: '準備座位…',
-  panel: '載入面板…'
+  panel: '載入面板…',
+  pipeline: '進入管線室…'
 };
 
 export const TRANSITION_KEYS = Object.keys(TRANSITION_COPY);
