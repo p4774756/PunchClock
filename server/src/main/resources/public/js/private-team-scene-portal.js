@@ -10,7 +10,7 @@ export const OFFICE_PORTAL_POSITION = Object.freeze({ x: 1.32, z: 1.38 });
  * 二樓預設鏡頭看向窗邊的模特，右前方地板會出畫，
  * 所以放在榻榻米右側、盆栽前方的空地。
  */
-export const FLOOR2_PORTAL_POSITION = Object.freeze({ x: 0.98, z: -0.48 });
+export const FLOOR2_PORTAL_POSITION = Object.freeze({ x: 0.82, z: -0.22 });
 export const OFFICE_PORTAL_RADIUS = 0.14;
 
 export const PORTAL_ROLE = 'pipeline-portal';
@@ -108,6 +108,11 @@ function lambert(color) {
   return new THREE.MeshLambertMaterial({ color });
 }
 
+/** 超時空沒有即時燈，回程物件必須用 Basic，否則會全黑。 */
+function basic(color) {
+  return new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
+}
+
 function attachTick(group, tickFn) {
   let hovered = false;
   function tick(now, reduced) {
@@ -143,7 +148,7 @@ function buildMouseProp() {
   const g = new THREE.Group();
   g.name = 'officePortalMouse';
 
-  const fur = lambert(0x8a8680);
+  const fur = lambert(0xa19d97);
   const furDk = lambert(0x6e6a66);
   const pink = lambert(0xe8a8a0);
   const noseMat = lambert(0xe88a90);
@@ -259,9 +264,9 @@ function buildTissueProp() {
 function buildPantiesProp() {
   const g = new THREE.Group();
   g.name = 'pipelineReturnPanties';
-  const cloth = new THREE.MeshLambertMaterial({ color: 0xf3b8c8, side: THREE.DoubleSide });
-  const clothDk = new THREE.MeshLambertMaterial({ color: 0xe8a0b4, side: THREE.DoubleSide });
-  const bowMat = lambert(0xf0c8d4);
+  const cloth = basic(0xf3b8c8);
+  const clothDk = basic(0xe8a0b4);
+  const bowMat = basic(0xf0c8d4);
 
   const band = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.007, 6, 20), cloth);
   band.rotation.x = Math.PI / 2;
@@ -335,8 +340,9 @@ export function buildOfficePortal(opts) {
   } else {
     const mouse = buildMouseProp();
     group.add(mouse.group);
-    // 面向房間內側偏鏡頭，讓預設機位看得到臉與洞口。
-    mouse.group.rotation.y = 0.55;
+    // 略放大並面向預設鏡頭，讓高角度機位仍看得出是老鼠。
+    mouse.group.scale.setScalar(1.55);
+    mouse.group.rotation.y = 0.7;
     addInvisibleHit(group, 'officePortalHit', 0.24, 0.4, 0.2);
     const earL0z = mouse.earL.rotation.z;
     const earR0z = mouse.earR.rotation.z;
@@ -376,7 +382,9 @@ export function buildPipelineReturnPortal(opts) {
 
   const drift = new THREE.Group();
   drift.name = 'pipelineReturnDrift';
-  drift.add(buildPantiesProp());
+  const panties = buildPantiesProp();
+  panties.scale.setScalar(1.35);
+  drift.add(panties);
   group.add(drift);
 
   addInvisibleHit(group, 'pipelineReturnHit', 0.48, 0.9, 0.36);
