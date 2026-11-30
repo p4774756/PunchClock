@@ -321,6 +321,18 @@ const DIVE_SVG =
   '<svg class="pt-hud-sq-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><path d="M8.5 9l3.5 4 3.5-4" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 16c2 0 2-1.6 4.5-1.6S9.5 16 12 16s2-1.6 4.5-1.6S19 16 21 16M3 20c2 0 2-1.6 4.5-1.6S9.5 20 12 20s2-1.6 4.5-1.6S19 20 21 20" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>';
 const SWIM_ARROW_SVG =
   '<svg class="pt-hud-swim-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 5.2 6.2 12.4h3.4V18.8h4.8V12.4h3.4z"/></svg>';
+/** 游遠：透視廊道縮向遠端，表示往缸深處游。 */
+const SWIM_FAR_SVG =
+  '<svg class="pt-hud-swim-ico" viewBox="0 0 24 24" aria-hidden="true">' +
+  '<path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M4.5 19.5 9 7.5h6l4.5 12z"/>' +
+  '<rect x="10" y="8.4" width="4" height="3.2" fill="none" stroke="currentColor" stroke-width="1.5" rx="0.4"/>' +
+  '</svg>';
+/** 游近：前景較大的框，表示往鏡頭游來。 */
+const SWIM_NEAR_SVG =
+  '<svg class="pt-hud-swim-ico" viewBox="0 0 24 24" aria-hidden="true">' +
+  '<rect x="8.2" y="3.6" width="7.6" height="5.2" fill="none" stroke="currentColor" stroke-width="1.5" rx="0.4"/>' +
+  '<path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M3.5 20.2 8.2 8.4h7.6l4.7 11.8z"/>' +
+  '</svg>';
 
 const FRAME_CORNER_SVG =
   '<svg viewBox="0 0 22 22" fill="none" aria-hidden="true">' +
@@ -444,17 +456,17 @@ export function mountPrivateTeamPage(opts) {
       // 水中方向盤放左下、版本列上方；跳水／服裝留在右下，互不擋住。
       '<div class="pt-hud-swim" data-pt-swim-pad hidden>' +
       '<div class="pt-hud-swim-pad" role="group" aria-label="水中移動">' +
-      '<button type="button" class="pt-hud-swim-btn pt-hud-swim-fwd" data-pt-swim-axis="z" data-pt-swim-dir="1" aria-label="向前" title="向前（W／↑）">' + SWIM_ARROW_SVG + '</button>' +
+      '<button type="button" class="pt-hud-swim-btn pt-hud-swim-up" data-pt-swim-axis="y" data-pt-swim-dir="1" aria-label="上浮" title="上浮（W／↑）">' + SWIM_ARROW_SVG + '</button>' +
       '<button type="button" class="pt-hud-swim-btn pt-hud-swim-left" data-pt-swim-axis="x" data-pt-swim-dir="-1" aria-label="向左" title="向左（A／←）">' + SWIM_ARROW_SVG + '</button>' +
       '<span class="pt-hud-swim-dot" aria-hidden="true"></span>' +
-      '<button type="button" class="pt-hud-swim-btn pt-hud-swim-back" data-pt-swim-axis="z" data-pt-swim-dir="-1" aria-label="向後" title="向後（S／↓）">' + SWIM_ARROW_SVG + '</button>' +
+      '<button type="button" class="pt-hud-swim-btn pt-hud-swim-down" data-pt-swim-axis="y" data-pt-swim-dir="-1" aria-label="下潛" title="下潛（S／↓）">' + SWIM_ARROW_SVG + '</button>' +
       '<button type="button" class="pt-hud-swim-btn pt-hud-swim-right" data-pt-swim-axis="x" data-pt-swim-dir="1" aria-label="向右" title="向右（D／→）">' + SWIM_ARROW_SVG + '</button>' +
       '</div>' +
-      '<div class="pt-hud-swim-vert" role="group" aria-label="上浮下潛">' +
-      '<button type="button" class="pt-hud-swim-btn pt-hud-swim-up" data-pt-swim-axis="y" data-pt-swim-dir="1" aria-label="向上" title="向上（空白鍵／E）">' + SWIM_ARROW_SVG + '</button>' +
-      '<button type="button" class="pt-hud-swim-btn pt-hud-swim-down" data-pt-swim-axis="y" data-pt-swim-dir="-1" aria-label="向下" title="向下（Shift／Q）">' + SWIM_ARROW_SVG + '</button>' +
+      '<div class="pt-hud-swim-vert" role="group" aria-label="游遠游近">' +
+      '<button type="button" class="pt-hud-swim-btn pt-hud-swim-far" data-pt-swim-axis="z" data-pt-swim-dir="1" aria-label="游遠，往缸深處游" title="游遠（E）">' + SWIM_FAR_SVG + '<span class="pt-hud-swim-depth-label">遠</span></button>' +
+      '<button type="button" class="pt-hud-swim-btn pt-hud-swim-near" data-pt-swim-axis="z" data-pt-swim-dir="-1" aria-label="游近，往鏡頭游" title="游近（Q）">' + SWIM_NEAR_SVG + '<span class="pt-hud-swim-depth-label">近</span></button>' +
       '</div>' +
-      '<p class="pt-hud-swim-keys">W A S D 移動・空白鍵／E 上浮・Shift／Q 下潛</p>' +
+      '<p class="pt-hud-swim-keys">W／↑ 上浮・S／↓ 下潛・A D 左右・E 游遠・Q 游近</p>' +
       '</div>' +
       // OKI-233：跳水、服裝移到右下角，兩顆分開放，在左下版本列上方的高度。
       '<div class="pt-hud-br" aria-label="秘書動作">' +

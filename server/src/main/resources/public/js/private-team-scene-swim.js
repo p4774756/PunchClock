@@ -143,10 +143,12 @@ export function swimInputFromKeySet(keys) {
   let z = 0;
   if (has('KeyD') || has('ArrowRight')) x += 1;
   if (has('KeyA') || has('ArrowLeft')) x -= 1;
-  if (has('KeyW') || has('ArrowUp')) z += 1;
-  if (has('KeyS') || has('ArrowDown')) z -= 1;
-  if (has('Space') || has('KeyE')) y += 1;
-  if (has('ShiftLeft') || has('ShiftRight') || has('KeyQ')) y -= 1;
+  // 左搖桿上下＝上浮／下潛；W／↑／空白鍵上浮，S／↓／Shift 下潛。
+  if (has('KeyW') || has('ArrowUp') || has('Space')) y += 1;
+  if (has('KeyS') || has('ArrowDown') || has('ShiftLeft') || has('ShiftRight')) y -= 1;
+  // 右控件＝游遠／游近（原本左搖桿的前後）；E 往缸深處，Q 往鏡頭。
+  if (has('KeyE')) z += 1;
+  if (has('KeyQ')) z -= 1;
   return { x, y, z };
 }
 

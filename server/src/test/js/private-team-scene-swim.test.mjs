@@ -95,15 +95,22 @@ test('移動會被夾在水族箱範圍內，不會穿出缸壁或沉到缸底�
   assert.ok(long.y <= mid.y);
 });
 
-test('鍵盤輸入：WASD／方向鍵與 Space、Shift、Q／E；輸入框不搶鍵', () => {
+test('鍵盤輸入：WASD／方向鍵上浮下潛與左右，E／Q 游遠游近；輸入框不搶鍵', () => {
   const keys = new Set(['KeyW', 'KeyA']);
   const i = swimInputFromKeySet(keys);
-  assert.equal(i.z, 1);
+  assert.equal(i.y, 1);
   assert.equal(i.x, -1);
+  assert.equal(i.z, 0);
+  assert.equal(swimInputFromKeySet(new Set(['ArrowUp'])).y, 1);
+  assert.equal(swimInputFromKeySet(new Set(['KeyS'])).y, -1);
+  assert.equal(swimInputFromKeySet(new Set(['ArrowDown'])).y, -1);
   assert.equal(swimInputFromKeySet(new Set(['Space'])).y, 1);
   assert.equal(swimInputFromKeySet(new Set(['ShiftLeft'])).y, -1);
-  assert.equal(swimInputFromKeySet(new Set(['KeyE'])).y, 1);
-  assert.equal(swimInputFromKeySet(new Set(['KeyQ'])).y, -1);
+  assert.equal(swimInputFromKeySet(new Set(['KeyE'])).z, 1);
+  assert.equal(swimInputFromKeySet(new Set(['KeyE'])).y, 0);
+  assert.equal(swimInputFromKeySet(new Set(['KeyQ'])).z, -1);
+  assert.equal(swimInputFromKeySet(new Set(['KeyQ'])).y, 0);
+  assert.equal(swimInputFromKeySet(new Set(['KeyW'])).z, 0);
   assert.equal(isEditableKeyboardTarget({ tagName: 'INPUT' }), true);
   assert.equal(isEditableKeyboardTarget({ tagName: 'DIV' }), false);
   assert.equal(swimStrokeFrame(0, true), 'a');

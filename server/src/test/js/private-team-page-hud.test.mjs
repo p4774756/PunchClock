@@ -445,17 +445,30 @@ test('打開／關閉工作狀態會同步場景暫停', () => {
   assert.match(js, /setSceneAnimationPaused\(paused\) \{\s*modalPaused = !!paused;\s*applyScenePower\(\);/);
 });
 
-test('潛水方向盤改成夜間 HUD 圓形方向盤，桌面改顯示鍵盤提示', () => {
+test('潛水方向盤：左搖桿上下是上浮下潛，右鈕是游遠游近，桌面改顯示鍵盤提示', () => {
   const js = readFileSync(join(publicRoot, 'js/private-team-page.js'), 'utf8');
   const css = readFileSync(join(publicRoot, 'css/private-team.css'), 'utf8');
   assert.match(js, /class="pt-hud-swim" data-pt-swim-pad/);
   assert.match(js, /class="pt-hud-swim-pad"/);
   assert.match(js, /class="pt-hud-swim-dot"/);
-  assert.match(js, /aria-label="向前"/);
-  assert.match(js, /title="向前（W／↑）"/);
-  assert.match(js, /aria-label="向上"/);
+  assert.match(js, /pt-hud-swim-up"[^>]*data-pt-swim-axis="y" data-pt-swim-dir="1"/);
+  assert.match(js, /pt-hud-swim-down"[^>]*data-pt-swim-axis="y" data-pt-swim-dir="-1"/);
+  assert.match(js, /aria-label="上浮"/);
+  assert.match(js, /title="上浮（W／↑）"/);
+  assert.match(js, /aria-label="下潛"/);
+  assert.match(js, /pt-hud-swim-far"[^>]*data-pt-swim-axis="z" data-pt-swim-dir="1"/);
+  assert.match(js, /pt-hud-swim-near"[^>]*data-pt-swim-axis="z" data-pt-swim-dir="-1"/);
+  assert.match(js, /aria-label="游遠，往缸深處游"/);
+  assert.match(js, /aria-label="游近，往鏡頭游"/);
+  assert.match(js, /pt-hud-swim-depth-label">遠/);
+  assert.match(js, /pt-hud-swim-depth-label">近/);
+  assert.match(js, /SWIM_FAR_SVG/);
+  assert.match(js, /SWIM_NEAR_SVG/);
   assert.match(js, /pt-hud-swim-keys/);
-  assert.match(js, /W A S D 移動/);
+  assert.match(js, /W／↑ 上浮・S／↓ 下潛・A D 左右・E 游遠・Q 游近/);
+  assert.doesNotMatch(js, /W A S D 移動/);
+  assert.doesNotMatch(js, /aria-label="向前"/);
+  assert.doesNotMatch(js, /鏡頭縮放|拉近|拉遠鏡頭/);
   assert.match(js, /classList\.add\('is-pressed'\)/);
   assert.doesNotMatch(js, />前<\/button>/);
   assert.doesNotMatch(js, />左<\/button>/);
@@ -466,6 +479,7 @@ test('潛水方向盤改成夜間 HUD 圓形方向盤，桌面改顯示鍵盤提
   assert.match(css, /rgba\(30, 77, 140, 0\.46\)/);
   assert.match(css, /button\.pt-hud-swim-btn\.is-pressed/);
   assert.match(css, /min-height: 44px/);
+  assert.match(css, /\.pt-hud-swim-vert \.pt-hud-swim-btn \{[\s\S]*flex-direction: column/);
   assert.match(css, /safe-area-inset-left/);
   assert.match(css, /@media \(min-width: 521px\) and \(pointer: fine\)/);
   assert.match(css, /\.pt-hud-swim-keys \{[\s\S]*display: block/);
