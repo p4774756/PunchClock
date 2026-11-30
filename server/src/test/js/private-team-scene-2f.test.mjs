@@ -15,6 +15,37 @@ test('OKI-236 二樓穴位：講義十二經絡＋任脈全收，代碼不重複
   assert.deepEqual(acupointsByCodes(ACUPOINT_DEFAULT_CODES).length, ACUPOINT_DATA.length);
 });
 
+test('肺經講義外補中府、雲門：標準取穴、注音、左右都在體表', () => {
+  const lu1 = ACUPOINT_DATA.find((p) => p.code === 'LU1');
+  const lu2 = ACUPOINT_DATA.find((p) => p.code === 'LU2');
+  assert.ok(lu1 && lu2);
+  assert.equal(lu1.name, '中府');
+  assert.equal(lu2.name, '雲門');
+  assert.equal(lu1.zhuyin, 'ㄓㄨㄥ ㄈㄨˇ');
+  assert.equal(lu2.zhuyin, 'ㄩㄣˊ ㄇㄣˊ');
+  assert.equal(lu1.source, 'standard');
+  assert.equal(lu2.source, 'standard');
+  assert.equal(lu1.group, '講義外');
+  assert.equal(lu2.group, '講義外');
+  assert.match(lu1.fx, /募穴/);
+  assert.equal(lu1.pts.length, 2);
+  assert.equal(lu2.pts.length, 2);
+  assert.ok(lu1.pts[0][0] > 0 && lu1.pts[1][0] < 0);
+  assert.ok(lu2.pts[0][0] > 0 && lu2.pts[1][0] < 0);
+  assert.ok(lu2.pts[0][1] > lu1.pts[0][1], '雲門應在中府上方');
+  const lu5 = ACUPOINT_DATA.find((p) => p.code === 'LU5');
+  assert.ok(lu1.pts[0][1] > lu5.pts[0][1], '中府應在尺澤上方');
+  const lu = ACUPOINT_MERIDIANS.find((m) => m.id === 'LU');
+  assert.deepEqual(lu.paths[0], ['LU1', 'LU2', 'LU5', 'LU6', 'LU7', 'LU9', 'LU10', 'LU11']);
+  assert.equal(ACUPOINT_DATA.length, 164);
+  assert.ok(ACUPOINT_DEFAULT_CODES.includes('LU1') && ACUPOINT_DEFAULT_CODES.includes('LU2'));
+  const card = acupointCardModel(lu1);
+  assert.equal(card.title, '中府');
+  assert.equal(card.group, '講義外');
+  assert.doesNotMatch(JSON.stringify(card), /zhongfu|yunmen|pinyin|[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]/i);
+});
+
+
 test('每個穴都有注音（帶聲調符號、沒有拼音）與 3D 位置', () => {
   for (const p of ACUPOINT_DATA) {
     assert.match(p.zhuyin, /^[\u3105-\u3129\u02ca\u02c7\u02cb\u02d9 ]+$/, p.code + ' ' + p.zhuyin);
@@ -123,7 +154,7 @@ const PRIMARY_NAMES = {
 
 const byCode = new Map(ACUPOINT_DATA.map((p) => [p.code, p]));
 
-test('講義基準穴 12 區：主名單人數與穴名都在 162 穴資料裡', () => {
+test('講義基準穴 12 區：主名單人數與穴名都在穴位資料裡', () => {
   assert.equal(ACUPOINT_REGIONS.length, 12);
   for (const r of ACUPOINT_REGIONS) {
     const names = PRIMARY_NAMES[r.id];
@@ -156,6 +187,17 @@ test('背俞依椎骨補進背部或腰部，主名單不重複', () => {
   assert.equal(regionForCode('BL14').id, 'back');
   assert.equal(regionForCode('BL23').id, 'waist');
 });
+
+test('胸部補上講義外的雲門、中府，主名單不重複', () => {
+  const chest = ACUPOINT_REGIONS.find((r) => r.id === 'chest');
+  assert.deepEqual(chest.extraCodes, ['LU2', 'LU1']);
+  assert.equal(chest.codes.includes('LU1') || chest.codes.includes('LU2'), false);
+  assert.equal(regionCodes(chest).length, 7);
+  assert.equal(regionForCode('LU1').id, 'chest');
+  assert.equal(regionForCode('LU2').id, 'chest');
+  assert.equal(regionInfoText('chest'), '二、胸部・7 穴');
+});
+
 
 test('區域說明卡與上一穴／下一穴照講義順序', () => {
   assert.equal(regionInfoText('knee'), '十一、膝關節・6 穴');

@@ -1,11 +1,13 @@
 /**
  * OKI-236／#968：二樓經絡模特的穴位資料（自動產生，勿手改；產生器 scripts/meridian-girl-bake/points2.py＋genjs.py）。
  * 來源優先順序：講義（十二經絡＋任脈，source='handout'）＞ 舊研習室資料（督脈、背俞等，source='old'）＞
- * 標準取穴補點（三焦經講義缺頁，source='standard'）。
+ * 標準取穴補點（三焦經講義缺頁、肺經中府／雲門等講義未列之穴，source='standard'，group='講義外'）。
  * 座標是烘焙後模型（meridian-girl）的模型座標：[x, y, z, nx, ny, nz]；左右對稱穴兩側各一筆。
  * 只顯示繁中與注音（台灣讀音），不放拼音。
  */
 export const ACUPOINT_DATA = [
+  {"code":"LU1","meridianId":"LU","name":"中府","zhuyin":"ㄓㄨㄥ ㄈㄨˇ","meridian":"手太陰肺經","group":"講義外","loc":"雲門下 1 寸，第 1 肋間，前正中線旁開 6 寸","fx":"肺之募穴。咳嗽、氣喘、胸悶、肩背痛","source":"standard","pts":[[0.0814,1.2894,-0.0547,0.213,0.614,-0.76],[-0.0812,1.2892,-0.0547,-0.213,0.614,-0.76]]},
+  {"code":"LU2","meridianId":"LU","name":"雲門","zhuyin":"ㄩㄣˊ ㄇㄣˊ","meridian":"手太陰肺經","group":"講義外","loc":"鎖骨外側下方凹陷（鎖骨下窩），前正中線旁開 6 寸","fx":"咳嗽、氣喘、胸痛、肩痛","source":"standard","pts":[[0.0863,1.3062,-0.0376,0.147,0.736,-0.661],[-0.0862,1.3061,-0.0377,-0.147,0.736,-0.661]]},
   {"code":"LU5","meridianId":"LU","name":"尺澤","zhuyin":"ㄔˇ ㄗㄜˊ","meridian":"手太陰肺經","group":"講義 27","loc":"肘紋大筋外","fx":"肘臂攣麻疼痛、瘦手臂","source":"handout","pts":[[0.1861,1.0962,-0.023,0.276,-0.015,-0.961],[-0.1857,1.0956,-0.023,-0.276,-0.015,-0.961]]},
   {"code":"LU6","meridianId":"LU","name":"孔最","zhuyin":"ㄎㄨㄥˇ ㄗㄨㄟˋ","meridian":"手太陰肺經","group":"講義 28","loc":"肘紋(尺澤)下3寸","fx":"上吐下瀉、肘肩疼痛、咳嗽","source":"handout","pts":[[0.1744,1.0368,-0.0169,-0.754,-0.053,-0.654],[-0.1739,1.0362,-0.0169,0.753,-0.216,-0.622]]},
   {"code":"LU7","meridianId":"LU","name":"列缺","zhuyin":"ㄌㄧㄝˋ ㄑㄩㄝ","meridian":"手太陰肺經","group":"講義 29","loc":"腕橫紋上1.5寸，橈骨莖突上方","fx":"牙痛、頭痛","source":"handout","pts":[[0.2262,0.9128,-0.031,-0.689,-0.164,-0.706],[-0.2257,0.9122,-0.031,0.689,-0.164,-0.706]]},
@@ -171,7 +173,7 @@ export const ACUPOINT_DATA = [
 ];
 
 /** 預設顯示的穴位（全部；之後要縮減或加新穴，改這份清單即可）。 */
-export const ACUPOINT_DEFAULT_CODES = ["LU5", "LU6", "LU7", "LU9", "LU10", "LU11", "LI1", "LI4", "LI5", "LI10", "LI11", "LI14", "LI15", "LI17", "LI18", "LI20", "ST1", "ST2", "ST3", "ST4", "ST6", "ST7", "ST9", "ST10", "ST11", "ST12", "ST17", "ST18", "ST25", "ST35", "ST36", "ST38", "ST40", "ST41", "ST44", "ST45", "SP1", "SP4", "SP5", "SP6", "SP9", "SP10", "SP12", "SP15", "SP18", "HT3", "HT7", "HT8", "HT9", "SI1", "SI5", "SI6", "SI8", "SI9", "SI10", "SI11", "SI13", "SI14", "SI15", "SI18", "SI19", "BL1", "BL2", "BL7", "BL10", "BL11", "BL12", "BL13", "BL14", "BL15", "BL16", "BL17", "BL18", "BL19", "BL20", "BL21", "BL22", "BL23", "BL28", "BL30", "BL34", "BL36", "BL37", "BL40", "BL43", "BL52", "BL53", "BL54", "BL55", "BL56", "BL57", "BL58", "BL60", "BL67", "KI1", "KI3", "KI7", "KI9", "KI10", "KI16", "KI23", "PC1", "PC3", "PC6", "PC7", "PC8", "PC9", "TE1", "TE4", "TE5", "TE10", "TE14", "TE17", "TE21", "TE23", "GB1", "GB2", "GB14", "GB20", "GB21", "GB26", "GB30", "GB31", "GB34", "GB37", "GB39", "GB40", "GB44", "LR1", "LR3", "LR4", "LR8", "LR14", "GV2", "GV3", "GV4", "GV8", "GV11", "GV14", "GV15", "GV16", "GV20", "GV23", "GV24", "GV26", "CV3", "CV4", "CV6", "CV8", "CV9", "CV10", "CV12", "CV13", "CV14", "CV15", "CV17", "CV22", "CV23", "CV24", "EX-HN4", "EX-HN5", "GV24+"];
+export const ACUPOINT_DEFAULT_CODES = ["LU1", "LU2", "LU5", "LU6", "LU7", "LU9", "LU10", "LU11", "LI1", "LI4", "LI5", "LI10", "LI11", "LI14", "LI15", "LI17", "LI18", "LI20", "ST1", "ST2", "ST3", "ST4", "ST6", "ST7", "ST9", "ST10", "ST11", "ST12", "ST17", "ST18", "ST25", "ST35", "ST36", "ST38", "ST40", "ST41", "ST44", "ST45", "SP1", "SP4", "SP5", "SP6", "SP9", "SP10", "SP12", "SP15", "SP18", "HT3", "HT7", "HT8", "HT9", "SI1", "SI5", "SI6", "SI8", "SI9", "SI10", "SI11", "SI13", "SI14", "SI15", "SI18", "SI19", "BL1", "BL2", "BL7", "BL10", "BL11", "BL12", "BL13", "BL14", "BL15", "BL16", "BL17", "BL18", "BL19", "BL20", "BL21", "BL22", "BL23", "BL28", "BL30", "BL34", "BL36", "BL37", "BL40", "BL43", "BL52", "BL53", "BL54", "BL55", "BL56", "BL57", "BL58", "BL60", "BL67", "KI1", "KI3", "KI7", "KI9", "KI10", "KI16", "KI23", "PC1", "PC3", "PC6", "PC7", "PC8", "PC9", "TE1", "TE4", "TE5", "TE10", "TE14", "TE17", "TE21", "TE23", "GB1", "GB2", "GB14", "GB20", "GB21", "GB26", "GB30", "GB31", "GB34", "GB37", "GB39", "GB40", "GB44", "LR1", "LR3", "LR4", "LR8", "LR14", "GV2", "GV3", "GV4", "GV8", "GV11", "GV14", "GV15", "GV16", "GV20", "GV23", "GV24", "GV26", "CV3", "CV4", "CV6", "CV8", "CV9", "CV10", "CV12", "CV13", "CV14", "CV15", "CV17", "CV22", "CV23", "CV24", "EX-HN4", "EX-HN5", "GV24+"];
 
 /**
  * 十二經絡＋任督二脈。paths 是走向連線的穴位順序（一條經可分段，例如膀胱經背部第二側線）。
@@ -186,6 +188,8 @@ export const ACUPOINT_MERIDIANS = [
     "color": "#9dc7e8",
     "paths": [
       [
+        "LU1",
+        "LU2",
         "LU5",
         "LU6",
         "LU7",

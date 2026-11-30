@@ -8,6 +8,26 @@
    "direction": "胸走手",
    "points": [
     {
+     "handoutNo": null,
+     "code": "LU1",
+     "name": "中府",
+     "location": "雲門下 1 寸，第 1 肋間，前正中線旁開 6 寸",
+     "functions": "肺之募穴。咳嗽、氣喘、胸悶、肩背痛",
+     "zhuyin": "ㄓㄨㄥ ㄈㄨˇ",
+     "source": "standard",
+     "group": "講義外"
+    },
+    {
+     "handoutNo": null,
+     "code": "LU2",
+     "name": "雲門",
+     "location": "鎖骨外側下方凹陷（鎖骨下窩），前正中線旁開 6 寸",
+     "functions": "咳嗽、氣喘、胸痛、肩痛",
+     "zhuyin": "ㄩㄣˊ ㄇㄣˊ",
+     "source": "standard",
+     "group": "講義外"
+    },
+    {
      "handoutNo": 27,
      "code": "LU5",
      "name": "尺澤",

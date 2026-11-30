@@ -26,6 +26,9 @@ def fp(name,t): a=B_(name); b=B_(name+'_end') if name.endswith('3') else None; r
 # 胸 cun（乳中 4 寸）、頸、背
 cc=0.055/4; cb=0.022
 S={}  # code -> (target, dir, reach)
+# 雲門：鎖骨下窩、前正中線旁開 6 寸；中府：雲門下 1 寸、第 1 肋間（#1122 講義外）
+S['LU2']=(np.array([-6*cc, 1.300, -0.04]),u(F+0.30*UP+0.20*L),0.14)
+S['LU1']=(np.array([-6*cc, 1.279, -0.055]),u(F+0.15*UP+0.20*L),0.14)
 S['LU6']=(fore(12-3),u(DN+0.7*F),0.08)
 S['LU7']=(fore(1.5),u(F+0.35*DN),0.08)
 S['LU10']=((B_('J_Bip_L_Thumb1')+B_('J_Bip_L_Thumb2'))/2,u(DN+0.6*F),0.04)
@@ -132,7 +135,7 @@ for m in D['meridians']:
       pts,dist=r; how='new d=%.3f'%dist
     o=oldpts.get(c,{})
     out.append(dict(code=c,meridianId=m['key'],name=p['name'],zhuyin=zhuyin(p['name']),meridian=FULL[m['key']],
-      group='講義 %s'%p['handoutNo'] if p.get('handoutNo') else (o.get('group') or ''),
+      group=p.get('group') or ('講義 %s'%p['handoutNo'] if p.get('handoutNo') else (o.get('group') or '')),
       loc=p.get('location') or o.get('loc',''),fx=p.get('functions') or o.get('fx',''),
       source=p.get('source','handout'),pts=pts))
     report.append((c,p['name'],how))

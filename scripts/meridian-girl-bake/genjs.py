@@ -12,7 +12,7 @@ COL={'LU':'#9dc7e8','LI':'#4e8fd1','ST':'#e8c04e','SP':'#e59a3c','HT':'#d14e4e',
 have={p['code'] for p in pts}
 def seq(mid,nums): return [f'{mid}{n}' for n in nums if f'{mid}{n}' in have]
 PATHS={
- 'LU':[seq('LU',[5,6,7,9,10,11])],
+ 'LU':[seq('LU',[1,2,5,6,7,9,10,11])],
  'LI':[seq('LI',[1,4,5,10,11,14,15,17,18,20])],
  'ST':[seq('ST',[1,2,3,4,6,7]),seq('ST',[4,9,10,11,12,17,18,25,35,36,38,40,41,44,45])],
  'SP':[seq('SP',[1,4,5,6,9,10,12,15,18])],
