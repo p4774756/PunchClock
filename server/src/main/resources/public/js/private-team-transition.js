@@ -103,6 +103,11 @@ export function createTransitionController(opts) {
   let hideTimer = 0;
   let safetyTimer = 0;
   let hideWaiters = [];
+  let shownAt = 0;
+
+  function now() {
+    return win && win.performance && typeof win.performance.now === 'function' ? win.performance.now() : Date.now();
+  }
 
   function bind() {
     if (!host && doc) host = doc.querySelector('[data-pt-transition]');
@@ -147,7 +152,7 @@ export function createTransitionController(opts) {
     }
   }
 
-  function show(key, progress) {
+  function show(key, progress, showOpts) {
     bind();
     const k = TRANSITION_COPY[key] ? key : 'boot';
     if (done.has(k) && k !== 'boot') return false;
@@ -161,7 +166,10 @@ export function createTransitionController(opts) {
     }
     host.hidden = false;
     host.classList.remove('is-leaving');
+    // OKI-1085：instant 不淡入，下一幀就完整蓋住，接著的同步工作才不會「卡完才閃一下」。
+    host.classList.toggle('is-instant', !!(showOpts && showOpts.instant));
     host.classList.add('is-open');
+    shownAt = now();
     host.setAttribute('aria-busy', 'true');
     host.setAttribute('aria-hidden', 'false');
     if (labelEl) labelEl.textContent = transitionLabel(k);
@@ -184,6 +192,7 @@ export function createTransitionController(opts) {
       return Promise.resolve();
     }
     const fade = reduced ? 0 : TRANSITION_FADE_MS;
+    host.classList.remove('is-instant');
     host.classList.add('is-leaving');
     host.classList.remove('is-open');
     host.setAttribute('aria-busy', 'false');
@@ -215,7 +224,7 @@ export function createTransitionController(opts) {
     if (already && !always) {
       return typeof work === 'function' ? work() : work;
     }
-    show(k, coverOpts && 'progress' in coverOpts ? coverOpts.progress : null);
+    show(k, coverOpts && 'progress' in coverOpts ? coverOpts.progress : null, { instant: !!(coverOpts && coverOpts.instant) });
     const paintFrames = (coverOpts && coverOpts.paintFrames) || 2;
     if (!reduced || (coverOpts && coverOpts.forcePaint)) {
       await waitForPaint(win, paintFrames);
@@ -229,6 +238,12 @@ export function createTransitionController(opts) {
     } catch (err) {
       await hide(k, { force: true });
       throw err;
+    }
+    // OKI-1085：出現了就至少停 minVisibleMs，看得到字再淡出，不會一閃即逝。
+    const minVisible = Number(coverOpts && coverOpts.minVisibleMs) || 0;
+    const left = minVisible - (now() - shownAt);
+    if (left > 0 && !reduced && win && typeof win.setTimeout === 'function') {
+      await new Promise((resolve) => win.setTimeout(resolve, left));
     }
     await hide(k);
     return result;
@@ -322,6 +337,34 @@ export function canPrefetchNow(win) {
   return true;
 }
 
+
+/**
+ * OKI-1085：只預編譯一個物件（可藏起來）的材質，用場景的燈光；有 KHR_parallel_shader_compile 時
+ * compileAsync 在背景編，不擋主執行緒。接著 initTexture 先上傳貼圖。
+ */
+export async function warmWebGLObject(renderer, obj, scene, camera) {
+  if (!renderer || !obj || !camera) return;
+  try {
+    if (typeof renderer.compileAsync === 'function') await renderer.compileAsync(obj, camera, scene || obj);
+    else if (typeof renderer.compile === 'function') renderer.compile(obj, camera, scene || obj);
+  } catch (_e) { /* 編譯失敗就留給第一次畫 */ }
+  if (typeof renderer.initTexture === 'function' && typeof obj.traverse === 'function') {
+    obj.traverse((o) => {
+      const raw = o && o.material;
+      const mats = Array.isArray(raw) ? raw : raw ? [raw] : [];
+      for (let i = 0; i < mats.length; i++) {
+        const m = mats[i];
+        if (!m) continue;
+        for (let k = 0; k < TEXTURE_KEYS.length; k++) {
+          const tex = m[TEXTURE_KEYS[k]];
+          if (tex) {
+            try { renderer.initTexture(tex); } catch (_e) { /* 略過 */ }
+          }
+        }
+      }
+    });
+  }
+}
 
 const TEXTURE_KEYS = ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'alphaMap', 'gradientMap', 'sheenColorMap', 'clearcoatMap'];
 

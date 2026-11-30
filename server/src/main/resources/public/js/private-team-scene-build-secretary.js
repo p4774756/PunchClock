@@ -10,7 +10,7 @@ import {
   secretaryDeskLegsLayout
 } from './private-team-scene-desk-legs.js';
 import { SECRETARY_TUB_POSITION, SECRETARY_TUB_SCALE, SECRETARY_TUB_ROOT_Y, SECRETARY_SOFA_POSITION, SECRETARY_SHADOW_TUB, SECRETARY_SOFA_ROTATION_Y, secretarySofaShadowLocal, SECRETARY_BUBBLE_TUB, SECRETARY_BUBBLE_SOFA, secretaryAtLoungePose, secretarySofaPlacementForOutfit } from './private-team-scene-lounge.js';
-import { buildFloorAquarium, addSecretaryBathLegs, PRIVATE_TEAM_BATH_LEGS_VISIBLE, applyTubFloorAquariumPeek } from './private-team-scene-aquarium.js';
+import { buildFloorAquarium, addSecretaryBathLegs, PRIVATE_TEAM_BATH_LEGS_VISIBLE, applyTubFloorAquariumPeek, createFloorAquariumLights, revealFloorAquarium } from './private-team-scene-aquarium.js';
 
 /** 由 private-team-scene.js 拆出（OKI-232）：不改行為，只搬位置。 */
 export function buildSecretary(ctx) {
@@ -266,25 +266,70 @@ export function buildSecretary(ctx) {
     if (url) applySecretarySpriteUrl(url);
   }
 
+  // OKI-1085：水族箱的燈在開場就放進場景（亮度 0），開場暖機時一起編譯 shader；
+  // 之後建水族箱不再改變燈光數量，房間其他材質不必重編，第一次看水池就不會卡住。
+  const floorAquariumLights = createFloorAquariumLights(root);
+
+  function prebuildFloorAquarium() {
+    if (sceneState.floorAquariumState) return sceneState.floorAquariumState;
+    if (!sceneState.floorAquariumPrebuilt) {
+      const st = buildFloorAquarium(root, WATER_Y, { lights: floorAquariumLights, hidden: true });
+      // 池底變半透明（看得到下面的水族箱）要換 shader；先用一個藏起來的同款材質一起預編譯。
+      if (tubFloor && tubFloor.material && typeof tubFloor.material.clone === 'function') {
+        const probeMat = tubFloor.material.clone();
+        applyTubFloorAquariumPeek({ material: probeMat });
+        const probe = new THREE.Mesh(tubFloor.geometry, probeMat);
+        probe.name = 'aquariumPeekShaderProbe';
+        probe.visible = false;
+        st.group.add(probe);
+      }
+      sceneState.floorAquariumPrebuilt = st;
+    }
+    return sceneState.floorAquariumPrebuilt;
+  }
+
   function buildFloorAquariumNow() {
     if (sceneState.floorAquariumState) return sceneState.floorAquariumState;
-    sceneState.floorAquariumState = buildFloorAquarium(root, WATER_Y);
+    const st = revealFloorAquarium(prebuildFloorAquarium());
     applyTubFloorAquariumPeek(tubFloor);
+    // 透明度改了要讓 three.js 換成半透明版 shader（已預編譯，直接從快取拿）。
+    if (tubFloor && tubFloor.material) tubFloor.material.needsUpdate = true;
     for (let li = 0; li < tubLinings.length; li++) tubLinings[li].visible = false;
-    return sceneState.floorAquariumState;
+    sceneState.floorAquariumPrebuilt = null;
+    sceneState.floorAquariumState = st;
+    if (typeof sceneState.markSceneDirty === 'function') sceneState.markSceneDirty();
+    return st;
+  }
+
+  /** 閒置時預建＋預編譯（藏起來，不顯示、不開過場）。 */
+  function warmFloorAquarium() {
+    if (sceneState.floorAquariumState) return Promise.resolve(sceneState.floorAquariumState);
+    if (sceneState.floorAquariumWarming) return sceneState.floorAquariumWarming;
+    sceneState.floorAquariumWarming = (async () => {
+      const st = prebuildFloorAquarium();
+      if (typeof sceneState.warmObject === 'function') await sceneState.warmObject(st.group);
+      sceneState.floorAquariumWarmed = true;
+      return st;
+    })().catch(() => {
+      sceneState.floorAquariumWarming = null;
+      return null;
+    });
+    return sceneState.floorAquariumWarming;
   }
 
   function whenAquariumReady() {
     if (sceneState.floorAquariumState) return Promise.resolve(sceneState.floorAquariumState);
+    // 閒置預建已完成：只切換顯示，同一幀就好，不開「注水中」。
+    if (sceneState.floorAquariumWarmed) return Promise.resolve(buildFloorAquariumNow());
     if (sceneState.floorAquariumPending) return sceneState.floorAquariumPending;
     const work = async () => {
-      buildFloorAquariumNow();
-      if (typeof sceneState.warmUp === 'function') await sceneState.warmUp();
-      return sceneState.floorAquariumState;
+      await warmFloorAquarium();
+      return buildFloorAquariumNow();
     };
     const trans = sceneState.transition;
     const canCover = trans && typeof trans.wasShown === 'function' && !trans.wasShown('aquarium') && typeof trans.cover === 'function';
-    const p = canCover ? trans.cover('aquarium', work) : work();
+    // 還沒預建好（開頁馬上往下看）：過場先完整畫出來再建，並至少停一下，不會卡完才閃一下。
+    const p = canCover ? trans.cover('aquarium', work, { instant: true, minVisibleMs: 450 }) : work();
     sceneState.floorAquariumPending = Promise.resolve(p).catch(() => sceneState.floorAquariumState).finally(() => {
       sceneState.floorAquariumPending = null;
     });
@@ -866,6 +911,7 @@ export function buildSecretary(ctx) {
     deskLegsMesh,
     endSecretaryOverlay,
     ensureFloorAquarium,
+    warmFloorAquarium,
     noteTigerStatus,
     playSecretaryDance,
     playSecretaryDive,

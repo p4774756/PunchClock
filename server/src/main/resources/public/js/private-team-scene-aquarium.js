@@ -234,9 +234,11 @@ export function swaySeaweed(blades, t) {
   }
 }
 
-export function buildFloorAquarium(root, waterY) {
+export function buildFloorAquarium(root, waterY, opts) {
   const group = new THREE.Group();
   group.name = 'floorAquarium';
+  // OKI-1085：閒置時先建好但藏起來，等鏡頭往下看再 revealFloorAquarium。
+  if (opts && opts.hidden) group.visible = false;
 
   const innerW = FLOOR_SIZE - 0.22;
   const innerD = FLOOR_SIZE - 0.22;
@@ -337,25 +339,11 @@ export function buildFloorAquarium(root, waterY) {
   causticsPlane.renderOrder = 5;
   group.add(causticsPlane);
 
-  const underHemi = new THREE.HemisphereLight(0xb8ecff, 0x2a4a58, 0.92);
-  underHemi.position.set(0, tankBottom + 0.5, 0.04);
-  underHemi.name = 'aquariumUnderHemi';
-  group.add(underHemi);
-
-  const aquaGlow = new THREE.PointLight(0x6ab8e0, 0.88, 5.5, 1.6);
-  aquaGlow.position.set(0, tankBottom + 0.35, 0.04);
-  aquaGlow.name = 'aquariumGlow';
-  group.add(aquaGlow);
-
-  const midGlow = new THREE.PointLight(0x58b0d8, 0.9, 4.2, 1.3);
-  midGlow.position.set(0, -1.2, 0.04);
-  midGlow.name = 'aquariumMidGlow';
-  group.add(midGlow);
-
-  const underGlow = new THREE.PointLight(0x48a0d8, PRIVATE_TEAM_AQUARIUM_UNDER_GLOW, 5.8, 1.4);
-  underGlow.position.set(0, tankBottom + 0.08, 0.04);
-  underGlow.name = 'aquariumUnderGlow';
-  group.add(underGlow);
+  // OKI-1085：燈可以在開場就先放進場景（亮度 0）。若這裡才新增燈，three.js 的燈光數量改變，
+  // 整個房間每個材質都要重編 shader，第一次看到水池就會卡住；所以有預先放好的燈就沿用。
+  const lights = opts && opts.lights ? opts.lights : createFloorAquariumLights(group, tankBottom);
+  const { underHemi, aquaGlow, midGlow, underGlow } = lights;
+  if (!(opts && opts.lights)) setFloorAquariumLightsOn(lights, true);
 
   waterVol.renderOrder = 2;
   sand.renderOrder = 1;
@@ -366,6 +354,8 @@ export function buildFloorAquarium(root, waterY) {
   root.add(group);
   return {
     group,
+    lights,
+    revealed: !(opts && opts.hidden),
     causticsTex,
     causticsMat,
     fish,
@@ -376,6 +366,53 @@ export function buildFloorAquarium(root, waterY) {
     underHemi,
     tankBottom
   };
+}
+
+/** 水族箱燈光的位置與亮度（OKI-1085：開場就建立，亮度 0，水族箱出現才打開）。 */
+export const PRIVATE_TEAM_AQUARIUM_LIGHT_INTENSITY = Object.freeze({
+  underHemi: 0.92,
+  aquaGlow: 0.88,
+  midGlow: 0.9,
+  underGlow: PRIVATE_TEAM_AQUARIUM_UNDER_GLOW
+});
+
+export function createFloorAquariumLights(parent, tankBottomY) {
+  const tankBottom = Number.isFinite(Number(tankBottomY)) ? Number(tankBottomY) : PRIVATE_TEAM_TUB_SHELL_BOTTOM_Y + 0.02;
+  const underHemi = new THREE.HemisphereLight(0xb8ecff, 0x2a4a58, 0);
+  underHemi.position.set(0, tankBottom + 0.5, 0.04);
+  underHemi.name = 'aquariumUnderHemi';
+  const aquaGlow = new THREE.PointLight(0x6ab8e0, 0, 5.5, 1.6);
+  aquaGlow.position.set(0, tankBottom + 0.35, 0.04);
+  aquaGlow.name = 'aquariumGlow';
+  const midGlow = new THREE.PointLight(0x58b0d8, 0, 4.2, 1.3);
+  midGlow.position.set(0, -1.2, 0.04);
+  midGlow.name = 'aquariumMidGlow';
+  const underGlow = new THREE.PointLight(0x48a0d8, 0, 5.8, 1.4);
+  underGlow.position.set(0, tankBottom + 0.08, 0.04);
+  underGlow.name = 'aquariumUnderGlow';
+  const lights = { underHemi, aquaGlow, midGlow, underGlow };
+  if (parent && typeof parent.add === 'function') {
+    parent.add(underHemi, aquaGlow, midGlow, underGlow);
+  }
+  return lights;
+}
+
+export function setFloorAquariumLightsOn(lights, on) {
+  if (!lights) return;
+  const keys = Object.keys(PRIVATE_TEAM_AQUARIUM_LIGHT_INTENSITY);
+  for (let i = 0; i < keys.length; i++) {
+    const light = lights[keys[i]];
+    if (light) light.intensity = on ? PRIVATE_TEAM_AQUARIUM_LIGHT_INTENSITY[keys[i]] : 0;
+  }
+}
+
+/** 把閒置時預建（藏起來）的水族箱顯示出來：只切 visible 與燈光亮度，不新增物件也不換燈光數量。 */
+export function revealFloorAquarium(state) {
+  if (!state) return state;
+  if (state.group) state.group.visible = true;
+  setFloorAquariumLightsOn(state.lights, true);
+  state.revealed = true;
+  return state;
 }
 
 export function tickFloorAquarium(state, elapsed, reducedMotion) {

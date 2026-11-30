@@ -3312,6 +3312,11 @@ a.pt-tv-inwall-btn:active {
   opacity: 1;
 }
 
+/* OKI-1085：要接著做同步重活的過場不淡入，下一幀就完整蓋住；淡出照舊。 */
+.pt-transition.is-instant {
+  transition: none;
+}
+
 .pt-transition-panel {
   display: flex;
   flex-direction: column;
