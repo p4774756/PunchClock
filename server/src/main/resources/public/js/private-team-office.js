@@ -1,7 +1,7 @@
 // 首頁秘書：GET /api/office/public 的 tiger 欄位解析與小卡內容組裝。
 
 import { formatTaipeiClock, viewerCanLink } from './dev-machines-format.js';
-import { okiLookForView } from './private-team-oki-staff.js';
+import { okiLookForView, okiDirectFromPublic } from './private-team-oki-staff.js';
 import {
   parseSecretaryOutfitId,
   secretarySpritePackForOutfit
@@ -130,7 +130,28 @@ export function fetchSecretaryDevQueue(fetchFn) {
   return Promise.all([office, status]).then(([officeBody, statusBody]) => {
     const tiger = tigerFromPublic(officeBody || {});
     const githubQ = devQueueFromStatus(statusBody || {});
-    return mergeSecretaryQueues(githubQ, tiger ? tiger.queue : []);
+    const merged = mergeSecretaryQueues(githubQ, tiger ? tiger.queue : []);
+    return excludeOkiDirectFromSecretaryQueue(merged, officeBody);
+  });
+}
+
+/** 秘書面板排隊不要出現只屬特助的單（okiDirect.items／queue，或負責人是特助）。 */
+export function excludeOkiDirectFromSecretaryQueue(rows, officeBody) {
+  const od = okiDirectFromPublic(officeBody);
+  const issues = new Set();
+  const add = (value) => {
+    const issue = Number(value);
+    if (Number.isInteger(issue) && issue > 0) issues.add(issue);
+  };
+  add(od && od.issue);
+  (od && Array.isArray(od.items) ? od.items : []).forEach((row) => add(row && row.issue));
+  (od && Array.isArray(od.queue) ? od.queue : []).forEach((row) => add(row && row.issue));
+  return (Array.isArray(rows) ? rows : []).filter((row) => {
+    if (!row || typeof row !== 'object') return false;
+    const owner = row.owner == null ? '' : String(row.owner).trim();
+    if (OKI_OWNER_LABELS.has(owner)) return false;
+    const issue = Number(row.issue);
+    return !(Number.isInteger(issue) && issue > 0 && issues.has(issue));
   });
 }
 

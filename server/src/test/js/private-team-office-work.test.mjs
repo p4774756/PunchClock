@@ -7,7 +7,7 @@ const {
   isOfficeOkiOwner
 } = await loadPublicModule('private-team-office-work.js');
 
-test('現場心跳已停、只剩 lastNote 的未完成單：三個畫面共用同一份進行中資料', () => {
+test('現場心跳已停、只剩 lastNote 的未完成單：特助面板與超時空仍顯示，秘書進行中不列出', () => {
   const body = {
     success: true,
     characters: {
@@ -28,8 +28,7 @@ test('現場心跳已停、只剩 lastNote 的未完成單：三個畫面共用�
   assert.equal(work.okiItems.length, 1);
   assert.equal(work.okiItems[0].issue, 1076);
   assert.equal(isOfficeOkiOwner(work.okiItems[0]), true);
-  assert.equal(work.tiger.active.length, 1);
-  assert.equal(work.tiger.active[0].owner, '特助 Oki');
+  assert.equal(work.tiger.active.length, 0);
   assert.equal(work.pipeline.oki.active, true);
   assert.equal(work.pipeline.oki.gate, 0);
   assert.ok(String(work.pipeline.oki.tag).includes('#1076'));
@@ -63,10 +62,63 @@ test('可同時掛多筆特助的單，已完成的不會再出現', () => {
   const work = officeWorkViewFromPublic(body, Date.now());
   assert.equal(work.okiItems.map((i) => i.issue).join(','), '1076,1078');
   assert.equal(work.okiActive, true);
+  assert.equal(work.tiger.active.map((i) => i.issue).join(','), '1001');
+  assert.equal(work.tiger.active[0].owner, '青龍');
+  assert.equal(work.tiger.completedToday.length, 1);
+  assert.equal(work.tiger.completedToday[0].issue, 1071);
   assert.equal(work.pipeline.activeCount, 2);
   assert.equal(work.pipeline.oki.work.length, 2);
   assert.equal(work.pipeline.oki.gate, 2);
   const qing = work.pipeline.pads.find((p) => p.id === 'qinglong');
   assert.equal(qing.active, true);
   assert.equal(qing.gate, 1);
+});
+
+test('秘書面板不列出特助直接做的單，Oki 面板與超時空浮台仍保留', () => {
+  const body = {
+    success: true,
+    characters: {
+      tiger: {
+        status: '青龍結界展開中',
+        active: [
+          { owner: '特助 Oki', ownerStaff: 'f', issue: 1122, title: '中府雲門', stage: '開發中' },
+          { owner: 'Oki 親自做', ownerStaff: 'f', issue: 1123, title: '二樓加速', stage: '等 CI', pr: 1124 },
+          { chain: '白虎', owner: '白虎', issue: 1100, title: '四象的單', stage: '審查中' }
+        ],
+        completedToday: [
+          { issue: 1118, title: '老鼠位置' },
+          { issue: 1121, title: '超時空標籤' }
+        ],
+        queue: [
+          { owner: '特助 Oki', issue: 1129, title: '特助排隊' },
+          { issue: 1131, title: '四象排隊' }
+        ]
+      }
+    },
+    okiDirect: {
+      active: true,
+      staff: 'f',
+      note: '#1122 中府雲門',
+      issue: 1122,
+      items: [
+        { issue: 1122, title: '中府雲門', stage: '開發中' },
+        { issue: 1123, title: '二樓加速', stage: '等 CI', pr: 1124 }
+      ],
+      queue: [{ issue: 1129, title: '特助排隊' }]
+    }
+  };
+  const work = officeWorkViewFromPublic(body, Date.now());
+  assert.equal(work.tiger.active.map((i) => i.issue).join(','), '1100');
+  assert.equal(work.tiger.active[0].owner, '白虎');
+  assert.equal(work.tiger.active.some((i) => i.owner && String(i.owner).includes('Oki')), false);
+  assert.equal(work.tiger.queue.map((i) => i.issue).join(','), '1131');
+  assert.equal(work.tiger.completedToday.map((i) => i.issue).join(','), '1118,1121');
+  assert.equal(work.okiItems.map((i) => i.issue).join(','), '1122,1123');
+  assert.equal(work.okiDirect.active, true);
+  assert.equal(work.okiDirect.items.length, 2);
+  assert.equal(work.pipeline.oki.active, true);
+  assert.equal(work.pipeline.oki.work.length, 2);
+  assert.equal(work.pipeline.oki.queue.some((i) => i.issue === 1129), true);
+  const baihu = work.pipeline.pads.find((p) => p.id === 'baihu');
+  assert.equal(baihu.active, true);
 });
