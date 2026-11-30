@@ -171,6 +171,10 @@ export async function mountMeridianGirl(ctx) {
       swimTex = new THREE.CanvasTexture(swimCanvas);
       swimTex.colorSpace = THREE.SRGBColorSpace;
       swimTex.flipY = !!(src.map && src.map.flipY);
+      swimTex.generateMipmaps = true;
+      swimTex.minFilter = THREE.LinearMipmapLinearFilter;
+      swimTex.magFilter = THREE.LinearFilter;
+      swimTex.anisotropy = 8;
       if (src.map) {
         swimTex.wrapS = src.map.wrapS;
         swimTex.wrapT = src.map.wrapT;

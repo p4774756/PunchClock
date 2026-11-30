@@ -64,15 +64,18 @@ export function saveSwimChoice(store, choice) {
   return next;
 }
 
+/** 遮罩快取版本；柔邊或剪裁更新時請遞增，避免瀏覽器沿用舊的 mask-e.webp。 */
+export const SWIM_MASK_CACHE = '1082';
+
 export function swimMaskUrl(styleId) {
   const id = (STYLE_IDS.has(styleId) ? styleId : SWIM_DEFAULT.style).toLowerCase();
-  return '/assets/private-team/2f/swim/mask-' + id + '.webp';
+  return '/assets/private-team/2f/swim/mask-' + id + '.webp?v=' + SWIM_MASK_CACHE;
 }
 
 /**
  * 把皮膚底圖與款式遮罩合成到 dest 的 2d context。
- * 遮罩：R＝布料、G＝保留但不使用（不再畫邊線）、B＝布料深淺（128 為中）。
- * 著色為單一顏色，只用 B 頻道深淺，不加輪廓線。
+ * 遮罩：R＝布料（含柔邊）、G＝保留但不使用（不再畫邊線）、B＝布料深淺（128 為中）。
+ * 著色為單一顏色，只用 B 頻道深淺，不加輪廓線。合成時用線性過濾與 mipmap，避免鋸齒。
  */
 export function composeSwimInto(destCtx, skinImg, maskImg, colorId) {
   const w = destCtx.canvas.width;

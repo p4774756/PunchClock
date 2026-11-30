@@ -103,7 +103,9 @@ export function buildSecretary(ctx) {
   function refreshDeskLegsVisible() {
     const show = secretaryDeskLegsShouldShow({
       inLoungePose: !!sceneState.secretaryInLoungePose,
-      divePlayback: !!sceneState.divePlayback
+      divePlayback: !!sceneState.divePlayback,
+      // 工作中回到水池時不是桌邊坐姿，不要顯示會穿出池緣的椅腳與小腿（#1082）。
+      inPoolPose: !sceneState.secretaryInLoungePose && !sceneState.divePlayback
     });
     deskLegsMesh.visible = show;
     if (show && deskLegsMat.map && !deskLegsMat.onBeforeCompile) {

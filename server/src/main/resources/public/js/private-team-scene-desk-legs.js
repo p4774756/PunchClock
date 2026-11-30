@@ -22,11 +22,16 @@ export const SECRETARY_DESK_LEGS_PX = Object.freeze({
 
 export const SECRETARY_DESK_SPRITE_CONTENT_BOTTOM = 711 / 768;
 
+/**
+ * #1082：鍵盤托盤已隱藏，池中坐姿若再補上小腿與椅腳，會穿出池緣、從池壁外看得到。
+ * 沙發、潛水、以及在水池裡工作時都不顯示；只有明確的桌邊坐姿（atDesk）才顯示。
+ */
 export function secretaryDeskLegsShouldShow(opts) {
   const o = opts || {};
   if (o.divePlayback) return false;
   if (o.inLoungePose) return false;
-  return true;
+  if (o.inPoolPose) return false;
+  return !!o.atDesk;
 }
 
 /**

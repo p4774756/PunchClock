@@ -28,11 +28,14 @@ test('腿部貼圖存在且路徑正確', () => {
   assert.equal(existsSync(asset), true);
 });
 
-test('只在浴缸／前台坐姿顯示腿，沙發與潛水不顯示', () => {
-  assert.equal(secretaryDeskLegsShouldShow({ inLoungePose: false, divePlayback: false }), true);
+test('水池、沙發與潛水都不顯示椅腳補腿，只有明確的桌邊坐姿才顯示', () => {
+  assert.equal(secretaryDeskLegsShouldShow({ inLoungePose: false, divePlayback: false }), false);
+  assert.equal(secretaryDeskLegsShouldShow({ inLoungePose: false, divePlayback: false, inPoolPose: true }), false);
   assert.equal(secretaryDeskLegsShouldShow({ inLoungePose: true, divePlayback: false }), false);
   assert.equal(secretaryDeskLegsShouldShow({ inLoungePose: false, divePlayback: true }), false);
   assert.equal(secretaryDeskLegsShouldShow({ inLoungePose: true, divePlayback: true }), false);
+  assert.equal(secretaryDeskLegsShouldShow({ atDesk: true, inLoungePose: false, divePlayback: false }), true);
+  assert.equal(secretaryDeskLegsShouldShow({ atDesk: true, inPoolPose: true }), false);
 });
 
 test('腿部平面對準立繪裁切線，並往下延伸', () => {
