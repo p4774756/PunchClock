@@ -98,3 +98,9 @@ test('管線室模組用相對路徑 import（#873 版本化網址），不寫�
   // #851：不要把 onBeforeCompile 設成 null。
   assert.ok(!/onBeforeCompile\s*=\s*null/.test(src));
 });
+
+test('浮台標籤：特助工作中顯示關卡，休息才寫休息中', () => {
+  const src = readFileSync(new URL('../../main/resources/public/js/private-team-pipeline-room.js', import.meta.url), 'utf8');
+  assert.match(src, /active \? pipelinePadStatusText\(pv\) : \(pad\.isOki \? '休息中' : '待命'\)/);
+  assert.doesNotMatch(src, /active \? '親自開發中'/);
+});
