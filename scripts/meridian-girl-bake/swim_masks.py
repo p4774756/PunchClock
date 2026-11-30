@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bake a skin-only body albedo and swimsuit style masks (R=cloth, G=edge, B=shade).
+"""Bake a skin-only body albedo and swimsuit style masks (R=cloth, G=unused, B=shade).
 
 Uses the same rest-pose UV rasterizer as bake.py. Does not change the mesh
 or re-project acupoints. Intermediate files stay in this folder (gitignored).
@@ -107,14 +107,29 @@ def bandeau(x, y, z):
     return (y >= y0) & (y <= y1) & (ax <= hw_top), y0, y1, hw_top
 
 
-def brief(x, y, z, y0=0.845, y1=1.022, front_k=1.15, back_k=0.85, front_w=0.118, back_w=0.124, crotch=0.038):
+def crotch_gusset(x, y, z, y_lo=0.785, y_hi=0.900, hw_lo=0.030, hw_hi=0.040):
+    """Wrap front, underside and back between the thighs. Narrow point, not a thong."""
+    # The perineum sits around y≈0.80, z≈0; y0 of the hip brief alone is too high.
+    ax = np.abs(x)
+    t = np.clip((y - y_lo) / max(1e-6, y_hi - y_lo), 0, 1)
+    hw = hw_lo + (hw_hi - hw_lo) * t
+    return (y >= y_lo) & (y <= y_hi) & (ax <= hw)
+
+
+def brief(x, y, z, y0=0.845, y1=1.022, front_k=1.30, back_k=0.85, front_w=0.118, back_w=0.124, crotch=0.030):
     ax = np.abs(x)
     in_b = (y >= y0) & (y <= y1)
     t = np.clip((y - y0) / (y1 - y0), 0, 1)
     front_hw = crotch + front_w * (t ** front_k)
     back_hw = crotch + back_w * (t ** back_k)
     hw = np.where(z > 0.0, back_hw, front_hw)
-    return in_b & (ax <= hw), y0, y1, hw
+    gusset = crotch_gusset(
+        x, y, z,
+        y_hi=max(y0 + 0.02, 0.900),
+        hw_lo=crotch,
+        hw_hi=max(crotch + 0.010, 0.040),
+    )
+    return (in_b & (ax <= hw)) | gusset, y0, y1, hw
 
 
 def tank_straps(x, y, z):
@@ -191,7 +206,7 @@ def style_B(x, y, z):
     straps = tank_straps(x, y, z)
     top = top | straps
     # boy shorts: longer legs, less taper, still full crotch coverage
-    bot, y0b, y1b, hwb = brief(x, y, z, y0=0.805, y1=1.028, front_k=0.95, back_k=0.75, front_w=0.132, back_w=0.136, crotch=0.048)
+    bot, y0b, y1b, hwb = brief(x, y, z, y0=0.830, y1=1.028, front_k=1.30, back_k=0.85, front_w=0.128, back_w=0.136, crotch=0.030)
     cloth = top | bot
     ax = np.abs(x)
     neck_edge = straps & (y > 1.338)
@@ -244,7 +259,7 @@ def style_D(x, y, z):
 def style_E(x, y, z):
     top = high_neck_top(x, y, z)
     # high-waist brief covers the navel (spine bone ~0.99, 關元 0.955)
-    bot, y0b, y1b, hwb = brief(x, y, z, y0=0.845, y1=1.095, front_k=1.05, back_k=0.8, front_w=0.122, back_w=0.128, crotch=0.038)
+    bot, y0b, y1b, hwb = brief(x, y, z, y0=0.845, y1=1.095, front_k=1.25, back_k=0.8, front_w=0.122, back_w=0.128, crotch=0.030)
     cloth = top | bot
     ax = np.abs(x)
     neck_edge = top & (y > 1.342)
@@ -357,9 +372,10 @@ def style_H(x, y, z):
 def style_I(x, y, z):
     """High-leg one-piece with a low open scoop back; seat stays fully covered."""
     top, y0t, y1t, hwt = bandeau(x, y, z)
+    # High-cut comes from a steep front taper, not from raising y0 (that left the crotch bare).
     bot, y0b, y1b, hwb = brief(
-        x, y, z, y0=0.872, y1=1.024, front_k=1.35, back_k=0.88,
-        front_w=0.114, back_w=0.132, crotch=0.042
+        x, y, z, y0=0.845, y1=1.024, front_k=1.50, back_k=0.88,
+        front_w=0.114, back_w=0.132, crotch=0.030
     )
     ax = np.abs(x)
     mid = (y > 1.024) & (y < 1.138) & (ax <= 0.128)
@@ -453,9 +469,8 @@ def raster_style(fn):
             continue
         yy, xx = gy[c], gx[c]
         sh = _shade(X[c], Z[c])
-        sh = np.where(hm[c], 0.98, sh)
         mask[yy, xx, 0] = 255
-        mask[yy, xx, 1] = np.where(hm[c], 255, mask[yy, xx, 1])
+        mask[yy, xx, 1] = 0  # no outline / edge channel
         mask[yy, xx, 2] = np.clip(sh * 255, 0, 255)
         mask[yy, xx, 3] = 255
     return dilate_mask(mask, 3)
@@ -533,10 +548,8 @@ def preview_style(fn, color, size=512):
             zbuf[yy, xx] = z[better]
             skin_col = np.array([236, 196, 180], float)
             cloth_col = np.array(color, float)
-            trim_col = np.array([245, 250, 252], float)
             cc = c[better]
-            hh = hm[better]
-            col = np.where(cc[:, None], np.where(hh[:, None], trim_col, cloth_col), skin_col)
+            col = np.where(cc[:, None], cloth_col, skin_col)
             img[yy, xx] = col
         return img
     front = render(False)
@@ -563,7 +576,7 @@ for key, fn in STYLES:
     Image.fromarray(m.clip(0, 255).astype(np.uint8), 'RGBA').save(
         'swim-masks/mask-%s.webp' % key.lower(), quality=95, method=6
     )
-    print('  cloth px', int((m[:, :, 0] > 0).sum()), 'trim px', int((m[:, :, 1] > 0).sum()))
+    print('  cloth px', int((m[:, :, 0] > 0).sum()), 'edge px', int((m[:, :, 1] > 0).sum()))
     preview_style(fn, TEAL).save('swim-preview/style-%s.png' % key.lower())
 
 # 用已上色的 t09（手臂是皮膚、沒有原衣黑袖）當底，只把泳裝區填成膚色。

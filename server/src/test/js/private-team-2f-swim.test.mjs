@@ -6,7 +6,6 @@ import test from 'node:test';
 import {
   SWIM_COLORS,
   SWIM_DEFAULT,
-  SWIM_EDGE_SHADE,
   SWIM_STORAGE_KEY,
   SWIM_STYLES,
   loadSwimChoice,
@@ -30,7 +29,13 @@ test('預設是 A 款青綠，顏色清單含示意圖六色且沒有白邊設�
     assert.equal(c.trim, undefined);
     assert.equal(c.rgb.length, 3);
   }
-  assert.ok(SWIM_EDGE_SHADE < 1 && SWIM_EDGE_SHADE > 0.5);
+  const swimSrc = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), '../../main/resources/public/js/private-team-2f-swim.js'),
+    'utf8'
+  );
+  assert.doesNotMatch(swimSrc, /SWIM_EDGE_SHADE/);
+  assert.doesNotMatch(swimSrc, /1 - rim/);
+  assert.match(swimSrc, /單一顏色/);
 });
 
 test('normalize 會擋下不明款式與顏色，已支援 F–J', () => {

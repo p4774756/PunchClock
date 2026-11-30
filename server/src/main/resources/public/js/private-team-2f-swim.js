@@ -24,7 +24,7 @@ export const SWIM_STYLES = [
 
 /**
  * 青綠是現況預設，另外 6 色與示意圖相同。
- * 沒有白色滾邊：邊緣用同一顏色略深的色（見 EDGE_SHADE）。
+ * 單一顏色：沒有白色滾邊，也沒有同色略深的輪廓線。
  */
 export const SWIM_COLORS = [
   { id: 'teal', label: '青綠', rgb: [8, 158, 152] },
@@ -35,9 +35,6 @@ export const SWIM_COLORS = [
   { id: 'wine', label: '酒紅', rgb: [122, 28, 48] },
   { id: 'lavender', label: '薰衣草紫', rgb: [155, 124, 184] }
 ];
-
-/** 邊緣相對布料的亮度（略深，不是白邊）。 */
-export const SWIM_EDGE_SHADE = 0.78;
 
 export const SWIM_DEFAULT = { style: 'A', color: 'teal' };
 
@@ -88,7 +85,8 @@ export function swimMaskUrl(styleId) {
 
 /**
  * 把皮膚底圖與款式遮罩合成到 dest 的 2d context。
- * 遮罩：R＝布料、G＝邊緣（同色略深，不是白邊）、B＝布料深淺（128 為中）。
+ * 遮罩：R＝布料、G＝保留但不使用（不再畫邊線）、B＝布料深淺（128 為中）。
+ * 著色為單一顏色，只用 B 頻道深淺，不加輪廓線。
  */
 export function composeSwimInto(destCtx, skinImg, maskImg, colorId) {
   const w = destCtx.canvas.width;
@@ -110,15 +108,13 @@ export function composeSwimInto(destCtx, skinImg, maskImg, colorId) {
   const col = swimColor(colorId);
   const cr = col.rgb[0], cg = col.rgb[1], cb = col.rgb[2];
   const isWhite = colorId === 'white';
-  const edge = isWhite ? 0.9 : SWIM_EDGE_SHADE;
   const toneLo = isWhite ? 0.82 : 0.55;
   const toneHi = isWhite ? 0.18 : 0.45;
   for (let i = 0; i < bd.length; i += 4) {
     const cov = md[i] / 255;
     if (cov <= 0.01) continue;
-    const rim = md[i + 1] / 255;
     const shade = md[i + 2] > 0 ? md[i + 2] / 255 : 0.92;
-    const tone = Math.min(1, (toneLo + toneHi * shade) * (1 - rim * (1 - edge)));
+    const tone = Math.min(1, toneLo + toneHi * shade);
     bd[i] = Math.round(bd[i] * (1 - cov) + cr * tone * cov);
     bd[i + 1] = Math.round(bd[i + 1] * (1 - cov) + cg * tone * cov);
     bd[i + 2] = Math.round(bd[i + 2] * (1 - cov) + cb * tone * cov);
