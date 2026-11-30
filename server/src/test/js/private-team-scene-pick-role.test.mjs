@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { loadPublicModule } from './load-public-module.mjs';
 
-const { isFloor2PropRole, isFloor2PickRole, preferFloor2PickRole, preferOfficePickRole, pickRoleForFloor } = await loadPublicModule('private-team-scene-pick-role.js');
+const { isFloor2PropRole, isFloor2PickRole, isSharedStairRole, preferFloor2PickRole, preferOfficePickRole, pickRoleForFloor } = await loadPublicModule('private-team-scene-pick-role.js');
 
 describe('preferFloor2PickRole', () => {
   test('穴位仍最優先', () => {
@@ -67,6 +67,17 @@ describe('pickRoleForFloor：點擊只作用在目前樓層', () => {
     assert.equal(pickRoleForFloor(1, '2f:girl', ['journal']), 'journal');
     assert.equal(pickRoleForFloor(1, '2f:bamboo-shelf', ['leftPoster']), 'leftPoster');
     assert.equal(pickRoleForFloor(1, null, ['2f:ziwu-clock', 'vinyl']), 'vinyl');
+  });
+
+  test('一樓可點旋轉梯上樓，不讓後方的留言板或二樓角色搶走', () => {
+    assert.equal(isSharedStairRole('2f:stairs'), true);
+    assert.equal(isSharedStairRole('2f:bamboo-shelf'), false);
+    assert.equal(pickRoleForFloor(1, null, ['2f:stairs']), '2f:stairs');
+    assert.equal(pickRoleForFloor(1, '2f:girl', ['2f:stairs']), '2f:stairs');
+    assert.equal(pickRoleForFloor(1, null, ['2f:stairs', 'journal']), '2f:stairs');
+    assert.equal(pickRoleForFloor(1, null, ['journal', '2f:stairs']), '2f:stairs');
+    assert.equal(pickRoleForFloor(2, '2f:girl', ['2f:stairs', '2f:bamboo-shelf']), '2f:stairs');
+    assert.equal(pickRoleForFloor(3, null, ['2f:stairs']), null);
   });
 
   test('超時空不點一樓或二樓物件', () => {

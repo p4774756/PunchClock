@@ -275,23 +275,30 @@ function buildSlab(group, mats) {
   const slabMats = [mats.slabEdge, mats.slabEdge, mats.floor, mats.slabEdge, mats.slabEdge, mats.slabEdge];
   piece(-FLOOR_HALF, FLOOR_HALF, -FLOOR_HALF, h.z0, slabMats);
   piece(h.x1, FLOOR_HALF, h.z0, FLOOR_HALF, slabMats);
-  // 欄杆：沿開口兩條內緣。
+  // 欄杆：沿開口兩條內緣。點欄杆也要能下樓（與旋轉梯同一個 pickRole）。
+  const rails = new THREE.Group();
+  rails.name = 'floor2StairRails';
   const railY = 0.78;
   const addRail = (x0, z0, x1, z1) => {
     const len = Math.hypot(x1 - x0, z1 - z0);
     const top = new THREE.Mesh(new THREE.BoxGeometry(len, 0.04, 0.05), mats.rail);
     top.position.set((x0 + x1) / 2, railY, (z0 + z1) / 2);
     top.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
-    group.add(top);
+    rails.add(top);
     const n = Math.max(2, Math.round(len / 0.16));
     for (let i = 0; i <= n; i++) {
       const p = new THREE.Mesh(new THREE.BoxGeometry(0.025, railY, 0.025), mats.rail);
       p.position.set(x0 + ((x1 - x0) * i) / n, railY / 2, z0 + ((z1 - z0) * i) / n);
-      group.add(p);
+      rails.add(p);
     }
   };
   addRail(h.x0 + 0.02, h.z0, h.x1, h.z0);
   addRail(h.x1, h.z0, h.x1, h.z1 - 0.06);
+  rails.traverse((o) => {
+    if (o.isMesh) o.userData.pickRole = '2f:stairs';
+  });
+  group.add(rails);
+  return rails;
 }
 
 function buildWalls2f(group, mats, skyMat) {
@@ -397,10 +404,11 @@ export function buildFloor2(ctx) {
   const skyNight = skyTexture(true);
   const skyMat = new THREE.MeshBasicMaterial({ map: skyDay });
 
-  buildSlab(group, mats);
+  const stairRails = buildSlab(group, mats);
   buildWalls2f(group, mats, skyMat);
   const stair = buildSpiralStair(root, mats);
   clickables.push(stair);
+  if (stairRails) clickables.push(stairRails);
 
   const mat = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.25), mats.mat);
   mat.rotation.x = -Math.PI / 2;
