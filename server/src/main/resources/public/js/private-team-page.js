@@ -1017,6 +1017,7 @@ export function mountPrivateTeamPage(opts) {
       ];
       for (let i = 0; i < steps.length; i++) {
         if (!canPrefetchNow(win)) return;
+        if (scene && typeof scene.getFloor === 'function' && scene.getFloor() === 2) return;
         try { await steps[i](); } catch (_e) { /* 預載失敗可忽略，第一次用時再載 */ }
         await yieldToMain(win);
       }
