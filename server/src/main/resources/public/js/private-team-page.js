@@ -289,6 +289,20 @@ export function isDownloadHudVisibleForFloor(floor) {
   return Number(floor) === 1;
 }
 
+/** 右上樓層鈕在超時空隱藏，只靠回程環（與 Esc）回去。 */
+export function isFloorHudVisibleForFloor(floor) {
+  return Number(floor) !== 3;
+}
+
+export function syncFloorHudVisibility(floorWrap, floor) {
+  if (!floorWrap) return false;
+  const show = isFloorHudVisibleForFloor(floor);
+  floorWrap.hidden = !show;
+  if (show) floorWrap.removeAttribute('aria-hidden');
+  else floorWrap.setAttribute('aria-hidden', 'true');
+  return show;
+}
+
 export function syncDownloadHudVisibility(downloadBtn, floor) {
   if (!downloadBtn) return false;
   const show = isDownloadHudVisibleForFloor(floor);
@@ -1162,6 +1176,12 @@ export function mountPrivateTeamPage(opts) {
         opt.classList.toggle('is-current', on);
       });
     }
+    const floorWrap = floorBtn && floorBtn.closest ? floorBtn.closest('.pt-floor-wrap') : null;
+    if (!isFloorHudVisibleForFloor(cur) && floorMenuOpen) {
+      floorMenuOpen = false;
+      if (floorMenu) floorMenu.hidden = true;
+    }
+    syncFloorHudVisibility(floorWrap, cur);
     const showDl = syncDownloadHudVisibility(downloadBtn, cur);
     if (!showDl && closeDownload) closeDownload();
   }
@@ -1179,7 +1199,8 @@ export function mountPrivateTeamPage(opts) {
     if (floor !== 2) syncSecretaryOutfitHud();
   }
   function setFloorMenuOpen(open, focusCurrent) {
-    floorMenuOpen = !!open && !!floorMenu;
+    const canShow = isFloorHudVisibleForFloor(currentFloor());
+    floorMenuOpen = !!open && !!floorMenu && canShow;
     if (floorMenu) floorMenu.hidden = !floorMenuOpen;
     paintFloorMenu();
     if (floorMenuOpen && focusCurrent && floorMenu) {
@@ -1521,7 +1542,7 @@ export function mountPrivateTeamPage(opts) {
       }
       if (pipelineOpen && !cardOpen && !okiCardOpen) {
         ev.preventDefault();
-        closePipelineRoom();
+        closePipelineRoom({ transition: true });
         return;
       }
       if (tvOpen || tvInWallOpen) {

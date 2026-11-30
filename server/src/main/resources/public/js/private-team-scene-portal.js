@@ -19,9 +19,9 @@ export const PORTAL_ROLE_RETURN = 'pipeline-return';
 export const PORTAL_HINT_GO = '前往超時空';
 export const PORTAL_HINT_BACK = '返回辦公室';
 
-/** 超時空回程門：預設鏡頭從 +Z 看向中央渾天儀，放在右前方、避開四聖獸與 Oki 浮台。 */
-export const PIPELINE_RETURN_PORTAL = Object.freeze({ x: 1.92, y: -0.15, z: 3.55, s: 1 });
-export const PIPELINE_RETURN_PORTAL_PORTRAIT = Object.freeze({ x: 1.55, y: -0.55, z: 3.05, s: 0.9 });
+/** 超時空回程門：預設鏡頭從 +Z 看向中央渾天儀，放在右前方空地。直式要放在畫面下方、避開玄武與 Oki。 */
+export const PIPELINE_RETURN_PORTAL = Object.freeze({ x: 2.05, y: -0.28, z: 3.72, s: 1.18 });
+export const PIPELINE_RETURN_PORTAL_PORTRAIT = Object.freeze({ x: 1.28, y: -2.38, z: 3.55, s: 1.28 });
 
 export function pipelineReturnPortalPlacement(portrait) {
   return portrait ? PIPELINE_RETURN_PORTAL_PORTRAIT : PIPELINE_RETURN_PORTAL;
@@ -305,7 +305,7 @@ export function buildPipelineReturnPortal(opts) {
   group.add(glow);
 
   const hit = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.38, 0.38, 0.75, 16),
+    new THREE.CylinderGeometry(0.48, 0.48, 0.9, 16),
     new THREE.MeshBasicMaterial({ visible: false })
   );
   hit.position.y = 0.36;
