@@ -398,9 +398,18 @@ public class Issue857ProgressWalkerTest {
     }
 
     private static void assertNearFillEdge(NamedShot shot) {
+        int petRight = shot.petBox.x + shot.petBox.width;
+        if (shot.fillEdgeX >= shot.textLeftX) {
+            // 100% 時粉色畫到百分比底下，小人停在文字左側。
+            assertTrue(
+                    shot.label + " pet should sit left of percent at " + shot.textLeftX
+                            + " (pet right " + petRight + ")",
+                    petRight <= shot.textLeftX);
+            return;
+        }
         int margin = Math.max(12, shot.image.getWidth() / 12);
         int left = shot.petBox.x - margin;
-        int right = shot.petBox.x + shot.petBox.width + margin;
+        int right = petRight + margin;
         assertTrue(
                 shot.label + " fill " + shot.fillEdgeX + " outside pet span " + left + ".." + right,
                 shot.fillEdgeX >= left && shot.fillEdgeX <= right);
