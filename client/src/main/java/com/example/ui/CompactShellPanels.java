@@ -39,7 +39,6 @@ public final class CompactShellPanels {
         if (candyBars) {
             scroll.putClientProperty(CandyScrollBar.MARK, Boolean.TRUE);
             CandyScrollBar.install(scroll);
-            scroll.getVerticalScrollBar().setUnitIncrement(18);
             scroll.setOpaque(true);
             scroll.setBackground(NightTheme.PANEL);
             scroll.getViewport().setOpaque(true);
@@ -48,6 +47,7 @@ public final class CompactShellPanels {
             scroll.setOpaque(false);
             scroll.getViewport().setOpaque(false);
         }
+        UiScrollSpeed.tune(scroll);
         ShellWheelForwarder.install(scroll, body);
         return scroll;
     }
@@ -65,7 +65,6 @@ public final class CompactShellPanels {
         if (candyBars) {
             scroll.putClientProperty(CandyScrollBar.MARK, Boolean.TRUE);
             CandyScrollBar.install(scroll);
-            scroll.getVerticalScrollBar().setUnitIncrement(18);
             scroll.setOpaque(true);
             scroll.setBackground(NightTheme.PANEL);
             scroll.getViewport().setOpaque(true);
@@ -74,6 +73,7 @@ public final class CompactShellPanels {
             scroll.setOpaque(false);
             scroll.getViewport().setOpaque(false);
         }
+        UiScrollSpeed.tune(scroll);
         ShellWheelForwarder.install(scroll, body);
         return scroll;
     }
@@ -161,12 +161,12 @@ public final class CompactShellPanels {
 
         @Override
         public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) {
-            return 16;
+            return UiScrollSpeed.unitIncrement(orientation);
         }
 
         @Override
         public int getScrollableBlockIncrement(Rectangle visibleRect, int orientation, int direction) {
-            return Math.max(16, visibleRect.height - 16);
+            return Math.max(UiScrollSpeed.VERTICAL_UNIT, visibleRect.height - UiScrollSpeed.VERTICAL_UNIT);
         }
 
         @Override
@@ -195,12 +195,12 @@ public final class CompactShellPanels {
 
         @Override
         public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) {
-            return 16;
+            return UiScrollSpeed.unitIncrement(orientation);
         }
 
         @Override
         public int getScrollableBlockIncrement(Rectangle visibleRect, int orientation, int direction) {
-            return Math.max(16, visibleRect.height - 16);
+            return Math.max(UiScrollSpeed.VERTICAL_UNIT, visibleRect.height - UiScrollSpeed.VERTICAL_UNIT);
         }
 
         @Override

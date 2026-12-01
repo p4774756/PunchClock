@@ -728,6 +728,7 @@ public final class UiFonts {
 
         JScrollPane scroll = new JScrollPane(area);
         scroll.setBorder(BorderFactory.createEmptyBorder());
+        UiScrollSpeed.tune(scroll);
         int height = Math.min(280, Math.max(96, 24 + text.length() / 3));
         scroll.setPreferredSize(new Dimension(420, height));
         scroll.getViewport().setOpaque(false);

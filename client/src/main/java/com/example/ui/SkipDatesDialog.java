@@ -107,6 +107,7 @@ public class SkipDatesDialog extends JDialog {
         scroll.putClientProperty(CandyScrollBar.MARK, Boolean.TRUE);
         scroll.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
         scroll.setPreferredSize(new Dimension(380, 150));
+        UiScrollSpeed.tune(scroll);
         center.add(scroll, BorderLayout.CENTER);
 
         JButton removeButton = new CandyButton("移除", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);

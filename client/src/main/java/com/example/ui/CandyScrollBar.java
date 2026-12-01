@@ -36,14 +36,12 @@ public final class CandyScrollBar {
         bar.setPreferredSize(vertical
                 ? new Dimension(CandyTheme.SCROLL_WIDTH, 0)
                 : new Dimension(0, CandyTheme.SCROLL_WIDTH));
-        keepSpeed(bar);
+        keepSpeed(bar, vertical);
     }
 
-    /** 與 {@link NightTheme} 目前的一格 18px 相同，避免這次換皮把滾輪變快或變慢。 */
-    private static void keepSpeed(JScrollBar bar) {
-        if (bar.getUnitIncrement() <= 1) {
-            bar.setUnitIncrement(18);
-        }
+    /** 換皮後仍套用 {@link UiScrollSpeed}；已經比較快的維持原值。 */
+    private static void keepSpeed(JScrollBar bar, boolean vertical) {
+        UiScrollSpeed.raise(bar, vertical ? UiScrollSpeed.VERTICAL_UNIT : UiScrollSpeed.HORIZONTAL_UNIT);
     }
 
     static final class BarUI extends BasicScrollBarUI {

@@ -130,11 +130,11 @@ public final class NightTheme {
         scroll.getViewport().setOpaque(true);
         scroll.getViewport().setBackground(PANEL);
         scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
-        scroll.getVerticalScrollBar().setUnitIncrement(18);
         if (candyBars) {
             scroll.putClientProperty(CandyScrollBar.MARK, Boolean.TRUE);
         }
         installBars(scroll);
+        UiScrollSpeed.tune(scroll);
         scroll.setBorder(BorderFactory.createEmptyBorder());
         return scroll;
     }
@@ -384,8 +384,7 @@ public final class NightTheme {
         scroll.getHorizontalScrollBar().setUI(new NightScrollBarUI());
         scroll.getVerticalScrollBar().setPreferredSize(new Dimension(12, 0));
         scroll.getHorizontalScrollBar().setPreferredSize(new Dimension(0, 12));
-        scroll.getVerticalScrollBar().setUnitIncrement(18);
-        scroll.getHorizontalScrollBar().setUnitIncrement(18);
+        UiScrollSpeed.tune(scroll);
     }
 
     private static void styleLabel(JLabel label) {
@@ -488,12 +487,12 @@ public final class NightTheme {
 
         @Override
         public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) {
-            return 18;
+            return UiScrollSpeed.unitIncrement(orientation);
         }
 
         @Override
         public int getScrollableBlockIncrement(Rectangle visibleRect, int orientation, int direction) {
-            return Math.max(visibleRect.height - 24, 18);
+            return Math.max(visibleRect.height - UiScrollSpeed.VERTICAL_UNIT, UiScrollSpeed.VERTICAL_UNIT);
         }
 
         @Override
