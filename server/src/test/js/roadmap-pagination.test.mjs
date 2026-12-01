@@ -111,7 +111,8 @@ function fakeDom() {
   const search = el('input', { 'data-roadmap-search': '' });
   const clear = el('button', { 'data-roadmap-search-clear': '' });
   const empty = el('p', { 'data-roadmap-search-empty': '' });
-  const fOpen = el('button', { 'data-roadmap-filter': 'open' });
+  const fOpen = el('button', { 'data-roadmap-filter': 'in_progress' });
+  const fQueued = el('button', { 'data-roadmap-filter': 'queued' });
   const fClosed = el('button', { 'data-roadmap-filter': 'closed' });
   const fAll = el('button', { 'data-roadmap-filter': 'all' });
   const pager = el('nav', { 'data-roadmap-pager': '', hidden: '' });
@@ -127,7 +128,7 @@ function fakeDom() {
   pager.appendChild(status);
   pager.appendChild(next);
   const root = el('div', { id: 'roadmapBoard' });
-  [headline, updated, list, pager, note, source, search, clear, empty, fOpen, fClosed, fAll]
+  [headline, updated, list, pager, note, source, search, clear, empty, fOpen, fQueued, fClosed, fAll]
     .forEach((n) => root.appendChild(n));
   const doc = {
     body: el('body'),
@@ -136,7 +137,7 @@ function fakeDom() {
     addEventListener() {},
     createElement(tag) { return el(tag); }
   };
-  return { doc, root, headline, list, pager, prev, next, status, search, clear, fClosed, fAll, fOpen };
+  return { doc, root, headline, list, pager, prev, next, status, search, clear, empty, fClosed, fAll, fOpen, fQueued };
 }
 
 function cardNumbers(list) {
@@ -236,10 +237,10 @@ test('已完成清單每頁只畫 10 張，可上下頁切換並在邊界停用'
     fetch: () => Promise.reject(new Error('skip'))
   });
   roadmap.apply(closedPayload());
-  // 預設「進行中」只有 3 張，分頁列應隱藏
+  // 預設沒有進行中時改看「待開發」，3 張，分頁列應隱藏
   assert.equal(dom.list.children.length, 3);
   assert.equal(dom.pager.hidden, true);
-  assert.equal(dom.headline.textContent, '進行中 3 張 · 近期已完成 25 張');
+  assert.equal(dom.headline.textContent, '進行中 0 張 · 待開發 3 張 · 近期已完成 25 張');
 
   dom.fClosed.listeners.click[0]();
   assert.equal(dom.list.children.length, 10);
@@ -248,7 +249,7 @@ test('已完成清單每頁只畫 10 張，可上下頁切換並在邊界停用'
   assert.equal(dom.status.textContent, '第 1 / 3 頁');
   assert.equal(dom.prev.disabled, true);
   assert.equal(dom.next.disabled, false);
-  assert.equal(dom.headline.textContent, '進行中 3 張 · 近期已完成 25 張');
+  assert.equal(dom.headline.textContent, '進行中 0 張 · 待開發 3 張 · 近期已完成 25 張');
 
   const beforeNext = dom.list.scrollIntoViewCalls.length;
   dom.next.listeners.click[0]();
@@ -320,8 +321,8 @@ test('切換篩選或輸入搜尋時頁碼重設回第 1 頁', () => {
 
   dom.fAll.listeners.click[0]();
   assert.equal(dom.status.textContent, '第 1 / 3 頁');
-  assert.deepEqual(cardNumbers(dom.list)[0], '#1');
-  assert.equal(dom.headline.textContent, '進行中 3 張 · 近期已完成 25 張');
+  assert.deepEqual(cardNumbers(dom.list).slice(0, 4), ['#101', '#102', '#103', '#1']);
+  assert.equal(dom.headline.textContent, '進行中 0 張 · 待開發 3 張 · 近期已完成 25 張');
   assert.equal(dom.list.children.length, 10);
 
   dom.next.listeners.click[0]();
@@ -335,11 +336,138 @@ test('切換篩選或輸入搜尋時頁碼重設回第 1 頁', () => {
   dom.clear.listeners.click[0]();
   assert.equal(dom.status.textContent, '第 1 / 3 頁');
   assert.equal(dom.pager.hidden, false);
-  assert.deepEqual(cardNumbers(dom.list)[0], '#1');
+  assert.deepEqual(cardNumbers(dom.list)[0], '#101');
 
   dom.next.listeners.click[0]();
   dom.fOpen.listeners.click[0]();
-  assert.equal(dom.list.children.length, 3);
+  assert.equal(dom.list.children.length, 0);
   assert.equal(dom.pager.hidden, true);
-  assert.deepEqual(cardNumbers(dom.list), ['#101', '#102', '#103']);
+  assert.equal(dom.empty.hidden, false);
+  assert.equal(dom.empty.textContent, '目前沒有正在開發中的項目');
+});
+
+test('手機每頁 5 張、桌機每頁 10 張，縮放視窗會夾住頁碼', () => {
+  assert.equal(Roadmap.ROADMAP_MOBILE_PAGE_SIZE, 5);
+  assert.equal(Roadmap.roadmapPageSize({ innerWidth: 1280 }), 10);
+  assert.equal(Roadmap.roadmapPageSize({ innerWidth: 640 }), 5);
+  assert.equal(Roadmap.roadmapPageSize({ innerWidth: 390 }), 5);
+  assert.equal(Roadmap.roadmapPageSize({
+    matchMedia: (q) => ({ matches: String(q).includes('640') })
+  }), 5);
+  assert.equal(Roadmap.roadmapPageCount(11, 5), 3);
+  const items = Array.from({ length: 11 }, (_, i) => i + 1);
+  const mobile = Roadmap.sliceRoadmapPage(items, 2, 5);
+  assert.deepEqual(mobile.items, [6, 7, 8, 9, 10]);
+  assert.equal(mobile.totalPages, 3);
+
+  const width = { value: 1280 };
+  const listeners = {};
+  const win = {
+    navigator: { webdriver: true },
+    get innerWidth() { return width.value; },
+    matchMedia(q) {
+      const max = /max-width:\s*(\d+)px/.exec(String(q));
+      return { matches: !!(max && width.value <= Number(max[1])) };
+    },
+    addEventListener(ev, fn) { (listeners[ev] || (listeners[ev] = [])).push(fn); }
+  };
+  const dom = fakeDom();
+  const roadmap = Roadmap.createRoadmapController({
+    doc: dom.doc,
+    win,
+    fetch: () => Promise.reject(new Error('skip'))
+  });
+  const closed = [];
+  for (let n = 1; n <= 25; n++) closed.push(issue(n, 'closed'));
+  roadmap.apply({
+    success: true,
+    inProgressCount: 0,
+    queuedCount: 0,
+    openCount: 0,
+    closedCount: 25,
+    issues: closed
+  });
+  // 沒有進行中／待開發時預設看已完成
+  assert.equal(dom.list.children.length, 10);
+  assert.equal(dom.status.textContent, '第 1 / 3 頁');
+  dom.next.listeners.click[0]();
+  dom.next.listeners.click[0]();
+  assert.equal(dom.status.textContent, '第 3 / 3 頁');
+  assert.equal(dom.list.children.length, 5);
+
+  width.value = 390;
+  listeners.resize.forEach((fn) => fn());
+  // 原第 3 頁在新的總頁數 5 之內，夾住後仍是第 3 頁（第 11–15 張）
+  assert.equal(dom.list.children.length, 5);
+  assert.equal(dom.status.textContent, '第 3 / 5 頁');
+  assert.deepEqual(cardNumbers(dom.list), ['#11', '#12', '#13', '#14', '#15']);
+  assert.equal(dom.prev.disabled, false);
+  assert.equal(dom.next.disabled, false);
+});
+
+test('進行中與待開發徽章、排序、篩選與摘要', () => {
+  const dom = fakeDom();
+  const roadmap = Roadmap.createRoadmapController({
+    doc: dom.doc,
+    win: { navigator: { webdriver: true }, innerWidth: 1280 },
+    fetch: () => Promise.reject(new Error('skip'))
+  });
+  roadmap.apply({
+    success: true,
+    inProgressCount: 2,
+    queuedCount: 2,
+    openCount: 4,
+    closedCount: 1,
+    issues: [
+      { number: 1199, title: '待開發舊單', state: 'open', status: 'queued', active: false, updatedAt: '2026-12-01T10:00:00Z', htmlUrl: 'https://github.com/p4774756/PunchClock/issues/1199' },
+      { number: 1220, title: '進行中舊單', state: 'open', status: 'in_progress', active: true, updatedAt: '2026-12-01T12:00:00Z', htmlUrl: 'https://github.com/p4774756/PunchClock/issues/1220' },
+      { number: 1225, title: '進行中新單', state: 'open', status: 'in_progress', active: true, updatedAt: '2026-12-02T01:00:00Z', htmlUrl: 'https://github.com/p4774756/PunchClock/issues/1225' },
+      { number: 1206, title: '待開發新單', state: 'open', status: 'queued', active: false, updatedAt: '2026-12-01T18:00:00Z', htmlUrl: 'https://github.com/p4774756/PunchClock/issues/1206' },
+      { number: 1200, title: '已完成', state: 'closed', status: 'closed', active: false, updatedAt: '2026-12-01T08:00:00Z', htmlUrl: 'https://github.com/p4774756/PunchClock/issues/1200' }
+    ]
+  });
+  assert.equal(dom.headline.textContent, '進行中 2 張 · 待開發 2 張 · 近期已完成 1 張');
+  // 有進行中時預設看進行中，新到舊
+  assert.deepEqual(cardNumbers(dom.list), ['#1225', '#1220']);
+  const badges = [];
+  const walk = (n) => {
+    if (n.className && String(n.className).includes('roadmap-badge')) badges.push({ className: n.className, text: n.textContent });
+    (n.children || []).forEach(walk);
+  };
+  (dom.list.children || []).forEach(walk);
+  assert.equal(badges[0].text, '進行中');
+  assert.ok(badges[0].className.includes('is-in_progress'));
+  assert.equal(dom.pager.hidden, true);
+
+  dom.fQueued.listeners.click[0]();
+  assert.deepEqual(cardNumbers(dom.list), ['#1206', '#1199']);
+  const queuedBadges = [];
+  const walkQ = (n) => {
+    if (n.className && String(n.className).includes('roadmap-badge')) queuedBadges.push(n);
+    (n.children || []).forEach(walkQ);
+  };
+  (dom.list.children || []).forEach(walkQ);
+  assert.equal(queuedBadges[0].textContent, '待開發');
+  assert.ok(queuedBadges[0].className.includes('is-queued'));
+
+  dom.fAll.listeners.click[0]();
+  assert.deepEqual(cardNumbers(dom.list), ['#1225', '#1220', '#1206', '#1199', '#1200']);
+
+  dom.fOpen.listeners.click[0]();
+  // 再清成 0 筆進行中，友善空狀態
+  roadmap.apply({
+    success: true,
+    inProgressCount: 0,
+    queuedCount: 2,
+    openCount: 2,
+    closedCount: 0,
+    issues: [
+      { number: 1199, title: '待開發舊單', state: 'open', status: 'queued', updatedAt: '2026-12-01T10:00:00Z', htmlUrl: 'https://github.com/p4774756/PunchClock/issues/1199' },
+      { number: 1206, title: '待開發新單', state: 'open', status: 'queued', updatedAt: '2026-12-01T18:00:00Z', htmlUrl: 'https://github.com/p4774756/PunchClock/issues/1206' }
+    ]
+  });
+  assert.equal(dom.list.children.length, 0);
+  assert.equal(dom.empty.hidden, false);
+  assert.equal(dom.empty.textContent, '目前沒有正在開發中的項目');
+  assert.equal(dom.headline.textContent, '進行中 0 張 · 待開發 2 張 · 近期已完成 0 張');
 });

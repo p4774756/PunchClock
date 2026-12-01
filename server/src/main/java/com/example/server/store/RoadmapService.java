@@ -3,6 +3,7 @@ package com.example.server.store;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 讀 GitHub Issues 施工清單。快取 90 秒；失敗時沿用上次成功的結果。
@@ -29,9 +30,10 @@ public final class RoadmapService {
         public final int openCount;
         public final int closedCount;
         public final String message;
+        public final Set<Integer> openPrLinkedIssues;
 
         View(boolean stale, long fetchedAt, String source, List<RoadmapModels.Issue> issues,
-             int openCount, int closedCount, String message) {
+             int openCount, int closedCount, String message, Set<Integer> openPrLinkedIssues) {
             this.stale = stale;
             this.fetchedAt = fetchedAt;
             this.source = source;
@@ -39,6 +41,7 @@ public final class RoadmapService {
             this.openCount = openCount;
             this.closedCount = closedCount;
             this.message = message;
+            this.openPrLinkedIssues = openPrLinkedIssues == null ? Collections.emptySet() : openPrLinkedIssues;
         }
     }
 
@@ -94,6 +97,7 @@ public final class RoadmapService {
     }
 
     private View view(boolean stale, long at, RoadmapModels.Document document, String message) {
-        return new View(stale, at, source, document.issues, document.openCount, document.closedCount, message);
+        return new View(stale, at, source, document.issues, document.openCount, document.closedCount, message,
+                document.openPrLinkedIssues);
     }
 }

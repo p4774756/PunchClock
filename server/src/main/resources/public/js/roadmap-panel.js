@@ -6,12 +6,86 @@ import {
   parseRoadmapSearchQuery
 } from './dev-machines-format.js';
 
+function finiteCount(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+function updatedMs(issue) {
+  if (!issue) return 0;
+  const raw = issue.updatedAt != null ? issue.updatedAt : issue.updated_at;
+  const n = Number(raw);
+  if (Number.isFinite(n) && n > 0) return n;
+  const parsed = Date.parse(String(raw == null ? '' : raw));
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+/** closed / in_progress / queued */
+export function issueProgress(issue) {
+  if (!issue) return 'queued';
+  if (issue.state === 'closed' || issue.status === 'closed') return 'closed';
+  if (issue.status === 'in_progress' || issue.active === true) return 'in_progress';
+  return 'queued';
+}
+
+export function countRoadmapIssues(doc) {
+  const issues = doc && Array.isArray(doc.issues) ? doc.issues : [];
+  if (issues.length) {
+    let inProgress = 0;
+    let queued = 0;
+    let closed = 0;
+    issues.forEach((issue) => {
+      const progress = issueProgress(issue);
+      if (progress === 'in_progress') inProgress += 1;
+      else if (progress === 'closed') closed += 1;
+      else queued += 1;
+    });
+    return { inProgress, queued, closed };
+  }
+  if (doc && (doc.inProgressCount != null || doc.queuedCount != null)) {
+    return {
+      inProgress: finiteCount(doc.inProgressCount),
+      queued: finiteCount(doc.queuedCount),
+      closed: finiteCount(doc.closedCount)
+    };
+  }
+  return {
+    inProgress: 0,
+    queued: finiteCount(doc && doc.openCount),
+    closed: finiteCount(doc && doc.closedCount)
+  };
+}
+
 export function summaryCopy(doc) {
-  const open = doc && doc.openCount != null ? Number(doc.openCount) : 0;
-  const closed = doc && doc.closedCount != null ? Number(doc.closedCount) : 0;
-  const openSafe = Number.isFinite(open) ? open : 0;
-  const closedSafe = Number.isFinite(closed) ? closed : 0;
-  return '進行中 ' + openSafe + ' 張 · 近期已完成 ' + closedSafe + ' 張';
+  const counts = countRoadmapIssues(doc);
+  return '進行中 ' + counts.inProgress + ' 張 · 待開發 ' + counts.queued + ' 張 · 近期已完成 ' + counts.closed + ' 張';
+}
+
+export function defaultRoadmapFilter(doc) {
+  const counts = countRoadmapIssues(doc);
+  if (counts.inProgress > 0) return 'in_progress';
+  if (counts.queued > 0) return 'queued';
+  if (counts.closed > 0) return 'closed';
+  return 'all';
+}
+
+export function sortRoadmapIssues(issues) {
+  const list = Array.isArray(issues) ? issues.slice() : [];
+  const rank = { in_progress: 0, queued: 1, closed: 2 };
+  list.sort((a, b) => {
+    const ra = rank[issueProgress(a)] ?? 3;
+    const rb = rank[issueProgress(b)] ?? 3;
+    if (ra !== rb) return ra - rb;
+    return updatedMs(b) - updatedMs(a);
+  });
+  return list;
+}
+
+export function normalizeRoadmapFilter(filter) {
+  if (filter === 'closed' || filter === 'all' || filter === 'queued' || filter === 'in_progress' || filter === 'open') {
+    return filter;
+  }
+  return 'in_progress';
 }
 
 export function issueMatchesSearch(query, issue) {
@@ -35,16 +109,38 @@ export function issueMatchesSearch(query, issue) {
 
 export function filterIssues(issues, filter, query) {
   const list = Array.isArray(issues) ? issues : [];
-  const want = filter === 'closed' || filter === 'all' ? filter : 'open';
+  const want = normalizeRoadmapFilter(filter);
   return list.filter((issue) => {
     if (!issue) return false;
-    const state = issue.state === 'closed' ? 'closed' : 'open';
-    if (want !== 'all' && state !== want) return false;
+    const progress = issueProgress(issue);
+    if (want === 'in_progress' && progress !== 'in_progress') return false;
+    if (want === 'queued' && progress !== 'queued') return false;
+    if (want === 'closed' && progress !== 'closed') return false;
+    if (want === 'open' && progress === 'closed') return false;
     return issueMatchesSearch(query, issue);
   });
 }
 
 export const ROADMAP_PAGE_SIZE = 10;
+export const ROADMAP_MOBILE_PAGE_SIZE = 5;
+export const ROADMAP_MOBILE_MAX_WIDTH = 640;
+
+export function roadmapPageSize(win) {
+  const w = win || globalThis;
+  if (w && typeof w.matchMedia === 'function') {
+    try {
+      if (w.matchMedia('(max-width: ' + ROADMAP_MOBILE_MAX_WIDTH + 'px)').matches) {
+        return ROADMAP_MOBILE_PAGE_SIZE;
+      }
+      return ROADMAP_PAGE_SIZE;
+    } catch (err) {
+      // 忽略不相容的 matchMedia
+    }
+  }
+  const width = w && typeof w.innerWidth === 'number' ? w.innerWidth : 0;
+  if (width > 0 && width <= ROADMAP_MOBILE_MAX_WIDTH) return ROADMAP_MOBILE_PAGE_SIZE;
+  return ROADMAP_PAGE_SIZE;
+}
 
 function positiveInt(value, fallback) {
   const n = Number(value);
@@ -265,8 +361,19 @@ function textEl(doc, tag, className, text) {
   return el;
 }
 
-function statusLabel(state) {
-  return state === 'closed' ? '已完成' : '進行中';
+function statusLabel(issue) {
+  const progress = issueProgress(typeof issue === 'string' ? { state: issue, status: issue } : issue);
+  if (progress === 'closed') return '已完成';
+  if (progress === 'in_progress') return '進行中';
+  return '待開發';
+}
+
+function emptyFilterMessage(filter, query) {
+  if (query && query.kind && query.kind !== 'none') return '找不到';
+  if (filter === 'in_progress') return '目前沒有正在開發中的項目';
+  if (filter === 'queued') return '目前沒有待開發的項目';
+  if (filter === 'closed') return '目前沒有已完成的項目';
+  return '目前沒有 Issues';
 }
 
 export function createRoadmapController(opts) {
@@ -294,8 +401,17 @@ export function createRoadmapController(opts) {
   const win = (opts && opts.win) || globalThis;
   let latest = null;
   let searchRaw = '';
-  let filter = 'open';
+  let filter = null;
+  let userFilter = false;
   let page = 1;
+
+  function activeFilter() {
+    return filter || 'in_progress';
+  }
+
+  function currentPageSize() {
+    return roadmapPageSize(win);
+  }
 
   function searchQuery() {
     return parseRoadmapSearchQuery(searchRaw);
@@ -307,8 +423,9 @@ export function createRoadmapController(opts) {
   }
 
   function updateFilterChrome() {
+    const current = activeFilter();
     filterBtns.forEach((btn) => {
-      const on = btn.getAttribute('data-roadmap-filter') === filter;
+      const on = btn.getAttribute('data-roadmap-filter') === current;
       btn.classList.toggle('is-active', on);
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
@@ -331,9 +448,13 @@ export function createRoadmapController(opts) {
     }
   }
 
+  function visibleIssues() {
+    const sorted = sortRoadmapIssues((latest && latest.issues) || []);
+    return filterIssues(sorted, activeFilter(), searchQuery());
+  }
+
   function goToPage(nextPage) {
-    const visible = filterIssues((latest && latest.issues) || [], filter, searchQuery());
-    const sliced = sliceRoadmapPage(visible, nextPage);
+    const sliced = sliceRoadmapPage(visibleIssues(), nextPage, currentPageSize());
     if (sliced.page === page) return;
     page = sliced.page;
     if (latest) apply(latest);
@@ -342,6 +463,11 @@ export function createRoadmapController(opts) {
 
   function apply(data) {
     latest = data || null;
+    if (!userFilter) {
+      filter = defaultRoadmapFilter(latest);
+    } else {
+      filter = normalizeRoadmapFilter(filter);
+    }
     const copy = summaryCopy(latest);
     if (headline) headline.textContent = copy;
     if (updatedEl) {
@@ -366,9 +492,10 @@ export function createRoadmapController(opts) {
       sourceEl.textContent = '資料來源：GitHub Issues';
     }
     const query = searchQuery();
-    const visible = filterIssues((latest && latest.issues) || [], filter, query);
-    const sliced = sliceRoadmapPage(visible, page);
+    const visible = visibleIssues();
+    const sliced = sliceRoadmapPage(visible, page, currentPageSize());
     page = sliced.page;
+    updateFilterChrome();
     updatePager(sliced);
     if (listEl) {
       while (listEl.firstChild) listEl.removeChild(listEl.firstChild);
@@ -385,8 +512,8 @@ export function createRoadmapController(opts) {
         const top = doc.createElement('div');
         top.className = 'roadmap-issue-top';
         top.appendChild(textEl(doc, 'span', 'roadmap-issue-num', '#' + issue.number));
-        const badge = textEl(doc, 'span', 'roadmap-badge is-' + (issue.state === 'closed' ? 'closed' : 'open'),
-          statusLabel(issue.state));
+        const progress = issueProgress(issue);
+        const badge = textEl(doc, 'span', 'roadmap-badge is-' + progress, statusLabel(issue));
         top.appendChild(badge);
         card.appendChild(top);
         card.appendChild(textEl(doc, 'div', 'roadmap-issue-title', issue.title || ''));
@@ -398,10 +525,9 @@ export function createRoadmapController(opts) {
       });
     }
     if (searchEmpty) {
-      const q = searchQuery();
-      const noHits = visible.length === 0 && !!(latest && latest.issues && latest.issues.length);
+      const noHits = visible.length === 0;
       searchEmpty.hidden = !noHits;
-      searchEmpty.textContent = (q.kind !== 'none' || filter !== 'all') ? '找不到' : '目前沒有 Issues';
+      searchEmpty.textContent = noHits ? emptyFilterMessage(activeFilter(), query) : '';
     }
     if (typeof hooks.onData === 'function') hooks.onData(latest, copy);
   }
@@ -427,13 +553,19 @@ export function createRoadmapController(opts) {
   }
   filterBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
-      const next = btn.getAttribute('data-roadmap-filter') || 'open';
-      filter = next === 'closed' || next === 'all' ? next : 'open';
+      const next = btn.getAttribute('data-roadmap-filter') || 'in_progress';
+      filter = normalizeRoadmapFilter(next);
+      userFilter = true;
       page = 1;
       updateFilterChrome();
       if (latest) apply(latest);
     });
   });
+  if (win && typeof win.addEventListener === 'function') {
+    win.addEventListener('resize', () => {
+      if (latest) apply(latest);
+    });
+  }
   if (prevBtn) {
     prevBtn.addEventListener('click', () => { goToPage(page - 1); });
   }

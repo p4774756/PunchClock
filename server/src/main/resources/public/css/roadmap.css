@@ -501,9 +501,15 @@ a.roadmap-issue:focus-visible {
   border: 2px solid var(--maple-navy);
 }
 
-.roadmap-badge.is-open {
+.roadmap-badge.is-open,
+.roadmap-badge.is-in_progress {
   background: var(--maple-gold);
   color: var(--maple-navy);
+}
+
+.roadmap-badge.is-queued {
+  background: #d3dce8;
+  color: var(--maple-ink);
 }
 
 .roadmap-badge.is-closed {
@@ -533,6 +539,18 @@ a.roadmap-issue:focus-visible {
   .roadmap-filter {
     flex: 1 1 auto;
     text-align: center;
+  }
+}
+
+@media (max-width: 640px) {
+  .roadmap-filters {
+    width: 100%;
+  }
+  .roadmap-filter {
+    flex: 1 1 calc(50% - 0.35rem);
+    min-width: 0;
+    text-align: center;
+    padding: 0.2rem 0.55rem;
   }
 }
 

@@ -13,7 +13,9 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 讀 GitHub Issues（state=all、最近更新 100 筆），過濾 Pull Request。
@@ -34,11 +36,16 @@ public final class GithubIssueClient implements RoadmapService.Fetcher {
             throw new IOException("roadmap repo");
         }
         String body = getArray("/repos/" + repo + "/issues" + ISSUES_QUERY);
-        return new RoadmapModels.Document(parseIssues(body, repo));
+        return parseDocument(body, repo);
     }
 
     /** 解析 GitHub issues 陣列，略過帶 {@code pull_request} 的項目。 */
     public static List<RoadmapModels.Issue> parseIssues(String json, String repo) throws IOException {
+        return parseDocument(json, repo).issues;
+    }
+
+    /** 解析 issues，並從同一批回應中的 open PR 取出所引用的 issue 編號（不另打 API）。 */
+    public static RoadmapModels.Document parseDocument(String json, String repo) throws IOException {
         JsonElement parsed;
         try {
             parsed = JsonParser.parseString(json == null ? "" : json);
@@ -48,13 +55,14 @@ public final class GithubIssueClient implements RoadmapService.Fetcher {
         if (!parsed.isJsonArray()) {
             throw new IOException("roadmap array");
         }
-        return parseIssues(parsed.getAsJsonArray(), repo);
+        return parseDocument(parsed.getAsJsonArray(), repo);
     }
 
-    static List<RoadmapModels.Issue> parseIssues(JsonArray arr, String repo) throws IOException {
+    static RoadmapModels.Document parseDocument(JsonArray arr, String repo) {
         List<RoadmapModels.Issue> out = new ArrayList<>();
+        Set<Integer> prLinks = new LinkedHashSet<>();
         if (arr == null) {
-            return out;
+            return new RoadmapModels.Document(out, prLinks);
         }
         String safeRepo = repo == null || repo.isBlank() ? RoadmapService.DEFAULT_REPO : repo.trim();
         for (JsonElement el : arr) {
@@ -63,6 +71,12 @@ public final class GithubIssueClient implements RoadmapService.Fetcher {
             }
             JsonObject obj = el.getAsJsonObject();
             if (obj.has("pull_request") && !obj.get("pull_request").isJsonNull()) {
+                if (isOpenState(text(obj, "state"))) {
+                    prLinks.addAll(RoadmapProgress.issueNumbersFromPr(
+                            text(obj, "title"),
+                            text(obj, "body"),
+                            headRef(obj)));
+                }
                 continue;
             }
             if (!obj.has("number") || obj.get("number").isJsonNull()) {
@@ -83,7 +97,33 @@ public final class GithubIssueClient implements RoadmapService.Fetcher {
             }
             out.add(new RoadmapModels.Issue(number, title, state, updatedAt, htmlUrl));
         }
-        return out;
+        return new RoadmapModels.Document(out, prLinks);
+    }
+
+    static List<RoadmapModels.Issue> parseIssues(JsonArray arr, String repo) {
+        return parseDocument(arr, repo).issues;
+    }
+
+    private static boolean isOpenState(String state) {
+        return state != null && "open".equalsIgnoreCase(state);
+    }
+
+    /** Issues API 通常沒有 head，若偶發帶 head.ref / head 字串就一併解析，不另打 API。 */
+    static String headRef(JsonObject obj) {
+        if (obj == null || !obj.has("head") || obj.get("head").isJsonNull()) {
+            return "";
+        }
+        try {
+            if (obj.get("head").isJsonPrimitive()) {
+                return obj.get("head").getAsString();
+            }
+            if (obj.get("head").isJsonObject()) {
+                return text(obj.get("head").getAsJsonObject(), "ref");
+            }
+        } catch (RuntimeException ex) {
+            return "";
+        }
+        return "";
     }
 
     private String getArray(String path) throws IOException {

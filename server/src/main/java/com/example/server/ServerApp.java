@@ -133,7 +133,7 @@ public final class ServerApp {
         this.devMachineRoutes = new DevMachineRoutes(this.authService, devMachineStore, status, gson);
         this.roadmapRoutes = new RoadmapRoutes(roadmapService != null
                 ? roadmapService
-                : defaultRoadmapService());
+                : defaultRoadmapService(), this.devMachineStore);
     }
 
     private static RoadmapService defaultRoadmapService() {
