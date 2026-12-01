@@ -16,6 +16,8 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Insets;
 import java.awt.RenderingHints;
+import java.awt.Shape;
+import java.awt.geom.RoundRectangle2D;
 import java.awt.event.HierarchyEvent;
 import java.awt.event.HierarchyListener;
 import java.awt.image.BufferedImage;
@@ -34,8 +36,10 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
     static final Color TRACK = new Color(0x2C, 0x20, 0x4C);
     static final Color FILL = new Color(0xFF, 0x78, 0xB5);
 
-    private static final int TRACK_HEIGHT = 12;
-    private static final int TEXT_PAD = 2;
+    private static final int TEXT_PAD = 4;
+    private static final int FOOT_INSET = 2;
+    private static final Color TEXT_ON_FILL = new Color(0x2C, 0x20, 0x4C);
+    private static final Color TEXT_ON_TRACK = Color.WHITE;
     private static final int PET_TEXT_GAP = 2;
     private static final int WALK_MS = 90;
     private static final int RUN_MS = 55;
@@ -82,6 +86,11 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
     private int lastPetMinX;
     private int lastPetMaxX;
     private int lastTextLeftX;
+    private int lastTrackY;
+    private int lastTrackHeight;
+    private int lastTrackWidth;
+    private boolean facingRight = true;
+    private boolean hadFillEdge;
 
     @Override
     public void installUI(JComponent c) {
@@ -400,6 +409,16 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
     void freezeAtRunFrame(int value, int frame) {
         freezeAtValue(value);
         motion = Motion.RUN;
+        facingRight = true;
+        animTick = Math.max(0, frame);
+        progressBar.repaint();
+    }
+
+    /** Headless 測試：定住進度並指定走路影格（0-based）。 */
+    void freezeAtWalkFrame(int value, int frame) {
+        freezeAtValue(value);
+        motion = Motion.WALK;
+        facingRight = true;
         animTick = Math.max(0, frame);
         progressBar.repaint();
     }
@@ -448,6 +467,27 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
         return lastTextLeftX;
     }
 
+    int lastTrackYForTest() {
+        return lastTrackY;
+    }
+
+    int lastTrackHeightForTest() {
+        return lastTrackHeight;
+    }
+
+    int lastTrackWidthForTest() {
+        return lastTrackWidth;
+    }
+
+    boolean facingRightForTest() {
+        return facingRight;
+    }
+
+    void setFacingRightForTest(boolean facingRight) {
+        this.facingRight = facingRight;
+        progressBar.repaint();
+    }
+
     @Override
     protected void paintDeterminate(Graphics g, JComponent c) {
         paintBar(g, c, false);
@@ -483,21 +523,19 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
             }
             int petMinX = x;
             int petMaxX = Math.max(petMinX, text == null || text.isEmpty() ? x + width : textLeft - PET_TEXT_GAP);
-            int trackRight = Math.max(x, petMaxX - pet.rightOverhang);
-            int barWidth = Math.max(0, trackRight - x);
-            int trackY = y + height - TRACK_HEIGHT;
+            int arc = Math.max(6, Math.min(height, 12));
+            Shape trackShape = new RoundRectangle2D.Float(x, y, width, height, arc, arc);
             g2.setColor(TRACK);
-            g2.fillRoundRect(x, trackY, barWidth, TRACK_HEIGHT, 6, 6);
+            g2.fill(trackShape);
 
             int fillEdgeX;
             if (indeterminate) {
                 boxRect = getBox(boxRect);
                 if (boxRect != null) {
                     int boxX = Math.max(x, boxRect.x);
-                    int boxW = Math.min(boxRect.width, Math.max(0, trackRight - boxX));
+                    int boxW = Math.min(boxRect.width, Math.max(0, x + width - boxX));
                     if (boxW > 0) {
-                        g2.setColor(FILL);
-                        g2.fillRoundRect(boxX, trackY, boxW, TRACK_HEIGHT, 6, 6);
+                        fillTrack(g2, trackShape, boxX, y, boxW, height);
                     }
                     fillEdgeX = boxX + boxW;
                 } else {
@@ -505,35 +543,62 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
                 }
             } else {
                 int max = Math.max(1, progressBar.getMaximum());
-                int amount = (int) Math.round(barWidth * (displayValue / max));
-                amount = Math.min(barWidth, Math.max(0, amount));
+                int amount = (int) Math.round(width * (displayValue / max));
+                amount = Math.min(width, Math.max(0, amount));
                 if (amount > 0) {
-                    g2.setColor(FILL);
-                    g2.fillRoundRect(x, trackY, Math.max(amount, Math.min(6, barWidth)), TRACK_HEIGHT, 6, 6);
+                    fillTrack(g2, trackShape, x, y, amount, height);
                 }
                 fillEdgeX = x + amount;
             }
+            if (indeterminate && hadFillEdge) {
+                if (fillEdgeX < lastFillEdgeX) {
+                    facingRight = false;
+                } else if (fillEdgeX > lastFillEdgeX) {
+                    facingRight = true;
+                }
+            } else if (!indeterminate) {
+                facingRight = true;
+            }
             lastFillEdgeX = fillEdgeX;
+            hadFillEdge = true;
             lastPetMinX = petMinX;
             lastPetMaxX = petMaxX;
             lastTextLeftX = textLeft;
+            lastTrackY = y;
+            lastTrackHeight = height;
+            lastTrackWidth = width;
 
-            drawPet(g2, fillEdgeX, trackY + TRACK_HEIGHT, pet, petMinX, petMaxX);
+            int footBaselineY = y + height - FOOT_INSET;
+            drawPet(g2, fillEdgeX, footBaselineY, pet, petMinX, petMaxX);
 
             if (text != null && !text.isEmpty()) {
-                paintStringRight(g2, x, y, width, height, text);
+                paintStringRight(g2, x, y, width, height, text, fillEdgeX);
             }
         } finally {
             g2.dispose();
         }
     }
 
-    private void paintStringRight(Graphics2D g2, int x, int y, int width, int height, String text) {
+    private void fillTrack(Graphics2D g2, Shape trackShape, int fillX, int fillY, int fillW, int fillH) {
+        Shape oldClip = g2.getClip();
+        g2.clip(trackShape);
+        g2.setColor(FILL);
+        g2.fillRect(fillX, fillY, fillW, fillH);
+        g2.setClip(oldClip);
+    }
+
+    private void paintStringRight(Graphics2D g2, int x, int y, int width, int height, String text,
+                                  int fillEdgeX) {
         FontMetrics fm = g2.getFontMetrics();
         int sw = fm.stringWidth(text);
         int sx = x + width - sw - TEXT_PAD;
         int sy = y + (height - fm.getHeight()) / 2 + fm.getAscent();
-        g2.setColor(Color.WHITE);
+        boolean overFill = fillEdgeX >= sx - 2;
+        Color ink = overFill ? TEXT_ON_FILL : TEXT_ON_TRACK;
+        Color halo = overFill ? new Color(255, 255, 255, 120) : new Color(0, 0, 0, 90);
+        g2.setColor(halo);
+        g2.drawString(text, sx, sy + 1);
+        g2.setColor(ink);
         g2.drawString(text, sx, sy);
     }
 
@@ -542,7 +607,8 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
             return;
         }
         int hop = hopOffsetY();
-        int drawX = footX - pet.footOffsetX;
+        int footFromLeft = facingRight ? pet.footOffsetX : pet.drawW - pet.footOffsetX;
+        int drawX = footX - footFromLeft;
         int drawY = footBaselineY - pet.footOffsetY - hop;
         if (drawX < minX) {
             drawX = minX;
@@ -553,7 +619,11 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
         if (drawX < minX) {
             drawX = minX;
         }
-        g2.drawImage(pet.sprite, drawX, drawY, pet.drawW, pet.drawH, null);
+        if (facingRight) {
+            g2.drawImage(pet.sprite, drawX, drawY, pet.drawW, pet.drawH, null);
+        } else {
+            g2.drawImage(pet.sprite, drawX + pet.drawW, drawY, -pet.drawW, pet.drawH, null);
+        }
         if (showsMotionFx()) {
             drawRunFx(g2, drawX, footBaselineY - hop, minX, maxX);
         }
@@ -565,12 +635,13 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
 
     private void drawRunFx(Graphics2D g2, int petLeft, int footY, int minX, int maxX) {
         int phase = Math.floorMod(currentRunFrame(), 6);
-        int originX = petLeft + 6;
+        int dir = facingRight ? 1 : -1;
+        int originX = facingRight ? petLeft + 6 : petLeft + 22;
         Color puff = new Color(255, 214, 232, 140);
         Color line = new Color(255, 230, 244, 180);
         g2.setStroke(new BasicStroke(1.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         for (int i = 0; i < 3; i++) {
-            int px = originX - 6 - i * 5 - (phase % 3);
+            int px = originX - dir * (6 + i * 5 + (phase % 3));
             int py = footY - 3 - ((phase + i) % 3);
             int r = 2 + ((phase + i) % 3);
             if (px - r >= minX && px + r <= maxX) {
@@ -581,10 +652,12 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
         g2.setColor(line);
         for (int i = 0; i < 2; i++) {
             int y = footY - 10 - i * 5;
-            int x2 = originX - 2;
-            int x1 = x2 - 8 - phase % 3;
+            int xNear = originX - dir * 2;
+            int xFar = xNear - dir * (8 + phase % 3);
+            int x1 = Math.min(xNear, xFar);
+            int x2 = Math.max(xNear, xFar);
             if (x1 >= minX && x2 <= maxX) {
-                g2.drawLine(x1, y, x2, y - 1);
+                g2.drawLine(xFar, y, xNear, y - 1);
             }
         }
     }
@@ -623,7 +696,10 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
     }
 
     private double computePetScale(java.awt.image.BufferedImage sprite) {
-        int targetHeight = Math.min(38, Math.max(26, progressBar.getHeight() - 4));
+        Insets insets = progressBar.getInsets();
+        int inner = Math.max(1, progressBar.getHeight() - insets.top - insets.bottom);
+        // 頭上留跳躍空間，腳下留一點內距，避免滿版軌道把小人裁切。
+        int targetHeight = Math.max(18, inner - HOP_PEAK - FOOT_INSET - 2);
         int srcFoot = DesktopPetSpriteLoader.ANCHOR_Y;
         return targetHeight / (double) Math.max(1, srcFoot);
     }
@@ -638,20 +714,30 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
                 return frames.breath(Math.floorDiv(animTick, 2));
             }
         } else if (motion == Motion.WALK) {
-            if (frames != null && frames.walkRightCount() > 0) {
-                return frames.walkRight(animTick);
+            if (frames != null) {
+                if (!facingRight && frames.walkLeftCount() > 0) {
+                    return frames.walkLeft(animTick);
+                }
+                if (frames.walkRightCount() > 0) {
+                    return frames.walkRight(animTick);
+                }
             }
         } else {
             BufferedImage running = runFrame(currentRunFrame());
             if (running != null) {
                 return running;
             }
-            if (frames != null && frames.walkRightCount() > 0) {
-                int walkFrames = Math.max(1, frames.walkRightCount());
-                if (motion == Motion.INDETERMINATE) {
-                    return frames.walkRight(Math.floorMod(indetFrame, walkFrames));
+            if (frames != null) {
+                if (!facingRight && frames.walkLeftCount() > 0) {
+                    return frames.walkLeft(Math.floorMod(
+                            motion == Motion.INDETERMINATE ? indetFrame : animTick,
+                            frames.walkLeftCount()));
                 }
-                return frames.walkRight(animTick);
+                if (frames.walkRightCount() > 0) {
+                    int walkFrames = Math.max(1, frames.walkRightCount());
+                    int index = motion == Motion.INDETERMINATE ? indetFrame : animTick;
+                    return frames.walkRight(Math.floorMod(index, walkFrames));
+                }
             }
         }
         return null;
