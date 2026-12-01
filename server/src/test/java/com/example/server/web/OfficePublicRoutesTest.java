@@ -1189,4 +1189,46 @@ public class OfficePublicRoutesTest {
         assertFalse("工作中".equals(tiger.get("status").getAsString()));
         assertFalse(tiger.get("status").getAsString().contains("結界展開中"));
     }
+
+    @Test
+    public void okiDirectItemsExposePerIssueGithubStages() throws Exception {
+        List<DevStatusModels.IssueRow> issues = new ArrayList<>();
+        issues.add(new DevStatusModels.IssueRow(1175, "小寶貝滾輪捲動加速",
+                true, 1L, 2L, null, Collections.emptyList(), null));
+        issues.add(new DevStatusModels.IssueRow(1173, "二樓經絡區域面板調窄",
+                true, 1L, 2L, null, Collections.emptyList(), null));
+        issues.add(new DevStatusModels.IssueRow(1166, "桌寵吃太飽拒吃專屬動畫",
+                true, 1L, 2L, null, Collections.emptyList(), null));
+        List<DevStatusModels.PullRow> pulls = new ArrayList<>();
+        // #1175 尚無 PR → 開發中；#1173 開著的 PR、CI 未過 → 等 CI；#1166 CI 全過 → 等合併。
+        pulls.add(new DevStatusModels.PullRow(1174, "pr review", true, false, false, 0, 0, null, null,
+                new HashSet<>(Collections.singletonList(1173)), false, false));
+        pulls.add(new DevStatusModels.PullRow(1167, "pr ci passed", true, false, false, 0, 0, null, null,
+                new HashSet<>(Collections.singletonList(1166)), false, true));
+        DevStatusModels.Snapshot snap = new DevStatusModels.Snapshot(issues, pulls,
+                new HashSet<>(List.of(1175, 1173, 1166)));
+        status = new DevStatusService(repo -> snap);
+        startApp();
+
+        store.okiDirect().beat("#1175 小寶貝滾輪捲動加速");
+        store.okiDirect().beat("#1173 二樓經絡區域面板調窄");
+        store.okiDirect().beat("#1166 桌寵吃太飽拒吃專屬動畫");
+
+        JsonObject oki = fetchPublic().getAsJsonObject("okiDirect");
+        assertTrue(oki.get("active").getAsBoolean());
+        JsonArray items = oki.getAsJsonArray("items");
+        assertEquals(3, items.size());
+        Map<Integer, String> stages = new LinkedHashMap<>();
+        for (int i = 0; i < items.size(); i++) {
+            JsonObject item = items.get(i).getAsJsonObject();
+            stages.put(item.get("issue").getAsInt(), item.get("stage").getAsString());
+        }
+        assertEquals("開發中", stages.get(1175));
+        assertEquals("等 CI", stages.get(1173));
+        assertEquals("等合併", stages.get(1166));
+        // 心跳最後停在 #1166，頂層 stage 應對應該單，不可把其他單改回開發中。
+        assertEquals(1166, oki.get("issue").getAsInt());
+        assertEquals("等合併", oki.get("stage").getAsString());
+    }
+
 }
