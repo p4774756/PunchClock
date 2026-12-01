@@ -19,7 +19,9 @@ test('施工進度改為即時 Issues 卡片，不再寫里程碑子項或群島
   assert.doesNotMatch(js, /里程碑子項/);
   assert.doesNotMatch(js, /虛擬辦公室/);
   assert.doesNotMatch(js, /經絡研習室/);
-  assert.match(html, /data-roadmap-filter="open"/);
+  assert.match(html, /data-roadmap-filter="in_progress"/);
+  assert.match(html, /data-roadmap-filter="queued"/);
+  assert.match(html, /待開發/);
   assert.match(css, /\.roadmap-issue/);
   assert.match(css, /\.roadmap-filter/);
 });
@@ -63,7 +65,8 @@ test('摘要、搜尋與狀態篩選', () => {
     { number: 1213, title: '施工進度改接即時 GitHub Issues', state: 'open', updatedAt: '2026-12-01T14:42:18Z' },
     { number: 1207, title: '收合指針桌鐘', state: 'closed', updatedAt: '2026-12-01T06:00:00Z' }
   ];
-  assert.equal(Roadmap.summaryCopy({ openCount: 3, closedCount: 12 }), '進行中 3 張 · 近期已完成 12 張');
+  assert.equal(Roadmap.summaryCopy({ openCount: 3, closedCount: 12 }), '進行中 0 張 · 待開發 3 張 · 近期已完成 12 張');
+  assert.equal(Roadmap.summaryCopy({ inProgressCount: 1, queuedCount: 2, closedCount: 12 }), '進行中 1 張 · 待開發 2 張 · 近期已完成 12 張');
   const openOnly = Roadmap.filterIssues(issues, 'open', { kind: 'none' });
   assert.equal(openOnly.length, 1);
   assert.equal(openOnly[0].number, 1213);

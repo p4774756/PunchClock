@@ -55,6 +55,9 @@ test('首頁只有滿版像素水族箱 canvas、左上角狀態卡與右下角�
   const buf = readFileSync(avatar);
   assert.ok(buf.length > 1000);
   assert.equal(buf.subarray(0, 4).toString('ascii'), 'RIFF');
+  assert.equal(buf.subarray(8, 12).toString('ascii'), 'WEBP');
+  // 夜班洋裝女特助頭像（df85b301^ secretary-oki-knit-avatar.webp），不是粉髮女秘書
+  assert.equal(buf.length, 5162);
 });
 
 test('辦公室、經絡、超時空與 Three.js 前端都已移除', () => {

@@ -89,11 +89,12 @@ function fakeDom() {
   const search = el('input', { 'data-roadmap-search': '' });
   const clear = el('button', { 'data-roadmap-search-clear': '' });
   const empty = el('p', { 'data-roadmap-search-empty': '' });
-  const fOpen = el('button', { 'data-roadmap-filter': 'open' });
+  const fOpen = el('button', { 'data-roadmap-filter': 'in_progress' });
+  const fQueued = el('button', { 'data-roadmap-filter': 'queued' });
   const fClosed = el('button', { 'data-roadmap-filter': 'closed' });
   const fAll = el('button', { 'data-roadmap-filter': 'all' });
   const root = el('div', { id: 'roadmapBoard' });
-  [headline, updated, list, note, source, search, clear, empty, fOpen, fClosed, fAll].forEach((n) => root.appendChild(n));
+  [headline, updated, list, note, source, search, clear, empty, fOpen, fQueued, fClosed, fAll].forEach((n) => root.appendChild(n));
   const doc = {
     body: el('body'),
     getElementById(id) { return id === 'roadmapBoard' ? root : null; },
@@ -101,7 +102,7 @@ function fakeDom() {
     addEventListener() {},
     createElement(tag) { return el(tag); }
   };
-  return { doc, root, headline, list, note, fClosed, fAll };
+  return { doc, root, headline, list, note, empty, fOpen, fQueued, fClosed, fAll };
 }
 
 test('apply 會畫出摘要與進行中的 issue 卡片', () => {
@@ -122,6 +123,8 @@ test('apply 會畫出摘要與進行中的 issue 卡片', () => {
         number: 1213,
         title: '施工進度改接即時 GitHub Issues',
         state: 'open',
+        status: 'in_progress',
+        active: true,
         updatedAt: '2026-12-01T14:42:18Z',
         htmlUrl: 'https://github.com/p4774756/PunchClock/issues/1213'
       },
@@ -134,7 +137,7 @@ test('apply 會畫出摘要與進行中的 issue 卡片', () => {
       }
     ]
   });
-  assert.equal(headline.textContent, '進行中 1 張 · 近期已完成 1 張');
+  assert.equal(headline.textContent, '進行中 1 張 · 待開發 0 張 · 近期已完成 1 張');
   assert.equal(list.children.length, 1);
   assert.equal(list.children[0].attrs.href, 'https://github.com/p4774756/PunchClock/issues/1213');
   assert.equal(list.children[0].attrs.target, '_blank');
@@ -187,7 +190,7 @@ test('失敗訊息會顯示在註記列', () => {
   roadmap.apply({ success: false, issues: [], openCount: 0, closedCount: 0, message: '暫時讀不到施工進度' });
   assert.equal(note.textContent, '暫時讀不到施工進度');
   assert.equal(list.children.length, 0);
-  assert.equal(headline.textContent, '進行中 0 張 · 近期已完成 0 張');
+  assert.equal(headline.textContent, '進行中 0 張 · 待開發 0 張 · 近期已完成 0 張');
 });
 
 test('施工進度是主內容分頁，不再鎖背景捲動', () => {
