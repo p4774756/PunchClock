@@ -44,6 +44,8 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
     private static final int WALK_MS = 90;
     private static final int RUN_MS = 55;
     private static final int INDET_MS = 140;
+    /** 不確定進度單向來回的幀數（每幀 INDET_MS）。 */
+    static final int INDET_HALF_CYCLE = 20;
     private static final int IDLE_MS = 280;
     private static final double CHASE_WALK = 22.0;
     private static final double CHASE_RUN = 48.0;
@@ -89,6 +91,8 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
     private int lastTrackY;
     private int lastTrackHeight;
     private int lastTrackWidth;
+    private int lastIndetBoxX;
+    private int lastIndetBoxW;
     private boolean facingRight = true;
     private boolean hadFillEdge;
 
@@ -139,6 +143,20 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
         if (bar != null && bar.getUI() instanceof PetWalkerProgressBarUI) {
             ((PetWalkerProgressBarUI) bar.getUI()).stopMotionTimer();
         }
+    }
+
+    /**
+     * 不使用 BasicProgressBarUI 的 Animator：它只會局部重繪 bouncing box，
+     * 清不到超出 box 的喵露精靈，會留下水平殘影。改由 {@link #motionTimer} 整段重繪。
+     */
+    @Override
+    protected void startAnimationTimer() {
+        // 刻意留空。
+    }
+
+    @Override
+    protected void stopAnimationTimer() {
+        // 刻意留空；實際停表走 {@link #stopMotionTimer()}。
     }
 
     private void onHierarchyChanged(HierarchyEvent event) {
@@ -479,12 +497,37 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
         return lastTrackWidth;
     }
 
+    int lastIndetBoxXForTest() {
+        return lastIndetBoxX;
+    }
+
+    int lastIndetBoxWForTest() {
+        return lastIndetBoxW;
+    }
+
     boolean facingRightForTest() {
         return facingRight;
     }
 
     void setFacingRightForTest(boolean facingRight) {
         this.facingRight = facingRight;
+        progressBar.repaint();
+    }
+
+    /**
+     * Headless 測試：停在不確定進度的指定幀（0 為左端往右，
+     * {@link #INDET_HALF_CYCLE} 為右端往左）。
+     */
+    void freezeIndeterminateFrame(int frame) {
+        stopMotionTimer();
+        if (!progressBar.isIndeterminate()) {
+            progressBar.setIndeterminate(true);
+        }
+        motion = Motion.INDETERMINATE;
+        indetFrame = Math.max(0, frame);
+        animTick = indetFrame;
+        IndetBox box = computeIndetBox(0, Math.max(1, progressBar.getWidth()));
+        facingRight = box.facingRight;
         progressBar.repaint();
     }
 
@@ -513,6 +556,39 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             int x = b.left;
             int y = b.top;
+            // 先清掉整個元件（含邊框內距），避免局部重繪或透明殘留上一幀喵露。
+            Color bg = progressBar.getBackground();
+            g2.setColor(bg != null ? bg : TRACK);
+            g2.fillRect(0, 0, progressBar.getWidth(), progressBar.getHeight());
+            int arc = Math.max(6, Math.min(height, 12));
+            Shape trackShape = new RoundRectangle2D.Float(x, y, width, height, arc, arc);
+            g2.setColor(TRACK);
+            g2.fill(trackShape);
+
+            int fillEdgeX;
+            int indetBoxX = x;
+            int indetBoxW = 0;
+            if (indeterminate) {
+                IndetBox box = computeIndetBox(x, width);
+                facingRight = box.facingRight;
+                indetBoxX = box.x;
+                indetBoxW = box.width;
+                if (indetBoxW > 0) {
+                    fillTrack(g2, trackShape, indetBoxX, y, indetBoxW, height);
+                }
+                // 喵露站在行進方向的前緣。
+                fillEdgeX = box.facingRight ? indetBoxX + indetBoxW : indetBoxX;
+            } else {
+                facingRight = true;
+                int max = Math.max(1, progressBar.getMaximum());
+                int amount = (int) Math.round(width * (displayValue / max));
+                amount = Math.min(width, Math.max(0, amount));
+                if (amount > 0) {
+                    fillTrack(g2, trackShape, x, y, amount, height);
+                }
+                fillEdgeX = x + amount;
+            }
+            // 面向已在繪製填色前決定，才能選對精靈。
             PetMetrics pet = measurePet();
             String text = !indeterminate && progressBar.isStringPainted() ? percentText() : null;
             int textLeft = x + width;
@@ -523,42 +599,6 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
             }
             int petMinX = x;
             int petMaxX = Math.max(petMinX, text == null || text.isEmpty() ? x + width : textLeft - PET_TEXT_GAP);
-            int arc = Math.max(6, Math.min(height, 12));
-            Shape trackShape = new RoundRectangle2D.Float(x, y, width, height, arc, arc);
-            g2.setColor(TRACK);
-            g2.fill(trackShape);
-
-            int fillEdgeX;
-            if (indeterminate) {
-                boxRect = getBox(boxRect);
-                if (boxRect != null) {
-                    int boxX = Math.max(x, boxRect.x);
-                    int boxW = Math.min(boxRect.width, Math.max(0, x + width - boxX));
-                    if (boxW > 0) {
-                        fillTrack(g2, trackShape, boxX, y, boxW, height);
-                    }
-                    fillEdgeX = boxX + boxW;
-                } else {
-                    fillEdgeX = x;
-                }
-            } else {
-                int max = Math.max(1, progressBar.getMaximum());
-                int amount = (int) Math.round(width * (displayValue / max));
-                amount = Math.min(width, Math.max(0, amount));
-                if (amount > 0) {
-                    fillTrack(g2, trackShape, x, y, amount, height);
-                }
-                fillEdgeX = x + amount;
-            }
-            if (indeterminate && hadFillEdge) {
-                if (fillEdgeX < lastFillEdgeX) {
-                    facingRight = false;
-                } else if (fillEdgeX > lastFillEdgeX) {
-                    facingRight = true;
-                }
-            } else if (!indeterminate) {
-                facingRight = true;
-            }
             lastFillEdgeX = fillEdgeX;
             hadFillEdge = true;
             lastPetMinX = petMinX;
@@ -567,6 +607,8 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
             lastTrackY = y;
             lastTrackHeight = height;
             lastTrackWidth = width;
+            lastIndetBoxX = indetBoxX;
+            lastIndetBoxW = indetBoxW;
 
             int footBaselineY = y + height - FOOT_INSET;
             drawPet(g2, fillEdgeX, footBaselineY, pet, petMinX, petMaxX);
@@ -790,6 +832,41 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
     @Override
     protected Color getSelectionBackground() {
         return new Color(30, 41, 59);
+    }
+
+    /**
+     * 用自己的幀計數計算不確定進度色塊，不走 {@code getBox()}，
+     * 以免綁定父類 Animator 的局部重繪。
+     */
+    private IndetBox computeIndetBox(int trackX, int trackW) {
+        IndetBox box = new IndetBox();
+        int boxW = Math.max(1, Math.min(trackW, Math.max(24, trackW / 5)));
+        int travel = Math.max(0, trackW - boxW);
+        int half = INDET_HALF_CYCLE;
+        int phase = Math.floorMod(indetFrame, half * 2);
+        boolean goingRight = phase < half;
+        int offset = 0;
+        if (travel > 0 && half > 1) {
+            if (goingRight) {
+                offset = (int) Math.round(travel * (phase / (double) (half - 1)));
+            } else {
+                int back = phase - half;
+                offset = (int) Math.round(travel * (1.0 - (back / (double) (half - 1))));
+            }
+            offset = Math.min(travel, Math.max(0, offset));
+        } else {
+            goingRight = true;
+        }
+        box.x = trackX + offset;
+        box.width = boxW;
+        box.facingRight = goingRight;
+        return box;
+    }
+
+    private static final class IndetBox {
+        int x;
+        int width;
+        boolean facingRight;
     }
 
     private static final class PetMetrics {
