@@ -3458,7 +3458,9 @@ a.pt-tv-inwall-btn:active {
   }
 }
 /* OKI-246／#976：二樓穴位選單收成一張 HUD 風格面板（深藍玻璃、細金邊），
-   掛在 .pt-hud-tl 裡，跟在登入與輪班秘書小卡後面，不要蓋住「Oki 親自上工中」。 */
+   掛在 .pt-hud-tl 裡，跟在登入與輪班秘書小卡後面，不要蓋住「Oki 親自上工中」。
+   #1173：不要跟左上小卡同寬拉伸；寬度以最長下拉標（十一、膝關節）
+   與區域副標（一、頭頸部・33 穴）為準，長經絡／流注副標讓說明換行。 */
 .pt-2f-mer {
   position: relative;
   left: auto;
@@ -3467,10 +3469,10 @@ a.pt-tv-inwall-btn:active {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  width: auto;
-  min-width: 200px;
-  max-width: 100%;
-  align-self: stretch;
+  width: 10.75rem;
+  min-width: 10.75rem;
+  max-width: min(10.75rem, 100%);
+  align-self: flex-start;
   margin-top: 4px;
   padding: 6px 7px 7px;
   box-sizing: border-box;
@@ -3618,6 +3620,7 @@ a.pt-tv-inwall-btn:active {
   color: var(--maple-white, #f8fbff);
   font-size: 0.82rem;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
 }
 .pt-2f-mer-opt:hover,
@@ -3643,6 +3646,7 @@ a.pt-tv-inwall-btn:active {
   font-weight: 700;
   letter-spacing: 0.04em;
   line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 .pt-2f-mer-info:empty {
   display: none;
@@ -3652,8 +3656,10 @@ a.pt-tv-inwall-btn:active {
     left: auto;
     right: auto;
     top: auto;
-    width: auto;
-    align-self: stretch;
+    width: 10.75rem;
+    min-width: 10.75rem;
+    max-width: min(10.75rem, 100%);
+    align-self: flex-start;
   }
   .pt-2f-mer-menu {
     max-height: min(46vh, 280px);
@@ -4092,7 +4098,8 @@ a.pt-tv-inwall-btn:active {
   }
   .pt-2f-mer:not(.is-expanded) {
     min-width: 0;
-    width: auto;
+    width: max-content;
+    max-width: min(12rem, calc(100vw - 2rem));
     margin-top: 2px;
     padding: 0;
     gap: 0;
@@ -4105,6 +4112,9 @@ a.pt-tv-inwall-btn:active {
     display: none;
   }
   .pt-2f-mer.is-expanded {
+    width: 10.75rem;
+    min-width: 10.75rem;
+    max-width: min(10.75rem, calc(100vw - 2rem));
     margin-top: 2px;
     padding: 6px 7px 7px;
   }
