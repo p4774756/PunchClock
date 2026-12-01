@@ -58,7 +58,13 @@ public class AquariumHomeRoutesTest {
         assertTrue(home.headers().firstValue("content-type").orElse("").contains("text/html"));
         String body = home.body();
         assertTrue(body.contains("<canvas class=\"aq-canvas\" data-aquarium-canvas"));
-        assertTrue(body.contains("<a class=\"aq-gear\" href=\"/console.html\" aria-label=\"裝置管理\" title=\"裝置頁面\""));
+        assertTrue(body.contains("<a class=\"aq-icon aq-gear\" href=\"/console.html\" aria-label=\"裝置管理\" title=\"裝置頁面\""));
+        assertTrue(body.contains("data-aquarium-corner"));
+        assertTrue(body.contains("href=\"/download\""));
+        assertTrue(body.contains("aria-label=\"下載小寶貝\""));
+        assertTrue(body.contains("title=\"下載 JAR / 小寶貝\""));
+        assertTrue(body.contains("data-aquarium-status"));
+        assertTrue(body.contains("Oki 待命中"));
         assertTrue(body, body.matches("(?s).*src=\"/js/v-[^\"/]+/pixel-aquarium\\.js\".*"));
         for (String gone : new String[] {"three", "private-team", "office-page", "meridian", "經絡", "lab-office",
                 "downloadBoard", "SKLbaby.jar", "{{"}) {
@@ -72,6 +78,7 @@ public class AquariumHomeRoutesTest {
         assertEquals(200, get("/js/pixel-aquarium.js").statusCode());
         assertEquals(200, get("/js/pixel-aquarium-sim.js").statusCode());
         assertEquals(200, get("/js/pixel-aquarium-art.js").statusCode());
+        assertEquals(200, get("/js/pixel-aquarium-status.js").statusCode());
     }
 
     @Test
@@ -97,6 +104,29 @@ public class AquariumHomeRoutesTest {
         HttpResponse<String> download = get("/download");
         assertEquals(200, download.statusCode());
         assertTrue(download.body().contains("Java"));
+    }
+
+    @Test
+    public void publicStatusEndpointsAreReadableWithoutAuth() throws Exception {
+        HttpResponse<String> office = get("/api/office/public");
+        assertEquals(200, office.statusCode());
+        String officeBody = office.body();
+        assertTrue(officeBody.contains("\"success\":true") || officeBody.contains("\"success\": true"));
+        assertTrue(officeBody.contains("okiDirect"));
+        assertFalse("不該洩漏 token", officeBody.toLowerCase().contains("token"));
+        assertFalse("不該洩漏密鑰", officeBody.toLowerCase().contains("secret"));
+        assertFalse("不該洩漏密碼", officeBody.toLowerCase().contains("password"));
+        assertFalse("不該洩漏 authorization", officeBody.toLowerCase().contains("authorization"));
+
+        HttpResponse<String> dev = get("/api/dev-status");
+        assertEquals(200, dev.statusCode());
+        String devBody = dev.body();
+        assertTrue(devBody.contains("\"success\":true") || devBody.contains("\"success\": true"));
+        assertTrue(devBody.contains("\"now\""));
+        assertFalse("不該洩漏 token", devBody.toLowerCase().contains("token"));
+        assertFalse("不該洩漏密鑰", devBody.toLowerCase().contains("secret"));
+        assertFalse("不該洩漏密碼", devBody.toLowerCase().contains("password"));
+        assertFalse("不該洩漏 authorization", devBody.toLowerCase().contains("authorization"));
     }
 
     @Test

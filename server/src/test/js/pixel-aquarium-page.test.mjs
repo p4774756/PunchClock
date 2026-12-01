@@ -9,10 +9,16 @@ const publicRoot = join(dirname(fileURLToPath(import.meta.url)), '../../main/res
 const art = await loadPublicModule('pixel-aquarium-art.js');
 const sim = await loadPublicModule('pixel-aquarium-sim.js');
 
-test('首頁只有滿版像素水族箱 canvas 與右下角齒輪', () => {
+test('首頁只有滿版像素水族箱 canvas、左上角狀態卡與右下角齒輪', () => {
   const html = readFileSync(join(publicRoot, 'index.html'), 'utf8');
   assert.match(html, /data-aquarium-canvas/);
-  assert.match(html, /<a class="aq-gear" href="\/console\.html" aria-label="裝置管理" title="裝置頁面"/);
+  assert.match(html, /data-aquarium-status/);
+  assert.match(html, /data-aquarium-status-btn/);
+  assert.match(html, /Oki 待命中/);
+  assert.match(html, /<a class="aq-icon aq-gear" href="\/console\.html" aria-label="裝置管理" title="裝置頁面"/);
+  assert.match(html, /data-aquarium-corner/);
+  assert.match(html, /<a class="aq-icon aq-download" href="\/download" aria-label="下載小寶貝" title="下載 JAR \/ 小寶貝"/);
+
   assert.match(html, /\{\{SERVER_JS_BASE\}\}\/pixel-aquarium\.js/);
   assert.match(html, /\/css\/pixel-aquarium\.css/);
   assert.doesNotMatch(html, /three|private-team|office-page|meridian|lab-office|downloadBoard|tasksBoard/i);
@@ -20,6 +26,13 @@ test('首頁只有滿版像素水族箱 canvas 與右下角齒輪', () => {
   const css = readFileSync(join(publicRoot, 'css/pixel-aquarium.css'), 'utf8');
   assert.match(css, /image-rendering:\s*pixelated/);
   assert.match(css, /overflow:\s*hidden/);
+  assert.match(css, /\.aq-status\s*\{/);
+  assert.match(css, /env\(safe-area-inset-top/);
+  assert.match(css, /env\(safe-area-inset-left/);
+  assert.doesNotMatch(css, /overflow:\s*(auto|scroll)/);
+  const boot = readFileSync(join(publicRoot, 'js/pixel-aquarium.js'), 'utf8');
+  assert.match(boot, /mountAquariumStatus/);
+  assert.match(boot, /pixel-aquarium-status\.js/);
 });
 
 test('辦公室、經絡、超時空與 Three.js 前端都已移除', () => {
@@ -115,4 +128,14 @@ test('水母收縮時鐘體變窄變高', () => {
   assert.ok(squeezed.height > relaxed.height);
   assert.ok(relaxed.width <= sim.JELLY_SIZE.w);
   for (const r of relaxed.rows) assert.ok(Number.isInteger(r) && r >= 1);
+});
+
+test('水族箱頁會載入狀態卡模組並擋住誤觸飼料', async () => {
+  const src = readFileSync(join(publicRoot, 'js/pixel-aquarium.js'), 'utf8');
+  assert.match(src, /from '\.\/pixel-aquarium-status\.js'/);
+  assert.match(src, /shouldDropFoodFromEvent/);
+  assert.match(src, /mountAquariumStatus/);
+  const page = await loadPublicModule('pixel-aquarium.js');
+  assert.equal(typeof page.shouldDropFoodFromEvent, 'undefined');
+  assert.equal(typeof page.legacyRedirectTarget, 'function');
 });

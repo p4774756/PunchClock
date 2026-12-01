@@ -31,10 +31,20 @@ body {
   cursor: crosshair;
 }
 
-.aq-gear {
+.aq-corner {
   position: fixed;
   right: max(14px, env(safe-area-inset-right));
   bottom: max(14px, env(safe-area-inset-bottom));
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.aq-icon,
+.aq-gear,
+.aq-download {
   width: 34px;
   height: 34px;
   display: flex;
@@ -46,27 +56,194 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+.aq-icon:hover,
+.aq-icon:focus-visible,
 .aq-gear:hover,
-.aq-gear:focus-visible {
+.aq-gear:focus-visible,
+.aq-download:hover,
+.aq-download:focus-visible {
   opacity: 0.95;
 }
 
-.aq-gear:focus-visible {
+.aq-icon:focus-visible,
+.aq-gear:focus-visible,
+.aq-download:focus-visible {
   outline: 2px solid #a8e4ff;
   outline-offset: 2px;
 }
 
-.aq-gear svg {
+.aq-icon svg,
+.aq-gear svg,
+.aq-download svg {
   width: 34px;
   height: 34px;
   image-rendering: pixelated;
 }
 
+.aq-icon-face,
 .aq-gear-face {
   fill: #cfe8ff;
 }
 
+.aq-icon-shadow,
 .aq-gear-shadow {
   fill: #04101f;
   opacity: 0.7;
+}
+
+
+/* #1209 左上角復古像素「Oki 上工中」狀態卡，避開右下齒輪與中央魚群 */
+.aq-status {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top, 0px));
+  left: max(10px, env(safe-area-inset-left, 0px));
+  z-index: 6;
+  max-width: min(260px, calc(100vw - 52px));
+  max-height: min(42vh, calc(100dvh - 72px - env(safe-area-inset-bottom, 0px)));
+  overflow: hidden;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.aq-status-btn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 6px 8px 6px 7px;
+  width: auto;
+  max-width: 100%;
+  border: 2px solid #7fd4ff;
+  background: rgba(6, 24, 48, 0.78);
+  color: #d8eefe;
+  font: 600 11px/1.25 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  letter-spacing: 0.02em;
+  text-align: left;
+  cursor: pointer;
+  appearance: none;
+  image-rendering: pixelated;
+  box-shadow:
+    0 0 0 2px #04111f,
+    2px 2px 0 #04111f;
+  clip-path: polygon(
+    2px 0, calc(100% - 2px) 0, 100% 2px, 100% calc(100% - 2px),
+    calc(100% - 2px) 100%, 2px 100%, 0 calc(100% - 2px), 0 2px
+  );
+}
+
+.aq-status-btn:disabled {
+  cursor: default;
+}
+
+.aq-status-btn:focus-visible {
+  outline: 2px solid #a8e4ff;
+  outline-offset: 2px;
+}
+
+.aq-status.is-idle .aq-status-btn {
+  padding: 4px 7px;
+  opacity: 0.62;
+  border-color: #4e6d88;
+  background: rgba(6, 20, 38, 0.55);
+  color: #9bb4c9;
+  box-shadow:
+    0 0 0 2px #04101c,
+    2px 2px 0 #04101c;
+}
+
+.aq-status-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: #3dff8a;
+  box-shadow: 0 0 0 1px #053318, 0 0 6px #3dff8a;
+  image-rendering: pixelated;
+}
+
+.aq-status.is-on .aq-status-dot {
+  animation: aq-dot-glow 1.6s steps(2, end) infinite;
+}
+
+.aq-status.is-idle .aq-status-dot {
+  background: #6b849c;
+  box-shadow: 0 0 0 1px #243242;
+  animation: none;
+}
+
+@keyframes aq-dot-glow {
+  0%, 100% { box-shadow: 0 0 0 1px #053318, 0 0 4px #3dff8a; }
+  50% { box-shadow: 0 0 0 1px #053318, 0 0 8px #7dffb0; }
+}
+
+.aq-status-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.aq-status-title {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.aq-status-sub {
+  display: block;
+  max-width: 220px;
+  color: #9fd2f0;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.aq-status.is-idle .aq-status-sub {
+  display: none;
+}
+
+.aq-status-list {
+  margin: 4px 0 0;
+  padding: 6px 8px;
+  list-style: none;
+  background: rgba(6, 24, 48, 0.9);
+  border: 2px solid #7fd4ff;
+  color: #cfe8ff;
+  font: 500 10px/1.4 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 2px #04111f,
+    2px 2px 0 #04111f;
+  clip-path: polygon(
+    2px 0, calc(100% - 2px) 0, 100% 2px, 100% calc(100% - 2px),
+    calc(100% - 2px) 100%, 2px 100%, 0 calc(100% - 2px), 0 2px
+  );
+}
+
+.aq-status-item {
+  margin: 0;
+  padding: 2px 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.aq-status-item + .aq-status-item {
+  border-top: 2px solid rgba(127, 212, 255, 0.18);
+}
+
+.aq-status-owner {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 3px;
+  color: #7fd4ff;
+  font-weight: 700;
+}
+
+.aq-status-item-text {
+  vertical-align: top;
 }
