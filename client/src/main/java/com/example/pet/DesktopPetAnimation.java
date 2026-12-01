@@ -15,7 +15,7 @@ import java.util.Random;
 public final class DesktopPetAnimation {
 
     public enum Mode {
-        IDLE, WALK, REACT, SIT, SLEEP, THINK, BUSY, WORRY, HUNGRY, FEED, PAT, PLAY
+        IDLE, WALK, REACT, SIT, SLEEP, THINK, BUSY, WORRY, HUNGRY, FEED, PAT, PLAY, FULL
     }
 
     /** 被拎著的階段。放下回彈期間仍算被拎著，畫面依階段選圖。 */
@@ -275,8 +275,26 @@ public final class DesktopPetAnimation {
         return true;
     }
 
+    /**
+     * 飽足已滿時的拒吃動作。被拖著時忽略。結束後回到 {@link #cursorHold()} 或待機。
+     */
+    public boolean playFull(String phrase) {
+        if (carried || settling) {
+            return false;
+        }
+        notice = false;
+        clearHungryBubble();
+        if (phrase != null && !phrase.isEmpty()) {
+            bubble = phrase;
+            bubbleTicks = BUBBLE_TICKS;
+        }
+        enter(Mode.FULL);
+        updateFrame();
+        return true;
+    }
+
     public boolean isCarePose() {
-        return mode == Mode.FEED || mode == Mode.PAT || mode == Mode.PLAY;
+        return mode == Mode.FEED || mode == Mode.PAT || mode == Mode.PLAY || mode == Mode.FULL;
     }
 
     public void clearCursorHold() {

@@ -148,6 +148,12 @@ public final class DesktopPetSpriteLoader {
             "/pet/milu/play/03.png",
             "/pet/milu/play/04.png"
     };
+    private static final String[] FULL = {
+            "/pet/milu/full/01.png",
+            "/pet/milu/full/02.png",
+            "/pet/milu/full/03.png",
+            "/pet/milu/full/04.png"
+    };
 
     private DesktopPetSpriteLoader() {
     }
@@ -172,13 +178,14 @@ public final class DesktopPetSpriteLoader {
         private final Sprite[] feed;
         private final Sprite[] pat;
         private final Sprite[] play;
+        private final Sprite[] full;
 
         Frames(Sprite[] breath, Sprite blink1, Sprite blink2,
                 Sprite[] walkLeft, Sprite[] walkRight, Sprite[] wave,
                 Sprite[] sit, Sprite[] sleep, Sprite[] drag,
                 Sprite[] grab, Sprite[] struggle, Sprite[] release,
                 Sprite[] think, Sprite[] busy, Sprite[] worry, Sprite[] hungry,
-                Sprite[] feed, Sprite[] pat, Sprite[] play) {
+                Sprite[] feed, Sprite[] pat, Sprite[] play, Sprite[] full) {
             this.breath = breath;
             this.blink1 = blink1;
             this.blink2 = blink2;
@@ -198,6 +205,7 @@ public final class DesktopPetSpriteLoader {
             this.feed = feed;
             this.pat = pat;
             this.play = play;
+            this.full = full;
         }
 
         public BufferedImage breath(int index) {
@@ -276,6 +284,10 @@ public final class DesktopPetSpriteLoader {
             return play.length;
         }
 
+        public int fullCount() {
+            return full.length;
+        }
+
         public BufferedImage grab(int index) {
             return grab[Math.floorMod(index, grab.length)].image;
         }
@@ -336,6 +348,10 @@ public final class DesktopPetSpriteLoader {
             return play[Math.floorMod(index, play.length)].image;
         }
 
+        public BufferedImage full(int index) {
+            return full[Math.floorMod(index, full.length)].image;
+        }
+
         /**
          * 同一個動作模式內可能輪播的影格全集。用來算固定視窗外框，避免循環動畫每格 resize。
          */
@@ -353,6 +369,12 @@ public final class DesktopPetSpriteLoader {
             DesktopPetAnimation.Mode mode = animation.mode();
             if (mode == DesktopPetAnimation.Mode.FEED) {
                 addAll(list, feed);
+                addAll(list, sit);
+                appendIdleFallback(list);
+                return list.toArray(new Sprite[0]);
+            }
+            if (mode == DesktopPetAnimation.Mode.FULL) {
+                addAll(list, full);
                 addAll(list, sit);
                 appendIdleFallback(list);
                 return list.toArray(new Sprite[0]);
@@ -437,6 +459,9 @@ public final class DesktopPetSpriteLoader {
             if (mode == DesktopPetAnimation.Mode.FEED) {
                 return clipOrFallback(feed, sit, animation);
             }
+            if (mode == DesktopPetAnimation.Mode.FULL) {
+                return clipOrFallback(full, sit, animation);
+            }
             if (mode == DesktopPetAnimation.Mode.PAT) {
                 return clipOrFallback(pat, wave, animation);
             }
@@ -495,6 +520,7 @@ public final class DesktopPetSpriteLoader {
             addAll(all, feed);
             addAll(all, pat);
             addAll(all, play);
+            addAll(all, full);
             return all.toArray(new Sprite[0]);
         }
 
@@ -522,7 +548,7 @@ public final class DesktopPetSpriteLoader {
 
         /**
          * 顯示優先序：抓起／掙扎／放下、餵食／摸頭／玩耍、揮手、思考／忙碌／困擾、走路、坐下、趴睡、待機。
-         * 該動作沒有合格影格時，改畫待機呼吸或眨眼；養成動作可先退回 sit／wave／walk；Cursor 狀態可先退回坐下。
+         * 該動作沒有合格影格時，改畫待機呼吸或眨眼；養成動作（含吃太飽拒吃）可先退回 sit／wave／walk；Cursor 狀態可先退回坐下。
          */
         BufferedImage imageFor(DesktopPetAnimation animation) {
             return spriteFor(animation).image;
@@ -637,7 +663,8 @@ public final class DesktopPetSpriteLoader {
                     loadOptional(HUNGRY, true),
                     loadOptional(FEED, true),
                     loadOptional(PAT, true),
-                    loadOptional(PLAY, true));
+                    loadOptional(PLAY, true),
+                    loadOptional(FULL, true));
         } catch (IOException ex) {
             return null;
         }

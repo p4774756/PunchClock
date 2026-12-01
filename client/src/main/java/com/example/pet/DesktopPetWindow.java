@@ -1415,8 +1415,7 @@ public final class DesktopPetWindow extends JFrame {
         if (!result.ok) {
             if (result.bubble != null) {
                 if (result.alreadyFull) {
-                    // 沒有搖頭精靈，用短暫困擾當吃不下的反應，避免走進食或慶祝揮手。
-                    animation.flashWorry(result.bubble);
+                    animation.playFull(result.bubble);
                 } else {
                     animation.celebrate(result.bubble);
                 }
@@ -2038,6 +2037,18 @@ public final class DesktopPetWindow extends JFrame {
         }
         if (mode == DesktopPetAnimation.Mode.HUNGRY) {
             return "餓肚子";
+        }
+        if (mode == DesktopPetAnimation.Mode.FULL) {
+            return "吃太飽";
+        }
+        if (mode == DesktopPetAnimation.Mode.FEED) {
+            return "進食";
+        }
+        if (mode == DesktopPetAnimation.Mode.PAT) {
+            return "摸頭";
+        }
+        if (mode == DesktopPetAnimation.Mode.PLAY) {
+            return "玩耍";
         }
         if (mode == DesktopPetAnimation.Mode.SIT) {
             return "坐下";
