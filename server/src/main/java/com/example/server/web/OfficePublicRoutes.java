@@ -65,10 +65,10 @@ public final class OfficePublicRoutes {
         }
 
         static Map<String, Object> build(long now, DevMachineStore store, DevStatusService devStatusService) {
-            DevStatusService.View view = devStatusService.get(now);
+            DevStatusService.View view = devStatusService.get(now, DevStatusService.OFFICE_TTL_MS);
             DevStatusModels.Document doc = view == null ? null : view.document;
             List<DevMachineStore.Snapshot> machines = store.machineSnapshots();
-            Snapshot github = devStatusService.githubSnapshot(now);
+            Snapshot github = devStatusService.githubSnapshot(now, DevStatusService.OFFICE_TTL_MS);
             String repo = devStatusService.repo();
             if (doc != null) {
                 doc = DevStatusMapper.withHeartbeatQueued(doc, machines, github, repo, now);
@@ -85,8 +85,9 @@ public final class OfficePublicRoutes {
                     DevMachineStore.Snapshot tiger = findSecretaryMachine(machines, now);
                     String machineId = secretaryMachineId(tiger);
                     row.put("active", buildActive(now, store, machineId, tiger, doc, github, repo, devStatusService,
-                            okiDirectIssues(now, store, github)));
-                    row.put("queue", buildTigerQueue(now, store, machineId, tiger, doc, github, repo, devStatusService));
+                            okiAttributedIssues(now, store, github)));
+                    row.put("queue", buildTigerQueue(now, store, machineId, tiger, doc, github, repo, devStatusService,
+                            okiAttributedIssues(now, store, github)));
                     row.put("completedToday", buildCompletedToday(now, store, machines, github, repo));
                     appendTigerSystemMetrics(row, tiger, now);
                 }
@@ -153,6 +154,19 @@ public final class OfficePublicRoutes {
                 }
             }
             return out;
+        }
+
+        /** 秘書列表要排除的特助單：進行中帳本／排隊／現場心跳，加上剛完成寬限。 */
+        static Set<Integer> okiAttributedIssues(long now, DevMachineStore store, Snapshot github) {
+            Set<Integer> out = new LinkedHashSet<>(okiDirectIssues(now, store, github));
+            if (store != null && store.okiDirect() != null) {
+                out.addAll(store.okiDirect().attributedIssues(now));
+            }
+            return out;
+        }
+
+        static boolean isOkiAttributed(int issue, Set<Integer> okiIssues) {
+            return issue > 0 && okiIssues != null && okiIssues.contains(issue);
         }
 
         static boolean isOkiIssueFinished(Snapshot github, int issue) {
@@ -302,7 +316,7 @@ public final class OfficePublicRoutes {
             if ("tiger".equals(charId)) {
                 DevMachineStore.Snapshot tiger = findSecretaryMachine(machines, now);
                 String machineId = secretaryMachineId(tiger);
-                int n = secretaryWorkCount(now, store, machineId, tiger, doc, github, okiDirectIssues(now, store, github));
+                int n = secretaryWorkCount(now, store, machineId, tiger, doc, github, okiAttributedIssues(now, store, github));
                 if (n > 0) {
                     String chain = resolveSecretaryChain(n, now, store, machineId, tiger, github);
                     return secretaryStatusLabel(n, chain);
@@ -365,7 +379,8 @@ public final class OfficePublicRoutes {
             if (out.isEmpty() && tiger != null && isOnline(tiger, now)
                     && (tiger.agentRunning || (tiger.issue != null && tiger.issue > 0))) {
                 int issue = tiger.issue != null ? tiger.issue : 0;
-                if (issue > 0 && seen.add(issue) && !isIssueMerged(github, issue)) {
+                if (issue > 0 && seen.add(issue) && !isOkiAttributed(issue, okiIssues)
+                        && !isIssueMerged(github, issue)) {
                     out.add(activeEntryFromMachine(now, issue, tiger, github, repo, devStatusService, okiIssues));
                 }
             }
@@ -374,21 +389,13 @@ public final class OfficePublicRoutes {
                     if (item == null || item.issue <= 0 || !seen.add(item.issue)) {
                         continue;
                     }
-                    if (isIssueMerged(github, item.issue)) {
+                    if (isOkiAttributed(item.issue, okiIssues) || isIssueMerged(github, item.issue)) {
                         continue;
                     }
                     out.add(activeFromGithubItem(now, item, github, repo, devStatusService, okiIssues));
                 }
             }
-            if (okiIssues != null) {
-                List<Integer> okiList = new ArrayList<>(okiIssues);
-                for (int i = okiList.size() - 1; i >= 0; i--) {
-                    int issue = okiList.get(i);
-                    if (issue > 0 && seen.add(issue) && !isIssueMerged(github, issue)) {
-                        out.add(0, activeOkiDirectItem(now, issue, store, github, repo, devStatusService));
-                    }
-                }
-            }
+            // 特助的單只走 okiDirect，不要再塞進小秘書的 active。
             return Collections.unmodifiableList(out);
         }
 
@@ -406,7 +413,7 @@ public final class OfficePublicRoutes {
                 if (run == null || run.issue <= 0 || !seen.add(run.issue)) {
                     continue;
                 }
-                if (isIssueMerged(github, run.issue)) {
+                if (isOkiAttributed(run.issue, okiIssues) || isIssueMerged(github, run.issue)) {
                     continue;
                 }
                 out.add(activeEntry(now, run, agentRunning, machineVerdict, machineRole, github, repo,
@@ -451,7 +458,8 @@ public final class OfficePublicRoutes {
 
         static List<Map<String, Object>> buildTigerQueue(long now, DevMachineStore store, String machineId,
                                                          DevMachineStore.Snapshot tiger, DevStatusModels.Document doc,
-                                                         Snapshot github, String repo, DevStatusService devStatusService) {
+                                                         Snapshot github, String repo, DevStatusService devStatusService,
+                                                         Set<Integer> okiIssues) {
             List<Map<String, Object>> out = new ArrayList<>();
             Set<Integer> seenIssues = new HashSet<>();
             Set<String> seenTitles = new HashSet<>();
@@ -472,7 +480,8 @@ public final class OfficePublicRoutes {
                     if (item.issue > 0) {
                         // Heartbeat rows were copied into doc by withHeartbeatQueued without chain;
                         // skip them here so the loop below can attach chain / waitingFor.
-                        if (activeIssues.contains(item.issue)
+                        if (isOkiAttributed(item.issue, okiIssues)
+                                || activeIssues.contains(item.issue)
                                 || heartbeatQueuedIssues.contains(item.issue)
                                 || !seenIssues.add(item.issue)) {
                             continue;
@@ -503,7 +512,7 @@ public final class OfficePublicRoutes {
                     out.add(row);
                     continue;
                 }
-                if (activeIssues.contains(q.issue) || !seenIssues.add(q.issue)) {
+                if (isOkiAttributed(q.issue, okiIssues) || activeIssues.contains(q.issue) || !seenIssues.add(q.issue)) {
                     continue;
                 }
                 IssueRow issueRow = resolveIssue(devStatusService, now, github, q.issue);
@@ -739,7 +748,7 @@ public final class OfficePublicRoutes {
             if (doc != null && doc.now != null && doc.now.current != null) {
                 int q = 0;
                 for (DevStatusModels.Item item : doc.now.current) {
-                    if (item != null && item.issue > 0 && (okiIssues == null || !okiIssues.contains(item.issue))
+                    if (item != null && item.issue > 0 && !isOkiAttributed(item.issue, okiIssues)
                             && !isIssueMerged(github, item.issue)) {
                         q++;
                     }

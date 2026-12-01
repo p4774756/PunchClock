@@ -171,3 +171,54 @@ test('秘書面板不列出特助直接做的單，Oki 面板與超時空浮台�
   const baihu = work.pipeline.pads.find((p) => p.id === 'baihu');
   assert.equal(baihu.active, true);
 });
+
+test('秘書進行中只剩 Oki 的單時，狀態不要再顯示工作中', () => {
+  const body = {
+    success: true,
+    characters: {
+      tiger: {
+        status: '工作中',
+        active: [
+          { owner: '特助 Oki', ownerStaff: 'f', issue: 1150, title: 'README 移除施工進度', stage: '審核中', pr: 1151 }
+        ],
+        completedToday: [],
+        queue: [{ owner: '特助 Oki', issue: 1154, title: '整理工作狀態' }]
+      }
+    },
+    okiDirect: {
+      active: true,
+      staff: 'f',
+      note: '#1150 README 移除施工進度',
+      issue: 1150,
+      items: [{ issue: 1150, title: 'README 移除施工進度', owner: '特助 Oki' }],
+      queue: [{ issue: 1154, title: '整理工作狀態' }]
+    }
+  };
+  const work = officeWorkViewFromPublic(body, Date.now());
+  assert.equal(work.tiger.active.length, 0);
+  assert.equal(work.tiger.queue.length, 0);
+  assert.equal(work.tiger.status, '待命中');
+  assert.equal(work.okiActive, true);
+  assert.equal(work.okiItems[0].issue, 1150);
+});
+
+test('秘書還有四象的單時，即使同時有 Oki 的單也保持原本工作狀態', () => {
+  const body = {
+    success: true,
+    characters: {
+      tiger: {
+        status: '白虎結界展開中',
+        active: [
+          { owner: '特助 Oki', issue: 1150, title: 'Oki 的單' },
+          { chain: '白虎', owner: '白虎', issue: 1100, title: '四象的單' }
+        ],
+        completedToday: [],
+        queue: []
+      }
+    },
+    okiDirect: { active: true, issue: 1150, items: [{ issue: 1150, owner: '特助 Oki' }] }
+  };
+  const work = officeWorkViewFromPublic(body, Date.now());
+  assert.equal(work.tiger.active.map((i) => i.issue).join(','), '1100');
+  assert.equal(work.tiger.status, '白虎結界展開中');
+});

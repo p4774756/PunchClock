@@ -153,4 +153,41 @@ public class DevStatusServiceTest {
             assertEquals(1, view.document.now.queue.size());
         }
     }
+
+    @Test
+    public void invalidateForcesRefetchBeforeTtl() {
+        AtomicInteger calls = new AtomicInteger();
+        DevStatusService service = new DevStatusService(repo -> {
+            calls.incrementAndGet();
+            return sample();
+        }, "p4774756/PunchClock");
+
+        assertEquals(1_000L, service.get(1_000L).fetchedAt);
+        assertEquals(1, calls.get());
+        service.invalidate();
+        DevStatusService.View again = service.get(1_001L);
+        assertEquals(1_001L, again.fetchedAt);
+        assertEquals(2, calls.get());
+        assertFalse(again.stale);
+    }
+
+    @Test
+    public void officeTtlRefetchesEarlierThanPublicTtl() {
+        AtomicInteger calls = new AtomicInteger();
+        DevStatusService service = new DevStatusService(repo -> {
+            calls.incrementAndGet();
+            return sample();
+        }, "p4774756/PunchClock");
+
+        service.get(1_000L, DevStatusService.OFFICE_TTL_MS);
+        assertEquals(1, calls.get());
+        service.get(1_000L + DevStatusService.OFFICE_TTL_MS - 1, DevStatusService.OFFICE_TTL_MS);
+        assertEquals(1, calls.get());
+        service.get(1_000L + DevStatusService.OFFICE_TTL_MS, DevStatusService.OFFICE_TTL_MS);
+        assertEquals(2, calls.get());
+        // 公開 10 分鐘 TTL 在辦公室 2 分鐘刷新後仍可用較新快照，不必再打一次
+        service.get(1_000L + DevStatusService.OFFICE_TTL_MS + 1);
+        assertEquals(2, calls.get());
+    }
+
 }

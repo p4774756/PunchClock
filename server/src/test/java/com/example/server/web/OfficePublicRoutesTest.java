@@ -1066,10 +1066,10 @@ public class OfficePublicRoutesTest {
         assertTrue(afterStop.has("items"));
         assertEquals(1, afterStop.getAsJsonArray("items").size());
         JsonObject tigerAfter = fetchPublic().getAsJsonObject("characters").getAsJsonObject("tiger");
-        assertEquals(1, tigerAfter.getAsJsonArray("active").size());
-        JsonObject item = tigerAfter.getAsJsonArray("active").get(0).getAsJsonObject();
-        assertEquals(934, item.get("issue").getAsInt());
-        assertEquals("特助 Oki", item.get("owner").getAsString());
+        // 特助的單只出現在 okiDirect，不再塞進小秘書 active。
+        assertEquals(0, tigerAfter.getAsJsonArray("active").size());
+        assertFalse("工作中".equals(tigerAfter.get("status").getAsString()));
+        assertFalse(tigerAfter.get("status").getAsString().contains("結界展開中"));
     }
 
     @Test
@@ -1108,13 +1108,58 @@ public class OfficePublicRoutesTest {
 
         JsonObject body = fetchPublic();
         JsonObject tiger = body.getAsJsonObject("characters").getAsJsonObject("tiger");
-        assertEquals(1, tiger.getAsJsonArray("active").size());
-        JsonObject item = tiger.getAsJsonArray("active").get(0).getAsJsonObject();
-        assertEquals(984, item.get("issue").getAsInt());
-        assertEquals("特助 Oki", item.get("owner").getAsString());
-        assertEquals("f", item.get("ownerStaff").getAsString());
+        assertEquals(0, tiger.getAsJsonArray("active").size());
+        assertFalse("工作中".equals(tiger.get("status").getAsString()));
         JsonObject oki = body.getAsJsonObject("okiDirect");
         assertTrue(oki.get("active").getAsBoolean());
         assertEquals(984, oki.get("issue").getAsInt());
+        assertEquals(1, oki.getAsJsonArray("items").size());
+        assertEquals(984, oki.getAsJsonArray("items").get(0).getAsJsonObject().get("issue").getAsInt());
+    }
+
+    @Test
+    public void githubCurrentOkiIssueDoesNotMakeSecretaryWorking() throws Exception {
+        List<DevStatusModels.IssueRow> issues = new ArrayList<>();
+        issues.add(new DevStatusModels.IssueRow(1150, "README 移除施工進度",
+                true, 1L, 2L, null, Collections.emptyList(), null));
+        issues.add(new DevStatusModels.IssueRow(1100, "四象還在做的單",
+                true, 1L, 2L, null, Collections.emptyList(), null));
+        DevStatusModels.Snapshot snap = new DevStatusModels.Snapshot(issues, Collections.emptyList(),
+                new HashSet<>(List.of(1150, 1100)));
+        status = new DevStatusService(repo -> snap);
+        startApp();
+        store.okiDirect().beat("#1150 README 移除施工進度");
+
+        JsonObject tiger = fetchPublic().getAsJsonObject("characters").getAsJsonObject("tiger");
+        JsonArray active = tiger.getAsJsonArray("active");
+        assertEquals(1, active.size());
+        assertEquals(1100, active.get(0).getAsJsonObject().get("issue").getAsInt());
+        assertFalse("特助 Oki".equals(active.get(0).getAsJsonObject().has("owner")
+                ? active.get(0).getAsJsonObject().get("owner").getAsString() : ""));
+        assertEquals("工作中", tiger.get("status").getAsString());
+
+        store.okiDirect().stopIssue(1150);
+        // 剛停的 #1150 仍在寬限內，不可回流成小秘書工作；#1100 仍在。
+        JsonObject after = fetchPublic().getAsJsonObject("characters").getAsJsonObject("tiger");
+        assertEquals(1, after.getAsJsonArray("active").size());
+        assertEquals(1100, after.getAsJsonArray("active").get(0).getAsJsonObject().get("issue").getAsInt());
+        assertEquals("工作中", after.get("status").getAsString());
+    }
+
+    @Test
+    public void recentlyFinishedOkiIssueIsExcludedEvenWithoutLedger() throws Exception {
+        List<DevStatusModels.IssueRow> issues = new ArrayList<>();
+        issues.add(new DevStatusModels.IssueRow(1150, "README 移除施工進度",
+                true, 1L, 2L, null, Collections.emptyList(), null));
+        DevStatusModels.Snapshot snap = new DevStatusModels.Snapshot(issues, Collections.emptyList(),
+                new HashSet<>(List.of(1150)));
+        status = new DevStatusService(repo -> snap);
+        startApp();
+        store.okiDirect().stopIssue(1150);
+
+        JsonObject tiger = fetchPublic().getAsJsonObject("characters").getAsJsonObject("tiger");
+        assertEquals(0, tiger.getAsJsonArray("active").size());
+        assertFalse("工作中".equals(tiger.get("status").getAsString()));
+        assertFalse(tiger.get("status").getAsString().contains("結界展開中"));
     }
 }

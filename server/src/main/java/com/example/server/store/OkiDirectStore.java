@@ -12,8 +12,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.IntPredicate;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -28,7 +30,8 @@ import com.google.gson.reflect.TypeToken;
  * Oki 親自在小秘書上開發的訊號（OKI-225）。
  * 與四聖獸開發鏈的 /api/dev-machines/heartbeat 分開。
  * 現場心跳 10 分鐘沒更新就視為「這段指令結束」；尚未合併的單會留在帳本裡，
- * 可同時多筆，stop 不會清掉，給一樓與超時空同一個進行中來源。
+ * 可同時多筆。全域 stop 若還有其他活著的槽，只結束當前這張的現場心跳並切到其他槽；
+ * stopIssue 才會拿掉指定槽，並記入剛完成寬限，避免過期的 GitHub 快取把該單倒回小秘書。
  */
 public final class OkiDirectStore {
 
@@ -52,6 +55,8 @@ public final class OkiDirectStore {
     public static final long QUEUE_TTL_MS = 72L * 60L * 60L * 1000L;
     /** 帳本裡的單超過這段時間沒心跳，且也還沒被 GitHub 標為完成時，視為過期。 */
     public static final long LEDGER_STALE_MS = 72L * 60L * 60L * 1000L;
+    /** 剛完成／剛停槽的單，在這段時間內仍視為特助歸屬（需長過 GitHub 快取 TTL）。 */
+    public static final long FINISHED_GRACE_MS = 15L * 60L * 1000L;
 
     private static final ZoneId TAIPEI = ZoneId.of("Asia/Taipei");
 
@@ -64,6 +69,7 @@ public final class OkiDirectStore {
     private long lastSinceMs;
     private final LinkedHashMap<Integer, LedgerItem> ledger = new LinkedHashMap<>();
     private final LinkedHashMap<Integer, QueueItem> queue = new LinkedHashMap<>();
+    private final LinkedHashMap<Integer, Long> recentlyFinished = new LinkedHashMap<>();
 
     public static final class LedgerItem {
         public final int issue;
@@ -271,15 +277,136 @@ public final class OkiDirectStore {
         return lower.contains("token=") || lower.contains("token:");
     }
 
-    /** 明確結束（腳本 stop）：立刻結束現場心跳，但帳本裡未完成的單仍保留。 */
+    /** 明確結束（腳本 stop）：立刻結束現場心跳，但帳本裡未完成的單仍保留。
+     * 若還有其他槽在心跳視窗內，改切到該槽，不要把別的任務一起關掉。 */
     public synchronized void stop() {
+        long now = clock.now();
+        int current = issueFromNote(note);
+        if (retargetLiveSession(now, current)) {
+            return;
+        }
         lastBeatMs = 0;
         sinceMs = 0;
         note = "";
     }
 
+    /**
+     * 結束指定單號的槽：從帳本拿掉、記入剛完成寬限，並把現場心跳切到其他還活著的槽。
+     * 單號無效時回傳 false；單號有效即使原本不在帳本也會記入寬限（防止過期快取回流）。
+     */
+    public synchronized boolean stopIssue(int issue) {
+        if (issue < 1) {
+            return false;
+        }
+        long now = clock.now();
+        ledger.remove(issue);
+        queue.remove(issue);
+        rememberFinished(issue, now);
+        int current = issueFromNote(note);
+        if (current == issue || current == 0) {
+            if (!retargetLiveSession(now, issue)) {
+                lastBeatMs = 0;
+                sinceMs = 0;
+                note = "";
+            }
+        }
+        saveQuietly();
+        return true;
+    }
+
     public synchronized boolean isActive(long now) {
         return lastBeatMs > 0 && now >= lastBeatMs && now - lastBeatMs <= ACTIVE_WINDOW_MS;
+    }
+
+    /** 還在心跳視窗內的槽（帳本 lastBeat 或現場心跳單號）。 */
+    public synchronized Set<Integer> liveIssueSlots(long now) {
+        Set<Integer> out = new LinkedHashSet<>();
+        for (LedgerItem item : ledger.values()) {
+            if (item != null && item.issue > 0 && isFreshBeat(item.lastBeatMs, now)) {
+                out.add(item.issue);
+            }
+        }
+        if (isActive(now)) {
+            int cur = issueFromNote(note);
+            if (cur > 0) {
+                out.add(cur);
+            }
+        }
+        return out;
+    }
+
+    /** 特助歸屬的單號：帳本、排隊、現場備註，以及剛完成寬限內的單。 */
+    public synchronized Set<Integer> attributedIssues(long now) {
+        dropStale(now);
+        pruneRecentlyFinished(now);
+        Set<Integer> out = new LinkedHashSet<>();
+        for (LedgerItem item : ledger.values()) {
+            if (item != null && item.issue > 0) {
+                out.add(item.issue);
+            }
+        }
+        for (QueueItem item : queue.values()) {
+            if (item != null && item.issue > 0) {
+                out.add(item.issue);
+            }
+        }
+        int cur = issueFromNote(note);
+        if (cur > 0) {
+            out.add(cur);
+        }
+        out.addAll(recentlyFinished.keySet());
+        return out;
+    }
+
+    public synchronized Set<Integer> recentlyFinishedIssues(long now) {
+        pruneRecentlyFinished(now);
+        return new LinkedHashSet<>(recentlyFinished.keySet());
+    }
+
+    private boolean retargetLiveSession(long now, int exceptIssue) {
+        LedgerItem live = null;
+        for (LedgerItem item : ledger.values()) {
+            if (item == null || item.issue <= 0 || item.issue == exceptIssue) {
+                continue;
+            }
+            if (isFreshBeat(item.lastBeatMs, now)) {
+                live = item;
+            }
+        }
+        if (live == null) {
+            return false;
+        }
+        lastBeatMs = live.lastBeatMs;
+        sinceMs = live.sinceMs > 0 ? live.sinceMs : live.lastBeatMs;
+        note = live.note;
+        lastNote = live.note;
+        lastSinceMs = sinceMs;
+        return true;
+    }
+
+    private static boolean isFreshBeat(long beatMs, long now) {
+        return beatMs > 0 && now >= beatMs && now - beatMs <= ACTIVE_WINDOW_MS;
+    }
+
+    private void rememberFinished(int issue, long now) {
+        if (issue <= 0) {
+            return;
+        }
+        recentlyFinished.remove(issue);
+        recentlyFinished.put(issue, now);
+        pruneRecentlyFinished(now);
+    }
+
+    private void pruneRecentlyFinished(long now) {
+        Iterator<Map.Entry<Integer, Long>> it = recentlyFinished.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<Integer, Long> entry = it.next();
+            Long at = entry.getValue();
+            if (entry.getKey() == null || entry.getKey() <= 0 || at == null
+                    || now < at || now - at > FINISHED_GRACE_MS) {
+                it.remove();
+            }
+        }
     }
 
     /** 還有現場心跳，或帳本裡仍有未完成的單。 */
@@ -319,6 +446,7 @@ public final class OkiDirectStore {
         while (it.hasNext()) {
             Map.Entry<Integer, LedgerItem> entry = it.next();
             if (entry.getKey() != null && finished.test(entry.getKey())) {
+                rememberFinished(entry.getKey(), clock.now());
                 it.remove();
                 changed = true;
             }
@@ -417,6 +545,16 @@ public final class OkiDirectStore {
                     queue.put(row.issue, new QueueItem(row.issue, n, row.sinceMs, row.lastBeatMs));
                 }
             }
+            if (saved.finished != null) {
+                long now = clock.now();
+                for (SavedFinished row : saved.finished) {
+                    if (row == null || row.issue <= 0 || row.atMs <= 0) {
+                        continue;
+                    }
+                    recentlyFinished.put(row.issue, row.atMs);
+                }
+                pruneRecentlyFinished(now);
+            }
         } catch (Exception e) {
             LOG.log(Level.WARNING, "無法讀取特助進行中帳本：" + file, e);
         }
@@ -450,6 +588,16 @@ public final class OkiDirectStore {
                 row.lastBeatMs = item.lastBeatMs;
                 saved.queue.add(row);
             }
+            saved.finished = new ArrayList<>();
+            for (Map.Entry<Integer, Long> entry : recentlyFinished.entrySet()) {
+                if (entry.getKey() == null || entry.getKey() <= 0 || entry.getValue() == null) {
+                    continue;
+                }
+                SavedFinished row = new SavedFinished();
+                row.issue = entry.getKey();
+                row.atMs = entry.getValue();
+                saved.finished.add(row);
+            }
             Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
             Files.writeString(tmp, GSON.toJson(saved), StandardCharsets.UTF_8);
             try {
@@ -465,6 +613,7 @@ public final class OkiDirectStore {
     private static final class Saved {
         List<SavedItem> items;
         List<SavedItem> queue;
+        List<SavedFinished> finished;
     }
 
     private static final class SavedItem {
@@ -472,5 +621,10 @@ public final class OkiDirectStore {
         String note;
         long sinceMs;
         long lastBeatMs;
+    }
+
+    private static final class SavedFinished {
+        int issue;
+        long atMs;
     }
 }

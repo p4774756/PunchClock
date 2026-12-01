@@ -124,7 +124,8 @@ public final class DevMachineRoutes {
 
     /**
      * Oki 親自開發訊號（OKI-225）：沿用同一個 DEV_STATUS_TOKEN Bearer，不新增任何認證方式。
-     * body：{"active": true, "note": "可省略"}；active=false 立即結束。10 分鐘沒心跳自動失效。
+     * body：{"active": true, "note": "可省略"}；active=false 立即結束現場心跳。
+     * active=false 且帶 issue 或 note 裡的 #N 時，只停該槽。10 分鐘沒心跳自動失效。
      */
     private void okiDirect(Context ctx) {
         if (!tokenAuth.isConfigured()) {
@@ -185,8 +186,24 @@ public final class DevMachineRoutes {
             return;
         }
         if (Boolean.FALSE.equals(activeRaw)) {
-            direct.stop();
-            ctx.json(Map.of("success", true, "active", false));
+            int issue = okiDirectIssueFromBody(body);
+            if (issue > 0) {
+                direct.stopIssue(issue);
+            } else {
+                direct.stop();
+            }
+            if (devStatusService != null) {
+                devStatusService.invalidate();
+            }
+            long now = store.currentTimeMillis();
+            boolean still = direct.isActive(now) || direct.hasOpenWork();
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("success", true);
+            out.put("active", still);
+            if (issue > 0) {
+                out.put("issue", issue);
+            }
+            ctx.json(out);
             return;
         }
         Object noteRaw = body.get("note");
@@ -251,6 +268,33 @@ public final class DevMachineRoutes {
             return;
         }
         ctx.json(Map.of("success", true, "op", "queue-remove"));
+    }
+
+    static int okiDirectIssueFromBody(Map<String, Object> body) {
+        if (body == null) {
+            return 0;
+        }
+        Object issueRaw = body.get("issue");
+        if (issueRaw instanceof Number) {
+            int n = ((Number) issueRaw).intValue();
+            if (n > 0) {
+                return n;
+            }
+        } else if (issueRaw instanceof String) {
+            try {
+                int n = Integer.parseInt(((String) issueRaw).trim());
+                if (n > 0) {
+                    return n;
+                }
+            } catch (NumberFormatException ignored) {
+                // fall through to note
+            }
+        }
+        Object noteRaw = body.get("note");
+        if (noteRaw instanceof String) {
+            return OkiDirectStore.issueFromNote((String) noteRaw);
+        }
+        return 0;
     }
 
     private void list(Context ctx) {

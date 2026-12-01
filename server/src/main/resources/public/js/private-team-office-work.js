@@ -3,7 +3,7 @@
  * 不只看現場心跳：已標特助負責人或帳本裡尚未完成的單都算進行中，可同時多筆。
  * 休息時的 lastNote 只是上一筆紀錄，不可再開成進行中。
  */
-import { OKI_OWNER_LABEL, tigerFromPublic } from './private-team-office.js';
+import { OKI_OWNER_LABEL, isWorkingStatus, tigerFromPublic } from './private-team-office.js';
 import { okiDirectFromPublic } from './private-team-oki-staff.js';
 import { pipelineViewFromOffice } from './private-team-pipeline-status.js';
 
@@ -92,10 +92,17 @@ export function officeWorkViewFromPublic(body, nowMs) {
     items: okiItems
   };
   // 秘書面板只看四象鏈上的單；特助的單走 okiView／超時空 Oki 浮台。
+  const secretaryActive = items.filter((row) => !isSecretaryOkiWork(row, okiIssues));
+  const secretaryQueue = secretaryQueueWithoutOki(tiger.queue, okiIssues);
+  let secretaryStatus = tiger.status;
+  if (secretaryActive.length === 0 && isWorkingStatus(secretaryStatus)) {
+    secretaryStatus = '待命中';
+  }
   const tigerView = {
     ...tiger,
-    active: items.filter((row) => !isSecretaryOkiWork(row, okiIssues)),
-    queue: secretaryQueueWithoutOki(tiger.queue, okiIssues)
+    status: secretaryStatus,
+    active: secretaryActive,
+    queue: secretaryQueue
   };
   return {
     tiger: tigerView,
