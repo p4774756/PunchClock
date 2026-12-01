@@ -1096,7 +1096,7 @@ public final class DesktopPetWindow extends JFrame {
         menuPointerLeftAt = -1L;
         menuArmedEventWhen = e != null ? e.getWhen() : -1L;
         menuArmedAtMs = System.currentTimeMillis();
-        petMenuWindow = new JWindow(this);
+        petMenuWindow = DesktopPetWindowChrome.newMenuWindow(this);
         // 選單可成為 key window，才能收到 Esc，點桌面也才會觸發 focus-lost。
         // 寵物本體維持 POPUP，避免把主視窗拉到前景。
         petMenuWindow.setFocusableWindowState(true);
