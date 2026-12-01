@@ -698,15 +698,19 @@ export function quoteTitleDuplicatesText(title, text) {
   return t.length > 0 && q.indexOf(t) !== -1;
 }
 
-function quoteArticleHtml(q, featured) {
+function quoteArticleHtml(q, opts) {
+  const featured = typeof opts === 'object' && opts ? !!opts.featured : !!opts;
+  const label = typeof opts === 'object' && opts && 'label' in opts
+    ? opts.label
+    : (featured ? '今日一句' : '');
   const hideTitle = featured || quoteTitleDuplicatesText(q.title, q.text);
   return (
     '<article class="pt-2f-neijing-quote' + (featured ? ' is-daily' : '') + '" data-quote-id="' +
     esc(q.id) + '"' + (featured ? ' data-pt-2f-daily-quote' : '') + '>' +
-    (featured ? '<p class="pt-2f-neijing-daily-label">今日一句</p>' : '') +
+    (label ? '<p class="pt-2f-neijing-daily-label">' + esc(label) + '</p>' : '') +
     (hideTitle ? '' : '<h3 class="pt-2f-neijing-quote-title">' + esc(q.title) + '</h3>') +
     '<p class="pt-2f-neijing-quote-text"' +
-    (featured ? ' aria-label="' + esc(q.text) + '"' : '') + '>' +
+    (label ? ' aria-label="' + esc(q.text) + '"' : '') + '>' +
     rubyHtml(q.parts) + '</p>' +
     '<p class="pt-2f-neijing-source">' + esc(q.source) + '</p>' +
     '<p class="pt-2f-neijing-plain"><b>白話</b>' + esc(q.plain) + '</p>' +
@@ -714,20 +718,38 @@ function quoteArticleHtml(q, featured) {
   );
 }
 
-export function quoteListHtml(date) {
-  const today = dailyQuoteAt(date);
-  const rest = NEIJING_QUOTES.filter((q) => !today || q.id !== today.id);
-  const items = rest.map((q) => quoteArticleHtml(q, false)).join('');
+export function quoteListHtml(date, index) {
+  const list = NEIJING_QUOTES;
+  const n = list.length;
+  const dailyIdx = dailyQuoteIndex(date, list);
+  const idx = Number.isInteger(index) && n ? ((index % n) + n) % n : dailyIdx;
+  const q = n ? list[idx] : null;
+  const featured = !!q && idx === dailyIdx;
+  const label = featured ? '今日一句' : '內經一句';
+  const pos = n ? (idx + 1) + ' / ' + n : '0 / 0';
   return (
     '<div class="pt-2f-neijing-shelf-head">' +
     '<div class="pt-2f-neijing-shelf-title">黃帝內經・竹簡</div>' +
     '<button type="button" class="pt-2f-card-close" data-pt-2f-shelf-close aria-label="關閉竹簡">×</button></div>' +
     '<div class="pt-2f-neijing-shelf-body">' +
     '<p class="pt-2f-neijing-note">' + esc(NEIJING_SOURCE_NOTE) + '</p>' +
-    (today ? '<div class="pt-2f-neijing-daily">' + quoteArticleHtml(today, true) + '</div>' : '') +
-    '<h3 class="pt-2f-neijing-list-heading">竹簡全文</h3>' +
-    '<div class="pt-2f-neijing-quote-list">' + items + '</div></div>'
+    (q ? '<div class="pt-2f-neijing-daily">' + quoteArticleHtml(q, { featured: featured, label: label }) + '</div>' : '') +
+    '</div>' +
+    '<div class="pt-2f-neijing-quote-actions">' +
+    '<p class="pt-2f-neijing-quote-pos" aria-live="polite">' + esc(pos) + '</p>' +
+    '<button type="button" class="pt-2f-neijing-next" data-pt-2f-quote-next>換一句</button>' +
+    '</div>'
   );
+}
+
+/** 下一句索引，依序前進並繞回開頭；句子多於一句時不會停在同一句。 */
+export function nextQuoteIndex(currentIndex, date, quotes) {
+  const list = quotes || NEIJING_QUOTES;
+  const n = list.length;
+  if (n <= 1) return 0;
+  const fallback = dailyQuoteIndex(date, list);
+  const cur = Number.isInteger(currentIndex) ? ((currentIndex % n) + n) % n : fallback;
+  return (cur + 1) % n;
 }
 
 /** 子午流注納子法：十二經納支。這是後世針灸時辰對應，不是內經原文。 */

@@ -3622,7 +3622,7 @@ a.pt-tv-inwall-btn:active {
   border-bottom: 0;
 }
 .pt-2f-neijing-daily {
-  margin: 0.15rem 0 0.85rem;
+  margin: 0.15rem 0 0;
   padding: 0.7rem 0.75rem 0.55rem;
   border: 2px solid #c9a64a;
   border-radius: 8px;
@@ -3639,6 +3639,49 @@ a.pt-tv-inwall-btn:active {
   font-size: 0.78rem;
   font-weight: 800;
   letter-spacing: 0.14em;
+}
+.pt-2f-neijing-quote-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex: 0 0 auto;
+  padding: 0.65rem 0.95rem 0.85rem;
+  background: rgba(255, 248, 230, 0.97);
+  box-shadow: 0 -1px 0 rgba(22, 58, 112, 0.16);
+}
+.pt-2f-neijing-quote-pos {
+  margin: 0;
+  color: #7a6a52;
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+.pt-2f-neijing-next {
+  flex: none;
+  appearance: none;
+  margin: 0;
+  padding: 0.38rem 0.95rem;
+  border: 2px solid #8a6a28;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #f8e7b0, #e4c56a);
+  color: #5a3e14;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 248, 220, 0.9), 0 1px 0 rgba(90, 62, 20, 0.2);
+}
+.pt-2f-neijing-next:hover {
+  background: linear-gradient(180deg, #ffe9a8, #d4b24a);
+}
+.pt-2f-neijing-next:focus-visible {
+  outline: 2px solid #f8dc6e;
+  outline-offset: 2px;
+}
+.pt-2f-neijing-next:active {
+  transform: translateY(1px);
 }
 .pt-2f-neijing-list-heading {
   margin: 0 0 0.5rem;
