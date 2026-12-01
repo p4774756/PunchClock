@@ -18,7 +18,11 @@ test('裝置頁頂欄為裝置管理、裝置、施工進度與右上角關閉�
   assert.doesNotMatch(html, /data-tab="devices">任務<\/button>/);
   assert.doesNotMatch(html, /<h2 id="consoleSheetTitle">任務<\/h2>/);
   assert.match(html, /data-tab="devices"/);
-  assert.match(html, /data-open-roadmap/);
+  assert.match(html, /data-tab="roadmap">施工進度<\/button>/);
+  assert.doesNotMatch(html, /data-open-roadmap/);
+  assert.doesNotMatch(html, /id="roadmapBoard"[^>]*role="dialog"/);
+  assert.doesNotMatch(html, /<section[^>]*id="roadmapBoard"/);
+  assert.match(html, /id="panel-roadmap"/);
   assert.doesNotMatch(html, /href="\/">水族箱<\/a>/);
   assert.match(
     html,

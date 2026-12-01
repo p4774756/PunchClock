@@ -32,6 +32,12 @@ test('hash 仍會還原任務分頁', () => {
   assert.equal(resolveInitialDashTab('devices', '#'), 'devices');
 });
 
+test('hash 可還原施工進度分頁', () => {
+  assert.equal(resolveInitialDashTab('', '#roadmap'), 'roadmap');
+  assert.equal(resolveInitialDashTab('', '#panel-roadmap'), 'roadmap');
+  assert.equal(resolveInitialDashTab('devices', '#roadmap'), 'roadmap');
+});
+
 test('未知分頁沒有可用值時預設開任務', () => {
   assert.equal(resolveInitialDashTab('nope', ''), 'devices');
   assert.equal(resolveInitialDashTab('', '#nope'), 'devices');

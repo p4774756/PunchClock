@@ -48,12 +48,9 @@ public class PublicOfficeAuthTest {
         RoadmapService fakeRoadmap = new RoadmapService(repo -> {
             roadmapFetches.incrementAndGet();
             return new com.example.server.store.RoadmapModels.Document(
-                    4,
-                    java.util.Collections.singletonList(new com.example.server.store.RoadmapModels.Phase(
-                            4, "測試期", false,
-                            java.util.Collections.singletonList(new com.example.server.store.RoadmapModels.Item("子項", false, 1, null)),
-                            0, 1, null)),
-                    null);
+                    java.util.Collections.singletonList(new com.example.server.store.RoadmapModels.Issue(
+                            1, "子項", "open", "2026-12-01T00:00:00Z",
+                            "https://github.com/p4774756/PunchClock/issues/1")));
         }, "p4774756/PunchClock");
         server = AdminTestServer.builder()
                 .clientRelease(ClientRelease.NONE)
@@ -214,6 +211,8 @@ public class PublicOfficeAuthTest {
             assertTrue(body.contains("panel-devices"));
             assertTrue(body.contains("<strong>裝置管理</strong>"));
             assertTrue(body.contains("data-tab=\"devices\">裝置</button>"));
+            assertTrue(body.contains("data-tab=\"roadmap\">施工進度</button>"));
+            assertTrue(body.contains("id=\"panel-roadmap\""));
             assertTrue(body.contains("<h2 id=\"consoleSheetTitle\">裝置</h2>"));
             assertTrue(body.contains("data-label=\"裝置\""));
             assertFalse(body.contains("data-tab=\"devices\">任務</button>"));

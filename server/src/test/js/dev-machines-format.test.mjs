@@ -157,6 +157,8 @@ test('roadmap 不再顯示開發機狀態鈕', () => {
   assert.equal(src.textContent, '資料來源：GitHub Milestones');
   assert.equal(src.getAttribute('aria-disabled'), 'true');
   assert.ok(src.className.includes('dev-guest-ref'));
+  F.applyGithubSourceLabel(doc, src, 'https://github.com/p4774756/PunchClock/issues', true);
+  assert.equal(src.textContent, '資料來源：GitHub Issues');
 });
 
 test('open=roadmap 參數解析與深連結', () => {

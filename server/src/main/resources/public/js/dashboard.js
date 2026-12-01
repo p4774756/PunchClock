@@ -984,7 +984,8 @@
       }
     }
 
-    const CONSOLE_ZONES = ['devices'];
+    const CONSOLE_ZONES = ['devices', 'roadmap'];
+    const PUBLIC_CONSOLE_ZONES = ['roadmap'];
     const isAuthenticated = document.body.classList.contains('is-authenticated')
       || window.PUNCHCLOCK_AUTHENTICATED === true;
     let suppressConsoleHashWrite = false;
@@ -1004,31 +1005,40 @@
       return panel ? (panel.getAttribute('data-label') || tabId) : tabId;
     }
 
-    function setActiveConsoleChrome(next, opts) {
-      const roadmapOpen = !!(opts && opts.roadmapOpen);
+    function setActiveConsoleChrome(next) {
       currentConsoleTab = next || 'devices';
       document.querySelectorAll('.console-tab[data-tab]').forEach(btn => {
-        const active = !roadmapOpen && btn.getAttribute('data-tab') === next;
+        const active = btn.getAttribute('data-tab') === next;
         btn.classList.toggle('is-active', active);
         btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-      });
-      document.querySelectorAll('.console-tab[data-open-roadmap]').forEach(btn => {
-        btn.classList.toggle('is-active', roadmapOpen);
-        btn.setAttribute('aria-pressed', roadmapOpen ? 'true' : 'false');
       });
       document.body.classList.toggle('console-sheet-open', !!next);
     }
 
+    function isPublicConsoleTab(tabId) {
+      return PUBLIC_CONSOLE_ZONES.indexOf(tabId) >= 0;
+    }
+
     window.PunchclockConsoleChrome = {
-      setRoadmapOpen: (open) => setActiveConsoleChrome(currentConsoleTab || 'devices', { roadmapOpen: !!open })
+      switchTab: (tabId) => switchDashTab(tabId),
+      currentTab: () => currentConsoleTab,
+      setRoadmapOpen: (open) => switchDashTab(open ? 'roadmap' : 'devices')
     };
 
     function writeConsoleUrlForTab(tabId) {
-      if (!isAuthenticated || suppressConsoleHashWrite || !onConsolePage()) return;
+      if (suppressConsoleHashWrite || !onConsolePage()) return;
+      if (!isAuthenticated && !isPublicConsoleTab(tabId)) return;
       try {
         const path = window.location.pathname || '/console';
         const hash = tabId ? '#' + tabId : '';
-        const search = window.location.search || '';
+        let search = window.location.search || '';
+        try {
+          const raw = search.startsWith('?') ? search.slice(1) : search;
+          const params = new URLSearchParams(raw);
+          params.delete('open');
+          const nextSearch = params.toString();
+          search = nextSearch ? '?' + nextSearch : '';
+        } catch (e) {}
         const next = path + search + hash;
         if (window.location.pathname + window.location.search + window.location.hash !== next) {
           window.history.replaceState(null, '', next);
@@ -1061,7 +1071,7 @@
       const panels = document.querySelectorAll('.dash-panel');
       if (!panels.length) return;
       const next = CONSOLE_ZONES.indexOf(tabId) >= 0 ? tabId : '';
-      if (!isAuthenticated && next) {
+      if (!isAuthenticated && next && !isPublicConsoleTab(next)) {
         showGuestLoginGate(next);
         return;
       }
@@ -1089,11 +1099,13 @@
           window.sessionStorage.setItem('punchclock.dashTab', next);
         }
       } catch (e) {}
-      const roadmapApi = window.PunchclockConsoleRoadmap;
-      const roadmapOpen = !!(roadmapApi && typeof roadmapApi.isOpen === 'function' && roadmapApi.isOpen());
-      setActiveConsoleChrome(next, { roadmapOpen: roadmapOpen });
-      if (isAuthenticated && next) {
+      setActiveConsoleChrome(next);
+      if (next && (isAuthenticated || isPublicConsoleTab(next))) {
         writeConsoleUrlForTab(next);
+      }
+      if (next === 'roadmap' && window.PunchclockConsoleRoadmap
+          && typeof window.PunchclockConsoleRoadmap.refresh === 'function') {
+        window.PunchclockConsoleRoadmap.refresh();
       }
     }
 
@@ -1135,16 +1147,27 @@
       }
     }
 
+    function initialGuestDashTab() {
+      const api = window.PunchclockDashTab;
+      const hash = readDashTabHash();
+      if (api && typeof api.resolveInitialDashTab === 'function') {
+        const fromHash = api.resolveInitialDashTab(null, hash);
+        if (isPublicConsoleTab(fromHash)) return fromHash;
+      }
+      try {
+        const search = (window.location && window.location.search) || '';
+        if (/(?:^|[?&])open=roadmap(?:&|$)/.test(search)) return 'roadmap';
+      } catch (e) {}
+      return 'devices';
+    }
+
     function bindDashTabs() {
       document.querySelectorAll('[data-tab]').forEach(el => {
         el.addEventListener('click', () => {
-          if (window.PunchclockConsoleRoadmap && typeof window.PunchclockConsoleRoadmap.close === 'function') {
-            window.PunchclockConsoleRoadmap.close();
-          }
           switchDashTab(el.getAttribute('data-tab'));
         });
       });
-      const initial = isAuthenticated ? initialAuthenticatedDashTab() : 'devices';
+      const initial = isAuthenticated ? initialAuthenticatedDashTab() : initialGuestDashTab();
       if (isAuthenticated) forgetRemovedDashHash();
       switchDashTab(initial);
     }

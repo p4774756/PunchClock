@@ -517,6 +517,8 @@ export function applyGithubSourceLabel(doc, el, href, canLink) {
   let label;
   if (/\/milestones\/?$/.test(url)) {
     label = '資料來源：GitHub Milestones';
+  } else if (/\/issues\/?$/.test(url)) {
+    label = '資料來源：GitHub Issues';
   } else {
     const match = /\/issues\/(\d+)\s*$/.exec(url);
     label = '資料來源：GitHub #' + (match ? match[1] : '');
