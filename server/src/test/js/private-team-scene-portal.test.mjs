@@ -191,12 +191,11 @@ test('一樓是老鼠、二樓是衛生紙、超時空是內褲，都不發光',
   assert.ok(ret.group.getObjectByName('pipelineReturnPanties'));
   assert.ok(ret.group.getObjectByName('pipelineReturnBow'));
   assert.ok(ret.group.getObjectByName('pipelineReturnHit'));
-  const waist = ret.group.getObjectByName('pipelineReturnWaist');
-  assert.ok(waist);
-  assert.equal(waist.geometry.type, 'BoxGeometry', '腰頭要是橫條，不要做成圓環提把');
+  assert.equal(ret.group.getObjectByName('pipelineReturnWaist'), undefined, '不要粗厚的長方形腰頭');
+  assert.equal(ret.group.getObjectByName('pipelineReturnLaceScallops'), undefined, '不要一排厚蕾絲珠');
   const front = ret.group.getObjectByName('pipelineReturnFront');
   assert.ok(front);
-  assert.equal(front.geometry.type, 'ShapeGeometry', '正面要是三角褲輪廓');
+  assert.equal(front.geometry.type, 'ShapeGeometry', '正面要是柔順的棉質小褲輪廓');
   ret.group.traverse((o) => {
     if (o.geometry) {
       assert.notEqual(o.geometry.type, 'TorusGeometry', (o.name || 'mesh') + ' 不該用圓環');
@@ -337,11 +336,11 @@ test('草莓印花畫布能完整繪製且含紅草莓、綠葉與粉蕾絲', ()
     paintStrawberryPantiesPrint(mock.ctx, STRAWBERRY_PANTIES_TEX_SIZE);
     const styles = mock.calls.fillStyles.concat(mock.calls.strokeStyles).join(' ').toLowerCase();
     assert.ok(mock.calls.fills > 10, '應畫上底布、草莓與蕾絲');
-    assert.ok(mock.calls.clips >= 1, '印花要裁在三角褲輪廓內');
-    assert.match(styles, /#8c0b16/, '草莓本體要有深紅輪廓（漸層填色不會出現在 fillStyle 字串裡）');
-    assert.match(styles, /#2fa343|#248a36|#3cbc4c|#176428|#2a7d34/);
-    assert.match(styles, /#fff6c4|#f0c84a/);
-    assert.match(styles, /#f3b4c6|#fff6f9|#f4c0d0|#f0b0c2|#fff8fb/);
+    assert.ok(mock.calls.clips >= 1, '印花要裁在小褲輪廓內');
+    assert.doesNotMatch(styles, /#8c0b16|#b80d1c|#9a0c16/, '不要粗黑／深紅描邊');
+    assert.match(styles, /#8fce7a|#a8db8c|#7fc56e/, '葉蒂要是柔和淺綠');
+    assert.match(styles, /#ffe9a8/, '籽要是淺鵝黃');
+    assert.match(styles, /#ffe6ee|#fff8fb|#f5c9d6|#f6c9d6|#fffdfe/);
   } finally {
     mock.restore();
   }
@@ -353,17 +352,18 @@ test('有 canvas 時回程內褲會掛上草莓 CanvasTexture，行為與熱區�
     const ret = buildPipelineReturnPortal({ placement: PIPELINE_RETURN_PORTAL });
     const front = ret.group.getObjectByName('pipelineReturnFront');
     const back = ret.group.getObjectByName('pipelineReturnBack');
-    const waist = ret.group.getObjectByName('pipelineReturnWaist');
     const bow = ret.group.getObjectByName('pipelineReturnBow');
     const hit = ret.group.getObjectByName('pipelineReturnHit');
     const panties = ret.group.getObjectByName('pipelineReturnPanties');
-    assert.ok(front && back && waist && bow && hit && panties);
+    assert.ok(front && back && bow && hit && panties);
     assert.ok(front.material.map, '正面要有草莓印花貼圖');
     assert.ok(back.material.map, '背面也要用同一張印花');
     assert.equal(front.material.map.isCanvasTexture, true);
     assert.equal(front.material.type, 'MeshBasicMaterial');
-    assert.equal(waist.geometry.type, 'BoxGeometry');
-    assert.ok(ret.group.getObjectByName('pipelineReturnLaceScallops'), '腰頭要有蕾絲花邊');
+    assert.equal(ret.group.getObjectByName('pipelineReturnWaist'), undefined, '不要粗厚腰頭');
+    assert.ok(ret.group.getObjectByName('pipelineReturnBowKnot'), '腰間要有小巧緞帶結');
+    const knot = ret.group.getObjectByName('pipelineReturnBowKnot');
+    assert.ok(knot.geometry.parameters.radius <= 0.004, '蝴蝶結要小巧，不要佔滿腰頭');
     assert.ok(typeof ret.setHovered === 'function');
     const base = panties.scale.x;
     ret.setHovered(true);
@@ -385,7 +385,9 @@ test('草莓內褲模組遵守 #851／#873，並用 CanvasTexture 畫印花', ()
   const portal = read('js/private-team-scene-portal.js');
   assert.match(portal, /CanvasTexture/);
   assert.match(portal, /paintStrawberryPantiesPrint/);
-  assert.match(portal, /pipelineReturnLaceScallops/);
+  assert.match(portal, /草莓100%/);
+  assert.match(portal, /applySoftClothBulge/);
+  assert.doesNotMatch(portal, /pipelineReturnLaceScallops/);
   assert.doesNotMatch(portal, /from\s+['"]\/js\//);
   assert.doesNotMatch(portal, /import\(\s*['"]\/js\//);
   assert.doesNotMatch(portal, /onBeforeCompile\s*=\s*null/);
