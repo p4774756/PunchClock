@@ -51,9 +51,9 @@ test('私人女秘書 HUD 標記與身分文案', () => {
   assert.doesNotMatch(js, /if \(target === 'monitor'\)[\s\S]*pendingOpenTasksAfterLogin = true/);
   assert.doesNotMatch(js, /pt-hud-identity/);
   assert.doesNotMatch(js, /AUTH_ABBREV/);
-  assert.match(js, /data-pt-open-download/);
-  assert.match(js, /aria-label="下載 App"/);
-  assert.match(js, /title="下載 App"/);
+  assert.doesNotMatch(js, /data-pt-open-download/);
+  assert.doesNotMatch(js, /aria-label="下載 App"/);
+  assert.match(js, /target === 'downloadOctopus'/);
   assert.doesNotMatch(js, /pt-hud-dl-label/);
   const css = readFileSync(join(publicRoot, 'css/private-team.css'), 'utf8');
   assert.doesNotMatch(css, /pt-hud-dl-label/);
@@ -349,7 +349,7 @@ test('超時空隱藏樓層鈕與選單，一樓二樓仍顯示', () => {
   assert.doesNotMatch(css, /pt-pipe-open button\.pt-hud-floor/);
 });
 
-test('右上下載鈕只在一樓顯示，二樓與超時空隱藏', () => {
+test('下載入口只在一樓可用，右上不再有下載按鈕', () => {
   assert.equal(isDownloadHudVisibleForFloor(1), true);
   assert.equal(isDownloadHudVisibleForFloor(2), false);
   assert.equal(isDownloadHudVisibleForFloor(3), false);
@@ -357,36 +357,16 @@ test('右上下載鈕只在一樓顯示，二樓與超時空隱藏', () => {
   assert.equal(isDownloadHudVisibleForFloor('2'), false);
   assert.equal(isDownloadHudVisibleForFloor(undefined), false);
 
-  const btn = {
-    hidden: false,
-    attrs: {},
-    setAttribute(k, v) {
-      this.attrs[k] = v;
-    },
-    removeAttribute(k) {
-      delete this.attrs[k];
-    }
-  };
-  assert.equal(syncDownloadHudVisibility(null, 1), false);
-  assert.equal(syncDownloadHudVisibility(btn, 1), true);
-  assert.equal(btn.hidden, false);
-  assert.equal(btn.attrs['aria-hidden'], undefined);
-  assert.equal(syncDownloadHudVisibility(btn, 2), false);
-  assert.equal(btn.hidden, true);
-  assert.equal(btn.attrs['aria-hidden'], 'true');
-  assert.equal(syncDownloadHudVisibility(btn, 3), false);
-  assert.equal(btn.hidden, true);
-  assert.equal(syncDownloadHudVisibility(btn, 1), true);
-  assert.equal(btn.hidden, false);
-  assert.equal(btn.attrs['aria-hidden'], undefined);
-
   const js = readFileSync(join(publicRoot, 'js/private-team-page.js'), 'utf8');
   const css = readFileSync(join(publicRoot, 'css/private-team.css'), 'utf8');
-  assert.match(js, /syncDownloadHudVisibility\(downloadBtn, cur\)/);
-  assert.match(js, /if \(!showDl && closeDownload\) closeDownload\(\)/);
+  assert.doesNotMatch(js, /data-pt-open-download/);
+  assert.match(js, /target === 'downloadOctopus'/);
+  assert.match(js, /if \(!isDownloadHudVisibleForFloor\(cur\) && closeDownload\) closeDownload\(\)/);
   assert.match(js, /paintFloorBtn\(typeof scene\.getFloor === 'function' \? scene\.getFloor\(\) : currentFloor\(\)\)/);
   assert.match(css, /button\.pt-hud-sq\[hidden\] \{\s*display: none;/);
   assert.match(css, /\.pt-hud-actions \{[\s\S]*justify-content: flex-end;/);
+  // 樓層鈕仍使用 .pt-hud-download 樣式。
+  assert.match(css, /button\.pt-hud-download/);
 });
 
 test('傳送門與 goFloor(3) 仍進管線室，選單不再列出超時空', () => {

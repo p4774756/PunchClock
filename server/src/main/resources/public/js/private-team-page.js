@@ -284,7 +284,7 @@ export const PRIVATE_TEAM_FLOORS = Object.freeze([
   Object.freeze({ floor: 1, label: '一樓', name: '辦公室' })
 ]);
 
-/** 右上「下載」只在一樓顯示；二樓與超時空都隱藏。 */
+/** 下載入口（水族箱小章魚）只在一樓可用；離開一樓時關掉下載浮窗。 */
 export function isDownloadHudVisibleForFloor(floor) {
   return Number(floor) === 1;
 }
@@ -311,9 +311,6 @@ export function syncDownloadHudVisibility(downloadBtn, floor) {
   else downloadBtn.setAttribute('aria-hidden', 'true');
   return show;
 }
-
-const DL_SVG =
-  '<svg class="pt-hud-sq-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><path d="M8 12l4 4 4-4" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="5" y="18" width="14" height="2" fill="#fff"/></svg>';
 
 const OUTFIT_SVG =
   '<svg class="pt-hud-sq-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3L3 6.5l2 4 2.5-1V21h9V9.5l2.5 1 2-4L15 3c-.6 1.6-1.7 2.4-3 2.4S9.6 4.6 9 3z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>';
@@ -450,9 +447,7 @@ export function mountPrivateTeamPage(opts) {
         '<button type="button" class="pt-floor-opt" role="menuitemradio" aria-checked="false" data-pt-floor-go="' + f.floor + '">' +
         '<span class="pt-floor-opt-num">' + f.label + '</span><span class="pt-floor-opt-name">' + f.name + '</span></button>'
       ).join('') +
-      '</div></div>' +
-      '<button type="button" class="pt-hud-download pt-hud-sq" data-pt-open-download aria-label="下載 App" title="下載 App">' + DL_SVG +
-      '<span class="pt-hud-sq-label">下載</span></button></div>' +
+      '</div></div></div>' +
       // 水中方向盤放左下、版本列上方；跳水／服裝留在右下，互不擋住。
       '<div class="pt-hud-swim" data-pt-swim-pad hidden>' +
       '<div class="pt-hud-swim-pad" role="group" aria-label="水中移動">' +
@@ -823,6 +818,12 @@ export function mountPrivateTeamPage(opts) {
       if (openJournal) openJournal();
       return;
     }
+    if (target === 'downloadOctopus') {
+      closeStatusCard();
+      closeAuthMenu();
+      if (openDownload) openDownload(canvas);
+      return;
+    }
     if (target === 'pipeline-portal') {
       closeStatusCard();
       closeAuthMenu();
@@ -1154,17 +1155,6 @@ export function mountPrivateTeamPage(opts) {
     });
   }
 
-  const downloadBtn = hud.querySelector('[data-pt-open-download]');
-  if (downloadBtn && openDownload) {
-    downloadBtn.addEventListener('click', (ev) => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      closeStatusCard();
-      closeAuthMenu();
-      openDownload(downloadBtn);
-    });
-  }
-
   const floorBtn = hud.querySelector('[data-pt-floor-btn]');
   const floorMenu = hud.querySelector('[data-pt-floor-menu]');
   let floorMenuOpen = false;
@@ -1196,8 +1186,7 @@ export function mountPrivateTeamPage(opts) {
       if (floorMenu) floorMenu.hidden = true;
     }
     syncFloorHudVisibility(floorWrap, cur);
-    const showDl = syncDownloadHudVisibility(downloadBtn, cur);
-    if (!showDl && closeDownload) closeDownload();
+    if (!isDownloadHudVisibleForFloor(cur) && closeDownload) closeDownload();
   }
   function paintFloorBtn(floor) {
     paintFloorMenu();

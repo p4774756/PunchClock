@@ -222,7 +222,7 @@
   z-index: 6;
 }
 
-/* 右上角功能區：留言板、跳水、服裝、下載同一套藍底金框方塊。
+/* 右上角功能區：樓層鈕（與跳水、服裝同一套藍底金框方塊）。
    手機窄螢幕直排一欄（左上登入卡留在左邊不碰到），桌面橫排一列。 */
 .pt-hud-actions {
   position: absolute;
@@ -474,7 +474,7 @@ button.pt-hud-swim-btn.is-pressed {
   z-index: 4;
 }
 
-/* 留言板／跳水：與服裝、下載同款的藍底方塊按鈕（上圖示、下文字）。 */
+/* 跳水／服裝／樓層：同款的藍底方塊按鈕（上圖示、下文字）。 */
 a.pt-hud-sq,
 button.pt-hud-sq {
   box-sizing: border-box;

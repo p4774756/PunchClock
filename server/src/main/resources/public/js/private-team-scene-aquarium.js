@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import { FLOOR_SIZE, box, makeBathtubCausticsTexture } from './private-team-scene-room.js';
+import { buildAquariumOctopus, updateAquariumOctopus } from './private-team-scene-octopus.js';
 import { buildReefs, privateTeamReefAvoid, privateTeamReefCreviceClumps } from './private-team-scene-reef.js';
 
 /** 盆緣與地板齊平（地板頂約 0.047），不突出地面 */
@@ -351,6 +352,9 @@ export function buildFloorAquarium(root, waterY, opts) {
   const fish = buildFish(group);
   updateFish(fish, 0);
 
+  const octopus = buildAquariumOctopus(group);
+  updateAquariumOctopus(octopus, 0);
+
   root.add(group);
   return {
     group,
@@ -361,6 +365,7 @@ export function buildFloorAquarium(root, waterY, opts) {
     fish,
     seagrass,
     reef,
+    octopus,
     aquaGlow,
     underGlow,
     underHemi,
@@ -424,6 +429,7 @@ export function tickFloorAquarium(state, elapsed, reducedMotion) {
       state.causticsMat.opacity = 0.28 + ((Math.sin(elapsed * 1.1) + 1) / 2) * 0.14;
     }
   }
+  updateAquariumOctopus(state.octopus, elapsed, { reducedMotion: !!reducedMotion });
   if (reducedMotion) return;
   updateFish(state.fish, elapsed);
   swaySeaweed(state.seagrass, elapsed);

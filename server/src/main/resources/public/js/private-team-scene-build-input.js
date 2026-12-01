@@ -66,6 +66,21 @@ export function buildPointerInput(ctx) {
     if (typeof apply === 'function') apply(on);
   }
 
+
+  function aquariumOctopus() {
+    return sceneState.floorAquariumState && sceneState.floorAquariumState.octopus;
+  }
+
+  function applyOctopusHover(hovered, tapMs) {
+    const oct = aquariumOctopus();
+    if (!oct) return;
+    if (tapMs) oct.highlightUntil = tapMs;
+    const on = !!hovered || (oct.highlightUntil && performance.now() < oct.highlightUntil);
+    const apply = oct.group && oct.group.userData && oct.group.userData.applyHighlight;
+    if (typeof apply === 'function') apply(on);
+    else oct.hovered = !!on;
+  }
+
   function applyHandheldHighlight(hovered, tapMs) {
     handheldHovered = !!hovered;
     if (tapMs) handheldHighlightUntil = tapMs;
@@ -186,6 +201,7 @@ export function buildPointerInput(ctx) {
     else if (role === 'posterTube') obj = posterTubeGroup;
     else if (role === 'pipeline-portal') obj = sceneState.officePortal && sceneState.officePortal.group;
     else if (role === '2f:pipeline-portal') obj = sceneState.floor2 && sceneState.floor2.portal && sceneState.floor2.portal.group;
+    else if (role === 'downloadOctopus') obj = aquariumOctopus() && aquariumOctopus().group;
     if (!obj) return null;
     camera.updateMatrixWorld(true);
     obj.updateWorldMatrix(true, false);
@@ -248,6 +264,7 @@ export function buildPointerInput(ctx) {
     if (target === 'secretary') playSecretaryWave();
     if (target === 'monitor') applyMonitorHighlight(true, performance.now() + 240);
     if (target === 'handheld') applyHandheldHighlight(true, performance.now() + 280);
+    if (target === 'downloadOctopus') applyOctopusHover(true, performance.now() + 280);
     if (target === 'journal' && journalBoard) journalBoard.tapUntil = performance.now() + 700;
     if (onActivate) onActivate(target);
   }
@@ -339,6 +356,7 @@ export function buildPointerInput(ctx) {
         applyHandheldHighlight(false);
         applyLeftPosterHighlight(false);
         applyPosterTubeHover(false);
+        applyOctopusHover(false);
         applyBambooShelfHover(false);
         if (canvas && 'title' in canvas) canvas.title = '';
         if (journalBoard) journalBoard.hovered = false;
@@ -357,11 +375,15 @@ export function buildPointerInput(ctx) {
     applyHandheldHighlight(hand);
     applyLeftPosterHighlight(poster);
     applyPosterTubeHover(tube);
+    applyOctopusHover(hover === 'downloadOctopus');
     applyBambooShelfHover(hover === '2f:bamboo-shelf');
     if (canvas && 'title' in canvas) {
       const tubeHint = (posterTubeGroup && posterTubeGroup.userData && posterTubeGroup.userData.hint) || '換海報';
       const okiHint = okiStaff && okiStaff.group && okiStaff.group.userData && okiStaff.group.userData.hint;
+      const oct = aquariumOctopus();
+      const octHint = (oct && oct.group && oct.group.userData && oct.group.userData.hint) || '下載小寶貝 App';
       if (tube) canvas.title = tubeHint;
+      else if (hover === 'downloadOctopus') canvas.title = octHint;
       else if (hover === 'okiStaff' && okiHint) canvas.title = okiHint;
       else if (hover === 'journal') canvas.title = '留言板';
       else if (hover === '2f:bamboo-shelf') canvas.title = '竹簡';
@@ -387,6 +409,7 @@ export function buildPointerInput(ctx) {
     applyMonitorHighlight(false);
     applyLeftPosterHighlight(false);
     applyPosterTubeHover(false);
+    applyOctopusHover(false);
     applyBambooShelfHover(false);
     if (canvas && 'title' in canvas) canvas.title = '';
     if (journalBoard) journalBoard.hovered = false;

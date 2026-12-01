@@ -282,6 +282,10 @@ export function buildSecretary(ctx) {
     if (sceneState.floorAquariumState) return sceneState.floorAquariumState;
     if (!sceneState.floorAquariumPrebuilt) {
       const st = buildFloorAquarium(root, WATER_Y, { lights: floorAquariumLights, hidden: true });
+      const octopusGroup = st && st.octopus && st.octopus.group;
+      if (octopusGroup && clickables.indexOf(octopusGroup) === -1) {
+        clickables.push(octopusGroup);
+      }
       // 池底變半透明（看得到下面的水族箱）要換 shader；先用一個藏起來的同款材質一起預編譯。
       if (tubFloor && tubFloor.material && typeof tubFloor.material.clone === 'function') {
         const probeMat = tubFloor.material.clone();
