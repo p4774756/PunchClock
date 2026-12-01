@@ -1,6 +1,7 @@
 /**
  * 一樓晶片／泡泡、秘書「正在進行」、超時空浮台的同一份進行中工作視圖。
- * 不只看現場心跳：已標特助負責人或帳本／lastNote 裡尚未完成的單都算進行中，可同時多筆。
+ * 不只看現場心跳：已標特助負責人或帳本裡尚未完成的單都算進行中，可同時多筆。
+ * 休息時的 lastNote 只是上一筆紀錄，不可再開成進行中。
  */
 import { OKI_OWNER_LABEL, tigerFromPublic } from './private-team-office.js';
 import { okiDirectFromPublic } from './private-team-oki-staff.js';
@@ -55,10 +56,11 @@ export function officeWorkViewFromPublic(body, nowMs) {
       ownerStaff: row.ownerStaff || okiDirect.staff || 'f'
     });
   }
+  // lastNote 只是休息紀錄。未完成的單由後端放進 items，並把 active 設成 true。
   const fallbackTitle = (okiDirect.note && String(okiDirect.note).trim())
-    || (okiDirect.lastNote && String(okiDirect.lastNote).trim())
+    || (okiDirect.active && okiDirect.lastNote && String(okiDirect.lastNote).trim())
     || '';
-  if (okiDirect.issue > 0 && !seen.has(okiDirect.issue) && !done.has(okiDirect.issue) && (fallbackTitle || okiDirect.active)) {
+  if (okiDirect.active && okiDirect.issue > 0 && !seen.has(okiDirect.issue) && !done.has(okiDirect.issue)) {
     push({
       owner: OKI_OWNER_LABEL,
       ownerStaff: okiDirect.staff || 'f',
