@@ -55,9 +55,10 @@ function miniDoc() {
   return { doc, downloadBoard };
 }
 
-test('HUD 下載按鈕不連到 /download 整頁', () => {
+test('辦公室下載入口不連到 /download 整頁', () => {
   const js = readFileSync(join(publicRoot, 'js/private-team-page.js'), 'utf8');
-  assert.match(js, /data-pt-open-download/);
+  assert.match(js, /target === 'downloadOctopus'/);
+  assert.doesNotMatch(js, /data-pt-open-download/);
   assert.doesNotMatch(js, /href="\/download"/);
 });
 

@@ -60,11 +60,12 @@ test('白天燈光地面光斑比之前亮一點', () => {
   assert.ok(day.galleryMul > 0.1 && day.galleryMul < 0.2);
 });
 
-test('HUD：右上只留下載，跳水與服裝在右下分開放', () => {
+test('HUD：右上只留樓層鈕，跳水與服裝在右下分開放', () => {
   const js = readFileSync(join(publicRoot, 'js/private-team-page.js'), 'utf8');
   const css = readFileSync(join(publicRoot, 'css/private-team.css'), 'utf8');
   const tr = js.slice(js.indexOf('class="pt-hud-actions"'), js.indexOf('class="pt-hud-br"'));
-  assert.match(tr, /data-pt-open-download/);
+  assert.doesNotMatch(tr, /data-pt-open-download/);
+  assert.match(tr, /data-pt-floor-btn/);
   assert.doesNotMatch(tr, /data-pt-dive-btn|data-pt-secretary-outfit-btn/);
   const br = js.slice(js.indexOf('class="pt-hud-br"'));
   assert.match(br, /data-pt-dive-btn/);
