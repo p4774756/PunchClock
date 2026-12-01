@@ -3,7 +3,6 @@ import * as THREE from './vendor/three.module.min.js';
 /** 一樓地板水族箱裡的下載入口小章魚。 */
 
 export const AQUARIUM_OCTOPUS_PICK_ROLE = 'downloadOctopus';
-export const AQUARIUM_OCTOPUS_HINT = '下載小寶貝 App';
 export const AQUARIUM_OCTOPUS_NAME = 'aquariumOctopus';
 
 /** 珊瑚粉偏橘，跟魚群的橙、紅以及礁石珊瑚都要能分開。 */
@@ -15,76 +14,23 @@ export const AQUARIUM_OCTOPUS_TENTACLE_COLOR = 0xf25d7a;
  * 可見浴缸開口中心在 (0, 0.64)，內緣約 x∈[-0.79, 0.79]、z∈[0.17, 1.11]
  * （對齊 private-team-scene-build-tub.js 的 TUB_CX／TUB_CZ／TUB_HW／TUB_HD／WALL_T）。
  * 不要用整層水族箱原點：先前放在 z≈0、y≈-1.08 時，預設鏡頭（+x+z 斜俯視）會把身體
- * 透視到右側磚框底下，提示牌世界座標也低於水面／磚框而被裁切。
+ * 透視到右側磚框底下。
  *
  * 改放在開口內、略偏 -x／-z 以補償透視，並抬到近水面，讓預設 1F 鏡頭與俯瞰特寫
  * 都能看到完整的章魚。
  */
 export const AQUARIUM_OCTOPUS_POSITION = Object.freeze({ x: -0.2, y: -0.28, z: 0.45 });
 
-/** 提示牌本地高度：疊上章魚 y 後，下緣必須高於磚框頂（0.056）與水面。 */
-export const AQUARIUM_OCTOPUS_HINT_LOCAL_Y = 0.58;
-
 const HEAD_R = 0.11;
 const TENTACLE_COUNT = 8;
 const TENTACLE_SEGS = 5;
 const PICK_RADIUS = 0.32;
-const HINT_SIZE = Object.freeze({ w: 0.66, h: 0.2 });
-
 function bodyMat(color, emissive, intensity) {
   return new THREE.MeshLambertMaterial({
     color,
     emissive: emissive || 0x4a1420,
     emissiveIntensity: intensity == null ? 0.28 : intensity
   });
-}
-
-function makeHintTexture() {
-  if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 160;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  const r = 36;
-  ctx.beginPath();
-  if (typeof ctx.roundRect === 'function') {
-    ctx.roundRect(16, 16, 480, 100, r);
-  } else {
-    const x = 16, y = 16, w = 480, h = 100;
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
-  }
-  ctx.fillStyle = 'rgba(22, 42, 86, 0.92)';
-  ctx.fill();
-  ctx.lineWidth = 8;
-  ctx.strokeStyle = '#f3e3a6';
-  ctx.stroke();
-  // 小三角指向章魚
-  ctx.beginPath();
-  ctx.moveTo(236, 110);
-  ctx.lineTo(256, 144);
-  ctx.lineTo(276, 110);
-  ctx.closePath();
-  ctx.fillStyle = 'rgba(22, 42, 86, 0.92)';
-  ctx.fill();
-  ctx.strokeStyle = '#f3e3a6';
-  ctx.lineWidth = 6;
-  ctx.stroke();
-  ctx.fillStyle = '#fff8e8';
-  ctx.font = 'bold 40px "Noto Sans TC","PingFang TC","Heiti TC",sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(AQUARIUM_OCTOPUS_HINT, 256, 66);
-  const tex = new THREE.CanvasTexture(canvas);
-  if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
 }
 
 function addEye(parent, x, mats) {
@@ -149,13 +95,12 @@ function collectHighlightMats(root) {
 
 /**
  * 在水族箱 group 裡組一隻可點的小章魚。
- * @returns {{ group: THREE.Group, visual: THREE.Group, hint: THREE.Sprite, tentacles: THREE.Group[], bubbles: THREE.Mesh[], highlightMats: object[], pick: THREE.Mesh }}
+ * @returns {{ group: THREE.Group, visual: THREE.Group, tentacles: THREE.Group[], bubbles: THREE.Mesh[], highlightMats: object[], pick: THREE.Mesh }}
  */
 export function buildAquariumOctopus(parent) {
   const group = new THREE.Group();
   group.name = AQUARIUM_OCTOPUS_NAME;
   group.userData.pickRole = AQUARIUM_OCTOPUS_PICK_ROLE;
-  group.userData.hint = AQUARIUM_OCTOPUS_HINT;
   group.position.set(
     AQUARIUM_OCTOPUS_POSITION.x,
     AQUARIUM_OCTOPUS_POSITION.y,
@@ -236,24 +181,6 @@ export function buildAquariumOctopus(parent) {
     bubbles.push(b);
   }
 
-  const hintTex = makeHintTexture();
-  const hintMat = new THREE.SpriteMaterial({
-    map: hintTex || null,
-    color: hintTex ? 0xffffff : 0xfff0c8,
-    transparent: true,
-    opacity: 0.92,
-    depthTest: false,
-    depthWrite: false,
-    toneMapped: false
-  });
-  const hint = new THREE.Sprite(hintMat);
-  hint.name = 'aquariumOctopusHint';
-  hint.renderOrder = 20;
-  hint.position.set(0, AQUARIUM_OCTOPUS_HINT_LOCAL_Y, 0);
-  hint.scale.set(HINT_SIZE.w, HINT_SIZE.h, 1);
-  hint.userData.pickRole = AQUARIUM_OCTOPUS_PICK_ROLE;
-  group.add(hint);
-
   const pickMat = new THREE.MeshBasicMaterial({
     transparent: true,
     opacity: 0,
@@ -268,7 +195,6 @@ export function buildAquariumOctopus(parent) {
   const state = {
     group,
     visual,
-    hint,
     tentacles,
     bubbles,
     highlightMats,
@@ -302,13 +228,6 @@ export function applyAquariumOctopusHighlight(octopus, on) {
   }
   if (octopus.glow && octopus.glow.material) {
     octopus.glow.material.opacity = on ? 0.38 : 0.2;
-  }
-  if (octopus.hint && octopus.hint.material) {
-    octopus.hint.material.opacity = on ? 1 : 0.92;
-  }
-  if (octopus.hint) {
-    const hs = on ? 1.08 : 1;
-    octopus.hint.scale.set(HINT_SIZE.w * hs, HINT_SIZE.h * hs, 1);
   }
 }
 
@@ -377,10 +296,6 @@ export function updateAquariumOctopus(octopus, t, opts) {
     b.scale.setScalar((0.01 + (i % 3) * 0.005) * (0.7 + fade * 0.3));
   }
 
-  if (octopus.hint) {
-    const pulse = reduced ? 0 : Math.sin(time * 1.2) * 0.015;
-    octopus.hint.position.y = AQUARIUM_OCTOPUS_HINT_LOCAL_Y + pulse + Math.max(0, bob);
-  }
   void hoverOn;
 }
 

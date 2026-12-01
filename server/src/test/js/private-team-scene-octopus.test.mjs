@@ -9,17 +9,15 @@ const publicRoot = join(dirname(fileURLToPath(import.meta.url)), '../../main/res
 const THREE = await loadPublicModule('vendor/three.module.min.js');
 const {
   AQUARIUM_OCTOPUS_PICK_ROLE,
-  AQUARIUM_OCTOPUS_HINT,
   AQUARIUM_OCTOPUS_NAME,
   AQUARIUM_OCTOPUS_COLOR,
   AQUARIUM_OCTOPUS_POSITION,
-  AQUARIUM_OCTOPUS_HINT_LOCAL_Y,
   buildAquariumOctopus,
   updateAquariumOctopus,
   applyAquariumOctopusHighlight,
   aquariumOctopusPickRadius
 } = await loadPublicModule('private-team-scene-octopus.js');
-const { PRIVATE_TEAM_FISH_SCHOOLS, PRIVATE_TEAM_TUB_RIM_TOP_Y } = await loadPublicModule('private-team-scene-aquarium.js');
+const { PRIVATE_TEAM_FISH_SCHOOLS } = await loadPublicModule('private-team-scene-aquarium.js');
 const { PRIVATE_TEAM_REEFS } = await loadPublicModule('private-team-scene-reef.js');
 const { PRIVATE_TEAM_WATER_Y } = await loadPublicModule('private-team-scene-controls.js');
 
@@ -39,14 +37,13 @@ function countByName(root, name) {
   return n;
 }
 
-test('小章魚有珊瑚粉色、大眼睛、觸手、命中盒與下載提示', () => {
+test('小章魚有珊瑚粉色、大眼睛、觸手與命中盒，沒有常駐標牌', () => {
   const parent = new THREE.Group();
   const oct = buildAquariumOctopus(parent);
   assert.equal(oct.group.name, AQUARIUM_OCTOPUS_NAME);
   assert.equal(oct.group.userData.pickRole, AQUARIUM_OCTOPUS_PICK_ROLE);
   assert.equal(AQUARIUM_OCTOPUS_PICK_ROLE, 'downloadOctopus');
-  assert.equal(oct.group.userData.hint, AQUARIUM_OCTOPUS_HINT);
-  assert.equal(AQUARIUM_OCTOPUS_HINT, '下載小寶貝 App');
+  assert.equal(oct.group.userData.hint, undefined);
   assert.equal(typeof oct.group.userData.applyHighlight, 'function');
   assert.equal(parent.children.includes(oct.group), true);
 
@@ -57,7 +54,8 @@ test('小章魚有珊瑚粉色、大眼睛、觸手、命中盒與下載提示',
   assert.equal(countByName(oct.group, 'aquariumOctopusPupil'), 2);
   assert.equal(countByName(oct.group, 'aquariumOctopusEyeShine'), 2);
   assert.ok(oct.bubbles.length >= 3);
-  assert.ok(findByName(oct.group, 'aquariumOctopusHint'));
+  assert.equal(findByName(oct.group, 'aquariumOctopusHint'), null);
+  assert.equal(oct.hint, undefined);
   assert.equal(oct.pick.name, 'aquariumOctopusPick');
   assert.equal(oct.pick.userData.pickRole, AQUARIUM_OCTOPUS_PICK_ROLE);
   const pickGeo = oct.pick.geometry;
@@ -91,21 +89,20 @@ test('小章魚位置在浴缸開口近水面，避開礁石與磚框', () => {
   }
 });
 
-test('下載提示牌在水面／磚框之上，且不被地板深度裁切', () => {
+test('沒有常駐下載標牌，互動與窗邊滑鼠一樣不寫 canvas.title', () => {
   const oct = buildAquariumOctopus(new THREE.Group());
-  const hint = oct.hint;
-  assert.equal(hint.material.depthTest, false);
-  assert.ok(hint.renderOrder >= 10);
-  assert.equal(AQUARIUM_OCTOPUS_HINT_LOCAL_Y, hint.position.y);
-  const bottomY = AQUARIUM_OCTOPUS_POSITION.y + hint.position.y - hint.scale.y / 2;
-  assert.ok(bottomY > PRIVATE_TEAM_TUB_RIM_TOP_Y, `提示牌下緣 ${bottomY} 必須高於磚框頂`);
-  assert.ok(bottomY > PRIVATE_TEAM_WATER_Y, `提示牌下緣必須高於水面`);
-  updateAquariumOctopus(oct, 1.7);
-  const bottomY2 = AQUARIUM_OCTOPUS_POSITION.y + oct.hint.position.y - oct.hint.scale.y / 2;
-  assert.ok(bottomY2 > PRIVATE_TEAM_TUB_RIM_TOP_Y);
-  updateAquariumOctopus(oct, 2.4, { reducedMotion: true });
-  const bottomY3 = AQUARIUM_OCTOPUS_POSITION.y + oct.hint.position.y - oct.hint.scale.y / 2;
-  assert.ok(bottomY3 > PRIVATE_TEAM_TUB_RIM_TOP_Y);
+  assert.equal(findByName(oct.group, 'aquariumOctopusHint'), null);
+  assert.equal(oct.hint, undefined);
+  let sprites = 0;
+  oct.group.traverse((o) => {
+    if (o.isSprite) sprites += 1;
+  });
+  assert.equal(sprites, 0, '不應再掛 3D 標牌 Sprite');
+  const src = readPrivateTeamSceneBundle();
+  assert.doesNotMatch(src, /hover === 'downloadOctopus'\) canvas\.title = octHint/);
+  assert.doesNotMatch(src, /canvas\.title = octHint/);
+  // 滑鼠（handheld）同樣只靠 pointer／高亮，不寫 title
+  assert.doesNotMatch(src, /hover === 'handheld'\) canvas\.title/);
 });
 
 test('觸手與身體會隨時間輕輕擺動，reducedMotion 時停在原處', () => {
@@ -156,7 +153,7 @@ test('場景會把章魚組進水族箱，預建時推進 clickables，點擊走
   assert.match(aqua, /updateAquariumOctopus\(state\.octopus/);
   assert.match(src, /clickables\.push\(octopusGroup\)/);
   assert.match(src, /applyOctopusHover\(hover === 'downloadOctopus'\)/);
-  assert.match(src, /hover === 'downloadOctopus'\) canvas\.title = octHint/);
+  assert.doesNotMatch(src, /canvas\.title = octHint/);
   assert.match(page, /target === 'downloadOctopus'/);
   assert.match(page, /if \(openDownload\) openDownload\(canvas\)/);
   assert.doesNotMatch(page, /data-pt-open-download/);
