@@ -9,6 +9,8 @@ import com.example.server.store.DevStatusService;
 import com.example.server.store.OkiDirectStore;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import io.javalin.Javalin;
 import org.junit.After;
 import org.junit.Before;
@@ -311,6 +313,28 @@ public class DevMachineRoutesTest {
         assertEquals(200, sendOkiDirect("Bearer " + TOKEN, "{\"op\":\"queue-remove\",\"issue\":1110}").statusCode());
         assertEquals(0, store.okiDirect().queueItems().size());
         assertEquals(400, sendOkiDirect("Bearer " + TOKEN, "{\"op\":\"queue-add\",\"note\":\"沒有單號\"}").statusCode());
+    }
+
+    @Test
+    public void okiDirectStopIssueOnlyRemovesThatSlot() throws Exception {
+        assertEquals(200, sendOkiDirect("Bearer " + TOKEN,
+                "{\"active\":true,\"note\":\"#1150 刪施工進度\"}").statusCode());
+        clock.addAndGet(1_000L);
+        assertEquals(200, sendOkiDirect("Bearer " + TOKEN,
+                "{\"active\":true,\"note\":\"#1154 整理工作狀態\"}").statusCode());
+        assertEquals(2, store.okiDirect().ledgerItems().size());
+
+        HttpResponse<String> stopped = sendOkiDirect("Bearer " + TOKEN,
+                "{\"active\":false,\"issue\":1150}");
+        assertEquals(200, stopped.statusCode());
+        JsonObject body = JsonParser.parseString(stopped.body()).getAsJsonObject();
+        assertTrue(body.get("success").getAsBoolean());
+        assertTrue(body.get("active").getAsBoolean());
+        assertEquals(1150, body.get("issue").getAsInt());
+        assertEquals(1, store.okiDirect().ledgerItems().size());
+        assertEquals(1154, store.okiDirect().ledgerItems().get(0).issue);
+        assertTrue(store.okiDirect().isActive(clock.get()));
+        assertTrue(store.okiDirect().recentlyFinishedIssues(clock.get()).contains(1150));
     }
 
     @Test

@@ -8,7 +8,7 @@
 #
 # 子指令：
 #   beat [備註]         送一次心跳
-#   stop                立即結束（秘書馬上下班）
+#   stop [#N]            結束指定單號的槽；沒寫單號且沒有其他行程的槽時，才送全域 stop
 #   loop [備註]         每 OKI_DIRECT_INTERVAL 秒（預設 180）送一次，收到 INT/TERM 會先 stop
 #   run [備註] -- 指令…  指令跑的期間保持心跳；結束後再送一次，不立刻 stop
 #                       （伺服器 10 分鐘沒新心跳才視為下班；明確 stop 仍立刻結束）
@@ -28,6 +28,7 @@ TITLE_CACHE_DIR="${OKI_DIRECT_TITLE_CACHE:-$HOME/PunchClock-oki/tmp-oki/issue-ti
 MAX_NOTE_CHARS="${OKI_DIRECT_MAX_NOTE_CHARS:-80}"
 TITLE_TIMEOUT="${OKI_DIRECT_TITLE_TIMEOUT:-4}"
 TITLE_CACHE_TTL="${OKI_DIRECT_TITLE_CACHE_TTL:-21600}"
+SLOT_DIR="${OKI_DIRECT_SLOT_DIR:-$HOME/PunchClock-oki/tmp-oki/direct-slots}"
 
 # 只從設定檔讀 DEV_STATUS_TOKEN 這一行（不 source 整個檔案、不讀其他變數、不印出值）。
 # 環境變數已有 DEV_STATUS_TOKEN 時以環境變數為準。
@@ -69,6 +70,65 @@ queue_add_json() {
 
 queue_remove_json() {
   printf '{"op":"queue-remove","issue":%s}' "$1"
+}
+
+stop_json() {
+  if [ -n "${1:-}" ]; then
+    printf '{"active":false,"issue":%s}' "$1"
+  else
+    printf '{"active":false}'
+  fi
+}
+
+ensure_slot_dir() {
+  mkdir -p "$SLOT_DIR" 2>/dev/null || return 1
+  chmod 700 "$SLOT_DIR" 2>/dev/null || true
+}
+
+register_slot() {
+  issue=$1
+  [ -n "$issue" ] || return 0
+  ensure_slot_dir || return 0
+  printf '%s
+' "$$" > "$SLOT_DIR/${issue}.slot"
+}
+
+unregister_slot() {
+  issue=$1
+  [ -n "$issue" ] || return 0
+  slot="$SLOT_DIR/${issue}.slot"
+  [ -f "$slot" ] || return 0
+  owner=$(tr -d '[:space:]' < "$slot" 2>/dev/null)
+  if [ "$owner" = "$$" ] || [ -z "$owner" ]; then
+    rm -f "$slot"
+  fi
+}
+
+slot_pid_alive() {
+  pid=$1
+  [ -n "$pid" ] && [ "$pid" -gt 0 ] 2>/dev/null || return 1
+  kill -0 "$pid" 2>/dev/null
+}
+
+other_live_slots() {
+  except=${1:-}
+  [ -d "$SLOT_DIR" ] || return 1
+  found=0
+  for slot in "$SLOT_DIR"/*.slot; do
+    [ -f "$slot" ] || continue
+    base=$(basename "$slot" .slot)
+    [ "$base" = "$except" ] && continue
+    owner=$(tr -d '[:space:]' < "$slot" 2>/dev/null)
+    if [ -n "$owner" ] && [ "$owner" != "$$" ] && slot_pid_alive "$owner"; then
+      found=1
+      break
+    fi
+    # 死掉的槽檔清掉，避免卡住全域 stop
+    if [ -z "$owner" ] || ! slot_pid_alive "$owner"; then
+      rm -f "$slot"
+    fi
+  done
+  [ "$found" = 1 ]
 }
 
 issue_id_from_note() {
@@ -186,6 +246,23 @@ cmd_beat() {
 }
 
 cmd_stop() {
+  raw=$1
+  id=""
+  if [ -n "$raw" ]; then
+    id=$(issue_id_from_note "$raw")
+    if [ -z "$id" ]; then
+      id=$(printf '%s' "$raw" | sed -n 's/.*#\([0-9][0-9]*\).*/\1/p')
+    fi
+  fi
+  if [ -n "$id" ]; then
+    unregister_slot "$id"
+    post "$(stop_json "$id")"
+    return $?
+  fi
+  if other_live_slots; then
+    echo "oki-direct: 還有其他任務在跑，略過全域 stop" >&2
+    return 0
+  fi
   post '{"active":false}'
 }
 
@@ -240,7 +317,7 @@ cmd_queue() {
 
 cmd_loop() {
   note=$1
-  trap 'cmd_stop; exit 0' INT TERM
+  trap 'cmd_stop "$note"; exit 0' INT TERM
   while :; do
     cmd_beat "$note"
     sleep "$INTERVAL" &
@@ -259,6 +336,11 @@ cmd_run() {
     echo "用法：$0 run [備註] -- 指令…" >&2
     return 2
   fi
+  run_issue=$(issue_id_from_note "$note")
+  if [ -z "$run_issue" ]; then
+    run_issue=$(printf '%s' "$note" | sed -n 's/.*#\([0-9][0-9]*\).*/\1/p')
+  fi
+  register_slot "$run_issue"
   # sleep 放背景再 wait，收到 TERM 時能立刻結束（不用等滿一個間隔才 stop）。
   ( sp=""; trap '[ -n "$sp" ] && kill "$sp" 2>/dev/null; exit 0' TERM
     while :; do cmd_beat "$note"; sleep "$INTERVAL" & sp=$!; wait "$sp"; done ) &
@@ -267,6 +349,7 @@ cmd_run() {
   rc=$?
   kill "$beater" 2>/dev/null
   wait "$beater" 2>/dev/null
+  unregister_slot "$run_issue"
   # 不要立刻 stop：讓最後一次心跳留下 10 分鐘上工寬限，避免指令空檔變成「休息中」。
   cmd_beat "$note"
   return $rc
@@ -286,6 +369,10 @@ case "$sub" in
     ;;
   json-queue-remove)
     queue_remove_json "$1"
+    exit 0
+    ;;
+  json-stop)
+    stop_json "$1"
     exit 0
     ;;
   *)

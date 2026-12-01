@@ -22,6 +22,8 @@ import java.util.concurrent.ExecutionException;
 public final class DevStatusService {
 
     public static final long TTL_MS = 10L * 60L * 1000L;
+    /** 辦公室公開狀態用較短快取，降低剛合併的 PR 還顯示成進行中的時間。 */
+    public static final long OFFICE_TTL_MS = 2L * 60L * 1000L;
     public static final long FAILURE_BACKOFF_MS = 2L * 60L * 1000L;
     public static final String UNAVAILABLE = "暫時讀不到開發進度";
     public static final String DEFAULT_REPO = "p4774756/PunchClock";
@@ -82,9 +84,20 @@ public final class DevStatusService {
 
     /** 觸發同步後回傳最新 GitHub 快照（供辦公室公開 API 口語查詢）。 */
     public Snapshot githubSnapshot(long now) {
-        get(now);
+        return githubSnapshot(now, TTL_MS);
+    }
+
+    public Snapshot githubSnapshot(long now, long ttlMs) {
+        get(now, ttlMs);
         synchronized (this) {
             return cachedSnapshot;
+        }
+    }
+
+    /** 讓下次 get 重新向 GitHub 抓；失敗時仍可沿用上次成功快照。 */
+    public void invalidate() {
+        synchronized (this) {
+            fetchedAt = 0L;
         }
     }
 
@@ -124,10 +137,15 @@ public final class DevStatusService {
     }
 
     public View get(long now) {
+        return get(now, TTL_MS);
+    }
+
+    public View get(long now, long ttlMs) {
+        long ttl = ttlMs <= 0 ? TTL_MS : ttlMs;
         CompletableFuture<View> pending;
         boolean leader;
         synchronized (this) {
-            if (cached != null && now - fetchedAt < TTL_MS) {
+            if (cached != null && fetchedAt > 0 && now - fetchedAt < ttl) {
                 return view(false, fetchedAt, cached, null);
             }
             if (failing && now - lastFailureAt < FAILURE_BACKOFF_MS) {

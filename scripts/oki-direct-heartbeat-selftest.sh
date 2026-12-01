@@ -45,4 +45,19 @@ fi
 grep -q 'post "$(queue_add_json "$note")"' "$SCRIPT" || fail 'queue add does not post queue_add_json'
 grep -q 'post "$(queue_remove_json "$id")"' "$SCRIPT" || fail 'queue remove does not post queue_remove_json'
 
+stop_all=$(sh "$SCRIPT" json-stop)
+assert_json "$stop_all" "stop global"
+assert_eq "$stop_all" '{"active":false}' "stop global payload"
+
+stop_one=$(sh "$SCRIPT" json-stop '1150')
+assert_json "$stop_one" "stop issue"
+assert_eq "$stop_one" '{"active":false,"issue":1150}' "stop issue payload"
+
+grep -q 'other_live_slots' "$SCRIPT" || fail 'script missing other_live_slots guard'
+grep -q 'register_slot' "$SCRIPT" || fail 'script missing register_slot'
+grep -q 'unregister_slot "$run_issue"' "$SCRIPT" || fail 'run does not unregister its slot'
+if grep -E 'cmd_run\(\)' -A80 "$SCRIPT" | grep -E '^[[:space:]]*cmd_stop' >/dev/null 2>&1; then
+  fail 'cmd_run should not call cmd_stop at the end'
+fi
+
 echo "oki-direct-heartbeat-selftest: ok"
