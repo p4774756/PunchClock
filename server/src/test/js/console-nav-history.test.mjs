@@ -7,7 +7,7 @@ const H = await loadPublicModule('console-nav-history.js');
 test('任務分頁 hash 與施工進度網址', () => {
   assert.equal(H.consoleHashForTab('devices'), '#devices');
   assert.equal(H.buildConsoleTasksUrl('/console', 'devices'), '/console#devices');
-  assert.equal(H.buildConsoleRoadmapUrl('/console'), '/console?open=roadmap');
+  assert.equal(H.buildConsoleRoadmapUrl('/console'), '/console#roadmap');
 });
 
 test('剝除 open=roadmap query', () => {
@@ -18,5 +18,6 @@ test('剝除 open=roadmap query', () => {
 
 test('popstate 判斷施工進度是否開著', () => {
   assert.equal(H.roadmapOpenFromPopstateHref('http://x/console?open=roadmap'), true);
+  assert.equal(H.roadmapOpenFromPopstateHref('http://x/console#roadmap'), true);
   assert.equal(H.roadmapOpenFromPopstateHref('http://x/console#devices'), false);
 });

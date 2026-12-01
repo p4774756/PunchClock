@@ -1,6 +1,6 @@
 // 已登入主控台的起始分頁。簡報牆移除後，舊的 photos 改開任務。
 (function (root) {
-  const ZONES = ['devices'];
+  const ZONES = ['devices', 'roadmap'];
   const DEFAULT_TAB = 'devices';
   const REMOVED = { photos: true, system: true };
 

@@ -2,15 +2,16 @@ package com.example.server.store;
 
 import java.io.IOException;
 import java.util.Collections;
+import java.util.List;
 
 /**
- * 讀 GitHub Milestone 施工清單。快取 10 分鐘；失敗時沿用上次成功的結果。
+ * 讀 GitHub Issues 施工清單。快取 90 秒；失敗時沿用上次成功的結果。
  * 失敗後 2 分鐘內不再打 GitHub，避免限流時每個訪客都卡住一條請求。
  * 建構時不連線，第一次查詢才打 GitHub，避免啟動被網路卡住。
  */
 public final class RoadmapService {
 
-    public static final long TTL_MS = 10L * 60L * 1000L;
+    public static final long TTL_MS = 90L * 1000L;
     public static final long FAILURE_BACKOFF_MS = 2L * 60L * 1000L;
     public static final String UNAVAILABLE = "暫時讀不到施工進度";
     public static final String DEFAULT_REPO = "p4774756/PunchClock";
@@ -24,19 +25,19 @@ public final class RoadmapService {
         public final boolean stale;
         public final long fetchedAt;
         public final String source;
-        public final Integer current;
-        public final String done;
-        public final java.util.List<RoadmapModels.Phase> phases;
+        public final List<RoadmapModels.Issue> issues;
+        public final int openCount;
+        public final int closedCount;
         public final String message;
 
-        View(boolean stale, long fetchedAt, String source, Integer current, String done,
-             java.util.List<RoadmapModels.Phase> phases, String message) {
+        View(boolean stale, long fetchedAt, String source, List<RoadmapModels.Issue> issues,
+             int openCount, int closedCount, String message) {
             this.stale = stale;
             this.fetchedAt = fetchedAt;
             this.source = source;
-            this.current = current;
-            this.done = done;
-            this.phases = phases;
+            this.issues = issues;
+            this.openCount = openCount;
+            this.closedCount = closedCount;
             this.message = message;
         }
     }
@@ -57,7 +58,7 @@ public final class RoadmapService {
     public RoadmapService(Fetcher fetcher, String repo) {
         this.fetcher = fetcher;
         this.repo = repo == null || repo.isBlank() ? DEFAULT_REPO : repo.trim();
-        this.source = "https://github.com/" + this.repo + "/milestones";
+        this.source = "https://github.com/" + this.repo + "/issues";
     }
 
     public static String repoProperty() {
@@ -89,10 +90,10 @@ public final class RoadmapService {
         if (cached != null) {
             return view(true, fetchedAt, cached, null);
         }
-        return view(false, at, new RoadmapModels.Document(null, Collections.emptyList(), null), UNAVAILABLE);
+        return view(false, at, new RoadmapModels.Document(Collections.emptyList()), UNAVAILABLE);
     }
 
     private View view(boolean stale, long at, RoadmapModels.Document document, String message) {
-        return new View(stale, at, source, document.current, document.done, document.phases, message);
+        return new View(stale, at, source, document.issues, document.openCount, document.closedCount, message);
     }
 }

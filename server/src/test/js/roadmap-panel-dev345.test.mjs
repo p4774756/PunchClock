@@ -9,14 +9,19 @@ const publicRoot = join(dirname(fileURLToPath(import.meta.url)), '../../main/res
 
 const Roadmap = await loadPublicModule('roadmap-panel.js');
 
-test('施工進度清單用圓點狀態標記而非假核取方塊', () => {
+test('施工進度改為即時 Issues 卡片，不再寫里程碑子項或群島文案', () => {
   const js = readFileSync(join(publicRoot, 'js/roadmap-panel.js'), 'utf8');
+  const html = readFileSync(join(publicRoot, 'console.html'), 'utf8');
   const css = readFileSync(join(publicRoot, 'css/roadmap.css'), 'utf8');
-  assert.match(js, /roadmap-state/);
-  assert.doesNotMatch(js, /roadmap-check/);
-  assert.match(js, /里程碑子項/);
-  assert.match(css, /\.roadmap-state/);
-  assert.doesNotMatch(css, /\.roadmap-check/);
+  assert.match(js, /進行中 /);
+  assert.match(js, /近期已完成 /);
+  assert.doesNotMatch(js, /群島完工/);
+  assert.doesNotMatch(js, /里程碑子項/);
+  assert.doesNotMatch(js, /虛擬辦公室/);
+  assert.doesNotMatch(js, /經絡研習室/);
+  assert.match(html, /data-roadmap-filter="open"/);
+  assert.match(css, /\.roadmap-issue/);
+  assert.match(css, /\.roadmap-filter/);
 });
 
 test('formatLabDevScreenLines 可列多筆現在在做', () => {
@@ -51,4 +56,22 @@ test('formatLabDevScreenLines 相容舊版單一 current 物件', () => {
     stats: {}
   });
   assert.ok(lines.some((line) => line.includes('i40')));
+});
+
+test('摘要、搜尋與狀態篩選', () => {
+  const issues = [
+    { number: 1213, title: '施工進度改接即時 GitHub Issues', state: 'open', updatedAt: '2026-12-01T14:42:18Z' },
+    { number: 1207, title: '收合指針桌鐘', state: 'closed', updatedAt: '2026-12-01T06:00:00Z' }
+  ];
+  assert.equal(Roadmap.summaryCopy({ openCount: 3, closedCount: 12 }), '進行中 3 張 · 近期已完成 12 張');
+  const openOnly = Roadmap.filterIssues(issues, 'open', { kind: 'none' });
+  assert.equal(openOnly.length, 1);
+  assert.equal(openOnly[0].number, 1213);
+  const hit = Roadmap.filterIssues(issues, 'all', { kind: 'issue', n: 1207 });
+  assert.equal(hit.length, 1);
+  assert.equal(hit[0].title, '收合指針桌鐘');
+  const byTitle = Roadmap.filterIssues(issues, 'all', { kind: 'text', text: '指針' });
+  assert.equal(byTitle.length, 1);
+  const taipei = Roadmap.formatTaipeiTime('2026-12-01T14:42:18Z');
+  assert.match(taipei, /2026\/12\/01 22:42 台北/);
 });
