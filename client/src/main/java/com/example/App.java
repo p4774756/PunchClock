@@ -422,6 +422,7 @@ public class App extends JFrame {
         shell.setSwapIllustrationHandler(this::cycleHomeIllustration);
         pushHomeAlbumToShell();
         shell.setMiniModeHandler(this::applyMiniModeFrameSize);
+        shell.setMiniPinToggleHandler(this::toggleMiniAlwaysOnTop);
         WindowChrome.setTitleBarMiniToggle(this, () -> {
             if (shell != null && !shell.isMiniMode()) {
                 shell.setMiniMode(true);
@@ -470,6 +471,9 @@ public class App extends JFrame {
         }
         String text = peers.isEmpty() ? cloud : cloud + "  ·  " + peers;
         WindowChrome.setStatusText(this, text);
+        if (shell != null) {
+            shell.setMiniStatusText(text);
+        }
     }
 
     private void bindCheckInUiSwitch() {
@@ -827,6 +831,7 @@ public class App extends JFrame {
         }
         if (shell != null) {
             config.miniMode = shell.isMiniMode();
+            config.miniAlwaysOnTop = shell.isMiniAlwaysOnTop();
         }
     }
 
@@ -870,7 +875,11 @@ public class App extends JFrame {
         }
         if (shell != null) {
             shell.setMiniMode(mini);
+            if (config != null) {
+                shell.setMiniAlwaysOnTop(config.miniAlwaysOnTop);
+            }
         }
+        applyMiniAlwaysOnTop(mini);
     }
 
     private void applyMiniModeFrameSize() {
@@ -892,11 +901,13 @@ public class App extends JFrame {
             }
             Dimension miniSize = ShellDimensions.miniSize();
             setSize(miniSize.width, miniSize.height);
+            applyMiniAlwaysOnTop(true);
         } else {
             WindowChrome.setMiniBar(this, false);
             if (marqueeBar != null) {
                 marqueeBar.setVisible(true);
             }
+            applyMiniAlwaysOnTop(false);
             Dimension target = ShellDimensions.defaultSize();
             if (config != null && config.windowWidth > 0 && config.windowHeight > 0) {
                 target = new Dimension(
@@ -906,6 +917,30 @@ public class App extends JFrame {
             setSize(target.width, target.height);
         }
         rememberWindowLayout();
+    }
+
+    private void toggleMiniAlwaysOnTop() {
+        boolean next = shell == null || !shell.isMiniAlwaysOnTop();
+        if (slotController != null && slotController.getConfig() != null) {
+            slotController.getConfig().miniAlwaysOnTop = next;
+        }
+        if (shell != null) {
+            shell.setMiniAlwaysOnTop(next);
+        }
+        applyMiniAlwaysOnTop(shell != null && shell.isMiniMode());
+        saveCloudConfig();
+    }
+
+    /** 置頂只作用在收合桌鐘；展開完整視窗時關閉 always-on-top。 */
+    private void applyMiniAlwaysOnTop(boolean mini) {
+        boolean pin = mini
+                && shell != null
+                && shell.isMiniAlwaysOnTop();
+        try {
+            setAlwaysOnTop(pin);
+        } catch (Exception ex) {
+            // 部分視窗系統不支援置頂，忽略即可。
+        }
     }
 
     private static boolean isLocationOnScreen(int x, int y, int width, int height) {

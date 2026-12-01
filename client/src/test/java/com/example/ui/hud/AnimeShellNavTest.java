@@ -89,7 +89,7 @@ public class AnimeShellNavTest {
     @Test
     public void shellPreviewRendersWithoutError() {
         assertTrue(AnimeShell.renderShellPreview(380, 520, false).getWidth() > 0);
-        assertTrue(AnimeShell.renderShellPreview(300, 56, true).getWidth() > 0);
+        assertTrue(AnimeShell.renderShellPreview(ShellDimensions.MINI_WIDTH, ShellDimensions.MINI_HEIGHT, true).getWidth() > 0);
     }
 
     @Test
