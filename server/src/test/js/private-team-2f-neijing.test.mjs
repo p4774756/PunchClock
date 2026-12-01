@@ -38,12 +38,16 @@ function taipeiDate(isoLocal) {
 }
 
 test('金句都有可靠篇名與全文注音，語料不含拼音', () => {
-  assert.equal(NEIJING_QUOTES.length, 31);
+  assert.equal(NEIJING_QUOTES.length, 140);
+  const texts = new Set();
   const ids = new Set();
   for (const q of NEIJING_QUOTES) {
     assert.ok(q.id && !ids.has(q.id), q.id);
     ids.add(q.id);
+    assert.ok(!texts.has(q.text), '重複原文 ' + q.id);
+    texts.add(q.text);
     assert.ok(q.title && q.text && q.plain && q.source.startsWith('《'), q.id);
+    assert.match(q.source, /^《(素問|靈樞)・/, q.id);
     assert.ok(q.parts.length > 0, q.id);
     const chars = q.text.replace(/[，。；？、]/g, '');
     const rubyChars = q.parts.filter((p) => typeof p !== 'string').map((p) => p.ch).join('');
@@ -89,22 +93,25 @@ test('竹簡面板 HTML 有 ruby、來源與跳脫', () => {
   assert.match(html, new RegExp('data-pt-2f-daily-quote[^>]*data-quote-id="' + today.id + '"|data-quote-id="' + today.id + '"[^>]*data-pt-2f-daily-quote'));
   assert.equal((html.match(new RegExp('data-quote-id="' + today.id + '"', 'g')) || []).length, 1);
   assert.match(html, new RegExp((dailyIdx + 1) + ' / ' + NEIJING_QUOTES.length));
-  assert.match(html, /《素問・通評虛實論》/);
+  assert.match(html, new RegExp(today.source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
 });
 
 test('今日一句只顯示注音行，不重複純文字標題', () => {
   const when = taipeiDate('2026-11-30T12:00:00');
   const today = dailyQuoteAt(when);
-  assert.equal(today.id, 'xie-shi-jing-xu');
-  assert.equal(today.text, '邪氣盛則實，精氣奪則虛。');
+  assert.ok(today && today.id && today.text && today.source);
   const html = quoteListHtml(when);
   const dailyMatch = html.match(/<div class="pt-2f-neijing-daily">([\s\S]*?)<\/div>/);
   assert.ok(dailyMatch, '應有今日一句卡片');
   const daily = dailyMatch[1];
   assert.match(daily, /今日一句/);
-  assert.match(daily, /aria-label="邪氣盛則實，精氣奪則虛。"/);
-  assert.match(daily, /<ruby>邪<rt>ㄒㄧㄝˊ<\/rt><\/ruby>/);
-  assert.match(daily, /《素問・通評虛實論》/);
+  const textRe = today.text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const srcRe = today.source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  assert.match(daily, new RegExp('aria-label="' + textRe + '"'));
+  assert.match(daily, new RegExp(srcRe));
+  const firstRuby = today.parts.find((p) => typeof p !== 'string');
+  assert.ok(firstRuby);
+  assert.match(daily, new RegExp('<ruby>' + firstRuby.ch + '<rt>' + firstRuby.zy.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '<\\/rt><\\/ruby>'));
   assert.match(daily, /白話/);
   assert.doesNotMatch(daily, /pt-2f-neijing-quote-title/);
   assert.doesNotMatch(daily, /<h3/);
