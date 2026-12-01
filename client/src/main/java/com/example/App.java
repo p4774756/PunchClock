@@ -1029,6 +1029,9 @@ public class App extends JFrame {
 
     /** 使用者從寵物泡泡點進聊天。 */
     private PeerChatWindow focusChat(String peerId) {
+        if (peerId != null && !peerId.isBlank()) {
+            clearPeerUnread(peerId);
+        }
         PeerChatWindow window = ensureChatWindow(peerId);
         WindowShake.bringToFront(window);
         window.showAndFocus();
@@ -1095,8 +1098,13 @@ public class App extends JFrame {
     private void receiveChatMessage(String fromId, String text, String imageEncoded, Long sentAtMs, String avatar) {
         rememberPeerAvatar(fromId, avatar);
         InboundPeerDelivery.deliver(chatWindows, chatStore, fromId, text, imageEncoded, sentAtMs);
-        markPeerUnread(fromId);
-        maybeRequestDockAttentionForInboundPeer();
+        Window focused = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusedWindow();
+        if (TaskbarPeerUnread.shouldMarkPeerUnread(chatWindows.get(fromId), focused)) {
+            markPeerUnread(fromId);
+            maybeRequestDockAttentionForInboundPeer();
+        } else {
+            clearPeerUnread(fromId);
+        }
     }
 
     private void markPeerUnread(String peerId) {
@@ -1182,6 +1190,13 @@ public class App extends JFrame {
         @Override
         public void chatClosed(PeerChatWindow window) {
             chatWindows.remove(window.peerId(), window);
+        }
+
+        @Override
+        public void chatFocused(PeerChatWindow window) {
+            if (window != null) {
+                clearPeerUnread(window.peerId());
+            }
         }
     };
 

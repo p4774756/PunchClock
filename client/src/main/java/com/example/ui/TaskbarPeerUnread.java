@@ -5,6 +5,7 @@ import java.awt.Taskbar;
 import java.awt.Window;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -24,6 +25,39 @@ public final class TaskbarPeerUnread {
             return "9+";
         }
         return String.valueOf(count);
+    }
+
+    /**
+     * 收到同事訊息時，是否要標成未讀。
+     * 該同事的聊天視窗已顯示，且視窗作用中或本身就是目前焦點時，回傳 {@code false}。
+     */
+    public static boolean shouldMarkPeerUnread(PeerChatWindow peerWindow, Window focusedWindow) {
+        if (peerWindow == null) {
+            return true;
+        }
+        return shouldMarkPeerUnread(peerWindow.isShowing(), peerWindow.isActive(), peerWindow, focusedWindow);
+    }
+
+    /**
+     * 可單測的未讀決策：視窗已顯示且（作用中或就是目前焦點）時不要標未讀。
+     */
+    public static boolean shouldMarkPeerUnread(
+            boolean showing, boolean active, Object peerWindow, Object focusedWindow) {
+        if (peerWindow == null) {
+            return true;
+        }
+        return !(showing && (active || peerWindow == focusedWindow));
+    }
+
+    /**
+     * 聊天視窗取得焦點或被啟動時，清掉該同事未讀並回傳更新後的徽章文字。
+     */
+    public static String clearUnreadAndBadgeText(Set<String> unreadPeerIds, String peerId) {
+        if (unreadPeerIds != null && peerId != null) {
+            unreadPeerIds.remove(peerId);
+        }
+        int count = unreadPeerIds == null ? 0 : unreadPeerIds.size();
+        return badgeTextForPeerUnreadCount(count);
     }
 
     /** 主視窗或任一聊天視窗已取得焦點時，不應請求 Dock 跳動。 */

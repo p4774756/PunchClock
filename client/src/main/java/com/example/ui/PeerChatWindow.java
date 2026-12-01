@@ -86,6 +86,12 @@ public class PeerChatWindow extends JFrame {
         boolean sendQueuedFiles(String peerId, Component owner, List<Path> files);
 
         void chatClosed(PeerChatWindow window);
+
+        /**
+         * 聊天視窗取得焦點、被啟動，或使用者在此視窗傳送時呼叫。
+         * 預設 no-op，方便測試 Host 不必實作。
+         */
+        default void chatFocused(PeerChatWindow window) {}
     }
 
     static final int MAX_TEXT_CHARS = 10_000;
@@ -264,13 +270,25 @@ public class PeerChatWindow extends JFrame {
         setMinimumSize(PREVIEW_MINIMUM_SIZE);
         setSize(PREVIEW_DEFAULT_SIZE);
 
-        addWindowListener(new WindowAdapter() {
+        WindowAdapter closeAndFocus = new WindowAdapter() {
             @Override
             public void windowClosed(WindowEvent e) {
                 closed = true;
                 host.chatClosed(PeerChatWindow.this);
             }
-        });
+
+            @Override
+            public void windowActivated(WindowEvent e) {
+                host.chatFocused(PeerChatWindow.this);
+            }
+
+            @Override
+            public void windowGainedFocus(WindowEvent e) {
+                host.chatFocused(PeerChatWindow.this);
+            }
+        };
+        addWindowListener(closeAndFocus);
+        addWindowFocusListener(closeAndFocus);
 
         NightTheme.apply(getContentPane());
         clearAttachedImages();
@@ -473,6 +491,7 @@ public class PeerChatWindow extends JFrame {
             String text = PeerGraffiti.messageText(mode);
             sending = true;
             refreshEnabled();
+            host.chatFocused(this);
             host.sendMessage(peerId, text, imageEncoded, ok -> SwingUtilities.invokeLater(() -> {
                 sending = false;
                 refreshEnabled();
@@ -496,6 +515,7 @@ public class PeerChatWindow extends JFrame {
                     + text.length() + " 字）。", "傳送訊息");
             return;
         }
+        host.chatFocused(this);
         if (hasFiles) {
             List<Path> files = new ArrayList<>(pendingFiles);
             if (host.sendQueuedFiles(peerId, this, files)) {
