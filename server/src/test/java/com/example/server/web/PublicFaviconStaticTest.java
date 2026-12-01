@@ -61,4 +61,23 @@ public class PublicFaviconStaticTest {
         assertTrue(response.headers().firstValue("Content-Type").orElse("").contains("image/svg"));
         assertTrue(response.body().length > 20);
     }
+
+    @Test
+    public void okiAvatarIsServed() throws Exception {
+        HttpResponse<byte[]> response = http.send(
+                HttpRequest.newBuilder(URI.create(base + "/img/oki-avatar.webp"))
+                        .GET()
+                        .timeout(Duration.ofSeconds(15))
+                        .build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+        assertEquals(200, response.statusCode());
+        assertTrue(response.headers().firstValue("Content-Type").orElse("").toLowerCase().contains("image/webp"));
+        assertTrue(response.body().length > 1000);
+        // RIFF....WEBP
+        byte[] b = response.body();
+        assertEquals('R', (char) b[0]);
+        assertEquals('I', (char) b[1]);
+        assertEquals('F', (char) b[2]);
+        assertEquals('F', (char) b[3]);
+    }
 }

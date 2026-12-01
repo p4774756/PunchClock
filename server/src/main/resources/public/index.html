@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b2a4a">
   <title>像素水族箱</title>
-  <meta name="description" content="復古像素風療癒水族箱：掛著看魚、餵食養成，點一下灑飼料。">
+  <meta name="description" content="復古像素風療癒水族箱：掛著看魚，點水面灑飼料，長按吐泡泡。">
   <meta property="og:title" content="像素水族箱">
-  <meta property="og:description" content="復古像素風療癒水族箱：掛著看魚、餵食養成，點一下灑飼料。">
+  <meta property="og:description" content="復古像素風療癒水族箱：掛著看魚，點水面灑飼料，長按吐泡泡。">
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
@@ -17,25 +17,27 @@
 </head>
 <body class="aq-page">
   <main class="aq-root" aria-label="像素水族箱">
-    <canvas class="aq-canvas" data-aquarium-canvas width="256" height="160" role="img" aria-label="復古像素風水族箱：小丑魚、黃三角、燈魚群、水母與小蝦在水草間悠游，點一下水裡就會灑下飼料"></canvas>
+    <canvas class="aq-canvas" data-aquarium-canvas width="256" height="160" role="img" aria-label="復古像素風水族箱：小丑魚、燈魚、神仙魚、像素河豚、小海龜與水母在水草間悠游，點水面灑飼料，長按吐泡泡"></canvas>
   </main>
   <aside class="aq-status is-idle" data-aquarium-status aria-live="polite">
-    <button type="button" class="aq-status-btn" data-aquarium-status-btn data-aquarium-status-toggle aria-expanded="false" aria-controls="aq-status-list" aria-label="Oki 待命中">
-      <span class="aq-status-dot" data-aquarium-status-dot aria-hidden="true"></span>
+    <button type="button" class="aq-status-btn" data-aquarium-status-btn data-aquarium-status-toggle aria-expanded="false" aria-controls="aq-status-panel" aria-label="Oki 待命中">
+      <span class="aq-status-portrait">
+        <img class="aq-status-avatar" data-aquarium-avatar src="/img/oki-avatar.webp?v={{SERVER_ASSET_QUERY}}" alt="火辣女特助" width="32" height="32" decoding="async">
+        <span class="aq-status-dot" data-aquarium-status-dot aria-hidden="true"></span>
+      </span>
       <span class="aq-status-copy">
         <span class="aq-status-title" data-aquarium-status-title>Oki 待命中</span>
         <span class="aq-status-sub" data-aquarium-status-sub data-aquarium-status-note hidden></span>
       </span>
     </button>
-    <ul class="aq-status-list" id="aq-status-list" data-aquarium-status-list hidden></ul>
+    <div class="aq-status-panel" id="aq-status-panel" data-aquarium-status-panel hidden>
+      <div class="aq-status-pop-head">
+        <img class="aq-status-avatar-lg" data-aquarium-avatar-lg src="/img/oki-avatar.webp?v={{SERVER_ASSET_QUERY}}" alt="火辣女特助" width="56" height="56" decoding="async">
+      </div>
+      <ul class="aq-status-list" id="aq-status-list" data-aquarium-status-list></ul>
+    </div>
   </aside>
   <nav class="aq-corner" data-aquarium-corner aria-label="快捷連結">
-    <button type="button" class="aq-icon aq-book" data-aquarium-book aria-label="魚缸圖鑑與擺飾" title="魚缸圖鑑" aria-expanded="false" aria-controls="aq-drawer">
-      <svg viewBox="0 0 17 17" width="17" height="17" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
-        <path class="aq-icon-shadow" transform="translate(1 1)" d="M5 3h7v1h-7zM4 4h9v1h-9zM3 5h11v1h-11zM3 6h11v1h-11zM3 7h11v1h-11zM4 8h9v1h-9zM5 9h7v1h-7zM6 10h5v1h-5z"/>
-        <path class="aq-icon-face" d="M5 3h7v1h-7zM4 4h9v1h-9zM3 5h11v1h-11zM3 6h11v1h-11zM3 7h11v1h-11zM4 8h9v1h-9zM5 9h7v1h-7zM6 10h5v1h-5zM7 6h3v1h-3z"/>
-      </svg>
-    </button>
     <a class="aq-icon aq-download" href="/download" aria-label="下載小寶貝" title="下載 JAR / 小寶貝" data-aquarium-download>
       <svg viewBox="0 0 17 17" width="17" height="17" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
         <path class="aq-icon-shadow" transform="translate(1 1)" d="M7 1h2v1h-2zM7 2h2v1h-2zM7 3h2v1h-2zM7 4h2v1h-2zM5 5h6v1h-6zM6 6h4v1h-4zM7 7h2v1h-2zM3 10h10v1h-10zM3 11h2v1h-2zM11 11h2v1h-2zM3 12h2v1h-2zM11 12h2v1h-2zM3 13h10v1h-10z"/>
@@ -49,17 +51,6 @@
       </svg>
     </a>
   </nav>
-  <aside class="aq-drawer" id="aq-drawer" data-aquarium-drawer hidden>
-    <header class="aq-drawer-head">
-      <h2 class="aq-drawer-title">魚缸圖鑑</h2>
-      <button type="button" class="aq-drawer-close" data-aquarium-drawer-close aria-label="關閉圖鑑">×</button>
-    </header>
-    <div class="aq-drawer-stats" data-aquarium-drawer-stats></div>
-    <h3 class="aq-drawer-label">魚種</h3>
-    <ul class="aq-codex" data-aquarium-drawer-species></ul>
-    <h3 class="aq-drawer-label">擺飾</h3>
-    <ul class="aq-decor" data-aquarium-drawer-decor></ul>
-  </aside>
   <script type="module" src="{{SERVER_JS_BASE}}/pixel-aquarium.js"></script>
 </body>
 </html>

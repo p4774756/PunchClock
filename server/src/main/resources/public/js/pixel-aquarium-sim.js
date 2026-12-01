@@ -1,6 +1,6 @@
 /**
- * 首頁復古像素風水族箱的純邏輯（#1202）：不碰 DOM，座標單位都是「虛擬像素」。
- * 魚群巡游、點擊灑飼料、魚轉向搶食、氣泡上升、水母漂浮、小蝦在沙地散步。
+ * 首頁復古像素風水族箱的純邏輯（#1202／#1221）：不碰 DOM，座標單位都是「虛擬像素」。
+ * 魚群巡游、點水面灑飼料、長按／拖曳吐泡泡、點魚逗牠、偶爾刷青苔。
  * 同一個 seed 與同一串 dt 會得到完全相同的結果，方便單元測試。
  */
 
@@ -23,6 +23,20 @@ export const EAT_RADIUS = 3.5;
 export const EAT_COOLDOWN = 0.35;
 export const SPARKLE_LIFE = 0.55;
 export const MAX_DT = 0.1;
+export const MAX_ALGAE = 4;
+export const ALGAE_INTERVAL = 28;
+export const ALGAE_HIT_RADIUS = 10;
+export const HEART_LIFE = 1.15;
+export const HAPPY_TIME = 3.2;
+export const PUFF_TIME = 1.35;
+export const PUFF_SCALE = 1.45;
+export const TURTLE_BOOST_TIME = 2.2;
+export const POINTER_HOLD_MS = 220;
+export const POINTER_DRAG = 5;
+export const BUBBLE_CHASE_RADIUS = 96;
+export const FULL_BITES = 2;
+export const ALWAYS_DECOR = Object.freeze(['treasure_chest', 'glowing_coral', 'shell_lamp']);
+export const RESIDENT_FISH = Object.freeze(['puffer', 'angelfish', 'turtle']);
 
 const TETRA_SLOTS = [[0, 0], [-10, -5], [-10, 5], [-20, -1], [8, -7], [6, 7]];
 
@@ -111,8 +125,12 @@ export function sceneLayout(layout) {
 }
 
 export function fishScale(fish) {
-  const s = fish && fish.scale;
-  return s > 0 ? s : 1;
+  const base = fish && fish.scale > 0 ? fish.scale : 1;
+  const puff = fish && fish.puff > 0 ? fish.puff : 0;
+  if (puff <= 0) return base;
+  const u = Math.min(1, puff / PUFF_TIME);
+  const k = u > 0.22 ? 1 : u / 0.22;
+  return base * (1 + (PUFF_SCALE - 1) * k);
 }
 
 export function fishBounds(state, fish, chasing) {
@@ -194,7 +212,7 @@ export function createAquarium(opts) {
     t: 0, rng, layout, scene: sceneLayout(layout),
     fish: [], school: null, pellets: [], bubbles: [], sparkles: [], shrimp: [], jelly: null,
     emitterTimers: [], eaten: 0, dropped: 0,
-    pearlsOnSand: [], algae: [], hearts: [], floats: [], activeDecor: [], raising: null
+    algae: [], hearts: [], activeDecor: ALWAYS_DECOR.slice(), algaeTimer: 0
   };
   const W = layout.width;
   const midY = (layout.swimTop + layout.swimBottom) / 2;
@@ -221,6 +239,8 @@ export function createAquarium(opts) {
     const e = state.scene.emitters[i % state.scene.emitters.length];
     spawnBubble(state, e.x, layout.surface + 4 + (e.y - layout.surface - 4) * rng());
   }
+  for (const kind of RESIDENT_FISH) addUnlockFish(state, kind);
+  state.activeDecor = ALWAYS_DECOR.slice();
   return state;
 }
 
@@ -299,11 +319,19 @@ function removePellet(state, p) {
   if (i >= 0) state.pellets.splice(i, 1);
 }
 
-function eatPellet(state, p) {
+function eatPellet(state, p, fish) {
   removePellet(state, p);
   state.eaten += 1;
   state.sparkles.push({ x: p.x, y: p.y, age: 0, life: SPARKLE_LIFE });
   spawnBubble(state, p.x, p.y - 2, 0);
+  if (!fish) return;
+  fish.bites = (fish.bites || 0) + 1;
+  if (fish.bites >= FULL_BITES) {
+    fish.bites = 0;
+    fish.happy = Math.max(fish.happy || 0, HAPPY_TIME);
+    spawnHearts(state, p.x, p.y - 2, 3);
+    spawnBubble(state, p.x + 1, p.y - 4, 1);
+  }
 }
 
 function stepPellets(state, dt) {
@@ -348,10 +376,14 @@ function stepSchool(state, dt) {
 function stepFish(state, f, dt) {
   const spec = FISH_SPECS[f.kind];
   f.cooldown = Math.max(0, f.cooldown - dt);
+  f.puff = Math.max(0, (f.puff || 0) - dt);
+  f.boost = Math.max(0, (f.boost || 0) - dt);
+  f.curious = Math.max(0, (f.curious || 0) - dt);
   let target = f.cooldown <= 0 ? nearestPellet(state, mouthX(f), f.cy, spec.detect) : null;
   let tx;
   let ty;
   let speed;
+  let chasingFood = !!target;
   if (target) {
     f.chasing = true;
     const off = target.x >= f.cx ? -(spec.w / 2 - 1) : (spec.w / 2 - 1);
@@ -373,11 +405,22 @@ function stepFish(state, f, dt) {
       ty = f.ty;
       speed = spec.cruise;
     }
+    if (f.curious > 0) {
+      const bubble = nearestBubble(state, f.cx, f.cy, BUBBLE_CHASE_RADIUS, true)
+        || nearestBubble(state, f.tx, f.ty, BUBBLE_CHASE_RADIUS, true);
+      if (bubble || (f.tx != null && f.ty != null)) {
+        f.chasing = true;
+        tx = bubble ? bubble.x : f.tx;
+        ty = bubble ? bubble.y : f.ty;
+        speed = spec.cruise * 1.55;
+      }
+    }
   }
   if (f.happy > 0) {
     f.happy = Math.max(0, f.happy - dt);
-    if (!target) speed *= 1.35;
+    if (!chasingFood) speed *= 1.35;
   }
+  if (f.boost > 0) speed *= 1.85;
   const dx = tx - f.cx;
   const dy = ty - f.cy;
   const dist = Math.hypot(dx, dy);
@@ -396,11 +439,12 @@ function stepFish(state, f, dt) {
   if (clampFish(state, f, f.chasing) && !f.chasing && f.kind !== 'tetra') f.wander = 0;
   if (f.vx > 0.8) f.dir = 1;
   else if (f.vx < -0.8) f.dir = -1;
-  f.anim += dt * (f.chasing ? 3.2 : 1.4 + Math.min(1.5, Math.abs(f.vx) / spec.cruise));
+  const flap = f.boost > 0 ? 4.4 : (f.chasing ? 3.2 : 1.4 + Math.min(1.5, Math.abs(f.vx) / spec.cruise));
+  f.anim += dt * flap;
   if (target) {
     const mx = mouthX(f);
     if (Math.abs(target.x - mx) <= EAT_RADIUS && Math.abs(target.y - f.cy) <= spec.h / 2 + 1) {
-      eatPellet(state, target);
+      eatPellet(state, target, f);
       f.cooldown = EAT_COOLDOWN;
       f.chasing = false;
       f.wander = 0;
@@ -538,6 +582,8 @@ export function stepAquarium(state, rawDt) {
   stepJelly(state, dt);
   stepBubbles(state, dt);
   stepSparkles(state, dt);
+  stepAlgaeGrowth(state, dt);
+  stepFx(state, dt);
   return state;
 }
 
@@ -570,7 +616,7 @@ export function resizeAquarium(state, width, height) {
   }
   for (const b of state.bubbles) { b.baseX *= sx; b.x *= sx; b.y = mapY(b.y); }
   for (const sp of state.sparkles) { sp.x *= sx; sp.y = mapY(sp.y); }
-  for (const list of [state.pearlsOnSand, state.algae, state.hearts, state.floats]) {
+  for (const list of [state.algae, state.hearts]) {
     if (!list) continue;
     for (const t of list) {
       t.x *= sx;
@@ -593,8 +639,262 @@ export function snapshotAquarium(state) {
     jelly: [round(state.jelly.cx), round(state.jelly.cy)],
     eaten: state.eaten,
     fishKinds: state.fish.map((f) => f.kind),
-    scales: state.fish.map((f) => round(f.scale == null ? 1 : f.scale)),
-    pearls: (state.pearlsOnSand || []).map((p) => [p.id, round(p.x), round(p.y)]),
-    algae: (state.algae || []).map((a) => [a.id, round(a.x), round(a.y)])
+    scales: state.fish.map((f) => round(fishScale(f))),
+    decor: (state.activeDecor || []).slice(),
+    algae: (state.algae || []).map((a) => [a.id, round(a.x), round(a.y)]),
+    hearts: (state.hearts || []).length
   };
+}
+
+function ensureFx(state) {
+  if (!state.algae) state.algae = [];
+  if (!state.hearts) state.hearts = [];
+  if (!state.activeDecor || !state.activeDecor.length) state.activeDecor = ALWAYS_DECOR.slice();
+}
+
+export function nearestBubble(state, x, y, radius, onlyAttract) {
+  let best = null;
+  let bestD = radius * radius;
+  for (const b of state.bubbles || []) {
+    if (onlyAttract && !b.attract) continue;
+    const dx = b.x - x;
+    const dy = b.y - y;
+    const d = dx * dx + dy * dy;
+    if (d <= bestD) { bestD = d; best = b; }
+  }
+  return best;
+}
+
+export function spawnHearts(state, x, y, count) {
+  ensureFx(state);
+  const n = count == null ? 4 : count;
+  const r = state.rng || Math.random;
+  for (let i = 0; i < n; i++) {
+    state.hearts.push({
+      x: x + (r() - 0.5) * 10,
+      y: y + (r() - 0.5) * 6,
+      vx: (r() - 0.5) * 6,
+      vy: -8 - r() * 8,
+      age: 0,
+      life: HEART_LIFE + r() * 0.25
+    });
+  }
+}
+
+export function cheerNearbyFish(state, x, y) {
+  for (const f of state.fish) {
+    if (Math.hypot(f.cx - x, f.cy - y) < 70) f.happy = Math.max(f.happy || 0, HAPPY_TIME);
+  }
+}
+
+export function hitFish(state, x, y) {
+  let best = null;
+  let bestD = Infinity;
+  for (const f of state.fish || []) {
+    const spec = FISH_SPECS[f.kind];
+    if (!spec) continue;
+    const sc = fishScale(f);
+    const hw = spec.w * sc / 2 + 1.5;
+    const hh = spec.h * sc / 2 + 1.5;
+    const dx = f.cx - x;
+    const dy = f.cy - y;
+    if (Math.abs(dx) <= hw && Math.abs(dy) <= hh) {
+      const d = dx * dx + dy * dy;
+      if (d < bestD) { bestD = d; best = f; }
+    }
+  }
+  return best;
+}
+
+export function pokeFish(state, fish) {
+  if (!fish) return false;
+  fish.happy = Math.max(fish.happy || 0, HAPPY_TIME * 0.7);
+  if (fish.kind === 'puffer') {
+    fish.puff = PUFF_TIME;
+  } else if (fish.kind === 'turtle') {
+    fish.boost = TURTLE_BOOST_TIME;
+    fish.anim += 1.2;
+    spawnHearts(state, fish.cx, fish.cy - 4, 2);
+  } else {
+    const spec = FISH_SPECS[fish.kind];
+    fish.dir = -fish.dir;
+    fish.vx = fish.dir * (spec ? spec.dash : 20);
+    fish.vy = ((state.rng ? state.rng() : Math.random()) - 0.5) * 10;
+    fish.wander = 0.35;
+    pickWanderTarget(state, fish);
+    spawnBubble(state, fish.cx, fish.cy - 3, 1);
+    if ((state.rng ? state.rng() : Math.random()) < 0.55) spawnHearts(state, fish.cx, fish.cy - 2, 1);
+  }
+  return true;
+}
+
+export function blowBubbles(state, x, y, count) {
+  const L = state.layout;
+  const r = state.rng || Math.random;
+  const cx = clamp(Number(x) || 0, 2, L.width - 3);
+  const cy = clamp(Number(y) || 0, L.surface + 2, L.sandTop - 2);
+  const n = count == null ? 1 + Math.floor(r() * 2) : count;
+  const made = [];
+  for (let i = 0; i < n; i++) {
+    const b = spawnBubble(state, cx + (r() - 0.5) * 3, cy + (r() - 0.5) * 2);
+    b.attract = true;
+    made.push(b);
+  }
+  attractFishTo(state, cx, cy);
+  return made;
+}
+
+export function attractFishTo(state, x, y) {
+  for (const f of state.fish) {
+    if (Math.hypot(f.cx - x, f.cy - y) < BUBBLE_CHASE_RADIUS) {
+      f.curious = Math.max(f.curious || 0, 1.8);
+      f.tx = x;
+      f.ty = y;
+    }
+  }
+}
+
+function hitToken(list, x, y, radius) {
+  let best = null;
+  let bestD = radius * radius;
+  for (const t of list || []) {
+    const dx = t.x - x;
+    const dy = t.y - y;
+    const d = dx * dx + dy * dy;
+    if (d <= bestD) { bestD = d; best = t; }
+  }
+  return best;
+}
+
+export function hitAlgae(state, x, y) {
+  ensureFx(state);
+  return hitToken(state.algae, x, y, ALGAE_HIT_RADIUS);
+}
+
+export function spawnAlgae(state) {
+  ensureFx(state);
+  if (state.algae.length >= MAX_ALGAE) return null;
+  const L = state.layout;
+  const r = state.rng || Math.random;
+  const edge = Math.floor(r() * 4);
+  let x;
+  let y;
+  if (edge === 0) {
+    x = 3 + r() * 8;
+    y = L.swimTop + r() * Math.max(8, L.swimBottom - L.swimTop);
+  } else if (edge === 1) {
+    x = L.width - 11 + r() * 8;
+    y = L.swimTop + r() * Math.max(8, L.swimBottom - L.swimTop);
+  } else if (edge === 2) {
+    x = L.width * 0.12 + r() * L.width * 0.76;
+    y = L.surface + 4 + r() * 10;
+  } else {
+    x = L.width * 0.12 + r() * L.width * 0.76;
+    y = L.sandTop - 6 - r() * 10;
+  }
+  const patch = {
+    id: 'a-' + Math.floor((state.t || 0) * 1000) + '-' + Math.floor(r() * 1e6),
+    kind: 'algae',
+    x: clamp(x, 2, L.width - 3),
+    y: clamp(y, L.surface + 2, L.height - 3),
+    age: 0
+  };
+  state.algae.push(patch);
+  return patch;
+}
+
+export function scrubAlgae(state, patch) {
+  if (!patch) return false;
+  ensureFx(state);
+  const i = state.algae.indexOf(patch);
+  if (i < 0) return false;
+  state.algae.splice(i, 1);
+  for (let k = 0; k < 6; k++) spawnBubble(state, patch.x + (k - 2.5), patch.y - 1, k % 3);
+  spawnHearts(state, patch.x, patch.y, 6);
+  cheerNearbyFish(state, patch.x, patch.y);
+  return true;
+}
+
+function stepAlgaeGrowth(state, dt) {
+  ensureFx(state);
+  state.algaeTimer = (state.algaeTimer || 0) + dt;
+  while (state.algae.length < MAX_ALGAE && state.algaeTimer >= ALGAE_INTERVAL) {
+    state.algaeTimer -= ALGAE_INTERVAL;
+    spawnAlgae(state);
+  }
+  for (const a of state.algae) a.age = (a.age || 0) + dt;
+}
+
+export function stepFx(state, dt) {
+  ensureFx(state);
+  for (let i = state.hearts.length - 1; i >= 0; i--) {
+    const h = state.hearts[i];
+    h.age += dt;
+    h.x += h.vx * dt;
+    h.y += h.vy * dt;
+    h.vy += 4 * dt;
+    if (h.age >= h.life) state.hearts.splice(i, 1);
+  }
+}
+
+/** 觸控手勢：短點餵食／逗魚／刷青苔，長按或拖曳則吐泡泡（不灑飼料）。 */
+export function createTouchController(state) {
+  const session = { mode: 'idle', x: 0, y: 0, startX: 0, startY: 0, startT: 0 };
+  function begin(x, y, now) {
+    session.mode = 'pending';
+    session.x = session.startX = x;
+    session.y = session.startY = y;
+    session.startT = now || 0;
+    return session;
+  }
+  function maybeStartBubbles(now) {
+    if (session.mode !== 'pending') return false;
+    const held = (now || 0) - session.startT >= POINTER_HOLD_MS;
+    const dragged = Math.hypot(session.x - session.startX, session.y - session.startY) >= POINTER_DRAG;
+    if (!held && !dragged) return false;
+    session.mode = 'bubbles';
+    blowBubbles(state, session.x, session.y);
+    return true;
+  }
+  function move(x, y, now) {
+    if (session.mode === 'idle') return session;
+    session.x = x;
+    session.y = y;
+    maybeStartBubbles(now);
+    if (session.mode === 'bubbles') blowBubbles(state, x, y);
+    return session;
+  }
+  function tick(now) {
+    if (session.mode === 'pending') maybeStartBubbles(now);
+    else if (session.mode === 'bubbles') blowBubbles(state, session.x, session.y);
+    return session;
+  }
+  function end(x, y, now) {
+    if (x != null) session.x = x;
+    if (y != null) session.y = y;
+    maybeStartBubbles(now);
+    const mode = session.mode;
+    const px = session.x;
+    const py = session.y;
+    session.mode = 'idle';
+    if (mode === 'bubbles') return { action: 'bubbles', x: px, y: py };
+    if (mode !== 'pending') return { action: 'idle', x: px, y: py };
+    const algae = hitAlgae(state, px, py);
+    if (algae) {
+      scrubAlgae(state, algae);
+      return { action: 'scrub', x: px, y: py, target: algae };
+    }
+    const fish = hitFish(state, px, py);
+    if (fish) {
+      pokeFish(state, fish);
+      return { action: 'poke', x: px, y: py, target: fish };
+    }
+    dropFood(state, px, py);
+    return { action: 'feed', x: px, y: py };
+  }
+  function cancel() {
+    session.mode = 'idle';
+    return session;
+  }
+  return { begin, move, tick, end, cancel, session };
 }

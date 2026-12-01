@@ -230,9 +230,7 @@ export function eventHitsAquariumChrome(ev) {
   return !!(t.closest('[data-aquarium-status]')
     || t.closest('[data-aquarium-corner]')
     || t.closest('[data-aquarium-gear]')
-    || t.closest('[data-aquarium-download]')
-    || t.closest('[data-aquarium-book]')
-    || t.closest('[data-aquarium-drawer]'));
+    || t.closest('[data-aquarium-download]'));
 }
 
 export function shouldDropFoodFromEvent(ev) {
@@ -265,6 +263,7 @@ export function renderStatusBadge(root, view, opts) {
   const noteEl = root.querySelector('[data-aquarium-status-note]')
     || root.querySelector('[data-aquarium-status-sub]');
   const listEl = root.querySelector('[data-aquarium-status-list]');
+  const panel = root.querySelector('[data-aquarium-status-panel]');
   if (titleEl) titleEl.textContent = data.title;
   if (noteEl) {
     noteEl.textContent = data.note || '';
@@ -275,6 +274,7 @@ export function renderStatusBadge(root, view, opts) {
     toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
     toggle.disabled = !data.active;
   }
+  if (panel) setHidden(panel, !expanded);
   if (listEl) {
     listEl.replaceChildren();
     if (expanded) {
