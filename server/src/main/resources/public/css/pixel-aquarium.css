@@ -44,7 +44,8 @@ body {
 
 .aq-icon,
 .aq-gear,
-.aq-download {
+.aq-download,
+.aq-speaker {
   width: 34px;
   height: 34px;
   display: flex;
@@ -61,20 +62,24 @@ body {
 .aq-gear:hover,
 .aq-gear:focus-visible,
 .aq-download:hover,
-.aq-download:focus-visible {
+.aq-download:focus-visible,
+.aq-speaker:hover,
+.aq-speaker:focus-visible {
   opacity: 0.95;
 }
 
 .aq-icon:focus-visible,
 .aq-gear:focus-visible,
-.aq-download:focus-visible {
+.aq-download:focus-visible,
+.aq-speaker:focus-visible {
   outline: 2px solid #a8e4ff;
   outline-offset: 2px;
 }
 
 .aq-icon svg,
 .aq-gear svg,
-.aq-download svg {
+.aq-download svg,
+.aq-speaker svg {
   width: 34px;
   height: 34px;
   image-rendering: pixelated;
@@ -91,6 +96,23 @@ body {
   opacity: 0.7;
 }
 
+
+
+.aq-speaker {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+  font: inherit;
+  color: inherit;
+}
+
+.aq-speaker[aria-pressed="true"] .aq-speaker-mute,
+.aq-speaker:not([aria-pressed="true"]) .aq-speaker-waves {
+  display: none;
+}
 
 /* #1209 左上角復古像素「Oki 上工中」狀態卡，避開右下齒輪與中央魚群 */
 .aq-status {

@@ -269,7 +269,7 @@ test('點擊狀態卡本身要攔下來，不可灑飼料', () => {
   assert.equal(shouldDropFoodFromEvent({ target: null }), true);
 });
 
-test('點擊下載或齒輪圖示也不可灑飼料', () => {
+test('點擊下載、齒輪或喇叭圖示也不可灑飼料', () => {
   const hit = (attr) => ({
     target: { closest(sel) { return sel === attr ? this : null; } }
   });
@@ -277,6 +277,8 @@ test('點擊下載或齒輪圖示也不可灑飼料', () => {
   assert.equal(shouldDropFoodFromEvent(hit('[data-aquarium-download]')), false);
   assert.equal(eventHitsAquariumChrome(hit('[data-aquarium-gear]')), true);
   assert.equal(shouldDropFoodFromEvent(hit('[data-aquarium-gear]')), false);
+  assert.equal(eventHitsAquariumChrome(hit('[data-aquarium-speaker]')), true);
+  assert.equal(shouldDropFoodFromEvent(hit('[data-aquarium-speaker]')), false);
   assert.equal(eventHitsAquariumChrome(hit('[data-aquarium-corner]')), true);
   assert.equal(shouldDropFoodFromEvent(hit('[data-aquarium-corner]')), false);
   assert.equal(eventHitsAquariumChrome(hit('[data-aquarium-book]')), false);
