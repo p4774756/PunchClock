@@ -12,6 +12,8 @@ const {
   AQUARIUM_OCTOPUS_NAME,
   AQUARIUM_OCTOPUS_COLOR,
   AQUARIUM_OCTOPUS_POSITION,
+  AQUARIUM_OCTOPUS_SWIM_BOUNDS,
+  aquariumOctopusDriftPosition,
   buildAquariumOctopus,
   updateAquariumOctopus,
   applyAquariumOctopusHighlight,
@@ -68,25 +70,65 @@ test('小章魚有珊瑚粉色、大眼睛、觸手與命中盒，沒有常駐�
   assert.notEqual(AQUARIUM_OCTOPUS_COLOR, 0xff4a3a);
 });
 
-test('小章魚位置在浴缸開口近水面，避開礁石與磚框', () => {
-  const p = AQUARIUM_OCTOPUS_POSITION;
+function assertInsideOpeningAndWater(p, label) {
   // 與 private-team-scene-build-tub.js 的 TUB_CX／TUB_CZ／IN_HW／IN_HD 對齊。
   const TUB_CX = 0;
   const TUB_CZ = 0.64;
   const IN_HW = 0.79;
   const IN_HD = 0.47;
   const MARGIN = 0.18;
-  assert.ok(Math.abs(p.x - TUB_CX) < IN_HW - MARGIN, 'x 要在開口內、離開磚框');
-  assert.ok(Math.abs(p.z - TUB_CZ) < IN_HD - MARGIN, 'z 要在開口內、離開磚框');
-  assert.ok(p.y < PRIVATE_TEAM_WATER_Y - 0.08, '整隻潛在水面下');
-  assert.ok(p.y > -0.5, '要夠淺，斜俯視才不會透視到磚框底下');
+  assert.ok(Math.abs(p.x - TUB_CX) < IN_HW - MARGIN, `${label}: x 要在開口內、離開磚框`);
+  assert.ok(Math.abs(p.z - TUB_CZ) < IN_HD - MARGIN, `${label}: z 要在開口內、離開磚框`);
+  assert.ok(p.y < PRIVATE_TEAM_WATER_Y - 0.2, `${label}: 整隻潛在水面下，並離開缸頂`);
+  assert.ok(p.y > -2.0, `${label}: 要留在中上層，不要沉到珊瑚床`);
+  const b = AQUARIUM_OCTOPUS_SWIM_BOUNDS;
+  assert.ok(p.x >= b.xMin - 1e-9 && p.x <= b.xMax + 1e-9, `${label}: x 在漂游範圍`);
+  assert.ok(p.y >= b.yMin - 1e-9 && p.y <= b.yMax + 1e-9, `${label}: y 在漂游範圍`);
+  assert.ok(p.z >= b.zMin - 1e-9 && p.z <= b.zMax + 1e-9, `${label}: z 在漂游範圍`);
   for (const rf of PRIVATE_TEAM_REEFS) {
-    const dx = p.x - rf.x;
-    const dz = p.z - rf.z;
-    const dist = Math.hypot(dx, dz);
-    // 近水面的章魚只要水平距離不要直接插進礁心；礁頂約在 -2.2 以下。
-    assert.ok(dist > 0.15, `離礁心太近: reef(${rf.x},${rf.z}) dist=${dist}`);
+    const top = -3.068 + rf.h;
+    if (p.y > top + 0.15) continue;
+    const dist = Math.hypot(p.x - rf.x, p.z - rf.z);
+    assert.ok(dist > rf.r + 0.08, `${label}: 離礁石太近 reef(${rf.x},${rf.z}) dist=${dist}`);
   }
+}
+
+test('休姿在浴缸開口的中上層水域，避開礁石與磚框', () => {
+  assertInsideOpeningAndWater(AQUARIUM_OCTOPUS_POSITION, 'home');
+  assert.ok(AQUARIUM_OCTOPUS_POSITION.y < -0.6, '休姿不可再釘在缸頂');
+  assert.ok(AQUARIUM_OCTOPUS_POSITION.y > -1.4, '休姿維持中上層，1F 俯視也看得到');
+});
+
+test('飄游路徑會隨時間在缸裡移動，並一直留在安全範圍內', () => {
+  const b = AQUARIUM_OCTOPUS_SWIM_BOUNDS;
+  assert.ok(b.yMax - b.yMin >= 1.0, 'Y 要有足夠水柱可以上下飄');
+  const p0 = aquariumOctopusDriftPosition(0);
+  const p1 = aquariumOctopusDriftPosition(9);
+  assertInsideOpeningAndWater(p0, 't=0');
+  assertInsideOpeningAndWater(p1, 't=9');
+  assert.ok(Math.hypot(p1.x - p0.x, p1.y - p0.y, p1.z - p0.z) > 0.2, '一段時間後要明顯換位置');
+
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (let t = 0; t <= 120; t += 0.5) {
+    const p = aquariumOctopusDriftPosition(t);
+    assertInsideOpeningAndWater(p, `t=${t}`);
+    minY = Math.min(minY, p.y);
+    maxY = Math.max(maxY, p.y);
+    minX = Math.min(minX, p.x);
+    maxX = Math.max(maxX, p.x);
+    minZ = Math.min(minZ, p.z);
+    maxZ = Math.max(maxZ, p.z);
+  }
+  assert.ok(maxY - minY > 0.8, `Y 要在水柱裡上下走，span=${maxY - minY}`);
+  assert.ok(maxX - minX > 0.5, `X 要左右飄，span=${maxX - minX}`);
+  assert.ok(maxZ - minZ > 0.25, `Z 要前後飄，span=${maxZ - minZ}`);
+  assert.ok(maxY < -0.3, '最高點仍要離開缸頂');
+  assert.ok(minY > -2.0, '最低點不可掉進珊瑚床');
 });
 
 test('沒有常駐下載標牌，互動與窗邊滑鼠一樣不寫 canvas.title', () => {
@@ -105,9 +147,10 @@ test('沒有常駐下載標牌，互動與窗邊滑鼠一樣不寫 canvas.title'
   assert.doesNotMatch(src, /hover === 'handheld'\) canvas\.title/);
 });
 
-test('觸手與身體會隨時間輕輕擺動，reducedMotion 時停在原處', () => {
+test('觸手與身體會隨時間輕輕擺動，本體也會在缸裡換位置；reducedMotion 時停在休姿', () => {
   const oct = buildAquariumOctopus(new THREE.Group());
   updateAquariumOctopus(oct, 0);
+  const group0 = oct.group.position.clone();
   const head0 = oct.visual.position.clone();
   const rot0 = oct.visual.rotation.y;
   const ten0 = oct.tentacles[0].rotation.clone();
@@ -119,14 +162,29 @@ test('觸手與身體會隨時間輕輕擺動，reducedMotion 時停在原處', 
       Math.abs(oct.tentacles[0].rotation.z - ten0.z) > 0.001,
     '觸手會擺'
   );
-  const mid = oct.visual.position.clone();
-  updateAquariumOctopus(oct, 2.5, { reducedMotion: true });
-  // t 被忽略，回到 t=0 的靜姿
-  updateAquariumOctopus(oct, 0);
-  const rest = oct.visual.position.clone();
+  updateAquariumOctopus(oct, 18);
+  assertInsideOpeningAndWater(oct.group.position, 'update t=18');
+  assert.ok(oct.group.position.distanceTo(group0) > 0.15, '本體要在缸裡換位置，不能只在原地晃');
+  const y0 = group0.y;
+  const y1 = oct.group.position.y;
+  assert.ok(Math.abs(y1 - y0) > 0.08, 'Y 也要離開原本貼缸頂／定點的高度');
+
   updateAquariumOctopus(oct, 9, { reducedMotion: true });
-  assert.ok(oct.visual.position.distanceTo(rest) < 1e-9);
-  void mid;
+  const rest = oct.visual.position.clone();
+  const restRotY = oct.visual.rotation.y;
+  assert.ok(oct.group.position.distanceTo(new THREE.Vector3(
+    AQUARIUM_OCTOPUS_POSITION.x,
+    AQUARIUM_OCTOPUS_POSITION.y,
+    AQUARIUM_OCTOPUS_POSITION.z
+  )) < 1e-9, 'reducedMotion 本體停在中層休姿');
+  updateAquariumOctopus(oct, 40, { reducedMotion: true });
+  assert.ok(oct.visual.position.distanceTo(rest) < 1e-9, 'reducedMotion 忽略時間，身體停在靜姿');
+  assert.equal(oct.visual.rotation.y, restRotY);
+  assert.ok(oct.group.position.distanceTo(new THREE.Vector3(
+    AQUARIUM_OCTOPUS_POSITION.x,
+    AQUARIUM_OCTOPUS_POSITION.y,
+    AQUARIUM_OCTOPUS_POSITION.z
+  )) < 1e-9);
 });
 
 test('hover 會微放大並加強輪廓光，離開後恢復', () => {

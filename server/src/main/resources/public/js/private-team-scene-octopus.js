@@ -16,10 +16,51 @@ export const AQUARIUM_OCTOPUS_TENTACLE_COLOR = 0xf25d7a;
  * 不要用整層水族箱原點：先前放在 z≈0、y≈-1.08 時，預設鏡頭（+x+z 斜俯視）會把身體
  * 透視到右側磚框底下。
  *
- * 改放在開口內、略偏 -x／-z 以補償透視，並抬到近水面，讓預設 1F 鏡頭與俯瞰特寫
- * 都能看到完整的章魚。
+ * 休姿／reducedMotion 放在開口內的中上層水域（約與橙魚群同一層），不要再釘在
+ * 缸頂 y≈-0.28。飄游時由 aquariumOctopusDriftPosition 在 SWIM_BOUNDS 內走三維路徑。
  */
-export const AQUARIUM_OCTOPUS_POSITION = Object.freeze({ x: -0.2, y: -0.28, z: 0.45 });
+export const AQUARIUM_OCTOPUS_POSITION = Object.freeze({ x: -0.12, y: -0.95, z: 0.55 });
+
+/**
+ * 安全飄游範圍：X／Z 留在浴缸開口內並保留邊距（1F 斜俯視才看得到），
+ * Y 走中上層水柱（離開水面與缸頂，也高於底部珊瑚礁）。
+ */
+export const AQUARIUM_OCTOPUS_SWIM_BOUNDS = Object.freeze({
+  xMin: -0.52,
+  xMax: 0.5,
+  yMin: -1.72,
+  yMax: -0.42,
+  zMin: 0.34,
+  zMax: 0.92
+});
+
+function clampOctopus(n, lo, hi) {
+  return Math.max(lo, Math.min(hi, n));
+}
+
+/**
+ * 隨時間在安全範圍內走出平順、不重複感太強的三維飄游位置。
+ * 各軸用兩個不成比例的正弦疊加，振幅和為 1，基本上不會撞上邊界。
+ */
+export function aquariumOctopusDriftPosition(t, bounds) {
+  const b = bounds || AQUARIUM_OCTOPUS_SWIM_BOUNDS;
+  const time = Number(t);
+  const tt = Number.isFinite(time) ? time : 0;
+  const cx = (b.xMin + b.xMax) * 0.5;
+  const cy = (b.yMin + b.yMax) * 0.5;
+  const cz = (b.zMin + b.zMax) * 0.5;
+  const ax = (b.xMax - b.xMin) * 0.5;
+  const ay = (b.yMax - b.yMin) * 0.5;
+  const az = (b.zMax - b.zMin) * 0.5;
+  const x = cx + ax * (0.62 * Math.sin(tt * 0.13 + 0.35) + 0.38 * Math.sin(tt * 0.29 + 1.9));
+  const y = cy + ay * (0.7 * Math.sin(tt * 0.09 + 0.8) + 0.3 * Math.cos(tt * 0.19 + 2.4));
+  const z = cz + az * (0.58 * Math.cos(tt * 0.11 + 0.4) + 0.42 * Math.sin(tt * 0.25 + 1.1));
+  return {
+    x: clampOctopus(x, b.xMin, b.xMax),
+    y: clampOctopus(y, b.yMin, b.yMax),
+    z: clampOctopus(z, b.zMin, b.zMax)
+  };
+}
 
 const HEAD_R = 0.11;
 const TENTACLE_COUNT = 8;
@@ -240,22 +281,33 @@ export function updateAquariumOctopus(octopus, t, opts) {
     // hover 狀態由 applyAquariumOctopusHighlight 負責；這裡只做游動。
   }
   const time = reduced ? 0 : t;
-  const bob = Math.sin(time * 0.85) * 0.04;
-  const swayX = Math.sin(time * 0.32) * 0.03;
-  const swayZ = Math.cos(time * 0.27) * 0.025;
+  const home = AQUARIUM_OCTOPUS_POSITION;
+  const pos = reduced ? home : aquariumOctopusDriftPosition(time);
+  if (octopus.group) {
+    octopus.group.position.set(pos.x, pos.y, pos.z);
+  }
+  const ahead = reduced ? pos : aquariumOctopusDriftPosition(time + 0.25);
+  const vx = ahead.x - pos.x;
+  const vy = ahead.y - pos.y;
+  const vz = ahead.z - pos.z;
+  const pulse = reduced ? 0 : Math.pow(Math.max(0, Math.sin(time * 1.05 + 0.2)), 10);
+  const bob = Math.sin(time * 0.85) * 0.018 + pulse * 0.022;
+  const swayX = Math.sin(time * 0.32) * 0.016 + vx * 0.35;
+  const swayZ = Math.cos(time * 0.27) * 0.014 + vz * 0.35;
   octopus.visual.position.set(swayX, bob, swayZ);
   const baseX = octopus.visual.userData.baseRotX != null ? octopus.visual.userData.baseRotX : -0.55;
-  octopus.visual.rotation.y = Math.sin(time * 0.4) * 0.28;
-  octopus.visual.rotation.z = Math.sin(time * 0.55) * 0.06;
-  octopus.visual.rotation.x = baseX + Math.sin(time * 0.5) * 0.05;
+  const headingY = Math.atan2(vx, vz);
+  octopus.visual.rotation.y = headingY * 0.65 + Math.sin(time * 0.4) * 0.16;
+  octopus.visual.rotation.z = Math.sin(time * 0.55) * 0.05 + vx * 0.8;
+  octopus.visual.rotation.x = baseX + Math.sin(time * 0.5) * 0.04 - vy * 1.1;
 
   const tentacles = octopus.tentacles || [];
   for (let i = 0; i < tentacles.length; i++) {
     const ten = tentacles[i];
     const ang = ten.userData.baseAngle;
     const phase = ten.userData.phase;
-    const wave = Math.sin(time * 1.55 + phase) * (reduced ? 0 : 0.55);
-    const curl = 0.35 + Math.sin(time * 0.9 + phase * 0.5) * (reduced ? 0 : 0.18);
+    const wave = Math.sin(time * 1.55 + phase) * (reduced ? 0 : 0.55 + pulse * 0.25);
+    const curl = 0.35 + Math.sin(time * 0.9 + phase * 0.5) * (reduced ? 0 : 0.18) + pulse * 0.12;
     ten.rotation.set(
       Math.cos(ang) * 0.55 + wave * 0.25,
       0,
