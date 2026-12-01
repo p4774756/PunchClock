@@ -86,6 +86,13 @@ test('面板：上工列出正在進行；休息可叫出來或讓她休息', ()
   assert.match(body.html, /正在進行/);
   assert.match(body.html, /#984/);
   assert.match(body.html, /issues\/984/);
+  assert.match(body.html, /pt-oki-status-pill is-issue/);
+  assert.match(body.html, /pt-oki-status-item-title/);
+  assert.match(body.html, /pt-oki-status-live/);
+  assert.match(body.html, /pt-oki-status-time/);
+  assert.match(body.html, /已進行 20 分鐘/);
+  assert.doesNotMatch(body.html, /pt-oki-status-elapsed/);
+  assert.doesNotMatch(body.html, /pt-oki-status-count/);
   assert.equal(pipeline, 1);
   assert.doesNotMatch(body.html, new RegExp(OKI_SUMMON_BTN));
 
@@ -148,8 +155,15 @@ test('同時進行多張與排隊中，小卡顯示張數', () => {
   assert.match(body.html, /正在進行/);
   assert.match(body.html, /#1106/);
   assert.match(body.html, /#1109/);
+  assert.match(body.html, /pt-oki-status-pill is-issue/);
+  assert.match(body.html, /pt-oki-status-pill is-pr/);
+  assert.match(body.html, /PR #1108/);
+  assert.match(body.html, /pull\/1108/);
+  assert.match(body.html, /pt-oki-status-count">2</);
   assert.match(body.html, /排隊中/);
   assert.match(body.html, /#1110/);
+  assert.match(body.html, /pt-oki-status-item is-queue/);
+  assert.equal((body.html.match(/pt-oki-status-item"/g) || []).length, 2);
   assert.equal(pipeline, 2);
 });
 
@@ -189,5 +203,46 @@ test('顯示標題會拿掉 fix()/feat() 這類前綴，保留 #N', () => {
   }, null, Date.now(), false);
   fillOkiStatusCard(body, status, {});
   assert.match(body.html, /一樓老鼠移到真實牆角，拿掉懸空踢腳板/);
+  assert.match(body.html, /pt-oki-status-item-title/);
   assert.doesNotMatch(body.html, /fix\(office\):/);
+});
+
+test('進行中子卡用徽章與時間晶片，單筆不重複標頭經過時間，危險字元會跳脫', () => {
+  const now = Date.parse('2026-12-01T10:04:00+08:00');
+  const status = okiStatusView({
+    active: true,
+    note: '#1146 README 截圖更新',
+    since: '2026-12-01T10:00:00+08:00',
+    issue: 1146,
+    issueUrl: 'https://github.com/p4774756/PunchClock/issues/1146',
+    items: [{
+      issue: 1146,
+      note: '#1146 README 截圖更新：對齊線上辦公室與現行小寶貝 App <script>alert(1)</script>',
+      issueUrl: 'https://github.com/p4774756/PunchClock/issues/1146',
+      pr: 1147,
+      prUrl: 'https://github.com/p4774756/PunchClock/pull/1147',
+      stage: '開發中',
+      since: '2026-12-01T10:00:00+08:00'
+    }]
+  }, null, now, false);
+  const body = {
+    html: '',
+    set innerHTML(v) { this.html = v; },
+    get innerHTML() { return this.html; },
+    querySelectorAll() { return []; },
+    querySelector() { return null; }
+  };
+  fillOkiStatusCard(body, status, {});
+  assert.match(body.html, /pt-oki-status-pill is-issue"[^>]*>#1146/);
+  assert.match(body.html, /issues\/1146/);
+  assert.match(body.html, /pt-oki-status-pill is-pr"[^>]*>PR #1147/);
+  assert.match(body.html, /pull\/1147/);
+  assert.match(body.html, /pt-oki-status-item-title/);
+  assert.match(body.html, /README 截圖更新：對齊線上辦公室與現行小寶貝 App/);
+  assert.match(body.html, /pt-oki-status-time/);
+  assert.match(body.html, /已進行 4 分鐘/);
+  assert.doesNotMatch(body.html, /<p class="pt-oki-status-elapsed"/);
+  assert.doesNotMatch(body.html, /is-item/);
+  assert.doesNotMatch(body.html, /<script>/);
+  assert.match(body.html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
 });
