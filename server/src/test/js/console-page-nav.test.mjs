@@ -6,22 +6,56 @@ import { fileURLToPath } from 'node:url';
 
 const publicRoot = join(dirname(fileURLToPath(import.meta.url)), '../../main/resources/public');
 
-test('裝置頁頂欄為任務、施工進度、回水族箱', () => {
+test('裝置頁頂欄為裝置管理、裝置、施工進度與右上角關閉鍵', () => {
   const html = readFileSync(join(publicRoot, 'console.html'), 'utf8');
+  assert.match(html, /<title>裝置管理 · v\{\{SERVER_VERSION\}\}<\/title>/);
+  assert.match(html, /<strong>裝置管理<\/strong>/);
+  assert.doesNotMatch(html, /私人女秘書/);
+  assert.match(html, /data-tab="devices">裝置<\/button>/);
+  assert.match(html, /<h2 id="consoleSheetTitle">裝置<\/h2>/);
+  assert.match(html, /id="panel-devices" data-label="裝置"/);
+  assert.match(html, /id="consoleGuestHint">登入後可操作「裝置」。/);
+  assert.doesNotMatch(html, /data-tab="devices">任務<\/button>/);
+  assert.doesNotMatch(html, /<h2 id="consoleSheetTitle">任務<\/h2>/);
   assert.match(html, /data-tab="devices"/);
-  assert.match(html, /data-tab="roadmap"/);
+  assert.match(html, /data-tab="roadmap">施工進度<\/button>/);
   assert.doesNotMatch(html, /data-open-roadmap/);
   assert.doesNotMatch(html, /id="roadmapBoard"[^>]*role="dialog"/);
   assert.doesNotMatch(html, /<section[^>]*id="roadmapBoard"/);
   assert.match(html, /id="panel-roadmap"/);
-  assert.match(html, /href="\/">水族箱<\/a>/);
+  assert.doesNotMatch(html, /href="\/">水族箱<\/a>/);
+  assert.match(
+    html,
+    /<a class="roadmap-close-x console-close-x" href="\/" aria-label="關閉並回到水族箱" title="回到水族箱">×<\/a>/
+  );
   assert.doesNotMatch(html, /辦公室<\/a>/);
   assert.doesNotMatch(html, /data-tab="system"/);
   assert.doesNotMatch(html, /id="panel-system"/);
   assert.doesNotMatch(html, /href="\/dev-status"/);
   assert.doesNotMatch(html, /開發機狀態/);
+  assert.match(html, /<a href="\/logout" data-auth-only>登出<\/a>/);
   const css = readFileSync(join(publicRoot, 'css/console.css'), 'utf8');
-  assert.match(css, /\.console-auth a\[href="\/logout"\]\s*\{[^}]*display:\s*none\s*!important/);
+  assert.doesNotMatch(css, /\.console-auth a\[href="\/logout"\]\s*\{[^}]*display:\s*none\s*!important/);
+  assert.match(css, /\.console-auth a\[href="\/logout"\]\s*\{[^}]*display:\s*inline-flex/);
+  assert.match(css, /\.is-guest \[data-auth-only\]\s*\{[^}]*display:\s*none\s*!important/);
+  assert.match(css, /\.is-authenticated \[data-guest-only\]\s*\{[^}]*display:\s*none\s*!important/);
+  assert.match(css, /\.console-head-end\s*\{[^}]*display:\s*flex/);
+  assert.match(css, /\.console-head\s*\{[^}]*position:\s*relative/);
+  assert.match(css, /\.console-auth a\s*\{[^}]*min-height:\s*44px/);
+});
+
+test('已登入時頂欄顯示可點的登出，並走 CSRF POST', () => {
+  const html = readFileSync(join(publicRoot, 'console.html'), 'utf8');
+  const css = readFileSync(join(publicRoot, 'css/console.css'), 'utf8');
+  const boot = readFileSync(join(publicRoot, 'js/console-boot.js'), 'utf8');
+  assert.match(html, /<a href="\/logout" data-auth-only>登出<\/a>/);
+  assert.match(html, /class="console-page \{\{AUTH_BODY_CLASS\}\}"/);
+  assert.match(css, /\.is-guest \[data-auth-only\]\s*\{[^}]*display:\s*none\s*!important/);
+  assert.doesNotMatch(css, /\.is-authenticated \[data-auth-only\]/);
+  assert.doesNotMatch(css, /\.console-auth a\[href="\/logout"\]\s*\{[^}]*display:\s*none\s*!important/);
+  assert.match(css, /\.console-auth a\[href="\/logout"\]\s*\{[^}]*display:\s*inline-flex/);
+  assert.match(boot, /import \{ wireLogoutLinks \} from '\.\/admin-session\.js'/);
+  assert.match(boot, /wireLogoutLinks\(\)/);
 });
 
 test('裝置頁結構：未登入閘門、裝置清單與儀表板腳本', () => {
