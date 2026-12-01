@@ -91,7 +91,11 @@ public class RelayProxyServiceTest {
                     java.net.http.HttpResponse.BodyHandlers.ofByteArray());
             assertEquals(200, response.statusCode());
             assertEquals(payload.length, response.body().length);
-            assertTrue(logs.toString(), logs.stream().noneMatch(line -> line.contains("轉發失敗")));
+            // 正常 2xx 不應出現轉發請求／回應 log，只會留下啟動與停止訊息。
+            assertTrue(logs.toString(), logs.stream().noneMatch(line ->
+                    line.contains("轉發失敗")
+                            || line.contains("← 200")
+                            || line.contains("POST /api/heartbeat")));
         } finally {
             service.stop();
             upstream.stop(0);
@@ -129,9 +133,123 @@ public class RelayProxyServiceTest {
         }
     }
 
+
+    private static void waitUntil(java.util.function.BooleanSupplier condition, long timeoutMs, String message) throws InterruptedException {
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+        while (System.nanoTime() < deadline) {
+            if (condition.getAsBoolean()) {
+                return;
+            }
+            Thread.sleep(20);
+        }
+        throw new AssertionError(message);
+    }
+
     private static int freePort() throws java.io.IOException {
         try (java.net.ServerSocket socket = new java.net.ServerSocket(0)) {
             return socket.getLocalPort();
+        }
+    }
+
+    /** 成功轉發 200 時，不印請求或回應 log，只留啟動／停止。 */
+    @Test
+    public void successful2xxForwardProducesNoForwardingLogs() throws Exception {
+        com.sun.net.httpserver.HttpServer upstream =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        upstream.createContext("/", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            byte[] body = "ok".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            try (java.io.OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+        upstream.start();
+        RelayProxyService service = new RelayProxyService();
+        java.util.List<String> logs = new java.util.concurrent.CopyOnWriteArrayList<>();
+        try {
+            int relayPort = freePort();
+            assertTrue(service.start(relayPort,
+                    "http://127.0.0.1:" + upstream.getAddress().getPort(), "token", logs::add));
+            logs.clear();
+            java.net.http.HttpResponse<byte[]> response = java.net.http.HttpClient.newHttpClient().send(
+                    java.net.http.HttpRequest.newBuilder()
+                            .uri(java.net.URI.create("http://127.0.0.1:" + relayPort + "/api/heartbeat"))
+                            .POST(java.net.http.HttpRequest.BodyPublishers.ofString("{}"))
+                            .build(),
+                    java.net.http.HttpResponse.BodyHandlers.ofByteArray());
+            assertEquals(200, response.statusCode());
+            Thread.sleep(200);
+            assertTrue("2xx 轉發不應印 log，實際：" + logs, logs.isEmpty());
+        } finally {
+            service.stop();
+            upstream.stop(0);
+        }
+    }
+
+    /** 上游回非 2xx 時，要印一行含 IP、方法、路徑、狀態碼與位元組數的錯誤 log。 */
+    @Test
+    public void non2xxForwardLogsErrorLine() throws Exception {
+        com.sun.net.httpserver.HttpServer upstream =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        upstream.createContext("/", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            byte[] body = "boom".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(500, body.length);
+            try (java.io.OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+        upstream.start();
+        RelayProxyService service = new RelayProxyService();
+        java.util.List<String> logs = new java.util.concurrent.CopyOnWriteArrayList<>();
+        try {
+            int relayPort = freePort();
+            assertTrue(service.start(relayPort,
+                    "http://127.0.0.1:" + upstream.getAddress().getPort(), "token", logs::add));
+            logs.clear();
+            java.net.http.HttpResponse<byte[]> response = java.net.http.HttpClient.newHttpClient().send(
+                    java.net.http.HttpRequest.newBuilder()
+                            .uri(java.net.URI.create("http://127.0.0.1:" + relayPort + "/api/heartbeat"))
+                            .POST(java.net.http.HttpRequest.BodyPublishers.ofString("{}"))
+                            .build(),
+                    java.net.http.HttpResponse.BodyHandlers.ofByteArray());
+            assertEquals(500, response.statusCode());
+            waitUntil(() -> logs.stream().anyMatch(line -> line.contains(" ← 500 (4 bytes)")),
+                    3000, "等到非 2xx log，實際：" + logs);
+            assertEquals(1, logs.size());
+            String line = logs.get(0);
+            assertTrue(line, line.contains("[中繼] "));
+            assertTrue(line, line.contains(" POST /api/heartbeat ← 500 (4 bytes)"));
+            assertFalse(line, line.contains("轉發失敗"));
+        } finally {
+            service.stop();
+            upstream.stop(0);
+        }
+    }
+
+    /** 上游連線失敗時，要印轉發失敗，不能沉默。 */
+    @Test
+    public void forwardingFailureLogsError() throws Exception {
+        int closedPort = freePort();
+        RelayProxyService service = new RelayProxyService();
+        java.util.List<String> logs = new java.util.concurrent.CopyOnWriteArrayList<>();
+        try {
+            int relayPort = freePort();
+            assertTrue(service.start(relayPort, "http://127.0.0.1:" + closedPort, "token", logs::add));
+            logs.clear();
+            java.net.http.HttpResponse<byte[]> response = java.net.http.HttpClient.newHttpClient().send(
+                    java.net.http.HttpRequest.newBuilder()
+                            .uri(java.net.URI.create("http://127.0.0.1:" + relayPort + "/api/heartbeat"))
+                            .timeout(java.time.Duration.ofSeconds(5))
+                            .POST(java.net.http.HttpRequest.BodyPublishers.ofString("{}"))
+                            .build(),
+                    java.net.http.HttpResponse.BodyHandlers.ofByteArray());
+            assertEquals(502, response.statusCode());
+            waitUntil(() -> logs.stream().anyMatch(line -> line.contains("轉發失敗")),
+                    3000, "等到轉發失敗 log，實際：" + logs);
+        } finally {
+            service.stop();
         }
     }
 

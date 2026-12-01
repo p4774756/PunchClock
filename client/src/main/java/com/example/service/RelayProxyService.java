@@ -224,7 +224,6 @@ public class RelayProxyService {
             String targetUrl = targetServerUrl + fullPath;
 
             String clientIp = exchange.getRemoteAddress().getAddress().getHostAddress();
-            log("[中繼] " + clientIp + " " + method + " " + fullPath);
 
             try {
                 byte[] requestBody = new byte[0];
@@ -284,7 +283,10 @@ public class RelayProxyService {
                             }
                         }
                     }
-                    log("[中繼] " + clientIp + " ← " + response.statusCode() + " (" + copied + " bytes)");
+                    // 正常 2xx 轉發不印，避免同事心跳把 UI log 洗版；非 2xx 才記一行。
+                    if (status < 200 || status >= 300) {
+                        log("[中繼] " + clientIp + " " + method + " " + fullPath + " ← " + status + " (" + copied + " bytes)");
+                    }
                 }
 
             } catch (Exception ex) {
