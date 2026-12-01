@@ -18,6 +18,7 @@ const {
   hasPinyin,
   neijingCorpusHasPinyin,
   passageCardHtml,
+  nextQuoteIndex,
   passageFor,
   quoteListHtml,
   quoteTitleDuplicatesText,
@@ -67,21 +68,28 @@ test('金句都有可靠篇名與全文注音，語料不含拼音', () => {
 });
 
 test('竹簡面板 HTML 有 ruby、來源與跳脫', () => {
-  const html = quoteListHtml();
-  assert.match(html, /<ruby>上<rt>ㄕㄤˋ<\/rt><\/ruby>/);
-  assert.match(html, /《靈樞・逆順》/);
+  const when = taipeiDate('2026-11-30T12:00:00');
+  const today = dailyQuoteAt(when);
+  const dailyIdx = dailyQuoteIndex(when);
+  const html = quoteListHtml(when);
   assert.match(html, /黃帝內經・竹簡/);
   assert.doesNotMatch(html, /[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]/);
   assert.equal(hasPinyin(html), false);
   assert.match(html, /data-pt-2f-shelf-close/);
   assert.match(html, /今日一句/);
   assert.match(html, /data-pt-2f-daily-quote/);
-  assert.match(html, /竹簡全文/);
+  assert.match(html, /data-pt-2f-quote-next/);
+  assert.match(html, />換一句</);
+  assert.doesNotMatch(html, /竹簡全文/);
+  assert.doesNotMatch(html, /pt-2f-neijing-quote-list/);
+  assert.doesNotMatch(html, /pt-2f-neijing-list-heading/);
+  assert.doesNotMatch(html, /內經一句/);
+  assert.equal((html.match(/<article\b/g) || []).length, 1);
   assert.equal((html.match(/data-pt-2f-daily-quote/g) || []).length, 1);
-  const today = dailyQuoteAt(taipeiDate('2026-11-30T12:00:00'));
-  const htmlOn = quoteListHtml(taipeiDate('2026-11-30T12:00:00'));
-  assert.match(htmlOn, new RegExp('data-pt-2f-daily-quote[^>]*data-quote-id="' + today.id + '"|data-quote-id="' + today.id + '"[^>]*data-pt-2f-daily-quote'));
-  assert.equal((htmlOn.match(new RegExp('data-quote-id="' + today.id + '"', 'g')) || []).length, 1);
+  assert.match(html, new RegExp('data-pt-2f-daily-quote[^>]*data-quote-id="' + today.id + '"|data-quote-id="' + today.id + '"[^>]*data-pt-2f-daily-quote'));
+  assert.equal((html.match(new RegExp('data-quote-id="' + today.id + '"', 'g')) || []).length, 1);
+  assert.match(html, new RegExp((dailyIdx + 1) + ' / ' + NEIJING_QUOTES.length));
+  assert.match(html, /《素問・通評虛實論》/);
 });
 
 test('今日一句只顯示注音行，不重複純文字標題', () => {
@@ -111,30 +119,62 @@ test('標題若是引文子字串則視為重複，濃縮標題則否', () => {
   assert.equal(quoteTitleDuplicatesText('', '上工治未病，不治已病。'), false);
 });
 
-test('竹簡全文拿掉與引文重複的標題，濃縮標題保留', () => {
+test('非當日一句仍依規則隱藏重複標題、保留濃縮標題', () => {
   const when = taipeiDate('2026-11-30T12:00:00');
-  const html = quoteListHtml(when);
-  const listMatch = html.match(/<div class="pt-2f-neijing-quote-list">([\s\S]*?)<\/div>/);
-  assert.ok(listMatch, '應有竹簡全文清單');
-  const list = listMatch[1];
-  assert.doesNotMatch(list, /<h3 class="pt-2f-neijing-quote-title">上工治未病<\/h3>/);
-  assert.doesNotMatch(list, /<h3 class="pt-2f-neijing-quote-title">聖人不治已病治未病<\/h3>/);
-  assert.doesNotMatch(list, /<h3 class="pt-2f-neijing-quote-title">正氣存內，邪不可干<\/h3>/);
-  const shang = list.match(/<article class="pt-2f-neijing-quote" data-quote-id="shang-gong">([\s\S]*?)<\/article>/);
-  assert.ok(shang, '應有上工治未病這一則');
-  assert.doesNotMatch(shang[1], /pt-2f-neijing-quote-title/);
-  assert.match(shang[1], /<ruby>上<rt>ㄕㄤˋ<\/rt><\/ruby>/);
-  assert.match(shang[1], /《靈樞・逆順》/);
-  assert.match(shang[1], /白話/);
-  assert.match(list, /<h3 class="pt-2f-neijing-quote-title">天覆地載，莫貴於人<\/h3>/);
-  const kept = list.match(/<article class="pt-2f-neijing-quote" data-quote-id="mo-gui-yu-ren">([\s\S]*?)<\/article>/);
-  assert.ok(kept);
-  assert.match(kept[1], /<h3 class="pt-2f-neijing-quote-title">天覆地載，莫貴於人<\/h3>/);
-  assert.match(kept[1], /<ruby>天<rt>ㄊㄧㄢ<\/rt><\/ruby>/);
-  assert.match(kept[1], /《素問・寶命全形論》/);
-  assert.match(kept[1], /白話/);
-  const titles = list.match(/<h3 class="pt-2f-neijing-quote-title">/g) || [];
-  assert.equal(titles.length, 1);
+  const shangIdx = NEIJING_QUOTES.findIndex((q) => q.id === 'shang-gong');
+  const moIdx = NEIJING_QUOTES.findIndex((q) => q.id === 'mo-gui-yu-ren');
+  assert.ok(shangIdx >= 0 && moIdx >= 0);
+  const shang = quoteListHtml(when, shangIdx);
+  assert.doesNotMatch(shang, /竹簡全文/);
+  assert.match(shang, /內經一句/);
+  assert.doesNotMatch(shang, /今日一句/);
+  assert.doesNotMatch(shang, /data-pt-2f-daily-quote/);
+  assert.equal((shang.match(/<article\b/g) || []).length, 1);
+  assert.match(shang, /data-quote-id="shang-gong"/);
+  assert.doesNotMatch(shang, /pt-2f-neijing-quote-title/);
+  assert.match(shang, /<ruby>上<rt>ㄕㄤˋ<\/rt><\/ruby>/);
+  assert.match(shang, /《靈樞・逆順》/);
+  assert.match(shang, /白話/);
+  assert.match(shang, new RegExp((shangIdx + 1) + ' / ' + NEIJING_QUOTES.length));
+
+  const mo = quoteListHtml(when, moIdx);
+  assert.match(mo, /內經一句/);
+  assert.doesNotMatch(mo, /今日一句/);
+  assert.match(mo, /<h3 class="pt-2f-neijing-quote-title">天覆地載，莫貴於人<\/h3>/);
+  assert.match(mo, /<ruby>天<rt>ㄊㄧㄢ<\/rt><\/ruby>/);
+  assert.match(mo, /《素問・寶命全形論》/);
+  assert.match(mo, /白話/);
+  assert.equal((mo.match(/<h3 class="pt-2f-neijing-quote-title">/g) || []).length, 1);
+});
+
+test('換一句依序輪播，不會重複當前句，繞一圈回到今日一句', () => {
+  const when = taipeiDate('2026-11-30T12:00:00');
+  const start = dailyQuoteIndex(when);
+  const n = NEIJING_QUOTES.length;
+  let idx = start;
+  const seen = new Set([idx]);
+  for (let i = 0; i < n - 1; i++) {
+    const next = nextQuoteIndex(idx, when);
+    assert.notEqual(next, idx);
+    assert.equal(next, (idx + 1) % n);
+    const html = quoteListHtml(when, next);
+    assert.equal((html.match(/<article\b/g) || []).length, 1);
+    assert.match(html, new RegExp('data-quote-id="' + NEIJING_QUOTES[next].id + '"'));
+    if (next === start) {
+      assert.match(html, /今日一句/);
+      assert.doesNotMatch(html, /內經一句/);
+    } else {
+      assert.match(html, /內經一句/);
+      assert.doesNotMatch(html, /今日一句/);
+      assert.doesNotMatch(html, /data-pt-2f-daily-quote/);
+    }
+    idx = next;
+    seen.add(idx);
+  }
+  assert.equal(seen.size, n);
+  assert.equal(nextQuoteIndex(idx, when), start);
+  assert.equal(nextQuoteIndex(undefined, when), (start + 1) % n);
+  assert.equal(nextQuoteIndex(-1, when), 0);
 });
 
 test('今日一句依臺北日期穩定選句，一個月內不重複', () => {

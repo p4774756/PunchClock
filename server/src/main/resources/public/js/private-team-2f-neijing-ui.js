@@ -8,7 +8,9 @@ import {
   quoteListHtml,
   passageCardHtml,
   shouldShowPassageCard,
-  ziwuPeriodAt
+  ziwuPeriodAt,
+  dailyQuoteIndex,
+  nextQuoteIndex
 } from './private-team-2f-neijing.js';
 import { buildZiwuClock, paintZiwuClock } from './private-team-2f-ziwu-clock.js';
 
@@ -172,6 +174,7 @@ export function mountNeijingFloor2(ctx) {
   clickables.push(clock);
 
   let shelfPanel = null;
+  let shelfQuoteIndex = dailyQuoteIndex();
   let passageCard = null;
   let girlRef = ctx.getGirl ? ctx.getGirl() : null;
   let rawSetFilter = null;
@@ -195,6 +198,12 @@ export function mountNeijingFloor2(ctx) {
         if (ev.target.closest('[data-pt-2f-shelf-close]')) {
           ev.preventDefault();
           closeShelf();
+          return;
+        }
+        if (ev.target.closest('[data-pt-2f-quote-next]')) {
+          ev.preventDefault();
+          shelfQuoteIndex = nextQuoteIndex(shelfQuoteIndex);
+          shelfPanel.innerHTML = quoteListHtml(undefined, shelfQuoteIndex);
         }
       });
     }
@@ -291,7 +300,8 @@ export function mountNeijingFloor2(ctx) {
   function openShelf() {
     bindStage();
     if (!shelfPanel) return;
-    shelfPanel.innerHTML = quoteListHtml();
+    shelfQuoteIndex = dailyQuoteIndex();
+    shelfPanel.innerHTML = quoteListHtml(undefined, shelfQuoteIndex);
     shelfPanel.hidden = false;
   }
 
