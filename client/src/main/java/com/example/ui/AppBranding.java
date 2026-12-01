@@ -17,9 +17,21 @@ public final class AppBranding {
     }
 
     public static String windowTitle(String versionLabel) {
-        if (versionLabel == null || versionLabel.isBlank()) {
-            return DISPLAY_NAME;
+        return windowTitle(versionLabel, null);
+    }
+
+    /**
+     * 主視窗標題。裝置 ID 非空白時放在名稱後面、版本前面，窄視窗也不會被建置資訊擠掉。
+     * 例如 {@code 小寶貝 · 小貓  v4.4.6 · 147271c（建置 2026-12-01 10:07）}；
+     * 裝置 ID 空白時維持 {@code 小寶貝  v4.4.6 · 147271c（建置 ...）}。
+     */
+    public static String windowTitle(String versionLabel, String deviceId) {
+        String version = versionLabel == null ? "" : versionLabel.trim();
+        String id = deviceId == null ? "" : deviceId.trim();
+        String head = id.isEmpty() ? DISPLAY_NAME : DISPLAY_NAME + " · " + id;
+        if (version.isEmpty()) {
+            return head;
         }
-        return DISPLAY_NAME + "  " + versionLabel.trim();
+        return head + "  " + version;
     }
 }
