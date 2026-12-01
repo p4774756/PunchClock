@@ -1,13 +1,22 @@
-/** 首頁：滿版復古像素風水族箱（#1202）。純掛網看魚，點一下灑飼料。 */
+/** 首頁：滿版復古像素風水族箱（#1202／#1214）。掛網看魚、餵食養成，點一下灑飼料。 */
 
 import {
-  FISH_SPECS, JELLY_SIZE, SHRIMP_SIZE, createAquarium, dropFood, pixelScaleFor,
+  FISH_SPECS, JELLY_SIZE, SHRIMP_SIZE, createAquarium, dropFood, fishScale, pixelScaleFor,
   resizeAquarium, shrimpGround, stepAquarium
 } from './pixel-aquarium-sim.js';
 import {
   PALETTE, buildBackgroundPixels, buildSceneryPixels, gridToPixels, jellyBellRows, spriteGrid
 } from './pixel-aquarium-art.js';
 import { mountAquariumStatus, shouldDropFoodFromEvent } from './pixel-aquarium-status.js';
+import {
+  applyRaisingToAquarium, collectPearlLocal, emptyRaisingSnapshot, hitAlgae, hitPearl,
+  scrubAlgaeLocal, stepRaisingFx
+} from './pixel-aquarium-raising.js';
+import { mountAquariumDrawer } from './pixel-aquarium-drawer.js';
+
+export const AQUARIUM_API = '/api/aquarium';
+export const AQUARIUM_ACTION_API = '/api/aquarium/action';
+export const AQUARIUM_POLL_MS = 15000;
 
 /** 舊書籤（/?open=tasks、/?open=download）導到新位置。 */
 export function legacyRedirectTarget(search) {
@@ -33,9 +42,15 @@ function pixelsToCanvas(doc, w, h, data) {
   return c;
 }
 
+const SPRITE_KINDS = [
+  'clown', 'tang', 'tetra', 'shrimp', 'puffer', 'angelfish', 'turtle',
+  'pearl', 'heart', 'plusOne', 'algae',
+  'treasure_chest', 'glowing_coral', 'shell_lamp', 'mini_shipwreck'
+];
+
 function buildSprites(doc) {
   const out = {};
-  for (const kind of ['clown', 'tang', 'tetra', 'shrimp']) {
+  for (const kind of SPRITE_KINDS) {
     out[kind] = [0, 1].map((frame) => {
       const grid = spriteGrid(kind, frame);
       const right = gridToPixels(grid, false);
@@ -47,6 +62,16 @@ function buildSprites(doc) {
     });
   }
   return out;
+}
+
+function drawSpriteScaled(ctx, sprites, kind, frame, dir, cx, cy, scale) {
+  const set = sprites[kind] && sprites[kind][frame ? 1 : 0];
+  if (!set) return;
+  const img = dir < 0 ? set.left : set.right;
+  const s = scale > 0 ? scale : 1;
+  const w = Math.max(1, Math.round(img.width * s));
+  const h = Math.max(1, Math.round(img.height * s));
+  ctx.drawImage(img, Math.round(cx - w / 2), Math.round(cy - h / 2), w, h);
 }
 
 function rect(ctx, color, x, y, w, h) {
@@ -156,9 +181,8 @@ function drawSprite(ctx, sprites, kind, frame, dir, x, y) {
 function drawFish(ctx, state, sprites) {
   const order = state.fish.slice().sort((a, b) => FISH_SPECS[a.kind].h - FISH_SPECS[b.kind].h);
   for (const f of order) {
-    const spec = FISH_SPECS[f.kind];
     const frame = Math.floor(f.anim * 2) % 2;
-    drawSprite(ctx, sprites, f.kind, frame, f.dir, f.cx - spec.w / 2, f.cy - spec.h / 2);
+    drawSpriteScaled(ctx, sprites, f.kind, frame, f.dir, f.cx, f.cy, fishScale(f));
   }
 }
 
@@ -298,6 +322,110 @@ function drawCaustics(ctx, state) {
   ctx.globalAlpha = 1;
 }
 
+
+/** 柔和的像素風橢圓光暈：依距離分階透明，避免出現方形光盒。 */
+function drawPixelHalo(ctx, color, cx, cy, rx, ry, maxAlpha) {
+  const ox = Math.round(cx);
+  const oy = Math.round(cy);
+  const hr = Math.max(2, Math.round(rx));
+  const vr = Math.max(2, Math.round(ry));
+  const steps = 4;
+  for (let y = -vr; y <= vr; y++) {
+    for (let x = -hr; x <= hr; x++) {
+      const d = Math.hypot(x / hr, y / vr);
+      if (d > 1) continue;
+      const band = Math.round((1 - d) * steps) / steps;
+      const a = (maxAlpha || 0.2) * band;
+      if (a < 0.03) continue;
+      ctx.globalAlpha = a;
+      rect(ctx, color, ox + x, oy + y, 1, 1);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawDecor(ctx, state, sprites) {
+  const L = state.layout;
+  const S = L.sandTop;
+  const W = L.width;
+  const t = state.t;
+  const active = state.activeDecor || [];
+  const slot = {
+    treasure_chest: { x: Math.round(W * 0.46), y: S - 1, kind: 'treasure_chest' },
+    glowing_coral: { x: Math.round(W * 0.68), y: S - 1, kind: 'glowing_coral' },
+    shell_lamp: { x: Math.round(W * 0.33), y: S - 1, kind: 'shell_lamp' },
+    mini_shipwreck: { x: Math.round(W * 0.22), y: S + 2, kind: 'mini_shipwreck' }
+  };
+  for (const id of ['mini_shipwreck', 'treasure_chest', 'glowing_coral', 'shell_lamp']) {
+    if (active.indexOf(id) < 0) continue;
+    const s = slot[id];
+    const frame = (id === 'shell_lamp' || id === 'glowing_coral' || id === 'treasure_chest')
+      && Math.sin(t * (id === 'shell_lamp' ? 2.2 : 1.4)) > 0 ? 1 : 0;
+    const set = sprites[s.kind] && sprites[s.kind][frame];
+    if (!set) continue;
+    const img = set.right;
+    const imgCx = s.x;
+    const imgCy = s.y - img.height / 2;
+    if (id === 'shell_lamp') {
+      drawPixelHalo(ctx, PALETTE.lampGlow, imgCx, imgCy - 1, img.width * 0.95, img.height * 0.9, 0.22);
+    }
+    if (id === 'glowing_coral') {
+      drawPixelHalo(ctx, PALETTE.coralGlow, imgCx, imgCy, img.width * 0.85, img.height * 0.8, 0.2);
+    }
+    ctx.globalAlpha = 1;
+    ctx.drawImage(img, Math.round(s.x - img.width / 2), Math.round(s.y - img.height));
+  }
+}
+
+function drawPearls(ctx, state, sprites) {
+  for (const p of state.pearlsOnSand || []) {
+    const frame = Math.sin((state.t + (p.glow || 0)) * 4) > 0 ? 1 : 0;
+    const set = sprites.pearl && sprites.pearl[frame];
+    ctx.globalAlpha = 0.28;
+    rect(ctx, PALETTE.pearlGlow, Math.round(p.x) - 3, Math.round(p.y) - 3, 7, 7);
+    ctx.globalAlpha = 1;
+    if (set) ctx.drawImage(set.right, Math.round(p.x - set.right.width / 2), Math.round(p.y - set.right.height / 2));
+  }
+}
+
+function drawAlgae(ctx, state, sprites) {
+  for (const a of state.algae || []) {
+    const frame = Math.floor((a.age || 0) * 0.6) % 2;
+    const set = sprites.algae && sprites.algae[frame];
+    ctx.globalAlpha = 0.55;
+    if (set) ctx.drawImage(set.right, Math.round(a.x - set.right.width / 2), Math.round(a.y - set.right.height / 2));
+    else {
+      rect(ctx, PALETTE.algae, Math.round(a.x) - 3, Math.round(a.y) - 2, 6, 4);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawHearts(ctx, state, sprites) {
+  for (const h of state.hearts || []) {
+    const set = sprites.heart && sprites.heart[0];
+    ctx.globalAlpha = Math.max(0, 1 - h.age / h.life);
+    if (set) ctx.drawImage(set.right, Math.round(h.x - set.right.width / 2), Math.round(h.y - set.right.height / 2));
+    else {
+      rect(ctx, PALETTE.heart, Math.round(h.x), Math.round(h.y), 2, 2);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawFloats(ctx, state, sprites) {
+  for (const f of state.floats || []) {
+    const set = sprites.plusOne && sprites.plusOne[0];
+    ctx.globalAlpha = Math.max(0, 1 - f.age / f.life);
+    if (set) ctx.drawImage(set.right, Math.round(f.x - set.right.width / 2), Math.round(f.y - set.right.height));
+    else {
+      ctx.fillStyle = PALETTE.sparkleCore;
+      ctx.fillRect(Math.round(f.x), Math.round(f.y), 5, 5);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
 export function renderAquarium(ctx, state, art) {
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(art.background, 0, 0);
@@ -306,13 +434,18 @@ export function renderAquarium(ctx, state, art) {
   for (const f of state.scene.fronds) if (f.back) drawFrond(ctx, state, f);
   ctx.drawImage(art.scenery, 0, 0);
   for (const f of state.scene.fronds) if (!f.back) drawFrond(ctx, state, f);
+  drawDecor(ctx, state, art.sprites);
+  drawAlgae(ctx, state, art.sprites);
   drawJelly(ctx, state);
   drawFish(ctx, state, art.sprites);
   drawShrimp(ctx, state, art.sprites);
   drawPellets(ctx, state);
+  drawPearls(ctx, state, art.sprites);
   drawBubbles(ctx, state);
   drawTufts(ctx, state);
   drawSparkles(ctx, state);
+  drawHearts(ctx, state, art.sprites);
+  drawFloats(ctx, state, art.sprites);
   drawSurface(ctx, state);
 }
 
@@ -373,13 +506,73 @@ export function mountPixelAquarium(opts) {
     corner.addEventListener('click', stop);
   }
 
+  const fetchFn = (opts && opts.fetchFn) || (win && typeof win.fetch === 'function' ? win.fetch.bind(win) : undefined);
+  let raisingSnapshot = emptyRaisingSnapshot();
+  let pollTimer = 0;
+  const drawer = mountAquariumDrawer({
+    doc,
+    snapshot: raisingSnapshot,
+    onUnlock: (id) => postAction('unlock_decor', { id }),
+    onToggleDecor: (id) => postAction('toggle_decor', { id })
+  });
+
+  function applyRemote(body) {
+    if (!body || body.success === false) return raisingSnapshot;
+    raisingSnapshot = applyRaisingToAquarium(state, body);
+    if (drawer && typeof drawer.render === 'function') drawer.render(raisingSnapshot);
+    return raisingSnapshot;
+  }
+
+  async function refreshRaising() {
+    if (typeof fetchFn !== 'function') return raisingSnapshot;
+    try {
+      const res = await fetchFn(AQUARIUM_API, { headers: { Accept: 'application/json' } });
+      if (!res || !res.ok) return raisingSnapshot;
+      const body = await res.json();
+      return applyRemote(body);
+    } catch (err) {
+      return raisingSnapshot;
+    }
+  }
+
+  async function postAction(action, extra) {
+    if (typeof fetchFn !== 'function') return raisingSnapshot;
+    const payload = Object.assign({ action }, extra || {});
+    try {
+      const res = await fetchFn(AQUARIUM_ACTION_API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!res) return raisingSnapshot;
+      const body = await res.json();
+      if (body && body.success !== false) applyRemote(body);
+      return body;
+    } catch (err) {
+      return raisingSnapshot;
+    }
+  }
+
   canvas.addEventListener('pointerdown', (ev) => {
     if (!shouldDropFoodFromEvent(ev)) return;
     const r = canvas.getBoundingClientRect();
     if (!r.width || !r.height) return;
     const x = ((ev.clientX - r.left) / r.width) * state.layout.width;
     const y = ((ev.clientY - r.top) / r.height) * state.layout.height;
+    const pearl = hitPearl(state, x, y);
+    if (pearl) {
+      collectPearlLocal(state, pearl);
+      postAction('collect_pearl', { id: pearl.id });
+      return;
+    }
+    const algae = hitAlgae(state, x, y);
+    if (algae) {
+      scrubAlgaeLocal(state, algae);
+      postAction('scrub_algae', { id: algae.id });
+      return;
+    }
     dropFood(state, x, y);
+    postAction('feed', { x: x / state.layout.width, y: y / state.layout.height });
   });
 
   let last = 0;
@@ -391,6 +584,7 @@ export function mountPixelAquarium(opts) {
     while (left > 0) {
       const step = Math.min(1 / 30, left);
       stepAquarium(state, step);
+      stepRaisingFx(state, step);
       left -= step;
     }
     renderAquarium(ctx, state, art);
@@ -402,15 +596,26 @@ export function mountPixelAquarium(opts) {
   const status = mountAquariumStatus({
     doc,
     win,
-    fetchFn: (opts && opts.fetchFn) || (win && typeof win.fetch === 'function' ? win.fetch.bind(win) : undefined),
+    fetchFn,
     intervalMs: opts && opts.statusIntervalMs
   });
+  const pollMs = (opts && opts.raisingIntervalMs) || AQUARIUM_POLL_MS;
+  refreshRaising();
+  if (win && typeof win.setInterval === 'function' && pollMs > 0) {
+    pollTimer = win.setInterval(refreshRaising, pollMs);
+  }
 
   return {
     getState: () => state,
     drop: (x, y) => dropFood(state, x, y),
     getStatus: () => status && status.getView ? status.getView() : null,
+    getRaising: () => raisingSnapshot,
+    refreshRaising,
+    postAction,
+    getDrawer: () => drawer,
     destroy() {
+      if (pollTimer && win && typeof win.clearInterval === 'function') win.clearInterval(pollTimer);
+      if (drawer && typeof drawer.close === 'function') drawer.close();
       if (!status) return;
       if (typeof status.stop === 'function') status.stop();
       else if (typeof status.destroy === 'function') status.destroy();

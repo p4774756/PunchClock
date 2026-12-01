@@ -279,6 +279,10 @@ test('點擊下載或齒輪圖示也不可灑飼料', () => {
   assert.equal(shouldDropFoodFromEvent(hit('[data-aquarium-gear]')), false);
   assert.equal(eventHitsAquariumChrome(hit('[data-aquarium-corner]')), true);
   assert.equal(shouldDropFoodFromEvent(hit('[data-aquarium-corner]')), false);
+  assert.equal(eventHitsAquariumChrome(hit('[data-aquarium-book]')), true);
+  assert.equal(shouldDropFoodFromEvent(hit('[data-aquarium-book]')), false);
+  assert.equal(eventHitsAquariumChrome(hit('[data-aquarium-drawer]')), true);
+  assert.equal(shouldDropFoodFromEvent(hit('[data-aquarium-drawer]')), false);
 });
 
 test('掛上小卡後會立刻抓一次狀態，點擊切換清單且會 stopPropagation', async () => {

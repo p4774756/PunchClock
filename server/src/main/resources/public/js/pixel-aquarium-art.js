@@ -261,7 +261,12 @@ const C = {
   K: '#14161c', o: '#f27a1d', O: '#b84c0c', h: '#ffa24a', W: '#ffffff', w: '#d6dde6',
   Y: '#ffd21f', y: '#ffec70', d: '#e0a20c', D: '#9c6c00',
   c: '#45f0ff', b: '#2a9cff', r: '#ff3d6e', s: '#dbe6f2', n: '#2c4a78', t: '#8fb4d8',
-  p: '#ff6a3d', P: '#c9432a', a: '#ffb48c'
+  p: '#ff6a3d', P: '#c9432a', a: '#ffb48c',
+  u: '#f4d27a', U: '#d8a848', q: '#fff3c4', m: '#c46a2a',
+  g: '#6dbf5a', G: '#3e8a3a', e: '#2f6a32', v: '#c8f0a8',
+  z: '#d9e7ff', Z: '#7aa4e6', i: '#f7c86a',
+  l: '#e8c27a', L: '#b8873a', x: '#ffd98a', j: '#ff8ad8', J: '#c45ec4',
+  A: '#8fd46a', B: '#4e8a3a', F: '#5a3a1c', f: '#8b5a2b'
 };
 
 function inEllipse(x, y, cx, cy, rx, ry) {
@@ -355,13 +360,220 @@ function shrimpGrid(frame) {
   }));
 }
 
-/** 取得生物精靈格：kind = clown | tang | tetra | shrimp，frame = 0 | 1。 */
+
+function rowsToGrid(rows) {
+  return rows.map((row) => row.split('').map((ch) => (ch === '.' ? null : (C[ch] || null))));
+}
+
+function pufferGrid(frame) {
+  const w = 14;
+  const h = 12;
+  const rx = frame ? 6.3 : 5.7;
+  const ry = frame ? 5.1 : 4.6;
+  const grid = [];
+  for (let y = 0; y < h; y++) {
+    const row = [];
+    for (let x = 0; x < w; x++) {
+      let c = null;
+      const body = inEllipse(x, y, 7.2, 6, rx, ry);
+      const fin = x <= 2 && Math.abs(y - 6 - (frame ? 0.6 : -0.4)) <= 1.2 + (2 - x) * 0.7;
+      if (body) {
+        const edge = !inEllipse(x, y - 1, 7.2, 6, rx, ry) || !inEllipse(x, y + 1, 7.2, 6, rx, ry)
+          || !inEllipse(x - 1, y, 7.2, 6, rx, ry) || !inEllipse(x + 1, y, 7.2, 6, rx, ry);
+        if (edge) c = 'U';
+        else if (y >= 8) c = 'q';
+        else c = 'u';
+        if ((x === 5 && y === 5) || (x === 8 && y === 4) || (x === 6 && y === 7)) c = 'm';
+        if (x === 11 && y === 5) c = 'K';
+        if (x === 10 && y === 6) c = 'a';
+        if (edge && ((x + y + frame) % 5 === 0) && y <= 5) c = 'D';
+      } else if (fin) {
+        c = (y === 5 || y === 7) ? 'D' : 'U';
+      } else if (y === 2 && (x === 5 || x === 9)) {
+        c = 'D';
+      } else if (y === 10 && x >= 8 && x <= 10) {
+        c = 'U';
+      }
+      row.push(c ? C[c] : null);
+    }
+    grid.push(row);
+  }
+  return grid;
+}
+
+function angelfishGrid(frame) {
+  const w = 12;
+  const h = 16;
+  const grid = [];
+  for (let y = 0; y < h; y++) {
+    const row = [];
+    for (let x = 0; x < w; x++) {
+      const mid = 7.5;
+      const flare = y < 4 ? (4 - y) * 0.9 : y > 11 ? (y - 11) * 0.85 : 0;
+      const bodyW = 3.2 + flare;
+      const cy = 8;
+      const inBody = Math.abs(x + 0.5 - mid) <= bodyW && y >= 1 && y <= 14
+        && Math.abs(y + 0.5 - cy) / 7.4 + Math.abs(x + 0.5 - mid) / 5.2 <= 1.05;
+      const tail = x <= 2 && Math.abs(y - 8 - (frame ? 0.5 : -0.3)) <= 1.1 + (2 - x) * 0.8;
+      let c = null;
+      if (inBody) {
+        if (Math.abs(x + 0.5 - mid) >= bodyW - 0.7 || y <= 2 || y >= 13) c = 'Z';
+        else if (x === 6 || x === 8) c = 'i';
+        else c = 'z';
+        if (x === 10 && y === 7) c = 'K';
+        if (x === 9 && y === 8) c = 'W';
+      } else if (tail) {
+        c = 'Z';
+      }
+      row.push(c ? C[c] : null);
+    }
+    grid.push(row);
+  }
+  return grid;
+}
+
+function turtleGrid(frame) {
+  const w = 18;
+  const h = 11;
+  const grid = [];
+  for (let y = 0; y < h; y++) {
+    const row = [];
+    for (let x = 0; x < w; x++) {
+      let c = null;
+      const shell = inEllipse(x, y, 9.2, 5.4, 6.2, 3.8);
+      const head = inEllipse(x, y, 15.2, 5, 2.3, 1.8);
+      const flip = frame
+        ? (x <= 3 && y >= 5 && y <= 8 && x + (y - 5) <= 4)
+        : (x <= 3 && y >= 3 && y <= 6 && (3 - x) + Math.abs(y - 4) <= 4);
+      const rear = frame
+        ? (x >= 3 && x <= 5 && y >= 2 && y <= 4)
+        : (x >= 3 && x <= 5 && y >= 7 && y <= 9);
+      if (shell) {
+        const edge = !inEllipse(x, y - 1, 9.2, 5.4, 6.2, 3.8) || !inEllipse(x, y + 1, 9.2, 5.4, 6.2, 3.8)
+          || !inEllipse(x - 1, y, 9.2, 5.4, 6.2, 3.8) || !inEllipse(x + 1, y, 9.2, 5.4, 6.2, 3.8);
+        if (edge) c = 'e';
+        else if ((x + y) % 3 === 0) c = 'G';
+        else c = 'g';
+        if (!edge && y <= 4 && x >= 7 && x <= 11) c = 'v';
+      } else if (head) {
+        c = (x === 16 && y === 4) ? 'K' : (y >= 6 ? 'G' : 'g');
+        if (x === 16 && y === 5) c = 'a';
+      } else if (flip || rear) {
+        c = 'e';
+      }
+      row.push(c ? C[c] : null);
+    }
+    grid.push(row);
+  }
+  return grid;
+}
+
+function pearlGrid(frame) {
+  return rowsToGrid(frame
+    ? ['..W..', '.wcw.', 'wcyWw', '.wcw.', '..w..']
+    : ['.w...', '.wcw.', 'wcyWw', '.wcw.', '...w.']);
+}
+
+function heartGrid() {
+  return rowsToGrid(['.r.r.', 'rrrrr', '.rrr.', '..r..']);
+}
+
+function plusOneGrid() {
+  return rowsToGrid(['.W.WW', 'WWW.W', '.W.WW', '...W.', '...WW']);
+}
+
+function algaeGrid(frame) {
+  return rowsToGrid(frame
+    ? ['..A.B.', '.ABA..', 'BAAAB.', '.AABAB', '..BA..']
+    : ['.A..B.', 'ABAA..', '.AAAB.', 'BAABA.', '..A.B.']);
+}
+
+function treasureChestGrid(frame) {
+  const lid = frame
+    ? ['..LLLLLL..', '.LxLxxLxL.', 'LF......FL']
+    : ['..........', '..LLLLLL..', '.LxLxxLxL.'];
+  const body = [
+    'FFFFFFFFFF',
+    'FLLLLLLLLF',
+    'FLLiiLLLLF',
+    'FLLLLLLLLF',
+    'FFFFFFFFFF'
+  ];
+  return rowsToGrid(lid.concat(body));
+}
+
+function glowingCoralGrid(frame) {
+  return rowsToGrid(frame ? [
+    '..j..j..',
+    '.jJj..j.',
+    '..J..jJ.',
+    '...JJJ..',
+    '..JJ.JJ.',
+    '...JJJ..',
+    '....G...',
+    '....e...'
+  ] : [
+    '..J..J..',
+    '.JjJ..J.',
+    '..j..Jj.',
+    '...JJJ..',
+    '..JJ.JJ.',
+    '...JJJ..',
+    '....G...',
+    '....e...'
+  ]);
+}
+
+function shellLampGrid(frame) {
+  return rowsToGrid(frame ? [
+    '...x....',
+    '..xix...',
+    '.xlllx..',
+    'xLLLLLLx',
+    '.LFFFFL.',
+    '..FFFF..'
+  ] : [
+    '........',
+    '..xix...',
+    '.xlllx..',
+    'xLLLLLLx',
+    '.LFFFFL.',
+    '..FFFF..'
+  ]);
+}
+
+function miniShipwreckGrid() {
+  return rowsToGrid([
+    '......................',
+    '..........i...........',
+    '.........Fi...........',
+    '...FFFFFFFFxxx........',
+    '..FffffffffffF........',
+    '.FffffffffffffF.......',
+    'FfffFfffffFffffF......',
+    '.FFFFFFFFFFFFFF.......',
+    '..eee..eee..ee........'
+  ]);
+}
+
+/** 取得精靈格：魚種、珍珠、愛心、青苔或擺飾，frame = 0 | 1。 */
 export function spriteGrid(kind, frame) {
   const f = frame ? 1 : 0;
   if (kind === 'clown') return clownGrid(f);
   if (kind === 'tang') return tangGrid(f);
   if (kind === 'tetra') return tetraGrid(f);
   if (kind === 'shrimp') return shrimpGrid(f);
+  if (kind === 'puffer') return pufferGrid(f);
+  if (kind === 'angelfish') return angelfishGrid(f);
+  if (kind === 'turtle') return turtleGrid(f);
+  if (kind === 'pearl') return pearlGrid(f);
+  if (kind === 'heart') return heartGrid();
+  if (kind === 'plusOne') return plusOneGrid();
+  if (kind === 'algae') return algaeGrid(f);
+  if (kind === 'treasure_chest') return treasureChestGrid(f);
+  if (kind === 'glowing_coral') return glowingCoralGrid(f);
+  if (kind === 'shell_lamp') return shellLampGrid(f);
+  if (kind === 'mini_shipwreck') return miniShipwreckGrid();
   throw new Error('unknown sprite ' + kind);
 }
 
@@ -401,5 +613,7 @@ export const PALETTE = Object.freeze({
   shaft: '#a8e1ff', surfaceHi: '#d9f4ff', surfaceMid: '#8fd0f2', surfaceLo: '#3a8fc0',
   bubbleRim: '#a8e4ff', bubbleHi: '#ffffff', bubbleFill: '#4a9ccc',
   pelletDark: '#7e4a1c', pellet: '#c98a3c', pelletHi: '#f0c070',
-  sparkle: '#fff6c8', sparkleCore: '#ffffff'
+  sparkle: '#fff6c8', sparkleCore: '#ffffff',
+  pearlGlow: '#9cf6ff', heart: '#ff3d6e', algae: '#5a8a2e',
+  lampGlow: '#ffe08a', coralGlow: '#ff8ad8'
 });
