@@ -89,7 +89,7 @@ public class ServerAppBuildInfoTest {
     }
 
     @Test
-    public void officeHomeAndConsoleHtmlShareReplacedServerBuildTokens() throws Exception {
+    public void aquariumHomeAndConsoleHtmlShareReplacedServerBuildTokens() throws Exception {
         HttpResponse<String> home = http.send(
                 HttpRequest.newBuilder(URI.create(base + "/")).GET().timeout(Duration.ofSeconds(5)).build(),
                 HttpResponse.BodyHandlers.ofString());
@@ -97,8 +97,11 @@ public class ServerAppBuildInfoTest {
                 HttpRequest.newBuilder(URI.create(base + "/console")).GET().timeout(Duration.ofSeconds(5)).build(),
                 HttpResponse.BodyHandlers.ofString());
         assertEquals(200, home.statusCode());
-        assertEquals(302, console.statusCode());
-        assertEquals("/?open=tasks", console.headers().firstValue("location").orElse(""));
+        assertEquals(200, console.statusCode());
+        assertFalse(console.body().contains("{{SERVER_VERSION}}"));
+        assertFalse(console.body().contains("{{SERVER_BUILD_TIME}}"));
+        assertFalse(console.body().contains("{{AUTH_BODY_CLASS}}"));
+        assertFalse(console.body().contains("{{CSRF_TOKEN}}"));
 
         String homeBody = home.body();
         assertFalse(homeBody.contains("{{SERVER_VERSION}}"));
@@ -106,11 +109,9 @@ public class ServerAppBuildInfoTest {
         assertFalse(homeBody.contains("{{SERVER_ASSET_QUERY}}"));
         assertFalse(homeBody.contains("{{SERVER_JS_BASE}}"));
 
-        assertTrue(homeBody.contains("PUNCHCLOCK_SERVER_VERSION = \""));
-        assertTrue(homeBody.contains("PUNCHCLOCK_SERVER_BUILD_TIME = \""));
-        assertTrue(homeBody.contains("/css/private-team.css?v="));
-        assertTrue(homeBody.contains(ServerApp.versionedJsHostedPath() + "/office-page.js"));
-        assertFalse(homeBody.contains("/js/office-page.js?v="));
+        assertTrue(homeBody.contains("/css/pixel-aquarium.css?v="));
+        assertTrue(homeBody.contains(ServerApp.versionedJsHostedPath() + "/pixel-aquarium.js"));
+        assertFalse(homeBody.contains("/js/pixel-aquarium.js?v="));
         assertTrue(homeBody.contains("/js/v-"));
         assertEquals("202611281231", ServerApp.compactAssetBuildStamp("2026-11-28 12:31"));
         assertEquals("4.0.0.202611281231", "4.0.0" + "." + ServerApp.compactAssetBuildStamp("2026-11-28 12:31"));

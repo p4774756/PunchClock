@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>私人女秘書 · v{{SERVER_VERSION}}</title>
+  <title>裝置管理 · v{{SERVER_VERSION}}</title>
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/dashboard.css">
   <link rel="stylesheet" href="/css/console.css">
   <link rel="stylesheet" href="/css/confirm-edit.css">
@@ -13,7 +15,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
 </head>
 <body class="console-page {{AUTH_BODY_CLASS}}">
-  <script>window.PUNCHCLOCK_AUTHENTICATED = {{AUTH_JS_BOOL}};</script>
+  <script>window.PUNCHCLOCK_AUTHENTICATED = {{AUTH_JS_BOOL}}; window.PUNCHCLOCK_CSRF = "{{CSRF_TOKEN}}";</script>
   <script>window.PUNCHCLOCK_DONATE = {{DONATE_SCRIPT}};</script>
   <header class="console-head" aria-label="主控台導覽">
     <div class="console-brand">
@@ -23,7 +25,7 @@
     <nav class="console-nav" aria-label="分頁">
       <button type="button" class="console-tab" data-tab="devices">任務</button>
       <button type="button" class="console-tab" data-open-roadmap>施工進度</button>
-      <a class="console-tab console-link" href="/">辦公室</a>
+      <a class="console-tab console-link" href="/">水族箱</a>
     </nav>
     <div class="console-auth">
       <a href="/login?next=%2Fconsole%23devices" data-guest-only>登入</a>

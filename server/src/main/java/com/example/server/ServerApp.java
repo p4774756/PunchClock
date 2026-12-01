@@ -33,6 +33,7 @@ import com.example.server.web.RouteSupport;
 import com.example.server.web.HttpSecurity;
 import com.example.server.web.LoginNextPath;
 import com.example.server.web.LoginPageRenderer;
+import com.example.server.util.DonatePageTokens;
 import com.example.server.util.HtmlEscape;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -171,23 +172,6 @@ public final class ServerApp {
                 sf.location = Location.CLASSPATH;
                 applyStaticCache(sf, STATIC_JS_CSS_CACHE);
             });
-            config.staticFiles.add(sf -> {
-                sf.hostedPath = "/assets";
-                sf.directory = "/public/assets";
-                sf.location = Location.CLASSPATH;
-                sf.mimeTypes.add("image/webp", "webp");
-                /* OKI-236／#968：二樓經絡模特模型。 */
-                sf.mimeTypes.add("model/gltf-binary", "glb");
-                applyStaticCache(sf, "public, max-age=86400");
-            });
-            /* 辦公室背景音樂（點 3D 唱片機播放）：自製 lo-fi 循環，m4a(AAC) 約 370KB。 */
-            config.staticFiles.add(sf -> {
-                sf.hostedPath = "/audio";
-                sf.directory = "/public/audio";
-                sf.location = Location.CLASSPATH;
-                sf.mimeTypes.add("audio/mp4", "m4a");
-                applyStaticCache(sf, "public, max-age=86400");
-            });
             config.showJavalinBanner = false;
             long maxRequest = MAX_HTTP_REQUEST_BYTES;
             config.http.maxRequestSize = maxRequest;
@@ -206,9 +190,8 @@ public final class ServerApp {
         int boundPort = app.port();
         System.out.println("Server v" + SERVER_VERSION + " listening on port " + boundPort
                 + " (built " + serverBuildLabel() + ")");
-        System.out.println("- Web office: http://localhost:" + boundPort + "/");
-        System.out.println("- Meridian share: http://localhost:" + boundPort + "/meridian");
-        System.out.println("- Admin console: http://localhost:" + boundPort + "/console");
+        System.out.println("- Pixel aquarium: http://localhost:" + boundPort + "/");
+        System.out.println("- Device console: http://localhost:" + boundPort + "/console.html");
         System.out.println("- Heartbeat API: POST /api/heartbeat (Bearer token required)");
         System.out.println("- Protocol: HTTP heartbeat for workers; Dashboard WS for status push only");
         System.out.println("- Peer relay: /api/peer/relay (both online, in-memory only, no disk, max "
@@ -248,11 +231,9 @@ public final class ServerApp {
         app.post("/api/clients/{clientId}/cancel-schedule", this::cancelSchedule);
         app.post("/api/clients/{clientId}/cancel-task/{taskId}", this::cancelTask);
         app.delete("/api/clients/{clientId}", this::deleteClient);
-        app.get("/", this::officeHome);
-        app.get("/meridian", this::meridianShare);
-        app.get("/meridian/", this::meridianShare);
+        app.get("/", this::aquariumHome);
         app.get("/console", this::adminConsole);
-        app.get("/console.html", ctx -> ctx.redirect("/?open=tasks"));
+        app.get("/console.html", this::adminConsole);
         app.get("/index.html", ctx -> ctx.redirect("/"));
         app.get("/office", ctx -> ctx.redirect("/"));
         app.get("/office.html", ctx -> ctx.redirect("/"));
@@ -582,13 +563,15 @@ public final class ServerApp {
     }
 
 
-    private void meridianShare(Context ctx) {
-        String html = applyServerBuildTokens(readResource("/public/meridian.html"));
+    /** 首頁：滿版復古像素風水族箱（#1202），免登入、無秘密 token。 */
+    private void aquariumHome(Context ctx) {
+        String html = applyServerBuildTokens(readResource("/public/index.html"));
         ctx.header("Cache-Control", PAGE_CACHE);
         ctx.html(html);
     }
 
-    private void officeHome(Context ctx) {
+    /** 裝置管理頁：未登入顯示登入提示，登入後才看得到裝置與操作（寫入另有 CSRF 檢查）。 */
+    private void adminConsole(Context ctx) {
         boolean authenticated = authService.isAuth(ctx);
         String csrf = "";
         if (authenticated) {
@@ -597,16 +580,11 @@ public final class ServerApp {
                 csrf = authService.csrfTokenForSession(session);
             }
         }
-        ClientRelease release = clientReleaseService.get(Instant.now().toEpochMilli());
         String html = applyAuthPageTokens(applyServerBuildTokens(
-                PublicDownloadRoutes.applyHomeDownloadTokens(readResource("/public/index.html"), release)),
+                DonatePageTokens.apply(readResource("/public/console.html"))),
                 authenticated, csrf);
         ctx.header("Cache-Control", PAGE_CACHE);
         ctx.html(html);
-    }
-
-    private void adminConsole(Context ctx) {
-        ctx.redirect("/?open=tasks");
     }
 
     private static String applyServerBuildTokens(String html) {

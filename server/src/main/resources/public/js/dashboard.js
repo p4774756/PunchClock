@@ -993,7 +993,7 @@
     function onConsolePage() {
       try {
         const path = window.location.pathname || '';
-        return path === '/console' || path.endsWith('/console');
+        return path === '/console' || path.endsWith('/console') || path === '/console.html';
       } catch (e) {
         return false;
       }

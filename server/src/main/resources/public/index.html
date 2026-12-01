@@ -3,237 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>私人女秘書</title>
+  <meta name="theme-color" content="#0b2a4a">
+  <title>像素水族箱</title>
+  <meta name="description" content="復古像素風療癒水族箱：掛著看魚，點一下灑飼料。">
+  <meta property="og:title" content="像素水族箱">
+  <meta property="og:description" content="復古像素風療癒水族箱：掛著看魚，點一下灑飼料。">
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
   <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
   <link rel="icon" href="/icon-512.png" type="image/png" sizes="512x512">
-  <link rel="stylesheet" href="/css/lab-office.css?v={{SERVER_ASSET_QUERY}}">
-  <link rel="stylesheet" href="/css/dev-guest-ui.css?v={{SERVER_ASSET_QUERY}}">
-  <link rel="stylesheet" href="/css/private-team.css?v={{SERVER_ASSET_QUERY}}">
+  <link rel="stylesheet" href="/css/pixel-aquarium.css?v={{SERVER_ASSET_QUERY}}">
 </head>
-<body class="lab-office-page {{AUTH_BODY_CLASS}}">
-  <script>
-    window.PUNCHCLOCK_AUTHENTICATED = {{AUTH_JS_BOOL}};
-    window.PUNCHCLOCK_USERNAME = "{{AUTH_USERNAME}}";
-    window.PUNCHCLOCK_CSRF = "{{CSRF_TOKEN}}";
-    window.PUNCHCLOCK_SERVER_VERSION = "{{SERVER_VERSION}}";
-    window.PUNCHCLOCK_SERVER_BUILD_TIME = "{{SERVER_BUILD_TIME}}";
-    window.PUNCHCLOCK_CLIENT_VERSION = {{HOME_CLIENT_VERSION_JS}};
-  </script>
-  <nav class="private-team-sr-auth" aria-hidden="true">
-    <a href="/login?next=/" data-guest-only tabindex="-1">登入</a>
-    <a href="/logout" data-auth-only tabindex="-1">登出</a>
-  </nav>
-  <section class="lab-office-root is-page private-team-page" id="officePage" aria-label="私人女秘書">
-    <div class="lab-office-frame">
-      <div class="lab-office-stage" data-private-team-stage>
-        <div class="pt-transition is-open" data-pt-transition role="status" aria-live="polite" aria-busy="true">
-          <div class="pt-transition-panel">
-            <img class="pt-transition-avatar" src="/assets/private-team/secretary-avatar.webp" alt="" width="96" height="96" decoding="async">
-            <p class="pt-transition-label" data-pt-transition-label>準備中…</p>
-            <div class="pt-transition-bar is-indeterminate" data-pt-transition-bar aria-hidden="true"><i data-pt-transition-fill></i></div>
-          </div>
-        </div>
-        <!-- 3D 場景與 HUD 由 office-page.js 掛載 -->
-      </div>
-    </div>
-  </section>
-  <section id="loginBoard" class="roadmap-board pt-login-board" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="home-login-title">
-    <div class="roadmap-panel maple-window login-sheet pt-login-panel">
-      <header class="maple-win-title roadmap-win-head">
-        <h2 id="home-login-title">登入</h2>
-        <button type="button" class="roadmap-close-x" data-login-close aria-label="關閉">×</button>
-      </header>
-      <div class="login-sheet-body">
-        <p class="login-lead">請先登入</p>
-        <div data-login-alert></div>
-        <form data-login-form class="form-signin" method="post" action="/login">
-          <div class="form-group">
-            <label for="home-login-password">密碼</label>
-            <div class="pwd-row">
-              <input type="password" id="home-login-password" name="password" class="form-input" data-login-password required autocomplete="current-password" />
-              <button type="button" class="btn btn-ghost btn-toggle-pwd" data-login-toggle-pwd title="顯示/隱藏密碼">顯示</button>
-            </div>
-          </div>
-          <button type="submit" class="btn btn-primary btn-submit" data-login-submit>登入</button>
-        </form>
-      </div>
-    </div>
-  </section>
-  <section id="tasksBoard" class="roadmap-board" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-label="裝置">
-    <div class="roadmap-panel maple-window home-tasks-panel">
-      <header class="maple-win-title roadmap-win-head">
-        <h2>裝置</h2>
-        <button type="button" class="roadmap-close-x" data-tasks-close aria-label="關閉">×</button>
-      </header>
-      <div class="home-tasks-body">
-        <div class="shell dash-panel" id="panel-devices" data-label="裝置" role="tabpanel" hidden>
-          <div class="content-panel content-panel-full">
-            <main id="clientContainer">
-              <div class="empty-state"><p>還沒有設備連上來</p><p>等桌面端連上並回報狀態後，裝置會出現在這裡</p></div>
-            </main>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-  <section id="pocketBoard" class="roadmap-board pt-pocket-board" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="pocket-board-title">
-    <div class="pt-pocket-fit">
-    <div class="pt-pocket-shell">
-      <h2 id="pocket-board-title" class="pt-pocket-sr">Game Boy 掌機</h2>
-      <button type="button" class="pt-pocket-close" data-pocket-close aria-label="關閉掌機">×</button>
-      <div class="pt-pocket-device">
-        <div class="pt-pocket-screen-bezel" data-pocket-lcd-wrap>
-          <div class="pt-pocket-screen-wrap">
-            <span class="pt-pocket-power-led" aria-hidden="true"></span>
-            <canvas class="pt-pocket-lcd" data-pocket-lcd width="160" height="144" aria-label="掌機 LCD"></canvas>
-          </div>
-          <p class="pt-pocket-face-label">小瑪莉 POCKET</p>
-        </div>
-        <div class="pt-pocket-meta">
-          <p class="pt-pocket-chips" data-pocket-chips>籌碼 100</p>
-          <button type="button" class="pt-pocket-refill" data-pocket-refill hidden>免費補幣</button>
-          <button type="button" class="pt-pocket-sound" data-pocket-sound aria-pressed="false">音效關</button>
-        </div>
-        <div class="pt-pocket-controls" aria-label="掌機按鍵">
-          <div class="pt-pocket-dpad" aria-label="十字鍵">
-            <span class="pt-pocket-dpad-cross" aria-hidden="true"></span>
-            <button type="button" class="pt-pocket-btn pt-pocket-up" data-pocket-btn="up" aria-label="上"></button>
-            <button type="button" class="pt-pocket-btn pt-pocket-left" data-pocket-btn="left" aria-label="左"></button>
-            <button type="button" class="pt-pocket-btn pt-pocket-right" data-pocket-btn="right" aria-label="右"></button>
-            <button type="button" class="pt-pocket-btn pt-pocket-down" data-pocket-btn="down" aria-label="下"></button>
-          </div>
-          <div class="pt-pocket-ab">
-            <div class="pt-pocket-ab-slot">
-              <button type="button" class="pt-pocket-btn pt-pocket-b" data-pocket-btn="b" aria-label="B"></button>
-              <span class="pt-pocket-ab-label">B</span>
-            </div>
-            <div class="pt-pocket-ab-slot">
-              <button type="button" class="pt-pocket-btn pt-pocket-a" data-pocket-btn="a" aria-label="A"></button>
-              <span class="pt-pocket-ab-label">A</span>
-            </div>
-          </div>
-          <div class="pt-pocket-startsel">
-            <div class="pt-pocket-pill-slot">
-              <button type="button" class="pt-pocket-btn pt-pocket-select" data-pocket-btn="select" aria-label="Select"></button>
-              <span class="pt-pocket-pill-label">SELECT</span>
-            </div>
-            <div class="pt-pocket-pill-slot">
-              <button type="button" class="pt-pocket-btn pt-pocket-start" data-pocket-btn="start" aria-label="Start"></button>
-              <span class="pt-pocket-pill-label">START</span>
-            </div>
-          </div>
-        </div>
-        <div class="pt-pocket-speaker" aria-hidden="true">
-          <span></span><span></span><span></span><span></span><span></span><span></span>
-        </div>
-      </div>
-    </div>
-    </div>
-  </section>
-  <div id="officeTvInWall" class="pt-tv-inwall" hidden aria-hidden="true" role="region" aria-label="辦公室電視">
-    <div class="pt-tv-inwall-screen" data-tv-inwall-screen>
-      <div class="pt-tv-inwall-frame" data-tv-inwall-frame></div>
-    </div>
-    <div class="pt-tv-inwall-bar" data-tv-inwall-bar>
-      <button type="button" class="pt-tv-inwall-btn" data-tv-inwall-prev aria-label="上一則" title="上一則">
-        <span class="pt-tv-inwall-ico" aria-hidden="true">◀</span>
-        <span class="pt-tv-inwall-lbl">上一則</span>
-      </button>
-      <span class="pt-tv-inwall-count" data-tv-inwall-count aria-live="polite"></span>
-      <button type="button" class="pt-tv-inwall-btn" data-tv-inwall-next aria-label="下一則" title="下一則">
-        <span class="pt-tv-inwall-ico" aria-hidden="true">▶</span>
-        <span class="pt-tv-inwall-lbl">下一則</span>
-      </button>
-      <button type="button" class="pt-tv-inwall-btn" data-tv-inwall-play aria-label="播放" title="播放">
-        <svg class="pt-tv-inwall-ico-svg" data-tv-inwall-ico-play viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-          <path fill="currentColor" d="M5 3.5v9l8-4.5-8-4.5z"/>
-        </svg>
-        <svg class="pt-tv-inwall-ico-svg" data-tv-inwall-ico-pause viewBox="0 0 16 16" aria-hidden="true" focusable="false" hidden>
-          <path fill="currentColor" d="M4.2 3.2h2.4v9.6H4.2zm5.2 0h2.4v9.6H9.4z"/>
-        </svg>
-        <span class="pt-tv-inwall-lbl" data-tv-inwall-play-lbl>播放</span>
-      </button>
-      <button type="button" class="pt-tv-inwall-btn" data-tv-inwall-fullscreen aria-label="全螢幕" title="全螢幕（空中投影）" aria-pressed="false">
-        <svg class="pt-tv-inwall-ico-svg" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-          <path fill="currentColor" d="M2 2h4v1.6H3.6V6H2V2zm8 0h4v4h-1.6V3.6H10V2zM2 10h1.6v2.4H6V14H2v-4zm10.4 0H14v4h-4v-1.6h2.4V10z"/>
-          <path fill="currentColor" d="M5.2 5.2h5.6v5.6H5.2z"/>
-        </svg>
-      </button>
-      <button type="button" class="pt-tv-inwall-btn" data-tv-inwall-close aria-label="關閉" title="關閉">
-        <span class="pt-tv-inwall-ico" aria-hidden="true">✕</span>
-        <span class="pt-tv-inwall-lbl">關閉</span>
-      </button>
-    </div>
-  </div>
-  <section id="officeTvBoard" class="roadmap-board pt-tv-board" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="office-tv-title">
-    <div class="roadmap-panel maple-window pt-tv-panel" tabindex="-1">
-      <header class="maple-win-title roadmap-win-head">
-        <h2 id="office-tv-title" data-tv-title>辦公室電視</h2>
-        <button type="button" class="roadmap-close-x" data-tv-close aria-label="關閉">×</button>
-      </header>
-      <div class="pt-tv-body">
-        <div class="pt-tv-frame" data-tv-frame></div>
-        <p class="pt-tv-channel" data-tv-channel></p>
-        <div class="pt-tv-toolbar">
-          <button type="button" class="btn btn-ghost" data-tv-prev>上一則</button>
-          <span class="pt-tv-count" data-tv-count></span>
-          <button type="button" class="btn btn-ghost" data-tv-next>下一則</button>
-          <button type="button" class="btn btn-ghost" data-tv-fullscreen aria-label="全螢幕" title="全螢幕">全螢幕</button>
-        </div>
-      </div>
-    </div>
-  </section>
-  <section id="journalBoard" class="roadmap-board" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-label="留言板">
-    <div class="roadmap-panel maple-window home-journal-panel">
-      <header class="maple-win-title roadmap-win-head">
-        <h2>留言板</h2>
-        <button type="button" class="roadmap-close-x" data-journal-close aria-label="關閉">×</button>
-      </header>
-      <div class="journal-body">
-        <p class="journal-status" data-journal-status aria-live="polite"></p>
-        <form class="journal-compose" data-journal-compose>
-          <p class="journal-compose-who" data-journal-who hidden>站長</p>
-          <input type="text" name="nickname" class="journal-input" data-journal-nickname maxlength="12" placeholder="暱稱（可留空）" autocomplete="nickname" />
-          <input type="text" name="website" class="journal-hp" data-journal-hp tabindex="-1" autocomplete="off" aria-hidden="true" />
-          <textarea name="body" class="journal-input" data-journal-body rows="3" maxlength="280" required placeholder="寫點什麼…"></textarea>
-          <div class="journal-compose-row">
-            <span class="journal-count" data-journal-count>0 / 280</span>
-            <button type="submit" class="btn btn-primary">發佈</button>
-          </div>
-        </form>
-        <div class="journal-list" data-journal-list></div>
-        <button type="button" class="btn btn-ghost journal-more" data-journal-more hidden>載入更多</button>
-      </div>
-    </div>
-  </section>
-  <section id="downloadBoard" class="roadmap-board" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-label="下載桌面端">
-    <div class="roadmap-panel maple-window home-download-panel">
-      <header class="maple-win-title roadmap-win-head">
-        <h2>下載小寶貝</h2>
-        <button type="button" class="roadmap-close-x" data-download-close aria-label="關閉">×</button>
-      </header>
-      <div class="download-body">
-        <p>在此下載小寶貝桌面端 jar。請先安裝 Java，再以 jar 啟動。</p>
-        <div class="download-actions" data-download-actions>
-          <a class="download-btn download-btn-jar" data-download-jar href="{{HOME_JAR_URL}}"{{HOME_JAR_HIDDEN}}>下載 SKLbaby.jar</a><span class="download-size"{{HOME_SIZE_HIDDEN}}>約 {{HOME_CLIENT_SIZE}}</span>
-          <p class="download-unavailable" data-download-missing{{HOME_JAR_MISSING_HIDDEN}}>伺服器尚未附帶可下載的 jar，請向管理員索取。</p>
-        </div>
-        <p class="download-version"{{HOME_VERSION_HIDDEN}}>目前版本：v{{HOME_CLIENT_VERSION}}</p>
-        <h2>如何執行</h2>
-        <p>需要已安裝 <strong>Java {{HOME_JAVA_VERSION}}</strong> 或以上。</p>
-        <ol class="download-steps">
-          <li>下載完成後在 Finder 或檔案總管找到 jar 檔。</li>
-          <li>第一次執行請在 jar 上<strong>右鍵 → 打開</strong>，通過安全性提示。</li>
-          <li>之後可在終端機執行：<code class="download-cmd">java -Xdock:name=小寶貝 -jar SKLbaby.jar</code></li>
-        </ol>
-      </div>
-    </div>
-  </section>
-  <script type="module" src="{{SERVER_JS_BASE}}/device-fold.js"></script>
-  <script type="module" src="{{SERVER_JS_BASE}}/device-head-badge.js"></script>
-  <script type="module" src="{{SERVER_JS_BASE}}/office-page.js"></script>
+<body class="aq-page">
+  <main class="aq-root" aria-label="像素水族箱">
+    <canvas class="aq-canvas" data-aquarium-canvas width="256" height="160" role="img" aria-label="復古像素風水族箱：小丑魚、黃三角、燈魚群、水母與小蝦在水草間悠游，點一下水裡就會灑下飼料"></canvas>
+  </main>
+  <a class="aq-gear" href="/console.html" aria-label="裝置管理" title="裝置頁面" data-aquarium-gear>
+    <svg viewBox="0 0 17 17" width="17" height="17" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
+      <path class="aq-gear-shadow" transform="translate(1 1)" d="M7 1h2v1h-2zM3 2h1v1h-1zM7 2h2v1h-2zM12 2h1v1h-1zM2 3h3v1h-3zM6 3h4v1h-4zM11 3h3v1h-3zM3 4h10v1h-10zM4 5h8v1h-8zM3 6h4v1h-4zM9 6h4v1h-4zM1 7h5v1h-5zM10 7h5v1h-5zM1 8h5v1h-5zM10 8h5v1h-5zM3 9h4v1h-4zM9 9h4v1h-4zM4 10h8v1h-8zM3 11h10v1h-10zM2 12h3v1h-3zM6 12h4v1h-4zM11 12h3v1h-3zM3 13h1v1h-1zM7 13h2v1h-2zM12 13h1v1h-1zM7 14h2v1h-2z"/>
+      <path class="aq-gear-face" d="M7 1h2v1h-2zM3 2h1v1h-1zM7 2h2v1h-2zM12 2h1v1h-1zM2 3h3v1h-3zM6 3h4v1h-4zM11 3h3v1h-3zM3 4h10v1h-10zM4 5h8v1h-8zM3 6h4v1h-4zM9 6h4v1h-4zM1 7h5v1h-5zM10 7h5v1h-5zM1 8h5v1h-5zM10 8h5v1h-5zM3 9h4v1h-4zM9 9h4v1h-4zM4 10h8v1h-8zM3 11h10v1h-10zM2 12h3v1h-3zM6 12h4v1h-4zM11 12h3v1h-3zM3 13h1v1h-1zM7 13h2v1h-2zM12 13h1v1h-1zM7 14h2v1h-2z"/>
+    </svg>
+  </a>
+  <script type="module" src="{{SERVER_JS_BASE}}/pixel-aquarium.js"></script>
 </body>
 </html>

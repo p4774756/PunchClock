@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadPublicModule } from './load-public-module.mjs';
+
+const publicRoot = join(dirname(fileURLToPath(import.meta.url)), '../../main/resources/public');
+const art = await loadPublicModule('pixel-aquarium-art.js');
+const sim = await loadPublicModule('pixel-aquarium-sim.js');
+
+test('首頁只有滿版像素水族箱 canvas 與右下角齒輪', () => {
+  const html = readFileSync(join(publicRoot, 'index.html'), 'utf8');
+  assert.match(html, /data-aquarium-canvas/);
+  assert.match(html, /<a class="aq-gear" href="\/console\.html" aria-label="裝置管理" title="裝置頁面"/);
+  assert.match(html, /\{\{SERVER_JS_BASE\}\}\/pixel-aquarium\.js/);
+  assert.match(html, /\/css\/pixel-aquarium\.css/);
+  assert.doesNotMatch(html, /three|private-team|office-page|meridian|lab-office|downloadBoard|tasksBoard/i);
+  assert.doesNotMatch(html, /CSRF|PUNCHCLOCK_AUTHENTICATED/, '首頁不需要登入 token');
+  const css = readFileSync(join(publicRoot, 'css/pixel-aquarium.css'), 'utf8');
+  assert.match(css, /image-rendering:\s*pixelated/);
+  assert.match(css, /overflow:\s*hidden/);
+});
+
+test('辦公室、經絡、超時空與 Three.js 前端都已移除', () => {
+  const js = readdirSync(join(publicRoot, 'js'));
+  assert.equal(js.some((f) => /^private-team|^office-|^home-|^meridian|^journal-/.test(f)), false);
+  assert.equal(existsSync(join(publicRoot, 'js/vendor')), false);
+  assert.equal(existsSync(join(publicRoot, 'meridian.html')), false);
+  assert.equal(existsSync(join(publicRoot, 'assets')), false);
+  assert.equal(existsSync(join(publicRoot, 'css/private-team.css')), false);
+});
+
+test('裝置頁仍掛儀表板並保留登入提示', () => {
+  const html = readFileSync(join(publicRoot, 'console.html'), 'utf8');
+  assert.match(html, /id="panel-guest-gate"/);
+  assert.match(html, /href="\/login\?next=%2Fconsole%23devices"/);
+  assert.match(html, /\/js\/dashboard\.js/);
+  assert.match(html, /window\.PUNCHCLOCK_CSRF = "\{\{CSRF_TOKEN\}\}"/);
+});
+
+test('舊書籤 ?open=tasks / ?open=download 導到裝置頁與下載頁', async () => {
+  const page = await loadPublicModule('pixel-aquarium.js');
+  assert.equal(page.legacyRedirectTarget('?open=tasks'), '/console.html');
+  assert.equal(page.legacyRedirectTarget('?x=1&open=download'), '/download');
+  assert.equal(page.legacyRedirectTarget(''), null);
+  assert.equal(page.legacyRedirectTarget('?open=journal'), null);
+});
+
+test('背景水色與沙地完全不透明，水色由上往下越來越深', () => {
+  const layout = sim.tankLayout(256, 160);
+  const buf = art.buildBackgroundPixels(layout);
+  assert.equal(buf.length, 256 * 160 * 4);
+  for (let i = 3; i < buf.length; i += 4) {
+    if (buf[i] !== 255) assert.fail('背景有透明像素 @' + (i >> 2));
+  }
+  assert.ok(art.waterBandIndex(128, layout.surface, layout) < art.waterBandIndex(128, layout.sandTop - 2, layout));
+  const top = art.hexToRgb(art.WATER_BANDS[0]);
+  const lum = (r) => r[0] + r[1] + r[2];
+  const px = (x, y) => [buf[(y * 256 + x) * 4], buf[(y * 256 + x) * 4 + 1], buf[(y * 256 + x) * 4 + 2]];
+  assert.ok(lum(px(128, layout.sandTop - 3)) < lum(top));
+  assert.ok(lum(px(128, 158)) > lum(px(128, layout.sandTop - 3)), '沙地比深水亮');
+});
+
+test('造景（石頭、陶罐、珊瑚）只畫在下半部，且只用調色盤裡的實色', () => {
+  const layout = sim.tankLayout(256, 160);
+  const scene = sim.sceneLayout(layout);
+  const buf = art.buildSceneryPixels(layout, scene);
+  let painted = 0;
+  for (let y = 0; y < 160; y++) {
+    for (let x = 0; x < 256; x++) {
+      const a = buf[(y * 256 + x) * 4 + 3];
+      assert.ok(a === 0 || a === 255, '像素不是半透明');
+      if (a) {
+        painted++;
+        assert.ok(y > layout.height * 0.45, '造景不該跑到上半部：' + x + ',' + y);
+      }
+    }
+  }
+  assert.ok(painted > 500);
+  const pot = scene.pot;
+  assert.equal(buf[((pot.cy) * 256 + pot.cx) * 4 + 3], 255, '陶罐有畫到');
+});
+
+test('生物精靈格：尺寸對齊模擬、兩格動畫不同、翻面正確', () => {
+  for (const kind of ['clown', 'tang', 'tetra']) {
+    const g0 = art.spriteGrid(kind, 0);
+    const g1 = art.spriteGrid(kind, 1);
+    assert.equal(g0.length, sim.FISH_SPECS[kind].h, kind + ' 高');
+    assert.equal(g0[0].length, sim.FISH_SPECS[kind].w, kind + ' 寬');
+    assert.notDeepEqual(g0, g1, kind + ' 要有擺尾動畫');
+    const right = art.gridToPixels(g0, false);
+    const left = art.gridToPixels(g0, true);
+    const w = right.width;
+    for (let y = 0; y < right.height; y++) {
+      for (let x = 0; x < w; x++) {
+        assert.equal(right.data[(y * w + x) * 4 + 3], left.data[(y * w + (w - 1 - x)) * 4 + 3]);
+      }
+    }
+  }
+  const shrimp = art.spriteGrid('shrimp', 0);
+  assert.equal(shrimp.length, sim.SHRIMP_SIZE.h);
+  assert.equal(shrimp[0].length, sim.SHRIMP_SIZE.w);
+  const clown = art.spriteGrid('clown', 0).flat();
+  assert.ok(clown.includes('#ffffff') && clown.includes('#f27a1d') && clown.includes('#14161c'), '小丑魚橘白黑');
+  assert.ok(art.spriteGrid('tang', 0).flat().includes('#ffd21f'), '黃三角是黃色');
+  const tetra = art.spriteGrid('tetra', 0).flat();
+  assert.ok(tetra.includes('#45f0ff') && tetra.includes('#ff3d6e'), '燈魚有藍綠與紅紋');
+});
+
+test('水母收縮時鐘體變窄變高', () => {
+  const relaxed = art.jellyBellRows(0);
+  const squeezed = art.jellyBellRows(1);
+  assert.ok(squeezed.width < relaxed.width);
+  assert.ok(squeezed.height > relaxed.height);
+  assert.ok(relaxed.width <= sim.JELLY_SIZE.w);
+  for (const r of relaxed.rows) assert.ok(Number.isInteger(r) && r >= 1);
+});
