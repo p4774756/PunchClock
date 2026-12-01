@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.util.Collections;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class DonateLinkPageTest {
@@ -55,11 +56,13 @@ public class DonateLinkPageTest {
     }
 
     @Test
-    public void guestConsoleRedirectsToHomeTasks() throws Exception {
+    public void consoleCarriesDonateScript() throws Exception {
         System.setProperty("punchclock.donateUrl", "https://ko-fi.com/demo?ref=1&src=2");
-        HttpResponse<String> response = send("GET", "/console", null);
-        assertEquals(302, response.statusCode());
-        assertEquals("/?open=tasks", response.headers().firstValue("location").orElse(""));
+        HttpResponse<String> response = send("GET", "/console.html", null);
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("window.PUNCHCLOCK_DONATE = {"));
+        assertTrue(response.body().contains("ko-fi.com/demo"));
+        assertFalse(response.body().contains("{{DONATE_SCRIPT}}"));
     }
 
     @Test
@@ -73,8 +76,9 @@ public class DonateLinkPageTest {
     public void placeholderMarksUnconfigured() throws Exception {
         System.clearProperty("punchclock.donateUrl");
         HttpResponse<String> response = send("GET", "/console", null);
-        assertEquals(302, response.statusCode());
-        assertEquals("/?open=tasks", response.headers().firstValue("location").orElse(""));
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("\"configured\":false"));
+        assertFalse(response.body().contains("{{DONATE_SCRIPT}}"));
     }
 
     private HttpResponse<String> send(String method, String path, String cookie) throws Exception {

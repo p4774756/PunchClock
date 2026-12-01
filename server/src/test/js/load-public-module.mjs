@@ -1,50 +1,14 @@
 // 把 public/js 的 ES module（含相對 import）放到暫存「type: module」目錄再 import，
 // 讓 node:test 不依賴 repo 根 package.json 的 "type"。
 //
-// 舊作法把依賴樹編成巢狀 data: URL：每個檔的 import 都會把子模組（含
-// three.module.min.js）再包一層 base64。private-team-scene.js 的依賴很深，
-// 頂層字串可脹到兩億字元、import 佔數 GB 記憶體，CI 平行跑時偶發超過
-// 60 秒檔案逾時（#971）。
+// 舊作法把依賴樹編成巢狀 data: URL，依賴深時字串會暴增、CI 偶發逾時（#971），
+// 所以改成整個 js 目錄複製到暫存目錄再用 file: URL import。
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const jsDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'main', 'resources', 'public', 'js');
-
-const SCENE_BUNDLE_FILES = [
-  'private-team-scene.js',
-  'private-team-scene-secretary.js',
-  'private-team-scene-controls.js',
-  'private-team-scene-window.js',
-  'private-team-scene-room.js',
-  'private-team-scene-lounge.js',
-  'private-team-scene-aquarium.js',
-  'private-team-scene-octopus.js',
-  'private-team-scene-reef.js',
-  'private-team-scene-gallery-lighting.js',
-  'private-team-scene-music.js',
-  'private-team-scene-build-tub.js',
-  'private-team-scene-build-walls.js',
-  'private-team-scene-build-window-vista.js',
-  'private-team-scene-build-window-frame.js',
-  'private-team-scene-build-lounge-props.js',
-  'private-team-scene-build-moonlight.js',
-  'private-team-scene-build-poster.js',
-  'private-team-scene-build-desk.js',
-  'private-team-scene-build-secretary.js',
-  'private-team-scene-desk-legs.js',
-  'private-team-scene-build-input.js',
-  'private-team-scene-build-window-period.js',
-  'private-team-scene-build-tick.js',
-  'private-team-scene-oki-staff.js',
-  'private-team-scene-portal.js'
-];
-
-/** 拆檔後單元測試仍可 grep 完整場景原始碼（與舊版讀單檔行為等價）。 */
-export function readPrivateTeamSceneBundle() {
-  return SCENE_BUNDLE_FILES.map((name) => readFileSync(join(jsDir, name), 'utf8')).join('\n');
-}
 
 let esmJsDir;
 const loadCache = new Map();

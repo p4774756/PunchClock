@@ -26,7 +26,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-/** 首頁辦公室公開、管理 API／WS 仍需登入。 */
+/** 首頁像素水族箱公開、裝置頁需登入才看得到裝置、管理 API／WS 仍需登入。 */
 public class PublicOfficeAuthTest {
 
 
@@ -76,25 +76,25 @@ public class PublicOfficeAuthTest {
     }
 
     @Test
-    public void guestsCanOpenOfficeHome() throws Exception {
+    public void guestsCanOpenAquariumHome() throws Exception {
         HttpResponse<String> response = send("GET", "/", null);
         assertEquals(200, response.statusCode());
-        assertTrue(response.body().contains("lab-office-page"));
-        assertTrue(response.body().contains("office-page.js"));
-        assertFalse(response.body().contains("id=\"roadmapBoard\""));
-        assertFalse(response.body().contains("id=\"newsBoard\""));
-        assertTrue(response.body().contains("loginBoard"));
-        assertTrue(response.body().contains("data-login-form"));
-        assertFalse(response.body().contains("/css/roadmap.css"));
-        assertFalse(response.body().contains("/css/login.css"));
-        assertFalse(response.body().contains("/css/download.css"));
-        assertTrue(response.body().contains("is-guest"));
-        assertTrue(response.body().contains("PUNCHCLOCK_AUTHENTICATED = false"));
-        assertFalse(response.body().toLowerCase().contains("island"));
-        assertFalse(response.body().contains("神之島"));
-        assertTrue(response.body().contains("tasksBoard"));
-        assertFalse(response.body().contains("dashboard.js"));
-        assertFalse(response.body().contains("dashboard.css"));
+        String body = response.body();
+        assertTrue(body.contains("data-aquarium-canvas"));
+        assertTrue(body.contains("pixel-aquarium.js"));
+        assertTrue(body.contains("/css/pixel-aquarium.css?v="));
+        assertTrue(body.contains("href=\"/console.html\" aria-label=\"裝置管理\""));
+        assertFalse(body.contains("office-page.js"));
+        assertFalse(body.contains("private-team"));
+        assertFalse(body.contains("three.module"));
+        assertFalse(body.contains("meridian"));
+        assertFalse(body.contains("lab-office"));
+        assertFalse(body.contains("tasksBoard"));
+        assertFalse(body.contains("downloadBoard"));
+        assertFalse(body.contains("PUNCHCLOCK_CSRF"));
+        assertFalse(body.contains("{{"));
+        assertFalse(body.contains("dashboard.js"));
+        assertFalse(body.toLowerCase().contains("island"));
     }
 
     @Test
@@ -126,12 +126,12 @@ public class PublicOfficeAuthTest {
 
     @Test
     public void unversionedJsAndCssMustRevalidate() throws Exception {
-        HttpResponse<String> js = send("GET", "/js/office-page.js", null);
+        HttpResponse<String> js = send("GET", "/js/pixel-aquarium.js", null);
         assertEquals(200, js.statusCode());
         String jsCache = js.headers().firstValue("cache-control").orElse("");
         assertTrue(jsCache.contains("no-cache") || jsCache.contains("must-revalidate"));
         assertFalse(jsCache.contains("max-age=86400"));
-        HttpResponse<String> css = send("GET", "/css/lab-office.css", null);
+        HttpResponse<String> css = send("GET", "/css/pixel-aquarium.css", null);
         assertEquals(200, css.statusCode());
         String cssCache = css.headers().firstValue("cache-control").orElse("");
         assertTrue(cssCache.contains("no-cache") || cssCache.contains("must-revalidate"));
@@ -143,19 +143,19 @@ public class PublicOfficeAuthTest {
         HttpResponse<String> home = send("GET", "/", null);
         assertEquals(200, home.statusCode());
         java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("src=\"(/js/v-[^/]+/office-page\\.js)\"")
+                .compile("src=\"(/js/v-[^/]+/pixel-aquarium\\.js)\"")
                 .matcher(home.body());
         assertTrue(home.body(), m.find());
         String versioned = m.group(1);
         HttpResponse<String> entry = send("GET", versioned, null);
         assertEquals(200, entry.statusCode());
         assertTrue(entry.headers().firstValue("cache-control").orElse("").contains("max-age=86400"));
-        assertTrue(entry.body().contains("mountPrivateTeamPage"));
-        String scenePath = versioned.replace("/office-page.js", "/private-team-scene.js");
-        HttpResponse<String> scene = send("GET", scenePath, null);
-        assertEquals(200, scene.statusCode());
-        assertTrue(scene.headers().firstValue("cache-control").orElse("").contains("max-age=86400"));
-        assertTrue(scene.body().contains("mountPrivateTeamScene"));
+        assertTrue(entry.body().contains("mountPixelAquarium"));
+        String simPath = versioned.replace("/pixel-aquarium.js", "/pixel-aquarium-sim.js");
+        HttpResponse<String> sim = send("GET", simPath, null);
+        assertEquals(200, sim.statusCode());
+        assertTrue(sim.headers().firstValue("cache-control").orElse("").contains("max-age=86400"));
+        assertTrue(sim.body().contains("stepAquarium"));
     }
 
     @Test
@@ -192,18 +192,29 @@ public class PublicOfficeAuthTest {
     }
 
     @Test
-    public void consoleRedirectsToHomeTasks() throws Exception {
-        HttpResponse<String> page = send("GET", "/console", adminCookie);
-        assertEquals(302, page.statusCode());
-        assertEquals("/?open=tasks", page.headers().firstValue("location").orElse(""));
-        HttpResponse<String> home = send("GET", "/", adminCookie);
-        assertEquals(200, home.statusCode());
-        assertFalse(home.body().contains("dashboard.js"));
-        assertTrue(home.body().contains("office-page.js"));
-        assertTrue(home.body().contains("clientContainer"));
-        assertTrue(home.body().contains("panel-devices"));
-        assertTrue(home.body().contains("tasksBoard"));
-        assertTrue(home.body().contains("data-tasks-close"));
+    public void consolePageShowsDevicesOnlyAfterLogin() throws Exception {
+        for (String path : new String[] {"/console", "/console.html"}) {
+            HttpResponse<String> guest = send("GET", path, null);
+            assertEquals(path, 200, guest.statusCode());
+            assertTrue(guest.body().contains("is-guest"));
+            assertTrue(guest.body().contains("PUNCHCLOCK_AUTHENTICATED = false"));
+            assertTrue(guest.body().contains("PUNCHCLOCK_CSRF = \"\""));
+            assertTrue(guest.body().contains("panel-guest-gate"));
+            assertTrue(guest.body().contains("/login?next=%2Fconsole%23devices"));
+            assertFalse(guest.body().contains("{{"));
+
+            HttpResponse<String> admin = send("GET", path, adminCookie);
+            assertEquals(path, 200, admin.statusCode());
+            String body = admin.body();
+            assertTrue(body.contains("is-authenticated"));
+            assertTrue(body.contains("PUNCHCLOCK_AUTHENTICATED = true"));
+            assertTrue(body.contains("PUNCHCLOCK_CSRF = \"" + server.csrfHeaderFromCookie(adminCookie) + "\""));
+            assertTrue(body.contains("dashboard.js"));
+            assertTrue(body.contains("clientContainer"));
+            assertTrue(body.contains("panel-devices"));
+            assertTrue(body.contains("href=\"/\">水族箱</a>"));
+            assertFalse(body.contains("{{"));
+        }
     }
 
     @Test
@@ -302,15 +313,11 @@ public class PublicOfficeAuthTest {
     }
 
     @Test
-    public void signedInAdminSeesAuthenticatedHome() throws Exception {
-        String cookie = adminCookie;
-        HttpResponse<String> response = send("GET", "/", cookie);
+    public void homeIsSameForGuestsAndAdmins() throws Exception {
+        HttpResponse<String> response = send("GET", "/", adminCookie);
         assertEquals(200, response.statusCode());
-        assertTrue(response.body().contains("is-authenticated"));
-        assertTrue(response.body().contains("PUNCHCLOCK_AUTHENTICATED = true"));
-        assertTrue(response.body().contains("href=\"/logout\""));
-        String expectedCsrf = server.csrfHeaderFromCookie(cookie);
-        assertTrue(response.body().contains("PUNCHCLOCK_CSRF = \"" + expectedCsrf + "\""));
+        assertTrue(response.body().contains("data-aquarium-canvas"));
+        assertFalse(response.body().contains(server.csrfHeaderFromCookie(adminCookie)));
     }
 
     @Test
