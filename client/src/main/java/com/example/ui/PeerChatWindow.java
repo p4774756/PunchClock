@@ -187,6 +187,7 @@ public class PeerChatWindow extends JFrame {
                 ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
                 ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         PeerChatScrollBar.install(transcriptScroll);
+        UiScrollSpeed.tune(transcriptScroll);
         transcriptScroll.setBorder(BorderFactory.createMatteBorder(1, 0, 1, 0, CandyTheme.EDGE));
 
         // 下方：附圖列、輸入框、按鈕
@@ -214,6 +215,7 @@ public class PeerChatWindow extends JFrame {
                 ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
                 ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         fileScroll.putClientProperty(CandyScrollBar.MARK, Boolean.TRUE);
+        UiScrollSpeed.tune(fileScroll);
         fileScroll.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
         fileScroll.setOpaque(true);
         fileScroll.setBackground(NightTheme.FIELD);
@@ -1036,6 +1038,7 @@ public class PeerChatWindow extends JFrame {
                 ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
                 ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         PeerChatScrollBar.install(transcriptScroll);
+        UiScrollSpeed.tune(transcriptScroll);
         transcriptScroll.setBorder(BorderFactory.createMatteBorder(1, 0, 1, 0, CandyTheme.EDGE));
 
         ComposeAreaParts composeParts = ComposeAreaBuilder.create(plain, bold, false);
@@ -1138,6 +1141,7 @@ public class PeerChatWindow extends JFrame {
                     ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
                     ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
             PeerChatScrollBar.install(inputScroll);
+            UiScrollSpeed.tune(inputScroll);
             inputScroll.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
 
             CandyButton attachButton = new CandyButton("附加", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);

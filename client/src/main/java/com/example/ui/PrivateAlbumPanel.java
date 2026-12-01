@@ -65,6 +65,7 @@ public final class PrivateAlbumPanel extends JPanel {
         scroll.setBorder(null);
         scroll.setOpaque(false);
         scroll.getViewport().setOpaque(false);
+        UiScrollSpeed.tune(scroll);
         thumbGrid.setOpaque(false);
 
         JPanel emptyPanel = new JPanel();

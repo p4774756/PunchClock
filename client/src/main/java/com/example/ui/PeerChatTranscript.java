@@ -359,12 +359,12 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
 
     @Override
     public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) {
-        return 18;
+        return UiScrollSpeed.unitIncrement(orientation);
     }
 
     @Override
     public int getScrollableBlockIncrement(Rectangle visibleRect, int orientation, int direction) {
-        return Math.max(1, visibleRect.height - 18);
+        return Math.max(1, visibleRect.height - UiScrollSpeed.VERTICAL_UNIT);
     }
 
     @Override

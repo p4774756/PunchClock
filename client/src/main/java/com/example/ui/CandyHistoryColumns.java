@@ -119,6 +119,7 @@ public final class CandyHistoryColumns {
         if (scroll.getColumnHeader() != null) {
             scroll.getColumnHeader().setOpaque(false);
         }
+        UiScrollSpeed.tune(scroll);
     }
 
     private static String escape(String text) {

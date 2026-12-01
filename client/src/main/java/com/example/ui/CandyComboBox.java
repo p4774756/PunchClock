@@ -266,6 +266,7 @@ public final class CandyComboBox {
             pane.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
             pane.getViewport().setBackground(CandyTheme.FIELD);
             CandyScrollBar.install(pane);
+            UiScrollSpeed.tune(pane);
             return pane;
         }
 

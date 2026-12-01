@@ -1856,5 +1856,6 @@ public class PanelFactory {
         scroll.setOpaque(false);
         scroll.getViewport().setOpaque(false);
         scroll.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
+        UiScrollSpeed.tune(scroll);
     }
 }

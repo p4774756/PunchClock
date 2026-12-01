@@ -1264,6 +1264,7 @@ public final class FileTransferDialog extends JDialog {
         scroll.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
         scroll.getVerticalScrollBar().setUnitIncrement(FriendListItem.ROW_HEIGHT);
         CandyScrollBar.install(scroll);
+        UiScrollSpeed.tune(scroll);
         return scroll;
     }
 

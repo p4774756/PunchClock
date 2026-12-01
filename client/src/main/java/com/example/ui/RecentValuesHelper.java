@@ -483,7 +483,7 @@ public final class RecentValuesHelper {
         JList<String> list = new JList<>(model);
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         list.setFont(UiFonts.latinPlain(13));
-        content.add(new JScrollPane(list), BorderLayout.CENTER);
+        content.add(UiScrollSpeed.tune(new JScrollPane(list)), BorderLayout.CENTER);
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         JButton deleteButton = new JButton("刪除選取");

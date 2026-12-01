@@ -45,9 +45,7 @@ public final class PeerChatScrollBar {
         bar.setPreferredSize(vertical
                 ? new Dimension(WIDTH, 0)
                 : new Dimension(0, WIDTH));
-        if (bar.getUnitIncrement() <= 1) {
-            bar.setUnitIncrement(18);
-        }
+        UiScrollSpeed.raise(bar, vertical ? UiScrollSpeed.VERTICAL_UNIT : UiScrollSpeed.HORIZONTAL_UNIT);
     }
 
     static final class ThinBarUI extends BasicScrollBarUI {
