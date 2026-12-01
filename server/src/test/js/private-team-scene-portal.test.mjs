@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadPublicModule } from './load-public-module.mjs';
@@ -26,8 +26,9 @@ const {
   PIPELINE_RETURN_PORTAL_PORTRAIT,
   buildOfficePortal,
   buildPipelineReturnPortal,
-  paintStrawberryPantiesPrint,
-  STRAWBERRY_PANTIES_TEX_SIZE
+  PIPELINE_RETURN_PANTIES_URL,
+  PIPELINE_RETURN_PANTIES_ASPECT,
+  PIPELINE_RETURN_PANTIES_SIZE
 } = await loadPublicModule('private-team-scene-portal.js');
 
 const publicRoot = join(dirname(fileURLToPath(import.meta.url)), '../../main/resources/public');
@@ -167,7 +168,8 @@ test('超時空回程物件避開四聖獸與 Oki 浮台（橫式與直式），
   assert.match(portalJs, /addInvisibleHit\(group, 'pipelineReturnHit', 0\.48/);
   assert.doesNotMatch(portalJs, /TorusGeometry/, '內褲腰頭不要用圓環');
   assert.doesNotMatch(portalJs, /officePortalBaseboard/, '不要懸空踢腳板');
-  assert.match(portalJs, /ShapeGeometry/);
+  assert.match(portalJs, /PIPELINE_RETURN_PANTIES_URL/);
+  assert.match(portalJs, /PlaneGeometry/);
 });
 
 test('一樓是老鼠、二樓是衛生紙、超時空是內褲，都不發光', () => {
@@ -189,19 +191,19 @@ test('一樓是老鼠、二樓是衛生紙、超時空是內褲，都不發光',
   assert.ok(two.group.getObjectByName('officePortalTissue'));
   assert.equal(two.group.getObjectByName('officePortalMouse'), undefined);
   assert.ok(ret.group.getObjectByName('pipelineReturnPanties'));
-  assert.ok(ret.group.getObjectByName('pipelineReturnBow'));
+  assert.ok(ret.group.getObjectByName('pipelineReturnSprite'));
   assert.ok(ret.group.getObjectByName('pipelineReturnHit'));
-  assert.equal(ret.group.getObjectByName('pipelineReturnWaist'), undefined, '不要粗厚的長方形腰頭');
-  assert.equal(ret.group.getObjectByName('pipelineReturnLaceScallops'), undefined, '不要一排厚蕾絲珠');
-  const front = ret.group.getObjectByName('pipelineReturnFront');
-  assert.ok(front);
-  assert.equal(front.geometry.type, 'ShapeGeometry', '正面要是柔順的棉質小褲輪廓');
+  assert.equal(ret.group.getObjectByName('pipelineReturnBow'), undefined, '蝴蝶結應畫在插畫裡，不要另做 3D 結');
+  assert.equal(ret.group.getObjectByName('pipelineReturnFront'), undefined, '不要程式畫的三角褲幾何');
+  const sprite = ret.group.getObjectByName('pipelineReturnSprite');
+  assert.equal(sprite.geometry.type, 'PlaneGeometry', '回程門應是去背插畫立牌');
   ret.group.traverse((o) => {
     if (o.geometry) {
       assert.notEqual(o.geometry.type, 'TorusGeometry', (o.name || 'mesh') + ' 不該用圓環');
     }
   });
   ret.group.getObjectByName('pipelineReturnPanties').traverse((o) => {
+    if (o.name === 'pipelineReturnAura') return;
     const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
     for (const mat of mats) {
       if (!mat || mat.visible === false) continue;
@@ -258,7 +260,9 @@ test('沒有新增 HUD 按鈕、常駐漂浮標籤、發光或垃圾桶', () => 
   assert.doesNotMatch(page, /data-pt-portal-btn/);
   assert.doesNotMatch(portal, /傳送門/);
   assert.doesNotMatch(portal, /垃圾桶/);
-  assert.doesNotMatch(portal, /AdditiveBlending/);
+  const additiveHits = [...portal.matchAll(/AdditiveBlending/g)];
+  assert.equal(additiveHits.length, 1, '只允許插畫背後一層柔光用加法混色');
+  assert.match(portal, /pipelineReturnAura[\s\S]{0,500}AdditiveBlending|AdditiveBlending[\s\S]{0,200}pipelineReturnAura/);
   assert.doesNotMatch(portal, /glowTexture/);
   assert.doesNotMatch(portal, /emissive/);
   assert.doesNotMatch(pipe, /pt-pipe-tag[\s\S]{0,80}返回辦公室/);
@@ -266,131 +270,58 @@ test('沒有新增 HUD 按鈕、常駐漂浮標籤、發光或垃圾桶', () => 
   assert.ok(!/onBeforeCompile\s*=\s*null/.test(portal));
 });
 
-function installMockDocument() {
-  const prev = globalThis.document;
-  const calls = {
-    fillStyles: [],
-    strokeStyles: [],
-    fills: 0,
-    strokes: 0,
-    strawberries: 0,
-    clips: 0
-  };
-  const makeGradient = () => ({ addColorStop() {} });
-  const ctx = {
-    get fillStyle() { return this._fillStyle; },
-    set fillStyle(v) { this._fillStyle = v; calls.fillStyles.push(String(v)); },
-    get strokeStyle() { return this._strokeStyle; },
-    set strokeStyle(v) { this._strokeStyle = v; calls.strokeStyles.push(String(v)); },
-    lineWidth: 1,
-    globalAlpha: 1,
-    lineCap: 'butt',
-    lineJoin: 'miter',
-    fillRect() { calls.fills++; },
-    clearRect() {},
-    beginPath() {},
-    closePath() {},
-    moveTo() {},
-    lineTo() {},
-    bezierCurveTo() {},
-    quadraticCurveTo() {},
-    arc() {},
-    ellipse() {},
-    fill() { calls.fills++; },
-    stroke() { calls.strokes++; },
-    save() {},
-    restore() {},
-    clip() { calls.clips++; },
-    translate() {},
-    rotate() {},
-    scale() {},
-    createLinearGradient() { return makeGradient(); },
-    createRadialGradient() { return makeGradient(); }
-  };
-  const canvas = {
-    width: 0,
-    height: 0,
-    getContext(type) { return type === '2d' ? ctx : null; }
-  };
-  globalThis.document = {
-    createElement(tag) {
-      if (tag !== 'canvas') throw new Error('unexpected element ' + tag);
-      return canvas;
-    }
-  };
-  return {
-    calls,
-    ctx,
-    canvas,
-    restore() {
-      if (prev === undefined) delete globalThis.document;
-      else globalThis.document = prev;
-    }
-  };
-}
+test('回程門使用去背的《草莓100%》插畫立牌，熱區與漂浮仍在', () => {
+  assert.equal(PIPELINE_RETURN_PANTIES_URL, '/assets/private-team/pipeline/strawberry-panties-portal.webp');
+  assert.equal(PIPELINE_RETURN_PANTIES_SIZE.w, 512);
+  assert.equal(PIPELINE_RETURN_PANTIES_SIZE.h, 380);
+  assert.ok(Math.abs(PIPELINE_RETURN_PANTIES_ASPECT - 512 / 380) < 1e-9);
+  const rel = PIPELINE_RETURN_PANTIES_URL.replace(/^\/assets\//, 'assets/');
+  assert.ok(existsSync(join(publicRoot, rel)), '去背 webp 應放在 public' + rel);
 
-test('草莓印花畫布能完整繪製且含紅草莓、綠葉與粉蕾絲', () => {
-  assert.equal(STRAWBERRY_PANTIES_TEX_SIZE, 1024);
-  const mock = installMockDocument();
-  try {
-    paintStrawberryPantiesPrint(mock.ctx, STRAWBERRY_PANTIES_TEX_SIZE);
-    const styles = mock.calls.fillStyles.concat(mock.calls.strokeStyles).join(' ').toLowerCase();
-    assert.ok(mock.calls.fills > 10, '應畫上底布、草莓與蕾絲');
-    assert.ok(mock.calls.clips >= 1, '印花要裁在小褲輪廓內');
-    assert.doesNotMatch(styles, /#8c0b16|#b80d1c|#9a0c16/, '不要粗黑／深紅描邊');
-    assert.match(styles, /#8fce7a|#a8db8c|#7fc56e/, '葉蒂要是柔和淺綠');
-    assert.match(styles, /#ffe9a8/, '籽要是淺鵝黃');
-    assert.match(styles, /#ffe6ee|#fff8fb|#f5c9d6|#f6c9d6|#fffdfe/);
-  } finally {
-    mock.restore();
+  const ret = buildPipelineReturnPortal({ placement: PIPELINE_RETURN_PORTAL });
+  const panties = ret.group.getObjectByName('pipelineReturnPanties');
+  const sprite = ret.group.getObjectByName('pipelineReturnSprite');
+  const hit = ret.group.getObjectByName('pipelineReturnHit');
+  assert.ok(panties && sprite && hit);
+  assert.equal(sprite.geometry.type, 'PlaneGeometry');
+  assert.equal(sprite.material.type, 'MeshBasicMaterial');
+  assert.equal(sprite.material.transparent, true);
+  assert.equal(sprite.material.depthWrite, false);
+  assert.equal(sprite.material.side, 2, '雙面，偏航時不會變成紙片消失');
+  assert.ok(typeof ret.setHovered === 'function');
+  const base = panties.scale.x;
+  ret.setHovered(true);
+  ret.tick(0, true);
+  assert.ok(panties.scale.x > base, 'hover 應略放大作為高亮');
+  ret.setHovered(false);
+  ret.tick(0, true);
+  assert.equal(panties.scale.x, base);
+  ret.tick(800, false);
+  const drift = ret.group.getObjectByName('pipelineReturnDrift');
+  assert.ok(Math.abs(drift.position.y) > 0, '非 reduced 時要輕輕漂浮');
+  // 偏航幅度應大約 ±18°，不要整圈轉。
+  ret.tick(0, true);
+  const y0 = drift.rotation.y;
+  let maxAbs = 0;
+  for (let i = 0; i < 40; i++) {
+    ret.tick(i * 200, false);
+    maxAbs = Math.max(maxAbs, Math.abs(drift.rotation.y - y0));
   }
+  assert.ok(maxAbs > 0.12 && maxAbs < 0.4, '偏航應輕微搖擺，實際 ' + maxAbs);
 });
 
-test('有 canvas 時回程內褲會掛上草莓 CanvasTexture，行為與熱區不變', () => {
-  const mock = installMockDocument();
-  try {
-    const ret = buildPipelineReturnPortal({ placement: PIPELINE_RETURN_PORTAL });
-    const front = ret.group.getObjectByName('pipelineReturnFront');
-    const back = ret.group.getObjectByName('pipelineReturnBack');
-    const bow = ret.group.getObjectByName('pipelineReturnBow');
-    const hit = ret.group.getObjectByName('pipelineReturnHit');
-    const panties = ret.group.getObjectByName('pipelineReturnPanties');
-    assert.ok(front && back && bow && hit && panties);
-    assert.ok(front.material.map, '正面要有草莓印花貼圖');
-    assert.ok(back.material.map, '背面也要用同一張印花');
-    assert.equal(front.material.map.isCanvasTexture, true);
-    assert.equal(front.material.type, 'MeshBasicMaterial');
-    assert.equal(ret.group.getObjectByName('pipelineReturnWaist'), undefined, '不要粗厚腰頭');
-    assert.ok(ret.group.getObjectByName('pipelineReturnBowKnot'), '腰間要有小巧緞帶結');
-    const knot = ret.group.getObjectByName('pipelineReturnBowKnot');
-    assert.ok(knot.geometry.parameters.radius <= 0.004, '蝴蝶結要小巧，不要佔滿腰頭');
-    assert.ok(typeof ret.setHovered === 'function');
-    const base = panties.scale.x;
-    ret.setHovered(true);
-    ret.tick(0, true);
-    assert.ok(panties.scale.x > base, 'hover 應略放大作為高亮');
-    ret.setHovered(false);
-    ret.tick(0, true);
-    assert.equal(panties.scale.x, base);
-    ret.tick(800, false);
-    const drift = ret.group.getObjectByName('pipelineReturnDrift');
-    assert.ok(Math.abs(drift.position.y) > 0, '非 reduced 時要輕輕漂浮');
-    assertNoGlow(ret.group);
-  } finally {
-    mock.restore();
-  }
-});
-
-test('草莓內褲模組遵守 #851／#873，並用 CanvasTexture 畫印花', () => {
+test('草莓內褲模組遵守 #851／#873，並以 /assets 立牌貼圖而非程式幾何拼貼', () => {
   const portal = read('js/private-team-scene-portal.js');
-  assert.match(portal, /CanvasTexture/);
-  assert.match(portal, /paintStrawberryPantiesPrint/);
+  const pipe = read('js/private-team-pipeline-room.js');
+  assert.match(portal, /PIPELINE_RETURN_PANTIES_URL/);
+  assert.match(portal, /strawberry-panties-portal\.webp/);
   assert.match(portal, /草莓100%/);
-  assert.match(portal, /applySoftClothBulge/);
+  assert.match(pipe, /PIPELINE_RETURN_PANTIES_URL/);
+  assert.match(pipe, /texture: pantiesTex/);
+  assert.doesNotMatch(portal, /paintStrawberryPantiesPrint/);
   assert.doesNotMatch(portal, /pipelineReturnLaceScallops/);
   assert.doesNotMatch(portal, /from\s+['"]\/js\//);
   assert.doesNotMatch(portal, /import\(\s*['"]\/js\//);
   assert.doesNotMatch(portal, /onBeforeCompile\s*=\s*null/);
-  assert.doesNotMatch(portal, /AdditiveBlending/);
   assert.doesNotMatch(portal, /emissive/);
 });

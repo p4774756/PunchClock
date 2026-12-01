@@ -3,6 +3,7 @@ import { prefersReducedMotion, warmWebGLRenderer, yieldToMain } from './private-
 import {
   buildPipelineReturnPortal,
   pipelineReturnPortalPlacement,
+  PIPELINE_RETURN_PANTIES_URL,
   PORTAL_HINT_BACK,
   PORTAL_ROLE_RETURN
 } from './private-team-scene-portal.js';
@@ -740,9 +741,11 @@ export async function mountPipelineRoom(opts) {
 
   // ---- 浮台與角色 ----
   const figureTex = {};
+  const loadedPanties = loadTexture(PIPELINE_RETURN_PANTIES_URL);
   await Promise.all(Object.keys(PIPELINE_FIGURE_URLS).map(async (id) => {
     figureTex[id] = (await loadTexture(PIPELINE_FIGURE_URLS[id])) || silhouetteTexture();
   }));
+  const pantiesTex = (await loadedPanties) || null;
   const padDefs = PIPELINE_CHAINS.concat([PIPELINE_OKI]);
   const pads = {};
   const labelMax = pipelineLabelMax(budget.mobile);
@@ -880,7 +883,8 @@ export async function mountPipelineRoom(opts) {
   for (const def of padDefs) pads[def.id].place = pipelinePadPlacement(def.id, false);
   returnPortal = buildPipelineReturnPortal({
     parent: scene,
-    placement: pipelineReturnPortalPlacement(false)
+    placement: pipelineReturnPortalPlacement(false),
+    texture: pantiesTex
   });
 
   let view = null;
@@ -1261,7 +1265,7 @@ export async function mountPipelineRoom(opts) {
     resize,
     /** 過場關掉前：編譯 shader、上傳貼圖、先畫幾幀，然後淡入。 */
     async warmUp() {
-      for (const t of Object.values(figureTex).concat([atlas, glow, bandGreen, bandPurple])) {
+      for (const t of Object.values(figureTex).concat([atlas, glow, bandGreen, bandPurple, pantiesTex]).filter(Boolean)) {
         try { renderer.initTexture(t); } catch (_e) { /* 略過 */ }
       }
       applyCamera(reduced ? frozenT : 0);

@@ -265,451 +265,105 @@ function buildTissueProp() {
 }
 
 /**
- * 《草莓100%》風棉質小褲：柔順高腰曲線、細蕾絲滾邊、滿版小草莓印花、腰間小緞帶結。
+ * 《草莓100%》風回程門：去背插畫立牌（白棉、細蕾絲、滿版小草莓、粉蝴蝶結）。
+ * 貼圖由 AI 插畫去背後放在 /assets/private-team/pipeline/。
  */
-/** 草莓印花畫布邊長：管線室鏡頭大約 7～8 單位遠，圖要夠大才不會糊。 */
-export const STRAWBERRY_PANTIES_TEX_SIZE = 1024;
-const PANTIES_PROP_SCALE = 1.62;
-const PANTIES_HOVER_SCALE = 1.82;
+export const PIPELINE_RETURN_PANTIES_URL = '/assets/private-team/pipeline/strawberry-panties-portal.webp';
+export const PIPELINE_RETURN_PANTIES_SIZE = Object.freeze({ w: 512, h: 380 });
+export const PIPELINE_RETURN_PANTIES_ASPECT = PIPELINE_RETURN_PANTIES_SIZE.w / PIPELINE_RETURN_PANTIES_SIZE.h;
+const PANTIES_PROP_SCALE = 1.48;
+const PANTIES_HOVER_SCALE = 1.66;
+const PANTIES_YAW_AMP = (18 * Math.PI) / 180;
+const PANTIES_PLANE_H = 0.30;
 
-/** 棉質小褲輪廓（本地單位）：腰略窄、髖最寬、褲管口內凹、下擺圓潤。 */
-const BRIEF = Object.freeze({
-  waistY: 0.072,
-  waistDip: 0.01,
-  waistHalf: 0.078,
-  hipY: 0.016,
-  hipHalf: 0.098,
-  crotchY: -0.05,
-  crotchHalf: 0.024,
-  crotchRound: 0.016
-});
-
-function briefDefaultBounds() {
-  return {
-    minX: -(BRIEF.hipHalf + 0.008),
-    maxX: BRIEF.hipHalf + 0.008,
-    minY: BRIEF.crotchY - BRIEF.crotchRound,
-    maxY: BRIEF.waistY
-  };
-}
-
-function traceBriefContour(move, quad, cubic) {
-  const s = BRIEF;
-  move(-s.waistHalf, s.waistY);
-  quad(0, s.waistY - s.waistDip, s.waistHalf, s.waistY);
-  cubic(s.waistHalf + 0.01, s.waistY - 0.02, s.hipHalf + 0.004, s.hipY + 0.028, s.hipHalf, s.hipY);
-  cubic(s.hipHalf - 0.014, s.hipY - 0.032, s.crotchHalf + 0.03, s.crotchY + 0.026, s.crotchHalf, s.crotchY);
-  quad(0, s.crotchY - s.crotchRound, -s.crotchHalf, s.crotchY);
-  cubic(-(s.crotchHalf + 0.03), s.crotchY + 0.026, -(s.hipHalf - 0.014), s.hipY - 0.032, -s.hipHalf, s.hipY);
-  cubic(-(s.hipHalf + 0.004), s.hipY + 0.028, -(s.waistHalf + 0.01), s.waistY - 0.02, -s.waistHalf, s.waistY);
-}
-
-function buildBriefShape() {
-  const shape = new THREE.Shape();
-  traceBriefContour(
-    (x, y) => shape.moveTo(x, y),
-    (cx, cy, x, y) => shape.quadraticCurveTo(cx, cy, x, y),
-    (c1x, c1y, c2x, c2y, x, y) => shape.bezierCurveTo(c1x, c1y, c2x, c2y, x, y)
-  );
-  return shape;
-}
-
-function shapeBounds(geom) {
-  geom.computeBoundingBox();
-  const bb = geom.boundingBox;
-  return { minX: bb.min.x, minY: bb.min.y, maxX: bb.max.x, maxY: bb.max.y };
-}
-
-/** 依小褲幾何的包圍盒重寫 UV，讓印花對齊腰頭與褲管口。 */
-function applyShapeUVs(geom, b) {
-  const pos = geom.getAttribute('position');
-  const uv = geom.getAttribute('uv');
-  if (!pos || !uv) return;
-  const dx = b.maxX - b.minX || 1;
-  const dy = b.maxY - b.minY || 1;
-  for (let i = 0; i < pos.count; i++) {
-    uv.setXY(i, (pos.getX(i) - b.minX) / dx, (pos.getY(i) - b.minY) / dy);
-  }
-  uv.needsUpdate = true;
-}
-
-/** 中央微微鼓起，看起來像柔軟棉布而不是硬紙板。 */
-function applySoftClothBulge(geom, amount) {
-  geom.computeBoundingBox();
-  const bb = geom.boundingBox;
-  const midX = (bb.min.x + bb.max.x) / 2;
-  const midY = (bb.min.y + bb.max.y) / 2;
-  const hx = (bb.max.x - bb.min.x) / 2 || 1;
-  const hy = (bb.max.y - bb.min.y) / 2 || 1;
-  const pos = geom.getAttribute('position');
-  for (let i = 0; i < pos.count; i++) {
-    const nx = (pos.getX(i) - midX) / hx;
-    const ny = (pos.getY(i) - midY) / hy;
-    const w = Math.max(0, 1 - (nx * nx + ny * ny * 0.65));
-    pos.setZ(i, pos.getZ(i) + amount * w * w);
-  }
-  pos.needsUpdate = true;
-  if (typeof geom.computeVertexNormals === 'function') geom.computeVertexNormals();
-}
-
-function mapBriefToCanvas(b, size) {
-  return {
-    sx: (x) => ((x - b.minX) / (b.maxX - b.minX)) * size,
-    sy: (y) => (1 - (y - b.minY) / (b.maxY - b.minY)) * size
-  };
-}
-
-function briefPathToCanvas(ctx, size, b) {
-  const { sx, sy } = mapBriefToCanvas(b, size);
-  ctx.beginPath();
-  traceBriefContour(
-    (x, y) => ctx.moveTo(sx(x), sy(y)),
-    (cx, cy, x, y) => ctx.quadraticCurveTo(sx(cx), sy(cy), sx(x), sy(y)),
-    (c1x, c1y, c2x, c2y, x, y) => ctx.bezierCurveTo(sx(c1x), sy(c1y), sx(c2x), sy(c2y), sx(x), sy(y))
-  );
-  ctx.closePath();
-}
-
-function paintSoftCotton(ctx, size) {
-  ctx.fillStyle = '#fffdfe';
-  ctx.fillRect(0, 0, size, size);
-  const sheen = ctx.createLinearGradient(size * 0.28, 0, size * 0.78, size);
-  sheen.addColorStop(0, 'rgba(255,255,255,0)');
-  sheen.addColorStop(0.42, 'rgba(255,255,255,0.55)');
-  sheen.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = sheen;
-  ctx.fillRect(0, 0, size, size);
-  const left = ctx.createLinearGradient(0, 0, size * 0.46, size * 0.35);
-  left.addColorStop(0, 'rgba(232, 214, 226, 0.38)');
-  left.addColorStop(0.55, 'rgba(232, 214, 226, 0)');
-  ctx.fillStyle = left;
-  ctx.fillRect(0, 0, size, size);
-  const right = ctx.createLinearGradient(size, size * 0.12, size * 0.52, size * 0.86);
-  right.addColorStop(0, 'rgba(226, 216, 232, 0.34)');
-  right.addColorStop(0.62, 'rgba(226, 216, 232, 0)');
-  ctx.fillStyle = right;
-  ctx.fillRect(0, 0, size, size);
-  const hem = ctx.createLinearGradient(size * 0.5, size * 0.55, size * 0.5, size);
-  hem.addColorStop(0, 'rgba(240, 224, 234, 0)');
-  hem.addColorStop(1, 'rgba(236, 220, 230, 0.28)');
-  ctx.fillStyle = hem;
-  ctx.fillRect(0, 0, size, size);
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = 'rgba(232, 216, 228, 0.22)';
-  ctx.lineWidth = size * 0.055;
-  ctx.beginPath();
-  ctx.moveTo(size * 0.24, size * 0.22);
-  ctx.quadraticCurveTo(size * 0.3, size * 0.5, size * 0.27, size * 0.84);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(size * 0.76, size * 0.24);
-  ctx.quadraticCurveTo(size * 0.69, size * 0.52, size * 0.73, size * 0.85);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-  ctx.lineWidth = size * 0.018;
-  ctx.beginPath();
-  ctx.moveTo(size * 0.27, size * 0.22);
-  ctx.quadraticCurveTo(size * 0.33, size * 0.5, size * 0.3, size * 0.84);
-  ctx.stroke();
-  ctx.restore();
-  ctx.globalAlpha = 0.045;
-  for (let i = 0; i < 80; i++) {
-    ctx.fillStyle = i % 2 ? '#f0e4ec' : '#ffffff';
-    ctx.fillRect((i * 97) % size, (i * 53) % size, 2, 2);
-  }
-  ctx.globalAlpha = 1;
-}
-
-function drawSoftStrawberry(ctx, x, y, size, angle) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angle || 0);
-
-  ctx.beginPath();
-  ctx.moveTo(0, size * 0.48);
-  ctx.bezierCurveTo(size * 0.44, size * 0.16, size * 0.38, -size * 0.2, 0, -size * 0.16);
-  ctx.bezierCurveTo(-size * 0.38, -size * 0.2, -size * 0.44, size * 0.16, 0, size * 0.48);
-  ctx.closePath();
-  const body = ctx.createLinearGradient(0, -size * 0.18, 0, size * 0.48);
-  body.addColorStop(0, '#f26b80');
-  body.addColorStop(0.55, '#e84d66');
-  body.addColorStop(1, '#de4560');
-  ctx.fillStyle = body;
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(232, 120, 140, 0.28)';
-  ctx.lineWidth = Math.max(0.6, size * 0.018);
-  ctx.stroke();
-
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
-  ctx.beginPath();
-  ctx.ellipse(-size * 0.11, 0, size * 0.09, size * 0.13, -0.4, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#ffe9a8';
-  const seeds = [
-    [0, 0.04], [0.15, 0.12], [-0.14, 0.1],
-    [0.1, 0.26], [-0.08, 0.24], [0.18, -0.04], [-0.16, -0.02]
-  ];
-  for (let i = 0; i < seeds.length; i++) {
-    ctx.beginPath();
-    ctx.ellipse(seeds[i][0] * size, seeds[i][1] * size, size * 0.026, size * 0.034, seeds[i][0], 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  const leafColor = ['#8fce7a', '#a8db8c', '#7fc56e'];
-  for (let i = 0; i < 3; i++) {
-    const a = -Math.PI / 2 + (i - 1) * 0.7;
-    ctx.fillStyle = leafColor[i];
-    ctx.save();
-    ctx.rotate(a + Math.PI / 2);
-    ctx.beginPath();
-    ctx.moveTo(0, -size * 0.06);
-    ctx.quadraticCurveTo(size * 0.09, -size * 0.16, 0, -size * 0.3);
-    ctx.quadraticCurveTo(-size * 0.09, -size * 0.16, 0, -size * 0.06);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
-  ctx.strokeStyle = '#8fce7a';
-  ctx.lineWidth = Math.max(1, size * 0.04);
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(0, -size * 0.14);
-  ctx.lineTo(size * 0.01, -size * 0.32);
-  ctx.stroke();
-  ctx.restore();
-}
-
-function paintTextileStrawberries(ctx, size) {
-  const rnd = (function seeded() {
-    let s = 1188 >>> 0;
-    return function () {
-      s = (s * 1664525 + 1013904223) >>> 0;
-      return s / 4294967296;
-    };
-  })();
-  const rows = 7;
-  for (let row = 0; row < rows; row++) {
-    const cols = row >= 5 ? 3 : 5;
-    const y = size * (0.2 + row * 0.105);
-    const span = row >= 5 ? 0.42 : 0.68;
-    const x0 = 0.5 - span / 2;
-    for (let col = 0; col < cols; col++) {
-      const t = cols === 1 ? 0.5 : col / (cols - 1);
-      const x = size * (x0 + t * span + (row % 2 ? 0.018 : -0.012) + (rnd() - 0.5) * 0.03);
-      const berry = size * (0.072 + rnd() * 0.028);
-      const ang = (rnd() - 0.5) * 0.7;
-      drawSoftStrawberry(ctx, x, y + (rnd() - 0.5) * size * 0.02, berry, ang);
-    }
-  }
-}
-
-function sampleBriefOutline(steps) {
-  const pts = [];
-  const n = Math.max(8, steps || 80);
-  // 用折線近似輪廓，方便沿邊畫細蕾絲。
-  const tmp = [];
-  function move(x, y) { tmp.push({ x, y, start: true }); }
-  function quad(cx, cy, x, y) {
-    const p0 = tmp[tmp.length - 1];
-    for (let i = 1; i <= 8; i++) {
-      const t = i / 8;
-      const u = 1 - t;
-      tmp.push({
-        x: u * u * p0.x + 2 * u * t * cx + t * t * x,
-        y: u * u * p0.y + 2 * u * t * cy + t * t * y
-      });
-    }
-  }
-  function cubic(c1x, c1y, c2x, c2y, x, y) {
-    const p0 = tmp[tmp.length - 1];
-    for (let i = 1; i <= 10; i++) {
-      const t = i / 10;
-      const u = 1 - t;
-      tmp.push({
-        x: u * u * u * p0.x + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * x,
-        y: u * u * u * p0.y + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * y
-      });
-    }
-  }
-  traceBriefContour(move, quad, cubic);
-  if (tmp.length < 2) return tmp;
-  let len = 0;
-  const dist = [0];
-  for (let i = 1; i < tmp.length; i++) {
-    len += Math.hypot(tmp[i].x - tmp[i - 1].x, tmp[i].y - tmp[i - 1].y);
-    dist.push(len);
-  }
-  for (let i = 0; i < n; i++) {
-    const target = (i / n) * len;
-    let j = 1;
-    while (j < dist.length && dist[j] < target) j++;
-    const a = tmp[j - 1];
-    const b = tmp[j] || tmp[0];
-    const span = dist[j] - dist[j - 1] || 1;
-    const t = (target - dist[j - 1]) / span;
-    const x = a.x + (b.x - a.x) * t;
-    const y = a.y + (b.y - a.y) * t;
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const l = Math.hypot(dx, dy) || 1;
-    // 輪廓順時針：內側法線朝右（轉向內）。
-    pts.push({ x, y, nx: dy / l, ny: -dx / l });
-  }
-  return pts;
-}
-
-function paintDelicateLace(ctx, size, b) {
-  const { sx, sy } = mapBriefToCanvas(b, size);
-  const n = 19;
-  for (let i = 0; i < n; i++) {
-    const t = n === 1 ? 0 : i / (n - 1);
-    const x = -BRIEF.waistHalf + t * BRIEF.waistHalf * 2;
-    const y = BRIEF.waistY - 4 * t * (1 - t) * BRIEF.waistDip;
-    const cx = sx(x);
-    const cy = sy(y);
-    const r = size * 0.018;
-    ctx.fillStyle = i % 2 ? '#fff8fb' : '#ffe4ee';
-    ctx.beginPath();
-    ctx.arc(cx, cy + r * 0.55, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.92)';
-    ctx.beginPath();
-    ctx.arc(cx, cy + r * 0.55, r * 0.3, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.strokeStyle = '#f4c2d2';
-  ctx.lineWidth = Math.max(1.6, size * 0.007);
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  for (let i = 0; i <= 24; i++) {
-    const t = i / 24;
-    const x = -BRIEF.waistHalf + t * BRIEF.waistHalf * 2;
-    const y = BRIEF.waistY - 4 * t * (1 - t) * BRIEF.waistDip;
-    if (i === 0) ctx.moveTo(sx(x), sy(y));
-    else ctx.lineTo(sx(x), sy(y));
-  }
-  ctx.stroke();
-  const outline = sampleBriefOutline(72);
-  const r = size * 0.011;
-  for (let i = 0; i < outline.length; i++) {
-    const p = outline[i];
-    // 略過腰線（已另畫），只沿褲管口與下擺補細荷葉邊。
-    if (p.y > BRIEF.waistY - BRIEF.waistDip * 0.4) continue;
-    const cx = sx(p.x + p.nx * 0.003);
-    const cy = sy(p.y + p.ny * 0.003);
-    ctx.fillStyle = i % 2 ? '#fff8fb' : '#ffe6ee';
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  briefPathToCanvas(ctx, size, b);
-  ctx.strokeStyle = '#f6c9d6';
-  ctx.lineWidth = Math.max(2, size * 0.008);
-  ctx.stroke();
-  briefPathToCanvas(ctx, size, b);
-  ctx.strokeStyle = '#fff8fb';
-  ctx.lineWidth = Math.max(1, size * 0.004);
-  ctx.stroke();
-}
-
-/**
- * 在既有 2D 畫布上畫《草莓100%》風印花（純白棉布、細緻小草莓、淺粉蕾絲）。
- * bounds 若省略，則依小褲預設輪廓對齊。
- */
-export function paintStrawberryPantiesPrint(ctx, size, bounds) {
-  const s = Number.isFinite(size) && size > 0 ? size : STRAWBERRY_PANTIES_TEX_SIZE;
-  const b = bounds || briefDefaultBounds();
-  paintSoftCotton(ctx, s);
-  ctx.save();
-  briefPathToCanvas(ctx, s, b);
-  ctx.clip();
-  paintSoftCotton(ctx, s);
-  paintTextileStrawberries(ctx, s);
-  paintDelicateLace(ctx, s, b);
-  ctx.restore();
-}
-
-function makeCanvasTexture(size, paint) {
-  if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext && canvas.getContext('2d');
-  if (!ctx) return null;
-  paint(ctx, size);
-  const tex = new THREE.CanvasTexture(canvas);
+function applyPantiesMap(mat, tex) {
+  if (!mat || !tex) return;
   if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
   tex.generateMipmaps = true;
   tex.needsUpdate = true;
+  mat.map = tex;
+  mat.color.setHex(0xffffff);
+  mat.needsUpdate = true;
+}
+
+function maybeLoadPantiesTexture(mat) {
+  if (!mat || mat.map) return;
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') return;
+  if (typeof THREE.TextureLoader !== 'function') return;
+  try {
+    const loader = new THREE.TextureLoader();
+    loader.load(PIPELINE_RETURN_PANTIES_URL, (tex) => applyPantiesMap(mat, tex), undefined, () => {});
+  } catch (_e) {
+    /* Node 測試或無 DOM 時略過，由呼叫端傳入 texture */
+  }
+}
+
+/** 插畫背後一層柔和粉光，讓白棉在深紫星空裡更清楚，但不做全息光圈。 */
+function makeAuraTexture() {
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext && canvas.getContext('2d');
+  if (!ctx || typeof ctx.createRadialGradient !== 'function') return null;
+  const g = ctx.createRadialGradient(64, 64, 8, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255, 230, 240, 0.95)');
+  g.addColorStop(0.35, 'rgba(255, 170, 200, 0.45)');
+  g.addColorStop(0.7, 'rgba(255, 140, 180, 0.12)');
+  g.addColorStop(1, 'rgba(255, 140, 180, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
   return tex;
 }
 
-function makeStrawberryClothTexture(bounds) {
-  return makeCanvasTexture(STRAWBERRY_PANTIES_TEX_SIZE, (ctx, size) => {
-    paintStrawberryPantiesPrint(ctx, size, bounds);
-  });
-}
-
-function buildDaintyBow() {
-  const bow = new THREE.Group();
-  bow.name = 'pipelineReturnBow';
-  bow.position.set(0, BRIEF.waistY - BRIEF.waistDip - 0.002, 0.02);
-  const satin = basic(0xf07a90);
-  const satinLt = basic(0xf49aaa);
-  const satinDk = basic(0xe85f78);
-  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.0032, 8, 6), satinDk);
-  knot.scale.set(1.05, 0.75, 0.7);
-  knot.name = 'pipelineReturnBowKnot';
-  bow.add(knot);
-  for (const side of [-1, 1]) {
-    const loop = new THREE.Mesh(new THREE.SphereGeometry(0.0052, 8, 6), satin);
-    loop.scale.set(1.25, 0.62, 0.28);
-    loop.position.set(side * 0.0062, 0.0008, 0);
-    loop.rotation.z = side * -0.4;
-    bow.add(loop);
-    const tail = new THREE.Mesh(new THREE.PlaneGeometry(0.0052, 0.015), satinLt);
-    tail.position.set(side * 0.0036, -0.009, 0.001);
-    tail.rotation.z = side * 0.38;
-    bow.add(tail);
-  }
-  return bow;
-}
-
 /**
- * 正面柔順的棉質小褲：《草莓100%》風細緻印花、薄蕾絲滾邊、腰間一小顆緞帶結。
+ * 漂浮的去背插畫立牌。opts.texture 可先載好貼圖；沒有的話在瀏覽器再非同步載入。
  */
-function buildPantiesProp() {
+function buildPantiesProp(texture) {
   const g = new THREE.Group();
   g.name = 'pipelineReturnPanties';
+  const aspect = PIPELINE_RETURN_PANTIES_ASPECT;
+  const h = PANTIES_PLANE_H;
+  const w = h * aspect;
 
-  const briefGeom = new THREE.ShapeGeometry(buildBriefShape(), 40);
-  const bounds = shapeBounds(briefGeom);
-  applyShapeUVs(briefGeom, bounds);
-  const frontGeom = briefGeom;
-  const backGeom = briefGeom.clone();
-  applySoftClothBulge(frontGeom, 0.016);
-  applySoftClothBulge(backGeom, -0.013);
+  const auraTex = makeAuraTexture();
+  if (auraTex) {
+    const aura = new THREE.Mesh(
+      new THREE.PlaneGeometry(w * 1.55, h * 1.7),
+      new THREE.MeshBasicMaterial({
+        map: auraTex,
+        color: 0xffd0e2,
+        transparent: true,
+        opacity: 0.5,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide
+      })
+    );
+    aura.name = 'pipelineReturnAura';
+    aura.position.z = -0.018;
+    aura.renderOrder = 4;
+    g.add(aura);
+  }
 
-  const clothMap = makeStrawberryClothTexture(bounds);
-  const cloth = basic(0xfffdfc, clothMap);
-  const clothDk = basic(0xf3e6ec, clothMap);
-
-  const front = new THREE.Mesh(frontGeom, cloth);
-  front.position.z = 0.005;
-  front.name = 'pipelineReturnFront';
-  g.add(front);
-
-  const back = new THREE.Mesh(backGeom, clothDk);
-  back.position.z = -0.005;
-  back.name = 'pipelineReturnBack';
-  g.add(back);
-
-  g.add(buildDaintyBow());
+  const mat = new THREE.MeshBasicMaterial({
+    color: texture ? 0xffffff : 0xfff5f8,
+    transparent: true,
+    alphaTest: 0.04,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+  applyPantiesMap(mat, texture);
+  maybeLoadPantiesTexture(mat);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  mesh.name = 'pipelineReturnSprite';
+  mesh.renderOrder = 5;
+  g.add(mesh);
 
   g.userData.pantiesScale = PANTIES_PROP_SCALE;
   g.userData.pantiesHoverScale = PANTIES_HOVER_SCALE;
@@ -772,8 +426,8 @@ export function buildOfficePortal(opts) {
 }
 
 /**
- * 超時空回程：草莓印花內褲，擺在 #1100 回程環位置，用較大隱形熱區方便點擊。
- * opts：{ parent, placement, hint }
+ * 超時空回程：草莓內褲插畫立牌，擺在 #1100 回程環位置，用較大隱形熱區方便點擊。
+ * opts：{ parent, placement, hint, texture }
  */
 export function buildPipelineReturnPortal(opts) {
   const parent = (opts && (opts.parent || opts.root)) || null;
@@ -788,7 +442,7 @@ export function buildPipelineReturnPortal(opts) {
 
   const drift = new THREE.Group();
   drift.name = 'pipelineReturnDrift';
-  const panties = buildPantiesProp();
+  const panties = buildPantiesProp(opts && opts.texture);
   panties.scale.setScalar(PANTIES_PROP_SCALE);
   drift.add(panties);
   group.add(drift);
@@ -798,8 +452,8 @@ export function buildPipelineReturnPortal(opts) {
   tag(group, PORTAL_ROLE_RETURN);
   if (parent) parent.add(group);
   return attachTick(group, (now, reduced, hovered) => {
-    // 略朝鏡頭傾斜並保持正面輪廓，不要繞 Y 軸轉圈（否則會看成提包）。
-    const faceX = 0.32;
+    // 面向鏡頭輕微搖擺（±18° 偏航），不要 360° 轉到紙片側面。
+    const faceX = 0.22;
     const faceY = -0.28;
     const hoverOn = !!hovered;
     panties.scale.setScalar(hoverOn ? PANTIES_HOVER_SCALE : PANTIES_PROP_SCALE);
@@ -811,9 +465,9 @@ export function buildPipelineReturnPortal(opts) {
     const t = (Number(now) || 0) / 1000;
     drift.position.y = Math.sin(t * 0.7) * 0.05;
     drift.position.x = Math.sin(t * 0.37) * 0.03;
-    drift.rotation.y = faceY + Math.sin(t * 0.45) * 0.16;
-    drift.rotation.z = Math.sin(t * 0.55) * 0.08;
-    drift.rotation.x = faceX + Math.sin(t * 0.4) * 0.08 + (hoverOn ? -0.06 : 0);
+    drift.rotation.y = faceY + Math.sin(t * 0.55) * PANTIES_YAW_AMP;
+    drift.rotation.z = Math.sin(t * 0.45) * 0.06;
+    drift.rotation.x = faceX + Math.sin(t * 0.4) * 0.05 + (hoverOn ? -0.05 : 0);
   });
 }
 
