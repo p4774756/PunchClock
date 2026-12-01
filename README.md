@@ -66,12 +66,12 @@ java -jar client/target/SKLbaby.jar
 
 ### 5. 公開網站
 
-- **私人秘書辦公室**（`GET /`）：3D 場景（窗景隨台北時間白天／黃昏／夜晚變化，可至二樓經絡研習室與超時空）；秘書與窗台 Game Boy 掌機；點擊掌機可開彈窗小遊戲。左上任務／登入、右上可開「下載 App」；施工進度與路線圖請至主控台 `/console`。
+- **私人秘書辦公室**（`GET /`）：3D 場景（窗景隨台北時間白天／黃昏／夜晚變化，可至二樓經絡研習室與超時空）；秘書與窗台 Game Boy 掌機；點擊掌機可開彈窗小遊戲。左上任務／登入、右上可開「下載 App」。
 - **下載頁**（`/download`）與首頁下載浮窗：僅提供 `SKLbaby.jar`（`GET /download/app.jar`、`/download/SKLbaby.jar` 仍接受舊檔名 `XiaoBaobei.jar`）；需先安裝 Java 11 或以上，再以 `java -jar SKLbaby.jar` 執行。
 
 ### 6. 管理主控台
 
-`/login` 登入後進 `/console`（芥末黃／藍色、粗框線）。目前分頁：**任務**、**施工進度**、**辦公室**（連回首頁）。仍為共用管理員密碼（`ADMIN_PASSWORD`）。
+`/login` 登入後進 `/console`（芥末黃／藍色、粗框線）。目前分頁：**任務**、**辦公室**（連回首頁）。仍為共用管理員密碼（`ADMIN_PASSWORD`）。
 
 ## 操作畫面
 
@@ -94,8 +94,6 @@ java -jar client/target/SKLbaby.jar
 | ![辦公室桌機](docs/screenshots/web/office-desktop.jpg) | ![下載桌機](docs/screenshots/web/download-desktop.jpg) |
 | 登入 | 主控台任務 |
 | ![登入桌機](docs/screenshots/web/login-desktop.jpg) | ![主控台](docs/screenshots/web/console-tasks-desktop.jpg) |
-| 施工進度 | |
-| ![施工進度](docs/screenshots/web/roadmap-desktop.jpg) | |
 
 手機版範例：![辦公室手機](docs/screenshots/web/office-mobile.jpg)
 
@@ -136,7 +134,7 @@ java -jar client/target/SKLbaby.jar
 | `PORT` | 監聽埠 | `3000` |
 | `HEARTBEAT_SECRET` | 心跳 Bearer | `punchclock-dev-secret` |
 | `ADMIN_PASSWORD` | 主控台密碼（本機可明文；Render 須為 bcrypt 雜湊） | `secret` |
-| `PUNCHCLOCK_GITHUB_TOKEN` | 選填；Release 查詢與施工進度 API | （空） |
+| `PUNCHCLOCK_GITHUB_TOKEN` | 選填；Release 查詢與路線圖 API | （空） |
 
 生產環境請修改 `HEARTBEAT_SECRET` 與 `ADMIN_PASSWORD`。Render 上 `ADMIN_PASSWORD` 不可為明文或開發預設值，須先在本機產生 bcrypt 雜湊後寫入 Render（`render.yaml` 維持 `sync: false`，雜湊勿 commit）：
 
@@ -158,4 +156,4 @@ mvn -pl server -am test
 
 VS Code：`.vscode/launch.json` 的 **App (desktop)**、**Server (Javalin)**。
 
-**開發狀態回報：** 桌面端啟用「雲端單向狀態回報」後，週期性 `POST /api/heartbeat` 會把任務與連線狀態送到伺服器（供主控台與辦公室顯示）。開發筆電另可用 [`scripts/dev-heartbeat.sh`](scripts/dev-heartbeat.sh)（設定 `~/.punchclock/dev-status.env`）向遠端 dev-machines API 回報目前 issue／分支與 agent 是否在跑；主控台「施工進度」可讀公開 dev 狀態 API。
+**開發狀態回報：** 桌面端啟用「雲端單向狀態回報」後，週期性 `POST /api/heartbeat` 會把任務與連線狀態送到伺服器（供主控台與辦公室顯示）。開發筆電另可用 [`scripts/dev-heartbeat.sh`](scripts/dev-heartbeat.sh)（設定 `~/.punchclock/dev-status.env`）向遠端 dev-machines API 回報目前 issue／分支與 agent 是否在跑；公開 dev 狀態 API 可供辦公室或主控台讀取。
