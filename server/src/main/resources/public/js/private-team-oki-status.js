@@ -191,6 +191,71 @@ function issueLinkHtml(issue, issueUrl, note) {
   return '<span class="pt-oki-status-note">' + escapeHtml(title || label || '—') + '</span>';
 }
 
+function statusPillHtml(kind, label, url) {
+  const cls = 'pt-oki-status-pill is-' + kind;
+  if (url) {
+    return '<a class="' + cls + '" href="' + escapeHtml(url) + '" target="_blank" rel="noopener noreferrer">'
+      + escapeHtml(label) + '</a>';
+  }
+  return '<span class="' + cls + ' is-static">' + escapeHtml(label) + '</span>';
+}
+
+function sectionHeadingHtml(label, count, live) {
+  let html = '<h3 class="pt-oki-status-h">';
+  if (live) html += '<span class="pt-oki-status-live" aria-hidden="true"></span>';
+  html += '<span class="pt-oki-status-h-text">' + escapeHtml(label) + '</span>';
+  if (count > 1) html += '<span class="pt-oki-status-count">' + escapeHtml(String(count)) + '</span>';
+  html += '</h3>';
+  return html;
+}
+
+function itemTitleHtml(issue, issueUrl, note) {
+  const title = titleWithoutIssuePrefix(note, issue);
+  if (!title) return '';
+  if (issueUrl) {
+    return '<a class="pt-oki-status-item-title" href="' + escapeHtml(issueUrl) + '" target="_blank" rel="noopener noreferrer">'
+      + escapeHtml(title) + '</a>';
+  }
+  return '<p class="pt-oki-status-item-title">' + escapeHtml(title) + '</p>';
+}
+
+function currentItemHtml(item, index) {
+  const row = item && typeof item === 'object' ? item : {};
+  const issue = row.issue > 0 ? row.issue : 0;
+  const note = row.note || row.title || '';
+  const parts = [];
+  parts.push('<li class="pt-oki-status-item">');
+  parts.push('<div class="pt-oki-status-item-top">');
+  parts.push('<div class="pt-oki-status-pills">');
+  if (issue > 0) parts.push(statusPillHtml('issue', '#' + issue, row.issueUrl || ''));
+  if (row.pr > 0) parts.push(statusPillHtml('pr', 'PR #' + row.pr, row.prUrl || ''));
+  parts.push('</div>');
+  if (row.elapsed) {
+    parts.push('<span class="pt-oki-status-time">' + escapeHtml(row.elapsed) + '</span>');
+  }
+  parts.push('</div>');
+  parts.push(itemTitleHtml(issue, row.issueUrl, note));
+  if (row.stage) {
+    parts.push('<div class="pt-oki-status-pipeline" data-pt-oki-stage="' + index + '"></div>');
+  }
+  parts.push('</li>');
+  return parts.join('');
+}
+
+function queueItemHtml(item) {
+  const row = item && typeof item === 'object' ? item : {};
+  const issue = row.issue > 0 ? row.issue : 0;
+  const note = row.note || row.title || '';
+  const parts = [];
+  parts.push('<li class="pt-oki-status-item is-queue">');
+  parts.push('<div class="pt-oki-status-queue-row">');
+  if (issue > 0) parts.push(statusPillHtml('issue', '#' + issue, row.issueUrl || ''));
+  parts.push(itemTitleHtml(issue, row.issueUrl, note));
+  if (row.pr > 0) parts.push(statusPillHtml('pr', 'PR #' + row.pr, row.prUrl || ''));
+  parts.push('</div></li>');
+  return parts.join('');
+}
+
 export function fillOkiStatusCard(bodyEl, view, opts) {
   if (!bodyEl) return;
   const summoned = !!(view && view.summoned);
@@ -198,44 +263,45 @@ export function fillOkiStatusCard(bodyEl, view, opts) {
   const parts = [];
   parts.push('<div class="pt-oki-status-head">');
   parts.push('<p class="pt-oki-status-state' + (active ? ' is-on' : ' is-off') + '">' + escapeHtml(view.statusLabel || (active ? '上工中' : '休息中')) + '</p>');
-  if (active && view.elapsed) {
+  const items = view && Array.isArray(view.items) ? view.items : [];
+  const queue = view && Array.isArray(view.queue) ? view.queue : [];
+  const hideHeadElapsed = (items.length === 1 && !!(items[0] && items[0].elapsed))
+    || (items.length === 0 && active && !!view.elapsed);
+  if (active && view.elapsed && !hideHeadElapsed) {
     parts.push('<p class="pt-oki-status-elapsed">' + escapeHtml(view.elapsed) + '</p>');
   }
   parts.push('</div>');
-  const items = view && Array.isArray(view.items) ? view.items : [];
-  const queue = view && Array.isArray(view.queue) ? view.queue : [];
   if (active || items.length || queue.length) {
     if (items.length) {
       parts.push('<section class="pt-oki-status-current" aria-label="正在進行">');
-      parts.push('<h3 class="pt-oki-status-h">正在進行</h3>');
+      parts.push(sectionHeadingHtml('正在進行', items.length, true));
       parts.push('<ul class="pt-oki-status-list">');
       items.forEach((item, index) => {
-        parts.push('<li class="pt-oki-status-item">');
-        parts.push('<div class="pt-oki-status-work">' + issueLinkHtml(item.issue, item.issueUrl, item.note || item.title) + '</div>');
-        if (item.pr > 0 && item.prUrl) {
-          parts.push('<p class="pt-oki-status-pr">PR <a href="' + escapeHtml(item.prUrl) + '" target="_blank" rel="noopener noreferrer">#' + item.pr + '</a></p>');
-        }
-        if (item.elapsed) {
-          parts.push('<p class="pt-oki-status-elapsed is-item">' + escapeHtml(item.elapsed) + '</p>');
-        }
-        if (item.stage) {
-          parts.push('<div class="pt-oki-status-pipeline" data-pt-oki-stage="' + index + '"></div>');
-        }
-        parts.push('</li>');
+        parts.push(currentItemHtml(item, index));
       });
       parts.push('</ul></section>');
     } else if (active) {
       parts.push('<section class="pt-oki-status-current" aria-label="正在進行">');
-      parts.push('<h3 class="pt-oki-status-h">正在進行</h3>');
-      parts.push('<div class="pt-oki-status-work">' + issueLinkHtml(view.issue, view.issueUrl, view.note) + '</div>');
-      parts.push('</section>');
+      parts.push(sectionHeadingHtml('正在進行', 0, true));
+      parts.push('<ul class="pt-oki-status-list">');
+      parts.push(currentItemHtml({
+        issue: view.issue,
+        issueUrl: view.issueUrl,
+        note: view.note,
+        title: view.note,
+        pr: view.pr,
+        prUrl: view.prUrl,
+        stage: view.stage,
+        elapsed: view.elapsed
+      }, 0));
+      parts.push('</ul></section>');
     }
     if (queue.length) {
       parts.push('<section class="pt-oki-status-queue" aria-label="排隊中">');
-      parts.push('<h3 class="pt-oki-status-h">排隊中</h3>');
+      parts.push(sectionHeadingHtml('排隊中', queue.length, false));
       parts.push('<ul class="pt-oki-status-list is-queue">');
       queue.forEach((item) => {
-        parts.push('<li class="pt-oki-status-item">' + issueLinkHtml(item.issue, item.issueUrl, item.note || item.title) + '</li>');
+        parts.push(queueItemHtml(item));
       });
       parts.push('</ul></section>');
     }
