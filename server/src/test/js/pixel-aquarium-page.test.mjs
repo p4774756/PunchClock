@@ -17,6 +17,10 @@ test('首頁只有滿版像素水族箱 canvas、左上角狀態卡與右下角�
   assert.match(html, /Oki 待命中/);
   assert.match(html, /<a class="aq-icon aq-gear" href="\/console\.html" aria-label="裝置管理" title="裝置頁面"/);
   assert.match(html, /data-aquarium-corner/);
+  assert.match(html, /data-aquarium-book/);
+  assert.match(html, /aria-label="魚缸圖鑑與擺飾"/);
+  assert.match(html, /data-aquarium-drawer/);
+  assert.match(html, /魚缸圖鑑/);
   assert.match(html, /<a class="aq-icon aq-download" href="\/download" aria-label="下載小寶貝" title="下載 JAR \/ 小寶貝"/);
 
   assert.match(html, /\{\{SERVER_JS_BASE\}\}\/pixel-aquarium\.js/);
@@ -27,12 +31,17 @@ test('首頁只有滿版像素水族箱 canvas、左上角狀態卡與右下角�
   assert.match(css, /image-rendering:\s*pixelated/);
   assert.match(css, /overflow:\s*hidden/);
   assert.match(css, /\.aq-status\s*\{/);
+  assert.match(css, /\.aq-drawer\s*\{/);
+  assert.match(css, /\.aq-book\s*\{/);
   assert.match(css, /env\(safe-area-inset-top/);
   assert.match(css, /env\(safe-area-inset-left/);
   assert.doesNotMatch(css, /overflow:\s*(auto|scroll)/);
   const boot = readFileSync(join(publicRoot, 'js/pixel-aquarium.js'), 'utf8');
   assert.match(boot, /mountAquariumStatus/);
   assert.match(boot, /pixel-aquarium-status\.js/);
+  assert.match(boot, /pixel-aquarium-raising\.js/);
+  assert.match(boot, /pixel-aquarium-drawer\.js/);
+  assert.match(boot, /\/api\/aquarium/);
 });
 
 test('辦公室、經絡、超時空與 Three.js 前端都已移除', () => {

@@ -223,14 +223,16 @@ export function eventHitsStatusBadge(ev) {
   return !!t.closest('[data-aquarium-status]');
 }
 
-/** 點在狀態卡、齒輪或下載圖示上時不要灑飼料。 */
+/** 點在狀態卡、齒輪、下載或圖鑑抽屜上時不要灑飼料。 */
 export function eventHitsAquariumChrome(ev) {
   const t = ev && ev.target;
   if (!t || typeof t.closest !== 'function') return false;
   return !!(t.closest('[data-aquarium-status]')
     || t.closest('[data-aquarium-corner]')
     || t.closest('[data-aquarium-gear]')
-    || t.closest('[data-aquarium-download]'));
+    || t.closest('[data-aquarium-download]')
+    || t.closest('[data-aquarium-book]')
+    || t.closest('[data-aquarium-drawer]'));
 }
 
 export function shouldDropFoodFromEvent(ev) {

@@ -12,6 +12,7 @@ import com.example.server.store.ClientStore;
 import com.example.server.store.DevStatusService;
 import com.example.server.store.GithubDevStatusClient;
 import com.example.server.store.GithubMilestoneClient;
+import com.example.server.store.AquariumStore;
 import com.example.server.store.GraffitiStore;
 import com.example.server.store.JournalStore;
 import com.example.server.store.RoadmapService;
@@ -19,6 +20,7 @@ import com.example.server.store.RelayStore;
 import com.example.server.util.IpResolver;
 import com.example.server.web.ChatRoutes;
 import com.example.server.web.DashboardBroadcaster;
+import com.example.server.web.AquariumRoutes;
 import com.example.server.web.GraffitiRoutes;
 import com.example.server.web.JournalRoutes;
 import com.example.server.web.OfficePublicRoutes;
@@ -71,6 +73,8 @@ public final class ServerApp {
     private final DashboardBroadcaster broadcaster;
     private final RelayRoutes relayRoutes;
     private final ChatRoutes chatRoutes;
+    private final AquariumStore aquariumStore;
+    private final AquariumRoutes aquariumRoutes;
     private final GraffitiStore graffitiStore;
     private final GraffitiRoutes graffitiRoutes;
     private final JournalStore journalStore;
@@ -120,6 +124,8 @@ public final class ServerApp {
                 this.authService, clientStore, relayStore, gson, broadcaster, this::statusUpdatePayload);
         this.chatRoutes = new ChatRoutes(
                 this.authService, clientStore, gson, broadcaster, this::statusUpdatePayload);
+        this.aquariumStore = new AquariumStore();
+        this.aquariumRoutes = new AquariumRoutes(aquariumStore);
         this.graffitiStore = new GraffitiStore();
         this.graffitiRoutes = new GraffitiRoutes(this.authService, graffitiStore);
         this.journalStore = new JournalStore();
@@ -219,6 +225,7 @@ public final class ServerApp {
         app.post("/api/heartbeat", this::heartbeat);
         relayRoutes.register(app);
         chatRoutes.register(app);
+        aquariumRoutes.register(app);
         graffitiRoutes.register(app);
         journalRoutes.register(app);
         officePublicRoutes.register(app);

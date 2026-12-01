@@ -7,7 +7,10 @@
 export const FISH_SPECS = Object.freeze({
   clown: Object.freeze({ w: 16, h: 9, cruise: 9, dash: 24, detect: 85, steer: 2.2 }),
   tang: Object.freeze({ w: 16, h: 13, cruise: 7, dash: 20, detect: 90, steer: 1.8 }),
-  tetra: Object.freeze({ w: 9, h: 4, cruise: 11, dash: 26, detect: 60, steer: 3.2 })
+  tetra: Object.freeze({ w: 9, h: 4, cruise: 11, dash: 26, detect: 60, steer: 3.2 }),
+  puffer: Object.freeze({ w: 14, h: 12, cruise: 5.5, dash: 14, detect: 70, steer: 1.6 }),
+  angelfish: Object.freeze({ w: 12, h: 16, cruise: 6.5, dash: 16, detect: 80, steer: 1.7 }),
+  turtle: Object.freeze({ w: 18, h: 11, cruise: 4.2, dash: 10, detect: 55, steer: 1.3 })
 });
 
 export const SHRIMP_SIZE = Object.freeze({ w: 8, h: 5 });
@@ -107,11 +110,17 @@ export function sceneLayout(layout) {
   return { rocks, coral, pot, fronds, tufts, shafts, emitters };
 }
 
+export function fishScale(fish) {
+  const s = fish && fish.scale;
+  return s > 0 ? s : 1;
+}
+
 export function fishBounds(state, fish, chasing) {
   const L = state.layout;
   const spec = FISH_SPECS[fish.kind];
-  const halfW = spec.w / 2;
-  const halfH = spec.h / 2;
+  const scale = fishScale(fish);
+  const halfW = spec.w * scale / 2;
+  const halfH = spec.h * scale / 2;
   const minY = L.swimTop + halfH;
   const maxY = chasing ? L.sandTop - halfH : L.swimBottom - halfH;
   return {
@@ -124,14 +133,18 @@ export function fishBounds(state, fish, chasing) {
 
 export function mouthX(fish) {
   const spec = FISH_SPECS[fish.kind];
-  return fish.cx + fish.dir * (spec.w / 2 - 1);
+  const scale = fishScale(fish);
+  return fish.cx + fish.dir * (spec.w * scale / 2 - 1);
 }
 
 function pickWanderTarget(state, fish) {
   const b = fishBounds(state, fish, false);
   const r = state.rng;
   fish.tx = b.minX + (b.maxX - b.minX) * r();
-  fish.ty = b.minY + (b.maxY - b.minY) * (0.12 + 0.76 * r());
+  const span = Math.max(0, b.maxY - b.minY);
+  if (fish.preferBottom) fish.ty = b.maxY - span * 0.08 * r();
+  else if (fish.preferTop) fish.ty = b.minY + span * (0.08 + 0.28 * r());
+  else fish.ty = b.minY + span * (0.12 + 0.76 * r());
   fish.wander = 4 + r() * 7;
 }
 
@@ -141,7 +154,9 @@ function makeFish(state, kind, cx, cy, slot) {
   const dir = r() < 0.5 ? -1 : 1;
   const fish = {
     kind, cx, cy, vx: dir * spec.cruise * 0.6, vy: 0, dir,
-    tx: cx, ty: cy, wander: 0, cooldown: 0, anim: r() * 10, chasing: false, slot: slot == null ? -1 : slot
+    tx: cx, ty: cy, wander: 0, cooldown: 0, anim: r() * 10, chasing: false, slot: slot == null ? -1 : slot,
+    scale: 1, stage: 'fry', happy: 0,
+    preferBottom: kind === 'turtle', preferTop: kind === 'angelfish'
   };
   pickWanderTarget(state, fish);
   clampFish(state, fish, false);
@@ -178,7 +193,8 @@ export function createAquarium(opts) {
   const state = {
     t: 0, rng, layout, scene: sceneLayout(layout),
     fish: [], school: null, pellets: [], bubbles: [], sparkles: [], shrimp: [], jelly: null,
-    emitterTimers: [], eaten: 0, dropped: 0
+    emitterTimers: [], eaten: 0, dropped: 0,
+    pearlsOnSand: [], algae: [], hearts: [], floats: [], activeDecor: [], raising: null
   };
   const W = layout.width;
   const midY = (layout.swimTop + layout.swimBottom) / 2;
@@ -206,6 +222,22 @@ export function createAquarium(opts) {
     spawnBubble(state, e.x, layout.surface + 4 + (e.y - layout.surface - 4) * rng());
   }
   return state;
+}
+
+/** 解鎖後加入一隻新像素生物（每種最多一隻，畫面才不會擁擠）。 */
+export function addUnlockFish(state, kind) {
+  if (!FISH_SPECS[kind]) return null;
+  if (state.fish.some((f) => f.kind === kind)) return null;
+  const L = state.layout;
+  const midY = (L.swimTop + L.swimBottom) / 2;
+  let cx = L.width * 0.5;
+  let cy = midY;
+  if (kind === 'puffer') { cx = L.width * 0.58; cy = midY - 8; }
+  else if (kind === 'angelfish') { cx = L.width * 0.38; cy = midY - 18; }
+  else if (kind === 'turtle') { cx = L.width * 0.52; cy = L.swimBottom - 6; }
+  const fish = makeFish(state, kind, cx, cy);
+  state.fish.push(fish);
+  return fish;
 }
 
 function pickSchoolTarget(state) {
@@ -341,6 +373,10 @@ function stepFish(state, f, dt) {
       ty = f.ty;
       speed = spec.cruise;
     }
+  }
+  if (f.happy > 0) {
+    f.happy = Math.max(0, f.happy - dt);
+    if (!target) speed *= 1.35;
   }
   const dx = tx - f.cx;
   const dy = ty - f.cy;
@@ -534,6 +570,13 @@ export function resizeAquarium(state, width, height) {
   }
   for (const b of state.bubbles) { b.baseX *= sx; b.x *= sx; b.y = mapY(b.y); }
   for (const sp of state.sparkles) { sp.x *= sx; sp.y = mapY(sp.y); }
+  for (const list of [state.pearlsOnSand, state.algae, state.hearts, state.floats]) {
+    if (!list) continue;
+    for (const t of list) {
+      t.x *= sx;
+      t.y = mapY(t.y);
+    }
+  }
   state.emitterTimers = state.scene.emitters.map((e, i) => (state.emitterTimers[i] != null ? state.emitterTimers[i] : e.every));
   return state;
 }
@@ -548,6 +591,10 @@ export function snapshotAquarium(state) {
     bubbles: state.bubbles.map((b) => [round(b.x), round(b.y), b.size]),
     shrimp: state.shrimp.map((s) => [round(s.x), round(s.hop), s.mode]),
     jelly: [round(state.jelly.cx), round(state.jelly.cy)],
-    eaten: state.eaten
+    eaten: state.eaten,
+    fishKinds: state.fish.map((f) => f.kind),
+    scales: state.fish.map((f) => round(f.scale == null ? 1 : f.scale)),
+    pearls: (state.pearlsOnSand || []).map((p) => [p.id, round(p.x), round(p.y)]),
+    algae: (state.algae || []).map((a) => [a.id, round(a.x), round(a.y)])
   };
 }
