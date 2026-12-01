@@ -25,6 +25,12 @@ public final class DesktopPetCare {
     public static final long FEED_COOLDOWN_MS = 0L;
     public static final long PAT_COOLDOWN_MS = 0L;
     public static final long PLAY_COOLDOWN_MS = 0L;
+    public static final String FEED_BUBBLE = "好好吃～";
+    /** 飽足已滿時輪換的婉拒泡泡，口吻對齊喵露現有短句。 */
+    public static final String[] FEED_FULL_BUBBLES = {
+            "已經吃超飽了啦～真的吃不下！",
+            "肚子鼓鼓的，等一下再吃嘛～"
+    };
     public static final long TASK_COOLDOWN_MS = 30L * 60L * 1000L;
     public static final long CURSOR_COOLDOWN_MS = 10L * 60L * 1000L;
 
@@ -65,12 +71,19 @@ public final class DesktopPetCare {
 
     public static final class Result {
         public final boolean ok;
+        /** 飽足已達上限，餵食被婉拒（與冷卻／關閉不同）。 */
+        public final boolean alreadyFull;
         public final String bubble;
         public final long remainingCooldownMs;
         public final Snapshot state;
 
         Result(boolean ok, String bubble, long remainingCooldownMs, Snapshot state) {
+            this(ok, false, bubble, remainingCooldownMs, state);
+        }
+
+        Result(boolean ok, boolean alreadyFull, String bubble, long remainingCooldownMs, Snapshot state) {
             this.ok = ok;
+            this.alreadyFull = alreadyFull;
             this.bubble = bubble;
             this.remainingCooldownMs = remainingCooldownMs;
             this.state = state;
@@ -89,6 +102,8 @@ public final class DesktopPetCare {
     private long lastCursorAt;
     private boolean enabled = true;
     private boolean frozen;
+    /** 已飽婉拒泡泡的輪換索引，不需持久化。 */
+    private int feedFullPhraseIndex;
     /** 各項尚未湊成 1 點的毫秒，避免 50ms tick 把零頭丟掉。 */
     private long hungerCarryMs;
     private long moodCarryMs;
@@ -224,11 +239,14 @@ public final class DesktopPetCare {
         }
         switch (action) {
             case FEED:
+                if (hunger >= MAX) {
+                    return new Result(false, true, nextFeedFullBubble(), 0L, snapshot());
+                }
                 hunger = clamp(hunger + 25);
                 mood = clamp(mood + 5);
                 lastFeedAt = t;
                 rebase(t);
-                return new Result(true, "好好吃～", 0L, snapshot());
+                return new Result(true, FEED_BUBBLE, 0L, snapshot());
             case PAT:
                 mood = clamp(mood + 15);
                 energy = clamp(energy + 5);
@@ -306,6 +324,24 @@ public final class DesktopPetCare {
 
     public String statusLine() {
         return "飽足 " + hunger + "／心情 " + mood + "／精神 " + energy;
+    }
+
+    public static boolean isFeedFullBubble(String phrase) {
+        if (phrase == null || phrase.isEmpty()) {
+            return false;
+        }
+        for (String candidate : FEED_FULL_BUBBLES) {
+            if (candidate.equals(phrase)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private String nextFeedFullBubble() {
+        String phrase = FEED_FULL_BUBBLES[feedFullPhraseIndex % FEED_FULL_BUBBLES.length];
+        feedFullPhraseIndex++;
+        return phrase;
     }
 
     public static int clamp(int value) {
