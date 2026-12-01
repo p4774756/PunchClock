@@ -405,6 +405,73 @@ public class RelayProxyServiceTest {
     }
 
     @Test
+    public void driverRelayHeadAndRangeDoNotThrowHeadersNotSent() throws Exception {
+        byte[] payload = new byte[256];
+        for (int i = 0; i < payload.length; i++) {
+            payload[i] = (byte) i;
+        }
+        com.sun.net.httpserver.HttpServer upstream = startPathServer("/builds/driver/foo.zip", exchange -> {
+            String method = exchange.getRequestMethod();
+            String range = exchange.getRequestHeaders().getFirst("Range");
+            exchange.getResponseHeaders().add("Accept-Ranges", "bytes");
+            exchange.getResponseHeaders().add("Content-Type", "application/zip");
+            if ("HEAD".equalsIgnoreCase(method)) {
+                exchange.getResponseHeaders().set("Content-Length", String.valueOf(payload.length));
+                exchange.sendResponseHeaders(200, -1);
+                return;
+            }
+            if ("bytes=10-13".equals(range)) {
+                exchange.getResponseHeaders().add("Content-Range", "bytes 10-13/" + payload.length);
+                exchange.sendResponseHeaders(206, 4);
+                try (OutputStream os = exchange.getResponseBody()) {
+                    os.write(payload, 10, 4);
+                }
+                return;
+            }
+            exchange.sendResponseHeaders(200, payload.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(payload);
+            }
+        });
+        RelayProxyService service = new RelayProxyService();
+        List<String> logs = new CopyOnWriteArrayList<>();
+        RelayProxyService.setAllowLoopbackHttpForTests(true);
+        try {
+            int relayPort = startRelay(service, logs);
+            URI target = URI.create("http://127.0.0.1:" + upstream.getAddress().getPort() + "/builds/driver/foo.zip");
+
+            HttpURLConnection head = openRelay(relayPort, target, "HEAD");
+            try {
+                assertEquals(200, head.getResponseCode());
+                assertEquals(String.valueOf(payload.length), head.getHeaderField("Content-Length"));
+                assertEquals(-1, head.getInputStream().read());
+            } finally {
+                head.disconnect();
+            }
+
+            HttpURLConnection ranged = openRelay(relayPort, target, "GET");
+            ranged.setRequestProperty("Range", "bytes=10-13");
+            try {
+                assertEquals(206, ranged.getResponseCode());
+                assertEquals("bytes 10-13/256", ranged.getHeaderField("Content-Range"));
+                assertArrayEquals(new byte[] {10, 11, 12, 13}, readAll(ranged));
+            } finally {
+                ranged.disconnect();
+            }
+
+            assertTrue(logs.toString(), logs.stream().anyMatch(line ->
+                    line.contains("代抓完成") && line.contains("200") && line.contains("(0 bytes)")));
+            assertTrue(logs.toString(), logs.stream().anyMatch(line ->
+                    line.contains("代抓完成") && line.contains("206") && line.contains("(4 bytes)")));
+            assertTrue(logs.toString(), logs.stream().noneMatch(line ->
+                    line.contains("代抓失敗") || line.contains("response headers not sent yet")));
+        } finally {
+            service.stop();
+            upstream.stop(0);
+        }
+    }
+
+    @Test
     public void driverRelayFollowsAllowlistedRedirect() throws Exception {
         byte[] payload = "redirected-driver".getBytes(StandardCharsets.UTF_8);
         int[] upstreamPort = new int[1];
