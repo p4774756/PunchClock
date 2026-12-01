@@ -1,6 +1,7 @@
 package com.example.service;
 
 import com.microsoft.playwright.Playwright;
+import org.junit.After;
 import org.junit.Test;
 
 import java.util.Map;
@@ -11,6 +12,11 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 public class PlaywrightCheckInFactoryTest {
+
+    @After
+    public void resetTrustAllSsl() {
+        PlaywrightNodeSupport.setTrustAllSsl(false);
+    }
 
     @Test
     public void systemBrowsersSkipBundledDownload() {
@@ -55,5 +61,32 @@ public class PlaywrightCheckInFactoryTest {
         assertEquals(
                 PlaywrightNodeSupport.PLAYWRIGHT_DOWNLOAD_HOST,
                 firefox.env.get("PLAYWRIGHT_DOWNLOAD_HOST"));
+        assertFalse(firefox.env.containsKey("NODE_TLS_REJECT_UNAUTHORIZED"));
+    }
+
+    @Test
+    public void createOptionsAddsNodeTlsRelaxOnlyWhenTrustAllSsl() {
+        PlaywrightNodeSupport.setTrustAllSsl(false);
+        Playwright.CreateOptions chromium = PlaywrightCheckInFactory.playwrightCreateOptions("chromium");
+        assertEquals(
+                PlaywrightNodeSupport.PLAYWRIGHT_DOWNLOAD_HOST,
+                chromium.env.get("PLAYWRIGHT_DOWNLOAD_HOST"));
+        assertFalse(chromium.env.containsKey("NODE_TLS_REJECT_UNAUTHORIZED"));
+
+        PlaywrightNodeSupport.setTrustAllSsl(true);
+        try {
+            Playwright.CreateOptions trusted = PlaywrightCheckInFactory.playwrightCreateOptions("chromium");
+            assertEquals(
+                    PlaywrightNodeSupport.PLAYWRIGHT_DOWNLOAD_HOST,
+                    trusted.env.get("PLAYWRIGHT_DOWNLOAD_HOST"));
+            assertEquals("0", trusted.env.get("NODE_TLS_REJECT_UNAUTHORIZED"));
+            assertFalse(trusted.env.containsKey("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD"));
+
+            Playwright.CreateOptions edge = PlaywrightCheckInFactory.playwrightCreateOptions("msedge");
+            assertEquals("1", edge.env.get("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD"));
+            assertEquals("0", edge.env.get("NODE_TLS_REJECT_UNAUTHORIZED"));
+        } finally {
+            PlaywrightNodeSupport.setTrustAllSsl(false);
+        }
     }
 }

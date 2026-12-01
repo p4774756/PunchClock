@@ -7,6 +7,8 @@ import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.net.HttpURLConnection;
 import java.net.URI;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -45,7 +47,30 @@ public final class PlaywrightNodeSupport {
     private static final long MAX_COMPRESSED_BYTES = 80L * 1024 * 1024;
     private static final int DOWNLOAD_BUFFER = 64 * 1024;
 
+    private static volatile boolean trustAllSsl = false;
+
     private PlaywrightNodeSupport() {}
+
+    public static void setTrustAllSsl(boolean trustAllSsl) {
+        PlaywrightNodeSupport.trustAllSsl = trustAllSsl;
+    }
+
+    public static boolean isTrustAllSsl() {
+        return trustAllSsl;
+    }
+
+    /** 僅在啟用「信任所有 SSL」時放寬 HTTPS 憑證驗證；未啟用則不改連線設定。 */
+    static void applyTrustAllSsl(HttpURLConnection connection) {
+        if (!trustAllSsl || !(connection instanceof HttpsURLConnection)) {
+            return;
+        }
+        HttpsURLConnection https = (HttpsURLConnection) connection;
+        SSLContext sc = HeartbeatService.trustAllSslContext();
+        if (sc != null) {
+            https.setSSLSocketFactory(sc.getSocketFactory());
+        }
+        https.setHostnameVerifier((h, s) -> true);
+    }
 
     public static void ensureNodeForPackagedApp(Consumer<String> logger) {
         if (embeddedNodePresent()) {
@@ -466,7 +491,9 @@ public final class PlaywrightNodeSupport {
             Files.createDirectories(parent);
         }
         if (logger != null) {
-            logger.accept("[初始化] 正在自 Maven Central 取得瀏覽器驅動…");
+            logger.accept(trustAllSsl
+                    ? "[初始化] 正在自 Maven Central 取得瀏覽器驅動（SSL 信任全部憑證）…"
+                    : "[初始化] 正在自 Maven Central 取得瀏覽器驅動…");
         }
         IOException rangeFailure = null;
         try {
@@ -597,6 +624,7 @@ public final class PlaywrightNodeSupport {
 
     static int httpHeadStatusFollowingRedirects(URI uri) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) uri.toURL().openConnection();
+        applyTrustAllSsl(connection);
         connection.setInstanceFollowRedirects(true);
         connection.setConnectTimeout(20_000);
         connection.setReadTimeout(60_000);
@@ -612,6 +640,7 @@ public final class PlaywrightNodeSupport {
 
     private static HttpURLConnection openDownload(URI uri) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) uri.toURL().openConnection();
+        applyTrustAllSsl(connection);
         connection.setInstanceFollowRedirects(true);
         connection.setConnectTimeout(20_000);
         connection.setReadTimeout(600_000);
@@ -849,6 +878,7 @@ public final class PlaywrightNodeSupport {
 
         private HttpURLConnection openRange(String range, String method) throws IOException {
             HttpURLConnection connection = (HttpURLConnection) uri.toURL().openConnection();
+            applyTrustAllSsl(connection);
             connection.setInstanceFollowRedirects(true);
             connection.setConnectTimeout(20_000);
             connection.setReadTimeout(180_000);

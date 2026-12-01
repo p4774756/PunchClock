@@ -1,7 +1,9 @@
 package com.example.service;
 
+import org.junit.After;
 import org.junit.Test;
 
+import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -9,13 +11,78 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+import javax.net.ssl.HostnameVerifier;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLSocketFactory;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 public class PlaywrightNodeSupportTest {
+
+    @After
+    public void resetTrustAllSsl() {
+        PlaywrightNodeSupport.setTrustAllSsl(false);
+    }
+
+    @Test
+    public void trustAllSslDefaultsOff() {
+        assertFalse(PlaywrightNodeSupport.isTrustAllSsl());
+    }
+
+    @Test
+    public void applyTrustAllSslLeavesConnectionAloneWhenDisabled() throws Exception {
+        HttpsURLConnection connection = (HttpsURLConnection) URI.create("https://repo1.maven.org/")
+                .toURL()
+                .openConnection();
+        try {
+            SSLSocketFactory originalFactory = connection.getSSLSocketFactory();
+            HostnameVerifier originalVerifier = connection.getHostnameVerifier();
+            PlaywrightNodeSupport.setTrustAllSsl(false);
+            PlaywrightNodeSupport.applyTrustAllSsl(connection);
+            assertSame(originalFactory, connection.getSSLSocketFactory());
+            assertSame(originalVerifier, connection.getHostnameVerifier());
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    @Test
+    public void applyTrustAllSslConfiguresHttpsConnectionWhenEnabled() throws Exception {
+        HttpsURLConnection connection = (HttpsURLConnection) URI.create("https://repo1.maven.org/")
+                .toURL()
+                .openConnection();
+        try {
+            SSLSocketFactory originalFactory = connection.getSSLSocketFactory();
+            PlaywrightNodeSupport.setTrustAllSsl(true);
+            assertTrue(PlaywrightNodeSupport.isTrustAllSsl());
+            PlaywrightNodeSupport.applyTrustAllSsl(connection);
+            assertNotSame(originalFactory, connection.getSSLSocketFactory());
+            assertTrue(connection.getHostnameVerifier().verify("corporate-proxy.invalid", null));
+        } finally {
+            connection.disconnect();
+            PlaywrightNodeSupport.setTrustAllSsl(false);
+        }
+    }
+
+    @Test
+    public void applyTrustAllSslIgnoresPlainHttpConnections() throws Exception {
+        HttpURLConnection connection = (HttpURLConnection) URI.create("http://example.com/")
+                .toURL()
+                .openConnection();
+        try {
+            PlaywrightNodeSupport.setTrustAllSsl(true);
+            PlaywrightNodeSupport.applyTrustAllSsl(connection);
+            assertFalse(connection instanceof HttpsURLConnection);
+        } finally {
+            connection.disconnect();
+            PlaywrightNodeSupport.setTrustAllSsl(false);
+        }
+    }
 
     @Test
     public void testClasspathAlreadyHasTheDriverNode() throws Exception {

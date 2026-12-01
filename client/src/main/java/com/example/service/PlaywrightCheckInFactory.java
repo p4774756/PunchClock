@@ -39,12 +39,17 @@ public final class PlaywrightCheckInFactory implements CheckInBrowserFactory {
     }
 
     static Playwright.CreateOptions playwrightCreateOptions(String browserChoice) {
+        Map<String, String> env;
         if (skipsBundledBrowserDownload(browserChoice)) {
-            return new Playwright.CreateOptions()
-                    .setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1"));
+            env = Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1");
+        } else {
+            env = Map.of("PLAYWRIGHT_DOWNLOAD_HOST", PlaywrightNodeSupport.PLAYWRIGHT_DOWNLOAD_HOST);
         }
-        return new Playwright.CreateOptions()
-                .setEnv(Map.of("PLAYWRIGHT_DOWNLOAD_HOST", PlaywrightNodeSupport.PLAYWRIGHT_DOWNLOAD_HOST));
+        if (PlaywrightNodeSupport.isTrustAllSsl()) {
+            env = new java.util.LinkedHashMap<>(env);
+            env.put("NODE_TLS_REJECT_UNAUTHORIZED", "0");
+        }
+        return new Playwright.CreateOptions().setEnv(env);
     }
 
     private static String normalizeChoice(String browserChoice) {

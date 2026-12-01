@@ -6,6 +6,7 @@ import com.example.service.ClientUpdateCoordinator;
 import com.example.service.ClientUpdateInstaller;
 import com.example.service.ConfigPersistenceService;
 import com.example.service.HeartbeatService;
+import com.example.service.PlaywrightNodeSupport;
 import com.example.service.UpdateIdlePolicy;
 import com.example.service.HeartbeatService.UpdateNotice;
 import com.example.service.HeartbeatService.PeerInfo;
@@ -2194,6 +2195,7 @@ public class App extends JFrame {
                 boolean trust = serverRefs.trustAllSslCheckBox.isSelected();
                 heartbeatService.setTrustAllSsl(trust);
                 relayProxyService.setTrustAllSsl(trust);
+                PlaywrightNodeSupport.setTrustAllSsl(trust);
                 appendLog(trust
                         ? "[警告] 已啟用「信任所有 SSL」（僅建議本機除錯）"
                         : "[安全] 已關閉「信任所有 SSL」，使用系統憑證驗證");
@@ -2401,6 +2403,7 @@ public class App extends JFrame {
             serverRefs.trustAllSslCheckBox.setSelected(config.trustAllSsl);
             heartbeatService.setTrustAllSsl(config.trustAllSsl);
             relayProxyService.setTrustAllSsl(config.trustAllSsl);
+            PlaywrightNodeSupport.setTrustAllSsl(config.trustAllSsl);
         }
         if (serverRefs.checkForUpdatesCheckBox != null) {
             serverRefs.checkForUpdatesCheckBox.setSelected(config.checkForUpdates);
