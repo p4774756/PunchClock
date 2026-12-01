@@ -380,10 +380,7 @@ export function buildPointerInput(ctx) {
     if (canvas && 'title' in canvas) {
       const tubeHint = (posterTubeGroup && posterTubeGroup.userData && posterTubeGroup.userData.hint) || '換海報';
       const okiHint = okiStaff && okiStaff.group && okiStaff.group.userData && okiStaff.group.userData.hint;
-      const oct = aquariumOctopus();
-      const octHint = (oct && oct.group && oct.group.userData && oct.group.userData.hint) || '下載小寶貝 App';
       if (tube) canvas.title = tubeHint;
-      else if (hover === 'downloadOctopus') canvas.title = octHint;
       else if (hover === 'okiStaff' && okiHint) canvas.title = okiHint;
       else if (hover === 'journal') canvas.title = '留言板';
       else if (hover === '2f:bamboo-shelf') canvas.title = '竹簡';
