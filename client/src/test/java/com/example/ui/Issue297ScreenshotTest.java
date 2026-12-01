@@ -31,9 +31,9 @@ public class Issue297ScreenshotTest {
     public void captureHomeIllustrationsAndUi() throws Exception {
         Assume.assumeFalse("true".equals(System.getenv("CI")));
         Files.createDirectories(OUT);
-        writeIllustrationShot("home-b.png", HomeIllustration.ROOM_B, ShellDimensions.DEFAULT_WIDTH, ShellDimensions.DEFAULT_HEIGHT);
-        writeIllustrationShot("home-c.png", HomeIllustration.POOL_C, ShellDimensions.DEFAULT_WIDTH, ShellDimensions.DEFAULT_HEIGHT);
-        writeIllustrationShot("home-c-min.png", HomeIllustration.POOL_C, ShellDimensions.MIN_WIDTH, ShellDimensions.MIN_HEIGHT);
+        writeIllustrationShot("home-d.png", HomeIllustration.CHERRY_PARK_D, ShellDimensions.DEFAULT_WIDTH, ShellDimensions.DEFAULT_HEIGHT);
+        writeIllustrationShot("home-f.png", HomeIllustration.OVERTIME_F, ShellDimensions.DEFAULT_WIDTH, ShellDimensions.DEFAULT_HEIGHT);
+        writeIllustrationShot("home-h-min.png", HomeIllustration.CHEER_RED_H, ShellDimensions.MIN_WIDTH, ShellDimensions.MIN_HEIGHT);
         writeShellShot("tabs-enlarged.png", false);
         writeHistoryShot("history-expanded.png");
     }

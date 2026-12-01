@@ -16,6 +16,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
@@ -27,12 +28,52 @@ import java.util.Iterator;
 public final class PeerAvatar {
 
     public static final String FILE_NAME = "avatar.jpg";
+    /** 未選自訂大頭照、或按「還原預設」時使用的內建肖像。 */
+    public static final String DEFAULT_RESOURCE = "/icons/default-avatar.jpg";
     public static final int PIXEL_SIZE = 96;
     public static final int DIALOG_SIZE = 48;
     public static final int PREVIEW_SIZE = 40;
     public static final int MAX_ENCODED_CHARS = 60_000;
 
+    private static final Object DEFAULT_LOCK = new Object();
+    private static BufferedImage defaultSource;
+    private static String defaultEncoded;
+
     private PeerAvatar() {
+    }
+
+    /** 內建預設大頭照原圖；資源缺失時回傳 {@code null}。 */
+    public static BufferedImage defaultSource() {
+        synchronized (DEFAULT_LOCK) {
+            if (defaultSource == null) {
+                try (InputStream in = PeerAvatar.class.getResourceAsStream(DEFAULT_RESOURCE)) {
+                    if (in != null) {
+                        defaultSource = ImageIO.read(in);
+                    }
+                } catch (IOException ignored) {
+                    // 回退到 previewIcon 的剪影 placeholder
+                }
+            }
+            return defaultSource;
+        }
+    }
+
+    /** 將內建預設大頭照編成與自訂大頭照相同格式，供心跳送給對方。 */
+    public static String defaultEncoded() {
+        synchronized (DEFAULT_LOCK) {
+            if (defaultEncoded == null) {
+                BufferedImage source = defaultSource();
+                if (source == null) {
+                    return "";
+                }
+                try {
+                    defaultEncoded = encode(toJpeg(toSquareRgb(source, PIXEL_SIZE)));
+                } catch (IOException ex) {
+                    return "";
+                }
+            }
+            return defaultEncoded;
+        }
     }
 
     public static Path fileBeside(Path configFile) {
@@ -117,6 +158,12 @@ public final class PeerAvatar {
         BufferedImage image = decode(encoded);
         if (image == null && fallback != null) {
             image = toSquareRgb(fallback, size);
+        }
+        if (image == null) {
+            BufferedImage builtIn = defaultSource();
+            if (builtIn != null) {
+                image = toSquareRgb(builtIn, size);
+            }
         }
         if (image == null) {
             image = placeholder(size);

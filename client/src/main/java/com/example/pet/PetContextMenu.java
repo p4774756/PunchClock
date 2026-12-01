@@ -170,7 +170,6 @@ final class PetContextMenu extends JPanel {
             energy = snap.energy;
         }
         rows.add(new Row(RowKind.STATUS, null, "", false, false, false, null, null));
-        rows.add(new Row(RowKind.CONTROL, PetMenuIcons.Kind.CONTROL, "操控模式", true, controlOn, false, null, null));
         if (careEnabled && care != null) {
             rows.add(rowForCare(PetMenuIcons.Kind.FEED, "餵食", DesktopPetCare.Action.FEED,
                     DesktopPetAnimation.Mode.FEED, care, nowMs));
@@ -179,8 +178,6 @@ final class PetContextMenu extends JPanel {
             rows.add(rowForCare(PetMenuIcons.Kind.PLAY, "玩耍", DesktopPetCare.Action.PLAY,
                     DesktopPetAnimation.Mode.PLAY, care, nowMs));
         }
-        String debugLabel = debugOn ? "關閉除錯" : "顯示除錯";
-        rows.add(new Row(RowKind.DEBUG, PetMenuIcons.Kind.DEBUG, debugLabel, true, false, true, null, null));
         return new PetContextMenu(rows, hunger, mood, energy, listener);
     }
 
@@ -261,9 +258,6 @@ final class PetContextMenu extends JPanel {
                 if (row.kind == RowKind.STATUS) {
                     continue;
                 }
-                if (i > 1 || (i == 1 && careRowsPresent())) {
-                    // separator before control is skipped; between status and control none
-                }
                 if (needsSeparatorBefore(row, i)) {
                     y += paintSeparator(g, ox, y, w);
                 }
@@ -302,16 +296,10 @@ final class PetContextMenu extends JPanel {
     }
 
     private boolean needsSeparatorBefore(Row row, int index) {
-        if (row.kind == RowKind.CONTROL) {
-            return true;
-        }
-        if (row.kind == RowKind.DEBUG) {
-            return true;
-        }
-        if (row.kind == RowKind.CARE && index > 0 && rows.get(index - 1).kind == RowKind.CONTROL) {
-            return true;
-        }
-        return false;
+        // 狀態列下方一條分隔線，再接餵食／摸頭／玩耍。
+        return row.kind != RowKind.STATUS
+                && index > 0
+                && rows.get(index - 1).kind == RowKind.STATUS;
     }
 
     private int paintSeparator(Graphics2D g, int ox, int y, int w) {

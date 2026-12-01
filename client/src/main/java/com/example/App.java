@@ -514,27 +514,12 @@ public class App extends JFrame {
         if (serverRefs.privateAlbumOpenFolderButton != null) {
             serverRefs.privateAlbumOpenFolderButton.addActionListener(e -> openPrivateAlbumFolder());
         }
-        if (serverRefs.homeAlbumRotateCombo != null) {
-            serverRefs.homeAlbumRotateCombo.addActionListener(e -> onHomeAlbumSettingsChanged());
-        }
-        if (serverRefs.homeAlbumRotateRandomSwitch != null) {
-            serverRefs.homeAlbumRotateRandomSwitch.addActionListener(e -> onHomeAlbumSettingsChanged());
-        }
     }
 
     private void onPrivateAlbumPathEdited() {
         if (suppressConfigSave) {
             return;
         }
-        pushHomeAlbumToShell();
-        saveCloudConfig();
-    }
-
-    private void onHomeAlbumSettingsChanged() {
-        if (suppressConfigSave) {
-            return;
-        }
-        persistHomeAlbumUiToConfig();
         pushHomeAlbumToShell();
         saveCloudConfig();
     }
@@ -612,37 +597,12 @@ public class App extends JFrame {
         if (slotController != null && slotController.getConfig() != null) {
             slotController.getConfig().privateAlbumDirectory = directory;
             slotController.getConfig().homeAlbumRotateSeconds =
-                    ConfigPersistenceService.normalizeHomeAlbumRotateSeconds(config.homeAlbumRotateSeconds);
-            slotController.getConfig().homeAlbumRotateRandom = config.homeAlbumRotateRandom;
-        }
-        if (serverRefs.homeAlbumRotateCombo != null) {
-            boolean previous = suppressConfigSave;
-            suppressConfigSave = true;
-            try {
-                serverRefs.homeAlbumRotateCombo.setSelectedItem(
-                        homeAlbumRotateSecondsToLabel(config.homeAlbumRotateSeconds));
-            } finally {
-                suppressConfigSave = previous;
-            }
-        }
-        if (serverRefs.homeAlbumRotateRandomSwitch != null) {
-            boolean previous = suppressConfigSave;
-            suppressConfigSave = true;
-            try {
-                serverRefs.homeAlbumRotateRandomSwitch.setSelected(config.homeAlbumRotateRandom);
-            } finally {
-                suppressConfigSave = previous;
-            }
+                    ConfigPersistenceService.normalizeHomeAlbumRotateSeconds(
+                            config == null ? 30 : config.homeAlbumRotateSeconds);
+            slotController.getConfig().homeAlbumRotateRandom =
+                    config != null && config.homeAlbumRotateRandom;
         }
         applyPrivateAlbumVisible(visible, false);
-    }
-
-    private void persistHomeAlbumUiToConfig() {
-        if (slotController == null || slotController.getConfig() == null) {
-            return;
-        }
-        slotController.getConfig().homeAlbumRotateSeconds = homeAlbumRotateSecondsFromUi();
-        slotController.getConfig().homeAlbumRotateRandom = homeAlbumRotateRandomFromUi();
     }
 
     private void pushHomeAlbumToShell() {
@@ -658,45 +618,6 @@ public class App extends JFrame {
             random = slotController.getConfig().homeAlbumRotateRandom;
         }
         shell.configureHomeAlbum(visible, dir, seconds, random);
-    }
-
-    private int homeAlbumRotateSecondsFromUi() {
-        if (serverRefs.homeAlbumRotateCombo == null) {
-            return 30;
-        }
-        Object selected = serverRefs.homeAlbumRotateCombo.getSelectedItem();
-        return homeAlbumRotateLabelToSeconds(selected == null ? null : selected.toString());
-    }
-
-    private boolean homeAlbumRotateRandomFromUi() {
-        return serverRefs.homeAlbumRotateRandomSwitch != null
-                && serverRefs.homeAlbumRotateRandomSwitch.isSelected();
-    }
-
-    private static int homeAlbumRotateLabelToSeconds(String label) {
-        if ("15 秒".equals(label)) {
-            return 15;
-        }
-        if ("60 秒".equals(label)) {
-            return 60;
-        }
-        if ("僅開啟或按換圖".equals(label)) {
-            return 0;
-        }
-        return 30;
-    }
-
-    private static String homeAlbumRotateSecondsToLabel(int seconds) {
-        switch (ConfigPersistenceService.normalizeHomeAlbumRotateSeconds(seconds)) {
-            case 15:
-                return "15 秒";
-            case 60:
-                return "60 秒";
-            case 0:
-                return "僅開啟或按換圖";
-            default:
-                return "30 秒";
-        }
     }
 
     private void bindDockIconSwimsuitSwitch() {
@@ -1852,6 +1773,9 @@ public class App extends JFrame {
                 config.customAvatar = false;
             }
         }
+        if (encoded.isEmpty()) {
+            encoded = PeerAvatar.defaultEncoded();
+        }
         heartbeatService.setAvatarEncoded(encoded);
         refreshAvatarPreview(encoded);
     }
@@ -1914,9 +1838,12 @@ public class App extends JFrame {
             return;
         }
         peerRefs.avatarPreview.setIcon(PeerAvatar.previewIcon(
-                encoded, appIconImage, PeerAvatar.PREVIEW_SIZE));
+                encoded, PeerAvatar.defaultSource(), PeerAvatar.PREVIEW_SIZE));
         if (peerRefs.clearAvatarButton != null) {
-            peerRefs.clearAvatarButton.setEnabled(encoded != null && !encoded.isBlank());
+            boolean custom = slotController != null
+                    && slotController.getConfig() != null
+                    && slotController.getConfig().customAvatar;
+            peerRefs.clearAvatarButton.setEnabled(custom);
         }
     }
 
@@ -1949,13 +1876,13 @@ public class App extends JFrame {
 
     private void clearPeerAvatar() {
         PeerAvatar.deleteFile(avatarFile());
-        heartbeatService.setAvatarEncoded("");
+        heartbeatService.setAvatarEncoded(PeerAvatar.defaultEncoded());
         if (slotController != null && slotController.getConfig() != null) {
             slotController.getConfig().customAvatar = false;
         }
-        refreshAvatarPreview("");
+        refreshAvatarPreview(PeerAvatar.defaultEncoded());
         saveCloudConfig();
-        appendLog("[設定] 已還原預設大頭照（App 圖示）");
+        appendLog("[設定] 已還原預設大頭照");
     }
 
     private Path backgroundFile() {
@@ -1978,7 +1905,7 @@ public class App extends JFrame {
     }
 
     private void applyHomeIllustration(HomeIllustration illustration, boolean persist) {
-        HomeIllustration next = illustration == null ? HomeIllustration.ROOM_B : illustration;
+        HomeIllustration next = illustration == null ? HomeIllustration.DEFAULT : illustration;
         if (shell != null) {
             shell.setHomeIllustration(next);
         }
@@ -2700,7 +2627,6 @@ public class App extends JFrame {
                     ? ""
                     : serverRefs.privateAlbumDirectoryField.getText().trim();
         }
-        persistHomeAlbumUiToConfig();
         config.homeAlbumRotateSeconds = slotController.getConfig().homeAlbumRotateSeconds;
         config.homeAlbumRotateRandom = slotController.getConfig().homeAlbumRotateRandom;
         configPersistenceService.saveConfig(config, null);

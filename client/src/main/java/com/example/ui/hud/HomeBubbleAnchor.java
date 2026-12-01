@@ -62,13 +62,8 @@ public final class HomeBubbleAnchor {
     private static final Map<String, Spec> BY_ID = new HashMap<>();
 
     static {
-        BY_ID.put("b", new Spec(0.50, 0.30, 0.36, 0.17));
-        BY_ID.put("c", new Spec(0.48, 0.24, 0.34, 0.11));
         BY_ID.put("d", new Spec(0.56, 0.26, 0.40, 0.13));
-        BY_ID.put("e", new Spec(0.44, 0.27, 0.30, 0.14));
         BY_ID.put("f", new Spec(0.51, 0.25, 0.37, 0.12));
-        // g 正面張開雙手加油：臉在水平中央、上方三分之一；泡泡放左上避開臉與雙手。
-        BY_ID.put("g", new Spec(0.50, 0.22, 0.22, 0.11, 0.32, 0.07, 0.36, 0.28));
         // h 側身舞蹈中景：臉略偏右；泡泡放左上避開臉與舉手。
         BY_ID.put("h", new Spec(0.56, 0.20, 0.22, 0.10, 0.42, 0.07, 0.36, 0.28));
     }
@@ -102,17 +97,17 @@ public final class HomeBubbleAnchor {
 
     public static Spec specFor(HomeIllustration illustration) {
         if (illustration == null) {
-            return BY_ID.get("b");
+            return BY_ID.get(HomeIllustration.DEFAULT.id());
         }
         Spec spec = BY_ID.get(illustration.id());
-        return spec == null ? BY_ID.get("b") : spec;
+        return spec == null ? BY_ID.get(HomeIllustration.DEFAULT.id()) : spec;
     }
 
     public static boolean hasSpecForId(String id) {
         return id != null && BY_ID.containsKey(id.trim().toLowerCase());
     }
 
-    /** 僅 d–f 場景圖頂端約四分之一為 AI 填補糊帶；b／c 與加油女孩中景人像（g／h）不裁頂。 */
+    /** 僅 d／f 場景圖頂端約四分之一為 AI 填補糊帶；加油女孩中景人像（h）不裁頂。 */
     private static final double SCENE_TOP_PADDING_NORM = 0.25;
 
     public static int sourceTopCropPx(HomeIllustration illustration, int imgH) {
@@ -120,7 +115,6 @@ public final class HomeBubbleAnchor {
             return 0;
         }
         if (illustration == HomeIllustration.CHERRY_PARK_D
-                || illustration == HomeIllustration.NIGHT_MARKET_E
                 || illustration == HomeIllustration.OVERTIME_F) {
             return (int) Math.round(imgH * SCENE_TOP_PADDING_NORM);
         }

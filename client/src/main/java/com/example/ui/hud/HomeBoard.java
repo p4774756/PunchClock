@@ -46,7 +46,7 @@ final class HomeBoard {
     private HomeBubbleFormat.BubbleLine bubbleLine = new HomeBubbleFormat.BubbleLine("", false);
     private boolean bubbleOpensLog;
 
-    private HomeIllustration illustration = HomeIllustration.ROOM_B;
+    private HomeIllustration illustration = HomeIllustration.DEFAULT;
     private HomeBubbleAnchor.Spec anchorOverride;
     private int imageWidth;
     private int imageHeight;
@@ -96,7 +96,7 @@ final class HomeBoard {
             int imgH,
             Rectangle swapButtonBounds,
             HomeBubbleAnchor.Spec override) {
-        illustration = ill == null ? HomeIllustration.ROOM_B : ill;
+        illustration = ill == null ? HomeIllustration.DEFAULT : ill;
         imageWidth = Math.max(1, imgW);
         imageHeight = Math.max(1, imgH);
         avoidTopRight = swapButtonBounds == null ? new Rectangle() : new Rectangle(swapButtonBounds);

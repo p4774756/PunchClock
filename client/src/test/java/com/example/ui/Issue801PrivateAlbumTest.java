@@ -90,6 +90,8 @@ public class Issue801PrivateAlbumTest {
             assertFalse(refs.privateAlbumVisibleSwitch.isSelected());
             tabs.setSelectedIndex(PanelFactory.SETTINGS_APPEARANCE_TAB);
             assertTrue(containsDescendant((Container) tabs.getSelectedComponent(), refs.privateAlbumVisibleSwitch));
+            assertFalse("設定頁不應再出現首頁輪播間隔", containsText(tabs, "首頁輪播間隔"));
+            assertFalse("設定頁不應再出現隨機順序", containsText(tabs, "隨機順序"));
         });
     }
 
@@ -119,6 +121,36 @@ public class Issue801PrivateAlbumTest {
                 if ((image.getRGB(x, y) & 0xFFFFFF) == target) {
                     return true;
                 }
+            }
+        }
+        return false;
+    }
+
+    private static boolean labelContains(Component component, String text) {
+        if (component instanceof javax.swing.JLabel) {
+            String label = ((javax.swing.JLabel) component).getText();
+            return label != null && label.contains(text);
+        }
+        if (component instanceof javax.swing.AbstractButton) {
+            String label = ((javax.swing.AbstractButton) component).getText();
+            return label != null && label.contains(text);
+        }
+        return false;
+    }
+
+    private static boolean containsText(Container root, String text) {
+        if (root == null || text == null) {
+            return false;
+        }
+        if (labelContains(root, text)) {
+            return true;
+        }
+        for (Component child : root.getComponents()) {
+            if (labelContains(child, text)) {
+                return true;
+            }
+            if (child instanceof Container && containsText((Container) child, text)) {
+                return true;
             }
         }
         return false;

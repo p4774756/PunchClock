@@ -90,11 +90,9 @@ public class Issue1029PetMenuHoverPaintTest {
         assertTrue(label + " 應畫出飽足", hasInk(image, statusBand(0)));
         assertTrue(label + " 應畫出心情", hasInk(image, statusBand(1)));
         assertTrue(label + " 應畫出精神", hasInk(image, statusBand(2)));
-        assertTrue(label + " 應畫出操控模式", hasInk(image, rowBand(0)));
-        assertTrue(label + " 應畫出餵食", hasInk(image, rowBand(1)));
-        assertTrue(label + " 應畫出摸頭", hasInk(image, rowBand(2)));
-        assertTrue(label + " 應畫出玩耍", hasInk(image, rowBand(3)));
-        assertTrue(label + " 應畫出顯示除錯", hasInk(image, rowBand(4)));
+        assertTrue(label + " 應畫出餵食", hasInk(image, rowBand(0)));
+        assertTrue(label + " 應畫出摸頭", hasInk(image, rowBand(1)));
+        assertTrue(label + " 應畫出玩耍", hasInk(image, rowBand(2)));
     }
 
     private static void assertHoverHighlight(BufferedImage image) {
@@ -150,8 +148,8 @@ public class Issue1029PetMenuHoverPaintTest {
 
     private static Rectangle rowBand(int index) {
         int y = PetContextMenu.SHADOW_PAD + PetContextMenu.STATUS_BLOCK + PetContextMenu.SEP_H;
-        // control 前有分隔線，第一個養成項前也有，除錯前也有
-        int[] sepsBefore = {1, 2, 2, 2, 3};
+        // 狀態列後一條分隔線，再接餵食／摸頭／玩耍
+        int[] sepsBefore = {1, 1, 1};
         y += sepsBefore[index] * PetContextMenu.SEP_H + index * PetContextMenu.ROW_H;
         return new Rectangle(
                 PetContextMenu.SHADOW_PAD + PetContextMenu.PAD_H,

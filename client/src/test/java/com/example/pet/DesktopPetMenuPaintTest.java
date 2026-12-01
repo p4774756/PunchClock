@@ -54,13 +54,12 @@ public class DesktopPetMenuPaintTest {
             }
             labels.add(row.label);
         }
-        assertEquals(5, labels.size());
-        assertEquals("操控模式", labels.get(0));
-        assertEquals("餵食", labels.get(1));
-        assertEquals("摸頭", labels.get(2));
-        assertEquals("玩耍", labels.get(3));
-        assertEquals("顯示除錯", labels.get(4));
-        assertTrue(menu.rows().stream().anyMatch(r -> r.kind == PetContextMenu.RowKind.CONTROL && r.checked));
+        assertEquals(3, labels.size());
+        assertEquals("餵食", labels.get(0));
+        assertEquals("摸頭", labels.get(1));
+        assertEquals("玩耍", labels.get(2));
+        assertTrue(menu.rows().stream().noneMatch(
+                r -> r.kind == PetContextMenu.RowKind.CONTROL || r.kind == PetContextMenu.RowKind.DEBUG));
     }
 
     @Test

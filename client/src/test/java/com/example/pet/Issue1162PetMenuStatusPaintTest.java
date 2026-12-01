@@ -156,11 +156,9 @@ public class Issue1162PetMenuStatusPaintTest {
         assertTrue(label + " 應畫出飽足標籤", hasInk(image, labelBand(0)));
         assertTrue(label + " 應畫出心情標籤", hasInk(image, labelBand(1)));
         assertTrue(label + " 應畫出精神標籤", hasInk(image, labelBand(2)));
-        assertTrue(label + " 應畫出操控模式", hasInk(image, rowBand(0)));
-        assertTrue(label + " 應畫出餵食", hasInk(image, rowBand(1)));
-        assertTrue(label + " 應畫出摸頭", hasInk(image, rowBand(2)));
-        assertTrue(label + " 應畫出玩耍", hasInk(image, rowBand(3)));
-        assertTrue(label + " 應畫出顯示除錯", hasInk(image, rowBand(4)));
+        assertTrue(label + " 應畫出餵食", hasInk(image, rowBand(0)));
+        assertTrue(label + " 應畫出摸頭", hasInk(image, rowBand(1)));
+        assertTrue(label + " 應畫出玩耍", hasInk(image, rowBand(2)));
     }
 
     private static void assertEnergyFill(BufferedImage image, String label) {
@@ -228,7 +226,7 @@ public class Issue1162PetMenuStatusPaintTest {
 
     private static Rectangle rowBand(int index) {
         int y = PetContextMenu.SHADOW_PAD + PetContextMenu.STATUS_BLOCK + PetContextMenu.SEP_H;
-        int[] sepsBefore = {1, 2, 2, 2, 3};
+        int[] sepsBefore = {1, 1, 1};
         y += sepsBefore[index] * PetContextMenu.SEP_H + index * PetContextMenu.ROW_H;
         return new Rectangle(
                 PetContextMenu.SHADOW_PAD + PetContextMenu.PAD_H,

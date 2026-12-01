@@ -2,13 +2,12 @@ package com.example.ui.hud;
 
 /** 首頁全幅插畫（設定裡可選場景）。 */
 public enum HomeIllustration {
-    ROOM_B("b", "夜晚房間"),
-    POOL_C("c", "頂樓泳池"),
     CHERRY_PARK_D("d", "櫻花公園"),
-    NIGHT_MARKET_E("e", "台灣夜市"),
     OVERTIME_F("f", "加班夜景"),
-    CHEER_PURPLE_G("g", "加油女孩（紫衣）"),
     CHEER_RED_H("h", "加油女孩（紅衣）");
+
+    /** 內建圖清單的預設／後援（已移除的舊 id 也會落到這裡）。 */
+    public static final HomeIllustration DEFAULT = CHERRY_PARK_D;
 
     private final String id;
     private final String label;
@@ -32,7 +31,7 @@ public enum HomeIllustration {
 
     public static HomeIllustration fromId(String id) {
         if (id == null || id.isBlank()) {
-            return ROOM_B;
+            return DEFAULT;
         }
         String key = id.trim();
         for (HomeIllustration value : values()) {
@@ -40,7 +39,7 @@ public enum HomeIllustration {
                 return value;
             }
         }
-        return ROOM_B;
+        return DEFAULT;
     }
 
     /** 依列舉順序輪到下一張；最後一張之後回到第一張。 */
@@ -51,7 +50,7 @@ public enum HomeIllustration {
 
     public static HomeIllustration fromLabel(String label) {
         if (label == null || label.isBlank()) {
-            return ROOM_B;
+            return DEFAULT;
         }
         String key = label.trim();
         for (HomeIllustration value : values()) {

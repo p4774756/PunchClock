@@ -15,7 +15,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
-/** Headless 截圖：加油女孩 g／h 首頁。PNG 寫到 -Dcheer.shots.dir 或 java.io.tmpdir/shots-cheer，不 commit。 */
+/** Headless 截圖：加油女孩 h 首頁。PNG 寫到 -Dcheer.shots.dir 或 java.io.tmpdir/shots-cheer，不 commit。 */
 public class Issue879HomeCheerTest {
 
     private static Path outDir() {
@@ -28,13 +28,11 @@ public class Issue879HomeCheerTest {
 
     @Test
     public void cheerIllustrationsRenderWithoutTopCrop() throws Exception {
-        assertEquals(0, HomeBubbleAnchor.sourceTopCropPx(HomeIllustration.CHEER_PURPLE_G, 1152));
         assertEquals(0, HomeBubbleAnchor.sourceTopCropPx(HomeIllustration.CHEER_RED_H, 1152));
         Path out = outDir();
         Files.createDirectories(out);
-        writeShot("home-g-380.png", HomeIllustration.CHEER_PURPLE_G, 380, 520, out);
         writeShot("home-h-380.png", HomeIllustration.CHEER_RED_H, 380, 520, out);
-        writeShot("home-g-340.png", HomeIllustration.CHEER_PURPLE_G, 340, 440, out);
+        writeShot("home-h-340.png", HomeIllustration.CHEER_RED_H, 340, 440, out);
     }
 
     private static void writeShot(

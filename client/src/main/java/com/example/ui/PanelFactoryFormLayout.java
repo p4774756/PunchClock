@@ -481,11 +481,11 @@ final class PanelFactoryFormLayout {
         browserCombo.setFont(fieldFont);
         int fieldH = Math.max(rowH, selectorField.getPreferredSize().height);
         fieldH = Math.max(fieldH, browserCombo.getPreferredSize().height);
-        lockComponentSize(selectorField, new Dimension(240, fieldH));
 
         int browserW = Math.max(browserCombo.getPreferredSize().width, 148);
         browserW = Math.min(browserW, 260);
         lockComponentSize(browserCombo, new Dimension(browserW, fieldH));
+        lockComponentSize(selectorField, new Dimension(browserW, fieldH));
 
         Dimension buttonPref = executeButton.getPreferredSize();
         int buttonW = Math.max(buttonPref.width, 96);
