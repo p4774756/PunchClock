@@ -3,9 +3,11 @@ package com.example.ui;
 import com.example.pet.DesktopPetSpriteLoader;
 
 import javax.imageio.ImageIO;
+import javax.swing.BoundedRangeModel;
 import javax.swing.JComponent;
 import javax.swing.JProgressBar;
 import javax.swing.Timer;
+import javax.swing.event.ChangeListener;
 import javax.swing.plaf.basic.BasicProgressBarUI;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -71,9 +73,11 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
     private long lastTargetChangeMs;
     private int prevTargetValue;
     private Timer motionTimer;
-    private PropertyChangeListener valueListener;
+    private ChangeListener modelListener;
+    private PropertyChangeListener modelPropertyListener;
     private PropertyChangeListener indeterminateListener;
     private HierarchyListener hierarchyListener;
+    private BoundedRangeModel boundModel;
     private int lastFillEdgeX;
     private int lastPetMinX;
     private int lastPetMaxX;
@@ -88,10 +92,12 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
         targetValue = progressBar.getValue();
         prevTargetValue = targetValue;
         lastTargetChangeMs = System.currentTimeMillis();
-        valueListener = this::onValueChanged;
+        modelListener = e -> onModelValueChanged();
+        modelPropertyListener = this::onModelPropertyChanged;
         indeterminateListener = e -> resetIndeterminate();
         hierarchyListener = this::onHierarchyChanged;
-        progressBar.addPropertyChangeListener("value", valueListener);
+        bindModel(progressBar.getModel());
+        progressBar.addPropertyChangeListener("model", modelPropertyListener);
         progressBar.addPropertyChangeListener("indeterminate", indeterminateListener);
         progressBar.addHierarchyListener(hierarchyListener);
         syncMotion();
@@ -100,10 +106,12 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
     @Override
     public void uninstallUI(JComponent c) {
         stopMotionTimer();
-        if (valueListener != null) {
-            progressBar.removePropertyChangeListener("value", valueListener);
-            valueListener = null;
+        if (modelPropertyListener != null) {
+            progressBar.removePropertyChangeListener("model", modelPropertyListener);
+            modelPropertyListener = null;
         }
+        bindModel(null);
+        modelListener = null;
         if (indeterminateListener != null) {
             progressBar.removePropertyChangeListener("indeterminate", indeterminateListener);
             indeterminateListener = null;
@@ -140,7 +148,36 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
         return progressBar != null && progressBar.isVisible() && progressBar.isDisplayable();
     }
 
-    private void onValueChanged(PropertyChangeEvent event) {
+    private void onModelPropertyChanged(PropertyChangeEvent event) {
+        if (event == null || !"model".equals(event.getPropertyName())) {
+            return;
+        }
+        bindModel(progressBar.getModel());
+        onModelValueChanged();
+    }
+
+    private void ensureBoundToCurrentModel() {
+        if (progressBar == null) {
+            return;
+        }
+        BoundedRangeModel current = progressBar.getModel();
+        if (current != boundModel) {
+            bindModel(current);
+            onModelValueChanged();
+        }
+    }
+
+    private void bindModel(BoundedRangeModel model) {
+        if (boundModel != null && modelListener != null) {
+            boundModel.removeChangeListener(modelListener);
+        }
+        boundModel = model;
+        if (boundModel != null && modelListener != null) {
+            boundModel.addChangeListener(modelListener);
+        }
+    }
+
+    private void onModelValueChanged() {
         int next = progressBar.getValue();
         long now = System.currentTimeMillis();
         if (Math.abs(next - prevTargetValue) >= RUN_TARGET_JUMP) {
@@ -167,35 +204,47 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
     }
 
     void syncMotion() {
-        if (!isBarActive()) {
+        ensureBoundToCurrentModel();
+        int timerMs = updateMotionState();
+        if (!isBarActive() || timerMs <= 0) {
             stopMotionTimer();
             return;
         }
+        ensureMotionTimer(timerMs);
+    }
+
+    /**
+     * 依目前進度更新動作；回傳建議的計時間隔毫秒，0 表示不用跑表。
+     * 不顯示時仍要更新狀態，離屏測試才能用 {@link #advanceAnimationTickForTest()} 追趕。
+     */
+    private int updateMotionState() {
         if (progressBar.isIndeterminate()) {
             motion = Motion.INDETERMINATE;
-            ensureMotionTimer(INDET_MS);
-            return;
+            return INDET_MS;
         }
         int max = Math.max(1, progressBar.getMaximum());
         if (targetValue >= max && Math.abs(displayValue - max) < 0.5) {
             if (!waveDoneAtFull) {
-                motion = Motion.WAVE;
-                waveLeft = WAVE_TICKS;
-                hopTick = 0;
-                ensureMotionTimer(WALK_MS);
-            } else {
-                motion = Motion.IDLE;
-                ensureMotionTimer(IDLE_MS);
+                if (motion != Motion.WAVE) {
+                    motion = Motion.WAVE;
+                    waveLeft = WAVE_TICKS;
+                    hopTick = 0;
+                }
+                return WALK_MS;
             }
-            return;
+            motion = Motion.IDLE;
+            return IDLE_MS;
         }
         if (chasing()) {
-            motion = Motion.RUN;
-            ensureMotionTimer(RUN_MS);
-        } else {
-            motion = Motion.IDLE;
-            ensureMotionTimer(IDLE_MS);
+            if (shouldRun()) {
+                motion = Motion.RUN;
+                return RUN_MS;
+            }
+            motion = Motion.WALK;
+            return WALK_MS;
         }
+        motion = Motion.IDLE;
+        return IDLE_MS;
     }
 
     private boolean chasing() {
@@ -203,7 +252,7 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
     }
 
     private boolean shouldRun() {
-        if (Math.abs(targetValue - prevTargetValue) >= RUN_TARGET_JUMP) {
+        if (Math.abs(targetValue - displayValue) >= RUN_TARGET_JUMP) {
             return true;
         }
         long elapsed = System.currentTimeMillis() - lastTargetChangeMs;
@@ -232,6 +281,7 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
     }
 
     private void tick() {
+        ensureBoundToCurrentModel();
         if (progressBar.isIndeterminate()) {
             indetFrame++;
             animTick++;
@@ -313,13 +363,17 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
         targetValue = max;
         displayValue = max;
         prevTargetValue = max;
-        waveDoneAtFull = true;
-        motion = Motion.IDLE;
-        hopTick = -1;
-        waveLeft = 0;
+        waveDoneAtFull = false;
+        motion = Motion.WAVE;
+        hopTick = 0;
+        waveLeft = WAVE_TICKS;
         progressBar.setStringPainted(true);
         progressBar.setString("100%");
-        stopMotionTimer();
+        if (isBarActive()) {
+            ensureMotionTimer(WALK_MS);
+        } else {
+            stopMotionTimer();
+        }
         progressBar.repaint();
     }
 
@@ -366,6 +420,18 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
         return displayValue;
     }
 
+    int targetValueForTest() {
+        return targetValue;
+    }
+
+    String motionForTest() {
+        return motion.name();
+    }
+
+    BufferedImage spriteForTest() {
+        return pickSprite();
+    }
+
     int lastFillEdgeXForTest() {
         return lastFillEdgeX;
     }
@@ -393,6 +459,7 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
     }
 
     private void paintBar(Graphics g, JComponent c, boolean indeterminate) {
+        ensureBoundToCurrentModel();
         Insets b = progressBar.getInsets();
         int width = progressBar.getWidth() - (b.right + b.left);
         int height = progressBar.getHeight() - (b.top + b.bottom);
@@ -493,7 +560,7 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
     }
 
     private boolean showsMotionFx() {
-        return motion == Motion.RUN || motion == Motion.WALK || motion == Motion.INDETERMINATE;
+        return motion == Motion.RUN || motion == Motion.INDETERMINATE;
     }
 
     private void drawRunFx(Graphics2D g2, int petLeft, int footY, int minX, int maxX) {
@@ -562,26 +629,32 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
     }
 
     private BufferedImage pickSprite() {
-        BufferedImage running = runFrame(currentRunFrame());
-        if (running != null) {
-            return running;
-        }
-        if (frames == null) {
-            return null;
-        }
-        int walkFrames = Math.max(1, frames.walkRightCount());
-        switch (motion) {
-            case WAVE:
+        if (motion == Motion.WAVE) {
+            if (frames != null && frames.waveCount() > 0) {
                 return frames.wave(Math.floorDiv(animTick, 2));
-            case WALK:
-            case RUN:
+            }
+        } else if (motion == Motion.IDLE) {
+            if (frames != null) {
+                return frames.breath(Math.floorDiv(animTick, 2));
+            }
+        } else if (motion == Motion.WALK) {
+            if (frames != null && frames.walkRightCount() > 0) {
                 return frames.walkRight(animTick);
-            case INDETERMINATE:
-                return frames.walkRight(Math.floorMod(indetFrame, walkFrames));
-            case IDLE:
-            default:
-                return frames.walkRight(0);
+            }
+        } else {
+            BufferedImage running = runFrame(currentRunFrame());
+            if (running != null) {
+                return running;
+            }
+            if (frames != null && frames.walkRightCount() > 0) {
+                int walkFrames = Math.max(1, frames.walkRightCount());
+                if (motion == Motion.INDETERMINATE) {
+                    return frames.walkRight(Math.floorMod(indetFrame, walkFrames));
+                }
+                return frames.walkRight(animTick);
+            }
         }
+        return null;
     }
 
     private int currentRunFrame() {

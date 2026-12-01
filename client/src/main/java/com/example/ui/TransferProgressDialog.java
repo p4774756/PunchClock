@@ -7,6 +7,7 @@ import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.BoundedRangeModel;
 import javax.swing.JProgressBar;
 import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
@@ -86,7 +87,18 @@ public final class TransferProgressDialog {
     }
 
     private static JProgressBar createProgressBar() {
-        JProgressBar progress = new JProgressBar(0, 1000);
+        // JProgressBar.setModel 不會送 PropertyChangeEvent("model")，這裡補上，
+        // 讓 PetWalkerProgressBarUI 能重新綁定 ChangeListener。
+        JProgressBar progress = new JProgressBar(0, 1000) {
+            @Override
+            public void setModel(BoundedRangeModel newModel) {
+                BoundedRangeModel old = getModel();
+                super.setModel(newModel);
+                if (old != getModel()) {
+                    firePropertyChange("model", old, getModel());
+                }
+            }
+        };
         progress.setUI(new PetWalkerProgressBarUI());
         progress.setIndeterminate(true);
         progress.setStringPainted(false);
