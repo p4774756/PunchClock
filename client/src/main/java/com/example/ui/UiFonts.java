@@ -10,7 +10,21 @@ import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
+import javax.swing.JMenu;
 import javax.swing.JMenuItem;
+import javax.swing.JSeparator;
+import javax.swing.JComponent;
+import javax.swing.JRadioButtonMenuItem;
+import javax.swing.JCheckBoxMenuItem;
+import javax.swing.MenuElement;
+import javax.swing.event.PopupMenuEvent;
+import javax.swing.event.PopupMenuListener;
+import javax.swing.plaf.basic.BasicCheckBoxMenuItemUI;
+import javax.swing.plaf.basic.BasicMenuItemUI;
+import javax.swing.plaf.basic.BasicMenuUI;
+import javax.swing.plaf.basic.BasicPopupMenuSeparatorUI;
+import javax.swing.plaf.basic.BasicPopupMenuUI;
+import javax.swing.plaf.basic.BasicRadioButtonMenuItemUI;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
@@ -545,6 +559,155 @@ public final class UiFonts {
             "上一層", "家目錄", "新建資料夾", "清單", "詳細資料",
     };
 
+    private static final Color FILE_CHOOSER_MENU_BG = new Color(250, 250, 250);
+    private static final Color FILE_CHOOSER_MENU_FG = new Color(20, 20, 20);
+    private static final Color FILE_CHOOSER_MENU_SELECTION_BG = new Color(51, 153, 255);
+    private static final Color FILE_CHOOSER_MENU_SELECTION_FG = Color.WHITE;
+
+    /**
+     * Aqua 沒有 Metal 的 {@code FileChooser.*} 字串，詳細資料表頭、右鍵選單與大小單位會直接顯示原始 key。
+     * 這裡補齊繁體中文，建立選檔面板的當下暫時放進 UIManager。
+     */
+    static String[][] fileChooserTexts() {
+        return new String[][] {
+                {"FileChooser.fileNameHeaderText", "名稱"},
+                {"FileChooser.fileSizeHeaderText", "大小"},
+                {"FileChooser.fileTypeHeaderText", "類型"},
+                {"FileChooser.fileDateHeaderText", "修改日期"},
+                {"FileChooser.fileAttrHeaderText", "屬性"},
+                {"FileChooser.viewMenuLabelText", "檢視"},
+                {"FileChooser.listViewActionLabelText", "清單"},
+                {"FileChooser.detailsViewActionLabelText", "詳細資料"},
+                {"FileChooser.refreshActionLabelText", "重新整理"},
+                {"FileChooser.newFolderActionLabelText", "新建資料夾"},
+                {"FileChooser.filesListAccessibleName", "檔案清單"},
+                {"FileChooser.filesDetailsAccessibleName", "檔案詳細資料"},
+                {"FileChooser.fileSizeKiloBytes", "{0} KB"},
+                {"FileChooser.fileSizeMegaBytes", "{0} MB"},
+                {"FileChooser.fileSizeGigaBytes", "{0} GB"},
+                {"FileChooser.renameErrorTitleText", "重新命名檔案或資料夾時發生錯誤"},
+                {"FileChooser.renameErrorText", "無法重新命名 {0}"},
+                {"FileChooser.renameErrorFileExistsText", "無法重新命名 {0}：已有同名的檔案，請換一個名稱"},
+        };
+    }
+
+    /** 把選檔面板的右鍵選單（含「檢視」子選單）先建出來並固定成淺底深字。 */
+    static void prepareFileChooserPopupMenus(JFileChooser chooser) {
+        for (Component component : flattenComponents(chooser)) {
+            if (!(component instanceof JComponent)
+                    || !component.getClass().getName().endsWith("FilePane")) {
+                continue;
+            }
+            JPopupMenu popup = ((JComponent) component).getComponentPopupMenu();
+            if (popup != null) {
+                styleFileChooserPopupMenu(popup);
+            }
+        }
+    }
+
+    /**
+     * 右鍵選單與子選單一律淺色底、深色字。換成 Basic UI 讓 Aqua 不再照全域深色主題畫，
+     * 並在每次彈出前重新套色，避免之後被主題改回。
+     */
+    static void styleFileChooserPopupMenu(JPopupMenu popup) {
+        if (popup == null) {
+            return;
+        }
+        if (!(popup.getUI() instanceof BasicPopupMenuUI)) {
+            popup.setUI(new BasicPopupMenuUI());
+        }
+        popup.setOpaque(true);
+        popup.setBackground(FILE_CHOOSER_MENU_BG);
+        popup.setForeground(FILE_CHOOSER_MENU_FG);
+        popup.setBorder(javax.swing.BorderFactory.createLineBorder(new Color(160, 160, 160)));
+        boolean hooked = Boolean.TRUE.equals(popup.getClientProperty("punch.fileChooserMenuStyled"));
+        if (!hooked) {
+            popup.putClientProperty("punch.fileChooserMenuStyled", Boolean.TRUE);
+            popup.addPopupMenuListener(new PopupMenuListener() {
+                @Override
+                public void popupMenuWillBecomeVisible(PopupMenuEvent e) {
+                    paintFileChooserMenuColors(popup);
+                }
+
+                @Override
+                public void popupMenuWillBecomeInvisible(PopupMenuEvent e) {
+                }
+
+                @Override
+                public void popupMenuCanceled(PopupMenuEvent e) {
+                }
+            });
+        }
+        for (Component child : popup.getComponents()) {
+            styleFileChooserMenuComponent(child);
+        }
+    }
+
+    private static void paintFileChooserMenuColors(JPopupMenu popup) {
+        popup.setBackground(FILE_CHOOSER_MENU_BG);
+        popup.setForeground(FILE_CHOOSER_MENU_FG);
+        for (Component child : popup.getComponents()) {
+            if (child instanceof JMenuItem) {
+                JMenuItem item = (JMenuItem) child;
+                item.setOpaque(true);
+                item.setBackground(FILE_CHOOSER_MENU_BG);
+                item.setForeground(FILE_CHOOSER_MENU_FG);
+                if (item instanceof JMenu) {
+                    paintFileChooserMenuColors(((JMenu) item).getPopupMenu());
+                }
+            } else if (child instanceof JSeparator) {
+                child.setForeground(new Color(170, 170, 170));
+            }
+        }
+    }
+
+    private static void styleFileChooserMenuComponent(Component child) {
+        if (child instanceof JMenu) {
+            JMenu menu = (JMenu) child;
+            menu.setUI(new BasicMenuUI());
+            menu.setOpaque(true);
+            menu.setBackground(FILE_CHOOSER_MENU_BG);
+            menu.setForeground(FILE_CHOOSER_MENU_FG);
+            styleFileChooserPopupMenu(menu.getPopupMenu());
+        } else if (child instanceof JRadioButtonMenuItem) {
+            JMenuItem item = (JMenuItem) child;
+            item.setUI(new BasicRadioButtonMenuItemUI());
+            colorFileChooserMenuItem(item);
+        } else if (child instanceof JCheckBoxMenuItem) {
+            JMenuItem item = (JMenuItem) child;
+            item.setUI(new BasicCheckBoxMenuItemUI());
+            colorFileChooserMenuItem(item);
+        } else if (child instanceof JMenuItem) {
+            JMenuItem item = (JMenuItem) child;
+            item.setUI(new BasicMenuItemUI());
+            colorFileChooserMenuItem(item);
+        } else if (child instanceof JSeparator) {
+            ((JSeparator) child).setUI(new BasicPopupMenuSeparatorUI());
+            child.setForeground(new Color(170, 170, 170));
+        }
+    }
+
+    private static void colorFileChooserMenuItem(JMenuItem item) {
+        item.setOpaque(true);
+        item.setBackground(FILE_CHOOSER_MENU_BG);
+        item.setForeground(FILE_CHOOSER_MENU_FG);
+    }
+
+    /** 測試與診斷用：這個選單底下所有項目（含子選單）。 */
+    static List<JMenuItem> fileChooserMenuItemsForTest(JPopupMenu popup) {
+        List<JMenuItem> out = new ArrayList<>();
+        for (MenuElement element : popup.getSubElements()) {
+            Component c = element.getComponent();
+            if (c instanceof JMenu) {
+                out.add((JMenu) c);
+                out.addAll(fileChooserMenuItemsForTest(((JMenu) c).getPopupMenu()));
+            } else if (c instanceof JMenuItem) {
+                out.add((JMenuItem) c);
+            }
+        }
+        return out;
+    }
+
     private static JFileChooser createWithLightDefaults() {
         Object[][] light = {
                 {"Panel.background", new Color(240, 240, 240)},
@@ -574,6 +737,27 @@ public final class UiFonts {
                 {"Viewport.background", Color.WHITE},
                 {"ToggleButton.foreground", Color.BLACK},
                 {"ToolBar.foreground", Color.BLACK},
+                {"PopupMenu.background", FILE_CHOOSER_MENU_BG},
+                {"PopupMenu.foreground", FILE_CHOOSER_MENU_FG},
+                {"Menu.background", FILE_CHOOSER_MENU_BG},
+                {"Menu.foreground", FILE_CHOOSER_MENU_FG},
+                {"Menu.selectionBackground", FILE_CHOOSER_MENU_SELECTION_BG},
+                {"Menu.selectionForeground", FILE_CHOOSER_MENU_SELECTION_FG},
+                {"MenuItem.background", FILE_CHOOSER_MENU_BG},
+                {"MenuItem.foreground", FILE_CHOOSER_MENU_FG},
+                {"MenuItem.selectionBackground", FILE_CHOOSER_MENU_SELECTION_BG},
+                {"MenuItem.selectionForeground", FILE_CHOOSER_MENU_SELECTION_FG},
+                {"MenuItem.acceleratorForeground", new Color(90, 90, 90)},
+                {"MenuItem.acceleratorSelectionForeground", FILE_CHOOSER_MENU_SELECTION_FG},
+                {"RadioButtonMenuItem.background", FILE_CHOOSER_MENU_BG},
+                {"RadioButtonMenuItem.foreground", FILE_CHOOSER_MENU_FG},
+                {"RadioButtonMenuItem.selectionBackground", FILE_CHOOSER_MENU_SELECTION_BG},
+                {"RadioButtonMenuItem.selectionForeground", FILE_CHOOSER_MENU_SELECTION_FG},
+                {"CheckBoxMenuItem.background", FILE_CHOOSER_MENU_BG},
+                {"CheckBoxMenuItem.foreground", FILE_CHOOSER_MENU_FG},
+                {"CheckBoxMenuItem.selectionBackground", FILE_CHOOSER_MENU_SELECTION_BG},
+                {"CheckBoxMenuItem.selectionForeground", FILE_CHOOSER_MENU_SELECTION_FG},
+                {"Separator.foreground", new Color(170, 170, 170)},
         };
         Object[] saved = new Object[light.length];
         for (int i = 0; i < light.length; i++) {
@@ -595,11 +779,22 @@ public final class UiFonts {
                 }
             }
         }
+        String[][] texts = fileChooserTexts();
+        Object[] savedTexts = new Object[texts.length];
+        for (int i = 0; i < texts.length; i++) {
+            savedTexts[i] = UIManager.get(texts[i][0]);
+            UIManager.put(texts[i][0], texts[i][1]);
+        }
         try {
             JFileChooser chooser = isMac() ? new SwingFileChooser() : new JFileChooser();
             finishFileChooserUi(chooser);
+            // 右鍵選單是點擊當下才建立；趁淺色預設還在時先建好並上色，之後不會被深色主題洗成空白。
+            prepareFileChooserPopupMenus(chooser);
             return chooser;
         } finally {
+            for (int i = 0; i < texts.length; i++) {
+                UIManager.put(texts[i][0], savedTexts[i]);
+            }
             for (int i = 0; i < light.length; i++) {
                 UIManager.put((String) light[i][0], saved[i]);
             }
