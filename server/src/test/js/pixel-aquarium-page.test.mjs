@@ -9,7 +9,7 @@ const publicRoot = join(dirname(fileURLToPath(import.meta.url)), '../../main/res
 const art = await loadPublicModule('pixel-aquarium-art.js');
 const sim = await loadPublicModule('pixel-aquarium-sim.js');
 
-test('首頁只有滿版像素水族箱 canvas、左上角狀態卡與右下角齒輪', () => {
+test('首頁只有滿版像素水族箱 canvas、左上角狀態卡與右下角快捷圖示', () => {
   const html = readFileSync(join(publicRoot, 'index.html'), 'utf8');
   assert.match(html, /data-aquarium-canvas/);
   assert.match(html, /data-aquarium-status/);
@@ -17,11 +17,14 @@ test('首頁只有滿版像素水族箱 canvas、左上角狀態卡與右下角�
   assert.match(html, /Oki 待命中/);
   assert.match(html, /<a class="aq-icon aq-gear" href="\/console\.html" aria-label="裝置管理" title="裝置頁面"/);
   assert.match(html, /data-aquarium-corner/);
-  assert.match(html, /data-aquarium-book/);
-  assert.match(html, /aria-label="魚缸圖鑑與擺飾"/);
-  assert.match(html, /data-aquarium-drawer/);
-  assert.match(html, /魚缸圖鑑/);
+  assert.match(html, /data-aquarium-avatar/);
+  assert.match(html, /\/img\/oki-avatar\.webp/);
+  assert.match(html, /alt="火辣女特助"/);
+  assert.match(html, /data-aquarium-avatar-lg/);
   assert.match(html, /<a class="aq-icon aq-download" href="\/download" aria-label="下載小寶貝" title="下載 JAR \/ 小寶貝"/);
+  assert.doesNotMatch(html, /data-aquarium-book/);
+  assert.doesNotMatch(html, /data-aquarium-drawer/);
+  assert.doesNotMatch(html, /魚缸圖鑑/);
 
   assert.match(html, /\{\{SERVER_JS_BASE\}\}\/pixel-aquarium\.js/);
   assert.match(html, /\/css\/pixel-aquarium\.css/);
@@ -31,17 +34,25 @@ test('首頁只有滿版像素水族箱 canvas、左上角狀態卡與右下角�
   assert.match(css, /image-rendering:\s*pixelated/);
   assert.match(css, /overflow:\s*hidden/);
   assert.match(css, /\.aq-status\s*\{/);
-  assert.match(css, /\.aq-drawer\s*\{/);
-  assert.match(css, /\.aq-book\s*\{/);
+  assert.match(css, /\.aq-status-avatar\s*\{/);
+  assert.match(css, /object-fit:\s*cover/);
+  assert.doesNotMatch(css, /\.aq-drawer\s*\{/);
+  assert.doesNotMatch(css, /\.aq-book\s*\{/);
   assert.match(css, /env\(safe-area-inset-top/);
   assert.match(css, /env\(safe-area-inset-left/);
   assert.doesNotMatch(css, /overflow:\s*(auto|scroll)/);
   const boot = readFileSync(join(publicRoot, 'js/pixel-aquarium.js'), 'utf8');
   assert.match(boot, /mountAquariumStatus/);
   assert.match(boot, /pixel-aquarium-status\.js/);
-  assert.match(boot, /pixel-aquarium-raising\.js/);
-  assert.match(boot, /pixel-aquarium-drawer\.js/);
-  assert.match(boot, /\/api\/aquarium/);
+  assert.match(boot, /createTouchController/);
+  assert.doesNotMatch(boot, /pixel-aquarium-raising\.js/);
+  assert.doesNotMatch(boot, /pixel-aquarium-drawer\.js/);
+  assert.doesNotMatch(boot, /\/api\/aquarium/);
+  const avatar = join(publicRoot, 'img/oki-avatar.webp');
+  assert.equal(existsSync(avatar), true, '火辣女特助頭像要在 public/img');
+  const buf = readFileSync(avatar);
+  assert.ok(buf.length > 1000);
+  assert.equal(buf.subarray(0, 4).toString('ascii'), 'RIFF');
 });
 
 test('辦公室、經絡、超時空與 Three.js 前端都已移除', () => {

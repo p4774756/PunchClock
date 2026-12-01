@@ -1,22 +1,14 @@
-/** 首頁：滿版復古像素風水族箱（#1202／#1214）。掛網看魚、餵食養成，點一下灑飼料。 */
+/** 首頁：滿版復古像素風水族箱（#1202／#1221）。掛網看魚，點水面灑飼料、長按吐泡泡、點魚逗牠。 */
 
 import {
-  FISH_SPECS, JELLY_SIZE, SHRIMP_SIZE, createAquarium, dropFood, fishScale, pixelScaleFor,
+  ALWAYS_DECOR, FISH_SPECS, JELLY_SIZE, POINTER_HOLD_MS, SHRIMP_SIZE,
+  createAquarium, createTouchController, dropFood, fishScale, pixelScaleFor,
   resizeAquarium, shrimpGround, stepAquarium
 } from './pixel-aquarium-sim.js';
 import {
   PALETTE, buildBackgroundPixels, buildSceneryPixels, gridToPixels, jellyBellRows, spriteGrid
 } from './pixel-aquarium-art.js';
 import { mountAquariumStatus, shouldDropFoodFromEvent } from './pixel-aquarium-status.js';
-import {
-  applyRaisingToAquarium, collectPearlLocal, emptyRaisingSnapshot, hitAlgae, hitPearl,
-  scrubAlgaeLocal, stepRaisingFx
-} from './pixel-aquarium-raising.js';
-import { mountAquariumDrawer } from './pixel-aquarium-drawer.js';
-
-export const AQUARIUM_API = '/api/aquarium';
-export const AQUARIUM_ACTION_API = '/api/aquarium/action';
-export const AQUARIUM_POLL_MS = 15000;
 
 /** 舊書籤（/?open=tasks、/?open=download）導到新位置。 */
 export function legacyRedirectTarget(search) {
@@ -44,8 +36,8 @@ function pixelsToCanvas(doc, w, h, data) {
 
 const SPRITE_KINDS = [
   'clown', 'tang', 'tetra', 'shrimp', 'puffer', 'angelfish', 'turtle',
-  'pearl', 'heart', 'plusOne', 'algae',
-  'treasure_chest', 'glowing_coral', 'shell_lamp', 'mini_shipwreck'
+  'heart', 'algae',
+  'treasure_chest', 'glowing_coral', 'shell_lamp'
 ];
 
 function buildSprites(doc) {
@@ -349,14 +341,13 @@ function drawDecor(ctx, state, sprites) {
   const S = L.sandTop;
   const W = L.width;
   const t = state.t;
-  const active = state.activeDecor || [];
+  const active = (state.activeDecor && state.activeDecor.length) ? state.activeDecor : ALWAYS_DECOR;
   const slot = {
     treasure_chest: { x: Math.round(W * 0.46), y: S - 1, kind: 'treasure_chest' },
     glowing_coral: { x: Math.round(W * 0.68), y: S - 1, kind: 'glowing_coral' },
-    shell_lamp: { x: Math.round(W * 0.33), y: S - 1, kind: 'shell_lamp' },
-    mini_shipwreck: { x: Math.round(W * 0.22), y: S + 2, kind: 'mini_shipwreck' }
+    shell_lamp: { x: Math.round(W * 0.33), y: S - 1, kind: 'shell_lamp' }
   };
-  for (const id of ['mini_shipwreck', 'treasure_chest', 'glowing_coral', 'shell_lamp']) {
+  for (const id of ALWAYS_DECOR) {
     if (active.indexOf(id) < 0) continue;
     const s = slot[id];
     const frame = (id === 'shell_lamp' || id === 'glowing_coral' || id === 'treasure_chest')
@@ -377,16 +368,6 @@ function drawDecor(ctx, state, sprites) {
   }
 }
 
-function drawPearls(ctx, state, sprites) {
-  for (const p of state.pearlsOnSand || []) {
-    const frame = Math.sin((state.t + (p.glow || 0)) * 4) > 0 ? 1 : 0;
-    const set = sprites.pearl && sprites.pearl[frame];
-    ctx.globalAlpha = 0.28;
-    rect(ctx, PALETTE.pearlGlow, Math.round(p.x) - 3, Math.round(p.y) - 3, 7, 7);
-    ctx.globalAlpha = 1;
-    if (set) ctx.drawImage(set.right, Math.round(p.x - set.right.width / 2), Math.round(p.y - set.right.height / 2));
-  }
-}
 
 function drawAlgae(ctx, state, sprites) {
   for (const a of state.algae || []) {
@@ -413,18 +394,6 @@ function drawHearts(ctx, state, sprites) {
   ctx.globalAlpha = 1;
 }
 
-function drawFloats(ctx, state, sprites) {
-  for (const f of state.floats || []) {
-    const set = sprites.plusOne && sprites.plusOne[0];
-    ctx.globalAlpha = Math.max(0, 1 - f.age / f.life);
-    if (set) ctx.drawImage(set.right, Math.round(f.x - set.right.width / 2), Math.round(f.y - set.right.height));
-    else {
-      ctx.fillStyle = PALETTE.sparkleCore;
-      ctx.fillRect(Math.round(f.x), Math.round(f.y), 5, 5);
-    }
-  }
-  ctx.globalAlpha = 1;
-}
 
 export function renderAquarium(ctx, state, art) {
   ctx.imageSmoothingEnabled = false;
@@ -440,12 +409,10 @@ export function renderAquarium(ctx, state, art) {
   drawFish(ctx, state, art.sprites);
   drawShrimp(ctx, state, art.sprites);
   drawPellets(ctx, state);
-  drawPearls(ctx, state, art.sprites);
   drawBubbles(ctx, state);
   drawTufts(ctx, state);
   drawSparkles(ctx, state);
   drawHearts(ctx, state, art.sprites);
-  drawFloats(ctx, state, art.sprites);
   drawSurface(ctx, state);
 }
 
@@ -507,73 +474,91 @@ export function mountPixelAquarium(opts) {
   }
 
   const fetchFn = (opts && opts.fetchFn) || (win && typeof win.fetch === 'function' ? win.fetch.bind(win) : undefined);
-  let raisingSnapshot = emptyRaisingSnapshot();
-  let pollTimer = 0;
-  const drawer = mountAquariumDrawer({
-    doc,
-    snapshot: raisingSnapshot,
-    onUnlock: (id) => postAction('unlock_decor', { id }),
-    onToggleDecor: (id) => postAction('toggle_decor', { id })
-  });
+  const touch = createTouchController(state);
+  let holdTimer = 0;
+  let bubbleTimer = 0;
+  let activePointer = null;
 
-  function applyRemote(body) {
-    if (!body || body.success === false) return raisingSnapshot;
-    raisingSnapshot = applyRaisingToAquarium(state, body);
-    if (drawer && typeof drawer.render === 'function') drawer.render(raisingSnapshot);
-    return raisingSnapshot;
-  }
-
-  async function refreshRaising() {
-    if (typeof fetchFn !== 'function') return raisingSnapshot;
-    try {
-      const res = await fetchFn(AQUARIUM_API, { headers: { Accept: 'application/json' } });
-      if (!res || !res.ok) return raisingSnapshot;
-      const body = await res.json();
-      return applyRemote(body);
-    } catch (err) {
-      return raisingSnapshot;
-    }
-  }
-
-  async function postAction(action, extra) {
-    if (typeof fetchFn !== 'function') return raisingSnapshot;
-    const payload = Object.assign({ action }, extra || {});
-    try {
-      const res = await fetchFn(AQUARIUM_ACTION_API, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      if (!res) return raisingSnapshot;
-      const body = await res.json();
-      if (body && body.success !== false) applyRemote(body);
-      return body;
-    } catch (err) {
-      return raisingSnapshot;
-    }
-  }
-
-  canvas.addEventListener('pointerdown', (ev) => {
-    if (!shouldDropFoodFromEvent(ev)) return;
+  function canvasXY(ev) {
     const r = canvas.getBoundingClientRect();
-    if (!r.width || !r.height) return;
-    const x = ((ev.clientX - r.left) / r.width) * state.layout.width;
-    const y = ((ev.clientY - r.top) / r.height) * state.layout.height;
-    const pearl = hitPearl(state, x, y);
-    if (pearl) {
-      collectPearlLocal(state, pearl);
-      postAction('collect_pearl', { id: pearl.id });
-      return;
+    if (!r.width || !r.height) return null;
+    return {
+      x: ((ev.clientX - r.left) / r.width) * state.layout.width,
+      y: ((ev.clientY - r.top) / r.height) * state.layout.height
+    };
+  }
+
+  function clearTouchTimers() {
+    if (holdTimer && win && typeof win.clearTimeout === 'function') win.clearTimeout(holdTimer);
+    if (bubbleTimer && win && typeof win.clearInterval === 'function') win.clearInterval(bubbleTimer);
+    holdTimer = 0;
+    bubbleTimer = 0;
+  }
+
+  function startBubbleRepeat() {
+    if (bubbleTimer || !win || typeof win.setInterval !== 'function') return;
+    bubbleTimer = win.setInterval(() => {
+      const now = win.performance && win.performance.now ? win.performance.now() : Date.now();
+      touch.tick(now);
+    }, 90);
+  }
+
+  function onPointerDown(ev) {
+    if (!shouldDropFoodFromEvent(ev)) return;
+    const pos = canvasXY(ev);
+    if (!pos) return;
+    if (typeof ev.preventDefault === 'function') ev.preventDefault();
+    activePointer = ev.pointerId;
+    if (typeof canvas.setPointerCapture === 'function') {
+      try { canvas.setPointerCapture(ev.pointerId); } catch (err) { /* ignore */ }
     }
-    const algae = hitAlgae(state, x, y);
-    if (algae) {
-      scrubAlgaeLocal(state, algae);
-      postAction('scrub_algae', { id: algae.id });
-      return;
+    const now = (ev.timeStamp != null ? ev.timeStamp : (win.performance && win.performance.now ? win.performance.now() : Date.now()));
+    touch.begin(pos.x, pos.y, now);
+    clearTouchTimers();
+    if (win && typeof win.setTimeout === 'function') {
+      holdTimer = win.setTimeout(() => {
+        const t = win.performance && win.performance.now ? win.performance.now() : Date.now();
+        touch.tick(t);
+        startBubbleRepeat();
+      }, POINTER_HOLD_MS);
     }
-    dropFood(state, x, y);
-    postAction('feed', { x: x / state.layout.width, y: y / state.layout.height });
-  });
+  }
+
+  function onPointerMove(ev) {
+    if (activePointer == null || ev.pointerId !== activePointer) return;
+    const pos = canvasXY(ev);
+    if (!pos) return;
+    const now = (ev.timeStamp != null ? ev.timeStamp : (win.performance && win.performance.now ? win.performance.now() : Date.now()));
+    const before = touch.session.mode;
+    touch.move(pos.x, pos.y, now);
+    if (touch.session.mode === 'bubbles' && before !== 'bubbles') {
+      clearTouchTimers();
+      startBubbleRepeat();
+    }
+  }
+
+  function onPointerUp(ev) {
+    if (activePointer == null || (ev.pointerId != null && ev.pointerId !== activePointer)) return;
+    const pos = canvasXY(ev) || { x: touch.session.x, y: touch.session.y };
+    const now = (ev.timeStamp != null ? ev.timeStamp : (win.performance && win.performance.now ? win.performance.now() : Date.now()));
+    clearTouchTimers();
+    activePointer = null;
+    touch.end(pos.x, pos.y, now);
+  }
+
+  function onPointerCancel(ev) {
+    if (activePointer == null || (ev.pointerId != null && ev.pointerId !== activePointer)) return;
+    clearTouchTimers();
+    activePointer = null;
+    touch.cancel();
+  }
+
+  canvas.addEventListener('pointerdown', onPointerDown);
+  canvas.addEventListener('pointermove', onPointerMove);
+  canvas.addEventListener('pointerup', onPointerUp);
+  canvas.addEventListener('pointercancel', onPointerCancel);
+  canvas.addEventListener('lostpointercapture', onPointerCancel);
+  canvas.style.touchAction = 'none';
 
   let last = 0;
   function frame(now) {
@@ -584,7 +569,6 @@ export function mountPixelAquarium(opts) {
     while (left > 0) {
       const step = Math.min(1 / 30, left);
       stepAquarium(state, step);
-      stepRaisingFx(state, step);
       left -= step;
     }
     renderAquarium(ctx, state, art);
@@ -599,23 +583,19 @@ export function mountPixelAquarium(opts) {
     fetchFn,
     intervalMs: opts && opts.statusIntervalMs
   });
-  const pollMs = (opts && opts.raisingIntervalMs) || AQUARIUM_POLL_MS;
-  refreshRaising();
-  if (win && typeof win.setInterval === 'function' && pollMs > 0) {
-    pollTimer = win.setInterval(refreshRaising, pollMs);
-  }
 
   return {
     getState: () => state,
     drop: (x, y) => dropFood(state, x, y),
     getStatus: () => status && status.getView ? status.getView() : null,
-    getRaising: () => raisingSnapshot,
-    refreshRaising,
-    postAction,
-    getDrawer: () => drawer,
+    getTouch: () => touch,
     destroy() {
-      if (pollTimer && win && typeof win.clearInterval === 'function') win.clearInterval(pollTimer);
-      if (drawer && typeof drawer.close === 'function') drawer.close();
+      clearTouchTimers();
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerup', onPointerUp);
+      canvas.removeEventListener('pointercancel', onPointerCancel);
+      canvas.removeEventListener('lostpointercapture', onPointerCancel);
       if (!status) return;
       if (typeof status.stop === 'function') status.stop();
       else if (typeof status.destroy === 'function') status.destroy();

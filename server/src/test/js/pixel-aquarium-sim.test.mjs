@@ -15,15 +15,20 @@ function inFishBounds(state, f) {
   return f.cx >= b.minX - 1e-6 && f.cx <= b.maxX + 1e-6 && f.cy >= b.minY - 1e-6 && f.cy <= b.maxY + 1e-6;
 }
 
-test('開缸就有小丑魚、黃三角、燈魚群、水母與小蝦', () => {
+test('開缸就有小丑魚、黃三角、燈魚群、水母、小蝦，以及常駐的河豚、神仙魚與小海龜', () => {
   const s = sim.createAquarium({ width: 256, height: 160, seed: 1 });
   const kinds = s.fish.map((f) => f.kind);
   assert.equal(kinds.filter((k) => k === 'clown').length, 2);
   assert.equal(kinds.filter((k) => k === 'tang').length, 1);
   assert.ok(kinds.filter((k) => k === 'tetra').length >= 5);
+  assert.equal(kinds.filter((k) => k === 'puffer').length, 1);
+  assert.equal(kinds.filter((k) => k === 'angelfish').length, 1);
+  assert.equal(kinds.filter((k) => k === 'turtle').length, 1);
   assert.ok(s.jelly);
   assert.ok(s.shrimp.length >= 2 && s.shrimp.length <= 3);
   assert.ok(s.bubbles.length > 0, '開場就要有氣泡');
+  assert.deepEqual(s.activeDecor, [...sim.ALWAYS_DECOR]);
+  assert.equal(s.activeDecor.includes('mini_shipwreck'), false);
   for (const f of s.fish) assert.ok(inFishBounds(s, f), f.kind + ' 出界');
 });
 
