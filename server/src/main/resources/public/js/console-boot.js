@@ -1,3 +1,4 @@
+import { wireLogoutLinks } from './admin-session.js';
 import { createGraffitiController } from './graffiti-panel.js';
 import { createRoadmapController } from './roadmap-panel.js';
 import { applyRoadmapOpenParam, shouldOpenRoadmapFromSearch } from './dev-machines-format.js';
@@ -7,6 +8,8 @@ import {
   roadmapOpenFromPopstateHref,
   stripRoadmapOpenSearch
 } from './console-nav-history.js';
+
+wireLogoutLinks();
 
 createGraffitiController({});
 const roadmap = createRoadmapController({

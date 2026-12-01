@@ -6,6 +6,7 @@ body.console-page {
 }
 
 .console-head {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -14,6 +15,21 @@ body.console-page {
   background: #163a70;
   color: #f8fbff;
   border-bottom: 4px solid #3a7ac4;
+}
+
+.console-head-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.console-close-x {
+  position: relative;
+  top: auto;
+  right: auto;
+  z-index: 2;
 }
 
 .console-brand strong {
@@ -57,19 +73,33 @@ body.console-page {
   border-color: #163a70;
 }
 
-.console-link {
-  display: inline-flex;
+
+.console-auth {
+  display: flex;
   align-items: center;
+  gap: 8px;
 }
 
 .console-auth a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 2px solid #a8d0f2;
+  border-radius: 4px;
+  background: #204e96;
   color: #f8fbff;
   font-weight: 700;
+  font-size: 14px;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
 }
 
-/* 登出只留在首頁右上身分膠囊，主控台頂欄不顯示 */
 .console-auth a[href="/logout"] {
-  display: none !important;
+  display: inline-flex;
 }
 
 .is-guest [data-auth-only] {
@@ -104,8 +134,18 @@ body.console-page {
   .console-head {
     flex-direction: column;
     align-items: stretch;
+    padding: 10px 14px;
+  }
+  .console-brand {
+    padding-right: 130px;
   }
   .console-nav {
-    justify-content: center;
+    justify-content: flex-start;
+  }
+  .console-head-end {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    margin-left: 0;
   }
 }

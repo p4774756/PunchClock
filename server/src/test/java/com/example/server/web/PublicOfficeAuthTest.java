@@ -212,7 +212,20 @@ public class PublicOfficeAuthTest {
             assertTrue(body.contains("dashboard.js"));
             assertTrue(body.contains("clientContainer"));
             assertTrue(body.contains("panel-devices"));
-            assertTrue(body.contains("href=\"/\">水族箱</a>"));
+            assertTrue(body.contains("<strong>裝置管理</strong>"));
+            assertTrue(body.contains("data-tab=\"devices\">裝置</button>"));
+            assertTrue(body.contains("<h2 id=\"consoleSheetTitle\">裝置</h2>"));
+            assertTrue(body.contains("data-label=\"裝置\""));
+            assertFalse(body.contains("data-tab=\"devices\">任務</button>"));
+            assertFalse(body.contains("<h2 id=\"consoleSheetTitle\">任務</h2>"));
+            assertTrue(body.contains("<title>裝置管理 ·"));
+            assertTrue(body.contains("aria-label=\"關閉並回到水族箱\""));
+            assertTrue(body.contains("title=\"回到水族箱\""));
+            assertTrue(body.contains("class=\"roadmap-close-x console-close-x\""));
+            assertTrue(body.contains("href=\"/logout\" data-auth-only>登出</a>"));
+            assertTrue(body.contains("class=\"console-head-end\""));
+            assertFalse(body.contains("href=\"/\">水族箱</a>"));
+            assertFalse(body.contains("私人女秘書"));
             assertFalse(body.contains("{{"));
         }
     }
