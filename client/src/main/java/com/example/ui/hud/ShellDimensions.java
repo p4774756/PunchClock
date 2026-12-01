@@ -12,8 +12,9 @@ public final class ShellDimensions {
     public static final int MIN_WIDTH = 340;
     public static final int MIN_HEIGHT = 440;
 
-    public static final int MINI_WIDTH = 300;
-    public static final int MINI_HEIGHT = 56;
+    /** B 版方塊指針桌面時鐘（#1207）。 */
+    public static final int MINI_WIDTH = 268;
+    public static final int MINI_HEIGHT = 300;
 
     public static final int TAB_BAR_HEIGHT = 60;
 

@@ -48,6 +48,8 @@ public class ConfigPersistenceServiceTest {
         assertTrue(config.skipDates.isEmpty());
         assertTrue(config.checkInUiVisible);
         assertFalse(config.dockIconSwimsuit);
+        assertFalse(config.miniMode);
+        assertFalse(config.miniAlwaysOnTop);
     }
 
     @Test
@@ -68,6 +70,7 @@ public class ConfigPersistenceServiceTest {
         config.workOut.hour = 17;
         config.workOut.minute = 45;
         config.miniMode = true;
+        config.miniAlwaysOnTop = true;
         config.windowWidth = 380;
         config.windowHeight = 520;
         config.windowX = 40;
@@ -91,6 +94,7 @@ public class ConfigPersistenceServiceTest {
         assertEquals(17, loaded.workOut.hour);
         assertEquals(45, loaded.workOut.minute);
         assertTrue(loaded.miniMode);
+        assertTrue(loaded.miniAlwaysOnTop);
         assertEquals(380, loaded.windowWidth);
         assertEquals(520, loaded.windowHeight);
         assertEquals(40, loaded.windowX);

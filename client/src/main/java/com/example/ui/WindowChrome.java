@@ -319,7 +319,9 @@ public final class WindowChrome {
     }
 
     /**
-     * 迷你橫條拿掉標題列與外框留白，300×56 才是內容區，不會被標題列裁成一條縫。
+     * 迷你指針桌鐘拿掉系統標題列、底部狀態列與外框留白，
+     * {@link com.example.ui.hud.ShellDimensions#MINI_WIDTH}×{@link com.example.ui.hud.ShellDimensions#MINI_HEIGHT}
+     * 才是內容區（時鐘元件自繪標題、錶面與狀態列），不會被外框裁掉。
      * 同時把最小尺寸改成迷你或小方塊，並寫進 relayout 記得的最小值。
      */
     public static void setMiniBar(JFrame frame, boolean mini) {
@@ -339,6 +341,7 @@ public final class WindowChrome {
                 glyph.repaint();
             }
         }
+        setStatusStripVisible(frame, !mini);
         if (body != null) {
             body.setBorder(mini ? new EmptyBorder(0, 0, 0, 0) : new EmptyBorder(0, 6, 6, 6));
         }
