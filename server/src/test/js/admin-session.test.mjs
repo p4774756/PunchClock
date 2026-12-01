@@ -53,6 +53,7 @@ const {
   fetchCsrfFromSession,
   clearClientAuth,
   postLogout,
+  logoutRedirectTarget,
   wireLogoutLinks
 } = await loadPublicModule('admin-session.js');
 
@@ -172,6 +173,32 @@ test('fetchCsrfFromSession 未登入不寫 token', { concurrency: false }, async
   const token = await fetchCsrfFromSession(win);
   assert.equal(token, '');
   assert.equal(win.PUNCHCLOCK_CSRF, '');
+});
+
+test('內嵌浮層登出停在 /console.html?embed=1，不會把 iframe 導回首頁', { concurrency: false }, async () => {
+  const parent = {};
+  const win = mockWin({
+    parent,
+    location: {
+      href: '/console.html?embed=1',
+      search: '?embed=1',
+      replace(url) {
+        this.href = url;
+        this.replaced = url;
+      }
+    }
+  });
+  persistCsrf(win, 'token-abc');
+  assert.equal(logoutRedirectTarget(win), '/console.html?embed=1');
+  win.fetchImpl = (url) => {
+    if (url === '/logout') {
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({ success: true }) });
+    }
+    throw new Error('unexpected ' + url);
+  };
+  await postLogout(win);
+  assert.equal(win.location.replaced, '/console.html?embed=1');
+  assert.equal(win.PUNCHCLOCK_AUTHENTICATED, false);
 });
 
 test('clearClientAuth 清旗標與儲存', () => {

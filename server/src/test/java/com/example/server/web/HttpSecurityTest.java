@@ -66,12 +66,26 @@ public class HttpSecurityTest {
         HttpResponse<String> login = send("GET", "/login", null, null, null);
         assertEquals(200, login.statusCode());
         assertEquals("nosniff", header(login, "X-Content-Type-Options"));
-        assertEquals("DENY", header(login, "X-Frame-Options"));
+        assertEquals("SAMEORIGIN", header(login, "X-Frame-Options"));
         assertEquals("strict-origin-when-cross-origin", header(login, "Referrer-Policy"));
-        assertTrue(header(login, "Content-Security-Policy").contains("frame-ancestors 'none'"));
+        assertTrue(header(login, "Content-Security-Policy").contains("frame-ancestors 'self'"));
+        assertFalse(header(login, "Content-Security-Policy").contains("frame-ancestors 'none'"));
         assertTrue(header(login, "Content-Security-Policy").contains("fonts.googleapis.com"));
-        assertTrue(header(login, "Content-Security-Policy").contains("frame-src https://www.youtube-nocookie.com"));
+        assertTrue(header(login, "Content-Security-Policy").contains("frame-src 'self' https://www.youtube-nocookie.com"));
         assertTrue(header(login, "Content-Security-Policy").contains("https://i.ytimg.com"));
+    }
+
+    @Test
+    public void sameOriginFramingAllowedOnHomeConsoleLoginAndDownload() throws Exception {
+        for (String path : new String[] {"/", "/console.html", "/login", "/download"}) {
+            HttpResponse<String> response = send("GET", path, null, null, null);
+            assertEquals(path, 200, response.statusCode());
+            assertEquals(path, "SAMEORIGIN", header(response, "X-Frame-Options"));
+            String csp = header(response, "Content-Security-Policy");
+            assertTrue(path, csp.contains("frame-ancestors 'self'"));
+            assertTrue(path, csp.contains("frame-src 'self' https://www.youtube-nocookie.com"));
+            assertFalse(path, csp.contains("frame-ancestors 'none'"));
+        }
     }
 
     @Test

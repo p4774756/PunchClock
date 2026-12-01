@@ -16,6 +16,12 @@ public class LoginNextPathTest {
         assertEquals("/console?open=roadmap", LoginNextPath.sanitize("/console?open=roadmap"));
         assertEquals("/?open=roadmap", LoginNextPath.sanitize("/?open=roadmap"));
         assertEquals("/?open=tasks", LoginNextPath.sanitize("/?open=tasks"));
+        assertEquals("/console.html", LoginNextPath.sanitize("/console.html"));
+        assertEquals("/console.html?embed=1", LoginNextPath.sanitize("/console.html?embed=1"));
+        assertEquals("/console.html?embed=1#devices", LoginNextPath.sanitize("/console.html?embed=1#devices"));
+        assertEquals("/console?embed=1#devices", LoginNextPath.sanitize("/console?embed=1#devices"));
+        assertEquals("/console.html?embed=1&open=roadmap", LoginNextPath.sanitize("/console.html?embed=1&open=roadmap"));
+        assertEquals("/console.html?open=roadmap&embed=1", LoginNextPath.sanitize("/console.html?open=roadmap&embed=1"));
     }
 
     @Test
@@ -38,6 +44,8 @@ public class LoginNextPathTest {
         assertNull(LoginNextPath.sanitize("/開發"));
         assertNull(LoginNextPath.sanitize("javascript:alert(1)"));
         assertNull(LoginNextPath.sanitize("/console?next=/evil"));
+        assertNull(LoginNextPath.sanitize("/console.html?next=/evil"));
+        assertNull(LoginNextPath.sanitize("/console.html?embed=2"));
         assertNull(LoginNextPath.sanitize("/console#evil"));
         assertNull(LoginNextPath.sanitize("/dev-status"));
         assertNull(LoginNextPath.sanitize("/dev-status?open=roadmap"));
