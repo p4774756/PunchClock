@@ -201,4 +201,43 @@ public class AnimeShellNavTest {
         assertEquals(1, tabs.getSelectedIndex());
     }
 
+
+    @Test
+    public void hideTabStripPaintsContinuousTopContentBorder() {
+        BufferedImage first = paintHiddenTabs(0);
+        BufferedImage second = paintHiddenTabs(1);
+        int width = first.getWidth();
+        // 頂端幾列在切換選中分頁後應相同：沒有隨選中分頁移動的缺口。
+        int mismatches = 0;
+        for (int y = 0; y < 6; y++) {
+            for (int x = 0; x < width; x++) {
+                if (first.getRGB(x, y) != second.getRGB(x, y)) {
+                    mismatches++;
+                }
+            }
+        }
+        assertTrue("hidden tab strip should not leave a moving top-border notch, mismatches=" + mismatches,
+                mismatches == 0);
+    }
+
+    private static BufferedImage paintHiddenTabs(int selected) {
+        JTabbedPane tabs = new JTabbedPane();
+        tabs.addTab("好友與傳檔", new JPanel());
+        tabs.addTab("系統日誌", new JPanel());
+        tabs.addTab("排程", new JPanel());
+        tabs.setSize(360, 240);
+        AnimeShell.hideTabStrip(tabs);
+        tabs.setSelectedIndex(selected);
+        tabs.doLayout();
+        BufferedImage image = new BufferedImage(360, 240, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = image.createGraphics();
+        try {
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, 360, 240);
+            tabs.paint(g);
+        } finally {
+            g.dispose();
+        }
+        return image;
+    }
 }

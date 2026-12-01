@@ -39,7 +39,7 @@ public class HomeBubbleShapeReviewTest {
             HomeBoard board = new HomeBoard();
             board.layout(stage);
             board.setReducedMotion(true);
-            board.setIllustrationContext(HomeIllustration.ROOM_B, 800, 1067, new Rectangle());
+            board.setIllustrationContext(HomeIllustration.DEFAULT, 800, 1067, new Rectangle());
             board.setBubble(new HomeBubbleFormat.BubbleLine(SAMPLE, false));
             board.paint(g, 0);
             box = board.bubbleBoxForTests();

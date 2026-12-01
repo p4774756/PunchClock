@@ -119,7 +119,7 @@ public class ConfigPersistenceService {
         public String characterTheme = CharacterTheme.SWEATER.id();
 
         /** 首頁全幅插畫：{@code b} 夜晚房間、{@code c} 頂樓泳池。 */
-        public String homeIllustration = HomeIllustration.ROOM_B.id();
+        public String homeIllustration = HomeIllustration.DEFAULT.id();
 
         /** 是否顯示打卡相關介面（排程分頁、首頁摘要等）；隱藏時背景排程仍會執行。 */
         public boolean checkInUiVisible = true;

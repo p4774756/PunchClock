@@ -267,36 +267,43 @@ public class ConfigPersistenceServiceTest {
     }
 
     @Test
-    public void loadConfig_missingHomeIllustrationDefaultsToB() {
+    public void loadConfig_missingHomeIllustrationDefaultsToD() {
         ConfigPersistenceService.CloudConfig config = configService.loadConfig(null);
-        assertEquals("b", config.homeIllustration);
+        assertEquals("d", config.homeIllustration);
     }
 
     @Test
     public void saveAndLoad_persistsHomeIllustration() {
         ConfigPersistenceService.CloudConfig config = new ConfigPersistenceService.CloudConfig();
-        config.homeIllustration = "c";
+        config.homeIllustration = "f";
         configService.saveConfig(config, null);
 
         ConfigPersistenceService.CloudConfig loaded = configService.loadConfig(null);
-        assertEquals("c", loaded.homeIllustration);
+        assertEquals("f", loaded.homeIllustration);
     }
 
     @Test
-    public void loadConfig_unknownHomeIllustrationFallsBackToB() throws Exception {
+    public void loadConfig_unknownHomeIllustrationFallsBackToD() throws Exception {
         Files.writeString(configFile, "{\"homeIllustration\":\"day\"}");
         ConfigPersistenceService.CloudConfig loaded = configService.loadConfig(null);
-        assertEquals("b", loaded.homeIllustration);
+        assertEquals("d", loaded.homeIllustration);
     }
 
     @Test
     public void saveConfig_writesHomeIllustration() throws Exception {
         ConfigPersistenceService.CloudConfig config = new ConfigPersistenceService.CloudConfig();
-        config.homeIllustration = "c";
+        config.homeIllustration = "f";
         configService.saveConfig(config, null);
         String json = Files.readString(configFile);
         assertTrue(json.contains("\"homeIllustration\""));
-        assertTrue(json.contains("\"c\""));
+        assertTrue(json.contains("\"f\""));
+    }
+
+    @Test
+    public void loadConfig_removedHomeIllustrationFallsBackToD() throws Exception {
+        Files.writeString(configFile, "{\"homeIllustration\":\"b\"}");
+        ConfigPersistenceService.CloudConfig loaded = configService.loadConfig(null);
+        assertEquals("d", loaded.homeIllustration);
     }
 
     @Test

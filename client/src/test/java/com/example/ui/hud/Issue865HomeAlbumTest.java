@@ -105,12 +105,12 @@ public class Issue865HomeAlbumTest {
     @Test
     public void albumCoverDrawRectMatchesBuiltinIllustration() throws Exception {
         try (InputStream in = Issue865HomeAlbumTest.class.getResourceAsStream(
-                HomeIllustration.ROOM_B.resourcePath())) {
+                HomeIllustration.DEFAULT.resourcePath())) {
             assertNotNull(in);
             var roomB = ImageIO.read(in);
             int imgW = roomB.getWidth();
             int imgH = roomB.getHeight();
-            int crop = HomeBubbleAnchor.sourceTopCropPx(HomeIllustration.ROOM_B, imgH);
+            int crop = HomeBubbleAnchor.sourceTopCropPx(HomeIllustration.DEFAULT, imgH);
             int sliceH = imgH - crop;
             Path dir = Files.createTempDirectory("pc865-cover-rect");
             try {

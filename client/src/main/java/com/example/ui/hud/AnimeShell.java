@@ -27,6 +27,7 @@ import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Insets;
 import java.awt.GraphicsConfiguration;
 import java.awt.GraphicsDevice;
 import java.awt.GraphicsEnvironment;
@@ -82,7 +83,7 @@ public final class AnimeShell extends JPanel {
     private final Object homeIllustrationLock = new Object();
     private volatile boolean homeIllustrationPrefetchStarted;
     private final Timer timer;
-    private HomeIllustration homeIllustration = HomeIllustration.ROOM_B;
+    private HomeIllustration homeIllustration = HomeIllustration.DEFAULT;
     private final boolean reducedMotion = reducedMotion();
     private final Map<String, TaskStatus> seenTasks = new HashMap<>();
     private HomeActions homeActions;
@@ -523,6 +524,22 @@ public final class AnimeShell extends JPanel {
             public int tabForCoordinate(JTabbedPane pane, int x, int y) {
                 return pane.getSelectedIndex();
             }
+
+            @Override
+            protected Insets getContentBorderInsets(int tabPlacement) {
+                Insets insets = super.getContentBorderInsets(tabPlacement);
+                if (insets == null) {
+                    return new Insets(1, 1, 1, 1);
+                }
+                int top = Math.max(insets.top, 1);
+                return new Insets(top, insets.left, insets.bottom, insets.right);
+            }
+
+            @Override
+            protected void paintContentBorder(Graphics g, int tabPlacement, int selectedIndex) {
+                // selectedIndex = -1：畫完整頂邊，不要留下選中分頁造成的缺口。
+                super.paintContentBorder(g, tabPlacement, -1);
+            }
         });
         tabs.setFocusable(false);
         tabs.setRequestFocusEnabled(false);
@@ -724,7 +741,7 @@ public final class AnimeShell extends JPanel {
     }
 
     public void setHomeIllustration(HomeIllustration illustration) {
-        HomeIllustration next = illustration == null ? HomeIllustration.ROOM_B : illustration;
+        HomeIllustration next = illustration == null ? HomeIllustration.DEFAULT : illustration;
         if (next == homeIllustration) {
             return;
         }
@@ -826,7 +843,7 @@ public final class AnimeShell extends JPanel {
     private void paintHome(Graphics2D g, java.awt.Rectangle area) {
         if (homeAlbum.active()) {
             board.setIllustrationContext(
-                    HomeIllustration.ROOM_B,
+                    HomeIllustration.DEFAULT,
                     homeAlbum.currentWidth(),
                     homeAlbum.currentHeight(),
                     swapIllustrationButton.getBounds(),

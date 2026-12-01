@@ -220,7 +220,7 @@ public class CandyWidgetsTest {
             PanelFactory.SlotPanelRefs refs = new PanelFactory.SlotPanelRefs();
             JPanel root = PanelFactory.createSlotPanel(refs, fonts.main, fonts.bold, fonts.field);
             assertTrue(refs.executeNowButton.getUI().getClass().getName().contains("CandyButton"));
-            assertEquals(240, refs.buttonIdCombo.getPreferredSize().width);
+            assertEquals(refs.browserCombo.getPreferredSize().width, refs.buttonIdCombo.getPreferredSize().width);
             assertTrue(refs.browserCombo.getPreferredSize().width >= 148);
             assertTrue(refs.workIn.hourCombo.getPreferredSize().height <= 42);
             assertTrue(refs.workIn.hourCombo.getPreferredSize().width >= 56);

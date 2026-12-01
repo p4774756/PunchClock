@@ -83,4 +83,15 @@ public class PeerAvatarTest {
         Path config = Path.of("/tmp/demo/.punchclock/config.json");
         assertEquals(Path.of("/tmp/demo/.punchclock/" + PeerAvatar.FILE_NAME), PeerAvatar.fileBeside(config));
     }
+
+    @Test
+    public void defaultSource_loadsBuiltInPortrait() {
+        assertNotNull(PeerAvatar.defaultSource());
+        assertTrue(PeerAvatar.defaultSource().getWidth() >= 160);
+        assertTrue(PeerAvatar.defaultSource().getHeight() >= 160);
+        String encoded = PeerAvatar.defaultEncoded();
+        assertTrue(PeerAvatar.isValidEncoded(encoded));
+        assertNotNull(PeerAvatar.decode(encoded));
+        assertNotNull(PeerAvatar.previewIcon("", null, PeerAvatar.PREVIEW_SIZE));
+    }
 }
