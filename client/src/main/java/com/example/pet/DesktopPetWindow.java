@@ -1414,7 +1414,12 @@ public final class DesktopPetWindow extends JFrame {
         persistCareNow();
         if (!result.ok) {
             if (result.bubble != null) {
-                animation.celebrate(result.bubble);
+                if (result.alreadyFull) {
+                    // 沒有搖頭精靈，用短暫困擾當吃不下的反應，避免走進食或慶祝揮手。
+                    animation.flashWorry(result.bubble);
+                } else {
+                    animation.celebrate(result.bubble);
+                }
             }
             repaint();
             return;

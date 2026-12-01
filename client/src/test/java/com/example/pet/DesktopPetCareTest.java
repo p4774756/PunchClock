@@ -107,20 +107,31 @@ public class DesktopPetCareTest {
         DesktopPetCare care = new DesktopPetCare(now::get);
         DesktopPetCare.Result feed = care.perform(DesktopPetCare.Action.FEED, now.get());
         assertTrue(feed.ok);
-        assertEquals("好好吃～", feed.bubble);
+        assertFalse(feed.alreadyFull);
+        assertEquals(DesktopPetCare.FEED_BUBBLE, feed.bubble);
         assertEquals(DesktopPetCare.DEFAULT + 25, feed.state.hunger);
         assertEquals(DesktopPetCare.DEFAULT + 5, feed.state.mood);
         assertEquals(0L, feed.remainingCooldownMs);
         assertEquals(0L, care.cooldownRemaining(DesktopPetCare.Action.FEED, now.get()));
 
         // 同一時間戳與立刻再點都要成功，不能出現「還要等一下」。
+        // 先把飽足拉回未滿，避免連餵到 100 後被已飽婉拒干擾冷卻測試。
+        care.restore(new DesktopPetCare.Snapshot(
+                40, feed.state.mood, feed.state.energy,
+                now.get(), feed.state.lastFeedAt, feed.state.lastPatAt,
+                feed.state.lastPlayAt, feed.state.lastTaskAt, feed.state.lastCursorAt,
+                true, false));
         DesktopPetCare.Result sameInstant = care.perform(DesktopPetCare.Action.FEED, now.get());
         assertTrue(sameInstant.ok);
-        assertEquals("好好吃～", sameInstant.bubble);
+        assertFalse(sameInstant.alreadyFull);
+        assertEquals(DesktopPetCare.FEED_BUBBLE, sameInstant.bubble);
+        assertEquals(65, sameInstant.state.hunger);
         assertEquals(0L, sameInstant.remainingCooldownMs);
         DesktopPetCare.Result again = care.perform(DesktopPetCare.Action.FEED, now.get() + 1_000L);
         assertTrue(again.ok);
-        assertEquals("好好吃～", again.bubble);
+        assertFalse(again.alreadyFull);
+        assertEquals(DesktopPetCare.FEED_BUBBLE, again.bubble);
+        assertEquals(90, again.state.hunger);
         assertEquals(0L, again.remainingCooldownMs);
         assertEquals(0L, care.cooldownRemaining(DesktopPetCare.Action.FEED, now.get() + 1_000L));
 
@@ -144,6 +155,70 @@ public class DesktopPetCareTest {
         assertTrue(care.perform(DesktopPetCare.Action.PLAY, now.get()).ok);
         assertTrue(care.perform(DesktopPetCare.Action.PLAY, now.get() + 1_000L).ok);
         assertEquals(0L, care.cooldownRemaining(DesktopPetCare.Action.PLAY, now.get() + 1_000L));
+    }
+
+    @Test
+    public void feedBelowMaxStillFeedsNormally() {
+        AtomicLong now = new AtomicLong(2_000L);
+        DesktopPetCare care = new DesktopPetCare(now::get);
+        care.restore(new DesktopPetCare.Snapshot(
+                40, 60, 70, now.get(), 0L, 0L, 0L, 0L, 0L, true, false));
+        DesktopPetCare.Result mid = care.perform(DesktopPetCare.Action.FEED, now.get());
+        assertTrue(mid.ok);
+        assertFalse(mid.alreadyFull);
+        assertEquals(DesktopPetCare.FEED_BUBBLE, mid.bubble);
+        assertEquals(65, mid.state.hunger);
+        assertEquals(65, mid.state.mood);
+        assertEquals(70, mid.state.energy);
+        assertEquals(now.get(), mid.state.lastFeedAt);
+
+        now.set(3_000L);
+        care.restore(new DesktopPetCare.Snapshot(
+                99, 70, 70, now.get(), 0L, 0L, 0L, 0L, 0L, true, false));
+        DesktopPetCare.Result almost = care.perform(DesktopPetCare.Action.FEED, now.get());
+        assertTrue(almost.ok);
+        assertFalse(almost.alreadyFull);
+        assertEquals(DesktopPetCare.FEED_BUBBLE, almost.bubble);
+        assertEquals(DesktopPetCare.MAX, almost.state.hunger);
+        assertEquals(75, almost.state.mood);
+        assertEquals(now.get(), almost.state.lastFeedAt);
+    }
+
+    @Test
+    public void feedAtMaxRefusesWithoutEating() {
+        AtomicLong now = new AtomicLong(5_000L);
+        DesktopPetCare care = new DesktopPetCare(now::get);
+        care.restore(new DesktopPetCare.Snapshot(
+                DesktopPetCare.MAX, 80, 70, now.get(), 1_000L, 0L, 0L, 0L, 0L, true, false));
+        int mood = care.snapshot().mood;
+        int energy = care.snapshot().energy;
+        long lastFeedAt = care.snapshot().lastFeedAt;
+
+        DesktopPetCare.Result refused = care.perform(DesktopPetCare.Action.FEED, now.get());
+        assertFalse(refused.ok);
+        assertTrue(refused.alreadyFull);
+        assertTrue(DesktopPetCare.isFeedFullBubble(refused.bubble));
+        assertEquals(DesktopPetCare.FEED_FULL_BUBBLES[0], refused.bubble);
+        assertEquals(DesktopPetCare.MAX, refused.state.hunger);
+        assertEquals(mood, refused.state.mood);
+        assertEquals(energy, refused.state.energy);
+        assertEquals(lastFeedAt, refused.state.lastFeedAt);
+        assertEquals(0L, refused.remainingCooldownMs);
+
+        // 選單仍可再點：第二次同樣婉拒、輪換下一句，仍不改數值。
+        DesktopPetCare.Result again = care.perform(DesktopPetCare.Action.FEED, now.get() + 1L);
+        assertFalse(again.ok);
+        assertTrue(again.alreadyFull);
+        assertEquals(DesktopPetCare.FEED_FULL_BUBBLES[1], again.bubble);
+        assertEquals(DesktopPetCare.MAX, again.state.hunger);
+        assertEquals(mood, again.state.mood);
+        assertEquals(lastFeedAt, again.state.lastFeedAt);
+
+        DesktopPetCare.Result third = care.perform(DesktopPetCare.Action.FEED, now.get() + 2L);
+        assertFalse(third.ok);
+        assertTrue(third.alreadyFull);
+        assertEquals(DesktopPetCare.FEED_FULL_BUBBLES[0], third.bubble);
+        assertEquals(lastFeedAt, third.state.lastFeedAt);
     }
 
     @Test
