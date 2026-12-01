@@ -10,6 +10,7 @@ import {
 } from './pixel-aquarium-art.js';
 import { mountAquariumStatus, shouldDropFoodFromEvent } from './pixel-aquarium-status.js';
 import { mountAquariumOverlay, isAquariumOverlayOpen } from './pixel-aquarium-overlay.js';
+import { mountAquariumAudio } from './pixel-aquarium-audio.js';
 
 /** 舊書籤（/?open=tasks、/?open=download）導到新位置。 */
 export function legacyRedirectTarget(search) {
@@ -475,9 +476,15 @@ export function mountPixelAquarium(opts) {
   }
 
   const fetchFn = (opts && opts.fetchFn) || (win && typeof win.fetch === 'function' ? win.fetch.bind(win) : undefined);
-  const overlay = mountAquariumOverlay({
+  const audio = mountAquariumAudio({
     doc,
     win
+  });
+  const overlay = mountAquariumOverlay({
+    doc,
+    win,
+    onOpen() { if (audio && typeof audio.setOverlayOpen === 'function') audio.setOverlayOpen(true); },
+    onClose() { if (audio && typeof audio.setOverlayOpen === 'function') audio.setOverlayOpen(false); }
   });
   const touch = createTouchController(state);
   let holdTimer = 0;
@@ -505,6 +512,7 @@ export function mountPixelAquarium(opts) {
     bubbleTimer = win.setInterval(() => {
       const now = win.performance && win.performance.now ? win.performance.now() : Date.now();
       touch.tick(now);
+      if (audio && typeof audio.playBubbles === 'function') audio.playBubbles();
     }, 90);
   }
 
@@ -525,6 +533,7 @@ export function mountPixelAquarium(opts) {
       holdTimer = win.setTimeout(() => {
         const t = win.performance && win.performance.now ? win.performance.now() : Date.now();
         touch.tick(t);
+        if (audio && typeof audio.playBubbles === 'function') audio.playBubbles();
         startBubbleRepeat();
       }, POINTER_HOLD_MS);
     }
@@ -539,6 +548,7 @@ export function mountPixelAquarium(opts) {
     touch.move(pos.x, pos.y, now);
     if (touch.session.mode === 'bubbles' && before !== 'bubbles') {
       clearTouchTimers();
+      if (audio && typeof audio.playBubbles === 'function') audio.playBubbles();
       startBubbleRepeat();
     }
   }
@@ -549,7 +559,11 @@ export function mountPixelAquarium(opts) {
     const now = (ev.timeStamp != null ? ev.timeStamp : (win.performance && win.performance.now ? win.performance.now() : Date.now()));
     clearTouchTimers();
     activePointer = null;
-    touch.end(pos.x, pos.y, now);
+    const result = touch.end(pos.x, pos.y, now);
+    if (audio && result && result.action === 'feed' && typeof audio.playFeed === 'function') audio.playFeed();
+    else if (audio && result && result.action === 'poke' && typeof audio.playPoke === 'function') audio.playPoke();
+    else if (audio && result && result.action === 'scrub' && typeof audio.playScrub === 'function') audio.playScrub();
+    else if (audio && result && result.action === 'bubbles' && typeof audio.playBubbles === 'function') audio.playBubbles();
   }
 
   function onPointerCancel(ev) {
@@ -596,8 +610,10 @@ export function mountPixelAquarium(opts) {
     getStatus: () => status && status.getView ? status.getView() : null,
     getTouch: () => touch,
     getOverlay: () => overlay,
+    getAudio: () => audio,
     destroy() {
       clearTouchTimers();
+      if (audio && typeof audio.destroy === 'function') audio.destroy();
       if (overlay && typeof overlay.destroy === 'function') overlay.destroy();
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
