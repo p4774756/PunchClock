@@ -2,7 +2,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { DIVE_GEOM_DEFAULTS, DIVE_SPRITE_URLS, DIVE_TOWEL_OFFSET, diveEnterMsBeforeSwim, diveExitTotalMs, diveIsUnderwater, isDiveSwimPhase, secretaryDiveStateAt } from './private-team-scene-dive.js';
 import { DESK_CHAIR_SPRITE_HEIGHT, DESK_CHAIR_SPRITE_URL, SWIM_SPRITE_HEIGHT, applySwimMovement, defaultSwimBounds, secretarySwimSpriteUrl, secretarySwimSpriteUrlsForOutfit, shouldParkDeskChair, swimBobY, swimFlipFromVelocity, swimLookTarget, swimStrokeFrame } from './private-team-scene-swim.js';
 import { createDiveFx } from './private-team-scene-dive-fx.js';
-import { SECRETARY_SPRITE_URL_IDLE, SECRETARY_WAVE_MS, SECRETARY_YEAH_MS, SECRETARY_SPRITE_HEIGHT, secretaryCelebrateFrameUrlAt, secretaryTypingDisplayUrl, shouldIgnoreStandbyIdleSpriteUpdate, isStandbyTigerStatus, secretaryTubFallbackUrlForStatus, isSecretarySofaSpriteUrl, secretarySpritePackForOutfit, secretaryCelebrateStepsForOutfit, secretaryStandbyIdleUrlsForOutfit, secretaryDanceDurationMsForSteps, secretaryEquivalentSpriteUrl, secretaryOutfitPreloadUrls, parseSecretaryOutfitId } from './private-team-scene-secretary.js';
+import { SECRETARY_SPRITE_URL_IDLE, SECRETARY_WAVE_MS, SECRETARY_YEAH_MS, SECRETARY_SPRITE_HEIGHT, secretaryCelebrateFrameUrlAt, secretaryTypingDisplayUrl, shouldIgnoreStandbyIdleSpriteUpdate, isStandbyTigerStatus, secretaryTubFallbackUrlForStatus, isSecretarySofaSpriteUrl, secretaryLoungeSafeSpriteUrl, secretarySpritePackForOutfit, secretaryCelebrateStepsForOutfit, secretaryStandbyIdleUrlsForOutfit, secretaryDanceDurationMsForSteps, secretaryEquivalentSpriteUrl, secretaryOutfitPreloadUrls, parseSecretaryOutfitId } from './private-team-scene-secretary.js';
 import { softShadowTexture, spriteAspectFromTexture, applyUnderwaterTint, stripUnderwaterTint, UNDERWATER_TINT_FADE_DESK } from './private-team-scene-room.js';
 import {
   SECRETARY_DESK_LEGS_URL,
@@ -714,16 +714,19 @@ export function buildSecretary(ctx) {
   }
 
   function enqueueSecretaryOverlay(url, ms, now) {
-    if (sceneState.overlayActive && sceneState.overlayActive.url === url) {
+    const safeUrl = sceneState.secretaryInLoungePose
+      ? secretaryLoungeSafeSpriteUrl(url, sceneState.secretaryPack)
+      : url;
+    if (sceneState.overlayActive && sceneState.overlayActive.url === safeUrl) {
       sceneState.overlayActive.until = Math.max(sceneState.overlayActive.until, now + ms);
       return;
     }
     if (sceneState.overlayActive) {
-      overlayPending = { url, ms };
+      overlayPending = { url: safeUrl, ms };
       return;
     }
-    sceneState.overlayActive = { url, until: now + ms };
-    applySecretarySpriteUrl(url);
+    sceneState.overlayActive = { url: safeUrl, until: now + ms };
+    applySecretarySpriteUrl(safeUrl);
   }
 
   function playSecretaryWave() {
@@ -872,7 +875,8 @@ export function buildSecretary(ctx) {
       refreshDeskLegsVisible();
       return;
     }
-    const wantLounge = !sceneState.dancePlayback && !sceneState.divePlayback && secretaryAtLoungePose(sceneState.tigerStatus, true);
+    // 慶祝舞不把人從沙發搬到水池，避免帶椅舊圖或無椅拍手在水裡看起來像破圖。
+    const wantLounge = !sceneState.divePlayback && secretaryAtLoungePose(sceneState.tigerStatus, true);
     const poseChanged = sceneState.secretaryInLoungePose !== wantLounge;
     sceneState.secretaryInLoungePose = wantLounge;
     if (wantLounge) {

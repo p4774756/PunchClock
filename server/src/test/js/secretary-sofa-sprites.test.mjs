@@ -9,7 +9,7 @@ import { loadPublicModule } from './load-public-module.mjs';
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '../../../..');
 const assetDir = join(repoRoot, 'server/src/main/resources/public/assets/private-team');
 
-const SOFA_FILES = ['secretary-sofa-v2.webp', 'secretary-stage-sofa.webp'];
+const SOFA_FILES = ['secretary-sofa-v3.webp', 'secretary-stage-sofa.webp'];
 const SOFA_W = 864;
 const SOFA_H = 1152;
 
@@ -46,7 +46,7 @@ test('沙發坐姿立繪是帶 alpha 的 WebP（舊檔無 alpha、黑底會在�
 test('預設服沙發立繪換了新檔名，不再沿用被瀏覽器長快取的舊網址', async () => {
   assert.equal(existsSync(join(assetDir, 'secretary-sofa.webp')), false);
   const { secretarySpritePackForOutfit } = await loadPublicModule('private-team-secretary-outfit.js');
-  assert.equal(secretarySpritePackForOutfit('default').sofa, '/assets/private-team/secretary-sofa-v2.webp');
+  assert.equal(secretarySpritePackForOutfit('default').sofa, '/assets/private-team/secretary-sofa-v3.webp');
   assert.equal(secretarySpritePackForOutfit('stage').sofa, '/assets/private-team/secretary-stage-sofa.webp');
 });
 
@@ -95,6 +95,6 @@ sys.exit(0 if ok else 1)
   });
   const out = (r.stdout || '') + (r.stderr || '');
   assert.equal(r.status, 0, out);
-  assert.match(out, /ok secretary-sofa-v2\.webp/);
+  assert.match(out, /ok secretary-sofa-v3\.webp/);
   assert.match(out, /ok secretary-stage-sofa\.webp/);
 });

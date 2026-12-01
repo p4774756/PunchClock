@@ -31,6 +31,8 @@ test('休憩區家具名稱與秘書沙發錨點', async () => {
     SECRETARY_DEFAULT_SOFA_OFFSET,
     secretarySofaShadowLocal,
     SECRETARY_STAGE_SOFA_OFFSET,
+    SECRETARY_SOFA_DEPTH_CLEAR,
+    sofaForwardWorldOffset,
     secretarySofaPlacementForOutfit,
     SOFA_HALF_WIDTH_X,
     SOFA_ARM_RADIUS,
@@ -48,11 +50,12 @@ test('休憩區家具名稱與秘書沙發錨點', async () => {
   void TUB_RIGHT_EDGE_X;
   const defSofa = secretarySofaPlacementForOutfit('default');
   const stagePlaceForShadow = secretarySofaPlacementForOutfit('stage');
+  const sofaFwd = sofaForwardWorldOffset(SECRETARY_SOFA_DEPTH_CLEAR);
   assert.equal(defSofa.scale, SECRETARY_DEFAULT_SOFA_SCALE);
   assert.ok(defSofa.scale > 0 && defSofa.scale < 1, '預設服立繪已去背，需縮小坐上座墊');
-  assert.equal(defSofa.position.x, SECRETARY_SOFA_POSITION.x + SECRETARY_DEFAULT_SOFA_OFFSET.x);
+  assert.equal(defSofa.position.x, SECRETARY_SOFA_POSITION.x + SECRETARY_DEFAULT_SOFA_OFFSET.x + sofaFwd.x);
   assert.equal(defSofa.position.y, SECRETARY_SOFA_POSITION.y + SECRETARY_DEFAULT_SOFA_OFFSET.y);
-  assert.equal(defSofa.position.z, SECRETARY_SOFA_POSITION.z + SECRETARY_DEFAULT_SOFA_OFFSET.z);
+  assert.equal(defSofa.position.z, SECRETARY_SOFA_POSITION.z + SECRETARY_DEFAULT_SOFA_OFFSET.z + sofaFwd.z);
   const shadowLocal = secretarySofaShadowLocal(stagePlaceForShadow);
   assert.ok(Number.isFinite(shadowLocal.x) && Number.isFinite(shadowLocal.z));
   // 陰影的世界高度要貼著地毯，不能因立繪下移而沉進地板
@@ -61,9 +64,9 @@ test('休憩區家具名稱與秘書沙發錨點', async () => {
   const stageSofa = secretarySofaPlacementForOutfit('stage');
   assert.equal(stageSofa.scale, SECRETARY_STAGE_SOFA_SCALE);
   assert.ok(stageSofa.scale > 0 && stageSofa.scale < 1);
-  assert.equal(stageSofa.position.x, SECRETARY_SOFA_POSITION.x + SECRETARY_STAGE_SOFA_OFFSET.x);
+  assert.equal(stageSofa.position.x, SECRETARY_SOFA_POSITION.x + SECRETARY_STAGE_SOFA_OFFSET.x + sofaFwd.x);
   assert.equal(stageSofa.position.y, SECRETARY_SOFA_POSITION.y + SECRETARY_STAGE_SOFA_OFFSET.y);
-  assert.equal(stageSofa.position.z, SECRETARY_SOFA_POSITION.z + SECRETARY_STAGE_SOFA_OFFSET.z);
+  assert.equal(stageSofa.position.z, SECRETARY_SOFA_POSITION.z + SECRETARY_STAGE_SOFA_OFFSET.z + sofaFwd.z);
   assert.notDeepEqual(stageSofa.position, SECRETARY_SOFA_POSITION);
   assert.deepEqual(secretarySofaPlacementForOutfit('nope').position, defSofa.position);
   assert.equal(vinylShouldSpin('待命中', false), true);
@@ -85,6 +88,37 @@ test('休憩區家具名稱與秘書沙發錨點', async () => {
   assert.match(src, /makeRugColorTexture/);
 });
 
+test('沙發立繪沿朝向推到座墊與扶手前，避免 3D 深度穿模', async () => {
+  const {
+    secretarySofaPlacementForOutfit,
+    SECRETARY_SOFA_POSITION,
+    SECRETARY_SOFA_DEPTH_CLEAR,
+    sofaForwardWorldOffset,
+    rotateAboutSofaSeat,
+    SOFA_YAW,
+    SOFA_WORLD_SCALE_Z
+  } = await loadPublicModule('private-team-scene-lounge.js');
+  assert.ok(SECRETARY_SOFA_DEPTH_CLEAR >= 0.18, '往前推的距離要超過座墊前緣');
+  const sofaGrp = rotateAboutSofaSeat(SECRETARY_SOFA_POSITION.x, SECRETARY_SOFA_POSITION.z);
+  const c = Math.cos(SOFA_YAW);
+  const s = Math.sin(SOFA_YAW);
+  // 座墊滾邊本地 z≈0.226、扶手前緣約 0.22（見 addLoungeFurnishings）
+  const seatFrontLocalZ = 0.226;
+  for (const id of ['default', 'stage']) {
+    const p = secretarySofaPlacementForOutfit(id);
+    const dx = p.position.x - sofaGrp.x;
+    const dz = p.position.z - sofaGrp.z;
+    const localZ = (dx * s + dz * c) / SOFA_WORLD_SCALE_Z;
+    assert.ok(
+      localZ > seatFrontLocalZ + 0.05,
+      id + ' 立繪平面應在座墊前緣前面，localZ=' + localZ
+    );
+  }
+  const fwd = sofaForwardWorldOffset(SECRETARY_SOFA_DEPTH_CLEAR);
+  assert.ok(Math.abs(fwd.x - Math.sin(SOFA_YAW) * SECRETARY_SOFA_DEPTH_CLEAR) < 1e-12);
+  assert.ok(Math.abs(fwd.z - Math.cos(SOFA_YAW) * SECRETARY_SOFA_DEPTH_CLEAR) < 1e-12);
+});
+
 test('場景在沙發姿勢依服裝套用相對偏移，且不寫死沙發錨點', () => {
   const src = sceneSrc;
   assert.match(src, /secretarySofaPlacementForOutfit\(sceneState\.secretaryOutfitId\)/);
@@ -99,7 +133,9 @@ test('訪客／無效服裝的沙發擺位永遠是有限數字', async () => {
     secretarySofaPlacementForOutfit,
     SECRETARY_SOFA_POSITION,
     SECRETARY_DEFAULT_SOFA_SCALE,
-    SECRETARY_DEFAULT_SOFA_OFFSET
+    SECRETARY_DEFAULT_SOFA_OFFSET,
+    SECRETARY_SOFA_DEPTH_CLEAR,
+    sofaForwardWorldOffset
   } = await loadPublicModule(
     'private-team-scene-lounge.js'
   );
@@ -121,7 +157,8 @@ test('訪客／無效服裝的沙發擺位永遠是有限數字', async () => {
   const visitor = secretarySofaPlacementForOutfit(undefined);
   assert.deepEqual(visitor, def);
   assert.equal(visitor.scale, SECRETARY_DEFAULT_SOFA_SCALE);
-  assert.equal(visitor.position.x, SECRETARY_SOFA_POSITION.x + SECRETARY_DEFAULT_SOFA_OFFSET.x);
+  const visitorFwd = sofaForwardWorldOffset(SECRETARY_SOFA_DEPTH_CLEAR);
+  assert.equal(visitor.position.x, SECRETARY_SOFA_POSITION.x + SECRETARY_DEFAULT_SOFA_OFFSET.x + visitorFwd.x);
   assert.deepEqual(secretarySofaPlacementForOutfit(''), def);
   assert.deepEqual(secretarySofaPlacementForOutfit('foo'), def);
 });

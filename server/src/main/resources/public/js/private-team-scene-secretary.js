@@ -27,13 +27,22 @@ export function isLoungeTigerStatus(status) {
   return s === '待命中' || s === '待機' || s === '休息中';
 }
 
-/** 沙發立繪無法載入時，改用具站姿／坐姿立繪（仍留在休憩區，不回浴缸）。 */
+/** 沙發立繪無法載入時，改用同套無家具坐姿（揮手／拍手），仍留在休憩區，不要退回帶辦公椅的睡覺／喝茶圖。 */
 export function secretaryTubFallbackUrlForStatus(status, pack = DEFAULT_PACK) {
   const s = status == null ? '' : String(status).trim();
   if (isWorkingStatus(s)) return pack.typing;
-  if (s === '休息中') return pack.sleep;
-  if (s === '待命中' || s === '待機') return pack.idle;
+  if (s === '休息中' || s === '待命中' || s === '待機') return pack.wave || pack.clapA || pack.sofa;
   return pack.idle;
+}
+
+/** 休憩區不得使用烘了辦公椅／書桌的立繪。 */
+export function secretaryLoungeSafeSpriteUrl(url, pack = DEFAULT_PACK) {
+  const u = url == null ? '' : String(url).trim();
+  const unsafe = new Set(
+    [pack.typing, pack.typingB, pack.idle, pack.read, pack.phone, pack.sleep].filter(Boolean)
+  );
+  if (!u || unsafe.has(u)) return pack.sofa;
+  return u;
 }
 
 export function isSecretarySofaSpriteUrl(url) {

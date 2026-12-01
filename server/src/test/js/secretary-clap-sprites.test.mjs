@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '../../../..');
 const assetDir = join(repoRoot, 'server/src/main/resources/public/assets/private-team');
 
-const CLAP_FILES = ['secretary-clap-a.webp', 'secretary-clap-b.webp'];
+const CLAP_FILES = ['secretary-clap-a-v2.webp', 'secretary-clap-b-v2.webp', 'secretary-stage-clap-a-v2.webp', 'secretary-stage-clap-b-v2.webp'];
 const SIZE_MIN = 22_000;
 const SIZE_MAX = 62_000;
 

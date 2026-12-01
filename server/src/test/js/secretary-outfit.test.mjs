@@ -37,14 +37,14 @@ const {
 const STAGE_FILES = [
   ['secretary-stage-typing-a.webp', 624, 768],
   ['secretary-stage-typing-b.webp', 624, 768],
-  ['secretary-stage-wave.webp', 624, 768],
-  ['secretary-stage-yeah.webp', 624, 768],
+  ['secretary-stage-wave-v2.webp', 624, 768],
+  ['secretary-stage-yeah-v2.webp', 624, 768],
   ['secretary-stage-idle-tea.webp', 624, 768],
   ['secretary-stage-read.webp', 624, 768],
   ['secretary-stage-phone.webp', 624, 768],
   ['secretary-stage-sleep.webp', 624, 768],
-  ['secretary-stage-clap-a.webp', 624, 768],
-  ['secretary-stage-clap-b.webp', 624, 768],
+  ['secretary-stage-clap-a-v2.webp', 624, 768],
+  ['secretary-stage-clap-b-v2.webp', 624, 768],
   ['secretary-stage-sofa.webp', 864, 1152],
   ['secretary-stage-avatar.webp', 192, 192]
 ];

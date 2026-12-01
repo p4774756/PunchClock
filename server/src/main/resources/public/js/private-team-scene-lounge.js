@@ -307,6 +307,20 @@ export const SECRETARY_STAGE_SOFA_BUBBLE_Y = 1.02;
 export const SECRETARY_DEFAULT_SOFA_SCALE = 0.8;
 export const SECRETARY_DEFAULT_SOFA_OFFSET = { x: 0.05, y: -0.18, z: 0.18 };
 
+/**
+ * 沿沙發朝向（局部 +Z，面向水池／鏡頭）再往前推的距離。
+ * 去背立繪是一片平面，若落在座墊前緣（本地 z≈0.226）或扶手前緣後面，
+ * 3D 沙發就會切過大腿、手臂或下顎。
+ */
+export const SECRETARY_SOFA_DEPTH_CLEAR = 0.22;
+
+/** 沙發朝向的世界 XZ 位移（與 sofaGrp.rotation.y = SOFA_YAW 同一套）。 */
+export function sofaForwardWorldOffset(distance) {
+  const d = Number(distance);
+  const dist = Number.isFinite(d) ? d : 0;
+  return { x: Math.sin(SOFA_YAW) * dist, z: Math.cos(SOFA_YAW) * dist };
+}
+
 function finiteNumber(value, fallback) {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
@@ -335,10 +349,11 @@ function sofaPlacementFromOffset(offset, rawScale) {
   const anchor = anchorOnlySofaPlacement().position;
   const scale = finiteNumber(rawScale, 0);
   if (!(scale > 0)) return null;
+  const fwd = sofaForwardWorldOffset(SECRETARY_SOFA_DEPTH_CLEAR);
   const pos = {
-    x: finiteNumber(anchor.x + Number(offset.x), NaN),
+    x: finiteNumber(anchor.x + Number(offset.x) + fwd.x, NaN),
     y: finiteNumber(anchor.y + Number(offset.y), NaN),
-    z: finiteNumber(anchor.z + Number(offset.z), NaN)
+    z: finiteNumber(anchor.z + Number(offset.z) + fwd.z, NaN)
   };
   if (![pos.x, pos.y, pos.z].every(Number.isFinite)) return null;
   const bubble = {

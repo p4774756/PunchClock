@@ -72,8 +72,8 @@ test('慶祝拍手比讚小跳序列與時長', () => {
     SECRETARY_CELEBRATE_STEPS.map((s) => s.kind),
     ['frame', 'frame', 'frame', 'frame', 'frame', 'jump']
   );
-  assert.equal(SECRETARY_CLAP_SPRITE_A, '/assets/private-team/secretary-clap-a.webp');
-  assert.equal(SECRETARY_CLAP_SPRITE_B, '/assets/private-team/secretary-clap-b.webp');
+  assert.equal(SECRETARY_CLAP_SPRITE_A, '/assets/private-team/secretary-clap-a-v2.webp');
+  assert.equal(SECRETARY_CLAP_SPRITE_B, '/assets/private-team/secretary-clap-b-v2.webp');
   assert.equal(SECRETARY_CELEBRATE_STEPS[4].url, SECRETARY_SPRITE_URL_YEAH);
   assert.equal(SECRETARY_DANCE_DURATION_MS, 250 * 4 + 700 + 450);
   assert.equal(secretaryCelebrateFrameUrlAt(0), SECRETARY_CLAP_SPRITE_A);
@@ -159,6 +159,7 @@ test('休憩區狀態與黑膠旋轉、地板大理石', async () => {
     isWorkingTigerStatus,
     isLoungeTigerStatus,
     secretaryTubFallbackUrlForStatus,
+    secretaryLoungeSafeSpriteUrl,
     SECRETARY_SPRITE_URL_SOFA
   } = await loadPublicModule('private-team-scene-secretary.js');
   const {
@@ -180,11 +181,11 @@ test('休憩區狀態與黑膠旋轉、地板大理石', async () => {
   assert.equal(secretaryAtLoungePose('待命中', false), true);
   assert.equal(
     secretaryTubFallbackUrlForStatus('休息中'),
-    '/assets/private-team/secretary-sleep.webp'
+    '/assets/private-team/secretary-wave-v2.webp'
   );
   assert.equal(
     secretaryTubFallbackUrlForStatus('待命中'),
-    '/assets/private-team/secretary-idle-tea.webp'
+    '/assets/private-team/secretary-wave-v2.webp'
   );
   assert.notDeepEqual(SECRETARY_SOFA_POSITION, SECRETARY_TUB_POSITION);
   const src = sceneSrc;
@@ -192,8 +193,8 @@ test('休憩區狀態與黑膠旋轉、地板大理石', async () => {
   assert.match(src, /floorMat = new THREE\.MeshStandardMaterial/);
   assert.match(src, /syncSecretaryPlacement/);
   assert.match(src, /poseChanged/);
-  assert.match(src, /SECRETARY_SPRITE_URL_SOFA|secretary-sofa-v2\.webp/);
-  assert.equal(SECRETARY_SPRITE_URL_SOFA, '/assets/private-team/secretary-sofa-v2.webp');
+  assert.match(src, /SECRETARY_SPRITE_URL_SOFA|secretary-sofa-v3\.webp/);
+  assert.equal(SECRETARY_SPRITE_URL_SOFA, '/assets/private-team/secretary-sofa-v3.webp');
 });
 
 test('待命閒置起舞條件', () => {
@@ -217,4 +218,24 @@ test('待命閒置起舞條件', () => {
   assert.match(src, /playSecretaryDance/);
   assert.match(src, /secretaryCelebrateSteps/);
   assert.match(src, /preloadSecretaryCelebrateFrames/);
+});
+
+test('休憩區 fallback 與 lounge-safe 不會退回帶椅立繪', async () => {
+  const {
+    secretaryTubFallbackUrlForStatus,
+    secretaryLoungeSafeSpriteUrl,
+    secretarySpritePackForOutfit
+  } = await loadPublicModule('private-team-scene-secretary.js');
+  const def = secretarySpritePackForOutfit('default');
+  const stage = secretarySpritePackForOutfit('stage');
+  for (const pack of [def, stage]) {
+    assert.equal(secretaryTubFallbackUrlForStatus('休息中', pack), pack.wave);
+    assert.equal(secretaryTubFallbackUrlForStatus('待命中', pack), pack.wave);
+    assert.equal(secretaryLoungeSafeSpriteUrl(pack.typing, pack), pack.sofa);
+    assert.equal(secretaryLoungeSafeSpriteUrl(pack.sleep, pack), pack.sofa);
+    assert.equal(secretaryLoungeSafeSpriteUrl(pack.idle, pack), pack.sofa);
+    assert.equal(secretaryLoungeSafeSpriteUrl(pack.wave, pack), pack.wave);
+    assert.equal(secretaryLoungeSafeSpriteUrl(pack.clapA, pack), pack.clapA);
+    assert.equal(secretaryLoungeSafeSpriteUrl(pack.sofa, pack), pack.sofa);
+  }
 });
