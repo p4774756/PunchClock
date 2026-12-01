@@ -384,18 +384,8 @@ public final class OfficePublicRoutes {
                     out.add(activeEntryFromMachine(now, issue, tiger, github, repo, devStatusService, okiIssues));
                 }
             }
-            if (out.isEmpty() && doc != null && doc.now != null && doc.now.current != null) {
-                for (DevStatusModels.Item item : doc.now.current) {
-                    if (item == null || item.issue <= 0 || !seen.add(item.issue)) {
-                        continue;
-                    }
-                    if (isOkiAttributed(item.issue, okiIssues) || isIssueMerged(github, item.issue)) {
-                        continue;
-                    }
-                    out.add(activeFromGithubItem(now, item, github, repo, devStatusService, okiIssues));
-                }
-            }
-            // 特助的單只走 okiDirect，不要再塞進小秘書的 active。
+            // 沒有四聖獸心跳／寬限時，不要把 GitHub now.current 的未歸屬 PR 當成小秘書進行中。
+            // GitHub 快照只用來補齊心跳已回報的單（標題、PR、階段）。
             return Collections.unmodifiableList(out);
         }
 
@@ -744,16 +734,6 @@ public final class OfficePublicRoutes {
             DevMachineStore.GraceHold grace = store.graceFor(machineId, now);
             if (grace != null && grace.agentRunning) {
                 return 1;
-            }
-            if (doc != null && doc.now != null && doc.now.current != null) {
-                int q = 0;
-                for (DevStatusModels.Item item : doc.now.current) {
-                    if (item != null && item.issue > 0 && !isOkiAttributed(item.issue, okiIssues)
-                            && !isIssueMerged(github, item.issue)) {
-                        q++;
-                    }
-                }
-                return q;
             }
             return 0;
         }

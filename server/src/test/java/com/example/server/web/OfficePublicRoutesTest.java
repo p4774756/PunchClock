@@ -120,7 +120,7 @@ public class OfficePublicRoutesTest {
     }
 
     @Test
-    public void tigerWorkingFromGithubWhenMachineOffline() throws Exception {
+    public void tigerRestsWhenMachineOfflineEvenIfGithubHasCurrent() throws Exception {
         List<DevStatusModels.IssueRow> issues = new ArrayList<>();
         issues.add(new DevStatusModels.IssueRow(100, "公開甲", true, 1L, 2L, null, Collections.emptyList(), null));
         issues.add(new DevStatusModels.IssueRow(101, "公開乙", true, 1L, 2L, null, Collections.emptyList(), null));
@@ -130,15 +130,8 @@ public class OfficePublicRoutesTest {
         startApp();
 
         JsonObject tiger = fetchPublic().getAsJsonObject("characters").getAsJsonObject("tiger");
-        assertEquals("二聖獸結界展開中", tiger.get("status").getAsString());
-        assertEquals(2, tiger.getAsJsonArray("active").size());
-        for (int i = 0; i < 2; i++) {
-            JsonObject item = tiger.getAsJsonArray("active").get(i).getAsJsonObject();
-            assertFalse("秘書面板不應出現 Oki 負責人", item.has("owner"));
-            assertFalse(item.has("chain"));
-            assertFalse(item.has("ownerStaff"));
-            assertFalse(item.has("9474"));
-        }
+        assertEquals("休息中", tiger.get("status").getAsString());
+        assertEquals(0, tiger.getAsJsonArray("active").size());
     }
 
     @Test
@@ -1073,22 +1066,22 @@ public class OfficePublicRoutesTest {
     }
 
     @Test
-    public void githubCurrentItemOwnerIsOkiNotPort() throws Exception {
+    public void githubCurrentWithoutFourSymbolsDoesNotFillSecretaryActive() throws Exception {
         List<DevStatusModels.IssueRow> issues = new ArrayList<>();
         issues.add(new DevStatusModels.IssueRow(977, "經絡模特改成三角比基尼與丁字泳褲",
                 true, 1L, 2L, null, Collections.emptyList(), null));
+        issues.add(new DevStatusModels.IssueRow(1157, "進度條粉色改為上下滿版",
+                true, 1L, 2L, null, Collections.emptyList(), null));
         DevStatusModels.Snapshot snap = new DevStatusModels.Snapshot(issues, Collections.emptyList(),
-                new HashSet<>(List.of(977)));
+                new HashSet<>(List.of(977, 1157)));
         status = new DevStatusService(repo -> snap);
         startApp();
 
-        JsonObject item = fetchPublic().getAsJsonObject("characters").getAsJsonObject("tiger")
-                .getAsJsonArray("active").get(0).getAsJsonObject();
-        assertEquals(977, item.get("issue").getAsInt());
-        assertFalse("秘書面板不應出現 Oki 負責人", item.has("owner"));
-        assertFalse(item.has("chain"));
-        assertFalse(item.has("ownerStaff"));
-        String raw = item.toString();
+        JsonObject tiger = fetchPublic().getAsJsonObject("characters").getAsJsonObject("tiger");
+        assertEquals(0, tiger.getAsJsonArray("active").size());
+        assertFalse("工作中".equals(tiger.get("status").getAsString()));
+        assertFalse(tiger.get("status").getAsString().contains("結界展開中"));
+        String raw = tiger.toString();
         assertFalse(raw.contains("9474"));
         assertFalse(raw.contains("9475"));
         assertFalse(raw.contains("9476"));
@@ -1122,28 +1115,62 @@ public class OfficePublicRoutesTest {
         List<DevStatusModels.IssueRow> issues = new ArrayList<>();
         issues.add(new DevStatusModels.IssueRow(1150, "README 移除施工進度",
                 true, 1L, 2L, null, Collections.emptyList(), null));
-        issues.add(new DevStatusModels.IssueRow(1100, "四象還在做的單",
+        issues.add(new DevStatusModels.IssueRow(1157, "進度條粉色改為上下滿版",
                 true, 1L, 2L, null, Collections.emptyList(), null));
         DevStatusModels.Snapshot snap = new DevStatusModels.Snapshot(issues, Collections.emptyList(),
-                new HashSet<>(List.of(1150, 1100)));
+                new HashSet<>(List.of(1150, 1157)));
         status = new DevStatusService(repo -> snap);
         startApp();
         store.okiDirect().beat("#1150 README 移除施工進度");
 
-        JsonObject tiger = fetchPublic().getAsJsonObject("characters").getAsJsonObject("tiger");
-        JsonArray active = tiger.getAsJsonArray("active");
-        assertEquals(1, active.size());
-        assertEquals(1100, active.get(0).getAsJsonObject().get("issue").getAsInt());
-        assertFalse("特助 Oki".equals(active.get(0).getAsJsonObject().has("owner")
-                ? active.get(0).getAsJsonObject().get("owner").getAsString() : ""));
-        assertEquals("工作中", tiger.get("status").getAsString());
+        JsonObject body = fetchPublic();
+        JsonObject tiger = body.getAsJsonObject("characters").getAsJsonObject("tiger");
+        assertEquals(0, tiger.getAsJsonArray("active").size());
+        assertFalse("工作中".equals(tiger.get("status").getAsString()));
+        assertFalse(tiger.get("status").getAsString().contains("結界展開中"));
+        JsonObject oki = body.getAsJsonObject("okiDirect");
+        assertTrue(oki.get("active").getAsBoolean());
+        assertEquals(1150, oki.get("issue").getAsInt());
 
         store.okiDirect().stopIssue(1150);
-        // 剛停的 #1150 仍在寬限內，不可回流成小秘書工作；#1100 仍在。
+        // 即使寬限過了或不在帳本，未歸屬的 GitHub PR 也不可回流成小秘書工作。
         JsonObject after = fetchPublic().getAsJsonObject("characters").getAsJsonObject("tiger");
-        assertEquals(1, after.getAsJsonArray("active").size());
-        assertEquals(1100, after.getAsJsonArray("active").get(0).getAsJsonObject().get("issue").getAsInt());
-        assertEquals("工作中", after.get("status").getAsString());
+        assertEquals(0, after.getAsJsonArray("active").size());
+        assertFalse("工作中".equals(after.get("status").getAsString()));
+    }
+
+    @Test
+    public void fourSymbolsRunIsEnrichedAndStrayGithubCurrentIgnored() throws Exception {
+        List<DevStatusModels.IssueRow> issues = new ArrayList<>();
+        issues.add(new DevStatusModels.IssueRow(1100, "四象還在做的單",
+                true, 1L, 2L, null, Collections.emptyList(), null));
+        issues.add(new DevStatusModels.IssueRow(1157, "進度條粉色改為上下滿版",
+                true, 1L, 2L, null, Collections.emptyList(), null));
+        List<DevStatusModels.PullRow> pulls = new ArrayList<>();
+        pulls.add(new DevStatusModels.PullRow(1101, "pr", true, false, false, 0, 0, null, null,
+                new HashSet<>(Collections.singletonList(1100))));
+        pulls.add(new DevStatusModels.PullRow(1160, "oki pr", true, false, false, 0, 0, null, null,
+                new HashSet<>(Collections.singletonList(1157))));
+        DevStatusModels.Snapshot snap = new DevStatusModels.Snapshot(issues, pulls,
+                new HashSet<>(List.of(1100, 1157)));
+        status = new DevStatusService(repo -> snap);
+        startApp();
+
+        Map<String, Object> beat = new LinkedHashMap<>();
+        beat.put("machine", "tiger");
+        beat.put("agentRunning", true);
+        beat.put("issue", 1100);
+        beat.put("round", 1);
+        beat.put("branch", "ai/issue-1100");
+        store.applyHeartbeat("tiger", beat);
+
+        JsonObject tiger = fetchPublic().getAsJsonObject("characters").getAsJsonObject("tiger");
+        assertEquals("工作中", tiger.get("status").getAsString());
+        assertEquals(1, tiger.getAsJsonArray("active").size());
+        JsonObject active = tiger.getAsJsonArray("active").get(0).getAsJsonObject();
+        assertEquals(1100, active.get("issue").getAsInt());
+        assertEquals(1101, active.get("pr").getAsInt());
+        assertFalse(tiger.getAsJsonArray("active").toString().contains("1157"));
     }
 
     @Test
