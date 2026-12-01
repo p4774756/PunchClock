@@ -2393,6 +2393,7 @@ public class App extends JFrame {
             }
         }
         if (serverRefs.serverUrlCombo != null && config.serverUrl != null) {
+            PlaywrightNodeSupport.setServerUrl(config.serverUrl);
             RecentValuesHelper.applyHistory(serverRefs.serverUrlCombo, config.recentServerUrls, config.serverUrl);
             if (!serverHistoryMenuBound) {
                 RecentValuesHelper.bindHistoryMenu(
@@ -2651,6 +2652,7 @@ public class App extends JFrame {
 
         ConfigPersistenceService.CloudConfig config = slotController.readConfigFromUi();
         config.serverUrl = RecentValuesHelper.getValue(serverRefs.serverUrlCombo);
+        PlaywrightNodeSupport.setServerUrl(config.serverUrl);
         ConfigPersistenceService.pushRecent(config.recentServerUrls, config.serverUrl);
         Object clientItem = peerRefs.clientIdCombo.getSelectedItem();
         config.clientId = clientItem != null ? clientItem.toString().trim() : "company-worker";
@@ -2752,6 +2754,7 @@ public class App extends JFrame {
         if (serverRefs.enableServerCheckBox != null && !serverRefs.enableServerCheckBox.isSelected()) return;
         String serverUrl = RecentValuesHelper.getValue(serverRefs.serverUrlCombo);
         if (!serverUrl.isEmpty()) {
+            PlaywrightNodeSupport.setServerUrl(serverUrl);
             applyHeartbeatTokenFromUI();
             saveCloudConfig();
             heartbeatService.startHeartbeat(serverUrl, this::appendLog, isOk -> {

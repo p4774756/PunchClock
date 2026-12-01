@@ -43,7 +43,7 @@ public final class PlaywrightCheckInFactory implements CheckInBrowserFactory {
         if (skipsBundledBrowserDownload(browserChoice)) {
             env = Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1");
         } else {
-            env = Map.of("PLAYWRIGHT_DOWNLOAD_HOST", PlaywrightNodeSupport.PLAYWRIGHT_DOWNLOAD_HOST);
+            env = Map.of("PLAYWRIGHT_DOWNLOAD_HOST", PlaywrightNodeSupport.playwrightDownloadHostForCreate());
         }
         if (PlaywrightNodeSupport.isTrustAllSsl()) {
             env = new java.util.LinkedHashMap<>(env);

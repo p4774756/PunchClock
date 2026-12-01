@@ -7,19 +7,25 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.net.URLDecoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
 
 /**
  * 本機 HTTP 中繼 Proxy：讓同事透過你的電腦連到雲端 Server。
@@ -37,11 +43,19 @@ import java.util.function.Consumer;
 public class RelayProxyService {
 
     public static final int DEFAULT_PORT = 8888;
+    public static final String PLAYWRIGHT_DRIVER_PATH = "/relay/playwright-driver";
     public static final int MIN_PORT = 1024;
     public static final int MAX_PORT = 65535;
 
     private static final Duration REQUEST_TIMEOUT = Duration.ofMinutes(10);
     private static final int THREAD_POOL_SIZE = 8;
+    static final int MAX_DRIVER_REDIRECTS = 8;
+    private static final int DRIVER_CONNECT_TIMEOUT_MS = 20_000;
+    private static final int DRIVER_READ_TIMEOUT_MS = 600_000;
+    private static final int DRIVER_BUFFER = 8192;
+
+    // 測試用：handler 跑在 HttpServer 執行緒池，不可用 ThreadLocal。
+    private static volatile boolean allowLoopbackHttpForTests = false;
 
     private final AtomicBoolean running = new AtomicBoolean(false);
     private HttpServer server;
@@ -113,6 +127,7 @@ public class RelayProxyService {
             server = HttpServer.create(new InetSocketAddress("0.0.0.0", this.port), 0);
             server.setExecutor(executor);
 
+            server.createContext(PLAYWRIGHT_DRIVER_PATH, new PlaywrightDriverRelayHandler());
             server.createContext("/", new RelayHandler());
 
             server.start();
@@ -375,6 +390,321 @@ public class RelayProxyService {
                 }
             }
             return true;
+        }
+    }
+
+    static void setAllowLoopbackHttpForTests(boolean enabled) {
+        allowLoopbackHttpForTests = enabled;
+    }
+
+    static boolean isAllowedPlaywrightDownload(URI uri) {
+        if (uri == null || uri.getScheme() == null || uri.getHost() == null) {
+            return false;
+        }
+        if (uri.getUserInfo() != null && !uri.getUserInfo().isEmpty()) {
+            return false;
+        }
+        String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
+        String host = uri.getHost().toLowerCase(Locale.ROOT);
+        String path = uri.getPath() == null ? "" : uri.getPath();
+        if (path.contains("..")) {
+            return false;
+        }
+        if (allowLoopbackHttpForTests
+                && isLoopbackHost(host)
+                && ("http".equals(scheme) || "https".equals(scheme))) {
+            int port = uri.getPort();
+            if (port != -1 && (port < 1 || port > 65535)) {
+                return false;
+            }
+            return pathMatchesAny(path,
+                    "/dbazure/download/playwright/builds/driver/",
+                    "/dbazure/download/playwright/builds/chromium/",
+                    "/builds/driver/",
+                    "/builds/chromium/",
+                    "/maven2/com/microsoft/playwright/driver-bundle/");
+        }
+        if (!"https".equals(scheme)) {
+            return false;
+        }
+        int port = uri.getPort();
+        if (port != -1 && port != 443) {
+            return false;
+        }
+        switch (host) {
+            case "cdn.playwright.dev":
+                return pathMatchesAny(path,
+                        "/dbazure/download/playwright/builds/driver/",
+                        "/dbazure/download/playwright/builds/chromium/",
+                        "/builds/driver/");
+            case "playwright.download.prss.microsoft.com":
+                return pathMatchesAny(path,
+                        "/dbazure/download/playwright/builds/driver/",
+                        "/dbazure/download/playwright/builds/chromium/");
+            case "playwright.azureedge.net":
+                return pathMatchesAny(path,
+                        "/builds/driver/",
+                        "/builds/chromium/");
+            case "repo1.maven.org":
+                return pathMatchesAny(path, "/maven2/com/microsoft/playwright/driver-bundle/");
+            default:
+                return false;
+        }
+    }
+
+    static boolean isLoopbackHost(String host) {
+        if (host == null || host.isEmpty()) {
+            return false;
+        }
+        if ("localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host) || "::1".equals(host)
+                || "0:0:0:0:0:0:0:1".equals(host)) {
+            return true;
+        }
+        try {
+            return InetAddress.getByName(host).isLoopbackAddress();
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
+    private static boolean pathMatchesAny(String path, String... prefixes) {
+        for (String prefix : prefixes) {
+            if (path.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static URI parsePlaywrightDriverTarget(URI requestUri) {
+        if (requestUri == null) {
+            return null;
+        }
+        String encoded = rawQueryParam(requestUri.getRawQuery(), "url");
+        if (encoded != null && !encoded.isEmpty()) {
+            try {
+                String decoded = URLDecoder.decode(encoded, StandardCharsets.UTF_8);
+                return URI.create(decoded.trim());
+            } catch (IllegalArgumentException ex) {
+                return null;
+            }
+        }
+        String path = requestUri.getRawPath() == null ? "" : requestUri.getRawPath();
+        String prefix = PLAYWRIGHT_DRIVER_PATH;
+        if (path.startsWith(prefix + "/builds/")) {
+            try {
+                return URI.create(PlaywrightNodeSupport.PLAYWRIGHT_DOWNLOAD_HOST + path.substring(prefix.length()));
+            } catch (IllegalArgumentException ex) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    static String rawQueryParam(String rawQuery, String name) {
+        if (rawQuery == null || rawQuery.isEmpty() || name == null) {
+            return null;
+        }
+        for (String part : rawQuery.split("&")) {
+            int eq = part.indexOf('=');
+            String key = eq < 0 ? part : part.substring(0, eq);
+            try {
+                if (name.equals(URLDecoder.decode(key, StandardCharsets.UTF_8))) {
+                    return eq < 0 ? "" : part.substring(eq + 1);
+                }
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        return null;
+    }
+
+    static String describeTarget(URI uri) {
+        if (uri == null || uri.getHost() == null) {
+            return "未知";
+        }
+        String path = uri.getPath() == null ? "" : uri.getPath();
+        return uri.getHost() + path;
+    }
+
+    private static void drainQuietly(HttpURLConnection connection) {
+        if (connection == null) {
+            return;
+        }
+        try (InputStream in = connection.getErrorStream() == null
+                ? connection.getInputStream()
+                : connection.getErrorStream()) {
+            if (in != null) {
+                in.readAllBytes();
+            }
+        } catch (IOException ignored) {
+        }
+    }
+
+    private static void disconnectQuietly(HttpURLConnection connection) {
+        if (connection != null) {
+            connection.disconnect();
+        }
+    }
+
+    static final class ForbiddenDownloadException extends IOException {
+        private static final long serialVersionUID = 1L;
+        final URI uri;
+
+        ForbiddenDownloadException(URI uri) {
+            super("轉址不在允許清單");
+            this.uri = uri;
+        }
+    }
+
+    private class PlaywrightDriverRelayHandler implements HttpHandler {
+        @Override
+        public void handle(HttpExchange exchange) {
+            String method = exchange.getRequestMethod() == null
+                    ? "" : exchange.getRequestMethod().toUpperCase(Locale.ROOT);
+            String clientIp = exchange.getRemoteAddress().getAddress().getHostAddress();
+            if (!"GET".equals(method) && !"HEAD".equals(method)) {
+                log("[中繼] 代抓拒絕：" + clientIp + " " + method + "（只允許 GET/HEAD）");
+                sendJsonError(exchange, 403, "只允許 GET 或 HEAD");
+                return;
+            }
+            URI target;
+            try {
+                target = parsePlaywrightDriverTarget(exchange.getRequestURI());
+            } catch (Exception ex) {
+                target = null;
+            }
+            if (target == null || !isAllowedPlaywrightDownload(target)) {
+                log("[中繼] 代抓拒絕：" + clientIp + " " + method + "（不在允許清單）");
+                sendJsonError(exchange, 403, "不在允許清單的下載位址");
+                return;
+            }
+            String range = exchange.getRequestHeaders().getFirst("Range");
+            log("[中繼] 開始代抓瀏覽器驅動：" + describeTarget(target));
+            HttpURLConnection connection = null;
+            try {
+                connection = openAllowlistedDownload(target, method, range);
+                int status = connection.getResponseCode();
+                copySelectedResponseHeaders(connection, exchange);
+                long declared = connection.getContentLengthLong();
+                boolean noBody = "HEAD".equals(method) || status == 204 || status == 304
+                        || (status >= 100 && status < 200) || declared == 0;
+                if (noBody && declared > 0) {
+                    exchange.getResponseHeaders().set("Content-Length", String.valueOf(declared));
+                }
+                long sendLength = noBody ? -1L : (declared > 0 ? declared : 0L);
+                exchange.sendResponseHeaders(status, sendLength);
+                long copied = 0;
+                try (OutputStream os = exchange.getResponseBody()) {
+                    if (!noBody) {
+                        InputStream in = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
+                        if (in == null) {
+                            in = connection.getInputStream();
+                        }
+                        if (in != null) {
+                            try (InputStream stream = in) {
+                                byte[] buf = new byte[DRIVER_BUFFER];
+                                int n;
+                                while ((n = stream.read(buf)) >= 0) {
+                                    os.write(buf, 0, n);
+                                    copied += n;
+                                }
+                            }
+                        }
+                    }
+                }
+                log("[中繼] 代抓完成：" + describeTarget(target) + " ← " + status + " (" + copied + " bytes)");
+            } catch (ForbiddenDownloadException ex) {
+                log("[中繼] 代抓拒絕：" + clientIp + " 轉址不在允許清單（" + describeTarget(ex.uri) + "）");
+                sendJsonError(exchange, 403, "轉址不在允許清單");
+            } catch (Exception ex) {
+                String detail = describeFailure(ex);
+                log("[中繼] 代抓失敗：" + detail + "（目標：" + describeTarget(target) + "）");
+                sendJsonError(exchange, 502, "代抓失敗：" + detail);
+            } finally {
+                disconnectQuietly(connection);
+            }
+        }
+
+        private HttpURLConnection openAllowlistedDownload(URI uri, String method, String range) throws IOException {
+            URI current = uri;
+            HttpURLConnection connection = null;
+            for (int hop = 0; hop < MAX_DRIVER_REDIRECTS; hop++) {
+                if (!isAllowedPlaywrightDownload(current)) {
+                    disconnectQuietly(connection);
+                    throw new ForbiddenDownloadException(current);
+                }
+                disconnectQuietly(connection);
+                connection = (HttpURLConnection) current.toURL().openConnection();
+                applyTrustAllSsl(connection);
+                connection.setInstanceFollowRedirects(false);
+                connection.setConnectTimeout(DRIVER_CONNECT_TIMEOUT_MS);
+                connection.setReadTimeout(DRIVER_READ_TIMEOUT_MS);
+                connection.setUseCaches(false);
+                connection.setRequestMethod(method);
+                connection.setRequestProperty("User-Agent", "SKLbaby-relay");
+                if (range != null && !range.isBlank()) {
+                    connection.setRequestProperty("Range", range);
+                }
+                int code = connection.getResponseCode();
+                if (!PlaywrightNodeSupport.isRedirectStatus(code)) {
+                    return connection;
+                }
+                String location = connection.getHeaderField("Location");
+                if (location == null || location.isBlank()) {
+                    disconnectQuietly(connection);
+                    throw new IOException("下載轉址缺少 Location");
+                }
+                current = current.resolve(location.trim());
+                drainQuietly(connection);
+            }
+            disconnectQuietly(connection);
+            throw new IOException("下載轉址過多");
+        }
+
+        private void applyTrustAllSsl(HttpURLConnection connection) {
+            if (!trustAllSsl || !(connection instanceof HttpsURLConnection)) {
+                return;
+            }
+            SSLContext sc = HeartbeatService.trustAllSslContext();
+            if (sc == null) {
+                return;
+            }
+            HttpsURLConnection https = (HttpsURLConnection) connection;
+            https.setSSLSocketFactory(sc.getSocketFactory());
+            https.setHostnameVerifier((hostname, session) -> true);
+        }
+
+        private void copySelectedResponseHeaders(HttpURLConnection connection, HttpExchange exchange) {
+            copyHeader(connection, exchange, "Content-Type");
+            copyHeader(connection, exchange, "Content-Range");
+            copyHeader(connection, exchange, "Accept-Ranges");
+        }
+
+        private void copyHeader(HttpURLConnection connection, HttpExchange exchange, String name) {
+            String value = connection.getHeaderField(name);
+            if (value != null && !value.isBlank()) {
+                exchange.getResponseHeaders().set(name, value);
+            }
+        }
+
+        private void sendJsonError(HttpExchange exchange, int code, String message) {
+            try {
+                String body = "{\"error\":\"" + escapeJson(message) + "\"}";
+                byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+                exchange.sendResponseHeaders(code, bytes.length);
+                try (OutputStream os = exchange.getResponseBody()) {
+                    os.write(bytes);
+                }
+            } catch (IOException ignored) {
+            }
+        }
+
+        private String escapeJson(String s) {
+            if (s == null) {
+                return "";
+            }
+            return s.replace("\\", "\\\\").replace("\"", "\\\"");
         }
     }
 }
