@@ -12,10 +12,18 @@ export const AQUARIUM_OCTOPUS_BELLY_COLOR = 0xffc1c8;
 export const AQUARIUM_OCTOPUS_TENTACLE_COLOR = 0xf25d7a;
 
 /**
- * 中上層、略偏右前，避開 PRIVATE_TEAM_REEFS 的占地，
- * 從預設鏡頭往下看進水池時也找得到。
+ * 可見浴缸開口中心在 (0, 0.64)，內緣約 x∈[-0.79, 0.79]、z∈[0.17, 1.11]
+ * （對齊 private-team-scene-build-tub.js 的 TUB_CX／TUB_CZ／TUB_HW／TUB_HD／WALL_T）。
+ * 不要用整層水族箱原點：先前放在 z≈0、y≈-1.08 時，預設鏡頭（+x+z 斜俯視）會把身體
+ * 透視到右側磚框底下，提示牌世界座標也低於水面／磚框而被裁切。
+ *
+ * 改放在開口內、略偏 -x／-z 以補償透視，並抬到近水面，讓預設 1F 鏡頭與俯瞰特寫
+ * 都能看到完整的章魚。
  */
-export const AQUARIUM_OCTOPUS_POSITION = Object.freeze({ x: 0.1, y: -1.08, z: -0.02 });
+export const AQUARIUM_OCTOPUS_POSITION = Object.freeze({ x: -0.2, y: -0.28, z: 0.45 });
+
+/** 提示牌本地高度：疊上章魚 y 後，下緣必須高於磚框頂（0.056）與水面。 */
+export const AQUARIUM_OCTOPUS_HINT_LOCAL_Y = 0.58;
 
 const HEAD_R = 0.11;
 const TENTACLE_COUNT = 8;
@@ -234,12 +242,14 @@ export function buildAquariumOctopus(parent) {
     color: hintTex ? 0xffffff : 0xfff0c8,
     transparent: true,
     opacity: 0.92,
+    depthTest: false,
     depthWrite: false,
     toneMapped: false
   });
   const hint = new THREE.Sprite(hintMat);
   hint.name = 'aquariumOctopusHint';
-  hint.position.set(0, 0.5, 0);
+  hint.renderOrder = 20;
+  hint.position.set(0, AQUARIUM_OCTOPUS_HINT_LOCAL_Y, 0);
   hint.scale.set(HINT_SIZE.w, HINT_SIZE.h, 1);
   hint.userData.pickRole = AQUARIUM_OCTOPUS_PICK_ROLE;
   group.add(hint);
@@ -369,7 +379,7 @@ export function updateAquariumOctopus(octopus, t, opts) {
 
   if (octopus.hint) {
     const pulse = reduced ? 0 : Math.sin(time * 1.2) * 0.015;
-    octopus.hint.position.y = 0.5 + pulse + Math.max(0, bob);
+    octopus.hint.position.y = AQUARIUM_OCTOPUS_HINT_LOCAL_Y + pulse + Math.max(0, bob);
   }
   void hoverOn;
 }

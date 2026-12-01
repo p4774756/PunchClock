@@ -13,13 +13,15 @@ const {
   AQUARIUM_OCTOPUS_NAME,
   AQUARIUM_OCTOPUS_COLOR,
   AQUARIUM_OCTOPUS_POSITION,
+  AQUARIUM_OCTOPUS_HINT_LOCAL_Y,
   buildAquariumOctopus,
   updateAquariumOctopus,
   applyAquariumOctopusHighlight,
   aquariumOctopusPickRadius
 } = await loadPublicModule('private-team-scene-octopus.js');
-const { PRIVATE_TEAM_FISH_SCHOOLS } = await loadPublicModule('private-team-scene-aquarium.js');
+const { PRIVATE_TEAM_FISH_SCHOOLS, PRIVATE_TEAM_TUB_RIM_TOP_Y } = await loadPublicModule('private-team-scene-aquarium.js');
 const { PRIVATE_TEAM_REEFS } = await loadPublicModule('private-team-scene-reef.js');
+const { PRIVATE_TEAM_WATER_Y } = await loadPublicModule('private-team-scene-controls.js');
 
 function findByName(root, name) {
   let found = null;
@@ -68,16 +70,42 @@ test('小章魚有珊瑚粉色、大眼睛、觸手、命中盒與下載提示',
   assert.notEqual(AQUARIUM_OCTOPUS_COLOR, 0xff4a3a);
 });
 
-test('小章魚位置在水面中上層，並避開礁石占地', () => {
+test('小章魚位置在浴缸開口近水面，避開礁石與磚框', () => {
   const p = AQUARIUM_OCTOPUS_POSITION;
-  assert.ok(p.y < -0.6 && p.y > -2.0, '中上層，俯看也找得到');
+  // 與 private-team-scene-build-tub.js 的 TUB_CX／TUB_CZ／IN_HW／IN_HD 對齊。
+  const TUB_CX = 0;
+  const TUB_CZ = 0.64;
+  const IN_HW = 0.79;
+  const IN_HD = 0.47;
+  const MARGIN = 0.18;
+  assert.ok(Math.abs(p.x - TUB_CX) < IN_HW - MARGIN, 'x 要在開口內、離開磚框');
+  assert.ok(Math.abs(p.z - TUB_CZ) < IN_HD - MARGIN, 'z 要在開口內、離開磚框');
+  assert.ok(p.y < PRIVATE_TEAM_WATER_Y - 0.08, '整隻潛在水面下');
+  assert.ok(p.y > -0.5, '要夠淺，斜俯視才不會透視到磚框底下');
   for (const rf of PRIVATE_TEAM_REEFS) {
     const dx = p.x - rf.x;
     const dz = p.z - rf.z;
     const dist = Math.hypot(dx, dz);
-    // 中上層的章魚只要水平距離不要直接插進礁心；礁頂約在 -2.2 以下。
+    // 近水面的章魚只要水平距離不要直接插進礁心；礁頂約在 -2.2 以下。
     assert.ok(dist > 0.15, `離礁心太近: reef(${rf.x},${rf.z}) dist=${dist}`);
   }
+});
+
+test('下載提示牌在水面／磚框之上，且不被地板深度裁切', () => {
+  const oct = buildAquariumOctopus(new THREE.Group());
+  const hint = oct.hint;
+  assert.equal(hint.material.depthTest, false);
+  assert.ok(hint.renderOrder >= 10);
+  assert.equal(AQUARIUM_OCTOPUS_HINT_LOCAL_Y, hint.position.y);
+  const bottomY = AQUARIUM_OCTOPUS_POSITION.y + hint.position.y - hint.scale.y / 2;
+  assert.ok(bottomY > PRIVATE_TEAM_TUB_RIM_TOP_Y, `提示牌下緣 ${bottomY} 必須高於磚框頂`);
+  assert.ok(bottomY > PRIVATE_TEAM_WATER_Y, `提示牌下緣必須高於水面`);
+  updateAquariumOctopus(oct, 1.7);
+  const bottomY2 = AQUARIUM_OCTOPUS_POSITION.y + oct.hint.position.y - oct.hint.scale.y / 2;
+  assert.ok(bottomY2 > PRIVATE_TEAM_TUB_RIM_TOP_Y);
+  updateAquariumOctopus(oct, 2.4, { reducedMotion: true });
+  const bottomY3 = AQUARIUM_OCTOPUS_POSITION.y + oct.hint.position.y - oct.hint.scale.y / 2;
+  assert.ok(bottomY3 > PRIVATE_TEAM_TUB_RIM_TOP_Y);
 });
 
 test('觸手與身體會隨時間輕輕擺動，reducedMotion 時停在原處', () => {
