@@ -207,6 +207,7 @@ public final class ServerApp {
         System.out.println("Server v" + SERVER_VERSION + " listening on port " + boundPort
                 + " (built " + serverBuildLabel() + ")");
         System.out.println("- Web office: http://localhost:" + boundPort + "/");
+        System.out.println("- Meridian share: http://localhost:" + boundPort + "/meridian");
         System.out.println("- Admin console: http://localhost:" + boundPort + "/console");
         System.out.println("- Heartbeat API: POST /api/heartbeat (Bearer token required)");
         System.out.println("- Protocol: HTTP heartbeat for workers; Dashboard WS for status push only");
@@ -248,6 +249,8 @@ public final class ServerApp {
         app.post("/api/clients/{clientId}/cancel-task/{taskId}", this::cancelTask);
         app.delete("/api/clients/{clientId}", this::deleteClient);
         app.get("/", this::officeHome);
+        app.get("/meridian", this::meridianShare);
+        app.get("/meridian/", this::meridianShare);
         app.get("/console", this::adminConsole);
         app.get("/console.html", ctx -> ctx.redirect("/?open=tasks"));
         app.get("/index.html", ctx -> ctx.redirect("/"));
@@ -578,6 +581,12 @@ public final class ServerApp {
         ctx.json(Map.of("success", true, "message", "已移除設備紀錄：" + clientId));
     }
 
+
+    private void meridianShare(Context ctx) {
+        String html = applyServerBuildTokens(readResource("/public/meridian.html"));
+        ctx.header("Cache-Control", PAGE_CACHE);
+        ctx.html(html);
+    }
 
     private void officeHome(Context ctx) {
         boolean authenticated = authService.isAuth(ctx);
