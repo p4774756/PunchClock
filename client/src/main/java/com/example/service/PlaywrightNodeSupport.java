@@ -724,7 +724,8 @@ public final class PlaywrightNodeSupport {
         session.preparing("[初始化] " + mavenStatus);
         IOException rangeFailure = null;
         try {
-            installPlatformFromMavenBundle(new HttpRangeSource(uri, session.cancel), installDir, platform, session);
+            installPlatformFromMavenBundle(
+                    new HttpRangeSource(uri, session.cancel), installDir, platform, session, true);
             return;
         } catch (TransferIo.CancelledException e) {
             throw e;
@@ -737,7 +738,7 @@ public final class PlaywrightNodeSupport {
             downloadToFile(uri, tmpJar, session, null);
             session.throwIfCancelled();
             session.preparing("正在解壓瀏覽器驅動…");
-            installPlatformFromMavenBundle(new FileRangeSource(tmpJar), installDir, platform, session);
+            installPlatformFromMavenBundle(new FileRangeSource(tmpJar), installDir, platform, session, false);
         } catch (IOException e) {
             cleanInstallDir(installDir);
             if (rangeFailure != null && !(e instanceof TransferIo.CancelledException)) {
@@ -750,7 +751,8 @@ public final class PlaywrightNodeSupport {
     }
 
     private static void installPlatformFromMavenBundle(
-            RangeSource source, Path installDir, String platform, DownloadSession session) throws IOException {
+            RangeSource source, Path installDir, String platform, DownloadSession session,
+            boolean reportProgress) throws IOException {
         if (session != null) {
             session.throwIfCancelled();
         }
@@ -759,7 +761,7 @@ public final class PlaywrightNodeSupport {
         }
         Files.createDirectories(installDir);
         try {
-            extractDriverPlatformFromBundle(source, platform, installDir);
+            extractDriverPlatformFromBundle(source, platform, installDir, reportProgress ? session : null);
             if (session != null) {
                 session.throwIfCancelled();
             }
@@ -774,14 +776,35 @@ public final class PlaywrightNodeSupport {
 
     static void extractDriverPlatformFromBundle(RangeSource source, String platform, Path installDir)
             throws IOException {
+        extractDriverPlatformFromBundle(source, platform, installDir, null);
+    }
+
+    /**
+     * 自 driver-bundle JAR 取出指定平台的檔案。
+     * 傳入 session 時，以所有待取檔案的壓縮大小總和當 total，每讀完一段就回報累計位元組給
+     * {@link DownloadSession#progress}，進度視窗才看得到百分比與 MB。
+     */
+    static void extractDriverPlatformFromBundle(
+            RangeSource source, String platform, Path installDir, DownloadSession session) throws IOException {
         String prefix = "driver/" + platform + "/";
-        List<String> entries = listCentralFileEntries(source, prefix);
+        List<CentralFile> entries = listCentralFiles(source, prefix);
         if (entries.isEmpty()) {
             throw new IOException("驅動檔裡沒有平台 " + platform);
         }
         String nodeName = nodeFileName(platform);
-        for (String entryName : entries) {
-            String relative = entryName.substring(prefix.length());
+        long total = 0L;
+        for (CentralFile entry : entries) {
+            String relative = entry.name.substring(prefix.length());
+            if (!relative.isEmpty() && !relative.endsWith("/")) {
+                total += entry.compressedSize;
+            }
+        }
+        BundleProgress progress = session == null ? null : new BundleProgress(session, total);
+        if (progress != null) {
+            progress.start();
+        }
+        for (CentralFile entry : entries) {
+            String relative = entry.name.substring(prefix.length());
             if (relative.isEmpty() || relative.endsWith("/")) {
                 continue;
             }
@@ -789,14 +812,75 @@ public final class PlaywrightNodeSupport {
             if (!dest.startsWith(installDir)) {
                 throw new IOException("驅動壓縮檔路徑異常");
             }
-            extractZipEntry(source, entryName, dest);
+            extractZipEntry(source, entry.name, dest, progress);
             if (relative.equals(nodeName)) {
                 dest.toFile().setExecutable(true);
             }
         }
+        if (progress != null) {
+            progress.finish();
+        }
+    }
+
+    /** 分段下載累計進度：已讀壓縮位元組 / 全部待取檔案的壓縮位元組。 */
+    static final class BundleProgress {
+        private final DownloadSession session;
+        private final long total;
+        private long done;
+        private int lastLoggedPct = -1;
+
+        BundleProgress(DownloadSession session, long total) {
+            this.session = session;
+            this.total = total > 0L ? total : -1L;
+        }
+
+        void start() {
+            session.progress(0L, total);
+        }
+
+        void advance(long bytes) throws IOException {
+            session.throwIfCancelled();
+            if (bytes <= 0L) {
+                return;
+            }
+            done += bytes;
+            session.progress(total > 0L ? Math.min(done, total) : done, total);
+            if (total > 0L) {
+                int pct = (int) Math.min(100, (done * 100) / total);
+                if (pct >= lastLoggedPct + 10 || pct == 100) {
+                    lastLoggedPct = pct;
+                    session.log("[初始化] 瀏覽器驅動下載中… " + pct + "%");
+                }
+            }
+        }
+
+        void finish() {
+            if (total > 0L && done < total) {
+                done = total;
+                session.progress(total, total);
+            }
+        }
+    }
+
+    static final class CentralFile {
+        final String name;
+        final long compressedSize;
+
+        CentralFile(String name, long compressedSize) {
+            this.name = name;
+            this.compressedSize = compressedSize;
+        }
     }
 
     static List<String> listCentralFileEntries(RangeSource source, String prefix) throws IOException {
+        List<String> names = new ArrayList<>();
+        for (CentralFile file : listCentralFiles(source, prefix)) {
+            names.add(file.name);
+        }
+        return names;
+    }
+
+    static List<CentralFile> listCentralFiles(RangeSource source, String prefix) throws IOException {
         long length = source.length();
         if (length < 22) {
             throw new IOException("驅動壓縮檔不完整");
@@ -810,7 +894,7 @@ public final class PlaywrightNodeSupport {
             throw new IOException("驅動壓縮檔目錄無法讀取");
         }
         byte[] central = source.read(cdOffset, cdOffset + cdSize - 1);
-        List<String> names = new ArrayList<>();
+        List<CentralFile> names = new ArrayList<>();
         int pos = 0;
         while (pos + 46 <= central.length) {
             if (u32(central, pos) != 0x02014b50L) {
@@ -826,7 +910,7 @@ public final class PlaywrightNodeSupport {
             }
             String name = new String(central, nameStart, nameLen, StandardCharsets.UTF_8);
             if (name.startsWith(prefix) && compressed > 0 && !name.endsWith("/")) {
-                names.add(name);
+                names.add(new CentralFile(name, compressed));
             }
             pos = nameStart + nameLen + extraLen + commentLen;
         }
@@ -1270,7 +1354,15 @@ public final class PlaywrightNodeSupport {
                 + version + "/driver-bundle-" + version + ".jar");
     }
 
+    /** 每段 Range 讀取的大小；大檔（node）分段讀才能回報進度與回應取消。 */
+    static final int RANGE_CHUNK_BYTES = 2 * 1024 * 1024;
+
     static void extractZipEntry(RangeSource source, String entryName, Path dest) throws IOException {
+        extractZipEntry(source, entryName, dest, null);
+    }
+
+    static void extractZipEntry(RangeSource source, String entryName, Path dest, BundleProgress progress)
+            throws IOException {
         long length = source.length();
         if (length < 22) {
             throw new IOException("驅動壓縮檔不完整");
@@ -1295,7 +1387,7 @@ public final class PlaywrightNodeSupport {
         int nameLen = u16(localPrefix, 26);
         int extraLen = u16(localPrefix, 28);
         long dataStart = entry.localOffset + 30L + nameLen + extraLen;
-        byte[] compressed = source.read(dataStart, dataStart + entry.compressedSize - 1);
+        byte[] compressed = readInChunks(source, dataStart, entry.compressedSize, progress);
         Path parent = dest.getParent();
         if (parent != null) {
             Files.createDirectories(parent);
@@ -1308,6 +1400,27 @@ public final class PlaywrightNodeSupport {
             Files.deleteIfExists(tmp);
             throw e;
         }
+    }
+
+    private static byte[] readInChunks(RangeSource source, long start, long size, BundleProgress progress)
+            throws IOException {
+        int total = Math.toIntExact(size);
+        byte[] out = new byte[total];
+        int filled = 0;
+        while (filled < total) {
+            int chunk = Math.min(RANGE_CHUNK_BYTES, total - filled);
+            long from = start + filled;
+            byte[] part = source.read(from, from + chunk - 1);
+            if (part.length != chunk) {
+                throw new IOException("驅動檔分段下載不完整（" + part.length + " / " + chunk + "）");
+            }
+            System.arraycopy(part, 0, out, filled, chunk);
+            filled += chunk;
+            if (progress != null) {
+                progress.advance(chunk);
+            }
+        }
+        return out;
     }
 
     private static void writeInflated(Path tmp, byte[] compressed, int method, long uncompressedSize) throws IOException {
