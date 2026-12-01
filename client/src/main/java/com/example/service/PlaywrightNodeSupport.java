@@ -1,5 +1,11 @@
 package com.example.service;
 
+import com.example.ui.TransferProgressDialog;
+
+import java.awt.Component;
+import java.awt.GraphicsEnvironment;
+import java.awt.HeadlessException;
+import java.awt.Window;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -8,6 +14,7 @@ import java.io.RandomAccessFile;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import javax.net.ssl.HttpsURLConnection;
+import javax.swing.SwingUtilities;
 import javax.net.ssl.SSLContext;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -46,6 +53,9 @@ public final class PlaywrightNodeSupport {
     private static final long MIN_NODE_BYTES = 8L * 1024 * 1024;
     private static final long MAX_COMPRESSED_BYTES = 80L * 1024 * 1024;
     private static final int DOWNLOAD_BUFFER = 64 * 1024;
+    static final int MAX_DOWNLOAD_REDIRECTS = 8;
+    static final int HTTP_TEMP_REDIRECT = 307;
+    static final int HTTP_PERM_REDIRECT = 308;
 
     private static volatile boolean trustAllSsl = false;
 
@@ -101,8 +111,11 @@ public final class PlaywrightNodeSupport {
             if (logger != null) {
                 logger.accept("[初始化] 正在下載瀏覽器驅動（首次需連網，約數十 MB）…");
             }
-            downloadAndInstallDriver(home, version, platform, installDir, logger);
+            runDownloadWithOptionalUi(logger, (session) ->
+                    downloadAndInstallDriver(home, version, platform, installDir, session));
             applyCliDir(installDir, logger);
+        } catch (TransferIo.CancelledException e) {
+            throw new IllegalStateException("已取消瀏覽器驅動下載", e);
         } catch (IOException e) {
             throw new IllegalStateException(
                     "無法準備瀏覽器驅動：" + e.getMessage()
@@ -352,7 +365,7 @@ public final class PlaywrightNodeSupport {
     }
 
     private static void downloadAndInstallDriver(
-            Path home, String version, String platform, Path installDir, Consumer<String> logger)
+            Path home, String version, String platform, Path installDir, DownloadSession session)
             throws IOException {
         IOException lastFailure = null;
         for (URI uri : driverDownloadUrls(version, platform)) {
@@ -360,14 +373,16 @@ public final class PlaywrightNodeSupport {
                 continue;
             }
             try {
-                downloadAndInstallFromZip(installDir, platform, uri, logger);
+                downloadAndInstallFromZip(installDir, platform, uri, session);
                 return;
+            } catch (TransferIo.CancelledException e) {
+                throw e;
             } catch (IOException e) {
                 lastFailure = e;
             }
         }
         try {
-            downloadAndInstallFromMavenBundle(installDir, version, platform, logger);
+            downloadAndInstallFromMavenBundle(installDir, version, platform, session);
             return;
         } catch (IOException e) {
             if (lastFailure == null) {
@@ -378,7 +393,7 @@ public final class PlaywrightNodeSupport {
     }
 
     private static void downloadAndInstallFromZip(
-            Path installDir, String platform, URI uri, Consumer<String> logger)
+            Path installDir, String platform, URI uri, DownloadSession session)
             throws IOException {
         Path parent = installDir.getParent();
         if (parent != null) {
@@ -386,49 +401,32 @@ public final class PlaywrightNodeSupport {
         }
         Path tmpZip = Files.createTempFile(parent != null ? parent : installDir, "pw-driver-", ".zip");
         try {
-            HttpURLConnection connection = openDownload(uri);
+            String hash = downloadZipToFile(uri, tmpZip, session);
+            session.throwIfCancelled();
+            session.preparing("正在解壓瀏覽器驅動…");
+            if (Files.isDirectory(installDir)) {
+                cleanInstallDir(installDir);
+            }
+            Files.createDirectories(installDir);
             try {
-                int code = connection.getResponseCode();
-                if (code != HttpURLConnection.HTTP_OK) {
-                    throw new IOException("下載失敗（HTTP " + code + "）：" + uri);
-                }
-                long total = connection.getContentLengthLong();
-                try (InputStream in = connection.getInputStream();
-                     OutputStream out = Files.newOutputStream(tmpZip)) {
-                    MessageDigest digest = MessageDigest.getInstance("SHA-256");
-                    byte[] buffer = new byte[DOWNLOAD_BUFFER];
-                    long done = 0;
-                    int lastPct = -1;
-                    int read;
-                    while ((read = in.read(buffer)) >= 0) {
-                        if (read > 0) {
-                            digest.update(buffer, 0, read);
-                            out.write(buffer, 0, read);
-                            done += read;
-                            if (logger != null && total > 0) {
-                                int pct = (int) Math.min(100, (done * 100) / total);
-                                if (pct >= lastPct + 10 || pct == 100) {
-                                    lastPct = pct;
-                                    logger.accept("[初始化] 瀏覽器驅動下載中… " + pct + "%");
-                                }
-                            }
-                        }
-                    }
-                    String hash = toHex(digest.digest());
-                    if (Files.isDirectory(installDir)) {
-                        cleanInstallDir(installDir);
-                    }
-                    Files.createDirectories(installDir);
-                    extractZip(tmpZip, installDir);
-                    finalizeDriverInstall(installDir, platform, hash);
-                } catch (NoSuchAlgorithmException e) {
-                    throw new IllegalStateException(e);
-                }
-            } finally {
-                connection.disconnect();
+                extractZip(tmpZip, installDir, session.cancel);
+                finalizeDriverInstall(installDir, platform, hash);
+            } catch (IOException e) {
+                cleanInstallDir(installDir);
+                throw e;
             }
         } finally {
             Files.deleteIfExists(tmpZip);
+        }
+    }
+
+    static String downloadZipToFile(URI uri, Path dest, DownloadSession session) throws IOException {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            downloadToFile(uri, dest, session, digest);
+            return toHex(digest.digest());
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
         }
     }
 
@@ -448,10 +446,13 @@ public final class PlaywrightNodeSupport {
         }
     }
 
-    private static void extractZip(Path zip, Path dest) throws IOException {
+    private static void extractZip(Path zip, Path dest, TransferCancel cancel) throws IOException {
         try (ZipInputStream in = new ZipInputStream(Files.newInputStream(zip))) {
             ZipEntry entry;
             while ((entry = in.getNextEntry()) != null) {
+                if (cancel != null) {
+                    cancel.throwIfCancelled();
+                }
                 if (entry.isDirectory()) {
                     Files.createDirectories(dest.resolve(entry.getName()));
                 } else {
@@ -484,30 +485,35 @@ public final class PlaywrightNodeSupport {
     }
 
     private static void downloadAndInstallFromMavenBundle(
-            Path installDir, String version, String platform, Consumer<String> logger) throws IOException {
+            Path installDir, String version, String platform, DownloadSession session) throws IOException {
         URI uri = mavenDriverBundle(version);
         Path parent = installDir.getParent();
         if (parent != null) {
             Files.createDirectories(parent);
         }
-        if (logger != null) {
-            logger.accept(trustAllSsl
-                    ? "[初始化] 正在自 Maven Central 取得瀏覽器驅動（SSL 信任全部憑證）…"
-                    : "[初始化] 正在自 Maven Central 取得瀏覽器驅動…");
-        }
+        String mavenStatus = trustAllSsl
+                ? "正在自 Maven Central 取得瀏覽器驅動（SSL 信任全部憑證）…"
+                : "正在自 Maven Central 取得瀏覽器驅動…";
+        session.preparing("[初始化] " + mavenStatus);
         IOException rangeFailure = null;
         try {
-            installPlatformFromMavenBundle(new HttpRangeSource(uri), installDir, platform);
+            installPlatformFromMavenBundle(new HttpRangeSource(uri, session.cancel), installDir, platform, session);
             return;
+        } catch (TransferIo.CancelledException e) {
+            throw e;
         } catch (IOException e) {
             rangeFailure = e;
         }
+        session.preparing("[初始化] " + mavenStatus);
         Path tmpJar = Files.createTempFile(parent != null ? parent : installDir, "pw-bundle-", ".jar");
         try {
-            downloadToFile(uri, tmpJar, logger);
-            installPlatformFromMavenBundle(new FileRangeSource(tmpJar), installDir, platform);
+            downloadToFile(uri, tmpJar, session, null);
+            session.throwIfCancelled();
+            session.preparing("正在解壓瀏覽器驅動…");
+            installPlatformFromMavenBundle(new FileRangeSource(tmpJar), installDir, platform, session);
         } catch (IOException e) {
-            if (rangeFailure != null) {
+            cleanInstallDir(installDir);
+            if (rangeFailure != null && !(e instanceof TransferIo.CancelledException)) {
                 throw new IOException(rangeFailure.getMessage() + "；" + e.getMessage(), e);
             }
             throw e;
@@ -517,14 +523,25 @@ public final class PlaywrightNodeSupport {
     }
 
     private static void installPlatformFromMavenBundle(
-            RangeSource source, Path installDir, String platform) throws IOException {
+            RangeSource source, Path installDir, String platform, DownloadSession session) throws IOException {
+        if (session != null) {
+            session.throwIfCancelled();
+        }
         if (Files.isDirectory(installDir)) {
             cleanInstallDir(installDir);
         }
         Files.createDirectories(installDir);
-        extractDriverPlatformFromBundle(source, platform, installDir);
-        try (InputStream in = Files.newInputStream(installDir.resolve(nodeFileName(platform)))) {
-            finalizeDriverInstall(installDir, platform, sha256Hex(in));
+        try {
+            extractDriverPlatformFromBundle(source, platform, installDir);
+            if (session != null) {
+                session.throwIfCancelled();
+            }
+            try (InputStream in = Files.newInputStream(installDir.resolve(nodeFileName(platform)))) {
+                finalizeDriverInstall(installDir, platform, sha256Hex(in));
+            }
+        } catch (IOException e) {
+            cleanInstallDir(installDir);
+            throw e;
         }
     }
 
@@ -589,14 +606,29 @@ public final class PlaywrightNodeSupport {
         return names;
     }
 
-    private static void downloadToFile(URI uri, Path dest, Consumer<String> logger) throws IOException {
-        HttpURLConnection connection = openDownload(uri);
+    static void downloadToFile(URI uri, Path dest, DownloadSession session) throws IOException {
+        downloadToFile(uri, dest, session, null);
+    }
+
+    static void downloadToFile(URI uri, Path dest, DownloadSession session, MessageDigest digest)
+            throws IOException {
+        TransferCancel cancel = session == null ? null : session.cancel;
+        HttpURLConnection connection = openDownload(uri, cancel);
+        boolean complete = false;
         try {
+            if (cancel != null) {
+                cancel.throwIfCancelled();
+                HttpURLConnection abort = connection;
+                cancel.onCancel(() -> disconnectQuietly(abort));
+            }
             int code = connection.getResponseCode();
             if (code != HttpURLConnection.HTTP_OK) {
                 throw new IOException("下載失敗（HTTP " + code + "）：" + uri);
             }
-            long total = connection.getContentLengthLong();
+            long total = resolvedContentLength(connection);
+            if (session != null) {
+                session.progress(0L, total);
+            }
             try (InputStream in = connection.getInputStream();
                  OutputStream out = Files.newOutputStream(dest)) {
                 byte[] buffer = new byte[DOWNLOAD_BUFFER];
@@ -604,50 +636,293 @@ public final class PlaywrightNodeSupport {
                 int lastPct = -1;
                 int read;
                 while ((read = in.read(buffer)) >= 0) {
+                    if (cancel != null) {
+                        cancel.throwIfCancelled();
+                    }
                     if (read > 0) {
+                        if (digest != null) {
+                            digest.update(buffer, 0, read);
+                        }
                         out.write(buffer, 0, read);
                         done += read;
-                        if (logger != null && total > 0) {
-                            int pct = (int) Math.min(100, (done * 100) / total);
-                            if (pct >= lastPct + 10 || pct == 100) {
-                                lastPct = pct;
-                                logger.accept("[初始化] 瀏覽器驅動下載中… " + pct + "%");
+                        if (session != null) {
+                            session.progress(done, total);
+                            if (total > 0) {
+                                int pct = (int) Math.min(100, (done * 100) / total);
+                                if (pct >= lastPct + 10 || pct == 100) {
+                                    lastPct = pct;
+                                    session.log("[初始化] 瀏覽器驅動下載中… " + pct + "%");
+                                }
                             }
                         }
                     }
                 }
+                if (cancel != null) {
+                    cancel.throwIfCancelled();
+                }
+                if (total > 0L && done != total) {
+                    throw new IOException("下載不完整（" + done + " / " + total + "）");
+                }
             }
+            complete = true;
+        } catch (IOException e) {
+            if (cancel != null && cancel.isCancelled()) {
+                throw new TransferIo.CancelledException();
+            }
+            throw e;
         } finally {
-            connection.disconnect();
+            disconnectQuietly(connection);
+            if (!complete) {
+                Files.deleteIfExists(dest);
+            }
         }
+    }
+
+    /** 最終回應的 Content-Length；未知或非法時回傳 -1，進度條改走不定進度。 */
+    static long resolvedContentLength(HttpURLConnection connection) {
+        if (connection == null) {
+            return -1L;
+        }
+        long total = connection.getContentLengthLong();
+        return total > 0L ? total : -1L;
     }
 
     static int httpHeadStatusFollowingRedirects(URI uri) throws IOException {
-        HttpURLConnection connection = (HttpURLConnection) uri.toURL().openConnection();
-        applyTrustAllSsl(connection);
-        connection.setInstanceFollowRedirects(true);
-        connection.setConnectTimeout(20_000);
-        connection.setReadTimeout(60_000);
-        connection.setUseCaches(false);
-        connection.setRequestMethod("HEAD");
-        connection.setRequestProperty("User-Agent", "SKLbaby");
+        return httpHeadStatusFollowingRedirects(uri, null);
+    }
+
+    static int httpHeadStatusFollowingRedirects(URI uri, TransferCancel cancel) throws IOException {
+        HttpURLConnection connection = openFollowingRedirects(uri, "HEAD", null, 20_000, 60_000, cancel);
         try {
             return connection.getResponseCode();
         } finally {
-            connection.disconnect();
+            disconnectQuietly(connection);
         }
     }
 
-    private static HttpURLConnection openDownload(URI uri) throws IOException {
-        HttpURLConnection connection = (HttpURLConnection) uri.toURL().openConnection();
-        applyTrustAllSsl(connection);
-        connection.setInstanceFollowRedirects(true);
-        connection.setConnectTimeout(20_000);
-        connection.setReadTimeout(600_000);
-        connection.setUseCaches(false);
-        connection.setRequestMethod("GET");
-        connection.setRequestProperty("User-Agent", "SKLbaby");
-        return connection;
+    static HttpURLConnection openDownload(URI uri) throws IOException {
+        return openDownload(uri, null);
+    }
+
+    static HttpURLConnection openDownload(URI uri, TransferCancel cancel) throws IOException {
+        return openFollowingRedirects(uri, "GET", null, 20_000, 600_000, cancel);
+    }
+
+    static boolean isRedirectStatus(int code) {
+        return code == HttpURLConnection.HTTP_MOVED_PERM
+                || code == HttpURLConnection.HTTP_MOVED_TEMP
+                || code == HttpURLConnection.HTTP_SEE_OTHER
+                || code == HTTP_TEMP_REDIRECT
+                || code == HTTP_PERM_REDIRECT;
+    }
+
+    static HttpURLConnection openFollowingRedirects(
+            URI uri, String method, String range, int connectTimeout, int readTimeout, TransferCancel cancel)
+            throws IOException {
+        if (uri == null) {
+            throw new IOException("下載位址無效");
+        }
+        URI current = uri;
+        HttpURLConnection connection = null;
+        for (int hop = 0; hop < MAX_DOWNLOAD_REDIRECTS; hop++) {
+            if (cancel != null) {
+                cancel.throwIfCancelled();
+            }
+            disconnectQuietly(connection);
+            connection = null;
+            assertSupportedDownloadUri(current);
+            connection = (HttpURLConnection) current.toURL().openConnection();
+            applyTrustAllSsl(connection);
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(connectTimeout);
+            connection.setReadTimeout(readTimeout);
+            connection.setUseCaches(false);
+            connection.setRequestMethod(method);
+            connection.setRequestProperty("User-Agent", "SKLbaby");
+            if (range != null && !range.isBlank()) {
+                connection.setRequestProperty("Range", range);
+            }
+            int code = connection.getResponseCode();
+            if (!isRedirectStatus(code)) {
+                return connection;
+            }
+            String location = connection.getHeaderField("Location");
+            if (location == null || location.isBlank()) {
+                disconnectQuietly(connection);
+                throw new IOException("下載轉址缺少 Location");
+            }
+            current = current.resolve(location.trim());
+            drainRedirectBody(connection);
+        }
+        disconnectQuietly(connection);
+        throw new IOException("下載轉址過多");
+    }
+
+    static void assertSupportedDownloadUri(URI uri) throws IOException {
+        if (uri == null || uri.getScheme() == null) {
+            throw new IOException("不支援的下載位址");
+        }
+        String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
+        if (!"http".equals(scheme) && !"https".equals(scheme)) {
+            throw new IOException("不支援的下載位址：" + scheme);
+        }
+    }
+
+    private static void drainRedirectBody(HttpURLConnection connection) {
+        if (connection == null) {
+            return;
+        }
+        try (InputStream in = connection.getErrorStream() == null
+                ? connection.getInputStream()
+                : connection.getErrorStream()) {
+            if (in != null) {
+                in.readAllBytes();
+            }
+        } catch (IOException ignored) {
+        }
+    }
+
+    static void disconnectQuietly(HttpURLConnection connection) {
+        if (connection == null) {
+            return;
+        }
+        try {
+            InputStream err = connection.getErrorStream();
+            if (err != null) {
+                err.close();
+            }
+        } catch (IOException ignored) {
+        }
+        connection.disconnect();
+    }
+
+    @FunctionalInterface
+    interface DownloadWork {
+        void run(DownloadSession session) throws IOException;
+    }
+
+    static final class DownloadSession {
+        final Consumer<String> logger;
+        final TransferIo.Progress progress;
+        final TransferCancel cancel;
+        final TransferProgressDialog dialog;
+
+        DownloadSession(Consumer<String> logger, TransferIo.Progress progress, TransferCancel cancel,
+                        TransferProgressDialog dialog) {
+            this.logger = logger;
+            this.progress = progress;
+            this.cancel = cancel;
+            this.dialog = dialog;
+        }
+
+        static DownloadSession of(Consumer<String> logger, TransferIo.Progress progress, TransferCancel cancel) {
+            return new DownloadSession(logger, progress, cancel, null);
+        }
+
+        void throwIfCancelled() throws TransferIo.CancelledException {
+            if (cancel != null) {
+                cancel.throwIfCancelled();
+            }
+        }
+
+        void log(String message) {
+            if (logger != null && message != null) {
+                logger.accept(message);
+            }
+        }
+
+        void progress(long transferred, long total) {
+            if (progress != null) {
+                progress.onProgress(transferred, total);
+            }
+        }
+
+        void preparing(String message) {
+            log(message);
+            if (dialog != null) {
+                dialog.setPreparing(stripInitPrefix(message));
+            }
+        }
+    }
+
+    static String stripInitPrefix(String message) {
+        if (message == null) {
+            return "";
+        }
+        String prefix = "[初始化] ";
+        return message.startsWith(prefix) ? message.substring(prefix.length()) : message;
+    }
+
+    static void runDownloadWithOptionalUi(Consumer<String> logger, DownloadWork work) throws IOException {
+        TransferCancel cancel = new TransferCancel();
+        TransferProgressDialog dialog = openDownloadProgressDialog(cancel);
+        TransferIo.Progress progress = dialog == null ? null : dialog::setProgress;
+        DownloadSession session = new DownloadSession(logger, progress, cancel, dialog);
+        try {
+            work.run(session);
+            if (dialog != null) {
+                dialog.finishAndAwait();
+            }
+        } finally {
+            if (dialog != null) {
+                dialog.close();
+            }
+        }
+    }
+
+    static boolean shouldShowDownloadProgressUi() {
+        try {
+            if (GraphicsEnvironment.isHeadless()) {
+                return false;
+            }
+            for (Window window : Window.getWindows()) {
+                if (window != null && window.isShowing()) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (HeadlessException ex) {
+            return false;
+        }
+    }
+
+    private static TransferProgressDialog openDownloadProgressDialog(TransferCancel cancel) {
+        if (!shouldShowDownloadProgressUi()) {
+            return null;
+        }
+        try {
+            TransferProgressDialog[] holder = new TransferProgressDialog[1];
+            Runnable open = () -> {
+                holder[0] = TransferProgressDialog.open(findVisibleWindow(), "瀏覽器驅動");
+                holder[0].setOnCancel(cancel::cancel);
+                holder[0].setStatus("正在下載瀏覽器驅動（首次需連網，約數十 MB）…");
+            };
+            if (SwingUtilities.isEventDispatchThread()) {
+                open.run();
+            } else {
+                SwingUtilities.invokeAndWait(open);
+            }
+            return holder[0];
+        } catch (HeadlessException ex) {
+            return null;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return null;
+        } catch (java.lang.reflect.InvocationTargetException ex) {
+            return null;
+        }
+    }
+
+    private static Component findVisibleWindow() {
+        try {
+            for (Window window : Window.getWindows()) {
+                if (window != null && window.isShowing()) {
+                    return window;
+                }
+            }
+        } catch (HeadlessException ignored) {
+        }
+        return null;
     }
 
     static URI mavenDriverBundle(String version) {
@@ -817,10 +1092,16 @@ public final class PlaywrightNodeSupport {
 
     static final class HttpRangeSource implements RangeSource {
         private final URI uri;
+        private final TransferCancel cancel;
         private long length = -1;
 
         HttpRangeSource(URI uri) {
+            this(uri, null);
+        }
+
+        HttpRangeSource(URI uri, TransferCancel cancel) {
             this.uri = uri;
+            this.cancel = cancel;
         }
 
         @Override
@@ -877,18 +1158,7 @@ public final class PlaywrightNodeSupport {
         }
 
         private HttpURLConnection openRange(String range, String method) throws IOException {
-            HttpURLConnection connection = (HttpURLConnection) uri.toURL().openConnection();
-            applyTrustAllSsl(connection);
-            connection.setInstanceFollowRedirects(true);
-            connection.setConnectTimeout(20_000);
-            connection.setReadTimeout(180_000);
-            connection.setUseCaches(false);
-            connection.setRequestMethod(method);
-            connection.setRequestProperty("User-Agent", "SKLbaby");
-            if (range != null) {
-                connection.setRequestProperty("Range", range);
-            }
-            return connection;
+            return openFollowingRedirects(uri, method, range, 20_000, 180_000, cancel);
         }
     }
 }
