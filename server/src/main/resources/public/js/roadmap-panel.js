@@ -44,6 +44,78 @@ export function filterIssues(issues, filter, query) {
   });
 }
 
+export const ROADMAP_PAGE_SIZE = 10;
+
+function positiveInt(value, fallback) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return fallback;
+  return Math.floor(n);
+}
+
+/** 總頁數：0 筆為 0 頁，其餘無條件進位。 */
+export function roadmapPageCount(total, pageSize) {
+  const size = positiveInt(pageSize, ROADMAP_PAGE_SIZE);
+  const n = Number(total);
+  const safe = Number.isFinite(n) && n > 0 ? n : 0;
+  return Math.ceil(safe / size);
+}
+
+export function clampRoadmapPage(page, totalPages) {
+  const pages = Number(totalPages);
+  const safePages = Number.isFinite(pages) && pages > 0 ? Math.floor(pages) : 0;
+  if (safePages <= 0) return 1;
+  const p = Number(page);
+  const safe = Number.isFinite(p) && p >= 1 ? Math.floor(p) : 1;
+  return Math.min(safe, safePages);
+}
+
+export function sliceRoadmapPage(items, page, pageSize) {
+  const list = Array.isArray(items) ? items : [];
+  const size = positiveInt(pageSize, ROADMAP_PAGE_SIZE);
+  const total = list.length;
+  const totalPages = roadmapPageCount(total, size);
+  const current = clampRoadmapPage(page, totalPages);
+  const start = totalPages === 0 ? 0 : (current - 1) * size;
+  return {
+    items: list.slice(start, start + size),
+    page: current,
+    pageSize: size,
+    total,
+    totalPages,
+    hasPrev: current > 1,
+    hasNext: totalPages > 0 && current < totalPages
+  };
+}
+
+export function roadmapPagerLabel(page, totalPages) {
+  const pages = Number(totalPages);
+  const safePages = Number.isFinite(pages) && pages > 0 ? Math.floor(pages) : 0;
+  const current = clampRoadmapPage(page, safePages);
+  return '第 ' + current + ' / ' + Math.max(safePages, 1) + ' 頁';
+}
+
+export function roadmapScrollBehavior(win) {
+  const w = win || globalThis;
+  if (w && w.navigator && w.navigator.webdriver) return 'auto';
+  if (w && typeof w.matchMedia === 'function') {
+    try {
+      if (w.matchMedia('(prefers-reduced-motion: reduce)').matches) return 'auto';
+    } catch (err) {
+      // 忽略不相容的 matchMedia
+    }
+  }
+  return 'smooth';
+}
+
+export function scrollRoadmapToTop(el, win) {
+  if (!el || typeof el.scrollIntoView !== 'function') return;
+  el.scrollIntoView({
+    block: 'start',
+    inline: 'nearest',
+    behavior: roadmapScrollBehavior(win)
+  });
+}
+
 /** 台北時間（Asia/Taipei），接受毫秒或 ISO 字串，附「台北」標籤。 */
 export function formatTaipeiTime(value) {
   if (value == null || value === '') return '';
@@ -215,10 +287,15 @@ export function createRoadmapController(opts) {
   const filterBtns = root && root.querySelectorAll
     ? Array.from(root.querySelectorAll('[data-roadmap-filter]'))
     : [];
+  const pagerEl = root && root.querySelector('[data-roadmap-pager]');
+  const pageStatus = root && root.querySelector('[data-roadmap-page-status]');
+  const prevBtn = root && root.querySelector('[data-roadmap-page="prev"]');
+  const nextBtn = root && root.querySelector('[data-roadmap-page="next"]');
   const win = (opts && opts.win) || globalThis;
   let latest = null;
   let searchRaw = '';
   let filter = 'open';
+  let page = 1;
 
   function searchQuery() {
     return parseRoadmapSearchQuery(searchRaw);
@@ -235,6 +312,32 @@ export function createRoadmapController(opts) {
       btn.classList.toggle('is-active', on);
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
+  }
+
+  function updatePager(slice) {
+    if (pagerEl) pagerEl.hidden = !(slice && slice.totalPages > 1);
+    if (pageStatus) {
+      pageStatus.textContent = slice ? roadmapPagerLabel(slice.page, slice.totalPages) : '';
+    }
+    if (prevBtn) {
+      const on = !!(slice && slice.hasPrev);
+      prevBtn.disabled = !on;
+      prevBtn.setAttribute('aria-disabled', on ? 'false' : 'true');
+    }
+    if (nextBtn) {
+      const on = !!(slice && slice.hasNext);
+      nextBtn.disabled = !on;
+      nextBtn.setAttribute('aria-disabled', on ? 'false' : 'true');
+    }
+  }
+
+  function goToPage(nextPage) {
+    const visible = filterIssues((latest && latest.issues) || [], filter, searchQuery());
+    const sliced = sliceRoadmapPage(visible, nextPage);
+    if (sliced.page === page) return;
+    page = sliced.page;
+    if (latest) apply(latest);
+    scrollRoadmapToTop(listEl || root, win);
   }
 
   function apply(data) {
@@ -264,9 +367,12 @@ export function createRoadmapController(opts) {
     }
     const query = searchQuery();
     const visible = filterIssues((latest && latest.issues) || [], filter, query);
+    const sliced = sliceRoadmapPage(visible, page);
+    page = sliced.page;
+    updatePager(sliced);
     if (listEl) {
       while (listEl.firstChild) listEl.removeChild(listEl.firstChild);
-      visible.forEach((issue) => {
+      sliced.items.forEach((issue) => {
         const href = issue.htmlUrl || ('https://github.com/p4774756/PunchClock/issues/' + issue.number);
         const card = createGithubLink(doc, {
           className: 'roadmap-issue',
@@ -303,6 +409,7 @@ export function createRoadmapController(opts) {
   if (searchInput) {
     searchInput.addEventListener('input', () => {
       searchRaw = searchInput.value || '';
+      page = 1;
       updateSearchChrome();
       if (latest) apply(latest);
     });
@@ -310,6 +417,7 @@ export function createRoadmapController(opts) {
   if (searchClear) {
     searchClear.addEventListener('click', () => {
       searchRaw = '';
+      page = 1;
       if (searchInput) searchInput.value = '';
       updateSearchChrome();
       if (searchEmpty) searchEmpty.hidden = true;
@@ -321,10 +429,17 @@ export function createRoadmapController(opts) {
     btn.addEventListener('click', () => {
       const next = btn.getAttribute('data-roadmap-filter') || 'open';
       filter = next === 'closed' || next === 'all' ? next : 'open';
+      page = 1;
       updateFilterChrome();
       if (latest) apply(latest);
     });
   });
+  if (prevBtn) {
+    prevBtn.addEventListener('click', () => { goToPage(page - 1); });
+  }
+  if (nextBtn) {
+    nextBtn.addEventListener('click', () => { goToPage(page + 1); });
+  }
   updateSearchChrome();
   updateFilterChrome();
 
