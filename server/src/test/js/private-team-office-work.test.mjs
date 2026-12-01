@@ -7,19 +7,20 @@ const {
   isOfficeOkiOwner
 } = await loadPublicModule('private-team-office-work.js');
 
-test('現場心跳已停、只剩 lastNote 的未完成單：特助面板與超時空仍顯示，秘書進行中不列出', () => {
+test('現場心跳已停、帳本仍有未完成單：特助面板與超時空仍顯示，秘書進行中不列出', () => {
   const body = {
     success: true,
     characters: {
       tiger: { status: '待命中', active: [], completedToday: [], queue: [] }
     },
     okiDirect: {
-      active: false,
+      active: true,
       staff: 'f',
-      lastNote: '#1076 二樓泳褲剪裁',
-      lastSince: '2026-11-30T08:03:15.027Z',
+      note: '#1076 二樓泳褲剪裁',
+      since: '2026-11-30T08:03:15.027Z',
       issue: 1076,
-      issueUrl: 'https://github.com/p4774756/PunchClock/issues/1076'
+      issueUrl: 'https://github.com/p4774756/PunchClock/issues/1076',
+      items: [{ issue: 1076, title: '#1076 二樓泳褲剪裁', owner: '特助 Oki', ownerStaff: 'f' }]
     }
   };
   const work = officeWorkViewFromPublic(body, Date.parse('2026-11-30T08:10:00Z'));
@@ -34,6 +35,54 @@ test('現場心跳已停、只剩 lastNote 的未完成單：特助面板與超�
   assert.ok(String(work.pipeline.oki.tag).includes('#1076'));
   assert.equal(work.pipeline.activeCount, 1);
   assert.equal(work.pipeline.pads.every((p) => !p.active), true);
+});
+
+test('進行中心跳只有 note／issue、沒有 items：仍顯示為特助進行中', () => {
+  const body = {
+    success: true,
+    characters: {
+      tiger: { status: '待命中', active: [], completedToday: [], queue: [] }
+    },
+    okiDirect: {
+      active: true,
+      staff: 'f',
+      note: '#1134 修特助跨日殘留上工中',
+      since: '2026-12-01T00:30:00.000Z',
+      issue: 1134,
+      issueUrl: 'https://github.com/p4774756/PunchClock/issues/1134'
+    }
+  };
+  const work = officeWorkViewFromPublic(body, Date.parse('2026-12-01T00:40:00Z'));
+  assert.equal(work.okiActive, true);
+  assert.equal(work.okiDirect.active, true);
+  assert.equal(work.okiItems.length, 1);
+  assert.equal(work.okiItems[0].issue, 1134);
+  assert.equal(work.okiItems[0].title, '#1134 修特助跨日殘留上工中');
+});
+
+test('跨日後 completedToday 清空，已結束的 lastNote 不可復活成上工中', () => {
+  const body = {
+    success: true,
+    characters: {
+      tiger: { status: '待命中', active: [], completedToday: [], queue: [] }
+    },
+    okiDirect: {
+      active: false,
+      staff: 'f',
+      lastNote: '#1132 部署後計時',
+      lastSince: '2026-11-30T15:21:14.563Z',
+      issue: 1132,
+      pr: 1133
+    }
+  };
+  const work = officeWorkViewFromPublic(body, Date.parse('2026-11-30T16:10:00Z'));
+  assert.equal(work.okiActive, false);
+  assert.equal(work.okiItems.length, 0);
+  assert.equal(work.okiDirect.active, false);
+  assert.equal(work.okiDirect.lastNote, '#1132 部署後計時');
+  assert.equal(work.okiDirect.issue, 1132);
+  assert.equal(work.pipeline.oki.active, false);
+  assert.equal(work.pipeline.activeCount, 0);
 });
 
 test('可同時掛多筆特助的單，已完成的不會再出現', () => {
