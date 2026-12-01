@@ -18,6 +18,7 @@ import javax.net.ssl.SSLSocketFactory;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
@@ -25,8 +26,11 @@ import static org.junit.Assert.assertTrue;
 public class PlaywrightNodeSupportTest {
 
     @After
-    public void resetTrustAllSsl() {
+    public void resetTrustAllSslAndRelayHooks() {
         PlaywrightNodeSupport.setTrustAllSsl(false);
+        PlaywrightNodeSupport.setServerUrl("");
+        PlaywrightNodeSupport.setSimulateDirectDownloadFailureForTests(false);
+        RelayProxyService.setAllowLoopbackHttpForTests(false);
     }
 
     @Test
@@ -206,5 +210,63 @@ public class PlaywrightNodeSupportTest {
                         + "      \"revision\": \"9999\"\n    }\n  ]\n}\n",
                 StandardCharsets.UTF_8);
         assertEquals(1148, PlaywrightNodeSupport.readInstalledChromiumRevision(dir.getParent()));
+    }
+
+    @Test
+    public void preferredRelayBaseAcceptsLanHttpAndRejectsRender() {
+        assertEquals("http://10.20.242.120:8888",
+                PlaywrightNodeSupport.preferredRelayBase("http://10.20.242.120:8888/"));
+        assertEquals("http://192.168.1.8:8888",
+                PlaywrightNodeSupport.preferredRelayBase("http://192.168.1.8:8888"));
+        assertEquals("http://127.0.0.1:8888",
+                PlaywrightNodeSupport.preferredRelayBase("http://127.0.0.1:8888"));
+        assertEquals(null, PlaywrightNodeSupport.preferredRelayBase("https://punchclock.onrender.com"));
+        assertEquals(null, PlaywrightNodeSupport.preferredRelayBase(""));
+        assertEquals(null, PlaywrightNodeSupport.preferredRelayBase(null));
+    }
+
+    @Test
+    public void toRelayDownloadUriEncodesAllowlistedTarget() {
+        PlaywrightNodeSupport.setServerUrl("http://10.20.242.120:8888");
+        URI target = URI.create(
+                "https://cdn.playwright.dev/dbazure/download/playwright/builds/driver/"
+                        + "playwright-1.49.0-win32_x64.zip");
+        URI relay = PlaywrightNodeSupport.toRelayDownloadUri(target);
+        assertEquals("http", relay.getScheme());
+        assertEquals("10.20.242.120", relay.getHost());
+        assertEquals(8888, relay.getPort());
+        assertEquals("/relay/playwright-driver", relay.getPath());
+        assertEquals(target.toString(), java.net.URLDecoder.decode(
+                relay.getRawQuery().substring("url=".length()), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    public void toRelayDownloadUriIgnoresDisallowedTargets() {
+        PlaywrightNodeSupport.setServerUrl("http://10.20.242.120:8888");
+        assertEquals(null, PlaywrightNodeSupport.toRelayDownloadUri(
+                URI.create("https://example.com/secret.zip")));
+        assertEquals(null, PlaywrightNodeSupport.toRelayDownloadUri(
+                URI.create("http://cdn.playwright.dev/dbazure/download/playwright/builds/driver/x.zip")));
+    }
+
+    @Test
+    public void chromiumBrowserArchiveUrlsAreAllowlistedForRelay() {
+        PlaywrightNodeSupport.setServerUrl("http://10.20.242.120:8888");
+        for (URI uri : PlaywrightNodeSupport.chromiumBrowserArchiveUrls(1148, "win32_x64")) {
+            assertTrue(uri.toString(), RelayProxyService.isAllowedPlaywrightDownload(uri));
+            assertNotNull(PlaywrightNodeSupport.toRelayDownloadUri(uri));
+        }
+    }
+
+    @Test
+    public void isRetryableNetworkFailureDetectsTimeouts() {
+        assertTrue(PlaywrightNodeSupport.isRetryableNetworkFailure(
+                new java.net.ConnectException("Connection timed out")));
+        assertTrue(PlaywrightNodeSupport.isRetryableNetworkFailure(
+                new java.net.SocketTimeoutException("connect timed out")));
+        assertTrue(PlaywrightNodeSupport.isRetryableNetworkFailure(
+                new java.io.IOException("無法準備", new java.net.ConnectException("timed out"))));
+        assertFalse(PlaywrightNodeSupport.isRetryableNetworkFailure(
+                new java.io.IOException("下載失敗（HTTP 404）")));
     }
 }

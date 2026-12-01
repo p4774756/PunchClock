@@ -1,10 +1,27 @@
 package com.example.service;
 
+import org.junit.After;
 import org.junit.Test;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.ServerSocket;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.Assert.*;
 
 public class RelayProxyServiceTest {
+
+    @After
+    public void clearTestHooks() {
+        RelayProxyService.setAllowLoopbackHttpForTests(false);
+    }
 
     @Test
     public void clampPortReturnsDefaultForInvalidPorts() {
@@ -259,5 +276,292 @@ public class RelayProxyServiceTest {
         service.start(9998, "http://localhost:3000/", "token", null);
         assertEquals("http://localhost:3000", service.getTargetServerUrl());
         service.stop();
+    }
+
+    @Test
+    public void allowlistAcceptsOfficialDriverAndChromiumUrls() {
+        assertTrue(RelayProxyService.isAllowedPlaywrightDownload(URI.create(
+                "https://cdn.playwright.dev/dbazure/download/playwright/builds/driver/playwright-1.49.0-win32_x64.zip")));
+        assertTrue(RelayProxyService.isAllowedPlaywrightDownload(URI.create(
+                "https://cdn.playwright.dev/dbazure/download/playwright/builds/chromium/1148/chromium-win64.zip")));
+        assertTrue(RelayProxyService.isAllowedPlaywrightDownload(URI.create(
+                "https://playwright.download.prss.microsoft.com/dbazure/download/playwright/builds/driver/playwright-1.49.0-mac-arm64.zip")));
+        assertTrue(RelayProxyService.isAllowedPlaywrightDownload(URI.create(
+                "https://playwright.azureedge.net/builds/driver/playwright-1.49.0-mac.zip")));
+        assertTrue(RelayProxyService.isAllowedPlaywrightDownload(URI.create(
+                "https://playwright.azureedge.net/builds/chromium/1148/chromium-win64.zip")));
+        assertTrue(RelayProxyService.isAllowedPlaywrightDownload(URI.create(
+                "https://repo1.maven.org/maven2/com/microsoft/playwright/driver-bundle/1.49.0/driver-bundle-1.49.0.jar")));
+    }
+
+    @Test
+    public void allowlistRejectsOpenProxyTargets() {
+        assertFalse(RelayProxyService.isAllowedPlaywrightDownload(URI.create(
+                "http://cdn.playwright.dev/dbazure/download/playwright/builds/driver/x.zip")));
+        assertFalse(RelayProxyService.isAllowedPlaywrightDownload(URI.create(
+                "https://example.com/builds/driver/x.zip")));
+        assertFalse(RelayProxyService.isAllowedPlaywrightDownload(URI.create(
+                "https://cdn.playwright.dev.evil.com/dbazure/download/playwright/builds/driver/x.zip")));
+        assertFalse(RelayProxyService.isAllowedPlaywrightDownload(URI.create(
+                "https://repo1.maven.org/maven2/com/example/secret/1.0/secret.jar")));
+        assertFalse(RelayProxyService.isAllowedPlaywrightDownload(URI.create(
+                "https://user:pass@cdn.playwright.dev/dbazure/download/playwright/builds/driver/x.zip")));
+        assertFalse(RelayProxyService.isAllowedPlaywrightDownload(URI.create(
+                "https://cdn.playwright.dev:8443/dbazure/download/playwright/builds/driver/x.zip")));
+        assertFalse(RelayProxyService.isAllowedPlaywrightDownload(URI.create(
+                "https://cdn.playwright.dev/etc/passwd")));
+        assertFalse(RelayProxyService.isAllowedPlaywrightDownload(null));
+    }
+
+    @Test
+    public void parseTargetFromQueryAndPathStyle() {
+        URI query = URI.create("http://127.0.0.1:8888/relay/playwright-driver?url="
+                + URLEncoder.encode(
+                        "https://cdn.playwright.dev/dbazure/download/playwright/builds/driver/playwright-1.49.0-win32_x64.zip",
+                        StandardCharsets.UTF_8));
+        assertEquals(
+                "https://cdn.playwright.dev/dbazure/download/playwright/builds/driver/playwright-1.49.0-win32_x64.zip",
+                RelayProxyService.parsePlaywrightDriverTarget(query).toString());
+
+        URI pathStyle = URI.create(
+                "http://127.0.0.1:8888/relay/playwright-driver/builds/chromium/1148/chromium-win64.zip");
+        URI mapped = RelayProxyService.parsePlaywrightDriverTarget(pathStyle);
+        assertEquals(
+                PlaywrightNodeSupport.PLAYWRIGHT_DOWNLOAD_HOST + "/builds/chromium/1148/chromium-win64.zip",
+                mapped.toString());
+        assertTrue(RelayProxyService.isAllowedPlaywrightDownload(mapped));
+    }
+
+    @Test
+    public void driverRelayAllowsGetAndStreamsContentLength() throws Exception {
+        byte[] payload = "playwright-driver-bytes".getBytes(StandardCharsets.UTF_8);
+        com.sun.net.httpserver.HttpServer upstream = startPathServer("/builds/driver/foo.zip", exchange -> {
+            exchange.getResponseHeaders().add("Content-Type", "application/zip");
+            exchange.getResponseHeaders().add("Accept-Ranges", "bytes");
+            exchange.sendResponseHeaders(200, payload.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(payload);
+            }
+        });
+        RelayProxyService service = new RelayProxyService();
+        List<String> logs = new ArrayList<>();
+        RelayProxyService.setAllowLoopbackHttpForTests(true);
+        try {
+            int relayPort = startRelay(service, logs);
+            URI target = URI.create("http://127.0.0.1:" + upstream.getAddress().getPort() + "/builds/driver/foo.zip");
+            HttpURLConnection connection = openRelay(relayPort, target, "GET");
+            try {
+                assertEquals(200, connection.getResponseCode());
+                assertEquals("application/zip", connection.getContentType());
+                assertEquals(String.valueOf(payload.length), connection.getHeaderField("Content-Length"));
+                assertEquals("bytes", connection.getHeaderField("Accept-Ranges"));
+                assertArrayEquals(payload, readAll(connection));
+            } finally {
+                connection.disconnect();
+            }
+            assertTrue(logs.toString(), logs.stream().anyMatch(line -> line.contains("開始代抓瀏覽器驅動")));
+            assertTrue(logs.toString(), logs.stream().anyMatch(line -> line.contains("代抓完成")
+                    && line.contains("(" + payload.length + " bytes)")));
+        } finally {
+            service.stop();
+            upstream.stop(0);
+        }
+    }
+
+    @Test
+    public void driverRelayForwardsRangeAndContentRange() throws Exception {
+        byte[] payload = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".getBytes(StandardCharsets.UTF_8);
+        com.sun.net.httpserver.HttpServer upstream = startPathServer("/builds/driver/foo.zip", exchange -> {
+            String range = exchange.getRequestHeaders().getFirst("Range");
+            assertEquals("bytes=2-6", range);
+            byte[] slice = "CDEFG".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/zip");
+            exchange.getResponseHeaders().add("Accept-Ranges", "bytes");
+            exchange.getResponseHeaders().add("Content-Range", "bytes 2-6/" + payload.length);
+            exchange.sendResponseHeaders(206, slice.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(slice);
+            }
+        });
+        RelayProxyService service = new RelayProxyService();
+        RelayProxyService.setAllowLoopbackHttpForTests(true);
+        try {
+            int relayPort = startRelay(service, null);
+            URI target = URI.create("http://127.0.0.1:" + upstream.getAddress().getPort() + "/builds/driver/foo.zip");
+            HttpURLConnection connection = openRelay(relayPort, target, "GET");
+            connection.setRequestProperty("Range", "bytes=2-6");
+            try {
+                assertEquals(206, connection.getResponseCode());
+                assertEquals("bytes 2-6/26", connection.getHeaderField("Content-Range"));
+                assertEquals("5", connection.getHeaderField("Content-Length"));
+                assertArrayEquals("CDEFG".getBytes(StandardCharsets.UTF_8), readAll(connection));
+            } finally {
+                connection.disconnect();
+            }
+        } finally {
+            service.stop();
+            upstream.stop(0);
+        }
+    }
+
+    @Test
+    public void driverRelayFollowsAllowlistedRedirect() throws Exception {
+        byte[] payload = "redirected-driver".getBytes(StandardCharsets.UTF_8);
+        int[] upstreamPort = new int[1];
+        com.sun.net.httpserver.HttpServer upstream =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        upstream.createContext("/builds/driver/start.zip", exchange -> {
+            exchange.getResponseHeaders().add("Location",
+                    "http://127.0.0.1:" + upstreamPort[0] + "/builds/driver/final.zip");
+            exchange.sendResponseHeaders(302, -1);
+        });
+        upstream.createContext("/builds/driver/final.zip", exchange -> {
+            exchange.getResponseHeaders().add("Content-Type", "application/octet-stream");
+            exchange.sendResponseHeaders(200, payload.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(payload);
+            }
+        });
+        upstream.start();
+        upstreamPort[0] = upstream.getAddress().getPort();
+        RelayProxyService service = new RelayProxyService();
+        RelayProxyService.setAllowLoopbackHttpForTests(true);
+        try {
+            int relayPort = startRelay(service, null);
+            URI target = URI.create("http://127.0.0.1:" + upstreamPort[0] + "/builds/driver/start.zip");
+            HttpURLConnection connection = openRelay(relayPort, target, "GET");
+            try {
+                assertEquals(200, connection.getResponseCode());
+                assertArrayEquals(payload, readAll(connection));
+            } finally {
+                connection.disconnect();
+            }
+        } finally {
+            service.stop();
+            upstream.stop(0);
+        }
+    }
+
+    @Test
+    public void driverRelayRejectsRedirectOutsideAllowlist() throws Exception {
+        com.sun.net.httpserver.HttpServer upstream = startPathServer("/builds/driver/start.zip", exchange -> {
+            exchange.getResponseHeaders().add("Location", "https://example.com/secret.zip");
+            exchange.sendResponseHeaders(302, -1);
+        });
+        RelayProxyService service = new RelayProxyService();
+        List<String> logs = new ArrayList<>();
+        RelayProxyService.setAllowLoopbackHttpForTests(true);
+        try {
+            int relayPort = startRelay(service, logs);
+            URI target = URI.create("http://127.0.0.1:" + upstream.getAddress().getPort() + "/builds/driver/start.zip");
+            HttpURLConnection connection = openRelay(relayPort, target, "GET");
+            try {
+                assertEquals(403, connection.getResponseCode());
+                assertTrue(new String(readError(connection), StandardCharsets.UTF_8).contains("轉址不在允許清單"));
+            } finally {
+                connection.disconnect();
+            }
+            assertTrue(logs.toString(), logs.stream().anyMatch(line -> line.contains("轉址不在允許清單")));
+        } finally {
+            service.stop();
+            upstream.stop(0);
+        }
+    }
+
+    @Test
+    public void driverRelayRejectsDisallowedUrlAndNonGetMethods() throws Exception {
+        int[] hits = {0};
+        com.sun.net.httpserver.HttpServer upstream = startPathServer("/builds/driver/foo.zip", exchange -> {
+            hits[0]++;
+            boolean head = "HEAD".equalsIgnoreCase(exchange.getRequestMethod());
+            exchange.sendResponseHeaders(200, head ? -1 : 0);
+        });
+        RelayProxyService service = new RelayProxyService();
+        RelayProxyService.setAllowLoopbackHttpForTests(true);
+        try {
+            int relayPort = startRelay(service, null);
+            HttpURLConnection forbidden = (HttpURLConnection) URI.create(
+                    "http://127.0.0.1:" + relayPort + "/relay/playwright-driver?url="
+                            + URLEncoder.encode("https://example.com/secret.zip", StandardCharsets.UTF_8))
+                    .toURL().openConnection();
+            forbidden.setConnectTimeout(3000);
+            forbidden.setReadTimeout(5000);
+            try {
+                assertEquals(403, forbidden.getResponseCode());
+            } finally {
+                forbidden.disconnect();
+            }
+
+            URI allowed = URI.create("http://127.0.0.1:" + upstream.getAddress().getPort() + "/builds/driver/foo.zip");
+            HttpURLConnection post = openRelay(relayPort, allowed, "POST");
+            try {
+                assertEquals(403, post.getResponseCode());
+            } finally {
+                post.disconnect();
+            }
+
+            HttpURLConnection head = openRelay(relayPort, allowed, "HEAD");
+            try {
+                assertEquals(200, head.getResponseCode());
+                assertEquals(-1, head.getInputStream().read());
+            } finally {
+                head.disconnect();
+            }
+            assertEquals(1, hits[0]);
+        } finally {
+            service.stop();
+            upstream.stop(0);
+        }
+    }
+
+    private static int startRelay(RelayProxyService service, List<String> logs) throws Exception {
+        int port = findFreePort();
+        assertTrue(service.start(port, "http://127.0.0.1:9", "token", logs == null ? null : logs::add));
+        return service.getPort();
+    }
+
+    private static com.sun.net.httpserver.HttpServer startPathServer(
+            String path, com.sun.net.httpserver.HttpHandler handler) throws Exception {
+        com.sun.net.httpserver.HttpServer server =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext(path, handler);
+        server.start();
+        return server;
+    }
+
+    private static HttpURLConnection openRelay(int relayPort, URI target, String method) throws Exception {
+        String url = "http://127.0.0.1:" + relayPort + "/relay/playwright-driver?url="
+                + URLEncoder.encode(target.toString(), StandardCharsets.UTF_8);
+        HttpURLConnection connection = (HttpURLConnection) URI.create(url).toURL().openConnection();
+        connection.setInstanceFollowRedirects(false);
+        connection.setConnectTimeout(3000);
+        connection.setReadTimeout(5000);
+        connection.setRequestMethod(method);
+        return connection;
+    }
+
+    private static byte[] readAll(HttpURLConnection connection) throws Exception {
+        try (InputStream in = connection.getInputStream();
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            in.transferTo(out);
+            return out.toByteArray();
+        }
+    }
+
+    private static byte[] readError(HttpURLConnection connection) throws Exception {
+        try (InputStream in = connection.getErrorStream();
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            if (in != null) {
+                in.transferTo(out);
+            }
+            return out.toByteArray();
+        }
+    }
+
+    private static int findFreePort() throws Exception {
+        try (ServerSocket socket = new ServerSocket(0)) {
+            socket.setReuseAddress(true);
+            return socket.getLocalPort();
+        }
     }
 }

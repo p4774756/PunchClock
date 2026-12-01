@@ -11,8 +11,14 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
+import java.net.ConnectException;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.NoRouteToHostException;
+import java.net.SocketTimeoutException;
 import java.net.URI;
+import java.net.URLEncoder;
+import java.net.UnknownHostException;
 import javax.net.ssl.HttpsURLConnection;
 import javax.swing.SwingUtilities;
 import javax.net.ssl.SSLContext;
@@ -58,6 +64,9 @@ public final class PlaywrightNodeSupport {
     static final int HTTP_PERM_REDIRECT = 308;
 
     private static volatile boolean trustAllSsl = false;
+    private static volatile String serverUrl = "";
+    private static final ThreadLocal<Boolean> SIMULATE_DIRECT_FAILURE_FOR_TESTS = new ThreadLocal<>();
+    private static final ThreadLocal<DownloadSession> ACTIVE_DOWNLOAD_SESSION = new ThreadLocal<>();
 
     private PlaywrightNodeSupport() {}
 
@@ -67,6 +76,165 @@ public final class PlaywrightNodeSupport {
 
     public static boolean isTrustAllSsl() {
         return trustAllSsl;
+    }
+
+    /** 同事設定的 Server 網址；若是中繼 Proxy，驅動下載失敗時會自動改走代抓。 */
+    public static void setServerUrl(String url) {
+        serverUrl = formatServerUrl(url);
+    }
+
+    public static String getServerUrl() {
+        return serverUrl;
+    }
+
+    static void setSimulateDirectDownloadFailureForTests(boolean enabled) {
+        if (enabled) {
+            SIMULATE_DIRECT_FAILURE_FOR_TESTS.set(true);
+        } else {
+            SIMULATE_DIRECT_FAILURE_FOR_TESTS.remove();
+        }
+    }
+
+    static String formatServerUrl(String url) {
+        if (url == null || url.isBlank()) {
+            return "";
+        }
+        String trimmed = url.trim();
+        if (trimmed.endsWith("/")) {
+            return trimmed.substring(0, trimmed.length() - 1);
+        }
+        return trimmed;
+    }
+
+    static String preferredRelayBase() {
+        return preferredRelayBase(serverUrl);
+    }
+
+    static String preferredRelayBase(String configured) {
+        String base = formatServerUrl(configured);
+        if (base.isEmpty()) {
+            return null;
+        }
+        URI uri;
+        try {
+            uri = URI.create(base);
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+        if (uri.getScheme() == null || uri.getHost() == null) {
+            return null;
+        }
+        if (!isLikelyRelayServer(uri)) {
+            return null;
+        }
+        return base;
+    }
+
+    static boolean isLikelyRelayServer(URI uri) {
+        String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
+        if (!"http".equals(scheme) && !"https".equals(scheme)) {
+            return false;
+        }
+        String host = uri.getHost().toLowerCase(Locale.ROOT);
+        if (isCloudHost(host)) {
+            return false;
+        }
+        if (isPrivateOrLocalHost(host)) {
+            return true;
+        }
+        // 同事通常把中繼設成 http://區網IP:埠；不要把 https 雲端站當成中繼。
+        return "http".equals(scheme);
+    }
+
+    static boolean isCloudHost(String host) {
+        return host.equals("onrender.com")
+                || host.endsWith(".onrender.com")
+                || host.equals("github.com")
+                || host.endsWith(".github.com")
+                || host.equals("githubusercontent.com")
+                || host.endsWith(".githubusercontent.com")
+                || host.equals("maven.org")
+                || host.endsWith(".maven.org")
+                || host.equals("playwright.dev")
+                || host.endsWith(".playwright.dev")
+                || host.equals("playwright.azureedge.net")
+                || host.endsWith(".azureedge.net");
+    }
+
+    static boolean isPrivateOrLocalHost(String host) {
+        if (host == null || host.isEmpty()) {
+            return false;
+        }
+        if ("localhost".equalsIgnoreCase(host) || host.endsWith(".local")) {
+            return true;
+        }
+        try {
+            InetAddress addr = InetAddress.getByName(host);
+            return addr.isLoopbackAddress() || addr.isSiteLocalAddress() || addr.isLinkLocalAddress();
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
+    static boolean isRelayDownloadUri(URI uri) {
+        if (uri == null || uri.getPath() == null) {
+            return false;
+        }
+        String path = uri.getPath();
+        return path.equals(RelayProxyService.PLAYWRIGHT_DRIVER_PATH)
+                || path.startsWith(RelayProxyService.PLAYWRIGHT_DRIVER_PATH + "/");
+    }
+
+    static URI toRelayDownloadUri(URI target) {
+        String base = preferredRelayBase();
+        if (base == null || target == null || isRelayDownloadUri(target)) {
+            return null;
+        }
+        if (!RelayProxyService.isAllowedPlaywrightDownload(target)) {
+            return null;
+        }
+        return URI.create(base + RelayProxyService.PLAYWRIGHT_DRIVER_PATH
+                + "?url=" + URLEncoder.encode(target.toString(), StandardCharsets.UTF_8));
+    }
+
+    /** 內建 Chromium／Firefox／WebKit 走 Playwright 原生下載時，若已設定中繼就改指向代抓路徑。 */
+    static String playwrightDownloadHostForCreate() {
+        String base = preferredRelayBase();
+        if (base != null) {
+            return base + RelayProxyService.PLAYWRIGHT_DRIVER_PATH;
+        }
+        return PLAYWRIGHT_DOWNLOAD_HOST;
+    }
+
+    static boolean isRetryableNetworkFailure(Throwable ex) {
+        Throwable t = ex;
+        int depth = 0;
+        while (t != null && depth < 8) {
+            if (t instanceof ConnectException
+                    || t instanceof SocketTimeoutException
+                    || t instanceof NoRouteToHostException
+                    || t instanceof UnknownHostException) {
+                return true;
+            }
+            String msg = t.getMessage();
+            if (msg != null) {
+                String lower = msg.toLowerCase(Locale.ROOT);
+                if (lower.contains("timed out")
+                        || lower.contains("time out")
+                        || lower.contains("connection refused")
+                        || lower.contains("network is unreachable")
+                        || lower.contains("connection reset")) {
+                    return true;
+                }
+            }
+            Throwable next = t.getCause();
+            if (next == t) {
+                break;
+            }
+            t = next;
+            depth++;
+        }
+        return false;
     }
 
     /** 僅在啟用「信任所有 SSL」時放寬 HTTPS 憑證驗證；未啟用則不改連線設定。 */
@@ -613,9 +781,14 @@ public final class PlaywrightNodeSupport {
     static void downloadToFile(URI uri, Path dest, DownloadSession session, MessageDigest digest)
             throws IOException {
         TransferCancel cancel = session == null ? null : session.cancel;
-        HttpURLConnection connection = openDownload(uri, cancel);
+        DownloadSession previous = ACTIVE_DOWNLOAD_SESSION.get();
+        if (session != null) {
+            ACTIVE_DOWNLOAD_SESSION.set(session);
+        }
+        HttpURLConnection connection = null;
         boolean complete = false;
         try {
+            connection = openDownload(uri, cancel);
             if (cancel != null) {
                 cancel.throwIfCancelled();
                 HttpURLConnection abort = connection;
@@ -671,6 +844,13 @@ public final class PlaywrightNodeSupport {
             }
             throw e;
         } finally {
+            if (session != null) {
+                if (previous == null) {
+                    ACTIVE_DOWNLOAD_SESSION.remove();
+                } else {
+                    ACTIVE_DOWNLOAD_SESSION.set(previous);
+                }
+            }
             disconnectQuietly(connection);
             if (!complete) {
                 Files.deleteIfExists(dest);
@@ -717,6 +897,47 @@ public final class PlaywrightNodeSupport {
     }
 
     static HttpURLConnection openFollowingRedirects(
+            URI uri, String method, String range, int connectTimeout, int readTimeout, TransferCancel cancel)
+            throws IOException {
+        if (Boolean.TRUE.equals(SIMULATE_DIRECT_FAILURE_FOR_TESTS.get()) && !isRelayDownloadUri(uri)) {
+            ConnectException simulated = new ConnectException("connect timed out");
+            return openViaRelayOrThrow(uri, method, range, connectTimeout, readTimeout, cancel, simulated);
+        }
+        try {
+            return openFollowingRedirectsDirect(uri, method, range, connectTimeout, readTimeout, cancel);
+        } catch (IOException ex) {
+            if (isRelayDownloadUri(uri) || !isRetryableNetworkFailure(ex)) {
+                throw ex;
+            }
+            return openViaRelayOrThrow(uri, method, range, connectTimeout, readTimeout, cancel, ex);
+        }
+    }
+
+    private static HttpURLConnection openViaRelayOrThrow(
+            URI uri, String method, String range, int connectTimeout, int readTimeout,
+            TransferCancel cancel, IOException directFailure) throws IOException {
+        URI relay = toRelayDownloadUri(uri);
+        if (relay == null) {
+            throw directFailure;
+        }
+        logRelayFallback();
+        try {
+            return openFollowingRedirectsDirect(relay, method, range, connectTimeout, readTimeout, cancel);
+        } catch (IOException relayEx) {
+            throw new IOException(directFailure.getMessage() + "；中繼備援：" + relayEx.getMessage(), relayEx);
+        }
+    }
+
+    private static void logRelayFallback() {
+        String message = "[初始化] 正在透過中繼 Proxy 下載瀏覽器驅動…";
+        DownloadSession session = ACTIVE_DOWNLOAD_SESSION.get();
+        if (session != null) {
+            session.preparing(message);
+            return;
+        }
+    }
+
+    static HttpURLConnection openFollowingRedirectsDirect(
             URI uri, String method, String range, int connectTimeout, int readTimeout, TransferCancel cancel)
             throws IOException {
         if (uri == null) {
@@ -858,12 +1079,19 @@ public final class PlaywrightNodeSupport {
         TransferProgressDialog dialog = openDownloadProgressDialog(cancel);
         TransferIo.Progress progress = dialog == null ? null : dialog::setProgress;
         DownloadSession session = new DownloadSession(logger, progress, cancel, dialog);
+        DownloadSession previous = ACTIVE_DOWNLOAD_SESSION.get();
+        ACTIVE_DOWNLOAD_SESSION.set(session);
         try {
             work.run(session);
             if (dialog != null) {
                 dialog.finishAndAwait();
             }
         } finally {
+            if (previous == null) {
+                ACTIVE_DOWNLOAD_SESSION.remove();
+            } else {
+                ACTIVE_DOWNLOAD_SESSION.set(previous);
+            }
             if (dialog != null) {
                 dialog.close();
             }

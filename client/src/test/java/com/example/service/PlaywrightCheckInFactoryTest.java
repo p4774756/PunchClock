@@ -14,8 +14,9 @@ import static org.junit.Assert.assertTrue;
 public class PlaywrightCheckInFactoryTest {
 
     @After
-    public void resetTrustAllSsl() {
+    public void resetTrustAllSslAndServerUrl() {
         PlaywrightNodeSupport.setTrustAllSsl(false);
+        PlaywrightNodeSupport.setServerUrl("");
     }
 
     @Test
@@ -88,5 +89,28 @@ public class PlaywrightCheckInFactoryTest {
         } finally {
             PlaywrightNodeSupport.setTrustAllSsl(false);
         }
+    }
+
+    @Test
+    public void createOptionsUsesRelayDownloadHostWhenServerIsLanRelay() {
+        PlaywrightNodeSupport.setServerUrl("http://10.20.242.120:8888");
+        Playwright.CreateOptions chromium = PlaywrightCheckInFactory.playwrightCreateOptions("chromium");
+        assertEquals(
+                "http://10.20.242.120:8888/relay/playwright-driver",
+                chromium.env.get("PLAYWRIGHT_DOWNLOAD_HOST"));
+        assertFalse(chromium.env.containsKey("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD"));
+
+        Playwright.CreateOptions edge = PlaywrightCheckInFactory.playwrightCreateOptions("msedge");
+        assertEquals("1", edge.env.get("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD"));
+        assertFalse(edge.env.containsKey("PLAYWRIGHT_DOWNLOAD_HOST"));
+    }
+
+    @Test
+    public void createOptionsIgnoresRenderCloudUrlAsRelay() {
+        PlaywrightNodeSupport.setServerUrl("https://punchclock.onrender.com");
+        Playwright.CreateOptions chromium = PlaywrightCheckInFactory.playwrightCreateOptions("chromium");
+        assertEquals(
+                PlaywrightNodeSupport.PLAYWRIGHT_DOWNLOAD_HOST,
+                chromium.env.get("PLAYWRIGHT_DOWNLOAD_HOST"));
     }
 }
