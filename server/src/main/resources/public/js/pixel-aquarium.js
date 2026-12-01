@@ -7,6 +7,7 @@ import {
 import {
   PALETTE, buildBackgroundPixels, buildSceneryPixels, gridToPixels, jellyBellRows, spriteGrid
 } from './pixel-aquarium-art.js';
+import { mountAquariumStatus, shouldDropFoodFromEvent } from './pixel-aquarium-status.js';
 
 /** 舊書籤（/?open=tasks、/?open=download）導到新位置。 */
 export function legacyRedirectTarget(search) {
@@ -365,7 +366,15 @@ export function mountPixelAquarium(opts) {
     resizeTimer = win.setTimeout(applySize, 120);
   });
 
+  const corner = doc.querySelector('[data-aquarium-corner]');
+  if (corner) {
+    const stop = (ev) => { if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation(); };
+    corner.addEventListener('pointerdown', stop);
+    corner.addEventListener('click', stop);
+  }
+
   canvas.addEventListener('pointerdown', (ev) => {
+    if (!shouldDropFoodFromEvent(ev)) return;
     const r = canvas.getBoundingClientRect();
     if (!r.width || !r.height) return;
     const x = ((ev.clientX - r.left) / r.width) * state.layout.width;
@@ -390,9 +399,22 @@ export function mountPixelAquarium(opts) {
   renderAquarium(ctx, state, art);
   win.requestAnimationFrame(frame);
 
+  const status = mountAquariumStatus({
+    doc,
+    win,
+    fetchFn: (opts && opts.fetchFn) || (win && typeof win.fetch === 'function' ? win.fetch.bind(win) : undefined),
+    intervalMs: opts && opts.statusIntervalMs
+  });
+
   return {
     getState: () => state,
-    drop: (x, y) => dropFood(state, x, y)
+    drop: (x, y) => dropFood(state, x, y),
+    getStatus: () => status && status.getView ? status.getView() : null,
+    destroy() {
+      if (!status) return;
+      if (typeof status.stop === 'function') status.stop();
+      else if (typeof status.destroy === 'function') status.destroy();
+    }
   };
 }
 

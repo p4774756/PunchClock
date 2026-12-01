@@ -19,12 +19,30 @@
   <main class="aq-root" aria-label="像素水族箱">
     <canvas class="aq-canvas" data-aquarium-canvas width="256" height="160" role="img" aria-label="復古像素風水族箱：小丑魚、黃三角、燈魚群、水母與小蝦在水草間悠游，點一下水裡就會灑下飼料"></canvas>
   </main>
-  <a class="aq-gear" href="/console.html" aria-label="裝置管理" title="裝置頁面" data-aquarium-gear>
-    <svg viewBox="0 0 17 17" width="17" height="17" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
-      <path class="aq-gear-shadow" transform="translate(1 1)" d="M7 1h2v1h-2zM3 2h1v1h-1zM7 2h2v1h-2zM12 2h1v1h-1zM2 3h3v1h-3zM6 3h4v1h-4zM11 3h3v1h-3zM3 4h10v1h-10zM4 5h8v1h-8zM3 6h4v1h-4zM9 6h4v1h-4zM1 7h5v1h-5zM10 7h5v1h-5zM1 8h5v1h-5zM10 8h5v1h-5zM3 9h4v1h-4zM9 9h4v1h-4zM4 10h8v1h-8zM3 11h10v1h-10zM2 12h3v1h-3zM6 12h4v1h-4zM11 12h3v1h-3zM3 13h1v1h-1zM7 13h2v1h-2zM12 13h1v1h-1zM7 14h2v1h-2z"/>
-      <path class="aq-gear-face" d="M7 1h2v1h-2zM3 2h1v1h-1zM7 2h2v1h-2zM12 2h1v1h-1zM2 3h3v1h-3zM6 3h4v1h-4zM11 3h3v1h-3zM3 4h10v1h-10zM4 5h8v1h-8zM3 6h4v1h-4zM9 6h4v1h-4zM1 7h5v1h-5zM10 7h5v1h-5zM1 8h5v1h-5zM10 8h5v1h-5zM3 9h4v1h-4zM9 9h4v1h-4zM4 10h8v1h-8zM3 11h10v1h-10zM2 12h3v1h-3zM6 12h4v1h-4zM11 12h3v1h-3zM3 13h1v1h-1zM7 13h2v1h-2zM12 13h1v1h-1zM7 14h2v1h-2z"/>
-    </svg>
-  </a>
+  <aside class="aq-status is-idle" data-aquarium-status aria-live="polite">
+    <button type="button" class="aq-status-btn" data-aquarium-status-btn data-aquarium-status-toggle aria-expanded="false" aria-controls="aq-status-list" aria-label="Oki 待命中">
+      <span class="aq-status-dot" data-aquarium-status-dot aria-hidden="true"></span>
+      <span class="aq-status-copy">
+        <span class="aq-status-title" data-aquarium-status-title>Oki 待命中</span>
+        <span class="aq-status-sub" data-aquarium-status-sub data-aquarium-status-note hidden></span>
+      </span>
+    </button>
+    <ul class="aq-status-list" id="aq-status-list" data-aquarium-status-list hidden></ul>
+  </aside>
+  <nav class="aq-corner" data-aquarium-corner aria-label="快捷連結">
+    <a class="aq-icon aq-download" href="/download" aria-label="下載小寶貝" title="下載 JAR / 小寶貝" data-aquarium-download>
+      <svg viewBox="0 0 17 17" width="17" height="17" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
+        <path class="aq-icon-shadow" transform="translate(1 1)" d="M7 1h2v1h-2zM7 2h2v1h-2zM7 3h2v1h-2zM7 4h2v1h-2zM5 5h6v1h-6zM6 6h4v1h-4zM7 7h2v1h-2zM3 10h10v1h-10zM3 11h2v1h-2zM11 11h2v1h-2zM3 12h2v1h-2zM11 12h2v1h-2zM3 13h10v1h-10z"/>
+        <path class="aq-icon-face" d="M7 1h2v1h-2zM7 2h2v1h-2zM7 3h2v1h-2zM7 4h2v1h-2zM5 5h6v1h-6zM6 6h4v1h-4zM7 7h2v1h-2zM3 10h10v1h-10zM3 11h2v1h-2zM11 11h2v1h-2zM3 12h2v1h-2zM11 12h2v1h-2zM3 13h10v1h-10z"/>
+      </svg>
+    </a>
+    <a class="aq-icon aq-gear" href="/console.html" aria-label="裝置管理" title="裝置頁面" data-aquarium-gear>
+      <svg viewBox="0 0 17 17" width="17" height="17" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
+        <path class="aq-icon-shadow aq-gear-shadow" transform="translate(1 1)" d="M7 1h2v1h-2zM3 2h1v1h-1zM7 2h2v1h-2zM12 2h1v1h-1zM2 3h3v1h-3zM6 3h4v1h-4zM11 3h3v1h-3zM3 4h10v1h-10zM4 5h8v1h-8zM3 6h4v1h-4zM9 6h4v1h-4zM1 7h5v1h-5zM10 7h5v1h-5zM1 8h5v1h-5zM10 8h5v1h-5zM3 9h4v1h-4zM9 9h4v1h-4zM4 10h8v1h-8zM3 11h10v1h-10zM2 12h3v1h-3zM6 12h4v1h-4zM11 12h3v1h-3zM3 13h1v1h-1zM7 13h2v1h-2zM12 13h1v1h-1zM7 14h2v1h-2z"/>
+        <path class="aq-icon-face aq-gear-face" d="M7 1h2v1h-2zM3 2h1v1h-1zM7 2h2v1h-2zM12 2h1v1h-1zM2 3h3v1h-3zM6 3h4v1h-4zM11 3h3v1h-3zM3 4h10v1h-10zM4 5h8v1h-8zM3 6h4v1h-4zM9 6h4v1h-4zM1 7h5v1h-5zM10 7h5v1h-5zM1 8h5v1h-5zM10 8h5v1h-5zM3 9h4v1h-4zM9 9h4v1h-4zM4 10h8v1h-8zM3 11h10v1h-10zM2 12h3v1h-3zM6 12h4v1h-4zM11 12h3v1h-3zM3 13h1v1h-1zM7 13h2v1h-2zM12 13h1v1h-1zM7 14h2v1h-2z"/>
+      </svg>
+    </a>
+  </nav>
   <script type="module" src="{{SERVER_JS_BASE}}/pixel-aquarium.js"></script>
 </body>
 </html>
