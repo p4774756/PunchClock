@@ -64,6 +64,40 @@ public class DesktopPetMenuPaintTest {
     }
 
     @Test
+    public void careMenuItemsStayEnabledWithZeroCooldown() throws Exception {
+        long t = 1_700_000_000_000L;
+        DesktopPetCare care = new DesktopPetCare(() -> t);
+        care.setEnabled(true, t);
+        assertTrue(care.perform(DesktopPetCare.Action.FEED, t).ok);
+        assertTrue(care.perform(DesktopPetCare.Action.PAT, t).ok);
+        assertTrue(care.perform(DesktopPetCare.Action.PLAY, t).ok);
+        final PetContextMenu[] holder = new PetContextMenu[1];
+        SwingUtilities.invokeAndWait(() -> {
+            UiFonts.chinesePlain(13);
+            holder[0] = PetContextMenu.build(
+                    true, false, false, care, t, noopListener());
+        });
+        int careRows = 0;
+        for (PetContextMenu.Row row : holder[0].rows()) {
+            if (row.kind != PetContextMenu.RowKind.CARE) {
+                continue;
+            }
+            careRows++;
+            assertTrue(row.label + " should stay enabled", row.enabled);
+            assertFalse(row.label + " should not show cooldown hint",
+                    row.label.contains("還要等一下"));
+            if (row.careAction == DesktopPetCare.Action.FEED) {
+                assertEquals("餵食", row.label);
+            } else if (row.careAction == DesktopPetCare.Action.PAT) {
+                assertEquals("摸頭", row.label);
+            } else if (row.careAction == DesktopPetCare.Action.PLAY) {
+                assertEquals("玩耍", row.label);
+            }
+        }
+        assertEquals(3, careRows);
+    }
+
+    @Test
     public void controlInputMapAndFocusableToggle() throws Exception {
         Assume.assumeFalse("headless JVM cannot construct pet window",
                 java.awt.GraphicsEnvironment.isHeadless());
