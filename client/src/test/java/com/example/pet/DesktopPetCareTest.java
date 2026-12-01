@@ -99,6 +99,10 @@ public class DesktopPetCareTest {
 
     @Test
     public void feedPatPlayEffectsAndCooldowns() {
+        assertEquals(0L, DesktopPetCare.FEED_COOLDOWN_MS);
+        assertEquals(0L, DesktopPetCare.PAT_COOLDOWN_MS);
+        assertEquals(0L, DesktopPetCare.PLAY_COOLDOWN_MS);
+
         AtomicLong now = new AtomicLong(1_000L);
         DesktopPetCare care = new DesktopPetCare(now::get);
         DesktopPetCare.Result feed = care.perform(DesktopPetCare.Action.FEED, now.get());
@@ -106,34 +110,40 @@ public class DesktopPetCareTest {
         assertEquals("好好吃～", feed.bubble);
         assertEquals(DesktopPetCare.DEFAULT + 25, feed.state.hunger);
         assertEquals(DesktopPetCare.DEFAULT + 5, feed.state.mood);
+        assertEquals(0L, feed.remainingCooldownMs);
+        assertEquals(0L, care.cooldownRemaining(DesktopPetCare.Action.FEED, now.get()));
 
+        // 同一時間戳與立刻再點都要成功，不能出現「還要等一下」。
+        DesktopPetCare.Result sameInstant = care.perform(DesktopPetCare.Action.FEED, now.get());
+        assertTrue(sameInstant.ok);
+        assertEquals("好好吃～", sameInstant.bubble);
+        assertEquals(0L, sameInstant.remainingCooldownMs);
         DesktopPetCare.Result again = care.perform(DesktopPetCare.Action.FEED, now.get() + 1_000L);
-        assertFalse(again.ok);
-        assertEquals("還要等一下", again.bubble);
-        assertTrue(again.remainingCooldownMs > 0L);
+        assertTrue(again.ok);
+        assertEquals("好好吃～", again.bubble);
+        assertEquals(0L, again.remainingCooldownMs);
+        assertEquals(0L, care.cooldownRemaining(DesktopPetCare.Action.FEED, now.get() + 1_000L));
 
-        now.set(1_000L + DesktopPetCare.FEED_COOLDOWN_MS);
-        assertTrue(care.perform(DesktopPetCare.Action.FEED, now.get()).ok);
-
-        now.set(now.get() + 1);
+        now.set(now.get() + 1_000L);
         DesktopPetCare.Result pat = care.perform(DesktopPetCare.Action.PAT, now.get());
         assertTrue(pat.ok);
         assertEquals("好舒服～", pat.bubble);
-        int moodAfterPat = pat.state.mood;
-        int energyAfterPat = pat.state.energy;
+        assertTrue(care.perform(DesktopPetCare.Action.PAT, now.get()).ok);
+        assertEquals(0L, care.cooldownRemaining(DesktopPetCare.Action.PAT, now.get()));
 
         now.set(now.get() + 1);
         int hungerBeforePlay = care.snapshot().hunger;
+        int moodBeforePlay = care.snapshot().mood;
+        int energyBeforePlay = care.snapshot().energy;
         DesktopPetCare.Result play = care.perform(DesktopPetCare.Action.PLAY, now.get());
         assertTrue(play.ok);
         assertEquals("玩一玩！", play.bubble);
         assertEquals(DesktopPetCare.clamp(hungerBeforePlay - 5), play.state.hunger);
-        assertEquals(DesktopPetCare.clamp(moodAfterPat + 15), play.state.mood);
-        assertEquals(DesktopPetCare.clamp(energyAfterPat + 20), play.state.energy);
-
-        assertFalse(care.perform(DesktopPetCare.Action.PLAY, now.get() + 1_000L).ok);
-        now.set(now.get() + DesktopPetCare.PLAY_COOLDOWN_MS);
+        assertEquals(DesktopPetCare.clamp(moodBeforePlay + 15), play.state.mood);
+        assertEquals(DesktopPetCare.clamp(energyBeforePlay + 20), play.state.energy);
         assertTrue(care.perform(DesktopPetCare.Action.PLAY, now.get()).ok);
+        assertTrue(care.perform(DesktopPetCare.Action.PLAY, now.get() + 1_000L).ok);
+        assertEquals(0L, care.cooldownRemaining(DesktopPetCare.Action.PLAY, now.get() + 1_000L));
     }
 
     @Test

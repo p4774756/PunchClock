@@ -22,9 +22,9 @@ public final class DesktopPetCare {
     public static final int MOOD_PER_HOUR = -3;
     public static final int ENERGY_PER_HOUR = -4;
 
-    public static final long FEED_COOLDOWN_MS = 3L * 60L * 1000L;
-    public static final long PAT_COOLDOWN_MS = 1L * 60L * 1000L;
-    public static final long PLAY_COOLDOWN_MS = 5L * 60L * 1000L;
+    public static final long FEED_COOLDOWN_MS = 0L;
+    public static final long PAT_COOLDOWN_MS = 0L;
+    public static final long PLAY_COOLDOWN_MS = 0L;
     public static final long TASK_COOLDOWN_MS = 30L * 60L * 1000L;
     public static final long CURSOR_COOLDOWN_MS = 10L * 60L * 1000L;
 
@@ -356,7 +356,7 @@ public final class DesktopPetCare {
     }
 
     private static long remaining(long lastAt, long cooldownMs, long now) {
-        if (lastAt <= 0L) {
+        if (cooldownMs <= 0L || lastAt <= 0L) {
             return 0L;
         }
         long elapsed = now - lastAt;
