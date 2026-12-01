@@ -25,7 +25,9 @@ const {
   PIPELINE_RETURN_PORTAL,
   PIPELINE_RETURN_PORTAL_PORTRAIT,
   buildOfficePortal,
-  buildPipelineReturnPortal
+  buildPipelineReturnPortal,
+  paintStrawberryPantiesPrint,
+  STRAWBERRY_PANTIES_TEX_SIZE
 } = await loadPublicModule('private-team-scene-portal.js');
 
 const publicRoot = join(dirname(fileURLToPath(import.meta.url)), '../../main/resources/public');
@@ -263,4 +265,130 @@ test('沒有新增 HUD 按鈕、常駐漂浮標籤、發光或垃圾桶', () => 
   assert.doesNotMatch(pipe, /pt-pipe-tag[\s\S]{0,80}返回辦公室/);
   assert.ok(!/from\s+['"]\/js\//.test(portal));
   assert.ok(!/onBeforeCompile\s*=\s*null/.test(portal));
+});
+
+function installMockDocument() {
+  const prev = globalThis.document;
+  const calls = {
+    fillStyles: [],
+    strokeStyles: [],
+    fills: 0,
+    strokes: 0,
+    strawberries: 0,
+    clips: 0
+  };
+  const makeGradient = () => ({ addColorStop() {} });
+  const ctx = {
+    get fillStyle() { return this._fillStyle; },
+    set fillStyle(v) { this._fillStyle = v; calls.fillStyles.push(String(v)); },
+    get strokeStyle() { return this._strokeStyle; },
+    set strokeStyle(v) { this._strokeStyle = v; calls.strokeStyles.push(String(v)); },
+    lineWidth: 1,
+    globalAlpha: 1,
+    lineCap: 'butt',
+    lineJoin: 'miter',
+    fillRect() { calls.fills++; },
+    clearRect() {},
+    beginPath() {},
+    closePath() {},
+    moveTo() {},
+    lineTo() {},
+    bezierCurveTo() {},
+    quadraticCurveTo() {},
+    arc() {},
+    ellipse() {},
+    fill() { calls.fills++; },
+    stroke() { calls.strokes++; },
+    save() {},
+    restore() {},
+    clip() { calls.clips++; },
+    translate() {},
+    rotate() {},
+    scale() {},
+    createLinearGradient() { return makeGradient(); },
+    createRadialGradient() { return makeGradient(); }
+  };
+  const canvas = {
+    width: 0,
+    height: 0,
+    getContext(type) { return type === '2d' ? ctx : null; }
+  };
+  globalThis.document = {
+    createElement(tag) {
+      if (tag !== 'canvas') throw new Error('unexpected element ' + tag);
+      return canvas;
+    }
+  };
+  return {
+    calls,
+    ctx,
+    canvas,
+    restore() {
+      if (prev === undefined) delete globalThis.document;
+      else globalThis.document = prev;
+    }
+  };
+}
+
+test('草莓印花畫布能完整繪製且含紅草莓、綠葉與粉蕾絲', () => {
+  assert.equal(STRAWBERRY_PANTIES_TEX_SIZE, 1024);
+  const mock = installMockDocument();
+  try {
+    paintStrawberryPantiesPrint(mock.ctx, STRAWBERRY_PANTIES_TEX_SIZE);
+    const styles = mock.calls.fillStyles.concat(mock.calls.strokeStyles).join(' ').toLowerCase();
+    assert.ok(mock.calls.fills > 10, '應畫上底布、草莓與蕾絲');
+    assert.ok(mock.calls.clips >= 1, '印花要裁在三角褲輪廓內');
+    assert.match(styles, /#8c0b16/, '草莓本體要有深紅輪廓（漸層填色不會出現在 fillStyle 字串裡）');
+    assert.match(styles, /#2fa343|#248a36|#3cbc4c|#176428|#2a7d34/);
+    assert.match(styles, /#fff6c4|#f0c84a/);
+    assert.match(styles, /#f3b4c6|#fff6f9|#f4c0d0|#f0b0c2|#fff8fb/);
+  } finally {
+    mock.restore();
+  }
+});
+
+test('有 canvas 時回程內褲會掛上草莓 CanvasTexture，行為與熱區不變', () => {
+  const mock = installMockDocument();
+  try {
+    const ret = buildPipelineReturnPortal({ placement: PIPELINE_RETURN_PORTAL });
+    const front = ret.group.getObjectByName('pipelineReturnFront');
+    const back = ret.group.getObjectByName('pipelineReturnBack');
+    const waist = ret.group.getObjectByName('pipelineReturnWaist');
+    const bow = ret.group.getObjectByName('pipelineReturnBow');
+    const hit = ret.group.getObjectByName('pipelineReturnHit');
+    const panties = ret.group.getObjectByName('pipelineReturnPanties');
+    assert.ok(front && back && waist && bow && hit && panties);
+    assert.ok(front.material.map, '正面要有草莓印花貼圖');
+    assert.ok(back.material.map, '背面也要用同一張印花');
+    assert.equal(front.material.map.isCanvasTexture, true);
+    assert.equal(front.material.type, 'MeshBasicMaterial');
+    assert.equal(waist.geometry.type, 'BoxGeometry');
+    assert.ok(ret.group.getObjectByName('pipelineReturnLaceScallops'), '腰頭要有蕾絲花邊');
+    assert.ok(typeof ret.setHovered === 'function');
+    const base = panties.scale.x;
+    ret.setHovered(true);
+    ret.tick(0, true);
+    assert.ok(panties.scale.x > base, 'hover 應略放大作為高亮');
+    ret.setHovered(false);
+    ret.tick(0, true);
+    assert.equal(panties.scale.x, base);
+    ret.tick(800, false);
+    const drift = ret.group.getObjectByName('pipelineReturnDrift');
+    assert.ok(Math.abs(drift.position.y) > 0, '非 reduced 時要輕輕漂浮');
+    assertNoGlow(ret.group);
+  } finally {
+    mock.restore();
+  }
+});
+
+test('草莓內褲模組遵守 #851／#873，並用 CanvasTexture 畫印花', () => {
+  const portal = read('js/private-team-scene-portal.js');
+  assert.match(portal, /CanvasTexture/);
+  assert.match(portal, /paintStrawberryPantiesPrint/);
+  assert.match(portal, /pipelineReturnLaceScallops/);
+  assert.doesNotMatch(portal, /from\s+['"]\/js\//);
+  assert.doesNotMatch(portal, /import\(\s*['"]\/js\//);
+  assert.doesNotMatch(portal, /onBeforeCompile\s*=\s*null/);
+  assert.doesNotMatch(portal, /AdditiveBlending/);
+  assert.doesNotMatch(portal, /emissive/);
 });

@@ -122,8 +122,10 @@ function lambert(color) {
 }
 
 /** 超時空沒有即時燈，回程物件必須用 Basic，否則會全黑。 */
-function basic(color) {
-  return new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
+function basic(color, map) {
+  const opts = { color, side: THREE.DoubleSide };
+  if (map) opts.map = map;
+  return new THREE.MeshBasicMaterial(opts);
 }
 
 function attachTick(group, tickFn) {
@@ -266,12 +268,260 @@ function buildTissueProp() {
  * 正面平放的三角褲輪廓：寬腰頭橫在上面（不是圓環／提把）、
  * 兩側弧形褲管口、下面較窄，正面中央一小顆蝶結。
  */
+/** 草莓印花畫布邊長：管線室鏡頭大約 7～8 單位遠，圖要夠大才不會糊。 */
+export const STRAWBERRY_PANTIES_TEX_SIZE = 1024;
+const PANTIES_PROP_SCALE = 1.7;
+const PANTIES_HOVER_SCALE = 1.92;
+
+function shapeBounds(geom) {
+  geom.computeBoundingBox();
+  const bb = geom.boundingBox;
+  return { minX: bb.min.x, minY: bb.min.y, maxX: bb.max.x, maxY: bb.max.y };
+}
+
+/** 依三角褲幾何的包圍盒重寫 UV，讓印花對齊腰頭與褲管口。 */
+function applyShapeUVs(geom, b) {
+  const pos = geom.getAttribute('position');
+  const uv = geom.getAttribute('uv');
+  if (!pos || !uv) return;
+  const dx = b.maxX - b.minX || 1;
+  const dy = b.maxY - b.minY || 1;
+  for (let i = 0; i < pos.count; i++) {
+    uv.setXY(i, (pos.getX(i) - b.minX) / dx, (pos.getY(i) - b.minY) / dy);
+  }
+  uv.needsUpdate = true;
+}
+
+function briefPathToCanvas(ctx, size, b) {
+  const sx = (x) => ((x - b.minX) / (b.maxX - b.minX)) * size;
+  const sy = (y) => (1 - (y - b.minY) / (b.maxY - b.minY)) * size;
+  const topY = 0.07;
+  const topHalf = 0.088;
+  const crotchY = -0.035;
+  const crotchHalf = 0.016;
+  ctx.beginPath();
+  ctx.moveTo(sx(-topHalf), sy(topY));
+  ctx.lineTo(sx(topHalf), sy(topY));
+  ctx.bezierCurveTo(
+    sx(topHalf + 0.01), sy(topY - 0.045),
+    sx(crotchHalf + 0.035), sy(crotchY + 0.035),
+    sx(crotchHalf), sy(crotchY)
+  );
+  ctx.quadraticCurveTo(sx(0), sy(crotchY - 0.012), sx(-crotchHalf), sy(crotchY));
+  ctx.bezierCurveTo(
+    sx(-(crotchHalf + 0.035)), sy(crotchY + 0.035),
+    sx(-topHalf - 0.01), sy(topY - 0.045),
+    sx(-topHalf), sy(topY)
+  );
+  ctx.closePath();
+}
+
+function drawStrawberry(ctx, x, y, size, angle) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle || 0);
+
+  ctx.fillStyle = 'rgba(90, 16, 28, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(size * 0.06, size * 0.1, size * 0.4, size * 0.48, 0.1, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(0, size * 0.54);
+  ctx.bezierCurveTo(size * 0.52, size * 0.2, size * 0.46, -size * 0.26, 0, -size * 0.2);
+  ctx.bezierCurveTo(-size * 0.46, -size * 0.26, -size * 0.52, size * 0.2, 0, size * 0.54);
+  ctx.closePath();
+  const body = ctx.createLinearGradient(0, -size * 0.28, 0, size * 0.54);
+  body.addColorStop(0, '#ff5a58');
+  body.addColorStop(0.4, '#f01e32');
+  body.addColorStop(1, '#b80d1c');
+  ctx.fillStyle = body;
+  ctx.fill();
+  ctx.strokeStyle = '#8c0b16';
+  ctx.lineWidth = Math.max(2.5, size * 0.042);
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(255, 230, 230, 0.4)';
+  ctx.beginPath();
+  ctx.ellipse(-size * 0.14, -size * 0.02, size * 0.13, size * 0.2, -0.4, 0, Math.PI * 2);
+  ctx.fill();
+
+  const seeds = [
+    [0, 0.04], [0.17, -0.02], [-0.17, 0],
+    [0.1, 0.18], [-0.1, 0.16], [0.22, 0.14],
+    [-0.22, 0.12], [0.13, -0.14], [-0.14, -0.14],
+    [0, 0.3], [0.2, 0.26], [-0.2, 0.24],
+    [0.08, 0.4], [-0.08, 0.38]
+  ];
+  for (let i = 0; i < seeds.length; i++) {
+    const sx = seeds[i][0] * size;
+    const sy = seeds[i][1] * size;
+    ctx.fillStyle = '#fff6c4';
+    ctx.beginPath();
+    ctx.ellipse(sx, sy, size * 0.038, size * 0.052, seeds[i][0] * 0.9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f0c84a';
+    ctx.beginPath();
+    ctx.ellipse(sx, sy + size * 0.01, size * 0.016, size * 0.02, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const leaves = 5;
+  for (let i = 0; i < leaves; i++) {
+    const a = -Math.PI / 2 + (i - (leaves - 1) / 2) * 0.62;
+    ctx.fillStyle = i % 2 === 0 ? '#2fa343' : '#248a36';
+    ctx.strokeStyle = '#176428';
+    ctx.lineWidth = Math.max(1.2, size * 0.02);
+    ctx.save();
+    ctx.rotate(a + Math.PI / 2);
+    ctx.beginPath();
+    ctx.moveTo(0, -size * 0.08);
+    ctx.quadraticCurveTo(size * 0.13, -size * 0.22, 0, -size * 0.42);
+    ctx.quadraticCurveTo(-size * 0.13, -size * 0.22, 0, -size * 0.08);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.fillStyle = '#3cbc4c';
+  ctx.beginPath();
+  ctx.arc(0, -size * 0.16, size * 0.09, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#2a7d34';
+  ctx.lineWidth = Math.max(2.2, size * 0.06);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, -size * 0.2);
+  ctx.quadraticCurveTo(size * 0.07, -size * 0.38, size * 0.02, -size * 0.48);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function paintCottonBase(ctx, size) {
+  const base = ctx.createLinearGradient(0, 0, 0, size);
+  base.addColorStop(0, '#fffdfb');
+  base.addColorStop(0.45, '#fff6f2');
+  base.addColorStop(1, '#ffe8e4');
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, size, size);
+  // 淡淡的棉布紋，讓白底在深紫背景前仍有實體感。
+  ctx.globalAlpha = 0.08;
+  for (let i = 0; i < 90; i++) {
+    const x = (i * 97) % size;
+    const y = (i * 53) % size;
+    ctx.fillStyle = i % 2 ? '#f3c9d0' : '#ffffff';
+    ctx.fillRect(x, y, 3, 3);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function paintScallopedLace(ctx, size, y0, height, inward) {
+  const scallop = height * 0.95;
+  const count = 14;
+  const step = size / count;
+  ctx.save();
+  const band = ctx.createLinearGradient(0, y0, 0, y0 + height);
+  band.addColorStop(0, '#fff7fa');
+  band.addColorStop(0.5, '#ffd3e0');
+  band.addColorStop(1, '#f5adc2');
+  ctx.fillStyle = band;
+  ctx.fillRect(0, y0, size, height * 0.55);
+  for (let i = 0; i < count; i++) {
+    const cx = (i + 0.5) * step;
+    const cy = inward ? y0 + height * 0.45 : y0 + height * 0.15;
+    ctx.beginPath();
+    ctx.arc(cx, cy, scallop * 0.48, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#f4c0d0';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#fff8fb';
+    ctx.beginPath();
+    ctx.arc(cx, cy, scallop * 0.16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = band;
+  }
+  ctx.strokeStyle = '#f0b0c2';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, inward ? y0 : y0 + height * 0.2);
+  ctx.lineTo(size, inward ? y0 : y0 + height * 0.2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * 在既有 2D 畫布上畫草莓內褲印花（白／乳霜底、大紅草莓、綠葉蒂、籽、粉蕾絲）。
+ * bounds 若省略，則依三角褲預設輪廓對齊。
+ */
+export function paintStrawberryPantiesPrint(ctx, size, bounds) {
+  const s = Number.isFinite(size) && size > 0 ? size : STRAWBERRY_PANTIES_TEX_SIZE;
+  const b = bounds || { minX: -0.1, minY: -0.05, maxX: 0.1, maxY: 0.07 };
+  paintCottonBase(ctx, s);
+  ctx.save();
+  briefPathToCanvas(ctx, s, b);
+  ctx.clip();
+  paintCottonBase(ctx, s);
+  paintScallopedLace(ctx, s, 0, s * 0.13, true);
+
+  // 大顆草莓：顆數少、尺寸大，管線室距離才看得清楚。
+  const berries = [
+    { x: 0.5, y: 0.42, s: 0.28, a: -0.12 },
+    { x: 0.27, y: 0.3, s: 0.2, a: 0.22 },
+    { x: 0.74, y: 0.32, s: 0.21, a: -0.28 },
+    { x: 0.36, y: 0.62, s: 0.18, a: 0.08 },
+    { x: 0.64, y: 0.64, s: 0.17, a: -0.16 },
+    { x: 0.5, y: 0.8, s: 0.15, a: 0.05 }
+  ];
+  for (let i = 0; i < berries.length; i++) {
+    const it = berries[i];
+    drawStrawberry(ctx, it.x * s, it.y * s, it.s * s, it.a);
+  }
+  // 褲管口沿輪廓補一圈淺粉蕾絲滾邊。
+  briefPathToCanvas(ctx, s, b);
+  ctx.strokeStyle = '#f3b4c6';
+  ctx.lineWidth = Math.max(10, s * 0.028);
+  ctx.stroke();
+  briefPathToCanvas(ctx, s, b);
+  ctx.strokeStyle = '#fff6f9';
+  ctx.lineWidth = Math.max(4, s * 0.012);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function makeCanvasTexture(size, paint) {
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext && canvas.getContext('2d');
+  if (!ctx) return null;
+  paint(ctx, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makeStrawberryClothTexture(bounds) {
+  return makeCanvasTexture(STRAWBERRY_PANTIES_TEX_SIZE, (ctx, size) => {
+    paintStrawberryPantiesPrint(ctx, size, bounds);
+  });
+}
+
+/**
+ * 正面平放的三角褲輪廓：白底草莓印花、蕾絲腰頭與褲管滾邊、
+ * 正面中央一小顆粉紅蝶結。
+ */
 function buildPantiesProp() {
   const g = new THREE.Group();
   g.name = 'pipelineReturnPanties';
-  const cloth = basic(0xf3b8c8);
-  const clothDk = basic(0xe8a0b4);
-  const bowMat = basic(0xf0c8d4);
 
   const topY = 0.07;
   const topHalf = 0.088;
@@ -284,6 +534,17 @@ function buildPantiesProp() {
   brief.quadraticCurveTo(0, crotchY - 0.012, -crotchHalf, crotchY);
   brief.bezierCurveTo(-(crotchHalf + 0.035), crotchY + 0.035, -topHalf - 0.01, topY - 0.045, -topHalf, topY);
   const briefGeom = new THREE.ShapeGeometry(brief);
+  const bounds = shapeBounds(briefGeom);
+  applyShapeUVs(briefGeom, bounds);
+
+  const clothMap = makeStrawberryClothTexture(bounds);
+  const cloth = basic(0xfff7f4, clothMap);
+  const clothDk = basic(0xf0d0d6, clothMap);
+  // 腰頭用素色蕾絲粉，避免 BoxGeometry UV 把方形蕾絲貼圖拉成木紋。
+  const laceMat = basic(0xffd0e0);
+  const laceDk = basic(0xf4b0c4);
+  const bowMat = basic(0xf25c78);
+  const bowKnot = basic(0xe03d5c);
 
   const front = new THREE.Mesh(briefGeom, cloth);
   front.position.z = 0.006;
@@ -295,19 +556,30 @@ function buildPantiesProp() {
   back.name = 'pipelineReturnBack';
   g.add(back);
 
-  const band = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.028, 0.014), cloth);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.028, 0.014), laceMat);
   band.position.set(0, topY + 0.01, 0);
   band.name = 'pipelineReturnWaist';
   g.add(band);
-  const bandTrim = new THREE.Mesh(new THREE.BoxGeometry(0.202, 0.006, 0.015), clothDk);
+  const bandTrim = new THREE.Mesh(new THREE.BoxGeometry(0.202, 0.006, 0.015), laceDk);
   bandTrim.position.set(0, topY + 0.022, 0);
   bandTrim.name = 'pipelineReturnWaistTrim';
   g.add(bandTrim);
 
+  const scallops = new THREE.Group();
+  scallops.name = 'pipelineReturnLaceScallops';
+  for (let i = 0; i < 11; i++) {
+    const bead = new THREE.Mesh(new THREE.SphereGeometry(0.009, 8, 6), laceMat);
+    bead.scale.set(1.15, 0.72, 0.55);
+    bead.position.set(-0.09 + i * 0.018, topY - 0.004, 0.01);
+    bead.name = 'pipelineReturnLaceScallop' + i;
+    scallops.add(bead);
+  }
+  g.add(scallops);
+
   const bow = new THREE.Group();
   bow.name = 'pipelineReturnBow';
   bow.position.set(0, topY + 0.01, 0.016);
-  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), bowMat);
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), bowKnot);
   knot.scale.set(1, 0.8, 0.7);
   bow.add(knot);
   for (const side of [-1, 1]) {
@@ -327,6 +599,8 @@ function buildPantiesProp() {
   bow.add(tailR);
   g.add(bow);
 
+  g.userData.pantiesScale = PANTIES_PROP_SCALE;
+  g.userData.pantiesHoverScale = PANTIES_HOVER_SCALE;
   return g;
 }
 
@@ -386,7 +660,7 @@ export function buildOfficePortal(opts) {
 }
 
 /**
- * 超時空回程：淡粉內褲，擺在 #1100 回程環位置，用較大隱形熱區方便點擊。
+ * 超時空回程：草莓印花內褲，擺在 #1100 回程環位置，用較大隱形熱區方便點擊。
  * opts：{ parent, placement, hint }
  */
 export function buildPipelineReturnPortal(opts) {
@@ -403,7 +677,7 @@ export function buildPipelineReturnPortal(opts) {
   const drift = new THREE.Group();
   drift.name = 'pipelineReturnDrift';
   const panties = buildPantiesProp();
-  panties.scale.setScalar(1.35);
+  panties.scale.setScalar(PANTIES_PROP_SCALE);
   drift.add(panties);
   group.add(drift);
 
@@ -411,10 +685,12 @@ export function buildPipelineReturnPortal(opts) {
 
   tag(group, PORTAL_ROLE_RETURN);
   if (parent) parent.add(group);
-  return attachTick(group, (now, reduced) => {
+  return attachTick(group, (now, reduced, hovered) => {
     // 略朝鏡頭傾斜並保持正面輪廓，不要繞 Y 軸轉圈（否則會看成提包）。
     const faceX = 0.32;
     const faceY = -0.28;
+    const hoverOn = !!hovered;
+    panties.scale.setScalar(hoverOn ? PANTIES_HOVER_SCALE : PANTIES_PROP_SCALE);
     if (reduced) {
       drift.position.set(0, 0, 0);
       drift.rotation.set(faceX, faceY, 0);
@@ -425,7 +701,7 @@ export function buildPipelineReturnPortal(opts) {
     drift.position.x = Math.sin(t * 0.37) * 0.03;
     drift.rotation.y = faceY + Math.sin(t * 0.45) * 0.16;
     drift.rotation.z = Math.sin(t * 0.55) * 0.08;
-    drift.rotation.x = faceX + Math.sin(t * 0.4) * 0.08;
+    drift.rotation.x = faceX + Math.sin(t * 0.4) * 0.08 + (hoverOn ? -0.06 : 0);
   });
 }
 
