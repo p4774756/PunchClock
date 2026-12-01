@@ -314,3 +314,64 @@ body {
 .aq-status-item-text {
   vertical-align: top;
 }
+
+
+/* #1220 首頁同源浮層：裝置管理／下載，不跳轉網址 */
+.aq-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+  pointer-events: auto;
+}
+
+.aq-overlay[hidden] {
+  display: none !important;
+}
+
+.aq-overlay-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(4, 16, 31, 0.62);
+  animation: aq-overlay-in 160ms steps(4);
+}
+
+.aq-overlay-panel {
+  position: relative;
+  z-index: 1;
+  margin: max(10px, env(safe-area-inset-top, 0px))
+          max(10px, env(safe-area-inset-right, 0px))
+          max(10px, env(safe-area-inset-bottom, 0px))
+          max(10px, env(safe-area-inset-left, 0px));
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  background: #071e36;
+  border: 2px solid #7fd4ff;
+  box-shadow:
+    0 0 0 2px #04111f,
+    4px 4px 0 #04111f;
+  overflow: hidden;
+  animation: aq-overlay-in 180ms steps(4);
+}
+
+.aq-overlay-iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #071e36;
+}
+
+@keyframes aq-overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+body.aq-overlay-open .aq-canvas,
+body.aq-overlay-open .aq-corner,
+body.aq-overlay-open .aq-status {
+  pointer-events: none;
+}

@@ -46,7 +46,7 @@ public final class LoginPageRenderer {
                 + "    <section class=\"console-sheet login-sheet\">\n"
                 + "      <header class=\"maple-win-title\">\n"
                 + "        <h2 id=\"login-title\">登入</h2>\n"
-                + "        <a class=\"roadmap-close-x\" href=\"/\" aria-label=\"回辦公室\">×</a>\n"
+                + "        <a class=\"roadmap-close-x\" href=\"/\" aria-label=\"回辦公室\" data-embed-close>×</a>\n"
                 + "      </header>\n"
                 + "      <div class=\"login-sheet-body\">\n"
                 + "        <p class=\"login-lead\">請先登入</p>\n"
@@ -82,6 +82,7 @@ public final class LoginPageRenderer {
                 + "      }\n"
                 + "    }\n"
                 + "  </script>\n"
+                + "  <script type=\"module\" src=\"/js/embed-close.js\"></script>\n"
                 + "</body>\n"
                 + "</html>\n";
     }

@@ -1,4 +1,5 @@
 import { wireLogoutLinks } from './admin-session.js';
+import { wireEmbedClose } from './embed-close.js';
 import { createGraffitiController } from './graffiti-panel.js';
 import { createRoadmapController } from './roadmap-panel.js';
 import { applyRoadmapOpenParam } from './dev-machines-format.js';
@@ -9,6 +10,7 @@ import {
 } from './console-nav-history.js';
 
 wireLogoutLinks();
+wireEmbedClose();
 
 createGraffitiController({});
 const roadmap = createRoadmapController({});

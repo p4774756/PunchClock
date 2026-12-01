@@ -230,7 +230,8 @@ export function eventHitsAquariumChrome(ev) {
   return !!(t.closest('[data-aquarium-status]')
     || t.closest('[data-aquarium-corner]')
     || t.closest('[data-aquarium-gear]')
-    || t.closest('[data-aquarium-download]'));
+    || t.closest('[data-aquarium-download]')
+    || t.closest('[data-aquarium-overlay]'));
 }
 
 export function shouldDropFoodFromEvent(ev) {

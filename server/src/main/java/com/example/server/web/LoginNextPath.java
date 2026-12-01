@@ -7,14 +7,14 @@ import java.util.regex.Pattern;
 /** 登入後導回：僅允許站內白名單路徑，擋 open redirect（勿再 URL decode，Javalin 已解碼一次）。 */
 public final class LoginNextPath {
 
-    private static final Set<String> ALLOWED_BASE = Set.of("/", "/office", "/console");
+    private static final Set<String> ALLOWED_BASE = Set.of("/", "/office", "/console", "/console.html");
 
-    private static final Pattern SAFE_PATH = Pattern.compile("^(/|/office|/console)([?#].*)?$");
+    private static final Pattern SAFE_PATH = Pattern.compile("^(/|/office|/console(?:\\.html)?)([?#].*)?$");
 
     private static final Pattern SAFE_HASH = Pattern.compile("^#(?:devices|panel-devices|system|panel-system)$");
 
     private static final Pattern SAFE_QUERY = Pattern.compile(
-            "^\\?(?:open=(?:roadmap|tasks))(?:&[a-zA-Z0-9_.%-]+=[a-zA-Z0-9_.%-]*)*$");
+            "^\\?(?:embed=1(?:&open=(?:roadmap|tasks))?|open=(?:roadmap|tasks)(?:&embed=1)?)(?:&[a-zA-Z0-9_.%-]+=[a-zA-Z0-9_.%-]*)*$");
 
     private LoginNextPath() {
     }
@@ -86,14 +86,14 @@ public final class LoginNextPath {
             if (!SAFE_QUERY.matcher(qLower).matches()) {
                 return null;
             }
-            if (!"/".equals(base) && !"/console".equals(base)) {
+            if (!"/".equals(base) && !"/console".equals(base) && !"/console.html".equals(base)) {
                 return null;
             }
         }
         if (!hash.isEmpty() && !SAFE_HASH.matcher(hash).matches()) {
             return null;
         }
-        if (!hash.isEmpty() && !"/console".equals(base)) {
+        if (!hash.isEmpty() && !"/console".equals(base) && !"/console.html".equals(base)) {
             return null;
         }
         return path;

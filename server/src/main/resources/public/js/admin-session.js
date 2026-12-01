@@ -1,5 +1,7 @@
 /** 站長 CSRF 與登出 POST。 */
 
+import { embeddedLogoutTarget, isEmbeddedWindow } from './embed-close.js';
+
 export const CSRF_STORAGE_KEY = 'punchclock.csrf';
 export const AUTH_CHANGED_EVENT = 'punchclock:auth-changed';
 
@@ -132,18 +134,24 @@ export function clearClientAuth(win, doc) {
   notifyAuthChanged(w);
 }
 
+export function logoutRedirectTarget(win) {
+  const w = win || globalThis;
+  return isEmbeddedWindow(w) ? embeddedLogoutTarget() : '/';
+}
+
 export function goLoggedOut(win) {
   const w = win || globalThis;
   if (!w.location) return;
+  const target = logoutRedirectTarget(w);
   if (typeof w.location.replace === 'function') {
-    w.location.replace('/');
+    w.location.replace(target);
     return;
   }
   if (typeof w.location.assign === 'function') {
-    w.location.assign('/');
+    w.location.assign(target);
     return;
   }
-  w.location.href = '/';
+  w.location.href = target;
 }
 
 function ensureCsrf(win) {

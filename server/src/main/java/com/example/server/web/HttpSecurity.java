@@ -21,8 +21,8 @@ public final class HttpSecurity {
             + "font-src 'self' https://fonts.gstatic.com; "
             + "img-src 'self' data: blob: https://i.ytimg.com; "
             + "connect-src 'self'; "
-            + "frame-src https://www.youtube-nocookie.com; "
-            + "frame-ancestors 'none'; "
+            + "frame-src 'self' https://www.youtube-nocookie.com; "
+            + "frame-ancestors 'self'; "
             + "base-uri 'self'";
 
     private final AuthService authService;
@@ -132,7 +132,7 @@ public final class HttpSecurity {
 
     private void applySecurityHeaders(Context ctx) {
         ctx.header("X-Content-Type-Options", "nosniff");
-        ctx.header("X-Frame-Options", "DENY");
+        ctx.header("X-Frame-Options", "SAMEORIGIN");
         ctx.header("Referrer-Policy", "strict-origin-when-cross-origin");
         ctx.header("Content-Security-Policy", CSP);
         if (isProductionEnv(env) && authService.isHttps(ctx)) {

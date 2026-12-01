@@ -38,6 +38,7 @@ test('首頁只有滿版像素水族箱 canvas、左上角狀態卡與右下角�
   assert.match(css, /object-fit:\s*cover/);
   assert.doesNotMatch(css, /\.aq-drawer\s*\{/);
   assert.doesNotMatch(css, /\.aq-book\s*\{/);
+  assert.match(css, /\.aq-overlay\s*\{/);
   assert.match(css, /env\(safe-area-inset-top/);
   assert.match(css, /env\(safe-area-inset-left/);
   assert.doesNotMatch(css, /overflow:\s*(auto|scroll)/);
@@ -45,6 +46,7 @@ test('首頁只有滿版像素水族箱 canvas、左上角狀態卡與右下角�
   assert.match(boot, /mountAquariumStatus/);
   assert.match(boot, /pixel-aquarium-status\.js/);
   assert.match(boot, /createTouchController/);
+  assert.match(boot, /pixel-aquarium-overlay\.js/);
   assert.doesNotMatch(boot, /pixel-aquarium-raising\.js/);
   assert.doesNotMatch(boot, /pixel-aquarium-drawer\.js/);
   assert.doesNotMatch(boot, /\/api\/aquarium/);

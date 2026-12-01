@@ -9,6 +9,7 @@ import {
   PALETTE, buildBackgroundPixels, buildSceneryPixels, gridToPixels, jellyBellRows, spriteGrid
 } from './pixel-aquarium-art.js';
 import { mountAquariumStatus, shouldDropFoodFromEvent } from './pixel-aquarium-status.js';
+import { mountAquariumOverlay, isAquariumOverlayOpen } from './pixel-aquarium-overlay.js';
 
 /** 舊書籤（/?open=tasks、/?open=download）導到新位置。 */
 export function legacyRedirectTarget(search) {
@@ -474,6 +475,10 @@ export function mountPixelAquarium(opts) {
   }
 
   const fetchFn = (opts && opts.fetchFn) || (win && typeof win.fetch === 'function' ? win.fetch.bind(win) : undefined);
+  const overlay = mountAquariumOverlay({
+    doc,
+    win
+  });
   const touch = createTouchController(state);
   let holdTimer = 0;
   let bubbleTimer = 0;
@@ -504,6 +509,7 @@ export function mountPixelAquarium(opts) {
   }
 
   function onPointerDown(ev) {
+    if ((overlay && overlay.isOpen()) || isAquariumOverlayOpen(doc)) return;
     if (!shouldDropFoodFromEvent(ev)) return;
     const pos = canvasXY(ev);
     if (!pos) return;
@@ -589,8 +595,10 @@ export function mountPixelAquarium(opts) {
     drop: (x, y) => dropFood(state, x, y),
     getStatus: () => status && status.getView ? status.getView() : null,
     getTouch: () => touch,
+    getOverlay: () => overlay,
     destroy() {
       clearTouchTimers();
+      if (overlay && typeof overlay.destroy === 'function') overlay.destroy();
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerup', onPointerUp);
