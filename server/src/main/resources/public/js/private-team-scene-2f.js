@@ -309,19 +309,26 @@ function buildSpiralStair(root, mats) {
   return g;
 }
 
-/** 二樓地板（中間挖樓梯口）＋樓梯口欄杆。 */
-function buildSlab(group, mats) {
+/** 二樓地板。獨立分享頁不挖樓梯口、不建欄杆，避免往下看到空的一樓。 */
+function buildSlab(group, mats, standalone) {
   const h = FLOOR2_STAIR_HOLE;
   const t = FLOOR2_BASE_Y - FLOOR2_SLAB_BOTTOM_Y;
   const y = -t / 2;
+  // 上表面用木地板貼圖，側邊用較深的木色。
+  const slabMats = [mats.slabEdge, mats.slabEdge, mats.floor, mats.slabEdge, mats.slabEdge, mats.slabEdge];
+  if (standalone) {
+    const solid = new THREE.Mesh(new THREE.BoxGeometry(FLOOR_SIZE, t, FLOOR_SIZE), slabMats);
+    solid.position.set(0, y, 0);
+    solid.name = 'floor2SlabSolid';
+    group.add(solid);
+    return null;
+  }
   const piece = (x0, x1, z0, z1, mat) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, t, z1 - z0), mat);
     m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
     group.add(m);
     return m;
   };
-  // 上表面用木地板貼圖，側邊用較深的木色。
-  const slabMats = [mats.slabEdge, mats.slabEdge, mats.floor, mats.slabEdge, mats.slabEdge, mats.slabEdge];
   piece(-FLOOR_HALF, FLOOR_HALF, -FLOOR_HALF, h.z0, slabMats);
   piece(h.x1, FLOOR_HALF, h.z0, FLOOR_HALF, slabMats);
   // 欄杆：沿開口兩條內緣。點欄杆也要能下樓（與旋轉梯同一個 pickRole）。
@@ -428,10 +435,16 @@ function buildWalls2f(group, mats, skyMat) {
 
 /**
  * 建二樓。ctx：{ root（一樓 root）, sceneState, camLook, applyCameraView, canvas, doc, win, clickables, opts }。
+ * opts.standalone 為真時只建經絡研習室：不挖樓梯口、不建旋轉梯與超時空傳送門，並直接停在二樓。
  * 回傳的物件會掛在 sceneState.floor2，tick／時段／點擊都從那裡呼叫。
  */
+export function isFloor2Standalone(opts) {
+  return !!(opts && opts.standalone);
+}
+
 export function buildFloor2(ctx) {
   const { root, sceneState, camLook, camBase, applyCameraView, clickables } = ctx;
+  const standalone = isFloor2Standalone(ctx && ctx.opts);
   const group = new THREE.Group();
   group.name = 'floor2';
   group.position.y = FLOOR2_BASE_Y;
@@ -453,19 +466,23 @@ export function buildFloor2(ctx) {
   const skyNight = skyTexture(true);
   const skyMat = new THREE.MeshBasicMaterial({ map: skyDay });
 
-  const stairRails = buildSlab(group, mats);
+  const stairRails = buildSlab(group, mats, standalone);
   buildWalls2f(group, mats, skyMat);
-  const stair = buildSpiralStair(root, mats);
-  clickables.push(stair);
-  if (stairRails) clickables.push(stairRails);
+  let stair = null;
+  let floor2Portal = null;
+  if (!standalone) {
+    stair = buildSpiralStair(root, mats);
+    clickables.push(stair);
+    if (stairRails) clickables.push(stairRails);
+    floor2Portal = buildOfficePortal({ root: group, pickRole: PORTAL_ROLE_2F, position: FLOOR2_PORTAL_POSITION });
+    clickables.push(floor2Portal.group);
+  }
 
   const mat = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.25), mats.mat);
   mat.rotation.x = -Math.PI / 2;
   mat.position.set(0.05, 0.004, 0.25);
   group.add(mat);
   addLowPolyPlant(group, FLOOR2_PLANT.x, FLOOR2_PLANT.z);
-  const floor2Portal = buildOfficePortal({ root: group, pickRole: PORTAL_ROLE_2F, position: FLOOR2_PORTAL_POSITION });
-  clickables.push(floor2Portal.group);
 
   // 白天：窗戶灑在地上的光斑（加法混色平面，不是光源）。
   const sunMat = new THREE.MeshBasicMaterial({ map: radialGlowTexture('rgba(255,244,214,0.9)', 'rgba(255,244,214,0)'), color: 0xfff1c8, transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -534,7 +551,7 @@ export function buildFloor2(ctx) {
   }
 
   const baseLookY = camLook.y;
-  let floor = 1;
+  let floor = standalone ? 2 : 1;
   let move = null;
   const listeners = [];
 
@@ -577,6 +594,7 @@ export function buildFloor2(ctx) {
   }
 
   function setFloor(next, now) {
+    if (standalone) return 2;
     const f = next === 2 ? 2 : 1;
     if (f === floor && !move) return floor;
     const t0 = Number.isFinite(now) ? now : performance.now();
@@ -715,9 +733,11 @@ export function buildFloor2(ctx) {
     activate(role) {
       if (role === '2f:pipeline-portal') {
         // 由 page 的 onActivate('pipeline-portal') 進超時空；這裡不切樓層。
+        // 獨立分享頁沒有傳送門，也不允許進超時空。
         return;
       }
       if (role === '2f:stairs') {
+        if (standalone) return;
         setFloor(floor === 2 ? 1 : 2);
         return;
       }
@@ -733,6 +753,15 @@ export function buildFloor2(ctx) {
     }
   };
   applyPeriod(sceneState.windowVistaPeriod || 'day');
-  group.visible = false;
+  if (standalone) {
+    floor = 2;
+    sceneState.currentFloor = 2;
+    group.visible = true;
+    setLookY(floor2ViewLookY(2));
+    sceneState.floorZoomMul = floor2ViewZoomMul();
+    applyCameraView();
+  } else {
+    group.visible = false;
+  }
   return api;
 }

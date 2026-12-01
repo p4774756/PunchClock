@@ -5,6 +5,7 @@
 
 export const TRANSITION_COPY = {
   boot: '準備中…',
+  meridian: '載入經絡模特…',
   floor2: '前往二樓…',
   aquarium: '注水中…',
   tv: '開啟影音…',
