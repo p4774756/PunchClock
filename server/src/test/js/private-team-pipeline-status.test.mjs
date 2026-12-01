@@ -7,11 +7,15 @@ const {
   PIPELINE_GATES,
   chainFromStatus,
   gateIndexForStage,
+  mergePipelineWorkStage,
   pipelinePadStatusText,
   pipelineSummaryText,
   isPipelineOkiOwner,
   pipelineTagText,
   pipelineQueuePreview,
+  pipelineWorkLabelText,
+  pipelineWorkPreview,
+  pipelineWorkStageText,
   pipelinePadGates,
   pipelineViewFromOffice
 } = await loadPublicModule('private-team-pipeline-status.js');
@@ -240,6 +244,95 @@ test('心跳對得上其中一張時主標用它，但其他單的關卡也要�
   assert.equal(v.oki.work[0].issue, 1109);
   assert.equal(v.oki.gate, 0);
   assert.equal(v.oki.tag, '#1109 Oki狀態多單列表');
-  assert.equal(pipelinePadStatusText(v.oki), '開發中');
+  assert.equal(pipelinePadStatusText(v.oki), '2 張進行中');
   assert.deepEqual(pipelinePadGates(v.oki).slice().sort(), [0, 2]);
+});
+
+test('多張混合階段時摘要為「N 張進行中」，單張顯示該單實際階段', () => {
+  const mixed = pipelineViewFromOffice({ active: [] }, {
+    active: true,
+    issue: 1175,
+    note: '#1175 小寶貝滾輪捲動加速',
+    stage: '開發中',
+    items: [
+      { issue: 1175, title: '#1175 小寶貝滾輪捲動加速', stage: '開發中' },
+      { issue: 1173, title: '#1173 二樓經絡區域面板調窄', stage: '審查中' },
+      { issue: 1166, title: '#1166 桌寵吃太飽拒吃專屬動畫', stage: '等 CI' }
+    ]
+  });
+  assert.equal(mixed.oki.work.length, 3);
+  assert.equal(pipelinePadStatusText(mixed.oki), '3 張進行中');
+  assert.deepEqual(mixed.oki.work.map((w) => pipelineWorkStageText(w)), ['開發中', '審核中', 'CI中']);
+  assert.deepEqual(pipelinePadGates(mixed.oki).slice().sort(), [0, 1, 2]);
+  assert.equal(pipelineWorkLabelText(mixed.oki.work[0], 40), '#1175 小寶貝滾輪捲動加速 · 開發中');
+  assert.equal(pipelineWorkLabelText(mixed.oki.work[1], 40), '#1173 二樓經絡區域面板調窄 · 審核中');
+  assert.equal(pipelineWorkLabelText(mixed.oki.work[2], 40), '#1166 桌寵吃太飽拒吃專屬動畫 · CI中');
+  assert.equal(pipelineWorkLabelText(mixed.oki.work[2]).endsWith(' · CI中'), true);
+  const preview = pipelineWorkPreview(mixed.oki.work, 2);
+  assert.equal(preview.shown.length, 2);
+  assert.equal(preview.extra, 1);
+  assert.equal(preview.shown[1].stage, '審查中');
+
+  const single = pipelineViewFromOffice({ active: [] }, {
+    active: true,
+    issue: 1166,
+    items: [{ issue: 1166, title: '#1166 桌寵吃太飽拒吃專屬動畫', stage: '等 CI' }]
+  });
+  assert.equal(pipelinePadStatusText(single.oki), 'CI中');
+  assert.equal(pipelineWorkLabelText(single.oki.work[0], 22).includes('CI中'), true);
+});
+
+test('列文案過長時裁標題、保留階段可見', () => {
+  const text = pipelineWorkLabelText({
+    issue: 1175,
+    title: '小寶貝滾輪捲動加速而且標題非常非常的長',
+    tag: '#1175 小寶貝滾輪捲動加速而且標題非常非常的長',
+    stage: '等 CI',
+    gate: 2,
+    failed: false,
+    conflict: false,
+    waiting: false
+  }, 18);
+  assert.equal(text.endsWith(' · CI中'), true);
+  assert.ok(Array.from(text).length <= 18);
+  assert.ok(text.includes('…'));
+});
+
+test('okiDirect.items 的較後關卡會蓋過已有列的預設開發中', () => {
+  const dest = {
+    issue: 1116,
+    title: '排隊 JSON',
+    tag: '#1116 排隊 JSON',
+    stage: '開發中',
+    gate: 0,
+    failed: false,
+    conflict: false,
+    waiting: false
+  };
+  mergePipelineWorkStage(dest, {
+    issue: 1116,
+    title: '排隊 JSON',
+    tag: '#1116 排隊 JSON',
+    stage: '等 CI',
+    gate: 2,
+    failed: false,
+    conflict: false,
+    waiting: false
+  });
+  assert.equal(dest.gate, 2);
+  assert.equal(dest.stage, '等 CI');
+  assert.equal(pipelineWorkStageText(dest), 'CI中');
+
+  const v = pipelineViewFromOffice({
+    active: [{ owner: '特助 Oki', issue: 1116, title: '排隊 JSON', stage: '開發中' }]
+  }, {
+    active: true,
+    issue: 1116,
+    stage: '開發中',
+    items: [{ issue: 1116, title: '排隊 JSON', stage: '等 CI' }]
+  });
+  assert.equal(v.oki.work.length, 1);
+  assert.equal(v.oki.work[0].gate, 2);
+  assert.equal(pipelinePadStatusText(v.oki), 'CI中');
+  assert.deepEqual(pipelinePadGates(v.oki), [2]);
 });

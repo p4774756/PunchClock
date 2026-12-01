@@ -169,6 +169,27 @@ function workFromRow(row) {
   };
 }
 
+/** 用 PR＋CI 推導出的較後關卡更新已有列，避免心跳預設「開發中」蓋掉實際階段。 */
+export function mergePipelineWorkStage(dest, src) {
+  if (!dest || !src) return dest;
+  if (src.failed && !dest.failed) dest.failed = true;
+  if (src.conflict) dest.conflict = true;
+  if (src.waiting && !dest.conflict) dest.waiting = true;
+  const destGate = Number.isInteger(dest.gate) ? dest.gate : 0;
+  const srcGate = Number.isInteger(src.gate) ? src.gate : 0;
+  if (srcGate > destGate || (src.failed && destGate <= 2)) {
+    dest.stage = src.stage || dest.stage;
+    dest.gate = srcGate;
+    dest.conflict = src.conflict;
+    dest.waiting = src.waiting;
+  }
+  if (src.title && !dest.title) {
+    dest.title = src.title;
+    dest.tag = src.tag || dest.tag;
+  }
+  return dest;
+}
+
 function idlePad(def) {
   return { id: def.id, name: def.name, color: def.color, css: def.css, active: false, work: [], queue: [], tag: '', gate: -1 };
 }
@@ -218,12 +239,19 @@ export function pipelineViewFromOffice(tiger, okiDirect) {
     // 心跳工作列與 tag／gate 等 items 合併後再決定，避免過期心跳把關卡釘在「開發」。
   }
   if (od && Array.isArray(od.items)) {
-    const seen = new Set(oki.work.map((w) => w.issue).filter(Boolean));
+    const byIssue = new Map(oki.work.filter((w) => w && w.issue).map((w) => [w.issue, w]));
+    const seen = new Set(byIssue.keys());
     for (const row of od.items) {
       const work = workFromRow(row);
       if (!work) continue;
-      if (work.issue && seen.has(work.issue)) continue;
-      if (work.issue) seen.add(work.issue);
+      if (work.issue && seen.has(work.issue)) {
+        mergePipelineWorkStage(byIssue.get(work.issue), work);
+        continue;
+      }
+      if (work.issue) {
+        seen.add(work.issue);
+        byIssue.set(work.issue, work);
+      }
       oki.work.push(work);
     }
   }
@@ -296,13 +324,49 @@ export function pipelineSummaryText(view) {
   return n + ' 條管線運轉中';
 }
 
-/** 浮台狀態列（工作中顯示關卡，待命顯示「待命」）。 */
+/** 單張進行中工作的關卡文案（開發中／審核中／CI 中／合併中，以及失敗／衝突／等合併）。 */
+export function pipelineWorkStageText(work) {
+  if (!work) return '開發中';
+  if (work.failed) return 'CI 失敗';
+  if (work.conflict) return '有衝突';
+  if (work.waiting) return '等合併';
+  const gate = Number.isInteger(work.gate) && work.gate >= 0 ? work.gate : gateIndexForStage(work.stage);
+  return (PIPELINE_GATES[gate] || PIPELINE_GATES[0]) + '中';
+}
+
+/** 浮台列拆成標題與階段；過長時裁標題、保留階段。 */
+export function pipelineWorkLabelParts(work, max) {
+  const stage = pipelineWorkStageText(work);
+  if (!work) return { title: '', stage, text: stage };
+  const tag = work.tag || pipelineTagText(work.issue, work.title);
+  const limit = Number.isFinite(max) && max > 4 ? max : PIPELINE_TAG_MAX;
+  const suffix = ' · ' + stage;
+  const suffixLen = Array.from(suffix).length;
+  if (!tag) return { title: '', stage, text: stage };
+  const budget = Math.max(4, limit - suffixLen);
+  const chars = Array.from(tag);
+  const title = chars.length <= budget ? tag : chars.slice(0, Math.max(1, budget - 1)).join('') + '…';
+  return { title, stage, text: title + suffix };
+}
+
+/** 浮台列：「#N 標題 · 階段」。過長時裁標題、保留階段。 */
+export function pipelineWorkLabelText(work, max) {
+  return pipelineWorkLabelParts(work, max).text;
+}
+
+/** 進行中預覽：保留 stage／gate，不要走會丟掉階段的 queueFromRow。 */
+export function pipelineWorkPreview(work, max) {
+  const list = Array.isArray(work) ? work.filter(Boolean) : [];
+  const limit = Number.isFinite(max) && max > 0 ? max : PIPELINE_QUEUE_PREVIEW;
+  return { shown: list.slice(0, limit), extra: Math.max(0, list.length - limit) };
+}
+
+/** 浮台狀態列：多張進行中顯示「N 張進行中」，單張顯示該單關卡；待命顯示「待命」。 */
 export function pipelinePadStatusText(pad) {
   if (!pad || !pad.active) return '待命';
-  const w = pad.work && pad.work[0];
+  const works = Array.isArray(pad.work) ? pad.work.filter(Boolean) : [];
+  if (works.length > 1) return works.length + ' 張進行中';
+  const w = works[0];
   if (!w) return '開發中';
-  if (w.failed) return 'CI 失敗';
-  if (w.conflict) return '有衝突';
-  if (w.waiting) return '等合併';
-  return PIPELINE_GATES[w.gate] + '中';
+  return pipelineWorkStageText(w);
 }

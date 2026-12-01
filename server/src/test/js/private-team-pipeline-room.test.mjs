@@ -108,7 +108,10 @@ test('浮台標籤：特助工作中顯示關卡，休息才寫休息中', () =>
 test('浮台標籤會列出排隊清單，且用相對路徑匯入預覽函式', () => {
   const src = readFileSync(join(pub, 'js', 'private-team-pipeline-room.js'), 'utf8');
   assert.match(src, /pipelineQueuePreview/);
+  assert.match(src, /pipelineWorkPreview/);
+  assert.match(src, /pipelineWorkLabelParts/);
   assert.match(src, /pt-pipe-tag-queue/);
+  assert.match(src, /pt-pipe-tag-stage/);
   assert.match(src, /排隊中/);
   assert.doesNotMatch(src, /from\s+['"]\/js\//);
 });

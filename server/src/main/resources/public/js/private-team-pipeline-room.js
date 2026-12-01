@@ -13,7 +13,10 @@ import {
   pipelinePadGates,
   pipelinePadStatusText,
   pipelineQueuePreview,
-  pipelineSummaryText
+  pipelineSummaryText,
+  pipelineWorkLabelParts,
+  pipelineWorkLabelText,
+  pipelineWorkPreview
 } from './private-team-pipeline-status.js';
 
 /**
@@ -500,6 +503,14 @@ function el(doc, tag, cls, text) {
   return n;
 }
 
+function fillPipelineWorkLabel(doc, node, work, max) {
+  node.textContent = '';
+  if (!work) return;
+  const parts = pipelineWorkLabelParts(work, max);
+  if (parts.title) node.appendChild(el(doc, 'span', 'pt-pipe-tag-issue-text', parts.title));
+  node.appendChild(el(doc, 'span', 'pt-pipe-tag-stage', parts.stage));
+}
+
 /**
  * 掛上管線室。
  * @param {{ host: HTMLElement, before?: Node, win?: Window, doc?: Document, reducedMotion?: boolean,
@@ -917,14 +928,18 @@ export async function mountPipelineRoom(opts) {
       const queuePreview = pipelineQueuePreview(pv && pv.queue, 3);
       const state = active ? pipelinePadStatusText(pv) : (queuePreview.shown.length ? '排隊中' : (pad.isOki ? '休息中' : '待命'));
       pad.stEl.textContent = state;
-      const tag = active && pv.tag ? Array.from(pv.tag).slice(0, labelMax).join('') + (Array.from(pv.tag).length > labelMax ? '…' : '') : '';
-      pad.issueEl.textContent = tag;
-      pad.issueEl.hidden = !tag;
-      const extraWork = active && pv && Array.isArray(pv.work) ? pv.work.slice(1) : [];
-      const workPreview = pipelineQueuePreview(extraWork, 2);
+      const primary = active && pv && Array.isArray(pv.work) && pv.work[0] ? pv.work[0] : null;
+      pad.issueEl.textContent = '';
+      if (primary) fillPipelineWorkLabel(doc, pad.issueEl, primary, labelMax);
+      else if (active && pv && pv.tag) pad.issueEl.appendChild(el(doc, 'span', 'pt-pipe-tag-issue-text', Array.from(pv.tag).slice(0, labelMax).join('') + (Array.from(pv.tag).length > labelMax ? '…' : '')));
+      pad.issueEl.hidden = pad.issueEl.childNodes.length === 0;
+      const extraWork = primary && pv.work.length > 1 ? pv.work.slice(1) : [];
+      const workPreview = pipelineWorkPreview(extraWork, 2);
       pad.worksEl.textContent = '';
       for (const w of workPreview.shown) {
-        pad.worksEl.appendChild(el(doc, 'li', null, Array.from(w.tag || '').slice(0, labelMax).join('') + (Array.from(w.tag || '').length > labelMax ? '…' : '')));
+        const li = el(doc, 'li', null);
+        fillPipelineWorkLabel(doc, li, w, labelMax);
+        pad.worksEl.appendChild(li);
       }
       if (workPreview.extra) pad.worksEl.appendChild(el(doc, 'li', 'pt-pipe-tag-more', '+' + workPreview.extra));
       pad.worksEl.hidden = workPreview.shown.length === 0;
@@ -941,7 +956,10 @@ export async function mountPipelineRoom(opts) {
       pad.label.classList.toggle('has-queue', queuePreview.shown.length > 0);
       pad.labelW = 0;
       const queueHint = queuePreview.shown.length ? '，排隊 ' + (queuePreview.shown.length + queuePreview.extra) + ' 張' : '';
-      items.push(def.name + '：' + state + (tag ? '，' + tag : '') + queueHint);
+      const workLines = active && pv && Array.isArray(pv.work)
+        ? pv.work.map((w) => pipelineWorkLabelText(w, labelMax)).filter(Boolean)
+        : [];
+      items.push(def.name + '：' + state + (workLines.length ? '，' + workLines.join('，') : '') + queueHint);
     }
     headSub.textContent = pipelineSummaryText(view);
     srList.textContent = '';
