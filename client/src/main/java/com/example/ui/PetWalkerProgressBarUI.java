@@ -806,7 +806,38 @@ public final class PetWalkerProgressBarUI extends BasicProgressBarUI {
         return runFrames[Math.floorMod(index, runFrames.length)];
     }
 
+    private static final Object RUN_FRAMES_LOCK = new Object();
+    private static BufferedImage[] cachedRunFrames;
+    private static final java.util.concurrent.atomic.AtomicInteger RUN_DECODE_COUNT =
+            new java.util.concurrent.atomic.AtomicInteger();
+
+    /** 跑步影格只解碼一次，之後共用同一份唯讀陣列，避免每次建進度條都在 EDT 讀 PNG。 */
     static BufferedImage[] loadRunFrames() {
+        synchronized (RUN_FRAMES_LOCK) {
+            if (cachedRunFrames == null) {
+                cachedRunFrames = decodeRunFrames();
+            }
+            return cachedRunFrames;
+        }
+    }
+
+    /** 背景預載用。 */
+    public static void preloadRunFrames() {
+        loadRunFrames();
+    }
+
+    static int runDecodeCountForTest() {
+        return RUN_DECODE_COUNT.get();
+    }
+
+    static void clearRunFramesCacheForTest() {
+        synchronized (RUN_FRAMES_LOCK) {
+            cachedRunFrames = null;
+        }
+    }
+
+    private static BufferedImage[] decodeRunFrames() {
+        RUN_DECODE_COUNT.incrementAndGet();
         List<BufferedImage> loaded = new ArrayList<BufferedImage>();
         for (String path : RUN_RIGHT) {
             try (InputStream in = PetWalkerProgressBarUI.class.getResourceAsStream(path)) {

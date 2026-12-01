@@ -626,8 +626,52 @@ public final class DesktopPetSpriteLoader {
         }
     }
 
-    /** 可在背景執行緒呼叫。失敗時回傳 null。 */
+    private static final Object CACHE_LOCK = new Object();
+    private static Frames cachedFrames;
+    private static boolean cacheLoaded;
+    private static final java.util.concurrent.atomic.AtomicInteger DECODE_COUNT =
+            new java.util.concurrent.atomic.AtomicInteger();
+
+    /**
+     * 可在背景執行緒呼叫。失敗時回傳 null。
+     * 整套影格只從 JAR 解碼、去邊、對位一次，之後每次都回傳同一份（唯讀）；
+     * 聊天室按「傳送」建立直傳進度卡時不必在 EDT 重讀數十張 PNG。
+     */
     public static Frames load() {
+        synchronized (CACHE_LOCK) {
+            if (!cacheLoaded) {
+                cachedFrames = decodeFrames();
+                cacheLoaded = true;
+            }
+            return cachedFrames;
+        }
+    }
+
+    /** App 啟動後以 daemon 背景執行緒先把快取暖好，不阻塞啟動與 EDT。 */
+    public static void preloadAsync() {
+        Thread worker = new Thread(() -> {
+            load();
+            com.example.ui.PetWalkerProgressBarUI.preloadRunFrames();
+        }, "milu-sprite-preload");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    /** 實際從 JAR 解碼整套影格的次數（測試用，驗證快取命中不會重複解碼）。 */
+    public static int decodeCountForTest() {
+        return DECODE_COUNT.get();
+    }
+
+    /** 測試用：清掉快取，下一次 {@link #load()} 會重新解碼。 */
+    static void clearCacheForTest() {
+        synchronized (CACHE_LOCK) {
+            cachedFrames = null;
+            cacheLoaded = false;
+        }
+    }
+
+    private static Frames decodeFrames() {
+        DECODE_COUNT.incrementAndGet();
         try {
             Sprite[] breath = new Sprite[BREATH.length];
             for (int i = 0; i < BREATH.length; i++) {
