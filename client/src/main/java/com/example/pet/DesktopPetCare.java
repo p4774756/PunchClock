@@ -6,7 +6,7 @@ import java.util.function.LongSupplier;
 /**
  * 喵露養成：飽足／心情／精神。純邏輯，可注入時鐘。
  * <p>
- * 動作精靈：{@code /pet/milu/feed/}、{@code /pet/milu/pat/}、{@code /pet/milu/play/}（01–04.png）。
+ * 動作精靈：{@code /pet/milu/feed/}、{@code /pet/milu/pat/}、{@code /pet/milu/play/}、{@code /pet/milu/full/}（01–04.png）。
  * 載入失敗時才退回 sit／wave／walk，不要為此畫新圖。
  */
 public final class DesktopPetCare {
@@ -28,7 +28,7 @@ public final class DesktopPetCare {
     public static final String FEED_BUBBLE = "好好吃～";
     /** 飽足已滿時輪換的婉拒泡泡，口吻對齊喵露現有短句。 */
     public static final String[] FEED_FULL_BUBBLES = {
-            "已經吃超飽了啦～真的吃不下！",
+            "吃太飽了啦～真的吃不下了！",
             "肚子鼓鼓的，等一下再吃嘛～"
     };
     public static final long TASK_COOLDOWN_MS = 30L * 60L * 1000L;
