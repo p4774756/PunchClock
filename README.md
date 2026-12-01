@@ -1,6 +1,6 @@
 # PunchClock
 
-小寶貝（PunchClock）由 Java 桌面端（Swing）與 Javalin 伺服器組成：夜間 3D 私人秘書辦公室網站（窗台 Game Boy 掌機可點擊開彈窗）、桌面排程與傳檔，以及管理主控台。
+小寶貝（PunchClock）由 Java 桌面端（Swing）與 Javalin 伺服器組成：3D 私人秘書辦公室網站（窗景隨台北時間變化，並可至二樓經絡研習室與超時空；窗台 Game Boy 掌機可點擊開彈窗）、桌面排程與傳檔，以及管理主控台。
 
 ## 架構
 
@@ -10,7 +10,7 @@
 │  SKLbaby.jar    │ ◄── action / actions ── │  (Javalin)       │ ── WS 狀態推送 ─► │  /console   │
 └─────────────────┘                        └──────────────────┘                   └─────────────┘
          │                                           │
-         │                                           ├── GET /  夜間 3D 私人秘書辦公室
+         │                                           ├── GET /  3D 私人秘書辦公室（含二樓經絡研習室與超時空）
          │                                           └── /download  SKLbaby.jar
 ```
 
@@ -33,7 +33,7 @@ mvn -pl server -am package -DskipTests
 java -jar server/target/punchclock-server.jar
 ```
 
-預設 `http://localhost:3000`。**首頁 `/` 是夜間 3D 私人秘書辦公室**；管理主控台在 `/console`（或先開 `/login`）。
+預設 `http://localhost:3000`。**首頁 `/` 是 3D 私人秘書辦公室**（窗景隨台北時間變化）；管理主控台在 `/console`（或先開 `/login`）。
 
 ### 2. 啟動桌面端
 
@@ -66,7 +66,7 @@ java -jar client/target/SKLbaby.jar
 
 ### 5. 公開網站
 
-- **私人秘書辦公室**（`GET /`）：3D 夜間場景；秘書與窗台 Game Boy 掌機；點擊掌機可開彈窗小遊戲。左上任務／登入、右下可開「下載 App」；施工進度與路線圖請至主控台 `/console`。
+- **私人秘書辦公室**（`GET /`）：3D 場景（窗景隨台北時間白天／黃昏／夜晚變化，可至二樓經絡研習室與超時空）；秘書與窗台 Game Boy 掌機；點擊掌機可開彈窗小遊戲。左上任務／登入、右上可開「下載 App」；施工進度與路線圖請至主控台 `/console`。
 - **下載頁**（`/download`）與首頁下載浮窗：僅提供 `SKLbaby.jar`（`GET /download/app.jar`、`/download/SKLbaby.jar` 仍接受舊檔名 `XiaoBaobei.jar`）；需先安裝 Java 11 或以上，再以 `java -jar SKLbaby.jar` 執行。
 
 ### 6. 管理主控台
