@@ -54,6 +54,10 @@ final class DesktopPetWindowChrome {
         }
     }
 
+    static JWindow newMenuWindow(Window owner) {
+        return PetMenuRepaint.newMenuWindow(owner);
+    }
+
     /**
      * 選單是獨立 JWindow。只把 content pane 塗透明不夠，圓角與陰影外的像素仍會露出視窗方底。
      * 與萌寵本體相同：支援 PERPIXEL_TRANSLUCENT 時把視窗底設成全透明，並關掉 root／layered pane 的不透明填色。

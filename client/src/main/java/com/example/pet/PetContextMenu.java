@@ -28,13 +28,18 @@ import java.util.List;
 final class PetContextMenu extends JPanel {
 
     static final int WIDTH = 212;
-    private static final int LABEL_COL = 38;
+    static final int LABEL_COL = 38;
     private static final int ICON_SLOT = 26;
     static final int PAD_H = 12;
     static final int PAD_TOP = 10;
     static final int PAD_BOTTOM = 10;
     static final int ROW_H = 32;
-    static final int STATUS_BLOCK = 58;
+    /** 狀態列高度。必須能完整容納三列 baseline＋descent，並留餘裕，避免數字貼在裁切邊上。 */
+    static final int STATUS_BLOCK = 76;
+    /** 舊版 STATUS_BLOCK，回歸測試用來模擬「剛好切在精神數字 baseline」的局部 clip。 */
+    static final int LEGACY_STATUS_BLOCK = 58;
+    /** 數字欄寬；「100」在 11pt 約 18px，再留一些間距。 */
+    static final int VALUE_COL = 26;
     static final int SEP_H = 9;
     static final int CORNER = 14;
     static final int SHADOW_PAD = 6;
@@ -217,15 +222,14 @@ final class PetContextMenu extends JPanel {
      */
     @Override
     public void repaint(long tm, int x, int y, int width, int height) {
-        int w = getWidth();
-        int h = getHeight();
-        if (w > 0 && h > 0) {
-            x = 0;
-            y = 0;
-            width = w;
-            height = h;
-        }
-        super.repaint(tm, x, y, width, height);
+        int[] box = PetMenuRepaint.fullBounds(getWidth(), getHeight(), x, y, width, height);
+        super.repaint(tm, box[0], box[1], box[2], box[3]);
+    }
+
+    @Override
+    public void paintImmediately(int x, int y, int w, int h) {
+        int[] box = PetMenuRepaint.fullBounds(getWidth(), getHeight(), x, y, w, h);
+        super.paintImmediately(box[0], box[1], box[2], box[3]);
     }
 
     @Override
@@ -341,18 +345,29 @@ final class PetContextMenu extends JPanel {
         g.drawImage(icon, x, iy, size, size, null);
     }
 
+    static int barFillWidth(int barWidth, int value) {
+        if (barWidth <= 0) {
+            return 0;
+        }
+        double ratio = value / (double) DesktopPetCare.MAX;
+        ratio = Math.max(0, Math.min(1, ratio));
+        int fw = (int) Math.round(barWidth * ratio);
+        if (value > 0 && fw < 2) {
+            fw = Math.min(2, barWidth);
+        }
+        return fw;
+    }
+
     private void paintBarRow(Graphics2D g, int x, int y, int barW, int barH,
                                String label, int value, Color fill, FontMetrics metrics) {
         g.setColor(INK);
         g.drawString(label, x, y);
         int bx = x + LABEL_COL;
-        int bw = Math.max(24, barW - LABEL_COL - 22);
+        int bw = Math.max(24, barW - LABEL_COL - VALUE_COL);
         int by = y - metrics.getAscent() + 2;
         g.setColor(BAR_TRACK);
         g.fillRoundRect(bx, by, bw, barH, barH, barH);
-        double ratio = (value - DesktopPetCare.MIN) / (double) (DesktopPetCare.MAX - DesktopPetCare.MIN);
-        ratio = Math.max(0, Math.min(1, ratio));
-        int fw = (int) Math.round(bw * ratio);
+        int fw = barFillWidth(bw, value);
         if (fw > 0) {
             g.setColor(fill);
             g.fillRoundRect(bx, by, fw, barH, barH, barH);
