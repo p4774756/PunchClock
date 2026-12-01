@@ -289,7 +289,7 @@ final class PeerFileClient {
                     throw new IOException("下載轉址缺少 Location");
                 }
                 URI next = uri.resolve(location);
-                if (!ClientUpdatePolicy.isAllowedGithubHost(next.getHost())) {
+                if (!isAllowedUpdateSource(next.toString())) {
                     response.body().close();
                     throw new IOException("更新轉址不被允許");
                 }
@@ -328,9 +328,55 @@ final class PeerFileClient {
         return true;
     }
 
+    private static final ThreadLocal<Boolean> SIMULATE_DIRECT_FAILURE_FOR_TESTS = new ThreadLocal<>();
+
+    static void setSimulateDirectDownloadFailureForTests(boolean enabled) {
+        if (enabled) {
+            SIMULATE_DIRECT_FAILURE_FOR_TESTS.set(true);
+        } else {
+            SIMULATE_DIRECT_FAILURE_FOR_TESTS.remove();
+        }
+    }
+
+    static boolean isAllowedUpdateSource(String path) {
+        if (path == null || path.isBlank()) {
+            return false;
+        }
+        if (ClientUpdatePolicy.isAllowedClientUpdateUrl(path)) {
+            return true;
+        }
+        try {
+            return RelayProxyService.isAllowedClientUpdateDownload(URI.create(path.trim()));
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
+    static boolean isClientUpdateRelayUri(URI uri) {
+        if (uri == null || uri.getPath() == null) {
+            return false;
+        }
+        String path = uri.getPath();
+        return path.equals(RelayProxyService.CLIENT_UPDATE_PATH)
+                || path.startsWith(RelayProxyService.CLIENT_UPDATE_PATH + "/");
+    }
+
+    static URI toClientUpdateRelayUri(String endpointUrl, URI target) {
+        String base = PlaywrightNodeSupport.preferredRelayBase(endpointUrl);
+        if (base == null || target == null || isClientUpdateRelayUri(target)) {
+            return null;
+        }
+        if (!isAllowedUpdateSource(target.toString())) {
+            return null;
+        }
+        return URI.create(base + RelayProxyService.CLIENT_UPDATE_PATH
+                + "?url=" + URLEncoder.encode(target.toString(), StandardCharsets.UTF_8));
+    }
+
     /**
      * 下載伺服器附帶的桌面端 jar 到 {@code ~/.punchclock/updates/}。
      * 使用與心跳相同的 HttpClient（含信任所有 SSL）。
+     * 若目前連的是區網中繼 Proxy，或直連 GitHub 失敗，改走 {@code /relay/client-update} 代抓。
      */
     Path downloadClientUpdate(String path) throws IOException, InterruptedException {
         return downloadClientUpdate(path, 0L, null, null);
@@ -346,7 +392,7 @@ final class PeerFileClient {
         if (!endpoint.active() || endpoint.url().isBlank()) {
             throw new IOException("雲端未連線");
         }
-        if (!ClientUpdatePolicy.isAllowedClientUpdateUrl(path)) {
+        if (!isAllowedUpdateSource(path)) {
             throw new IOException("更新路徑無效");
         }
         Path dir = ClientUpdateInstaller.updateDir();
@@ -358,7 +404,42 @@ final class PeerFileClient {
         if (cancel != null) {
             cancel.throwIfCancelled();
         }
-        HttpResponse<java.io.InputStream> response = getUpdateWithRedirects(uri, cancel);
+        URI relayUri = toClientUpdateRelayUri(endpoint.url(), uri);
+        boolean simulateDirectFailure = Boolean.TRUE.equals(SIMULATE_DIRECT_FAILURE_FOR_TESTS.get());
+        List<URI> attempts = new ArrayList<>();
+        if (relayUri != null) {
+            attempts.add(relayUri);
+            if (!simulateDirectFailure) {
+                attempts.add(uri);
+            }
+        } else if (!simulateDirectFailure) {
+            attempts.add(uri);
+        } else {
+            throw new IOException("模擬直連失敗");
+        }
+        IOException lastFailure = null;
+        for (URI target : attempts) {
+            try {
+                return saveClientUpdate(getUpdateWithRedirects(target, cancel), expectedSize, progress, cancel, part, dest);
+            } catch (TransferIo.CancelledException ex) {
+                deleteQuietly(part);
+                throw ex;
+            } catch (IOException ex) {
+                deleteQuietly(part);
+                lastFailure = ex;
+            }
+        }
+        if (lastFailure != null && relayUri != null) {
+            throw new IOException(lastFailure.getMessage() + "；中繼備援失敗", lastFailure);
+        }
+        if (lastFailure != null) {
+            throw lastFailure;
+        }
+        throw new IOException("下載失敗");
+    }
+
+    private Path saveClientUpdate(HttpResponse<java.io.InputStream> response, long expectedSize,
+            TransferIo.Progress progress, TransferCancel cancel, Path part, Path dest) throws IOException {
         try (java.io.InputStream in = response.body()) {
             if (response.statusCode() != 200) {
                 throw new IOException("下載失敗，狀態碼：" + response.statusCode());

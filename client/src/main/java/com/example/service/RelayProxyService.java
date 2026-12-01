@@ -1,5 +1,7 @@
 package com.example.service;
 
+import com.example.ClientUpdatePolicy;
+
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
@@ -24,6 +26,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
 
@@ -44,6 +47,7 @@ public class RelayProxyService {
 
     public static final int DEFAULT_PORT = 8888;
     public static final String PLAYWRIGHT_DRIVER_PATH = "/relay/playwright-driver";
+    public static final String CLIENT_UPDATE_PATH = "/relay/client-update";
     public static final int MIN_PORT = 1024;
     public static final int MAX_PORT = 65535;
 
@@ -128,6 +132,7 @@ public class RelayProxyService {
             server.setExecutor(executor);
 
             server.createContext(PLAYWRIGHT_DRIVER_PATH, new PlaywrightDriverRelayHandler());
+            server.createContext(CLIENT_UPDATE_PATH, new ClientUpdateRelayHandler());
             server.createContext("/", new RelayHandler());
 
             server.start();
@@ -452,6 +457,39 @@ public class RelayProxyService {
         }
     }
 
+    static boolean isAllowedClientUpdateDownload(URI uri) {
+        if (uri == null || uri.getScheme() == null || uri.getHost() == null) {
+            return false;
+        }
+        if (uri.getUserInfo() != null && !uri.getUserInfo().isEmpty()) {
+            return false;
+        }
+        String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
+        String host = uri.getHost().toLowerCase(Locale.ROOT);
+        String path = uri.getPath() == null ? "" : uri.getPath();
+        if (path.contains("..")) {
+            return false;
+        }
+        if (allowLoopbackHttpForTests
+                && isLoopbackHost(host)
+                && ("http".equals(scheme) || "https".equals(scheme))) {
+            int port = uri.getPort();
+            if (port != -1 && (port < 1 || port > 65535)) {
+                return false;
+            }
+            return true;
+        }
+        if (!"https".equals(scheme)) {
+            return false;
+        }
+        int port = uri.getPort();
+        if (port != -1 && port != 443) {
+            return false;
+        }
+        return ClientUpdatePolicy.isAllowedClientUpdateUrl(uri.toString())
+                || ClientUpdatePolicy.isAllowedGithubHost(host);
+    }
+
     static boolean isLoopbackHost(String host) {
         if (host == null || host.isEmpty()) {
             return false;
@@ -499,6 +537,28 @@ public class RelayProxyService {
             }
         }
         return null;
+    }
+
+    static URI parseClientUpdateTarget(URI requestUri) {
+        if (requestUri == null) {
+            return null;
+        }
+        String encoded = rawQueryParam(requestUri.getRawQuery(), "url");
+        if (encoded == null) {
+            return null;
+        }
+        if (encoded.isEmpty()) {
+            return null;
+        }
+        try {
+            String decoded = URLDecoder.decode(encoded, StandardCharsets.UTF_8);
+            if (decoded == null || decoded.isBlank()) {
+                return null;
+            }
+            return URI.create(decoded.trim());
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
     }
 
     static String rawQueryParam(String rawQuery, String name) {
@@ -556,6 +616,129 @@ public class RelayProxyService {
         }
     }
 
+    private void applyTrustAllSsl(HttpURLConnection connection) {
+        if (!trustAllSsl || !(connection instanceof HttpsURLConnection)) {
+            return;
+        }
+        SSLContext sc = HeartbeatService.trustAllSslContext();
+        if (sc == null) {
+            return;
+        }
+        HttpsURLConnection https = (HttpsURLConnection) connection;
+        https.setSSLSocketFactory(sc.getSocketFactory());
+        https.setHostnameVerifier((hostname, session) -> true);
+    }
+
+    private HttpURLConnection openAllowlistedDownload(URI uri, String method, String range,
+            Predicate<URI> allowed) throws IOException {
+        URI current = uri;
+        HttpURLConnection connection = null;
+        for (int hop = 0; hop < MAX_DRIVER_REDIRECTS; hop++) {
+            if (allowed == null || !allowed.test(current)) {
+                disconnectQuietly(connection);
+                throw new ForbiddenDownloadException(current);
+            }
+            disconnectQuietly(connection);
+            connection = (HttpURLConnection) current.toURL().openConnection();
+            applyTrustAllSsl(connection);
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(DRIVER_CONNECT_TIMEOUT_MS);
+            connection.setReadTimeout(DRIVER_READ_TIMEOUT_MS);
+            connection.setUseCaches(false);
+            connection.setRequestMethod(method);
+            connection.setRequestProperty("User-Agent", "SKLbaby-relay");
+            if (range != null && !range.isBlank()) {
+                connection.setRequestProperty("Range", range);
+            }
+            int code = connection.getResponseCode();
+            if (!PlaywrightNodeSupport.isRedirectStatus(code)) {
+                return connection;
+            }
+            String location = connection.getHeaderField("Location");
+            if (location == null || location.isBlank()) {
+                disconnectQuietly(connection);
+                throw new IOException("下載轉址缺少 Location");
+            }
+            current = current.resolve(location.trim());
+            drainQuietly(connection);
+        }
+        disconnectQuietly(connection);
+        throw new IOException("下載轉址過多");
+    }
+
+    private void streamAllowlistedDownload(HttpExchange exchange, URI target, String method, String range,
+            Predicate<URI> allowed) throws Exception {
+        HttpURLConnection connection = null;
+        try {
+            connection = openAllowlistedDownload(target, method, range, allowed);
+            int status = connection.getResponseCode();
+            copySelectedResponseHeaders(connection, exchange);
+            long declared = connection.getContentLengthLong();
+            boolean noBody = "HEAD".equals(method) || status == 204 || status == 304
+                    || (status >= 100 && status < 200) || declared == 0;
+            if (noBody && declared > 0) {
+                exchange.getResponseHeaders().set("Content-Length", String.valueOf(declared));
+            }
+            long sendLength = noBody ? -1L : (declared > 0 ? declared : 0L);
+            exchange.sendResponseHeaders(status, sendLength);
+            long copied = 0;
+            try (OutputStream os = exchange.getResponseBody()) {
+                if (!noBody) {
+                    InputStream in = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
+                    if (in == null) {
+                        in = connection.getInputStream();
+                    }
+                    if (in != null) {
+                        try (InputStream stream = in) {
+                            byte[] buf = new byte[DRIVER_BUFFER];
+                            int n;
+                            while ((n = stream.read(buf)) >= 0) {
+                                os.write(buf, 0, n);
+                                copied += n;
+                            }
+                        }
+                    }
+                }
+            }
+            log("[中繼] 代抓完成：" + describeTarget(target) + " ← " + status + " (" + copied + " bytes)");
+        } finally {
+            disconnectQuietly(connection);
+        }
+    }
+
+    private static void copySelectedResponseHeaders(HttpURLConnection connection, HttpExchange exchange) {
+        copyDownloadHeader(connection, exchange, "Content-Type");
+        copyDownloadHeader(connection, exchange, "Content-Range");
+        copyDownloadHeader(connection, exchange, "Accept-Ranges");
+    }
+
+    private static void copyDownloadHeader(HttpURLConnection connection, HttpExchange exchange, String name) {
+        String value = connection.getHeaderField(name);
+        if (value != null && !value.isBlank()) {
+            exchange.getResponseHeaders().set(name, value);
+        }
+    }
+
+    private static void sendJsonError(HttpExchange exchange, int code, String message) {
+        try {
+            String body = "{\"error\":\"" + escapeDownloadJson(message) + "\"}";
+            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+            exchange.sendResponseHeaders(code, bytes.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(bytes);
+            }
+        } catch (IOException ignored) {
+        }
+    }
+
+    private static String escapeDownloadJson(String s) {
+        if (s == null) {
+            return "";
+        }
+        return s.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+
     private class PlaywrightDriverRelayHandler implements HttpHandler {
         @Override
         public void handle(HttpExchange exchange) {
@@ -580,39 +763,9 @@ public class RelayProxyService {
             }
             String range = exchange.getRequestHeaders().getFirst("Range");
             log("[中繼] 開始代抓瀏覽器驅動：" + describeTarget(target));
-            HttpURLConnection connection = null;
             try {
-                connection = openAllowlistedDownload(target, method, range);
-                int status = connection.getResponseCode();
-                copySelectedResponseHeaders(connection, exchange);
-                long declared = connection.getContentLengthLong();
-                boolean noBody = "HEAD".equals(method) || status == 204 || status == 304
-                        || (status >= 100 && status < 200) || declared == 0;
-                if (noBody && declared > 0) {
-                    exchange.getResponseHeaders().set("Content-Length", String.valueOf(declared));
-                }
-                long sendLength = noBody ? -1L : (declared > 0 ? declared : 0L);
-                exchange.sendResponseHeaders(status, sendLength);
-                long copied = 0;
-                try (OutputStream os = exchange.getResponseBody()) {
-                    if (!noBody) {
-                        InputStream in = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
-                        if (in == null) {
-                            in = connection.getInputStream();
-                        }
-                        if (in != null) {
-                            try (InputStream stream = in) {
-                                byte[] buf = new byte[DRIVER_BUFFER];
-                                int n;
-                                while ((n = stream.read(buf)) >= 0) {
-                                    os.write(buf, 0, n);
-                                    copied += n;
-                                }
-                            }
-                        }
-                    }
-                }
-                log("[中繼] 代抓完成：" + describeTarget(target) + " ← " + status + " (" + copied + " bytes)");
+                streamAllowlistedDownload(exchange, target, method, range,
+                        RelayProxyService::isAllowedPlaywrightDownload);
             } catch (ForbiddenDownloadException ex) {
                 log("[中繼] 代抓拒絕：" + clientIp + " 轉址不在允許清單（" + describeTarget(ex.uri) + "）");
                 sendJsonError(exchange, 403, "轉址不在允許清單");
@@ -620,91 +773,56 @@ public class RelayProxyService {
                 String detail = describeFailure(ex);
                 log("[中繼] 代抓失敗：" + detail + "（目標：" + describeTarget(target) + "）");
                 sendJsonError(exchange, 502, "代抓失敗：" + detail);
-            } finally {
-                disconnectQuietly(connection);
             }
         }
+    }
 
-        private HttpURLConnection openAllowlistedDownload(URI uri, String method, String range) throws IOException {
-            URI current = uri;
-            HttpURLConnection connection = null;
-            for (int hop = 0; hop < MAX_DRIVER_REDIRECTS; hop++) {
-                if (!isAllowedPlaywrightDownload(current)) {
-                    disconnectQuietly(connection);
-                    throw new ForbiddenDownloadException(current);
-                }
-                disconnectQuietly(connection);
-                connection = (HttpURLConnection) current.toURL().openConnection();
-                applyTrustAllSsl(connection);
-                connection.setInstanceFollowRedirects(false);
-                connection.setConnectTimeout(DRIVER_CONNECT_TIMEOUT_MS);
-                connection.setReadTimeout(DRIVER_READ_TIMEOUT_MS);
-                connection.setUseCaches(false);
-                connection.setRequestMethod(method);
-                connection.setRequestProperty("User-Agent", "SKLbaby-relay");
-                if (range != null && !range.isBlank()) {
-                    connection.setRequestProperty("Range", range);
-                }
-                int code = connection.getResponseCode();
-                if (!PlaywrightNodeSupport.isRedirectStatus(code)) {
-                    return connection;
-                }
-                String location = connection.getHeaderField("Location");
-                if (location == null || location.isBlank()) {
-                    disconnectQuietly(connection);
-                    throw new IOException("下載轉址缺少 Location");
-                }
-                current = current.resolve(location.trim());
-                drainQuietly(connection);
-            }
-            disconnectQuietly(connection);
-            throw new IOException("下載轉址過多");
-        }
-
-        private void applyTrustAllSsl(HttpURLConnection connection) {
-            if (!trustAllSsl || !(connection instanceof HttpsURLConnection)) {
+    private class ClientUpdateRelayHandler implements HttpHandler {
+        @Override
+        public void handle(HttpExchange exchange) {
+            String method = exchange.getRequestMethod() == null
+                    ? "" : exchange.getRequestMethod().toUpperCase(Locale.ROOT);
+            String clientIp = exchange.getRemoteAddress().getAddress().getHostAddress();
+            if (!"GET".equals(method) && !"HEAD".equals(method)) {
+                log("[中繼] 代抓拒絕：" + clientIp + " " + method + "（只允許 GET/HEAD）");
+                sendJsonError(exchange, 403, "只允許 GET 或 HEAD");
                 return;
             }
-            SSLContext sc = HeartbeatService.trustAllSslContext();
-            if (sc == null) {
+            String rawUrl = rawQueryParam(exchange.getRequestURI().getRawQuery(), "url");
+            if (rawUrl == null || rawUrl.isEmpty()) {
+                log("[中繼] 代抓拒絕：" + clientIp + " " + method + "（缺少下載位址）");
+                sendJsonError(exchange, 400, "缺少下載位址");
                 return;
             }
-            HttpsURLConnection https = (HttpsURLConnection) connection;
-            https.setSSLSocketFactory(sc.getSocketFactory());
-            https.setHostnameVerifier((hostname, session) -> true);
-        }
-
-        private void copySelectedResponseHeaders(HttpURLConnection connection, HttpExchange exchange) {
-            copyHeader(connection, exchange, "Content-Type");
-            copyHeader(connection, exchange, "Content-Range");
-            copyHeader(connection, exchange, "Accept-Ranges");
-        }
-
-        private void copyHeader(HttpURLConnection connection, HttpExchange exchange, String name) {
-            String value = connection.getHeaderField(name);
-            if (value != null && !value.isBlank()) {
-                exchange.getResponseHeaders().set(name, value);
-            }
-        }
-
-        private void sendJsonError(HttpExchange exchange, int code, String message) {
+            URI target;
             try {
-                String body = "{\"error\":\"" + escapeJson(message) + "\"}";
-                byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-                exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
-                exchange.sendResponseHeaders(code, bytes.length);
-                try (OutputStream os = exchange.getResponseBody()) {
-                    os.write(bytes);
-                }
-            } catch (IOException ignored) {
+                target = parseClientUpdateTarget(exchange.getRequestURI());
+            } catch (Exception ex) {
+                target = null;
             }
-        }
-
-        private String escapeJson(String s) {
-            if (s == null) {
-                return "";
+            if (target == null) {
+                log("[中繼] 代抓拒絕：" + clientIp + " " + method + "（下載位址無效）");
+                sendJsonError(exchange, 400, "下載位址無效");
+                return;
             }
-            return s.replace("\\", "\\\\").replace("\"", "\\\"");
+            if (!isAllowedClientUpdateDownload(target)) {
+                log("[中繼] 代抓拒絕：" + clientIp + " " + method + "（不在允許清單）");
+                sendJsonError(exchange, 403, "不在允許清單的下載位址");
+                return;
+            }
+            String range = exchange.getRequestHeaders().getFirst("Range");
+            log("[中繼] 開始代抓客戶端更新：" + describeTarget(target));
+            try {
+                streamAllowlistedDownload(exchange, target, method, range,
+                        RelayProxyService::isAllowedClientUpdateDownload);
+            } catch (ForbiddenDownloadException ex) {
+                log("[中繼] 代抓拒絕：" + clientIp + " 轉址不在允許清單（" + describeTarget(ex.uri) + "）");
+                sendJsonError(exchange, 403, "轉址不在允許清單");
+            } catch (Exception ex) {
+                String detail = describeFailure(ex);
+                log("[中繼] 代抓失敗：" + detail + "（目標：" + describeTarget(target) + "）");
+                sendJsonError(exchange, 502, "代抓失敗：" + detail);
+            }
         }
     }
 }
