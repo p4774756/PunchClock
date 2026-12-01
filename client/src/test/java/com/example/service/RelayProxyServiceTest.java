@@ -11,8 +11,8 @@ import java.net.ServerSocket;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.Assert.*;
 
@@ -344,7 +344,7 @@ public class RelayProxyServiceTest {
             }
         });
         RelayProxyService service = new RelayProxyService();
-        List<String> logs = new ArrayList<>();
+        List<String> logs = new CopyOnWriteArrayList<>();
         RelayProxyService.setAllowLoopbackHttpForTests(true);
         try {
             int relayPort = startRelay(service, logs);
@@ -449,7 +449,7 @@ public class RelayProxyServiceTest {
             exchange.sendResponseHeaders(302, -1);
         });
         RelayProxyService service = new RelayProxyService();
-        List<String> logs = new ArrayList<>();
+        List<String> logs = new CopyOnWriteArrayList<>();
         RelayProxyService.setAllowLoopbackHttpForTests(true);
         try {
             int relayPort = startRelay(service, logs);
@@ -568,7 +568,7 @@ public class RelayProxyServiceTest {
             }
         });
         RelayProxyService service = new RelayProxyService();
-        List<String> logs = new ArrayList<>();
+        List<String> logs = new CopyOnWriteArrayList<>();
         RelayProxyService.setAllowLoopbackHttpForTests(true);
         try {
             int relayPort = startRelay(service, logs);
@@ -636,7 +636,7 @@ public class RelayProxyServiceTest {
             exchange.sendResponseHeaders(302, -1);
         });
         RelayProxyService service = new RelayProxyService();
-        List<String> logs = new ArrayList<>();
+        List<String> logs = new CopyOnWriteArrayList<>();
         RelayProxyService.setAllowLoopbackHttpForTests(true);
         try {
             int relayPort = startRelay(service, logs);
