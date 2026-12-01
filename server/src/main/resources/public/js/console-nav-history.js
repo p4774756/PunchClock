@@ -30,19 +30,21 @@ export function buildConsoleTasksUrl(pathname, hashTab) {
 
 export function buildConsoleRoadmapUrl(pathname) {
   const path = pathname == null || pathname === '' ? '/console' : String(pathname);
-  return path + '?open=roadmap';
+  return path + '#roadmap';
 }
 
 export function shouldConsoleRoadmapFromLocation(location) {
   if (!location) return false;
-  return shouldOpenRoadmapFromSearch(location.search || '');
+  if (shouldOpenRoadmapFromSearch(location.search || '')) return true;
+  const hash = (location.hash || '').replace(/^#/, '');
+  return hash === 'roadmap' || hash === 'panel-roadmap';
 }
 
 export function roadmapOpenFromPopstateHref(href) {
   if (!href) return false;
   try {
     const url = new URL(href, 'http://localhost');
-    return parseRoadmapOpenParam(url.search) === 'roadmap';
+    return shouldConsoleRoadmapFromLocation(url);
   } catch (e) {
     return false;
   }

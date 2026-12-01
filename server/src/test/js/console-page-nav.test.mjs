@@ -9,7 +9,11 @@ const publicRoot = join(dirname(fileURLToPath(import.meta.url)), '../../main/res
 test('裝置頁頂欄為任務、施工進度、回水族箱', () => {
   const html = readFileSync(join(publicRoot, 'console.html'), 'utf8');
   assert.match(html, /data-tab="devices"/);
-  assert.match(html, /data-open-roadmap/);
+  assert.match(html, /data-tab="roadmap"/);
+  assert.doesNotMatch(html, /data-open-roadmap/);
+  assert.doesNotMatch(html, /id="roadmapBoard"[^>]*role="dialog"/);
+  assert.doesNotMatch(html, /<section[^>]*id="roadmapBoard"/);
+  assert.match(html, /id="panel-roadmap"/);
   assert.match(html, /href="\/">水族箱<\/a>/);
   assert.doesNotMatch(html, /辦公室<\/a>/);
   assert.doesNotMatch(html, /data-tab="system"/);

@@ -3,57 +3,50 @@ package com.example.server.store;
 import java.util.Collections;
 import java.util.List;
 
-/** 施工進度路線圖（GitHub Milestone 對照）。 */
+/** 施工進度（即時 GitHub Issues 清單）。 */
 public final class RoadmapModels {
 
     private RoadmapModels() {
     }
 
-    public static final class Item {
-        public final String text;
-        public final boolean done;
-        public final Integer issue;
-        public final Integer pr;
-
-        public Item(String text, boolean done, Integer issue, Integer pr) {
-            this.text = text == null ? "" : text;
-            this.done = done;
-            this.issue = issue;
-            this.pr = pr;
-        }
-    }
-
-    public static final class Phase {
-        public final Integer phase;
+    public static final class Issue {
+        public final int number;
         public final String title;
-        public final boolean done;
-        public final List<Item> items;
-        public final int itemsDone;
-        public final int itemsTotal;
-        public final String progressNote;
+        public final String state;
+        public final String updatedAt;
+        public final String htmlUrl;
 
-        public Phase(Integer phase, String title, boolean done, List<Item> items,
-                     int itemsDone, int itemsTotal, String progressNote) {
-            this.phase = phase;
+        public Issue(int number, String title, String state, String updatedAt, String htmlUrl) {
+            this.number = number;
             this.title = title == null ? "" : title;
-            this.done = done;
-            this.items = items == null ? Collections.emptyList() : items;
-            this.itemsDone = itemsDone;
-            this.itemsTotal = itemsTotal;
-            this.progressNote = progressNote == null || progressNote.isBlank() ? null : progressNote.trim();
+            this.state = "closed".equalsIgnoreCase(state) ? "closed" : "open";
+            this.updatedAt = updatedAt == null ? "" : updatedAt;
+            this.htmlUrl = htmlUrl == null ? "" : htmlUrl;
+        }
+
+        public boolean isOpen() {
+            return "open".equals(state);
         }
     }
 
     public static final class Document {
-        public final Integer current;
-        public final List<Phase> phases;
-        /** 舊 i36「已完成：」行；Milestone 來源一律 null。 */
-        public final String done;
+        public final List<Issue> issues;
+        public final int openCount;
+        public final int closedCount;
 
-        public Document(Integer current, List<Phase> phases, String done) {
-            this.current = current;
-            this.phases = phases == null ? Collections.emptyList() : phases;
-            this.done = done;
+        public Document(List<Issue> issues) {
+            this.issues = issues == null ? Collections.emptyList() : issues;
+            int open = 0;
+            int closed = 0;
+            for (int i = 0; i < this.issues.size(); i++) {
+                if (this.issues.get(i).isOpen()) {
+                    open++;
+                } else {
+                    closed++;
+                }
+            }
+            this.openCount = open;
+            this.closedCount = closed;
         }
     }
 }

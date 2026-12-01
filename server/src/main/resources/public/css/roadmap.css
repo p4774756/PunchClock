@@ -416,3 +416,121 @@ a.roadmap-source[aria-disabled="true"] {
     grid-column: 2 / -1;
   }
 }
+
+
+/* 主控台內嵌分頁：施工進度不再用全螢幕彈窗 */
+.roadmap-inline {
+  padding: 0 0 0.4rem;
+  font-family: var(--maple-sans);
+  color: var(--maple-ink);
+}
+
+.roadmap-inline .roadmap-banner,
+.roadmap-inline .roadmap-search,
+.roadmap-inline .roadmap-list,
+.roadmap-inline .roadmap-note,
+.roadmap-inline .roadmap-foot {
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.roadmap-inline .roadmap-list {
+  margin-top: 0.15rem;
+}
+
+.roadmap-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.roadmap-filter {
+  min-height: 36px;
+  border: 2px solid var(--maple-navy);
+  border-radius: 999px;
+  padding: 0.2rem 0.75rem;
+  font: inherit;
+  font-weight: 700;
+  background: var(--maple-white);
+  color: var(--maple-navy);
+  cursor: pointer;
+}
+
+.roadmap-filter.is-active {
+  background: var(--maple-gold);
+  box-shadow: inset 0 1px 0 var(--maple-gold-hi);
+}
+
+a.roadmap-issue,
+.roadmap-issue {
+  display: block;
+  text-decoration: none;
+  color: inherit;
+  border: 2px solid var(--maple-navy);
+  border-radius: 6px;
+  padding: 0.55rem 0.7rem;
+  background: var(--maple-white);
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.12);
+}
+
+a.roadmap-issue:hover,
+a.roadmap-issue:focus-visible {
+  background: #fff8e8;
+  outline: 2px solid var(--maple-gold);
+  outline-offset: 1px;
+}
+
+.roadmap-issue-top {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.roadmap-issue-num {
+  font-weight: 800;
+  color: var(--maple-blue-dk);
+}
+
+.roadmap-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  border: 2px solid var(--maple-navy);
+}
+
+.roadmap-badge.is-open {
+  background: var(--maple-gold);
+  color: var(--maple-navy);
+}
+
+.roadmap-badge.is-closed {
+  background: var(--maple-green);
+  color: #fff;
+}
+
+.roadmap-issue-title {
+  margin-top: 0.28rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.roadmap-issue-time {
+  margin-top: 0.2rem;
+  font-size: 0.8rem;
+  color: var(--maple-muted);
+}
+
+@media (max-width: 719px) {
+  .roadmap-search {
+    align-items: stretch;
+  }
+  .roadmap-filters {
+    width: 100%;
+  }
+  .roadmap-filter {
+    flex: 1 1 auto;
+    text-align: center;
+  }
+}

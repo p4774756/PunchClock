@@ -11,7 +11,7 @@ import com.example.server.store.ClientReleaseService;
 import com.example.server.store.ClientStore;
 import com.example.server.store.DevStatusService;
 import com.example.server.store.GithubDevStatusClient;
-import com.example.server.store.GithubMilestoneClient;
+import com.example.server.store.GithubIssueClient;
 import com.example.server.store.GraffitiStore;
 import com.example.server.store.JournalStore;
 import com.example.server.store.RoadmapService;
@@ -142,7 +142,7 @@ public final class ServerApp {
                 throw new IOException("offline");
             });
         }
-        return new RoadmapService(new GithubMilestoneClient());
+        return new RoadmapService(new GithubIssueClient());
     }
 
     public static void main(String[] args) {
