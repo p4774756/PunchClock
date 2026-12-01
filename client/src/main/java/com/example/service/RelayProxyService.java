@@ -669,6 +669,7 @@ public class RelayProxyService {
     private void streamAllowlistedDownload(HttpExchange exchange, URI target, String method, String range,
             Predicate<URI> allowed) throws Exception {
         HttpURLConnection connection = null;
+        boolean headersSent = false;
         try {
             connection = openAllowlistedDownload(target, method, range, allowed);
             int status = connection.getResponseCode();
@@ -679,11 +680,14 @@ public class RelayProxyService {
             if (noBody && declared > 0) {
                 exchange.getResponseHeaders().set("Content-Length", String.valueOf(declared));
             }
+            // HttpExchange：-1 = 沒有 body。HEAD / 無 body 時不可再 close getResponseBody()，
+            // 否則 PlaceholderOutputStream.close() 會丟出 "response headers not sent yet"。
             long sendLength = noBody ? -1L : (declared > 0 ? declared : 0L);
             exchange.sendResponseHeaders(status, sendLength);
+            headersSent = true;
             long copied = 0;
-            try (OutputStream os = exchange.getResponseBody()) {
-                if (!noBody) {
+            if (!noBody) {
+                try (OutputStream os = exchange.getResponseBody()) {
                     InputStream in = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
                     if (in == null) {
                         in = connection.getInputStream();
@@ -699,8 +703,16 @@ public class RelayProxyService {
                         }
                     }
                 }
+            } else {
+                exchange.close();
             }
             log("[中繼] 代抓完成：" + describeTarget(target) + " ← " + status + " (" + copied + " bytes)");
+        } catch (Exception ex) {
+            if (headersSent) {
+                log("[中繼] 代抓失敗：" + describeFailure(ex) + "（目標：" + describeTarget(target) + "）");
+                return;
+            }
+            throw ex;
         } finally {
             disconnectQuietly(connection);
         }

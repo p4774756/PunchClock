@@ -33,6 +33,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -65,8 +67,13 @@ public final class PlaywrightNodeSupport {
 
     private static volatile boolean trustAllSsl = false;
     private static volatile String serverUrl = "";
+    private static final Object STICKY_RELAY_LOCK = new Object();
+    private static volatile String stickyRelayServerUrl = "";
+    private static volatile long stickyRelayUntilMs = 0L;
+    private static final long STICKY_RELAY_TTL_MS = 10L * 60L * 1000L;
     private static final ThreadLocal<Boolean> SIMULATE_DIRECT_FAILURE_FOR_TESTS = new ThreadLocal<>();
     private static final ThreadLocal<DownloadSession> ACTIVE_DOWNLOAD_SESSION = new ThreadLocal<>();
+    private static final AtomicInteger DIRECT_DOWNLOAD_ATTEMPTS_FOR_TESTS = new AtomicInteger();
 
     private PlaywrightNodeSupport() {}
 
@@ -80,7 +87,13 @@ public final class PlaywrightNodeSupport {
 
     /** 同事設定的 Server 網址；若是中繼 Proxy，驅動下載失敗時會自動改走代抓。 */
     public static void setServerUrl(String url) {
-        serverUrl = formatServerUrl(url);
+        String next = formatServerUrl(url);
+        synchronized (STICKY_RELAY_LOCK) {
+            if (!next.equals(serverUrl)) {
+                clearStickyRelayPreference();
+            }
+            serverUrl = next;
+        }
     }
 
     public static String getServerUrl() {
@@ -92,6 +105,52 @@ public final class PlaywrightNodeSupport {
             SIMULATE_DIRECT_FAILURE_FOR_TESTS.set(true);
         } else {
             SIMULATE_DIRECT_FAILURE_FOR_TESTS.remove();
+        }
+    }
+
+    static void clearStickyRelayPreferenceForTests() {
+        clearStickyRelayPreference();
+    }
+
+    static int directDownloadAttemptsForTests() {
+        return DIRECT_DOWNLOAD_ATTEMPTS_FOR_TESTS.get();
+    }
+
+    static void resetDirectDownloadAttemptsForTests() {
+        DIRECT_DOWNLOAD_ATTEMPTS_FOR_TESTS.set(0);
+    }
+
+    private static void countDirectDownloadAttemptForTests() {
+        DIRECT_DOWNLOAD_ATTEMPTS_FOR_TESTS.incrementAndGet();
+    }
+
+    private static void clearStickyRelayPreference() {
+        stickyRelayServerUrl = "";
+        stickyRelayUntilMs = 0L;
+    }
+
+    private static void rememberStickyRelaySuccess() {
+        synchronized (STICKY_RELAY_LOCK) {
+            if (serverUrl != null && !serverUrl.isEmpty()) {
+                stickyRelayServerUrl = serverUrl;
+                stickyRelayUntilMs = System.currentTimeMillis() + STICKY_RELAY_TTL_MS;
+            }
+        }
+    }
+
+    private static boolean shouldUseStickyRelay(URI target) {
+        if (target == null || isRelayDownloadUri(target) || toRelayDownloadUri(target) == null) {
+            return false;
+        }
+        synchronized (STICKY_RELAY_LOCK) {
+            if (stickyRelayServerUrl.isEmpty() || !stickyRelayServerUrl.equals(serverUrl)) {
+                return false;
+            }
+            if (stickyRelayUntilMs > 0L && System.currentTimeMillis() > stickyRelayUntilMs) {
+                clearStickyRelayPreference();
+                return false;
+            }
+            return true;
         }
     }
 
@@ -899,11 +958,23 @@ public final class PlaywrightNodeSupport {
     static HttpURLConnection openFollowingRedirects(
             URI uri, String method, String range, int connectTimeout, int readTimeout, TransferCancel cancel)
             throws IOException {
+        if (!isRelayDownloadUri(uri) && shouldUseStickyRelay(uri)) {
+            try {
+                return openViaStickyRelay(uri, method, range, connectTimeout, readTimeout, cancel);
+            } catch (IOException relayEx) {
+                clearStickyRelayPreference();
+                // 中繼本身失敗時清掉 sticky，讓後續可再試直連或已復原的中繼。
+            }
+        }
         if (Boolean.TRUE.equals(SIMULATE_DIRECT_FAILURE_FOR_TESTS.get()) && !isRelayDownloadUri(uri)) {
+            countDirectDownloadAttemptForTests();
             ConnectException simulated = new ConnectException("connect timed out");
             return openViaRelayOrThrow(uri, method, range, connectTimeout, readTimeout, cancel, simulated);
         }
         try {
+            if (!isRelayDownloadUri(uri)) {
+                countDirectDownloadAttemptForTests();
+            }
             return openFollowingRedirectsDirect(uri, method, range, connectTimeout, readTimeout, cancel);
         } catch (IOException ex) {
             if (isRelayDownloadUri(uri) || !isRetryableNetworkFailure(ex)) {
@@ -911,6 +982,20 @@ public final class PlaywrightNodeSupport {
             }
             return openViaRelayOrThrow(uri, method, range, connectTimeout, readTimeout, cancel, ex);
         }
+    }
+
+    private static HttpURLConnection openViaStickyRelay(
+            URI uri, String method, String range, int connectTimeout, int readTimeout, TransferCancel cancel)
+            throws IOException {
+        URI relay = toRelayDownloadUri(uri);
+        if (relay == null) {
+            throw new IOException("沒有可用的中繼備援");
+        }
+        logRelayFallback();
+        HttpURLConnection connection = openFollowingRedirectsDirect(
+                relay, method, range, connectTimeout, readTimeout, cancel);
+        rememberStickyRelaySuccess();
+        return connection;
     }
 
     private static HttpURLConnection openViaRelayOrThrow(
@@ -922,8 +1007,12 @@ public final class PlaywrightNodeSupport {
         }
         logRelayFallback();
         try {
-            return openFollowingRedirectsDirect(relay, method, range, connectTimeout, readTimeout, cancel);
+            HttpURLConnection connection = openFollowingRedirectsDirect(
+                    relay, method, range, connectTimeout, readTimeout, cancel);
+            rememberStickyRelaySuccess();
+            return connection;
         } catch (IOException relayEx) {
+            clearStickyRelayPreference();
             throw new IOException(directFailure.getMessage() + "；中繼備援：" + relayEx.getMessage(), relayEx);
         }
     }
@@ -931,9 +1020,8 @@ public final class PlaywrightNodeSupport {
     private static void logRelayFallback() {
         String message = "[初始化] 正在透過中繼 Proxy 下載瀏覽器驅動…";
         DownloadSession session = ACTIVE_DOWNLOAD_SESSION.get();
-        if (session != null) {
+        if (session != null && session.noteRelayFallbackOnce()) {
             session.preparing(message);
-            return;
         }
     }
 
@@ -1027,6 +1115,7 @@ public final class PlaywrightNodeSupport {
         final TransferIo.Progress progress;
         final TransferCancel cancel;
         final TransferProgressDialog dialog;
+        private final AtomicBoolean relayFallbackLogged = new AtomicBoolean();
 
         DownloadSession(Consumer<String> logger, TransferIo.Progress progress, TransferCancel cancel,
                         TransferProgressDialog dialog) {
@@ -1034,6 +1123,10 @@ public final class PlaywrightNodeSupport {
             this.progress = progress;
             this.cancel = cancel;
             this.dialog = dialog;
+        }
+
+        boolean noteRelayFallbackOnce() {
+            return relayFallbackLogged.compareAndSet(false, true);
         }
 
         static DownloadSession of(Consumer<String> logger, TransferIo.Progress progress, TransferCancel cancel) {
@@ -1072,6 +1165,22 @@ public final class PlaywrightNodeSupport {
         }
         String prefix = "[初始化] ";
         return message.startsWith(prefix) ? message.substring(prefix.length()) : message;
+    }
+
+    static void runWithDownloadSessionForTests(DownloadSession session, DownloadWork work) throws IOException {
+        DownloadSession previous = ACTIVE_DOWNLOAD_SESSION.get();
+        if (session != null) {
+            ACTIVE_DOWNLOAD_SESSION.set(session);
+        }
+        try {
+            work.run(session);
+        } finally {
+            if (previous == null) {
+                ACTIVE_DOWNLOAD_SESSION.remove();
+            } else {
+                ACTIVE_DOWNLOAD_SESSION.set(previous);
+            }
+        }
     }
 
     static void runDownloadWithOptionalUi(Consumer<String> logger, DownloadWork work) throws IOException {
