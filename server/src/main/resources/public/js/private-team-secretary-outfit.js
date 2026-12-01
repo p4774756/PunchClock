@@ -6,29 +6,29 @@ const SPRITE_FILES = {
   default: {
     typing: 'secretary-typing-a.webp',
     typingB: 'secretary-typing-b.webp',
-    wave: 'secretary-wave.webp',
-    yeah: 'secretary-yeah.webp',
+    wave: 'secretary-wave-v2.webp',
+    yeah: 'secretary-yeah-v2.webp',
     idle: 'secretary-idle-tea.webp',
     read: 'secretary-read.webp',
     phone: 'secretary-phone.webp',
     sleep: 'secretary-sleep.webp',
-    sofa: 'secretary-sofa-v2.webp',
-    clapA: 'secretary-clap-a.webp',
-    clapB: 'secretary-clap-b.webp',
+    sofa: 'secretary-sofa-v3.webp',
+    clapA: 'secretary-clap-a-v2.webp',
+    clapB: 'secretary-clap-b-v2.webp',
     avatar: 'secretary-avatar.webp'
   },
   stage: {
     typing: 'secretary-stage-typing-a.webp',
     typingB: 'secretary-stage-typing-b.webp',
-    wave: 'secretary-stage-wave.webp',
-    yeah: 'secretary-stage-yeah.webp',
+    wave: 'secretary-stage-wave-v2.webp',
+    yeah: 'secretary-stage-yeah-v2.webp',
     idle: 'secretary-stage-idle-tea.webp',
     read: 'secretary-stage-read.webp',
     phone: 'secretary-stage-phone.webp',
     sleep: 'secretary-stage-sleep.webp',
     sofa: 'secretary-stage-sofa.webp',
-    clapA: 'secretary-stage-clap-a.webp',
-    clapB: 'secretary-stage-clap-b.webp',
+    clapA: 'secretary-stage-clap-a-v2.webp',
+    clapB: 'secretary-stage-clap-b-v2.webp',
     avatar: 'secretary-stage-avatar.webp'
   }
 };
