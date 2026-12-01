@@ -297,3 +297,22 @@ test('手機直式收合左上 HUD，桌面鏡頭維持原距', () => {
   assert.match(css, /max-width: 639px/);
   assert.match(css, /#1061/);
 });
+
+test('二樓經絡／區域面板緊湊寬度，不再跟左上小卡同寬拉伸（#1173）', () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), '../../main/resources/public');
+  const css = readFileSync(join(root, 'css/private-team.css'), 'utf8');
+  const merBlock = css.slice(css.indexOf('OKI-246'), css.indexOf('.pt-2f-mer[hidden]'));
+  assert.match(merBlock, /#1173/);
+  assert.match(merBlock, /align-self:\s*flex-start/);
+  assert.match(merBlock, /width:\s*10\.75rem/);
+  assert.match(merBlock, /min-width:\s*10\.75rem/);
+  assert.match(merBlock, /max-width:\s*min\(10\.75rem, 100%\)/);
+  assert.doesNotMatch(merBlock, /align-self:\s*stretch/);
+  assert.doesNotMatch(merBlock, /min-width:\s*200px/);
+  assert.match(css, /\.pt-2f-mer-opt[\s\S]*white-space:\s*nowrap/);
+  assert.match(css, /\.pt-2f-mer-info[\s\S]*overflow-wrap:\s*anywhere/);
+  const compact = css.slice(css.indexOf('#1061'), css.indexOf('.pt-2f-flow-caption'));
+  assert.match(compact, /\.pt-2f-mer:not\(\.is-expanded\)[\s\S]*width:\s*max-content/);
+  assert.match(compact, /\.pt-2f-mer\.is-expanded[\s\S]*width:\s*10\.75rem/);
+  assert.doesNotMatch(compact, /align-self:\s*stretch/);
+});
