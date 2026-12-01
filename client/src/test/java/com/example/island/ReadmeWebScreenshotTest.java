@@ -67,7 +67,7 @@ public class ReadmeWebScreenshotTest {
                     .setType(ScreenshotType.JPEG)
                     .setQuality(88)
                     .setFullPage(false));
-            page.evaluate("() => { const b = document.querySelector('[data-open-roadmap]'); if (b) b.click(); }");
+            page.evaluate("() => { const b = document.querySelector('[data-tab=\'roadmap\']'); if (b) b.click(); }");
             page.waitForTimeout(1200);
             page.screenshot(new Page.ScreenshotOptions()
                     .setPath(root.resolve("roadmap-desktop.jpg"))

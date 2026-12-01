@@ -48,12 +48,9 @@ public class PublicOfficeAuthTest {
         RoadmapService fakeRoadmap = new RoadmapService(repo -> {
             roadmapFetches.incrementAndGet();
             return new com.example.server.store.RoadmapModels.Document(
-                    4,
-                    java.util.Collections.singletonList(new com.example.server.store.RoadmapModels.Phase(
-                            4, "測試期", false,
-                            java.util.Collections.singletonList(new com.example.server.store.RoadmapModels.Item("子項", false, 1, null)),
-                            0, 1, null)),
-                    null);
+                    java.util.Collections.singletonList(new com.example.server.store.RoadmapModels.Issue(
+                            1, "子項", "open", "2026-12-01T00:00:00Z",
+                            "https://github.com/p4774756/PunchClock/issues/1")));
         }, "p4774756/PunchClock");
         server = AdminTestServer.builder()
                 .clientRelease(ClientRelease.NONE)

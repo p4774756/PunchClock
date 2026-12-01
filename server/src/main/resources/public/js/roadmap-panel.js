@@ -1,179 +1,58 @@
-// 施工進度面板與告示牌文字。不依賴 Three.js。
+// 施工進度分頁：即時 GitHub Issues 清單。不依賴 Three.js。
 
 import {
   applyGithubSourceLabel,
   createGithubLink,
-  effectivePhaseStatus,
-  parseRoadmapSearchQuery,
-  phaseItemProgress,
-  roadmapItemMatchesSearch,
-  roadmapItemTotals,
-  viewerCanLink
+  parseRoadmapSearchQuery
 } from './dev-machines-format.js';
 
-export { effectivePhaseStatus, phaseItemProgress, roadmapItemTotals };
-
-export function signCopy(doc) {
-  const phases = (doc && doc.phases) || [];
-  const numbered = phases.filter((phase) => phase && phase.phase != null);
-  const current = doc && doc.current != null ? doc.current : null;
-  if (current == null && numbered.length > 0 && numbered.every((phase) => effectivePhaseStatus(phase, current) === 'done')) {
-    return { headline: '群島完工', title: '' };
-  }
-  if (current != null) {
-    const phase = phases.find((item) => item && item.phase === current);
-    return { headline: '第 ' + current + ' 期施工中', title: phase && phase.title ? phase.title : '' };
-  }
-  let latestActive = null;
-  for (let i = 0; i < numbered.length; i++) {
-    const phase = numbered[i];
-    const status = effectivePhaseStatus(phase, current);
-    if (status === 'active' || status === 'progress') {
-      if (!latestActive || phase.phase > latestActive.phase) latestActive = phase;
-    }
-  }
-  if (latestActive) {
-    const st = effectivePhaseStatus(latestActive, current);
-    const headline = st === 'active'
-      ? '第 ' + latestActive.phase + ' 期施工中'
-      : '第 ' + latestActive.phase + ' 期進行中';
-    return {
-      headline: headline,
-      title: latestActive.title ? latestActive.title : ''
-    };
-  }
-  return { headline: '施工進度', title: '' };
+export function summaryCopy(doc) {
+  const open = doc && doc.openCount != null ? Number(doc.openCount) : 0;
+  const closed = doc && doc.closedCount != null ? Number(doc.closedCount) : 0;
+  const openSafe = Number.isFinite(open) ? open : 0;
+  const closedSafe = Number.isFinite(closed) ? closed : 0;
+  return '進行中 ' + openSafe + ' 張 · 近期已完成 ' + closedSafe + ' 張';
 }
 
-export function phaseStatus(phase, current) {
-  return effectivePhaseStatus(phase, current);
+export function issueMatchesSearch(query, issue) {
+  if (!query || query.kind === 'none') return true;
+  if (!issue) return false;
+  const number = issue.number != null ? Number(issue.number) : null;
+  const title = (issue.title == null ? '' : String(issue.title)).toLowerCase();
+  if (query.kind === 'issue' || query.kind === 'pr') {
+    return number === query.n;
+  }
+  if (query.kind === 'text') {
+    const needle = query.text;
+    if (!needle) return true;
+    if (title.includes(needle)) return true;
+    if (number != null && String(number).includes(needle.replace(/^#/, ''))) return true;
+    if (number != null && ('#' + number).includes(needle)) return true;
+    return false;
+  }
+  return false;
 }
 
-const STATUS_LABEL = { done: '已完成', active: '施工中', progress: '進行中', pending: '未開工' };
-
-function linkEl(doc, className, href, text, canLink) {
-  return createGithubLink(doc, {
-    className: className || 'dev-link',
-    href: href || '#',
-    text: text == null ? '' : String(text),
-    canLink: canLink
+export function filterIssues(issues, filter, query) {
+  const list = Array.isArray(issues) ? issues : [];
+  const want = filter === 'closed' || filter === 'all' ? filter : 'open';
+  return list.filter((issue) => {
+    if (!issue) return false;
+    const state = issue.state === 'closed' ? 'closed' : 'open';
+    if (want !== 'all' && state !== want) return false;
+    return issueMatchesSearch(query, issue);
   });
 }
 
-function phaseStatusLabel(status) {
-  return STATUS_LABEL[status] || STATUS_LABEL.pending;
-}
-function progressPercent(done, total) {
-  if (!total || total <= 0) return 0;
-  return Math.max(0, Math.min(100, Math.round((done / total) * 100)));
-}
-
-function setBar(node, done, total, status) {
-  if (!node) return;
-  const pct = progressPercent(done, total);
-  node.style.width = pct + '%';
-  node.classList.remove('is-done', 'is-pending');
-  if (status === 'done') node.classList.add('is-done');
-  else if (status === 'pending') node.classList.add('is-pending');
-}
-
-function phaseMark(status) {
-  if (status === 'done') return '✓';
-  if (status === 'active' || status === 'progress') return '▸';
-  return '○';
-}
-
-function normalizeItem(item) {
-  if (item == null) return { text: '', done: false, issue: null, pr: null };
-  if (typeof item === 'string') return { text: item, done: false, issue: null, pr: null };
-  return {
-    text: item.text == null ? '' : String(item.text),
-    done: !!item.done,
-    issue: item.issue != null ? item.issue : null,
-    pr: item.pr != null ? item.pr : null
-  };
-}
-
-function renderRoadmapItemLi(doc, item, canLink, query, highlight) {
-  const li = doc.createElement('li');
-  if (highlight) li.classList.add('is-search-hit');
-  const box = doc.createElement('span');
-  box.className = 'roadmap-state' + (item.done ? ' is-on' : '');
-  box.setAttribute('aria-hidden', 'true');
-  li.appendChild(box);
-  const text = doc.createElement('span');
-  text.className = 'roadmap-item-text';
-  if (item.issue != null) {
-    text.appendChild(doc.createTextNode(item.text + ' '));
-    text.appendChild(linkEl(
-      doc,
-      null,
-      'https://github.com/p4774756/PunchClock/issues/' + item.issue,
-      '#' + item.issue,
-      canLink
-    ));
-  } else {
-    text.textContent = item.text;
+/** 台北時間（Asia/Taipei），接受毫秒或 ISO 字串，附「台北」標籤。 */
+export function formatTaipeiTime(value) {
+  if (value == null || value === '') return '';
+  let n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) {
+    const parsed = Date.parse(String(value));
+    if (!Number.isFinite(parsed)) return '';
+    n = parsed;
   }
-  if (item.pr != null) {
-    text.appendChild(doc.createTextNode(' '));
-    text.appendChild(linkEl(
-      doc,
-      'roadmap-dev-pr',
-      'https://github.com/p4774756/PunchClock/pull/' + item.pr,
-      'p' + item.pr,
-      canLink
-    ));
-  }
-  li.appendChild(text);
-  if (query && query.kind !== 'none' && !roadmapItemMatchesSearch(query, item)) {
-    li.hidden = true;
-  }
-  return li;
-}
-
-function appendPhaseItems(doc, parent, items, canLink, query) {
-  const open = items.filter((it) => it && !it.done);
-  const done = items.filter((it) => it && it.done);
-  if (open.length) {
-    const ul = doc.createElement('ul');
-    open.forEach((item) => {
-      const hit = !query || query.kind === 'none' || roadmapItemMatchesSearch(query, item);
-      ul.appendChild(renderRoadmapItemLi(doc, item, canLink, query, hit && query && query.kind !== 'none'));
-    });
-    parent.appendChild(ul);
-  }
-  if (done.length) {
-    const bucket = doc.createElement('details');
-    bucket.className = 'roadmap-done-bucket';
-    const hasVisibleDone = query && query.kind !== 'none'
-      ? done.some((item) => roadmapItemMatchesSearch(query, item))
-      : true;
-    bucket.open = !!(query && query.kind !== 'none' && hasVisibleDone);
-    const summary = doc.createElement('summary');
-    summary.textContent = '已完成 ' + done.length + ' 項';
-    bucket.appendChild(summary);
-    const inner = doc.createElement('ul');
-    done.forEach((item) => {
-      const hit = !query || query.kind === 'none' || roadmapItemMatchesSearch(query, item);
-      inner.appendChild(renderRoadmapItemLi(doc, item, canLink, query, hit && query && query.kind !== 'none'));
-    });
-    bucket.appendChild(inner);
-    parent.appendChild(bucket);
-  }
-}
-
-function shouldDefaultOpen(phase, status) {
-  if (status === 'done') return false;
-  if (status === 'active' || status === 'progress') return true;
-  const pr = phaseItemProgress(phase);
-  return pr.total > 0 && pr.done > 0 && pr.done < pr.total;
-}
-
-/** 台北時間（UTC+8），附「台北」標籤。 */
-export function formatTaipeiTime(ms) {
-  const n = Number(ms);
-  if (!Number.isFinite(n) || n <= 0) return '';
   const d = new Date(n);
   const parts = new Intl.DateTimeFormat('zh-TW', {
     timeZone: 'Asia/Taipei',
@@ -314,6 +193,10 @@ function textEl(doc, tag, className, text) {
   return el;
 }
 
+function statusLabel(state) {
+  return state === 'closed' ? '已完成' : '進行中';
+}
+
 export function createRoadmapController(opts) {
   const doc = (opts && opts.doc) || globalThis.document;
   const hooks = Object.assign({}, (opts && opts.hooks) || {});
@@ -322,22 +205,20 @@ export function createRoadmapController(opts) {
   }
   const root = doc && doc.getElementById ? doc.getElementById('roadmapBoard') : null;
   const headline = root && root.querySelector('[data-roadmap-headline]');
-  const titleEl = root && root.querySelector('[data-roadmap-title]');
+  const updatedEl = root && root.querySelector('[data-roadmap-updated]');
   const listEl = root && root.querySelector('[data-roadmap-list]');
   const noteEl = root && root.querySelector('[data-roadmap-note]');
   const sourceEl = root && root.querySelector('[data-roadmap-source]');
-  const backBtn = root && root.querySelector('[data-roadmap-back]');
-  const totalLabel = root && root.querySelector('[data-roadmap-total-label]');
-  const totalBar = root && root.querySelector('[data-roadmap-total-bar]');
   const searchInput = root && root.querySelector('[data-roadmap-search]');
   const searchClear = root && root.querySelector('[data-roadmap-search-clear]');
   const searchEmpty = root && root.querySelector('[data-roadmap-search-empty]');
+  const filterBtns = root && root.querySelectorAll
+    ? Array.from(root.querySelectorAll('[data-roadmap-filter]'))
+    : [];
   const win = (opts && opts.win) || globalThis;
-  const officeModal = opts && opts.officeModal;
-  let openState = false;
   let latest = null;
-  let canLinkGithub = false;
   let searchRaw = '';
+  let filter = 'open';
 
   function searchQuery() {
     return parseRoadmapSearchQuery(searchRaw);
@@ -348,11 +229,75 @@ export function createRoadmapController(opts) {
     if (searchClear) searchClear.hidden = !active;
   }
 
-  function repaintSearchEmpty(anyHit) {
-    if (!searchEmpty) return;
-    const q = searchQuery();
-    searchEmpty.hidden = q.kind === 'none' || anyHit;
-    searchEmpty.textContent = '找不到';
+  function updateFilterChrome() {
+    filterBtns.forEach((btn) => {
+      const on = btn.getAttribute('data-roadmap-filter') === filter;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  function apply(data) {
+    latest = data || null;
+    const copy = summaryCopy(latest);
+    if (headline) headline.textContent = copy;
+    if (updatedEl) {
+      const stamp = latest && (latest.fetchedAt || latest.updatedAt);
+      const label = formatTaipeiTime(stamp);
+      updatedEl.textContent = label ? ('更新於 ' + label) : '';
+    }
+    if (noteEl) {
+      if (latest && latest.message && (!latest.issues || !latest.issues.length)) {
+        noteEl.textContent = latest.message;
+      } else if (latest && latest.stale) {
+        noteEl.textContent = '顯示的是上次讀到的進度';
+      } else {
+        noteEl.textContent = '';
+      }
+    }
+    if (sourceEl) {
+      const href = latest && latest.source
+        ? latest.source
+        : 'https://github.com/p4774756/PunchClock/issues';
+      applyGithubSourceLabel(doc, sourceEl, href, true);
+      sourceEl.textContent = '資料來源：GitHub Issues';
+    }
+    const query = searchQuery();
+    const visible = filterIssues((latest && latest.issues) || [], filter, query);
+    if (listEl) {
+      while (listEl.firstChild) listEl.removeChild(listEl.firstChild);
+      visible.forEach((issue) => {
+        const href = issue.htmlUrl || ('https://github.com/p4774756/PunchClock/issues/' + issue.number);
+        const card = createGithubLink(doc, {
+          className: 'roadmap-issue',
+          href: href,
+          text: '',
+          canLink: true
+        });
+        card.setAttribute('target', '_blank');
+        card.setAttribute('rel', 'noopener noreferrer');
+        const top = doc.createElement('div');
+        top.className = 'roadmap-issue-top';
+        top.appendChild(textEl(doc, 'span', 'roadmap-issue-num', '#' + issue.number));
+        const badge = textEl(doc, 'span', 'roadmap-badge is-' + (issue.state === 'closed' ? 'closed' : 'open'),
+          statusLabel(issue.state));
+        top.appendChild(badge);
+        card.appendChild(top);
+        card.appendChild(textEl(doc, 'div', 'roadmap-issue-title', issue.title || ''));
+        const when = formatTaipeiTime(issue.updatedAt);
+        if (when) {
+          card.appendChild(textEl(doc, 'div', 'roadmap-issue-time', '更新於 ' + when));
+        }
+        listEl.appendChild(card);
+      });
+    }
+    if (searchEmpty) {
+      const q = searchQuery();
+      const noHits = visible.length === 0 && !!(latest && latest.issues && latest.issues.length);
+      searchEmpty.hidden = !noHits;
+      searchEmpty.textContent = (q.kind !== 'none' || filter !== 'all') ? '找不到' : '目前沒有 Issues';
+    }
+    if (typeof hooks.onData === 'function') hooks.onData(latest, copy);
   }
 
   if (searchInput) {
@@ -372,170 +317,47 @@ export function createRoadmapController(opts) {
       if (searchInput && typeof searchInput.focus === 'function') searchInput.focus();
     });
   }
+  filterBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = btn.getAttribute('data-roadmap-filter') || 'open';
+      filter = next === 'closed' || next === 'all' ? next : 'open';
+      updateFilterChrome();
+      if (latest) apply(latest);
+    });
+  });
   updateSearchChrome();
+  updateFilterChrome();
 
-  function setOpen(next, meta) {
-    const want = !!next;
-    if (want === openState) return;
-    openState = want;
-    if (root) {
-      root.hidden = !want;
-      root.setAttribute('aria-hidden', want ? 'false' : 'true');
-    }
-    if (officeModal) {
-      if (want) officeModal.notifyOpened('roadmap', meta && meta.trigger);
-      else if (!meta || !meta.silent) officeModal.notifyClosed('roadmap');
-    } else if (doc.body) doc.body.classList.toggle('roadmap-open', want);
-    if (typeof hooks.onChange === 'function') hooks.onChange({ open: want });
-    if (want) refresh();
+  function currentTab() {
+    const chrome = win && win.PunchclockConsoleChrome;
+    if (chrome && typeof chrome.currentTab === 'function') return chrome.currentTab();
+    return '';
   }
 
-  function closeFromBackdrop(ev) {
-    if (!root || ev.target !== root) return;
-    setOpen(false);
-  }
-  if (root) root.addEventListener('click', closeFromBackdrop);
-  const panelRoot = root && root.querySelector('.roadmap-panel');
-  if (panelRoot) panelRoot.addEventListener('click', (ev) => ev.stopPropagation());
-
-  function apply(data) {
-    latest = data || null;
-    const copy = signCopy(latest);
-    if (headline) headline.textContent = copy.headline;
-    if (titleEl) titleEl.textContent = copy.title || '';
-    if (noteEl) {
-      if (latest && latest.message && (!latest.phases || !latest.phases.length)) {
-        noteEl.textContent = latest.message;
-      } else if (latest && latest.stale) {
-        noteEl.textContent = '顯示的是上次讀到的進度';
-      } else {
-        noteEl.textContent = '';
-      }
+  function switchTab(tabId) {
+    const chrome = win && win.PunchclockConsoleChrome;
+    if (chrome && typeof chrome.switchTab === 'function') {
+      chrome.switchTab(tabId);
+      return;
     }
-    if (sourceEl) {
-      const href = latest && latest.source ? latest.source : 'https://github.com/p4774756/PunchClock/milestones';
-      applyGithubSourceLabel(doc, sourceEl, href, canLinkGithub);
-    }
-    const phases = (latest && latest.phases) || [];
-    const current = latest ? latest.current : null;
-    const query = searchQuery();
-    const totals = roadmapItemTotals(phases);
-    if (totalLabel) {
-      totalLabel.textContent = '里程碑子項 ' + totals.done + '/' + totals.total;
-    }
-    const totalStatus = totals.total > 0 && totals.done >= totals.total ? 'done' : 'active';
-    setBar(totalBar, totals.done, totals.total, totalStatus);
-    if (listEl) {
-      while (listEl.firstChild) listEl.removeChild(listEl.firstChild);
-      let anyPhaseHit = false;
-      phases.forEach((phase) => {
-        if (!phase) return;
-        const items = (phase.items || []).map(normalizeItem);
-        const phaseMatches = query.kind === 'none' || items.some((item) => roadmapItemMatchesSearch(query, item));
-        if (query.kind !== 'none' && !phaseMatches) {
-          return;
-        }
-        if (query.kind !== 'none' && phaseMatches) anyPhaseHit = true;
-        const status = effectivePhaseStatus(phase, current);
-        const pr = phaseItemProgress(phase);
-        const row = doc.createElement('details');
-        row.className = 'roadmap-phase is-' + status;
-        row.open = query.kind !== 'none' && phaseMatches ? true : shouldDefaultOpen(phase, status);
-        const summary = doc.createElement('summary');
-        const mark = doc.createElement('span');
-        mark.className = 'roadmap-mark';
-        mark.textContent = phaseMark(status);
-        const name = doc.createElement('span');
-        name.className = 'roadmap-name';
-        name.textContent = phase.phase == null
-          ? (phase.title || '')
-          : ('第 ' + phase.phase + ' 期 ' + (phase.title || ''));
-        const prog = doc.createElement('div');
-        prog.className = 'roadmap-phase-progress';
-        const track = doc.createElement('div');
-        track.className = 'roadmap-progress-track';
-        const bar = doc.createElement('span');
-        bar.className = 'roadmap-progress-bar';
-        setBar(bar, pr.done, pr.total, status);
-        track.appendChild(bar);
-        prog.appendChild(track);
-        const ratio = doc.createElement('span');
-        ratio.className = 'roadmap-ratio';
-        ratio.textContent = pr.done + '/' + pr.total;
-        const tag = doc.createElement('span');
-        tag.className = 'roadmap-tag';
-        tag.textContent = phaseStatusLabel(status);
-        summary.appendChild(mark);
-        summary.appendChild(name);
-        summary.appendChild(prog);
-        summary.appendChild(ratio);
-        summary.appendChild(tag);
-        row.appendChild(summary);
-        if (items.length) {
-          appendPhaseItems(doc, row, items, canLinkGithub, query);
-        }
-        if (phase.progressNote) {
-          row.appendChild(textEl(doc, 'p', 'roadmap-phase-note', phase.progressNote));
-        }
-        listEl.appendChild(row);
-      });
-      repaintSearchEmpty(anyPhaseHit || query.kind === 'none');
-    }
-    if (typeof hooks.onData === 'function') hooks.onData(latest, copy);
-  }
-
-  function refreshAuthChrome() {
-    const authed = !!(win && win.PUNCHCLOCK_AUTHENTICATED === true);
-    canLinkGithub = viewerCanLink(authed);
-    if (latest) apply(latest);
+    if (typeof hooks.onChange === 'function') hooks.onChange({ open: tabId === 'roadmap' });
   }
 
   function refresh() {
-    refreshAuthChrome();
     const fetchFn = (opts && opts.fetch) || (globalThis.fetch ? globalThis.fetch.bind(globalThis) : null);
     if (!fetchFn) return;
     fetchFn('/api/roadmap').then((res) => res.json()).then((body) => {
       apply(body);
     }).catch(() => {
-      apply({ success: false, phases: [], message: '暫時讀不到施工進度', stale: false, current: null });
-    });
-  }
-
-  refreshAuthChrome();
-  if (backBtn) backBtn.addEventListener('click', () => setOpen(false));
-  function onEscapeKey(ev) {
-    if (!openState || !ev) return;
-    if (ev.key !== 'Escape' && ev.key !== 'Esc') return;
-    if (typeof ev.preventDefault === 'function') ev.preventDefault();
-    setOpen(false);
-  }
-  if (doc && typeof doc.addEventListener === 'function') {
-    doc.addEventListener('keydown', onEscapeKey);
-  }
-  if (doc && doc.querySelectorAll) {
-    doc.querySelectorAll('[data-open-roadmap]').forEach((el) => {
-      el.addEventListener('click', () => setOpen(true));
+      apply({ success: false, issues: [], openCount: 0, closedCount: 0, message: '暫時讀不到施工進度', stale: false });
     });
   }
 
   return {
     root,
-    open(meta) { setOpen(true, meta); },
-    close(meta) {
-      if (meta && (meta.fromManager || meta.silent)) {
-        if (!openState) return;
-        openState = false;
-        if (root) {
-          root.hidden = true;
-          root.setAttribute('aria-hidden', 'true');
-        }
-        if (!meta.silent && officeModal) officeModal.notifyClosed('roadmap');
-        if (typeof hooks.onChange === 'function') hooks.onChange({ open: false });
-        return;
-      }
-      setOpen(false);
-    },
-    isOpen() { return openState; },
+    open() { switchTab('roadmap'); refresh(); },
+    close() { switchTab('devices'); },
+    isOpen() { return currentTab() === 'roadmap'; },
     refresh: refresh,
     apply: apply
   };
