@@ -183,9 +183,11 @@ test('圖鑑小抽屜會顯示等級、圖鑑與可解鎖擺飾，並用 textCon
     activeDecor: ['treasure_chest']
   }, { doc });
   const statsText = stats.children.map((c) => c.textContent).join(' ');
-  assert.match(statsText, /等級 3/);
-  assert.match(statsText, /珍珠 9/);
-  assert.match(statsText, /成熟/);
+  assert.equal(statsText, '等級 3 · 成熟 · XP 60 · 珍珠 9');
+  assert.equal(drawer.drawerStatsLine({
+    level: 3, growthStageName: '成熟', xp: 60, pearls: 9
+  }), '等級 3 · 成熟 · XP 60 · 珍珠 9');
+  assert.doesNotMatch(statsText, /成長 成熟/);
   assert.equal(species.children.length, 3);
   assert.equal(species.children[0].children[0].textContent, '像素河豚');
   assert.equal(species.children[2].children[0].textContent, '？？？');

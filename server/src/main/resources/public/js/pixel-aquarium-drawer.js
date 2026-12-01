@@ -25,6 +25,11 @@ function text(doc, tag, className, value) {
   return el;
 }
 
+/** 抽屜頂部摘要：等級 · 成熟階段 · XP · 珍珠（不用「成長 成熟」並排）。 */
+export function drawerStatsLine(view) {
+  return '等級 ' + view.level + ' · ' + view.growthStageName + ' · XP ' + view.xp + ' · 珍珠 ' + view.pearls;
+}
+
 /** 把等級、珍珠、圖鑑與擺飾畫進抽屜；字都走 textContent。 */
 export function renderAquariumDrawer(root, raw, opts) {
   if (!root) return drawerViewModel(raw);
@@ -33,15 +38,11 @@ export function renderAquariumDrawer(root, raw, opts) {
   const stats = root.querySelector('[data-aquarium-drawer-stats]');
   const species = root.querySelector('[data-aquarium-drawer-species]');
   const decor = root.querySelector('[data-aquarium-drawer-decor]');
+  const summary = drawerStatsLine(view);
   if (stats && doc) {
-    stats.replaceChildren(
-      text(doc, 'span', 'aq-drawer-stat', '等級 ' + view.level),
-      text(doc, 'span', 'aq-drawer-stat', '成長 ' + view.growthStageName),
-      text(doc, 'span', 'aq-drawer-stat', 'XP ' + view.xp),
-      text(doc, 'span', 'aq-drawer-stat', '珍珠 ' + view.pearls)
-    );
+    stats.replaceChildren(text(doc, 'span', 'aq-drawer-stat', summary));
   } else if (stats) {
-    stats.textContent = '等級 ' + view.level + '　' + view.growthStageName + '　XP ' + view.xp + '　珍珠 ' + view.pearls;
+    stats.textContent = summary;
   }
   if (species && doc) {
     const nodes = view.species.map((s) => {

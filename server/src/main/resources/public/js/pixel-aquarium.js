@@ -323,6 +323,27 @@ function drawCaustics(ctx, state) {
 }
 
 
+/** 柔和的像素風橢圓光暈：依距離分階透明，避免出現方形光盒。 */
+function drawPixelHalo(ctx, color, cx, cy, rx, ry, maxAlpha) {
+  const ox = Math.round(cx);
+  const oy = Math.round(cy);
+  const hr = Math.max(2, Math.round(rx));
+  const vr = Math.max(2, Math.round(ry));
+  const steps = 4;
+  for (let y = -vr; y <= vr; y++) {
+    for (let x = -hr; x <= hr; x++) {
+      const d = Math.hypot(x / hr, y / vr);
+      if (d > 1) continue;
+      const band = Math.round((1 - d) * steps) / steps;
+      const a = (maxAlpha || 0.2) * band;
+      if (a < 0.03) continue;
+      ctx.globalAlpha = a;
+      rect(ctx, color, ox + x, oy + y, 1, 1);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
 function drawDecor(ctx, state, sprites) {
   const L = state.layout;
   const S = L.sandTop;
@@ -343,13 +364,13 @@ function drawDecor(ctx, state, sprites) {
     const set = sprites[s.kind] && sprites[s.kind][frame];
     if (!set) continue;
     const img = set.right;
+    const imgCx = s.x;
+    const imgCy = s.y - img.height / 2;
     if (id === 'shell_lamp') {
-      ctx.globalAlpha = 0.16;
-      rect(ctx, PALETTE.lampGlow, s.x - 10, s.y - img.height - 10, img.width + 20, img.height + 14);
+      drawPixelHalo(ctx, PALETTE.lampGlow, imgCx, imgCy - 1, img.width * 0.95, img.height * 0.9, 0.22);
     }
     if (id === 'glowing_coral') {
-      ctx.globalAlpha = 0.14;
-      rect(ctx, PALETTE.coralGlow, s.x - 6, s.y - img.height - 8, img.width + 12, img.height + 10);
+      drawPixelHalo(ctx, PALETTE.coralGlow, imgCx, imgCy, img.width * 0.85, img.height * 0.8, 0.2);
     }
     ctx.globalAlpha = 1;
     ctx.drawImage(img, Math.round(s.x - img.width / 2), Math.round(s.y - img.height));
