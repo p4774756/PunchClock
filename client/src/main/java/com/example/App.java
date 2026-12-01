@@ -283,7 +283,7 @@ public class App extends JFrame {
     }
 
     private void initUI() {
-        setTitle(AppBranding.windowTitle(AppVersion.displayLabel()));
+        refreshWindowTitle();
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
         Font mainFont = UiFonts.chinesePlain(13);
@@ -2407,6 +2407,7 @@ public class App extends JFrame {
             com.example.ui.ConfirmEditSupport.setCommitted(peerRefs.clientIdCombo, config.clientId);
             updateClientIdApplyButtonState();
         }
+        refreshWindowTitle();
         if (serverRefs.heartbeatTokenField != null && config.heartbeatToken != null) {
             serverRefs.heartbeatTokenField.setText(config.heartbeatToken);
             heartbeatService.setHeartbeatToken(config.heartbeatToken);
@@ -2526,6 +2527,7 @@ public class App extends JFrame {
 
         ensureClientIdOption(clientId);
         heartbeatService.setClientId(clientId);
+        refreshWindowTitle();
         if (!isCloudEnabled()) {
             peerTableUi.refreshPeerInteractionState();
         }
@@ -2538,6 +2540,12 @@ public class App extends JFrame {
         }
         com.example.ui.ConfirmEditSupport.setCommitted(peerRefs.clientIdCombo, heartbeatService.getClientId());
         updateClientIdApplyButtonState();
+    }
+
+    /** 把目前裝置 ID 寫進主視窗標題列與 {@code JFrame} 標題，變更後立刻更新。 */
+    void refreshWindowTitle() {
+        String clientId = heartbeatService == null ? "" : heartbeatService.getClientId();
+        WindowChrome.setWindowTitle(this, AppBranding.windowTitle(AppVersion.displayLabel(), clientId));
     }
 
     private void revertClientIdFromUi() {

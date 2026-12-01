@@ -205,7 +205,7 @@ public final class WindowChrome {
         }
     }
 
-    /** 標題列顯示文字（與 {@code frame.setTitle} 同步）。 */
+    /** 標題列顯示文字（與 {@code frame.setTitle} 同步）。變更後立刻重排，不必重開視窗。 */
     public static void setWindowTitle(JFrame frame, String title) {
         if (frame == null) {
             return;
@@ -217,7 +217,25 @@ public final class WindowChrome {
         TitleName found = findTitleName(frame.getRootPane());
         if (found != null) {
             found.reset(title);
+            Container bar = found.getParent();
+            if (bar != null) {
+                bar.invalidate();
+                bar.validate();
+                bar.repaint();
+            } else {
+                found.revalidate();
+                found.repaint();
+            }
         }
+    }
+
+    /** 標題列目前實際畫出的文字（寬／窄切換或省略後），供測試讀取。 */
+    static String shownTitle(JFrame frame) {
+        if (frame == null || frame.getRootPane() == null) {
+            return null;
+        }
+        TitleName found = findTitleName(frame.getRootPane());
+        return found == null ? null : found.shown;
     }
 
     private static TitleName findTitleName(Container root) {
@@ -811,18 +829,127 @@ public final class WindowChrome {
     }
 
     /** 主標題保留到版號；commit 與提交時間在放不下時改走 tooltip。 */
+    /**
+     * 窄視窗用的主標題：拿掉建置雜湊與時間，但保留裝置 ID。
+     * 只把「 · 」後面像 git 短雜湊的片段當成建置資訊；「小寶貝 · 小貓 v4.4.6」不會被裁成只剩名稱。
+     */
     static String mainTitle(String full) {
         String text = full == null ? "" : full.trim();
-        int end = text.length();
-        int dot = text.indexOf(" · ");
         int paren = text.indexOf('（');
-        if (dot >= 0) {
-            end = Math.min(end, dot);
-        }
         if (paren >= 0) {
-            end = Math.min(end, paren);
+            text = text.substring(0, paren);
         }
-        return text.substring(0, end).trim().replaceAll(" +", " ");
+        text = text.trim();
+        int lastDot = text.lastIndexOf(" · ");
+        if (lastDot >= 0 && isCommitHash(text.substring(lastDot + 3).trim())) {
+            text = text.substring(0, lastDot);
+        }
+        return text.trim().replaceAll(" +", " ");
+    }
+
+    private static boolean isCommitHash(String text) {
+        int length = text.length();
+        if (length < 7 || length > 40) {
+            return false;
+        }
+        for (int i = 0; i < length; i++) {
+            char c = text.charAt(i);
+            boolean hex = (c >= '0' && c <= '9')
+                    || (c >= 'a' && c <= 'f')
+                    || (c >= 'A' && c <= 'F');
+            if (!hex) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * 依可用寬度挑選完整標題、主標題，或把過長的裝置 ID 用 {@code ...} 省略。
+     */
+    static String fittedTitle(String full, FontMetrics metrics, int available) {
+        String text = full == null ? "" : full.trim();
+        if (text.isEmpty() || available <= 0 || metrics == null) {
+            return "";
+        }
+        if (metrics.stringWidth(text) <= available) {
+            return text;
+        }
+        String main = mainTitle(text);
+        if (metrics.stringWidth(main) <= available) {
+            return main;
+        }
+        return ellipsizeTitle(main, metrics, available);
+    }
+
+    static String ellipsizeTitle(String main, FontMetrics metrics, int available) {
+        final String ellipsis = "...";
+        if (main == null || main.isEmpty() || metrics == null || available <= 0) {
+            return "";
+        }
+        if (metrics.stringWidth(main) <= available) {
+            return main;
+        }
+        String prefix = AppBranding.DISPLAY_NAME + " · ";
+        if (main.startsWith(prefix)) {
+            String rest = main.substring(prefix.length());
+            int versionAt = lastVersionIndex(rest);
+            String device = versionAt >= 0 ? rest.substring(0, versionAt) : rest;
+            String version = versionAt >= 0 ? rest.substring(versionAt) : "";
+            String withVersion = shrinkDeviceId(prefix, device, ellipsis, version, metrics, available);
+            if (withVersion != null) {
+                return withVersion;
+            }
+            String withoutVersion = shrinkDeviceId(prefix, device, ellipsis, "", metrics, available);
+            if (withoutVersion != null) {
+                return withoutVersion;
+            }
+        }
+        return truncateWithEllipsis(main, ellipsis, metrics, available);
+    }
+
+    private static int lastVersionIndex(String text) {
+        for (int i = text.length() - 2; i >= 0; i--) {
+            if (text.charAt(i) == ' '
+                    && text.charAt(i + 1) == 'v'
+                    && i + 2 < text.length()
+                    && Character.isDigit(text.charAt(i + 2))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static String shrinkDeviceId(
+            String prefix, String device, String ellipsis, String suffix,
+            FontMetrics metrics, int available) {
+        for (int i = device.length(); i >= 0; i--) {
+            String candidate = prefix + device.substring(0, i) + ellipsis + suffix;
+            if (metrics.stringWidth(candidate) <= available) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private static String truncateWithEllipsis(
+            String text, String ellipsis, FontMetrics metrics, int available) {
+        if (metrics.stringWidth(ellipsis) <= available) {
+            for (int i = text.length(); i >= 0; i--) {
+                String candidate = text.substring(0, i) + ellipsis;
+                if (metrics.stringWidth(candidate) <= available) {
+                    return candidate;
+                }
+            }
+            return ellipsis;
+        }
+        for (int i = text.length(); i >= 0; i--) {
+            String candidate = text.substring(0, i);
+            if (metrics.stringWidth(candidate) <= available) {
+                return candidate;
+            }
+        }
+        return "";
     }
 
     /**
@@ -848,8 +975,7 @@ public final class WindowChrome {
         }
 
         boolean fit(FontMetrics metrics, int available) {
-            int fullW = full.isEmpty() ? 0 : metrics.stringWidth(full);
-            String next = fullW <= available && fullW > 0 ? full : main;
+            String next = fittedTitle(full, metrics, available);
             if (next.equals(shown)) {
                 return false;
             }
