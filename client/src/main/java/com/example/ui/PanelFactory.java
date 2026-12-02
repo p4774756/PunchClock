@@ -68,10 +68,6 @@ public class PanelFactory {
         refs.trustAllSslCheckBox = new CandyCheckBox("信任所有 SSL（除錯）", false);
         refs.trustAllSslCheckBox.setFont(mainFont);
         refs.trustAllSslCheckBox.setToolTipText("預設關閉。啟用雲端時會鎖定；需先取消雲端才能修改。僅本機自簽憑證除錯用。");
-        refs.checkForUpdatesCheckBox = new CandyCheckBox("自動檢查更新", true);
-        refs.checkForUpdatesCheckBox.setFont(mainFont);
-        refs.checkForUpdatesCheckBox.setToolTipText(
-                "開啟後，雲端連線時會在背景檢查。有新版只顯示在下方，不會跳出視窗。");
         refs.heartbeatStatusLabel = new CompactShellPanels.WrappingLabel("[離線] 未連線 (已停用)");
         refs.heartbeatStatusLabel.setFont(boldFont);
         refs.heartbeatStatusLabel.setForeground(NightTheme.MUTED);
@@ -133,8 +129,6 @@ public class PanelFactory {
         updateActions.setMaximumSize(new Dimension(Integer.MAX_VALUE, updateActionsPref.height));
 
         JPanel updates = fittingColumn();
-        updates.add(formRow(refs.checkForUpdatesCheckBox));
-        updates.add(Box.createVerticalStrut(6));
         updates.add(refs.updateStatusTitle);
         updates.add(Box.createVerticalStrut(2));
         updates.add(refs.updateCheckedAtLabel);
@@ -684,7 +678,6 @@ public class PanelFactory {
         public JPasswordField heartbeatTokenField;
         public JCheckBox enableServerCheckBox;
         public JCheckBox trustAllSslCheckBox;
-        public JCheckBox checkForUpdatesCheckBox;
         public JLabel updateStatusTitle;
         public JLabel updateCheckedAtLabel;
         public JTextArea updateStatusDetail;

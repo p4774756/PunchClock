@@ -108,7 +108,7 @@ public class ConfigPersistenceService {
 
         /** 舊版按「否」會寫入。現在不再拿來擋更新，只為了舊設定檔還讀得回來。 */
         public String ignoredUpdateDigest = "";
-        /** 心跳時是否在背景檢查新版（預設開啟；關閉則要自己按「檢查更新」） */
+        /** 已停用。以前代表心跳時在背景檢查新版。設定檔仍保留這個欄位，舊檔讀得回來。 */
         public boolean checkForUpdates = true;
         /** 上次成功向伺服器確認版本的時間（ISO-8601 本地時間）。尚未檢查為空字串。 */
         public String lastUpdateCheckAt = "";

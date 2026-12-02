@@ -114,15 +114,19 @@ public class ConfigPersistenceServiceTest {
         assertEquals(TaskEditDialog.BROWSER_OPTIONS[0], loaded.browserChoice);
         assertEquals(9, loaded.workIn.hour);
         assertEquals(18, loaded.workOut.hour);
-        assertTrue("舊設定沒有這個欄位時仍要檢查更新", loaded.checkForUpdates);
+        assertTrue("舊設定沒有這個欄位時仍讀得到預設值，不會崩", loaded.checkForUpdates);
     }
 
     @Test
-    public void saveAndLoad_checkForUpdatesOff() {
-        ConfigPersistenceService.CloudConfig config = new ConfigPersistenceService.CloudConfig();
-        config.checkForUpdates = false;
-        configService.saveConfig(config, null);
-        assertFalse(configService.loadConfig(null).checkForUpdates);
+    public void loadConfig_legacyCheckForUpdatesFieldIsIgnoredHarmlessly() throws Exception {
+        Files.writeString(configFile, "{\"checkForUpdates\":false,\"lastUpdateCheckAt\":\"2026-11-07T19:43:12\"}");
+        ConfigPersistenceService.CloudConfig loaded = configService.loadConfig(null);
+        assertFalse(loaded.checkForUpdates);
+        assertEquals("2026-11-07T19:43:12", loaded.lastUpdateCheckAt);
+        configService.saveConfig(loaded, null);
+        ConfigPersistenceService.CloudConfig saved = configService.loadConfig(null);
+        assertFalse(saved.checkForUpdates);
+        assertEquals("2026-11-07T19:43:12", saved.lastUpdateCheckAt);
     }
 
     @Test

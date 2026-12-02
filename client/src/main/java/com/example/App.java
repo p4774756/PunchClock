@@ -2179,14 +2179,6 @@ public class App extends JFrame {
                 saveCloudConfig();
             });
         }
-        if (serverRefs.checkForUpdatesCheckBox != null) {
-            serverRefs.checkForUpdatesCheckBox.addActionListener(e -> {
-                appendLog(serverRefs.checkForUpdatesCheckBox.isSelected()
-                        ? "[更新] 已開啟自動檢查更新"
-                        : "[更新] 已關閉自動檢查更新，要看新版請按「檢查更新」");
-                saveCloudConfig();
-            });
-        }
         if (serverRefs.checkUpdateButton != null) {
             serverRefs.checkUpdateButton.addActionListener(e -> clientUpdateUi.checkForUpdateNow());
         }
@@ -2383,9 +2375,6 @@ public class App extends JFrame {
             heartbeatService.setTrustAllSsl(config.trustAllSsl);
             relayProxyService.setTrustAllSsl(config.trustAllSsl);
             PlaywrightNodeSupport.setTrustAllSsl(config.trustAllSsl);
-        }
-        if (serverRefs.checkForUpdatesCheckBox != null) {
-            serverRefs.checkForUpdatesCheckBox.setSelected(config.checkForUpdates);
         }
         relayProxyUi.applyRelayConfig(config);
         applyCharacterThemeSelection(config);
@@ -2625,7 +2614,6 @@ public class App extends JFrame {
                 && serverRefs.enableServerCheckBox.isSelected();
         config.trustAllSsl = serverRefs.trustAllSslCheckBox != null
                 && serverRefs.trustAllSslCheckBox.isSelected();
-        config.checkForUpdates = clientUpdateUi.isCheckForUpdatesEnabled();
         config.customBackground = false;
         config.backgroundBlurPercent = currentBackgroundBlurPercent();
         config.backgroundOpacityPercent = currentBackgroundOpacityPercent();
