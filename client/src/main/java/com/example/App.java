@@ -14,6 +14,7 @@ import com.example.service.PeerAvatar;
 import com.example.service.PeerChatStore;
 import com.example.service.RelayProxyService;
 import com.example.service.SchedulerService;
+import com.example.service.PrivateAlbumFolderPicker;
 import com.example.service.PrivateAlbumPaths;
 import com.example.service.TaskPersistenceService;
 import com.example.service.TransferCancel;
@@ -532,9 +533,28 @@ public class App extends JFrame {
                 }
             });
         }
+        if (serverRefs.privateAlbumChooseFolderButton != null) {
+            serverRefs.privateAlbumChooseFolderButton.addActionListener(e -> choosePrivateAlbumFolder());
+        }
         if (serverRefs.privateAlbumOpenFolderButton != null) {
             serverRefs.privateAlbumOpenFolderButton.addActionListener(e -> openPrivateAlbumFolder());
         }
+    }
+
+    private void choosePrivateAlbumFolder() {
+        if (serverRefs.privateAlbumDirectoryField == null) {
+            return;
+        }
+        JFileChooser chooser = UiFonts.fileChooser();
+        chooser.setDialogTitle("選擇相簿資料夾");
+        chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+        chooser.setCurrentDirectory(PrivateAlbumFolderPicker.startDirectory(
+                serverRefs.privateAlbumDirectoryField.getText()));
+        int result = UiFonts.showOpenDialog(chooser, this);
+        PrivateAlbumFolderPicker.approvedPath(
+                result == JFileChooser.APPROVE_OPTION,
+                chooser.getSelectedFile())
+                .ifPresent(path -> serverRefs.privateAlbumDirectoryField.setText(path));
     }
 
     private void onPrivateAlbumPathEdited() {

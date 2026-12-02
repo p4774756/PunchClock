@@ -356,14 +356,20 @@ public class PanelFactory {
         pathLabel.setFont(mainFont);
         pathLabel.setLabelFor(refs.privateAlbumDirectoryField);
 
+        refs.privateAlbumChooseFolderButton = new CandyButton(
+                "選擇…", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+        refs.privateAlbumChooseFolderButton.setFont(mainFont);
+        refs.privateAlbumChooseFolderButton.setToolTipText("開啟資料夾選擇器，選好後會寫入上方路徑並重新載入相簿。");
+
         refs.privateAlbumOpenFolderButton = new CandyButton(
                 "開啟資料夾", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
         refs.privateAlbumOpenFolderButton.setFont(mainFont);
         refs.privateAlbumOpenFolderButton.setToolTipText("若資料夾不存在會先建立，再用系統檔案管理員開啟。");
 
         JPanel pathRow = formRowStretch(pathLabel, refs.privateAlbumDirectoryField);
-        JPanel openRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        JPanel openRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         openRow.setOpaque(false);
+        openRow.add(refs.privateAlbumChooseFolderButton);
         openRow.add(refs.privateAlbumOpenFolderButton);
 
         JPanel column = new JPanel();
@@ -593,6 +599,7 @@ public class PanelFactory {
         public JLabel windowTransparencyValueLabel;
         public JToggleButton privateAlbumVisibleSwitch;
         public JTextField privateAlbumDirectoryField;
+        public JButton privateAlbumChooseFolderButton;
         public JButton privateAlbumOpenFolderButton;
         // 中繼 Proxy
         public JCheckBox relayEnabledCheckBox;
