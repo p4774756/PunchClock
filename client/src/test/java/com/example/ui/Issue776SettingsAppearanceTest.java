@@ -21,7 +21,7 @@ import static org.junit.Assert.assertTrue;
 public class Issue776SettingsAppearanceTest {
 
     @Test
-    public void appearanceTabKeepsDesktopPetThenDockOnly() throws Exception {
+    public void appearanceTabKeepsDockThenPrivateAlbum() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             PanelFactory.ServerConfigRefs refs = new PanelFactory.ServerConfigRefs();
             JTabbedPane tabs = PanelFactory.createServerConfigBody(
@@ -32,15 +32,14 @@ public class Issue776SettingsAppearanceTest {
             tabs.setSelectedIndex(PanelFactory.SETTINGS_APPEARANCE_TAB);
 
             List<CandyPanel> sections = appearanceSections(tabs);
-            assertEquals(3, sections.size());
-            assertTrue(containsDescendant(sections.get(0), refs.desktopPetSwitch));
-            assertTrue(containsDescendant(sections.get(1), refs.dockIconSwimsuitSwitch));
-            assertTrue(containsDescendant(sections.get(2), refs.privateAlbumVisibleSwitch));
+            assertEquals(2, sections.size());
+            assertTrue(containsDescendant(sections.get(0), refs.dockIconSwimsuitSwitch));
+            assertTrue(containsDescendant(sections.get(1), refs.privateAlbumVisibleSwitch));
 
             assertNull(refs.windowTransparencySlider);
             assertNull(refs.homeIllustrationCombo);
             assertNull(refs.checkInUiVisibleSwitch);
-            assertEquals("桌面寵物與 Dock 圖示", tabs.getToolTipTextAt(PanelFactory.SETTINGS_APPEARANCE_TAB));
+            assertEquals("Dock 圖示與私房相簿", tabs.getToolTipTextAt(PanelFactory.SETTINGS_APPEARANCE_TAB));
         });
     }
 
