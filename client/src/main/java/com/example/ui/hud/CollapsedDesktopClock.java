@@ -18,6 +18,7 @@ import java.util.Calendar;
  * #1240 辦公室低調化：標題列只剩「▶ 心跳燈 當天日期 釘選鈕」，沒有角色圖、品牌字樣與底部狀態列；
  * 狀態摘要改走 hover tooltip（純文字，已清掉 HTML 標籤）。
  * 只負責繪製與點擊熱區，不含視窗／計時器生命週期。
+ * 繪製依目前寬高相對 {@link ShellDimensions#MINI_WIDTH}×{@link ShellDimensions#MINI_HEIGHT} 等比例縮放。
  */
 public final class CollapsedDesktopClock {
 
@@ -39,6 +40,7 @@ public final class CollapsedDesktopClock {
     public static final Color PIN_FACE = new Color(0xD4D0C8);
     public static final Color PIN_FACE_ON = new Color(0xE8D9A8);
 
+    /** 預設尺寸（268×300）下的外框／標題度量；實際繪製請用 {@link Metrics#of(int, int)}。 */
     public static final int FRAME = 3;
     public static final int TITLE_HEIGHT = 40;
     public static final int PIN_SIZE = 22;
@@ -46,8 +48,64 @@ public final class CollapsedDesktopClock {
     private static final int TITLE_PAD = 8;
     private static final int EXPAND_GLYPH = 12;
     private static final int DOT_SIZE = 10;
+    private static final int CLOCK_PAD = 8;
+    private static final int TITLE_FONT = 13;
 
     private CollapsedDesktopClock() {
+    }
+
+    /** 依視窗寬高等比例縮放後的標題列／錶面度量。預設 268×300 時與歷史常數相同。 */
+    public static final class Metrics {
+        public final float scale;
+        public final int frame;
+        public final int titleHeight;
+        public final int pinSize;
+        public final int pinMargin;
+        public final int titlePad;
+        public final int expandGlyph;
+        public final int dotSize;
+        public final int clockPad;
+        public final int titleFont;
+
+        private Metrics(
+                float scale,
+                int frame,
+                int titleHeight,
+                int pinSize,
+                int pinMargin,
+                int titlePad,
+                int expandGlyph,
+                int dotSize,
+                int clockPad,
+                int titleFont) {
+            this.scale = scale;
+            this.frame = frame;
+            this.titleHeight = titleHeight;
+            this.pinSize = pinSize;
+            this.pinMargin = pinMargin;
+            this.titlePad = titlePad;
+            this.expandGlyph = expandGlyph;
+            this.dotSize = dotSize;
+            this.clockPad = clockPad;
+            this.titleFont = titleFont;
+        }
+
+        public static Metrics of(int width, int height) {
+            float sx = Math.max(1, width) / (float) ShellDimensions.MINI_WIDTH;
+            float sy = Math.max(1, height) / (float) ShellDimensions.MINI_HEIGHT;
+            float scale = Math.max(0.4f, Math.min(sx, sy));
+            return new Metrics(
+                    scale,
+                    Math.max(2, Math.round(FRAME * scale)),
+                    Math.max(22, Math.round(TITLE_HEIGHT * scale)),
+                    Math.max(14, Math.round(PIN_SIZE * scale)),
+                    Math.max(3, Math.round(PIN_MARGIN * scale)),
+                    Math.max(4, Math.round(TITLE_PAD * scale)),
+                    Math.max(8, Math.round(EXPAND_GLYPH * scale)),
+                    Math.max(6, Math.round(DOT_SIZE * scale)),
+                    Math.max(4, Math.round(CLOCK_PAD * scale)),
+                    Math.max(9, Math.round(TITLE_FONT * scale)));
+        }
     }
 
     /** 標題列燈號代表的真實心跳狀態。 */
@@ -141,6 +199,7 @@ public final class CollapsedDesktopClock {
 
     public static void paint(Graphics2D g, int width, int height, View view) {
         View v = view == null ? new View() : view;
+        Metrics m = Metrics.of(width, height);
         Object oldAa = g.getRenderingHint(RenderingHints.KEY_ANTIALIASING);
         Object oldText = g.getRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING);
         Object oldInterp = g.getRenderingHint(RenderingHints.KEY_INTERPOLATION);
@@ -149,31 +208,31 @@ public final class CollapsedDesktopClock {
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
         ClassicBevel.fillRaised(g, 0, 0, width, height, FRAME_FACE);
 
-        int innerX = FRAME;
-        int innerY = FRAME;
-        int innerW = Math.max(1, width - FRAME * 2);
-        int innerH = Math.max(1, height - FRAME * 2);
+        int innerX = m.frame;
+        int innerY = m.frame;
+        int innerW = Math.max(1, width - m.frame * 2);
+        int innerH = Math.max(1, height - m.frame * 2);
 
-        g.setPaint(new java.awt.GradientPaint(0, innerY, TITLE_NAVY_HI, 0, innerY + TITLE_HEIGHT, TITLE_NAVY));
-        g.fillRect(innerX, innerY, innerW, TITLE_HEIGHT);
+        g.setPaint(new java.awt.GradientPaint(0, innerY, TITLE_NAVY_HI, 0, innerY + m.titleHeight, TITLE_NAVY));
+        g.fillRect(innerX, innerY, innerW, m.titleHeight);
         g.setColor(TITLE_NAVY);
-        g.drawLine(innerX, innerY + TITLE_HEIGHT - 1, innerX + innerW - 1, innerY + TITLE_HEIGHT - 1);
+        g.drawLine(innerX, innerY + m.titleHeight - 1, innerX + innerW - 1, innerY + m.titleHeight - 1);
 
-        int panelY = innerY + TITLE_HEIGHT;
-        int panelH = Math.max(1, innerH - TITLE_HEIGHT);
+        int panelY = innerY + m.titleHeight;
+        int panelH = Math.max(1, innerH - m.titleHeight);
         ClassicBevel.fillSunken(g, innerX, panelY, innerW, panelH, FRAME_FACE);
 
-        Rectangle clockBox = clockBounds(width, height);
+        Rectangle clockBox = clockBounds(width, height, m);
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
         Calendar time = v.time == null ? Calendar.getInstance() : v.time;
-        paintDial(g, clockBox, time);
+        paintDial(g, clockBox, time, m.scale);
 
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        paintTitleControls(g, width, height, innerX, innerY, TITLE_HEIGHT, time, v);
-        paintPinButton(g, pinButtonBounds(width, height), v.pinned);
+        paintTitleControls(g, width, height, m, time, v);
+        paintPinButton(g, pinButtonBounds(width, height, m), v.pinned, m.scale);
 
         restoreHint(g, RenderingHints.KEY_ANTIALIASING, oldAa);
         restoreHint(g, RenderingHints.KEY_TEXT_ANTIALIASING, oldText);
@@ -186,17 +245,29 @@ public final class CollapsedDesktopClock {
         }
     }
 
-    /** 標題列心跳燈號的圓點範圍（▶ 之後）。 */
+    /** 標題列心跳燈號的圓點範圍（▶ 之後）。預設 268×300 尺寸。 */
     public static Rectangle dotBounds() {
-        int x = FRAME + TITLE_PAD + EXPAND_GLYPH + 7;
-        int cy = FRAME + TITLE_HEIGHT / 2;
-        return new Rectangle(x, cy - DOT_SIZE / 2, DOT_SIZE, DOT_SIZE);
+        return dotBounds(ShellDimensions.MINI_WIDTH, ShellDimensions.MINI_HEIGHT);
+    }
+
+    public static Rectangle dotBounds(int width, int height) {
+        return dotBounds(Metrics.of(width, height));
+    }
+
+    public static Rectangle dotBounds(Metrics m) {
+        int x = m.frame + m.titlePad + m.expandGlyph + Math.max(4, Math.round(7 * m.scale));
+        int cy = m.frame + m.titleHeight / 2;
+        return new Rectangle(x, cy - m.dotSize / 2, m.dotSize, m.dotSize);
     }
 
     public static Rectangle pinButtonBounds(int width, int height) {
-        int x = width - FRAME - PIN_MARGIN - PIN_SIZE;
-        int y = FRAME + Math.max(0, (TITLE_HEIGHT - PIN_SIZE) / 2);
-        return new Rectangle(x, y, PIN_SIZE, PIN_SIZE);
+        return pinButtonBounds(width, height, Metrics.of(width, height));
+    }
+
+    public static Rectangle pinButtonBounds(int width, int height, Metrics m) {
+        int x = width - m.frame - m.pinMargin - m.pinSize;
+        int y = m.frame + Math.max(0, (m.titleHeight - m.pinSize) / 2);
+        return new Rectangle(x, y, m.pinSize, m.pinSize);
     }
 
     public static boolean hitPin(int x, int y, int width, int height) {
@@ -208,13 +279,17 @@ public final class CollapsedDesktopClock {
     }
 
     public static Rectangle clockBounds(int width, int height) {
-        int innerX = FRAME;
-        int innerY = FRAME;
-        int innerW = Math.max(1, width - FRAME * 2);
-        int innerH = Math.max(1, height - FRAME * 2);
-        int panelY = innerY + TITLE_HEIGHT;
-        int panelH = Math.max(1, innerH - TITLE_HEIGHT);
-        int pad = 8;
+        return clockBounds(width, height, Metrics.of(width, height));
+    }
+
+    public static Rectangle clockBounds(int width, int height, Metrics m) {
+        int innerX = m.frame;
+        int innerY = m.frame;
+        int innerW = Math.max(1, width - m.frame * 2);
+        int innerH = Math.max(1, height - m.frame * 2);
+        int panelY = innerY + m.titleHeight;
+        int panelH = Math.max(1, innerH - m.titleHeight);
+        int pad = m.clockPad;
         int size = Math.max(16, Math.min(innerW - pad * 2, panelH - pad * 2));
         int x = innerX + (innerW - size) / 2;
         int y = panelY + (panelH - size) / 2;
@@ -222,23 +297,25 @@ public final class CollapsedDesktopClock {
     }
 
     private static void paintTitleControls(
-            Graphics2D g, int width, int height, int innerX, int innerY, int titleH, Calendar time, View v) {
-        int cy = innerY + titleH / 2;
-        paintExpandGlyph(g, innerX + TITLE_PAD, cy - EXPAND_GLYPH / 2, EXPAND_GLYPH);
-        Rectangle dotBox = dotBounds();
+            Graphics2D g, int width, int height, Metrics m, Calendar time, View v) {
+        int innerX = m.frame;
+        int innerY = m.frame;
+        int cy = innerY + m.titleHeight / 2;
+        paintExpandGlyph(g, innerX + m.titlePad, cy - m.expandGlyph / 2, m.expandGlyph);
+        Rectangle dotBox = dotBounds(m);
         g.setColor((v.heartbeat == null ? Heartbeat.DISABLED : v.heartbeat).color);
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.fillOval(dotBox.x, dotBox.y, dotBox.width, dotBox.height);
         g.setColor(new Color(0, 0, 0, 80));
         g.drawOval(dotBox.x, dotBox.y, dotBox.width, dotBox.height);
-        int x = dotBox.x + dotBox.width + 6;
+        int x = dotBox.x + dotBox.width + Math.max(4, Math.round(6 * m.scale));
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        g.setFont(UiFonts.chineseBold(13));
+        g.setFont(UiFonts.chineseBold(m.titleFont));
         g.setColor(Color.WHITE);
         String title = dateTitle(time);
         FontMetrics fm = g.getFontMetrics();
-        Rectangle pin = pinButtonBounds(width, height);
-        int max = Math.max(8, pin.x - 8 - x);
+        Rectangle pin = pinButtonBounds(width, height, m);
+        int max = Math.max(8, pin.x - Math.max(6, Math.round(8 * m.scale)) - x);
         g.drawString(fit(g, title, max), x, cy + (fm.getAscent() - fm.getDescent()) / 2);
     }
 
@@ -252,7 +329,7 @@ public final class CollapsedDesktopClock {
         g.drawPolygon(xs, ys, 3);
     }
 
-    private static void paintPinButton(Graphics2D g, Rectangle box, boolean pinned) {
+    private static void paintPinButton(Graphics2D g, Rectangle box, boolean pinned, float scale) {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
         if (pinned) {
             ClassicBevel.fillSunken(g, box.x, box.y, box.width, box.height, PIN_FACE_ON);
@@ -260,48 +337,59 @@ public final class CollapsedDesktopClock {
             ClassicBevel.fillRaised(g, box.x, box.y, box.width, box.height, PIN_FACE);
         }
         int cx = box.x + box.width / 2 + (pinned ? 1 : 0);
-        int cy = box.y + box.height / 2 - 1 + (pinned ? 1 : 0);
+        int cy = box.y + box.height / 2 - Math.max(1, Math.round(scale)) + (pinned ? 1 : 0);
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         Color pinColor = pinned ? SECOND_RED : new Color(0x222222);
-        // 圖釘頭
+        int head = Math.max(6, Math.round(10 * scale));
+        int headR = head / 2;
+        int shine = Math.max(2, Math.round(4 * scale));
         g.setColor(pinColor);
-        g.fillOval(cx - 5, cy - 7, 10, 10);
+        g.fillOval(cx - headR, cy - Math.max(4, Math.round(7 * scale)), head, head);
         g.setColor(pinned ? new Color(0xFF8A8A) : new Color(0x9A9A9A));
-        g.fillOval(cx - 3, cy - 6, 4, 4);
+        g.fillOval(cx - Math.max(2, Math.round(3 * scale)), cy - Math.max(3, Math.round(6 * scale)), shine, shine);
         g.setColor(pinColor);
-        g.setStroke(new BasicStroke(2.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-        g.drawLine(cx, cy + 1, cx, cy + 8);
-        // 針腳橫檔
-        g.setStroke(new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-        g.drawLine(cx - 4, cy + 2, cx + 4, cy + 2);
+        g.setStroke(new BasicStroke(Math.max(1.2f, 2.0f * scale), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.drawLine(cx, cy + Math.max(1, Math.round(scale)), cx, cy + Math.max(4, Math.round(8 * scale)));
+        g.setStroke(new BasicStroke(Math.max(1.0f, 1.8f * scale), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        int bar = Math.max(2, Math.round(4 * scale));
+        g.drawLine(cx - bar, cy + Math.max(1, Math.round(2 * scale)), cx + bar, cy + Math.max(1, Math.round(2 * scale)));
     }
 
-    private static void paintDial(Graphics2D g, Rectangle box, Calendar time) {
+    private static void paintDial(Graphics2D g, Rectangle box, Calendar time, float scale) {
         int size = Math.min(box.width, box.height);
         int cx = box.x + box.width / 2;
         int cy = box.y + box.height / 2;
         int r = size / 2;
         g.setColor(RIM_OUTER);
         g.fill(new Ellipse2D.Float(cx - r, cy - r, size, size));
+        int ring1 = Math.max(1, Math.round(2 * scale));
+        int ring2 = Math.max(2, Math.round(3 * scale));
+        int ring3 = Math.max(3, Math.round(6 * scale));
         g.setColor(RIM_RING);
-        g.fill(new Ellipse2D.Float(cx - r + 2, cy - r + 2, size - 4, size - 4));
+        g.fill(new Ellipse2D.Float(cx - r + ring1, cy - r + ring1, size - ring1 * 2, size - ring1 * 2));
         g.setColor(RIM_OUTER);
-        g.fill(new Ellipse2D.Float(cx - r + 3, cy - r + 3, size - 6, size - 6));
-        int faceR = r - 6;
+        g.fill(new Ellipse2D.Float(cx - r + ring2, cy - r + ring2, size - ring2 * 2, size - ring2 * 2));
+        int faceR = r - ring3;
         g.setColor(CREAM);
         g.fill(new Ellipse2D.Float(cx - faceR, cy - faceR, faceR * 2f, faceR * 2f));
-        // 內圈極淺陰影，讓錶面更立體
+        int innerShade = Math.max(2, Math.round(3 * scale));
         g.setColor(CREAM_INNER);
-        g.fill(new Ellipse2D.Float(cx - faceR + 3, cy - faceR + 3, (faceR - 3) * 2f, (faceR - 3) * 2f));
+        g.fill(new Ellipse2D.Float(
+                cx - faceR + innerShade, cy - faceR + innerShade,
+                (faceR - innerShade) * 2f, (faceR - innerShade) * 2f));
 
+        int tickOuter = Math.max(1, Math.round(3 * scale));
+        int tickCardinal = Math.max(6, Math.round(12 * scale));
+        int tickHour = Math.max(5, Math.round(10 * scale));
+        int tickMin = Math.max(3, Math.round(6 * scale));
         for (int i = 0; i < 60; i++) {
             double a = Math.toRadians(i * 6.0);
             boolean hour = i % 5 == 0;
             boolean cardinal = i % 15 == 0;
-            int outer = faceR - 3;
-            int inner = hour ? (cardinal ? faceR - 12 : faceR - 10) : faceR - 6;
+            int outer = faceR - tickOuter;
+            int inner = hour ? (cardinal ? faceR - tickCardinal : faceR - tickHour) : faceR - tickMin;
             g.setColor(Color.BLACK);
-            g.setStroke(new BasicStroke(hour ? (cardinal ? 2.2f : 2.0f) : 1.0f,
+            g.setStroke(new BasicStroke(hour ? (cardinal ? 2.2f * scale : 2.0f * scale) : Math.max(0.8f, 1.0f * scale),
                     BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER));
             int x1 = cx + (int) Math.round(Math.sin(a) * inner);
             int y1 = cy - (int) Math.round(Math.cos(a) * inner);
@@ -310,11 +398,11 @@ public final class CollapsedDesktopClock {
             g.drawLine(x1, y1, x2, y2);
         }
 
-        int fontSize = Math.max(11, faceR / 6);
+        int fontSize = Math.max(Math.round(11 * scale), faceR / 6);
         g.setFont(UiFonts.latinBold(fontSize));
         FontMetrics fm = g.getFontMetrics();
         g.setColor(Color.BLACK);
-        int numR = faceR - Math.max(16, fontSize + 6);
+        int numR = faceR - Math.max(Math.round(16 * scale), fontSize + Math.max(4, Math.round(6 * scale)));
         String[] labels = {"12", "3", "6", "9"};
         int[] degs = {0, 90, 180, 270};
         for (int i = 0; i < labels.length; i++) {
@@ -333,14 +421,16 @@ public final class CollapsedDesktopClock {
         double minA = Math.toRadians((minute + second / 60.0) * 6.0);
         double secA = Math.toRadians(second * 6.0);
 
-        paintHand(g, cx, cy, hourA, (int) (faceR * 0.50), 5.0f, Color.BLACK, 0);
-        paintHand(g, cx, cy, minA, (int) (faceR * 0.70), 3.0f, Color.BLACK, 0);
-        paintHand(g, cx, cy, secA, (int) (faceR * 0.80), 1.3f, SECOND_RED, (int) (faceR * 0.18));
+        paintHand(g, cx, cy, hourA, (int) (faceR * 0.50), Math.max(2.4f, 5.0f * scale), Color.BLACK, 0);
+        paintHand(g, cx, cy, minA, (int) (faceR * 0.70), Math.max(1.6f, 3.0f * scale), Color.BLACK, 0);
+        paintHand(g, cx, cy, secA, (int) (faceR * 0.80), Math.max(1.0f, 1.3f * scale), SECOND_RED, (int) (faceR * 0.18));
 
+        float hub = Math.max(5, 10 * scale);
+        float cap = Math.max(2, 4 * scale);
         g.setColor(Color.BLACK);
-        g.fill(new Ellipse2D.Float(cx - 5, cy - 5, 10, 10));
+        g.fill(new Ellipse2D.Float(cx - hub / 2f, cy - hub / 2f, hub, hub));
         g.setColor(SECOND_RED);
-        g.fill(new Ellipse2D.Float(cx - 2, cy - 2, 4, 4));
+        g.fill(new Ellipse2D.Float(cx - cap / 2f, cy - cap / 2f, cap, cap));
     }
 
     private static void paintHand(

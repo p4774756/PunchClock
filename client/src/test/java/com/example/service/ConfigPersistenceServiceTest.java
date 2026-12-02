@@ -75,6 +75,8 @@ public class ConfigPersistenceServiceTest {
         config.windowHeight = 520;
         config.windowX = 40;
         config.windowY = 64;
+        config.miniWindowWidth = 402;
+        config.miniWindowHeight = 450;
 
         configService.saveConfig(config, null);
         assertTrue(Files.exists(configFile));
@@ -99,6 +101,8 @@ public class ConfigPersistenceServiceTest {
         assertEquals(520, loaded.windowHeight);
         assertEquals(40, loaded.windowX);
         assertEquals(64, loaded.windowY);
+        assertEquals(402, loaded.miniWindowWidth);
+        assertEquals(450, loaded.miniWindowHeight);
     }
 
     @Test
