@@ -31,6 +31,7 @@ Worker 走 HTTP 心跳。主控台以 REST 下指令，WebSocket `/ws/dashboard`
 | `GET /api/status` | 已登入 | 裝置、資源摘要 |
 | `WS /ws/dashboard` | 已登入 | 只推 `STATUS_UPDATE` |
 | `POST /api/heartbeat` | Bearer | 桌面端心跳 |
+| `GET /api/client/events?deviceId=` | Bearer | SSE 即時提示（`peer-message`／`peer-file`／`device-action`／`friend-presence`，每 25 秒 `: ping`）；桌面端收到後立刻跑一次心跳同步，連不上自動退回輪詢 |
 | `POST /api/peer/message` | Bearer | 同事訊息 |
 | `POST /api/peer/relay` 與 `/api/peer/relay/{id}/...` | Bearer | 直傳（記憶體轉手） |
 | `POST /api/clients/{id}/cancel-schedule` | 已登入＋CSRF | 取消全部排程 |

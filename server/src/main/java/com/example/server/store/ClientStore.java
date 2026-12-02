@@ -19,6 +19,7 @@ import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -51,6 +52,12 @@ public final class ClientStore {
     private final Map<String, Deque<PendingAction>> pendingQueues = new ConcurrentHashMap<>();
     private final Gson gson = new Gson();
     private ScheduledExecutorService monitor;
+    /** 指令排入佇列後通知（SSE 即時推送用）。可能在 metadataLock 內被呼叫，實作不可阻塞或做 I/O。 */
+    private volatile BiConsumer<String, String> actionQueuedListener;
+
+    public void setActionQueuedListener(BiConsumer<String, String> listener) {
+        this.actionQueuedListener = listener;
+    }
 
     public Map<String, Map<String, Object>> clients() {
         return clients;
@@ -110,6 +117,14 @@ public final class ClientStore {
             pendingQueues.computeIfAbsent(id, key -> new ConcurrentLinkedDeque<>())
                     .addLast(new PendingAction(action, queuedAtMs, ttlMs > 0 ? ttlMs : PENDING_ACTION_TTL_MS));
             logQueuedAction(existing, action);
+        }
+        BiConsumer<String, String> listener = actionQueuedListener;
+        if (listener != null && action != null) {
+            try {
+                listener.accept(id, action);
+            } catch (RuntimeException ignored) {
+                // 即時推送只是加速提示，不可影響指令排入
+            }
         }
     }
 
@@ -310,6 +325,29 @@ public final class ClientStore {
             }
         }
         return actions;
+    }
+
+    /**
+     * 其他同事看得到的「在線狀態」指紋：狀態、狀態文字、頭像、版本；逾時或不存在回 "OFFLINE"。
+     * 心跳前後比對，不同才推 friend-presence，平常的心跳（只更新 lastSeen）不會觸發。
+     */
+    public String presenceFingerprint(String clientId) {
+        String id = PeerFileRules.normalizeClientId(clientId);
+        synchronized (metadataLock) {
+            Map<String, Object> c = clients.get(id);
+            if (c == null) {
+                return "OFFLINE";
+            }
+            long lastSeenMs = parseInstantMillis(c.get("lastSeen"));
+            if (lastSeenMs < 0 || System.currentTimeMillis() - lastSeenMs > HEARTBEAT_TIMEOUT_MS
+                    || "OFFLINE".equals(String.valueOf(c.get("status")))) {
+                return "OFFLINE";
+            }
+            return String.valueOf(c.getOrDefault("status", "ONLINE"))
+                    + "\u0001" + sanitizeStatusText(c.get("statusText"))
+                    + "\u0001" + sanitizeAvatar(c.get("avatar")).hashCode()
+                    + "\u0001" + String.valueOf(c.getOrDefault("appVersion", ""));
+        }
     }
 
     public List<Map<String, Object>> peerSnapshot(String excludeClientId) {

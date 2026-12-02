@@ -787,6 +787,167 @@ public class RelayProxyServiceTest {
         }
     }
 
+    /** 同事經中繼訂閱 SSE：事件要即時（逐段 flush）抵達，不能被 HttpServer 的 chunked 緩衝卡住。 */
+    @Test
+    public void relaysSseStreamIncrementallyAndPassesAuthAndQuery() throws Exception {
+        FakeSseServer upstream = new FakeSseServer();
+        upstream.handler = (ex, n) -> {
+            FakeSseServer.startStream(ex);
+            FakeSseServer.write(ex.getResponseBody(), "event: hello\ndata: {}\n\n");
+            Thread.sleep(300);
+            FakeSseServer.write(ex.getResponseBody(), "event: peer-message\ndata: {\"from\":\"a\"}\n\n");
+            Thread.sleep(60_000);
+        };
+        RelayProxyService service = new RelayProxyService();
+        try {
+            int relayPort = freePort();
+            assertTrue(service.start(relayPort, upstream.url(), "relay-token", null));
+            java.net.http.HttpResponse<java.io.InputStream> response = java.net.http.HttpClient.newHttpClient().send(
+                    java.net.http.HttpRequest.newBuilder()
+                            .uri(java.net.URI.create("http://127.0.0.1:" + relayPort
+                                    + "/api/client/events?deviceId=colleague"))
+                            .header("Accept", "text/event-stream")
+                            .GET().build(),
+                    java.net.http.HttpResponse.BodyHandlers.ofInputStream());
+            assertEquals(200, response.statusCode());
+            assertTrue(response.headers().firstValue("Content-Type").orElse("").startsWith("text/event-stream"));
+            java.io.BufferedReader reader = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(response.body(), StandardCharsets.UTF_8));
+            long start = System.nanoTime();
+            java.util.concurrent.CompletableFuture<String> firstTwoEvents = java.util.concurrent.CompletableFuture
+                    .supplyAsync(() -> {
+                        try {
+                            StringBuilder seen = new StringBuilder();
+                            String line;
+                            int blank = 0;
+                            while (blank < 2 && (line = reader.readLine()) != null) {
+                                seen.append(line).append('\n');
+                                if (line.isEmpty()) {
+                                    blank++;
+                                }
+                            }
+                            return seen.toString();
+                        } catch (java.io.IOException ex) {
+                            return "ERR " + ex;
+                        }
+                    });
+            String seen = firstTwoEvents.get(5, java.util.concurrent.TimeUnit.SECONDS);
+            assertTrue(seen, seen.contains("event: hello"));
+            assertTrue(seen, seen.contains("event: peer-message"));
+            assertTrue("events must be flushed through the relay promptly",
+                    java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) < 4000);
+            assertEquals("Bearer relay-token", upstream.authHeaders.get(0));
+            assertTrue(upstream.queries.get(0), upstream.queries.get(0).contains("deviceId=colleague"));
+            response.body().close();
+        } finally {
+            service.stop();
+            upstream.close();
+        }
+    }
+
+    /** SSE 長連線不能佔用一般轉發的 worker：開滿 SSE 之後心跳照樣能轉發。 */
+    @Test
+    public void sseStreamsDoNotStarveRegularRelayWorkers() throws Exception {
+        FakeSseServer upstream = new FakeSseServer();
+        RelayProxyService service = new RelayProxyService();
+        java.util.List<java.io.InputStream> open = new java.util.ArrayList<>();
+        try {
+            int relayPort = freePort();
+            assertTrue(service.start(relayPort, upstream.url(), "token", null));
+            java.net.http.HttpClient http = java.net.http.HttpClient.newHttpClient();
+            for (int i = 0; i < 10; i++) { // 比一般 worker 數（8）還多
+                java.net.http.HttpResponse<java.io.InputStream> response = http.send(
+                        java.net.http.HttpRequest.newBuilder()
+                                .uri(java.net.URI.create("http://127.0.0.1:" + relayPort
+                                        + "/api/client/events?deviceId=c" + i))
+                                .header("Accept", "text/event-stream")
+                                .GET().build(),
+                        java.net.http.HttpResponse.BodyHandlers.ofInputStream());
+                assertEquals(200, response.statusCode());
+                open.add(response.body());
+            }
+            java.net.http.HttpResponse<String> heartbeat = http.send(
+                    java.net.http.HttpRequest.newBuilder()
+                            .uri(java.net.URI.create("http://127.0.0.1:" + relayPort + "/api/heartbeat"))
+                            .timeout(java.time.Duration.ofSeconds(5))
+                            .POST(java.net.http.HttpRequest.BodyPublishers.ofString("{}")).build(),
+                    java.net.http.HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, heartbeat.statusCode());
+        } finally {
+            for (java.io.InputStream in : open) {
+                in.close();
+            }
+            service.stop();
+            upstream.close();
+        }
+    }
+
+    /** 上游不支援 SSE（404）時照樣轉給同事端，讓它退回輪詢，不會卡住。 */
+    @Test
+    public void relaysNonSseUpstreamAnswerSoColleagueCanFallBack() throws Exception {
+        FakeSseServer upstream = new FakeSseServer();
+        upstream.handler = (ex, n) -> {
+            byte[] body = "{\"message\":\"nope\"}".getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().set("Content-Type", "application/json");
+            ex.sendResponseHeaders(404, body.length);
+            ex.getResponseBody().write(body);
+        };
+        RelayProxyService service = new RelayProxyService();
+        try {
+            int relayPort = freePort();
+            assertTrue(service.start(relayPort, upstream.url(), "token", null));
+            java.net.http.HttpResponse<String> response = java.net.http.HttpClient.newHttpClient().send(
+                    java.net.http.HttpRequest.newBuilder()
+                            .uri(java.net.URI.create("http://127.0.0.1:" + relayPort + "/api/client/events?deviceId=x"))
+                            .header("Accept", "text/event-stream")
+                            .timeout(java.time.Duration.ofSeconds(5))
+                            .GET().build(),
+                    java.net.http.HttpResponse.BodyHandlers.ofString());
+            assertEquals(404, response.statusCode());
+            assertTrue(response.body().contains("nope"));
+        } finally {
+            service.stop();
+            upstream.close();
+        }
+    }
+
+    /** 中繼停止時要結束所有 SSE 轉發執行緒，不能留著阻塞的串流。 */
+    @Test
+    public void stoppingRelayEndsSseForwardingThreads() throws Exception {
+        FakeSseServer upstream = new FakeSseServer();
+        RelayProxyService service = new RelayProxyService();
+        try {
+            int relayPort = freePort();
+            assertTrue(service.start(relayPort, upstream.url(), "token", null));
+            java.net.http.HttpResponse<java.io.InputStream> response = java.net.http.HttpClient.newHttpClient().send(
+                    java.net.http.HttpRequest.newBuilder()
+                            .uri(java.net.URI.create("http://127.0.0.1:" + relayPort + "/api/client/events?deviceId=x"))
+                            .header("Accept", "text/event-stream")
+                            .GET().build(),
+                    java.net.http.HttpResponse.BodyHandlers.ofInputStream());
+            assertEquals(200, response.statusCode());
+            long deadline = System.currentTimeMillis() + 3000;
+            while (relaySseThreads() == 0 && System.currentTimeMillis() < deadline) {
+                Thread.sleep(20);
+            }
+            assertTrue(relaySseThreads() >= 1);
+            service.stop();
+            deadline = System.currentTimeMillis() + 3000;
+            while (relaySseThreads() > 0 && System.currentTimeMillis() < deadline) {
+                Thread.sleep(20);
+            }
+            assertEquals(0, relaySseThreads());
+        } finally {
+            service.stop();
+            upstream.close();
+        }
+    }
+
+    private static long relaySseThreads() {
+        return Thread.getAllStackTraces().keySet().stream()
+                .filter(t -> t.isAlive() && t.getName().equals("relay-sse")).count();
+    }
+
     private static int startRelay(RelayProxyService service, List<String> logs) throws Exception {
         int port = findFreePort();
         assertTrue(service.start(port, "http://127.0.0.1:9", "token", logs == null ? null : logs::add));

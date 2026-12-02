@@ -28,16 +28,25 @@ public final class RelayRoutes {
     private final Gson gson;
     private final DashboardBroadcaster broadcaster;
     private final Supplier<Map<String, Object>> statusUpdates;
+    /** 有 SSE 長連線的收件人視為在線（SSE 連線健康時桌面端心跳會放慢到 60 秒）。可為 null。 */
+    private final ClientEventHub eventHub;
 
     public RelayRoutes(AuthService authService, ClientStore clientStore, RelayStore relayStore,
                 Gson gson, DashboardBroadcaster broadcaster,
                 Supplier<Map<String, Object>> statusUpdates) {
+        this(authService, clientStore, relayStore, gson, broadcaster, statusUpdates, null);
+    }
+
+    public RelayRoutes(AuthService authService, ClientStore clientStore, RelayStore relayStore,
+                Gson gson, DashboardBroadcaster broadcaster,
+                Supplier<Map<String, Object>> statusUpdates, ClientEventHub eventHub) {
         this.authService = authService;
         this.clientStore = clientStore;
         this.relayStore = relayStore;
         this.gson = gson;
         this.broadcaster = broadcaster;
         this.statusUpdates = statusUpdates;
+        this.eventHub = eventHub;
     }
 
     public void register(Javalin app) {
@@ -66,7 +75,11 @@ public final class RelayRoutes {
             return;
         }
         String to = PeerFileRules.normalizeClientId(RouteSupport.stringOrNull(body.get("toClientId")));
-        if (!to.isEmpty() && !clientStore.isRecentlySeen(to, RELAY_RECIPIENT_FRESH_MS)) {
+        boolean recipientOnline = !to.isEmpty()
+                && (clientStore.isRecentlySeen(to, RELAY_RECIPIENT_FRESH_MS)
+                || (eventHub != null && eventHub.isConnected(to)
+                && clientStore.isRecentlySeen(to, ClientStore.HEARTBEAT_TIMEOUT_MS)));
+        if (!to.isEmpty() && !recipientOnline) {
             ctx.status(HttpStatus.CONFLICT).json(Map.of("success", false, "code", "RECIPIENT_OFFLINE",
                     "message", "對方目前不在線，無法直傳"));
             return;
