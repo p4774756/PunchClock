@@ -10,35 +10,35 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Insets;
 import java.awt.RenderingHints;
+import java.awt.event.MouseEvent;
 import javax.swing.border.EmptyBorder;
 
 /**
- * 好友表第 0 欄：只顯示頭像／首字圓圈與在線點；全名與狀態改放 tooltip。
+ * 好友表第 0 欄：只畫頭像／在線點與自訂狀態，不在儲存格內畫裝置 ID。
+ * 狀態過長時以省略號裁切；完整文字由滑鼠停留在狀態區顯示。
+ * 頭貼的 tooltip 只顯示裝置 ID。
  */
 final class PeerFriendNameCell extends JPanel {
 
-    private static final int STATUS_GAP = 8;
-    private static final int MARQUEE_TAIL_GAP = 24;
-    private static final Color STATUS_MUTED = new Color(0x64, 0x64, 0x64);
-    private static final Color STATUS_HIGH = new Color(0xE8, 0xE8, 0xF0);
+    static final int ICON_TEXT_GAP = 6;
+    static final Color STATUS_MUTED = new Color(0x20, 0x20, 0x20);
+    static final Color STATUS_HIGH = Color.WHITE;
+    private static final String ELLIPSIS = "…";
 
     private final EmptyBorder cellBorder = new EmptyBorder(4, 4, 4, 2);
 
     private Icon icon;
     private String displayId = "";
     private String status = "";
-    private boolean self;
-    private boolean highContrast;
     private Font mainFont = UiFonts.chinesePlain(13);
-    private Font boldFont = UiFonts.chineseBold(13);
     private int columnWidth;
-    private int marqueeOffset;
-    private boolean statusMarquee;
+    private boolean highContrast;
 
     PeerFriendNameCell() {
         setOpaque(true);
         setBorder(cellBorder);
         setLayout(null);
+        setToolTipText(null);
     }
 
     void configure(
@@ -54,23 +54,10 @@ final class PeerFriendNameCell extends JPanel {
         this.columnWidth = Math.max(0, colWidth);
         this.displayId = displayId == null ? "" : displayId;
         this.status = status == null ? "" : status.trim();
-        this.self = self;
-        this.mainFont = mainFont;
-        this.boldFont = boldFont;
+        this.mainFont = mainFont != null ? mainFont : UiFonts.chinesePlain(13);
         this.icon = icon;
         this.highContrast = highContrast;
-        this.marqueeOffset = Math.max(0, marqueeOffset);
-        this.statusMarquee = false;
-        setToolTipText(tooltipText(this.displayId, this.status));
-    }
-
-    static String tooltipText(String displayId, String status) {
-        String name = displayId == null ? "" : displayId;
-        String line = status == null ? "" : status.trim();
-        if (line.isEmpty()) {
-            return name.isEmpty() ? null : name;
-        }
-        return name + " · " + line;
+        setToolTipText(null);
     }
 
     String displayId() {
@@ -82,27 +69,68 @@ final class PeerFriendNameCell extends JPanel {
     }
 
     boolean needsStatusMarquee() {
-        return statusMarquee;
+        return false;
     }
 
     Icon avatarIcon() {
         return icon;
     }
 
-    private boolean computeStatusMarquee() {
-        if (status.isEmpty() || columnWidth <= 0) {
-            return false;
+    /** 頭像右側實際畫出的狀態（過長時含省略號）。沒有狀態時為空字串。 */
+    String visibleStatusText() {
+        if (status.isEmpty()) {
+            return "";
         }
-        int content = measureContentWidth();
-        Insets in = cellBorder.getBorderInsets(this);
-        int available = columnWidth - in.left - in.right;
-        return content > available;
+        Layout layout = cellLayout();
+        if (layout.statusSlot <= 0) {
+            return "";
+        }
+        return clipToWidth(status, getFontMetrics(statusFont()), layout.statusSlot);
+    }
+
+    int avatarEndX() {
+        return cellLayout().statusStart;
+    }
+
+    int statusStartX() {
+        return cellLayout().statusStart;
+    }
+
+    /**
+     * 依儲存格內 x 座標回傳 tooltip：頭貼區只有裝置 ID，狀態區是完整狀態。
+     */
+    String tooltipForX(int x) {
+        Layout layout = cellLayout();
+        if (x < layout.statusStart) {
+            return displayId.isEmpty() ? null : displayId;
+        }
+        if (!status.isEmpty()) {
+            return status;
+        }
+        return null;
+    }
+
+    @Override
+    public String getToolTipText(MouseEvent event) {
+        if (event == null) {
+            return null;
+        }
+        return tooltipForX(event.getX());
+    }
+
+    @Override
+    public String getToolTipText() {
+        return null;
     }
 
     int measureContentWidth() {
         Insets in = cellBorder.getBorderInsets(this);
-        int iconPart = icon == null ? 0 : icon.getIconWidth();
-        return in.left + in.right + iconPart;
+        int iconPart = icon == null ? 0 : icon.getIconWidth() + ICON_TEXT_GAP;
+        int total = in.left + in.right + iconPart;
+        if (!status.isEmpty()) {
+            total += getFontMetrics(statusFont()).stringWidth(status);
+        }
+        return total;
     }
 
     @Override
@@ -122,12 +150,23 @@ final class PeerFriendNameCell extends JPanel {
         Graphics2D g = (Graphics2D) graphics.create();
         try {
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            Layout layout = cellLayout();
             Insets in = cellBorder.getBorderInsets(this);
-            int innerH = getHeight() - in.top - in.bottom;
-            int x = in.left;
+            int innerH = Math.max(0, cellHeight() - in.top - in.bottom);
             if (icon != null) {
                 int iconY = in.top + (innerH - icon.getIconHeight()) / 2;
-                icon.paintIcon(this, g, x, iconY);
+                icon.paintIcon(this, g, in.left, iconY);
+            }
+            if (status.isEmpty() || layout.statusSlot <= 0) {
+                return;
+            }
+            Font statusFont = statusFont();
+            g.setFont(statusFont);
+            FontMetrics statusFm = g.getFontMetrics();
+            g.setColor(highContrast ? STATUS_HIGH : STATUS_MUTED);
+            String visibleStatus = clipToWidth(status, statusFm, layout.statusSlot);
+            if (!visibleStatus.isEmpty()) {
+                g.drawString(visibleStatus, layout.statusStart, layout.baseline);
             }
         } finally {
             g.dispose();
@@ -135,7 +174,69 @@ final class PeerFriendNameCell extends JPanel {
     }
 
     private Font statusFont() {
-        int size = Math.max(10, mainFont.getSize() - 1);
-        return UiFonts.chinesePlain(size);
+        return mainFont;
+    }
+
+    private int cellWidth() {
+        if (columnWidth > 0) {
+            return columnWidth;
+        }
+        return Math.max(0, getWidth());
+    }
+
+    private int cellHeight() {
+        return getHeight() > 0 ? getHeight() : getPreferredSize().height;
+    }
+
+    private Layout cellLayout() {
+        Insets in = cellBorder.getBorderInsets(this);
+        int width = cellWidth();
+        int height = cellHeight();
+        int innerH = Math.max(0, height - in.top - in.bottom);
+        int right = Math.max(in.left, width - in.right);
+        int statusStart = in.left;
+        if (icon != null) {
+            statusStart = in.left + icon.getIconWidth() + ICON_TEXT_GAP;
+        }
+        FontMetrics fm = getFontMetrics(statusFont());
+        int baseline = in.top + (innerH + fm.getAscent() - fm.getDescent()) / 2;
+        int statusSlot = status.isEmpty() ? 0 : Math.max(0, right - statusStart);
+        return new Layout(statusStart, statusSlot, right, baseline);
+    }
+
+    static String clipToWidth(String text, FontMetrics fm, int maxWidth) {
+        if (text == null || text.isEmpty() || maxWidth <= 0) {
+            return "";
+        }
+        if (fm.stringWidth(text) <= maxWidth) {
+            return text;
+        }
+        int ellipsisW = fm.stringWidth(ELLIPSIS);
+        if (ellipsisW > maxWidth) {
+            return "";
+        }
+        int end = text.length();
+        while (end > 0) {
+            end = text.offsetByCodePoints(end, -1);
+            String clipped = text.substring(0, end) + ELLIPSIS;
+            if (fm.stringWidth(clipped) <= maxWidth) {
+                return clipped;
+            }
+        }
+        return ELLIPSIS;
+    }
+
+    private static final class Layout {
+        final int statusStart;
+        final int statusSlot;
+        final int right;
+        final int baseline;
+
+        Layout(int statusStart, int statusSlot, int right, int baseline) {
+            this.statusStart = statusStart;
+            this.statusSlot = statusSlot;
+            this.right = right;
+            this.baseline = baseline;
+        }
     }
 }

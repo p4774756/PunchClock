@@ -671,6 +671,23 @@ public class PanelFactory {
             private boolean layingOutPeerColumns;
 
             @Override
+            public String getToolTipText(MouseEvent event) {
+                if (event == null) {
+                    return super.getToolTipText(event);
+                }
+                int row = rowAtPoint(event.getPoint());
+                int col = columnAtPoint(event.getPoint());
+                if (row >= 0 && col == 0) {
+                    Component cell = prepareRenderer(getCellRenderer(row, col), row, col);
+                    if (cell instanceof PeerFriendNameCell) {
+                        java.awt.Rectangle rect = getCellRect(row, col, false);
+                        return ((PeerFriendNameCell) cell).tooltipForX(event.getX() - rect.x);
+                    }
+                }
+                return super.getToolTipText(event);
+            }
+
+            @Override
             public void doLayout() {
                 if (layingOutPeerColumns) {
                     return;
@@ -925,9 +942,8 @@ public class PanelFactory {
                             c.setForeground(CandyTheme.PINK_INK);
                         }
                     } else if (column == 0) {
-                        String displayId = tip == null ? "" : tip;
-                        String status = peerRowStatusText(tbl, peerIdOf(displayId));
-                        widget.setToolTipText(peerFriendToolTip(displayId, status));
+                        // 頭貼／狀態區的 tooltip 由 JTable.getToolTipText(MouseEvent) 依 x 座標分開處理。
+                        widget.setToolTipText(null);
                     }
                 }
                 return c;
@@ -1136,12 +1152,6 @@ public class PanelFactory {
         return found == null ? "" : String.valueOf(found);
     }
 
-    private static String peerFriendToolTip(String displayId, String status) {
-        if (status == null || status.isBlank()) {
-            return displayId.isEmpty() ? null : displayId;
-        }
-        return displayId + " · " + status;
-    }
 
     private static Icon friendFaceIcon(String id, String encoded, boolean online, boolean unread) {
         int size = 18;
