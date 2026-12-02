@@ -19,9 +19,14 @@ import com.example.service.TaskPersistenceService;
 import com.example.service.TransferCancel;
 import com.example.service.TransferIo;
 import com.example.service.WindowBackground;
+import com.example.plugin.PluginContext;
+import com.example.plugin.PluginManager;
+import com.example.plugin.PluginTabs;
+import com.example.plugin.TabOrder;
+import com.example.plugin.builtin.PeerTransferPlugin;
+import com.example.plugin.builtin.SchedulePlugin;
 import com.example.ui.AppBranding;
 import com.example.ui.AppIconImages;
-import com.example.ui.CompactShellPanels;
 import com.example.ui.FileTransferDialog;
 import com.example.ui.MarqueeBar;
 import com.example.ui.PeerChatRelayCard;
@@ -102,6 +107,10 @@ public class App extends JFrame {
     private boolean suppressConfigSave = false;
     private Timer countdownTimer;
     private JTabbedPane mainTabs;
+    /** 內建（與日後的外部）功能外掛；分頁組裝與啟動／停止都經由它。 */
+    private final PluginManager pluginManager = new PluginManager(this::appendLog);
+    private PluginTabs pluginTabs;
+    private PluginContext pluginContext;
     private boolean serverHistoryMenuBound;
     private Image appIconImage;
     private java.util.List<Image> baseAppIconImages = java.util.Collections.emptyList();
@@ -173,12 +182,7 @@ public class App extends JFrame {
         initHeartbeatService();
         applyAppIcon();
         initUI();
-        slotController = new SlotController(
-                this, slotRefs, historyRefs,
-                schedulerService, automationService, heartbeatService,
-                persistenceService, historyService, configPersistenceService,
-                this::appendLog, this::onSlotStateChanged);
-        slotController.bindUi();
+        pluginManager.startAll(pluginContext);
 
         loadPersistedConfig();
         startHeartbeatService();
@@ -187,6 +191,21 @@ public class App extends JFrame {
         countdownTimer = new Timer(1000, e -> slotController.refreshCountdowns());
         countdownTimer.start();
         appendLog("[資訊] 桌面端版本 " + AppVersion.displayLabel());
+    }
+
+    /** 排程外掛啟動時呼叫：建立 SlotController 並綁定排程畫面。 */
+    private void startSlotController() {
+        slotController = new SlotController(
+                this, slotRefs, historyRefs,
+                schedulerService, automationService, heartbeatService,
+                persistenceService, historyService, configPersistenceService,
+                this::appendLog, this::onSlotStateChanged);
+        slotController.bindUi();
+    }
+
+    /** 分頁（外掛或核心）目前在主分頁列的索引。 */
+    private int tabIndex(String tabId) {
+        return pluginTabs == null ? -1 : pluginTabs.indexOf(tabId);
     }
 
     private void initHeartbeatService() {
@@ -289,17 +308,6 @@ public class App extends JFrame {
         tabs.setUI(new BasicTabbedPaneUI());
         tabs.setBorder(new EmptyBorder(8, 12, 10, 12));
 
-        JPanel slotPanel = PanelFactory.createSlotPanel(slotRefs, mainFont, boldFont, fieldFont);
-        JPanel historyPanel = PanelFactory.createCheckInHistoryPanel(historyRefs, mainFont, boldFont);
-        JPanel tasksBody = new JPanel(new BorderLayout(0, 0));
-        tasksBody.setOpaque(false);
-        tasksBody.add(slotPanel, BorderLayout.NORTH);
-        tasksBody.add(historyPanel, BorderLayout.CENTER);
-        JPanel tasksTab = new JPanel(new BorderLayout(0, 6));
-        tasksTab.setOpaque(false);
-        tasksTab.setBorder(new EmptyBorder(8, 8, 8, 8));
-        tasksTab.add(tasksBody, BorderLayout.CENTER);
-
         JTabbedPane settingsTabs = PanelFactory.createServerConfigBody(serverRefs, mainFont, boldFont, fieldFont);
         bindWindowTransparencySlider();
         bindHomeIllustrationCombo();
@@ -311,43 +319,61 @@ public class App extends JFrame {
         settingsTab.setBorder(new EmptyBorder(4, 4, 4, 4));
         settingsTab.add(settingsTabs, BorderLayout.CENTER);
 
-        JPanel peerBody = PanelFactory.createPeerInteractionPanel(peerRefs, mainFont, boldFont);
-        JPanel peerGroup = PanelFactory.createGroupPanel(PanelFactory.PEER_TAB_LABEL, boldFont);
-        peerGroup.setLayout(new BorderLayout());
-        peerGroup.add(peerBody, BorderLayout.CENTER);
-        bindPeerInteractionListeners();
-        if (peerRefs.openCloudSettingsButton != null) {
-            peerRefs.openCloudSettingsButton.addActionListener(e -> {
-                settingsTabs.setSelectedIndex(PanelFactory.SETTINGS_CONNECTION_TAB);
-                if (shell != null) {
-                    shell.openTab(1);
-                } else if (mainTabs != null) {
-                    mainTabs.setSelectedIndex(1);
-                }
-            });
-        }
-
-        JPanel peerTab = new JPanel(new BorderLayout());
-        peerTab.setOpaque(false);
-        peerTab.setBorder(new EmptyBorder(8, 4, 8, 4));
-        peerTab.add(peerGroup, BorderLayout.CENTER);
-
         JPanel logPanel = PanelFactory.createLogPanel(logRefs, mainFont, boldFont);
         JPanel logTab = new JPanel(new BorderLayout());
         logTab.setOpaque(false);
         logTab.setBorder(new EmptyBorder(8, 4, 8, 4));
         logTab.add(logPanel, BorderLayout.CENTER);
 
-        tabs.addTab("排程任務", CompactShellPanels.wrap(tasksTab, true));
-        tabs.addTab("設定", CompactShellPanels.wrap(settingsTab, true));
-        tabs.addTab(PanelFactory.PEER_TAB_LABEL, CompactShellPanels.wrap(peerTab, true));
-        tabs.addTab("系統日誌", CompactShellPanels.wrapFill(logTab, true));
+        pluginContext = new PluginContext() {
+            @Override
+            public Window owner() {
+                return App.this;
+            }
+
+            @Override
+            public void log(String message) {
+                appendLog(message);
+            }
+
+            @Override
+            public void showTab(String tabId) {
+                int index = tabIndex(tabId);
+                if (index < 0) {
+                    return;
+                }
+                if (shell != null) {
+                    shell.openTab(index);
+                } else if (mainTabs != null) {
+                    mainTabs.setSelectedIndex(index);
+                }
+            }
+
+            @Override
+            public void showCloudSettings() {
+                settingsTabs.setSelectedIndex(PanelFactory.SETTINGS_CONNECTION_TAB);
+                showTab(PluginTabs.SETTINGS_ID);
+            }
+        };
+
+        pluginManager.register(new SchedulePlugin(slotRefs, historyRefs,
+                this::startSlotController,
+                () -> {
+                    if (slotController != null) {
+                        slotController.persistTasks();
+                    }
+                }));
+        pluginManager.register(new PeerTransferPlugin(peerRefs, this::bindPeerInteractionListeners));
+
+        List<PluginTabs.Entry> tabEntries = new ArrayList<>(pluginManager.createTabs(pluginContext));
+        tabEntries.add(new PluginTabs.Entry(PluginTabs.SETTINGS_ID, "設定",
+                "雲端連線與中繼、外觀偏好、版本與程式更新", TabOrder.SETTINGS, false, settingsTab));
+        tabEntries.add(new PluginTabs.Entry(PluginTabs.LOG_ID, "系統日誌",
+                "查看與清除系統日誌", TabOrder.LOG, true, logTab));
+        pluginTabs = PluginTabs.of(tabEntries);
+        pluginTabs.installInto(tabs);
         tabs.setOpaque(false);
         tabs.setBackground(new Color(0, 0, 0, 0));
-        tabs.setToolTipTextAt(0, "設定目標網址、時間，立即測試");
-        tabs.setToolTipTextAt(1, "雲端連線與中繼、外觀偏好、版本與程式更新");
-        tabs.setToolTipTextAt(2, "查看在線裝置、傳訊息、傳檔案／資料夾與傳檔狀態");
-        tabs.setToolTipTextAt(3, "查看與清除系統日誌");
         AnimeShell.hideTabStrip(tabs);
         tabs.setBorder(new EmptyBorder(8, 8, 8, 8));
         shell = new AnimeShell(schedulerService, tabs);
@@ -377,7 +403,7 @@ public class App extends JFrame {
 
             @Override
             public void openLog() {
-                shell.openTab(3);
+                shell.openTab(tabIndex(PluginTabs.LOG_ID));
             }
 
             @Override
@@ -389,7 +415,7 @@ public class App extends JFrame {
 
             @Override
             public void openChat() {
-                shell.openTab(2);
+                shell.openTab(tabIndex(PeerTransferPlugin.ID));
             }
 
             @Override
@@ -1292,7 +1318,7 @@ public class App extends JFrame {
     private void openRecentFriendChat() {
         PeerInfo recent = mostRecentPeer();
         if (!isCloudEnabled() || recent == null || recent.clientId == null || recent.clientId.isBlank()) {
-            shell.openTab(2);
+            shell.openTab(tabIndex(PeerTransferPlugin.ID));
             return;
         }
         openChatForUser(recent.clientId);
@@ -1317,7 +1343,7 @@ public class App extends JFrame {
         }
         if (!isCloudEnabled()) {
             UiFonts.showMessage(owner, "請先到設定啟用雲端，才能傳檔。", "傳送檔案", JOptionPane.INFORMATION_MESSAGE);
-            shell.openTab(2);
+            shell.openTab(tabIndex(PeerTransferPlugin.ID));
             return;
         }
         List<FileTransferDialog.Friend> friends = transferFriends();
@@ -1330,7 +1356,7 @@ public class App extends JFrame {
         }
         if (friends.isEmpty()) {
             UiFonts.showMessage(owner, "目前沒有可傳送的好友。", "傳送檔案", JOptionPane.INFORMATION_MESSAGE);
-            shell.openTab(2);
+            shell.openTab(tabIndex(PeerTransferPlugin.ID));
             return;
         }
         FileTransferDialog.Result picked = FileTransferDialog.show(owner, friends, preselectId, initialFiles);
@@ -2220,9 +2246,7 @@ public class App extends JFrame {
             @Override
             public void windowClosing(WindowEvent e) {
                 saveCloudConfig();
-                if (slotController != null) {
-                    slotController.persistTasks();
-                }
+                pluginManager.stopAll();
                 heartbeatService.stopHeartbeat();
                 relayProxyService.stop();
                 if (countdownTimer != null) {
@@ -2591,9 +2615,7 @@ public class App extends JFrame {
         Runnable exit = () -> {
             try {
                 saveCloudConfig();
-                if (slotController != null) {
-                    slotController.persistTasks();
-                }
+                pluginManager.stopAll();
                 heartbeatService.stopHeartbeat();
                 relayProxyService.stop();
             } catch (Exception ex) {

@@ -1,0 +1,20 @@
+package com.example.plugin;
+
+/**
+ * 主視窗分頁排序值。現有分頁順序為：排程任務、設定、好友與傳檔、系統日誌。
+ *
+ * <p>「設定」與「系統日誌」屬於核心（不是外掛），但仍要和外掛分頁穿插排序，
+ * 所以這裡統一管理數值。外部外掛請用 {@link #EXTERNAL_START} 以上的值，排在內建分頁之後。
+ */
+public final class TabOrder {
+
+    public static final int SCHEDULE = 100;
+    public static final int SETTINGS = 200;
+    public static final int PEER_TRANSFER = 300;
+    public static final int LOG = 400;
+    /** 第三方外掛預設起點，排在所有內建分頁之後。 */
+    public static final int EXTERNAL_START = 1000;
+
+    private TabOrder() {
+    }
+}
