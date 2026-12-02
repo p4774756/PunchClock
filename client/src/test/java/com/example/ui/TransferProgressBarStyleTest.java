@@ -14,7 +14,6 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -32,7 +31,6 @@ public class TransferProgressBarStyleTest {
     private static final int FILL_RGB = CandyProgressBarUI.FILL.getRGB();
     private static final int TRACK_RGB = CandyProgressBarUI.TRACK.getRGB();
     private static final int FACE_RGB = ClassicBevel.FACE.getRGB();
-    private static final Path SCREENSHOT_DIR = Paths.get("/workspace/transfer-bar-screenshots");
 
     @Test
     public void progressColorsMatchClassicRetroTheme() {
@@ -72,6 +70,8 @@ public class TransferProgressBarStyleTest {
 
     @Test
     public void transferCardsRenderClassicWaitingAndProgressStates() throws Exception {
+        Path screenshotDir = Files.createTempDirectory("transfer-bar-screenshots-");
+        screenshotDir.toFile().deleteOnExit();
         SwingUtilities.invokeAndWait(() -> {
             PeerChatRelayCard waiting = newCard();
             waiting.showOutboundTransfer("notes.zip", "12 KB");
@@ -81,14 +81,14 @@ public class TransferProgressBarStyleTest {
                     .freezeIndeterminateFrame(CandyProgressBarUI.INDET_HALF_CYCLE_FOR_TEST / 2);
             layoutCard(waiting, 360);
             BufferedImage waitingImage = paint(waiting);
-            maybeWrite(waitingImage, "transfer-card-waiting.png");
+            writeScreenshot(screenshotDir, waitingImage, "transfer-card-waiting.png");
 
             PeerChatRelayCard progress = newCard();
             progress.showOutboundTransfer("notes.zip", "12 KB");
             progress.setProgress(600_000L, 1_000_000L, true);
             layoutCard(progress, 360);
             BufferedImage progressImage = paint(progress);
-            maybeWrite(progressImage, "transfer-card-progress-60.png");
+            writeScreenshot(screenshotDir, progressImage, "transfer-card-progress-60.png");
 
             assertNoLegacyNeon(waitingImage, "waiting transfer card");
             assertNoLegacyNeon(progressImage, "60% transfer card");
@@ -231,13 +231,14 @@ public class TransferProgressBarStyleTest {
         return (color.getRed() * 3 + color.getGreen() * 4 + color.getBlue()) / 8;
     }
 
-    private static void maybeWrite(BufferedImage image, String name) {
+    private static void writeScreenshot(Path dir, BufferedImage image, String name) {
         try {
-            Files.createDirectories(SCREENSHOT_DIR);
-            Path file = SCREENSHOT_DIR.resolve(name);
+            Files.createDirectories(dir);
+            Path file = dir.resolve(name);
             ImageIO.write(image, "png", file.toFile());
+            file.toFile().deleteOnExit();
         } catch (IOException ex) {
-            // CI 沒有這份工作目錄時略過存檔，斷言仍會檢查畫素。
+            throw new RuntimeException("failed to write review screenshot " + name, ex);
         }
     }
 }
