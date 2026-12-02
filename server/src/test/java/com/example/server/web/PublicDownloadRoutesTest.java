@@ -21,6 +21,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
@@ -35,8 +37,11 @@ public class PublicDownloadRoutesTest {
 
     private static final String SHA =
             "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    /** 模擬目前最新版 v4.4.12 只帶 SKLbaby.jar。 */
     private static final String DOWNLOAD =
             "https://github.com/p4774756/PunchClock/releases/download/v1.8.0/SKLbaby.jar";
+    private static final String SYSHELPER_DOWNLOAD =
+            "https://github.com/p4774756/PunchClock/releases/download/v1.9.0/SysHelper.jar";
     private static final long JAR_SIZE_BYTES = 220_200_960L;
 
     private Javalin app;
@@ -88,9 +93,13 @@ public class PublicDownloadRoutesTest {
         HttpResponse<String> page = get("/download");
         assertEquals(200, page.statusCode());
         String body = page.body();
-        assertTrue(body.contains("下載小寶貝"));
-        assertTrue(body.contains("SKLbaby.jar"));
-        assertTrue(body.contains(">下載 SKLbaby.jar<"));
+        assertTrue(body.contains("下載 SysHelper"));
+        assertTrue(body.contains("在此下載 SysHelper 桌面端 jar。請先安裝 Java，再以 jar 啟動。"));
+        assertTrue(body.contains(">下載 SysHelper.jar<"));
+        assertTrue(body.contains("java -Xdock:name=SysHelper -jar SysHelper.jar"));
+        assertFalse(body.contains("下載小寶貝"));
+        assertFalse(body.contains(">下載 SKLbaby.jar<"));
+        assertFalse(body.contains("-Xdock:name=小寶貝"));
         assertTrue(body.contains("約 210 MB"));
         assertTrue(body.contains("目前版本：v1.8.0"));
         assertFalse(body.contains("Mac（Apple 晶片"));
@@ -101,25 +110,54 @@ public class PublicDownloadRoutesTest {
     }
 
     @Test
-    public void downloadJarRedirectsToGithub() throws Exception {
+    public void downloadJarRedirectsToActualReleaseAssetIncludingLegacyFilename() throws Exception {
         startWithRelease();
+        for (String path : new String[] {
+                "/download/app.jar", "/download/SysHelper.jar", "/download/SKLbaby.jar", "/download/XiaoBaobei.jar"
+        }) {
+            HttpResponse<Void> jarResp = http.send(
+                    HttpRequest.newBuilder(URI.create(base + path))
+                            .GET().timeout(Duration.ofSeconds(5)).build(),
+                    HttpResponse.BodyHandlers.discarding());
+            assertEquals(path, 302, jarResp.statusCode());
+            assertEquals(path, DOWNLOAD, jarResp.headers().firstValue("Location").orElse(""));
+        }
+    }
+
+    @Test
+    public void downloadJarPrefersSysHelperAssetWhenPresent() throws Exception {
+        ClientRelease release = new ClientRelease(
+                "1.9.0", "2026-12-02T00:00:00Z", SHA, JAR_SIZE_BYTES, SYSHELPER_DOWNLOAD, List.of());
+        app = new ServerApp(release, emptyDevStatus()).start(0);
+        base = "http://127.0.0.1:" + app.port();
         HttpResponse<Void> jarResp = http.send(
-                HttpRequest.newBuilder(URI.create(base + "/download/app.jar"))
+                HttpRequest.newBuilder(URI.create(base + "/download/SysHelper.jar"))
                         .GET().timeout(Duration.ofSeconds(5)).build(),
                 HttpResponse.BodyHandlers.discarding());
         assertEquals(302, jarResp.statusCode());
-        assertEquals(DOWNLOAD, jarResp.headers().firstValue("Location").orElse(""));
+        assertEquals(SYSHELPER_DOWNLOAD, jarResp.headers().firstValue("Location").orElse(""));
+    }
+
+    @Test
+    public void jarDownloadUrlFallsBackToPreviousFilenameWhenNoRelease() {
+        assertEquals(ClientUpdatePolicy.unresolvedLatestJarUrl(),
+                PublicDownloadRoutes.jarDownloadUrl(ClientRelease.NONE));
+        assertEquals(ClientUpdatePolicy.GITHUB_LATEST_PREVIOUS_JAR_URL,
+                PublicDownloadRoutes.jarDownloadUrl(null));
+        assertTrue(PublicDownloadRoutes.jarDownloadUrl(ClientRelease.NONE).endsWith("/SKLbaby.jar"));
+        assertFalse(PublicDownloadRoutes.jarDownloadUrl(ClientRelease.NONE).endsWith("/SysHelper.jar"));
     }
 
     @Test
     public void downloadJarFallsBackToLatestWhenNoRelease() throws Exception {
         startWithoutRelease();
         HttpResponse<Void> jarResp = http.send(
-                HttpRequest.newBuilder(URI.create(base + "/download/SKLbaby.jar"))
+                HttpRequest.newBuilder(URI.create(base + "/download/SysHelper.jar"))
                         .GET().timeout(Duration.ofSeconds(5)).build(),
                 HttpResponse.BodyHandlers.discarding());
         assertEquals(302, jarResp.statusCode());
-        assertEquals(ClientUpdatePolicy.GITHUB_LATEST_JAR_URL, jarResp.headers().firstValue("Location").orElse(""));
+        assertEquals(ClientUpdatePolicy.unresolvedLatestJarUrl(), jarResp.headers().firstValue("Location").orElse(""));
+        assertTrue(jarResp.headers().firstValue("Location").orElse("").endsWith("/SKLbaby.jar"));
     }
 
     @Test
@@ -128,9 +166,11 @@ public class PublicDownloadRoutesTest {
         HttpResponse<String> page = get("/download");
         assertEquals(200, page.statusCode());
         String body = page.body();
-        assertTrue(body.contains(ClientUpdatePolicy.GITHUB_LATEST_JAR_URL));
+        assertTrue(body.contains(ClientUpdatePolicy.unresolvedLatestJarUrl()));
         assertTrue(body.contains("data-download-missing hidden"));
-        assertTrue(body.contains(">下載 SKLbaby.jar<"));
+        assertTrue(body.contains(">下載 SysHelper.jar<"));
+        assertTrue(body.contains("java -Xdock:name=SysHelper -jar SysHelper.jar"));
+        assertFalse(body.contains(">下載 SKLbaby.jar<"));
         assertTrue(body.contains("需要已安裝"));
         assertTrue(body.contains("Java 11"));
         assertTrue(body.contains("class=\"download-size\" hidden"));
@@ -141,6 +181,37 @@ public class PublicDownloadRoutesTest {
         Assume.assumeTrue("Playwright headless browser not available", chromiumAvailable());
         startWithRelease();
         assertDownloadVisibility(true);
+    }
+
+
+    @Test
+    public void downloadModalScreenshotForReview() throws Exception {
+        String dir = System.getProperty("syshelper.screenshot.dir", "");
+        Assume.assumeFalse("screenshot dir not set", dir.isBlank());
+        Assume.assumeTrue("Playwright headless browser not available", chromiumAvailable());
+        startWithRelease();
+        Path outDir = Path.of(dir).toAbsolutePath();
+        Files.createDirectories(outDir);
+        Path dest = outDir.resolve("download-modal.png");
+        try (Playwright playwright = Playwright.create()) {
+            Browser browser = playwright.chromium().launch(
+                    new BrowserType.LaunchOptions().setHeadless(true));
+            try {
+                Page page = browser.newPage();
+                page.setViewportSize(900, 720);
+                try {
+                    page.navigate(base + "/download", new Page.NavigateOptions()
+                            .setWaitUntil(WaitUntilState.LOAD));
+                    assertTrue(page.locator("h1").innerText().contains("下載 SysHelper"));
+                    page.screenshot(new Page.ScreenshotOptions().setPath(dest).setFullPage(true));
+                } finally {
+                    page.close();
+                }
+            } finally {
+                browser.close();
+            }
+        }
+        assertTrue(Files.size(dest) > 0);
     }
 
     private static Boolean chromiumReady;
@@ -175,7 +246,8 @@ public class PublicDownloadRoutesTest {
                     assertTrue(missingHiddenAttr);
                     assertTrue(page.locator("[data-download-jar]").isVisible());
                     if (available) {
-                        assertTrue(text.contains("下載 SKLbaby.jar"));
+                        assertTrue(text.contains("下載 SysHelper.jar"));
+                        assertTrue(text.contains("java -Xdock:name=SysHelper -jar SysHelper.jar"));
                         assertTrue(text.contains("目前版本：v1.8.0"));
                         assertNotNull(page.locator("[data-download-jar]").boundingBox());
                     }

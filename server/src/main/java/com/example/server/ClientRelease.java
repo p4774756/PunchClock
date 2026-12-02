@@ -50,11 +50,13 @@ public final class ClientRelease {
             return NONE;
         }
         JsonArray assets = release.getAsJsonArray("assets");
-        ClientRelease fromPrimary = releaseFromJarAsset(assets, version, published, changes, JAR_ASSET);
-        if (fromPrimary.isAvailable()) {
-            return fromPrimary;
+        for (String jarName : ClientUpdatePolicy.RELEASE_JAR_FILENAMES) {
+            ClientRelease found = releaseFromJarAsset(assets, version, published, changes, jarName);
+            if (found.isAvailable()) {
+                return found;
+            }
         }
-        return releaseFromJarAsset(assets, version, published, changes, LEGACY_JAR_ASSET);
+        return NONE;
     }
 
     private static ClientRelease releaseFromJarAsset(JsonArray assets, String version, String published,

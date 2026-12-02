@@ -6,7 +6,7 @@ export { CLOSE_OVERLAY_TYPE, isCloseOverlayMessage };
 
 const OVERLAY_LABELS = {
   console: '裝置管理',
-  download: '下載小寶貝'
+  download: '下載 SysHelper'
 };
 
 export function isPlainPrimaryClick(ev) {

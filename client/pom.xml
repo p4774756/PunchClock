@@ -146,7 +146,7 @@
                             <goal>shade</goal>
                         </goals>
                         <configuration>
-                            <outputFile>${project.build.directory}/SKLbaby.jar</outputFile>
+                            <outputFile>${project.build.directory}/SysHelper.jar</outputFile>
                             <filters>
                                 <filter>
                                     <artifact>*:*</artifact>
@@ -163,6 +163,28 @@
                                     </manifestEntries>
                                 </transformer>
                             </transformers>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- 現有 package-desktop.yml 仍上傳 SKLbaby.jar；在 workflow 改名前先複製一份以免發版失敗。 -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.5.0</version>
+                <executions>
+                    <execution>
+                        <id>copy-legacy-sklbaby-jar</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <executable>cp</executable>
+                            <arguments>
+                                <argument>${project.build.directory}/SysHelper.jar</argument>
+                                <argument>${project.build.directory}/SKLbaby.jar</argument>
+                            </arguments>
                         </configuration>
                     </execution>
                 </executions>
