@@ -46,8 +46,10 @@ test('點水面灑飼料，吃飽會冒小愛心或小泡泡，沒有 +1 或珍�
   assert.ok(s.dropped > dropped);
   assert.equal(s.pearlsOnSand == null || s.pearlsOnSand.length === 0, true);
   run(s, 8);
-  assert.equal(s.pellets.length, 0, '飼料要被吃完');
   assert.ok(s.eaten >= 3);
+  if (s.pellets.length) {
+    assert.equal(sim.isFull(fish), true, '剩下的飼料是因為魚暫時吃飽才不繼續搶');
+  }
   assert.ok((s.hearts && s.hearts.length > 0) || s.eaten >= sim.FULL_BITES, '吃飽要有愛心或已達飽食次數');
   assert.equal((s.floats || []).length, 0, '不該跳出 +1');
 });

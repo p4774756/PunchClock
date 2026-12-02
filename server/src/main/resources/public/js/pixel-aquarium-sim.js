@@ -1,6 +1,7 @@
 /**
  * 首頁復古像素風水族箱的純邏輯（#1202／#1221）：不碰 DOM，座標單位都是「虛擬像素」。
  * 魚群巡游、點水面灑飼料、長按／拖曳吐泡泡、點魚逗牠、偶爾刷青苔。
+ * #1238：短時間連吃幾口後會暫時吃飽，悠哉慢游不搶食，過一會兒再恢復。
  * 同一個 seed 與同一串 dt 會得到完全相同的結果，方便單元測試。
  */
 
@@ -40,6 +41,15 @@ export const POINTER_HOLD_MS = 220;
 export const POINTER_DRAG = 5;
 export const BUBBLE_CHASE_RADIUS = 96;
 export const FULL_BITES = 2;
+/** #1238 暫時吃飽：短時間內連吃幾口就滿足一下，過一會兒再恢復搶食。沒有飽食條，也不會撐死。 */
+export const FULL_MEALS = 3;
+export const FULL_WINDOW = 30;
+export const FULL_TIME_MIN = 25;
+export const FULL_TIME_MAX = 40;
+export const FULL_SPEED_MUL = 0.72;
+export const FULL_BOB = 2.4;
+export const FULL_BUBBLE_MIN = 3.6;
+export const FULL_BUBBLE_SPAN = 3.2;
 export const ALWAYS_DECOR = Object.freeze(['treasure_chest', 'glowing_coral', 'shell_lamp']);
 export const RESIDENT_FISH = Object.freeze(['puffer', 'angelfish', 'turtle']);
 
@@ -374,11 +384,100 @@ function removePellet(state, p) {
 /** 誰吃得到哪種飼料：海藻錠只有海龜（與底棲的蝦蟹）會吃；其他飼料大家都吃。 */
 export function canEat(fish, pellet) {
   if (!fish || !pellet) return false;
-  if (pellet.food === 'algae') return fish.kind === 'turtle';
+  if (pellet.food === 'algae') return fish.kind === 'turtle' || fish.kind === 'shrimp' || fish.kind === 'crab';
   return true;
 }
 
+/** 是否處於暫時吃飽、不搶食的滿足狀態。 */
+export function isFull(creature) {
+  return !!creature && (creature.full || 0) > 0;
+}
+
+/** 最愛的飼料：魚類是豐年蝦，海龜／蝦／蟹是海藻錠。 */
+export function isFavoriteFood(creature, food) {
+  if (!creature || !food) return false;
+  const k = creature.kind;
+  if (k === 'turtle' || k === 'shrimp' || k === 'crab') return food === 'algae';
+  if (k === 'jelly') return false;
+  return food === 'shrimp';
+}
+
+function contentOrigin(state, creature) {
+  if (creature && creature.cx != null) return { x: creature.cx, y: creature.cy - 5 };
+  if (!creature) return { x: 0, y: 0 };
+  const size = critterSize(creature);
+  const ground = state ? shrimpGround(state, creature) : (creature.y || 0);
+  return { x: (creature.x || 0) + size.w / 2, y: ground - size.h - 2 };
+}
+
+function spawnContentBurst(state, creature, food) {
+  const o = contentOrigin(state, creature);
+  const fav = isFavoriteFood(creature, food);
+  spawnHearts(state, o.x, o.y, fav ? 6 : 3);
+  spawnBubble(state, o.x, o.y - 1, fav ? 1 : 0);
+  spawnBubble(state, o.x + (fav ? 3 : 1), o.y - 4, 0);
+  state.sparkles.push({ x: o.x, y: o.y - 2, age: 0, life: SPARKLE_LIFE + 0.25, kind: 'content' });
+  if (fav) {
+    state.sparkles.push({ x: o.x - 3, y: o.y - 4, age: 0, life: SPARKLE_LIFE + 0.2, kind: 'content-fav' });
+    spawnHearts(state, o.x, o.y - 3, 2);
+    spawnGoldBubbles(state, o.x, o.y, 2);
+  }
+}
+
+/**
+ * 記錄一口飼料。短時間內連吃 FULL_MEALS 口就進入暫時吃飽狀態，回傳是否剛吃飽。
+ * 已經吃飽的生物不會再累計，也不會延長飽腹。
+ */
+export function noteMeal(state, creature, food) {
+  if (!state || !creature || isFull(creature)) return false;
+  const t = state.t || 0;
+  const meals = Array.isArray(creature.meals) ? creature.meals.slice() : [];
+  meals.push(t);
+  creature.meals = meals.filter((ts) => t - ts <= FULL_WINDOW);
+  if (creature.meals.length < FULL_MEALS) return false;
+  const r = state.rng ? state.rng() : 0.5;
+  creature.full = FULL_TIME_MIN + r * (FULL_TIME_MAX - FULL_TIME_MIN);
+  creature.fullBubble = 1.1 + r * 1.4;
+  creature.meals = [];
+  spawnContentBurst(state, creature, food);
+  return true;
+}
+
+function stepFullness(state, creature, dt) {
+  if (!creature) return;
+  if (!isFull(creature)) {
+    creature.full = 0;
+    return;
+  }
+  creature.full = Math.max(0, creature.full - dt);
+  if (creature.full <= 0) {
+    creature.full = 0;
+    creature.fullBubble = 0;
+    return;
+  }
+  creature.fullBubble = (creature.fullBubble || 0) - dt;
+  if (creature.fullBubble <= 0) {
+    const o = contentOrigin(state, creature);
+    spawnBubble(state, o.x, o.y, 0);
+    const r = state.rng ? state.rng() : 0.5;
+    creature.fullBubble = FULL_BUBBLE_MIN + r * FULL_BUBBLE_SPAN;
+  }
+}
+
+/** 測試與除錯用：讓指定生物立刻吃下一口（不經過游近）。已吃飽則不吃。 */
+export function feedCreature(state, creature, foodType) {
+  if (!state || !creature) return null;
+  const o = contentOrigin(state, creature);
+  const p = {
+    x: o.x, y: o.y + 4, food: normalizeFoodType(foodType),
+    landed: true, landedFor: 0, age: 0, baseX: o.x, vy: 0, floor: o.y + 4, phase: 0
+  };
+  eatPellet(state, p, creature);
+  return creature;
+}
+
 function eatPellet(state, p, fish) {
+  if (fish && isFull(fish)) return;
   removePellet(state, p);
   state.eaten += 1;
   state.sparkles.push({ x: p.x, y: p.y, age: 0, life: SPARKLE_LIFE });
@@ -398,6 +497,7 @@ function eatPellet(state, p, fish) {
     spawnHearts(state, p.x, p.y - 2, 3);
     spawnBubble(state, p.x + 1, p.y - 4, 1);
   }
+  noteMeal(state, fish, p.food);
 }
 
 function stepPellets(state, dt) {
@@ -446,7 +546,9 @@ function stepFish(state, f, dt) {
   f.puff = Math.max(0, (f.puff || 0) - dt);
   f.boost = Math.max(0, (f.boost || 0) - dt);
   f.curious = Math.max(0, (f.curious || 0) - dt);
-  let target = f.cooldown <= 0 ? nearestPellet(state, mouthX(f), f.cy, spec.detect, f) : null;
+  stepFullness(state, f, dt);
+  const full = isFull(f);
+  let target = !full && f.cooldown <= 0 ? nearestPellet(state, mouthX(f), f.cy, spec.detect, f) : null;
   let tx;
   let ty;
   let speed;
@@ -483,9 +585,13 @@ function stepFish(state, f, dt) {
       }
     }
   }
-  if (f.happy > 0) {
-    f.happy = Math.max(0, f.happy - dt);
-    if (!chasingFood) speed *= 1.35;
+  if (f.happy > 0) f.happy = Math.max(0, f.happy - dt);
+  if (full) {
+    // 吃飽後改為悠哉慢游，並微微上下搖擺；先前「開心加速」先讓路。
+    speed = spec.cruise * FULL_SPEED_MUL;
+    ty += Math.sin(state.t * 1.4 + (f.anim || 0)) * FULL_BOB;
+  } else if (f.happy > 0 && !chasingFood) {
+    speed *= 1.35;
   }
   if (f.boost > 0) speed *= 1.85;
   const dx = tx - f.cx;
@@ -521,10 +627,13 @@ function stepFish(state, f, dt) {
 
 function stepShrimp(state, s, dt) {
   const L = state.layout;
-  s.anim += dt * (s.mode === 'walk' ? 6 : 1);
+  stepFullness(state, s, dt);
+  const full = isFull(s);
+  const pace = full ? s.speed * FULL_SPEED_MUL : s.speed;
+  s.anim += dt * (s.mode === 'walk' ? (full ? 3.6 : 6) : 1);
   s.timer -= dt;
   if (s.mode === 'walk') {
-    s.x += s.dir * s.speed * dt;
+    s.x += s.dir * pace * dt;
     if (s.timer <= 0) {
       const r = state.rng();
       if (r < 0.25) {
@@ -543,7 +652,7 @@ function stepShrimp(state, s, dt) {
       s.timer = 1.5 + state.rng() * 3.5;
     }
   } else {
-    s.x += s.dir * s.speed * 1.6 * dt;
+    s.x += s.dir * pace * 1.6 * dt;
     s.hopVy += 40 * dt;
     s.hop += s.hopVy * dt;
     if (s.hop >= 0) {
@@ -560,12 +669,14 @@ function stepShrimp(state, s, dt) {
   if (s.x > maxX) { s.x = maxX; s.dir = -1; }
   const ground = shrimpGround(state, s);
   const mx = s.dir > 0 ? s.x + size.w - 1 : s.x;
-  for (const p of state.pellets) {
-    if (p.landed && Math.abs(p.x - mx) <= 3 && Math.abs(p.y - (ground - 2)) <= 4 && s.hop === 0) {
-      eatPellet(state, p);
-      s.mode = 'pause';
-      s.timer = 0.6;
-      break;
+  if (!full) {
+    for (const p of state.pellets) {
+      if (p.landed && Math.abs(p.x - mx) <= 3 && Math.abs(p.y - (ground - 2)) <= 4 && s.hop === 0) {
+        eatPellet(state, p, s);
+        s.mode = 'pause';
+        s.timer = 0.6;
+        break;
+      }
     }
   }
 }

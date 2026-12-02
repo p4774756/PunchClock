@@ -9,7 +9,7 @@
 
 import {
   FISH_SPECS, FOOD_TYPES, JELLY_SIZE, MAX_JELLIES, createCritter, createFish, createJelly, critterSize,
-  hitFish, normalizeFoodType, shrimpGround, spawnBubble, spawnGoldBubbles, spawnHearts
+  hitFish, isFull, normalizeFoodType, shrimpGround, spawnBubble, spawnGoldBubbles, spawnHearts
 } from './pixel-aquarium-sim.js';
 
 export const STATE_PATH = '/api/aquarium/state';
@@ -68,13 +68,15 @@ export function stageLabel(stage, speciesId, shiny) {
   return fishLike ? '成魚' : '成體';
 }
 
-/** 滑鼠移過／輕點魚時浮現的一行字，例如「第 3 代小丑魚・成魚」。 */
+/** 滑鼠移過／輕點魚時浮現的一行字，例如「第 3 代小丑魚・成魚」；吃飽時自然接上「・吃飽了」。 */
 export function creatureCaption(c) {
   if (!c) return '';
-  const label = speciesLabel(c.species);
-  if (c.visitor) return '稀客' + label + '・來串門子';
+  const species = c.species || c.kind;
+  const label = speciesLabel(species);
+  const suffix = isFull(c) ? '・吃飽了' : '';
+  if (c.visitor) return '稀客' + label + '・來串門子' + suffix;
   const gen = Math.max(1, Math.floor(Number(c.generation) || 1));
-  return '第 ' + gen + ' 代' + label + '・' + stageLabel(c.stage, c.species, c.shiny);
+  return '第 ' + gen + ' 代' + label + '・' + stageLabel(c.stage, species, c.shiny) + suffix;
 }
 
 function finiteOr(v, d) {
@@ -373,9 +375,15 @@ export function applyTankToAquarium(state, tank) {
   return result;
 }
 
-/** 長老閃亮魚偶爾冒一點小星光（純視覺，不影響模擬決定性以外的東西）。 */
+/** 長老閃亮魚偶爾冒一點小星光（純視覺，不影響模擬決定性以外的東西）。順便刷新吃飽標籤。 */
 export function stepRaisingFx(state, dt) {
   if (!state || !state.tankApplied) return;
+  for (const list of [state.fish, state.shrimp, state.jellies]) {
+    if (!list) continue;
+    for (const o of list) {
+      if (o && (o.uid || o.species)) o.caption = creatureCaption(o);
+    }
+  }
   state.shinyTimer = (state.shinyTimer || 0) + dt;
   if (state.shinyTimer < 0.7) return;
   state.shinyTimer = 0;

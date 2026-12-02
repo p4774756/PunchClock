@@ -115,6 +115,10 @@ test('世代提示：第 N 代＋階段，閃亮長老與稀客另有說法', ()
   assert.equal(tank.creatureCaption(creature('c5', 'shrimp', { stage: 'fry' })), '第 1 代小蝦・幼體');
   assert.equal(tank.creatureCaption(creature('c6', 'seahorse', { visitor: true })), '稀客海馬・來串門子');
   assert.equal(tank.creatureCaption(null), '');
+  assert.equal(tank.creatureCaption(creature('c7', 'clown', { stage: 'fry', full: 30 })), '第 1 代小丑魚・幼魚・吃飽了');
+  assert.equal(tank.creatureCaption(creature('c8', 'turtle', { stage: 'adult', generation: 3, full: 12 })), '第 3 代海龜・成體・吃飽了');
+  assert.equal(tank.creatureCaption(creature('c9', 'seahorse', { visitor: true, full: 8 })), '稀客海馬・來串門子・吃飽了');
+  assert.equal(tank.creatureCaption(creature('c7b', 'clown', { stage: 'fry', full: 0 })), '第 1 代小丑魚・幼魚');
 });
 
 test('parseTankState：丟掉未知物種、重複與壞 id；閃亮只給長老；空包回 null', () => {
@@ -554,4 +558,27 @@ test('整合：整頁掛載會讀共養狀態、SSE tank 更新魚群、notice �
   assert.equal(tip.hidden, false, '輕點後說明不會一閃即逝');
   assert.equal(tip.textContent, '第 3 代神仙魚・成魚');
   mounted.destroy();
+});
+
+
+test('吃飽了標籤會隨狀態刷新：hover 文案跟著 fullness 增減，沒有數值條', () => {
+  const s = sim.createAquarium({ width: 256, height: 160, seed: 33 });
+  const parsed = tank.parseTankState(tankJson([
+    creature('c1', 'clown', { stage: 'fry', generation: 1 })
+  ]));
+  tank.applyTankToAquarium(s, parsed);
+  const fish = s.fish.find((f) => f.uid === 'c1') || s.fish.find((f) => f.kind === 'clown');
+  assert.ok(fish);
+  assert.equal(tank.creatureCaption(fish), '第 1 代小丑魚・幼魚');
+  sim.feedCreature(s, fish, 'flake');
+  sim.feedCreature(s, fish, 'flake');
+  sim.feedCreature(s, fish, 'flake');
+  assert.equal(sim.isFull(fish), true);
+  assert.equal(tank.creatureCaption(fish), '第 1 代小丑魚・幼魚・吃飽了');
+  tank.stepRaisingFx(s, 0);
+  assert.equal(fish.caption, '第 1 代小丑魚・幼魚・吃飽了');
+  fish.full = 0;
+  tank.stepRaisingFx(s, 0);
+  assert.equal(tank.creatureCaption(fish), '第 1 代小丑魚・幼魚');
+  assert.equal(fish.caption, '第 1 代小丑魚・幼魚');
 });

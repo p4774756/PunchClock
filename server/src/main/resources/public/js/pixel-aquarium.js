@@ -1,6 +1,7 @@
 /**
  * 首頁：滿版復古像素風水族箱（#1202／#1221）。掛網看魚，點水面灑飼料、長按吐泡泡、點魚逗牠。
  * #1235：全站共養（同一缸魚、自然壽命世代交替、3 種飼料、放想放的魚）。
+ * #1238：吃飽的魚會暫時悠哉慢游，標籤自然接上「・吃飽了」。
  */
 
 import {
@@ -9,8 +10,9 @@ import {
   resizeAquarium, shrimpGround, stepAquarium
 } from './pixel-aquarium-sim.js';
 import {
-  REFRESH_MS, applyTankToAquarium, fetchTankState, hitCreature, loadFoodPreference, mountRaisingPanel,
-  mountToast, parseTankState, releaseFish, saveFoodPreference, stepRaisingFx, tintPixels, variantOf
+  REFRESH_MS, applyTankToAquarium, creatureCaption, fetchTankState, hitCreature, loadFoodPreference,
+  mountRaisingPanel, mountToast, parseTankState, releaseFish, saveFoodPreference, stepRaisingFx,
+  tintPixels, variantOf
 } from './pixel-aquarium-tank.js';
 import {
   PALETTE, buildBackgroundPixels, buildSceneryPixels, gridToPixels, jellyBellRows, spriteGrid
@@ -769,7 +771,8 @@ export function mountPixelAquarium(opts) {
     if (!ev || ev.pointerType === 'touch') return;
     const pos = canvasXY(ev);
     const c = pos ? hitCreature(state, pos.x, pos.y) : null;
-    if (c && c.caption) showTip(c.caption, ev.clientX, ev.clientY);
+    const tip = c ? creatureCaption(c) : '';
+    if (tip) showTip(tip, ev.clientX, ev.clientY);
     else if (!tipTimer) hideTip();
   }
 
@@ -801,8 +804,10 @@ export function mountPixelAquarium(opts) {
     }
     if (result && (result.action === 'poke' || result.action === 'feed')) {
       // 輕點魚（或蝦蟹、水母）時低調浮現一行「第 N 代○○・成魚」
-      const who = result.target && result.target.caption ? result.target : hitCreature(state, result.x, result.y);
-      if (who && who.caption) showTip(who.caption, ev.clientX, ev.clientY, 2200);
+      const who = result.target && (result.target.uid || result.target.species || result.target.caption)
+        ? result.target : hitCreature(state, result.x, result.y);
+      const tip = who ? creatureCaption(who) : '';
+      if (tip) showTip(tip, ev.clientX, ev.clientY, 2200);
     }
     if (audio && result && result.action === 'feed' && typeof audio.playFeed === 'function') audio.playFeed();
     else if (audio && result && result.action === 'poke' && typeof audio.playPoke === 'function') audio.playPoke();
