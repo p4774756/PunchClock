@@ -648,17 +648,20 @@ public class PanelFactory {
     public static final String PEER_FAVORITE_OFF = "☆";
     private static final Color PEER_FAVORITE_GOLD = new Color(255, 208, 96);
 
+    /** 好友列表同步方式說明（狀態列與旁邊的「?」共用 hover）。 */
+    public static final String PEER_LIST_SYNC_HINT =
+            "只顯示同一伺服器上的好友（不含本機，即時推送並隨心跳同步）";
+    /** 開啟聊天與排序說明（按鈕與旁邊的「?」共用 hover）。 */
+    public static final String PEER_CHAT_OPEN_HINT =
+            "雙擊好友，或選取後按「開啟聊天」；離線排下面，☆ 在同一組排最上面";
+    /** 雲端未啟用時，狀態列與旁邊的「?」改顯示這段說明。 */
+    public static final String PEER_CLOUD_DISABLED_HINT =
+            "雲端未啟用；至「設定」勾選「啟用雲端單向狀態回報」後，可查看好友並互動";
+
     public static JPanel createPeerInteractionPanel(PeerInteractionRefs refs, Font mainFont, Font boldFont) {
         JPanel panel = new JPanel(new BorderLayout(8, 8));
         panel.setOpaque(false);
         panel.setBorder(new EmptyBorder(4, 0, 0, 0));
-
-        JLabel hint = new CompactShellPanels.WrappingLabel(
-                "只顯示同一伺服器上的好友（不含本機，每 30 秒隨心跳更新）");
-        hint.setFont(mainFont);
-        hint.setForeground(NightTheme.MUTED);
-        hint.setAlignmentX(Component.LEFT_ALIGNMENT);
-        refs.peerHintLabel = hint;
 
         refs.peerTableModel = new javax.swing.table.DefaultTableModel(
                 new Object[]{"好友", "最愛 ★"}, 0) {
@@ -733,6 +736,15 @@ public class PanelFactory {
         refs.peerStatusLabel.setFont(mainFont);
         refs.peerStatusLabel.setForeground(NightTheme.MUTED);
         refs.peerStatusLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        if (refs.peerStatusLabel instanceof CompactShellPanels.WrappingLabel) {
+            ((CompactShellPanels.WrappingLabel) refs.peerStatusLabel).setWrapWidth(280);
+        }
+        refs.peerHintLabel = infoHint(PEER_LIST_SYNC_HINT, boldFont);
+        refs.peerHintLabel.setName("peerListHint");
+        applyPeerListHintTooltip(refs, true);
+        JPanel statusCountRow = wrapFlowRow(4, 0, refs.peerStatusLabel, refs.peerHintLabel);
+        statusCountRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        pinRow(statusCountRow);
 
         refs.openCloudSettingsButton = candyButton(
                 "前往設定", CandyButton.Variant.PRIMARY, boldFont, "切換至「設定」的「連線」子分頁以啟用連線");
@@ -824,38 +836,27 @@ public class PanelFactory {
 
         refs.openChatButton = candyButton(
                 "開啟聊天", CandyButton.Variant.PRIMARY, boldFont,
-                "和選取的好友開一個小聊天視窗，可傳訊息、圖片、檔案（雙擊好友也可以）");
+                PEER_CHAT_OPEN_HINT);
         refs.openChatButton.setEnabled(false);
-        JLabel chatHint = new CompactShellPanels.WrappingLabel(
-                "雙擊好友，或選取後按「開啟聊天」；離線排下面，☆ 在同一組排最上面");
-        chatHint.setFont(mainFont);
-        chatHint.setForeground(NightTheme.MUTED);
+        refs.openChatHintLabel = infoHint(PEER_CHAT_OPEN_HINT, boldFont);
+        refs.openChatHintLabel.setName("openChatHint");
         JPanel chatButtonRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         chatButtonRow.setOpaque(false);
         chatButtonRow.add(refs.openChatButton);
+        chatButtonRow.add(refs.openChatHintLabel);
         pinRow(chatButtonRow);
-        JPanel chatRow = new JPanel();
-        chatRow.setOpaque(false);
-        chatRow.setLayout(new BoxLayout(chatRow, BoxLayout.Y_AXIS));
-        chatRow.add(chatButtonRow);
-        chatHint.setAlignmentX(Component.LEFT_ALIGNMENT);
-        chatRow.add(chatHint);
 
         JPanel south = new JPanel(new BorderLayout(0, 8));
         south.setOpaque(false);
-        south.add(chatRow, BorderLayout.NORTH);
+        south.add(chatButtonRow, BorderLayout.NORTH);
 
         JPanel north = new JPanel();
         north.setLayout(new BoxLayout(north, BoxLayout.Y_AXIS));
         north.setOpaque(false);
         north.add(idRow);
         north.add(Box.createVerticalStrut(8));
-        hint.setAlignmentX(Component.LEFT_ALIGNMENT);
-        refs.peerStatusLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
         refs.openCloudSettingsButton.setAlignmentX(Component.LEFT_ALIGNMENT);
-        north.add(hint);
-        north.add(Box.createVerticalStrut(2));
-        north.add(refs.peerStatusLabel);
+        north.add(statusCountRow);
         north.add(refs.openCloudSettingsButton);
         north.add(Box.createVerticalStrut(8));
         north.add(avatarRow);
@@ -1233,6 +1234,7 @@ public class PanelFactory {
         public javax.swing.table.DefaultTableModel peerTableModel;
         public JScrollPane peerTableScroll;
         public JButton openChatButton;
+        public JLabel openChatHintLabel;
         public JButton openCloudSettingsButton;
         public JLabel peerHintLabel;
         public JLabel peerStatusLabel;
@@ -1727,6 +1729,55 @@ public class PanelFactory {
         button.setFont(font);
         button.setToolTipText(tip);
         return button;
+    }
+
+    /**
+     * 把好友列表同步說明放到狀態列與旁邊的「?」，雲端關閉時改成未啟用提示。
+     */
+    public static void applyPeerListHintTooltip(PeerInteractionRefs refs, boolean cloudEnabled) {
+        if (refs == null) {
+            return;
+        }
+        String tip = cloudEnabled ? PEER_LIST_SYNC_HINT : PEER_CLOUD_DISABLED_HINT;
+        if (refs.peerStatusLabel != null) {
+            refs.peerStatusLabel.setToolTipText(tip);
+        }
+        if (refs.peerHintLabel != null) {
+            refs.peerHintLabel.setToolTipText(tip);
+        }
+    }
+
+    /** 緊湊的 Win95 凸起「?」，滑鼠移上去才顯示說明，不佔垂直空間。 */
+    static JLabel infoHint(String tooltip, Font font) {
+        JLabel hint = new JLabel("?") {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                try {
+                    ClassicBevel.fillRaised(g2, 0, 0,
+                            Math.max(1, getWidth() - 1), Math.max(1, getHeight() - 1), ClassicBevel.FACE);
+                } finally {
+                    g2.dispose();
+                }
+                super.paintComponent(g);
+            }
+        };
+        hint.setHorizontalAlignment(SwingConstants.CENTER);
+        hint.setVerticalAlignment(SwingConstants.CENTER);
+        float size = font != null ? Math.max(10f, font.getSize2D() - 2f) : 11f;
+        hint.setFont((font != null ? font : UiFonts.chineseBold(11)).deriveFont(Font.BOLD, size));
+        hint.setForeground(Color.BLACK);
+        hint.setOpaque(false);
+        hint.setToolTipText(tooltip);
+        hint.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        hint.setFocusable(false);
+        hint.setBorder(new EmptyBorder(0, 1, 1, 1));
+        Dimension box = new Dimension(18, 18);
+        hint.setPreferredSize(box);
+        hint.setMinimumSize(box);
+        hint.setMaximumSize(box);
+        hint.setAlignmentY(Component.CENTER_ALIGNMENT);
+        return hint;
     }
 
     private static void markCandyScroll(JScrollPane scroll) {

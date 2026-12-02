@@ -88,6 +88,8 @@ public class NarrowShellLayoutTest {
             PanelFactory.PeerInteractionRefs refs = new PanelFactory.PeerInteractionRefs();
             JScrollPane scroll = layout(PanelFactory.createPeerInteractionPanel(refs, fonts.main, fonts.bold));
             assertFits(scroll, refs.openChatButton);
+            assertFits(scroll, refs.openChatHintLabel);
+            assertFits(scroll, refs.peerHintLabel);
             assertFits(scroll, refs.clientIdCombo);
             assertFits(scroll, refs.clientIdApplyButton);
             assertFits(scroll, refs.clientIdCancelButton);
@@ -107,8 +109,10 @@ public class NarrowShellLayoutTest {
                 }
             }
             assertTrue(covered <= refs.peerTable.getWidth() + 2);
-            assertTrue(refs.peerHintLabel.getWidth() <= VIEW_W);
-            assertTrue(refs.peerHintLabel.getWidth() > 40);
+            assertEquals("?", refs.peerHintLabel.getText());
+            assertEquals("?", refs.openChatHintLabel.getText());
+            assertTrue(refs.peerHintLabel.getWidth() <= 22);
+            assertTrue(refs.openChatHintLabel.getWidth() <= 22);
             Map<String, Boolean> online = new LinkedHashMap<>();
             online.put("company-worker2", true);
             online.put("company-worker3", false);
