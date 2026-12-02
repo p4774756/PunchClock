@@ -41,20 +41,16 @@ public class AppUpdateProgressReview {
         SwingUtilities.invokeAndWait(() -> {
             try {
                 write(out, "01-preparing-indeterminate", preparing());
-                write(out, "02-unknown-length-2mb", unknownLength(2_000_000L, 8));
+                write(out, "02-unknown-length-2mb", unknownLength());
                 write(out, "03-synced-0", synced(0, 10_000_000L));
                 write(out, "04-synced-10", synced(10, 10_000_000L));
                 write(out, "05-synced-50", synced(50, 10_000_000L));
                 write(out, "06-synced-99", synced(99, 10_000_000L));
                 write(out, "07-synced-100", synced(100, 10_000_000L));
-                write(out, "08-lag-target100-display10", lag(100, 10, 10_000_000L));
-                write(out, "09-lag-target100-display0", lag(100, 0, 10_000_000L));
-                write(out, "10-lag-target87-display15", lag(87, 15, 10_000_000L));
-                write(out, "11-chase-after-jump-tick3", chaseAfterJump(3));
-                write(out, "12-chase-after-jump-tick8", chaseAfterJump(8));
-                write(out, "13-indet-tick0", indeterminate(0));
-                write(out, "14-indet-tick6", indeterminate(6));
-                write(out, "15-finished-snapped", finished());
+                write(out, "08-indet-left", indeterminate(0));
+                write(out, "09-indet-mid", indeterminate(CandyProgressBarUI.INDET_HALF_CYCLE_FOR_TEST / 2));
+                write(out, "10-indet-right", indeterminate(CandyProgressBarUI.INDET_HALF_CYCLE_FOR_TEST));
+                write(out, "11-finished-snapped", finished());
             } catch (Exception ex) {
                 throw new RuntimeException(ex);
             }
@@ -80,92 +76,37 @@ public class AppUpdateProgressReview {
         shot.bar.setIndeterminate(true);
         shot.bar.setStringPainted(false);
         shot.bar.setValue(0);
-        PetWalkerProgressBarUI ui = ui(shot.bar);
-        for (int i = 0; i < 5; i++) {
-            ui.advanceAnimationTickForTest();
-        }
+        ((CandyProgressBarUI) shot.bar.getUI()).freezeIndeterminateFrame(8);
         return paint(shot.panel);
     }
 
-    private static BufferedImage unknownLength(long done, int ticks) {
-        DialogShot shot = newDialog("正在下載桌面端 v4.1.0…", PeerFileRules.formatSize(done));
+    private static BufferedImage unknownLength() {
+        DialogShot shot = newDialog("正在下載桌面端 v4.1.0…", PeerFileRules.formatSize(2_000_000L));
         shot.bar.setIndeterminate(true);
         shot.bar.setStringPainted(false);
-        PetWalkerProgressBarUI ui = ui(shot.bar);
-        for (int i = 0; i < ticks; i++) {
-            ui.advanceAnimationTickForTest();
-        }
+        ((CandyProgressBarUI) shot.bar.getUI()).freezeIndeterminateFrame(8);
         return paint(shot.panel);
     }
 
-    private static BufferedImage indeterminate(int ticks) {
+    private static BufferedImage indeterminate(int frame) {
         DialogShot shot = newDialog("正在下載桌面端 v4.1.0…", "準備中…");
         shot.bar.setIndeterminate(true);
         shot.bar.setStringPainted(false);
-        PetWalkerProgressBarUI ui = ui(shot.bar);
-        for (int i = 0; i < ticks; i++) {
-            ui.advanceAnimationTickForTest();
-        }
+        ((CandyProgressBarUI) shot.bar.getUI()).freezeIndeterminateFrame(frame);
         return paint(shot.panel);
     }
 
     private static BufferedImage synced(int percent, long total) {
         long done = Math.round(total * (percent / 100.0));
-        DialogShot shot = newDialog("正在下載桌面端 v4.1.0…", detail(done, total, percent));
+        DialogShot shot = newDialog("正在下載桌面端 v4.1.0…", detail(done, total));
         applyDeterminate(shot.bar, percent);
-        ui(shot.bar).freezeAtValue(percent * 10);
-        return paint(shot.panel);
-    }
-
-    private static BufferedImage lag(int targetPercent, int displayPercent, long total) {
-        long done = Math.round(total * (targetPercent / 100.0));
-        DialogShot shot = newDialog("正在下載桌面端 v4.1.0…", detail(done, total, targetPercent));
-        applyDeterminate(shot.bar, targetPercent);
-        PetWalkerProgressBarUI ui = ui(shot.bar);
-        ui.freezeAtValue(displayPercent * 10);
-        // Re-apply the real (ahead) target after freeze, without chasing.
-        shot.bar.setValue(targetPercent * 10);
-        try {
-            var field = PetWalkerProgressBarUI.class.getDeclaredField("displayValue");
-            field.setAccessible(true);
-            field.setDouble(ui, displayPercent * 10);
-            var motion = PetWalkerProgressBarUI.class.getDeclaredField("motion");
-            motion.setAccessible(true);
-            Object run = null;
-            for (Object constant : motion.getType().getEnumConstants()) {
-                if (String.valueOf(constant).equals("RUN")) {
-                    run = constant;
-                }
-            }
-            if (run != null) {
-                motion.set(ui, run);
-            }
-        } catch (ReflectiveOperationException ex) {
-            throw new RuntimeException(ex);
-        }
-        ui.advanceAnimationTickForTest();
-        return paint(shot.panel);
-    }
-
-    private static BufferedImage chaseAfterJump(int ticks) {
-        long total = 10_000_000L;
-        DialogShot shot = newDialog("正在下載桌面端 v4.1.0…", detail(total, total, 100));
-        applyDeterminate(shot.bar, 100);
-        PetWalkerProgressBarUI ui = ui(shot.bar);
-        ui.freezeAtValue(0);
-        ui.setTargetValueForTest(1000);
-        for (int i = 0; i < ticks; i++) {
-            ui.advanceAnimationTickForTest();
-        }
         return paint(shot.panel);
     }
 
     private static BufferedImage finished() {
         long total = 10_000_000L;
-        DialogShot shot = newDialog("正在下載桌面端 v4.1.0…", detail(total, total, 100));
-        applyDeterminate(shot.bar, 10);
-        ui(shot.bar).freezeAtValue(100);
-        ui(shot.bar).completeNow();
+        DialogShot shot = newDialog("正在下載桌面端 v4.1.0…", detail(total, total));
+        applyDeterminate(shot.bar, 100);
         return paint(shot.panel);
     }
 
@@ -176,13 +117,8 @@ public class AppUpdateProgressReview {
         bar.setStringPainted(true);
     }
 
-    private static String detail(long done, long total, int percent) {
-        // 百分比只畫在條上，避免與填色不同步時兩個數字打架。
+    private static String detail(long done, long total) {
         return PeerFileRules.formatSize(done) + " / " + PeerFileRules.formatSize(total);
-    }
-
-    private static PetWalkerProgressBarUI ui(JProgressBar bar) {
-        return (PetWalkerProgressBarUI) bar.getUI();
     }
 
     private static DialogShot newDialog(String status, String detail) {
