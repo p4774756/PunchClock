@@ -12,6 +12,7 @@ import java.awt.Component;
 import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,74 +21,156 @@ import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * 好友表「好友」欄只顯示頭像圓圈，全名與狀態改到 tooltip（#1252）。
+ * 好友表「好友」欄恢復名稱＋狀態同一行；過長狀態以省略號裁切，
+ * 頭貼與狀態區的 tooltip 分開（裝置 ID／完整狀態）。
  */
 public class Issue858PeerStatusMarqueeTest {
 
-    private static final int COL_W = 130;
-    private static final Color STATUS_MUTED = new Color(0x64, 0x64, 0x64);
+    private static final int COL_W = 180;
+    private static final Color STATUS_MUTED = PeerFriendNameCell.STATUS_MUTED;
+    private static final Color STATUS_HIGH = PeerFriendNameCell.STATUS_HIGH;
 
     @Test
     public void noStatusSingleRowHeight() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            PeerTableFixture fx = build("AA123", "", COL_W);
+            PeerTableFixture fx = build(new RowSpec("AA123", "", true), COL_W);
             assertEquals(30, fx.table.getRowHeight());
-            assertFalse(fx.nameCell.needsStatusMarquee());
-            BufferedImage shot = paintNameCell(fx);
+            assertFalse(fx.nameCell(0).needsStatusMarquee());
+            assertEquals("AA123", fx.nameCell(0).displayId());
+            assertEquals("", fx.nameCell(0).statusText());
+            BufferedImage shot = paintNameCell(fx, 0, false);
             maybeWrite(shot, "no-status");
-            PeerTableFixture withStatus = build("BB456", "忙碌", COL_W);
+            assertTrue("name should be painted next to the avatar", paintsColorBeyondBadge(shot, Color.BLACK, 80));
+            PeerTableFixture withStatus = build(new RowSpec("BB456", "忙碌", true), COL_W);
             assertEquals(fx.table.getRowHeight(), withStatus.table.getRowHeight());
         });
     }
 
     @Test
-    public void nameAndStatusLiveInTooltipNotCell() throws Exception {
+    public void shortStatusVisibleOnUnselectedAndSelectedRows() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            PeerTableFixture fx = build("yes123", "開會中", COL_W);
-            assertFalse(fx.nameCell.needsStatusMarquee());
-            assertEquals("yes123 · 開會中", fx.nameCell.getToolTipText());
-            assertTrue(fx.nameCell.avatarIcon() != null);
-            BufferedImage shot = paintNameCell(fx);
-            maybeWrite(shot, "icon-only");
-            assertFalse("cell should not paint the peer name", paintsDarkTextBeyondBadge(shot));
+            PeerTableFixture fx = build(new RowSpec("小貓", "弱掃處理中", true), COL_W);
+            assertEquals("弱掃處理中", fx.nameCell(0).statusText());
+            assertEquals("弱掃處理中", fx.nameCell(0).visibleStatusText());
+            assertFalse(fx.nameCell(0).needsStatusMarquee());
+
+            BufferedImage unselected = paintNameCell(fx, 0, false);
+            maybeWrite(unselected, "short-status-unselected");
+            assertTrue("unselected name should be dark", paintsColorBeyondBadge(unselected, Color.BLACK, 80));
+            assertTrue("unselected status should be muted gray", paintsColorBeyondBadge(unselected, STATUS_MUTED, 56));
+
+            fx.table.setRowSelectionInterval(0, 0);
+            BufferedImage selected = paintNameCell(fx, 0, true);
+            maybeWrite(selected, "short-status-selected");
+            assertTrue("selected name should be white on navy", paintsColorBeyondBadge(selected, Color.WHITE, 80));
+            assertTrue("selected status should be light gray", paintsColorBeyondBadge(selected, STATUS_HIGH, 56));
         });
     }
 
     @Test
-    public void longStatusStaysInTooltipAndDoesNotMarquee() throws Exception {
+    public void longStatusIsEllipsizedInCell() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            String status = "一二三四五六七八九十长长长长长长";
-            PeerTableFixture fx = build("yes123Mac", status, COL_W);
-            assertFalse(fx.nameCell.needsStatusMarquee());
+            String status = "一二三四五六七八九十長長長長長長";
+            PeerTableFixture fx = build(new RowSpec("yes123Mac", status, true), 130);
+            PeerFriendNameCell cell = fx.nameCell(0);
+            String visible = cell.visibleStatusText();
+            assertEquals(status, cell.statusText());
+            assertNotEquals(status, visible);
+            assertTrue(visible.endsWith("…"));
             assertEquals(30, fx.table.getRowHeight());
-            assertEquals("yes123Mac · " + status, fx.nameCell.getToolTipText());
-            assertTrue(fx.nameCell.avatarIcon() != null);
-            BufferedImage shot = paintNameCell(fx);
-            maybeWrite(shot, "long-status-tooltip");
-            assertFalse(paintsDarkTextBeyondBadge(shot));
+            assertFalse(cell.needsStatusMarquee());
+
+            BufferedImage shot = paintNameCell(fx, 0, false);
+            maybeWrite(shot, "long-status-ellipsis");
+            assertTrue("name stays visible", paintsColorBeyondBadge(shot, Color.BLACK, 80));
+            assertTrue("truncated status still uses muted color", paintsColorBeyondBadge(shot, STATUS_MUTED, 56));
         });
     }
 
     @Test
-    public void timerStopsWhenNothingOverflows() throws Exception {
+    public void splitTooltipsOnAvatarAndStatus() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            PeerTableFixture fx = build("AA123", "OK", 280);
+            String status = "弱掃處理中";
+            PeerTableFixture fx = build(new RowSpec("小貓", status, true), COL_W);
+            PeerFriendNameCell cell = fx.nameCell(0);
+            int midY = fx.table.getRowHeight() / 2;
+            Rectangle rect = fx.table.getCellRect(0, 0, false);
+
+            String avatarTip = fx.table.getToolTipText(mouse(fx.table, rect.x + 6, rect.y + midY));
+            assertEquals("小貓", avatarTip);
+            assertFalse(avatarTip.contains(status));
+            assertFalse(avatarTip.contains("·"));
+
+            int statusX = rect.x + cell.statusStartX() + 2;
+            String statusTip = fx.table.getToolTipText(mouse(fx.table, statusX, rect.y + midY));
+            assertEquals(status, statusTip);
+            assertFalse(statusTip.contains("小貓"));
+
+            assertEquals("小貓", cell.tooltipForX(2));
+            assertEquals(status, cell.tooltipForX(cell.statusStartX() + 1));
+            assertNull(cell.tooltipForX((cell.avatarEndX() + cell.statusStartX()) / 2));
+        });
+    }
+
+    @Test
+    public void longStatusTooltipShowsFullTextOverStatusArea() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            String status = "一二三四五六七八九十長長長長長長";
+            PeerTableFixture fx = build(new RowSpec("yes123Mac", status, true), 130);
+            PeerFriendNameCell cell = fx.nameCell(0);
+            Rectangle rect = fx.table.getCellRect(0, 0, false);
+            int midY = fx.table.getRowHeight() / 2;
+
+            assertEquals("yes123Mac", fx.table.getToolTipText(mouse(fx.table, rect.x + 6, rect.y + midY)));
+            assertEquals(status, fx.table.getToolTipText(
+                    mouse(fx.table, rect.x + cell.statusStartX() + 2, rect.y + midY)));
+            assertTrue(cell.visibleStatusText().endsWith("…"));
+        });
+    }
+
+    @Test
+    public void timerStaysStoppedWhenStatusOverflows() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            String status = "一二三四五六七八九十長長長長長長";
+            PeerTableFixture fx = build(new RowSpec("yes123Mac", status, true), 130);
             PeerStatusMarquee.sync(fx.table);
             assertFalse(PeerStatusMarquee.timerRunning(fx.table));
+            assertFalse(fx.nameCell(0).needsStatusMarquee());
         });
     }
 
-    private static PeerTableFixture refreshCell(PeerTableFixture fx) {
-        Component cell = fx.table.prepareRenderer(fx.table.getCellRenderer(0, 0), 0, 0);
-        assertTrue(cell instanceof PeerFriendNameCell);
-        fx.nameCell = (PeerFriendNameCell) cell;
-        return fx;
+    @Test
+    public void writeAcceptanceScreenshot() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            PeerTableFixture fx = build(
+                    COL_W,
+                    new RowSpec("小貓", "弱掃處理中", true),
+                    new RowSpec("yes123Mac", "一二三四五六七八九十長長長長長長", true),
+                    new RowSpec("AA123", "", false));
+            fx.table.setRowSelectionInterval(0, 0);
+            BufferedImage shot = paintTable(fx, 300);
+            maybeWrite(shot, "friend-table-300");
+            assertNotNull(shot);
+            assertEquals(300, shot.getWidth());
+            assertTrue(paintsColor(shot, CandyTheme.ROW_SELECT, 8));
+        });
     }
 
-    private static PeerTableFixture build(String peerId, String status, int colW) {
+    private static MouseEvent mouse(Component component, int x, int y) {
+        return new MouseEvent(component, MouseEvent.MOUSE_MOVED, 0L, 0, x, y, 0, false);
+    }
+
+    private static PeerTableFixture build(RowSpec row, int colW) {
+        return build(colW, row);
+    }
+
+    private static PeerTableFixture build(int colW, RowSpec... rows) {
         Font main = UiFonts.chinesePlain(13);
         Font bold = UiFonts.chineseBold(13);
         PanelFactory.PeerInteractionRefs refs = new PanelFactory.PeerInteractionRefs();
@@ -95,75 +178,87 @@ public class Issue858PeerStatusMarqueeTest {
         JPanel host = new JPanel();
         host.add(panel);
         Map<String, Boolean> online = new LinkedHashMap<>();
-        online.put(peerId, true);
-        refs.peerTable.putClientProperty(PanelFactory.PEER_ONLINE_CLIENT_KEY, online);
         Map<String, String> statuses = new LinkedHashMap<>();
-        statuses.put(peerId, status);
+        for (RowSpec row : rows) {
+            online.put(row.id, row.online);
+            statuses.put(row.id, row.status);
+            refs.peerTableModel.addRow(new Object[]{row.id, PanelFactory.PEER_FAVORITE_OFF});
+        }
+        refs.peerTable.putClientProperty(PanelFactory.PEER_ONLINE_CLIENT_KEY, online);
         refs.peerTable.putClientProperty(PanelFactory.PEER_STATUS_TEXTS_KEY, statuses);
-        refs.peerTableModel.addRow(new Object[]{peerId, PanelFactory.PEER_FAVORITE_OFF});
         NightTheme.apply(refs.peerTable);
-        refs.peerTable.setSize(colW + 56, 80);
+        int tableW = Math.max(colW + 56, 300);
+        refs.peerTable.setSize(tableW, 30 * Math.max(1, rows.length) + 8);
         refs.peerTable.doLayout();
-        assertTrue(colW >= 28);
-        refs.peerTable.getColumnModel().getColumn(0).setWidth(colW);
+        if (colW > 0) {
+            refs.peerTable.getColumnModel().getColumn(0).setWidth(colW);
+        }
         PeerStatusMarquee.sync(refs.peerTable);
-        Component cell = refs.peerTable.prepareRenderer(refs.peerTable.getCellRenderer(0, 0), 0, 0);
-        assertTrue(cell instanceof PeerFriendNameCell);
-        return new PeerTableFixture(refs.peerTable, refs.peerTableScroll, (PeerFriendNameCell) cell);
+        return new PeerTableFixture(refs.peerTable, refs.peerTableScroll);
     }
 
-    private static BufferedImage paintNameCell(PeerTableFixture fx) {
-        fx = refreshCell(fx);
+    private static BufferedImage paintNameCell(PeerTableFixture fx, int row, boolean selected) {
+        PeerFriendNameCell cell = fx.nameCell(row);
         int rowH = fx.table.getRowHeight();
         int colW = fx.table.getColumnModel().getColumn(0).getWidth();
-        fx.nameCell.setBackground(CandyTheme.ROW);
-        fx.nameCell.setSize(colW, rowH);
+        cell.setBackground(selected ? CandyTheme.ROW_SELECT : CandyTheme.ROW);
+        cell.setSize(colW, rowH);
         BufferedImage image = new BufferedImage(colW, rowH, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = image.createGraphics();
         try {
-            fx.nameCell.paint(g);
+            cell.paint(g);
         } finally {
             g.dispose();
         }
         return image;
     }
 
-    private static int rowPixelDiff(BufferedImage a, BufferedImage b) {
-        int diff = 0;
-        int w = Math.min(a.getWidth(), b.getWidth());
-        int h = Math.min(a.getHeight(), b.getHeight());
-        int y = h / 2;
-        for (int x = 0; x < w; x++) {
-            if (a.getRGB(x, y) != b.getRGB(x, y)) {
-                diff++;
-            }
+    private static BufferedImage paintTable(PeerTableFixture fx, int width) {
+        JTable table = fx.table;
+        table.setSize(width, table.getRowHeight() * Math.max(1, table.getRowCount()) + 4);
+        table.doLayout();
+        javax.swing.table.JTableHeader header = table.getTableHeader();
+        int headerH = Math.max(22, header.getPreferredSize().height);
+        int tableH = table.getRowHeight() * table.getRowCount() + 2;
+        header.setSize(width, headerH);
+        table.setSize(width, tableH);
+        table.doLayout();
+        BufferedImage image = new BufferedImage(width, headerH + tableH, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = image.createGraphics();
+        try {
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, width, headerH + tableH);
+            header.paint(g);
+            g.translate(0, headerH);
+            table.paint(g);
+        } finally {
+            g.dispose();
         }
-        return diff;
+        return image;
     }
 
-
-    /** 頭像右側不應再出現深色姓名／狀態字。 */
-    private static boolean paintsDarkTextBeyondBadge(BufferedImage image) {
+    private static boolean paintsColorBeyondBadge(BufferedImage image, Color target, int tol) {
         int midY = image.getHeight() / 2;
         int start = Math.min(image.getWidth() - 1, 4 + 18 + 8);
         for (int x = start; x < image.getWidth(); x++) {
             Color c = new Color(image.getRGB(x, midY), true);
-            if (c.getAlpha() > 200 && c.getRed() < 40 && c.getGreen() < 40 && c.getBlue() < 40) {
+            if (c.getAlpha() > 200 && colorNear(c, target, tol)) {
                 return true;
             }
         }
         return false;
     }
 
-    private static int statusRegionStart(BufferedImage image, String displayId) {
-        int midY = image.getHeight() / 2;
-        for (int x = image.getWidth() - 1; x >= 0; x--) {
-            Color c = new Color(image.getRGB(x, midY), true);
-            if (colorNear(c, STATUS_MUTED, 56) && x > 24) {
-                return x;
+    private static boolean paintsColor(BufferedImage image, Color target, int tol) {
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                Color c = new Color(image.getRGB(x, y), true);
+                if (c.getAlpha() > 200 && colorNear(c, target, tol)) {
+                    return true;
+                }
             }
         }
-        return -1;
+        return false;
     }
 
     private static boolean colorNear(Color a, Color b, int tol) {
@@ -173,7 +268,7 @@ public class Issue858PeerStatusMarqueeTest {
     }
 
     private static void maybeWrite(BufferedImage image, String stem) {
-        String dirProp = System.getProperty("shotsmed858.dir");
+        String dirProp = System.getProperty("friendlist.shots", System.getProperty("shotsmed858.dir"));
         if (dirProp == null || dirProp.isBlank()) {
             return;
         }
@@ -186,15 +281,31 @@ public class Issue858PeerStatusMarqueeTest {
         }
     }
 
+    private static final class RowSpec {
+        final String id;
+        final String status;
+        final boolean online;
+
+        RowSpec(String id, String status, boolean online) {
+            this.id = id;
+            this.status = status;
+            this.online = online;
+        }
+    }
+
     private static final class PeerTableFixture {
         final JTable table;
         final JScrollPane scroll;
-        PeerFriendNameCell nameCell;
 
-        PeerTableFixture(JTable table, JScrollPane scroll, PeerFriendNameCell nameCell) {
+        PeerTableFixture(JTable table, JScrollPane scroll) {
             this.table = table;
             this.scroll = scroll;
-            this.nameCell = nameCell;
+        }
+
+        PeerFriendNameCell nameCell(int row) {
+            Component cell = table.prepareRenderer(table.getCellRenderer(row, 0), row, 0);
+            assertTrue(cell instanceof PeerFriendNameCell);
+            return (PeerFriendNameCell) cell;
         }
     }
 }
