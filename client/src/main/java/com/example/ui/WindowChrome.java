@@ -76,7 +76,7 @@ public final class WindowChrome {
     private WindowChrome() {
     }
 
-    /** 依固定高度等比例縮放標題列圖示，寬約 28px（趴姿橫圖）。 */
+    /** 小尺寸像素圖保持原尺寸以免放大模糊；較大的圖才依固定高度等比例縮放。 */
     static Dimension titleBarIconSize(Image icon) {
         if (icon == null) {
             return new Dimension(0, 0);
@@ -85,6 +85,9 @@ public final class WindowChrome {
         int ih = icon.getHeight(null);
         if (iw <= 0 || ih <= 0) {
             return new Dimension(TITLE_BAR_ICON_HEIGHT, TITLE_BAR_ICON_HEIGHT);
+        }
+        if (iw <= TITLE_BAR_ICON_HEIGHT && ih <= TITLE_BAR_ICON_HEIGHT) {
+            return new Dimension(iw, ih);
         }
         int w = TITLE_BAR_ICON_HEIGHT * iw / Math.max(1, ih);
         return new Dimension(w, TITLE_BAR_ICON_HEIGHT);
@@ -770,8 +773,13 @@ public final class WindowChrome {
                 protected void paintComponent(Graphics g) {
                     Graphics2D g2 = (Graphics2D) g.create();
                     try {
+                        int srcW = paintIcon.getWidth(this);
+                        int srcH = paintIcon.getHeight(this);
+                        boolean pixel = srcW > 0 && srcH > 0
+                                && srcW <= TITLE_BAR_ICON_HEIGHT && srcH <= TITLE_BAR_ICON_HEIGHT;
                         g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
-                                RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                                pixel ? RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR
+                                        : RenderingHints.VALUE_INTERPOLATION_BILINEAR);
                         g2.drawImage(paintIcon, 0, 0, getWidth(), getHeight(), this);
                     } finally {
                         g2.dispose();
@@ -864,7 +872,7 @@ public final class WindowChrome {
     /** 主標題保留到版號；commit 與提交時間在放不下時改走 tooltip。 */
     /**
      * 窄視窗用的主標題：拿掉建置雜湊與時間，但保留裝置 ID。
-     * 只把「 · 」後面像 git 短雜湊的片段當成建置資訊；「小寶貝 · 小貓 v4.4.6」不會被裁成只剩名稱。
+     * 只把「 · 」後面像 git 短雜湊的片段當成建置資訊；「SysHelper · 小貓 v4.4.6」不會被裁成只剩名稱。
      */
     static String mainTitle(String full) {
         String text = full == null ? "" : full.trim();

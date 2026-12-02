@@ -4,6 +4,9 @@ import com.example.PeerGraffiti;
 import com.example.service.PeerChatStore;
 import com.example.service.PeerImage;
 import org.junit.Test;
+import javax.swing.JPopupMenu;
+import javax.swing.JMenuItem;
+import java.awt.event.MouseEvent;
 
 import javax.swing.JLabel;
 import javax.swing.JTextArea;
@@ -17,6 +20,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -124,6 +128,47 @@ public class PeerChatTranscriptTest {
             assertEquals(trace, PeerChatTranscript.copyPayload(entry));
             assertTrue(PeerChatTranscript.preserveLayout(trace));
             assertFalse(PeerChatTranscript.preserveLayout("你好\n第二行"));
+        });
+    }
+
+    @Test
+    public void rightClickCopiesSelectedOrWholeMessage() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            String text = "這是一則超長訊息用來測試右鍵複製，可以整則或只複製選取的部分。";
+            PeerChatStore store = new PeerChatStore();
+            PeerChatTranscript t = new PeerChatTranscript("alice", "SansSerif", 13);
+            t.setSize(480, 400);
+            t.append(store.addMessage("alice", false, text, "", 1_000L));
+
+            JTextArea body = t.bodyAreaOf("超長訊息");
+            assertNotNull(body);
+            JPopupMenu menu = t.messageCopyMenuOf("超長訊息");
+            assertNotNull(menu);
+            java.util.List<String> labels = new java.util.ArrayList<>();
+            for (int i = 0; i < menu.getComponentCount(); i++) {
+                if (menu.getComponent(i) instanceof JMenuItem) {
+                    labels.add(((JMenuItem) menu.getComponent(i)).getText());
+                }
+            }
+            assertTrue(labels.contains("複製選取文字"));
+            assertTrue(labels.contains("複製整則訊息"));
+
+            body.select(0, 2);
+            JMenuItem copySel = (JMenuItem) menu.getClientProperty("punchclock.copySelection");
+            JMenuItem copyAll = (JMenuItem) menu.getClientProperty("punchclock.copyAll");
+            assertNotNull(copySel);
+            assertNotNull(copyAll);
+            MouseEvent press = new MouseEvent(
+                    body, MouseEvent.MOUSE_PRESSED, System.currentTimeMillis(),
+                    0, 8, 8, 8, 8, 1, true, MouseEvent.BUTTON3);
+            t.maybeShowMessageCopyPopup("超長訊息", press);
+            assertTrue(copySel.isEnabled());
+            assertTrue(copyAll.isEnabled());
+            copySel.doClick();
+            assertEquals("這是", t.lastCopiedText());
+            copyAll.doClick();
+            assertEquals(text, t.lastCopiedText());
+            menu.setVisible(false);
         });
     }
 

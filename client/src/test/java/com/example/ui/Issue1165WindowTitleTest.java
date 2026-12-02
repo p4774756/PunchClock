@@ -27,39 +27,39 @@ public class Issue1165WindowTitleTest {
 
     @Test
     public void windowTitleIncludesDeviceIdBeforeVersion() {
-        assertEquals("小寶貝 · 小貓  v4.4.6 · 147271c（建置 2026-12-01 10:07）",
+        assertEquals("SysHelper · 小貓  v4.4.6 · 147271c（建置 2026-12-01 10:07）",
                 AppBranding.windowTitle(VERSION, "小貓"));
-        assertEquals("小寶貝 · 小貓  v4.4.6",
+        assertEquals("SysHelper · 小貓  v4.4.6",
                 AppBranding.windowTitle(VERSION_ONLY, " 小貓 "));
-        assertEquals("小寶貝 · 小貓",
+        assertEquals("SysHelper · 小貓",
                 AppBranding.windowTitle("  ", "小貓"));
     }
 
     @Test
     public void windowTitleFallsBackWhenDeviceIdBlank() {
-        assertEquals("小寶貝  v4.4.6 · 147271c（建置 2026-12-01 10:07）",
+        assertEquals("SysHelper  v4.4.6 · 147271c（建置 2026-12-01 10:07）",
                 AppBranding.windowTitle(VERSION, null));
-        assertEquals("小寶貝  v4.4.6",
+        assertEquals("SysHelper  v4.4.6",
                 AppBranding.windowTitle(VERSION_ONLY, "   "));
-        assertEquals("小寶貝  v4.4.6",
+        assertEquals("SysHelper  v4.4.6",
                 AppBranding.windowTitle(VERSION_ONLY, ""));
-        assertEquals("小寶貝",
+        assertEquals("SysHelper",
                 AppBranding.windowTitle(null, null));
-        assertEquals("小寶貝  v4.4.6",
+        assertEquals("SysHelper  v4.4.6",
                 AppBranding.windowTitle(VERSION_ONLY));
     }
 
     @Test
     public void mainTitleKeepsDeviceIdAndDropsBuildInfo() {
         String full = AppBranding.windowTitle(VERSION, "小貓");
-        assertEquals("小寶貝 · 小貓 v4.4.6", WindowChrome.mainTitle(full));
-        assertEquals("小寶貝 · 小貓 v4.4.6",
-                WindowChrome.mainTitle("小寶貝 · 小貓 v4.4.6"));
-        assertEquals("小寶貝 v4.4.6", WindowChrome.mainTitle(
+        assertEquals("SysHelper · 小貓 v4.4.6", WindowChrome.mainTitle(full));
+        assertEquals("SysHelper · 小貓 v4.4.6",
+                WindowChrome.mainTitle("SysHelper · 小貓 v4.4.6"));
+        assertEquals("SysHelper v4.4.6", WindowChrome.mainTitle(
                 AppBranding.windowTitle(VERSION, "")));
-        assertEquals("小寶貝 v4.0.0", WindowChrome.mainTitle(
-                "小寶貝  v4.0.0 · a1b2c3d（提交 2026-11-06 14:05）"));
-        assertEquals("小寶貝 v4.0.0", WindowChrome.mainTitle("小寶貝 v4.0.0"));
+        assertEquals("SysHelper v4.0.0", WindowChrome.mainTitle(
+                "SysHelper  v4.0.0 · a1b2c3d（提交 2026-11-06 14:05）"));
+        assertEquals("SysHelper v4.0.0", WindowChrome.mainTitle("SysHelper v4.0.0"));
     }
 
     @Test
@@ -81,12 +81,12 @@ public class Issue1165WindowTitleTest {
         String longId = "這是一個非常非常非常長的裝置識別名稱用來確認省略";
         String full = AppBranding.windowTitle(VERSION, longId);
         String main = WindowChrome.mainTitle(full);
-        int tight = metrics.stringWidth("小寶貝 · 這是一個非常...") + metrics.stringWidth(" v4.4.6");
+        int tight = metrics.stringWidth("SysHelper · 這是一個非常...") + metrics.stringWidth(" v4.4.6");
         tight = Math.min(tight, metrics.stringWidth(main) - 40);
         String shown = WindowChrome.fittedTitle(full, metrics, tight);
         assertTrue("應省略長裝置 ID: " + shown, shown.contains("..."));
-        assertTrue("應保留開頭「小寶貝 · 」: " + shown, shown.startsWith("小寶貝 · "));
-        assertTrue("盡量保留版本: " + shown, shown.contains("v4.4.6") || shown.startsWith("小寶貝 · "));
+        assertTrue("應保留開頭「SysHelper · 」: " + shown, shown.startsWith("SysHelper · "));
+        assertTrue("盡量保留版本: " + shown, shown.contains("v4.4.6") || shown.startsWith("SysHelper · "));
         assertTrue("省略後不得寬於可用空間", metrics.stringWidth(shown) <= tight);
         assertFalse(shown.contains("147271c"));
         assertFalse(shown.contains("建置"));
@@ -154,7 +154,7 @@ public class Issue1165WindowTitleTest {
             assertNotNull(shown);
             assertTrue("長 ID 應省略或縮成主標題: " + shown,
                     shown.contains("...") || shown.equals(WindowChrome.mainTitle(full)));
-            assertTrue(shown.startsWith("小寶貝"));
+            assertTrue(shown.startsWith("SysHelper"));
         });
         SwingUtilities.invokeAndWait(() -> holder[0].dispose());
     }

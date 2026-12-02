@@ -3,21 +3,23 @@ package com.example.ui;
 import com.example.ChatProtocol;
 import com.example.PeerFileRules;
 import com.example.PeerGraffiti;
-import com.example.service.PeerAvatar;
 import com.example.service.PeerChatStore;
 import com.example.service.PeerImage;
 
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
+import javax.swing.Icon;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.KeyStroke;
@@ -41,6 +43,9 @@ import java.awt.Image;
 import java.awt.Toolkit;
 import java.awt.datatransfer.Clipboard;
 import java.awt.datatransfer.DataFlavor;
+import java.awt.datatransfer.Transferable;
+import java.awt.datatransfer.UnsupportedFlavorException;
+import java.io.IOException;
 import java.awt.dnd.DnDConstants;
 import java.awt.dnd.DropTarget;
 import java.awt.dnd.DropTargetAdapter;
@@ -64,7 +69,7 @@ import java.util.function.Consumer;
 
 /**
  * 和單一同事的小聊天視窗：對話紀錄（只存記憶體）、輸入框（Enter 送出、Shift+Enter 換行）、
- * 附圖（Ctrl+V／⌘V 可貼多張）、附加檔案（先列出，按傳送才送給這個人）。
+ * 附圖（Ctrl+V／⌘V 或右鍵「貼上」可貼文字、圖片或檔案）、附加檔案（先列出，按傳送才送給這個人）。
  */
 public class PeerChatWindow extends JFrame {
 
@@ -101,6 +106,7 @@ public class PeerChatWindow extends JFrame {
     private final Image appIcon;
     private final PeerChatTranscript transcript;
     private final JTextArea input;
+    private final JPopupMenu inputPopup;
     private final JButton sendButton;
     private final JButton attachButton;
     private final JButton graffitiButton;
@@ -161,7 +167,7 @@ public class PeerChatWindow extends JFrame {
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
 
         // 上方：頭像＋名稱＋狀態
-        avatarLabel = new JLabel(PeerAvatar.previewIcon("", appIcon, 36));
+        avatarLabel = new JLabel(FriendListItem.previewOrInitial("", peerId, 36));
         nameLabel = new JLabel(peerId);
         nameLabel.setFont(UiFonts.chineseBold(15));
         statusLabel = new JLabel(" ");
@@ -241,6 +247,7 @@ public class PeerChatWindow extends JFrame {
 
         ComposeAreaParts composeParts = ComposeAreaBuilder.create(plain, bold, textOnly);
         this.input = composeParts.input;
+        this.inputPopup = createInputPopup();
         this.attachButton = composeParts.attachButton;
         this.graffitiButton = composeParts.graffitiButton;
         this.sendButton = composeParts.sendButton;
@@ -331,7 +338,12 @@ public class PeerChatWindow extends JFrame {
     }
 
     public void setPeerAvatar(String encoded) {
-        avatarLabel.setIcon(PeerAvatar.previewIcon(encoded, appIcon, 36));
+        avatarLabel.setIcon(FriendListItem.previewOrInitial(encoded, peerId, 36));
+    }
+
+    /** 測試用：聊天視窗左上角目前的頭像。 */
+    Icon avatarIcon() {
+        return avatarLabel.getIcon();
     }
 
     /** 雲端未啟用時整個視窗不能送。 */
@@ -468,18 +480,156 @@ public class PeerChatWindow extends JFrame {
                 send();
             }
         });
-        // 剪貼簿裡是圖片（而且沒有文字）時，貼上就是附圖；否則維持一般貼上文字
-        javax.swing.Action defaultPaste = actionMap.get(DefaultEditorKit.pasteAction);
+        // 貼上：檔案、圖片或文字（快捷鍵與右鍵選單共用）
         actionMap.put(DefaultEditorKit.pasteAction, new AbstractAction() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                if (clipboardHasImageOnly() && canCompose()) {
-                    pasteImageFromClipboard();
-                } else if (defaultPaste != null) {
-                    defaultPaste.actionPerformed(e);
-                }
+                pasteFromClipboard();
             }
         });
+        installInputPopupTrigger();
+    }
+
+    private JPopupMenu createInputPopup() {
+        JPopupMenu menu = new JPopupMenu();
+        JMenuItem cut = new JMenuItem("剪下");
+        JMenuItem copy = new JMenuItem("複製");
+        JMenuItem paste = new JMenuItem("貼上");
+        JMenuItem selectAll = new JMenuItem("全選");
+        cut.addActionListener(e -> input.cut());
+        copy.addActionListener(e -> input.copy());
+        paste.addActionListener(e -> pasteFromClipboard());
+        selectAll.addActionListener(e -> input.selectAll());
+        menu.add(cut);
+        menu.add(copy);
+        menu.add(paste);
+        menu.addSeparator();
+        menu.add(selectAll);
+        menu.putClientProperty("punchclock.inputCut", cut);
+        menu.putClientProperty("punchclock.inputCopy", copy);
+        menu.putClientProperty("punchclock.inputPaste", paste);
+        menu.putClientProperty("punchclock.inputSelectAll", selectAll);
+        return menu;
+    }
+
+    private void installInputPopupTrigger() {
+        MouseAdapter adapter = new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                maybeShowInputPopup(e);
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                maybeShowInputPopup(e);
+            }
+        };
+        input.addMouseListener(adapter);
+    }
+
+    /** macOS 通常在 pressed、Windows 在 released 才是 popup trigger。 */
+    void maybeShowInputPopup(MouseEvent event) {
+        if (event == null || !event.isPopupTrigger()) {
+            return;
+        }
+        boolean hasSel = input.getSelectionStart() != input.getSelectionEnd();
+        boolean editable = input.isEnabled() && input.isEditable();
+        JMenuItem cut = (JMenuItem) inputPopup.getClientProperty("punchclock.inputCut");
+        JMenuItem copy = (JMenuItem) inputPopup.getClientProperty("punchclock.inputCopy");
+        JMenuItem paste = (JMenuItem) inputPopup.getClientProperty("punchclock.inputPaste");
+        JMenuItem selectAll = (JMenuItem) inputPopup.getClientProperty("punchclock.inputSelectAll");
+        if (cut != null) {
+            cut.setEnabled(hasSel && editable);
+        }
+        if (copy != null) {
+            copy.setEnabled(hasSel);
+        }
+        if (paste != null) {
+            paste.setEnabled(editable && canCompose());
+        }
+        if (selectAll != null) {
+            selectAll.setEnabled(input.getDocument().getLength() > 0);
+        }
+        input.requestFocusInWindow();
+        inputPopup.show(event.getComponent(), event.getX(), event.getY());
+    }
+
+    JPopupMenu inputPopupMenu() {
+        return inputPopup;
+    }
+
+    JTextArea inputArea() {
+        return input;
+    }
+
+    void pasteFromClipboard() {
+        try {
+            Clipboard clipboard = Toolkit.getDefaultToolkit().getSystemClipboard();
+            pasteFrom(clipboard.getContents(this));
+        } catch (IllegalStateException ex) {
+            // 剪貼簿被占用時略過
+        }
+    }
+
+    /** 測試與捷徑／右鍵選單共用：檔案 → 圖片 → 文字。 */
+    void pasteFrom(Transferable transferable) {
+        if (!canCompose() || transferable == null) {
+            return;
+        }
+        List<Path> files = clipboardFiles(transferable);
+        if (!files.isEmpty()) {
+            routeIncomingPaths(files);
+            return;
+        }
+        Image image = clipboardImage(transferable);
+        if (image != null) {
+            pasteImage(image);
+            return;
+        }
+        if (transferable.isDataFlavorSupported(DataFlavor.stringFlavor)) {
+            try {
+                Object data = transferable.getTransferData(DataFlavor.stringFlavor);
+                if (data instanceof String) {
+                    input.replaceSelection((String) data);
+                }
+            } catch (UnsupportedFlavorException | IOException | RuntimeException ignored) {
+                // 貼不上文字就略過
+            }
+        }
+    }
+
+    static List<Path> clipboardFiles(Transferable transferable) {
+        List<Path> files = new ArrayList<>();
+        if (transferable == null || !transferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
+            return files;
+        }
+        try {
+            Object data = transferable.getTransferData(DataFlavor.javaFileListFlavor);
+            if (data instanceof List) {
+                for (Object item : (List<?>) data) {
+                    if (item instanceof File) {
+                        files.add(((File) item).toPath());
+                    } else if (item instanceof Path) {
+                        files.add((Path) item);
+                    }
+                }
+            }
+        } catch (UnsupportedFlavorException | IOException | RuntimeException ignored) {
+            return new ArrayList<>();
+        }
+        return files;
+    }
+
+    static Image clipboardImage(Transferable transferable) {
+        if (transferable == null || !transferable.isDataFlavorSupported(DataFlavor.imageFlavor)) {
+            return null;
+        }
+        try {
+            Object data = transferable.getTransferData(DataFlavor.imageFlavor);
+            return data instanceof Image ? (Image) data : null;
+        } catch (UnsupportedFlavorException | IOException | RuntimeException ignored) {
+            return null;
+        }
     }
 
     private void openGraffitiBoard() {
@@ -901,29 +1051,7 @@ public class PeerChatWindow extends JFrame {
         }.execute();
     }
 
-    private boolean clipboardHasImageOnly() {
-        try {
-            Clipboard clipboard = Toolkit.getDefaultToolkit().getSystemClipboard();
-            return clipboard.isDataFlavorAvailable(DataFlavor.imageFlavor)
-                    && !clipboard.isDataFlavorAvailable(DataFlavor.stringFlavor);
-        } catch (Exception ex) {
-            return false;
-        }
-    }
-
-    private void pasteImageFromClipboard() {
-        Image pasted = null;
-        try {
-            Clipboard clipboard = Toolkit.getDefaultToolkit().getSystemClipboard();
-            if (clipboard.isDataFlavorAvailable(DataFlavor.imageFlavor)) {
-                Object data = clipboard.getData(DataFlavor.imageFlavor);
-                if (data instanceof Image) {
-                    pasted = (Image) data;
-                }
-            }
-        } catch (Exception ex) {
-            // 讀不到就當作沒有圖片
-        }
+    private void pasteImage(Image pasted) {
         if (pasted == null) {
             return;
         }
@@ -1018,7 +1146,7 @@ public class PeerChatWindow extends JFrame {
     static JPanel createHeadlessPreviewRoot(String peerId) {
         java.awt.Font plain = UiFonts.chinesePlain(13);
         java.awt.Font bold = UiFonts.chineseBold(13);
-        JLabel avatarLabel = new JLabel(PeerAvatar.previewIcon("", null, 36));
+        JLabel avatarLabel = new JLabel(FriendListItem.previewOrInitial("", peerId, 36));
         JLabel nameLabel = new JLabel(peerId);
         nameLabel.setFont(UiFonts.chineseBold(15));
         JLabel statusLabel = new JLabel("在線");
@@ -1107,7 +1235,7 @@ public class PeerChatWindow extends JFrame {
             input.setFont(plain);
             input.setLineWrap(true);
             input.setWrapStyleWord(true);
-            input.setToolTipText("Enter 送出，Shift+Enter 換行；Ctrl+V 或 ⌘V 可貼多張截圖（最多 "
+            input.setToolTipText("Enter 送出，Shift+Enter 換行；Ctrl+V、⌘V 或右鍵「貼上」可貼文字、圖片或檔案（最多 "
                     + MAX_TEXT_CHARS + " 字，一則最多 " + ChatProtocol.MAX_PEER_IMAGES
                     + " 張）。拖曳檔案規則與「附加」相同");
             CandyTextField.dressArea(input);

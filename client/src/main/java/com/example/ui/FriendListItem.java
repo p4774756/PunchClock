@@ -102,6 +102,41 @@ public final class FriendListItem extends JComponent {
         return new Badge(clientId, online, avatarIcon(avatarEncoded, size), size);
     }
 
+    /**
+     * 聊天視窗與好友欄共用：有自訂頭貼就畫圓形照片，否則畫首字圓圈（不要回退 App 女孩圖）。
+     */
+    public static Icon previewOrInitial(String encoded, String clientId, int size) {
+        int s = Math.max(16, size);
+        Icon photo = avatarIcon(encoded, s);
+        if (photo != null) {
+            return photo;
+        }
+        return initialIcon(clientId, s);
+    }
+
+    public static Icon initialIcon(String clientId, int size) {
+        int s = Math.max(16, size);
+        java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(
+                s, s, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g2 = CandyDraw.quality((Graphics2D) image.getGraphics());
+        try {
+            // 不要走 paintBadge 的離線灰色；聊天／清單預設圓圈保持彩色首字。
+            g2.setColor(faceColor(clientId));
+            g2.fillOval(0, 0, s, s);
+            g2.setColor(CandyTheme.PINK_INK);
+            java.awt.Font font = UiFonts.chineseBold(Math.max(10, s * 11 / 18));
+            g2.setFont(font);
+            String letter = initial(clientId);
+            FontMetrics metrics = g2.getFontMetrics();
+            int x = (s - metrics.stringWidth(letter)) / 2;
+            int y = (s - metrics.getHeight()) / 2 + metrics.getAscent();
+            g2.drawString(letter, x, y);
+        } finally {
+            g2.dispose();
+        }
+        return new javax.swing.ImageIcon(image);
+    }
+
     public String clientId() {
         return clientId;
     }

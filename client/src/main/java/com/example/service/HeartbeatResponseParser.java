@@ -130,8 +130,10 @@ final class HeartbeatResponseParser {
             int scheduledCount = p.has("scheduledCount") ? p.get("scheduledCount").getAsInt() : 0;
             String lastSeen = p.has("lastSeen") ? p.get("lastSeen").getAsString() : "";
             String statusText = p.has("statusText") ? p.get("statusText").getAsString() : "";
+            String avatar = p.has("avatar") ? p.get("avatar").getAsString() : "";
             peers.add(new HeartbeatService.PeerInfo(
-                    id, status, appVersion, taskCount, scheduledCount, lastSeen, statusText));
+                    id, status, appVersion, taskCount, scheduledCount, lastSeen, statusText,
+                    PeerAvatar.sanitizeEncoded(avatar)));
         }
         host.peersListener().accept(peers);
     }

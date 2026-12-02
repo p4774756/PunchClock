@@ -23,7 +23,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
- * 好友表自訂狀態單行＋溢位跑馬燈（headless offscreen）。
+ * 好友表「好友」欄只顯示頭像圓圈，全名與狀態改到 tooltip（#1252）。
  */
 public class Issue858PeerStatusMarqueeTest {
 
@@ -44,44 +44,30 @@ public class Issue858PeerStatusMarqueeTest {
     }
 
     @Test
-    public void shortStatusBesideName() throws Exception {
+    public void nameAndStatusLiveInTooltipNotCell() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             PeerTableFixture fx = build("yes123", "開會中", COL_W);
             assertFalse(fx.nameCell.needsStatusMarquee());
+            assertEquals("yes123 · 開會中", fx.nameCell.getToolTipText());
+            assertTrue(fx.nameCell.avatarIcon() != null);
             BufferedImage shot = paintNameCell(fx);
-            maybeWrite(shot, "short-status");
-            int statusX = statusRegionStart(shot, fx.nameCell.displayId());
-            assertTrue(statusX > 0);
-            Color sample = new Color(shot.getRGB(statusX, shot.getHeight() / 2), true);
-            assertTrue("status should look muted", colorNear(sample, STATUS_MUTED, 48));
+            maybeWrite(shot, "icon-only");
+            assertFalse("cell should not paint the peer name", paintsDarkTextBeyondBadge(shot));
         });
     }
 
     @Test
-    public void longStatusMarqueeMovesWhileRowHeightStaysSingle() throws Exception {
+    public void longStatusStaysInTooltipAndDoesNotMarquee() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             String status = "一二三四五六七八九十长长长长长长";
             PeerTableFixture fx = build("yes123Mac", status, COL_W);
-            assertTrue(fx.nameCell.needsStatusMarquee());
+            assertFalse(fx.nameCell.needsStatusMarquee());
             assertEquals(30, fx.table.getRowHeight());
-
-            PeerStatusMarquee.setOffset(fx.table, 0);
-            BufferedImage frame0 = paintNameCell(fx);
-            maybeWrite(frame0, "long-status-frame0");
-
-            PeerStatusMarquee.setOffset(fx.table, 18);
-            BufferedImage frame1 = paintNameCell(fx);
-            maybeWrite(frame1, "long-status-frame1");
-
-            PeerStatusMarquee.setOffset(fx.table, 36);
-            BufferedImage frame2 = paintNameCell(fx);
-            maybeWrite(frame2, "long-status-frame2");
-
-            int diff01 = rowPixelDiff(frame0, frame1);
-            int diff12 = rowPixelDiff(frame1, frame2);
-            assertTrue("marquee should shift status pixels", diff01 > 4);
-            assertTrue(diff12 > 4);
+            assertEquals("yes123Mac · " + status, fx.nameCell.getToolTipText());
             assertTrue(fx.nameCell.avatarIcon() != null);
+            BufferedImage shot = paintNameCell(fx);
+            maybeWrite(shot, "long-status-tooltip");
+            assertFalse(paintsDarkTextBeyondBadge(shot));
         });
     }
 
@@ -153,6 +139,20 @@ public class Issue858PeerStatusMarqueeTest {
             }
         }
         return diff;
+    }
+
+
+    /** 頭像右側不應再出現深色姓名／狀態字。 */
+    private static boolean paintsDarkTextBeyondBadge(BufferedImage image) {
+        int midY = image.getHeight() / 2;
+        int start = Math.min(image.getWidth() - 1, 4 + 18 + 8);
+        for (int x = start; x < image.getWidth(); x++) {
+            Color c = new Color(image.getRGB(x, midY), true);
+            if (c.getAlpha() > 200 && c.getRed() < 40 && c.getGreen() < 40 && c.getBlue() < 40) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static int statusRegionStart(BufferedImage image, String displayId) {

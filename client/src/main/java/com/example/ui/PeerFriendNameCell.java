@@ -13,7 +13,7 @@ import java.awt.RenderingHints;
 import javax.swing.border.EmptyBorder;
 
 /**
- * 好友表第 0 欄：頭像、名稱與自訂狀態同一行；狀態過長時由 {@link PeerStatusMarquee} 水平捲動。
+ * 好友表第 0 欄：只顯示頭像／首字圓圈與在線點；全名與狀態改放 tooltip。
  */
 final class PeerFriendNameCell extends JPanel {
 
@@ -60,7 +60,17 @@ final class PeerFriendNameCell extends JPanel {
         this.icon = icon;
         this.highContrast = highContrast;
         this.marqueeOffset = Math.max(0, marqueeOffset);
-        this.statusMarquee = computeStatusMarquee();
+        this.statusMarquee = false;
+        setToolTipText(tooltipText(this.displayId, this.status));
+    }
+
+    static String tooltipText(String displayId, String status) {
+        String name = displayId == null ? "" : displayId;
+        String line = status == null ? "" : status.trim();
+        if (line.isEmpty()) {
+            return name.isEmpty() ? null : name;
+        }
+        return name + " · " + line;
     }
 
     String displayId() {
@@ -91,17 +101,8 @@ final class PeerFriendNameCell extends JPanel {
 
     int measureContentWidth() {
         Insets in = cellBorder.getBorderInsets(this);
-        int iconPart = icon == null ? 0 : icon.getIconWidth() + 4;
-        Font nameFont = self ? boldFont : mainFont;
-        FontMetrics nameFm = getFontMetrics(nameFont);
-        int nameW = nameFm.stringWidth(displayId);
-        int total = in.left + in.right + iconPart + nameW;
-        if (!status.isEmpty()) {
-            Font statusFont = statusFont();
-            FontMetrics statusFm = getFontMetrics(statusFont);
-            total += STATUS_GAP + statusFm.stringWidth(status);
-        }
-        return total;
+        int iconPart = icon == null ? 0 : icon.getIconWidth();
+        return in.left + in.right + iconPart;
     }
 
     @Override
@@ -127,45 +128,6 @@ final class PeerFriendNameCell extends JPanel {
             if (icon != null) {
                 int iconY = in.top + (innerH - icon.getIconHeight()) / 2;
                 icon.paintIcon(this, g, x, iconY);
-                x += icon.getIconWidth() + 4;
-            }
-            Font nameFont = self ? boldFont : mainFont;
-            g.setFont(nameFont);
-            FontMetrics nameFm = g.getFontMetrics();
-            Color nameColor = highContrast ? Color.WHITE : Color.BLACK;
-            g.setColor(nameColor);
-            int baseline = in.top + (innerH + nameFm.getAscent() - nameFm.getDescent()) / 2;
-            g.drawString(displayId, x, baseline);
-            if (status.isEmpty()) {
-                return;
-            }
-            int nameW = nameFm.stringWidth(displayId);
-            int statusX = x + nameW + STATUS_GAP;
-            int right = getWidth() - in.right;
-            int statusSlot = Math.max(0, right - statusX);
-            if (statusSlot <= 0) {
-                return;
-            }
-            Font statusFont = statusFont();
-            g.setFont(statusFont);
-            FontMetrics statusFm = g.getFontMetrics();
-            g.setColor(highContrast ? STATUS_HIGH : STATUS_MUTED);
-            Graphics2D clipG = (Graphics2D) g.create();
-            try {
-                clipG.setClip(statusX, in.top, statusSlot, innerH);
-                int statusW = statusFm.stringWidth(status);
-                int drawX = statusX;
-                if (statusMarquee && statusW > statusSlot) {
-                    int cycle = statusW + MARQUEE_TAIL_GAP;
-                    int shift = marqueeOffset % cycle;
-                    drawX = statusX - shift;
-                    clipG.drawString(status, drawX, baseline);
-                    clipG.drawString(status, drawX + cycle, baseline);
-                } else {
-                    clipG.drawString(status, drawX, baseline);
-                }
-            } finally {
-                clipG.dispose();
             }
         } finally {
             g.dispose();

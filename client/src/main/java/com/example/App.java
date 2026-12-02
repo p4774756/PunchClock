@@ -38,7 +38,6 @@ import com.example.model.CheckInHistoryEntry;
 import com.example.model.CheckInTask;
 import com.example.ui.hud.AnimeCast;
 import com.example.ui.hud.AnimeShell;
-import com.example.ui.hud.BabyAssets;
 import com.example.ui.hud.CharacterTheme;
 import com.example.ui.hud.HomeIllustration;
 import com.example.ui.hud.HomeMoodPool;
@@ -266,17 +265,9 @@ public class App extends JFrame {
         return AppIconImages.primary(dockIconSwimsuit);
     }
 
-    /** 自繪標題列用趴姿小寶貝；載不到時沿用 App 圖示。 */
+    /** 自繪標題列用低調 Win95 工具小圖示。 */
     private Image titleBarIconImage() {
-        try {
-            BufferedImage prone = BabyAssets.load().prone();
-            if (prone != null) {
-                return prone;
-            }
-        } catch (RuntimeException ignored) {
-            // classpath 缺資源時不阻斷開窗
-        }
-        return appIconImage;
+        return AppBranding.titleBarIcon();
     }
 
     private void initUI() {
@@ -1009,10 +1000,7 @@ public class App extends JFrame {
         window.setPeerOnline(onlinePeerIds.contains(peerId));
         window.setInteractionEnabled(isCloudEnabled() && peerInteractionEnabled);
         window.setFileBusy(peerFileBusy);
-        String avatar = peerAvatars.get(peerId);
-        if (avatar != null && !avatar.isBlank()) {
-            window.setPeerAvatar(avatar);
-        }
+        window.setPeerAvatar(peerAvatars.getOrDefault(peerId, ""));
         window.setLocationRelativeTo(this);
         int offset = 28 * chatWindows.size();
         java.awt.Point origin = window.getLocation();
@@ -1040,10 +1028,32 @@ public class App extends JFrame {
         if (avatar == null || avatar.isBlank()) {
             return;
         }
-        peerAvatars.put(peerId, avatar);
+        applyPeerAvatar(peerId, avatar);
+    }
+
+    /** 以心跳 peers snapshot 為準同步頭貼；空白則清掉並讓聊天視窗改畫首字圓圈。 */
+    void applyPeerAvatarsFromSnapshot(java.util.List<PeerInfo> peers) {
+        if (peers == null) {
+            return;
+        }
+        for (PeerInfo peer : peers) {
+            if (peer == null || peer.clientId == null || peer.clientId.isBlank()) {
+                continue;
+            }
+            applyPeerAvatar(peer.clientId, peer.avatar);
+        }
+    }
+
+    private void applyPeerAvatar(String peerId, String avatar) {
+        String value = avatar == null ? "" : avatar.trim();
+        if (value.isEmpty()) {
+            peerAvatars.remove(peerId);
+        } else {
+            peerAvatars.put(peerId, value);
+        }
         PeerChatWindow window = chatWindows.get(peerId);
         if (window != null) {
-            window.setPeerAvatar(avatar);
+            window.setPeerAvatar(value);
         }
     }
 
