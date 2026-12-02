@@ -101,6 +101,7 @@ public final class AnimeShell extends JPanel {
     private String miniStatusText = "";
     private Runnable onMiniPinToggle;
     private int friendNavUnread;
+    private List<ExtraNavItem> extraNav = List.of();
     private boolean checkInUiVisible = true;
     private final JButton swapIllustrationButton;
     private Runnable swapIllustrationHandler;
@@ -283,7 +284,7 @@ public final class AnimeShell extends JPanel {
     }
 
     private java.awt.Rectangle hotArea(int id) {
-        if (id >= 0 && id < NAV.length && navIdVisible(id)) {
+        if (id >= 0 && id < navIdCount() && navIdVisible(id)) {
             int slot = navSlotForId(id);
             if (slot >= 0) {
                 return tabHitBox(slot);
@@ -300,6 +301,106 @@ public final class AnimeShell extends JPanel {
             }
         }
         return new java.awt.Rectangle();
+    }
+
+    /**
+     * 額外的底部分頁列項目（接在首頁／排程／好友傳檔／日誌／設定之後）。
+     * 內建五個項目的索引、捷徑與徽章行為維持不變。
+     */
+    public static final class ExtraNavItem {
+        private final String id;
+        private final String label;
+        private final String tooltip;
+        private final String iconId;
+        private final int tabIndex;
+
+        public ExtraNavItem(String id, String label, String tooltip, String iconId, int tabIndex) {
+            this.id = id == null ? "" : id;
+            this.label = label == null || label.isBlank() ? id : label;
+            this.tooltip = tooltip == null ? "" : tooltip;
+            this.iconId = iconId == null || iconId.isBlank() ? "plugin" : iconId;
+            this.tabIndex = tabIndex;
+        }
+
+        public String id() {
+            return id;
+        }
+
+        public String label() {
+            return label;
+        }
+
+        public String tooltip() {
+            return tooltip;
+        }
+
+        public String iconId() {
+            return iconId;
+        }
+
+        public int tabIndex() {
+            return tabIndex;
+        }
+    }
+
+    /**
+     * 設定要顯示在底部分頁列的額外外掛項目。傳入空清單則回到內建五個項目。
+     */
+    public void setExtraNavItems(List<ExtraNavItem> items) {
+        this.extraNav = items == null ? List.of() : List.copyOf(items);
+        if (hot >= navIdCount()) {
+            hot = -1;
+        }
+        revalidate();
+        repaint();
+    }
+
+    int extraNavCountForTests() {
+        return extraNav.size();
+    }
+
+    private int navIdCount() {
+        return NAV.length + extraNav.size();
+    }
+
+    private ExtraNavItem extraByNavId(int id) {
+        int index = id - NAV.length;
+        if (index < 0 || index >= extraNav.size()) {
+            return null;
+        }
+        return extraNav.get(index);
+    }
+
+    private String navLabelAt(int id) {
+        if (id >= 0 && id < NAV.length) {
+            return NAV[id];
+        }
+        ExtraNavItem extra = extraByNavId(id);
+        return extra == null ? "" : extra.label();
+    }
+
+    private String navTooltipAt(int id) {
+        if (id >= 0 && id < NAV.length) {
+            return navTooltip(id);
+        }
+        ExtraNavItem extra = extraByNavId(id);
+        return extra == null ? "" : extra.tooltip();
+    }
+
+    private int tabForNavId(int id) {
+        if (id >= 0 && id < NAV.length) {
+            return NAV_TO_TAB[id];
+        }
+        ExtraNavItem extra = extraByNavId(id);
+        return extra == null ? -1 : extra.tabIndex();
+    }
+
+    private String navIconIdAt(int id) {
+        if (id >= 0 && id < NAV.length) {
+            return TabNavIcon.navIconId(id);
+        }
+        ExtraNavItem extra = extraByNavId(id);
+        return extra == null ? "plugin" : extra.iconId();
     }
 
     public boolean isHoldingHome() {
@@ -417,8 +518,8 @@ public final class AnimeShell extends JPanel {
     }
 
     private int navIndexForTab(int tab) {
-        for (int i = 0; i < NAV_TO_TAB.length; i++) {
-            if (NAV_TO_TAB[i] == tab) {
+        for (int i = 0; i < navIdCount(); i++) {
+            if (tabForNavId(i) == tab) {
                 return navSlotForId(i);
             }
         }
@@ -453,7 +554,7 @@ public final class AnimeShell extends JPanel {
     }
 
     private boolean navIdVisible(int id) {
-        if (id < 0 || id >= NAV.length) {
+        if (id < 0 || id >= navIdCount()) {
             return false;
         }
         if (id == SCHEDULE_NAV_ID && !checkInUiVisible) {
@@ -464,7 +565,7 @@ public final class AnimeShell extends JPanel {
 
     private int navSlotCount() {
         int count = 0;
-        for (int id = 0; id < NAV.length; id++) {
+        for (int id = 0; id < navIdCount(); id++) {
             if (navIdVisible(id)) {
                 count++;
             }
@@ -474,7 +575,7 @@ public final class AnimeShell extends JPanel {
 
     private int navIdForSlot(int slot) {
         int seen = 0;
-        for (int id = 0; id < NAV.length; id++) {
+        for (int id = 0; id < navIdCount(); id++) {
             if (!navIdVisible(id)) {
                 continue;
             }
@@ -741,8 +842,8 @@ public final class AnimeShell extends JPanel {
             return CollapsedDesktopClock.hoverToolTip(miniStatusText);
         }
         int id = hit(event.getX(), event.getY());
-        if (id >= 0 && id < NAV.length && navIdVisible(id)) {
-            return navTooltip(id);
+        if (id >= 0 && id < navIdCount() && navIdVisible(id)) {
+            return navTooltipAt(id);
         }
         return null;
     }
@@ -762,8 +863,8 @@ public final class AnimeShell extends JPanel {
             }
             return;
         }
-        if (id >= 0 && id < NAV.length && navIdVisible(id)) {
-            int tab = NAV_TO_TAB[id];
+        if (id >= 0 && id < navIdCount() && navIdVisible(id)) {
+            int tab = tabForNavId(id);
             if (tab < 0) {
                 showHome();
             } else {
@@ -974,7 +1075,7 @@ public final class AnimeShell extends JPanel {
         int selected = holdingHome ? 0 : navIndexForTab(tabs.getSelectedIndex());
         for (int slot = 0; slot < navSlotCount(); slot++) {
             int id = navIdForSlot(slot);
-            paintNavSlot(g, tabHitBox(slot), TabNavIcon.navIconId(id), NAV[id], selected == slot, hot == id, false);
+            paintNavSlot(g, tabHitBox(slot), navIconIdAt(id), navLabelAt(id), selected == slot, hot == id, false);
             if (id == 2 && friendNavUnread > 0) {
                 paintNavUnreadBadge(g, tabHitBox(slot));
             }

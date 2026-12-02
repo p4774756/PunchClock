@@ -1,0 +1,128 @@
+package com.example.ui.hud;
+
+import com.example.plugin.builtin.TaiwanIdPlugin;
+import org.junit.Test;
+
+import javax.swing.JPanel;
+import javax.swing.JTabbedPane;
+import javax.swing.SwingUtilities;
+import java.awt.FontMetrics;
+import java.awt.Graphics2D;
+import java.awt.Rectangle;
+import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
+import java.util.List;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+/** 額外外掛分頁接入底部分頁列時，內建五個項目的索引與徽章行為必須維持不變。 */
+public class AnimeShellPluginNavTest {
+
+    @Test
+    public void extraPluginTabAppearsLastAndOpensItsPane() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            JTabbedPane tabs = new JTabbedPane();
+            for (int i = 0; i < 5; i++) {
+                tabs.addTab("t" + i, new JPanel());
+            }
+            AnimeShell shell = new AnimeShell(null, tabs);
+            shell.setSize(ShellDimensions.DEFAULT_WIDTH, ShellDimensions.DEFAULT_HEIGHT);
+            shell.doLayout();
+            assertEquals(5, AnimeShell.navCount());
+            assertEquals(5, shell.visibleNavSlotCountForTests());
+            assertEquals(-1, AnimeShell.tabForNav(0));
+            assertEquals(0, AnimeShell.tabForNav(1));
+            assertEquals(2, AnimeShell.tabForNav(2));
+            assertEquals(3, AnimeShell.tabForNav(3));
+            assertEquals(1, AnimeShell.tabForNav(4));
+
+            shell.setExtraNavItems(List.of(new AnimeShell.ExtraNavItem(
+                    TaiwanIdPlugin.ID, TaiwanIdPlugin.NAV_LABEL, TaiwanIdPlugin.TOOLTIP,
+                    TaiwanIdPlugin.NAV_ICON, 4)));
+            shell.setSize(ShellDimensions.DEFAULT_WIDTH, ShellDimensions.DEFAULT_HEIGHT);
+            shell.doLayout();
+
+            assertEquals(5, AnimeShell.navCount());
+            assertEquals("排程", AnimeShell.navLabel(1));
+            assertEquals(6, shell.visibleNavSlotCountForTests());
+            assertEquals(1, shell.extraNavCountForTests());
+            assertEquals("首頁", AnimeShell.navLabel(shell.navIdForSlotForTests(0)));
+            assertEquals("排程", AnimeShell.navLabel(shell.navIdForSlotForTests(1)));
+            assertEquals("好友傳檔", AnimeShell.navLabel(shell.navIdForSlotForTests(2)));
+            assertEquals("日誌", AnimeShell.navLabel(shell.navIdForSlotForTests(3)));
+            assertEquals("設定", AnimeShell.navLabel(shell.navIdForSlotForTests(4)));
+            assertEquals(5, shell.navIdForSlotForTests(5));
+
+            Rectangle extraBox = shell.tabHitBox(5);
+            assertTrue(extraBox.width > 20);
+            for (int slot = 0; slot < 5; slot++) {
+                assertFalse("slot " + slot + " overlaps extra",
+                        shell.tabHitBox(slot).intersects(extraBox));
+            }
+
+            MouseEvent click = new MouseEvent(
+                    shell, MouseEvent.MOUSE_PRESSED, 0, MouseEvent.BUTTON1_DOWN_MASK,
+                    extraBox.x + extraBox.width / 2, extraBox.y + extraBox.height / 2,
+                    1, false, MouseEvent.BUTTON1);
+            shell.dispatchEvent(click);
+            assertFalse(shell.isHoldingHome());
+            assertEquals(4, tabs.getSelectedIndex());
+
+            MouseEvent hover = new MouseEvent(
+                    shell, MouseEvent.MOUSE_MOVED, 0, 0,
+                    extraBox.x + extraBox.width / 2, extraBox.y + extraBox.height / 2,
+                    0, false);
+            assertEquals(TaiwanIdPlugin.TOOLTIP, shell.getToolTipText(hover));
+
+            // 隱藏排程後，額外外掛仍在，好友傳檔徽章用的 nav id 仍是 2。
+            shell.setCheckInUiVisible(false);
+            assertEquals(5, shell.visibleNavSlotCountForTests());
+            assertEquals("好友傳檔", AnimeShell.navLabel(shell.navIdForSlotForTests(1)));
+            assertEquals(2, shell.navIdForSlotForTests(1));
+            assertEquals(5, shell.navIdForSlotForTests(4));
+            shell.setCheckInUiVisible(true);
+            assertEquals(6, shell.visibleNavSlotCountForTests());
+        });
+    }
+
+    @Test
+    public void extraNavLabelFitsAtMinimumWidth() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            BufferedImage scratch = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = scratch.createGraphics();
+            try {
+                g.setFont(com.example.ui.UiFonts.chinesePlain(11));
+                FontMetrics fm = g.getFontMetrics();
+                AnimeShell shell = new AnimeShell(null, new JTabbedPane());
+                shell.setExtraNavItems(List.of(new AnimeShell.ExtraNavItem(
+                        TaiwanIdPlugin.ID, TaiwanIdPlugin.NAV_LABEL, TaiwanIdPlugin.TOOLTIP,
+                        TaiwanIdPlugin.NAV_ICON, 4)));
+                int slots = shell.visibleNavSlotCountForTests();
+                assertEquals(6, slots);
+                int slotW = Math.max(36, ShellDimensions.MIN_WIDTH / slots);
+                assertTrue(fm.stringWidth(TaiwanIdPlugin.NAV_LABEL) <= slotW);
+                assertTrue(fm.stringWidth("好友傳檔") <= slotW);
+            } finally {
+                g.dispose();
+            }
+        });
+    }
+
+    @Test
+    public void pluginNavIconsLoad() {
+        for (String id : new String[] {"id-card", "plugin"}) {
+            TabNavIcon idle = TabNavIcon.load(id);
+            TabNavIcon active = TabNavIcon.loadActive(id);
+            assertNotNull(idle);
+            assertNotNull(active);
+            assertTrue(id, idle.ready());
+            assertTrue(id, active.ready());
+            assertNotEquals(id, idle.pixelDigest(), active.pixelDigest());
+        }
+        assertEquals("id-card", new AnimeShell.ExtraNavItem("x", "x", "", "id-card", 4).iconId());
+    }
+}

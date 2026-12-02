@@ -12,8 +12,10 @@ public final class TabOrder {
     public static final int SETTINGS = 200;
     public static final int PEER_TRANSFER = 300;
     public static final int LOG = 400;
+    /** 內建「身分證產生器」，排在系統日誌之後、第三方外掛之前。 */
+    public static final int TAIWAN_ID = 1000;
     /** 第三方外掛預設起點，排在所有內建分頁之後。 */
-    public static final int EXTERNAL_START = 1000;
+    public static final int EXTERNAL_START = 2000;
 
     private TabOrder() {
     }
