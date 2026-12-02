@@ -5,15 +5,20 @@ import org.junit.Test;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollBar;
+import javax.swing.JTable;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
+import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.image.BufferedImage;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -79,6 +84,63 @@ public class Issue1252DesktopUiTest {
         assertTrue("screen should be dark", screen.getRed() + screen.getGreen() + screen.getBlue() < 80);
         assertEquals(16, WindowChrome.titleBarIconSize(icon).width);
         assertEquals(16, WindowChrome.titleBarIconSize(icon).height);
+    }
+
+    @Test
+    public void friendCellPaintsStatusButNotDeviceId() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            Font main = UiFonts.chinesePlain(13);
+            Font bold = UiFonts.chineseBold(13);
+            PanelFactory.PeerInteractionRefs refs = new PanelFactory.PeerInteractionRefs();
+            PanelFactory.createPeerInteractionPanel(refs, main, bold);
+            Map<String, Boolean> online = new LinkedHashMap<>();
+            online.put("小貓", true);
+            Map<String, String> statuses = new LinkedHashMap<>();
+            statuses.put("小貓", "弱掃處理中");
+            refs.peerTable.putClientProperty(PanelFactory.PEER_ONLINE_CLIENT_KEY, online);
+            refs.peerTable.putClientProperty(PanelFactory.PEER_STATUS_TEXTS_KEY, statuses);
+            refs.peerTableModel.addRow(new Object[]{"小貓", PanelFactory.PEER_FAVORITE_OFF});
+            refs.peerTable.setSize(240, 40);
+            refs.peerTable.doLayout();
+            JTable table = refs.peerTable;
+            Component raw = table.prepareRenderer(table.getCellRenderer(0, 0), 0, 0);
+            assertTrue(raw instanceof PeerFriendNameCell);
+            PeerFriendNameCell cell = (PeerFriendNameCell) raw;
+            assertEquals("小貓", cell.displayId());
+            assertEquals("弱掃處理中", cell.statusText());
+            assertEquals("弱掃處理中", cell.visibleStatusText());
+            assertEquals("status starts immediately after the avatar, with no device id in between",
+                    cell.avatarEndX(), cell.statusStartX());
+
+            cell.setBackground(CandyTheme.ROW);
+            cell.setSize(table.getColumnModel().getColumn(0).getWidth(), table.getRowHeight());
+            BufferedImage image = new BufferedImage(cell.getWidth(), cell.getHeight(), BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g = image.createGraphics();
+            try {
+                cell.paint(g);
+            } finally {
+                g.dispose();
+            }
+            int midY = image.getHeight() / 2;
+            boolean sawStatus = false;
+            for (int x = cell.statusStartX(); x < image.getWidth(); x++) {
+                Color c = new Color(image.getRGB(x, midY), true);
+                if (c.getAlpha() > 200 && Math.abs(c.getRed() - PeerFriendNameCell.STATUS_MUTED.getRed()) <= 56
+                        && Math.abs(c.getGreen() - PeerFriendNameCell.STATUS_MUTED.getGreen()) <= 56
+                        && Math.abs(c.getBlue() - PeerFriendNameCell.STATUS_MUTED.getBlue()) <= 56) {
+                    sawStatus = true;
+                    break;
+                }
+            }
+            assertTrue("status text should be painted beside the avatar", sawStatus);
+
+            Rectangle rect = table.getCellRect(0, 0, false);
+            int y = rect.y + rect.height / 2;
+            assertEquals("小貓", table.getToolTipText(new MouseEvent(
+                    table, MouseEvent.MOUSE_MOVED, 0L, 0, rect.x + 6, y, 0, false)));
+            assertEquals("弱掃處理中", table.getToolTipText(new MouseEvent(
+                    table, MouseEvent.MOUSE_MOVED, 0L, 0, rect.x + cell.statusStartX() + 2, y, 0, false)));
+        });
     }
 
     @Test

@@ -27,7 +27,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * 好友表「好友」欄恢復名稱＋狀態同一行；過長狀態以省略號裁切，
+ * 好友表「好友」欄只畫頭像與狀態（不畫裝置 ID）；過長狀態以省略號裁切，
  * 頭貼與狀態區的 tooltip 分開（裝置 ID／完整狀態）。
  */
 public class Issue858PeerStatusMarqueeTest {
@@ -37,39 +37,50 @@ public class Issue858PeerStatusMarqueeTest {
     private static final Color STATUS_HIGH = PeerFriendNameCell.STATUS_HIGH;
 
     @Test
-    public void noStatusSingleRowHeight() throws Exception {
+    public void noStatusShowsOnlyAvatar() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             PeerTableFixture fx = build(new RowSpec("AA123", "", true), COL_W);
             assertEquals(30, fx.table.getRowHeight());
             assertFalse(fx.nameCell(0).needsStatusMarquee());
             assertEquals("AA123", fx.nameCell(0).displayId());
             assertEquals("", fx.nameCell(0).statusText());
+            assertEquals("", fx.nameCell(0).visibleStatusText());
             BufferedImage shot = paintNameCell(fx, 0, false);
             maybeWrite(shot, "no-status");
-            assertTrue("name should be painted next to the avatar", paintsColorBeyondBadge(shot, Color.BLACK, 80));
+            assertFalse("device id must not be painted when status is empty",
+                    paintsColorBeyondBadge(shot, Color.BLACK, 80));
+            assertFalse(paintsColorBeyondBadge(shot, STATUS_MUTED, 40));
             PeerTableFixture withStatus = build(new RowSpec("BB456", "忙碌", true), COL_W);
             assertEquals(fx.table.getRowHeight(), withStatus.table.getRowHeight());
         });
     }
 
     @Test
-    public void shortStatusVisibleOnUnselectedAndSelectedRows() throws Exception {
+    public void shortStatusVisibleOnUnselectedAndSelectedRowsWithoutDeviceId() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             PeerTableFixture fx = build(new RowSpec("小貓", "弱掃處理中", true), COL_W);
-            assertEquals("弱掃處理中", fx.nameCell(0).statusText());
-            assertEquals("弱掃處理中", fx.nameCell(0).visibleStatusText());
-            assertFalse(fx.nameCell(0).needsStatusMarquee());
+            PeerFriendNameCell cell = fx.nameCell(0);
+            assertEquals("弱掃處理中", cell.statusText());
+            assertEquals("弱掃處理中", cell.visibleStatusText());
+            assertEquals(cell.avatarEndX(), cell.statusStartX());
+            assertFalse(cell.needsStatusMarquee());
 
             BufferedImage unselected = paintNameCell(fx, 0, false);
             maybeWrite(unselected, "short-status-unselected");
-            assertTrue("unselected name should be dark", paintsColorBeyondBadge(unselected, Color.BLACK, 80));
-            assertTrue("unselected status should be muted gray", paintsColorBeyondBadge(unselected, STATUS_MUTED, 56));
+            assertTrue("unselected status should be dark on white",
+                    paintsColorBeyondBadge(unselected, STATUS_MUTED, 56));
 
             fx.table.setRowSelectionInterval(0, 0);
             BufferedImage selected = paintNameCell(fx, 0, true);
             maybeWrite(selected, "short-status-selected");
-            assertTrue("selected name should be white on navy", paintsColorBeyondBadge(selected, Color.WHITE, 80));
-            assertTrue("selected status should be light gray", paintsColorBeyondBadge(selected, STATUS_HIGH, 56));
+            assertTrue("selected status should be white on navy",
+                    paintsColorBeyondBadge(selected, STATUS_HIGH, 56));
+
+            // 不同裝置 ID、相同狀態：頭像右側畫面應幾乎一樣，證明沒有把 ID 畫進去。
+            PeerTableFixture other = build(new RowSpec("ZZZZLONGNAME", "弱掃處理中", true), COL_W);
+            BufferedImage otherShot = paintNameCell(other, 0, false);
+            assertTrue("status text starts at the same place regardless of device id",
+                    textRegionSimilar(unselected, otherShot));
         });
     }
 
@@ -83,13 +94,14 @@ public class Issue858PeerStatusMarqueeTest {
             assertEquals(status, cell.statusText());
             assertNotEquals(status, visible);
             assertTrue(visible.endsWith("…"));
+            assertFalse(visible.contains("yes123Mac"));
             assertEquals(30, fx.table.getRowHeight());
             assertFalse(cell.needsStatusMarquee());
 
             BufferedImage shot = paintNameCell(fx, 0, false);
             maybeWrite(shot, "long-status-ellipsis");
-            assertTrue("name stays visible", paintsColorBeyondBadge(shot, Color.BLACK, 80));
-            assertTrue("truncated status still uses muted color", paintsColorBeyondBadge(shot, STATUS_MUTED, 56));
+            assertTrue("truncated status still uses status color",
+                    paintsColorBeyondBadge(shot, STATUS_MUTED, 56));
         });
     }
 
@@ -114,7 +126,19 @@ public class Issue858PeerStatusMarqueeTest {
 
             assertEquals("小貓", cell.tooltipForX(2));
             assertEquals(status, cell.tooltipForX(cell.statusStartX() + 1));
-            assertNull(cell.tooltipForX((cell.avatarEndX() + cell.statusStartX()) / 2));
+        });
+    }
+
+    @Test
+    public void emptyStatusTooltipIsNullBesideAvatar() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            PeerTableFixture fx = build(new RowSpec("AA123", "", true), COL_W);
+            PeerFriendNameCell cell = fx.nameCell(0);
+            Rectangle rect = fx.table.getCellRect(0, 0, false);
+            int midY = fx.table.getRowHeight() / 2;
+            assertEquals("AA123", fx.table.getToolTipText(mouse(fx.table, rect.x + 6, rect.y + midY)));
+            assertNull(fx.table.getToolTipText(mouse(fx.table, rect.x + cell.statusStartX() + 8, rect.y + midY)));
+            assertNull(cell.tooltipForX(cell.statusStartX() + 8));
         });
     }
 
@@ -247,6 +271,23 @@ public class Issue858PeerStatusMarqueeTest {
             }
         }
         return false;
+    }
+
+    private static boolean textRegionSimilar(BufferedImage a, BufferedImage b) {
+        int midY = Math.min(a.getHeight(), b.getHeight()) / 2;
+        int start = Math.min(Math.min(a.getWidth(), b.getWidth()) - 1, 4 + 18 + 8);
+        int end = Math.min(a.getWidth(), b.getWidth());
+        int compared = 0;
+        int close = 0;
+        for (int x = start; x < end; x++) {
+            Color ca = new Color(a.getRGB(x, midY), true);
+            Color cb = new Color(b.getRGB(x, midY), true);
+            compared++;
+            if (colorNear(ca, cb, 24)) {
+                close++;
+            }
+        }
+        return compared > 0 && close * 100 / compared >= 90;
     }
 
     private static boolean paintsColor(BufferedImage image, Color target, int tol) {

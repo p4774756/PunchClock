@@ -14,16 +14,15 @@ import java.awt.event.MouseEvent;
 import javax.swing.border.EmptyBorder;
 
 /**
- * 好友表第 0 欄：頭像、名稱與自訂狀態同一行。
- * 狀態過長時以省略號裁切；完整文字改由滑鼠停留在狀態區顯示。
- * 頭貼（或名稱左側）的 tooltip 只顯示裝置 ID。
+ * 好友表第 0 欄：只畫頭像／在線點與自訂狀態，不在儲存格內畫裝置 ID。
+ * 狀態過長時以省略號裁切；完整文字由滑鼠停留在狀態區顯示。
+ * 頭貼的 tooltip 只顯示裝置 ID。
  */
 final class PeerFriendNameCell extends JPanel {
 
-    static final int STATUS_GAP = 8;
-    static final int ICON_TEXT_GAP = 4;
-    static final Color STATUS_MUTED = new Color(0x64, 0x64, 0x64);
-    static final Color STATUS_HIGH = new Color(0xE8, 0xE8, 0xF0);
+    static final int ICON_TEXT_GAP = 6;
+    static final Color STATUS_MUTED = new Color(0x20, 0x20, 0x20);
+    static final Color STATUS_HIGH = Color.WHITE;
     private static final String ELLIPSIS = "…";
 
     private final EmptyBorder cellBorder = new EmptyBorder(4, 4, 4, 2);
@@ -31,11 +30,9 @@ final class PeerFriendNameCell extends JPanel {
     private Icon icon;
     private String displayId = "";
     private String status = "";
-    private boolean self;
-    private boolean highContrast;
     private Font mainFont = UiFonts.chinesePlain(13);
-    private Font boldFont = UiFonts.chineseBold(13);
     private int columnWidth;
+    private boolean highContrast;
 
     PeerFriendNameCell() {
         setOpaque(true);
@@ -57,9 +54,7 @@ final class PeerFriendNameCell extends JPanel {
         this.columnWidth = Math.max(0, colWidth);
         this.displayId = displayId == null ? "" : displayId;
         this.status = status == null ? "" : status.trim();
-        this.self = self;
         this.mainFont = mainFont != null ? mainFont : UiFonts.chinesePlain(13);
-        this.boldFont = boldFont != null ? boldFont : UiFonts.chineseBold(13);
         this.icon = icon;
         this.highContrast = highContrast;
         setToolTipText(null);
@@ -81,7 +76,7 @@ final class PeerFriendNameCell extends JPanel {
         return icon;
     }
 
-    /** 名稱右側狀態實際畫出的字（過長時含省略號）。 */
+    /** 頭像右側實際畫出的狀態（過長時含省略號）。沒有狀態時為空字串。 */
     String visibleStatusText() {
         if (status.isEmpty()) {
             return "";
@@ -94,7 +89,7 @@ final class PeerFriendNameCell extends JPanel {
     }
 
     int avatarEndX() {
-        return cellLayout().nameStart;
+        return cellLayout().statusStart;
     }
 
     int statusStartX() {
@@ -106,10 +101,10 @@ final class PeerFriendNameCell extends JPanel {
      */
     String tooltipForX(int x) {
         Layout layout = cellLayout();
-        if (x < layout.nameStart) {
+        if (x < layout.statusStart) {
             return displayId.isEmpty() ? null : displayId;
         }
-        if (!status.isEmpty() && x >= layout.statusStart) {
+        if (!status.isEmpty()) {
             return status;
         }
         return null;
@@ -131,11 +126,9 @@ final class PeerFriendNameCell extends JPanel {
     int measureContentWidth() {
         Insets in = cellBorder.getBorderInsets(this);
         int iconPart = icon == null ? 0 : icon.getIconWidth() + ICON_TEXT_GAP;
-        FontMetrics nameFm = getFontMetrics(nameFont());
-        int total = in.left + in.right + iconPart + nameFm.stringWidth(displayId);
+        int total = in.left + in.right + iconPart;
         if (!status.isEmpty()) {
-            FontMetrics statusFm = getFontMetrics(statusFont());
-            total += STATUS_GAP + statusFm.stringWidth(status);
+            total += getFontMetrics(statusFont()).stringWidth(status);
         }
         return total;
     }
@@ -164,15 +157,6 @@ final class PeerFriendNameCell extends JPanel {
                 int iconY = in.top + (innerH - icon.getIconHeight()) / 2;
                 icon.paintIcon(this, g, in.left, iconY);
             }
-            Font nameFont = nameFont();
-            g.setFont(nameFont);
-            FontMetrics nameFm = g.getFontMetrics();
-            g.setColor(highContrast ? Color.WHITE : Color.BLACK);
-            int nameSlot = Math.max(0, layout.right - layout.nameStart);
-            String visibleName = clipToWidth(displayId, nameFm, nameSlot);
-            if (!visibleName.isEmpty()) {
-                g.drawString(visibleName, layout.nameStart, layout.baseline);
-            }
             if (status.isEmpty() || layout.statusSlot <= 0) {
                 return;
             }
@@ -189,13 +173,8 @@ final class PeerFriendNameCell extends JPanel {
         }
     }
 
-    private Font nameFont() {
-        return self ? boldFont : mainFont;
-    }
-
     private Font statusFont() {
-        int size = Math.max(10, mainFont.getSize() - 1);
-        return UiFonts.chinesePlain(size);
+        return mainFont;
     }
 
     private int cellWidth() {
@@ -215,20 +194,14 @@ final class PeerFriendNameCell extends JPanel {
         int height = cellHeight();
         int innerH = Math.max(0, height - in.top - in.bottom);
         int right = Math.max(in.left, width - in.right);
-        int nameStart = in.left;
+        int statusStart = in.left;
         if (icon != null) {
-            nameStart = in.left + icon.getIconWidth() + ICON_TEXT_GAP;
+            statusStart = in.left + icon.getIconWidth() + ICON_TEXT_GAP;
         }
-        FontMetrics nameFm = getFontMetrics(nameFont());
-        int nameW = nameFm.stringWidth(displayId);
-        int nameEnd = nameStart + nameW;
-        int baseline = in.top + (innerH + nameFm.getAscent() - nameFm.getDescent()) / 2;
-        if (status.isEmpty()) {
-            return new Layout(nameStart, nameEnd, nameEnd, 0, right, baseline);
-        }
-        int statusStart = nameEnd + STATUS_GAP;
-        int statusSlot = Math.max(0, right - statusStart);
-        return new Layout(nameStart, nameEnd, statusStart, statusSlot, right, baseline);
+        FontMetrics fm = getFontMetrics(statusFont());
+        int baseline = in.top + (innerH + fm.getAscent() - fm.getDescent()) / 2;
+        int statusSlot = status.isEmpty() ? 0 : Math.max(0, right - statusStart);
+        return new Layout(statusStart, statusSlot, right, baseline);
     }
 
     static String clipToWidth(String text, FontMetrics fm, int maxWidth) {
@@ -254,16 +227,12 @@ final class PeerFriendNameCell extends JPanel {
     }
 
     private static final class Layout {
-        final int nameStart;
-        final int nameEnd;
         final int statusStart;
         final int statusSlot;
         final int right;
         final int baseline;
 
-        Layout(int nameStart, int nameEnd, int statusStart, int statusSlot, int right, int baseline) {
-            this.nameStart = nameStart;
-            this.nameEnd = nameEnd;
+        Layout(int statusStart, int statusSlot, int right, int baseline) {
             this.statusStart = statusStart;
             this.statusSlot = statusSlot;
             this.right = right;
