@@ -10,7 +10,7 @@ import java.awt.image.BufferedImage;
 import static org.junit.Assert.assertTrue;
 
 /**
- * #1183：不確定進度粉色段上下滿高，並會左右來回。
+ * #1183：不確定進度填色段上下滿高，並會左右來回。
  */
 public class Issue1183IndeterminateProgressTest {
 

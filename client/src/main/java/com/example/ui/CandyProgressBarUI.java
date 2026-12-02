@@ -12,18 +12,19 @@ import java.awt.Graphics2D;
 import java.awt.Insets;
 import java.awt.RenderingHints;
 import java.awt.Shape;
-import java.awt.geom.RoundRectangle2D;
 
 /**
- * 傳檔／更新用自繪進度條：深色軌道、粉色滿高填色，不定進度為來回滑塊。
- * 不使用系統 Aqua 進度條（在 Mac 上幾乎看不見），也不再畫走路小人。
+ * 傳檔／更新用自繪進度條：Win95 凹陷白軌道、標題列寶藍填色，
+ * 不定進度為來回滑塊。不使用系統 Aqua 進度條（在 Mac 上幾乎看不見）。
  */
 public final class CandyProgressBarUI extends BasicProgressBarUI {
 
-    static final Color TRACK = new Color(0x2C, 0x20, 0x4C);
-    static final Color FILL = new Color(0xFF, 0x78, 0xB5);
-    private static final Color TEXT_ON_FILL = new Color(0x2C, 0x20, 0x4C);
-    private static final Color TEXT_ON_TRACK = Color.WHITE;
+    /** 凹陷井底，與輸入框同為白底。 */
+    static final Color TRACK = Color.WHITE;
+    /** 與視窗標題列同一抹寶藍，取代舊夜色主題的霓虹粉。 */
+    static final Color FILL = ClassicBevel.TITLE_TOP;
+    private static final Color TEXT_ON_FILL = Color.WHITE;
+    private static final Color TEXT_ON_TRACK = CandyTheme.INK;
     private static final int INDET_MS = 40;
     private static final int INDET_HALF_CYCLE = 40;
 
@@ -82,17 +83,15 @@ public final class CandyProgressBarUI extends BasicProgressBarUI {
         }
         Graphics2D g2 = (Graphics2D) g.create();
         try {
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             int x = b.left;
             int y = b.top;
-            Color bg = progressBar.getBackground();
-            g2.setColor(bg != null ? bg : TRACK);
+            Color face = progressBar.getBackground();
+            g2.setColor(face != null ? face : ClassicBevel.FACE);
             g2.fillRect(0, 0, progressBar.getWidth(), progressBar.getHeight());
-            int arc = Math.max(6, Math.min(height, 12));
-            Shape trackShape = new RoundRectangle2D.Float(x, y, width, height, arc, arc);
             g2.setColor(TRACK);
-            g2.fill(trackShape);
+            g2.fillRect(x, y, width, height);
 
             int fillX = x;
             int fillW = 0;
@@ -114,14 +113,8 @@ public final class CandyProgressBarUI extends BasicProgressBarUI {
                 fillW = width;
             }
             if (fillW > 0) {
-                Graphics2D clipped = (Graphics2D) g2.create();
-                try {
-                    clipped.setClip(trackShape);
-                    clipped.setColor(FILL);
-                    clipped.fillRect(fillX, y, fillW, height);
-                } finally {
-                    clipped.dispose();
-                }
+                g2.setColor(FILL);
+                g2.fillRect(fillX, y, fillW, height);
             }
             if (!indeterminate && progressBar.isStringPainted()) {
                 String text = progressBar.getString();

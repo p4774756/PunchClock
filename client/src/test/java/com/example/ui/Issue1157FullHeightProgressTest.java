@@ -10,7 +10,7 @@ import java.awt.image.BufferedImage;
 import static org.junit.Assert.assertTrue;
 
 /**
- * #1157：粉色填色上下貼齊軌道內高。
+ * #1157：填色上下貼齊軌道內高。
  */
 public class Issue1157FullHeightProgressTest {
 
