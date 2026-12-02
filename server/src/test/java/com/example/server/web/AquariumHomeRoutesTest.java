@@ -91,6 +91,16 @@ public class AquariumHomeRoutesTest {
         assertEquals(200, avatar.statusCode());
         assertTrue(avatar.headers().firstValue("content-type").orElse("").toLowerCase().contains("image/webp"));
         assertFalse(avatar.body() == null || avatar.body().isEmpty());
+        for (String portrait : new String[] {
+                "/img/oki-portrait-blouse.webp",
+                "/img/oki-portrait-knit.webp",
+                "/img/oki-portrait-blazer.webp"
+        }) {
+            HttpResponse<String> img = get(portrait);
+            assertEquals(portrait, 200, img.statusCode());
+            assertTrue(portrait, img.headers().firstValue("content-type").orElse("").toLowerCase().contains("image/webp"));
+            assertFalse(portrait, img.body() == null || img.body().isEmpty());
+        }
     }
 
     @Test

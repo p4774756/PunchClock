@@ -72,6 +72,14 @@ test('首頁只有滿版像素水族箱 canvas、左上角狀態卡與右下角�
     assert.equal(pbuf.subarray(0, 4).toString('ascii'), 'RIFF');
     assert.equal(pbuf.subarray(8, 12).toString('ascii'), 'WEBP');
   }
+  for (const name of ['oki-portrait-blouse.webp', 'oki-portrait-knit.webp', 'oki-portrait-blazer.webp']) {
+    const portrait = join(publicRoot, 'img', name);
+    assert.equal(existsSync(portrait), true, name + ' 要在 public/img');
+    const pbuf = readFileSync(portrait);
+    assert.ok(pbuf.length >= 30000 && pbuf.length <= 70000, name + ' 應為 512 寫實 webp（約 30–70 KB），實際 ' + pbuf.length);
+    assert.equal(pbuf.subarray(0, 4).toString('ascii'), 'RIFF');
+    assert.equal(pbuf.subarray(8, 12).toString('ascii'), 'WEBP');
+  }
 });
 
 test('辦公室、經絡、超時空與 Three.js 前端都已移除', () => {

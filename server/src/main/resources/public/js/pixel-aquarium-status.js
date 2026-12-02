@@ -23,6 +23,15 @@ export const OKI_IDLE_CYCLE_MAX_MS = 90000;
 export const OKI_DONE_BURST_MS = 10 * 60 * 1000;
 export const OKI_MANUAL_HOLD_MS = 20000;
 
+/** 魚缸 Oki 小卡輪播的寫實秘書肖像（OKI-378）。待命與上工中共用，剛收尾仍用 done 姿勢。 */
+export const OKI_PORTRAIT = Object.freeze({
+  blouse: '/img/oki-portrait-blouse.webp',
+  knit: '/img/oki-portrait-knit.webp',
+  blazer: '/img/oki-portrait-blazer.webp'
+});
+export const OKI_PORTRAIT_KEYS = Object.freeze(['blouse', 'knit', 'blazer']);
+export const OKI_PORTRAIT_CYCLE_MS = 45000;
+
 
 export function cacheQueryFromSrc(src) {
   const s = String(src == null ? '' : src);
@@ -30,13 +39,31 @@ export function cacheQueryFromSrc(src) {
   return q >= 0 ? s.slice(q) : '';
 }
 
+export function isPortraitKey(key) {
+  return OKI_PORTRAIT_KEYS.indexOf(key) >= 0;
+}
+
+export function randomPortraitKey(randomFn) {
+  const rnd = typeof randomFn === 'function' ? randomFn() : Math.random();
+  const unit = Number.isFinite(rnd) ? Math.min(1, Math.max(0, rnd)) : 0;
+  const idx = Math.min(OKI_PORTRAIT_KEYS.length - 1, Math.floor(unit * OKI_PORTRAIT_KEYS.length));
+  return OKI_PORTRAIT_KEYS[idx];
+}
+
+export function nextPortraitKey(currentKey) {
+  return nextPoseKey(isPortraitKey(currentKey) ? currentKey : OKI_PORTRAIT_KEYS[0], OKI_PORTRAIT_KEYS);
+}
+
 export function poseSrc(key, cacheQuery) {
-  const path = OKI_POSE[key] || OKI_POSE.default;
+  const path = (isPortraitKey(key) ? OKI_PORTRAIT[key] : null) || OKI_POSE[key] || OKI_POSE.default;
   return path + (cacheQuery || '');
 }
 
 export function poseKeyFromSrc(src) {
   const path = String(src == null ? '' : src).split('?')[0];
+  for (const key of OKI_PORTRAIT_KEYS) {
+    if (OKI_PORTRAIT[key] === path) return key;
+  }
   for (const key of OKI_ALL_POSE_KEYS) {
     if (OKI_POSE[key] === path) return key;
   }
@@ -71,17 +98,19 @@ export function isCompletedRecently(body, now, windowMs) {
   return t > 0 && at - t >= 0 && at - t < win;
 }
 
-/** 決定目前該顯示哪一個姿勢。手動切換在 hold 期間優先於狀態姿勢。 */
+/** 決定目前該顯示哪一個姿勢。手動切換在 hold 期間優先於狀態姿勢。
+ * 待命與上工中都輪播寫實肖像；剛收尾的 done 姿勢與既有 fallback 不變。
+ */
 export function resolveOkiPoseKey(opts) {
   const o = opts && typeof opts === 'object' ? opts : {};
   const now = typeof o.now === 'number' && Number.isFinite(o.now) ? o.now : Date.now();
-  if (o.manualKey && OKI_POSE[o.manualKey] && (o.manualUntil == null || now < o.manualUntil)) {
+  if (o.manualKey && (OKI_POSE[o.manualKey] || OKI_PORTRAIT[o.manualKey])
+      && (o.manualUntil == null || now < o.manualUntil)) {
     return o.manualKey;
   }
-  if (o.active) return 'working';
-  if (typeof o.doneUntil === 'number' && now < o.doneUntil) return 'done';
-  if (o.completedRecently) return 'done';
-  return OKI_IDLE_POSE_KEYS.indexOf(o.idleKey) >= 0 ? o.idleKey : 'default';
+  if (typeof o.doneUntil === 'number' && now < o.doneUntil && !o.active) return 'done';
+  if (o.completedRecently && !o.active) return 'done';
+  return isPortraitKey(o.portraitKey) ? o.portraitKey : OKI_PORTRAIT_KEYS[0];
 }
 
 export function prefersReducedMotion(win) {
@@ -104,8 +133,8 @@ export function nextIdleCycleDelay(randomFn) {
 export function preloadOkiPoses(cacheQuery, ImageCtor) {
   if (typeof ImageCtor !== 'function') return [];
   const created = [];
-  for (const key of OKI_ALL_POSE_KEYS) {
-    if (key === 'default') continue;
+  const keys = OKI_PORTRAIT_KEYS.concat(OKI_ALL_POSE_KEYS.filter((k) => k !== 'default'));
+  for (const key of keys) {
     const im = new ImageCtor();
     if (!im) continue;
     try { im.decoding = 'async'; } catch (_err) {}
@@ -475,9 +504,10 @@ export function mountAquariumStatus(opts) {
   let view = formatStatusBadge(null, nowFn());
   let expanded = false;
   let timer = 0;
-  let idleTimer = 0;
+  let portraitTimer = 0;
   let closed = false;
-  let idleKey = 'default';
+  let portraitKey = randomPortraitKey(randomFn);
+  let nextPortraitAt = 0;
   let doneUntil = 0;
   let manualKey = '';
   let manualUntil = 0;
@@ -495,41 +525,41 @@ export function mountAquariumStatus(opts) {
       active: !!(view && view.active),
       doneUntil,
       completedRecently: !!(view && view.recentlyDone),
-      idleKey,
+      portraitKey,
       manualKey,
       manualUntil,
       now: nowFn()
     });
   }
 
-  function clearIdleTimer() {
-    if (idleTimer && win && typeof win.clearTimeout === 'function') win.clearTimeout(idleTimer);
-    idleTimer = 0;
+  function clearPortraitTimer() {
+    if (portraitTimer && win && typeof win.clearTimeout === 'function') win.clearTimeout(portraitTimer);
+    portraitTimer = 0;
   }
 
-  function scheduleIdleCycle() {
-    clearIdleTimer();
+  function schedulePortraitCycle() {
+    clearPortraitTimer();
     if (closed || !win || typeof win.setTimeout !== 'function') return;
     const now = nowFn();
     if (manualKey && now < manualUntil) {
-      idleTimer = win.setTimeout(() => {
+      portraitTimer = win.setTimeout(() => {
         manualKey = '';
         manualUntil = 0;
         paint();
       }, Math.max(0, manualUntil - now));
       return;
     }
-    const key = currentKey();
-    if (key === 'done' && doneUntil > now) {
-      idleTimer = win.setTimeout(() => { paint(); }, Math.max(0, doneUntil - now));
+    if (currentKey() === 'done' && doneUntil > now) {
+      portraitTimer = win.setTimeout(() => { paint(); }, Math.max(0, doneUntil - now));
       return;
     }
-    if (key === 'working' || key === 'done') return;
     if (prefersReducedMotion(win)) return;
-    idleTimer = win.setTimeout(() => {
-      idleKey = nextPoseKey(idleKey, OKI_IDLE_POSE_KEYS);
+    if (!nextPortraitAt || nextPortraitAt <= now) nextPortraitAt = now + OKI_PORTRAIT_CYCLE_MS;
+    portraitTimer = win.setTimeout(() => {
+      portraitKey = nextPortraitKey(portraitKey);
+      nextPortraitAt = nowFn() + OKI_PORTRAIT_CYCLE_MS;
       paint();
-    }, nextIdleCycleDelay(randomFn));
+    }, Math.max(0, nextPortraitAt - now));
   }
 
   function paint() {
@@ -538,7 +568,7 @@ export function mountAquariumStatus(opts) {
       animate: !prefersReducedMotion(win),
       win
     });
-    scheduleIdleCycle();
+    schedulePortraitCycle();
   }
 
   function onToggle(ev) {
@@ -557,7 +587,9 @@ export function mountAquariumStatus(opts) {
     stopBadgeEvent(ev);
     if (typeof ev.preventDefault === 'function') ev.preventDefault();
     const now = nowFn();
-    manualKey = nextPoseKey(currentKey(), OKI_ALL_POSE_KEYS);
+    portraitKey = nextPortraitKey(portraitKey);
+    nextPortraitAt = now + OKI_PORTRAIT_CYCLE_MS;
+    manualKey = portraitKey;
     manualUntil = now + OKI_MANUAL_HOLD_MS;
     paint();
   }
@@ -624,7 +656,7 @@ export function mountAquariumStatus(opts) {
     },
     stop() {
       closed = true;
-      clearIdleTimer();
+      clearPortraitTimer();
       if (timer && win && typeof win.clearInterval === 'function') win.clearInterval(timer);
       timer = 0;
       root.removeEventListener('pointerdown', onInside);
