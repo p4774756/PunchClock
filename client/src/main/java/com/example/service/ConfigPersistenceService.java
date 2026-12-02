@@ -143,6 +143,8 @@ public class ConfigPersistenceService {
         public int homeAlbumRotateSeconds = 30;
         /** 首頁相簿輪播是否隨機順序。 */
         public boolean homeAlbumRotateRandom = false;
+        /** 使用者在「設定 → 外掛」關閉的外掛 id（隱藏分頁入口）；空清單表示全部顯示。 */
+        public List<String> disabledPlugins = new ArrayList<>();
     }
 
     private static SlotSettings defaultWorkIn() {
@@ -302,6 +304,20 @@ public class ConfigPersistenceService {
             config.privateAlbumDirectory = config.privateAlbumDirectory.trim();
         }
         config.homeAlbumRotateSeconds = normalizeHomeAlbumRotateSeconds(config.homeAlbumRotateSeconds);
+        config.disabledPlugins = normalizePluginIds(config.disabledPlugins);
+    }
+
+    /** 去掉 null、空白與重複，排序後回傳新清單，讓設定檔內容穩定。 */
+    static List<String> normalizePluginIds(List<String> ids) {
+        java.util.TreeSet<String> out = new java.util.TreeSet<>();
+        if (ids != null) {
+            for (String id : ids) {
+                if (id != null && !id.isBlank()) {
+                    out.add(id.trim());
+                }
+            }
+        }
+        return new ArrayList<>(out);
     }
 
     public static int normalizeHomeAlbumRotateSeconds(int seconds) {

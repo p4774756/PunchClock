@@ -29,8 +29,10 @@ public class PanelFactory {
     public static final int SETTINGS_CONNECTION_TAB = 0;
     /** 設定分頁的「外觀」子分頁。 */
     public static final int SETTINGS_APPEARANCE_TAB = 1;
+    /** 設定分頁的「外掛」子分頁；啟用或隱藏各個外掛分頁。 */
+    public static final int SETTINGS_PLUGINS_TAB = 2;
     /** 設定分頁的「關於」子分頁；版本與程式更新。 */
-    public static final int SETTINGS_ABOUT_TAB = 2;
+    public static final int SETTINGS_ABOUT_TAB = 3;
 
     /** 執行紀錄同時看得到的筆數。最近十筆裡先露出這幾列，其餘再捲。 */
     static final int HISTORY_VISIBLE_ROWS = 5;
@@ -167,11 +169,15 @@ public class PanelFactory {
         tabs.addTab("外觀", settingsPage(
                 settingsSection("Dock 圖示", boldFont, dockIconSwimsuitRow(refs, mainFont, boldFont)),
                 settingsSection("私房相簿", boldFont, privateAlbumRow(refs, mainFont, boldFont, fieldFont))));
+        refs.pluginSettingsPanel = new PluginSettingsPanel(mainFont, boldFont);
+        tabs.addTab("外掛", settingsPage(
+                settingsSection("已安裝的外掛", boldFont, refs.pluginSettingsPanel)));
         tabs.addTab("關於", settingsPage(
                 settingsSection("版本", boldFont, versionInfo),
                 settingsSection("程式更新", boldFont, updates)));
         tabs.setToolTipTextAt(SETTINGS_CONNECTION_TAB, "雲端連線與中繼 Proxy");
         tabs.setToolTipTextAt(SETTINGS_APPEARANCE_TAB, "Dock 圖示與私房相簿");
+        tabs.setToolTipTextAt(SETTINGS_PLUGINS_TAB, "開啟或隱藏各個外掛分頁");
         tabs.setToolTipTextAt(SETTINGS_ABOUT_TAB, "版本資訊與程式更新");
         tabs.setSelectedIndex(SETTINGS_CONNECTION_TAB);
         return tabs;
@@ -597,6 +603,7 @@ public class PanelFactory {
         public JToggleButton dockIconSwimsuitSwitch;
         public JSlider windowTransparencySlider;
         public JLabel windowTransparencyValueLabel;
+        public PluginSettingsPanel pluginSettingsPanel;
         public JToggleButton privateAlbumVisibleSwitch;
         public JTextField privateAlbumDirectoryField;
         public JButton privateAlbumChooseFolderButton;

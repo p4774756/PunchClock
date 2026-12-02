@@ -2,6 +2,8 @@ package com.example.ui.hud;
 
 import com.example.model.CheckInTask;
 import com.example.model.TaskStatus;
+import com.example.plugin.builtin.PeerTransferPlugin;
+import com.example.plugin.builtin.SchedulePlugin;
 import com.example.service.SchedulerService;
 import com.example.ui.CandyButton;
 import com.example.ui.CandyTheme;
@@ -69,6 +71,7 @@ public final class AnimeShell extends JPanel {
     /** 分頁：首頁、排程0、好友2、日誌3、設定1 */
     private static final int[] NAV_TO_TAB = {-1, 0, 2, 3, 1};
     private static final int SCHEDULE_NAV_ID = 1;
+    private static final int PEER_NAV_ID = 2;
     public static final int CHARACTER_HIT = 20;
 
     private final JTabbedPane tabs;
@@ -103,6 +106,8 @@ public final class AnimeShell extends JPanel {
     private int friendNavUnread;
     private List<ExtraNavItem> extraNav = List.of();
     private boolean checkInUiVisible = true;
+    /** 使用者在「設定 → 外掛」關閉的外掛 id；只影響底部分頁列入口，分頁本身仍在 {@link #tabs} 裡。 */
+    private Set<String> hiddenPluginIds = Set.of();
     private final JButton swapIllustrationButton;
     private Runnable swapIllustrationHandler;
     private final HomeAlbumSlideshow homeAlbum;
@@ -474,6 +479,10 @@ public final class AnimeShell extends JPanel {
             showHome();
             return;
         }
+        if (isTabHidden(index)) {
+            showHome();
+            return;
+        }
         holdingHome = false;
         if (index >= 0 && index < tabs.getTabCount() && tabs.getSelectedIndex() != index) {
             tabs.setSelectedIndex(index);
@@ -541,6 +550,55 @@ public final class AnimeShell extends JPanel {
     }
 
 
+    /**
+     * 設定哪些外掛的底部分頁列入口要隱藏（對應 {@code SysHelperPlugin#id()}）。
+     * 首頁、日誌、設定不是外掛，永遠不會被隱藏；傳入未知 id 會被忽略。
+     * 分頁索引不變（分頁仍在 {@link JTabbedPane} 裡），所以其他項目的索引不受影響。
+     * 如果目前正停在被隱藏的分頁，會回到首頁。
+     */
+    public void setHiddenPluginIds(java.util.Collection<String> ids) {
+        Set<String> next = ids == null ? Set.of() : Set.copyOf(ids);
+        if (next.equals(hiddenPluginIds)) {
+            return;
+        }
+        hiddenPluginIds = next;
+        hot = -1;
+        if (!holdingHome && isTabHidden(tabs.getSelectedIndex())) {
+            showHome();
+            return;
+        }
+        revalidate();
+        repaint();
+        refreshChrome();
+    }
+
+    private boolean isPluginNavHidden(int id) {
+        if (hiddenPluginIds.isEmpty()) {
+            return false;
+        }
+        if (id == SCHEDULE_NAV_ID) {
+            return hiddenPluginIds.contains(SchedulePlugin.ID);
+        }
+        if (id == PEER_NAV_ID) {
+            return hiddenPluginIds.contains(PeerTransferPlugin.ID);
+        }
+        ExtraNavItem extra = extraByNavId(id);
+        return extra != null && hiddenPluginIds.contains(extra.id());
+    }
+
+    /** 這個分頁索引對應的底部入口是否被隱藏（含「隱藏打卡介面」）。 */
+    private boolean isTabHidden(int tabIndex) {
+        if (tabIndex < 0) {
+            return false;
+        }
+        for (int id = 1; id < navIdCount(); id++) {
+            if (tabForNavId(id) == tabIndex) {
+                return !navIdVisible(id);
+            }
+        }
+        return false;
+    }
+
     boolean checkInUiVisibleForTests() {
         return checkInUiVisible;
     }
@@ -560,7 +618,7 @@ public final class AnimeShell extends JPanel {
         if (id == SCHEDULE_NAV_ID && !checkInUiVisible) {
             return false;
         }
-        return true;
+        return !isPluginNavHidden(id);
     }
 
     private int navSlotCount() {

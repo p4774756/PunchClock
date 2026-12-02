@@ -107,6 +107,8 @@ public class App extends JFrame {
     private HomePortrait homePortrait;
     private MarqueeBar marqueeBar;
     private boolean suppressConfigSave = false;
+    /** 設定檔的外掛停用清單已載入；之前不覆寫，避免啟動途中的存檔把清單清空。 */
+    private boolean pluginPreferencesApplied;
     private Timer countdownTimer;
     private JTabbedPane mainTabs;
     /** 內建（與日後的外部）功能外掛；分頁組裝與啟動／停止都經由它。 */
@@ -341,7 +343,7 @@ public class App extends JFrame {
             @Override
             public void showTab(String tabId) {
                 int index = tabIndex(tabId);
-                if (index < 0) {
+                if (index < 0 || !pluginManager.isEnabled(tabId)) {
                     return;
                 }
                 if (shell != null) {
@@ -367,6 +369,9 @@ public class App extends JFrame {
                 }));
         pluginManager.register(new PeerTransferPlugin(peerRefs, this::bindPeerInteractionListeners));
         pluginManager.register(new TaiwanIdPlugin());
+        if (serverRefs.pluginSettingsPanel != null) {
+            serverRefs.pluginSettingsPanel.setPlugins(pluginManager.plugins(), this::onPluginToggled);
+        }
 
         List<PluginTabs.Entry> tabEntries = new ArrayList<>(pluginManager.createTabs(pluginContext));
         tabEntries.add(new PluginTabs.Entry(PluginTabs.SETTINGS_ID, "設定",
@@ -381,6 +386,7 @@ public class App extends JFrame {
         tabs.setBorder(new EmptyBorder(8, 8, 8, 8));
         shell = new AnimeShell(schedulerService, tabs);
         shell.setExtraNavItems(PluginNavBinder.bind(pluginTabs, pluginManager));
+        shell.setHiddenPluginIds(pluginManager.disabledIds());
         shell.setHomeActions(new AnimeShell.HomeActions() {
             @Override
             public HomeBrief read() {
@@ -491,6 +497,29 @@ public class App extends JFrame {
         WindowChrome.setStatusText(this, text);
         if (shell != null) {
             shell.setMiniStatusText(text);
+        }
+    }
+
+    /** 「設定 → 外掛」開關：立刻隱藏／恢復分頁入口並存檔，不必重開程式。 */
+    private void onPluginToggled(String pluginId, boolean enabled) {
+        pluginManager.setEnabled(pluginId, enabled);
+        if (shell != null) {
+            shell.setHiddenPluginIds(pluginManager.disabledIds());
+        }
+        saveCloudConfig();
+    }
+
+    /** 啟動時套用設定檔裡的停用清單（不觸發存檔）。 */
+    private void applyPluginSelection(ConfigPersistenceService.CloudConfig config) {
+        pluginManager.setDisabledIds(config == null ? null : config.disabledPlugins);
+        pluginPreferencesApplied = true;
+        if (serverRefs.pluginSettingsPanel != null) {
+            for (String id : serverRefs.pluginSettingsPanel.pluginIds()) {
+                serverRefs.pluginSettingsPanel.setPluginEnabled(id, pluginManager.isEnabled(id));
+            }
+        }
+        if (shell != null) {
+            shell.setHiddenPluginIds(pluginManager.disabledIds());
         }
     }
 
@@ -2289,6 +2318,7 @@ public class App extends JFrame {
             slotController.loadConfigToUi(config);
             applyWindowLayout(config);
             applyCheckInUiSelection(config);
+            applyPluginSelection(config);
             applyDockIconSwimsuitSelection(config);
             applyPrivateAlbumSelection(config);
             applyWindowTransparencyFromConfig(config);
@@ -2622,6 +2652,9 @@ public class App extends JFrame {
             config.privateAlbumDirectory = serverRefs.privateAlbumDirectoryField.getText() == null
                     ? ""
                     : serverRefs.privateAlbumDirectoryField.getText().trim();
+        }
+        if (pluginPreferencesApplied) {
+            config.disabledPlugins = new ArrayList<>(pluginManager.disabledIds());
         }
         config.homeAlbumRotateSeconds = slotController.getConfig().homeAlbumRotateSeconds;
         config.homeAlbumRotateRandom = slotController.getConfig().homeAlbumRotateRandom;
