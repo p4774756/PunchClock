@@ -218,3 +218,69 @@ button.pt-hud-task-hint-login {
     align-items: center;
   }
 }
+
+/* 裝置管理頁內登入彈窗（#1233）：只顯示中間登入卡，不要整頁登入外框。 */
+.console-login-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.75rem;
+  box-sizing: border-box;
+}
+
+.console-login-modal[hidden] {
+  display: none !important;
+}
+
+.console-login-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(20, 36, 64, 0.55);
+}
+
+body.console-login-open {
+  overflow: hidden;
+}
+
+.console-page .console-login-modal .login-sheet {
+  position: relative;
+  z-index: 1;
+  width: min(420px, calc(100% - 0.5rem));
+  max-width: 420px;
+  margin: 0;
+  height: auto;
+  max-height: min(92vh, 520px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  background: var(--maple-white, #f8fbff);
+}
+
+.console-login-modal .login-sheet .maple-win-close {
+  display: none;
+}
+
+.console-login-modal .btn-toggle-pwd {
+  flex-shrink: 0;
+  min-width: 3.2rem;
+  padding: 0.45rem 0.65rem;
+  font-size: 0.78rem;
+}
+
+.console-login-modal .btn-submit {
+  display: flex;
+  width: 100%;
+  margin-top: 0.15rem;
+  padding: 0.55rem 1rem;
+  font-size: 0.9rem;
+}
+
+@media (max-width: 520px) {
+  .console-page .console-login-modal .login-sheet {
+    width: calc(100% - 0.35rem);
+  }
+}

@@ -172,3 +172,38 @@ test('未內嵌時 × 不會 preventDefault 或 postMessage', () => {
   assert.equal(prevented, false);
   assert.equal(posted.length, 0);
 });
+
+test('登入彈窗開著時 Esc 不關閉浮層', () => {
+  const posted = [];
+  const parent = { postMessage(data, target) { posted.push({ data, target }); } };
+  const listeners = { click: [], keydown: [] };
+  const modal = { hidden: false, hasAttribute(name) { return name === 'hidden' ? false : false; } };
+  const doc = {
+    readyState: 'complete',
+    documentElement: { classList: { add() {} } },
+    body: { classList: { add() {} } },
+    addEventListener(type, fn) { if (listeners[type]) listeners[type].push(fn); },
+    removeEventListener() {},
+    querySelectorAll() { return []; },
+    getElementById(id) { return id === 'consoleLoginModal' ? modal : null; }
+  };
+  const win = {
+    parent,
+    location: { origin: 'https://office.test', search: '?embed=1' },
+    document: doc,
+    addEventListener(type, fn) { if (listeners[type]) listeners[type].push(fn); },
+    removeEventListener() {}
+  };
+  wireEmbedClose({ win, doc });
+  listeners.keydown[0]({
+    key: 'Escape',
+    preventDefault() {}
+  });
+  assert.equal(posted.length, 0);
+  modal.hidden = true;
+  listeners.keydown[0]({
+    key: 'Escape',
+    preventDefault() {}
+  });
+  assert.equal(posted.length, 1);
+});

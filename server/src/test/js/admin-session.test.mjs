@@ -52,6 +52,8 @@ const {
   adminWriteHeaders,
   fetchCsrfFromSession,
   clearClientAuth,
+  applySignedInSession,
+  postLogin,
   postLogout,
   logoutRedirectTarget,
   wireLogoutLinks
@@ -210,4 +212,52 @@ test('clearClientAuth 清旗標與儲存', () => {
   assert.equal(win.PUNCHCLOCK_AUTHENTICATED, false);
   assert.equal(csrfHeaderValue(win), '');
   assert.equal(win.sessionStorage.getItem(CSRF_STORAGE_KEY), null);
+});
+
+test('applySignedInSession 寫入 token 並切成已登入狀態', () => {
+  const win = mockWin();
+  const body = { classList: { removed: [], added: [], remove(c) { this.removed.push(c); }, add(c) { this.added.push(c); } } };
+  win.document = { body };
+  applySignedInSession(win, win.document, { csrfToken: '  new-csrf  ', username: 'root' });
+  assert.equal(win.PUNCHCLOCK_CSRF, 'new-csrf');
+  assert.equal(win.sessionStorage.getItem(CSRF_STORAGE_KEY), 'new-csrf');
+  assert.equal(win.PUNCHCLOCK_AUTHENTICATED, true);
+  assert.equal(win.PUNCHCLOCK_USERNAME, 'root');
+  assert.deepEqual(body.classList.removed, ['is-guest']);
+  assert.deepEqual(body.classList.added, ['is-authenticated']);
+});
+
+test('postLogin 以既有表單端點送出 JSON Accept 並回傳結果', { concurrency: false }, async () => {
+  const win = mockWin();
+  win.fetchImpl = (url, init) => {
+    assert.equal(url, '/login');
+    assert.equal(init.method, 'POST');
+    assert.equal(init.credentials, 'same-origin');
+    assert.equal(init.headers.Accept, 'application/json');
+    assert.equal(init.headers['Content-Type'], 'application/x-www-form-urlencoded');
+    assert.equal(init.body, 'password=' + encodeURIComponent('secret-密碼'));
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true, csrfToken: 'csrf-from-login' })
+    });
+  };
+  const result = await postLogin(win, 'secret-密碼');
+  assert.equal(result.ok, true);
+  assert.equal(result.status, 200);
+  assert.equal(result.data.success, true);
+  assert.equal(result.data.csrfToken, 'csrf-from-login');
+});
+
+test('postLogin 錯誤回應不當成成功', { concurrency: false }, async () => {
+  const win = mockWin();
+  win.fetchImpl = () => Promise.resolve({
+    ok: false,
+    status: 401,
+    json: async () => ({ success: false, message: '[警告] 密碼錯誤' })
+  });
+  const result = await postLogin(win, 'nope');
+  assert.equal(result.ok, false);
+  assert.equal(result.status, 401);
+  assert.equal(result.data.message, '[警告] 密碼錯誤');
 });

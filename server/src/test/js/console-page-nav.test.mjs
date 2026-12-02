@@ -14,7 +14,8 @@ test('裝置頁頂欄為裝置管理、裝置、施工進度與右上角關閉�
   assert.match(html, /data-tab="devices">裝置<\/button>/);
   assert.match(html, /<h2 id="consoleSheetTitle">裝置<\/h2>/);
   assert.match(html, /id="panel-devices" data-label="裝置"/);
-  assert.match(html, /id="consoleGuestHint">登入後可操作「裝置」。/);
+  assert.match(html, /id="consoleGuestHint">請點右上角「登入」後操作「裝置」。/);
+  assert.doesNotMatch(html, /前往登入/);
   assert.doesNotMatch(html, /data-tab="devices">任務<\/button>/);
   assert.doesNotMatch(html, /<h2 id="consoleSheetTitle">任務<\/h2>/);
   assert.match(html, /data-tab="devices"/);
@@ -73,4 +74,29 @@ test('裝置頁結構：未登入閘門、裝置清單與儀表板腳本', () =>
 test('儀表板認得 /console.html 路徑', () => {
   const js = readFileSync(join(publicRoot, 'js/dashboard.js'), 'utf8');
   assert.match(js, /path === '\/console\.html'/);
+});
+
+test('未登入裝置頁只留右上角登入，並內建登入彈窗', () => {
+  const html = readFileSync(join(publicRoot, 'console.html'), 'utf8');
+  const css = readFileSync(join(publicRoot, 'css/login.css'), 'utf8');
+  const boot = readFileSync(join(publicRoot, 'js/console-boot.js'), 'utf8');
+  const dash = readFileSync(join(publicRoot, 'js/dashboard.js'), 'utf8');
+  const headerLogins = html.match(/<a href="\/login\?next=%2Fconsole%23devices" data-guest-only>登入<\/a>/g) || [];
+  assert.equal(headerLogins.length, 1);
+  assert.doesNotMatch(html, /前往登入/);
+  assert.match(html, /href="\/css\/login\.css"/);
+  assert.match(html, /id="consoleLoginModal"/);
+  assert.match(html, /data-console-login-dismiss/);
+  assert.match(html, /id="consoleLoginPassword"/);
+  assert.match(html, /data-console-login-toggle/);
+  assert.match(html, /data-console-login-form/);
+  assert.match(html, /data-console-login-error/);
+  assert.match(html, /aria-labelledby="consoleLoginTitle"/);
+  assert.match(css, /\.console-login-modal\s*\{/);
+  assert.match(css, /\.console-login-backdrop/);
+  assert.match(boot, /import \{ wireConsoleLoginModal \} from '\.\/console-login-modal\.js'/);
+  assert.match(boot, /wireConsoleLoginModal\(\)/);
+  assert.match(dash, /function isConsoleAuthenticated\(/);
+  assert.match(dash, /refreshAuth:\s*\(\) => refreshAfterLogin\(\)/);
+  assert.match(dash, /請點右上角「登入」後操作「/);
 });
