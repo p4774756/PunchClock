@@ -165,14 +165,13 @@ public class PanelFactory {
                 settingsSection("雲端連線", boldFont, cloud),
                 settingsSection("中繼 Proxy", boldFont, relayProxyRow(refs, mainFont, boldFont))));
         tabs.addTab("外觀", settingsPage(
-                settingsSection("桌面寵物", boldFont, desktopPetRow(refs, mainFont, boldFont)),
                 settingsSection("Dock 圖示", boldFont, dockIconSwimsuitRow(refs, mainFont, boldFont)),
                 settingsSection("私房相簿", boldFont, privateAlbumRow(refs, mainFont, boldFont, fieldFont))));
         tabs.addTab("關於", settingsPage(
                 settingsSection("版本", boldFont, versionInfo),
                 settingsSection("程式更新", boldFont, updates)));
         tabs.setToolTipTextAt(SETTINGS_CONNECTION_TAB, "雲端連線與中繼 Proxy");
-        tabs.setToolTipTextAt(SETTINGS_APPEARANCE_TAB, "桌面寵物與 Dock 圖示");
+        tabs.setToolTipTextAt(SETTINGS_APPEARANCE_TAB, "Dock 圖示與私房相簿");
         tabs.setToolTipTextAt(SETTINGS_ABOUT_TAB, "版本資訊與程式更新");
         tabs.setSelectedIndex(SETTINGS_CONNECTION_TAB);
         return tabs;
@@ -385,110 +384,6 @@ public class PanelFactory {
         return column;
     }
 
-    private static JPanel desktopPetRow(ServerConfigRefs refs, Font mainFont, Font boldFont) {
-        refs.desktopPetSwitch = new CandySwitch();
-        refs.desktopPetSwitch.setFont(boldFont);
-        refs.desktopPetSwitch.getAccessibleContext().setAccessibleName("桌面寵物");
-        String tip = "開啟後在桌面顯示小角色。主視窗最小化時仍會留下；關閉程式時一起結束。";
-        refs.desktopPetSwitch.setToolTipText(tip);
-
-        JLabel title = new JLabel("桌面寵物");
-        title.setFont(boldFont);
-        title.setLabelFor(refs.desktopPetSwitch);
-        title.setToolTipText(tip);
-        title.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        title.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                if (refs.desktopPetSwitch.isEnabled()) {
-                    refs.desktopPetSwitch.doClick();
-                }
-            }
-        });
-
-        JLabel hint = new CompactShellPanels.WrappingLabel(
-                "可拖曳移動，點一下會打招呼。主視窗最小化時仍會留在桌面。");
-        hint.setFont(mainFont);
-        hint.setForeground(NightTheme.MUTED);
-
-        JPanel line = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        line.setOpaque(false);
-        line.add(refs.desktopPetSwitch);
-        line.add(title);
-
-        JPanel column = new JPanel();
-        column.setOpaque(false);
-        column.setLayout(new BoxLayout(column, BoxLayout.Y_AXIS));
-        column.setAlignmentX(Component.LEFT_ALIGNMENT);
-        line.setAlignmentX(Component.LEFT_ALIGNMENT);
-        hint.setAlignmentX(Component.LEFT_ALIGNMENT);
-        column.add(line);
-        column.add(Box.createVerticalStrut(4));
-        column.add(hint);
-        column.add(Box.createVerticalStrut(6));
-        refs.desktopPetCare = new CandySwitch();
-        refs.desktopPetCare.setSelected(true);
-        column.add(petOption(refs.desktopPetCare, "養成",
-                "飽足、心情、精神會隨時間下降。點喵露可餵食、摸頭、玩耍。預設開啟。", boldFont));
-        refs.desktopPetSwitch.addItemListener(e -> applyDesktopPetCareEnabled(refs));
-        applyDesktopPetCareEnabled(refs);
-        return column;
-    }
-
-    /** 總開關關掉時，養成不能改，原來的勾選留著。 */
-    private static void applyDesktopPetCareEnabled(ServerConfigRefs refs) {
-        if (refs == null || refs.desktopPetSwitch == null) {
-            return;
-        }
-        boolean on = refs.desktopPetSwitch.isSelected();
-        setPetOptionEnabled(refs.desktopPetCare, on);
-    }
-
-    private static void setPetOptionEnabled(JToggleButton toggle, boolean enabled) {
-        if (toggle == null) {
-            return;
-        }
-        toggle.setEnabled(enabled);
-        Container parent = toggle.getParent();
-        if (parent == null) {
-            return;
-        }
-        Cursor cursor = Cursor.getPredefinedCursor(enabled ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR);
-        for (Component child : parent.getComponents()) {
-            if (child == toggle) {
-                continue;
-            }
-            child.setEnabled(enabled);
-            child.setCursor(cursor);
-        }
-    }
-
-    private static JPanel petOption(JToggleButton toggle, String title, String tip, Font font) {
-        toggle.setFont(font);
-        toggle.getAccessibleContext().setAccessibleName(title);
-        toggle.setToolTipText(tip);
-        JLabel label = new JLabel(title);
-        label.setFont(font);
-        label.setLabelFor(toggle);
-        label.setToolTipText(tip);
-        label.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        label.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                if (toggle.isEnabled()) {
-                    toggle.doClick();
-                }
-            }
-        });
-        JPanel line = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        line.setOpaque(false);
-        line.setAlignmentX(Component.LEFT_ALIGNMENT);
-        line.setBorder(new EmptyBorder(1, 18, 1, 0));
-        line.add(toggle);
-        line.add(label);
-        return line;
-    }
-
     private static JPanel sliderRow(Font font, String title, JSlider slider, JLabel valueLabel) {
         JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         row.setOpaque(false);
@@ -694,11 +589,8 @@ public class PanelFactory {
         public JComboBox<String> homeIllustrationCombo;
         public JToggleButton checkInUiVisibleSwitch;
         public JToggleButton dockIconSwimsuitSwitch;
-        public JToggleButton desktopPetSwitch;
         public JSlider windowTransparencySlider;
         public JLabel windowTransparencyValueLabel;
-        public JToggleButton desktopPetCursorReact;
-        public JToggleButton desktopPetCare;
         public JToggleButton privateAlbumVisibleSwitch;
         public JTextField privateAlbumDirectoryField;
         public JButton privateAlbumOpenFolderButton;

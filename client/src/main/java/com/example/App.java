@@ -19,8 +19,6 @@ import com.example.service.TaskPersistenceService;
 import com.example.service.TransferCancel;
 import com.example.service.TransferIo;
 import com.example.service.WindowBackground;
-import com.example.pet.DesktopPetEvent;
-import com.example.pet.DesktopPetManager;
 import com.example.ui.AppBranding;
 import com.example.ui.AppIconImages;
 import com.example.ui.CompactShellPanels;
@@ -133,7 +131,6 @@ public class App extends JFrame {
     private String cachedAvatarId = "";
     private String cachedAvatarEncoded = "";
     private BufferedImage cachedAvatar;
-    private DesktopPetManager desktopPetManager;
     private boolean loggedOpacityUnsupported;
     ClientUpdateCoordinator updateCoordinator;
     /** 舊版按「否」會寫入。現在不再拿來擋更新，只跟著設定檔留著。 */
@@ -1434,7 +1431,6 @@ public class App extends JFrame {
             }
             if (!sent.isEmpty()) {
                 celebrateTransfer();
-                notifyPet(DesktopPetEvent.FILE_SENT, App.this::showFriendsFromPet);
             }
             StringBuilder text = new StringBuilder();
             text.append("已傳送給 ").append(sent.size()).append(" 位");
@@ -1540,7 +1536,6 @@ public class App extends JFrame {
                             chatNote(toClientId, "已直傳「" + displayName + "」");
                             if (!quiet) {
                                 celebrateTransfer();
-                                notifyPet(DesktopPetEvent.FILE_SENT, () -> focusChat(toClientId));
                             }
                             endSend(finished, SendEnd.OK);
                             break;
@@ -1638,7 +1633,6 @@ public class App extends JFrame {
         String timeLabel = formatPeerMessageTime(sentAtMs);
         appendLog("[訊息] 【戳】（" + timeLabel + "）來自【" + fromId + "】：" + text);
         receiveChatMessage(fromId, text, "", sentAtMs, avatar);
-        notifyPet(DesktopPetEvent.MESSAGE_RECEIVED, () -> openPetChat(fromId));
     }
 
     private void showPeerImageMessage(String fromId, String text, String imageEncoded, Long sentAtMs, String avatar) {
@@ -1650,7 +1644,6 @@ public class App extends JFrame {
                 + (count > 1 ? " " + count + " 張圖片" : "圖片") + "）："
                 + (safeText.isEmpty() ? "（僅圖片）" : safeText));
         receiveChatMessage(fromId, safeText, imageEncoded, sentAtMs, avatar);
-        notifyPet(DesktopPetEvent.MESSAGE_RECEIVED, () -> openPetChat(fromId));
     }
 
     private void showPeerRelayOffer(String fromId, String relayId, String filename, long size,
@@ -1669,7 +1662,6 @@ public class App extends JFrame {
             markPeerUnread(fromId);
             maybeRequestDockAttentionForInboundPeer();
         }
-        notifyPet(DesktopPetEvent.FILE_OFFERED, () -> openPetChat(fromId));
     }
 
     private void presentPendingRelayOffer(String peerId, PeerChatWindow window) {
@@ -1783,7 +1775,6 @@ public class App extends JFrame {
                 SwingUtilities.invokeLater(() -> {
                     if (ok) {
                         celebrateTransfer();
-                        notifyPet(DesktopPetEvent.FILE_RECEIVED, () -> openPetChat(fromId));
                         card.showSaved(dest);
                     } else if (!cancel.isCancelled()) {
                         String detail = failDetail.toString().trim();
@@ -2198,8 +2189,6 @@ public class App extends JFrame {
         }
 
         relayProxyUi.bindRelayProxyListeners();
-        bindDesktopPet();
-
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowOpened(WindowEvent e) {
@@ -2210,9 +2199,6 @@ public class App extends JFrame {
 
             @Override
             public void windowClosing(WindowEvent e) {
-                if (desktopPetManager != null) {
-                    desktopPetManager.shutdown();
-                }
                 saveCloudConfig();
                 if (slotController != null) {
                     slotController.persistTasks();
@@ -2226,86 +2212,6 @@ public class App extends JFrame {
                 automationService.shutdown();
             }
         });
-    }
-
-    private void bindDesktopPet() {
-        if (serverRefs.desktopPetSwitch == null) {
-            return;
-        }
-        try {
-            desktopPetManager = new DesktopPetManager();
-            desktopPetManager.setSummonMain(() -> WindowShake.bringToFront(this));
-            desktopPetManager.setMainBoundsSupplier(() -> {
-                if ((getExtendedState() & Frame.ICONIFIED) != 0 || !isShowing()) {
-                    return null;
-                }
-                Point onScreen = getLocationOnScreen();
-                return new Rectangle(onScreen.x, onScreen.y, getWidth(), getHeight());
-            });
-        } catch (RuntimeException ex) {
-            appendLog("[設定] 無法讀取桌面寵物設定");
-            return;
-        }
-        serverRefs.desktopPetSwitch.setSelected(desktopPetManager.savedEnabled());
-        serverRefs.desktopPetSwitch.addActionListener(e -> {
-            boolean on = serverRefs.desktopPetSwitch.isSelected();
-            boolean applied = desktopPetManager.setEnabled(on);
-            if (on && !applied) {
-                appendLog("[設定] 這個環境無法顯示桌面寵物");
-                return;
-            }
-            appendLog(on ? "[設定] 已開啟桌面寵物" : "[設定] 已關閉桌面寵物");
-        });
-        desktopPetManager.setCursorReactEnabled(true);
-        if (serverRefs.desktopPetCare != null) {
-            serverRefs.desktopPetCare.setSelected(desktopPetManager.settings().careEnabled());
-            serverRefs.desktopPetCare.addActionListener(e ->
-                    desktopPetManager.setCareEnabled(serverRefs.desktopPetCare.isSelected()));
-        }
-        if (slotController != null) {
-            slotController.setTaskCompletedListener(task ->
-                    notifyPet(DesktopPetEvent.TASK_COMPLETED, this::openScheduleIfVisible));
-            slotController.setScheduleDueListener(task ->
-                    notifyPet(DesktopPetEvent.SCHEDULE_REMINDER, this::openScheduleIfVisible));
-        }
-        if (serverRefs.desktopPetSwitch.isSelected()) {
-            desktopPetManager.setEnabled(true);
-        }
-    }
-
-    private void notifyPet(DesktopPetEvent event, Runnable open) {
-        if (desktopPetManager == null || event == null) {
-            return;
-        }
-        desktopPetManager.onAppEvent(event, open);
-    }
-
-    private void openPetChat(String peerId) {
-        if (peerId == null || peerId.isBlank()) {
-            return;
-        }
-        openChatForUser(peerId);
-    }
-
-    private void openScheduleIfVisible() {
-        if (!isCheckInUiVisible()) {
-            return;
-        }
-        showScheduleFromPet();
-    }
-
-    private void showScheduleFromPet() {
-        if (shell != null) {
-            shell.openTab(0);
-        }
-        WindowShake.bringToFront(this);
-    }
-
-    private void showFriendsFromPet() {
-        if (shell != null) {
-            shell.openTab(2);
-        }
-        WindowShake.bringToFront(this);
     }
 
     private void loadPersistedConfig() {

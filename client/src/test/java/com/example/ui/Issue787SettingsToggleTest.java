@@ -50,9 +50,9 @@ public class Issue787SettingsToggleTest {
             try {
                 int w = 860;
                 int h = 700;
-                BufferedImage offShot = captureAppearanceSheet(w, h, false, false, false);
-                BufferedImage onShot = captureAppearanceSheet(w, h, true, true, false);
-                BufferedImage disabledShot = captureAppearanceSheet(w, h, true, false, true);
+                BufferedImage offShot = captureAppearanceSheet(w, h, false, true);
+                BufferedImage onShot = captureAppearanceSheet(w, h, true, true);
+                BufferedImage disabledShot = captureAppearanceSheet(w, h, true, false);
 
                 assertTrue("off/on previews must differ", pixelDiff(offShot, onShot) > 0);
                 assertTrue(pixelDiff(onShot, disabledShot) > 0);
@@ -81,33 +81,27 @@ public class Issue787SettingsToggleTest {
     private static BufferedImage captureAppearanceSheet(
             int w,
             int h,
-            boolean desktopPet,
-            boolean desktopPetCare,
-            boolean mixedDisabled) {
+            boolean switchesOn,
+            boolean enabled) {
         PanelFactory.ServerConfigRefs refs = new PanelFactory.ServerConfigRefs();
         JTabbedPane tabs = PanelFactory.createServerConfigBody(
                 refs, UiFonts.chinesePlain(13), UiFonts.chineseBold(13), UiFonts.latinPlain(13));
         tabs.setSelectedIndex(PanelFactory.SETTINGS_APPEARANCE_TAB);
         tabs.setSize(w, h);
-        boolean dockSwimsuit = mixedDisabled ? true : desktopPet;
-        boolean enabled = !mixedDisabled;
-        setAppearanceSwitchStates(refs, desktopPet, desktopPetCare, dockSwimsuit, enabled);
+        setAppearanceSwitchStates(refs, switchesOn, enabled);
         return paintTabs(tabs);
     }
 
     private static void setAppearanceSwitchStates(
             PanelFactory.ServerConfigRefs refs,
-            boolean desktopPet,
-            boolean desktopPetCare,
-            boolean dockSwimsuit,
+            boolean switchesOn,
             boolean enabled) {
-        syncSelected(refs.desktopPetSwitch, desktopPet);
-        syncSelected(refs.desktopPetCare, desktopPetCare);
-        syncSelected(refs.dockIconSwimsuitSwitch, dockSwimsuit);
-        refs.desktopPetSwitch.setEnabled(enabled);
-        refs.desktopPetCare.setEnabled(enabled);
+        syncSelected(refs.dockIconSwimsuitSwitch, switchesOn);
         refs.dockIconSwimsuitSwitch.setEnabled(enabled);
-        applyDesktopPetCareEnabled(refs);
+        if (refs.privateAlbumVisibleSwitch != null) {
+            syncSelected(refs.privateAlbumVisibleSwitch, switchesOn);
+            refs.privateAlbumVisibleSwitch.setEnabled(enabled);
+        }
     }
 
     private static void syncSelected(JToggleButton toggle, boolean selected) {
@@ -117,11 +111,6 @@ public class Issue787SettingsToggleTest {
         }
         toggle.setSelected(!selected);
         toggle.setSelected(selected);
-    }
-
-    private static void applyDesktopPetCareEnabled(PanelFactory.ServerConfigRefs refs) {
-        boolean on = refs.desktopPetSwitch.isSelected();
-        refs.desktopPetCare.setEnabled(on);
     }
 
     private static BufferedImage paintTabs(JTabbedPane tabs) {

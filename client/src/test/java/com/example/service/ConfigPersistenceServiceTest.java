@@ -118,6 +118,26 @@ public class ConfigPersistenceServiceTest {
     }
 
     @Test
+    public void loadConfig_legacyDesktopPetFieldsAreIgnoredHarmlessly() throws Exception {
+        Files.writeString(configFile, "{"
+                + "\"desktopPet\":true,"
+                + "\"desktopPetEnabled\":true,"
+                + "\"desktopPetCare\":true,"
+                + "\"careEnabled\":false,"
+                + "\"dockIconSwimsuit\":true"
+                + "}");
+        ConfigPersistenceService.CloudConfig loaded = configService.loadConfig(null);
+        assertTrue("舊欄位不可讓既有設定讀檔崩潰，Dock 圖示仍要讀得到", loaded.dockIconSwimsuit);
+        assertFalse(loaded.privateAlbumVisible);
+        configService.saveConfig(loaded, null);
+        ConfigPersistenceService.CloudConfig saved = configService.loadConfig(null);
+        assertTrue(saved.dockIconSwimsuit);
+        String raw = Files.readString(configFile);
+        assertFalse("新存檔不必再寫入桌面寵物欄位", raw.contains("desktopPet"));
+        assertFalse(raw.contains("careEnabled"));
+    }
+
+    @Test
     public void loadConfig_legacyCheckForUpdatesFieldIsIgnoredHarmlessly() throws Exception {
         Files.writeString(configFile, "{\"checkForUpdates\":false,\"lastUpdateCheckAt\":\"2026-11-07T19:43:12\"}");
         ConfigPersistenceService.CloudConfig loaded = configService.loadConfig(null);

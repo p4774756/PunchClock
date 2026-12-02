@@ -99,9 +99,10 @@ public final class DesktopPetAnimation {
     /** Cursor 進行中要維持的狀態（THINK／BUSY）；null 表示沒有。 */
     private Mode cursorHold;
     private boolean careIdle;
-    private int careHunger = DesktopPetCare.DEFAULT;
-    private int careMood = DesktopPetCare.DEFAULT;
-    private int careEnergy = DesktopPetCare.DEFAULT;
+    private static final int CARE_DEFAULT = 70;
+    private int careHunger = CARE_DEFAULT;
+    private int careMood = CARE_DEFAULT;
+    private int careEnergy = CARE_DEFAULT;
     /** 鍵盤操控中：暫停自主閒逛，僅由外部驅動走路。 */
     private boolean playerControl;
     private int hungryBubbleCooldown;
