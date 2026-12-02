@@ -26,7 +26,12 @@ import java.util.function.Supplier;
 @SuppressWarnings("unchecked")
 public final class ClientStore {
 
-    public static final long HEARTBEAT_TIMEOUT_MS = 3L * 60L * 1000L;
+    /**
+     * 無心跳視為離線的門檻。必須明顯大於桌面端 SSE 連線健康時的 3 分鐘保底心跳，
+     * 避免請求耗時、排程抖動或短暫 SSE 重連讓裝置卡片閃紅又閃綠。
+     * SSE 連線本身的上下線仍靠 clean close 與 25 秒 {@code : ping} 立刻偵測。
+     */
+    public static final long HEARTBEAT_TIMEOUT_MS = 5L * 60L * 1000L;
     public static final long PENDING_ACTION_TTL_MS = 30_000L;
     private static final int EVENT_LOG_MAX = 50;
     private static final int PEER_MESSAGE_MAX_LEN = 10_000;

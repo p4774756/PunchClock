@@ -44,10 +44,12 @@ public class HeartbeatService implements HeartbeatEvents {
     /** 單檔可達 400 MB，較慢網路需要比一般心跳更長的逾時。 */
     static final Duration FILE_TRANSFER_TIMEOUT = Duration.ofMinutes(30);
     /**
-     * SSE 即時推送連線健康時的保底心跳間隔（秒）。必須遠小於伺服器 3 分鐘的離線判定，
-     * 心跳仍負責回報任務狀態、取走指令與訊息；SSE 只是讓這些事「更快發生」。
+     * SSE 即時推送連線健康時的保底心跳間隔（秒）。須小於伺服器的離線判定
+     * （目前 5 分鐘），留出網路延遲、排程抖動與短暫 SSE 重連的緩衝；
+     * 心跳仍負責回報任務狀態、取走指令與訊息，SSE 只是讓這些事「更快發生」。
+     * SSE 不通時仍走原本的 30 秒輪詢。
      */
-    static final int SSE_HEALTHY_HEARTBEAT_SECONDS = 60;
+    static final int SSE_HEALTHY_HEARTBEAT_SECONDS = 180;
 
     /** 線上同事摘要（由心跳回應 peers[] 解析） */
     public static final class PeerInfo {
