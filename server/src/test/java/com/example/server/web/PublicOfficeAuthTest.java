@@ -198,6 +198,10 @@ public class PublicOfficeAuthTest {
             assertTrue(guest.body().contains("PUNCHCLOCK_CSRF = \"\""));
             assertTrue(guest.body().contains("panel-guest-gate"));
             assertTrue(guest.body().contains("/login?next=%2Fconsole%23devices"));
+            assertTrue(guest.body().contains("data-guest-only>登入"));
+            assertFalse(guest.body().contains("前往登入"));
+            assertTrue(guest.body().contains("consoleLoginModal"));
+            assertTrue(guest.body().contains("請點右上角「登入」後操作「裝置」。"));
             assertFalse(guest.body().contains("{{"));
 
             HttpResponse<String> admin = send("GET", path, adminCookie);

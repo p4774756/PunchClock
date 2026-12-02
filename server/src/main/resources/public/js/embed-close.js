@@ -148,6 +148,10 @@ export function wireEmbedClose(opts) {
   function onKey(ev) {
     if (!ev) return;
     if (ev.key !== 'Escape' && ev.key !== 'Esc') return;
+    const loginModal = d.getElementById && d.getElementById('consoleLoginModal');
+    if (loginModal && loginModal.hidden !== true && !(typeof loginModal.hasAttribute === 'function' && loginModal.hasAttribute('hidden'))) {
+      return;
+    }
     if (!isEmbeddedWindow(w)) return;
     if (typeof ev.preventDefault === 'function') ev.preventDefault();
     postCloseOverlay(w);

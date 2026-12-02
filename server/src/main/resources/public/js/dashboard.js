@@ -986,8 +986,10 @@
 
     const CONSOLE_ZONES = ['devices', 'roadmap'];
     const PUBLIC_CONSOLE_ZONES = ['roadmap'];
-    const isAuthenticated = document.body.classList.contains('is-authenticated')
-      || window.PUNCHCLOCK_AUTHENTICATED === true;
+    function isConsoleAuthenticated() {
+      return document.body.classList.contains('is-authenticated')
+        || window.PUNCHCLOCK_AUTHENTICATED === true;
+    }
     let suppressConsoleHashWrite = false;
     let currentConsoleTab = 'devices';
 
@@ -1022,12 +1024,13 @@
     window.PunchclockConsoleChrome = {
       switchTab: (tabId) => switchDashTab(tabId),
       currentTab: () => currentConsoleTab,
-      setRoadmapOpen: (open) => switchDashTab(open ? 'roadmap' : 'devices')
+      setRoadmapOpen: (open) => switchDashTab(open ? 'roadmap' : 'devices'),
+      refreshAuth: () => refreshAfterLogin()
     };
 
     function writeConsoleUrlForTab(tabId) {
       if (suppressConsoleHashWrite || !onConsolePage()) return;
-      if (!isAuthenticated && !isPublicConsoleTab(tabId)) return;
+      if (!isConsoleAuthenticated() && !isPublicConsoleTab(tabId)) return;
       try {
         const path = window.location.pathname || '/console';
         const hash = tabId ? '#' + tabId : '';
@@ -1063,7 +1066,7 @@
       const label = zoneLabel(tabId);
       if (sheet) sheet.hidden = false;
       if (title) title.textContent = label;
-      if (hint) hint.textContent = '登入後可操作「' + label + '」。';
+      if (hint) hint.textContent = '請點右上角「登入」後操作「' + label + '」。';
       setActiveConsoleChrome(tabId);
     }
 
@@ -1071,7 +1074,7 @@
       const panels = document.querySelectorAll('.dash-panel');
       if (!panels.length) return;
       const next = CONSOLE_ZONES.indexOf(tabId) >= 0 ? tabId : '';
-      if (!isAuthenticated && next && !isPublicConsoleTab(next)) {
+      if (!isConsoleAuthenticated() && next && !isPublicConsoleTab(next)) {
         showGuestLoginGate(next);
         return;
       }
@@ -1095,12 +1098,12 @@
         }
       }
       try {
-        if (isAuthenticated) {
+        if (isConsoleAuthenticated()) {
           window.sessionStorage.setItem('punchclock.dashTab', next);
         }
       } catch (e) {}
       setActiveConsoleChrome(next);
-      if (next && (isAuthenticated || isPublicConsoleTab(next))) {
+      if (next && (isConsoleAuthenticated() || isPublicConsoleTab(next))) {
         writeConsoleUrlForTab(next);
       }
       if (next === 'roadmap' && window.PunchclockConsoleRoadmap
@@ -1167,8 +1170,8 @@
           switchDashTab(el.getAttribute('data-tab'));
         });
       });
-      const initial = isAuthenticated ? initialAuthenticatedDashTab() : initialGuestDashTab();
-      if (isAuthenticated) forgetRemovedDashHash();
+      const initial = isConsoleAuthenticated() ? initialAuthenticatedDashTab() : initialGuestDashTab();
+      if (isConsoleAuthenticated()) forgetRemovedDashHash();
       switchDashTab(initial);
     }
 
@@ -1200,8 +1203,10 @@
       });
     }
 
+    let consoleHashNavBound = false;
     function bindConsoleHashNav() {
-      if (!isAuthenticated || !onConsolePage()) return;
+      if (consoleHashNavBound || !isConsoleAuthenticated() || !onConsolePage()) return;
+      consoleHashNavBound = true;
       window.addEventListener('hashchange', () => {
         const api = window.PunchclockDashTab;
         if (!api || typeof api.resolveInitialDashTab !== 'function') return;
@@ -1217,7 +1222,7 @@
       });
     }
 
-    let homeDashboardLive = isAuthenticated;
+    let homeDashboardLive = isConsoleAuthenticated();
 
     function startHomeDashboardLive() {
       const authed =
@@ -1259,9 +1264,18 @@
 
     window.PunchclockHomeDevicesPanel = { prepare: prepareHomeDevicesPanel };
 
+    function refreshAfterLogin() {
+      if (!isConsoleAuthenticated()) return;
+      forgetRemovedDashHash();
+      bindConsoleHashNav();
+      startHomeDashboardLive();
+      const tab = currentConsoleTab || initialAuthenticatedDashTab();
+      switchDashTab(tab);
+    }
+
     bindDashTabs();
     bindClientContainerFold();
     bindConsoleHashNav();
-    if (isAuthenticated) {
+    if (isConsoleAuthenticated()) {
       startHomeDashboardLive();
     }

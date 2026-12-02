@@ -121,6 +121,51 @@ export function fetchCsrfFromSession(win) {
     });
 }
 
+export function applySignedInSession(win, doc, data) {
+  const w = win || globalThis;
+  const d = doc || w.document;
+  const token = data && typeof data.csrfToken === 'string' ? data.csrfToken.trim() : '';
+  if (token) {
+    persistCsrf(w, token);
+  }
+  w.PUNCHCLOCK_AUTHENTICATED = true;
+  if (data && typeof data.username === 'string' && data.username) {
+    w.PUNCHCLOCK_USERNAME = data.username;
+  }
+  if (d && d.body && d.body.classList) {
+    d.body.classList.remove('is-guest');
+    d.body.classList.add('is-authenticated');
+  }
+  notifyAuthChanged(w);
+}
+
+export function postLogin(win, password) {
+  const w = win || globalThis;
+  const fetchFn = w.fetch ? w.fetch.bind(w) : null;
+  if (!fetchFn) {
+    return Promise.reject(new Error('fetch unavailable'));
+  }
+  const value = password == null ? '' : String(password);
+  const body = 'password=' + encodeURIComponent(value);
+  return fetchFn('/login', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/x-www-form-urlencoded'
+    },
+    body
+  }).then((res) => {
+    return Promise.resolve(res && typeof res.json === 'function' ? res.json() : null)
+      .catch(() => null)
+      .then((data) => ({
+        ok: !!(res && res.ok),
+        status: res ? res.status : 0,
+        data: data && typeof data === 'object' ? data : null
+      }));
+  });
+}
+
 export function clearClientAuth(win, doc) {
   const w = win || globalThis;
   const d = doc || w.document;
