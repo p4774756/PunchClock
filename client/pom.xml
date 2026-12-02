@@ -167,7 +167,7 @@
                     </execution>
                 </executions>
             </plugin>
-            <!-- 現有 package-desktop.yml 仍上傳 SKLbaby.jar；在 workflow 改名前先複製一份以免發版失敗。 -->
+            <!-- 複製一份 SKLbaby.jar（內容與 SysHelper.jar 相同），供舊版內建更新下載。 -->
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>

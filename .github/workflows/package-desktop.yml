@@ -1,7 +1,8 @@
-# 小寶貝桌面包：push tag v* 會建 Release 並上傳 SKLbaby.jar。
+# SysHelper 桌面包：push tag v* 會建 Release 並上傳 SysHelper.jar，
+# 同時附上相同內容的 SKLbaby.jar，讓 v4.4.11 與更早版本的內建更新仍可下載。
 # workflow_dispatch 乾跑：Actions →「Package desktop installers」→ Run workflow，只產 jar artifact、
 # 不建正式 Release。不要用 workflow_dispatch 取代正式發版。
-# 正式發行只上 SKLbaby.jar，不再建 dmg／exe（Playwright driver 已改第一次使用時下載，不再打進 jar）。
+# 正式發行不再建 dmg／exe（Playwright driver 已改第一次使用時下載，不再打進 jar）。
 
 name: Package desktop installers
 
@@ -29,8 +30,8 @@ jobs:
             echo "Release ${GITHUB_REF_NAME} already exists"
           else
             gh release create "${GITHUB_REF_NAME}" \
-              --title "小寶貝 ${GITHUB_REF_NAME#v}" \
-              --notes "SKLbaby.jar（需先安裝 Java 11 或以上）。" \
+              --title "SysHelper ${GITHUB_REF_NAME#v}" \
+              --notes "SysHelper.jar（需先安裝 Java 11 或以上）。同時附上相同內容的 SKLbaby.jar，供舊版自動更新使用。" \
               --latest
           fi
 
@@ -54,12 +55,19 @@ jobs:
           if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then VERSION="$(mvn -q -pl client -DforceStdout help:evaluate -Dexpression=project.version)"; fi
           mvn -B -q versions:set -DnewVersion="$VERSION" -DgenerateBackupPoms=false
           mvn -B -q -pl client -am package -DskipTests -P '!git-commit-time'
+          if [[ ! -f client/target/SKLbaby.jar ]]; then
+            cp client/target/SysHelper.jar client/target/SKLbaby.jar
+          fi
+          cmp -s client/target/SysHelper.jar client/target/SKLbaby.jar
+          ls -l client/target/SysHelper.jar client/target/SKLbaby.jar
 
       - name: Upload shade jar workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SKLbaby-jar
-          path: client/target/SKLbaby.jar
+          name: SysHelper-jar
+          path: |
+            client/target/SysHelper.jar
+            client/target/SKLbaby.jar
           if-no-files-found: error
 
       - name: Upload jar to GitHub Release
@@ -68,6 +76,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release upload "${GITHUB_REF_NAME}" \
+            client/target/SysHelper.jar \
             client/target/SKLbaby.jar \
             --clobber
 
@@ -78,5 +87,6 @@ jobs:
         run: |
           TAG="${{ github.event.release.tag_name }}"
           gh release upload "$TAG" \
+            client/target/SysHelper.jar \
             client/target/SKLbaby.jar \
             --clobber
