@@ -2,6 +2,7 @@ package com.example.plugin;
 
 import javax.swing.JComponent;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -9,6 +10,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.ServiceLoader;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Consumer;
 
 /**
@@ -29,6 +32,7 @@ public final class PluginManager {
     private final Map<String, SysHelperPlugin> registered = new LinkedHashMap<>();
     private final List<SysHelperPlugin> started = new ArrayList<>();
     private final java.util.Set<String> failedPanels = new java.util.HashSet<>();
+    private final Set<String> disabled = new TreeSet<>();
     private List<SysHelperPlugin> ordered = Collections.emptyList();
 
     public PluginManager(Consumer<String> log) {
@@ -117,6 +121,59 @@ public final class PluginManager {
             }
         }
         return tabs;
+    }
+
+    /**
+     * 使用者是否讓這個外掛顯示。沒登記過的 id（含首頁、日誌、設定等核心分頁）一律回傳 {@code true}。
+     *
+     * <p>「停用」只代表隱藏分頁入口：外掛仍會建立分頁、照常 {@link #startAll}／{@link #stopAll}，
+     * 背景功能（排程、傳檔）不會中斷，所以開關可以隨時來回切換，不會有重複啟動或停止的問題。
+     */
+    public boolean isEnabled(String id) {
+        return id == null || !disabled.contains(id);
+    }
+
+    /**
+     * 啟用或停用已登記的外掛。可重複呼叫；狀態沒變就回傳 {@code false}。
+     * 沒登記的 id（含核心分頁）一律略過，不會被停用。
+     *
+     * @return 狀態是否真的改變
+     */
+    public boolean setEnabled(String id, boolean enabled) {
+        if (id == null || !registered.containsKey(id)) {
+            return false;
+        }
+        return enabled ? disabled.remove(id) : disabled.add(id);
+    }
+
+    /**
+     * 整批取代停用清單（啟動時從設定檔載入）。核心分頁 id 與空白會被濾掉；
+     * 目前沒登記的 id 仍保留，之後外掛回來時維持使用者原本的選擇。
+     */
+    public void setDisabledIds(Collection<String> ids) {
+        disabled.clear();
+        if (ids == null) {
+            return;
+        }
+        for (String id : ids) {
+            if (id == null) {
+                continue;
+            }
+            String trimmed = id.trim();
+            if (trimmed.isEmpty() || isCoreTabId(trimmed)) {
+                continue;
+            }
+            disabled.add(trimmed);
+        }
+    }
+
+    /** 目前被停用的外掛 id（排序後的唯讀複本），用來寫入設定檔。 */
+    public Set<String> disabledIds() {
+        return Collections.unmodifiableSet(new TreeSet<>(disabled));
+    }
+
+    private static boolean isCoreTabId(String id) {
+        return PluginTabs.SETTINGS_ID.equals(id) || PluginTabs.LOG_ID.equals(id);
     }
 
     /** 依序啟動外掛。非核心外掛失敗只記錄；核心外掛失敗則往外丟。 */
