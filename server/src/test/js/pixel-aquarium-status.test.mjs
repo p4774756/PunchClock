@@ -14,7 +14,13 @@ const {
   OKI_IDLE_CYCLE_MAX_MS,
   OKI_DONE_BURST_MS,
   OKI_MANUAL_HOLD_MS,
+  OKI_PORTRAIT,
+  OKI_PORTRAIT_KEYS,
+  OKI_PORTRAIT_CYCLE_MS,
   cacheQueryFromSrc,
+  isPortraitKey,
+  randomPortraitKey,
+  nextPortraitKey,
   poseSrc,
   poseKeyFromSrc,
   nextPoseKey,
@@ -386,40 +392,69 @@ test('姿勢路徑與輪換順序', () => {
   assert.equal(nextIdleCycleDelay(() => 1), 90000);
 });
 
-test('姿勢選擇：上工中、剛完成、待命輪換與手動優先', () => {
+test('三張寫實肖像路徑、隨機起始與輪播順序', () => {
+  assert.equal(OKI_PORTRAIT.blouse, '/img/oki-portrait-blouse.webp');
+  assert.equal(OKI_PORTRAIT.knit, '/img/oki-portrait-knit.webp');
+  assert.equal(OKI_PORTRAIT.blazer, '/img/oki-portrait-blazer.webp');
+  assert.deepEqual([...OKI_PORTRAIT_KEYS], ['blouse', 'knit', 'blazer']);
+  assert.equal(OKI_PORTRAIT_CYCLE_MS, 45000);
+  assert.equal(isPortraitKey('knit'), true);
+  assert.equal(isPortraitKey('working'), false);
+  assert.equal(poseSrc('knit', '?v=abc'), '/img/oki-portrait-knit.webp?v=abc');
+  assert.equal(poseKeyFromSrc('/img/oki-portrait-blazer.webp?v=1'), 'blazer');
+  assert.equal(nextPortraitKey('blouse'), 'knit');
+  assert.equal(nextPortraitKey('knit'), 'blazer');
+  assert.equal(nextPortraitKey('blazer'), 'blouse');
+  assert.equal(nextPortraitKey('done'), 'knit');
+  assert.equal(randomPortraitKey(() => 0), 'blouse');
+  assert.equal(randomPortraitKey(() => 0.5), 'knit');
+  assert.equal(randomPortraitKey(() => 1), 'blazer');
+});
+
+test('姿勢選擇：上工中、剛完成、待命輪播肖像與手動優先', () => {
   const now = Date.parse('2026-12-02T12:00:00+08:00');
-  assert.equal(resolveOkiPoseKey({ active: true, now, idleKey: 'coffee' }), 'working');
+  assert.equal(resolveOkiPoseKey({ active: true, now, portraitKey: 'knit' }), 'knit');
+  assert.equal(resolveOkiPoseKey({ active: true, now }), 'blouse');
   assert.equal(resolveOkiPoseKey({
     active: false,
     completedRecently: true,
-    idleKey: 'coffee',
+    portraitKey: 'knit',
     now
   }), 'done');
   assert.equal(resolveOkiPoseKey({
     active: false,
     doneUntil: now + 1000,
-    idleKey: 'idle',
+    portraitKey: 'blazer',
     now
   }), 'done');
   assert.equal(resolveOkiPoseKey({
     active: false,
     doneUntil: now - 1,
-    idleKey: 'idle',
+    portraitKey: 'blazer',
     now
-  }), 'idle');
-  assert.equal(resolveOkiPoseKey({ active: false, now }), 'default');
+  }), 'blazer');
+  assert.equal(resolveOkiPoseKey({ active: false, now }), 'blouse');
   assert.equal(resolveOkiPoseKey({
     active: true,
+    portraitKey: 'blouse',
+    manualKey: 'blazer',
+    manualUntil: now + 1000,
+    now
+  }), 'blazer');
+  assert.equal(resolveOkiPoseKey({
+    active: true,
+    portraitKey: 'knit',
     manualKey: 'coffee',
     manualUntil: now + 1000,
     now
   }), 'coffee');
   assert.equal(resolveOkiPoseKey({
     active: true,
+    portraitKey: 'knit',
     manualKey: 'coffee',
     manualUntil: now,
     now
-  }), 'working');
+  }), 'knit');
 });
 
 test('10 分鐘內的 completedToday.at 會標成剛收尾', () => {
@@ -472,6 +507,9 @@ test('prefers-reduced-motion 與預載姿勢圖', () => {
   }
   preloadOkiPoses('?v=q', FakeImage);
   assert.deepEqual(loaded.map((im) => im.src), [
+    '/img/oki-portrait-blouse.webp?v=q',
+    '/img/oki-portrait-knit.webp?v=q',
+    '/img/oki-portrait-blazer.webp?v=q',
     '/img/oki-pose-idle.webp?v=q',
     '/img/oki-pose-coffee.webp?v=q',
     '/img/oki-pose-working.webp?v=q',
@@ -505,7 +543,7 @@ function poseBadgeDom() {
   return { ...ctx, avatar, avatarLg, listeners };
 }
 
-test('掛上後：上工中顯示敲鍵盤，切回待命進入比讚，待命會輪換', async () => {
+test('掛上後：上工中隨機顯示寫實肖像，小卡與展開頭像同步，收尾後恢復輪播', async () => {
   const { doc, root, avatar, avatarLg, listeners } = poseBadgeDom();
   const timeouts = [];
   let now = Date.parse('2026-12-02T12:00:00+08:00');
@@ -544,40 +582,62 @@ test('掛上後：上工中顯示敲鍵盤，切回待命進入比讚，待命�
     ImageCtor: function FakeImage() { this.src = ''; }
   });
   await mounted.refresh();
-  assert.equal(mounted.getPoseKey(), 'working');
-  assert.equal(avatar.getAttribute('src'), '/img/oki-pose-working.webp?v=test');
-  assert.equal(avatarLg.getAttribute('src'), '/img/oki-pose-working.webp?v=test');
+  assert.equal(mounted.getPoseKey(), 'blouse');
+  assert.equal(avatar.getAttribute('src'), '/img/oki-portrait-blouse.webp?v=test');
+  assert.equal(avatarLg.getAttribute('src'), '/img/oki-portrait-blouse.webp?v=test');
+  const firstCycle = timeouts.find((t) => t.ms === OKI_PORTRAIT_CYCLE_MS);
+  assert.equal(!!firstCycle, true, '上工中應排程 45 秒肖像輪播');
+
+  // 狀態輪詢不應重設 45 秒輪播截止時間
+  const beforePoll = timeouts.filter((t) => t.ms === OKI_PORTRAIT_CYCLE_MS).length;
+  now += 20000;
+  await mounted.refresh();
+  const remaining = timeouts.find((t) => t.ms === 25000);
+  assert.equal(!!remaining, true, '輪詢後應剩下 25 秒就輪到下一張');
+  assert.equal(mounted.getPoseKey(), 'blouse');
+
+  now += 25000;
+  remaining.fn();
+  assert.equal(mounted.getPoseKey(), 'knit');
+  assert.equal(avatar.getAttribute('src'), '/img/oki-portrait-knit.webp?v=test');
+  assert.equal(avatarLg.getAttribute('src'), '/img/oki-portrait-knit.webp?v=test');
 
   body = publicBody();
   await mounted.refresh();
   assert.equal(mounted.getView().active, false);
   assert.equal(mounted.getPoseKey(), 'done');
   assert.equal(avatar.getAttribute('src'), '/img/oki-pose-done.webp?v=test');
+  assert.equal(avatarLg.getAttribute('src'), '/img/oki-pose-done.webp?v=test');
 
   now += OKI_DONE_BURST_MS;
-  const doneWait = timeouts.find((t) => t.ms === 0 || t.ms >= 0);
-  // fire any due done-burst timeout after clock jump by painting via leftover timers
-  // After refresh at finish, scheduleIdleCycle set timeout for remaining done window.
-  // After jumping now, invoke remaining timeouts to expire done burst.
   const pending = timeouts.slice();
   for (const t of pending) t.fn();
-  assert.equal(mounted.getPoseKey(), 'default');
-  assert.equal(avatar.getAttribute('src'), '/img/oki-avatar.webp?v=test');
+  assert.equal(mounted.getPoseKey(), 'knit');
+  assert.equal(avatar.getAttribute('src'), '/img/oki-portrait-knit.webp?v=test');
 
-  // idle cycle scheduled at 45s because randomFn is 0
-  const cycle = timeouts.find((t) => t.ms === 45000);
-  assert.equal(!!cycle, true, '待命應排程 45 秒輪換');
+  const cycle = timeouts.find((t) => t.ms === OKI_PORTRAIT_CYCLE_MS);
+  assert.equal(!!cycle, true, '待命應排程 45 秒肖像輪播');
+  now += OKI_PORTRAIT_CYCLE_MS;
   cycle.fn();
-  assert.equal(mounted.getPoseKey(), 'idle');
-  assert.equal(avatar.getAttribute('src'), '/img/oki-pose-idle.webp?v=test');
+  assert.equal(mounted.getPoseKey(), 'blazer');
+  assert.equal(avatar.getAttribute('src'), '/img/oki-portrait-blazer.webp?v=test');
+  assert.equal(avatarLg.getAttribute('src'), '/img/oki-portrait-blazer.webp?v=test');
   mounted.stop();
+  assert.equal(timeouts.length, 0, 'stop 後應清掉肖像輪播計時器');
 });
 
-test('點頭像會輪換全部姿勢、stopPropagation，且短暫保留不被自動輪換覆寫', async () => {
-  const { doc, root, toggle, avatar, listeners } = poseBadgeDom();
+test('點頭像立刻切下一張寫實肖像，小卡與展開頭像同步，並重設輪播計時', async () => {
+  const { doc, root, toggle, avatar, avatarLg, listeners } = poseBadgeDom();
   const timeouts = [];
   const now = { t: Date.parse('2026-12-02T12:00:00+08:00') };
-  const body = publicBody();
+  const body = publicBody({
+    okiDirect: {
+      active: true,
+      issue: 1378,
+      note: '#1378 肖像輪播',
+      items: [{ issue: 1378, note: '#1378 肖像輪播', owner: '特助 Oki' }]
+    }
+  });
   const fakeWin = {
     addEventListener() {},
     removeEventListener() {},
@@ -605,8 +665,10 @@ test('點頭像會輪換全部姿勢、stopPropagation，且短暫保留不被�
     ImageCtor: function FakeImage() { this.src = ''; }
   });
   await mounted.refresh();
-  assert.equal(mounted.getPoseKey(), 'default');
+  assert.equal(mounted.getPoseKey(), 'blouse');
   assert.equal(toggle.disabled, false);
+  assert.equal(avatar.getAttribute('src'), '/img/oki-portrait-blouse.webp?v=test');
+  assert.equal(avatarLg.getAttribute('src'), '/img/oki-portrait-blouse.webp?v=test');
 
   const ev = {
     stopped: false,
@@ -618,31 +680,37 @@ test('點頭像會輪換全部姿勢、stopPropagation，且短暫保留不被�
   listeners.get('avatar:click')(ev);
   assert.equal(ev.stopped, true);
   assert.equal(ev.prevented, true);
-  assert.equal(mounted.isExpanded(), false);
-  assert.equal(mounted.getPoseKey(), 'idle');
-  assert.equal(avatar.getAttribute('src'), '/img/oki-pose-idle.webp?v=test');
+  assert.equal(mounted.getPoseKey(), 'knit');
+  assert.equal(avatar.getAttribute('src'), '/img/oki-portrait-knit.webp?v=test');
+  assert.equal(avatarLg.getAttribute('src'), '/img/oki-portrait-knit.webp?v=test');
+
+  listeners.get('avatarLg:click')(ev);
+  assert.equal(mounted.getPoseKey(), 'blazer');
+  assert.equal(avatar.getAttribute('src'), '/img/oki-portrait-blazer.webp?v=test');
+  assert.equal(avatarLg.getAttribute('src'), '/img/oki-portrait-blazer.webp?v=test');
 
   listeners.get('avatar:click')(ev);
-  assert.equal(mounted.getPoseKey(), 'coffee');
-  listeners.get('avatar:click')(ev);
-  assert.equal(mounted.getPoseKey(), 'working');
-  listeners.get('avatar:click')(ev);
-  assert.equal(mounted.getPoseKey(), 'done');
+  assert.equal(mounted.getPoseKey(), 'blouse');
+  assert.equal(avatar.getAttribute('src'), '/img/oki-portrait-blouse.webp?v=test');
+  assert.equal(avatarLg.getAttribute('src'), '/img/oki-portrait-blouse.webp?v=test');
 
-  // hold 期間即使觸發待命輪換計時器，仍應保留手動姿勢
+  // 點擊後 20 秒手動保留期間，到期後繼續從當前肖像排 45 秒輪播
   const hold = timeouts.find((t) => t.ms === OKI_MANUAL_HOLD_MS);
   assert.equal(!!hold, true, '應排程手動保留到期');
-  const ev2 = { stopPropagation() {}, preventDefault() {} };
-  // 不前進 now，若誤跑 idle cycle 也不該覆寫
-  assert.equal(mounted.getPoseKey(), 'done');
-
   now.t += OKI_MANUAL_HOLD_MS;
   hold.fn();
-  assert.equal(mounted.getPoseKey(), 'default');
+  assert.equal(mounted.getPoseKey(), 'blouse');
+  const cycle = timeouts.find((t) => t.ms === OKI_PORTRAIT_CYCLE_MS - OKI_MANUAL_HOLD_MS);
+  assert.equal(!!cycle, true, '手動保留結束後應接上剩餘的輪播時間');
+  now.t += (OKI_PORTRAIT_CYCLE_MS - OKI_MANUAL_HOLD_MS);
+  cycle.fn();
+  assert.equal(mounted.getPoseKey(), 'knit');
+  assert.equal(avatar.getAttribute('src'), '/img/oki-portrait-knit.webp?v=test');
+  assert.equal(avatarLg.getAttribute('src'), '/img/oki-portrait-knit.webp?v=test');
   mounted.stop();
 });
 
-test('reduced motion 待命時不自動輪換姿勢', async () => {
+test('reduced motion 時仍顯示隨機肖像但不自動輪播', async () => {
   const { doc, root } = poseBadgeDom();
   const timeouts = [];
   const body = publicBody();
@@ -672,7 +740,7 @@ test('reduced motion 待命時不自動輪換姿勢', async () => {
     ImageCtor: function FakeImage() { this.src = ''; }
   });
   await mounted.refresh();
-  assert.equal(mounted.getPoseKey(), 'default');
-  assert.equal(timeouts.some((t) => t.ms >= OKI_IDLE_CYCLE_MIN_MS), false);
+  assert.equal(mounted.getPoseKey(), 'blouse');
+  assert.equal(timeouts.some((t) => t.ms >= OKI_PORTRAIT_CYCLE_MS || t.ms >= OKI_IDLE_CYCLE_MIN_MS), false);
   mounted.stop();
 });
