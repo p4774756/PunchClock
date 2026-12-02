@@ -392,6 +392,40 @@ body {
   to { opacity: 1; }
 }
 
+/* #1234 右上角低調「N 人同缸」像素小標：只有 2 人以上才顯示，不擋任何點擊 */
+.aq-sync {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top, 0px));
+  right: max(10px, env(safe-area-inset-right, 0px));
+  z-index: 4;
+  margin: 0;
+  padding: 4px 8px;
+  border: 2px solid #4e6d88;
+  background: rgba(6, 24, 48, 0.62);
+  color: #9fd2f0;
+  font: 600 11px/1.25 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  opacity: 0.8;
+  pointer-events: none;
+  image-rendering: pixelated;
+  box-shadow:
+    0 0 0 2px #04111f,
+    2px 2px 0 #04111f;
+  clip-path: polygon(
+    0 3px, 3px 3px, 3px 0,
+    calc(100% - 3px) 0, calc(100% - 3px) 3px, 100% 3px,
+    100% calc(100% - 3px), calc(100% - 3px) calc(100% - 3px), calc(100% - 3px) 100%,
+    3px 100%, 3px calc(100% - 3px), 0 calc(100% - 3px)
+  );
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.aq-sync[hidden] {
+  display: none;
+}
+
 body.aq-overlay-open .aq-canvas,
 body.aq-overlay-open .aq-corner,
 body.aq-overlay-open .aq-status {

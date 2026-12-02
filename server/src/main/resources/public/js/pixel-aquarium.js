@@ -11,6 +11,9 @@ import {
 import { mountAquariumStatus, shouldDropFoodFromEvent } from './pixel-aquarium-status.js';
 import { mountAquariumOverlay, isAquariumOverlayOpen } from './pixel-aquarium-overlay.js';
 import { mountAquariumAudio } from './pixel-aquarium-audio.js';
+import {
+  applyRemoteAction, applyViewersBadge, denormalizePoint, mountAquariumSync, normalizePoint
+} from './pixel-aquarium-sync.js';
 
 /** 舊書籤（/?open=tasks、/?open=download）導到新位置。 */
 export function legacyRedirectTarget(search) {
@@ -487,6 +490,39 @@ export function mountPixelAquarium(opts) {
     onClose() { if (audio && typeof audio.setOverlayOpen === 'function') audio.setOverlayOpen(false); }
   });
   const touch = createTouchController(state);
+
+  // #1234 跨裝置同步：本機先照常播放，再節流送出相對座標；別人的事件在對應位置重播。
+  const syncBadge = doc.querySelector('[data-aquarium-sync]');
+  const sync = (opts && opts.sync === false) ? null : mountAquariumSync({
+    win,
+    doc,
+    fetchFn,
+    EventSource: opts && opts.EventSource,
+    onViewers(n) { applyViewersBadge(syncBadge, n); },
+    onAction(ev) {
+      const L = state.layout;
+      const p = denormalizePoint(ev.x, ev.y, L.width, L.height);
+      const played = applyRemoteAction(state, ev.type, p.x, p.y);
+      if (!played || !audio) return;
+      if (played === 'feed' && typeof audio.playFeed === 'function') audio.playFeed();
+      else if (played === 'bubble' && typeof audio.playBubbles === 'function') audio.playBubbles();
+      else if (played === 'poke' && typeof audio.playPoke === 'function') audio.playPoke();
+      else if (played === 'scrub' && typeof audio.playScrub === 'function') audio.playScrub();
+    }
+  });
+  if (syncBadge) applyViewersBadge(syncBadge, 0);
+
+  function emitSync(type, x, y) {
+    if (!sync) return;
+    const L = state.layout;
+    const p = normalizePoint(x, y, L.width, L.height);
+    sync.send(type, p.x, p.y);
+  }
+
+  function emitBubbleSync() {
+    if (touch.session.mode === 'bubbles') emitSync('bubble', touch.session.x, touch.session.y);
+  }
+
   let holdTimer = 0;
   let bubbleTimer = 0;
   let activePointer = null;
@@ -512,6 +548,7 @@ export function mountPixelAquarium(opts) {
     bubbleTimer = win.setInterval(() => {
       const now = win.performance && win.performance.now ? win.performance.now() : Date.now();
       touch.tick(now);
+      emitBubbleSync();
       if (audio && typeof audio.playBubbles === 'function') audio.playBubbles();
     }, 90);
   }
@@ -533,6 +570,7 @@ export function mountPixelAquarium(opts) {
       holdTimer = win.setTimeout(() => {
         const t = win.performance && win.performance.now ? win.performance.now() : Date.now();
         touch.tick(t);
+        emitBubbleSync();
         if (audio && typeof audio.playBubbles === 'function') audio.playBubbles();
         startBubbleRepeat();
       }, POINTER_HOLD_MS);
@@ -546,6 +584,7 @@ export function mountPixelAquarium(opts) {
     const now = (ev.timeStamp != null ? ev.timeStamp : (win.performance && win.performance.now ? win.performance.now() : Date.now()));
     const before = touch.session.mode;
     touch.move(pos.x, pos.y, now);
+    emitBubbleSync();
     if (touch.session.mode === 'bubbles' && before !== 'bubbles') {
       clearTouchTimers();
       if (audio && typeof audio.playBubbles === 'function') audio.playBubbles();
@@ -560,6 +599,9 @@ export function mountPixelAquarium(opts) {
     clearTouchTimers();
     activePointer = null;
     const result = touch.end(pos.x, pos.y, now);
+    if (result && (result.action === 'feed' || result.action === 'poke' || result.action === 'scrub')) {
+      emitSync(result.action, result.x, result.y);
+    }
     if (audio && result && result.action === 'feed' && typeof audio.playFeed === 'function') audio.playFeed();
     else if (audio && result && result.action === 'poke' && typeof audio.playPoke === 'function') audio.playPoke();
     else if (audio && result && result.action === 'scrub' && typeof audio.playScrub === 'function') audio.playScrub();
@@ -611,8 +653,10 @@ export function mountPixelAquarium(opts) {
     getTouch: () => touch,
     getOverlay: () => overlay,
     getAudio: () => audio,
+    getSync: () => sync,
     destroy() {
       clearTouchTimers();
+      if (sync) sync.destroy();
       if (audio && typeof audio.destroy === 'function') audio.destroy();
       if (overlay && typeof overlay.destroy === 'function') overlay.destroy();
       canvas.removeEventListener('pointerdown', onPointerDown);
