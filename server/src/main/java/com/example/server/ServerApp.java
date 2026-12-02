@@ -36,6 +36,8 @@ import com.example.server.web.RouteSupport;
 import com.example.server.web.HttpSecurity;
 import com.example.server.web.LoginNextPath;
 import com.example.server.web.LoginPageRenderer;
+import com.example.server.web.PdfTaggerRoutes;
+import com.example.server.pdftagger.PdfTaggerStore;
 import com.example.server.util.DonatePageTokens;
 import com.example.server.util.HtmlEscape;
 import com.google.gson.Gson;
@@ -86,6 +88,8 @@ public final class ServerApp {
     private final DevMachineStore devMachineStore;
     private final DevMachineRoutes devMachineRoutes;
     private final ClientReleaseService clientReleaseService;
+    /** #1251 登入後 PDF 標籤工具：只在記憶體的工作階段。 */
+    private final PdfTaggerStore pdfTaggerStore = new PdfTaggerStore();
 
     public ServerApp() {
         this(ClientReleaseService.live(), null, null, null);
@@ -185,6 +189,10 @@ public final class ServerApp {
             });
             config.showJavalinBanner = false;
             config.events(e -> e.serverStopping(aquariumSyncRoutes::shutdown));
+            config.events(e -> e.serverStopping(() -> {
+                pdfTaggerStore.stopSweeper();
+                pdfTaggerStore.closeAll();
+            }));
             long maxRequest = MAX_HTTP_REQUEST_BYTES;
             config.http.maxRequestSize = maxRequest;
             config.jetty.multipartConfig.maxFileSize(maxRequest, SizeUnit.BYTES);
@@ -240,6 +248,8 @@ public final class ServerApp {
         devMachineRoutes.register(app);
         PublicFaviconRoutes.register(app);
         aquariumSyncRoutes.register(app);
+        new PdfTaggerRoutes(authService, httpSecurity, pdfTaggerStore).register(app);
+        pdfTaggerStore.startSweeper();
         app.get("/api/status", this::status);
         app.post("/api/clients/{clientId}/cancel-schedule", this::cancelSchedule);
         app.post("/api/clients/{clientId}/cancel-task/{taskId}", this::cancelTask);

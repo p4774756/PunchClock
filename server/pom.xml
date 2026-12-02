@@ -45,6 +45,19 @@
             <version>2.0.16</version>
         </dependency>
 
+        <!-- #1251 登入後 PDF 標籤工具（AcroForm 欄位編輯、頁面預覽）。3.0.1 會誤帶 junit-jupiter 進 compile scope，害 surefire 改用 JUnit 5 而跑不到 JUnit 4 測試，所以用 3.0.x 新版。 -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>3.0.8</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.json</groupId>
+            <artifactId>json</artifactId>
+            <version>20240303</version>
+        </dependency>
+
         <dependency>
             <groupId>junit</groupId>
             <artifactId>junit</artifactId>
