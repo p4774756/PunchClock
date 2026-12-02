@@ -71,8 +71,8 @@
     flex: none;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
-  .layout { display: grid; grid-template-columns: 240px 1fr 300px; flex: 1; min-height: 0; }
-  .layout.files-hidden { grid-template-columns: 36px 1fr 300px; }
+  .layout { display: grid; grid-template-columns: 240px 1fr 360px; flex: 1; min-height: 0; }
+  .layout.files-hidden { grid-template-columns: 36px 1fr 360px; }
   aside, #inspector { background: var(--panel); }
   aside { overflow: auto; border-right: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0; }
   .filebar {
@@ -115,7 +115,7 @@
   .layout.files-hidden #toggleFiles svg { transform: scaleX(-1); }
   #inspector {
     border-left: 1px solid var(--line);
-    padding: 12px;
+    padding: 12px 12px 0;
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -150,21 +150,88 @@
   }
   #toggleFields:hover { background: #efe8df; color: var(--ink); }
   #toggleFields svg { display: block; }
-  #fieldPane { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-  #inspector.fields-hidden #fieldPane { display: none; }
+  #fieldPane { flex: 1 1 auto; min-height: 72px; display: flex; flex-direction: column; }
+  #inspector:has(#editor:not([hidden]), #create:not([hidden])) #fieldPane {
+    flex: 0 0 var(--field-pane-height, 30%);
+  }
+  #inspector.fields-hidden #fieldPane,
+  #inspector.fields-hidden #paneSplitter { display: none; }
   #inspector.fields-hidden #toggleFields svg { transform: scaleY(-1); }
-  #inspector.fields-hidden #editor,
-  #inspector.fields-hidden #create { max-height: none; }
   #fieldList { flex: 1 1 auto; min-height: 0; overflow: auto; }
-  #editor, #create {
+  #paneSplitter {
+    display: none;
     flex: none;
-    max-height: 46%;
+    position: relative;
+    align-items: center;
+    justify-content: center;
+    height: 12px;
+    margin: 4px -4px 2px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: #b3aaa0;
+    cursor: row-resize;
+    touch-action: none;
+    user-select: none;
+  }
+  #inspector:has(#editor:not([hidden]), #create:not([hidden])):not(.fields-hidden) #paneSplitter {
+    display: flex;
+  }
+  #paneSplitter::after {
+    content: "";
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    height: 1px;
+    background: #d0c8be;
+  }
+  #paneSplitter::before {
+    content: "";
+    position: relative;
+    z-index: 1;
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background: currentColor;
+    box-shadow: 0 0 0 1px rgba(28, 25, 21, 0.08), 0 1px 0 rgba(255, 255, 255, 0.8);
+  }
+  #paneSplitter:hover,
+  #paneSplitter:focus-visible,
+  #inspector.splitting #paneSplitter {
+    color: var(--ink);
+  }
+  #paneSplitter:hover::after,
+  #paneSplitter:focus-visible::after,
+  #inspector.splitting #paneSplitter::after {
+    background: #8f867c;
+  }
+  #paneSplitter:hover::before,
+  #paneSplitter:focus-visible::before,
+  #inspector.splitting #paneSplitter::before {
+    width: 48px;
+    background: var(--ink);
+  }
+  #paneSplitter:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; border-radius: 4px; }
+  #inspector.splitting, #inspector.splitting * { cursor: row-resize !important; user-select: none !important; }
+  #editor, #create {
+    flex: 1 1 auto;
+    min-height: 230px;
+    max-height: none;
     overflow: auto;
-    border-top: 1px solid var(--line);
-    margin-top: 8px;
-    padding: 4px 2px 8px;
+    margin-top: 0;
+    padding: 2px 2px 12px;
   }
   #inspector input, #inspector select { min-width: 0; max-width: 100%; }
+  #type, #newType {
+    width: 90px;
+    min-width: 90px;
+    max-width: 90px;
+  }
+  #name, #newName {
+    width: 100%;
+    font-size: 13px;
+    font-family: ui-monospace, "SF Mono", Menlo, "Noto Sans Mono", monospace;
+  }
   .pad { padding: 10px; }
   #fileFilter, #fieldFilter, input[type="text"], input[type="number"], select {
     width: 100%;
@@ -248,6 +315,27 @@
   .zoom { display: inline-flex; gap: 4px; align-items: center; }
   #zoomLabel { min-width: 58px; }
   .legend { display: flex; gap: 10px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+  #inspectorFooter {
+    flex: none;
+    position: relative;
+    margin: 0 -12px 0;
+    padding: 14px 12px 16px;
+    border-top: 1px solid #c4bbb0;
+    background: #efe8df;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 -10px 18px -4px rgba(40, 30, 10, 0.18);
+  }
+  #inspectorFooter::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -18px;
+    height: 18px;
+    pointer-events: none;
+    background: linear-gradient(to bottom, rgba(255, 253, 249, 0), rgba(40, 30, 10, 0.08));
+  }
+  #inspectorFooter .legend { margin-top: 0; }
+  #inspectorFooter .row { margin-top: 12px; }
   .back { color: var(--muted); text-decoration: none; font-size: 13px; border: 1px solid #cfc6bb; border-radius: 6px; padding: 4px 9px; background: #fff; }
   .back:hover { color: var(--ink); }
   .privacy { margin: 8px 0 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
@@ -327,6 +415,7 @@
       <input id="fieldFilter" placeholder="篩選欄位">
       <ul id="fieldList"></ul>
     </div>
+    <div id="paneSplitter" role="separator" aria-orientation="horizontal" aria-label="調整欄位清單高度" tabindex="0"></div>
     <div id="editor" hidden>
       <label>類型</label>
       <select id="type">
@@ -376,18 +465,20 @@
         <button id="cancelCreate">取消</button>
       </div>
     </div>
-    <div class="legend">
-      <span><i class="sw" style="border-color:var(--text)"></i>文字</span>
-      <span><i class="sw" style="border-color:var(--check)"></i>勾選</span>
-      <span><i class="sw" style="border-color:var(--radio)"></i>單選</span>
-      <span><i class="sw" style="border-color:var(--sign)"></i>簽名</span>
+    <div id="inspectorFooter">
+      <div class="legend">
+        <span><i class="sw" style="border-color:var(--text)"></i>文字</span>
+        <span><i class="sw" style="border-color:var(--check)"></i>勾選</span>
+        <span><i class="sw" style="border-color:var(--radio)"></i>單選</span>
+        <span><i class="sw" style="border-color:var(--sign)"></i>簽名</span>
+      </div>
+      <div class="row">
+        <button id="download" class="primary" disabled>下載並結束</button>
+        <button id="closeBtn" type="button" disabled>結束並刪除伺服器暫存</button>
+      </div>
+      <p class="warn" id="saveMsg"></p>
+      <p class="ok" id="purgeMsg" data-purge-msg></p>
     </div>
-    <div class="row" style="margin-top:16px">
-      <button id="download" class="primary" disabled>下載並結束</button>
-      <button id="closeBtn" type="button" disabled>結束並刪除伺服器暫存</button>
-    </div>
-    <p class="warn" id="saveMsg"></p>
-    <p class="ok" id="purgeMsg" data-purge-msg></p>
   </section>
 </div>
 <script>
@@ -1029,6 +1120,82 @@ try {
   const savedZoom = Number(localStorage.getItem("pdf-tagger-zoom"));
   if (savedZoom) setZoom(savedZoom);
 } catch (e) {}
+
+const FIELD_PANE_MIN = 80;
+const EDITOR_PANE_MIN = 230;
+const FIELD_PANE_KEY = "pdf-tagger-field-pane-height";
+
+function clampFieldPaneHeight(px) {
+  const inspector = $("inspector");
+  const fieldbar = inspector.querySelector(".fieldbar");
+  const splitter = $("paneSplitter");
+  const footer = $("inspectorFooter");
+  const chrome = (fieldbar ? fieldbar.offsetHeight : 0)
+    + (splitter && splitter.offsetParent ? splitter.offsetHeight : 12)
+    + (footer ? footer.offsetHeight : 0)
+    + 16;
+  const max = Math.max(FIELD_PANE_MIN, inspector.clientHeight - chrome - EDITOR_PANE_MIN);
+  return Math.round(Math.min(max, Math.max(FIELD_PANE_MIN, px)));
+}
+
+function applyFieldPaneHeight(px, persist) {
+  const clamped = clampFieldPaneHeight(px);
+  $("inspector").style.setProperty("--field-pane-height", clamped + "px");
+  $("paneSplitter").setAttribute("aria-valuenow", String(clamped));
+  if (persist) {
+    try { localStorage.setItem(FIELD_PANE_KEY, String(clamped)); } catch (e) {}
+  }
+  return clamped;
+}
+
+function loadFieldPaneHeight() {
+  $("paneSplitter").setAttribute("aria-valuemin", String(FIELD_PANE_MIN));
+  let saved = 0;
+  try { saved = Number(localStorage.getItem(FIELD_PANE_KEY)); } catch (e) {}
+  if (saved > 0) applyFieldPaneHeight(saved, false);
+}
+
+function startPaneDrag(e) {
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  if ($("inspector").classList.contains("fields-hidden")) return;
+  if ($("editor").hidden && $("create").hidden) return;
+  e.preventDefault();
+  const splitter = $("paneSplitter");
+  const startY = e.clientY;
+  const startH = $("fieldPane").getBoundingClientRect().height;
+  $("inspector").classList.add("splitting");
+  try { splitter.setPointerCapture(e.pointerId); } catch (err) {}
+  const move = (ev) => {
+    applyFieldPaneHeight(startH + (ev.clientY - startY), false);
+  };
+  const up = (ev) => {
+    applyFieldPaneHeight(startH + (ev.clientY - startY), true);
+    $("inspector").classList.remove("splitting");
+    try { splitter.releasePointerCapture(ev.pointerId); } catch (err) {}
+    splitter.removeEventListener("pointermove", move);
+    splitter.removeEventListener("pointerup", up);
+    splitter.removeEventListener("pointercancel", up);
+  };
+  splitter.addEventListener("pointermove", move);
+  splitter.addEventListener("pointerup", up);
+  splitter.addEventListener("pointercancel", up);
+}
+
+$("paneSplitter").addEventListener("pointerdown", startPaneDrag);
+$("paneSplitter").addEventListener("keydown", (e) => {
+  const height = $("fieldPane").getBoundingClientRect().height;
+  const step = e.shiftKey ? 48 : 16;
+  if (e.key === "ArrowUp") { e.preventDefault(); applyFieldPaneHeight(height - step, true); }
+  else if (e.key === "ArrowDown") { e.preventDefault(); applyFieldPaneHeight(height + step, true); }
+  else if (e.key === "Home") { e.preventDefault(); applyFieldPaneHeight(FIELD_PANE_MIN, true); }
+  else if (e.key === "End") { e.preventDefault(); applyFieldPaneHeight(10_000, true); }
+});
+window.addEventListener("resize", () => {
+  const raw = getComputedStyle($("inspector")).getPropertyValue("--field-pane-height");
+  const px = parseFloat(raw);
+  if (px) applyFieldPaneHeight(px, false);
+});
+loadFieldPaneHeight();
 
 loadProps();
 </script>
