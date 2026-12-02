@@ -53,9 +53,17 @@ public class HeartbeatService implements HeartbeatEvents {
         public final int scheduledCount;
         public final String lastSeen;
         public final String statusText;
+        /** 心跳 peers 帶回的自訂大頭照（Base64 URL）；空白表示沒有。 */
+        public final String avatar;
 
         public PeerInfo(String clientId, String status, String appVersion,
                         int taskCount, int scheduledCount, String lastSeen, String statusText) {
+            this(clientId, status, appVersion, taskCount, scheduledCount, lastSeen, statusText, "");
+        }
+
+        public PeerInfo(String clientId, String status, String appVersion,
+                        int taskCount, int scheduledCount, String lastSeen, String statusText,
+                        String avatar) {
             this.clientId = clientId;
             this.status = status != null ? status : "UNKNOWN";
             this.appVersion = appVersion != null ? appVersion : "";
@@ -63,6 +71,7 @@ public class HeartbeatService implements HeartbeatEvents {
             this.scheduledCount = scheduledCount;
             this.lastSeen = lastSeen != null ? lastSeen : "";
             this.statusText = statusText != null ? statusText : "";
+            this.avatar = avatar != null ? avatar.trim() : "";
         }
     }
 

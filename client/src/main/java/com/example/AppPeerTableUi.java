@@ -58,6 +58,7 @@ final class AppPeerTableUi {
             });
         }
         app.latestPeers = seenPeers;
+        app.applyPeerAvatarsFromSnapshot(seenPeers);
         AnimeShell shell = app.shell;
         if (shell != null) {
             for (PeerInfo peer : seenPeers) {

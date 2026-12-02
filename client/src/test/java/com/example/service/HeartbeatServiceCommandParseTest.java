@@ -129,6 +129,27 @@ public class HeartbeatServiceCommandParseTest {
 
         assertEquals(1, peers.size());
         assertEquals("開會中", peers.get(0).statusText);
+        assertEquals("", peers.get(0).avatar);
+    }
+
+    @Test
+    public void parseServerCommand_readsPeerAvatarFromHeartbeatPeers() throws Exception {
+        HeartbeatService service = new HeartbeatService();
+        List<HeartbeatService.PeerInfo> peers = new ArrayList<>();
+        service.setPeersListener(peers::addAll);
+
+        Method method = HeartbeatService.class.getDeclaredMethod(
+                "parseServerCommand", String.class, Consumer.class);
+        method.setAccessible(true);
+        String body = "{"
+                + "\"peers\":[{\"clientId\":\"言承旭\",\"status\":\"ONLINE\","
+                + "\"avatar\":\"abcXYZ012-_\"}]"
+                + "}";
+        method.invoke(service, body, (Consumer<String>) msg -> {});
+
+        assertEquals(1, peers.size());
+        assertEquals("言承旭", peers.get(0).clientId);
+        assertEquals("abcXYZ012-_", peers.get(0).avatar);
     }
 
     @Test

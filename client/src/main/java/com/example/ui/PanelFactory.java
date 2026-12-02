@@ -609,7 +609,7 @@ public class PanelFactory {
     /** 有未讀訊息的好友 ID 集合（不含本機）。 */
     public static final String PEER_UNREAD_CLIENT_KEY = "peer.unread";
 
-    /** 好友自訂狀態；key 為裝置 ID，value 為狀態文字（顯示在名稱右側同一行）。 */
+    /** 好友自訂狀態；key 為裝置 ID，value 為狀態文字（改在 tooltip 顯示）。 */
     public static final String PEER_STATUS_TEXTS_KEY = "peer.statusTexts";
 
     private static void installPeerStatusTextLimit(javax.swing.JTextField field) {
@@ -855,7 +855,7 @@ public class PanelFactory {
         return panel;
     }
 
-    /** 好友列：圓形頭像、在線點、滑過變色；自訂狀態在名稱右側同一行。 */
+    /** 好友列：只顯示圓形頭像／首字圓圈與在線點；全名與狀態改放 tooltip。 */
     private static void installSelfPeerRowRenderer(JTable table, Font mainFont, Font boldFont) {
         Color selfBg = CandyTheme.ROW_LATEST;
         Color hoverBg = CandyTheme.ROW_HOT;
@@ -1653,9 +1653,12 @@ public class PanelFactory {
             contentPanel.setVisible(false);
         }
 
-        headerPanel.addMouseListener(new java.awt.event.MouseAdapter() {
+        java.awt.event.MouseAdapter toggle = new java.awt.event.MouseAdapter() {
             @Override
-            public void mouseClicked(java.awt.event.MouseEvent e) {
+            public void mousePressed(java.awt.event.MouseEvent e) {
+                if (!SwingUtilities.isLeftMouseButton(e)) {
+                    return;
+                }
                 boolean visible = !contentPanel.isVisible();
                 contentPanel.setVisible(visible);
                 toggleLabel.setText(visible ? "▼ 點擊折疊收起" : "► 點擊展開設定");
@@ -1682,9 +1685,18 @@ public class PanelFactory {
 
             @Override
             public void mouseExited(java.awt.event.MouseEvent e) {
-                headerPanel.setBackground(CandyTheme.HEADER);
+                Point p = SwingUtilities.convertPoint(e.getComponent(), e.getPoint(), headerPanel);
+                if (!headerPanel.contains(p)) {
+                    headerPanel.setBackground(CandyTheme.HEADER);
+                }
             }
-        });
+        };
+        // 點在標題或「▼ 點擊折疊收起」文字上也要觸發；Swing 不會把子元件事件冒泡到標題列。
+        titleLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        toggleLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        headerPanel.addMouseListener(toggle);
+        titleLabel.addMouseListener(toggle);
+        toggleLabel.addMouseListener(toggle);
 
         outerPanel.add(headerPanel, BorderLayout.NORTH);
         outerPanel.add(contentPanel, BorderLayout.CENTER);

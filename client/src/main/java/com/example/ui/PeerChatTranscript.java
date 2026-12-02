@@ -8,7 +8,9 @@ import com.example.service.PeerImage;
 import javax.swing.ImageIcon;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JMenuItem;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.JTextArea;
 import javax.swing.Scrollable;
 import javax.swing.SwingUtilities;
@@ -145,6 +147,49 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
         }
         return "";
     }
+
+    JTextArea bodyAreaOf(String snippet) {
+        for (MessageView view : views) {
+            if (view.contains(snippet)) {
+                return view.body;
+            }
+        }
+        return null;
+    }
+
+    JPopupMenu messageCopyMenuOf(String snippet) {
+        for (MessageView view : views) {
+            if (view.contains(snippet)) {
+                return view.copyMenu;
+            }
+        }
+        return null;
+    }
+
+    String lastCopiedText() {
+        return lastCopiedText;
+    }
+
+    void maybeShowMessageCopyPopup(String snippet, MouseEvent event) {
+        for (MessageView view : views) {
+            if (view.contains(snippet)) {
+                view.maybeShowCopyMenu(event);
+                return;
+            }
+        }
+    }
+
+    void writeClipboard(String text) {
+        lastCopiedText = text == null ? "" : text;
+        try {
+            Toolkit.getDefaultToolkit().getSystemClipboard()
+                    .setContents(new StringSelection(lastCopiedText), null);
+        } catch (IllegalStateException | java.awt.HeadlessException ignored) {
+            // 無頭測試或剪貼簿被占用時仍保留 lastCopiedText
+        }
+    }
+
+    private String lastCopiedText = "";
 
     boolean preservesLayout(String snippet) {
         for (MessageView view : views) {
@@ -389,6 +434,7 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
         private final boolean preserved;
         private final JComponent row;
         private final JTextArea body;
+        private final JPopupMenu copyMenu;
         private boolean expanded;
         private JPanel codeShell;
 
@@ -402,7 +448,62 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
                 side = "left";
             }
             body = buildBody();
+            copyMenu = createCopyMenu();
+            if (body != null) {
+                attachCopyMenu(body);
+            }
             row = buildRow();
+        }
+
+        private JPopupMenu createCopyMenu() {
+            JPopupMenu menu = new JPopupMenu();
+            JMenuItem copySel = new JMenuItem("複製選取文字");
+            JMenuItem copyAll = new JMenuItem("複製整則訊息");
+            copySel.addActionListener(e -> {
+                String selected = body == null ? null : body.getSelectedText();
+                writeClipboard(selected == null ? "" : selected);
+            });
+            copyAll.addActionListener(e -> writeClipboard(copyPayload(entry)));
+            menu.add(copySel);
+            menu.add(copyAll);
+            menu.putClientProperty("punchclock.copySelection", copySel);
+            menu.putClientProperty("punchclock.copyAll", copyAll);
+            return menu;
+        }
+
+        private void attachCopyMenu(JComponent target) {
+            MouseAdapter adapter = new MouseAdapter() {
+                @Override
+                public void mousePressed(MouseEvent e) {
+                    maybeShowCopyMenu(e);
+                }
+
+                @Override
+                public void mouseReleased(MouseEvent e) {
+                    maybeShowCopyMenu(e);
+                }
+            };
+            target.addMouseListener(adapter);
+        }
+
+        private void maybeShowCopyMenu(MouseEvent event) {
+            if (event == null || !event.isPopupTrigger()) {
+                return;
+            }
+            JMenuItem copySel = (JMenuItem) copyMenu.getClientProperty("punchclock.copySelection");
+            JMenuItem copyAll = (JMenuItem) copyMenu.getClientProperty("punchclock.copyAll");
+            String selected = body == null ? null : body.getSelectedText();
+            if (copySel != null) {
+                copySel.setEnabled(selected != null && !selected.isEmpty());
+            }
+            String all = copyPayload(entry);
+            if (copyAll != null) {
+                copyAll.setEnabled(all != null && !all.isEmpty());
+            }
+            Component target = event.getComponent();
+            if (target != null && target.isShowing()) {
+                copyMenu.show(target, event.getX(), event.getY());
+            }
         }
 
         private boolean contains(String snippet) {
@@ -492,6 +593,7 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
                     panel.add(images(entry.imageEncoded), BorderLayout.SOUTH);
                 }
             }
+            attachCopyMenu(panel);
             return panel;
         }
 

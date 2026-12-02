@@ -2,6 +2,16 @@ package com.example.ui;
 
 import org.junit.Assume;
 import org.junit.Test;
+import javax.swing.JTextArea;
+import javax.swing.JPopupMenu;
+import javax.swing.JMenuItem;
+import java.io.IOException;
+import java.io.File;
+import java.awt.datatransfer.UnsupportedFlavorException;
+import java.awt.datatransfer.Transferable;
+import java.awt.datatransfer.DataFlavor;
+import java.awt.event.MouseEvent;
+import java.awt.Image;
 
 import java.awt.Component;
 import java.awt.Container;
@@ -20,6 +30,7 @@ import javax.swing.SwingUtilities;
 import java.awt.image.BufferedImage;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -184,6 +195,168 @@ public class PeerChatWindowTest {
             Files.deleteIfExists(note);
             Files.deleteIfExists(folder);
             Files.deleteIfExists(dir);
+        }
+    }
+
+
+    @Test
+    public void missingAvatarFallsBackToInitialBadgeNotAppIcon() throws Exception {
+        Assume.assumeFalse("headless JVM cannot create the chat window", GraphicsEnvironment.isHeadless());
+        BufferedImage girl = new BufferedImage(36, 36, BufferedImage.TYPE_INT_RGB);
+        for (int x = 0; x < 36; x++) {
+            for (int y = 0; y < 36; y++) {
+                girl.setRGB(x, y, 0xFF88AA);
+            }
+        }
+        PeerChatWindow window = new PeerChatWindow("言承旭", host(new AtomicReference<>(), new boolean[]{true},
+                new boolean[]{false}), girl, List.of(), false);
+        try {
+            window.setPeerOnline(true);
+            assertNotNull(window.avatarIcon());
+            assertFalse("must not reuse the app girl icon",
+                    sameRaster(window.avatarIcon(), girl));
+            window.setPeerAvatar("");
+            assertFalse(sameRaster(window.avatarIcon(), girl));
+        } finally {
+            window.dispose();
+        }
+    }
+
+    @Test
+    public void inputPopupPastesTextImageAndFiles() throws Exception {
+        Assume.assumeFalse("headless JVM cannot create the chat window", GraphicsEnvironment.isHeadless());
+        Path dir = Files.createTempDirectory("punch-chat-paste");
+        Path note = dir.resolve("memo.txt");
+        Files.writeString(note, "file-payload");
+        PeerChatWindow window = new PeerChatWindow("bob", host(new AtomicReference<>(), new boolean[]{true},
+                new boolean[]{false}), null, List.of(), false);
+        try {
+            window.setPeerOnline(true);
+            window.pack();
+            JPopupMenu menu = window.inputPopupMenu();
+            assertNotNull(menu);
+            java.util.List<String> labels = new java.util.ArrayList<>();
+            for (int i = 0; i < menu.getComponentCount(); i++) {
+                if (menu.getComponent(i) instanceof JMenuItem) {
+                    labels.add(((JMenuItem) menu.getComponent(i)).getText());
+                }
+            }
+            assertTrue(labels.contains("剪下"));
+            assertTrue(labels.contains("複製"));
+            assertTrue(labels.contains("貼上"));
+            assertTrue(labels.contains("全選"));
+
+            JTextArea input = window.inputArea();
+            MouseEvent press = new MouseEvent(
+                    input, MouseEvent.MOUSE_PRESSED, System.currentTimeMillis(),
+                    0, 8, 8, 8, 8, 1, true, MouseEvent.BUTTON3);
+            SwingUtilities.invokeAndWait(() -> window.maybeShowInputPopup(press));
+            assertTrue("macOS-style pressed trigger should show the menu", menu.isVisible() || menu.isShowing());
+            menu.setVisible(false);
+
+            SwingUtilities.invokeAndWait(() -> window.pasteFrom(new StringTransferable("你好")));
+            assertEquals("你好", input.getText());
+
+            SwingUtilities.invokeAndWait(() -> window.pasteFrom(new FileListTransferable(List.of(note.toFile()))));
+            assertEquals(1, window.pendingFiles().size());
+            assertEquals(note.toAbsolutePath().normalize(), window.pendingFiles().get(0));
+
+            BufferedImage shot = new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB);
+            SwingUtilities.invokeAndWait(() -> window.pasteFrom(new ImageTransferable(shot)));
+            waitForAttachedImages(window);
+            assertFalse(window.attachedImage().isEmpty());
+        } finally {
+            window.dispose();
+            Files.deleteIfExists(note);
+            Files.deleteIfExists(dir);
+        }
+    }
+
+    private static boolean sameRaster(javax.swing.Icon icon, BufferedImage girl) {
+        if (icon == null) {
+            return false;
+        }
+        java.awt.image.BufferedImage painted = new java.awt.image.BufferedImage(
+                Math.max(1, icon.getIconWidth()), Math.max(1, icon.getIconHeight()),
+                java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.awt.Graphics2D g = painted.createGraphics();
+        try {
+            icon.paintIcon(null, g, 0, 0);
+        } finally {
+            g.dispose();
+        }
+        // 女孩圖是整片粉紅；首字圓圈不會是整片同一色
+        int sample = painted.getRGB(painted.getWidth() / 2, painted.getHeight() / 2);
+        int girlSample = girl.getRGB(0, 0);
+        return sample == girlSample;
+    }
+
+    private static final class StringTransferable implements Transferable {
+        private final String text;
+
+        private StringTransferable(String text) {
+            this.text = text;
+        }
+
+        @Override
+        public DataFlavor[] getTransferDataFlavors() {
+            return new DataFlavor[]{DataFlavor.stringFlavor};
+        }
+
+        @Override
+        public boolean isDataFlavorSupported(DataFlavor flavor) {
+            return DataFlavor.stringFlavor.equals(flavor);
+        }
+
+        @Override
+        public Object getTransferData(DataFlavor flavor) {
+            return text;
+        }
+    }
+
+    private static final class FileListTransferable implements Transferable {
+        private final List<File> files;
+
+        private FileListTransferable(List<File> files) {
+            this.files = files;
+        }
+
+        @Override
+        public DataFlavor[] getTransferDataFlavors() {
+            return new DataFlavor[]{DataFlavor.javaFileListFlavor};
+        }
+
+        @Override
+        public boolean isDataFlavorSupported(DataFlavor flavor) {
+            return DataFlavor.javaFileListFlavor.equals(flavor);
+        }
+
+        @Override
+        public Object getTransferData(DataFlavor flavor) {
+            return files;
+        }
+    }
+
+    private static final class ImageTransferable implements Transferable {
+        private final Image image;
+
+        private ImageTransferable(Image image) {
+            this.image = image;
+        }
+
+        @Override
+        public DataFlavor[] getTransferDataFlavors() {
+            return new DataFlavor[]{DataFlavor.imageFlavor};
+        }
+
+        @Override
+        public boolean isDataFlavorSupported(DataFlavor flavor) {
+            return DataFlavor.imageFlavor.equals(flavor);
+        }
+
+        @Override
+        public Object getTransferData(DataFlavor flavor) {
+            return image;
         }
     }
 

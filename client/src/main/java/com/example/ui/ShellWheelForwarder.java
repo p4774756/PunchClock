@@ -122,21 +122,13 @@ public final class ShellWheelForwarder {
         if (bar == null) {
             return;
         }
-        int delta = event.getWheelRotation() != 0
-                ? event.getUnitsToScroll()
-                : scrollUnitsFromPrecise(event);
+        int delta = UiScrollSpeed.pixelDelta(bar, event);
+        if (delta == 0) {
+            return;
+        }
         int next = bar.getValue() + delta;
         int max = Math.max(bar.getMinimum(), bar.getMaximum() - bar.getVisibleAmount());
         bar.setValue(Math.max(bar.getMinimum(), Math.min(next, max)));
         SwingUtilities.invokeLater(pane::revalidate);
-    }
-
-    private static int scrollUnitsFromPrecise(MouseWheelEvent event) {
-        double precise = event.getPreciseWheelRotation();
-        if (Math.abs(precise) < 0.0001d) {
-            return 0;
-        }
-        int amount = Math.max(1, (int) Math.round(Math.abs(precise) * event.getScrollAmount()));
-        return precise > 0 ? amount : -amount;
     }
 }
