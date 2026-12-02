@@ -100,15 +100,16 @@ final class AppClientUpdateUi {
   void onServerUpdateNotice(UpdateNotice notice) {
     boolean manual = app.pendingManualCheck;
     app.pendingManualCheck = false;
-    if (app.updateApplying) {
-      refreshUpdateButtons();
-      return;
-    }
-    if (!manual && !isCheckForUpdatesEnabled()) {
+    if (!acceptServerUpdateNotice(manual, app.updateApplying)) {
       refreshUpdateButtons();
       return;
     }
     applyUpdateNotice(notice, manual);
+  }
+
+  /** 只有手動「檢查更新」才套用心跳回來的更新通知；背景自動檢查已取消。 */
+  static boolean acceptServerUpdateNotice(boolean manual, boolean updateApplying) {
+    return manual && !updateApplying;
   }
 
   void applyUpdateNotice(UpdateNotice notice, boolean manual) {
@@ -373,11 +374,6 @@ final class AppClientUpdateUi {
     } finally {
       progress.close();
     }
-  }
-
-  boolean isCheckForUpdatesEnabled() {
-    return app.serverRefs.checkForUpdatesCheckBox == null
-            || app.serverRefs.checkForUpdatesCheckBox.isSelected();
   }
 
   void showUpdateWarning(String message) {
