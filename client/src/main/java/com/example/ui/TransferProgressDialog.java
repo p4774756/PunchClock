@@ -24,9 +24,7 @@ import java.awt.event.WindowEvent;
  */
 public final class TransferProgressDialog {
 
-    private static final Color TRACK = CandyProgressBarUI.TRACK;
     private static final Color FILL = CandyProgressBarUI.FILL;
-    private static final Color BORDER = new Color(0x92, 0x75, 0xBD);
 
     /** 目前開著的傳檔／更新進度視窗；自動重啟更新前用來確認沒有傳檔進行中。 */
     private static final java.util.List<TransferProgressDialog> OPEN =
@@ -80,7 +78,7 @@ public final class TransferProgressDialog {
         dialog.setLocationRelativeTo(owner);
     }
 
-    /** 聊天傳檔卡與此視窗共用粉紅進度條樣式。 */
+    /** 聊天傳檔卡與此視窗共用 Win95 灰藍進度條樣式。 */
     public static JProgressBar createRelayProgressBar() {
         return createProgressBar();
     }
@@ -92,9 +90,9 @@ public final class TransferProgressDialog {
         progress.setStringPainted(false);
         progress.setBorderPainted(true);
         progress.setOpaque(true);
-        progress.setBackground(TRACK);
+        progress.setBackground(ClassicBevel.FACE);
         progress.setForeground(FILL);
-        progress.setBorder(BorderFactory.createLineBorder(BORDER));
+        progress.setBorder(ClassicBevel.sunkenBorder(0));
         progress.setPreferredSize(new Dimension(380, 40));
         progress.setMinimumSize(new Dimension(280, 36));
         return progress;
