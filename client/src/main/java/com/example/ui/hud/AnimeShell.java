@@ -3,7 +3,6 @@ package com.example.ui.hud;
 import com.example.model.CheckInTask;
 import com.example.model.TaskStatus;
 import com.example.service.SchedulerService;
-import com.example.ui.AppBranding;
 import com.example.ui.CandyButton;
 import com.example.ui.CandyTheme;
 import com.example.ui.ClassicBevel;
@@ -74,7 +73,6 @@ public final class AnimeShell extends JPanel {
 
     private final JTabbedPane tabs;
     private final SchedulerService scheduler;
-    private final BabyAssets baby = BabyAssets.load();
     private final HomeBoard board = new HomeBoard();
     private final Map<HomeIllustration, BufferedImage> homeIllustrations =
             new java.util.EnumMap<>(HomeIllustration.class);
@@ -698,7 +696,7 @@ public final class AnimeShell extends JPanel {
             if (CollapsedDesktopClock.hitPin(event.getX(), event.getY(), getWidth(), getHeight())) {
                 return CollapsedDesktopClock.pinToolTip(miniAlwaysOnTop);
             }
-            return "點一下展開";
+            return CollapsedDesktopClock.hoverToolTip(miniStatusText);
         }
         int id = hit(event.getX(), event.getY());
         if (id >= 0 && id < NAV.length && navIdVisible(id)) {
@@ -776,7 +774,7 @@ public final class AnimeShell extends JPanel {
     }
 
     public void setMiniStatusText(String text) {
-        String next = text == null ? "" : text;
+        String next = CollapsedDesktopClock.plainStatus(text);
         if (next.equals(miniStatusText)) {
             return;
         }
@@ -921,12 +919,10 @@ public final class AnimeShell extends JPanel {
         CollapsedDesktopClock.View view = new CollapsedDesktopClock.View();
         view.pinned = miniAlwaysOnTop;
         HomeBrief brief = homeActions == null ? HomeBrief.empty() : homeActions.read();
-        view.online = brief != null && brief.cloudOn;
-        view.statusText = miniStatusText;
-        view.title = AppBranding.DISPLAY_NAME;
-        if (baby != null) {
-            view.girl = baby.prone();
-        }
+        // #1240：燈號看真實心跳（cloudOn + cloudLabel），不只看雲端有沒有勾選。
+        view.heartbeat = brief == null
+                ? CollapsedDesktopClock.Heartbeat.DISABLED
+                : CollapsedDesktopClock.Heartbeat.of(brief.cloudOn, brief.cloudLabel);
         CollapsedDesktopClock.paint(g, getWidth(), getHeight(), view);
     }
 

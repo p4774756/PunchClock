@@ -1,6 +1,5 @@
 package com.example.ui.hud;
 
-import com.example.ui.AppBranding;
 import org.junit.After;
 import org.junit.Test;
 
@@ -39,10 +38,9 @@ public class Issue1207CollapsedClockTest {
     @Test
     public void renderPinnedAndUnpinnedOffscreenPngs() throws Exception {
         Calendar time = new GregorianCalendar(2026, Calendar.DECEMBER, 1, 10, 10, 35);
-        BufferedImage girl = BabyAssets.load().prone();
 
-        CollapsedDesktopClock.View unpinned = baseView(time, girl, false);
-        CollapsedDesktopClock.View pinned = baseView(time, girl, true);
+        CollapsedDesktopClock.View unpinned = baseView(time, false);
+        CollapsedDesktopClock.View pinned = baseView(time, true);
 
         BufferedImage unpinnedImage = CollapsedDesktopClock.render(W, H, unpinned);
         BufferedImage pinnedImage = CollapsedDesktopClock.render(W, H, pinned);
@@ -57,8 +55,8 @@ public class Issue1207CollapsedClockTest {
         int cx = clock.x + clock.width / 2;
         int cy = clock.y + clock.height / 2;
         assertTrue("clock face should be cream-white", isCream(unpinnedImage, cx, cy - clock.height / 5));
-        assertTrue("bottom status strip should be classic gray", isClassicGray(
-                unpinnedImage, 24, H - CollapsedDesktopClock.STATUS_HEIGHT / 2 - 1));
+        assertTrue("bottom corner should be classic gray panel (no status strip, #1240)", isClassicGray(
+                unpinnedImage, 24, H - 12));
 
         Rectangle pin = CollapsedDesktopClock.pinButtonBounds(W, H);
         int pinDiff = regionDiff(unpinnedImage, pinnedImage, pin);
@@ -79,8 +77,8 @@ public class Issue1207CollapsedClockTest {
     public void secondHandMovesWhenTimeChanges() {
         Calendar t1 = new GregorianCalendar(2026, Calendar.DECEMBER, 1, 10, 10, 10);
         Calendar t2 = new GregorianCalendar(2026, Calendar.DECEMBER, 1, 10, 10, 40);
-        CollapsedDesktopClock.View a = baseView(t1, null, false);
-        CollapsedDesktopClock.View b = baseView(t2, null, false);
+        CollapsedDesktopClock.View a = baseView(t1, false);
+        CollapsedDesktopClock.View b = baseView(t2, false);
         BufferedImage imgA = CollapsedDesktopClock.render(W, H, a);
         BufferedImage imgB = CollapsedDesktopClock.render(W, H, b);
         Rectangle clock = CollapsedDesktopClock.clockBounds(W, H);
@@ -113,7 +111,7 @@ public class Issue1207CollapsedClockTest {
             AnimeShell shell = new AnimeShell(null, pane);
             shell.setSize(W, H);
             shell.setMiniMode(true);
-            shell.setMiniStatusText("正常 HTTP POST 正常");
+            shell.setMiniStatusText("<html>正常 HTTP POST 正常</html>");
             shell.addNotify();
             holder[0] = shell;
         });
@@ -125,13 +123,10 @@ public class Issue1207CollapsedClockTest {
         assertFalse(holder[0].miniClockTimerRunningForTests());
     }
 
-    private static CollapsedDesktopClock.View baseView(Calendar time, BufferedImage girl, boolean pinned) {
+    private static CollapsedDesktopClock.View baseView(Calendar time, boolean pinned) {
         CollapsedDesktopClock.View view = new CollapsedDesktopClock.View();
         view.pinned = pinned;
-        view.online = true;
-        view.statusText = "正常 HTTP POST 正常";
-        view.title = AppBranding.DISPLAY_NAME;
-        view.girl = girl;
+        view.heartbeat = CollapsedDesktopClock.Heartbeat.CONNECTED;
         view.time = time;
         return view;
     }

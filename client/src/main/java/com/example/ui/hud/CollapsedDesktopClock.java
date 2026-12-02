@@ -1,10 +1,8 @@
 package com.example.ui.hud;
 
-import com.example.ui.AppBranding;
 import com.example.ui.ClassicBevel;
 import com.example.ui.UiFonts;
 
-import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.FontMetrics;
@@ -17,6 +15,8 @@ import java.util.Calendar;
 
 /**
  * 收合視窗：B 版方塊 Win98 外框＋經典米白面指針桌鐘（#1207）。
+ * #1240 辦公室低調化：標題列只剩「▶ 心跳燈 當天日期 釘選鈕」，沒有角色圖、品牌字樣與底部狀態列；
+ * 狀態摘要改走 hover tooltip（純文字，已清掉 HTML 標籤）。
  * 只負責繪製與點擊熱區，不含視窗／計時器生命週期。
  */
 public final class CollapsedDesktopClock {
@@ -30,27 +30,100 @@ public final class CollapsedDesktopClock {
     public static final Color RIM_RING = new Color(0x5A5A5A);
     public static final Color SECOND_RED = new Color(0xD11F2A);
     public static final Color DOT_ONLINE = new Color(0x5AD882);
-    public static final Color DOT_OFFLINE = new Color(0xA094BC);
+    /** 心跳異常／離線：橘紅。 */
+    public static final Color DOT_ERROR = new Color(0xFF6A3D);
+    /** 連線中：柔和琥珀。 */
+    public static final Color DOT_CONNECTING = new Color(0xE9C46A);
+    /** 雲端未啟用：中性灰。 */
+    public static final Color DOT_DISABLED = new Color(0x9A9A9A);
     public static final Color PIN_FACE = new Color(0xD4D0C8);
     public static final Color PIN_FACE_ON = new Color(0xE8D9A8);
 
     public static final int FRAME = 3;
     public static final int TITLE_HEIGHT = 40;
-    public static final int STATUS_HEIGHT = 24;
     public static final int PIN_SIZE = 22;
     public static final int PIN_MARGIN = 6;
+    private static final int TITLE_PAD = 8;
+    private static final int EXPAND_GLYPH = 12;
+    private static final int DOT_SIZE = 10;
 
     private CollapsedDesktopClock() {
+    }
+
+    /** 標題列燈號代表的真實心跳狀態。 */
+    public enum Heartbeat {
+        CONNECTED(DOT_ONLINE),
+        ERROR(DOT_ERROR),
+        CONNECTING(DOT_CONNECTING),
+        DISABLED(DOT_DISABLED);
+
+        public final Color color;
+
+        Heartbeat(Color color) {
+            this.color = color;
+        }
+
+        /**
+         * 由 {@code HomeBrief.cloudOn} 與 {@code cloudLabel}（已連上／連線異常／未連線／連線中／未啟用）
+         * 判斷；也接受心跳狀態列文字「正常／異常／離線」。雲端沒開一律是 {@link #DISABLED}。
+         */
+        public static Heartbeat of(boolean cloudOn, String cloudLabel) {
+            if (!cloudOn) {
+                return DISABLED;
+            }
+            String label = cloudLabel == null ? "" : cloudLabel.trim();
+            if (label.isEmpty()) {
+                return CONNECTING;
+            }
+            if (label.contains("未啟用") || label.contains("已停用")) {
+                return DISABLED;
+            }
+            if (label.contains("異常") || label.contains("未連線") || label.contains("離線")
+                    || label.contains("中斷") || label.contains("失敗")) {
+                return ERROR;
+            }
+            if (label.contains("已連上") || label.contains("正常")) {
+                return CONNECTED;
+            }
+            return CONNECTING;
+        }
     }
 
     /** 離屏繪製用的外觀狀態。{@code time} 為 null 時用現在的系統時間。 */
     public static final class View {
         public boolean pinned;
-        public boolean online = true;
-        public String statusText = "";
-        public String title = AppBranding.DISPLAY_NAME;
-        public BufferedImage girl;
+        public Heartbeat heartbeat = Heartbeat.DISABLED;
         public Calendar time;
+    }
+
+    private static final String WEEKDAYS = "日一二三四五六";
+
+    /** 標題列日期，格式 {@code MM/dd (週)}，例如 {@code 12/02 (三)}。 */
+    public static String dateTitle(Calendar time) {
+        Calendar c = time == null ? Calendar.getInstance() : time;
+        int dow = c.get(Calendar.DAY_OF_WEEK);
+        return String.format("%02d/%02d (%s)",
+                c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH), WEEKDAYS.charAt(dow - 1));
+    }
+
+    /** 把狀態文字轉成純文字（去掉 {@code <html>} 等標籤與多餘空白），給 tooltip 用。 */
+    public static String plainStatus(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String text = raw.replaceAll("(?is)<br\\s*/?>", " ")
+                .replaceAll("(?s)<[^>]*>", "")
+                .replace("&nbsp;", " ")
+                .replace("&amp;", "&")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">");
+        return text.replaceAll("\\s+", " ").trim();
+    }
+
+    /** 迷你時鐘 hover tooltip：展開提示＋純文字狀態摘要。 */
+    public static String hoverToolTip(String statusText) {
+        String plain = plainStatus(statusText);
+        return plain.isEmpty() ? "點一下展開" : "點一下展開 · " + plain;
     }
 
     public static BufferedImage render(int width, int height, View view) {
@@ -86,13 +159,9 @@ public final class CollapsedDesktopClock {
         g.setColor(TITLE_NAVY);
         g.drawLine(innerX, innerY + TITLE_HEIGHT - 1, innerX + innerW - 1, innerY + TITLE_HEIGHT - 1);
 
-        int statusY = innerY + Math.max(TITLE_HEIGHT, innerH - STATUS_HEIGHT);
         int panelY = innerY + TITLE_HEIGHT;
-        int panelH = Math.max(1, statusY - panelY);
+        int panelH = Math.max(1, innerH - TITLE_HEIGHT);
         ClassicBevel.fillSunken(g, innerX, panelY, innerW, panelH, FRAME_FACE);
-
-        ClassicBevel.fillSunken(g, innerX, statusY, innerW, Math.max(1, innerY + innerH - statusY), FRAME_FACE);
-        paintStatusText(g, innerX, statusY, innerW, Math.max(1, innerY + innerH - statusY), v.statusText);
 
         Rectangle clockBox = clockBounds(width, height);
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -101,16 +170,9 @@ public final class CollapsedDesktopClock {
         Calendar time = v.time == null ? Calendar.getInstance() : v.time;
         paintDial(g, clockBox, time);
 
-        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        Rectangle clip = g.getClipBounds();
-        g.setClip(innerX, innerY, innerW, innerH);
-        int titleRight = paintGirl(g, v.girl, innerX, innerY, TITLE_HEIGHT);
-        g.setClip(clip);
-
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        paintTitleControls(g, width, height, innerX, innerY, TITLE_HEIGHT, titleRight, v);
+        paintTitleControls(g, width, height, innerX, innerY, TITLE_HEIGHT, time, v);
         paintPinButton(g, pinButtonBounds(width, height), v.pinned);
 
         restoreHint(g, RenderingHints.KEY_ANTIALIASING, oldAa);
@@ -122,6 +184,13 @@ public final class CollapsedDesktopClock {
         if (value != null) {
             g.setRenderingHint(key, value);
         }
+    }
+
+    /** 標題列心跳燈號的圓點範圍（▶ 之後）。 */
+    public static Rectangle dotBounds() {
+        int x = FRAME + TITLE_PAD + EXPAND_GLYPH + 7;
+        int cy = FRAME + TITLE_HEIGHT / 2;
+        return new Rectangle(x, cy - DOT_SIZE / 2, DOT_SIZE, DOT_SIZE);
     }
 
     public static Rectangle pinButtonBounds(int width, int height) {
@@ -143,9 +212,8 @@ public final class CollapsedDesktopClock {
         int innerY = FRAME;
         int innerW = Math.max(1, width - FRAME * 2);
         int innerH = Math.max(1, height - FRAME * 2);
-        int statusY = innerY + Math.max(TITLE_HEIGHT, innerH - STATUS_HEIGHT);
         int panelY = innerY + TITLE_HEIGHT;
-        int panelH = Math.max(1, statusY - panelY);
+        int panelH = Math.max(1, innerH - TITLE_HEIGHT);
         int pad = 8;
         int size = Math.max(16, Math.min(innerW - pad * 2, panelH - pad * 2));
         int x = innerX + (innerW - size) / 2;
@@ -153,98 +221,21 @@ public final class CollapsedDesktopClock {
         return new Rectangle(x, y, size, size);
     }
 
-    private static void paintStatusText(Graphics2D g, int x, int y, int w, int h, String text) {
-        String line = text == null ? "" : text.trim();
-        g.setColor(Color.BLACK);
-        g.setFont(UiFonts.chinesePlain(11));
-        FontMetrics fm = g.getFontMetrics();
-        int max = Math.max(8, w - 12);
-        String shown = fit(g, line, max);
-        int ty = y + (h + fm.getAscent() - fm.getDescent()) / 2;
-        g.drawString(shown, x + 6, ty);
-    }
-
-    private static BufferedImage girlCacheSrc;
-    private static int girlCacheW;
-    private static int girlCacheH;
-    private static BufferedImage girlCache;
-
-    private static int paintGirl(Graphics2D g, BufferedImage girl, int innerX, int innerY, int titleH) {
-        if (girl == null) {
-            return innerX + 4;
-        }
-        int ih = girl.getHeight();
-        int iw = girl.getWidth();
-        if (ih <= 0 || iw <= 0) {
-            return innerX + 4;
-        }
-        // 頭不裁切：從標題列頂對齊，多餘高度往下疊到錶面，讓可愛妹子更清楚。
-        int targetH = 72;
-        int targetW = Math.max(1, targetH * iw / ih);
-        int maxW = 118;
-        if (targetW > maxW) {
-            targetW = maxW;
-            targetH = Math.max(1, targetW * ih / iw);
-        }
-        int x = innerX + 2;
-        int y = innerY + 1;
-        g.drawImage(scaledGirl(girl, targetW, targetH), x, y, null);
-        return x + targetW + 6;
-    }
-
-    private static synchronized BufferedImage scaledGirl(BufferedImage src, int tw, int th) {
-        if (src == girlCacheSrc && tw == girlCacheW && th == girlCacheH && girlCache != null) {
-            return girlCache;
-        }
-        BufferedImage cur = src;
-        int w = src.getWidth();
-        int h = src.getHeight();
-        while (w / 2 >= tw && h / 2 >= th) {
-            w /= 2;
-            h /= 2;
-            cur = copyScaled(cur, w, h);
-        }
-        BufferedImage out = copyScaled(cur, tw, th);
-        girlCacheSrc = src;
-        girlCacheW = tw;
-        girlCacheH = th;
-        girlCache = out;
-        return out;
-    }
-
-    private static BufferedImage copyScaled(BufferedImage src, int w, int h) {
-        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = out.createGraphics();
-        try {
-            g.setComposite(AlphaComposite.Src);
-            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-            g.drawImage(src, 0, 0, w, h, null);
-        } finally {
-            g.dispose();
-        }
-        return out;
-    }
-
     private static void paintTitleControls(
-            Graphics2D g, int width, int height, int innerX, int innerY, int titleH, int afterGirl, View v) {
-        int x = Math.max(innerX + 4, afterGirl);
+            Graphics2D g, int width, int height, int innerX, int innerY, int titleH, Calendar time, View v) {
         int cy = innerY + titleH / 2;
-        int glyph = 12;
-        paintExpandGlyph(g, x, cy - glyph / 2, glyph);
-        x += glyph + 7;
-        int dot = 10;
-        g.setColor(v.online ? DOT_ONLINE : DOT_OFFLINE);
+        paintExpandGlyph(g, innerX + TITLE_PAD, cy - EXPAND_GLYPH / 2, EXPAND_GLYPH);
+        Rectangle dotBox = dotBounds();
+        g.setColor((v.heartbeat == null ? Heartbeat.DISABLED : v.heartbeat).color);
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g.fillOval(x, cy - dot / 2, dot, dot);
+        g.fillOval(dotBox.x, dotBox.y, dotBox.width, dotBox.height);
         g.setColor(new Color(0, 0, 0, 80));
-        g.drawOval(x, cy - dot / 2, dot, dot);
-        x += dot + 6;
+        g.drawOval(dotBox.x, dotBox.y, dotBox.width, dotBox.height);
+        int x = dotBox.x + dotBox.width + 6;
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         g.setFont(UiFonts.chineseBold(13));
         g.setColor(Color.WHITE);
-        String title = v.title == null || v.title.isBlank() ? AppBranding.DISPLAY_NAME : v.title;
+        String title = dateTitle(time);
         FontMetrics fm = g.getFontMetrics();
         Rectangle pin = pinButtonBounds(width, height);
         int max = Math.max(8, pin.x - 8 - x);

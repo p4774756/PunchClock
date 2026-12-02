@@ -64,7 +64,10 @@ public final class WindowChrome {
     static final String TITLE_MINI_ZONE = "punchclock.titleMiniZone";
     private static final String TITLE_COLLAPSE_GLYPH = "punchclock.titleCollapseGlyph";
     private static final String TITLE_COLLAPSED = "punchclock.titleCollapsed";
+    private static final String TITLE_ICON_ZONE = "punchclock.titleIconZone";
     private static final String MINI_TOGGLE_TOOLTIP = "點一下縮成迷你橫條";
+    /** 掛在各視窗 rootPane 上的迷你切換者；只有主視窗註冊（#1240），子視窗為 null。 */
+    private static final String MINI_TOGGLE_KEY = "punchclock.frameMiniToggle";
     private static final int COLLAPSE_GLYPH_SIZE = 10;
     private static final int GRIP = 6;
     /** 標題列左側圖示槽高度（與 {@link TitleBarLayout} 共用）。 */
@@ -275,28 +278,58 @@ public final class WindowChrome {
         return valueLabel;
     }
 
-    private static Runnable titleBarMiniToggle;
-
-    /** 一般模式點圖示、主標題或折疊三角（位移小於門檻）切換迷你；由 App 註冊。 */
+    /**
+     * 註冊「點標題列縮成迷你」的視窗（目前只有主視窗，由 App 註冊）。
+     * 只有註冊過的視窗才會顯示折疊三角 {@code ▼}、並讓標題列點擊觸發切換；
+     * 聊天等子視窗沒註冊，標題列點擊只做拖曳（#1240）。傳入 {@code null} 可取消註冊。
+     */
     public static void setTitleBarMiniToggle(JFrame frame, Runnable toggle) {
-        titleBarMiniToggle = toggle;
         if (frame == null || frame.getRootPane() == null) {
             return;
         }
-        JComponent bar = findMarked(frame.getRootPane(), "punchclock.titleBar");
+        JRootPane root = frame.getRootPane();
+        root.putClientProperty(MINI_TOGGLE_KEY, toggle);
+        JComponent bar = findMarked(root, "punchclock.titleBar");
         if (bar != null) {
-            markMiniToggleZones(bar, toggle);
+            markMiniToggleZones(bar, toggle != null);
+            bar.revalidate();
+            bar.repaint();
         }
     }
 
-    private static void markMiniToggleZones(JComponent bar, Runnable toggle) {
+    /** 此視窗是否已註冊迷你切換者（即是否顯示折疊三角）。 */
+    static boolean hasTitleBarMiniToggle(JFrame frame) {
+        return miniToggleOf(frame) != null;
+    }
+
+    private static Runnable miniToggleOf(JFrame frame) {
+        if (frame == null || frame.getRootPane() == null) {
+            return null;
+        }
+        Object prop = frame.getRootPane().getClientProperty(MINI_TOGGLE_KEY);
+        return prop instanceof Runnable ? (Runnable) prop : null;
+    }
+
+    private static void markMiniToggleZones(JComponent bar, boolean enabled) {
         for (Component child : bar.getComponents()) {
             if (!(child instanceof JComponent)) {
                 continue;
             }
             JComponent zone = (JComponent) child;
-            if (Boolean.TRUE.equals(zone.getClientProperty(TITLE_MINI_ZONE))) {
-                zone.putClientProperty("punchclock.titleMiniToggle", toggle);
+            boolean candidate = zone instanceof TitleName
+                    || Boolean.TRUE.equals(zone.getClientProperty(TITLE_COLLAPSE_GLYPH))
+                    || Boolean.TRUE.equals(zone.getClientProperty(TITLE_ICON_ZONE));
+            if (!candidate) {
+                continue;
+            }
+            zone.putClientProperty(TITLE_MINI_ZONE, enabled ? Boolean.TRUE : null);
+            if (zone instanceof TitleName) {
+                ((TitleName) zone).refreshToolTip();
+            } else {
+                zone.setToolTipText(enabled ? MINI_TOGGLE_TOOLTIP : null);
+            }
+            if (Boolean.TRUE.equals(zone.getClientProperty(TITLE_COLLAPSE_GLYPH))) {
+                zone.setVisible(enabled);
             }
         }
     }
@@ -747,17 +780,14 @@ public final class WindowChrome {
             };
             iconLabel.setPreferredSize(titleBarIconSize(icon));
             iconLabel.setOpaque(false);
-            iconLabel.putClientProperty(TITLE_MINI_ZONE, Boolean.TRUE);
-            iconLabel.setToolTipText(MINI_TOGGLE_TOOLTIP);
+            iconLabel.putClientProperty(TITLE_ICON_ZONE, Boolean.TRUE);
         }
         TitleName titleLabel = new TitleName(title, titleFont);
         titleLabel.setForeground(TITLE_FG);
-        titleLabel.putClientProperty(TITLE_MINI_ZONE, Boolean.TRUE);
-        titleLabel.setToolTipText(MINI_TOGGLE_TOOLTIP);
 
+        // #1240：折疊三角與迷你切換點擊區只在註冊 setTitleBarMiniToggle 的視窗（主視窗）啟用。
         JComponent collapseGlyph = createCollapseGlyph();
-        collapseGlyph.putClientProperty(TITLE_MINI_ZONE, Boolean.TRUE);
-        collapseGlyph.setToolTipText(MINI_TOGGLE_TOOLTIP);
+        collapseGlyph.setVisible(false);
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 2, 0));
         buttons.setOpaque(false);
@@ -987,7 +1017,7 @@ public final class WindowChrome {
             return true;
         }
 
-        private void refreshToolTip() {
+        void refreshToolTip() {
             if (Boolean.TRUE.equals(getClientProperty(TITLE_MINI_ZONE))) {
                 setToolTipText(MINI_TOGGLE_TOOLTIP);
                 return;
@@ -1063,7 +1093,7 @@ public final class WindowChrome {
             int iconW = icon == null ? 0 : icon.getPreferredSize().width;
             int iconH = icon == null ? 0 : icon.getPreferredSize().height;
             int textGap = iconW == 0 ? 0 : 8;
-            int collapseW = collapse.getPreferredSize().width;
+            int collapseW = collapse.isVisible() ? collapse.getPreferredSize().width : 0;
             int textRoom = Math.max(40, innerW - buttonW - iconW - textGap - collapseW - 16);
             title.fit(metrics, textRoom);
             int shownW = title.shown.isEmpty() ? 0 : metrics.stringWidth(title.shown);
@@ -1299,13 +1329,7 @@ public final class WindowChrome {
                     if (allowMiniToggle && !dragging && !overChromeControls(e) && isMiniToggleZone(e)) {
                         Point now = e.getLocationOnScreen();
                         if (MiniBarDrag.isClick(pressOnScreen, now)) {
-                            Runnable toggle = titleBarMiniToggle;
-                            if (toggle == null && e.getComponent() instanceof JComponent) {
-                                Object prop = ((JComponent) e.getComponent()).getClientProperty("punchclock.titleMiniToggle");
-                                if (prop instanceof Runnable) {
-                                    toggle = (Runnable) prop;
-                                }
-                            }
+                            Runnable toggle = miniToggleOf(frame);
                             if (toggle != null) {
                                 toggle.run();
                             }
