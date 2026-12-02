@@ -21,6 +21,7 @@ import java.util.regex.Pattern;
 /**
  * 首頁像素水族箱的跨裝置即時互動同步（#1234）。
  * 純記憶體：只放目前連線與頻率計數，不寫資料庫、不存任何個資。
+ * #1235：feed 事件可帶 {@code foodType}（flake／shrimp／algae），另可廣播共養魚缸的 tank／notice 事件。
  */
 public final class AquariumSyncHub {
 
@@ -35,6 +36,9 @@ public final class AquariumSyncHub {
     public static final String HEARTBEAT_COMMENT = "keepalive";
 
     public static final Set<String> TYPES = Set.of("feed", "bubble", "poke", "scrub");
+    /** #1235 三種飼料：一般薄片、豐年蝦、海藻沉底錠。 */
+    public static final Set<String> FOOD_TYPES = Set.of("flake", "shrimp", "algae");
+    public static final String DEFAULT_FOOD = "flake";
     private static final Pattern CLIENT_ID = Pattern.compile("^[A-Za-z0-9_-]{8,64}$");
     private static final long WINDOW_NANOS = TimeUnit.SECONDS.toNanos(1);
     private static final int LIMITER_PRUNE_THRESHOLD = 2000;
@@ -56,10 +60,17 @@ public final class AquariumSyncHub {
     public static final class Result {
         public final Outcome outcome;
         public final String message;
+        /** feed 事件實際採用的飼料（其他類型為 null）。 */
+        public final String foodType;
 
         private Result(Outcome outcome, String message) {
+            this(outcome, message, null);
+        }
+
+        private Result(Outcome outcome, String message, String foodType) {
             this.outcome = outcome;
             this.message = message;
+            this.foodType = foodType;
         }
     }
 
@@ -121,6 +132,13 @@ public final class AquariumSyncHub {
      * type 須在白名單；x／y 須為有限數字並夾限到 0..1；clientId 須為短英數字串。
      */
     public Result publish(String clientId, String type, Double x, Double y, String ip) {
+        return publish(clientId, type, x, y, ip, null);
+    }
+
+    /**
+     * 同上；feed 可帶 foodType（null／空白視為 flake，其餘須在白名單），非 feed 時忽略 foodType。
+     */
+    public Result publish(String clientId, String type, Double x, Double y, String ip, String foodType) {
         if (!isValidClientId(clientId)) {
             return new Result(Outcome.BAD_REQUEST, "clientId 不合法");
         }
@@ -131,6 +149,13 @@ public final class AquariumSyncHub {
         if (x == null || y == null || x.isNaN() || y.isNaN() || x.isInfinite() || y.isInfinite()) {
             return new Result(Outcome.BAD_REQUEST, "x／y 須為 0~1 數字");
         }
+        String food = null;
+        if ("feed".equals(t)) {
+            food = foodType == null || foodType.isBlank() ? DEFAULT_FOOD : foodType.trim().toLowerCase(Locale.ROOT);
+            if (!FOOD_TYPES.contains(food)) {
+                return new Result(Outcome.BAD_REQUEST, "foodType 不在白名單");
+            }
+        }
         String ipKey = ip == null || ip.isBlank() ? "unknown" : ip;
         if (!ipLimiter.tryAcquire(ipKey) || !clientLimiter.tryAcquire(clientId)) {
             return new Result(Outcome.RATE_LIMITED, "事件太頻繁");
@@ -140,13 +165,21 @@ public final class AquariumSyncHub {
         payload.put("type", t);
         payload.put("x", clamp01(x));
         payload.put("y", clamp01(y));
+        if (food != null) {
+            payload.put("foodType", food);
+        }
         broadcast("action", gson.toJson(payload), clientId);
-        return new Result(Outcome.OK, "ok");
+        return new Result(Outcome.OK, "ok", food);
     }
 
     static double clamp01(double v) {
         double c = Math.max(0.0, Math.min(1.0, v));
         return Math.round(c * 10000.0) / 10000.0;
+    }
+
+    /** #1235：對所有連線（含發送者）廣播一個事件，例如共養魚缸的 tank／notice。 */
+    public void broadcastAll(String event, String data) {
+        broadcast(event, data, null);
     }
 
     /** 對所有連線送 heartbeat comment；寫入失敗者視為斷線並清掉。 */

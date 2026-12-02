@@ -243,4 +243,36 @@ public class AquariumSyncHubTest {
         limiter.tryAcquire("fresh");
         assertTrue("tracked=" + limiter.trackedKeys(), limiter.trackedKeys() < 50);
     }
+
+    @Test
+    public void feedCarriesFoodTypeWhitelistAndOtherTypesIgnoreIt() {
+        AquariumSyncHub hub = hub();
+        FakeSub bob = new FakeSub(BOB);
+        assertTrue(hub.register(bob));
+        AquariumSyncHub.Result shrimp = hub.publish(ALICE, "feed", 0.5, 0.5, "1.1.1.1", "Shrimp");
+        assertEquals(AquariumSyncHub.Outcome.OK, shrimp.outcome);
+        assertEquals("shrimp", shrimp.foodType);
+        assertTrue(bob.last(), bob.last().contains("\"foodType\":\"shrimp\""));
+        AquariumSyncHub.Result plain = hub.publish(ALICE, "feed", 0.5, 0.5, "1.1.1.1", null);
+        assertEquals("flake", plain.foodType);
+        assertTrue(bob.last().contains("\"foodType\":\"flake\""));
+        assertEquals(AquariumSyncHub.Outcome.BAD_REQUEST, hub.publish(ALICE, "feed", 0.5, 0.5, "1.1.1.1", "gold").outcome);
+        AquariumSyncHub.Result poke = hub.publish(ALICE, "poke", 0.5, 0.5, "1.1.1.1", "algae");
+        assertEquals(AquariumSyncHub.Outcome.OK, poke.outcome);
+        assertEquals(null, poke.foodType);
+        assertFalse(bob.last().contains("foodType"));
+        assertEquals(AquariumSyncHub.FOOD_TYPES.size(), 3);
+    }
+
+    @Test
+    public void broadcastAllReachesEveryoneIncludingSender() {
+        AquariumSyncHub hub = hub();
+        FakeSub alice = new FakeSub(ALICE);
+        FakeSub bob = new FakeSub(BOB);
+        hub.register(alice);
+        hub.register(bob);
+        hub.broadcastAll("notice", "{\"text\":\"hi\"}");
+        assertEquals("notice {\"text\":\"hi\"}", alice.last());
+        assertEquals("notice {\"text\":\"hi\"}", bob.last());
+    }
 }

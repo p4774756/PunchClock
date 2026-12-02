@@ -12,6 +12,7 @@ import com.example.server.store.ClientStore;
 import com.example.server.store.DevStatusService;
 import com.example.server.store.GithubDevStatusClient;
 import com.example.server.store.GithubIssueClient;
+import com.example.server.store.AquariumTankStore;
 import com.example.server.store.GraffitiStore;
 import com.example.server.store.JournalStore;
 import com.example.server.store.RoadmapService;
@@ -71,7 +72,8 @@ public final class ServerApp {
     private final RelayStore relayStore;
     private final Gson gson;
     private final DashboardBroadcaster broadcaster;
-    private final AquariumSyncRoutes aquariumSyncRoutes = new AquariumSyncRoutes(new AquariumSyncHub());
+    private final AquariumSyncRoutes aquariumSyncRoutes =
+            new AquariumSyncRoutes(new AquariumSyncHub(), new AquariumTankStore());
     private final RelayRoutes relayRoutes;
     private final ChatRoutes chatRoutes;
     private final GraffitiStore graffitiStore;
@@ -182,7 +184,7 @@ public final class ServerApp {
                 applyStaticCache(sf, STATIC_JS_CSS_CACHE);
             });
             config.showJavalinBanner = false;
-            config.events(e -> e.serverStopping(() -> aquariumSyncRoutes.hub().shutdown()));
+            config.events(e -> e.serverStopping(aquariumSyncRoutes::shutdown));
             long maxRequest = MAX_HTTP_REQUEST_BYTES;
             config.http.maxRequestSize = maxRequest;
             config.jetty.multipartConfig.maxFileSize(maxRequest, SizeUnit.BYTES);

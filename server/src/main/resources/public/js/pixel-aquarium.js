@@ -1,10 +1,17 @@
-/** 首頁：滿版復古像素風水族箱（#1202／#1221）。掛網看魚，點水面灑飼料、長按吐泡泡、點魚逗牠。 */
+/**
+ * 首頁：滿版復古像素風水族箱（#1202／#1221）。掛網看魚，點水面灑飼料、長按吐泡泡、點魚逗牠。
+ * #1235：全站共養（同一缸魚、自然壽命世代交替、3 種飼料、放想放的魚）。
+ */
 
 import {
-  ALWAYS_DECOR, FISH_SPECS, JELLY_SIZE, POINTER_HOLD_MS, SHRIMP_SIZE,
-  createAquarium, createTouchController, dropFood, fishScale, pixelScaleFor,
+  ALWAYS_DECOR, FISH_SPECS, POINTER_HOLD_MS,
+  createAquarium, createTouchController, critterSize, dropFood, fishScale, pixelScaleFor,
   resizeAquarium, shrimpGround, stepAquarium
 } from './pixel-aquarium-sim.js';
+import {
+  REFRESH_MS, applyTankToAquarium, fetchTankState, hitCreature, loadFoodPreference, mountRaisingPanel,
+  mountToast, parseTankState, releaseFish, saveFoodPreference, stepRaisingFx, tintPixels, variantOf
+} from './pixel-aquarium-tank.js';
 import {
   PALETTE, buildBackgroundPixels, buildSceneryPixels, gridToPixels, jellyBellRows, spriteGrid
 } from './pixel-aquarium-art.js';
@@ -40,29 +47,54 @@ function pixelsToCanvas(doc, w, h, data) {
 }
 
 const SPRITE_KINDS = [
-  'clown', 'tang', 'tetra', 'shrimp', 'puffer', 'angelfish', 'turtle',
+  'clown', 'tang', 'tetra', 'shrimp', 'puffer', 'angelfish', 'turtle', 'seahorse', 'crab',
   'heart', 'algae',
   'treasure_chest', 'glowing_coral', 'shell_lamp'
 ];
 
 function buildSprites(doc) {
   const out = {};
+  const raw = {};
   for (const kind of SPRITE_KINDS) {
+    raw[kind] = [];
     out[kind] = [0, 1].map((frame) => {
       const grid = spriteGrid(kind, frame);
       const right = gridToPixels(grid, false);
       const left = gridToPixels(grid, true);
+      raw[kind][frame] = { right, left };
       return {
         right: pixelsToCanvas(doc, right.width, right.height, right.data),
         left: pixelsToCanvas(doc, left.width, left.height, left.data)
       };
     });
   }
+  // #1235 花色變化：第一次用到才做色相微調，之後快取
+  Object.defineProperty(out, 'variant', {
+    enumerable: false,
+    value(kind, variant) {
+      const v = variantOf(variant);
+      if (!v || !raw[kind]) return out[kind];
+      const key = '__v' + v + ':' + kind;
+      if (!out[key]) {
+        out[key] = raw[kind].map((px) => ({
+          right: pixelsToCanvas(doc, px.right.width, px.right.height, tintPixels(px.right.data, v)),
+          left: pixelsToCanvas(doc, px.left.width, px.left.height, tintPixels(px.left.data, v))
+        }));
+      }
+      return out[key];
+    }
+  });
   return out;
 }
 
-function drawSpriteScaled(ctx, sprites, kind, frame, dir, cx, cy, scale) {
-  const set = sprites[kind] && sprites[kind][frame ? 1 : 0];
+function spriteSet(sprites, kind, variant) {
+  if (variant && typeof sprites.variant === 'function') return sprites.variant(kind, variant);
+  return sprites[kind];
+}
+
+function drawSpriteScaled(ctx, sprites, kind, frame, dir, cx, cy, scale, variant) {
+  const sets = spriteSet(sprites, kind, variant);
+  const set = sets && sets[frame ? 1 : 0];
   if (!set) return;
   const img = dir < 0 ? set.left : set.right;
   const s = scale > 0 ? scale : 1;
@@ -179,34 +211,76 @@ function drawFish(ctx, state, sprites) {
   const order = state.fish.slice().sort((a, b) => FISH_SPECS[a.kind].h - FISH_SPECS[b.kind].h);
   for (const f of order) {
     const frame = Math.floor(f.anim * 2) % 2;
-    drawSpriteScaled(ctx, sprites, f.kind, frame, f.dir, f.cx, f.cy, fishScale(f));
+    const sc = fishScale(f);
+    const spec = FISH_SPECS[f.kind];
+    if (f.shiny || f.visitor) {
+      // #1235 吃得多的長老魚／稀客：淡淡的像素微光，一明一暗
+      const pulse = 0.14 + 0.06 * Math.sin(state.t * 2.2 + (f.anim || 0));
+      drawPixelHalo(ctx, f.visitor ? PALETTE.visitorGlow : PALETTE.shinyGlow, f.cx, f.cy,
+        spec.w * sc * 0.75, spec.h * sc * 0.8, pulse);
+    }
+    drawSpriteScaled(ctx, sprites, f.kind, frame, f.dir, f.cx, f.cy, sc, f.variant);
   }
 }
 
 function drawShrimp(ctx, state, sprites) {
   for (const s of state.shrimp) {
+    const kind = s.kind === 'crab' ? 'crab' : 'shrimp';
+    const size = critterSize(s);
     const frame = s.mode === 'walk' ? Math.floor(s.anim) % 2 : 0;
-    const y = shrimpGround(state, s) - SHRIMP_SIZE.h + Math.round(s.hop);
-    drawSprite(ctx, sprites, 'shrimp', frame, s.dir, s.x, y);
+    const sc = s.scale > 0 ? s.scale : 1;
+    const ground = shrimpGround(state, s);
+    if (sc === 1 && !s.variant) {
+      drawSprite(ctx, sprites, kind, frame, s.dir, s.x, ground - size.h + Math.round(s.hop));
+    } else {
+      const cx = s.x + size.w / 2;
+      const cy = ground - (size.h * sc) / 2 + Math.round(s.hop);
+      drawSpriteScaled(ctx, sprites, kind, frame, s.dir, cx, cy, sc, s.variant);
+    }
+    if (s.shiny && Math.sin(state.t * 2 + s.anim) > 0.6) {
+      ctx.globalAlpha = 0.7;
+      rect(ctx, PALETTE.shinyGlow, s.x + size.w / 2, ground - size.h * sc - 2, 1, 1);
+      ctx.globalAlpha = 1;
+    }
   }
 }
 
-function drawJelly(ctx, state) {
-  const j = state.jelly;
-  const bell = jellyBellRows(j.pulse);
+function drawJellies(ctx, state) {
+  const list = Array.isArray(state.jellies) && state.jellies.length ? state.jellies : (state.jelly ? [state.jelly] : []);
+  for (const j of list) drawJelly(ctx, state, j);
+}
+
+function drawJelly(ctx, state, jelly) {
+  const j = jelly || state.jelly;
+  if (!j) return;
+  const sc = j.scale > 0 ? j.scale : 1;
+  const bell0 = jellyBellRows(j.pulse);
+  const bell = sc === 1 ? bell0 : {
+    width: Math.max(5, Math.round(bell0.width * sc)),
+    height: Math.max(3, Math.round(bell0.height * sc)),
+    rows: []
+  };
+  if (sc !== 1) {
+    for (let r = 0; r < bell.height; r++) {
+      const src = bell0.rows[Math.min(bell0.rows.length - 1, Math.floor(r / sc))];
+      bell.rows.push(Math.max(1, Math.round(src * sc)));
+    }
+  }
   const top = Math.round(j.cy);
   const cx = Math.round(j.cx);
   const t = state.t;
-  // 階梯式像素光暈
-  ctx.globalAlpha = 0.06;
-  rect(ctx, PALETTE.jellyGlow, cx - bell.width / 2 - 6, top - 4, bell.width + 12, bell.height + 10);
-  ctx.globalAlpha = 0.07;
-  rect(ctx, PALETTE.jellyGlow, cx - bell.width / 2 - 3, top - 2, bell.width + 6, bell.height + 5);
+  // 階梯式像素光暈（稀客發光水母／閃亮長老更亮一點）
+  const glow = j.visitor ? PALETTE.visitorGlow : j.shiny ? PALETTE.shinyGlow : PALETTE.jellyGlow;
+  const boost = j.visitor || j.shiny ? 2 : 1;
+  ctx.globalAlpha = 0.06 * boost;
+  rect(ctx, glow, cx - bell.width / 2 - 6, top - 4, bell.width + 12, bell.height + 10);
+  ctx.globalAlpha = 0.07 * boost;
+  rect(ctx, glow, cx - bell.width / 2 - 3, top - 2, bell.width + 6, bell.height + 5);
   // 觸手
   const rimY = top + bell.height;
-  const strands = [-5, -3, -1, 1, 3, 5];
+  const strands = sc < 0.8 ? [-3, -1, 1, 3] : [-5, -3, -1, 1, 3, 5];
   strands.forEach((sx, i) => {
-    const len = 13 + ((i * 5) % 8) - Math.round(j.pulse * 3);
+    const len = Math.round((13 + ((i * 5) % 8)) * sc) - Math.round(j.pulse * 3 * sc);
     for (let k = 0; k < len; k++) {
       const wave = Math.round(Math.sin(t * 1.6 + i * 1.3 + k * 0.35) * (k / len) * 2.5);
       ctx.globalAlpha = 0.85 - (k / len) * 0.65;
@@ -214,7 +288,7 @@ function drawJelly(ctx, state) {
     }
   });
   [-1, 1].forEach((sx, i) => {
-    const len = 9 - Math.round(j.pulse * 2);
+    const len = Math.round(9 * sc) - Math.round(j.pulse * 2);
     for (let k = 0; k < len; k++) {
       const wave = Math.round(Math.sin(t * 1.2 + i * 2 + k * 0.4) * (k / len) * 1.5);
       ctx.globalAlpha = 0.8 - (k / len) * 0.4;
@@ -249,6 +323,19 @@ function drawPellets(ctx, state) {
     const y = Math.round(p.y);
     const fade = p.landed && p.landedFor > 10 ? 0.5 : 1;
     ctx.globalAlpha = fade;
+    if (p.food === 'shrimp') {
+      // 豐年蝦：粉橘色小彎蝦
+      rect(ctx, PALETTE.shrimpFood, x, y, 2, 1);
+      rect(ctx, PALETTE.shrimpFood, x + 1, y + 1, 1, 1);
+      if (!p.landed) rect(ctx, PALETTE.shrimpFoodHi, x, y, 1, 1);
+      continue;
+    }
+    if (p.food === 'algae') {
+      // 海藻沉底錠：深綠扁錠
+      rect(ctx, PALETTE.algaeTab, x - 1, y, 3, 2);
+      rect(ctx, PALETTE.algaeTabHi, x - 1, y, 1, 1);
+      continue;
+    }
     rect(ctx, p.landed ? PALETTE.pelletDark : PALETTE.pellet, x, y, 2, 2);
     rect(ctx, PALETTE.pelletDark, x + 1, y + 1, 1, 1);
     if (!p.landed && p.variant !== 2) rect(ctx, PALETTE.pelletHi, x, y, 1, 1);
@@ -260,6 +347,13 @@ function drawBubbles(ctx, state) {
   for (const b of state.bubbles) {
     const x = Math.round(b.x);
     const y = Math.round(b.y);
+    if (b.gold) {
+      // #1235 溫柔老去：金色氣泡往水面飄
+      ctx.globalAlpha = 0.85;
+      rect(ctx, PALETTE.goldBubble, x, y, b.size >= 2 ? 3 : 2, b.size >= 2 ? 3 : 2);
+      rect(ctx, PALETTE.goldBubbleHi, x, y, 1, 1);
+      continue;
+    }
     if (b.size === 0) {
       ctx.globalAlpha = 0.75;
       rect(ctx, PALETTE.bubbleRim, x, y, 1, 1);
@@ -410,7 +504,7 @@ export function renderAquarium(ctx, state, art) {
   for (const f of state.scene.fronds) if (!f.back) drawFrond(ctx, state, f);
   drawDecor(ctx, state, art.sprites);
   drawAlgae(ctx, state, art.sprites);
-  drawJelly(ctx, state);
+  drawJellies(ctx, state);
   drawFish(ctx, state, art.sprites);
   drawShrimp(ctx, state, art.sprites);
   drawPellets(ctx, state);
@@ -491,6 +585,59 @@ export function mountPixelAquarium(opts) {
   });
   const touch = createTouchController(state);
 
+  // #1235 全站共養：選的飼料、角落迷你選單、一行提示、滑過魚的說明
+  state.foodType = loadFoodPreference(win);
+  const toast = mountToast({ doc, win });
+  const tipEl = doc.querySelector('[data-aquarium-tip]');
+  const ownReleases = new Set();
+  const shownNotices = new Set();
+  let tipTimer = 0;
+  let tipText = '';
+
+  function hideTip() {
+    if (!tipEl || !tipText) return;
+    tipText = '';
+    tipEl.hidden = true;
+    tipEl.textContent = '';
+  }
+
+  function showTip(text, clientX, clientY, holdMs) {
+    if (!tipEl || !text) return;
+    const vw = Math.max(1, win.innerWidth || 1);
+    if (tipText !== text) {
+      tipText = text;
+      tipEl.textContent = text;
+    }
+    tipEl.hidden = false;
+    const half = Math.min(110, text.length * 6 + 12);
+    const x = Math.max(half + 6, Math.min(vw - half - 6, Number(clientX) || 0));
+    const y = Math.max(14, (Number(clientY) || 0) - 30);
+    tipEl.style.left = Math.round(x) + 'px';
+    tipEl.style.top = Math.round(y) + 'px';
+    if (tipTimer && typeof win.clearTimeout === 'function') win.clearTimeout(tipTimer);
+    tipTimer = 0;
+    if (holdMs && typeof win.setTimeout === 'function') tipTimer = win.setTimeout(() => { tipTimer = 0; hideTip(); }, holdMs);
+  }
+
+  let raising = null;
+  function handleTank(raw) {
+    const tank = raw && raw.creatures && raw.speciesCaps ? raw : parseTankState(raw);
+    if (!tank) return null;
+    applyTankToAquarium(state, tank);
+    if (raising) raising.setTank(tank);
+    return tank;
+  }
+
+  let refreshing = null;
+  function refreshTank() {
+    if (refreshing) return refreshing;
+    refreshing = fetchTankState(fetchFn).then((tank) => {
+      refreshing = null;
+      return handleTank(tank);
+    }, () => { refreshing = null; return null; });
+    return refreshing;
+  }
+
   // #1234 跨裝置同步：本機先照常播放，再節流送出相對座標；別人的事件在對應位置重播。
   const syncBadge = doc.querySelector('[data-aquarium-sync]');
   const sync = (opts && opts.sync === false) ? null : mountAquariumSync({
@@ -498,11 +645,21 @@ export function mountPixelAquarium(opts) {
     doc,
     fetchFn,
     EventSource: opts && opts.EventSource,
+    persistFeed: true,
+    onOpen() { refreshTank(); },
+    onTank(raw) { handleTank(raw); },
+    onNotice(n) {
+      if (n.kind === 'released' && n.id) {
+        if (ownReleases.has(n.id)) return;
+        shownNotices.add(n.id);
+      }
+      toast.show(n.text);
+    },
     onViewers(n) { applyViewersBadge(syncBadge, n); },
     onAction(ev) {
       const L = state.layout;
       const p = denormalizePoint(ev.x, ev.y, L.width, L.height);
-      const played = applyRemoteAction(state, ev.type, p.x, p.y);
+      const played = applyRemoteAction(state, ev.type, p.x, p.y, ev.foodType);
       if (!played || !audio) return;
       if (played === 'feed' && typeof audio.playFeed === 'function') audio.playFeed();
       else if (played === 'bubble' && typeof audio.playBubbles === 'function') audio.playBubbles();
@@ -512,11 +669,42 @@ export function mountPixelAquarium(opts) {
   });
   if (syncBadge) applyViewersBadge(syncBadge, 0);
 
+  raising = mountRaisingPanel({
+    doc,
+    win,
+    food: state.foodType,
+    onFood(food) {
+      state.foodType = food;
+      saveFoodPreference(win, food);
+    },
+    onRelease(species) {
+      raising.setBusy(true);
+      releaseFish(fetchFn, species, sync ? sync.clientId : null).then((r) => {
+        raising.setBusy(false);
+        if (r.ok) {
+          if (r.tank) handleTank(r.tank);
+          if (r.id) ownReleases.add(r.id);
+          if (r.message && !(r.id && shownNotices.has(r.id))) toast.show(r.message);
+        } else {
+          raising.showMessage(r.message);
+          if (r.status === 409) refreshTank();
+        }
+      });
+    }
+  });
+  refreshTank();
+  let refreshTimer = 0;
+  if (typeof win.setInterval === 'function') {
+    refreshTimer = win.setInterval(() => {
+      if (!sync || !sync.isConnected()) refreshTank();
+    }, REFRESH_MS);
+  }
+
   function emitSync(type, x, y) {
     if (!sync) return;
     const L = state.layout;
     const p = normalizePoint(x, y, L.width, L.height);
-    sync.send(type, p.x, p.y);
+    sync.send(type, p.x, p.y, type === 'feed' ? { foodType: state.foodType } : undefined);
   }
 
   function emitBubbleSync() {
@@ -577,8 +765,17 @@ export function mountPixelAquarium(opts) {
     }
   }
 
+  function hoverAt(ev) {
+    if (!ev || ev.pointerType === 'touch') return;
+    const pos = canvasXY(ev);
+    const c = pos ? hitCreature(state, pos.x, pos.y) : null;
+    if (c && c.caption) showTip(c.caption, ev.clientX, ev.clientY);
+    else if (!tipTimer) hideTip();
+  }
+
   function onPointerMove(ev) {
-    if (activePointer == null || ev.pointerId !== activePointer) return;
+    if (activePointer == null) { hoverAt(ev); return; }
+    if (ev.pointerId !== activePointer) return;
     const pos = canvasXY(ev);
     if (!pos) return;
     const now = (ev.timeStamp != null ? ev.timeStamp : (win.performance && win.performance.now ? win.performance.now() : Date.now()));
@@ -602,6 +799,11 @@ export function mountPixelAquarium(opts) {
     if (result && (result.action === 'feed' || result.action === 'poke' || result.action === 'scrub')) {
       emitSync(result.action, result.x, result.y);
     }
+    if (result && (result.action === 'poke' || result.action === 'feed')) {
+      // 輕點魚（或蝦蟹、水母）時低調浮現一行「第 N 代○○・成魚」
+      const who = result.target && result.target.caption ? result.target : hitCreature(state, result.x, result.y);
+      if (who && who.caption) showTip(who.caption, ev.clientX, ev.clientY, 2200);
+    }
     if (audio && result && result.action === 'feed' && typeof audio.playFeed === 'function') audio.playFeed();
     else if (audio && result && result.action === 'poke' && typeof audio.playPoke === 'function') audio.playPoke();
     else if (audio && result && result.action === 'scrub' && typeof audio.playScrub === 'function') audio.playScrub();
@@ -620,6 +822,12 @@ export function mountPixelAquarium(opts) {
   canvas.addEventListener('pointerup', onPointerUp);
   canvas.addEventListener('pointercancel', onPointerCancel);
   canvas.addEventListener('lostpointercapture', onPointerCancel);
+  // 觸控在 pointerup 後一定會跟著 pointerleave；只有滑鼠離開畫布才收起提示，免得輕點的說明一閃即逝
+  function onPointerLeave(ev) {
+    if (ev && ev.pointerType && ev.pointerType !== 'mouse') return;
+    if (!tipTimer) hideTip();
+  }
+  canvas.addEventListener('pointerleave', onPointerLeave);
   canvas.style.touchAction = 'none';
 
   let last = 0;
@@ -631,6 +839,7 @@ export function mountPixelAquarium(opts) {
     while (left > 0) {
       const step = Math.min(1 / 30, left);
       stepAquarium(state, step);
+      stepRaisingFx(state, step);
       left -= step;
     }
     renderAquarium(ctx, state, art);
@@ -654,8 +863,16 @@ export function mountPixelAquarium(opts) {
     getOverlay: () => overlay,
     getAudio: () => audio,
     getSync: () => sync,
+    getRaising: () => raising,
+    getTank: () => state.tank || null,
+    refreshTank,
     destroy() {
       clearTouchTimers();
+      if (refreshTimer && typeof win.clearInterval === 'function') win.clearInterval(refreshTimer);
+      if (tipTimer && typeof win.clearTimeout === 'function') win.clearTimeout(tipTimer);
+      if (raising) raising.destroy();
+      toast.destroy();
+      canvas.removeEventListener('pointerleave', onPointerLeave);
       if (sync) sync.destroy();
       if (audio && typeof audio.destroy === 'function') audio.destroy();
       if (overlay && typeof overlay.destroy === 'function') overlay.destroy();

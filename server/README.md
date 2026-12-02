@@ -21,7 +21,9 @@ Worker 走 HTTP 心跳。主控台以 REST 下指令，WebSocket `/ws/dashboard`
 | `GET /api/graffiti`、`POST /api/graffiti` | 任何人 | 塗鴉牆讀取／張貼 |
 | `DELETE /api/graffiti/{id}` | 已登入＋CSRF | 刪除塗鴉 |
 | `GET /api/aquarium/stream` | 任何人 | 首頁水族箱跨裝置同步（SSE：`viewers` 人數、`action` 互動；記憶體、上限 200 連線） |
-| `POST /api/aquarium/events` | 任何人 | 送出 `{clientId,type,x,y}`（`feed`／`bubble`／`poke`／`scrub`，x／y 0~1），每 client 每秒 8 次，超過回 429 |
+| `POST /api/aquarium/events` | 任何人 | 送出 `{clientId,type,x,y}`（`feed`／`bubble`／`poke`／`scrub`，x／y 0~1），每 client 每秒 8 次，超過回 429；`feed` 可帶 `foodType`（`flake`／`shrimp`／`algae`，預設 `flake`），會記進全站共養成長 |
+| `GET /api/aquarium/state` | 任何人 | 全站共養魚缸狀態（#1235：每隻生物的物種、世代、出生、壽命、餵食次數、花色、階段，與水質）；SSE 另推 `tank`（整缸）與 `notice`（老去／孵化／稀客／放魚提示） |
+| `POST /api/aquarium/fish` | 任何人 | 放一隻新幼魚 `{species,clientId?}`：缸上限 14 隻與各物種上限（滿了回 409）；同 IP／分頁 15 秒一次、10 分鐘最多 4 次（回 429）。狀態存 `AQUARIUM_STORAGE_DIR`／`/var/data/aquarium`／`~/.punchclock/aquarium` 的 `state.json` |
 | `GET /api/roadmap` | 任何人 | 施工進度 |
 | `GET /api/dev-status` | 任何人 | 開發狀態 JSON |
 | `GET /api/dev-machines` | 已登入 | 開發機列表 |

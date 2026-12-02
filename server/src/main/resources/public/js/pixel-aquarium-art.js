@@ -266,7 +266,9 @@ const C = {
   g: '#6dbf5a', G: '#3e8a3a', e: '#2f6a32', v: '#c8f0a8',
   z: '#d9e7ff', Z: '#7aa4e6', i: '#f7c86a',
   l: '#e8c27a', L: '#b8873a', x: '#ffd98a', j: '#ff8ad8', J: '#c45ec4',
-  A: '#8fd46a', B: '#4e8a3a', F: '#5a3a1c', f: '#8b5a2b'
+  A: '#8fd46a', B: '#4e8a3a', F: '#5a3a1c', f: '#8b5a2b',
+  H: '#f28a3c', k: '#ffc27a', E: '#a8521c',
+  R: '#e8442e', Q: '#8e2416', V: '#ff9a7a'
 };
 
 function inEllipse(x, y, cx, cy, rx, ry) {
@@ -360,6 +362,45 @@ function shrimpGrid(frame) {
   }));
 }
 
+
+/** #1235 海馬：直立、捲尾巴，背鰭兩格輕拍。 */
+function seahorseGrid(frame) {
+  return rowsToGrid([
+    '....EE...',
+    '...EHHE..',
+    '...HHkKH.',
+    '....HHHHE',
+    '...EHH...',
+    frame ? '.kEHkH...' : '..EHkH...',
+    frame ? 'kkEHHH...' : '.kEHHH...',
+    '.EkHHE...',
+    '.EHHHE...',
+    '..EHHE...',
+    '...EHE...',
+    '....EHE..',
+    '...EHE...',
+    '....EE...'
+  ]);
+}
+
+/** #1235 小蟹：橫著走，兩隻小鉗子一開一合。 */
+function crabGrid(frame) {
+  return rowsToGrid(frame ? [
+    '.Q......Q.',
+    'QVQ....QVQ',
+    '..RKRRKR..',
+    '.RRRVVRRR.',
+    '.QRRRRRRQ.',
+    '.Q.Q..Q.Q.'
+  ] : [
+    'Q.Q....Q.Q',
+    '.Q......Q.',
+    '..RKRRKR..',
+    '.RRRVVRRR.',
+    '.QRRRRRRQ.',
+    'Q.Q....Q.Q'
+  ]);
+}
 
 function rowsToGrid(rows) {
   return rows.map((row) => row.split('').map((ch) => (ch === '.' ? null : (C[ch] || null))));
@@ -566,6 +607,8 @@ export function spriteGrid(kind, frame) {
   if (kind === 'puffer') return pufferGrid(f);
   if (kind === 'angelfish') return angelfishGrid(f);
   if (kind === 'turtle') return turtleGrid(f);
+  if (kind === 'seahorse') return seahorseGrid(f);
+  if (kind === 'crab') return crabGrid(f);
   if (kind === 'pearl') return pearlGrid(f);
   if (kind === 'heart') return heartGrid();
   if (kind === 'plusOne') return plusOneGrid();
@@ -615,5 +658,7 @@ export const PALETTE = Object.freeze({
   pelletDark: '#7e4a1c', pellet: '#c98a3c', pelletHi: '#f0c070',
   sparkle: '#fff6c8', sparkleCore: '#ffffff',
   pearlGlow: '#9cf6ff', heart: '#ff3d6e', algae: '#5a8a2e',
-  lampGlow: '#ffe08a', coralGlow: '#ff8ad8'
+  lampGlow: '#ffe08a', coralGlow: '#ff8ad8',
+  shrimpFood: '#ff8a6a', shrimpFoodHi: '#ffd0b8', algaeTab: '#4f8a2e', algaeTabHi: '#a6e07a',
+  goldBubble: '#ffd86a', goldBubbleHi: '#fff6c8', shinyGlow: '#fff0a8', visitorGlow: '#9cf6ff'
 });
