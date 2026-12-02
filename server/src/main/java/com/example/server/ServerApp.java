@@ -17,6 +17,8 @@ import com.example.server.store.JournalStore;
 import com.example.server.store.RoadmapService;
 import com.example.server.store.RelayStore;
 import com.example.server.util.IpResolver;
+import com.example.server.web.AquariumSyncHub;
+import com.example.server.web.AquariumSyncRoutes;
 import com.example.server.web.ChatRoutes;
 import com.example.server.web.DashboardBroadcaster;
 import com.example.server.web.GraffitiRoutes;
@@ -69,6 +71,7 @@ public final class ServerApp {
     private final RelayStore relayStore;
     private final Gson gson;
     private final DashboardBroadcaster broadcaster;
+    private final AquariumSyncRoutes aquariumSyncRoutes = new AquariumSyncRoutes(new AquariumSyncHub());
     private final RelayRoutes relayRoutes;
     private final ChatRoutes chatRoutes;
     private final GraffitiStore graffitiStore;
@@ -179,6 +182,7 @@ public final class ServerApp {
                 applyStaticCache(sf, STATIC_JS_CSS_CACHE);
             });
             config.showJavalinBanner = false;
+            config.events(e -> e.serverStopping(() -> aquariumSyncRoutes.hub().shutdown()));
             long maxRequest = MAX_HTTP_REQUEST_BYTES;
             config.http.maxRequestSize = maxRequest;
             config.jetty.multipartConfig.maxFileSize(maxRequest, SizeUnit.BYTES);
@@ -233,6 +237,7 @@ public final class ServerApp {
         devStatusRoutes.register(app);
         devMachineRoutes.register(app);
         PublicFaviconRoutes.register(app);
+        aquariumSyncRoutes.register(app);
         app.get("/api/status", this::status);
         app.post("/api/clients/{clientId}/cancel-schedule", this::cancelSchedule);
         app.post("/api/clients/{clientId}/cancel-task/{taskId}", this::cancelTask);
