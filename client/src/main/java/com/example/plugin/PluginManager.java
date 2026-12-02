@@ -1,0 +1,159 @@
+package com.example.plugin;
+
+import javax.swing.JComponent;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.ServiceLoader;
+import java.util.function.Consumer;
+
+/**
+ * 外掛註冊、排序、相容性檢查與生命週期管理。
+ *
+ * <p><b>外部外掛目前沒有啟用。</b>主程式只註冊內建外掛（{@link #register}）。
+ * {@link #discover(ClassLoader)} 是預留的 {@link ServiceLoader} 掛鉤：
+ * 日後若要支援 {@code ~/.punchclock/plugins/*.jar}，由主程式明確選用後，
+ * 以 {@code URLClassLoader} 建立載入器再傳進來即可，這個類別不需要改。
+ * 在那之前，沒有任何程式碼會去讀取使用者目錄的 jar。
+ */
+public final class PluginManager {
+
+    /** 目前主程式提供的外掛 API 版本。外掛的 {@link SysHelperPlugin#apiVersion()} 必須相同。 */
+    public static final int HOST_API_VERSION = 1;
+
+    private final Consumer<String> log;
+    private final Map<String, SysHelperPlugin> registered = new LinkedHashMap<>();
+    private final List<SysHelperPlugin> started = new ArrayList<>();
+    private final java.util.Set<String> failedPanels = new java.util.HashSet<>();
+    private List<SysHelperPlugin> ordered = Collections.emptyList();
+
+    public PluginManager(Consumer<String> log) {
+        this.log = Objects.requireNonNull(log, "log");
+    }
+
+    /**
+     * 註冊一個外掛。id 重複或 API 版本不相容時略過並寫日誌。
+     *
+     * @return 是否成功註冊
+     */
+    public boolean register(SysHelperPlugin plugin) {
+        Objects.requireNonNull(plugin, "plugin");
+        String id = plugin.id();
+        if (id == null || id.isBlank()) {
+            log.accept("[警告] [外掛] 略過沒有 id 的外掛：" + plugin.getClass().getName());
+            return false;
+        }
+        if (plugin.apiVersion() != HOST_API_VERSION) {
+            log.accept("[警告] [外掛] 略過 " + id + "：需要外掛 API v" + plugin.apiVersion()
+                    + "，主程式為 v" + HOST_API_VERSION);
+            return false;
+        }
+        if (registered.containsKey(id)) {
+            log.accept("[警告] [外掛] 略過重複的外掛 id：" + id);
+            return false;
+        }
+        registered.put(id, plugin);
+        ordered = sortedByTabOrder();
+        return true;
+    }
+
+    /**
+     * 預留掛鉤：用 {@link ServiceLoader} 從指定載入器找外掛並逐一 {@link #register}。
+     * 主程式目前不會呼叫，只有測試與未來的外部外掛載入會用到。
+     *
+     * @return 成功註冊的外掛數
+     */
+    public int discover(ClassLoader loader) {
+        int count = 0;
+        java.util.Iterator<SysHelperPlugin> it = ServiceLoader.load(SysHelperPlugin.class, loader).iterator();
+        while (true) {
+            try {
+                if (!it.hasNext()) {
+                    break;
+                }
+                if (register(it.next())) {
+                    count++;
+                }
+            } catch (java.util.ServiceConfigurationError | RuntimeException e) {
+                log.accept("[警告] [外掛] 無法載入外掛：" + e);
+            }
+        }
+        return count;
+    }
+
+    /** 依 {@link SysHelperPlugin#tabOrder()} 排序的外掛（相同值保留註冊順序）。 */
+    public List<SysHelperPlugin> plugins() {
+        return ordered;
+    }
+
+    public SysHelperPlugin find(String id) {
+        return registered.get(id);
+    }
+
+    /**
+     * 呼叫每個外掛的 {@link SysHelperPlugin#createPanel} 取得分頁。
+     * 非核心外掛建立失敗會被略過；核心外掛（{@link SysHelperPlugin#essential()}）則丟出例外。
+     */
+    public List<PluginTabs.Entry> createTabs(PluginContext context) {
+        List<PluginTabs.Entry> tabs = new ArrayList<>();
+        for (SysHelperPlugin plugin : ordered) {
+            try {
+                JComponent panel = plugin.createPanel(context);
+                if (panel == null) {
+                    throw new IllegalStateException("createPanel 回傳 null");
+                }
+                tabs.add(new PluginTabs.Entry(plugin.id(), plugin.displayName(), plugin.tooltip(),
+                        plugin.tabOrder(), plugin.fillsHeight(), panel));
+            } catch (RuntimeException e) {
+                if (plugin.essential()) {
+                    throw e;
+                }
+                failedPanels.add(plugin.id());
+                log.accept("[錯誤] [外掛] " + plugin.id() + " 建立分頁失敗，已略過：" + e);
+            }
+        }
+        return tabs;
+    }
+
+    /** 依序啟動外掛。非核心外掛失敗只記錄；核心外掛失敗則往外丟。 */
+    public void startAll(PluginContext context) {
+        for (SysHelperPlugin plugin : ordered) {
+            if (started.contains(plugin) || failedPanels.contains(plugin.id())) {
+                continue;
+            }
+            try {
+                plugin.onStart(context);
+                started.add(plugin);
+            } catch (RuntimeException e) {
+                if (plugin.essential()) {
+                    throw e;
+                }
+                log.accept("[錯誤] [外掛] " + plugin.id() + " 啟動失敗，已略過：" + e);
+            }
+        }
+    }
+
+    /** 以啟動的相反順序停止外掛；單一外掛停止失敗不會影響其他外掛。 */
+    public void stopAll() {
+        List<SysHelperPlugin> toStop = new ArrayList<>(started);
+        Collections.reverse(toStop);
+        started.clear();
+        for (SysHelperPlugin plugin : toStop) {
+            try {
+                plugin.onStop();
+            } catch (RuntimeException e) {
+                log.accept("[錯誤] [外掛] " + plugin.id() + " 停止失敗：" + e);
+            }
+        }
+    }
+
+    private List<SysHelperPlugin> sortedByTabOrder() {
+        List<SysHelperPlugin> list = new ArrayList<>(registered.values());
+        list.sort(Comparator.comparingInt(SysHelperPlugin::tabOrder)); // stable
+        return Collections.unmodifiableList(list);
+    }
+}
