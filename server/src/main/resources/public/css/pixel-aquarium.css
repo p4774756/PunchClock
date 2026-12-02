@@ -249,6 +249,13 @@ body {
   height: 28px;
   object-fit: cover;
   object-position: top center;
+  cursor: pointer;
+  transition: opacity 160ms ease-out;
+}
+
+.aq-status-avatar.is-swapping,
+.aq-status-avatar-lg.is-swapping {
+  opacity: 0.4;
 }
 
 .aq-status-portrait .aq-status-dot {
@@ -292,6 +299,8 @@ body {
   border: 2px solid #7fd4ff;
   background: #04111f;
   box-shadow: 1px 1px 0 #04111f;
+  cursor: pointer;
+  transition: opacity 160ms ease-out;
 }
 
 .aq-status-list {
@@ -309,6 +318,17 @@ body {
   .aq-status-avatar-lg {
     width: 56px;
     height: 56px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aq-status-avatar,
+  .aq-status-avatar-lg {
+    transition: none;
+  }
+  .aq-status-avatar.is-swapping,
+  .aq-status-avatar-lg.is-swapping {
+    opacity: 1;
   }
 }
 

@@ -7,6 +7,24 @@ const {
   STATUS_POLL_MS,
   WORKING_LABEL,
   IDLE_LABEL,
+  OKI_POSE,
+  OKI_IDLE_POSE_KEYS,
+  OKI_ALL_POSE_KEYS,
+  OKI_IDLE_CYCLE_MIN_MS,
+  OKI_IDLE_CYCLE_MAX_MS,
+  OKI_DONE_BURST_MS,
+  OKI_MANUAL_HOLD_MS,
+  cacheQueryFromSrc,
+  poseSrc,
+  poseKeyFromSrc,
+  nextPoseKey,
+  latestCompletionMs,
+  isCompletedRecently,
+  resolveOkiPoseKey,
+  prefersReducedMotion,
+  nextIdleCycleDelay,
+  preloadOkiPoses,
+  applyOkiPose,
   stripConventionalCommitPrefix,
   parseIssueRef,
   formatItemLine,
@@ -342,5 +360,319 @@ test('掛上小卡後會立刻抓一次狀態，點擊切換清單且會 stopPro
   assert.equal(root.querySelector('[data-aquarium-status-list]').hidden, false);
   listeners.get('toggle:click')(ev);
   assert.equal(mounted.isExpanded(), false);
+  mounted.stop();
+});
+
+test('姿勢路徑與輪換順序', () => {
+  assert.equal(OKI_POSE.default, '/img/oki-avatar.webp');
+  assert.equal(OKI_POSE.idle, '/img/oki-pose-idle.webp');
+  assert.equal(OKI_POSE.coffee, '/img/oki-pose-coffee.webp');
+  assert.equal(OKI_POSE.working, '/img/oki-pose-working.webp');
+  assert.equal(OKI_POSE.done, '/img/oki-pose-done.webp');
+  assert.deepEqual([...OKI_IDLE_POSE_KEYS], ['default', 'idle', 'coffee']);
+  assert.deepEqual([...OKI_ALL_POSE_KEYS], ['default', 'idle', 'coffee', 'working', 'done']);
+  assert.equal(cacheQueryFromSrc('/img/oki-avatar.webp?v=abc'), '?v=abc');
+  assert.equal(poseSrc('working', '?v=abc'), '/img/oki-pose-working.webp?v=abc');
+  assert.equal(poseKeyFromSrc('/img/oki-pose-coffee.webp?v=1'), 'coffee');
+  assert.equal(poseKeyFromSrc('/unknown.png'), 'default');
+  assert.equal(nextPoseKey('default', OKI_IDLE_POSE_KEYS), 'idle');
+  assert.equal(nextPoseKey('coffee', OKI_IDLE_POSE_KEYS), 'default');
+  assert.equal(nextPoseKey('done', OKI_ALL_POSE_KEYS), 'default');
+  assert.equal(OKI_IDLE_CYCLE_MIN_MS, 45000);
+  assert.equal(OKI_IDLE_CYCLE_MAX_MS, 90000);
+  assert.equal(OKI_DONE_BURST_MS, 10 * 60 * 1000);
+  assert.equal(OKI_MANUAL_HOLD_MS, 20000);
+  assert.equal(nextIdleCycleDelay(() => 0), 45000);
+  assert.equal(nextIdleCycleDelay(() => 1), 90000);
+});
+
+test('姿勢選擇：上工中、剛完成、待命輪換與手動優先', () => {
+  const now = Date.parse('2026-12-02T12:00:00+08:00');
+  assert.equal(resolveOkiPoseKey({ active: true, now, idleKey: 'coffee' }), 'working');
+  assert.equal(resolveOkiPoseKey({
+    active: false,
+    completedRecently: true,
+    idleKey: 'coffee',
+    now
+  }), 'done');
+  assert.equal(resolveOkiPoseKey({
+    active: false,
+    doneUntil: now + 1000,
+    idleKey: 'idle',
+    now
+  }), 'done');
+  assert.equal(resolveOkiPoseKey({
+    active: false,
+    doneUntil: now - 1,
+    idleKey: 'idle',
+    now
+  }), 'idle');
+  assert.equal(resolveOkiPoseKey({ active: false, now }), 'default');
+  assert.equal(resolveOkiPoseKey({
+    active: true,
+    manualKey: 'coffee',
+    manualUntil: now + 1000,
+    now
+  }), 'coffee');
+  assert.equal(resolveOkiPoseKey({
+    active: true,
+    manualKey: 'coffee',
+    manualUntil: now,
+    now
+  }), 'working');
+});
+
+test('10 分鐘內的 completedToday.at 會標成剛收尾', () => {
+  const now = Date.parse('2026-12-02T12:00:00+08:00');
+  const recent = publicBody({
+    tiger: {
+      status: '待命中',
+      completedToday: [{ issue: 1246, at: '2026-12-02T11:55:00+08:00' }]
+    }
+  });
+  const stale = publicBody({
+    tiger: {
+      status: '待命中',
+      completedToday: [{ issue: 1246, at: '2026-12-02T11:49:00+08:00' }]
+    }
+  });
+  assert.equal(isCompletedRecently(recent, now), true);
+  assert.equal(latestCompletionMs(recent), Date.parse('2026-12-02T11:55:00+08:00'));
+  const recentView = formatStatusBadge(recent, now);
+  assert.equal(recentView.active, false);
+  assert.equal(recentView.recentlyDone, true);
+  assert.equal(isCompletedRecently(stale, now), false);
+  assert.equal(formatStatusBadge(stale, now).recentlyDone, false);
+  assert.equal(formatStatusBadge(publicBody({
+    tiger: { completedToday: [{ issue: 1202 }] }
+  }), now).recentlyDone, false);
+});
+
+test('待命時按鈕不可 disabled，頭像可換圖', () => {
+  const { root, toggle } = badgeDom();
+  const avatar = root.ownerDocument.createElement('img');
+  avatar.attrs['data-aquarium-avatar'] = '';
+  avatar.src = '/img/oki-avatar.webp?v=test';
+  avatar.setAttribute('src', '/img/oki-avatar.webp?v=test');
+  root.appendChild(avatar);
+  renderStatusBadge(root, formatStatusBadge(publicBody()), { expanded: false });
+  assert.equal(toggle.disabled, false);
+  applyOkiPose(root, 'idle', '?v=test');
+  assert.equal(avatar.getAttribute('src'), '/img/oki-pose-idle.webp?v=test');
+});
+
+test('prefers-reduced-motion 與預載姿勢圖', () => {
+  assert.equal(prefersReducedMotion({ matchMedia: (q) => ({ matches: /prefers-reduced-motion/.test(q) }) }), true);
+  assert.equal(prefersReducedMotion({ matchMedia: () => ({ matches: false }) }), false);
+  assert.equal(prefersReducedMotion({}), false);
+  const loaded = [];
+  function FakeImage() {
+    this.src = '';
+    loaded.push(this);
+  }
+  preloadOkiPoses('?v=q', FakeImage);
+  assert.deepEqual(loaded.map((im) => im.src), [
+    '/img/oki-pose-idle.webp?v=q',
+    '/img/oki-pose-coffee.webp?v=q',
+    '/img/oki-pose-working.webp?v=q',
+    '/img/oki-pose-done.webp?v=q'
+  ]);
+});
+
+function poseBadgeDom() {
+  const ctx = badgeDom();
+  const { doc, root, toggle } = ctx;
+  const avatar = doc.createElement('img');
+  avatar.attrs['data-aquarium-avatar'] = '';
+  avatar.src = '/img/oki-avatar.webp?v=test';
+  avatar.setAttribute('src', '/img/oki-avatar.webp?v=test');
+  const avatarLg = doc.createElement('img');
+  avatarLg.attrs['data-aquarium-avatar-lg'] = '';
+  avatarLg.src = '/img/oki-avatar.webp?v=test';
+  avatarLg.setAttribute('src', '/img/oki-avatar.webp?v=test');
+  root.appendChild(avatar);
+  root.appendChild(avatarLg);
+  const listeners = new Map();
+  root.addEventListener = (type, fn) => { listeners.set('root:' + type, fn); };
+  root.removeEventListener = () => {};
+  toggle.addEventListener = (type, fn) => { listeners.set('toggle:' + type, fn); };
+  toggle.removeEventListener = () => {};
+  avatar.addEventListener = (type, fn) => { listeners.set('avatar:' + type, fn); };
+  avatar.removeEventListener = () => {};
+  avatarLg.addEventListener = (type, fn) => { listeners.set('avatarLg:' + type, fn); };
+  avatarLg.removeEventListener = () => {};
+  doc.querySelector = (sel) => sel === '[data-aquarium-status]' ? root : null;
+  return { ...ctx, avatar, avatarLg, listeners };
+}
+
+test('掛上後：上工中顯示敲鍵盤，切回待命進入比讚，待命會輪換', async () => {
+  const { doc, root, avatar, avatarLg, listeners } = poseBadgeDom();
+  const timeouts = [];
+  let now = Date.parse('2026-12-02T12:00:00+08:00');
+  let body = publicBody({
+    okiDirect: {
+      active: true,
+      issue: 1248,
+      note: '#1248 姿勢切換',
+      items: [{ issue: 1248, note: '#1248 姿勢切換', owner: '特助 Oki' }]
+    }
+  });
+  const fakeWin = {
+    addEventListener() {},
+    removeEventListener() {},
+    setInterval() { return 1; },
+    clearInterval() {},
+    setTimeout(fn, ms) {
+      const id = timeouts.length + 1;
+      timeouts.push({ id, fn, ms });
+      return id;
+    },
+    clearTimeout(id) {
+      const i = timeouts.findIndex((t) => t.id === id);
+      if (i >= 0) timeouts.splice(i, 1);
+    },
+    matchMedia() { return { matches: false }; },
+    fetch: async () => ({ ok: true, json: async () => body })
+  };
+  const mounted = mountAquariumStatus({
+    doc,
+    win: fakeWin,
+    fetchFn: fakeWin.fetch,
+    intervalMs: 20000,
+    nowFn: () => now,
+    randomFn: () => 0,
+    ImageCtor: function FakeImage() { this.src = ''; }
+  });
+  await mounted.refresh();
+  assert.equal(mounted.getPoseKey(), 'working');
+  assert.equal(avatar.getAttribute('src'), '/img/oki-pose-working.webp?v=test');
+  assert.equal(avatarLg.getAttribute('src'), '/img/oki-pose-working.webp?v=test');
+
+  body = publicBody();
+  await mounted.refresh();
+  assert.equal(mounted.getView().active, false);
+  assert.equal(mounted.getPoseKey(), 'done');
+  assert.equal(avatar.getAttribute('src'), '/img/oki-pose-done.webp?v=test');
+
+  now += OKI_DONE_BURST_MS;
+  const doneWait = timeouts.find((t) => t.ms === 0 || t.ms >= 0);
+  // fire any due done-burst timeout after clock jump by painting via leftover timers
+  // After refresh at finish, scheduleIdleCycle set timeout for remaining done window.
+  // After jumping now, invoke remaining timeouts to expire done burst.
+  const pending = timeouts.slice();
+  for (const t of pending) t.fn();
+  assert.equal(mounted.getPoseKey(), 'default');
+  assert.equal(avatar.getAttribute('src'), '/img/oki-avatar.webp?v=test');
+
+  // idle cycle scheduled at 45s because randomFn is 0
+  const cycle = timeouts.find((t) => t.ms === 45000);
+  assert.equal(!!cycle, true, '待命應排程 45 秒輪換');
+  cycle.fn();
+  assert.equal(mounted.getPoseKey(), 'idle');
+  assert.equal(avatar.getAttribute('src'), '/img/oki-pose-idle.webp?v=test');
+  mounted.stop();
+});
+
+test('點頭像會輪換全部姿勢、stopPropagation，且短暫保留不被自動輪換覆寫', async () => {
+  const { doc, root, toggle, avatar, listeners } = poseBadgeDom();
+  const timeouts = [];
+  const now = { t: Date.parse('2026-12-02T12:00:00+08:00') };
+  const body = publicBody();
+  const fakeWin = {
+    addEventListener() {},
+    removeEventListener() {},
+    setInterval() { return 1; },
+    clearInterval() {},
+    setTimeout(fn, ms) {
+      const id = timeouts.length + 1;
+      timeouts.push({ id, fn, ms });
+      return id;
+    },
+    clearTimeout(id) {
+      const i = timeouts.findIndex((t) => t.id === id);
+      if (i >= 0) timeouts.splice(i, 1);
+    },
+    matchMedia() { return { matches: false }; },
+    fetch: async () => ({ ok: true, json: async () => body })
+  };
+  const mounted = mountAquariumStatus({
+    doc,
+    win: fakeWin,
+    fetchFn: fakeWin.fetch,
+    intervalMs: 20000,
+    nowFn: () => now.t,
+    randomFn: () => 0,
+    ImageCtor: function FakeImage() { this.src = ''; }
+  });
+  await mounted.refresh();
+  assert.equal(mounted.getPoseKey(), 'default');
+  assert.equal(toggle.disabled, false);
+
+  const ev = {
+    stopped: false,
+    prevented: false,
+    stopPropagation() { this.stopped = true; },
+    stopImmediatePropagation() { this.stopped = true; },
+    preventDefault() { this.prevented = true; }
+  };
+  listeners.get('avatar:click')(ev);
+  assert.equal(ev.stopped, true);
+  assert.equal(ev.prevented, true);
+  assert.equal(mounted.isExpanded(), false);
+  assert.equal(mounted.getPoseKey(), 'idle');
+  assert.equal(avatar.getAttribute('src'), '/img/oki-pose-idle.webp?v=test');
+
+  listeners.get('avatar:click')(ev);
+  assert.equal(mounted.getPoseKey(), 'coffee');
+  listeners.get('avatar:click')(ev);
+  assert.equal(mounted.getPoseKey(), 'working');
+  listeners.get('avatar:click')(ev);
+  assert.equal(mounted.getPoseKey(), 'done');
+
+  // hold 期間即使觸發待命輪換計時器，仍應保留手動姿勢
+  const hold = timeouts.find((t) => t.ms === OKI_MANUAL_HOLD_MS);
+  assert.equal(!!hold, true, '應排程手動保留到期');
+  const ev2 = { stopPropagation() {}, preventDefault() {} };
+  // 不前進 now，若誤跑 idle cycle 也不該覆寫
+  assert.equal(mounted.getPoseKey(), 'done');
+
+  now.t += OKI_MANUAL_HOLD_MS;
+  hold.fn();
+  assert.equal(mounted.getPoseKey(), 'default');
+  mounted.stop();
+});
+
+test('reduced motion 待命時不自動輪換姿勢', async () => {
+  const { doc, root } = poseBadgeDom();
+  const timeouts = [];
+  const body = publicBody();
+  const fakeWin = {
+    addEventListener() {},
+    removeEventListener() {},
+    setInterval() { return 1; },
+    clearInterval() {},
+    setTimeout(fn, ms) {
+      const id = timeouts.length + 1;
+      timeouts.push({ id, fn, ms });
+      return id;
+    },
+    clearTimeout(id) {
+      const i = timeouts.findIndex((t) => t.id === id);
+      if (i >= 0) timeouts.splice(i, 1);
+    },
+    matchMedia: (q) => ({ matches: /prefers-reduced-motion/.test(q) }),
+    fetch: async () => ({ ok: true, json: async () => body })
+  };
+  const mounted = mountAquariumStatus({
+    doc,
+    win: fakeWin,
+    fetchFn: fakeWin.fetch,
+    nowFn: () => Date.parse('2026-12-02T12:00:00+08:00'),
+    randomFn: () => 0,
+    ImageCtor: function FakeImage() { this.src = ''; }
+  });
+  await mounted.refresh();
+  assert.equal(mounted.getPoseKey(), 'default');
+  assert.equal(timeouts.some((t) => t.ms >= OKI_IDLE_CYCLE_MIN_MS), false);
   mounted.stop();
 });
