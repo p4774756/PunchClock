@@ -32,48 +32,15 @@ public class Issue983UpdateProgressTest {
     }
 
     @Test
-    public void paintedPercentFollowsDisplayValueNotTarget() throws Exception {
+    public void completeProgressSnapsFillAndPercentToHundred() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             JProgressBar bar = TransferProgressDialog.createRelayProgressBar();
-            bar.setIndeterminate(false);
-            bar.setStringPainted(true);
             bar.setSize(380, 40);
             bar.doLayout();
-            PetWalkerProgressBarUI ui = (PetWalkerProgressBarUI) bar.getUI();
-            ui.freezeAtValue(100);
-            ui.setTargetValueForTest(1000);
-            // 把顯示值拉回 10%，模擬下載已完成、填色還在追趕
-            ui.freezeAtValue(100);
-            bar.setValue(1000);
-            try {
-                var display = PetWalkerProgressBarUI.class.getDeclaredField("displayValue");
-                display.setAccessible(true);
-                display.setDouble(ui, 100.0);
-            } catch (ReflectiveOperationException ex) {
-                throw new RuntimeException(ex);
-            }
-            assertEquals(10, ui.displayPercent());
-            ui.advanceAnimationTickForTest();
-            assertEquals(ui.displayPercent() + "%", bar.getString());
-            assertTrue("display should still lag the 100% target", ui.displayPercent() < 100);
-            assertTrue("chase should have moved past 10%", ui.displayPercent() >= 10);
-        });
-    }
-
-    @Test
-    public void completeNowSnapsFillAndPercentToHundred() throws Exception {
-        SwingUtilities.invokeAndWait(() -> {
-            JProgressBar bar = TransferProgressDialog.createRelayProgressBar();
-            bar.setIndeterminate(false);
-            bar.setStringPainted(true);
-            bar.setSize(380, 40);
-            bar.doLayout();
-            PetWalkerProgressBarUI ui = (PetWalkerProgressBarUI) bar.getUI();
-            ui.freezeAtValue(80);
-            ui.setTargetValueForTest(1000);
-            ui.completeNow();
+            javax.swing.JLabel detail = new javax.swing.JLabel(" ");
+            TransferProgressDialog.applyProgress(bar, detail, 80_000L, 1_000_000L);
+            TransferProgressDialog.completeProgress(bar, detail, 80_000L, 1_000_000L);
             assertEquals(1000, bar.getValue());
-            assertEquals(100, ui.displayPercent());
             assertEquals("100%", bar.getString());
             assertFalse(bar.isIndeterminate());
         });
@@ -110,11 +77,8 @@ public class Issue983UpdateProgressTest {
             bar.doLayout();
             javax.swing.JLabel detail = new javax.swing.JLabel(" ");
             TransferProgressDialog.applyProgress(bar, detail, 1_000_000L, 10_000_000L);
-            PetWalkerProgressBarUI ui = (PetWalkerProgressBarUI) bar.getUI();
-            ui.freezeAtValue(80);
             TransferProgressDialog.completeProgress(bar, detail, 1_000_000L, 10_000_000L);
             assertEquals(1000, bar.getValue());
-            assertEquals(100, ui.displayPercent());
             assertEquals("100%", bar.getString());
             assertEquals("9.5 MB / 9.5 MB", detail.getText());
         });

@@ -1719,7 +1719,7 @@ public class App extends JFrame {
         heartbeatService.declinePeerRelay(relayId, this::appendLog);
     }
 
-    /** 選儲存位置不佔住畫面，喵露可以繼續動。 */
+    /** 選儲存位置不佔住畫面，採用非模態檔案對話框。 */
     private void pickRelaySavePath(String fromId, String relayId, String safeName, Component dialogParent) {
         JFileChooser chooser = UiFonts.fileChooser();
         chooser.setDialogTitle("儲存同事直傳的檔案");
@@ -2693,8 +2693,6 @@ public class App extends JFrame {
             } catch (Exception ignored) {}
             App app = new App();
             app.setVisible(true);
-            // 背景預載米嚕精靈圖與進度條跑步影格，第一次按「傳送」也不會卡在 EDT 解圖。
-            com.example.pet.DesktopPetSpriteLoader.preloadAsync();
         });
     }
 }

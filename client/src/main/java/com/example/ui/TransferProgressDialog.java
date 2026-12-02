@@ -7,7 +7,6 @@ import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
-import javax.swing.BoundedRangeModel;
 import javax.swing.JProgressBar;
 import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
@@ -25,8 +24,8 @@ import java.awt.event.WindowEvent;
  */
 public final class TransferProgressDialog {
 
-    private static final Color TRACK = PetWalkerProgressBarUI.TRACK;
-    private static final Color FILL = PetWalkerProgressBarUI.FILL;
+    private static final Color TRACK = CandyProgressBarUI.TRACK;
+    private static final Color FILL = CandyProgressBarUI.FILL;
     private static final Color BORDER = new Color(0x92, 0x75, 0xBD);
 
     /** 目前開著的傳檔／更新進度視窗；自動重啟更新前用來確認沒有傳檔進行中。 */
@@ -87,19 +86,8 @@ public final class TransferProgressDialog {
     }
 
     private static JProgressBar createProgressBar() {
-        // JProgressBar.setModel 不會送 PropertyChangeEvent("model")，這裡補上，
-        // 讓 PetWalkerProgressBarUI 能重新綁定 ChangeListener。
-        JProgressBar progress = new JProgressBar(0, 1000) {
-            @Override
-            public void setModel(BoundedRangeModel newModel) {
-                BoundedRangeModel old = getModel();
-                super.setModel(newModel);
-                if (old != getModel()) {
-                    firePropertyChange("model", old, getModel());
-                }
-            }
-        };
-        progress.setUI(new PetWalkerProgressBarUI());
+        JProgressBar progress = new JProgressBar(0, 1000);
+        progress.setUI(new CandyProgressBarUI());
         progress.setIndeterminate(true);
         progress.setStringPainted(false);
         progress.setBorderPainted(true);
@@ -179,9 +167,7 @@ public final class TransferProgressDialog {
         int value = (int) Math.min(1000L, (done * 1000L) / Math.max(1L, total));
         bar.setValue(value);
         bar.setStringPainted(true);
-        int shown = bar.getUI() instanceof PetWalkerProgressBarUI
-                ? ((PetWalkerProgressBarUI) bar.getUI()).displayPercent()
-                : (int) Math.min(100L, (done * 100L) / Math.max(1L, total));
+        int shown = (int) Math.min(100L, (done * 100L) / Math.max(1L, total));
         bar.setString(shown + "%");
         // 百分比只畫在條上（跟填色同步）；細節只寫已下載／總大小，避免兩個數字打架。
         if (detailLabel != null) {
@@ -202,9 +188,6 @@ public final class TransferProgressDialog {
         long done = completeTotal > 0L ? completeTotal : Math.max(0L, transferred);
         if (completeTotal > 0L) {
             applyProgress(bar, detailLabel, done, completeTotal);
-        }
-        if (bar.getUI() instanceof PetWalkerProgressBarUI) {
-            ((PetWalkerProgressBarUI) bar.getUI()).completeNow();
         }
         if (completeTotal > 0L && detailLabel != null) {
             detailLabel.setText(formatDetail(done, completeTotal));
@@ -286,7 +269,7 @@ public final class TransferProgressDialog {
     public void close() {
         OPEN.remove(this);
         SwingUtilities.invokeLater(() -> {
-            PetWalkerProgressBarUI.stopMotionIfPresent(bar);
+            bar.setIndeterminate(false);
             dialog.setVisible(false);
             dialog.dispose();
         });
