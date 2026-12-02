@@ -43,6 +43,11 @@ public class HeartbeatService implements HeartbeatEvents {
     static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(20);
     /** 單檔可達 400 MB，較慢網路需要比一般心跳更長的逾時。 */
     static final Duration FILE_TRANSFER_TIMEOUT = Duration.ofMinutes(30);
+    /**
+     * SSE 即時推送連線健康時的保底心跳間隔（秒）。必須遠小於伺服器 3 分鐘的離線判定，
+     * 心跳仍負責回報任務狀態、取走指令與訊息；SSE 只是讓這些事「更快發生」。
+     */
+    static final int SSE_HEALTHY_HEARTBEAT_SECONDS = 60;
 
     /** 線上同事摘要（由心跳回應 peers[] 解析） */
     public static final class PeerInfo {
@@ -145,6 +150,11 @@ public class HeartbeatService implements HeartbeatEvents {
     private Consumer<String> heartbeatLogger;
     private Consumer<Boolean> heartbeatStatusCallback;
     private volatile ScheduledFuture<?> nextHeartbeatTask;
+    /** SSE 即時推送；連不上或被擋時自動沿用原本的輪詢。系統屬性 punchclock.sse=false 可關閉。 */
+    private volatile boolean sseEnabled = !"false".equalsIgnoreCase(System.getProperty("punchclock.sse"));
+    private volatile SseEventClient sseClient;
+    private volatile boolean sseHealthy;
+    private volatile SseEventClient.State lastLoggedSseState = SseEventClient.State.STOPPED;
 
     public void setCommandListener(Consumer<String> commandListener) {
         this.commandListener = commandListener;
@@ -180,6 +190,7 @@ public class HeartbeatService implements HeartbeatEvents {
         }
         this.trustAllSsl = trustAllSsl;
         this.httpClient = buildHttpClient(trustAllSsl);
+        restartSse();
     }
 
     public boolean isTrustAllSsl() {
@@ -228,14 +239,38 @@ public class HeartbeatService implements HeartbeatEvents {
     public void setClientId(String newClientId) {
         String normalized = PeerFileRules.normalizeClientId(newClientId);
         if (!normalized.isEmpty()) {
+            boolean changed = !normalized.equals(this.clientId);
             this.clientId = normalized;
+            if (changed) {
+                restartSse();
+            }
         }
     }
 
     public void setHeartbeatToken(String token) {
         if (token != null && !token.trim().isEmpty()) {
+            boolean changed = !token.trim().equals(this.heartbeatToken);
             this.heartbeatToken = token.trim();
+            if (changed) {
+                restartSse();
+            }
         }
+    }
+
+    /** 是否啟用 SSE 即時推送（預設啟用）；關閉後完全走輪詢。 */
+    public void setSseEnabled(boolean enabled) {
+        this.sseEnabled = enabled;
+        if (!enabled) {
+            stopSse();
+        } else if (isServiceActive && sseClient == null) {
+            startSse();
+        }
+    }
+
+    /** SSE 目前已連線且健康（心跳因此放慢為保底頻率）。 */
+    public boolean isSseConnected() {
+        SseEventClient client = sseClient;
+        return client != null && client.isHealthy();
     }
 
     public void setAvatarEncoded(String encoded) {
@@ -278,6 +313,103 @@ public class HeartbeatService implements HeartbeatEvents {
         failurePolicy.reset();
 
         sendPostHeartbeat(logger, statusCallback);
+        startSse();
+    }
+
+    // ---- SSE 即時推送（失敗時沿用輪詢）----
+
+    private synchronized void startSse() {
+        if (!sseEnabled || !isServiceActive || sseClient != null) {
+            return;
+        }
+        sseHealthy = false;
+        lastLoggedSseState = SseEventClient.State.STOPPED;
+        SseEventClient created = new SseEventClient(this, new SseEventClient.Listener() {
+            @Override
+            public void onEvents(List<SseEventClient.Event> events) {
+                onSseEvents(events);
+            }
+
+            @Override
+            public void onStateChanged(SseEventClient.State state, String detail) {
+                onSseState(state, detail);
+            }
+        });
+        sseClient = created;
+        created.start();
+    }
+
+    private synchronized void stopSse() {
+        SseEventClient existing = sseClient;
+        sseClient = null;
+        sseHealthy = false;
+        if (existing != null) {
+            existing.stop();
+        }
+    }
+
+    private void restartSse() {
+        SseEventClient existing = sseClient;
+        if (existing != null) {
+            existing.restart();
+        }
+    }
+
+    /** 伺服器提示有事：立刻同步一次（指令、訊息、直傳邀請、同事列表都由心跳回應取走，不重複實作）。 */
+    private void onSseEvents(List<SseEventClient.Event> events) {
+        if (!isServiceActive || events == null || events.isEmpty()) {
+            return;
+        }
+        sendPostHeartbeat(heartbeatLogger, heartbeatStatusCallback);
+    }
+
+    private void onSseState(SseEventClient.State state, String detail) {
+        boolean healthy = state == SseEventClient.State.CONNECTED;
+        boolean wasHealthy = sseHealthy;
+        sseHealthy = healthy;
+        // 只在「健康 ↔ 不健康」與首次進入不支援時寫一行，重連失敗期間不洗版。
+        SseEventClient.State previousLogged = lastLoggedSseState;
+        if (healthy && !wasHealthy) {
+            log(heartbeatLogger, "[即時] SSE 即時推送已連線，心跳改為每 "
+                    + SSE_HEALTHY_HEARTBEAT_SECONDS + " 秒保底");
+            lastLoggedSseState = state;
+            // 補一次同步，涵蓋「上次輪詢到訂閱成功」之間可能漏掉的通知。
+            if (isServiceActive) {
+                sendPostHeartbeat(heartbeatLogger, heartbeatStatusCallback);
+            }
+        } else if (!healthy && wasHealthy) {
+            log(heartbeatLogger, "[即時] SSE 已中斷，退回輪詢（" + (detail == null ? "" : detail) + "）");
+            lastLoggedSseState = state;
+            rescheduleHeartbeatForPolling();
+        } else if (!healthy && state != previousLogged
+                && (state == SseEventClient.State.UNSUPPORTED)) {
+            log(heartbeatLogger, "[即時] " + detail);
+            lastLoggedSseState = state;
+        }
+    }
+
+    /**
+     * 下一次心跳的間隔：平常依失敗退避政策（正常 30 秒）；SSE 連線健康時放慢為保底頻率
+     * （失敗退避期間仍取較長的那個），SSE 不健康立刻回到原本的輪詢頻率。
+     */
+    long nextHeartbeatDelaySeconds() {
+        long delaySeconds = failurePolicy.currentIntervalSeconds();
+        if (sseHealthy) {
+            delaySeconds = Math.max(delaySeconds, SSE_HEALTHY_HEARTBEAT_SECONDS);
+        }
+        return delaySeconds;
+    }
+
+    /** SSE 不再健康時，若下一次心跳排得比輪詢間隔還晚，就提前。 */
+    private void rescheduleHeartbeatForPolling() {
+        if (!isServiceActive || scheduler == null || scheduler.isShutdown() || heartbeatInFlight.get()) {
+            return;
+        }
+        ScheduledFuture<?> current = nextHeartbeatTask;
+        long pollingDelay = nextHeartbeatDelaySeconds();
+        if (current != null && current.getDelay(TimeUnit.SECONDS) > pollingDelay) {
+            scheduleNextHeartbeat();
+        }
     }
 
     /**
@@ -412,7 +544,7 @@ public class HeartbeatService implements HeartbeatEvents {
         if (previous != null) {
             previous.cancel(false);
         }
-        long delaySeconds = failurePolicy.currentIntervalSeconds();
+        long delaySeconds = nextHeartbeatDelaySeconds();
         nextHeartbeatTask = scheduler.schedule(() -> {
             if (!isServiceActive) {
                 return;
@@ -521,6 +653,7 @@ public class HeartbeatService implements HeartbeatEvents {
 
     public void stopHeartbeat() {
         this.isServiceActive = false;
+        stopSse();
         failurePolicy.reset();
         ScheduledFuture<?> pending = nextHeartbeatTask;
         nextHeartbeatTask = null;

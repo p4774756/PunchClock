@@ -21,6 +21,8 @@ import com.example.server.util.IpResolver;
 import com.example.server.web.AquariumSyncHub;
 import com.example.server.web.AquariumSyncRoutes;
 import com.example.server.web.ChatRoutes;
+import com.example.server.web.ClientEventHub;
+import com.example.server.web.ClientEventRoutes;
 import com.example.server.web.DashboardBroadcaster;
 import com.example.server.web.GraffitiRoutes;
 import com.example.server.web.JournalRoutes;
@@ -74,6 +76,9 @@ public final class ServerApp {
     private final RelayStore relayStore;
     private final Gson gson;
     private final DashboardBroadcaster broadcaster;
+    /** 桌面端 SSE 即時提示（訊息、直傳、取消指令、同事上下線）；SSE 失敗時桌面端退回輪詢。 */
+    private final ClientEventHub clientEventHub;
+    private final ClientEventRoutes clientEventRoutes;
     private final AquariumSyncRoutes aquariumSyncRoutes =
             new AquariumSyncRoutes(new AquariumSyncHub(), new AquariumTankStore());
     private final RelayRoutes relayRoutes;
@@ -125,8 +130,12 @@ public final class ServerApp {
         this.relayStore = new RelayStore();
         this.gson = new GsonBuilder().disableHtmlEscaping().create();
         this.broadcaster = new DashboardBroadcaster(gson);
+        this.clientEventHub = new ClientEventHub(gson);
+        this.clientEventRoutes = new ClientEventRoutes(this.authService, clientEventHub);
+        this.clientStore.setActionQueuedListener(clientEventHub::onActionQueued);
         this.relayRoutes = new RelayRoutes(
-                this.authService, clientStore, relayStore, gson, broadcaster, this::statusUpdatePayload);
+                this.authService, clientStore, relayStore, gson, broadcaster, this::statusUpdatePayload,
+                clientEventHub);
         this.chatRoutes = new ChatRoutes(
                 this.authService, clientStore, gson, broadcaster, this::statusUpdatePayload);
         this.graffitiStore = new GraffitiStore();
@@ -160,7 +169,10 @@ public final class ServerApp {
     }
 
     public Javalin start(int port) {
-        clientStore.startOfflineMonitor(broadcaster::broadcast);
+        clientStore.startOfflineMonitor(payload -> {
+            broadcaster.broadcast(payload);
+            clientEventHub.friendPresenceChanged(null, "offline");
+        });
         Javalin app = Javalin.create(config -> {
             config.staticFiles.add(sf -> {
                 sf.hostedPath = "/css";
@@ -189,6 +201,7 @@ public final class ServerApp {
             });
             config.showJavalinBanner = false;
             config.events(e -> e.serverStopping(aquariumSyncRoutes::shutdown));
+            config.events(e -> e.serverStopping(clientEventHub::shutdown));
             config.events(e -> e.serverStopping(() -> {
                 pdfTaggerStore.stopSweeper();
                 pdfTaggerStore.closeAll();
@@ -214,6 +227,7 @@ public final class ServerApp {
         System.out.println("- Device console: http://localhost:" + boundPort + "/console.html");
         System.out.println("- Heartbeat API: POST /api/heartbeat (Bearer token required)");
         System.out.println("- Protocol: HTTP heartbeat for workers; Dashboard WS for status push only");
+        System.out.println("- Client events (SSE): GET /api/client/events?deviceId=... (Bearer token required)");
         System.out.println("- Peer relay: /api/peer/relay (both online, in-memory only, no disk, max "
                 + PeerFileRules.MAX_SIZE_LABEL + ")");
         ClientRelease clientRelease = clientReleaseService.get(Instant.now().toEpochMilli());
@@ -237,6 +251,7 @@ public final class ServerApp {
         app.get("/api/auth/session", this::authSessionGet);
         app.get("/ping", this::ping);
         app.post("/api/heartbeat", this::heartbeat);
+        clientEventRoutes.register(app);
         relayRoutes.register(app);
         chatRoutes.register(app);
         graffitiRoutes.register(app);
@@ -431,8 +446,12 @@ public final class ServerApp {
 
         Map<String, Object> heartbeatBody = body;
         String clientIp = IpResolver.clientIp(ctx);
+        String presenceBefore = clientStore.presenceFingerprint(clientId);
         boolean stale = clientStore.withMetadataLock(() -> recordHeartbeat(
                 heartbeatBody, tasks, clientId, status, message, appVersion, appReleaseTime, appSourceDigest, clientIp));
+        if (!presenceBefore.equals(clientStore.presenceFingerprint(clientId))) {
+            clientEventHub.friendPresenceChanged(PeerFileRules.normalizeClientId(clientId), "presence");
+        }
 
         broadcaster.broadcast(statusUpdatePayload());
 
@@ -582,6 +601,7 @@ public final class ServerApp {
         String clientId = ctx.pathParam("clientId");
         clientStore.deleteClient(clientId);
         broadcaster.broadcast(statusUpdatePayload());
+        clientEventHub.friendPresenceChanged(PeerFileRules.normalizeClientId(clientId), "removed");
         ctx.json(Map.of("success", true, "message", "已移除設備紀錄：" + clientId));
     }
 

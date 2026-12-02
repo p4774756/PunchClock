@@ -53,6 +53,10 @@ public class RelayProxyService {
 
     private static final Duration REQUEST_TIMEOUT = Duration.ofMinutes(10);
     private static final int THREAD_POOL_SIZE = 8;
+    /** 同事的 SSE 即時推送路徑；長連線串流，必須逐段 flush 轉發，且不可佔用一般轉發的 worker 執行緒。 */
+    static final String SSE_EVENTS_PATH = "/api/client/events";
+    /** 同時轉發的 SSE 串流上限；超過就回 503，該同事的桌面端會自動退回輪詢。 */
+    static final int MAX_SSE_STREAMS = 32;
     static final int MAX_DRIVER_REDIRECTS = 8;
     private static final int DRIVER_CONNECT_TIMEOUT_MS = 20_000;
     private static final int DRIVER_READ_TIMEOUT_MS = 600_000;
@@ -64,6 +68,9 @@ public class RelayProxyService {
     private final AtomicBoolean running = new AtomicBoolean(false);
     private HttpServer server;
     private ExecutorService executor;
+    private ExecutorService sseExecutor;
+    private final java.util.Set<InputStream> sseUpstreams = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final java.util.concurrent.Semaphore sseSlots = new java.util.concurrent.Semaphore(MAX_SSE_STREAMS);
     private volatile HttpClient httpClient;
     private boolean trustAllSsl = false;
 
@@ -128,6 +135,11 @@ public class RelayProxyService {
 
         try {
             executor = Executors.newFixedThreadPool(THREAD_POOL_SIZE);
+            sseExecutor = Executors.newCachedThreadPool(r -> {
+                Thread t = new Thread(r, "relay-sse");
+                t.setDaemon(true);
+                return t;
+            });
             server = HttpServer.create(new InetSocketAddress("0.0.0.0", this.port), 0);
             server.setExecutor(executor);
 
@@ -153,6 +165,19 @@ public class RelayProxyService {
 
     public synchronized void stop() {
         running.set(false);
+
+        // SSE 串流會一直阻塞在上游讀取，先關上游才能讓轉發執行緒結束。
+        for (InputStream upstream : sseUpstreams) {
+            try {
+                upstream.close();
+            } catch (IOException ignored) {
+            }
+        }
+        sseUpstreams.clear();
+        if (sseExecutor != null) {
+            sseExecutor.shutdownNow();
+            sseExecutor = null;
+        }
 
         if (server != null) {
             try {
@@ -245,6 +270,11 @@ public class RelayProxyService {
 
             String clientIp = exchange.getRemoteAddress().getAddress().getHostAddress();
 
+            if ("GET".equalsIgnoreCase(method) && SSE_EVENTS_PATH.equals(path)) {
+                relaySse(exchange, targetUrl, fullPath, clientIp);
+                return;
+            }
+
             try {
                 byte[] requestBody = new byte[0];
                 if ("POST".equalsIgnoreCase(method) || "PUT".equalsIgnoreCase(method) || "PATCH".equalsIgnoreCase(method)) {
@@ -313,6 +343,94 @@ public class RelayProxyService {
                 String detail = describeFailure(ex);
                 log("[中繼] 轉發失敗：" + detail + "（目標：" + targetUrl + "）");
                 sendError(exchange, 502, "中繼失敗：" + detail);
+            }
+        }
+
+        /**
+         * 同事的 SSE 訂閱：不佔用一般轉發的 8 條 worker，改交給獨立執行緒池，
+         * 逐段 flush 轉發（HttpServer 的 chunked 輸出不 flush 就會緩衝，事件會卡住）。
+         * 超過上限或中繼停止中就回 503，同事端會自動退回輪詢。
+         */
+        private void relaySse(HttpExchange exchange, String targetUrl, String fullPath, String clientIp) {
+            ExecutorService pool = sseExecutor;
+            if (pool == null || !sseSlots.tryAcquire()) {
+                sendError(exchange, 503, "即時連線已滿，請改用輪詢");
+                return;
+            }
+            try {
+                pool.execute(() -> {
+                    try {
+                        streamSse(exchange, targetUrl, fullPath, clientIp);
+                    } finally {
+                        sseSlots.release();
+                    }
+                });
+            } catch (RuntimeException rejected) {
+                sseSlots.release();
+                sendError(exchange, 503, "中繼停止中");
+            }
+        }
+
+        private void streamSse(HttpExchange exchange, String targetUrl, String fullPath, String clientIp) {
+            InputStream upstream = null;
+            try {
+                HttpRequest.Builder builder = HttpRequest.newBuilder()
+                        .uri(URI.create(targetUrl))
+                        .timeout(Duration.ofSeconds(30))
+                        .GET();
+                copyRequestHeaders(exchange, builder);
+                HttpResponse<InputStream> response = httpClient.send(
+                        builder.build(), HttpResponse.BodyHandlers.ofInputStream());
+                upstream = response.body();
+                sseUpstreams.add(upstream);
+                int status = response.statusCode();
+                String contentType = response.headers().firstValue("Content-Type").orElse("").toLowerCase(Locale.ROOT);
+                copyResponseHeaders(response, exchange);
+                if (status != 200 || !contentType.startsWith("text/event-stream")) {
+                    // 上游不是串流（401、404…）：照一般回應轉給同事端，由它判斷要不要退回輪詢。
+                    byte[] body = upstream.readAllBytes();
+                    exchange.sendResponseHeaders(status, body.length == 0 ? -1L : body.length);
+                    try (OutputStream os = exchange.getResponseBody()) {
+                        if (body.length > 0) {
+                            os.write(body);
+                        }
+                    }
+                    log("[中繼] " + clientIp + " GET " + fullPath + " ← " + status + "（非 SSE）");
+                    return;
+                }
+                exchange.getResponseHeaders().set("Cache-Control", "no-cache");
+                exchange.getResponseHeaders().set("X-Accel-Buffering", "no");
+                exchange.sendResponseHeaders(200, 0L);
+                try (OutputStream os = exchange.getResponseBody()) {
+                    byte[] buf = new byte[1024];
+                    int n;
+                    while ((n = upstream.read(buf)) >= 0) {
+                        if (n == 0) {
+                            continue;
+                        }
+                        os.write(buf, 0, n);
+                        os.flush(); // 每一段都要送出，事件才會即時抵達
+                    }
+                }
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            } catch (Exception ex) {
+                // 同事端斷線（寫入失敗）或上游中斷：關掉兩邊即可，同事端會自己重連或退回輪詢。
+                if (running.get() && !(ex instanceof IOException)) {
+                    log("[中繼] SSE 轉發失敗：" + describeFailure(ex) + "（目標：" + targetUrl + "）");
+                }
+                try {
+                    exchange.close();
+                } catch (RuntimeException ignored) {
+                }
+            } finally {
+                if (upstream != null) {
+                    sseUpstreams.remove(upstream);
+                    try {
+                        upstream.close();
+                    } catch (IOException ignored) {
+                    }
+                }
             }
         }
 
