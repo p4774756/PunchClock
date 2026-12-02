@@ -24,7 +24,6 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.Assert.assertEquals;
@@ -41,7 +40,6 @@ import static org.junit.Assume.assumeFalse;
  */
 public class ImagePreviewDialogTest {
 
-    private static final Path SCREENSHOT_DIR = Paths.get("/workspace/image-preview-bar-screenshots");
     private static final int PORTRAIT_W = 280;
     private static final int PORTRAIT_H = 500;
     private static final int LANDSCAPE_W = 640;
@@ -170,17 +168,22 @@ public class ImagePreviewDialogTest {
 
     @Test
     public void rendersPortraitAndLandscapeScreenshots() throws Exception {
+        Path screenshotDir = Files.createTempDirectory("image-preview-bar-screenshots-");
+        screenshotDir.toFile().deleteOnExit();
         SwingUtilities.invokeAndWait(() -> {
             try {
-                Files.createDirectories(SCREENSHOT_DIR);
-                writeScreenshot(laidOut(samplePortrait()), "圖片 · 言承旭", "image-preview-portrait.png");
-                writeScreenshot(laidOut(sampleLandscape()), "圖片 · 言承旭", "image-preview-landscape.png");
+                writeScreenshot(screenshotDir, laidOut(samplePortrait()), "圖片 · 言承旭", "image-preview-portrait.png");
+                writeScreenshot(screenshotDir, laidOut(sampleLandscape()), "圖片 · 言承旭", "image-preview-landscape.png");
             } catch (IOException ex) {
                 throw new RuntimeException(ex);
             }
         });
-        assertTrue(Files.size(SCREENSHOT_DIR.resolve("image-preview-portrait.png")) > 1000);
-        assertTrue(Files.size(SCREENSHOT_DIR.resolve("image-preview-landscape.png")) > 1000);
+        Path portrait = screenshotDir.resolve("image-preview-portrait.png");
+        Path landscape = screenshotDir.resolve("image-preview-landscape.png");
+        portrait.toFile().deleteOnExit();
+        landscape.toFile().deleteOnExit();
+        assertTrue(Files.size(portrait) > 1000);
+        assertTrue(Files.size(landscape) > 1000);
     }
 
     private static UiFonts.ImagePreviewUi laidOut(BufferedImage image) {
@@ -191,7 +194,7 @@ public class ImagePreviewDialogTest {
         return ui;
     }
 
-    private static void writeScreenshot(UiFonts.ImagePreviewUi ui, String title, String fileName)
+    private static void writeScreenshot(Path dir, UiFonts.ImagePreviewUi ui, String title, String fileName)
             throws IOException {
         int width = Math.max(1, ui.shell.getWidth());
         int height = Math.max(1, ui.shell.getHeight());
@@ -209,7 +212,7 @@ public class ImagePreviewDialogTest {
         } finally {
             g.dispose();
         }
-        ImageIO.write(image, "png", SCREENSHOT_DIR.resolve(fileName).toFile());
+        ImageIO.write(image, "png", dir.resolve(fileName).toFile());
     }
 
     private static BufferedImage samplePortrait() {
