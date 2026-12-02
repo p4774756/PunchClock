@@ -22,6 +22,22 @@ public interface SysHelperPlugin {
     /** 分頁標題（繁中，與原本的分頁文字一致）。 */
     String displayName();
 
+    /**
+     * 底部分頁列的短名。標題較長時可覆寫（例如「身分證產生器」→「身分證」）；
+     * 預設等於 {@link #displayName()}。
+     */
+    default String navLabel() {
+        return displayName();
+    }
+
+    /**
+     * 底部分頁列圖示 id（見 {@code TabNavIcon}）。
+     * 預設使用通用外掛圖示 {@code plugin}。
+     */
+    default String navIconId() {
+        return "plugin";
+    }
+
     /** 分頁的滑鼠提示文字；沒有則回傳空字串。 */
     default String tooltip() {
         return "";

@@ -167,6 +167,10 @@ final class TabNavIcon {
         map.put("notebook-text-active", notebook(true));
         map.put("settings", settings(false));
         map.put("settings-active", settings(true));
+        map.put("id-card", idCard(false));
+        map.put("id-card-active", idCard(true));
+        map.put("plugin", plugin(false));
+        map.put("plugin-active", plugin(true));
         return Map.copyOf(map);
     }
 
@@ -404,6 +408,86 @@ final class TabNavIcon {
                 "......kkkk......",
                 "................",
                 "................",
+                "................",
+                "................",
+                "................",
+                "................");
+    }
+
+    /** 身分證件：左上頭像、右側資料行。 */
+    private static String[] idCard(boolean active) {
+        if (active) {
+            return rows(
+                    "................",
+                    ".kkkkkkkkkkkkkk.",
+                    ".kwwwwwwwwwwwwk.",
+                    ".kwkkkwwwwwwwwk.",
+                    ".kwkwwkwwmmmwwk.",
+                    ".kwkkkwwmmmwwwk.",
+                    ".kwwwwwwwwwwwwk.",
+                    ".kwwwwwwmmmmwwk.",
+                    ".kwwwwwwmmmmwwk.",
+                    ".kwwwwwwmmmmwwk.",
+                    ".kwwwwwwwwwwwwk.",
+                    ".kkkkkkkkkkkkkk.",
+                    "................",
+                    "................",
+                    "................",
+                    "................");
+        }
+        return rows(
+                "................",
+                ".kkkkkkkkkkkkkk.",
+                ".kllllllllllllk.",
+                ".klkkkllllllllk.",
+                ".klkwwkllmmmllk.",
+                ".klkkkllmmmlllk.",
+                ".kllllllllllllk.",
+                ".kllllllmmmmllk.",
+                ".kllllllmmmmllk.",
+                ".kllllllmmmmllk.",
+                ".kllllllllllllk.",
+                ".kkkkkkkkkkkkkk.",
+                "................",
+                "................",
+                "................",
+                "................");
+    }
+
+    /** 通用外掛：四格小工具箱。 */
+    private static String[] plugin(boolean active) {
+        if (active) {
+            return rows(
+                    "................",
+                    "..kkkk....kkkk..",
+                    "..kwwk....kwwk..",
+                    "..kwwkkkkkkwwk..",
+                    "..kwwwwwwwwwwk..",
+                    "..kkkkwwwwkkkk..",
+                    "......kwwk......",
+                    "..kkkkkwwkkkkk..",
+                    "..kwwwwwwwwwwk..",
+                    "..kwwkkkkkkwwk..",
+                    "..kwwk....kwwk..",
+                    "..kkkk....kkkk..",
+                    "................",
+                    "................",
+                    "................",
+                    "................");
+        }
+        return rows(
+                "................",
+                "..kkkk....kkkk..",
+                "..kllk....kllk..",
+                "..kllkkkkkkllk..",
+                "..kllllllllllk..",
+                "..kkkkllllkkkk..",
+                "......kllk......",
+                "..kkkkkllkkkkk..",
+                "..kllllllllllk..",
+                "..kllkkkkkkllk..",
+                "..kllk....kllk..",
+                "..kkkk....kkkk..",
                 "................",
                 "................",
                 "................",

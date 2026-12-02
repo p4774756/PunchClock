@@ -25,6 +25,7 @@ import com.example.plugin.PluginTabs;
 import com.example.plugin.TabOrder;
 import com.example.plugin.builtin.PeerTransferPlugin;
 import com.example.plugin.builtin.SchedulePlugin;
+import com.example.plugin.builtin.TaiwanIdPlugin;
 import com.example.ui.AppBranding;
 import com.example.ui.AppIconImages;
 import com.example.ui.FileTransferDialog;
@@ -364,6 +365,7 @@ public class App extends JFrame {
                     }
                 }));
         pluginManager.register(new PeerTransferPlugin(peerRefs, this::bindPeerInteractionListeners));
+        pluginManager.register(new TaiwanIdPlugin());
 
         List<PluginTabs.Entry> tabEntries = new ArrayList<>(pluginManager.createTabs(pluginContext));
         tabEntries.add(new PluginTabs.Entry(PluginTabs.SETTINGS_ID, "設定",
@@ -377,6 +379,7 @@ public class App extends JFrame {
         AnimeShell.hideTabStrip(tabs);
         tabs.setBorder(new EmptyBorder(8, 8, 8, 8));
         shell = new AnimeShell(schedulerService, tabs);
+        shell.setExtraNavItems(PluginNavBinder.bind(pluginTabs, pluginManager));
         shell.setHomeActions(new AnimeShell.HomeActions() {
             @Override
             public HomeBrief read() {
