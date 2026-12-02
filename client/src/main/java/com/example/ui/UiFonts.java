@@ -50,6 +50,7 @@ import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.GraphicsEnvironment;
 import java.awt.Graphics2D;
 import java.awt.Image;
 import java.awt.Toolkit;
@@ -57,10 +58,13 @@ import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.StringSelection;
 import java.awt.datatransfer.Transferable;
 import java.awt.datatransfer.UnsupportedFlavorException;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import javax.swing.KeyStroke;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
@@ -79,6 +83,18 @@ public final class UiFonts {
 
     /** 對話框訊息寬度，跟以往 HTML 訊息的 420px 對齊。 */
     private static final int MESSAGE_WIDTH = 420;
+    /** 圖片預覽縮圖上限，跟以往對話框寬度對齊。 */
+    private static final int IMAGE_PREVIEW_MAX_W = 420;
+    private static final int IMAGE_PREVIEW_MAX_H = 320;
+    /** 預覽視窗最小寬度：直圖時也要容下一整排「複製／另存／關閉」。 */
+    static final int IMAGE_PREVIEW_MIN_WIDTH = 260;
+    /** modelessDialog 預設 DO_NOTHING；預覽視窗必須改成 DISPOSE，系統標題列 X 才會關。 */
+    static final int IMAGE_PREVIEW_CLOSE_OPERATION = JDialog.DISPOSE_ON_CLOSE;
+    static final String IMAGE_PREVIEW_COPY = "複製";
+    static final String IMAGE_PREVIEW_COPIED = "已複製";
+    static final String IMAGE_PREVIEW_SAVE = "另存";
+    static final String IMAGE_PREVIEW_CLOSE = "關閉";
+    static final String IMAGE_PREVIEW_TOOLBAR_NAME = "image-preview-toolbar";
     /** 上次按確定的選檔資料夾。另存新檔若另外指定目錄，不會改到這裡。 */
     private static File rememberedOpenDirectory;
     private static Consumer<Path> openDirectoryChosen;
@@ -156,13 +172,90 @@ public final class UiFonts {
     public static void showCopyableMessageWithImage(
             Component parent, String message, String copyText, String title, int messageType,
             Icon icon, BufferedImage image) {
+        JDialog dialog = createCopyableImageDialog(parent, message, copyText, title, image);
+        dialog.setVisible(true);
+    }
+
+    /**
+     * 組好圖片預覽對話框（不顯示）。標題列關閉鈕會釋放視窗；
+     * 底部是單列緊湊工具列，直圖時也不會折成兩行。
+     */
+    static JDialog createCopyableImageDialog(
+            Component parent, String message, String copyText, String title, BufferedImage image) {
+        JDialog dialog = modelessDialog(parent, title == null ? "" : title);
+        // modelessDialog 預設 DO_NOTHING_ON_CLOSE（給確認／存檔對話框自己處理關閉）。
+        // 圖片預覽沒有要攔截關閉，必須改回 DISPOSE，否則系統標題列的 X 不會有反應。
+        dialog.setDefaultCloseOperation(IMAGE_PREVIEW_CLOSE_OPERATION);
+        ImagePreviewUi ui = buildCopyableImageUi(dialog, message, copyText, image, dialog::dispose);
+        dialog.setContentPane(ui.shell);
+        installImagePreviewKeys(dialog.getRootPane(), ui.copyButton, image, dialog::dispose);
+        dialog.pack();
+        int chrome = dialog.getInsets().left + dialog.getInsets().right;
+        int minWidth = ui.minimumWidth() + chrome;
+        Dimension size = dialog.getSize();
+        if (size.width < minWidth) {
+            dialog.setSize(minWidth, size.height);
+            dialog.validate();
+        }
+        dialog.setLocationRelativeTo(ownerOf(parent));
+        return dialog;
+    }
+
+    static final class ImagePreviewUi {
+        final JPanel shell;
+        final JComponent toolbar;
+        final CandyButton copyButton;
+        final CandyButton saveButton;
+        final CandyButton closeButton;
+
+        ImagePreviewUi(
+                JPanel shell,
+                JComponent toolbar,
+                CandyButton copyButton,
+                CandyButton saveButton,
+                CandyButton closeButton) {
+            this.shell = shell;
+            this.toolbar = toolbar;
+            this.copyButton = copyButton;
+            this.saveButton = saveButton;
+            this.closeButton = closeButton;
+        }
+
+        int minimumWidth() {
+            return Math.max(IMAGE_PREVIEW_MIN_WIDTH, toolbar.getPreferredSize().width + 16);
+        }
+
+        void layoutForPreferredSize() {
+            int width = Math.max(shell.getPreferredSize().width, minimumWidth());
+            int height = shell.getPreferredSize().height;
+            shell.setSize(width, height);
+            shell.doLayout();
+            layoutTree(shell);
+            shell.validate();
+            height = Math.max(height, shell.getPreferredSize().height);
+            shell.setSize(width, height);
+            shell.doLayout();
+            layoutTree(shell);
+            shell.validate();
+        }
+    }
+
+    static ImagePreviewUi buildCopyableImageUi(
+            Component saveParent,
+            String message,
+            String copyText,
+            BufferedImage image,
+            Runnable onClose) {
         JPanel panel = new JPanel(new BorderLayout(0, 8));
         panel.setOpaque(false);
 
+        CandyButton copyButton = null;
+        CandyButton saveButton = null;
         if (image != null) {
-            JLabel imageLabel = new JLabel(new ImageIcon(fitForDisplay(image, 420, 320)));
+            JLabel imageLabel = new JLabel(new ImageIcon(fitForDisplay(
+                    image, IMAGE_PREVIEW_MAX_W, IMAGE_PREVIEW_MAX_H)));
             imageLabel.setHorizontalAlignment(JLabel.CENTER);
-            imageLabel.setBorder(BorderFactory.createLineBorder(new Color(203, 213, 225)));
+            imageLabel.setOpaque(false);
             imageLabel.setToolTipText("按右鍵可複製圖片");
 
             JMenuItem copyItem = new JMenuItem("複製圖片");
@@ -170,7 +263,7 @@ public final class UiFonts {
             copyItem.addActionListener(e -> copyImageToClipboard(image));
             JMenuItem saveItem = new JMenuItem("另存圖片…");
             saveItem.setFont(chinesePlain(12));
-            saveItem.addActionListener(e -> saveImageWithDialog(parent, image));
+            saveItem.addActionListener(e -> saveImageWithDialog(saveParent, image));
             JPopupMenu popup = new JPopupMenu();
             popup.add(copyItem);
             popup.add(saveItem);
@@ -192,50 +285,115 @@ public final class UiFonts {
                 }
             });
 
-            CandyButton copyButton = new CandyButton("複製圖片", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+            JPanel well = new JPanel(new BorderLayout());
+            well.setOpaque(true);
+            well.setBackground(Color.WHITE);
+            well.setBorder(ClassicBevel.sunkenBorder(1));
+            well.add(imageLabel, BorderLayout.CENTER);
+
+            JPanel imageCenter = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
+            imageCenter.setOpaque(false);
+            imageCenter.add(well);
+            panel.add(imageCenter, BorderLayout.NORTH);
+
+            copyButton = new CandyButton(
+                    IMAGE_PREVIEW_COPY, CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
+            copyButton.setName("image-preview-copy");
             copyButton.setFont(chinesePlain(12));
+            CandyButton boundCopy = copyButton;
             copyButton.addActionListener(e -> {
                 if (copyImageToClipboard(image)) {
-                    copyButton.setText("已複製");
+                    boundCopy.setText(IMAGE_PREVIEW_COPIED);
                 }
             });
-            CandyButton saveButton = new CandyButton("另存圖片", CandyButton.Variant.PRIMARY, CandyButton.Size.SMALL);
+
+            saveButton = new CandyButton(
+                    IMAGE_PREVIEW_SAVE, CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
+            saveButton.setName("image-preview-save");
             saveButton.setFont(chinesePlain(12));
-            saveButton.addActionListener(e -> saveImageWithDialog(parent, image));
-            JPanel saveRow = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-            saveRow.setOpaque(false);
-            saveRow.add(copyButton);
-            saveRow.add(saveButton);
-
-            JPanel imageBox = new JPanel(new BorderLayout(0, 4));
-            imageBox.setOpaque(false);
-            imageBox.add(imageLabel, BorderLayout.CENTER);
-            imageBox.add(saveRow, BorderLayout.SOUTH);
-            panel.add(imageBox, BorderLayout.NORTH);
+            saveButton.addActionListener(e -> saveImageWithDialog(saveParent, image));
         }
 
-        if (copyText != null && !copyText.isBlank()) {
-            panel.add(buildCopyablePanel(message, copyText), BorderLayout.CENTER);
-        } else {
-            JLabel label = new JLabel(message == null ? "" : message);
-            label.setFont(chinesePlain(13));
-            panel.add(label, BorderLayout.CENTER);
-        }
-        JDialog dialog = modelessDialog(parent, title == null ? "" : title);
-        JPanel shell = new JPanel(new BorderLayout());
-        shell.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
-        shell.add(panel, BorderLayout.CENTER);
-        CandyButton close = new CandyButton("關閉", CandyButton.Variant.PRIMARY, CandyButton.Size.SMALL);
+        CandyButton close = new CandyButton(
+                IMAGE_PREVIEW_CLOSE, CandyButton.Variant.PRIMARY, CandyButton.Size.COMPACT);
+        close.setName("image-preview-close");
         close.setFont(chinesePlain(12));
-        close.addActionListener(e -> dialog.dispose());
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-        actions.setOpaque(false);
-        actions.add(close);
-        shell.add(actions, BorderLayout.SOUTH);
-        dialog.setContentPane(shell);
-        dialog.pack();
-        dialog.setLocationRelativeTo(ownerOf(parent));
-        dialog.setVisible(true);
+        close.addActionListener(e -> {
+            if (onClose != null) {
+                onClose.run();
+            }
+        });
+
+        JPanel toolbar = new JPanel(new BorderLayout(8, 0));
+        toolbar.setName(IMAGE_PREVIEW_TOOLBAR_NAME);
+        toolbar.setOpaque(true);
+        toolbar.setBackground(ClassicBevel.FACE);
+        toolbar.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createCompoundBorder(
+                        BorderFactory.createMatteBorder(1, 0, 0, 0, ClassicBevel.LO),
+                        BorderFactory.createMatteBorder(1, 0, 0, 0, Color.WHITE)),
+                BorderFactory.createEmptyBorder(4, 6, 5, 6)));
+        JPanel leading = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        leading.setOpaque(false);
+        if (copyButton != null) {
+            leading.add(copyButton);
+        }
+        if (saveButton != null) {
+            leading.add(saveButton);
+        }
+        JPanel trailing = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        trailing.setOpaque(false);
+        trailing.add(close);
+        toolbar.add(leading, BorderLayout.WEST);
+        toolbar.add(trailing, BorderLayout.EAST);
+
+        JPanel shell = new JPanel(new BorderLayout());
+        shell.setOpaque(true);
+        shell.setBackground(ClassicBevel.FACE);
+        shell.setBorder(BorderFactory.createEmptyBorder(8, 8, 0, 8));
+        shell.add(panel, BorderLayout.CENTER);
+        shell.add(toolbar, BorderLayout.SOUTH);
+        return new ImagePreviewUi(shell, toolbar, copyButton, saveButton, close);
+    }
+
+    static void installImagePreviewKeys(
+            JComponent root, CandyButton copyButton, BufferedImage image, Runnable onClose) {
+        root.registerKeyboardAction(
+                e -> {
+                    if (onClose != null) {
+                        onClose.run();
+                    }
+                },
+                KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
+                JComponent.WHEN_IN_FOCUSED_WINDOW);
+        if (image != null && copyButton != null) {
+            int mask = menuShortcutMask();
+            root.registerKeyboardAction(
+                    e -> {
+                        if (copyImageToClipboard(image)) {
+                            copyButton.setText(IMAGE_PREVIEW_COPIED);
+                        }
+                    },
+                    KeyStroke.getKeyStroke(KeyEvent.VK_C, mask),
+                    JComponent.WHEN_IN_FOCUSED_WINDOW);
+        }
+    }
+
+    private static int menuShortcutMask() {
+        if (GraphicsEnvironment.isHeadless()) {
+            return isMac() ? InputEvent.META_DOWN_MASK : InputEvent.CTRL_DOWN_MASK;
+        }
+        return Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
+    }
+
+    private static void layoutTree(Component component) {
+
+        component.doLayout();
+        if (component instanceof Container) {
+            for (Component child : ((Container) component).getComponents()) {
+                layoutTree(child);
+            }
+        }
     }
 
     private static Image fitForDisplay(BufferedImage image, int maxW, int maxH) {
