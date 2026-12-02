@@ -60,6 +60,9 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
     private Consumer<BufferedImage> imageViewer;
     private int laidWidth = -1;
 
+    /** 尚未排版時的估算寬度；一旦有實際寬度就跟視埠走，不再用 360 當下限。 */
+    static final int UNLAID_FALLBACK_WIDTH = 340;
+
     public PeerChatTranscript(String peerId, String fontFamily, int fontSize) {
         this.peerId = peerId == null ? "" : peerId;
         this.fontSize = fontSize;
@@ -90,7 +93,7 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
         JPanel line = wrapLeft(card);
         add(line);
         laidWidth = -1;
-        refit(Math.max(getWidth(), 360));
+        refit(layoutWidth());
         revalidate();
         repaint();
         SwingUtilities.invokeLater(this::scrollToEnd);
@@ -109,7 +112,7 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
         MessageView view = new MessageView(entry);
         views.add(view);
         add(view.row);
-        int width = Math.max(getWidth(), 360);
+        int width = layoutWidth();
         laidWidth = -1;
         refit(width);
         revalidate();
@@ -379,6 +382,11 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
         return line;
     }
 
+    private int layoutWidth() {
+        int width = getWidth();
+        return width > 0 ? width : UNLAID_FALLBACK_WIDTH;
+    }
+
     private void refit(int width) {
         if (width <= 0) {
             return;
@@ -399,7 +407,7 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
 
     @Override
     public Dimension getPreferredScrollableViewportSize() {
-        return new Dimension(360, 280);
+        return new Dimension(340, 280);
     }
 
     @Override
@@ -774,7 +782,7 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
                     expanded = !expanded;
                     toggle.setText(expanded ? "收合" : "展開");
                     laidWidth = -1;
-                    refit(Math.max(getWidth(), 360));
+                    refit(layoutWidth());
                     revalidate();
                     repaint();
                 });

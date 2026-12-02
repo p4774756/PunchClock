@@ -14,6 +14,7 @@ import javax.swing.SwingUtilities;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.FontMetrics;
+import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.lang.reflect.Constructor;
 import java.time.ZoneId;
@@ -262,6 +263,55 @@ public class PeerChatTranscriptTest {
         assertTrue(PeerChatTranscript.formatTime(now, zone).matches("\\d{2}:\\d{2}"));
         long longAgo = 86_400_000L * 400;
         assertTrue(PeerChatTranscript.formatTime(longAgo, zone).matches("\\d{2}-\\d{2} \\d{2}:\\d{2}"));
+    }
+
+    @Test
+    public void longBubblesClampToCompactWidth() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            PeerChatStore store = new PeerChatStore();
+            PeerChatTranscript t = new PeerChatTranscript("alice", "SansSerif", 13);
+            String longText = "這是一則比較長的訊息，用來確認 340 寬的聊天視窗會自動換行，"
+                    + "不會把氣泡或檔案卡片水平撐出視埠。";
+            t.append(store.addMessage("alice", false, longText, "", 1_000L));
+            t.append(store.addMessage("alice", true, "收到，視窗可以放在角落。", "", 2_000L));
+            t.append(store.addNote("alice", "對方傳來「weekly-report.pdf」（2.4 MB）", 3_000L));
+            t.setSize(340, 480);
+            t.doLayout();
+            t.validate();
+            assertNoHorizontalOverflow(t, 340);
+        });
+    }
+
+    private static void assertNoHorizontalOverflow(Component root, int width) {
+        Rectangle viewport = new Rectangle(0, 0, width, Integer.MAX_VALUE);
+        assertNoHorizontalOverflow(root, root, viewport);
+    }
+
+    private static void assertNoHorizontalOverflow(Component origin, Component component, Rectangle viewport) {
+        Rectangle bounds = SwingUtilities.convertRectangle(
+                component.getParent() == null ? component : component.getParent(),
+                component.getParent() == null
+                        ? new Rectangle(0, 0, component.getWidth(), component.getHeight())
+                        : component.getBounds(),
+                origin);
+        assertTrue("元件超出視埠寬度：" + component.getClass().getSimpleName()
+                        + " bounds=" + bounds + " text=" + describe(component),
+                bounds.x + bounds.width <= viewport.width + 1);
+        if (component instanceof Container) {
+            for (Component child : ((Container) component).getComponents()) {
+                assertNoHorizontalOverflow(origin, child, viewport);
+            }
+        }
+    }
+
+    private static String describe(Component component) {
+        if (component instanceof JLabel) {
+            return String.valueOf(((JLabel) component).getText());
+        }
+        if (component instanceof JTextArea) {
+            return ((JTextArea) component).getText();
+        }
+        return component.getClass().getSimpleName();
     }
 
     private static PeerChatStore.Entry legacyPokeEntry(String peerId, boolean outgoing, long timeMs)

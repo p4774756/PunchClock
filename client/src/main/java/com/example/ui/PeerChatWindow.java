@@ -74,7 +74,7 @@ import java.util.function.Consumer;
 public class PeerChatWindow extends JFrame {
 
     static final Dimension PREVIEW_DEFAULT_SIZE = new Dimension(520, 600);
-    static final Dimension PREVIEW_MINIMUM_SIZE = new Dimension(500, 440);
+    static final Dimension PREVIEW_MINIMUM_SIZE = new Dimension(340, 380);
 
     /** 視窗對外的動作，由 App 實作。 */
     public interface Host {
@@ -177,6 +177,7 @@ public class PeerChatWindow extends JFrame {
         names.setOpaque(false);
         names.add(nameLabel);
         names.add(statusLabel);
+        shrinkHeaderLabels(nameLabel, statusLabel, names);
         JPanel header = new JPanel(new BorderLayout(10, 0));
         header.setBorder(new EmptyBorder(8, 12, 8, 12));
         header.add(avatarLabel, BorderLayout.WEST);
@@ -1142,6 +1143,14 @@ public class PeerChatWindow extends JFrame {
         return ChatProtocol.joinPeerImages(attachedImages);
     }
 
+
+    /** 標題列名稱／狀態在窄視窗時跟著縮，不要把最小寬度撐開。 */
+    private static void shrinkHeaderLabels(JLabel nameLabel, JLabel statusLabel, JPanel names) {
+        nameLabel.setMinimumSize(new Dimension(0, 1));
+        statusLabel.setMinimumSize(new Dimension(0, 1));
+        names.setMinimumSize(new Dimension(0, 1));
+    }
+
     /** 離屏驗收：等同聊天視窗內容區，不需要頂層視窗。 */
     static JPanel createHeadlessPreviewRoot(String peerId) {
         java.awt.Font plain = UiFonts.chinesePlain(13);
@@ -1156,6 +1165,7 @@ public class PeerChatWindow extends JFrame {
         names.setOpaque(false);
         names.add(nameLabel);
         names.add(statusLabel);
+        shrinkHeaderLabels(nameLabel, statusLabel, names);
         JPanel header = new JPanel(new BorderLayout(10, 0));
         header.setBorder(new EmptyBorder(8, 12, 8, 12));
         header.add(avatarLabel, BorderLayout.WEST);
@@ -1215,7 +1225,7 @@ public class PeerChatWindow extends JFrame {
     private static final class ComposeAreaBuilder {
         static ComposeAreaParts create(java.awt.Font plain, java.awt.Font bold, boolean textOnly) {
             JTextArea input;
-            input = new JTextArea(2, 24) {
+            input = new JTextArea(2, 12) {
                 @Override
                 protected void paintComponent(java.awt.Graphics g) {
                     super.paintComponent(g);
@@ -1294,10 +1304,25 @@ public class PeerChatWindow extends JFrame {
             compose.add(inputScroll, BorderLayout.CENTER);
             compose.add(composeActions, BorderLayout.SOUTH);
 
-            JLabel composeHint = new JLabel("Enter 送出 · Shift+Enter 換行 · 可貼上圖片或拖曳檔案");
+            // 兩行寫死換行，避免單行提示把視窗最小寬度撐回 500。
+            final String hintText = "Enter 送出 · Shift+Enter 換行 · 可貼上圖片或拖曳檔案";
+            JLabel composeHint = new JLabel("<html>Enter 送出 · Shift+Enter 換行<br>可貼上圖片或拖曳檔案</html>") {
+                @Override
+                public Dimension getMinimumSize() {
+                    Dimension pref = super.getPreferredSize();
+                    return new Dimension(0, pref.height);
+                }
+
+                @Override
+                public Dimension getMaximumSize() {
+                    return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
+                }
+            };
             composeHint.setFont(plain.deriveFont((float) Math.max(10, plain.getSize() - 2)));
             composeHint.setForeground(NightTheme.MUTED);
             composeHint.setBorder(new EmptyBorder(2, 12, 6, 12));
+            composeHint.setToolTipText(hintText);
+            composeHint.putClientProperty("punchclock.composeHint", Boolean.TRUE);
             return new ComposeAreaParts(input, attachButton, graffitiButton, sendButton, compose, composeHint);
         }
     }
