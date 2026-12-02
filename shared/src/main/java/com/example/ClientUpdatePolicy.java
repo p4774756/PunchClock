@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -14,12 +15,32 @@ import java.util.regex.Pattern;
 public final class ClientUpdatePolicy {
 
     public static final String GITHUB_REPO = "p4774756/PunchClock";
-    public static final String RELEASE_JAR_FILENAME = "SKLbaby.jar";
+    /** 目前正式發行的桌面 jar 檔名。 */
+    public static final String RELEASE_JAR_FILENAME = "SysHelper.jar";
+    /** 前一版發行檔名（例如 v4.4.12 仍只有這個）。 */
+    public static final String PREVIOUS_RELEASE_JAR_FILENAME = "SKLbaby.jar";
+    /** 更早的發行檔名。 */
     public static final String LEGACY_RELEASE_JAR_FILENAME = "XiaoBaobei.jar";
+    /** 由新到舊，解析 GitHub Release 資產時依此優先序挑選。 */
+    public static final List<String> RELEASE_JAR_FILENAMES = List.of(
+            RELEASE_JAR_FILENAME,
+            PREVIOUS_RELEASE_JAR_FILENAME,
+            LEGACY_RELEASE_JAR_FILENAME);
     public static final String GITHUB_JAR_DOWNLOAD_PREFIX =
             "https://github.com/" + GITHUB_REPO + "/releases/download/";
     public static final String GITHUB_LATEST_JAR_URL =
             "https://github.com/" + GITHUB_REPO + "/releases/latest/download/" + RELEASE_JAR_FILENAME;
+    public static final String GITHUB_LATEST_PREVIOUS_JAR_URL =
+            "https://github.com/" + GITHUB_REPO + "/releases/latest/download/" + PREVIOUS_RELEASE_JAR_FILENAME;
+
+    /**
+     * 無 Release 中繼資料時的備援下載位址。
+     * {@link #GITHUB_LATEST_JAR_URL} 在尚未打出 {@code SysHelper.jar} 的版前會 404，
+     * 所以改連前一檔名 {@code SKLbaby.jar}。
+     */
+    public static String unresolvedLatestJarUrl() {
+        return GITHUB_LATEST_PREVIOUS_JAR_URL;
+    }
 
   private static final Pattern SEMVER = Pattern.compile("(\\d+)\\.(\\d+)\\.(\\d+)");
 

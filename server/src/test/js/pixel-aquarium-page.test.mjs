@@ -21,7 +21,7 @@ test('首頁只有滿版像素水族箱 canvas、左上角狀態卡與右下角�
   assert.match(html, /\/img\/oki-avatar\.webp/);
   assert.match(html, /alt="火辣女特助"/);
   assert.match(html, /data-aquarium-avatar-lg/);
-  assert.match(html, /<a class="aq-icon aq-download" href="\/download" aria-label="下載小寶貝" title="下載 JAR \/ 小寶貝"/);
+  assert.match(html, /<a class="aq-icon aq-download" href="\/download" aria-label="下載 SysHelper" title="下載 JAR \/ SysHelper"/);
   assert.match(html, /<button type="button" class="aq-icon aq-speaker" data-aquarium-speaker/);
   assert.match(html, /aria-label="開啟水族箱音效"/);
   assert.match(html, /aria-pressed="false"/);

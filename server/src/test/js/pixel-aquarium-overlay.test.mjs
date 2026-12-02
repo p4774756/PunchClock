@@ -239,7 +239,7 @@ test('點下載開浮層、Esc／遮罩／同源 postMessage 會關閉且不跳�
   });
   assert.equal(overlay.isOpen(), true);
   assert.equal(overlay.getSrc(), '/download?embed=1');
-  assert.equal(overlay.getRoot().getAttribute('aria-label'), '下載小寶貝');
+  assert.equal(overlay.getRoot().getAttribute('aria-label'), '下載 SysHelper');
 
   win._listeners.keydown[0]({ key: 'Escape', preventDefault() {} });
   assert.equal(overlay.isOpen(), false);

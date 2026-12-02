@@ -139,7 +139,7 @@ public final class ClientUpdateCoordinator {
                 return;
             }
             if (!actions.canInstall()) {
-                actions.warn("目前不是以 jar 啟動，無法就地更新。請改為執行 SKLbaby.jar。");
+                actions.warn("目前不是以 jar 啟動，無法就地更新。請改為執行 SysHelper.jar。");
                 return;
             }
             // 下載期間可能剛好到了打卡時間：等閒置才重啟，免得砍掉執行中的打卡、或讓排程落在重啟空窗。

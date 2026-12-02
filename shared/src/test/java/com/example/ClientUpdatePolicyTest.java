@@ -34,8 +34,10 @@ public class ClientUpdatePolicyTest {
 
     @Test
     public void allowedDownloadUrlsAcceptGithubReleaseAndRedirectHosts() {
-        String url = ClientUpdatePolicy.GITHUB_JAR_DOWNLOAD_PREFIX + "v4.0.2/SKLbaby.jar";
+        String url = ClientUpdatePolicy.GITHUB_JAR_DOWNLOAD_PREFIX + "v4.0.2/SysHelper.jar";
         assertTrue(ClientUpdatePolicy.isAllowedClientUpdateUrl(url));
+        assertTrue(ClientUpdatePolicy.isAllowedClientUpdateUrl(
+                ClientUpdatePolicy.GITHUB_JAR_DOWNLOAD_PREFIX + "v4.0.2/SKLbaby.jar"));
         assertTrue(ClientUpdatePolicy.isAllowedClientUpdateUrl(
                 ClientUpdatePolicy.GITHUB_JAR_DOWNLOAD_PREFIX + "v4.0.2/XiaoBaobei.jar"));
         assertTrue(ClientUpdatePolicy.isAllowedClientUpdateUrl(
@@ -44,6 +46,20 @@ public class ClientUpdatePolicyTest {
         assertTrue(ClientUpdatePolicy.isAllowedGithubHost("release-assets.githubusercontent.com"));
         assertFalse(ClientUpdatePolicy.isAllowedClientUpdateUrl("https://evil.example/SKLbaby.jar"));
         assertFalse(ClientUpdatePolicy.isAllowedClientUpdateUrl("/api/client-release/jar"));
+    }
+
+    @Test
+    public void unresolvedLatestJarUrlUsesPreviousFilenameToAvoid404() {
+        assertEquals("SysHelper.jar", ClientUpdatePolicy.RELEASE_JAR_FILENAME);
+        assertEquals("SKLbaby.jar", ClientUpdatePolicy.PREVIOUS_RELEASE_JAR_FILENAME);
+        assertEquals(ClientUpdatePolicy.GITHUB_LATEST_PREVIOUS_JAR_URL,
+                ClientUpdatePolicy.unresolvedLatestJarUrl());
+        assertTrue(ClientUpdatePolicy.unresolvedLatestJarUrl().endsWith("/SKLbaby.jar"));
+        assertTrue(ClientUpdatePolicy.GITHUB_LATEST_JAR_URL.endsWith("/SysHelper.jar"));
+        assertEquals(3, ClientUpdatePolicy.RELEASE_JAR_FILENAMES.size());
+        assertEquals("SysHelper.jar", ClientUpdatePolicy.RELEASE_JAR_FILENAMES.get(0));
+        assertEquals("SKLbaby.jar", ClientUpdatePolicy.RELEASE_JAR_FILENAMES.get(1));
+        assertEquals("XiaoBaobei.jar", ClientUpdatePolicy.RELEASE_JAR_FILENAMES.get(2));
     }
 
     @Test

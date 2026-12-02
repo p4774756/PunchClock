@@ -61,14 +61,14 @@ public class AquariumHomeRoutesTest {
         assertTrue(body.contains("<a class=\"aq-icon aq-gear\" href=\"/console.html\" aria-label=\"裝置管理\" title=\"裝置頁面\""));
         assertTrue(body.contains("data-aquarium-corner"));
         assertTrue(body.contains("href=\"/download\""));
-        assertTrue(body.contains("aria-label=\"下載小寶貝\""));
+        assertTrue(body.contains("aria-label=\"下載 SysHelper\""));
         assertFalse(body.contains("data-aquarium-book"));
         assertFalse(body.contains("魚缸圖鑑"));
         assertFalse(body.contains("data-aquarium-drawer"));
         assertTrue(body.contains("data-aquarium-avatar"));
         assertTrue(body.contains("/img/oki-avatar.webp"));
         assertTrue(body.contains("alt=\"火辣女特助\""));
-        assertTrue(body.contains("title=\"下載 JAR / 小寶貝\""));
+        assertTrue(body.contains("title=\"下載 JAR / SysHelper\""));
         assertTrue(body.contains("data-aquarium-status"));
         assertTrue(body.contains("Oki 待命中"));
         assertTrue(body, body.matches("(?s).*src=\"/js/v-[^\"/]+/pixel-aquarium\\.js\".*"));
