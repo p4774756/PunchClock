@@ -94,10 +94,7 @@ final class AppPeerTableUi {
         if (app.peerRefs.openCloudSettingsButton != null) {
             app.peerRefs.openCloudSettingsButton.setVisible(false);
         }
-        if (app.peerRefs.peerHintLabel != null) {
-            app.peerRefs.peerHintLabel.setText(
-                    "只顯示同一伺服器上的好友（不含本機，每 30 秒隨心跳更新）");
-        }
+        PanelFactory.applyPeerListHintTooltip(app.peerRefs, true);
 
         if (selectedId != null && app.peerRefs.peerTable != null) {
             for (int i = 0; i < app.peerRefs.peerTableModel.getRowCount(); i++) {
@@ -119,10 +116,7 @@ final class AppPeerTableUi {
         if (app.peerRefs.openCloudSettingsButton != null) {
             app.peerRefs.openCloudSettingsButton.setVisible(false);
         }
-        if (app.peerRefs.peerHintLabel != null) {
-            app.peerRefs.peerHintLabel.setText(
-                    "只顯示同一伺服器上的好友（不含本機，每 30 秒隨心跳更新）");
-        }
+        PanelFactory.applyPeerListHintTooltip(app.peerRefs, true);
         showPeerWaitingView();
     }
 
@@ -130,10 +124,7 @@ final class AppPeerTableUi {
         clearPeerTable();
         app.onlinePeerIds.clear();
         app.latestPeers = List.of();
-        if (app.peerRefs.peerHintLabel != null) {
-            app.peerRefs.peerHintLabel.setText(
-                    "雲端未啟用；至「設定」勾選「啟用雲端單向狀態回報」後，可查看好友並互動");
-        }
+        PanelFactory.applyPeerListHintTooltip(app.peerRefs, false);
         if (app.peerRefs.peerStatusLabel != null) {
             app.peerRefs.peerStatusLabel.setText("雲端未啟用 · 本機獨立運作");
             app.peerRefs.peerStatusLabel.setForeground(NightTheme.MUTED);
