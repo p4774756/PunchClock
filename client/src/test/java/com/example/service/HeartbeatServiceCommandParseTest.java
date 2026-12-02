@@ -269,6 +269,13 @@ public class HeartbeatServiceCommandParseTest {
         HeartbeatService.UpdateNotice detailed = HeartbeatService.parseUpdateNotice(withChanges);
         assertEquals(List.of("聊天視窗只晃一下", "bad line"), detailed.changes);
         assertEquals(2, detailed.changesMore);
+        assertEquals("", detailed.releaseNotes);
+
+        String withNotes = "{\"update\":{\"version\":\"1.8.0\",\"sha256\":\"" + sha + "\",\"size\":12,\"path\":\""
+                + path + "\",\"changes\":[\"最新一筆\"],\"releaseNotes\":\"v4.4.16\\n・好友訊息改走 SSE（#1267）\\n\\nv4.4.15\\n・新增身分證產生器（#1266）\"}}";
+        HeartbeatService.UpdateNotice aggregated = HeartbeatService.parseUpdateNotice(withNotes);
+        assertEquals("v4.4.16\n・好友訊息改走 SSE（#1267）\n\nv4.4.15\n・新增身分證產生器（#1266）",
+                aggregated.releaseNotes);
 
         assertNull(HeartbeatService.parseUpdateNotice(
                 "{\"update\":{\"version\":\"1.8.0\",\"sha256\":\"" + sha + "\",\"size\":12,"

@@ -80,15 +80,15 @@ public class Issue305Round3LayoutTest {
             settingsTabs(settings).setSelectedIndex(PanelFactory.SETTINGS_ABOUT_TAB);
             layoutDeep(def.shell);
             settings.updateStatusDetail.setText(LONG_NOTES);
-            PanelFactory.fitRelayHelp(settings.updateStatusDetail);
+            settings.updateStatusDetail.setCaretPosition(0);
             layoutDeep(def.shell);
-            assertTextInside(settings.updateStatusDetail, "def-update");
-            assertContained(settings.updateStatusDetail, "def-update-parent");
-            assertButtonBelow(settings.updateStatusDetail, settings.checkUpdateButton, "def-update-button");
+            assertUpdateNotesScrollable(settings, "def-update");
+            assertContained(settings.updateStatusDetailScroll, "def-update-parent");
+            assertButtonBelow(settings.updateStatusDetailScroll, settings.checkUpdateButton, "def-update-button");
             capture(def.shell, "def-settings-long");
             captureScroll(def.shell, "def-settings-long-full");
             settings.updateStatusDetail.setText("有新版時會顯示在這裡。");
-            PanelFactory.fitRelayHelp(settings.updateStatusDetail);
+            settings.updateStatusDetail.setCaretPosition(0);
             layoutDeep(def.shell);
             capture(def.shell, "def-settings-short");
             captureScroll(def.shell, "def-settings-short-full");
@@ -126,10 +126,10 @@ public class Issue305Round3LayoutTest {
             settingsTabs(settings).setSelectedIndex(PanelFactory.SETTINGS_ABOUT_TAB);
             layoutDeep(min.shell);
             settings.updateStatusDetail.setText(LONG_NOTES);
-            PanelFactory.fitRelayHelp(settings.updateStatusDetail);
+            settings.updateStatusDetail.setCaretPosition(0);
             layoutDeep(min.shell);
-            assertTextInside(settings.updateStatusDetail, "min-update");
-            assertContained(settings.updateStatusDetail, "min-update-parent");
+            assertUpdateNotesScrollable(settings, "min-update");
+            assertContained(settings.updateStatusDetailScroll, "min-update-parent");
             capture(min.shell, "min-settings-long");
             captureScroll(min.shell, "min-settings-long-full");
             select(min.tabs, 2);
@@ -363,6 +363,24 @@ public class Issue305Round3LayoutTest {
         assertTrue(label + " empty", seen >= 2);
         assertTrue(label + " band " + (bottom - top) + " tallest " + tallest + " row " + row.getWidth(),
                 bottom - top <= tallest + 6);
+    }
+
+    private static void assertUpdateNotesScrollable(PanelFactory.ServerConfigRefs settings, String label) {
+        JScrollPane scroll = settings.updateStatusDetailScroll;
+        assertTrue(label + " missing scroll", scroll != null);
+        assertEquals(label + " viewport",
+                settings.updateStatusDetail, scroll.getViewport().getView());
+        assertEquals(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+                scroll.getVerticalScrollBarPolicy());
+        assertTrue(label + " caret " + settings.updateStatusDetail.getCaretPosition(),
+                settings.updateStatusDetail.getCaretPosition() == 0);
+        int textHeight = settings.updateStatusDetail.getPreferredSize().height;
+        int viewHeight = scroll.getViewport().getExtentSize().height;
+        if (viewHeight <= 0) {
+            viewHeight = scroll.getHeight();
+        }
+        assertTrue(label + " should scroll textH " + textHeight + " viewH " + viewHeight,
+                textHeight > viewHeight + 8);
     }
 
     private static void assertTextInside(javax.swing.JTextArea area, String label) {

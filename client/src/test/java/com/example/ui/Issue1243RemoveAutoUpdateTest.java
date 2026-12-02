@@ -45,6 +45,10 @@ public class Issue1243RemoveAutoUpdateTest {
             assertEquals("尚未檢查更新", refs.updateStatusTitle.getText());
             assertEquals("尚未檢查過", refs.updateCheckedAtLabel.getText());
             assertTrue(refs.updateStatusDetail.getText().contains("有新版時會顯示在這裡"));
+            assertNotNull(refs.updateStatusDetailScroll);
+            assertEquals(refs.updateStatusDetail, refs.updateStatusDetailScroll.getViewport().getView());
+            assertEquals(javax.swing.JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+                    refs.updateStatusDetailScroll.getVerticalScrollBarPolicy());
 
             List<String> texts = visibleTexts(tabs);
             assertFalse("不應再出現自動檢查更新勾選", texts.contains("自動檢查更新"));

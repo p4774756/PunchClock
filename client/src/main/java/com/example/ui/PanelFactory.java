@@ -103,18 +103,28 @@ public class PanelFactory {
         refs.updateCheckedAtLabel.setMaximumSize(new Dimension(Integer.MAX_VALUE,
                 refs.updateCheckedAtLabel.getPreferredSize().height));
 
-        refs.updateStatusDetail = new FittingTextArea();
+        refs.updateStatusDetail = new JTextArea();
         refs.updateStatusDetail.setEditable(false);
-        refs.updateStatusDetail.setFocusable(false);
+        refs.updateStatusDetail.setFocusable(true);
         refs.updateStatusDetail.setOpaque(false);
         refs.updateStatusDetail.setLineWrap(true);
         refs.updateStatusDetail.setWrapStyleWord(true);
         refs.updateStatusDetail.setFont(UiFonts.chinesePlain(12));
         refs.updateStatusDetail.setForeground(NightTheme.MUTED);
-        refs.updateStatusDetail.setBorder(new EmptyBorder(0, 2, 0, 2));
+        refs.updateStatusDetail.setBorder(new EmptyBorder(6, 8, 6, 8));
         refs.updateStatusDetail.setAlignmentX(Component.LEFT_ALIGNMENT);
         refs.updateStatusDetail.setText("有新版時會顯示在這裡。");
-        fitRelayHelp(refs.updateStatusDetail);
+        refs.updateStatusDetail.setCaretPosition(0);
+
+        refs.updateStatusDetailScroll = new JScrollPane(refs.updateStatusDetail);
+        refs.updateStatusDetailScroll.setAlignmentX(Component.LEFT_ALIGNMENT);
+        refs.updateStatusDetailScroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        refs.updateStatusDetailScroll.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
+        int notesHeight = 148;
+        refs.updateStatusDetailScroll.setPreferredSize(new Dimension(10, notesHeight));
+        refs.updateStatusDetailScroll.setMinimumSize(new Dimension(0, 96));
+        refs.updateStatusDetailScroll.setMaximumSize(new Dimension(Integer.MAX_VALUE, notesHeight));
+        markCandyScroll(refs.updateStatusDetailScroll);
 
         refs.checkUpdateButton = candyButton("檢查更新", CandyButton.Variant.SECONDARY, mainFont,
                 "立刻向伺服器問一次有沒有新版本");
@@ -135,7 +145,7 @@ public class PanelFactory {
         updates.add(Box.createVerticalStrut(2));
         updates.add(refs.updateCheckedAtLabel);
         updates.add(Box.createVerticalStrut(4));
-        updates.add(refs.updateStatusDetail);
+        updates.add(refs.updateStatusDetailScroll);
         updates.add(Box.createVerticalStrut(12));
         updates.add(updateActions);
 
@@ -588,6 +598,7 @@ public class PanelFactory {
         public JLabel updateStatusTitle;
         public JLabel updateCheckedAtLabel;
         public JTextArea updateStatusDetail;
+        public JScrollPane updateStatusDetailScroll;
         public JButton checkUpdateButton;
         public JButton applyUpdateButton;
         public JLabel heartbeatStatusLabel;

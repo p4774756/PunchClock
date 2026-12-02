@@ -2,6 +2,7 @@ package com.example.server;
 
 import com.example.BuildInfo;
 import com.example.ClientUpdatePolicy;
+import com.example.GithubReleaseNotes;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -25,15 +26,27 @@ public final class ClientRelease {
     private final long size;
     private final String downloadUrl;
     private final List<String> changeLines;
+    /** 最近幾個正式 Release 的全文（新的在前）；可能為空。 */
+    private final List<GithubReleaseNotes.Release> history;
 
     public ClientRelease(String version, String releaseTime, String sha256, long size, String downloadUrl,
                          List<String> changeLines) {
+        this(version, releaseTime, sha256, size, downloadUrl, changeLines, List.of());
+    }
+
+    public ClientRelease(String version, String releaseTime, String sha256, long size, String downloadUrl,
+                         List<String> changeLines, List<GithubReleaseNotes.Release> history) {
         this.version = version == null ? "" : version;
         this.releaseTime = releaseTime == null ? "" : releaseTime;
         this.sha256 = sha256 == null ? "" : sha256;
         this.size = size;
         this.downloadUrl = downloadUrl == null ? "" : downloadUrl;
         this.changeLines = changeLines == null ? List.of() : List.copyOf(changeLines);
+        this.history = history == null ? List.of() : List.copyOf(history);
+    }
+
+    public ClientRelease withHistory(List<GithubReleaseNotes.Release> history) {
+        return new ClientRelease(version, releaseTime, sha256, size, downloadUrl, changeLines, history);
     }
 
     public static ClientRelease fromGithub(JsonObject release) {
@@ -45,7 +58,8 @@ public final class ClientRelease {
             return NONE;
         }
         String published = text(release, "published_at");
-        List<String> changes = firstLines(text(release, "body"), 8);
+        String body = text(release, "body");
+        List<String> changes = firstLines(body, 8);
         if (!release.has("assets") || !release.get("assets").isJsonArray()) {
             return NONE;
         }
@@ -53,10 +67,52 @@ public final class ClientRelease {
         for (String jarName : ClientUpdatePolicy.RELEASE_JAR_FILENAMES) {
             ClientRelease found = releaseFromJarAsset(assets, version, published, changes, jarName);
             if (found.isAvailable()) {
-                return found;
+                return found.withHistory(List.of(noteFrom(release)));
             }
         }
         return NONE;
+    }
+
+    /**
+     * 解析 {@code GET /releases} 陣列：選最新一筆可用的正式版 jar，並帶上近期說明。
+     * 沒有可用 jar 時回 {@link #NONE}。
+     */
+    public static ClientRelease fromGithubList(JsonElement element) {
+        if (element == null || !element.isJsonArray()) {
+            return NONE;
+        }
+        JsonArray array = element.getAsJsonArray();
+        ClientRelease latest = NONE;
+        List<GithubReleaseNotes.Release> history = new ArrayList<>();
+        for (JsonElement item : array) {
+            if (item == null || !item.isJsonObject()) {
+                continue;
+            }
+            JsonObject obj = item.getAsJsonObject();
+            GithubReleaseNotes.Release note = noteFrom(obj);
+            if (note != null && !note.draft && !note.prerelease) {
+                history.add(note);
+            }
+            if (!latest.isAvailable() && note != null && !note.draft && !note.prerelease) {
+                ClientRelease candidate = fromGithub(obj);
+                if (candidate.isAvailable()) {
+                    latest = candidate;
+                }
+            }
+        }
+        return latest.isAvailable() ? latest.withHistory(history) : NONE;
+    }
+
+    static GithubReleaseNotes.Release noteFrom(JsonObject release) {
+        if (release == null) {
+            return null;
+        }
+        String version = versionFromTag(text(release, "tag_name"));
+        if (!version.matches("\\d+\\.\\d+\\.\\d+")) {
+            return null;
+        }
+        return new GithubReleaseNotes.Release(
+                version, text(release, "body"), bool(release, "draft"), bool(release, "prerelease"));
     }
 
     private static ClientRelease releaseFromJarAsset(JsonArray assets, String version, String published,
@@ -111,6 +167,15 @@ public final class ClientRelease {
         return changeLines;
     }
 
+    public List<GithubReleaseNotes.Release> history() {
+        return history;
+    }
+
+    /** 依客戶端目前版本整理跨版本更新說明；抓不到時退回已解析的 {@link #changeLines()}。 */
+    public String releaseNotesFor(String clientVersion) {
+        return GithubReleaseNotes.format(clientVersion, version, history, changeLines);
+    }
+
     static String versionFromTag(String tag) {
         if (tag == null || tag.isBlank()) {
             return "";
@@ -143,6 +208,17 @@ public final class ClientRelease {
             raw = raw.substring("sha256:".length());
         }
         return BuildInfo.normalizeDigest(raw);
+    }
+
+    private static boolean bool(JsonObject obj, String key) {
+        if (obj == null || !obj.has(key) || obj.get(key).isJsonNull()) {
+            return false;
+        }
+        try {
+            return obj.get(key).getAsBoolean();
+        } catch (Exception ex) {
+            return false;
+        }
     }
 
     private static String text(JsonObject obj, String key) {
