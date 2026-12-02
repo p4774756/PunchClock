@@ -3,6 +3,7 @@ package com.example.server.store;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -355,4 +356,44 @@ public class ClientStoreTest {
         assertTrue(String.valueOf(((Map<?, ?>) events.get(0)).get("text")).contains("→ 成功"));
         assertFalse(String.valueOf(((Map<?, ?>) events.get(0)).get("text")).contains("回報執行結果"));
     }
+
+    @Test
+    public void heartbeatTimeoutIsSafelyAboveThreeMinuteSafetyNet() {
+        long safetyNetMs = 180L * 1000L;
+        long requestBudgetMs = 20L * 1000L; // 桌面端心跳 REQUEST_TIMEOUT
+        assertEquals(5L * 60L * 1000L, ClientStore.HEARTBEAT_TIMEOUT_MS);
+        assertTrue("timeout must exceed the 3-minute safety-net heartbeat plus request time",
+                ClientStore.HEARTBEAT_TIMEOUT_MS > safetyNetMs + requestBudgetMs);
+    }
+
+    @Test
+    public void peerRemainsOnlineAcrossThreeMinuteSafetyHeartbeat() {
+        store.getOrCreateClient("viewer");
+        Map<String, Object> device = store.getOrCreateClient("device");
+        // 剛好一個保底心跳週期加上一點請求耗時，仍應視為在線，不能閃成離線。
+        device.put("lastSeen", Instant.now().minusMillis(180_000L + 15_000L).toString());
+        device.put("status", "ONLINE");
+        store.setClient("device", device);
+
+        Map<String, Object> peer = store.peerSnapshot("viewer").get(0);
+        assertEquals("ONLINE", peer.get("status"));
+        assertFalse("OFFLINE".equals(store.presenceFingerprint("device")));
+        assertTrue(store.isRecentlySeen("device", ClientStore.HEARTBEAT_TIMEOUT_MS));
+    }
+
+    @Test
+    public void peerIsOfflineWhenLastSeenExceedsTimeout() {
+        store.getOrCreateClient("viewer");
+        Map<String, Object> device = store.getOrCreateClient("device");
+        device.put("lastSeen", Instant.now().minusMillis(ClientStore.HEARTBEAT_TIMEOUT_MS + 1).toString());
+        device.put("status", "ONLINE");
+        store.setClient("device", device);
+
+        Map<String, Object> peer = store.peerSnapshot("viewer").get(0);
+        assertEquals("OFFLINE", peer.get("status"));
+        assertEquals("OFFLINE", store.presenceFingerprint("device"));
+        assertFalse(store.isRecentlySeen("device", ClientStore.HEARTBEAT_TIMEOUT_MS));
+    }
+
+
 }

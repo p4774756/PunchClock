@@ -66,10 +66,9 @@ public class HeartbeatServiceSseTest {
         serveFromOutbox();
         service.startHeartbeat(server.url(), logs::add, ok -> { });
         assertTrue(waitFor(service::isSseConnected, 5000));
-        assertEquals("healthy SSE slows polling to the safety-net interval",
-                HeartbeatService.SSE_HEALTHY_HEARTBEAT_SECONDS, service.nextHeartbeatDelaySeconds());
-        assertTrue("safety net must stay far below the server's 3-minute offline cutoff",
-                HeartbeatService.SSE_HEALTHY_HEARTBEAT_SECONDS <= 90);
+        assertEquals("healthy SSE slows polling to the 3-minute safety-net interval",
+                180, service.nextHeartbeatDelaySeconds());
+        assertEquals(180, HeartbeatService.SSE_HEALTHY_HEARTBEAT_SECONDS);
         assertTrue(waitFor(() -> server.heartbeats.get() >= 1, 5000));
         Thread.sleep(500); // 讓連線後的補同步完成
         int before = server.heartbeats.get();
@@ -103,7 +102,7 @@ public class HeartbeatServiceSseTest {
         serveFromOutbox();
         service.startHeartbeat(server.url(), logs::add, ok -> { });
         assertTrue(waitFor(service::isSseConnected, 5000));
-        assertEquals(60, service.nextHeartbeatDelaySeconds());
+        assertEquals(HeartbeatService.SSE_HEALTHY_HEARTBEAT_SECONDS, service.nextHeartbeatDelaySeconds());
 
         // 之後的重連一律被拒絕（模擬公司 Proxy 開始擋 SSE）
         server.handler = (ex, n) -> ex.sendResponseHeaders(404, -1L);
