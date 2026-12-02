@@ -14,12 +14,16 @@ import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.DefaultComboBoxModel;
+import javax.swing.DefaultListCellRenderer;
+import javax.swing.DefaultListModel;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.JTextArea;
+import javax.swing.ListSelectionModel;
+import javax.swing.SwingConstants;
 import javax.swing.Timer;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -28,11 +32,15 @@ import javax.swing.text.AttributeSet;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.DocumentFilter;
 import java.awt.BorderLayout;
+import java.awt.Component;
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.Point;
+import java.awt.Rectangle;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
 import java.awt.event.MouseAdapter;
@@ -40,7 +48,6 @@ import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Random;
 import java.util.function.Consumer;
@@ -51,6 +58,8 @@ import java.util.function.Consumer;
 public final class TaiwanIdPanel extends JPanel {
 
     static final String RANDOM_LABEL = "隨機";
+    static final String COPY_ALL_LABEL = "全部複製";
+    static final String VERIFY_HINT = "貼上或輸入即可驗證";
     private static final int TOAST_MS = 1600;
 
     private final Random random;
@@ -59,11 +68,10 @@ public final class TaiwanIdPanel extends JPanel {
     private final JComboBox<GenderOption> genderCombo;
     private final JComboBox<Integer> countCombo;
     private final CandyButton generateButton;
-    private final CandyButton generateCopyButton;
-    private final CandyButton copyButton;
-    private final JTextArea resultArea;
+    private final CandyButton copyAllButton;
+    private final DefaultListModel<String> resultModel = new DefaultListModel<>();
+    private final JList<String> resultList;
     private final CandyTextField verifyField;
-    private final CandyButton verifyButton;
     private final JLabel verifyResult;
     private final JLabel toastLabel;
     private final Timer toastTimer;
@@ -95,38 +103,47 @@ public final class TaiwanIdPanel extends JPanel {
         generateButton = new CandyButton("產生", CandyButton.Variant.PRIMARY, CandyButton.Size.SMALL);
         generateButton.setFont(boldFont);
         generateButton.setToolTipText("依縣市、性別與數量產生身分證字號");
-        generateCopyButton = new CandyButton("產生並複製", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
-        generateCopyButton.setFont(boldFont);
-        generateCopyButton.setToolTipText("產生後立刻複製到剪貼簿");
-        copyButton = new CandyButton("複製", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
-        copyButton.setFont(boldFont);
-        copyButton.setToolTipText("複製結果區的身分證字號");
-        copyButton.setEnabled(false);
+        copyAllButton = new CandyButton(COPY_ALL_LABEL, CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+        copyAllButton.setFont(boldFont);
+        copyAllButton.setToolTipText("複製結果區全部身分證字號");
+        copyAllButton.setEnabled(false);
 
-        resultArea = new JTextArea(6, 16);
-        resultArea.setEditable(false);
-        resultArea.setLineWrap(false);
-        resultArea.setFont(new Font(Font.MONOSPACED, Font.BOLD, 18));
-        resultArea.setForeground(CandyTheme.INK);
-        resultArea.setBackground(CandyTheme.FIELD);
-        resultArea.setToolTipText("點一下即可複製");
-        CandyTextField.dressArea(resultArea);
-        resultArea.addMouseListener(new MouseAdapter() {
+        resultList = new JList<>(resultModel);
+        resultList.setFont(new Font(Font.MONOSPACED, Font.BOLD, 18));
+        resultList.setForeground(CandyTheme.INK);
+        resultList.setBackground(CandyTheme.FIELD);
+        resultList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        resultList.setVisibleRowCount(5);
+        resultList.setFixedCellHeight(24);
+        resultList.setToolTipText("點選字號即可複製該筆");
+        resultList.setCellRenderer(new IdRowRenderer());
+        resultList.setFocusable(true);
+        MouseAdapter listMouse = new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
-                if (!currentIds.isEmpty()) {
-                    copyCurrent();
-                }
+                copyIdAt(e.getPoint());
             }
-        });
+
+            @Override
+            public void mouseMoved(MouseEvent e) {
+                resultList.setCursor(hitIndex(e.getPoint()) >= 0
+                        ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+                        : Cursor.getDefaultCursor());
+            }
+
+            @Override
+            public void mouseExited(MouseEvent e) {
+                resultList.setCursor(Cursor.getDefaultCursor());
+            }
+        };
+        resultList.addMouseListener(listMouse);
+        resultList.addMouseMotionListener(listMouse);
 
         verifyField = new CandyTextField("", 12);
         verifyField.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 16));
-        verifyField.setToolTipText("輸入 1 碼英文字母加 9 碼數字");
+        verifyField.setToolTipText("貼上或輸入 1 碼英文字母加 9 碼數字，即時驗證");
         ((AbstractDocument) verifyField.getDocument()).setDocumentFilter(new IdFilter());
-        verifyButton = new CandyButton("驗證", CandyButton.Variant.PRIMARY, CandyButton.Size.SMALL);
-        verifyButton.setFont(boldFont);
-        verifyResult = new JLabel(" ");
+        verifyResult = new JLabel(VERIFY_HINT);
         verifyResult.setFont(mainFont);
         verifyResult.setForeground(CandyTheme.MUTED);
 
@@ -136,11 +153,8 @@ public final class TaiwanIdPanel extends JPanel {
         toastTimer = new Timer(TOAST_MS, e -> toastLabel.setText(" "));
         toastTimer.setRepeats(false);
 
-        generateButton.addActionListener(e -> generate(false));
-        generateCopyButton.addActionListener(e -> generate(true));
-        copyButton.addActionListener(e -> copyCurrent());
-        verifyButton.addActionListener(e -> verifyNow());
-        verifyField.addActionListener(e -> verifyNow());
+        generateButton.addActionListener(e -> generate());
+        copyAllButton.addActionListener(e -> copyAll());
         verifyField.getDocument().addDocumentListener(new DocumentListener() {
             @Override
             public void insertUpdate(DocumentEvent e) {
@@ -193,13 +207,7 @@ public final class TaiwanIdPanel extends JPanel {
         c.gridwidth = 2;
         c.fill = GridBagConstraints.NONE;
         c.insets = new Insets(6, 2, 2, 2);
-        JPanel buttons = new JPanel();
-        buttons.setOpaque(false);
-        buttons.setLayout(new BoxLayout(buttons, BoxLayout.X_AXIS));
-        buttons.add(generateButton);
-        buttons.add(Box.createHorizontalStrut(8));
-        buttons.add(generateCopyButton);
-        form.add(buttons, c);
+        form.add(generateButton, c);
         card.add(form, BorderLayout.CENTER);
         card.setAlignmentX(LEFT_ALIGNMENT);
         return card;
@@ -208,18 +216,19 @@ public final class TaiwanIdPanel extends JPanel {
     private JComponent buildResultCard(Font boldFont) {
         JPanel card = PanelFactory.createGroupPanel("結果", boldFont);
         card.setLayout(new BorderLayout(0, 6));
-        JScrollPane scroll = new JScrollPane(resultArea);
+        JScrollPane scroll = new JScrollPane(resultList);
         scroll.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLoweredBevelBorder(),
                 BorderFactory.createEmptyBorder(2, 2, 2, 2)));
         scroll.getViewport().setBackground(CandyTheme.FIELD);
-        scroll.setPreferredSize(new Dimension(280, 108));
+        scroll.setPreferredSize(new Dimension(280, 126));
+        scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.setAlignmentX(LEFT_ALIGNMENT);
         card.add(scroll, BorderLayout.CENTER);
         JPanel footer = new JPanel();
         footer.setOpaque(false);
         footer.setLayout(new BoxLayout(footer, BoxLayout.X_AXIS));
-        footer.add(copyButton);
+        footer.add(copyAllButton);
         footer.add(Box.createHorizontalStrut(8));
         footer.add(toastLabel);
         footer.add(Box.createHorizontalGlue());
@@ -231,14 +240,9 @@ public final class TaiwanIdPanel extends JPanel {
     private JComponent buildVerifyCard(Font boldFont, Font mainFont) {
         JPanel card = PanelFactory.createGroupPanel("驗碼", boldFont);
         card.setLayout(new BorderLayout(0, 6));
-        JPanel row = new JPanel();
-        row.setOpaque(false);
-        row.setLayout(new BoxLayout(row, BoxLayout.X_AXIS));
         verifyField.setMaximumSize(new Dimension(Integer.MAX_VALUE, verifyField.getPreferredSize().height));
-        row.add(verifyField);
-        row.add(Box.createHorizontalStrut(8));
-        row.add(verifyButton);
-        card.add(row, BorderLayout.NORTH);
+        verifyField.setAlignmentX(LEFT_ALIGNMENT);
+        card.add(verifyField, BorderLayout.NORTH);
         card.add(verifyResult, BorderLayout.CENTER);
         card.setAlignmentX(LEFT_ALIGNMENT);
         return card;
@@ -283,43 +287,82 @@ public final class TaiwanIdPanel extends JPanel {
         };
     }
 
-    void generate(boolean copy) {
+    void generate() {
         RegionOption region = (RegionOption) regionCombo.getSelectedItem();
         GenderOption gender = (GenderOption) genderCombo.getSelectedItem();
         Integer count = (Integer) countCombo.getSelectedItem();
         int n = count == null ? 1 : count;
-        List<String> ids = TaiwanIdGenerator.generate(
+        showIds(TaiwanIdGenerator.generate(
                 region == null ? null : region.region(),
                 gender == null ? null : gender.gender(),
                 n,
-                random);
-        showIds(ids);
-        if (copy) {
-            copyCurrent();
-        }
+                random));
     }
 
     private void showIds(List<String> ids) {
         currentIds = List.copyOf(ids);
-        resultArea.setFont(new Font(Font.MONOSPACED, Font.BOLD, ids.size() <= 1 ? 22 : 16));
-        resultArea.setText(String.join("\n", ids));
-        resultArea.setCaretPosition(0);
-        copyButton.setEnabled(!ids.isEmpty());
+        resultModel.clear();
+        for (String id : ids) {
+            resultModel.addElement(id);
+        }
+        resultList.setFont(new Font(Font.MONOSPACED, Font.BOLD, ids.size() <= 1 ? 22 : 16));
+        resultList.setFixedCellHeight(ids.size() <= 1 ? 28 : 22);
+        resultList.clearSelection();
+        resultList.setCursor(Cursor.getDefaultCursor());
+        copyAllButton.setEnabled(!ids.isEmpty());
     }
 
-    void copyCurrent() {
+    /**
+     * 只有滑鼠點在某一列的實際範圍內才複製該筆；點到列與列之間或下方空白處不會動作。
+     *
+     * @return 複製的字號；沒有命中列則回傳 {@code null}
+     */
+    String copyIdAt(Point point) {
+        int index = hitIndex(point);
+        if (index < 0) {
+            return null;
+        }
+        resultList.setSelectedIndex(index);
+        String id = resultModel.getElementAt(index);
+        copyText(id);
+        showToast("已複製 " + id);
+        return id;
+    }
+
+    /** 點在實際列範圍內才算命中；{@link JList#locationToIndex} 在列下方仍會回傳最後一列，所以還要檢查 cell bounds。 */
+    int hitIndex(Point point) {
+        if (point == null || resultModel.isEmpty()) {
+            return -1;
+        }
+        int index = resultList.locationToIndex(point);
+        if (index < 0) {
+            return -1;
+        }
+        Rectangle bounds = resultList.getCellBounds(index, index);
+        if (bounds == null || !bounds.contains(point)) {
+            return -1;
+        }
+        return index;
+    }
+
+    void copyAll() {
         if (currentIds.isEmpty()) {
             return;
         }
-        clipboard.accept(String.join(System.lineSeparator(), currentIds));
-        int n = currentIds.size();
-        showToast(n == 1 ? "已複製 " + currentIds.get(0) : "已複製 " + n + " 筆");
+        copyText(String.join(System.lineSeparator(), currentIds));
+        showToast(currentIds.size() == 1
+                ? "已複製 " + currentIds.get(0)
+                : "已複製 " + currentIds.size() + " 筆");
+    }
+
+    private void copyText(String text) {
+        clipboard.accept(text);
     }
 
     private void verifyNow() {
         String text = verifyField.getText();
         if (text == null || text.isBlank()) {
-            verifyResult.setText(" ");
+            verifyResult.setText(VERIFY_HINT);
             verifyResult.setForeground(CandyTheme.MUTED);
             return;
         }
@@ -338,7 +381,14 @@ public final class TaiwanIdPanel extends JPanel {
     }
 
     String resultTextForTests() {
-        return resultArea.getText();
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < resultModel.size(); i++) {
+            if (i > 0) {
+                out.append('\n');
+            }
+            out.append(resultModel.getElementAt(i));
+        }
+        return out.toString();
     }
 
     String toastForTests() {
@@ -347,6 +397,26 @@ public final class TaiwanIdPanel extends JPanel {
 
     String verifyMessageForTests() {
         return verifyResult.getText();
+    }
+
+    List<String> buttonLabelsForTests() {
+        List<String> labels = new ArrayList<>();
+        collectButtonLabels(this, labels);
+        return labels;
+    }
+
+    private static void collectButtonLabels(java.awt.Container root, List<String> labels) {
+        for (Component child : root.getComponents()) {
+            if (child instanceof javax.swing.JButton) {
+                String text = ((javax.swing.JButton) child).getText();
+                if (text != null && !text.isBlank()) {
+                    labels.add(text);
+                }
+            }
+            if (child instanceof java.awt.Container) {
+                collectButtonLabels((java.awt.Container) child, labels);
+            }
+        }
     }
 
     void selectRegionForTests(Character letter) {
@@ -385,20 +455,55 @@ public final class TaiwanIdPanel extends JPanel {
         generateButton.doClick();
     }
 
-    void clickGenerateCopyForTests() {
-        generateCopyButton.doClick();
+    void clickCopyAllForTests() {
+        copyAllButton.doClick();
     }
 
-    void clickCopyForTests() {
-        copyButton.doClick();
+    JList<String> resultListForTests() {
+        return resultList;
     }
 
-    void clickVerifyForTests() {
-        verifyButton.doClick();
+    Rectangle resultCellBoundsForTests(int index) {
+        return resultList.getCellBounds(index, index);
+    }
+
+    String clickResultPointForTests(int x, int y) {
+        return copyIdAt(new Point(x, y));
+    }
+
+    String clickResultRowForTests(int index) {
+        Rectangle bounds = resultList.getCellBounds(index, index);
+        if (bounds == null) {
+            return null;
+        }
+        return copyIdAt(new Point(bounds.x + Math.max(1, bounds.width / 2),
+                bounds.y + Math.max(1, bounds.height / 2)));
+    }
+
+    String clickResultWhitespaceForTests() {
+        int last = resultModel.size() - 1;
+        Rectangle lastCell = last >= 0 ? resultList.getCellBounds(last, last) : new Rectangle(0, 0, 10, 10);
+        int y = (lastCell == null ? 0 : lastCell.y + lastCell.height + 8);
+        int x = 8;
+        return copyIdAt(new Point(x, y));
+    }
+
+    Cursor resultCursorForTests() {
+        return resultList.getCursor();
+    }
+
+    void moveResultMouseForTests(int x, int y) {
+        MouseEvent event = new MouseEvent(resultList, MouseEvent.MOUSE_MOVED, 0, 0, x, y, 0, false);
+        resultList.dispatchEvent(event);
     }
 
     int regionOptionCountForTests() {
         return regionCombo.getItemCount();
+    }
+
+    void layoutForTests(int width, int height) {
+        setSize(width, height);
+        layoutTree(this);
     }
 
     static void copyToSystemClipboard(String text) {
@@ -411,7 +516,7 @@ public final class TaiwanIdPanel extends JPanel {
         panel.selectRegionForTests('A');
         panel.selectGenderForTests(Gender.MALE);
         panel.selectCountForTests(5);
-        panel.generate(false);
+        panel.generate();
         panel.setVerifyTextForTests("A123456789");
         return panel;
     }
@@ -441,6 +546,23 @@ public final class TaiwanIdPanel extends JPanel {
             } else {
                 child.doLayout();
             }
+        }
+    }
+
+    private static final class IdRowRenderer extends DefaultListCellRenderer {
+        @Override
+        public Component getListCellRendererComponent(
+                JList<?> list, Object value, int index, boolean isSelected, boolean cellHasFocus) {
+            JLabel label = (JLabel) super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+            label.setFont(list.getFont());
+            label.setHorizontalAlignment(SwingConstants.LEFT);
+            label.setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 8));
+            if (!isSelected) {
+                label.setBackground(CandyTheme.FIELD);
+                label.setForeground(CandyTheme.INK);
+            }
+            label.setOpaque(true);
+            return label;
         }
     }
 

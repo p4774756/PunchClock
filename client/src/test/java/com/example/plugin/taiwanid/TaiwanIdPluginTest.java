@@ -16,6 +16,8 @@ import org.junit.Test;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.SwingUtilities;
+import java.awt.Cursor;
+import java.awt.Rectangle;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
@@ -81,15 +83,31 @@ public class TaiwanIdPluginTest {
     }
 
     @Test
+    public void panelHasNoRedundantGenerateCopyOrVerifyButtons() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            TaiwanIdPanel panel = new TaiwanIdPanel(new Random(1L), text -> { });
+            List<String> labels = panel.buttonLabelsForTests();
+            assertTrue(labels.toString(), labels.contains("產生"));
+            assertTrue(labels.toString(), labels.contains("全部複製"));
+            assertFalse(labels.toString(), labels.contains("產生並複製"));
+            assertFalse(labels.toString(), labels.contains("驗證"));
+            assertFalse(labels.toString(), labels.contains("複製"));
+            assertEquals(labels.toString(), 2, labels.size());
+        });
+    }
+
+    @Test
     public void panelGeneratesCopiesAndValidates() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             AtomicReference<String> copied = new AtomicReference<>();
             TaiwanIdPanel panel = new TaiwanIdPanel(new Random(42L), copied::set);
             assertEquals(23, panel.regionOptionCountForTests()); // 隨機 + 22 縣市
+            assertEquals(TaiwanIdPanel.VERIFY_HINT, panel.verifyMessageForTests());
             panel.selectRegionForTests('H');
             panel.selectGenderForTests(Gender.FEMALE);
             panel.selectCountForTests(5);
             panel.clickGenerateForTests();
+            panel.layoutForTests(380, 600);
             List<String> ids = panel.currentIdsForTests();
             assertEquals(5, ids.size());
             for (String id : ids) {
@@ -99,17 +117,39 @@ public class TaiwanIdPluginTest {
             }
             assertEquals(String.join("\n", ids), panel.resultTextForTests());
 
-            panel.clickCopyForTests();
+            panel.clickCopyAllForTests();
             assertEquals(String.join(System.lineSeparator(), ids), copied.get());
-            assertTrue(panel.toastForTests().contains("已複製 5 筆"));
+            assertEquals("已複製 5 筆", panel.toastForTests());
+
+            copied.set("UNCHANGED");
+            String second = panel.clickResultRowForTests(1);
+            assertEquals(ids.get(1), second);
+            assertEquals(ids.get(1), copied.get());
+            assertEquals("已複製 " + ids.get(1), panel.toastForTests());
+
+            copied.set("UNCHANGED");
+            assertEquals(null, panel.clickResultWhitespaceForTests());
+            assertEquals("UNCHANGED", copied.get());
+            assertEquals("已複製 " + ids.get(1), panel.toastForTests());
+
+            Rectangle first = panel.resultCellBoundsForTests(0);
+            assertNotNull(first);
+            panel.moveResultMouseForTests(first.x + 4, first.y + 4);
+            assertEquals(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR), panel.resultCursorForTests());
+            Rectangle last = panel.resultCellBoundsForTests(ids.size() - 1);
+            assertNotNull(last);
+            panel.moveResultMouseForTests(last.x + 4, last.y + last.height + 8);
+            assertEquals(Cursor.getDefaultCursor(), panel.resultCursorForTests());
 
             copied.set(null);
             panel.selectCountForTests(1);
-            panel.clickGenerateCopyForTests();
+            panel.clickGenerateForTests();
+            panel.layoutForTests(380, 600);
             assertEquals(1, panel.currentIdsForTests().size());
-            assertEquals(panel.currentIdsForTests().get(0), copied.get());
-            assertTrue(panel.toastForTests().contains("已複製"));
-            assertTrue(panel.toastForTests().contains(panel.currentIdsForTests().get(0)));
+            panel.clickCopyAllForTests();
+            String only = panel.currentIdsForTests().get(0);
+            assertEquals(only, copied.get());
+            assertEquals("已複製 " + only, panel.toastForTests());
 
             panel.setVerifyTextForTests("A123456789");
             assertEquals("有效 · 臺北市 · 男", panel.verifyMessageForTests());
@@ -117,6 +157,8 @@ public class TaiwanIdPluginTest {
             assertEquals("檢查碼無效", panel.verifyMessageForTests());
             panel.setVerifyTextForTests("nope");
             assertEquals("格式／檢查碼無效", panel.verifyMessageForTests());
+            panel.setVerifyTextForTests("");
+            assertEquals(TaiwanIdPanel.VERIFY_HINT, panel.verifyMessageForTests());
         });
     }
 
