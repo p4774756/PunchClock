@@ -539,6 +539,10 @@ public final class ServerApp {
             if (!clientRelease.changeLines().isEmpty()) {
                 update.put("changes", clientRelease.changeLines());
             }
+            String releaseNotes = clientRelease.releaseNotesFor(appVersion);
+            if (!releaseNotes.isEmpty()) {
+                update.put("releaseNotes", releaseNotes);
+            }
             response.put("update", update);
         }
         // 取走即從佇列移除，之後若回應沒送到桌面端（逾時、斷線）這批指令就遺失；

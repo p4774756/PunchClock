@@ -25,8 +25,6 @@ final class AppClientUpdateUi {
 
   private static final DateTimeFormatter UPDATE_CHECK_TIME =
           DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
-  private static final int UPDATE_NOTES_SHOWN = 4;
-
   private final App app;
 
   AppClientUpdateUi(App app) {
@@ -214,7 +212,7 @@ final class AppClientUpdateUi {
     detail.append("新版 ").append(ClientUpdateCoordinator.describe(notice));
     detail.append("\n大小 ").append(formatUpdateSize(notice.size));
     detail.append("\n目前 ").append(AppVersion.displayLabel());
-    String notes = ReleaseNotes.dialogSection(previewChanges(notice), previewChangesHidden(notice));
+    String notes = notesSection(notice);
     if (!notes.isEmpty()) {
       detail.append("\n\n").append(notes);
     }
@@ -262,15 +260,15 @@ final class AppClientUpdateUi {
     }
   }
 
-  static List<String> previewChanges(UpdateNotice notice) {
-    if (notice.changes.size() <= UPDATE_NOTES_SHOWN) {
-      return notice.changes;
+  /** 「這次修改：」完整本文，不截斷、不加「…還有 N 項」。 */
+  static String notesSection(UpdateNotice notice) {
+    if (notice == null) {
+      return "";
     }
-    return notice.changes.subList(0, UPDATE_NOTES_SHOWN);
-  }
-
-  static int previewChangesHidden(UpdateNotice notice) {
-    return notice.changesMore + Math.max(0, notice.changes.size() - UPDATE_NOTES_SHOWN);
+    if (notice.releaseNotes != null && !notice.releaseNotes.isBlank()) {
+      return GithubReleaseNotes.dialogSection(notice.releaseNotes);
+    }
+    return GithubReleaseNotes.dialogSection(GithubReleaseNotes.formatFallbackLines(notice.changes));
   }
 
   void announceOffer(UpdateNotice notice) {
@@ -314,8 +312,23 @@ final class AppClientUpdateUi {
       return;
     }
     detailArea.setText(text);
-    fitUpdateDetail(detailArea);
+    if (detailArea.getDocument().getLength() > 0) {
+      detailArea.setCaretPosition(0);
+    }
+    JScrollPane scroll = app.serverRefs.updateStatusDetailScroll;
+    if (scroll != null) {
+      scroll.getVerticalScrollBar().setValue(0);
+      scroll.revalidate();
+    }
     detailArea.revalidate();
+    SwingUtilities.invokeLater(() -> {
+      if (detailArea.getDocument().getLength() > 0) {
+        detailArea.setCaretPosition(0);
+      }
+      if (scroll != null) {
+        scroll.getVerticalScrollBar().setValue(0);
+      }
+    });
   }
 
   static void fitUpdateDetail(JTextArea area) {

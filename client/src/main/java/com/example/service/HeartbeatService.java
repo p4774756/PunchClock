@@ -93,6 +93,8 @@ public class HeartbeatService implements HeartbeatEvents {
         public final List<String> changes;
         /** {@link #changes} 之外還有幾筆沒列出。 */
         public final int changesMore;
+        /** 已整理好的跨版本（或單版）更新說明本文，不含「這次修改：」；舊伺服器沒帶時為空。 */
+        public final String releaseNotes;
 
         public UpdateNotice(String version, String sourceDigest, String sha256, long size, String path) {
             this(version, sourceDigest, "", sha256, size, path);
@@ -105,6 +107,11 @@ public class HeartbeatService implements HeartbeatEvents {
 
         public UpdateNotice(String version, String sourceDigest, String releaseTime, String sha256,
                             long size, String path, List<String> changes, int changesMore) {
+            this(version, sourceDigest, releaseTime, sha256, size, path, changes, changesMore, "");
+        }
+
+        public UpdateNotice(String version, String sourceDigest, String releaseTime, String sha256,
+                            long size, String path, List<String> changes, int changesMore, String releaseNotes) {
             this.version = version == null ? "" : version;
             this.sourceDigest = sourceDigest == null ? "" : sourceDigest;
             this.releaseTime = releaseTime == null ? "" : releaseTime;
@@ -113,6 +120,7 @@ public class HeartbeatService implements HeartbeatEvents {
             this.path = path == null ? "" : path;
             this.changes = changes == null || changes.isEmpty() ? List.of() : List.copyOf(changes);
             this.changesMore = Math.max(0, changesMore);
+            this.releaseNotes = releaseNotes == null ? "" : releaseNotes;
         }
     }
 

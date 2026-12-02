@@ -1,5 +1,7 @@
 package com.example.server;
 
+import com.example.GithubReleaseNotes;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -73,9 +75,36 @@ public class ServerAppClientUpdateTest {
     @Test
     public void heartbeatListsReleaseBodyLines() throws Exception {
         JsonObject hb = heartbeat("1.7.0");
-        JsonArray changes = hb.getAsJsonObject("update").getAsJsonArray("changes");
+        JsonObject update = hb.getAsJsonObject("update");
+        JsonArray changes = update.getAsJsonArray("changes");
         assertEquals(2, changes.size());
         assertEquals("聊天視窗只晃一下", changes.get(0).getAsString());
+        assertEquals("・聊天視窗只晃一下\n・比較舊的修改", update.get("releaseNotes").getAsString());
+    }
+
+    @Test
+    public void heartbeatAggregatesReleaseNotesAcrossVersions() throws Exception {
+        app.stop();
+        ClientRelease multi = new ClientRelease("4.4.16", "2026-12-03T00:00:00Z", SHA, 12_345L,
+                "https://github.com/p4774756/PunchClock/releases/download/v4.4.16/SysHelper.jar",
+                List.of("SysHelper.jar（需先安裝 Java 11 或以上）。", "相對 v4.4.15 的變更：", "好友訊息改走 SSE（#1267）"),
+                List.of(
+                        GithubReleaseNotes.Release.published("4.4.16",
+                                "SysHelper.jar（需先安裝 Java 11 或以上）。\n\n相對 v4.4.15 的變更：\n- 好友訊息改走 SSE（#1267）"),
+                        GithubReleaseNotes.Release.published("4.4.15",
+                                "SysHelper.jar（需先安裝 Java 11 或以上）。\n\n相對 v4.4.14 的變更：\n- 新增身分證產生器（#1266）"),
+                        GithubReleaseNotes.Release.published("4.4.14", "- 舊版")));
+        app = new ServerApp(multi).start(0);
+        base = "http://127.0.0.1:" + app.port();
+
+        JsonObject hb = heartbeat("4.4.14");
+        String notes = hb.getAsJsonObject("update").get("releaseNotes").getAsString();
+        assertEquals("v4.4.16\n・好友訊息改走 SSE（#1267）\n\nv4.4.15\n・新增身分證產生器（#1266）", notes);
+        assertFalse(notes.contains("舊版"));
+
+        JsonObject oneBehind = heartbeat("4.4.15");
+        assertEquals("・好友訊息改走 SSE（#1267）",
+                oneBehind.getAsJsonObject("update").get("releaseNotes").getAsString());
     }
 
     @Test

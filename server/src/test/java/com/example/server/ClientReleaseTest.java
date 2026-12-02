@@ -124,4 +124,44 @@ public class ClientReleaseTest {
         assertEquals("4.0.3", ClientRelease.versionFromTag("v4.0.3"));
         assertEquals("4.0.3", ClientRelease.versionFromTag("V4.0.3"));
     }
+
+    @Test
+    public void fromGithubListKeepsPublishedHistoryAndPicksLatestJar() {
+        String json = "["
+                + "{\"tag_name\":\"v4.4.16\",\"draft\":false,\"prerelease\":false,"
+                + "\"published_at\":\"2026-12-03T00:00:00Z\","
+                + "\"body\":\"SysHelper.jar（需先安裝 Java 11 或以上）。\\n\\n相對 v4.4.15 的變更：\\n- SSE（#1267）\","
+                + "\"assets\":[{\"name\":\"SysHelper.jar\",\"size\":12345,"
+                + "\"browser_download_url\":\"https://github.com/p4774756/PunchClock/releases/download/v4.4.16/SysHelper.jar\","
+                + "\"digest\":\"sha256:" + DIGEST + "\"}]},"
+                + "{\"tag_name\":\"v4.4.15\",\"draft\":false,\"prerelease\":true,"
+                + "\"body\":\"不該列入\","
+                + "\"assets\":[{\"name\":\"SysHelper.jar\",\"size\":12345,"
+                + "\"browser_download_url\":\"https://github.com/p4774756/PunchClock/releases/download/v4.4.15/SysHelper.jar\","
+                + "\"digest\":\"sha256:" + DIGEST + "\"}]},"
+                + "{\"tag_name\":\"v4.4.15\",\"draft\":false,\"prerelease\":false,"
+                + "\"body\":\"- 身分證產生器（#1266）\","
+                + "\"assets\":[{\"name\":\"SysHelper.jar\",\"size\":12345,"
+                + "\"browser_download_url\":\"https://github.com/p4774756/PunchClock/releases/download/v4.4.15/SysHelper.jar\","
+                + "\"digest\":\"sha256:" + DIGEST + "\"}]}"
+                + "]";
+        ClientRelease release = ClientRelease.fromGithubList(JsonParser.parseString(json));
+        assertTrue(release.isAvailable());
+        assertEquals("4.4.16", release.version());
+        assertEquals(2, release.history().size());
+        assertEquals("4.4.16", release.history().get(0).version);
+        assertEquals("4.4.15", release.history().get(1).version);
+        String notes = release.releaseNotesFor("4.4.14");
+        assertTrue(notes.contains("v4.4.16"));
+        assertTrue(notes.contains("・SSE（#1267）"));
+        assertTrue(notes.contains("v4.4.15"));
+        assertTrue(notes.contains("・身分證產生器（#1266）"));
+        assertFalse(notes.contains("不該列入"));
+        assertFalse(notes.contains("SysHelper.jar"));
+    }
+
+    @Test
+    public void fromGithubListRejectsNonArray() {
+        assertFalse(ClientRelease.fromGithubList(JsonParser.parseString("{\"tag_name\":\"v1.0.0\"}")).isAvailable());
+    }
 }

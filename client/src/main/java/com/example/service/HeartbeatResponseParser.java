@@ -192,7 +192,8 @@ final class HeartbeatResponseParser {
         }
         return new HeartbeatService.UpdateNotice(
                 version, "", jsonString(update, "releaseTime"), sha256, size, path,
-                jsonChanges(update), jsonInt(update, "changesMore"));
+                jsonChanges(update), jsonInt(update, "changesMore"),
+                jsonString(update, "releaseNotes"));
     }
 
     private static List<String> jsonChanges(JsonObject update) {
