@@ -8,6 +8,149 @@ export const STATUS_POLL_MS = 20000;
 export const WORKING_LABEL = 'Oki 上工中';
 export const IDLE_LABEL = 'Oki 待命中';
 
+/** 左上角頭像姿勢（#1248）。路徑不含 cache query，套用時再接上 ?v=。 */
+export const OKI_POSE = Object.freeze({
+  default: '/img/oki-avatar.webp',
+  idle: '/img/oki-pose-idle.webp',
+  coffee: '/img/oki-pose-coffee.webp',
+  working: '/img/oki-pose-working.webp',
+  done: '/img/oki-pose-done.webp'
+});
+export const OKI_IDLE_POSE_KEYS = Object.freeze(['default', 'idle', 'coffee']);
+export const OKI_ALL_POSE_KEYS = Object.freeze(['default', 'idle', 'coffee', 'working', 'done']);
+export const OKI_IDLE_CYCLE_MIN_MS = 45000;
+export const OKI_IDLE_CYCLE_MAX_MS = 90000;
+export const OKI_DONE_BURST_MS = 10 * 60 * 1000;
+export const OKI_MANUAL_HOLD_MS = 20000;
+
+
+export function cacheQueryFromSrc(src) {
+  const s = String(src == null ? '' : src);
+  const q = s.indexOf('?');
+  return q >= 0 ? s.slice(q) : '';
+}
+
+export function poseSrc(key, cacheQuery) {
+  const path = OKI_POSE[key] || OKI_POSE.default;
+  return path + (cacheQuery || '');
+}
+
+export function poseKeyFromSrc(src) {
+  const path = String(src == null ? '' : src).split('?')[0];
+  for (const key of OKI_ALL_POSE_KEYS) {
+    if (OKI_POSE[key] === path) return key;
+  }
+  return 'default';
+}
+
+export function nextPoseKey(currentKey, keys) {
+  const list = keys && keys.length ? keys : OKI_ALL_POSE_KEYS;
+  const i = list.indexOf(currentKey);
+  const idx = i >= 0 ? (i + 1) % list.length : 0;
+  return list[idx];
+}
+
+export function latestCompletionMs(body) {
+  const tiger = tigerFromPublic(body);
+  const list = tiger && Array.isArray(tiger.completedToday) ? tiger.completedToday : [];
+  let latest = 0;
+  for (const row of list) {
+    if (!row || typeof row !== 'object') continue;
+    let t = 0;
+    if (typeof row.at === 'number' && Number.isFinite(row.at)) t = row.at;
+    else if (typeof row.at === 'string' && row.at) t = Date.parse(row.at);
+    if (Number.isFinite(t) && t > latest) latest = t;
+  }
+  return latest;
+}
+
+export function isCompletedRecently(body, now, windowMs) {
+  const t = latestCompletionMs(body);
+  const at = typeof now === 'number' && Number.isFinite(now) ? now : Date.now();
+  const win = windowMs == null ? OKI_DONE_BURST_MS : windowMs;
+  return t > 0 && at - t >= 0 && at - t < win;
+}
+
+/** 決定目前該顯示哪一個姿勢。手動切換在 hold 期間優先於狀態姿勢。 */
+export function resolveOkiPoseKey(opts) {
+  const o = opts && typeof opts === 'object' ? opts : {};
+  const now = typeof o.now === 'number' && Number.isFinite(o.now) ? o.now : Date.now();
+  if (o.manualKey && OKI_POSE[o.manualKey] && (o.manualUntil == null || now < o.manualUntil)) {
+    return o.manualKey;
+  }
+  if (o.active) return 'working';
+  if (typeof o.doneUntil === 'number' && now < o.doneUntil) return 'done';
+  if (o.completedRecently) return 'done';
+  return OKI_IDLE_POSE_KEYS.indexOf(o.idleKey) >= 0 ? o.idleKey : 'default';
+}
+
+export function prefersReducedMotion(win) {
+  if (!win || typeof win.matchMedia !== 'function') return false;
+  try {
+    const q = win.matchMedia('(prefers-reduced-motion: reduce)');
+    return !!(q && q.matches);
+  } catch (_err) {
+    return false;
+  }
+}
+
+export function nextIdleCycleDelay(randomFn) {
+  const rnd = typeof randomFn === 'function' ? randomFn() : Math.random();
+  const unit = Number.isFinite(rnd) ? Math.min(1, Math.max(0, rnd)) : 0;
+  const span = OKI_IDLE_CYCLE_MAX_MS - OKI_IDLE_CYCLE_MIN_MS;
+  return OKI_IDLE_CYCLE_MIN_MS + Math.min(span, Math.floor(unit * (span + 1)));
+}
+
+export function preloadOkiPoses(cacheQuery, ImageCtor) {
+  if (typeof ImageCtor !== 'function') return [];
+  const created = [];
+  for (const key of OKI_ALL_POSE_KEYS) {
+    if (key === 'default') continue;
+    const im = new ImageCtor();
+    if (!im) continue;
+    try { im.decoding = 'async'; } catch (_err) {}
+    im.src = poseSrc(key, cacheQuery);
+    created.push(im);
+  }
+  return created;
+}
+
+function avatarImages(root) {
+  if (!root || typeof root.querySelector !== 'function') return [];
+  return [
+    root.querySelector('[data-aquarium-avatar]'),
+    root.querySelector('[data-aquarium-avatar-lg]')
+  ].filter(Boolean);
+}
+
+export function applyOkiPose(root, key, cacheQuery, opts) {
+  if (!root) return;
+  const src = poseSrc(key, cacheQuery);
+  const animate = !!(opts && opts.animate);
+  const win = opts && opts.win;
+  for (const img of avatarImages(root)) {
+    const current = (img.getAttribute && img.getAttribute('src')) || img.src || '';
+    if (current === src) continue;
+    if (img.setAttribute) img.setAttribute('src', src);
+    if ('src' in img) img.src = src;
+    if (animate && img.classList && typeof img.classList.add === 'function') {
+      img.classList.add('is-swapping');
+      const drop = () => {
+        if (img.classList && typeof img.classList.remove === 'function') {
+          img.classList.remove('is-swapping');
+        }
+      };
+      if (win && typeof win.requestAnimationFrame === 'function') {
+        win.requestAnimationFrame(() => win.requestAnimationFrame(drop));
+      } else if (win && typeof win.setTimeout === 'function') {
+        win.setTimeout(drop, 160);
+      } else {
+        drop();
+      }
+    }
+  }
+}
+
 const ISSUE_RE = /#(\d+)/;
 const CONVENTIONAL_COMMIT_RE = /^(#\d+\s*)?(?:feat|fix|perf|chore|docs|style|refactor|test|build|ci|revert)(\([^)]*\))?:\s*/i;
 const OKI_OWNER_LABELS = Object.freeze(['特助 Oki', 'Oki 親自做']);
@@ -191,8 +334,9 @@ export function workItemsFromPublic(body) {
 }
 
 /** 把 /api/office/public 的 JSON 編成小卡文案。 */
-export function formatStatusBadge(body) {
+export function formatStatusBadge(body, now) {
   const items = workItemsFromPublic(body && typeof body === 'object' ? body : null);
+  const at = typeof now === 'number' && Number.isFinite(now) ? now : Date.now();
   const oki = okiDirectFromPublic(body);
   const tiger = tigerFromPublic(body);
   const tigerBusy = !!(tiger && isWorkingTigerStatus(tiger.status) && Array.isArray(tiger.active) && tiger.active.length);
@@ -207,13 +351,18 @@ export function formatStatusBadge(body) {
   const aria = active
     ? (note ? title + '：' + note : title)
     : IDLE_LABEL;
+  const lastCompletedAt = latestCompletionMs(body && typeof body === 'object' ? body : null);
+  const recentlyDone = !active && lastCompletedAt > 0 && at - lastCompletedAt >= 0
+    && at - lastCompletedAt < OKI_DONE_BURST_MS;
   return {
     active,
     title,
     note,
     count,
     items,
-    ariaLabel: aria
+    ariaLabel: aria,
+    lastCompletedAt,
+    recentlyDone
   };
 }
 
@@ -274,7 +423,7 @@ export function renderStatusBadge(root, view, opts) {
   if (toggle) {
     toggle.setAttribute('aria-label', data.ariaLabel);
     toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-    toggle.disabled = !data.active;
+    toggle.disabled = false;
   }
   if (panel) setHidden(panel, !expanded);
   if (listEl) {
@@ -320,13 +469,76 @@ export function mountAquariumStatus(opts) {
   if (!root) return null;
   const fetchFn = (opts && opts.fetchFn) || (win.fetch ? win.fetch.bind(win) : null);
   const intervalMs = Number(opts && opts.intervalMs) > 0 ? Number(opts.intervalMs) : STATUS_POLL_MS;
-  let view = formatStatusBadge(null);
+  const nowFn = (opts && typeof opts.nowFn === 'function') ? opts.nowFn : () => Date.now();
+  const randomFn = (opts && typeof opts.randomFn === 'function') ? opts.randomFn : Math.random;
+  const ImageCtor = (opts && opts.ImageCtor) || (win && win.Image) || null;
+  let view = formatStatusBadge(null, nowFn());
   let expanded = false;
   let timer = 0;
+  let idleTimer = 0;
   let closed = false;
+  let idleKey = 'default';
+  let doneUntil = 0;
+  let manualKey = '';
+  let manualUntil = 0;
+
+  const firstAvatar = root.querySelector('[data-aquarium-avatar]');
+  const cacheQuery = cacheQueryFromSrc(
+    (firstAvatar && firstAvatar.getAttribute && firstAvatar.getAttribute('src'))
+      || (firstAvatar && firstAvatar.src)
+      || ''
+  );
+  preloadOkiPoses(cacheQuery, ImageCtor);
+
+  function currentKey() {
+    return resolveOkiPoseKey({
+      active: !!(view && view.active),
+      doneUntil,
+      completedRecently: !!(view && view.recentlyDone),
+      idleKey,
+      manualKey,
+      manualUntil,
+      now: nowFn()
+    });
+  }
+
+  function clearIdleTimer() {
+    if (idleTimer && win && typeof win.clearTimeout === 'function') win.clearTimeout(idleTimer);
+    idleTimer = 0;
+  }
+
+  function scheduleIdleCycle() {
+    clearIdleTimer();
+    if (closed || !win || typeof win.setTimeout !== 'function') return;
+    const now = nowFn();
+    if (manualKey && now < manualUntil) {
+      idleTimer = win.setTimeout(() => {
+        manualKey = '';
+        manualUntil = 0;
+        paint();
+      }, Math.max(0, manualUntil - now));
+      return;
+    }
+    const key = currentKey();
+    if (key === 'done' && doneUntil > now) {
+      idleTimer = win.setTimeout(() => { paint(); }, Math.max(0, doneUntil - now));
+      return;
+    }
+    if (key === 'working' || key === 'done') return;
+    if (prefersReducedMotion(win)) return;
+    idleTimer = win.setTimeout(() => {
+      idleKey = nextPoseKey(idleKey, OKI_IDLE_POSE_KEYS);
+      paint();
+    }, nextIdleCycleDelay(randomFn));
+  }
 
   function paint() {
     renderStatusBadge(root, view, { expanded });
+    applyOkiPose(root, currentKey(), cacheQuery, {
+      animate: !prefersReducedMotion(win),
+      win
+    });
+    scheduleIdleCycle();
   }
 
   function onToggle(ev) {
@@ -338,6 +550,15 @@ export function mountAquariumStatus(opts) {
       return;
     }
     expanded = !expanded;
+    paint();
+  }
+
+  function onAvatarClick(ev) {
+    stopBadgeEvent(ev);
+    if (typeof ev.preventDefault === 'function') ev.preventDefault();
+    const now = nowFn();
+    manualKey = nextPoseKey(currentKey(), OKI_ALL_POSE_KEYS);
+    manualUntil = now + OKI_MANUAL_HOLD_MS;
     paint();
   }
 
@@ -357,6 +578,12 @@ export function mountAquariumStatus(opts) {
   const toggle = root.querySelector('[data-aquarium-status-toggle]')
     || root.querySelector('[data-aquarium-status-btn]');
   if (toggle) toggle.addEventListener('click', onToggle);
+  const avatars = avatarImages(root);
+  for (const img of avatars) {
+    if (img && typeof img.addEventListener === 'function') {
+      img.addEventListener('click', onAvatarClick);
+    }
+  }
   if (win && typeof win.addEventListener === 'function') {
     win.addEventListener('pointerdown', onOutside);
   }
@@ -367,8 +594,16 @@ export function mountAquariumStatus(opts) {
     const body = await readPublicStatus(fetchFn);
     if (closed) return view;
     if (body) {
-      view = formatStatusBadge(body);
+      const wasActive = !!(view && view.active);
+      view = formatStatusBadge(body, nowFn());
       if (!view.active) expanded = false;
+      const now = nowFn();
+      if (wasActive && !view.active) {
+        doneUntil = Math.max(doneUntil, now + OKI_DONE_BURST_MS);
+      }
+      if (view.lastCompletedAt) {
+        doneUntil = Math.max(doneUntil, view.lastCompletedAt + OKI_DONE_BURST_MS);
+      }
       paint();
     }
     return view;
@@ -383,16 +618,23 @@ export function mountAquariumStatus(opts) {
     refresh,
     getView: () => view,
     isExpanded: () => expanded,
+    getPoseKey: () => currentKey(),
     destroy() {
       this.stop();
     },
     stop() {
       closed = true;
+      clearIdleTimer();
       if (timer && win && typeof win.clearInterval === 'function') win.clearInterval(timer);
       timer = 0;
       root.removeEventListener('pointerdown', onInside);
       root.removeEventListener('click', onInside);
       if (toggle) toggle.removeEventListener('click', onToggle);
+      for (const img of avatars) {
+        if (img && typeof img.removeEventListener === 'function') {
+          img.removeEventListener('click', onAvatarClick);
+        }
+      }
       if (win && typeof win.removeEventListener === 'function') {
         win.removeEventListener('pointerdown', onOutside);
       }
