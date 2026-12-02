@@ -68,7 +68,9 @@ public class SchedulerService {
             randomOffsetSec = task.getRandomOffsetSeconds();
             actualTriggerTime = task.getActualTriggerTime();
         } else if (task.isUseRandomOffset()) {
-            randomOffsetSec = ThreadLocalRandom.current().nextInt(-300, 301);
+            randomOffsetSec = ThreadLocalRandom.current().nextInt(
+                    -SlotScheduleHelper.RANDOM_OFFSET_MAX_SECONDS,
+                    SlotScheduleHelper.RANDOM_OFFSET_MAX_SECONDS + 1);
             actualTriggerTime = targetTime.plusSeconds(randomOffsetSec);
             task.setRandomOffsetSeconds(randomOffsetSec);
             task.setActualTriggerTime(actualTriggerTime);

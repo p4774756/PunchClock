@@ -565,12 +565,17 @@ public class SlotController {
             return false;
         }
 
-        LocalDateTime nextTime = skipRemainingTodayWindow
-                ? nextSlotTimeAfterToday(slot.hour, slot.minute)
-                : (forceRecompute
-                        ? nextSlotTime(slot.hour, slot.minute, LocalDateTime.now())
-                        : resolveNextScheduleTime(kind, task, slot));
-        resetTaskForSchedule(task, kind, slot, nextTime);
+        SlotScheduleHelper.RestoreDecision decision = SlotScheduleHelper.resolveRestore(
+                task,
+                slot.hour,
+                slot.minute,
+                slot.useRandomOffset,
+                config.weekdaysOnly,
+                activeSkipDates(),
+                LocalDateTime.now(),
+                skipRemainingTodayWindow,
+                forceRecompute);
+        resetTaskForSchedule(task, kind, slot, decision.targetTime, decision.preservePersistedTrigger);
 
         boolean ok = schedulerService.scheduleTask(
                 task,
@@ -580,22 +585,6 @@ public class SlotController {
                 t -> SwingUtilities.invokeLater(() -> rescheduleSlotAfterRun(t)));
         onSlotStateChanged.run();
         return ok;
-    }
-
-    private LocalDateTime resolveNextScheduleTime(WorkSlot.Kind kind, CheckInTask task, SlotSettings slot) {
-        LocalDateTime now = LocalDateTime.now();
-        LocalDateTime natural = nextSlotTime(slot.hour, slot.minute, now);
-        if (task.getStatus() == TaskStatus.SCHEDULED && task.hasComputedSchedule()) {
-            LocalDateTime trigger = task.getActualTriggerTime();
-            // 觸發日仍是下一個可打卡日就沿用；跳過日期增減使日期對不上時，改算下一個時分。
-            if (trigger != null && trigger.isAfter(now)
-                    && !SlotScheduleHelper.isBlockedDay(trigger.toLocalDate(), config.weekdaysOnly, activeSkipDates())
-                    && !trigger.toLocalDate().isAfter(natural.toLocalDate())) {
-                task.setTargetTime(trigger.withSecond(0).withNano(0));
-                return task.getTargetTime();
-            }
-        }
-        return natural;
     }
 
     private LocalDateTime nextSlotTime(int hour, int minute, LocalDateTime after) {
@@ -614,12 +603,27 @@ public class SlotController {
 
     private void resetTaskForSchedule(
             CheckInTask task, WorkSlot.Kind kind, SlotSettings slot, LocalDateTime targetTime) {
+        resetTaskForSchedule(task, kind, slot, targetTime, false);
+    }
+
+    private void resetTaskForSchedule(
+            CheckInTask task,
+            WorkSlot.Kind kind,
+            SlotSettings slot,
+            LocalDateTime targetTime,
+            boolean preservePersistedTrigger) {
         schedulerService.stopTimer(kind.id);
         task.setName(WorkSlot.normalizeName(kind, task.getName()));
         task.setTargetTime(targetTime);
         SlotScheduleHelper.applySlotSettings(task, slot);
-        task.setActualTriggerTime(null);
-        task.setRandomOffsetSeconds(0);
+        if (preservePersistedTrigger && task.hasComputedSchedule()) {
+            // 目標時間錨在自然時分，偏移改依目前自然時分重算，讓排程服務沿用同一觸發時間。
+            task.setRandomOffsetSeconds(
+                    SlotScheduleHelper.offsetSeconds(targetTime, task.getActualTriggerTime()));
+        } else {
+            task.setActualTriggerTime(null);
+            task.setRandomOffsetSeconds(0);
+        }
         task.setResultMessage("");
         task.setStatus(TaskStatus.PENDING);
     }

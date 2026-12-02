@@ -6,6 +6,7 @@ import com.example.model.WorkSlot;
 import com.example.ui.TaskEditDialog;
 
 import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collection;
@@ -17,6 +18,9 @@ public final class SlotScheduleHelper {
 
     private SlotScheduleHelper() {
     }
+
+    /** 與 {@link SchedulerService} 骰出的 ± 秒數範圍相同（含邊界）。 */
+    public static final int RANDOM_OFFSET_MAX_SECONDS = 300;
 
     /**
      * 任務是不是「載入時發現排程已過期」才被標成已取消的（見 {@link TaskPersistenceService}）。
@@ -115,5 +119,87 @@ public final class SlotScheduleHelper {
 
     public static void applySlotSettings(CheckInTask task, ConfigPersistenceService.SlotSettings slot) {
         task.setUseRandomOffset(slot.useRandomOffset);
+    }
+
+    /**
+     * 重啟或刷新槽位時，目標時間永遠錨在設定的自然時分；
+     * 只有持久化的實際觸發時間仍對得上目前設定時才沿用，避免每次重啟再疊一次隨機偏移。
+     */
+    public static RestoreDecision resolveRestore(
+            CheckInTask task,
+            int hour,
+            int minute,
+            boolean useRandomOffset,
+            boolean weekdaysOnly,
+            Collection<LocalDate> skipDates,
+            LocalDateTime now,
+            boolean skipRemainingTodayWindow,
+            boolean forceRecompute) {
+        LocalDateTime natural = skipRemainingTodayWindow
+                ? nextTriggerTimeAfterTodaysSlot(hour, minute, weekdaysOnly, now, skipDates)
+                : nextTriggerTime(hour, minute, weekdaysOnly, now, skipDates);
+        if (skipRemainingTodayWindow || forceRecompute) {
+            return new RestoreDecision(natural, false);
+        }
+        return new RestoreDecision(natural, shouldPreservePersistedTrigger(
+                task, natural, useRandomOffset, weekdaysOnly, skipDates, now));
+    }
+
+    /**
+     * 已排程且尚未觸發的實際時間，若仍落在目前自然時分的合法範圍內就沿用。
+     */
+    public static boolean shouldPreservePersistedTrigger(
+            CheckInTask task,
+            LocalDateTime natural,
+            boolean useRandomOffset,
+            boolean weekdaysOnly,
+            Collection<LocalDate> skipDates,
+            LocalDateTime now) {
+        if (task == null || task.getStatus() != TaskStatus.SCHEDULED || !task.hasComputedSchedule()) {
+            return false;
+        }
+        LocalDateTime trigger = task.getActualTriggerTime();
+        if (trigger == null || now == null || !trigger.isAfter(now)) {
+            return false;
+        }
+        if (isBlockedDay(trigger.toLocalDate(), weekdaysOnly, skipDates)) {
+            return false;
+        }
+        if (natural == null || trigger.toLocalDate().isAfter(natural.toLocalDate())) {
+            return false;
+        }
+        return isTriggerValidForSlot(trigger, natural, useRandomOffset);
+    }
+
+    /**
+     * 隨機偏移開啟時，觸發時間須落在自然時分的 ±{@link #RANDOM_OFFSET_MAX_SECONDS} 秒內；
+     * 關閉時必須剛好等於自然時分。已飄移的時間（例如 09:00 ±5 分卻變成 08:40）不算合法。
+     */
+    public static boolean isTriggerValidForSlot(
+            LocalDateTime trigger, LocalDateTime natural, boolean useRandomOffset) {
+        if (trigger == null || natural == null) {
+            return false;
+        }
+        if (!useRandomOffset) {
+            return trigger.equals(natural);
+        }
+        long seconds = Math.abs(Duration.between(natural, trigger).getSeconds());
+        return seconds <= RANDOM_OFFSET_MAX_SECONDS;
+    }
+
+    /** 實際觸發時間相對自然時分的秒數（可為負）。 */
+    public static int offsetSeconds(LocalDateTime natural, LocalDateTime trigger) {
+        return (int) Duration.between(natural, trigger).getSeconds();
+    }
+
+    /** 重啟還原時的目標時間，以及是否沿用已持久化的實際觸發時間。 */
+    public static final class RestoreDecision {
+        public final LocalDateTime targetTime;
+        public final boolean preservePersistedTrigger;
+
+        public RestoreDecision(LocalDateTime targetTime, boolean preservePersistedTrigger) {
+            this.targetTime = targetTime;
+            this.preservePersistedTrigger = preservePersistedTrigger;
+        }
     }
 }
