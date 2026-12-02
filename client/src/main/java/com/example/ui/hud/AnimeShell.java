@@ -96,6 +96,7 @@ public final class AnimeShell extends JPanel {
     private Rectangle miniStartBounds;
     private boolean miniDragging;
     private boolean miniPressOnPin;
+    private int miniResizeDir;
     private boolean miniAlwaysOnTop;
     private String miniStatusText = "";
     private Runnable onMiniPinToggle;
@@ -131,7 +132,10 @@ public final class AnimeShell extends JPanel {
             @Override
             public void mouseMoved(MouseEvent e) {
                 if (miniMode) {
-                    setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+                    int dir = CollapsedClockResize.directionAt(e.getX(), e.getY(), getWidth(), getHeight());
+                    setCursor(dir != 0
+                            ? CollapsedClockResize.cursorFor(dir)
+                            : Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
                     return;
                 }
                 int id = hit(e.getX(), e.getY());
@@ -145,6 +149,12 @@ public final class AnimeShell extends JPanel {
 
             @Override
             public void mouseExited(MouseEvent e) {
+                if (miniMode) {
+                    if (miniResizeDir == 0 && !miniDragging) {
+                        setCursor(Cursor.getDefaultCursor());
+                    }
+                    return;
+                }
                 if (hot < 0) {
                     return;
                 }
@@ -158,11 +168,16 @@ public final class AnimeShell extends JPanel {
             public void mousePressed(MouseEvent e) {
                 if (miniMode && SwingUtilities.isLeftMouseButton(e)) {
                     miniDragging = false;
-                    miniPressOnPin = CollapsedDesktopClock.hitPin(
+                    miniResizeDir = CollapsedClockResize.directionAt(
+                            e.getX(), e.getY(), getWidth(), getHeight());
+                    miniPressOnPin = miniResizeDir == 0 && CollapsedDesktopClock.hitPin(
                             e.getX(), e.getY(), getWidth(), getHeight());
                     miniPressScreen = e.getLocationOnScreen();
                     java.awt.Window window = SwingUtilities.getWindowAncestor(AnimeShell.this);
                     miniStartBounds = window == null ? null : window.getBounds();
+                    if (miniResizeDir != 0) {
+                        setCursor(CollapsedClockResize.cursorFor(miniResizeDir));
+                    }
                     return;
                 }
                 activate(hit(e.getX(), e.getY()));
@@ -173,8 +188,9 @@ public final class AnimeShell extends JPanel {
                 if (!miniMode || !SwingUtilities.isLeftMouseButton(e) || miniPressScreen == null) {
                     return;
                 }
+                boolean wasResize = miniResizeDir != 0;
                 Point now = e.getLocationOnScreen();
-                if (!miniDragging && MiniBarDrag.isClick(miniPressScreen, now)) {
+                if (!wasResize && !miniDragging && MiniBarDrag.isClick(miniPressScreen, now)) {
                     if (miniPressOnPin && CollapsedDesktopClock.hitPin(
                             e.getX(), e.getY(), getWidth(), getHeight())) {
                         toggleMiniPin();
@@ -184,8 +200,13 @@ public final class AnimeShell extends JPanel {
                 }
                 miniDragging = false;
                 miniPressOnPin = false;
+                miniResizeDir = 0;
                 miniPressScreen = null;
                 miniStartBounds = null;
+                int hover = CollapsedClockResize.directionAt(e.getX(), e.getY(), getWidth(), getHeight());
+                setCursor(hover != 0
+                        ? CollapsedClockResize.cursorFor(hover)
+                        : Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             }
 
             @Override
@@ -196,17 +217,30 @@ public final class AnimeShell extends JPanel {
                 Point now = e.getLocationOnScreen();
                 int dx = now.x - miniPressScreen.x;
                 int dy = now.y - miniPressScreen.y;
+                java.awt.Window window = SwingUtilities.getWindowAncestor(AnimeShell.this);
+                if (!(window instanceof JFrame)) {
+                    return;
+                }
+                JFrame frame = (JFrame) window;
+                if (miniResizeDir != 0) {
+                    if (!miniDragging) {
+                        if (MiniBarDrag.isClick(dx, dy)) {
+                            return;
+                        }
+                        miniDragging = true;
+                    }
+                    Rectangle next = CollapsedClockResize.apply(miniStartBounds, dx, dy, miniResizeDir);
+                    Point loc = MiniBarDrag.clampLocation(
+                            next.x, next.y, next.width, next.height, screenRects());
+                    frame.setBounds(loc.x, loc.y, next.width, next.height);
+                    return;
+                }
                 if (!miniDragging) {
                     if (MiniBarDrag.isClick(dx, dy)) {
                         return;
                     }
                     miniDragging = true;
                 }
-                java.awt.Window window = SwingUtilities.getWindowAncestor(AnimeShell.this);
-                if (!(window instanceof JFrame)) {
-                    return;
-                }
-                JFrame frame = (JFrame) window;
                 int x = miniStartBounds.x + dx;
                 int y = miniStartBounds.y + dy;
                 Point clamped = MiniBarDrag.clampLocation(
@@ -278,6 +312,11 @@ public final class AnimeShell extends JPanel {
 
     public void setMiniMode(boolean miniMode) {
         this.miniMode = miniMode;
+        miniResizeDir = 0;
+        miniDragging = false;
+        miniPressOnPin = false;
+        miniPressScreen = null;
+        miniStartBounds = null;
         tabs.setVisible(!miniMode && !holdingHome);
         swapIllustrationButton.setVisible(!miniMode && holdingHome);
         layoutSwapIllustrationButton();
@@ -693,6 +732,9 @@ public final class AnimeShell extends JPanel {
             return super.getToolTipText();
         }
         if (miniMode) {
+            if (CollapsedClockResize.directionAt(event.getX(), event.getY(), getWidth(), getHeight()) != 0) {
+                return "拖曳邊緣，等比例縮放";
+            }
             if (CollapsedDesktopClock.hitPin(event.getX(), event.getY(), getWidth(), getHeight())) {
                 return CollapsedDesktopClock.pinToolTip(miniAlwaysOnTop);
             }

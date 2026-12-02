@@ -78,6 +78,12 @@ public class ConfigPersistenceService {
         /** 收合指針桌鐘是否置頂（#1207） */
         public boolean miniAlwaysOnTop = false;
         /**
+         * 使用者拉過的收合指針桌鐘尺寸（0 表示用預設 268×300）。
+         * 與展開視窗的 windowWidth／windowHeight 分開記，互不覆蓋。
+         */
+        public int miniWindowWidth = 0;
+        public int miniWindowHeight = 0;
+        /**
          * 視窗透明度百分比：0 為不透明，最高 {@link #MAX_WINDOW_TRANSPARENCY_PERCENT}。
          * 實際不透明度為 100% 減去此值（最透明仍保留 40%）。
          */

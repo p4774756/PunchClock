@@ -714,8 +714,14 @@ public class App extends JFrame {
     private void captureWindowLayoutInto(ConfigPersistenceService.CloudConfig config) {
         if (config == null) return;
         boolean mini = shell != null && shell.isMiniMode();
-        // 迷你橫條不寫進 windowWidth／windowHeight，展開才還得回小方塊尺寸。
-        if (!mini
+        // 迷你時鐘不寫進 windowWidth／windowHeight，展開才還得回小方塊尺寸。
+        if (mini
+                && getWidth() >= ShellDimensions.MINI_MIN_WIDTH
+                && getHeight() >= ShellDimensions.MINI_MIN_HEIGHT) {
+            Dimension miniSize = ShellDimensions.clampMiniSize(getWidth(), getHeight());
+            config.miniWindowWidth = miniSize.width;
+            config.miniWindowHeight = miniSize.height;
+        } else if (!mini
                 && getWidth() >= ShellDimensions.MIN_WIDTH
                 && getHeight() >= ShellDimensions.MIN_HEIGHT) {
             config.windowWidth = getWidth();
@@ -753,7 +759,9 @@ public class App extends JFrame {
             if (marqueeBar != null) {
                 marqueeBar.setVisible(false);
             }
-            Dimension miniSize = ShellDimensions.miniSize();
+            Dimension miniSize = ShellDimensions.persistedMiniSize(
+                    config == null ? 0 : config.miniWindowWidth,
+                    config == null ? 0 : config.miniWindowHeight);
             width = miniSize.width;
             height = miniSize.height;
         } else {
@@ -808,7 +816,9 @@ public class App extends JFrame {
             if (marqueeBar != null) {
                 marqueeBar.setVisible(false);
             }
-            Dimension miniSize = ShellDimensions.miniSize();
+            Dimension miniSize = ShellDimensions.persistedMiniSize(
+                    config == null ? 0 : config.miniWindowWidth,
+                    config == null ? 0 : config.miniWindowHeight);
             setSize(miniSize.width, miniSize.height);
             applyMiniAlwaysOnTop(true);
         } else {

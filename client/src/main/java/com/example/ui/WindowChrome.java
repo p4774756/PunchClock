@@ -165,7 +165,7 @@ public final class WindowChrome {
         frame.addWindowStateListener(e -> {
             boolean maximized = isMaximized(frame);
             applyWindowBorder(stage, maximized);
-            resize.setEnabled(!maximized);
+            resize.setEnabled(chromeResizeEnabled(frame));
             if (!maximized && (e.getOldState() & Frame.MAXIMIZED_BOTH) != 0) {
                 Rectangle restore = restoreWindow(frame);
                 if (restore != null) {
@@ -179,6 +179,7 @@ public final class WindowChrome {
         root.putClientProperty("punchclock.body", body);
         root.putClientProperty("punchclock.outer", stage);
         root.putClientProperty("punchclock.canvas", canvas);
+        root.putClientProperty("punchclock.resizeSupport", resize);
         root.putClientProperty(STATUS_MARK, statusLabel);
         return new Controls(null, null);
     }
@@ -356,9 +357,9 @@ public final class WindowChrome {
 
     /**
      * 迷你指針桌鐘拿掉系統標題列、底部狀態列與外框留白，
-     * {@link com.example.ui.hud.ShellDimensions#MINI_WIDTH}×{@link com.example.ui.hud.ShellDimensions#MINI_HEIGHT}
-     * 才是內容區（時鐘元件自繪標題、錶面與狀態列），不會被外框裁掉。
-     * 同時把最小尺寸改成迷你或小方塊，並寫進 relayout 記得的最小值。
+     * 預設 {@link com.example.ui.hud.ShellDimensions#MINI_WIDTH}×{@link com.example.ui.hud.ShellDimensions#MINI_HEIGHT}
+     * 是內容區（時鐘元件自繪標題與錶面），不會被外框裁掉。
+     * 最小尺寸改成可等比例縮放的下限（或展開時的小方塊下限），並寫進 relayout 記得的最小值。
      */
     public static void setMiniBar(JFrame frame, boolean mini) {
         if (frame == null || frame.getRootPane() == null) {
@@ -388,15 +389,28 @@ public final class WindowChrome {
                 applyWindowBorder(stage, isMaximized(frame));
             }
         }
+        root.putClientProperty("punchclock.miniBar", mini);
         Dimension minimum = mini
-                ? new Dimension(ShellDimensions.MINI_WIDTH, ShellDimensions.MINI_HEIGHT)
+                ? new Dimension(ShellDimensions.MINI_MIN_WIDTH, ShellDimensions.MINI_MIN_HEIGHT)
                 : new Dimension(ShellDimensions.MIN_WIDTH, ShellDimensions.MIN_HEIGHT);
         frame.setMinimumSize(minimum);
         root.putClientProperty("punchclock.minimum", new Dimension(minimum));
+        Object resize = root.getClientProperty("punchclock.resizeSupport");
+        if (resize instanceof ResizeSupport) {
+            ((ResizeSupport) resize).setEnabled(chromeResizeEnabled(frame));
+        }
         if (canvas != null) {
             canvas.revalidate();
             canvas.repaint();
         }
+    }
+
+    /** 展開的小方塊才走外框八向縮放；收合指針桌鐘改由 {@link com.example.ui.hud.AnimeShell} 做等比例縮放。 */
+    private static boolean chromeResizeEnabled(JFrame frame) {
+        if (frame == null || frame.getRootPane() == null || isMaximized(frame)) {
+            return false;
+        }
+        return !Boolean.TRUE.equals(frame.getRootPane().getClientProperty("punchclock.miniBar"));
     }
 
     /**
