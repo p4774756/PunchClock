@@ -105,10 +105,13 @@ test('附近的魚會轉向游過去吃掉飼料，吃完冒小閃光再回去�
   for (let i = 0; i < 60 * 20 && s.pellets.length; i++) {
     sim.stepAquarium(s, 1 / 60);
     if (s.sparkles.length) sawSparkle = true;
+    if (sim.isFull(fish) && s.eaten >= 3) break;
   }
-  assert.equal(s.pellets.length, 0, '飼料要全部被吃掉');
-  assert.ok(s.eaten >= 3);
+  assert.ok(s.eaten >= 3, '附近的飼料要被吃掉');
   assert.ok(sawSparkle, '吃到要有閃光');
+  if (s.pellets.length) {
+    assert.equal(sim.isFull(fish), true, '剩下的飼料是因為魚暫時吃飽才不繼續搶');
+  }
   run(s, 1);
   assert.equal(fish.chasing, false, '吃完回去悠游');
   assert.equal(s.sparkles.length, 0, '閃光會淡出');
@@ -207,4 +210,153 @@ test('像素倍率：桌機約 256×160、手機約 130×282，永遠是整數',
   assert.equal(Math.ceil((390 * 3) / phone), 130);
   assert.ok(Number.isInteger(sim.pixelScaleFor(1366, 768, 1.25)));
   assert.ok(sim.pixelScaleFor(200, 120, 1) >= 2);
+});
+
+
+test('連續進食：短時間內吃滿 3 口會暫時吃飽，間隔太長則不會', () => {
+  const s = sim.createAquarium({ width: 256, height: 160, seed: 8 });
+  const fish = s.fish.find((f) => f.kind === 'clown');
+  s.fish = [fish];
+  s.shrimp = [];
+  assert.equal(sim.isFull(fish), false);
+  sim.feedCreature(s, fish, 'flake');
+  sim.feedCreature(s, fish, 'flake');
+  assert.equal(sim.isFull(fish), false, '兩口還不會飽');
+  const heartsBefore = (s.hearts || []).length;
+  const bubblesBefore = s.bubbles.length;
+  sim.feedCreature(s, fish, 'flake');
+  assert.equal(sim.isFull(fish), true);
+  assert.ok(fish.full >= sim.FULL_TIME_MIN && fish.full <= sim.FULL_TIME_MAX);
+  assert.ok((s.hearts || []).length > heartsBefore, '剛吃飽要冒滿足愛心');
+  assert.ok(s.bubbles.length > bubblesBefore, '剛吃飽要冒小泡泡');
+  assert.ok(s.sparkles.some((sp) => sp.kind === 'content'), '要有滿足光點');
+
+  const other = sim.createAquarium({ width: 256, height: 160, seed: 18 }).fish.find((f) => f.kind === 'tang');
+  const t = sim.createAquarium({ width: 256, height: 160, seed: 19 });
+  t.fish = [other];
+  t.shrimp = [];
+  sim.feedCreature(t, other, 'flake');
+  sim.feedCreature(t, other, 'flake');
+  run(t, sim.FULL_WINDOW + 1, 0.05);
+  sim.feedCreature(t, other, 'flake');
+  assert.equal(sim.isFull(other), false, '間隔超過視窗，舊的進食不算');
+  sim.feedCreature(t, other, 'flake');
+  sim.feedCreature(t, other, 'flake');
+  assert.equal(sim.isFull(other), true, '視窗內再連吃三口就會飽');
+});
+
+test('吃飽期間不追飼料、游速放慢；其他還沒吃飽的魚照常搶食', () => {
+  const s = sim.createAquarium({ width: 256, height: 160, seed: 12 });
+  const fullFish = s.fish.find((f) => f.kind === 'clown');
+  const hungry = s.fish.find((f) => f.kind === 'tang');
+  s.fish = [fullFish, hungry];
+  s.shrimp = [];
+  sim.feedCreature(s, fullFish, 'flake');
+  sim.feedCreature(s, fullFish, 'flake');
+  sim.feedCreature(s, fullFish, 'flake');
+  assert.equal(sim.isFull(fullFish), true);
+  fullFish.happy = 0;
+  fullFish.cx = 80;
+  fullFish.cy = 70;
+  fullFish.vx = 0;
+  fullFish.vy = 0;
+  fullFish.dir = 1;
+  hungry.cx = 95;
+  hungry.cy = 70;
+  hungry.vx = 0;
+  hungry.cooldown = 0;
+  const made = sim.dropFood(s, 110, 70);
+  assert.ok(made.length >= 3);
+  const pelletCount = s.pellets.length;
+  const eatenBefore = s.eaten;
+  const ys = [];
+  sim.stepAquarium(s, 1 / 60);
+  assert.equal(fullFish.chasing, false, '吃飽的魚不再追飼料');
+  assert.equal(hungry.chasing, true, '還沒吃飽的魚照常去搶');
+  for (let i = 0; i < 240 && s.pellets.length === pelletCount; i++) {
+    sim.stepAquarium(s, 1 / 60);
+    ys.push(fullFish.cy);
+  }
+  while (ys.length < 90) {
+    sim.stepAquarium(s, 1 / 60);
+    ys.push(fullFish.cy);
+  }
+  const speed = Math.hypot(fullFish.vx, fullFish.vy);
+  assert.ok(speed <= sim.FISH_SPECS.clown.cruise * sim.FULL_SPEED_MUL + 1.5, '吃飽游速要放慢，實際 ' + speed);
+  assert.ok(Math.max(...ys) - Math.min(...ys) > 0.4, '吃飽時要微微上下搖擺');
+  assert.ok(s.pellets.length < pelletCount || s.eaten > eatenBefore, '飼料有被還沒吃飽的魚吃掉');
+  assert.equal(sim.isFull(fullFish), true);
+});
+
+test('最愛飼料讓剛吃飽的滿足特效更可愛；到期後恢復追食', () => {
+  const fav = sim.createAquarium({ width: 256, height: 160, seed: 21 });
+  const fish = fav.fish.find((f) => f.kind === 'clown');
+  fav.fish = [fish];
+  fav.shrimp = [];
+  assert.equal(sim.isFavoriteFood(fish, 'shrimp'), true);
+  assert.equal(sim.isFavoriteFood(fish, 'flake'), false);
+  sim.feedCreature(fav, fish, 'shrimp');
+  sim.feedCreature(fav, fish, 'shrimp');
+  const heartsBefore = (fav.hearts || []).length;
+  sim.feedCreature(fav, fish, 'shrimp');
+  assert.equal(sim.isFull(fish), true);
+  assert.ok((fav.hearts || []).length - heartsBefore >= 6, '最愛飼料的滿足愛心要更多');
+  assert.ok(fav.sparkles.some((sp) => sp.kind === 'content-fav'), '最愛飼料要有加碼光點');
+
+  const tank = sim.createAquarium({ width: 256, height: 160, seed: 22 });
+  const tu = tank.fish.find((f) => f.kind === 'turtle');
+  const sh = tank.shrimp[0];
+  assert.equal(sim.isFavoriteFood(tu, 'algae'), true);
+  assert.equal(sim.isFavoriteFood(sh, 'algae'), true);
+  assert.equal(sim.isFavoriteFood(tu, 'shrimp'), false);
+
+  // 到期後恢復追食
+  const s = sim.createAquarium({ width: 256, height: 160, seed: 23 });
+  const clown = s.fish.find((f) => f.kind === 'clown');
+  s.fish = [clown];
+  s.shrimp = [];
+  sim.feedCreature(s, clown, 'flake');
+  sim.feedCreature(s, clown, 'flake');
+  sim.feedCreature(s, clown, 'flake');
+  const duration = clown.full;
+  assert.ok(duration >= sim.FULL_TIME_MIN);
+  run(s, duration + 0.5, 0.05);
+  assert.equal(sim.isFull(clown), false, '時間到要自動恢復');
+  clown.cx = 60;
+  clown.cy = 70;
+  clown.vx = 0;
+  sim.dropFood(s, 110, 70);
+  run(s, 0.6);
+  assert.equal(clown.chasing, true, '恢復後又會去追飼料');
+});
+
+test('吃飽期間偶爾吐滿足小泡泡；小蝦連吃三口也會暫時不吃沙上飼料', () => {
+  const s = sim.createAquarium({ width: 256, height: 160, seed: 27 });
+  const fish = s.fish.find((f) => f.kind === 'clown');
+  s.fish = [fish];
+  const sh = s.shrimp[0];
+  s.shrimp = [sh];
+  sim.feedCreature(s, fish, 'flake');
+  sim.feedCreature(s, fish, 'flake');
+  sim.feedCreature(s, fish, 'flake');
+  s.bubbles = [];
+  fish.fullBubble = 0.05;
+  run(s, 0.4);
+  assert.ok(s.bubbles.length >= 1, '吃飽休憩時偶爾要吐小泡泡');
+
+  sh.mode = 'walk';
+  sh.timer = 99;
+  sh.hop = 0;
+  sim.feedCreature(s, sh, 'algae');
+  sim.feedCreature(s, sh, 'algae');
+  sim.feedCreature(s, sh, 'algae');
+  assert.equal(sim.isFull(sh), true);
+  const [p] = sim.dropFood(s, sh.x + 2, s.layout.sandTop - 4, 'flake');
+  p.y = p.floor;
+  p.landed = true;
+  s.pellets = [p];
+  const eaten = s.eaten;
+  run(s, 1);
+  assert.equal(s.pellets.length, 1, '吃飽的小蝦暫時不吃沙上飼料');
+  assert.equal(s.eaten, eaten);
 });
