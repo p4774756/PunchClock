@@ -10,10 +10,15 @@ export const FISH_SPECS = Object.freeze({
   tetra: Object.freeze({ w: 9, h: 4, cruise: 11, dash: 26, detect: 60, steer: 3.2 }),
   puffer: Object.freeze({ w: 14, h: 12, cruise: 5.5, dash: 14, detect: 70, steer: 1.6 }),
   angelfish: Object.freeze({ w: 12, h: 16, cruise: 6.5, dash: 16, detect: 80, steer: 1.7 }),
-  turtle: Object.freeze({ w: 18, h: 11, cruise: 4.2, dash: 10, detect: 55, steer: 1.3 })
+  turtle: Object.freeze({ w: 18, h: 11, cruise: 4.2, dash: 10, detect: 55, steer: 1.3 }),
+  seahorse: Object.freeze({ w: 9, h: 14, cruise: 3.6, dash: 10, detect: 55, steer: 1.4 })
 });
 
 export const SHRIMP_SIZE = Object.freeze({ w: 8, h: 5 });
+export const CRAB_SIZE = Object.freeze({ w: 10, h: 6 });
+/** #1235 三種飼料：一般薄片（全體吃）、豐年蝦（魚類最愛）、海藻沉底錠（沉到底給海龜／蝦／蟹）。 */
+export const FOOD_TYPES = Object.freeze(['flake', 'shrimp', 'algae']);
+export const MAX_JELLIES = 3;
 export const JELLY_SIZE = Object.freeze({ w: 15, h: 30 });
 export const MAX_PELLETS = 60;
 export const MAX_BUBBLES = 90;
@@ -191,16 +196,51 @@ function clampFish(state, fish, chasing) {
   return hit;
 }
 
-function makeShrimp(state, x, lane) {
+function makeShrimp(state, x, lane, kind) {
   const r = state.rng;
+  const crab = kind === 'crab';
   return {
-    x, lane, dir: r() < 0.5 ? -1 : 1, speed: 2.5 + r() * 2.5,
-    mode: 'walk', timer: 1 + r() * 3, hop: 0, hopVy: 0, anim: r() * 10
+    kind: crab ? 'crab' : 'shrimp',
+    x, lane, dir: r() < 0.5 ? -1 : 1, speed: crab ? 2 + r() * 2 : 2.5 + r() * 2.5,
+    mode: 'walk', timer: 1 + r() * 3, hop: 0, hopVy: 0, anim: r() * 10, scale: 1
   };
+}
+
+/** 底棲小生物（蝦／蟹）的精靈尺寸。 */
+export function critterSize(critter) {
+  return critter && critter.kind === 'crab' ? CRAB_SIZE : SHRIMP_SIZE;
 }
 
 export function shrimpGround(state, shrimp) {
   return state.layout.sandTop + 3 + shrimp.lane;
+}
+
+/** #1235：依共養狀態建立一隻魚（不加進 state.fish，由呼叫端決定）。 */
+export function createFish(state, kind, cx, cy, slot) {
+  if (!FISH_SPECS[kind]) return null;
+  return makeFish(state, kind, cx, cy, slot);
+}
+
+/** #1235：建立一隻底棲小生物（蝦或蟹）。 */
+export function createCritter(state, kind, x, lane) {
+  return makeShrimp(state, x, lane == null ? Math.floor(state.rng() * 5) : lane, kind);
+}
+
+/** #1235：建立一隻水母。 */
+export function createJelly(state, cx, cy) {
+  const L = state.layout;
+  const j = {
+    cx: cx == null ? L.width * 0.74 : cx,
+    cy: cy == null ? L.swimTop + (L.sandTop - L.swimTop) * 0.28 : cy,
+    vx: 0, vy: 0, phase: state.rng() * 6, pulse: 0, scale: 1
+  };
+  clampJelly(state, j);
+  return j;
+}
+
+function jellyList(state) {
+  if (Array.isArray(state.jellies)) return state.jellies;
+  return state.jelly ? [state.jelly] : [];
 }
 
 /** 建立一缸新的水族箱。 */
@@ -210,7 +250,8 @@ export function createAquarium(opts) {
   const rng = createRng(o.seed == null ? 1202 : o.seed);
   const state = {
     t: 0, rng, layout, scene: sceneLayout(layout),
-    fish: [], school: null, pellets: [], bubbles: [], sparkles: [], shrimp: [], jelly: null,
+    fish: [], school: null, pellets: [], bubbles: [], sparkles: [], shrimp: [], jelly: null, jellies: [],
+    foodType: 'flake',
     emitterTimers: [], eaten: 0, dropped: 0,
     algae: [], hearts: [], activeDecor: ALWAYS_DECOR.slice(), algaeTimer: 0
   };
@@ -227,9 +268,10 @@ export function createAquarium(opts) {
   }
   state.jelly = {
     cx: W * 0.74, cy: layout.swimTop + (layout.sandTop - layout.swimTop) * 0.28,
-    vx: 0, vy: 0, phase: rng() * 6, pulse: 0
+    vx: 0, vy: 0, phase: rng() * 6, pulse: 0, scale: 1
   };
-  clampJelly(state);
+  state.jellies = [state.jelly];
+  clampJelly(state, state.jelly);
   state.shrimp.push(makeShrimp(state, W * 0.36, 1));
   state.shrimp.push(makeShrimp(state, W * 0.5, 4));
   state.shrimp.push(makeShrimp(state, W * 0.66, 2));
@@ -271,11 +313,19 @@ function pickSchoolTarget(state) {
   s.wander = 5 + r() * 6;
 }
 
-/** 點擊／觸控：在點擊處灑下 3–5 顆飼料，回傳新增的飼料。 */
-export function dropFood(state, x, y) {
+export function normalizeFoodType(foodType) {
+  return FOOD_TYPES.indexOf(foodType) >= 0 ? foodType : 'flake';
+}
+
+/**
+ * 點擊／觸控：在點擊處灑下飼料，回傳新增的飼料。
+ * foodType 省略時用 state.foodType（預設薄片）；海藻沉底錠顆數少、沉得快。
+ */
+export function dropFood(state, x, y, foodType) {
   const L = state.layout;
   const r = state.rng;
-  const n = 3 + Math.floor(r() * 3);
+  const food = normalizeFoodType(foodType == null ? state.foodType : foodType);
+  const n = food === 'algae' ? 2 + Math.floor(r() * 2) : 3 + Math.floor(r() * 3);
   const cx = clamp(Number(x) || 0, 3, L.width - 4);
   const cy = clamp(Number(y) || 0, L.surface + 2, L.sandTop - 8);
   const made = [];
@@ -289,7 +339,8 @@ export function dropFood(state, x, y) {
       floor: L.sandTop - 1 + Math.floor(r() * 3),
       landed: false,
       landedFor: 0,
-      variant: Math.floor(r() * 3)
+      variant: Math.floor(r() * 3),
+      food
     };
     p.baseX = clamp(p.x, 2, L.width - 3);
     p.x = p.baseX;
@@ -302,10 +353,11 @@ export function dropFood(state, x, y) {
   return made;
 }
 
-export function nearestPellet(state, x, y, radius) {
+export function nearestPellet(state, x, y, radius, fish) {
   let best = null;
   let bestD = radius * radius;
   for (const p of state.pellets) {
+    if (fish && !canEat(fish, p)) continue;
     const dx = p.x - x;
     const dy = p.y - y;
     const d = dx * dx + dy * dy;
@@ -319,12 +371,26 @@ function removePellet(state, p) {
   if (i >= 0) state.pellets.splice(i, 1);
 }
 
+/** 誰吃得到哪種飼料：海藻錠只有海龜（與底棲的蝦蟹）會吃；其他飼料大家都吃。 */
+export function canEat(fish, pellet) {
+  if (!fish || !pellet) return false;
+  if (pellet.food === 'algae') return fish.kind === 'turtle';
+  return true;
+}
+
 function eatPellet(state, p, fish) {
   removePellet(state, p);
   state.eaten += 1;
   state.sparkles.push({ x: p.x, y: p.y, age: 0, life: SPARKLE_LIFE });
   spawnBubble(state, p.x, p.y - 2, 0);
   if (!fish) return;
+  if (p.food === 'shrimp') {
+    // 豐年蝦是魚類最愛：每口都冒愛心、多一圈閃光
+    fish.bites = (fish.bites || 0) + 1;
+    fish.favorite = (fish.favorite || 0) + 1;
+    spawnHearts(state, p.x, p.y - 2, 1);
+    state.sparkles.push({ x: p.x + 2, y: p.y - 3, age: 0, life: SPARKLE_LIFE });
+  }
   fish.bites = (fish.bites || 0) + 1;
   if (fish.bites >= FULL_BITES) {
     fish.bites = 0;
@@ -339,7 +405,8 @@ function stepPellets(state, dt) {
     const p = state.pellets[i];
     p.age += dt;
     if (!p.landed) {
-      p.vy += (PELLET_SINK_SPEED - p.vy) * Math.min(1, dt * 1.5);
+      const sink = p.food === 'algae' ? PELLET_SINK_SPEED * 1.8 : p.food === 'shrimp' ? PELLET_SINK_SPEED * 0.8 : PELLET_SINK_SPEED;
+      p.vy += (sink - p.vy) * Math.min(1, dt * 1.5);
       p.y += p.vy * dt;
       p.x = p.baseX + Math.sin(p.phase + p.age * 2.6) * 1.2;
       if (p.y >= p.floor) {
@@ -379,7 +446,7 @@ function stepFish(state, f, dt) {
   f.puff = Math.max(0, (f.puff || 0) - dt);
   f.boost = Math.max(0, (f.boost || 0) - dt);
   f.curious = Math.max(0, (f.curious || 0) - dt);
-  let target = f.cooldown <= 0 ? nearestPellet(state, mouthX(f), f.cy, spec.detect) : null;
+  let target = f.cooldown <= 0 ? nearestPellet(state, mouthX(f), f.cy, spec.detect, f) : null;
   let tx;
   let ty;
   let speed;
@@ -486,12 +553,13 @@ function stepShrimp(state, s, dt) {
       s.timer = 1 + state.rng() * 2;
     }
   }
+  const size = critterSize(s);
   const minX = 4;
-  const maxX = L.width - 4 - SHRIMP_SIZE.w;
+  const maxX = L.width - 4 - size.w;
   if (s.x < minX) { s.x = minX; s.dir = 1; }
   if (s.x > maxX) { s.x = maxX; s.dir = -1; }
   const ground = shrimpGround(state, s);
-  const mx = s.dir > 0 ? s.x + SHRIMP_SIZE.w - 1 : s.x;
+  const mx = s.dir > 0 ? s.x + size.w - 1 : s.x;
   for (const p of state.pellets) {
     if (p.landed && Math.abs(p.x - mx) <= 3 && Math.abs(p.y - (ground - 2)) <= 4 && s.hop === 0) {
       eatPellet(state, p);
@@ -502,9 +570,10 @@ function stepShrimp(state, s, dt) {
   }
 }
 
-function clampJelly(state) {
+function clampJelly(state, jelly) {
   const L = state.layout;
-  const j = state.jelly;
+  const j = jelly || state.jelly;
+  if (!j) return { minY: 0, maxY: 0 };
   const minY = L.swimTop + 4;
   const maxY = Math.max(minY, L.sandTop - JELLY_SIZE.h - 6);
   const minX = JELLY_SIZE.w / 2 + 2;
@@ -516,17 +585,31 @@ function clampJelly(state) {
 }
 
 function stepJelly(state, dt) {
-  const j = state.jelly;
-  const p = state.t * 1.1 + j.phase;
-  const c = Math.max(0, Math.sin(p));
-  j.pulse = c * c;
-  const { maxY } = clampJelly(state);
-  const nearBottom = j.cy > maxY - 6;
-  j.vy = -j.pulse * (nearBottom ? 14 : 9) + 2.2;
-  j.vx = 2.2 * Math.sin(state.t * 0.07 + j.phase);
-  j.cx += j.vx * dt;
-  j.cy += j.vy * dt;
-  clampJelly(state);
+  for (const j of jellyList(state)) {
+    const p = state.t * 1.1 + j.phase;
+    const c = Math.max(0, Math.sin(p));
+    j.pulse = c * c;
+    const { maxY } = clampJelly(state, j);
+    const nearBottom = j.cy > maxY - 6;
+    j.vy = -j.pulse * (nearBottom ? 14 : 9) + 2.2;
+    j.vx = 2.2 * Math.sin(state.t * 0.07 + j.phase);
+    j.cx += j.vx * dt;
+    j.cy += j.vy * dt;
+    clampJelly(state, j);
+  }
+}
+
+/** #1235 壽命到了：化成一串金色氣泡往水面飄走。 */
+export function spawnGoldBubbles(state, x, y, count) {
+  const n = count == null ? 7 : count;
+  const made = [];
+  for (let i = 0; i < n; i++) {
+    const b = spawnBubble(state, x + (state.rng() - 0.5) * 6, y + (state.rng() - 0.5) * 4, i % 3 === 0 ? 2 : 1);
+    b.gold = true;
+    b.vy = 5 + state.rng() * 4;
+    made.push(b);
+  }
+  return made;
 }
 
 export function spawnBubble(state, x, y, size) {
@@ -606,8 +689,8 @@ export function resizeAquarium(state, width, height) {
   }
   const s = state.school;
   s.x *= sx; s.y = mapY(s.y); pickSchoolTarget(state);
-  state.jelly.cx *= sx; state.jelly.cy = mapY(state.jelly.cy); clampJelly(state);
-  for (const sh of state.shrimp) sh.x = clamp(sh.x * sx, 4, next.width - 4 - SHRIMP_SIZE.w);
+  for (const j of jellyList(state)) { j.cx *= sx; j.cy = mapY(j.cy); clampJelly(state, j); }
+  for (const sh of state.shrimp) sh.x = clamp(sh.x * sx, 4, next.width - 4 - critterSize(sh).w);
   for (const p of state.pellets) {
     p.baseX = clamp(p.baseX * sx, 2, next.width - 3);
     p.x = p.baseX;
@@ -636,7 +719,7 @@ export function snapshotAquarium(state) {
     pellets: state.pellets.map((p) => [round(p.x), round(p.y), p.landed]),
     bubbles: state.bubbles.map((b) => [round(b.x), round(b.y), b.size]),
     shrimp: state.shrimp.map((s) => [round(s.x), round(s.hop), s.mode]),
-    jelly: [round(state.jelly.cx), round(state.jelly.cy)],
+    jelly: state.jelly ? [round(state.jelly.cx), round(state.jelly.cy)] : null,
     eaten: state.eaten,
     fishKinds: state.fish.map((f) => f.kind),
     scales: state.fish.map((f) => round(fishScale(f))),

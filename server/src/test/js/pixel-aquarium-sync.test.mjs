@@ -383,14 +383,15 @@ test('整合：整頁掛載時別人的 feed 事件會在本機灑出飼料並�
   assert.ok(mounted.getState().pellets.length >= before + 3, '遠端飼料落在本機');
   const px = mounted.getState().pellets.at(-1).x;
   assert.ok(Math.abs(px - L.width * 0.5) < 8, '落點接近 x*width');
-  const sent = posts.length;
-  assert.equal(sent, 0, '重播遠端事件不會再回送');
+  // #1235 起首頁也會 GET /api/aquarium/state 讀共養狀態，這裡只看互動事件
+  const eventPosts = () => posts.filter((p) => p.url === '/api/aquarium/events');
+  assert.equal(eventPosts().length, 0, '重播遠端事件不會再回送');
 
   canvasListeners.pointerdown({ pointerId: 1, clientX: 128, clientY: 160, timeStamp: 0, button: 0, target: canvas, preventDefault() {} });
   canvasListeners.pointerup({ pointerId: 1, clientX: 128, clientY: 160, timeStamp: 50, preventDefault() {} });
-  assert.equal(posts.length, 1, '本機點擊送出一次事件');
-  assert.equal(posts[0].url, '/api/aquarium/events');
-  const body = JSON.parse(posts[0].init.body);
+  assert.equal(eventPosts().length, 1, '本機點擊送出一次事件');
+  assert.equal(eventPosts()[0].url, '/api/aquarium/events');
+  const body = JSON.parse(eventPosts()[0].init.body);
   assert.ok(sync.isValidClientId(body.clientId));
   assert.ok(['feed', 'poke', 'scrub'].includes(body.type));
   assert.ok(Math.abs(body.x - 0.25) < 0.02 && Math.abs(body.y - 0.5) < 0.02, '送的是 x/width、y/height: ' + JSON.stringify(body));

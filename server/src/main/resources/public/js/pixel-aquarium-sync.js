@@ -2,10 +2,11 @@
  * 首頁水族箱跨裝置即時互動同步（#1234）。
  * 只同步「互動事件」（灑飼料、吐泡泡、逗魚、刷青苔）與同缸人數；魚的游動仍各自在本機算。
  * 後端不可用或瀏覽器沒有 EventSource 時完全降級成本機單機模式，不丟錯、不顯示任何東西。
+ * #1235：feed 帶 foodType（flake／shrimp／algae）；另收共養魚缸的 tank（整缸狀態）與 notice（一行提示）。
  */
 
 import {
-  ALGAE_HIT_RADIUS, blowBubbles, cheerNearbyFish, dropFood, hitFish, pokeFish,
+  ALGAE_HIT_RADIUS, FOOD_TYPES, blowBubbles, cheerNearbyFish, dropFood, hitFish, pokeFish,
   scrubAlgae, spawnBubble, spawnHearts
 } from './pixel-aquarium-sim.js';
 
@@ -82,7 +83,20 @@ export function parseRemoteAction(data, myClientId) {
   const x = Number(o.x);
   const y = Number(o.y);
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
-  return { clientId: o.clientId, type: o.type, x: clamp01(x), y: clamp01(y) };
+  const out = { clientId: o.clientId, type: o.type, x: clamp01(x), y: clamp01(y) };
+  if (o.type === 'feed' && o.foodType != null) {
+    out.foodType = FOOD_TYPES.indexOf(o.foodType) >= 0 ? o.foodType : 'flake';
+  }
+  return out;
+}
+
+/** #1235：SSE tank／notice 事件的 JSON 解析（壞資料回 null）。 */
+export function parseJsonEvent(data) {
+  let o = data;
+  if (typeof data === 'string') {
+    try { o = JSON.parse(data); } catch (_e) { return null; }
+  }
+  return o && typeof o === 'object' && !Array.isArray(o) ? o : null;
 }
 
 export function parseViewers(data) {
@@ -177,11 +191,11 @@ function nearestAlgae(state, x, y, radius) {
  * 每台裝置的魚與青苔位置不同，所以逗魚／刷青苔找最近的目標，找不到就只播效果。
  * 回傳實際播放的動作名稱。
  */
-export function applyRemoteAction(state, type, x, y) {
+export function applyRemoteAction(state, type, x, y, foodType) {
   if (!state || !state.layout) return null;
   switch (type) {
     case 'feed':
-      dropFood(state, x, y);
+      dropFood(state, x, y, foodType == null ? 'flake' : foodType);
       return 'feed';
     case 'bubble':
       blowBubbles(state, x, y, 1);
@@ -227,6 +241,11 @@ export function mountAquariumSync(opts) {
   const nowFn = typeof o.now === 'function' ? o.now : () => Date.now();
   const onAction = typeof o.onAction === 'function' ? o.onAction : () => {};
   const onViewers = typeof o.onViewers === 'function' ? o.onViewers : () => {};
+  const onTank = typeof o.onTank === 'function' ? o.onTank : null;
+  const onNotice = typeof o.onNotice === 'function' ? o.onNotice : null;
+  const onOpen = typeof o.onOpen === 'function' ? o.onOpen : null;
+  /** #1235：餵食會記進全站共養成長，所以就算只有自己也要送（其他互動仍只在有人同缸時送）。 */
+  const persistFeed = !!o.persistFeed;
   const throttle = createSendThrottle();
   const supported = typeof ES === 'function';
 
@@ -283,7 +302,22 @@ export function mountAquariumSync(opts) {
       if (source !== es) return;
       connected = true;
       attempt = 0;
+      if (onOpen) {
+        try { onOpen(); } catch (_e) { /* ignore */ }
+      }
     };
+    es.addEventListener('tank', (ev) => {
+      if (source !== es || !onTank) return;
+      const tank = parseJsonEvent(ev && ev.data);
+      if (!tank) return;
+      try { onTank(tank); } catch (_e) { /* ignore */ }
+    });
+    es.addEventListener('notice', (ev) => {
+      if (source !== es || !onNotice) return;
+      const n = parseJsonEvent(ev && ev.data);
+      if (!n || typeof n.text !== 'string') return;
+      try { onNotice(n); } catch (_e) { /* ignore */ }
+    });
     es.addEventListener('viewers', (ev) => {
       if (source !== es) return;
       const n = parseViewers(ev && ev.data);
@@ -348,12 +382,21 @@ export function mountAquariumSync(opts) {
     supported,
     isConnected: () => connected,
     getViewers: () => viewers,
-    /** 本機互動送出：只在連線且有別人同缸時才送，且經節流。回傳是否真的發出。 */
-    send(type, nx, ny) {
-      if (destroyed || !supported || !connected || viewers < 2 || !fetchFn) return false;
+    /**
+     * 本機互動送出：只在連線且有別人同缸時才送，且經節流。回傳是否真的發出。
+     * extra.foodType（feed 專用）；persistFeed 時 feed 不論人數都送（記進共養成長）。
+     */
+    send(type, nx, ny, extra) {
+      if (destroyed || !fetchFn) return false;
       if (SYNC_TYPES.indexOf(type) < 0) return false;
+      const alwaysSend = persistFeed && type === 'feed';
+      if (!alwaysSend && (!supported || !connected || viewers < 2)) return false;
       if (!throttle.allow(type, nowFn())) return false;
-      const body = JSON.stringify({ clientId, type, x: clamp01(nx), y: clamp01(ny) });
+      const payload = { clientId, type, x: clamp01(nx), y: clamp01(ny) };
+      if (type === 'feed' && extra && extra.foodType != null) {
+        payload.foodType = FOOD_TYPES.indexOf(extra.foodType) >= 0 ? extra.foodType : 'flake';
+      }
+      const body = JSON.stringify(payload);
       try {
         const p = fetchFn(EVENTS_PATH, {
           method: 'POST',
@@ -383,6 +426,6 @@ export function mountAquariumSync(opts) {
 }
 
 export default {
-  generateClientId, isValidClientId, normalizePoint, denormalizePoint, parseRemoteAction,
+  generateClientId, isValidClientId, normalizePoint, denormalizePoint, parseRemoteAction, parseJsonEvent,
   viewersBadgeState, createSendThrottle, reconnectDelay, applyRemoteAction, mountAquariumSync
 };
