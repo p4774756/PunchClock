@@ -1158,14 +1158,6 @@
       }
     }
 
-    function readSavedDashTab() {
-      try {
-        return window.sessionStorage.getItem('punchclock.dashTab');
-      } catch (e) {
-        return null;
-      }
-    }
-
     function readDashTabHash() {
       try {
         return (window.location && window.location.hash) || '';
@@ -1187,12 +1179,12 @@
     function initialAuthenticatedDashTab() {
       const api = window.PunchclockDashTab;
       const resolve = api && api.resolveInitialDashTab;
-      if (typeof resolve !== 'function') return 'devices';
+      if (typeof resolve !== 'function') return 'roadmap';
       try {
-        const next = resolve(readSavedDashTab(), readDashTabHash());
-        return CONSOLE_ZONES.indexOf(next) >= 0 ? next : 'devices';
+        const next = resolve(null, readDashTabHash());
+        return CONSOLE_ZONES.indexOf(next) >= 0 ? next : 'roadmap';
       } catch (e) {
-        return 'devices';
+        return 'roadmap';
       }
     }
 
@@ -1202,12 +1194,13 @@
       if (api && typeof api.resolveInitialDashTab === 'function') {
         const fromHash = api.resolveInitialDashTab(null, hash);
         if (isPublicConsoleTab(fromHash)) return fromHash;
+        if (hash && fromHash === 'devices') return 'devices';
       }
       try {
         const search = (window.location && window.location.search) || '';
         if (/(?:^|[?&])open=roadmap(?:&|$)/.test(search)) return 'roadmap';
       } catch (e) {}
-      return 'devices';
+      return 'roadmap';
     }
 
     function bindDashTabs() {
@@ -1258,7 +1251,7 @@
         if (!api || typeof api.resolveInitialDashTab !== 'function') return;
         suppressConsoleHashWrite = true;
         try {
-          const tab = api.resolveInitialDashTab(readSavedDashTab(), readDashTabHash());
+          const tab = api.resolveInitialDashTab(null, readDashTabHash());
           if (tab && tab !== currentConsoleTab) {
             switchDashTab(tab);
           }

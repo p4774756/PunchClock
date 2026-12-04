@@ -47,6 +47,7 @@ export const MOVEMENTS = [
     name: '雙手托天理三焦',
     short: '托天',
     seconds: 12,
+    tipStarts: [0, 0.3, 0.62],
     mantra: '兩足分開，雙手交叉抱於小腹，緩緩上托，如撐天地。',
     tips: [
       '雙手十指交叉，掌心向上，由小腹前慢慢上托。',
@@ -60,7 +61,7 @@ export const MOVEMENTS = [
       { u: 0, pose: { armL: { flex: 38, abd: -6, elbow: 30 }, armR: { flex: 38, abd: -6, elbow: 30 } } },
       { u: 0.5, pose: { root: { dy: 0.035 }, spine: { pitch: -8 }, neck: { pitch: -18 }, armL: { flex: 172, abd: 8, elbow: 4, twist: 90 }, armR: { flex: 172, abd: 8, elbow: 4, twist: 90 }, legL: { heel: 30 }, legR: { heel: 30 } } },
       { u: 0.62, pose: { root: { dy: 0.035 }, spine: { pitch: -8 }, neck: { pitch: -18 }, armL: { flex: 172, abd: 8, elbow: 4, twist: 90 }, armR: { flex: 172, abd: 8, elbow: 4, twist: 90 }, legL: { heel: 30 }, legR: { heel: 30 } } },
-      { u: 0.82, pose: { root: { dy: -0.02 }, armL: { flex: 40, abd: 55, elbow: 20 }, armR: { flex: 40, abd: 55, elbow: 20 }, legL: { knee: 14 }, legR: { knee: 14 } } },
+      { u: 0.82, pose: { root: { dy: -0.02 }, armL: { flex: 52, abd: 44, elbow: 20 }, armR: { flex: 52, abd: 44, elbow: 20 }, legL: { knee: 14 }, legR: { knee: 14 } } },
       { u: 1, pose: { armL: { flex: 38, abd: -6, elbow: 30 }, armR: { flex: 38, abd: -6, elbow: 30 } } }
     ]
   },
@@ -287,6 +288,40 @@ export function breathAt(movement, u) {
     if (x >= a && x < b) return label;
   }
   return '停';
+}
+
+/** 目前進行到第幾個要領（0 起算）。可用 movement.tipStarts 指定每步起點，否則平均分配。 */
+export function tipIndexAt(movement, u) {
+  const n = movement.tips.length;
+  const x = ((u % 1) + 1) % 1;
+  const starts = Array.isArray(movement.tipStarts) && movement.tipStarts.length === n
+    ? movement.tipStarts
+    : movement.tips.map((_, i) => i / n);
+  let idx = 0;
+  for (let i = 0; i < n; i++) if (x >= starts[i]) idx = i;
+  return idx;
+}
+
+/**
+ * 呼吸圈縮放：吸氣時由小變大、吐氣時由大變小、停＝維持前一段結尾的大小。
+ * 回傳 { label, scale }，scale 介於 0.85~1.25。
+ */
+export function breathScaleAt(movement, u) {
+  const LO = 0.85; const HI = 1.25;
+  const x = ((u % 1) + 1) % 1;
+  const segs = movement.breath;
+  let i = segs.findIndex(([a, b]) => x >= a && x < b);
+  if (i < 0) i = segs.length - 1;
+  const [a, b, label] = segs[i];
+  if (label === '吸') return { label, scale: LO + (HI - LO) * ((x - a) / (b - a || 1)) };
+  if (label === '吐') return { label, scale: HI - (HI - LO) * ((x - a) / (b - a || 1)) };
+  // 停：沿用前一個非「停」段的結尾大小
+  for (let k = 1; k <= segs.length; k++) {
+    const prev = segs[(i - k + segs.length) % segs.length];
+    if (prev[2] === '吸') return { label, scale: HI };
+    if (prev[2] === '吐') return { label, scale: LO };
+  }
+  return { label, scale: 1 };
 }
 
 export const SPEEDS = [0.5, 0.75, 1, 1.5];

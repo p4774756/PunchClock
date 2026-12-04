@@ -178,7 +178,7 @@ export function createRig(THREE, opts = {}) {
 
   const tmp = new THREE.Vector3();
   const inv = new THREE.Matrix4();
-  function updateMeridians(time, visibleKeys) {
+  function updateMeridians(time, visibleKeys, focusKey) {
     root.updateMatrixWorld(true);
     inv.copy(root.matrixWorld).invert();
     for (const l of lines) {
@@ -187,6 +187,12 @@ export function createRig(THREE, opts = {}) {
       l.dot.visible = show;
       for (const m of l.pointMeshes) m.visible = show;
       if (!show) continue;
+      // 點選某條經絡：它加粗放大，其餘淡化
+      const dim = !!focusKey && l.key !== focusKey;
+      l.mat.opacity = dim ? 0.22 : 0.95;
+      const ps = focusKey && l.key === focusKey ? 1.9 : 1;
+      for (const m of l.pointMeshes) m.scale.setScalar(ps);
+      l.dot.visible = !dim;
       const arr = l.line.geometry.attributes.position.array;
       const world = [];
       l.pts.forEach((p, i) => {

@@ -97,6 +97,7 @@ export function mountAquariumOverlay(opts) {
   function setLabel(kind) {
     const label = OVERLAY_LABELS[kind] || OVERLAY_LABELS.console;
     root.setAttribute('aria-label', label);
+    root.setAttribute('data-overlay-kind', kind === 'download' ? 'download' : 'console');
     if (iframe) iframe.setAttribute('title', label);
   }
 

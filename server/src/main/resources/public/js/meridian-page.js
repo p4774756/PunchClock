@@ -1,10 +1,6 @@
 // /meridian 獨立分享頁：只掛二樓經絡研習室，不進入一樓或超時空。
 
-import {
-  cycleMeridianPeriodMode,
-  meridianPeriodLabel,
-  mountMeridianScene
-} from './private-team-meridian-scene.js';
+import { mountMeridianScene } from './private-team-meridian-scene.js';
 import { createTransitionController } from './private-team-transition.js';
 import { mountMeridianControls } from './meridian-controls.js';
 import { mountBaduanjin } from './baduanjin-page.js';
@@ -74,12 +70,7 @@ export function mountMeridianPage(opts) {
     hud = doc.createElement('div');
     hud.className = 'private-team-hud';
     hud.setAttribute('aria-label', '經絡研習操作介面');
-    hud.innerHTML =
-      '<div class="pt-hud-tl"></div>' +
-      '<div class="pt-hud-br" aria-label="光影">' +
-      '<button type="button" class="pt-hud-sq pt-hud-period" data-pt-meridian-period aria-label="切換光影時段" title="光影">' +
-      '<span class="pt-hud-sq-label" data-pt-meridian-period-label>光影</span></button>' +
-      '</div>';
+    hud.innerHTML = '<div class="pt-hud-tl"></div>';
     stage.appendChild(hud);
   }
 
@@ -100,32 +91,6 @@ export function mountMeridianPage(opts) {
   sceneRef = scene;
   if (win) win.__meridianScene = scene;
   const controls = mountMeridianControls({ doc, win, host: stage, scene });
-  const periodBtn = hud.querySelector('[data-pt-meridian-period]');
-  const periodLabel = hud.querySelector('[data-pt-meridian-period-label]');
-
-  function paintPeriod() {
-    if (!periodLabel || !scene) return;
-    const mode = scene.getPeriodMode();
-    const period = scene.getPeriod();
-    const text = meridianPeriodLabel(mode, period);
-    periodLabel.textContent = text;
-    if (periodBtn) {
-      periodBtn.title = '光影：' + text + '（點一下切換）';
-      periodBtn.setAttribute('aria-label', '切換光影時段，目前' + text);
-    }
-  }
-  paintPeriod();
-
-  if (periodBtn) {
-    periodBtn.addEventListener('click', (ev) => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      scene.setPeriodMode(cycleMeridianPeriodMode(scene.getPeriodMode()));
-      paintPeriod();
-    });
-    periodBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-  }
-
   if (typeof doc.addEventListener === 'function') {
     doc.addEventListener('keydown', ignoreNavigationKeys, true);
   }

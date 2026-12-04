@@ -62,8 +62,8 @@ public class HighlightRendererDiagnosticTest {
             if (!Boolean.TRUE.equals(rootExists)) {
                 throw new AssertionError("Highlight root not found. Probe: " + during);
             }
-            if (lineCount instanceof Number && ((Number) lineCount).intValue() < 90) {
-                throw new AssertionError("Expected ~96 manga lines, got: " + lineCount + ". Probe: " + during);
+            if (lineCount instanceof Number && ((Number) lineCount).intValue() != 4) {
+                throw new AssertionError("Expected 4 corner brackets, got: " + lineCount + ". Probe: " + during);
             }
         }
     }
@@ -76,7 +76,7 @@ public class HighlightRendererDiagnosticTest {
                     + "  const root = doc.getElementById('punchclock-highlight-root');\n"
                     + "  const rect = el.getBoundingClientRect();\n"
                     + "  const style = doc.getElementById('punchclock-highlight-style');\n"
-                    + "  const lines = root ? root.querySelectorAll('#punchclock-manga-focus line').length : 0;\n"
+                    + "  const lines = root ? root.querySelectorAll('.punchclock-corner').length : 0;\n"
                     + "  return {\n"
                     + "    tag: el.tagName,\n"
                     + "    id: el.id,\n"

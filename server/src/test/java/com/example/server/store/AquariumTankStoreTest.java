@@ -44,14 +44,14 @@ public class AquariumTankStoreTest {
     }
 
     @Test
-    public void lifespanPerSpeciesMatchesIssueRanges() {
+    public void lifespanPerSpeciesIsShortEnoughToSeeGenerationsDaily() {
         Object[][] expect = {
-            {"tetra", 5 * 24 * 0.9, 5 * 24 * 1.1},
-            {"shrimp", 6 * 24.0, 8 * 24.0}, {"crab", 6 * 24.0, 8 * 24.0},
-            {"clown", 8 * 24.0, 10 * 24.0}, {"angelfish", 8 * 24.0, 10 * 24.0},
-            {"tang", 8 * 24.0, 10 * 24.0}, {"seahorse", 8 * 24.0, 10 * 24.0},
-            {"puffer", 12 * 24.0, 14 * 24.0}, {"jelly", 12 * 24.0, 14 * 24.0},
-            {"turtle", 21 * 24.0, 30 * 24.0}
+            {"tetra", 36.0, 48.0},
+            {"shrimp", 48.0, 72.0}, {"crab", 48.0, 72.0},
+            {"clown", 72.0, 96.0}, {"angelfish", 72.0, 96.0},
+            {"tang", 72.0, 96.0}, {"seahorse", 72.0, 96.0},
+            {"puffer", 96.0, 120.0}, {"jelly", 96.0, 120.0},
+            {"turtle", 168.0, 240.0}
         };
         AquariumTankStore s = store(null);
         for (Object[] e : expect) {
@@ -330,5 +330,64 @@ public class AquariumTankStoreTest {
         assertEquals(1, d.residentCount());
         assertEquals(1, d.creatures().get(0).generation);
         assertEquals(100.0, d.clarity(clock.get()), 0.001);
+    }
+
+    /** #1291 自然繁殖：沒有放魚選單後，缸裡有 2 隻以上成魚的物種會自己生出幼魚。 */
+    @Test
+    public void adultsBreedNewFryNaturally() {
+        AquariumTankStore s = store(null);
+        int before = s.residentCount();
+        // 初代年齡錯開；半小時後檢查，連續多次機率檢查一定會生出至少一隻
+        int hatched = 0;
+        for (int i = 0; i < 12 && s.residentCount() < AquariumTankStore.CAPACITY - 1; i++) {
+            clock.addAndGet(AquariumTankStore.BREED_CHECK_MS + 1);
+            AquariumTankStore.TickResult r = s.tick();
+            for (AquariumTankStore.Notice n : r.notices) {
+                if ("hatched".equals(n.kind) && n.id != null) {
+                    hatched++;
+                    assertTrue(n.text, n.text.contains("幼魚誕生了"));
+                }
+            }
+        }
+        assertTrue("至少生出一隻：" + hatched, hatched >= 1);
+        assertTrue(s.residentCount() > before - 2);
+        for (AquariumTankStore.Species sp : AquariumTankStore.Species.values()) {
+            assertTrue(sp.id + " 不超過物種上限", s.countSpecies(sp.id) <= sp.cap);
+        }
+        assertTrue(s.residentCount() <= AquariumTankStore.CAPACITY);
+    }
+
+    @Test
+    public void breedingNeedsTwoAdultsAndRoom() {
+        AquariumTankStore s = store(null);
+        // 缸只剩一隻成魚的物種不會繁殖：把時間往後推到所有初代老去，只會孵幼魚
+        clock.addAndGet(40L * 24 * HOUR);
+        s.tick();
+        for (int i = 0; i < 6; i++) {
+            clock.addAndGet(AquariumTankStore.BREED_CHECK_MS + 1);
+            AquariumTankStore.TickResult r = s.tick();
+            assertFalse("全是幼魚時不會繁殖", r.notices.stream().anyMatch(n -> "hatched".equals(n.kind)));
+        }
+    }
+
+    @Test
+    public void oldLongLivedCreaturesAreRescaledKeepingAgeProgress() throws Exception {
+        java.nio.file.Path dir = tmp.newFolder().toPath();
+        String json = "{\"version\":1,\"creatures\":[{\"id\":\"c1\",\"species\":\"turtle\",\"generation\":1,"
+                + "\"bornAt\":" + (T0 - 300L * HOUR) + ",\"lifespanHours\":600},"
+                + "{\"id\":\"c2\",\"species\":\"tetra\",\"generation\":1,\"bornAt\":" + (T0 - 60L * HOUR)
+                + ",\"lifespanHours\":120},{\"id\":\"c3\",\"species\":\"tetra\",\"generation\":1,\"bornAt\":" + (T0 - 10L * HOUR)
+                + ",\"lifespanHours\":120},{\"id\":\"c4\",\"species\":\"tetra\",\"generation\":1,\"bornAt\":" + (T0 - 5L * HOUR)
+                + ",\"lifespanHours\":120}],\"nextId\":10,\"clarity\":72,\"clarityAt\":" + T0 + "}";
+        Files.write(dir.resolve("state.json"), json.getBytes(StandardCharsets.UTF_8));
+        AquariumTankStore s = store(dir);
+        for (AquariumTankStore.Creature c : s.creatures()) {
+            AquariumTankStore.Species sp = AquariumTankStore.Species.of(c.species);
+            assertTrue(c.id + " 壽命換成新範圍：" + c.lifespanHours, c.lifespanHours <= sp.maxLifespanHours);
+            assertFalse(c.id + " 沒有一次全部老去", AquariumTankStore.isExpired(c, clock.get()));
+        }
+        // 老魚（原本過半）換算後仍然過半，而不是被歸零成幼魚
+        AquariumTankStore.Creature turtle = s.creatures().stream().filter(x -> "c1".equals(x.id)).findFirst().get();
+        assertTrue(AquariumTankStore.ageFraction(turtle, clock.get()) > 0.45);
     }
 }

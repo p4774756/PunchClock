@@ -700,18 +700,8 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
             }
             JLabel icon = new JLabel(new ImageIcon(thumb));
             icon.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
-            icon.setToolTipText(fromCard ? "點一下放大" : "點一下放大");
-            icon.addMouseListener(new MouseAdapter() {
-                @Override
-                public void mouseClicked(MouseEvent e) {
-                    if (imageViewer != null) {
-                        BufferedImage full = PeerImage.decode(encoded);
-                        if (full != null) {
-                            imageViewer.accept(full);
-                        }
-                    }
-                }
-            });
+            icon.setToolTipText("左鍵放大，右鍵複製／另存");
+            PeerImageActions.attach(icon, encoded, b -> { if (imageViewer != null) { imageViewer.accept(b); } });
             row.add(icon);
             return row;
         }
@@ -733,18 +723,8 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
                 }
                 JLabel icon = new JLabel(new ImageIcon(thumb));
                 icon.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
-                icon.setToolTipText("點一下放大");
-                icon.addMouseListener(new MouseAdapter() {
-                    @Override
-                    public void mouseClicked(MouseEvent e) {
-                        if (e.getClickCount() == 1 && imageViewer != null) {
-                            BufferedImage full = PeerImage.decode(encoded);
-                            if (full != null) {
-                                imageViewer.accept(full);
-                            }
-                        }
-                    }
-                });
+                icon.setToolTipText("左鍵放大，右鍵複製／另存");
+                PeerImageActions.attach(icon, encoded, b -> { if (imageViewer != null) { imageViewer.accept(b); } });
                 row.add(icon);
                 if (!entry.outgoing && imageAnnotator != null) {
                     row.add(annotateLink(encoded));

@@ -1,7 +1,8 @@
-// 已登入主控台的起始分頁。簡報牆移除後，舊的 photos 改開任務。
+// 主控台的起始分頁。#1290 起預設開「施工進度」；網址 hash（#devices 等）仍可指定，
+// 不再還原上次記住的分頁，每次打開裝置管理都先看到施工進度。簡報牆移除後，舊的 photos 也改開預設分頁。
 (function (root) {
   const ZONES = ['devices', 'roadmap'];
-  const DEFAULT_TAB = 'devices';
+  const DEFAULT_TAB = 'roadmap';
   const REMOVED = { photos: true, system: true };
 
   function normalizeDashTabToken(raw) {
@@ -27,14 +28,12 @@
     return '';
   }
 
-  function resolveInitialDashTab(saved, hash) {
+  function resolveInitialDashTab(_saved, hash) {
     const hashToken = normalizeDashTabToken(hash);
     if (hashToken) {
       const fromHash = interpretDashTab(hash);
       if (fromHash) return fromHash;
     }
-    const fromSaved = interpretDashTab(saved);
-    if (fromSaved) return fromSaved;
     return DEFAULT_TAB;
   }
 
