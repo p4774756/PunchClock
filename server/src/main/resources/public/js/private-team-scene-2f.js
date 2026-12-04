@@ -433,6 +433,56 @@ function buildWalls2f(group, mats, skyMat) {
   group.add(threshold);
 }
 
+
+/**
+ * 獨立 /meridian 用的攝影棚：沒有房間，只有一個發光圓形平台、柔和影子與三點打光。
+ * 回傳 setElevation(elev)：鏡頭仰角低於地平線時平台淡出，從腳底往上看不被擋住。
+ */
+function buildStudio(group) {
+  const studio = new THREE.Group();
+  studio.name = 'meridianStudio';
+  const platMat = new THREE.MeshStandardMaterial({ color: 0x2a3250, roughness: 0.55, metalness: 0.15, emissive: 0x141c38, emissiveIntensity: 0.7, transparent: true });
+  const platform = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.9, 0.05, 72), platMat);
+  platform.position.y = -0.025;
+  studio.add(platform);
+  const rimMat = new THREE.MeshBasicMaterial({ color: 0x9cc0ff, transparent: true, opacity: 0.9 });
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.875, 0.011, 8, 96), rimMat);
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 0.002;
+  studio.add(rim);
+  const glowMat = new THREE.MeshBasicMaterial({ map: radialGlowTexture('rgba(140,180,255,0.55)', 'rgba(140,180,255,0)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), glowMat);
+  glow.rotation.x = -Math.PI / 2;
+  glow.position.y = -0.004;
+  studio.add(glow);
+  const shadowMat = new THREE.MeshBasicMaterial({ map: radialGlowTexture('rgba(0,0,0,0.6)', 'rgba(0,0,0,0)'), transparent: true, depthWrite: false });
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.95), shadowMat);
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.set(0, 0.003, 0);
+  studio.add(shadow);
+  // 三點打光：主光（暖、右前上）、補光（冷、左前低）、輪廓光（藍白、後上）。
+  const target = new THREE.Object3D();
+  target.position.set(0, 0.9, 0);
+  studio.add(target);
+  const lightDefs = [[0xfff1dc, 1.15, [1.8, 2.8, 2.6]], [0xa8c4ff, 0.5, [-2.4, 1.0, 2.0]], [0xcfe0ff, 0.85, [-0.8, 2.6, -2.8]]];
+  for (const [color, intensity, pos] of lightDefs) {
+    const l = new THREE.DirectionalLight(color, intensity);
+    l.position.set(pos[0], pos[1], pos[2]);
+    l.target = target;
+    studio.add(l);
+  }
+  group.add(studio);
+  const fadeMats = [platMat, rimMat, glowMat, shadowMat];
+  const baseOpacity = [1, 0.9, 1, 1];
+  return {
+    group: studio,
+    setOpacity(k) {
+      fadeMats.forEach((m, i) => { m.opacity = baseOpacity[i] * k; });
+      studio.visible = k > 0.01;
+    }
+  };
+}
+
 /**
  * 建二樓。ctx：{ root（一樓 root）, sceneState, camLook, applyCameraView, canvas, doc, win, clickables, opts }。
  * opts.standalone 為真時只建經絡研習室：不挖樓梯口、不建旋轉梯與超時空傳送門，並直接停在二樓。
@@ -466,8 +516,9 @@ export function buildFloor2(ctx) {
   const skyNight = skyTexture(true);
   const skyMat = new THREE.MeshBasicMaterial({ map: skyDay });
 
-  const stairRails = buildSlab(group, mats, standalone);
-  buildWalls2f(group, mats, skyMat);
+  const stairRails = standalone ? null : buildSlab(group, mats, standalone);
+  if (!standalone) buildWalls2f(group, mats, skyMat);
+  const studio = standalone ? buildStudio(group) : null;
   let stair = null;
   let floor2Portal = null;
   if (!standalone) {
@@ -481,8 +532,10 @@ export function buildFloor2(ctx) {
   const mat = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.25), mats.mat);
   mat.rotation.x = -Math.PI / 2;
   mat.position.set(0.05, 0.004, 0.25);
-  group.add(mat);
-  addLowPolyPlant(group, FLOOR2_PLANT.x, FLOOR2_PLANT.z);
+  if (!standalone) {
+    group.add(mat);
+    addLowPolyPlant(group, FLOOR2_PLANT.x, FLOOR2_PLANT.z);
+  }
 
   // 白天：窗戶灑在地上的光斑（加法混色平面，不是光源）。
   const sunMat = new THREE.MeshBasicMaterial({ map: radialGlowTexture('rgba(255,244,214,0.9)', 'rgba(255,244,214,0)'), color: 0xfff1c8, transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -495,7 +548,7 @@ export function buildFloor2(ctx) {
     p.position.set(x, 0.006, z);
     sun.add(p);
   }
-  group.add(sun);
+  if (!standalone) group.add(sun);
 
   // 晚上：角落一盞紙燈（發光材質＋光暈貼圖＋地上暖光圈）。
   const lamp = new THREE.Group();
@@ -519,7 +572,7 @@ export function buildFloor2(ctx) {
   pool.rotation.x = -Math.PI / 2;
   pool.position.set(0.5, 0.008, 0.5);
   lamp.add(pool);
-  group.add(lamp);
+  if (!standalone) group.add(lamp);
 
   // 經絡模特站位（模型與穴位由 private-team-2f-girl.js 第一次上樓才載入）。
   const girlAnchor = new THREE.Group();
@@ -666,6 +719,7 @@ export function buildFloor2(ctx) {
     applyPeriod,
     setFloor,
     frameAcupoints,
+    setStudioOpacity(k) { if (studio) studio.setOpacity(k); },
     getFloor: () => floor,
     onFloorChange(cb) {
       if (typeof cb === 'function') listeners.push(cb);
