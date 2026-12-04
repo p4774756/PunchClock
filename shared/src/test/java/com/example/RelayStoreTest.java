@@ -1,4 +1,4 @@
-package com.example.server.store;
+package com.example;
 
 import com.example.PeerFileRules;
 import org.junit.Test;

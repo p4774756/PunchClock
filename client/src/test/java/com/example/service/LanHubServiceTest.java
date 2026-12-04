@@ -163,7 +163,7 @@ public class LanHubServiceTest {
         HttpRequest req = HttpRequest.newBuilder(URI.create(base() + "/api/client/events"))
                 .header("Authorization", "Bearer " + TOKEN).GET().build();
         assertEquals(404, http.send(req, HttpResponse.BodyHandlers.ofString()).statusCode());
-        assertEquals(404, post("/api/peer/relay", new LinkedHashMap<>(), TOKEN).statusCode());
+        assertEquals(404, post("/api/nope", new LinkedHashMap<>(), TOKEN).statusCode());
     }
 
     @Test
@@ -184,6 +184,96 @@ public class LanHubServiceTest {
         now.addAndGet(LanHubService.CLIENT_EXPIRE_MS);
         hub.expireClients();
         assertEquals(0, hub.clientCount());
+    }
+
+    private Map<String, Object> beatWithRelay(String id) {
+        Map<String, Object> m = beat(id);
+        m.put("capabilities", java.util.Collections.singletonList("relay"));
+        return m;
+    }
+
+    private HttpResponse<byte[]> raw(String method, String path, byte[] body) throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(base() + path))
+                .header("Authorization", "Bearer " + TOKEN)
+                .method(method, body == null ? HttpRequest.BodyPublishers.noBody()
+                        : HttpRequest.BodyPublishers.ofByteArray(body));
+        return http.send(b.build(), HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    @Test
+    public void relaysFileInMemoryFromSenderToRecipient() throws Exception {
+        startLoopback();
+        post("/api/heartbeat", beatWithRelay("小明"), TOKEN);
+        post("/api/heartbeat", beatWithRelay("小華"), TOKEN);
+        Map<String, Object> begin = new LinkedHashMap<>();
+        begin.put("fromClientId", "小明");
+        begin.put("toClientId", "小華");
+        begin.put("filename", "notes.txt");
+        begin.put("kind", "file");
+        begin.put("size", 10);
+        HttpResponse<String> started = post("/api/peer/relay", begin, TOKEN);
+        assertEquals(started.body(), 200, started.statusCode());
+        String id = JsonParser.parseString(started.body()).getAsJsonObject().get("relayId").getAsString();
+
+        // 收件人下一次心跳會拿到 RELAY 指令
+        JsonObject hb = JsonParser.parseString(post("/api/heartbeat", beatWithRelay("小華"), TOKEN).body()).getAsJsonObject();
+        String action = hb.getAsJsonArray("actions").get(0).getAsString();
+        assertTrue(action, action.startsWith("RELAY|"));
+        assertTrue(action.contains("|" + id + "|"));
+
+        String who = "?clientId=" + java.net.URLEncoder.encode("小華", "UTF-8");
+        String sender = "?clientId=" + java.net.URLEncoder.encode("小明", "UTF-8");
+        assertEquals(200, raw("POST", "/api/peer/relay/" + id + "/accept" + who, null).statusCode());
+        assertEquals(200, raw("PUT", "/api/peer/relay/" + id + "/chunk" + sender + "&offset=0",
+                "0123456789".getBytes(StandardCharsets.UTF_8)).statusCode());
+        HttpResponse<byte[]> chunk = raw("GET", "/api/peer/relay/" + id + "/chunk" + who + "&offset=0", null);
+        assertEquals(200, chunk.statusCode());
+        assertEquals("0123456789", new String(chunk.body(), StandardCharsets.UTF_8));
+        assertEquals("0", chunk.headers().firstValue("X-Relay-Offset").orElse(""));
+        assertEquals(200, raw("POST", "/api/peer/relay/" + id + "/complete" + who, null).statusCode());
+        // 不是參與者不能碰
+        HttpResponse<byte[]> stranger = raw("GET", "/api/peer/relay/" + id + "?clientId=" + java.net.URLEncoder.encode("路人", "UTF-8"), null);
+        assertTrue(stranger.statusCode() == 403 || stranger.statusCode() == 404);
+    }
+
+    @Test
+    public void relayRefusesOfflineOrUnsupportedRecipient() throws Exception {
+        startLoopback();
+        post("/api/heartbeat", beatWithRelay("小明"), TOKEN);
+        post("/api/heartbeat", beat("舊版"), TOKEN);
+        Map<String, Object> begin = new LinkedHashMap<>();
+        begin.put("fromClientId", "小明");
+        begin.put("toClientId", "舊版");
+        begin.put("filename", "a.txt");
+        begin.put("size", 1);
+        HttpResponse<String> old = post("/api/peer/relay", begin, TOKEN);
+        assertEquals(409, old.statusCode());
+        assertTrue(old.body().contains("RECIPIENT_UNSUPPORTED"));
+        begin.put("toClientId", "不存在");
+        HttpResponse<String> gone = post("/api/peer/relay", begin, TOKEN);
+        assertEquals(409, gone.statusCode());
+        assertTrue(gone.body().contains("RECIPIENT_OFFLINE"));
+        assertEquals(401, post("/api/peer/relay", begin, "wrong-token-123").statusCode());
+    }
+
+    @Test
+    public void stopDropsBufferedRelayData() throws Exception {
+        startLoopback();
+        post("/api/heartbeat", beatWithRelay("小明"), TOKEN);
+        post("/api/heartbeat", beatWithRelay("小華"), TOKEN);
+        Map<String, Object> begin = new LinkedHashMap<>();
+        begin.put("fromClientId", "小明");
+        begin.put("toClientId", "小華");
+        begin.put("filename", "a.bin");
+        begin.put("size", 4);
+        String id = JsonParser.parseString(post("/api/peer/relay", begin, TOKEN).body()).getAsJsonObject().get("relayId").getAsString();
+        String who = "?clientId=" + java.net.URLEncoder.encode("小華", "UTF-8");
+        String sender = "?clientId=" + java.net.URLEncoder.encode("小明", "UTF-8");
+        raw("POST", "/api/peer/relay/" + id + "/accept" + who, null);
+        raw("PUT", "/api/peer/relay/" + id + "/chunk" + sender + "&offset=0", new byte[]{1, 2, 3, 4});
+        assertEquals(4L, hub.relayBufferedBytes());
+        hub.stop();
+        assertEquals(0L, hub.relayBufferedBytes());
     }
 
     @Test

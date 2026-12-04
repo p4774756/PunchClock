@@ -379,7 +379,7 @@ public class PanelFactory {
         CandyTextField.dressArea(help);
         help.setForeground(NightTheme.MUTED);
         help.setText("只綁在這台的區網位址、一定要 Token；資料只放記憶體，關掉就清空。\n"
-                + "目前支援心跳、線上同事與文字／圖片訊息；傳檔仍走雲端。");
+                + "目前支援心跳、線上同事、文字／圖片訊息與同事直傳檔案（檔案只放記憶體）。");
         fitRelayHelp(help);
         help.setColumns(18);
         help.setAlignmentX(Component.LEFT_ALIGNMENT);

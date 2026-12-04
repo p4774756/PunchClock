@@ -16,7 +16,7 @@ import com.example.server.store.AquariumTankStore;
 import com.example.server.store.GraffitiStore;
 import com.example.server.store.JournalStore;
 import com.example.server.store.RoadmapService;
-import com.example.server.store.RelayStore;
+import com.example.RelayStore;
 import com.example.server.util.IpResolver;
 import com.example.server.web.AquariumSyncHub;
 import com.example.server.web.AquariumSyncRoutes;
