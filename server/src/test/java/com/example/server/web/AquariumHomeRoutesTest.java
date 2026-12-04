@@ -93,7 +93,7 @@ public class AquariumHomeRoutesTest {
         assertFalse(avatar.body() == null || avatar.body().isEmpty());
         for (String portrait : new String[] {
                 "/img/oki-portrait-blouse.webp",
-                "/img/oki-portrait-knit.webp",
+                "/img/oki-portrait-shirt.webp",
                 "/img/oki-portrait-blazer.webp"
         }) {
             HttpResponse<String> img = get(portrait);

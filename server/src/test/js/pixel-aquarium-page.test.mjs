@@ -73,7 +73,7 @@ test('首頁只有滿版像素水族箱 canvas、左上角狀態卡與右下角�
     assert.equal(pbuf.subarray(0, 4).toString('ascii'), 'RIFF');
     assert.equal(pbuf.subarray(8, 12).toString('ascii'), 'WEBP');
   }
-  for (const name of ['oki-portrait-blouse.webp', 'oki-portrait-knit.webp', 'oki-portrait-blazer.webp']) {
+  for (const name of ['oki-portrait-blouse.webp', 'oki-portrait-shirt.webp', 'oki-portrait-blazer.webp']) {
     const portrait = join(publicRoot, 'img', name);
     assert.equal(existsSync(portrait), true, name + ' 要在 public/img');
     const pbuf = readFileSync(portrait);
