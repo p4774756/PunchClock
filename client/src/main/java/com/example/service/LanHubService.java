@@ -1,0 +1,492 @@
+package com.example.service;
+
+import com.example.PeerFileRules;
+import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.NetworkInterface;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.Enumeration;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Consumer;
+import java.util.function.LongSupplier;
+import java.util.regex.Pattern;
+
+/**
+ * #1297 內網迷你伺服器（LAN Hub）：在這台電腦上提供 SysHelper 心跳、線上同事清單與文字／圖片訊息，
+ * 同事把「Server 雲端網址」改成這台的區網網址就能用，全程不經外網。
+ *
+ * <p>安全與資源原則：
+ * <ul>
+ *   <li>預設關閉；只綁在一個區網 IPv4 位址（10.x／172.16-31.x／192.168.x），不綁 0.0.0.0。</li>
+ *   <li>一定要 Token（不接受空白），比對用固定時間比較。</li>
+ *   <li>不主動掃描、不廣播，只被動聽一個 TCP 埠。</li>
+ *   <li>所有資料只在記憶體：同事清單逾時自動清掉、訊息佇列有上限；停止時全部清空並立刻釋放埠。</li>
+ *   <li>與中繼 Proxy 互斥（由設定頁負責切換）。</li>
+ * </ul>
+ * 檔案傳送（/api/peer/upload、/api/peer/relay）與 SSE 推送尚未支援，會回 404，
+ * 桌面端會自動退回心跳輪詢。
+ */
+public class LanHubService {
+
+    public static final int DEFAULT_PORT = 17380;
+    public static final int MIN_TOKEN_LENGTH = 8;
+    /** 同事多久沒心跳就從清單移除。 */
+    public static final long CLIENT_EXPIRE_MS = 10 * 60 * 1000L;
+    /** 多久沒心跳就顯示為離線（與雲端伺服器一致的概念）。 */
+    public static final long OFFLINE_AFTER_MS = 90 * 1000L;
+    public static final int MAX_BODY_BYTES = 12 * 1024 * 1024;
+    public static final int MAX_PENDING_PER_CLIENT = 100;
+    public static final int MAX_CLIENTS = 64;
+    public static final int MAX_TEXT_CHARS = 2000;
+    public static final int MAX_AVATAR_CHARS = 200_000;
+    public static final int MAX_IMAGE_CHARS = 9 * 1024 * 1024;
+
+    private static final Pattern IMAGE_CHARS = Pattern.compile("^[A-Za-z0-9+/=_,:;.\\-]*$");
+    private static final Gson GSON = new Gson();
+
+    private final LongSupplier clock;
+    private final Map<String, ClientInfo> clients = new ConcurrentHashMap<>();
+    private HttpServer server;
+    private ExecutorService executor;
+    private volatile String token = "";
+    private volatile String bindAddress = "";
+    private volatile int port;
+    private Consumer<String> logger;
+
+    static final class ClientInfo {
+        final String clientId;
+        volatile String status = "ONLINE";
+        volatile String appVersion = "";
+        volatile String avatar = "";
+        volatile String statusText = "";
+        volatile int taskCount;
+        volatile int scheduledCount;
+        volatile long lastSeenMs;
+        final Deque<String> pending = new ArrayDeque<>();
+
+        ClientInfo(String clientId) {
+            this.clientId = clientId;
+        }
+    }
+
+    public LanHubService() {
+        this(System::currentTimeMillis);
+    }
+
+    LanHubService(LongSupplier clock) {
+        this.clock = clock;
+    }
+
+    /** 產生一組隨機 Token（給設定頁第一次啟用時用）。 */
+    public static String generateToken() {
+        byte[] b = new byte[12];
+        new SecureRandom().nextBytes(b);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(b);
+    }
+
+    public static boolean isValidToken(String t) {
+        return t != null && t.trim().length() >= MIN_TOKEN_LENGTH && t.trim().equals(t);
+    }
+
+    public static int clampPort(int p) {
+        return p < 1024 || p > 65535 ? DEFAULT_PORT : p;
+    }
+
+    /** 是否為區網（私有）IPv4：10/8、172.16/12、192.168/16。 */
+    public static boolean isLanAddress(InetAddress addr) {
+        return addr instanceof Inet4Address && addr.isSiteLocalAddress() && !addr.isLoopbackAddress();
+    }
+
+    /** 找出這台電腦的區網 IPv4 位址（第一個）；找不到回空字串。 */
+    public static String findLanAddress() {
+        try {
+            Enumeration<NetworkInterface> nis = NetworkInterface.getNetworkInterfaces();
+            while (nis != null && nis.hasMoreElements()) {
+                NetworkInterface ni = nis.nextElement();
+                if (ni.isLoopback() || !ni.isUp() || ni.isVirtual()) {
+                    continue;
+                }
+                Enumeration<InetAddress> addrs = ni.getInetAddresses();
+                while (addrs.hasMoreElements()) {
+                    InetAddress a = addrs.nextElement();
+                    if (isLanAddress(a)) {
+                        return a.getHostAddress();
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // 取不到網卡資訊就當作沒有區網
+        }
+        return "";
+    }
+
+    public synchronized boolean isRunning() {
+        return server != null;
+    }
+
+    public int getPort() {
+        return port;
+    }
+
+    public String getBindAddress() {
+        return bindAddress;
+    }
+
+    /** 給同事貼上的網址，例如 http://192.168.1.5:17380。 */
+    public String getShareUrl() {
+        return isRunning() ? "http://" + bindAddress + ":" + port : "";
+    }
+
+    /** 自動找區網位址後啟動。 */
+    public synchronized boolean start(int port, String token, Consumer<String> logger) {
+        return start(findLanAddress(), port, token, logger, false);
+    }
+
+    /**
+     * 啟動。address 必須是區網位址；allowLoopbackForTest 只給單元測試在沒有網卡的環境用。
+     */
+    synchronized boolean start(String address, int port, String token, Consumer<String> logger,
+                               boolean allowLoopbackForTest) {
+        stop();
+        this.logger = logger;
+        if (!isValidToken(token)) {
+            log("[內網伺服器] 需要至少 " + MIN_TOKEN_LENGTH + " 個字元的 Token，未啟動");
+            return false;
+        }
+        InetAddress addr;
+        try {
+            addr = address == null || address.isBlank() ? null : InetAddress.getByName(address);
+        } catch (Exception ex) {
+            addr = null;
+        }
+        boolean ok = addr != null && (isLanAddress(addr) || (allowLoopbackForTest && addr.isLoopbackAddress()));
+        if (!ok) {
+            log("[內網伺服器] 找不到區網位址（10.x／172.16-31.x／192.168.x），未啟動");
+            return false;
+        }
+        try {
+            int p = allowLoopbackForTest && port == 0 ? 0 : clampPort(port);
+            HttpServer created = HttpServer.create(new InetSocketAddress(addr, p), 0);
+            created.createContext("/", this::handle);
+            executor = Executors.newFixedThreadPool(4, r -> {
+                Thread t = new Thread(r, "lan-hub");
+                t.setDaemon(true);
+                return t;
+            });
+            created.setExecutor(executor);
+            created.start();
+            server = created;
+            this.token = token;
+            this.bindAddress = addr.getHostAddress();
+            this.port = created.getAddress().getPort();
+            log("[內網伺服器] 已啟動：" + getShareUrl());
+            return true;
+        } catch (IOException ex) {
+            log("[內網伺服器] 無法聽埠 " + port + "：" + ex.getMessage());
+            stop();
+            return false;
+        }
+    }
+
+    /** 停止：立刻釋放埠、清空記憶體裡的同事與訊息。 */
+    public synchronized void stop() {
+        boolean was = server != null;
+        if (server != null) {
+            server.stop(0);
+            server = null;
+        }
+        if (executor != null) {
+            executor.shutdownNow();
+            executor = null;
+        }
+        clients.clear();
+        token = "";
+        if (was) {
+            log("[內網伺服器] 已停止，清除暫存資料");
+        }
+    }
+
+    /** 線上（未逾時）的同事數。 */
+    public int onlineCount() {
+        long now = clock.getAsLong();
+        int n = 0;
+        for (ClientInfo c : clients.values()) {
+            if (now - c.lastSeenMs <= OFFLINE_AFTER_MS) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    void expireClients() {
+        long now = clock.getAsLong();
+        clients.values().removeIf(c -> now - c.lastSeenMs > CLIENT_EXPIRE_MS);
+    }
+
+    private void handle(HttpExchange ex) throws IOException {
+        try {
+            String path = ex.getRequestURI().getPath();
+            String method = ex.getRequestMethod();
+            if (!authorized(ex)) {
+                send(ex, 401, error("Token 不正確"));
+                return;
+            }
+            if ("POST".equals(method) && "/api/heartbeat".equals(path)) {
+                JsonObject body = readJson(ex);
+                if (body == null) {
+                    send(ex, 400, error("格式錯誤"));
+                    return;
+                }
+                send(ex, 200, heartbeat(body));
+                return;
+            }
+            if ("POST".equals(method) && "/api/peer/message".equals(path)) {
+                JsonObject body = readJson(ex);
+                if (body == null) {
+                    send(ex, 400, error("格式錯誤"));
+                    return;
+                }
+                int code = message(body);
+                send(ex, code, code == 200 ? ok() : error(code == 404 ? "同事不在線上" : "訊息不合格"));
+                return;
+            }
+            send(ex, 404, error("內網迷你伺服器尚未支援這個功能"));
+        } catch (Exception e) {
+            send(ex, 500, error("內部錯誤"));
+        } finally {
+            ex.close();
+        }
+    }
+
+    private boolean authorized(HttpExchange ex) {
+        String header = ex.getRequestHeaders().getFirst("Authorization");
+        String expected = token;
+        if (header == null || expected.isEmpty() || !header.startsWith("Bearer ")) {
+            return false;
+        }
+        byte[] a = header.substring(7).trim().getBytes(StandardCharsets.UTF_8);
+        byte[] b = expected.getBytes(StandardCharsets.UTF_8);
+        return MessageDigest.isEqual(a, b);
+    }
+
+    private JsonObject readJson(HttpExchange ex) throws IOException {
+        try (InputStream in = ex.getRequestBody()) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int total = 0;
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                total += n;
+                if (total > MAX_BODY_BYTES) {
+                    return null;
+                }
+                out.write(buf, 0, n);
+            }
+            JsonElement el = JsonParser.parseString(out.toString(StandardCharsets.UTF_8));
+            return el != null && el.isJsonObject() ? el.getAsJsonObject() : null;
+        } catch (RuntimeException parse) {
+            return null;
+        }
+    }
+
+    /** 處理一次心跳：更新自己的資料，回傳線上清單與排隊中的訊息。 */
+    /** clientId 會放進「MSG|from|…」指令，不能含 | 或太長。 */
+    static String cleanClientId(String raw) {
+        String id = PeerFileRules.normalizeClientId(raw);
+        return id.length() > 64 || id.indexOf('|') >= 0 || id.indexOf('\n') >= 0 ? "" : id;
+    }
+
+    Map<String, Object> heartbeat(JsonObject body) {
+        expireClients();
+        String id = cleanClientId(str(body, "clientId"));
+        Map<String, Object> resp = new LinkedHashMap<>();
+        if (id.isEmpty()) {
+            resp.put("success", false);
+            resp.put("message", "缺少 clientId");
+            return resp;
+        }
+        ClientInfo c = clients.get(id);
+        if (c == null) {
+            if (clients.size() >= MAX_CLIENTS) {
+                resp.put("success", false);
+                resp.put("message", "同事數已達上限");
+                return resp;
+            }
+            c = clients.computeIfAbsent(id, ClientInfo::new);
+        }
+        String status = str(body, "status");
+        c.status = status.isEmpty() || "OFFLINE".equals(status) ? "ONLINE" : status;
+        c.appVersion = limit(str(body, "appVersion"), 40);
+        if (body.has("avatar")) {
+            c.avatar = cleanImage(str(body, "avatar"), MAX_AVATAR_CHARS);
+        }
+        if (body.has("statusText")) {
+            c.statusText = PeerFileRules.sanitizeStatusText(str(body, "statusText"));
+        }
+        int tasks = 0;
+        int scheduled = 0;
+        if (body.has("tasks") && body.get("tasks").isJsonArray()) {
+            for (JsonElement t : body.getAsJsonArray("tasks")) {
+                tasks++;
+                if (t.isJsonObject() && "SCHEDULED".equals(str(t.getAsJsonObject(), "status"))) {
+                    scheduled++;
+                }
+            }
+        }
+        c.taskCount = tasks;
+        c.scheduledCount = scheduled;
+        c.lastSeenMs = clock.getAsLong();
+        List<String> actions;
+        synchronized (c.pending) {
+            actions = new ArrayList<>(c.pending);
+            c.pending.clear();
+        }
+        resp.put("success", true);
+        resp.put("message", "Heartbeat acknowledged");
+        resp.put("action", actions.isEmpty() ? "NONE" : actions.get(0));
+        resp.put("actions", actions);
+        resp.put("peers", peers(id));
+        resp.put("ackTimestamp", Instant.ofEpochMilli(clock.getAsLong()).toString());
+        return resp;
+    }
+
+    List<Map<String, Object>> peers(String exclude) {
+        long now = clock.getAsLong();
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (ClientInfo c : clients.values()) {
+            if (c.clientId.equals(exclude)) {
+                continue;
+            }
+            Map<String, Object> p = new LinkedHashMap<>();
+            p.put("clientId", c.clientId);
+            p.put("status", now - c.lastSeenMs > OFFLINE_AFTER_MS ? "OFFLINE" : c.status);
+            p.put("appVersion", c.appVersion);
+            p.put("taskCount", c.taskCount);
+            p.put("scheduledCount", c.scheduledCount);
+            p.put("lastSeen", Instant.ofEpochMilli(c.lastSeenMs).toString());
+            if (!c.avatar.isEmpty()) {
+                p.put("avatar", c.avatar);
+            }
+            if (!c.statusText.isEmpty()) {
+                p.put("statusText", c.statusText);
+            }
+            out.add(p);
+        }
+        out.sort((a, b) -> String.valueOf(a.get("clientId")).compareTo(String.valueOf(b.get("clientId"))));
+        return out;
+    }
+
+    /** 轉送文字／圖片訊息：放進收件人的佇列，下一次心跳取走。回傳 HTTP 狀態碼。 */
+    int message(JsonObject body) {
+        String from = cleanClientId(str(body, "fromClientId"));
+        String to = cleanClientId(str(body, "toClientId"));
+        String text = str(body, "text").trim();
+        String image = cleanImage(str(body, "image"), MAX_IMAGE_CHARS);
+        if (from.isEmpty() || to.isEmpty() || text.length() > MAX_TEXT_CHARS
+                || (text.isEmpty() && image.isEmpty()) || !clients.containsKey(from)) {
+            return 400;
+        }
+        ClientInfo target = clients.get(to);
+        if (target == null || clock.getAsLong() - target.lastSeenMs > CLIENT_EXPIRE_MS) {
+            return 404;
+        }
+        String avatar = cleanImage(str(body, "avatar"), MAX_AVATAR_CHARS);
+        String payload = Base64.getUrlEncoder().withoutPadding().encodeToString(text.getBytes(StandardCharsets.UTF_8));
+        long now = clock.getAsLong();
+        String action = image.isEmpty()
+                ? "MSG|" + from + "|" + payload + "|" + now + (avatar.isEmpty() ? "" : "|" + avatar)
+                : "MSGI|" + from + "|" + payload + "|" + now + "|" + avatar + "|" + image;
+        synchronized (target.pending) {
+            while (target.pending.size() >= MAX_PENDING_PER_CLIENT) {
+                target.pending.pollFirst();
+            }
+            target.pending.addLast(action);
+        }
+        return 200;
+    }
+
+    int pendingCount(String clientId) {
+        ClientInfo c = clients.get(clientId);
+        if (c == null) {
+            return 0;
+        }
+        synchronized (c.pending) {
+            return c.pending.size();
+        }
+    }
+
+    int clientCount() {
+        return clients.size();
+    }
+
+    static String cleanImage(String raw, int max) {
+        if (raw == null || raw.isEmpty() || raw.length() > max || raw.indexOf('|') >= 0) {
+            return "";
+        }
+        return IMAGE_CHARS.matcher(raw).matches() ? raw : "";
+    }
+
+    private static String limit(String s, int max) {
+        return s.length() > max ? s.substring(0, max) : s;
+    }
+
+    private static String str(JsonObject o, String key) {
+        if (o == null || !o.has(key) || o.get(key).isJsonNull() || !o.get(key).isJsonPrimitive()) {
+            return "";
+        }
+        return o.get(key).getAsString();
+    }
+
+    private static Map<String, Object> ok() {
+        return Collections.singletonMap("success", true);
+    }
+
+    private static Map<String, Object> error(String message) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("success", false);
+        m.put("message", message);
+        return m;
+    }
+
+    private static void send(HttpExchange ex, int code, Object body) throws IOException {
+        byte[] bytes = GSON.toJson(body).getBytes(StandardCharsets.UTF_8);
+        ex.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+        ex.getResponseHeaders().set("Cache-Control", "no-store");
+        ex.sendResponseHeaders(code, bytes.length);
+        try (OutputStream out = ex.getResponseBody()) {
+            out.write(bytes);
+        }
+    }
+
+    private void log(String msg) {
+        Consumer<String> l = logger;
+        if (l != null) {
+            l.accept(msg);
+        }
+    }
+}

@@ -97,6 +97,11 @@ public class ConfigPersistenceService {
         public boolean relayEnabled = false;
         public int relayPort = 8888;
 
+        /** #1297 內網迷你伺服器：預設關閉；Token 第一次啟用時產生 */
+        public boolean lanHubEnabled = false;
+        public int lanHubPort = 17380;
+        public String lanHubToken = "";
+
         /** 舊版按「否」會寫入。現在不再拿來擋更新，只為了舊設定檔還讀得回來。 */
         public String ignoredUpdateDigest = "";
         /** 已停用。以前代表心跳時在背景檢查新版。設定檔仍保留這個欄位，舊檔讀得回來。 */
@@ -281,6 +286,14 @@ public class ConfigPersistenceService {
         normalizeSlot(config.workOut, defaultWorkOut());
         config.workOut.enabled = false;
         config.relayPort = RelayProxyService.clampPort(config.relayPort);
+        config.lanHubPort = LanHubService.clampPort(config.lanHubPort);
+        if (config.lanHubToken == null || !LanHubService.isValidToken(config.lanHubToken)) {
+            config.lanHubToken = "";
+        }
+        if (config.lanHubEnabled && config.relayEnabled) {
+            // 兩者互斥：舊設定同時開著時，以中繼 Proxy 為準
+            config.lanHubEnabled = false;
+        }
         config.ignoredUpdateDigest = BuildInfo.normalizeDigest(config.ignoredUpdateDigest);
         config.characterTheme = CharacterTheme.fromId(config.characterTheme).id();
         config.homeIllustration = HomeIllustration.fromId(config.homeIllustration).id();
