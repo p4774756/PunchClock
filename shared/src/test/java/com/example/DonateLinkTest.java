@@ -40,6 +40,30 @@ public class DonateLinkTest {
   }
 
   @Test
+  public void shortDonateUrlEnvWorksForWebsite() {
+    DonateLink.setEnvLookupForTests(key -> "DONATE_URL".equals(key) ? "https://ko-fi.com/oki" : null);
+    assertEquals("https://ko-fi.com/oki", DonateLink.resolve());
+    assertTrue(DonateLink.isConfigured(DonateLink.resolve()));
+  }
+
+  @Test
+  public void longEnvNameBeatsShortOne() {
+    DonateLink.setEnvLookupForTests(key -> {
+      if ("PUNCHCLOCK_DONATE_URL".equals(key)) {
+        return "https://ko-fi.com/long";
+      }
+      return "DONATE_URL".equals(key) ? "https://ko-fi.com/short" : null;
+    });
+    assertEquals("https://ko-fi.com/long", DonateLink.resolve());
+  }
+
+  @Test
+  public void blankShortEnvStaysUnconfigured() {
+    DonateLink.setEnvLookupForTests(key -> "DONATE_URL".equals(key) ? "   " : null);
+    assertFalse(DonateLink.isConfigured(DonateLink.resolve()));
+  }
+
+  @Test
   public void propertyBeatsEnv() {
     System.setProperty("punchclock.donateUrl", "https://ko-fi.com/a");
     DonateLink.setEnvLookupForTests(key -> "PUNCHCLOCK_DONATE_URL".equals(key) ? "https://ko-fi.com/b" : null);

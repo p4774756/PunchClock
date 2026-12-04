@@ -612,7 +612,7 @@ public final class ServerApp {
 
     /** 首頁：滿版復古像素風水族箱（#1202），免登入、無秘密 token。 */
     private void aquariumHome(Context ctx) {
-        String html = applyServerBuildTokens(readResource("/public/index.html"));
+        String html = applyServerBuildTokens(DonatePageTokens.apply(readResource("/public/index.html")));
         ctx.header("Cache-Control", PAGE_CACHE);
         ctx.html(html);
     }
