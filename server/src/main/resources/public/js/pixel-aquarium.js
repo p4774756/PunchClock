@@ -7,8 +7,11 @@
 import {
   ALWAYS_DECOR, CORAL_PULSE_TIME, FISH_SPECS, POINTER_HOLD_MS, decorSlots,
   createAquarium, createTouchController, critterSize, dropFood, fishScale, pixelScaleFor,
-  resizeAquarium, shrimpGround, stepAquarium
+  resizeAquarium, shrimpGround, spawnBubble, stepAquarium
 } from './pixel-aquarium-sim.js';
+import {
+  createSub, createSubInput, drawSub, drawSubBeam, hitSub, keyAxis, resizeSub, stepSub
+} from './pixel-aquarium-sub.js';
 import {
   REFRESH_MS, applyTankToAquarium, creatureCaption, fetchTankState, hitCreature, loadFoodPreference,
   mountRaisingPanel, mountToast, parseTankState, releaseFish, saveFoodPreference, stepRaisingFx,
@@ -740,6 +743,7 @@ export function renderAquarium(ctx, state, art) {
   drawShrimp(ctx, state, art.sprites);
   drawHermit(ctx, state, art.sprites);
   drawSnail(ctx, state, art.sprites);
+  drawSub(ctx, state);
   drawPellets(ctx, state);
   drawBubbles(ctx, state);
   drawTufts(ctx, state);
@@ -750,6 +754,8 @@ export function renderAquarium(ctx, state, art) {
   drawSurface(ctx, state);
   drawDaylight(ctx, state);
   drawNightShade(ctx, state);
+  // #1293 探照燈畫在夜色之後，晚上才會真的亮起來
+  drawSubBeam(ctx, state);
 }
 
 export function mountPixelAquarium(opts) {
@@ -787,8 +793,14 @@ export function mountPixelAquarium(opts) {
     if (!state) {
       state = createAquarium({ width: W, height: H, seed: (Date.now() & 0xffff) + 1202 });
       if (loadNightLight(win)) state.decorFx.night = true;
-    } else resizeAquarium(state, W, H);
+    } else {
+      const old = state.layout;
+      resizeAquarium(state, W, H);
+      resizeSub(state.sub, old, state.layout);
+    }
     const L = state.layout;
+    if (!state.sub) state.sub = createSub(L);
+    state.spawnSubBubble = spawnBubble;
     canvas.width = L.width;
     canvas.height = L.height;
     canvas.style.width = (L.width * scale) / dpr + 'px';
@@ -954,6 +966,32 @@ export function mountPixelAquarium(opts) {
   let bubbleTimer = 0;
   let activePointer = null;
 
+  // #1293 潛水艇操控：方向鍵／WASD；輸入框、彈窗開著時不攔按鍵
+  const subInput = createSubInput();
+  let subPointer = null;
+  let subTipShown = false;
+  function keyTargetIsField(ev) {
+    const t = ev && ev.target;
+    if (!t || !t.tagName) return false;
+    const tag = String(t.tagName).toUpperCase();
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!t.isContentEditable;
+  }
+  function onSubKey(ev) {
+    const axis = keyAxis(ev && ev.key);
+    if (!axis) return;
+    const down = ev.type === 'keydown';
+    if (down && (ev.ctrlKey || ev.metaKey || ev.altKey || keyTargetIsField(ev)
+      || (overlay && overlay.isOpen()) || isAquariumOverlayOpen(doc))) return;
+    subInput[axis] = down;
+    if (down && typeof ev.preventDefault === 'function') ev.preventDefault();
+  }
+  function clearSubKeys() {
+    subInput.up = subInput.down = subInput.left = subInput.right = false;
+  }
+  win.addEventListener('keydown', onSubKey);
+  win.addEventListener('keyup', onSubKey);
+  win.addEventListener('blur', clearSubKeys);
+
   function canvasXY(ev) {
     const r = canvas.getBoundingClientRect();
     if (!r.width || !r.height) return null;
@@ -986,6 +1024,19 @@ export function mountPixelAquarium(opts) {
     const pos = canvasXY(ev);
     if (!pos) return;
     if (typeof ev.preventDefault === 'function') ev.preventDefault();
+    // #1293 按住潛水艇：拖著開（手機也能玩），不觸發餵食
+    if (hitSub(state.sub, pos.x, pos.y, ev.pointerType !== 'mouse')) {
+      subPointer = ev.pointerId;
+      subInput.target = pos;
+      if (typeof canvas.setPointerCapture === 'function') {
+        try { canvas.setPointerCapture(ev.pointerId); } catch (err) { /* ignore */ }
+      }
+      if (!subTipShown) {
+        subTipShown = true;
+        showTip(ev.pointerType === 'mouse' ? '按住拖著開，或用方向鍵／WASD 駕駛' : '按住潛水艇拖著走，放手會滑行', ev.clientX, ev.clientY, 2600);
+      }
+      return;
+    }
     activePointer = ev.pointerId;
     if (typeof canvas.setPointerCapture === 'function') {
       try { canvas.setPointerCapture(ev.pointerId); } catch (err) { /* ignore */ }
@@ -1007,8 +1058,10 @@ export function mountPixelAquarium(opts) {
   function hoverAt(ev) {
     if (!ev || ev.pointerType === 'touch') return;
     const pos = canvasXY(ev);
-    const c = pos ? hitCreature(state, pos.x, pos.y) : null;
-    const tip = c ? creatureCaption(c) : '';
+    const overSub = !!(pos && hitSub(state.sub, pos.x, pos.y, false));
+    canvas.style.cursor = overSub ? 'grab' : '';
+    const c = pos && !overSub ? hitCreature(state, pos.x, pos.y) : null;
+    const tip = overSub ? '黃色潛水艇・方向鍵／WASD 或拖著開' : (c ? creatureCaption(c) : '');
     if (tip) showTip(tip, ev.clientX, ev.clientY);
     else if (!tipTimer) hideTip();
   }
@@ -1029,6 +1082,12 @@ export function mountPixelAquarium(opts) {
   }
   function onPointerMove(ev) {
     updateParallax(ev);
+    if (subPointer != null) {
+      if (ev.pointerId !== subPointer) return;
+      const p = canvasXY(ev);
+      if (p) subInput.target = p;
+      return;
+    }
     if (activePointer == null) { hoverAt(ev); return; }
     if (ev.pointerId !== activePointer) return;
     const pos = canvasXY(ev);
@@ -1045,6 +1104,11 @@ export function mountPixelAquarium(opts) {
   }
 
   function onPointerUp(ev) {
+    if (subPointer != null && (ev.pointerId == null || ev.pointerId === subPointer)) {
+      subPointer = null;
+      subInput.target = null;
+      return;
+    }
     if (activePointer == null || (ev.pointerId != null && ev.pointerId !== activePointer)) return;
     const pos = canvasXY(ev) || { x: touch.session.x, y: touch.session.y };
     const now = (ev.timeStamp != null ? ev.timeStamp : (win.performance && win.performance.now ? win.performance.now() : Date.now()));
@@ -1071,6 +1135,11 @@ export function mountPixelAquarium(opts) {
   }
 
   function onPointerCancel(ev) {
+    if (subPointer != null && (ev.pointerId == null || ev.pointerId === subPointer)) {
+      subPointer = null;
+      subInput.target = null;
+      return;
+    }
     if (activePointer == null || (ev.pointerId != null && ev.pointerId !== activePointer)) return;
     clearTouchTimers();
     activePointer = null;
@@ -1116,6 +1185,7 @@ export function mountPixelAquarium(opts) {
     let left = Math.min(0.25, dt);
     while (left > 0) {
       const step = Math.min(1 / 30, left);
+      stepSub(state, step, subInput);
       stepAquarium(state, step);
       stepRaisingFx(state, step);
       left -= step;
@@ -1140,6 +1210,7 @@ export function mountPixelAquarium(opts) {
     drop: (x, y) => dropFood(state, x, y),
     getStatus: () => status && status.getView ? status.getView() : null,
     getTouch: () => touch,
+    getSubInput: () => subInput,
     getOverlay: () => overlay,
     getAudio: () => audio,
     getSync: () => sync,
@@ -1156,6 +1227,9 @@ export function mountPixelAquarium(opts) {
       if (sync) sync.destroy();
       if (audio && typeof audio.destroy === 'function') audio.destroy();
       if (overlay && typeof overlay.destroy === 'function') overlay.destroy();
+      win.removeEventListener('keydown', onSubKey);
+      win.removeEventListener('keyup', onSubKey);
+      win.removeEventListener('blur', clearSubKeys);
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerup', onPointerUp);
