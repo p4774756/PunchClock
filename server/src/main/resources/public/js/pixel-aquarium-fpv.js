@@ -137,7 +137,7 @@ export function stepFpv(fpv, state, dt, input) {
   const vyWant = ((inp.dive ? 1 : 0) - (inp.rise ? 1 : 0)) * FPV_RISE_SPEED;
   fpv.vy += (vyWant - fpv.vy) * Math.min(1, dt * 6);
   const minY = w.surface + SUB_H / 2 + 4;
-  const maxY = w.sandTop - SUB_H / 2 - 2;
+  const maxY = w.sandTop - SUB_H / 2 - 1;
   const ny = fpv.y + fpv.vy * dt;
   fpv.y = clamp(ny, minY, maxY);
   if (fpv.y !== ny) fpv.vy = 0;
@@ -205,14 +205,14 @@ export function gatherBillboards(state, world, sprites, t) {
   const out = [];
   const pick = (kind, variant, frame, dir) => {
     const sets = variant && typeof sprites.variant === 'function' ? sprites.variant(kind, variant) : sprites[kind];
-    const set = sets && sets[frame ? 1 : 0];
+    const set = sets && sets[(frame | 0) % sets.length];
     if (!set) return null;
     return dir < 0 ? set.left : set.right;
   };
   const fish = state.fish || [];
   for (let i = 0; i < fish.length; i++) {
     const f = fish[i];
-    const frame = Math.floor((f.anim || 0) * 2) % 2;
+    const frame = Math.floor((f.anim || 0) * 3) % 4;
     const img = pick(f.kind, f.variant, frame, f.dir);
     if (!img) continue;
     const sc = fishScale(f);

@@ -18,12 +18,13 @@ import {
   tintPixels, normalizeSpriteVariant
 } from './pixel-aquarium-tank.js';
 import {
-  PALETTE, buildBackgroundPixels, buildSceneryPixels, gridToPixels, jellyBellRows, spriteGrid, snailWallGrid
+  PALETTE, buildBackgroundPixels, buildFarPixels, FAR_MARGIN, buildSceneryPixels, gridToPixels, jellyBellRows, spriteGrid, snailWallGrid
 } from './pixel-aquarium-art.js';
 import { mountAquariumStatus, shouldDropFoodFromEvent } from './pixel-aquarium-status.js';
 import { mountAquariumOverlay, isAquariumOverlayOpen } from './pixel-aquarium-overlay.js';
 import { mountAquariumAudio } from './pixel-aquarium-audio.js';
 import { hermitVisual } from './pixel-aquarium-hermit.js';
+import { CREATURE_KINDS, creatureFrames, fogPixels, DEPTH_LEVELS, depthLevelOf } from './pixel-aquarium-shade.js';
 import { createFpv, createFpvInput, enterFpv, leaveFpv, stepFpv, fpvAxis } from './pixel-aquarium-fpv.js';
 import { mountFpvView } from './pixel-aquarium-fpv-view.js';
 import { snailVisual } from './pixel-aquarium-snail.js';
@@ -133,8 +134,9 @@ function buildSprites(doc) {
   const raw = {};
   for (const kind of SPRITE_KINDS) {
     raw[kind] = [];
-    out[kind] = [0, 1].map((frame) => {
-      const grid = spriteGrid(kind, frame);
+    // #1338 生物加明暗／外框／亮邊／眼睛反光，魚類 4 格擺尾；載入時做一次，之後都是快取
+    const grids = CREATURE_KINDS.indexOf(kind) >= 0 ? creatureFrames(kind, spriteGrid) : [0, 1].map((f) => spriteGrid(kind, f));
+    out[kind] = grids.map((grid, frame) => {
       const right = gridToPixels(grid, false);
       const left = gridToPixels(grid, true);
       raw[kind][frame] = { right, left };
@@ -154,6 +156,27 @@ function buildSprites(doc) {
       }
     }
     return o;
+  });
+  // #1338 景深：遠處的生物偏藍帶霧（第一次用到才做，之後快取）
+  Object.defineProperty(out, 'fogged', {
+    enumerable: false,
+    value(kind, level, variant) {
+      const lv = DEPTH_LEVELS[level];
+      if (!lv || !lv.fog || !raw[kind]) return out.variant && variant ? out.variant(kind, variant) : out[kind];
+      const v = normalizeSpriteVariant(variant);
+      const key = '__f' + level + ':' + (v || '') + ':' + kind;
+      if (!out[key]) {
+        out[key] = raw[kind].map((px) => {
+          const rd = v ? tintPixels(px.right.data, v) : px.right.data;
+          const ld = v ? tintPixels(px.left.data, v) : px.left.data;
+          return {
+            right: pixelsToCanvas(doc, px.right.width, px.right.height, fogPixels(rd, lv.fog)),
+            left: pixelsToCanvas(doc, px.left.width, px.left.height, fogPixels(ld, lv.fog))
+          };
+        });
+      }
+      return out[key];
+    }
   });
   // #1235 花色變化：第一次用到才做色相微調，之後快取
   Object.defineProperty(out, 'variant', {
@@ -179,13 +202,13 @@ function spriteSet(sprites, kind, variant) {
   return sprites[kind];
 }
 
-function drawSpriteScaled(ctx, sprites, kind, frame, dir, cx, cy, scale, variant) {
-  const sets = spriteSet(sprites, kind, variant);
-  const set = sets && sets[frame ? 1 : 0];
+function drawSpriteScaled(ctx, sprites, kind, frame, dir, cx, cy, scale, variant, level, squeeze) {
+  const sets = level > 0 && typeof sprites.fogged === 'function' ? sprites.fogged(kind, level, variant) : spriteSet(sprites, kind, variant);
+  const set = sets && sets[(frame | 0) % sets.length];
   if (!set) return;
   const img = dir < 0 ? set.left : set.right;
   const s = scale > 0 ? scale : 1;
-  const w = Math.max(1, Math.round(img.width * s));
+  const w = Math.max(1, Math.round(img.width * s * (squeeze > 0 ? squeeze : 1)));
   const h = Math.max(1, Math.round(img.height * s));
   ctx.drawImage(img, Math.round(cx - w / 2), Math.round(cy - h / 2), w, h);
 }
@@ -196,24 +219,13 @@ function rect(ctx, color, x, y, w, h) {
 }
 
 /** #1301 遠景層：淡淡的礁石輪廓與帶水色的小遠景魚，跟滑鼠同方向小幅位移。 */
-function drawFarLayer(ctx, state) {
+function drawFarLayer(ctx, state, art) {
   const d = state.depth;
   if (!d) return;
-  const L = state.layout;
   const ox = Math.round(d.offset.far.x);
   const oy = Math.round(d.offset.far.y);
-  ctx.globalAlpha = 0.5;
-  for (const r of d.reefs) {
-    for (let i = 0; i < r.w; i++) {
-      const u = (i + 0.5) / r.w;
-      const env = Math.sin(Math.PI * u);
-      const bump = 0.62 + 0.38 * Math.abs(Math.sin(u * Math.PI * r.bumps + r.seed));
-      const colH = Math.max(1, Math.round(r.h * env * bump));
-      const x = r.x + i + ox;
-      rect(ctx, FAR_REEF_COLOR, x, L.sandTop - colH + oy, 1, colH + 2);
-      rect(ctx, FAR_REEF_LIGHT, x, L.sandTop - colH + oy, 1, 1);
-    }
-  }
+  // #1338 霧化剪影是載入時一次畫好的（三層礁岩拱門＋海草林），這裡只貼圖＋視差位移
+  if (art && art.far) ctx.drawImage(art.far, -FAR_MARGIN + ox, oy);
   ctx.globalAlpha = 0.55;
   for (const f of d.farFish) {
     const col = FAR_FISH_COLORS[f.hue % FAR_FISH_COLORS.length];
@@ -383,23 +395,35 @@ function drawTufts(ctx, state) {
 }
 
 function drawSprite(ctx, sprites, kind, frame, dir, x, y) {
-  const set = sprites[kind][frame ? 1 : 0];
+  const set = sprites[kind][(frame | 0) % sprites[kind].length];
   ctx.drawImage(dir < 0 ? set.left : set.right, Math.round(x), Math.round(y));
 }
 
 function drawFish(ctx, state, sprites) {
-  const order = state.fish.slice().sort((a, b) => FISH_SPECS[a.kind].h - FISH_SPECS[b.kind].h);
+  for (const f of state.fish) {
+    // #1338 每隻魚固定分到遠／中／近（偏藍帶霧的遠魚略小），只影響畫面不影響碰撞
+    if (f.dlv == null) { state.dlvSeq = (state.dlvSeq || 0) + 1; f.dlv = depthLevelOf(state.dlvSeq * 7919); }
+  }
+  const order = state.fish.slice().sort((a, b) => (b.dlv - a.dlv) || (FISH_SPECS[a.kind].h - FISH_SPECS[b.kind].h));
   for (const f of order) {
-    const frame = Math.floor(f.anim * 2) % 2;
-    const sc = fishScale(f);
+    const frame = Math.floor(f.anim * 3) % 4;
+    const lv = DEPTH_LEVELS[f.dlv] || DEPTH_LEVELS[0];
+    const sc = fishScale(f) * lv.scale;
     const spec = FISH_SPECS[f.kind];
-    if (f.shiny || f.visitor) {
+    // #1338 轉身：翻面時身體先壓扁再撐開，不再瞬間左右翻
+    if (f.dirSeen != null && f.dirSeen !== f.dir) f.turnUntil = state.t + 0.24;
+    f.dirSeen = f.dir;
+    const tk = f.turnUntil > state.t ? 1 - (f.turnUntil - state.t) / 0.24 : 1;
+    const squeeze = tk < 1 ? 0.3 + 0.7 * tk : 1;
+    // 海馬輕輕上下浮動
+    const bob = f.kind === 'seahorse' ? Math.round(Math.sin(state.t * 2.1 + (f.anim || 0) * 0.5) * 1.2) : 0;
+    if ((f.shiny || f.visitor) && f.dlv < 2) {
       // #1235 吃得多的長老魚／稀客：淡淡的像素微光，一明一暗
       const pulse = 0.14 + 0.06 * Math.sin(state.t * 2.2 + (f.anim || 0));
       drawPixelHalo(ctx, f.visitor ? PALETTE.visitorGlow : PALETTE.shinyGlow, f.cx, f.cy,
         spec.w * sc * 0.75, spec.h * sc * 0.8, pulse);
     }
-    drawSpriteScaled(ctx, sprites, f.kind, frame, f.dir, f.cx, f.cy, sc, f.variant);
+    drawSpriteScaled(ctx, sprites, f.kind, frame, f.dir, f.cx, f.cy + bob, sc, f.variant, f.dlv, squeeze);
   }
 }
 
@@ -520,6 +544,15 @@ function drawJelly(ctx, state, jelly) {
       for (let x = -hw; x < hw; x += 2) rect(ctx, PALETTE.jellyOutline, cx + x, y + 1, 1, 1);
     }
   }
+  // #1338 鐘體明暗：下緣亮、左上一道亮邊、中間一點內光
+  for (let r = Math.max(0, bell.height - 3); r < bell.height; r++) {
+    ctx.globalAlpha = 0.28;
+    rect(ctx, PALETTE.jellyLight, cx - bell.rows[r] + 1, top + r, Math.max(1, bell.rows[r] * 2 - 2), 1);
+  }
+  ctx.globalAlpha = 0.85;
+  for (let r = 1; r < Math.min(4, bell.height); r++) rect(ctx, PALETTE.jellyLight, cx - bell.rows[r] + 1, top + r, 1, 1);
+  ctx.globalAlpha = 0.18 + 0.1 * Math.sin(t * 2.4 + (j.phase || 0));
+  rect(ctx, PALETTE.jellyGlow, cx - 2, top + 2, 4, Math.max(1, bell.height - 4));
   ctx.globalAlpha = 0.9;
   rect(ctx, PALETTE.jellyDots, cx - 2, top + 3, 1, 1);
   rect(ctx, PALETTE.jellyDots, cx + 2, top + 4, 1, 1);
@@ -734,7 +767,7 @@ function drawHearts(ctx, state, sprites) {
 export function renderAquarium(ctx, state, art) {
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(art.background, 0, 0);
-  drawFarLayer(ctx, state);
+  drawFarLayer(ctx, state, art);
   drawCaustics(ctx, state);
   drawLightCaustics(ctx, state);
   drawBackShafts(ctx, state);
@@ -789,8 +822,10 @@ export function mountPixelAquarium(opts) {
 
   function rebuildArt() {
     const L = state.layout;
+    const far = buildFarPixels(L, state.seed || 0);
     art = {
       background: pixelsToCanvas(doc, L.width, L.height, buildBackgroundPixels(L)),
+      far: pixelsToCanvas(doc, far.width, far.height, far.data),
       scenery: pixelsToCanvas(doc, L.width, L.height, buildSceneryPixels(L, state.scene)),
       sprites
     };

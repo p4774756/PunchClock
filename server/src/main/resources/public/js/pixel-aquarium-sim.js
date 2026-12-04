@@ -644,7 +644,10 @@ function stepFish(state, f, dt) {
   f.cx += f.vx * dt;
   f.cy += f.vy * dt;
   if (clampFish(state, f, f.chasing) && !f.chasing && f.kind !== 'tetra') f.wander = 0;
-  if (f.vx > 0.8) f.dir = 1;
+  if (f.kind === 'tetra' && state.school && f.slot >= 0 && !f.chasing && Math.abs(state.school.vx) > 1.4) {
+    // #1338 小魚群一起轉彎：跟著魚群的前進方向一起翻面，不各翻各的
+    f.dir = state.school.vx > 0 ? 1 : -1;
+  } else if (f.vx > 0.8) f.dir = 1;
   else if (f.vx < -0.8) f.dir = -1;
   const flap = f.boost > 0 ? 4.4 : (f.chasing ? 3.2 : 1.4 + Math.min(1.5, Math.abs(f.vx) / spec.cruise));
   f.anim += dt * flap;
