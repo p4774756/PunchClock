@@ -19,7 +19,7 @@ RUN mvn -pl shared,server package -Dmaven.test.skip=true -P '!git-commit-time,!c
 FROM eclipse-temurin:11-jre-jammy
 WORKDIR /app
 
-# #1251 PDF 標籤工具預覽中文 PDF：沒內嵌字型時要有系統中文字型，否則會變方塊。
+# 系統中文字型：伺服器端繪圖遇到中文時不會變方塊（PDF 標籤工具已在 #1276 移到 SysHelper）。
 RUN apt-get update \
     && apt-get install -y --no-install-recommends fonts-noto-cjk fontconfig \
     && rm -rf /var/lib/apt/lists/*

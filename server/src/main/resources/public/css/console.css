@@ -73,20 +73,6 @@ body.console-page {
   border-color: #163a70;
 }
 
-/* #1251 登入後工具入口（連到獨立頁，不是分頁切換） */
-.console-tool-link {
-  display: inline-flex;
-  align-items: center;
-  margin-left: auto;
-  background: #1d6b4a;
-  border-color: #9fe0bf;
-}
-
-.console-tool-link:hover,
-.console-tool-link:focus-visible {
-  background: #258a5f;
-}
-
 
 
 .console-auth {
