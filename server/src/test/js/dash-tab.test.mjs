@@ -5,31 +5,31 @@ import { loadPublicModule } from './load-public-module.mjs';
 await loadPublicModule('dash-tab.js');
 const { resolveInitialDashTab, isRemovedDashTab } = globalThis.PunchclockDashTab;
 
-test('沒有已存分頁時預設開任務', () => {
-  assert.equal(resolveInitialDashTab(null, ''), 'devices');
-  assert.equal(resolveInitialDashTab(undefined, undefined), 'devices');
-  assert.equal(resolveInitialDashTab('', ''), 'devices');
-  assert.equal(resolveInitialDashTab('   ', '#'), 'devices');
+test('預設開施工進度（#1290），不再還原上次記住的分頁', () => {
+  assert.equal(globalThis.PunchclockDashTab.defaultTab, 'roadmap');
+  assert.equal(resolveInitialDashTab(null, ''), 'roadmap');
+  assert.equal(resolveInitialDashTab(undefined, undefined), 'roadmap');
+  assert.equal(resolveInitialDashTab('', ''), 'roadmap');
+  assert.equal(resolveInitialDashTab('   ', '#'), 'roadmap');
+  assert.equal(resolveInitialDashTab('devices', ''), 'roadmap', '上次停在裝置，這次仍先看施工進度');
 });
 
-test('簡報牆或伺服器的 session 或 hash 改開任務', () => {
-  assert.equal(resolveInitialDashTab('photos', ''), 'devices');
-  assert.equal(resolveInitialDashTab('panel-photos', ''), 'devices');
-  assert.equal(resolveInitialDashTab('', '#photos'), 'devices');
-  assert.equal(resolveInitialDashTab('', '#panel-photos'), 'devices');
-  assert.equal(resolveInitialDashTab('system', ''), 'devices');
-  assert.equal(resolveInitialDashTab('', '#system'), 'devices');
-  assert.equal(resolveInitialDashTab('', '#panel-system'), 'devices');
-  assert.equal(resolveInitialDashTab('devices', '#system'), 'devices');
+test('簡報牆或伺服器的舊 hash 改開預設分頁', () => {
+  assert.equal(resolveInitialDashTab('photos', ''), 'roadmap');
+  assert.equal(resolveInitialDashTab('', '#photos'), 'roadmap');
+  assert.equal(resolveInitialDashTab('', '#panel-photos'), 'roadmap');
+  assert.equal(resolveInitialDashTab('', '#system'), 'roadmap');
+  assert.equal(resolveInitialDashTab('', '#panel-system'), 'roadmap');
+  assert.equal(resolveInitialDashTab('devices', '#system'), 'roadmap');
   assert.equal(isRemovedDashTab('#photos'), true);
   assert.equal(isRemovedDashTab('#system'), true);
   assert.equal(isRemovedDashTab('system'), true);
 });
 
-test('hash 仍會還原任務分頁', () => {
+test('hash 明確指定時仍可開裝置分頁（登入後導回 #devices）', () => {
   assert.equal(resolveInitialDashTab('', '#devices'), 'devices');
   assert.equal(resolveInitialDashTab('', '#panel-devices'), 'devices');
-  assert.equal(resolveInitialDashTab('devices', '#'), 'devices');
+  assert.equal(resolveInitialDashTab('devices', '#'), 'roadmap');
 });
 
 test('hash 可還原施工進度分頁', () => {
@@ -38,9 +38,9 @@ test('hash 可還原施工進度分頁', () => {
   assert.equal(resolveInitialDashTab('devices', '#roadmap'), 'roadmap');
 });
 
-test('未知分頁沒有可用值時預設開任務', () => {
-  assert.equal(resolveInitialDashTab('nope', ''), 'devices');
-  assert.equal(resolveInitialDashTab('', '#nope'), 'devices');
-  assert.equal(resolveInitialDashTab('nope', '#ghost'), 'devices');
+test('未知分頁沒有可用值時預設開施工進度', () => {
+  assert.equal(resolveInitialDashTab('nope', ''), 'roadmap');
+  assert.equal(resolveInitialDashTab('', '#nope'), 'roadmap');
+  assert.equal(resolveInitialDashTab('nope', '#ghost'), 'roadmap');
   assert.equal(isRemovedDashTab(''), false);
 });

@@ -30,6 +30,16 @@ test('齒輪與下載連結仍保留獨立頁 href，浮層改走 JS', () => {
   assert.match(css, /\.aq-overlay\[hidden\]/);
 });
 
+test('下載浮層（#1290）：沒有深色外框，只有淡色半透明背景與白卡片；開啟時標出 kind', () => {
+  const css = readFileSync(join(publicRoot, 'css/pixel-aquarium.css'), 'utf8');
+  const block = css.slice(css.indexOf('[data-overlay-kind="download"] .aq-overlay-panel'));
+  assert.match(block, /background:\s*transparent/);
+  assert.match(block, /border:\s*0/);
+  assert.match(css, /\[data-overlay-kind="download"\] \.aq-overlay-backdrop \{\s*background:\s*rgba\(196, 222, 244, 0\.34\)/);
+  const dl = readFileSync(join(publicRoot, 'css/download.css'), 'utf8');
+  assert.match(dl, /\.download-page\.is-embed \{[^}]*background:\s*transparent/);
+});
+
 test('裝置頁與下載頁會接上 embed 關閉，獨立頁的 × 仍連回 /', () => {
   const consoleHtml = readFileSync(join(publicRoot, 'console.html'), 'utf8');
   assert.match(consoleHtml, /<a class="roadmap-close-x console-close-x" href="\/"/);
