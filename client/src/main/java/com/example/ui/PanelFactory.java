@@ -196,7 +196,8 @@ public class PanelFactory {
                 settingsSection("已安裝的外掛", boldFont, refs.pluginSettingsPanel)));
         tabs.addTab(SETTINGS_CONNECTION_TITLE, settingsPage(
                 settingsSection("雲端連線", boldFont, cloud),
-                settingsSection("中繼 Proxy（進階）", boldFont, relayProxyRow(refs, mainFont, boldFont))));
+                settingsSection("中繼 Proxy（進階）", boldFont, relayProxyRow(refs, mainFont, boldFont)),
+                settingsSection("內網迷你伺服器（進階）", boldFont, lanHubRow(refs, mainFont, boldFont))));
         tabs.addTab("關於", settingsPage(
                 settingsSection("版本", boldFont, versionInfo),
                 settingsSection("程式更新", boldFont, updates)));
@@ -297,6 +298,103 @@ public class PanelFactory {
         column.add(Box.createVerticalStrut(4));
         column.add(refs.relayHelpArea);
 
+        return column;
+    }
+
+    /** #1297 內網迷你伺服器：預設關閉，與中繼 Proxy 互斥；狀態只安靜顯示在這裡。 */
+    private static JPanel lanHubRow(ServerConfigRefs refs, Font mainFont, Font boldFont) {
+        JPanel column = new JPanel();
+        column.setOpaque(false);
+        column.setLayout(new BoxLayout(column, BoxLayout.Y_AXIS));
+        column.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        refs.lanHubEnabledCheckBox = new CandyCheckBox("啟用內網迷你伺服器", false);
+        refs.lanHubEnabledCheckBox.setFont(boldFont);
+        refs.lanHubEnabledCheckBox.setToolTipText("進階，一般不用動。同事把 Server 網址改成你的區網網址，"
+                + "心跳與訊息只在公司內網，不經外網。與中繼 Proxy 二選一");
+
+        JLabel portLabel = new JLabel("埠號：");
+        portLabel.setFont(mainFont);
+        refs.lanHubPortSpinner = new JSpinner(new SpinnerNumberModel(17380, 1024, 65535, 1));
+        refs.lanHubPortSpinner.setFont(mainFont);
+        refs.lanHubPortSpinner.setToolTipText("內網迷你伺服器監聽的埠號（預設 17380）");
+        refs.lanHubPortSpinner.setEditor(new JSpinner.NumberEditor(refs.lanHubPortSpinner, "#"));
+        JComponent editor = refs.lanHubPortSpinner.getEditor();
+        if (editor instanceof JSpinner.DefaultEditor) {
+            JTextField portField = ((JSpinner.DefaultEditor) editor).getTextField();
+            portField.setColumns(5);
+            CandyTextField.install(portField, true);
+        }
+        refs.lanHubStatusLabel = new JLabel("未啟動");
+        refs.lanHubStatusLabel.setFont(mainFont);
+        refs.lanHubStatusLabel.setForeground(NightTheme.MUTED);
+
+        JLabel urlLabel = new JLabel("網址：");
+        urlLabel.setFont(mainFont);
+        refs.lanHubUrlField = new JTextField(16);
+        refs.lanHubUrlField.setEditable(false);
+        refs.lanHubUrlField.setFont(mainFont);
+        CandyTextField.install(refs.lanHubUrlField, false);
+        JLabel tokenLabel = new JLabel("Token：");
+        tokenLabel.setFont(mainFont);
+        refs.lanHubTokenField = new JTextField(12);
+        refs.lanHubTokenField.setEditable(false);
+        refs.lanHubTokenField.setFont(mainFont);
+        refs.lanHubTokenField.setToolTipText("同事的「心跳 Token」要填這組；第一次啟用時自動產生");
+        CandyTextField.install(refs.lanHubTokenField, false);
+        refs.lanHubCopyButton = candyButton("複製網址與 Token", CandyButton.Variant.SECONDARY, mainFont,
+                "複製後貼給同事：Server 網址填網址，心跳 Token 填 Token");
+        refs.lanHubCopyButton.setEnabled(false);
+
+        JPanel enableRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        enableRow.setOpaque(false);
+        enableRow.add(refs.lanHubEnabledCheckBox);
+        JPanel portRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        portRow.setOpaque(false);
+        portRow.add(portLabel);
+        portRow.add(refs.lanHubPortSpinner);
+        JPanel statusRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        statusRow.setOpaque(false);
+        statusRow.add(refs.lanHubStatusLabel);
+        JPanel urlRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        urlRow.setOpaque(false);
+        urlRow.add(urlLabel);
+        urlRow.add(refs.lanHubUrlField);
+        JPanel tokenRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        tokenRow.setOpaque(false);
+        tokenRow.add(tokenLabel);
+        tokenRow.add(refs.lanHubTokenField);
+        tokenRow.add(refs.lanHubCopyButton);
+        pinRow(enableRow);
+        pinRow(portRow);
+        pinRow(statusRow);
+        pinRow(urlRow);
+        pinRow(tokenRow);
+
+        JTextArea help = new FittingTextArea();
+        help.setEditable(false);
+        help.setLineWrap(true);
+        help.setWrapStyleWord(true);
+        help.setFont(UiFonts.chinesePlain(12));
+        CandyTextField.dressArea(help);
+        help.setForeground(NightTheme.MUTED);
+        help.setText("只綁在這台的區網位址、一定要 Token；資料只放記憶體，關掉就清空。\n"
+                + "目前支援心跳、線上同事與文字／圖片訊息；傳檔仍走雲端。");
+        fitRelayHelp(help);
+        help.setColumns(18);
+        help.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        column.add(enableRow);
+        column.add(Box.createVerticalStrut(4));
+        column.add(portRow);
+        column.add(Box.createVerticalStrut(4));
+        column.add(statusRow);
+        column.add(Box.createVerticalStrut(4));
+        column.add(urlRow);
+        column.add(Box.createVerticalStrut(4));
+        column.add(tokenRow);
+        column.add(Box.createVerticalStrut(4));
+        column.add(help);
         return column;
     }
 
@@ -647,6 +745,13 @@ public class PanelFactory {
         public JSpinner relayPortSpinner;
         public JLabel relayStatusLabel;
         public JTextArea relayHelpArea;
+        /** #1297 內網迷你伺服器 */
+        public JCheckBox lanHubEnabledCheckBox;
+        public JSpinner lanHubPortSpinner;
+        public JLabel lanHubStatusLabel;
+        public JTextField lanHubUrlField;
+        public JTextField lanHubTokenField;
+        public JButton lanHubCopyButton;
     }
 
     // ==================== 裝置互動 ====================

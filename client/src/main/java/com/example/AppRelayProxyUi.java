@@ -27,6 +27,7 @@ final class AppRelayProxyUi {
         app.serverRefs.relayEnabledCheckBox.addActionListener(e -> {
             boolean enabled = app.serverRefs.relayEnabledCheckBox.isSelected();
             if (enabled) {
+                app.lanHubUi.stopForRelay();
                 startRelayProxy();
             } else {
                 stopRelayProxy();

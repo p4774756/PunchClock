@@ -101,6 +101,7 @@ public class App extends JFrame {
     private final AutomationService automationService;
     final HeartbeatService heartbeatService;
     final RelayProxyService relayProxyService;
+    final com.example.service.LanHubService lanHubService;
     private final TaskPersistenceService persistenceService;
     private final CheckInHistoryService historyService;
     private final ConfigPersistenceService configPersistenceService;
@@ -170,6 +171,7 @@ public class App extends JFrame {
 
     final AppPeerTableUi peerTableUi;
     final AppRelayProxyUi relayProxyUi;
+    final AppLanHubUi lanHubUi;
     final AppClientUpdateUi clientUpdateUi;
 
     public App() {
@@ -177,11 +179,13 @@ public class App extends JFrame {
         this.automationService = new AutomationService();
         this.heartbeatService = new HeartbeatService();
         this.relayProxyService = new RelayProxyService();
+        this.lanHubService = new com.example.service.LanHubService();
         this.persistenceService = new TaskPersistenceService();
         this.historyService = new CheckInHistoryService();
         this.configPersistenceService = new ConfigPersistenceService();
         this.peerTableUi = new AppPeerTableUi(this);
         this.relayProxyUi = new AppRelayProxyUi(this);
+        this.lanHubUi = new AppLanHubUi(this);
         this.clientUpdateUi = new AppClientUpdateUi(this);
 
         initHeartbeatService();
@@ -2087,6 +2091,7 @@ public class App extends JFrame {
         }
 
         relayProxyUi.bindRelayProxyListeners();
+        lanHubUi.bindListeners();
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
@@ -2153,6 +2158,7 @@ public class App extends JFrame {
         pluginManager.stopAll();
         heartbeatService.stopHeartbeat();
         relayProxyService.stop();
+        lanHubService.stop();
         if (countdownTimer != null) {
             countdownTimer.stop();
         }
@@ -2262,6 +2268,7 @@ public class App extends JFrame {
             PlaywrightNodeSupport.setTrustAllSsl(config.trustAllSsl);
         }
         relayProxyUi.applyRelayConfig(config);
+        lanHubUi.applyConfig(config);
         applyCharacterThemeSelection(config);
         applyHomeIllustrationSelection(config);
         ignoredUpdateDigest = config.ignoredUpdateDigest == null ? "" : config.ignoredUpdateDigest;
@@ -2465,6 +2472,7 @@ public class App extends JFrame {
         config.trustAllSsl = serverRefs.trustAllSslCheckBox != null
                 && serverRefs.trustAllSslCheckBox.isSelected();
         relayProxyUi.captureRelayConfigInto(config);
+        lanHubUi.captureConfigInto(config);
         captureWindowLayoutInto(config);
         config.ignoredUpdateDigest = ignoredUpdateDigest;
         config.lastUpdateCheckAt = lastUpdateCheckAt == null
@@ -2523,6 +2531,7 @@ public class App extends JFrame {
                 pluginManager.stopAll();
                 heartbeatService.stopHeartbeat();
                 relayProxyService.stop();
+                lanHubService.stop();
             } catch (Exception ex) {
                 appendLog("[更新] 關閉前提示：" + ex.getMessage());
             }
