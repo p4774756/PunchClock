@@ -187,6 +187,7 @@ public class PeerChatWindow extends JFrame {
         transcript = new PeerChatTranscript(peerId, plain.getFamily(), 13);
         transcript.setImageViewer(image -> UiFonts.showCopyableMessageWithImage(
                 this, "", "", "圖片 · " + peerId, JOptionPane.PLAIN_MESSAGE, null, image));
+        transcript.setImageAnnotator(this::annotateReceivedImage);
         for (PeerChatStore.Entry entry : history) {
             transcript.append(entry);
         }
@@ -646,6 +647,24 @@ public class PeerChatWindow extends JFrame {
             refreshEnabled();
             host.chatFocused(this);
             host.sendMessage(peerId, text, imageEncoded, ok -> SwingUtilities.invokeLater(() -> {
+                sending = false;
+                refreshEnabled();
+                input.requestFocusInWindow();
+            }));
+        });
+    }
+
+    /** #1334 在收到的圖片上標註後，直接把標好的圖傳回去（不動輸入框裡的草稿）。 */
+    private void annotateReceivedImage(BufferedImage image) {
+        if (!canCompose() || sending || !host.canSend(peerId)) {
+            UiFonts.showWarning(this, "目前無法傳送訊息，請稍後再試。", "標註圖片");
+            return;
+        }
+        ImageAnnotationDialog.showModal(this, image, encoded -> {
+            sending = true;
+            refreshEnabled();
+            host.chatFocused(this);
+            host.sendMessage(peerId, ImageAnnotation.REPLY_TEXT, encoded, ok -> SwingUtilities.invokeLater(() -> {
                 sending = false;
                 refreshEnabled();
                 input.requestFocusInWindow();
