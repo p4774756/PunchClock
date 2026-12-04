@@ -20,6 +20,7 @@ import {
 import { mountAquariumStatus, shouldDropFoodFromEvent } from './pixel-aquarium-status.js';
 import { mountAquariumOverlay, isAquariumOverlayOpen } from './pixel-aquarium-overlay.js';
 import { mountAquariumAudio } from './pixel-aquarium-audio.js';
+import { hermitVisual } from './pixel-aquarium-hermit.js';
 import {
   applyRemoteAction, applyViewersBadge, denormalizePoint, mountAquariumSync, normalizePoint
 } from './pixel-aquarium-sync.js';
@@ -49,7 +50,7 @@ function pixelsToCanvas(doc, w, h, data) {
 }
 
 const SPRITE_KINDS = [
-  'clown', 'tang', 'tetra', 'shrimp', 'puffer', 'angelfish', 'turtle', 'seahorse', 'crab',
+  'clown', 'tang', 'tetra', 'shrimp', 'puffer', 'angelfish', 'turtle', 'seahorse', 'crab', 'hermit',
   'heart', 'algae',
   'treasure_chest', 'glowing_coral', 'shell_lamp'
 ];
@@ -245,6 +246,36 @@ function drawShrimp(ctx, state, sprites) {
       ctx.globalAlpha = 1;
     }
   }
+}
+
+/** #1305 寄居蟹：躲著時只在罐子洞口露出眼睛和觸角，爬出來時畫整隻。 */
+function drawHermit(ctx, state, sprites) {
+  const v = hermitVisual(state);
+  if (!v) return;
+  if (v.kind === 'eyes') {
+    const y = Math.round(v.y);
+    const x = Math.round(v.x);
+    for (const ex of [x - 2, x + 1]) {
+      rect(ctx, PALETTE.hermitStalk, ex, y, 1, 2);
+      if (v.blink) {
+        rect(ctx, PALETTE.hermitPupil, ex - 0, y - 1, 2, 1);
+      } else {
+        rect(ctx, PALETTE.hermitEye, ex, y - 2, 2, 2);
+        rect(ctx, PALETTE.hermitPupil, ex + (ex < x ? 0 : 1), y - 1, 1, 1);
+      }
+    }
+    // 觸角輕輕晃
+    rect(ctx, PALETTE.hermitFeeler, x - 4, y - 3 - v.sway, 1, 1);
+    rect(ctx, PALETTE.hermitFeeler, x - 5, y - 4 - v.sway, 1, 1);
+    rect(ctx, PALETTE.hermitFeeler, x + 4, y - 3 - (1 - v.sway), 1, 1);
+    rect(ctx, PALETTE.hermitFeeler, x + 5, y - 4 - (1 - v.sway), 1, 1);
+    return;
+  }
+  const set = sprites.hermit && sprites.hermit[v.frame ? 1 : 0];
+  if (!set) return;
+  const img = v.dir < 0 ? set.left : set.right;
+  const bob = v.eating && v.frame ? 1 : 0;
+  ctx.drawImage(img, Math.round(v.x - img.width / 2), Math.round(v.ground - img.height + 1 + bob));
 }
 
 function drawJellies(ctx, state) {
@@ -509,6 +540,7 @@ export function renderAquarium(ctx, state, art) {
   drawJellies(ctx, state);
   drawFish(ctx, state, art.sprites);
   drawShrimp(ctx, state, art.sprites);
+  drawHermit(ctx, state, art.sprites);
   drawPellets(ctx, state);
   drawBubbles(ctx, state);
   drawTufts(ctx, state);

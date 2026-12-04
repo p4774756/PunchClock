@@ -402,6 +402,29 @@ function crabGrid(frame) {
   ]);
 }
 
+/** #1305 寄居蟹：背著螺旋小殼，眼柄朝上，兩隻小腳交替（面向右）。 */
+function hermitGrid(frame) {
+  return rowsToGrid(frame ? [
+    '........K.K.',
+    '...UUU..Q.Q.',
+    '..UqumU.Q.Q.',
+    '.UuUmmuURRV.',
+    '.UumUuuRRRQV',
+    '.UUuuUURRRV.',
+    '..UUUURRQ.Q.',
+    '....Q.RQ..Q.'
+  ] : [
+    '........K.K.',
+    '...UUU..Q.Q.',
+    '..UqumU.Q.Q.',
+    '.UuUmmuURRV.',
+    '.UumUuuRRRVQ',
+    '.UUuuUURRRQV',
+    '..UUUURRQ.Q.',
+    '...RQ.Q.Q...'
+  ]);
+}
+
 function rowsToGrid(rows) {
   return rows.map((row) => row.split('').map((ch) => (ch === '.' ? null : (C[ch] || null))));
 }
@@ -609,6 +632,7 @@ export function spriteGrid(kind, frame) {
   if (kind === 'turtle') return turtleGrid(f);
   if (kind === 'seahorse') return seahorseGrid(f);
   if (kind === 'crab') return crabGrid(f);
+  if (kind === 'hermit') return hermitGrid(f);
   if (kind === 'pearl') return pearlGrid(f);
   if (kind === 'heart') return heartGrid();
   if (kind === 'plusOne') return plusOneGrid();
@@ -660,5 +684,6 @@ export const PALETTE = Object.freeze({
   pearlGlow: '#9cf6ff', heart: '#ff3d6e', algae: '#5a8a2e',
   lampGlow: '#ffe08a', coralGlow: '#ff8ad8',
   shrimpFood: '#ff8a6a', shrimpFoodHi: '#ffd0b8', algaeTab: '#4f8a2e', algaeTabHi: '#a6e07a',
+  hermitEye: '#ffffff', hermitPupil: '#14161c', hermitStalk: '#8e2416', hermitFeeler: '#ff9a7a',
   goldBubble: '#ffd86a', goldBubbleHi: '#fff6c8', shinyGlow: '#fff0a8', visitorGlow: '#9cf6ff'
 });

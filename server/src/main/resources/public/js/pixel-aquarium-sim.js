@@ -3,7 +3,10 @@
  * 魚群巡游、點水面灑飼料、長按／拖曳吐泡泡、點魚逗牠、偶爾刷青苔。
  * #1238：短時間連吃幾口後會暫時吃飽，悠哉慢游不搶食，過一會兒再恢復。
  * 同一個 seed 與同一串 dt 會得到完全相同的結果，方便單元測試。
+ * #1305：破罐子裡住一隻寄居蟹（邏輯在 pixel-aquarium-hermit.js，用自己的亂數）。
  */
+
+import { createHermit, hitHermit, resizeHermit, scareHermit, stepHermit } from './pixel-aquarium-hermit.js';
 
 export const FISH_SPECS = Object.freeze({
   clown: Object.freeze({ w: 16, h: 9, cruise: 9, dash: 24, detect: 85, steer: 2.2 }),
@@ -293,6 +296,7 @@ export function createAquarium(opts) {
   }
   for (const kind of RESIDENT_FISH) addUnlockFish(state, kind);
   state.activeDecor = ALWAYS_DECOR.slice();
+  state.hermit = createHermit(state, (o.seed == null ? 1202 : o.seed) + 1305);
   return state;
 }
 
@@ -384,6 +388,8 @@ function removePellet(state, p) {
 /** 誰吃得到哪種飼料：海藻錠只有海龜（與底棲的蝦蟹）會吃；其他飼料大家都吃。 */
 export function canEat(fish, pellet) {
   if (!fish || !pellet) return false;
+  // #1305：寄居蟹已經夾定、快落地的那一顆，其他生物就不搶。
+  if (pellet.hermitClaim) return false;
   if (pellet.food === 'algae') return fish.kind === 'turtle' || fish.kind === 'shrimp' || fish.kind === 'crab';
   return true;
 }
@@ -671,7 +677,7 @@ function stepShrimp(state, s, dt) {
   const mx = s.dir > 0 ? s.x + size.w - 1 : s.x;
   if (!full) {
     for (const p of state.pellets) {
-      if (p.landed && Math.abs(p.x - mx) <= 3 && Math.abs(p.y - (ground - 2)) <= 4 && s.hop === 0) {
+      if (p.landed && !p.hermitClaim && Math.abs(p.x - mx) <= 3 && Math.abs(p.y - (ground - 2)) <= 4 && s.hop === 0) {
         eatPellet(state, p, s);
         s.mode = 'pause';
         s.timer = 0.6;
@@ -773,6 +779,7 @@ export function stepAquarium(state, rawDt) {
   stepSchool(state, dt);
   for (const f of state.fish) stepFish(state, f, dt);
   for (const s of state.shrimp) stepShrimp(state, s, dt);
+  stepHermit(state, dt);
   stepJelly(state, dt);
   stepBubbles(state, dt);
   stepSparkles(state, dt);
@@ -818,6 +825,7 @@ export function resizeAquarium(state, width, height) {
     }
   }
   state.emitterTimers = state.scene.emitters.map((e, i) => (state.emitterTimers[i] != null ? state.emitterTimers[i] : e.every));
+  resizeHermit(state, sx);
   return state;
 }
 
@@ -836,7 +844,8 @@ export function snapshotAquarium(state) {
     scales: state.fish.map((f) => round(fishScale(f))),
     decor: (state.activeDecor || []).slice(),
     algae: (state.algae || []).map((a) => [a.id, round(a.x), round(a.y)]),
-    hearts: (state.hearts || []).length
+    hearts: (state.hearts || []).length,
+    hermit: state.hermit ? [state.hermit.mode, round(state.hermit.x)] : null
   };
 }
 
@@ -1019,6 +1028,8 @@ function stepAlgaeGrowth(state, dt) {
   for (const a of state.algae) a.age = (a.age || 0) + dt;
 }
 
+export { scareHermit, hitHermit };
+
 export function stepFx(state, dt) {
   ensureFx(state);
   for (let i = state.hearts.length - 1; i >= 0; i--) {
@@ -1082,6 +1093,11 @@ export function createTouchController(state) {
     if (fish) {
       pokeFish(state, fish);
       return { action: 'poke', x: px, y: py, target: fish };
+    }
+    if (hitHermit(state, px, py)) {
+      // 點到寄居蟹只會把牠嚇回罐子（本機效果，不灑飼料、不同步）
+      scareHermit(state);
+      return { action: 'hermit', x: px, y: py };
     }
     dropFood(state, px, py);
     return { action: 'feed', x: px, y: py };
