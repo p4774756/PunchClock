@@ -16,6 +16,8 @@ public final class TabOrder {
     public static final int TAIWAN_ID = 1000;
     /** 內建「PDF 標籤」（#1276），排在身分證產生器之後。 */
     public static final int PDF_TAGGER = 1010;
+    /** 內建「JSON/SQL 格式化」（#1288），排在 PDF 標籤之後。 */
+    public static final int FORMATTER = 1020;
     /** 第三方外掛預設起點，排在所有內建分頁之後。 */
     public static final int EXTERNAL_START = 2000;
 
