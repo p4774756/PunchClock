@@ -294,8 +294,7 @@ body {
   transition: opacity 160ms ease-out;
 }
 
-.aq-status-avatar.is-swapping,
-.aq-status-avatar-lg.is-swapping {
+.aq-status-avatar.is-swapping {
   opacity: 0.4;
 }
 
@@ -325,29 +324,13 @@ body {
   );
 }
 
-.aq-status-pop-head {
-  display: flex;
-  align-items: center;
-  padding: 6px 8px 4px;
-}
-
-.aq-status-avatar-lg {
-  display: block;
-  width: 48px;
-  height: 48px;
-  object-fit: cover;
-  object-position: top center;
-  border: 2px solid #7fd4ff;
-  background: #04111f;
-  box-shadow: 1px 1px 0 #04111f;
-  cursor: pointer;
-  transition: opacity 160ms ease-out;
-}
-
 .aq-status-list {
   margin: 0;
-  padding: 0 8px 4px;
+  padding: 4px 8px 2px;
   list-style: none;
+  /* #1326 展開卡：內容多時在卡內捲動，不撐出水族箱 */
+  max-height: calc(min(42vh, 100dvh - 72px) - 52px);
+  overflow-y: auto;
 }
 
 @media (min-width: 480px) {
@@ -356,30 +339,44 @@ body {
     width: 32px;
     height: 32px;
   }
-  .aq-status-avatar-lg {
-    width: 56px;
-    height: 56px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .aq-status-avatar,
-  .aq-status-avatar-lg {
+  .aq-status-avatar {
     transition: none;
   }
-  .aq-status-avatar.is-swapping,
-  .aq-status-avatar-lg.is-swapping {
+  .aq-status-avatar.is-swapping {
     opacity: 1;
   }
 }
 
 .aq-status-item {
   margin: 0;
-  padding: 2px 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  padding: 3px 0;
   max-width: 100%;
+  /* #1326 展開卡自動換行，不再裁切成一半 */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.aq-status-row-done .aq-status-owner {
+  color: #9fd2f0;
+  font-weight: 500;
+  min-width: 4.5em;
+}
+
+.aq-status-row-title {
+  color: #ffffff;
+  font-weight: 700;
+  padding-bottom: 4px;
+}
+
+.aq-status-row-stat .aq-status-item-text {
+  color: #ffffff;
+  font-weight: 700;
 }
 
 .aq-status-item + .aq-status-item {
@@ -388,14 +385,14 @@ body {
 
 .aq-status-owner {
   display: inline-block;
-  margin-right: 4px;
-  padding: 0 3px;
+  flex: none;
+  padding: 0 3px 0 0;
   color: #7fd4ff;
   font-weight: 700;
 }
 
 .aq-status-item-text {
-  vertical-align: top;
+  min-width: 0;
 }
 
 

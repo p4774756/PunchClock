@@ -195,6 +195,9 @@ public final class OfficePublicRoutes {
             boolean active = heartbeat || !openIssues.isEmpty() || queued;
             row.put("active", active);
             row.put("staff", OkiDirectStore.staffForTime(now));
+            if (direct.lastSeenBeatMs() > 0) {
+                row.put("lastBeat", Instant.ofEpochMilli(direct.lastSeenBeatMs()).toString());
+            }
             OkiDirectStore.LedgerItem latest = direct.latestLedgerItem();
             String displayNote = heartbeat && direct.note() != null && !direct.note().isEmpty()
                     ? direct.note()
