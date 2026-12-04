@@ -54,6 +54,20 @@ export const FULL_BOB = 2.4;
 export const FULL_BUBBLE_MIN = 3.6;
 export const FULL_BUBBLE_SPAN = 3.2;
 export const ALWAYS_DECOR = Object.freeze(['treasure_chest', 'glowing_coral', 'shell_lamp']);
+/** #1306 擺飾互動：寶箱打開多久、冷卻多久，珊瑚脈動多久，珍珠機率。 */
+export const CHEST_OPEN_TIME = 2.6;
+export const CHEST_COOLDOWN = 8;
+export const CORAL_PULSE_TIME = 1.4;
+export const PEARL_CHANCE = 0.3;
+export const PEARL_LIFE = 2.4;
+/** 擺飾精靈尺寸（虛擬像素），點擊判定與繪製共用。 */
+export const DECOR_SIZE = Object.freeze({
+  treasure_chest: Object.freeze({ w: 14, h: 11 }),
+  glowing_coral: Object.freeze({ w: 8, h: 8 }),
+  shell_lamp: Object.freeze({ w: 12, h: 9 })
+});
+/** 點擊判定往外多留幾格，手指也點得到。 */
+export const DECOR_HIT_PAD = 3;
 export const RESIDENT_FISH = Object.freeze(['puffer', 'angelfish', 'turtle']);
 
 const TETRA_SLOTS = [[0, 0], [-10, -5], [-10, 5], [-20, -1], [8, -7], [6, 7]];
@@ -266,7 +280,8 @@ export function createAquarium(opts) {
     fish: [], school: null, pellets: [], bubbles: [], sparkles: [], shrimp: [], jelly: null, jellies: [],
     foodType: 'flake',
     emitterTimers: [], eaten: 0, dropped: 0,
-    algae: [], hearts: [], activeDecor: ALWAYS_DECOR.slice(), algaeTimer: 0
+    algae: [], hearts: [], activeDecor: ALWAYS_DECOR.slice(), algaeTimer: 0,
+    decorFx: freshDecorFx()
   };
   const W = layout.width;
   const midY = (layout.swimTop + layout.swimBottom) / 2;
@@ -849,7 +864,12 @@ export function snapshotAquarium(state) {
   };
 }
 
+function freshDecorFx() {
+  return { chestOpen: 0, chestCooldown: 0, coralPulse: 0, night: false, pearls: [] };
+}
+
 function ensureFx(state) {
+  if (!state.decorFx) state.decorFx = freshDecorFx();
   if (!state.algae) state.algae = [];
   if (!state.hearts) state.hearts = [];
   if (!state.activeDecor || !state.activeDecor.length) state.activeDecor = ALWAYS_DECOR.slice();
@@ -1030,8 +1050,84 @@ function stepAlgaeGrowth(state, dt) {
 
 export { scareHermit, hitHermit };
 
+/** #1306 擺飾位置（底部中心 x、底線 y 與尺寸）。 */
+export function decorSlots(layout) {
+  const W = layout.width;
+  const S = layout.sandTop;
+  const slot = (id, fx) => ({ id, x: Math.round(W * fx), y: S - 1, w: DECOR_SIZE[id].w, h: DECOR_SIZE[id].h });
+  return {
+    treasure_chest: slot('treasure_chest', 0.46),
+    glowing_coral: slot('glowing_coral', 0.68),
+    shell_lamp: slot('shell_lamp', 0.33)
+  };
+}
+
+/** 點到哪個擺飾（只算目前擺出來的）；沒有回 null。 */
+export function hitDecor(state, x, y) {
+  ensureFx(state);
+  const slots = decorSlots(state.layout);
+  const active = state.activeDecor && state.activeDecor.length ? state.activeDecor : ALWAYS_DECOR;
+  let best = null;
+  let bestD = Infinity;
+  for (const id of ALWAYS_DECOR) {
+    if (active.indexOf(id) < 0) continue;
+    const s = slots[id];
+    const pad = DECOR_HIT_PAD;
+    if (Math.abs(x - s.x) > s.w / 2 + pad) continue;
+    if (y < s.y - s.h - pad || y > s.y + pad + 1) continue;
+    const d = Math.abs(x - s.x) + Math.abs(y - (s.y - s.h / 2));
+    if (d < bestD) { bestD = d; best = id; }
+  }
+  return best;
+}
+
+/**
+ * 點擊擺飾（只影響自己的畫面，不同步）：
+ * 寶箱打開冒金泡泡、偶爾一顆珍珠（有冷卻）；貝殼燈切換夜燈；珊瑚發光脈動。
+ * 回傳 { id, effect }，effect 為 'open' | 'cooldown' | 'night' | 'day' | 'pulse'。
+ */
+export function clickDecor(state, id) {
+  ensureFx(state);
+  const fx = state.decorFx;
+  const slot = decorSlots(state.layout)[id];
+  if (!slot) return null;
+  if (id === 'treasure_chest') {
+    if (fx.chestCooldown > 0) return { id, effect: 'cooldown' };
+    fx.chestOpen = CHEST_OPEN_TIME;
+    fx.chestCooldown = CHEST_COOLDOWN;
+    spawnGoldBubbles(state, slot.x, slot.y - slot.h + 2, 6);
+    if (state.rng() < PEARL_CHANCE) {
+      fx.pearls.push({ x: slot.x, y: slot.y - slot.h + 1, age: 0, life: PEARL_LIFE });
+    }
+    return { id, effect: 'open' };
+  }
+  if (id === 'shell_lamp') {
+    fx.night = !fx.night;
+    return { id, effect: fx.night ? 'night' : 'day' };
+  }
+  if (id === 'glowing_coral') {
+    fx.coralPulse = CORAL_PULSE_TIME;
+    return { id, effect: 'pulse' };
+  }
+  return null;
+}
+
+function stepDecorFx(state, dt) {
+  const fx = state.decorFx;
+  fx.chestOpen = Math.max(0, fx.chestOpen - dt);
+  fx.chestCooldown = Math.max(0, fx.chestCooldown - dt);
+  fx.coralPulse = Math.max(0, fx.coralPulse - dt);
+  for (let i = fx.pearls.length - 1; i >= 0; i--) {
+    const p = fx.pearls[i];
+    p.age += dt;
+    p.y -= dt * 6;
+    if (p.age >= p.life) fx.pearls.splice(i, 1);
+  }
+}
+
 export function stepFx(state, dt) {
   ensureFx(state);
+  stepDecorFx(state, dt);
   for (let i = state.hearts.length - 1; i >= 0; i--) {
     const h = state.hearts[i];
     h.age += dt;
@@ -1093,6 +1189,12 @@ export function createTouchController(state) {
     if (fish) {
       pokeFish(state, fish);
       return { action: 'poke', x: px, y: py, target: fish };
+    }
+    const decor = hitDecor(state, px, py);
+    if (decor) {
+      // 點擺飾只觸發本機效果，不灑飼料、不同步
+      const fx = clickDecor(state, decor);
+      return { action: 'decor', x: px, y: py, id: decor, effect: fx ? fx.effect : null };
     }
     if (hitHermit(state, px, py)) {
       // 點到寄居蟹只會把牠嚇回罐子（本機效果，不灑飼料、不同步）
