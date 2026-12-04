@@ -8,6 +8,49 @@ export const WATER_BANDS = [
   '#2b7fb0', '#226fa1', '#1b6090', '#16537f', '#12466f',
   '#0f3b61', '#0c3153', '#0a2846', '#08203b', '#061931'
 ];
+/** #1338 水色細階：把 10 階水色內插成 40 階，再用 8×8 Bayer 抖色，避免一條一條的色帶。 */
+export const WATER_RAMP_STEPS = 40;
+let waterRampCache = null;
+export function waterRamp() {
+  if (waterRampCache) return waterRampCache;
+  const bands = WATER_BANDS.map(hexToRgb);
+  const out = [];
+  for (let i = 0; i < WATER_RAMP_STEPS; i++) {
+    const f = (i / (WATER_RAMP_STEPS - 1)) * (bands.length - 1);
+    const a = Math.min(bands.length - 2, Math.floor(f));
+    const t = f - a;
+    out.push([0, 1, 2].map((k) => Math.round(bands[a][k] + (bands[a + 1][k] - bands[a][k]) * t)));
+  }
+  waterRampCache = out;
+  return out;
+}
+const BAYER8 = (() => {
+  const m = [];
+  for (let y = 0; y < 8; y++) {
+    const row = [];
+    for (let x = 0; x < 8; x++) {
+      let v = 0;
+      for (let b = 0; b < 3; b++) {
+        const bx = (x >> b) & 1;
+        const by = ((y >> b) & 1) ^ bx;
+        v = (v << 2) | (by << 1) | bx;
+      }
+      row.push(v);
+    }
+    m.push(row);
+  }
+  return m;
+})();
+export function waterRampIndex(x, y, layout) {
+  const span = Math.max(1, layout.sandTop + 4 - layout.surface);
+  const u = Math.min(1, Math.max(0, (y - layout.surface) / span));
+  const edge = Math.abs(x / Math.max(1, layout.width - 1) - 0.5) * 2;
+  const f = Math.min(WATER_RAMP_STEPS - 1.001, (u + edge * edge * 0.09) * (WATER_RAMP_STEPS - 1));
+  const i0 = Math.floor(f);
+  const threshold = (BAYER8[y & 7][x & 7] + 0.5) / 64;
+  return f - i0 > threshold ? i0 + 1 : i0;
+}
+
 const SAND = ['#e2d3a8', '#d2c094', '#c0ab7f', '#a8936a', '#8b7955', '#6e6044'];
 const PEBBLE = ['#7a838e', '#5b6470', '#3f4753', '#2c333d'];
 const ROCK = ['#151d27', '#1f2a37', '#2b3848', '#3a4a5e', '#4d6078', '#62789a'];
@@ -66,7 +109,7 @@ export function buildBackgroundPixels(layout) {
   const W = layout.width;
   const H = layout.height;
   const buf = new Uint8ClampedArray(W * H * 4);
-  const water = WATER_BANDS.map(hexToRgb);
+  const water = waterRamp();
   const sand = SAND.map(hexToRgb);
   const pebble = PEBBLE.map(hexToRgb);
   const sandH = Math.max(1, H - layout.sandTop);
@@ -74,7 +117,7 @@ export function buildBackgroundPixels(layout) {
     const top = sandTopAt(x, layout);
     for (let y = 0; y < H; y++) {
       if (y < top) {
-        putPixel(buf, W, H, x, y, water[waterBandIndex(x, y, layout)]);
+        putPixel(buf, W, H, x, y, water[waterRampIndex(x, y, layout)]);
         continue;
       }
       const d = y - top;
@@ -252,7 +295,91 @@ export function buildSceneryPixels(layout, scene) {
   paintPot(buf, W, H, scene.pot);
   scene.rocks.filter((r) => !r.back).forEach((r) => paintRock(buf, W, H, r));
   paintCoral(buf, W, H, scene.coral);
+  // #1338 中景壓暗並往水色靠一點，讓前景的魚、水草、潛水艇更跳出來
+  for (let i = 0; i < buf.length; i += 4) {
+    if (!buf[i + 3]) continue;
+    buf[i] = buf[i] * 0.86 + 6;
+    buf[i + 1] = buf[i + 1] * 0.88 + 10;
+    buf[i + 2] = buf[i + 2] * 0.92 + 20;
+  }
   return buf;
+}
+
+/** #1338 遠景邊界：比畫面左右各多 FAR_MARGIN 格，給微視差位移用。 */
+export const FAR_MARGIN = 8;
+
+/**
+ * #1338 遠景：三層越遠越淡越藍的霧化剪影（礁岩拱門、海草林），
+ * 顏色一路淡進水色，用 8×8 Bayer 抖色過渡，不透明像素＋透明背景。
+ * 回傳 { width, height, data }，寬度＝畫面寬＋兩側邊界。
+ */
+export function buildFarPixels(layout, seed) {
+  const W = layout.width + FAR_MARGIN * 2;
+  const H = layout.height;
+  const buf = new Uint8ClampedArray(W * H * 4);
+  const ramp = waterRamp();
+  const top = layout.swimTop;
+  const base = layout.sandTop;
+  const span = Math.max(8, base - top);
+  const sd = (seed | 0) + 5;
+  const rockColor = [26, 70, 112];
+  const kelpColor = [20, 78, 92];
+  // 三層：0 最遠（最淡）→ 2 最近
+  const layers = [
+    { k: 0.5, arches: 2, hMul: 0.62, kelp: 5, kelpH: 0.5 },
+    { k: 0.68, arches: 3, hMul: 0.5, kelp: 8, kelpH: 0.42 },
+    { k: 0.85, arches: 2, hMul: 0.36, kelp: 10, kelpH: 0.32 }
+  ];
+  const put = (x, y, lk, col) => {
+    if (x < 0 || x >= W || y < 0 || y >= H) return;
+    // 越高（離水面近）越淡：霧由下往上變濃；抖色量化成 7 階
+    const hf = Math.max(0, Math.min(1, (y - top) / span));
+    const kk = lk * (0.35 + 0.65 * hf);
+    const q = Math.floor(kk * 7 + (BAYER8[y & 7][x & 7] + 0.5) / 64) / 7;
+    const wx = Math.min(layout.width - 1, Math.max(0, x - FAR_MARGIN));
+    const water = ramp[waterRampIndex(wx, y, layout)];
+    const i = (y * W + x) * 4;
+    buf[i] = water[0] + (col[0] - water[0]) * q;
+    buf[i + 1] = water[1] + (col[1] - water[1]) * q;
+    buf[i + 2] = water[2] + (col[2] - water[2]) * q;
+    buf[i + 3] = 255;
+  };
+  layers.forEach((L, li) => {
+    // 礁岩：沿缸寬分布的圓丘，其中幾個挖成拱門
+    const n = 5 + li;
+    for (let a = 0; a < n; a++) {
+      const cx = Math.round(((a + 0.3 + hash2(a, li, sd) * 0.5) / n) * W);
+      const rx = Math.round(W * (0.06 + hash2(a, li + 9, sd) * 0.07));
+      const ry = Math.round(span * L.hMul * (0.5 + hash2(a, li + 17, sd) * 0.5));
+      const arch = a < L.arches && ry > 14;
+      const innerR = arch ? rx * 0.42 : 0;
+      for (let x = cx - rx; x <= cx + rx; x++) {
+        const dx = (x - cx) / rx;
+        if (Math.abs(dx) > 1) continue;
+        const colTop = Math.round(base - ry * Math.sqrt(1 - dx * dx) * (0.82 + 0.18 * Math.sin(x * 0.7 + a)));
+        for (let y = colTop; y <= base + 1; y++) {
+          if (arch) {
+            const ax = x - cx;
+            const ay = (y - base) * (rx / ry) * 0.9;
+            if (ax * ax + ay * ay < innerR * innerR && y < base - 1) continue;
+          }
+          put(x, y, L.k, rockColor);
+        }
+      }
+    }
+    // 海草林：細細高高的剪影，頂端微彎
+    for (let a = 0; a < L.kelp; a++) {
+      const x0 = Math.round(hash2(a, li + 40, sd) * W);
+      const h = Math.round(span * L.kelpH * (0.55 + hash2(a, li + 50, sd) * 0.45));
+      const ph = hash2(a, li + 60, sd) * 6;
+      for (let k = 0; k < h; k++) {
+        const bend = Math.round(Math.sin(k * 0.12 + ph) * (k / h) * 3);
+        put(x0 + bend, base - k, L.k * 0.85, kelpColor);
+        if (k < h * 0.6) put(x0 + bend + 1, base - k, L.k * 0.85, kelpColor);
+      }
+    }
+  });
+  return { width: W, height: H, data: buf };
 }
 
 // ---------- 生物精靈（面向右，左右翻面由繪製端處理） ----------
