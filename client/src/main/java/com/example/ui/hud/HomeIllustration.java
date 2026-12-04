@@ -2,12 +2,13 @@ package com.example.ui.hud;
 
 /** 首頁全幅插畫（設定裡可選場景）。 */
 public enum HomeIllustration {
-    CHERRY_PARK_D("d", "櫻花公園"),
-    OVERTIME_F("f", "加班夜景"),
-    CHEER_RED_H("h", "加油女孩（紅衣）");
+    CHEER_RED_H("h", "加油女孩（紅衣）"),
+    STAGE_GREEN_R22("r2-2", "墨綠舞衣（回眸）"),
+    STAGE_WINE_R24("r2-4", "酒紅舞衣（旋轉）"),
+    STAGE_MINT_R44("r4-4", "薄荷上衣（舞台）");
 
-    /** 內建圖清單的預設／後援（已移除的舊 id 也會落到這裡）。 */
-    public static final HomeIllustration DEFAULT = CHERRY_PARK_D;
+    /** 內建圖清單的預設／後援（已移除的舊 id d／f 與未知值也會落到這裡）。 */
+    public static final HomeIllustration DEFAULT = CHEER_RED_H;
 
     private final String id;
     private final String label;

@@ -62,10 +62,14 @@ public final class HomeBubbleAnchor {
     private static final Map<String, Spec> BY_ID = new HashMap<>();
 
     static {
-        BY_ID.put("d", new Spec(0.56, 0.26, 0.40, 0.13));
-        BY_ID.put("f", new Spec(0.51, 0.25, 0.37, 0.12));
         // h 側身舞蹈中景：臉略偏右；泡泡放左上避開臉與舉手。
         BY_ID.put("h", new Spec(0.56, 0.20, 0.22, 0.10, 0.42, 0.07, 0.36, 0.28));
+        // r2-2 背影回眸：臉在左上，右側是空的亮片簾幕；泡泡放右側、壓在換圖按鈕下方。
+        BY_ID.put("r2-2", new Spec(0.28, 0.16, 0.74, 0.30));
+        // r2-4 旋轉：頭髮甩開很寬，泡泡放左上。
+        BY_ID.put("r2-4", new Spec(0.59, 0.30, 0.20, 0.14, 0.30, 0.05, 0.48, 0.36));
+        // r4-4 低蹲指向鏡頭：臉在右上，泡泡放左上空白處（手在臉左下，泡泡避開）。
+        BY_ID.put("r4-4", new Spec(0.58, 0.28, 0.20, 0.12, 0.40, 0.08, 0.36, 0.28));
     }
 
     private HomeBubbleAnchor() {
@@ -107,17 +111,8 @@ public final class HomeBubbleAnchor {
         return id != null && BY_ID.containsKey(id.trim().toLowerCase());
     }
 
-    /** 僅 d／f 場景圖頂端約四分之一為 AI 填補糊帶；加油女孩中景人像（h）不裁頂。 */
-    private static final double SCENE_TOP_PADDING_NORM = 0.25;
-
+    /** 目前的首頁圖都是乾淨的全幅人像，不需要裁頂；保留參數供日後場景圖使用。 */
     public static int sourceTopCropPx(HomeIllustration illustration, int imgH) {
-        if (illustration == null || imgH <= 0) {
-            return 0;
-        }
-        if (illustration == HomeIllustration.CHERRY_PARK_D
-                || illustration == HomeIllustration.OVERTIME_F) {
-            return (int) Math.round(imgH * SCENE_TOP_PADDING_NORM);
-        }
         return 0;
     }
 

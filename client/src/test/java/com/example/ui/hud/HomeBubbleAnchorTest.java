@@ -42,10 +42,10 @@ public class HomeBubbleAnchorTest {
     @Test
     public void mouthNormMapsInsideDrawRect() {
         Rectangle stage = new Rectangle(0, 0, 380, 460);
-        int crop = HomeBubbleAnchor.sourceTopCropPx(HomeIllustration.CHERRY_PARK_D, IMG_H);
+        int crop = HomeBubbleAnchor.sourceTopCropPx(HomeIllustration.STAGE_MINT_R44, IMG_H);
         Rectangle draw = HomeBubbleAnchor.imageDrawRect(
                 stage.width, stage.height, IMG_W, IMG_H, crop);
-        HomeBubbleAnchor.Spec spec = HomeBubbleAnchor.specFor(HomeIllustration.CHERRY_PARK_D);
+        HomeBubbleAnchor.Spec spec = HomeBubbleAnchor.specFor(HomeIllustration.STAGE_MINT_R44);
         var mouth = HomeBubbleAnchor.imageNormToPanel(
                 spec.mouthX, spec.mouthY, draw, IMG_W, IMG_H, crop);
         assertTrue(draw.contains(mouth.x, mouth.y));
