@@ -8,6 +8,8 @@
 
 import { createHermit, hitHermit, resizeHermit, scareHermit, stepHermit } from './pixel-aquarium-hermit.js';
 import { createSnail, resizeSnail, stepSnail } from './pixel-aquarium-snail.js';
+import { stepSubmarineInteractions } from './pixel-aquarium-dodge.js';
+import { createDepth, resizeDepth, stepDepth } from './pixel-aquarium-depth.js';
 
 export const FISH_SPECS = Object.freeze({
   clown: Object.freeze({ w: 16, h: 9, cruise: 9, dash: 24, detect: 85, steer: 2.2 }),
@@ -182,6 +184,12 @@ export function fishBounds(state, fish, chasing) {
   };
 }
 
+function fishHalfSize(fish) {
+  const spec = FISH_SPECS[fish.kind];
+  const scale = fishScale(fish);
+  return spec ? { halfW: spec.w * scale / 2, halfH: spec.h * scale / 2 } : { halfW: 4, halfH: 2 };
+}
+
 export function mouthX(fish) {
   const spec = FISH_SPECS[fish.kind];
   const scale = fishScale(fish);
@@ -315,6 +323,8 @@ export function createAquarium(opts) {
   state.hermit = createHermit(state, (o.seed == null ? 1202 : o.seed) + 1305);
   // #1300 缸底清道夫蘋果螺
   state.snail = createSnail(state, (o.seed == null ? 1202 : o.seed) + 1300);
+  // #1301 遠／近景層（純裝飾，自己的亂數）
+  state.depth = createDepth(state, (o.seed == null ? 1202 : o.seed) + 1301);
   return state;
 }
 
@@ -796,6 +806,8 @@ export function stepAquarium(state, rawDt) {
   stepPellets(state, dt);
   stepSchool(state, dt);
   for (const f of state.fish) stepFish(state, f, dt);
+  // #1301 潛水艇（#1293 設定 state.submarine）開近時魚閃開、輕碰冒泡，寄居蟹縮回罐子
+  if (state.submarine) stepSubmarineInteractions(state, dt, fishHalfSize, spawnBubble);
   for (const s of state.shrimp) stepShrimp(state, s, dt);
   stepHermit(state, dt);
   stepSnail(state, dt);
@@ -804,6 +816,7 @@ export function stepAquarium(state, rawDt) {
   stepSparkles(state, dt);
   stepAlgaeGrowth(state, dt);
   stepFx(state, dt);
+  stepDepth(state, dt);
   return state;
 }
 
@@ -846,6 +859,7 @@ export function resizeAquarium(state, width, height) {
   state.emitterTimers = state.scene.emitters.map((e, i) => (state.emitterTimers[i] != null ? state.emitterTimers[i] : e.every));
   resizeHermit(state, sx);
   resizeSnail(state, sx);
+  resizeDepth(state);
   return state;
 }
 
