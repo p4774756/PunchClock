@@ -13,7 +13,7 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 
 /**
- * 糖果配色的滑動開關。選取狀態與鍵盤操作仍走 {@link JToggleButton}。
+ * 經典配色的滑動開關（開啟＝系統深藍，關閉＝灰）。選取狀態與鍵盤操作仍走 {@link JToggleButton}。
  */
 public class CandySwitch extends JToggleButton {
 
@@ -21,14 +21,14 @@ public class CandySwitch extends JToggleButton {
     private static final int TRACK_H = 24;
     private static final int KNOB = 18;
 
-    /** 開啟軌道（明亮粉紅，與白色圓點對比達 WCAG AA）。 */
-    static final Color TRACK_ON_TOP = new Color(255, 108, 168);
-    static final Color TRACK_ON_BOTTOM = new Color(200, 36, 102);
+    /** 開啟軌道（經典系統深藍 #0A246A，與白色圓點對比達 WCAG AA；#1284 不再用桃紅漸層）。 */
+    static final Color TRACK_ON_TOP = new Color(0x0A, 0x24, 0x6A);
+    static final Color TRACK_ON_BOTTOM = new Color(0x0A, 0x24, 0x6A);
     /** 關閉軌道（淺灰，外框清楚；底部略深以襯出白點）。 */
     static final Color TRACK_OFF_TOP = new Color(210, 210, 218);
     static final Color TRACK_OFF_BOTTOM = new Color(124, 124, 136);
     static final Color TRACK_EDGE_OFF = new Color(56, 56, 68);
-    static final Color TRACK_EDGE_ON = new Color(196, 48, 108);
+    static final Color TRACK_EDGE_ON = new Color(0x00, 0x00, 0x40);
     static final Color KNOB_FILL = Color.WHITE;
     static final Color KNOB_FILL_DISABLED = new Color(244, 244, 248);
 

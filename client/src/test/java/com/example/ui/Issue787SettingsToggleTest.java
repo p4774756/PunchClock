@@ -58,13 +58,13 @@ public class Issue787SettingsToggleTest {
                 assertTrue(pixelDiff(onShot, disabledShot) > 0);
 
                 writeAppearancePng("settings-appearance-toggles-off.png", offShot);
-                assertTrue(countPinkTrackPixels(offShot, 50) < 5);
+                assertTrue(countNavyTrackPixels(offShot, 50) < 5);
 
                 writeAppearancePng("settings-appearance-toggles-on.png", onShot);
-                assertTrue(countPinkTrackPixels(onShot, 50) > 40);
+                assertTrue(countNavyTrackPixels(onShot, 50) > 40);
 
                 writeAppearancePng("settings-appearance-toggles-disabled.png", disabledShot);
-                assertTrue(countPinkTrackPixels(disabledShot, 50) > 0);
+                assertTrue("disabled must look muted, not full navy", countNavyTrackPixels(disabledShot, 50) < 5);
                 assertTrue(countMutedTrackPixels(disabledShot, 50) > 40);
             } catch (Exception ex) {
                 throw new RuntimeException(ex);
@@ -133,12 +133,12 @@ public class Issue787SettingsToggleTest {
         return diff;
     }
 
-    private static int countPinkTrackPixels(BufferedImage image, int yMin) {
+    private static int countNavyTrackPixels(BufferedImage image, int yMin) {
         int n = 0;
         for (int y = yMin; y < image.getHeight(); y++) {
             for (int x = 0; x < image.getWidth(); x++) {
                 Color c = new Color(image.getRGB(x, y));
-                if (c.getRed() > 140 && c.getBlue() > 70 && c.getRed() > c.getGreen() + 10) {
+                if (Math.abs(c.getRed() - 10) < 14 && Math.abs(c.getGreen() - 36) < 14 && Math.abs(c.getBlue() - 106) < 14) {
                     n++;
                 }
             }

@@ -88,13 +88,11 @@ public class Issue801PrivateAlbumTest {
             assertNotNull(refs.privateAlbumDirectoryField);
             assertNotNull(refs.privateAlbumChooseFolderButton);
             assertEquals("選擇…", refs.privateAlbumChooseFolderButton.getText());
-            assertNotNull(refs.privateAlbumOpenFolderButton);
-            assertEquals("開啟資料夾", refs.privateAlbumOpenFolderButton.getText());
+            assertFalse("#1286：不再有「開啟資料夾」按鈕", containsText(tabs, "開啟資料夾"));
             assertFalse(refs.privateAlbumVisibleSwitch.isSelected());
             tabs.setSelectedIndex(PanelFactory.SETTINGS_APPEARANCE_TAB);
             assertTrue(containsDescendant((Container) tabs.getSelectedComponent(), refs.privateAlbumVisibleSwitch));
             assertTrue(containsDescendant((Container) tabs.getSelectedComponent(), refs.privateAlbumChooseFolderButton));
-            assertTrue(containsDescendant((Container) tabs.getSelectedComponent(), refs.privateAlbumOpenFolderButton));
             assertFalse("設定頁不應再出現首頁輪播間隔", containsText(tabs, "首頁輪播間隔"));
             assertFalse("設定頁不應再出現隨機順序", containsText(tabs, "隨機順序"));
         });
