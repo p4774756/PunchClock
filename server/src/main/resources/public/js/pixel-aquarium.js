@@ -24,6 +24,10 @@ import { hermitVisual } from './pixel-aquarium-hermit.js';
 import { snailVisual } from './pixel-aquarium-snail.js';
 import { refreshDaylight } from './pixel-aquarium-daylight.js';
 import {
+  FAR_FISH_COLORS, FAR_REEF_COLOR, FAR_REEF_LIGHT, NEAR_FROND_COLOR, NEAR_FROND_LIGHT,
+  setParallaxPointer, setReducedMotion
+} from './pixel-aquarium-depth.js';
+import {
   applyRemoteAction, applyViewersBadge, denormalizePoint, mountAquariumSync, normalizePoint
 } from './pixel-aquarium-sync.js';
 
@@ -181,6 +185,97 @@ function drawSpriteScaled(ctx, sprites, kind, frame, dir, cx, cy, scale, variant
 function rect(ctx, color, x, y, w, h) {
   ctx.fillStyle = color;
   ctx.fillRect(Math.round(x), Math.round(y), w, h);
+}
+
+/** #1301 遠景層：淡淡的礁石輪廓與帶水色的小遠景魚，跟滑鼠同方向小幅位移。 */
+function drawFarLayer(ctx, state) {
+  const d = state.depth;
+  if (!d) return;
+  const L = state.layout;
+  const ox = Math.round(d.offset.far.x);
+  const oy = Math.round(d.offset.far.y);
+  ctx.globalAlpha = 0.5;
+  for (const r of d.reefs) {
+    for (let i = 0; i < r.w; i++) {
+      const u = (i + 0.5) / r.w;
+      const env = Math.sin(Math.PI * u);
+      const bump = 0.62 + 0.38 * Math.abs(Math.sin(u * Math.PI * r.bumps + r.seed));
+      const colH = Math.max(1, Math.round(r.h * env * bump));
+      const x = r.x + i + ox;
+      rect(ctx, FAR_REEF_COLOR, x, L.sandTop - colH + oy, 1, colH + 2);
+      rect(ctx, FAR_REEF_LIGHT, x, L.sandTop - colH + oy, 1, 1);
+    }
+  }
+  ctx.globalAlpha = 0.55;
+  for (const f of d.farFish) {
+    const col = FAR_FISH_COLORS[f.hue % FAR_FISH_COLORS.length];
+    const x = Math.round(f.x) + ox;
+    const y = Math.round(f.y + Math.sin(f.phase * 0.9) * 1.2) + oy;
+    rect(ctx, col, x - Math.floor(f.w / 2), y, f.w, 2);
+    const tail = f.dir > 0 ? x - Math.floor(f.w / 2) - 1 : x + Math.ceil(f.w / 2);
+    rect(ctx, col, tail, y - (Math.floor(f.phase * 3) % 2), 1, 2);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** #1301 後層光束：較寬、較淡、擺得較慢，跟遠景一起位移；與日夜燈光倍率一起調。 */
+function drawBackShafts(ctx, state) {
+  const L = state.layout;
+  const t = state.t;
+  const d = state.depth;
+  const ox = d ? d.offset.far.x : 0;
+  const boost = state.daylight && Number.isFinite(state.daylight.shaft) ? state.daylight.shaft : 1;
+  for (const s of state.scene.shafts) {
+    const sway = Math.sin(t * 0.12 + s.phase * 1.3) * 6;
+    const flicker = 0.8 + 0.2 * Math.sin(t * 0.3 + s.phase);
+    for (let y = L.surface; y < L.sandTop; y += 3) {
+      const fade = 1 - (y - L.surface) / (L.sandTop - L.surface);
+      const a = Math.round(fade * 0.07 * flicker * boost * 40) / 40;
+      if (a <= 0) continue;
+      ctx.globalAlpha = a;
+      rect(ctx, PALETTE.shaft, s.x + 7 + sway + ox + (y - L.surface) * s.slant * 0.7, y, Math.round(s.width * 1.8), 3);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** #1301 近景層：半透明前景水草與貼近玻璃的大氣泡，跟滑鼠反方向位移較多。 */
+function drawNearLayer(ctx, state) {
+  const d = state.depth;
+  if (!d) return;
+  const L = state.layout;
+  const ox = Math.round(d.offset.near.x);
+  const oy = Math.round(d.offset.near.y);
+  const t = state.t;
+  ctx.globalAlpha = 0.6;
+  for (const f of d.fronds) {
+    const base = L.sandTop + 6 + oy;
+    for (let k = 0; k < f.h; k++) {
+      const u = k / f.h;
+      const sway = Math.sin(t * 0.6 + f.phase + k * 0.08) * Math.pow(u, 1.2) * f.amp;
+      const x = Math.round(f.x + sway) + ox;
+      const thick = k > f.h - 5 ? 1 : f.thick;
+      rect(ctx, NEAR_FROND_COLOR, x, base - k, thick, 1);
+      rect(ctx, NEAR_FROND_LIGHT, x, base - k, 1, 1);
+      if (k % 5 === 0 && k > 3 && k < f.h - 3) {
+        const side = (k / 5) % 2 === 0;
+        rect(ctx, NEAR_FROND_COLOR, side ? x + thick : x - 3, base - k - 1, 3, 2);
+      }
+    }
+  }
+  for (const b of d.bubbles) {
+    const x = Math.round(b.x + Math.sin(b.phase) * 1.5) + ox;
+    const y = Math.round(b.y) + oy;
+    const r = b.r;
+    ctx.globalAlpha = 0.5;
+    rect(ctx, PALETTE.bubbleRim, x - r + 1, y - r, r * 2 - 2, 1);
+    rect(ctx, PALETTE.bubbleRim, x - r + 1, y + r - 1, r * 2 - 2, 1);
+    rect(ctx, PALETTE.bubbleRim, x - r, y - r + 1, 1, r * 2 - 2);
+    rect(ctx, PALETTE.bubbleRim, x + r - 1, y - r + 1, 1, r * 2 - 2);
+    ctx.globalAlpha = 0.8;
+    rect(ctx, PALETTE.bubbleHi, x - r + 2, y - r + 2, 1, 1);
+  }
+  ctx.globalAlpha = 1;
 }
 
 function drawShafts(ctx, state) {
@@ -631,7 +726,9 @@ function drawHearts(ctx, state, sprites) {
 export function renderAquarium(ctx, state, art) {
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(art.background, 0, 0);
+  drawFarLayer(ctx, state);
   drawCaustics(ctx, state);
+  drawBackShafts(ctx, state);
   drawShafts(ctx, state);
   for (const f of state.scene.fronds) if (f.back) drawFrond(ctx, state, f);
   ctx.drawImage(art.scenery, 0, 0);
@@ -646,6 +743,7 @@ export function renderAquarium(ctx, state, art) {
   drawPellets(ctx, state);
   drawBubbles(ctx, state);
   drawTufts(ctx, state);
+  drawNearLayer(ctx, state);
   drawSparkles(ctx, state);
   drawHearts(ctx, state, art.sprites);
   drawPearls(ctx, state, art.sprites);
@@ -915,7 +1013,22 @@ export function mountPixelAquarium(opts) {
     else if (!tipTimer) hideTip();
   }
 
+  // #1301 柔和微視差：滑鼠位置換成 -1..1，離開畫面時慢慢回中；reduced motion 時關掉
+  const reduceQuery = win.matchMedia ? win.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  setReducedMotion(state, !!(reduceQuery && reduceQuery.matches));
+  if (reduceQuery && typeof reduceQuery.addEventListener === 'function') {
+    reduceQuery.addEventListener('change', (e) => setReducedMotion(state, !!e.matches));
+  }
+  function updateParallax(ev) {
+    if (!ev || (ev.pointerType && ev.pointerType !== 'mouse')) return;
+    const rectBox = canvas.getBoundingClientRect();
+    if (!rectBox.width || !rectBox.height) return;
+    setParallaxPointer(state,
+      ((ev.clientX - rectBox.left) / rectBox.width) * 2 - 1,
+      ((ev.clientY - rectBox.top) / rectBox.height) * 2 - 1);
+  }
   function onPointerMove(ev) {
+    updateParallax(ev);
     if (activePointer == null) { hoverAt(ev); return; }
     if (ev.pointerId !== activePointer) return;
     const pos = canvasXY(ev);
@@ -972,6 +1085,7 @@ export function mountPixelAquarium(opts) {
   // 觸控在 pointerup 後一定會跟著 pointerleave；只有滑鼠離開畫布才收起提示，免得輕點的說明一閃即逝
   function onPointerLeave(ev) {
     if (ev && ev.pointerType && ev.pointerType !== 'mouse') return;
+    setParallaxPointer(state, null, null);
     if (!tipTimer) hideTip();
   }
   canvas.addEventListener('pointerleave', onPointerLeave);
