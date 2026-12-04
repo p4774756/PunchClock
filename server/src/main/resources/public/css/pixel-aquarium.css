@@ -711,3 +711,81 @@ body.aq-overlay-open .aq-status {
   white-space: nowrap;
   pointer-events: none;
 }
+
+/* #1301 潛水艇駕駛艙（第一人稱）：整個畫面換成駕駛艙，低調、無聲 */
+.aq-fpv-open { background: transparent; border: 0; padding: 0; cursor: pointer; color: inherit; }
+.aq-fpv {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #05080d;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.aq-fpv[hidden] { display: none; }
+.aq-fpv-canvas {
+  width: min(100vw, calc(100vh * 16 / 9));
+  height: min(100vh, calc(100vw * 9 / 16));
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  cursor: grab;
+}
+.aq-fpv.is-portrait .aq-fpv-canvas {
+  width: min(100vw, calc(100vh * 9 / 16));
+  height: min(100vh, calc(100vw * 16 / 9));
+}
+.aq-fpv-exit {
+  position: absolute;
+  left: max(10px, env(safe-area-inset-left));
+  top: max(10px, env(safe-area-inset-top));
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 6px;
+  background: rgba(8, 14, 22, 0.78);
+  color: #dfe8f5;
+  font: 600 13px/1 "Noto Sans TC", system-ui, sans-serif;
+  cursor: pointer;
+}
+.aq-fpv-hint {
+  position: absolute;
+  left: 50%;
+  top: max(10px, env(safe-area-inset-top));
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: rgba(8, 14, 22, 0.7);
+  color: #cfe4f6;
+  font: 500 12px/1.4 "Noto Sans TC", system-ui, sans-serif;
+  opacity: 0;
+  transition: opacity 0.4s;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.aq-fpv-hint.is-on { opacity: 1; }
+.aq-fpv-pad { display: none; }
+.aq-fpv.is-touch .aq-fpv-pad { display: block; }
+.aq-fpv-btn {
+  position: absolute;
+  width: 56px;
+  height: 56px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 50%;
+  background: rgba(8, 14, 22, 0.66);
+  color: #f3d98b;
+  font: 700 16px/1 "Noto Sans TC", system-ui, sans-serif;
+  touch-action: none;
+}
+.aq-fpv-btn:active { background: rgba(243, 217, 139, 0.35); }
+.aq-fpv-btn-left { left: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
+.aq-fpv-btn-right { left: 76px; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
+.aq-fpv-btn-forward { right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 82px); }
+.aq-fpv-btn-back { right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
+.aq-fpv-btn-rise { right: 76px; bottom: calc(env(safe-area-inset-bottom, 0px) + 82px); font-size: 13px; }
+.aq-fpv-btn-dive { right: 76px; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); font-size: 13px; }
+html.aq-fpv-lock, html.aq-fpv-lock body { overflow: hidden; overscroll-behavior: none; }
+.aq-fpv.is-portrait .aq-fpv-hint { top: 56px; }
