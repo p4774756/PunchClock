@@ -1,6 +1,5 @@
 package com.example.service;
 
-import com.example.MarqueeNotice;
 
 import java.net.http.HttpClient;
 import java.util.List;
@@ -30,6 +29,4 @@ interface HeartbeatEvents extends HeartbeatEndpoint {
     Consumer<List<HeartbeatService.PeerInfo>> peersListener();
 
     Consumer<HeartbeatService.UpdateNotice> updateListener();
-
-    Consumer<MarqueeNotice> marqueeListener();
 }

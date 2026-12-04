@@ -36,7 +36,6 @@ public class Issue776SettingsAppearanceTest {
             assertTrue(containsDescendant(sections.get(0), refs.dockIconSwimsuitSwitch));
             assertTrue(containsDescendant(sections.get(1), refs.privateAlbumVisibleSwitch));
 
-            assertNull(refs.windowTransparencySlider);
             assertNull(refs.homeIllustrationCombo);
             assertNull(refs.checkInUiVisibleSwitch);
             assertEquals("Dock 圖示與私房相簿", tabs.getToolTipTextAt(PanelFactory.SETTINGS_APPEARANCE_TAB));

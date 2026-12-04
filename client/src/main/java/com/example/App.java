@@ -19,7 +19,6 @@ import com.example.service.PrivateAlbumPaths;
 import com.example.service.TaskPersistenceService;
 import com.example.service.TransferCancel;
 import com.example.service.TransferIo;
-import com.example.service.WindowBackground;
 import com.example.plugin.PluginContext;
 import com.example.plugin.PluginManager;
 import com.example.plugin.PluginTabs;
@@ -30,7 +29,6 @@ import com.example.plugin.builtin.TaiwanIdPlugin;
 import com.example.ui.AppBranding;
 import com.example.ui.AppIconImages;
 import com.example.ui.FileTransferDialog;
-import com.example.ui.MarqueeBar;
 import com.example.ui.PeerChatRelayCard;
 import com.example.ui.PeerChatWindow;
 import com.example.ui.UiFonts;
@@ -53,7 +51,6 @@ import com.example.ui.hud.HomePortrait;
 import com.example.ui.hud.ShellDimensions;
 import com.example.ui.PrivateAlbumPanel;
 import com.example.ui.WindowChrome;
-import com.example.ui.WindowOpacity;
 import com.example.ui.WindowShake;
 import com.example.ui.TaskbarPeerUnread;
 
@@ -105,7 +102,6 @@ public class App extends JFrame {
     SlotController slotController;
     AnimeShell shell;
     private HomePortrait homePortrait;
-    private MarqueeBar marqueeBar;
     private boolean suppressConfigSave = false;
     /** 設定檔的外掛停用清單已載入；之前不覆寫，避免啟動途中的存檔把清單清空。 */
     private boolean pluginPreferencesApplied;
@@ -143,7 +139,6 @@ public class App extends JFrame {
     private String cachedAvatarId = "";
     private String cachedAvatarEncoded = "";
     private BufferedImage cachedAvatar;
-    private boolean loggedOpacityUnsupported;
     ClientUpdateCoordinator updateCoordinator;
     /** 舊版按「否」會寫入。現在不再拿來擋更新，只跟著設定檔留著。 */
     private String ignoredUpdateDigest = "";
@@ -313,7 +308,6 @@ public class App extends JFrame {
         tabs.setBorder(new EmptyBorder(8, 12, 10, 12));
 
         JTabbedPane settingsTabs = PanelFactory.createServerConfigBody(serverRefs, mainFont, boldFont, fieldFont);
-        bindWindowTransparencySlider();
         bindHomeIllustrationCombo();
         bindCheckInUiSwitch();
         bindDockIconSwimsuitSwitch();
@@ -461,10 +455,6 @@ public class App extends JFrame {
         });
         tabs.setSelectedIndex(0);
 
-        marqueeBar = new MarqueeBar();
-        heartbeatService.setMarqueeListener(notice -> SwingUtilities.invokeLater(() ->
-                marqueeBar.showNotice(notice.enabled, notice.text)));
-        content.add(marqueeBar, BorderLayout.NORTH);
         content.add(shell, BorderLayout.CENTER);
         homePortrait = new HomePortrait(shell);
         WindowChrome.setFramePortrait(this, homePortrait);
@@ -717,59 +707,6 @@ public class App extends JFrame {
         });
     }
 
-    private void bindWindowTransparencySlider() {
-        if (serverRefs.windowTransparencySlider == null) {
-            return;
-        }
-        serverRefs.windowTransparencySlider.addChangeListener(e -> {
-            int percent = serverRefs.windowTransparencySlider.getValue();
-            if (serverRefs.windowTransparencyValueLabel != null) {
-                serverRefs.windowTransparencyValueLabel.setText(WindowOpacity.formatPercentLabel(percent));
-            }
-            applyWindowTransparency(percent, false);
-            if (!serverRefs.windowTransparencySlider.getValueIsAdjusting()) {
-                saveCloudConfig();
-            }
-        });
-    }
-
-    private void applyWindowTransparencyFromConfig(ConfigPersistenceService.CloudConfig config) {
-        int percent = config == null
-                ? 0
-                : ConfigPersistenceService.clampWindowTransparencyPercent(config.windowTransparencyPercent);
-        if (serverRefs.windowTransparencySlider != null) {
-            boolean previous = suppressConfigSave;
-            suppressConfigSave = true;
-            try {
-                serverRefs.windowTransparencySlider.setValue(percent);
-                if (serverRefs.windowTransparencyValueLabel != null) {
-                    serverRefs.windowTransparencyValueLabel.setText(WindowOpacity.formatPercentLabel(percent));
-                }
-            } finally {
-                suppressConfigSave = previous;
-            }
-        }
-        applyWindowTransparency(percent, false);
-    }
-
-    private void applyWindowTransparency(int percent, boolean persist) {
-        if (suppressConfigSave && persist) {
-            return;
-        }
-        int clamped = WindowOpacity.clampTransparencyPercent(percent);
-        if (slotController != null && slotController.getConfig() != null) {
-            slotController.getConfig().windowTransparencyPercent = clamped;
-        }
-        boolean applied = WindowOpacity.applyTransparencyPercent(this, clamped);
-        if (!applied && clamped > 0 && !loggedOpacityUnsupported) {
-            loggedOpacityUnsupported = true;
-            appendLog("[警告] 此系統不支援視窗透明（需桌面合成器）。已記住設定，換到支援的環境後會生效。");
-        }
-        if (persist) {
-            rememberWindowLayout();
-        }
-    }
-
     private void bindWindowLayoutPersistence() {
         addComponentListener(new java.awt.event.ComponentAdapter() {
             @Override
@@ -808,9 +745,6 @@ public class App extends JFrame {
         Point loc = getLocation();
         config.windowX = loc.x;
         config.windowY = loc.y;
-        if (serverRefs.windowTransparencySlider != null) {
-            config.windowTransparencyPercent = serverRefs.windowTransparencySlider.getValue();
-        }
         if (serverRefs.homeIllustrationCombo != null) {
             Object selected = serverRefs.homeIllustrationCombo.getSelectedItem();
             config.homeIllustration = HomeIllustration.fromLabel(
@@ -834,9 +768,6 @@ public class App extends JFrame {
         int height;
         if (mini) {
             WindowChrome.setMiniBar(this, true);
-            if (marqueeBar != null) {
-                marqueeBar.setVisible(false);
-            }
             Dimension miniSize = ShellDimensions.persistedMiniSize(
                     config == null ? 0 : config.miniWindowWidth,
                     config == null ? 0 : config.miniWindowHeight);
@@ -844,9 +775,6 @@ public class App extends JFrame {
             height = miniSize.height;
         } else {
             WindowChrome.setMiniBar(this, false);
-            if (marqueeBar != null) {
-                marqueeBar.setVisible(true);
-            }
             width = config.windowWidth > 0
                     ? Math.max(config.windowWidth, ShellDimensions.MIN_WIDTH)
                     : ShellDimensions.DEFAULT_WIDTH;
@@ -891,9 +819,6 @@ public class App extends JFrame {
                 config.windowHeight = getHeight();
             }
             WindowChrome.setMiniBar(this, true);
-            if (marqueeBar != null) {
-                marqueeBar.setVisible(false);
-            }
             Dimension miniSize = ShellDimensions.persistedMiniSize(
                     config == null ? 0 : config.miniWindowWidth,
                     config == null ? 0 : config.miniWindowHeight);
@@ -901,9 +826,6 @@ public class App extends JFrame {
             applyMiniAlwaysOnTop(true);
         } else {
             WindowChrome.setMiniBar(this, false);
-            if (marqueeBar != null) {
-                marqueeBar.setVisible(true);
-            }
             applyMiniAlwaysOnTop(false);
             Dimension target = ShellDimensions.defaultSize();
             if (config != null && config.windowWidth > 0 && config.windowHeight > 0) {
@@ -2009,12 +1931,6 @@ public class App extends JFrame {
         appendLog("[設定] 已還原預設大頭照");
     }
 
-    private Path backgroundFile() {
-        return WindowBackground.fileBeside(configPersistenceService.getSavePath());
-    }
-
-    private BufferedImage currentBackgroundImage;
-
     private void applyCharacterTheme(CharacterTheme theme, boolean persist) {
         CharacterTheme next = theme == null ? CharacterTheme.SWEATER : theme;
         if (homePortrait != null) {
@@ -2060,114 +1976,6 @@ public class App extends JFrame {
             }
         }
         applyHomeIllustration(next, true);
-    }
-
-    private void applyBackgroundFromConfig(ConfigPersistenceService.CloudConfig config) {
-        if (shell != null) {
-            shell.setUseRoom(true);
-        }
-    }
-
-    private int currentBackgroundBlurPercent() {
-        if (serverRefs.backgroundBlurSlider != null) {
-            return WindowBackground.clampBlurPercent(serverRefs.backgroundBlurSlider.getValue());
-        }
-        if (slotController != null && slotController.getConfig() != null) {
-            return WindowBackground.clampBlurPercent(slotController.getConfig().backgroundBlurPercent);
-        }
-        return 0;
-    }
-
-    private int currentBackgroundOpacityPercent() {
-        if (serverRefs.backgroundOpacitySlider != null) {
-            return WindowBackground.clampOpacityPercent(serverRefs.backgroundOpacitySlider.getValue());
-        }
-        if (slotController != null && slotController.getConfig() != null) {
-            return WindowBackground.clampOpacityPercent(slotController.getConfig().backgroundOpacityPercent);
-        }
-        return WindowBackground.DEFAULT_OPACITY_PERCENT;
-    }
-
-    private void applyBackgroundEffectsFromUi(boolean persist) {
-        int blur = currentBackgroundBlurPercent();
-        int opacity = currentBackgroundOpacityPercent();
-        if (slotController != null && slotController.getConfig() != null) {
-            slotController.getConfig().backgroundBlurPercent = blur;
-            slotController.getConfig().backgroundOpacityPercent = opacity;
-        }
-        if (currentBackgroundImage != null) {
-            WindowChrome.setWallpaperEffects(this, blur, opacity);
-            if (serverRefs.backgroundPreview != null) {
-                serverRefs.backgroundPreview.setIcon(
-                        WindowBackground.previewIcon(WindowBackground.applyEffects(currentBackgroundImage, blur)));
-            }
-            repaint();
-        }
-        if (persist && !suppressConfigSave) {
-            saveCloudConfig();
-        }
-    }
-
-    private void applyWindowBackground(BufferedImage image) {
-        applyWindowBackground(image, currentBackgroundBlurPercent(), currentBackgroundOpacityPercent());
-    }
-
-    private void applyWindowBackground(BufferedImage image, int blur, int opacity) {
-        currentBackgroundImage = image;
-        blur = WindowBackground.clampBlurPercent(blur);
-        opacity = WindowBackground.clampOpacityPercent(opacity);
-        WindowChrome.setWallpaper(this, image, blur, opacity);
-        if (shell != null) {
-            shell.setUseRoom(image == null);
-        }
-        if (serverRefs.backgroundPreview != null) {
-            Image previewSource = image == null ? null : WindowBackground.applyEffects(image, blur);
-            serverRefs.backgroundPreview.setIcon(WindowBackground.previewIcon(previewSource));
-        }
-        if (serverRefs.clearBackgroundButton != null) {
-            serverRefs.clearBackgroundButton.setEnabled(image != null);
-        }
-        PanelFactory.setBackgroundEffectControlsEnabled(serverRefs, image != null);
-        repaint();
-    }
-
-    private void chooseWindowBackground() {
-        JFileChooser chooser = UiFonts.fileChooser();
-        chooser.setDialogTitle("選擇程式背景");
-        chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
-                "圖片檔 (JPG / PNG / GIF)", "jpg", "jpeg", "png", "gif"));
-        int result = UiFonts.showOpenDialog(chooser, this);
-        if (result != JFileChooser.APPROVE_OPTION || chooser.getSelectedFile() == null) {
-            return;
-        }
-        try {
-            BufferedImage image = WindowBackground.importImage(
-                    chooser.getSelectedFile().toPath(), backgroundFile());
-            if (slotController != null && slotController.getConfig() != null) {
-                slotController.getConfig().customBackground = true;
-                slotController.getConfig().backgroundBlurPercent = currentBackgroundBlurPercent();
-                slotController.getConfig().backgroundOpacityPercent = currentBackgroundOpacityPercent();
-            }
-            applyWindowBackground(image);
-            saveCloudConfig();
-            appendLog("[設定] 已更新程式背景圖");
-        } catch (Exception ex) {
-            appendLog("[失敗] 無法使用這張背景圖：" + ex.getMessage());
-            UiFonts.showWarning(
-                    this,
-                    "無法讀取這張圖片，請改選 JPG、PNG 或 GIF。",
-                    "程式背景");
-        }
-    }
-
-    private void clearWindowBackground() {
-        WindowBackground.deleteFile(backgroundFile());
-        if (slotController != null && slotController.getConfig() != null) {
-            slotController.getConfig().customBackground = false;
-        }
-        applyWindowBackground(null);
-        saveCloudConfig();
-        appendLog("[設定] 已還原預設程式背景");
     }
 
     private static Long parseEpochMillis(String raw) {
@@ -2289,13 +2097,6 @@ public class App extends JFrame {
         relayProxyUi.bindRelayProxyListeners();
         addWindowListener(new WindowAdapter() {
             @Override
-            public void windowOpened(WindowEvent e) {
-                if (slotController != null && slotController.getConfig() != null) {
-                    applyWindowTransparency(slotController.getConfig().windowTransparencyPercent, false);
-                }
-            }
-
-            @Override
             public void windowClosing(WindowEvent e) {
                 saveCloudConfig();
                 pluginManager.stopAll();
@@ -2321,10 +2122,8 @@ public class App extends JFrame {
             applyPluginSelection(config);
             applyDockIconSwimsuitSelection(config);
             applyPrivateAlbumSelection(config);
-            applyWindowTransparencyFromConfig(config);
             applyAvatarFromConfig(config);
             applyPeerStatusFromConfig(config);
-            applyBackgroundFromConfig(config);
             UiFonts.setRememberedOpenDirectory(config.lastOpenDirectory);
         } finally {
             suppressConfigSave = false;
@@ -2617,9 +2416,6 @@ public class App extends JFrame {
                 && serverRefs.enableServerCheckBox.isSelected();
         config.trustAllSsl = serverRefs.trustAllSslCheckBox != null
                 && serverRefs.trustAllSslCheckBox.isSelected();
-        config.customBackground = false;
-        config.backgroundBlurPercent = currentBackgroundBlurPercent();
-        config.backgroundOpacityPercent = currentBackgroundOpacityPercent();
         relayProxyUi.captureRelayConfigInto(config);
         captureWindowLayoutInto(config);
         config.ignoredUpdateDigest = ignoredUpdateDigest;

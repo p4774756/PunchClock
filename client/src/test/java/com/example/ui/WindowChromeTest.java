@@ -38,7 +38,7 @@ import static org.junit.Assert.assertTrue;
 public class WindowChromeTest {
 
     @Test
-    public void installProvidesBodyAndTransparencySliderFactory() throws Exception {
+    public void installProvidesBodyAndTitleBar() throws Exception {
         Assume.assumeFalse("headless JVM cannot create frames", GraphicsEnvironment.isHeadless());
 
         JFrame[] holder = new JFrame[1];
@@ -50,24 +50,19 @@ public class WindowChromeTest {
                     new Font(Font.SANS_SERIF, Font.PLAIN, 12));
         });
         try {
-            javax.swing.JSlider slider = WindowChrome.createTransparencySlider(
-                    new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-            assertEquals(0, slider.getMinimum());
-            assertEquals(WindowOpacity.MAX_TRANSPARENCY_PERCENT, slider.getMaximum());
             JPanel body = WindowChrome.bodyOf(holder[0]);
             assertNotNull(body);
             assertTrue(holder[0].isUndecorated());
             JPanel title = findMarked(holder[0].getContentPane(), "punchclock.titleBar");
             assertNotNull(title);
             assertNull(findSlider(holder[0].getContentPane()));
-            WindowChrome.setWallpaper(holder[0], null);
         } finally {
             SwingUtilities.invokeAndWait(() -> holder[0].dispose());
         }
     }
 
     @Test
-    public void homePortraitFollowsDragResizeMaximizeAndOpacity() throws Exception {
+    public void homePortraitFollowsDragResizeAndMaximize() throws Exception {
         Assume.assumeFalse("headless JVM cannot show a window", GraphicsEnvironment.isHeadless());
         JFrame[] holder = new JFrame[1];
         int[] closing = {0};
@@ -88,10 +83,6 @@ public class WindowChromeTest {
             AnimeShell shell = new AnimeShell(null, tabs);
             WindowChrome.bodyOf(frame).add(shell);
             WindowChrome.setFramePortrait(frame, new HomePortrait(shell));
-            javax.swing.JSlider transparencySlider = WindowChrome.createTransparencySlider(
-                    new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-            transparencySlider.addChangeListener(e ->
-                    WindowOpacity.applyTransparencyPercent(frame, transparencySlider.getValue()));
             frame.setSize(1280, 920);
             frame.setLocation(80, 60);
             frame.setVisible(true);
@@ -160,13 +151,7 @@ public class WindowChromeTest {
                 Thread.sleep(40);
             }
             assertEquals(0, holder[0].getExtendedState() & Frame.ICONIFIED);
-            final javax.swing.JSlider[] sliderRef = new javax.swing.JSlider[1];
             SwingUtilities.invokeAndWait(() -> {
-                sliderRef[0] = WindowChrome.createTransparencySlider(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-                sliderRef[0].addChangeListener(e ->
-                        WindowOpacity.applyTransparencyPercent(holder[0], sliderRef[0].getValue()));
-                sliderRef[0].setValue(20);
-                assertEquals(WindowOpacity.toOpacity(20), holder[0].getOpacity(), 0.02);
                 findButton(holder[0], "關閉").doClick();
                 assertEquals(1, closing[0]);
                 assertTrue(holder[0].isDisplayable());

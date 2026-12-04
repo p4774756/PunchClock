@@ -93,22 +93,11 @@ public final class WindowChrome {
         return new Dimension(w, TITLE_BAR_ICON_HEIGHT);
     }
 
-    /** 標題列上的透明度控制，供主視窗綁定設定持久化。 */
-    public static final class Controls {
-        public final JSlider transparencySlider;
-        public final JLabel transparencyValueLabel;
-
-        Controls(JSlider transparencySlider, JLabel transparencyValueLabel) {
-            this.transparencySlider = transparencySlider;
-            this.transparencyValueLabel = transparencyValueLabel;
-        }
-    }
-
     /**
      * 將 {@code frame} 設為無系統標題列，並在北側放入自訂標題列。
      * 必須在視窗可顯示（displayable）之前呼叫。
      */
-    public static Controls install(JFrame frame, String title, Image icon, Font titleFont, Font controlFont) {
+    public static void install(JFrame frame, String title, Image icon, Font titleFont, Font controlFont) {
         if (frame.isDisplayable()) {
             throw new IllegalStateException("WindowChrome must be installed before the frame is displayable");
         }
@@ -119,7 +108,7 @@ public final class WindowChrome {
         titleBar.putClientProperty("punchclock.titleBar", Boolean.TRUE);
         ResizeSupport resize = new ResizeSupport(frame);
 
-        WallpaperPanel stage = new WallpaperPanel();
+        StagePanel stage = new StagePanel();
         stage.setBackground(BAR_BG);
         applyWindowBorder(stage, false);
         stage.add(titleBar, BorderLayout.NORTH);
@@ -181,7 +170,6 @@ public final class WindowChrome {
         root.putClientProperty("punchclock.canvas", canvas);
         root.putClientProperty("punchclock.resizeSupport", resize);
         root.putClientProperty(STATUS_MARK, statusLabel);
-        return new Controls(null, null);
     }
 
     /** 子視窗（如聊天）可關閉底部狀態列；主視窗應維持可見。 */
@@ -256,30 +244,6 @@ public final class WindowChrome {
             }
         }
         return null;
-    }
-
-    /** 設定「外觀」分頁用的視窗透明度滑桿（與標題列脫鉤）。 */
-    public static JSlider createTransparencySlider(Font controlFont) {
-        JSlider slider = new JSlider(WindowOpacity.MIN_TRANSPARENCY_PERCENT, WindowOpacity.MAX_TRANSPARENCY_PERCENT, 0);
-        slider.setOpaque(false);
-        slider.setFocusable(false);
-        slider.setPaintTicks(true);
-        slider.setPaintLabels(false);
-        slider.setMajorTickSpacing(20);
-        slider.setUI(new TitleBarSliderUI(slider));
-        slider.setPreferredSize(new Dimension(200, TitleBarSliderUI.HEIGHT));
-        slider.setMinimumSize(new Dimension(140, TitleBarSliderUI.HEIGHT));
-        slider.setToolTipText("向右越透明，方便同時看到後面的畫面。最透明仍保留 40% 不透明度，以免點不到。");
-        return slider;
-    }
-
-    public static JLabel createTransparencyValueLabel(Font controlFont, int percent) {
-        JLabel valueLabel = new JLabel(WindowOpacity.formatPercentLabel(percent));
-        valueLabel.setFont(controlFont);
-        valueLabel.setForeground(MUTED_FG);
-        valueLabel.setPreferredSize(new Dimension(56, 22));
-        valueLabel.setHorizontalAlignment(SwingConstants.LEFT);
-        return valueLabel;
     }
 
     /**
@@ -571,21 +535,6 @@ public final class WindowChrome {
         throw new IllegalStateException("WindowChrome.install must run first");
     }
 
-    /** 設定／清除視窗背景圖（cover 縮放）；{@code null} 還原預設底色。 */
-    public static void setWallpaper(JFrame frame, Image wallpaper) {
-        setWallpaper(frame, wallpaper, 0, com.example.service.WindowBackground.DEFAULT_OPACITY_PERCENT);
-    }
-
-    public static void setWallpaper(JFrame frame, Image wallpaper, int blurPercent, int opacityPercent) {
-        if (frame == null) {
-            return;
-        }
-        Object outer = frame.getRootPane().getClientProperty("punchclock.outer");
-        if (outer instanceof WallpaperPanel) {
-            ((WallpaperPanel) outer).setWallpaper(wallpaper, blurPercent, opacityPercent);
-        }
-    }
-
     /**
      * headless 首頁預覽：不建立 {@link JFrame}，把標題區、殼層與角色畫進點陣圖。
      */
@@ -639,16 +588,6 @@ public final class WindowChrome {
         }
     }
 
-    public static void setWallpaperEffects(JFrame frame, int blurPercent, int opacityPercent) {
-        if (frame == null) {
-            return;
-        }
-        Object outer = frame.getRootPane().getClientProperty("punchclock.outer");
-        if (outer instanceof WallpaperPanel) {
-            ((WallpaperPanel) outer).setEffects(blurPercent, opacityPercent);
-        }
-    }
-
     private static final class HomePreview extends JPanel {
         private final AnimeShell shell;
         private final HomePortrait portrait;
@@ -681,74 +620,12 @@ public final class WindowChrome {
         }
     }
 
-    private static final class WallpaperPanel extends JPanel {
-        private Image source;
-        private Image painted;
-        private int blurPercent;
-        private int opacityPercent = com.example.service.WindowBackground.DEFAULT_OPACITY_PERCENT;
-
-        WallpaperPanel() {
+    /** 主視窗底板：純色底（不再支援自訂背景圖，#1303）。 */
+    private static final class StagePanel extends JPanel {
+        StagePanel() {
             super(new BorderLayout());
             setOpaque(true);
-        }
-
-        void setWallpaper(Image image, int blurPercent, int opacityPercent) {
-            this.source = image;
-            this.blurPercent = com.example.service.WindowBackground.clampBlurPercent(blurPercent);
-            this.opacityPercent = com.example.service.WindowBackground.clampOpacityPercent(opacityPercent);
-            rebuildPainted();
-            setOpaque(image == null);
-            if (image == null) {
-                setBackground(BAR_BG);
-            }
-            revalidate();
-            repaint();
-        }
-
-        void setEffects(int blurPercent, int opacityPercent) {
-            int nextBlur = com.example.service.WindowBackground.clampBlurPercent(blurPercent);
-            int nextOpacity = com.example.service.WindowBackground.clampOpacityPercent(opacityPercent);
-            boolean blurChanged = nextBlur != this.blurPercent;
-            this.blurPercent = nextBlur;
-            this.opacityPercent = nextOpacity;
-            if (blurChanged) {
-                rebuildPainted();
-            }
-            repaint();
-        }
-
-        private void rebuildPainted() {
-            if (source == null) {
-                painted = null;
-                return;
-            }
-            BufferedImage base;
-            if (source instanceof BufferedImage) {
-                base = (BufferedImage) source;
-            } else {
-                int w = Math.max(1, source.getWidth(null));
-                int h = Math.max(1, source.getHeight(null));
-                base = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
-                Graphics2D g = base.createGraphics();
-                g.setColor(Color.WHITE);
-                g.fillRect(0, 0, w, h);
-                g.drawImage(source, 0, 0, null);
-                g.dispose();
-            }
-            painted = com.example.service.WindowBackground.applyEffects(base, blurPercent);
-        }
-
-        @Override
-        protected void paintComponent(Graphics g) {
-            Graphics2D g2 = (Graphics2D) g.create();
-            g2.setColor(BAR_BG);
-            g2.fillRect(0, 0, getWidth(), getHeight());
-            if (painted != null) {
-                float alpha = opacityPercent / 100f;
-                g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
-                com.example.service.WindowBackground.paintCover(g2, painted, getWidth(), getHeight());
-            }
-            g2.dispose();
+            setBackground(BAR_BG);
         }
     }
 
@@ -1715,10 +1592,10 @@ public final class WindowChrome {
      */
     private static final class FrameCanvas extends JPanel {
         private final JFrame frame;
-        private final WallpaperPanel stage;
+        private final StagePanel stage;
         private FramePortrait portrait;
 
-        FrameCanvas(JFrame frame, WallpaperPanel stage) {
+        FrameCanvas(JFrame frame, StagePanel stage) {
             super(null);
             this.frame = frame;
             this.stage = stage;
