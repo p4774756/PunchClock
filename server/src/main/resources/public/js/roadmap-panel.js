@@ -81,6 +81,78 @@ export function sortRoadmapIssues(issues) {
   return list;
 }
 
+/** #1322 排序方式：編號新→舊（預設）、編號舊→新、最近更新、施工順序。 */
+export const ROADMAP_SORTS = [
+  { id: 'newest', label: '編號新→舊' },
+  { id: 'oldest', label: '編號舊→新' },
+  { id: 'updated', label: '最近更新' },
+  { id: 'build', label: '施工順序' }
+];
+export const ROADMAP_SORT_KEY = 'punchclock.roadmap.sort';
+
+export function normalizeRoadmapSort(mode) {
+  return ROADMAP_SORTS.some((s) => s.id === mode) ? mode : 'newest';
+}
+
+function issueNumber(issue) {
+  const n = Number(issue && issue.number);
+  return Number.isFinite(n) ? n : 0;
+}
+
+/** 施工順序：GitHub label「順序:N」的 N；沒有回 null。 */
+export function issueBuildOrder(issue) {
+  const n = Number(issue && issue.order);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+const PROGRESS_RANK = { in_progress: 0, queued: 1, closed: 2 };
+
+/**
+ * 「全部」篩選時仍分組：進行中 → 待開發 → 已完成；組內依選的方式排。
+ * 施工順序：組內依「順序:N」由小到大，沒有順序的排最後、再依編號由小到大。
+ */
+export function sortRoadmapIssuesBy(issues, mode) {
+  const list = Array.isArray(issues) ? issues.filter(Boolean) : [];
+  const want = normalizeRoadmapSort(mode);
+  const within = {
+    newest: (a, b) => issueNumber(b) - issueNumber(a),
+    oldest: (a, b) => issueNumber(a) - issueNumber(b),
+    updated: (a, b) => (updatedMs(b) - updatedMs(a)) || (issueNumber(b) - issueNumber(a)),
+    build: (a, b) => {
+      const oa = issueBuildOrder(a);
+      const ob = issueBuildOrder(b);
+      if (oa !== ob) {
+        if (oa == null) return 1;
+        if (ob == null) return -1;
+        return oa - ob;
+      }
+      return issueNumber(a) - issueNumber(b);
+    }
+  }[want];
+  list.sort((a, b) => {
+    const ra = PROGRESS_RANK[issueProgress(a)] ?? 3;
+    const rb = PROGRESS_RANK[issueProgress(b)] ?? 3;
+    return (ra - rb) || within(a, b);
+  });
+  return list;
+}
+
+export function loadRoadmapSort(storage) {
+  try {
+    return normalizeRoadmapSort(storage && storage.getItem(ROADMAP_SORT_KEY));
+  } catch (e) {
+    return 'newest';
+  }
+}
+
+export function saveRoadmapSort(storage, mode) {
+  try {
+    if (storage) storage.setItem(ROADMAP_SORT_KEY, normalizeRoadmapSort(mode));
+  } catch (e) {
+    /* 私密模式存不了就算了 */
+  }
+}
+
 export function normalizeRoadmapFilter(filter) {
   if (filter === 'closed' || filter === 'all' || filter === 'queued' || filter === 'in_progress' || filter === 'open') {
     return filter;
@@ -399,6 +471,10 @@ export function createRoadmapController(opts) {
   const prevBtn = root && root.querySelector('[data-roadmap-page="prev"]');
   const nextBtn = root && root.querySelector('[data-roadmap-page="next"]');
   const win = (opts && opts.win) || globalThis;
+  const sortSelect = root && root.querySelector('[data-roadmap-sort]');
+  const storage = (opts && 'storage' in opts) ? opts.storage : (win && win.localStorage);
+  let sortMode = loadRoadmapSort(storage);
+  if (sortSelect) sortSelect.value = sortMode;
   let latest = null;
   let searchRaw = '';
   let filter = null;
@@ -449,7 +525,7 @@ export function createRoadmapController(opts) {
   }
 
   function visibleIssues() {
-    const sorted = sortRoadmapIssues((latest && latest.issues) || []);
+    const sorted = sortRoadmapIssuesBy((latest && latest.issues) || [], sortMode);
     return filterIssues(sorted, activeFilter(), searchQuery());
   }
 
@@ -517,6 +593,10 @@ export function createRoadmapController(opts) {
         top.appendChild(badge);
         card.appendChild(top);
         card.appendChild(textEl(doc, 'div', 'roadmap-issue-title', issue.title || ''));
+        const order = issueBuildOrder(issue);
+        if (order != null && progress !== 'closed') {
+          card.appendChild(textEl(doc, 'div', 'roadmap-issue-order', '第 ' + order + ' 順位'));
+        }
         const when = formatTaipeiTime(issue.updatedAt);
         if (when) {
           card.appendChild(textEl(doc, 'div', 'roadmap-issue-time', '更新於 ' + when));
@@ -561,6 +641,14 @@ export function createRoadmapController(opts) {
       if (latest) apply(latest);
     });
   });
+  if (sortSelect) {
+    sortSelect.addEventListener('change', () => {
+      sortMode = normalizeRoadmapSort(sortSelect.value);
+      saveRoadmapSort(storage, sortMode);
+      page = 1;
+      if (latest) apply(latest);
+    });
+  }
   if (win && typeof win.addEventListener === 'function') {
     win.addEventListener('resize', () => {
       if (latest) apply(latest);
@@ -606,6 +694,7 @@ export function createRoadmapController(opts) {
     close() { switchTab('devices'); },
     isOpen() { return currentTab() === 'roadmap'; },
     refresh: refresh,
-    apply: apply
+    apply: apply,
+    sortMode() { return sortMode; }
   };
 }
