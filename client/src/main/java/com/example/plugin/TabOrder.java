@@ -18,6 +18,8 @@ public final class TabOrder {
     public static final int PDF_TAGGER = 1010;
     /** 內建「JSON/SQL 格式化」（#1288），排在 PDF 標籤之後。 */
     public static final int FORMATTER = 1020;
+    /** 內建「Git 快捷與 Patch」（#1279），排在格式化之後。 */
+    public static final int GIT_TOOLS = 1030;
     /** 第三方外掛預設起點，排在所有內建分頁之後。 */
     public static final int EXTERNAL_START = 2000;
 
