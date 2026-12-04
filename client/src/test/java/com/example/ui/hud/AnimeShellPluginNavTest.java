@@ -23,7 +23,7 @@ import static org.junit.Assert.assertTrue;
 public class AnimeShellPluginNavTest {
 
     @Test
-    public void extraPluginTabAppearsLastAndOpensItsPane() throws Exception {
+    public void extraPluginsAreGroupedUnderOneToolsSlotAndOpenFromItsCards() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             JTabbedPane tabs = new JTabbedPane();
             for (int i = 0; i < 5; i++) {
@@ -39,6 +39,7 @@ public class AnimeShellPluginNavTest {
             assertEquals(2, AnimeShell.tabForNav(2));
             assertEquals(3, AnimeShell.tabForNav(3));
             assertEquals(1, AnimeShell.tabForNav(4));
+            assertEquals("沒有外掛時不出現工具頁籤", 5, tabs.getTabCount());
 
             shell.setExtraNavItems(List.of(new AnimeShell.ExtraNavItem(
                     TaiwanIdPlugin.ID, TaiwanIdPlugin.NAV_LABEL, TaiwanIdPlugin.TOOLTIP,
@@ -47,46 +48,86 @@ public class AnimeShellPluginNavTest {
             shell.doLayout();
 
             assertEquals(5, AnimeShell.navCount());
-            assertEquals("排程", AnimeShell.navLabel(1));
             assertEquals(6, shell.visibleNavSlotCountForTests());
             assertEquals(1, shell.extraNavCountForTests());
-            assertEquals("首頁", AnimeShell.navLabel(shell.navIdForSlotForTests(0)));
-            assertEquals("排程", AnimeShell.navLabel(shell.navIdForSlotForTests(1)));
-            assertEquals("好友傳檔", AnimeShell.navLabel(shell.navIdForSlotForTests(2)));
-            assertEquals("日誌", AnimeShell.navLabel(shell.navIdForSlotForTests(3)));
-            assertEquals("設定", AnimeShell.navLabel(shell.navIdForSlotForTests(4)));
-            assertEquals(5, shell.navIdForSlotForTests(5));
+            // 首頁、排程、好友傳檔、工具、日誌、設定：外掛收進「工具」，不再各佔一格
+            assertEquals(0, shell.navIdForSlotForTests(0));
+            assertEquals(1, shell.navIdForSlotForTests(1));
+            assertEquals(2, shell.navIdForSlotForTests(2));
+            assertEquals(shell.toolsNavIdForTests(), shell.navIdForSlotForTests(3));
+            assertEquals(3, shell.navIdForSlotForTests(4));
+            assertEquals(4, shell.navIdForSlotForTests(5));
+            assertEquals("工具頁籤接在最後面", 6, tabs.getTabCount());
+            assertEquals(5, shell.toolsTabIndexForTests());
+            assertEquals(1, shell.toolsPanelForTests().cardCountForTests());
 
-            Rectangle extraBox = shell.tabHitBox(5);
-            assertTrue(extraBox.width > 20);
-            for (int slot = 0; slot < 5; slot++) {
-                assertFalse("slot " + slot + " overlaps extra",
-                        shell.tabHitBox(slot).intersects(extraBox));
+            Rectangle toolsBox = shell.tabHitBox(3);
+            assertTrue(toolsBox.width > 20);
+            for (int slot = 0; slot < 6; slot++) {
+                if (slot != 3) {
+                    assertFalse("slot " + slot + " overlaps tools",
+                            shell.tabHitBox(slot).intersects(toolsBox));
+                }
             }
-
-            MouseEvent click = new MouseEvent(
-                    shell, MouseEvent.MOUSE_PRESSED, 0, MouseEvent.BUTTON1_DOWN_MASK,
-                    extraBox.x + extraBox.width / 2, extraBox.y + extraBox.height / 2,
-                    1, false, MouseEvent.BUTTON1);
-            shell.dispatchEvent(click);
-            assertFalse(shell.isHoldingHome());
-            assertEquals(4, tabs.getSelectedIndex());
 
             MouseEvent hover = new MouseEvent(
                     shell, MouseEvent.MOUSE_MOVED, 0, 0,
-                    extraBox.x + extraBox.width / 2, extraBox.y + extraBox.height / 2,
+                    toolsBox.x + toolsBox.width / 2, toolsBox.y + toolsBox.height / 2,
                     0, false);
-            assertEquals(TaiwanIdPlugin.TOOLTIP, shell.getToolTipText(hover));
+            assertEquals("工具：" + TaiwanIdPlugin.NAV_LABEL, shell.getToolTipText(hover));
 
-            // 隱藏排程後，額外外掛仍在，好友傳檔徽章用的 nav id 仍是 2。
+            // 點「工具」→ 開啟工具清單
+            click(shell, toolsBox.x + toolsBox.width / 2, toolsBox.y + toolsBox.height / 2);
+            assertFalse(shell.isHoldingHome());
+            assertEquals(5, tabs.getSelectedIndex());
+
+            // 點卡片 → 直接切進外掛畫面，內容上方出現返回列
+            javax.swing.JComponent card = shell.toolsPanelForTests().cardForTests(0);
+            card.dispatchEvent(new MouseEvent(card, MouseEvent.MOUSE_CLICKED, 0,
+                    MouseEvent.BUTTON1_DOWN_MASK, 5, 5, 1, false, MouseEvent.BUTTON1));
+            assertEquals(4, tabs.getSelectedIndex());
+            shell.doLayout();
+            assertTrue("返回列把內容往下推", tabs.getY() > 0);
+
+            // 點上方「← 工具」→ 回清單
+            click(shell, 20, 8);
+            assertEquals(5, tabs.getSelectedIndex());
+            shell.doLayout();
+            assertEquals(0, tabs.getY());
+
+            // 隱藏排程後，工具與好友傳檔 nav id 仍不變
             shell.setCheckInUiVisible(false);
             assertEquals(5, shell.visibleNavSlotCountForTests());
-            assertEquals("好友傳檔", AnimeShell.navLabel(shell.navIdForSlotForTests(1)));
             assertEquals(2, shell.navIdForSlotForTests(1));
-            assertEquals(5, shell.navIdForSlotForTests(4));
+            assertEquals(shell.toolsNavIdForTests(), shell.navIdForSlotForTests(2));
             shell.setCheckInUiVisible(true);
             assertEquals(6, shell.visibleNavSlotCountForTests());
         });
+    }
+
+    @Test
+    public void toolsSlotDisappearsWhenNoPluginIsEnabled() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            JTabbedPane tabs = new JTabbedPane();
+            for (int i = 0; i < 5; i++) {
+                tabs.addTab("t" + i, new JPanel());
+            }
+            AnimeShell shell = new AnimeShell(null, tabs);
+            shell.setExtraNavItems(List.of(new AnimeShell.ExtraNavItem(
+                    TaiwanIdPlugin.ID, TaiwanIdPlugin.NAV_LABEL, "", TaiwanIdPlugin.NAV_ICON, 4)));
+            assertEquals(6, shell.visibleNavSlotCountForTests());
+            shell.setHiddenPluginIds(java.util.Set.of(TaiwanIdPlugin.ID));
+            assertEquals(5, shell.visibleNavSlotCountForTests());
+            assertEquals(0, shell.toolsPanelForTests().cardCountForTests());
+            shell.setExtraNavItems(List.of());
+            assertEquals(5, tabs.getTabCount());
+        });
+    }
+
+    private static void click(AnimeShell shell, int x, int y) {
+        shell.dispatchEvent(new MouseEvent(
+                shell, MouseEvent.MOUSE_PRESSED, 0, MouseEvent.BUTTON1_DOWN_MASK,
+                x, y, 1, false, MouseEvent.BUTTON1));
     }
 
     @Test

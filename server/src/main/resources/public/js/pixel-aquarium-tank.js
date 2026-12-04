@@ -538,8 +538,8 @@ function setPressed(el, on) {
 }
 
 /**
- * 角落收合的迷你選單。預設收合；點開後選飼料、放魚。
- * 選項：doc、win、onFood(food)、onRelease(species)。
+ * 角落收合的迷你選單。預設收合；點開後選飼料（#1291 起不再有放魚選單，數量靠自然繁殖）。
+ * 選項：doc、win、onFood(food)。
  */
 export function mountRaisingPanel(opts) {
   const o = opts || {};
@@ -549,15 +549,9 @@ export function mountRaisingPanel(opts) {
   const toggle = doc.querySelector('[data-aquarium-raise-toggle]');
   const panel = doc.querySelector('[data-aquarium-raise-panel]');
   if (!root || !toggle || !panel) return null;
-  const countEl = doc.querySelector('[data-aquarium-release-count]');
-  const listEl = doc.querySelector('[data-aquarium-release-list]');
-  const msgEl = doc.querySelector('[data-aquarium-raise-msg]');
   const foodBtns = typeof doc.querySelectorAll === 'function' ? Array.from(doc.querySelectorAll('[data-aquarium-food]')) : [];
-  let tank = null;
   let food = normalizeFoodType(o.food);
-  let busy = false;
   let open = false;
-  const speciesBtns = new Map();
 
   const stop = (ev) => { if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation(); };
   root.addEventListener('pointerdown', stop);
@@ -570,42 +564,6 @@ export function mountRaisingPanel(opts) {
     }
   }
 
-  function ensureSpeciesButtons() {
-    if (!listEl || speciesBtns.size || typeof doc.createElement !== 'function') return;
-    for (const s of SPECIES) {
-      const b = doc.createElement('button');
-      b.type = 'button';
-      b.className = 'aq-raise-fish';
-      if (typeof b.setAttribute === 'function') b.setAttribute('data-aquarium-release', s.id);
-      b.textContent = s.label;
-      b.addEventListener('click', (ev) => {
-        stop(ev);
-        if (b.disabled || busy) return;
-        if (typeof o.onRelease === 'function') o.onRelease(s.id);
-      });
-      listEl.appendChild(b);
-      speciesBtns.set(s.id, b);
-    }
-  }
-
-  function renderRelease() {
-    ensureSpeciesButtons();
-    const menu = releaseMenuState(tank, { busy });
-    if (countEl) countEl.textContent = menu.ready ? menu.text : '— / ' + menu.cap;
-    for (const opt of menu.options) {
-      const b = speciesBtns.get(opt.id);
-      if (!b) continue;
-      b.disabled = opt.disabled;
-      let title = '放一隻第 ' + opt.generation + ' 代' + opt.label + '幼魚';
-      if (opt.reason === 'full') title = '魚缸滿了';
-      else if (opt.reason === 'species') title = opt.label + '已經夠多了';
-      else if (opt.reason === 'offline') title = '連上魚缸後就能放魚';
-      b.title = title;
-      if (typeof b.setAttribute === 'function') b.setAttribute('aria-label', title);
-    }
-    return menu;
-  }
-
   function setOpen(next) {
     open = !!next;
     panel.hidden = !open;
@@ -614,7 +572,6 @@ export function mountRaisingPanel(opts) {
       if (open) root.classList.add('is-open');
       else root.classList.remove('is-open');
     }
-    if (open) renderRelease();
   }
 
   function onToggle(ev) {
@@ -641,20 +598,7 @@ export function mountRaisingPanel(opts) {
   }
   if (typeof doc.addEventListener === 'function') doc.addEventListener('keydown', onKey);
 
-  let msgTimer = 0;
-  function showMessage(text) {
-    if (!msgEl) return;
-    msgEl.textContent = text || '';
-    msgEl.hidden = !text;
-    const win = o.win;
-    if (win && typeof win.clearTimeout === 'function' && msgTimer) win.clearTimeout(msgTimer);
-    if (text && win && typeof win.setTimeout === 'function') {
-      msgTimer = win.setTimeout(() => { msgEl.hidden = true; msgEl.textContent = ''; }, TOAST_MS);
-    }
-  }
-
   renderFood();
-  renderRelease();
   setOpen(false);
 
   return {
@@ -663,10 +607,6 @@ export function mountRaisingPanel(opts) {
     close: () => setOpen(false),
     getFood: () => food,
     setFood(next) { food = normalizeFoodType(next); renderFood(); },
-    setTank(next) { tank = next || null; return renderRelease(); },
-    setBusy(next) { busy = !!next; renderRelease(); },
-    menu: () => releaseMenuState(tank, { busy }),
-    showMessage,
     destroy() {
       toggle.removeEventListener('click', onToggle);
       for (const [b, h] of foodHandlers) b.removeEventListener('click', h);

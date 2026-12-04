@@ -39,7 +39,7 @@ public class AnimeShellHiddenPluginTest {
                 sb.append(',');
             }
             int id = shell.navIdForSlotForTests(slot);
-            sb.append(id < AnimeShell.navCount() ? AnimeShell.navLabel(id) : TaiwanIdPlugin.NAV_LABEL);
+            sb.append(id < AnimeShell.navCount() ? AnimeShell.navLabel(id) : "工具");
         }
         return sb.toString();
     }
@@ -48,19 +48,19 @@ public class AnimeShellHiddenPluginTest {
     public void hidingAndReEnablingExtraPluginRestoresItsSlot() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             AnimeShell shell = newShell(new JTabbedPane());
-            assertEquals("首頁,排程,好友傳檔,日誌,設定,身分證", labels(shell));
+            assertEquals("首頁,排程,好友傳檔,工具,日誌,設定", labels(shell));
 
             shell.setHiddenPluginIds(Set.of(TaiwanIdPlugin.ID));
             assertEquals("首頁,排程,好友傳檔,日誌,設定", labels(shell));
 
             shell.setHiddenPluginIds(Set.of());
-            assertEquals("首頁,排程,好友傳檔,日誌,設定,身分證", labels(shell));
+            assertEquals("首頁,排程,好友傳檔,工具,日誌,設定", labels(shell));
             // 反覆切換結果一致
             for (int i = 0; i < 4; i++) {
                 shell.setHiddenPluginIds(Set.of(TaiwanIdPlugin.ID));
                 shell.setHiddenPluginIds(Set.of());
             }
-            assertEquals("首頁,排程,好友傳檔,日誌,設定,身分證", labels(shell));
+            assertEquals("首頁,排程,好友傳檔,工具,日誌,設定", labels(shell));
         });
     }
 
@@ -71,7 +71,7 @@ public class AnimeShellHiddenPluginTest {
             AnimeShell shell = newShell(tabs);
 
             shell.setHiddenPluginIds(Set.of(SchedulePlugin.ID, PeerTransferPlugin.ID));
-            assertEquals("首頁,日誌,設定,身分證", labels(shell));
+            assertEquals("首頁,工具,日誌,設定", labels(shell));
             // 分頁索引（排程 0、設定 1、好友 2、日誌 3、外掛 4）完全不變
             assertEquals(0, AnimeShell.tabForNav(1));
             assertEquals(2, AnimeShell.tabForNav(2));
@@ -86,9 +86,9 @@ public class AnimeShellHiddenPluginTest {
             assertEquals(4, tabs.getSelectedIndex());
 
             shell.setHiddenPluginIds(Set.of(PeerTransferPlugin.ID));
-            assertEquals("首頁,排程,日誌,設定,身分證", labels(shell));
+            assertEquals("首頁,排程,工具,日誌,設定", labels(shell));
             shell.setHiddenPluginIds(Set.of());
-            assertEquals("首頁,排程,好友傳檔,日誌,設定,身分證", labels(shell));
+            assertEquals("首頁,排程,好友傳檔,工具,日誌,設定", labels(shell));
         });
     }
 
@@ -123,7 +123,7 @@ public class AnimeShellHiddenPluginTest {
                     SchedulePlugin.ID, PeerTransferPlugin.ID, TaiwanIdPlugin.ID));
             assertEquals("首頁,日誌,設定", labels(shell));
             shell.setHiddenPluginIds(Set.of("unknown-plugin"));
-            assertEquals("首頁,排程,好友傳檔,日誌,設定,身分證", labels(shell));
+            assertEquals("首頁,排程,好友傳檔,工具,日誌,設定", labels(shell));
         });
     }
 
@@ -179,7 +179,7 @@ public class AnimeShellHiddenPluginTest {
             assertEquals("首頁,排程,好友傳檔,日誌,設定", labels(shell));
             shell.setHiddenPluginIds(Set.of(SchedulePlugin.ID));
             shell.setCheckInUiVisible(true);
-            assertEquals("首頁,好友傳檔,日誌,設定,身分證", labels(shell));
+            assertEquals("首頁,好友傳檔,工具,日誌,設定", labels(shell));
         });
     }
 }

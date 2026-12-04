@@ -224,11 +224,10 @@ test('豐年蝦是魚類最愛：吃到會冒愛心', () => {
   assert.ok(fish.favorite >= 1);
 });
 
-test('迷你選單：預設收合、點開才渲染放魚按鈕、切飼料與放魚回呼、Esc 收合', () => {
+test('迷你選單（#1291 起只剩飼料）：預設收合、切飼料回呼、Esc 收合、沒有放魚按鈕', () => {
   const { doc, els, foods } = makePanelDom();
   const picked = [];
-  const released = [];
-  const panel = tank.mountRaisingPanel({ doc, win: null, food: 'flake', onFood: (f) => picked.push(f), onRelease: (s) => released.push(s) });
+  const panel = tank.mountRaisingPanel({ doc, win: null, food: 'flake', onFood: (f) => picked.push(f) });
   assert.ok(panel);
   assert.equal(els.panel.hidden, true, '預設收合');
   assert.equal(els.toggle.getAttribute('aria-expanded'), 'false');
@@ -236,23 +235,10 @@ test('迷你選單：預設收合、點開才渲染放魚按鈕、切飼料與�
   els.toggle.dispatch('click');
   assert.equal(els.panel.hidden, false);
   assert.equal(els.toggle.getAttribute('aria-expanded'), 'true');
-  assert.equal(els.list.children.length, 10, '10 種可放');
-  assert.equal(els.count.textContent, '— / 14', '還沒連上');
-  assert.ok(els.list.children.every((b) => b.disabled));
-
-  const t = tank.parseTankState(tankJson([creature('c1', 'clown'), creature('c2', 'tetra'), creature('c3', 'tetra')]));
-  panel.setTank(t);
-  assert.equal(els.count.textContent, '3 / 14');
-  const clownBtn = els.list.children.find((b) => b.getAttribute('data-aquarium-release') === 'clown');
-  assert.equal(clownBtn.disabled, false);
-  assert.match(clownBtn.title, /第 2 代小丑魚幼魚/);
-  clownBtn.dispatch('click', { stopPropagation() {} });
-  assert.deepEqual(released, ['clown']);
-  panel.setBusy(true);
-  assert.equal(clownBtn.disabled, true, '送出中先停用');
-  clownBtn.dispatch('click', { stopPropagation() {} });
-  assert.deepEqual(released, ['clown']);
-  panel.setBusy(false);
+  assert.equal(els.list.children.length, 0, '不再渲染放魚按鈕');
+  assert.equal(foods.length, 3, '只有 3 種飼料');
+  assert.equal(panel.setTank, undefined);
+  assert.equal(panel.showMessage, undefined);
 
   foods[1].dispatch('click', { stopPropagation() {} });
   assert.deepEqual(picked, ['shrimp']);
@@ -260,14 +246,18 @@ test('迷你選單：預設收合、點開才渲染放魚按鈕、切飼料與�
   assert.equal(foods[1].getAttribute('aria-pressed'), 'true');
   assert.equal(foods[0].getAttribute('aria-pressed'), 'false');
 
-  panel.showMessage('魚缸滿了');
-  assert.equal(els.msg.hidden, false);
-  assert.equal(els.msg.textContent, '魚缸滿了');
   doc.key('Escape');
   assert.equal(els.panel.hidden, true, 'Esc 收合');
   assert.ok(els.root.listenerCount('pointerdown') > 0, '選單點擊不會穿透到魚缸');
   panel.destroy();
   assert.equal(els.toggle.listenerCount('click'), 0);
+});
+
+test('首頁 HTML 不再有放魚選單，只剩 3 種飼料（#1291）', async () => {
+  const { readFileSync } = await import('node:fs');
+  const html = readFileSync(new URL('../../main/resources/public/index.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(html, /放魚|data-aquarium-release|aq-raise-count|aq-raise-msg/);
+  assert.equal((html.match(/data-aquarium-food="/g) || []).length, 3);
 });
 
 test('applyTankToAquarium：第一次換成共養魚、新魚從陶罐游出來、離開的化成金色氣泡', () => {
@@ -517,14 +507,12 @@ test('整合：整頁掛載會讀共養狀態、SSE tank 更新魚群、notice �
   assert.ok(calls.some((c) => c.url === '/api/aquarium/state'), '開頁讀共養狀態');
   const st = mounted.getState();
   assert.deepEqual(st.fish.map((f) => f.uid).sort(), ['c1', 'c2'], '換成全站共用的魚');
-  assert.equal(els.count.textContent, '2 / 14');
 
   const es = instances[0];
   es.onopen({});
   es.emit('tank', tankJson([creature('c1', 'clown', { stage: 'adult' }), creature('c2', 'turtle'), creature('c3', 'tetra', { stage: 'fry', generation: 4 })]));
   assert.deepEqual(st.fish.map((f) => f.uid).sort(), ['c1', 'c2', 'c3']);
   assert.equal(st.fish.find((f) => f.uid === 'c1').scale, 1, '跨裝置看到成長');
-  assert.equal(els.count.textContent, '3 / 14');
   es.emit('notice', { kind: 'passed', species: 'tang', id: 'c0', text: '第 1 代黃倒吊去大海旅行了' });
   assert.equal(els.toast.textContent, '第 1 代黃倒吊去大海旅行了');
 
