@@ -23,12 +23,17 @@ public final class HeartbeatStatusText {
         return lastSuccess == null ? "連線中斷" : "連線中斷 · 最後成功 " + clock(lastSuccess);
     }
 
+    /** 本機沒網路（#1307）：不是伺服器的問題，狀態列只用小字說明，網路回來會自動重連。 */
+    public static String localNetworkDown() {
+        return "本機無網路 · 等待恢復";
+    }
+
     public static boolean isConnected(String text) {
         return text != null && (text.contains("已連線") || text.contains("正常"));
     }
 
     public static boolean isDisconnected(String text) {
-        return text != null && (text.contains("連線中斷") || text.contains("異常"));
+        return text != null && (text.contains("連線中斷") || text.contains("無網路") || text.contains("異常"));
     }
 
     /** 首頁簡報／迷你桌鐘用的短標籤：已連上／連線異常／未連線／連線中。 */

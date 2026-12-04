@@ -14,7 +14,11 @@ class HeartbeatFailurePolicy {
     static final int[] BACKOFF_INTERVAL_SECONDS = {30, 60, 120, 300};
     static final long STILL_OFFLINE_LOG_INTERVAL_MS = TimeUnit.MINUTES.toMillis(5);
 
+    /** 斷線原因：本機沒網路，或有網路但伺服器連不上（#1307）。 */
+    enum Cause { NONE, LOCAL_NETWORK, SERVER }
+
     private final Clock clock;
+    private final LocalNetworkProbe network;
 
     private int backoffIndex;
     private boolean inFailureStreak;
@@ -23,13 +27,35 @@ class HeartbeatFailurePolicy {
     private Instant lastPeriodicOfflineLogAt;
     private String firstFailureDetail;
     private boolean initialFailureLogged;
+    private volatile Cause currentCause = Cause.NONE;
+    private Cause loggedCause = Cause.NONE;
+    private boolean sawLocalOutage;
+    private boolean sawServerFailure;
 
     HeartbeatFailurePolicy() {
-        this(Clock.systemDefaultZone());
+        this(Clock.systemDefaultZone(), LocalNetworkProbe.system());
     }
 
     HeartbeatFailurePolicy(Clock clock) {
+        this(clock, LocalNetworkProbe.system());
+    }
+
+    HeartbeatFailurePolicy(Clock clock, LocalNetworkProbe network) {
         this.clock = clock;
+        this.network = network == null ? LocalNetworkProbe.system() : network;
+    }
+
+    /** 最近一次失敗是不是本機沒網路。 */
+    boolean isLocalNetworkOutage() {
+        return currentCause == Cause.LOCAL_NETWORK;
+    }
+
+    Cause currentCause() {
+        return currentCause;
+    }
+
+    boolean isLocalNetworkUp() {
+        return network.isUp();
     }
 
     void reset() {
@@ -40,6 +66,14 @@ class HeartbeatFailurePolicy {
         lastPeriodicOfflineLogAt = null;
         firstFailureDetail = null;
         initialFailureLogged = false;
+        resetCause();
+    }
+
+    private void resetCause() {
+        currentCause = Cause.NONE;
+        loggedCause = Cause.NONE;
+        sawLocalOutage = false;
+        sawServerFailure = false;
     }
 
     int currentIntervalSeconds() {
@@ -59,12 +93,17 @@ class HeartbeatFailurePolicy {
             return Optional.empty();
         }
         Instant start = failureStreakStart;
+        String reason = recoveryReason();
+        boolean localOnly = sawLocalOutage && !sawServerFailure;
         clearFailureStreak();
         if (start == null) {
             return Optional.empty();
         }
         long minutes = Math.max(1, Duration.between(start, clock.instant()).toMinutes());
-        return Optional.of("[連線] 已恢復連線，斷線約 " + minutes + " 分鐘");
+        if (localOnly) {
+            return Optional.of("[連線] 網路恢復，已重新連線（斷線約 " + minutes + " 分鐘，原因：" + reason + "）");
+        }
+        return Optional.of("[連線] 已恢復連線，斷線約 " + minutes + " 分鐘（原因：" + reason + "）");
     }
 
     /**
@@ -73,15 +112,41 @@ class HeartbeatFailurePolicy {
     Optional<String> onConnectionFailure(String detail) {
         registerFailureAttempt();
         advanceBackoff();
+        boolean localDown = !network.isUp();
+        currentCause = localDown ? Cause.LOCAL_NETWORK : Cause.SERVER;
+        if (localDown) {
+            sawLocalOutage = true;
+        } else {
+            sawServerFailure = true;
+        }
         if (!initialFailureLogged) {
             initialFailureLogged = true;
             firstFailureDetail = trimDetail(detail);
+            loggedCause = currentCause;
+            lastPeriodicOfflineLogAt = clock.instant();
+            if (localDown) {
+                return Optional.of(LOCAL_OUTAGE_LINE);
+            }
             String line = "[失敗] 雲端連線中斷";
             if (firstFailureDetail != null && !firstFailureDetail.isEmpty()) {
                 line += "（" + firstFailureDetail + "）";
             }
-            lastPeriodicOfflineLogAt = clock.instant();
             return Optional.of(line);
+        }
+        if (currentCause != loggedCause) {
+            // 原因換了才再寫一行：網路斷了、或網路回來了但伺服器還是連不上。
+            loggedCause = currentCause;
+            lastPeriodicOfflineLogAt = clock.instant();
+            if (localDown) {
+                return Optional.of(LOCAL_OUTAGE_LINE);
+            }
+            String trimmed = trimDetail(detail);
+            return Optional.of("[連線] 網路已恢復，但伺服器仍連不上"
+                    + (trimmed.isEmpty() ? "" : "（" + trimmed + "）"));
+        }
+        if (localDown) {
+            // 本機沒網路是已知狀態，不要每 5 分鐘重複寫「仍斷線」。
+            return Optional.empty();
         }
         return periodicStillOfflineLine();
     }
@@ -92,9 +157,12 @@ class HeartbeatFailurePolicy {
     Optional<String> onHttpError(int statusCode) {
         registerFailureAttempt();
         advanceBackoff();
-        if (!initialFailureLogged) {
+        currentCause = Cause.SERVER;
+        sawServerFailure = true;
+        if (!initialFailureLogged || loggedCause == Cause.LOCAL_NETWORK) {
             initialFailureLogged = true;
             firstFailureDetail = null;
+            loggedCause = Cause.SERVER;
             lastPeriodicOfflineLogAt = clock.instant();
             return Optional.of("[警告] [HTTP POST 心跳] 伺服器回應異常，狀態碼：" + statusCode);
         }
@@ -138,7 +206,17 @@ class HeartbeatFailurePolicy {
         return Optional.of("[連線] 仍斷線，已重試 " + failureAttemptCount + " 次");
     }
 
+    static final String LOCAL_OUTAGE_LINE = "[連線] 本機無網路，等待網路恢復";
+
+    private String recoveryReason() {
+        if (sawLocalOutage && sawServerFailure) {
+            return "本機無網路，之後伺服器連不上";
+        }
+        return sawLocalOutage ? "本機無網路" : "伺服器連不上";
+    }
+
     private void clearFailureStreak() {
+        resetCause();
         inFailureStreak = false;
         failureAttemptCount = 0;
         failureStreakStart = null;
