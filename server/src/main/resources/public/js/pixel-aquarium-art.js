@@ -552,18 +552,33 @@ function algaeGrid(frame) {
     : ['.A..B.', 'ABAA..', '.AAAB.', 'BAABA.', '..A.B.']);
 }
 
+/** #1306 寶箱（14×11）：frame 0 闔上、frame 1 掀蓋露出金幣。 */
 function treasureChestGrid(frame) {
-  const lid = frame
-    ? ['..LLLLLL..', '.LxLxxLxL.', 'LF......FL']
-    : ['..........', '..LLLLLL..', '.LxLxxLxL.'];
-  const body = [
-    'FFFFFFFFFF',
-    'FLLLLLLLLF',
-    'FLLiiLLLLF',
-    'FLLLLLLLLF',
-    'FFFFFFFFFF'
-  ];
-  return rowsToGrid(lid.concat(body));
+  return rowsToGrid(frame ? [
+    '..FFFFFFFFFF..',
+    '.FffffffffffF.',
+    '.FxxxxxxxxxxF.',
+    '..FFFFFFFFFF..',
+    '.FyYqyYyYqyYF.',
+    '.FxxxxiixxxxF.',
+    '.FffffiiffffF.',
+    '.FfxffffffxfF.',
+    '.FffffffffffF.',
+    '.FxxxxxxxxxxF.',
+    '.FFFFFFFFFFFF.'
+  ] : [
+    '..............',
+    '..............',
+    '...FFFFFFFF...',
+    '..FffffffffF..',
+    '.FfxffffffxfF.',
+    '.FxxxxiixxxxF.',
+    '.FffffiiffffF.',
+    '.FfxffffffxfF.',
+    '.FffffffffffF.',
+    '.FxxxxxxxxxxF.',
+    '.FFFFFFFFFFFF.'
+  ]);
 }
 
 function glowingCoralGrid(frame) {
@@ -588,22 +603,17 @@ function glowingCoralGrid(frame) {
   ]);
 }
 
+/** #1306 貝殼燈（12×9）：扇貝殼上頂著一顆會微微閃的燈珠。 */
 function shellLampGrid(frame) {
-  return rowsToGrid(frame ? [
-    '...x....',
-    '..xix...',
-    '.xlllx..',
-    'xLLLLLLx',
-    '.LFFFFL.',
-    '..FFFF..'
-  ] : [
-    '........',
-    '..xix...',
-    '.xlllx..',
-    'xLLLLLLx',
-    '.LFFFFL.',
-    '..FFFF..'
-  ]);
+  const bulb = frame ? ['.....ii.....', '....iWWi....', '....iWWi....'] : ['.....xx.....', '....xWWx....', '....xiix....'];
+  return rowsToGrid(bulb.concat([
+    '..aaaxxaaa..',
+    '.aqaVaaVaqa.',
+    'aqaVaqqaVaqa',
+    'aaVaqaaqaVaa',
+    '.PaaaaaaaaP.',
+    '..PPPPPPPP..'
+  ]));
 }
 
 function miniShipwreckGrid() {
@@ -685,5 +695,6 @@ export const PALETTE = Object.freeze({
   lampGlow: '#ffe08a', coralGlow: '#ff8ad8',
   shrimpFood: '#ff8a6a', shrimpFoodHi: '#ffd0b8', algaeTab: '#4f8a2e', algaeTabHi: '#a6e07a',
   hermitEye: '#ffffff', hermitPupil: '#14161c', hermitStalk: '#8e2416', hermitFeeler: '#ff9a7a',
+  nightShade: '#020a1e',
   goldBubble: '#ffd86a', goldBubbleHi: '#fff6c8', shinyGlow: '#fff0a8', visitorGlow: '#9cf6ff'
 });

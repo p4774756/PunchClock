@@ -5,7 +5,7 @@
  */
 
 import {
-  ALWAYS_DECOR, FISH_SPECS, POINTER_HOLD_MS,
+  ALWAYS_DECOR, CORAL_PULSE_TIME, FISH_SPECS, POINTER_HOLD_MS, decorSlots,
   createAquarium, createTouchController, critterSize, dropFood, fishScale, pixelScaleFor,
   resizeAquarium, shrimpGround, stepAquarium
 } from './pixel-aquarium-sim.js';
@@ -24,6 +24,26 @@ import { hermitVisual } from './pixel-aquarium-hermit.js';
 import {
   applyRemoteAction, applyViewersBadge, denormalizePoint, mountAquariumSync, normalizePoint
 } from './pixel-aquarium-sync.js';
+
+/** #1306 夜燈模式調暗的程度；喜好記在本機。 */
+export const NIGHT_SHADE_ALPHA = 0.42;
+export const NIGHT_LIGHT_KEY = 'punchclock.aquarium.nightLight';
+
+export function loadNightLight(win) {
+  try {
+    return !!(win && win.localStorage && win.localStorage.getItem(NIGHT_LIGHT_KEY) === '1');
+  } catch (err) {
+    return false;
+  }
+}
+
+export function saveNightLight(win, on) {
+  try {
+    if (win && win.localStorage) win.localStorage.setItem(NIGHT_LIGHT_KEY, on ? '1' : '0');
+  } catch (err) {
+    /* 無痕模式等不能存就算了 */
+  }
+}
 
 /** 舊書籤（/?open=tasks、/?open=download）導到新位置。 */
 export function legacyRedirectTarget(search) {
@@ -52,7 +72,7 @@ function pixelsToCanvas(doc, w, h, data) {
 const SPRITE_KINDS = [
   'clown', 'tang', 'tetra', 'shrimp', 'puffer', 'angelfish', 'turtle', 'seahorse', 'crab', 'hermit',
   'heart', 'algae',
-  'treasure_chest', 'glowing_coral', 'shell_lamp'
+  'treasure_chest', 'glowing_coral', 'shell_lamp', 'pearl'
 ];
 
 function buildSprites(doc) {
@@ -469,35 +489,62 @@ function drawPixelHalo(ctx, color, cx, cy, rx, ry, maxAlpha) {
 }
 
 function drawDecor(ctx, state, sprites) {
-  const L = state.layout;
-  const S = L.sandTop;
-  const W = L.width;
   const t = state.t;
+  const fx = state.decorFx || {};
   const active = (state.activeDecor && state.activeDecor.length) ? state.activeDecor : ALWAYS_DECOR;
-  const slot = {
-    treasure_chest: { x: Math.round(W * 0.46), y: S - 1, kind: 'treasure_chest' },
-    glowing_coral: { x: Math.round(W * 0.68), y: S - 1, kind: 'glowing_coral' },
-    shell_lamp: { x: Math.round(W * 0.33), y: S - 1, kind: 'shell_lamp' }
-  };
+  const slots = decorSlots(state.layout);
   for (const id of ALWAYS_DECOR) {
     if (active.indexOf(id) < 0) continue;
-    const s = slot[id];
-    const frame = (id === 'shell_lamp' || id === 'glowing_coral' || id === 'treasure_chest')
-      && Math.sin(t * (id === 'shell_lamp' ? 2.2 : 1.4)) > 0 ? 1 : 0;
-    const set = sprites[s.kind] && sprites[s.kind][frame];
+    const s = slots[id];
+    let frame = 0;
+    if (id === 'treasure_chest') frame = fx.chestOpen > 0 ? 1 : 0;
+    else if (id === 'shell_lamp') frame = Math.sin(t * 2.2) > 0 ? 1 : 0;
+    else frame = Math.sin(t * (fx.coralPulse > 0 ? 9 : 1.4)) > 0 ? 1 : 0;
+    const set = sprites[id] && sprites[id][frame];
     if (!set) continue;
     const img = set.right;
-    const imgCx = s.x;
     const imgCy = s.y - img.height / 2;
     if (id === 'shell_lamp') {
-      drawPixelHalo(ctx, PALETTE.lampGlow, imgCx, imgCy - 1, img.width * 0.95, img.height * 0.9, 0.22);
+      const glow = fx.night ? 0.42 : 0.22;
+      const k = fx.night ? 1.6 : 0.95;
+      drawPixelHalo(ctx, PALETTE.lampGlow, s.x, imgCy - 2, img.width * k, img.height * k, glow);
     }
     if (id === 'glowing_coral') {
-      drawPixelHalo(ctx, PALETTE.coralGlow, imgCx, imgCy, img.width * 0.85, img.height * 0.8, 0.2);
+      const pulse = fx.coralPulse > 0 ? Math.sin((fx.coralPulse / CORAL_PULSE_TIME) * Math.PI) : 0;
+      drawPixelHalo(ctx, PALETTE.coralGlow, s.x, imgCy, img.width * (0.85 + pulse * 0.9), img.height * (0.8 + pulse * 0.9),
+        0.2 + pulse * 0.3);
+    }
+    if (id === 'treasure_chest' && fx.chestOpen > 0) {
+      drawPixelHalo(ctx, PALETTE.goldBubble, s.x, s.y - img.height + 4, img.width * 0.7, 5, 0.3);
     }
     ctx.globalAlpha = 1;
     ctx.drawImage(img, Math.round(s.x - img.width / 2), Math.round(s.y - img.height));
   }
+}
+
+/** #1306 寶箱偶爾冒出的珍珠：慢慢往上飄、淡出。 */
+function drawPearls(ctx, state, sprites) {
+  const fx = state.decorFx;
+  if (!fx || !fx.pearls || !fx.pearls.length) return;
+  const set = sprites.pearl && sprites.pearl[Math.floor(state.t * 4) % 2];
+  for (const p of fx.pearls) {
+    ctx.globalAlpha = Math.max(0, 1 - p.age / p.life);
+    if (set) ctx.drawImage(set.right, Math.round(p.x - set.right.width / 2), Math.round(p.y - set.right.height / 2));
+    else rect(ctx, PALETTE.pearlGlow, Math.round(p.x), Math.round(p.y), 2, 2);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** #1306 夜燈模式：整缸調暗，只剩貝殼燈的光暈亮著（只影響自己的畫面）。 */
+function drawNightShade(ctx, state) {
+  const fx = state.decorFx;
+  if (!fx || !fx.night) return;
+  const L = state.layout;
+  ctx.globalAlpha = NIGHT_SHADE_ALPHA;
+  rect(ctx, PALETTE.nightShade, 0, 0, L.width, L.height);
+  ctx.globalAlpha = 1;
+  const lamp = decorSlots(L).shell_lamp;
+  drawPixelHalo(ctx, PALETTE.lampGlow, lamp.x, lamp.y - lamp.h, lamp.w * 2.4, lamp.h * 2.2, 0.28);
 }
 
 
@@ -546,7 +593,9 @@ export function renderAquarium(ctx, state, art) {
   drawTufts(ctx, state);
   drawSparkles(ctx, state);
   drawHearts(ctx, state, art.sprites);
+  drawPearls(ctx, state, art.sprites);
   drawSurface(ctx, state);
+  drawNightShade(ctx, state);
 }
 
 export function mountPixelAquarium(opts) {
@@ -581,8 +630,10 @@ export function mountPixelAquarium(opts) {
 
   function applySize() {
     const { W, H, dpr } = measure();
-    if (!state) state = createAquarium({ width: W, height: H, seed: (Date.now() & 0xffff) + 1202 });
-    else resizeAquarium(state, W, H);
+    if (!state) {
+      state = createAquarium({ width: W, height: H, seed: (Date.now() & 0xffff) + 1202 });
+      if (loadNightLight(win)) state.decorFx.night = true;
+    } else resizeAquarium(state, W, H);
     const L = state.layout;
     canvas.width = L.width;
     canvas.height = L.height;
@@ -831,6 +882,9 @@ export function mountPixelAquarium(opts) {
     clearTouchTimers();
     activePointer = null;
     const result = touch.end(pos.x, pos.y, now);
+    if (result && result.action === 'decor' && result.id === 'shell_lamp') {
+      saveNightLight(win, !!(state.decorFx && state.decorFx.night));
+    }
     if (result && (result.action === 'feed' || result.action === 'poke' || result.action === 'scrub')) {
       emitSync(result.action, result.x, result.y);
     }
