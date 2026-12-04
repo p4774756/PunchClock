@@ -425,6 +425,57 @@ function hermitGrid(frame) {
   ]);
 }
 
+/** #1300 蘋果螺：金黃螺殼帶咖啡色螺紋，灰褐色腹足貼地，觸角朝前（面向右）。 */
+function snailGrid(frame) {
+  return rowsToGrid(frame ? [
+    '...DDDD....',
+    '..DYyyYD...',
+    '.DYdDDdYD..',
+    '.DyDyYDyD.L',
+    '.DYdDDdYDL.',
+    '.LDDDDDDLLL',
+    'llllllllll.'
+  ] : [
+    '...DDDD....',
+    '..DYyyYD..L',
+    '.DYdDDdYD.L',
+    '.DyDyYDyDL.',
+    '.DYdDDdYDL.',
+    'lLDDDDDDLLL',
+    '.lllllllll.'
+  ]);
+}
+
+/** 格子順時針轉 90 度：原本貼地的腹足轉到左邊（貼左玻璃）。 */
+export function rotateGridCW(grid) {
+  const h = grid.length;
+  const w = grid[0].length;
+  const out = [];
+  for (let y = 0; y < w; y++) {
+    const row = [];
+    for (let x = 0; x < h; x++) row.push(grid[h - 1 - x][y]);
+    out.push(row);
+  }
+  return out;
+}
+
+export function flipGridV(grid) {
+  return grid.slice().reverse().map((row) => row.slice());
+}
+
+export function flipGridH(grid) {
+  return grid.map((row) => row.slice().reverse());
+}
+
+/** 貼在玻璃上的蘋果螺：side -1 左牆／1 右牆，up 為頭朝上。 */
+export function snailWallGrid(frame, side, up) {
+  // 順時針轉後腹足在左、頭朝下；頭朝上就上下翻；右牆再左右翻
+  let g = rotateGridCW(snailGrid(frame));
+  if (up) g = flipGridV(g);
+  if (side > 0) g = flipGridH(g);
+  return g;
+}
+
 function rowsToGrid(rows) {
   return rows.map((row) => row.split('').map((ch) => (ch === '.' ? null : (C[ch] || null))));
 }
@@ -643,6 +694,7 @@ export function spriteGrid(kind, frame) {
   if (kind === 'seahorse') return seahorseGrid(f);
   if (kind === 'crab') return crabGrid(f);
   if (kind === 'hermit') return hermitGrid(f);
+  if (kind === 'snail') return snailGrid(f);
   if (kind === 'pearl') return pearlGrid(f);
   if (kind === 'heart') return heartGrid();
   if (kind === 'plusOne') return plusOneGrid();

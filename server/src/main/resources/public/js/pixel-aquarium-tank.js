@@ -76,7 +76,9 @@ export function creatureCaption(c) {
   const suffix = isFull(c) ? '・吃飽了' : '';
   if (c.visitor) return '稀客' + label + '・來串門子' + suffix;
   const gen = Math.max(1, Math.floor(Number(c.generation) || 1));
-  return '第 ' + gen + ' 代' + label + '・' + stageLabel(c.stage, species, c.shiny) + suffix;
+  const rare = rareVariantInfo(c.variantSeed);
+  const rareTag = rare ? '・稀有色違（' + rare.label + '）' : '';
+  return '第 ' + gen + ' 代' + label + rareTag + '・' + stageLabel(c.stage, species, c.shiny) + suffix;
 }
 
 function finiteOr(v, d) {
@@ -195,6 +197,55 @@ export function variantOf(seed) {
   return ((n % 4) + 4) % 4;
 }
 
+/**
+ * #1300 稀有色違：出生時的 variantSeed 有約 1/RARE_ODDS 機率是稀有花色。
+ * 由種子決定，所以後端存的 variantSeed 就是持久化，不用另外加欄位，每位觀看者看到的都一樣。
+ */
+export const RARE_ODDS = 40;
+export const RARE_VARIANTS = Object.freeze([
+  Object.freeze({ id: 'melanistic', label: '黑雪' }),
+  Object.freeze({ id: 'ice', label: '冰藍' }),
+  Object.freeze({ id: 'gold', label: '金鱗' })
+]);
+/** 精靈花色編號：0..3 一般花色，4..6 稀有色違。 */
+export const RARE_SPRITE_BASE = 4;
+export const MAX_SPRITE_VARIANT = RARE_SPRITE_BASE + RARE_VARIANTS.length - 1;
+
+function seedMix(seed) {
+  const n = Math.floor(Number(seed) || 0) >>> 0;
+  let h = Math.imul(n ^ 0x51ed1300, 0x9e3779b1) >>> 0;
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x85ebca6b) >>> 0;
+  h ^= h >>> 13;
+  return h >>> 0;
+}
+
+/** 0 = 不是稀有；1..3 = RARE_VARIANTS 的第幾種。 */
+export function rareVariantOf(seed) {
+  if (seed == null || !Number.isFinite(Number(seed))) return 0;
+  const h = seedMix(seed);
+  if (h % RARE_ODDS !== 0) return 0;
+  return 1 + (Math.floor(h / RARE_ODDS) % RARE_VARIANTS.length);
+}
+
+export function rareVariantInfo(seed) {
+  const r = rareVariantOf(seed);
+  return r ? RARE_VARIANTS[r - 1] : null;
+}
+
+/** 畫圖用的花色編號：稀有色違優先，其次一般花色。 */
+export function spriteVariantOf(seed) {
+  const r = rareVariantOf(seed);
+  return r ? RARE_SPRITE_BASE + r - 1 : variantOf(seed);
+}
+
+/** 正規化精靈花色編號（0..MAX_SPRITE_VARIANT）。 */
+export function normalizeSpriteVariant(v) {
+  const n = Math.floor(Number(v) || 0);
+  if (n >= 0 && n <= MAX_SPRITE_VARIANT) return n;
+  return variantOf(n);
+}
+
 function rgbToHsl(r, g, b) {
   const rn = r / 255;
   const gn = g / 255;
@@ -237,8 +288,9 @@ const VARIANT_SHIFT = [[0, 0], [9, 0.02], [-8, 0], [0, 0.05]];
 /** 依花色把精靈像素做細微色相／亮度位移；輪廓黑、眼白等低彩度像素不動。回傳新陣列。 */
 export function tintPixels(data, variant) {
   const out = new Uint8ClampedArray(data);
-  const v = variantOf(variant);
+  const v = normalizeSpriteVariant(variant);
   if (v === 0) return out;
+  if (v >= RARE_SPRITE_BASE) return rarePixels(out, v - RARE_SPRITE_BASE);
   const [dh, dl] = VARIANT_SHIFT[v];
   for (let i = 0; i < out.length; i += 4) {
     if (out[i + 3] === 0) continue;
@@ -252,6 +304,30 @@ export function tintPixels(data, variant) {
   return out;
 }
 
+/** 稀有色違的調色：0 黑雪（彩色轉炭黑、白紋保留）、1 冰藍半透明、2 金鱗。輪廓與眼睛不動。 */
+function rarePixels(out, idx) {
+  for (let i = 0; i < out.length; i += 4) {
+    if (out[i + 3] === 0) continue;
+    const [h, s, l] = rgbToHsl(out[i], out[i + 1], out[i + 2]);
+    if (l < 0.12) continue;
+    let rgb;
+    if (idx === 0) {
+      if (s < 0.18 || l > 0.94) continue;
+      rgb = hslToRgb(220, 0.12, 0.13 + l * 0.18);
+    } else if (idx === 1) {
+      rgb = hslToRgb(192, s < 0.18 ? 0.25 : Math.min(0.75, s * 0.8), Math.min(0.9, 0.55 + l * 0.38));
+      out[i + 3] = Math.min(out[i + 3], 205);
+    } else {
+      if (s < 0.18 && l > 0.85) continue;
+      rgb = hslToRgb(44 + (h % 12), Math.max(0.82, s), Math.min(0.78, l + 0.06));
+    }
+    out[i] = rgb[0];
+    out[i + 1] = rgb[1];
+    out[i + 2] = rgb[2];
+  }
+  return out;
+}
+
 function applyLook(obj, c) {
   obj.uid = c.id;
   obj.species = c.species;
@@ -259,7 +335,9 @@ function applyLook(obj, c) {
   obj.stage = c.stage;
   obj.shiny = c.shiny;
   obj.visitor = c.visitor;
-  obj.variant = variantOf(c.variantSeed);
+  obj.variant = spriteVariantOf(c.variantSeed);
+  obj.variantSeed = c.variantSeed;
+  obj.rare = rareVariantOf(c.variantSeed);
   obj.caption = creatureCaption(c);
   obj.scale = stageScale(c.stage);
 }
@@ -388,8 +466,9 @@ export function stepRaisingFx(state, dt) {
   if (state.shinyTimer < 0.7) return;
   state.shinyTimer = 0;
   for (const f of state.fish) {
-    if (!f.shiny) continue;
-    if (state.rng() < 0.45) {
+    // #1300 稀有色違也會偶爾冒細微閃光，比閃亮長老低調
+    if (!f.shiny && !f.rare) continue;
+    if (state.rng() < (f.shiny ? 0.45 : 0.28)) {
       const spec = FISH_SPECS[f.kind];
       const w = spec ? spec.w * (f.scale || 1) : 10;
       state.sparkles.push({ x: f.cx + (state.rng() - 0.5) * w, y: f.cy - 2 - state.rng() * 4, age: 0, life: 0.5 });

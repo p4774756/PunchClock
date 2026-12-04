@@ -7,6 +7,7 @@
  */
 
 import { createHermit, hitHermit, resizeHermit, scareHermit, stepHermit } from './pixel-aquarium-hermit.js';
+import { createSnail, resizeSnail, stepSnail } from './pixel-aquarium-snail.js';
 
 export const FISH_SPECS = Object.freeze({
   clown: Object.freeze({ w: 16, h: 9, cruise: 9, dash: 24, detect: 85, steer: 2.2 }),
@@ -312,6 +313,8 @@ export function createAquarium(opts) {
   for (const kind of RESIDENT_FISH) addUnlockFish(state, kind);
   state.activeDecor = ALWAYS_DECOR.slice();
   state.hermit = createHermit(state, (o.seed == null ? 1202 : o.seed) + 1305);
+  // #1300 缸底清道夫蘋果螺
+  state.snail = createSnail(state, (o.seed == null ? 1202 : o.seed) + 1300);
   return state;
 }
 
@@ -795,6 +798,7 @@ export function stepAquarium(state, rawDt) {
   for (const f of state.fish) stepFish(state, f, dt);
   for (const s of state.shrimp) stepShrimp(state, s, dt);
   stepHermit(state, dt);
+  stepSnail(state, dt);
   stepJelly(state, dt);
   stepBubbles(state, dt);
   stepSparkles(state, dt);
@@ -841,6 +845,7 @@ export function resizeAquarium(state, width, height) {
   }
   state.emitterTimers = state.scene.emitters.map((e, i) => (state.emitterTimers[i] != null ? state.emitterTimers[i] : e.every));
   resizeHermit(state, sx);
+  resizeSnail(state, sx);
   return state;
 }
 
@@ -860,7 +865,8 @@ export function snapshotAquarium(state) {
     decor: (state.activeDecor || []).slice(),
     algae: (state.algae || []).map((a) => [a.id, round(a.x), round(a.y)]),
     hearts: (state.hearts || []).length,
-    hermit: state.hermit ? [state.hermit.mode, round(state.hermit.x)] : null
+    hermit: state.hermit ? [state.hermit.mode, round(state.hermit.x)] : null,
+    snail: state.snail ? [state.snail.mode, state.snail.surface, round(state.snail.x), round(state.snail.y)] : null
   };
 }
 

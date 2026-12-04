@@ -12,18 +12,59 @@ import {
 import {
   REFRESH_MS, applyTankToAquarium, creatureCaption, fetchTankState, hitCreature, loadFoodPreference,
   mountRaisingPanel, mountToast, parseTankState, releaseFish, saveFoodPreference, stepRaisingFx,
-  tintPixels, variantOf
+  tintPixels, normalizeSpriteVariant
 } from './pixel-aquarium-tank.js';
 import {
-  PALETTE, buildBackgroundPixels, buildSceneryPixels, gridToPixels, jellyBellRows, spriteGrid
+  PALETTE, buildBackgroundPixels, buildSceneryPixels, gridToPixels, jellyBellRows, spriteGrid, snailWallGrid
 } from './pixel-aquarium-art.js';
 import { mountAquariumStatus, shouldDropFoodFromEvent } from './pixel-aquarium-status.js';
 import { mountAquariumOverlay, isAquariumOverlayOpen } from './pixel-aquarium-overlay.js';
 import { mountAquariumAudio } from './pixel-aquarium-audio.js';
 import { hermitVisual } from './pixel-aquarium-hermit.js';
+import { snailVisual } from './pixel-aquarium-snail.js';
+import { refreshDaylight } from './pixel-aquarium-daylight.js';
 import {
   applyRemoteAction, applyViewersBadge, denormalizePoint, mountAquariumSync, normalizePoint
 } from './pixel-aquarium-sync.js';
+
+/** #1300 蘋果螺：在底砂上左右爬，或貼在左右玻璃上上下爬。 */
+function drawSnail(ctx, state, sprites) {
+  if (!state.snail) return;
+  const v = snailVisual(state);
+  if (v.surface === 'wall') {
+    const set = sprites.snailWall && sprites.snailWall[v.frame ? 1 : 0];
+    const img = set && set[(v.side < 0 ? 'left' : 'right') + (v.up ? 'Up' : 'Down')];
+    if (!img) return;
+    const x = v.side < 0 ? Math.round(v.x - 1) : Math.round(v.x - img.width + 1);
+    ctx.drawImage(img, x, Math.round(v.y - img.height / 2));
+    return;
+  }
+  const set = sprites.snail && sprites.snail[v.frame ? 1 : 0];
+  if (!set) return;
+  const img = v.dir < 0 ? set.left : set.right;
+  ctx.drawImage(img, Math.round(v.x - img.width / 2), Math.round(v.ground - img.height + 1));
+}
+
+/** #1300 真實時間日夜燈光：整缸蓋一層很淡的色溫（夜燈模式開著時讓給夜燈）。 */
+function drawDaylight(ctx, state) {
+  const d = state.daylight;
+  if (!d || !(d.alpha > 0 || d.tint > 0)) return;
+  if (state.decorFx && state.decorFx.night) return;
+  const L = state.layout;
+  if (d.tint > 0) {
+    // 色溫用柔光疊色：黃昏暖金、清晨微藍，不會把畫面洗成灰
+    const prev = ctx.globalCompositeOperation;
+    ctx.globalCompositeOperation = 'soft-light';
+    ctx.globalAlpha = d.tint;
+    rect(ctx, d.color, 0, 0, L.width, L.height);
+    ctx.globalCompositeOperation = prev || 'source-over';
+  }
+  if (d.alpha > 0) {
+    ctx.globalAlpha = d.alpha;
+    rect(ctx, d.shadeColor, 0, 0, L.width, L.height);
+  }
+  ctx.globalAlpha = 1;
+}
 
 /** #1306 夜燈模式調暗的程度；喜好記在本機。 */
 export const NIGHT_SHADE_ALPHA = 0.42;
@@ -70,7 +111,7 @@ function pixelsToCanvas(doc, w, h, data) {
 }
 
 const SPRITE_KINDS = [
-  'clown', 'tang', 'tetra', 'shrimp', 'puffer', 'angelfish', 'turtle', 'seahorse', 'crab', 'hermit',
+  'clown', 'tang', 'tetra', 'shrimp', 'puffer', 'angelfish', 'turtle', 'seahorse', 'crab', 'hermit', 'snail',
   'heart', 'algae',
   'treasure_chest', 'glowing_coral', 'shell_lamp', 'pearl'
 ];
@@ -91,11 +132,22 @@ function buildSprites(doc) {
       };
     });
   }
+  // #1300 蘋果螺貼玻璃的四種方向
+  out.snailWall = [0, 1].map((frame) => {
+    const o = {};
+    for (const side of [-1, 1]) {
+      for (const up of [true, false]) {
+        const px = gridToPixels(snailWallGrid(frame, side, up), false);
+        o[(side < 0 ? 'left' : 'right') + (up ? 'Up' : 'Down')] = pixelsToCanvas(doc, px.width, px.height, px.data);
+      }
+    }
+    return o;
+  });
   // #1235 花色變化：第一次用到才做色相微調，之後快取
   Object.defineProperty(out, 'variant', {
     enumerable: false,
     value(kind, variant) {
-      const v = variantOf(variant);
+      const v = normalizeSpriteVariant(variant);
       if (!v || !raw[kind]) return out[kind];
       const key = '__v' + v + ':' + kind;
       if (!out[key]) {
@@ -134,12 +186,14 @@ function rect(ctx, color, x, y, w, h) {
 function drawShafts(ctx, state) {
   const L = state.layout;
   const t = state.t;
+  // #1300 日夜：夜晚光束變淡、黃昏稍強
+  const boost = state.daylight && Number.isFinite(state.daylight.shaft) ? state.daylight.shaft : 1;
   for (const s of state.scene.shafts) {
     const flicker = 0.75 + 0.25 * Math.sin(t * 0.5 + s.phase);
     const sway = Math.sin(t * 0.21 + s.phase) * 4;
     for (let y = L.surface; y < L.sandTop; y += 2) {
       const fade = 1 - (y - L.surface) / (L.sandTop - L.surface);
-      const a = Math.round(fade * fade * 0.13 * flicker * 40) / 40;
+      const a = Math.round(fade * fade * 0.13 * flicker * boost * 40) / 40;
       if (a <= 0) continue;
       ctx.globalAlpha = a;
       rect(ctx, PALETTE.shaft, s.x + sway + (y - L.surface) * s.slant, y, s.width, 2);
@@ -588,6 +642,7 @@ export function renderAquarium(ctx, state, art) {
   drawFish(ctx, state, art.sprites);
   drawShrimp(ctx, state, art.sprites);
   drawHermit(ctx, state, art.sprites);
+  drawSnail(ctx, state, art.sprites);
   drawPellets(ctx, state);
   drawBubbles(ctx, state);
   drawTufts(ctx, state);
@@ -595,6 +650,7 @@ export function renderAquarium(ctx, state, art) {
   drawHearts(ctx, state, art.sprites);
   drawPearls(ctx, state, art.sprites);
   drawSurface(ctx, state);
+  drawDaylight(ctx, state);
   drawNightShade(ctx, state);
 }
 
@@ -921,6 +977,23 @@ export function mountPixelAquarium(opts) {
   canvas.addEventListener('pointerleave', onPointerLeave);
   canvas.style.touchAction = 'none';
 
+  // #1300 日夜燈光跟訪客本地時間走；網址加 ?aqHour=18 可預覽某個時段（除錯用）
+  const hourParam = (() => {
+    try {
+      const q = new URLSearchParams((win.location && win.location.search) || '');
+      const v = q.get('aqHour');
+      const n = v == null || v === '' ? NaN : Number(v);
+      return Number.isFinite(n) && n >= 0 && n < 24 ? n : null;
+    } catch (_e) {
+      return null;
+    }
+  })();
+  const daylightDate = hourParam == null ? null : () => {
+    const d = new Date();
+    d.setHours(Math.floor(hourParam), Math.round((hourParam % 1) * 60), 0, 0);
+    return d;
+  };
+
   let last = 0;
   function frame(now) {
     const dt = last ? (now - last) / 1000 : 0;
@@ -933,9 +1006,11 @@ export function mountPixelAquarium(opts) {
       stepRaisingFx(state, step);
       left -= step;
     }
+    refreshDaylight(state, Date.now(), daylightDate);
     renderAquarium(ctx, state, art);
     win.requestAnimationFrame(frame);
   }
+  refreshDaylight(state, Date.now(), daylightDate);
   renderAquarium(ctx, state, art);
   win.requestAnimationFrame(frame);
 
