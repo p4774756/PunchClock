@@ -140,7 +140,7 @@ public final class CollapsedDesktopClock {
                     || label.contains("中斷") || label.contains("失敗")) {
                 return ERROR;
             }
-            if (label.contains("已連上") || label.contains("正常")) {
+            if (label.contains("已連上") || label.contains("已連線") || label.contains("正常")) {
                 return CONNECTED;
             }
             return CONNECTING;

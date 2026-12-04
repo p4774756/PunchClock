@@ -120,6 +120,9 @@ public class ConfigPersistenceService {
         /** 外觀：Dock／工作列圖示改用泳裝角色（B 款）；預設關閉。 */
         public boolean dockIconSwimsuit = false;
 
+        /** 按視窗 ✕ 的行為：ask（每次詢問，預設）、exit、mini（收成桌鐘）。 */
+        public String closeAction = "ask";
+
         /** 是否顯示私房相簿分頁；預設關閉。 */
         public boolean privateAlbumVisible = false;
         /** 私房相簿圖片資料夾；空白表示 {@code ~/.sklbaby/album/}。 */
@@ -222,6 +225,10 @@ public class ConfigPersistenceService {
     }
 
     static void normalize(CloudConfig config) {
+        if (config.closeAction == null
+                || !(config.closeAction.equals("exit") || config.closeAction.equals("mini"))) {
+            config.closeAction = "ask";
+        }
         if (config.serverUrl == null || config.serverUrl.isBlank()) {
             config.serverUrl = "http://localhost:3000";
         }

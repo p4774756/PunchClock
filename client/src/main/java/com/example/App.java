@@ -28,7 +28,10 @@ import com.example.plugin.builtin.SchedulePlugin;
 import com.example.plugin.builtin.TaiwanIdPlugin;
 import com.example.ui.AppBranding;
 import com.example.ui.AppIconImages;
+import com.example.ui.CloseAction;
+import com.example.ui.CloseChoiceDialog;
 import com.example.ui.FileTransferDialog;
+import com.example.ui.HeartbeatStatusText;
 import com.example.ui.PeerChatRelayCard;
 import com.example.ui.PeerChatWindow;
 import com.example.ui.UiFonts;
@@ -69,6 +72,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -103,6 +107,10 @@ public class App extends JFrame {
     AnimeShell shell;
     private HomePortrait homePortrait;
     private boolean suppressConfigSave = false;
+    /** 斷線才用的紅字（Win95 灰底上仍清楚）。 */
+    private static final Color ALERT_RED = new Color(0xB0, 0x00, 0x20);
+    /** 最近一次心跳成功的時間；狀態列用來顯示「最後更新」。 */
+    private LocalTime lastHeartbeatOk;
     /** 設定檔的外掛停用清單已載入；之前不覆寫，避免啟動途中的存檔把清單清空。 */
     private boolean pluginPreferencesApplied;
     private Timer countdownTimer;
@@ -290,7 +298,8 @@ public class App extends JFrame {
 
     private void initUI() {
         refreshWindowTitle();
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        // ✕ 不直接結束：先問「結束」或「收成桌鐘」（#1304）。
+        setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
 
         Font mainFont = UiFonts.chinesePlain(13);
         Font boldFont = UiFonts.chineseBold(13);
@@ -311,6 +320,7 @@ public class App extends JFrame {
         bindHomeIllustrationCombo();
         bindCheckInUiSwitch();
         bindDockIconSwimsuitSwitch();
+        bindCloseActionCombo();
         bindPrivateAlbumControls();
         JPanel settingsTab = new JPanel(new BorderLayout());
         settingsTab.setOpaque(false);
@@ -484,7 +494,8 @@ public class App extends JFrame {
             }
         }
         String text = peers.isEmpty() ? cloud : cloud + "  ·  " + peers;
-        WindowChrome.setStatusText(this, text);
+        boolean alert = isCloudEnabled() && HeartbeatStatusText.isDisconnected(cloud);
+        WindowChrome.setStatusText(this, text, alert);
         if (shell != null) {
             shell.setMiniStatusText(text);
         }
@@ -1074,7 +1085,6 @@ public class App extends JFrame {
         Window focused = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusedWindow();
         if (TaskbarPeerUnread.shouldMarkPeerUnread(chatWindows.get(fromId), focused)) {
             markPeerUnread(fromId);
-            maybeRequestDockAttentionForInboundPeer();
         } else {
             clearPeerUnread(fromId);
         }
@@ -1112,13 +1122,6 @@ public class App extends JFrame {
         }
         setIconImages(icons);
         appIconImage = icons.get(icons.size() - 1);
-    }
-
-    private void maybeRequestDockAttentionForInboundPeer() {
-        Window focused = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusedWindow();
-        if (TaskbarPeerUnread.shouldRequestDockAttention(focused, this, chatWindows.values())) {
-            TaskbarPeerUnread.requestDockAttentionOnce(this);
-        }
     }
 
     private final PeerChatWindow.Host chatHost = new PeerChatWindow.Host() {
@@ -1200,15 +1203,7 @@ public class App extends JFrame {
         String cloudLabel = "未啟用";
         if (cloud) {
             String text = serverRefs.heartbeatStatusLabel == null ? "" : serverRefs.heartbeatStatusLabel.getText();
-            if (text != null && text.contains("正常")) {
-                cloudLabel = "已連上";
-            } else if (text != null && text.contains("異常")) {
-                cloudLabel = "連線異常";
-            } else if (text != null && text.contains("離線")) {
-                cloudLabel = "未連線";
-            } else {
-                cloudLabel = "連線中";
-            }
+            cloudLabel = HeartbeatStatusText.cloudLabel(text);
         }
         boolean showCheckIn = isCheckInUiVisible();
         List<CheckInTask> tasks = showCheckIn && schedulerService != null
@@ -1680,7 +1675,6 @@ public class App extends JFrame {
             presentPendingRelayOffer(fromId, openWindow);
         } else {
             markPeerUnread(fromId);
-            maybeRequestDockAttentionForInboundPeer();
         }
     }
 
@@ -2098,17 +2092,107 @@ public class App extends JFrame {
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
-                saveCloudConfig();
-                pluginManager.stopAll();
-                heartbeatService.stopHeartbeat();
-                relayProxyService.stop();
-                if (countdownTimer != null) {
-                    countdownTimer.stop();
-                }
-                schedulerService.shutdown();
-                automationService.shutdown();
+                handleCloseRequest();
             }
         });
+    }
+
+    /** 按 ✕：依「記住的選擇」直接做，否則先問結束還是收成桌鐘。 */
+    void handleCloseRequest() {
+        CloseAction remembered = slotController == null || slotController.getConfig() == null
+                ? CloseAction.ASK
+                : CloseAction.fromId(slotController.getConfig().closeAction);
+        boolean alreadyMini = shell != null && shell.isMiniMode();
+        // 已經是桌鐘時，「收成桌鐘」什麼都不會發生，這種情況仍然問一次才有辦法結束。
+        if (remembered == CloseAction.EXIT) {
+            exitApplication();
+            return;
+        }
+        if (remembered == CloseAction.MINI && !alreadyMini) {
+            collapseToDeskClock();
+            return;
+        }
+        CloseChoiceDialog.Result choice = CloseChoiceDialog.show(this);
+        if (choice.action == null) {
+            return;
+        }
+        if (choice.remember) {
+            setCloseAction(choice.action);
+        }
+        if (choice.action == CloseAction.EXIT) {
+            exitApplication();
+        } else {
+            collapseToDeskClock();
+        }
+    }
+
+    private void setCloseAction(CloseAction action) {
+        if (slotController != null && slotController.getConfig() != null) {
+            slotController.getConfig().closeAction = action.id();
+        }
+        if (serverRefs.closeActionCombo != null) {
+            boolean previous = suppressConfigSave;
+            suppressConfigSave = true;
+            try {
+                serverRefs.closeActionCombo.setSelectedItem(action.label());
+            } finally {
+                suppressConfigSave = previous;
+            }
+        }
+        saveCloudConfig();
+    }
+
+    private void collapseToDeskClock() {
+        if (shell != null && !shell.isMiniMode()) {
+            shell.setMiniMode(true);
+            applyMiniModeFrameSize();
+        }
+    }
+
+    /** 真正結束：存檔、停掉排程與心跳、關閉視窗並結束行程。 */
+    void exitApplication() {
+        saveCloudConfig();
+        pluginManager.stopAll();
+        heartbeatService.stopHeartbeat();
+        relayProxyService.stop();
+        if (countdownTimer != null) {
+            countdownTimer.stop();
+        }
+        schedulerService.shutdown();
+        automationService.shutdown();
+        dispose();
+        System.exit(0);
+    }
+
+    private void bindCloseActionCombo() {
+        if (serverRefs.closeActionCombo == null) {
+            return;
+        }
+        serverRefs.closeActionCombo.addActionListener(e -> {
+            if (suppressConfigSave) {
+                return;
+            }
+            Object selected = serverRefs.closeActionCombo.getSelectedItem();
+            if (slotController != null && slotController.getConfig() != null) {
+                slotController.getConfig().closeAction =
+                        CloseAction.fromLabel(selected == null ? null : selected.toString()).id();
+            }
+            saveCloudConfig();
+        });
+    }
+
+    private void applyCloseActionSelection(ConfigPersistenceService.CloudConfig config) {
+        if (serverRefs.closeActionCombo == null) {
+            return;
+        }
+        boolean previous = suppressConfigSave;
+        suppressConfigSave = true;
+        try {
+            serverRefs.closeActionCombo.setSelectedItem(
+                    CloseAction.fromId(config == null ? null : config.closeAction).label());
+        } finally {
+            suppressConfigSave = previous;
+        }
     }
 
     private void loadPersistedConfig() {
@@ -2121,6 +2205,7 @@ public class App extends JFrame {
             applyCheckInUiSelection(config);
             applyPluginSelection(config);
             applyDockIconSwimsuitSelection(config);
+            applyCloseActionSelection(config);
             applyPrivateAlbumSelection(config);
             applyAvatarFromConfig(config);
             applyPeerStatusFromConfig(config);
@@ -2439,6 +2524,11 @@ public class App extends JFrame {
         } else {
             config.dockIconSwimsuit = dockIconSwimsuit;
         }
+        if (serverRefs.closeActionCombo != null) {
+            Object closeSelected = serverRefs.closeActionCombo.getSelectedItem();
+            config.closeAction = CloseAction.fromLabel(
+                    closeSelected == null ? null : closeSelected.toString()).id();
+        }
         if (serverRefs.privateAlbumVisibleSwitch != null) {
             config.privateAlbumVisible = serverRefs.privateAlbumVisibleSwitch.isSelected();
         } else {
@@ -2513,12 +2603,14 @@ public class App extends JFrame {
                         serverRefs.heartbeatStatusLabel.setForeground(NightTheme.MUTED);
                         return;
                     }
+                    LocalTime now = LocalTime.now();
                     if (isOk) {
-                        serverRefs.heartbeatStatusLabel.setText("[正常] HTTP POST 正常");
-                        serverRefs.heartbeatStatusLabel.setForeground(new Color(34, 197, 94));
+                        lastHeartbeatOk = now;
+                        serverRefs.heartbeatStatusLabel.setText(HeartbeatStatusText.connected(now));
+                        serverRefs.heartbeatStatusLabel.setForeground(NightTheme.MUTED);
                     } else {
-                        serverRefs.heartbeatStatusLabel.setText("[異常] HTTP POST 異常");
-                        serverRefs.heartbeatStatusLabel.setForeground(new Color(239, 68, 68));
+                        serverRefs.heartbeatStatusLabel.setText(HeartbeatStatusText.disconnected(lastHeartbeatOk));
+                        serverRefs.heartbeatStatusLabel.setForeground(ALERT_RED);
                     }
                     refreshMainStatusBar();
                 });

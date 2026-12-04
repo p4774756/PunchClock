@@ -384,4 +384,15 @@ public class ConfigPersistenceServiceTest {
         ConfigPersistenceService.CloudConfig loaded = configService.loadConfig(null);
         assertEquals(List.of("2099-01-01"), loaded.skipDates);
     }
+
+    @Test
+    public void closeAction_defaultsToAskAndKeepsKnownChoices() throws Exception {
+        assertEquals("ask", configService.loadConfig(null).closeAction);
+        Files.writeString(configFile, "{\"closeAction\":\"mini\"}");
+        assertEquals("mini", configService.loadConfig(null).closeAction);
+        Files.writeString(configFile, "{\"closeAction\":\"exit\"}");
+        assertEquals("exit", configService.loadConfig(null).closeAction);
+        Files.writeString(configFile, "{\"closeAction\":\"bogus\"}");
+        assertEquals("ask", configService.loadConfig(null).closeAction);
+    }
 }

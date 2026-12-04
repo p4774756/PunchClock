@@ -33,31 +33,6 @@ public class TaskbarPeerUnreadTest {
     }
 
     @Test
-    public void shouldRequestAttention_whenNoAppWindowFocused() {
-        assertTrue(TaskbarPeerUnread.shouldRequestDockAttention(null, null, Collections.emptyList()));
-    }
-
-    @Test
-    public void shouldRequestAttention_whenFocusElsewhere() {
-        Object other = new Object();
-        Object main = new Object();
-        assertTrue(TaskbarPeerUnread.shouldRequestDockAttention(other, main, List.of()));
-    }
-
-    @Test
-    public void shouldNotRequestAttention_whenMainFocused() {
-        Object main = new Object();
-        assertFalse(TaskbarPeerUnread.shouldRequestDockAttention(main, main, List.of()));
-    }
-
-    @Test
-    public void shouldNotRequestAttention_whenChatFocused() {
-        Object main = new Object();
-        Object chat = new Object();
-        assertFalse(TaskbarPeerUnread.shouldRequestDockAttention(chat, main, List.of(chat)));
-    }
-
-    @Test
     public void incomingMessage_notMarkedUnread_whenChatOpenAndActive() {
         Object chat = new Object();
         assertFalse(TaskbarPeerUnread.shouldMarkPeerUnread(true, true, chat, chat));

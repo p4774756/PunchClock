@@ -176,8 +176,8 @@ public class PanelFactory {
                 settingsSection("雲端連線", boldFont, cloud),
                 settingsSection("中繼 Proxy", boldFont, relayProxyRow(refs, mainFont, boldFont))));
         tabs.addTab("外觀", settingsPage(
-                settingsSection("Dock 圖示", boldFont, dockIconSwimsuitRow(refs, mainFont, boldFont)),
-                settingsSection("私房相簿", boldFont, privateAlbumRow(refs, mainFont, boldFont, fieldFont))));
+                settingsSection("私房相簿", boldFont, privateAlbumRow(refs, mainFont, boldFont, fieldFont)),
+                settingsSection("進階", boldFont, advancedRow(refs, mainFont, boldFont))));
         refs.pluginSettingsPanel = new PluginSettingsPanel(mainFont, boldFont);
         tabs.addTab("外掛", settingsPage(
                 settingsSection("已安裝的外掛", boldFont, refs.pluginSettingsPanel)));
@@ -185,7 +185,7 @@ public class PanelFactory {
                 settingsSection("版本", boldFont, versionInfo),
                 settingsSection("程式更新", boldFont, updates)));
         tabs.setToolTipTextAt(SETTINGS_CONNECTION_TAB, "雲端連線與中繼 Proxy");
-        tabs.setToolTipTextAt(SETTINGS_APPEARANCE_TAB, "Dock 圖示與私房相簿");
+        tabs.setToolTipTextAt(SETTINGS_APPEARANCE_TAB, "私房相簿與進階選項");
         tabs.setToolTipTextAt(SETTINGS_PLUGINS_TAB, "開啟或隱藏各個外掛分頁");
         tabs.setToolTipTextAt(SETTINGS_ABOUT_TAB, "版本資訊與程式更新");
         tabs.setSelectedIndex(SETTINGS_CONNECTION_TAB);
@@ -284,6 +284,40 @@ public class PanelFactory {
         return column;
     }
 
+    /** 外觀 → 進階：按 ✕ 的行為、Dock 圖示。 */
+    private static JPanel advancedRow(ServerConfigRefs refs, Font mainFont, Font boldFont) {
+        JPanel column = new JPanel();
+        column.setOpaque(false);
+        column.setLayout(new BoxLayout(column, BoxLayout.Y_AXIS));
+        column.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        JLabel closeTitle = new JLabel("按視窗 ✕ 時");
+        closeTitle.setFont(boldFont);
+        refs.closeActionCombo = new JComboBox<>(new String[] {
+                CloseAction.ASK.label(), CloseAction.EXIT.label(), CloseAction.MINI.label()});
+        refs.closeActionCombo.setFont(mainFont);
+        refs.closeActionCombo.setToolTipText("選「每次詢問」會在按 ✕ 時問你要結束程式還是收成桌鐘");
+        refs.closeActionCombo.setPrototypeDisplayValue("每次詢問");
+        CandyComboBox.install(refs.closeActionCombo);
+        lockComboSize(refs.closeActionCombo, 150);
+        JPanel closeLine = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        closeLine.setOpaque(false);
+        closeLine.add(closeTitle);
+        closeLine.add(refs.closeActionCombo);
+        JLabel closeHint = new CompactShellPanels.WrappingLabel(
+                "預設每次詢問。「收成桌鐘」會讓程式縮成桌面小鐘繼續執行，排程與連線不中斷。");
+        closeHint.setFont(mainFont);
+        closeHint.setForeground(NightTheme.MUTED);
+        closeLine.setAlignmentX(Component.LEFT_ALIGNMENT);
+        closeHint.setAlignmentX(Component.LEFT_ALIGNMENT);
+        column.add(closeLine);
+        column.add(Box.createVerticalStrut(4));
+        column.add(closeHint);
+        column.add(Box.createVerticalStrut(12));
+        column.add(dockIconSwimsuitRow(refs, mainFont, boldFont));
+        return column;
+    }
+
     private static JPanel dockIconSwimsuitRow(ServerConfigRefs refs, Font mainFont, Font boldFont) {
         refs.dockIconSwimsuitSwitch = new CandySwitch();
         refs.dockIconSwimsuitSwitch.setSelected(false);
@@ -292,7 +326,7 @@ public class PanelFactory {
         String tip = "開啟後 Dock／工作列圖示改為泳裝角色（B 款：月光薄荷綠半身泳裝）。";
         refs.dockIconSwimsuitSwitch.setToolTipText(tip);
 
-        JLabel title = new JLabel("泳裝角色");
+        JLabel title = new JLabel("泳裝角色 Dock 圖示");
         title.setFont(boldFont);
         title.setLabelFor(refs.dockIconSwimsuitSwitch);
         title.setToolTipText(tip);
@@ -307,7 +341,7 @@ public class PanelFactory {
         });
 
         JLabel hint = new CompactShellPanels.WrappingLabel(
-                "切換後立刻更新程式圖示；有好友未讀時紅點／角標仍會疊在圖示上。");
+                "把 Dock／工作列的程式圖示換成泳裝角色，切換後立刻更新；有好友未讀時角標仍會疊在圖示上。");
         hint.setFont(mainFont);
         hint.setForeground(NightTheme.MUTED);
 
@@ -592,6 +626,7 @@ public class PanelFactory {
         public JComboBox<String> homeIllustrationCombo;
         public JToggleButton checkInUiVisibleSwitch;
         public JToggleButton dockIconSwimsuitSwitch;
+        public JComboBox<String> closeActionCombo;
         public PluginSettingsPanel pluginSettingsPanel;
         public JToggleButton privateAlbumVisibleSwitch;
         public JTextField privateAlbumDirectoryField;
@@ -1575,7 +1610,7 @@ public class PanelFactory {
 
         JPanel logActionPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         logActionPanel.setOpaque(false);
-        refs.clearLogButton = candyButton("清除 Log", CandyButton.Variant.DANGER, boldFont, "清空日誌內容");
+        refs.clearLogButton = candyButton("清除日誌", CandyButton.Variant.DANGER, boldFont, "清空日誌內容");
         refs.clearLogButton.addActionListener(e -> refs.logTextArea.setText(""));
         logActionPanel.add(refs.clearLogButton);
         logPanel.add(logActionPanel, BorderLayout.SOUTH);

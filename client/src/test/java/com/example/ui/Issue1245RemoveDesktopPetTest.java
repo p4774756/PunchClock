@@ -45,9 +45,10 @@ public class Issue1245RemoveDesktopPetTest {
 
                 List<CandyPanel> sections = appearanceSections(tabs);
                 assertEquals(2, sections.size());
-                assertTrue(containsDescendant(sections.get(0), refs.dockIconSwimsuitSwitch));
-                assertTrue(containsDescendant(sections.get(1), refs.privateAlbumVisibleSwitch));
-                assertEquals("Dock 圖示與私房相簿", tabs.getToolTipTextAt(PanelFactory.SETTINGS_APPEARANCE_TAB));
+                assertTrue(containsDescendant(sections.get(1), refs.dockIconSwimsuitSwitch));
+                assertTrue(containsDescendant(sections.get(1), refs.closeActionCombo));
+                assertTrue(containsDescendant(sections.get(0), refs.privateAlbumVisibleSwitch));
+                assertEquals("私房相簿與進階選項", tabs.getToolTipTextAt(PanelFactory.SETTINGS_APPEARANCE_TAB));
 
                 List<String> labels = new ArrayList<>();
                 collectTexts(tabs, labels);
