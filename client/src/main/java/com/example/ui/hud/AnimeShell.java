@@ -62,11 +62,11 @@ public final class AnimeShell extends JPanel {
     private static final Color NAV_INK_MUTED = new Color(64, 64, 64);
     private static final String[] NAV = {"首頁", "排程", "好友傳檔", "日誌", "設定"};
     private static final String[] NAV_TIPS = {
-            "首頁：小寶貝與狀態泡泡",
+            "首頁：狀態與今日概況",
             "排程任務與打卡紀錄",
             "好友、聊天與傳檔",
             "系統日誌",
-            "連線、外觀與關於"
+            "連線、外觀、外掛與關於"
     };
     /** 分頁：首頁、排程0、好友2、日誌3、設定1 */
     private static final int[] NAV_TO_TAB = {-1, 0, 2, 3, 1};

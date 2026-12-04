@@ -33,12 +33,13 @@ public class Issue776SettingsAppearanceTest {
 
             List<CandyPanel> sections = appearanceSections(tabs);
             assertEquals(2, sections.size());
-            assertTrue(containsDescendant(sections.get(0), refs.dockIconSwimsuitSwitch));
-            assertTrue(containsDescendant(sections.get(1), refs.privateAlbumVisibleSwitch));
+            assertTrue(containsDescendant(sections.get(1), refs.dockIconSwimsuitSwitch));
+            assertTrue(containsDescendant(sections.get(1), refs.closeActionCombo));
+            assertTrue(containsDescendant(sections.get(0), refs.privateAlbumVisibleSwitch));
 
             assertNull(refs.homeIllustrationCombo);
             assertNull(refs.checkInUiVisibleSwitch);
-            assertEquals("Dock 圖示與私房相簿", tabs.getToolTipTextAt(PanelFactory.SETTINGS_APPEARANCE_TAB));
+            assertEquals("私房相簿與進階選項", tabs.getToolTipTextAt(PanelFactory.SETTINGS_APPEARANCE_TAB));
         });
     }
 

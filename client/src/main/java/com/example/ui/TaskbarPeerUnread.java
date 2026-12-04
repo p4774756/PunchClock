@@ -9,7 +9,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 /**
- * macOS Dock／工作列：好友未讀徽章與單次跳動；不支援時靜默略過。
+ * macOS Dock／工作列：好友未讀徽章（只更新圖示角標，不跳動、不閃爍）；不支援時靜默略過。
  */
 public final class TaskbarPeerUnread {
 
@@ -58,22 +58,6 @@ public final class TaskbarPeerUnread {
         }
         int count = unreadPeerIds == null ? 0 : unreadPeerIds.size();
         return badgeTextForPeerUnreadCount(count);
-    }
-
-    /** 主視窗或任一聊天視窗已取得焦點時，不應請求 Dock 跳動。 */
-    public static boolean shouldRequestDockAttention(
-            Object focused, Object mainWindow, Collection<?> chatWindows) {
-        if (mainWindow != null && focused == mainWindow) {
-            return false;
-        }
-        if (chatWindows != null) {
-            for (Object chat : chatWindows) {
-                if (chat != null && chat == focused) {
-                    return false;
-                }
-            }
-        }
-        return true;
     }
 
     public static void syncBadge(int unreadPeerCount) {
@@ -133,29 +117,6 @@ public final class TaskbarPeerUnread {
         setFrameIcons.accept(icons);
         if (taskbar != null && taskbar.isSupported(Taskbar.Feature.ICON_IMAGE) && !icons.isEmpty()) {
             taskbar.setIconImage(icons.get(icons.size() - 1));
-        }
-    }
-
-    /** 單次請求使用者注意（Dock 圖示跳一下）；不支援時 no-op。 */
-    public static void requestDockAttentionOnce() {
-        requestDockAttentionOnce(null);
-    }
-
-    /** 單次請求使用者注意；若傳入主視窗且支援 {@code USER_ATTENTION_WINDOW} 一併閃爍工作列。 */
-    public static void requestDockAttentionOnce(Window window) {
-        try {
-            if (!Taskbar.isTaskbarSupported()) {
-                return;
-            }
-            Taskbar taskbar = Taskbar.getTaskbar();
-            if (taskbar.isSupported(Taskbar.Feature.USER_ATTENTION)) {
-                taskbar.requestUserAttention(true, false);
-            }
-            if (window != null && taskbar.isSupported(Taskbar.Feature.USER_ATTENTION_WINDOW)) {
-                taskbar.requestWindowUserAttention(window);
-            }
-        } catch (Exception ignored) {
-            // 部分平台不支援
         }
     }
 }

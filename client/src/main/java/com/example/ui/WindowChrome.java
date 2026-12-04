@@ -60,12 +60,13 @@ public final class WindowChrome {
     private static final Color BAR_BORDER = ClassicBevel.DARK;
     private static final Color TITLE_FG = Color.WHITE;
     private static final Color MUTED_FG = CandyTheme.MUTED;
+    private static final Color STATUS_ALERT_FG = new Color(0xB0, 0x00, 0x20);
     private static final String STATUS_MARK = "punchclock.statusLabel";
     static final String TITLE_MINI_ZONE = "punchclock.titleMiniZone";
     private static final String TITLE_COLLAPSE_GLYPH = "punchclock.titleCollapseGlyph";
     private static final String TITLE_COLLAPSED = "punchclock.titleCollapsed";
     private static final String TITLE_ICON_ZONE = "punchclock.titleIconZone";
-    private static final String MINI_TOGGLE_TOOLTIP = "點一下縮成迷你橫條";
+    private static final String MINI_TOGGLE_TOOLTIP = "點一下縮成迷你桌鐘";
     /** 掛在各視窗 rootPane 上的迷你切換者；只有主視窗註冊（#1240），子視窗為 null。 */
     private static final String MINI_TOGGLE_KEY = "punchclock.frameMiniToggle";
     private static final int COLLAPSE_GLYPH_SIZE = 10;
@@ -191,12 +192,18 @@ public final class WindowChrome {
 
     /** 主視窗底部狀態列文字。 */
     public static void setStatusText(JFrame frame, String text) {
+        setStatusText(frame, text, false);
+    }
+
+    /** 主視窗底部狀態列文字；{@code alert} 為 true（例如斷線）才用紅字。 */
+    public static void setStatusText(JFrame frame, String text, boolean alert) {
         if (frame == null || frame.getRootPane() == null) {
             return;
         }
         Object label = frame.getRootPane().getClientProperty(STATUS_MARK);
         if (label instanceof JLabel) {
             ((JLabel) label).setText(text == null ? " " : text);
+            ((JLabel) label).setForeground(alert ? STATUS_ALERT_FG : CandyTheme.INK);
         }
     }
 
