@@ -28,10 +28,10 @@ export const OKI_MANUAL_HOLD_MS = 20000;
 /** 魚缸 Oki 小卡輪播的寫實秘書肖像（OKI-378）。待命與上工中共用，剛收尾仍用 done 姿勢。 */
 export const OKI_PORTRAIT = Object.freeze({
   blouse: '/img/oki-portrait-blouse.webp',
-  knit: '/img/oki-portrait-knit.webp',
+  shirt: '/img/oki-portrait-shirt.webp',
   blazer: '/img/oki-portrait-blazer.webp'
 });
-export const OKI_PORTRAIT_KEYS = Object.freeze(['blouse', 'knit', 'blazer']);
+export const OKI_PORTRAIT_KEYS = Object.freeze(['blouse', 'shirt', 'blazer']);
 export const OKI_PORTRAIT_CYCLE_MS = 45000;
 
 

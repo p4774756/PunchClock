@@ -403,31 +403,31 @@ test('姿勢路徑與輪換順序', () => {
 
 test('三張寫實肖像路徑、隨機起始與輪播順序', () => {
   assert.equal(OKI_PORTRAIT.blouse, '/img/oki-portrait-blouse.webp');
-  assert.equal(OKI_PORTRAIT.knit, '/img/oki-portrait-knit.webp');
+  assert.equal(OKI_PORTRAIT.shirt, '/img/oki-portrait-shirt.webp');
   assert.equal(OKI_PORTRAIT.blazer, '/img/oki-portrait-blazer.webp');
-  assert.deepEqual([...OKI_PORTRAIT_KEYS], ['blouse', 'knit', 'blazer']);
+  assert.deepEqual([...OKI_PORTRAIT_KEYS], ['blouse', 'shirt', 'blazer']);
   assert.equal(OKI_PORTRAIT_CYCLE_MS, 45000);
-  assert.equal(isPortraitKey('knit'), true);
+  assert.equal(isPortraitKey('shirt'), true);
   assert.equal(isPortraitKey('working'), false);
-  assert.equal(poseSrc('knit', '?v=abc'), '/img/oki-portrait-knit.webp?v=abc');
+  assert.equal(poseSrc('shirt', '?v=abc'), '/img/oki-portrait-shirt.webp?v=abc');
   assert.equal(poseKeyFromSrc('/img/oki-portrait-blazer.webp?v=1'), 'blazer');
-  assert.equal(nextPortraitKey('blouse'), 'knit');
-  assert.equal(nextPortraitKey('knit'), 'blazer');
+  assert.equal(nextPortraitKey('blouse'), 'shirt');
+  assert.equal(nextPortraitKey('shirt'), 'blazer');
   assert.equal(nextPortraitKey('blazer'), 'blouse');
-  assert.equal(nextPortraitKey('done'), 'knit');
+  assert.equal(nextPortraitKey('done'), 'shirt');
   assert.equal(randomPortraitKey(() => 0), 'blouse');
-  assert.equal(randomPortraitKey(() => 0.5), 'knit');
+  assert.equal(randomPortraitKey(() => 0.5), 'shirt');
   assert.equal(randomPortraitKey(() => 1), 'blazer');
 });
 
 test('姿勢選擇：上工中、剛完成、待命輪播肖像與手動優先', () => {
   const now = Date.parse('2026-12-02T12:00:00+08:00');
-  assert.equal(resolveOkiPoseKey({ active: true, now, portraitKey: 'knit' }), 'knit');
+  assert.equal(resolveOkiPoseKey({ active: true, now, portraitKey: 'shirt' }), 'shirt');
   assert.equal(resolveOkiPoseKey({ active: true, now }), 'blouse');
   assert.equal(resolveOkiPoseKey({
     active: false,
     completedRecently: true,
-    portraitKey: 'knit',
+    portraitKey: 'shirt',
     now
   }), 'done');
   assert.equal(resolveOkiPoseKey({
@@ -452,18 +452,18 @@ test('姿勢選擇：上工中、剛完成、待命輪播肖像與手動優先',
   }), 'blazer');
   assert.equal(resolveOkiPoseKey({
     active: true,
-    portraitKey: 'knit',
+    portraitKey: 'shirt',
     manualKey: 'coffee',
     manualUntil: now + 1000,
     now
   }), 'coffee');
   assert.equal(resolveOkiPoseKey({
     active: true,
-    portraitKey: 'knit',
+    portraitKey: 'shirt',
     manualKey: 'coffee',
     manualUntil: now,
     now
-  }), 'knit');
+  }), 'shirt');
 });
 
 test('10 分鐘內的 completedToday.at 會標成剛收尾', () => {
@@ -517,7 +517,7 @@ test('prefers-reduced-motion 與預載姿勢圖', () => {
   preloadOkiPoses('?v=q', FakeImage);
   assert.deepEqual(loaded.map((im) => im.src), [
     '/img/oki-portrait-blouse.webp?v=q',
-    '/img/oki-portrait-knit.webp?v=q',
+    '/img/oki-portrait-shirt.webp?v=q',
     '/img/oki-portrait-blazer.webp?v=q',
     '/img/oki-pose-idle.webp?v=q',
     '/img/oki-pose-coffee.webp?v=q',
@@ -607,9 +607,9 @@ test('掛上後：上工中隨機顯示寫實肖像，小卡與展開頭像同�
 
   now += 25000;
   remaining.fn();
-  assert.equal(mounted.getPoseKey(), 'knit');
-  assert.equal(avatar.getAttribute('src'), '/img/oki-portrait-knit.webp?v=test');
-  assert.equal(avatarLg.getAttribute('src'), '/img/oki-portrait-knit.webp?v=test');
+  assert.equal(mounted.getPoseKey(), 'shirt');
+  assert.equal(avatar.getAttribute('src'), '/img/oki-portrait-shirt.webp?v=test');
+  assert.equal(avatarLg.getAttribute('src'), '/img/oki-portrait-shirt.webp?v=test');
 
   body = publicBody();
   await mounted.refresh();
@@ -621,8 +621,8 @@ test('掛上後：上工中隨機顯示寫實肖像，小卡與展開頭像同�
   now += OKI_DONE_BURST_MS;
   const pending = timeouts.slice();
   for (const t of pending) t.fn();
-  assert.equal(mounted.getPoseKey(), 'knit');
-  assert.equal(avatar.getAttribute('src'), '/img/oki-portrait-knit.webp?v=test');
+  assert.equal(mounted.getPoseKey(), 'shirt');
+  assert.equal(avatar.getAttribute('src'), '/img/oki-portrait-shirt.webp?v=test');
 
   const cycle = timeouts.find((t) => t.ms === OKI_PORTRAIT_CYCLE_MS);
   assert.equal(!!cycle, true, '待命應排程 45 秒肖像輪播');
@@ -689,9 +689,9 @@ test('點頭像立刻切下一張寫實肖像，小卡與展開頭像同步，�
   listeners.get('avatar:click')(ev);
   assert.equal(ev.stopped, true);
   assert.equal(ev.prevented, true);
-  assert.equal(mounted.getPoseKey(), 'knit');
-  assert.equal(avatar.getAttribute('src'), '/img/oki-portrait-knit.webp?v=test');
-  assert.equal(avatarLg.getAttribute('src'), '/img/oki-portrait-knit.webp?v=test');
+  assert.equal(mounted.getPoseKey(), 'shirt');
+  assert.equal(avatar.getAttribute('src'), '/img/oki-portrait-shirt.webp?v=test');
+  assert.equal(avatarLg.getAttribute('src'), '/img/oki-portrait-shirt.webp?v=test');
 
   listeners.get('avatarLg:click')(ev);
   assert.equal(mounted.getPoseKey(), 'blazer');
@@ -713,9 +713,9 @@ test('點頭像立刻切下一張寫實肖像，小卡與展開頭像同步，�
   assert.equal(!!cycle, true, '手動保留結束後應接上剩餘的輪播時間');
   now.t += (OKI_PORTRAIT_CYCLE_MS - OKI_MANUAL_HOLD_MS);
   cycle.fn();
-  assert.equal(mounted.getPoseKey(), 'knit');
-  assert.equal(avatar.getAttribute('src'), '/img/oki-portrait-knit.webp?v=test');
-  assert.equal(avatarLg.getAttribute('src'), '/img/oki-portrait-knit.webp?v=test');
+  assert.equal(mounted.getPoseKey(), 'shirt');
+  assert.equal(avatar.getAttribute('src'), '/img/oki-portrait-shirt.webp?v=test');
+  assert.equal(avatarLg.getAttribute('src'), '/img/oki-portrait-shirt.webp?v=test');
   mounted.stop();
 });
 
