@@ -196,4 +196,24 @@ public class Issue718GraffitiTest {
             }
         }
     }
+
+    /** #1287 畫布底色永遠純白、可隨視窗放大，輸出圖片尺寸跟著畫布。 */
+    @Test
+    public void canvasStaysWhiteAndRendersAtItsSize() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            PeerGraffitiBoard board = new PeerGraffitiBoard();
+            board.setBackground(new Color(30, 30, 30));
+            board.setSize(500, 340);
+            BufferedImage empty = board.renderImage();
+            assertTrue(empty.getWidth() == 500 && empty.getHeight() == 340);
+            assertTrue((empty.getRGB(10, 10) & 0xFFFFFF) == 0xFFFFFF);
+            BufferedImage painted = new BufferedImage(500, 340, BufferedImage.TYPE_INT_RGB);
+            java.awt.Graphics2D g = painted.createGraphics();
+            board.paint(g);
+            g.dispose();
+            assertTrue("畫布不被主題蓋成深色", (painted.getRGB(250, 170) & 0xFFFFFF) == 0xFFFFFF);
+            assertTrue(board.getPreferredSize().width >= PeerGraffitiBoard.MIN_W);
+            assertTrue(board.getMaximumSize().width > 1000);
+        });
+    }
 }

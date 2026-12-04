@@ -1702,7 +1702,7 @@ public class App extends JFrame {
                     sizeLabel,
                     offer.folder,
                     PeerFileRules.RELAY_ACCEPT_TIMEOUT_MS,
-                    () -> pickRelaySavePath(offer.fromId, offer.relayId, offer.safeName, window),
+                    () -> pickRelaySavePath(offer.fromId, offer.relayId, offer.safeName, window, card),
                     () -> {
                         declineRelay(offer.relayId);
                         card.setOfferClosed("已拒收");
@@ -1734,7 +1734,8 @@ public class App extends JFrame {
     }
 
     /** 選儲存位置不佔住畫面，採用非模態檔案對話框。 */
-    private void pickRelaySavePath(String fromId, String relayId, String safeName, Component dialogParent) {
+    private void pickRelaySavePath(String fromId, String relayId, String safeName, Component dialogParent,
+                                   PeerChatRelayCard offerCard) {
         JFileChooser chooser = UiFonts.fileChooser();
         chooser.setDialogTitle("儲存同事直傳的檔案");
         Path downloadDir = PeerFileRules.defaultDownloadDirectory();
@@ -1744,6 +1745,7 @@ public class App extends JFrame {
             if (file == null) {
                 declineRelay(relayId);
                 appendLog("[檔案] 已取消儲存「" + safeName + "」");
+                offerCard.setOfferClosed("已取消（未選儲存位置）");
                 return;
             }
             Path dest = PeerFileRules.resolveSavePath(file.toPath(), safeName);
@@ -1754,22 +1756,25 @@ public class App extends JFrame {
                         "儲存檔案",
                         "覆蓋",
                         "取消",
-                        () -> startRelayReceive(fromId, relayId, safeName, dest, dialogParent),
+                        () -> startRelayReceive(fromId, relayId, safeName, dest, dialogParent, offerCard),
                         () -> {
                             declineRelay(relayId);
                             appendLog("[檔案] 已取消覆蓋「" + dest.getFileName() + "」");
+                            offerCard.setOfferClosed("已取消（不覆蓋）");
                         });
                 return;
             }
-            startRelayReceive(fromId, relayId, safeName, dest, dialogParent);
+            startRelayReceive(fromId, relayId, safeName, dest, dialogParent, offerCard);
         }, () -> {
             declineRelay(relayId);
             appendLog("[檔案] 已取消儲存「" + safeName + "」");
+            offerCard.setOfferClosed("已取消（未選儲存位置）");
         });
     }
 
     private void startRelayReceive(
-            String fromId, String relayId, String safeName, Path dest, Component dialogParent) {
+            String fromId, String relayId, String safeName, Path dest, Component dialogParent,
+            PeerChatRelayCard offerCard) {
         StringBuilder failDetail = new StringBuilder();
         PeerChatWindow chat = dialogParent instanceof PeerChatWindow
                 ? (PeerChatWindow) dialogParent
@@ -1777,6 +1782,8 @@ public class App extends JFrame {
         PeerChatRelayCard card = chat.addRelayCard();
         TransferCancel cancel = new TransferCancel();
         card.setOnCancel(cancel::cancel);
+        // 開始接收了：上方「請在 3 分鐘內決定」的確認卡收起來，只留進度卡
+        offerCard.collapse();
         card.showInboundTransfer(safeName, "");
         card.setPreparing("正在連線，等待【" + fromId + "】送出「" + safeName + "」…");
         heartbeatService.receivePeerRelay(relayId, dest, msg -> {

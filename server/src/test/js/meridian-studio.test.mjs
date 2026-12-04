@@ -93,9 +93,47 @@ test('場景已移除房間、限制轉角與預設流光', () => {
 test('觸控 CSS：canvas touch-action none、清單可捲動', () => {
   const css = read('css/meridian.css');
   assert.match(css, /\.private-team-canvas \{[^}]*touch-action: none/);
-  assert.match(css, /\.mc-sheet-list \{[^}]*overflow-y: auto/);
+  assert.match(css, /\.mc-pane \{[^}]*overflow-y: auto/);
   const ui = read('js/meridian-controls.js');
   assert.match(ui, /data-mc-flow/);
   assert.match(ui, /data-mc-view/);
   assert.match(ui, /selectCode/);
+});
+
+test('#1347 側欄：模特往側欄反方向讓出一半寬（桌機）或高（手機）', async () => {
+  const { sideShift } = await import('../../main/resources/public/js/meridian-controls.js');
+  assert.deepEqual(sideShift({ narrow: false, panelW: 352, panelH: 700 }), { x: -176, y: 0 });
+  assert.deepEqual(sideShift({ narrow: true, panelW: 380, panelH: 400 }), { x: 0, y: -200 });
+});
+
+test('#1347 側欄分頁：新出現的說明卡／原文卡自動切過去，卡片關閉就退回', async () => {
+  const { nextTab } = await import('../../main/resources/public/js/meridian-controls.js');
+  const none = { pointOpen: false, textOpen: false, pointOpened: false, textOpened: false };
+  assert.equal(nextTab('list', none), 'list');
+  assert.equal(nextTab('list', { ...none, pointOpen: true, pointOpened: true }), 'point');
+  assert.equal(nextTab('list', { ...none, textOpen: true, textOpened: true }), 'text');
+  // 同時出現：優先看穴位說明
+  assert.equal(nextTab('list', { pointOpen: true, textOpen: true, pointOpened: true, textOpened: true }), 'point');
+  // 使用者手動切到清單後，不會被已開著的卡拉走
+  assert.equal(nextTab('list', { ...none, pointOpen: true, textOpen: true }), 'list');
+  // 看著說明卡時卡被關掉：改看原文，沒有原文就回清單
+  assert.equal(nextTab('point', { ...none, textOpen: true }), 'text');
+  assert.equal(nextTab('point', none), 'list');
+  assert.equal(nextTab('text', none), 'list');
+  assert.equal(nextTab('bogus', none), 'list');
+});
+
+test('#1347 版面：視角分段條、流光開關、清單入口在左上面板、右下光影鈕已移除', () => {
+  const ui = read('js/meridian-controls.js');
+  assert.match(ui, /mc-views/);
+  assert.match(ui, /mc-switch/);
+  assert.match(ui, /role', 'switch'/);
+  assert.match(ui, /pt-2f-mer/);
+  assert.match(ui, /pt-2f-neijing-card/);
+  const page = read('js/meridian-page.js');
+  assert.doesNotMatch(page, /pt-hud-br|data-pt-meridian-period|cycleMeridianPeriodMode/);
+  const css = read('css/meridian.css');
+  assert.match(css, /\.mc-side \{/);
+  assert.match(css, /@media \(max-width: 720px\)[\s\S]*\.mc-side \{[^}]*height: 46vh/);
+  assert.match(css, /\.mc-side-open \.mc-root \{ display: none/);
 });

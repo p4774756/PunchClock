@@ -59,6 +59,10 @@ public final class AquariumTankStore {
     public static final long FEED_COOLDOWN_MS = 20_000L;
 
     /** 生命進度（0..1）低於此值為幼魚；豐年蝦與餵食會讓幼魚稍早長大。 */
+    /** 自然繁殖：每 30 分鐘檢查一次，缸裡有 2 隻以上成魚的物種有機會生出一隻幼魚。 */
+    public static final long BREED_CHECK_MS = 30L * 60L * 1000L;
+    public static final double BREED_CHANCE = 0.5;
+
     public static final double FRY_UNTIL = 0.12;
     public static final double MAX_GROWTH_BOOST = 0.06;
     /** 生命進度超過此值為長老魚。 */
@@ -81,18 +85,18 @@ public final class AquariumTankStore {
 
     public static final List<String> FOOD_TYPES = List.of("flake", "shrimp", "algae");
 
-    /** 物種：顯示名、壽命範圍（小時）、單一物種上限、是否底棲／是否「魚類」（豐年蝦最愛）。 */
+    /** 物種：顯示名、壽命範圍（小時，#1291 縮短到 1.5～10 天，每天打開都看得到新魚苗與世代交替）、單一物種上限、是否底棲／是否「魚類」（豐年蝦最愛）。 */
     public enum Species {
-        TETRA("tetra", "燈魚", 114, 126, 6, false, true),
-        SHRIMP("shrimp", "小蝦", 144, 192, 3, true, false),
-        CRAB("crab", "小蟹", 144, 192, 2, true, false),
-        CLOWN("clown", "小丑魚", 192, 240, 3, false, true),
-        ANGELFISH("angelfish", "神仙魚", 192, 240, 2, false, true),
-        TANG("tang", "黃倒吊", 192, 240, 2, false, true),
-        SEAHORSE("seahorse", "海馬", 192, 240, 2, false, true),
-        PUFFER("puffer", "河豚", 288, 336, 2, false, true),
-        JELLY("jelly", "水母", 288, 336, 2, false, false),
-        TURTLE("turtle", "海龜", 504, 720, 2, true, false);
+        TETRA("tetra", "燈魚", 36, 48, 6, false, true),
+        SHRIMP("shrimp", "小蝦", 48, 72, 3, true, false),
+        CRAB("crab", "小蟹", 48, 72, 2, true, false),
+        CLOWN("clown", "小丑魚", 72, 96, 3, false, true),
+        ANGELFISH("angelfish", "神仙魚", 72, 96, 2, false, true),
+        TANG("tang", "黃倒吊", 72, 96, 2, false, true),
+        SEAHORSE("seahorse", "海馬", 72, 96, 2, false, true),
+        PUFFER("puffer", "河豚", 96, 120, 2, false, true),
+        JELLY("jelly", "水母", 96, 120, 2, false, false),
+        TURTLE("turtle", "海龜", 168, 240, 2, true, false);
 
         public final String id;
         public final String label;
@@ -166,6 +170,7 @@ public final class AquariumTankStore {
         Map<String, Integer> passed = new LinkedHashMap<>();
         long nextId = 1;
         long lastVisitorCheck;
+        long lastBreedCheck;
     }
 
     /** 給前端的一行輕量提示。 */
@@ -558,6 +563,15 @@ public final class AquariumTankStore {
                 notices.add(new Notice("hatched", null, null, "魚缸孵出了 " + hatched + " 隻新一代幼魚"));
             }
         }
+        if (now - state.lastBreedCheck >= BREED_CHECK_MS) {
+            state.lastBreedCheck = now;
+            dirty = true;
+            Notice born = breedOne(now);
+            if (born != null) {
+                notices.add(born);
+                changed = true;
+            }
+        }
         if (now - state.lastVisitorCheck >= VISITOR_CHECK_MS) {
             state.lastVisitorCheck = now;
             dirty = true;
@@ -575,6 +589,39 @@ public final class AquariumTankStore {
             saveQuietly();
         }
         return new TickResult(changed, notices);
+    }
+
+    /**
+     * 自然繁殖：缸沒滿、某物種有 2 隻以上成魚（非幼魚）且沒超過物種上限，就有機會生出一隻幼魚。
+     * 沒有放魚選單之後，缸內數量靠這個與老去離開維持。
+     */
+    synchronized Notice breedOne(long now) {
+        if (residentCount() >= CAPACITY - 1 || rng.nextDouble() >= BREED_CHANCE) {
+            return null;
+        }
+        List<Species> eligible = new ArrayList<>();
+        for (Species s : Species.values()) {
+            if (countSpecies(s.id) >= s.cap) {
+                continue;
+            }
+            int adults = 0;
+            for (Creature c : state.creatures) {
+                if (!c.visitor && c.species.equals(s.id) && !"fry".equals(stage(c, now))) {
+                    adults++;
+                }
+            }
+            if (adults >= 2) {
+                eligible.add(s);
+            }
+        }
+        if (eligible.isEmpty()) {
+            return null;
+        }
+        Species s = eligible.get(rng.nextInt(eligible.size()));
+        Creature baby = newCreature(s, now, generationFor(s.id));
+        state.creatures.add(baby);
+        dirty = true;
+        return new Notice("hatched", s.id, baby.id, "第 " + baby.generation + " 代" + s.label + "幼魚誕生了");
     }
 
     private final Map<String, String> lastLook = new HashMap<>();
@@ -669,6 +716,7 @@ public final class AquariumTankStore {
         state.clarity = DEFAULT_CLARITY;
         state.clarityAt = now;
         state.lastVisitorCheck = now;
+        state.lastBreedCheck = now;
         dirty = true;
     }
 
@@ -708,6 +756,7 @@ public final class AquariumTankStore {
         out.clarity = Double.isFinite(saved.clarity) ? Math.max(CLARITY_FLOOR, Math.min(100, saved.clarity)) : DEFAULT_CLARITY;
         out.clarityAt = saved.clarityAt > 0 ? Math.min(saved.clarityAt, now) : now;
         out.lastVisitorCheck = Math.min(Math.max(0, saved.lastVisitorCheck), now);
+        out.lastBreedCheck = Math.min(Math.max(0, saved.lastBreedCheck), now);
         if (saved.passed != null) {
             for (Map.Entry<String, Integer> e : saved.passed.entrySet()) {
                 if (Species.of(e.getKey()) != null && e.getValue() != null && e.getValue() > 0) {
@@ -727,6 +776,13 @@ public final class AquariumTankStore {
                     continue;
                 }
                 c.species = s.id;
+                if (c.lifespanHours > s.maxLifespanHours * 1.5 && !c.visitor) {
+                    // #1291 壽命縮短後，舊缸裡的老魚按比例換成新壽命，保留原本的年齡進度，不會一次全部老去
+                    double frac = Math.min(0.95, ageFraction(c, now));
+                    double life = rollLifespan(s);
+                    c.lifespanHours = life;
+                    c.bornAt = now - (long) (frac * life * 3_600_000.0);
+                }
                 c.lifespanHours = Math.max(1, Math.min(s.maxLifespanHours * 1.5, c.lifespanHours));
                 c.generation = Math.max(1, c.generation);
                 c.mealsFed = Math.max(0, c.mealsFed);

@@ -19,8 +19,11 @@ import javax.swing.JComponent;
 /** Win98 風格迷你畫布（320×220）。 */
 public final class PeerGraffitiBoard extends JComponent {
 
-    public static final int CANVAS_W = 320;
-    public static final int CANVAS_H = 220;
+    /** 預設畫布大小（對話框可拉大，畫布跟著撐滿）。 */
+    public static final int CANVAS_W = 420;
+    public static final int CANVAS_H = 300;
+    public static final int MIN_W = 320;
+    public static final int MIN_H = 220;
 
   static final Color[] PALETTE = {
             Color.BLACK,
@@ -52,8 +55,7 @@ public final class PeerGraffitiBoard extends JComponent {
 
     public PeerGraffitiBoard() {
         setPreferredSize(new Dimension(CANVAS_W, CANVAS_H));
-        setMinimumSize(new Dimension(CANVAS_W, CANVAS_H));
-        setMaximumSize(new Dimension(CANVAS_W, CANVAS_H));
+        setMinimumSize(new Dimension(MIN_W, MIN_H));
         setOpaque(true);
         setBackground(Color.WHITE);
         setBorder(ClassicBevel.sunkenBorder(0));
@@ -121,11 +123,13 @@ public final class PeerGraffitiBoard extends JComponent {
     }
 
     public BufferedImage renderImage() {
-        BufferedImage out = new BufferedImage(CANVAS_W, CANVAS_H, BufferedImage.TYPE_INT_RGB);
+        int w = getWidth() > 0 ? getWidth() : CANVAS_W;
+        int h = getHeight() > 0 ? getHeight() : CANVAS_H;
+        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = out.createGraphics();
         try {
             g.setColor(Color.WHITE);
-            g.fillRect(0, 0, CANVAS_W, CANVAS_H);
+            g.fillRect(0, 0, w, h);
             paintStrokes(g);
         } finally {
             g.dispose();
@@ -181,7 +185,8 @@ public final class PeerGraffitiBoard extends JComponent {
     protected void paintComponent(Graphics graphics) {
         Graphics2D g = (Graphics2D) graphics.create();
         try {
-            g.setColor(getBackground());
+            // 畫布底色永遠是純白，不跟著主題變色
+            g.setColor(Color.WHITE);
             g.fillRect(0, 0, getWidth(), getHeight());
             paintStrokes(g);
         } finally {
