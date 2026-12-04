@@ -215,18 +215,19 @@ public class ConfigPersistenceServiceTest {
     }
 
     @Test
-    public void saveAndLoad_persistsCustomBackgroundFlag() throws Exception {
-        ConfigPersistenceService.CloudConfig config = new ConfigPersistenceService.CloudConfig();
-        config.customBackground = true;
-        config.backgroundBlurPercent = 40;
-        config.backgroundOpacityPercent = 60;
-        configService.saveConfig(config, null);
-        String json = Files.readString(configFile);
-        assertFalse(json.contains("\"customBackground\": true"));
+    public void loadConfig_ignoresRemovedWindowAppearanceFields() throws Exception {
+        Files.writeString(configFile,
+                "{\"windowTransparencyPercent\":40,\"customBackground\":true,"
+                        + "\"backgroundBlurPercent\":40,\"backgroundOpacityPercent\":60,\"clientId\":\"keep-me\"}");
         ConfigPersistenceService.CloudConfig loaded = configService.loadConfig(null);
-        assertFalse(loaded.customBackground);
-        assertEquals(40, loaded.backgroundBlurPercent);
-        assertEquals(60, loaded.backgroundOpacityPercent);
+        assertEquals("keep-me", loaded.clientId);
+        configService.saveConfig(loaded, null);
+        String json = Files.readString(configFile);
+        assertFalse(json.contains("windowTransparencyPercent"));
+        assertFalse(json.contains("customBackground"));
+        assertFalse(json.contains("backgroundBlurPercent"));
+        assertFalse(json.contains("backgroundOpacityPercent"));
+        assertTrue(json.contains("keep-me"));
     }
 
     @Test
@@ -247,28 +248,8 @@ public class ConfigPersistenceServiceTest {
     }
 
     @Test
-    public void saveAndLoad_persistsWindowTransparencyPercent() {
-        ConfigPersistenceService.CloudConfig config = new ConfigPersistenceService.CloudConfig();
-        config.windowTransparencyPercent = 25;
-        configService.saveConfig(config, null);
-        ConfigPersistenceService.CloudConfig loaded = configService.loadConfig(null);
-        assertEquals(25, loaded.windowTransparencyPercent);
-    }
-
-    @Test
-    public void loadConfig_clampsWindowTransparencyPercent() throws Exception {
-        Files.writeString(configFile, "{\"windowTransparencyPercent\":95}");
-        ConfigPersistenceService.CloudConfig loaded = configService.loadConfig(null);
-        assertEquals(ConfigPersistenceService.MAX_WINDOW_TRANSPARENCY_PERCENT, loaded.windowTransparencyPercent);
-
-        Files.writeString(configFile, "{\"windowTransparencyPercent\":-4}");
-        loaded = configService.loadConfig(null);
-        assertEquals(0, loaded.windowTransparencyPercent);
-    }
-
-    @Test
     public void loadConfig_missingCharacterThemeDefaultsToSweater() throws Exception {
-        Files.writeString(configFile, "{\"windowTransparencyPercent\":0}");
+        Files.writeString(configFile, "{}");
         ConfigPersistenceService.CloudConfig loaded = configService.loadConfig(null);
         assertEquals("sweater", loaded.characterTheme);
     }
@@ -336,12 +317,6 @@ public class ConfigPersistenceServiceTest {
         Files.writeString(configFile, "{\"homeIllustration\":\"b\"}");
         ConfigPersistenceService.CloudConfig loaded = configService.loadConfig(null);
         assertEquals("d", loaded.homeIllustration);
-    }
-
-    @Test
-    public void loadConfig_missingTransparencyDefaultsToOpaque() {
-        ConfigPersistenceService.CloudConfig config = configService.loadConfig(null);
-        assertEquals(0, config.windowTransparencyPercent);
     }
 
     @Test

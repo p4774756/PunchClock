@@ -1,6 +1,5 @@
 package com.example.service;
 
-import com.example.MarqueeNotice;
 import com.example.PeerFileRules;
 import org.junit.Test;
 
@@ -222,28 +221,6 @@ public class HeartbeatServiceCommandParseTest {
 
         assertEquals(1, received.size());
         assertEquals("RELAY|" + from + "|relay42|2048|folder|1693728000000|報告|v2.zip", received.get(0));
-    }
-
-    @Test
-    public void parseServerCommand_readsMarqueeAndHidesWhenOff() throws Exception {
-        HeartbeatService service = new HeartbeatService();
-        AtomicReference<MarqueeNotice> received = new AtomicReference<>();
-        service.setMarqueeListener(received::set);
-
-        Method method = HeartbeatService.class.getDeclaredMethod(
-                "parseServerCommand", String.class, Consumer.class);
-        method.setAccessible(true);
-        method.invoke(service,
-                "{\"marquee\":{\"enabled\":true,\"text\":\"  下午三點\\n集合  \"}}",
-                (Consumer<String>) msg -> {});
-        assertTrue(received.get().enabled);
-        assertEquals("下午三點 集合", received.get().text);
-
-        method.invoke(service,
-                "{\"marquee\":{\"enabled\":false,\"text\":\"下午三點 集合\"}}",
-                (Consumer<String>) msg -> {});
-        assertFalse(received.get().enabled);
-        assertEquals("下午三點 集合", received.get().text);
     }
 
     @Test

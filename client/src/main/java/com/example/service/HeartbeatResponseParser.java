@@ -2,7 +2,6 @@ package com.example.service;
 
 import com.example.BuildInfo;
 import com.example.ClientUpdatePolicy;
-import com.example.MarqueeNotice;
 import com.example.PeerFileRules;
 import com.example.ReleaseNotes;
 import com.google.gson.JsonElement;
@@ -32,7 +31,6 @@ final class HeartbeatResponseParser {
             parseServerActions(json, logger);
             parseServerPeers(json);
             parseServerUpdate(json);
-            parseMarquee(json);
         } catch (Exception ex) {
             // 回應非 JSON 或格式異常時靜默忽略
         }
@@ -136,23 +134,6 @@ final class HeartbeatResponseParser {
                     PeerAvatar.sanitizeEncoded(avatar)));
         }
         host.peersListener().accept(peers);
-    }
-
-    private void parseMarquee(JsonObject json) {
-        if (host.marqueeListener() == null || !json.has("marquee") || !json.get("marquee").isJsonObject()) {
-            return;
-        }
-        JsonObject marquee = json.getAsJsonObject("marquee");
-        boolean enabled = false;
-        if (marquee.has("enabled") && marquee.get("enabled").isJsonPrimitive()
-                && marquee.get("enabled").getAsJsonPrimitive().isBoolean()) {
-            enabled = marquee.get("enabled").getAsBoolean();
-        }
-        String text = "";
-        if (marquee.has("text") && marquee.get("text").isJsonPrimitive()) {
-            text = marquee.get("text").getAsString();
-        }
-        host.marqueeListener().accept(MarqueeNotice.normalize(enabled, text));
     }
 
     /** 每次成功的心跳都通知。沒有新版時傳 null，畫面才知道已經檢查過、目前就是最新。 */

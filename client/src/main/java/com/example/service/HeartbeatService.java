@@ -1,7 +1,6 @@
 package com.example.service;
 
 import com.example.AppVersion;
-import com.example.MarqueeNotice;
 import com.example.PeerFileRules;
 import com.example.model.CheckInTask;
 import com.google.gson.Gson;
@@ -150,7 +149,6 @@ public class HeartbeatService implements HeartbeatEvents {
     private Consumer<String> commandListener;
     private Consumer<List<PeerInfo>> peersListener;
     private Consumer<UpdateNotice> updateListener;
-    private Consumer<MarqueeNotice> marqueeListener;
     private final AtomicBoolean heartbeatInFlight = new AtomicBoolean(false);
     private final AtomicBoolean heartbeatPending = new AtomicBoolean(false);
     /** 上一發還在飛時又有人要送，完成後補一發，並把這些 callback 掛上去。 */
@@ -177,10 +175,6 @@ public class HeartbeatService implements HeartbeatEvents {
     /** 每次心跳成功都會呼叫。沒有新版時傳 null。 */
     public void setUpdateListener(Consumer<UpdateNotice> updateListener) {
         this.updateListener = updateListener;
-    }
-
-    public void setMarqueeListener(Consumer<MarqueeNotice> marqueeListener) {
-        this.marqueeListener = marqueeListener;
     }
 
     public void setTasksProvider(Supplier<List<CheckInTask>> tasksProvider) {
@@ -737,11 +731,6 @@ public class HeartbeatService implements HeartbeatEvents {
     @Override
     public Consumer<UpdateNotice> updateListener() {
         return updateListener;
-    }
-
-    @Override
-    public Consumer<MarqueeNotice> marqueeListener() {
-        return marqueeListener;
     }
 
     @Override

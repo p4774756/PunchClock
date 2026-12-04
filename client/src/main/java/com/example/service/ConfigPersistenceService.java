@@ -28,8 +28,6 @@ public class ConfigPersistenceService {
     private static final String SAVE_DIR = ".punchclock";
     private static final String SAVE_FILE = "config.json";
     public static final int MAX_RECENT_VALUES = 10;
-    /** 視窗透明度上限（再高會點不到控制項）；0 表示完全不透明。 */
-    public static final int MAX_WINDOW_TRANSPARENCY_PERCENT = 60;
 
     public static class SlotSettings {
         public boolean enabled = true;
@@ -83,12 +81,6 @@ public class ConfigPersistenceService {
          */
         public int miniWindowWidth = 0;
         public int miniWindowHeight = 0;
-        /**
-         * 視窗透明度百分比：0 為不透明，最高 {@link #MAX_WINDOW_TRANSPARENCY_PERCENT}。
-         * 實際不透明度為 100% 減去此值（最透明仍保留 40%）。
-         */
-        public int windowTransparencyPercent = 0;
-
         /** 標為最愛的好友裝置 ID；好友列表會排在最上面。 */
         public List<String> favoritePeers = new ArrayList<>();
 
@@ -100,13 +92,6 @@ public class ConfigPersistenceService {
 
         /** 是否使用 ~/.punchclock/avatar.jpg 作為訊息大頭照 */
         public boolean customAvatar = false;
-
-        /** 是否使用 ~/.punchclock/background.jpg 作為程式視窗背景 */
-        public boolean customBackground = false;
-        /** 背景圖模糊 0–100（0 為清晰） */
-        public int backgroundBlurPercent = 0;
-        /** 背景圖不透明度 0–100（100 為最清楚） */
-        public int backgroundOpacityPercent = WindowBackground.DEFAULT_OPACITY_PERCENT;
 
         /** 中繼 Proxy：讓同事透過你連到 Server */
         public boolean relayEnabled = false;
@@ -193,8 +178,7 @@ public class ConfigPersistenceService {
             com.google.gson.JsonObject json = com.google.gson.JsonParser.parseString(gson.toJson(config))
                     .getAsJsonObject();
             json.remove("characterTheme");
-            // 自訂程式背景已移除。舊檔仍讀得進來，但新版存檔不再把它寫成啟用。
-            json.addProperty("customBackground", false);
+            // 視窗透明度與自訂背景（#1303）已移除；舊設定檔的這些欄位讀進來就忽略，下次存檔即清掉。
             Files.writeString(savePath, gson.toJson(json));
         } catch (IOException e) {
             if (logger != null) {
@@ -289,9 +273,6 @@ public class ConfigPersistenceService {
         normalizeSlot(config.workIn, defaultWorkIn());
         normalizeSlot(config.workOut, defaultWorkOut());
         config.workOut.enabled = false;
-        config.windowTransparencyPercent = clampWindowTransparencyPercent(config.windowTransparencyPercent);
-        config.backgroundBlurPercent = WindowBackground.clampBlurPercent(config.backgroundBlurPercent);
-        config.backgroundOpacityPercent = WindowBackground.clampOpacityPercent(config.backgroundOpacityPercent);
         config.relayPort = RelayProxyService.clampPort(config.relayPort);
         config.ignoredUpdateDigest = BuildInfo.normalizeDigest(config.ignoredUpdateDigest);
         config.characterTheme = CharacterTheme.fromId(config.characterTheme).id();
@@ -337,16 +318,6 @@ public class ConfigPersistenceService {
         } catch (DateTimeParseException e) {
             return "";
         }
-    }
-
-    public static int clampWindowTransparencyPercent(int percent) {
-        if (percent < 0) {
-            return 0;
-        }
-        if (percent > MAX_WINDOW_TRANSPARENCY_PERCENT) {
-            return MAX_WINDOW_TRANSPARENCY_PERCENT;
-        }
-        return percent;
     }
 
     /**

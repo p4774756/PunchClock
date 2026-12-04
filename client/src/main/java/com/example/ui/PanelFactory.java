@@ -4,7 +4,6 @@ import com.example.AppVersion;
 import com.example.model.WorkSlot;
 import com.example.service.CheckInHistoryService;
 import com.example.service.PeerAvatar;
-import com.example.service.WindowBackground;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.swing.plaf.basic.BasicTabbedPaneUI;
@@ -577,18 +576,6 @@ public class PanelFactory {
         }
     }
 
-    public static void setBackgroundEffectControlsEnabled(ServerConfigRefs refs, boolean enabled) {
-        if (refs == null) {
-            return;
-        }
-        if (refs.backgroundBlurSlider != null) {
-            refs.backgroundBlurSlider.setEnabled(enabled);
-        }
-        if (refs.backgroundOpacitySlider != null) {
-            refs.backgroundOpacitySlider.setEnabled(enabled);
-        }
-    }
-
     /** 設定分頁的元件引用容器 */
     public static class ServerConfigRefs {
         public JComboBox<String> serverUrlCombo;
@@ -602,18 +589,9 @@ public class PanelFactory {
         public JButton checkUpdateButton;
         public JButton applyUpdateButton;
         public JLabel heartbeatStatusLabel;
-        public JLabel backgroundPreview;
-        public JButton chooseBackgroundButton;
-        public JButton clearBackgroundButton;
-        public JSlider backgroundBlurSlider;
-        public JLabel backgroundBlurValueLabel;
-        public JSlider backgroundOpacitySlider;
-        public JLabel backgroundOpacityValueLabel;
         public JComboBox<String> homeIllustrationCombo;
         public JToggleButton checkInUiVisibleSwitch;
         public JToggleButton dockIconSwimsuitSwitch;
-        public JSlider windowTransparencySlider;
-        public JLabel windowTransparencyValueLabel;
         public PluginSettingsPanel pluginSettingsPanel;
         public JToggleButton privateAlbumVisibleSwitch;
         public JTextField privateAlbumDirectoryField;
