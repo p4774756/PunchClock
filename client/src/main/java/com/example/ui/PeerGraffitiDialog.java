@@ -50,58 +50,152 @@ public final class PeerGraffitiDialog extends JDialog {
         super(owner, "塗鴉畫板", true);
         java.awt.Font plain = UiFonts.chinesePlain(13);
         java.awt.Font bold = UiFonts.chineseBold(13);
-        setLayout(new BorderLayout());
-        JPanel title = new JPanel(new BorderLayout()) {
-            @Override
-            protected void paintComponent(java.awt.Graphics g) {
-                Graphics2D g2 = (Graphics2D) g.create();
-                try {
-                    ClassicBevel.fillTitleBar(g2, getWidth(), getHeight());
-                } finally {
-                    g2.dispose();
-                }
-            }
-        };
-        title.setPreferredSize(new Dimension(420, 22));
-        title.setOpaque(false);
-        JLabel titleText = new JLabel("  塗鴉畫板");
-        titleText.setFont(UiFonts.chineseBold(12));
-        titleText.setForeground(Color.WHITE);
-        title.add(titleText, BorderLayout.WEST);
-        add(title, BorderLayout.NORTH);
+        setLayout(new BorderLayout(0, 0));
+        // 只留原生的一條標題列（舊的自繪藍條會變成雙層標題）
 
         board = new PeerGraffitiBoard();
         attachSendRefreshOnInk(board, this::refreshSendEnabled);
-        JPanel canvasWrap = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 8));
-        canvasWrap.setBorder(new EmptyBorder(8, 12, 0, 12));
+        // 經典小畫家：左側直排工具列、中間滿版純白畫布、底部精簡列
+        JPanel canvasWrap = new JPanel(new BorderLayout());
+        canvasWrap.setBorder(new EmptyBorder(8, 8, 4, 10));
         canvasWrap.setOpaque(false);
-        canvasWrap.add(board);
+        canvasWrap.add(board, BorderLayout.CENTER);
         add(canvasWrap, BorderLayout.CENTER);
 
-        JPanel tools = buildTools(plain);
-        JPanel sendRow = buildSendRow(plain, bold);
-        JPanel south = new JPanel();
-        south.setLayout(new javax.swing.BoxLayout(south, javax.swing.BoxLayout.Y_AXIS));
-        south.setBorder(new EmptyBorder(8, 12, 10, 12));
-        south.setOpaque(false);
-        tools.setAlignmentX(Component.LEFT_ALIGNMENT);
-        sendRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-        south.add(tools);
-        south.add(sendRow);
-        add(south, BorderLayout.SOUTH);
+        JPanel palette = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        add(buildToolColumn(plain, palette), BorderLayout.WEST);
+
+        JPanel bottom = buildBottomRow(plain, bold, palette);
+        bottom.setBorder(new EmptyBorder(4, 10, 10, 12));
+        add(bottom, BorderLayout.SOUTH);
 
         refreshSendEnabled();
+        setMinimumSize(new Dimension(520, 400));
         pack();
-        setResizable(false);
+        setResizable(true);
         NightTheme.apply(getContentPane());
+        // NightTheme 會把畫布刷成主題底色，這裡還原成純白
+        board.setBackground(Color.WHITE);
         setLocationRelativeTo(owner);
     }
 
-    private JPanel buildTools(java.awt.Font plain) {
-        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
-        row.setOpaque(false);
+    /** 左側直排工具：畫筆／橡皮擦／復原／清空，加上三種筆刷粗細圓點。 */
+    private JPanel buildToolColumn(java.awt.Font plain, JPanel paletteRow) {
+        JPanel col = new JPanel();
+        col.setLayout(new javax.swing.BoxLayout(col, javax.swing.BoxLayout.Y_AXIS));
+        col.setBorder(new EmptyBorder(8, 10, 4, 2));
+        col.setOpaque(false);
+        JButton pen = toolButton("畫筆", plain);
+        JButton eraser = toolButton("橡皮擦", plain);
+        JButton undo = toolButton("復原", plain);
+        JButton clear = toolButton("清空", plain);
+        pen.setToolTipText("畫筆");
+        eraser.setToolTipText("橡皮擦");
+        undo.setToolTipText("復原上一筆");
+        clear.setToolTipText("清空畫布");
+        highlightEraser(pen, true);
+        pen.addActionListener(e -> {
+            board.setEraser(false);
+            highlightEraser(pen, true);
+            highlightEraser(eraser, false);
+        });
+        eraser.addActionListener(e -> {
+            board.setEraser(true);
+            highlightEraser(eraser, true);
+            highlightEraser(pen, false);
+        });
+        undo.addActionListener(e -> {
+            board.undo();
+            refreshSendEnabled();
+        });
+        clear.addActionListener(e -> {
+            board.clearCanvas();
+            refreshSendEnabled();
+        });
+        for (JButton b : new JButton[]{pen, eraser, undo, clear}) {
+            b.setAlignmentX(Component.LEFT_ALIGNMENT);
+            b.setMaximumSize(new Dimension(Integer.MAX_VALUE, b.getPreferredSize().height));
+            col.add(b);
+            col.add(javax.swing.Box.createVerticalStrut(4));
+        }
+        col.add(javax.swing.Box.createVerticalStrut(6));
+        JPanel sizes = new JPanel();
+        sizes.setLayout(new javax.swing.BoxLayout(sizes, javax.swing.BoxLayout.Y_AXIS));
+        sizes.setOpaque(false);
+        sizes.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JButton[] dots = new JButton[3];
+        String[] names = {"細", "中", "粗"};
+        for (int i = 0; i < 3; i++) {
+            final int idx = i;
+            dots[i] = sizeDot(PeerGraffitiBoard.BRUSH_SIZES[i], names[i]);
+            dots[i].addActionListener(e -> {
+                board.setBrushSizeIndex(idx);
+                for (int k = 0; k < dots.length; k++) {
+                    dots[k].putClientProperty("graffiti.selected", k == idx);
+                    dots[k].repaint();
+                }
+            });
+            dots[i].setAlignmentX(Component.LEFT_ALIGNMENT);
+            dots[i].setMaximumSize(new Dimension(Integer.MAX_VALUE, 24));
+            sizes.add(dots[i]);
+            sizes.add(javax.swing.Box.createVerticalStrut(4));
+        }
+        dots[1].putClientProperty("graffiti.selected", true);
+        col.add(sizes);
+        col.add(javax.swing.Box.createVerticalGlue());
+        return col;
+    }
+
+    /** 筆刷粗細：一顆顯示實際粗細圓點的小按鈕。 */
+    private static JButton sizeDot(int diameter, String tip) {
+        JButton btn = new JButton() {
+            @Override
+            protected void paintComponent(java.awt.Graphics graphics) {
+                Graphics2D g = (Graphics2D) graphics.create();
+                try {
+                    g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                    boolean sel = Boolean.TRUE.equals(getClientProperty("graffiti.selected"));
+                    if (sel) {
+                        ClassicBevel.fillSunken(g, 0, 0, getWidth(), getHeight(), Color.WHITE);
+                    } else {
+                        ClassicBevel.fillRaised(g, 0, 0, getWidth(), getHeight(), ClassicBevel.FACE);
+                    }
+                    g.setColor(Color.BLACK);
+                    int d = Math.min(diameter, getHeight() - 6);
+                    g.fillOval((getWidth() - d) / 2, (getHeight() - d) / 2, d, d);
+                } finally {
+                    g.dispose();
+                }
+            }
+        };
+        Dimension d = new Dimension(64, 24);
+        btn.setPreferredSize(d);
+        btn.setMinimumSize(d);
+        btn.setToolTipText(tip);
+        btn.setBorder(BorderFactory.createEmptyBorder());
+        btn.setFocusPainted(false);
+        btn.setContentAreaFilled(false);
+        btn.setOpaque(false);
+        return btn;
+    }
+
+    /** 底部：選色預覽＋色盤；右側模式與取消／送出。 */
+    private JPanel buildBottomRow(java.awt.Font plain, java.awt.Font bold, JPanel paletteRow) {
+        JPanel colors = paletteRow;
+        colors.setOpaque(false);
         JButton[] colorButtons = new JButton[PeerGraffitiBoard.PALETTE.length];
-        JButton[] eraserRef = new JButton[1];
+        JPanel preview = new JPanel() {
+            @Override
+            protected void paintComponent(java.awt.Graphics g) {
+                super.paintComponent(g);
+                ClassicBevel.paintSunkenEdges((Graphics2D) g, 0, 0, getWidth(), getHeight());
+            }
+        };
+        preview.setOpaque(true);
+        preview.setBackground(PeerGraffitiBoard.PALETTE[0]);
+        preview.setPreferredSize(new Dimension(30, 26));
+        preview.setToolTipText("目前顏色");
+        colors.add(preview);
         for (int i = 0; i < PeerGraffitiBoard.PALETTE.length; i++) {
             final Color c = PeerGraffitiBoard.PALETTE[i];
             JButton btn = swatchButton(c);
@@ -109,52 +203,23 @@ public final class PeerGraffitiDialog extends JDialog {
             btn.addActionListener(e -> {
                 board.setEraser(false);
                 board.setBrushColor(c);
+                preview.setBackground(c);
                 highlightSwatches(colorButtons, index);
-                if (eraserRef[0] != null) {
-                    highlightEraser(eraserRef[0], false);
-                }
             });
             colorButtons[i] = btn;
-            row.add(btn);
+            colors.add(btn);
         }
-        row.add(new JLabel(" "));
-        JButton thin = toolButton("細", plain);
-        JButton mid = toolButton("中", plain);
-        JButton thick = toolButton("粗", plain);
-        thin.addActionListener(e -> board.setBrushSizeIndex(0));
-        mid.addActionListener(e -> board.setBrushSizeIndex(1));
-        thick.addActionListener(e -> board.setBrushSizeIndex(2));
-        row.add(thin);
-        row.add(mid);
-        row.add(thick);
-        JButton undo = toolButton("復原", plain);
-        undo.addActionListener(e -> {
-            board.undo();
-            refreshSendEnabled();
-        });
-        JButton clear = toolButton("清空", plain);
-        clear.addActionListener(e -> {
-            board.clearCanvas();
-            refreshSendEnabled();
-        });
-        row.add(undo);
-        row.add(clear);
-        JButton eraserBtn = toolButton("橡皮", plain);
-        eraserRef[0] = eraserBtn;
-        eraserBtn.addActionListener(e -> {
-            board.setEraser(true);
-            highlightEraser(eraserBtn, true);
-        });
-        row.add(eraserBtn);
         highlightSwatches(colorButtons, 0);
+        JPanel row = new JPanel(new BorderLayout(8, 0));
+        row.setOpaque(false);
+        row.add(colors, BorderLayout.WEST);
+        row.add(buildSendRow(plain, bold), BorderLayout.EAST);
         return row;
     }
 
     private JPanel buildSendRow(java.awt.Font plain, java.awt.Font bold) {
-        JPanel row = new JPanel(new BorderLayout(8, 6));
+        JPanel row = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         row.setOpaque(false);
-        JPanel modes = new JPanel(new GridLayout(1, 2, 8, 0));
-        modes.setOpaque(false);
         directMode = new JRadioButton("直接顯示", true);
         cardMode = new JRadioButton("塗鴉卡片", false);
         directMode.setFont(plain);
@@ -164,26 +229,17 @@ public final class PeerGraffitiDialog extends JDialog {
         ButtonGroup group = new ButtonGroup();
         group.add(directMode);
         group.add(cardMode);
-        modes.add(directMode);
-        modes.add(cardMode);
-
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        buttons.setOpaque(false);
         CandyButton cancel = new CandyButton("取消", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
         cancel.setFont(plain);
         cancel.addActionListener(e -> dispose());
         sendButton = new CandyButton("送出", CandyButton.Variant.PRIMARY, CandyButton.Size.SMALL);
         sendButton.setFont(bold);
+        sendButton.setToolTipText("空白畫布不能送出");
         sendButton.addActionListener(e -> encodeAndSend());
-        buttons.add(cancel);
-        buttons.add(sendButton);
-
-        JLabel hint = new JLabel("空白畫布不能送出");
-        hint.setFont(plain.deriveFont(11f));
-        hint.setForeground(NightTheme.MUTED);
-        row.add(modes, BorderLayout.WEST);
-        row.add(hint, BorderLayout.CENTER);
-        row.add(buttons, BorderLayout.EAST);
+        row.add(directMode);
+        row.add(cardMode);
+        row.add(cancel);
+        row.add(sendButton);
         return row;
     }
 
