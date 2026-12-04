@@ -87,7 +87,7 @@ public class Issue1252DesktopUiTest {
     }
 
     @Test
-    public void friendCellPaintsStatusButNotDeviceId() throws Exception {
+    public void friendCellPaintsNameThenStatus() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             Font main = UiFonts.chinesePlain(13);
             Font bold = UiFonts.chineseBold(13);
@@ -109,8 +109,10 @@ public class Issue1252DesktopUiTest {
             assertEquals("小貓", cell.displayId());
             assertEquals("弱掃處理中", cell.statusText());
             assertEquals("弱掃處理中", cell.visibleStatusText());
-            assertEquals("status starts immediately after the avatar, with no device id in between",
-                    cell.avatarEndX(), cell.statusStartX());
+            // #1278：頭像旁先顯示好友名稱，狀態接在名稱之後。
+            assertEquals("小貓", cell.visibleNameText());
+            assertEquals(cell.avatarEndX(), cell.nameStartX());
+            assertTrue(cell.statusStartX() > cell.nameStartX());
 
             cell.setBackground(CandyTheme.ROW);
             cell.setSize(table.getColumnModel().getColumn(0).getWidth(), table.getRowHeight());
