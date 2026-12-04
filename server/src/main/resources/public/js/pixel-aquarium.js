@@ -988,7 +988,7 @@ export function mountPixelAquarium(opts) {
     return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!t.isContentEditable;
   }
   function onSubKey(ev) {
-    const axis = keyAxis(ev && ev.key);
+    const axis = keyAxis(ev && ev.code, ev && ev.key);
     if (!axis) return;
     const down = ev.type === 'keydown';
     if (down && (ev.ctrlKey || ev.metaKey || ev.altKey || keyTargetIsField(ev)
