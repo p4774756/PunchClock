@@ -2609,7 +2609,9 @@ public class App extends JFrame {
                         serverRefs.heartbeatStatusLabel.setText(HeartbeatStatusText.connected(now));
                         serverRefs.heartbeatStatusLabel.setForeground(NightTheme.MUTED);
                     } else {
-                        serverRefs.heartbeatStatusLabel.setText(HeartbeatStatusText.disconnected(lastHeartbeatOk));
+                        serverRefs.heartbeatStatusLabel.setText(heartbeatService.isLocalNetworkOutage()
+                                ? HeartbeatStatusText.localNetworkDown()
+                                : HeartbeatStatusText.disconnected(lastHeartbeatOk));
                         serverRefs.heartbeatStatusLabel.setForeground(ALERT_RED);
                     }
                     refreshMainStatusBar();

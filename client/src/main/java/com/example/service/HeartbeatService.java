@@ -50,6 +50,9 @@ public class HeartbeatService implements HeartbeatEvents {
      */
     static final int SSE_HEALTHY_HEARTBEAT_SECONDS = 180;
 
+    /** 本機沒網路時，多久看一次網卡有沒有回來（#1307；純本機查詢）。 */
+    static final int NETWORK_WATCH_SECONDS = 5;
+
     /** 線上同事摘要（由心跳回應 peers[] 解析） */
     public static final class PeerInfo {
         public final String clientId;
@@ -154,7 +157,8 @@ public class HeartbeatService implements HeartbeatEvents {
     /** 上一發還在飛時又有人要送，完成後補一發，並把這些 callback 掛上去。 */
     private final List<Consumer<Boolean>> queuedHeartbeatCallbacks = new ArrayList<>();
     private final java.util.concurrent.atomic.AtomicLong heartbeatSeq = new java.util.concurrent.atomic.AtomicLong(0);
-    private final HeartbeatFailurePolicy failurePolicy = new HeartbeatFailurePolicy();
+    private final HeartbeatFailurePolicy failurePolicy;
+    private volatile ScheduledFuture<?> networkWatchTask;
     private Consumer<String> heartbeatLogger;
     private Consumer<Boolean> heartbeatStatusCallback;
     private volatile ScheduledFuture<?> nextHeartbeatTask;
@@ -182,7 +186,13 @@ public class HeartbeatService implements HeartbeatEvents {
     }
 
     public HeartbeatService() {
+        this(LocalNetworkProbe.system());
+    }
+
+    /** 供單元測試注入「本機有沒有網路」的判斷。 */
+    HeartbeatService(LocalNetworkProbe network) {
         this.httpClient = buildHttpClient(false);
+        this.failurePolicy = new HeartbeatFailurePolicy(java.time.Clock.systemDefaultZone(), network);
     }
 
     /**
@@ -382,7 +392,13 @@ public class HeartbeatService implements HeartbeatEvents {
                 sendPostHeartbeat(heartbeatLogger, heartbeatStatusCallback);
             }
         } else if (!healthy && wasHealthy) {
-            log(heartbeatLogger, "[即時] SSE 已中斷，退回輪詢（" + (detail == null ? "" : detail) + "）");
+            if (!failurePolicy.isLocalNetworkUp()) {
+                // #1307：本機沒網路時直接說明原因，網路回來會立刻重連，不必等退避。
+                log(heartbeatLogger, "[即時] 本機無網路，SSE 暫停，等待網路恢復");
+                startNetworkWatch();
+            } else {
+                log(heartbeatLogger, "[即時] SSE 已中斷，退回輪詢（" + (detail == null ? "" : detail) + "）");
+            }
             lastLoggedSseState = state;
             rescheduleHeartbeatForPolling();
         } else if (!healthy && state != previousLogged
@@ -414,6 +430,64 @@ public class HeartbeatService implements HeartbeatEvents {
         if (current != null && current.getDelay(TimeUnit.SECONDS) > pollingDelay) {
             scheduleNextHeartbeat();
         }
+    }
+
+    /** 連線層失敗：寫日誌（依原因去重）；本機沒網路時開始盯網卡，網路一回來就立刻重連（#1307）。 */
+    private void noteConnectionFailure(String detail, Consumer<String> logger) {
+        failurePolicy.onConnectionFailure(detail).ifPresent(line -> log(logger, line));
+        if (failurePolicy.isLocalNetworkOutage()) {
+            startNetworkWatch();
+        }
+    }
+
+    /** 本機是否正處於「沒網路」的斷線（供狀態列用小字說明，不彈窗）。 */
+    public boolean isLocalNetworkOutage() {
+        return isServiceActive && failurePolicy.isLocalNetworkOutage();
+    }
+
+    /**
+     * 本機沒網路期間每 {@link #NETWORK_WATCH_SECONDS} 秒看一次網卡（純本機查詢，不對外連線）；
+     * 網路回來就停止盯梢、略過退避立刻重連 SSE 與心跳。
+     */
+    private synchronized void startNetworkWatch() {
+        if (!isServiceActive || scheduler == null || scheduler.isShutdown()) {
+            return;
+        }
+        ScheduledFuture<?> existing = networkWatchTask;
+        if (existing != null && !existing.isDone()) {
+            return;
+        }
+        networkWatchTask = scheduler.scheduleWithFixedDelay(() -> {
+            if (!isServiceActive) {
+                cancelNetworkWatch();
+                return;
+            }
+            if (failurePolicy.isLocalNetworkUp()) {
+                cancelNetworkWatch();
+                reconnectNow();
+            }
+        }, NETWORK_WATCH_SECONDS, NETWORK_WATCH_SECONDS, TimeUnit.SECONDS);
+    }
+
+    private synchronized void cancelNetworkWatch() {
+        ScheduledFuture<?> task = networkWatchTask;
+        networkWatchTask = null;
+        if (task != null) {
+            task.cancel(false);
+        }
+    }
+
+    /** 網路恢復：不等下一輪退避，馬上重連 SSE 並送一次心跳。 */
+    void reconnectNow() {
+        if (!isServiceActive) {
+            return;
+        }
+        ScheduledFuture<?> pending = nextHeartbeatTask;
+        if (pending != null) {
+            pending.cancel(false);
+        }
+        restartSse();
+        sendPostHeartbeat(heartbeatLogger, heartbeatStatusCallback);
     }
 
     /**
@@ -471,8 +545,7 @@ public class HeartbeatService implements HeartbeatEvents {
                     .whenComplete((response, ex) -> {
                         try {
                             if (ex != null) {
-                                failurePolicy.onConnectionFailure(ex.getMessage())
-                                        .ifPresent(line -> log(logger, line));
+                                noteConnectionFailure(ex.getMessage(), logger);
                                 if (statusCallback != null) statusCallback.accept(false);
                             } else if (response.statusCode() == 200) {
                                 failurePolicy.onSuccess().ifPresent(line -> log(logger, line));
@@ -491,7 +564,7 @@ public class HeartbeatService implements HeartbeatEvents {
                         }
                     });
         } catch (Exception ex) {
-            failurePolicy.onConnectionFailure(ex.getMessage()).ifPresent(line -> log(logger, line));
+            noteConnectionFailure(ex.getMessage(), logger);
             if (statusCallback != null) statusCallback.accept(false);
             finishHeartbeatSend(logger, statusCallback);
         }
@@ -658,6 +731,7 @@ public class HeartbeatService implements HeartbeatEvents {
     public void stopHeartbeat() {
         this.isServiceActive = false;
         stopSse();
+        cancelNetworkWatch();
         failurePolicy.reset();
         ScheduledFuture<?> pending = nextHeartbeatTask;
         nextHeartbeatTask = null;

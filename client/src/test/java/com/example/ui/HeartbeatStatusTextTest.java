@@ -28,6 +28,16 @@ public class HeartbeatStatusTextTest {
     }
 
     @Test
+    public void localNetworkDownIsAnOutageButNotAServerProblemText() {
+        String text = HeartbeatStatusText.localNetworkDown();
+        assertEquals("本機無網路 · 等待恢復", text);
+        assertTrue(HeartbeatStatusText.isDisconnected(text));
+        assertFalse(text.contains("伺服器"));
+        assertEquals("連線異常", HeartbeatStatusText.cloudLabel(text));
+        assertEquals(CollapsedDesktopClock.Heartbeat.ERROR, CollapsedDesktopClock.Heartbeat.of(true, "連線異常"));
+    }
+
+    @Test
     public void cloudLabelsFeedHomeBriefAndMiniClockDot() {
         assertEquals("已連上", HeartbeatStatusText.cloudLabel(HeartbeatStatusText.connected(LocalTime.NOON)));
         assertEquals("連線異常", HeartbeatStatusText.cloudLabel(HeartbeatStatusText.disconnected(null)));
