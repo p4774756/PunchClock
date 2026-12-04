@@ -1,5 +1,5 @@
 // /meridian 上的「八段錦」示範：全螢幕覆蓋層，內含獨立的 THREE 場景（關節人偶）與操作面板。
-import { MOVEMENTS, SPEEDS, poseAt, breathAt, MERIDIAN_NAMES } from './baduanjin-data.js';
+import { MOVEMENTS, SPEEDS, poseAt, tipIndexAt, breathScaleAt, MERIDIAN_NAMES } from './baduanjin-data.js';
 
 const VIEWS = [
   { id: 'front', label: '正面', yaw: 0 },
@@ -22,7 +22,7 @@ function el(doc, tag, cls, text) {
 export function mountBaduanjin({ doc, win, host, loadThree, loadRig, onOpen, onClose }) {
   const state = {
     open: false, idx: 0, t: 0, playing: true, speed: 1, series: false,
-    meridian: 'move', yaw: 20, pitch: 8, dist: 4.2, ready: false, raf: 0, last: 0
+    meridian: 'move', focus: '', yaw: 0, pitch: 8, dist: 4.2, ready: false, raf: 0, last: 0
   };
 
   const openBtn = el(doc, 'button', 'bdj-open', '八段錦');
@@ -42,42 +42,56 @@ export function mountBaduanjin({ doc, win, host, loadThree, loadRig, onOpen, onC
     '<div class="bdj-views" data-bdj-views></div>' +
     '<div class="bdj-breath" data-bdj-breath aria-live="off"></div>' +
     '<aside class="bdj-panel" data-bdj-panel>' +
-    '<div class="bdj-chips" data-bdj-chips role="tablist" aria-label="八式"></div>' +
+    '<div class="bdj-head">' +
+    '<button type="button" class="bdj-arrow" data-bdj-prev aria-label="上一式">‹</button>' +
+    '<div class="bdj-head-text"><span class="bdj-no" data-bdj-no></span><h3 class="bdj-title" data-bdj-title></h3></div>' +
+    '<button type="button" class="bdj-arrow" data-bdj-next aria-label="下一式">›</button>' +
+    '</div>' +
+    '<p class="bdj-mantra" data-bdj-mantra></p>' +
+    '<div class="bdj-dots" data-bdj-dots role="tablist" aria-label="八式"></div>' +
     '<div class="bdj-transport">' +
     '<button type="button" class="bdj-play" data-bdj-play aria-label="暫停">⏸</button>' +
     '<input type="range" class="bdj-scrub" data-bdj-scrub min="0" max="1000" value="0" aria-label="動作進度">' +
     '<select class="bdj-speed" data-bdj-speed aria-label="播放速度"></select>' +
+    '<label class="bdj-switch" title="播完一式自動接下一式"><input type="checkbox" data-bdj-series><span class="bdj-switch-track" aria-hidden="true"></span><span>連播</span></label>' +
     '</div>' +
-    '<div class="bdj-opts">' +
-    '<label class="bdj-check"><input type="checkbox" data-bdj-series> 全套連播</label>' +
+    '<ol class="bdj-steps" data-bdj-steps aria-label="動作要領"></ol>' +
+    '<p class="bdj-benefit"><span class="bdj-label">功效</span><span data-bdj-benefit></span></p>' +
+    '<div class="bdj-mer-row">' +
+    '<div><span class="bdj-label">相關經絡（點一下在人偶上強調）</span><div class="bdj-tags" data-bdj-tags></div></div>' +
     '<span class="bdj-seg" data-bdj-mer aria-label="經絡顯示"></span>' +
     '</div>' +
-    '<div class="bdj-info" data-bdj-info></div>' +
+    '<p class="bdj-note">示範僅供養生參考，不是醫療建議；身體不適或有腰頸問題請量力而為。</p>' +
     '</aside>';
   host.appendChild(root);
 
   const q = (s) => root.querySelector(s);
   const canvas = q('[data-bdj-canvas]');
-  const chipsEl = q('[data-bdj-chips]');
+  const dotsEl = q('[data-bdj-dots]');
+  const stepsEl = q('[data-bdj-steps]');
+  const tagsEl = q('[data-bdj-tags]');
+  const panelEl = q('[data-bdj-panel]');
   const playBtn = q('[data-bdj-play]');
   const scrub = q('[data-bdj-scrub]');
   const speedSel = q('[data-bdj-speed]');
-  const infoEl = q('[data-bdj-info]');
   const breathEl = q('[data-bdj-breath]');
   const viewsEl = q('[data-bdj-views]');
   const merEl = q('[data-bdj-mer]');
   const seriesBox = q('[data-bdj-series]');
 
-  const chipBtns = MOVEMENTS.map((m, i) => {
-    const b = el(doc, 'button', 'bdj-chip');
+  const dotBtns = MOVEMENTS.map((m, i) => {
+    const b = el(doc, 'button', 'bdj-dot');
     b.type = 'button';
     b.setAttribute('role', 'tab');
-    b.innerHTML = '<b>' + m.no + '</b><span>' + m.short + '</span>';
-    b.title = m.name;
+    const name = '第' + '一二三四五六七八'[m.no - 1] + '式 ' + m.short;
+    b.setAttribute('data-name', name);
+    b.setAttribute('aria-label', name + '：' + m.name);
     b.addEventListener('click', () => selectMovement(i, true));
-    chipsEl.appendChild(b);
+    dotsEl.appendChild(b);
     return b;
   });
+  q('[data-bdj-prev]').addEventListener('click', () => selectMovement(state.idx - 1, true));
+  q('[data-bdj-next]').addEventListener('click', () => selectMovement(state.idx + 1, true));
   for (const s of SPEEDS) {
     const o = el(doc, 'option', '', s + '×');
     o.value = String(s);
@@ -117,24 +131,56 @@ export function mountBaduanjin({ doc, win, host, loadThree, loadRig, onOpen, onC
     playBtn.setAttribute('aria-label', p ? '暫停' : '播放');
   }
 
+  let stepEls = [];
+  let tagBtns = [];
   function paintInfo() {
     const m = MOVEMENTS[state.idx];
-    chipBtns.forEach((b, i) => {
+    dotBtns.forEach((b, i) => {
       b.classList.toggle('is-on', i === state.idx);
       b.setAttribute('aria-selected', i === state.idx ? 'true' : 'false');
     });
-    infoEl.textContent = '';
-    infoEl.appendChild(el(doc, 'h3', 'bdj-title', '第' + '一二三四五六七八'[m.no - 1] + '式　' + m.name));
-    infoEl.appendChild(el(doc, 'p', 'bdj-mantra', m.mantra));
-    const ol = el(doc, 'ol', 'bdj-tips');
-    m.tips.forEach((t) => ol.appendChild(el(doc, 'li', '', t)));
-    infoEl.appendChild(ol);
-    infoEl.appendChild(el(doc, 'p', 'bdj-benefit', '功效：' + m.benefit));
-    const tags = el(doc, 'p', 'bdj-meridians');
-    tags.appendChild(el(doc, 'span', 'bdj-meridians-label', '相關經絡：'));
-    m.meridians.forEach((k) => tags.appendChild(el(doc, 'span', 'bdj-tag', MERIDIAN_NAMES[k])));
-    infoEl.appendChild(tags);
-    infoEl.appendChild(el(doc, 'p', 'bdj-note', '示範僅供養生參考，不是醫療建議；身體不適或有腰頸問題請量力而為。'));
+    q('[data-bdj-no]').textContent = '第 ' + m.no + ' 式 / 共 ' + MOVEMENTS.length + ' 式';
+    q('[data-bdj-title]').textContent = '第' + '一二三四五六七八'[m.no - 1] + '式　' + m.name;
+    q('[data-bdj-mantra]').textContent = m.mantra;
+    q('[data-bdj-benefit]').textContent = m.benefit;
+    stepsEl.textContent = '';
+    stepEls = m.tips.map((t, i) => {
+      const li = el(doc, 'li', 'bdj-step');
+      li.appendChild(el(doc, 'span', 'bdj-step-no', String(i + 1)));
+      li.appendChild(el(doc, 'span', 'bdj-step-text', t));
+      stepsEl.appendChild(li);
+      return li;
+    });
+    if (state.focus && !m.meridians.includes(state.focus)) state.focus = '';
+    tagsEl.textContent = '';
+    tagBtns = m.meridians.map((k) => {
+      const b = el(doc, 'button', 'bdj-tag', MERIDIAN_NAMES[k]);
+      b.type = 'button';
+      b.setAttribute('data-meridian', k);
+      b.setAttribute('aria-pressed', 'false');
+      b.addEventListener('click', () => {
+        state.focus = state.focus === k ? '' : k;
+        paintFocus();
+        if (!state.playing) renderFrame();
+      });
+      tagsEl.appendChild(b);
+      return b;
+    });
+    paintFocus();
+    state.tipIdx = -1;
+    paintStep(0);
+  }
+  function paintFocus() {
+    tagBtns.forEach((b) => {
+      const on = b.getAttribute('data-meridian') === state.focus;
+      b.classList.toggle('is-focus', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  function paintStep(i) {
+    if (i === state.tipIdx) return;
+    state.tipIdx = i;
+    stepEls.forEach((li, k) => li.classList.toggle('is-on', k === i));
   }
 
   function selectMovement(i, userPick) {
@@ -203,10 +249,10 @@ export function mountBaduanjin({ doc, win, host, loadThree, loadRig, onOpen, onC
     // 版面位移：桌機把人偶推到面板左邊的空白處，手機推到面板上方
     const w = root.clientWidth; const h = root.clientHeight;
     if (state.narrow) {
-      const shiftY = Math.round(h * 0.25);
+      const shiftY = Math.round((panelEl.offsetHeight || h * 0.5) / 2);
       camera.setViewOffset(w, h, 0, shiftY, w, h);
     } else {
-      const panelW = Math.min(23 * 16, w * 0.38);
+      const panelW = panelEl.offsetWidth || Math.min(27 * 16, w * 0.4);
       camera.setViewOffset(w, h, Math.round(panelW / 2), 0, w, h);
     }
     camera.position.set(target.x + Math.sin(yaw) * Math.cos(pitch) * d, target.y + Math.sin(pitch) * d, target.z + Math.cos(yaw) * Math.cos(pitch) * d);
@@ -219,13 +265,16 @@ export function mountBaduanjin({ doc, win, host, loadThree, loadRig, onOpen, onC
     const u = (state.t / m.seconds) % 1;
     rig.setPose(poseAt(m, state.t % m.seconds));
     visibleKeys = state.meridian === 'off' ? new Set() : state.meridian === 'all' ? new Set(Object.keys(MERIDIAN_NAMES)) : new Set(m.meridians);
-    rig.updateMeridians(state.t + (win.performance ? win.performance.now() / 1000 : 0), visibleKeys);
+    if (state.focus) visibleKeys.add(state.focus);
+    rig.updateMeridians(state.t + (win.performance ? win.performance.now() / 1000 : 0), visibleKeys, state.focus || '');
     placeCamera();
     renderer.render(scene, camera);
     scrub.value = String(Math.round(u * 1000));
-    const b = breathAt(m, u);
-    breathEl.textContent = b;
-    breathEl.setAttribute('data-breath', b);
+    const b = breathScaleAt(m, u);
+    if (breathEl.textContent !== b.label) breathEl.textContent = b.label;
+    breathEl.setAttribute('data-breath', b.label);
+    breathEl.style.setProperty('--bdj-breath-scale', b.scale.toFixed(3));
+    paintStep(tipIndexAt(m, u));
   }
 
   function tick(now) {

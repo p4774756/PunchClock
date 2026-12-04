@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  MOVEMENTS, JOINT_DEFAULTS, JOINT_NAMES, MERIDIAN_NAMES, poseAt, poseAtU, breathAt, fullPose
+  MOVEMENTS, JOINT_DEFAULTS, JOINT_NAMES, MERIDIAN_NAMES, poseAt, poseAtU, breathAt, fullPose, tipIndexAt, breathScaleAt
 } from '../../main/resources/public/js/baduanjin-data.js';
 import { MERIDIAN_CHAINS } from '../../main/resources/public/js/baduanjin-rig.js';
 
@@ -99,4 +99,49 @@ test('/meridian 頁面載入八段錦入口，且樣式含手機版', () => {
 test('meridian.css 大括號成對（避免合併衝突後樣式整段失效）', () => {
   const css = readFileSync(join(publicRoot, 'css/meridian.css'), 'utf8');
   assert.equal(css.split('{').length, css.split('}').length);
+});
+
+test('第一式左右手臂在整個週期內完全對稱（#1347 托天單手側舉）', () => {
+  const m = MOVEMENTS[0];
+  for (const k of m.keys) {
+    assert.deepEqual(k.pose.armL || null, k.pose.armR || null, '關鍵格 u=' + k.u);
+  }
+  for (let u = 0; u <= 1; u += 0.02) {
+    const p = poseAtU(m, u);
+    assert.deepEqual(p.armL, p.armR, 'u=' + u.toFixed(2));
+  }
+});
+
+test('要領高亮：每式依時間推進，從第 1 步走到最後一步', () => {
+  for (const m of MOVEMENTS) {
+    assert.equal(tipIndexAt(m, 0), 0, m.name);
+    assert.equal(tipIndexAt(m, 0.999), m.tips.length - 1, m.name);
+    let prev = 0;
+    for (let u = 0; u < 1; u += 0.01) {
+      const i = tipIndexAt(m, u);
+      assert.ok(i >= prev && i < m.tips.length, m.name);
+      prev = i;
+    }
+  }
+  // 第一式：上托＝要領 1，抬頭看手背＝要領 2，下落＝要領 3
+  assert.equal(tipIndexAt(MOVEMENTS[0], 0.2), 0);
+  assert.equal(tipIndexAt(MOVEMENTS[0], 0.5), 1);
+  assert.equal(tipIndexAt(MOVEMENTS[0], 0.8), 2);
+});
+
+test('呼吸圈大小：吸氣變大、吐氣變小、停維持前一段大小', () => {
+  const m = MOVEMENTS[0]; // 停 0~0.1, 吸 0.1~0.5, 停 0.5~0.62, 吐 0.62~1
+  const a = breathScaleAt(m, 0.12); const b = breathScaleAt(m, 0.45);
+  assert.equal(a.label, '吸');
+  assert.ok(b.scale > a.scale);
+  assert.equal(breathScaleAt(m, 0.55).label, '停');
+  assert.ok(Math.abs(breathScaleAt(m, 0.55).scale - 1.25) < 1e-9);
+  const c = breathScaleAt(m, 0.65); const d = breathScaleAt(m, 0.95);
+  assert.equal(c.label, '吐');
+  assert.ok(d.scale < c.scale);
+  assert.ok(Math.abs(breathScaleAt(m, 0.02).scale - 0.85) < 1e-9);
+  for (const mv of MOVEMENTS) for (let u = 0; u < 1; u += 0.01) {
+    const s = breathScaleAt(mv, u).scale;
+    assert.ok(s >= 0.85 - 1e-9 && s <= 1.25 + 1e-9);
+  }
 });
