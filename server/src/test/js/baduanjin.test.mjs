@@ -95,3 +95,8 @@ test('/meridian 頁面載入八段錦入口，且樣式含手機版', () => {
   assert.match(css, /\.bdj-open/);
   assert.match(css, /@media \(max-width: 720px\)[\s\S]*\.bdj-panel/);
 });
+
+test('meridian.css 大括號成對（避免合併衝突後樣式整段失效）', () => {
+  const css = readFileSync(join(publicRoot, 'css/meridian.css'), 'utf8');
+  assert.equal(css.split('{').length, css.split('}').length);
+});

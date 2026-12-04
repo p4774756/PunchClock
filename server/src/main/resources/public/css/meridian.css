@@ -98,6 +98,8 @@
 @media (max-width: 720px) {
   .mc-root { max-width: calc(100% - 4.8rem); }
   .mc-btn { min-height: 2.6rem; padding: 0 0.6rem; }
+}
+
 /* ===== 八段錦示範 ===== */
 html.bdj-lock,
 html.bdj-lock body { overflow: hidden; }
