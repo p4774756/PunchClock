@@ -1048,7 +1048,7 @@ public class OfficePublicRoutesTest {
         for (String key : on.keySet()) {
             assertTrue("unexpected okiDirect key: " + key,
                     Set.of("active", "staff", "since", "note", "lastNote", "lastSince",
-                            "issue", "issueUrl", "pr", "prUrl", "stage", "minutes", "items", "queue").contains(key));
+                            "issue", "issueUrl", "pr", "prUrl", "stage", "minutes", "items", "queue", "lastBeat").contains(key));
         }
         store.okiDirect().stop();
         JsonObject afterStop = fetchPublic().getAsJsonObject("okiDirect");
@@ -1108,6 +1108,11 @@ public class OfficePublicRoutesTest {
         assertEquals(984, oki.get("issue").getAsInt());
         assertEquals(1, oki.getAsJsonArray("items").size());
         assertEquals(984, oki.getAsJsonArray("items").get(0).getAsJsonObject().get("issue").getAsInt());
+        assertTrue("公開狀態要帶最後心跳時間（#1326）", oki.has("lastBeat"));
+        assertTrue(java.time.Instant.parse(oki.get("lastBeat").getAsString()).toEpochMilli() > 0);
+        store.okiDirect().stop();
+        JsonObject afterStop = fetchPublic().getAsJsonObject("okiDirect");
+        assertTrue("stop 後仍保留最後心跳時間", afterStop.has("lastBeat"));
     }
 
     @Test

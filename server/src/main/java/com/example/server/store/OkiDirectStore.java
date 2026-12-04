@@ -63,6 +63,8 @@ public final class OkiDirectStore {
     private final DevMachineStore.Clock clock;
     private final Path file;
     private long lastBeatMs;
+    /** 最後一次收到心跳的時間；stop 不會清掉，給公開小卡顯示「最後心跳」（#1326）。 */
+    private long lastSeenBeatMs;
     private long sinceMs;
     private String note = "";
     private String lastNote = "";
@@ -155,6 +157,7 @@ public final class OkiDirectStore {
             sinceMs = now;
         }
         lastBeatMs = now;
+        lastSeenBeatMs = now;
         note = trimmed;
         lastNote = trimmed;
         lastSinceMs = sinceMs;
@@ -490,6 +493,10 @@ public final class OkiDirectStore {
 
     public synchronized String lastNote() {
         return lastNote;
+    }
+
+    public synchronized long lastSeenBeatMs() {
+        return lastSeenBeatMs;
     }
 
     public synchronized long lastSinceMs() {

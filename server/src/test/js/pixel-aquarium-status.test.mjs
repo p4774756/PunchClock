@@ -40,6 +40,10 @@ const {
   eventHitsAquariumChrome,
   shouldDropFoodFromEvent,
   renderStatusBadge,
+  statusDetailRows,
+  hasStatusDetails,
+  formatDuration,
+  completedRowsFromPublic,
   mountAquariumStatus
 } = await loadPublicModule('pixel-aquarium-status.js');
 
@@ -269,15 +273,20 @@ test('渲染上工中小卡，危險字元走 textContent 不會變成標籤', (
   assert.equal(list.hidden, true);
   assert.equal(toggle.attrs['aria-expanded'], 'false');
 
+  assert.equal(note.attrs.title, '#1204 App 清理 <script>alert(1)</script>', '小卡截斷時要有完整 title');
+
   renderStatusBadge(root, view, { expanded: true });
   assert.equal(list.hidden, false);
-  assert.equal(list.children.length, 2);
   const joined = list.children.map((li) => {
     return li.children.map((c) => c.textContent).join(' ').replace(/\s+/g, ' ').trim();
   }).join(' | ');
-  assert.match(joined, /#1204 App 清理 <script>alert\(1\)<\/script>/);
+  // 展開卡只放新資訊：長標題才在第一列完整換行一次，另一張同時進行的單另列
+  assert.equal(joined.split('#1204').length - 1, 1);
+  assert.match(list.children[0].className, /aq-status-row-title/);
+  assert.equal(list.children[0].children[0].textContent, '#1204 App 清理 <script>alert(1)</script>');
+  assert.match(joined, /青龍 #1207 收合指針桌鐘/);
+  assert.match(joined, /今天完成 0 張/);
   assert.equal(list.children.some((li) => li.children.some((c) => c.tagName === 'SCRIPT')), false);
-  assert.match(joined, /青龍/);
   assert.equal(toggle.attrs['aria-expanded'], 'true');
   assert.equal(toggle.disabled, false);
 });
@@ -743,4 +752,94 @@ test('reduced motion 時仍顯示隨機肖像但不自動輪播', async () => {
   assert.equal(mounted.getPoseKey(), 'blouse');
   assert.equal(timeouts.some((t) => t.ms >= OKI_PORTRAIT_CYCLE_MS || t.ms >= OKI_IDLE_CYCLE_MIN_MS), false);
   mounted.stop();
+});
+
+test('#1326 展開卡：已做多久、今天完成幾張、最近完成 3 張與最後心跳（皆為新資訊）', () => {
+  const now = Date.parse('2026-12-05T03:00:00+08:00');
+  const body = publicBody({
+    okiDirect: {
+      active: true,
+      issue: 1326,
+      note: '#1326 水族箱 Oki 小卡',
+      since: '2026-12-05T02:35:00+08:00',
+      lastBeat: '2026-12-05T02:58:00+08:00',
+      items: [{ issue: 1326, note: '#1326 水族箱 Oki 小卡', owner: '特助 Oki', since: '2026-12-05T02:35:00+08:00' }]
+    },
+    tiger: {
+      completedToday: [
+        { issue: 1309, title: '請我喝咖啡按鈕', at: '2026-12-05T02:12:00+08:00' },
+        { issue: 1323, title: '網站版本與最後連線時間', at: '2026-12-05T02:50:00+08:00' },
+        { issue: 1306, title: '寶箱與貝殼燈互動', at: '2026-12-05T01:40:00+08:00' },
+        { issue: 1305, title: '寄居蟹', at: '2026-12-05T01:00:00+08:00' }
+      ]
+    }
+  });
+  const view = formatStatusBadge(body, now);
+  assert.equal(view.doneToday, 4);
+  assert.deepEqual(view.recentDone.map((r) => r.issue), [1323, 1309, 1306]);
+  const rows = statusDetailRows(view);
+  const text = rows.map((r) => (r.label + ' ' + r.text).trim());
+  assert.equal(text[0], '這張已做 25 分鐘');
+  assert.match(rows[0].title, /開始於 2026\/12\/05 02:35 台北/);
+  assert.ok(text.includes('今天完成 4 張'));
+  assert.ok(text.includes('10 分鐘前 #1323 網站版本與最後連線時間'));
+  assert.equal(rows.filter((r) => r.kind === 'done').length, 3);
+  const beat = rows.find((r) => r.label === '最後心跳');
+  assert.equal(beat.text, '2 分鐘前');
+  assert.equal(beat.title, '2026/12/05 02:58 台北');
+  assert.equal(text.some((t) => t.includes('#1326')), false, '主單不重複出現在展開卡');
+});
+
+test('#1326 收合／展開狀態：待命但今天有完成也能點開；什麼都沒有就不展開', () => {
+  const { root, list, toggle } = badgeDom();
+  const empty = formatStatusBadge(publicBody(), Date.now());
+  assert.equal(hasStatusDetails(empty), false);
+  renderStatusBadge(root, empty, { expanded: true });
+  assert.equal(list.hidden, true);
+  assert.equal(toggle.attrs['aria-expanded'], 'false');
+  assert.equal(root.classList.contains('is-open'), false);
+
+  const idle = formatStatusBadge(publicBody({
+    okiDirect: { active: false, lastBeat: new Date(Date.now() - 3 * 3600 * 1000).toISOString() },
+    tiger: { completedToday: [{ issue: 1323, title: '版本標籤', at: new Date(Date.now() - 3 * 3600 * 1000).toISOString() }] }
+  }), Date.now());
+  assert.equal(idle.active, false);
+  assert.equal(hasStatusDetails(idle), true);
+  renderStatusBadge(root, idle, { expanded: true });
+  assert.equal(list.hidden, false);
+  assert.equal(root.classList.contains('is-open'), true);
+  const joined = list.children.map((li) => li.children.map((c) => c.textContent).join(' ')).join(' | ');
+  assert.match(joined, /今天完成 1 張/);
+  assert.match(joined, /最後心跳 3 小時前/);
+  assert.doesNotMatch(joined, /這張已做/);
+  renderStatusBadge(root, idle, { expanded: false });
+  assert.equal(list.hidden, true);
+  assert.equal(list.children.length, 0);
+});
+
+test('#1326 長標題：小卡加 title 提示，展開列保留完整文字', () => {
+  const { root, note } = badgeDom();
+  const longTitle = '#1301 像素水族箱 2.5D 景深升級：遠中近三層分層、微視差與水體層次光束，潛水艇第一人稱與多人同看';
+  const view = formatStatusBadge(publicBody({
+    okiDirect: { active: true, issue: 1301, note: longTitle, items: [{ issue: 1301, note: longTitle, owner: '特助 Oki' }] }
+  }), Date.now());
+  renderStatusBadge(root, view, { expanded: false });
+  assert.equal(note.textContent, longTitle);
+  assert.equal(note.attrs.title, longTitle);
+  const detail = statusDetailRows(view);
+  assert.equal(detail[0].kind, 'title');
+  assert.equal(detail[0].text, longTitle, '展開卡第一列完整顯示長標題');
+  const short = formatStatusBadge(publicBody({
+    okiDirect: { active: true, issue: 1326, note: '#1326 小卡', items: [{ issue: 1326, note: '#1326 小卡', owner: '特助 Oki' }] }
+  }), Date.now());
+  assert.equal(statusDetailRows(short).some((r) => r.kind === 'title'), false, '短標題不重複');
+  const rows = completedRowsFromPublic({ completedToday: [{ issue: 1301, title: longTitle, at: Date.now() }] });
+  assert.equal(rows[0].title.endsWith('多人同看'), true);
+});
+
+test('#1326 時長格式', () => {
+  assert.equal(formatDuration(30 * 1000), '不到 1 分鐘');
+  assert.equal(formatDuration(12 * 60000), '12 分鐘');
+  assert.equal(formatDuration(65 * 60000), '1 小時 5 分');
+  assert.equal(formatDuration(120 * 60000), '2 小時');
 });

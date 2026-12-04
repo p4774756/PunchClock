@@ -3,6 +3,8 @@
  * 不含 token／密鑰）。未登入訪客可讀。
  */
 
+import { formatRelativeTime, formatTaipeiDateTime } from './relative-time.js';
+
 export const STATUS_URL = '/api/office/public';
 export const STATUS_POLL_MS = 20000;
 export const WORKING_LABEL = 'Oki 上工中';
@@ -284,7 +286,7 @@ function tigerFromPublic(body) {
 function okiDirectFromPublic(body) {
   const raw = body && typeof body === 'object' ? body.okiDirect : null;
   if (!raw || typeof raw !== 'object') {
-    return { active: false, note: '', issue: 0, issueUrl: '', items: [], queue: [], since: null, lastNote: '' };
+    return { active: false, note: '', issue: 0, issueUrl: '', items: [], queue: [], since: null, lastNote: '', lastBeat: null };
   }
   return {
     active: raw.active === true,
@@ -295,6 +297,7 @@ function okiDirectFromPublic(body) {
     queue: Array.isArray(raw.queue) ? raw.queue : [],
     since: raw.since || null,
     lastNote: typeof raw.lastNote === 'string' ? raw.lastNote : '',
+    lastBeat: typeof raw.lastBeat === 'string' || typeof raw.lastBeat === 'number' ? raw.lastBeat : null,
     owner: '特助 Oki',
     ownerStaff: raw.staff || 'f',
     pr: asPositiveIssue(raw.pr),
@@ -383,6 +386,9 @@ export function formatStatusBadge(body, now) {
   const lastCompletedAt = latestCompletionMs(body && typeof body === 'object' ? body : null);
   const recentlyDone = !active && lastCompletedAt > 0 && at - lastCompletedAt >= 0
     && at - lastCompletedAt < OKI_DONE_BURST_MS;
+  const completed = completedRowsFromPublic(tiger);
+  const primarySince = primary ? sinceMs(primary) : 0;
+  const lastBeatAt = toMs(oki.lastBeat);
   return {
     active,
     title,
@@ -391,8 +397,100 @@ export function formatStatusBadge(body, now) {
     items,
     ariaLabel: aria,
     lastCompletedAt,
-    recentlyDone
+    recentlyDone,
+    primarySince: primarySince > 0 ? primarySince : 0,
+    doneToday: completed.length,
+    recentDone: completed.slice(0, RECENT_DONE_LIMIT),
+    lastBeatAt: lastBeatAt > 0 ? lastBeatAt : 0,
+    now: at
   };
+}
+
+export const RECENT_DONE_LIMIT = 3;
+/** 小卡寬度約可放的字數；超過就在展開卡補完整標題。 */
+export const LONG_NOTE_CHARS = 20;
+
+function toMs(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value) {
+    const t = Date.parse(value);
+    return Number.isFinite(t) ? t : 0;
+  }
+  return 0;
+}
+
+/** 今天完成的單，新的在前；給展開卡「最近完成」用（#1326）。 */
+export function completedRowsFromPublic(tiger) {
+  const list = tiger && Array.isArray(tiger.completedToday) ? tiger.completedToday : [];
+  const rows = [];
+  for (const row of list) {
+    if (!row || typeof row !== 'object') continue;
+    const issue = asPositiveIssue(row.issue);
+    const title = titleWithoutIssuePrefix(String(row.title || row.note || ''), issue);
+    if (!issue && !title) continue;
+    rows.push({ issue, title, at: toMs(row.at) });
+  }
+  rows.sort((a, b) => (b.at - a.at) || (b.issue - a.issue));
+  return rows;
+}
+
+/** 「12 分鐘」「1 小時 5 分」；不足 1 分鐘回「不到 1 分鐘」。 */
+export function formatDuration(ms) {
+  const n = Number(ms);
+  if (!Number.isFinite(n) || n < 60000) return '不到 1 分鐘';
+  const mins = Math.floor(n / 60000);
+  if (mins < 60) return mins + ' 分鐘';
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return m ? h + ' 小時 ' + m + ' 分' : h + ' 小時';
+}
+
+/** 展開卡有沒有東西可看：上工中、今天有完成或曾收到心跳就能點開。 */
+export function hasStatusDetails(view) {
+  if (!view || typeof view !== 'object') return false;
+  return !!(view.active || view.doneToday > 0 || view.lastBeatAt > 0);
+}
+
+/** 展開卡的列（全是小卡上沒有的新資訊）：kind/label/text/title。 */
+export function statusDetailRows(view) {
+  const v = view && typeof view === 'object' ? view : {};
+  const now = typeof v.now === 'number' ? v.now : Date.now();
+  const rows = [];
+  // 小卡放不下的長標題才在展開卡完整換行顯示，短標題不重複（#1326）
+  if (v.active && v.note && String(v.note).length > LONG_NOTE_CHARS) {
+    rows.push({ kind: 'title', label: '', text: v.note, title: '' });
+  }
+  if (v.active && v.primarySince > 0) {
+    rows.push({
+      kind: 'stat',
+      label: '這張已做',
+      text: formatDuration(now - v.primarySince),
+      title: '開始於 ' + formatTaipeiDateTime(v.primarySince) + ' 台北'
+    });
+  }
+  const items = Array.isArray(v.items) ? v.items : [];
+  for (const item of items.slice(1)) {
+    rows.push({ kind: 'item', label: item.ownerHint || '同時', text: formatItemLine(item), title: formatItemLine(item) });
+  }
+  rows.push({ kind: 'stat', label: '今天完成', text: (v.doneToday || 0) + ' 張', title: '' });
+  for (const done of Array.isArray(v.recentDone) ? v.recentDone : []) {
+    const line = done.issue > 0 ? ('#' + done.issue + (done.title ? ' ' + done.title : '')) : done.title;
+    rows.push({
+      kind: 'done',
+      label: done.at > 0 ? formatRelativeTime(done.at, now) : '',
+      text: line,
+      title: done.at > 0 ? '完成於 ' + formatTaipeiDateTime(done.at) + ' 台北' : ''
+    });
+  }
+  if (v.lastBeatAt > 0) {
+    rows.push({
+      kind: 'stat',
+      label: '最後心跳',
+      text: formatRelativeTime(v.lastBeatAt, now),
+      title: formatTaipeiDateTime(v.lastBeatAt) + ' 台北'
+    });
+  }
+  return rows;
 }
 
 export function eventHitsStatusBadge(ev) {
@@ -433,7 +531,7 @@ function setHidden(el, hidden) {
 export function renderStatusBadge(root, view, opts) {
   if (!root) return;
   const data = view && typeof view === 'object' ? view : formatStatusBadge(null);
-  const expanded = !!(opts && opts.expanded && data.active && data.items.length);
+  const expanded = !!(opts && opts.expanded && hasStatusDetails(data));
   root.classList.toggle('is-on', !!data.active);
   root.classList.toggle('is-idle', !data.active);
   root.classList.toggle('is-open', expanded);
@@ -447,6 +545,9 @@ export function renderStatusBadge(root, view, opts) {
   if (titleEl) titleEl.textContent = data.title;
   if (noteEl) {
     noteEl.textContent = data.note || '';
+    // 小卡用「…」截斷，完整標題放 title 提示（#1326）
+    if (data.note) noteEl.setAttribute('title', data.note);
+    else noteEl.removeAttribute('title');
     setHidden(noteEl, !data.note);
   }
   if (toggle) {
@@ -458,19 +559,20 @@ export function renderStatusBadge(root, view, opts) {
   if (listEl) {
     listEl.replaceChildren();
     if (expanded) {
-      for (const item of data.items) {
-        const li = root.ownerDocument.createElement('li');
-        li.className = 'aq-status-item';
-        const line = formatItemLine(item);
-        if (item.ownerHint) {
-          const tag = root.ownerDocument.createElement('span');
+      const doc = root.ownerDocument;
+      for (const row of statusDetailRows(data)) {
+        const li = doc.createElement('li');
+        li.className = 'aq-status-item aq-status-row-' + row.kind;
+        if (row.title) li.setAttribute('title', row.title);
+        if (row.label) {
+          const tag = doc.createElement('span');
           tag.className = 'aq-status-owner';
-          tag.textContent = item.ownerHint;
+          tag.textContent = row.label;
           li.appendChild(tag);
         }
-        const text = root.ownerDocument.createElement('span');
+        const text = doc.createElement('span');
         text.className = 'aq-status-item-text';
-        text.textContent = line;
+        text.textContent = row.text;
         li.appendChild(text);
         listEl.appendChild(li);
       }
@@ -574,7 +676,7 @@ export function mountAquariumStatus(opts) {
   function onToggle(ev) {
     stopBadgeEvent(ev);
     if (typeof ev.preventDefault === 'function') ev.preventDefault();
-    if (!view.active) {
+    if (!hasStatusDetails(view)) {
       expanded = false;
       paint();
       return;
@@ -628,7 +730,7 @@ export function mountAquariumStatus(opts) {
     if (body) {
       const wasActive = !!(view && view.active);
       view = formatStatusBadge(body, nowFn());
-      if (!view.active) expanded = false;
+      if (!hasStatusDetails(view)) expanded = false;
       const now = nowFn();
       if (wasActive && !view.active) {
         doneUntil = Math.max(doneUntil, now + OKI_DONE_BURST_MS);
