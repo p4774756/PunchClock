@@ -1,6 +1,7 @@
 package com.example.service;
 
 import com.example.PeerFileRules;
+import com.example.RelayStore;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -16,6 +17,7 @@ import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.NetworkInterface;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -62,6 +64,10 @@ public class LanHubService {
     public static final int MAX_BODY_BYTES = 12 * 1024 * 1024;
     public static final int MAX_PENDING_PER_CLIENT = 100;
     public static final int MAX_CLIENTS = 64;
+    /** 直傳需要長輪詢，多留幾條執行緒。 */
+    static final int RELAY_THREADS = 16;
+    /** 只對最近 1 分鐘內有心跳的收件人發起直傳。 */
+    static final long RELAY_RECIPIENT_FRESH_MS = 60_000L;
     public static final int MAX_TEXT_CHARS = 2000;
     public static final int MAX_AVATAR_CHARS = 200_000;
     public static final int MAX_IMAGE_CHARS = 9 * 1024 * 1024;
@@ -74,6 +80,7 @@ public class LanHubService {
     private HttpServer server;
     private ExecutorService executor;
     private volatile String token = "";
+    private volatile RelayStore relays = new RelayStore();
     private volatile String bindAddress = "";
     private volatile int port;
     private Consumer<String> logger;
@@ -88,6 +95,7 @@ public class LanHubService {
         volatile int scheduledCount;
         volatile long lastSeenMs;
         final Deque<String> pending = new ArrayDeque<>();
+        volatile List<String> capabilities = new ArrayList<>();
 
         ClientInfo(String clientId) {
             this.clientId = clientId;
@@ -193,7 +201,7 @@ public class LanHubService {
             int p = allowLoopbackForTest && port == 0 ? 0 : clampPort(port);
             HttpServer created = HttpServer.create(new InetSocketAddress(addr, p), 0);
             created.createContext("/", this::handle);
-            executor = Executors.newFixedThreadPool(4, r -> {
+            executor = Executors.newFixedThreadPool(RELAY_THREADS, r -> {
                 Thread t = new Thread(r, "lan-hub");
                 t.setDaemon(true);
                 return t;
@@ -225,6 +233,7 @@ public class LanHubService {
             executor = null;
         }
         clients.clear();
+        relays = new RelayStore();
         token = "";
         if (was) {
             log("[內網伺服器] 已停止，清除暫存資料");
@@ -275,12 +284,221 @@ public class LanHubService {
                 send(ex, code, code == 200 ? ok() : error(code == 404 ? "同事不在線上" : "訊息不合格"));
                 return;
             }
+            if (path.equals("/api/peer/relay") || path.startsWith("/api/peer/relay/")) {
+                handleRelay(ex, path, method);
+                return;
+            }
             send(ex, 404, error("內網迷你伺服器尚未支援這個功能"));
         } catch (Exception e) {
             send(ex, 500, error("內部錯誤"));
         } finally {
             ex.close();
         }
+    }
+
+    // ---- 同事直傳（檔案只在記憶體轉手，沿用 RelayStore，與正式 Server 同協定） ----
+
+    private static Map<String, String> queryParams(HttpExchange ex) {
+        Map<String, String> out = new LinkedHashMap<>();
+        String raw = ex.getRequestURI().getRawQuery();
+        if (raw == null || raw.isEmpty()) {
+            return out;
+        }
+        for (String part : raw.split("&")) {
+            int i = part.indexOf('=');
+            String k = i < 0 ? part : part.substring(0, i);
+            String v = i < 0 ? "" : part.substring(i + 1);
+            try {
+                out.put(URLDecoder.decode(k, "UTF-8"), URLDecoder.decode(v, "UTF-8"));
+            } catch (Exception ignore) {
+                // 壞掉的參數直接略過
+            }
+        }
+        return out;
+    }
+
+    private static long longParam(Map<String, String> q, String key, long fallback) {
+        try {
+            return Long.parseLong(q.getOrDefault(key, ""));
+        } catch (NumberFormatException ex) {
+            return fallback;
+        }
+    }
+
+    private static String requesterId(HttpExchange ex, Map<String, String> q) {
+        String fromQuery = q.getOrDefault("clientId", "");
+        if (!fromQuery.isBlank()) {
+            return cleanClientId(fromQuery);
+        }
+        String header = ex.getRequestHeaders().getFirst("X-PunchClock-Client");
+        if (header == null || header.isBlank()) {
+            return "";
+        }
+        try {
+            return cleanClientId(URLDecoder.decode(header.trim(), "UTF-8"));
+        } catch (Exception e) {
+            return cleanClientId(header.trim());
+        }
+    }
+
+    private void handleRelay(HttpExchange ex, String path, String method) throws IOException {
+        RelayStore store = relays;
+        Map<String, String> q = queryParams(ex);
+        String rest = path.length() > "/api/peer/relay".length() ? path.substring("/api/peer/relay/".length()) : "";
+        if (rest.isEmpty()) {
+            if ("POST".equals(method)) {
+                relayBegin(ex, store);
+                return;
+            }
+            send(ex, 404, error("不支援"));
+            return;
+        }
+        String[] seg = rest.split("/");
+        String relayId = seg[0];
+        String action = seg.length > 1 ? seg[1] : "";
+        String who = requesterId(ex, q);
+        long waitMs = Math.max(0L, Math.min(PeerFileRules.RELAY_LONG_POLL_MS, longParam(q, "wait", 0L)));
+        if (seg.length == 1 && "GET".equals(method)) {
+            respondRelay(ex, store.await(relayId, who, longParam(q, "since", 0L), waitMs), who, null);
+        } else if (seg.length == 1 && "DELETE".equals(method)) {
+            respondRelay(ex, store.cancel(relayId, who), who, null);
+        } else if ("accept".equals(action) && "POST".equals(method)) {
+            respondRelay(ex, store.accept(relayId, who), who, null);
+        } else if ("complete".equals(action) && "POST".equals(method)) {
+            respondRelay(ex, store.complete(relayId, who), who, null);
+        } else if ("chunk".equals(action) && "PUT".equals(method)) {
+            long offset = longParam(q, "offset", -1L);
+            if (offset < 0) {
+                send(ex, 400, error("缺少 offset"));
+                return;
+            }
+            String len = ex.getRequestHeaders().getFirst("Content-Length");
+            if (len != null && len.matches("\\d+") && Long.parseLong(len) > RelayStore.MAX_CHUNK_BYTES) {
+                send(ex, 413, error("分段超過上限"));
+                return;
+            }
+            RelayStore.Result result;
+            try (InputStream in = ex.getRequestBody()) {
+                result = store.push(relayId, who, offset, in);
+            } catch (IOException e) {
+                result = store.await(relayId, who, Long.MAX_VALUE, 0L);
+            }
+            respondRelay(ex, result, who, null);
+        } else if ("chunk".equals(action) && "GET".equals(method)) {
+            long offset = longParam(q, "offset", -1L);
+            if (offset < 0) {
+                send(ex, 400, error("缺少 offset"));
+                return;
+            }
+            RelayStore.ChunkResult chunk = store.take(relayId, who, offset, waitMs);
+            if (chunk.status == RelayStore.ChunkResult.Status.NO_DATA) {
+                ex.sendResponseHeaders(204, -1);
+                return;
+            }
+            if (chunk.status != RelayStore.ChunkResult.Status.DATA) {
+                respondRelay(ex, chunk.result, who, null);
+                return;
+            }
+            ex.getResponseHeaders().set("Content-Type", "application/octet-stream");
+            ex.getResponseHeaders().set("X-Relay-Offset", String.valueOf(chunk.offset));
+            ex.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+            ex.getResponseHeaders().set("Cache-Control", "no-store");
+            ex.sendResponseHeaders(200, chunk.data.length);
+            try (OutputStream out = ex.getResponseBody()) {
+                out.write(chunk.data);
+            }
+        } else {
+            send(ex, 404, error("不支援"));
+        }
+    }
+
+    private void relayBegin(HttpExchange ex, RelayStore store) throws IOException {
+        JsonObject body = readJson(ex);
+        if (body == null) {
+            send(ex, 400, error("請求格式錯誤"));
+            return;
+        }
+        String from = cleanClientId(str(body, "fromClientId"));
+        String to = cleanClientId(str(body, "toClientId"));
+        ClientInfo target = clients.get(to);
+        if (to.isEmpty() || from.isEmpty() || !clients.containsKey(from)) {
+            send(ex, 400, error("缺少收件人或發送者"));
+            return;
+        }
+        if (target == null || clock.getAsLong() - target.lastSeenMs > RELAY_RECIPIENT_FRESH_MS) {
+            Map<String, Object> m = error("對方目前不在線，無法直傳");
+            m.put("code", "RECIPIENT_OFFLINE");
+            send(ex, 409, m);
+            return;
+        }
+        if (!target.capabilities.contains(PeerFileRules.CAPABILITY_RELAY)) {
+            Map<String, Object> m = error("對方的桌面端版本不支援直傳");
+            m.put("code", "RECIPIENT_UNSUPPORTED");
+            send(ex, 409, m);
+            return;
+        }
+        long size = -1L;
+        if (body.has("size") && body.get("size").isJsonPrimitive()) {
+            try {
+                size = body.get("size").getAsLong();
+            } catch (NumberFormatException ignore) {
+                size = -1L;
+            }
+        }
+        RelayStore.Result result = store.begin(from, to, str(body, "filename"), str(body, "kind"), size);
+        if (result.ok()) {
+            String action = "RELAY|" + PeerFileRules.encodeName(result.fromClientId)
+                    + "|" + result.relayId
+                    + "|" + PeerFileRules.encodeName(result.filename)
+                    + "|" + result.size
+                    + "|" + PeerFileRules.normalizeKind(result.kind)
+                    + "|" + clock.getAsLong();
+            synchronized (target.pending) {
+                while (target.pending.size() >= MAX_PENDING_PER_CLIENT) {
+                    target.pending.pollFirst();
+                }
+                target.pending.addLast(action);
+            }
+            respondRelay(ex, result, from, "已通知對方，約 15 秒內會跳出接收提示");
+            return;
+        }
+        respondRelay(ex, result, from, null);
+    }
+
+    private static void respondRelay(HttpExchange ex, RelayStore.Result result, String requester,
+                                     String messageOverride) throws IOException {
+        int status;
+        switch (result.status) {
+            case OK:
+                status = 200;
+                break;
+            case CONFLICT:
+                status = 409;
+                break;
+            case NOT_FOUND:
+                status = 404;
+                break;
+            case FORBIDDEN:
+                status = 403;
+                break;
+            case GONE:
+                status = 410;
+                break;
+            case BUSY:
+                status = 503;
+                break;
+            default:
+                status = 400;
+                break;
+        }
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("success", result.ok());
+        response.put("message", messageOverride != null ? messageOverride : result.message);
+        if (result.status == RelayStore.Result.Status.BUSY) {
+            response.put("code", "BUSY");
+        }
+        response.putAll(result.view(requester));
+        send(ex, status, response);
     }
 
     private boolean authorized(HttpExchange ex) {
@@ -360,6 +578,15 @@ public class LanHubService {
         }
         c.taskCount = tasks;
         c.scheduledCount = scheduled;
+        if (body.has("capabilities") && body.get("capabilities").isJsonArray()) {
+            List<String> caps = new ArrayList<>();
+            for (JsonElement e : body.getAsJsonArray("capabilities")) {
+                if (e.isJsonPrimitive() && caps.size() < 8) {
+                    caps.add(limit(e.getAsString(), 32));
+                }
+            }
+            c.capabilities = caps;
+        }
         c.lastSeenMs = clock.getAsLong();
         List<String> actions;
         synchronized (c.pending) {
@@ -438,6 +665,10 @@ public class LanHubService {
         synchronized (c.pending) {
             return c.pending.size();
         }
+    }
+
+    long relayBufferedBytes() {
+        return relays.bufferedBytes();
     }
 
     int clientCount() {

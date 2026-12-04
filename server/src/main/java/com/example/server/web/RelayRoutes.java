@@ -4,7 +4,7 @@ import com.example.PeerFileRules;
 import com.example.server.auth.AuthService;
 import com.example.server.store.ClientStore;
 import com.example.server.store.ClientStore.PeerResult;
-import com.example.server.store.RelayStore;
+import com.example.RelayStore;
 import com.google.gson.Gson;
 import io.javalin.Javalin;
 import io.javalin.http.Context;

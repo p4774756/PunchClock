@@ -1,6 +1,5 @@
-package com.example.server.store;
+package com.example;
 
-import com.example.PeerFileRules;
 
 import java.io.IOException;
 import java.io.InputStream;
