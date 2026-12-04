@@ -739,7 +739,15 @@ export async function mountMeridianGirl(ctx) {
   const nm = new THREE.Matrix3();
   const raycaster = new THREE.Raycaster();
 
-  let flowState = { on: false, meta: null, paths: [], duration: 8, start: 0, u: 0, code: null, forcedU: null };
+  // 流光：預設關閉（只看靜態經絡線）；開啟後只在「選中的那一條」流動，速度慢、可暫停。
+  const FLOW_SPEEDS = [
+    { id: 'slow', label: '慢', mul: 0.32 },
+    { id: 'mid', label: '中', mul: 0.55 },
+    { id: 'fast', label: '快', mul: 1 }
+  ];
+  const flowOpts = { enabled: false, paused: false, speed: 'slow' };
+  const standalone = !!(ctx.opts && ctx.opts.standalone);
+  let flowState = { on: false, meta: null, paths: [], duration: 8, start: 0, t: 0, lastNow: 0, u: 0, code: null, forcedU: null };
 
   function stopFlow() {
     flowState.on = false;
@@ -791,7 +799,7 @@ export async function mountMeridianGirl(ctx) {
   }
 
   function startFlow(meridianId) {
-    if (!active || !isTwelveMeridian(meridianId)) {
+    if (!flowOpts.enabled || !active || !isTwelveMeridian(meridianId)) {
       stopFlow();
       return;
     }
@@ -811,6 +819,8 @@ export async function mountMeridianGirl(ctx) {
     flowState.paths = paths;
     flowState.duration = flowLoopDurationSec(paths[0].total);
     flowState.start = performance.now();
+    flowState.t = 0;
+    flowState.lastNow = 0;
     flowState.u = 0;
     flowState.code = meta.codes[0];
     flowState.forcedU = null;
@@ -829,7 +839,7 @@ export async function mountMeridianGirl(ctx) {
     const path = flowState.paths[0];
     if (!path) return 0;
     if (flowState.forcedU != null) return flowState.forcedU * path.total;
-    const tSec = Math.max(0, ((now || performance.now()) - flowState.start) / 1000);
+    const tSec = Math.max(0, flowState.t);
     if (sceneState && sceneState.reducedMotion && flowState.meta) {
       const n = flowState.meta.codes.length;
       if (!n) return 0;
@@ -955,6 +965,11 @@ export async function mountMeridianGirl(ctx) {
   }
 
   function startTurn(toFacing) {
+    if (standalone) {
+      // 攝影棚模式：模特不轉身，改由鏡頭繞著她轉（可 360°）。
+      if (typeof ctx.setView === 'function') ctx.setView(toFacing ? 'back' : 'front');
+      return;
+    }
     if (toFacing === facing) return;
     facing = toFacing;
     const to = facing ? Math.PI : 0;
@@ -1176,11 +1191,26 @@ export async function mountMeridianGirl(ctx) {
     const it = inst[ii];
     ring.position.copy(it.p).addScaledVector(it.n, ACUPOINT_DOT_OFFSET * 1.5);
     ring.visible = true;
-    const target = facing ? 0 : Math.PI;
-    if (!instFacesCamera(ii) && instFacesCamera(ii, target)) startTurn(facing ? 0 : 1);
+    if (standalone) {
+      focusInst(ii);
+    } else {
+      const target = facing ? 0 : Math.PI;
+      if (!instFacesCamera(ii) && instFacesCamera(ii, target)) startTurn(facing ? 0 : 1);
+    }
     const at = order.indexOf(it.pi);
     card.innerHTML = acupointCardHtml(acupointCardModelWithRegion(points[it.pi]), at < 0 ? it.pi : at, at < 0 ? points.length : order.length);
     card.hidden = false;
+  }
+
+  /** 鏡頭轉到某穴位（腳底穴位會轉到下方）。 */
+  function focusInst(ii) {
+    if (typeof ctx.focusPoint !== 'function') return;
+    const it = inst[ii];
+    model.updateMatrixWorld(true);
+    const pos = it.p.clone().applyMatrix4(model.matrixWorld);
+    nm.getNormalMatrix(model.matrixWorld);
+    const nrm = it.n.clone().applyMatrix3(nm).normalize();
+    ctx.focusPoint(pos, nrm);
   }
 
   function bestInstForPoint(pi) {
@@ -1215,7 +1245,7 @@ export async function mountMeridianGirl(ctx) {
     camera.updateMatrixWorld(true);
     model.updateMatrixWorld(true);
     const coarse = !!(win.matchMedia && win.matchMedia('(pointer: coarse)').matches);
-    const radius = coarse ? 22 : 13;
+    const radius = coarse ? 30 : 13;
     ptr.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(ptr, camera);
     const bodyHits = raycaster.intersectObjects(skinMeshes.length ? skinMeshes : [model], true);
@@ -1241,7 +1271,7 @@ export async function mountMeridianGirl(ctx) {
 
   function activate(role) {
     if (role === '2f:girl') {
-      startTurn(facing ? 0 : 1);
+      if (!standalone) startTurn(facing ? 0 : 1);
       return;
     }
     const m = /^2f:acu:(\d+)$/.exec(role || '');
@@ -1297,8 +1327,33 @@ export async function mountMeridianGirl(ctx) {
       const s = sceneState.reducedMotion ? 0.06 : 0.055 + Math.sin(elapsed * 5) * 0.012;
       ring.scale.set(s, s, 1);
     }
-    if (flowState.on) paintFlow(now || performance.now(), false);
+    if (flowState.on) {
+      const n = now || performance.now();
+      const dt = flowState.lastNow ? Math.min(0.1, Math.max(0, (n - flowState.lastNow) / 1000)) : 0;
+      flowState.lastNow = n;
+      if (!flowOpts.paused) {
+        const sp = FLOW_SPEEDS.find((x) => x.id === flowOpts.speed) || FLOW_SPEEDS[0];
+        flowState.t += dt * sp.mul;
+      }
+      paintFlow(n, false);
+    }
   }
+
+  function applyFlowOptions() {
+    if (flowOpts.enabled && mode === 'meridian' && isTwelveMeridian(meridian) && active) {
+      if (!flowState.on) startFlow(meridian);
+    } else {
+      stopFlow();
+    }
+    dirtyScene();
+  }
+  function setFlowEnabled(on) { flowOpts.enabled = !!on; applyFlowOptions(); return { ...flowOpts }; }
+  function setFlowPaused(p) { flowOpts.paused = !!p; return { ...flowOpts }; }
+  function setFlowSpeed(id) {
+    if (FLOW_SPEEDS.some((x) => x.id === id)) flowOpts.speed = id;
+    return { ...flowOpts };
+  }
+  function getFlowOptions() { return { ...flowOpts, speeds: FLOW_SPEEDS.map((x) => ({ id: x.id, label: x.label })) }; }
 
   /** 測試／截圖用：某穴（面向鏡頭那一側）在畫面上的位置。 */
   function screenPosOf(code) {
@@ -1325,6 +1380,22 @@ export async function mountMeridianGirl(ctx) {
     tick,
     closeCard,
     select,
+    listPoints() {
+      return order.map((pi) => ({ code: points[pi].code, name: points[pi].name, meridianId: points[pi].meridianId }));
+    },
+    selectCode(code) {
+      const pi = points.findIndex((p) => p.code === code);
+      if (pi < 0) return false;
+      const ii = bestInstForPoint(pi);
+      if (ii < 0) return false;
+      select(ii);
+      return true;
+    },
+    getSelectedCode() { return selected >= 0 ? points[inst[selected].pi].code : null; },
+    setFlowEnabled,
+    setFlowPaused,
+    setFlowSpeed,
+    getFlowOptions,
     setMeridian,
     setFilter,
     onFilterChange,

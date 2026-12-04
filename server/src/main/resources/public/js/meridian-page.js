@@ -6,6 +6,7 @@ import {
   mountMeridianScene
 } from './private-team-meridian-scene.js';
 import { createTransitionController } from './private-team-transition.js';
+import { mountMeridianControls } from './meridian-controls.js';
 
 function syncViewport(doc, win, rootEl) {
   if (!doc || !win || !rootEl) return;
@@ -83,6 +84,7 @@ export function mountMeridianPage(opts) {
 
   const scene = mountMeridianScene(canvas, { doc, win, standalone: true });
   if (win) win.__meridianScene = scene;
+  const controls = mountMeridianControls({ doc, win, host: stage, scene });
   const periodBtn = hud.querySelector('[data-pt-meridian-period]');
   const periodLabel = hud.querySelector('[data-pt-meridian-period-label]');
 
@@ -141,6 +143,7 @@ export function mountMeridianPage(opts) {
       if (typeof doc.removeEventListener === 'function') {
         doc.removeEventListener('keydown', ignoreNavigationKeys, true);
       }
+      if (controls && controls.destroy) controls.destroy();
       if (unbindViewport) unbindViewport();
       if (scene && scene.destroy) scene.destroy();
     },

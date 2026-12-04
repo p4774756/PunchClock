@@ -3,29 +3,39 @@
 import * as THREE from './vendor/three.module.min.js';
 import {
   buildFloor2,
-  isFloor2Standalone
+  isFloor2Standalone,
+  FLOOR2_BASE_Y
 } from './private-team-scene-2f.js';
+import {
+  STUDIO_DRAG_THRESHOLD_PX,
+  STUDIO_VIEWS,
+  baseOrbit,
+  clampStudioPitch,
+  easeInOut,
+  lerpView,
+  platformOpacity,
+  studioCameraOffset,
+  studioFocusPreset,
+  studioPitchFromDrag,
+  studioPitchMomentum,
+  studioPitchVelocity,
+  studioViewPreset,
+  studioYawFromDrag,
+  studioYawMomentum,
+  studioYawVelocity,
+  wrapAngle
+} from './meridian-studio.js';
 import {
   PRIVATE_TEAM_CAM_BASE,
   PRIVATE_TEAM_CAM_LOOK,
-  clampPrivateTeamPitch,
-  clampPrivateTeamYawViewport,
   clampPrivateTeamZoom,
   privateTeamDefaultFov,
-  privateTeamDefaultYaw,
   privateTeamDefaultZoom,
-  privateTeamDragExceedsThreshold,
   privateTeamNarrowPortrait,
   privateTeamPanHintShouldShow,
   privateTeamPinchZoomFactor,
-  privateTeamPitchDragVelocityRadPerMs,
-  privateTeamPitchFromDragDelta,
-  privateTeamPitchMomentumTick,
   privateTeamSceneAntialiasEnabled,
-  privateTeamScenePixelRatio,
-  privateTeamYawDragVelocityRadPerMs,
-  privateTeamYawFromDragDelta,
-  privateTeamYawMomentumTick
+  privateTeamScenePixelRatio
 } from './private-team-scene-controls.js';
 import {
   privateTeamSceneLighting,
@@ -56,6 +66,33 @@ export function meridianPeriodLabel(mode, resolved) {
   if (mode === 'sunset') return '黃昏';
   if (mode === 'night') return '夜間';
   return '白天';
+}
+
+const STUDIO_BG = {
+  day: ['#34406a', '#1c2542', '#0f1426'],
+  sunset: ['#4a3a5e', '#251d3d', '#120f22'],
+  night: ['#141c34', '#0b1124', '#04060d']
+};
+const studioBgCache = {};
+
+/** 攝影棚背景：由上到下的柔和漸層（只畫一次、依時段快取）。 */
+function studioBackground(doc, period) {
+  const key = STUDIO_BG[period] ? period : 'day';
+  if (studioBgCache[key]) return studioBgCache[key];
+  const c = doc.createElement('canvas');
+  c.width = 8;
+  c.height = 256;
+  const g = c.getContext('2d');
+  const grd = g.createLinearGradient(0, 0, 0, 256);
+  grd.addColorStop(0, STUDIO_BG[key][0]);
+  grd.addColorStop(0.55, STUDIO_BG[key][1]);
+  grd.addColorStop(1, STUDIO_BG[key][2]);
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 8, 256);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  studioBgCache[key] = t;
+  return t;
 }
 
 export function resolveMeridianPeriod(mode, now) {
@@ -98,6 +135,7 @@ export function mountMeridianScene(canvas, opts) {
   const scene = new THREE.Scene();
   const camLook = new THREE.Vector3(PRIVATE_TEAM_CAM_LOOK.x, PRIVATE_TEAM_CAM_LOOK.y, PRIVATE_TEAM_CAM_LOOK.z);
   const camBase = new THREE.Vector3(PRIVATE_TEAM_CAM_BASE.x, PRIVATE_TEAM_CAM_BASE.y, PRIVATE_TEAM_CAM_BASE.z);
+  const orbitBase = baseOrbit(camBase, camLook);
   const camYawAxis = new THREE.Vector3(0, 1, 0);
   const camOrbitDir = new THREE.Vector3();
   const camPitchAxis = new THREE.Vector3();
@@ -111,6 +149,9 @@ export function mountMeridianScene(canvas, opts) {
   let lastTick = 0;
   let lastAutoPeriodMs = 0;
   let periodMode = 'auto';
+  let lastActiveMs = 0;
+  let viewTween = null;
+  function markActive() { lastActiveMs = (win.performance && win.performance.now) ? win.performance.now() : 0; }
 
   function sceneViewportSize() {
     const parent = canvas.parentElement;
@@ -167,16 +208,16 @@ export function mountMeridianScene(canvas, opts) {
 
   function applyCameraView() {
     sceneState.zoomFactor = clampPrivateTeamZoom(sceneState.zoomFactor);
-    camOrbitDir.copy(camBase).sub(camLook);
-    camOrbitDir.applyAxisAngle(camYawAxis, sceneState.yawRadians);
-    camPitchAxis.crossVectors(camYawAxis, camOrbitDir);
-    if (camPitchAxis.lengthSq() < 1e-12) camPitchAxis.set(1, 0, 0);
-    else camPitchAxis.normalize();
-    camOrbitDir.applyAxisAngle(camPitchAxis, sceneState.pitchRadians);
+    sceneState.pitchRadians = clampStudioPitch(sceneState.pitchRadians, orbitBase.elev);
     const floorZoomMul = Number.isFinite(sceneState.floorZoomMul) ? sceneState.floorZoomMul : 1;
-    camera.position.copy(camLook).add(camOrbitDir.multiplyScalar(sceneState.zoomFactor * floorZoomMul));
+    const dist = orbitBase.dist * sceneState.zoomFactor * floorZoomMul * 0.82;
+    const off = studioCameraOffset(orbitBase, sceneState.yawRadians, sceneState.pitchRadians, dist);
+    camera.position.set(camLook.x + off.x, camLook.y + off.y, camLook.z + off.z);
     camera.lookAt(camLook);
     camera.updateMatrixWorld(true);
+    const f2 = sceneState.floor2;
+    if (f2 && typeof f2.setStudioOpacity === 'function') f2.setStudioOpacity(platformOpacity(off.elev));
+    markActive();
   }
 
   function applyZoom(factor, fromUser) {
@@ -190,8 +231,9 @@ export function mountMeridianScene(canvas, opts) {
     camera.fov = privateTeamDefaultFov(vp.w, vp.h);
     camera.updateProjectionMatrix();
     if (!sceneState.userAdjustedOrbit) {
-      sceneState.yawRadians = privateTeamDefaultYaw(vp.w, vp.h);
-      sceneState.pitchRadians = 0;
+      const front = studioViewPreset('front', orbitBase);
+      sceneState.yawRadians = front.yaw;
+      sceneState.pitchRadians = front.pitch;
     }
     if (!userAdjustedZoom) {
       sceneState.zoomFactor = privateTeamDefaultZoom(vp.w, vp.h);
@@ -201,7 +243,7 @@ export function mountMeridianScene(canvas, opts) {
   }
 
   const lighting0 = privateTeamSceneLighting('day');
-  scene.background = new THREE.Color(lighting0.background);
+  scene.background = studioBackground(doc, 'day');
   const amb = new THREE.AmbientLight(lighting0.ambColor, lighting0.amb);
   const hemi = new THREE.HemisphereLight(0xe4eeff, 0x6a7078, lighting0.hemi);
   const dir = new THREE.DirectionalLight(lighting0.dirColor, lighting0.dir + (lighting0.dirBoost || 0));
@@ -216,7 +258,7 @@ export function mountMeridianScene(canvas, opts) {
     const p = PERIODS.includes(period) ? period : 'day';
     sceneState.windowVistaPeriod = p;
     const lighting = privateTeamSceneLighting(p);
-    scene.background = new THREE.Color(lighting.background);
+    scene.background = studioBackground(doc, p);
     amb.color.setHex(lighting.ambColor);
     amb.intensity = lighting.amb;
     hemi.intensity = lighting.hemi;
@@ -236,6 +278,8 @@ export function mountMeridianScene(canvas, opts) {
     clickables,
     doc,
     win,
+    setView,
+    focusPoint,
     opts: sceneOpts
   });
   sceneState.floor2 = floor2;
@@ -304,6 +348,8 @@ export function mountMeridianScene(canvas, opts) {
   function handlePointerDown(ev) {
     if (!sceneState.sceneInputEnabled) return;
     activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    viewTween = null;
+    markActive();
     if (activePointers.size >= 2) {
       pinchActive = true;
       pinchStartDist = pointerDistance();
@@ -339,10 +385,11 @@ export function mountMeridianScene(canvas, opts) {
     if (!pinchActive && orbitPointerId === ev.pointerId && activePointers.size === 1) {
       const dx = ev.clientX - orbitStartX;
       const dy = ev.clientY - orbitStartY;
-      if (!orbitDragged && privateTeamDragExceedsThreshold(dx, dy)) {
+      if (!orbitDragged && Math.hypot(dx, dy) > STUDIO_DRAG_THRESHOLD_PX) {
         orbitDragged = true;
         sceneState.userAdjustedOrbit = true;
         try { canvas.setPointerCapture(ev.pointerId); } catch (_e) { /* noop */ }
+      markActive();
       }
       if (orbitDragged) {
         const rect = canvas.getBoundingClientRect();
@@ -351,8 +398,9 @@ export function mountMeridianScene(canvas, opts) {
         orbitLastClientY = ev.clientY;
         orbitLastMoveMs = performance.now();
         const canvasH = vp.h || rect.height;
-        sceneState.yawRadians = privateTeamYawFromDragDelta(dx, rect.width, orbitStartYaw, canvasH);
-        sceneState.pitchRadians = privateTeamPitchFromDragDelta(dy, canvasH, orbitStartPitch);
+        viewTween = null;
+        sceneState.yawRadians = studioYawFromDrag(orbitStartYaw, dx, rect.width);
+        sceneState.pitchRadians = studioPitchFromDrag(orbitStartPitch, dy, canvasH, orbitBase.elev);
         applyCameraView();
         ev.preventDefault();
         canvas.style.cursor = 'grabbing';
@@ -395,6 +443,8 @@ export function mountMeridianScene(canvas, opts) {
     if (activePointers.size < 2) {
       pinchActive = false;
       pinchStartDist = 0;
+      // 雙指放開一指後，剩下那指不接手旋轉（否則模型會跳一下）；要再按一次才開始轉。
+      if (activePointers.size === 1) resetOrbitGesture();
     }
   }
 
@@ -409,12 +459,11 @@ export function mountMeridianScene(canvas, opts) {
           const rect = canvas.getBoundingClientRect();
           const dt = Math.max(performance.now() - orbitLastMoveMs, 16);
           const canvasH = vp.h || rect.height;
-          sceneState.yawMomentumVel = privateTeamYawDragVelocityRadPerMs(
-            ev.clientX - orbitLastClientX, dt, rect.width, canvasH
-          );
-          sceneState.pitchMomentumVel = privateTeamPitchDragVelocityRadPerMs(
-            ev.clientY - orbitLastClientY, dt, canvasH
-          );
+          const idleMs = performance.now() - orbitLastMoveMs;
+          if (idleMs < 90) {
+            sceneState.yawMomentumVel = studioYawVelocity(ev.clientX - orbitLastClientX, dt, rect.width);
+            sceneState.pitchMomentumVel = studioPitchVelocity(ev.clientY - orbitLastClientY, dt, canvasH);
+          }
         }
       }
       resetOrbitGesture();
@@ -461,22 +510,78 @@ export function mountMeridianScene(canvas, opts) {
   if (typeof win.addEventListener === 'function') win.addEventListener('resize', resize);
 
   function tickMomentum(dtMs) {
-    if (sceneState.reducedMotion) return;
-    const vp = sceneViewportSize();
     let moved = false;
-    if (sceneState.yawMomentumVel) {
-      const next = privateTeamYawMomentumTick(sceneState.yawRadians, sceneState.yawMomentumVel, dtMs, vp.w, vp.h);
-      sceneState.yawRadians = clampPrivateTeamYawViewport(next.yaw, vp.w, vp.h);
-      sceneState.yawMomentumVel = next.vel;
+    if (viewTween) {
+      const t = Math.min(1, (performance.now() - viewTween.start) / viewTween.ms);
+      const v = lerpView(viewTween.from, viewTween.to, easeInOut(t));
+      sceneState.yawRadians = v.yaw;
+      sceneState.pitchRadians = v.pitch;
+      setLookRel(v.look);
+      sceneState.floorZoomMul = v.zoomMul;
+      if (t >= 1) {
+        sceneState.yawRadians = wrapAngle(sceneState.yawRadians);
+        viewTween = null;
+      }
       moved = true;
     }
-    if (sceneState.pitchMomentumVel) {
-      const next = privateTeamPitchMomentumTick(sceneState.pitchRadians, sceneState.pitchMomentumVel, dtMs, vp.h);
-      sceneState.pitchRadians = clampPrivateTeamPitch(next.pitch);
-      sceneState.pitchMomentumVel = next.vel;
-      moved = true;
+    if (!sceneState.reducedMotion) {
+      if (sceneState.yawMomentumVel) {
+        const next = studioYawMomentum(sceneState.yawRadians, sceneState.yawMomentumVel, dtMs);
+        sceneState.yawRadians = next.yaw;
+        sceneState.yawMomentumVel = next.vel;
+        moved = true;
+      }
+      if (sceneState.pitchMomentumVel) {
+        const next = studioPitchMomentum(sceneState.pitchRadians, sceneState.pitchMomentumVel, dtMs, orbitBase.elev);
+        sceneState.pitchRadians = next.pitch;
+        sceneState.pitchMomentumVel = next.vel;
+        moved = true;
+      }
     }
     if (moved) applyCameraView();
+  }
+
+  function setLookRel(rel) {
+    const y = FLOOR2_BASE_Y + rel;
+    const dy = y - camLook.y;
+    camLook.y = y;
+    camBase.y += dy;
+  }
+
+  function currentView() {
+    return { yaw: sceneState.yawRadians, pitch: sceneState.pitchRadians, look: camLook.y - FLOOR2_BASE_Y, zoomMul: Number.isFinite(sceneState.floorZoomMul) ? sceneState.floorZoomMul : 1 };
+  }
+
+  /** 平滑轉到某個視角；減少動態偏好時直接切換。 */
+  function animateTo(preset) {
+    sceneState.userAdjustedOrbit = true;
+    sceneState.yawMomentumVel = 0;
+    sceneState.pitchMomentumVel = 0;
+    const from = currentView();
+    from.yaw = wrapAngle(from.yaw);
+    const to = { yaw: preset.yaw, pitch: clampStudioPitch(preset.pitch, orbitBase.elev), look: preset.lookRel, zoomMul: preset.zoomMul };
+    if (sceneState.reducedMotion) {
+      sceneState.yawRadians = to.yaw;
+      sceneState.pitchRadians = to.pitch;
+      setLookRel(to.look);
+      sceneState.floorZoomMul = to.zoomMul;
+      viewTween = null;
+      applyCameraView();
+      return;
+    }
+    viewTween = { from, to, start: performance.now(), ms: 650 };
+    markActive();
+  }
+
+  function setView(id) {
+    if (!STUDIO_VIEWS.some((v) => v.id === id)) return false;
+    animateTo(studioViewPreset(id, orbitBase));
+    return true;
+  }
+
+  /** 穴位聚焦：normal / pos 為世界座標（pos.y 為絕對高度）。 */
+  function focusPoint(pos, normal) {
+    animateTo(studioFocusPreset(normal, pos.y - FLOOR2_BASE_Y, orbitBase));
   }
 
   function loop(now) {
@@ -484,6 +589,10 @@ export function mountMeridianScene(canvas, opts) {
     raf = win.requestAnimationFrame(loop);
     if (animationPaused) return;
     const dt = lastTick ? Math.min(64, now - lastTick) : 16;
+    // 閒置超過 2.5 秒且沒有流光動畫時降到約 8fps，省手機電力
+    const flowing = !!(floor2 && floor2.girl && floor2.girl.getFlow && floor2.girl.getFlow());
+    const idle = now - lastActiveMs > 2500 && !flowing && !viewTween;
+    if (idle && lastTick && now - lastTick < 120) return;
     lastTick = now;
     tickMomentum(dt);
     if (floor2 && typeof floor2.tick === 'function') floor2.tick(now, dt);
@@ -542,6 +651,11 @@ export function mountMeridianScene(canvas, opts) {
     hasPortal: () => !!(root.getObjectByName('floor2Portal') || (floor2 && floor2.portal)),
     hasGirl: () => !!(floor2 && floor2.girl),
     setAnimationPaused: (paused) => { animationPaused = !!paused; },
+    setView,
+    focusPoint,
+    getViews: () => STUDIO_VIEWS.slice(),
+    getOrbit: () => ({ yaw: sceneState.yawRadians, pitch: sceneState.pitchRadians, elev: orbitBase.elev - sceneState.pitchRadians }),
+    markActive,
     applyPeriod
   };
 }
