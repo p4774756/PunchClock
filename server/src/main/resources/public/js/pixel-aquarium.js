@@ -14,7 +14,7 @@ import {
 } from './pixel-aquarium-sub.js';
 import {
   REFRESH_MS, applyTankToAquarium, creatureCaption, fetchTankState, hitCreature, loadFoodPreference,
-  mountRaisingPanel, mountToast, parseTankState, releaseFish, saveFoodPreference, stepRaisingFx,
+  mountRaisingPanel, mountToast, parseTankState, saveFoodPreference, stepRaisingFx,
   tintPixels, normalizeSpriteVariant
 } from './pixel-aquarium-tank.js';
 import {
@@ -853,7 +853,6 @@ export function mountPixelAquarium(opts) {
   state.foodType = loadFoodPreference(win);
   const toast = mountToast({ doc, win });
   const tipEl = doc.querySelector('[data-aquarium-tip]');
-  const ownReleases = new Set();
   const shownNotices = new Set();
   let tipTimer = 0;
   let tipText = '';
@@ -888,7 +887,6 @@ export function mountPixelAquarium(opts) {
     const tank = raw && raw.creatures && raw.speciesCaps ? raw : parseTankState(raw);
     if (!tank) return null;
     applyTankToAquarium(state, tank);
-    if (raising) raising.setTank(tank);
     return tank;
   }
 
@@ -914,7 +912,6 @@ export function mountPixelAquarium(opts) {
     onTank(raw) { handleTank(raw); },
     onNotice(n) {
       if (n.kind === 'released' && n.id) {
-        if (ownReleases.has(n.id)) return;
         shownNotices.add(n.id);
       }
       toast.show(n.text);
@@ -940,20 +937,6 @@ export function mountPixelAquarium(opts) {
     onFood(food) {
       state.foodType = food;
       saveFoodPreference(win, food);
-    },
-    onRelease(species) {
-      raising.setBusy(true);
-      releaseFish(fetchFn, species, sync ? sync.clientId : null).then((r) => {
-        raising.setBusy(false);
-        if (r.ok) {
-          if (r.tank) handleTank(r.tank);
-          if (r.id) ownReleases.add(r.id);
-          if (r.message && !(r.id && shownNotices.has(r.id))) toast.show(r.message);
-        } else {
-          raising.showMessage(r.message);
-          if (r.status === 409) refreshTank();
-        }
-      });
     }
   });
   refreshTank();

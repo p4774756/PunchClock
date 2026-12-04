@@ -126,6 +126,14 @@ function isEmbedCloseLink(el) {
   return el.closest('a.roadmap-close-x, a.console-close-x, [data-embed-close]');
 }
 
+/** 下載頁內嵌時，點到卡片（.download-root）以外的地方算點背景。 */
+export function isDownloadBackdropClick(doc, target) {
+  const body = doc && doc.body;
+  if (!body || !body.classList || typeof body.classList.contains !== 'function' || !body.classList.contains('download-page')) return false;
+  if (!target || typeof target.closest !== 'function') return true;
+  return !target.closest('.download-root');
+}
+
 const wired = new WeakSet();
 
 export function wireEmbedClose(opts) {
@@ -138,6 +146,12 @@ export function wireEmbedClose(opts) {
 
   function onClick(ev) {
     const el = ev && ev.target;
+    // #1290 下載浮層：內嵌時只有白色卡片，點卡片以外的空白處（等同點背景）關閉
+    if (isEmbeddedWindow(w) && isDownloadBackdropClick(d, el)) {
+      if (typeof ev.preventDefault === 'function') ev.preventDefault();
+      postCloseOverlay(w);
+      return;
+    }
     const link = isEmbedCloseLink(el) || (el && el.parentElement && isEmbedCloseLink(el.parentElement));
     if (!link) return;
     if (!isEmbeddedWindow(w)) return;

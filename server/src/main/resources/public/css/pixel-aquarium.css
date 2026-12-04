@@ -465,6 +465,25 @@ body {
   background: #071e36;
 }
 
+/* #1290 下載浮層：不再有深色滿版外框，只剩半透明淡色背景＋白色下載卡片；點背景或 ✕ 關閉 */
+.aq-overlay[data-overlay-kind="download"] .aq-overlay-backdrop {
+  background: rgba(196, 222, 244, 0.34);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+
+.aq-overlay[data-overlay-kind="download"] .aq-overlay-panel {
+  margin: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.aq-overlay[data-overlay-kind="download"] .aq-overlay-iframe {
+  background: transparent;
+  color-scheme: light;
+}
+
 @keyframes aq-overlay-in {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -578,26 +597,13 @@ body.aq-overlay-open .aq-status {
   color: #9fd2f0;
 }
 
-.aq-raise-head + .aq-raise-foods + .aq-raise-head {
-  margin-top: 7px;
-  padding-top: 5px;
-  border-top: 2px solid rgba(127, 212, 255, 0.16);
-}
-
-.aq-raise-count {
-  color: #ffe08a;
-  font-weight: 700;
-}
-
-.aq-raise-foods,
-.aq-raise-list {
+.aq-raise-foods {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 3px;
 }
 
-.aq-raise-food,
-.aq-raise-fish {
+.aq-raise-food {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -616,13 +622,11 @@ body.aq-overlay-open .aq-status {
   -webkit-tap-highlight-color: transparent;
 }
 
-.aq-raise-food:hover,
-.aq-raise-fish:hover:not(:disabled) {
+.aq-raise-food:hover {
   border-color: #7fd4ff;
 }
 
 .aq-raise-food:focus-visible,
-.aq-raise-fish:focus-visible,
 .aq-raise-toggle:focus-visible {
   outline: 2px solid #a8e4ff;
   outline-offset: 1px;
@@ -632,11 +636,6 @@ body.aq-overlay-open .aq-status {
   border-color: #ffe08a;
   color: #fff6c8;
   background: rgba(60, 48, 12, 0.85);
-}
-
-.aq-raise-fish:disabled {
-  opacity: 0.38;
-  cursor: default;
 }
 
 .aq-food-ico {
@@ -660,16 +659,6 @@ body.aq-overlay-open .aq-status {
   height: 4px;
   background: #4f8a2e;
   box-shadow: inset 2px 0 0 #a6e07a;
-}
-
-.aq-raise-msg {
-  margin: 5px 0 0;
-  color: #ffc9a8;
-  white-space: normal;
-}
-
-.aq-raise-msg[hidden] {
-  display: none;
 }
 
 /* 一行輕量提示：上方置中，避開左上狀態卡與右上人數標 */

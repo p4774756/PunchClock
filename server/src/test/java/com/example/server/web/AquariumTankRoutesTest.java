@@ -276,6 +276,6 @@ public class AquariumTankRoutesTest {
         String home = get("/").body();
         assertTrue(home.contains("data-aquarium-raise-toggle"));
         assertTrue(home.contains("data-aquarium-food=\"shrimp\""));
-        assertTrue(home.contains("data-aquarium-release-count"));
+        assertFalse("#1291 起沒有放魚選單", home.contains("data-aquarium-release"));
     }
 }

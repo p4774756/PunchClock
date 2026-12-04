@@ -12,7 +12,8 @@ const {
   withEmbedNext,
   rewriteLoginHref,
   rewriteLoginLinksForEmbed,
-  wireEmbedClose
+  wireEmbedClose,
+  isDownloadBackdropClick
 } = await loadPublicModule('embed-close.js');
 
 test('isEmbeddedWindow 認得 ?embed=1 與 parent !== self', () => {
@@ -206,4 +207,15 @@ test('登入彈窗開著時 Esc 不關閉浮層', () => {
     preventDefault() {}
   });
   assert.equal(posted.length, 1);
+});
+
+test('isDownloadBackdropClick：下載頁內嵌時，卡片以外的點擊算點背景（#1290）', () => {
+  const page = { body: { classList: { contains: (c) => c === 'download-page' } } };
+  const other = { body: { classList: { contains: () => false } } };
+  const inCard = { closest: (sel) => (sel === '.download-root' ? {} : null) };
+  const outside = { closest: () => null };
+  assert.equal(isDownloadBackdropClick(page, outside), true);
+  assert.equal(isDownloadBackdropClick(page, inCard), false);
+  assert.equal(isDownloadBackdropClick(other, outside), false);
+  assert.equal(isDownloadBackdropClick({}, outside), false);
 });
