@@ -98,4 +98,191 @@
 @media (max-width: 720px) {
   .mc-root { max-width: calc(100% - 4.8rem); }
   .mc-btn { min-height: 2.6rem; padding: 0 0.6rem; }
+/* ===== 八段錦示範 ===== */
+html.bdj-lock,
+html.bdj-lock body { overflow: hidden; }
+
+.bdj-open {
+  position: absolute;
+  top: calc(var(--pt-vv-offset-top, 0px) + 0.75rem);
+  right: 0.75rem;
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  padding: 0.35rem 1.05rem 0.35rem 0.85rem;
+  border: 1px solid rgba(255, 236, 190, 0.85);
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f6c453, #e08a3a);
+  color: #2a1a05;
+  font: 700 1rem/1 "Noto Sans TC", system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  box-shadow: 0 6px 18px rgba(40, 24, 4, 0.35);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.bdj-open[hidden] { display: none; }
+.bdj-open:hover { filter: brightness(1.06); }
+.bdj-open-icon { font-size: 1.25rem; line-height: 1; }
+
+.bdj-root {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #182036;
+  color: #eef2fb;
+  font-family: "Noto Sans TC", system-ui, sans-serif;
+  touch-action: none;
+}
+.bdj-root[hidden] { display: none; }
+.bdj-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; outline: none; }
+.bdj-canvas:active { cursor: grabbing; }
+
+.bdj-close,
+.bdj-view,
+.bdj-play,
+.bdj-chip,
+.bdj-seg-btn {
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.bdj-close {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+  left: 0.75rem;
+  min-height: 2.5rem;
+  padding: 0 0.95rem;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  background: rgba(20, 28, 48, 0.78);
+  color: #fff;
+  font-weight: 600;
+}
+.bdj-views {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+  right: calc(min(23rem, 38vw) + 0.75rem);
+  display: flex;
+  gap: 0.35rem;
+}
+.bdj-view {
+  min-height: 2.5rem;
+  min-width: 3rem;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 0.7rem;
+  background: rgba(20, 28, 48, 0.72);
+  color: #fff;
+}
+.bdj-breath {
+  position: absolute;
+  left: 50%;
+  top: calc(env(safe-area-inset-top, 0px) + 0.9rem);
+  transform: translateX(-50%);
+  min-width: 3.4rem;
+  padding: 0.25rem 0.9rem;
+  border-radius: 999px;
+  text-align: center;
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+  background: rgba(20, 28, 48, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  transition: color 0.3s, border-color 0.3s;
+}
+.bdj-breath[data-breath="吸"] { color: #8fd3ff; border-color: #8fd3ff; }
+.bdj-breath[data-breath="吐"] { color: #ffc27a; border-color: #ffc27a; }
+.bdj-breath[data-breath="停"] { color: #d6dcec; }
+
+.bdj-panel {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: min(23rem, 38vw);
+  padding: calc(env(safe-area-inset-top, 0px) + 4rem) 1rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  background: linear-gradient(180deg, rgba(16, 22, 40, 0.88), rgba(16, 22, 40, 0.94));
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+.bdj-chips, .bdj-transport, .bdj-opts, .bdj-info { flex: none; }
+.bdj-chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.4rem; }
+.bdj-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  min-height: 3rem;
+  padding: 0.3rem 0.2rem;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 0.7rem;
+  background: rgba(255, 255, 255, 0.06);
+  color: #eef2fb;
+}
+.bdj-chip b { font-size: 0.8rem; opacity: 0.7; }
+.bdj-chip span { font-size: 0.95rem; font-weight: 700; }
+.bdj-chip.is-on { background: linear-gradient(135deg, #f6c453, #e08a3a); color: #2a1a05; border-color: transparent; }
+.bdj-chip.is-on b { opacity: 0.8; }
+
+.bdj-transport { display: flex; align-items: center; gap: 0.5rem; }
+.bdj-play {
+  flex: none;
+  width: 2.9rem;
+  height: 2.9rem;
+  border-radius: 50%;
+  border: 0;
+  background: #f6c453;
+  color: #2a1a05;
+  font-size: 1.15rem;
+}
+.bdj-scrub { flex: 1; min-width: 0; accent-color: #f6c453; height: 2rem; }
+.bdj-speed {
+  flex: none;
+  height: 2.4rem;
+  border-radius: 0.6rem;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(20, 28, 48, 0.9);
+  color: #fff;
+  padding: 0 0.3rem;
+}
+.bdj-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 0.9rem; font-size: 0.9rem; }
+.bdj-check { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2rem; }
+.bdj-seg { display: inline-flex; border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 0.6rem; overflow: hidden; }
+.bdj-seg-btn { min-height: 2.1rem; padding: 0 0.6rem; border: 0; background: transparent; color: #dfe6f6; font-size: 0.85rem; }
+.bdj-seg-btn.is-on { background: #f6c453; color: #2a1a05; font-weight: 700; }
+
+.bdj-info { font-size: 0.92rem; line-height: 1.6; }
+.bdj-title { margin: 0 0 0.3rem; font-size: 1.15rem; color: #ffd98a; }
+.bdj-mantra { margin: 0 0 0.5rem; color: #cfe0ff; }
+.bdj-tips { margin: 0 0 0.5rem; padding-left: 1.25rem; }
+.bdj-tips li { margin-bottom: 0.2rem; }
+.bdj-benefit { margin: 0 0 0.5rem; }
+.bdj-meridians { margin: 0 0 0.5rem; display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
+.bdj-meridians-label { opacity: 0.75; }
+.bdj-tag { padding: 0.05rem 0.5rem; border-radius: 999px; background: rgba(246, 196, 83, 0.18); color: #ffd98a; font-size: 0.82rem; }
+.bdj-note { margin: 0; font-size: 0.78rem; opacity: 0.6; }
+
+@media (max-width: 720px) {
+  .bdj-open { top: calc(env(safe-area-inset-top, 0px) + 0.6rem); bottom: auto; left: auto; right: 0.6rem; min-height: 2.75rem; }
+  .bdj-panel {
+    top: auto;
+    left: 0;
+    width: auto;
+    max-height: 46vh;
+    padding: 0.7rem 0.8rem calc(env(safe-area-inset-bottom, 0px) + 0.8rem);
+    border-left: 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 1rem 1rem 0 0;
+    gap: 0.55rem;
+  }
+  .bdj-chips { display: flex; overflow-x: auto; padding-bottom: 0.15rem; scrollbar-width: none; }
+  .bdj-chip { flex: 0 0 3.6rem; }
+  .bdj-views { top: calc(env(safe-area-inset-top, 0px) + 3.6rem); right: 0.6rem; flex-direction: column; }
+  .bdj-breath { top: calc(env(safe-area-inset-top, 0px) + 0.75rem); font-size: 1.25rem; }
+  .bdj-close { padding: 0 0.75rem; }
 }

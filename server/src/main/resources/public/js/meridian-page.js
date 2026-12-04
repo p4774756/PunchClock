@@ -7,6 +7,7 @@ import {
 } from './private-team-meridian-scene.js';
 import { createTransitionController } from './private-team-transition.js';
 import { mountMeridianControls } from './meridian-controls.js';
+import { mountBaduanjin } from './baduanjin-page.js';
 
 function syncViewport(doc, win, rootEl) {
   if (!doc || !win || !rootEl) return;
@@ -82,7 +83,21 @@ export function mountMeridianPage(opts) {
     stage.appendChild(hud);
   }
 
+  let sceneRef = null;
+  const baduanjin = mountBaduanjin({
+    doc,
+    win,
+    host: stage,
+    loadThree: () => import('./vendor/three.module.min.js'),
+    loadRig: () => import('./baduanjin-rig.js'),
+    // 八段錦覆蓋層開著時暫停底下的經絡場景，省電
+    onOpen: () => { if (sceneRef) sceneRef.setAnimationPaused(true); },
+    onClose: () => { if (sceneRef) sceneRef.setAnimationPaused(false); }
+  });
+  if (win) win.__baduanjin = baduanjin;
+
   const scene = mountMeridianScene(canvas, { doc, win, standalone: true });
+  sceneRef = scene;
   if (win) win.__meridianScene = scene;
   const controls = mountMeridianControls({ doc, win, host: stage, scene });
   const periodBtn = hud.querySelector('[data-pt-meridian-period]');
@@ -144,6 +159,7 @@ export function mountMeridianPage(opts) {
         doc.removeEventListener('keydown', ignoreNavigationKeys, true);
       }
       if (controls && controls.destroy) controls.destroy();
+      if (baduanjin && baduanjin.destroy) baduanjin.destroy();
       if (unbindViewport) unbindViewport();
       if (scene && scene.destroy) scene.destroy();
     },
