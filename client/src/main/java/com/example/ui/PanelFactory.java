@@ -24,12 +24,17 @@ public class PanelFactory {
     /** 裝置互動分頁／面板標題 */
     public static final String PEER_TAB_LABEL = "好友與傳檔";
 
-    /** 設定分頁的「連線」子分頁；雲端欄位在這一頁。 */
-    public static final int SETTINGS_CONNECTION_TAB = 0;
     /** 設定分頁的「外觀」子分頁。 */
-    public static final int SETTINGS_APPEARANCE_TAB = 1;
-    /** 設定分頁的「外掛」子分頁；啟用或隱藏各個外掛分頁。 */
-    public static final int SETTINGS_PLUGINS_TAB = 2;
+    public static final int SETTINGS_APPEARANCE_TAB = 0;
+    /** 設定分頁的「外掛」子分頁；啟用或隱藏各個外掛分頁。打開設定時預設停在這裡（#1296）。 */
+    public static final int SETTINGS_PLUGINS_TAB = 1;
+    /** 設定分頁的「進階連線」子分頁；雲端欄位在這一頁（選用功能，排在後面，#1296）。 */
+    public static final int SETTINGS_CONNECTION_TAB = 2;
+    /** 設定分頁「連線」的顯示名稱。 */
+    public static final String SETTINGS_CONNECTION_TITLE = "進階連線";
+    /** 雲端連線區塊最上方的選用說明（#1296）。 */
+    public static final String CLOUD_OPTIONAL_NOTE =
+            "選用功能：僅用於同步狀態、好友傳檔／聊天與共養魚缸；不啟用不影響本機工具、離線魚缸與程式更新。";
     /** 設定分頁的「關於」子分頁；版本與程式更新。 */
     public static final int SETTINGS_ABOUT_TAB = 3;
 
@@ -77,6 +82,12 @@ public class PanelFactory {
         JPanel cloud = new JPanel();
         cloud.setOpaque(false);
         cloud.setLayout(new BoxLayout(cloud, BoxLayout.Y_AXIS));
+        refs.cloudOptionalNote = new CompactShellPanels.WrappingLabel(CLOUD_OPTIONAL_NOTE);
+        refs.cloudOptionalNote.setFont(UiFonts.chinesePlain(12));
+        refs.cloudOptionalNote.setForeground(NightTheme.MUTED);
+        refs.cloudOptionalNote.setAlignmentX(Component.LEFT_ALIGNMENT);
+        cloud.add(refs.cloudOptionalNote);
+        cloud.add(Box.createVerticalStrut(8));
         cloud.add(formRow(tokenLabel, refs.heartbeatTokenField));
         cloud.add(Box.createVerticalStrut(10));
         cloud.add(formRowStretch(serverUrlLabel, refs.serverUrlCombo));
@@ -126,7 +137,7 @@ public class PanelFactory {
         markCandyScroll(refs.updateStatusDetailScroll);
 
         refs.checkUpdateButton = candyButton("檢查更新", CandyButton.Variant.SECONDARY, mainFont,
-                "立刻向伺服器問一次有沒有新版本");
+                "檢查有沒有新版本；沒連雲端時直接查 GitHub Releases");
         refs.applyUpdateButton = candyButton("現在更新", CandyButton.Variant.PRIMARY, boldFont,
                 "下載並重新啟動。設定與排程會保留。");
         refs.applyUpdateButton.setEnabled(false);
@@ -172,23 +183,23 @@ public class PanelFactory {
         tabs.setUI(new BasicTabbedPaneUI());
         tabs.setOpaque(false);
         tabs.setBackground(new Color(0, 0, 0, 0));
-        tabs.addTab("連線", settingsPage(
-                settingsSection("雲端連線", boldFont, cloud),
-                settingsSection("中繼 Proxy", boldFont, relayProxyRow(refs, mainFont, boldFont))));
         tabs.addTab("外觀", settingsPage(
                 settingsSection("私房相簿", boldFont, privateAlbumRow(refs, mainFont, boldFont, fieldFont)),
                 settingsSection("進階", boldFont, advancedRow(refs, mainFont, boldFont))));
         refs.pluginSettingsPanel = new PluginSettingsPanel(mainFont, boldFont);
         tabs.addTab("外掛", settingsPage(
                 settingsSection("已安裝的外掛", boldFont, refs.pluginSettingsPanel)));
+        tabs.addTab(SETTINGS_CONNECTION_TITLE, settingsPage(
+                settingsSection("雲端連線", boldFont, cloud),
+                settingsSection("中繼 Proxy", boldFont, relayProxyRow(refs, mainFont, boldFont))));
         tabs.addTab("關於", settingsPage(
                 settingsSection("版本", boldFont, versionInfo),
                 settingsSection("程式更新", boldFont, updates)));
-        tabs.setToolTipTextAt(SETTINGS_CONNECTION_TAB, "雲端連線與中繼 Proxy");
+        tabs.setToolTipTextAt(SETTINGS_CONNECTION_TAB, "選用：雲端連線與中繼 Proxy，不設定也能用本機工具與更新");
         tabs.setToolTipTextAt(SETTINGS_APPEARANCE_TAB, "私房相簿與進階選項");
         tabs.setToolTipTextAt(SETTINGS_PLUGINS_TAB, "開啟或隱藏各個外掛分頁");
         tabs.setToolTipTextAt(SETTINGS_ABOUT_TAB, "版本資訊與程式更新");
-        tabs.setSelectedIndex(SETTINGS_CONNECTION_TAB);
+        tabs.setSelectedIndex(SETTINGS_PLUGINS_TAB);
         return tabs;
     }
 
@@ -617,6 +628,7 @@ public class PanelFactory {
         public JButton checkUpdateButton;
         public JButton applyUpdateButton;
         public JLabel heartbeatStatusLabel;
+        public JLabel cloudOptionalNote;
         public JComboBox<String> homeIllustrationCombo;
         public JToggleButton checkInUiVisibleSwitch;
         public JToggleButton dockIconSwimsuitSwitch;

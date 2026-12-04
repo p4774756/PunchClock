@@ -67,7 +67,7 @@ public class Issue305Round3LayoutTest {
             assertTrue(peer.clientIdApplyButton.getParent() == null);
 
             select(def.tabs, 1);
-            settingsTabs(settings).setSelectedIndex(0);
+            settingsTabs(settings).setSelectedIndex(PanelFactory.SETTINGS_CONNECTION_TAB);
             layoutDeep(def.shell);
             settings.heartbeatStatusLabel.setText("[正常] HTTP POST 正常");
             layoutDeep(def.shell);
@@ -101,7 +101,7 @@ public class Issue305Round3LayoutTest {
             settingsTabs(settings).setSelectedIndex(PanelFactory.SETTINGS_ABOUT_TAB);
             layoutDeep(def.shell);
             capture(def.shell, "def-about");
-            settingsTabs(settings).setSelectedIndex(0);
+            settingsTabs(settings).setSelectedIndex(PanelFactory.SETTINGS_CONNECTION_TAB);
             layoutDeep(def.shell);
 
             select(def.tabs, 0);
@@ -121,7 +121,7 @@ public class Issue305Round3LayoutTest {
             assertSameBand(peer.avatarRow, "min-avatar");
             assertSameBand((JComponent) peer.clientIdCombo.getParent(), "min-id");
             select(min.tabs, 1);
-            settingsTabs(settings).setSelectedIndex(0);
+            settingsTabs(settings).setSelectedIndex(PanelFactory.SETTINGS_CONNECTION_TAB);
             layoutDeep(min.shell);
             assertSameBand((JComponent) settings.enableServerCheckBox.getParent(), "min-cloud");
             settingsTabs(settings).setSelectedIndex(PanelFactory.SETTINGS_ABOUT_TAB);
