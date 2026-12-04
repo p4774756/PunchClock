@@ -47,6 +47,7 @@ public final class PeerChatRelayCard extends JPanel {
     private Timer countdownTimer;
     private Runnable cancelAction;
     private volatile boolean cancelling;
+    private final TransferStats stats = new TransferStats();
 
     public PeerChatRelayCard(Font plainFont) {
         this.plain = plainFont;
@@ -97,6 +98,7 @@ public final class PeerChatRelayCard extends JPanel {
         titleLabel.setText("直傳  " + filename + (sizeLabel.isEmpty() ? "" : " · " + sizeLabel));
         detailLabel.setText(" ");
         statusLabel.setText("準備中…");
+        stats.reset();
         bar.setIndeterminate(true);
         bar.setStringPainted(false);
         actionRow.removeAll();
@@ -111,6 +113,7 @@ public final class PeerChatRelayCard extends JPanel {
         titleLabel.setText("接收  " + filename + (sizeLabel.isEmpty() ? "" : " · " + sizeLabel));
         detailLabel.setText(" ");
         statusLabel.setText("準備中…");
+        stats.reset();
         bar.setIndeterminate(true);
         bar.setStringPainted(false);
         actionRow.removeAll();
@@ -135,7 +138,12 @@ public final class PeerChatRelayCard extends JPanel {
         JButton decline = new CandyButton("拒收", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
         accept.setFont(small);
         decline.setFont(small);
-        accept.addActionListener(finishOnce(onAccept));
+        accept.addActionListener(finishOnce(() -> {
+            statusLabel.setText("已接收，請選擇儲存位置…");
+            if (onAccept != null) {
+                onAccept.run();
+            }
+        }));
         decline.addActionListener(finishOnce(onDecline));
         actionRow.add(accept);
         actionRow.add(decline);
@@ -192,8 +200,40 @@ public final class PeerChatRelayCard extends JPanel {
             int percent = (int) Math.min(100L, (done * 100L) / Math.max(1L, total));
             bar.setStringPainted(true);
             bar.setString(percent + "%");
-            statusLabel.setText((outbound ? "傳送中 " : "接收中 ") + percent + "%");
+            double rate = stats.record(done, System.currentTimeMillis());
+            // 兩行：已傳／總大小；速率與剩餘時間（340px 的窄視窗也放得下、不截斷）
+            int before = statusLabel.getPreferredSize().height;
+            statusLabel.setText("<html>" + escape(TransferStats.head(outbound, done, total)) + "<br>"
+                    + escape(TransferStats.tail(done, total, rate)) + "</html>");
+            statusLabel.setToolTipText(TransferStats.statusLine(outbound, done, total, rate));
+            if (statusLabel.getPreferredSize().height != before) {
+                relayout();
+            }
         });
+    }
+
+    private static String escape(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
+    /** 收件確認卡已經完成使命（開始接收），整張收起來，不再佔版面。 */
+    public void collapse() {
+        runLater(() -> {
+            finished.set(true);
+            stopCountdown();
+            setVisible(false);
+            Container parent = getParent();
+            if (parent != null) {
+                parent.setVisible(false);
+                parent.revalidate();
+                parent.repaint();
+            }
+        });
+    }
+
+    /** 測試用：目前的進度說明（去掉 HTML 標記）。 */
+    public String statusTextForTest() {
+        return statusLabel.getText().replaceAll("<[^>]+>", " ").replaceAll("\\s+", " ").trim();
     }
 
     public void setStatus(String status) {

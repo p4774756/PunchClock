@@ -1,6 +1,7 @@
 (el) => {
   const doc = el.ownerDocument;
   const win = doc.defaultView || window;
+  // 極簡聚光鎖定：整頁半透明遮罩＋緊貼按鈕的圓角矩形亮窗＋淡藍白呼吸外光＋四角 L 型對焦框。
   if (!doc.getElementById('punchclock-highlight-style')) {
     const style = doc.createElement('style');
     style.id = 'punchclock-highlight-style';
@@ -9,36 +10,33 @@
       position: fixed; inset: 0; pointer-events: none;
       z-index: 2147483647; overflow: visible;
     }
-    @keyframes punchclock-manga-pulse {
-      0%, 100% { opacity: .92; transform: scale(1); }
-      50% { opacity: .48; transform: scale(1.015); }
+    #punchclock-spot {
+      position: fixed; pointer-events: none; box-sizing: border-box;
+      border-radius: 12px; background: transparent;
+      box-shadow: 0 0 0 100vmax rgba(15, 23, 42, 0.52);
     }
-    @keyframes punchclock-blink {
-      0%, 100% { border-color: #ff2d2d; transform: scale(1);
-        box-shadow: 0 0 0 2px rgba(255,45,45,.55), 0 0 16px 6px rgba(255,45,45,.35); }
-      50% { border-color: rgba(255,45,45,.35); transform: scale(1.01);
-        box-shadow: 0 0 0 1px rgba(255,45,45,.12), 0 0 6px 3px rgba(255,45,45,.08); }
+    #punchclock-spot-glow {
+      position: fixed; pointer-events: none; box-sizing: border-box;
+      border-radius: 12px; border: 1px solid rgba(186, 222, 255, .75);
+      animation: punchclock-glow 1.6s ease-in-out infinite;
     }
-    #punchclock-manga-focus {
-      position: fixed; inset: 0; pointer-events: none;
-      animation: punchclock-manga-pulse 1.3s ease-in-out infinite;
+    @keyframes punchclock-glow {
+      0%, 100% { box-shadow: 0 0 6px 1px rgba(147, 197, 253, .35), inset 0 0 4px rgba(191, 219, 254, .10); opacity: .85; }
+      50% { box-shadow: 0 0 18px 4px rgba(191, 219, 254, .7), inset 0 0 8px rgba(224, 242, 254, .16); opacity: 1; }
     }
-    #punchclock-manga-focus svg line { stroke: #141414; stroke-linecap: round; }
-    #punchclock-highlight-overlay {
-      position: fixed; pointer-events: none; border: 2px solid #ff2d2d;
-      border-radius: 10px; animation: punchclock-blink 1.4s ease-in-out infinite;
-      box-sizing: border-box; transform-origin: center;
+    .punchclock-corner {
+      position: fixed; pointer-events: none; box-sizing: border-box;
+      width: 18px; height: 18px; border: 0 solid #e0f2fe;
+      filter: drop-shadow(0 0 3px rgba(147, 197, 253, .8));
+      animation: punchclock-lock 0.45s cubic-bezier(.2,.8,.2,1) both;
     }
-    #punchclock-poke-arrow {
-      position: fixed; pointer-events: none; width: 64px; height: 120px;
-      transform-origin: 50% 100%; z-index: 1;
-      filter: drop-shadow(0 3px 10px rgba(255,45,45,.5));
-      animation: punchclock-poke 1.6s ease-in-out infinite;
-    }
-    @keyframes punchclock-poke {
-      0%, 22%, 100% { transform: translate(-50%, 0); }
-      48% { transform: translate(-50%, 30px); }
-      58% { transform: translate(-50%, 30px); }
+    .punchclock-corner[data-c="tl"] { border-top-width: 3px; border-left-width: 3px; border-top-left-radius: 6px; --dx: -10px; --dy: -10px; }
+    .punchclock-corner[data-c="tr"] { border-top-width: 3px; border-right-width: 3px; border-top-right-radius: 6px; --dx: 10px; --dy: -10px; }
+    .punchclock-corner[data-c="bl"] { border-bottom-width: 3px; border-left-width: 3px; border-bottom-left-radius: 6px; --dx: -10px; --dy: 10px; }
+    .punchclock-corner[data-c="br"] { border-bottom-width: 3px; border-right-width: 3px; border-bottom-right-radius: 6px; --dx: 10px; --dy: 10px; }
+    @keyframes punchclock-lock {
+      0% { opacity: 0; transform: translate(var(--dx), var(--dy)); }
+      100% { opacity: 1; transform: translate(0, 0); }
     }
     `;
     (doc.head || doc.documentElement).appendChild(style);
@@ -49,51 +47,46 @@
     root.id = 'punchclock-highlight-root';
     (doc.documentElement || doc.body).appendChild(root);
   }
-  root.innerHTML = '';
-  const rect = el.getBoundingClientRect();
-  const cx = rect.left + rect.width / 2;
-  const cy = rect.top + rect.height / 2;
-  const vw = win.innerWidth;
-  const vh = win.innerHeight;
-  const outerR = Math.hypot(vw, vh);
-  const baseInner = Math.max(rect.width, rect.height) * 0.55 + 36;
-  const mangaWrap = doc.createElement('div');
-  mangaWrap.id = 'punchclock-manga-focus';
-  mangaWrap.style.transformOrigin = cx + 'px ' + cy + 'px';
-  const mangaSvg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  mangaSvg.setAttribute('width', String(vw));
-  mangaSvg.setAttribute('height', String(vh));
-  mangaSvg.setAttribute('viewBox', '0 0 ' + vw + ' ' + vh);
-  for (let i = 0; i < 96; i++) {
-    const angle = (i / 96) * Math.PI * 2 + (i % 5) * 0.006;
-    const innerR = baseInner + ((i * 13) % 44) - 22;
-    const line = doc.createElementNS('http://www.w3.org/2000/svg', 'line');
-    line.setAttribute('x1', String(cx + Math.cos(angle) * outerR));
-    line.setAttribute('y1', String(cy + Math.sin(angle) * outerR));
-    line.setAttribute('x2', String(cx + Math.cos(angle) * innerR));
-    line.setAttribute('y2', String(cy + Math.sin(angle) * innerR));
-    const strokeW = (i % 6 === 0) ? 3.8 : ((i % 3 === 0) ? 2.4 : 1.5);
-    line.setAttribute('stroke-width', String(strokeW));
-    line.setAttribute('opacity', String(0.5 + (i % 5) * 0.1));
-    mangaSvg.appendChild(line);
+  // 只在第一次建立元素，之後每次追蹤只更新位置，動畫才不會一直重來
+  let spot = doc.getElementById('punchclock-spot');
+  if (!spot) {
+    root.innerHTML = '';
+    spot = doc.createElement('div');
+    spot.id = 'punchclock-spot';
+    root.appendChild(spot);
+    const glow = doc.createElement('div');
+    glow.id = 'punchclock-spot-glow';
+    root.appendChild(glow);
+    ['tl', 'tr', 'bl', 'br'].forEach((c) => {
+      const corner = doc.createElement('div');
+      corner.className = 'punchclock-corner';
+      corner.setAttribute('data-c', c);
+      root.appendChild(corner);
+    });
   }
-  mangaWrap.appendChild(mangaSvg);
-  root.appendChild(mangaWrap);
-  const boxPad = Math.max(14, Math.max(rect.width, rect.height) * 0.16);
-  const overlay = doc.createElement('div');
-  overlay.id = 'punchclock-highlight-overlay';
-  overlay.style.top = (rect.top - boxPad) + 'px';
-  overlay.style.left = (rect.left - boxPad) + 'px';
-  overlay.style.width = (rect.width + boxPad * 2) + 'px';
-  overlay.style.height = (rect.height + boxPad * 2) + 'px';
-  root.appendChild(overlay);
-  const pokeArrow = doc.createElement('div');
-  pokeArrow.id = 'punchclock-poke-arrow';
-  pokeArrow.style.left = cx + 'px';
-  pokeArrow.style.top = (rect.top - boxPad - 128) + 'px';
-  pokeArrow.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 100" width="64" height="120" aria-hidden="true">'
-      + '<path fill="#ff2d2d" d="M18 0 h12 v58 L44 58 L24 100 L4 58 h14 Z"/>'
-      + '<path fill="#ff5c5c" d="M21 6 h6 v48 L38 58 L24 90 L10 58 h11 Z"/>'
-      + '</svg>';
-  root.appendChild(pokeArrow);
+  const rect = el.getBoundingClientRect();
+  const pad = 12;
+  const left = rect.left - pad;
+  const top = rect.top - pad;
+  const w = rect.width + pad * 2;
+  const h = rect.height + pad * 2;
+  const place = (node, l, t, ww, hh) => {
+    node.style.left = l + 'px';
+    node.style.top = t + 'px';
+    if (ww != null) { node.style.width = ww + 'px'; node.style.height = hh + 'px'; }
+  };
+  place(spot, left, top, w, h);
+  place(doc.getElementById('punchclock-spot-glow'), left, top, w, h);
+  const out = 7; // 轉角框在亮窗外側的距離
+  const cs = 18;
+  const pos = {
+    tl: [left - out, top - out],
+    tr: [left + w + out - cs, top - out],
+    bl: [left - out, top + h + out - cs],
+    br: [left + w + out - cs, top + h + out - cs]
+  };
+  root.querySelectorAll('.punchclock-corner').forEach((corner) => {
+    const p = pos[corner.getAttribute('data-c')];
+    place(corner, p[0], p[1]);
+  });
 }
