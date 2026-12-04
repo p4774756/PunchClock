@@ -189,4 +189,37 @@ public class TaiwanIdPluginTest {
         public void showCloudSettings() {
         }
     }
+
+    @Test
+    public void resultRowsShowRegionAndGenderButCopyPlainNumbers() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            AtomicReference<String> copied = new AtomicReference<>();
+            TaiwanIdPanel panel = new TaiwanIdPanel(new Random(5L), copied::set);
+            panel.selectRegionForTests('F');
+            panel.selectGenderForTests(Gender.FEMALE);
+            panel.selectCountForTests(1);
+            panel.clickGenerateForTests();
+            String id = panel.currentIdsForTests().get(0);
+            assertEquals(id + "（新北市・女）", panel.renderedRowTextForTests(0));
+            assertEquals(id, panel.resultTextForTests());
+            panel.clickCopyAllForTests();
+            assertEquals(id, copied.get());
+
+            panel.selectDocTypeForTests(TaiwanIdGenerator.DocType.ARC_OLD);
+            panel.clickGenerateForTests();
+            String old = panel.currentIdsForTests().get(0);
+            assertTrue(old, old.matches("F[BD][0-9]{8}"));
+            assertEquals(old + "（新北市・女・舊式居留證）", panel.renderedRowTextForTests(0));
+            panel.clickCopyAllForTests();
+            assertEquals(old, copied.get());
+
+            panel.selectDocTypeForTests(TaiwanIdGenerator.DocType.ARC_NEW);
+            panel.clickGenerateForTests();
+            assertTrue(panel.currentIdsForTests().get(0).matches("F9[0-9]{8}"));
+            panel.setVerifyTextForTests("aa12345675");
+            assertEquals("有效 · 臺北市 · 居留證（舊式・男）", panel.verifyMessageForTests());
+            panel.setVerifyTextForTests("A800000014");
+            assertTrue(panel.verifyMessageForTests(), panel.verifyMessageForTests().startsWith("有效 · 臺北市"));
+        });
+    }
 }

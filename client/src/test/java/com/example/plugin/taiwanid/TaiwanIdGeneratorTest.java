@@ -171,7 +171,9 @@ public class TaiwanIdGeneratorTest {
         assertEquals("格式／檢查碼無效", TaiwanIdGenerator.validate("A12345678").message()); // 太短
         assertEquals("格式／檢查碼無效", TaiwanIdGenerator.validate("A1234567890").message()); // 太長
         assertEquals("格式／檢查碼無效", TaiwanIdGenerator.validate("1234567890").message());
-        assertEquals("格式／檢查碼無效", TaiwanIdGenerator.validate("AA23456789").message());
+        // #1277：第 2 碼 A–D 現在是舊式居留證格式，檢查碼不對時回報檢查碼無效
+        assertEquals("檢查碼無效", TaiwanIdGenerator.validate("AA23456789").message());
+        assertEquals("格式／檢查碼無效", TaiwanIdGenerator.validate("AE23456789").message());
         assertEquals("格式／檢查碼無效", TaiwanIdGenerator.validate("A12345678X").message());
         assertEquals("格式／檢查碼無效", TaiwanIdGenerator.validate("A023456789").message()); // 性別碼 0
         assertEquals("格式／檢查碼無效", TaiwanIdGenerator.validate("A323456789").message()); // 性別碼 3
@@ -215,5 +217,78 @@ public class TaiwanIdGeneratorTest {
         }
         digits[8] = TaiwanIdGenerator.checksumDigit(region.code(), digits);
         return prefix + middleSeven + digits[8];
+    }
+
+    // ---- #1277 居留證統一證號 ----
+
+    /** 獨立於產生器的檢查碼算法（逐字元轉兩位數字後加權），避免測試與實作用同一支函式。 */
+    private static boolean independentChecksum(String id, boolean oldFormat) {
+        int[] letterCodes = {10, 11, 12, 13, 14, 15, 16, 17, 34, 18, 19, 20, 21, 22, 35, 23, 24, 25, 26, 27, 28, 29, 32, 30, 31, 33};
+        int code = letterCodes[id.charAt(0) - 'A'];
+        int second = oldFormat ? "ABCD".indexOf(id.charAt(1)) : id.charAt(1) - '0';
+        StringBuilder seq = new StringBuilder().append(code).append(second).append(id.substring(2));
+        int[] w = {1, 9, 8, 7, 6, 5, 4, 3, 2, 1, 1};
+        int sum = 0;
+        for (int k = 0; k < 11; k++) {
+            sum += (seq.charAt(k) - '0') * w[k];
+        }
+        return sum % 10 == 0;
+    }
+
+    @Test
+    public void newResidentCertificateGeneratedIdsAreValid() {
+        Random random = new Random(1277L);
+        for (int i = 0; i < 3000; i++) {
+            String id = TaiwanIdGenerator.generate(TaiwanIdGenerator.DocType.ARC_NEW, null, null, random);
+            assertTrue(id, id.matches("[A-Z][89][0-9]{8}"));
+            assertTrue(id, independentChecksum(id, false));
+            Validation v = TaiwanIdGenerator.validate(id);
+            assertTrue(id + v.message(), v.valid());
+            assertEquals(TaiwanIdGenerator.DocType.ARC_NEW, v.docType());
+        }
+        String male = TaiwanIdGenerator.generate(TaiwanIdGenerator.DocType.ARC_NEW, TaiwanIdGenerator.regionOf('F'), Gender.MALE, random);
+        assertEquals("F8", male.substring(0, 2));
+        String female = TaiwanIdGenerator.generate(TaiwanIdGenerator.DocType.ARC_NEW, TaiwanIdGenerator.regionOf('F'), Gender.FEMALE, random);
+        assertEquals("F9", female.substring(0, 2));
+        assertTrue(TaiwanIdGenerator.isValid("A800000014"));
+    }
+
+    @Test
+    public void oldResidentCertificateGeneratedIdsAreValid() {
+        Random random = new Random(12770L);
+        boolean[] seenSecond = new boolean[4];
+        for (int i = 0; i < 4000; i++) {
+            String id = TaiwanIdGenerator.generate(TaiwanIdGenerator.DocType.ARC_OLD, null, null, random);
+            assertTrue(id, id.matches("[A-Z][A-D][0-9]{8}"));
+            assertTrue(id, independentChecksum(id, true));
+            Validation v = TaiwanIdGenerator.validate(id);
+            assertTrue(id + v.message(), v.valid());
+            assertEquals(TaiwanIdGenerator.DocType.ARC_OLD, v.docType());
+            seenSecond["ABCD".indexOf(id.charAt(1))] = true;
+        }
+        for (boolean b : seenSecond) {
+            assertTrue("A–D 四種第 2 碼都會出現", b);
+        }
+        String m = TaiwanIdGenerator.generate(TaiwanIdGenerator.DocType.ARC_OLD, TaiwanIdGenerator.regionOf('A'), Gender.MALE, random);
+        assertTrue(m, "AC".indexOf(m.charAt(1)) >= 0);
+        String f = TaiwanIdGenerator.generate(TaiwanIdGenerator.DocType.ARC_OLD, TaiwanIdGenerator.regionOf('A'), Gender.FEMALE, random);
+        assertTrue(f, "BD".indexOf(f.charAt(1)) >= 0);
+    }
+
+    @Test
+    public void knownOldResidentExamplesAndInvalidCases() {
+        // A=10、第二碼 A→0：1*1+0*9+0*8+1*7+2*6+3*5+4*4+5*3+6*2+7*1+5 = 90
+        Validation ok = TaiwanIdGenerator.validate("AA12345675");
+        assertTrue(ok.message(), ok.valid());
+        assertEquals(TaiwanIdGenerator.DocType.ARC_OLD, ok.docType());
+        assertEquals("有效 · 臺北市 · 居留證（舊式・男）", ok.message());
+        assertEquals("臺北市・男・舊式居留證", ok.brief());
+        assertFalse(TaiwanIdGenerator.validate("AA12345670").valid());
+        assertEquals("檢查碼無效", TaiwanIdGenerator.validate("AA12345670").message());
+        assertFalse(TaiwanIdGenerator.validate("AE12345675").valid());
+        Validation newOk = TaiwanIdGenerator.validate("A800000014");
+        assertEquals(TaiwanIdGenerator.DocType.ARC_NEW, newOk.docType());
+        assertEquals(TaiwanIdGenerator.DocType.ID, TaiwanIdGenerator.validate("A123456789").docType());
+        assertEquals("臺北市・男", TaiwanIdGenerator.validate("A123456789").brief());
     }
 }
