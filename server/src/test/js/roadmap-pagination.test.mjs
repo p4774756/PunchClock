@@ -7,6 +7,7 @@ import { loadPublicModule } from './load-public-module.mjs';
 
 const publicRoot = join(dirname(fileURLToPath(import.meta.url)), '../../main/resources/public');
 const Roadmap = await loadPublicModule('roadmap-panel.js');
+const OLDEST_FIRST = { getItem: () => 'oldest', setItem() {} };
 
 function issue(number, state, title) {
   return {
@@ -232,6 +233,7 @@ test('施工進度標記含上一頁／下一頁分頁列', () => {
 test('已完成清單每頁只畫 10 張，可上下頁切換並在邊界停用', () => {
   const dom = fakeDom();
   const roadmap = Roadmap.createRoadmapController({
+    storage: OLDEST_FIRST, // #1322 這幾個分頁測試的資料是編號由小到大
     doc: dom.doc,
     win: { navigator: { webdriver: true } },
     fetch: () => Promise.reject(new Error('skip'))
@@ -310,6 +312,7 @@ test('只有一頁或 0 筆時隱藏分頁列', () => {
 test('切換篩選或輸入搜尋時頁碼重設回第 1 頁', () => {
   const dom = fakeDom();
   const roadmap = Roadmap.createRoadmapController({
+    storage: OLDEST_FIRST, // #1322 這幾個分頁測試的資料是編號由小到大
     doc: dom.doc,
     win: { navigator: { webdriver: true } },
     fetch: () => Promise.reject(new Error('skip'))
@@ -373,6 +376,7 @@ test('手機每頁 5 張、桌機每頁 10 張，縮放視窗會夾住頁碼', (
   };
   const dom = fakeDom();
   const roadmap = Roadmap.createRoadmapController({
+    storage: OLDEST_FIRST, // #1322 這幾個分頁測試的資料是編號由小到大
     doc: dom.doc,
     win,
     fetch: () => Promise.reject(new Error('skip'))

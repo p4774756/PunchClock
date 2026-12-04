@@ -95,9 +95,28 @@ public final class GithubIssueClient implements RoadmapService.Fetcher {
             if (htmlUrl.isEmpty()) {
                 htmlUrl = "https://github.com/" + safeRepo + "/issues/" + number;
             }
-            out.add(new RoadmapModels.Issue(number, title, state, updatedAt, htmlUrl));
+            out.add(new RoadmapModels.Issue(number, title, state, updatedAt, htmlUrl,
+                    RoadmapModels.orderFromLabels(labelNames(obj))));
         }
         return new RoadmapModels.Document(out, prLinks);
+    }
+
+    static List<String> labelNames(JsonObject obj) {
+        List<String> names = new ArrayList<>();
+        if (obj == null || !obj.has("labels") || !obj.get("labels").isJsonArray()) {
+            return names;
+        }
+        for (JsonElement l : obj.getAsJsonArray("labels")) {
+            if (l == null || l.isJsonNull()) {
+                continue;
+            }
+            if (l.isJsonPrimitive()) {
+                names.add(l.getAsString());
+            } else if (l.isJsonObject()) {
+                names.add(text(l.getAsJsonObject(), "name"));
+            }
+        }
+        return names;
     }
 
     static List<RoadmapModels.Issue> parseIssues(JsonArray arr, String repo) {

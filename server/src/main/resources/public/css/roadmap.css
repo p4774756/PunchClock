@@ -529,9 +529,44 @@ a.roadmap-issue:focus-visible {
   color: var(--maple-muted);
 }
 
+/* #1322 排序下拉：跟篩選鈕同一列，藍框白底 */
+.roadmap-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 700;
+  color: var(--maple-navy);
+  font-size: 0.85rem;
+}
+
+.roadmap-sort-select {
+  min-height: 36px;
+  border: 2px solid var(--maple-navy);
+  border-radius: 6px;
+  padding: 0.15rem 0.5rem;
+  font: inherit;
+  font-weight: 700;
+  background: var(--maple-white);
+  color: var(--maple-navy);
+  cursor: pointer;
+}
+
+.roadmap-issue-order {
+  margin-top: 0.2rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--maple-blue-dk);
+}
+
 @media (max-width: 719px) {
   .roadmap-search {
     align-items: stretch;
+  }
+  .roadmap-sort {
+    width: 100%;
+  }
+  .roadmap-sort-select {
+    flex: 1 1 auto;
   }
   .roadmap-filters {
     width: 100%;

@@ -48,6 +48,9 @@ public final class RoadmapRoutes {
             row.put("active", issue.active);
             row.put("updatedAt", issue.updatedAt);
             row.put("htmlUrl", issue.htmlUrl);
+            if (issue.order != null) {
+                row.put("order", issue.order);
+            }
             issues.add(row);
         }
         Map<String, Object> body = new LinkedHashMap<>();

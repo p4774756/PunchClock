@@ -121,6 +121,15 @@
                 <button type="button" class="roadmap-filter" data-roadmap-filter="closed">已完成</button>
                 <button type="button" class="roadmap-filter" data-roadmap-filter="all">全部</button>
               </div>
+              <label class="roadmap-sort">
+                <span class="roadmap-sort-label">排序</span>
+                <select class="roadmap-sort-select" data-roadmap-sort aria-label="排序方式">
+                  <option value="newest">編號新→舊</option>
+                  <option value="oldest">編號舊→新</option>
+                  <option value="updated">最近更新</option>
+                  <option value="build">施工順序</option>
+                </select>
+              </label>
               <p class="roadmap-search-empty" data-roadmap-search-empty hidden>找不到</p>
             </div>
             <div class="roadmap-list" data-roadmap-list></div>

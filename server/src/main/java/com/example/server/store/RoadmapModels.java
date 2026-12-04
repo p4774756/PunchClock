@@ -24,14 +24,26 @@ public final class RoadmapModels {
         /** open issue：in_progress 或 queued；已關閉為 closed。 */
         public final String status;
         public final boolean active;
+        /** #1322 施工順序：GitHub label「順序:N」的 N；沒有則為 null。 */
+        public final Integer order;
 
         public Issue(int number, String title, String state, String updatedAt, String htmlUrl) {
-            this(number, title, state, updatedAt, htmlUrl, null, null);
+            this(number, title, state, updatedAt, htmlUrl, null, null, null);
+        }
+
+        public Issue(int number, String title, String state, String updatedAt, String htmlUrl, Integer order) {
+            this(number, title, state, updatedAt, htmlUrl, null, null, order);
         }
 
         public Issue(int number, String title, String state, String updatedAt, String htmlUrl,
                      String status, Boolean active) {
+            this(number, title, state, updatedAt, htmlUrl, status, active, null);
+        }
+
+        public Issue(int number, String title, String state, String updatedAt, String htmlUrl,
+                     String status, Boolean active, Integer order) {
             this.number = number;
+            this.order = order != null && order > 0 ? order : null;
             this.title = title == null ? "" : title;
             this.state = "closed".equalsIgnoreCase(state) ? "closed" : "open";
             this.updatedAt = updatedAt == null ? "" : updatedAt;
@@ -57,15 +69,40 @@ public final class RoadmapModels {
                 if (STATUS_CLOSED.equals(status) && !active) {
                     return this;
                 }
-                return new Issue(number, title, state, updatedAt, htmlUrl, STATUS_CLOSED, false);
+                return new Issue(number, title, state, updatedAt, htmlUrl, STATUS_CLOSED, false, order);
             }
             if (this.active == inProgress
                     && (inProgress ? STATUS_IN_PROGRESS : STATUS_QUEUED).equals(status)) {
                 return this;
             }
             return new Issue(number, title, state, updatedAt, htmlUrl,
-                    inProgress ? STATUS_IN_PROGRESS : STATUS_QUEUED, inProgress);
+                    inProgress ? STATUS_IN_PROGRESS : STATUS_QUEUED, inProgress, order);
         }
+    }
+
+    /**
+     * 從 label 名稱取施工順序：「順序:3」「順序：3」「順序 3」「order:3」都算；取最小的正整數。
+     */
+    public static Integer orderFromLabels(Iterable<String> labels) {
+        if (labels == null) {
+            return null;
+        }
+        Integer best = null;
+        java.util.regex.Pattern p = java.util.regex.Pattern.compile("^\\s*(?:順序|order)\\s*[:：]?\\s*(\\d{1,4})\\s*$",
+                java.util.regex.Pattern.CASE_INSENSITIVE);
+        for (String label : labels) {
+            if (label == null) {
+                continue;
+            }
+            java.util.regex.Matcher m = p.matcher(label);
+            if (m.matches()) {
+                int n = Integer.parseInt(m.group(1));
+                if (n > 0 && (best == null || n < best)) {
+                    best = n;
+                }
+            }
+        }
+        return best;
     }
 
     public static final class Document {
