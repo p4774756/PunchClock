@@ -41,6 +41,13 @@ final class PeerFriendNameCell extends JPanel {
         setToolTipText(null);
     }
 
+    private boolean offline;
+
+    /** 離線好友的狀態字改灰（選取／滑過時仍用高對比白字）。 */
+    void setOffline(boolean offline) {
+        this.offline = offline;
+    }
+
     void configure(
             int colWidth,
             String displayId,
@@ -163,7 +170,7 @@ final class PeerFriendNameCell extends JPanel {
             Font statusFont = statusFont();
             g.setFont(statusFont);
             FontMetrics statusFm = g.getFontMetrics();
-            g.setColor(highContrast ? STATUS_HIGH : STATUS_MUTED);
+            g.setColor(highContrast ? STATUS_HIGH : (offline ? PanelFactory.PEER_OFFLINE_INK : STATUS_MUTED));
             String visibleStatus = clipToWidth(status, statusFm, layout.statusSlot);
             if (!visibleStatus.isEmpty()) {
                 g.drawString(visibleStatus, layout.statusStart, layout.baseline);

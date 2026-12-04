@@ -34,8 +34,8 @@ public class NarrowShellLayoutTest {
 
     private static final int VIEW_W = 320;
     private static final int VIEW_H = 720;
-    private static final Color PEER_ONLINE_DOT = new Color(120, 210, 150);
-    private static final Color PEER_OFFLINE_DOT = new Color(120, 108, 148);
+    private static final Color PEER_ONLINE_DOT = new Color(0, 176, 64);
+    private static final Color PEER_OFFLINE_DOT = new Color(150, 150, 150);
 
     @Test
     public void scheduleControlsStayInsideViewport() throws Exception {
@@ -86,13 +86,14 @@ public class NarrowShellLayoutTest {
         SwingUtilities.invokeAndWait(() -> {
             Fonts fonts = fonts();
             PanelFactory.PeerInteractionRefs refs = new PanelFactory.PeerInteractionRefs();
-            JScrollPane scroll = layout(PanelFactory.createPeerInteractionPanel(refs, fonts.main, fonts.bold));
+            JPanel peerPanel = PanelFactory.createPeerInteractionPanel(refs, fonts.main, fonts.bold);
+            PanelFactory.setIdentityExpanded(refs, true);
+            JScrollPane scroll = layout(peerPanel);
             assertFits(scroll, refs.openChatButton);
+            assertFits(scroll, refs.transferButton);
             assertFits(scroll, refs.openChatHintLabel);
             assertFits(scroll, refs.peerHintLabel);
             assertFits(scroll, refs.clientIdCombo);
-            assertFits(scroll, refs.clientIdApplyButton);
-            assertFits(scroll, refs.clientIdCancelButton);
             assertTrue(refs.peerTable.getWidth() > 0);
             assertTrue(refs.peerTable.getWidth() <= VIEW_W);
             assertEquals(2, refs.peerTable.getColumnCount());
@@ -105,7 +106,7 @@ public class NarrowShellLayoutTest {
                 if (i == 0) {
                     assertEquals("好友", header);
                 } else {
-                    assertEquals("最愛 ★", header);
+                    assertEquals(PanelFactory.PEER_FAVORITE_HEADER, header);
                 }
             }
             assertTrue(covered <= refs.peerTable.getWidth() + 2);
@@ -129,10 +130,9 @@ public class NarrowShellLayoutTest {
             refs.peerTable.setRowSelectionInterval(0, 0);
             java.awt.Component selected = refs.peerTable.prepareRenderer(refs.peerTable.getCellRenderer(0, 0), 0, 0);
             assertEquals(CandyTheme.PINK_INK.getRGB(), selected.getForeground().getRGB());
-            assertTrue(refs.statusApplyButton != null);
-            assertFits(scroll, refs.statusApplyButton);
-            assertTrue(refs.statusCancelButton != null);
-            assertFits(scroll, refs.statusCancelButton);
+            // ✓ ✗ 方鈕已不在版面上（#1302）：改 Enter／失焦儲存、Esc 還原。
+            assertTrue(refs.statusApplyButton != null && refs.statusApplyButton.getParent() == null);
+            assertTrue(refs.statusCancelButton != null && refs.statusCancelButton.getParent() == null);
             assertEquals("★", refs.peerTableModel.getValueAt(1, PanelFactory.PEER_FAVORITE_COLUMN));
             refs.peerTableModel.setValueAt(PanelFactory.PEER_FAVORITE_OFF, 1, PanelFactory.PEER_FAVORITE_COLUMN);
             assertEquals("☆", refs.peerTableModel.getValueAt(1, PanelFactory.PEER_FAVORITE_COLUMN));
@@ -204,7 +204,7 @@ public class NarrowShellLayoutTest {
         Icon icon = ((PeerFriendNameCell) cell).avatarIcon();
         assertTrue(icon instanceof ImageIcon);
         BufferedImage face = (BufferedImage) ((ImageIcon) icon).getImage();
-        return new Color(face.getRGB(13, 13), true);
+        return new Color(face.getRGB(17, 17), true);
     }
 
     private static void assertColorNear(Color expected, Color actual) {

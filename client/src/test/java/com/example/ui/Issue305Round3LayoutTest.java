@@ -58,14 +58,13 @@ public class Issue305Round3LayoutTest {
             PanelFactory.CheckInHistoryRefs history = new PanelFactory.CheckInHistoryRefs();
             Held def = shell(peer, settings, slots, history, main, bold, field, 356, 467);
             select(def.tabs, 2);
+            // 「我的身分」預設收合；展開後各列仍要在同一行（#1302）。確認／取消方鈕已移除，改 Enter／失焦儲存。
+            PanelFactory.setIdentityExpanded(peer, true);
+            select(def.tabs, 2);
             assertSameBand(peer.avatarRow, "def-avatar");
             JComponent idRow = (JComponent) peer.clientIdCombo.getParent();
             assertSameBand(idRow, "def-id");
-            java.awt.Point applyOnRow = SwingUtilities.convertPoint(
-                    peer.clientIdApplyButton.getParent(),
-                    peer.clientIdApplyButton.getLocation(),
-                    idRow);
-            assertTrue(applyOnRow.x > peer.clientIdCombo.getX());
+            assertTrue(peer.clientIdApplyButton.getParent() == null);
 
             select(def.tabs, 1);
             settingsTabs(settings).setSelectedIndex(0);
@@ -116,6 +115,8 @@ public class Issue305Round3LayoutTest {
             captureScroll(def.shell, "def-schedule-full");
 
             Held min = shell(peer, settings, slots, history, main, bold, field, 316, 387);
+            select(min.tabs, 2);
+            PanelFactory.setIdentityExpanded(peer, true);
             select(min.tabs, 2);
             assertSameBand(peer.avatarRow, "min-avatar");
             assertSameBand((JComponent) peer.clientIdCombo.getParent(), "min-id");

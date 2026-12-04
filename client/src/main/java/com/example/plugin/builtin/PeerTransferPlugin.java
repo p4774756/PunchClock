@@ -52,6 +52,12 @@ public final class PeerTransferPlugin implements SysHelperPlugin {
         return TabOrder.PEER_TRANSFER;
     }
 
+    /** 好友表格撐滿剩餘高度，只留表格自己的一條捲軸（#1302）。 */
+    @Override
+    public boolean fillsHeight() {
+        return true;
+    }
+
     @Override
     public boolean essential() {
         return true;

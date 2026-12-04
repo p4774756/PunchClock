@@ -675,19 +675,34 @@ public class PanelFactory {
 
     /** 好友列表「最愛」欄的 model 索引（最後一欄，不影響第 0 欄的好友名稱）。 */
     public static final int PEER_FAVORITE_COLUMN = 1;
+    /** 窄欄只放一顆星；說明放表頭 tooltip。 */
+    public static final String PEER_FAVORITE_HEADER = "★";
     public static final String PEER_FAVORITE_ON = "★";
     public static final String PEER_FAVORITE_OFF = "☆";
     private static final Color PEER_FAVORITE_GOLD = new Color(255, 208, 96);
+    /** 離線好友的灰字（同傳檔對話框離線列）。 */
+    static final Color PEER_OFFLINE_INK = new Color(128, 128, 128);
+
+    private static String rowDisplayId(JTable table, int row) {
+        if (table == null || row < 0 || row >= table.getRowCount()) {
+            return "";
+        }
+        Object id = table.getValueAt(row, 0);
+        return id == null ? "" : String.valueOf(id);
+    }
 
     /** 好友列表同步方式說明（狀態列與旁邊的「?」共用 hover）。 */
     public static final String PEER_LIST_SYNC_HINT =
-            "只顯示同一伺服器上的好友（不含本機，即時推送並隨心跳同步）";
+            "顯示同一群組的好友，會自動更新";
+    /** 好友欄表頭 tooltip：同步機制的技術細節放這裡，不佔主要說明。 */
+    public static final String PEER_LIST_TECH_HINT =
+            "只含同一伺服器上的好友（不含本機）；變動會即時推送，並隨心跳同步";
     /** 開啟聊天與排序說明（按鈕與旁邊的「?」共用 hover）。 */
     public static final String PEER_CHAT_OPEN_HINT =
-            "雙擊好友，或選取後按「開啟聊天」；離線排下面，☆ 在同一組排最上面";
+            "雙擊好友或按「開啟聊天」；在線的排前面，點星號可置頂";
     /** 雲端未啟用時，狀態列與旁邊的「?」改顯示這段說明。 */
     public static final String PEER_CLOUD_DISABLED_HINT =
-            "雲端未啟用；至「設定」勾選「啟用雲端單向狀態回報」後，可查看好友並互動";
+            "尚未連線；到「設定」開啟雲端狀態回報後，就能看到好友";
 
     public static JPanel createPeerInteractionPanel(PeerInteractionRefs refs, Font mainFont, Font boldFont) {
         JPanel panel = new JPanel(new BorderLayout(8, 8));
@@ -695,7 +710,7 @@ public class PanelFactory {
         panel.setBorder(new EmptyBorder(4, 0, 0, 0));
 
         refs.peerTableModel = new javax.swing.table.DefaultTableModel(
-                new Object[]{"好友", "最愛 ★"}, 0) {
+                new Object[]{"好友", PEER_FAVORITE_HEADER}, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
                 return false;
@@ -756,8 +771,9 @@ public class PanelFactory {
         installPeerTableHeaderRenderers(refs.peerTable, boldFont);
 
         JScrollPane tableScroll = new JScrollPane(refs.peerTable);
-        tableScroll.setPreferredSize(new Dimension(200, 160));
-        tableScroll.setMinimumSize(new Dimension(80, 120));
+        // 表格吃掉剩餘高度；偏好高度刻意偏小，才不會把外層撐出第二條捲軸（#1302）。
+        tableScroll.setPreferredSize(new Dimension(200, 84));
+        tableScroll.setMinimumSize(new Dimension(80, 48));
         tableScroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         markCandyScroll(tableScroll);
         refs.peerTableScroll = tableScroll;
@@ -826,7 +842,6 @@ public class PanelFactory {
         JPanel statusRow = PanelFactoryFormLayout.shrinkRow(4);
         statusRow.add(statusLabel);
         statusRow.add(refs.statusTextField);
-        statusRow.add(ConfirmEditSupport.buttonCluster(refs.statusApplyButton, refs.statusCancelButton));
         refs.statusRow = statusRow;
 
         String[] workerOptions = {"company-worker", "company-worker2", "company-worker3", "company-worker4"};
@@ -853,55 +868,94 @@ public class PanelFactory {
         refs.clientIdCancelButton = ConfirmEditSupport.cancelButton(mainFont);
         refs.clientIdCancelButton.setEnabled(false);
         ConfirmEditSupport.bindEscape(refs.clientIdCombo, () -> refs.clientIdCancelButton.doClick());
-        refs.clientIdSavedLabel = new JLabel("✓ 已儲存");
-        refs.clientIdSavedLabel.setFont(mainFont);
-        refs.clientIdSavedLabel.setForeground(new Color(144, 230, 176));
-        refs.clientIdSavedLabel.setVisible(false);
         JLabel idLabel = new JLabel("裝置 ID：");
         idLabel.setFont(mainFont);
         JPanel idRow = PanelFactoryFormLayout.shrinkRow(4);
         idRow.add(idLabel);
         idRow.add(refs.clientIdCombo);
-        idRow.add(ConfirmEditSupport.buttonCluster(refs.clientIdApplyButton, refs.clientIdCancelButton));
-        idRow.add(refs.clientIdSavedLabel);
 
         refs.openChatButton = candyButton(
                 "開啟聊天", CandyButton.Variant.PRIMARY, boldFont,
                 PEER_CHAT_OPEN_HINT);
         refs.openChatButton.setEnabled(false);
+        refs.transferButton = candyButton(
+                "傳檔", CandyButton.Variant.SECONDARY, boldFont,
+                PEER_TRANSFER_HINT);
+        refs.transferButton.setEnabled(false);
         refs.openChatHintLabel = infoHint(PEER_CHAT_OPEN_HINT, boldFont);
         refs.openChatHintLabel.setName("openChatHint");
-        JPanel chatButtonRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        chatButtonRow.setOpaque(false);
-        chatButtonRow.add(refs.openChatButton);
-        chatButtonRow.add(refs.openChatHintLabel);
-        pinRow(chatButtonRow);
+        // 底部固定一排動作按鈕（#1302）：不在可捲動區內，預設視窗大小也完整可見。
+        JPanel actionRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        actionRow.setOpaque(false);
+        actionRow.add(refs.openChatButton);
+        actionRow.add(refs.transferButton);
+        actionRow.add(refs.openChatHintLabel);
+        pinRow(actionRow);
 
-        JPanel south = new JPanel(new BorderLayout(0, 8));
-        south.setOpaque(false);
-        south.add(chatButtonRow, BorderLayout.NORTH);
+        // 我的身分：裝置 ID、大頭照、狀態收成可收合卡片，預設收合。
+        refs.identityBody = new JPanel();
+        refs.identityBody.setLayout(new BoxLayout(refs.identityBody, BoxLayout.Y_AXIS));
+        refs.identityBody.setOpaque(false);
+        refs.identityBody.setBorder(new EmptyBorder(4, 0, 4, 0));
+        idRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        avatarRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        statusRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        refs.identityBody.add(idRow);
+        refs.identityBody.add(Box.createVerticalStrut(6));
+        refs.identityBody.add(avatarRow);
+        refs.identityBody.add(Box.createVerticalStrut(6));
+        refs.identityBody.add(statusRow);
+        refs.identityBody.setVisible(false);
+
+        refs.identityToggle = new CandyButton(
+                IDENTITY_COLLAPSED_TEXT, CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
+        refs.identityToggle.setFont(boldFont);
+        refs.identityToggle.setName("identityToggle");
+        refs.identityToggle.setToolTipText("自己的裝置 ID、大頭照與狀態（點一下展開／收合）");
+        refs.identityToggle.setHorizontalAlignment(SwingConstants.LEFT);
+        refs.identityToggle.addActionListener(e -> setIdentityExpanded(refs, !refs.identityBody.isVisible()));
+        JPanel toggleRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        toggleRow.setOpaque(false);
+        toggleRow.add(refs.identityToggle);
+        toggleRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        pinRow(toggleRow);
 
         JPanel north = new JPanel();
         north.setLayout(new BoxLayout(north, BoxLayout.Y_AXIS));
         north.setOpaque(false);
-        north.add(idRow);
-        north.add(Box.createVerticalStrut(8));
         refs.openCloudSettingsButton.setAlignmentX(Component.LEFT_ALIGNMENT);
         north.add(statusCountRow);
         north.add(refs.openCloudSettingsButton);
-        north.add(Box.createVerticalStrut(8));
-        north.add(avatarRow);
-        north.add(Box.createVerticalStrut(8));
-        north.add(statusRow);
-
-        JPanel center = new JPanel(new BorderLayout(0, 8));
-        center.setOpaque(false);
-        center.add(tableScroll, BorderLayout.CENTER);
-        center.add(south, BorderLayout.SOUTH);
+        north.add(Box.createVerticalStrut(4));
+        north.add(toggleRow);
+        north.add(refs.identityBody);
 
         panel.add(north, BorderLayout.NORTH);
-        panel.add(center, BorderLayout.CENTER);
+        panel.add(tableScroll, BorderLayout.CENTER);
+        panel.add(actionRow, BorderLayout.SOUTH);
         return panel;
+    }
+
+    private static final String IDENTITY_COLLAPSED_TEXT = "▸ 我的身分";
+    private static final String IDENTITY_EXPANDED_TEXT = "▾ 我的身分";
+
+    /** 「傳檔」按鈕說明。 */
+    public static final String PEER_TRANSFER_HINT = "挑選好友並傳送檔案或資料夾";
+
+    /** 展開／收合「我的身分」卡片。 */
+    public static void setIdentityExpanded(PeerInteractionRefs refs, boolean expanded) {
+        if (refs == null || refs.identityBody == null) {
+            return;
+        }
+        refs.identityBody.setVisible(expanded);
+        if (refs.identityToggle != null) {
+            refs.identityToggle.setText(expanded ? IDENTITY_EXPANDED_TEXT : IDENTITY_COLLAPSED_TEXT);
+        }
+        java.awt.Container parent = refs.identityBody.getParent();
+        if (parent != null) {
+            parent.revalidate();
+            parent.repaint();
+        }
     }
 
     /** 好友列：只顯示圓形頭像／首字圓圈與在線點；全名與狀態改放 tooltip。 */
@@ -919,6 +973,8 @@ public class PanelFactory {
                 boolean favoriteColumn = column == PEER_FAVORITE_COLUMN;
                 boolean centerColumn = column > 0;
                 boolean highContrast = isSelected || hover;
+                // 離線好友整列變灰（比照傳檔對話框 FriendListItem）；本機列不灰。
+                boolean offline = !self && !peerRowOnline(tbl, peerIdOf(rowDisplayId(tbl, row)));
                 Component c;
                 if (column == 0) {
                     String displayId = value == null ? "" : String.valueOf(value);
@@ -934,6 +990,7 @@ public class PanelFactory {
                             friendFace(tbl, row, faces),
                             highContrast,
                             PeerStatusMarquee.offset(tbl));
+                    nameCell.setOffline(offline);
                     c = nameCell;
                 } else {
                     JLabel label = (JLabel) super.getTableCellRendererComponent(
@@ -957,7 +1014,7 @@ public class PanelFactory {
                     c.setForeground(CandyTheme.INK);
                 } else {
                     c.setBackground(row % 2 == 0 ? CandyTheme.ROW : CandyTheme.ROW_ALT);
-                    c.setForeground(CandyTheme.INK);
+                    c.setForeground(offline ? PEER_OFFLINE_INK : CandyTheme.INK);
                 }
                 if (c instanceof JComponent) {
                     JComponent widget = (JComponent) c;
@@ -969,7 +1026,7 @@ public class PanelFactory {
                         if (on) {
                             c.setForeground(PEER_FAVORITE_GOLD);
                         } else if (!highContrast) {
-                            c.setForeground(NightTheme.MUTED);
+                            c.setForeground(offline ? PEER_OFFLINE_INK : NightTheme.MUTED);
                         } else if (!isSelected) {
                             c.setForeground(CandyTheme.PINK_INK);
                         }
@@ -1084,6 +1141,7 @@ public class PanelFactory {
                     label.setBorder(new EmptyBorder(6, 8, 6, 8));
                     label.setFont(boldFont);
                     label.setHorizontalAlignment(center ? SwingConstants.CENTER : SwingConstants.LEADING);
+                    label.setToolTipText(center ? "最愛：點一下星號，好友會置頂" : PEER_LIST_TECH_HINT);
                     return label;
                 }
             });
@@ -1186,7 +1244,7 @@ public class PanelFactory {
 
 
     private static Icon friendFaceIcon(String id, String encoded, boolean online, boolean unread) {
-        int size = 18;
+        int size = 22;
         BufferedImage face = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = face.createGraphics();
         try {
@@ -1210,11 +1268,19 @@ public class PanelFactory {
                 int y = (size - metrics.getHeight()) / 2 + metrics.getAscent();
                 g.drawString(letter, x, y);
             }
-            int dot = 7;
-            g.setColor(new Color(28, 20, 48));
-            g.fillOval(size - dot - 1, size - dot - 1, dot, dot);
-            g.setColor(online ? new Color(120, 210, 150) : new Color(120, 108, 148));
-            g.fillOval(size - dot + 1, size - dot + 1, dot - 4, dot - 4);
+            if (!online) {
+                // 離線：頭像洗成灰白，一眼分得出來
+                g.setColor(new Color(192, 192, 192, 150));
+                g.fillOval(1, 1, size - 2, size - 2);
+            }
+            // 在線點放大（#1302）：外圈白、內圈綠（在線）或灰（離線），小尺寸下也看得清楚
+            int dot = 10;
+            g.setColor(Color.WHITE);
+            g.fillOval(size - dot, size - dot, dot, dot);
+            g.setColor(online ? new Color(0, 176, 64) : new Color(150, 150, 150));
+            g.fillOval(size - dot + 1, size - dot + 1, dot - 2, dot - 2);
+            g.setColor(new Color(64, 64, 64));
+            g.drawOval(size - dot, size - dot, dot - 1, dot - 1);
             if (unread) {
                 int badge = Math.max(7, size / 4);
                 g.setColor(new Color(28, 20, 48));
@@ -1265,6 +1331,9 @@ public class PanelFactory {
         public javax.swing.table.DefaultTableModel peerTableModel;
         public JScrollPane peerTableScroll;
         public JButton openChatButton;
+        public JButton transferButton;
+        public JButton identityToggle;
+        public JPanel identityBody;
         public JLabel openChatHintLabel;
         public JButton openCloudSettingsButton;
         public JLabel peerHintLabel;
@@ -1272,7 +1341,6 @@ public class PanelFactory {
         public JComboBox<String> clientIdCombo;
         public JButton clientIdApplyButton;
         public JButton clientIdCancelButton;
-        public JLabel clientIdSavedLabel;
         public JLabel avatarPreview;
         public JButton chooseAvatarButton;
         public JButton clearAvatarButton;
