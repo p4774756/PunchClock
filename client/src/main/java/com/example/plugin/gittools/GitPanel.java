@@ -1,0 +1,436 @@
+package com.example.plugin.gittools;
+
+import com.example.ui.CandyButton;
+import com.example.ui.CandyTextField;
+import com.example.ui.CandyTheme;
+import com.example.ui.PanelFactory;
+import com.example.ui.UiFonts;
+
+import javax.swing.BorderFactory;
+import javax.swing.DefaultListModel;
+import javax.swing.JFileChooser;
+import javax.swing.JLabel;
+import javax.swing.JList;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
+import javax.swing.ListSelectionModel;
+import javax.swing.SwingUtilities;
+import javax.swing.filechooser.FileNameExtensionFilter;
+import java.awt.BorderLayout;
+import java.awt.Desktop;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.GridLayout;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Consumer;
+
+/**
+ * 「Git 快捷」分頁（#1279）：多個本機專案的分支／變更／ahead-behind，
+ * fetch／pull(--ff-only)／stash／開啟資料夾，以及 patch 匯出與「先檢查再套用」。
+ * 只呼叫本機 git CLI，不做 force push、hard reset 等破壞性操作。
+ */
+public final class GitPanel extends JPanel {
+
+    static final String ADD_LABEL = "新增專案…";
+    static final String REMOVE_LABEL = "移除";
+    static final String REFRESH_LABEL = "重新整理";
+    static final String FETCH_LABEL = "fetch";
+    static final String PULL_LABEL = "pull";
+    static final String STASH_LABEL = "stash";
+    static final String POP_LABEL = "stash pop";
+    static final String OPEN_LABEL = "開啟資料夾";
+    static final String EXPORT_WORK_LABEL = "匯出未提交變更";
+    static final String EXPORT_COMMIT_LABEL = "匯出 commit";
+    static final String APPLY_LABEL = "套用 patch…";
+
+    private final GitProjects projects;
+    private final GitService git;
+    private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "git-tools");
+        t.setDaemon(true);
+        return t;
+    });
+    private final DefaultListModel<Path> projectModel = new DefaultListModel<>();
+    private final JList<Path> projectList = new JList<>(projectModel);
+    private final DefaultListModel<GitStatus.Change> changeModel = new DefaultListModel<>();
+    private final JList<GitStatus.Change> changeList = new JList<>(changeModel);
+    private final JLabel branchLabel = new JLabel("請先新增一個本機 Git 專案資料夾");
+    private final JTextArea log = new JTextArea();
+    private final CandyTextField commitField = new CandyTextField("HEAD", 8);
+    private final CandyButton[] repoButtons;
+
+    public GitPanel() {
+        this(new GitProjects(), new GitService());
+    }
+
+    GitPanel(GitProjects projects, GitService git) {
+        super(new BorderLayout(8, 0));
+        this.projects = projects;
+        this.git = git;
+        Font main = UiFonts.chinesePlain(13);
+        Font bold = UiFonts.chineseBold(13);
+        setOpaque(false);
+        setBorder(BorderFactory.createEmptyBorder(8, 4, 8, 4));
+
+        projectList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        projectList.setFont(main);
+        projectList.setBackground(CandyTheme.FIELD);
+        projectList.setCellRenderer((list, value, index, selected, focus) -> {
+            JLabel l = new JLabel(value.getFileName() == null ? value.toString() : value.getFileName().toString());
+            l.setToolTipText(value.toString());
+            l.setOpaque(true);
+            l.setFont(main);
+            l.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 6));
+            l.setBackground(selected ? CandyTheme.PINK : CandyTheme.FIELD);
+            l.setForeground(selected ? CandyTheme.PINK_INK : CandyTheme.INK);
+            return l;
+        });
+        projectList.addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                refresh();
+            }
+        });
+        CandyButton addButton = button(ADD_LABEL, CandyButton.Variant.PRIMARY, bold, "選一個本機 Git 專案資料夾加入清單");
+        CandyButton removeButton = button(REMOVE_LABEL, CandyButton.Variant.SECONDARY, bold, "只從清單移除，不會動磁碟上的檔案");
+        addButton.addActionListener(e -> chooseProject());
+        removeButton.addActionListener(e -> removeSelected());
+
+        JPanel left = PanelFactory.createGroupPanel("專案", bold);
+        left.setLayout(new BorderLayout(0, 6));
+        JScrollPane lscroll = new JScrollPane(projectList);
+        lscroll.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
+        left.add(lscroll, BorderLayout.CENTER);
+        JPanel lbtn = new JPanel(new GridLayout(2, 1, 0, 4));
+        lbtn.setOpaque(false);
+        lbtn.add(addButton);
+        lbtn.add(removeButton);
+        left.add(lbtn, BorderLayout.SOUTH);
+        left.setPreferredSize(new Dimension(150, 300));
+
+        branchLabel.setFont(bold);
+        branchLabel.setForeground(CandyTheme.INK);
+        changeList.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        changeList.setBackground(CandyTheme.FIELD);
+        changeList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        JScrollPane cscroll = new JScrollPane(changeList);
+        cscroll.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
+        cscroll.setPreferredSize(new Dimension(300, 130));
+
+        CandyButton refresh = button(REFRESH_LABEL, CandyButton.Variant.PRIMARY, bold, "重新讀取分支與變更");
+        CandyButton fetch = button(FETCH_LABEL, CandyButton.Variant.SECONDARY, bold, "git fetch（只更新遠端資訊）");
+        CandyButton pull = button(PULL_LABEL, CandyButton.Variant.SECONDARY, bold, "git pull --ff-only（只快轉，不會產生合併提交）");
+        CandyButton stash = button(STASH_LABEL, CandyButton.Variant.SECONDARY, bold, "git stash push --include-untracked（暫存目前變更，可用 stash pop 還原）");
+        CandyButton pop = button(POP_LABEL, CandyButton.Variant.SECONDARY, bold, "還原最近一次暫存");
+        CandyButton open = button(OPEN_LABEL, CandyButton.Variant.SECONDARY, bold, "用檔案管理員開啟專案資料夾");
+        refresh.addActionListener(e -> refresh());
+        fetch.addActionListener(e -> runAction("fetch", git::fetch, true));
+        pull.addActionListener(e -> runAction("pull --ff-only", git::pull, true));
+        stash.addActionListener(e -> runAction("stash", git::stash, true));
+        pop.addActionListener(e -> runAction("stash pop", git::stashPop, true));
+        open.addActionListener(e -> openFolder());
+
+        CandyButton exportWork = button(EXPORT_WORK_LABEL, CandyButton.Variant.SECONDARY, bold, "把目前未提交的變更（含已暫存）存成 .patch");
+        CandyButton exportCommit = button(EXPORT_COMMIT_LABEL, CandyButton.Variant.SECONDARY, bold, "把右邊輸入的 commit 存成 .patch（format-patch）");
+        CandyButton apply = button(APPLY_LABEL, CandyButton.Variant.PRIMARY, bold, "選 .patch，先檢查有無衝突，確認後才套用");
+        exportWork.addActionListener(e -> exportWorkingTree());
+        exportCommit.addActionListener(e -> exportCommit());
+        apply.addActionListener(e -> applyPatch());
+        commitField.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        commitField.setToolTipText("HEAD、HEAD~1、分支名或 SHA");
+
+        repoButtons = new CandyButton[] {refresh, fetch, pull, stash, pop, open, exportWork, exportCommit, apply};
+        setRepoActionsEnabled(false);
+
+        JPanel row1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        row1.setOpaque(false);
+        for (CandyButton b : new CandyButton[] {refresh, fetch, pull, stash, pop, open}) {
+            row1.add(b);
+        }
+        JPanel row2 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        row2.setOpaque(false);
+        row2.add(exportWork);
+        row2.add(exportCommit);
+        row2.add(commitField);
+        row2.add(apply);
+
+        log.setEditable(false);
+        log.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        log.setBackground(CandyTheme.FIELD);
+        log.setLineWrap(true);
+        JScrollPane lg = new JScrollPane(log);
+        lg.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
+        lg.setPreferredSize(new Dimension(300, 110));
+
+        JPanel top = new JPanel(new BorderLayout(0, 4));
+        top.setOpaque(false);
+        top.add(branchLabel, BorderLayout.NORTH);
+        top.add(cscroll, BorderLayout.CENTER);
+        JPanel actions = new JPanel(new GridLayout(2, 1, 0, 4));
+        actions.setOpaque(false);
+        actions.add(row1);
+        actions.add(row2);
+        top.add(actions, BorderLayout.SOUTH);
+
+        JPanel center = PanelFactory.createGroupPanel("狀態與操作", bold);
+        center.setLayout(new BorderLayout(0, 6));
+        center.add(top, BorderLayout.NORTH);
+        center.add(lg, BorderLayout.CENTER);
+
+        add(left, BorderLayout.WEST);
+        add(center, BorderLayout.CENTER);
+        setPreferredSize(new Dimension(640, 420));
+
+        reloadProjects();
+    }
+
+    private static CandyButton button(String text, CandyButton.Variant v, Font f, String tip) {
+        CandyButton b = new CandyButton(text, v, CandyButton.Size.COMPACT);
+        b.setFont(f);
+        b.setToolTipText(tip);
+        return b;
+    }
+
+    private void setRepoActionsEnabled(boolean on) {
+        for (CandyButton b : repoButtons) {
+            b.setEnabled(on);
+        }
+    }
+
+    // ---- 專案清單 ----
+
+    void reloadProjects() {
+        projectModel.clear();
+        for (Path p : projects.list()) {
+            projectModel.addElement(p);
+        }
+        if (!projectModel.isEmpty() && projectList.getSelectedIndex() < 0) {
+            projectList.setSelectedIndex(0);
+        }
+    }
+
+    private void chooseProject() {
+        JFileChooser chooser = UiFonts.fileChooser();
+        chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+        chooser.setDialogTitle("選擇 Git 專案資料夾");
+        if (UiFonts.showOpenDialog(chooser, this) == JFileChooser.APPROVE_OPTION) {
+            addProject(chooser.getSelectedFile().toPath());
+        }
+    }
+
+    /** 加入專案（必須是 Git 工作目錄）；背景檢查。 */
+    void addProject(Path dir) {
+        worker.submit(() -> {
+            boolean repo = git.isRepo(dir);
+            SwingUtilities.invokeLater(() -> {
+                if (!repo) {
+                    UiFonts.showWarning(this, "這個資料夾不是 Git 專案：\n" + dir, "新增專案");
+                    return;
+                }
+                projects.add(dir);
+                reloadProjects();
+                projectList.setSelectedValue(dir.toAbsolutePath().normalize(), true);
+            });
+        });
+    }
+
+    private void removeSelected() {
+        Path p = projectList.getSelectedValue();
+        if (p == null) {
+            return;
+        }
+        projects.remove(p);
+        changeModel.clear();
+        branchLabel.setText("請先新增一個本機 Git 專案資料夾");
+        reloadProjects();
+        if (projectModel.isEmpty()) {
+            setRepoActionsEnabled(false);
+        }
+    }
+
+    // ---- 狀態與快捷操作 ----
+
+    void refresh() {
+        Path dir = projectList.getSelectedValue();
+        if (dir == null) {
+            setRepoActionsEnabled(false);
+            return;
+        }
+        setRepoActionsEnabled(true);
+        background(() -> git.parsedStatus(dir), status -> {
+            branchLabel.setText(status.summary());
+            changeModel.clear();
+            for (GitStatus.Change c : status.changes) {
+                changeModel.addElement(c);
+            }
+            if (status.clean()) {
+                appendLog("工作區乾淨，沒有未提交的變更");
+            }
+        });
+    }
+
+    private void runAction(String title, java.util.function.Function<Path, GitRunner.Result> action, boolean refreshAfter) {
+        Path dir = projectList.getSelectedValue();
+        if (dir == null) {
+            return;
+        }
+        appendLog("$ git " + title);
+        background(() -> action.apply(dir), r -> {
+            String t = r.text();
+            appendLog(t.isEmpty() ? (r.ok() ? "完成" : "失敗（代碼 " + r.exit + "）") : t);
+            if (!r.ok()) {
+                appendLog("失敗（代碼 " + r.exit + "）");
+            }
+            if (refreshAfter) {
+                refresh();
+            }
+        });
+    }
+
+    private void openFolder() {
+        Path dir = projectList.getSelectedValue();
+        if (dir == null) {
+            return;
+        }
+        try {
+            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
+                Desktop.getDesktop().open(dir.toFile());
+            } else {
+                UiFonts.showWarning(this, "這個系統不支援從程式開啟資料夾：\n" + dir, "開啟資料夾");
+            }
+        } catch (IOException ex) {
+            UiFonts.showWarning(this, "無法開啟資料夾：" + ex.getMessage(), "開啟資料夾");
+        }
+    }
+
+    // ---- Patch ----
+
+    private void exportWorkingTree() {
+        Path dir = projectList.getSelectedValue();
+        if (dir == null) {
+            return;
+        }
+        background(() -> git.diffOfWorkingTree(dir), patch -> {
+            if (patch == null) {
+                appendLog("沒有未提交的變更可匯出（未追蹤的新檔案請先 git add -N 或加入暫存）");
+                return;
+            }
+            savePatch(dir, patch, "changes.patch");
+        });
+    }
+
+    private void exportCommit() {
+        Path dir = projectList.getSelectedValue();
+        if (dir == null) {
+            return;
+        }
+        String rev = commitField.getText().trim();
+        background(() -> git.formatPatch(dir, rev), patch -> savePatch(dir, patch, safeName(rev) + ".patch"));
+    }
+
+    static String safeName(String rev) {
+        String s = rev == null ? "" : rev.replaceAll("[^A-Za-z0-9._-]+", "_");
+        return s.isEmpty() ? "commit" : s;
+    }
+
+    private void savePatch(Path dir, String patch, String suggested) {
+        JFileChooser chooser = UiFonts.fileChooser();
+        chooser.setDialogTitle("儲存 patch");
+        chooser.setFileFilter(new FileNameExtensionFilter("Patch (*.patch)", "patch"));
+        chooser.setSelectedFile(new File(chooser.getCurrentDirectory(), suggested));
+        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        File f = chooser.getSelectedFile();
+        if (!f.getName().contains(".")) {
+            f = new File(f.getParentFile(), f.getName() + ".patch");
+        }
+        if (f.exists() && UiFonts.showConfirm(this, "檔案已存在，要覆蓋嗎？\n" + f, "儲存 patch",
+                JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {
+            return;
+        }
+        File target = f;
+        background(() -> {
+            git.writePatch(target.toPath(), patch);
+            return target;
+        }, saved -> appendLog("已匯出 patch：" + saved + "（" + patch.length() + " 字元）"));
+    }
+
+    private void applyPatch() {
+        Path dir = projectList.getSelectedValue();
+        if (dir == null) {
+            return;
+        }
+        JFileChooser chooser = UiFonts.fileChooser();
+        chooser.setDialogTitle("選擇要套用的 patch");
+        chooser.setFileFilter(new FileNameExtensionFilter("Patch (*.patch, *.diff)", "patch", "diff"));
+        if (UiFonts.showOpenDialog(chooser, this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        Path patch = chooser.getSelectedFile().toPath();
+        appendLog("$ git apply --check " + patch.getFileName());
+        background(() -> git.checkPatch(dir, patch), r -> {
+            if (!r.ok()) {
+                appendLog("檢查失敗，無法乾淨套用（不會動到任何檔案）：\n" + r.text());
+                return;
+            }
+            appendLog("檢查通過，沒有衝突：\n" + r.text());
+            int choice = UiFonts.showConfirm(this, "檢查通過，沒有衝突。要把這個 patch 套用到\n" + dir + "\n嗎？",
+                    "套用 patch", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+            if (choice == JOptionPane.YES_OPTION) {
+                runAction("apply " + patch.getFileName(), d -> git.applyPatch(d, patch), true);
+            }
+        });
+    }
+
+    // ---- 工具 ----
+
+    private void appendLog(String text) {
+        log.append(text + "\n");
+        log.setCaretPosition(log.getDocument().getLength());
+    }
+
+    private <T> void background(Callable<T> job, Consumer<T> onDone) {
+        worker.submit(() -> {
+            try {
+                T v = job.call();
+                SwingUtilities.invokeLater(() -> onDone.accept(v));
+            } catch (Exception ex) {
+                SwingUtilities.invokeLater(() -> appendLog("失敗：" + ex.getMessage()));
+            }
+        });
+    }
+
+    // ---- 測試用 ----
+
+    String branchTextForTest() {
+        return branchLabel.getText();
+    }
+
+    int changeCountForTest() {
+        return changeModel.size();
+    }
+
+    int projectCountForTest() {
+        return projectModel.size();
+    }
+
+    String logForTest() {
+        return log.getText();
+    }
+
+    void selectProjectForTest(Path p) {
+        projectList.setSelectedValue(p, false);
+    }
+
+    public void stop() {
+        worker.shutdownNow();
+    }
+}
