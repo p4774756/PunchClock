@@ -9,35 +9,22 @@
   padding-top: 1.15rem;
 }
 
-.meridian-page .pt-hud-period {
-  min-width: 4.6rem;
-}
-
-.meridian-page .pt-hud-period .pt-hud-sq-label {
-  max-width: 6.2rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* ===== 視角／流光／穴位清單（#1339） ===== */
 .private-team-canvas { touch-action: none; overscroll-behavior: contain; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .meridian-page { overscroll-behavior: none; }
 
 .mc-root {
   position: absolute;
-  left: 0.6rem;
-  right: 0.6rem;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 0.6rem);
+  left: 0.75rem;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 0.85rem);
   z-index: 20;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.4rem;
+  gap: 0.5rem;
   pointer-events: none;
-  max-width: calc(100% - 6.5rem);
 }
-.mc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; pointer-events: auto; }
+.mc-row { display: flex; align-items: center; gap: 0.4rem; pointer-events: auto; }
 .mc-btn {
   min-height: 2.5rem;
   min-width: 2.5rem;
@@ -50,21 +37,85 @@
   cursor: pointer;
   touch-action: manipulation;
 }
+.mc-btn-sm { min-height: 2.1rem; min-width: 2.1rem; padding: 0 0.5rem; font-size: 0.82rem; }
 .mc-btn.is-on { background: #f6c453; border-color: transparent; color: #2a1a05; }
 .mc-seg { display: inline-flex; gap: 0.2rem; }
-.mc-seg[hidden], .mc-btn[hidden], .mc-sheet[hidden] { display: none; }
+.mc-seg[hidden], .mc-btn[hidden], .mc-side[hidden], .mc-pane[hidden], .mc-empty[hidden] { display: none; }
 
-.mc-sheet {
+/* 視角：五個視角連成一條分段切換條 */
+.mc-views {
+  display: inline-flex;
+  pointer-events: auto;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  border-radius: 0.8rem;
+  background: rgba(20, 28, 48, 0.78);
+  overflow: hidden;
+}
+.mc-view {
+  min-height: 2.5rem;
+  min-width: 3.1rem;
+  padding: 0 0.7rem;
+  border: 0;
+  background: transparent;
+  color: #f2f5fc;
+  font: 600 0.88rem/1 "Noto Sans TC", system-ui, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.mc-view + .mc-view { border-left: 1px solid rgba(255, 255, 255, 0.16); }
+.mc-view.is-on { background: #f6c453; color: #2a1a05; }
+
+/* 流光：小開關，跟視角條長得不一樣 */
+.mc-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.1rem;
+  padding: 0 0.7rem 0 0.55rem;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  background: rgba(20, 28, 48, 0.78);
+  color: #f2f5fc;
+  font: 600 0.85rem/1 "Noto Sans TC", system-ui, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.mc-switch input { position: absolute; opacity: 0; pointer-events: none; }
+.mc-switch-track { position: relative; width: 2rem; height: 1.15rem; border-radius: 999px; background: rgba(255, 255, 255, 0.25); transition: background 0.15s; }
+.mc-switch-track::after { content: ''; position: absolute; left: 0.15rem; top: 0.15rem; width: 0.85rem; height: 0.85rem; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.mc-switch input:checked + .mc-switch-track { background: #f6c453; }
+.mc-switch input:checked + .mc-switch-track::after { transform: translateX(0.85rem); background: #2a1a05; }
+.mc-switch input:focus-visible + .mc-switch-track { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* 左上角面板裡的「穴位清單」入口 */
+.mc-list-open {
+  pointer-events: auto;
+  display: block;
+  width: 100%;
+  min-height: 2.2rem;
+  margin-top: 0.4rem;
+  border: 1px solid rgba(246, 196, 83, 0.55);
+  border-radius: 0.5rem;
+  background: rgba(246, 196, 83, 0.14);
+  color: #ffe19a;
+  font: 700 0.85rem/1 "Noto Sans TC", system-ui, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.mc-list-open.is-on { background: #f6c453; color: #2a1a05; }
+
+/* 右側合併側欄：穴位清單／穴位說明／原文三個分頁，一次只開一個 */
+.mc-side {
   position: absolute;
   right: 0.6rem;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 4.2rem);
+  top: 4rem;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 0.6rem);
   z-index: 25;
-  width: min(19rem, calc(100% - 1.2rem));
-  max-height: min(55vh, 26rem);
+  width: min(22rem, 38vw);
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
-  padding: 0.6rem;
+  gap: 0.5rem;
+  padding: 0.55rem;
   border-radius: 0.9rem;
   background: rgba(14, 20, 38, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.2);
@@ -72,9 +123,51 @@
   font-family: "Noto Sans TC", system-ui, sans-serif;
   touch-action: pan-y;
 }
-.mc-sheet-head { display: flex; justify-content: space-between; align-items: center; }
-.mc-sheet-hint { font-size: 0.75rem; opacity: 0.7; }
-.mc-sheet-list { overflow-y: auto; display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.3rem; overscroll-behavior: contain; }
+.mc-side-head { display: flex; align-items: center; gap: 0.4rem; }
+.mc-tabs { flex: 1; display: flex; gap: 0.25rem; min-width: 0; }
+.mc-tab {
+  position: relative;
+  flex: 1;
+  min-height: 2.4rem;
+  padding: 0 0.3rem;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 0.6rem;
+  background: rgba(255, 255, 255, 0.05);
+  color: #dfe6f6;
+  font: 600 0.85rem/1 "Noto Sans TC", system-ui, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+  white-space: nowrap;
+}
+.mc-tab.is-on { background: #f6c453; border-color: transparent; color: #2a1a05; }
+.mc-tab.has-content:not(.is-on)::after { content: ''; position: absolute; right: 0.35rem; top: 0.35rem; width: 0.4rem; height: 0.4rem; border-radius: 50%; background: #f6c453; }
+.mc-side-close {
+  flex: none;
+  width: 2.4rem;
+  height: 2.4rem;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 50%;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.mc-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.35rem; overflow-y: auto; overscroll-behavior: contain; }
+/* 被搬進側欄的原始卡片：取消各自的絕對定位，改成跟著側欄排版 */
+.mc-pane .pt-2f-card,
+.mc-pane .pt-2f-neijing-card {
+  position: static;
+  transform: none;
+  inset: auto;
+  width: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  box-shadow: none;
+}
+.mc-pane .pt-2f-card[hidden], .mc-pane .pt-2f-neijing-card[hidden] { display: none; }
+.mc-sheet-hint { margin: 0; font-size: 0.75rem; opacity: 0.7; }
+.mc-sheet-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.3rem; }
 .mc-pt {
   display: flex;
   flex-direction: column;
@@ -93,11 +186,24 @@
 .mc-pt.is-on { background: rgba(246, 196, 83, 0.25); border-color: #f6c453; }
 .mc-pt-code { font-size: 0.72rem; opacity: 0.7; }
 .mc-pt-name { font-size: 0.9rem; font-weight: 700; }
-.mc-empty { grid-column: 1 / -1; margin: 0.4rem 0; font-size: 0.85rem; opacity: 0.7; }
+.mc-empty { grid-column: 1 / -1; margin: 0.6rem 0.2rem; font-size: 0.85rem; opacity: 0.7; line-height: 1.6; }
+.private-team-canvas.mc-shifted { transition: transform 0.28s ease; }
 
 @media (max-width: 720px) {
-  .mc-root { max-width: calc(100% - 4.8rem); }
-  .mc-btn { min-height: 2.6rem; padding: 0 0.6rem; }
+  .mc-root { left: 50%; transform: translateX(-50%); align-items: center; max-width: calc(100% - 1rem); }
+  .mc-view { min-width: 2.9rem; padding: 0 0.55rem; }
+  .mc-side {
+    left: 0.4rem;
+    right: 0.4rem;
+    top: auto;
+    bottom: 0;
+    width: auto;
+    height: 46vh;
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.55rem);
+    border-radius: 1rem 1rem 0 0;
+  }
+  /* 抽屜打開時把底部那條按鈕收起來，不要疊在抽屜上 */
+  .mc-side-open .mc-root { display: none; }
 }
 
 /* ===== 八段錦示範 ===== */
@@ -217,6 +323,7 @@ html.bdj-lock body { overflow: hidden; }
 
 /* 右側課程卡 */
 .bdj-panel {
+  box-sizing: border-box;
   position: absolute;
   right: 0;
   top: 0;
@@ -389,7 +496,7 @@ html.bdj-lock body { overflow: hidden; }
 .bdj-note { margin: 0; font-size: 0.7rem; line-height: 1.5; opacity: 0.45; }
 
 @media (max-width: 720px) {
-  .bdj-root { --bdj-panel-h: 52vh; }
+  .bdj-root { --bdj-panel-h: 52%; }
   .bdj-open { top: calc(env(safe-area-inset-top, 0px) + 0.6rem); bottom: auto; left: auto; right: 0.6rem; min-height: 2.75rem; }
   .bdj-panel {
     top: auto;
@@ -428,3 +535,6 @@ html.bdj-lock body { overflow: hidden; }
   }
   .bdj-close { padding: 0 0.75rem; }
 }
+
+/* 側欄打開時模特往旁邊挪，露出的邊緣用跟場景同色的底，不要出現色帶 */
+.meridian-page [data-private-team-stage] { background-color: #0d1428; }

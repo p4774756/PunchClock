@@ -246,6 +246,8 @@ export function mountBaduanjin({ doc, win, host, loadThree, loadRig, onOpen, onC
     const pitch = state.pitch * Math.PI / 180;
     const d = state.dist * (state.narrow ? 1.95 : 1);
     const target = { x: 0, y: 0.85, z: 0 };
+    // 霧要跟著鏡頭距離走，手機拉遠後人偶才不會被霧吃掉
+    if (scene && scene.fog) { scene.fog.near = d - 0.2; scene.fog.far = d + 5; }
     // 版面位移：桌機把人偶推到面板左邊的空白處，手機推到面板上方
     const w = root.clientWidth; const h = root.clientHeight;
     if (state.narrow) {
