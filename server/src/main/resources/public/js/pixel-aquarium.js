@@ -24,6 +24,8 @@ import { mountAquariumStatus, shouldDropFoodFromEvent } from './pixel-aquarium-s
 import { mountAquariumOverlay, isAquariumOverlayOpen } from './pixel-aquarium-overlay.js';
 import { mountAquariumAudio } from './pixel-aquarium-audio.js';
 import { hermitVisual } from './pixel-aquarium-hermit.js';
+import { createFpv, createFpvInput, enterFpv, leaveFpv, stepFpv, fpvAxis } from './pixel-aquarium-fpv.js';
+import { mountFpvView } from './pixel-aquarium-fpv-view.js';
 import { snailVisual } from './pixel-aquarium-snail.js';
 import { refreshDaylight } from './pixel-aquarium-daylight.js';
 import {
@@ -981,13 +983,77 @@ export function mountPixelAquarium(opts) {
   const subInput = createSubInput();
   let subPointer = null;
   let subTipShown = false;
+  let lastSubDown = 0;
   function keyTargetIsField(ev) {
     const t = ev && ev.target;
     if (!t || !t.tagName) return false;
     const tag = String(t.tagName).toUpperCase();
     return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!t.isContentEditable;
   }
+  // #1301 駕駛艙（第一人稱）：F 鍵、雙擊潛水艇或右下角小圖示進入；Esc／離開鈕出來
+  const fpv = createFpv();
+  const fpvInput = createFpvInput();
+  const fpvView = mountFpvView({
+    doc, win,
+    getState: () => state,
+    getArt: () => art,
+    onLeave: () => {
+      leaveFpv(fpv, state);
+      for (const k of Object.keys(fpvInput)) fpvInput[k] = k === 'turn' ? 0 : false;
+    }
+  });
+  function openCockpit() {
+    if (fpvView.isActive() || (overlay && overlay.isOpen()) || isAquariumOverlayOpen(doc)) return;
+    clearSubKeys();
+    subInput.target = null;
+    subPointer = null;
+    enterFpv(fpv, state);
+    fpvView.enter();
+  }
+  if (corner && typeof corner.insertBefore === 'function') {
+    const openBtn = doc.createElement('button');
+    openBtn.type = 'button';
+    openBtn.className = 'aq-icon aq-fpv-open';
+    openBtn.setAttribute('data-aquarium-fpv-open', '');
+    openBtn.setAttribute('aria-label', '進入潛水艇駕駛艙');
+    openBtn.title = '潛水艇駕駛艙（F）';
+    openBtn.innerHTML = '<svg viewBox="0 0 17 17" width="17" height="17" shape-rendering="crispEdges" aria-hidden="true" focusable="false">' +
+      '<path class="aq-icon-shadow" transform="translate(1 1)" d="M5 2h6v1h-6zM3 3h2v1h-2zM11 3h2v1h-2zM2 4h1v2h-1zM13 4h1v2h-1zM2 10h1v2h-1zM13 10h1v2h-1zM3 12h2v1h-2zM11 12h2v1h-2zM5 13h6v1h-6zM6 6h4v4h-4z"/>' +
+      '<path class="aq-icon-face" d="M5 2h6v1h-6zM3 3h2v1h-2zM11 3h2v1h-2zM2 4h1v2h-1zM13 4h1v2h-1zM2 10h1v2h-1zM13 10h1v2h-1zM3 12h2v1h-2zM11 12h2v1h-2zM5 13h6v1h-6zM6 6h4v4h-4z"/></svg>';
+    openBtn.addEventListener('click', openCockpit);
+    corner.insertBefore(openBtn, corner.firstChild);
+  }
+  function setFpvAxis(axis, on) { if (axis in fpvInput) fpvInput[axis] = on; }
+  for (const axis of Object.keys(fpvView.padBtns)) {
+    const b = fpvView.padBtns[axis];
+    b.addEventListener('pointerdown', (ev) => { ev.preventDefault(); setFpvAxis(axis, true); });
+    for (const type of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(type, () => setFpvAxis(axis, false));
+  }
+  let fpvDrag = null;
+  fpvView.canvas.addEventListener('pointerdown', (ev) => { fpvDrag = { id: ev.pointerId, x: ev.clientX }; });
+  fpvView.canvas.addEventListener('pointermove', (ev) => {
+    if (!fpvDrag || fpvDrag.id !== ev.pointerId) return;
+    fpvInput.turn = Math.max(-1, Math.min(1, (ev.clientX - fpvDrag.x) / 60));
+  });
+  const endFpvDrag = () => { fpvDrag = null; fpvInput.turn = 0; };
+  fpvView.canvas.addEventListener('pointerup', endFpvDrag);
+  fpvView.canvas.addEventListener('pointercancel', endFpvDrag);
+
   function onSubKey(ev) {
+    if (fpvView.isActive()) {
+      const down = ev.type === 'keydown';
+      if (ev.code === 'Escape' || ev.key === 'Escape') { if (down) fpvView.leave(); return; }
+      if (down && (ev.ctrlKey || ev.metaKey || ev.altKey)) return;
+      const fa = fpvAxis(ev && ev.code, ev && ev.key);
+      if (!fa) return;
+      setFpvAxis(fa, down);
+      if (typeof ev.preventDefault === 'function') ev.preventDefault();
+      return;
+    }
+    if (ev.type === 'keydown' && ev.code === 'KeyF' && !ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !keyTargetIsField(ev)) {
+      openCockpit();
+      return;
+    }
     const axis = keyAxis(ev && ev.code, ev && ev.key);
     if (!axis) return;
     const down = ev.type === 'keydown';
@@ -998,6 +1064,7 @@ export function mountPixelAquarium(opts) {
   }
   function clearSubKeys() {
     subInput.up = subInput.down = subInput.left = subInput.right = false;
+    for (const k of Object.keys(fpvInput)) fpvInput[k] = k === 'turn' ? 0 : false;
   }
   win.addEventListener('keydown', onSubKey);
   win.addEventListener('keyup', onSubKey);
@@ -1037,6 +1104,9 @@ export function mountPixelAquarium(opts) {
     if (typeof ev.preventDefault === 'function') ev.preventDefault();
     // #1293 按住潛水艇：拖著開（手機也能玩），不觸發餵食
     if (hitSub(state.sub, pos.x, pos.y, ev.pointerType !== 'mouse')) {
+      const nowT = win.performance && win.performance.now ? win.performance.now() : Date.now();
+      if (nowT - lastSubDown < 380) { lastSubDown = 0; openCockpit(); return; }
+      lastSubDown = nowT;
       subPointer = ev.pointerId;
       subInput.target = pos;
       if (typeof canvas.setPointerCapture === 'function') {
@@ -1044,7 +1114,7 @@ export function mountPixelAquarium(opts) {
       }
       if (!subTipShown) {
         subTipShown = true;
-        showTip(ev.pointerType === 'mouse' ? '按住拖著開，或用方向鍵／WASD 駕駛' : '按住潛水艇拖著走，放手會滑行', ev.clientX, ev.clientY, 2600);
+        showTip(ev.pointerType === 'mouse' ? '按住拖著開，方向鍵／WASD 駕駛，按 F 或雙擊進駕駛艙' : '按住潛水艇拖著走，放手會滑行；雙擊進駕駛艙', ev.clientX, ev.clientY, 2600);
       }
       return;
     }
@@ -1072,7 +1142,7 @@ export function mountPixelAquarium(opts) {
     const overSub = !!(pos && hitSub(state.sub, pos.x, pos.y, false));
     canvas.style.cursor = overSub ? 'grab' : '';
     const c = pos && !overSub ? hitCreature(state, pos.x, pos.y) : null;
-    const tip = overSub ? '黃色潛水艇・方向鍵／WASD 或拖著開' : (c ? creatureCaption(c) : '');
+    const tip = overSub ? '黃色潛水艇・方向鍵／WASD 或拖著開，按 F 進駕駛艙' : (c ? creatureCaption(c) : '');
     if (tip) showTip(tip, ev.clientX, ev.clientY);
     else if (!tipTimer) hideTip();
   }
@@ -1189,6 +1259,8 @@ export function mountPixelAquarium(opts) {
   };
 
   let last = 0;
+  let fpvAcc = 0;
+  const fpvEvery = (win.matchMedia && win.matchMedia('(pointer: coarse)').matches) ? 1 / 30 : 0;
   function frame(now) {
     const dt = last ? (now - last) / 1000 : 0;
     last = now;
@@ -1196,14 +1268,21 @@ export function mountPixelAquarium(opts) {
     let left = Math.min(0.25, dt);
     while (left > 0) {
       const step = Math.min(1 / 30, left);
-      stepSub(state, step, subInput);
+      if (fpv.active) stepFpv(fpv, state, step, fpvInput);
+      else stepSub(state, step, subInput);
       stepLight(state, step);
       stepAquarium(state, step);
       stepRaisingFx(state, step);
       left -= step;
     }
     refreshDaylight(state, Date.now(), daylightDate);
-    renderAquarium(ctx, state, art);
+    if (fpv.active) {
+      // 駕駛艙開著時主畫面被蓋住，不用畫；手機降到約 30fps 省電
+      fpvAcc += dt;
+      if (fpvAcc >= fpvEvery) { fpvAcc = 0; fpvView.render(fpv, fpvInput, state.t); }
+    } else {
+      renderAquarium(ctx, state, art);
+    }
     win.requestAnimationFrame(frame);
   }
   refreshDaylight(state, Date.now(), daylightDate);
