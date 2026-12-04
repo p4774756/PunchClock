@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { loadPublicModule } from './load-public-module.mjs';
+
+const publicRoot = join(dirname(fileURLToPath(import.meta.url)), '../../main/resources/public');
 
 const {
   STATUS_URL,
@@ -842,4 +847,74 @@ test('#1326 時長格式', () => {
   assert.equal(formatDuration(12 * 60000), '12 分鐘');
   assert.equal(formatDuration(65 * 60000), '1 小時 5 分');
   assert.equal(formatDuration(120 * 60000), '2 小時');
+});
+
+test('#1326 展開卡：特助上一張標「上一張」，不當成同時進行', async () => {
+  const status = await loadPublicModule('pixel-aquarium-status.js');
+  const rows = status.statusDetailRows({
+    active: true,
+    now: 1_800_000_000_000,
+    note: '#1299 復活獨立經絡頁',
+    primarySince: 1_800_000_000_000 - 60000,
+    items: [
+      { issue: 1299, note: '#1299 復活獨立經絡頁', ownerHint: 'Oki' },
+      { issue: 1301, note: '#1301 水族箱 2.5D 景深與微視差', ownerHint: 'Oki' },
+      { issue: 900, note: '#900 別條線', ownerHint: '青龍' }
+    ],
+    doneToday: 0,
+    recentDone: [],
+    lastBeatAt: 1_800_000_000_000 - 60000
+  });
+  const items = rows.filter((r) => r.kind === 'item');
+  assert.equal(items[0].label, '上一張');
+  assert.match(items[0].text, /#1301/);
+  assert.equal(items[1].label, '青龍');
+});
+
+test('#1326 展開卡 CSS：卡片不再用固定比例高度加 overflow:hidden 裁切', () => {
+  const css = readFileSync(join(publicRoot, 'css/pixel-aquarium.css'), 'utf8');
+  const card = /\n\.aq-status \{([^}]*)\}/.exec(css);
+  assert.ok(card, '找不到 .aq-status');
+  assert.doesNotMatch(card[1], /overflow:\s*hidden/);
+  assert.doesNotMatch(card[1], /42vh/);
+  assert.match(card[1], /max-height:/);
+  const list = /\n\.aq-status-list \{([^}]*)\}/.exec(css);
+  assert.ok(list);
+  assert.match(list[1], /overflow-y:\s*auto/);
+  assert.match(list[1], /min-height:\s*0/);
+  assert.match(css, /\.aq-status-panel\[hidden\]\s*\{\s*display:\s*none/);
+});
+
+test('#1326 待做清單：排除進行中與 Oki 手上的單，依施工順序取前 3 張', async () => {
+  const status = await loadPublicModule('pixel-aquarium-status.js');
+  const doc = {
+    success: true,
+    issues: [
+      { number: 1301, title: '#1301 景深', state: 'open', status: 'queued' },
+      { number: 1299, title: '經絡頁', state: 'open', status: 'in_progress', active: true },
+      { number: 1297, title: '內網伺服器', state: 'open', status: 'queued', order: 2 },
+      { number: 1290, title: '舊的', state: 'open', status: 'queued' },
+      { number: 1295, title: '先做這個', state: 'open', status: 'queued', order: 1 },
+      { number: 1280, title: '已關', state: 'closed', status: 'closed' },
+      { number: 1288, title: '手上這張', state: 'open', status: 'queued', order: 3 },
+      { number: 1291, title: '另一個', state: 'open', status: 'queued', order: 3 }
+    ]
+  };
+  const todo = status.todoFromRoadmap(doc, [1288]);
+  assert.equal(todo.total, 5);
+  assert.deepEqual(todo.next.map((t) => t.issue), [1295, 1297, 1291]);
+  assert.equal(todo.next[2].order, 3);
+  assert.equal(status.todoFromRoadmap(null, []), null);
+
+  const rows = status.statusDetailRows({
+    active: true, now: 1_800_000_000_000, items: [], doneToday: 2, recentDone: [], lastBeatAt: 0, todo
+  });
+  const labels = rows.map((r) => r.label + ':' + r.text);
+  const iDone = labels.findIndex((l) => l.startsWith('今天完成'));
+  assert.equal(labels[iDone + 1], '待做:5 張');
+  assert.equal(rows.filter((r) => r.kind === 'todo').length, 3);
+  assert.match(rows.find((r) => r.kind === 'todo').text, /^#1295 先做這個$/);
+  assert.equal(rows.filter((r) => r.kind === 'todo')[0].label, '順序 1');
+  // 沒資料時不顯示待做列
+  assert.equal(status.statusDetailRows({ active: true, doneToday: 0, now: 1 }).some((r) => r.label === '待做'), false);
 });

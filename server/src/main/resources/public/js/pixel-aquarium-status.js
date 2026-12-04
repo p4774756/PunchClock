@@ -7,6 +7,10 @@ import { formatRelativeTime, formatTaipeiDateTime } from './relative-time.js';
 
 export const STATUS_URL = '/api/office/public';
 export const STATUS_POLL_MS = 20000;
+/** #1326 待做清單：伺服器已快取 /api/roadmap（約 90 秒），展開卡才抓、最多每分鐘一次。 */
+export const ROADMAP_URL = '/api/roadmap';
+export const TODO_REFRESH_MS = 60000;
+export const TODO_LIMIT = 3;
 export const WORKING_LABEL = 'Oki 上工中';
 export const IDLE_LABEL = 'Oki 待命中';
 
@@ -407,6 +411,42 @@ export function formatStatusBadge(body, now) {
 }
 
 export const RECENT_DONE_LIMIT = 3;
+
+/**
+ * 待做清單：未完成、不是進行中、也不是 Oki 手上這幾張的 issue，
+ * 依「施工順序」排（順序:N 由小到大，沒有的排後面、再依編號），取前 limit 張。
+ * 回 { total, next:[{issue,title,order}] }；資料不可用回 null。
+ */
+export function todoFromRoadmap(doc, busyIssues, limit) {
+  const issues = doc && Array.isArray(doc.issues) ? doc.issues : null;
+  if (!issues) return null;
+  const busy = new Set((Array.isArray(busyIssues) ? busyIssues : []).map(Number));
+  const queued = [];
+  for (const row of issues) {
+    if (!row || typeof row !== 'object') continue;
+    const number = Number(row.number);
+    if (!Number.isFinite(number) || number <= 0) continue;
+    if (row.state === 'closed' || row.status === 'closed') continue;
+    if (row.status === 'in_progress' || row.active === true) continue;
+    if (busy.has(number)) continue;
+    const order = Number(row.order);
+    queued.push({
+      issue: number,
+      title: titleWithoutIssuePrefix(String(row.title || ''), number),
+      order: Number.isFinite(order) && order > 0 ? order : null
+    });
+  }
+  queued.sort((a, b) => {
+    if (a.order !== b.order) {
+      if (a.order == null) return 1;
+      if (b.order == null) return -1;
+      return a.order - b.order;
+    }
+    return a.issue - b.issue;
+  });
+  const max = Number(limit) > 0 ? Number(limit) : TODO_LIMIT;
+  return { total: queued.length, next: queued.slice(0, max) };
+}
 /** 小卡寬度約可放的字數；超過就在展開卡補完整標題。 */
 export const LONG_NOTE_CHARS = 20;
 
@@ -470,7 +510,14 @@ export function statusDetailRows(view) {
   }
   const items = Array.isArray(v.items) ? v.items : [];
   for (const item of items.slice(1)) {
-    rows.push({ kind: 'item', label: item.ownerHint || '同時', text: formatItemLine(item), title: formatItemLine(item) });
+    // 特助換下一張後，上一張仍會在 10 分鐘心跳視窗內，標成「上一張」避免被當成同時開發。
+    const previous = item.ownerHint === 'Oki';
+    rows.push({
+      kind: 'item',
+      label: previous ? '上一張' : (item.ownerHint || '同時'),
+      text: formatItemLine(item),
+      title: previous ? formatItemLine(item) + '（特助剛換張，這張的心跳還在 10 分鐘視窗內）' : formatItemLine(item)
+    });
   }
   rows.push({ kind: 'stat', label: '今天完成', text: (v.doneToday || 0) + ' 張', title: '' });
   for (const done of Array.isArray(v.recentDone) ? v.recentDone : []) {
@@ -481,6 +528,18 @@ export function statusDetailRows(view) {
       text: line,
       title: done.at > 0 ? '完成於 ' + formatTaipeiDateTime(done.at) + ' 台北' : ''
     });
+  }
+  const todo = v.todo && typeof v.todo === 'object' ? v.todo : null;
+  if (todo && todo.total > 0) {
+    rows.push({ kind: 'stat', label: '待做', text: todo.total + ' 張', title: '依施工順序排列，進行中的不算' });
+    for (const next of Array.isArray(todo.next) ? todo.next : []) {
+      rows.push({
+        kind: 'todo',
+        label: next.order ? '順序 ' + next.order : '',
+        text: '#' + next.issue + (next.title ? ' ' + next.title : ''),
+        title: '#' + next.issue + (next.title ? ' ' + next.title : '')
+      });
+    }
   }
   if (v.lastBeatAt > 0) {
     rows.push({
@@ -593,6 +652,17 @@ async function readPublicStatus(fetchFn) {
   }
 }
 
+async function readRoadmap(fetchFn) {
+  try {
+    const res = await fetchFn(ROADMAP_URL, { headers: { Accept: 'application/json' } });
+    if (!res || !res.ok) return null;
+    const body = typeof res.json === 'function' ? await res.json() : null;
+    return body && body.success === true ? body : null;
+  } catch (_err) {
+    return null;
+  }
+}
+
 export function mountAquariumStatus(opts) {
   const doc = (opts && opts.doc) || document;
   const win = (opts && opts.win) || window;
@@ -613,6 +683,28 @@ export function mountAquariumStatus(opts) {
   let doneUntil = 0;
   let manualKey = '';
   let manualUntil = 0;
+  let roadmapDoc = null;
+  let todoAt = 0;
+  let todoLoading = false;
+
+  async function refreshTodo() {
+    if (closed || !fetchFn || todoLoading) return;
+    const now = nowFn();
+    if (todoAt && now - todoAt < TODO_REFRESH_MS) return;
+    todoLoading = true;
+    todoAt = now;
+    try {
+      const doc = await readRoadmap(fetchFn);
+      if (closed) return;
+      if (doc) {
+        roadmapDoc = doc;
+        view.todo = todoFromRoadmap(roadmapDoc, (view.items || []).map((i) => i.issue));
+        paint();
+      }
+    } finally {
+      todoLoading = false;
+    }
+  }
 
   const firstAvatar = root.querySelector('[data-aquarium-avatar]');
   const cacheQuery = cacheQueryFromSrc(
@@ -683,6 +775,7 @@ export function mountAquariumStatus(opts) {
     }
     expanded = !expanded;
     paint();
+    if (expanded) refreshTodo();
   }
 
   function onAvatarClick(ev) {
@@ -730,6 +823,8 @@ export function mountAquariumStatus(opts) {
     if (body) {
       const wasActive = !!(view && view.active);
       view = formatStatusBadge(body, nowFn());
+      // 進行中那幾張不算待做（狀態輪詢比待做清單更新得快，所以每次用最新 items 重算）
+      if (roadmapDoc) view.todo = todoFromRoadmap(roadmapDoc, (view.items || []).map((i) => i.issue));
       if (!hasStatusDetails(view)) expanded = false;
       const now = nowFn();
       if (wasActive && !view.active) {
