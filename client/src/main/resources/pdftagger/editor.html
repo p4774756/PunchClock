@@ -1,0 +1,1220 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF 標籤工具（本機）</title>
+<meta name="robots" content="noindex">
+<style>
+  :root {
+    --ink: #1c1915;
+    --muted: #6b645c;
+    --line: #e4ddd4;
+    --paper: #f6f3ee;
+    --panel: #fffdf9;
+    --text: #1d4e89;
+    --check: #1b7f4e;
+    --radio: #6b3fa0;
+    --sign: #b15c12;
+    --bad: #a33b32;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex;
+    flex-direction: column;
+    color: var(--ink);
+    background: var(--paper);
+    font: 14px/1.45 "PingFang TC", "Noto Sans TC", sans-serif;
+  }
+  header {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    padding: 10px 14px;
+    background: #fff;
+    border-bottom: 1px solid var(--line);
+  }
+  header h1 { font-size: 16px; margin: 0; font-weight: 650; }
+  header p { margin: 0; color: var(--muted); font-size: 12px; }
+  button, select, input {
+    font: inherit;
+    color: inherit;
+  }
+  button {
+    background: #fff;
+    border: 1px solid #cfc6bb;
+    border-radius: 6px;
+    padding: 6px 10px;
+    cursor: pointer;
+  }
+  button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  button:disabled { opacity: 0.45; cursor: default; }
+  #busy {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 14px;
+    background: var(--ink);
+    color: #fff;
+    font-size: 13px;
+  }
+  #busy[hidden] { display: none; }
+  #busy i {
+    width: 12px;
+    height: 12px;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    flex: none;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .layout { display: grid; grid-template-columns: 240px 1fr 360px; flex: 1; min-height: 0; }
+  .layout.files-hidden { grid-template-columns: 36px 1fr 360px; }
+  aside, #inspector { background: var(--panel); }
+  aside { overflow: auto; border-right: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0; }
+  .filebar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 6px 8px 12px;
+    border-bottom: 1px solid var(--line);
+    flex: none;
+  }
+  .filebar span {
+    font-size: 12px;
+    font-weight: 650;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  #toggleFiles {
+    width: 28px;
+    height: 28px;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    display: grid;
+    place-items: center;
+    flex: none;
+  }
+  #toggleFiles:hover { background: #efe8df; color: var(--ink); }
+  #toggleFiles svg { display: block; }
+  .layout.files-hidden aside .pad { display: none; }
+  .layout.files-hidden .filebar {
+    justify-content: center;
+    padding: 8px 0 0;
+    border-bottom: none;
+  }
+  .layout.files-hidden .filebar span { display: none; }
+  .layout.files-hidden #toggleFiles svg { transform: scaleX(-1); }
+  #inspector {
+    border-left: 1px solid var(--line);
+    padding: 12px 12px 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .fieldbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: -4px 0 8px;
+    flex: none;
+  }
+  .fieldbar span {
+    font-size: 12px;
+    font-weight: 650;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  #toggleFields {
+    width: 28px;
+    height: 28px;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    display: grid;
+    place-items: center;
+    flex: none;
+  }
+  #toggleFields:hover { background: #efe8df; color: var(--ink); }
+  #toggleFields svg { display: block; }
+  #fieldPane { flex: 1 1 auto; min-height: 72px; display: flex; flex-direction: column; }
+  #inspector:has(#editor:not([hidden]), #create:not([hidden])) #fieldPane {
+    flex: 0 0 var(--field-pane-height, 30%);
+  }
+  #inspector.fields-hidden #fieldPane,
+  #inspector.fields-hidden #paneSplitter { display: none; }
+  #inspector.fields-hidden #toggleFields svg { transform: scaleY(-1); }
+  #fieldList { flex: 1 1 auto; min-height: 0; overflow: auto; }
+  #paneSplitter {
+    display: none;
+    flex: none;
+    position: relative;
+    align-items: center;
+    justify-content: center;
+    height: 12px;
+    margin: 4px -4px 2px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: #b3aaa0;
+    cursor: row-resize;
+    touch-action: none;
+    user-select: none;
+  }
+  #inspector:has(#editor:not([hidden]), #create:not([hidden])):not(.fields-hidden) #paneSplitter {
+    display: flex;
+  }
+  #paneSplitter::after {
+    content: "";
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    height: 1px;
+    background: #d0c8be;
+  }
+  #paneSplitter::before {
+    content: "";
+    position: relative;
+    z-index: 1;
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background: currentColor;
+    box-shadow: 0 0 0 1px rgba(28, 25, 21, 0.08), 0 1px 0 rgba(255, 255, 255, 0.8);
+  }
+  #paneSplitter:hover,
+  #paneSplitter:focus-visible,
+  #inspector.splitting #paneSplitter {
+    color: var(--ink);
+  }
+  #paneSplitter:hover::after,
+  #paneSplitter:focus-visible::after,
+  #inspector.splitting #paneSplitter::after {
+    background: #8f867c;
+  }
+  #paneSplitter:hover::before,
+  #paneSplitter:focus-visible::before,
+  #inspector.splitting #paneSplitter::before {
+    width: 48px;
+    background: var(--ink);
+  }
+  #paneSplitter:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; border-radius: 4px; }
+  #inspector.splitting, #inspector.splitting * { cursor: row-resize !important; user-select: none !important; }
+  #editor, #create {
+    flex: 1 1 auto;
+    min-height: 230px;
+    max-height: none;
+    overflow: auto;
+    margin-top: 0;
+    padding: 2px 2px 12px;
+  }
+  #inspector input, #inspector select { min-width: 0; max-width: 100%; }
+  #type, #newType {
+    width: 90px;
+    min-width: 90px;
+    max-width: 90px;
+  }
+  #name, #newName {
+    width: 100%;
+    font-size: 13px;
+    font-family: ui-monospace, "SF Mono", Menlo, "Noto Sans Mono", monospace;
+  }
+  .pad { padding: 10px; }
+  #folderName { font-size: 12px; color: var(--muted); margin: 0 0 6px; word-break: break-all; }
+  #fileList { list-style: none; margin: 6px 0 10px; padding: 0; max-height: 46vh; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  #fileList li { padding: 6px 8px; font-size: 13px; cursor: pointer; border-bottom: 1px solid #f0ebe4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #fileList li:last-child { border-bottom: none; }
+  #fileList li:hover { background: #f6f1ea; }
+  #fileList li.active { background: #e8f0fb; font-weight: 650; }
+  #fileList li.empty { color: var(--muted); cursor: default; }
+  #fileFilter, #fieldFilter, input[type="text"], input[type="number"], select {
+    width: 100%;
+    border: 1px solid #d9d0c6;
+    border-radius: 6px;
+    padding: 6px 8px;
+    background: #fff;
+  }
+  #fileList, #fieldList { list-style: none; margin: 8px 0 0; padding: 0; }
+  #fileList li, #fieldList li {
+    padding: 6px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    word-break: break-all;
+  }
+  #fileList li:hover, #fieldList li:hover, li.on { background: #efe8df; }
+  #stageWrap { overflow: auto; padding: 16px; }
+  #stage { position: relative; display: inline-block; background: #fff; box-shadow: 0 8px 28px rgba(40, 30, 10, 0.08); }
+  #drawing {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(246, 243, 238, 0.86);
+    color: var(--ink);
+    font-size: 14px;
+  }
+  #drawing[hidden] { display: none; }
+  #stage[hidden] { display: none; }
+  #pageImg { display: block; width: 820px; height: auto; user-select: none; }
+  #boxes { position: absolute; inset: 0; }
+  .box {
+    position: absolute;
+    border: 1.5px solid var(--text);
+    background: rgba(29, 78, 137, 0.12);
+    cursor: move;
+  }
+  .box.checkbox { border-color: var(--check); background: rgba(27, 127, 78, 0.14); }
+  .box.radio { border-color: var(--radio); background: rgba(107, 63, 160, 0.14); }
+  .box.signature { border-color: var(--sign); background: rgba(177, 92, 18, 0.16); }
+  .box.bad { border-style: dashed; border-color: var(--bad); }
+  .box.on { outline: 2px solid #111; z-index: 2; }
+  .box.draft {
+    border-style: dashed;
+    border-color: #111;
+    background: rgba(28, 25, 21, 0.1);
+    pointer-events: none;
+    z-index: 3;
+  }
+  .box span {
+    position: absolute;
+    left: 0; top: 0;
+    max-width: 100%;
+    padding: 0 3px;
+    font-size: 10px;
+    color: #fff;
+    background: rgba(20, 16, 12, 0.72);
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .handle {
+    position: absolute;
+    right: -4px; bottom: -4px;
+    width: 9px; height: 9px;
+    background: #111;
+    cursor: nwse-resize;
+  }
+  #rubber {
+    display: none;
+    position: absolute;
+    border: 1px dashed #111;
+    background: rgba(0, 0, 0, 0.05);
+  }
+  label { display: block; margin: 10px 0 4px; color: var(--muted); font-size: 12px; }
+  .row { display: flex; gap: 8px; }
+  .warn { color: var(--bad); font-size: 12px; min-height: 1.2em; }
+  #status { margin-left: auto; font-size: 12px; color: var(--muted); }
+  .pager { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+  .zoom { display: inline-flex; gap: 4px; align-items: center; }
+  #zoomLabel { min-width: 58px; }
+  .legend { display: flex; gap: 10px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+  #inspectorFooter {
+    flex: none;
+    position: relative;
+    margin: 0 -12px 0;
+    padding: 14px 12px 16px;
+    border-top: 1px solid #c4bbb0;
+    background: #efe8df;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 -10px 18px -4px rgba(40, 30, 10, 0.18);
+  }
+  #inspectorFooter::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -18px;
+    height: 18px;
+    pointer-events: none;
+    background: linear-gradient(to bottom, rgba(255, 253, 249, 0), rgba(40, 30, 10, 0.08));
+  }
+  #inspectorFooter .legend { margin-top: 0; }
+  #inspectorFooter .row { margin-top: 12px; }
+  .back { color: var(--muted); text-decoration: none; font-size: 13px; border: 1px solid #cfc6bb; border-radius: 6px; padding: 4px 9px; background: #fff; }
+  .back:hover { color: var(--ink); }
+  .privacy { margin: 8px 0 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .privacy strong { color: var(--check); }
+  #propText { width: 100%; min-height: 90px; border: 1px solid #d9d0c6; border-radius: 6px; padding: 6px 8px; font: 12px/1.4 ui-monospace, Menlo, monospace; resize: vertical; }
+  #propCount { font-size: 12px; color: var(--muted); }
+  #closeBtn { color: var(--bad); border-color: #e2b8b3; }
+  .ok { color: var(--check); font-size: 12px; min-height: 1.2em; }
+  .sw { display: inline-block; width: 10px; height: 10px; border: 1.5px solid; vertical-align: -1px; margin-right: 3px; }
+</style>
+</head>
+<body>
+<script>window.PDF_TAGGER_CSRF = "{{CSRF_TOKEN}}";</script>
+<header>
+  <div>
+    <h1>PDF 標籤工具</h1>
+    <p>文字與勾選用 #data.屬性名。簽名各自用 #SIGN_01、#SIGN_02，不要放在 #data 底下。勾選和單選要有匯出值。</p>
+  </div>
+  <div id="status">尚未開啟</div>
+</header>
+<div id="busy" hidden><i></i><span id="busyText"></span></div>
+<div class="layout">
+  <aside>
+    <div class="filebar">
+      <span>資料夾</span>
+      <button id="toggleFiles" type="button" title="收合左側欄" aria-label="收合左側欄">
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <path d="M10.5 3.5 L5.5 8 L10.5 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="pad">
+      <p id="folderName">{{FOLDER_NAME}}</p>
+      <div class="row" style="align-items:center">
+        <input id="fileFilter" placeholder="篩選 PDF" autocomplete="off">
+        <button id="refreshFiles" type="button" title="重新讀取資料夾">重新整理</button>
+      </div>
+      <ul id="fileList"><li class="empty">讀取中…</li></ul>
+      <p class="privacy" data-privacy-note><strong>只在這台電腦</strong>：PDF 直接從你選的資料夾讀寫，不會上傳到任何伺服器。按「存回原檔」才會寫入檔案。</p>
+      <label for="propText">屬性名稱清單（選填）</label>
+      <textarea id="propText" placeholder="一行一個，例如&#10;name&#10;birthday" spellcheck="false"></textarea>
+      <div class="row" style="margin-top:6px;align-items:center">
+        <button id="propApply" type="button">套用清單</button>
+        <button id="propClear" type="button">清空</button>
+        <span id="propCount"></span>
+      </div>
+      <p class="privacy">清單只存在這個瀏覽器，用來提示欄位名稱、檢查拼字，不會上傳。</p>
+    </div>
+  </aside>
+  <main id="stageWrap">
+    <div class="pager">
+      <button id="prev" disabled>上一頁</button>
+      <span id="pageLabel">—</span>
+      <button id="next" disabled>下一頁</button>
+      <span class="zoom">
+        <button id="zoomOut" type="button" title="縮小">－</button>
+        <button id="zoomLabel" type="button" title="回到 100%">100%</button>
+        <button id="zoomIn" type="button" title="放大">＋</button>
+        <button id="zoomFit" type="button">符合寬度</button>
+      </span>
+      <span style="color:var(--muted);font-size:12px">在空白處拖曳可新增欄位。觸控板捏合可縮放</span>
+    </div>
+    <div id="stage" hidden>
+      <img id="pageImg" alt="">
+      <div id="boxes"></div>
+      <div id="rubber"></div>
+      <div id="drawing" hidden>正在繪製這一頁，請稍候</div>
+    </div>
+  </main>
+  <section id="inspector">
+    <div class="fieldbar">
+      <span>欄位</span>
+      <button id="toggleFields" type="button" title="收合欄位清單" aria-label="收合欄位清單">
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <path d="M3.5 10.5 L8 5.5 L12.5 10.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </div>
+    <div id="fieldPane">
+      <input id="fieldFilter" placeholder="篩選欄位">
+      <ul id="fieldList"></ul>
+    </div>
+    <div id="paneSplitter" role="separator" aria-orientation="horizontal" aria-label="調整欄位清單高度" tabindex="0"></div>
+    <div id="editor" hidden>
+      <label>類型</label>
+      <select id="type">
+        <option value="text">文字</option>
+        <option value="checkbox">勾選</option>
+        <option value="radio">單選</option>
+        <option value="signature">簽名</option>
+      </select>
+      <label>全名</label>
+      <input id="name" list="propList" autocomplete="off">
+      <datalist id="propList"></datalist>
+      <div id="onValueRow">
+        <label>匯出值</label>
+        <input id="onValue" placeholder="Y、1、TW">
+      </div>
+      <div class="row">
+        <div style="flex:1"><label>X</label><input id="x" type="number" step="0.5"></div>
+        <div style="flex:1"><label>Y</label><input id="y" type="number" step="0.5"></div>
+      </div>
+      <div class="row">
+        <div style="flex:1"><label>寬</label><input id="w" type="number" step="0.5"></div>
+        <div style="flex:1"><label>高</label><input id="h" type="number" step="0.5"></div>
+      </div>
+      <p class="warn" id="warn"></p>
+      <div class="row">
+        <button id="apply" class="primary">套用</button>
+        <button id="remove">刪除</button>
+      </div>
+    </div>
+    <div id="create" hidden>
+      <p>新欄位</p>
+      <label>類型</label>
+      <select id="newType">
+        <option value="text">文字</option>
+        <option value="checkbox">勾選</option>
+        <option value="radio">單選</option>
+        <option value="signature">簽名</option>
+      </select>
+      <label>全名</label>
+      <input id="newName" list="propList" autocomplete="off" value="#data.">
+      <div id="newOnRow" hidden>
+        <label>匯出值</label>
+        <input id="newOn" placeholder="Y、1、TW">
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button id="createBtn" class="primary">建立</button>
+        <button id="cancelCreate">取消</button>
+      </div>
+    </div>
+    <div id="inspectorFooter">
+      <div class="legend">
+        <span><i class="sw" style="border-color:var(--text)"></i>文字</span>
+        <span><i class="sw" style="border-color:var(--check)"></i>勾選</span>
+        <span><i class="sw" style="border-color:var(--radio)"></i>單選</span>
+        <span><i class="sw" style="border-color:var(--sign)"></i>簽名</span>
+      </div>
+      <div class="row">
+        <button id="download" class="primary" disabled>存回原檔</button>
+        <button id="closeBtn" type="button" disabled>關閉這份</button>
+      </div>
+      <p class="warn" id="saveMsg"></p>
+      <p class="ok" id="purgeMsg" data-purge-msg></p>
+    </div>
+  </section>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+let doc = null;
+let page = 0;
+let selected = null;
+let draft = null;
+let properties = [];
+let drag = null;
+const BASE_WIDTH = 820;
+const ZOOMS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 2.5, 3];
+let zoom = 1;
+let drawTicket = 0;
+let openTicket = 0;
+let dirty = false;
+
+const TYPE_LABEL = { text: "文字", checkbox: "勾選", radio: "單選", signature: "簽名", choice: "選項", other: "其他" };
+
+const API = "/api/pdf-tagger";
+let files = [];
+const CSRF = window.PDF_TAGGER_CSRF || "";
+
+async function api(path, options) {
+  const opts = Object.assign({ credentials: "same-origin" }, options || {});
+  opts.headers = Object.assign({ "X-Csrf-Token": CSRF }, opts.headers || {});
+  let res;
+  try {
+    res = await fetch(API + path, opts);
+  } catch (e) {
+    throw new Error("連不到 SysHelper，請確認 PDF 標籤分頁還開著");
+  }
+  if (res.status === 401) throw new Error("編輯器已失效，請從 SysHelper 重新開啟");
+  const type = res.headers.get("content-type") || "";
+  if (type.includes("application/json")) {
+    const json = await res.json();
+    if (!res.ok || json.error) throw new Error(json.error || "失敗");
+    return json;
+  }
+  if (!res.ok) throw new Error("失敗");
+  return res;
+}
+
+function needsExport(type) {
+  return type === "checkbox" || type === "radio";
+}
+
+function showExport(rowId, type) {
+  $(rowId).hidden = !needsExport(type);
+}
+
+function nextSignName() {
+  const used = new Set(doc.fields.map(f => f.name));
+  let n = 1;
+  let name = "#SIGN_01";
+  while (used.has(name)) {
+    n++;
+    name = "#SIGN_" + String(n).padStart(2, "0");
+  }
+  return name;
+}
+
+function leaf(name) {
+  const i = name.lastIndexOf(".");
+  return i >= 0 ? name.slice(i + 1) : name;
+}
+
+function warning(field) {
+  if (!field) return "";
+  if (field.type === "signature") {
+    if (!field.name.startsWith("#SIGN") || field.name.includes(".")) return "簽名請用頂層名稱，例如 #SIGN_01";
+    const twins = doc.fields.filter(f => f.name === field.name && f.id !== field.id).length;
+    if (twins) return "這個名字有 " + (twins + 1) + " 個框，是同一個欄位。改成別的名字再按套用，只會分開目前這個框";
+    return "";
+  }
+  if (field.type === "text" || field.type === "checkbox" || field.type === "radio") {
+    if (!field.name.startsWith("#data.")) return "建議用 #data.屬性名";
+    const prop = leaf(field.name).replace(/#\d+$/, "");
+    if (properties.length && !properties.includes(prop)) return "屬性清單裡沒有 " + prop;
+  }
+  if ((field.type === "checkbox" || field.type === "radio") && !field.onValue) return "還沒有匯出值";
+  return "";
+}
+
+function setBusy(text) {
+  $("busyText").textContent = text;
+  $("busy").hidden = false;
+  $("status").textContent = text;
+  if (!$("drawing").hidden) $("drawing").textContent = text;
+}
+
+function clearBusy(status) {
+  $("busy").hidden = true;
+  $("drawing").hidden = true;
+  if (status != null) $("status").textContent = status;
+}
+
+function markDirty() {
+  dirty = true;
+  if ($("busy").hidden && doc) $("status").textContent = doc.fileName + " · 未存檔";
+}
+
+function loadProps() {
+  let text = "";
+  try { text = localStorage.getItem("pdf-tagger-props") || ""; } catch (e) {}
+  $("propText").value = text;
+  applyProps(text);
+}
+
+function applyProps(text) {
+  properties = Array.from(new Set(String(text || "")
+    .split(/[\s,，、;；]+/)
+    .map(v => v.trim().replace(/^#data\./, ""))
+    .filter(Boolean)));
+  const list = $("propList");
+  list.innerHTML = "";
+  properties.forEach(name => {
+    const opt = document.createElement("option");
+    opt.value = "#data." + name;
+    list.appendChild(opt);
+  });
+  $("propCount").textContent = properties.length ? properties.length + " 個屬性" : "未設定";
+  if (doc) { drawBoxes(); renderList(); }
+}
+
+$("propApply").onclick = () => {
+  const text = $("propText").value;
+  try { localStorage.setItem("pdf-tagger-props", text); } catch (e) {}
+  applyProps(text);
+};
+$("propClear").onclick = () => {
+  $("propText").value = "";
+  try { localStorage.removeItem("pdf-tagger-props"); } catch (e) {}
+  applyProps("");
+};
+
+function showOpened(next) {
+  doc = next;
+  dirty = false;
+  page = 0;
+  selected = null;
+  draft = null;
+  $("create").hidden = true;
+  $("editor").hidden = true;
+  $("download").disabled = false;
+  $("closeBtn").disabled = false;
+  $("saveMsg").textContent = "";
+  $("purgeMsg").textContent = "";
+  renderList();
+}
+
+async function loadFiles() {
+  try {
+    const json = await api("/list");
+    files = json.files || [];
+    $("folderName").textContent = json.folder || "";
+  } catch (e) {
+    files = [];
+    $("status").textContent = e.message;
+  }
+  renderFiles();
+}
+
+function renderFiles() {
+  const list = $("fileList");
+  const q = ($("fileFilter").value || "").trim().toLowerCase();
+  list.innerHTML = "";
+  const shown = files.filter(f => !q || f.name.toLowerCase().includes(q));
+  if (!shown.length) {
+    const li = document.createElement("li");
+    li.className = "empty";
+    li.textContent = files.length ? "沒有符合的 PDF" : "這個資料夾沒有 PDF";
+    list.appendChild(li);
+    return;
+  }
+  shown.forEach(f => {
+    const li = document.createElement("li");
+    li.textContent = f.name;
+    li.title = f.name + " · " + Math.max(1, Math.round(f.size / 1024)) + " KB";
+    if (doc && doc.fileName === f.name) li.classList.add("active");
+    li.onclick = () => openPdf(f.name);
+    list.appendChild(li);
+  });
+}
+
+async function openPdf(name) {
+  if (!name) return;
+  if (doc && doc.fileName === name) return;
+  const ticket = ++openTicket;
+  if (doc && dirty && !confirm("目前這份還沒存檔，換檔會放棄修改。繼續？")) return;
+  if (doc) await endSession(true);
+  setBusy("正在開啟 " + name);
+  let next;
+  try {
+    next = await api("/open", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name })
+    });
+  } catch (e) {
+    if (ticket !== openTicket) return;
+    clearBusy(e.message);
+    return;
+  }
+  if (ticket !== openTicket) return;
+  showOpened(next);
+  renderFiles();
+  await showPage(true);
+}
+
+function resetOpenFile(status) {
+  doc = null;
+  dirty = false;
+  selected = null;
+  draft = null;
+  $("stage").hidden = true;
+  $("editor").hidden = true;
+  $("create").hidden = true;
+  $("download").disabled = true;
+  $("closeBtn").disabled = true;
+  $("fieldList").innerHTML = "";
+  $("boxes").innerHTML = "";
+  $("pageLabel").textContent = "—";
+  $("prev").disabled = true;
+  $("next").disabled = true;
+  $("pageImg").removeAttribute("src");
+  clearBusy(status || "尚未開啟");
+  renderFiles();
+}
+
+async function endSession(silent) {
+  if (!doc) return;
+  const token = doc.token;
+  try {
+    await api("/close", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token })
+    });
+  } catch (e) {
+    if (!silent) { $("saveMsg").textContent = e.message; return; }
+  }
+  resetOpenFile();
+  if (!silent) $("purgeMsg").textContent = "已關閉。";
+}
+
+async function downloadPdf() {
+  if (!doc) return;
+  setBusy("正在存回 " + doc.fileName);
+  try {
+    const json = await api("/save", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: doc.token })
+    });
+    dirty = false;
+    clearBusy("已存回 " + json.fileName);
+    $("saveMsg").textContent = "";
+    $("purgeMsg").textContent = "已存回 " + json.fileName + "。";
+    loadFiles();
+  } catch (e) {
+    clearBusy(doc.fileName + (dirty ? " · 未存檔" : ""));
+    $("saveMsg").textContent = e.message;
+  }
+}
+
+window.addEventListener("beforeunload", (e) => {
+  if (doc && dirty) { e.preventDefault(); e.returnValue = ""; }
+});
+
+async function showPage(opened) {
+  if (!doc) return;
+  const ticket = ++drawTicket;
+  const token = doc.token;
+  const fileName = doc.fileName;
+  const index = page;
+  const text = "正在繪製 " + fileName + " · 第 " + (index + 1) + " 頁";
+  $("stage").hidden = false;
+  $("pageLabel").textContent = "第 " + (index + 1) + " / " + doc.pages.length + " 頁";
+  $("prev").disabled = index <= 0;
+  $("next").disabled = index >= doc.pages.length - 1;
+  drawBoxes();
+  if (opened) {
+    $("drawing").textContent = text;
+    $("drawing").hidden = false;
+    setBusy(text);
+  }
+  const wait = setTimeout(() => {
+    if (ticket !== drawTicket || !doc || doc.token !== token) return;
+    $("drawing").textContent = text;
+    $("drawing").hidden = false;
+    setBusy(text);
+  }, opened ? 0 : 350);
+  const img = $("pageImg");
+  const ok = await new Promise((resolve) => {
+    img.onload = () => resolve(img.naturalWidth > 0);
+    img.onerror = () => resolve(false);
+    img.src = API + "/page?token=" + encodeURIComponent(token) + "&page=" + index + "&t=" + Date.now();
+  });
+  clearTimeout(wait);
+  if (ticket !== drawTicket || !doc || doc.token !== token) return;
+  $("drawing").hidden = true;
+  $("busy").hidden = true;
+  $("status").textContent = ok ? fileName + (dirty ? " · 未存檔" : "") : fileName + " · 這一頁沒畫出來，請再翻頁或重新開啟";
+}
+
+function drawBoxes() {
+  const layer = $("boxes");
+  layer.innerHTML = "";
+  const size = doc.pages[page];
+  doc.fields.filter(f => f.page === page).forEach(field => {
+    const el = document.createElement("div");
+    el.className = "box " + field.type + (warning(field) ? " bad" : "") + (selected === field.id ? " on" : "");
+    el.style.left = (field.x / size.width * 100) + "%";
+    el.style.top = ((size.height - field.y - field.h) / size.height * 100) + "%";
+    el.style.width = (field.w / size.width * 100) + "%";
+    el.style.height = (field.h / size.height * 100) + "%";
+    el.title = field.name + (field.onValue ? " = " + field.onValue : "");
+    const span = document.createElement("span");
+    span.textContent = leaf(field.name) || field.type;
+    el.appendChild(span);
+    const handle = document.createElement("div");
+    handle.className = "handle";
+    el.appendChild(handle);
+    el.onmousedown = (e) => {
+      if (e.target === handle) return;
+      e.preventDefault();
+      e.stopPropagation();
+      select(field.id);
+      drag = { mode: "move", id: field.id, x: e.clientX, y: e.clientY, field: { ...field } };
+    };
+    handle.onmousedown = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      select(field.id);
+      drag = { mode: "resize", id: field.id, x: e.clientX, y: e.clientY, field: { ...field } };
+    };
+    layer.appendChild(el);
+  });
+  if (draft && draft.page === page) {
+    const el = document.createElement("div");
+    el.className = "box draft";
+    el.style.left = (draft.x / size.width * 100) + "%";
+    el.style.top = ((size.height - draft.y - draft.h) / size.height * 100) + "%";
+    el.style.width = (draft.w / size.width * 100) + "%";
+    el.style.height = (draft.h / size.height * 100) + "%";
+    const typed = $("newName").value.trim();
+    const span = document.createElement("span");
+    span.textContent = !typed || typed === "#data." ? "新欄位" : leaf(typed);
+    el.appendChild(span);
+    layer.appendChild(el);
+  }
+}
+
+function renderList() {
+  const q = $("fieldFilter").value.trim().toLowerCase();
+  const list = $("fieldList");
+  list.innerHTML = "";
+  doc.fields.filter(f => !q || f.name.toLowerCase().includes(q)).forEach(field => {
+    const li = document.createElement("li");
+    li.className = selected === field.id ? "on" : "";
+    li.textContent = (field.page + 1) + "  " + (field.name || "(未命名)") + (field.onValue ? " [" + field.onValue + "]" : "");
+    li.onclick = async () => {
+      if (field.page >= 0 && field.page !== page) {
+        page = field.page;
+        await showPage();
+      }
+      select(field.id);
+    };
+    list.appendChild(li);
+    if (selected === field.id) li.scrollIntoView({ block: "nearest" });
+  });
+}
+
+function select(id) {
+  selected = id;
+  draft = null;
+  $("create").hidden = true;
+  const field = doc.fields.find(f => f.id === id);
+  $("editor").hidden = !field;
+  if (!field) return;
+  $("name").value = field.name;
+  $("type").value = ["text", "checkbox", "radio", "signature"].includes(field.type) ? field.type : "text";
+  $("type").disabled = true;
+  showExport("onValueRow", $("type").value);
+  $("onValue").value = field.onValue || "";
+  $("x").value = field.x;
+  $("y").value = field.y;
+  $("w").value = field.w;
+  $("h").value = field.h;
+  $("warn").textContent = warning({ ...field, name: $("name").value, onValue: $("onValue").value });
+  drawBoxes();
+  renderList();
+}
+
+function pdfPoint(clientX, clientY) {
+  const rect = $("pageImg").getBoundingClientRect();
+  const size = doc.pages[page];
+  const px = (clientX - rect.left) / rect.width;
+  const py = (clientY - rect.top) / rect.height;
+  return { x: px * size.width, y: (1 - py) * size.height };
+}
+
+function movedRect(start, dx, dy, mode) {
+  const img = $("pageImg").getBoundingClientRect();
+  const size = doc.pages[page];
+  const ddx = dx / img.width * size.width;
+  const ddy = -dy / img.height * size.height;
+  if (mode === "move") {
+    return { x: start.x + ddx, y: start.y + ddy, w: start.w, h: start.h, page };
+  }
+  return { x: start.x, y: start.y, w: Math.max(6, start.w + ddx), h: Math.max(6, start.h + ddy), page };
+}
+
+$("boxes").onmousedown = (e) => {
+  if (e.target !== $("boxes") || !doc) return;
+  const start = pdfPoint(e.clientX, e.clientY);
+  drag = { mode: "new", x: e.clientX, y: e.clientY, pdf: start };
+  const rubber = $("rubber");
+  const stage = $("stage").getBoundingClientRect();
+  rubber.style.display = "block";
+  rubber.style.left = (e.clientX - stage.left) + "px";
+  rubber.style.top = (e.clientY - stage.top) + "px";
+  rubber.style.width = "0px";
+  rubber.style.height = "0px";
+};
+
+window.onmousemove = (e) => {
+  if (!drag || drag.mode !== "new") return;
+  const stage = $("stage").getBoundingClientRect();
+  const x = Math.min(drag.x, e.clientX) - stage.left;
+  const y = Math.min(drag.y, e.clientY) - stage.top;
+  const rubber = $("rubber");
+  rubber.style.left = x + "px";
+  rubber.style.top = y + "px";
+  rubber.style.width = Math.abs(e.clientX - drag.x) + "px";
+  rubber.style.height = Math.abs(e.clientY - drag.y) + "px";
+};
+
+window.onmouseup = async (e) => {
+  if (!drag) return;
+  const current = drag;
+  drag = null;
+  $("rubber").style.display = "none";
+  try {
+    if (current.mode === "new") {
+      const end = pdfPoint(e.clientX, e.clientY);
+      const box = {
+        x: Math.min(current.pdf.x, end.x),
+        y: Math.min(current.pdf.y, end.y),
+        w: Math.abs(end.x - current.pdf.x),
+        h: Math.abs(end.y - current.pdf.y)
+      };
+      if (box.w < 6 || box.h < 6) return;
+      draft = { ...box, page };
+      selected = null;
+      $("editor").hidden = true;
+      $("create").hidden = false;
+      $("newType").value = rememberedType();
+      $("newType").onchange();
+      $("newName").focus();
+      drawBoxes();
+      return;
+    }
+    const box = movedRect(current.field, e.clientX - current.x, e.clientY - current.y, current.mode);
+    if (Math.abs(e.clientX - current.x) + Math.abs(e.clientY - current.y) < 3) return;
+    const result = await api("/fields", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "update", token: doc.token, id: current.id, name: current.field.name, onValue: current.field.onValue, ...box })
+    });
+    doc.fields = result.fields;
+    markDirty();
+    select(current.id);
+  } catch (err) {
+    $("warn").textContent = err.message;
+  }
+};
+
+async function applyEditor() {
+  const field = doc.fields.find(f => f.id === selected);
+  if (!field) return;
+  const result = await api("/fields", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      action: "update",
+      token: doc.token,
+      id: field.id,
+      name: $("name").value.trim(),
+      page: field.page,
+      x: Number($("x").value),
+      y: Number($("y").value),
+      w: Number($("w").value),
+      h: Number($("h").value),
+      onValue: $("onValue").value.trim()
+    })
+  });
+  doc.fields = result.fields;
+  markDirty();
+  const again = doc.fields.find(f => f.id === field.id)
+    || doc.fields.find(f => f.name === $("name").value.trim() && f.page === field.page);
+  select(again ? again.id : null);
+}
+
+$("apply").onclick = () => applyEditor().catch(err => { $("warn").textContent = err.message; });
+$("remove").onclick = async () => {
+  if (!selected || !confirm("刪除這個欄位？")) return;
+  const result = await api("/fields", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "delete", token: doc.token, id: selected })
+  });
+  doc.fields = result.fields;
+  selected = null;
+  $("editor").hidden = true;
+  markDirty();
+  drawBoxes();
+  renderList();
+};
+
+$("createBtn").onclick = async () => {
+  const box = draft;
+  if (!box) {
+    alert("請先在頁面上拖出欄位的位置");
+    $("create").hidden = true;
+    return;
+  }
+  if ($("createBtn").disabled) return;
+  const name = $("newName").value.trim();
+  $("createBtn").disabled = true;
+  try {
+    const result = await api("/fields", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "create",
+        token: doc.token,
+        type: $("newType").value,
+        name,
+        onValue: $("newOn").value.trim(),
+        ...box
+      })
+    });
+    doc.fields = result.fields;
+    draft = null;
+    $("create").hidden = true;
+    markDirty();
+    const created = doc.fields
+      .filter(f => f.name === name && f.page === box.page)
+      .sort((a, b) => Math.abs(a.x - box.x) + Math.abs(a.y - box.y) - Math.abs(b.x - box.x) - Math.abs(b.y - box.y))[0];
+    if (created) select(created.id);
+    else { drawBoxes(); renderList(); }
+  } catch (err) {
+    alert(err.message);
+  } finally {
+    $("createBtn").disabled = false;
+  }
+};
+$("cancelCreate").onclick = () => { draft = null; $("create").hidden = true; if (doc) drawBoxes(); };
+
+function rememberedType() {
+  const saved = localStorage.getItem("pdf-tagger-type");
+  return ["text", "checkbox", "radio", "signature"].includes(saved) ? saved : "text";
+}
+
+$("newType").onchange = () => {
+  const type = $("newType").value;
+  localStorage.setItem("pdf-tagger-type", type);
+  showExport("newOnRow", type);
+  if (type === "signature") $("newName").value = nextSignName();
+  else if (!$("newName").value.startsWith("#data.")) $("newName").value = "#data.";
+  if (needsExport(type) && !$("newOn").value.trim()) $("newOn").value = "Y";
+  if (draft) drawBoxes();
+};
+$("newName").oninput = () => { if (draft) drawBoxes(); };
+
+$("download").onclick = () => downloadPdf();
+$("closeBtn").onclick = () => {
+  if (!doc) return;
+  if (dirty && !confirm("還沒存檔的修改會放棄。確定關閉？")) return;
+  endSession(false);
+};
+$("refreshFiles").onclick = () => loadFiles();
+$("fileFilter").oninput = () => renderFiles();
+$("prev").onclick = async () => { if (page > 0) { page--; await showPage(); } };
+$("next").onclick = async () => { if (doc && page < doc.pages.length - 1) { page++; await showPage(); } };
+$("fieldFilter").oninput = () => doc && renderList();
+["name", "onValue"].forEach(id => $(id).oninput = () => {
+  const field = doc && doc.fields.find(f => f.id === selected);
+  if (!field) return;
+  $("warn").textContent = warning({ ...field, name: $("name").value.trim(), onValue: $("onValue").value.trim() });
+});
+
+function applyZoom() {
+  $("pageImg").style.width = Math.round(BASE_WIDTH * zoom) + "px";
+  $("zoomLabel").textContent = Math.round(zoom * 100) + "%";
+  try { localStorage.setItem("pdf-tagger-zoom", String(zoom)); } catch (e) {}
+}
+
+function setZoom(next) {
+  zoom = Math.min(ZOOMS[ZOOMS.length - 1], Math.max(ZOOMS[0], next));
+  applyZoom();
+}
+
+function stepZoom(dir) {
+  if (dir > 0) setZoom(ZOOMS.find(z => z > zoom + 0.01) || zoom);
+  else setZoom([...ZOOMS].reverse().find(z => z < zoom - 0.01) || zoom);
+}
+
+function fitWidth() {
+  const room = $("stageWrap").clientWidth - 32;
+  if (room > 80) setZoom(room / BASE_WIDTH);
+}
+
+$("zoomOut").onclick = () => stepZoom(-1);
+$("zoomIn").onclick = () => stepZoom(1);
+$("zoomLabel").onclick = () => setZoom(1);
+$("zoomFit").onclick = () => fitWidth();
+$("stageWrap").addEventListener("wheel", (e) => {
+  if (!e.ctrlKey && !e.metaKey) return;
+  e.preventDefault();
+  setZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1));
+}, { passive: false });
+
+function setFilesOpen(open) {
+  document.querySelector(".layout").classList.toggle("files-hidden", !open);
+  const label = open ? "收合左側欄" : "展開左側欄";
+  $("toggleFiles").title = label;
+  $("toggleFiles").setAttribute("aria-label", label);
+  try { localStorage.setItem("pdf-tagger-files-open", open ? "1" : "0"); } catch (e) {}
+}
+$("toggleFiles").onclick = () => setFilesOpen(document.querySelector(".layout").classList.contains("files-hidden"));
+try { setFilesOpen(localStorage.getItem("pdf-tagger-files-open") !== "0"); } catch (e) { setFilesOpen(true); }
+
+function setFieldsOpen(open) {
+  $("inspector").classList.toggle("fields-hidden", !open);
+  const label = open ? "收合欄位清單" : "展開欄位清單";
+  $("toggleFields").title = label;
+  $("toggleFields").setAttribute("aria-label", label);
+  try { localStorage.setItem("pdf-tagger-fields-open", open ? "1" : "0"); } catch (e) {}
+}
+$("toggleFields").onclick = () => setFieldsOpen($("inspector").classList.contains("fields-hidden"));
+try { setFieldsOpen(localStorage.getItem("pdf-tagger-fields-open") !== "0"); } catch (e) { setFieldsOpen(true); }
+try {
+  const savedZoom = Number(localStorage.getItem("pdf-tagger-zoom"));
+  if (savedZoom) setZoom(savedZoom);
+} catch (e) {}
+
+const FIELD_PANE_MIN = 80;
+const EDITOR_PANE_MIN = 230;
+const FIELD_PANE_KEY = "pdf-tagger-field-pane-height";
+
+function clampFieldPaneHeight(px) {
+  const inspector = $("inspector");
+  const fieldbar = inspector.querySelector(".fieldbar");
+  const splitter = $("paneSplitter");
+  const footer = $("inspectorFooter");
+  const chrome = (fieldbar ? fieldbar.offsetHeight : 0)
+    + (splitter && splitter.offsetParent ? splitter.offsetHeight : 12)
+    + (footer ? footer.offsetHeight : 0)
+    + 16;
+  const max = Math.max(FIELD_PANE_MIN, inspector.clientHeight - chrome - EDITOR_PANE_MIN);
+  return Math.round(Math.min(max, Math.max(FIELD_PANE_MIN, px)));
+}
+
+function applyFieldPaneHeight(px, persist) {
+  const clamped = clampFieldPaneHeight(px);
+  $("inspector").style.setProperty("--field-pane-height", clamped + "px");
+  $("paneSplitter").setAttribute("aria-valuenow", String(clamped));
+  if (persist) {
+    try { localStorage.setItem(FIELD_PANE_KEY, String(clamped)); } catch (e) {}
+  }
+  return clamped;
+}
+
+function loadFieldPaneHeight() {
+  $("paneSplitter").setAttribute("aria-valuemin", String(FIELD_PANE_MIN));
+  let saved = 0;
+  try { saved = Number(localStorage.getItem(FIELD_PANE_KEY)); } catch (e) {}
+  if (saved > 0) applyFieldPaneHeight(saved, false);
+}
+
+function startPaneDrag(e) {
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  if ($("inspector").classList.contains("fields-hidden")) return;
+  if ($("editor").hidden && $("create").hidden) return;
+  e.preventDefault();
+  const splitter = $("paneSplitter");
+  const startY = e.clientY;
+  const startH = $("fieldPane").getBoundingClientRect().height;
+  $("inspector").classList.add("splitting");
+  try { splitter.setPointerCapture(e.pointerId); } catch (err) {}
+  const move = (ev) => {
+    applyFieldPaneHeight(startH + (ev.clientY - startY), false);
+  };
+  const up = (ev) => {
+    applyFieldPaneHeight(startH + (ev.clientY - startY), true);
+    $("inspector").classList.remove("splitting");
+    try { splitter.releasePointerCapture(ev.pointerId); } catch (err) {}
+    splitter.removeEventListener("pointermove", move);
+    splitter.removeEventListener("pointerup", up);
+    splitter.removeEventListener("pointercancel", up);
+  };
+  splitter.addEventListener("pointermove", move);
+  splitter.addEventListener("pointerup", up);
+  splitter.addEventListener("pointercancel", up);
+}
+
+$("paneSplitter").addEventListener("pointerdown", startPaneDrag);
+$("paneSplitter").addEventListener("keydown", (e) => {
+  const height = $("fieldPane").getBoundingClientRect().height;
+  const step = e.shiftKey ? 48 : 16;
+  if (e.key === "ArrowUp") { e.preventDefault(); applyFieldPaneHeight(height - step, true); }
+  else if (e.key === "ArrowDown") { e.preventDefault(); applyFieldPaneHeight(height + step, true); }
+  else if (e.key === "Home") { e.preventDefault(); applyFieldPaneHeight(FIELD_PANE_MIN, true); }
+  else if (e.key === "End") { e.preventDefault(); applyFieldPaneHeight(10_000, true); }
+});
+window.addEventListener("resize", () => {
+  const raw = getComputedStyle($("inspector")).getPropertyValue("--field-pane-height");
+  const px = parseFloat(raw);
+  if (px) applyFieldPaneHeight(px, false);
+});
+loadFieldPaneHeight();
+
+loadProps();
+loadFiles();
+</script>
+</body>
+</html>
