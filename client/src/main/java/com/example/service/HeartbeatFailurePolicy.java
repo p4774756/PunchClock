@@ -174,7 +174,7 @@ class HeartbeatFailurePolicy {
     }
 
     static String unauthorizedHintLine() {
-        return "[提示] 若為 401，請先取消「啟用雲端」→ 修改 Token / 網址 → 再重新勾選";
+        return "[提示] 若為 401，請先取消「啟用連線」→ 修改 Token / 網址 → 再重新勾選";
     }
 
     int failureAttemptCount() {

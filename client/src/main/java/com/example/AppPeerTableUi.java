@@ -94,6 +94,9 @@ final class AppPeerTableUi {
         if (app.peerRefs.openCloudSettingsButton != null) {
             app.peerRefs.openCloudSettingsButton.setVisible(false);
         }
+        if (app.peerRefs.peerOfflineGuideLabel != null) {
+            app.peerRefs.peerOfflineGuideLabel.setVisible(false);
+        }
         PanelFactory.applyPeerListHintTooltip(app.peerRefs, true);
 
         if (selectedId != null && app.peerRefs.peerTable != null) {
@@ -116,6 +119,9 @@ final class AppPeerTableUi {
         if (app.peerRefs.openCloudSettingsButton != null) {
             app.peerRefs.openCloudSettingsButton.setVisible(false);
         }
+        if (app.peerRefs.peerOfflineGuideLabel != null) {
+            app.peerRefs.peerOfflineGuideLabel.setVisible(false);
+        }
         PanelFactory.applyPeerListHintTooltip(app.peerRefs, true);
         showPeerWaitingView();
     }
@@ -133,6 +139,9 @@ final class AppPeerTableUi {
         app.setPeerInteractionEnabled(false);
         if (app.peerRefs.openCloudSettingsButton != null) {
             app.peerRefs.openCloudSettingsButton.setVisible(true);
+        }
+        if (app.peerRefs.peerOfflineGuideLabel != null) {
+            app.peerRefs.peerOfflineGuideLabel.setVisible(true);
         }
         if (app.peerRefs.peerTable != null) {
             app.peerRefs.peerTable.clearSelection();

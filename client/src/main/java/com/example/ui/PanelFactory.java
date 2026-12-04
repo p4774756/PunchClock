@@ -32,6 +32,11 @@ public class PanelFactory {
     public static final int SETTINGS_CONNECTION_TAB = 2;
     /** 設定分頁「連線」的顯示名稱。 */
     public static final String SETTINGS_CONNECTION_TITLE = "進階連線";
+    /** 好友分頁未連線時的白話引導（#1298）。 */
+    public static final String PEER_OFFLINE_GUIDE =
+            "連線至雲端伺服器或同事的內網迷你伺服器後，即可聊天與互傳檔案；未連線不影響本機工具與離線魚缸。";
+    /** 好友分頁「前往連線設定」按鈕文字（#1298）。 */
+    public static final String OPEN_CONNECTION_SETTINGS_LABEL = "前往連線設定";
     /** 雲端連線區塊最上方的選用說明（#1296）。 */
     public static final String CLOUD_OPTIONAL_NOTE =
             "選用功能：僅用於同步狀態、好友傳檔／聊天與共養魚缸；不啟用不影響本機工具、離線魚缸與程式更新。";
@@ -51,12 +56,12 @@ public class PanelFactory {
         refs.heartbeatTokenField = new JPasswordField("punchclock-dev-secret");
         refs.heartbeatTokenField.setFont(fieldFont);
         refs.heartbeatTokenField.setColumns(18);
-        refs.heartbeatTokenField.setToolTipText("與伺服器約定的認證 Token，需與後端設定一致；雲端連線中會鎖定，請先取消「啟用雲端」再修改");
+        refs.heartbeatTokenField.setToolTipText("與伺服器約定的認證 Token，需與後端設定一致；雲端連線中會鎖定，請先取消「啟用連線」再修改");
         CandyTextField.install(refs.heartbeatTokenField, true);
 
         refs.serverUrlCombo = RecentValuesHelper.createCombo(
                 fieldFont, "http://localhost:3000",
-                "心跳伺服器網址，例如 https://xxx.onrender.com；雲端連線中會鎖定，請先取消「啟用雲端」再修改");
+                "心跳伺服器網址，例如 https://xxx.onrender.com；雲端連線中會鎖定，請先取消「啟用連線」再修改");
         refs.serverUrlCombo.setPrototypeDisplayValue("http://localhost:3000");
         CandyComboBox.dress(refs.serverUrlCombo);
 
@@ -68,12 +73,12 @@ public class PanelFactory {
         JLabel serverUrlLabel = new JLabel("Server 雲端網址：");
         serverUrlLabel.setFont(mainFont);
 
-        refs.enableServerCheckBox = new CandyCheckBox("啟用雲端單向狀態回報", false);
+        refs.enableServerCheckBox = new CandyCheckBox("啟用連線（選用）", false);
         refs.enableServerCheckBox.setFont(boldFont);
-        refs.enableServerCheckBox.setToolTipText("開啟後定期回報本機執行狀態到雲端 Dashboard");
-        refs.trustAllSslCheckBox = new CandyCheckBox("信任所有 SSL（除錯）", false);
+        refs.enableServerCheckBox.setToolTipText("選用：連上雲端伺服器後才能看好友、聊天、傳檔與共養魚缸；不勾也不影響本機工具與程式更新");
+        refs.trustAllSslCheckBox = new CandyCheckBox("信任所有 SSL（僅本機除錯用）", false);
         refs.trustAllSslCheckBox.setFont(mainFont);
-        refs.trustAllSslCheckBox.setToolTipText("預設關閉。啟用雲端時會鎖定；需先取消雲端才能修改。僅本機自簽憑證除錯用。");
+        refs.trustAllSslCheckBox.setToolTipText("預設關閉，一般不用動。啟用雲端時會鎖定；需先取消雲端才能修改。僅本機自簽憑證除錯用。");
         refs.heartbeatStatusLabel = new CompactShellPanels.WrappingLabel("[離線] 未連線 (已停用)");
         refs.heartbeatStatusLabel.setFont(boldFont);
         refs.heartbeatStatusLabel.setForeground(NightTheme.MUTED);
@@ -191,7 +196,7 @@ public class PanelFactory {
                 settingsSection("已安裝的外掛", boldFont, refs.pluginSettingsPanel)));
         tabs.addTab(SETTINGS_CONNECTION_TITLE, settingsPage(
                 settingsSection("雲端連線", boldFont, cloud),
-                settingsSection("中繼 Proxy", boldFont, relayProxyRow(refs, mainFont, boldFont))));
+                settingsSection("中繼 Proxy（進階）", boldFont, relayProxyRow(refs, mainFont, boldFont))));
         tabs.addTab("關於", settingsPage(
                 settingsSection("版本", boldFont, versionInfo),
                 settingsSection("程式更新", boldFont, updates)));
@@ -241,7 +246,7 @@ public class PanelFactory {
 
         refs.relayEnabledCheckBox = new CandyCheckBox("啟用中繼 Proxy", false);
         refs.relayEnabledCheckBox.setFont(boldFont);
-        refs.relayEnabledCheckBox.setToolTipText("讓區網內連不到 Server 的同事，把 Server 網址設成你的 IP，透過你連到雲端");
+        refs.relayEnabledCheckBox.setToolTipText("進階，一般不用動。讓區網內連不到 Server 的同事，把 Server 網址設成你的 IP，透過你連到雲端");
 
         JLabel portLabel = new JLabel("埠號：");
         portLabel.setFont(mainFont);
@@ -805,8 +810,17 @@ public class PanelFactory {
         statusCountRow.setAlignmentX(Component.LEFT_ALIGNMENT);
         pinRow(statusCountRow);
 
+        refs.peerOfflineGuideLabel = new CompactShellPanels.WrappingLabel(PEER_OFFLINE_GUIDE);
+        refs.peerOfflineGuideLabel.setName("peerOfflineGuide");
+        refs.peerOfflineGuideLabel.setFont(UiFonts.chinesePlain(12));
+        refs.peerOfflineGuideLabel.setForeground(NightTheme.MUTED);
+        refs.peerOfflineGuideLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        refs.peerOfflineGuideLabel.setBorder(new EmptyBorder(4, 0, 4, 0));
+        ((CompactShellPanels.WrappingLabel) refs.peerOfflineGuideLabel).setWrapWidth(280);
+        refs.peerOfflineGuideLabel.setVisible(false);
         refs.openCloudSettingsButton = candyButton(
-                "前往設定", CandyButton.Variant.PRIMARY, boldFont, "切換至「設定」的「連線」子分頁以啟用連線");
+                OPEN_CONNECTION_SETTINGS_LABEL, CandyButton.Variant.PRIMARY, boldFont,
+                "切換至「設定 → " + SETTINGS_CONNECTION_TITLE + "」；連線是選用功能");
         refs.openCloudSettingsButton.setVisible(false);
         refs.openCloudSettingsButton.setAlignmentX(Component.LEFT_ALIGNMENT);
 
@@ -937,6 +951,7 @@ public class PanelFactory {
         north.setOpaque(false);
         refs.openCloudSettingsButton.setAlignmentX(Component.LEFT_ALIGNMENT);
         north.add(statusCountRow);
+        north.add(refs.peerOfflineGuideLabel);
         north.add(refs.openCloudSettingsButton);
         north.add(Box.createVerticalStrut(4));
         north.add(toggleRow);
@@ -1348,6 +1363,8 @@ public class PanelFactory {
         public JPanel identityBody;
         public JLabel openChatHintLabel;
         public JButton openCloudSettingsButton;
+        /** 未連線時顯示的白話說明，和「前往連線設定」一起出現（#1298）。 */
+        public JLabel peerOfflineGuideLabel;
         public JLabel peerHintLabel;
         public JLabel peerStatusLabel;
         public JComboBox<String> clientIdCombo;
