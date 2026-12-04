@@ -1,5 +1,6 @@
 package com.example.plugin.taiwanid;
 
+import com.example.plugin.taiwanid.TaiwanIdGenerator.DocType;
 import com.example.plugin.taiwanid.TaiwanIdGenerator.Gender;
 import com.example.plugin.taiwanid.TaiwanIdGenerator.Region;
 import com.example.plugin.taiwanid.TaiwanIdGenerator.Validation;
@@ -64,6 +65,7 @@ public final class TaiwanIdPanel extends JPanel {
 
     private final Random random;
     private final Consumer<String> clipboard;
+    private final JComboBox<DocType> docTypeCombo;
     private final JComboBox<RegionOption> regionCombo;
     private final JComboBox<GenderOption> genderCombo;
     private final JComboBox<Integer> countCombo;
@@ -91,6 +93,17 @@ public final class TaiwanIdPanel extends JPanel {
         setOpaque(false);
         setBorder(BorderFactory.createEmptyBorder(8, 4, 8, 4));
 
+        docTypeCombo = new JComboBox<>(DocType.values());
+        docTypeCombo.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                    boolean isSelected, boolean cellHasFocus) {
+                return super.getListCellRendererComponent(list,
+                        value instanceof DocType ? ((DocType) value).label() : value, index, isSelected, cellHasFocus);
+            }
+        });
+        docTypeCombo.setToolTipText("身分證、新式居留證（第 2 碼 8／9）、舊式居留證（第 2 碼 A–D）");
+        styleCombo(docTypeCombo, mainFont);
         regionCombo = new JComboBox<>(regionOptions());
         styleCombo(regionCombo, mainFont);
         genderCombo = new JComboBox<>(genderOptions());
@@ -141,7 +154,7 @@ public final class TaiwanIdPanel extends JPanel {
 
         verifyField = new CandyTextField("", 12);
         verifyField.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 16));
-        verifyField.setToolTipText("貼上或輸入 1 碼英文字母加 9 碼數字，即時驗證");
+        verifyField.setToolTipText("貼上或輸入身分證、新式或舊式居留證號碼，即時驗證並顯示縣市與性別");
         ((AbstractDocument) verifyField.getDocument()).setDocumentFilter(new IdFilter());
         verifyResult = new JLabel(VERIFY_HINT);
         verifyResult.setFont(mainFont);
@@ -199,11 +212,12 @@ public final class TaiwanIdPanel extends JPanel {
         c.anchor = GridBagConstraints.WEST;
         c.fill = GridBagConstraints.HORIZONTAL;
         c.gridy = 0;
-        addField(form, c, 0, "縣市", mainFont, regionCombo);
-        addField(form, c, 1, "性別", mainFont, genderCombo);
-        addField(form, c, 2, "數量", mainFont, countCombo);
+        addField(form, c, 0, "證件", mainFont, docTypeCombo);
+        addField(form, c, 1, "縣市", mainFont, regionCombo);
+        addField(form, c, 2, "性別", mainFont, genderCombo);
+        addField(form, c, 3, "數量", mainFont, countCombo);
         c.gridx = 0;
-        c.gridy = 3;
+        c.gridy = 4;
         c.gridwidth = 2;
         c.fill = GridBagConstraints.NONE;
         c.insets = new Insets(6, 2, 2, 2);
@@ -223,6 +237,7 @@ public final class TaiwanIdPanel extends JPanel {
         scroll.getViewport().setBackground(CandyTheme.FIELD);
         scroll.setPreferredSize(new Dimension(280, 126));
         scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
         scroll.setAlignmentX(LEFT_ALIGNMENT);
         card.add(scroll, BorderLayout.CENTER);
         JPanel footer = new JPanel();
@@ -292,7 +307,9 @@ public final class TaiwanIdPanel extends JPanel {
         GenderOption gender = (GenderOption) genderCombo.getSelectedItem();
         Integer count = (Integer) countCombo.getSelectedItem();
         int n = count == null ? 1 : count;
+        DocType type = (DocType) docTypeCombo.getSelectedItem();
         showIds(TaiwanIdGenerator.generate(
+                type == null ? DocType.ID : type,
                 region == null ? null : region.region(),
                 gender == null ? null : gender.gender(),
                 n,
@@ -305,8 +322,8 @@ public final class TaiwanIdPanel extends JPanel {
         for (String id : ids) {
             resultModel.addElement(id);
         }
-        resultList.setFont(new Font(Font.MONOSPACED, Font.BOLD, ids.size() <= 1 ? 22 : 16));
-        resultList.setFixedCellHeight(ids.size() <= 1 ? 28 : 22);
+        resultList.setFont(new Font(Font.MONOSPACED, Font.BOLD, ids.size() <= 1 ? 18 : 13));
+        resultList.setFixedCellHeight(ids.size() <= 1 ? 26 : 20);
         resultList.clearSelection();
         resultList.setCursor(Cursor.getDefaultCursor());
         copyAllButton.setEnabled(!ids.isEmpty());
@@ -433,6 +450,16 @@ public final class TaiwanIdPanel extends JPanel {
         }
     }
 
+    void selectDocTypeForTests(DocType type) {
+        docTypeCombo.setSelectedItem(type);
+    }
+
+    String renderedRowTextForTests(int index) {
+        Component c = resultList.getCellRenderer().getListCellRendererComponent(
+                resultList, resultModel.getElementAt(index), index, false, false);
+        return ((JLabel) c).getText();
+    }
+
     void selectGenderForTests(Gender gender) {
         for (int i = 0; i < genderCombo.getItemCount(); i++) {
             GenderOption option = genderCombo.getItemAt(i);
@@ -556,6 +583,12 @@ public final class TaiwanIdPanel extends JPanel {
             JLabel label = (JLabel) super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
             label.setFont(list.getFont());
             label.setHorizontalAlignment(SwingConstants.LEFT);
+            if (value instanceof String) {
+                String brief = TaiwanIdGenerator.validate((String) value).brief();
+                if (!brief.isEmpty()) {
+                    label.setText(value + "（" + brief + "）");
+                }
+            }
             label.setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 8));
             if (!isSelected) {
                 label.setBackground(CandyTheme.FIELD);
@@ -627,6 +660,9 @@ public final class TaiwanIdPanel extends JPanel {
                     }
                 } else if (Character.isDigit(ch)) {
                     out.append(ch);
+                } else if (out.length() == 1 && "ABCDabcd".indexOf(ch) >= 0) {
+                    // 舊式居留證第 2 碼是 A–D 字母
+                    out.append(Character.toUpperCase(ch));
                 }
             }
             return out.toString();
