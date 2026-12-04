@@ -292,7 +292,7 @@ public class CandyWidgetsTest {
             JTabbedPane settingsTabs = PanelFactory.createServerConfigBody(
                     settings, fonts.main, fonts.bold, fonts.field);
             assertEquals(4, settingsTabs.getTabCount());
-            assertEquals("連線", settingsTabs.getTitleAt(PanelFactory.SETTINGS_CONNECTION_TAB));
+            assertEquals("進階連線", settingsTabs.getTitleAt(PanelFactory.SETTINGS_CONNECTION_TAB));
             assertEquals("外觀", settingsTabs.getTitleAt(PanelFactory.SETTINGS_APPEARANCE_TAB));
             assertEquals("外掛", settingsTabs.getTitleAt(PanelFactory.SETTINGS_PLUGINS_TAB));
             assertEquals("關於", settingsTabs.getTitleAt(PanelFactory.SETTINGS_ABOUT_TAB));

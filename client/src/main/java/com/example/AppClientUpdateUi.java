@@ -2,6 +2,7 @@ package com.example;
 
 import com.example.service.ClientUpdateCoordinator;
 import com.example.service.ClientUpdateInstaller;
+import com.example.service.GithubReleaseUpdateCheck;
 import com.example.service.HeartbeatService.UpdateNotice;
 import com.example.service.UpdateIdlePolicy;
 import com.example.service.TransferCancel;
@@ -25,10 +26,32 @@ final class AppClientUpdateUi {
 
   private static final DateTimeFormatter UPDATE_CHECK_TIME =
           DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+  /** 檢查來源顯示文字（#1296）：讓沒連雲端的使用者知道是直接問 GitHub。 */
+  static final String SOURCE_GITHUB = "透過 GitHub Releases 檢查";
+  static final String SOURCE_SERVER = "透過雲端伺服器檢查";
+
   private final App app;
+  private GithubReleaseUpdateCheck githubCheck = new GithubReleaseUpdateCheck();
+  private java.util.concurrent.Executor githubExecutor = command -> {
+    Thread thread = new Thread(command, "github-update-check");
+    thread.setDaemon(true);
+    thread.start();
+  };
+  private String lastCheckSource = "";
 
   AppClientUpdateUi(App app) {
     this.app = app;
+  }
+
+  /** 測試用：換掉 GitHub 查詢與執行緒。 */
+  void useGithubCheckForTests(GithubReleaseUpdateCheck check, java.util.concurrent.Executor executor) {
+    this.githubCheck = check;
+    this.githubExecutor = executor;
+  }
+
+  /** 沒啟用雲端或心跳沒在跑時，直接問 GitHub Releases，不必先架伺服器。 */
+  static boolean shouldCheckGithubDirectly(boolean cloudEnabled, boolean heartbeatActive) {
+    return !cloudEnabled || !heartbeatActive;
   }
 
   ClientUpdateCoordinator.Actions actions() {
@@ -128,13 +151,13 @@ final class AppClientUpdateUi {
     if (app.updateApplying || app.pendingManualCheck) {
       return;
     }
-    if (!app.isCloudEnabled() || !app.heartbeatService.active()) {
-      showUpdateText("無法檢查", "請先啟用雲端連線，並確認 Server 網址。", NightTheme.PINK);
-      refreshUpdateButtons();
+    if (shouldCheckGithubDirectly(app.isCloudEnabled(), app.heartbeatService.active())) {
+      checkGithubNow();
       return;
     }
     app.pendingManualCheck = true;
-    showUpdateText("正在檢查更新…", "正在詢問伺服器", NightTheme.MUTED);
+    lastCheckSource = SOURCE_SERVER;
+    showUpdateText("正在檢查更新…", "正在透過雲端伺服器檢查…", NightTheme.MUTED);
     refreshUpdateButtons();
     app.heartbeatService.sendHeartbeat(app::appendLog, ok ->
             SwingUtilities.invokeLater(() -> finishManualUpdateCheck(ok)));
@@ -157,13 +180,66 @@ final class AppClientUpdateUi {
           app.serverRefs.updateStatusTitle.setText("檢查失敗");
           app.serverRefs.updateStatusTitle.setForeground(NightTheme.PINK);
         }
+        refreshUpdateButtons();
+        return;
+      }
+      // 伺服器連不上時改問 GitHub，不讓使用者卡住。
+      app.appendLog("[更新] 伺服器連不上，改透過 GitHub Releases 檢查");
+      checkGithubNow();
+      return;
+    }
+    applyUpdateNotice(null, true);
+  }
+
+  /** 在背景問 GitHub；結果回 EDT 套用。失敗只顯示白話提示並恢復按鈕。 */
+  void checkGithubNow() {
+    app.pendingManualCheck = true;
+    lastCheckSource = SOURCE_GITHUB;
+    showUpdateText("正在檢查更新…", "正在透過 GitHub 檢查更新…", NightTheme.MUTED);
+    refreshUpdateButtons();
+    GithubReleaseUpdateCheck check = githubCheck;
+    githubExecutor.execute(() -> {
+      UpdateNotice notice = null;
+      String error = null;
+      try {
+        GithubReleaseUpdateCheck.Result result = check.check(AppVersion.VERSION);
+        notice = result.notice;
+      } catch (GithubReleaseUpdateCheck.CheckException ex) {
+        error = ex.getMessage();
+      } catch (RuntimeException ex) {
+        error = "無法連線至 GitHub 檢查更新，請稍後再試。";
+      }
+      final UpdateNotice found = notice;
+      final String failure = error;
+      SwingUtilities.invokeLater(() -> finishGithubCheck(found, failure));
+    });
+  }
+
+  void finishGithubCheck(UpdateNotice notice, String error) {
+    app.pendingManualCheck = false;
+    if (app.updateApplying) {
+      refreshUpdateButtons();
+      return;
+    }
+    if (error != null) {
+      app.appendLog("[更新] " + error);
+      if (app.offeredUpdate != null) {
+        showOfferedUpdate();
+        if (app.serverRefs.updateStatusTitle != null) {
+          app.serverRefs.updateStatusTitle.setText("檢查失敗");
+          app.serverRefs.updateStatusTitle.setForeground(NightTheme.PINK);
+        }
       } else {
-        showUpdateText("檢查失敗", "連不上伺服器。請確認雲端網址與 Token。", NightTheme.PINK);
+        showUpdateText("檢查失敗", error, NightTheme.PINK);
       }
       refreshUpdateButtons();
       return;
     }
-    applyUpdateNotice(null, true);
+    applyUpdateNotice(notice, true);
+  }
+
+  String lastCheckSourceForTests() {
+    return lastCheckSource;
   }
 
   void applyOfferedUpdate() {
@@ -196,7 +272,7 @@ final class AppClientUpdateUi {
 
   void showUpToDate(boolean announce) {
     showUpdateText("已是最新版本",
-            "目前 " + AppVersion.displayLabel(),
+            "目前 " + AppVersion.displayLabel() + sourceLine(),
             new Color(34, 197, 94));
     if (announce) {
       app.appendLog("[更新] 已是最新版本，目前 " + AppVersion.displayLabel());
@@ -212,6 +288,7 @@ final class AppClientUpdateUi {
     detail.append("新版 ").append(ClientUpdateCoordinator.describe(notice));
     detail.append("\n大小 ").append(formatUpdateSize(notice.size));
     detail.append("\n目前 ").append(AppVersion.displayLabel());
+    detail.append(sourceLine());
     String notes = notesSection(notice);
     if (!notes.isEmpty()) {
       detail.append("\n\n").append(notes);
@@ -220,6 +297,10 @@ final class AppClientUpdateUi {
       detail.append("\n\n目前不是以 jar 啟動，更新後會改執行下載的程式。");
     }
     showUpdateText("有可用的更新", detail.toString(), NightTheme.PINK);
+  }
+
+  private String sourceLine() {
+    return lastCheckSource == null || lastCheckSource.isEmpty() ? "" : "\n（" + lastCheckSource + "）";
   }
 
   void rememberUpdateCheck(LocalDateTime at) {

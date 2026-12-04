@@ -389,7 +389,9 @@ final class PeerFileClient {
      */
     Path downloadClientUpdate(String path, long expectedSize, TransferIo.Progress progress,
                                      TransferCancel cancel) throws IOException, InterruptedException {
-        if (!endpoint.active() || endpoint.url().isBlank()) {
+        boolean cloud = endpoint.active() && !endpoint.url().isBlank();
+        // 沒連雲端也能直接從 GitHub Releases 下載（#1296）；其他來源仍需雲端。
+        if (!cloud && !ClientUpdatePolicy.isAllowedClientUpdateUrl(path)) {
             throw new IOException("雲端未連線");
         }
         if (!isAllowedUpdateSource(path)) {
@@ -404,7 +406,7 @@ final class PeerFileClient {
         if (cancel != null) {
             cancel.throwIfCancelled();
         }
-        URI relayUri = toClientUpdateRelayUri(endpoint.url(), uri);
+        URI relayUri = cloud ? toClientUpdateRelayUri(endpoint.url(), uri) : null;
         boolean simulateDirectFailure = Boolean.TRUE.equals(SIMULATE_DIRECT_FAILURE_FOR_TESTS.get());
         List<URI> attempts = new ArrayList<>();
         if (relayUri != null) {
