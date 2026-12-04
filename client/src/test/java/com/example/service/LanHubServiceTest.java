@@ -18,6 +18,9 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.Assert.assertEquals;
@@ -160,10 +163,134 @@ public class LanHubServiceTest {
     @Test
     public void unsupportedFeaturesReturn404SoClientFallsBack() throws Exception {
         startLoopback();
-        HttpRequest req = HttpRequest.newBuilder(URI.create(base() + "/api/client/events"))
-                .header("Authorization", "Bearer " + TOKEN).GET().build();
-        assertEquals(404, http.send(req, HttpResponse.BodyHandlers.ofString()).statusCode());
         assertEquals(404, post("/api/nope", new LinkedHashMap<>(), TOKEN).statusCode());
+    }
+
+    private HttpResponse<InputStream> openSse(String device, String token, String accept) throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(base() + "/api/client/events?deviceId="
+                + java.net.URLEncoder.encode(device, "UTF-8")));
+        if (token != null) {
+            b.header("Authorization", "Bearer " + token);
+        }
+        if (accept != null) {
+            b.header("Accept", accept);
+        }
+        return http.send(b.GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+    }
+
+    /** 讀到下一個完整事件（空行結尾），回傳「event名\tdata」；逾時回 null。 */
+    private String nextEvent(BufferedReader r) throws Exception {
+        String name = "";
+        String data = "";
+        long end = System.currentTimeMillis() + 5000;
+        while (System.currentTimeMillis() < end) {
+            String line = r.readLine();
+            if (line == null) {
+                return null;
+            }
+            if (line.startsWith("event: ")) {
+                name = line.substring(7);
+            } else if (line.startsWith("data: ")) {
+                data = line.substring(6);
+            } else if (line.isEmpty() && !name.isEmpty()) {
+                return name + "\t" + data;
+            }
+        }
+        return null;
+    }
+
+    @Test
+    public void sseRequiresTokenAndAcceptHeader() throws Exception {
+        startLoopback();
+        assertEquals(401, openSse("小明", null, "text/event-stream").statusCode());
+        assertEquals(401, openSse("小明", "wrong-token-xx", "text/event-stream").statusCode());
+        assertEquals(406, openSse("小明", TOKEN, null).statusCode());
+        assertEquals(400, openSse("", TOKEN, "text/event-stream").statusCode());
+        assertEquals(0, hub.sseConnectionCount());
+    }
+
+    @Test
+    public void sseSendsHelloThenHintsForMessageFileAndPresence() throws Exception {
+        startLoopback();
+        post("/api/heartbeat", beat("小明"), TOKEN);
+        Map<String, Object> caps = beat("小華");
+        caps.put("capabilities", List.of("relay"));
+        post("/api/heartbeat", caps, TOKEN);
+        HttpResponse<InputStream> res = openSse("小華", TOKEN, "text/event-stream");
+        assertEquals(200, res.statusCode());
+        assertTrue(res.headers().firstValue("Content-Type").orElse("").startsWith("text/event-stream"));
+        BufferedReader r = new BufferedReader(new InputStreamReader(res.body(), StandardCharsets.UTF_8));
+        String hello = nextEvent(r);
+        assertTrue(hello, hello.startsWith("hello\t"));
+        assertEquals(1, hub.sseConnectionCount());
+
+        Map<String, Object> msg = new LinkedHashMap<>();
+        msg.put("fromClientId", "小明");
+        msg.put("toClientId", "小華");
+        msg.put("text", "嗨");
+        assertEquals(200, post("/api/peer/message", msg, TOKEN).statusCode());
+        String ev = nextEvent(r);
+        assertTrue(ev, ev.startsWith("peer-message\t") && ev.contains("小明"));
+        assertEquals(1, hub.pendingCount("小華"));
+
+        Map<String, Object> begin = new LinkedHashMap<>();
+        begin.put("fromClientId", "小明");
+        begin.put("toClientId", "小華");
+        begin.put("filename", "a.txt");
+        begin.put("kind", "FILE");
+        begin.put("size", 3);
+        assertEquals(200, post("/api/peer/relay", begin, TOKEN).statusCode());
+        ev = nextEvent(r);
+        assertTrue(ev, ev.startsWith("peer-file\t") && ev.contains("relayId"));
+
+        // 別人上線：廣播 friend-presence（不會送給自己）
+        post("/api/heartbeat", beat("小美"), TOKEN);
+        ev = nextEvent(r);
+        assertTrue(ev, ev.startsWith("friend-presence\t") && ev.contains("小美"));
+        post("/api/heartbeat", beat("小華"), TOKEN);
+        post("/api/heartbeat", beat("小明"), TOKEN);
+        res.body().close();
+    }
+
+    @Test
+    public void sseKeepAlivePingsAndStopClosesStreams() throws Exception {
+        hub.setSseKeepAliveSeconds(1);
+        startLoopback();
+        HttpResponse<InputStream> res = openSse("小明", TOKEN, "text/event-stream");
+        BufferedReader r = new BufferedReader(new InputStreamReader(res.body(), StandardCharsets.UTF_8));
+        assertTrue(nextEvent(r).startsWith("hello\t"));
+        String line = r.readLine();
+        assertTrue(line, line.startsWith(":"));
+        hub.stop();
+        assertEquals(0, hub.sseConnectionCount());
+        // 串流被伺服器關掉：讀到結尾
+        String last = "x";
+        int guard = 0;
+        try {
+            do {
+                last = r.readLine();
+            } while (last != null && ++guard < 20);
+        } catch (java.io.IOException closed) {
+            last = null;
+        }
+        assertTrue(last == null);
+    }
+
+    @Test
+    public void sseConnectionsAreCappedPerDevice() throws Exception {
+        startLoopback();
+        List<HttpResponse<InputStream>> all = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            all.add(openSse("小明", TOKEN, "text/event-stream"));
+        }
+        long end = System.currentTimeMillis() + 3000;
+        while (hub.sseConnectionCount() > LanHubService.MAX_SSE_PER_DEVICE && System.currentTimeMillis() < end) {
+            Thread.sleep(50);
+        }
+        assertEquals(LanHubService.MAX_SSE_PER_DEVICE, hub.sseConnectionCount());
+        for (HttpResponse<InputStream> r : all) {
+            r.body().close();
+        }
     }
 
     @Test

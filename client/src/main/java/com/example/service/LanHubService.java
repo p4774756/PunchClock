@@ -32,8 +32,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import java.util.regex.Pattern;
@@ -50,8 +53,9 @@ import java.util.regex.Pattern;
  *   <li>所有資料只在記憶體：同事清單逾時自動清掉、訊息佇列有上限；停止時全部清空並立刻釋放埠。</li>
  *   <li>與中繼 Proxy 互斥（由設定頁負責切換）。</li>
  * </ul>
- * 檔案傳送（/api/peer/upload、/api/peer/relay）與 SSE 推送尚未支援，會回 404，
- * 桌面端會自動退回心跳輪詢。
+ * SSE 即時提示（GET /api/client/events）：與正式 Server 同協定，只推「提示」（hello、peer-message、peer-file、
+ * friend-presence），內容仍由心跳取走；連線數有上限，停止時全部關閉。
+ * 其餘未支援的路徑（例如 /api/peer/upload）回 404，桌面端會自動退回心跳輪詢。
  */
 public class LanHubService {
 
@@ -71,6 +75,10 @@ public class LanHubService {
     public static final int MAX_TEXT_CHARS = 2000;
     public static final int MAX_AVATAR_CHARS = 200_000;
     public static final int MAX_IMAGE_CHARS = 9 * 1024 * 1024;
+    /** SSE：全部連線上限、同一台裝置上限、keep-alive 秒數。 */
+    public static final int MAX_SSE_TOTAL = 64;
+    static final int MAX_SSE_PER_DEVICE = 3;
+    public static final int SSE_KEEPALIVE_SECONDS = 25;
 
     private static final Pattern IMAGE_CHARS = Pattern.compile("^[A-Za-z0-9+/=_,:;.\\-]*$");
     private static final Gson GSON = new Gson();
@@ -84,6 +92,50 @@ public class LanHubService {
     private volatile String bindAddress = "";
     private volatile int port;
     private Consumer<String> logger;
+    private final List<SseConn> sseConns = new CopyOnWriteArrayList<>();
+    private volatile ScheduledExecutorService sseTimer;
+    private volatile int sseKeepAliveSeconds = SSE_KEEPALIVE_SECONDS;
+
+    /** 一條 SSE 連線；所有寫入同步，寫失敗就關掉。 */
+    private final class SseConn {
+        final String deviceId;
+        final HttpExchange ex;
+        private final OutputStream out;
+        private boolean closed;
+
+        SseConn(String deviceId, HttpExchange ex) {
+            this.deviceId = deviceId;
+            this.ex = ex;
+            this.out = ex.getResponseBody();
+        }
+
+        synchronized boolean write(String frame) {
+            if (closed) {
+                return false;
+            }
+            try {
+                out.write(frame.getBytes(StandardCharsets.UTF_8));
+                out.flush();
+                return true;
+            } catch (IOException | RuntimeException e) {
+                close();
+                return false;
+            }
+        }
+
+        synchronized void close() {
+            if (closed) {
+                return;
+            }
+            closed = true;
+            sseConns.remove(this);
+            try {
+                ex.close();
+            } catch (RuntimeException ignore) {
+                // 已經關了
+            }
+        }
+    }
 
     static final class ClientInfo {
         final String clientId;
@@ -232,6 +284,7 @@ public class LanHubService {
             executor.shutdownNow();
             executor = null;
         }
+        closeAllSse();
         clients.clear();
         relays = new RelayStore();
         token = "";
@@ -258,6 +311,7 @@ public class LanHubService {
     }
 
     private void handle(HttpExchange ex) throws IOException {
+        boolean keepOpen = false;
         try {
             String path = ex.getRequestURI().getPath();
             String method = ex.getRequestMethod();
@@ -288,11 +342,128 @@ public class LanHubService {
                 handleRelay(ex, path, method);
                 return;
             }
+            if ("GET".equals(method) && "/api/client/events".equals(path)) {
+                keepOpen = openEvents(ex);
+                return;
+            }
             send(ex, 404, error("內網迷你伺服器尚未支援這個功能"));
         } catch (Exception e) {
             send(ex, 500, error("內部錯誤"));
         } finally {
-            ex.close();
+            if (!keepOpen) {
+                ex.close();
+            }
+        }
+    }
+
+    // ---- SSE 即時提示 ----
+
+    /** 開一條事件串流；回傳 true 表示連線保持開著（由 SseConn 負責關）。 */
+    private boolean openEvents(HttpExchange ex) throws IOException {
+        String deviceId = cleanClientId(queryParams(ex).getOrDefault("deviceId", ""));
+        if (deviceId.isEmpty()) {
+            send(ex, 400, error("缺少 deviceId"));
+            return false;
+        }
+        String accept = ex.getRequestHeaders().getFirst("Accept");
+        if (accept == null || !accept.trim().equals("text/event-stream")) {
+            send(ex, 406, error("請以 Accept: text/event-stream 連線"));
+            return false;
+        }
+        synchronized (sseConns) {
+            if (sseConns.size() >= MAX_SSE_TOTAL) {
+                send(ex, 503, error("即時連線已滿，請改用輪詢"));
+                return false;
+            }
+            ex.getResponseHeaders().set("Content-Type", "text/event-stream");
+            ex.getResponseHeaders().set("Cache-Control", "no-cache");
+            ex.getResponseHeaders().set("X-Accel-Buffering", "no");
+            ex.sendResponseHeaders(200, 0);
+            SseConn conn = new SseConn(deviceId, ex);
+            sseConns.add(conn);
+            List<SseConn> mine = new ArrayList<>();
+            for (SseConn c : sseConns) {
+                if (c.deviceId.equals(deviceId)) {
+                    mine.add(c);
+                }
+            }
+            for (int i = 0; i < mine.size() - MAX_SSE_PER_DEVICE; i++) {
+                mine.get(i).close();
+            }
+            Map<String, Object> hello = new LinkedHashMap<>();
+            hello.put("deviceId", deviceId);
+            hello.put("pingSeconds", sseKeepAliveSeconds);
+            hello.put("serverTime", clock.getAsLong());
+            conn.write(frame("hello", GSON.toJson(hello)));
+            ensureSseTimer();
+        }
+        return true;
+    }
+
+    private static String frame(String event, String json) {
+        return "event: " + event + "\ndata: " + json + "\n\n";
+    }
+
+    private void ensureSseTimer() {
+        if (sseTimer != null) {
+            return;
+        }
+        ScheduledExecutorService t = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread th = new Thread(r, "lan-hub-sse");
+            th.setDaemon(true);
+            return th;
+        });
+        sseTimer = t;
+        t.scheduleAtFixedRate(() -> {
+            for (SseConn c : sseConns) {
+                c.write(": ping\n\n");
+            }
+        }, sseKeepAliveSeconds, sseKeepAliveSeconds, TimeUnit.SECONDS);
+    }
+
+    /** 測試可縮短 keep-alive；要在第一條連線之前呼叫。 */
+    void setSseKeepAliveSeconds(int seconds) {
+        sseKeepAliveSeconds = Math.max(1, seconds);
+    }
+
+    int sseConnectionCount() {
+        return sseConns.size();
+    }
+
+    /** 推提示給指定裝置的所有連線；沒連線就什麼都不做。 */
+    private void publishEvent(String deviceId, String event, Map<String, Object> data) {
+        if (sseConns.isEmpty()) {
+            return;
+        }
+        String f = frame(event, GSON.toJson(data));
+        for (SseConn c : sseConns) {
+            if (c.deviceId.equals(deviceId)) {
+                c.write(f);
+            }
+        }
+    }
+
+    private void broadcastEvent(String event, Map<String, Object> data, String exclude) {
+        if (sseConns.isEmpty()) {
+            return;
+        }
+        String f = frame(event, GSON.toJson(data));
+        for (SseConn c : sseConns) {
+            if (!c.deviceId.equals(exclude)) {
+                c.write(f);
+            }
+        }
+    }
+
+    private synchronized void closeAllSse() {
+        for (SseConn c : new ArrayList<>(sseConns)) {
+            c.close();
+        }
+        sseConns.clear();
+        ScheduledExecutorService t = sseTimer;
+        sseTimer = null;
+        if (t != null) {
+            t.shutdownNow();
         }
     }
 
@@ -459,6 +630,10 @@ public class LanHubService {
                 }
                 target.pending.addLast(action);
             }
+            Map<String, Object> hint = new LinkedHashMap<>();
+            hint.put("from", from);
+            hint.put("relayId", result.relayId);
+            publishEvent(to, "peer-file", hint);
             respondRelay(ex, result, from, "已通知對方，約 15 秒內會跳出接收提示");
             return;
         }
@@ -558,6 +733,8 @@ public class LanHubService {
             c = clients.computeIfAbsent(id, ClientInfo::new);
         }
         String status = str(body, "status");
+        String prevStatus = c.status;
+        boolean wasStale = c.lastSeenMs == 0 || clock.getAsLong() - c.lastSeenMs > OFFLINE_AFTER_MS;
         c.status = status.isEmpty() || "OFFLINE".equals(status) ? "ONLINE" : status;
         c.appVersion = limit(str(body, "appVersion"), 40);
         if (body.has("avatar")) {
@@ -588,6 +765,12 @@ public class LanHubService {
             c.capabilities = caps;
         }
         c.lastSeenMs = clock.getAsLong();
+        if (wasStale || !c.status.equals(prevStatus)) {
+            Map<String, Object> hint = new LinkedHashMap<>();
+            hint.put("clientId", id);
+            hint.put("reason", wasStale ? "online" : "status");
+            broadcastEvent("friend-presence", hint, id);
+        }
         List<String> actions;
         synchronized (c.pending) {
             actions = new ArrayList<>(c.pending);
@@ -654,6 +837,9 @@ public class LanHubService {
             }
             target.pending.addLast(action);
         }
+        Map<String, Object> hint = new LinkedHashMap<>();
+        hint.put("from", from);
+        publishEvent(to, "peer-message", hint);
         return 200;
     }
 
