@@ -985,7 +985,7 @@ public class PanelFactory {
         }
     }
 
-    /** 好友列：只顯示圓形頭像／首字圓圈與在線點；全名與狀態改放 tooltip。 */
+    /** 好友列：圓形頭像／首字圓圈與在線點，旁邊顯示好友名稱與狀態（#1278）。 */
     private static void installSelfPeerRowRenderer(JTable table, Font mainFont, Font boldFont) {
         Color selfBg = CandyTheme.ROW_LATEST;
         Color hoverBg = CandyTheme.ROW_HOT;

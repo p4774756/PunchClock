@@ -27,8 +27,8 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * 好友表「好友」欄只畫頭像與狀態（不畫裝置 ID）；過長狀態以省略號裁切，
- * 頭貼與狀態區的 tooltip 分開（裝置 ID／完整狀態）。
+ * 好友表「好友」欄畫頭像、好友名稱與狀態（#1278）；過長狀態以省略號裁切，
+ * 名稱與狀態區的 tooltip 分開（完整名稱／完整狀態）。
  */
 public class Issue858PeerStatusMarqueeTest {
 
@@ -37,7 +37,7 @@ public class Issue858PeerStatusMarqueeTest {
     private static final Color STATUS_HIGH = PeerFriendNameCell.STATUS_HIGH;
 
     @Test
-    public void noStatusShowsOnlyAvatar() throws Exception {
+    public void noStatusShowsAvatarAndName() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             PeerTableFixture fx = build(new RowSpec("AA123", "", true), COL_W);
             assertEquals(30, fx.table.getRowHeight());
@@ -47,22 +47,23 @@ public class Issue858PeerStatusMarqueeTest {
             assertEquals("", fx.nameCell(0).visibleStatusText());
             BufferedImage shot = paintNameCell(fx, 0, false);
             maybeWrite(shot, "no-status");
-            assertFalse("device id must not be painted when status is empty",
-                    paintsColorBeyondBadge(shot, Color.BLACK, 80));
-            assertFalse(paintsColorBeyondBadge(shot, STATUS_MUTED, 40));
+            // #1278：沒有狀態時只畫名稱（沒有暱稱就退回裝置名稱）。
+            assertEquals("AA123", fx.nameCell(0).visibleNameText());
             PeerTableFixture withStatus = build(new RowSpec("BB456", "忙碌", true), COL_W);
             assertEquals(fx.table.getRowHeight(), withStatus.table.getRowHeight());
         });
     }
 
     @Test
-    public void shortStatusVisibleOnUnselectedAndSelectedRowsWithoutDeviceId() throws Exception {
+    public void shortStatusVisibleOnUnselectedAndSelectedRowsAfterName() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             PeerTableFixture fx = build(new RowSpec("小貓", "弱掃處理中", true), COL_W);
             PeerFriendNameCell cell = fx.nameCell(0);
             assertEquals("弱掃處理中", cell.statusText());
             assertEquals("弱掃處理中", cell.visibleStatusText());
-            assertEquals(cell.avatarEndX(), cell.statusStartX());
+            assertEquals(cell.avatarEndX(), cell.nameStartX());
+            assertEquals("小貓", cell.visibleNameText());
+            assertTrue(cell.statusStartX() > cell.nameStartX());
             assertFalse(cell.needsStatusMarquee());
 
             BufferedImage unselected = paintNameCell(fx, 0, false);
@@ -76,10 +77,10 @@ public class Issue858PeerStatusMarqueeTest {
             assertTrue("selected status should be white on navy",
                     paintsColorBeyondBadge(selected, STATUS_HIGH, 56));
 
-            // 不同裝置 ID、相同狀態：頭像右側畫面應幾乎一樣，證明沒有把 ID 畫進去。
+            // #1278：不同好友名稱、相同狀態：頭像右側畫面應不同，證明名稱有畫出來。
             PeerTableFixture other = build(new RowSpec("ZZZZLONGNAME", "弱掃處理中", true), COL_W);
             BufferedImage otherShot = paintNameCell(other, 0, false);
-            assertTrue("status text starts at the same place regardless of device id",
+            assertFalse("friend name should be painted beside the avatar",
                     textRegionSimilar(unselected, otherShot));
         });
     }
