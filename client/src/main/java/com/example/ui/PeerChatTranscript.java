@@ -58,6 +58,7 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
     private final List<MessageView> views = new ArrayList<>();
     private final Font codeFont;
     private Consumer<BufferedImage> imageViewer;
+    private Consumer<BufferedImage> imageAnnotator;
     private int laidWidth = -1;
 
     /** 尚未排版時的估算寬度；一旦有實際寬度就跟視埠走，不再用 360 當下限。 */
@@ -79,6 +80,11 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
                 refit(getWidth());
             }
         });
+    }
+
+    /** #1334 對收到的圖片按「標註」時呼叫；沒設就不顯示標註入口。 */
+    public void setImageAnnotator(Consumer<BufferedImage> annotator) {
+        this.imageAnnotator = annotator;
     }
 
     public void setImageViewer(Consumer<BufferedImage> viewer) {
@@ -740,8 +746,28 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
                     }
                 });
                 row.add(icon);
+                if (!entry.outgoing && imageAnnotator != null) {
+                    row.add(annotateLink(encoded));
+                }
             }
             return row;
+        }
+
+        /** #1334 收到的圖片旁邊的小字連結：「標註」，點了才開標註視窗。 */
+        private JComponent annotateLink(String encoded) {
+            JLabel link = plainLabel("✎ 標註", bodyFont.deriveFont((float) Math.max(11, fontSize - 2)), CandyTheme.MUTED);
+            link.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+            link.setToolTipText("在這張圖上畫幾筆，再傳回去");
+            link.addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseClicked(MouseEvent e) {
+                    BufferedImage full = PeerImage.decode(encoded);
+                    if (full != null && imageAnnotator != null) {
+                        imageAnnotator.accept(full);
+                    }
+                }
+            });
+            return link;
         }
 
         private JComponent codeBlock() {
