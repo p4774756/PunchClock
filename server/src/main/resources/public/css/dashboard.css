@@ -517,6 +517,19 @@
       font-weight: 700;
     }
 
+    .last-seen-hint,
+    .device-id-sep {
+      font-size: 0.75rem;
+      color: #4b6390;
+      font-weight: 400;
+    }
+
+    .app-version-hint,
+    .last-seen-hint {
+      white-space: nowrap;
+      cursor: help;
+    }
+
     .device-head-right {
       display: flex;
       align-items: center;

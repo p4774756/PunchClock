@@ -42,6 +42,12 @@ body.console-page {
   opacity: 0.9;
 }
 
+.site-version-tag,
+.site-version-time {
+  white-space: nowrap;
+  cursor: help;
+}
+
 .console-nav {
   display: flex;
   flex-wrap: wrap;

@@ -361,11 +361,45 @@
       return document.querySelector('.device[data-client-id="' + clientId + '"]');
     }
 
+    function relTime() {
+      const g = typeof window !== 'undefined' ? window : globalThis;
+      return (g && g.PunchclockRelativeTime) || null;
+    }
+
+    /** #1323 相對時間（共用 relative-time.js；模組還沒載入時用同規則的備援）。 */
+    function formatRelative(value) {
+      const rt = relTime();
+      if (rt) return rt.formatRelativeTime(value);
+      const ms = Date.parse(value);
+      if (!Number.isFinite(ms)) return '';
+      const min = Math.floor(Math.max(0, Date.now() - ms) / 60000);
+      if (min < 1) return '剛剛';
+      if (min < 60) return min + ' 分鐘前';
+      if (min < 1440) return Math.floor(min / 60) + ' 小時前';
+      return Math.floor(min / 1440) + ' 天前';
+    }
+
+    function formatTaipeiFull(value) {
+      const rt = relTime();
+      if (rt) return rt.formatTaipeiDateTime(value);
+      const d = new Date(value);
+      return isNaN(d.getTime()) ? '' : d.toLocaleString('zh-TW', { hour12: false, timeZone: 'Asia/Taipei' });
+    }
+
+    function formatTaipeiShort(value) {
+      const rt = relTime();
+      if (rt) return rt.formatTaipeiShort(value);
+      return formatTaipeiFull(value);
+    }
+
     function formatHeartbeat(lastSeen) {
-      const lastSeenDate = new Date(lastSeen);
-      if (isNaN(lastSeenDate.getTime())) return '-';
-      const diffSec = Math.max(0, Math.floor((Date.now() - lastSeenDate.getTime()) / 1000));
-      return lastSeenDate.toLocaleTimeString('zh-TW') + ' · ' + diffSec + 's';
+      const rel = formatRelative(lastSeen);
+      return rel || '-';
+    }
+
+    function heartbeatTitle(lastSeen) {
+      const full = formatTaipeiFull(lastSeen);
+      return full ? '最後心跳 ' + full + ' 台北' : '';
     }
 
     function parseTaskTime(value) {
@@ -411,7 +445,12 @@
       for (let i = 0; i < nodes.length; i++) {
         const id = nodes[i].getAttribute('data-client-id');
         const c = clientData.find((x) => x.clientId === id);
-        if (c) nodes[i].textContent = formatHeartbeat(c.lastSeen);
+        if (!c) continue;
+        const rel = formatHeartbeat(c.lastSeen);
+        const text = nodes[i].classList.contains('last-seen-hint') ? '最後連線 ' + rel : rel;
+        if (nodes[i].textContent !== text) nodes[i].textContent = text;
+        const title = heartbeatTitle(c.lastSeen);
+        if (nodes[i].getAttribute('title') !== title) nodes[i].setAttribute('title', title);
       }
     }
 
@@ -651,12 +690,17 @@
     function buildAppVersionHintHtml(c) {
       if (!c.appVersion) return '';
       const releaseMs = Date.parse(c.appReleaseTime || '');
-      if (!Number.isFinite(releaseMs)) {
-        return '<span class="app-version-hint" title="舊版 app 未回報版本時間">v' + escapeHtml(c.appVersion) + '</span>';
-      }
-      const full = new Date(releaseMs).toLocaleString('zh-TW', { hour12: false });
-      return '<span class="app-version-hint" title="app 版本時間（最後一次 commit）' + escapeHtml(full) + '">v'
-        + escapeHtml(c.appVersion) + ' · ' + formatChartTime(releaseMs) + '</span>';
+      const title = Number.isFinite(releaseMs)
+        ? '此版建置於 ' + formatTaipeiShort(releaseMs) + '（台北）'
+        : '舊版 app 未回報建置時間';
+      return '<span class="app-version-hint" title="' + escapeHtml(title) + '">App v' + escapeHtml(c.appVersion) + '</span>';
+    }
+
+    /** #1323 裝置卡標題列：真正的最後連線時間（依最後心跳）。 */
+    function buildLastSeenHintHtml(c) {
+      if (!c.lastSeen) return '';
+      return '<span class="last-seen-hint heartbeat-value" data-client-id="' + escapeHtml(c.clientId) + '" title="'
+        + escapeHtml(heartbeatTitle(c.lastSeen)) + '">最後連線 ' + escapeHtml(formatHeartbeat(c.lastSeen)) + '</span>';
     }
 
     async function fetchStatus() {
@@ -845,8 +889,10 @@
         const safeMsg = escapeHtml(cleanMessage(c.message));
         const chevronHtml = deviceChevronHtml(expanded);
         const versionHint = buildAppVersionHintHtml(c);
-        const subMeta = versionHint
-          ? '<div class="device-id-sub">' + versionHint + '</div>'
+        const lastSeenHint = buildLastSeenHintHtml(c);
+        const subParts = [versionHint, lastSeenHint].filter(Boolean);
+        const subMeta = subParts.length
+          ? '<div class="device-id-sub">' + subParts.join('<span class="device-id-sep" aria-hidden="true"> · </span>') + '</div>'
           : '';
 
         html += '<section class="device' + collapsedSectionClass + ' ' + tierClass + '" data-client-id="' + escapeHtml(c.clientId) + '">' +
@@ -867,7 +913,7 @@
           '</div>' +
           '<div class="device-body ' + bodyClass + '" id="' + bodyDomId + '">' +
             '<div class="metrics">' +
-              '<div class="metric"><span class="metric-label">最後心跳</span><span class="metric-value heartbeat-value" data-client-id="' + escapeHtml(c.clientId) + '">' + formatHeartbeat(c.lastSeen) + '</span></div>' +
+              '<div class="metric"><span class="metric-label">最後連線</span><span class="metric-value heartbeat-value" data-client-id="' + escapeHtml(c.clientId) + '" title="' + escapeHtml(heartbeatTitle(c.lastSeen)) + '">' + formatHeartbeat(c.lastSeen) + '</span></div>' +
               '<div class="metric"><span class="metric-label">待辦</span><span class="metric-value" data-role="task-count">' + tasks.length + ' 筆</span></div>' +
               '<div class="metric"><span class="metric-label">最新動態</span><span class="metric-value" data-role="latest-message" style="color:' + statusColor + ';font-size:0.88rem;">' + safeMsg + '</span></div>' +
             '</div>' +

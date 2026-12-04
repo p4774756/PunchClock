@@ -64,6 +64,8 @@ public final class ServerApp {
 
     private static final BuildInfo BUILD_INFO = BuildInfo.load(ServerApp.class, "/server-build.properties");
     private static final String SERVER_VERSION = BUILD_INFO.version();
+    /** #1323 部署的 git commit 短碼（Render 執行時環境變數 RENDER_GIT_COMMIT）。 */
+    private static final String SITE_COMMIT = com.example.server.web.SiteVersion.shortCommit(System.getenv());
     private static final String STATIC_JS_CSS_CACHE = "public, max-age=86400";
     private static final String STATIC_JS_CSS_REVALIDATE = "no-cache, must-revalidate";
     private static final String PAGE_CACHE = "no-cache, must-revalidate";
@@ -637,6 +639,8 @@ public final class ServerApp {
     private static String applyServerBuildTokens(String html) {
         return html
                 .replace("{{SERVER_VERSION}}", SERVER_VERSION)
+                .replace("{{SITE_VERSION_HTML}}", com.example.server.web.SiteVersion.headerHtml(
+                        SERVER_VERSION, SITE_COMMIT, BUILD_INFO.buildTimeIso()))
                 .replace("{{SERVER_BUILD_TIME}}", serverBuildLabel())
                 .replace("{{SERVER_ASSET_QUERY}}", serverAssetQuery())
                 .replace("{{SERVER_JS_BASE}}", versionedJsHostedPath());
