@@ -1,0 +1,21 @@
+/* /meridian 獨立分享頁微調：沿用辦公室舞台，但不放一樓入口或秘書頭像。 */
+
+.meridian-share-page,
+.meridian-page {
+  background: #c8d4e8;
+}
+
+.meridian-page .pt-transition-panel {
+  padding-top: 1.15rem;
+}
+
+.meridian-page .pt-hud-period {
+  min-width: 4.6rem;
+}
+
+.meridian-page .pt-hud-period .pt-hud-sq-label {
+  max-width: 6.2rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

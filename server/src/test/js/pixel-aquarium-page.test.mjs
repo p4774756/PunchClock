@@ -83,13 +83,12 @@ test('首頁只有滿版像素水族箱 canvas、左上角狀態卡與右下角�
   }
 });
 
-test('辦公室、經絡、超時空與 Three.js 前端都已移除', () => {
+test('辦公室與超時空前端仍已移除；獨立 /meridian 由 #1299 復活，只含經絡所需檔案', () => {
   const js = readdirSync(join(publicRoot, 'js'));
-  assert.equal(js.some((f) => /^private-team|^office-|^home-|^meridian|^journal-/.test(f)), false);
-  assert.equal(existsSync(join(publicRoot, 'js/vendor')), false);
-  assert.equal(existsSync(join(publicRoot, 'meridian.html')), false);
-  assert.equal(existsSync(join(publicRoot, 'assets')), false);
-  assert.equal(existsSync(join(publicRoot, 'css/private-team.css')), false);
+  assert.equal(js.some((f) => /^office-|^home-|^journal-|^private-team-scene\.js$/.test(f)), false);
+  assert.equal(existsSync(join(publicRoot, 'meridian.html')), true);
+  assert.equal(existsSync(join(publicRoot, 'assets/private-team/secretary-avatar.webp')), false);
+  assert.equal(existsSync(join(publicRoot, 'audio')), false);
 });
 
 test('裝置頁仍掛儀表板並保留登入提示', () => {

@@ -110,14 +110,13 @@ public class AquariumHomeRoutesTest {
     }
 
     @Test
-    public void meridianAndOfficeFrontEndAreGone() throws Exception {
-        assertEquals(404, get("/meridian").statusCode());
-        assertEquals(404, get("/meridian/").statusCode());
+    public void officeFrontEndIsGoneAndMeridianIsStandalone() throws Exception {
+        // #1299：獨立 /meridian 已復活；一樓辦公室、超時空、秘書圖與音樂仍維持移除。
+        assertEquals(200, get("/meridian").statusCode());
+        assertEquals(200, get("/meridian/").statusCode());
+        assertEquals(200, get("/js/meridian-page.js").statusCode());
         assertEquals(404, get("/js/private-team-scene.js").statusCode());
         assertEquals(404, get("/js/office-page.js").statusCode());
-        assertEquals(404, get("/js/meridian-page.js").statusCode());
-        assertEquals(404, get("/js/vendor/three.module.min.js").statusCode());
-        assertEquals(404, get("/css/private-team.css").statusCode());
         assertEquals(404, get("/assets/private-team/secretary-avatar.webp").statusCode());
         assertEquals(404, get("/audio/office-lofi.m4a").statusCode());
     }
