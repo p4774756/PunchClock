@@ -21,7 +21,7 @@
   <header class="console-head" aria-label="主控台導覽">
     <div class="console-brand">
       <strong>裝置管理</strong>
-      <small>v{{SERVER_VERSION}} · {{SERVER_BUILD_TIME}}</small>
+      <small class="site-version">{{SITE_VERSION_HTML}}</small>
     </div>
     <nav class="console-nav" aria-label="分頁">
       <button type="button" class="console-tab" data-tab="devices">裝置</button>
@@ -167,6 +167,7 @@
   <script src="/js/dash-tab.js"></script>
   <script type="module" src="/js/device-fold.js"></script>
   <script type="module" src="/js/device-head-badge.js"></script>
+  <script type="module" src="/js/relative-time.js"></script>
   <script src="/js/dashboard.js"></script>
   <script type="module" src="/js/console-boot.js"></script>
 </body>
