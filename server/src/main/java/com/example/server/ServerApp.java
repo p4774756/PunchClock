@@ -179,6 +179,15 @@ public final class ServerApp {
                 applyStaticCache(sf, STATIC_JS_CSS_REVALIDATE);
             });
             config.staticFiles.add(sf -> {
+                sf.hostedPath = "/assets";
+                sf.directory = "/public/assets";
+                sf.location = Location.CLASSPATH;
+                sf.mimeTypes.add("image/webp", "webp");
+                /* #1299：經絡模特模型（glb）。 */
+                sf.mimeTypes.add("model/gltf-binary", "glb");
+                applyStaticCache(sf, "public, max-age=86400");
+            });
+            config.staticFiles.add(sf -> {
                 sf.hostedPath = "/js";
                 sf.directory = "/public/js";
                 sf.location = Location.CLASSPATH;
@@ -262,6 +271,8 @@ public final class ServerApp {
         app.post("/api/clients/{clientId}/cancel-task/{taskId}", this::cancelTask);
         app.delete("/api/clients/{clientId}", this::deleteClient);
         app.get("/", this::aquariumHome);
+        app.get("/meridian", this::meridianShare);
+        app.get("/meridian/", this::meridianShare);
         app.get("/console", this::adminConsole);
         app.get("/console.html", this::adminConsole);
         app.get("/index.html", ctx -> ctx.redirect("/"));
@@ -601,6 +612,13 @@ public final class ServerApp {
         ctx.json(Map.of("success", true, "message", "已移除設備紀錄：" + clientId));
     }
 
+
+    /** #1299：獨立經絡研習頁（從 #1201 復活）。 */
+    private void meridianShare(Context ctx) {
+        String html = applyServerBuildTokens(readResource("/public/meridian.html"));
+        ctx.header("Cache-Control", PAGE_CACHE);
+        ctx.html(html);
+    }
 
     /** 首頁：滿版復古像素風水族箱（#1202），免登入、無秘密 token。 */
     private void aquariumHome(Context ctx) {
