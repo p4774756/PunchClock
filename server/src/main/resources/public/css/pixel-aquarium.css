@@ -98,6 +98,47 @@ body {
 
 
 
+/* #1309 右下角低調「請我喝咖啡」：跟其他圖示一樣半透明，滑過才亮一點、輕輕上浮 1px */
+.aq-donate {
+  width: auto;
+  gap: 2px;
+  padding-right: 4px;
+  color: #cfe8ff;
+  text-decoration: none;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  transition: opacity 0.2s steps(3), transform 0.2s steps(2);
+}
+
+.aq-donate:hover,
+.aq-donate:focus-visible {
+  transform: translateY(-1px);
+}
+
+.aq-donate-steam {
+  fill: #cfe8ff;
+  opacity: 0.55;
+}
+
+.aq-donate-text {
+  letter-spacing: 0.5px;
+  text-shadow: 1px 1px 0 #04101f;
+}
+
+@media (max-width: 360px) {
+  .aq-donate-text {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aq-donate:hover,
+  .aq-donate:focus-visible {
+    transform: none;
+  }
+}
+
 .aq-speaker {
   margin: 0;
   padding: 0;

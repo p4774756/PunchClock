@@ -14,6 +14,8 @@ public final class DonateLink {
 
   private static final String PROP_KEY = "punchclock.donateUrl";
   private static final String ENV_KEY = "PUNCHCLOCK_DONATE_URL";
+  /** 網站（Render）設定用的短名稱（#1309）；與 {@link #ENV_KEY} 同時存在時以長名稱為準。 */
+  private static final String ENV_KEY_SHORT = "DONATE_URL";
 
   private static volatile Function<String, String> envLookup = System::getenv;
 
@@ -30,9 +32,11 @@ public final class DonateLink {
       return acceptOrPlaceholder(fromProp);
     }
     Function<String, String> lookup = envLookup;
-    String fromEnv = lookup == null ? null : lookup.apply(ENV_KEY);
-    if (fromEnv != null && !fromEnv.trim().isEmpty()) {
-      return acceptOrPlaceholder(fromEnv.trim());
+    for (String key : new String[] {ENV_KEY, ENV_KEY_SHORT}) {
+      String fromEnv = lookup == null ? null : lookup.apply(key);
+      if (fromEnv != null && !fromEnv.trim().isEmpty()) {
+        return acceptOrPlaceholder(fromEnv.trim());
+      }
     }
     return PLACEHOLDER_URL;
   }
