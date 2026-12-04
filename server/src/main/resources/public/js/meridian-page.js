@@ -6,6 +6,7 @@ import {
   mountMeridianScene
 } from './private-team-meridian-scene.js';
 import { createTransitionController } from './private-team-transition.js';
+import { mountBaduanjin } from './baduanjin-page.js';
 
 function syncViewport(doc, win, rootEl) {
   if (!doc || !win || !rootEl) return;
@@ -81,6 +82,15 @@ export function mountMeridianPage(opts) {
     stage.appendChild(hud);
   }
 
+  const baduanjin = mountBaduanjin({
+    doc,
+    win,
+    host: stage,
+    loadThree: () => import('./vendor/three.module.min.js'),
+    loadRig: () => import('./baduanjin-rig.js')
+  });
+  if (win) win.__baduanjin = baduanjin;
+
   const scene = mountMeridianScene(canvas, { doc, win, standalone: true });
   if (win) win.__meridianScene = scene;
   const periodBtn = hud.querySelector('[data-pt-meridian-period]');
@@ -141,6 +151,7 @@ export function mountMeridianPage(opts) {
       if (typeof doc.removeEventListener === 'function') {
         doc.removeEventListener('keydown', ignoreNavigationKeys, true);
       }
+      if (baduanjin && baduanjin.destroy) baduanjin.destroy();
       if (unbindViewport) unbindViewport();
       if (scene && scene.destroy) scene.destroy();
     },
