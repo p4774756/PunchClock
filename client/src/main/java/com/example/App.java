@@ -162,11 +162,8 @@ public class App extends JFrame {
     LocalDateTime lastUpdateCheckAt;
     /** 已寫進設定檔的「上次檢查」分鐘，避免心跳每 30 秒就重存。 */
     String lastUpdateCheckMinute = "";
-    private static final int CLIENT_ID_SAVED_VISIBLE_MS = 2000;
-    private static final int CLIENT_ID_SAVED_FADE_MS = 480;
-    private Timer clientIdSavedVisibleTimer;
-    private Timer clientIdSavedFadeTimer;
-    private Color clientIdSavedLabelColor;
+    private static final int QUIET_NOTICE_MS = 2500;
+    private Timer quietNoticeTimer;
     /** 外觀：Dock／工作列是否使用泳裝角色圖示。 */
     private boolean dockIconSwimsuit;
 
@@ -870,6 +867,9 @@ public class App extends JFrame {
         if (peerRefs.openChatButton != null) {
             peerRefs.openChatButton.addActionListener(e -> openChatWithSelectedPeer());
         }
+        if (peerRefs.transferButton != null) {
+            peerRefs.transferButton.addActionListener(e -> openTransferDialog(getSelectedPeerClientId(), this, null));
+        }
         if (peerRefs.peerTable != null) {
             peerRefs.peerTable.addMouseListener(new java.awt.event.MouseAdapter() {
                 @Override
@@ -921,6 +921,12 @@ public class App extends JFrame {
                 }
             });
             peerRefs.statusTextField.addActionListener(e -> applyPeerStatusFromUi());
+            peerRefs.statusTextField.addFocusListener(new java.awt.event.FocusAdapter() {
+                @Override
+                public void focusLost(java.awt.event.FocusEvent e) {
+                    applyPeerStatusFromUi();
+                }
+            });
         }
         if (peerRefs.statusApplyButton != null) {
             peerRefs.statusApplyButton.addActionListener(e -> applyPeerStatusFromUi());
@@ -991,6 +997,10 @@ public class App extends JFrame {
         }
         String selected = getSelectedPeerClientId();
         peerRefs.openChatButton.setEnabled(peerInteractionEnabled && selected != null && !isSelfClientId(selected));
+        if (peerRefs.transferButton != null) {
+            // 傳檔視窗本身可以挑好友；有選就預選，沒選也能開。
+            peerRefs.transferButton.setEnabled(peerInteractionEnabled);
+        }
     }
 
     private PeerChatWindow ensureChatWindow(String peerId) {
@@ -1827,11 +1837,15 @@ public class App extends JFrame {
             peerRefs.statusTextField.setText(text);
             return;
         }
+        boolean statusChanged = !text.equals(com.example.PeerFileRules.sanitizeStatusText(heartbeatService.getStatusText()));
         heartbeatService.setStatusText(text);
         if (slotController != null && slotController.getConfig() != null) {
             slotController.getConfig().statusText = text;
         }
         saveCloudConfig();
+        if (statusChanged) {
+            showQuietNotice(text.isEmpty() ? "已清除狀態" : "狀態已儲存");
+        }
         com.example.ui.ConfirmEditSupport.setCommitted(peerRefs.statusTextField, text);
         updateStatusApplyButtonState();
     }
@@ -2407,53 +2421,18 @@ public class App extends JFrame {
     }
 
     private void showClientIdSavedFeedback() {
-        if (peerRefs.clientIdSavedLabel == null) {
-            return;
-        }
-        stopClientIdSavedTimers();
-        if (clientIdSavedLabelColor == null) {
-            clientIdSavedLabelColor = peerRefs.clientIdSavedLabel.getForeground();
-        }
-        peerRefs.clientIdSavedLabel.setForeground(clientIdSavedLabelColor);
-        peerRefs.clientIdSavedLabel.setVisible(true);
-        clientIdSavedVisibleTimer = new Timer(CLIENT_ID_SAVED_VISIBLE_MS, e -> {
-            ((Timer) e.getSource()).stop();
-            beginClientIdSavedFade();
-        });
-        clientIdSavedVisibleTimer.setRepeats(false);
-        clientIdSavedVisibleTimer.start();
+        showQuietNotice("裝置 ID 已儲存");
     }
 
-    private void beginClientIdSavedFade() {
-        if (peerRefs.clientIdSavedLabel == null || clientIdSavedLabelColor == null) {
-            return;
+    /** 底部狀態列的安靜提示：不彈窗、不出聲，幾秒後自動換回平常的連線狀態。 */
+    private void showQuietNotice(String text) {
+        WindowChrome.setStatusText(this, text, false);
+        if (quietNoticeTimer != null) {
+            quietNoticeTimer.stop();
         }
-        final long started = System.currentTimeMillis();
-        clientIdSavedFadeTimer = new Timer(40, e -> {
-            long elapsed = System.currentTimeMillis() - started;
-            float t = Math.min(1f, elapsed / (float) CLIENT_ID_SAVED_FADE_MS);
-            int alpha = Math.round((1f - t) * 255f);
-            Color base = clientIdSavedLabelColor;
-            peerRefs.clientIdSavedLabel.setForeground(new Color(
-                    base.getRed(), base.getGreen(), base.getBlue(), Math.max(0, alpha)));
-            if (t >= 1f) {
-                ((Timer) e.getSource()).stop();
-                peerRefs.clientIdSavedLabel.setVisible(false);
-                peerRefs.clientIdSavedLabel.setForeground(clientIdSavedLabelColor);
-            }
-        });
-        clientIdSavedFadeTimer.start();
-    }
-
-    private void stopClientIdSavedTimers() {
-        if (clientIdSavedVisibleTimer != null) {
-            clientIdSavedVisibleTimer.stop();
-            clientIdSavedVisibleTimer = null;
-        }
-        if (clientIdSavedFadeTimer != null) {
-            clientIdSavedFadeTimer.stop();
-            clientIdSavedFadeTimer = null;
-        }
+        quietNoticeTimer = new Timer(QUIET_NOTICE_MS, e -> refreshMainStatusBar());
+        quietNoticeTimer.setRepeats(false);
+        quietNoticeTimer.start();
     }
 
     private void ensureClientIdOption(String clientId) {
