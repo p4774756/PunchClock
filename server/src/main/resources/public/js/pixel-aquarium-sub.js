@@ -40,13 +40,30 @@ function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
 }
 
-/** 方向鍵／WASD → 軸向；回傳 null 代表不是駕駛鍵。 */
-export function keyAxis(key) {
-  switch (String(key || '').toLowerCase()) {
+/**
+ * 方向鍵／WASD → 軸向；回傳 null 代表不是駕駛鍵。
+ * 優先看實體按鍵 code（KeyW／ArrowUp…），中文注音等輸入法開著時 key 會變成注音字元或 Process，
+ * code 不受影響；沒有 code 才退回 key。
+ */
+export function keyAxis(codeOrKey, key) {
+  const fromCode = axisOf(String(codeOrKey || ''));
+  if (fromCode) return fromCode;
+  const k = key === undefined ? String(codeOrKey || '') : String(key || '');
+  switch (k.toLowerCase()) {
     case 'arrowup': case 'w': return 'up';
     case 'arrowdown': case 's': return 'down';
     case 'arrowleft': case 'a': return 'left';
     case 'arrowright': case 'd': return 'right';
+    default: return null;
+  }
+}
+
+function axisOf(code) {
+  switch (code) {
+    case 'ArrowUp': case 'KeyW': return 'up';
+    case 'ArrowDown': case 'KeyS': return 'down';
+    case 'ArrowLeft': case 'KeyA': return 'left';
+    case 'ArrowRight': case 'KeyD': return 'right';
     default: return null;
   }
 }

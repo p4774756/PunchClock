@@ -36,6 +36,18 @@ test('方向鍵對應與 WASD', () => {
   assert.equal(sub.keyAxis('Enter'), null);
 });
 
+test('注音輸入法：key 是注音字元或 Process 時，靠實體按鍵 code 仍可駕駛', () => {
+  assert.equal(sub.keyAxis('KeyW', 'ㄊ'), 'up');
+  assert.equal(sub.keyAxis('KeyA', 'ㄇ'), 'left');
+  assert.equal(sub.keyAxis('KeyS', 'Process'), 'down');
+  assert.equal(sub.keyAxis('KeyD', 'ㄎ'), 'right');
+  assert.equal(sub.keyAxis('ArrowLeft', 'ArrowLeft'), 'left');
+  assert.equal(sub.keyAxis('', 'w'), 'up', '沒有 code 退回 key');
+  assert.equal(sub.keyAxis(undefined, 'D'), 'right');
+  assert.equal(sub.keyAxis('KeyQ', 'q'), null);
+  assert.equal(sub.keyAxis('Enter', 'Enter'), null);
+});
+
 test('按右鍵往右開、轉向，放開後滑行減速', () => {
   const s = tank();
   const input = sub.createSubInput();

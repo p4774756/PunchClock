@@ -27,6 +27,9 @@ import { hermitVisual } from './pixel-aquarium-hermit.js';
 import { snailVisual } from './pixel-aquarium-snail.js';
 import { refreshDaylight } from './pixel-aquarium-daylight.js';
 import {
+  createLight, drawDust, drawLightCaustics, drawLightRays, resizeLight, stepLight
+} from './pixel-aquarium-light.js';
+import {
   FAR_FISH_COLORS, FAR_REEF_COLOR, FAR_REEF_LIGHT, NEAR_FROND_COLOR, NEAR_FROND_LIGHT,
   setParallaxPointer, setReducedMotion
 } from './pixel-aquarium-depth.js';
@@ -731,8 +734,10 @@ export function renderAquarium(ctx, state, art) {
   ctx.drawImage(art.background, 0, 0);
   drawFarLayer(ctx, state);
   drawCaustics(ctx, state);
+  drawLightCaustics(ctx, state);
   drawBackShafts(ctx, state);
   drawShafts(ctx, state);
+  drawLightRays(ctx, state);
   for (const f of state.scene.fronds) if (f.back) drawFrond(ctx, state, f);
   ctx.drawImage(art.scenery, 0, 0);
   for (const f of state.scene.fronds) if (!f.back) drawFrond(ctx, state, f);
@@ -748,6 +753,7 @@ export function renderAquarium(ctx, state, art) {
   drawBubbles(ctx, state);
   drawTufts(ctx, state);
   drawNearLayer(ctx, state);
+  drawDust(ctx, state);
   drawSparkles(ctx, state);
   drawHearts(ctx, state, art.sprites);
   drawPearls(ctx, state, art.sprites);
@@ -797,9 +803,14 @@ export function mountPixelAquarium(opts) {
       const old = state.layout;
       resizeAquarium(state, W, H);
       resizeSub(state.sub, old, state.layout);
+      resizeLight(state, old);
     }
     const L = state.layout;
     if (!state.sub) state.sub = createSub(L);
+    if (!state.light) {
+      const coarse = !!(win.matchMedia && win.matchMedia('(pointer: coarse)').matches);
+      state.light = createLight(L, { lite: coarse, seed: 1338 + (state.seed || 0) });
+    }
     state.spawnSubBubble = spawnBubble;
     canvas.width = L.width;
     canvas.height = L.height;
@@ -977,7 +988,7 @@ export function mountPixelAquarium(opts) {
     return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!t.isContentEditable;
   }
   function onSubKey(ev) {
-    const axis = keyAxis(ev && ev.key);
+    const axis = keyAxis(ev && ev.code, ev && ev.key);
     if (!axis) return;
     const down = ev.type === 'keydown';
     if (down && (ev.ctrlKey || ev.metaKey || ev.altKey || keyTargetIsField(ev)
@@ -1186,6 +1197,7 @@ export function mountPixelAquarium(opts) {
     while (left > 0) {
       const step = Math.min(1 / 30, left);
       stepSub(state, step, subInput);
+      stepLight(state, step);
       stepAquarium(state, step);
       stepRaisingFx(state, step);
       left -= step;
