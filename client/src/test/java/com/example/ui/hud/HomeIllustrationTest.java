@@ -8,41 +8,55 @@ import java.io.InputStream;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class HomeIllustrationTest {
 
     @Test
-    public void fromId_defaultsToCherryParkD() {
+    public void fromId_defaultsToCheerRedH() {
+        assertEquals(HomeIllustration.CHEER_RED_H, HomeIllustration.DEFAULT);
         assertEquals(HomeIllustration.DEFAULT, HomeIllustration.fromId(null));
         assertEquals(HomeIllustration.DEFAULT, HomeIllustration.fromId(""));
         assertEquals(HomeIllustration.DEFAULT, HomeIllustration.fromId("unknown"));
-        assertEquals(HomeIllustration.DEFAULT, HomeIllustration.fromId("b"));
-        assertEquals(HomeIllustration.DEFAULT, HomeIllustration.fromId("c"));
-        assertEquals(HomeIllustration.CHERRY_PARK_D, HomeIllustration.fromId("d"));
-        assertEquals(HomeIllustration.DEFAULT, HomeIllustration.fromId("e"));
-        assertEquals(HomeIllustration.OVERTIME_F, HomeIllustration.fromId("f"));
-        assertEquals(HomeIllustration.DEFAULT, HomeIllustration.fromId("g"));
+        // 已移除的動漫風 d（櫻花公園）、f（加班夜景）與更舊的 id 一律落到 h
+        for (String removed : new String[] {"b", "c", "d", "e", "f", "g"}) {
+            assertEquals(removed, HomeIllustration.DEFAULT, HomeIllustration.fromId(removed));
+        }
         assertEquals(HomeIllustration.CHEER_RED_H, HomeIllustration.fromId("h"));
+        assertEquals(HomeIllustration.STAGE_GREEN_R22, HomeIllustration.fromId("r2-2"));
+        assertEquals(HomeIllustration.STAGE_WINE_R24, HomeIllustration.fromId("r2-4"));
+        assertEquals(HomeIllustration.STAGE_MINT_R44, HomeIllustration.fromId("r4-4"));
+    }
+
+    @Test
+    public void onlyFourPhotoIllustrationsRemain() {
+        assertEquals(4, HomeIllustration.values().length);
+        for (HomeIllustration illustration : HomeIllustration.values()) {
+            assertFalse(illustration.id().equals("d") || illustration.id().equals("f"));
+        }
+        assertNull(HomeIllustrationTest.class.getResource("/hud/anime/home-d.jpg"));
+        assertNull(HomeIllustrationTest.class.getResource("/hud/anime/home-f.jpg"));
     }
 
     @Test
     public void nextCyclesInOrder() {
-        assertEquals(HomeIllustration.OVERTIME_F, HomeIllustration.CHERRY_PARK_D.next());
-        assertEquals(HomeIllustration.CHEER_RED_H, HomeIllustration.OVERTIME_F.next());
-        assertEquals(HomeIllustration.CHERRY_PARK_D, HomeIllustration.CHEER_RED_H.next());
+        assertEquals(HomeIllustration.STAGE_GREEN_R22, HomeIllustration.CHEER_RED_H.next());
+        assertEquals(HomeIllustration.STAGE_WINE_R24, HomeIllustration.STAGE_GREEN_R22.next());
+        assertEquals(HomeIllustration.STAGE_MINT_R44, HomeIllustration.STAGE_WINE_R24.next());
+        assertEquals(HomeIllustration.CHEER_RED_H, HomeIllustration.STAGE_MINT_R44.next());
     }
 
     @Test
     public void fromLabel_mapsAllOptions() {
-        assertEquals(HomeIllustration.CHERRY_PARK_D, HomeIllustration.fromLabel("櫻花公園"));
-        assertEquals(HomeIllustration.OVERTIME_F, HomeIllustration.fromLabel("加班夜景"));
+        for (HomeIllustration illustration : HomeIllustration.values()) {
+            assertEquals(illustration, HomeIllustration.fromLabel(illustration.label()));
+        }
         assertEquals(HomeIllustration.CHEER_RED_H, HomeIllustration.fromLabel("加油女孩（紅衣）"));
-        assertEquals(HomeIllustration.DEFAULT, HomeIllustration.fromLabel("夜晚房間"));
-        assertEquals(HomeIllustration.DEFAULT, HomeIllustration.fromLabel("頂樓泳池"));
-        assertEquals(HomeIllustration.DEFAULT, HomeIllustration.fromLabel("台灣夜市"));
-        assertEquals(HomeIllustration.DEFAULT, HomeIllustration.fromLabel("加油女孩（紫衣）"));
-        assertEquals(HomeIllustration.DEFAULT, HomeIllustration.fromLabel("bad"));
+        // 已移除的選項（含櫻花公園、加班夜景）落回預設
+        for (String removed : new String[] {"櫻花公園", "加班夜景", "夜晚房間", "頂樓泳池", "台灣夜市", "加油女孩（紫衣）", "bad"}) {
+            assertEquals(removed, HomeIllustration.DEFAULT, HomeIllustration.fromLabel(removed));
+        }
     }
 
     @Test
@@ -84,31 +98,13 @@ public class HomeIllustrationTest {
     }
 
     @Test
-    public void sceneIllustrationsSkipTopPaddingBand() throws Exception {
-        int[][] shells = {{380, 520}, {417, 644}};
-        HomeIllustration[] scenes = {
-                HomeIllustration.CHERRY_PARK_D,
-                HomeIllustration.OVERTIME_F,
-        };
-        assertEquals(0, HomeBubbleAnchor.sourceTopCropPx(HomeIllustration.CHEER_RED_H, 1152));
-        for (HomeIllustration illustration : scenes) {
+    public void photoIllustrationsAreNotCropped() throws Exception {
+        for (HomeIllustration illustration : HomeIllustration.values()) {
+            assertEquals(illustration.id(), 0, HomeBubbleAnchor.sourceTopCropPx(illustration, 1152));
             try (InputStream in = HomeIllustrationTest.class.getResourceAsStream(illustration.resourcePath())) {
                 var img = ImageIO.read(in);
-                int imgW = img.getWidth();
-                int imgH = img.getHeight();
-                int crop = HomeBubbleAnchor.sourceTopCropPx(illustration, imgH);
-                assertEquals(illustration.id() + " crop", 288, crop);
-                for (int[] shell : shells) {
-                    int panelH = shell[1] - ShellDimensions.TAB_BAR_HEIGHT;
-                    int panelW = shell[0];
-                    java.awt.Rectangle draw = HomeBubbleAnchor.imageDrawRect(
-                            panelW, panelH, imgW, imgH, crop);
-                    assertTrue(draw.width >= panelW);
-                    assertTrue(draw.height >= panelH);
-                    double scale = draw.width / (double) imgW;
-                    int visibleTopSrcY = (int) Math.round((-draw.y) / scale) + crop;
-                    assertTrue(illustration.id() + " @" + shell[0] + "x" + shell[1], visibleTopSrcY >= crop);
-                }
+                assertEquals(illustration.id(), 864, img.getWidth());
+                assertEquals(illustration.id(), 1152, img.getHeight());
             }
         }
     }
@@ -126,15 +122,11 @@ public class HomeIllustrationTest {
     @Test
     public void resourcesLoadForRemainingIllustrations() {
         AnimeShell shell = new AnimeShell(null, new javax.swing.JTabbedPane());
-        shell.setHomeIllustration(HomeIllustration.CHERRY_PARK_D);
-        assertEquals(HomeIllustration.CHERRY_PARK_D, shell.homeIllustrationForTests());
-        assertNotNull(AnimeShell.renderShellPreview(380, 520, false));
-        shell.setHomeIllustration(HomeIllustration.OVERTIME_F);
-        assertEquals(HomeIllustration.OVERTIME_F, shell.homeIllustrationForTests());
-        assertNotNull(AnimeShell.renderShellPreview(340, 440, false));
-        shell.setHomeIllustration(HomeIllustration.CHEER_RED_H);
-        assertEquals(HomeIllustration.CHEER_RED_H, shell.homeIllustrationForTests());
-        assertNotNull(AnimeShell.renderShellPreview(380, 520, false));
+        for (HomeIllustration illustration : HomeIllustration.values()) {
+            shell.setHomeIllustration(illustration);
+            assertEquals(illustration, shell.homeIllustrationForTests());
+            assertNotNull(AnimeShell.renderShellPreview(380, 520, false));
+        }
     }
 
     @Test
