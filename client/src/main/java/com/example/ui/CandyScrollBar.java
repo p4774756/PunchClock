@@ -44,7 +44,7 @@ public final class CandyScrollBar {
         UiScrollSpeed.raise(bar, vertical ? UiScrollSpeed.VERTICAL_UNIT : UiScrollSpeed.HORIZONTAL_UNIT);
     }
 
-    static final class BarUI extends BasicScrollBarUI {
+    static class BarUI extends BasicScrollBarUI {
         @Override
         protected JButton createDecreaseButton(int orientation) {
             return empty();

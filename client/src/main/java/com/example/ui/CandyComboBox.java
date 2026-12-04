@@ -30,6 +30,9 @@ public final class CandyComboBox {
 
     public static final String MARK = "candy.combo";
     public static final String ARROW = "candy.arrow";
+    /** 展開清單每列高度與文字左右內距（#1285）。 */
+    static final int ROW_HEIGHT = 28;
+    static final int ROW_PAD = 8;
 
     private CandyComboBox() {
     }
@@ -251,11 +254,11 @@ public final class CandyComboBox {
         protected void configureList() {
             super.configureList();
             list.setFont(comboBox.getFont());
-            list.setFixedCellHeight(28);
+            list.setFixedCellHeight(ROW_HEIGHT);
             list.setBackground(CandyTheme.FIELD);
             list.setForeground(CandyTheme.INK);
             list.setSelectionBackground(CandyTheme.ROW_SELECT);
-            list.setSelectionForeground(CandyTheme.INK);
+            list.setSelectionForeground(CandyTheme.PINK_INK);
             list.setCellRenderer(new RowRenderer());
         }
 
@@ -272,16 +275,29 @@ public final class CandyComboBox {
 
         @Override
         public void show() {
-            int width = Math.max(comboBox.getWidth(), 140);
-            int rows = Math.min(Math.max(comboBox.getItemCount(), 1), comboBox.getMaximumRowCount());
-            Dimension size = new Dimension(width, rows * 28 + 8);
-            scroller.setPreferredSize(size);
+            // 外觀切換（updateUI）後 popup 的 renderer 可能被換回系統預設（黑字壓在深藍選取底上、貼邊），
+            // 每次展開都重設一次，確保選中項是白字、左右有內距、列高一致（#1285）。
+            list.setCellRenderer(new RowRenderer());
+            list.setSelectionForeground(CandyTheme.PINK_INK);
             setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
             setBackground(CandyTheme.FIELD);
             super.show();
         }
 
-        private final class RowRenderer extends javax.swing.DefaultListCellRenderer {
+        /** 展開寬度至少放得下最長的選項；高度依實際列高算，選項不會被腰斬。 */
+        @Override
+        protected java.awt.Rectangle computePopupBounds(int px, int py, int pw, int ph) {
+            int widest = pw;
+            FontMetrics metrics = comboBox.getFontMetrics(comboBox.getFont());
+            int count = comboBox.getItemCount();
+            for (int i = 0; i < count; i++) {
+                widest = Math.max(widest, metrics.stringWidth(shownText(comboBox, comboBox.getItemAt(i)))
+                        + ROW_PAD * 2 + 4 + (count > comboBox.getMaximumRowCount() ? CandyTheme.SCROLL_WIDTH : 0));
+            }
+            return super.computePopupBounds(px, py, widest, ph);
+        }
+
+        final class RowRenderer extends javax.swing.DefaultListCellRenderer {
             @Override
             public Component getListCellRendererComponent(
                     JList<?> list, Object value, int index, boolean isSelected, boolean cellHasFocus) {
@@ -289,12 +305,20 @@ public final class CandyComboBox {
                         list, shownText(comboBox, value), index, isSelected, false);
                 setOpaque(true);
                 setFont(comboBox.getFont());
-                setForeground(CandyTheme.INK);
+                // 選中項是深藍底，一定要白字；其餘白底黑字。
+                setForeground(isSelected ? CandyTheme.PINK_INK : CandyTheme.INK);
                 setBackground(isSelected
                         ? CandyTheme.ROW_SELECT
                         : (index % 2 == 0 ? CandyTheme.FIELD : CandyTheme.ROW_ALT));
-                setBorder(new EmptyBorder(0, 10, 0, 10));
+                setBorder(new EmptyBorder(0, ROW_PAD, 0, ROW_PAD));
                 return this;
+            }
+
+            @Override
+            public Dimension getPreferredSize() {
+                // BasicComboPopup 用 renderer 的高度加總算展開高度；要跟實際列高一致才不會被裁切。
+                Dimension size = super.getPreferredSize();
+                return new Dimension(size.width, ROW_HEIGHT);
             }
         }
     }

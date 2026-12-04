@@ -88,9 +88,9 @@ public final class NightTheme {
         UIManager.put("ScrollPane.background", PANEL);
         UIManager.put("Viewport.background", PANEL);
         UIManager.put("ScrollBarUI", NightScrollBarUI.class.getName());
-        UIManager.put("ScrollBar.background", new Color(32, 24, 58));
-        UIManager.put("ScrollBar.thumb", new Color(206, 150, 198));
-        UIManager.put("ScrollBar.track", new Color(32, 24, 58));
+        UIManager.put("ScrollBar.background", ClassicBevel.FACE);
+        UIManager.put("ScrollBar.thumb", ClassicBevel.FACE);
+        UIManager.put("ScrollBar.track", ClassicBevel.FACE);
         UIManager.put("TabbedPane.background", HEADER);
         UIManager.put("TabbedPane.foreground", INK);
         UIManager.put("TabbedPane.selected", FIELD);
@@ -294,6 +294,9 @@ public final class NightTheme {
                 }
             });
         }
+        // 全域下拉樣式（#1285）：選中項白字壓深藍底、文字左右留 8px、每列高度足夠、展開高度完整。
+        combo.setRenderer(new ThemedComboRenderer());
+        combo.setMaximumRowCount(Math.max(combo.getMaximumRowCount(), 8));
         Component editor = combo.getEditor().getEditorComponent();
         if (editor instanceof JTextComponent) {
             JTextComponent text = (JTextComponent) editor;
@@ -383,8 +386,8 @@ public final class NightTheme {
         }
         scroll.getVerticalScrollBar().setUI(new NightScrollBarUI());
         scroll.getHorizontalScrollBar().setUI(new NightScrollBarUI());
-        scroll.getVerticalScrollBar().setPreferredSize(new Dimension(12, 0));
-        scroll.getHorizontalScrollBar().setPreferredSize(new Dimension(0, 12));
+        scroll.getVerticalScrollBar().setPreferredSize(new Dimension(CandyTheme.SCROLL_WIDTH, 0));
+        scroll.getHorizontalScrollBar().setPreferredSize(new Dimension(0, CandyTheme.SCROLL_WIDTH));
         UiScrollSpeed.tune(scroll);
     }
 
@@ -509,61 +512,33 @@ public final class NightTheme {
         }
     }
 
-    /** 捲軸：深紫軌道、粉紫滑塊。給 UIManager 用，所以要 public。 */
-    public static final class NightScrollBarUI extends BasicScrollBarUI {
-        private static final Color TRACK = new Color(32, 24, 58);
-        private static final Color THUMB = new Color(206, 150, 198);
-        private static final Color THUMB_HOT = new Color(255, 170, 204);
+    /**
+     * 捲軸：經典灰白立體（與 {@link CandyScrollBar} 同一套畫法，#1284 移除粉紫色）。
+     * 給 UIManager 用，所以要 public 且要有 createUI。
+     */
+    public static final class NightScrollBarUI extends CandyScrollBar.BarUI {
+        public static javax.swing.plaf.ComponentUI createUI(JComponent c) {
+            return new NightScrollBarUI();
+        }
+    }
 
+    /** 一般（非 Candy）下拉用的選項 renderer：選中白字、白底黑字、左右內距 8px。 */
+    static final class ThemedComboRenderer extends javax.swing.DefaultListCellRenderer {
         @Override
-        protected void configureScrollBarColors() {
-            thumbColor = THUMB;
-            trackColor = TRACK;
-            thumbHighlightColor = THUMB;
-            thumbLightShadowColor = THUMB;
-            thumbDarkShadowColor = THUMB;
-            trackHighlightColor = TRACK;
+        public Component getListCellRendererComponent(
+                javax.swing.JList<?> list, Object value, int index, boolean isSelected, boolean cellHasFocus) {
+            super.getListCellRendererComponent(list, value, index, isSelected, false);
+            setOpaque(true);
+            setForeground(isSelected ? PINK_INK : INK);
+            setBackground(isSelected ? SELECT : FIELD);
+            setBorder(new EmptyBorder(0, CandyComboBox.ROW_PAD, 0, CandyComboBox.ROW_PAD));
+            return this;
         }
 
         @Override
-        protected JButton createDecreaseButton(int orientation) {
-            return emptyButton();
-        }
-
-        @Override
-        protected JButton createIncreaseButton(int orientation) {
-            return emptyButton();
-        }
-
-        @Override
-        protected void paintTrack(Graphics g, JComponent c, Rectangle trackBounds) {
-            g.setColor(TRACK);
-            g.fillRect(trackBounds.x, trackBounds.y, trackBounds.width, trackBounds.height);
-        }
-
-        @Override
-        protected void paintThumb(Graphics g, JComponent c, Rectangle thumbBounds) {
-            if (thumbBounds.isEmpty() || !scrollbar.isEnabled()) {
-                return;
-            }
-            Graphics2D g2 = (Graphics2D) g.create();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.setColor(isDragging || isThumbRollover() ? THUMB_HOT : THUMB);
-            int arc = Math.min(10, Math.min(thumbBounds.width, thumbBounds.height));
-            g2.fillRoundRect(thumbBounds.x + 2, thumbBounds.y + 2,
-                    Math.max(1, thumbBounds.width - 4), Math.max(1, thumbBounds.height - 4), arc, arc);
-            g2.dispose();
-        }
-
-        private static JButton emptyButton() {
-            JButton button = new JButton();
-            button.setPreferredSize(new Dimension(0, 0));
-            button.setMinimumSize(new Dimension(0, 0));
-            button.setMaximumSize(new Dimension(0, 0));
-            button.setFocusable(false);
-            button.setOpaque(false);
-            button.setBorder(BorderFactory.createEmptyBorder());
-            return button;
+        public java.awt.Dimension getPreferredSize() {
+            java.awt.Dimension size = super.getPreferredSize();
+            return new java.awt.Dimension(size.width, Math.max(size.height, 22));
         }
     }
 }

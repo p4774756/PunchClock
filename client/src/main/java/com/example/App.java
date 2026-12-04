@@ -566,9 +566,6 @@ public class App extends JFrame {
         if (serverRefs.privateAlbumChooseFolderButton != null) {
             serverRefs.privateAlbumChooseFolderButton.addActionListener(e -> choosePrivateAlbumFolder());
         }
-        if (serverRefs.privateAlbumOpenFolderButton != null) {
-            serverRefs.privateAlbumOpenFolderButton.addActionListener(e -> openPrivateAlbumFolder());
-        }
     }
 
     private void choosePrivateAlbumFolder() {
@@ -593,21 +590,6 @@ public class App extends JFrame {
         }
         pushHomeAlbumToShell();
         saveCloudConfig();
-    }
-
-    private void openPrivateAlbumFolder() {
-        Path dir = resolvePrivateAlbumDirectory();
-        try {
-            PrivateAlbumPaths.ensureDirectory(dir);
-            if (Desktop.isDesktopSupported()) {
-                Desktop desktop = Desktop.getDesktop();
-                if (desktop.isSupported(Desktop.Action.OPEN)) {
-                    desktop.open(dir.toFile());
-                }
-            }
-        } catch (IOException | IllegalArgumentException ex) {
-            appendLog("[私房相簿] 無法開啟資料夾：" + ex.getMessage());
-        }
     }
 
     private Path resolvePrivateAlbumDirectory() {
