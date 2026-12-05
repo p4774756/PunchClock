@@ -900,8 +900,9 @@ public class App extends JFrame {
 
     private void onPluginHotLoaded(String id) {
         missingFeatureTabs.remove(id);
-        pluginManager.startIfNeeded(pluginContext, id);
+        // 與啟動時相同順序：先建立分頁，再啟動外掛
         refreshPluginTabLayout();
+        pluginManager.startIfNeeded(pluginContext, id);
         com.example.plugin.host.ScheduleFeature schedule = scheduleFeature();
         if (PluginIds.SCHEDULE.equals(id) && schedule != null && configLoaded) {
             schedule.initializeFromPersistence();
