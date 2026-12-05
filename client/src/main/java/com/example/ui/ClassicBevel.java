@@ -14,9 +14,9 @@ public final class ClassicBevel {
 
     static final Color HI = Color.WHITE;
     static final Color LO = new Color(128, 128, 128);
-    static final Color DARK = new Color(64, 64, 64);
-    static final Color FACE = new Color(192, 192, 192);
-    static final Color TITLE_TOP = new Color(16, 52, 166);
+    public static final Color DARK= new Color(64, 64, 64);
+    public static final Color FACE= new Color(192, 192, 192);
+    public static final Color TITLE_TOP= new Color(16, 52, 166);
     static final Color TITLE_BOTTOM = new Color(49, 106, 197);
 
     private ClassicBevel() {
@@ -43,7 +43,7 @@ public final class ClassicBevel {
     }
 
     /** 只畫凹陷邊線，不覆蓋元件內容（狀態列等文字在 paintComponent 之後畫邊框）。 */
-    static void paintSunkenEdges(Graphics2D g, int x, int y, int w, int h) {
+    public static void paintSunkenEdges(Graphics2D g, int x, int y, int w, int h) {
         g.setColor(DARK);
         g.drawLine(x, y, x + w - 1, y);
         g.drawLine(x, y + 1, x, y + h - 1);
@@ -64,7 +64,7 @@ public final class ClassicBevel {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, aa);
     }
 
-    static AbstractBorder sunkenBorder(int padding) {
+    public static AbstractBorder sunkenBorder(int padding) {
         return new AbstractBorder() {
             @Override
             public Insets getBorderInsets(Component c) {

@@ -6,7 +6,7 @@ import com.example.plugin.host.ScheduleHost;
 import com.example.service.CheckInHistoryService;
 import com.example.service.ConfigPersistenceService;
 import com.example.service.ConfigPersistenceService.CloudConfig;
-import com.example.service.HeartbeatService;
+import com.example.plugin.host.HeartbeatPort;
 import com.example.service.SchedulerService;
 import com.example.service.TaskPersistenceService;
 import org.junit.After;
@@ -67,7 +67,7 @@ public class SchedulePluginTest {
         TaskPersistenceService tasks = new TaskPersistenceService(dir.resolve("tasks.json"));
         CheckInHistoryService history = new CheckInHistoryService(dir.resolve("history.json"));
         ConfigPersistenceService configs = new ConfigPersistenceService(dir.resolve("config.json"));
-        HeartbeatService heartbeat = new HeartbeatService();
+        HeartbeatPort heartbeat = HeartbeatPort.NONE;
         return new ScheduleHost() {
             @Override
             public JFrame owner() {
@@ -80,7 +80,7 @@ public class SchedulePluginTest {
             }
 
             @Override
-            public HeartbeatService heartbeat() {
+            public HeartbeatPort heartbeat() {
                 return heartbeat;
             }
 

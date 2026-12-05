@@ -1,6 +1,6 @@
 package com.example;
 
-import com.example.service.HeartbeatService.UpdateNotice;
+import com.example.service.UpdateNotice;
 import org.junit.Test;
 
 import java.util.ArrayList;

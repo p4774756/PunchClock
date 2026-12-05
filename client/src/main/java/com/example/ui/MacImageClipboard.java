@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit;
  * 其他 App 依標籤當 PNG 解析就報「格式不支援」。這裡改用 ImageIO 編真正的 PNG，
  * 再交給系統 osascript 以 «class PNGf» 寫入。
  */
-final class MacImageClipboard {
+public final class MacImageClipboard {
 
     private static final long TIMEOUT_MS = 5000;
 
@@ -22,7 +22,7 @@ final class MacImageClipboard {
     }
 
     /** @return 寫入成功；失敗時呼叫端改走 Java 剪貼簿。 */
-    static boolean copyPng(BufferedImage image) {
+    public static boolean copyPng(BufferedImage image) {
         if (image == null) {
             return false;
         }

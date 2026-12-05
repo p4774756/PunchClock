@@ -5,7 +5,6 @@ import com.example.service.*;
 
 import com.example.ChatProtocol;
 import com.example.PeerFileRules;
-import com.example.service.PeerImage;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;

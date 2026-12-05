@@ -253,7 +253,7 @@ final class AppHomeIllustrationUi {
         if (fetcherOverride != null) {
             return fetcherOverride;
         }
-        HttpClient client = com.example.service.HeartbeatService.buildHttpClient(
+        HttpClient client = com.example.service.CloudHttp.buildHttpClient(
                 Boolean.TRUE.equals(trustAllSsl.get()));
         return HomeIllustrationLibrary.httpFetcher(client);
     }

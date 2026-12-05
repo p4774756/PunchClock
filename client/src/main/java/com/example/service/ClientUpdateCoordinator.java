@@ -2,7 +2,7 @@ package com.example.service;
 
 import com.example.BuildInfo;
 import com.example.ClientUpdatePolicy;
-import com.example.service.HeartbeatService.UpdateNotice;
+import com.example.service.UpdateNotice;
 
 import java.nio.file.Files;
 import java.nio.file.Path;

@@ -1,7 +1,7 @@
 package com.example.service;
 
 import com.example.ClientUpdatePolicy;
-import com.example.service.HeartbeatService.UpdateNotice;
+import com.example.service.UpdateNotice;
 import org.junit.Test;
 
 import java.nio.charset.StandardCharsets;

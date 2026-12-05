@@ -10,12 +10,12 @@ import java.awt.event.MouseEvent;
 /**
  * 設定與任務面板的換行、彈性橫列與直向欄排版輔助。
  */
-final class PanelFactoryFormLayout {
+public final class PanelFactoryFormLayout {
 
     private PanelFactoryFormLayout() {
     }
 
-    static JPanel shrinkRow(int gap) {
+    public static JPanel shrinkRow(int gap) {
         return new ShrinkRow(gap);
     }
 

@@ -55,7 +55,7 @@ public class GithubReleaseUpdateCheckTest {
     public void parsesReleaseIntoVerifiedUpdateNotice() {
         String json = release("v4.4.16", false, false, "- 新功能（#1)",
                 asset("v4.4.16", "SysHelper.jar", 30000, "sha256:" + SHA));
-        HeartbeatService.UpdateNotice n = GithubReleaseUpdateCheck.parseRelease(obj(json), "4.4.15", List.of());
+        UpdateNotice n = GithubReleaseUpdateCheck.parseRelease(obj(json), "4.4.15", List.of());
         assertNotNull(n);
         assertEquals("4.4.16", n.version);
         assertEquals(SHA, n.sha256);
@@ -101,7 +101,7 @@ public class GithubReleaseUpdateCheckTest {
         String list = "[" + release("v9.9.9", true, false, "", asset("v9.9.9", "SysHelper.jar", 30, "sha256:" + SHA)) + ","
                 + release("v4.4.16", false, false, "- B", asset("v4.4.16", "SysHelper.jar", 30, "sha256:" + SHA)) + ","
                 + release("v4.4.15", false, false, "- A", asset("v4.4.15", "SysHelper.jar", 30, "sha256:" + SHA)) + "]";
-        HeartbeatService.UpdateNotice n = GithubReleaseUpdateCheck.parseReleaseList(JsonParser.parseString(list), "4.4.14");
+        UpdateNotice n = GithubReleaseUpdateCheck.parseReleaseList(JsonParser.parseString(list), "4.4.14");
         assertNotNull(n);
         assertEquals("4.4.16", n.version);
     }

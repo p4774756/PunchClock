@@ -20,9 +20,9 @@ import java.awt.Shape;
 public final class CandyProgressBarUI extends BasicProgressBarUI {
 
     /** 凹陷井底，與輸入框同為白底。 */
-    static final Color TRACK = Color.WHITE;
+    public static final Color TRACK= Color.WHITE;
     /** 與視窗標題列同一抹寶藍，取代舊夜色主題的霓虹粉。 */
-    static final Color FILL = ClassicBevel.TITLE_TOP;
+    public static final Color FILL= ClassicBevel.TITLE_TOP;
     private static final Color TEXT_ON_FILL = Color.WHITE;
     private static final Color TEXT_ON_TRACK = CandyTheme.INK;
     private static final int INDET_MS = 40;
@@ -154,7 +154,7 @@ public final class CandyProgressBarUI extends BasicProgressBarUI {
     }
 
     /** Headless 測試：停在不定進度的指定幀，並停止計時器。 */
-    void freezeIndeterminateFrame(int frame) {
+    public void freezeIndeterminateFrame(int frame) {
         stopAnimationTimer();
         if (!progressBar.isIndeterminate()) {
             progressBar.setIndeterminate(true);
@@ -163,5 +163,5 @@ public final class CandyProgressBarUI extends BasicProgressBarUI {
         progressBar.repaint();
     }
 
-    static final int INDET_HALF_CYCLE_FOR_TEST = INDET_HALF_CYCLE;
+    public static final int INDET_HALF_CYCLE_FOR_TEST= INDET_HALF_CYCLE;
 }

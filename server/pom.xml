@@ -75,6 +75,13 @@
                     <version>${project.version}</version>
                     <scope>test</scope>
                 </dependency>
+                <!-- 雙 client 整合測試的心跳程式在好友與傳檔外掛裡（#1368） -->
+                <dependency>
+                    <groupId>com.example</groupId>
+                    <artifactId>syshelper-plugin-peer-transfer</artifactId>
+                    <version>${project.version}</version>
+                    <scope>test</scope>
+                </dependency>
                 <!-- 水族箱／下載頁版面測試用；打卡外掛拆出後 client 不再帶 Playwright -->
                 <dependency>
                     <groupId>com.microsoft.playwright</groupId>

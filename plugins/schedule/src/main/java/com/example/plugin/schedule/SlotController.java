@@ -10,7 +10,7 @@ import com.example.service.CheckInHistoryService;
 import com.example.service.ConfigPersistenceService;
 import com.example.service.ConfigPersistenceService.CloudConfig;
 import com.example.service.ConfigPersistenceService.SlotSettings;
-import com.example.service.HeartbeatService;
+import com.example.plugin.host.HeartbeatPort;
 import com.example.service.SchedulerService;
 import com.example.service.SlotScheduleHelper;
 import com.example.service.TaskPersistenceService;
@@ -39,7 +39,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
     private final PanelFactory.SlotPanelRefs slotRefs;
     private final PanelFactory.CheckInHistoryRefs historyRefs;
     private final SchedulerService schedulerService;
-    private final HeartbeatService heartbeatService;
+    private final HeartbeatPort heartbeatService;
     private final TaskPersistenceService persistenceService;
     private final CheckInHistoryService historyService;
     private final ConfigPersistenceService configPersistenceService;
@@ -60,7 +60,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
             PanelFactory.SlotPanelRefs slotRefs,
             PanelFactory.CheckInHistoryRefs historyRefs,
             SchedulerService schedulerService,
-            HeartbeatService heartbeatService,
+            HeartbeatPort heartbeatService,
             TaskPersistenceService persistenceService,
             CheckInHistoryService historyService,
             ConfigPersistenceService configPersistenceService,
