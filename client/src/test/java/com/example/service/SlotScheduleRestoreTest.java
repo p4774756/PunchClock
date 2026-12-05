@@ -204,10 +204,16 @@ public class SlotScheduleRestoreTest {
     }
 
     private static LocalDateTime futureWeekdaySlot(LocalDateTime candidate) {
+        int hour = candidate.getHour();
+        int minute = candidate.getMinute();
+        // 避開 00:00：負向偏移可能跨到前一天，weekdaysOnly 時若前一天是週末，還原會當成失效。
+        if (hour == 0) {
+            hour = 10;
+        }
         LocalDate date = candidate.toLocalDate();
         while (SlotScheduleHelper.isWeekend(date)) {
             date = date.plusDays(1);
         }
-        return date.atTime(candidate.getHour(), candidate.getMinute(), 0);
+        return date.atTime(hour, minute, 0);
     }
 }
