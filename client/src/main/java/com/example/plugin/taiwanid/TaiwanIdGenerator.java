@@ -125,16 +125,6 @@ public final class TaiwanIdGenerator {
             return this == MALE || this == FEMALE;
         }
 
-        public static Gender nationalOf(int digit) {
-            if (digit == 1) {
-                return MALE;
-            }
-            if (digit == 2) {
-                return FEMALE;
-            }
-            return null;
-        }
-
         public static Gender ofDigit(int digit) {
             for (Gender gender : values()) {
                 if (gender.digit == digit) {

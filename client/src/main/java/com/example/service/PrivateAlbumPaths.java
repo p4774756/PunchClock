@@ -60,10 +60,4 @@ public final class PrivateAlbumPaths {
         return Collections.unmodifiableList(out);
     }
 
-    public static void ensureDirectory(Path directory) throws IOException {
-        if (directory == null) {
-            return;
-        }
-        Files.createDirectories(directory);
-    }
 }

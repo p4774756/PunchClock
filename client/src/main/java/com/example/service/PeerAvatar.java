@@ -171,10 +171,6 @@ public final class PeerAvatar {
         return circleIcon(image, size);
     }
 
-    public static Icon dialogIcon(String encoded, Image fallback) {
-        return previewIcon(encoded, fallback, DIALOG_SIZE);
-    }
-
     public static BufferedImage decode(String encoded) {
         String clean = sanitizeEncoded(encoded);
         if (clean.isEmpty()) {

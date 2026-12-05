@@ -59,18 +59,6 @@ public final class RouteSupport {
         }
     }
 
-    public static List<String> stringList(Object raw) {
-        List<String> list = new ArrayList<>();
-        if (raw instanceof List) {
-            for (Object item : (List<?>) raw) {
-                if (item != null) {
-                    list.add(String.valueOf(item));
-                }
-            }
-        }
-        return list;
-    }
-
     public static String firstNonEmptyForm(String... values) {
         if (values == null) {
             return "";
@@ -92,12 +80,6 @@ public final class RouteSupport {
         } catch (Exception ex) {
             return raw.trim();
         }
-    }
-
-    public static String contentDisposition(String filename) {
-        String safe = filename == null ? "download" : filename.replace("\"", "").replace("\r", "").replace("\n", "");
-        // 只放 ASCII filename，避免部分 JDK HttpClient 解析 filename* 失敗而整份下載作廢。
-        return "attachment; filename=\"" + asciiFilename(safe) + "\"";
     }
 
     public static String asciiFilename(String filename) {

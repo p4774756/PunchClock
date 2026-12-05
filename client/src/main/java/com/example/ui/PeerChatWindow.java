@@ -312,13 +312,6 @@ public class PeerChatWindow extends JFrame {
         return peerId;
     }
 
-    /** 視窗標題與上方名稱。後台私訊固定叫「後台」，群組用群組名稱。 */
-    public void setHeading(String heading) {
-        String label = heading == null || heading.isBlank() ? peerId : heading.trim();
-        WindowChrome.setWindowTitle(this, "聊天 · " + label);
-        nameLabel.setText(label);
-    }
-
     /** 新訊息進來或自己送出後追加一筆。 */
     public void append(PeerChatStore.Entry entry) {
         transcript.append(entry);
@@ -1161,7 +1154,6 @@ public class PeerChatWindow extends JFrame {
     String attachedImage() {
         return ChatProtocol.joinPeerImages(attachedImages);
     }
-
 
     /** 標題列名稱／狀態在窄視窗時跟著縮，不要把最小寬度撐開。 */
     private static void shrinkHeaderLabels(JLabel nameLabel, JLabel statusLabel, JPanel names) {

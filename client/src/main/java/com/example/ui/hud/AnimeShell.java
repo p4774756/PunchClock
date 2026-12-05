@@ -595,14 +595,6 @@ public final class AnimeShell extends JPanel {
         figureBox = new java.awt.Rectangle();
     }
 
-    public java.awt.Rectangle homeStageBounds() {
-        return new java.awt.Rectangle(board.stage);
-    }
-
-    public java.awt.Rectangle homeReminderBounds() {
-        return new java.awt.Rectangle();
-    }
-
     public void prepareHomeLayout() {
         if (holdingHome) {
             board.layout(contentBounds());
@@ -645,7 +637,6 @@ public final class AnimeShell extends JPanel {
         repaint();
         refreshChrome();
     }
-
 
     /**
      * 設定哪些外掛的底部分頁列入口要隱藏（對應 {@code SysHelperPlugin#id()}）。
@@ -782,12 +773,6 @@ public final class AnimeShell extends JPanel {
         revalidate();
         repaint();
         refreshChrome();
-    }
-
-    public void setUseRoom(boolean useRoom) {
-        this.useRoom = useRoom;
-        setOpaque(useRoom);
-        repaint();
     }
 
     /** 舊版側欄立繪動畫；小寶貝版為 no-op。 */
@@ -1373,16 +1358,6 @@ public final class AnimeShell extends JPanel {
 
     static int tabForNav(int index) {
         return NAV_TO_TAB[index];
-    }
-
-    static java.awt.Rectangle navRowBounds(int shellWidth, int shellHeight, int index) {
-        AnimeShell shell = new AnimeShell(null, new JTabbedPane());
-        shell.setSize(shellWidth, shellHeight);
-        return shell.tabHitBox(index);
-    }
-
-    public static BufferedImage renderSidebarPreview(int width, int height) {
-        return renderShellPreview(width, height, false);
     }
 
     public static BufferedImage renderShellPreview(int width, int height, boolean mini) {

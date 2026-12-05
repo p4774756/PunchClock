@@ -23,7 +23,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -610,8 +609,4 @@ public final class DevStatusMapper {
         );
     }
 
-    /** 測試用：小寫 locale 無關。 */
-    public static String normalizeStatus(String status) {
-        return status == null ? "" : status.trim().toLowerCase(Locale.ROOT);
-    }
 }

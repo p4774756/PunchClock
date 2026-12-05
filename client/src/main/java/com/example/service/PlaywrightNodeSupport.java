@@ -96,10 +96,6 @@ public final class PlaywrightNodeSupport {
         }
     }
 
-    public static String getServerUrl() {
-        return serverUrl;
-    }
-
     static void setSimulateDirectDownloadFailureForTests(boolean enabled) {
         if (enabled) {
             SIMULATE_DIRECT_FAILURE_FOR_TESTS.set(true);
@@ -419,15 +415,6 @@ public final class PlaywrightNodeSupport {
         return Collections.unmodifiableList(out);
     }
 
-    static URI driverZipUrl(String version, String platform, boolean cdnFallback) {
-        validateDriverCoordinates(version, platform);
-        String file = "playwright-" + version + "-" + platform + ".zip";
-        if (cdnFallback) {
-            return URI.create(PLAYWRIGHT_DOWNLOAD_HOST + "/builds/driver/" + file);
-        }
-        return URI.create("https://playwright.azureedge.net/builds/driver/" + file);
-    }
-
     static List<URI> chromiumBrowserArchiveUrls(int revision, String platform) {
         if (platform == null || !platform.matches("[a-z0-9_-]+") || revision <= 0) {
             throw new IllegalArgumentException("瀏覽器驅動平台或 revision 無法使用");
@@ -460,16 +447,6 @@ public final class PlaywrightNodeSupport {
             return "linux-arm64";
         }
         return "linux";
-    }
-
-    static int readBundledChromiumRevision(String platform) throws IOException {
-        String resource = "/driver/" + platform + "/package/browsers.json";
-        try (InputStream in = PlaywrightNodeSupport.class.getResourceAsStream(resource)) {
-            if (in == null) {
-                throw new IOException("找不到瀏覽器版本清單");
-            }
-            return parseChromiumRevision(new String(in.readAllBytes(), StandardCharsets.UTF_8));
-        }
     }
 
     static int readInstalledChromiumRevision(Path driverPlatformDir) throws IOException {
@@ -870,14 +847,6 @@ public final class PlaywrightNodeSupport {
             this.name = name;
             this.compressedSize = compressedSize;
         }
-    }
-
-    static List<String> listCentralFileEntries(RangeSource source, String prefix) throws IOException {
-        List<String> names = new ArrayList<>();
-        for (CentralFile file : listCentralFiles(source, prefix)) {
-            names.add(file.name);
-        }
-        return names;
     }
 
     static List<CentralFile> listCentralFiles(RangeSource source, String prefix) throws IOException {

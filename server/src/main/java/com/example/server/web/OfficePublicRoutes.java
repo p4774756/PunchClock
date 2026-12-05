@@ -119,18 +119,6 @@ public final class OfficePublicRoutes {
             }
         }
 
-        static int okiDirectIssue(long now, DevMachineStore store) {
-            Set<Integer> all = okiDirectIssues(now, store, null);
-            if (all.isEmpty()) {
-                return 0;
-            }
-            int last = 0;
-            for (int n : all) {
-                last = n;
-            }
-            return last;
-        }
-
         /** 特助尚未完成的所有單（帳本 + 現場心跳），已合併／已關閉的會從帳本拿掉。 */
         static Set<Integer> okiDirectIssues(long now, DevMachineStore store, Snapshot github) {
             Set<Integer> out = new LinkedHashSet<>();
@@ -288,7 +276,6 @@ public final class OfficePublicRoutes {
             return item;
         }
 
-
         private static Map<String, Object> okiDirectPublicQueueItem(OkiDirectStore.QueueItem queued, String repo) {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("issue", queued.issue);
@@ -412,41 +399,6 @@ public final class OfficePublicRoutes {
                 out.add(activeEntry(now, run, agentRunning, machineVerdict, machineRole, github, repo,
                         devStatusService, okiIssues));
             }
-        }
-
-        private static Map<String, Object> activeFromGithubItem(long now, DevStatusModels.Item item,
-                                                                Snapshot github, String repo,
-                                                                DevStatusService devStatusService, Set<Integer> okiIssues) {
-            IssueRow issueRow = resolveIssue(devStatusService, now, github, item.issue);
-            Map<String, Object> row = new LinkedHashMap<>();
-            if (item.title != null && !item.title.isEmpty()) {
-                String fromItem = SecretarySpeech.sanitizePhrase(item.title.trim());
-                if (fromItem != null && !fromItem.isEmpty()) {
-                    row.put("phrase", fromItem);
-                }
-            } else {
-                putActivePhrase(row, item.issue, issueRow);
-            }
-            String publicTitle = publicIssueTitle(issueRow);
-            if (publicTitle != null) {
-                row.put("title", publicTitle);
-            }
-            row.put("issue", item.issue);
-            row.put("issueUrl", item.issueUrl != null ? item.issueUrl : issueUrl(repo, item.issue));
-            if (item.pr != null && item.pr > 0) {
-                row.put("pr", item.pr);
-                row.put("prUrl", item.prUrl != null ? item.prUrl : pullUrl(repo, item.pr));
-            }
-            long minutes = minutesRunning(now, item.updatedAt);
-            if (minutes > 0) {
-                row.put("minutes", minutes);
-            }
-            PullRow pull = findPullForIssue(github, item.issue);
-            String stage = OfficeActiveStage.forGithubItem(item, pull);
-            row.put("stage", stage);
-            dropMinutesWhenConflict(row, stage);
-            putActiveOwner(row, null, now, okiIssues);
-            return row;
         }
 
         static List<Map<String, Object>> buildTigerQueue(long now, DevMachineStore store, String machineId,
@@ -650,42 +602,6 @@ public final class OfficePublicRoutes {
                 row.put("owner", OKI_OWNER_LABEL);
                 row.put("ownerStaff", OkiDirectStore.staffForTime(now));
             }
-        }
-
-        private static Map<String, Object> activeOkiDirectItem(long now, int issue, DevMachineStore store,
-                                                               Snapshot github, String repo,
-                                                               DevStatusService devStatusService) {
-            Map<String, Object> row = new LinkedHashMap<>();
-            IssueRow issueRow = resolveIssue(devStatusService, now, github, issue);
-            putActivePhrase(row, issue, issueRow);
-            String publicTitle = publicIssueTitle(issueRow);
-            if (publicTitle != null) {
-                row.put("title", publicTitle);
-            } else {
-                String note = store != null && store.okiDirect() != null
-                        ? store.okiDirect().noteForIssue(issue) : "";
-                if (note == null || note.isEmpty()) {
-                    note = store != null && store.okiDirect() != null ? store.okiDirect().note() : "";
-                }
-                if (note == null || note.isEmpty()) {
-                    note = store != null && store.okiDirect() != null ? store.okiDirect().lastNote() : "";
-                }
-                if (note != null && !note.isEmpty()) {
-                    row.put("title", note);
-                    row.put("phrase", note);
-                }
-            }
-            row.put("issue", issue);
-            row.put("issueUrl", issueUrl(repo, issue));
-            PullRow pull = findPullForIssue(github, issue);
-            if (pull != null && pull.number > 0) {
-                row.put("pr", pull.number);
-                row.put("prUrl", pullUrl(repo, pull.number));
-            }
-            String stage = OfficeActiveStage.forGithubItem(null, pull);
-            row.put("stage", stage);
-            putActiveOwner(row, null, now, java.util.Collections.singleton(issue));
-            return row;
         }
 
         private static String resolveSecretaryChain(int n, long now, DevMachineStore store, String machineId,
@@ -1143,14 +1059,6 @@ public final class OfficePublicRoutes {
 
         private static boolean isOnline(DevMachineStore.Snapshot row, long now) {
             return row != null && row.lastSeen > 0 && now - row.lastSeen <= DevMachineStore.ONLINE_WINDOW_MS;
-        }
-
-        static int countActiveLoops(List<DevMachineStore.Snapshot> machines, long now) {
-            DevMachineStore.Snapshot tiger = findSecretaryMachine(machines, now);
-            if (tiger == null || !isOnline(tiger, now)) {
-                return 0;
-            }
-            return loopsOnMachine(tiger, null);
         }
 
         private static int loopsOnMachine(DevMachineStore.Snapshot row, Snapshot github) {

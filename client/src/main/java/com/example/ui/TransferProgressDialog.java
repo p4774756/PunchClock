@@ -224,11 +224,6 @@ public final class TransferProgressDialog {
         }
     }
 
-    /** 測試用：建立進度視窗但不顯示，避免跳出 GUI。 */
-    static TransferProgressDialog createForTest() {
-        return new TransferProgressDialog((Window) null, "程式更新");
-    }
-
     JProgressBar barForTest() {
         return bar;
     }

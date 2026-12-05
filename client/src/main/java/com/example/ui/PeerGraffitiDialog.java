@@ -7,7 +7,6 @@ import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JDialog;
-import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JRadioButton;
 import javax.swing.SwingUtilities;
@@ -20,7 +19,6 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Frame;
 import java.awt.Graphics2D;
-import java.awt.GridLayout;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
@@ -351,11 +349,6 @@ public final class PeerGraffitiDialog extends JDialog {
         if (dialog.result != null && onSend != null) {
             onSend.accept(dialog.result.mode, dialog.result.imageEncoded);
         }
-    }
-
-    /** 測試用：組好工具列與畫布，不彈窗。 */
-    static PeerGraffitiBoard exposeBoardForTest(PeerGraffitiDialog dialog) {
-        return dialog.board;
     }
 
 }

@@ -61,10 +61,6 @@ final class PeerStatusMarquee {
         return stored instanceof Integer ? ((Integer) stored).intValue() : 0;
     }
 
-    static void setOffset(JTable table, int value) {
-        table.putClientProperty(OFFSET_KEY, Integer.valueOf(Math.max(0, value)));
-    }
-
     static boolean timerRunning(JTable table) {
         Timer timer = timer(table);
         return timer != null && timer.isRunning();

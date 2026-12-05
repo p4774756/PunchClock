@@ -480,29 +480,6 @@ public final class UiFonts {
                 parent, messageBody(message), title, optionType, messageType);
     }
 
-    /**
-     * 不擋住其他視窗。Mac 上模態對話框會把桌面寵物的計時器停住。
-     */
-    public static void showModelessMessage(Component parent, String message, String title) {
-        JDialog dialog = modelessDialog(parent, title);
-        JPanel body = new JPanel(new BorderLayout(0, 12));
-        body.setBorder(BorderFactory.createEmptyBorder(16, 18, 16, 18));
-        body.add(messageBody(message), BorderLayout.CENTER);
-        CandyButton close = new CandyButton("關閉", CandyButton.Variant.PRIMARY, CandyButton.Size.SMALL);
-        close.setFont(chinesePlain(13));
-        close.addActionListener(e -> dialog.dispose());
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
-        actions.setOpaque(false);
-        actions.add(close);
-        body.add(actions, BorderLayout.SOUTH);
-        NightTheme.apply(body);
-        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
-        dialog.setContentPane(body);
-        dialog.pack();
-        dialog.setLocationRelativeTo(ownerOf(parent));
-        dialog.setVisible(true);
-    }
-
     /** 兩個按鈕都不擋住其他視窗。關掉視窗與按第二個按鈕相同。 */
     public static void showModelessConfirm(
             Component parent, String message, String title,

@@ -547,17 +547,6 @@ public class PanelFactory {
         return column;
     }
 
-    private static JPanel sliderRow(Font font, String title, JSlider slider, JLabel valueLabel) {
-        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        row.setOpaque(false);
-        JLabel label = new JLabel(title);
-        label.setFont(font);
-        row.add(label);
-        row.add(slider);
-        row.add(valueLabel);
-        return row;
-    }
-
     /** 說明只有幾行，依折行後的實際高度撐開，不另開捲動。文字或寬度變了要重算。 */
     public static void fitRelayHelp(JTextArea area) {
         if (area == null) {
@@ -1373,7 +1362,6 @@ public class PanelFactory {
         Object found = ((java.util.Map<String, String>) stored).get(peerId);
         return found == null ? "" : String.valueOf(found);
     }
-
 
     private static Icon friendFaceIcon(String id, String encoded, boolean online, boolean unread) {
         int size = 22;
