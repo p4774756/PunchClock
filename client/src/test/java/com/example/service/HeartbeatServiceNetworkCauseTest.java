@@ -36,6 +36,7 @@ public class HeartbeatServiceNetworkCauseTest {
     public void noNetworkIsLoggedOnceAndReconnectsWhenNetworkReturns() throws Exception {
         boolean[] up = {false};
         service = new HeartbeatService(() -> up[0]);
+        service.setClientId("network-test");
         service.setSseEnabled(true);
         List<String> logs = new CopyOnWriteArrayList<>();
         List<Boolean> results = new CopyOnWriteArrayList<>();

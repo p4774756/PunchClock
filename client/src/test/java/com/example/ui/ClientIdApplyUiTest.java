@@ -29,4 +29,13 @@ public class ClientIdApplyUiTest {
         assertFalse(ClientIdApplyUi.isApplyEnabled(nfd, nfc));
         assertFalse(ClientIdApplyUi.isApplyEnabled(nfc, nfd));
     }
+
+    @Test
+    public void canEnableCloudConnection_requiresNonBlankId() {
+        assertFalse(ClientIdApplyUi.canEnableCloudConnection(null));
+        assertFalse(ClientIdApplyUi.canEnableCloudConnection(""));
+        assertFalse(ClientIdApplyUi.canEnableCloudConnection("   "));
+        assertFalse(ClientIdApplyUi.canEnableCloudConnection(ClientIdFieldSupport.PLACEHOLDER));
+        assertTrue(ClientIdApplyUi.canEnableCloudConnection("桌面-01"));
+    }
 }

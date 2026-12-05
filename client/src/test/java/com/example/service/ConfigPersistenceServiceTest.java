@@ -36,7 +36,7 @@ public class ConfigPersistenceServiceTest {
     public void loadConfig_whenMissing_returnsDefaults() {
         ConfigPersistenceService.CloudConfig config = configService.loadConfig(null);
         assertEquals("http://localhost:3000", config.serverUrl);
-        assertEquals("company-worker", config.clientId);
+        assertEquals("", config.clientId);
         assertEquals("punchclock-dev-secret", config.heartbeatToken);
         assertFalse(config.enableServer);
         assertEquals(9, config.workIn.hour);
@@ -106,11 +106,17 @@ public class ConfigPersistenceServiceTest {
     }
 
     @Test
+    public void loadConfig_keepsLegacyCompanyWorkerId() throws Exception {
+        Files.writeString(configFile, "{\"clientId\":\"company-worker\"}");
+        assertEquals("company-worker", configService.loadConfig(null).clientId);
+    }
+
+    @Test
     public void loadConfig_fillsBlankFieldsWithDefaults() throws Exception {
         Files.writeString(configFile, "{\"serverUrl\":\"\",\"clientId\":\"\",\"heartbeatToken\":\"\",\"enableServer\":true,\"targetUrl\":\"\",\"buttonId\":\"\",\"browserChoice\":\"\"}");
         ConfigPersistenceService.CloudConfig loaded = configService.loadConfig(null);
         assertEquals("http://localhost:3000", loaded.serverUrl);
-        assertEquals("company-worker", loaded.clientId);
+        assertEquals("", loaded.clientId);
         assertEquals("punchclock-dev-secret", loaded.heartbeatToken);
         assertTrue(loaded.enableServer);
         assertEquals("https://www.msn.com/zh-tw", loaded.targetUrl);

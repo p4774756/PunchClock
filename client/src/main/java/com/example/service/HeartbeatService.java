@@ -92,7 +92,7 @@ public class HeartbeatService implements HeartbeatEvents, HeartbeatPort {
     private ScheduledExecutorService scheduler;
 
     private String serverUrl = "";
-    private String clientId = "company-worker";
+    private String clientId = "";
     private String heartbeatToken = "punchclock-dev-secret";
     private String currentStatus = "ONLINE";
     private String message = null;
@@ -172,13 +172,15 @@ public class HeartbeatService implements HeartbeatEvents, HeartbeatPort {
 
     public void setClientId(String newClientId) {
         String normalized = PeerFileRules.normalizeClientId(newClientId);
-        if (!normalized.isEmpty()) {
-            boolean changed = !normalized.equals(this.clientId);
-            this.clientId = normalized;
-            if (changed) {
-                restartSse();
-            }
+        boolean changed = !normalized.equals(this.clientId);
+        this.clientId = normalized;
+        if (changed) {
+            restartSse();
         }
+    }
+
+    public boolean hasClientId() {
+        return !clientId.isEmpty();
     }
 
     public void setHeartbeatToken(String token) {
@@ -234,6 +236,9 @@ public class HeartbeatService implements HeartbeatEvents, HeartbeatPort {
             log(logger, "[警告] [HTTP POST 服務] 伺服器網址為空，未開啟連線。");
             return;
         }
+        if (!hasClientId()) {
+            return;
+        }
 
         this.serverUrl = formatServerUrl(serverUrl);
         this.isServiceActive = true;
@@ -254,7 +259,7 @@ public class HeartbeatService implements HeartbeatEvents, HeartbeatPort {
     // ---- SSE 即時推送（失敗時沿用輪詢）----
 
     private synchronized void startSse() {
-        if (!sseEnabled || !isServiceActive || sseClient != null) {
+        if (!sseEnabled || !isServiceActive || !hasClientId() || sseClient != null) {
             return;
         }
         sseHealthy = false;
@@ -415,7 +420,7 @@ public class HeartbeatService implements HeartbeatEvents, HeartbeatPort {
      * 發送單向 HTTP POST 心跳請求
      */
     public void sendPostHeartbeat(Consumer<String> logger, Consumer<Boolean> statusCallback) {
-        if (!isServiceActive || serverUrl.isBlank()) {
+        if (!isServiceActive || serverUrl.isBlank() || !hasClientId()) {
             if (statusCallback != null) statusCallback.accept(false);
             return;
         }

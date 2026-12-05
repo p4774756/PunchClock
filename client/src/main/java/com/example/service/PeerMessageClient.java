@@ -40,9 +40,17 @@ final class PeerMessageClient {
             java.util.List<String> images = ChatProtocol.splitPeerImages(imageEncoded);
             imageCount = images == null ? 1 : images.size();
         }
+        if (!endpoint.workerIdConfigured()) {
+            if (callback != null) {
+                callback.accept(false);
+            }
+            return;
+        }
         if (!endpoint.active() || endpoint.url().isBlank()) {
             endpoint.log(logger, "[警告] [戳] 雲端未連線，無法傳送訊息");
-            if (callback != null) callback.accept(false);
+            if (callback != null) {
+                callback.accept(false);
+            }
             return;
         }
         if (toClientId == null || toClientId.isBlank()) {

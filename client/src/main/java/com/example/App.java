@@ -107,6 +107,7 @@ public class App extends JFrame {
     private final Set<String> missingFeatureTabs = new LinkedHashSet<>();
     private PluginContext pluginContext;
     private boolean serverHistoryMenuBound;
+    private boolean clientIdHistoryMenuBound;
     /** 視窗標題上的裝置 ID：設定檔的值，好友外掛改了之後會更新。 */
     private String titleClientId = "";
     /** 雲端心跳與即時推送（主程式持有，只看「啟用連線」）。 */
@@ -1141,8 +1142,16 @@ public class App extends JFrame {
 
     private void bindCloudEventListeners() {
         serverRefs.enableServerCheckBox.addActionListener(e -> {
+            if (isCloudChecked() && !clientIdUi.canEnableCloudFromUi()) {
+                serverRefs.enableServerCheckBox.setSelected(false);
+                clientIdUi.showEnableBlockedHint();
+                syncCloudConnectionFieldsEnabled();
+                return;
+            }
+            clientIdUi.hideEnableBlockedHint();
             syncCloudConnectionFieldsEnabled();
             if (isCloudChecked()) {
+                clientIdUi.applyFromUi(false);
                 appendLog("[連線] 已勾選啟用雲端狀態回報，啟動單向心跳中...");
                 startHeartbeatService();
             } else {
@@ -1340,12 +1349,20 @@ public class App extends JFrame {
                 serverHistoryMenuBound = true;
             }
         }
-        titleClientId = config.clientId == null ? "" : config.clientId;
+        String persistedClientId = config.clientId == null ? "" : config.clientId;
+        titleClientId = persistedClientId;
         refreshWindowTitle();
-        if (config.clientId != null) {
-            heartbeatService.setClientId(config.clientId);
+        heartbeatService.setClientId(persistedClientId);
+        if (serverRefs.clientIdCombo != null) {
+            com.example.ui.RecentValuesHelper.applyHistory(
+                    serverRefs.clientIdCombo, config.recentClientIds, persistedClientId);
+            if (!clientIdHistoryMenuBound) {
+                com.example.ui.RecentValuesHelper.bindHistoryMenu(
+                        serverRefs.clientIdCombo, config.recentClientIds, this::saveCloudConfig);
+                clientIdHistoryMenuBound = true;
+            }
         }
-        clientIdUi.applyFromConfig(config.clientId);
+        clientIdUi.applyFromConfig(persistedClientId);
         if (serverRefs.heartbeatTokenField != null && config.heartbeatToken != null) {
             serverRefs.heartbeatTokenField.setText(config.heartbeatToken);
             heartbeatService.setHeartbeatToken(config.heartbeatToken);
@@ -1502,6 +1519,9 @@ public class App extends JFrame {
         config.trustAllSsl = serverRefs.trustAllSslCheckBox != null
                 && serverRefs.trustAllSslCheckBox.isSelected();
         clientIdUi.captureInto(config);
+        if (config.clientId != null && !config.clientId.isBlank()) {
+            ConfigPersistenceService.pushRecent(config.recentClientIds, config.clientId);
+        }
         relayProxyUi.captureRelayConfigInto(config);
         com.example.plugin.host.PeerFeature peers = peerFeature();
         if (peers != null) {
@@ -1602,6 +1622,13 @@ public class App extends JFrame {
 
     private void startHeartbeatService() {
         if (!isCloudChecked()) {
+            return;
+        }
+        if (!clientIdUi.canEnableCloudFromUi() && !heartbeatService.hasClientId()) {
+            return;
+        }
+        clientIdUi.applyFromUi(false);
+        if (!heartbeatService.hasClientId()) {
             return;
         }
         String serverUrl = serverRefs.serverUrlCombo == null ? "" : RecentValuesHelper.getValue(serverRefs.serverUrlCombo);
