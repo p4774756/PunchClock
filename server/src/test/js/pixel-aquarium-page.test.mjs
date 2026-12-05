@@ -94,7 +94,7 @@ test('辦公室、經絡與超時空前端仍已移除', () => {
 test('裝置頁仍掛儀表板並保留登入提示', () => {
   const html = readFileSync(join(publicRoot, 'console.html'), 'utf8');
   assert.match(html, /id="panel-guest-gate"/);
-  assert.match(html, /href="\/login\?next=%2Fconsole%23devices"/);
+  assert.match(html, /href="\/login\?next=%2Fconsole"/);
   assert.match(html, /\/js\/dashboard\.js/);
   assert.match(html, /window\.PUNCHCLOCK_CSRF = "\{\{CSRF_TOKEN\}\}"/);
 });

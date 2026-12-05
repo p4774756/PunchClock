@@ -197,7 +197,7 @@ public class PublicOfficeAuthTest {
             assertTrue(guest.body().contains("PUNCHCLOCK_AUTHENTICATED = false"));
             assertTrue(guest.body().contains("PUNCHCLOCK_CSRF = \"\""));
             assertTrue(guest.body().contains("panel-guest-gate"));
-            assertTrue(guest.body().contains("/login?next=%2Fconsole%23devices"));
+            assertTrue(guest.body().contains("/login?next=%2Fconsole"));
             assertTrue(guest.body().contains("data-guest-only>登入"));
             assertFalse(guest.body().contains("前往登入"));
             assertTrue(guest.body().contains("consoleLoginModal"));

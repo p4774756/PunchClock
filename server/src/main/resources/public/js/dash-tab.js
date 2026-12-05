@@ -88,6 +88,18 @@
     return { tab: DEFAULT_TAB, loginHintTab: '' };
   }
 
+  function buildConsoleLoginNextPath(hash) {
+    const hashToken = normalizeDashTabToken(hash);
+    if (hashToken && AUTH_ONLY[hashToken]) {
+      return '/console#' + hashToken;
+    }
+    return '/console';
+  }
+
+  function buildConsoleLoginHref(hash) {
+    return '/login?next=' + encodeURIComponent(buildConsoleLoginNextPath(hash));
+  }
+
   root.PunchclockDashTab = {
     zones: ZONES,
     defaultTab: DEFAULT_TAB,
@@ -95,6 +107,8 @@
     resolveInitialDashTab: resolveInitialDashTab,
     resolveGuestInitialDashTab: resolveGuestInitialDashTab,
     isAuthOnlyDashTab: isAuthOnlyDashTab,
-    isRemovedDashTab: isRemovedDashTab
+    isRemovedDashTab: isRemovedDashTab,
+    buildConsoleLoginNextPath: buildConsoleLoginNextPath,
+    buildConsoleLoginHref: buildConsoleLoginHref
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

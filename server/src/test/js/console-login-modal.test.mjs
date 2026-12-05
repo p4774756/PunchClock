@@ -150,7 +150,7 @@ function mockModalDom() {
     }
   };
   const loginLink = memoryEl({
-    attrs: { href: '/login?next=%2Fconsole%23devices', 'data-guest-only': '' },
+    attrs: { href: '/login?next=%2Fconsole', 'data-guest-only': '' },
     className: 'console-auth-link',
     textContent: '登入'
   });
@@ -226,7 +226,7 @@ test('open/close 登入彈窗並可被 Esc、×、遮罩關閉', () => {
 
 test('isConsoleLoginTrigger 只認頂欄登入連結', () => {
   const link = memoryEl({
-    attrs: { href: '/login?next=%2Fconsole%23devices', 'data-guest-only': '' }
+    attrs: { href: '/login?next=%2Fconsole', 'data-guest-only': '' }
   });
   assert.equal(isConsoleLoginTrigger(link), link);
   const other = memoryEl({ attrs: { href: '/console' } });

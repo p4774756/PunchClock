@@ -7,7 +7,9 @@ const {
   resolveInitialDashTab,
   resolveGuestInitialDashTab,
   isAuthOnlyDashTab,
-  isRemovedDashTab
+  isRemovedDashTab,
+  buildConsoleLoginNextPath,
+  buildConsoleLoginHref
 } = globalThis.PunchclockDashTab;
 
 test('預設開施工進度（#1290），不再還原上次記住的分頁', () => {
@@ -72,4 +74,13 @@ test('訪客僅能開施工進度，裝置與圖庫 hash 改回預設並標示�
 
 test('分頁順序為施工進度、裝置、圖庫', () => {
   assert.deepEqual(globalThis.PunchclockDashTab.zones, ['roadmap', 'devices', 'gallery']);
+});
+
+test('登入 next 預設為 /console，僅 auth 分頁 hash 才帶回', () => {
+  assert.equal(buildConsoleLoginNextPath(''), '/console');
+  assert.equal(buildConsoleLoginNextPath('#roadmap'), '/console');
+  assert.equal(buildConsoleLoginNextPath('#devices'), '/console#devices');
+  assert.equal(buildConsoleLoginNextPath('#gallery'), '/console#gallery');
+  assert.equal(buildConsoleLoginHref(''), '/login?next=%2Fconsole');
+  assert.equal(buildConsoleLoginHref('#devices'), '/login?next=%2Fconsole%23devices');
 });
