@@ -171,7 +171,116 @@ final class TabNavIcon {
         map.put("id-card-active", idCard(true));
         map.put("plugin", plugin(false));
         map.put("plugin-active", plugin(true));
+        // #1368 工具頁每個外掛各有自己的像素圖示（外掛本身沒指定圖示時用）
+        putBoth(map, "fish", fish());
+        putBoth(map, "git-branch", gitBranch());
+        putBoth(map, "braces", braces());
+        putBoth(map, "pdf-tag", pdfTag());
         return Map.copyOf(map);
+    }
+
+    private static void putBoth(Map<String, String[]> map, String id, String[] rows) {
+        map.put(id, rows);
+        map.put(id + "-active", rows);
+    }
+
+    /** 外掛 id → 內建像素圖示；外掛沒自己指定圖示（"plugin"）時用。 */
+    static String iconForPlugin(String pluginId, String declaredIcon) {
+        if (declaredIcon != null && !declaredIcon.isEmpty() && !"plugin".equals(declaredIcon)) {
+            return declaredIcon;
+        }
+        switch (pluginId == null ? "" : pluginId) {
+            case "pixel-aquarium":
+                return "fish";
+            case "git-tools":
+                return "git-branch";
+            case "json-sql-formatter":
+                return "braces";
+            case "pdf-tagger":
+                return "pdf-tag";
+            default:
+                return "plugin";
+        }
+    }
+
+    private static String[] fish() {
+        return rows(
+                "................",
+                "................",
+                "................",
+                ".....kkkk.......",
+                "...kkwwwwkk...k.",
+                "..kwwwwwwwwk.kk.",
+                ".kwkwwwwmmwwkwk.",
+                ".kwwwwwwmmwwwwk.",
+                ".kwwwwwwmmwwwwk.",
+                "..kwwwwwwwwk.kk.",
+                "...kkwwwwkk...k.",
+                ".....kkkk.......",
+                "................",
+                "..m....m....m...",
+                "................",
+                "................");
+    }
+
+    private static String[] gitBranch() {
+        return rows(
+                "................",
+                "...kkk..........",
+                "..kwwwk.....kkk.",
+                "..kwwwk....kwwwk",
+                "...kkk.....kwwwk",
+                "....k.......kkk.",
+                "....k........k..",
+                "....k.......k...",
+                "....k......k....",
+                "....k.....k.....",
+                "....k...kk......",
+                "....kkkk........",
+                "...kkk..........",
+                "..kwwwk.........",
+                "..kwwwk.........",
+                "...kkk..........");
+    }
+
+    private static String[] braces() {
+        return rows(
+                "................",
+                "................",
+                "....kk....kk....",
+                "...k........k...",
+                "...k........k...",
+                "...k........k...",
+                "...k...mm...k...",
+                "..k....mm....k..",
+                "...k........k...",
+                "...k...mm...k...",
+                "...k...mm...k...",
+                "...k........k...",
+                "....kk....kk....",
+                "................",
+                "................",
+                "................");
+    }
+
+    private static String[] pdfTag() {
+        return rows(
+                "................",
+                "..kkkkkkkk......",
+                "..kwwwwwwkk.....",
+                "..kwwwwwwkwk....",
+                "..kwmmmmwkkkk...",
+                "..kwwwwwwwwwk...",
+                "..kwmmmmmmwwk...",
+                "..kwwwwwwwwwk...",
+                "..kwmmmmmmwwk...",
+                "..kwwwwwkkkkkkk.",
+                "..kwwwwwkddddddk",
+                "..kwwwwwkdwwwddk",
+                "..kkkkkkkddddddk",
+                "........kkkkkkk.",
+                "................",
+                "................");
     }
 
   /** 小屋 */
