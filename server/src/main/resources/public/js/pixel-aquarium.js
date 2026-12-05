@@ -40,9 +40,6 @@ import {
 import {
   applyRemoteAction, applyViewersBadge, denormalizePoint, mountAquariumSync, normalizePoint
 } from './pixel-aquarium-sync.js';
-import {
-  TONGREN_TIP, drawPortal, goToMeridian, hitPortal, makePortalSprite, mountTongrenButton
-} from './pixel-aquarium-portal.js';
 
 /** #1300 蘋果螺：在底砂上左右爬，或貼在左右玻璃上上下爬。 */
 function drawSnail(ctx, state, sprites) {
@@ -787,7 +784,6 @@ export function renderAquarium(ctx, state, art) {
   ctx.drawImage(art.scenery, 0, 0);
   for (const f of state.scene.fronds) if (!f.back) drawFrond(ctx, state, f);
   drawDecor(ctx, state, art.sprites);
-  drawPortal(ctx, state.layout, art.sprites && art.sprites.tongren);
   drawAlgae(ctx, state, art.sprites);
   drawJellies(ctx, state);
   drawFish(ctx, state, art.sprites);
@@ -818,11 +814,9 @@ export function mountPixelAquarium(opts) {
   if (!canvas) return null;
   const ctx = canvas.getContext('2d', { alpha: false });
   const sprites = buildSprites(doc);
-  sprites.tongren = makePortalSprite(doc);
   let state = null;
   let art = null;
   let scale = 1;
-  let tongrenBtn = null;
 
   function measure() {
     const vw = Math.max(1, win.innerWidth || doc.documentElement.clientWidth || 1);
@@ -869,7 +863,6 @@ export function mountPixelAquarium(opts) {
     canvas.style.width = (L.width * scale) / dpr + 'px';
     canvas.style.height = (L.height * scale) / dpr + 'px';
     rebuildArt();
-    if (tongrenBtn && typeof tongrenBtn.sync === 'function') tongrenBtn.sync();
   }
 
   applySize();
@@ -1211,11 +1204,6 @@ export function mountPixelAquarium(opts) {
     const pos = canvasXY(ev);
     if (!pos) return;
     if (typeof ev.preventDefault === 'function') ev.preventDefault();
-    // #1372 點沙地銅人：轉場去經絡頁，不可搶走潛水艇駕駛權
-    if (hitPortal(state.layout, pos.x, pos.y)) {
-      goToMeridian({ win, doc });
-      return;
-    }
     // #1293 按住潛水艇：拖著開（手機也能玩），不觸發餵食
     if (subSync.status() !== 'other' && hitSub(state.sub, pos.x, pos.y, ev.pointerType !== 'mouse')) {
       const nowT = win.performance && win.performance.now ? win.performance.now() : Date.now();
@@ -1254,11 +1242,10 @@ export function mountPixelAquarium(opts) {
   function hoverAt(ev) {
     if (!ev || ev.pointerType === 'touch') return;
     const pos = canvasXY(ev);
-    const overPortal = !!(pos && hitPortal(state.layout, pos.x, pos.y));
-    const overSub = !!(!overPortal && pos && subSync.status() !== 'other' && hitSub(state.sub, pos.x, pos.y, false));
-    canvas.style.cursor = overPortal ? 'pointer' : (overSub ? 'grab' : '');
-    const c = pos && !overPortal && !overSub ? hitCreature(state, pos.x, pos.y) : null;
-    const tip = overPortal ? TONGREN_TIP : (overSub ? '黃色潛水艇・方向鍵／WASD 或拖著開，按 F 進駕駛艙' : (c ? creatureCaption(c) : ''));
+    const overSub = !!(pos && subSync.status() !== 'other' && hitSub(state.sub, pos.x, pos.y, false));
+    canvas.style.cursor = overSub ? 'grab' : '';
+    const c = pos && !overSub ? hitCreature(state, pos.x, pos.y) : null;
+    const tip = overSub ? '黃色潛水艇・方向鍵／WASD 或拖著開，按 F 進駕駛艙' : (c ? creatureCaption(c) : '');
     if (tip) showTip(tip, ev.clientX, ev.clientY);
     else if (!tipTimer) hideTip();
   }
@@ -1357,20 +1344,6 @@ export function mountPixelAquarium(opts) {
   canvas.addEventListener('pointerleave', onPointerLeave);
   canvas.style.touchAction = 'none';
 
-  tongrenBtn = mountTongrenButton({
-    doc, win, canvas,
-    getLayout: () => state && state.layout,
-    onHover(btn) {
-      const r = (btn && btn.getBoundingClientRect) ? btn.getBoundingClientRect() : canvas.getBoundingClientRect();
-      showTip(TONGREN_TIP, r.left + r.width / 2, r.top, 0);
-    },
-    onLeave() {
-      if (!tipTimer) hideTip();
-    }
-  });
-  if (tongrenBtn) tongrenBtn.sync();
-
-
   // #1300 日夜燈光跟訪客本地時間走；網址加 ?aqHour=18 可預覽某個時段（除錯用）
   const hourParam = (() => {
     try {
@@ -1459,7 +1432,6 @@ export function mountPixelAquarium(opts) {
       if (sync) sync.destroy();
       if (audio && typeof audio.destroy === 'function') audio.destroy();
       if (overlay && typeof overlay.destroy === 'function') overlay.destroy();
-      if (tongrenBtn && typeof tongrenBtn.destroy === 'function') tongrenBtn.destroy();
       win.removeEventListener('keydown', onSubKey);
       win.removeEventListener('keyup', onSubKey);
       win.removeEventListener('blur', clearSubKeys);
