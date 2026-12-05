@@ -761,11 +761,46 @@ html.bdj-lock body { overflow: hidden; }
 /* 側欄打開時模特往旁邊挪，露出的邊緣用跟場景同色的底，不要出現色帶 */
 .meridian-page [data-private-team-stage] { background-color: var(--mh-color-stage); }
 
-/* #1372 經絡頁角落偶爾漂過的回魚缸小氣泡（低調彩蛋） */
+/* #1372 / #1383 左下角常駐回魚缸小魚，氣泡從魚旁飄出（在流光開關上方，不擋右上主題／八段錦） */
+.mh-aqua-home {
+  position: fixed;
+  left: 0.65rem;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 6.8rem);
+  z-index: 16;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  opacity: 0.5;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.mh-aqua-home:hover,
+.mh-aqua-home:focus-visible { opacity: 0.95; }
+.mh-aqua-home:focus { outline: none; }
+.mh-aqua-home:focus-visible {
+  outline: 2px solid rgba(200, 236, 255, 0.7);
+  outline-offset: 3px;
+  border-radius: var(--mh-radius-circle);
+}
+.mh-aqua-home-fish {
+  display: block;
+  width: 22px;
+  height: 13px;
+  margin: 11px auto 0;
+  color: rgba(200, 236, 255, 0.95);
+  filter: drop-shadow(0 0 3px rgba(160, 220, 255, 0.4));
+  overflow: visible;
+}
+.mh-aqua-home-fish--pixel { display: none; }
+
 .mh-aqua-portal {
   position: fixed;
-  left: 0.7rem;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 5.6rem);
+  left: calc(0.65rem + 2.05rem);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 7.05rem);
   z-index: 15;
   width: 22px;
   height: 22px;
@@ -796,6 +831,16 @@ html.bdj-lock body { overflow: hidden; }
   background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.9), rgba(150, 214, 240, 0.45) 45%, rgba(80, 160, 200, 0.22) 70%, rgba(80, 160, 200, 0) 100%);
   box-shadow: 0 0 0 1px rgba(200, 236, 255, 0.28), 0 0 6px rgba(160, 220, 255, 0.25);
   opacity: 0.7;
+}
+@media (max-width: 720px) {
+  .mh-aqua-home {
+    left: 0.5rem;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 6.15rem);
+  }
+  .mh-aqua-portal {
+    left: calc(0.5rem + 2.05rem);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 6.4rem);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .mh-aqua-portal.is-in { animation: none; opacity: 0.72; }
@@ -1063,3 +1108,32 @@ html[data-mh-theme="pixel"] .mc-search-hud .mc-search-input,
   box-shadow: var(--mh-shadow-panel);
 }
 
+/* #1383 像素主題：小魚改成沙金像素魚，邊角保持直角 */
+html[data-mh-theme="pixel"] .mh-aqua-home,
+.meridian-page[data-mh-theme="pixel"] .mh-aqua-home {
+  opacity: 0.55;
+}
+html[data-mh-theme="pixel"] .mh-aqua-home:hover,
+html[data-mh-theme="pixel"] .mh-aqua-home:focus-visible,
+.meridian-page[data-mh-theme="pixel"] .mh-aqua-home:hover,
+.meridian-page[data-mh-theme="pixel"] .mh-aqua-home:focus-visible {
+  opacity: 1;
+}
+html[data-mh-theme="pixel"] .mh-aqua-home:focus-visible,
+.meridian-page[data-mh-theme="pixel"] .mh-aqua-home:focus-visible {
+  border-radius: 0;
+  outline-color: var(--mh-color-focus, #ffe08a);
+}
+html[data-mh-theme="pixel"] .mh-aqua-home-fish--smooth,
+.meridian-page[data-mh-theme="pixel"] .mh-aqua-home-fish--smooth { display: none; }
+html[data-mh-theme="pixel"] .mh-aqua-home-fish--pixel,
+.meridian-page[data-mh-theme="pixel"] .mh-aqua-home-fish--pixel {
+  display: block;
+  width: 32px;
+  height: 20px;
+  margin: 8px auto 0;
+  color: #ecc440;
+  filter: none;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
