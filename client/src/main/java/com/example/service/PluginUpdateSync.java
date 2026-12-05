@@ -107,6 +107,11 @@ public final class PluginUpdateSync {
         return new Report(manifest, outcome, null);
     }
 
+    /** 設定頁「下載安裝」單一官方外掛。 */
+    public void downloadOfficial(PluginsManifest.Entry entry) throws IOException, InterruptedException {
+        new PluginUpdater(folder, downloader, log).downloadOfficial(entry);
+    }
+
     /**
      * 清單說主程式原始碼跟本機一樣 → 這版只改了外掛，不必重抓主程式。
      * 任一方沒有摘要（開發版、舊 Release）時回 false，照版號提示更新。

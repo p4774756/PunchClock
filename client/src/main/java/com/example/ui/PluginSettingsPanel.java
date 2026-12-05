@@ -1,5 +1,6 @@
 package com.example.ui;
 
+import com.example.plugin.PluginCatalog;
 import com.example.plugin.SysHelperPlugin;
 
 import javax.swing.Box;
@@ -8,15 +9,14 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JToggleButton;
 import java.awt.BorderLayout;
-import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Font;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 /**
  * 「設定 → 外掛」：每個已登記的外掛一列（開關＋名稱＋一行說明）。
@@ -39,13 +39,27 @@ public final class PluginSettingsPanel extends JPanel {
     /** 回傳 true 代表成功排定（或取消）移除。 */
     private java.util.function.BiPredicate<String, Boolean> onRemove = (id, remove) -> false;
     /** 頁尾說明：取消勾選的實際效果（#1368 改寫）。 */
-    static final String FOOTER = "取消勾選只隱藏分頁，背景功能照常；按「移除」會在重新開啟後刪掉該外掛，之後也不會自動裝回。";
+    static final String FOOTER = "取消勾選只隱藏分頁，背景功能照常；官方外掛按「移除」只刪 jar，可「下載安裝」裝回；自製外掛需先「安裝」後重開才會載入。";
     static final String REMOVE_LABEL = "移除";
     static final String UNDO_REMOVE_LABEL = "復原";
     static final String REMOVE_PENDING = "重開後移除";
+    static final String STATUS_REMOVED = "已移除";
+    static final String STATUS_DISCOVERED = "發現新外掛";
+    static final String DOWNLOAD_LABEL = "下載安裝";
+    static final String INSTALL_LABEL = "安裝";
+    static final String SKIP_LABEL = "略過";
+    static final String RESCAN_LABEL = "重新掃描";
     private final JLabel notes = new CompactShellPanels.WrappingLabel("").trackWidth();
+    private final JLabel catalogStatus = new JLabel();
     private final JPanel rows = new JPanel();
+    private final CandyButton rescanButton = new CandyButton(RESCAN_LABEL, CandyButton.Variant.SECONDARY,
+            CandyButton.Size.COMPACT);
+    private final List<String> catalogRowIds = new ArrayList<>();
     private BiConsumer<String, Boolean> onToggle = (id, enabled) -> { };
+    private Runnable onRescan = () -> { };
+    private Consumer<String> onInstall = id -> { };
+    private Consumer<String> onSkip = id -> { };
+    private Consumer<String> onDownload = id -> { };
 
     public PluginSettingsPanel(Font mainFont, Font boldFont) {
         super(new BorderLayout(0, 8));
@@ -57,7 +71,23 @@ public final class PluginSettingsPanel extends JPanel {
         rows.setOpaque(false);
         rows.setLayout(new BoxLayout(rows, BoxLayout.Y_AXIS));
         rows.setAlignmentX(LEFT_ALIGNMENT);
-        add(rows, BorderLayout.CENTER);
+        rescanButton.setFont(UiFonts.chinesePlain(11));
+        rescanButton.setFocusable(false);
+        rescanButton.setVisible(false);
+        rescanButton.addActionListener(e -> onRescan.run());
+        catalogStatus.setFont(mainFont);
+        catalogStatus.setForeground(NightTheme.MUTED);
+        catalogStatus.setVisible(false);
+        JPanel center = new JPanel(new BorderLayout(0, 6));
+        center.setOpaque(false);
+        JPanel tools = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
+        tools.setOpaque(false);
+        tools.add(rescanButton);
+        tools.add(Box.createHorizontalStrut(8));
+        tools.add(catalogStatus);
+        center.add(tools, BorderLayout.NORTH);
+        center.add(rows, BorderLayout.CENTER);
+        add(center, BorderLayout.CENTER);
 
         JLabel footer = new CompactShellPanels.WrappingLabel(FOOTER).trackWidth();
         footer.setFont(mainFont);
@@ -82,27 +112,80 @@ public final class PluginSettingsPanel extends JPanel {
      * 可重複呼叫，會整個重建。
      */
     public void setPlugins(List<SysHelperPlugin> plugins, BiConsumer<String, Boolean> onToggle) {
+        List<PluginCatalog.Row> rows = new ArrayList<>();
+        if (plugins != null) {
+            for (SysHelperPlugin plugin : plugins) {
+                rows.add(new PluginCatalog.Row(plugin.id(), plugin.displayName(), plugin.tooltip(),
+                        PluginCatalog.RowKind.ACTIVE, false, "", null, "", plugin));
+            }
+        }
+        setCatalog(rows, onToggle);
+    }
+
+    /** #1410 依清單分類顯示外掛（含已移除官方、新發現自製）。 */
+    public void setCatalog(List<PluginCatalog.Row> catalog, BiConsumer<String, Boolean> onToggle) {
         this.onToggle = onToggle == null ? (id, enabled) -> { } : onToggle;
         switches.clear();
         versionLabels.clear();
         removeButtons.clear();
         statusTexts.clear();
         backgroundIds.clear();
+        catalogRowIds.clear();
         rows.removeAll();
-        if (plugins == null || plugins.isEmpty()) {
+        if (catalog == null || catalog.isEmpty()) {
             showEmpty();
             return;
         }
         boolean first = true;
-        for (SysHelperPlugin plugin : plugins) {
+        for (PluginCatalog.Row row : catalog) {
+            catalogRowIds.add(row.id);
+            if (row.kind == PluginCatalog.RowKind.ACTIVE && row.loadedPlugin != null) {
+                if (row.official || row.jarSize != null) {
+                    externalVersions.put(row.id, row.version.isEmpty() ? "v?" : row.version);
+                    if (row.jarSize != null) {
+                        externalSizes.put(row.id, row.jarSize);
+                    }
+                }
+            } else if (row.kind == PluginCatalog.RowKind.ACTIVE && row.official) {
+                externalVersions.put(row.id, row.version);
+                if (row.jarSize != null) {
+                    externalSizes.put(row.id, row.jarSize);
+                }
+            }
             if (!first) {
                 rows.add(Box.createVerticalStrut(6));
             }
             first = false;
-            rows.add(buildRow(plugin));
+            rows.add(buildCatalogRow(row));
         }
         rows.revalidate();
         rows.repaint();
+    }
+
+    public void setRescanHandler(Runnable handler) {
+        this.onRescan = handler == null ? () -> { } : handler;
+        rescanButton.setVisible(handler != null);
+    }
+
+    public void setInstallHandler(Consumer<String> handler) {
+        this.onInstall = handler == null ? id -> { } : handler;
+    }
+
+    public void setSkipHandler(Consumer<String> handler) {
+        this.onSkip = handler == null ? id -> { } : handler;
+    }
+
+    public void setDownloadHandler(Consumer<String> handler) {
+        this.onDownload = handler == null ? id -> { } : handler;
+    }
+
+    /** 下載／掃描狀態（安靜一行，在按鈕旁）。 */
+    public void setCatalogStatus(String text) {
+        String value = text == null ? "" : text.trim();
+        catalogStatus.setText(value);
+        catalogStatus.setVisible(!value.isEmpty());
+        revalidate();
+        repaint();
     }
 
     /** 同步開關狀態（不觸發回呼）。找不到 id 時不動作。 */
@@ -233,7 +316,14 @@ public final class PluginSettingsPanel extends JPanel {
     }
 
     public List<String> pluginIds() {
+        if (!catalogRowIds.isEmpty()) {
+            return List.copyOf(catalogRowIds);
+        }
         return List.copyOf(switches.keySet());
+    }
+
+    public CandyButton rescanButton() {
+        return rescanButton;
     }
 
     private void showEmpty() {
@@ -311,5 +401,100 @@ public final class PluginSettingsPanel extends JPanel {
             row.add(hint);
         }
         return row;
+    }
+
+    private JPanel buildCatalogRow(PluginCatalog.Row row) {
+        SysHelperPlugin plugin = row.loadedPlugin;
+        if (plugin != null && row.kind == PluginCatalog.RowKind.ACTIVE) {
+            return buildRow(plugin);
+        }
+        String id = row.id;
+        String name = row.name.isEmpty() ? id : row.name;
+        String description = row.description;
+
+        JLabel title = new JLabel(name);
+        title.setFont(boldFont);
+        title.setBorder(new javax.swing.border.EmptyBorder(3, 24, 3, 0));
+
+        JLabel versionLabel = new JLabel(catalogVersionText(row));
+        versionLabel.setFont(mainFont.deriveFont(Math.max(10f, mainFont.getSize2D() - 1f)));
+        versionLabel.setForeground(NightTheme.MUTED);
+        versionLabels.put(id, versionLabel);
+
+        JPanel titleRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
+        titleRow.setOpaque(false);
+        titleRow.setAlignmentX(LEFT_ALIGNMENT);
+        titleRow.add(title);
+        titleRow.add(Box.createHorizontalStrut(8));
+        titleRow.add(versionLabel);
+
+        if (row.kind == PluginCatalog.RowKind.OFFICIAL_REMOVED) {
+            CandyButton download = actionButton(DOWNLOAD_LABEL, () -> onDownload.accept(id));
+            titleRow.add(Box.createHorizontalStrut(8));
+            titleRow.add(download);
+        } else if (row.kind == PluginCatalog.RowKind.DISCOVERED_NEW
+                || row.kind == PluginCatalog.RowKind.DISCOVERED_SKIPPED) {
+            CandyButton install = actionButton(INSTALL_LABEL, () -> onInstall.accept(id));
+            CandyButton skip = actionButton(SKIP_LABEL, () -> onSkip.accept(id));
+            titleRow.add(Box.createHorizontalStrut(8));
+            titleRow.add(install);
+            titleRow.add(Box.createHorizontalStrut(4));
+            titleRow.add(skip);
+        } else if (row.kind == PluginCatalog.RowKind.ACTIVE && plugin == null && row.jarSize != null) {
+            CandyButton remove = new CandyButton(REMOVE_LABEL, CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
+            remove.setFont(UiFonts.chinesePlain(11));
+            remove.setFocusable(false);
+            remove.setName("pluginRemove-" + id);
+            remove.addActionListener(e -> toggleRemoval(id));
+            removeButtons.put(id, remove);
+            externalVersions.put(id, row.version);
+            externalSizes.put(id, row.jarSize);
+            titleRow.add(Box.createHorizontalStrut(8));
+            titleRow.add(remove);
+        }
+
+        JPanel panel = new JPanel();
+        panel.setOpaque(false);
+        panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+        panel.setAlignmentX(LEFT_ALIGNMENT);
+        panel.add(titleRow);
+        if (description != null && !description.isBlank()) {
+            JLabel hint = new CompactShellPanels.WrappingLabel(description).trackWidth();
+            hint.setFont(UiFonts.chinesePlain(12));
+            hint.setForeground(NightTheme.MUTED);
+            hint.setAlignmentX(LEFT_ALIGNMENT);
+            hint.setBorder(new javax.swing.border.EmptyBorder(0, 24, 0, 0));
+            panel.add(hint);
+        }
+        return panel;
+    }
+
+    private String catalogVersionText(PluginCatalog.Row row) {
+        if (row.kind == PluginCatalog.RowKind.OFFICIAL_REMOVED) {
+            StringBuilder text = new StringBuilder(STATUS_REMOVED);
+            if (!row.version.isEmpty()) {
+                text.append(" · ").append(row.version);
+            }
+            return text.toString();
+        }
+        if (row.kind == PluginCatalog.RowKind.DISCOVERED_NEW) {
+            return STATUS_DISCOVERED;
+        }
+        if (row.kind == PluginCatalog.RowKind.DISCOVERED_SKIPPED) {
+            return STATUS_DISCOVERED + " · 已略過";
+        }
+        StringBuilder text = new StringBuilder("外部外掛 ").append(row.version);
+        if (row.jarSize != null) {
+            text.append(" · ").append(FileSizes.format(row.jarSize));
+        }
+        return text.toString();
+    }
+
+    private CandyButton actionButton(String label, Runnable action) {
+        CandyButton button = new CandyButton(label, CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
+        button.setFont(UiFonts.chinesePlain(11));
+        button.setFocusable(false);
+        button.addActionListener(e -> action.run());
+        return button;
     }
 }

@@ -210,16 +210,40 @@ final class AppClientUpdateUi {
   }
 
   /** 背景執行緒呼叫：下載外掛清單、同步有變動的外掛。沒有清單（舊 Release）時回 null。 */
-  PluginUpdateSync.Report syncPlugins(String manifestUrl) {
-    if (manifestUrl == null || manifestUrl.isBlank()) {
-      return null;
+    PluginUpdateSync.Report syncPlugins(String manifestUrl) {
+        if (manifestUrl == null || manifestUrl.isBlank()) {
+            return null;
+        }
+        PluginUpdateSync.Report report = pluginSync().run(manifestUrl, AppVersion.VERSION);
+        if (report.manifest != null) {
+            latestPluginsManifest = report.manifest;
+            app.pluginSettingsCoordinator().setManifest(report.manifest, null);
+            if (app.serverRefs.pluginSettingsPanel != null) {
+                SwingUtilities.invokeLater(app::wirePluginSettingsPanelForManifestRefresh);
+            }
+        }
+        return report;
     }
-    PluginUpdateSync.Report report = pluginSync().run(manifestUrl, AppVersion.VERSION);
-    if (report.manifest != null) {
-      latestPluginsManifest = report.manifest;
+
+    void downloadOfficialPlugin(PluginsManifest.Entry entry, java.util.function.Consumer<String> onDone) {
+        githubExecutor.execute(() -> {
+            String message;
+            try {
+                pluginSync().downloadOfficial(entry);
+                message = "下載完成，重新啟動後套用";
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                message = "下載已中斷";
+            } catch (java.io.IOException | RuntimeException e) {
+                String detail = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                message = "下載失敗：" + detail;
+                app.appendLog("[警告] [外掛] " + message);
+            }
+            if (onDone != null) {
+                onDone.accept(message);
+            }
+        });
     }
-    return report;
-  }
 
   /** EDT：外掛更新已下載時，在「設定 → 外掛」與更新狀態留一行安靜提示。 */
   void applyPluginReport(PluginUpdateSync.Report report) {

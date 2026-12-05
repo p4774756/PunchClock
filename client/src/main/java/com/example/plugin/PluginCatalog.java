@@ -1,0 +1,236 @@
+package com.example.plugin;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * 外掛清單分類（#1410）：官方／自製／新發現／已移除。純邏輯，供設定頁與載入器使用。
+ */
+public final class PluginCatalog {
+
+    public enum RowKind {
+        /** 已載入或 jar 在資料夾且已核准。 */
+        ACTIVE,
+        /** 官方外掛，使用者已移除 jar。 */
+        OFFICIAL_REMOVED,
+        /** 自製 jar，尚未核准。 */
+        DISCOVERED_NEW,
+        /** 自製 jar，使用者選過略過。 */
+        DISCOVERED_SKIPPED
+    }
+
+    public static final class Row {
+        public final String id;
+        public final String name;
+        public final String description;
+        public final RowKind kind;
+        public final boolean official;
+        public final String version;
+        public final Long jarSize;
+        public final String jarFileName;
+        public final SysHelperPlugin loadedPlugin;
+
+        public Row(String id, String name, String description, RowKind kind, boolean official, String version,
+            Long jarSize, String jarFileName, SysHelperPlugin loadedPlugin) {
+            this.id = id;
+            this.name = name;
+            this.description = description == null ? "" : description;
+            this.kind = kind;
+            this.official = official;
+            this.version = version == null ? "" : version;
+            this.jarSize = jarSize;
+            this.jarFileName = jarFileName == null ? "" : jarFileName;
+            this.loadedPlugin = loadedPlugin;
+        }
+    }
+
+    public static final class ScanInput {
+        public final PluginsManifest manifest;
+        public final Map<String, Path> jarsById;
+        public final PluginFolderState state;
+        public final Map<String, SysHelperPlugin> loadedById;
+
+        public ScanInput(PluginsManifest manifest, Map<String, Path> jarsById, PluginFolderState state,
+                         Map<String, SysHelperPlugin> loadedById) {
+            this.manifest = manifest;
+            this.jarsById = jarsById == null ? Map.of() : Map.copyOf(jarsById);
+            this.state = Objects.requireNonNull(state, "state");
+            this.loadedById = loadedById == null ? Map.of() : Map.copyOf(loadedById);
+        }
+    }
+
+    private PluginCatalog() {
+    }
+
+    public static Set<String> officialIds(PluginsManifest manifest) {
+        if (manifest == null) {
+            return Set.of();
+        }
+        Set<String> ids = new LinkedHashSet<>();
+        for (PluginsManifest.Entry entry : manifest.plugins()) {
+            ids.add(entry.descriptor.id());
+        }
+        return ids;
+    }
+
+    public static PluginsManifest manifestOrCached(PluginsManifest manifest, PluginFolderState state) {
+        if (manifest != null) {
+            return manifest;
+        }
+        String json = state.cachedManifestJson();
+        if (json.isEmpty()) {
+            return null;
+        }
+        try {
+            return PluginsManifest.parse(json);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    public static List<Row> scan(ScanInput input) {
+        PluginsManifest effective = manifestOrCached(input.manifest, input.state);
+        Set<String> official = officialIds(effective);
+        Map<String, PluginsManifest.Entry> manifestById = new LinkedHashMap<>();
+        if (effective != null) {
+            for (PluginsManifest.Entry entry : effective.plugins()) {
+                manifestById.putIfAbsent(entry.descriptor.id(), entry);
+            }
+        }
+
+        List<Row> rows = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+
+        if (effective != null) {
+            for (PluginsManifest.Entry entry : effective.plugins()) {
+                String id = entry.descriptor.id();
+                seen.add(id);
+                Path jar = input.jarsById.get(id);
+                boolean present = jar != null;
+                SysHelperPlugin loaded = input.loadedById.get(id);
+                if (loaded != null) {
+                    rows.add(activeRow(id, loaded, true, jar, entry.descriptor));
+                    continue;
+                }
+                if (!present && (input.state.removedOfficialIds().contains(id)
+                        || input.state.legacyUserRemoved(id, false))) {
+                    rows.add(manifestRow(entry, RowKind.OFFICIAL_REMOVED));
+                    continue;
+                }
+                if (present) {
+                    rows.add(diskRow(id, jar, true, input.state, entry, RowKind.ACTIVE));
+                }
+            }
+        }
+
+        for (Map.Entry<String, Path> e : input.jarsById.entrySet()) {
+            String id = e.getKey();
+            if (seen.contains(id)) {
+                continue;
+            }
+            seen.add(id);
+            boolean isOfficial = official.contains(id);
+            SysHelperPlugin loaded = input.loadedById.get(id);
+            if (loaded != null) {
+                rows.add(activeRow(id, loaded, isOfficial, e.getValue(), null));
+                continue;
+            }
+            RowKind kind = classifyCustom(id, input.state);
+            rows.add(diskRow(id, e.getValue(), isOfficial, input.state, manifestById.get(id), kind));
+        }
+        return Collections.unmodifiableList(rows);
+    }
+
+    public static RowKind classifyCustom(String id, PluginFolderState state) {
+        if (state.approvedIds().contains(id)) {
+            return RowKind.ACTIVE;
+        }
+        if (state.skippedIds().contains(id)) {
+            return RowKind.DISCOVERED_SKIPPED;
+        }
+        return RowKind.DISCOVERED_NEW;
+    }
+
+    public static boolean shouldLoadJar(String id, boolean official, PluginFolderState state) {
+        if (official) {
+            return true;
+        }
+        return state.shouldLoadCustom(id);
+    }
+
+    public static Map<String, Path> jarsOnDisk(Path dir) throws IOException {
+        Map<String, Path> map = new LinkedHashMap<>();
+        for (Path jar : ExternalPluginLoader.listJars(dir)) {
+            try {
+                PluginDescriptor descriptor = PluginDescriptor.read(jar);
+                map.putIfAbsent(descriptor.id(), jar);
+            } catch (IOException ignored) {
+                // 壞 jar 由載入器略過
+            }
+        }
+        return map;
+    }
+
+    private static Row activeRow(String id, SysHelperPlugin plugin, boolean official, Path jar,
+                                 PluginDescriptor manifestHint) {
+        String version = manifestHint == null ? "" : manifestHint.version();
+        Long size = jarSize(jar);
+        if (version.isEmpty() && jar != null) {
+            try {
+                version = PluginDescriptor.read(jar).version();
+            } catch (IOException ignored) {
+                // ignore
+            }
+        }
+        return new Row(id, plugin.displayName(), plugin.tooltip(), RowKind.ACTIVE, official,
+                version.isEmpty() ? "" : "v" + version, size, fileName(jar), plugin);
+    }
+
+    private static Row diskRow(String id, Path jar, boolean official, PluginFolderState state,
+                               PluginsManifest.Entry manifestEntry, RowKind kind) {
+        PluginDescriptor descriptor;
+        try {
+            descriptor = PluginDescriptor.read(jar);
+        } catch (IOException e) {
+            descriptor = new PluginDescriptor(id, id, "", "", 1);
+        }
+        if (!official && kind == RowKind.ACTIVE && !state.shouldLoadCustom(id)) {
+            kind = classifyCustom(id, state);
+        }
+        PluginsManifest.Entry entry = manifestEntry;
+        String name = entry != null ? entry.descriptor.name() : descriptor.name();
+        String version = entry != null ? entry.descriptor.version() : descriptor.version();
+        return new Row(id, name, descriptor.name(), kind, official, version.isEmpty() ? "" : "v" + version,
+                jarSize(jar), jar.getFileName().toString(), null);
+    }
+
+    private static Row manifestRow(PluginsManifest.Entry entry, RowKind kind) {
+        PluginDescriptor d = entry.descriptor;
+        return new Row(d.id(), d.name(), d.name(), kind, true, "v" + d.version(), null, PluginFolder.jarFileName(d.id()),
+                null);
+    }
+
+    private static Long jarSize(Path jar) {
+        if (jar == null || !Files.isRegularFile(jar)) {
+            return null;
+        }
+        try {
+            return Files.size(jar);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private static String fileName(Path jar) {
+        return jar == null ? "" : jar.getFileName().toString();
+    }
+}

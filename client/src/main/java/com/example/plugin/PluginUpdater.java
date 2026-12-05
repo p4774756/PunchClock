@@ -73,12 +73,13 @@ public final class PluginUpdater {
     }
 
     public static List<PluginsManifest.Entry> plan(PluginsManifest manifest, Map<String, Installed> installed,
-                                                   Set<String> knownIds, String targetCoreVersion,
-                                                   int hostApiVersion) {
+                                                   Set<String> knownIds, Set<String> removedOfficialIds,
+                                                   String targetCoreVersion, int hostApiVersion) {
         List<PluginsManifest.Entry> todo = new ArrayList<>();
         if (manifest == null) {
             return todo;
         }
+        Set<String> removed = removedOfficialIds == null ? Set.of() : removedOfficialIds;
         for (PluginsManifest.Entry entry : manifest.plugins()) {
             PluginDescriptor remote = entry.descriptor;
             if (remote.apiVersion() > hostApiVersion
@@ -87,6 +88,9 @@ public final class PluginUpdater {
             }
             Installed local = installed.get(remote.id());
             if (local == null) {
+                if (removed.contains(remote.id())) {
+                    continue;
+                }
                 if (!knownIds.contains(remote.id())) {
                     todo.add(entry);
                 }
@@ -139,7 +143,7 @@ public final class PluginUpdater {
             }
         }
         List<PluginsManifest.Entry> todo = plan(manifest, installed, folder.knownIds(),
-                targetCoreVersion, PluginManager.HOST_API_VERSION);
+                folder.state().removedOfficialIds(), targetCoreVersion, PluginManager.HOST_API_VERSION);
         List<String> updated = new ArrayList<>();
         List<String> failed = new ArrayList<>();
         for (PluginsManifest.Entry entry : todo) {
@@ -158,6 +162,13 @@ public final class PluginUpdater {
             }
         }
         return new Outcome(updated, failed);
+    }
+
+    /** 下載單一外掛（例如設定頁「下載安裝」）；成功後清官方移除紀錄。 */
+    public void downloadOfficial(PluginsManifest.Entry entry) throws IOException, InterruptedException {
+        download(entry);
+        folder.clearOfficialRemoved(entry.descriptor.id());
+        folder.markKnown(Set.of(entry.descriptor.id()));
     }
 
     void download(PluginsManifest.Entry entry) throws IOException, InterruptedException {

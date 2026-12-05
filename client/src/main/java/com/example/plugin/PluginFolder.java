@@ -6,8 +6,6 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.io.Reader;
-import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -20,7 +18,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Consumer;
@@ -50,11 +47,17 @@ public final class PluginFolder {
     static final String REMOVE_SUFFIX = ".remove";
 
     private final Path dir;
+    private final PluginFolderState state;
     private final Consumer<String> log;
 
     public PluginFolder(Path dir, Consumer<String> log) {
         this.dir = Objects.requireNonNull(dir, "dir");
+        this.state = new PluginFolderState(dir);
         this.log = log == null ? s -> { } : log;
+    }
+
+    public PluginFolderState state() {
+        return state;
     }
 
     public static Path defaultDir() {
@@ -84,13 +87,25 @@ public final class PluginFolder {
      * @return 有沒有成功排定（沒裝這個外掛或寫不進資料夾時為 {@code false}）
      */
     public boolean scheduleRemoval(String id) {
+        return scheduleRemoval(id, true);
+    }
+
+    /**
+     * 排定移除外掛：下次啟動時刪 jar。
+     *
+     * @param official {@code true} 為官方外掛（清單保留、可下載裝回）；{@code false} 為自製（刪 jar 後移出清單）
+     */
+    public boolean scheduleRemoval(String id, boolean official) {
         if (!PluginDescriptor.isValidId(id) || !installedById().containsKey(id)) {
             return false;
         }
         try {
             Files.createDirectories(dir);
-            Files.writeString(removalMarker(id), id, StandardCharsets.UTF_8);
+            Files.writeString(removalMarker(id), official ? "official" : "custom", StandardCharsets.UTF_8);
             markKnown(Set.of(id));
+            if (official) {
+                state.markOfficialRemoved(id);
+            }
             log.accept("[外掛] 已排定移除 " + id + "，重新開啟後生效");
             return true;
         } catch (IOException e) {
@@ -117,9 +132,33 @@ public final class PluginFolder {
         return PluginDescriptor.isValidId(id) && Files.isRegularFile(removalMarker(id));
     }
 
-    /** 使用者自己移除過（裝過、現在資料夾裡沒有）。 */
+    /** 使用者自己移除過官方外掛（裝過、現在資料夾裡沒有）。 */
     public boolean userRemoved(String id) {
-        return knownIds().contains(id) && !installedById().containsKey(id);
+        boolean present = installedById().containsKey(id);
+        return state.officialRemoved(id, present)
+                || state.removedOfficialIds().contains(id) && !present;
+    }
+
+    public void clearOfficialRemoved(String id) {
+        state.clearOfficialRemoved(id);
+    }
+
+    public void approveCustom(String id) {
+        state.approve(id);
+        markKnown(Set.of(id));
+    }
+
+    public void skipCustom(String id) {
+        state.skip(id);
+        markKnown(Set.of(id));
+    }
+
+    public void saveCachedManifest(String json) {
+        state.saveCachedManifest(json);
+    }
+
+    public void ensureApprovalBaseline() {
+        state.ensureApprovalBaseline(installedById().keySet());
     }
 
     private Path removalMarker(String id) {
@@ -143,6 +182,15 @@ public final class PluginFolder {
         for (Path marker : markers) {
             String name = marker.getFileName().toString();
             String id = name.substring(0, name.length() - REMOVE_SUFFIX.length());
+            boolean official = true;
+            try {
+                if (Files.isRegularFile(marker)) {
+                    String flag = Files.readString(marker, StandardCharsets.UTF_8).trim();
+                    official = !"custom".equalsIgnoreCase(flag);
+                }
+            } catch (IOException ignored) {
+                // 舊版標記只有 id，視為官方
+            }
             try {
                 if (PluginDescriptor.isValidId(id)) {
                     Path jar = installed.get(id);
@@ -152,7 +200,12 @@ public final class PluginFolder {
                         count++;
                     }
                     Files.deleteIfExists(dir.resolve(jarFileName(id) + STAGED_SUFFIX));
-                    markKnown(Set.of(id));
+                    if (official) {
+                        state.markOfficialRemoved(id);
+                        markKnown(Set.of(id));
+                    } else {
+                        state.forgetCustom(id);
+                    }
                     log.accept("[外掛] 已移除 " + id);
                 }
                 Files.deleteIfExists(marker);
@@ -278,7 +331,7 @@ public final class PluginFolder {
                 seen.add(seed.id());
                 Path current = installed.get(seed.id());
                 if (current == null) {
-                    if (known.contains(seed.id())) {
+                    if (state.shouldBlockSeed(seed.id(), false)) {
                         continue; // 使用者刪掉的，不再解出
                     }
                     move(temp, jarFor(seed.id()));
@@ -357,56 +410,11 @@ public final class PluginFolder {
 
     /** 裝過的外掛 id（含之後被使用者刪掉的）。 */
     public Set<String> knownIds() {
-        String raw = readState().getProperty("known", "");
-        Set<String> ids = new TreeSet<>();
-        for (String part : raw.split(",")) {
-            String id = part.trim();
-            if (PluginDescriptor.isValidId(id)) {
-                ids.add(id);
-            }
-        }
-        return Collections.unmodifiableSet(ids);
+        return state.knownIds();
     }
 
     public void markKnown(Set<String> ids) {
-        if (ids == null || ids.isEmpty()) {
-            return;
-        }
-        Set<String> all = new TreeSet<>(knownIds());
-        if (all.containsAll(ids)) {
-            return;
-        }
-        all.addAll(ids);
-        Properties props = readState();
-        props.setProperty("known", String.join(",", all));
-        writeState(props);
-    }
-
-    private Properties readState() {
-        Properties props = new Properties();
-        Path file = dir.resolve(STATE_FILE);
-        if (!Files.isRegularFile(file)) {
-            return props;
-        }
-        try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-            props.load(reader);
-        } catch (IOException | IllegalArgumentException ignored) {
-            // 狀態檔壞掉視為空
-        }
-        return props;
-    }
-
-    private void writeState(Properties props) {
-        try {
-            Files.createDirectories(dir);
-            Path temp = Files.createTempFile(dir, ".state-", ".tmp");
-            try (Writer writer = Files.newBufferedWriter(temp, StandardCharsets.UTF_8)) {
-                props.store(writer, "SysHelper plugins state (#1361)");
-            }
-            move(temp, dir.resolve(STATE_FILE));
-        } catch (IOException e) {
-            log.accept("[警告] [外掛] 無法寫入外掛狀態檔：" + e.getMessage());
-        }
+        state.markKnown(ids);
     }
 
     static void move(Path from, Path to) throws IOException {

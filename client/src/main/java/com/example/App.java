@@ -14,8 +14,11 @@ import com.example.service.TransferCancel;
 import com.example.plugin.PluginContext;
 import com.example.plugin.PluginManager;
 import com.example.plugin.ExternalPluginLoader;
+import com.example.plugin.PluginCatalog;
 import com.example.plugin.PluginFolder;
+import com.example.plugin.PluginSettingsCoordinator;
 import com.example.plugin.PluginTabs;
+import com.example.plugin.PluginsManifest;
 import com.example.plugin.TabOrder;
 import com.example.plugin.host.PluginIds;
 import com.example.plugin.host.MissingFeaturePanel;
@@ -97,6 +100,8 @@ public class App extends JFrame {
     private final PluginManager pluginManager = new PluginManager(this::appendLog);
     /** 外掛資料夾 ~/.punchclock/plugins（#1361）；#1368 起也用來排定移除、判斷打卡外掛是不是被使用者移除。 */
     private final PluginFolder pluginFolder = new PluginFolder(PluginFolder.defaultDir(), this::appendLog);
+    private final PluginSettingsCoordinator pluginSettingsCoordinator =
+            new PluginSettingsCoordinator(pluginFolder, pluginManager);
     private PluginTabs pluginTabs;
     /** 該有卻沒有分頁的核心功能外掛（排程、好友與傳檔），底部入口要藏起來。 */
     private final Set<String> missingFeatureTabs = new LinkedHashSet<>();
@@ -553,30 +558,7 @@ public class App extends JFrame {
         // #1361 工具類外掛是 ~/.punchclock/plugins/ 底下的獨立 jar。
         ExternalPluginLoader.Result external = loadExternalPlugins();
         if (serverRefs.pluginSettingsPanel != null) {
-            serverRefs.pluginSettingsPanel.setPlugins(pluginManager.plugins(), this::onPluginToggled);
-            java.util.Map<String, String> versions = new java.util.LinkedHashMap<>();
-            java.util.Map<String, Long> sizes = new java.util.LinkedHashMap<>();
-            for (ExternalPluginLoader.Loaded loaded : external.loaded()) {
-                versions.put(loaded.descriptor().id(), "v" + loaded.descriptor().version());
-                sizes.put(loaded.descriptor().id(), com.example.ui.FileSizes.sizeOf(loaded.jar()));
-            }
-            serverRefs.pluginSettingsPanel.setExternalVersions(versions);
-            serverRefs.pluginSettingsPanel.setExternalSizes(sizes);
-            java.util.List<String> pending = new java.util.ArrayList<>();
-            for (String id : versions.keySet()) {
-                if (pluginFolder.isRemovalScheduled(id)) {
-                    pending.add(id);
-                }
-            }
-            serverRefs.pluginSettingsPanel.setPendingRemoval(pending);
-            serverRefs.pluginSettingsPanel.setRemoveHandler((id, remove) -> {
-                if (remove) {
-                    return pluginFolder.scheduleRemoval(id);
-                }
-                pluginFolder.cancelRemoval(id);
-                return true;
-            });
-            serverRefs.pluginSettingsPanel.setLoadNotes(external.skipped());
+            wirePluginSettingsPanel(external);
         }
         if (!external.skipped().isEmpty()) {
             int skipped = external.skipped().size();
@@ -768,11 +750,99 @@ public class App extends JFrame {
             folder.applyStaged();
             folder.migrateLegacyJarNames();
             folder.installSeeds(App.class.getClassLoader());
+            folder.ensureApprovalBaseline();
         } catch (RuntimeException e) {
             appendLog("[警告] [外掛] 準備外掛資料夾失敗：" + e);
         }
         return new ExternalPluginLoader(folder.dir(), AppVersion.VERSION, App.class.getClassLoader(),
-                this::appendLog).loadAll(pluginManager);
+                this::appendLog).loadAll(pluginManager, pluginSettingsCoordinator.loadGate());
+    }
+
+    PluginSettingsCoordinator pluginSettingsCoordinator() {
+        return pluginSettingsCoordinator;
+    }
+
+    void wirePluginSettingsPanelForManifestRefresh() {
+        wirePluginSettingsPanel(null);
+    }
+
+    private void wirePluginSettingsPanel(ExternalPluginLoader.Result external) {
+        com.example.ui.PluginSettingsPanel panel = serverRefs.pluginSettingsPanel;
+        PluginSettingsCoordinator.Snapshot snapshot = pluginSettingsCoordinator.scan();
+        panel.setCatalog(snapshot.rows, this::onPluginToggled);
+        panel.setRescanHandler(() -> {
+            PluginSettingsCoordinator.Snapshot again = pluginSettingsCoordinator.scan();
+            panel.setCatalog(again.rows, this::onPluginToggled);
+            panel.setCatalogStatus("已重新掃描外掛資料夾");
+            rewirePluginPanelHandlers(panel, external);
+        });
+        rewirePluginPanelHandlers(panel, external);
+        java.util.List<String> pending = new java.util.ArrayList<>();
+        for (PluginCatalog.Row row : snapshot.rows) {
+            if (pluginFolder.isRemovalScheduled(row.id)) {
+                pending.add(row.id);
+            }
+        }
+        panel.setPendingRemoval(pending);
+        panel.setLoadNotes(pluginLoadNotes(external == null ? List.of() : external.skipped()));
+        for (String id : panel.pluginIds()) {
+            panel.setPluginEnabled(id, pluginManager.isEnabled(id));
+        }
+    }
+
+    private void rewirePluginPanelHandlers(com.example.ui.PluginSettingsPanel panel,
+                                           ExternalPluginLoader.Result external) {
+        PluginSettingsCoordinator.Snapshot snapshot = pluginSettingsCoordinator.scan();
+        panel.setRemoveHandler((id, remove) -> {
+            if (!remove) {
+                pluginFolder.cancelRemoval(id);
+                return true;
+            }
+            boolean official = pluginSettingsCoordinator.isOfficial(id, snapshot.rows);
+            return pluginFolder.scheduleRemoval(id, official);
+        });
+        panel.setInstallHandler(id -> {
+            pluginFolder.approveCustom(id);
+            panel.setCatalogStatus("已核准「" + id + "」，重新啟動後載入");
+            wirePluginSettingsPanel(external);
+        });
+        panel.setSkipHandler(id -> {
+            pluginFolder.skipCustom(id);
+            panel.setCatalogStatus("已略過「" + id + "」");
+            wirePluginSettingsPanel(external);
+        });
+        panel.setDownloadHandler(id -> startOfficialPluginDownload(panel, id));
+    }
+
+    private static java.util.List<String> pluginLoadNotes(java.util.List<String> skipped) {
+        if (skipped == null || skipped.isEmpty()) {
+            return skipped;
+        }
+        java.util.List<String> notes = new java.util.ArrayList<>();
+        for (String line : skipped) {
+            if (line != null && line.contains("尚未核准安裝")) {
+                continue;
+            }
+            notes.add(line);
+        }
+        return notes;
+    }
+
+    private void startOfficialPluginDownload(com.example.ui.PluginSettingsPanel panel, String id) {
+        panel.setCatalogStatus("正在下載…");
+        PluginsManifest.Entry entry = pluginSettingsCoordinator.manifestEntry(id);
+        if (entry == null) {
+            panel.setCatalogStatus("無法下載：尚未取得官方外掛清單，請先檢查更新");
+            return;
+        }
+        clientUpdateUi.downloadOfficialPlugin(entry, message -> SwingUtilities.invokeLater(() -> {
+            panel.setCatalogStatus(message);
+            if (message.startsWith("下載完成")) {
+                PluginSettingsCoordinator.Snapshot again = pluginSettingsCoordinator.scan();
+                panel.setCatalog(again.rows, this::onPluginToggled);
+                rewirePluginPanelHandlers(panel, null);
+            }
+        }));
     }
 
     /** 底部分頁列要藏的入口：使用者取消勾選的，加上沒裝的排程／好友與傳檔。 */

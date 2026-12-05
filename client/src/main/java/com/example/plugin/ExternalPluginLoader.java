@@ -115,7 +115,16 @@ public final class ExternalPluginLoader {
         return jars;
     }
 
+    /** 是否載入該外掛 id；回 false 時略過 jar（例如自製外掛尚未核准）。 */
+  public interface LoadGate {
+        boolean allow(PluginDescriptor descriptor);
+    }
+
     public Result loadAll(PluginManager manager) {
+        return loadAll(manager, null);
+    }
+
+    public Result loadAll(PluginManager manager, LoadGate gate) {
         Objects.requireNonNull(manager, "manager");
         List<Loaded> loaded = new ArrayList<>();
         List<String> skipped = new ArrayList<>();
@@ -123,7 +132,7 @@ public final class ExternalPluginLoader {
             String fileName = jar.getFileName().toString();
             String reason;
             try {
-                reason = loadOne(jar, manager, loaded);
+                reason = loadOne(jar, manager, loaded, gate);
             } catch (Throwable t) { // LinkageError 等：壞掉的 jar 不能拖垮主程式
                 if (t instanceof VirtualMachineError && !(t instanceof StackOverflowError)) {
                     throw (VirtualMachineError) t;
@@ -140,12 +149,15 @@ public final class ExternalPluginLoader {
     }
 
     /** @return null 表示成功；否則是略過原因 */
-    private String loadOne(Path jar, PluginManager manager, List<Loaded> loaded) {
+    private String loadOne(Path jar, PluginManager manager, List<Loaded> loaded, LoadGate gate) {
         PluginDescriptor descriptor;
         try {
             descriptor = PluginDescriptor.read(jar);
         } catch (IOException e) {
             return e.getMessage() == null ? "無法讀取外掛清單" : e.getMessage();
+        }
+        if (gate != null && !gate.allow(descriptor)) {
+            return "尚未核准安裝";
         }
         String compat = incompatibility(descriptor);
         if (compat != null) {
