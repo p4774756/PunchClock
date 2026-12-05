@@ -14,6 +14,7 @@ import java.awt.Component;
 import java.awt.Container;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -172,9 +173,13 @@ public class SettingsLanHubLayoutTest {
         Files.createDirectories(dir);
         Path dest = dir.resolve(name);
         assertTrue(ImageIO.write(img, "png", dest.toFile()));
-        Path extra = Paths.get("/workspace/batch3/shots/client5/after");
-        Files.createDirectories(extra);
-        Files.copy(dest, extra.resolve(name), StandardCopyOption.REPLACE_EXISTING);
+        try {
+            Path extra = Paths.get("/workspace/batch3/shots/client5/after");
+            Files.createDirectories(extra);
+            Files.copy(dest, extra.resolve(name), StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException ignored) {
+            // 本機開發目錄；CI 沒有就略過
+        }
     }
 
     private static final class Shot {
