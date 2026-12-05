@@ -273,12 +273,10 @@ public final class PluginFolder {
             return 0;
         }
         int count = 0;
-        try {
-            Files.createDirectories(dir);
-        } catch (IOException e) {
-            return 0;
-        }
-        for (String jarName : PluginJarNames.orphanWebActionJarNames()) {
+        // 已裝的定時工作還是合併前的舊版（沒有網頁操作引擎）時，先留著舊 web-action jar，
+        // 等合併版下載套用後的下次啟動再刪，避免中間有一段時間排程沒有引擎可用。
+        boolean mergedInstalled = mergedScheduleInstalled();
+        for (String jarName : mergedInstalled ? PluginJarNames.orphanWebActionJarNames() : List.<String>of()) {
             try {
                 if (Files.deleteIfExists(dir.resolve(jarName))) {
                     count++;
@@ -312,6 +310,20 @@ public final class PluginFolder {
             }
         }
         return count;
+    }
+
+    /** 本機的定時工作 jar 是否已是合併網頁操作後的版本（{@link PluginJarNames#MERGED_SCHEDULE_VERSION} 以上）。 */
+    boolean mergedScheduleInstalled() {
+        Path jar = installedById().get("schedule");
+        if (jar == null) {
+            return false;
+        }
+        try {
+            String version = PluginDescriptor.read(jar).version();
+            return ClientUpdatePolicy.compareSemver(version, PluginJarNames.MERGED_SCHEDULE_VERSION) >= 0;
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
     }
 
     /** 啟動時、載入外掛前呼叫：把 {@code *.jar.new} 換成正式 jar。回傳換上的數量。 */

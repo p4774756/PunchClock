@@ -749,6 +749,8 @@ public class App extends JFrame {
             folder.migrateLegacyJarNames();
             folder.migrateMergedSchedulePlugin();
             folder.installSeeds(App.class.getClassLoader());
+            // 種子可能剛換上合併版定時工作；再跑一次以清掉舊 web-action jar
+            folder.migrateMergedSchedulePlugin();
             folder.ensureApprovalBaseline();
         } catch (RuntimeException e) {
             appendLog("[警告] [外掛] 準備外掛資料夾失敗：" + e);

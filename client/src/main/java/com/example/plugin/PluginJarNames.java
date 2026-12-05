@@ -17,6 +17,9 @@ public final class PluginJarNames {
     /** #1420 合併前獨立的網頁操作外掛 id（官方清單不再發佈）。 */
     public static final String LEGACY_WEB_ACTION_ID = "punch-in";
 
+    /** #1420 起定時工作 jar 內含網頁操作引擎的最低版本。 */
+    public static final String MERGED_SCHEDULE_VERSION = "1.1.0";
+
     private static final Map<String, String> FILE_SUFFIX_BY_ID = Map.of(
             "schedule", "timer");
 
