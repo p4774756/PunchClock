@@ -21,7 +21,10 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.HeadlessException;
 import java.awt.RenderingHints;
+import java.awt.Toolkit;
+import java.awt.datatransfer.StringSelection;
 import java.awt.event.FocusAdapter;
 import java.awt.event.InputEvent;
 import java.awt.event.FocusEvent;
@@ -39,6 +42,7 @@ import java.util.prefs.Preferences;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
@@ -49,6 +53,7 @@ import java.util.function.Supplier;
  * #1407：缸下方一排餵食按鈕（薄片、豐年蝦、海藻錠）加同步狀態小字。
  * #1435：餵食鈕有選中狀態並記住上次選的；拿掉多餘的「重新整理」（仍會定時自動同步）；
  * 混濁時畫面依水質濃度變濁。
+ * #1445：缸下方一行低調作者署名與可複製信箱，不彈窗、不搶焦點、無音效。
  */
 public final class AquariumPanel extends JPanel {
 
@@ -87,6 +92,8 @@ public final class AquariumPanel extends JPanel {
     /** 標題列文字色：深藍底上的淺色。 */
     static final Color STATUS_FG = new Color(0xE6F6FF);
     static final String WATER_HINT = "餵藻類能變清";
+    static final String AUTHOR_HANDLE = "p4774756";
+    static final String AUTHOR_COPIED = "已複製信箱";
     /**
      * 主程式的夜間主題會把淺色字改成深色（在深藍標題列上看不到），
      * 所以這個標籤固定用自己的淺色。
@@ -117,6 +124,11 @@ public final class AquariumPanel extends JPanel {
         };
     }
     private final JLabel note = fixedColorLabel(STATUS_FG);
+    /** #1445 缸下方一行作者小字；點一下複製信箱，不彈窗。 */
+    private final JLabel authorLine = fixedColorLabel(new Color(0x8FB3CC));
+    private final Timer authorCopiedTimer = new Timer(1800, e -> refreshAuthorLine());
+    private Consumer<String> emailCopier = AquariumPanel::copyEmailQuietly;
+    private boolean authorCopied;
     private final Random rnd = new Random();
     private final AquariumSubSync subSync;
     private final ExecutorService subNet = Executors.newSingleThreadExecutor(r -> {
@@ -207,7 +219,7 @@ public final class AquariumPanel extends JPanel {
         add(top, BorderLayout.NORTH);
         add(view, BorderLayout.CENTER);
 
-        add(buildFoodBar(), BorderLayout.SOUTH);
+        add(buildSouthBar(), BorderLayout.SOUTH);
         subSync = new AquariumSubSync(() -> clockMs.getAsLong(), this::sendSub, (next, prev) -> updateNote());
         updateNote();
 
@@ -241,6 +253,7 @@ public final class AquariumPanel extends JPanel {
     /** 外掛停用／視窗關閉時呼叫。 */
     public void dispose() {
         timer.stop();
+        authorCopiedTimer.stop();
         endSession(true);
         stopStream();
         net.shutdownNow();
@@ -396,7 +409,104 @@ public final class AquariumPanel extends JPanel {
         sim.bubble(x, y);
     }
 
-    // ---------------------------------------------------------------- 下方餵食列（#1407）
+    // ---------------------------------------------------------------- 下方餵食列（#1407）＋作者一行（#1445）
+
+    private JPanel buildSouthBar() {
+        JPanel south = new JPanel(new BorderLayout(0, 0)) {
+            @Override
+            public Color getBackground() {
+                return BAR_BG;
+            }
+
+            @Override
+            public boolean isOpaque() {
+                return true;
+            }
+        };
+        south.add(buildFoodBar(), BorderLayout.CENTER);
+        south.add(buildAuthorLine(), BorderLayout.SOUTH);
+        return south;
+    }
+
+    private JPanel buildAuthorLine() {
+        JPanel row = new JPanel(new BorderLayout(0, 0)) {
+            @Override
+            public Color getBackground() {
+                return BAR_BG;
+            }
+
+            @Override
+            public boolean isOpaque() {
+                return true;
+            }
+        };
+        row.setBorder(new EmptyBorder(0, 6, 2, 6));
+        authorLine.setFont(UiFonts.chinesePlain(11));
+        authorLine.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        authorLine.setFocusable(false);
+        authorLine.setToolTipText("點一下複製信箱");
+        authorLine.setText(authorLineText(false));
+        authorLine.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                copyAuthorEmail();
+            }
+        });
+        authorCopiedTimer.setRepeats(false);
+        row.add(authorLine, BorderLayout.WEST);
+        row.setPreferredSize(new Dimension(10, Math.max(16, authorLine.getPreferredSize().height + 2)));
+        return row;
+    }
+
+    static String authorEmail() {
+        return "p4774756" + '@' + "gmail.com";
+    }
+
+    static String authorLineText(boolean copied) {
+        if (copied) {
+            return AUTHOR_COPIED;
+        }
+        return "作者 " + AUTHOR_HANDLE + "  " + authorEmail();
+    }
+
+    static void copyEmailQuietly(String text) {
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        try {
+            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text), null);
+        } catch (IllegalStateException | HeadlessException | SecurityException ignored) {
+            // 複製失敗只改提示，不彈窗、不發聲
+        }
+    }
+
+    void copyAuthorEmail() {
+        String mail = authorEmail();
+        if (emailCopier != null) {
+            emailCopier.accept(mail);
+        }
+        authorCopied = true;
+        authorLine.setText(authorLineText(true));
+        authorCopiedTimer.restart();
+    }
+
+    /** 複製提示時間到了，恢復成署名＋信箱。由 Timer 呼叫。 */
+    private void refreshAuthorLine() {
+        authorCopied = false;
+        authorLine.setText(authorLineText(false));
+    }
+
+    String authorLineTextForTests() {
+        return authorLine.getText();
+    }
+
+    boolean authorLineFocusableForTests() {
+        return authorLine.isFocusable();
+    }
+
+    void setEmailCopierForTests(Consumer<String> copier) {
+        this.emailCopier = copier;
+    }
 
     private JPanel buildFoodBar() {
         JPanel bar = new JPanel(new BorderLayout(6, 0)) {
