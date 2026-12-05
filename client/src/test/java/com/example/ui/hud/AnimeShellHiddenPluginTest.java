@@ -3,7 +3,6 @@ package com.example.ui.hud;
 import com.example.plugin.PluginTabs;
 import com.example.plugin.builtin.PeerTransferPlugin;
 import com.example.plugin.builtin.SchedulePlugin;
-import com.example.plugin.builtin.TaiwanIdPlugin;
 import org.junit.Test;
 
 import javax.swing.JPanel;
@@ -18,6 +17,14 @@ import static org.junit.Assert.assertTrue;
 
 /** 「設定 → 外掛」關閉外掛：底部入口立刻隱藏／恢復，分頁索引與核心項目不受影響。 */
 public class AnimeShellHiddenPluginTest {
+
+    /** 身分證外掛已拆成外部 jar（#1361）；這裡只需要它的分頁常數。 */
+    private static final class TaiwanIdPlugin {
+        static final String ID = "taiwan-id";
+        static final String NAV_LABEL = "身分證";
+        static final String TOOLTIP = "產生與驗證臺灣身分證字號（僅供開發測試）";
+        static final String NAV_ICON = "id-card";
+    }
 
     private static AnimeShell newShell(JTabbedPane tabs) {
         for (int i = 0; i < 5; i++) {

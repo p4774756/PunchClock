@@ -11,7 +11,11 @@
 
     <modules>
         <module>shared</module>
+        <module>plugin-api</module>
         <module>client</module>
+        <!-- #1361 工具類外掛各自一個 jar；client-dist 再把它們當種子打進完整版 SysHelper.jar。 -->
+        <module>plugins</module>
+        <module>client-dist</module>
         <module>server</module>
     </modules>
 
@@ -33,6 +37,16 @@
             <dependency>
                 <groupId>com.example</groupId>
                 <artifactId>punchclock-shared</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.example</groupId>
+                <artifactId>punchclock-plugin-api</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.example</groupId>
+                <artifactId>punchclock-client</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

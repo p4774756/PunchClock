@@ -1,5 +1,9 @@
-# SysHelper 桌面包：push tag v* 會建 Release 並上傳 SysHelper.jar，
-# 同時附上相同內容的 SKLbaby.jar，讓 v4.4.11 與更早版本的內建更新仍可下載。
+# SysHelper 桌面包：push tag v* 會建 Release 並上傳：
+# - SysHelper.jar：完整版（主程式＋seed-plugins/ 內建外掛種子），手動下載與舊版更新器用；
+#   同時附上相同內容的 SKLbaby.jar，讓 v4.4.11 與更早版本的內建更新仍可下載。
+# - SysHelper-core.jar：不含外掛的主程式，新版更新器用（#1361）。
+# - syshelper-plugin-*.jar 與 plugins.json：各外掛與清單（id、version、url、sha256、size），
+#   新版更新器逐一比對，只下載有變動的外掛。
 # workflow_dispatch 乾跑：Actions →「Package desktop installers」→ Run workflow，只產 jar artifact、
 # 不建正式 Release。不要用 workflow_dispatch 取代正式發版。
 # 正式發行不再建 dmg／exe（Playwright driver 已改第一次使用時下載，不再打進 jar）。
@@ -31,7 +35,7 @@ jobs:
           else
             gh release create "${GITHUB_REF_NAME}" \
               --title "SysHelper ${GITHUB_REF_NAME#v}" \
-              --notes "SysHelper.jar（需先安裝 Java 11 或以上）。同時附上相同內容的 SKLbaby.jar，供舊版自動更新使用。" \
+              --notes "SysHelper.jar（需先安裝 Java 11 或以上，內含所有外掛）。同時附上相同內容的 SKLbaby.jar，供舊版自動更新使用；SysHelper-core.jar、syshelper-plugin-*.jar 與 plugins.json 供新版更新器逐一更新。" \
               --latest
           fi
 
@@ -54,20 +58,26 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then VERSION="$(mvn -q -pl client -DforceStdout help:evaluate -Dexpression=project.version)"; fi
           mvn -B -q versions:set -DnewVersion="$VERSION" -DgenerateBackupPoms=false
-          mvn -B -q -pl client -am package -DskipTests -P '!git-commit-time'
-          if [[ ! -f client/target/SKLbaby.jar ]]; then
-            cp client/target/SysHelper.jar client/target/SKLbaby.jar
-          fi
+          # #1361 client-dist 會一併建好主程式、外掛，並組出含外掛種子的完整版 SysHelper.jar／SKLbaby.jar。
+          mvn -B -q -pl client-dist -am package -DskipTests -P '!git-commit-time'
           cmp -s client/target/SysHelper.jar client/target/SKLbaby.jar
-          ls -l client/target/SysHelper.jar client/target/SKLbaby.jar
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then TAG="v${VERSION}"; fi
+          mkdir -p dist
+          cp client/target/SysHelper.jar client/target/SKLbaby.jar client/target/SysHelper-core.jar dist/
+          for jar in plugins/*/target/syshelper-plugin-*.jar; do
+            case "$jar" in */original-*) continue ;; esac
+            cp "$jar" dist/
+          done
+          sh scripts/build-plugins-manifest.sh "$TAG" dist/plugins.json
+          cat dist/plugins.json
+          ls -l dist/
 
       - name: Upload shade jar workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: SysHelper-jar
-          path: |
-            client/target/SysHelper.jar
-            client/target/SKLbaby.jar
+          path: dist/
           if-no-files-found: error
 
       - name: Upload jar to GitHub Release
@@ -75,10 +85,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload "${GITHUB_REF_NAME}" \
-            client/target/SysHelper.jar \
-            client/target/SKLbaby.jar \
-            --clobber
+          gh release upload "${GITHUB_REF_NAME}" dist/* --clobber
 
       - name: Upload jar to GitHub Release (published event)
         if: github.event_name == 'release'
@@ -86,7 +93,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${{ github.event.release.tag_name }}"
-          gh release upload "$TAG" \
-            client/target/SysHelper.jar \
-            client/target/SKLbaby.jar \
-            --clobber
+          gh release upload "$TAG" dist/* --clobber

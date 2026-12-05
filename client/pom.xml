@@ -18,6 +18,12 @@
             <artifactId>punchclock-shared</artifactId>
         </dependency>
 
+        <!-- #1361 外掛 API（打進主程式 jar；外部外掛 jar 只在編譯期依賴它）。 -->
+        <dependency>
+            <groupId>com.example</groupId>
+            <artifactId>punchclock-plugin-api</artifactId>
+        </dependency>
+
         <dependency>
             <groupId>com.microsoft.playwright</groupId>
             <artifactId>playwright</artifactId>
@@ -41,18 +47,6 @@
             <artifactId>gson</artifactId>
         </dependency>
 
-        <!-- #1276 PDF 標籤工具本機外掛（AcroForm 欄位編輯、頁面預覽），從網站版搬過來。 -->
-        <dependency>
-            <groupId>org.apache.pdfbox</groupId>
-            <artifactId>pdfbox</artifactId>
-            <version>3.0.8</version>
-        </dependency>
-
-        <dependency>
-            <groupId>org.json</groupId>
-            <artifactId>json</artifactId>
-            <version>20240303</version>
-        </dependency>
 
         <dependency>
             <groupId>org.slf4j</groupId>
@@ -159,7 +153,8 @@
                             <goal>shade</goal>
                         </goals>
                         <configuration>
-                            <outputFile>${project.build.directory}/SysHelper.jar</outputFile>
+                            <!-- #1361 不含外掛的主程式；完整版 SysHelper.jar（含外掛種子）由 client-dist 組出。 -->
+                            <outputFile>${project.build.directory}/SysHelper-core.jar</outputFile>
                             <filters>
                                 <filter>
                                     <artifact>*:*</artifact>
@@ -176,28 +171,6 @@
                                     </manifestEntries>
                                 </transformer>
                             </transformers>
-                        </configuration>
-                    </execution>
-                </executions>
-            </plugin>
-            <!-- 複製一份 SKLbaby.jar（內容與 SysHelper.jar 相同），供舊版內建更新下載。 -->
-            <plugin>
-                <groupId>org.codehaus.mojo</groupId>
-                <artifactId>exec-maven-plugin</artifactId>
-                <version>3.5.0</version>
-                <executions>
-                    <execution>
-                        <id>copy-legacy-sklbaby-jar</id>
-                        <phase>package</phase>
-                        <goals>
-                            <goal>exec</goal>
-                        </goals>
-                        <configuration>
-                            <executable>cp</executable>
-                            <arguments>
-                                <argument>${project.build.directory}/SysHelper.jar</argument>
-                                <argument>${project.build.directory}/SKLbaby.jar</argument>
-                            </arguments>
                         </configuration>
                     </execution>
                 </executions>

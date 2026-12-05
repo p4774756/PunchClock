@@ -1,0 +1,138 @@
+package com.example.plugin;
+
+import com.example.ClientUpdatePolicy;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+/** #1361 逐一比對外掛，只下載有變動的 jar 並校驗 sha256。 */
+public class PluginUpdaterTest {
+
+    @Rule
+    public TemporaryFolder tmp = new TemporaryFolder();
+
+    private static final String BASE = "https://github.com/p4774756/PunchClock/releases/download/v4.5.0/";
+    private static final String SHA_A = "a".repeat(64);
+    private static final String SHA_B = "b".repeat(64);
+
+    private static String entry(String id, String version, String minCore, int api, String sha, long size) {
+        return "{\"id\":\"" + id + "\",\"name\":\"" + id + "\",\"version\":\"" + version + "\","
+                + "\"minCoreVersion\":\"" + minCore + "\",\"apiVersion\":" + api + ","
+                + "\"url\":\"" + BASE + PluginFolder.jarFileName(id) + "\",\"sha256\":\"" + sha + "\",\"size\":" + size + "}";
+    }
+
+    private static PluginsManifest manifest(String... entries) {
+        return PluginsManifest.parse("{\"schema\":1,\"core\":{\"version\":\"4.5.0\",\"sourceDigest\":\"" + "c".repeat(64)
+                + "\"},\"plugins\":[" + String.join(",", entries) + "]}");
+    }
+
+    @Test
+    public void planDownloadsOnlyChangedNewAndCompatiblePlugins() {
+        PluginsManifest m = manifest(
+                entry("same", "1.0.0", "4.0.0", 2, SHA_A, 10),
+                entry("changed", "1.0.1", "4.0.0", 2, SHA_B, 10),
+                entry("brand-new", "1.0.0", "4.0.0", 2, SHA_A, 10),
+                entry("deleted", "1.0.0", "4.0.0", 2, SHA_A, 10),
+                entry("older", "0.9.0", "4.0.0", 2, SHA_B, 10),
+                entry("needs-core", "2.0.0", "9.0.0", 2, SHA_B, 10),
+                entry("needs-api", "2.0.0", "4.0.0", 99, SHA_B, 10));
+        Map<String, PluginUpdater.Installed> installed = new HashMap<>();
+        installed.put("same", new PluginUpdater.Installed("1.0.0", SHA_A));
+        installed.put("changed", new PluginUpdater.Installed("1.0.0", SHA_A));
+        installed.put("older", new PluginUpdater.Installed("1.0.0", SHA_A));
+        installed.put("needs-core", new PluginUpdater.Installed("1.0.0", SHA_A));
+        installed.put("needs-api", new PluginUpdater.Installed("1.0.0", SHA_A));
+
+        List<PluginsManifest.Entry> todo = PluginUpdater.plan(m, installed, Set.of("deleted", "same"),
+                "4.5.0", PluginApi.VERSION);
+
+        List<String> ids = new ArrayList<>();
+        todo.forEach(e -> ids.add(e.descriptor.id()));
+        assertEquals(List.of("changed", "brand-new"), ids);
+        // 主程式也要更新時，用新版號判斷
+        assertTrue(PluginUpdater.plan(m, installed, Set.of(), "9.0.0", PluginApi.VERSION).stream()
+                .anyMatch(e -> e.descriptor.id().equals("needs-core")));
+    }
+
+    @Test
+    public void manifestSkipsMalformedEntries() {
+        PluginsManifest m = PluginsManifest.parse("{\"plugins\":[{\"id\":\"x\"},"
+                + entry("ok", "1.0.0", "", 2, SHA_A, 5) + ",\"junk\"]}");
+        assertEquals(1, m.plugins().size());
+        assertEquals("ok", m.plugins().get(0).descriptor.id());
+    }
+
+    @Test
+    public void syncStagesVerifiedDownloadsAndRejectsBadChecksum() throws Exception {
+        Path dir = tmp.getRoot().toPath().resolve("plugins");
+        PluginFolder folder = new PluginFolder(dir, s -> { });
+        PluginJars.write(folder.jarFor("good"), "good", "good", "1.0.0", "", PluginApi.VERSION);
+
+        Path built = PluginJars.write(tmp.getRoot().toPath().resolve("good-new.jar"), "good", "good", "1.1.0", "", 2);
+        byte[] goodBytes = Files.readAllBytes(built);
+        String goodSha = ClientUpdatePolicy.sha256(built);
+        Path other = PluginJars.write(tmp.getRoot().toPath().resolve("new.jar"), "fresh", "fresh", "1.0.0", "", 2);
+        byte[] freshBytes = Files.readAllBytes(other);
+
+        PluginsManifest m = manifest(
+                entry("good", "1.1.0", "", 2, goodSha, goodBytes.length),
+                entry("fresh", "1.0.0", "", 2, SHA_B, freshBytes.length)); // sha 對不上
+        Map<String, byte[]> served = Map.of(
+                BASE + PluginFolder.jarFileName("good"), goodBytes,
+                BASE + PluginFolder.jarFileName("fresh"), freshBytes);
+        List<String> fetched = new ArrayList<>();
+        PluginUpdater updater = new PluginUpdater(folder, (URI uri) -> {
+            fetched.add(uri.toString());
+            byte[] body = served.get(uri.toString());
+            if (body == null) {
+                throw new IOException("404");
+            }
+            return new ByteArrayInputStream(body);
+        }, s -> { });
+
+        PluginUpdater.Outcome outcome = updater.sync(m, "4.5.0");
+
+        assertEquals(List.of("good v1.1.0"), outcome.updated);
+        assertEquals(List.of("fresh v1.0.0"), outcome.failed);
+        Path staged = dir.resolve(PluginFolder.jarFileName("good") + PluginFolder.STAGED_SUFFIX);
+        assertTrue(Files.isRegularFile(staged));
+        assertFalse(Files.exists(dir.resolve(PluginFolder.jarFileName("fresh") + PluginFolder.STAGED_SUFFIX)));
+        assertEquals("1.0.0", PluginDescriptor.read(folder.jarFor("good")).version()); // 下次啟動才換
+
+        // 再檢查一次：已下載待套用的不會重抓
+        fetched.clear();
+        PluginUpdater.Outcome again = updater.sync(m, "4.5.0");
+        assertTrue(again.updated.isEmpty());
+        assertFalse(fetched.contains(BASE + PluginFolder.jarFileName("good")));
+
+        assertEquals(1, folder.applyStaged());
+        assertEquals("1.1.0", PluginDescriptor.read(folder.jarFor("good")).version());
+    }
+
+    @Test
+    public void refusesUrlsOutsideGithubReleases() throws Exception {
+        Path dir = tmp.getRoot().toPath().resolve("plugins");
+        PluginsManifest m = PluginsManifest.parse("{\"plugins\":[{\"id\":\"evil\",\"version\":\"1.0.0\","
+                + "\"url\":\"https://example.com/evil.jar\",\"sha256\":\"" + SHA_A + "\",\"size\":3}]}");
+        PluginUpdater updater = new PluginUpdater(new PluginFolder(dir, s -> { }),
+                uri -> new ByteArrayInputStream(new byte[]{1, 2, 3}), s -> { });
+        PluginUpdater.Outcome outcome = updater.sync(m, "4.5.0");
+        assertTrue(outcome.updated.isEmpty());
+        assertEquals(1, outcome.failed.size());
+    }
+}

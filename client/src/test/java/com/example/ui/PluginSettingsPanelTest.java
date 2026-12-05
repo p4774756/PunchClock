@@ -92,6 +92,29 @@ public class PluginSettingsPanelTest {
         });
     }
 
+    /** #1361 外部外掛顯示版本，載入略過與更新提示安靜地放在一行。 */
+    @Test
+    public void showsExternalVersionsAndQuietNotes() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            PluginSettingsPanel panel = new PluginSettingsPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
+            panel.setPlugins(Arrays.asList(plugin("schedule", "排程任務", ""), plugin("pdf-tagger", "PDF 標籤", "")),
+                    (id, on) -> { });
+            panel.setExternalVersions(java.util.Map.of("pdf-tagger", "v1.0.0"));
+            assertEquals("內建", panel.versionTextFor("schedule"));
+            assertEquals("外部外掛 v1.0.0", panel.versionTextFor("pdf-tagger"));
+            assertEquals("", panel.noteText());
+
+            panel.setLoadNotes(List.of("bad.jar：缺少外掛清單"));
+            assertTrue(panel.noteText(), panel.noteText().contains("已略過 1 個外掛：bad.jar：缺少外掛清單"));
+            panel.setLoadNotes(List.of());
+            assertEquals("", panel.noteText());
+
+            // 重建列表時保留版本資訊
+            panel.setPlugins(Arrays.asList(plugin("pdf-tagger", "PDF 標籤", "")), (id, on) -> { });
+            assertEquals("外部外掛 v1.0.0", panel.versionTextFor("pdf-tagger"));
+        });
+    }
+
     @Test
     public void userToggleFiresCallbackButProgrammaticSyncDoesNot() throws Exception {
         SwingUtilities.invokeAndWait(() -> {

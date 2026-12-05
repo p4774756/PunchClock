@@ -30,9 +30,16 @@ public final class GithubReleaseUpdateCheck {
     /** 查詢結果：notice 為 null 表示 GitHub 上找不到可用的 jar。 */
     public static final class Result {
         public final HeartbeatService.UpdateNotice notice;
+        /** 最新 Release 附的 {@code plugins.json} 下載位址（#1361）；舊版 Release 沒有時為 null。 */
+        public final String pluginsManifestUrl;
 
         Result(HeartbeatService.UpdateNotice notice) {
+            this(notice, null);
+        }
+
+        Result(HeartbeatService.UpdateNotice notice, String pluginsManifestUrl) {
             this.notice = notice;
+            this.pluginsManifestUrl = pluginsManifestUrl;
         }
     }
 
@@ -81,7 +88,7 @@ public final class GithubReleaseUpdateCheck {
             JsonElement list = getJson("/repos/" + repo + "/releases?per_page=20");
             HeartbeatService.UpdateNotice fromList = parseReleaseList(list, currentVersion);
             if (fromList != null) {
-                return new Result(fromList);
+                return new Result(fromList, pluginsManifestUrl(latestReleaseWithJar(list)));
             }
         } catch (CheckException ex) {
             if (isRateLimit(ex)) {
@@ -90,9 +97,11 @@ public final class GithubReleaseUpdateCheck {
             // 退回 /latest
         }
         JsonElement latest = getJson("/repos/" + repo + "/releases/latest");
-        return new Result(latest != null && latest.isJsonObject()
-                ? parseRelease(latest.getAsJsonObject(), currentVersion, List.of())
-                : null);
+        if (latest == null || !latest.isJsonObject()) {
+            return new Result(null);
+        }
+        JsonObject latestObj = latest.getAsJsonObject();
+        return new Result(parseRelease(latestObj, currentVersion, List.of()), pluginsManifestUrl(latestObj));
     }
 
     private static boolean isRateLimit(CheckException ex) {
@@ -150,6 +159,65 @@ public final class GithubReleaseUpdateCheck {
         return latest == null ? null : parseRelease(latest, currentVersion, history);
     }
 
+    /** 清單中最新一筆非 draft／pre-release、版號合法且有 jar 的 Release；沒有回 null。 */
+    static JsonObject latestReleaseWithJar(JsonElement element) {
+        if (element == null || !element.isJsonArray()) {
+            return null;
+        }
+        for (JsonElement item : element.getAsJsonArray()) {
+            if (item == null || !item.isJsonObject()) {
+                continue;
+            }
+            JsonObject obj = item.getAsJsonObject();
+            if (bool(obj, "draft") || bool(obj, "prerelease")) {
+                continue;
+            }
+            if (!versionFromTag(text(obj, "tag_name")).matches("\\d+\\.\\d+\\.\\d+")) {
+                continue;
+            }
+            if (pickJarAsset(obj) != null) {
+                return obj;
+            }
+        }
+        return null;
+    }
+
+    /** Release 附的 {@code plugins.json} 位址（#1361）；沒有或不在允許清單時回 null。 */
+    static String pluginsManifestUrl(JsonObject release) {
+        JsonObject asset = assetNamed(release, ClientUpdatePolicy.PLUGINS_MANIFEST_FILENAME);
+        if (asset == null) {
+            return null;
+        }
+        String url = text(asset, "browser_download_url");
+        return ClientUpdatePolicy.isAllowedClientUpdateUrl(url) ? url : null;
+    }
+
+    /**
+     * 這版更新器要下載的主程式 jar：Release 同時有外掛清單與 {@code SysHelper-core.jar} 時挑後者
+     * （外掛另外逐一同步，主程式不必再帶一份種子），否則照 {@link #pickJarAsset}。
+     */
+    static JsonObject pickUpdateAsset(JsonObject release) {
+        if (assetNamed(release, ClientUpdatePolicy.PLUGINS_MANIFEST_FILENAME) != null) {
+            JsonObject core = assetNamed(release, ClientUpdatePolicy.CORE_RELEASE_JAR_FILENAME);
+            if (core != null) {
+                return core;
+            }
+        }
+        return pickJarAsset(release);
+    }
+
+    private static JsonObject assetNamed(JsonObject release, String name) {
+        if (release == null || !release.has("assets") || !release.get("assets").isJsonArray()) {
+            return null;
+        }
+        for (JsonElement el : release.getAsJsonArray("assets")) {
+            if (el != null && el.isJsonObject() && name.equals(text(el.getAsJsonObject(), "name"))) {
+                return el.getAsJsonObject();
+            }
+        }
+        return null;
+    }
+
     /** 單筆 Release → 更新通知；版號不合法或沒有可執行 jar 時回 null。 */
     static HeartbeatService.UpdateNotice parseRelease(JsonObject release, String currentVersion,
                                                       List<GithubReleaseNotes.Release> history) {
@@ -163,7 +231,7 @@ public final class GithubReleaseUpdateCheck {
         if (!version.matches("\\d+\\.\\d+\\.\\d+")) {
             return null;
         }
-        JsonObject asset = pickJarAsset(release);
+        JsonObject asset = pickUpdateAsset(release);
         if (asset == null) {
             return null;
         }
@@ -202,7 +270,9 @@ public final class GithubReleaseUpdateCheck {
                 continue;
             }
             String name = text(el.getAsJsonObject(), "name").toLowerCase(Locale.ROOT);
-            if (name.endsWith(".jar") && !name.contains("sources") && !name.contains("javadoc")) {
+            if (name.endsWith(".jar") && !name.contains("sources") && !name.contains("javadoc")
+                    && !name.startsWith(ClientUpdatePolicy.PLUGIN_JAR_PREFIX)
+                    && !name.equals(ClientUpdatePolicy.CORE_RELEASE_JAR_FILENAME.toLowerCase(Locale.ROOT))) {
                 return el.getAsJsonObject();
             }
         }
