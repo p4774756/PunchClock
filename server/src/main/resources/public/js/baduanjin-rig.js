@@ -3,7 +3,7 @@
 // MERIDIAN_CHAINS 保留為各經顏色與舊人偶的骨骼段資料（測試與無 WebGL 時參考）。
 import { MERIDIAN_NAMES } from './baduanjin-data.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
-import { ACUPOINT_DEFAULT_CODES, acupointsByCodes, acupointMeridianPairs } from './private-team-2f-acupoints.js';
+import { ACUPOINT_DEFAULT_CODES, acupointsByCodes, acupointMeridianPairs, keepPolylineOnSide } from './private-team-2f-acupoints.js';
 import { buildBvhFromTriangles, raycastBvh, trianglesFromSkinMeshes } from './private-team-2f-skin-bvh.js';
 import { createRetarget, createSkinAnchors, centerModelOnFeet } from './meridian-rig-model.js';
 import { MERIDIAN_GIRL_URL, isMeridianSkinMaterial, hairFadeForFacing } from './private-team-2f-girl.js';
@@ -113,6 +113,9 @@ export async function createRig(THREE, opts = {}) {
       q.n = n;
       out.push(q);
     }
+    // 左右兩側各自一條，取樣點不准跑到另一側（不橋接左右）
+    const kept = keepPolylineOnSide(out.map((q) => [q[0], q[1], q[2]]), A, B);
+    kept.forEach((q, i) => { if (q !== out[i]) { q.n = out[i].n; out[i] = q; } });
     return out;
   }
   const meridianGroup = new THREE.Group();
@@ -123,12 +126,18 @@ export async function createRig(THREE, opts = {}) {
     const color = MERIDIAN_CHAINS[key].color;
     const segs = [];
     const flowPath = [];
+    let flowDone = false;
     for (const [pa, sa, pb, sb] of acupointMeridianPairs(points, acu)) {
       const A = points[pa].pts[Math.min(sa, points[pa].pts.length - 1)];
       const B = points[pb].pts[Math.min(sb, points[pb].pts.length - 1)];
       const poly = polyline(A, B);
       for (let i = 1; i < poly.length; i++) segs.push(poly[i - 1], poly[i]);
-      if (sa === 0) for (const p of poly) flowPath.push(p);
+      // 流光只走第一條連續路徑（左側）；遇到分支（例如膀胱經第二側線）就停，免得亮點穿越身體跳回背部
+      if (sa === 0 && !flowDone) {
+        const last = flowPath[flowPath.length - 1];
+        if (last && Math.hypot(last[0] - poly[0][0], last[1] - poly[0][1], last[2] - poly[0][2]) > 0.03) flowDone = true;
+        else for (const p of poly) flowPath.push(p);
+      }
     }
     const acuPts = [];
     for (const p of points) {

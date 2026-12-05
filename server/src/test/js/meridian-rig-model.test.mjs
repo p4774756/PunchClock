@@ -128,3 +128,60 @@ test('#1299 八段錦經絡鍵都對得到穴位資料的經絡', async () => {
   const ids = new Set(ACUPOINT_DATA.map((p) => p.meridianId));
   for (const id of ['LU', 'LI', 'ST', 'SP', 'HT', 'SI', 'BL', 'KI', 'PC', 'TE', 'GB', 'LR', 'GV', 'CV']) assert.ok(ids.has(id), id);
 });
+
+import { ACUPOINT_DEFAULT_CODES, ACUPOINT_MERIDIANS, acupointsByCodes, acupointMeridianPairs, sampleMeridianPolyline, pairBridgesSides } from '../../main/resources/public/js/private-team-2f-acupoints.js';
+
+test('左右對稱經絡：沒有任何一段把左側接到右側（每條經都檢查）', () => {
+  const pts = acupointsByCodes(ACUPOINT_DEFAULT_CODES);
+  const bad = [];
+  for (const m of ACUPOINT_MERIDIANS) {
+    for (const [a, sa, b, sb] of acupointMeridianPairs(pts, m.id)) {
+      if (pairBridgesSides(pts[a].pts[sa], pts[b].pts[sb])) bad.push(m.id + ':' + pts[a].code + '→' + pts[b].code);
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('皮膚投影打到另一側時，取樣點會被拉回同一側（心經手到手不再橫過大腿）', () => {
+  const pts = acupointsByCodes(ACUPOINT_DEFAULT_CODES);
+  const mirror = (p) => [-p[0], p[1], p[2]]; // 最壞情況：每個取樣點都被投到對側
+  for (const m of ACUPOINT_MERIDIANS) {
+    for (const [a, sa, b, sb] of acupointMeridianPairs(pts, m.id)) {
+      const A = pts[a].pts[sa], B = pts[b].pts[sb];
+      const poly = sampleMeridianPolyline(A.slice(0, 3), A.slice(3), B.slice(0, 3), B.slice(3), mirror, 0.01);
+      for (let i = 1; i < poly.length; i++) {
+        assert.ok(!pairBridgesSides(poly[i - 1], poly[i]) || !(Math.abs(A[0]) > 0.02 && Math.abs(B[0]) > 0.02 && Math.sign(A[0]) === Math.sign(B[0])),
+          m.id + ' ' + pts[a].code + '→' + pts[b].code + ' 第 ' + i + ' 段跨到另一側');
+      }
+    }
+  }
+});
+
+test('膀胱經背部兩條側線：第二側線從上背（風門旁）分出、經膏肓與志室、在委中合回；距中線約 2 倍', () => {
+  const bl = ACUPOINT_MERIDIANS.find((m) => m.id === 'BL');
+  assert.equal(bl.paths.length, 2);
+  const second = bl.paths[1];
+  assert.equal(second[0], 'BL12');
+  assert.ok(second.includes('BL43') && second.includes('BL52'));
+  assert.equal(second[second.length - 1], 'BL40');
+  assert.ok(bl.paths[0].includes('BL40') && bl.paths[0].indexOf('BL40') < bl.paths[0].indexOf('BL67'), '委中之後沿小腿到小趾');
+  const by = new Map(ACUPOINT_DATA.map((p) => [p.code, p]));
+  for (const [inner, outer] of [['BL14', 'BL43'], ['BL23', 'BL52']]) {
+    for (let s = 0; s < 2; s++) {
+      const xi = Math.abs(by.get(inner).pts[s][0]), xo = Math.abs(by.get(outer).pts[s][0]);
+      const r = xo / xi;
+      assert.ok(r > 1.6 && r < 2.4, inner + '/' + outer + ' 3 寸應約為 1.5 寸的 2 倍，實際 ' + r.toFixed(2));
+      assert.ok(Math.abs(by.get(inner).pts[s][1] - by.get(outer).pts[s][1]) < 0.03, '同一椎體高度');
+    }
+  }
+});
+
+test('膀胱經第一側線（背俞穴）距中線約 1.5 寸、上下平順不外凸', () => {
+  const by = new Map(ACUPOINT_DATA.map((p) => [p.code, p]));
+  const codes = ['BL11', 'BL12', 'BL13', 'BL14', 'BL15', 'BL16', 'BL17', 'BL18', 'BL19', 'BL20', 'BL21', 'BL22', 'BL23'];
+  for (let s = 0; s < 2; s++) {
+    const xs = codes.map((c) => Math.abs(by.get(c).pts[s][0]));
+    for (const x of xs) assert.ok(x > 0.034 && x < 0.05, '第一側線 x=' + x);
+    for (let i = 1; i < xs.length; i++) assert.ok(Math.abs(xs[i] - xs[i - 1]) < 0.006, codes[i] + ' 跳動');
+  }
+});

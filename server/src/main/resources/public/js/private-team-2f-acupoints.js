@@ -79,12 +79,12 @@ export const ACUPOINT_DATA = [
   {"code":"BL14","meridianId":"BL","name":"厥陰俞","zhuyin":"ㄐㄩㄝˊ ㄧㄣ ㄕㄨˋ","meridian":"足太陽膀胱經","group":"講義 91","loc":"第四胸椎下旁開1.5寸","fx":"低血壓、心悸、氣短、肩胛疼痛","source":"handout","pts":[[0.0409,1.3049,0.0641,-0.177,0.019,0.984],[-0.0403,1.305,0.062,0.149,0.002,0.989]]},
   {"code":"BL15","meridianId":"BL","name":"心俞","zhuyin":"ㄒㄧㄣ ㄕㄨˋ","meridian":"足太陽膀胱經","group":"背俞","loc":"第 5 胸椎棘突下，後正中線旁開 1.5 寸。","fx":"","source":"old","pts":[[0.0413,1.2729,0.0625,-0.131,-0.064,0.989],[-0.0414,1.273,0.0614,0.105,-0.029,0.994]]},
   {"code":"BL16","meridianId":"BL","name":"督俞","zhuyin":"ㄉㄨ ㄕㄨˋ","meridian":"足太陽膀胱經","group":"背俞","loc":"第 6 胸椎棘突下，後正中線旁開 1.5 寸。","fx":"","source":"old","pts":[[0.0418,1.2426,0.0579,-0.056,-0.162,0.985],[-0.0439,1.2425,0.0598,0.067,-0.09,0.994]]},
-  {"code":"BL17","meridianId":"BL","name":"膈俞","zhuyin":"ㄍㄜˊ ㄕㄨˋ","meridian":"足太陽膀胱經","group":"講義 92","loc":"第七胸椎下旁開1.5寸","fx":"打嗝、消化不良、腎虧","source":"handout","pts":[[0.044,1.2114,0.0501,0.007,-0.298,0.955],[-0.048,1.2112,0.0542,0.067,-0.231,0.971]]},
-  {"code":"BL18","meridianId":"BL","name":"肝俞","zhuyin":"ㄍㄢ ㄕㄨˋ","meridian":"足太陽膀胱經","group":"講義 93","loc":"第九胸椎下旁開1.5寸","fx":"胃痛、舒肝理氣、目疾、頭風眩暈","source":"handout","pts":[[0.0459,1.1499,0.0284,0.058,-0.178,0.982],[-0.047,1.1499,0.0283,-0.058,-0.178,0.982]]},
-  {"code":"BL19","meridianId":"BL","name":"膽俞","zhuyin":"ㄉㄢˇ ㄕㄨˋ","meridian":"足太陽膀胱經","group":"講義 94","loc":"第十胸椎下旁開1.5寸","fx":"口乾口苦、消化不良、胸肋疼痛","source":"handout","pts":[[0.0552,1.119,0.0238,0.092,-0.081,0.992],[-0.0564,1.119,0.0237,-0.092,-0.081,0.992]]},
-  {"code":"BL20","meridianId":"BL","name":"脾俞","zhuyin":"ㄆㄧˊ ㄕㄨˋ","meridian":"足太陽膀胱經","group":"講義 95","loc":"第十一胸椎下旁開1.5寸","fx":"腸胃脹滿、嘔吐","source":"handout","pts":[[0.0626,1.0882,0.0201,0.286,-0.044,0.957],[-0.0638,1.0882,0.0198,-0.286,-0.044,0.957]]},
-  {"code":"BL21","meridianId":"BL","name":"胃俞","zhuyin":"ㄨㄟˋ ㄕㄨˋ","meridian":"足太陽膀胱經","group":"背俞","loc":"第 12 胸椎棘突下，後正中線旁開 1.5 寸。","fx":"","source":"old","pts":[[0.0526,1.0578,0.0206,0.086,0.058,0.995],[-0.0539,1.0578,0.0205,-0.086,0.058,0.995]]},
-  {"code":"BL22","meridianId":"BL","name":"三焦俞","zhuyin":"ㄙㄢ ㄐㄧㄠ ㄕㄨˋ","meridian":"足太陽膀胱經","group":"背俞","loc":"第 1 腰椎棘突下，後正中線旁開 1.5 寸。","fx":"","source":"old","pts":[[0.0433,1.0276,0.0282,0.042,0.241,0.97],[-0.0444,1.0276,0.0282,-0.073,0.238,0.968]]},
+  {"code":"BL17","meridianId":"BL","name":"膈俞","zhuyin":"ㄍㄜˊ ㄕㄨˋ","meridian":"足太陽膀胱經","group":"講義 92","loc":"第七胸椎下旁開1.5寸","fx":"打嗝、消化不良、腎虧","source":"handout","pts":[[0.043,1.211,0.0499,0.007,-0.298,0.955],[-0.043,1.211,0.0537,0.086,-0.26,0.962]]},
+  {"code":"BL18","meridianId":"BL","name":"肝俞","zhuyin":"ㄍㄢ ㄕㄨˋ","meridian":"足太陽膀胱經","group":"講義 93","loc":"第九胸椎下旁開1.5寸","fx":"胃痛、舒肝理氣、目疾、頭風眩暈","source":"handout","pts":[[0.042,1.15,0.0287,-0.05,-0.169,0.984],[-0.042,1.15,0.0287,0.05,-0.169,0.984]]},
+  {"code":"BL19","meridianId":"BL","name":"膽俞","zhuyin":"ㄉㄢˇ ㄕㄨˋ","meridian":"足太陽膀胱經","group":"講義 94","loc":"第十胸椎下旁開1.5寸","fx":"口乾口苦、消化不良、胸肋疼痛","source":"handout","pts":[[0.042,1.119,0.0248,0.01,-0.089,0.996],[-0.042,1.119,0.0248,-0.01,-0.089,0.996]]},
+  {"code":"BL20","meridianId":"BL","name":"脾俞","zhuyin":"ㄆㄧˊ ㄕㄨˋ","meridian":"足太陽膀胱經","group":"講義 95","loc":"第十一胸椎下旁開1.5寸","fx":"腸胃脹滿、嘔吐","source":"handout","pts":[[0.042,1.088,0.0222,0.022,-0.075,0.997],[-0.042,1.088,0.0222,-0.022,-0.075,0.997]]},
+  {"code":"BL21","meridianId":"BL","name":"胃俞","zhuyin":"ㄨㄟˋ ㄕㄨˋ","meridian":"足太陽膀胱經","group":"背俞","loc":"第 12 胸椎棘突下，後正中線旁開 1.5 寸。","fx":"","source":"old","pts":[[0.042,1.058,0.0215,0.087,0.09,0.992],[-0.042,1.058,0.0215,-0.087,0.09,0.992]]},
+  {"code":"BL22","meridianId":"BL","name":"三焦俞","zhuyin":"ㄙㄢ ㄐㄧㄠ ㄕㄨˋ","meridian":"足太陽膀胱經","group":"背俞","loc":"第 1 腰椎棘突下，後正中線旁開 1.5 寸。","fx":"","source":"old","pts":[[0.041,1.028,0.0283,0.042,0.241,0.97],[-0.041,1.028,0.0283,-0.042,0.241,0.97]]},
   {"code":"BL23","meridianId":"BL","name":"腎俞","zhuyin":"ㄕㄣˋ ㄕㄨˋ","meridian":"足太陽膀胱經","group":"講義 96","loc":"第二腰椎下旁開1.5寸","fx":"腰腿痠麻、遺精、閃腰、頻尿、生理痛不順、瘦腰背臀","source":"handout","pts":[[0.039,0.9986,0.0372,0.118,0.3,0.947],[-0.0398,0.9986,0.0371,-0.118,0.3,0.947]]},
   {"code":"BL28","meridianId":"BL","name":"膀胱俞","zhuyin":"ㄆㄤˊ ㄍㄨㄤ ㄕㄨˋ","meridian":"足太陽膀胱經","group":"講義 97","loc":"第二薦椎下旁開1.5寸","fx":"遺精、遺尿、下肢酸痛無力","source":"handout","pts":[[0.0362,0.8951,0.0914,-0.249,-0.042,0.967],[-0.0366,0.8953,0.0904,0.065,-0.009,0.998]]},
   {"code":"BL30","meridianId":"BL","name":"白環俞","zhuyin":"ㄅㄞˊ ㄏㄨㄢˊ ㄕㄨˋ","meridian":"足太陽膀胱經","group":"講義 98","loc":"腰俞旁開1.5寸","fx":"腰膝酸痛、經痛、白帶","source":"handout","pts":[[0.0334,0.8537,0.0827,-0.156,-0.452,0.878],[-0.0346,0.8536,0.0843,0.167,-0.467,0.868]]},
@@ -351,10 +351,12 @@ export const ACUPOINT_MERIDIANS = [
         "BL67"
       ],
       [
+        "BL12",
         "BL43",
         "BL52",
         "BL53",
-        "BL54"
+        "BL54",
+        "BL40"
       ]
     ]
   },
@@ -578,7 +580,33 @@ export function sampleMeridianPolyline(a, na, b, nb, project, spacing = 0.008) {
     const nrm = [nx / L, ny / L, nz / L];
     out.push(project ? project(p, nrm) : p);
   }
-  return out;
+  return keepPolylineOnSide(out, a, b);
+}
+
+/**
+ * #1299：左右對稱經絡的一段線，兩端都在同一側時，中間取樣點絕不能跑到另一側
+ * （皮膚投影打到另一條腿／另一隻手時會變成橫跨身體的線）。越界的點改回兩端直線內插。
+ */
+export const SIDE_MIDLINE_EPS = 0.02;
+export function keepPolylineOnSide(poly, a, b) {
+  if (!Array.isArray(poly) || poly.length < 2) return poly;
+  const sa = Math.abs(a[0]) > SIDE_MIDLINE_EPS ? Math.sign(a[0]) : 0;
+  const sb = Math.abs(b[0]) > SIDE_MIDLINE_EPS ? Math.sign(b[0]) : 0;
+  if (!sa || sa !== sb) return poly;
+  const n = poly.length - 1;
+  for (let i = 0; i <= n; i++) {
+    const q = poly[i];
+    if (q[0] * sa < 0) {
+      const t = i / n;
+      poly[i] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+    }
+  }
+  return poly;
+}
+
+/** 某段是否跨越左右（兩端分屬身體兩側，且都不在正中線上）。測試用來保證不會橋接左右兩側。 */
+export function pairBridgesSides(a, b) {
+  return Math.abs(a[0]) > SIDE_MIDLINE_EPS && Math.abs(b[0]) > SIDE_MIDLINE_EPS && Math.sign(a[0]) !== Math.sign(b[0]);
 }
 
 export function acupointMeridianPairs(points, meridianId) {
