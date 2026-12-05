@@ -4,11 +4,9 @@ import com.example.service.ClientUpdateCoordinator;
 import com.example.service.ClientUpdateInstaller;
 import com.example.service.GithubReleaseUpdateCheck;
 import com.example.service.HeartbeatService.UpdateNotice;
-import com.example.service.UpdateIdlePolicy;
 import com.example.service.TransferCancel;
 import com.example.service.TransferIo;
 import com.example.ui.NightTheme;
-import com.example.ui.PanelFactory;
 import com.example.ui.TransferProgressDialog;
 import com.example.ui.UiFonts;
 
@@ -17,7 +15,6 @@ import java.awt.*;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.List;
 
 /**
  * 設定頁程式更新：檢查、提示、下載與套用。
@@ -410,10 +407,6 @@ final class AppClientUpdateUi {
         scroll.getVerticalScrollBar().setValue(0);
       }
     });
-  }
-
-  static void fitUpdateDetail(JTextArea area) {
-    PanelFactory.fitRelayHelp(area);
   }
 
   void refreshUpdateButtons() {

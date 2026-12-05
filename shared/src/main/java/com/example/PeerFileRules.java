@@ -133,10 +133,6 @@ public final class PeerFileRules {
         return String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0));
     }
 
-    public static String allowedTypesHint() {
-        return "任意檔案或資料夾（壓縮後最大 " + MAX_SIZE_LABEL + "，雙方都要在線）";
-    }
-
     public static String formatRemaining(long remainingMs) {
         if (remainingMs <= 0) {
             return "已過期";

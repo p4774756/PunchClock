@@ -211,14 +211,6 @@ public class SchedulerService {
     }
 
     /**
-     * 刪除任務紀錄
-     */
-    public void removeTask(String taskId) {
-        cancelTask(taskId, "任務已刪除");
-        tasksMap.remove(taskId);
-    }
-
-    /**
      * 取消所有排程任務
      */
     public void cancelAllTasks() {

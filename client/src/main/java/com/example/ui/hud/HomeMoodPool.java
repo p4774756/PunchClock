@@ -75,10 +75,6 @@ public final class HomeMoodPool {
         return pool[index];
     }
 
-    public static String pickMood(Band band, int lastIndex) {
-        return pick(MOOD[band.ordinal()], lastIndex);
-    }
-
     public static int nextClickIndex(int lastIndex) {
         return nextIndex(CLICK, lastIndex);
     }

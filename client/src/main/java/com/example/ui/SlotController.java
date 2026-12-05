@@ -190,19 +190,6 @@ public class SlotController {
         persistTasks();
     }
 
-    public void setShopStrip(ShopStrip shopStrip) {
-        this.shopStrip = shopStrip;
-        refreshSlotCards();
-    }
-
-    public void setTaskCompletedListener(Consumer<CheckInTask> taskCompletedListener) {
-        this.taskCompletedListener = taskCompletedListener;
-    }
-
-    public void setScheduleDueListener(Consumer<CheckInTask> scheduleDueListener) {
-        this.scheduleDueListener = scheduleDueListener;
-    }
-
     public void refreshSlotCards() {
         SwingUtilities.invokeLater(() -> {
             pruneExpiredSkipDates();
@@ -511,19 +498,6 @@ public class SlotController {
         refreshSlotCards();
     }
 
-    public void scheduleAllEnabledSlots(boolean logSummary) {
-        readConfigFromUi();
-        saveConfig();
-        boolean scheduled = scheduleSlot(WorkSlot.Kind.WORK_IN, true);
-        if (logSummary) {
-            String label = slotLabel(WorkSlot.Kind.WORK_IN);
-            appendLog.accept(scheduled ? "[排程] " + label + "啟用中" : "[排程] " + label + "未啟用");
-        }
-        refreshSlotCards();
-        persistTasks();
-        heartbeatService.sendHeartbeat(appendLog, null);
-    }
-
     private boolean scheduleSlot(WorkSlot.Kind kind, boolean logChanges) {
         return scheduleSlot(kind, logChanges, false, false);
     }
@@ -590,11 +564,6 @@ public class SlotController {
     private LocalDateTime nextSlotTime(int hour, int minute, LocalDateTime after) {
         return SlotScheduleHelper.nextTriggerTime(
                 hour, minute, config.weekdaysOnly, after, activeSkipDates());
-    }
-
-    private LocalDateTime nextSlotTimeAfterToday(int hour, int minute) {
-        return SlotScheduleHelper.nextTriggerTimeAfterTodaysSlot(
-                hour, minute, config.weekdaysOnly, LocalDateTime.now(), activeSkipDates());
     }
 
     private Collection<LocalDate> activeSkipDates() {

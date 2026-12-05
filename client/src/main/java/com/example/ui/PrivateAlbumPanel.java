@@ -116,10 +116,6 @@ public final class PrivateAlbumPanel extends JPanel {
         albumDirectory = directory == null ? PrivateAlbumPaths.defaultDirectory() : directory;
     }
 
-    public Path albumDirectoryForTests() {
-        return albumDirectory;
-    }
-
     public void reload() {
         List<Path> loaded;
         try {
@@ -148,10 +144,6 @@ public final class PrivateAlbumPanel extends JPanel {
 
     public List<Path> listedImagesForTests() {
         return images;
-    }
-
-    public boolean showingViewerForTests() {
-        return viewerIndex >= 0;
     }
 
     public int viewerIndexForTests() {

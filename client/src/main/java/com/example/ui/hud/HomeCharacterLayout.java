@@ -73,10 +73,6 @@ public final class HomeCharacterLayout {
                     bust.y + Math.round(bust.height * FACE_Y));
         }
 
-        public int armTop() {
-            return bust.y + Math.round(bust.height * ARM_TOP_Y);
-        }
-
         public int ledgeY() {
             return bust.y + Math.round(bust.height * LEDGE_Y);
         }

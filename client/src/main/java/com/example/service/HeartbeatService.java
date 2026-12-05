@@ -291,10 +291,6 @@ public class HeartbeatService implements HeartbeatEvents {
         this.avatarEncoded = encoded != null ? encoded.trim() : "";
     }
 
-    public String getAvatarEncoded() {
-        return avatarEncoded;
-    }
-
     public void setStatusText(String text) {
         this.statusText = PeerFileRules.sanitizeStatusText(text);
     }
@@ -635,8 +631,6 @@ public class HeartbeatService implements HeartbeatEvents {
      * 協定：優先讀取 actions[]，並相容舊版單一 action 欄位；peers[] 為其他連線裝置
      */
 
-
-
     /** 供測試與心跳回應解析共用。格式不符時回 null。 */
     public static UpdateNotice parseUpdateNotice(String body) {
         return HeartbeatResponseParser.parseUpdateNotice(body);
@@ -653,7 +647,6 @@ public class HeartbeatService implements HeartbeatEvents {
         return only != null && only.getFileName() != null ? only.getFileName().toString() : "檔案";
     }
 
-
     static String describeTransferFailure(Throwable ex) {
         Throwable t = ex;
         while (t != null && t.getCause() != null && t.getCause() != t) {
@@ -669,9 +662,6 @@ public class HeartbeatService implements HeartbeatEvents {
         }
         return msg;
     }
-
-
-
 
     public void sendPeerMessage(String toClientId, String text, Consumer<String> logger, Consumer<Boolean> callback) {
         peerMessages.sendPeerMessage(toClientId, text, logger, callback);
@@ -723,11 +713,6 @@ public class HeartbeatService implements HeartbeatEvents {
         sendPostHeartbeat(logger, statusCallback);
     }
 
-    public void updateStatus(String status, String message) {
-        this.currentStatus = status;
-        this.message = message;
-    }
-
     public void stopHeartbeat() {
         this.isServiceActive = false;
         stopSse();
@@ -760,7 +745,6 @@ public class HeartbeatService implements HeartbeatEvents {
         }
         return trimmed;
     }
-
 
     @Override
     public HttpClient client() {

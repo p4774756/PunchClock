@@ -3,7 +3,6 @@ package com.example;
 import com.example.service.AutomationService;
 import com.example.service.CheckInHistoryService;
 import com.example.service.ClientUpdateCoordinator;
-import com.example.service.ClientUpdateInstaller;
 import com.example.service.ConfigPersistenceService;
 import com.example.service.HeartbeatService;
 import com.example.service.PlaywrightNodeSupport;
@@ -18,7 +17,6 @@ import com.example.service.PrivateAlbumFolderPicker;
 import com.example.service.PrivateAlbumPaths;
 import com.example.service.TaskPersistenceService;
 import com.example.service.TransferCancel;
-import com.example.service.TransferIo;
 import com.example.plugin.PluginContext;
 import com.example.plugin.PluginManager;
 import com.example.plugin.PluginTabs;
@@ -56,9 +54,7 @@ import com.example.ui.hud.HomeMoodPool;
 import com.example.ui.hud.HomeBrief;
 import com.example.ui.hud.HomePortrait;
 import com.example.ui.hud.ShellDimensions;
-import com.example.ui.PrivateAlbumPanel;
 import com.example.ui.WindowChrome;
-import com.example.ui.WindowShake;
 import com.example.ui.TaskbarPeerUnread;
 
 import javax.swing.*;
@@ -71,7 +67,6 @@ import java.awt.event.ItemEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -482,7 +477,6 @@ public class App extends JFrame {
         content.add(shell, BorderLayout.CENTER);
         homePortrait = new HomePortrait(shell);
         WindowChrome.setFramePortrait(this, homePortrait);
-
 
         setMinimumSize(new Dimension(ShellDimensions.MIN_WIDTH, ShellDimensions.MIN_HEIGHT));
         Dimension def = ShellDimensions.defaultSize();
@@ -995,17 +989,6 @@ public class App extends JFrame {
         PeerChatWindow window = ensureChatWindow(peerId);
         window.showAndFocus();
         presentPendingRelayOffer(peerId, window);
-    }
-
-    /** 使用者從寵物泡泡點進聊天。 */
-    private PeerChatWindow focusChat(String peerId) {
-        if (peerId != null && !peerId.isBlank()) {
-            clearPeerUnread(peerId);
-        }
-        PeerChatWindow window = ensureChatWindow(peerId);
-        WindowShake.bringToFront(window);
-        window.showAndFocus();
-        return window;
     }
 
     private void refreshOpenChatButton() {

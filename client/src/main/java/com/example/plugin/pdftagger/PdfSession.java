@@ -89,12 +89,6 @@ public final class PdfSession implements AutoCloseable {
         return fileName;
     }
 
-    public int cachedPageCount() {
-        synchronized (pagePng) {
-            return pagePng.size();
-        }
-    }
-
     public JSONObject describe() throws IOException {
         JSONObject json = new JSONObject();
         json.put("fileName", fileName);

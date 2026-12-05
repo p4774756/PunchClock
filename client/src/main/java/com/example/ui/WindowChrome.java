@@ -10,7 +10,6 @@ import javax.swing.JPanel;
 import javax.swing.JRootPane;
 import javax.swing.JSlider;
 import javax.swing.JTabbedPane;
-import javax.swing.SwingConstants;
 import javax.swing.border.CompoundBorder;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.LineBorder;
@@ -468,13 +467,6 @@ public final class WindowChrome {
             return new Rectangle();
         }
         return canvas.stageBounds();
-    }
-
-    public static boolean isMaximizedFrame(JComponent canvas) {
-        if (canvas instanceof FrameCanvas) {
-            return isMaximized(((FrameCanvas) canvas).frame);
-        }
-        return false;
     }
 
     public static Rectangle chromeControls(JComponent canvas) {
