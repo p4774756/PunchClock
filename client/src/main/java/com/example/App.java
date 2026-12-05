@@ -20,14 +20,12 @@ import com.example.plugin.ExternalPluginLoader;
 import com.example.plugin.PluginFolder;
 import com.example.plugin.PluginTabs;
 import com.example.plugin.TabOrder;
-import com.example.plugin.builtin.PeerTransferPlugin;
 import com.example.plugin.host.PluginIds;
 import com.example.plugin.host.MissingFeaturePanel;
 import com.example.ui.AppBranding;
 import com.example.ui.AppIconImages;
 import com.example.ui.CloseAction;
 import com.example.ui.CloseChoiceDialog;
-import com.example.ui.FileTransferDialog;
 import com.example.ui.HeartbeatStatusText;
 import com.example.ui.PeerChatRelayCard;
 import com.example.ui.PeerChatWindow;
@@ -88,7 +86,6 @@ public class App extends JFrame {
     final SchedulerService schedulerService;
     final HeartbeatService heartbeatService;
     final RelayProxyService relayProxyService;
-    final com.example.service.LanHubService lanHubService;
     private final TaskPersistenceService persistenceService;
     private final CheckInHistoryService historyService;
     private final ConfigPersistenceService configPersistenceService;
@@ -115,6 +112,8 @@ public class App extends JFrame {
     /** 外掛資料夾 ~/.punchclock/plugins（#1361）；#1368 起也用來排定移除、判斷打卡外掛是不是被使用者移除。 */
     private final PluginFolder pluginFolder = new PluginFolder(PluginFolder.defaultDir(), this::appendLog);
     private PluginTabs pluginTabs;
+    /** 好友與傳檔分頁內容（主程式組好，外掛放進分頁）。 */
+    private JComponent peerTabPanel;
     /** 該有卻沒有分頁的核心功能外掛（排程、好友與傳檔），底部入口要藏起來。 */
     private final Set<String> missingFeatureTabs = new LinkedHashSet<>();
     private PluginContext pluginContext;
@@ -168,14 +167,12 @@ public class App extends JFrame {
 
     final AppPeerTableUi peerTableUi;
     final AppRelayProxyUi relayProxyUi;
-    final AppLanHubUi lanHubUi;
     final AppClientUpdateUi clientUpdateUi;
 
     public App() {
         this.schedulerService = new SchedulerService();
         this.heartbeatService = new HeartbeatService();
         this.relayProxyService = new RelayProxyService();
-        this.lanHubService = new com.example.service.LanHubService();
         this.persistenceService = new TaskPersistenceService();
         this.historyService = new CheckInHistoryService();
         this.configPersistenceService = new ConfigPersistenceService();
@@ -187,12 +184,12 @@ public class App extends JFrame {
                 this::appendLog);
         this.peerTableUi = new AppPeerTableUi(this);
         this.relayProxyUi = new AppRelayProxyUi(this);
-        this.lanHubUi = new AppLanHubUi(this);
         this.clientUpdateUi = new AppClientUpdateUi(this);
 
         initHeartbeatService();
         applyAppIcon();
         registerScheduleHost();
+        registerPeerHost();
         initUI();
         pluginManager.startAll(pluginContext);
         pluginsStarted = true;
@@ -219,6 +216,49 @@ public class App extends JFrame {
     /** 排程任務外掛（#1368 起是獨立 jar）；沒裝或載入失敗時是 null。 */
     static com.example.plugin.host.ScheduleFeature scheduleFeature() {
         return com.example.plugin.host.CoreServices.scheduleFeature();
+    }
+
+    static com.example.plugin.host.PeerFeature peerFeature() {
+        return com.example.plugin.host.CoreServices.peerFeature();
+    }
+
+    /** 外掛啟動前登記：好友與傳檔外掛從這裡拿分頁內容與設定欄位。 */
+    private void registerPeerHost() {
+        com.example.plugin.host.CoreServices.registerPeerHost(new com.example.plugin.host.PeerHost() {
+            @Override
+            public JComponent peerPanel() {
+                return peerTabPanel;
+            }
+
+            @Override
+            public PanelFactory.ServerConfigRefs serverRefs() {
+                return serverRefs;
+            }
+
+            @Override
+            public void saveConfig() {
+                saveCloudConfig();
+            }
+
+            @Override
+            public boolean relayActive() {
+                return relayProxyService.isRunning()
+                        || (serverRefs.relayEnabledCheckBox != null && serverRefs.relayEnabledCheckBox.isSelected());
+            }
+
+            @Override
+            public void stopRelay() {
+                if (serverRefs.relayEnabledCheckBox != null) {
+                    serverRefs.relayEnabledCheckBox.setSelected(false);
+                }
+                relayProxyUi.stopRelayProxy();
+            }
+
+            @Override
+            public void log(String line) {
+                appendLog(line);
+            }
+        });
     }
 
     /** 外掛啟動前登記：排程外掛從這裡拿排程引擎、存檔服務與設定。 */
@@ -441,7 +481,11 @@ public class App extends JFrame {
         };
 
         peerRefs.lanHubPanel = serverRefs.lanHubPanel;
-        pluginManager.register(new PeerTransferPlugin(peerRefs, this::bindPeerInteractionListeners));
+        // #1368 好友與傳檔分頁的內容由主程式組好、接好事件（好友在線、聊天、送檔在核心）；
+        // 分頁本身、傳檔挑選視窗與內網迷你伺服器在好友與傳檔外掛裡。
+        PluginContext ctx = pluginContext;
+        peerTabPanel = com.example.ui.PeerTabPanel.build(peerRefs, ctx::showCloudSettings);
+        bindPeerInteractionListeners();
         // #1361 工具類外掛是 ~/.punchclock/plugins/ 底下的獨立 jar。
         ExternalPluginLoader.Result external = loadExternalPlugins();
         if (serverRefs.pluginSettingsPanel != null) {
@@ -547,7 +591,7 @@ public class App extends JFrame {
 
             @Override
             public void openChat() {
-                shell.openTab(tabIndex(PeerTransferPlugin.ID));
+                shell.openTab(tabIndex(PluginIds.PEER_TRANSFER));
             }
 
             @Override
@@ -1293,7 +1337,7 @@ public class App extends JFrame {
     private void openRecentFriendChat() {
         PeerInfo recent = mostRecentPeer();
         if (!isCloudEnabled() || recent == null || recent.clientId == null || recent.clientId.isBlank()) {
-            shell.openTab(tabIndex(PeerTransferPlugin.ID));
+            shell.openTab(tabIndex(PluginIds.PEER_TRANSFER));
             return;
         }
         openChatForUser(recent.clientId);
@@ -1318,12 +1362,12 @@ public class App extends JFrame {
         }
         if (!isCloudEnabled()) {
             UiFonts.showMessage(owner, "請先到設定啟用雲端，才能傳檔。", "傳送檔案", JOptionPane.INFORMATION_MESSAGE);
-            shell.openTab(tabIndex(PeerTransferPlugin.ID));
+            shell.openTab(tabIndex(PluginIds.PEER_TRANSFER));
             return;
         }
-        List<FileTransferDialog.Friend> friends = transferFriends();
+        List<com.example.ui.TransferPick.Friend> friends = transferFriends();
         if (preselectId != null && friends.stream().noneMatch(friend -> preselectId.equals(friend.clientId))) {
-            friends.add(new FileTransferDialog.Friend(
+            friends.add(new com.example.ui.TransferPick.Friend(
                     preselectId,
                     onlinePeerIds.contains(preselectId),
                     "",
@@ -1331,10 +1375,15 @@ public class App extends JFrame {
         }
         if (friends.isEmpty()) {
             UiFonts.showMessage(owner, "目前沒有可傳送的好友。", "傳送檔案", JOptionPane.INFORMATION_MESSAGE);
-            shell.openTab(tabIndex(PeerTransferPlugin.ID));
+            shell.openTab(tabIndex(PluginIds.PEER_TRANSFER));
             return;
         }
-        FileTransferDialog.Result picked = FileTransferDialog.show(owner, friends, preselectId, initialFiles);
+        com.example.plugin.host.PeerFeature peers = peerFeature();
+        if (peers == null) {
+            appendLog("[檔案] 好友與傳檔外掛沒有載入，無法挑選檔案（設定 → 外掛）");
+            return;
+        }
+        com.example.ui.TransferPick.Result picked = peers.pickTransfer(owner, friends, preselectId, initialFiles);
         if (picked == null) {
             return;
         }
@@ -1345,13 +1394,13 @@ public class App extends JFrame {
         }
     }
 
-    private List<FileTransferDialog.Friend> transferFriends() {
-        List<FileTransferDialog.Friend> friends = new ArrayList<>();
+    private List<com.example.ui.TransferPick.Friend> transferFriends() {
+        List<com.example.ui.TransferPick.Friend> friends = new ArrayList<>();
         for (PeerInfo peer : latestPeers) {
             if (peer == null || peer.clientId == null || peer.clientId.isBlank() || isSelfClientId(peer.clientId)) {
                 continue;
             }
-            friends.add(new FileTransferDialog.Friend(
+            friends.add(new com.example.ui.TransferPick.Friend(
                     peer.clientId,
                     "ONLINE".equalsIgnoreCase(peer.status),
                     peer.appVersion,
@@ -2070,7 +2119,6 @@ public class App extends JFrame {
         }
 
         relayProxyUi.bindRelayProxyListeners();
-        lanHubUi.bindListeners();
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
@@ -2137,7 +2185,6 @@ public class App extends JFrame {
         pluginManager.stopAll();
         heartbeatService.stopHeartbeat();
         relayProxyService.stop();
-        lanHubService.stop();
         if (countdownTimer != null) {
             countdownTimer.stop();
         }
@@ -2251,7 +2298,10 @@ public class App extends JFrame {
             CloudEndpointSettings.setTrustAllSsl(config.trustAllSsl);
         }
         relayProxyUi.applyRelayConfig(config);
-        lanHubUi.applyConfig(config);
+        com.example.plugin.host.PeerFeature peers = peerFeature();
+        if (peers != null) {
+            peers.applyLanConfig(config);
+        }
         applyCharacterThemeSelection(config);
         ignoredUpdateDigest = config.ignoredUpdateDigest == null ? "" : config.ignoredUpdateDigest;
         lastUpdateCheckAt = AppClientUpdateUi.parseUpdateCheckAt(config.lastUpdateCheckAt);
@@ -2447,7 +2497,10 @@ public class App extends JFrame {
         config.trustAllSsl = serverRefs.trustAllSslCheckBox != null
                 && serverRefs.trustAllSslCheckBox.isSelected();
         relayProxyUi.captureRelayConfigInto(config);
-        lanHubUi.captureConfigInto(config);
+        com.example.plugin.host.PeerFeature peers = peerFeature();
+        if (peers != null) {
+            peers.captureLanConfig(config);
+        }
         captureWindowLayoutInto(config);
         config.ignoredUpdateDigest = ignoredUpdateDigest;
         config.lastUpdateCheckAt = lastUpdateCheckAt == null
@@ -2494,7 +2547,6 @@ public class App extends JFrame {
                 pluginManager.stopAll();
                 heartbeatService.stopHeartbeat();
                 relayProxyService.stop();
-                lanHubService.stop();
             } catch (Exception ex) {
                 appendLog("[更新] 關閉前提示：" + ex.getMessage());
             }

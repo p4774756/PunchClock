@@ -1,4 +1,7 @@
-package com.example.ui;
+package com.example.plugin.peers;
+
+import com.example.ui.*;
+import com.example.service.*;
 
 import com.example.PeerFileRules;
 import org.junit.Assume;
@@ -97,7 +100,7 @@ public class FileTransferDialogTest {
                 assertTrue(dialog.selectedClientIds().isEmpty());
                 assertFalse(dialog.canSend());
                 dialog.toggleSelectAllVisible();
-                FileTransferDialog.Result picked = dialog.confirmSelection();
+                TransferPick.Result picked = dialog.confirmSelection();
                 assertEquals(List.of("alpha", "beta"), picked.clientIds());
             });
         } finally {
@@ -121,8 +124,8 @@ public class FileTransferDialogTest {
 
     @Test
     public void oneFriendIsShownAndPreselectedWhenOnline() throws Exception {
-        List<FileTransferDialog.Friend> friends = List.of(
-                new FileTransferDialog.Friend("solo", true, "", ""));
+        List<TransferPick.Friend> friends = List.of(
+                new TransferPick.Friend("solo", true, "", ""));
         withDialog(friends, dialog -> {
             assertEquals(List.of("solo"), dialog.visibleClientIds());
             assertEquals("solo", dialog.selectedClientId());
@@ -135,11 +138,11 @@ public class FileTransferDialogTest {
 
     @Test
     public void searchFiltersByClientIdAndListScrolls() throws Exception {
-        List<FileTransferDialog.Friend> friends = new ArrayList<>();
+        List<TransferPick.Friend> friends = new ArrayList<>();
         for (int i = 0; i < 12; i++) {
-            friends.add(new FileTransferDialog.Friend("peer-" + i, true, i == 3 ? "1.4" : "", ""));
+            friends.add(new TransferPick.Friend("peer-" + i, true, i == 3 ? "1.4" : "", ""));
         }
-        friends.add(new FileTransferDialog.Friend("離線的人", false, "", ""));
+        friends.add(new TransferPick.Friend("離線的人", false, "", ""));
         withDialog(friends, dialog -> {
             assertEquals(13, dialog.visibleClientIds().size());
             assertTrue(dialog.visibleClientIds().get(12).equals("離線的人"));
@@ -190,7 +193,7 @@ public class FileTransferDialogTest {
                 dialog.setNote("  晚點看  ");
                 assertTrue(dialog.removeChosen(file));
                 assertEquals(1, dialog.chosenPaths().size());
-                FileTransferDialog.Result picked = dialog.confirmSelection();
+                TransferPick.Result picked = dialog.confirmSelection();
                 assertEquals(List.of("beta"), picked.clientIds());
                 assertEquals(List.of(dir.toAbsolutePath().normalize()), picked.files());
                 assertEquals("晚點看", picked.note());
@@ -283,20 +286,20 @@ public class FileTransferDialogTest {
         });
     }
 
-    private static List<FileTransferDialog.Friend> sampleFriends() {
+    private static List<TransferPick.Friend> sampleFriends() {
         return List.of(
-                new FileTransferDialog.Friend("alpha", true, "", ""),
-                new FileTransferDialog.Friend("guest", false, "0.9", ""),
-                new FileTransferDialog.Friend("beta", true, "2.0.2", ""),
-                new FileTransferDialog.Friend("", true, "x", ""),
-                new FileTransferDialog.Friend("alpha", true, "dup", ""));
+                new TransferPick.Friend("alpha", true, "", ""),
+                new TransferPick.Friend("guest", false, "0.9", ""),
+                new TransferPick.Friend("beta", true, "2.0.2", ""),
+                new TransferPick.Friend("", true, "x", ""),
+                new TransferPick.Friend("alpha", true, "dup", ""));
     }
 
-    private static void withDialog(List<FileTransferDialog.Friend> friends, DialogCheck check) throws Exception {
+    private static void withDialog(List<TransferPick.Friend> friends, DialogCheck check) throws Exception {
         withDialog(friends, null, check);
     }
 
-    private static void withDialog(List<FileTransferDialog.Friend> friends, String preselectId, DialogCheck check)
+    private static void withDialog(List<TransferPick.Friend> friends, String preselectId, DialogCheck check)
             throws Exception {
         Assume.assumeFalse("headless JVM cannot create the transfer dialog", GraphicsEnvironment.isHeadless());
         FileTransferDialog[] holder = new FileTransferDialog[1];

@@ -30,7 +30,10 @@ final class AppRelayProxyUi {
         app.serverRefs.relayEnabledCheckBox.addActionListener(e -> {
             boolean enabled = app.serverRefs.relayEnabledCheckBox.isSelected();
             if (enabled) {
-                app.lanHubUi.stopForRelay();
+                com.example.plugin.host.PeerFeature peers = App.peerFeature();
+                if (peers != null) {
+                    peers.stopLanForRelay();
+                }
                 startRelayProxy();
             } else {
                 stopRelayProxy();

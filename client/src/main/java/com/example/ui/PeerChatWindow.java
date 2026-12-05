@@ -775,7 +775,7 @@ public class PeerChatWindow extends JFrame {
         for (Path raw : incoming) {
             Path path = raw == null ? null : raw.toAbsolutePath().normalize();
             String label = raw == null || raw.getFileName() == null ? "檔案" : raw.getFileName().toString();
-            String reject = FileTransferDialog.rejection(path);
+            String reject = TransferPick.rejection(path);
             if (reject != null) {
                 problems.append(label).append("：").append(reject).append('\n');
                 continue;

@@ -3,7 +3,6 @@ package com.example;
 import com.example.plugin.PluginManager;
 import com.example.plugin.PluginTabs;
 import com.example.plugin.SysHelperPlugin;
-import com.example.plugin.builtin.PeerTransferPlugin;
 import com.example.plugin.host.PluginIds;
 import com.example.ui.hud.AnimeShell;
 
@@ -20,7 +19,7 @@ public final class PluginNavBinder {
     private static final Set<String> CORE_TAB_IDS = Set.of(
             PluginIds.SCHEDULE,
             PluginTabs.SETTINGS_ID,
-            PeerTransferPlugin.ID,
+            PluginIds.PEER_TRANSFER,
             PluginTabs.LOG_ID
     );
 

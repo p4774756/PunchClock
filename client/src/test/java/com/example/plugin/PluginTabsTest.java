@@ -1,6 +1,5 @@
 package com.example.plugin;
 
-import com.example.plugin.builtin.PeerTransferPlugin;
 import com.example.plugin.host.MissingFeaturePanel;
 import com.example.plugin.host.PluginIds;
 import com.example.ui.PanelFactory;
@@ -46,7 +45,7 @@ public class PluginTabsTest {
             // AnimeShell 的導覽用固定索引（排程 0、設定 1、好友 2、日誌 3）。
             assertEquals(0, f.tabs.indexOf(PluginIds.SCHEDULE));
             assertEquals(1, f.tabs.indexOf(PluginTabs.SETTINGS_ID));
-            assertEquals(2, f.tabs.indexOf(PeerTransferPlugin.ID));
+            assertEquals(2, f.tabs.indexOf(PluginIds.PEER_TRANSFER));
             assertEquals(3, f.tabs.indexOf(PluginTabs.LOG_ID));
             assertEquals(-1, f.tabs.indexOf("nope"));
         });
@@ -58,7 +57,6 @@ public class PluginTabsTest {
             Fixture f = new Fixture();
             assertNotNull(f.peerRefs.peerTable);
             assertNotNull(f.peerRefs.openChatButton);
-            assertEquals(1, f.bindCalls.get());
         });
     }
 
@@ -93,7 +91,6 @@ public class PluginTabsTest {
     /** 與 App.initUI 相同的組裝方式（核心分頁用空面板代替）。 */
     private static final class Fixture {
         final PanelFactory.PeerInteractionRefs peerRefs = new PanelFactory.PeerInteractionRefs();
-        final AtomicInteger bindCalls = new AtomicInteger();
         final AtomicInteger cloudSettingsCalls = new AtomicInteger();
         final PluginManager manager = new PluginManager(msg -> { });
         final PluginContext context = new PluginManagerTest.NoopContext() {
@@ -105,10 +102,13 @@ public class PluginTabsTest {
         final PluginTabs tabs;
 
         Fixture() {
-            manager.register(new PeerTransferPlugin(peerRefs, bindCalls::incrementAndGet));
             List<PluginTabs.Entry> entries = new ArrayList<>(manager.createTabs(context));
             // #1368 排程是獨立外掛；核心測試裡沒有它，用主程式補上的提示頁佔住同一個位置。
             entries.add(MissingFeaturePanel.entry(PluginIds.SCHEDULE));
+            // 好友與傳檔分頁內容由主程式組（外掛只負責把它放進分頁）
+            entries.add(new PluginTabs.Entry(PluginIds.PEER_TRANSFER, PanelFactory.PEER_TAB_LABEL,
+                    "查看在線裝置、傳訊息、傳檔案／資料夾與傳檔狀態", TabOrder.PEER_TRANSFER, true,
+                    com.example.ui.PeerTabPanel.build(peerRefs, context::showCloudSettings)));
             entries.add(new PluginTabs.Entry(PluginTabs.SETTINGS_ID, "設定",
                     "雲端連線與中繼、外觀偏好、版本與程式更新", TabOrder.SETTINGS, false, new JLabel("s")));
             entries.add(new PluginTabs.Entry(PluginTabs.LOG_ID, "系統日誌",

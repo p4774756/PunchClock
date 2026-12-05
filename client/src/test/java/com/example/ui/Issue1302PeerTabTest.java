@@ -1,6 +1,5 @@
 package com.example.ui;
 
-import com.example.plugin.builtin.PeerTransferPlugin;
 import org.junit.Test;
 
 import javax.swing.JComponent;
@@ -23,11 +22,6 @@ import static org.junit.Assert.assertTrue;
 
 /** #1302 好友傳檔頁：單捲軸、底部按鈕、可收合我的身分、離線變灰、窄星號欄。 */
 public class Issue1302PeerTabTest {
-
-    @Test
-    public void pluginFillsHeightSoOnlyTheTableScrolls() {
-        assertTrue(new PeerTransferPlugin(new PanelFactory.PeerInteractionRefs(), () -> { }).fillsHeight());
-    }
 
     @Test
     public void identityCardStartsCollapsedAndToggles() throws Exception {
@@ -65,7 +59,7 @@ public class Issue1302PeerTabTest {
     public void defaultSizeHasNoOuterScrollBarEvenWhenExpanded() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             PanelFactory.PeerInteractionRefs refs = new PanelFactory.PeerInteractionRefs();
-            JComponent body = new PeerTransferPlugin(refs, () -> { }).createPanel(null);
+            JComponent body = PeerTabPanel.build(refs, null);
             JScrollPane outer = CompactShellPanels.wrapFill(body, true);
             NightTheme.apply(body);
             int w = 380;

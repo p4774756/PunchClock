@@ -15,6 +15,8 @@ public final class CoreServices {
     private static volatile CheckInEngine checkInEngine;
     private static volatile ScheduleHost scheduleHost;
     private static volatile ScheduleFeature scheduleFeature;
+    private static volatile PeerHost peerHost;
+    private static volatile PeerFeature peerFeature;
     private static final List<Runnable> listeners = new CopyOnWriteArrayList<>();
 
     private CoreServices() {
@@ -62,6 +64,31 @@ public final class CoreServices {
         }
     }
 
+    /** 主程式在外掛啟動前登記，讓好友與傳檔外掛取得分頁與設定欄位。 */
+    public static void registerPeerHost(PeerHost host) {
+        peerHost = host;
+    }
+
+    public static PeerHost peerHost() {
+        return peerHost;
+    }
+
+    public static PeerFeature peerFeature() {
+        return peerFeature;
+    }
+
+    public static void registerPeerFeature(PeerFeature feature) {
+        peerFeature = feature;
+        fire();
+    }
+
+    public static void unregisterPeerFeature(PeerFeature feature) {
+        if (peerFeature == feature) {
+            peerFeature = null;
+            fire();
+        }
+    }
+
     /** 任何掛勾變動時通知（例如狀態列重新判斷「打卡未運作」）。可在任何執行緒觸發。 */
     public static void addListener(Runnable listener) {
         if (listener != null) {
@@ -88,6 +115,8 @@ public final class CoreServices {
         checkInEngine = null;
         scheduleHost = null;
         scheduleFeature = null;
+        peerHost = null;
+        peerFeature = null;
         listeners.clear();
     }
 }

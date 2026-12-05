@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.example</groupId>
+        <artifactId>punchclock-plugins</artifactId>
+        <version>4.0.0</version>
+    </parent>
+
+    <!-- #1368 好友與傳檔：分頁、傳檔挑選視窗、內網迷你伺服器。好友在線、聊天、收檔與送檔留在主程式。 -->
+    <artifactId>syshelper-plugin-peer-transfer</artifactId>
+
+    <properties>
+        <syshelper.plugin.id>peer-transfer</syshelper.plugin.id>
+        <syshelper.plugin.name>好友與傳檔</syshelper.plugin.name>
+        <syshelper.plugin.class>com.example.plugin.peers.PeerTransferPlugin</syshelper.plugin.class>
+        <syshelper.plugin.apiVersion>3</syshelper.plugin.apiVersion>
+    </properties>
+
+</project>
