@@ -2,6 +2,7 @@ package com.example.plugin.peers;
 
 import com.example.plugin.host.PeerHost;
 import com.example.service.ConfigPersistenceService;
+import com.example.service.LanHubSettings;
 import com.example.ui.NightTheme;
 import com.example.ui.PanelFactory;
 
@@ -51,6 +52,15 @@ final class LanHubController {
         }
         if (refs.lanHubCopyButton != null) {
             refs.lanHubCopyButton.addActionListener(e -> copyShareInfo());
+        }
+        if (refs.lanHubRegenerateButton != null) {
+            refs.lanHubRegenerateButton.addActionListener(e -> showRegenerateConfirm());
+        }
+        if (refs.lanHubRegenerateConfirmButton != null) {
+            refs.lanHubRegenerateConfirmButton.addActionListener(e -> confirmRegenerateToken());
+        }
+        if (refs.lanHubRegenerateCancelButton != null) {
+            refs.lanHubRegenerateCancelButton.addActionListener(e -> hideRegenerateConfirm());
         }
     }
 
@@ -131,6 +141,61 @@ final class LanHubController {
         if (refs.lanHubCopyButton != null) {
             refs.lanHubCopyButton.setEnabled(running);
         }
+        if (refs.lanHubRegenerateButton != null) {
+            boolean pending = refs.lanHubRegenerateConfirmRow != null && refs.lanHubRegenerateConfirmRow.isVisible();
+            refs.lanHubRegenerateButton.setEnabled(LanHubSettings.isValidToken(token) && !pending);
+        }
+    }
+
+    private void showRegenerateConfirm() {
+        if (!LanHubSettings.isValidToken(token)) {
+            return;
+        }
+        if (refs.lanHubRegenerateConfirmRow != null) {
+            refs.lanHubRegenerateConfirmRow.setVisible(true);
+        }
+        if (refs.lanHubRegenerateButton != null) {
+            refs.lanHubRegenerateButton.setEnabled(false);
+        }
+        JPanel panel = refs.lanHubPanel;
+        if (panel != null) {
+            panel.revalidate();
+            panel.repaint();
+        }
+    }
+
+    void hideRegenerateConfirm() {
+        if (refs.lanHubRegenerateConfirmRow != null) {
+            refs.lanHubRegenerateConfirmRow.setVisible(false);
+        }
+        refreshStatus();
+        JPanel panel = refs.lanHubPanel;
+        if (panel != null) {
+            panel.revalidate();
+            panel.repaint();
+        }
+    }
+
+    private void confirmRegenerateToken() {
+        hideRegenerateConfirm();
+        if (!LanHubSettings.isValidToken(token)) {
+            return;
+        }
+        String newToken = LanHubService.generateToken();
+        boolean running = lanHubService.isRunning();
+        token = newToken;
+        if (running) {
+            lanHubService.replaceToken(newToken);
+            host.log("[內網] 已重新產生 Token，舊連線已斷開");
+        } else {
+            host.log("[內網] 已重新產生 Token");
+        }
+        if (refs.lanHubTokenRotateHintLabel != null) {
+            refs.lanHubTokenRotateHintLabel.setText("請通知同事在連線設定重新填心跳 Token。");
+            refs.lanHubTokenRotateHintLabel.setVisible(true);
+        }
+        host.saveConfig();
+        refreshStatus();
     }
 
     private void copyShareInfo() {

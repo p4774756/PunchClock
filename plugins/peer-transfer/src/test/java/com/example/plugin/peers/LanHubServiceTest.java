@@ -425,4 +425,20 @@ public class LanHubServiceTest {
         assertFalse(t.equals(LanHubService.generateToken()));
         assertEquals(LanHubService.DEFAULT_PORT, LanHubService.clampPort(80));
     }
+
+    @Test
+    public void replaceTokenInvalidatesOldBearerAndClearsClients() throws Exception {
+        startLoopback();
+        assertEquals(200, post("/api/heartbeat", beat("小明"), TOKEN).statusCode());
+        assertEquals(1, hub.clientCount());
+        String next = LanHubService.generateToken();
+        hub.replaceToken(next);
+        assertEquals(401, post("/api/heartbeat", beat("小明"), TOKEN).statusCode());
+        assertEquals(200, post("/api/heartbeat", beat("小明"), next).statusCode());
+        assertEquals(1, hub.clientCount());
+        for (String line : logs) {
+            assertFalse(line.contains(next));
+            assertFalse(line.contains(TOKEN));
+        }
+    }
 }

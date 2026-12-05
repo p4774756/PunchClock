@@ -423,6 +423,27 @@ public class PanelFactory {
         refs.lanHubCopyButton = candyButton("複製網址與 Token", CandyButton.Variant.SECONDARY, mainFont,
                 "複製後貼給同事：Server 網址填網址，心跳 Token 填 Token");
         refs.lanHubCopyButton.setEnabled(false);
+        refs.lanHubRegenerateButton = candyButton("重新產生 Token", CandyButton.Variant.SECONDARY, mainFont,
+                "產生新 Token 並存檔；執行中會立刻失效舊 Token 並斷開連線");
+        refs.lanHubRegenerateButton.setEnabled(false);
+        refs.lanHubRegenerateButton.setFocusable(false);
+        refs.lanHubRegenerateConfirmLabel = new JLabel("確定重新產生？請通知同事改填新 Token；執行中會斷開舊連線。");
+        refs.lanHubRegenerateConfirmLabel.setFont(UiFonts.chinesePlain(12));
+        refs.lanHubRegenerateConfirmLabel.setForeground(NightTheme.MUTED);
+        refs.lanHubRegenerateConfirmButton = candyButton("確認", CandyButton.Variant.PRIMARY, mainFont, null);
+        refs.lanHubRegenerateConfirmButton.setFocusable(false);
+        refs.lanHubRegenerateCancelButton = candyButton("取消", CandyButton.Variant.SECONDARY, mainFont, null);
+        refs.lanHubRegenerateCancelButton.setFocusable(false);
+        refs.lanHubRegenerateConfirmRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        refs.lanHubRegenerateConfirmRow.setOpaque(false);
+        refs.lanHubRegenerateConfirmRow.add(refs.lanHubRegenerateConfirmLabel);
+        refs.lanHubRegenerateConfirmRow.add(refs.lanHubRegenerateConfirmButton);
+        refs.lanHubRegenerateConfirmRow.add(refs.lanHubRegenerateCancelButton);
+        refs.lanHubRegenerateConfirmRow.setVisible(false);
+        refs.lanHubTokenRotateHintLabel = new JLabel("");
+        refs.lanHubTokenRotateHintLabel.setFont(UiFonts.chinesePlain(12));
+        refs.lanHubTokenRotateHintLabel.setForeground(NightTheme.MUTED);
+        refs.lanHubTokenRotateHintLabel.setVisible(false);
 
         JPanel enableRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         enableRow.setOpaque(false);
@@ -445,6 +466,7 @@ public class PanelFactory {
         JPanel copyRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         copyRow.setOpaque(false);
         copyRow.add(refs.lanHubCopyButton);
+        copyRow.add(refs.lanHubRegenerateButton);
         pinRow(enableRow);
         pinRow(portRow);
         pinRow(statusRow);
@@ -474,6 +496,10 @@ public class PanelFactory {
         column.add(tokenRow);
         column.add(Box.createVerticalStrut(4));
         column.add(copyRow);
+        column.add(Box.createVerticalStrut(4));
+        column.add(refs.lanHubRegenerateConfirmRow);
+        column.add(Box.createVerticalStrut(4));
+        column.add(refs.lanHubTokenRotateHintLabel);
         column.add(Box.createVerticalStrut(4));
         column.add(refs.lanHubHelpArea);
         return column;
@@ -752,6 +778,13 @@ public class PanelFactory {
         public JTextField lanHubUrlField;
         public JTextField lanHubTokenField;
         public JButton lanHubCopyButton;
+        public JButton lanHubRegenerateButton;
+        public JPanel lanHubRegenerateConfirmRow;
+        public JLabel lanHubRegenerateConfirmLabel;
+        public JButton lanHubRegenerateConfirmButton;
+        public JButton lanHubRegenerateCancelButton;
+        /** 重新產生 Token 後提醒同事改填。 */
+        public JLabel lanHubTokenRotateHintLabel;
         public JTextArea lanHubHelpArea;
         /** Token 預設遮起來，按「顯示」才看得到。 */
         public JToggleButton lanHubShowTokenButton;
