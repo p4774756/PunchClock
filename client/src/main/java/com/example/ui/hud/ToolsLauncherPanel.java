@@ -19,18 +19,21 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
 /**
  * #1281 底部「工具」頁籤的內容：已啟用的外掛以卡片呈現，點一下直接切進該外掛畫面。
  * 外掛變多也不會撐寬底部導覽列。
+ * #1434 卡片用固定尺寸靠左排列、自動換行；只有視窗窄到放不下一張時才縮寬，高度與字級不變。
  */
 final class ToolsLauncherPanel extends JPanel {
 
-    /** #1368 精簡卡片：左邊像素圖示、右邊名稱＋一行說明；欄數依寬度自動調整、卡片撐滿欄寬。 */
-    static final int CARD_MIN_W = 170;
-    static final int CARD_H = 46;
+    /** #1434 固定卡片寬高；視窗變寬時多排幾張，不把卡片拉大或縮小。 */
+    static final int CARD_W = 260;
+    static final int CARD_H = 64;
+    static final int CARD_GAP = 8;
     static final String HINT = "點一下開啟；外掛上方「← 工具」可回來";
 
     private final CardGrid grid = new CardGrid();
@@ -99,25 +102,102 @@ final class ToolsLauncherPanel extends JPanel {
         grid.repaint();
     }
 
+    /** 視窗窄於一張卡片時才縮寬；否則永遠用固定 {@link #CARD_W}。 */
+    static int cardWidthFor(int gridWidth) {
+        if (gridWidth <= 0) {
+            return CARD_W;
+        }
+        return Math.min(CARD_W, gridWidth);
+    }
+
+    /** 依格子寬度計算一行可放幾張固定寬卡片。 */
+    static int columnsFor(int gridWidth) {
+        int cardW = cardWidthFor(gridWidth);
+        return Math.max(1, (Math.max(gridWidth, 0) + CARD_GAP) / (cardW + CARD_GAP));
+    }
+
+    /**
+     * 說明最多兩行：第一行盡量在空白或標點處換行，第二行放不下就加省略號。
+     */
+    static List<String> fitTwoLines(String text, FontMetrics metrics, int width) {
+        List<String> lines = new ArrayList<>(2);
+        if (text == null || text.isEmpty() || width <= 0 || metrics == null) {
+            return lines;
+        }
+        if (metrics.stringWidth(text) <= width) {
+            lines.add(text);
+            return lines;
+        }
+        int cut = 0;
+        for (int i = 1; i <= text.length(); i++) {
+            if (metrics.stringWidth(text.substring(0, i)) <= width) {
+                cut = i;
+            } else {
+                break;
+            }
+        }
+        if (cut <= 0) {
+            lines.add(CandyTheme.fit(text, metrics, width));
+            return lines;
+        }
+        int pretty = lastBreak(text, cut);
+        if (pretty > 0) {
+            cut = pretty;
+        }
+        String line1 = rtrim(text.substring(0, cut));
+        String rest = ltrim(text.substring(cut));
+        if (line1.isEmpty() && !rest.isEmpty()) {
+            return fitTwoLines(rest, metrics, width);
+        }
+        lines.add(line1);
+        if (!rest.isEmpty()) {
+            lines.add(CandyTheme.fit(rest, metrics, width));
+        }
+        return lines;
+    }
+
+    private static int lastBreak(String text, int end) {
+        int min = Math.max(1, end / 2);
+        for (int i = end; i >= min; i--) {
+            char c = text.charAt(i - 1);
+            if (c == ' ' || c == '\t' || c == '、' || c == '，' || c == ',' || c == '。' || c == '；'
+                    || c == '：' || c == ':' || c == '/' || c == '／') {
+                return i;
+            }
+        }
+        return end;
+    }
+
+    private static String rtrim(String s) {
+        int end = s.length();
+        while (end > 0 && Character.isWhitespace(s.charAt(end - 1))) {
+            end--;
+        }
+        return s.substring(0, end);
+    }
+
+    private static String ltrim(String s) {
+        int start = 0;
+        while (start < s.length() && Character.isWhitespace(s.charAt(start))) {
+            start++;
+        }
+        return s.substring(start);
+    }
+
     /** 依寬度自動換行的卡片格；高度跟著列數走，窄視窗也不會裁掉最後一排。 */
     private static final class CardGrid extends JPanel {
-        private static final int GAP = 6;
-        private int lastRows = -1;
+        private int lastWidth = -1;
 
         CardGrid() {
             super(null);
             addComponentListener(new java.awt.event.ComponentAdapter() {
                 @Override
                 public void componentResized(java.awt.event.ComponentEvent e) {
-                    if (rowsFor(getWidth()) != lastRows) {
+                    if (getWidth() != lastWidth) {
                         revalidate();
                     }
                 }
             });
-        }
-
-        private int columnsFor(int width) {
-            return Math.max(1, (Math.max(width, CARD_MIN_W) + GAP) / (CARD_MIN_W + GAP));
         }
 
         private int rowsFor(int width) {
@@ -128,28 +208,29 @@ final class ToolsLauncherPanel extends JPanel {
 
         @Override
         public Dimension getPreferredSize() {
-            int width = getWidth() > 0 ? getWidth() : (getParent() != null && getParent().getWidth() > 0 ? getParent().getWidth() : 420);
+            int width = getWidth() > 0 ? getWidth()
+                    : (getParent() != null && getParent().getWidth() > 0 ? getParent().getWidth() : 420);
             int rows = rowsFor(width);
-            return new Dimension(CARD_MIN_W, rows * CARD_H + (rows - 1) * GAP);
+            return new Dimension(cardWidthFor(width), rows * CARD_H + Math.max(0, rows - 1) * CARD_GAP);
         }
 
         @Override
         public void doLayout() {
-            int width = Math.max(getWidth(), CARD_MIN_W);
+            int width = Math.max(0, getWidth());
+            int cardW = cardWidthFor(width);
             int cols = columnsFor(width);
-            int cardW = (width - (cols - 1) * GAP) / cols;
             int i = 0;
             for (java.awt.Component c : getComponents()) {
                 int col = i % cols;
                 int row = i / cols;
                 if (c instanceof Card) {
-                    c.setBounds(col * (cardW + GAP), row * (CARD_H + GAP), cardW, CARD_H);
+                    c.setBounds(col * (cardW + CARD_GAP), row * (CARD_H + CARD_GAP), cardW, CARD_H);
                 } else {
-                    c.setBounds(0, 0, getWidth(), 24);
+                    c.setBounds(0, 0, width, 24);
                 }
                 i++;
             }
-            lastRows = rowsFor(getWidth());
+            lastWidth = width;
         }
     }
 
@@ -183,9 +264,10 @@ final class ToolsLauncherPanel extends JPanel {
         Card(AnimeShell.ExtraNavItem item, Consumer<AnimeShell.ExtraNavItem> open) {
             this.item = item;
             this.icon = TabNavIcon.iconForPlugin(item.id(), item.iconId());
-            setPreferredSize(new Dimension(CARD_MIN_W, CARD_H));
+            setPreferredSize(new Dimension(CARD_W, CARD_H));
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            setToolTipText(item.tooltip().isEmpty() ? item.label() : item.label() + "：" + item.tooltip());
+            String tip = item.tooltip().isEmpty() ? item.label() : item.label() + "：" + item.tooltip();
+            setToolTipText(tip);
             addMouseListener(new MouseAdapter() {
                 @Override
                 public void mouseEntered(MouseEvent e) {
@@ -224,15 +306,20 @@ final class ToolsLauncherPanel extends JPanel {
                 FontMetrics nm = g.getFontMetrics();
                 g.setFont(UiFonts.chinesePlain(11));
                 FontMetrics sm = g.getFontMetrics();
-                int block = nm.getHeight() + (sub.isEmpty() ? 0 : sm.getHeight());
-                int top = (getHeight() - block) / 2;
+                List<String> subLines = sub.isEmpty() ? List.of() : fitTwoLines(sub, sm, tw);
+                int block = nm.getHeight() + subLines.size() * sm.getHeight();
+                int top = Math.max(0, (getHeight() - block) / 2);
                 g.setFont(UiFonts.chineseBold(12));
                 g.setColor(CandyTheme.INK);
                 g.drawString(CandyTheme.fit(item.label(), nm, tw), tx, top + nm.getAscent());
-                if (!sub.isEmpty()) {
+                if (!subLines.isEmpty()) {
                     g.setFont(UiFonts.chinesePlain(11));
                     g.setColor(CandyTheme.MUTED);
-                    g.drawString(CandyTheme.fit(sub, sm, tw), tx, top + nm.getHeight() + sm.getAscent());
+                    int y = top + nm.getHeight();
+                    for (String line : subLines) {
+                        g.drawString(line, tx, y + sm.getAscent());
+                        y += sm.getHeight();
+                    }
                 }
             } finally {
                 g.dispose();
