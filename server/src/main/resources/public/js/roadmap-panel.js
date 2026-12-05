@@ -61,6 +61,17 @@ export function summaryCopy(doc) {
   return '進行中 ' + counts.inProgress + ' 張 · 待開發 ' + counts.queued + ' 張 · 近期已完成 ' + counts.closed + ' 張';
 }
 
+/** #1443 窄螢幕摘要：一行小字，不含「張」。timeLabel 是台北時分，例如 05:43。 */
+export function compactSummaryCopy(doc, timeLabel) {
+  const counts = countRoadmapIssues(doc);
+  let line = '進行中 ' + counts.inProgress + '・待開發 ' + counts.queued + '・近期完成 ' + counts.closed;
+  const clock = timeLabel == null ? '' : String(timeLabel).trim();
+  if (clock) {
+    line += '・' + clock + ' 更新';
+  }
+  return line;
+}
+
 export function defaultRoadmapFilter(doc) {
   const counts = countRoadmapIssues(doc);
   if (counts.inProgress > 0) return 'in_progress';
@@ -310,6 +321,13 @@ export function formatTaipeiTime(value) {
   return get('year') + '/' + get('month') + '/' + get('day') + ' ' + get('hour') + ':' + get('minute') + ' 台北';
 }
 
+/** 台北時區的時:分，給窄螢幕摘要用。 */
+export function formatTaipeiClock(value) {
+  const full = formatTaipeiTime(value);
+  const hit = full.match(/(\d{2}:\d{2})/);
+  return hit ? hit[1] : '';
+}
+
 export function emptyDevStatusMessage(data) {
   if (!data) return '暫時讀不到開發進度';
   if (data.message) return String(data.message);
@@ -457,6 +475,7 @@ export function createRoadmapController(opts) {
   const root = doc && doc.getElementById ? doc.getElementById('roadmapBoard') : null;
   const headline = root && root.querySelector('[data-roadmap-headline]');
   const updatedEl = root && root.querySelector('[data-roadmap-updated]');
+  const compactEl = root && root.querySelector('[data-roadmap-compact-summary]');
   const listEl = root && root.querySelector('[data-roadmap-list]');
   const noteEl = root && root.querySelector('[data-roadmap-note]');
   const sourceEl = root && root.querySelector('[data-roadmap-source]');
@@ -546,10 +565,13 @@ export function createRoadmapController(opts) {
     }
     const copy = summaryCopy(latest);
     if (headline) headline.textContent = copy;
+    const stamp = latest && (latest.fetchedAt || latest.updatedAt);
     if (updatedEl) {
-      const stamp = latest && (latest.fetchedAt || latest.updatedAt);
       const label = formatTaipeiTime(stamp);
       updatedEl.textContent = label ? ('更新於 ' + label) : '';
+    }
+    if (compactEl) {
+      compactEl.textContent = compactSummaryCopy(latest, formatTaipeiClock(stamp));
     }
     if (noteEl) {
       if (latest && latest.message && (!latest.issues || !latest.issues.length)) {
