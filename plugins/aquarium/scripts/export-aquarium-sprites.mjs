@@ -6,8 +6,8 @@ import { deflateSync } from 'zlib';
 import { mkdirSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
-import { spriteGrid, gridToPixels, hash2 } from '../../server/src/main/resources/public/js/pixel-aquarium-art.js';
-import { subGrid, SUB_PROP_FRAMES } from '../../server/src/main/resources/public/js/pixel-aquarium-sub.js';
+import { spriteGrid, gridToPixels, hash2 } from '../../../server/src/main/resources/public/js/pixel-aquarium-art.js';
+import { subGrid, SUB_PROP_FRAMES } from '../../../server/src/main/resources/public/js/pixel-aquarium-sub.js';
 
 const outDir = join(dirname(fileURLToPath(import.meta.url)), '../src/main/resources/aquarium');
 mkdirSync(outDir, { recursive: true });

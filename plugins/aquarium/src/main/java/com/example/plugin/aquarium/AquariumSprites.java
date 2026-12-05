@@ -9,7 +9,7 @@ import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
 
-/** 從 classpath 載入網頁版同一份像素精靈（client/scripts/export-aquarium-sprites.mjs 輸出）。 */
+/** 從 classpath 載入網頁版同一份像素精靈（plugins/aquarium/scripts/export-aquarium-sprites.mjs 輸出）。 */
 final class AquariumSprites {
 
     private static final Map<String, BufferedImage[][]> CACHE = new HashMap<>();

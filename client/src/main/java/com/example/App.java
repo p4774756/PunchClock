@@ -25,7 +25,6 @@ import com.example.plugin.PluginTabs;
 import com.example.plugin.TabOrder;
 import com.example.plugin.builtin.PeerTransferPlugin;
 import com.example.plugin.builtin.SchedulePlugin;
-import com.example.plugin.builtin.PixelAquariumPlugin;
 import com.example.ui.AppBranding;
 import com.example.ui.AppIconImages;
 import com.example.ui.CloseAction;
@@ -375,7 +374,6 @@ public class App extends JFrame {
                     }
                 }));
         pluginManager.register(new PeerTransferPlugin(peerRefs, this::bindPeerInteractionListeners));
-        pluginManager.register(new PixelAquariumPlugin(this::currentCloudServerUrl));
         // #1361 工具類外掛是 ~/.punchclock/plugins/ 底下的獨立 jar。
         ExternalPluginLoader.Result external = loadExternalPlugins();
         if (serverRefs.pluginSettingsPanel != null) {

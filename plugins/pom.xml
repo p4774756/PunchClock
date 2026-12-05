@@ -25,6 +25,7 @@
         <module>pdf-tagger</module>
         <module>formatter</module>
         <module>git-tools</module>
+        <module>aquarium</module>
     </modules>
 
     <properties>
