@@ -125,12 +125,31 @@
 
 /* author display 會蓋過 UA 的 [hidden]；沒有檔時按鈕不可見。 */
 .download-btn[hidden],
+.download-core-note[hidden],
+.download-alt[hidden],
+.download-core-step[hidden],
 .download-unavailable[hidden] {
   display: none !important;
 }
 
 .download-unavailable {
   color: #6a5060;
+}
+
+.download-body > .download-core-note {
+  color: #3d4f68;
+  font-size: 14px;
+}
+
+.download-body > .download-alt {
+  margin: 0.2rem 0 0.4rem;
+  font-size: 13px;
+  color: #3d4f68;
+}
+
+.download-alt a {
+  color: #163a70;
+  font-weight: 700;
 }
 
 .download-foot {

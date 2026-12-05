@@ -135,4 +135,33 @@ public class PluginUpdaterTest {
         assertTrue(outcome.updated.isEmpty());
         assertEquals(1, outcome.failed.size());
     }
+
+    /** #1430：資料夾裡還沒有的官方外掛，「下載安裝」直接放成正式 jar（才能馬上熱載入），並清除已移除紀錄。 */
+    @Test
+    public void downloadOfficialInstallsDirectlyWhenNotPresent() throws Exception {
+        PluginFolder folder = new PluginFolder(tmp.getRoot().toPath().resolve("plugins"), s -> { });
+        Path built = PluginJars.write(tmp.getRoot().toPath().resolve("built.jar"), "tool", "tool", "1.0.0", "", 2);
+        byte[] body = Files.readAllBytes(built);
+        PluginsManifest m = manifest(entry("tool", "1.0.0", "4.0.0", 2, ClientUpdatePolicy.sha256(built), body.length));
+        folder.state().markOfficialRemoved("tool");
+        PluginUpdater updater = new PluginUpdater(folder, uri -> new ByteArrayInputStream(body), s -> { });
+        updater.downloadOfficial(m.plugins().get(0));
+        assertTrue("正式 jar 在", Files.isRegularFile(folder.jarFor("tool")));
+        assertFalse("不留 .new", Files.exists(folder.dir().resolve(PluginFolder.jarFileName("tool") + PluginFolder.STAGED_SUFFIX)));
+        assertTrue(folder.installedById().containsKey("tool"));
+        assertFalse(folder.state().removedOfficialIds().contains("tool"));
+    }
+
+    /** #1430：同 id 的 jar 已在資料夾（可能正在執行）時仍存成 .new，不覆蓋執行中的檔案。 */
+    @Test
+    public void downloadOfficialStagesWhenJarAlreadyThere() throws Exception {
+        PluginFolder folder = new PluginFolder(tmp.getRoot().toPath().resolve("plugins"), s -> { });
+        PluginJars.write(folder.jarFor("tool"), "tool", "tool", "1.0.0", "", 2);
+        Path built = PluginJars.write(tmp.getRoot().toPath().resolve("built.jar"), "tool", "tool", "1.1.0", "", 2);
+        byte[] body = Files.readAllBytes(built);
+        PluginsManifest m = manifest(entry("tool", "1.1.0", "4.0.0", 2, ClientUpdatePolicy.sha256(built), body.length));
+        new PluginUpdater(folder, uri -> new ByteArrayInputStream(body), s -> { }).downloadOfficial(m.plugins().get(0));
+        assertTrue(Files.isRegularFile(folder.dir().resolve(PluginFolder.jarFileName("tool") + PluginFolder.STAGED_SUFFIX)));
+        assertEquals("1.0.0", PluginDescriptor.read(folder.jarFor("tool")).version());
+    }
 }

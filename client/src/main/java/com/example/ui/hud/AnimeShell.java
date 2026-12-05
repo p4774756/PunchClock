@@ -107,6 +107,7 @@ public final class AnimeShell extends JPanel {
     private static final int TOOLS_BAR_H = 26;
     private static final int TOOLS_BACK = -5;
     private final ToolsLauncherPanel toolsPanel = new ToolsLauncherPanel();
+    private Runnable managePluginsHandler;
     private javax.swing.JComponent toolsHolder;
     private int toolsTabIndex = -1;
     private boolean checkInUiVisible = true;
@@ -440,6 +441,7 @@ public final class AnimeShell extends JPanel {
 
     /** #1298 「工具」頁籤右上角「管理外掛…」要做的事（由 App 切到設定 → 外掛）。 */
     public void setManagePluginsHandler(Runnable handler) {
+        this.managePluginsHandler = handler;
         toolsPanel.setOnManagePlugins(handler);
     }
 
@@ -860,6 +862,11 @@ public final class AnimeShell extends JPanel {
         void sendFile();
 
         String paintKey();
+
+        /** #1430 一個外掛都沒裝時首頁泡泡顯示下載提示。 */
+        default boolean noPluginsInstalled() {
+            return false;
+        }
     }
 
     public static void hideTabStrip(JTabbedPane tabs) {
@@ -1098,6 +1105,12 @@ public final class AnimeShell extends JPanel {
                 } else {
                     openTab(3);
                 }
+                greet();
+                return;
+            }
+            if (board.bubbleOpensPlugins() && managePluginsHandler != null) {
+                managePluginsHandler.run();
+                return;
             }
             greet();
             return;
@@ -1191,7 +1204,8 @@ public final class AnimeShell extends JPanel {
         List<CheckInTask> tasks = homeActions == null ? List.of() : homeActions.tasks();
         String mood = homeActions == null ? "" : homeActions.moodLine();
         String flash = eventUntil > System.currentTimeMillis() ? eventFlash : "";
-        board.setBubble(HomeBubbleFormat.resolve(brief, tasks, flash, mood, checkInUiVisible));
+        board.setBubble(HomeBubbleFormat.resolve(brief, tasks, flash, mood, checkInUiVisible,
+                homeActions != null && homeActions.noPluginsInstalled()));
     }
 
     private int hit(int x, int y) {

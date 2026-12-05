@@ -164,14 +164,24 @@ public final class PluginUpdater {
         return new Outcome(updated, failed);
     }
 
-    /** 下載單一外掛（例如設定頁「下載安裝」）；成功後清官方移除紀錄。 */
+    /**
+     * 下載單一外掛（例如設定頁「下載安裝」）；成功後清官方移除紀錄。
+     *
+     * <p>資料夾裡還沒有這個外掛時直接放成正式 jar，App 馬上就能熱載入（#1419、#1430）；
+     * 已經有同 id 的 jar（可能正在執行）才存成 {@code .new}，下次啟動再換。
+     */
     public void downloadOfficial(PluginsManifest.Entry entry) throws IOException, InterruptedException {
-        download(entry);
+        boolean direct = !folder.installedById().containsKey(entry.descriptor.id());
+        download(entry, direct);
         folder.clearOfficialRemoved(entry.descriptor.id());
         folder.markKnown(Set.of(entry.descriptor.id()));
     }
 
     void download(PluginsManifest.Entry entry) throws IOException, InterruptedException {
+        download(entry, false);
+    }
+
+    void download(PluginsManifest.Entry entry, boolean direct) throws IOException, InterruptedException {
         if (!ClientUpdatePolicy.isAllowedClientUpdateUrl(entry.url)) {
             throw new IOException("下載位址不在允許清單");
         }
@@ -190,8 +200,14 @@ public final class PluginUpdater {
                 throw new IOException("下載的外掛 id 不符");
             }
             Path staged = folder.dir().resolve(PluginFolder.jarFileName(got.id()) + PluginFolder.STAGED_SUFFIX);
-            PluginFolder.move(temp, staged);
-            temp = null;
+            if (direct) {
+                PluginFolder.move(temp, folder.jarFor(got.id()));
+                temp = null;
+                Files.deleteIfExists(staged);
+            } else {
+                PluginFolder.move(temp, staged);
+                temp = null;
+            }
         } finally {
             if (temp != null) {
                 Files.deleteIfExists(temp);

@@ -28,15 +28,22 @@ public final class HomeBubbleFormat {
         public final boolean openLog;
         /** 氛圍句可輪播、打字淡出。 */
         public final boolean ambientMood;
+        /** 點泡泡要切到「設定 → 外掛」時為 true（#1430 沒有任何外掛的提示）。 */
+        public final boolean openPlugins;
 
         BubbleLine(String text, boolean openLog) {
             this(text, openLog, false);
         }
 
         BubbleLine(String text, boolean openLog, boolean ambientMood) {
+            this(text, openLog, ambientMood, false);
+        }
+
+        BubbleLine(String text, boolean openLog, boolean ambientMood, boolean openPlugins) {
             this.text = text;
             this.openLog = openLog;
             this.ambientMood = ambientMood;
+            this.openPlugins = openPlugins;
         }
     }
 
@@ -48,12 +55,25 @@ public final class HomeBubbleFormat {
         return resolve(brief, tasks, eventFlash, moodLine, true);
     }
 
+    /** #1430 沒有安裝任何外掛時，首頁泡泡的一行低調提示。 */
+    public static final String NO_PLUGINS_HINT = "還沒有安裝外掛。到「設定 → 外掛」下載需要的工具。";
+
     public static BubbleLine resolve(
             HomeBrief brief,
             List<CheckInTask> tasks,
             String eventFlash,
             String moodLine,
             boolean showCheckIn) {
+        return resolve(brief, tasks, eventFlash, moodLine, showCheckIn, false);
+    }
+
+    public static BubbleLine resolve(
+            HomeBrief brief,
+            List<CheckInTask> tasks,
+            String eventFlash,
+            String moodLine,
+            boolean showCheckIn,
+            boolean noPlugins) {
         if (showCheckIn) {
             if (brief != null && brief.failed > 0) {
                 return new BubbleLine("有任務失敗了，點我查看日誌。", true);
@@ -69,6 +89,9 @@ public final class HomeBubbleFormat {
         }
         if (eventFlash != null && !eventFlash.isBlank()) {
             return new BubbleLine(eventFlash.trim(), false);
+        }
+        if (noPlugins) {
+            return new BubbleLine(NO_PLUGINS_HINT, false, false, true);
         }
         if (moodLine != null && !moodLine.isBlank()) {
             return new BubbleLine(moodLine.trim(), false, true);

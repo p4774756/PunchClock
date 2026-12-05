@@ -109,6 +109,60 @@ public class PublicDownloadRoutesTest {
         assertFalse(body.contains("punchclock-client-standalone"));
     }
 
+    private static final String CORE_DOWNLOAD =
+            "https://github.com/p4774756/PunchClock/releases/download/v1.9.0/SysHelper-core.jar";
+
+    private void startWithCoreRelease() {
+        ClientRelease release = new ClientRelease("1.9.0", "2026-12-06T00:00:00Z", SHA, 6_476_210L,
+                SYSHELPER_DOWNLOAD, List.of(), List.of(), CORE_DOWNLOAD, 1_589_579L);
+        app = new ServerApp(release, emptyDevStatus()).start(0);
+        base = "http://127.0.0.1:" + app.port();
+    }
+
+    @Test
+    public void downloadPageMainButtonIsCoreJarWithItsOwnSizeAndMatchingCommand() throws Exception {
+        startWithCoreRelease();
+        String body = get("/download").body();
+        assertTrue(body.contains("data-download-jar href=\"" + CORE_DOWNLOAD + "\""));
+        assertTrue(body.contains(">下載 SysHelper-core.jar<"));
+        assertTrue(body.contains("約 1.5 MB"));
+        assertTrue(body.contains("java -Xdock:name=SysHelper -jar SysHelper-core.jar"));
+        assertFalse("指令只該出現精簡版檔名", body.contains("<code class=\"download-cmd\">java -Xdock:name=SysHelper -jar SysHelper.jar"));
+        assertTrue(body.contains("設定 → 外掛"));
+        // 完整版是次要連結，大小各自標示
+        assertTrue(body.contains("<a href=\"" + SYSHELPER_DOWNLOAD + "\">完整版 SysHelper.jar</a>"));
+        assertTrue(body.contains("約 6.2 MB"));
+        assertFalse(body.contains("data-download-full hidden"));
+        assertFalse(body.contains("打卡"));
+    }
+
+    @Test
+    public void downloadPageFallsBackToFullJarWhenReleaseHasNoCore() throws Exception {
+        startWithRelease();
+        String body = get("/download").body();
+        assertTrue(body.contains(">下載 SysHelper.jar<"));
+        assertTrue(body.contains("約 210 MB"));
+        assertTrue(body.contains("data-download-full hidden"));
+        assertTrue(body.contains("data-download-core-note hidden"));
+        assertTrue(body.contains("class=\"download-core-step\" hidden"));
+    }
+
+    @Test
+    public void coreJarPathRedirectsToCoreAndOldPathsStillGiveFullJar() throws Exception {
+        startWithCoreRelease();
+        for (String path : new String[] {"/download/SysHelper-core.jar"}) {
+            HttpResponse<Void> r = http.send(HttpRequest.newBuilder(URI.create(base + path))
+                    .GET().timeout(Duration.ofSeconds(5)).build(), HttpResponse.BodyHandlers.discarding());
+            assertEquals(302, r.statusCode());
+            assertEquals(CORE_DOWNLOAD, r.headers().firstValue("Location").orElse(""));
+        }
+        for (String path : new String[] {"/download/app.jar", "/download/SysHelper.jar", "/download/SKLbaby.jar"}) {
+            HttpResponse<Void> r = http.send(HttpRequest.newBuilder(URI.create(base + path))
+                    .GET().timeout(Duration.ofSeconds(5)).build(), HttpResponse.BodyHandlers.discarding());
+            assertEquals(path, SYSHELPER_DOWNLOAD, r.headers().firstValue("Location").orElse(""));
+        }
+    }
+
     @Test
     public void downloadJarRedirectsToActualReleaseAssetIncludingLegacyFilename() throws Exception {
         startWithRelease();

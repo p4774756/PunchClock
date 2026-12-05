@@ -20,6 +20,8 @@
     </modules>
 
     <properties>
+        <!-- 有視窗環境的端到端測試（Issue1430AppFlowTest）用 -Dsurefire.headless=false 搭 xvfb-run 執行 -->
+        <surefire.headless>true</surefire.headless>
         <maven.compiler.source>11</maven.compiler.source>
         <maven.compiler.target>11</maven.compiler.target>
         <maven.compiler.release>11</maven.compiler.release>
