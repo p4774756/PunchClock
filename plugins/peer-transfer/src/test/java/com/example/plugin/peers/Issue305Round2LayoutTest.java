@@ -42,7 +42,7 @@ public class Issue305Round2LayoutTest {
             assertInside(refs.avatarRow, "avatar-245");
             assertSameBand(refs.avatarRow, "avatar-245");
 
-            JComponent idRow = (JComponent) refs.clientIdCombo.getParent();
+            JComponent idRow = (JComponent) refs.clientIdValueLabel.getParent();
             layoutRow(idRow, 269);
             assertInside(idRow, "id-269");
             assertSameBand(idRow, "id-269");
@@ -50,6 +50,20 @@ public class Issue305Round2LayoutTest {
             layoutRow(idRow, 229);
             assertInside(idRow, "id-229");
             assertSameBand(idRow, "id-229");
+        });
+    }
+
+    @Test
+    public void settingsDeviceIdRowFitsAtDefaultAndMinWidth() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            Fonts fonts = fonts();
+            PanelFactory.ServerConfigRefs refs = new PanelFactory.ServerConfigRefs();
+            PanelFactory.createServerConfigBody(refs, fonts.main, fonts.bold, fonts.field);
+            JComponent idRow = (JComponent) refs.clientIdCombo.getParent();
+            layoutRow(idRow, 320);
+            assertInside(idRow, "settings-id-320");
+            layoutRow(idRow, 269);
+            assertInside(idRow, "settings-id-269");
         });
     }
 

@@ -240,35 +240,26 @@ public final class PeerPanelFactory {
         statusRow.add(refs.statusTextField);
         refs.statusRow = statusRow;
 
-        String[] workerOptions = {"company-worker", "company-worker2", "company-worker3", "company-worker4"};
-        refs.clientIdCombo = new JComboBox<>(workerOptions);
-        refs.clientIdCombo.setEditable(true);
-        refs.clientIdCombo.setFont(mainFont);
-        refs.clientIdCombo.setPrototypeDisplayValue("company-worker4");
-        refs.clientIdCombo.setToolTipText(
-                "好友看到的本機名稱。可下拉選擇或自行輸入；雲端連線中也可直接修改。"
-                        + " 按 Enter 或確認後立即生效並儲存，Esc 或取消會還原");
-        CandyComboBox.install(refs.clientIdCombo);
-        Component idEditor = refs.clientIdCombo.getEditor().getEditorComponent();
-        if (idEditor != null) {
-            idEditor.setFont(mainFont);
-        }
-        int idHeight = Math.max(refs.clientIdCombo.getPreferredSize().height, 30);
-        refs.clientIdCombo.putClientProperty("flex", Boolean.TRUE);
-        refs.clientIdCombo.setMinimumSize(new Dimension(0, idHeight));
-        refs.clientIdCombo.setPreferredSize(new Dimension(148, idHeight));
-        refs.clientIdCombo.setMaximumSize(new Dimension(168, idHeight));
-
-        refs.clientIdApplyButton = ConfirmEditSupport.confirmButton(mainFont);
-        refs.clientIdApplyButton.setEnabled(false);
-        refs.clientIdCancelButton = ConfirmEditSupport.cancelButton(mainFont);
-        refs.clientIdCancelButton.setEnabled(false);
-        ConfirmEditSupport.bindEscape(refs.clientIdCombo, () -> refs.clientIdCancelButton.doClick());
         JLabel idLabel = new JLabel("裝置 ID：");
         idLabel.setFont(mainFont);
+        refs.clientIdValueLabel = new JLabel("—");
+        refs.clientIdValueLabel.setFont(mainFont);
+        refs.clientIdValueLabel.setToolTipText("目前連線用的名稱；若要修改請到「設定 → 進階連線」");
+        refs.clientIdHintLabel = new CompactShellPanels.WrappingLabel(
+                "若要修改請到「設定 → 進階連線」。").trackWidth();
+        refs.clientIdHintLabel.setFont(UiFonts.chinesePlain(12));
+        refs.clientIdHintLabel.setForeground(CandyTheme.MUTED);
         JPanel idRow = PanelFactoryFormLayout.shrinkRow(4);
         idRow.add(idLabel);
-        idRow.add(refs.clientIdCombo);
+        idRow.add(refs.clientIdValueLabel);
+        JPanel idBlock = new JPanel();
+        idBlock.setLayout(new BoxLayout(idBlock, BoxLayout.Y_AXIS));
+        idBlock.setOpaque(false);
+        idBlock.add(idRow);
+        idBlock.add(Box.createVerticalStrut(2));
+        refs.clientIdHintLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        idBlock.add(refs.clientIdHintLabel);
+        idBlock.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         refs.openChatButton = candyButton(
                 "開啟聊天", CandyButton.Variant.PRIMARY, boldFont,
@@ -288,15 +279,14 @@ public final class PeerPanelFactory {
         actionRow.add(refs.openChatHintLabel);
         pinRow(actionRow);
 
-        // 我的身分：裝置 ID、大頭照、狀態收成可收合卡片，預設收合。
+        // 我的身分：唯讀裝置 ID、大頭照、狀態收成可收合卡片，預設收合。
         refs.identityBody = new JPanel();
         refs.identityBody.setLayout(new BoxLayout(refs.identityBody, BoxLayout.Y_AXIS));
         refs.identityBody.setOpaque(false);
         refs.identityBody.setBorder(new EmptyBorder(4, 0, 4, 0));
-        idRow.setAlignmentX(Component.LEFT_ALIGNMENT);
         avatarRow.setAlignmentX(Component.LEFT_ALIGNMENT);
         statusRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-        refs.identityBody.add(idRow);
+        refs.identityBody.add(idBlock);
         refs.identityBody.add(Box.createVerticalStrut(6));
         refs.identityBody.add(avatarRow);
         refs.identityBody.add(Box.createVerticalStrut(6));
@@ -307,7 +297,7 @@ public final class PeerPanelFactory {
                 IDENTITY_COLLAPSED_TEXT, CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
         refs.identityToggle.setFont(boldFont);
         refs.identityToggle.setName("identityToggle");
-        refs.identityToggle.setToolTipText("自己的裝置 ID、大頭照與狀態（點一下展開／收合）");
+        refs.identityToggle.setToolTipText("自己的大頭照與狀態（點一下展開／收合）");
         refs.identityToggle.setHorizontalAlignment(SwingConstants.LEFT);
         refs.identityToggle.addActionListener(e -> setIdentityExpanded(refs, !refs.identityBody.isVisible()));
         JPanel toggleRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
@@ -784,9 +774,8 @@ public final class PeerPanelFactory {
         public JLabel peerOfflineGuideLabel;
         public JLabel peerHintLabel;
         public JLabel peerStatusLabel;
-        public JComboBox<String> clientIdCombo;
-        public JButton clientIdApplyButton;
-        public JButton clientIdCancelButton;
+        public JLabel clientIdValueLabel;
+        public CompactShellPanels.WrappingLabel clientIdHintLabel;
         public JLabel avatarPreview;
         public JButton chooseAvatarButton;
         public JButton clearAvatarButton;

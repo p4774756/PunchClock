@@ -35,8 +35,11 @@ public interface PeerFeature {
         }
     }
 
-    /** 設定檔載入後套用：好友設定（裝置 ID、最愛、大頭照、狀態）與內網迷你伺服器設定。 */
+    /** 設定檔載入後套用：好友設定（最愛、大頭照、狀態）與內網迷你伺服器設定。 */
     void applyConfig(CloudConfig config);
+
+    /** 主程式改了裝置 ID 後，更新好友分頁的唯讀顯示。 */
+    void refreshClientIdDisplay(String clientId);
 
     /** 存檔前把外掛管的設定寫回。 */
     void captureConfig(CloudConfig config);

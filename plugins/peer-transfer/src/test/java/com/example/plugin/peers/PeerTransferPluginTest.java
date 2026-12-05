@@ -201,11 +201,11 @@ public class PeerTransferPluginTest {
             config.favoritePeers = new ArrayList<>(List.of("friend-a"));
             config.statusText = "開會中";
             feature.applyConfig(config);
+            assertEquals("tester", plugin.displayedClientIdForTests());
             CloudConfig out = new CloudConfig();
             feature.captureConfig(out);
             assertFalse("沒有設定欄位時不會自己開伺服器", out.lanHubEnabled);
             assertEquals("abcdefgh1234", out.lanHubToken);
-            assertEquals("tester", out.clientId);
             assertEquals(List.of("friend-a"), out.favoritePeers);
             assertEquals("開會中", out.statusText);
             feature.stopLanForRelay();

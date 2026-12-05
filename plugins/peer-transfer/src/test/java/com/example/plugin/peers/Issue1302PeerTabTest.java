@@ -41,7 +41,7 @@ public class Issue1302PeerTabTest {
             refs.identityToggle.doClick();
             assertFalse(refs.identityBody.isVisible());
             // 身分欄位都收在卡片裡
-            assertTrue(SwingUtilities.isDescendingFrom(refs.clientIdCombo, refs.identityBody));
+            assertTrue(SwingUtilities.isDescendingFrom(refs.clientIdValueLabel, refs.identityBody));
             assertTrue(SwingUtilities.isDescendingFrom(refs.statusTextField, refs.identityBody));
             assertTrue(SwingUtilities.isDescendingFrom(refs.avatarRow, refs.identityBody));
         });
@@ -55,7 +55,6 @@ public class Issue1302PeerTabTest {
             assertEquals("傳檔", refs.transferButton.getText());
             assertTrue(refs.openChatButton.getParent() == refs.transferButton.getParent());
             // ✓ ✗ 不在版面上
-            assertTrue(refs.clientIdApplyButton.getParent() == null);
             assertTrue(refs.statusApplyButton.getParent() == null);
         });
     }
