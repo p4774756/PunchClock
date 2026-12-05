@@ -7,13 +7,13 @@ import com.example.plugin.gittools.GitPanel;
 
 import javax.swing.JComponent;
 
-/** 內建外掛：Git 快捷與 Patch 工具（#1279），只呼叫本機 git CLI。 */
+/** 內建外掛：Git 快捷與 Patch 工具（#1279、#1432），只呼叫本機 git CLI。 */
 public final class GitToolsPlugin implements SysHelperPlugin {
 
     public static final String ID = "git-tools";
     public static final String TITLE = "Git 快捷與 Patch";
     public static final String NAV_LABEL = "Git";
-    public static final String TOOLTIP = "查看多個本機 Git 專案的分支與變更，fetch／pull／stash，匯出與套用 patch";
+    public static final String TOOLTIP = "查看多個本機 Git 專案的分支與變更，切換分支、fetch／pull／stash，匯出與套用 patch";
 
     private GitPanel panel;
 

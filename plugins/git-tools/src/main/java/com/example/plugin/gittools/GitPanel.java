@@ -33,8 +33,8 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 /**
- * 「Git 快捷」分頁（#1279）：多個本機專案的分支／變更／ahead-behind，
- * fetch／pull(--ff-only)／stash／開啟資料夾，以及 patch 匯出與「先檢查再套用」。
+ * 「Git 快捷」分頁（#1279、#1432）：多個本機專案的分支／變更／ahead-behind，
+ * 切換分支、fetch／pull(--ff-only)／stash／開啟資料夾，以及 patch 匯出與「先檢查再套用」。
  * 只呼叫本機 git CLI，不做 force push、hard reset 等破壞性操作。
  */
 public final class GitPanel extends JPanel {
@@ -50,9 +50,11 @@ public final class GitPanel extends JPanel {
     static final String EXPORT_WORK_LABEL = "匯出未提交變更";
     static final String EXPORT_COMMIT_LABEL = "匯出 commit";
     static final String APPLY_LABEL = "套用 patch…";
+    static final String SWITCH_LABEL = "切換分支…";
 
     private final GitProjects projects;
     private final GitService git;
+    private final BranchSwitchAsker asker;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "git-tools");
         t.setDaemon(true);
@@ -72,9 +74,14 @@ public final class GitPanel extends JPanel {
     }
 
     GitPanel(GitProjects projects, GitService git) {
+        this(projects, git, new GitBranchPicker.SwingAsker());
+    }
+
+    GitPanel(GitProjects projects, GitService git, BranchSwitchAsker asker) {
         super(new BorderLayout(8, 0));
         this.projects = projects;
         this.git = git;
+        this.asker = asker == null ? new GitBranchPicker.SwingAsker() : asker;
         Font main = UiFonts.chinesePlain(13);
         Font bold = UiFonts.chineseBold(13);
         setOpaque(false);
@@ -137,6 +144,10 @@ public final class GitPanel extends JPanel {
         pop.addActionListener(e -> runAction("stash pop", git::stashPop, true));
         open.addActionListener(e -> openFolder());
 
+        CandyButton switchBranch = button(SWITCH_LABEL, CandyButton.Variant.PRIMARY, bold,
+                "切換到本機或遠端分支；有未提交變更時會先詢問，不會強制覆蓋");
+        switchBranch.addActionListener(e -> startSwitchBranch());
+
         CandyButton exportWork = button(EXPORT_WORK_LABEL, CandyButton.Variant.SECONDARY, bold, "把目前未提交的變更（含已暫存）存成 .patch");
         CandyButton exportCommit = button(EXPORT_COMMIT_LABEL, CandyButton.Variant.SECONDARY, bold, "把右邊輸入的 commit 存成 .patch（format-patch）");
         CandyButton apply = button(APPLY_LABEL, CandyButton.Variant.PRIMARY, bold, "選 .patch，先檢查有無衝突，確認後才套用");
@@ -146,7 +157,7 @@ public final class GitPanel extends JPanel {
         commitField.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
         commitField.setToolTipText("HEAD、HEAD~1、分支名或 SHA");
 
-        repoButtons = new CandyButton[] {refresh, fetch, pull, stash, pop, open, exportWork, exportCommit, apply};
+        repoButtons = new CandyButton[] {refresh, fetch, pull, stash, pop, open, exportWork, exportCommit, apply, switchBranch};
         setRepoActionsEnabled(false);
 
         JPanel row1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
@@ -169,9 +180,15 @@ public final class GitPanel extends JPanel {
         lg.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
         lg.setPreferredSize(new Dimension(300, 110));
 
+        JPanel branchRow = new JPanel(new BorderLayout(8, 0));
+        branchRow.setOpaque(false);
+        branchLabel.setMinimumSize(new Dimension(40, 20));
+        branchRow.add(branchLabel, BorderLayout.CENTER);
+        branchRow.add(switchBranch, BorderLayout.EAST);
+
         JPanel top = new JPanel(new BorderLayout(0, 4));
         top.setOpaque(false);
-        top.add(branchLabel, BorderLayout.NORTH);
+        top.add(branchRow, BorderLayout.NORTH);
         top.add(cscroll, BorderLayout.CENTER);
         JPanel actions = new JPanel(new GridLayout(2, 1, 0, 4));
         actions.setOpaque(false);
@@ -265,7 +282,9 @@ public final class GitPanel extends JPanel {
         }
         setRepoActionsEnabled(true);
         background(() -> git.parsedStatus(dir), status -> {
-            branchLabel.setText(status.summary());
+            String summary = "目前分支：" + status.summary();
+            branchLabel.setText(summary);
+            branchLabel.setToolTipText(summary);
             changeModel.clear();
             for (GitStatus.Change c : status.changes) {
                 changeModel.addElement(c);
@@ -292,6 +311,67 @@ public final class GitPanel extends JPanel {
                 refresh();
             }
         });
+    }
+
+    private void startSwitchBranch() {
+        Path dir = projectList.getSelectedValue();
+        if (dir == null) {
+            return;
+        }
+        background(() -> {
+            java.util.List<GitBranch> local = git.listLocalBranches(dir);
+            java.util.List<GitBranch> remote = git.listRemoteBranches(dir);
+            GitStatus status = git.parsedStatus(dir);
+            return new SwitchContext(local, remote, status);
+        }, ctx -> {
+            GitBranch dest = asker.chooseBranch(this, ctx.local, ctx.remote, ctx.status.branch);
+            if (dest == null) {
+                appendLog("已取消切換分支");
+                return;
+            }
+            if (!ctx.status.detached && dest.localName.equals(ctx.status.branch)) {
+                appendLog("目前已在 " + dest.localName);
+                return;
+            }
+            GitService.SwitchMode mode = GitService.SwitchMode.DIRECT;
+            if (!ctx.status.clean()) {
+                BranchSwitchAsker.DirtyChoice choice = asker.confirmDirty(
+                        this, ctx.status.branch, dest.localName, ctx.status.changes.size());
+                if (choice == null || choice == BranchSwitchAsker.DirtyChoice.CANCEL) {
+                    appendLog("已取消切換分支");
+                    return;
+                }
+                if (choice == BranchSwitchAsker.DirtyChoice.STASH) {
+                    mode = GitService.SwitchMode.STASH_FIRST;
+                }
+            }
+            final GitService.SwitchMode chosen = mode;
+            String title = dest.remote && !localNameExists(ctx.local, dest.localName)
+                    ? "switch -c " + dest.localName + " --track " + dest.name
+                    : "switch " + dest.localName;
+            runAction(title, d -> git.switchTo(d, dest, chosen), true);
+        });
+    }
+
+    private static boolean localNameExists(java.util.List<GitBranch> local, String name) {
+        for (GitBranch b : local) {
+            if (b.localName.equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static final class SwitchContext {
+        final java.util.List<GitBranch> local;
+        final java.util.List<GitBranch> remote;
+        final GitStatus status;
+
+        SwitchContext(java.util.List<GitBranch> local, java.util.List<GitBranch> remote, GitStatus status) {
+            this.local = local;
+            this.remote = remote;
+            this.status = status;
+        }
     }
 
     private void openFolder() {
@@ -428,6 +508,24 @@ public final class GitPanel extends JPanel {
 
     void selectProjectForTest(Path p) {
         projectList.setSelectedValue(p, false);
+    }
+
+    boolean switchButtonEnabledForTest() {
+        for (CandyButton b : repoButtons) {
+            if (SWITCH_LABEL.equals(b.getText())) {
+                return b.isEnabled();
+            }
+        }
+        return false;
+    }
+
+    CandyButton switchButtonForTest() {
+        for (CandyButton b : repoButtons) {
+            if (SWITCH_LABEL.equals(b.getText())) {
+                return b;
+            }
+        }
+        return null;
     }
 
     public void stop() {

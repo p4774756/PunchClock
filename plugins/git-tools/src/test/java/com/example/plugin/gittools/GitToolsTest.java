@@ -70,6 +70,21 @@ public class GitToolsTest {
         }
         GitRunner.check(Arrays.asList("pull", "--ff-only"));
         GitRunner.check(Arrays.asList("stash", "push", "--include-untracked", "-m", "x"));
+        GitRunner.check(Arrays.asList("switch", "feature"));
+        GitRunner.check(Arrays.asList("checkout", "main"));
+        GitRunner.check(Arrays.asList("switch", "-c", "feature", "--track", "origin/feature"));
+        GitRunner.check(Arrays.asList("checkout", "-b", "feature/foo", "--track", "origin/feature/foo"));
+        for (String[] stillBad : new String[][] {
+                {"checkout", "."}, {"checkout", "--"}, {"checkout", "--detach", "main"},
+                {"switch", "--discard-changes", "main"}, {"checkout", "-B", "main"},
+                {"switch", "--force", "main"}}) {
+            try {
+                GitRunner.check(Arrays.asList(stillBad));
+                fail(String.join(" ", stillBad));
+            } catch (IllegalArgumentException expected) {
+                assertNotNull(expected.getMessage());
+            }
+        }
     }
 
     @Test
