@@ -471,6 +471,81 @@ final class PanelFactoryFormLayout {
         row.setMaximumSize(new Dimension(Integer.MAX_VALUE, h));
     }
 
+    /**
+     * FlowLayout 按鈕列：preferred／maximum 高度依目前寬度計算，折行時不會壓到下一列。
+     */
+    static JPanel wrappingButtonRow(JComponent... buttons) {
+        WrappingButtonRow row = new WrappingButtonRow();
+        for (JComponent b : buttons) {
+            row.add(b);
+        }
+        row.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return row;
+    }
+
+    static final class WrappingButtonRow extends JPanel {
+        WrappingButtonRow() {
+            super(new FlowLayout(FlowLayout.LEFT, 8, 4));
+            setOpaque(false);
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            int width = currentWidth();
+            Dimension d = layoutSize(width);
+            return new Dimension(Math.max(10, width), d.height);
+        }
+
+        @Override
+        public Dimension getMinimumSize() {
+            return new Dimension(0, layoutSize(currentWidth()).height);
+        }
+
+        @Override
+        public Dimension getMaximumSize() {
+            return new Dimension(Integer.MAX_VALUE, layoutSize(currentWidth()).height);
+        }
+
+        private int currentWidth() {
+            if (getWidth() > 1 && getWidth() < 10000) {
+                return getWidth();
+            }
+            Container parent = getParent();
+            if (parent != null && parent.getWidth() > 1 && parent.getWidth() < 10000) {
+                Insets in = parent.getInsets();
+                return Math.max(8, parent.getWidth() - in.left - in.right);
+            }
+            return 280;
+        }
+
+        private Dimension layoutSize(int width) {
+            FlowLayout layout = (FlowLayout) getLayout();
+            int inner = Math.max(8, width);
+            int x = 0;
+            int rowH = 0;
+            int totalH = 0;
+            int hgap = layout.getHgap();
+            int vgap = layout.getVgap();
+            boolean first = true;
+            for (Component c : getComponents()) {
+                if (!c.isVisible()) {
+                    continue;
+                }
+                Dimension pref = c.getPreferredSize();
+                if (!first && x + pref.width > inner) {
+                    totalH += rowH + vgap;
+                    x = 0;
+                    rowH = 0;
+                }
+                first = false;
+                x += pref.width + hgap;
+                rowH = Math.max(rowH, pref.height);
+            }
+            totalH += rowH;
+            return new Dimension(inner, Math.max(24, totalH + vgap * 2));
+        }
+    }
+
     /** ID、瀏覽器、立即執行各佔一列，380px 內看得到也能點。 */
     static JPanel selectorBrowserActionRow(
             Font labelFont, Font fieldFont,

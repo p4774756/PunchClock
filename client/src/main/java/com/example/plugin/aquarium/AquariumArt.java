@@ -1,246 +1,362 @@
 package com.example.plugin.aquarium;
 
 import java.awt.Color;
-import java.awt.GradientPaint;
+import java.awt.Composite;
 import java.awt.Graphics2D;
+import java.awt.AlphaComposite;
+import java.awt.image.BufferedImage;
 
-/** 把魚缸畫在 {@link AquariumSim#W}×{@link AquariumSim#H} 的小畫布上（之後放大成像素風）。 */
+/**
+ * 把魚缸畫在模擬座標上：背景與造景用網頁同一套產生器，生物貼預先匯出的精靈。
+ */
 final class AquariumArt {
 
-    private static final Color SAND = new Color(0xC9B27C);
-    private static final Color SAND_DARK = new Color(0xA8945F);
+    private static final Color SHAFT = new Color(0xA8E1FF);
+    private static final Color SURFACE_HI = new Color(0xD9F4FF);
+    private static final Color SURFACE_MID = new Color(0x8FD0F2);
+    private static final Color SURFACE_LO = new Color(0x3A8FC0);
+    private static final Color BUBBLE_RIM = new Color(0xA8E4FF);
+    private static final Color BUBBLE_HI = Color.WHITE;
+    private static final Color PELLET = new Color(0xC98A3C);
+    private static final Color PELLET_HI = new Color(0xF0C070);
+    private static final Color JELLY_OUTLINE = new Color(0x8A5FD6);
+    private static final Color JELLY_FILL = new Color(0xC4A3FF);
+    private static final Color JELLY_LIGHT = new Color(0xF2E6FF);
+    private static final Color JELLY_ARM = new Color(0xE7A8FF);
+    private static final Color KELP_DARK = new Color(0x24431F);
+    private static final Color KELP = new Color(0x3F6E2A);
+    private static final Color KELP_LIGHT = new Color(0x79B046);
+    private static final Color KELP_BACK_DARK = new Color(0x1C3527);
+    private static final Color KELP_BACK = new Color(0x2A4D33);
+    private static final Color KELP_BACK_LIGHT = new Color(0x3D6A3C);
+    private static final Color GRASS = new Color(0x5F9A34);
+    private static final Color GRASS_LIGHT = new Color(0x8FCA4E);
+    private static final Color GRASS_DARK = new Color(0x3A6A24);
+
+    private static AquariumBackdrop.Frames frames;
+    private static int framesW;
+    private static int framesH;
 
     private AquariumArt() {
     }
 
-    static void paint(Graphics2D g, AquariumSim sim, AquariumState state, double time) {
-        background(g, state != null && !state.clear, time);
-        for (AquariumSim.Bubble b : sim.bubbles()) {
-            g.setColor(new Color(220, 240, 255, 200));
-            g.drawRect((int) b.x, (int) b.y, b.size - 1, b.size - 1);
+    static synchronized AquariumBackdrop.Frames framesFor(int w, int h) {
+        if (frames == null || framesW != w || framesH != h) {
+            frames = AquariumBackdrop.build(w, h);
+            framesW = w;
+            framesH = h;
         }
-        for (AquariumSim.Food f : sim.food()) {
-            g.setColor(new Color(0xE8B04A));
-            g.fillRect((int) f.x, (int) f.y, 2, 2);
-        }
-        for (AquariumSim.Swimmer s : sim.swimmers()) {
-            creature(g, s, time);
-        }
+        return frames;
     }
 
-    static void background(Graphics2D g, boolean murky, double time) {
-        int w = AquariumSim.W;
-        int h = AquariumSim.H;
-        g.setPaint(new GradientPaint(0, 0, new Color(0x3E8FC9), 0, h, new Color(0x123B63)));
-        g.fillRect(0, 0, w, h);
-        // 階梯狀水光：幾道淡淡的斜帶，隨時間慢慢飄
-        g.setColor(new Color(255, 255, 255, 18));
-        for (int i = 0; i < 5; i++) {
-            int x = (int) ((i * 37 + time * 3) % (w + 30)) - 15;
-            for (int y = 0; y < AquariumSim.FLOOR; y += 2) {
-                g.fillRect(x + y / 3, y, 4, 2);
+    static void paint(Graphics2D g, AquariumSim sim, AquariumState state, double time) {
+        int w = sim.width();
+        int h = sim.height();
+        AquariumBackdrop.Frames art = framesFor(w, h);
+        AquariumBackdrop.Layout L = art.layout;
+        AquariumBackdrop.Scene scene = art.scene;
+        AquariumSprites.ensureLoaded();
+
+        g.drawImage(art.background, 0, 0, null);
+        double ox = Math.sin(time * 0.08) * 3;
+        double oy = Math.sin(time * 0.05) * 1;
+        for (int i = 0; i < art.far.length; i++) {
+            int dx = -AquariumBackdrop.FAR_MARGIN + (int) Math.round(ox * art.farPar[i]);
+            int dy = (int) Math.round(oy * art.farPar[i]);
+            g.drawImage(art.far[i], dx, dy, null);
+        }
+        drawShafts(g, L, scene, time, true);
+        for (AquariumBackdrop.Frond f : scene.fronds) {
+            if (f.back) {
+                drawFrond(g, L, f, time);
             }
         }
-        g.setColor(SAND);
-        g.fillRect(0, AquariumSim.FLOOR + 3, w, h - AquariumSim.FLOOR - 3);
-        g.setColor(SAND_DARK);
-        for (int x = 0; x < w; x += 7) {
-            g.fillRect(x + (x * 13) % 5, AquariumSim.FLOOR + 5 + (x * 7) % 6, 2, 1);
+        g.drawImage(art.scenery, 0, 0, null);
+        blitDecor(g, "shell_lamp", scene.lampX, scene.lampY, time);
+        blitDecor(g, "treasure_chest", scene.chestX, scene.chestY, time);
+        blitDecor(g, "glowing_coral", scene.coralX, scene.coralY, time);
+
+        for (AquariumSim.Food f : sim.food()) {
+            g.setColor(PELLET);
+            g.fillRect((int) f.x, (int) f.y, 2, 2);
+            g.setColor(PELLET_HI);
+            g.fillRect((int) f.x, (int) f.y, 1, 1);
         }
-        seaweed(g, 14, time, new Color(0x2F8F4E));
-        seaweed(g, 57, time + 1, new Color(0x3AA55C));
-        seaweed(g, 131, time + 2, new Color(0x2F8F4E));
-        seaweed(g, 148, time + 3, new Color(0x3AA55C));
-        if (murky) {
+        for (AquariumSim.Bubble b : sim.bubbles()) {
+            int x = (int) b.x;
+            int y = (int) b.y;
+            int r = Math.max(1, b.size);
+            Composite old = g.getComposite();
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.7f));
+            g.setColor(BUBBLE_RIM);
+            g.drawRect(x - r, y - r, r * 2, r * 2);
+            g.setColor(BUBBLE_HI);
+            g.fillRect(x - r + 1, y - r + 1, 1, 1);
+            g.setComposite(old);
+        }
+
+        for (AquariumSim.Swimmer s : sim.swimmers()) {
+            if (s.creature.bottomDweller() || "snail".equals(s.creature.species)) {
+                creature(g, s, time, sim.floor());
+            }
+        }
+        for (AquariumBackdrop.Frond f : scene.fronds) {
+            if (!f.back) {
+                drawFrond(g, L, f, time);
+            }
+        }
+        drawTufts(g, L, scene, time);
+        for (AquariumSim.Swimmer s : sim.swimmers()) {
+            if (!s.creature.bottomDweller() && !"snail".equals(s.creature.species)) {
+                creature(g, s, time, sim.floor());
+            }
+        }
+        drawSub(g, sim, time);
+        drawShafts(g, L, scene, time, false);
+        drawSurface(g, L, time);
+        if (state != null && !state.clear) {
             g.setColor(new Color(90, 120, 40, 60));
             g.fillRect(0, 0, w, h);
         }
     }
 
-    private static void seaweed(Graphics2D g, int x, double time, Color c) {
-        g.setColor(c);
-        int top = AquariumSim.FLOOR - 14;
-        for (int y = AquariumSim.FLOOR + 3; y > top; y--) {
-            int sway = (int) Math.round(Math.sin(time * 1.4 + y * 0.35 + x) * 1.5);
-            g.fillRect(x + sway, y, 2, 1);
-        }
+    private static void blitDecor(Graphics2D g, String kind, int cx, int feetY, double time) {
+        int frame = "treasure_chest".equals(kind) ? 0 : ((int) (time * 2) & 1);
+        AquariumSprites.blitFeet(g, AquariumSprites.sprite(kind, frame, 1), cx, feetY);
     }
 
-    // ------------------------------------------------------------------ 生物
-
-    private static void creature(Graphics2D g, AquariumSim.Swimmer s, double time) {
-        AquariumState.Creature c = s.creature;
+    private static void creature(Graphics2D g, AquariumSim.Swimmer s, double time, int floor) {
+        String kind = s.creature.species;
         int x = (int) Math.round(s.x);
         int y = (int) Math.round(s.y);
-        boolean fry = "fry".equals(c.stage);
-        double wag = Math.sin(time * 9 + s.phase);
-        switch (c.species) {
-            case "tetra":
-                fish(g, x, y, s.dir, fry ? 7 : 11, fry ? 3 : 5, new Color(0x6FB7E8), new Color(0xE0463C), wag, 0);
-                break;
-            case "clown":
-                fish(g, x, y, s.dir, fry ? 8 : 13, fry ? 4 : 7, new Color(0xF28C28), Color.WHITE, wag, 1);
-                break;
-            case "angelfish":
-                fish(g, x, y, s.dir, fry ? 8 : 12, fry ? 5 : 10, new Color(0xD9DEE6), new Color(0x4A4F5A), wag, 2);
-                break;
-            case "tang":
-                fish(g, x, y, s.dir, fry ? 8 : 13, fry ? 4 : 8, new Color(0xF5D327), new Color(0x2B59C3), wag, 3);
-                break;
-            case "puffer":
-                fish(g, x, y, s.dir, fry ? 7 : 11, fry ? 5 : 9, new Color(0xE7D3A0), new Color(0x8A6D3B), wag, 4);
-                break;
-            case "seahorse":
-                seahorse(g, x, y, s.dir, fry, wag);
-                break;
-            case "jelly":
-                jelly(g, x, y, fry, time + s.phase);
-                break;
-            case "shrimp":
-                shrimp(g, x, y, s.dir, wag);
-                break;
-            case "crab":
-                crab(g, x, y, wag);
-                break;
-            case "turtle":
-                turtle(g, x, y, s.dir, wag);
-                break;
-            default:
-                fish(g, x, y, s.dir, 10, 5, new Color(0xAAAAAA), Color.DARK_GRAY, wag, 0);
-                break;
+        int frame = (int) Math.floor(time * 4 + s.phase) & 1;
+        if ("jelly".equals(kind)) {
+            jelly(g, x, y, "fry".equals(s.creature.stage) ? 0.7 : 1, time + s.phase);
+            return;
         }
-        if (c.shiny && ((int) (time * 4) + c.variantSeed) % 3 == 0) {
-            g.setColor(new Color(255, 255, 200));
-            g.fillRect(x - 5, y - 6, 1, 3);
-            g.fillRect(x - 6, y - 5, 3, 1);
+        if ("snail".equals(kind) && AquariumSprites.sprite(kind, frame, s.dir) == null) {
+            return;
+        }
+        BufferedImage img = AquariumSprites.sprite(kind, frame, s.dir);
+        if (img == null) {
+            img = AquariumSprites.sprite("tetra", frame, s.dir);
+        }
+        if (s.creature.bottomDweller() || "snail".equals(kind)) {
+            AquariumSprites.blitFeet(g, img, x, floor + 1);
+        } else if ("seahorse".equals(kind)) {
+            int bob = (int) Math.round(Math.sin(time * 2.6 + s.phase) * 2);
+            AquariumSprites.blitCentered(g, img, x, y + bob);
+        } else {
+            AquariumSprites.blitCentered(g, img, x, y);
+        }
+        if (s.creature.shiny && ((int) (time * 4) + s.creature.variantSeed) % 3 == 0 && img != null) {
+            g.setColor(new Color(255, 246, 200));
+            g.fillRect(x - img.getWidth() / 2 + 1, y - img.getHeight() / 2, 1, 2);
         }
     }
 
-    /** 往 dir 方向翻轉的小方塊：dx 為「朝右時」相對中心的位移。 */
-    private static void r(Graphics2D g, int cx, int cy, int dir, int dx, int dy, int w, int h, Color c) {
-        g.setColor(c);
-        int x = dir > 0 ? cx + dx : cx - dx - w + 1;
-        g.fillRect(x, cy + dy, w, h);
-    }
-
-    private static void fish(Graphics2D g, int cx, int cy, int dir, int len, int h,
-                             Color body, Color accent, double wag, int kind) {
-        int half = len / 2;
-        // 身體：逐欄畫橢圓
-        for (int i = 0; i < len; i++) {
-            double t = (i - (len - 1) / 2.0) / (len / 2.0);
-            int colH = Math.max(1, (int) Math.round(h * Math.sqrt(Math.max(0, 1 - t * t))));
-            int top = -colH / 2;
-            Color c = body;
-            if (kind == 0 && Math.abs(colH / 2 + top) <= 1 && i > 1 && i < len - 2) {
-                c = accent; // 燈魚的紅色縱紋
+    private static void drawSub(Graphics2D g, AquariumSim sim, double time) {
+        int w = sim.width();
+        int floor = sim.floor();
+        int x = (int) Math.round(w * 0.22 + Math.sin(time * 0.22) * (w * 0.16));
+        int y = (int) Math.round(floor * 0.62 + Math.sin(time * 0.17) * 8);
+        int dir = Math.cos(time * 0.22) >= 0 ? 1 : -1;
+        int frame = (int) Math.floor(time * 8) & 3;
+        BufferedImage img = AquariumSprites.sub(frame, dir);
+        AquariumSprites.blitCentered(g, img, x, y);
+        // 頭燈：往前一小道光
+        if (img != null) {
+            Composite old = g.getComposite();
+            int nose = dir > 0 ? x + img.getWidth() / 2 : x - img.getWidth() / 2;
+            for (int i = 0; i < 28; i++) {
+                float a = 0.18f * (1 - i / 28f);
+                g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, a));
+                g.setColor(new Color(0xFFE08A));
+                int px = nose + dir * i;
+                int half = 1 + i / 8;
+                g.fillRect(px, y - half, 1, half * 2);
             }
-            r(g, cx, cy, dir, i - half, top, 1, colH, c);
-            if (kind == 1 && (i == len / 3 || i == (len * 2) / 3)) {
-                r(g, cx, cy, dir, i - half, top, 1, colH, accent); // 小丑魚白帶
-            }
-            if (kind == 3 && i > len / 2) {
-                r(g, cx, cy, dir, i - half, top, 1, colH, accent);
-            }
-            if (kind == 4 && (i + colH) % 3 == 0 && i > 2) {
-                r(g, cx, cy, dir, i - half, top + colH / 2, 1, 1, accent);
-            }
-        }
-        // 尾巴
-        int tail = Math.max(2, len / 4);
-        int wagPx = wag > 0.3 ? 1 : (wag < -0.3 ? -1 : 0);
-        for (int i = 0; i < tail; i++) {
-            int th = 1 + i * 2;
-            r(g, cx, cy, dir, -half - 1 - i, -th / 2 + wagPx, 1, th, kind == 3 ? accent : body);
-        }
-        if (kind == 2) { // 神仙魚的背鰭與腹鰭
-            for (int i = 0; i < h / 2 + 2; i++) {
-                r(g, cx, cy, dir, -1 + i / 2, -h / 2 - 1 - i, 1, 1, accent);
-                r(g, cx, cy, dir, -1 + i / 2, h / 2 + i, 1, 1, accent);
-            }
-        }
-        // 眼睛
-        r(g, cx, cy, dir, half - 2, -Math.max(1, h / 4), 1, 1, Color.BLACK);
-        if (h >= 6) {
-            r(g, cx, cy, dir, half - 3, -Math.max(1, h / 4), 1, 1, Color.WHITE);
+            g.setComposite(old);
         }
     }
 
-    private static void seahorse(Graphics2D g, int x, int y, int dir, boolean fry, double wag) {
-        Color body = new Color(0xE9A23B);
-        int hgt = fry ? 8 : 13;
-        for (int i = 0; i < hgt; i++) {
-            int curve = i > hgt - 4 ? (hgt - i) / 2 : 0;
-            r(g, x, y, dir, curve, -hgt / 2 + i, 3, 1, body);
+    private static void jelly(Graphics2D g, int cx, int top, double scale, double t) {
+        double pulse = 0.5 + 0.5 * Math.sin(t * 2.2);
+        int bw = Math.max(5, (int) Math.round((15 - Math.round(pulse * 4)) * scale));
+        int bh = Math.max(3, (int) Math.round((7 + Math.round(pulse * 3)) * scale));
+        int[] rows = new int[bh];
+        for (int r = 0; r < bh; r++) {
+            double u = (bh - r - 0.5) / bh;
+            rows[r] = Math.max(1, (int) Math.round((bw / 2.0) * Math.sqrt(Math.max(0, 1 - u * u * 0.92))));
         }
-        r(g, x, y, dir, 3, -hgt / 2, 3, 2, body); // 嘴
-        r(g, x, y, dir, 1, -hgt / 2 + 1, 1, 1, Color.BLACK);
-        r(g, x, y, dir, -1, -hgt / 2 + 3 + (wag > 0 ? 1 : 0), 1, 3, new Color(0xF7D08A));
-    }
-
-    private static void jelly(Graphics2D g, int x, int y, boolean fry, double t) {
-        int w = fry ? 6 : 10;
-        int pulse = (int) Math.round(Math.sin(t * 3));
-        Color bell = new Color(0xF2A8D8);
-        for (int i = 0; i < w; i++) {
-            double u = (i - (w - 1) / 2.0) / (w / 2.0);
-            int colH = Math.max(1, (int) Math.round((w / 2.0 + pulse) * Math.sqrt(Math.max(0, 1 - u * u))));
-            g.setColor(bell);
-            g.fillRect(x - w / 2 + i, y - colH, 1, colH);
-        }
-        g.setColor(new Color(255, 255, 255, 150));
-        g.fillRect(x - 1, y - 3, 2, 1);
-        g.setColor(new Color(0xF7C8E8));
-        for (int i = 0; i < w; i += 2) {
-            int len = 3 + (i % 3) + (fry ? 0 : 2);
+        Composite old = g.getComposite();
+        int rimY = top + bh;
+        int[] strands = scale < 0.8 ? new int[] {-3, -1, 1, 3} : new int[] {-5, -3, -1, 1, 3, 5};
+        for (int i = 0; i < strands.length; i++) {
+            int sx = strands[i];
+            int len = (int) Math.round((13 + ((i * 5) % 8)) * scale) - (int) Math.round(pulse * 3 * scale);
             for (int k = 0; k < len; k++) {
-                g.fillRect(x - w / 2 + i + (int) Math.round(Math.sin(t * 2 + k * 0.8 + i)), y + k, 1, 1);
+                int wave = (int) Math.round(Math.sin(t * 2.2 + i * 1.3 + k * 0.35) * (k / (double) Math.max(1, len)) * 3.6);
+                g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER,
+                        (float) Math.max(0.15, 0.85 - (k / (double) Math.max(1, len)) * 0.65)));
+                g.setColor(k % 4 == 0 ? JELLY_LIGHT : JELLY_FILL);
+                g.fillRect(cx + sx + wave, rimY + k, 1, 1);
+            }
+        }
+        for (int i = 0; i < 2; i++) {
+            int sx = i == 0 ? -1 : 1;
+            int len = (int) Math.round(9 * scale) - (int) Math.round(pulse * 2);
+            for (int k = 0; k < len; k++) {
+                int wave = (int) Math.round(Math.sin(t * 1.2 + i * 2 + k * 0.4) * (k / (double) Math.max(1, len)) * 1.5);
+                g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.7f));
+                g.setColor(JELLY_ARM);
+                g.fillRect(cx + sx + wave - (sx < 0 ? 1 : 0), rimY + k, 2, 1);
+            }
+        }
+        for (int r = 0; r < bh; r++) {
+            int hw = rows[r];
+            int y = top + r;
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.78f));
+            g.setColor(JELLY_FILL);
+            g.fillRect(cx - hw, y, hw * 2, 1);
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.95f));
+            g.setColor(JELLY_OUTLINE);
+            g.fillRect(cx - hw, y, 1, 1);
+            g.fillRect(cx + hw - 1, y, 1, 1);
+            if (r == 0) {
+                g.fillRect(cx - hw, y, hw * 2, 1);
+            }
+            if (r == 1 || r == 2) {
+                g.setColor(JELLY_LIGHT);
+                g.fillRect(cx - hw + 2, y, Math.max(1, (int) Math.round(hw * 0.6)), 1);
+            }
+        }
+        g.setComposite(old);
+    }
+
+    private static void drawFrond(Graphics2D g, AquariumBackdrop.Layout L, AquariumBackdrop.Frond f, double t) {
+        int base = L.sandTop + 2;
+        Color dark = f.back ? KELP_BACK_DARK : KELP_DARK;
+        Color main = f.back ? KELP_BACK : KELP;
+        Color light = f.back ? KELP_BACK_LIGHT : KELP_LIGHT;
+        for (int k = 0; k < f.h; k++) {
+            double u = k / (double) f.h;
+            double sway = Math.sin(t * 0.8 + f.phase + k * 0.09) * Math.pow(u, 1.3) * f.amp
+                    + Math.sin(t * 1.7 + k * 0.2 + f.phase) * 0.6 * u;
+            int x = (int) Math.round(f.x + sway);
+            int y = base - k;
+            int thick = k > f.h - 6 ? 1 : f.thick;
+            g.setColor(main);
+            g.fillRect(x, y, thick, 1);
+            g.setColor(dark);
+            g.fillRect(x + thick, y, 1, 1);
+            if (thick > 1) {
+                g.setColor(light);
+                g.fillRect(x, y, 1, 1);
+            }
+            if (k > 3 && k < f.h - 3 && k % 5 == 0) {
+                boolean side = ((k / 5) % 2) == 0;
+                g.setColor(main);
+                if (side) {
+                    g.fillRect(x + thick + 1, y - 1, 2, 1);
+                    g.setColor(light);
+                    g.fillRect(x + thick + 1, y - 2, 1, 1);
+                } else {
+                    g.fillRect(x - 2, y - 1, 2, 1);
+                    g.setColor(light);
+                    g.fillRect(x - 2, y - 2, 1, 1);
+                }
             }
         }
     }
 
-    private static void shrimp(Graphics2D g, int x, int y, int dir, double wag) {
-        Color c = new Color(0xF08A7A);
-        for (int i = 0; i < 6; i++) {
-            r(g, x, y, dir, -3 + i, -2 + (i > 3 ? 1 : 0) - (i == 2 ? 1 : 0), 1, 3, c);
-        }
-        r(g, x, y, dir, -4, 0, 1, 2, c);
-        r(g, x, y, dir, 3, -2, 1, 1, Color.BLACK);
-        r(g, x, y, dir, 4, -2, 3, 1, new Color(0xF4B3A8));
-        r(g, x, y, dir, -2 + (wag > 0 ? 1 : 0), 1, 1, 2, new Color(0xB8584A));
-    }
-
-    private static void crab(Graphics2D g, int x, int y, double wag) {
-        Color c = new Color(0xD8503A);
-        for (int i = -4; i <= 4; i++) {
-            g.setColor(c);
-            g.fillRect(x + i, y - 3 + (Math.abs(i) > 3 ? 1 : 0), 1, 4 - (Math.abs(i) > 3 ? 1 : 0));
-        }
-        g.fillRect(x - 6, y - 5, 2, 2);
-        g.fillRect(x + 5, y - 5, 2, 2);
-        g.setColor(Color.BLACK);
-        g.fillRect(x - 2, y - 4, 1, 1);
-        g.fillRect(x + 2, y - 4, 1, 1);
-        g.setColor(new Color(0xA03828));
-        int leg = wag > 0 ? 1 : 0;
-        for (int i = 0; i < 3; i++) {
-            g.fillRect(x - 5 - leg, y + 1 + i % 2, 1, 1);
-            g.fillRect(x + 5 + leg, y + 1 + i % 2, 1, 1);
+    private static void drawTufts(Graphics2D g, AquariumBackdrop.Layout L, AquariumBackdrop.Scene scene, double t) {
+        int base = L.sandTop + 3;
+        for (AquariumBackdrop.Tuft tuft : scene.tufts) {
+            for (int b = 0; b < tuft.blades; b++) {
+                int bx = tuft.x + b * 2 - tuft.blades;
+                int bh = tuft.h + ((b * 3) % 4);
+                for (int k = 0; k < bh; k++) {
+                    double u = k / (double) bh;
+                    int sway = (int) Math.round(Math.sin(t * 1.1 + tuft.phase + b) * u * 1.6
+                            + (b - tuft.blades / 2.0) * u * 0.8);
+                    g.setColor(k > bh - 2 ? GRASS_LIGHT : k < 2 ? GRASS_DARK : GRASS);
+                    g.fillRect(bx + sway, base - k, 1, 1);
+                }
+            }
         }
     }
 
-    private static void turtle(Graphics2D g, int x, int y, int dir, double wag) {
-        Color shell = new Color(0x4C8A3C);
-        for (int i = 0; i < 12; i++) {
-            double u = (i - 5.5) / 6.0;
-            int colH = Math.max(1, (int) Math.round(6 * Math.sqrt(Math.max(0, 1 - u * u))));
-            r(g, x, y, dir, i - 6, -colH, 1, colH, i % 4 == 0 ? new Color(0x376B2C) : shell);
+    private static void drawShafts(Graphics2D g, AquariumBackdrop.Layout L, AquariumBackdrop.Scene scene,
+                                   double t, boolean back) {
+        Composite old = g.getComposite();
+        for (AquariumBackdrop.Shaft s : scene.shafts) {
+            if (back) {
+                double sway = Math.sin(t * 0.12 + s.phase * 1.3) * 6;
+                double flicker = 0.8 + 0.2 * Math.sin(t * 0.3 + s.phase);
+                for (int y = L.surface; y < L.sandTop; y += 3) {
+                    double fade = 1 - (y - L.surface) / (double) (L.sandTop - L.surface);
+                    float a = (float) (fade * 0.11 * flicker);
+                    if (a <= 0.01f) {
+                        continue;
+                    }
+                    g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, a));
+                    g.setColor(SHAFT);
+                    int x = (int) Math.round(s.x + 7 + sway + (y - L.surface) * s.slant * 0.7);
+                    g.fillRect(x, y, Math.max(2, (int) Math.round(s.width * 1.8)), 3);
+                }
+            } else {
+                double flicker = 0.75 + 0.25 * Math.sin(t * 0.5 + s.phase);
+                double sway = Math.sin(t * 0.21 + s.phase) * 4;
+                for (int y = L.surface; y < L.sandTop; y += 2) {
+                    double fade = 1 - (y - L.surface) / (double) (L.sandTop - L.surface);
+                    float a = (float) (fade * fade * 0.2 * flicker);
+                    if (a <= 0.01f) {
+                        continue;
+                    }
+                    g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, a));
+                    g.setColor(SHAFT);
+                    int x = (int) Math.round(s.x + sway + (y - L.surface) * s.slant);
+                    g.fillRect(x, y, s.width, 2);
+                }
+            }
         }
-        r(g, x, y, dir, 6, -4, 3, 3, new Color(0x9CBF6B));
-        r(g, x, y, dir, 8, -4, 1, 1, Color.BLACK);
-        int flip = wag > 0 ? 1 : 0;
-        r(g, x, y, dir, 3, 0 + flip, 3, 2, new Color(0x9CBF6B));
-        r(g, x, y, dir, -5, 0 + (1 - flip), 3, 2, new Color(0x9CBF6B));
-        r(g, x, y, dir, -7, -2, 2, 1, new Color(0x9CBF6B));
+        g.setComposite(old);
+    }
+
+    private static void drawSurface(Graphics2D g, AquariumBackdrop.Layout L, double t) {
+        Composite old = g.getComposite();
+        for (int y = 0; y <= L.surface; y++) {
+            for (int x = 0; x < L.width; x++) {
+                double v = Math.sin(x * 0.42 + t * 2.1 + y * 0.9) + Math.sin(x * 0.17 - t * 1.3 + y * 1.7);
+                if (y == L.surface) {
+                    if (v > 1.25) {
+                        g.setColor(SURFACE_MID);
+                        g.fillRect(x, y, 1, 1);
+                    }
+                    continue;
+                }
+                Color col = SURFACE_LO;
+                if (v > 1.3) {
+                    col = SURFACE_HI;
+                } else if (v > 0.45) {
+                    col = SURFACE_MID;
+                }
+                g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER,
+                        y == 0 ? 0.95f : (float) (0.85 - y * 0.08)));
+                g.setColor(col);
+                g.fillRect(x, y, 1, 1);
+            }
+        }
+        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.45f));
+        g.setColor(SURFACE_HI);
+        for (int i = 0; i < 14; i++) {
+            int x = Math.floorMod(i * 37 + (int) Math.floor(t * 6 + i * 3), Math.max(1, L.width));
+            int y = L.surface + 2 + ((i * 13) % 9);
+            if (Math.sin(t * 3 + i * 1.7) > 0.55) {
+                g.fillRect(x, y, 2, 1);
+            }
+        }
+        g.setComposite(old);
     }
 }

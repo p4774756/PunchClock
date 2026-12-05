@@ -10,10 +10,11 @@ import java.util.Random;
 /** 魚缸的游動模擬（與繪圖、Swing 無關，可直接單元測試）。座標是 {@link #W}×{@link #H} 的像素格。 */
 public final class AquariumSim {
 
-    public static final int W = 160;
-    public static final int H = 90;
-    /** 沙地頂端；底棲生物貼這條線走。 */
-    public static final int FLOOR = 80;
+    /** 預設測試／離線缸大小（與網頁常見 320×180 對齊）。實際繪製會隨視窗 {@link #resize}。 */
+    public static final int W = 320;
+    public static final int H = 180;
+    /** 預設沙地頂端（{@code H - 23}）。實際值見 {@link #floor()}。 */
+    public static final int FLOOR = 157;
     static final double FOOD_LIFETIME = 25.0;
     static final int MAX_FOOD = 24;
     static final int MAX_BUBBLES = 40;
@@ -64,6 +65,9 @@ public final class AquariumSim {
     }
 
     private final Random rnd;
+    private int w = W;
+    private int h = H;
+    private int floor = FLOOR;
     private final Map<String, Swimmer> swimmers = new HashMap<>();
     private final List<Swimmer> order = new ArrayList<>();
     private final List<Food> food = new ArrayList<>();
@@ -73,6 +77,45 @@ public final class AquariumSim {
 
     public AquariumSim(long seed) {
         this.rnd = new Random(seed);
+    }
+
+    public int width() {
+        return w;
+    }
+
+    public int height() {
+        return h;
+    }
+
+    public int floor() {
+        return floor;
+    }
+
+    /** 依視窗像素格重設缸的大小，並按比例搬動既有生物。 */
+    public void resize(int width, int height) {
+        AquariumBackdrop.Layout layout = new AquariumBackdrop.Layout(width, height);
+        if (layout.width == w && layout.height == h) {
+            return;
+        }
+        double sx = layout.width / (double) w;
+        double sy = layout.height / (double) h;
+        for (Swimmer s : order) {
+            s.x *= sx;
+            s.y *= sy;
+            s.tx *= sx;
+            s.ty *= sy;
+        }
+        for (Food f : food) {
+            f.x *= sx;
+            f.y *= sy;
+        }
+        for (Bubble b : bubbles) {
+            b.x *= sx;
+            b.y *= sy;
+        }
+        this.w = layout.width;
+        this.h = layout.height;
+        this.floor = layout.sandTop;
     }
 
     /** 依最新快照增減生物；既有的保留位置，避免每次同步魚都瞬移。 */
@@ -101,12 +144,59 @@ public final class AquariumSim {
     }
 
     private Swimmer spawn(AquariumState.Creature c) {
-        double x = 12 + rnd.nextDouble() * (W - 24);
-        double y = c.bottomDweller() ? FLOOR : 14 + rnd.nextDouble() * (FLOOR - 30);
+        double[] slot = slotFor(c);
+        double x = slot[0];
+        double y = slot[1];
         Swimmer s = new Swimmer(c, x, y, rnd.nextDouble() * Math.PI * 2);
         s.dir = rnd.nextBoolean() ? 1 : -1;
         pickTarget(s);
         return s;
+    }
+
+    /** 依 id／物種把出生點攤開，避免一開始就疊在一起。 */
+    private double[] slotFor(AquariumState.Creature c) {
+        if (c.id != null && c.id.startsWith("demo-")) {
+            double[] demo = demoSlot(c.id);
+            if (demo != null) {
+                return demo;
+            }
+        }
+        int hash = Math.floorMod(c.id == null ? c.variantSeed : c.id.hashCode(), 97);
+        if (c.bottomDweller() || "snail".equals(c.species)) {
+            double x = 16 + (hash * 19 % Math.max(8, w - 32));
+            return new double[] {x, floor};
+        }
+        if (c.drifter()) {
+            double x = 24 + (hash * 13 % Math.max(8, w - 48));
+            double y = 16 + (hash * 7 % 24);
+            return new double[] {x, y};
+        }
+        double x = 18 + (hash * 17 % Math.max(8, w - 36));
+        double y = 18 + (hash * 11 % Math.max(8, floor - 36));
+        return new double[] {x, y};
+    }
+
+    private double[] demoSlot(String id) {
+        // 對應 AquariumState.demo() 的固定出生點（以預設 320×180 比例縮放）
+        double sx = w / (double) W;
+        double sy = h / (double) H;
+        int floorY = floor;
+        switch (id) {
+            case "demo-1": return new double[] {50 * sx, 55 * sy};
+            case "demo-2": return new double[] {80 * sx, 70 * sy};
+            case "demo-3": return new double[] {70 * sx, 40 * sy};
+            case "demo-4": return new double[] {105 * sx, 60 * sy};
+            case "demo-5": return new double[] {200 * sx, 80 * sy};
+            case "demo-6": return new double[] {250 * sx, 48 * sy};
+            case "demo-7": return new double[] {160 * sx, 100 * sy};
+            case "demo-8": return new double[] {280 * sx, 90 * sy};
+            case "demo-9": return new double[] {36 * sx, 120 * sy};
+            case "demo-10": return new double[] {155 * sx, 28 * sy};
+            case "demo-11": return new double[] {80 * sx, floorY};
+            case "demo-12": return new double[] {200 * sx, floorY};
+            case "demo-13": return new double[] {280 * sx, floorY};
+            default: return null;
+        }
     }
 
     public List<Swimmer> swimmers() {
@@ -131,13 +221,13 @@ public final class AquariumSim {
         }
         Food f = new Food();
         f.x = clamp(x, 2, W - 3);
-        f.y = clamp(y, 2, FLOOR);
+        f.y = clamp(y, 2, floor);
         food.add(f);
     }
 
     public void bubble(double x, double y) {
         for (int i = 0; i < 4 && bubbles.size() < MAX_BUBBLES; i++) {
-            bubbles.add(new Bubble(clamp(x, 2, W - 3) + rnd.nextInt(5) - 2, clamp(y, 2, FLOOR) + i * 3,
+            bubbles.add(new Bubble(clamp(x, 2, w - 3) + rnd.nextInt(5) - 2, clamp(y, 2, floor) + i * 3,
                     rnd.nextDouble() * 6.28, 1 + rnd.nextInt(2)));
         }
     }
@@ -149,6 +239,7 @@ public final class AquariumSim {
         for (Swimmer s : order) {
             stepSwimmer(s, dt);
         }
+        separate(dt);
         for (Iterator<Bubble> it = bubbles.iterator(); it.hasNext(); ) {
             Bubble b = it.next();
             b.y -= 14 * dt;
@@ -166,8 +257,8 @@ public final class AquariumSim {
             f.age += dt;
             if (!f.settled) {
                 f.y += 9 * dt;
-                if (f.y >= FLOOR + 1) {
-                    f.y = FLOOR + 1;
+                if (f.y >= floor + 1) {
+                    f.y = floor + 1;
                     f.settled = true;
                 }
             }
@@ -182,7 +273,7 @@ public final class AquariumSim {
         Food target = c.drifter() ? null : nearestFood(s);
         if (target != null) {
             s.tx = target.x;
-            s.ty = c.bottomDweller() ? FLOOR : target.y;
+            s.ty = c.bottomDweller() ? floor : target.y;
             if (Math.abs(s.x - target.x) < 3 && Math.abs(s.y - target.y) < 4) {
                 food.remove(target);
                 eaten++;
@@ -205,10 +296,10 @@ public final class AquariumSim {
         }
         s.vx += (wantVx - s.vx) * Math.min(1, dt * 2.5);
         s.vy += (wantVy - s.vy) * Math.min(1, dt * 2.5);
-        s.x = clamp(s.x + s.vx * dt, 3, W - 4);
-        s.y = clamp(s.y + s.vy * dt, 6, c.bottomDweller() ? FLOOR : FLOOR - 4);
-        if (c.bottomDweller()) {
-            s.y = FLOOR;
+        s.x = clamp(s.x + s.vx * dt, 3, w - 4);
+        s.y = clamp(s.y + s.vy * dt, 6, c.bottomDweller() || "snail".equals(c.species) ? floor : floor - 4);
+        if (c.bottomDweller() || "snail".equals(c.species)) {
+            s.y = floor;
         }
         if (Math.abs(s.vx) > 0.6) {
             s.dir = s.vx > 0 ? 1 : -1;
@@ -234,10 +325,10 @@ public final class AquariumSim {
 
     private void pickTarget(Swimmer s) {
         AquariumState.Creature c = s.creature;
-        s.tx = 8 + rnd.nextDouble() * (W - 16);
-        s.ty = c.bottomDweller() ? FLOOR : 10 + rnd.nextDouble() * (FLOOR - 22);
+        s.tx = 8 + rnd.nextDouble() * (w - 16);
+        s.ty = c.bottomDweller() || "snail".equals(c.species) ? floor : 10 + rnd.nextDouble() * (floor - 22);
         if (c.drifter()) {
-            s.tx = clamp(s.x + rnd.nextDouble() * 40 - 20, 8, W - 8);
+            s.tx = clamp(s.x + rnd.nextDouble() * 40 - 20, 8, w - 8);
         }
         s.retarget = 2 + rnd.nextDouble() * 4;
     }
@@ -262,6 +353,41 @@ public final class AquariumSim {
 
     static double clamp(double v, double lo, double hi) {
         return Math.max(lo, Math.min(hi, v));
+    }
+
+
+    /** 輕推太靠近的魚，避免擠成一坨。 */
+    private void separate(double dt) {
+        int n = order.size();
+        for (int i = 0; i < n; i++) {
+            Swimmer a = order.get(i);
+            for (int j = i + 1; j < n; j++) {
+                Swimmer b = order.get(j);
+                boolean aFloor = a.creature.bottomDweller() || "snail".equals(a.creature.species);
+                boolean bFloor = b.creature.bottomDweller() || "snail".equals(b.creature.species);
+                double min = aFloor && bFloor ? 14 : (aFloor || bFloor ? 10 : 18);
+                if ("tetra".equals(a.creature.species) && "tetra".equals(b.creature.species)) {
+                    min = 12;
+                }
+                double dx = b.x - a.x;
+                double dy = aFloor || bFloor ? 0 : b.y - a.y;
+                double dist = Math.hypot(dx, dy);
+                if (dist < 0.01 || dist >= min) {
+                    continue;
+                }
+                double push = (min - dist) * Math.min(1, dt * 8);
+                double ux = dx / dist;
+                double uy = dy / dist;
+                a.x = clamp(a.x - ux * push * 0.5, 3, w - 4);
+                b.x = clamp(b.x + ux * push * 0.5, 3, w - 4);
+                if (!aFloor) {
+                    a.y = clamp(a.y - uy * push * 0.5, 6, floor - 4);
+                }
+                if (!bFloor) {
+                    b.y = clamp(b.y + uy * push * 0.5, 6, floor - 4);
+                }
+            }
+        }
     }
 
     /** 離某點最近、在 radius 內的生物（滑鼠提示用）。 */

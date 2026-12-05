@@ -4,11 +4,15 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.After;
 import org.junit.Test;
 
+import javax.imageio.ImageIO;
 import javax.swing.SwingUtilities;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -69,8 +73,16 @@ public class AquariumTest {
     @Test
     public void demoTankHasFishAndBottomDwellers() {
         AquariumState d = AquariumState.demo();
-        assertTrue(d.creatures.size() >= 6);
+        assertTrue(d.creatures.size() >= 12);
         assertTrue(d.creatures.stream().anyMatch(AquariumState.Creature::bottomDweller));
+        java.util.Set<String> kinds = d.creatures.stream().map(c -> c.species)
+                .collect(java.util.stream.Collectors.toSet());
+        for (String need : new String[] {"tetra", "clown", "angelfish", "puffer", "tang",
+                "jelly", "seahorse", "crab", "snail", "shrimp"}) {
+            assertTrue("展示缸要有 " + need, kinds.contains(need));
+        }
+        assertTrue("燈魚要成群", d.creatures.stream().filter(c -> "tetra".equals(c.species)).count() >= 3);
+        assertTrue("蝸牛要標成繁中", d.creatures.stream().anyMatch(c -> c.label().contains("蝸牛")));
     }
 
     // ---------------------------------------------------------------- 模擬
@@ -265,4 +277,119 @@ public class AquariumTest {
             p.dispose();
         });
     }
+
+    @Test
+    public void hash2MatchesWebSamples() {
+        // 與 pixel-aquarium-art.js 的 hash2 以及匯出的 hash2-samples.json 對齊
+        assertEquals(0.7459264500066638, AquariumBackdrop.hash2(0, 0, 7), 1e-12);
+        assertEquals(0.550046639284119, AquariumBackdrop.hash2(11, 23, 5), 1e-12);
+        assertEquals(0.013653115835040808, AquariumBackdrop.hash2(80, 40, 31), 1e-12);
+        assertEquals(0.880331803811714, AquariumBackdrop.hash2(-3, 9, 101), 1e-12);
+        assertEquals(0.6993895061314106, AquariumBackdrop.hash2(319, 179, 7), 1e-12);
+    }
+
+    @Test
+    public void demoCreaturesStaySpreadOut() {
+        AquariumSim sim = new AquariumSim(42);
+        sim.sync(AquariumState.demo());
+        assertMinSeparation(sim, 10);
+        for (int i = 0; i < 400; i++) {
+            sim.step(0.05);
+        }
+        assertMinSeparation(sim, 8);
+    }
+
+    @Test
+    public void resizeKeepsCreaturesInsideTheNewTank() {
+        AquariumSim sim = new AquariumSim(3);
+        sim.sync(AquariumState.demo());
+        sim.resize(200, 240);
+        assertEquals(200, sim.width());
+        assertEquals(240, sim.height());
+        for (AquariumSim.Swimmer s : sim.swimmers()) {
+            assertTrue(s.x >= 0 && s.x <= sim.width());
+            assertTrue(s.y >= 0 && s.y <= sim.floor() + 1);
+        }
+    }
+
+    @Test
+    public void panelFillsTheTabAndWritesScreenshots() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                AquariumPanel p = new AquariumPanel(() -> null);
+                writeAquariumShot(p, 360, 400, "aquarium-default.png");
+                writeAquariumShot(p, 700, 480, "aquarium-wide.png");
+                p.dispose();
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
+    }
+
+    private static void writeAquariumShot(AquariumPanel p, int w, int h, String name) throws Exception {
+        if (!p.isDisplayable()) {
+            p.addNotify();
+        }
+        p.setSize(w, h);
+        p.validate();
+        p.doLayout();
+        for (int i = 0; i < 24; i++) {
+            p.advance(0.08);
+        }
+        p.validate();
+        p.doLayout();
+        p.fitCanvas();
+        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        p.paint(img.getGraphics());
+        int toolbar = Math.max(8, p.getComponent(0).getHeight());
+        assertTrue("工具列要留在缸上方", toolbar < h / 3);
+        // 四角（工具列下方與缸底）必須是水族箱像素，不能留下置中黑邊
+        int[][] corners = {{2, toolbar + 2}, {w - 3, toolbar + 2}, {2, h - 3}, {w - 3, h - 3}};
+        for (int[] c : corners) {
+            int rgb = img.getRGB(c[0], c[1]) & 0xffffff;
+            assertTrue("邊角不該是未繪製的黑", rgb != 0);
+            assertFalse("不該留下置中信箱黑邊 " + Integer.toHexString(rgb),
+                    rgb == 0x10243A);
+        }
+        java.util.Set<Integer> colors = new java.util.HashSet<>();
+        for (int y = toolbar + 2; y < h - 2; y += 3) {
+            for (int x = 2; x < w - 2; x += 3) {
+                colors.add(img.getRGB(x, y));
+            }
+        }
+        assertTrue("升級後的缸要有豐富的水色、礁石與生物", colors.size() > 40);
+        Path dir = shotDir();
+        Files.createDirectories(dir);
+        Path dest = dir.resolve(name);
+        assertTrue(ImageIO.write(img, "png", dest.toFile()));
+        Path extra = Paths.get("/workspace/batch3/shots/client5/after");
+        if (Files.isDirectory(extra.getParent()) || Files.isDirectory(extra)) {
+            Files.createDirectories(extra);
+            Files.copy(dest, extra.resolve(name), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    static Path shotDir() {
+        String ov = System.getProperty("client5.shots");
+        return ov == null || ov.isEmpty() ? Paths.get("target", "client5-shots") : Paths.get(ov);
+    }
+
+    private static void assertMinSeparation(AquariumSim sim, double min) {
+        java.util.List<AquariumSim.Swimmer> mid = new java.util.ArrayList<>();
+        for (AquariumSim.Swimmer s : sim.swimmers()) {
+            if (!s.creature.bottomDweller() && !s.creature.drifter()
+                    && !"seahorse".equals(s.creature.species) && !"fry".equals(s.creature.stage)) {
+                mid.add(s);
+            }
+        }
+        assertTrue(mid.size() >= 4);
+        double worst = Double.MAX_VALUE;
+        for (int i = 0; i < mid.size(); i++) {
+            for (int j = i + 1; j < mid.size(); j++) {
+                worst = Math.min(worst, Math.hypot(mid.get(i).x - mid.get(j).x, mid.get(i).y - mid.get(j).y));
+            }
+        }
+        assertTrue("成魚不該擠成一坨，最近距離=" + worst, worst >= min);
+    }
+
 }

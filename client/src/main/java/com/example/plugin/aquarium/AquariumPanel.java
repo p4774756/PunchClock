@@ -1,7 +1,6 @@
 package com.example.plugin.aquarium;
 
 import com.example.ui.CandyButton;
-import com.example.ui.CandyTheme;
 import com.example.ui.UiFonts;
 
 import javax.swing.JComponent;
@@ -32,7 +31,7 @@ import java.util.function.Supplier;
  */
 public final class AquariumPanel extends JPanel {
 
-    static final int FRAME_MS = 80;
+    static final int FRAME_MS = 60;
     static final long POLL_MS = 30_000L;
     static final long POST_GAP_MS = 1_200L;
     static final String HINT = "點水面灑飼料；滑鼠移到魚身上看名字";
@@ -40,7 +39,7 @@ public final class AquariumPanel extends JPanel {
 
     private final Supplier<String> serverUrl;
     private final AquariumSim sim = new AquariumSim(System.nanoTime());
-    private final BufferedImage canvas = new BufferedImage(AquariumSim.W, AquariumSim.H, BufferedImage.TYPE_INT_RGB);
+    private BufferedImage canvas = new BufferedImage(AquariumSim.W, AquariumSim.H, BufferedImage.TYPE_INT_RGB);
     private final Canvas view = new Canvas();
     private final JLabel status = new JLabel();
     private final Timer timer;
@@ -61,14 +60,14 @@ public final class AquariumPanel extends JPanel {
 
     /** @param serverUrl 回傳目前要連的伺服器網址；沒啟用連線時回傳 null 或空字串（在 Swing 事件緒呼叫）。 */
     public AquariumPanel(Supplier<String> serverUrl) {
-        super(new BorderLayout(0, 6));
+        super(new BorderLayout(0, 0));
         this.serverUrl = serverUrl == null ? () -> null : serverUrl;
         setOpaque(true);
-        setBackground(CandyTheme.PANEL);
-        setBorder(new EmptyBorder(8, 8, 8, 8));
+        setBackground(new Color(0x0A2846));
+        setBorder(null);
 
         status.setFont(UiFonts.chinesePlain(12));
-        status.setForeground(CandyTheme.INK);
+        status.setForeground(new Color(0xD9F4FF));
         CandyButton refresh = new CandyButton("重新整理", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
         refresh.setFont(UiFonts.chinesePlain(12));
         refresh.setFocusable(false);
@@ -89,15 +88,17 @@ public final class AquariumPanel extends JPanel {
         buttons.add(bubble);
         buttons.add(refresh);
         JPanel top = new JPanel(new BorderLayout(6, 0));
-        top.setOpaque(false);
+        top.setOpaque(true);
+        top.setBackground(new Color(0x0A2846));
+        top.setBorder(new EmptyBorder(2, 6, 2, 4));
+        int barH = Math.max(28, bubble.getPreferredSize().height + 6);
+        top.setPreferredSize(new Dimension(10, barH));
+        top.setMinimumSize(new Dimension(10, barH));
+        status.setToolTipText(HINT);
         top.add(status, BorderLayout.CENTER);
         top.add(buttons, BorderLayout.EAST);
         add(top, BorderLayout.NORTH);
         add(view, BorderLayout.CENTER);
-        JLabel hint = new JLabel(HINT);
-        hint.setFont(UiFonts.chinesePlain(11));
-        hint.setForeground(CandyTheme.MUTED);
-        add(hint, BorderLayout.SOUTH);
 
         sim.sync(state);
         timer = new Timer(FRAME_MS, e -> tick());
@@ -261,11 +262,43 @@ public final class AquariumPanel extends JPanel {
         applyFetched(s);
     }
 
-    /** 小畫布，放大成最大整數倍（保持像素銳利）並置中。 */
+    /**
+     * 依目前畫布大小換成整數倍像素格，讓畫面鋪滿分頁、不留黑邊。
+     * 格數對齊網頁 {@code pixelScaleFor}：最小邊約每 150 邏輯像素 2 格起跳。
+     */
+    void fitCanvas() {
+        int vw = Math.max(1, view.getWidth());
+        int vh = Math.max(1, view.getHeight());
+        if (vw <= 1 || vh <= 1) {
+            return;
+        }
+        int minSide = Math.min(vw, vh);
+        int scale = Math.max(2, (int) Math.round(minSide / 150.0));
+        int pw = Math.max(64, vw / scale);
+        int ph = Math.max(64, vh / scale);
+        if (canvas.getWidth() == pw && canvas.getHeight() == ph) {
+            return;
+        }
+        canvas = new BufferedImage(pw, ph, BufferedImage.TYPE_INT_RGB);
+        sim.resize(pw, ph);
+        renderCanvas();
+    }
+
+    int toolbarHeightForTests() {
+        return getComponentCount() == 0 ? 0 : getComponent(0).getHeight();
+    }
+
+    /** 鋪滿分頁的像素畫布，用最近鄰放大。 */
     private final class Canvas extends JComponent {
         Canvas() {
-            setPreferredSize(new Dimension(AquariumSim.W * 3, AquariumSim.H * 3));
-            setMinimumSize(new Dimension(AquariumSim.W, AquariumSim.H));
+            setPreferredSize(new Dimension(AquariumSim.W * 2, AquariumSim.H * 2));
+            setMinimumSize(new Dimension(64, 64));
+            addComponentListener(new java.awt.event.ComponentAdapter() {
+                @Override
+                public void componentResized(java.awt.event.ComponentEvent e) {
+                    fitCanvas();
+                }
+            });
             setToolTipText("");
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             MouseAdapter m = new MouseAdapter() {
@@ -277,7 +310,7 @@ public final class AquariumPanel extends JPanel {
                     }
                     if (SwingUtilities.isRightMouseButton(e)) {
                         addBubble(p[0], p[1]);
-                    } else if (p[1] < AquariumSim.FLOOR) {
+                    } else if (p[1] < sim.floor()) {
                         dropFood(p[0], p[1]);
                     }
                 }
@@ -285,7 +318,7 @@ public final class AquariumPanel extends JPanel {
                 @Override
                 public void mouseMoved(MouseEvent e) {
                     double[] p = toWorld(e.getX(), e.getY());
-                    AquariumSim.Swimmer s = p == null ? null : sim.swimmerAt(p[0], p[1], 9);
+                    AquariumSim.Swimmer s = p == null ? null : sim.swimmerAt(p[0], p[1], 12);
                     String tip = s == null ? null : s.creature.label();
                     if (tip == null ? getToolTipText() != null : !tip.equals(getToolTipText())) {
                         setToolTipText(tip);
@@ -296,17 +329,13 @@ public final class AquariumPanel extends JPanel {
             addMouseMotionListener(m);
         }
 
-        private int scale() {
-            return Math.max(1, Math.min(getWidth() / AquariumSim.W, getHeight() / AquariumSim.H));
-        }
-
         private double[] toWorld(int mx, int my) {
-            int s = scale();
-            int ox = (getWidth() - AquariumSim.W * s) / 2;
-            int oy = (getHeight() - AquariumSim.H * s) / 2;
-            double x = (mx - ox) / (double) s;
-            double y = (my - oy) / (double) s;
-            if (x < 0 || y < 0 || x >= AquariumSim.W || y >= AquariumSim.H) {
+            int vw = Math.max(1, getWidth());
+            int vh = Math.max(1, getHeight());
+            fitCanvas();
+            double x = mx * (canvas.getWidth() / (double) vw);
+            double y = my * (canvas.getHeight() / (double) vh);
+            if (x < 0 || y < 0 || x >= canvas.getWidth() || y >= canvas.getHeight()) {
                 return null;
             }
             return new double[] {x, y};
@@ -314,15 +343,12 @@ public final class AquariumPanel extends JPanel {
 
         @Override
         protected void paintComponent(Graphics graphics) {
+            fitCanvas();
             Graphics2D g = (Graphics2D) graphics.create();
             try {
-                g.setColor(new Color(0x10243A));
-                g.fillRect(0, 0, getWidth(), getHeight());
                 g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-                int s = scale();
-                int w = AquariumSim.W * s;
-                int h = AquariumSim.H * s;
-                g.drawImage(canvas, (getWidth() - w) / 2, (getHeight() - h) / 2, w, h, null);
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+                g.drawImage(canvas, 0, 0, getWidth(), getHeight(), null);
             } finally {
                 g.dispose();
             }
