@@ -165,8 +165,9 @@ public class Issue1368SettingsShotsTest {
                     shot.tabs.setSelectedIndex(PanelFactory.SETTINGS_PLUGINS_TAB);
                     settle(shot.tabs);
                     assertTrue(shot.refs.pluginSettingsPanel.switchFor("pdf-tagger") instanceof javax.swing.JCheckBox);
-                    assertEquals("官方 v1.0.0 · 3.3 MB", shot.refs.pluginSettingsPanel.versionTextFor("pdf-tagger"));
-                    assertEquals("官方 v1.0.1 · 69 KB", shot.refs.pluginSettingsPanel.versionTextFor("aquarium"));
+                    // 這裡用 setPlugins 建清單，沒有官方清單資訊，所以標「自製」；官方標示由 PluginSettingsPanelTest 驗證
+                    assertEquals("自製 v1.0.0 · 3.3 MB", shot.refs.pluginSettingsPanel.versionTextFor("pdf-tagger"));
+                    assertEquals("自製 v1.0.1 · 69 KB", shot.refs.pluginSettingsPanel.versionTextFor("aquarium"));
                     assertEquals("", shot.refs.pluginSettingsPanel.versionTextFor("schedule"));
                     assertNothingClipped(shot.tabs, "plugins w=" + w);
                 }
