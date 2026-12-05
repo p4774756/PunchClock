@@ -27,6 +27,12 @@ import {
   wrapAngle
 } from './meridian-studio.js';
 import {
+  MERIDIAN_THEME_EVENT,
+  fillMeridianStudioCanvas,
+  normalizeMeridianTheme,
+  studioPaletteFor
+} from './meridian-theme.js';
+import {
   PRIVATE_TEAM_CAM_BASE,
   PRIVATE_TEAM_CAM_LOOK,
   clampPrivateTeamZoom,
@@ -69,31 +75,40 @@ export function meridianPeriodLabel(mode, resolved) {
   return '白天';
 }
 
-const STUDIO_BG = {
-  day: ['#34406a', '#1c2542', '#0f1426'],
-  sunset: ['#4a3a5e', '#251d3d', '#120f22'],
-  night: ['#141c34', '#0b1124', '#04060d']
-};
 const studioBgCache = {};
 
-/** 攝影棚背景：由上到下的柔和漸層（只畫一次、依時段快取）。 */
-function studioBackground(doc, period) {
-  const key = STUDIO_BG[period] ? period : 'day';
+function readMeridianTheme(doc) {
+  const el = doc && doc.documentElement;
+  const raw = el && el.getAttribute && el.getAttribute('data-mh-theme');
+  return normalizeMeridianTheme(raw || 'classic');
+}
+
+
+/** 攝影棚背景：classic 是柔和漸層（跟現在一樣）；pixel 是較細的點陣水下漸層。依主題＋時段快取。 */
+function studioBackground(doc, period, theme) {
+  const pal = studioPaletteFor(theme);
+  const slot = pal.bg[period] ? period : 'day';
+  const id = normalizeMeridianTheme(theme);
+  const key = id + ':' + slot;
   if (studioBgCache[key]) return studioBgCache[key];
   const c = doc.createElement('canvas');
-  c.width = 8;
-  c.height = 256;
-  const g = c.getContext('2d');
-  const grd = g.createLinearGradient(0, 0, 0, 256);
-  grd.addColorStop(0, STUDIO_BG[key][0]);
-  grd.addColorStop(0.55, STUDIO_BG[key][1]);
-  grd.addColorStop(1, STUDIO_BG[key][2]);
-  g.fillStyle = grd;
-  g.fillRect(0, 0, 8, 256);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  studioBgCache[key] = t;
-  return t;
+  if (pal.dither) {
+    c.width = 128;
+    c.height = 256;
+  } else {
+    c.width = 8;
+    c.height = 256;
+  }
+  fillMeridianStudioCanvas(c.getContext('2d'), c.width, c.height, id, slot);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  if (pal.dither) {
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+  }
+  studioBgCache[key] = tex;
+  return tex;
 }
 
 export function resolveMeridianPeriod(mode, now) {
@@ -244,8 +259,9 @@ export function mountMeridianScene(canvas, opts) {
     applyCameraView();
   }
 
+  let studioTheme = readMeridianTheme(doc);
   const lighting0 = privateTeamSceneLighting('day');
-  scene.background = studioBackground(doc, 'day');
+  scene.background = studioBackground(doc, 'day', studioTheme);
   const amb = new THREE.AmbientLight(lighting0.ambColor, lighting0.amb);
   const hemi = new THREE.HemisphereLight(0xe4eeff, 0x6a7078, lighting0.hemi);
   const dir = new THREE.DirectionalLight(lighting0.dirColor, lighting0.dir + (lighting0.dirBoost || 0));
@@ -260,13 +276,28 @@ export function mountMeridianScene(canvas, opts) {
     const p = PERIODS.includes(period) ? period : 'day';
     sceneState.windowVistaPeriod = p;
     const lighting = privateTeamSceneLighting(p);
-    scene.background = studioBackground(doc, p);
+    scene.background = studioBackground(doc, p, studioTheme);
     amb.color.setHex(lighting.ambColor);
     amb.intensity = lighting.amb;
     hemi.intensity = lighting.hemi;
     dir.color.setHex(lighting.dirColor);
     dir.intensity = lighting.dir + (lighting.dirBoost != null ? lighting.dirBoost : 0.05);
     if (floor2 && typeof floor2.applyPeriod === 'function') floor2.applyPeriod(p);
+  }
+
+  function applyStudioTheme(theme) {
+    studioTheme = normalizeMeridianTheme(theme);
+    const p = sceneState.windowVistaPeriod || 'day';
+    scene.background = studioBackground(doc, p, studioTheme);
+    if (floor2 && typeof floor2.setStudioTheme === 'function') floor2.setStudioTheme(studioTheme);
+  }
+
+  function onMeridianThemeChange(ev) {
+    const next = ev && ev.detail && ev.detail.theme;
+    applyStudioTheme(next || readMeridianTheme(doc));
+  }
+  if (doc && typeof doc.addEventListener === 'function') {
+    doc.addEventListener(MERIDIAN_THEME_EVENT, onMeridianThemeChange);
   }
 
   const floor2 = buildFloor2({
@@ -287,6 +318,7 @@ export function mountMeridianScene(canvas, opts) {
   });
   sceneState.floor2 = floor2;
   applyPeriod(resolveMeridianPeriod(periodMode, nowFn()));
+  applyStudioTheme(studioTheme);
   applyDefaultView();
 
   const raycaster = new THREE.Raycaster();
@@ -674,6 +706,9 @@ export function mountMeridianScene(canvas, opts) {
     canvas.removeEventListener('pointerup', handlePointerUp);
     canvas.removeEventListener('pointercancel', handlePointerUp);
     canvas.removeEventListener('wheel', onWheel);
+    if (doc && typeof doc.removeEventListener === 'function') {
+      doc.removeEventListener(MERIDIAN_THEME_EVENT, onMeridianThemeChange);
+    }
     dismissPanHint(false);
     renderer.dispose();
   }
@@ -697,6 +732,8 @@ export function mountMeridianScene(canvas, opts) {
     getViews: () => STUDIO_VIEWS.slice(),
     getOrbit: () => ({ yaw: sceneState.yawRadians, pitch: sceneState.pitchRadians, elev: orbitBase.elev - sceneState.pitchRadians }),
     markActive,
-    applyPeriod
+    applyPeriod,
+    setStudioTheme: applyStudioTheme,
+    getStudioTheme: () => studioTheme
   };
 }

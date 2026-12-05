@@ -4,6 +4,7 @@ import { mountMeridianScene } from './private-team-meridian-scene.js';
 import { createTransitionController } from './private-team-transition.js';
 import { mountMeridianControls } from './meridian-controls.js';
 import { mountBaduanjin } from './baduanjin-page.js';
+import { mountMeridianThemeToggle } from './meridian-theme.js';
 
 function syncViewport(doc, win, rootEl) {
   if (!doc || !win || !rootEl) return;
@@ -50,6 +51,8 @@ export function mountMeridianPage(opts) {
   if (!stage) return { destroy() {} };
 
   const unbindViewport = root ? bindViewport(doc, win, root) : null;
+  // 先套主題，場景背景與地板光圈才能在第一幀就對。
+  const themeUi = mountMeridianThemeToggle({ doc, win, host: stage });
   const transition = createTransitionController({
     doc,
     win,
@@ -125,6 +128,7 @@ export function mountMeridianPage(opts) {
       }
       if (controls && controls.destroy) controls.destroy();
       if (baduanjin && baduanjin.destroy) baduanjin.destroy();
+      if (themeUi && themeUi.destroy) themeUi.destroy();
       if (unbindViewport) unbindViewport();
       if (scene && scene.destroy) scene.destroy();
     },

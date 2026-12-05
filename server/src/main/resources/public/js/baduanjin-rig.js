@@ -7,6 +7,7 @@ import { ACUPOINT_DEFAULT_CODES, acupointsByCodes, acupointMeridianPairs, keepPo
 import { buildBvhFromTriangles, raycastBvh, trianglesFromSkinMeshes } from './private-team-2f-skin-bvh.js';
 import { createRetarget, createSkinAnchors, centerModelOnFeet } from './meridian-rig-model.js';
 import { MERIDIAN_GIRL_URL, isMeridianSkinMaterial, hairFadeForFacing } from './private-team-2f-girl.js';
+import { studioPaletteFor } from './meridian-theme.js';
 
 const D2R = Math.PI / 180;
 
@@ -248,5 +249,19 @@ export async function createRig(THREE, opts = {}) {
     });
   }
 
-  return { root, bones, model, setPose, updateMeridians, updateHairFade, setMeridianOpacity, dispose, names: MERIDIAN_NAMES, lineCount: lines.length };
+  const classicFloor = 0x2a3550;
+  const classicRing = 0x9fb4de;
+  function setStudioTheme(theme) {
+    const id = theme || 'classic';
+    if (id === 'classic') {
+      floor.material.color.setHex(classicFloor);
+      ring.material.color.setHex(classicRing);
+      return;
+    }
+    const pal = studioPaletteFor(id);
+    floor.material.color.setHex(pal.plat);
+    ring.material.color.setHex(pal.rim);
+  }
+
+  return { root, bones, model, setPose, updateMeridians, updateHairFade, setMeridianOpacity, setStudioTheme, dispose, names: MERIDIAN_NAMES, lineCount: lines.length };
 }

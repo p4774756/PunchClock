@@ -2,6 +2,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { FLOOR_SIZE, FLOOR_HALF, WALL_THICK, addLowPolyPlant, lampGlowTexture } from './private-team-scene-room.js';
 import { buildOfficePortal, FLOOR2_PORTAL_POSITION, PORTAL_ROLE_2F } from './private-team-scene-portal.js';
 import { shouldPrebuildFloor2, waitForPaint } from './private-team-transition.js';
+import { studioPaletteFor } from './meridian-theme.js';
 
 /** 第一次上二樓才動態載入的模組（#873：用相對路徑，走已版本化的 /js/v-…/）。 */
 export const FLOOR2_LAZY_MODULES = [
@@ -437,16 +438,17 @@ function buildWalls2f(group, mats, skyMat) {
 function buildStudio(group) {
   const studio = new THREE.Group();
   studio.name = 'meridianStudio';
-  const platMat = new THREE.MeshStandardMaterial({ color: 0x2a3250, roughness: 0.55, metalness: 0.15, emissive: 0x141c38, emissiveIntensity: 0.7, transparent: true });
+  const classic = studioPaletteFor('classic');
+  const platMat = new THREE.MeshStandardMaterial({ color: classic.plat, roughness: 0.55, metalness: 0.15, emissive: classic.platEmissive, emissiveIntensity: 0.7, transparent: true });
   const platform = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.9, 0.05, 72), platMat);
   platform.position.y = -0.025;
   studio.add(platform);
-  const rimMat = new THREE.MeshBasicMaterial({ color: 0x9cc0ff, transparent: true, opacity: 0.9 });
+  const rimMat = new THREE.MeshBasicMaterial({ color: classic.rim, transparent: true, opacity: 0.9 });
   const rim = new THREE.Mesh(new THREE.TorusGeometry(0.875, 0.011, 8, 96), rimMat);
   rim.rotation.x = Math.PI / 2;
   rim.position.y = 0.002;
   studio.add(rim);
-  const glowMat = new THREE.MeshBasicMaterial({ map: radialGlowTexture('rgba(140,180,255,0.55)', 'rgba(140,180,255,0)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  const glowMat = new THREE.MeshBasicMaterial({ map: radialGlowTexture(classic.glowInner, classic.glowOuter), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), glowMat);
   glow.rotation.x = -Math.PI / 2;
   glow.position.y = -0.004;
@@ -475,6 +477,16 @@ function buildStudio(group) {
     setOpacity(k) {
       fadeMats.forEach((m, i) => { m.opacity = baseOpacity[i] * k; });
       studio.visible = k > 0.01;
+    },
+    setTheme(theme) {
+      const pal = studioPaletteFor(theme);
+      platMat.color.setHex(pal.plat);
+      platMat.emissive.setHex(pal.platEmissive);
+      rimMat.color.setHex(pal.rim);
+      const prev = glowMat.map;
+      glowMat.map = radialGlowTexture(pal.glowInner, pal.glowOuter);
+      glowMat.needsUpdate = true;
+      if (prev && prev !== glowMat.map && typeof prev.dispose === 'function') prev.dispose();
     }
   };
 }
@@ -722,6 +734,7 @@ export function buildFloor2(ctx) {
     setFloor,
     frameAcupoints,
     setStudioOpacity(k) { if (studio) studio.setOpacity(k); },
+    setStudioTheme(theme) { if (studio && typeof studio.setTheme === 'function') studio.setTheme(theme); },
     getFloor: () => floor,
     onFloorChange(cb) {
       if (typeof cb === 'function') listeners.push(cb);
