@@ -58,14 +58,21 @@ export async function createRig(THREE, opts = {}) {
     if (!o.isMesh) return;
     const src = o.material;
     const isSkin = isMeridianSkinMaterial(src.name);
-    const isHair = /long01|HAIR/.test(src.name);
+    const isHair = /long01|bun01/.test(src.name);
+    const isPin = /hairpin/.test(src.name);
     const m = new THREE.MeshStandardMaterial({
-      map: src.map, color: isHair ? 0x6a5a52 : 0xffffff, roughness: isSkin ? 0.6 : isHair ? 0.55 : 0.8, metalness: 0,
-      alphaTest: src.map && /long01|eyebrow|eyelash/.test(src.name) ? 0.4 : 0,
-      side: src.side, emissive: 0xffffff, emissiveMap: src.map, emissiveIntensity: isHair ? 0.02 : 0.06
+      map: src.map,
+      color: isHair ? 0x6a5a52 : (src.color ? src.color.clone() : 0xffffff),
+      roughness: isSkin ? 0.6 : (isHair ? 0.55 : (isPin ? 0.35 : 0.8)),
+      metalness: isPin && /ring/.test(src.name) ? 0.6 : 0,
+      alphaTest: src.map && /long01|bun01|eyebrow|eyelash/.test(src.name) ? 0.4 : 0,
+      side: src.side,
+      emissive: isPin ? 0x000000 : 0xffffff,
+      emissiveMap: isPin ? null : src.map,
+      emissiveIntensity: isHair ? 0.02 : (isPin ? 0 : 0.06)
     });
     m.name = src.name;
-    if (isHair) hairMats.push(m);
+    // 包頭不再遮背，不放進 hairMats，updateHairFade 會變成 no-op。
     o.material = m;
     src.dispose();
     o.frustumCulled = false;

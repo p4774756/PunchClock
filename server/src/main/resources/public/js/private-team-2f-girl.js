@@ -74,7 +74,7 @@ export function prefetchMeridianAssets(win) {
 export function isMeridianSkinMaterial(name) {
   return /Body_00_SKIN|Human\.(body|ears|lips|fingernails|toenails)$/.test(String(name || ''));
 }
-/** #1299：鏡頭與模特正面夾角（dot，1＝正面、-1＝正背面）→ 頭髮不透明度；背面淡到 0.22，看得到背部經絡。 */
+/** #1299：鏡頭與模特正面夾角 → 長髮不透明度（包頭版不再呼叫；函式保留以免舊測試／外部引用壞掉）。 */
 export function hairFadeForFacing(dot) {
   if (!(dot <= -0.2)) return 1;
   if (dot <= -0.6) return 0.22;
@@ -223,26 +223,35 @@ export async function mountMeridianGirl(ctx) {
       m.name = src.name;
       skinMats.push(m);
     } else {
-      const isHair = /long01|HAIR/.test(src.name);
+      const isHair = /long01|bun01/.test(src.name);
+      const isPin = /hairpin/.test(src.name);
       m = new THREE.MeshStandardMaterial({
         map: src.map,
         color: src.color,
         roughness: isHair ? 0.55 : 0.8,
         metalness: 0,
         transparent: false,
-        alphaTest: src.alphaTest || (src.map && /long01|eyebrow|eyelash/.test(src.name) ? 0.4 : 0),
+        alphaTest: src.alphaTest || (src.map && /long01|bun01|eyebrow|eyelash/.test(src.name) ? 0.4 : 0),
         side: src.side,
         emissive: 0xffffff,
         emissiveMap: src.map,
         emissiveIntensity: 0.06
       });
       m.name = src.name;
-      // 寫實風：MakeHuman 長髮貼圖偏棕，乘一點深色接近台灣常見的自然黑褐髮。
+      // 寫實風：MakeHuman 頭髮貼圖偏棕，乘一點深色接近台灣常見的自然黑褐髮。
+      // 包頭不再遮住背部經絡，所以不放進 hairMats，背面不再淡化頭髮。
       if (isHair) {
         m.color = new THREE.Color(0x6a5a52);
         m.emissiveIntensity = 0.02;
         m.userData.hair = true;
-        hairMats.push(m);
+      }
+      if (isPin) {
+        m.color = src.color ? src.color.clone() : new THREE.Color(0xffffff);
+        m.emissiveMap = null;
+        m.emissive = new THREE.Color(0x000000);
+        m.emissiveIntensity = 0;
+        m.roughness = /jade/.test(src.name) ? 0.28 : (/ring/.test(src.name) ? 0.35 : 0.55);
+        m.metalness = /ring/.test(src.name) ? 0.6 : 0.05;
       }
       toonMats.push(m);
     }
