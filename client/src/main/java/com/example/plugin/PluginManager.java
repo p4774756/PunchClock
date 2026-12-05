@@ -156,6 +156,15 @@ public final class PluginManager {
     }
 
     /**
+     * 把 id 從停用清單拿掉，即使它還沒登記（剛下載、尚未載入的外掛）；{@link #setEnabled} 對沒登記的 id 不動作。
+     *
+     * @return 清單是否真的改變
+     */
+    public boolean forgetDisabled(String id) {
+        return id != null && disabled.remove(id);
+    }
+
+    /**
      * 整批取代停用清單（啟動時從設定檔載入）。核心分頁 id 與空白會被濾掉；
      * 目前沒登記的 id 仍保留，之後外掛回來時維持使用者原本的選擇。
      */

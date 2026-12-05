@@ -178,9 +178,9 @@ public class PluginSettingsPanelTest {
             PluginCatalog.Row removed = new PluginCatalog.Row("pdf-tagger", "PDF 標籤", "PDF", PluginCatalog.RowKind.OFFICIAL_REMOVED,
                     true, "v1.0.0", null, "syshelper-plugin-pdf-tagger.jar", null);
             panel.setCatalog(List.of(removed), (id, on) -> { });
-            assertEquals("已移除 · v1.0.0", panel.versionTextFor("pdf-tagger"));
+            assertEquals("官方 · 已移除 · v1.0.0", panel.versionTextFor("pdf-tagger"));
             panel.setPendingRemoval(List.of());
-            assertEquals("已移除 · v1.0.0", panel.versionTextFor("pdf-tagger"));
+            assertEquals("官方 · 已移除 · v1.0.0", panel.versionTextFor("pdf-tagger"));
             String text = String.join("|", allText(panel));
             assertTrue(text, text.contains("下載安裝"));
             assertFalse("不應出現內建標籤", text.contains("內建"));
@@ -248,5 +248,127 @@ public class PluginSettingsPanelTest {
             assertEquals("版本", tabs.getTitleAt(PanelFactory.SETTINGS_VERSION_TAB));
             assertNotNull(refs.pluginSettingsPanel);
         });
+    }
+
+    private static PluginCatalog.Row removedRow(String id, String name) {
+        return new PluginCatalog.Row(id, name, name, PluginCatalog.RowKind.OFFICIAL_REMOVED, true, "v1.0.0", null,
+                "syshelper-plugin-" + id + ".jar", null);
+    }
+
+    private static javax.swing.AbstractButton buttonIn(Container root, String cellName, String label) {
+        Component cell = find(root, cellName);
+        if (cell instanceof Container) {
+            for (Component c : ((Container) cell).getComponents()) {
+                if (c instanceof javax.swing.AbstractButton && label.equals(((javax.swing.AbstractButton) c).getText())) {
+                    return (javax.swing.AbstractButton) c;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Component find(Container root, String name) {
+        for (Component c : root.getComponents()) {
+            if (name.equals(c.getName())) {
+                return c;
+            }
+            if (c instanceof Container) {
+                Component deeper = find((Container) c, name);
+                if (deeper != null) {
+                    return deeper;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** #1430：每一列的「下載安裝」只會下載那一列自己的外掛 id。 */
+    @Test
+    public void eachRowDownloadButtonReportsItsOwnId() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            PluginSettingsPanel panel = new PluginSettingsPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
+            List<String> ids = Arrays.asList("pixel-aquarium", "json-sql-formatter", "git-tools", "pdf-tagger",
+                    "peer-transfer", "schedule", "taiwan-id");
+            List<PluginCatalog.Row> rows = new ArrayList<>();
+            for (String id : ids) {
+                rows.add(removedRow(id, "外掛 " + id));
+            }
+            panel.setCatalog(rows, (id, on) -> { });
+            List<String> clicked = new ArrayList<>();
+            panel.setDownloadHandler(clicked::add);
+            for (String id : ids) {
+                clicked.clear();
+                javax.swing.AbstractButton button = buttonIn(panel, "pluginActions-" + id, "下載安裝");
+                assertNotNull(id, button);
+                button.doClick();
+                assertEquals(Arrays.asList(id), clicked);
+            }
+        });
+    }
+
+    /** #1430：官方外掛移除後標示「官方 · 已移除」。 */
+    @Test
+    public void removedOfficialRowSaysOfficialAndRemoved() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            PluginSettingsPanel panel = new PluginSettingsPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
+            panel.setCatalog(Arrays.asList(removedRow("peer-transfer", "好友與傳檔")), (id, on) -> { });
+            assertEquals("官方 · 已移除 · v1.0.0", panel.versionTextFor("peer-transfer"));
+        });
+    }
+
+    /** #1430：需要重啟時「立即重啟」和「重新掃描」、狀態文字在同一列（頁面最上方），不是藏在頁尾。 */
+    @Test
+    public void relaunchButtonSitsBesideRescanAndStatusAtTop() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            PluginSettingsPanel panel = new PluginSettingsPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
+            panel.setRescanHandler(() -> { });
+            assertFalse(panel.noteRelaunchButton().isVisible());
+            panel.setCatalogStatus("已就緒，重新啟動後載入");
+            panel.setNoteRelaunchVisible(true);
+            assertTrue(panel.noteRelaunchButton().isVisible());
+            assertEquals(panel.rescanButton().getParent(), panel.noteRelaunchButton().getParent());
+            List<String> order = new ArrayList<>();
+            for (Component c : panel.noteRelaunchButton().getParent().getComponents()) {
+                if (c == panel.rescanButton()) {
+                    order.add("rescan");
+                } else if (c instanceof JLabel && ((JLabel) c).getText().contains("重新啟動後載入")) {
+                    order.add("status");
+                } else if (c == panel.noteRelaunchButton()) {
+                    order.add("relaunch");
+                }
+            }
+            assertEquals(Arrays.asList("rescan", "status", "relaunch"), order);
+        });
+    }
+
+    /** #1430：有勾選框的列和沒有勾選框的列，名稱起點在同一個 x。 */
+    @Test
+    public void nameColumnStartsAtSameXWithAndWithoutCheckbox() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            PluginSettingsPanel panel = new PluginSettingsPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
+            panel.setCatalog(Arrays.asList(
+                    new PluginCatalog.Row("a", "有勾選框", "說明", PluginCatalog.RowKind.ACTIVE, true, "v1.0.0", 100L,
+                            "a.jar", plugin("a", "有勾選框", "說明")),
+                    removedRow("b", "沒有勾選框")), (id, on) -> { });
+            panel.setSize(700, 400);
+            layoutDeep(panel);
+            layoutDeep(panel);
+            Component withBox = find(panel, "pluginNameLabel-a");
+            Component without = find(panel, "pluginNameLabel-b");
+            assertNotNull(withBox);
+            assertNotNull(without);
+            int xa = SwingUtilities.convertPoint(withBox.getParent(), withBox.getX(), 0, panel).x;
+            int xb = SwingUtilities.convertPoint(without.getParent(), without.getX(), 0, panel).x;
+            assertEquals("名稱 x 要對齊", xa, xb);
+        });
+    }
+
+    private static void layoutDeep(Container c) {
+        c.doLayout();
+        for (Component child : c.getComponents()) {
+            if (child instanceof Container) {
+                layoutDeep((Container) child);
+            }
+        }
     }
 }

@@ -54,6 +54,35 @@ public class ClientReleaseTest {
     }
 
     @Test
+    public void picksUpCoreJarAssetWithoutChangingTheFullJarUsedByUpdates() {
+        String base = "https://github.com/p4774756/PunchClock/releases/download/v4.4.24/";
+        String json = "{\"tag_name\":\"v4.4.24\",\"published_at\":\"2026-12-06T00:00:00Z\",\"body\":\"\","
+                + "\"assets\":["
+                + "{\"name\":\"SysHelper-core.jar\",\"size\":1589579,\"browser_download_url\":\"" + base + "SysHelper-core.jar\"},"
+                + "{\"name\":\"SysHelper.jar\",\"size\":6476210,\"browser_download_url\":\"" + base + "SysHelper.jar\","
+                + "\"digest\":\"sha256:" + DIGEST + "\"}]}";
+        ClientRelease release = ClientRelease.fromGithub(JsonParser.parseString(json).getAsJsonObject());
+        assertTrue(release.isAvailable());
+        assertEquals(6476210L, release.size());
+        assertTrue(release.downloadUrl().endsWith("/SysHelper.jar"));
+        assertTrue(release.hasCore());
+        assertEquals(1589579L, release.coreSize());
+        assertEquals(base + "SysHelper-core.jar", release.coreDownloadUrl());
+        assertEquals(1589579L, release.withHistory(java.util.List.of()).coreSize());
+    }
+
+    @Test
+    public void releaseWithoutCoreAssetHasNoCore() {
+        String json = "{\"tag_name\":\"v4.4.13\",\"published_at\":\"2026-12-02T12:00:00Z\",\"body\":\"\","
+                + "\"assets\":[{\"name\":\"SysHelper.jar\",\"size\":30000,"
+                + "\"browser_download_url\":\"https://github.com/p4774756/PunchClock/releases/download/v4.4.13/SysHelper.jar\","
+                + "\"digest\":\"sha256:" + DIGEST + "\"}]}";
+        ClientRelease release = ClientRelease.fromGithub(JsonParser.parseString(json).getAsJsonObject());
+        assertTrue(release.isAvailable());
+        assertFalse(release.hasCore());
+    }
+
+    @Test
     public void fallsBackToSklbabyWhenSysHelperMissing() {
         String json = "{"
                 + "\"tag_name\":\"v4.4.12\","

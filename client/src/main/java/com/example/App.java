@@ -514,6 +514,7 @@ public class App extends JFrame {
         tabs.setBorder(new EmptyBorder(8, 12, 10, 12));
 
         JTabbedPane settingsTabs = PanelFactory.createServerConfigBody(serverRefs, mainFont, boldFont, fieldFont);
+        this.settingsTabsRef = settingsTabs;
         bindCheckInUiSwitch();
         bindDockIconSwimsuitSwitch();
         bindCloseActionCombo();
@@ -594,10 +595,7 @@ public class App extends JFrame {
         shell = new AnimeShell(schedulerService, tabs);
         shell.setExtraNavItems(PluginNavBinder.bind(pluginTabs, pluginManager));
         shell.setHiddenPluginIds(hiddenNavIds());
-        shell.setManagePluginsHandler(() -> {
-            settingsTabs.setSelectedIndex(PanelFactory.SETTINGS_PLUGINS_TAB);
-            pluginContext.showTab(PluginTabs.SETTINGS_ID);
-        });
+        shell.setManagePluginsHandler(this::showPluginSettings);
         shell.setHomeActions(new AnimeShell.HomeActions() {
             @Override
             public HomeBrief read() {
@@ -657,7 +655,12 @@ public class App extends JFrame {
 
             @Override
             public String paintKey() {
-                return buildHomeBrief().paintKey();
+                return buildHomeBrief().paintKey() + (noPluginsInstalled() ? "|np" : "");
+            }
+
+            @Override
+            public boolean noPluginsInstalled() {
+                return pluginManager.plugins().isEmpty();
             }
         });
         shell.setSwapIllustrationHandler(shell::cycleHomeDisplay);
@@ -697,11 +700,21 @@ public class App extends JFrame {
         refreshMainStatusBar();
     }
 
+    /** 有外掛已下載但這次無法熱載入，要重新啟動才會生效（#1430）；重啟前一直保持提示。 */
+    private boolean pluginRestartPending;
+    private JTabbedPane settingsTabsRef;
+
     static final String AUTOMATION_MISSING_NOTE = "頁面操作未運作";
 
-    /** 定時外掛沒登記網頁操作引擎，而且不是使用者自己移除的（沒裝到、載入失敗、版本不合）。 */
+    /**
+     * 定時外掛的 jar 在資料夾裡，卻沒登記網頁操作引擎（載入失敗、版本不合）。
+     * jar 根本不在（沒裝、使用者移除、精簡版第一次啟動）是正常狀態，不顯示（#1430）。
+     */
     boolean scheduleAutomationMissing() {
         if (com.example.plugin.host.CoreServices.checkInEngine() != null || !pluginsStarted) {
+            return false;
+        }
+        if (!java.nio.file.Files.isRegularFile(pluginFolder.jarFor(com.example.plugin.host.PluginIds.SCHEDULE))) {
             return false;
         }
         return !pluginFolder.userRemoved(com.example.plugin.host.PluginIds.SCHEDULE)
@@ -757,6 +770,18 @@ public class App extends JFrame {
         }
         return new ExternalPluginLoader(folder.dir(), AppVersion.VERSION, App.class.getClassLoader(),
                 this::appendLog).loadAll(pluginManager, pluginSettingsCoordinator.loadGate());
+    }
+
+    PluginManager pluginManagerForTests() {
+        return pluginManager;
+    }
+
+    PluginFolder pluginFolderForTests() {
+        return pluginFolder;
+    }
+
+    PluginTabs pluginTabsForTests() {
+        return pluginTabs;
     }
 
     PluginSettingsCoordinator pluginSettingsCoordinator() {
@@ -841,6 +866,22 @@ public class App extends JFrame {
         return notes;
     }
 
+    /** 切到「設定 → 外掛」（只切分頁，不彈窗）。 */
+    void showPluginSettings() {
+        settingsTabsRef.setSelectedIndex(PanelFactory.SETTINGS_PLUGINS_TAB);
+        pluginContext.showTab(PluginTabs.SETTINGS_ID);
+    }
+
+    /** 剛裝好的外掛預設啟用（#1430）：之前存過的停用清單不能讓它裝了卻看不到分頁。 */
+    private void enablePluginAfterInstall(String id) {
+        if (pluginManager.forgetDisabled(id)) {
+            if (shell != null) {
+                shell.setHiddenPluginIds(hiddenNavIds());
+            }
+            saveCloudConfig();
+        }
+    }
+
     private void startOfficialPluginDownload(com.example.ui.PluginSettingsPanel panel, String id) {
         panel.setCatalogStatus("正在下載…");
         PluginsManifest.Entry entry = pluginSettingsCoordinator.manifestEntry(id);
@@ -852,6 +893,7 @@ public class App extends JFrame {
             panel.setCatalogStatus(message);
             if (message.startsWith("下載完成")) {
                 pluginFolder.clearOfficialRemoved(id);
+                enablePluginAfterInstall(id);
                 hotLoadPluginAfterInstall(panel, null, id);
             }
         }));
@@ -860,6 +902,7 @@ public class App extends JFrame {
     private void approveAndHotLoadPlugin(com.example.ui.PluginSettingsPanel panel,
                                          ExternalPluginLoader.Result external, String id) {
         pluginFolder.approveCustom(id);
+        enablePluginAfterInstall(id);
         panel.setCatalogStatus("正在載入…");
         hotLoadPluginAfterInstall(panel, external, id);
     }
@@ -868,11 +911,14 @@ public class App extends JFrame {
                                            ExternalPluginLoader.Result external, String id) {
         tryHotLoadPlugin(id, result -> {
             if (result.success()) {
-                panel.setCatalogStatus("已載入「" + id + "」");
+                com.example.plugin.SysHelperPlugin loaded = pluginManager.find(id);
+                String shown = loaded == null || loaded.displayName().isBlank() ? id : loaded.displayName();
+                panel.setCatalogStatus("已載入「" + shown + "」");
                 wirePluginSettingsPanel(external);
                 return;
             }
             panel.setCatalogStatus("已就緒，重新啟動後載入");
+            pluginRestartPending = true;
             panel.setNoteRelaunchVisible(true);
             showQuietNotice("無法立即載入外掛，重新啟動後套用");
             wirePluginSettingsPanel(external);
@@ -936,7 +982,7 @@ public class App extends JFrame {
         }
         String note = clientUpdateUi.pluginUpdateNoteForTests();
         boolean pluginUpdates = note != null && !note.isBlank();
-        panel.setNoteRelaunchVisible(pluginUpdates || pendingRemoval);
+        panel.setNoteRelaunchVisible(pluginUpdates || pendingRemoval || pluginRestartPending);
     }
 
     void requestPluginRelaunch() {

@@ -311,4 +311,18 @@ public class PluginManagerTest {
         public void showCloudSettings() {
         }
     }
+
+    /** #1430：還沒登記的外掛（剛下載、尚未載入）也能從停用清單拿掉；setEnabled 對沒登記的 id 不動作。 */
+    @Test
+    public void forgetDisabledWorksForUnregisteredIds() {
+        PluginManager manager = new PluginManager(s -> { });
+        manager.setDisabledIds(java.util.List.of("pixel-aquarium", "peer-transfer"));
+        assertFalse(manager.isEnabled("pixel-aquarium"));
+        assertFalse("沒登記時 setEnabled 不動作", manager.setEnabled("pixel-aquarium", true));
+        assertFalse(manager.isEnabled("pixel-aquarium"));
+        assertTrue(manager.forgetDisabled("pixel-aquarium"));
+        assertTrue(manager.isEnabled("pixel-aquarium"));
+        assertFalse(manager.isEnabled("peer-transfer"));
+        assertFalse(manager.forgetDisabled("pixel-aquarium"));
+    }
 }

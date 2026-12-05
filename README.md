@@ -9,7 +9,7 @@ SysHelper 是 PunchClock 的 Java 桌面程式（Swing）。排程在本機執�
 1. 安裝 [Java 11 或以上](https://adoptium.net/)。
 2. 下載桌面端 `SysHelper.jar`（擇一即可）：
    - [GitHub Releases 最新版](https://github.com/p4774756/PunchClock/releases/latest)（也可直接下載 [SysHelper.jar](https://github.com/p4774756/PunchClock/releases/latest/download/SysHelper.jar)）
-   - 網站下載頁：<https://ping-pong-server-jbot.onrender.com/download>
+   - 網站下載頁：<https://ping-pong-server-jbot.onrender.com/download>（主按鈕是精簡版 `SysHelper-core.jar`，約 1.5 MB，只有主程式；需要的工具到「設定 → 外掛」一鍵下載，也可改下載含所有工具的完整版 `SysHelper.jar`）
 3. 執行：
 
 ```bash

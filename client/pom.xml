@@ -93,7 +93,7 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.5.4</version>
                 <configuration>
-                    <argLine>-Djava.awt.headless=true</argLine>
+                    <argLine>-Djava.awt.headless=${surefire.headless}</argLine>
                     <excludes>
                         <exclude>**/PlaywrightDriverDownloadSmokeIT.java</exclude>
                     </excludes>

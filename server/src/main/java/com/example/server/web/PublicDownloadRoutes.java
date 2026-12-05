@@ -29,6 +29,7 @@ public final class PublicDownloadRoutes {
     public void register(Javalin app) {
         app.get("/download", this::downloadPage);
         app.get("/download/app.jar", this::downloadJar);
+        app.get("/download/" + ClientUpdatePolicy.CORE_RELEASE_JAR_FILENAME, this::downloadCoreJar);
         app.get("/download/SysHelper.jar", this::downloadJar);
         app.get("/download/SKLbaby.jar", this::downloadJar);
         app.get("/download/XiaoBaobei.jar", this::downloadJar);
@@ -70,8 +71,13 @@ public final class PublicDownloadRoutes {
     private void downloadPage(Context ctx) {
         ClientRelease release = clientReleaseService.get(Instant.now().toEpochMilli());
         String version = release.isAvailable() ? release.version() : "";
-        String jarUrl = jarDownloadUrl(release);
-        String sizeLabel = release.isAvailable() ? formatClientDownloadSizeMb(release.size()) : "";
+        // #1430 主按鈕預設給精簡版（只有主程式）；Release 沒附精簡版時退回完整包。
+        boolean core = release.isAvailable() && release.hasCore();
+        String mainUrl = core ? release.coreDownloadUrl() : jarDownloadUrl(release);
+        String mainName = core ? ClientUpdatePolicy.CORE_RELEASE_JAR_FILENAME : PUBLIC_JAR_FILENAME;
+        long mainSize = core ? release.coreSize() : release.size();
+        String sizeLabel = release.isAvailable() ? formatClientDownloadSizeMb(mainSize) : "";
+        String fullSizeLabel = release.isAvailable() ? formatClientDownloadSizeMb(release.size()) : "";
         String html = readResource("/public/download.html")
                 .replace("{{JAR_HIDDEN}}", "")
                 .replace("{{MISSING_HIDDEN}}", " hidden")
@@ -79,7 +85,12 @@ public final class PublicDownloadRoutes {
                 .replace("{{CLIENT_VERSION}}", escapeHtml(version))
                 .replace("{{CLIENT_SIZE}}", escapeHtml(sizeLabel))
                 .replace("{{SIZE_HIDDEN}}", sizeLabel.isEmpty() ? " hidden" : "")
-                .replace("{{JAR_DOWNLOAD_URL}}", escapeHtml(jarUrl))
+                .replace("{{JAR_DOWNLOAD_URL}}", escapeHtml(mainUrl))
+                .replace("{{JAR_FILENAME}}", escapeHtml(mainName))
+                .replace("{{CORE_HIDDEN}}", core ? "" : " hidden")
+                .replace("{{FULL_URL}}", escapeHtml(jarDownloadUrl(release)))
+                .replace("{{FULL_FILENAME}}", escapeHtml(PUBLIC_JAR_FILENAME))
+                .replace("{{FULL_SIZE}}", escapeHtml(fullSizeLabel))
                 .replace("{{JAVA_VERSION}}", "11");
         ctx.header("Cache-Control", "no-cache, must-revalidate");
         ctx.html(html);
@@ -91,6 +102,11 @@ public final class PublicDownloadRoutes {
         }
         return "\"" + raw.replace("\\", "\\\\").replace("\"", "\\\"")
                 .replace("\r", "\\r").replace("\n", "\\n") + "\"";
+    }
+
+    private void downloadCoreJar(Context ctx) {
+        ClientRelease release = clientReleaseService.get(Instant.now().toEpochMilli());
+        ctx.redirect(release.isAvailable() && release.hasCore() ? release.coreDownloadUrl() : jarDownloadUrl(release));
     }
 
     private void downloadJar(Context ctx) {

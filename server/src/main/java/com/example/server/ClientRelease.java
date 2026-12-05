@@ -28,6 +28,9 @@ public final class ClientRelease {
     private final List<String> changeLines;
     /** 最近幾個正式 Release 的全文（新的在前）；可能為空。 */
     private final List<GithubReleaseNotes.Release> history;
+    /** #1430 不含外掛的主程式 jar（{@link ClientUpdatePolicy#CORE_RELEASE_JAR_FILENAME}）；沒有時為空字串／0。 */
+    private final String coreDownloadUrl;
+    private final long coreSize;
 
     public ClientRelease(String version, String releaseTime, String sha256, long size, String downloadUrl,
                          List<String> changeLines) {
@@ -36,6 +39,12 @@ public final class ClientRelease {
 
     public ClientRelease(String version, String releaseTime, String sha256, long size, String downloadUrl,
                          List<String> changeLines, List<GithubReleaseNotes.Release> history) {
+        this(version, releaseTime, sha256, size, downloadUrl, changeLines, history, "", 0L);
+    }
+
+    public ClientRelease(String version, String releaseTime, String sha256, long size, String downloadUrl,
+                         List<String> changeLines, List<GithubReleaseNotes.Release> history,
+                         String coreDownloadUrl, long coreSize) {
         this.version = version == null ? "" : version;
         this.releaseTime = releaseTime == null ? "" : releaseTime;
         this.sha256 = sha256 == null ? "" : sha256;
@@ -43,10 +52,20 @@ public final class ClientRelease {
         this.downloadUrl = downloadUrl == null ? "" : downloadUrl;
         this.changeLines = changeLines == null ? List.of() : List.copyOf(changeLines);
         this.history = history == null ? List.of() : List.copyOf(history);
+        boolean coreOk = coreDownloadUrl != null && !coreDownloadUrl.isBlank() && coreSize > 0;
+        this.coreDownloadUrl = coreOk ? coreDownloadUrl : "";
+        this.coreSize = coreOk ? coreSize : 0L;
     }
 
     public ClientRelease withHistory(List<GithubReleaseNotes.Release> history) {
-        return new ClientRelease(version, releaseTime, sha256, size, downloadUrl, changeLines, history);
+        return new ClientRelease(version, releaseTime, sha256, size, downloadUrl, changeLines, history,
+                coreDownloadUrl, coreSize);
+    }
+
+    /** 附上同一個 Release 的主程式精簡 jar（下載頁預設按鈕用）。 */
+    public ClientRelease withCore(String coreDownloadUrl, long coreSize) {
+        return new ClientRelease(version, releaseTime, sha256, size, downloadUrl, changeLines, history,
+                coreDownloadUrl, coreSize);
     }
 
     public static ClientRelease fromGithub(JsonObject release) {
@@ -67,7 +86,7 @@ public final class ClientRelease {
         for (String jarName : ClientUpdatePolicy.RELEASE_JAR_FILENAMES) {
             ClientRelease found = releaseFromJarAsset(assets, version, published, changes, jarName);
             if (found.isAvailable()) {
-                return found.withHistory(List.of(noteFrom(release)));
+                return withCoreAsset(found, assets).withHistory(List.of(noteFrom(release)));
             }
         }
         return NONE;
@@ -113,6 +132,22 @@ public final class ClientRelease {
         }
         return new GithubReleaseNotes.Release(
                 version, text(release, "body"), bool(release, "draft"), bool(release, "prerelease"));
+    }
+
+    /** 找同一版 Release 的 {@code SysHelper-core.jar}；沒有就維持原樣（下載頁退回完整包）。 */
+    private static ClientRelease withCoreAsset(ClientRelease base, JsonArray assets) {
+        for (JsonElement el : assets) {
+            if (el == null || !el.isJsonObject()) {
+                continue;
+            }
+            JsonObject asset = el.getAsJsonObject();
+            if (!ClientUpdatePolicy.CORE_RELEASE_JAR_FILENAME.equals(text(asset, "name"))) {
+                continue;
+            }
+            long size = asset.has("size") && !asset.get("size").isJsonNull() ? asset.get("size").getAsLong() : 0L;
+            return base.withCore(text(asset, "browser_download_url"), size);
+        }
+        return base;
     }
 
     private static ClientRelease releaseFromJarAsset(JsonArray assets, String version, String published,
@@ -161,6 +196,19 @@ public final class ClientRelease {
 
     public String downloadUrl() {
         return downloadUrl;
+    }
+
+    /** 主程式精簡 jar 是否可下載。 */
+    public boolean hasCore() {
+        return !coreDownloadUrl.isEmpty() && coreSize > 0;
+    }
+
+    public String coreDownloadUrl() {
+        return coreDownloadUrl;
+    }
+
+    public long coreSize() {
+        return coreSize;
     }
 
     public List<String> changeLines() {

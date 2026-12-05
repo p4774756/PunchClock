@@ -114,6 +114,9 @@ public final class PluginSettingsPanel extends JPanel {
         tools.add(rescanButton);
         tools.add(Box.createHorizontalStrut(8));
         tools.add(catalogStatus);
+        // #1430 需要重新啟動時，「立即重啟」緊貼在狀態文字旁（頁面最上方），不要藏在頁尾
+        tools.add(Box.createHorizontalStrut(8));
+        tools.add(noteRelaunch);
         center.add(tools, BorderLayout.NORTH);
         center.add(rows, BorderLayout.CENTER);
         add(center, BorderLayout.CENTER);
@@ -128,13 +131,12 @@ public final class PluginSettingsPanel extends JPanel {
         noteRelaunch.setFont(UiFonts.chinesePlain(11));
         noteRelaunch.setFocusable(false);
         noteRelaunch.setVisible(false);
+        noteRelaunch.setName("pluginRelaunchNote");
         noteRelaunch.addActionListener(e -> onRelaunch.run());
         JPanel noteRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
         noteRow.setOpaque(false);
         noteRow.setAlignmentX(LEFT_ALIGNMENT);
         noteRow.add(notes);
-        noteRow.add(Box.createHorizontalStrut(8));
-        noteRow.add(noteRelaunch);
         JPanel south = new JPanel();
         south.setOpaque(false);
         south.setLayout(new BoxLayout(south, BoxLayout.Y_AXIS));
@@ -425,6 +427,15 @@ public final class PluginSettingsPanel extends JPanel {
         return List.copyOf(switches.keySet());
     }
 
+    public String catalogStatusText() {
+        return catalogStatus.isVisible() ? catalogStatus.getText() : "";
+    }
+
+    /** 「立即重啟」按鈕（與「重新掃描」、狀態文字同一列）。 */
+    public CandyButton noteRelaunchButton() {
+        return noteRelaunch;
+    }
+
     public CandyButton rescanButton() {
         return rescanButton;
     }
@@ -517,11 +528,18 @@ public final class PluginSettingsPanel extends JPanel {
         JPanel cell = new JPanel(new BorderLayout(4, 0));
         cell.setOpaque(false);
         cell.setName("pluginName-" + id);
+        // #1430 有勾選框與沒有勾選框的列，名稱起點一定在同一個 x：左邊固定寬度的「勾選框欄」。
+        JPanel slot = new JPanel(new BorderLayout());
+        slot.setOpaque(false);
+        slot.setName("pluginCheckSlot-" + id);
+        Dimension slotSize = new Dimension(checkboxSlotWidth(), 1);
+        slot.setPreferredSize(slotSize);
+        slot.setMinimumSize(slotSize);
+        slot.setMaximumSize(new Dimension(slotSize.width, Short.MAX_VALUE));
         if (toggle != null) {
-            cell.add(toggle, BorderLayout.WEST);
-        } else {
-            cell.add(Box.createHorizontalStrut(checkboxSlotWidth()), BorderLayout.WEST);
+            slot.add(toggle, BorderLayout.WEST);
         }
+        cell.add(slot, BorderLayout.WEST);
         TruncatingLabel title = new TruncatingLabel(name, boldFont);
         title.setName("pluginNameLabel-" + id);
         String tip = description == null || description.isBlank() ? name : name;
@@ -747,7 +765,7 @@ public final class PluginSettingsPanel extends JPanel {
 
     private String catalogVersionText(PluginCatalog.Row row) {
         if (row.kind == PluginCatalog.RowKind.OFFICIAL_REMOVED) {
-            StringBuilder text = new StringBuilder(STATUS_REMOVED);
+            StringBuilder text = new StringBuilder("官方 · ").append(STATUS_REMOVED);
             if (!row.version.isEmpty()) {
                 text.append(" · ").append(row.version);
             }

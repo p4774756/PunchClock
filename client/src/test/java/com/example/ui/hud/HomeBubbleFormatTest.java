@@ -96,4 +96,28 @@ public class HomeBubbleFormatTest {
         task.setId("t-" + name);
         return task;
     }
+
+    /** #1430：一個外掛都沒裝時，首頁泡泡只有一行低調的下載提示，點了會去「設定 → 外掛」。 */
+    @Test
+    public void noPluginsShowsSingleQuietHintThatOpensPlugins() {
+        HomeBubbleFormat.BubbleLine line = HomeBubbleFormat.resolve(
+                HomeBrief.empty(), List.of(), "", "我在這裡陪著你。", false, true);
+        assertEquals(HomeBubbleFormat.NO_PLUGINS_HINT, line.text);
+        assertTrue(line.text.contains("設定 → 外掛"));
+        assertTrue(line.openPlugins);
+        assertTrue(!line.openLog);
+        assertTrue(!line.ambientMood);
+        assertTrue("中性用字", !line.text.contains("打卡") && !line.text.contains("出勤"));
+    }
+
+    @Test
+    public void withPluginsOrFlashHintStaysOut() {
+        HomeBubbleFormat.BubbleLine mood = HomeBubbleFormat.resolve(
+                HomeBrief.empty(), List.of(), "", "我在這裡陪著你。", false, false);
+        assertEquals("我在這裡陪著你。", mood.text);
+        assertTrue(!mood.openPlugins);
+        HomeBubbleFormat.BubbleLine flash = HomeBubbleFormat.resolve(
+                HomeBrief.empty(), List.of(), "有新訊息", "", false, true);
+        assertEquals("有新訊息", flash.text);
+    }
 }

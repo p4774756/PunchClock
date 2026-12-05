@@ -45,6 +45,7 @@ final class HomeBoard {
     private long fadeStart;
     private HomeBubbleFormat.BubbleLine bubbleLine = new HomeBubbleFormat.BubbleLine("", false);
     private boolean bubbleOpensLog;
+    private boolean bubbleOpensPlugins;
 
     private HomeIllustration illustration = HomeIllustration.DEFAULT;
     private HomeBubbleAnchor.Spec anchorOverride;
@@ -78,6 +79,7 @@ final class HomeBoard {
         boolean wasAmbient = bubbleLine != null && bubbleLine.ambientMood;
         bubbleLine = line == null ? new HomeBubbleFormat.BubbleLine("", false) : line;
         bubbleOpensLog = bubbleLine.openLog;
+        bubbleOpensPlugins = bubbleLine.openPlugins;
         if (!bubbleLine.ambientMood) {
             resetCycle(bubbleLine.text);
         } else if (!wasAmbient && (cycleText == null || cycleText.isEmpty())) {
@@ -190,6 +192,10 @@ final class HomeBoard {
 
     boolean bubbleOpensLog() {
         return bubbleOpensLog;
+    }
+
+    boolean bubbleOpensPlugins() {
+        return bubbleOpensPlugins;
     }
 
     void paint(Graphics2D g, int hot) {
