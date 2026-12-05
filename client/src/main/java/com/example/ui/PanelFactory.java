@@ -300,7 +300,8 @@ public class PanelFactory {
     /** 中繼 Proxy 沒在跑時的說明。 */
     public static final String RELAY_IDLE_HELP =
             "同事連不到雲端、但連得到你這台時使用：勾選後，同事把「Server 雲端網址」改成 http://你的IP:埠號，"
-                    + "你的 App 會幫忙轉到雲端。";
+                    + "你的 App 會幫忙轉到雲端。經此中繼連入的同事與雲端帳號相同，好友列表是雲端上所有同事。"
+                    + "可與下方的內網迷你伺服器同時啟用（埠號需不同）。";
     /** 雲端連線沒啟用時，中繼 Proxy 的灰色提示。 */
     public static final String RELAY_NEEDS_CLOUD = "要先勾選「啟用連線」才能分享給同事。";
 
@@ -366,7 +367,7 @@ public class PanelFactory {
         return row;
     }
 
-    /** #1297 內網迷你伺服器：預設關閉，與中繼 Proxy 互斥；狀態只安靜顯示在這裡。 */
+    /** #1297 內網迷你伺服器：預設關閉；狀態只安靜顯示在這裡。 */
     private static JPanel lanHubRow(ServerConfigRefs refs, Font mainFont, Font boldFont) {
         JPanel column = new JPanel();
         column.setOpaque(false);
@@ -376,7 +377,7 @@ public class PanelFactory {
         refs.lanHubEnabledCheckBox = new CandyCheckBox("啟用內網迷你伺服器", false);
         refs.lanHubEnabledCheckBox.setFont(boldFont);
         refs.lanHubEnabledCheckBox.setToolTipText("進階，一般不用動。同事把 Server 網址改成你的區網網址，"
-                + "心跳與訊息只在公司內網，不經外網。與「進階連線」裡的中繼 Proxy 二選一");
+                + "心跳與訊息只在公司內網，不經外網。可與進階連線的中繼 Proxy 同時啟用");
 
         JLabel portLabel = new JLabel("埠號：");
         portLabel.setFont(mainFont);
@@ -480,7 +481,9 @@ public class PanelFactory {
         CandyTextField.dressArea(refs.lanHubHelpArea);
         refs.lanHubHelpArea.setForeground(NightTheme.MUTED);
         refs.lanHubHelpArea.setText("完全不經雲端，只在公司內網：同事把「Server 雲端網址」填上面的網址、"
-                + "「心跳 Token」填 Token。支援線上同事、文字／圖片訊息與直傳檔案；資料只放記憶體，關掉就清空。");
+                + "「心跳 Token」填 Token。支援線上同事、文字／圖片訊息與直傳檔案；資料只放記憶體，關掉就清空。"
+                + "經此連入的同事，好友列表只顯示同樣連到這台迷你伺服器的在線同事，看不到雲端或其他中繼使用者。"
+                + "與進階連線的中繼 Proxy 可同時開（埠號不同）。");
         fitRelayHelp(refs.lanHubHelpArea);
         refs.lanHubHelpArea.setColumns(18);
         refs.lanHubHelpArea.setAlignmentX(Component.LEFT_ALIGNMENT);

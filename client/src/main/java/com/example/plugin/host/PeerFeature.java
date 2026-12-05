@@ -73,7 +73,4 @@ public interface PeerFeature {
 
     /** 換了 Dock／工作列圖示後，把未讀角標重畫上去。 */
     void refreshUnreadBadge();
-
-    /** 使用者開了中繼 Proxy：兩者只能擇一，關掉內網迷你伺服器。 */
-    void stopLanForRelay();
 }

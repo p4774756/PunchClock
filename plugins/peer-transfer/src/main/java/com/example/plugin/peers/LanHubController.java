@@ -11,7 +11,7 @@ import java.awt.*;
 import java.awt.datatransfer.StringSelection;
 
 /**
- * #1297 內網迷你伺服器：啟停、與中繼 Proxy 互斥、安靜的狀態文字（#1368 起在好友與傳檔外掛裡）。
+ * #1297 內網迷你伺服器：啟停與安靜的狀態文字（#1368 起在好友與傳檔外掛裡）；可與中繼 Proxy 同時啟用。
  * 不跳視窗、不搶焦點；狀態只顯示在設定區與 log。
  */
 final class LanHubController {
@@ -65,11 +65,6 @@ final class LanHubController {
     }
 
     void start() {
-        // 與中繼 Proxy 互斥
-        if (host.relayActive()) {
-            host.stopRelay();
-            host.log("[內網] 已關閉中繼 Proxy（兩者只能擇一）");
-        }
         if (!LanHubService.isValidToken(token)) {
             token = LanHubService.generateToken();
         }
@@ -89,15 +84,6 @@ final class LanHubController {
             statusTimer.stop();
         }
         refreshStatus();
-    }
-
-    /** 中繼 Proxy 啟用時呼叫：關掉內網迷你伺服器。 */
-    void stopForRelay() {
-        if (refs.lanHubEnabledCheckBox != null && refs.lanHubEnabledCheckBox.isSelected()) {
-            refs.lanHubEnabledCheckBox.setSelected(false);
-            stop();
-            host.log("[內網] 已關閉內網迷你伺服器（兩者只能擇一）");
-        }
     }
 
     private Timer ensureTimer() {
