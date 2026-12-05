@@ -1,0 +1,153 @@
+package com.example.ui;
+
+import com.example.plugin.PluginContext;
+import com.example.plugin.SysHelperPlugin;
+import com.example.ui.hud.ShellDimensions;
+import org.junit.Test;
+
+import javax.imageio.ImageIO;
+import javax.swing.JComponent;
+import javax.swing.SwingUtilities;
+import java.awt.image.BufferedImage;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+/** #1368 PR2：打卡拆成背景外掛；外掛列表有大小與「移除」，版本頁顯示瘦身後的主程式大小。 */
+public class Issue1368Pr2ShotsTest {
+
+    private static SysHelperPlugin plugin(String id, String name, String tip, boolean tab) {
+        return new SysHelperPlugin() {
+            @Override
+            public String id() {
+                return id;
+            }
+
+            @Override
+            public String displayName() {
+                return name;
+            }
+
+            @Override
+            public String tooltip() {
+                return tip;
+            }
+
+            @Override
+            public int tabOrder() {
+                return 1;
+            }
+
+            @Override
+            public boolean hasTab() {
+                return tab;
+            }
+
+            @Override
+            public JComponent createPanel(PluginContext context) {
+                return tab ? new javax.swing.JLabel(id) : null;
+            }
+        };
+    }
+
+    /** 有真的建置出來的 jar 就用真大小，否則用接近的數字。 */
+    private static long size(String rel, long fallback) {
+        Path p = Paths.get("..").resolve(rel);
+        try {
+            return Files.isRegularFile(p) ? Files.size(p) : fallback;
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    private static Issue1368SettingsShotsTest.Shot shot(int w, int h) {
+        Issue1368SettingsShotsTest.Shot shot = Issue1368SettingsShotsTest.settings(w, h);
+        PluginSettingsPanel panel = shot.refs.pluginSettingsPanel;
+        panel.setPlugins(List.of(
+                plugin("schedule", "排程任務", "設定目標網址、時間，立即測試", true),
+                plugin("peers", "好友與傳檔", "查看在線裝置、傳訊息、傳檔案／資料夾與傳檔狀態", true),
+                plugin("punch-in", "打卡", "時間到自動開瀏覽器點打卡按鈕（Playwright）；排程在「排程任務」設定", false),
+                plugin("pdf-tagger", "PDF 標籤", "幫 PDF 表單標 AcroForm 欄位（本機資料夾直接讀寫）", true),
+                plugin("taiwan-id", "身分證產生器", "產生與驗證臺灣身分證字號（僅供開發測試）", true),
+                plugin("aquarium", "像素水族箱", "低調的像素魚缸；啟用連線後與網頁版共養同一缸", true)), null);
+        Map<String, String> versions = new LinkedHashMap<>();
+        versions.put("punch-in", "v1.0.0");
+        versions.put("pdf-tagger", "v1.0.0");
+        versions.put("taiwan-id", "v1.0.0");
+        versions.put("aquarium", "v1.0.1");
+        panel.setExternalVersions(versions);
+        panel.setExternalSizes(Map.of(
+                "punch-in", size("plugins/punch-in/target/syshelper-plugin-punch-in.jar", 699_024L),
+                "pdf-tagger", size("plugins/pdf-tagger/target/syshelper-plugin-pdf-tagger.jar", 3_949_510L),
+                "taiwan-id", size("plugins/taiwan-id/target/syshelper-plugin-taiwan-id.jar", 31_911L),
+                "aquarium", size("plugins/aquarium/target/syshelper-plugin-pixel-aquarium.jar", 71_915L)));
+        panel.setRemoveHandler((id, remove) -> true);
+        shot.refs.coreBuildLabel.setText(PanelFactory.coreBuildLine(
+                size("client/target/SysHelper-core.jar", 2_216_964L), "50896aa1", "2026-12-05 13:39"));
+        return shot;
+    }
+
+    private static void write(Issue1368SettingsShotsTest.Shot shot, int tab, int w, int h, String name) throws Exception {
+        shot.tabs.setSelectedIndex(tab);
+        shot.tabs.setSize(w, h);
+        Issue1368SettingsShotsTest.settle(shot.tabs);
+        BufferedImage img = WindowChrome.renderOffscreen(shot.tabs, w, h, ClassicBevel.FACE);
+        Path dir = Paths.get("target", "shots-1368-pr2");
+        Files.createDirectories(dir);
+        ImageIO.write(img, "png", dir.resolve(name).toFile());
+        Path keep = Paths.get("/workspace/batch3/shots/1368-pr2");
+        if (Files.isDirectory(keep)) {
+            ImageIO.write(img, "png", keep.resolve(name).toFile());
+        }
+    }
+
+    @Test
+    public void pluginListShowsPunchAsBackgroundWithSizeAndRemove() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                for (int w : new int[] {300, ShellDimensions.DEFAULT_WIDTH}) {
+                    Issue1368SettingsShotsTest.Shot s = shot(w, 860);
+                    PluginSettingsPanel panel = s.refs.pluginSettingsPanel;
+                    s.tabs.setSelectedIndex(PanelFactory.SETTINGS_PLUGINS_TAB);
+                    Issue1368SettingsShotsTest.settle(s.tabs);
+                    assertTrue(panel.versionTextFor("punch-in"), panel.versionTextFor("punch-in").contains("背景執行"));
+                    assertTrue(panel.removeButtonFor("punch-in").isVisible());
+                    assertFalse("內建的不能移除", panel.removeButtonFor("schedule").isVisible());
+                    Issue1368SettingsShotsTest.assertNothingClipped(s.tabs, "pr2 plugins w=" + w);
+                }
+                write(shot(ShellDimensions.DEFAULT_WIDTH, 760), PanelFactory.SETTINGS_PLUGINS_TAB,
+                        ShellDimensions.DEFAULT_WIDTH, 760, "plugins-default.png");
+                write(shot(300, 860), PanelFactory.SETTINGS_PLUGINS_TAB, 300, 860, "plugins-narrow.png");
+
+                Issue1368SettingsShotsTest.Shot pending = shot(ShellDimensions.DEFAULT_WIDTH, 760);
+                pending.refs.pluginSettingsPanel.removeButtonFor("taiwan-id").doClick();
+                assertTrue(pending.refs.pluginSettingsPanel.isRemovalPending("taiwan-id"));
+                write(pending, PanelFactory.SETTINGS_PLUGINS_TAB, ShellDimensions.DEFAULT_WIDTH, 760,
+                        "plugins-remove-pending.png");
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
+    }
+
+    @Test
+    public void versionTabShowsSlimCoreSize() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                Issue1368SettingsShotsTest.Shot s = shot(ShellDimensions.DEFAULT_WIDTH, 600);
+                assertTrue(s.refs.coreBuildLabel.getText(), s.refs.coreBuildLabel.getText().startsWith("主程式 "));
+                assertEquals("版本", s.tabs.getTitleAt(PanelFactory.SETTINGS_VERSION_TAB));
+                write(s, PanelFactory.SETTINGS_VERSION_TAB, ShellDimensions.DEFAULT_WIDTH, 420, "version-default.png");
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
+    }
+}

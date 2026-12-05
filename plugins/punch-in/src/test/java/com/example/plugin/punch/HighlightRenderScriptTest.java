@@ -1,4 +1,4 @@
-package com.example.service;
+package com.example.plugin.punch;
 
 import org.junit.Test;
 

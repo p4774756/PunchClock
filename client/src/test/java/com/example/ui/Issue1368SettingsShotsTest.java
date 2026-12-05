@@ -264,6 +264,8 @@ public class Issue1368SettingsShotsTest {
                 assertEquals(1, cards.size());
                 assertEquals("8888", ((javax.swing.JSpinner.DefaultEditor) shot.refs.relayPortSpinner.getEditor())
                         .getTextField().getText());
+                // 狀態要跟勾選一致：勾了「啟用連線」才顯示已連線（App 未勾時寫「未連線 (已停用)」）
+                shot.refs.enableServerCheckBox.setSelected(true);
                 shot.refs.heartbeatStatusLabel.setText("[正常] 已連線・最後更新 12:42");
                 assertNothingClipped(shot.tabs, "connection");
                 write(shot, PanelFactory.SETTINGS_CONNECTION_TAB, ShellDimensions.DEFAULT_WIDTH, 560, "connection-default.png");

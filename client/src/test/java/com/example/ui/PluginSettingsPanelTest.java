@@ -91,8 +91,40 @@ public class PluginSettingsPanelTest {
             assertTrue(text, text.contains("臺灣身分證產生器"));
             assertTrue(text, text.contains("設定時間"));
             assertTrue(text, text.contains("產生字號"));
-            assertTrue("有一行底部說明", text.contains("隱藏該外掛的分頁"));
+            assertTrue("有一行底部說明", text.contains("只隱藏分頁"));
         });
+    }
+
+    /** #1368 PR2：外部外掛有「移除」，按了變成「重開後移除」可以復原；內建的沒有移除鈕。 */
+    @Test
+    public void externalPluginsCanBeScheduledForRemovalAndUndone() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            PluginSettingsPanel panel = new PluginSettingsPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
+            List<String> calls = new ArrayList<>();
+            panel.setPlugins(Arrays.asList(plugin("core", "內建", ""), plugin("pdf-tagger", "PDF 標籤", "")),
+                    (id, on) -> { });
+            panel.setRemoveHandler((id, remove) -> calls.add(id + "=" + remove));
+            panel.setExternalVersions(java.util.Map.of("pdf-tagger", "v1.0.0"));
+            assertFalse(panel.removeButtonFor("core").isVisible());
+            assertTrue(panel.removeButtonFor("pdf-tagger").isVisible());
+
+            panel.removeButtonFor("pdf-tagger").doClick();
+            assertTrue(panel.isRemovalPending("pdf-tagger"));
+            assertTrue(panel.versionTextFor("pdf-tagger").contains("重開後移除"));
+            assertEquals("復原", panel.removeButtonFor("pdf-tagger").getText());
+
+            panel.removeButtonFor("pdf-tagger").doClick();
+            assertFalse(panel.isRemovalPending("pdf-tagger"));
+            assertEquals("移除", panel.removeButtonFor("pdf-tagger").getText());
+            assertEquals(Arrays.asList("pdf-tagger=true", "pdf-tagger=false"), calls);
+        });
+    }
+
+    @Test
+    public void statusBarPlainTextDropsHtml() {
+        assertEquals("[正常] 已連線 a<b & c", CompactShellPanels.plainText("<html>[正常]&nbsp;已連線<br>a&lt;b &amp; c</html>"));
+        assertEquals("", CompactShellPanels.plainText(null));
+        assertEquals("純文字", CompactShellPanels.plainText(" 純文字 "));
     }
 
     /** #1361 外部外掛顯示版本，載入略過與更新提示安靜地放在一行。 */

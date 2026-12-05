@@ -75,6 +75,13 @@
                     <version>${project.version}</version>
                     <scope>test</scope>
                 </dependency>
+                <!-- 水族箱／下載頁版面測試用；打卡外掛拆出後 client 不再帶 Playwright -->
+                <dependency>
+                    <groupId>com.microsoft.playwright</groupId>
+                    <artifactId>playwright</artifactId>
+                    <version>1.49.0</version>
+                    <scope>test</scope>
+                </dependency>
             </dependencies>
         </profile>
     </profiles>
