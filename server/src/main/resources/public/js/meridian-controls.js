@@ -1,6 +1,7 @@
 // /meridian 的視角切換條、流光開關，以及右側（手機為底部）側欄：穴位清單，說明卡從上方展開。
 // 模特（girl）載入是非同步的，所以每次操作才去取。
 import { STUDIO_VIEWS } from './meridian-studio.js';
+import { bestSearchMatch, isTextInput, meridianKeyAction } from './meridian-search.js';
 
 function el(doc, tag, cls, text) {
   const e = doc.createElement(tag);
@@ -138,6 +139,22 @@ export function mountMeridianControls({ doc, win, host, scene }) {
 
   const hint = el(doc, 'p', 'mc-sheet-hint', '點穴位看說明；腳底穴位鏡頭會轉到下方');
 
+  const searchWrap = el(doc, 'div', 'mc-search');
+  const search = el(doc, 'input', 'mc-search-input');
+  search.type = 'search';
+  search.setAttribute('data-mc-search', '');
+  search.setAttribute('placeholder', '搜尋穴名、注音或代碼');
+  search.setAttribute('aria-label', '搜尋穴位（穴名、注音或代碼）');
+  search.setAttribute('autocomplete', 'off');
+  search.setAttribute('autocapitalize', 'off');
+  search.setAttribute('spellcheck', 'false');
+  const searchClear = el(doc, 'button', 'mc-search-clear', '清除');
+  searchClear.type = 'button';
+  searchClear.setAttribute('data-mc-search-clear', '');
+  searchClear.setAttribute('aria-label', '清除搜尋');
+  searchClear.hidden = true;
+  searchWrap.append(search, searchClear);
+
   const detail = el(doc, 'div', 'mc-detail');
   detail.setAttribute('data-mc-detail', '');
   detail.hidden = true;
@@ -161,7 +178,7 @@ export function mountMeridianControls({ doc, win, host, scene }) {
   const sheetList = el(doc, 'div', 'mc-sheet-list');
   sheetList.setAttribute('data-mc-points', '');
   listPane.appendChild(sheetList);
-  side.append(sideHead, hint, detail, listPane);
+  side.append(sideHead, hint, searchWrap, detail, listPane);
 
   // 關掉後用來重新打開側欄（左上角不再放重複的「穴位清單」按鈕）
   const toggle = el(doc, 'button', 'mc-side-toggle', '穴位');
@@ -176,6 +193,38 @@ export function mountMeridianControls({ doc, win, host, scene }) {
   let paintedPassageId = null;
   let lastPointOpen = false;
   let pointCard = null;
+  let hudSearch = null;
+
+  function shouldPreviewHover(ev) {
+    if (ev && ev.pointerType === 'touch') return false;
+    const coarse = !!(win.matchMedia && win.matchMedia('(pointer: coarse)').matches);
+    if (coarse && (!ev || ev.pointerType !== 'mouse')) return false;
+    return true;
+  }
+
+  function applySearch(q) {
+    const query = q == null ? search.value : q;
+    search.value = query;
+    if (hudSearch) hudSearch.value = query;
+    const g = girl();
+    if (g && g.setSearchQuery) g.setSearchQuery(query);
+    searchClear.hidden = !String(query || '').trim();
+    paintList();
+    highlightList();
+  }
+
+  function submitSearch() {
+    const g = girl();
+    if (!g) return;
+    const pts = g.listPoints() || [];
+    const best = bestSearchMatch(pts, search.value);
+    if (!best) return;
+    openSide(true);
+    g.selectCode(best.code);
+    highlightList();
+    syncCards();
+    scene && scene.markActive && scene.markActive();
+  }
 
   function paintList() {
     const g = girl();
@@ -186,7 +235,10 @@ export function mountMeridianControls({ doc, win, host, scene }) {
     }
     const sel = g.getSelectedCode();
     const pts = g.listPoints();
-    if (!pts.length) sheetList.appendChild(el(doc, 'p', 'mc-empty', '沒有穴位'));
+    const q = (search.value || '').trim();
+    if (!pts.length) {
+      sheetList.appendChild(el(doc, 'p', 'mc-empty', q ? '沒有符合的穴位' : '沒有穴位'));
+    }
     for (const p of pts) {
       const b = el(doc, 'button', 'mc-pt');
       b.type = 'button';
@@ -198,6 +250,14 @@ export function mountMeridianControls({ doc, win, host, scene }) {
         g.selectCode(p.code);
         highlightList();
         syncCards();
+      });
+      b.addEventListener('pointerenter', (ev) => {
+        if (!shouldPreviewHover(ev)) return;
+        if (p.meridianId && g.previewMeridian) g.previewMeridian(p.meridianId);
+      });
+      b.addEventListener('pointerleave', (ev) => {
+        if (!shouldPreviewHover(ev)) return;
+        if (g.previewMeridian) g.previewMeridian(null);
       });
       sheetList.appendChild(b);
     }
@@ -367,9 +427,94 @@ export function mountMeridianControls({ doc, win, host, scene }) {
   sideClose.addEventListener('click', () => openSide(false));
   win.addEventListener('resize', applyShift);
 
+  search.addEventListener('input', () => {
+    openSide(true);
+    applySearch();
+  });
+  search.addEventListener('keydown', (ev) => {
+    ev.stopPropagation();
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      submitSearch();
+    } else if (ev.key === 'Escape') {
+      ev.preventDefault();
+      if (search.value) {
+        search.value = '';
+        applySearch('');
+      } else {
+        search.blur();
+      }
+    }
+  });
+  searchClear.addEventListener('click', () => {
+    search.value = '';
+    applySearch('');
+    search.focus();
+  });
+
+  function overlayOpen() {
+    return !!(win.__baduanjin && win.__baduanjin.state && win.__baduanjin.state.open);
+  }
+  function onPageKey(ev) {
+    const action = meridianKeyAction(ev, {
+      overlayOpen: overlayOpen(),
+      inputFocused: isTextInput(doc.activeElement)
+    });
+    if (!action) return;
+    const g = girl();
+    if (!g) return;
+    if (action === 'prev' || action === 'next') {
+      ev.preventDefault();
+      if (g.step) g.step(action === 'next' ? 1 : -1);
+      openSide(true);
+      highlightList();
+      syncCards();
+      scene && scene.markActive && scene.markActive();
+    } else if (action === 'clear') {
+      ev.preventDefault();
+      if (g.closeCard) g.closeCard();
+      lastPointOpen = false;
+      applyDetail();
+      highlightList();
+    }
+  }
+  if (typeof doc.addEventListener === 'function') doc.addEventListener('keydown', onPageKey);
+
   host.appendChild(root);
   host.appendChild(side);
   host.appendChild(toggle);
+
+  // 左上永遠看得到的搜尋框（與側欄同一欄位同步），不必先打開穴位清單。
+  const hudSearchWrap = el(doc, 'div', 'mc-search mc-search-hud');
+  hudSearch = el(doc, 'input', 'mc-search-input');
+  hudSearch.type = 'search';
+  hudSearch.setAttribute('data-mc-search', '');
+  hudSearch.setAttribute('placeholder', '搜尋穴名、注音或代碼');
+  hudSearch.setAttribute('aria-label', '搜尋穴位（穴名、注音或代碼）');
+  hudSearch.setAttribute('autocomplete', 'off');
+  hudSearch.setAttribute('autocapitalize', 'off');
+  hudSearch.setAttribute('spellcheck', 'false');
+  hudSearchWrap.appendChild(hudSearch);
+  const hudTl = host.querySelector('.pt-hud-tl');
+  if (hudTl) hudTl.appendChild(hudSearchWrap);
+  else host.appendChild(hudSearchWrap);
+
+  hudSearch.addEventListener('input', () => {
+    openSide(true);
+    applySearch(hudSearch.value);
+  });
+  hudSearch.addEventListener('keydown', (ev) => {
+    ev.stopPropagation();
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      applySearch(hudSearch.value);
+      submitSearch();
+    } else if (ev.key === 'Escape') {
+      ev.preventDefault();
+      if (hudSearch.value) applySearch('');
+      else hudSearch.blur();
+    }
+  });
 
   // 只盯說明卡的 hidden，不要觀察整個 host（重建清單、搬卡都會觸發，容易把自己打進無限迴圈）
   let mo = null;
@@ -415,6 +560,7 @@ export function mountMeridianControls({ doc, win, host, scene }) {
       win.clearInterval(timer);
       if (mo) mo.disconnect();
       win.removeEventListener('resize', applyShift);
+      if (typeof doc.removeEventListener === 'function') doc.removeEventListener('keydown', onPageKey);
       const c = host.querySelector('canvas[data-private-team-canvas]');
       if (c) c.style.transform = '';
       host.classList.remove('mc-side-open');

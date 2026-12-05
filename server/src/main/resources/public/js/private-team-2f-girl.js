@@ -25,6 +25,7 @@ import {
   regionOrder
 } from './private-team-2f-regions.js';
 import { acuFilterGeomAction } from './private-team-2f-filter.js';
+import { pointMatchesQuery, stepIndex } from './meridian-search.js';
 
 export { acuFilterHtml, meridianBarHtml } from './private-team-2f-regions.js';
 import {
@@ -731,10 +732,36 @@ export async function mountMeridianGirl(ctx) {
   };
   const onDocKey = (ev) => {
     if (ev.key === 'Escape') {
-      openMenu(false);
-      setPanelExpanded(false);
+      const menu = bar.querySelector('[data-pt-2f-menu]');
+      const menuOpen = !!(menu && !menu.hasAttribute('hidden'));
+      if (menuOpen || panelExpanded) {
+        openMenu(false);
+        setPanelExpanded(false);
+      }
     }
   };
+  function shouldPreviewHover(ev) {
+    if (ev && ev.pointerType === 'touch') return false;
+    const coarse = !!(win.matchMedia && win.matchMedia('(pointer: coarse)').matches);
+    if (coarse && (!ev || ev.pointerType !== 'mouse')) return false;
+    return true;
+  }
+  bar.addEventListener('pointerover', (ev) => {
+    if (!shouldPreviewHover(ev)) return;
+    const opt = ev.target && ev.target.closest ? ev.target.closest('[data-pt-2f-opt]') : null;
+    if (!opt) return;
+    if (mode !== 'meridian') return;
+    const id = opt.getAttribute('data-pt-2f-opt');
+    if (id) previewMeridian(id);
+  });
+  bar.addEventListener('pointerout', (ev) => {
+    if (!shouldPreviewHover(ev)) return;
+    const opt = ev.target && ev.target.closest ? ev.target.closest('[data-pt-2f-opt]') : null;
+    if (!opt) return;
+    const rel = ev.relatedTarget;
+    if (rel && rel.closest && rel.closest('[data-pt-2f-opt]')) return;
+    previewMeridian(null);
+  });
   if (doc.addEventListener) {
     doc.addEventListener('pointerdown', onDocPointer);
     doc.addEventListener('keydown', onDocKey);
@@ -744,6 +771,9 @@ export async function mountMeridianGirl(ctx) {
   let meridian = null; // null = 全部
   let region = null;
   let order = points.map((_, i) => i);
+  let searchQuery = '';
+  let searchOrder = null;
+  let previewId = null;
   let selected = -1; // inst index
   let active = true;
   let turn = { from: 0, to: 0, start: 0 };
@@ -753,6 +783,7 @@ export async function mountMeridianGirl(ctx) {
   const tmpC = new THREE.Vector3();
   const nm = new THREE.Matrix3();
   const raycaster = new THREE.Raycaster();
+  raycaster.params.Line = Object.assign({}, raycaster.params.Line || {}, { threshold: 0.06 });
 
   // 流光：預設關閉（只看靜態經絡線）；開啟後只在「選中的那一條」流動，速度慢、可暫停。
   const FLOW_SPEEDS = [
@@ -1000,8 +1031,43 @@ export async function mountMeridianGirl(ctx) {
 
   function instVisible(ii) {
     const p = points[inst[ii].pi];
+    if (searchOrder && searchOrder.indexOf(inst[ii].pi) < 0) return false;
     if (mode === 'region') return regionSet.has(p.code);
     return !meridian || p.meridianId === meridian;
+  }
+
+  function visibleOrder() {
+    return searchOrder || order;
+  }
+
+  function rebuildSearchOrder() {
+    if (!searchQuery) {
+      searchOrder = null;
+      return;
+    }
+    searchOrder = order.filter((pi) => pointMatchesQuery(points[pi], searchQuery));
+  }
+
+  function setSearchQuery(q) {
+    searchQuery = String(q == null ? '' : q).trim();
+    rebuildSearchOrder();
+    rebuildDots();
+    const mer = meridian ? acupointMeridian(meridian) : null;
+    dotMat.size = (isNight ? 0.045 : 0.042) * ((filterBoost() || searchOrder) ? 1.35 : 1);
+    if (searchOrder) dotMat.color.set(0xffe08a);
+    else if (mer) dotMat.color.set(mer.color).lerp(new THREE.Color(0xffffff), 0.2);
+    else dotMat.color.set(0xffffff);
+    dirtyScene();
+    return listPointsPublic();
+  }
+
+  function listPointsPublic() {
+    return visibleOrder().map((pi) => ({
+      code: points[pi].code,
+      name: points[pi].name,
+      meridianId: points[pi].meridianId,
+      zhuyin: points[pi].zhuyin
+    }));
   }
 
   let panelExpanded = false;
@@ -1032,6 +1098,8 @@ export async function mountMeridianGirl(ctx) {
   function frameCurrent() {
     if (typeof ctx.frameAcupoints !== 'function') return;
     if (mode !== 'region' || !order.length) {
+      // 獨立頁切經絡時由 setView 負責全身取景；這裡再呼叫會蓋掉背面等視角。
+      if (standalone) return;
       ctx.frameAcupoints(null);
       return;
     }
@@ -1051,7 +1119,7 @@ export async function mountMeridianGirl(ctx) {
       ctx.frameAcupoints(null);
       return;
     }
-    ctx.frameAcupoints({ midY: sum / n, span: maxY - minY });
+    ctx.frameAcupoints({ midY: sum / n, span: maxY - minY, facingBack: regionDefaultFacingBack(region) });
   }
 
   function paintFilter() {
@@ -1148,6 +1216,7 @@ export async function mountMeridianGirl(ctx) {
     );
     openMenu(false);
     if (action === 'noop') return;
+    previewId = null;
     mode = next;
     if (mode === 'region') {
       const r = ACUPOINT_REGIONS.find((x) => x.id === nextRegion) || ACUPOINT_REGIONS[0];
@@ -1179,8 +1248,10 @@ export async function mountMeridianGirl(ctx) {
     applyLineLook();
     dotMat.size = (isNight ? 0.045 : 0.042) * (filterBoost() ? 1.35 : 1);
     paintFilter();
+    rebuildSearchOrder();
     if (mode === 'region') {
-      startTurn(regionDefaultFacingBack(region) ? 1 : 0);
+      // 獨立頁的區域推近（含正／背面）由 frameCurrent → frameAcupoints 一次補間完成。
+      if (!standalone) startTurn(regionDefaultFacingBack(region) ? 1 : 0);
     } else if (m && order.length) {
       // 穴位大多在背面（膀胱經、督脈）就轉身。
       let nz = 0;
@@ -1212,8 +1283,9 @@ export async function mountMeridianGirl(ctx) {
       const target = facing ? 0 : Math.PI;
       if (!instFacesCamera(ii) && instFacesCamera(ii, target)) startTurn(facing ? 0 : 1);
     }
-    const at = order.indexOf(it.pi);
-    card.innerHTML = acupointCardHtml(acupointCardModelWithRegion(points[it.pi]), at < 0 ? it.pi : at, at < 0 ? points.length : order.length);
+    const seq = visibleOrder();
+    const at = seq.indexOf(it.pi);
+    card.innerHTML = acupointCardHtml(acupointCardModelWithRegion(points[it.pi]), at < 0 ? it.pi : at, at < 0 ? points.length : seq.length);
     card.hidden = false;
   }
 
@@ -1239,10 +1311,12 @@ export async function mountMeridianGirl(ctx) {
   }
 
   function step(dir) {
-    if (!order.length) return;
-    const cur = selected >= 0 ? order.indexOf(inst[selected].pi) : -1;
-    const k = cur < 0 ? (dir > 0 ? 0 : order.length - 1) : (cur + dir + order.length) % order.length;
-    select(bestInstForPoint(order[k]));
+    const seq = visibleOrder();
+    if (!seq.length) return;
+    const cur = selected >= 0 ? seq.indexOf(inst[selected].pi) : -1;
+    const k = stepIndex(cur, dir, seq.length);
+    if (k < 0) return;
+    select(bestInstForPoint(seq[k]));
   }
 
   function closeCard() {
@@ -1282,6 +1356,92 @@ export async function mountMeridianGirl(ctx) {
     if (bodyDist < Infinity) return '2f:girl';
     const anyHit = raycaster.intersectObject(model, true);
     return anyHit.length ? '2f:girl' : null;
+  }
+
+  const pickLineCache = new Map();
+  function getPickLine(meridianId) {
+    let mesh = pickLineCache.get(meridianId);
+    if (mesh) return mesh;
+    const mat = new THREE.LineBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      depthTest: false
+    });
+    mesh = new THREE.LineSegments(getLineGeometry(meridianId), mat);
+    mesh.visible = true;
+    mesh.frustumCulled = false;
+    mesh.raycast = THREE.LineSegments.prototype.raycast;
+    model.add(mesh);
+    pickLineCache.set(meridianId, mesh);
+    return mesh;
+  }
+
+  function applyFilterGeom() {
+    const m = meridian ? acupointMeridian(meridian) : null;
+    const nextLine = getLineGeometry(meridian);
+    if (lines.geometry !== nextLine) lines.geometry = nextLine;
+    lineMat.color.set(m ? m.color : 0xffcf6a);
+    const nextTube = m ? getTubeGeometry(m.id) : emptyTubeGeo;
+    if (tubes.geometry !== nextTube) tubes.geometry = nextTube;
+    tubeMat.color.set(m ? m.color : 0xffcf6a);
+    tubes.visible = active && mode === 'meridian' && !!m;
+    lines.visible = active && mode === 'meridian' && !m;
+    applyLineLook();
+  }
+
+  function previewMeridian(id) {
+    const m = id ? acupointMeridian(id) : null;
+    const next = m ? m.id : null;
+    if (previewId === next) return;
+    previewId = next;
+    if (previewId) {
+      const nextLine = getLineGeometry(previewId);
+      if (lines.geometry !== nextLine) lines.geometry = nextLine;
+      lines.visible = !!active;
+      lineMat.color.set(m.color);
+      lineMat.opacity = 0.98;
+      const nextTube = getTubeGeometry(previewId);
+      if (tubes.geometry !== nextTube) tubes.geometry = nextTube;
+      tubes.visible = !!active;
+      tubeMat.color.set(m.color);
+    } else {
+      applyFilterGeom();
+    }
+    dirtyScene();
+  }
+
+  function pickMeridian(clientX, clientY) {
+    if (!active) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    camera.updateMatrixWorld(true);
+    model.updateMatrixWorld(true);
+    ptr.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(ptr, camera);
+    let best = null;
+    let bestD = Infinity;
+    for (const mer of ACUPOINT_MERIDIANS) {
+      const mesh = getPickLine(mer.id);
+      const hits = raycaster.intersectObject(mesh, false);
+      if (hits.length && hits[0].distance < bestD) {
+        bestD = hits[0].distance;
+        best = mer.id;
+      }
+    }
+    return best;
+  }
+
+  function previewFromPointer(clientX, clientY) {
+    const role = pick(clientX, clientY);
+    if (role && /^2f:acu:/.test(role)) {
+      previewMeridian(null);
+      return null;
+    }
+    const id = pickMeridian(clientX, clientY);
+    previewMeridian(id);
+    return id;
   }
 
   function activate(role) {
@@ -1394,9 +1554,13 @@ export async function mountMeridianGirl(ctx) {
     tick,
     closeCard,
     select,
-    listPoints() {
-      return order.map((pi) => ({ code: points[pi].code, name: points[pi].name, meridianId: points[pi].meridianId }));
-    },
+    step,
+    listPoints() { return listPointsPublic(); },
+    setSearchQuery,
+    getSearchQuery: () => searchQuery,
+    previewMeridian,
+    previewFromPointer,
+    pickMeridian,
     selectCode(code) {
       const pi = points.findIndex((p) => p.code === code);
       if (pi < 0) return false;

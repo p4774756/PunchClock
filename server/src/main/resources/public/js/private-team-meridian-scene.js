@@ -19,6 +19,7 @@ import {
   studioPitchFromDrag,
   studioPitchMomentum,
   studioPitchVelocity,
+  studioRegionFrame,
   studioViewPreset,
   studioYawFromDrag,
   studioYawMomentum,
@@ -281,6 +282,7 @@ export function mountMeridianScene(canvas, opts) {
     win,
     setView,
     focusPoint,
+    frameAcupoints,
     opts: sceneOpts
   });
   sceneState.floor2 = floor2;
@@ -408,16 +410,34 @@ export function mountMeridianScene(canvas, opts) {
         return;
       }
     }
-    if (!pinchActive && !orbitDragged) updatePointerHover(ev.clientX, ev.clientY);
+    if (!pinchActive && !orbitDragged) updatePointerHover(ev.clientX, ev.clientY, ev);
   }
 
-  function updatePointerHover(clientX, clientY) {
+  function shouldPreviewHover(ev) {
+    if (ev && ev.pointerType === 'touch') return false;
+    const coarse = !!(win.matchMedia && win.matchMedia('(pointer: coarse)').matches);
+    if (coarse && (!ev || ev.pointerType !== 'mouse')) return false;
+    return true;
+  }
+
+  function clearMeridianPreview() {
+    const g = floor2 && floor2.girl;
+    if (g && typeof g.previewMeridian === 'function') g.previewMeridian(null);
+  }
+
+  function updatePointerHover(clientX, clientY, ev) {
     if (!sceneState.sceneInputEnabled || pinchActive || orbitDragged) {
       if (!sceneState.sceneInputEnabled) {
         canvas.style.cursor = '';
         if (canvas && 'title' in canvas) canvas.title = '';
+        clearMeridianPreview();
       }
       return;
+    }
+    const g = floor2 && floor2.girl;
+    if (g && typeof g.previewFromPointer === 'function') {
+      if (shouldPreviewHover(ev)) g.previewFromPointer(clientX, clientY);
+      else g.previewMeridian(null);
     }
     const hover = pickTarget(clientX, clientY);
     canvas.style.cursor = hover ? 'pointer' : '';
@@ -430,13 +450,14 @@ export function mountMeridianScene(canvas, opts) {
 
   function handleHoverMove(ev) {
     if (orbitDragged || pinchActive) return;
-    updatePointerHover(ev.clientX, ev.clientY);
+    updatePointerHover(ev.clientX, ev.clientY, ev);
   }
 
   function handlePointerLeave() {
     if (orbitDragged || pinchActive) return;
     canvas.style.cursor = '';
     if (canvas && 'title' in canvas) canvas.title = '';
+    clearMeridianPreview();
   }
 
   function clearPointer(ev) {
@@ -585,6 +606,24 @@ export function mountMeridianScene(canvas, opts) {
     animateTo(studioFocusPreset(normal, pos.y - FLOOR2_BASE_Y, orbitBase));
   }
 
+  /** 選區域時推近該部位；清除時回到全身預設。與 setView 共用同一段補間，避免互相覆蓋。 */
+  function frameAcupoints(opts) {
+    const front = studioViewPreset('front', orbitBase);
+    const back = studioViewPreset('back', orbitBase);
+    if (!opts) {
+      animateTo({ yaw: front.yaw, pitch: front.pitch, lookRel: front.lookRel, zoomMul: front.zoomMul });
+      return;
+    }
+    const framed = studioRegionFrame(opts.midY, opts.span);
+    const facing = opts.facingBack ? back : front;
+    animateTo({
+      yaw: facing.yaw,
+      pitch: facing.pitch,
+      lookRel: framed.lookRel,
+      zoomMul: framed.zoomMul
+    });
+  }
+
   function loop(now) {
     if (!running) return;
     raf = win.requestAnimationFrame(loop);
@@ -654,6 +693,7 @@ export function mountMeridianScene(canvas, opts) {
     setAnimationPaused: (paused) => { animationPaused = !!paused; },
     setView,
     focusPoint,
+    frameAcupoints,
     getViews: () => STUDIO_VIEWS.slice(),
     getOrbit: () => ({ yaw: sceneState.yawRadians, pitch: sceneState.pitchRadians, elev: orbitBase.elev - sceneState.pitchRadians }),
     markActive,
