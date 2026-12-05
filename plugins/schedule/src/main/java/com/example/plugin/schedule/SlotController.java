@@ -177,16 +177,16 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
             expired.setStatus(TaskStatus.PENDING);
             expired.setResultMessage("");
             appendLog.accept(String.format(
-                    "[排程] 【" + slotLabel(WorkSlot.Kind.WORK_IN) + "】程式重啟時錯過了原定的 %s，不補執行，改排下一次", missed));
+                    "[定時] 【" + slotLabel(WorkSlot.Kind.WORK_IN) + "】程式重啟時錯過了原定的 %s，不補執行，改排下一次", missed));
         }
 
         if (scheduleSlot(WorkSlot.Kind.WORK_IN, false)) {
-            appendLog.accept("[成功] 已排程每日任務");
+            appendLog.accept("[成功] 已設定每日工作");
         }
         CheckInTask scheduledTask = schedulerService.getTask(WorkSlot.Kind.WORK_IN.id);
         if (scheduledTask != null) {
             if (scheduledTask.getStatus() == TaskStatus.SCHEDULED) {
-                appendLog.accept(String.format("[排程] 【%s】下次觸發：%s", slotLabel(WorkSlot.Kind.WORK_IN), scheduledTask.getFormattedActualTime()));
+                appendLog.accept(String.format("[定時] 【%s】下次觸發：%s", slotLabel(WorkSlot.Kind.WORK_IN), scheduledTask.getFormattedActualTime()));
             } else {
                 String extra = scheduledTask.getResultMessage() != null && !scheduledTask.getResultMessage().isBlank()
                         ? "（" + scheduledTask.getResultMessage() + "）" : "";
@@ -256,7 +256,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         schedulerService.cancelAllTasks("網頁後台遠端取消全部任務");
         disableSlotInUi(WorkSlot.Kind.WORK_IN);
         onSlotStateChanged.run();
-        appendLog.accept("[取消] 【遠端指令】收到網頁後台【取消全部任務】，已停止所有等待中的排程，並取消「啟用」。");
+        appendLog.accept("[取消] 【遠端指令】收到網頁後台【取消全部任務】，已停止所有等待中的工作，並取消「啟用」。");
         heartbeatService.sendHeartbeat(appendLog, null);
     }
 
@@ -499,7 +499,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
                 t -> SwingUtilities.invokeLater(() -> rescheduleSlotAfterRun(t)));
         onSlotStateChanged.run();
         if (ok) {
-            appendLog.accept(String.format("[排程] 【%s】已重新啟用並排程", slotLabel(kind)));
+            appendLog.accept(String.format("[定時] 【%s】已重新啟用", slotLabel(kind)));
         }
     }
 
@@ -538,7 +538,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
                 task.setResultMessage("槽位已停用");
             }
             if (logChanges) {
-                appendLog.accept("[停用] 【" + slotLabel(kind) + "】已停用，排程已取消");
+                appendLog.accept("[停用] 【" + slotLabel(kind) + "】已停用，工作已取消");
             }
             onSlotStateChanged.run();
             return false;
@@ -662,10 +662,10 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
             }
         }
         if (config.skipDates.isEmpty()) {
-            appendLog.accept(String.format("[排程] 已清除跳過日期，重新排程 %d 個槽位", updated));
+            appendLog.accept(String.format("[定時] 已清除跳過日期，重新設定 %d 個工作", updated));
         } else {
             appendLog.accept(String.format(
-                    "[排程] 跳過日期：%s，重新排程 %d 個槽位",
+                    "[定時] 跳過日期：%s，重新設定 %d 個工作",
                     String.join("、", config.skipDates), updated));
         }
         refreshSlotCards();
@@ -678,7 +678,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         ConfigPersistenceService.normalizeSkipDates(config, LocalDate.now());
         if (config.skipDates.size() != before) {
             configPersistenceService.saveConfig(config, null);
-            appendLog.accept("[排程] 已移除過期的跳過日期");
+            appendLog.accept("[定時] 已移除過期的跳過日期");
         }
     }
 
@@ -706,7 +706,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
             runnable.add(task);
         }
         if (runnable.isEmpty()) {
-            UiFonts.showMessage(owner, "目前沒有可執行的任務。可以先到排程任務啟用一個。", "執行任務",
+            UiFonts.showMessage(owner, "目前沒有可執行的任務。可以先到定時工作啟用一個。", "執行任務",
                     JOptionPane.INFORMATION_MESSAGE);
             return;
         }
@@ -791,7 +791,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         String url = config.targetUrl;
         String buttonId = config.buttonId;
         String browser = BrowserChoices.parseBrowserType(config.browserChoice);
-        appendLog.accept("[執行] 【立即執行】使用上方共用設定（不變更已鎖定排程，結果記入【" + slotLabel(kind) + "】）");
+        appendLog.accept("[執行] 【立即執行】使用上方共用設定（不變更已鎖定工作，結果記入【" + slotLabel(kind) + "】）");
         new Thread(() -> executeCheckInForTask(task, url, buttonId, browser, null, false)).start();
     }
 
@@ -810,7 +810,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
             com.example.plugin.host.CheckInEngine engine = com.example.plugin.host.CoreServices.checkInEngine();
             if (engine == null) {
                 // #1368 打卡外掛被移除或載入失敗：記一筆失敗，不跳窗
-                appendLog.accept("[失敗] 打卡外掛沒有載入，無法自動打卡（設定 → 外掛）");
+                appendLog.accept("[失敗] 網頁操作外掛沒有載入，無法自動執行（設定 → 外掛）");
             }
             boolean ok = engine != null && engine.executeCheckIn(
                     targetUrl, buttonId, browserType, appendLog);
@@ -894,7 +894,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         }
         int confirm = UiFonts.showConfirm(
                 owner,
-                "確定清除本機執行歷史紀錄？\n（不會影響目前排程）",
+                "確定清除本機執行歷史紀錄？\n（不會影響目前工作）",
                 "清除執行記錄",
                 JOptionPane.YES_NO_OPTION,
                 JOptionPane.QUESTION_MESSAGE);
@@ -1087,7 +1087,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         }
         task.setName(next);
         persistTasks();
-        appendLog.accept("[排程] 任務名稱已改為「" + next + "」");
+        appendLog.accept("[定時] 任務名稱已改為「" + next + "」");
         onSlotStateChanged.run();
         heartbeatService.sendHeartbeat(appendLog, null);
         showSlotNameSavedFeedback(refs);

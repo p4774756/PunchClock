@@ -76,7 +76,7 @@ public class PluginSettingsPanelTest {
         SwingUtilities.invokeAndWait(() -> {
             PluginSettingsPanel panel = new PluginSettingsPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
             panel.setPlugins(Arrays.asList(
-                    plugin("a", "排程任務", "設定時間"),
+                    plugin("a", "定時工作", "設定時間"),
                     plugin("b", "好友與傳檔", ""),
                     plugin("c", "臺灣身分證產生器", "產生字號")), (id, on) -> { });
             assertEquals(Arrays.asList("a", "b", "c"), panel.pluginIds());
@@ -86,7 +86,7 @@ public class PluginSettingsPanelTest {
                 assertTrue(id, toggle.isSelected());
             }
             String text = String.join("|", allText(panel));
-            assertTrue(text, text.contains("排程任務"));
+            assertTrue(text, text.contains("定時工作"));
             assertTrue(text, text.contains("好友與傳檔"));
             assertTrue(text, text.contains("臺灣身分證產生器"));
             assertTrue(text, text.contains("設定時間"));
@@ -132,7 +132,7 @@ public class PluginSettingsPanelTest {
     public void showsExternalVersionsAndQuietNotes() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             PluginSettingsPanel panel = new PluginSettingsPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
-            panel.setPlugins(Arrays.asList(plugin("schedule", "排程任務", ""), plugin("pdf-tagger", "PDF 標籤", "")),
+            panel.setPlugins(Arrays.asList(plugin("schedule", "定時工作", ""), plugin("pdf-tagger", "PDF 標籤", "")),
                     (id, on) -> { });
             panel.setExternalVersions(java.util.Map.of("pdf-tagger", "v1.0.0"));
             assertEquals("內建", panel.versionTextFor("schedule"));

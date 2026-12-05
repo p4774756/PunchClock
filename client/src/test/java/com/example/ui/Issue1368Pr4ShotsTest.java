@@ -71,9 +71,9 @@ public class Issue1368Pr4ShotsTest {
         Issue1368SettingsShotsTest.Shot shot = Issue1368SettingsShotsTest.settings(w, h);
         PluginSettingsPanel panel = shot.refs.pluginSettingsPanel;
         panel.setPlugins(List.of(
-                plugin("schedule", "排程任務", "設定目標網址、時間，立即測試", true),
+                plugin("schedule", "定時工作", "定時開啟指定網址，可立即測試", true),
                 plugin("peers", "好友與傳檔", "查看在線裝置、傳訊息、傳檔案／資料夾與傳檔狀態", true),
-                plugin("punch-in", "打卡", "時間到自動開瀏覽器點打卡按鈕（Playwright）；排程在「排程任務」設定", false),
+                plugin("punch-in", "網頁操作", "時間到時自動開啟指定網址並操作頁面；時間在「定時工作」設定", false),
                 plugin("pdf-tagger", "PDF 標籤", "幫 PDF 表單標 AcroForm 欄位（本機資料夾直接讀寫）", true),
                 plugin("taiwan-id", "身分證產生器", "產生與驗證臺灣身分證字號（僅供開發測試）", true),
                 plugin("aquarium", "像素水族箱", "低調的像素魚缸；啟用連線後與網頁版共養同一缸", true)), null);

@@ -130,7 +130,7 @@ public final class HomeMoodPool {
     }
 
     public static String allDoneLine() {
-        return "今天的排程都完成了，做得很好。";
+        return "今天的工作都完成了，做得很好。";
     }
 
     static int nextIndex(String[] pool, int lastIndex) {

@@ -154,7 +154,7 @@ public class PanelFactory {
         refs.checkUpdateButton = candyButton("檢查更新", CandyButton.Variant.SECONDARY, mainFont,
                 "檢查有沒有新版本；沒連雲端時直接查 GitHub Releases");
         refs.applyUpdateButton = candyButton("現在更新", CandyButton.Variant.PRIMARY, boldFont,
-                "下載並重新啟動。設定與排程會保留。");
+                "下載並重新啟動。設定會保留。");
         refs.applyUpdateButton.setEnabled(false);
         refs.applyUpdateButton.setVisible(false);
 
@@ -500,7 +500,7 @@ public class PanelFactory {
         closeLine.add(closeTitle);
         closeLine.add(refs.closeActionCombo);
         JLabel closeHint = new CompactShellPanels.WrappingLabel(
-                "預設每次詢問。「收成桌鐘」會讓程式縮成桌面小鐘繼續執行，排程與連線不中斷。");
+                "預設每次詢問。「收成桌鐘」會讓程式縮成桌面小鐘繼續執行，工作與連線不中斷。");
         closeHint.setFont(mainFont);
         closeHint.setForeground(NightTheme.MUTED);
         closeLine.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -795,7 +795,7 @@ public class PanelFactory {
         sharedContent.add(selectorBrowserActionRow(mainFont, fieldFont,
                 refs.buttonIdCombo, refs.browserCombo, refs.executeNowButton));
 
-        JPanel shared = createCollapsibleGroupPanel("共用排程設定", sharedContent, boldFont, false);
+        JPanel shared = createCollapsibleGroupPanel("共用設定", sharedContent, boldFont, false);
 
         refs.skipDatesButton = new CandyButton("跳過日期", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
         refs.skipDatesButton.setFont(mainFont);
@@ -831,7 +831,7 @@ public class PanelFactory {
         refs.historyList = new CandyHistoryColumns.View(refs.listModel);
         refs.historyList.setFont(mainFont);
         refs.historyList.setVisibleRowCount(HISTORY_VISIBLE_ROWS);
-        refs.historyList.setToolTipText("本機最近排程成功／失敗紀錄（不含取消）");
+        refs.historyList.setToolTipText("本機最近執行成功／失敗紀錄（不含取消）");
 
         JPanel historyBody = CandyHistoryColumns.wrapWithDetail(refs.historyList);
         JScrollPane scroll = new JScrollPane(historyBody);
@@ -847,7 +847,7 @@ public class PanelFactory {
         panel.add(scroll, BorderLayout.CENTER);
 
         refs.emptyLabel = new CompactShellPanels.WrappingLabel(
-                "尚無執行紀錄；排程或「立即執行」完成後會顯示在此");
+                "尚無執行紀錄；定時工作或「立即執行」完成後會顯示在此");
         refs.emptyLabel.setHorizontalAlignment(SwingConstants.LEFT);
         refs.emptyLabel.setFont(mainFont);
         refs.emptyLabel.setForeground(NightTheme.MUTED);
@@ -862,7 +862,7 @@ public class PanelFactory {
         actions.setOpaque(false);
         refs.clearButton = new CandyButton("清除紀錄", CandyButton.Variant.DANGER, CandyButton.Size.MEDIUM);
         refs.clearButton.setFont(boldFont);
-        refs.clearButton.setToolTipText("清空本機執行歷史（不影響目前排程）");
+        refs.clearButton.setToolTipText("清空本機執行歷史（不影響目前工作）");
         actions.add(refs.clearButton);
         pinRow(actions);
         south.add(actions);
@@ -885,7 +885,7 @@ public class PanelFactory {
 
         refs.nameField = new CandyTextField(title, 10);
         refs.nameField.setFont(mainFont);
-        refs.nameField.setToolTipText("這個排程的名稱。改完後，本機和後台的任務卡都會顯示這個名字。最多 24 個字。確認後儲存，取消會還原。");
+        refs.nameField.setToolTipText("這個工作的名稱。改完後，本機和後台的任務卡都會顯示這個名字。最多 24 個字。確認後儲存，取消會還原。");
         int nameHeight = Math.max(30, refs.nameField.getPreferredSize().height);
         refs.nameField.putClientProperty("flex", Boolean.TRUE);
         refs.nameField.setMinimumSize(new Dimension(0, nameHeight));
@@ -910,7 +910,7 @@ public class PanelFactory {
 
         refs.enabledCheckBox = new CandyCheckBox("啟用", true);
         refs.enabledCheckBox.setFont(boldFont);
-        refs.enabledCheckBox.setToolTipText("勾選後開始自動排程，並鎖定時分與目標網址／ID；取消勾選後才能修改時間");
+        refs.enabledCheckBox.setToolTipText("勾選後開始自動執行，並鎖定時分與目標網址／ID；取消勾選後才能修改時間");
 
         String[] hours = new String[24];
         for (int i = 0; i < 24; i++) hours[i] = String.format("%02d", i);

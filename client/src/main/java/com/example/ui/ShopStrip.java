@@ -18,8 +18,8 @@ public final class ShopStrip extends JPanel {
     public enum Mood {
         IDLE("尚未開始", "排程設好就會自動執行"),
         WAITING("等待下一筆", "時間到了會自動執行"),
-        SHAKING("執行中", "正在幫你按打卡"),
-        DONE("這筆完成了", "打卡成功"),
+        SHAKING("執行中", "正在開啟網頁"),
+        DONE("這筆完成了", "執行完成"),
         FAILED("這筆任務沒完成", "看一下日誌");
 
         final String title;

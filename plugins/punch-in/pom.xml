@@ -15,7 +15,7 @@
 
     <properties>
         <syshelper.plugin.id>punch-in</syshelper.plugin.id>
-        <syshelper.plugin.name>打卡</syshelper.plugin.name>
+        <syshelper.plugin.name>網頁操作</syshelper.plugin.name>
         <syshelper.plugin.class>com.example.plugin.punch.PunchInPlugin</syshelper.plugin.class>
         <syshelper.plugin.apiVersion>3</syshelper.plugin.apiVersion>
     </properties>

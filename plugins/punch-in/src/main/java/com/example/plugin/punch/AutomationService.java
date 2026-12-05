@@ -84,7 +84,7 @@ public class AutomationService implements com.example.plugin.host.CheckInEngine 
             log(logger, "[成功] 已成功點擊目標按鈕！");
 
             page.waitForTimeout(5000);
-            log(logger, "瀏覽器已關閉，排程任務結束。");
+            log(logger, "瀏覽器已關閉，這次工作結束。");
             return true;
         } catch (Exception ex) {
             String errorMsg = formatUserError(ex);
@@ -167,7 +167,7 @@ public class AutomationService implements com.example.plugin.host.CheckInEngine 
                     || raw.charAt(end) == '_' || raw.charAt(end) == ':')) {
                 end++;
             }
-            return "[失敗] 無法連線到打卡網站（" + raw.substring(start, end)
+            return "[失敗] 無法連線到目標網站（" + raw.substring(start, end)
                     + "），已重試 " + NAVIGATE_MAX_ATTEMPTS + " 次。請檢查網路／VPN／Proxy 後再試。";
         }
         if (raw != null && raw.contains("Call log:")) {

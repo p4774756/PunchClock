@@ -39,7 +39,7 @@ public class Issue1368PluginRemovalTest {
         Path dir = tmp.getRoot().toPath().resolve("plugins");
         PluginFolder folder = new PluginFolder(dir, logs::add);
         Files.createDirectories(dir);
-        PluginJars.write(folder.jarFor("punch-in"), "punch-in", "打卡", "1.0.0", "4.0.0", PluginApi.VERSION);
+        PluginJars.write(folder.jarFor("punch-in"), "punch-in", "網頁操作", "1.0.0", "4.0.0", PluginApi.VERSION);
         folder.markKnown(java.util.Set.of("punch-in"));
 
         assertTrue(folder.scheduleRemoval("punch-in"));

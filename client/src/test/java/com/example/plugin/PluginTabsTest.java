@@ -22,7 +22,7 @@ import static org.junit.Assert.assertTrue;
 public class PluginTabsTest {
 
     private static final List<String> EXPECTED_TITLES =
-            Arrays.asList("排程任務", "設定", PanelFactory.PEER_TAB_LABEL, "系統日誌");
+            Arrays.asList("定時工作", "設定", PanelFactory.PEER_TAB_LABEL, "系統日誌");
 
     @Test
     public void builtInTabsKeepTheLegacyOrderTitlesAndTooltips() throws Exception {
@@ -37,7 +37,7 @@ public class PluginTabsTest {
                 titles.add(tabs.getTitleAt(i));
             }
             assertEquals(EXPECTED_TITLES, titles);
-            assertEquals("排程任務外掛沒有安裝或沒有載入（設定 → 外掛）", tabs.getToolTipTextAt(0));
+            assertEquals("定時工作外掛沒有安裝或沒有載入（設定 → 外掛）", tabs.getToolTipTextAt(0));
             assertEquals("雲端連線與中繼、外觀偏好、版本與程式更新", tabs.getToolTipTextAt(1));
             assertEquals("好友與傳檔外掛沒有安裝或沒有載入（設定 → 外掛）", tabs.getToolTipTextAt(2));
             assertEquals("查看與清除系統日誌", tabs.getToolTipTextAt(3));

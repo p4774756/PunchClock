@@ -15,7 +15,7 @@
 
     <properties>
         <syshelper.plugin.id>schedule</syshelper.plugin.id>
-        <syshelper.plugin.name>排程任務</syshelper.plugin.name>
+        <syshelper.plugin.name>定時工作</syshelper.plugin.name>
         <syshelper.plugin.class>com.example.plugin.schedule.SchedulePlugin</syshelper.plugin.class>
         <syshelper.plugin.apiVersion>3</syshelper.plugin.apiVersion>
     </properties>

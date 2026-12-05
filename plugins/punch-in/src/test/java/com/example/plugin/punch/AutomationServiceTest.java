@@ -97,7 +97,7 @@ public class AutomationServiceTest {
             service.executeCheckIn("https://example.com", "#x", "chromium", logs::add);
             fail("expected RuntimeException");
         } catch (RuntimeException ex) {
-            assertTrue(ex.getMessage().contains("無法連線到打卡網站"));
+            assertTrue(ex.getMessage().contains("無法連線到目標網站"));
             assertTrue(ex.getMessage().contains("net::ERR_CONNECTION_REFUSED"));
             assertTrue(ex.getMessage().contains("已重試 3 次"));
         }

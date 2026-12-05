@@ -78,7 +78,7 @@ public class Issue297ScreenshotTest {
                         + com.example.model.CheckInHistoryEntry.DISPLAY_SEPARATOR
                         + "失敗"
                         + com.example.model.CheckInHistoryEntry.DISPLAY_SEPARATOR
-                        + "排程"
+                        + "定時"
                         + com.example.model.CheckInHistoryEntry.DISPLAY_SEPARATOR
                         + "TimeoutError: page.goto: net::ERR_CONNECTION_TIMED_OUT";
                 refs.listModel.addElement(line);

@@ -54,7 +54,7 @@ public class TaiwanIdPluginTest {
             List<PluginTabs.Entry> entries = new ArrayList<>(manager.createTabs(new NoopContext()));
             entries.add(new PluginTabs.Entry(PluginTabs.SETTINGS_ID, "設定", "s", TabOrder.SETTINGS, false, new JLabel("s")));
             entries.add(new PluginTabs.Entry(PluginTabs.LOG_ID, "系統日誌", "l", TabOrder.LOG, true, new JLabel("l")));
-            entries.add(new PluginTabs.Entry(PluginIds.SCHEDULE, "排程任務", "t", TabOrder.SCHEDULE, false, new JLabel("t")));
+            entries.add(new PluginTabs.Entry(PluginIds.SCHEDULE, "定時工作", "t", TabOrder.SCHEDULE, false, new JLabel("t")));
             entries.add(new PluginTabs.Entry(PluginIds.PEER_TRANSFER, PanelFactory.PEER_TAB_LABEL, "p",
                     TabOrder.PEER_TRANSFER, false, new JLabel("p")));
             PluginTabs tabs = PluginTabs.of(entries);

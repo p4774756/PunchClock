@@ -22,7 +22,7 @@ public final class MissingFeaturePanel {
     }
 
     public static String title(String id) {
-        return PluginIds.SCHEDULE.equals(id) ? "排程任務" : "好友與傳檔";
+        return PluginIds.SCHEDULE.equals(id) ? "定時工作" : "好友與傳檔";
     }
 
     public static String hint(String id) {

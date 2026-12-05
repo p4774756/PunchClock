@@ -54,19 +54,19 @@ public class AnimeShellHiddenPluginTest {
     public void hidingAndReEnablingExtraPluginRestoresItsSlot() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             AnimeShell shell = newShell(new JTabbedPane());
-            assertEquals("首頁,排程,好友傳檔,工具,日誌,設定", labels(shell));
+            assertEquals("首頁,定時,好友傳檔,工具,日誌,設定", labels(shell));
 
             shell.setHiddenPluginIds(Set.of(TaiwanIdPlugin.ID));
-            assertEquals("首頁,排程,好友傳檔,日誌,設定", labels(shell));
+            assertEquals("首頁,定時,好友傳檔,日誌,設定", labels(shell));
 
             shell.setHiddenPluginIds(Set.of());
-            assertEquals("首頁,排程,好友傳檔,工具,日誌,設定", labels(shell));
+            assertEquals("首頁,定時,好友傳檔,工具,日誌,設定", labels(shell));
             // 反覆切換結果一致
             for (int i = 0; i < 4; i++) {
                 shell.setHiddenPluginIds(Set.of(TaiwanIdPlugin.ID));
                 shell.setHiddenPluginIds(Set.of());
             }
-            assertEquals("首頁,排程,好友傳檔,工具,日誌,設定", labels(shell));
+            assertEquals("首頁,定時,好友傳檔,工具,日誌,設定", labels(shell));
         });
     }
 
@@ -92,9 +92,9 @@ public class AnimeShellHiddenPluginTest {
             assertEquals(4, tabs.getSelectedIndex());
 
             shell.setHiddenPluginIds(Set.of(PluginIds.PEER_TRANSFER));
-            assertEquals("首頁,排程,工具,日誌,設定", labels(shell));
+            assertEquals("首頁,定時,工具,日誌,設定", labels(shell));
             shell.setHiddenPluginIds(Set.of());
-            assertEquals("首頁,排程,好友傳檔,工具,日誌,設定", labels(shell));
+            assertEquals("首頁,定時,好友傳檔,工具,日誌,設定", labels(shell));
         });
     }
 
@@ -129,7 +129,7 @@ public class AnimeShellHiddenPluginTest {
                     PluginIds.SCHEDULE, PluginIds.PEER_TRANSFER, TaiwanIdPlugin.ID));
             assertEquals("首頁,日誌,設定", labels(shell));
             shell.setHiddenPluginIds(Set.of("unknown-plugin"));
-            assertEquals("首頁,排程,好友傳檔,工具,日誌,設定", labels(shell));
+            assertEquals("首頁,定時,好友傳檔,工具,日誌,設定", labels(shell));
         });
     }
 
@@ -182,7 +182,7 @@ public class AnimeShellHiddenPluginTest {
             shell.setHiddenPluginIds(Set.of(TaiwanIdPlugin.ID));
             assertEquals("首頁,好友傳檔,日誌,設定", labels(shell));
             shell.setCheckInUiVisible(true);
-            assertEquals("首頁,排程,好友傳檔,日誌,設定", labels(shell));
+            assertEquals("首頁,定時,好友傳檔,日誌,設定", labels(shell));
             shell.setHiddenPluginIds(Set.of(PluginIds.SCHEDULE));
             shell.setCheckInUiVisible(true);
             assertEquals("首頁,好友傳檔,工具,日誌,設定", labels(shell));

@@ -18,8 +18,8 @@ import javax.swing.JComponent;
 public final class PunchInPlugin implements SysHelperPlugin {
 
     public static final String ID = "punch-in";
-    public static final String TITLE = "打卡";
-    public static final String TOOLTIP = "時間到自動開瀏覽器點打卡按鈕（Playwright）；排程在「排程任務」設定";
+    public static final String TITLE = "網頁操作";
+    public static final String TOOLTIP = "時間到時自動開啟指定網址並操作頁面；時間在「定時工作」設定";
 
     private AutomationService engine;
 
@@ -55,7 +55,7 @@ public final class PunchInPlugin implements SysHelperPlugin {
 
     @Override
     public String statusText() {
-        return engine == null ? "" : "背景執行中（瀏覽器驅動第一次打卡時才下載）";
+        return engine == null ? "" : "背景執行中（瀏覽器元件第一次執行時才下載）";
     }
 
     @Override

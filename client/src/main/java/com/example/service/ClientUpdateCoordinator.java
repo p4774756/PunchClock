@@ -117,7 +117,7 @@ public final class ClientUpdateCoordinator {
             return false;
         }
         try {
-            actions.log("[更新] 開始下載 " + describe(notice) + "（設定與排程會保留）");
+            actions.log("[更新] 開始下載 " + describe(notice) + "（設定會保留）");
         } catch (RuntimeException ex) {
             busy.set(false);
             throw ex;
@@ -145,7 +145,7 @@ public final class ClientUpdateCoordinator {
             // 下載期間可能剛好到了打卡時間：等閒置才重啟，免得砍掉執行中的打卡、或讓排程落在重啟空窗。
             if (!awaitIdle()) {
                 actions.log("[更新] 等候閒置逾時，這次不更新，下次再按「現在更新」");
-                actions.warn("目前有打卡進行中或排程即將開始，這次先不重新啟動。稍後再按「現在更新」。");
+                actions.warn("目前有任務執行中或即將開始，這次先不重新啟動。稍後再按「現在更新」。");
                 Files.deleteIfExists(jar);
                 return;
             }
@@ -177,8 +177,8 @@ public final class ClientUpdateCoordinator {
                 return false;
             }
             if (!announced) {
-                actions.phase("等打卡結束後重新啟動");
-                actions.log("[更新] 新版已下載，但目前有任務執行中或排程將至，等閒置後再重新啟動");
+                actions.phase("等目前任務結束後重新啟動");
+                actions.log("[更新] 新版已下載，但目前有任務執行中或即將開始，等閒置後再重新啟動");
                 announced = true;
             }
             sleeper.sleep(idlePollMs);

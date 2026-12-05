@@ -27,7 +27,7 @@ public class CandyHistoryColumnsTest {
                     + com.example.model.CheckInHistoryEntry.DISPLAY_SEPARATOR
                     + "成功"
                     + com.example.model.CheckInHistoryEntry.DISPLAY_SEPARATOR
-                    + "排程"
+                    + "定時"
                     + com.example.model.CheckInHistoryEntry.DISPLAY_SEPARATOR
                     + "very-long-result-text-that-should-not-fit");
             CandyHistoryColumns.View view = new CandyHistoryColumns.View(model);
