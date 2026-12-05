@@ -173,24 +173,26 @@ public class CandyWidgetsTest {
     }
 
     @Test
-    public void historyKeepsEveryFieldAndDropsTheHorizontalBar() throws Exception {
+    public void historyKeepsEveryFieldWithoutAnyScrollPane() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             String detail = "R".repeat(120);
             CheckInHistoryEntry entry = new CheckInHistoryEntry(
                     LocalDateTime.of(2026, 10, 26, 17, 0),
                     "每日工作",
                     TaskStatus.SUCCESS,
-                    detail,
-                    true);
+                    "[成功] " + detail,
+                    true,
+                    "raw-technical");
             String line = entry.toDisplayLine();
             assertTrue(line.contains(detail));
-            assertTrue(line.contains("立即執行"));
+            assertTrue(line.contains("手動"));
             String[] columns = CandyHistoryColumns.split(line);
             assertEquals("2026-10-26 17:00:00", columns[0]);
             assertEquals("每日工作", columns[1]);
-            assertTrue(columns[2].contains("成功"));
-            assertEquals("立即執行", columns[3]);
+            assertEquals("成功", columns[2]);
+            assertEquals("手動", columns[3]);
             assertEquals(detail, columns[4]);
+            assertEquals("raw-technical", columns[5]);
             String tip = CandyHistoryColumns.tip(line);
             assertTrue(tip.contains(detail));
             assertTrue(tip.contains("每日工作"));
@@ -198,19 +200,29 @@ public class CandyWidgetsTest {
 
             Fonts fonts = fonts();
             PanelFactory.CheckInHistoryRefs refs = new PanelFactory.CheckInHistoryRefs();
-            PanelFactory.createCheckInHistoryPanel(refs, fonts.main, fonts.bold);
+            JPanel panel = PanelFactory.createCheckInHistoryPanel(refs, fonts.main, fonts.bold);
             refs.listModel.addElement(line);
-            JScrollPane scroll = (JScrollPane) refs.historyList.getParent().getParent().getParent();
-            assertEquals(JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED, scroll.getHorizontalScrollBarPolicy());
-            assertFalse(refs.historyList.getScrollableTracksViewportWidth());
-            assertTrue(Boolean.TRUE.equals(scroll.getClientProperty(CandyScrollBar.MARK)));
-            NightTheme.apply(scroll.getParent());
-            assertTrue(scroll.getVerticalScrollBar().getUI().getClass().getName().contains("CandyScrollBar"));
             assertEquals(line, refs.historyList.getModel().getElementAt(0));
-            int header = scroll.getColumnHeader().getPreferredSize().height;
-            assertTrue(scroll.getPreferredSize().height
-                    >= header + refs.historyList.getFixedCellHeight() * PanelFactory.HISTORY_VISIBLE_ROWS);
+            // 表格不放在會自己捲動的框裡（#1421）：整頁由外層一起捲
+            assertTrue(javax.swing.SwingUtilities.getAncestorOfClass(JScrollPane.class, refs.historyList) == null);
+            assertTrue(refs.historyList.getScrollableTracksViewportWidth());
+            assertEquals(CandyHistoryColumns.ROW_HEIGHT * 1, refs.historyList.getPreferredSize().height);
+            assertFalse(containsScrollPane(panel));
         });
+    }
+
+    private static boolean containsScrollPane(java.awt.Component c) {
+        if (c instanceof JScrollPane) {
+            return true;
+        }
+        if (c instanceof java.awt.Container) {
+            for (java.awt.Component k : ((java.awt.Container) c).getComponents()) {
+                if (containsScrollPane(k)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     @Test

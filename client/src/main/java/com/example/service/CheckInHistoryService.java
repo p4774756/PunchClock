@@ -79,7 +79,8 @@ public class CheckInHistoryService {
                 task.getName(),
                 status,
                 task.getResultMessage(),
-                !fromScheduler);
+                !fromScheduler,
+                status == TaskStatus.FAILED ? task.getTechnicalDetail() : "");
         entries.add(0, entry);
         trimToMax();
         save(null);

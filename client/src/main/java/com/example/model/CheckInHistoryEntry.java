@@ -16,6 +16,8 @@ public class CheckInHistoryEntry {
     private String status;
     private String message;
     private boolean immediate;
+    /** 失敗時的原始錯誤文字（技術細節）；舊紀錄沒有這欄。 */
+    private String detail;
 
     public CheckInHistoryEntry() {
     }
@@ -26,11 +28,22 @@ public class CheckInHistoryEntry {
             TaskStatus status,
             String message,
             boolean immediate) {
+        this(at, slotName, status, message, immediate, "");
+    }
+
+    public CheckInHistoryEntry(
+            LocalDateTime at,
+            String slotName,
+            TaskStatus status,
+            String message,
+            boolean immediate,
+            String detail) {
         this.at = at != null ? at.format(DISPLAY_FMT) : "";
         this.slotName = slotName != null ? slotName : "";
         this.status = status != null ? status.name() : TaskStatus.FAILED.name();
         this.message = message != null ? message : "";
         this.immediate = immediate;
+        this.detail = detail != null ? detail : "";
     }
 
     public String getAt() {
@@ -81,18 +94,49 @@ public class CheckInHistoryEntry {
         }
     }
 
-    /** 列表五欄之間的分隔。畫面改畫成直欄後，提示仍用這一整行，所以內容不截斷。 */
+    public String getDetail() {
+        return detail != null ? detail : "";
+    }
+
+    public void setDetail(String detail) {
+        this.detail = detail;
+    }
+
+    /** 列表欄位之間的分隔。畫面只畫四欄，其餘放在詳細資料與提示，所以整行都保留。 */
     public static final String DISPLAY_SEPARATOR = "  ｜  ";
 
-    /** 列表列顯示文字 */
+    /** 來源欄的字：手動按「立即執行」或定時觸發。 */
+    public String sourceText() {
+        return immediate ? "手動" : "定時";
+    }
+
+    /**
+     * 結果欄的字：去掉開頭的「[失敗]」標籤和重複的「執行失敗：」，狀態欄已經寫過了。
+     * 舊版寫進去的紀錄也用同樣規則整理。
+     */
+    public String resultText() {
+        String text = WorkSlot.screenText(getMessage()).trim();
+        text = text.replaceFirst("^\\[[^\\]]{1,4}\\]\\s*", "");
+        for (String prefix : new String[] {"執行失敗：", "執行成功！", "打卡失敗：", "打卡成功！"}) {
+            if (text.startsWith(prefix)) {
+                text = text.substring(prefix.length()).trim();
+                break;
+            }
+        }
+        if (text.startsWith("執行失敗")) {
+            text = text.substring("執行失敗".length()).trim();
+        }
+        return text;
+    }
+
+    /** 列表列文字：時間、名稱、狀態、來源、結果、技術細節，以 {@link #DISPLAY_SEPARATOR} 隔開。 */
     public String toDisplayLine() {
-        String badge = statusEnum().getBadge();
-        String source = immediate ? "立即執行" : "定時";
         return String.join(DISPLAY_SEPARATOR,
                 getAt(),
                 WorkSlot.screenText(getSlotName()),
-                badge,
-                source,
-                WorkSlot.screenText(getMessage()));
+                statusEnum().getDisplayName(),
+                sourceText(),
+                resultText(),
+                WorkSlot.screenText(getDetail()));
     }
 }
