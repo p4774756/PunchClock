@@ -36,21 +36,23 @@ import {
 } from './private-team-2f-swim.js';
 import { runInChunks, yieldToMain } from './private-team-transition.js';
 import { buildBvhFromTriangles, raycastBvh, trianglesFromSkinMeshes } from './private-team-2f-skin-bvh.js';
+import { centerModelOnFeet } from './meridian-rig-model.js';
 
 /**
- * OKI-236／#968：二樓經絡模特（VRoid 官方範例角色 CC0，離線烘焙成無袖兩件式泳裝靜態網格）＋穴位光點與說明卡。
+ * OKI-236／#968 → #1299：經絡模特改用 MakeHuman（MPFB 2.0.18，CC0 系統素材）寫實亞洲女性，
+ * 自帶 game_engine 骨架與蒙皮（同一份模型也給八段錦驅動），運動上衣＋內搭褲＋長髮；穴位光點與說明卡。
  * 第一次上二樓才載入這個模組與模型，一樓不受影響。
  */
 
-export const MERIDIAN_GIRL_URL = '/assets/private-team/2f/meridian-girl-v5.glb';
-export const MERIDIAN_GIRL_TEXTURE_COUNT = 13;
+export const MERIDIAN_GIRL_URL = '/assets/private-team/2f/meridian-mh-v1.glb';
+export const MERIDIAN_GIRL_TEXTURE_COUNT = 6;
 
 /** GLB 外連的 webp（相對 MERIDIAN_GIRL_URL 所在目錄）。 */
 export function meridianGirlTextureUrls() {
   const out = [];
   for (let i = 0; i < MERIDIAN_GIRL_TEXTURE_COUNT; i++) {
     const n = i < 10 ? '0' + i : String(i);
-    out.push('/assets/private-team/2f/meridian-girl-v5/t' + n + '.webp');
+    out.push('/assets/private-team/2f/meridian-mh-v1/t' + n + '.webp');
   }
   return out;
 }
@@ -65,18 +67,17 @@ export function prefetchMeridianAssets(win) {
       jobs.push(w.fetch(u, { cache: 'force-cache' }).catch(() => null));
     }
   }
-  const Img = (w && w.Image) || (typeof Image !== 'undefined' ? Image : null);
-  if (Img) {
-    for (const s of SWIM_STYLES) {
-      jobs.push(new Promise((resolve) => {
-        const img = new Img();
-        img.onload = () => resolve(img);
-        img.onerror = () => resolve(null);
-        img.src = swimMaskUrl(s.id);
-      }));
-    }
-  }
   return Promise.all(jobs);
+}
+/** #1299：MakeHuman 皮膚材質（身體、耳、唇、指甲共用同一張皮膚貼圖）。 */
+export function isMeridianSkinMaterial(name) {
+  return /Body_00_SKIN|Human\.(body|ears|lips|fingernails|toenails)$/.test(String(name || ''));
+}
+/** #1299：鏡頭與模特正面夾角（dot，1＝正面、-1＝正背面）→ 頭髮不透明度；背面淡到 0.22，看得到背部經絡。 */
+export function hairFadeForFacing(dot) {
+  if (!(dot <= -0.2)) return 1;
+  if (dot <= -0.6) return 0.22;
+  return 1 - ((-0.2 - dot) / 0.4) * 0.78;
 }
 export const ACUPOINT_DOT_OFFSET = 0.004;
 export const GIRL_TURN_MS = 700;
@@ -165,9 +166,12 @@ export async function mountMeridianGirl(ctx) {
   body.name = 'meridianGirlBody';
   anchor.add(body);
   const model = gltf.scene;
-  // 烘焙檔面向 -Z（VRM0）；轉 180° 讓她面向房間前方。
+  // 模型檔面向 -Z（沿用舊 VRM0 烘焙的座標慣例，穴位資料同一座標）；轉 180° 讓她面向前方。
   model.rotation.y = Math.PI;
   body.add(model);
+  // #1299：雙腳中點對齊 anchor 原點（圓台中心）、腳底貼地；轉身與各視角都繞模特中心。只在載入時做一次。
+  if (typeof body.updateMatrixWorld === 'function') body.updateMatrixWorld(true);
+  const feetCenter = centerModelOnFeet(THREE, model, body);
 
   const grad = toonGradient();
   const toonMats = [];
@@ -181,46 +185,31 @@ export async function mountMeridianGirl(ctx) {
   let skinAlbedo = null;
   const maskImgs = {};
   let rimLight = null;
+  const hairMats = [];
 
   model.traverse((o) => {
     if (!o.isMesh) return;
     o.layers.enable(GIRL_LAYER);
     const src = o.material;
-    const isBodySkin = /Body_00_SKIN/.test(src.name);
+    const isBodySkin = isMeridianSkinMaterial(src.name);
     let m;
     if (isBodySkin) {
-      skinAlbedo = src.map && src.map.image;
-      const w = (skinAlbedo && (skinAlbedo.width || skinAlbedo.naturalWidth)) || 1024;
-      const h = (skinAlbedo && (skinAlbedo.height || skinAlbedo.naturalHeight)) || 1024;
-      swimCanvas = doc.createElement('canvas');
-      swimCanvas.width = w;
-      swimCanvas.height = h;
-      swimTex = new THREE.CanvasTexture(swimCanvas);
-      swimTex.colorSpace = THREE.SRGBColorSpace;
-      swimTex.flipY = !!(src.map && src.map.flipY);
-      swimTex.generateMipmaps = true;
-      swimTex.minFilter = THREE.LinearMipmapLinearFilter;
-      swimTex.magFilter = THREE.LinearFilter;
-      swimTex.anisotropy = 8;
-      if (src.map) {
-        swimTex.wrapS = src.map.wrapS;
-        swimTex.wrapT = src.map.wrapT;
-      }
+      // #1299：MakeHuman 模特穿運動服（衣服是獨立網格），不再把泳裝畫進皮膚貼圖。
       // 跟 r5 的 toon 一樣用「貼圖當 emissiveMap」把夜間底色拉亮；
       // 不要用深褐色 emissive，否則 Physical 在沒有 IBL 時會偏灰褐。
       const matOpts = {
-        map: swimTex,
+        map: src.map,
         color: 0xffffff,
         roughness: coarse ? 0.5 : 0.4,
         metalness: 0,
         emissive: new THREE.Color(0xffffff),
-        emissiveMap: swimTex,
-        emissiveIntensity: coarse ? 0.1 : 0.12
+        emissiveMap: src.map,
+        emissiveIntensity: coarse ? 0.06 : 0.07
       };
       if (!coarse && THREE.MeshPhysicalMaterial) {
         m = new THREE.MeshPhysicalMaterial(Object.assign({}, matOpts, {
-          clearcoat: 0.22,
-          clearcoatRoughness: 0.35
+          clearcoat: 0.08,
+          clearcoatRoughness: 0.5
         }));
         if ('sheen' in m) {
           m.sheen = 0.35;
@@ -233,30 +222,32 @@ export async function mountMeridianGirl(ctx) {
       m.name = src.name;
       skinMats.push(m);
     } else {
-      m = new THREE.MeshToonMaterial({
+      const isHair = /long01|HAIR/.test(src.name);
+      m = new THREE.MeshStandardMaterial({
         map: src.map,
         color: src.color,
-        gradientMap: grad,
-        transparent: src.transparent,
-        alphaTest: src.alphaTest,
+        roughness: isHair ? 0.55 : 0.8,
+        metalness: 0,
+        transparent: false,
+        alphaTest: src.alphaTest || (src.map && /long01|eyebrow|eyelash/.test(src.name) ? 0.4 : 0),
         side: src.side,
-        depthWrite: src.depthWrite,
         emissive: 0xffffff,
         emissiveMap: src.map,
-        emissiveIntensity: 0.08
+        emissiveIntensity: 0.06
       });
       m.name = src.name;
-      // 原模型是銀灰髮；概念圖 C 是黑髮，乘上深色讓頭髮接近墨黑。
-      if (/HAIR/.test(src.name)) {
-        m.color = new THREE.Color(0x343a4e);
+      // 寫實風：MakeHuman 長髮貼圖偏棕，乘一點深色接近台灣常見的自然黑褐髮。
+      if (isHair) {
+        m.color = new THREE.Color(0x6a5a52);
         m.emissiveIntensity = 0.02;
-        m.emissive = new THREE.Color(0x343a4e);
         m.userData.hair = true;
+        hairMats.push(m);
       }
       toonMats.push(m);
     }
     o.material = m;
-    if (/SKIN/.test(src.name)) skinMeshes.push(o);
+    if (isBodySkin || /sportsuit|CLOTH/.test(src.name)) skinMeshes.push(o);
+    if (o.isSkinnedMesh) o.frustumCulled = false;
     o.userData.pickRole = '2f:girl';
     src.dispose();
   });
@@ -319,16 +310,29 @@ export async function mountMeridianGirl(ctx) {
     return { style: swimChoice.style, color: swimChoice.color };
   }
 
-  // 後腦髮髻（成年模特、利落盤髮；舊研習室同位置：頭骨上方偏後）。
-  const hairMat = new THREE.MeshToonMaterial({ color: 0x1b2438, gradientMap: grad, emissive: 0x1b2438, emissiveIntensity: 0.15 });
-  toonMats.push(hairMat);
-  const bun = new THREE.Mesh(new THREE.SphereGeometry(0.056, 20, 14), hairMat);
-  bun.scale.set(1.02, 0.86, 1.02);
-  bun.position.set(0, 1.6, 0.075);
-  const coil = new THREE.Mesh(new THREE.TorusGeometry(0.039, 0.013, 8, 20), hairMat);
-  coil.rotation.x = Math.PI / 2;
-  coil.position.set(0, 1.585, 0.073);
-  model.add(bun, coil);
+  // #1299：長髮會蓋住背部（督脈、膀胱經），鏡頭轉到背面時把頭髮淡化。
+  const tmpHairA = new THREE.Vector3();
+  const tmpHairB = new THREE.Vector3();
+  const tmpHairQ = new THREE.Quaternion();
+  let hairFade = 1;
+  function updateHairFade(camPos) {
+    if (!hairMats.length || !camPos) return false;
+    // 模型原檔面向 -Z（再被 rotation.y=π 轉向前方）。
+    tmpHairA.set(0, 0, -1).applyQuaternion(model.getWorldQuaternion(tmpHairQ)).setY(0).normalize();
+    model.getWorldPosition(tmpHairB);
+    tmpHairB.subVectors(camPos, tmpHairB).setY(0);
+    const len = tmpHairB.length() || 1;
+    const facingDot = tmpHairA.dot(tmpHairB.multiplyScalar(1 / len));
+    const target = hairFadeForFacing(facingDot);
+    if (Math.abs(target - hairFade) < 0.01) return false;
+    hairFade = target;
+    for (const m of hairMats) {
+      const fade = hairFade < 0.99;
+      if (m.transparent !== fade) { m.transparent = fade; m.depthWrite = !fade; m.needsUpdate = true; }
+      m.opacity = hairFade;
+    }
+    return true;
+  }
 
   // ---- 穴位光點與經絡細線（模型座標，掛在 model 底下一起轉）。
   const inst = [];
@@ -362,8 +366,19 @@ export async function mountMeridianGirl(ctx) {
   function offsetAlong(pos, dir, o) {
     return [pos[0] + dir.x * o, pos[1] + dir.y * o, pos[2] + dir.z * o];
   }
+  // #1299：MakeHuman 模特兩腿、手臂與軀幹靠得近，從 24 cm 外打回來會先打到另一條腿／軀幹，
+  // 線就橫跨過去。改成由近到遠試，且命中點必須離原取樣點 7 cm 內。
+  const SKIN_RAY_STARTS = [0.05, 0.1, 0.24];
+  const SKIN_RAY_MAX_JUMP = 0.07;
   function raycastToSkin(pos, dirN, o) {
-    _projOrigin.set(pos[0], pos[1], pos[2]).addScaledVector(dirN, 0.24);
+    for (const start of SKIN_RAY_STARTS) {
+      const hit = raycastToSkinFrom(pos, dirN, o, start);
+      if (hit && Math.hypot(hit[0] - pos[0], hit[1] - pos[1], hit[2] - pos[2]) <= SKIN_RAY_MAX_JUMP) return hit;
+    }
+    return null;
+  }
+  function raycastToSkinFrom(pos, dirN, o, start) {
+    _projOrigin.set(pos[0], pos[1], pos[2]).addScaledVector(dirN, start);
     _projInward.set(pos[0], pos[1], pos[2]).addScaledVector(dirN, -0.14);
     const lx = _projInward.x - _projOrigin.x;
     const ly = _projInward.y - _projOrigin.y;
@@ -1282,7 +1297,6 @@ export async function mountMeridianGirl(ctx) {
     const night = period === 'night';
     const glow = night ? 0.42 : period === 'sunset' ? 0.18 : 0.08;
     for (const m of toonMats) m.emissiveIntensity = m.userData.hair ? glow * 0.25 : glow;
-    hairMat.emissiveIntensity = night ? 0.3 : 0.12;
     // 夜間 toon 約 0.42；Physical 沒有 IBL，身體要再拉高才趕得上 r5 近乎平塗的白皙底。
     for (const m of skinMats) m.emissiveIntensity = night ? (coarse ? 0.5 : 0.55) : (coarse ? 0.1 : 0.12);
     if (rimLight) rimLight.intensity = night ? 0.58 : 0.62;
@@ -1317,6 +1331,7 @@ export async function mountMeridianGirl(ctx) {
   }
 
   function tick(now, elapsed) {
+    if (camera && camera.position && updateHairFade(camera.position)) dirtyScene();
     if (turn.start) {
       const k = Math.min(1, (now - turn.start) / GIRL_TURN_MS);
       const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
@@ -1366,7 +1381,6 @@ export async function mountMeridianGirl(ctx) {
     return { x: rect.left + ((ndc.x + 1) / 2) * rect.width, y: rect.top + ((1 - ndc.y) / 2) * rect.height, inst: ii };
   }
 
-  ensureMasks().then(() => { paintSwim(); });
 
   return {
     body,
@@ -1408,6 +1422,8 @@ export async function mountMeridianGirl(ctx) {
     getFlow,
     setFlowProgress,
     whenLinesReady() { return linesReady; },
-    getLoadMarks() { return { ...loadMarks }; }
+    getLoadMarks() { return { ...loadMarks }; },
+    getFeetCenter() { return { ...feetCenter }; },
+    model
   };
 }

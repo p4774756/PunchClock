@@ -213,7 +213,7 @@ export function mountBaduanjin({ doc, win, host, loadThree, loadRig, onOpen, onC
       const rim = new THREE.DirectionalLight(0x7aa0ff, 0.6);
       rim.position.set(-3, 2, -3);
       scene.add(rim);
-      rig = rigMod.createRig(THREE);
+      rig = await rigMod.createRig(THREE);
       scene.add(rig.root);
       state.ready = true;
       resize();
@@ -270,6 +270,7 @@ export function mountBaduanjin({ doc, win, host, loadThree, loadRig, onOpen, onC
     if (state.focus) visibleKeys.add(state.focus);
     rig.updateMeridians(state.t + (win.performance ? win.performance.now() / 1000 : 0), visibleKeys, state.focus || '');
     placeCamera();
+    if (rig.updateHairFade) rig.updateHairFade(camera);
     renderer.render(scene, camera);
     scrub.value = String(Math.round(u * 1000));
     const b = breathScaleAt(m, u);
@@ -377,6 +378,8 @@ export function mountBaduanjin({ doc, win, host, loadThree, loadRig, onOpen, onC
 
   return {
     open, close, state,
+    getRig: () => rig,
+    render: () => renderFrame(),
     destroy() {
       close();
       if (ro) ro.disconnect();

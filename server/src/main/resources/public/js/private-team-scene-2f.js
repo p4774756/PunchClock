@@ -2,7 +2,6 @@ import * as THREE from './vendor/three.module.min.js';
 import { FLOOR_SIZE, FLOOR_HALF, WALL_THICK, addLowPolyPlant, lampGlowTexture } from './private-team-scene-room.js';
 import { buildOfficePortal, FLOOR2_PORTAL_POSITION, PORTAL_ROLE_2F } from './private-team-scene-portal.js';
 import { shouldPrebuildFloor2, waitForPaint } from './private-team-transition.js';
-import { swimMaskUrl, SWIM_STYLES } from './private-team-2f-swim.js';
 
 /** 第一次上二樓才動態載入的模組（#873：用相對路徑，走已版本化的 /js/v-…/）。 */
 export const FLOOR2_LAZY_MODULES = [
@@ -21,14 +20,11 @@ export const FLOOR2_LAZY_MODULES = [
 ];
 
 const FLOOR2_ASSET_URLS = [
-  '/assets/private-team/2f/meridian-girl-v5.glb'
+  '/assets/private-team/2f/meridian-mh-v1.glb'
 ];
-for (let i = 0; i < 13; i++) {
+for (let i = 0; i < 6; i++) {
   const n = i < 10 ? '0' + i : String(i);
-  FLOOR2_ASSET_URLS.push('/assets/private-team/2f/meridian-girl-v5/t' + n + '.webp');
-}
-for (let i = 0; i < SWIM_STYLES.length; i++) {
-  FLOOR2_ASSET_URLS.push(swimMaskUrl(SWIM_STYLES[i].id));
+  FLOOR2_ASSET_URLS.push('/assets/private-team/2f/meridian-mh-v1/t' + n + '.webp');
 }
 
 /**
@@ -578,6 +574,8 @@ export function buildFloor2(ctx) {
   const girlAnchor = new THREE.Group();
   girlAnchor.name = 'floor2GirlAnchor';
   girlAnchor.position.set(FLOOR2_GIRL_ANCHOR.x, FLOOR2_GIRL_ANCHOR.y, FLOOR2_GIRL_ANCHOR.z);
+  // #1299：獨立研習室的圓台在原點；模特站在圓台正中央（模型本身再以雙腳中點對齊 anchor 原點）。
+  if (standalone) girlAnchor.position.set(0, 0, 0);
   // 面向預設鏡頭（右前方）一點。
   girlAnchor.rotation.y = 0.42;
   group.add(girlAnchor);

@@ -2,15 +2,15 @@
 // 姿勢以「語意關節角」描述（單位：度）。左右對稱：abd 正值＝手/腳往身體外側。
 //   root:  { dy: 重心升降(公尺), yaw }
 //   spine: { pitch: 前彎+, roll: 側彎, yaw: 轉體 }    neck: { pitch: 低頭+, yaw }
-//   armL/armR: { flex: 前舉+, abd: 外展+, elbow: 屈肘+, twist: 掌心旋轉 }
+//   armL/armR: { flex: 前舉+, abd: 外展+, elbow: 屈肘+, twist: 掌心旋轉, wrist: 手腕背屈+（掌心翻上） }
 //   legL/legR: { flex: 抬腿+, abd: 外展+, knee: 屈膝+, heel: 踮腳+ }
 
 export const JOINT_DEFAULTS = Object.freeze({
   root: { dy: 0, yaw: 0 },
   spine: { pitch: 0, roll: 0, yaw: 0 },
   neck: { pitch: 0, yaw: 0 },
-  armL: { flex: 0, abd: 6, elbow: 6, twist: 0 },
-  armR: { flex: 0, abd: 6, elbow: 6, twist: 0 },
+  armL: { flex: 0, abd: 6, elbow: 6, twist: 0, wrist: 0 },
+  armR: { flex: 0, abd: 6, elbow: 6, twist: 0, wrist: 0 },
   legL: { flex: 0, abd: 4, knee: 0, heel: 0 },
   legR: { flex: 0, abd: 4, knee: 0, heel: 0 }
 });
@@ -58,11 +58,11 @@ export const MOVEMENTS = [
     meridians: ['tripleBurner', 'pericardium', 'du', 'ren'],
     breath: [[0, 0.1, '停'], [0.1, 0.5, '吸'], [0.5, 0.62, '停'], [0.62, 1, '吐']],
     keys: [
-      { u: 0, pose: { armL: { flex: 38, abd: -6, elbow: 30 }, armR: { flex: 38, abd: -6, elbow: 30 } } },
-      { u: 0.5, pose: { root: { dy: 0.035 }, spine: { pitch: -8 }, neck: { pitch: -18 }, armL: { flex: 172, abd: 8, elbow: 4, twist: 90 }, armR: { flex: 172, abd: 8, elbow: 4, twist: 90 }, legL: { heel: 30 }, legR: { heel: 30 } } },
-      { u: 0.62, pose: { root: { dy: 0.035 }, spine: { pitch: -8 }, neck: { pitch: -18 }, armL: { flex: 172, abd: 8, elbow: 4, twist: 90 }, armR: { flex: 172, abd: 8, elbow: 4, twist: 90 }, legL: { heel: 30 }, legR: { heel: 30 } } },
+      { u: 0, pose: { armL: { flex: 38, abd: -6, elbow: 30, twist: 90 }, armR: { flex: 38, abd: -6, elbow: 30, twist: 90 } } },
+      { u: 0.5, pose: { root: { dy: 0.035 }, spine: { pitch: -8 }, neck: { pitch: -18 }, armL: { flex: 172, abd: 8, elbow: 4, twist: 180, wrist: 85 }, armR: { flex: 172, abd: 8, elbow: 4, twist: 180, wrist: 85 }, legL: { heel: 30 }, legR: { heel: 30 } } },
+      { u: 0.62, pose: { root: { dy: 0.035 }, spine: { pitch: -8 }, neck: { pitch: -18 }, armL: { flex: 172, abd: 8, elbow: 4, twist: 180, wrist: 85 }, armR: { flex: 172, abd: 8, elbow: 4, twist: 180, wrist: 85 }, legL: { heel: 30 }, legR: { heel: 30 } } },
       { u: 0.82, pose: { root: { dy: -0.02 }, armL: { flex: 52, abd: 44, elbow: 20 }, armR: { flex: 52, abd: 44, elbow: 20 }, legL: { knee: 14 }, legR: { knee: 14 } } },
-      { u: 1, pose: { armL: { flex: 38, abd: -6, elbow: 30 }, armR: { flex: 38, abd: -6, elbow: 30 } } }
+      { u: 1, pose: { armL: { flex: 38, abd: -6, elbow: 30, twist: 90 }, armR: { flex: 38, abd: -6, elbow: 30, twist: 90 } } }
     ]
   },
   {
