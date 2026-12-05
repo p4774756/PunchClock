@@ -33,7 +33,9 @@ public final class PluginSettingsPanel extends JPanel {
     private final Map<String, String> externalVersions = new LinkedHashMap<>();
     private final Map<String, Long> externalSizes = new LinkedHashMap<>();
     private final Map<String, CandyButton> removeButtons = new LinkedHashMap<>();
+    /** 已移除／新發現等固定標籤；{@link #refreshVersionLabels} 不會蓋成「內建」。 */
     private final Map<String, String> statusTexts = new LinkedHashMap<>();
+    private final java.util.Set<String> officialPluginIds = new java.util.HashSet<>();
     private final java.util.Set<String> backgroundIds = new java.util.HashSet<>();
     private final java.util.Set<String> pendingRemoval = new java.util.HashSet<>();
     /** 回傳 true 代表成功排定（或取消）移除。 */
@@ -129,6 +131,7 @@ public final class PluginSettingsPanel extends JPanel {
         versionLabels.clear();
         removeButtons.clear();
         statusTexts.clear();
+        officialPluginIds.clear();
         backgroundIds.clear();
         catalogRowIds.clear();
         rows.removeAll();
@@ -139,6 +142,9 @@ public final class PluginSettingsPanel extends JPanel {
         boolean first = true;
         for (PluginCatalog.Row row : catalog) {
             catalogRowIds.add(row.id);
+            if (row.official) {
+                officialPluginIds.add(row.id);
+            }
             if (row.kind == PluginCatalog.RowKind.ACTIVE && row.loadedPlugin != null) {
                 if (row.official || row.jarSize != null) {
                     externalVersions.put(row.id, row.version.isEmpty() ? "v?" : row.version);
@@ -151,6 +157,8 @@ public final class PluginSettingsPanel extends JPanel {
                 if (row.jarSize != null) {
                     externalSizes.put(row.id, row.jarSize);
                 }
+            } else {
+                statusTexts.put(row.id, catalogVersionText(row));
             }
             if (!first) {
                 rows.add(Box.createVerticalStrut(6));
@@ -197,8 +205,8 @@ public final class PluginSettingsPanel extends JPanel {
     }
 
     /**
-     * 外部外掛（獨立 jar）的版本標示，例如 {@code v1.0.0}；名稱旁會顯示「外部外掛 v1.0.0」。
-     * 沒列在這裡的是主程式內建分頁。
+     * 已安裝 jar 外掛的版本標示，例如 {@code v1.0.0}；名稱旁會顯示「官方」或「自製」加版本。
+     * 沒列在這裡且沒有固定狀態文字時不顯示版本列。
      */
     public void setExternalVersions(Map<String, String> versions) {
         externalVersions.clear();
@@ -208,7 +216,7 @@ public final class PluginSettingsPanel extends JPanel {
         refreshVersionLabels();
     }
 
-    /** 外部外掛 jar 的大小（位元組），名稱旁顯示「外部外掛 v1.0.0 · 69 KB」。讀不到的不寫大小。 */
+    /** jar 外掛大小（位元組），名稱旁顯示「官方 v1.0.0 · 69 KB」。讀不到的不寫大小。 */
     public void setExternalSizes(Map<String, Long> sizes) {
         externalSizes.clear();
         if (sizes != null) {
@@ -253,12 +261,20 @@ public final class PluginSettingsPanel extends JPanel {
     }
 
     String versionText(String id) {
+        String fixed = statusTexts.get(id);
+        if (fixed != null) {
+            if (pendingRemoval.contains(id)) {
+                return fixed + " · " + REMOVE_PENDING;
+            }
+            return fixed;
+        }
         String version = externalVersions.get(id);
         if (version == null) {
-            return "內建";
+            return "";
         }
         Long size = externalSizes.get(id);
-        StringBuilder text = new StringBuilder("外部外掛 ").append(version);
+        String prefix = officialPluginIds.contains(id) ? "官方" : "自製";
+        StringBuilder text = new StringBuilder(prefix).append(' ').append(version);
         if (size != null && size >= 0) {
             text.append(" · ").append(FileSizes.format(size));
         }
@@ -483,7 +499,8 @@ public final class PluginSettingsPanel extends JPanel {
         if (row.kind == PluginCatalog.RowKind.DISCOVERED_SKIPPED) {
             return STATUS_DISCOVERED + " · 已略過";
         }
-        StringBuilder text = new StringBuilder("外部外掛 ").append(row.version);
+        String prefix = row.official ? "官方" : "自製";
+        StringBuilder text = new StringBuilder(prefix).append(' ').append(row.version);
         if (row.jarSize != null) {
             text.append(" · ").append(FileSizes.format(row.jarSize));
         }

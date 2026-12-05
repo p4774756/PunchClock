@@ -770,12 +770,21 @@ public class App extends JFrame {
         com.example.ui.PluginSettingsPanel panel = serverRefs.pluginSettingsPanel;
         PluginSettingsCoordinator.Snapshot snapshot = pluginSettingsCoordinator.scan();
         panel.setCatalog(snapshot.rows, this::onPluginToggled);
-        panel.setRescanHandler(() -> {
-            PluginSettingsCoordinator.Snapshot again = pluginSettingsCoordinator.scan();
+        panel.setRescanHandler(() -> clientUpdateUi.rescanPlugins((fetched, again) -> {
             panel.setCatalog(again.rows, this::onPluginToggled);
-            panel.setCatalogStatus("已重新掃描外掛資料夾");
+            panel.setCatalogStatus(fetched ? "已重新掃描" : "已重新掃描（官方清單用本機快取）");
             rewirePluginPanelHandlers(panel, external);
-        });
+            java.util.List<String> pending = new java.util.ArrayList<>();
+            for (PluginCatalog.Row row : again.rows) {
+                if (pluginFolder.isRemovalScheduled(row.id)) {
+                    pending.add(row.id);
+                }
+            }
+            panel.setPendingRemoval(pending);
+            for (String id : panel.pluginIds()) {
+                panel.setPluginEnabled(id, pluginManager.isEnabled(id));
+            }
+        }));
         rewirePluginPanelHandlers(panel, external);
         java.util.List<String> pending = new java.util.ArrayList<>();
         for (PluginCatalog.Row row : snapshot.rows) {
