@@ -18,7 +18,8 @@
         <syshelper.plugin.class>com.example.plugin.aquarium.PixelAquariumPlugin</syshelper.plugin.class>
         <!-- 1.0.1：標題列改淺色字、顯示「水質 N」（#1368） -->
         <!-- 1.1.0：方向鍵／WASD 駕駛潛水艇、下方餵食列與同步狀態（#1405、#1407） -->
-        <syshelper.plugin.version>1.1.0</syshelper.plugin.version>
+        <!-- 1.2.0：餵食鈕選中狀態與三種飼料外觀、拿掉重新整理、水質混濁畫面（#1435） -->
+        <syshelper.plugin.version>1.2.0</syshelper.plugin.version>
     </properties>
 
 </project>

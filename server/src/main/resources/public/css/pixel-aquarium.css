@@ -523,6 +523,42 @@ body {
   display: none;
 }
 
+/* #1435 水質小標：放在左上 Oki 狀態卡下方，不擋點擊 */
+.aq-water {
+  position: fixed;
+  top: calc(max(10px, env(safe-area-inset-top, 0px)) + 52px);
+  left: max(10px, env(safe-area-inset-left, 0px));
+  z-index: 4;
+  margin: 0;
+  padding: 3px 7px;
+  border: 2px solid #4e6d88;
+  background: rgba(6, 24, 48, 0.58);
+  color: #cfe8ff;
+  font: 600 11px/1.25 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  opacity: 0.82;
+  pointer-events: none;
+  image-rendering: pixelated;
+  box-shadow: 0 0 0 2px #04111f, 2px 2px 0 #04111f;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.aq-water.is-clear {
+  color: #c8f0d4;
+  border-color: #4e8870;
+}
+
+.aq-water.is-murky {
+  color: #efe0a8;
+  border-color: #8a7440;
+}
+
+.aq-water[hidden] {
+  display: none;
+}
+
 /* #1360 潛水艇駕駛提示：有人在開時低調顯示；空出來後變成「接手駕駛」按鈕 */
 .aq-subchip {
   position: fixed;

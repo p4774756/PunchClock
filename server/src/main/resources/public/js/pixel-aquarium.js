@@ -16,7 +16,7 @@ import { createSubSync } from './pixel-aquarium-subsync.js';
 import {
   REFRESH_MS, applyTankToAquarium, creatureCaption, fetchTankState, hitCreature, loadFoodPreference,
   mountRaisingPanel, mountToast, parseTankState, saveFoodPreference, stepRaisingFx,
-  tintPixels, normalizeSpriteVariant
+  tintPixels, normalizeSpriteVariant, waterText, fillMurk
 } from './pixel-aquarium-tank.js';
 import {
   PALETTE, buildBackgroundPixels, buildFarLayers, FAR_MARGIN, buildSceneryPixels, gridToPixels, jellyBellRows, spriteGrid, snailWallGrid
@@ -574,21 +574,25 @@ function drawPellets(ctx, state) {
     const fade = p.landed && p.landedFor > 10 ? 0.5 : 1;
     ctx.globalAlpha = fade;
     if (p.food === 'shrimp') {
-      // 豐年蝦：粉橘色小彎蝦
-      rect(ctx, PALETTE.shrimpFood, x, y, 2, 1);
-      rect(ctx, PALETTE.shrimpFood, x + 1, y + 1, 1, 1);
-      if (!p.landed) rect(ctx, PALETTE.shrimpFoodHi, x, y, 1, 1);
+      // 豐年蝦：粉紅小蝦 3×2，下沉時擺尾
+      const flip = !p.landed && Math.sin((p.phase || 0) + (p.age || 0) * 8) >= 0;
+      rect(ctx, PALETTE.shrimpFood, x, y, 3, 1);
+      rect(ctx, PALETTE.shrimpFood, x + (flip ? 0 : 2), y + 1, 1, 1);
+      if (!p.landed) rect(ctx, PALETTE.shrimpFoodHi, x + 1, y, 1, 1);
       continue;
     }
     if (p.food === 'algae') {
-      // 海藻沉底錠：深綠扁錠
-      rect(ctx, PALETTE.algaeTab, x - 1, y, 3, 2);
+      // 海藻沉底錠：比較大的深綠圓錠
+      rect(ctx, PALETTE.algaeTab, x - 1, y, 4, 3);
+      rect(ctx, PALETTE.algaeTab, x, y - 1, 2, 1);
       rect(ctx, PALETTE.algaeTabHi, x - 1, y, 1, 1);
       continue;
     }
-    rect(ctx, p.landed ? PALETTE.pelletDark : PALETTE.pellet, x, y, 2, 2);
-    rect(ctx, PALETTE.pelletDark, x + 1, y + 1, 1, 1);
-    if (!p.landed && p.variant !== 2) rect(ctx, PALETTE.pelletHi, x, y, 1, 1);
+    // 薄片：淺黃扁片，寬大於高
+    const flake = p.landed ? PALETTE.pelletDark : (PALETTE.pelletHi || PALETTE.pellet);
+    rect(ctx, flake, x, y, 3, 1);
+    rect(ctx, PALETTE.pelletDark, x, y + 1, 3, 1);
+    if (!p.landed) rect(ctx, PALETTE.pelletHi, x, y, 1, 1);
   }
   ctx.globalAlpha = 1;
 }
@@ -805,6 +809,9 @@ export function renderAquarium(ctx, state, art) {
   // #1293 探照燈畫在夜色之後，晚上才會真的亮起來
   drawSubLights(ctx, state);
   drawSubBeam(ctx, state);
+  // #1435 水質混濁薄霧：清澈（80 以上）不畫，越濁越明顯
+  const L = state.layout || {};
+  fillMurk(ctx, L.width || 0, L.height || 0, state.tank);
 }
 
 export function mountPixelAquarium(opts) {
@@ -927,10 +934,30 @@ export function mountPixelAquarium(opts) {
   }
 
   let raising = null;
+  const waterEl = doc.querySelector('[data-aquarium-water]');
+  function updateWaterLabel(tank) {
+    if (!waterEl) return;
+    if (!tank) {
+      waterEl.hidden = true;
+      waterEl.textContent = '';
+      return;
+    }
+    const text = waterText(tank);
+    waterEl.hidden = !text;
+    waterEl.textContent = text;
+    const clear = !!tank.clear;
+    waterEl.classList.toggle('is-clear', clear);
+    waterEl.classList.toggle('is-murky', !clear);
+    waterEl.title = clear
+      ? '水質 80 以上算清澈'
+      : '水質 0–100，80 以上算清澈；餵海藻錠能讓水變清。';
+  }
+
   function handleTank(raw) {
     const tank = raw && raw.creatures && raw.speciesCaps ? raw : parseTankState(raw);
     if (!tank) return null;
     applyTankToAquarium(state, tank);
+    updateWaterLabel(tank);
     return tank;
   }
 
@@ -1422,6 +1449,7 @@ export function mountPixelAquarium(opts) {
     getTank: () => state.tank || null,
     refreshTank,
     destroy() {
+      if (typeof updateWaterLabel === 'function') updateWaterLabel(null);
       clearTouchTimers();
       if (refreshTimer && typeof win.clearInterval === 'function') win.clearInterval(refreshTimer);
       if (tipTimer && typeof win.clearTimeout === 'function') win.clearTimeout(tipTimer);

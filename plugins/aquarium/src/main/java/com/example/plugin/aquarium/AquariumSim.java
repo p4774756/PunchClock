@@ -46,7 +46,11 @@ public final class AquariumSim {
     public static final class Food {
         public double x;
         public double y;
+        /** 下沉時左右晃的錨點（#1435）。 */
+        public double baseX;
         public double age;
+        public double phase;
+        public int variant;
         public boolean settled;
         /** flake 薄片、shrimp 豐年蝦、algae 海藻錠（與網頁共養缸同一組）。 */
         public String type = FLAKE;
@@ -55,6 +59,12 @@ public final class AquariumSim {
     public static final String FLAKE = "flake";
     public static final String SHRIMP = "shrimp";
     public static final String ALGAE = "algae";
+    /** 薄片慢慢飄、豐年蝦中等、海藻錠很快沉（像素／秒）。 */
+    public static final double SINK_FLAKE = 5.5;
+    public static final double SINK_SHRIMP = 8.5;
+    public static final double SINK_ALGAE = 18.0;
+    /** 海藻錠沉底後多留一會兒。 */
+    static final double ALGAE_LIFETIME = 32.0;
 
     public static final class Bubble {
         public double x;
@@ -117,6 +127,7 @@ public final class AquariumSim {
         for (Food f : food) {
             f.x *= sx;
             f.y *= sy;
+            f.baseX *= sx;
         }
         sub.scale(sx, sy);
         for (Bubble b : bubbles) {
@@ -225,6 +236,24 @@ public final class AquariumSim {
         return eaten;
     }
 
+    public double clock() {
+        return clock;
+    }
+
+    public static String normalizeFoodType(String type) {
+        return SHRIMP.equals(type) || ALGAE.equals(type) ? type : FLAKE;
+    }
+
+    public static double sinkSpeed(String type) {
+        if (ALGAE.equals(type)) {
+            return SINK_ALGAE;
+        }
+        if (SHRIMP.equals(type)) {
+            return SINK_SHRIMP;
+        }
+        return SINK_FLAKE;
+    }
+
     public void dropFood(double x, double y) {
         dropFood(x, y, FLAKE);
     }
@@ -235,8 +264,11 @@ public final class AquariumSim {
         }
         Food f = new Food();
         f.x = clamp(x, 2, Math.max(3, w - 3));
+        f.baseX = f.x;
         f.y = clamp(y, 2, floor);
-        f.type = SHRIMP.equals(type) || ALGAE.equals(type) ? type : FLAKE;
+        f.type = normalizeFoodType(type);
+        f.phase = rnd.nextDouble() * Math.PI * 2;
+        f.variant = rnd.nextInt(3);
         food.add(f);
     }
 
@@ -246,6 +278,17 @@ public final class AquariumSim {
             return "turtle".equals(c.species) || "shrimp".equals(c.species) || "crab".equals(c.species);
         }
         return true;
+    }
+
+    /** 魚類偏愛豐年蝦，海龜／蝦／蟹偏愛海藻錠。 */
+    static boolean isFavoriteFood(AquariumState.Creature c, String type) {
+        if (c == null || type == null || "jelly".equals(c.species)) {
+            return false;
+        }
+        if ("turtle".equals(c.species) || "shrimp".equals(c.species) || "crab".equals(c.species)) {
+            return ALGAE.equals(type);
+        }
+        return SHRIMP.equals(type);
     }
 
     // ---------------------------------------------------------------- 潛水艇（#1405）
@@ -307,13 +350,26 @@ public final class AquariumSim {
             Food f = it.next();
             f.age += dt;
             if (!f.settled) {
-                f.y += (ALGAE.equals(f.type) ? 16 : SHRIMP.equals(f.type) ? 7 : 9) * dt;
+                f.y += sinkSpeed(f.type) * dt;
+                if (ALGAE.equals(f.type)) {
+                    f.x = f.baseX;
+                } else if (SHRIMP.equals(f.type)) {
+                    // 豐年蝦小幅游動
+                    f.x = f.baseX + Math.sin(f.phase + f.age * 6.5) * 1.6;
+                } else {
+                    // 薄片左右慢慢晃著飄
+                    f.x = f.baseX + Math.sin(f.phase + f.age * 2.4) * 2.6;
+                }
+                f.x = clamp(f.x, 2, w - 3);
                 if (f.y >= floor + 1) {
                     f.y = floor + 1;
                     f.settled = true;
                 }
+            } else if (SHRIMP.equals(f.type)) {
+                f.x = clamp(f.baseX + Math.sin(f.phase + f.age * 5) * 0.6, 2, w - 3);
             }
-            if (f.age > FOOD_LIFETIME) {
+            double life = ALGAE.equals(f.type) ? ALGAE_LIFETIME : FOOD_LIFETIME;
+            if (f.age > life) {
                 it.remove();
             }
         }
@@ -369,6 +425,9 @@ public final class AquariumSim {
                 continue;
             }
             double d = Math.hypot(f.x - s.x, f.y - s.y);
+            if (isFavoriteFood(s.creature, f.type)) {
+                d *= 0.7;
+            }
             if (d < bd) {
                 bd = d;
                 best = f;

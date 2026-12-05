@@ -570,3 +570,39 @@ test('吃飽了標籤會隨狀態刷新：hover 文案跟著 fullness 增減，�
   assert.equal(tank.creatureCaption(fish), '第 1 代小丑魚・幼魚');
   assert.equal(fish.caption, '第 1 代小丑魚・幼魚');
 });
+
+test('#1435 水質文字與混濁濃度：80 以上清澈、越低越濁', () => {
+  assert.equal(tank.CLEAR_AT, 80);
+  assert.equal(tank.waterText({ clear: true, clarity: 92 }), '水質清澈');
+  assert.equal(tank.waterText({ clear: false, clarity: 64.7 }), '水質 64');
+  assert.equal(tank.waterText({ clear: false }), '水質偏混濁');
+  assert.equal(tank.murkAlpha({ clear: true, clarity: 40 }), 0);
+  assert.equal(tank.murkAlpha({ clear: false, clarity: 80 }), 0);
+  assert.equal(tank.murkAlpha({ clear: false, clarity: 100 }), 0);
+  assert.equal(tank.murkAlpha({ clear: false, clarity: 0 }), tank.MURK_MAX_ALPHA);
+  assert.equal(tank.murkAlpha({ clear: false, clarity: 40 }), tank.MURK_MAX_ALPHA / 2);
+  assert.ok(tank.murkAlpha({ clear: false, clarity: 20 }) > tank.murkAlpha({ clear: false, clarity: 60 }));
+  const parsedClear = tank.parseTankState({ water: { clarity: 85.2 }, creatures: [], cap: 14, species: [] });
+  assert.equal(parsedClear.clear, true, '沒有 clear 欄位時用 80 門檻');
+  assert.equal(tank.waterText(parsedClear), '水質清澈');
+  const parsedMurky = tank.parseTankState({ water: { clarity: 40, clear: false }, creatures: [], cap: 14, species: [] });
+  assert.equal(tank.waterText(parsedMurky), '水質 40');
+
+  const ops = [];
+  const ctx = {
+    globalAlpha: 1,
+    fillStyle: '',
+    save() { ops.push('save'); },
+    restore() { ops.push('restore'); },
+    fillRect(x, y, w, h) { ops.push({ a: this.globalAlpha, style: this.fillStyle, w, h }); }
+  };
+  assert.equal(tank.fillMurk(ctx, 100, 60, { clear: true, clarity: 90 }), 0);
+  assert.equal(ops.length, 0, '清澈時不鋪薄霧');
+  const alpha = tank.fillMurk(ctx, 100, 60, { clear: false, clarity: 40 });
+  assert.equal(alpha, tank.MURK_MAX_ALPHA / 2);
+  assert.equal(ops[0], 'save');
+  assert.equal(ops[1].style, tank.MURK_COLOR);
+  assert.ok(Math.abs(ops[1].a - alpha / 255) < 1e-9);
+  assert.deepEqual([ops[1].w, ops[1].h], [100, 60]);
+  assert.equal(ops[2], 'restore');
+});
