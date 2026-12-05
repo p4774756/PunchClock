@@ -1,6 +1,6 @@
 # server
 
-PunchClock 遠端監控、公開網站與指令中繼（Java + Javalin）。啟動、部署與環境變數見根目錄 [`README.md`](../README.md)。
+Oki Reef 遠端監控、公開網站與指令中繼（Java + Javalin）。啟動、部署與環境變數見根目錄 [`README.md`](../README.md)。
 
 Worker 走 HTTP 心跳。主控台以 REST 下指令，WebSocket `/ws/dashboard` 只推 `STATUS_UPDATE`。5 分鐘無心跳視為離線（對齊桌面端 SSE 保底心跳 3 分鐘並留緩衝）。
 

@@ -175,7 +175,7 @@ test('信箱由分段函式組成，public 原始碼沒有完整字串', () => {
   assert.equal(AUTHOR_COPY.title, '關於這缸魚的主人');
   assert.equal(AUTHOR_COPY.paragraphs.length, 4);
   assert.match(AUTHOR_COPY.paragraphs[0], /東海資工/);
-  assert.match(AUTHOR_COPY.paragraphs[3], /PunchClock 是我生活的快照/);
+  assert.match(AUTHOR_COPY.paragraphs[3], /Oki Reef 是我生活的快照/);
   const files = walkFiles(publicRoot);
   assert.ok(files.length > 10);
   for (const path of files) {

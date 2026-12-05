@@ -101,7 +101,7 @@ fi
 JPACKAGE_ARGS=(
   --name "$JPACKAGE_NAME"
   --app-version "$VERSION"
-  --vendor "PunchClock"
+  --vendor "Oki Reef"
   --input "$INPUT_DIR"
   --main-jar SKLbaby.jar
   --main-class "$MAIN_CLASS"

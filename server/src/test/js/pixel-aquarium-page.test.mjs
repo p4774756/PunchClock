@@ -11,6 +11,8 @@ const sim = await loadPublicModule('pixel-aquarium-sim.js');
 
 test('首頁只有滿版像素水族箱 canvas、左上角狀態卡與右下角快捷圖示', () => {
   const html = readFileSync(join(publicRoot, 'index.html'), 'utf8');
+  assert.match(html, /<title>Oki Reef<\/title>/);
+  assert.match(html, /property="og:title" content="Oki Reef"/);
   assert.match(html, /data-aquarium-canvas/);
   assert.match(html, /data-aquarium-status/);
   assert.match(html, /data-aquarium-status-btn/);

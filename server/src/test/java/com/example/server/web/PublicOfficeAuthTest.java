@@ -215,7 +215,7 @@ public class PublicOfficeAuthTest {
             assertTrue(body.contains("dashboard.js"));
             assertTrue(body.contains("clientContainer"));
             assertTrue(body.contains("panel-devices"));
-            assertTrue(body.contains("<strong>裝置管理</strong>"));
+            assertTrue(body.contains("<strong>Oki Reef · 裝置管理</strong>"));
             assertTrue(body.contains("data-tab=\"devices\" data-auth-only>裝置</button>"));
             assertTrue(body.contains("data-tab=\"roadmap\">施工進度</button>"));
             assertTrue(body.contains("data-tab=\"gallery\" data-auth-only>圖庫</button>"));
@@ -228,7 +228,7 @@ public class PublicOfficeAuthTest {
             assertTrue(body.contains("data-label=\"裝置\""));
             assertFalse(body.contains("data-tab=\"devices\">任務</button>"));
             assertFalse(body.contains("<h2 id=\"consoleSheetTitle\">任務</h2>"));
-            assertTrue(body.contains("<title>裝置管理 ·"));
+            assertTrue(body.contains("<title>Oki Reef · 裝置管理 ·"));
             assertTrue(body.contains("aria-label=\"關閉並回到水族箱\""));
             assertTrue(body.contains("title=\"回到水族箱\""));
             assertTrue(body.contains("class=\"roadmap-close-x console-close-x\""));
