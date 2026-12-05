@@ -13,8 +13,6 @@ import com.example.service.PeerAvatar;
 import com.example.service.PeerChatStore;
 import com.example.service.RelayProxyService;
 import com.example.service.SchedulerService;
-import com.example.service.PrivateAlbumFolderPicker;
-import com.example.service.PrivateAlbumPaths;
 import com.example.service.TaskPersistenceService;
 import com.example.service.TransferCancel;
 import com.example.plugin.PluginContext;
@@ -43,10 +41,8 @@ import com.example.ui.RecentValuesHelper;
 import com.example.ui.SlotController;
 import com.example.model.CheckInHistoryEntry;
 import com.example.model.CheckInTask;
-import com.example.ui.hud.AnimeCast;
 import com.example.ui.hud.AnimeShell;
 import com.example.ui.hud.CharacterTheme;
-import com.example.ui.hud.HomeIllustration;
 import com.example.ui.hud.HomeMoodPool;
 import com.example.ui.hud.HomeBrief;
 import com.example.ui.hud.HomePortrait;
@@ -100,6 +96,7 @@ public class App extends JFrame {
     private final TaskPersistenceService persistenceService;
     private final CheckInHistoryService historyService;
     private final ConfigPersistenceService configPersistenceService;
+    private final AppHomeIllustrationUi homeIllustrationUi;
     SlotController slotController;
     AnimeShell shell;
     private HomePortrait homePortrait;
@@ -178,6 +175,12 @@ public class App extends JFrame {
         this.persistenceService = new TaskPersistenceService();
         this.historyService = new CheckInHistoryService();
         this.configPersistenceService = new ConfigPersistenceService();
+        this.homeIllustrationUi = new AppHomeIllustrationUi(
+                new com.example.service.HomeIllustrationLibrary(
+                        com.example.service.HomeIllustrationLibrary.defaultDir()),
+                this::currentCloudServerUrl,
+                () -> serverRefs.trustAllSslCheckBox != null && serverRefs.trustAllSslCheckBox.isSelected(),
+                this::appendLog);
         this.peerTableUi = new AppPeerTableUi(this);
         this.relayProxyUi = new AppRelayProxyUi(this);
         this.lanHubUi = new AppLanHubUi(this);
@@ -314,11 +317,10 @@ public class App extends JFrame {
         tabs.setBorder(new EmptyBorder(8, 12, 10, 12));
 
         JTabbedPane settingsTabs = PanelFactory.createServerConfigBody(serverRefs, mainFont, boldFont, fieldFont);
-        bindHomeIllustrationCombo();
         bindCheckInUiSwitch();
         bindDockIconSwimsuitSwitch();
         bindCloseActionCombo();
-        bindPrivateAlbumControls();
+        homeIllustrationUi.bindPanel(serverRefs.homeIllustrationGallery);
         JPanel settingsTab = new JPanel(new BorderLayout());
         settingsTab.setOpaque(false);
         settingsTab.setBorder(new EmptyBorder(4, 4, 4, 4));
@@ -373,16 +375,20 @@ public class App extends JFrame {
                         slotController.persistTasks();
                     }
                 }));
+        peerRefs.lanHubPanel = serverRefs.lanHubPanel;
         pluginManager.register(new PeerTransferPlugin(peerRefs, this::bindPeerInteractionListeners));
         // #1361 工具類外掛是 ~/.punchclock/plugins/ 底下的獨立 jar。
         ExternalPluginLoader.Result external = loadExternalPlugins();
         if (serverRefs.pluginSettingsPanel != null) {
             serverRefs.pluginSettingsPanel.setPlugins(pluginManager.plugins(), this::onPluginToggled);
             java.util.Map<String, String> versions = new java.util.LinkedHashMap<>();
+            java.util.Map<String, Long> sizes = new java.util.LinkedHashMap<>();
             for (ExternalPluginLoader.Loaded loaded : external.loaded()) {
                 versions.put(loaded.descriptor().id(), "v" + loaded.descriptor().version());
+                sizes.put(loaded.descriptor().id(), com.example.ui.FileSizes.sizeOf(loaded.jar()));
             }
             serverRefs.pluginSettingsPanel.setExternalVersions(versions);
+            serverRefs.pluginSettingsPanel.setExternalSizes(sizes);
             serverRefs.pluginSettingsPanel.setLoadNotes(external.skipped());
         }
         if (!external.skipped().isEmpty()) {
@@ -467,8 +473,13 @@ public class App extends JFrame {
                 return buildHomeBrief().paintKey();
             }
         });
-        shell.setSwapIllustrationHandler(this::cycleHomeIllustration);
-        pushHomeAlbumToShell();
+        shell.setSwapIllustrationHandler(shell::cycleHomeDisplay);
+        homeIllustrationUi.bindShell(shell,
+                slotController == null || slotController.getConfig() == null
+                        ? 30 : slotController.getConfig().homeAlbumRotateSeconds,
+                slotController != null && slotController.getConfig() != null
+                        && slotController.getConfig().homeAlbumRotateRandom);
+        homeIllustrationUi.startupSync(configPersistenceService.existedAtStartup());
         shell.setMiniModeHandler(this::applyMiniModeFrameSize);
         shell.setMiniPinToggleHandler(this::toggleMiniAlwaysOnTop);
         WindowChrome.setTitleBarMiniToggle(this, () -> {
@@ -580,141 +591,16 @@ public class App extends JFrame {
         });
     }
 
-    private void bindPrivateAlbumControls() {
-        if (serverRefs.privateAlbumVisibleSwitch != null) {
-            serverRefs.privateAlbumVisibleSwitch.addActionListener(e -> {
-                if (suppressConfigSave) {
-                    return;
-                }
-                applyPrivateAlbumVisible(serverRefs.privateAlbumVisibleSwitch.isSelected(), true);
-            });
-        }
-        if (serverRefs.privateAlbumDirectoryField != null) {
-            serverRefs.privateAlbumDirectoryField.getDocument().addDocumentListener(new DocumentListener() {
-                @Override
-                public void insertUpdate(DocumentEvent e) {
-                    onPrivateAlbumPathEdited();
-                }
-
-                @Override
-                public void removeUpdate(DocumentEvent e) {
-                    onPrivateAlbumPathEdited();
-                }
-
-                @Override
-                public void changedUpdate(DocumentEvent e) {
-                    onPrivateAlbumPathEdited();
-                }
-            });
-        }
-        if (serverRefs.privateAlbumChooseFolderButton != null) {
-            serverRefs.privateAlbumChooseFolderButton.addActionListener(e -> choosePrivateAlbumFolder());
-        }
-    }
-
-    private void choosePrivateAlbumFolder() {
-        if (serverRefs.privateAlbumDirectoryField == null) {
-            return;
-        }
-        JFileChooser chooser = UiFonts.fileChooser();
-        chooser.setDialogTitle("選擇相簿資料夾");
-        chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
-        chooser.setCurrentDirectory(PrivateAlbumFolderPicker.startDirectory(
-                serverRefs.privateAlbumDirectoryField.getText()));
-        int result = UiFonts.showOpenDialog(chooser, this);
-        PrivateAlbumFolderPicker.approvedPath(
-                result == JFileChooser.APPROVE_OPTION,
-                chooser.getSelectedFile())
-                .ifPresent(path -> serverRefs.privateAlbumDirectoryField.setText(path));
-    }
-
-    private void onPrivateAlbumPathEdited() {
-        if (suppressConfigSave) {
-            return;
-        }
-        pushHomeAlbumToShell();
-        saveCloudConfig();
-    }
-
-    private Path resolvePrivateAlbumDirectory() {
-        String custom = serverRefs.privateAlbumDirectoryField == null
-                ? ""
-                : serverRefs.privateAlbumDirectoryField.getText();
-        if (custom == null || custom.isBlank()) {
-            if (slotController != null && slotController.getConfig() != null) {
-                custom = slotController.getConfig().privateAlbumDirectory;
-            }
-        }
-        return PrivateAlbumPaths.resolveDirectory(custom);
-    }
-
-    private void applyPrivateAlbumVisible(boolean visible, boolean persist) {
+    /** #1368 首頁插圖輪播設定（間隔／隨機）；插圖本身由 {@link AppHomeIllustrationUi} 管。 */
+    private void applyHomeIllustrationRotation(ConfigPersistenceService.CloudConfig config) {
+        int seconds = ConfigPersistenceService.normalizeHomeAlbumRotateSeconds(
+                config == null ? 30 : config.homeAlbumRotateSeconds);
+        boolean random = config != null && config.homeAlbumRotateRandom;
         if (slotController != null && slotController.getConfig() != null) {
-            slotController.getConfig().privateAlbumVisible = visible;
+            slotController.getConfig().homeAlbumRotateSeconds = seconds;
+            slotController.getConfig().homeAlbumRotateRandom = random;
         }
-        pushHomeAlbumToShell();
-        if (persist) {
-            saveCloudConfig();
-        }
-    }
-
-    private boolean isPrivateAlbumVisible() {
-        if (serverRefs.privateAlbumVisibleSwitch != null) {
-            return serverRefs.privateAlbumVisibleSwitch.isSelected();
-        }
-        if (slotController != null && slotController.getConfig() != null) {
-            return slotController.getConfig().privateAlbumVisible;
-        }
-        return false;
-    }
-
-    private void applyPrivateAlbumSelection(ConfigPersistenceService.CloudConfig config) {
-        boolean visible = config != null && config.privateAlbumVisible;
-        String directory = config == null || config.privateAlbumDirectory == null
-                ? ""
-                : config.privateAlbumDirectory;
-        if (serverRefs.privateAlbumVisibleSwitch != null) {
-            boolean previous = suppressConfigSave;
-            suppressConfigSave = true;
-            try {
-                serverRefs.privateAlbumVisibleSwitch.setSelected(visible);
-            } finally {
-                suppressConfigSave = previous;
-            }
-        }
-        if (serverRefs.privateAlbumDirectoryField != null) {
-            boolean previous = suppressConfigSave;
-            suppressConfigSave = true;
-            try {
-                serverRefs.privateAlbumDirectoryField.setText(directory);
-            } finally {
-                suppressConfigSave = previous;
-            }
-        }
-        if (slotController != null && slotController.getConfig() != null) {
-            slotController.getConfig().privateAlbumDirectory = directory;
-            slotController.getConfig().homeAlbumRotateSeconds =
-                    ConfigPersistenceService.normalizeHomeAlbumRotateSeconds(
-                            config == null ? 30 : config.homeAlbumRotateSeconds);
-            slotController.getConfig().homeAlbumRotateRandom =
-                    config != null && config.homeAlbumRotateRandom;
-        }
-        applyPrivateAlbumVisible(visible, false);
-    }
-
-    private void pushHomeAlbumToShell() {
-        if (shell == null) {
-            return;
-        }
-        boolean visible = isPrivateAlbumVisible();
-        Path dir = resolvePrivateAlbumDirectory();
-        int seconds = 30;
-        boolean random = false;
-        if (slotController != null && slotController.getConfig() != null) {
-            seconds = slotController.getConfig().homeAlbumRotateSeconds;
-            random = slotController.getConfig().homeAlbumRotateRandom;
-        }
-        shell.configureHomeAlbum(visible, dir, seconds, random);
+        homeIllustrationUi.setRotation(seconds, random);
     }
 
     private void bindDockIconSwimsuitSwitch() {
@@ -726,21 +612,6 @@ public class App extends JFrame {
                 return;
             }
             applyDockIconSwimsuit(serverRefs.dockIconSwimsuitSwitch.isSelected(), true);
-        });
-    }
-
-    private void bindHomeIllustrationCombo() {
-        if (serverRefs.homeIllustrationCombo == null) {
-            return;
-        }
-        serverRefs.homeIllustrationCombo.addActionListener(e -> {
-            if (suppressConfigSave) {
-                return;
-            }
-            Object selected = serverRefs.homeIllustrationCombo.getSelectedItem();
-            applyHomeIllustration(
-                    HomeIllustration.fromLabel(selected == null ? null : selected.toString()),
-                    true);
         });
     }
 
@@ -782,11 +653,6 @@ public class App extends JFrame {
         Point loc = getLocation();
         config.windowX = loc.x;
         config.windowY = loc.y;
-        if (serverRefs.homeIllustrationCombo != null) {
-            Object selected = serverRefs.homeIllustrationCombo.getSelectedItem();
-            config.homeIllustration = HomeIllustration.fromLabel(
-                    selected == null ? null : selected.toString()).id();
-        }
         if (mainTabs != null) {
             int tab = mainTabs.getSelectedIndex();
             if (tab >= 0) {
@@ -1659,7 +1525,6 @@ public class App extends JFrame {
     /** 傳檔完成時笑一下。進度更新不要呼叫。 */
     private void celebrateTransfer() {
         if (shell != null) {
-            shell.play(AnimeCast.SMILE);
             shell.flashEvent("傳檔完成了。", 4000L);
         }
     }
@@ -1977,40 +1842,6 @@ public class App extends JFrame {
         }
     }
 
-    private void applyHomeIllustration(HomeIllustration illustration, boolean persist) {
-        HomeIllustration next = illustration == null ? HomeIllustration.DEFAULT : illustration;
-        if (shell != null) {
-            shell.setHomeIllustration(next);
-        }
-        if (slotController != null && slotController.getConfig() != null) {
-            slotController.getConfig().homeIllustration = next.id();
-        }
-        if (persist && !suppressConfigSave) {
-            saveCloudConfig();
-        }
-    }
-
-    private void cycleHomeIllustration() {
-        if (shell != null && shell.cycleHomeDisplay()) {
-            return;
-        }
-        if (slotController == null || slotController.getConfig() == null) {
-            return;
-        }
-        HomeIllustration current = HomeIllustration.fromId(slotController.getConfig().homeIllustration);
-        HomeIllustration next = current.next();
-        if (serverRefs.homeIllustrationCombo != null) {
-            boolean previous = suppressConfigSave;
-            suppressConfigSave = true;
-            try {
-                serverRefs.homeIllustrationCombo.setSelectedItem(next.label());
-            } finally {
-                suppressConfigSave = previous;
-            }
-        }
-        applyHomeIllustration(next, true);
-    }
-
     private static Long parseEpochMillis(String raw) {
         if (raw == null || raw.isBlank()) {
             return null;
@@ -2247,7 +2078,7 @@ public class App extends JFrame {
             applyPluginSelection(config);
             applyDockIconSwimsuitSelection(config);
             applyCloseActionSelection(config);
-            applyPrivateAlbumSelection(config);
+            applyHomeIllustrationRotation(config);
             applyAvatarFromConfig(config);
             applyPeerStatusFromConfig(config);
             UiFonts.setRememberedOpenDirectory(config.lastOpenDirectory);
@@ -2307,7 +2138,6 @@ public class App extends JFrame {
         relayProxyUi.applyRelayConfig(config);
         lanHubUi.applyConfig(config);
         applyCharacterThemeSelection(config);
-        applyHomeIllustrationSelection(config);
         ignoredUpdateDigest = config.ignoredUpdateDigest == null ? "" : config.ignoredUpdateDigest;
         lastUpdateCheckAt = AppClientUpdateUi.parseUpdateCheckAt(config.lastUpdateCheckAt);
         lastUpdateCheckMinute = lastUpdateCheckAt == null ? "" : AppClientUpdateUi.formatCheckMinute(lastUpdateCheckAt);
@@ -2363,20 +2193,6 @@ public class App extends JFrame {
         if (persist) {
             saveCloudConfig();
         }
-    }
-
-    private void applyHomeIllustrationSelection(ConfigPersistenceService.CloudConfig config) {
-        HomeIllustration illustration = HomeIllustration.fromId(config == null ? null : config.homeIllustration);
-        if (serverRefs.homeIllustrationCombo != null) {
-            boolean previous = suppressConfigSave;
-            suppressConfigSave = true;
-            try {
-                serverRefs.homeIllustrationCombo.setSelectedItem(illustration.label());
-            } finally {
-                suppressConfigSave = previous;
-            }
-        }
-        applyHomeIllustration(illustration, false);
     }
 
     /** 雲端連線中鎖定連線參數，避免執行中誤改（裝置 ID 已移到好友與傳檔頁，不在此鎖定） */
@@ -2539,16 +2355,6 @@ public class App extends JFrame {
             Object closeSelected = serverRefs.closeActionCombo.getSelectedItem();
             config.closeAction = CloseAction.fromLabel(
                     closeSelected == null ? null : closeSelected.toString()).id();
-        }
-        if (serverRefs.privateAlbumVisibleSwitch != null) {
-            config.privateAlbumVisible = serverRefs.privateAlbumVisibleSwitch.isSelected();
-        } else {
-            config.privateAlbumVisible = isPrivateAlbumVisible();
-        }
-        if (serverRefs.privateAlbumDirectoryField != null) {
-            config.privateAlbumDirectory = serverRefs.privateAlbumDirectoryField.getText() == null
-                    ? ""
-                    : serverRefs.privateAlbumDirectoryField.getText().trim();
         }
         if (pluginPreferencesApplied) {
             config.disabledPlugins = new ArrayList<>(pluginManager.disabledIds());

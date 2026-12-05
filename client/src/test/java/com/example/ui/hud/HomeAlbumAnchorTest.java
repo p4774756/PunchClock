@@ -105,11 +105,12 @@ public class HomeAlbumAnchorTest {
                     dir.resolve("b.anchor.json"),
                     "{\"mouthX\":0.78,\"mouthY\":0.31,\"bubbleX\":0.22,\"bubbleY\":0.13}",
                     StandardCharsets.UTF_8);
+            com.example.service.HomeIllustrationLibrary lib = HomeIllustrationTestLibs.from(dir);
             SwingUtilities.invokeAndWait(() -> {
                 AnimeShell shell = new AnimeShell(null, new JTabbedPane());
                 shell.setSize(380, 520);
                 shell.showHome();
-                shell.configureHomeAlbum(true, dir, 0, false);
+                shell.configureHomeIllustrations(lib, 0, false);
                 shell.awaitHomeAlbumForTests();
                 assertTrue(shell.homeAlbumActiveForTests());
                 HomeBubbleAnchor.Spec first = shell.homeAlbumAnchorForTests();
@@ -131,12 +132,13 @@ public class HomeAlbumAnchorTest {
         try {
             Path img = dir.resolve("face.png");
             writeFaceScene(img, 0.70, 0.26, 90, new Color(232, 176, 150));
+            com.example.service.HomeIllustrationLibrary lib = HomeIllustrationTestLibs.from(dir);
             SwingUtilities.invokeAndWait(() -> {
                 AnimeShell shell = new AnimeShell(null, new JTabbedPane());
                 shell.setSize(380, 520);
                 shell.showHome();
                 shell.doLayout();
-                shell.configureHomeAlbum(true, dir, 0, false);
+                shell.configureHomeIllustrations(lib, 0, false);
                 shell.awaitHomeAlbumForTests();
                 shell.showHomeBubbleImmediatelyForTests("午安，記得喝口水。");
                 shell.paintHomeFrameForTests();

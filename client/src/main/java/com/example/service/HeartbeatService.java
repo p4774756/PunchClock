@@ -211,7 +211,7 @@ public class HeartbeatService implements HeartbeatEvents {
         return trustAllSsl;
     }
 
-    static HttpClient buildHttpClient(boolean trustAllSsl) {
+    public static HttpClient buildHttpClient(boolean trustAllSsl) {
         HttpClient.Builder builder = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .followRedirects(HttpClient.Redirect.NEVER)

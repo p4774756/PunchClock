@@ -41,7 +41,37 @@ public final class AquariumPanel extends JPanel {
     private final AquariumSim sim = new AquariumSim(System.nanoTime());
     private BufferedImage canvas = new BufferedImage(AquariumSim.W, AquariumSim.H, BufferedImage.TYPE_INT_RGB);
     private final Canvas view = new Canvas();
-    private final JLabel status = new JLabel();
+    /** 標題列文字色：深藍底上的淺色。 */
+    static final Color STATUS_FG = new Color(0xE6F6FF);
+    static final String WATER_HINT = "餵藻類能變清";
+    /**
+     * 主程式的夜間主題會把淺色字改成深色（在深藍標題列上看不到），
+     * 所以這個標籤固定用自己的淺色。
+     */
+    private final JLabel status = fixedColorLabel(STATUS_FG);
+    /** 混濁時的灰色小提示；窄的時候 JLabel 會自己變成「…」。 */
+    private final JLabel waterHint = fixedColorLabel(new Color(0x8FB3CC));
+
+    static final Color BAR_BG = new Color(0x0A2846);
+
+    /** 主程式主題會把透明面板改成淺灰底；標題列裡的面板固定透明。 */
+    private static JPanel clearPanel(java.awt.LayoutManager layout) {
+        return new JPanel(layout) {
+            @Override
+            public boolean isOpaque() {
+                return false;
+            }
+        };
+    }
+
+    private static JLabel fixedColorLabel(Color fg) {
+        return new JLabel() {
+            @Override
+            public Color getForeground() {
+                return fg;
+            }
+        };
+    }
     private final Timer timer;
     private final ExecutorService net = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "pixel-aquarium-net");
@@ -67,7 +97,6 @@ public final class AquariumPanel extends JPanel {
         setBorder(null);
 
         status.setFont(UiFonts.chinesePlain(12));
-        status.setForeground(new Color(0xD9F4FF));
         CandyButton refresh = new CandyButton("重新整理", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
         refresh.setFont(UiFonts.chinesePlain(12));
         refresh.setFocusable(false);
@@ -83,19 +112,32 @@ public final class AquariumPanel extends JPanel {
             double x = 12 + Math.random() * (AquariumSim.W - 24);
             addBubble(x, AquariumSim.FLOOR - 4);
         });
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
-        buttons.setOpaque(false);
+        JPanel buttons = clearPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         buttons.add(bubble);
         buttons.add(refresh);
-        JPanel top = new JPanel(new BorderLayout(6, 0));
-        top.setOpaque(true);
-        top.setBackground(new Color(0x0A2846));
+        JPanel top = new JPanel(new BorderLayout(6, 0)) {
+            @Override
+            public Color getBackground() {
+                return BAR_BG;
+            }
+
+            @Override
+            public boolean isOpaque() {
+                return true;
+            }
+        };
         top.setBorder(new EmptyBorder(2, 6, 2, 4));
         int barH = Math.max(28, bubble.getPreferredSize().height + 6);
         top.setPreferredSize(new Dimension(10, barH));
         top.setMinimumSize(new Dimension(10, barH));
         status.setToolTipText(HINT);
-        top.add(status, BorderLayout.CENTER);
+        waterHint.setFont(UiFonts.chinesePlain(11));
+        waterHint.setMinimumSize(new Dimension(0, 0));
+        status.setMinimumSize(new Dimension(0, 0));
+        JPanel texts = clearPanel(new BorderLayout(6, 0));
+        texts.add(status, BorderLayout.WEST);
+        texts.add(waterHint, BorderLayout.CENTER);
+        top.add(texts, BorderLayout.CENTER);
         top.add(buttons, BorderLayout.EAST);
         add(top, BorderLayout.NORTH);
         add(view, BorderLayout.CENTER);
@@ -212,16 +254,33 @@ public final class AquariumPanel extends JPanel {
     private void refreshStatus(boolean failed) {
         String text;
         if (live && !failed) {
-            text = "共養缸（與網頁版同步）· " + state.creatures.size() + "/" + state.cap + " 隻"
-                    + (state.clear ? "" : " · 水有點混濁");
+            text = "共養缸 · " + state.creatures.size() + "/" + state.cap + " 隻 · "
+                    + waterText(state);
         } else if (live) {
             text = "連線暫時失敗，顯示上次的魚缸 · " + state.creatures.size() + " 隻";
         } else {
             text = failed ? "連線失敗，改顯示離線展示缸" : OFFLINE_TEXT;
         }
         shownText = text;
+        boolean murky = live && !failed && !state.clear;
         status.setText(text);
+        waterHint.setText(murky ? WATER_HINT : "");
+        String tip = (live ? "與網頁版同一缸。" : "") + (murky ? "水質 0–100，80 以上算清澈；在網頁版餵藻類能讓水變清。" : "") + HINT;
+        status.setToolTipText(tip);
+        waterHint.setToolTipText(tip);
     }
+
+    /** 「水質 64」或「水質清澈」；舊伺服器沒給數字時退回文字。 */
+    static String waterText(AquariumState s) {
+        if (s.clear) {
+            return "水質清澈";
+        }
+        if (s.hasClarity()) {
+            return "水質 " + (int) Math.floor(s.clarity);
+        }
+        return "水質偏混濁";
+    }
+
 
     String statusTextForTests() {
         return shownText;

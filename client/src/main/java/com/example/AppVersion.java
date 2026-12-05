@@ -27,5 +27,10 @@ public final class AppVersion {
         return buildLabel() + "（" + (INFO.hasCommitTime() ? "提交 " : "建置 ") + time + "）";
     }
 
+    /** 提交（或建置）時間，例如 {@code 2026-09-24 15:53}；沒有時為空字串。 */
+    public static String timeLabel() {
+        return INFO.releaseTimeLabel(ZoneId.systemDefault());
+    }
+
     private AppVersion() {}
 }

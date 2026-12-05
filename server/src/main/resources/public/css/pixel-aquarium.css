@@ -813,3 +813,23 @@ body.aq-overlay-open .aq-status {
 .aq-fpv-btn-dive { right: 76px; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); font-size: 13px; }
 html.aq-fpv-lock, html.aq-fpv-lock body { overflow: hidden; overscroll-behavior: none; }
 .aq-fpv.is-portrait .aq-fpv-hint { top: 56px; }
+
+/* #1372 沙地銅人：透明可聚焦熱區，平常幾乎看不見，鍵盤聚焦才出現細框 */
+.aq-tongren {
+  position: fixed;
+  z-index: 4;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.aq-tongren:focus { outline: none; }
+.aq-tongren:focus-visible {
+  outline: 1px solid rgba(236, 212, 140, 0.7);
+  outline-offset: 2px;
+  border-radius: 2px;
+}

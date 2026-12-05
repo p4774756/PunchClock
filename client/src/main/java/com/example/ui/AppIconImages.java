@@ -70,11 +70,15 @@ public final class AppIconImages {
 
     private static String fallbackPath(boolean dockIconSwimsuit, boolean macDockTemplate) {
         if (dockIconSwimsuit) {
-            return macDockTemplate ? "/dock-icon-b-mac.png" : "/dock-icon-b.png";
+            return macDockTemplate ? "/icons/dock-icon-b-mac-512.png" : "/icons/dock-icon-b-512.png";
         }
-        return "/app-icon.png";
+        return "/icons/app-icon-512.png";
     }
 
+    /**
+     * 每個尺寸都有現成的 {@code /icons/*-N.png}。1024 原圖只留在 {@code client/packaging/icon-src/}
+     * 給打包 .icns 用，不打進 jar（#1368 瘦身）。
+     */
     private static Image loadSized(int size, boolean dockIconSwimsuit, boolean macDockTemplate) {
         if (dockIconSwimsuit) {
             if (macDockTemplate) {
@@ -82,26 +86,10 @@ public final class AppIconImages {
                 if (macSized != null) {
                     return macSized;
                 }
-                BufferedImage macMaster = readBuffered("/dock-icon-b-mac.png");
-                if (macMaster != null) {
-                    return scaleNearest(macMaster, size);
-                }
             }
-            Image sized = loadResource("/icons/dock-icon-b-" + size + ".png");
-            if (sized != null) {
-                return sized;
-            }
-            BufferedImage master = readBuffered("/dock-icon-b.png");
-            if (master != null) {
-                return scaleNearest(master, size);
-            }
-            return null;
+            return loadResource("/icons/dock-icon-b-" + size + ".png");
         }
-        Image sized = loadResource("/icons/app-icon-" + size + ".png");
-        if (sized != null) {
-            return sized;
-        }
-        return size == 512 ? loadResource("/app-icon.png") : null;
+        return loadResource("/icons/app-icon-" + size + ".png");
     }
 
     static BufferedImage scaleNearest(BufferedImage source, int size) {

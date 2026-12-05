@@ -1,7 +1,6 @@
 package com.example.ui;
 
 import com.example.ui.hud.AnimeShell;
-import com.example.ui.hud.BabyAssets;
 import com.example.ui.hud.HomePortrait;
 import org.junit.Assume;
 import org.junit.Test;
@@ -268,8 +267,8 @@ public class WindowChromeTest {
 
     @Test
     public void titleBarIconKeepsProneAspectRatio() {
-        BufferedImage prone = BabyAssets.load().prone();
-        assertNotNull(prone);
+        // 舊趴姿圖（1081×685）的比例；圖檔已隨小寶貝素材移除（#1368）。
+        BufferedImage prone = new BufferedImage(1081, 685, BufferedImage.TYPE_INT_ARGB);
         Dimension size = WindowChrome.titleBarIconSize(prone);
         assertEquals(WindowChrome.TITLE_BAR_ICON_HEIGHT, size.height);
         assertTrue("趴姿圖示寬度應大於高度", size.width > size.height);
@@ -368,10 +367,6 @@ public class WindowChromeTest {
         Rectangle again = WindowChrome.keepTitleVisible(
                 WindowChrome.windowForPanel(panel, home, none), home, none, 35, work);
         assertEquals(homeWindow, again);
-        Insets solved = com.example.ui.hud.HomeCharacterLayout.overflow(
-                homeWindow.width, homeWindow.height, false, true);
-        assertEquals(0, solved.top);
-        assertEquals(0, solved.right);
     }
 
     @Test

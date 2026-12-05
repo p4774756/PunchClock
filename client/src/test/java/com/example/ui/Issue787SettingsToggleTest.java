@@ -98,10 +98,6 @@ public class Issue787SettingsToggleTest {
             boolean enabled) {
         syncSelected(refs.dockIconSwimsuitSwitch, switchesOn);
         refs.dockIconSwimsuitSwitch.setEnabled(enabled);
-        if (refs.privateAlbumVisibleSwitch != null) {
-            syncSelected(refs.privateAlbumVisibleSwitch, switchesOn);
-            refs.privateAlbumVisibleSwitch.setEnabled(enabled);
-        }
     }
 
     private static void syncSelected(JToggleButton toggle, boolean selected) {

@@ -24,6 +24,9 @@ final class AppRelayProxyUi {
         if (app.serverRefs.relayEnabledCheckBox == null) {
             return;
         }
+        if (app.serverRefs.enableServerCheckBox != null) {
+            app.serverRefs.enableServerCheckBox.addItemListener(e -> syncRelayAvailability());
+        }
         app.serverRefs.relayEnabledCheckBox.addActionListener(e -> {
             boolean enabled = app.serverRefs.relayEnabledCheckBox.isSelected();
             if (enabled) {
@@ -75,6 +78,47 @@ final class AppRelayProxyUi {
     void stopRelayProxy() {
         app.relayProxyService.stop();
         updateRelayStatusLabel(false);
+        resetRelayHelp();
+    }
+
+    /** 沒在跑時換回一般說明（以前停掉後還留著「中繼 Proxy 已啟動！」）。 */
+    void resetRelayHelp() {
+        if (app.serverRefs.relayHelpLabel == null) {
+            return;
+        }
+        app.serverRefs.relayHelpLabel.setText(relayHelpText(false, cloudEnabled(), "", 0));
+    }
+
+    private boolean cloudEnabled() {
+        return app.serverRefs.enableServerCheckBox != null && app.serverRefs.enableServerCheckBox.isSelected();
+    }
+
+    /** 說明文字：執行中顯示同事要填的網址；沒啟用雲端時提示先啟用。 */
+    static String relayHelpText(boolean running, boolean cloudEnabled, String ips, int port) {
+        if (running) {
+            return "執行中：同事的「Server 雲端網址」改成 http://" + (ips == null || ips.isEmpty() ? "你的IP" : ips)
+                    + ":" + port;
+        }
+        return cloudEnabled ? PanelFactory.RELAY_IDLE_HELP : PanelFactory.RELAY_NEEDS_CLOUD;
+    }
+
+    /**
+     * 中繼 Proxy 只有在雲端連線啟用時才有意義（#1368）：沒啟用時變灰並提示；
+     * 已經在跑的不強制關掉，讓使用者自己取消。
+     */
+    void syncRelayAvailability() {
+        if (app.serverRefs.relayEnabledCheckBox == null) {
+            return;
+        }
+        boolean running = app.relayProxyService.isRunning();
+        boolean usable = cloudEnabled() || running || app.serverRefs.relayEnabledCheckBox.isSelected();
+        app.serverRefs.relayEnabledCheckBox.setEnabled(usable);
+        if (app.serverRefs.relayPortSpinner != null) {
+            app.serverRefs.relayPortSpinner.setEnabled(usable);
+        }
+        if (!running) {
+            resetRelayHelp();
+        }
     }
 
     void updateRelayStatusLabel(boolean running) {
@@ -92,19 +136,13 @@ final class AppRelayProxyUi {
     }
 
     void updateRelayHelpWithIp() {
-        if (app.serverRefs.relayHelpArea == null) {
+        if (app.serverRefs.relayHelpLabel == null) {
             return;
         }
         int port = app.relayProxyService.getPort();
-        String localIps = getLocalIpAddresses();
         String target = app.relayProxyService.getTargetServerUrl();
-        app.serverRefs.relayHelpArea.setText(""
-                + "中繼 Proxy 已啟動！\n"
-                + "你的區網 IP：" + localIps + "\n"
-                + "同事的「Server 雲端網址」請改成：http://<你的IP>:" + port + "\n"
-                + "轉發目標：" + target);
-        PanelFactory.fitRelayHelp(app.serverRefs.relayHelpArea);
-        app.serverRefs.relayHelpArea.revalidate();
+        app.serverRefs.relayHelpLabel.setText(relayHelpText(true, true, getLocalIpAddresses(), port));
+        app.serverRefs.relayHelpLabel.setToolTipText("轉發目標：" + target);
     }
 
     static String getLocalIpAddresses() {
@@ -141,6 +179,7 @@ final class AppRelayProxyUi {
                 SwingUtilities.invokeLater(this::startRelayProxy);
             }
         }
+        syncRelayAvailability();
     }
 
     void captureRelayConfigInto(ConfigPersistenceService.CloudConfig config) {
