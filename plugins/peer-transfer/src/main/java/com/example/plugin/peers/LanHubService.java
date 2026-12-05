@@ -273,6 +273,20 @@ public class LanHubService {
         }
     }
 
+    /**
+     * 執行中更換 Token：舊 Bearer 立即失效，關閉 SSE 並清空暫存同事與直傳。
+     * 不在日誌印出 Token 內容。
+     */
+    public synchronized void replaceToken(String newToken) {
+        if (!isRunning() || !isValidToken(newToken)) {
+            return;
+        }
+        this.token = newToken;
+        closeAllSse();
+        clients.clear();
+        relays = new RelayStore();
+    }
+
     /** 停止：立刻釋放埠、清空記憶體裡的同事與訊息。 */
     public synchronized void stop() {
         boolean was = server != null;
