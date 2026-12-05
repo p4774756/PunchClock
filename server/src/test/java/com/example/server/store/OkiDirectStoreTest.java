@@ -65,21 +65,14 @@ public class OkiDirectStoreTest {
         clock.addAndGet(1_000L);
         assertEquals(OkiDirectStore.BeatResult.OK, store.beat("#1078 進行中狀態統一資料源"));
         store.stop();
-        // 全域 stop 遇到還活著的其他槽時，切到 #1076，不要把兩張都關掉。
-        assertTrue(store.isActive(clock.get()));
-        assertEquals("#1076 二樓泳褲剪裁", store.note());
-        assertEquals(2, store.ledgerItems().size());
-        assertEquals(1076, store.ledgerItems().get(0).issue);
-        assertEquals(1078, store.ledgerItems().get(1).issue);
-        assertEquals("#1078 進行中狀態統一資料源", store.noteForIssue(1078));
-        store.dropFinished(n -> n == 1076);
-        assertEquals(1, store.ledgerItems().size());
-        assertEquals(1078, store.ledgerItems().get(0).issue);
+        assertFalse(store.isActive(clock.get()));
+        assertEquals("", store.note());
+        assertEquals(0, store.ledgerItems().size());
+        assertTrue(store.recentlyFinishedIssues(clock.get()).contains(1076));
+        assertTrue(store.recentlyFinishedIssues(clock.get()).contains(1078));
 
         OkiDirectStore reloaded = new OkiDirectStore(clock::get, file);
-        assertEquals(1, reloaded.ledgerItems().size());
-        assertEquals(1078, reloaded.ledgerItems().get(0).issue);
-        assertEquals("#1078 進行中狀態統一資料源", reloaded.noteForIssue(1078));
+        assertEquals(0, reloaded.ledgerItems().size());
     }
 
     @Test
@@ -121,9 +114,33 @@ public class OkiDirectStoreTest {
 
         clock.set(20_000L);
         assertEquals(OkiDirectStore.BeatResult.OK, store.beat("#1109 Oki狀態多單列表"));
-        clock.addAndGet(OkiDirectStore.LEDGER_STALE_MS + 1L);
+        clock.addAndGet(OkiDirectStore.ACTIVE_SLOT_TTL_MS + 1L);
         store.dropStale(clock.get());
         assertEquals(0, store.ledgerItems().size());
+    }
+
+    @Test
+    public void activeSlotDroppedOnLoadWhenStale() throws Exception {
+        AtomicLong clock = new AtomicLong(100_000L);
+        java.nio.file.Path file = Files.createTempFile("oki-stale-load", ".json");
+        file.toFile().deleteOnExit();
+        String json = "{\"items\":[{\"issue\":401,\"note\":\"#401 殘留\",\"sinceMs\":1000,\"lastBeatMs\":1000}],\"queue\":[],\"finished\":[]}";
+        Files.writeString(file, json);
+        clock.set(100_000L + OkiDirectStore.ACTIVE_SLOT_TTL_MS + 1L);
+        OkiDirectStore reloaded = new OkiDirectStore(clock::get, file);
+        assertEquals(0, reloaded.ledgerItems().size());
+    }
+
+    @Test
+    public void globalStopClearsAllLedgerSlots() {
+        AtomicLong clock = new AtomicLong(10_000L);
+        OkiDirectStore store = new OkiDirectStore(clock::get);
+        store.beat("#1150 單筆");
+        clock.addAndGet(1_000L);
+        store.beat("#1154 第二張");
+        store.stop();
+        assertEquals(0, store.ledgerItems().size());
+        assertFalse(store.isActive(clock.get()));
     }
 
     @Test
@@ -163,17 +180,6 @@ public class OkiDirectStoreTest {
         assertEquals(0, store.ledgerItems().size());
         assertTrue(store.recentlyFinishedIssues(clock.get()).contains(1151));
         assertTrue(store.attributedIssues(clock.get()).contains(1151));
-    }
-
-    @Test
-    public void globalStopWithSingleIssueClearsLiveHeartbeatButKeepsLedger() {
-        AtomicLong clock = new AtomicLong(10_000L);
-        OkiDirectStore store = new OkiDirectStore(clock::get);
-        assertEquals(OkiDirectStore.BeatResult.OK, store.beat("#1150 單筆"));
-        store.stop();
-        assertFalse(store.isActive(clock.get()));
-        assertEquals(1, store.ledgerItems().size());
-        assertEquals(1150, store.ledgerItems().get(0).issue);
     }
 
     private static String repeat(String unit, int times) {

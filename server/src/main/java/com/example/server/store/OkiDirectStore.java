@@ -29,9 +29,10 @@ import com.google.gson.reflect.TypeToken;
 /**
  * Oki 親自在小秘書上開發的訊號（OKI-225）。
  * 與四聖獸開發鏈的 /api/dev-machines/heartbeat 分開。
- * 現場心跳 10 分鐘沒更新就視為「這段指令結束」；尚未合併的單會留在帳本裡，
- * 可同時多筆。全域 stop 若還有其他活著的槽，只結束當前這張的現場心跳並切到其他槽；
- * stopIssue 才會拿掉指定槽，並記入剛完成寬限，避免過期的 GitHub 快取把該單倒回小秘書。
+ * 現場心跳 10 分鐘沒更新就視為下班／待命（公開小卡不顯示進行中槽）。
+ * 帳本可同時多筆進行中單，但超過 {@link #ACTIVE_SLOT_TTL_MS} 沒心跳會移除；
+ * 已合併／剛停槽的單記入 {@link #FINISHED_GRACE_MS} 寬限。全域 stop 清掉所有進行中槽；
+ * stopIssue 只停指定槽。
  */
 public final class OkiDirectStore {
 
@@ -53,8 +54,8 @@ public final class OkiDirectStore {
     public static final int MAX_NOTE_CHARS = 80;
     /** 排隊中的單超過這段時間沒再登記就移除。 */
     public static final long QUEUE_TTL_MS = 72L * 60L * 60L * 1000L;
-    /** 帳本裡的單超過這段時間沒心跳，且也還沒被 GitHub 標為完成時，視為過期。 */
-    public static final long LEDGER_STALE_MS = 72L * 60L * 60L * 1000L;
+    /** 帳本裡進行中的槽超過這段時間沒心跳就移除（公開逾時與幽靈槽清理）。 */
+    public static final long ACTIVE_SLOT_TTL_MS = 15L * 60L * 1000L;
     /** 剛完成／剛停槽的單，在這段時間內仍視為特助歸屬（需長過 GitHub 快取 TTL）。 */
     public static final long FINISHED_GRACE_MS = 15L * 60L * 1000L;
 
@@ -280,17 +281,23 @@ public final class OkiDirectStore {
         return lower.contains("token=") || lower.contains("token:");
     }
 
-    /** 明確結束（腳本 stop）：立刻結束現場心跳，但帳本裡未完成的單仍保留。
-     * 若還有其他槽在心跳視窗內，改切到該槽，不要把別的任務一起關掉。 */
+    /** 明確結束（腳本全域 stop）：清掉帳本裡所有進行中槽、重置現場心跳；排隊不動。 */
     public synchronized void stop() {
         long now = clock.now();
-        int current = issueFromNote(note);
-        if (retargetLiveSession(now, current)) {
-            return;
+        boolean changed = false;
+        for (Integer issue : new ArrayList<>(ledger.keySet())) {
+            if (issue != null && issue > 0) {
+                rememberFinished(issue, now);
+                ledger.remove(issue);
+                changed = true;
+            }
         }
         lastBeatMs = 0;
         sinceMs = 0;
         note = "";
+        if (changed) {
+            saveQuietly();
+        }
     }
 
     /**
@@ -473,7 +480,7 @@ public final class OkiDirectStore {
         Iterator<Map.Entry<Integer, LedgerItem>> it = ledger.entrySet().iterator();
         while (it.hasNext()) {
             LedgerItem item = it.next().getValue();
-            if (item == null || now - item.lastBeatMs > LEDGER_STALE_MS || now < item.lastBeatMs) {
+            if (item == null || now - item.lastBeatMs > ACTIVE_SLOT_TTL_MS || now < item.lastBeatMs) {
                 it.remove();
                 changed = true;
             }
@@ -562,6 +569,7 @@ public final class OkiDirectStore {
                 }
                 pruneRecentlyFinished(now);
             }
+            dropStale(clock.now());
         } catch (Exception e) {
             LOG.log(Level.WARNING, "無法讀取特助進行中帳本：" + file, e);
         }

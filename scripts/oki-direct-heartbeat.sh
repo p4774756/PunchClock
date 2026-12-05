@@ -7,9 +7,10 @@
 #   只讀設定檔裡的 DEV_STATUS_TOKEN 一行；網址用環境變數 OKI_DIRECT_URL 或 DEV_STATUS_URL，預設正式站。
 #
 # 子指令：
-#   beat [備註]         送一次心跳
+#   beat|working [備註]  送一次心跳（working 為 beat 別名）
 #   stop [#N]            結束指定單號的槽；沒寫單號且沒有其他行程的槽時，才送全域 stop
-#   loop [備註]         每 OKI_DIRECT_INTERVAL 秒（預設 180）送一次，收到 INT/TERM 會先 stop
+#   stop --all           全域 stop 並結束本機所有 oki-direct loop
+#   loop [備註]         每 OKI_DIRECT_INTERVAL 秒（預設 180）送一次，收到 INT/TERM/HUP 只停自己的單號
 #   run [備註] -- 指令…  指令跑的期間保持心跳；結束後再送一次，不立刻 stop
 #                       （伺服器 10 分鐘沒新心跳才視為下班；明確 stop 仍立刻結束）
 #   queue add [備註]    把 #N 標題登記為排隊中（不啟動心跳）
@@ -110,6 +111,13 @@ slot_pid_alive() {
   kill -0 "$pid" 2>/dev/null
 }
 
+slot_command_matches() {
+  pid=$1
+  [ -n "$pid" ] && [ "$pid" -gt 0 ] 2>/dev/null || return 1
+  cmd=$(ps -p "$pid" -o command= 2>/dev/null)
+  [ -n "$cmd" ] && printf '%s' "$cmd" | grep -q 'oki-direct-heartbeat'
+}
+
 other_live_slots() {
   except=${1:-}
   [ -d "$SLOT_DIR" ] || return 1
@@ -197,6 +205,17 @@ expand_note() {
   fi
 }
 
+http_post_reason() {
+  code=$1
+  case "$code" in
+    401) printf '驗證失敗（token 錯誤或未授權）' ;;
+    403) printf '拒絕存取' ;;
+    503) printf '伺服器未啟用回報' ;;
+    000|"") printf '連不上或逾時' ;;
+    *) printf 'HTTP %s' "$code" ;;
+  esac
+}
+
 post() {
   payload=$1
   token="${DEV_STATUS_TOKEN:-}"
@@ -214,7 +233,11 @@ post() {
     -H "Content-Type: application/json" -d "$payload" "$url" 2>/dev/null) || http_code="000"
   case "$http_code" in
     200|201|204) return 0 ;;
-    *) echo "oki-direct: POST $url failed http=${http_code:-unknown}" >&2; return 1 ;;
+    *)
+      reason=$(http_post_reason "$http_code")
+      echo "oki-direct: POST 失敗 http=${http_code:-unknown}（${reason}）" >&2
+      return 1
+      ;;
   esac
 }
 
@@ -245,7 +268,25 @@ cmd_beat() {
   return 1
 }
 
+cmd_stop_all() {
+  [ -d "$SLOT_DIR" ] || true
+  for slot in "$SLOT_DIR"/*.slot; do
+    [ -f "$slot" ] || continue
+    owner=$(tr -d '[:space:]' < "$slot" 2>/dev/null)
+    if [ -n "$owner" ] && [ "$owner" != "$$" ] && slot_pid_alive "$owner" && slot_command_matches "$owner"; then
+      kill -TERM "$owner" 2>/dev/null
+    fi
+    rm -f "$slot"
+  done
+  post '{"active":false}'
+  return $?
+}
+
 cmd_stop() {
+  if [ "$1" = "--all" ]; then
+    cmd_stop_all
+    return $?
+  fi
   raw=$1
   id=""
   if [ -n "$raw" ]; then
@@ -264,6 +305,7 @@ cmd_stop() {
     return 0
   fi
   post '{"active":false}'
+  return $?
 }
 
 cmd_queue_add() {
@@ -300,14 +342,21 @@ cmd_queue_remove() {
     return 2
   fi
   post "$(queue_remove_json "$id")"
+  return $?
 }
 
 cmd_queue() {
   action=$1
   shift
   case "$action" in
-    add) cmd_queue_add "$1" ;;
-    remove|rm|del) cmd_queue_remove "$1" ;;
+    add)
+      cmd_queue_add "$1"
+      return $?
+      ;;
+    remove|rm|del)
+      cmd_queue_remove "$1"
+      return $?
+      ;;
     *)
       echo "用法：$0 queue add \"#N 標題\" | queue remove \"#N\"" >&2
       return 2
@@ -315,9 +364,34 @@ cmd_queue() {
   esac
 }
 
+issue_from_arg() {
+  raw=$1
+  issue=$(issue_id_from_note "$raw")
+  if [ -z "$issue" ]; then
+    issue=$(printf '%s' "$raw" | sed -n 's/.*#\([0-9][0-9]*\).*/\1/p')
+  fi
+  printf '%s' "$issue"
+}
+
 cmd_loop() {
   note=$1
-  trap 'cmd_stop "$note"; exit 0' INT TERM
+  loop_issue=$(issue_from_arg "$note")
+  register_slot "$loop_issue"
+
+  loop_shutdown() {
+    unregister_slot "$loop_issue"
+    if [ -n "$loop_issue" ]; then
+      post "$(stop_json "$loop_issue")"
+    else
+      if other_live_slots; then
+        :
+      else
+        post '{"active":false}'
+      fi
+    fi
+  }
+
+  trap 'loop_shutdown; exit 0' INT TERM HUP
   while :; do
     cmd_beat "$note"
     sleep "$INTERVAL" &
@@ -336,10 +410,7 @@ cmd_run() {
     echo "用法：$0 run [備註] -- 指令…" >&2
     return 2
   fi
-  run_issue=$(issue_id_from_note "$note")
-  if [ -z "$run_issue" ]; then
-    run_issue=$(printf '%s' "$note" | sed -n 's/.*#\([0-9][0-9]*\).*/\1/p')
-  fi
+  run_issue=$(issue_from_arg "$note")
   register_slot "$run_issue"
   # sleep 放背景再 wait，收到 TERM 時能立刻結束（不用等滿一個間隔才 stop）。
   ( sp=""; trap '[ -n "$sp" ] && kill "$sp" 2>/dev/null; exit 0' TERM
@@ -358,11 +429,25 @@ cmd_run() {
 sub=$1
 [ $# -gt 0 ] && shift
 case "$sub" in
-  beat) cmd_beat "$1" ;;
-  stop) cmd_stop ;;
-  loop) cmd_loop "$1" ;;
-  run) cmd_run "$@"; exit $? ;;
-  queue) cmd_queue "$@"; exit $? ;;
+  beat|working)
+    cmd_beat "$1"
+    exit $?
+    ;;
+  stop)
+    cmd_stop "$@"
+    exit $?
+    ;;
+  loop)
+    cmd_loop "$1"
+    ;;
+  run)
+    cmd_run "$@"
+    exit $?
+    ;;
+  queue)
+    cmd_queue "$@"
+    exit $?
+    ;;
   json-queue-add)
     queue_add_json "$1"
     exit 0
@@ -376,7 +461,7 @@ case "$sub" in
     exit 0
     ;;
   *)
-    echo "用法：$0 beat [備註] | stop | loop [備註] | run [備註] -- 指令… | queue add \"#N 標題\" | queue remove \"#N\"" >&2
+    echo "用法：$0 beat|working [備註] | stop [#N] | stop --all | loop [備註] | run [備註] -- 指令… | queue add \"#N 標題\" | queue remove \"#N\"" >&2
     exit 2
     ;;
 esac
