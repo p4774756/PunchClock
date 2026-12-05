@@ -141,7 +141,15 @@ public final class CompactShellPanels {
                 super.setText(text);
                 return;
             }
-            super.setText("<html>" + escape(text) + "</html>");
+            super.setText("<html>" + keepUrlsTogether(escape(text)) + "</html>");
+        }
+
+        private static final java.util.regex.Pattern URL_TOKEN =
+                java.util.regex.Pattern.compile("https?://[A-Za-z0-9._:/\\-\\[\\]\u4e00-\u9fff]+");
+
+        /** 網址不要在 http: 和 // 中間斷行（#1368）。 */
+        static String keepUrlsTogether(String html) {
+            return URL_TOKEN.matcher(html).replaceAll("<span style=\"white-space:nowrap\">$0</span>");
         }
 
         @Override

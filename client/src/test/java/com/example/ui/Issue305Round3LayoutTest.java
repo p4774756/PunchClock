@@ -71,10 +71,12 @@ public class Issue305Round3LayoutTest {
             layoutDeep(def.shell);
             settings.heartbeatStatusLabel.setText("[正常] HTTP POST 正常");
             layoutDeep(def.shell);
-            assertSameBand((JComponent) settings.enableServerCheckBox.getParent(), "def-cloud");
+            // #1368 啟用連線／信任 SSL／狀態各自一行
+            assertTrue("def-cloud", settings.enableServerCheckBox.getWidth() + 1
+                    >= settings.enableServerCheckBox.getPreferredSize().width);
+            assertTrue("def-cloud lines", settings.trustAllSslCheckBox.getParent().getY()
+                    > settings.enableServerCheckBox.getParent().getY());
             assertEquals(13, settings.enableServerCheckBox.getFont().getSize());
-            assertTextInside(settings.relayHelpArea, "def-relay");
-            assertFalse(settings.relayHelpArea.getParent() instanceof javax.swing.JScrollPane);
 
             settingsTabs(settings).setSelectedIndex(PanelFactory.SETTINGS_VERSION_TAB);
             layoutDeep(def.shell);
@@ -123,7 +125,9 @@ public class Issue305Round3LayoutTest {
             select(min.tabs, 1);
             settingsTabs(settings).setSelectedIndex(PanelFactory.SETTINGS_CONNECTION_TAB);
             layoutDeep(min.shell);
-            assertSameBand((JComponent) settings.enableServerCheckBox.getParent(), "min-cloud");
+            assertTrue("min-cloud", settings.enableServerCheckBox.getWidth() + 1
+                    >= Math.min(settings.enableServerCheckBox.getPreferredSize().width,
+                            settings.enableServerCheckBox.getParent().getWidth()));
             settingsTabs(settings).setSelectedIndex(PanelFactory.SETTINGS_VERSION_TAB);
             layoutDeep(min.shell);
             settings.updateStatusDetail.setText(LONG_NOTES);

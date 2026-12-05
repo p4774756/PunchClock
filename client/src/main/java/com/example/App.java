@@ -375,6 +375,7 @@ public class App extends JFrame {
                         slotController.persistTasks();
                     }
                 }));
+        peerRefs.lanHubPanel = serverRefs.lanHubPanel;
         pluginManager.register(new PeerTransferPlugin(peerRefs, this::bindPeerInteractionListeners));
         // #1361 工具類外掛是 ~/.punchclock/plugins/ 底下的獨立 jar。
         ExternalPluginLoader.Result external = loadExternalPlugins();

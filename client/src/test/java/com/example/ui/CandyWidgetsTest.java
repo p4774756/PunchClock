@@ -305,9 +305,8 @@ public class CandyWidgetsTest {
             JTextField urlEditor = (JTextField) settings.serverUrlCombo.getEditor().getEditorComponent();
             urlEditor.setText("https://example.com/中文");
             assertEquals("https://example.com/中文", urlEditor.getText());
-            assertTrue(Boolean.TRUE.equals(settings.relayHelpArea.getClientProperty(CandyTextField.MARK)));
-            assertTrue(settings.relayHelpArea.getLineWrap());
-            assertFalse(settings.relayHelpArea.getUI().getClass().getName().contains("CandyTextField"));
+            // #1368 中繼說明改成雲端卡片裡的灰色折行小字
+            assertEquals(PanelFactory.RELAY_IDLE_HELP, settings.relayHelpLabel.getText().replaceAll("<[^>]+>", ""));
 
             PanelFactory.PeerInteractionRefs peers = new PanelFactory.PeerInteractionRefs();
             JPanel peer = PanelFactory.createPeerInteractionPanel(peers, fonts.main, fonts.bold);

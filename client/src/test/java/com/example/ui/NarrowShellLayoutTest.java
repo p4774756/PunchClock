@@ -67,6 +67,8 @@ public class NarrowShellLayoutTest {
             PanelFactory.ServerConfigRefs refs = new PanelFactory.ServerConfigRefs();
             JTabbedPane tabs = PanelFactory.createServerConfigBody(refs, fonts.main, fonts.bold, fonts.field);
             tabs.setSelectedIndex(PanelFactory.SETTINGS_VERSION_TAB);
+            // 「現在更新」平常藏著，有新版才出現；出現時也要放得下。
+            refs.applyUpdateButton.setVisible(true);
             JPanel page = new JPanel(new BorderLayout());
             page.setOpaque(false);
             page.add(tabs, BorderLayout.CENTER);

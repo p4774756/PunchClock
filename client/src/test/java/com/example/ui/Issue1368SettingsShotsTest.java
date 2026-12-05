@@ -247,4 +247,72 @@ public class Issue1368SettingsShotsTest {
             }
         });
     }
+
+    @Test
+    public void connectionTabHasRelayInsideCloudCardAndNoLanHub() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                Shot shot = settings(ShellDimensions.DEFAULT_WIDTH, 760);
+                shot.tabs.setSelectedIndex(PanelFactory.SETTINGS_CONNECTION_TAB);
+                settle(shot.tabs);
+                Component page = shot.tabs.getComponentAt(PanelFactory.SETTINGS_CONNECTION_TAB);
+                assertTrue(SwingUtilities.isDescendingFrom(shot.refs.relayEnabledCheckBox, (Container) page));
+                assertFalse("內網設定不在進階連線", SwingUtilities.isDescendingFrom(shot.refs.lanHubPanel, (Container) page));
+                // 雲端卡片只有一張
+                List<CandyPanel> cards = new ArrayList<>();
+                collectCards(page, cards);
+                assertEquals(1, cards.size());
+                assertEquals("8888", ((javax.swing.JSpinner.DefaultEditor) shot.refs.relayPortSpinner.getEditor())
+                        .getTextField().getText());
+                shot.refs.heartbeatStatusLabel.setText("[正常] 已連線・最後更新 12:42");
+                assertNothingClipped(shot.tabs, "connection");
+                write(shot, PanelFactory.SETTINGS_CONNECTION_TAB, ShellDimensions.DEFAULT_WIDTH, 560, "connection-default.png");
+                write(settings(300, 700), PanelFactory.SETTINGS_CONNECTION_TAB, 300, 700, "connection-narrow.png");
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
+    }
+
+    @Test
+    public void lanHubLivesInPeerTabWithMaskedToken() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                Shot settingsShot = settings(ShellDimensions.DEFAULT_WIDTH, 700);
+                PanelFactory.PeerInteractionRefs peers = new PanelFactory.PeerInteractionRefs();
+                peers.lanHubPanel = settingsShot.refs.lanHubPanel;
+                javax.swing.JPanel peer = PanelFactory.createPeerInteractionPanel(
+                        peers, UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
+                PanelFactory.setLanHubExpanded(peers, true);
+                settingsShot.refs.lanHubTokenField.setText("a1b2c3d4e5f6");
+                settingsShot.refs.lanHubUrlField.setText("http://192.168.1.23:17380");
+                assertTrue("Token 預設遮起來",
+                        ((javax.swing.JPasswordField) settingsShot.refs.lanHubTokenField).getEchoChar() != 0);
+                settingsShot.refs.lanHubShowTokenButton.doClick();
+                assertEquals(0, ((javax.swing.JPasswordField) settingsShot.refs.lanHubTokenField).getEchoChar());
+                settingsShot.refs.lanHubShowTokenButton.doClick();
+                assertEquals("17380", ((javax.swing.JSpinner.DefaultEditor) settingsShot.refs.lanHubPortSpinner.getEditor())
+                        .getTextField().getText());
+                JTabbedPane host = new JTabbedPane();
+                host.addTab("好友與傳檔", peer);
+                host.setSize(ShellDimensions.DEFAULT_WIDTH, 900);
+                host.addNotify();
+                write(new Shot(host, settingsShot.refs), 0, ShellDimensions.DEFAULT_WIDTH, 900, "peer-lan-expanded.png");
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
+    }
+
+    private static void collectCards(Component c, List<CandyPanel> out) {
+        if (c instanceof CandyPanel) {
+            out.add((CandyPanel) c);
+            return;
+        }
+        if (c instanceof Container) {
+            for (Component k : ((Container) c).getComponents()) {
+                collectCards(k, out);
+            }
+        }
+    }
 }

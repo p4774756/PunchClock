@@ -44,8 +44,10 @@ public class Issue1243RemoveAutoUpdateTest {
             assertEquals("現在更新", refs.applyUpdateButton.getText());
             assertEquals("尚未檢查更新", refs.updateStatusTitle.getText());
             assertEquals("尚未檢查過", refs.updateCheckedAtLabel.getText());
-            assertTrue(refs.updateStatusDetail.getText().contains("有新版時會顯示在這裡"));
+            // #1368 沒東西可說時不顯示大白框（版本號只在卡片第一行出現一次）
+            assertEquals("", refs.updateStatusDetail.getText());
             assertNotNull(refs.updateStatusDetailScroll);
+            assertFalse(refs.updateStatusDetailScroll.isVisible());
             assertEquals(refs.updateStatusDetail, refs.updateStatusDetailScroll.getViewport().getView());
             assertEquals(javax.swing.JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
                     refs.updateStatusDetailScroll.getVerticalScrollBarPolicy());
