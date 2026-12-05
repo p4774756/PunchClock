@@ -10,7 +10,7 @@ import {
   resizeAquarium, shrimpGround, spawnBubble, stepAquarium
 } from './pixel-aquarium-sim.js';
 import {
-  createSub, createSubInput, drawSub, drawSubBeam, hitSub, keyAxis, resizeSub, stepSub
+  createSub, createSubInput, drawSub, drawSubBeam, hitSub, keyAxis, resizeSub, stepSub, drawSubLights
 } from './pixel-aquarium-sub.js';
 import {
   REFRESH_MS, applyTankToAquarium, creatureCaption, fetchTankState, hitCreature, loadFoodPreference,
@@ -18,7 +18,7 @@ import {
   tintPixels, normalizeSpriteVariant
 } from './pixel-aquarium-tank.js';
 import {
-  PALETTE, buildBackgroundPixels, buildFarPixels, FAR_MARGIN, buildSceneryPixels, gridToPixels, jellyBellRows, spriteGrid, snailWallGrid
+  PALETTE, buildBackgroundPixels, buildFarLayers, FAR_MARGIN, buildSceneryPixels, gridToPixels, jellyBellRows, spriteGrid, snailWallGrid
 } from './pixel-aquarium-art.js';
 import { mountAquariumStatus, shouldDropFoodFromEvent } from './pixel-aquarium-status.js';
 import { mountAquariumOverlay, isAquariumOverlayOpen } from './pixel-aquarium-overlay.js';
@@ -225,7 +225,10 @@ function drawFarLayer(ctx, state, art) {
   const ox = Math.round(d.offset.far.x);
   const oy = Math.round(d.offset.far.y);
   // #1338 霧化剪影是載入時一次畫好的（三層礁岩拱門＋海草林），這裡只貼圖＋視差位移
-  if (art && art.far) ctx.drawImage(art.far, -FAR_MARGIN + ox, oy);
+  // #1338b 三層各用不同視差倍率（越近動越多），遠到近依序貼
+  if (art && art.farLayers) {
+    for (const fl of art.farLayers) ctx.drawImage(fl.canvas, -FAR_MARGIN + Math.round(d.offset.far.x * fl.par), Math.round(d.offset.far.y * fl.par));
+  } else if (art && art.far) ctx.drawImage(art.far, -FAR_MARGIN + ox, oy);
   ctx.globalAlpha = 0.55;
   for (const f of d.farFish) {
     const col = FAR_FISH_COLORS[f.hue % FAR_FISH_COLORS.length];
@@ -250,7 +253,7 @@ function drawBackShafts(ctx, state) {
     const flicker = 0.8 + 0.2 * Math.sin(t * 0.3 + s.phase);
     for (let y = L.surface; y < L.sandTop; y += 3) {
       const fade = 1 - (y - L.surface) / (L.sandTop - L.surface);
-      const a = Math.round(fade * 0.07 * flicker * boost * 40) / 40;
+      const a = Math.round(fade * 0.11 * flicker * boost * 40) / 40;
       if (a <= 0) continue;
       ctx.globalAlpha = a;
       rect(ctx, PALETTE.shaft, s.x + 7 + sway + ox + (y - L.surface) * s.slant * 0.7, y, Math.round(s.width * 1.8), 3);
@@ -308,7 +311,7 @@ function drawShafts(ctx, state) {
     const sway = Math.sin(t * 0.21 + s.phase) * 4;
     for (let y = L.surface; y < L.sandTop; y += 2) {
       const fade = 1 - (y - L.surface) / (L.sandTop - L.surface);
-      const a = Math.round(fade * fade * 0.13 * flicker * boost * 40) / 40;
+      const a = Math.round(fade * fade * 0.2 * flicker * boost * 40) / 40;
       if (a <= 0) continue;
       ctx.globalAlpha = a;
       rect(ctx, PALETTE.shaft, s.x + sway + (y - L.surface) * s.slant, y, s.width, 2);
@@ -416,7 +419,7 @@ function drawFish(ctx, state, sprites) {
     const tk = f.turnUntil > state.t ? 1 - (f.turnUntil - state.t) / 0.24 : 1;
     const squeeze = tk < 1 ? 0.3 + 0.7 * tk : 1;
     // 海馬輕輕上下浮動
-    const bob = f.kind === 'seahorse' ? Math.round(Math.sin(state.t * 2.1 + (f.anim || 0) * 0.5) * 1.2) : 0;
+    const bob = f.kind === 'seahorse' ? Math.round(Math.sin(state.t * 2.6 + (f.anim || 0) * 0.5) * 2.6) : 0;
     if ((f.shiny || f.visitor) && f.dlv < 2) {
       // #1235 吃得多的長老魚／稀客：淡淡的像素微光，一明一暗
       const pulse = 0.14 + 0.06 * Math.sin(state.t * 2.2 + (f.anim || 0));
@@ -506,9 +509,9 @@ function drawJelly(ctx, state, jelly) {
   // 階梯式像素光暈（稀客發光水母／閃亮長老更亮一點）
   const glow = j.visitor ? PALETTE.visitorGlow : j.shiny ? PALETTE.shinyGlow : PALETTE.jellyGlow;
   const boost = j.visitor || j.shiny ? 2 : 1;
-  ctx.globalAlpha = 0.06 * boost;
+  ctx.globalAlpha = 0.025 * boost;
   rect(ctx, glow, cx - bell.width / 2 - 6, top - 4, bell.width + 12, bell.height + 10);
-  ctx.globalAlpha = 0.07 * boost;
+  ctx.globalAlpha = 0.03 * boost;
   rect(ctx, glow, cx - bell.width / 2 - 3, top - 2, bell.width + 6, bell.height + 5);
   // 觸手
   const rimY = top + bell.height;
@@ -516,7 +519,7 @@ function drawJelly(ctx, state, jelly) {
   strands.forEach((sx, i) => {
     const len = Math.round((13 + ((i * 5) % 8)) * sc) - Math.round(j.pulse * 3 * sc);
     for (let k = 0; k < len; k++) {
-      const wave = Math.round(Math.sin(t * 1.6 + i * 1.3 + k * 0.35) * (k / len) * 2.5);
+      const wave = Math.round(Math.sin(t * 2.2 + i * 1.3 + k * 0.35) * (k / len) * 3.6);
       ctx.globalAlpha = 0.85 - (k / len) * 0.65;
       rect(ctx, k % 4 === 0 ? PALETTE.jellyLight : PALETTE.jellyFill, cx + sx + wave, rimY + k, 1, 1);
     }
@@ -549,9 +552,12 @@ function drawJelly(ctx, state, jelly) {
     ctx.globalAlpha = 0.28;
     rect(ctx, PALETTE.jellyLight, cx - bell.rows[r] + 1, top + r, Math.max(1, bell.rows[r] * 2 - 2), 1);
   }
+  // #1338b 鐘體頂緣 1px 亮邊
+  ctx.globalAlpha = 0.95;
+  rect(ctx, PALETTE.jellyLight, cx - Math.max(1, bell.rows[0] - 1), top + 1, Math.max(2, bell.rows[0] * 2 - 2), 1);
   ctx.globalAlpha = 0.85;
   for (let r = 1; r < Math.min(4, bell.height); r++) rect(ctx, PALETTE.jellyLight, cx - bell.rows[r] + 1, top + r, 1, 1);
-  ctx.globalAlpha = 0.18 + 0.1 * Math.sin(t * 2.4 + (j.phase || 0));
+  ctx.globalAlpha = 0.3 + 0.2 * Math.sin(t * 2.4 + (j.phase || 0));
   rect(ctx, PALETTE.jellyGlow, cx - 2, top + 2, 4, Math.max(1, bell.height - 4));
   ctx.globalAlpha = 0.9;
   rect(ctx, PALETTE.jellyDots, cx - 2, top + 3, 1, 1);
@@ -647,8 +653,8 @@ function drawSparkles(ctx, state) {
 function drawCaustics(ctx, state) {
   const L = state.layout;
   const t = state.t;
-  ctx.globalAlpha = 0.28;
-  for (let i = 0; i < Math.round(L.width / 6); i++) {
+  ctx.globalAlpha = 0.45;
+  for (let i = 0; i < Math.round(L.width / 5); i++) {
     const x = (i * 23) % L.width;
     const y = L.sandTop + 1 + ((i * 7) % 4);
     if (Math.sin(t * 0.9 + i * 2.3) > 0.4) rect(ctx, '#fff2c4', x + Math.round(Math.sin(t * 0.5 + i) * 2), y, 2, 1);
@@ -796,6 +802,7 @@ export function renderAquarium(ctx, state, art) {
   drawDaylight(ctx, state);
   drawNightShade(ctx, state);
   // #1293 探照燈畫在夜色之後，晚上才會真的亮起來
+  drawSubLights(ctx, state);
   drawSubBeam(ctx, state);
 }
 
@@ -822,10 +829,11 @@ export function mountPixelAquarium(opts) {
 
   function rebuildArt() {
     const L = state.layout;
-    const far = buildFarPixels(L, state.seed || 0);
+    const farLayers = buildFarLayers(L, state.seed || 0).map((fl) => ({ par: fl.par, canvas: pixelsToCanvas(doc, fl.width, fl.height, fl.data) }));
     art = {
       background: pixelsToCanvas(doc, L.width, L.height, buildBackgroundPixels(L)),
-      far: pixelsToCanvas(doc, far.width, far.height, far.data),
+      farLayers,
+      far: farLayers[0] && farLayers[0].canvas,
       scenery: pixelsToCanvas(doc, L.width, L.height, buildSceneryPixels(L, state.scene)),
       sprites
     };

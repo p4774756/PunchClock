@@ -17,7 +17,7 @@ export const SUB_MAX_SPEED = 42;
 export const SUB_DRAG = 1.6;
 export const SUB_IDLE_RETURN = 20;
 export const SUB_PARK_SPEED = 9;
-export const SUB_BEAM_LEN = 46;
+export const SUB_BEAM_LEN = 54;
 export const SUB_PUFF_RADIUS = 26;
 export const SUB_PUFF_COOLDOWN = 4;
 export const SUB_CURIOUS_RADIUS = 60;
@@ -183,6 +183,12 @@ export function stepSub(state, dt, input) {
   const reduced = !!(state.depth && state.depth.reduced);
   sub.bob = reduced || speed > 3 ? 0 : Math.sin(state.t * 1.4) * 0.6;
   sub.bubbleCd -= dt;
+  // #1338b 停著也會從尾部／潛望鏡冒細小氣泡，水裡才有生氣
+  sub.trickleCd = (sub.trickleCd === undefined ? 0.5 : sub.trickleCd) - dt;
+  if (sub.trickleCd <= 0 && speed <= 6 && !reduced && typeof state.spawnSubBubble === 'function') {
+    sub.trickleCd = 1.2 + ((state.t * 7) % 1) * 1.4;
+    state.spawnSubBubble(state, sub.x - sub.dir * (SUB_W / 2 + 1), sub.y + 1, 0);
+  }
   if (speed > 6 && sub.bubbleCd <= 0 && typeof state.spawnSubBubble === 'function') {
     sub.bubbleCd = 0.14;
     state.spawnSubBubble(state, sub.x - sub.dir * (SUB_W / 2 + 1), sub.y + 1, speed > 20 ? 1 : 0);
@@ -221,11 +227,11 @@ export function beamStrength(state) {
   const sub = state.sub;
   if (!sub || sub.beam <= 0.02) return 0;
   const night = (state.decorFx && state.decorFx.night) || (state.daylight && state.daylight.phase === 'night');
-  return sub.beam * (night ? 0.5 : 0.2);
+  return sub.beam * (night ? 0.85 : 0.42);
 }
 
 const C = {
-  O: '#3a2508', Y: '#f4c430', H: '#fff08a', L: '#fffbd0', y: '#c48a1a', d: '#9a6410', k: '#7a4e0c',
+  O: '#2a1803', Y: '#f6c12a', H: '#ffe566', L: '#fffbd8', y: '#d4901a', d: '#a8660e', k: '#7a4509', b: '#5e3507',
   W: '#7fd8ff', w: '#f2fdff', G: '#ffd98a', g: '#ffb347', P: '#9aa0aa', p: '#5b6170', R: '#6b7280', Q: '#3e4350'
 };
 
@@ -248,12 +254,14 @@ export function subGrid(frame) {
       if (!inside(x, y)) continue;
       const edge = !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1);
       if (edge) { g[y][x] = 'O'; continue; }
-      const top = !inside(x, y - 1) || !inside(x, y - 2);
-      if (!inside(x, y - 1) || (top && y < 7)) g[y][x] = 'L';
+      // #1338b 更強的上亮下暗：頂緣亮白邊 → 亮黃 → 正黃 → 橘 → 深褐，龍骨最暗
+      if (!inside(x, y - 1)) g[y][x] = 'L';
+      else if (y <= 5) g[y][x] = 'H';
       else if (y <= 6) g[y][x] = 'H';
-      else if (y <= 9) g[y][x] = 'Y';
-      else if (y <= 11) g[y][x] = 'y';
-      else g[y][x] = 'd';
+      else if (y <= 8) g[y][x] = 'Y';
+      else if (y === 9) g[y][x] = 'y';
+      else if (y === 10) g[y][x] = 'd';
+      else g[y][x] = 'b';
     }
   }
   // 指揮塔（帶亮邊）與潛望鏡
@@ -264,19 +272,28 @@ export function subGrid(frame) {
   g[2][13] = 'P'; g[1][13] = 'P'; g[0][13] = 'P'; g[0][14] = 'p'; g[0][15] = 'p'; g[1][14] = 'p'; g[2][14] = 'p';
   g[3][13] = 'O';
   // 艇身鉚釘（兩排）
-  for (const rx2 of [6, 8, 10, 12, 14, 16, 18, 20]) { if (g[10][rx2] === 'y' || g[10][rx2] === 'Y') g[10][rx2] = 'k'; }
-  g[6][20] = 'k'; g[6][19] = g[6][19] === 'H' ? 'Y' : g[6][19];
+  for (const rx2 of [6, 8, 10, 12, 14, 16, 18, 20]) {
+    if (g[10][rx2] === 'd' || g[10][rx2] === 'y') g[10][rx2] = 'L'; // 鉚釘頭吃到光
+    if (g[6][rx2] === 'H' && (rx2 < 9 || rx2 > 15)) g[6][rx2] = 'k'; // 上排鉚釘
+  }
+  // 艇身分節縫＋高光帶
+  for (const sx of [6, 20]) for (let y = 7; y <= 10; y++) if (g[y][sx] !== 'O' && g[y][sx] !== '.') g[y][sx] = 'k';
+  for (const sx of [7, 8, 9, 17, 18]) if (g[5][sx] === 'H') g[5][sx] = 'L';
   // 圓窗：3×3 金屬圈、玻璃、左上反光、中心暖光
   for (const wx of [8, 12, 16]) {
-    g[7][wx] = 'p'; g[7][wx + 1] = 'P'; g[7][wx + 2] = 'p';
-    g[8][wx] = 'P'; g[8][wx + 1] = 'G'; g[8][wx + 2] = 'w';
-    g[9][wx] = 'p'; g[9][wx + 1] = 'W'; g[9][wx + 2] = 'p';
+    // 鋼圈四角＋橘色暖光十字，中心最亮（再疊 lighter 光暈），左上一點玻璃反光
+    g[7][wx] = 'p'; g[7][wx + 1] = 'g'; g[7][wx + 2] = 'p';
+    g[8][wx] = 'g'; g[8][wx + 1] = 'G'; g[8][wx + 2] = 'g';
+    g[9][wx] = 'p'; g[9][wx + 1] = 'g'; g[9][wx + 2] = 'p';
+    g[7][wx + 1] = 'w';
   }
   // 艇首探照燈罩
   g[8][20] = 'w'; g[8][21] = 'O'; g[9][21] = 'O';
   // 尾舵與螺旋槳（四格）
   g[8][3] = 'O'; g[8][2] = 'p'; g[7][3] = 'p'; g[9][3] = 'p';
   g[5][4] = 'p'; g[4][4] = 'O'; g[5][3] = 'O'; // 尾翼
+  // 龍骨與下緣陰影
+  for (let x = 6; x <= 18; x++) if (g[12][x] !== '.' && g[12][x] !== 'O') g[12][x] = 'b';
   const bl = [
     [[5, 0], [6, 0], [10, 0], [11, 0], [7, 1], [9, 1]],
     [[6, 0], [7, 1], [8, 1], [9, 1], [10, 0], [4, 1]],
@@ -333,17 +350,17 @@ export function buildSubArt(doc) {
   }
   // 探照燈錐：往右、alpha 內濃外淡、外圈棋盤抖色；實際濃度用 globalAlpha 調
   const len = SUB_BEAM_LEN;
-  const hh = Math.round(1 + len * 0.28) * 2 + 3;
+  const hh = Math.round(1 + len * 0.32) * 2 + 3;
   const mid = (hh - 1) / 2;
   const cone = new Uint8ClampedArray(len * hh * 4);
   for (let i = 0; i < len; i++) {
-    const half = Math.round(1 + (i + 1) * 0.28);
+    const half = Math.round(1 + (i + 1) * 0.32);
     const fade = 1 - (i + 1) / len;
     for (let dy = -half; dy <= half; dy++) {
       const edge = Math.abs(dy) / Math.max(1, half);
       if (edge > 0.55 && ((i + dy) & 1)) continue;
       const o = (Math.round(mid + dy) * len + i) * 4;
-      cone[o] = 255; cone[o + 1] = 246; cone[o + 2] = 200;
+      cone[o] = 255; cone[o + 1] = 214; cone[o + 2] = 128;
       cone[o + 3] = Math.round(255 * fade * (1 - edge * 0.6));
     }
   }
@@ -364,21 +381,46 @@ function drawSubPixels(ctx, grid, left, top, dir) {
   }
 }
 
-/** 航行燈：左紅右綠（艇首／艇尾頂），交錯閃爍，附一圈淡淡的光暈。 */
-function drawNavLights(ctx, state, left, top, dir) {
+/** 一小團階梯狀暖光：十字＋中心，用 lighter 加亮，不用模糊（像素風）。 */
+function glowDot(ctx, color, cx, cy, r, alpha) {
+  ctx.fillStyle = color;
+  ctx.globalAlpha = alpha * 0.35;
+  ctx.fillRect(cx - r, cy - 1, r * 2 + 1, 3);
+  ctx.fillRect(cx - 1, cy - r, 3, r * 2 + 1);
+  ctx.globalAlpha = alpha;
+  ctx.fillRect(cx - 1, cy, 3, 1);
+  ctx.fillRect(cx, cy - 1, 1, 3);
+}
+
+/**
+ * 艇身特效（每幀只幾個 fillRect）：三扇圓窗透出暖光並緩緩呼吸、
+ * 航行燈（左紅右綠）交錯閃爍帶光暈、螺旋槳高速時的殘影。
+ */
+function drawNavLights(ctx, state, left, top, dir, speed) {
   const t = state.t || 0;
   const at = (gx) => left + (dir >= 0 ? gx : SUB_W - 1 - gx);
-  const red = (t % 1.6) < 0.35;
-  const green = ((t + 0.8) % 1.6) < 0.35;
-  if (red) {
-    ctx.globalAlpha = 0.28; px(ctx, '#ff4a4a', at(4) - 1, top + 3, 3, 3);
-    ctx.globalAlpha = 1; px(ctx, '#ff3b3b', at(4), top + 4, 1, 1);
-  }
-  if (green) {
-    ctx.globalAlpha = 0.28; px(ctx, '#4aff7a', at(19) - 1, top + 5, 3, 3);
-    ctx.globalAlpha = 1; px(ctx, '#3bff6a', at(19), top + 6, 1, 1);
-  }
+  const prevOp = ctx.globalCompositeOperation;
+  ctx.globalCompositeOperation = 'lighter';
+  const pulse = 0.82 + 0.18 * Math.sin(t * 2.2);
+  for (const wx of [9, 13, 17]) glowDot(ctx, '#ff7a1c', at(wx), top + 8, 1, 0.45 * pulse);
+  // 頭燈罩的亮點
+  glowDot(ctx, '#fff2b0', at(21), top + 8, 2, 0.4);
+  const red = (t % 1.4) < 0.45;
+  const green = ((t + 0.7) % 1.4) < 0.45;
+  if (red) glowDot(ctx, '#ff3b3b', at(4), top + 4, 3, 0.85);
+  if (green) glowDot(ctx, '#3bff6a', at(19), top + 6, 3, 0.85);
+  ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
+  if (red) { ctx.fillStyle = '#ff6a6a'; ctx.fillRect(at(4), top + 4, 1, 1); }
+  if (green) { ctx.fillStyle = '#7dff9a'; ctx.fillRect(at(19), top + 6, 1, 1); }
+  if (speed > 6) {
+    // 螺旋槳殘影
+    ctx.globalAlpha = Math.min(0.5, speed / 60);
+    ctx.fillStyle = '#d6dde8';
+    ctx.fillRect(at(0), top + 5, 1, 7);
+    ctx.globalAlpha = 1;
+  }
+  void prevOp;
 }
 
 export function drawSub(ctx, state) {
@@ -401,7 +443,17 @@ export function drawSub(ctx, state) {
   } else {
     drawSubPixels(ctx, subGrid(frame), left, top, sub.dir);
   }
-  drawNavLights(ctx, state, left, top, sub.dir);
+}
+
+/** 艇身發光（暖窗、航行燈、頭燈亮點、槳殘影）：畫在夜色之後，晚上才會亮起來。 */
+export function drawSubLights(ctx, state) {
+  const sub = state.sub;
+  if (!sub) return;
+  const burst = sub.burst > 0 ? Math.round(Math.sin(state.t * 90) * 1) : 0;
+  const wob = (state.submarine && state.submarine.wobble > 0 ? Math.round(Math.sin(state.t * 40) * 1) : 0) + burst;
+  const left = Math.round(sub.x - SUB_W / 2);
+  const top = Math.round(sub.y + sub.bob - SUB_H / 2) + wob;
+  drawNavLights(ctx, state, left, top, sub.dir, Math.hypot(sub.vx || 0, sub.vy || 0));
 }
 
 /** 艇頭像素點陣探照燈：越遠越淡越寬，用棋盤格抖色。 */
@@ -421,14 +473,27 @@ export function drawSubBeam(ctx, state) {
     ctx.beginPath();
     ctx.rect(0, L.surface + 1, L.width, L.sandTop + 2 - L.surface - 1);
     ctx.clip();
-    ctx.globalAlpha = Math.min(1, a * 1.5);
+    // #1338b 用 lighter（加亮）混色：光錐掃到的魚、沙、水草會真的被照亮，不只是蓋一層白
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = Math.min(0.9, a * 1.15);
     if (sub.dir >= 0) ctx.drawImage(art.beam, nx, Math.round(ny - art.beamMid));
     else {
       ctx.translate(nx, 0);
       ctx.scale(-1, 1);
       ctx.drawImage(art.beam, 0, Math.round(ny - art.beamMid));
     }
+    // 光錐打在沙地上的一圈暖色亮斑
+    const reach = nx + sub.dir * (art.beam.width * 0.62);
+    const floorY = L.sandTop + 1;
+    if (Math.abs(floorY - ny) < art.beam.height * 0.7) {
+      for (let k = 0; k < 3; k++) {
+        ctx.globalAlpha = Math.min(0.5, a * (0.5 - k * 0.14));
+        ctx.fillStyle = '#ffd98a';
+        ctx.fillRect(Math.round(reach - (9 - k * 3)), floorY + k, (9 - k * 3) * 2, 1);
+      }
+    }
     ctx.restore();
+    ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
     return;
   }
