@@ -87,24 +87,28 @@
 .mc-switch input:checked + .mc-switch-track::after { transform: translateX(0.85rem); background: #2a1a05; }
 .mc-switch input:focus-visible + .mc-switch-track { outline: 2px solid #fff; outline-offset: 2px; }
 
-/* 左上角面板裡的「穴位清單」入口 */
-.mc-list-open {
+/* 關掉側欄後，右側（手機為底部附近）的小切換，用來重新打開清單 */
+.mc-side-toggle {
   pointer-events: auto;
-  display: block;
-  width: 100%;
-  min-height: 2.2rem;
-  margin-top: 0.4rem;
-  border: 1px solid rgba(246, 196, 83, 0.55);
-  border-radius: 0.5rem;
-  background: rgba(246, 196, 83, 0.14);
+  position: absolute;
+  right: 0;
+  top: 42%;
+  z-index: 24;
+  writing-mode: vertical-rl;
+  letter-spacing: 0.18em;
+  padding: 0.7rem 0.4rem;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-right: none;
+  border-radius: 0.6rem 0 0 0.6rem;
+  background: rgba(14, 20, 38, 0.94);
   color: #ffe19a;
   font: 700 0.85rem/1 "Noto Sans TC", system-ui, sans-serif;
   cursor: pointer;
   touch-action: manipulation;
 }
-.mc-list-open.is-on { background: #f6c453; color: #2a1a05; }
+.mc-side-open .mc-side-toggle { display: none; }
 
-/* 右側合併側欄：穴位清單／穴位說明／原文三個分頁，一次只開一個 */
+/* 右側側欄：穴位清單，說明卡從清單上方展開 */
 .mc-side {
   position: absolute;
   right: 0.6rem;
@@ -114,7 +118,7 @@
   width: min(22rem, 38vw);
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.4rem;
   padding: 0.55rem;
   border-radius: 0.9rem;
   background: rgba(14, 20, 38, 0.94);
@@ -123,24 +127,26 @@
   font-family: "Noto Sans TC", system-ui, sans-serif;
   touch-action: pan-y;
 }
-.mc-side-head { display: flex; align-items: center; gap: 0.4rem; }
-.mc-tabs { flex: 1; display: flex; gap: 0.25rem; min-width: 0; }
-.mc-tab {
-  position: relative;
+.mc-side-head { display: flex; align-items: center; gap: 0.4rem; flex: none; }
+.mc-side-title {
   flex: 1;
-  min-height: 2.4rem;
-  padding: 0 0.3rem;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 0.6rem;
-  background: rgba(255, 255, 255, 0.05);
-  color: #dfe6f6;
-  font: 600 0.85rem/1 "Noto Sans TC", system-ui, sans-serif;
-  cursor: pointer;
-  touch-action: manipulation;
-  white-space: nowrap;
+  margin: 0;
+  min-width: 0;
+  font: 700 0.95rem/1.2 "Noto Sans TC", system-ui, sans-serif;
 }
-.mc-tab.is-on { background: #f6c453; border-color: transparent; color: #2a1a05; }
-.mc-tab.has-content:not(.is-on)::after { content: ''; position: absolute; right: 0.35rem; top: 0.35rem; width: 0.4rem; height: 0.4rem; border-radius: 50%; background: #f6c453; }
+.mc-mer-text {
+  flex: none;
+  border: none;
+  background: none;
+  color: #f6c453;
+  font: 600 0.8rem/1.2 "Noto Sans TC", system-ui, sans-serif;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  white-space: nowrap;
+  padding: 0.2rem 0.3rem;
+  touch-action: manipulation;
+}
 .mc-side-close {
   flex: none;
   width: 2.4rem;
@@ -152,10 +158,60 @@
   cursor: pointer;
   touch-action: manipulation;
 }
-.mc-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.35rem; overflow-y: auto; overscroll-behavior: contain; }
-/* 被搬進側欄的原始卡片：取消各自的絕對定位，改成跟著側欄排版 */
-.mc-pane .pt-2f-card,
-.mc-pane .pt-2f-neijing-card {
+.mc-sheet-hint {
+  margin: 0;
+  flex: none;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  opacity: 0.7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mc-detail {
+  flex: none;
+  max-height: 58%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+.mc-detail[hidden] { display: none; }
+.mc-detail.is-passage { max-height: 72%; }
+.mc-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  flex: none;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-bottom: 0.15rem;
+  background: rgba(14, 20, 38, 0.94);
+}
+.mc-back,
+.mc-look-text {
+  align-self: flex-start;
+  border: 1px solid rgba(246, 196, 83, 0.55);
+  border-radius: 0.5rem;
+  background: rgba(246, 196, 83, 0.14);
+  color: #ffe19a;
+  font: 700 0.85rem/1 "Noto Sans TC", system-ui, sans-serif;
+  padding: 0.35rem 0.65rem;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.mc-look-text[aria-expanded="true"] {
+  background: rgba(246, 196, 83, 0.28);
+}
+.mc-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
+/* 被搬進側欄的說明卡、側欄內的原文：取消絕對定位，改成跟著側欄排版 */
+.mc-card-slot .pt-2f-card,
+.mc-detail .pt-2f-neijing-card {
   position: static;
   transform: none;
   inset: auto;
@@ -165,8 +221,8 @@
   margin: 0;
   box-shadow: none;
 }
-.mc-pane .pt-2f-card[hidden], .mc-pane .pt-2f-neijing-card[hidden] { display: none; }
-.mc-sheet-hint { margin: 0; font-size: 0.75rem; opacity: 0.7; }
+.mc-card-slot .pt-2f-card[hidden],
+.mc-passage[hidden] { display: none; }
 .mc-sheet-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.3rem; }
 .mc-pt {
   display: flex;
@@ -204,6 +260,17 @@
   }
   /* 抽屜打開時把底部那條按鈕收起來，不要疊在抽屜上 */
   .mc-side-open .mc-root { display: none; }
+  .mc-detail.is-passage { max-height: 80%; }
+  .mc-side-toggle {
+    writing-mode: horizontal-tb;
+    letter-spacing: 0;
+    top: auto;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 5.6rem);
+    right: 0.6rem;
+    border-right: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 0.6rem;
+    padding: 0.45rem 0.75rem;
+  }
 }
 
 /* ===== 八段錦示範 ===== */

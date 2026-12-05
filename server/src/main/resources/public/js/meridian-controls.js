@@ -1,4 +1,4 @@
-// /meridian 的視角切換條、流光開關，以及右側（手機為底部）合併側欄：穴位清單／穴位說明／原文。
+// /meridian 的視角切換條、流光開關，以及右側（手機為底部）側欄：穴位清單，說明卡從上方展開。
 // 模特（girl）載入是非同步的，所以每次操作才去取。
 import { STUDIO_VIEWS } from './meridian-studio.js';
 
@@ -9,12 +9,6 @@ function el(doc, tag, cls, text) {
   return e;
 }
 
-const TABS = [
-  { id: 'list', label: '穴位清單' },
-  { id: 'point', label: '穴位說明' },
-  { id: 'text', label: '原文' }
-];
-
 /**
  * 側欄打開時，把模特（canvas）往側欄的反方向挪一半寬／高，讓她落在剩下的空白中央。
  * 桌機：側欄在右，往左挪；手機（窄）：側欄在下，往上挪。
@@ -24,16 +18,26 @@ export function sideShift({ narrow, panelW, panelH }) {
   return { x: -Math.round((panelW || 0) / 2), y: 0 };
 }
 
-/** 側欄要切到哪個分頁：新出現的說明／原文卡優先，否則維持目前分頁。 */
-export function nextTab(current, { pointOpen, textOpen, pointOpened, textOpened }) {
-  if (pointOpened && pointOpen) return 'point';
-  if (textOpened && textOpen) return 'text';
-  if (current === 'point' && !pointOpen) return textOpen ? 'text' : 'list';
-  if (current === 'text' && !textOpen) return pointOpen ? 'point' : 'list';
-  return TABS.some((t) => t.id === current) ? current : 'list';
+/**
+ * 側欄內容要展開哪一層。
+ * back：按了「回清單」，全部收起。
+ * pointOpen：已選穴位，展開說明卡；showPassage 再展開該穴所屬經絡的原文。
+ * 沒選穴位但 showPassage：只展開已選經絡的原文（清單上方的「經絡原文」）。
+ */
+export function sideDetail({ pointOpen, showPassage, back }) {
+  if (back) return { detail: false, passage: false };
+  if (pointOpen) return { detail: true, passage: !!showPassage };
+  if (showPassage) return { detail: true, passage: true };
+  return { detail: false, passage: false };
 }
 
-function setHidden(node, v) { if (node.hidden !== v) node.hidden = v; }
+let passageModPromise = null;
+function loadPassageMod() {
+  if (!passageModPromise) passageModPromise = import('./private-team-2f-neijing.js');
+  return passageModPromise;
+}
+
+function setHidden(node, v) { if (node && node.hidden !== v) node.hidden = v; }
 
 export function mountMeridianControls({ doc, win, host, scene }) {
   const girl = () => {
@@ -113,57 +117,65 @@ export function mountMeridianControls({ doc, win, host, scene }) {
   });
   root.append(flow, views);
 
-  // ---- 右側欄（手機：底部抽屜）：穴位清單／穴位說明／原文
+  // ---- 右側欄（手機：底部抽屜）：穴位清單；說明卡從清單上方展開
   const side = el(doc, 'aside', 'mc-side');
   side.hidden = true;
   side.setAttribute('data-mc-side', '');
-  side.setAttribute('aria-label', '穴位資訊');
+  side.setAttribute('aria-label', '穴位清單');
   side.addEventListener('pointerdown', stop);
+
   const sideHead = el(doc, 'div', 'mc-side-head');
-  const tabsEl = el(doc, 'div', 'mc-tabs');
-  tabsEl.setAttribute('role', 'tablist');
-  const tabBtns = TABS.map((t) => {
-    const b = el(doc, 'button', 'mc-tab', t.label);
-    b.type = 'button';
-    b.setAttribute('role', 'tab');
-    b.setAttribute('data-mc-tab', t.id);
-    b.addEventListener('click', () => setTab(t.id));
-    tabsEl.appendChild(b);
-    return b;
-  });
+  const title = el(doc, 'h2', 'mc-side-title', '穴位清單');
+  const merTextBtn = el(doc, 'button', 'mc-mer-text', '經絡原文');
+  merTextBtn.type = 'button';
+  merTextBtn.setAttribute('data-mc-meridian-text', '');
+  merTextBtn.hidden = true;
   const sideClose = el(doc, 'button', 'mc-side-close', '✕');
   sideClose.type = 'button';
   sideClose.setAttribute('aria-label', '收起側欄');
   sideClose.setAttribute('data-mc-side-close', '');
-  sideHead.append(tabsEl, sideClose);
-  const panes = {};
-  for (const t of TABS) {
-    const pane = el(doc, 'div', 'mc-pane mc-pane-' + t.id);
-    pane.setAttribute('role', 'tabpanel');
-    pane.setAttribute('data-mc-pane', t.id);
-    panes[t.id] = pane;
-  }
-  const hintList = el(doc, 'p', 'mc-sheet-hint', '點一個穴位，鏡頭會轉過去，並切到它的說明（腳底穴位會轉到下方）');
+  sideHead.append(title, merTextBtn, sideClose);
+
+  const hint = el(doc, 'p', 'mc-sheet-hint', '點穴位看說明；腳底穴位鏡頭會轉到下方');
+
+  const detail = el(doc, 'div', 'mc-detail');
+  detail.setAttribute('data-mc-detail', '');
+  detail.hidden = true;
+  const backBtn = el(doc, 'button', 'mc-back', '← 回清單');
+  backBtn.type = 'button';
+  backBtn.setAttribute('data-mc-back', '');
+  const cardSlot = el(doc, 'div', 'mc-card-slot');
+  const lookBtn = el(doc, 'button', 'mc-look-text', '看原文');
+  lookBtn.type = 'button';
+  lookBtn.setAttribute('data-mc-look-text', '');
+  lookBtn.setAttribute('aria-expanded', 'false');
+  lookBtn.hidden = true;
+  const passageEl = el(doc, 'div', 'mc-passage pt-2f-neijing-card');
+  passageEl.setAttribute('data-mc-passage', '');
+  passageEl.hidden = true;
+  const actions = el(doc, 'div', 'mc-detail-actions');
+  actions.append(backBtn, lookBtn);
+  detail.append(actions, cardSlot, passageEl);
+
+  const listPane = el(doc, 'div', 'mc-pane');
   const sheetList = el(doc, 'div', 'mc-sheet-list');
   sheetList.setAttribute('data-mc-points', '');
-  panes.list.append(hintList, sheetList);
-  const emptyPoint = el(doc, 'p', 'mc-empty', '還沒選穴位。到「穴位清單」點一個，或直接點人偶身上的穴位。');
-  const emptyText = el(doc, 'p', 'mc-empty', '選一條經絡後，這裡會出現《黃帝內經》相關原文。');
-  panes.point.appendChild(emptyPoint);
-  panes.text.appendChild(emptyText);
-  side.append(sideHead, panes.list, panes.point, panes.text);
+  listPane.appendChild(sheetList);
+  side.append(sideHead, hint, detail, listPane);
 
-  let tab = 'list';
-  function setTab(id) {
-    tab = id;
-    tabBtns.forEach((b) => {
-      const on = b.getAttribute('data-mc-tab') === id;
-      b.classList.toggle('is-on', on);
-      b.setAttribute('aria-selected', on ? 'true' : 'false');
-    });
-    for (const t of TABS) setHidden(panes[t.id], t.id !== id);
-    if (id === 'list') paintList();
-  }
+  // 關掉後用來重新打開側欄（左上角不再放重複的「穴位清單」按鈕）
+  const toggle = el(doc, 'button', 'mc-side-toggle', '穴位');
+  toggle.type = 'button';
+  toggle.setAttribute('data-mc-side-toggle', '');
+  toggle.setAttribute('aria-label', '打開穴位清單');
+  toggle.addEventListener('pointerdown', stop);
+  toggle.addEventListener('click', (ev) => { ev.stopPropagation(); openSide(true); });
+
+  let showPassage = false;
+  let passageReq = 0;
+  let paintedPassageId = null;
+  let lastPointOpen = false;
+  let pointCard = null;
 
   function paintList() {
     const g = girl();
@@ -184,43 +196,155 @@ export function mountMeridianControls({ doc, win, host, scene }) {
       b.appendChild(el(doc, 'span', 'mc-pt-name', p.name || ''));
       b.addEventListener('click', () => {
         g.selectCode(p.code);
-        sheetList.querySelectorAll('.mc-pt').forEach((x) => x.classList.toggle('is-on', x === b));
-        syncCards(); // 說明卡出現後自動切到「穴位說明」
+        highlightList();
+        syncCards();
       });
       sheetList.appendChild(b);
     }
   }
 
-  // 把模特／內經各自彈出的卡搬進側欄（它們自己仍負責內容與 hidden 狀態）
-  let pointCard = null;
-  let textCard = null;
-  let lastPointOpen = false;
-  let lastTextOpen = false;
+  function selectedPoint(g) {
+    if (!g) return null;
+    const code = g.getSelectedCode();
+    if (!code) return null;
+    return (g.listPoints() || []).find((p) => p.code === code) || { code };
+  }
+
+  function currentMeridianId(g) {
+    const pt = selectedPoint(g);
+    if (pt && pt.meridianId) return pt.meridianId;
+    const f = g && g.getFilter ? g.getFilter() : null;
+    if (f && f.mode === 'meridian' && f.meridian) return f.meridian;
+    return null;
+  }
+
+  async function renderPassage(id) {
+    if (showPassage && id && paintedPassageId === id && !passageEl.hidden) return;
+    const req = ++passageReq;
+    paintedPassageId = null;
+    if (!id) {
+      passageEl.innerHTML = '';
+      passageEl.hidden = true;
+      return;
+    }
+    const mod = await loadPassageMod();
+    if (req !== passageReq) return;
+    const html = mod.passageCardHtmlFromId(id);
+    if (req !== passageReq || !showPassage) return;
+    passageEl.innerHTML = html || '<p class="mc-empty">這條經絡沒有原文。</p>';
+    passageEl.hidden = false;
+    paintedPassageId = id;
+  }
+
+  async function refreshLookAndLink() {
+    const g = girl();
+    const pointOpen = isOpen(pointCard);
+    const id = currentMeridianId(g);
+    const f = g && g.getFilter ? g.getFilter() : null;
+    let hasPassage = !!id;
+    if (id) {
+      try {
+        const mod = await loadPassageMod();
+        hasPassage = !!mod.passageFor(id);
+      } catch (err) {
+        hasPassage = false;
+      }
+    }
+    const st = sideDetail({ pointOpen, showPassage, back: false });
+    lookBtn.hidden = !(pointOpen && hasPassage);
+    lookBtn.setAttribute('aria-expanded', st.passage ? 'true' : 'false');
+    lookBtn.textContent = st.passage ? '收起原文' : '看原文';
+    const merId = f && f.mode === 'meridian' ? f.meridian : null;
+    let merHas = !!merId;
+    if (merId) {
+      try {
+        const mod = await loadPassageMod();
+        merHas = !!mod.passageFor(merId);
+      } catch (err) {
+        merHas = false;
+      }
+    }
+    merTextBtn.hidden = !(merHas && !pointOpen);
+    merTextBtn.setAttribute('aria-expanded', (!pointOpen && showPassage) ? 'true' : 'false');
+  }
+
+  const isOpen = (c) => !!c && !c.hidden;
+
+  function applyDetail() {
+    const pointOpen = isOpen(pointCard);
+    const st = sideDetail({ pointOpen, showPassage, back: false });
+    setHidden(detail, !st.detail);
+    detail.classList.toggle('is-passage', !!st.passage);
+    if (st.passage) renderPassage(currentMeridianId(girl())).then(() => {
+      if (!passageEl.hidden) passageEl.scrollIntoView({ block: 'start', inline: 'nearest' });
+    });
+    else if (!passageEl.hidden || passageEl.innerHTML) {
+      passageReq += 1;
+      paintedPassageId = null;
+      passageEl.hidden = true;
+      passageEl.innerHTML = '';
+    }
+    refreshLookAndLink();
+  }
+
   function adopt() {
     const pc = host.querySelector('.pt-2f-card');
-    if (pc && pc.parentNode !== panes.point) { panes.point.insertBefore(pc, emptyPoint); pointCard = pc; }
-    const tc = host.querySelector('.pt-2f-neijing-card');
-    if (tc && tc.parentNode !== panes.text) { panes.text.insertBefore(tc, emptyText); textCard = tc; }
+    if (pc && pc.parentNode !== cardSlot) {
+      cardSlot.appendChild(pc);
+      pointCard = pc;
+    } else if (pc) {
+      pointCard = pc;
+    }
+    // 舊的浮動原文卡不再顯示（改由側欄展開）
+    const floating = host.querySelectorAll('.pt-2f-neijing-card:not([data-mc-passage])');
+    floating.forEach((n) => { n.hidden = true; });
   }
-  const isOpen = (c) => !!c && !c.hidden;
+
+  let syncing = false;
   function syncCards() {
+    if (syncing) return;
+    syncing = true;
+    try { syncCardsBody(); } finally { syncing = false; }
+  }
+  function syncCardsBody() {
     adopt();
     const pointOpen = isOpen(pointCard);
-    const textOpen = isOpen(textCard);
-    setHidden(emptyPoint, pointOpen);
-    setHidden(emptyText, textOpen);
     const pointOpened = pointOpen && !lastPointOpen;
-    const textOpened = textOpen && !lastTextOpen;
+    if (!pointOpen && lastPointOpen) showPassage = false;
     lastPointOpen = pointOpen;
-    lastTextOpen = textOpen;
-    tabBtns.forEach((b) => {
-      const id = b.getAttribute('data-mc-tab');
-      b.classList.toggle('has-content', (id === 'point' && pointOpen) || (id === 'text' && textOpen));
-    });
-    const want = nextTab(tab, { pointOpen, textOpen, pointOpened, textOpened });
-    if (pointOpened || textOpened) openSide(true);
-    if (want !== tab) setTab(want);
+    if (pointOpened) {
+      showPassage = false;
+      openSide(true);
+    }
+    applyDetail();
+    highlightList();
   }
+
+  function highlightList() {
+    const g = girl();
+    const sel = g ? g.getSelectedCode() : null;
+    sheetList.querySelectorAll('[data-mc-pt]').forEach((x) => x.classList.toggle('is-on', x.getAttribute('data-mc-pt') === sel));
+  }
+
+  function backToList() {
+    showPassage = false;
+    const g = girl();
+    if (g && g.closeCard) g.closeCard();
+    lastPointOpen = false;
+    applyDetail();
+    highlightList();
+  }
+
+  backBtn.addEventListener('click', backToList);
+  lookBtn.addEventListener('click', () => {
+    showPassage = !showPassage;
+    applyDetail();
+  });
+  merTextBtn.addEventListener('click', () => {
+    showPassage = !showPassage;
+    if (showPassage) openSide(true);
+    applyDetail();
+  });
 
   function applyShift() {
     const c = host.querySelector('canvas[data-private-team-canvas]');
@@ -232,54 +356,50 @@ export function mountMeridianControls({ doc, win, host, scene }) {
   }
   function openSide(on) {
     setHidden(side, !on);
+    setHidden(toggle, on);
     host.classList.toggle('mc-side-open', on);
-    listBtn.setAttribute('aria-expanded', on ? 'true' : 'false');
-    listBtn.classList.toggle('is-on', on);
-    if (on) { setTab(tab); applyShift(); } else applyShift();
+    toggle.setAttribute('aria-expanded', on ? 'true' : 'false');
+    if (on) { paintList(); applyDetail(); applyShift(); } else applyShift();
   }
   function openList(on) {
-    if (on) { openSide(true); setTab('list'); } else openSide(false);
+    if (on) { openSide(true); } else openSide(false);
   }
   sideClose.addEventListener('click', () => openSide(false));
   win.addEventListener('resize', applyShift);
 
-  // 穴位清單入口：放在左上角「經絡／區域」面板裡（下拉選單底下）
-  const listBtn = el(doc, 'button', 'mc-list-open', '穴位清單');
-  listBtn.type = 'button';
-  listBtn.setAttribute('data-mc-list-open', '');
-  listBtn.setAttribute('aria-expanded', 'false');
-  listBtn.addEventListener('pointerdown', stop);
-  listBtn.addEventListener('click', (ev) => { ev.stopPropagation(); openList(side.hidden || tab !== 'list'); });
-  let listBtnHost = null;
-  function placeListBtn() {
-    const bar = host.querySelector('.pt-2f-mer');
-    if (bar && listBtnHost !== bar) { bar.appendChild(listBtn); listBtnHost = bar; return true; }
-    return !!listBtnHost;
-  }
-  if (!placeListBtn()) host.appendChild(listBtn); // 模特還沒載入前先放著，載入後再搬
-
   host.appendChild(root);
   host.appendChild(side);
-  setTab('list');
+  host.appendChild(toggle);
 
-  // 卡片 hidden 屬性一變就同步分頁；子元素新增（模特／內經延遲載入）時也搬一次
+  // 只盯說明卡的 hidden，不要觀察整個 host（重建清單、搬卡都會觸發，容易把自己打進無限迴圈）
   let mo = null;
-  if (typeof win.MutationObserver === 'function') {
-    mo = new win.MutationObserver(() => { placeListBtn(); syncCards(); });
-    mo.observe(host, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+  let watchedCard = null;
+  function watchPointCard() {
+    if (typeof win.MutationObserver !== 'function') return;
+    if (!mo) mo = new win.MutationObserver(() => { syncCards(); });
+    if (pointCard && watchedCard !== pointCard) {
+      mo.disconnect();
+      mo.observe(pointCard, { attributes: true, attributeFilter: ['hidden'] });
+      watchedCard = pointCard;
+    }
   }
 
-  // 模特載入後綁定篩選變更（換經絡時更新清單、流光依設定重啟）
   let bound = false;
   const timer = win.setInterval(() => {
     const g = girl();
-    placeListBtn();
+    if (!bound) paintList();
     syncCards();
+    watchPointCard();
     if (g && !bound) {
       bound = true;
-      g.onFilterChange(() => { if (tab === 'list') paintList(); paintFlow(); syncCards(); });
+      g.onFilterChange(() => {
+        showPassage = false;
+        paintList();
+        paintFlow();
+        syncCards();
+      });
       paintFlow();
-      if (tab === 'list') paintList();
+      paintList();
     }
   }, 500);
   paintFlow();
@@ -291,7 +411,6 @@ export function mountMeridianControls({ doc, win, host, scene }) {
     sheet: side,
     openList,
     openSide,
-    setTab,
     destroy() {
       win.clearInterval(timer);
       if (mo) mo.disconnect();
@@ -299,7 +418,7 @@ export function mountMeridianControls({ doc, win, host, scene }) {
       const c = host.querySelector('canvas[data-private-team-canvas]');
       if (c) c.style.transform = '';
       host.classList.remove('mc-side-open');
-      listBtn.remove();
+      toggle.remove();
       root.remove();
       side.remove();
     }

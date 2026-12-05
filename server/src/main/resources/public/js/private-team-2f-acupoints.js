@@ -1,6 +1,7 @@
 /**
  * OKI-236／#968：二樓經絡模特的穴位資料（自動產生，勿手改；產生器 scripts/meridian-girl-bake/points2.py＋genjs.py）。
- * 來源優先順序：講義（十二經絡＋任脈，source='handout'）＞ 舊研習室資料（督脈、背俞等，source='old'）＞
+ * 來源優先順序：講義（十二正經＋任脈、督脈，共十四經，source='handout'；督脈為講義第 15～26 頁）＞
+ * 舊研習室資料（部分背俞、經外奇穴等，source='old'）＞
  * 標準取穴補點（三焦經講義缺頁、肺經中府／雲門等講義未列之穴，source='standard'，group='講義外'）。
  * 座標是 MakeHuman 骨架模特（meridian-mh-v1，#1299 由舊模特穴位依骨骼段比例轉移並貼回新皮膚，scripts/meridian-mh-bake/transfer.py）的綁定姿勢模型座標：[x, y, z, nx, ny, nz]；左右對稱穴兩側各一筆。
  * 只顯示繁中與注音（台灣讀音），不放拼音。

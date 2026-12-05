@@ -106,34 +106,53 @@ test('#1347 側欄：模特往側欄反方向讓出一半寬（桌機）或高�
   assert.deepEqual(sideShift({ narrow: true, panelW: 380, panelH: 400 }), { x: 0, y: -200 });
 });
 
-test('#1347 側欄分頁：新出現的說明卡／原文卡自動切過去，卡片關閉就退回', async () => {
-  const { nextTab } = await import('../../main/resources/public/js/meridian-controls.js');
-  const none = { pointOpen: false, textOpen: false, pointOpened: false, textOpened: false };
-  assert.equal(nextTab('list', none), 'list');
-  assert.equal(nextTab('list', { ...none, pointOpen: true, pointOpened: true }), 'point');
-  assert.equal(nextTab('list', { ...none, textOpen: true, textOpened: true }), 'text');
-  // 同時出現：優先看穴位說明
-  assert.equal(nextTab('list', { pointOpen: true, textOpen: true, pointOpened: true, textOpened: true }), 'point');
-  // 使用者手動切到清單後，不會被已開著的卡拉走
-  assert.equal(nextTab('list', { ...none, pointOpen: true, textOpen: true }), 'list');
-  // 看著說明卡時卡被關掉：改看原文，沒有原文就回清單
-  assert.equal(nextTab('point', { ...none, textOpen: true }), 'text');
-  assert.equal(nextTab('point', none), 'list');
-  assert.equal(nextTab('text', none), 'list');
-  assert.equal(nextTab('bogus', none), 'list');
+test('#1366 側欄：點穴位展開說明，看原文是說明底下的展開，回清單全部收起', async () => {
+  const { sideDetail, nextTab } = await import('../../main/resources/public/js/meridian-controls.js');
+  assert.equal(nextTab, undefined);
+  assert.deepEqual(sideDetail({}), { detail: false, passage: false });
+  assert.deepEqual(sideDetail({ pointOpen: true }), { detail: true, passage: false });
+  assert.deepEqual(sideDetail({ pointOpen: true, showPassage: true }), { detail: true, passage: true });
+  // 沒選穴位也可以只看已選經絡的原文
+  assert.deepEqual(sideDetail({ pointOpen: false, showPassage: true }), { detail: true, passage: true });
+  // 回清單優先，全部收起
+  assert.deepEqual(sideDetail({ pointOpen: true, showPassage: true, back: true }), { detail: false, passage: false });
 });
 
-test('#1347 版面：視角分段條、流光開關、清單入口在左上面板、右下光影鈕已移除', () => {
+test('#1366 版面：沒有三個分頁與左上角重複按鈕；改為回清單、看原文、側欄切換', () => {
   const ui = read('js/meridian-controls.js');
   assert.match(ui, /mc-views/);
   assert.match(ui, /mc-switch/);
   assert.match(ui, /role', 'switch'/);
-  assert.match(ui, /pt-2f-mer/);
+  assert.match(ui, /data-mc-back/);
+  assert.match(ui, /data-mc-look-text/);
+  assert.match(ui, /data-mc-meridian-text/);
+  assert.match(ui, /data-mc-side-toggle/);
   assert.match(ui, /pt-2f-neijing-card/);
+  assert.doesNotMatch(ui, /data-mc-tab/);
+  assert.doesNotMatch(ui, /data-mc-list-open/);
   const page = read('js/meridian-page.js');
   assert.doesNotMatch(page, /pt-hud-br|data-pt-meridian-period|cycleMeridianPeriodMode/);
   const css = read('css/meridian.css');
   assert.match(css, /\.mc-side \{/);
   assert.match(css, /@media \(max-width: 720px\)[\s\S]*\.mc-side \{[^}]*height: 46vh/);
   assert.match(css, /\.mc-side-open \.mc-root \{ display: none/);
+  assert.match(css, /\.mc-side-toggle \{/);
+  const acu = read('js/private-team-2f-acupoints.js');
+  assert.match(acu, /十二正經＋任脈、督脈/);
+  assert.match(acu, /督脈為講義第 15～26 頁/);
+  assert.doesNotMatch(acu, /舊研習室資料（督脈/);
+});
+
+test('#1366 原文：區域模式也能依穴位所屬經絡顯示，任脈督脈有說明', async () => {
+  const { passageFor, passageCardHtmlFromId, shouldShowPassageCard } = await import('../../main/resources/public/js/private-team-2f-neijing.js');
+  assert.ok(passageFor('HT') && passageFor('HT').text);
+  assert.ok(passageFor('BL') && passageFor('BL').text);
+  assert.ok(passageFor('CV') && passageFor('CV').plain);
+  assert.ok(passageFor('GV') && passageFor('GV').plain);
+  const html = passageCardHtmlFromId('HT');
+  assert.match(html, /手少陰心經|心經/);
+  assert.doesNotMatch(html, /data-pt-2f-neijing-close/);
+  // 舊 API 在區域模式仍不自動顯示；新 API 不看模式
+  assert.equal(shouldShowPassageCard({ mode: 'region', region: 'arm', meridian: null }), false);
+  assert.ok(passageCardHtmlFromId('HT').length > 0);
 });

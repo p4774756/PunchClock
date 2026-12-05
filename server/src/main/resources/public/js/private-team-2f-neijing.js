@@ -2148,21 +2148,28 @@ export function shouldShowPassageCard(filter) {
   return !!filter.meridian;
 }
 
-export function passageCardHtml(filter) {
-  if (!shouldShowPassageCard(filter)) return '';
-  const row = passageFor(filter.meridian);
+/** 依經絡 id 產出原文 HTML，不看目前是經絡還是區域模式。closable 預設 false（側欄用「收起原文」）。 */
+export function passageCardHtmlFromId(meridianId, opts) {
+  const row = passageFor(meridianId);
   if (!row) return '';
   const hasText = !!row.text;
+  const closable = !!(opts && opts.closable);
   return (
     '<div class="pt-2f-neijing-card-head">' +
     '<div class="pt-2f-neijing-card-title">' + esc(row.short || row.name) +
     '<span class="pt-2f-neijing-card-sub">' + esc(row.name) + '</span></div>' +
-    '<button type="button" class="pt-2f-card-close" data-pt-2f-neijing-close aria-label="關閉經絡原文">×</button></div>' +
+    (closable ? '<button type="button" class="pt-2f-card-close" data-pt-2f-neijing-close aria-label="關閉經絡原文">×</button>' : '') +
+    '</div>' +
     '<div class="pt-2f-neijing-card-body">' +
     '<p class="pt-2f-neijing-source">' + esc(row.source) + '</p>' +
     (hasText ? '<p class="pt-2f-neijing-passage">' + passageRuby(row.text) + '</p>' : '') +
     '<p class="pt-2f-neijing-plain"><b>白話</b>' + esc(row.plain) + '</p></div>'
   );
+}
+
+export function passageCardHtml(filter) {
+  if (!shouldShowPassageCard(filter)) return '';
+  return passageCardHtmlFromId(filter.meridian, { closable: true });
 }
 
 export function taipeiYmd(date) {

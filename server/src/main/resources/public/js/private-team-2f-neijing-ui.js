@@ -6,8 +6,6 @@ import * as THREE from './vendor/three.module.min.js';
 import { FLOOR_HALF } from './private-team-scene-room.js';
 import {
   quoteListHtml,
-  passageCardHtml,
-  shouldShowPassageCard,
   ziwuPeriodAt,
   dailyQuoteIndex,
   nextQuoteIndex
@@ -258,14 +256,9 @@ export function mountNeijingFloor2(ctx) {
 
   function syncPassage() {
     if (!passageCard) return;
-    const filter = girlRef && girlRef.getFilter ? girlRef.getFilter() : { mode: 'meridian', meridian: null };
-    if (!shouldShowPassageCard(filter) || closedPassage) {
-      passageCard.hidden = true;
-      passageCard.innerHTML = '';
-      return;
-    }
-    passageCard.innerHTML = passageCardHtml(filter);
-    passageCard.hidden = false;
+    // #1366：原文改由右側欄「看原文／經絡原文」展開，不再隨選經自動彈出浮動卡
+    passageCard.hidden = true;
+    passageCard.innerHTML = '';
   }
 
   function filterKeyOf(filter) {
