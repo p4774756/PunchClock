@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Random;
 
 /** 魚缸的游動模擬（與繪圖、Swing 無關，可直接單元測試）。座標是 {@link #W}×{@link #H} 的像素格。 */
@@ -32,6 +33,8 @@ public final class AquariumSim {
         double ty;
         double retarget;
         public final double phase;
+        /** #1440 遺體翻身進度 0..1（1 = 肚皮朝上）。 */
+        public double flip;
 
         Swimmer(AquariumState.Creature c, double x, double y, double phase) {
             this.creature = c;
@@ -150,13 +153,21 @@ public final class AquariumSim {
         for (AquariumState.Creature c : state.creatures) {
             Swimmer old = swimmers.get(c.id);
             if (old != null && old.creature.species.equals(c.species) && old.creature.stage.equals(c.stage)
-                    && old.creature.shiny == c.shiny) {
+                    && old.creature.shiny == c.shiny && Objects.equals(old.creature.phase, c.phase)) {
                 continue;
             }
             Swimmer s = spawn(c);
             if (old != null) {
                 s.x = old.x;
                 s.y = old.y;
+                s.flip = old.flip;
+                if (c.dead() && !old.creature.dead()) {
+                    // #1440 老死：從死去的位置開始翻白肚往上浮（底棲的先離開沙地一點）
+                    s.flip = 0;
+                    if (old.creature.bottomDweller() || "snail".equals(old.creature.species)) {
+                        s.y = floor - 3;
+                    }
+                }
                 order.remove(old);
             }
             swimmers.put(c.id, s);
@@ -168,11 +179,35 @@ public final class AquariumSim {
         double[] slot = slotFor(c);
         double x = slot[0];
         double y = slot[1];
+        if (c.dead()) {
+            // 第一次看到就已經死了（剛開啟或重新連線）：直接擺在對應階段的位置
+            y = AquariumState.PHASE_BONES.equals(c.phase) ? restY(c)
+                    : AquariumState.PHASE_SURFACE.equals(c.phase) ? surfaceY()
+                    : clamp(slot[1], surfaceY(), floor - 10);
+        }
         Swimmer s = new Swimmer(c, x, y, rnd.nextDouble() * Math.PI * 2);
         s.dir = rnd.nextBoolean() ? 1 : -1;
-        pickTarget(s);
+        s.flip = c.dead() ? 1 : 0;
+        if (!c.dead()) {
+            pickTarget(s);
+        }
         return s;
     }
+
+    /** 遺體浮到的水面位置。 */
+    double surfaceY() {
+        return AquariumBackdrop.SURFACE + 3;
+    }
+
+    /** 骨頭躺在沙上的位置（依 id 錯開幾格）。 */
+    double restY(AquariumState.Creature c) {
+        return floor + 2 + Math.floorMod(c.id == null ? c.variantSeed : c.id.hashCode(), 4);
+    }
+
+    /** 翻身一秒多、上浮與下沉的速度（像素／秒），與網頁一致。 */
+    static final double CORPSE_FLIP_S = 1.2;
+    static final double CORPSE_RISE = 7;
+    static final double CORPSE_SINK = 10;
 
     /** 依 id／物種把出生點攤開，避免一開始就疊在一起。 */
     private double[] slotFor(AquariumState.Creature c) {
@@ -375,8 +410,37 @@ public final class AquariumSim {
         }
     }
 
+    /** #1440 遺體：翻白肚上浮 → 水面微晃 → 骨頭下沉並躺在沙上；階段由伺服器決定。 */
+    private void stepCorpse(Swimmer s, double dt) {
+        AquariumState.Creature c = s.creature;
+        double top = surfaceY();
+        if (AquariumState.PHASE_DYING.equals(c.phase)) {
+            s.flip = Math.min(1, s.flip + dt / CORPSE_FLIP_S);
+            if (s.y > top) {
+                s.y = Math.max(top, s.y - CORPSE_RISE * dt);
+            }
+            s.x += Math.sin(clock * 0.8 + s.phase) * 1.2 * dt;
+        } else if (AquariumState.PHASE_SURFACE.equals(c.phase)) {
+            s.flip = 1;
+            if (s.y > top + 1) {
+                s.y = Math.max(top, s.y - CORPSE_RISE * dt);
+            }
+        } else {
+            s.flip = 1;
+            double rest = restY(c);
+            if (s.y < rest) {
+                s.y = Math.min(rest, s.y + CORPSE_SINK * dt);
+            }
+        }
+        s.x = clamp(s.x, 4, w - 5);
+    }
+
     private void stepSwimmer(Swimmer s, double dt) {
         AquariumState.Creature c = s.creature;
+        if (c.dead()) {
+            stepCorpse(s, dt);
+            return;
+        }
         Food target = c.drifter() ? null : nearestFood(s);
         if (target != null) {
             s.tx = target.x;
@@ -392,7 +456,7 @@ public final class AquariumSim {
                 pickTarget(s);
             }
         }
-        double speed = speedOf(c) * (target != null ? 1.9 : 1.0);
+        double speed = speedOf(c) * c.speedMul() * (target != null ? 1.9 : 1.0);
         double dx = s.tx - s.x;
         double dy = s.ty - s.y;
         double dist = Math.max(0.001, Math.hypot(dx, dy));
@@ -474,8 +538,14 @@ public final class AquariumSim {
         int n = order.size();
         for (int i = 0; i < n; i++) {
             Swimmer a = order.get(i);
+            if (a.creature.dead()) {
+                continue;
+            }
             for (int j = i + 1; j < n; j++) {
                 Swimmer b = order.get(j);
+                if (b.creature.dead()) {
+                    continue;
+                }
                 boolean aFloor = a.creature.bottomDweller() || "snail".equals(a.creature.species);
                 boolean bFloor = b.creature.bottomDweller() || "snail".equals(b.creature.species);
                 double min = aFloor && bFloor ? 14 : (aFloor || bFloor ? 10 : 18);

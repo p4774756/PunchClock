@@ -55,6 +55,133 @@ final class AquariumSprites {
         return frames[f][dir < 0 ? 1 : 0];
     }
 
+    /** #1440 階段／死亡外觀的精靈：pale 幼魚、dark 長老魚、ghost 翻白肚；look 為 null 原樣。 */
+    static BufferedImage sprite(String kind, int frame, int dir, String look) {
+        BufferedImage base = sprite(kind, frame, dir);
+        if (base == null || look == null) {
+            return base;
+        }
+        String key = kind + ":" + Math.floorMod(frame, 2) + ":" + (dir < 0 ? 1 : 0) + ":" + look;
+        synchronized (LOOKED) {
+            return LOOKED.computeIfAbsent(key, k -> withLook(base, look));
+        }
+    }
+
+    private static final Map<String, BufferedImage> LOOKED = new HashMap<>();
+
+    /**
+     * 與網頁 lookPixels 同一套規則：輪廓（很暗）與眼白（很亮低彩度）不動。
+     * pale 彩度減半、變亮；dark 變暗並加深色小斑點；ghost 幾乎去色的灰白。
+     */
+    static BufferedImage withLook(BufferedImage src, String look) {
+        int w = src.getWidth();
+        int h = src.getHeight();
+        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int argb = src.getRGB(x, y);
+                int a = argb >>> 24;
+                if (a == 0) {
+                    continue;
+                }
+                out.setRGB(x, y, lookPixel(argb, look, x, y));
+            }
+        }
+        return out;
+    }
+
+    static int lookPixel(int argb, String look, int x, int y) {
+        int a = argb >>> 24;
+        double[] hsl = rgbToHsl((argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF);
+        double hue = hsl[0];
+        double sat = hsl[1];
+        double lum = hsl[2];
+        if (lum < 0.12) {
+            return argb;
+        }
+        double ns;
+        double nl;
+        if ("pale".equals(look)) {
+            if (sat < 0.1 && lum > 0.9) {
+                return argb;
+            }
+            ns = sat * 0.5;
+            nl = lum + (1 - lum) * 0.3;
+        } else if ("ghost".equals(look)) {
+            ns = sat * 0.15;
+            nl = Math.min(0.92, 0.42 + lum * 0.5);
+        } else if ("dark".equals(look)) {
+            if (sat < 0.1 && lum > 0.9) {
+                return argb;
+            }
+            boolean spot = ((x * 7 + y * 13 + x * y) % 11) == 0 && lum > 0.2 && lum < 0.85;
+            ns = sat * 0.8;
+            nl = spot ? lum * 0.5 : lum * 0.76;
+        } else {
+            return argb;
+        }
+        int[] rgb = hslToRgb(hue, ns, nl);
+        return (a << 24) | (rgb[0] << 16) | (rgb[1] << 8) | rgb[2];
+    }
+
+    static double[] rgbToHsl(int r, int g, int b) {
+        double rn = r / 255.0;
+        double gn = g / 255.0;
+        double bn = b / 255.0;
+        double max = Math.max(rn, Math.max(gn, bn));
+        double min = Math.min(rn, Math.min(gn, bn));
+        double l = (max + min) / 2;
+        if (max == min) {
+            return new double[] {0, 0, l};
+        }
+        double d = max - min;
+        double s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+        double h;
+        if (max == rn) {
+            h = (gn - bn) / d + (gn < bn ? 6 : 0);
+        } else if (max == gn) {
+            h = (bn - rn) / d + 2;
+        } else {
+            h = (rn - gn) / d + 4;
+        }
+        return new double[] {h * 60, s, l};
+    }
+
+    static int[] hslToRgb(double h, double s, double l) {
+        double hh = (((h % 360) + 360) % 360) / 360.0;
+        if (s == 0) {
+            int v = (int) Math.round(l * 255);
+            return new int[] {v, v, v};
+        }
+        double q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+        double p = 2 * l - q;
+        return new int[] {
+            (int) Math.round(hue2rgb(p, q, hh + 1.0 / 3) * 255),
+            (int) Math.round(hue2rgb(p, q, hh) * 255),
+            (int) Math.round(hue2rgb(p, q, hh - 1.0 / 3) * 255)
+        };
+    }
+
+    private static double hue2rgb(double p, double q, double t0) {
+        double t = t0;
+        if (t < 0) {
+            t += 1;
+        }
+        if (t > 1) {
+            t -= 1;
+        }
+        if (t < 1.0 / 6) {
+            return p + (q - p) * 6 * t;
+        }
+        if (t < 1.0 / 2) {
+            return q;
+        }
+        if (t < 2.0 / 3) {
+            return p + (q - p) * (2.0 / 3 - t) * 6;
+        }
+        return p;
+    }
+
     static BufferedImage sub(int frame, int dir) {
         ensureLoaded();
         return SUB[Math.floorMod(frame, SUB.length)][dir < 0 ? 1 : 0];
@@ -66,6 +193,32 @@ final class AquariumSprites {
         }
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
         g.drawImage(img, cx - img.getWidth() / 2, cy - img.getHeight() / 2, null);
+    }
+
+    /** 依倍率置中繪製（最近鄰，保持像素感）；flipY 為上下顛倒（翻白肚）。 */
+    static void blitCenteredScaled(Graphics2D g, BufferedImage img, int cx, int cy, double scale, boolean flipY) {
+        if (img == null) {
+            return;
+        }
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        int w = Math.max(1, (int) Math.round(img.getWidth() * scale));
+        int h = Math.max(1, (int) Math.round(img.getHeight() * scale));
+        if (flipY) {
+            g.drawImage(img, cx - w / 2, cy + h / 2, w, -h, null);
+        } else {
+            g.drawImage(img, cx - w / 2, cy - h / 2, w, h, null);
+        }
+    }
+
+    /** 底部中心對齊並依倍率縮放（底棲生物的階段大小）。 */
+    static void blitFeetScaled(Graphics2D g, BufferedImage img, int cx, int feetY, double scale) {
+        if (img == null) {
+            return;
+        }
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        int w = Math.max(1, (int) Math.round(img.getWidth() * scale));
+        int h = Math.max(1, (int) Math.round(img.getHeight() * scale));
+        g.drawImage(img, cx - w / 2, feetY - h + 1, w, h, null);
     }
 
     /** 底部中心對齊（擺飾、底棲）。 */

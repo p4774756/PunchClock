@@ -115,28 +115,42 @@ public class AquariumTankStoreTest {
         }
     }
 
+    private static String cj(String id, String species, long bornAt, double lifeHours) {
+        return "{\"id\":\"" + id + "\",\"species\":\"" + species + "\",\"generation\":1,\"bornAt\":" + bornAt
+                + ",\"lifespanHours\":" + lifeHours + ",\"variantSeed\":7}";
+    }
+
+    private AquariumTankStore storeWith(String... creatures) throws Exception {
+        Path dir = tmp.newFolder().toPath();
+        String json = "{\"version\":1,\"creatures\":[" + String.join(",", creatures)
+                + "],\"nextId\":100,\"clarity\":72,\"clarityAt\":" + T0 + "}";
+        Files.write(dir.resolve("state.json"), json.getBytes(StandardCharsets.UTF_8));
+        return store(dir);
+    }
+
+    private static Map<String, Object> viewOf(AquariumTankStore s, long now, String id) {
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> list = (List<Map<String, Object>>) s.view(now).get("creatures");
+        return list.stream().filter(m -> id.equals(m.get("id"))).findFirst().orElse(null);
+    }
+
     @Test
-    public void agingRemovesCreatureWithNoticeAndNextReleaseIsNextGeneration() {
-        AquariumTankStore s = store(null);
-        int before = s.residentCount();
-        int clowns = s.countSpecies("clown");
-        // 小丑魚最長 10 天：11 天後兩隻初代都該去大海旅行了；燈魚 5 天也走了
-        clock.addAndGet(11 * 24 * HOUR);
+    public void agingStartsDeathTimelineAndNextReleaseIsNextGeneration() throws Exception {
+        // c1 半小時後到期，c2 還年輕
+        AquariumTankStore s = storeWith(cj("c1", "clown", T0 - (long) (79.5 * HOUR), 80),
+                cj("c2", "clown", T0 - 10 * HOUR, 80));
+        assertEquals(2, s.countSpecies("clown"));
+        clock.addAndGet(31L * 60L * 1000L);
         AquariumTankStore.TickResult r = s.tick();
         assertTrue(r.changed);
-        assertTrue(r.notices.stream().anyMatch(n -> "passed".equals(n.kind)
-                && n.text.equals("第 1 代小丑魚去大海旅行了")));
-        assertTrue(s.residentCount() < before + AquariumTankStore.AUTO_HATCH_COUNT);
-        for (AquariumTankStore.Creature c : s.creatures()) {
-            if ("clown".equals(c.species)) {
-                assertEquals("初代走了，孵出的是下一代", 1 + clowns, c.generation);
-            }
-        }
-        assertEquals(1 + clowns, s.generationFor("clown"));
+        assertFalse("死亡不發提示", r.notices.stream().anyMatch(n -> "passed".equals(n.kind)));
+        assertEquals("死去的不算缸內居民", 1, s.countSpecies("clown"));
+        assertEquals("c1 還在缸裡（遺體）", 2, s.creatures().size());
+        assertEquals(2, s.generationFor("clown"));
         AquariumTankStore.ReleaseResult rel = s.release("clown", "1.2.3.4", null);
         assertEquals(AquariumTankStore.ReleaseOutcome.OK, rel.outcome);
-        assertEquals(1 + clowns, rel.creature.generation);
-        assertEquals("第 3 代小丑魚幼魚游進魚缸了", rel.notice.text);
+        assertEquals(2, rel.creature.generation);
+        assertEquals("第 2 代小丑魚幼魚游進魚缸了", rel.notice.text);
         assertEquals("fry", AquariumTankStore.stage(rel.creature, clock.get()));
         clock.addAndGet(AquariumTankStore.RELEASE_MIN_GAP_MS + 1);
         AquariumTankStore.ReleaseResult crab = s.release("crab", "1.2.3.4", null);
@@ -145,30 +159,125 @@ public class AquariumTankStoreTest {
     }
 
     @Test
-    public void emptyTankHatchesFryAutomatically() {
+    public void deathPhasesFollowTimestamps() {
+        AquariumTankStore.Creature fish = c("clown", T0 - 100 * HOUR, 100);
+        assertNull(AquariumTankStore.deathPhase(fish, T0));
+        fish.diedAt = T0;
+        assertFalse(AquariumTankStore.isAlive(fish));
+        assertEquals("dying", AquariumTankStore.deathPhase(fish, T0));
+        assertEquals("dying", AquariumTankStore.deathPhase(fish, T0 + AquariumTankStore.DYING_MS - 1));
+        assertEquals("surface", AquariumTankStore.deathPhase(fish, T0 + AquariumTankStore.DYING_MS));
+        assertEquals("surface", AquariumTankStore.deathPhase(fish,
+                T0 + AquariumTankStore.DYING_MS + AquariumTankStore.SURFACE_MS - 1));
+        assertEquals("bones", AquariumTankStore.deathPhase(fish,
+                T0 + AquariumTankStore.DYING_MS + AquariumTankStore.SURFACE_MS));
+        assertTrue("骨頭在沙上躺幾個小時", AquariumTankStore.BONES_MS >= 2 * HOUR);
+        assertEquals(AquariumTankStore.DYING_MS + AquariumTankStore.SURFACE_MS + AquariumTankStore.BONES_MS,
+                AquariumTankStore.REMOVE_AFTER_MS);
+    }
+
+    @Test
+    public void deathTimelineGoesBellyUpSurfaceBonesThenDisappears() throws Exception {
+        AquariumTankStore s = storeWith(cj("c1", "tetra", T0 - 47 * HOUR, 47), cj("c2", "clown", T0 - 10 * HOUR, 80));
+        long died = T0; // c1 剛好在 T0 到期
+        clock.set(T0 + 60_000L);
+        assertTrue(s.tick().changed);
+        Map<String, Object> dead = viewOf(s, clock.get(), "c1");
+        assertEquals("dying", dead.get("phase"));
+        assertEquals(died, ((Number) dead.get("diedAt")).longValue());
+        assertEquals(died + AquariumTankStore.REMOVE_AFTER_MS, ((Number) dead.get("removeAt")).longValue());
+        assertFalse("活的沒有 phase", viewOf(s, clock.get(), "c2").containsKey("phase"));
+        assertEquals("缸內數量只算活的", 1, s.view(clock.get()).get("count"));
+
+        clock.set(died + AquariumTankStore.DYING_MS + 1);
+        assertTrue("階段改變要讓裝置更新", s.tick().changed);
+        assertEquals("surface", viewOf(s, clock.get(), "c1").get("phase"));
+
+        clock.set(died + AquariumTankStore.DYING_MS + AquariumTankStore.SURFACE_MS + 1);
+        assertTrue(s.tick().changed);
+        assertEquals("bones", viewOf(s, clock.get(), "c1").get("phase"));
+        assertFalse("骨頭階段沒變就不用再推", s.tick().changed);
+
+        clock.set(died + AquariumTankStore.REMOVE_AFTER_MS - 1);
+        s.tick();
+        assertNotNull("還躺在沙上", viewOf(s, clock.get(), "c1"));
+        clock.set(died + AquariumTankStore.REMOVE_AFTER_MS);
+        assertTrue(s.tick().changed);
+        assertNull("躺夠久就消失", viewOf(s, clock.get(), "c1"));
+        assertNotNull(viewOf(s, clock.get(), "c2"));
+    }
+
+    @Test
+    public void deathTimeSurvivesRestartAndDeadAreNotFed() throws Exception {
+        Path dir = tmp.newFolder("dead").toPath();
+        Files.write(dir.resolve("state.json"), ("{\"version\":1,\"creatures\":[" + cj("c1", "tetra", T0 - 47 * HOUR, 47)
+                + "],\"nextId\":10,\"clarity\":72,\"clarityAt\":" + T0 + "}").getBytes(StandardCharsets.UTF_8));
+        AquariumTankStore a = store(dir);
+        clock.set(T0 + 5L * 60L * 1000L);
+        a.tick();
+        a.saveIfDirty();
+        assertFalse("沒有活的可餵", a.feed("flake"));
+        AquariumTankStore b = store(dir);
+        AquariumTankStore.Creature body = b.creatures().get(0);
+        assertEquals(T0, body.diedAt);
+        assertEquals("dying", AquariumTankStore.deathPhase(body, clock.get()));
+        assertEquals(0, body.mealsFed);
+        assertEquals(0, b.residentCount());
+    }
+
+    @Test
+    public void tankNeverRefillsItselfAndEmptiesAsFishDie() {
+        AquariumTankStore s = store(null);
+        long maxAlive = s.creatures().stream().filter(AquariumTankStore::isAlive).count();
+        // 20 天、每 30 分鐘一次檢查：不會自己孵化或繁殖，活的數量只會減少
+        for (int i = 0; i < 960; i++) {
+            clock.addAndGet(30L * 60L * 1000L);
+            AquariumTankStore.TickResult r = s.tick();
+            assertFalse("不再自動孵化／繁殖", r.notices.stream().anyMatch(n -> "hatched".equals(n.kind)));
+            long alive = s.creatures().stream().filter(AquariumTankStore::isAlive).count();
+            assertTrue("活的只會變少：" + alive, alive <= maxAlive);
+            maxAlive = alive;
+        }
+        assertEquals("全部老去，缸是空的", 0, s.residentCount());
+        assertEquals("遺體也躺夠久消失了", 0, s.creatures().size());
+    }
+
+    @Test
+    public void longServerDowntimeSkipsStraightToGoneBodies() {
         AquariumTankStore s = store(null);
         clock.addAndGet(40L * 24 * HOUR);
-        AquariumTankStore.TickResult r = s.tick();
-        assertTrue(r.notices.stream().anyMatch(n -> "hatched".equals(n.kind) && n.text.contains("幼魚")));
-        int n = s.residentCount();
-        assertTrue("孵化後 >= 下限：" + n, n >= AquariumTankStore.MIN_RESIDENTS);
-        for (AquariumTankStore.Creature c : s.creatures()) {
-            if (!c.visitor) {
-                assertEquals("fry", AquariumTankStore.stage(c, clock.get()));
-                assertTrue(c.generation >= 2);
-            }
+        s.tick();
+        assertEquals(0, s.creatures().size());
+        assertEquals(0, s.residentCount());
+    }
+
+    @Test
+    public void bodiesDoNotBlockReleaseAtFullTank() throws Exception {
+        String[] fish = new String[14];
+        String[] kinds = {"tetra", "tetra", "tetra", "tetra", "tetra", "tetra", "shrimp", "shrimp", "shrimp",
+            "clown", "clown", "clown", "tang", "tang"};
+        for (int i = 0; i < 14; i++) {
+            fish[i] = cj("c" + (i + 1), kinds[i], T0 - 40 * HOUR, 40.5);
         }
-        AquariumTankStore.TickResult again = s.tick();
-        assertFalse("不會一直孵", again.notices.stream().anyMatch(x -> "hatched".equals(x.kind)));
+        AquariumTankStore s = storeWith(fish);
+        assertEquals(14, s.residentCount());
+        assertEquals(AquariumTankStore.ReleaseOutcome.TANK_FULL, s.release("turtle", "a", null).outcome);
+        clock.addAndGet(HOUR);
+        s.tick();
+        assertEquals(0, s.residentCount());
+        assertEquals("遺體還躺著", 14, s.creatures().size());
+        assertEquals(AquariumTankStore.ReleaseOutcome.OK, s.release("tetra", "b", null).outcome);
+        assertEquals(1, s.residentCount());
+        assertEquals(15, s.creatures().size());
     }
 
     @Test
     public void releaseRespectsCapacitySpeciesCapAndRateLimit() {
         AquariumTankStore s = store(null);
-        // 先讓初代都老去、自動孵出幾隻幼魚，缸裡留出空位
+        // 先讓初代都老去，缸清空（不會自動補魚）
         clock.addAndGet(40L * 24 * HOUR);
         s.tick();
-        assertTrue(s.residentCount() <= 6);
+        assertEquals(0, s.residentCount());
         assertEquals(AquariumTankStore.ReleaseOutcome.BAD_REQUEST, s.release("dragon", "ip", null).outcome);
         assertEquals(AquariumTankStore.ReleaseOutcome.BAD_REQUEST, s.release(null, "ip", null).outcome);
 
@@ -330,44 +439,6 @@ public class AquariumTankStoreTest {
         assertEquals(1, d.residentCount());
         assertEquals(1, d.creatures().get(0).generation);
         assertEquals(100.0, d.clarity(clock.get()), 0.001);
-    }
-
-    /** #1291 自然繁殖：沒有放魚選單後，缸裡有 2 隻以上成魚的物種會自己生出幼魚。 */
-    @Test
-    public void adultsBreedNewFryNaturally() {
-        AquariumTankStore s = store(null);
-        int before = s.residentCount();
-        // 初代年齡錯開；半小時後檢查，連續多次機率檢查一定會生出至少一隻
-        int hatched = 0;
-        for (int i = 0; i < 12 && s.residentCount() < AquariumTankStore.CAPACITY - 1; i++) {
-            clock.addAndGet(AquariumTankStore.BREED_CHECK_MS + 1);
-            AquariumTankStore.TickResult r = s.tick();
-            for (AquariumTankStore.Notice n : r.notices) {
-                if ("hatched".equals(n.kind) && n.id != null) {
-                    hatched++;
-                    assertTrue(n.text, n.text.contains("幼魚誕生了"));
-                }
-            }
-        }
-        assertTrue("至少生出一隻：" + hatched, hatched >= 1);
-        assertTrue(s.residentCount() > before - 2);
-        for (AquariumTankStore.Species sp : AquariumTankStore.Species.values()) {
-            assertTrue(sp.id + " 不超過物種上限", s.countSpecies(sp.id) <= sp.cap);
-        }
-        assertTrue(s.residentCount() <= AquariumTankStore.CAPACITY);
-    }
-
-    @Test
-    public void breedingNeedsTwoAdultsAndRoom() {
-        AquariumTankStore s = store(null);
-        // 缸只剩一隻成魚的物種不會繁殖：把時間往後推到所有初代老去，只會孵幼魚
-        clock.addAndGet(40L * 24 * HOUR);
-        s.tick();
-        for (int i = 0; i < 6; i++) {
-            clock.addAndGet(AquariumTankStore.BREED_CHECK_MS + 1);
-            AquariumTankStore.TickResult r = s.tick();
-            assertFalse("全是幼魚時不會繁殖", r.notices.stream().anyMatch(n -> "hatched".equals(n.kind)));
-        }
     }
 
     @Test

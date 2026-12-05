@@ -628,6 +628,8 @@ function stepFish(state, f, dt) {
     speed *= 1.35;
   }
   if (f.boost > 0) speed *= 1.85;
+  // #1440 長老魚游得慢、幼魚稍快（由共養狀態的階段設定 speedMul）
+  if (f.speedMul > 0) speed *= f.speedMul;
   const dx = tx - f.cx;
   const dy = ty - f.cy;
   const dist = Math.hypot(dx, dy);
@@ -666,7 +668,7 @@ function stepShrimp(state, s, dt) {
   const L = state.layout;
   stepFullness(state, s, dt);
   const full = isFull(s);
-  const pace = full ? s.speed * FULL_SPEED_MUL : s.speed;
+  const pace = (full ? s.speed * FULL_SPEED_MUL : s.speed) * (s.speedMul > 0 ? s.speedMul : 1);
   s.anim += dt * (s.mode === 'walk' ? (full ? 3.6 : 6) : 1);
   s.timer -= dt;
   if (s.mode === 'walk') {
