@@ -1095,36 +1095,39 @@
       } catch (e) {}
     }
 
-    function showGuestLoginGate(tabId) {
-      const panels = document.querySelectorAll('.dash-panel');
-      panels.forEach(panel => {
-        const active = panel.id === 'panel-guest-gate';
-        panel.classList.toggle('is-active', active);
-        if (active) {
-          panel.removeAttribute('hidden');
-        } else {
-          panel.setAttribute('hidden', '');
-        }
-      });
-      const sheet = document.getElementById('consoleSheet');
-      const title = document.getElementById('consoleSheetTitle');
-      const hint = document.getElementById('consoleGuestHint');
+    function showGuestRoadmapLoginHint(tabId) {
+      const hint = document.getElementById('consoleGuestRoadmapHint');
+      if (!hint || !tabId) return;
       const label = zoneLabel(tabId);
-      if (sheet) sheet.hidden = false;
-      if (title) title.textContent = label;
-      if (hint) hint.textContent = '請點右上角「登入」後操作「' + label + '」。';
-      setActiveConsoleChrome(tabId);
+      hint.textContent = '請點右上角「登入」後操作「' + label + '」。';
+      hint.hidden = false;
+    }
+
+    function clearGuestRoadmapLoginHint() {
+      const hint = document.getElementById('consoleGuestRoadmapHint');
+      if (hint) hint.hidden = true;
     }
 
     function switchDashTab(tabId) {
       const panels = document.querySelectorAll('.dash-panel');
       if (!panels.length) return;
-      const next = CONSOLE_ZONES.indexOf(tabId) >= 0 ? tabId : '';
+      let next = CONSOLE_ZONES.indexOf(tabId) >= 0 ? tabId : '';
+      let guestRedirectedFrom = '';
       if (!isConsoleAuthenticated() && next && !isPublicConsoleTab(next)) {
-        showGuestLoginGate(next);
-        return;
+        guestRedirectedFrom = next;
+        next = 'roadmap';
+      }
+      if (guestRedirectedFrom) {
+        showGuestRoadmapLoginHint(guestRedirectedFrom);
+      } else if (isConsoleAuthenticated() || isPublicConsoleTab(next)) {
+        clearGuestRoadmapLoginHint();
       }
       panels.forEach(panel => {
+        if (panel.id === 'panel-guest-gate') {
+          panel.classList.remove('is-active');
+          panel.setAttribute('hidden', '');
+          return;
+        }
         const active = next !== '' && panel.id === 'panel-' + next;
         panel.classList.toggle('is-active', active);
         if (active) {
@@ -1192,13 +1195,18 @@
       }
     }
 
+    let pendingGuestLoginHintTab = '';
+
     function initialGuestDashTab() {
+      pendingGuestLoginHintTab = '';
       const api = window.PunchclockDashTab;
       const hash = readDashTabHash();
-      if (api && typeof api.resolveInitialDashTab === 'function') {
-        const fromHash = api.resolveInitialDashTab(null, hash);
-        if (isPublicConsoleTab(fromHash)) return fromHash;
-        if (hash && fromHash === 'devices') return 'devices';
+      if (api && typeof api.resolveGuestInitialDashTab === 'function') {
+        const resolved = api.resolveGuestInitialDashTab(hash);
+        if (resolved && resolved.loginHintTab) {
+          pendingGuestLoginHintTab = resolved.loginHintTab;
+        }
+        if (resolved && resolved.tab) return resolved.tab;
       }
       try {
         const search = (window.location && window.location.search) || '';
@@ -1216,6 +1224,10 @@
       const initial = isConsoleAuthenticated() ? initialAuthenticatedDashTab() : initialGuestDashTab();
       if (isConsoleAuthenticated()) forgetRemovedDashHash();
       switchDashTab(initial);
+      if (!isConsoleAuthenticated() && pendingGuestLoginHintTab) {
+        showGuestRoadmapLoginHint(pendingGuestLoginHintTab);
+        pendingGuestLoginHintTab = '';
+      }
     }
 
     function bindClientContainerFold() {
@@ -1309,12 +1321,31 @@
 
     function refreshAfterLogin() {
       if (!isConsoleAuthenticated()) return;
+      clearGuestRoadmapLoginHint();
       forgetRemovedDashHash();
       bindConsoleHashNav();
       startHomeDashboardLive();
       const tab = currentConsoleTab || initialAuthenticatedDashTab();
       switchDashTab(tab);
     }
+
+    function onConsoleAuthChanged() {
+      if (!onConsolePage()) return;
+      if (isConsoleAuthenticated()) {
+        refreshAfterLogin();
+        return;
+      }
+      clearGuestRoadmapLoginHint();
+      suppressConsoleHashWrite = true;
+      try {
+        switchDashTab('roadmap');
+      } finally {
+        suppressConsoleHashWrite = false;
+      }
+      writeConsoleUrlForTab('roadmap');
+    }
+
+    window.addEventListener('punchclock:auth-changed', onConsoleAuthChanged);
 
     bindDashTabs();
     bindClientContainerFold();

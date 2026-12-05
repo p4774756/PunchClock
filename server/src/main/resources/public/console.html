@@ -25,7 +25,7 @@
       <small class="site-version">{{SITE_VERSION_HTML}}</small>
     </div>
     <nav class="console-nav" aria-label="分頁">
-      <button type="button" class="console-tab" data-tab="devices">裝置</button>
+      <button type="button" class="console-tab" data-tab="devices" data-auth-only>裝置</button>
       <button type="button" class="console-tab" data-tab="roadmap">施工進度</button>
       <button type="button" class="console-tab" data-tab="gallery" data-auth-only>圖庫</button>
     </nav>
@@ -112,6 +112,7 @@
                 <strong class="roadmap-now" data-roadmap-headline>施工進度</strong>
                 <span class="roadmap-phase-name" data-roadmap-updated></span>
               </div>
+              <p class="console-guest-roadmap-hint" id="consoleGuestRoadmapHint" hidden role="status"></p>
             </div>
             <div class="roadmap-search">
               <input type="search" class="roadmap-search-input" data-roadmap-search placeholder="搜尋 #編號或標題關鍵字" autocomplete="off" enterkeyhint="search" />
