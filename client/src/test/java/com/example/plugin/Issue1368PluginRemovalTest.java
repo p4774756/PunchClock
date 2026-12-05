@@ -55,7 +55,8 @@ public class Issue1368PluginRemovalTest {
         assertEquals(1, folder.applyRemovals());
         assertFalse(Files.exists(folder.jarFor("punch-in")));
         assertFalse(folder.isRemovalScheduled("punch-in"));
-        assertTrue("記得是使用者自己移除的", folder.userRemoved("punch-in"));
+        assertTrue("記得是使用者自己移除的官方外掛", folder.userRemoved("punch-in"));
+        assertTrue(folder.state().removedOfficialIds().contains("punch-in"));
         assertTrue(folder.knownIds().contains("punch-in"));
     }
 

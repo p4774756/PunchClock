@@ -58,14 +58,14 @@ public class PluginUpdaterTest {
         installed.put("needs-core", new PluginUpdater.Installed("1.0.0", SHA_A));
         installed.put("needs-api", new PluginUpdater.Installed("1.0.0", SHA_A));
 
-        List<PluginsManifest.Entry> todo = PluginUpdater.plan(m, installed, Set.of("deleted", "same"),
+        List<PluginsManifest.Entry> todo = PluginUpdater.plan(m, installed, Set.of("deleted", "same"), Set.of("deleted"),
                 "4.5.0", PluginApi.VERSION);
 
         List<String> ids = new ArrayList<>();
         todo.forEach(e -> ids.add(e.descriptor.id()));
         assertEquals(List.of("changed", "brand-new"), ids);
         // 主程式也要更新時，用新版號判斷
-        assertTrue(PluginUpdater.plan(m, installed, Set.of(), "9.0.0", PluginApi.VERSION).stream()
+        assertTrue(PluginUpdater.plan(m, installed, Set.of(), Set.of(), "9.0.0", PluginApi.VERSION).stream()
                 .anyMatch(e -> e.descriptor.id().equals("needs-core")));
     }
 
