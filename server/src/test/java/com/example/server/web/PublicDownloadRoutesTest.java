@@ -94,7 +94,7 @@ public class PublicDownloadRoutesTest {
         assertEquals(200, page.statusCode());
         String body = page.body();
         assertTrue(body.contains("下載 SysHelper"));
-        assertTrue(body.contains("在此下載 SysHelper 桌面端 jar。請先安裝 Java，再以 jar 啟動。"));
+        assertTrue(body.contains("在此下載 Oki Reef 的桌面端 SysHelper jar。請先安裝 Java，再以 jar 啟動。"));
         assertTrue(body.contains(">下載 SysHelper.jar<"));
         assertTrue(body.contains("java -Xdock:name=SysHelper -jar SysHelper.jar"));
         assertFalse(body.contains("下載小寶貝"));

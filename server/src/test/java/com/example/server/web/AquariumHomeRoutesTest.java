@@ -57,6 +57,8 @@ public class AquariumHomeRoutesTest {
         assertEquals(200, home.statusCode());
         assertTrue(home.headers().firstValue("content-type").orElse("").contains("text/html"));
         String body = home.body();
+        assertTrue(body.contains("<title>Oki Reef</title>"));
+        assertTrue(body.contains("property=\"og:title\" content=\"Oki Reef\""));
         assertTrue(body.contains("<canvas class=\"aq-canvas\" data-aquarium-canvas"));
         assertTrue(body.contains("<a class=\"aq-icon aq-gear\" href=\"/console.html\" aria-label=\"裝置管理\" title=\"裝置頁面\""));
         assertTrue(body.contains("data-aquarium-corner"));
