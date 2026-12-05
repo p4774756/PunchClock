@@ -196,7 +196,7 @@ public final class DevMachineRoutes {
                 devStatusService.invalidate();
             }
             long now = store.currentTimeMillis();
-            boolean still = direct.isActive(now) || direct.hasOpenWork();
+            boolean still = direct.isActive(now);
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("success", true);
             out.put("active", still);

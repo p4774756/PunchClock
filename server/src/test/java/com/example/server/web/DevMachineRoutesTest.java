@@ -263,8 +263,26 @@ public class DevMachineRoutesTest {
         assertEquals(200, sendOkiDirect("Bearer " + TOKEN, "").statusCode());
         assertTrue(store.okiDirect().isActive(clock.get()));
         assertEquals(clock.get(), store.okiDirect().sinceMs());
-        assertEquals(200, sendOkiDirect("Bearer " + TOKEN, "{\"active\":false}").statusCode());
+        HttpResponse<String> stopped = sendOkiDirect("Bearer " + TOKEN, "{\"active\":false}");
+        assertEquals(200, stopped.statusCode());
         assertFalse(store.okiDirect().isActive(clock.get()));
+        JsonObject stopBody = JsonParser.parseString(stopped.body()).getAsJsonObject();
+        assertFalse(stopBody.get("active").getAsBoolean());
+    }
+
+    @Test
+    public void okiDirectGlobalStopClearsAllLedgerSlots() throws Exception {
+        assertEquals(200, sendOkiDirect("Bearer " + TOKEN,
+                "{\"active\":true,\"note\":\"#1150 第一張\"}").statusCode());
+        clock.addAndGet(1_000L);
+        assertEquals(200, sendOkiDirect("Bearer " + TOKEN,
+                "{\"active\":true,\"note\":\"#1154 第二張\"}").statusCode());
+        assertEquals(2, store.okiDirect().ledgerItems().size());
+        HttpResponse<String> stopped = sendOkiDirect("Bearer " + TOKEN, "{\"active\":false}");
+        assertEquals(200, stopped.statusCode());
+        assertEquals(0, store.okiDirect().ledgerItems().size());
+        JsonObject body = JsonParser.parseString(stopped.body()).getAsJsonObject();
+        assertFalse(body.get("active").getAsBoolean());
     }
 
     @Test

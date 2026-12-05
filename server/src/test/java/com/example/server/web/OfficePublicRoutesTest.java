@@ -32,7 +32,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.HashSet;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
+
+import com.example.server.store.OkiDirectStore;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -54,11 +57,13 @@ public class OfficePublicRoutesTest {
     private Javalin app;
     private HttpClient http;
     private String base;
-    private final DevMachineStore store = new DevMachineStore(() -> 9_000_000L);
+    private final AtomicLong officeClock = new AtomicLong(9_000_000L);
+    private final DevMachineStore store = new DevMachineStore(officeClock::get);
     private DevStatusService status;
 
     @Before
     public void setUp() {
+        officeClock.set(9_000_000L);
         status = new DevStatusService(repo -> emptyGithub());
         startApp();
     }
@@ -390,7 +395,7 @@ public class OfficePublicRoutesTest {
         assertEquals(com.example.server.store.OkiDirectStore.QueueResult.OK,
                 store.okiDirect().queueAdd("#1201 排隊示意"));
         JsonObject on = fetchPublic().getAsJsonObject("okiDirect");
-        assertTrue(on.get("active").getAsBoolean());
+        assertFalse(on.get("active").getAsBoolean());
         assertTrue(on.has("queue"));
         JsonArray queue = on.getAsJsonArray("queue");
         assertEquals(1, queue.size());
@@ -1029,6 +1034,26 @@ public class OfficePublicRoutesTest {
     }
 
     @Test
+    public void okiDirectInactiveWhenHeartbeatExpiredDespiteLedger() throws Exception {
+        store.okiDirect().beat("#401 殘留單");
+        assertTrue(store.okiDirect().ledgerItems().size() > 0);
+        officeClock.addAndGet(OkiDirectStore.ACTIVE_WINDOW_MS + 1L);
+        JsonObject oki = fetchPublic().getAsJsonObject("okiDirect");
+        assertFalse(oki.get("active").getAsBoolean());
+        assertFalse(oki.has("items"));
+        assertFalse(oki.has("issue"));
+    }
+
+    @Test
+    public void okiDirectQueueAloneDoesNotActivateCard() throws Exception {
+        store.okiDirect().queueAdd("#1201 只排隊");
+        JsonObject oki = fetchPublic().getAsJsonObject("okiDirect");
+        assertFalse(oki.get("active").getAsBoolean());
+        assertFalse(oki.has("items"));
+        assertTrue(oki.has("queue"));
+    }
+
+    @Test
     public void okiDirectHiddenByDefaultAndShownAfterBeat() throws Exception {
         JsonObject idle = fetchPublic().getAsJsonObject("okiDirect");
         assertFalse(idle.get("active").getAsBoolean());
@@ -1052,12 +1077,10 @@ public class OfficePublicRoutesTest {
         }
         store.okiDirect().stop();
         JsonObject afterStop = fetchPublic().getAsJsonObject("okiDirect");
-        // stop 只結束現場心跳，#934 仍在帳本，尚未合併所以還是進行中。
-        assertTrue(afterStop.get("active").getAsBoolean());
-        assertEquals("修 #934", afterStop.get("note").getAsString());
-        assertEquals(934, afterStop.get("issue").getAsInt());
-        assertTrue(afterStop.has("items"));
-        assertEquals(1, afterStop.getAsJsonArray("items").size());
+        assertFalse(afterStop.get("active").getAsBoolean());
+        assertFalse(afterStop.has("items"));
+        assertFalse(afterStop.has("issue"));
+        assertTrue(afterStop.has("lastNote"));
         JsonObject tigerAfter = fetchPublic().getAsJsonObject("characters").getAsJsonObject("tiger");
         // 特助的單只出現在 okiDirect，不再塞進小秘書 active。
         assertEquals(0, tigerAfter.getAsJsonArray("active").size());

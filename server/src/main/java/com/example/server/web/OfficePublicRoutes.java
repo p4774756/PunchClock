@@ -177,62 +177,57 @@ public final class OfficePublicRoutes {
                                                  String repo, DevStatusService devStatusService) {
             OkiDirectStore direct = store.okiDirect();
             Map<String, Object> row = new LinkedHashMap<>();
-            Set<Integer> openIssues = okiDirectIssues(now, store, github);
-            boolean heartbeat = direct.isActive(now);
-            boolean queued = direct.queueItems() != null && !direct.queueItems().isEmpty();
-            boolean active = heartbeat || !openIssues.isEmpty() || queued;
+            boolean active = direct.isActive(now);
             row.put("active", active);
             row.put("staff", OkiDirectStore.staffForTime(now));
             if (direct.lastSeenBeatMs() > 0) {
                 row.put("lastBeat", Instant.ofEpochMilli(direct.lastSeenBeatMs()).toString());
             }
-            OkiDirectStore.LedgerItem latest = direct.latestLedgerItem();
-            String displayNote = heartbeat && direct.note() != null && !direct.note().isEmpty()
-                    ? direct.note()
-                    : (latest != null && latest.note != null && !latest.note.isEmpty()
-                    ? latest.note
-                    : (active ? direct.lastNote() : direct.lastNote()));
             if (active) {
-                long since = heartbeat && direct.sinceMs() > 0 ? direct.sinceMs()
-                        : (latest != null && latest.sinceMs > 0 ? latest.sinceMs : direct.lastSinceMs());
+                Set<Integer> openIssues = okiDirectIssues(now, store, github);
+                String displayNote = direct.note() != null && !direct.note().isEmpty()
+                        ? direct.note()
+                        : direct.lastNote();
+                long since = direct.sinceMs() > 0 ? direct.sinceMs() : direct.lastSinceMs();
                 if (since > 0) {
                     row.put("since", Instant.ofEpochMilli(since).toString());
                 }
                 if (displayNote != null && !displayNote.isEmpty()) {
                     row.put("note", displayNote);
                 }
-            } else if (direct.lastNote() != null && !direct.lastNote().isEmpty()) {
-                row.put("lastNote", direct.lastNote());
-                if (direct.lastSinceMs() > 0) {
-                    row.put("lastSince", Instant.ofEpochMilli(direct.lastSinceMs()).toString());
+                int issue = issueFromNote(displayNote);
+                if (issue <= 0) {
+                    OkiDirectStore.LedgerItem latest = direct.latestLedgerItem();
+                    if (latest != null) {
+                        issue = latest.issue;
+                    }
                 }
-            }
-            int issue = issueFromNote(displayNote);
-            if (issue <= 0 && latest != null) {
-                issue = latest.issue;
-            }
-            if (issue > 0) {
-                row.put("issue", issue);
-                if (repo != null && !repo.isEmpty()) {
-                    row.put("issueUrl", issueUrl(repo, issue));
-                    if (github != null) {
-                        PullRow pull = findPullForIssue(github, issue);
-                        if (pull != null && pull.number > 0) {
-                            row.put("pr", pull.number);
-                            row.put("prUrl", pullUrl(repo, pull.number));
-                            if (active) {
+                if (issue > 0) {
+                    row.put("issue", issue);
+                    if (repo != null && !repo.isEmpty()) {
+                        row.put("issueUrl", issueUrl(repo, issue));
+                        if (github != null) {
+                            PullRow pull = findPullForIssue(github, issue);
+                            if (pull != null && pull.number > 0) {
+                                row.put("pr", pull.number);
+                                row.put("prUrl", pullUrl(repo, pull.number));
                                 row.put("stage", OfficeActiveStage.forGithubItem(null, pull));
                             }
                         }
                     }
                 }
-            }
-            List<Map<String, Object>> items = new ArrayList<>();
-            for (int n : openIssues) {
-                items.add(okiDirectPublicItem(now, n, store, github, repo));
-            }
-            if (!items.isEmpty()) {
-                row.put("items", items);
+                List<Map<String, Object>> items = new ArrayList<>();
+                for (int n : openIssues) {
+                    items.add(okiDirectPublicItem(now, n, store, github, repo));
+                }
+                if (!items.isEmpty()) {
+                    row.put("items", items);
+                }
+            } else if (direct.lastNote() != null && !direct.lastNote().isEmpty()) {
+                row.put("lastNote", direct.lastNote());
+                if (direct.lastSinceMs() > 0) {
+                    row.put("lastSince", Instant.ofEpochMilli(direct.lastSinceMs()).toString());
+                }
             }
             List<Map<String, Object>> queue = new ArrayList<>();
             if (direct != null) {
