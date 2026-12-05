@@ -30,7 +30,8 @@ import java.util.regex.Pattern;
  * 首頁像素水族箱「全站共養」狀態（#1235）。
  * <p>
  * 全站只有一缸：每隻生物有物種、世代、出生時間、自然壽命、餵食次數與花色種子；另有水質清澈度。
- * 沒有經驗條、商店、飢餓：只會隨時間自然老去（化成金色氣泡離開），缸太空時自動孵化初代幼魚。
+ * 沒有經驗條、商店、飢餓：只會隨時間自然老去。#1440 起不再自動補魚，缸會隨魚老去而變空，要人工放魚；
+ * 老去的魚由伺服器記下死亡時間，依序翻白肚、浮到水面、變骨頭沉到沙上，躺幾個小時後才消失。
  * 狀態寫在儲存目錄的 {@code state.json}（先寫暫存檔再搬移），伺服器重啟不遺失。
  * 所有方法同步化；時間與亂數可注入，方便單元測試。
  */
@@ -44,10 +45,18 @@ public final class AquariumTankStore {
 
     /** 缸內常駐生物上限（稀客不算）。 */
     public static final int CAPACITY = 14;
-    /** 常駐生物少於這個數字就自動孵化初代幼魚。 */
-    public static final int MIN_RESIDENTS = 3;
-    public static final int AUTO_HATCH_COUNT = 5;
     public static final int MAX_VISITORS = 1;
+    /** 缸內同時最多留幾具骨頭／遺體（避免狀態無限長）。 */
+    static final int MAX_DEAD = 14;
+
+    /** #1440 死亡時間軸（從死亡時間起算）：翻白肚往上浮 → 在水面停一會兒 → 變骨頭沉底並躺在沙上 → 消失。 */
+    public static final long DYING_MS = 8L * 60L * 1000L;
+    public static final long SURFACE_MS = 4L * 60L * 1000L;
+    public static final long BONES_MS = 3L * 60L * 60L * 1000L;
+    public static final long REMOVE_AFTER_MS = DYING_MS + SURFACE_MS + BONES_MS;
+    public static final String PHASE_DYING = "dying";
+    public static final String PHASE_SURFACE = "surface";
+    public static final String PHASE_BONES = "bones";
 
     /** 放魚頻率：同一 IP／分頁兩次至少隔 15 秒，10 分鐘內最多 4 隻。 */
     public static final long RELEASE_MIN_GAP_MS = 15_000L;
@@ -59,10 +68,6 @@ public final class AquariumTankStore {
     public static final long FEED_COOLDOWN_MS = 20_000L;
 
     /** 生命進度（0..1）低於此值為幼魚；豐年蝦與餵食會讓幼魚稍早長大。 */
-    /** 自然繁殖：每 30 分鐘檢查一次，缸裡有 2 隻以上成魚的物種有機會生出一隻幼魚。 */
-    public static final long BREED_CHECK_MS = 30L * 60L * 1000L;
-    public static final double BREED_CHANCE = 0.5;
-
     public static final double FRY_UNTIL = 0.12;
     public static final double MAX_GROWTH_BOOST = 0.06;
     /** 生命進度超過此值為長老魚。 */
@@ -143,6 +148,8 @@ public final class AquariumTankStore {
         public long lastFedAt;
         public boolean visitor;
         public long leavesAt;
+        /** #1440 死亡時間（毫秒）；0 代表還活著。 */
+        public long diedAt;
 
         Creature copy() {
             Creature c = new Creature();
@@ -157,6 +164,7 @@ public final class AquariumTankStore {
             c.lastFedAt = lastFedAt;
             c.visitor = visitor;
             c.leavesAt = leavesAt;
+            c.diedAt = diedAt;
             return c;
         }
     }
@@ -170,7 +178,6 @@ public final class AquariumTankStore {
         Map<String, Integer> passed = new LinkedHashMap<>();
         long nextId = 1;
         long lastVisitorCheck;
-        long lastBreedCheck;
     }
 
     /** 給前端的一行輕量提示。 */
@@ -310,6 +317,30 @@ public final class AquariumTankStore {
         return ageFraction(c, now) >= 1.0;
     }
 
+    public static boolean isAlive(Creature c) {
+        return c.diedAt <= 0;
+    }
+
+    /** 死亡階段：dying（翻白肚上浮）、surface（水面停留）、bones（骨頭沉底並躺著）；還活著回 null。 */
+    public static String deathPhase(Creature c, long now) {
+        if (isAlive(c)) {
+            return null;
+        }
+        long since = Math.max(0, now - c.diedAt);
+        if (since < DYING_MS) {
+            return PHASE_DYING;
+        }
+        if (since < DYING_MS + SURFACE_MS) {
+            return PHASE_SURFACE;
+        }
+        return PHASE_BONES;
+    }
+
+    /** 到期（自然壽命用完）的時間點。 */
+    static long expiryAt(Creature c) {
+        return c.bornAt + (long) (c.lifespanHours * 3_600_000.0);
+    }
+
     double rollLifespan(Species s) {
         return s.minLifespanHours + (s.maxLifespanHours - s.minLifespanHours) * rng.nextDouble();
     }
@@ -319,7 +350,7 @@ public final class AquariumTankStore {
     public synchronized int residentCount() {
         int n = 0;
         for (Creature c : state.creatures) {
-            if (!c.visitor) {
+            if (!c.visitor && isAlive(c)) {
                 n++;
             }
         }
@@ -329,7 +360,7 @@ public final class AquariumTankStore {
     public synchronized int countSpecies(String species) {
         int n = 0;
         for (Creature c : state.creatures) {
-            if (!c.visitor && c.species.equals(species)) {
+            if (!c.visitor && isAlive(c) && c.species.equals(species)) {
                 n++;
             }
         }
@@ -383,6 +414,11 @@ public final class AquariumTankStore {
             m.put("visitor", c.visitor);
             if (c.visitor) {
                 m.put("leavesAt", c.leavesAt);
+            }
+            if (!isAlive(c)) {
+                m.put("diedAt", c.diedAt);
+                m.put("phase", deathPhase(c, now));
+                m.put("removeAt", c.diedAt + REMOVE_AFTER_MS);
             }
             list.add(m);
         }
@@ -481,7 +517,7 @@ public final class AquariumTankStore {
         List<Creature> eligible = new ArrayList<>();
         for (Creature c : state.creatures) {
             Species s = Species.of(c.species);
-            if (s == null || now - c.lastFedAt < FEED_COOLDOWN_MS) {
+            if (s == null || !isAlive(c) || now - c.lastFedAt < FEED_COOLDOWN_MS) {
                 continue;
             }
             boolean ok;
@@ -541,37 +577,34 @@ public final class AquariumTankStore {
         Iterator<Creature> it = state.creatures.iterator();
         while (it.hasNext()) {
             Creature c = it.next();
+            if (!isAlive(c)) {
+                // 遺體躺夠久就消失（沒有提示，安靜離開）
+                if (now - c.diedAt >= REMOVE_AFTER_MS) {
+                    it.remove();
+                    changed = true;
+                }
+                continue;
+            }
             if (!isExpired(c, now)) {
                 continue;
             }
-            it.remove();
             changed = true;
             Species s = Species.of(c.species);
             String label = s == null ? c.species : s.label;
             if (c.visitor) {
+                it.remove();
                 notices.add(new Notice("visitorLeft", c.species, c.id, "稀客" + label + "回大海了"));
             } else {
+                // #1440 常駐魚壽命用完：記下死亡時間，進入翻白肚→水面→骨頭的時間軸（伺服器不在時以到期時間點算）
+                c.diedAt = Math.max(1, Math.min(now, expiryAt(c)));
                 state.passed.merge(c.species, 1, Integer::sum);
-                notices.add(new Notice("passed", c.species, c.id,
-                        "第 " + c.generation + " 代" + label + "去大海旅行了"));
+                dirty = true;
+                if (now - c.diedAt >= REMOVE_AFTER_MS) {
+                    it.remove(); // 伺服器離線太久，醒來時遺體早該消失
+                }
             }
         }
-        if (residentCount() < MIN_RESIDENTS) {
-            int hatched = hatchFry(now);
-            if (hatched > 0) {
-                changed = true;
-                notices.add(new Notice("hatched", null, null, "魚缸孵出了 " + hatched + " 隻新一代幼魚"));
-            }
-        }
-        if (now - state.lastBreedCheck >= BREED_CHECK_MS) {
-            state.lastBreedCheck = now;
-            dirty = true;
-            Notice born = breedOne(now);
-            if (born != null) {
-                notices.add(born);
-                changed = true;
-            }
-        }
+        trimDead();
         if (now - state.lastVisitorCheck >= VISITOR_CHECK_MS) {
             state.lastVisitorCheck = now;
             dirty = true;
@@ -591,37 +624,22 @@ public final class AquariumTankStore {
         return new TickResult(changed, notices);
     }
 
-    /**
-     * 自然繁殖：缸沒滿、某物種有 2 隻以上成魚（非幼魚）且沒超過物種上限，就有機會生出一隻幼魚。
-     * 沒有放魚選單之後，缸內數量靠這個與老去離開維持。
-     */
-    synchronized Notice breedOne(long now) {
-        if (residentCount() >= CAPACITY - 1 || rng.nextDouble() >= BREED_CHANCE) {
-            return null;
-        }
-        List<Species> eligible = new ArrayList<>();
-        for (Species s : Species.values()) {
-            if (countSpecies(s.id) >= s.cap) {
-                continue;
-            }
-            int adults = 0;
-            for (Creature c : state.creatures) {
-                if (!c.visitor && c.species.equals(s.id) && !"fry".equals(stage(c, now))) {
-                    adults++;
-                }
-            }
-            if (adults >= 2) {
-                eligible.add(s);
+    /** 最多留 MAX_DEAD 具遺體，超過就先移除躺最久的。 */
+    private void trimDead() {
+        List<Creature> dead = new ArrayList<>();
+        for (Creature c : state.creatures) {
+            if (!isAlive(c)) {
+                dead.add(c);
             }
         }
-        if (eligible.isEmpty()) {
-            return null;
+        if (dead.size() <= MAX_DEAD) {
+            return;
         }
-        Species s = eligible.get(rng.nextInt(eligible.size()));
-        Creature baby = newCreature(s, now, generationFor(s.id));
-        state.creatures.add(baby);
+        dead.sort((a, b) -> Long.compare(a.diedAt, b.diedAt));
+        for (int i = 0; i < dead.size() - MAX_DEAD; i++) {
+            state.creatures.remove(dead.get(i));
+        }
         dirty = true;
-        return new Notice("hatched", s.id, baby.id, "第 " + baby.generation + " 代" + s.label + "幼魚誕生了");
     }
 
     private final Map<String, String> lastLook = new HashMap<>();
@@ -630,7 +648,7 @@ public final class AquariumTankStore {
         boolean changed = false;
         Map<String, String> next = new HashMap<>();
         for (Creature c : state.creatures) {
-            String look = stage(c, now) + (isShiny(c, now) ? "*" : "");
+            String look = stage(c, now) + (isShiny(c, now) ? "*" : "") + ":" + deathPhase(c, now);
             next.put(c.id, look);
             String prev = lastLook.get(c.id);
             if (prev != null && !prev.equals(look)) {
@@ -664,29 +682,6 @@ public final class AquariumTankStore {
         return new Notice("visitor", s.id, c.id, "水好清澈，稀客" + s.label + "來串門子了");
     }
 
-    private static final Species[] HATCH_ORDER = {
-        Species.CLOWN, Species.TETRA, Species.TETRA, Species.TANG, Species.SHRIMP,
-        Species.ANGELFISH, Species.TETRA, Species.PUFFER
-    };
-
-    private int hatchFry(long now) {
-        int made = 0;
-        int i = 0;
-        while (residentCount() < CAPACITY && made < AUTO_HATCH_COUNT && i < HATCH_ORDER.length * 2) {
-            Species s = HATCH_ORDER[i % HATCH_ORDER.length];
-            i++;
-            if (countSpecies(s.id) >= s.cap) {
-                continue;
-            }
-            state.creatures.add(newCreature(s, now, generationFor(s.id)));
-            made++;
-        }
-        if (made > 0) {
-            dirty = true;
-        }
-        return made;
-    }
-
     private Creature newCreature(Species s, long bornAt, int generation) {
         Creature c = new Creature();
         c.id = "c" + Long.toString(state.nextId++, 36);
@@ -716,7 +711,6 @@ public final class AquariumTankStore {
         state.clarity = DEFAULT_CLARITY;
         state.clarityAt = now;
         state.lastVisitorCheck = now;
-        state.lastBreedCheck = now;
         dirty = true;
     }
 
@@ -756,7 +750,6 @@ public final class AquariumTankStore {
         out.clarity = Double.isFinite(saved.clarity) ? Math.max(CLARITY_FLOOR, Math.min(100, saved.clarity)) : DEFAULT_CLARITY;
         out.clarityAt = saved.clarityAt > 0 ? Math.min(saved.clarityAt, now) : now;
         out.lastVisitorCheck = Math.min(Math.max(0, saved.lastVisitorCheck), now);
-        out.lastBreedCheck = Math.min(Math.max(0, saved.lastBreedCheck), now);
         if (saved.passed != null) {
             for (Map.Entry<String, Integer> e : saved.passed.entrySet()) {
                 if (Species.of(e.getKey()) != null && e.getValue() != null && e.getValue() > 0) {
@@ -767,6 +760,7 @@ public final class AquariumTankStore {
         if (saved.creatures != null) {
             int residents = 0;
             int visitors = 0;
+            int deadSeen = 0;
             for (Creature c : saved.creatures) {
                 if (c == null || c.id == null || !ID.matcher(c.id).matches()) {
                     continue;
@@ -788,6 +782,18 @@ public final class AquariumTankStore {
                 c.mealsFed = Math.max(0, c.mealsFed);
                 c.favoriteMealsFed = Math.max(0, c.favoriteMealsFed);
                 c.bornAt = Math.min(c.bornAt, now);
+                if (c.visitor || c.diedAt < 0) {
+                    c.diedAt = 0;
+                }
+                if (c.diedAt > 0) {
+                    c.diedAt = Math.min(c.diedAt, now);
+                    if (now - c.diedAt >= REMOVE_AFTER_MS || deadSeen >= MAX_DEAD) {
+                        continue;
+                    }
+                    deadSeen++;
+                    out.creatures.add(c);
+                    continue;
+                }
                 if (c.visitor) {
                     if (visitors >= MAX_VISITORS) {
                         continue;

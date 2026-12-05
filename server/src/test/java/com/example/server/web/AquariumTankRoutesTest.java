@@ -231,7 +231,7 @@ public class AquariumTankRoutesTest {
     }
 
     @Test
-    public void fullTankReturns409AndAgingBroadcastsNotice() throws Exception {
+    public void fullTankReturns409AndAgingBroadcastsDeathPhase() throws Exception {
         AtomicLong clock = new AtomicLong(1_800_000_000_000L);
         AquariumTankStore store = new AquariumTankStore(null, clock::get, new Random(7));
         String[] kinds = {"tang", "angelfish", "shrimp", "crab"};
@@ -251,10 +251,14 @@ public class AquariumTankRoutesTest {
             assertTrue(full.body().contains("tank_full"));
             SseReader a = new SseReader("/api/aquarium/stream?clientId=" + ALICE);
             assertNotNull(a.await("\"count\":1", 3000));
-            clock.addAndGet(11L * 24 * 3_600_000L);
+            long firstExpiry = Long.MAX_VALUE;
+            for (AquariumTankStore.Creature c : store.creatures()) {
+                firstExpiry = Math.min(firstExpiry, c.bornAt + (long) (c.lifespanHours * 3_600_000.0));
+            }
+            clock.set(firstExpiry + 60_000L);
             routes.lifeTick(true);
-            assertNotNull("老去提示", a.await("去大海旅行了", 3000));
             assertNotNull(a.await("event: tank", 3000));
+            assertNotNull("#1440 老去的魚帶死亡階段推給所有裝置", a.await("\"phase\":\"dying\"", 3000));
             assertTrue(store.residentCount() < 14);
         } finally {
             base = saved;
@@ -276,6 +280,6 @@ public class AquariumTankRoutesTest {
         String home = get("/").body();
         assertTrue(home.contains("data-aquarium-raise-toggle"));
         assertTrue(home.contains("data-aquarium-food=\"shrimp\""));
-        assertFalse("#1291 起沒有放魚選單", home.contains("data-aquarium-release"));
+        assertTrue("#1440 起人工放魚", home.contains("data-aquarium-release"));
     }
 }

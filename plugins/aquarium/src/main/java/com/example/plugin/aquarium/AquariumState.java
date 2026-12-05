@@ -8,6 +8,7 @@ import com.google.gson.JsonParser;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -23,6 +24,13 @@ public final class AquariumState {
 
     static final Map<String, String> STAGE_LABELS = Map.of("fry", "幼魚", "adult", "成魚", "elder", "老魚");
 
+    /** #1440 死亡階段（與伺服器 AquariumTankStore 一致）。 */
+    public static final String PHASE_DYING = "dying";
+    public static final String PHASE_SURFACE = "surface";
+    public static final String PHASE_BONES = "bones";
+    static final Map<String, String> PHASE_LABELS = Map.of(
+            PHASE_DYING, "翻白肚了", PHASE_SURFACE, "安息在水面", PHASE_BONES, "只剩骨頭了");
+
     /** 一隻生物。 */
     public static final class Creature {
         public final String id;
@@ -32,9 +40,21 @@ public final class AquariumState {
         public final boolean shiny;
         public final boolean visitor;
         public final int variantSeed;
+        /** 出生時間（伺服器毫秒）與自然壽命（小時）；舊伺服器沒給時是 0。 */
+        public final long bornAt;
+        public final double lifespanHours;
+        /** 死亡階段（dying／surface／bones）；活著是 null。 */
+        public final String phase;
+        public final long diedAt;
 
         public Creature(String id, String species, String stage, double age,
                         boolean shiny, boolean visitor, int variantSeed) {
+            this(id, species, stage, age, shiny, visitor, variantSeed, 0L, 0.0, null, 0L);
+        }
+
+        public Creature(String id, String species, String stage, double age,
+                        boolean shiny, boolean visitor, int variantSeed,
+                        long bornAt, double lifespanHours, String phase, long diedAt) {
             this.id = id;
             this.species = species;
             this.stage = stage;
@@ -42,12 +62,69 @@ public final class AquariumState {
             this.shiny = shiny;
             this.visitor = visitor;
             this.variantSeed = variantSeed;
+            this.bornAt = bornAt;
+            this.lifespanHours = lifespanHours;
+            this.phase = phase != null && PHASE_LABELS.containsKey(phase) ? phase : null;
+            this.diedAt = diedAt;
         }
 
+        public boolean dead() {
+            return phase != null;
+        }
+
+        /** 懸停說明（不含剩餘壽命）：「小丑魚・成魚」。 */
         public String label() {
+            return label(Long.MIN_VALUE);
+        }
+
+        /**
+         * 懸停說明：「小丑魚・成魚・還能活約 2 天」；死去的顯示死亡階段。
+         * nowMs 是伺服器時間（毫秒），Long.MIN_VALUE 代表不知道，不加剩餘壽命。
+         */
+        public String label(long nowMs) {
             String name = SPECIES_LABELS.getOrDefault(species, species);
+            if (phase != null) {
+                return name + "・" + PHASE_LABELS.get(phase);
+            }
             String st = STAGE_LABELS.getOrDefault(stage, "");
-            return st.isEmpty() ? name : name + "・" + st + (visitor ? "（稀客）" : "") + (shiny ? " ✦" : "");
+            if (st.isEmpty()) {
+                return name;
+            }
+            String left = "";
+            if (!visitor && nowMs != Long.MIN_VALUE && bornAt > 0 && lifespanHours > 0) {
+                left = "・還能活" + remainingLabel(bornAt + (long) (lifespanHours * 3_600_000.0) - nowMs);
+            }
+            return name + "・" + st + left + (visitor ? "（稀客）" : "") + (shiny ? " ✦" : "");
+        }
+
+        /** 階段外觀倍率（幼魚小、長老稍大），與網頁 STAGE_SCALE 一致。 */
+        public double stageScale() {
+            if ("fry".equals(stage)) {
+                return 0.62;
+            }
+            return "elder".equals(stage) ? 1.08 : 1.0;
+        }
+
+        /** 階段外觀：pale 幼魚、dark 長老魚、null 成魚。 */
+        public String look() {
+            if (visitor) {
+                return null;
+            }
+            if ("fry".equals(stage)) {
+                return "pale";
+            }
+            return "elder".equals(stage) ? "dark" : null;
+        }
+
+        /** 游速倍率：長老魚慢、幼魚稍快。 */
+        public double speedMul() {
+            if (visitor) {
+                return 1.0;
+            }
+            if ("fry".equals(stage)) {
+                return 1.12;
+            }
+            return "elder".equals(stage) ? 0.7 : 1.0;
         }
 
         /** 底棲生物（蝦、蟹、龜）貼著缸底走。 */
@@ -61,9 +138,28 @@ public final class AquariumState {
         }
     }
 
+    /** 剩餘壽命口語：「約 2 天」「約 5 小時」「不到 1 小時」「快走完一生了」，與網頁 remainingLabel 一致。 */
+    public static String remainingLabel(long ms) {
+        double h = ms / 3_600_000.0;
+        if (h <= 0) {
+            return "快走完一生了";
+        }
+        if (h >= 24) {
+            return "約 " + Math.max(1, Math.round(h / 24.0)) + " 天";
+        }
+        if (h >= 1) {
+            return "約 " + Math.max(1, Math.round(h)) + " 小時";
+        }
+        return "不到 1 小時";
+    }
+
     public final List<Creature> creatures;
     public final boolean clear;
     public final int cap;
+    /** 伺服器時間減本機時間（毫秒），用來估算「現在」的伺服器時間；沒給時是 0。 */
+    public final long skewMs;
+    /** 物種 id → {上限, 目前數量}（放魚選單用）；舊伺服器沒給時是空的。 */
+    public final Map<String, int[]> speciesCaps;
     /** 水質 0–100（伺服器 water.clarity）；舊伺服器沒給時是 NaN。 */
     public final double clarity;
     /** 伺服器判定「清澈」的門檻（與 AquariumTankStore.CLEAR_AT 一致）。 */
@@ -74,10 +170,55 @@ public final class AquariumState {
     }
 
     public AquariumState(List<Creature> creatures, boolean clear, int cap, double clarity) {
+        this(creatures, clear, cap, clarity, 0L, Map.of());
+    }
+
+    public AquariumState(List<Creature> creatures, boolean clear, int cap, double clarity,
+                         long skewMs, Map<String, int[]> speciesCaps) {
         this.creatures = Collections.unmodifiableList(new ArrayList<>(creatures));
         this.clear = clear;
         this.cap = cap;
         this.clarity = clarity;
+        this.skewMs = skewMs;
+        this.speciesCaps = Collections.unmodifiableMap(new LinkedHashMap<>(speciesCaps));
+    }
+
+    /** 估算現在的伺服器時間（毫秒）。 */
+    public long serverNowMs() {
+        return System.currentTimeMillis() + skewMs;
+    }
+
+    /** 缸內活著的常駐生物數（不含稀客與遺體）。 */
+    public int residentCount() {
+        int n = 0;
+        for (Creature c : creatures) {
+            if (!c.visitor && !c.dead()) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** 活著（含稀客）的生物數。 */
+    public int aliveCount() {
+        int n = 0;
+        for (Creature c : creatures) {
+            if (!c.dead()) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** 這個物種目前活著的常駐數量（從生物清單數，不依賴伺服器的 species 欄）。 */
+    public int countSpecies(String species) {
+        int n = 0;
+        for (Creature c : creatures) {
+            if (!c.visitor && !c.dead() && c.species.equals(species)) {
+                n++;
+            }
+        }
+        return n;
     }
 
     public boolean hasClarity() {
@@ -103,8 +244,11 @@ public final class AquariumState {
             if (id.isEmpty() || species.isEmpty()) {
                 continue;
             }
+            String phase = str(c, "phase", "");
             list.add(new Creature(id, species, str(c, "stage", "adult"), num(c, "age", 0.3),
-                    bool(c, "shiny"), bool(c, "visitor"), (int) num(c, "variantSeed", 0)));
+                    bool(c, "shiny"), bool(c, "visitor"), (int) num(c, "variantSeed", 0),
+                    (long) num(c, "bornAt", 0), num(c, "lifespanHours", 0),
+                    phase.isEmpty() ? null : phase, (long) num(c, "diedAt", 0)));
         }
         boolean clear = true;
         double clarity = Double.NaN;
@@ -119,7 +263,25 @@ public final class AquariumState {
                 }
             }
         }
-        return new AquariumState(list, clear, (int) num(o, "cap", 14), clarity);
+        long skew = 0L;
+        double serverNow = num(o, "now", 0);
+        if (serverNow > 1e11) {
+            skew = (long) serverNow - System.currentTimeMillis();
+        }
+        Map<String, int[]> caps = new LinkedHashMap<>();
+        if (o.has("species") && o.get("species").isJsonArray()) {
+            for (JsonElement e : o.getAsJsonArray("species")) {
+                if (!e.isJsonObject()) {
+                    continue;
+                }
+                JsonObject sp = e.getAsJsonObject();
+                String sid = str(sp, "id", "");
+                if (!sid.isEmpty()) {
+                    caps.put(sid, new int[] {(int) num(sp, "cap", 0), (int) num(sp, "count", 0)});
+                }
+            }
+        }
+        return new AquariumState(list, clear, (int) num(o, "cap", 14), clarity, skew, caps);
     }
 
     /** 離線展示缸：固定幾隻，讓畫面不空。 */

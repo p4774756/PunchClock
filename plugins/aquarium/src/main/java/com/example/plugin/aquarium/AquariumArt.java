@@ -103,7 +103,7 @@ final class AquariumArt {
         }
 
         for (AquariumSim.Swimmer s : sim.swimmers()) {
-            if (s.creature.bottomDweller() || "snail".equals(s.creature.species)) {
+            if (onFloor(s)) {
                 creature(g, s, time, sim.floor());
             }
         }
@@ -114,7 +114,7 @@ final class AquariumArt {
         }
         drawTufts(g, L, scene, time);
         for (AquariumSim.Swimmer s : sim.swimmers()) {
-            if (!s.creature.bottomDweller() && !"snail".equals(s.creature.species)) {
+            if (!onFloor(s)) {
                 creature(g, s, time, sim.floor());
             }
         }
@@ -197,11 +197,20 @@ final class AquariumArt {
         AquariumSprites.blitFeet(g, AquariumSprites.sprite(kind, frame, 1), cx, feetY);
     }
 
+    /** 活著的底棲生物貼著缸底；遺體會浮起來，不算。 */
+    private static boolean onFloor(AquariumSim.Swimmer s) {
+        return !s.creature.dead() && (s.creature.bottomDweller() || "snail".equals(s.creature.species));
+    }
+
     private static void creature(Graphics2D g, AquariumSim.Swimmer s, double time, int floor) {
         String kind = s.creature.species;
         int x = (int) Math.round(s.x);
         int y = (int) Math.round(s.y);
         int frame = (int) Math.floor(time * 4 + s.phase) & 1;
+        if (s.creature.dead()) {
+            corpse(g, s, time);
+            return;
+        }
         if ("jelly".equals(kind)) {
             jelly(g, x, y, "fry".equals(s.creature.stage) ? 0.7 : 1, time + s.phase);
             return;
@@ -209,22 +218,132 @@ final class AquariumArt {
         if ("snail".equals(kind) && AquariumSprites.sprite(kind, frame, s.dir) == null) {
             return;
         }
-        BufferedImage img = AquariumSprites.sprite(kind, frame, s.dir);
+        // #1440 階段外觀：幼魚小而淡、長老魚稍大而深、帶斑點與鬍鬚
+        String look = s.creature.look();
+        double scale = s.creature.stageScale();
+        BufferedImage img = AquariumSprites.sprite(kind, frame, s.dir, look);
         if (img == null) {
-            img = AquariumSprites.sprite("tetra", frame, s.dir);
+            img = AquariumSprites.sprite("tetra", frame, s.dir, look);
         }
-        if (s.creature.bottomDweller() || "snail".equals(kind)) {
-            AquariumSprites.blitFeet(g, img, x, floor + 1);
+        boolean onFloor = s.creature.bottomDweller() || "snail".equals(kind);
+        int drawY = y;
+        if (onFloor) {
+            AquariumSprites.blitFeetScaled(g, img, x, floor + 1, scale);
+            drawY = floor + 1 - (img == null ? 0 : (int) Math.round(img.getHeight() * scale / 2));
         } else if ("seahorse".equals(kind)) {
-            int bob = (int) Math.round(Math.sin(time * 2.6 + s.phase) * 2);
-            AquariumSprites.blitCentered(g, img, x, y + bob);
+            drawY = y + (int) Math.round(Math.sin(time * 2.6 + s.phase) * 2);
+            AquariumSprites.blitCenteredScaled(g, img, x, drawY, scale, false);
         } else {
-            AquariumSprites.blitCentered(g, img, x, y);
+            AquariumSprites.blitCenteredScaled(g, img, x, y, scale, false);
+        }
+        if (img != null && "dark".equals(look)) {
+            drawWhiskers(g, s.dir, x, drawY, (int) Math.round(img.getWidth() * scale), (int) Math.round(img.getHeight() * scale));
         }
         if (s.creature.shiny && ((int) (time * 4) + s.creature.variantSeed) % 3 == 0 && img != null) {
             g.setColor(new Color(255, 246, 200));
             g.fillRect(x - img.getWidth() / 2 + 1, y - img.getHeight() / 2, 1, 2);
         }
+    }
+
+    static final Color WHISKER = new Color(0xD6DCE6);
+    static final Color BONE = new Color(0xECE6D2);
+    static final Color BONE_SHADE = new Color(0x9A927A);
+    static final Color BONE_EYE = new Color(0x3A362C);
+
+    /** #1440 長老魚的細鬍鬚：嘴邊兩根淡色小像素。 */
+    static void drawWhiskers(Graphics2D g, int dir, int cx, int cy, int w, int h) {
+        int d = dir < 0 ? -1 : 1;
+        int hx = cx + d * (w / 2 - 1);
+        int hy = cy + (int) Math.round(h * 0.12);
+        g.setColor(WHISKER);
+        g.fillRect(d > 0 ? hx : hx - 1, hy, 2, 1);
+        g.fillRect(d > 0 ? hx + 1 : hx - 3, hy + 2, 2, 1);
+    }
+
+    /** #1440 遺體：翻白肚（灰白、上下顛倒）浮上水面，之後變成骨頭沉到沙上。 */
+    private static void corpse(Graphics2D g, AquariumSim.Swimmer s, double time) {
+        AquariumState.Creature c = s.creature;
+        int x = (int) Math.round(s.x);
+        int y = (int) Math.round(s.y);
+        if (AquariumState.PHASE_BONES.equals(c.phase)) {
+            drawBones(g, x, y, boneWidth(c, s.dir), s.dir);
+            return;
+        }
+        if (AquariumState.PHASE_SURFACE.equals(c.phase)) {
+            y += (int) Math.round(Math.sin(time * 1.3 + s.phase) * 0.9);
+        }
+        double scale = c.stageScale();
+        if ("jelly".equals(c.species)) {
+            drawJellyCorpse(g, x, y, scale);
+            return;
+        }
+        BufferedImage img = AquariumSprites.sprite(c.species, 0, s.dir, "ghost");
+        if (img == null) {
+            img = AquariumSprites.sprite("tetra", 0, s.dir, "ghost");
+        }
+        AquariumSprites.blitCenteredScaled(g, img, x, y, scale, s.flip >= 0.5);
+        if (s.flip < 1) {
+            g.setColor(new Color(0xBFE9FF));
+            g.fillRect(x + s.dir * 3, (int) Math.round(y - 4 - s.flip * 6), 1, 1);
+        }
+    }
+
+    /** 骨頭的像素寬度（依精靈寬度與階段倍率）。 */
+    static int boneWidth(AquariumState.Creature c, int dir) {
+        BufferedImage img = "jelly".equals(c.species) ? null : AquariumSprites.sprite(c.species, 0, dir);
+        int w = img == null ? 10 : img.getWidth();
+        return Math.max(7, Math.min(22, (int) Math.round(w * c.stageScale() * 0.95)));
+    }
+
+    /**
+     * 畫一副像素魚骨（頭骨、脊椎、肋骨、尾鰭），與網頁 drawBones 同一個形狀；dir 為頭朝向。
+     * 回傳畫了幾個像素矩形（測試用）。
+     */
+    static int drawBones(Graphics2D g, int cx, int cy, int width, int dir) {
+        int d = dir < 0 ? -1 : 1;
+        int w = Math.max(7, width);
+        int x0 = cx - w / 2;
+        int[] n = {0};
+        java.util.function.Consumer<Object[]> px = a -> {
+            int gx = (Integer) a[1];
+            int gy = (Integer) a[2];
+            int gw = (Integer) a[3];
+            int gh = (Integer) a[4];
+            int rx = d > 0 ? x0 + gx : x0 + w - gx - gw;
+            g.setColor((Color) a[0]);
+            g.fillRect(rx, cy + gy, gw, gh);
+            n[0]++;
+        };
+        px.accept(new Object[] {BONE_SHADE, 1, 2, w - 2, 1});
+        px.accept(new Object[] {BONE, 3, 0, w - 7, 1});
+        for (int i = 4; i < w - 4; i += 2) {
+            px.accept(new Object[] {BONE, i, -1, 1, 1});
+            px.accept(new Object[] {BONE, i, 1, 1, 1});
+        }
+        px.accept(new Object[] {BONE, w - 4, -1, 3, 3});
+        px.accept(new Object[] {BONE_EYE, w - 3, 0, 1, 1});
+        px.accept(new Object[] {BONE, w - 1, 0, 1, 1});
+        px.accept(new Object[] {BONE, 0, -1, 1, 1});
+        px.accept(new Object[] {BONE, 1, 0, 1, 1});
+        px.accept(new Object[] {BONE, 0, 1, 1, 1});
+        px.accept(new Object[] {BONE, 2, 0, 1, 1});
+        return n[0];
+    }
+
+    private static void drawJellyCorpse(Graphics2D g, int cx, int cy, double scale) {
+        double sc = scale > 0 ? scale : 1;
+        int w = Math.max(5, (int) Math.round(9 * sc));
+        int x = cx - w / 2;
+        Composite old = g.getComposite();
+        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.75f));
+        g.setColor(new Color(0xD4DBE6));
+        g.fillRect(x, cy, w, 1);
+        g.setColor(new Color(0xBCC6D4));
+        g.fillRect(x + 1, cy + 1, w - 2, 1);
+        g.fillRect(x + 1, cy - 1, 1, 1);
+        g.fillRect(x + w - 2, cy - 1, 1, 1);
+        g.fillRect(x + w / 2, cy - 2, 1, 2);
+        g.setComposite(old);
     }
 
     private static void drawSub(Graphics2D g, AquariumSim sim, double time) {

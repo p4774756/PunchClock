@@ -16,7 +16,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * 共養魚缸的 HTTP 客戶端：只讀 {@code /api/aquarium/state}、送 {@code /api/aquarium/events}（餵食）。
+ * 共養魚缸的 HTTP 客戶端：讀 {@code /api/aquarium/state}、送 {@code /api/aquarium/events}（餵食）與 {@code /api/aquarium/fish}（放魚）。
  * 匿名公開路由，不送 Token 也不送任何本機資訊；clientId 是每次啟動隨機產生的暫時代號。
  */
 public final class AquariumApi {
@@ -76,6 +76,61 @@ public final class AquariumApi {
     /** 灑指定種類的飼料（flake／shrimp／algae，與網頁共養缸同一組白名單）。 */
     public boolean feed(double x, double y, String foodType) {
         return post("feed", x, y, foodType == null ? "flake" : foodType);
+    }
+
+    /** #1440 放魚的回應：status 是 HTTP 狀態碼（201 成功、409 滿了、429 太快）；state 只在成功時有。 */
+    public static final class ReleaseResult {
+        public final int status;
+        public final String message;
+        public final AquariumState state;
+
+        ReleaseResult(int status, String message, AquariumState state) {
+            this.status = status;
+            this.message = message == null ? "" : message;
+            this.state = state;
+        }
+
+        public boolean ok() {
+            return status == 201 || status == 200;
+        }
+    }
+
+    /**
+     * 放一隻想養的幼魚（同網頁 {@code POST /api/aquarium/fish}，同樣的物種上限與缸上限）。
+     * 連不上回傳 null；這是阻塞呼叫，請在背景執行緒用。
+     */
+    public ReleaseResult release(String species) {
+        JsonObject o = new JsonObject();
+        o.addProperty("species", species);
+        o.addProperty("clientId", clientId);
+        try {
+            HttpResponse<String> r = send(HttpRequest.newBuilder(URI.create(base + "/api/aquarium/fish"))
+                    .timeout(TIMEOUT).header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(o.toString(), StandardCharsets.UTF_8)).build());
+            return parseRelease(r.statusCode(), r.body());
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    static ReleaseResult parseRelease(int status, String body) {
+        String message = "";
+        AquariumState state = null;
+        try {
+            JsonElement e = JsonParser.parseString(body == null ? "" : body);
+            if (e.isJsonObject()) {
+                JsonObject b = e.getAsJsonObject();
+                if (b.has("message") && b.get("message").isJsonPrimitive()) {
+                    message = b.get("message").getAsString();
+                }
+                if ((status == 201 || status == 200) && b.has("state") && b.get("state").isJsonObject()) {
+                    state = AquariumState.parse(b.get("state").toString());
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // 沒有可用的 JSON 本文也沒關係
+        }
+        return new ReleaseResult(status, message, state);
     }
 
     /** #1405 潛水艇駕駛動作的回應；status 是 HTTP 狀態碼，body 可能為 null。 */

@@ -224,10 +224,11 @@ test('豐年蝦是魚類最愛：吃到會冒愛心', () => {
   assert.ok(fish.favorite >= 1);
 });
 
-test('迷你選單（#1291 起只剩飼料）：預設收合、切飼料回呼、Esc 收合、沒有放魚按鈕', () => {
+test('迷你選單：預設收合、點開才渲染放魚按鈕、切飼料與放魚回呼、Esc 收合', () => {
   const { doc, els, foods } = makePanelDom();
   const picked = [];
-  const panel = tank.mountRaisingPanel({ doc, win: null, food: 'flake', onFood: (f) => picked.push(f) });
+  const released = [];
+  const panel = tank.mountRaisingPanel({ doc, win: null, food: 'flake', onFood: (f) => picked.push(f), onRelease: (s) => released.push(s) });
   assert.ok(panel);
   assert.equal(els.panel.hidden, true, '預設收合');
   assert.equal(els.toggle.getAttribute('aria-expanded'), 'false');
@@ -235,10 +236,23 @@ test('迷你選單（#1291 起只剩飼料）：預設收合、切飼料回呼�
   els.toggle.dispatch('click');
   assert.equal(els.panel.hidden, false);
   assert.equal(els.toggle.getAttribute('aria-expanded'), 'true');
-  assert.equal(els.list.children.length, 0, '不再渲染放魚按鈕');
-  assert.equal(foods.length, 3, '只有 3 種飼料');
-  assert.equal(panel.setTank, undefined);
-  assert.equal(panel.showMessage, undefined);
+  assert.equal(els.list.children.length, 10, '10 種可放');
+  assert.equal(els.count.textContent, '— / 14', '還沒連上');
+  assert.ok(els.list.children.every((b) => b.disabled));
+
+  const t = tank.parseTankState(tankJson([creature('c1', 'clown'), creature('c2', 'tetra'), creature('c3', 'tetra')]));
+  panel.setTank(t);
+  assert.equal(els.count.textContent, '3 / 14');
+  const clownBtn = els.list.children.find((b) => b.getAttribute('data-aquarium-release') === 'clown');
+  assert.equal(clownBtn.disabled, false);
+  assert.match(clownBtn.title, /第 2 代小丑魚幼魚/);
+  clownBtn.dispatch('click', { stopPropagation() {} });
+  assert.deepEqual(released, ['clown']);
+  panel.setBusy(true);
+  assert.equal(clownBtn.disabled, true, '送出中先停用');
+  clownBtn.dispatch('click', { stopPropagation() {} });
+  assert.deepEqual(released, ['clown']);
+  panel.setBusy(false);
 
   foods[1].dispatch('click', { stopPropagation() {} });
   assert.deepEqual(picked, ['shrimp']);
@@ -246,18 +260,14 @@ test('迷你選單（#1291 起只剩飼料）：預設收合、切飼料回呼�
   assert.equal(foods[1].getAttribute('aria-pressed'), 'true');
   assert.equal(foods[0].getAttribute('aria-pressed'), 'false');
 
+  panel.showMessage('魚缸滿了');
+  assert.equal(els.msg.hidden, false);
+  assert.equal(els.msg.textContent, '魚缸滿了');
   doc.key('Escape');
   assert.equal(els.panel.hidden, true, 'Esc 收合');
   assert.ok(els.root.listenerCount('pointerdown') > 0, '選單點擊不會穿透到魚缸');
   panel.destroy();
   assert.equal(els.toggle.listenerCount('click'), 0);
-});
-
-test('首頁 HTML 不再有放魚選單，只剩 3 種飼料（#1291）', async () => {
-  const { readFileSync } = await import('node:fs');
-  const html = readFileSync(new URL('../../main/resources/public/index.html', import.meta.url), 'utf8');
-  assert.doesNotMatch(html, /放魚|data-aquarium-release|aq-raise-count|aq-raise-msg/);
-  assert.equal((html.match(/data-aquarium-food="/g) || []).length, 3);
 });
 
 test('applyTankToAquarium：第一次換成共養魚、新魚從陶罐游出來、離開的化成金色氣泡', () => {
@@ -507,12 +517,14 @@ test('整合：整頁掛載會讀共養狀態、SSE tank 更新魚群、notice �
   assert.ok(calls.some((c) => c.url === '/api/aquarium/state'), '開頁讀共養狀態');
   const st = mounted.getState();
   assert.deepEqual(st.fish.map((f) => f.uid).sort(), ['c1', 'c2'], '換成全站共用的魚');
+  assert.equal(els.count.textContent, '2 / 14');
 
   const es = instances[0];
   es.onopen({});
   es.emit('tank', tankJson([creature('c1', 'clown', { stage: 'adult' }), creature('c2', 'turtle'), creature('c3', 'tetra', { stage: 'fry', generation: 4 })]));
   assert.deepEqual(st.fish.map((f) => f.uid).sort(), ['c1', 'c2', 'c3']);
   assert.equal(st.fish.find((f) => f.uid === 'c1').scale, 1, '跨裝置看到成長');
+  assert.equal(els.count.textContent, '3 / 14');
   es.emit('notice', { kind: 'passed', species: 'tang', id: 'c0', text: '第 1 代黃倒吊去大海旅行了' });
   assert.equal(els.toast.textContent, '第 1 代黃倒吊去大海旅行了');
 
@@ -605,4 +617,203 @@ test('#1435 水質文字與混濁濃度：80 以上清澈、越低越濁', () =>
   assert.ok(Math.abs(ops[1].a - alpha / 255) < 1e-9);
   assert.deepEqual([ops[1].w, ops[1].h], [100, 60]);
   assert.equal(ops[2], 'restore');
+});
+
+// ---------------------------------------------------------------- #1440 生命週期
+
+test('#1440 首頁有放魚選單與數量，並保留 3 種飼料', async () => {
+  const { readFileSync } = await import('node:fs');
+  const html = readFileSync(new URL('../../main/resources/public/index.html', import.meta.url), 'utf8');
+  assert.match(html, /data-aquarium-release-list/);
+  assert.match(html, /data-aquarium-release-count/);
+  assert.equal((html.match(/data-aquarium-food="/g) || []).length, 3);
+});
+
+test('#1440 剩餘壽命口語：天、小時、不到 1 小時、快走完', () => {
+  const H = 3_600_000;
+  assert.equal(tank.remainingLabel(2 * 24 * H), '約 2 天');
+  assert.equal(tank.remainingLabel(30 * H), '約 1 天');
+  assert.equal(tank.remainingLabel(5 * H), '約 5 小時');
+  assert.equal(tank.remainingLabel(0.5 * H), '不到 1 小時');
+  assert.equal(tank.remainingLabel(0), '快走完一生了');
+  assert.equal(tank.remainingLabel(-5), '快走完一生了');
+});
+
+test('#1440 hover 說明：物種・階段・還能活約 N 天；沒有時間資料就不加', () => {
+  const H = 3_600_000;
+  const now = 1_800_000_000_000;
+  const c = { species: 'clown', generation: 1, stage: 'adult', bornAt: now - 70 * H, lifespanHours: 118 };
+  assert.equal(tank.creatureCaption(c, now), '第 1 代小丑魚・成魚・還能活約 2 天');
+  assert.equal(tank.creatureCaption(c), '第 1 代小丑魚・成魚', '沒給時間不加剩餘壽命（相容舊呼叫）');
+  assert.match(tank.creatureCaption(Object.assign({}, c, { stage: 'elder', bornAt: now - 100 * H, lifespanHours: 105 }), now),
+    /長老魚・還能活約 5 小時/);
+  assert.match(tank.creatureCaption(Object.assign({}, c, { stage: 'fry' }), now), /幼魚・還能活/);
+  assert.equal(tank.creatureCaption({ species: 'clown', phase: 'dying' }, now), '小丑魚・翻白肚了');
+  assert.equal(tank.creatureCaption({ species: 'tang', phase: 'surface' }, now), '黃倒吊・安息在水面');
+  assert.equal(tank.creatureCaption({ species: 'crab', phase: 'bones' }, now), '小蟹・只剩骨頭了');
+});
+
+test('#1440 解析死亡欄位：死去的不算缸內數量也不佔放魚名額', () => {
+  const t = tank.parseTankState(tankJson([
+    creature('c1', 'clown'),
+    creature('c2', 'clown', { phase: 'dying', diedAt: 123 }),
+    creature('c3', 'tetra', { phase: 'bones', diedAt: 99 }),
+    creature('c4', 'tang', { phase: 'bogus' })
+  ]));
+  assert.equal(t.count, 2, '活的：c1、c4');
+  assert.equal(t.creatures.find((c) => c.id === 'c2').phase, 'dying');
+  assert.equal(t.creatures.find((c) => c.id === 'c3').diedAt, 99);
+  assert.equal(t.creatures.find((c) => c.id === 'c4').phase, null, '不認得的階段當活著');
+  const menu = tank.releaseMenuState(t, {});
+  assert.equal(menu.options.find((o) => o.id === 'clown').count, 1);
+  assert.equal(menu.text, '2 / 14');
+});
+
+test('#1440 階段外觀：幼魚淡色且小、長老魚深色且游得慢', () => {
+  const s = sim.createAquarium({ width: 256, height: 160, seed: 5 });
+  tank.applyTankToAquarium(s, tank.parseTankState(tankJson([
+    creature('c1', 'clown', { stage: 'fry' }),
+    creature('c2', 'clown', { stage: 'adult' }),
+    creature('c3', 'clown', { stage: 'elder' }),
+    creature('c4', 'crab', { stage: 'elder' })
+  ])));
+  const by = (id) => s.fish.concat(s.shrimp).find((f) => f.uid === id);
+  assert.equal(by('c1').look, 'pale');
+  assert.equal(by('c2').look, null);
+  assert.equal(by('c3').look, 'dark');
+  assert.ok(by('c1').scale < by('c2').scale && by('c2').scale <= by('c3').scale);
+  assert.ok(by('c3').speedMul < 1 && by('c1').speedMul > 1 && by('c2').speedMul === 1);
+  assert.ok(by('c4').speedMul < 1, '蝦蟹長老也慢');
+});
+
+test('#1440 長老魚真的游得比較慢（同一種子、同一缸比較移動距離）', () => {
+  function run(stage) {
+    const s = sim.createAquarium({ width: 256, height: 160, seed: 9 });
+    tank.applyTankToAquarium(s, tank.parseTankState(tankJson([creature('c1', 'tang', { stage })])));
+    const f = s.fish[0];
+    f.cx = 100; f.cy = 60; f.tx = 220; f.ty = 60; f.wander = 100;
+    const x0 = f.cx;
+    for (let i = 0; i < 100; i++) sim.stepAquarium(s, 0.05);
+    return Math.abs(f.cx - x0);
+  }
+  assert.ok(run('elder') < run('adult') * 0.9, '長老魚比成魚慢');
+});
+
+test('#1440 lookPixels：pale 變亮變淡、dark 變暗並有斑點、ghost 灰白；輪廓不動', () => {
+  const w = 16;
+  const data = new Uint8ClampedArray(w * 8 * 4);
+  for (let i = 0; i < w * 8; i++) {
+    data.set([220, 120, 40, 255], i * 4); // 橘色身體
+  }
+  data.set([10, 10, 20, 255], 0); // 輪廓
+  const lum = (arr, i) => arr[i * 4] + arr[i * 4 + 1] + arr[i * 4 + 2];
+  const pale = tank.lookPixels(data, 'pale', w);
+  const dark = tank.lookPixels(data, 'dark', w);
+  const ghost = tank.lookPixels(data, 'ghost', w);
+  assert.ok(lum(pale, 5) > lum(data, 5), '幼魚更亮');
+  assert.ok(pale[5 * 4] - pale[5 * 4 + 2] < data[5 * 4] - data[5 * 4 + 2], '幼魚彩度更低');
+  assert.ok(lum(dark, 5) < lum(data, 5), '長老魚更暗');
+  let spots = 0;
+  const base = lum(dark, 1);
+  for (let i = 1; i < w * 8; i++) if (lum(dark, i) < base * 0.8) spots++;
+  assert.ok(spots >= 3, '有幾顆深色小斑點：' + spots);
+  const spread = Math.max(...[0, 1, 2].map((k) => ghost[5 * 4 + k])) - Math.min(...[0, 1, 2].map((k) => ghost[5 * 4 + k]));
+  assert.ok(spread < 60, '翻白肚幾乎沒有色彩');
+  for (const out of [pale, dark, ghost]) assert.deepEqual(Array.from(out.slice(0, 4)), [10, 10, 20, 255], '輪廓不動');
+  assert.deepEqual(Array.from(tank.lookPixels(data, null, w)), Array.from(data), '沒有 look 原樣');
+  assert.notEqual(tank.lookPixels(data, null, w), data, '回傳新陣列');
+});
+
+test('#1440 死亡：活魚變遺體→翻白肚上浮→水面停留→骨頭沉到沙上→消失', () => {
+  const s = sim.createAquarium({ width: 256, height: 160, seed: 21 });
+  const L = s.layout;
+  tank.applyTankToAquarium(s, tank.parseTankState(tankJson([creature('c1', 'clown'), creature('c2', 'crab'), creature('c3', 'tang')])));
+  assert.equal((s.corpses || []).length, 0);
+  const fish = s.fish.find((f) => f.uid === 'c1');
+  fish.cy = L.swimBottom - 10;
+  const startY = fish.cy;
+
+  const dying = tank.parseTankState(tankJson([
+    creature('c1', 'clown', { phase: 'dying', diedAt: 5 }), creature('c2', 'crab'), creature('c3', 'tang')]));
+  const r = tank.applyTankToAquarium(s, dying);
+  assert.deepEqual(r.removed, ['c1']);
+  assert.deepEqual(s.fish.map((f) => f.uid).sort(), ['c3'], '遺體不再游動');
+  assert.equal(s.corpses.length, 1);
+  const k = s.corpses[0];
+  assert.equal(k.uid, 'c1');
+  assert.equal(k.phase, 'dying');
+  assert.equal(Math.round(k.y), Math.round(startY), '從死去的位置開始');
+  assert.equal(k.flip, 0);
+  assert.equal(s.shiny, undefined);
+  assert.equal(s.sparkles.length, 0, '安靜離開，不冒金色氣泡');
+
+  // 翻身並上浮
+  for (let i = 0; i < 20; i++) tank.stepCorpses(s, 0.1);
+  assert.equal(k.flip, 1, '翻成肚皮朝上');
+  assert.ok(k.y < startY, '往上浮');
+  for (let i = 0; i < 400; i++) tank.stepCorpses(s, 0.1);
+  assert.ok(Math.abs(k.y - (L.surface + 3)) < 1.5, '停在水面：' + k.y);
+
+  // 水面停留 → 骨頭
+  tank.applyTankToAquarium(s, tank.parseTankState(tankJson([
+    creature('c1', 'clown', { phase: 'surface', diedAt: 5 }), creature('c2', 'crab'), creature('c3', 'tang')])));
+  assert.equal(k.phase, 'surface');
+  tank.applyTankToAquarium(s, tank.parseTankState(tankJson([
+    creature('c1', 'clown', { phase: 'bones', diedAt: 5 }), creature('c2', 'crab'), creature('c3', 'tang')])));
+  assert.equal(k.phase, 'bones');
+  tank.stepCorpses(s, 0.5);
+  assert.ok(k.y > L.surface + 3 + 3, '骨頭開始往下沉');
+  for (let i = 0; i < 400; i++) tank.stepCorpses(s, 0.1);
+  assert.ok(k.y >= L.sandTop + 2 && k.y <= L.sandTop + 6, '躺在沙上：' + k.y + ' / ' + L.sandTop);
+  const rest = k.y;
+  tank.stepCorpses(s, 1);
+  assert.equal(k.y, rest, '躺著不再動');
+
+  // 消失
+  const gone = tank.applyTankToAquarium(s, tank.parseTankState(tankJson([creature('c2', 'crab'), creature('c3', 'tang')])));
+  assert.equal(s.corpses.length, 0);
+  assert.deepEqual(gone.removed, []);
+});
+
+test('#1440 重新整理時伺服器說已是骨頭／水面：直接擺在對應位置', () => {
+  const s = sim.createAquarium({ width: 256, height: 160, seed: 3 });
+  tank.applyTankToAquarium(s, tank.parseTankState(tankJson([
+    creature('c1', 'tetra', { phase: 'bones', diedAt: 1 }),
+    creature('c2', 'jelly', { phase: 'surface', diedAt: 1 }),
+    creature('c3', 'shrimp', { phase: 'dying', diedAt: 1 }),
+    creature('c4', 'tang')
+  ])));
+  assert.equal(s.corpses.length, 3);
+  const by = (id) => s.corpses.find((k) => k.uid === id);
+  assert.ok(by('c1').y >= s.layout.sandTop + 2, '骨頭在沙上');
+  assert.equal(by('c2').y, s.layout.surface + 3, '水面');
+  assert.equal(by('c3').flip, 1);
+  assert.equal(s.fish.length, 1);
+  assert.equal(s.shrimp.length, 0);
+  assert.equal(s.jellies.length, 0);
+});
+
+test('#1440 遺體可 hover：回傳死亡階段說明；骨頭畫得出來', () => {
+  const s = sim.createAquarium({ width: 256, height: 160, seed: 3 });
+  tank.applyTankToAquarium(s, tank.parseTankState(tankJson([creature('c1', 'clown', { phase: 'bones', diedAt: 1 })])));
+  const k = s.corpses[0];
+  const hit = tank.hitCreature(s, k.x, k.y);
+  assert.equal(hit && hit.uid, 'c1');
+  assert.equal(tank.creatureCaption(hit, Date.now()), '小丑魚・只剩骨頭了');
+  assert.equal(tank.hitCreature(s, k.x + 60, k.y), null);
+
+  const rects = [];
+  const ctx = { fillRect: (...a) => rects.push([ctx.fillStyle, ...a]), fillStyle: '' };
+  const n = tank.drawBones(ctx, 50, 100, 14, 1);
+  assert.ok(n >= 10 && rects.length === n, '脊椎、肋骨、頭骨、尾鰭');
+  assert.ok(rects.some((r) => r[0] === '#ece6d2') && rects.some((r) => r[0] === '#3a362c'), '骨色與眼洞');
+  for (const r of rects) {
+    assert.ok(r[1] >= 50 - 7 - 1 && r[1] <= 50 + 7 + 1, '不超出寬度：' + r[1]);
+  }
+  const left = [];
+  const ctx2 = { fillRect: (...a) => left.push([ctx2.fillStyle, ...a]), fillStyle: '' };
+  tank.drawBones(ctx2, 50, 100, 14, -1);
+  const skullR = rects.find((r) => r[0] === '#3a362c');
+  const skullL = left.find((r) => r[0] === '#3a362c');
+  assert.ok(skullR[1] > 50 && skullL[1] < 50, '頭朝向左右鏡射');
 });

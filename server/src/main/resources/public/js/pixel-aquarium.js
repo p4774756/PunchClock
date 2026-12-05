@@ -15,8 +15,8 @@ import {
 import { createSubSync } from './pixel-aquarium-subsync.js';
 import {
   REFRESH_MS, applyTankToAquarium, creatureCaption, fetchTankState, hitCreature, loadFoodPreference,
-  mountRaisingPanel, mountToast, parseTankState, saveFoodPreference, stepRaisingFx,
-  tintPixels, normalizeSpriteVariant, waterText, fillMurk
+  mountRaisingPanel, mountToast, parseTankState, releaseFish, saveFoodPreference, stepRaisingFx,
+  tintPixels, lookPixels, normalizeSpriteVariant, waterText, fillMurk, drawBones, boneWidth, corpseBob, tankNowMs
 } from './pixel-aquarium-tank.js';
 import {
   PALETTE, buildBackgroundPixels, buildFarLayers, FAR_MARGIN, buildSceneryPixels, gridToPixels, jellyBellRows, spriteGrid, snailWallGrid
@@ -131,6 +131,11 @@ const SPRITE_KINDS = [
   'treasure_chest', 'glowing_coral', 'shell_lamp', 'pearl'
 ];
 
+/** #1440 階段／死亡外觀（pale 幼魚、dark 長老魚、ghost 翻白肚）；沒有 look 原樣回傳。 */
+function withLook(data, look, width) {
+  return look ? lookPixels(data, look, width) : data;
+}
+
 function buildSprites(doc) {
   const out = {};
   const raw = {};
@@ -162,15 +167,15 @@ function buildSprites(doc) {
   // #1338 景深：遠處的生物偏藍帶霧（第一次用到才做，之後快取）
   Object.defineProperty(out, 'fogged', {
     enumerable: false,
-    value(kind, level, variant) {
+    value(kind, level, variant, look) {
       const lv = DEPTH_LEVELS[level];
-      if (!lv || !lv.fog || !raw[kind]) return out.variant && variant ? out.variant(kind, variant) : out[kind];
+      if (!lv || !lv.fog || !raw[kind]) return out.variant && (variant || look) ? out.variant(kind, variant, look) : out[kind];
       const v = normalizeSpriteVariant(variant);
-      const key = '__f' + level + ':' + (v || '') + ':' + kind;
+      const key = '__f' + level + ':' + (v || '') + ':' + (look || '') + ':' + kind;
       if (!out[key]) {
         out[key] = raw[kind].map((px) => {
-          const rd = v ? tintPixels(px.right.data, v) : px.right.data;
-          const ld = v ? tintPixels(px.left.data, v) : px.left.data;
+          const rd = withLook(v ? tintPixels(px.right.data, v) : px.right.data, look, px.right.width);
+          const ld = withLook(v ? tintPixels(px.left.data, v) : px.left.data, look, px.left.width);
           return {
             right: pixelsToCanvas(doc, px.right.width, px.right.height, fogPixels(rd, lv.fog)),
             left: pixelsToCanvas(doc, px.left.width, px.left.height, fogPixels(ld, lv.fog))
@@ -183,14 +188,14 @@ function buildSprites(doc) {
   // #1235 花色變化：第一次用到才做色相微調，之後快取
   Object.defineProperty(out, 'variant', {
     enumerable: false,
-    value(kind, variant) {
+    value(kind, variant, look) {
       const v = normalizeSpriteVariant(variant);
-      if (!v || !raw[kind]) return out[kind];
-      const key = '__v' + v + ':' + kind;
+      if ((!v && !look) || !raw[kind]) return out[kind];
+      const key = '__v' + v + ':' + (look || '') + ':' + kind;
       if (!out[key]) {
         out[key] = raw[kind].map((px) => ({
-          right: pixelsToCanvas(doc, px.right.width, px.right.height, tintPixels(px.right.data, v)),
-          left: pixelsToCanvas(doc, px.left.width, px.left.height, tintPixels(px.left.data, v))
+          right: pixelsToCanvas(doc, px.right.width, px.right.height, withLook(v ? tintPixels(px.right.data, v) : px.right.data, look, px.right.width)),
+          left: pixelsToCanvas(doc, px.left.width, px.left.height, withLook(v ? tintPixels(px.left.data, v) : px.left.data, look, px.left.width))
         }));
       }
       return out[key];
@@ -199,19 +204,28 @@ function buildSprites(doc) {
   return out;
 }
 
-function spriteSet(sprites, kind, variant) {
-  if (variant && typeof sprites.variant === 'function') return sprites.variant(kind, variant);
+function spriteSet(sprites, kind, variant, look) {
+  if ((variant || look) && typeof sprites.variant === 'function') return sprites.variant(kind, variant, look);
   return sprites[kind];
 }
 
-function drawSpriteScaled(ctx, sprites, kind, frame, dir, cx, cy, scale, variant, level, squeeze) {
-  const sets = level > 0 && typeof sprites.fogged === 'function' ? sprites.fogged(kind, level, variant) : spriteSet(sprites, kind, variant);
+function drawSpriteScaled(ctx, sprites, kind, frame, dir, cx, cy, scale, variant, level, squeeze, look, flipY) {
+  const sets = level > 0 && typeof sprites.fogged === 'function' ? sprites.fogged(kind, level, variant, look) : spriteSet(sprites, kind, variant, look);
   const set = sets && sets[(frame | 0) % sets.length];
   if (!set) return;
   const img = dir < 0 ? set.left : set.right;
   const s = scale > 0 ? scale : 1;
   const w = Math.max(1, Math.round(img.width * s * (squeeze > 0 ? squeeze : 1)));
   const h = Math.max(1, Math.round(img.height * s));
+  if (flipY) {
+    // #1440 翻白肚：上下顛倒
+    ctx.save();
+    ctx.translate(0, Math.round(cy));
+    ctx.scale(1, -1);
+    ctx.drawImage(img, Math.round(cx - w / 2), -Math.round(h / 2), w, h);
+    ctx.restore();
+    return;
+  }
   ctx.drawImage(img, Math.round(cx - w / 2), Math.round(cy - h / 2), w, h);
 }
 
@@ -428,8 +442,58 @@ function drawFish(ctx, state, sprites) {
       drawPixelHalo(ctx, f.visitor ? PALETTE.visitorGlow : PALETTE.shinyGlow, f.cx, f.cy,
         spec.w * sc * 0.75, spec.h * sc * 0.8, pulse);
     }
-    drawSpriteScaled(ctx, sprites, f.kind, frame, f.dir, f.cx, f.cy + bob, sc, f.variant, f.dlv, squeeze);
+    drawSpriteScaled(ctx, sprites, f.kind, frame, f.dir, f.cx, f.cy + bob, sc, f.variant, f.dlv, squeeze, f.look);
+    if (f.look === 'dark' && f.dlv < 2) drawWhiskers(ctx, f, spec, sc);
   }
+}
+
+/** #1440 長老魚的細鬍鬚：嘴邊兩根淡色小像素。 */
+function drawWhiskers(ctx, f, spec, sc) {
+  const d = f.dir < 0 ? -1 : 1;
+  const hx = Math.round(f.cx + d * (spec.w * sc / 2 - 1));
+  const hy = Math.round(f.cy + spec.h * sc * 0.12);
+  ctx.globalAlpha = 0.85;
+  rect(ctx, '#d6dce6', d > 0 ? hx : hx - 1, hy, 2, 1);
+  rect(ctx, '#d6dce6', d > 0 ? hx + 1 : hx - 3, hy + 2, 2, 1);
+  ctx.globalAlpha = 1;
+}
+
+/** #1440 遺體：翻白肚的魚（上下顛倒、灰白）浮上水面，之後變成骨頭沉到沙上。 */
+function drawCorpses(ctx, state, sprites) {
+  const t = state.t || 0;
+  for (const k of state.corpses || []) {
+    const bob = corpseBob(k, t);
+    if (k.phase === 'bones') {
+      drawBones(ctx, k.x, k.y, boneWidth(k), k.dir);
+      continue;
+    }
+    const y = k.y + bob;
+    if (k.species === 'jelly') {
+      drawJellyCorpse(ctx, k.x, y, k.scale);
+    } else if (sprites[k.kind]) {
+      // 翻身過程：先把身體壓扁（側躺）再上下顛倒
+      const squeeze = k.flip < 1 ? Math.max(0.35, Math.abs(1 - k.flip * 2)) : 1;
+      drawSpriteScaled(ctx, sprites, k.kind, 0, k.dir, k.x, y, k.scale, k.variant, 0, squeeze, 'ghost', k.flip >= 0.5);
+      if (squeeze < 1) {
+        // 翻身途中的小氣泡
+        rect(ctx, '#bfe9ff', Math.round(k.x + k.dir * 3), Math.round(y - 4 - (k.flip * 6)), 1, 1);
+      }
+    }
+  }
+}
+
+function drawJellyCorpse(ctx, cx, cy, scale) {
+  const sc = scale > 0 ? scale : 1;
+  const w = Math.max(5, Math.round(9 * sc));
+  const x = Math.round(cx - w / 2);
+  const y = Math.round(cy);
+  ctx.globalAlpha = 0.75;
+  rect(ctx, '#d4dbe6', x, y, w, 1);
+  rect(ctx, '#bcc6d4', x + 1, y + 1, w - 2, 1);
+  rect(ctx, '#bcc6d4', x + 1, y - 1, 1, 1);
+  rect(ctx, '#bcc6d4', x + w - 2, y - 1, 1, 1);
+  rect(ctx, '#bcc6d4', x + Math.floor(w / 2), y - 2, 1, 2);
+  ctx.globalAlpha = 1;
 }
 
 function drawShrimp(ctx, state, sprites) {
@@ -439,12 +503,12 @@ function drawShrimp(ctx, state, sprites) {
     const frame = s.mode === 'walk' ? Math.floor(s.anim) % 2 : 0;
     const sc = s.scale > 0 ? s.scale : 1;
     const ground = shrimpGround(state, s);
-    if (sc === 1 && !s.variant) {
+    if (sc === 1 && !s.variant && !s.look) {
       drawSprite(ctx, sprites, kind, frame, s.dir, s.x, ground - size.h + Math.round(s.hop));
     } else {
       const cx = s.x + size.w / 2;
       const cy = ground - (size.h * sc) / 2 + Math.round(s.hop);
-      drawSpriteScaled(ctx, sprites, kind, frame, s.dir, cx, cy, sc, s.variant);
+      drawSpriteScaled(ctx, sprites, kind, frame, s.dir, cx, cy, sc, s.variant, 0, 1, s.look);
     }
     if (s.shiny && Math.sin(state.t * 2 + s.anim) > 0.6) {
       ctx.globalAlpha = 0.7;
@@ -792,6 +856,7 @@ export function renderAquarium(ctx, state, art) {
   drawAlgae(ctx, state, art.sprites);
   drawJellies(ctx, state);
   drawFish(ctx, state, art.sprites);
+  drawCorpses(ctx, state, art.sprites);
   drawShrimp(ctx, state, art.sprites);
   drawHermit(ctx, state, art.sprites);
   drawSnail(ctx, state, art.sprites);
@@ -906,6 +971,7 @@ export function mountPixelAquarium(opts) {
   state.foodType = loadFoodPreference(win);
   const toast = mountToast({ doc, win });
   const tipEl = doc.querySelector('[data-aquarium-tip]');
+  const ownReleases = new Set();
   const shownNotices = new Set();
   let tipTimer = 0;
   let tipText = '';
@@ -960,6 +1026,7 @@ export function mountPixelAquarium(opts) {
     if (!tank) return null;
     applyTankToAquarium(state, tank);
     updateWaterLabel(tank);
+    if (raising) raising.setTank(tank);
     return tank;
   }
 
@@ -989,6 +1056,7 @@ export function mountPixelAquarium(opts) {
     onTank(raw) { handleTank(raw); },
     onNotice(n) {
       if (n.kind === 'released' && n.id) {
+        if (ownReleases.has(n.id)) return;
         shownNotices.add(n.id);
       }
       toast.show(n.text);
@@ -1083,6 +1151,20 @@ export function mountPixelAquarium(opts) {
     onFood(food) {
       state.foodType = food;
       saveFoodPreference(win, food);
+    },
+    onRelease(species) {
+      raising.setBusy(true);
+      releaseFish(fetchFn, species, sync ? sync.clientId : null).then((r) => {
+        raising.setBusy(false);
+        if (r.ok) {
+          if (r.tank) handleTank(r.tank);
+          if (r.id) ownReleases.add(r.id);
+          if (r.message && !(r.id && shownNotices.has(r.id))) toast.show(r.message);
+        } else {
+          raising.showMessage(r.message);
+          if (r.status === 409) refreshTank();
+        }
+      });
     }
   });
   refreshTank();
@@ -1274,7 +1356,7 @@ export function mountPixelAquarium(opts) {
     const overSub = !!(pos && subSync.status() !== 'other' && hitSub(state.sub, pos.x, pos.y, false));
     canvas.style.cursor = overSub ? 'grab' : '';
     const c = pos && !overSub ? hitCreature(state, pos.x, pos.y) : null;
-    const tip = overSub ? '黃色潛水艇・方向鍵／WASD 或拖著開，按 F 進駕駛艙' : (c ? creatureCaption(c) : '');
+    const tip = overSub ? '黃色潛水艇・方向鍵／WASD 或拖著開，按 F 進駕駛艙' : (c ? creatureCaption(c, tankNowMs(state)) : '');
     if (tip) showTip(tip, ev.clientX, ev.clientY);
     else if (!tipTimer) hideTip();
   }
@@ -1341,7 +1423,7 @@ export function mountPixelAquarium(opts) {
       // 輕點魚（或蝦蟹、水母）時低調浮現一行「第 N 代○○・成魚」
       const who = result.target && (result.target.uid || result.target.species || result.target.caption)
         ? result.target : hitCreature(state, result.x, result.y);
-      const tip = who ? creatureCaption(who) : '';
+      const tip = who ? creatureCaption(who, tankNowMs(state)) : '';
       if (tip) showTip(tip, ev.clientX, ev.clientY, 2200);
     }
     if (audio && result && result.action === 'feed' && typeof audio.playFeed === 'function') audio.playFeed();

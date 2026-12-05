@@ -10,7 +10,9 @@ import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JMenuItem;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.border.EmptyBorder;
@@ -54,6 +56,9 @@ import java.util.function.Supplier;
  * #1435：餵食鈕有選中狀態並記住上次選的；拿掉多餘的「重新整理」（仍會定時自動同步）；
  * 混濁時畫面依水質濃度變濁。
  * #1445：缸下方一行低調作者署名與可複製信箱，不彈窗、不搶焦點、無音效。
+ * #1440：不再自動補魚，上排多一個「放魚」選單（同網頁的 {@code POST /api/aquarium/fish}，同樣的物種上限與缸上限）；
+ * 幼魚小而淡、長老魚深色帶斑點游得慢，懸停顯示「小丑魚・成魚・還能活約 2 天」；老死的翻白肚浮上水面、變骨頭沉到沙上。
+ * 全部是安靜的畫面變化，不彈窗、不搶焦點、不發聲。
  */
 public final class AquariumPanel extends JPanel {
 
@@ -78,6 +83,13 @@ public final class AquariumPanel extends JPanel {
         {AquariumSim.SHRIMP, "豐年蝦", "魚類最愛"},
         {AquariumSim.ALGAE, "海藻錠", "沉底・水更清"},
     };
+    /** 放魚選單的物種（順序與網頁 SPECIES 一致）：id、名稱。 */
+    static final String[][] RELEASE_SPECIES = {
+        {"tetra", "燈魚"}, {"clown", "小丑魚"}, {"angelfish", "神仙魚"}, {"tang", "黃倒吊"},
+        {"seahorse", "海馬"}, {"puffer", "河豚"}, {"jelly", "水母"}, {"turtle", "海龜"},
+        {"shrimp", "小蝦"}, {"crab", "小蟹"},
+    };
+    static final long QUIET_MSG_MS = 4_000L;
     static final String OFFLINE_TEXT = "離線展示缸（啟用連線後與網頁版同缸）";
     static final String PREF_NODE = "com/example/punchclock/aquarium";
     static final String PREF_FOOD = "foodType";
@@ -158,6 +170,9 @@ public final class AquariumPanel extends JPanel {
         return t;
     });
 
+    private CandyButton releaseButton;
+    private boolean releasing;
+    private Timer quietTimer;
     private AquariumState state = AquariumState.demo();
     private boolean live;
     private long nextPoll;
@@ -190,7 +205,14 @@ public final class AquariumPanel extends JPanel {
             double x = 12 + Math.random() * (AquariumSim.W - 24);
             addBubble(x, AquariumSim.FLOOR - 4);
         });
+        CandyButton release = new CandyButton("放魚", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
+        release.setFont(UiFonts.chinesePlain(12));
+        release.setFocusable(false);
+        release.setToolTipText("放一隻新幼魚到共養缸（與網頁版同一缸；魚會老去，缸不會自動補魚）");
+        release.addActionListener(e -> showReleaseMenu(release));
+        releaseButton = release;
         JPanel buttons = clearPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        buttons.add(release);
         buttons.add(bubble);
         JPanel top = new JPanel(new BorderLayout(6, 0)) {
             @Override
@@ -204,7 +226,7 @@ public final class AquariumPanel extends JPanel {
             }
         };
         top.setBorder(new EmptyBorder(2, 6, 2, 4));
-        int barH = Math.max(28, bubble.getPreferredSize().height + 6);
+        int barH = Math.max(28, Math.max(bubble.getPreferredSize().height, release.getPreferredSize().height) + 6);
         top.setPreferredSize(new Dimension(10, barH));
         top.setMinimumSize(new Dimension(10, barH));
         status.setToolTipText(HINT);
@@ -254,6 +276,9 @@ public final class AquariumPanel extends JPanel {
     public void dispose() {
         timer.stop();
         authorCopiedTimer.stop();
+        if (quietTimer != null) {
+            quietTimer.stop();
+        }
         endSession(true);
         stopStream();
         net.shutdownNow();
@@ -350,22 +375,181 @@ public final class AquariumPanel extends JPanel {
         lastFailed = failed;
         String text;
         if (live && !failed) {
-            text = "共養缸 · " + state.creatures.size() + "/" + state.cap + " 隻 · "
+            text = "共養缸 · " + state.aliveCount() + "/" + state.cap + " 隻 · "
                     + waterText(state);
         } else if (live) {
-            text = "連線暫時失敗，顯示上次的魚缸 · " + state.creatures.size() + " 隻";
+            text = "連線暫時失敗，顯示上次的魚缸 · " + state.aliveCount() + " 隻";
         } else {
             text = failed ? "連線失敗，改顯示離線展示缸" : OFFLINE_TEXT;
         }
         shownText = text;
         boolean murky = live && !failed && !state.clear;
         status.setText(text);
-        waterHint.setText(murky ? WATER_HINT : "");
+        waterHint.setText(!quietText.isEmpty() ? quietText : (murky ? WATER_HINT : ""));
         String tip = (live ? "與網頁版同一缸。" : "") + (murky ? "水質 0–100，80 以上算清澈；在網頁版餵藻類能讓水變清。" : "") + HINT;
         status.setToolTipText(tip);
         waterHint.setToolTipText(tip);
         updateNote();
     }
+
+    // ---------------------------------------------------------------- 放魚（#1440）
+
+    /** 放魚選單的一個選項。 */
+    static final class ReleaseOption {
+        final String id;
+        final String label;
+        final int count;
+        final int cap;
+        /** 空字串代表可以放；否則 offline／full／species／busy。 */
+        final String reason;
+
+        ReleaseOption(String id, String label, int count, int cap, String reason) {
+            this.id = id;
+            this.label = label;
+            this.count = count;
+            this.cap = cap;
+            this.reason = reason;
+        }
+
+        boolean enabled() {
+            return reason.isEmpty();
+        }
+
+        String text() {
+            return label + (cap == Integer.MAX_VALUE ? "" : "  " + count + "/" + cap);
+        }
+
+        String tip() {
+            switch (reason) {
+                case "offline":
+                    return "連上魚缸後就能放魚";
+                case "full":
+                    return "魚缸滿了";
+                case "species":
+                    return label + "已經夠多了";
+                case "busy":
+                    return "放魚中…";
+                default:
+                    return "放一隻" + label + "幼魚";
+            }
+        }
+    }
+
+    /** 依目前狀態算出放魚選單：離線、缸滿、物種滿都停用。 */
+    List<ReleaseOption> releaseOptions() {
+        List<ReleaseOption> out = new ArrayList<>();
+        boolean full = state.residentCount() >= state.cap;
+        for (String[] sp : RELEASE_SPECIES) {
+            int[] info = state.speciesCaps.get(sp[0]);
+            int cap = info == null ? Integer.MAX_VALUE : info[0];
+            int have = state.countSpecies(sp[0]);
+            String reason = "";
+            if (!live) {
+                reason = "offline";
+            } else if (full) {
+                reason = "full";
+            } else if (have >= cap) {
+                reason = "species";
+            } else if (releasing) {
+                reason = "busy";
+            }
+            out.add(new ReleaseOption(sp[0], sp[1], have, cap, reason));
+        }
+        return out;
+    }
+
+    private void showReleaseMenu(java.awt.Component anchor) {
+        JPopupMenu menu = buildReleaseMenu();
+        menu.show(anchor, 0, anchor.getHeight());
+    }
+
+    JPopupMenu buildReleaseMenu() {
+        JPopupMenu menu = new JPopupMenu();
+        for (ReleaseOption o : releaseOptions()) {
+            JMenuItem item = new JMenuItem(o.text());
+            item.setFont(UiFonts.chinesePlain(12));
+            item.setEnabled(o.enabled());
+            item.setToolTipText(o.tip());
+            item.addActionListener(e -> release(o.id));
+            menu.add(item);
+        }
+        return menu;
+    }
+
+    /** 放一隻幼魚：連線時才送（背景執行緒），結果用一行安靜的小字顯示；離線不做事。 */
+    void release(String species) {
+        if (!live) {
+            showQuiet("連上魚缸後就能放魚");
+            return;
+        }
+        if (releasing) {
+            return;
+        }
+        AquariumApi api = currentApi();
+        if (api == null) {
+            showQuiet("連上魚缸後就能放魚");
+            return;
+        }
+        releasing = true;
+        try {
+            net.execute(() -> {
+                AquariumApi.ReleaseResult r = api.release(species);
+                SwingUtilities.invokeLater(() -> handleReleaseResult(r));
+            });
+        } catch (RejectedExecutionException e) {
+            releasing = false;
+        }
+    }
+
+    /** 放魚回應：成功就直接套用回傳的整缸狀態；失敗顯示伺服器說的原因（滿了、太快…）。 */
+    void handleReleaseResult(AquariumApi.ReleaseResult r) {
+        releasing = false;
+        if (r == null) {
+            showQuiet("目前連不上魚缸");
+            return;
+        }
+        if (r.ok()) {
+            if (r.state != null) {
+                applyFetched(r.state);
+            } else {
+                nextPoll = 0;
+            }
+            if (!r.message.isEmpty()) {
+                showQuiet(r.message);
+            }
+            return;
+        }
+        showQuiet(r.message.isEmpty() ? "放魚失敗，等等再試" : r.message);
+        if (r.status == 409) {
+            nextPoll = 0;
+        }
+    }
+
+    /** 上排的一行小字提示（幾秒後恢復成水質提示）；不彈窗、不發聲。 */
+    private void showQuiet(String text) {
+        waterHint.setText(text);
+        waterHint.setToolTipText(text);
+        quietText = text;
+        if (quietTimer != null) {
+            quietTimer.stop();
+        }
+        quietTimer = new Timer((int) QUIET_MSG_MS, e -> {
+            quietText = "";
+            refreshStatus(lastFailed);
+        });
+        quietTimer.setRepeats(false);
+        quietTimer.start();
+    }
+
+    CandyButton releaseButtonForTests() {
+        return releaseButton;
+    }
+
+    String quietTextForTests() {
+        return quietText;
+    }
+
+    private String quietText = "";
 
     /** 「水質 64」或「水質清澈」；舊伺服器沒給數字時退回文字。 */
     static String waterText(AquariumState s) {
@@ -1009,7 +1193,7 @@ public final class AquariumPanel extends JPanel {
                 public void mouseMoved(MouseEvent e) {
                     double[] p = toWorld(e.getX(), e.getY());
                     AquariumSim.Swimmer s = p == null ? null : sim.swimmerAt(p[0], p[1], 12);
-                    String tip = s == null ? null : s.creature.label();
+                    String tip = s == null ? null : s.creature.label(state.serverNowMs());
                     if (s == null && p != null && sim.sub().hit(p[0], p[1], 4)) {
                         tip = "潛水艇：點一下水族箱後，用方向鍵或 WASD 駕駛";
                     }
