@@ -145,6 +145,26 @@ public class Issue1390ShotsTest {
         });
     }
 
+    /** #1419：待移除列多一顆「立即重啟」，仍要落在右側按鈕欄、窄視窗不被切掉。 */
+    @Test
+    public void relaunchButtonFitsButtonColumn() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                for (int w : new int[] {520, 300}) {
+                    Issue1368SettingsShotsTest.Shot s = shot(w, 820);
+                    s.refs.pluginSettingsPanel.setPendingRemoval(java.util.List.of("aquarium"));
+                    s.tabs.setSelectedIndex(PanelFactory.SETTINGS_PLUGINS_TAB);
+                    Issue1368SettingsShotsTest.settle(s.tabs);
+                    assertAligned(s, "relaunch w=" + w);
+                    assertButtonsVisible(s.tabs, "relaunch w=" + w);
+                    write(s, w, 820, prefix() + "-relaunch-" + w + ".png");
+                }
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
+    }
+
     static void assertAligned(Issue1368SettingsShotsTest.Shot shot, String where) {
         PluginSettingsPanel panel = shot.refs.pluginSettingsPanel;
         List<String> ids = panel.pluginIds();
