@@ -28,6 +28,7 @@ import com.example.plugin.builtin.SchedulePlugin;
 import com.example.plugin.builtin.PdfTaggerPlugin;
 import com.example.plugin.builtin.FormatterPlugin;
 import com.example.plugin.builtin.GitToolsPlugin;
+import com.example.plugin.builtin.PixelAquariumPlugin;
 import com.example.plugin.builtin.TaiwanIdPlugin;
 import com.example.ui.AppBranding;
 import com.example.ui.AppIconImages;
@@ -380,6 +381,8 @@ public class App extends JFrame {
         pluginManager.register(new PdfTaggerPlugin());
         pluginManager.register(new FormatterPlugin());
         pluginManager.register(new GitToolsPlugin());
+        pluginManager.register(new PixelAquariumPlugin(() -> isCloudEnabled() && serverRefs.serverUrlCombo != null
+                ? RecentValuesHelper.getValue(serverRefs.serverUrlCombo) : null));
         if (serverRefs.pluginSettingsPanel != null) {
             serverRefs.pluginSettingsPanel.setPlugins(pluginManager.plugins(), this::onPluginToggled);
         }
