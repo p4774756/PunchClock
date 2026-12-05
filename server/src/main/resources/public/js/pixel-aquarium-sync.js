@@ -12,6 +12,8 @@ import {
 
 export const STREAM_PATH = '/api/aquarium/stream';
 export const EVENTS_PATH = '/api/aquarium/events';
+/** #1360 潛水艇駕駛動作（claim／pose／release）。 */
+export const SUB_PATH = '/api/aquarium/sub';
 export const SYNC_TYPES = Object.freeze(['feed', 'bubble', 'poke', 'scrub']);
 /** 各互動最短送出間隔（毫秒）；泡泡長按時約每 90ms 一次，降到 ~6/s。 */
 export const SEND_MIN_GAP_MS = Object.freeze({ feed: 120, bubble: 160, poke: 120, scrub: 120 });
@@ -244,6 +246,8 @@ export function mountAquariumSync(opts) {
   const onTank = typeof o.onTank === 'function' ? o.onTank : null;
   const onNotice = typeof o.onNotice === 'function' ? o.onNotice : null;
   const onOpen = typeof o.onOpen === 'function' ? o.onOpen : null;
+  const onSub = typeof o.onSub === 'function' ? o.onSub : null;
+  const onClose = typeof o.onClose === 'function' ? o.onClose : null;
   /** #1235：餵食會記進全站共養成長，所以就算只有自己也要送（其他互動仍只在有人同缸時送）。 */
   const persistFeed = !!o.persistFeed;
   const throttle = createSendThrottle();
@@ -273,9 +277,13 @@ export function mountAquariumSync(opts) {
     if (source) {
       try { source.close(); } catch (_e) { /* ignore */ }
     }
+    const wasConnected = connected;
     source = null;
     connected = false;
     setViewers(0);
+    if (wasConnected && onClose) {
+      try { onClose(); } catch (_e) { /* ignore */ }
+    }
   }
 
   function scheduleReconnect() {
@@ -311,6 +319,12 @@ export function mountAquariumSync(opts) {
       const tank = parseJsonEvent(ev && ev.data);
       if (!tank) return;
       try { onTank(tank); } catch (_e) { /* ignore */ }
+    });
+    es.addEventListener('sub', (ev) => {
+      if (source !== es || !onSub) return;
+      const snap = parseJsonEvent(ev && ev.data);
+      if (!snap) return;
+      try { onSub(snap); } catch (_e) { /* ignore */ }
     });
     es.addEventListener('notice', (ev) => {
       if (source !== es || !onNotice) return;
@@ -407,6 +421,30 @@ export function mountAquariumSync(opts) {
         if (p && typeof p.catch === 'function') p.catch(() => {});
       } catch (_e) { /* 同步失敗也不影響本機互動 */ }
       return true;
+    },
+    /**
+     * #1360 送出潛水艇駕駛動作；不經 send() 的人數與節流規則（節流由駕駛端控制器負責）。
+     * 回傳 Promise<{status, body}|null>；連不上回 null。
+     */
+    sendSub(action, payload) {
+      if (destroyed || !fetchFn) return Promise.resolve(null);
+      const body = JSON.stringify({ ...(payload || {}), clientId, action });
+      try {
+        const p = fetchFn(SUB_PATH, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+          keepalive: true
+        });
+        if (!p || typeof p.then !== 'function') return Promise.resolve(null);
+        return p.then((res) => {
+          if (!res) return null;
+          if (typeof res.json !== 'function') return { status: res.status, body: null };
+          return res.json().then((b) => ({ status: res.status, body: b }), () => ({ status: res.status, body: null }));
+        }, () => null);
+      } catch (_e) {
+        return Promise.resolve(null);
+      }
     },
     destroy() {
       destroyed = true;

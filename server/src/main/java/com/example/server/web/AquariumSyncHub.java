@@ -55,22 +55,40 @@ public final class AquariumSyncHub {
         void close();
     }
 
-    public enum Outcome { OK, BAD_REQUEST, RATE_LIMITED }
+    public enum Outcome { OK, BAD_REQUEST, RATE_LIMITED, CONFLICT }
+
+    /** #1360 潛水艇事件名稱與動作白名單。 */
+    public static final String SUB_EVENT = "sub";
+    public static final Set<String> SUB_ACTIONS = Set.of("claim", "pose", "release");
+    /** 駕駛位置更新每秒上限（客戶端約 8 Hz，留一點餘裕）。 */
+    public static final int SUB_EVENTS_PER_SECOND = 12;
+    public static final int SUB_IP_EVENTS_PER_SECOND = 40;
+    private static final long SUB_TICK_MS = 1000L;
 
     public static final class Result {
         public final Outcome outcome;
         public final String message;
         /** feed 事件實際採用的飼料（其他類型為 null）。 */
         public final String foodType;
+        /** 潛水艇動作的結果快照（其他情況為 null）。 */
+        public final Map<String, Object> sub;
+
+        private Result(Outcome outcome, String message, Map<String, Object> sub) {
+            this.outcome = outcome;
+            this.message = message;
+            this.foodType = null;
+            this.sub = sub;
+        }
 
         private Result(Outcome outcome, String message) {
-            this(outcome, message, null);
+            this(outcome, message, (String) null);
         }
 
         private Result(Outcome outcome, String message, String foodType) {
             this.outcome = outcome;
             this.message = message;
             this.foodType = foodType;
+            this.sub = null;
         }
     }
 
@@ -78,15 +96,27 @@ public final class AquariumSyncHub {
     private final List<Subscriber> subscribers = new CopyOnWriteArrayList<>();
     private final SlidingWindowLimiter clientLimiter;
     private final SlidingWindowLimiter ipLimiter;
+    private final SlidingWindowLimiter subClientLimiter;
+    private final SlidingWindowLimiter subIpLimiter;
+    private final AquariumSubControl subControl;
     private final int maxSubscribers;
     private ScheduledExecutorService scheduler;
     private ScheduledFuture<?> heartbeatTask;
+    private ScheduledFuture<?> subTickTask;
 
     public AquariumSyncHub() {
         this(MAX_SUBSCRIBERS, EVENTS_PER_SECOND, IP_EVENTS_PER_SECOND, System::nanoTime);
     }
 
     public AquariumSyncHub(int maxSubscribers, int perClientPerSecond, int perIpPerSecond, LongSupplier nanoClock) {
+        this(maxSubscribers, perClientPerSecond, perIpPerSecond, nanoClock, new AquariumSubControl());
+    }
+
+    public AquariumSyncHub(int maxSubscribers, int perClientPerSecond, int perIpPerSecond, LongSupplier nanoClock,
+                           AquariumSubControl subControl) {
+        this.subControl = subControl;
+        this.subClientLimiter = new SlidingWindowLimiter(SUB_EVENTS_PER_SECOND, nanoClock);
+        this.subIpLimiter = new SlidingWindowLimiter(SUB_IP_EVENTS_PER_SECOND, nanoClock);
         this.maxSubscribers = Math.max(1, maxSubscribers);
         this.clientLimiter = new SlidingWindowLimiter(perClientPerSecond, nanoClock);
         this.ipLimiter = new SlidingWindowLimiter(perIpPerSecond, nanoClock);
@@ -112,8 +142,24 @@ public final class AquariumSyncHub {
             }
             subscribers.add(subscriber);
         }
+        sendSubSnapshot(subscriber);
         broadcastViewers();
         return true;
+    }
+
+    public AquariumSubControl subControl() {
+        return subControl;
+    }
+
+    /** #1360 新連線一連上就先告訴它目前潛水艇狀態。 */
+    private void sendSubSnapshot(Subscriber s) {
+        try {
+            s.sendEvent(SUB_EVENT, gson.toJson(subControl.snapshot(subControl.roleFor(s.clientId()))));
+        } catch (Exception e) {
+            if (drop(s)) {
+                broadcastViewersOnce();
+            }
+        }
     }
 
     /** 連線結束（關閉、逾時、錯誤）時呼叫；重複呼叫無害。 */
@@ -124,6 +170,125 @@ public final class AquariumSyncHub {
         }
         if (removed) {
             broadcastViewersSoon();
+            String id = subscriber.clientId();
+            if (id != null && !hasSubscriber(id) && subControl.disconnected(id)) {
+                runSoon(() -> broadcastSub(false));
+            }
+        }
+    }
+
+    private boolean hasSubscriber(String clientId) {
+        for (Subscriber s : subscribers) {
+            if (clientId.equals(s.clientId())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * #1360 潛水艇駕駛動作：claim（領取）、pose（駕駛送位置）、release（交還）。
+     * 領取／交還廣播給所有人；位置只廣播給非駕駛者。
+     */
+    public Result subAction(String clientId, String action, Double nx, Double u, Double vx, Double vy,
+                            Integer dir, boolean input, String ip) {
+        if (!isValidClientId(clientId)) {
+            return new Result(Outcome.BAD_REQUEST, "clientId 不合法");
+        }
+        String a = action == null ? "" : action.trim().toLowerCase(Locale.ROOT);
+        if (!SUB_ACTIONS.contains(a)) {
+            return new Result(Outcome.BAD_REQUEST, "action 不在白名單");
+        }
+        boolean needPose = "pose".equals(a);
+        boolean hasPose = nx != null && u != null && finite(nx) && finite(u);
+        if (needPose && !hasPose) {
+            return new Result(Outcome.BAD_REQUEST, "nx／u 須為 0~1 數字");
+        }
+        if ((nx != null && !finite(nx)) || (u != null && !finite(u))
+                || (vx != null && !finite(vx)) || (vy != null && !finite(vy))) {
+            return new Result(Outcome.BAD_REQUEST, "座標須為有限數字");
+        }
+        String ipKey = ip == null || ip.isBlank() ? "unknown" : ip;
+        if (!subIpLimiter.tryAcquire(ipKey) || !subClientLimiter.tryAcquire(clientId)) {
+            return new Result(Outcome.RATE_LIMITED, "事件太頻繁");
+        }
+        double dvx = vx == null ? 0 : vx;
+        double dvy = vy == null ? 0 : vy;
+        int ddir = dir == null ? 1 : dir;
+        boolean wasDriver = clientId.equals(subControl.driver());
+        AquariumSubControl.Outcome out;
+        boolean stateChange;
+        switch (a) {
+            case "release":
+                stateChange = subControl.release(clientId);
+                out = AquariumSubControl.Outcome.OK;
+                break;
+            case "claim":
+                out = subControl.claim(clientId, hasPose, hasPose ? nx : 0, hasPose ? u : 0, dvx, dvy, ddir);
+                stateChange = out == AquariumSubControl.Outcome.OK && !wasDriver;
+                break;
+            default:
+                out = subControl.pose(clientId, nx, u, dvx, dvy, ddir, input);
+                stateChange = false;
+                break;
+        }
+        Map<String, Object> mine = subControl.snapshot(subControl.roleFor(clientId));
+        if (out == AquariumSubControl.Outcome.CONFLICT) {
+            return new Result(Outcome.CONFLICT, "有人正在駕駛", mine);
+        }
+        if (stateChange || "release".equals(a) || "claim".equals(a)) {
+            broadcastSub(false);
+        } else {
+            broadcastSub(true);
+        }
+        return new Result(Outcome.OK, "ok", mine);
+    }
+
+    private static boolean finite(Double d) {
+        return !d.isNaN() && !d.isInfinite();
+    }
+
+    /** 定期呼叫：駕駛閒置逾時就交還並通知大家。 */
+    public void subTick() {
+        if (subControl.expire()) {
+            broadcastSub(false);
+        }
+    }
+
+    /** 依每個訂閱者的角色送出潛水艇快照；poseOnly 時略過駕駛本人。 */
+    private void broadcastSub(boolean poseOnly) {
+        Map<String, String> json = new java.util.HashMap<>();
+        boolean dropped = false;
+        for (Subscriber s : subscribers) {
+            String role = subControl.roleFor(s.clientId());
+            if (poseOnly && "me".equals(role)) {
+                continue;
+            }
+            String data = json.computeIfAbsent(role, r -> gson.toJson(subControl.snapshot(r)));
+            try {
+                s.sendEvent(SUB_EVENT, data);
+            } catch (Exception e) {
+                dropped |= drop(s);
+            }
+        }
+        if (dropped) {
+            broadcastViewersOnce();
+        }
+    }
+
+    private void runSoon(Runnable r) {
+        ScheduledExecutorService s;
+        synchronized (this) {
+            s = scheduler;
+        }
+        if (s == null) {
+            r.run();
+            return;
+        }
+        try {
+            s.execute(r);
+        } catch (RuntimeException rejected) {
+            r.run();
         }
     }
 
@@ -219,6 +384,13 @@ public final class AquariumSyncHub {
                 // 心跳失敗不可讓排程停掉
             }
         }, periodMillis, periodMillis, TimeUnit.MILLISECONDS);
+        subTickTask = scheduler.scheduleAtFixedRate(() -> {
+            try {
+                subTick();
+            } catch (RuntimeException ignored) {
+                // 逾時檢查失敗不可讓排程停掉
+            }
+        }, SUB_TICK_MS, SUB_TICK_MS, TimeUnit.MILLISECONDS);
     }
 
     /** 停止心跳並關閉所有連線（伺服器關閉時）。 */
@@ -226,6 +398,10 @@ public final class AquariumSyncHub {
         if (heartbeatTask != null) {
             heartbeatTask.cancel(false);
             heartbeatTask = null;
+        }
+        if (subTickTask != null) {
+            subTickTask.cancel(false);
+            subTickTask = null;
         }
         if (scheduler != null) {
             scheduler.shutdownNow();
