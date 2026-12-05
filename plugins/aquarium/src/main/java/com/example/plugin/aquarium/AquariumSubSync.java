@@ -1,0 +1,328 @@
+package com.example.plugin.aquarium;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import java.util.function.LongSupplier;
+
+/**
+ * #1405 潛水艇全站同步（對應網頁 {@code pixel-aquarium-subsync.js}，#1360）。純邏輯、不碰 Swing 與網路。
+ * 伺服器為準：同一時間只有一位駕駛，駕駛節流上傳位置，其他人（網頁或 App）跟著看。
+ * 座標一律用相對值：nx＝x／缸寬，u＝(y－水面)／(沙地頂－水面)。
+ * <p>所有方法都在 Swing 事件緒呼叫；送出動作由 {@link Sender} 非同步處理，回應再交給 {@link #handleResponse}。
+ */
+final class AquariumSubSync {
+
+    /** 有別人同缸時的位置上傳間隔（約 8 Hz）。 */
+    static final long POSE_INTERVAL_MS = 125;
+    /** 只有自己時降到 1 Hz（只為了讓之後才進來的人知道位置）。 */
+    static final long POSE_INTERVAL_ALONE_MS = 1000;
+    /** 樂觀領取後等伺服器確認的最長時間。 */
+    static final long CLAIM_PENDING_MS = 3000;
+    /** 外插位置時最多信任多久的速度。 */
+    static final double EXTRAPOLATE_MAX_S = 0.25;
+
+    static final String LOCAL = "local";
+    static final String FREE = "free";
+    static final String ME = "me";
+    static final String OTHER = "other";
+
+    /** 送出 claim／pose／release；實作要非同步，不可卡住事件緒。 */
+    interface Sender {
+        void send(String action, JsonObject payload);
+    }
+
+    interface RoleListener {
+        void onRole(String next, String prev);
+    }
+
+    /** 伺服器快照。 */
+    static final class Snap {
+        String role = FREE;
+        long seq;
+        boolean hasPose;
+        double nx;
+        double u;
+        double vx;
+        double vy;
+        int dir = 1;
+        long at;
+        long releasedAt;
+        long now;
+        long idleMs = 25_000L;
+    }
+
+    /** 相對座標。 */
+    static final class Norm {
+        final double nx;
+        final double u;
+        final double vx;
+        final double vy;
+        final int dir;
+
+        Norm(double nx, double u, double vx, double vy, int dir) {
+            this.nx = nx;
+            this.u = u;
+            this.vx = vx;
+            this.vy = vy;
+            this.dir = dir;
+        }
+    }
+
+    private final LongSupplier clock;
+    private final Sender sender;
+    private final RoleListener listener;
+    private Snap snap;
+    private String role = LOCAL;
+    private long offset;
+    private boolean haveOffset;
+    private long pendingUntil;
+    private long lastSent = Long.MIN_VALUE / 2;
+    private boolean lastMoving;
+    private int viewers = 1;
+
+    AquariumSubSync(LongSupplier clock, Sender sender, RoleListener listener) {
+        this.clock = clock == null ? System::currentTimeMillis : clock;
+        this.sender = sender == null ? (a, p) -> { } : sender;
+        this.listener = listener == null ? (n, p) -> { } : listener;
+    }
+
+    // ---------------------------------------------------------------- 座標換算
+
+    static double clamp(double v, double lo, double hi) {
+        return v < lo ? lo : Math.min(v, hi);
+    }
+
+    private static double round4(double v) {
+        return Math.round(v * 10000.0) / 10000.0;
+    }
+
+    /** 本機像素座標 → 相對座標。 */
+    static Norm toNorm(double x, double y, double vx, double vy, int dir, int width, int surface, int floor) {
+        double range = Math.max(1, floor - surface);
+        double w = Math.max(1, width);
+        return new Norm(round4(clamp(x / w, 0, 1)), round4(clamp((y - surface) / range, 0, 1)),
+                round4(vx / w), round4(vy / range), dir < 0 ? -1 : 1);
+    }
+
+    // ---------------------------------------------------------------- 快照
+
+    /** 解析 SSE／回應裡的快照；不合法回 null。 */
+    static Snap parse(JsonElement raw) {
+        if (raw == null || !raw.isJsonObject()) {
+            return null;
+        }
+        JsonObject o = raw.getAsJsonObject();
+        String r = str(o, "role");
+        if (!ME.equals(r) && !OTHER.equals(r) && !FREE.equals(r)) {
+            return null;
+        }
+        JsonElement seq = o.get("seq");
+        if (seq == null || !seq.isJsonPrimitive()) {
+            return null;
+        }
+        Snap s = new Snap();
+        s.role = r;
+        try {
+            s.seq = seq.getAsLong();
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        JsonElement hp = o.get("hasPose");
+        s.hasPose = hp != null && hp.isJsonPrimitive() && hp.getAsBoolean();
+        s.nx = clamp(num(o, "nx", 0), 0, 1);
+        s.u = clamp(num(o, "u", 0), 0, 1);
+        s.vx = clamp(num(o, "vx", 0), -3, 3);
+        s.vy = clamp(num(o, "vy", 0), -3, 3);
+        s.dir = num(o, "dir", 1) < 0 ? -1 : 1;
+        s.at = (long) num(o, "at", 0);
+        s.releasedAt = (long) num(o, "releasedAt", 0);
+        s.now = (long) num(o, "now", 0);
+        s.idleMs = (long) num(o, "idleMs", 25_000);
+        return s;
+    }
+
+    static Snap parse(String json) {
+        try {
+            return parse(JsonParser.parseString(json));
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static String str(JsonObject o, String k) {
+        JsonElement e = o.get(k);
+        return e != null && e.isJsonPrimitive() ? e.getAsString() : null;
+    }
+
+    private static double num(JsonObject o, String k, double d) {
+        JsonElement e = o.get(k);
+        try {
+            double v = e != null && e.isJsonPrimitive() ? e.getAsDouble() : d;
+            return Double.isNaN(v) || Double.isInfinite(v) ? d : v;
+        } catch (NumberFormatException ex) {
+            return d;
+        }
+    }
+
+    // ---------------------------------------------------------------- 狀態機
+
+    private void setRole(String next) {
+        if (next.equals(role)) {
+            return;
+        }
+        String prev = role;
+        role = next;
+        listener.onRole(next, prev);
+    }
+
+    /** 套用一份快照（SSE 或 POST 回應）；舊的（seq 較小）會被忽略。 */
+    boolean applySnapshot(Snap p) {
+        if (p == null) {
+            return false;
+        }
+        if (snap != null && p.seq < snap.seq) {
+            return false;
+        }
+        long now = clock.getAsLong();
+        if (p.now != 0) {
+            long off = p.now - now;
+            offset = haveOffset ? offset + Math.round((off - offset) * 0.2) : off;
+            haveOffset = true;
+        }
+        String eff = p.role;
+        if (pendingUntil > now) {
+            if (FREE.equals(eff)) {
+                eff = ME;
+            } else {
+                pendingUntil = 0;
+            }
+        }
+        snap = p;
+        snap.role = eff;
+        setRole(eff);
+        return true;
+    }
+
+    boolean applySnapshot(JsonElement raw) {
+        return applySnapshot(parse(raw));
+    }
+
+    /** POST 回應：409 代表有人先開了；body.sub 是最新快照。 */
+    void handleResponse(int status, JsonObject body) {
+        if (status == 409) {
+            pendingUntil = 0;
+        }
+        if (body != null && body.has("sub")) {
+            applySnapshot(body.get("sub"));
+        }
+    }
+
+    boolean hasSnapshot() {
+        return snap != null;
+    }
+
+    /** local＝沒有伺服器快照（本機單機）；其餘是 free／me／other。 */
+    String status() {
+        return snap != null ? role : LOCAL;
+    }
+
+    Snap snapshot() {
+        return snap;
+    }
+
+    void setViewers(int n) {
+        viewers = Math.max(1, n);
+        if (viewers >= 2) {
+            lastSent = Long.MIN_VALUE / 2;
+        }
+    }
+
+    long serverNow() {
+        return clock.getAsLong() + offset;
+    }
+
+    /** 要開始駕駛（按方向鍵）：回傳是否允許。別人在開就擋下；沒同步時一律允許（本機駕駛）。 */
+    boolean requestDrive(Norm pose) {
+        if (snap == null) {
+            return true;
+        }
+        if (OTHER.equals(role)) {
+            return false;
+        }
+        if (ME.equals(role)) {
+            return true;
+        }
+        pendingUntil = clock.getAsLong() + CLAIM_PENDING_MS;
+        setRole(ME);
+        lastSent = clock.getAsLong();
+        sender.send("claim", payload(pose, null));
+        return true;
+    }
+
+    /** 每個畫面更新呼叫一次：我是駕駛才會送位置（節流）；hasInput 為此刻是否有按鍵。 */
+    boolean frame(long nowMs, Norm pose, boolean moving, boolean hasInput) {
+        if (snap == null || !ME.equals(role)) {
+            return false;
+        }
+        long gap = viewers >= 2 ? POSE_INTERVAL_MS : POSE_INTERVAL_ALONE_MS;
+        boolean want = hasInput || moving || lastMoving;
+        lastMoving = moving || hasInput;
+        if (!want || nowMs - lastSent < gap) {
+            return false;
+        }
+        lastSent = nowMs;
+        sender.send("pose", payload(pose, hasInput));
+        return true;
+    }
+
+    /** 主動交還（停手一陣子、離開焦點、分頁隱藏）。 */
+    boolean release() {
+        if (snap == null || !ME.equals(role)) {
+            return false;
+        }
+        pendingUntil = 0;
+        setRole(FREE);
+        sender.send("release", new JsonObject());
+        return true;
+    }
+
+    /** 連線斷了或換伺服器：回到本機單機。 */
+    void reset() {
+        snap = null;
+        pendingUntil = 0;
+        haveOffset = false;
+        offset = 0;
+        lastMoving = false;
+        viewers = 1;
+        setRole(LOCAL);
+    }
+
+    /**
+     * 別人在開時，現在潛水艇該在哪（最後位置＋短暫外插）；不是 other 或還沒有位置回 null。
+     */
+    Norm sampleOther() {
+        if (snap == null || !OTHER.equals(role) || !snap.hasPose) {
+            return null;
+        }
+        double dt = clamp((serverNow() - snap.at) / 1000.0, 0, EXTRAPOLATE_MAX_S);
+        return new Norm(clamp(snap.nx + snap.vx * dt, 0, 1), clamp(snap.u + snap.vy * dt, 0, 1),
+                snap.vx, snap.vy, snap.dir);
+    }
+
+    private static JsonObject payload(Norm n, Boolean input) {
+        JsonObject o = new JsonObject();
+        if (n != null) {
+            o.addProperty("nx", n.nx);
+            o.addProperty("u", n.u);
+            o.addProperty("vx", n.vx);
+            o.addProperty("vy", n.vy);
+            o.addProperty("dir", n.dir);
+        }
+        if (input != null) {
+            o.addProperty("input", input);
+        }
+        return o;
+    }
+}

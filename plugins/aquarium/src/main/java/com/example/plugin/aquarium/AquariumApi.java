@@ -1,6 +1,11 @@
 package com.example.plugin.aquarium;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -66,6 +71,59 @@ public final class AquariumApi {
     /** 灑飼料；x、y 為 0~1。回傳是否成功（被限流或失敗都安靜回 false）。 */
     public boolean feed(double x, double y) {
         return post("feed", x, y, "flake");
+    }
+
+    /** 灑指定種類的飼料（flake／shrimp／algae，與網頁共養缸同一組白名單）。 */
+    public boolean feed(double x, double y, String foodType) {
+        return post("feed", x, y, foodType == null ? "flake" : foodType);
+    }
+
+    /** #1405 潛水艇駕駛動作的回應；status 是 HTTP 狀態碼，body 可能為 null。 */
+    public static final class SubResult {
+        public final int status;
+        public final JsonObject body;
+
+        SubResult(int status, JsonObject body) {
+            this.status = status;
+            this.body = body;
+        }
+    }
+
+    /**
+     * 送出 claim／pose／release（同網頁 {@code POST /api/aquarium/sub}）。連不上回傳 null。
+     * 這是阻塞呼叫，請在背景執行緒用。
+     */
+    public SubResult subAction(String action, JsonObject payload) {
+        JsonObject o = payload == null ? new JsonObject() : payload.deepCopy();
+        o.addProperty("clientId", clientId);
+        o.addProperty("action", action);
+        try {
+            HttpResponse<String> r = send(HttpRequest.newBuilder(URI.create(base + "/api/aquarium/sub"))
+                    .timeout(TIMEOUT).header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(o.toString(), StandardCharsets.UTF_8)).build());
+            JsonObject body = null;
+            try {
+                JsonElement e = JsonParser.parseString(r.body());
+                body = e.isJsonObject() ? e.getAsJsonObject() : null;
+            } catch (RuntimeException ignored) {
+                // 沒有 JSON 本文也沒關係
+            }
+            return new SubResult(r.statusCode(), body);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /** 開啟 SSE 串流（{@code GET /api/aquarium/stream}）；呼叫端負責讀取與關閉。 */
+    public HttpResponse<InputStream> openStream() throws IOException {
+        HttpRequest req = HttpRequest.newBuilder(URI.create(base + "/api/aquarium/stream?clientId=" + clientId))
+                .timeout(TIMEOUT).header("Accept", "text/event-stream").GET().build();
+        try {
+            return http.send(req, HttpResponse.BodyHandlers.ofInputStream());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("interrupted", e);
+        }
     }
 
     public boolean bubble(double x, double y) {

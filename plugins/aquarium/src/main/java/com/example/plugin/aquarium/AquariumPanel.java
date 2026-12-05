@@ -2,6 +2,9 @@ package com.example.plugin.aquarium;
 
 import com.example.ui.CandyButton;
 import com.example.ui.UiFonts;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -17,24 +20,52 @@ import java.awt.FlowLayout;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.event.FocusAdapter;
+import java.awt.event.InputEvent;
+import java.awt.event.FocusEvent;
 import java.awt.event.HierarchyEvent;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
+import java.util.Random;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
  * 「像素水族箱」分頁（#1295）：純 Swing 2D，不用內嵌瀏覽器。
- * 分頁看不到時（切到別的分頁、視窗隱藏）計時器與網路輪詢全部停掉；不彈窗、不搶焦點、不發聲。
+ * 分頁看不到時（切到別的分頁、視窗隱藏）計時器與網路輪詢（含 SSE）全部停掉；不彈窗、不搶焦點、不發聲。
+ * <p>#1405：點一下水族箱後，方向鍵／WASD 可以駕駛潛水艇（沿用網頁 #1360 的 claim／pose／release，全站一艘）。
+ * #1407：缸下方一排餵食按鈕（薄片、豐年蝦、海藻錠）加同步狀態小字。
  */
 public final class AquariumPanel extends JPanel {
 
     static final int FRAME_MS = 60;
     static final long POLL_MS = 30_000L;
     static final long POST_GAP_MS = 1_200L;
-    static final String HINT = "點水面灑飼料；滑鼠移到魚身上看名字";
+    static final String HINT = "點水面灑飼料；滑鼠移到魚身上看名字；點一下水族箱後，用方向鍵或 WASD 駕駛潛水艇";
+    /** 停手這麼久就把潛水艇交還、回到自己游。 */
+    static final long DRIVE_IDLE_MS = 20_000L;
+    static final int DRIVE_FRAME_MS = 33;
+    static final long FEED_COOLDOWN_MS = 800L;
+    static final String NOTE_SYNCED = "已同步共養缸";
+    static final String NOTE_OFFLINE = "離線展示缸";
+    static final String NOTE_FAILED = "連線暫時失敗，僅本機";
+    static final String NOTE_DRIVE = "方向鍵／WASD 駕駛";
+    static final String NOTE_OTHER = "有人正在駕駛潛水艇";
+    static final String NOTE_TIP = "點一下水族箱後，用方向鍵或 WASD 駕駛潛水艇；停手一陣子或點到別處就自動交還。";
+
+    /** 餵食按鈕：id 與網頁共養缸同一組（flake／shrimp／algae），說明字對齊網頁。 */
+    static final String[][] FOODS = {
+        {AquariumSim.FLAKE, "薄片", "大家都吃"},
+        {AquariumSim.SHRIMP, "豐年蝦", "魚類最愛"},
+        {AquariumSim.ALGAE, "海藻錠", "沉底・水更清"},
+    };
     static final String OFFLINE_TEXT = "離線展示缸（啟用連線後與網頁版同缸）";
 
     private final Supplier<String> serverUrl;
@@ -53,6 +84,7 @@ public final class AquariumPanel extends JPanel {
     private final JLabel waterHint = fixedColorLabel(new Color(0x8FB3CC));
 
     static final Color BAR_BG = new Color(0x0A2846);
+    static final Color FOCUS_RING = new Color(0x8FB3CC);
 
     /** 主程式主題會把透明面板改成淺灰底；標題列裡的面板固定透明。 */
     private static JPanel clearPanel(java.awt.LayoutManager layout) {
@@ -72,6 +104,23 @@ public final class AquariumPanel extends JPanel {
             }
         };
     }
+    private final JLabel note = fixedColorLabel(STATUS_FG);
+    private final Random rnd = new Random();
+    private final AquariumSubSync subSync;
+    private final ExecutorService subNet = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "pixel-aquarium-sub");
+        t.setDaemon(true);
+        return t;
+    });
+    private final AtomicInteger subPending = new AtomicInteger();
+    private LongSupplier clockMs = System::currentTimeMillis;
+    private boolean subSession;
+    private long lastInputAt;
+    private long lastFeedAt;
+    private boolean lastFailed;
+    private String apiUrl;
+    private AquariumApi apiCached;
+    private AquariumSubStream stream;
     private final Timer timer;
     private final ExecutorService net = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "pixel-aquarium-net");
@@ -142,6 +191,10 @@ public final class AquariumPanel extends JPanel {
         add(top, BorderLayout.NORTH);
         add(view, BorderLayout.CENTER);
 
+        add(buildFoodBar(), BorderLayout.SOUTH);
+        subSync = new AquariumSubSync(() -> clockMs.getAsLong(), this::sendSub, (next, prev) -> updateNote());
+        updateNote();
+
         sim.sync(state);
         timer = new Timer(FRAME_MS, e -> tick());
         timer.setCoalesce(true);
@@ -162,13 +215,20 @@ public final class AquariumPanel extends JPanel {
             timer.start();
         } else {
             timer.stop();
+            // 分頁看不到：把潛水艇交還、關掉 SSE，網路完全安靜
+            endSession(true);
+            stopStream();
+            subSync.reset();
         }
     }
 
     /** 外掛停用／視窗關閉時呼叫。 */
     public void dispose() {
         timer.stop();
+        endSession(true);
+        stopStream();
         net.shutdownNow();
+        subNet.shutdown();
     }
 
     boolean isAnimatingForTests() {
@@ -183,12 +243,16 @@ public final class AquariumPanel extends JPanel {
         lastFrame = now;
         advance(dt);
         pollIfDue();
+        if (stream != null) {
+            stream.checkIdle(System.currentTimeMillis());
+        }
         view.repaint();
     }
 
     /** 往前推 dt 秒並重畫小畫布（測試可直接呼叫）。 */
     void advance(double dt) {
         time += dt;
+        updateSub();
         sim.step(dt);
         renderCanvas();
     }
@@ -210,8 +274,9 @@ public final class AquariumPanel extends JPanel {
             return;
         }
         nextPoll = nowMs + POLL_MS;
-        AquariumApi api = AquariumApi.forUrl(serverUrl.get());
+        AquariumApi api = currentApi();
         if (api == null) {
+            stopStream();
             if (live) {
                 live = false;
                 state = AquariumState.demo();
@@ -220,6 +285,7 @@ public final class AquariumPanel extends JPanel {
             refreshStatus();
             return;
         }
+        ensureStream(api);
         polling = true;
         net.execute(() -> {
             AquariumState fetched = null;
@@ -252,6 +318,7 @@ public final class AquariumPanel extends JPanel {
     }
 
     private void refreshStatus(boolean failed) {
+        lastFailed = failed;
         String text;
         if (live && !failed) {
             text = "共養缸 · " + state.creatures.size() + "/" + state.cap + " 隻 · "
@@ -268,6 +335,7 @@ public final class AquariumPanel extends JPanel {
         String tip = (live ? "與網頁版同一缸。" : "") + (murky ? "水質 0–100，80 以上算清澈；在網頁版餵藻類能讓水變清。" : "") + HINT;
         status.setToolTipText(tip);
         waterHint.setToolTipText(tip);
+        updateNote();
     }
 
     /** 「水質 64」或「水質清澈」；舊伺服器沒給數字時退回文字。 */
@@ -299,14 +367,324 @@ public final class AquariumPanel extends JPanel {
             return;
         }
         lastPost = now;
-        AquariumApi api = AquariumApi.forUrl(serverUrl.get());
+        AquariumApi api = currentApi();
         if (api != null) {
-            net.execute(() -> api.feed(x / AquariumSim.W, y / AquariumSim.H));
+            double nx = x / sim.width();
+            double ny = y / sim.height();
+            net.execute(() -> api.feed(nx, ny));
         }
     }
 
     private void addBubble(double x, double y) {
         sim.bubble(x, y);
+    }
+
+    // ---------------------------------------------------------------- 下方餵食列（#1407）
+
+    private JPanel buildFoodBar() {
+        JPanel bar = new JPanel(new BorderLayout(6, 0)) {
+            @Override
+            public Color getBackground() {
+                return BAR_BG;
+            }
+
+            @Override
+            public boolean isOpaque() {
+                return true;
+            }
+        };
+        bar.setBorder(new EmptyBorder(2, 6, 2, 6));
+        JPanel buttons = clearPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        JLabel caption = fixedColorLabel(new Color(0x8FB3CC));
+        caption.setFont(UiFonts.chinesePlain(11));
+        caption.setText("餵食");
+        buttons.add(caption);
+        int height = 0;
+        for (String[] food : FOODS) {
+            CandyButton b = new CandyButton(food[1], CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
+            b.setFont(UiFonts.chinesePlain(12));
+            b.setFocusable(false);
+            b.setToolTipText(food[1] + "：" + food[2] + "（與網頁版共養缸同一組飼料）");
+            b.addActionListener(e -> feed(food[0]));
+            buttons.add(b);
+            height = Math.max(height, b.getPreferredSize().height);
+        }
+        note.setFont(UiFonts.chinesePlain(11));
+        note.setHorizontalAlignment(JLabel.RIGHT);
+        note.setMinimumSize(new Dimension(0, 0));
+        note.setToolTipText(NOTE_TIP);
+        int barH = Math.max(28, height + 6);
+        bar.setPreferredSize(new Dimension(10, barH));
+        bar.setMinimumSize(new Dimension(10, barH));
+        bar.add(buttons, BorderLayout.WEST);
+        bar.add(note, BorderLayout.CENTER);
+        return bar;
+    }
+
+    /** 按下餵食鈕：本機落下幾顆；有連線時同步一次餵食（與網頁同一個 API 與水質規則）。 */
+    void feed(String type) {
+        long now = clockMs.getAsLong();
+        if (now - lastFeedAt < FEED_COOLDOWN_MS) {
+            return;
+        }
+        lastFeedAt = now;
+        int w = sim.width();
+        double cx = 14 + rnd.nextDouble() * Math.max(1, w - 28);
+        int n = AquariumSim.ALGAE.equals(type) ? 2 + rnd.nextInt(2) : 3 + rnd.nextInt(3);
+        for (int i = 0; i < n; i++) {
+            sim.dropFood(cx + (rnd.nextDouble() - 0.5) * 16, 8 + rnd.nextDouble() * 4, type);
+        }
+        if (!live) {
+            return;
+        }
+        AquariumApi api = currentApi();
+        if (api == null) {
+            return;
+        }
+        double nx = cx / w;
+        double ny = 10.0 / sim.height();
+        boolean streaming = stream != null && stream.isConnected();
+        net.execute(() -> {
+            boolean ok = api.feed(nx, ny, type);
+            if (ok && !streaming) {
+                // 沒有 SSE 時，餵完過一下子主動重新取一次水質
+                SwingUtilities.invokeLater(() -> nextPoll = Math.min(nextPoll, System.currentTimeMillis() + 2_600L));
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------- 潛水艇駕駛（#1405）
+
+    /** 同一個網址共用同一個 AquariumApi，clientId 才會穩定（SSE 與駕駛動作要用同一個）。 */
+    private AquariumApi currentApi() {
+        String u = serverUrl.get();
+        if (u == null || u.isBlank()) {
+            apiUrl = null;
+            apiCached = null;
+            return null;
+        }
+        if (!u.equals(apiUrl)) {
+            apiUrl = u;
+            apiCached = AquariumApi.forUrl(u);
+        }
+        return apiCached;
+    }
+
+    private void ensureStream(AquariumApi api) {
+        if (stream != null && stream.api() == api) {
+            return;
+        }
+        stopStream();
+        subSync.reset();
+        StreamListener l = new StreamListener();
+        AquariumSubStream s = new AquariumSubStream(api, l);
+        l.owner = s;
+        stream = s;
+        s.start();
+    }
+
+    private void stopStream() {
+        AquariumSubStream s = stream;
+        stream = null;
+        if (s != null) {
+            s.stop();
+            subSync.reset();
+        }
+    }
+
+    /** SSE 回呼（背景執行緒）轉回事件緒；已被換掉的舊串流事件直接忽略。 */
+    private final class StreamListener implements AquariumSubStream.Listener {
+        AquariumSubStream owner;
+
+        @Override
+        public void onEvent(String event, String data) {
+            SwingUtilities.invokeLater(() -> {
+                if (owner == stream) {
+                    handleStreamEvent(event, data);
+                }
+            });
+        }
+
+        @Override
+        public void onConnection(boolean connected) {
+            SwingUtilities.invokeLater(() -> {
+                if (owner == stream && !connected) {
+                    subSync.reset();
+                    updateNote();
+                }
+            });
+        }
+    }
+
+    void handleStreamEvent(String event, String data) {
+        JsonElement json;
+        try {
+            json = JsonParser.parseString(data);
+        } catch (RuntimeException e) {
+            return;
+        }
+        switch (event) {
+            case "sub":
+                subSync.applySnapshot(json);
+                break;
+            case "viewers":
+                if (json.isJsonObject() && json.getAsJsonObject().has("count")) {
+                    try {
+                        subSync.setViewers(json.getAsJsonObject().get("count").getAsInt());
+                    } catch (RuntimeException ignored) {
+                        // 人數壞掉就維持原值
+                    }
+                }
+                break;
+            case "tank":
+                try {
+                    applyFetched(AquariumState.parse(data));
+                } catch (RuntimeException ignored) {
+                    // 格式不對就等下一次輪詢
+                }
+                break;
+            default:
+                break;
+        }
+        updateNote();
+    }
+
+    private void sendSub(String action, JsonObject payload) {
+        AquariumApi api = currentApi();
+        if (api == null) {
+            return;
+        }
+        boolean pose = "pose".equals(action);
+        if (pose && subPending.get() > 0) {
+            return;
+        }
+        subPending.incrementAndGet();
+        try {
+            subNet.execute(() -> {
+                AquariumApi.SubResult res = null;
+                try {
+                    res = api.subAction(action, payload);
+                } finally {
+                    subPending.decrementAndGet();
+                }
+                AquariumApi.SubResult r = res;
+                if (r != null) {
+                    SwingUtilities.invokeLater(() -> {
+                        if (stream != null && stream.api() == api) {
+                            subSync.handleResponse(r.status, r.body);
+                            updateNote();
+                        }
+                    });
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            subPending.decrementAndGet();
+        }
+    }
+
+    private AquariumSubSync.Norm poseNorm() {
+        AquariumSubmarine s = sim.sub();
+        return AquariumSubSync.toNorm(s.x, s.y, s.vx, s.vy, s.dir, sim.width(), AquariumBackdrop.SURFACE, sim.floor());
+    }
+
+    /** 每個畫面更新前呼叫：決定潛水艇現在是自己游、本機駕駛，還是跟著別人的位置。 */
+    private void updateSub() {
+        long now = clockMs.getAsLong();
+        AquariumSubmarine.Input input = sim.subInput();
+        boolean keys = input.active();
+        String role = subSync.status();
+        if (keys && !subSession) {
+            if (subSync.requestDrive(poseNorm())) {
+                subSession = true;
+                lastInputAt = now;
+                timer.setDelay(DRIVE_FRAME_MS);
+            }
+        } else if (subSession) {
+            if (keys) {
+                lastInputAt = now;
+            }
+            if (AquariumSubSync.OTHER.equals(role)) {
+                endSession(false);
+            } else if (AquariumSubSync.FREE.equals(role) && subSync.hasSnapshot()) {
+                // 同步剛連上（或伺服器先交還了）而我還在開：重新領取，被別人搶走就讓位
+                if (!subSync.requestDrive(poseNorm())) {
+                    endSession(false);
+                }
+            } else if (now - lastInputAt >= DRIVE_IDLE_MS) {
+                endSession(true);
+            }
+        }
+        if (subSession) {
+            AquariumSubmarine s = sim.sub();
+            subSync.frame(now, poseNorm(), s.speed() > 0.8, keys);
+            sim.setSubMode(AquariumSubmarine.Mode.DRIVE, null);
+        } else if (AquariumSubSync.OTHER.equals(subSync.status())) {
+            sim.setSubMode(AquariumSubmarine.Mode.FOLLOW, subSync.sampleOther());
+        } else {
+            sim.setSubMode(AquariumSubmarine.Mode.CRUISE, null);
+        }
+        updateNote();
+    }
+
+    /** 結束本機駕駛：交還潛水艇，回到自己游（會先平順開回原本的軌跡）。 */
+    private void endSession(boolean release) {
+        if (!subSession) {
+            return;
+        }
+        subSession = false;
+        timer.setDelay(FRAME_MS);
+        if (release) {
+            subSync.release();
+        }
+        sim.setSubMode(AquariumSubmarine.Mode.CRUISE, null);
+    }
+
+    void pollNowForTests() {
+        nextPoll = 0;
+        pollIfDue();
+    }
+
+    boolean isDrivingForTests() {
+        return subSession;
+    }
+
+    AquariumSubSync subSyncForTests() {
+        return subSync;
+    }
+
+    void setClockForTests(LongSupplier clock) {
+        this.clockMs = clock;
+    }
+
+    void handleKeyForTests(int keyCode, boolean down) {
+        view.applyKey(keyCode, down, 0);
+    }
+
+    void focusLostForTests() {
+        view.onFocusLost();
+    }
+
+    String noteTextForTests() {
+        return note.getText();
+    }
+
+    private void updateNote() {
+        String role = subSync == null ? AquariumSubSync.LOCAL : subSync.status();
+        String text;
+        if (AquariumSubSync.OTHER.equals(role)) {
+            text = NOTE_OTHER;
+        } else if (subSession || view.isFocusOwner()) {
+            text = NOTE_DRIVE;
+        } else if (live && !lastFailed) {
+            text = NOTE_SYNCED;
+        } else if (live) {
+            text = NOTE_FAILED;
+        } else {
+            text = NOTE_OFFLINE;
+        }
+        if (!text.equals(note.getText())) {
+            note.setText(text);
+        }
     }
 
     AquariumSim simForTests() {
@@ -360,15 +738,51 @@ public final class AquariumPanel extends JPanel {
             });
             setToolTipText("");
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            // #1405：只有使用者點了水族箱才收方向鍵。平常不可聚焦，免得分頁一出現焦點就被搬過來；
+            // 點擊時才暫時開放聚焦，失去焦點後又關掉。輸入法關掉，注音輸入法開著也收得到實體按鍵。
+            setFocusable(false);
+            enableInputMethods(false);
+            addKeyListener(new KeyAdapter() {
+                @Override
+                public void keyPressed(KeyEvent e) {
+                    if (applyKey(e.getKeyCode(), true, e.getModifiersEx())) {
+                        e.consume();
+                    }
+                }
+
+                @Override
+                public void keyReleased(KeyEvent e) {
+                    if (applyKey(e.getKeyCode(), false, 0)) {
+                        e.consume();
+                    }
+                }
+            });
+            addFocusListener(new FocusAdapter() {
+                @Override
+                public void focusGained(FocusEvent e) {
+                    updateNote();
+                    repaint();
+                }
+
+                @Override
+                public void focusLost(FocusEvent e) {
+                    onFocusLost();
+                }
+            });
             MouseAdapter m = new MouseAdapter() {
                 @Override
                 public void mousePressed(MouseEvent e) {
+                    setFocusable(true);
+                    requestFocusInWindow();
                     double[] p = toWorld(e.getX(), e.getY());
                     if (p == null) {
                         return;
                     }
                     if (SwingUtilities.isRightMouseButton(e)) {
                         addBubble(p[0], p[1]);
+                    } else if (sim.sub().hit(p[0], p[1], 3)) {
+                        // 點潛水艇只取得焦點（準備駕駛），不在它身上灑飼料
+                        return;
                     } else if (p[1] < sim.floor()) {
                         dropFood(p[0], p[1]);
                     }
@@ -379,6 +793,9 @@ public final class AquariumPanel extends JPanel {
                     double[] p = toWorld(e.getX(), e.getY());
                     AquariumSim.Swimmer s = p == null ? null : sim.swimmerAt(p[0], p[1], 12);
                     String tip = s == null ? null : s.creature.label();
+                    if (s == null && p != null && sim.sub().hit(p[0], p[1], 4)) {
+                        tip = "潛水艇：點一下水族箱後，用方向鍵或 WASD 駕駛";
+                    }
                     if (tip == null ? getToolTipText() != null : !tip.equals(getToolTipText())) {
                         setToolTipText(tip);
                     }
@@ -386,6 +803,44 @@ public final class AquariumPanel extends JPanel {
             };
             addMouseListener(m);
             addMouseMotionListener(m);
+        }
+
+        /** 方向鍵／WASD → 潛水艇輸入；回傳是否為駕駛鍵（要攔下，不讓外層捲動或切換）。 */
+        boolean applyKey(int keyCode, boolean down, int modifiers) {
+            if (down && (modifiers & (InputEvent.CTRL_DOWN_MASK | InputEvent.META_DOWN_MASK
+                    | InputEvent.ALT_DOWN_MASK)) != 0) {
+                return false;
+            }
+            AquariumSubmarine.Input in = sim.subInput();
+            switch (keyCode) {
+                case KeyEvent.VK_UP:
+                case KeyEvent.VK_W:
+                    in.up = down;
+                    return true;
+                case KeyEvent.VK_DOWN:
+                case KeyEvent.VK_S:
+                    in.down = down;
+                    return true;
+                case KeyEvent.VK_LEFT:
+                case KeyEvent.VK_A:
+                    in.left = down;
+                    return true;
+                case KeyEvent.VK_RIGHT:
+                case KeyEvent.VK_D:
+                    in.right = down;
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /** 焦點離開水族箱：放掉所有按鍵、交還潛水艇，按鍵不會影響其他欄位。 */
+        void onFocusLost() {
+            setFocusable(false);
+            sim.subInput().clear();
+            endSession(true);
+            updateNote();
+            repaint();
         }
 
         private double[] toWorld(int mx, int my) {
@@ -408,6 +863,11 @@ public final class AquariumPanel extends JPanel {
                 g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
                 g.drawImage(canvas, 0, 0, getWidth(), getHeight(), null);
+                if (isFocusOwner()) {
+                    // 取得焦點的低調提示：缸邊一圈淡淡的亮線
+                    g.setColor(FOCUS_RING);
+                    g.drawRect(0, 0, getWidth() - 1, getHeight() - 1);
+                }
             } finally {
                 g.dispose();
             }

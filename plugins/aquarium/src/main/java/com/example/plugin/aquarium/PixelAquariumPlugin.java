@@ -44,6 +44,12 @@ public final class PixelAquariumPlugin implements SysHelperPlugin {
         return TabOrder.PIXEL_AQUARIUM;
     }
 
+    /** 缸跟著分頁高度伸縮，下方餵食列固定貼底（#1407）。 */
+    @Override
+    public boolean fillsHeight() {
+        return true;
+    }
+
     @Override
     public JComponent createPanel(PluginContext context) {
         // 伺服器網址由主程式透過 PluginContext 提供；沒啟用連線時為 null。

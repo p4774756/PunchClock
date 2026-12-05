@@ -19,6 +19,10 @@ final class AquariumArt {
     private static final Color BUBBLE_HI = Color.WHITE;
     private static final Color PELLET = new Color(0xC98A3C);
     private static final Color PELLET_HI = new Color(0xF0C070);
+    private static final Color SHRIMP_FOOD = new Color(0xFF8A6A);
+    private static final Color SHRIMP_FOOD_HI = new Color(0xFFD0B8);
+    private static final Color ALGAE_FOOD = new Color(0x4F8A2E);
+    private static final Color ALGAE_FOOD_HI = new Color(0xA6E07A);
     private static final Color JELLY_OUTLINE = new Color(0x8A5FD6);
     private static final Color JELLY_FILL = new Color(0xC4A3FF);
     private static final Color JELLY_LIGHT = new Color(0xF2E6FF);
@@ -77,9 +81,11 @@ final class AquariumArt {
         blitDecor(g, "glowing_coral", scene.coralX, scene.coralY, time);
 
         for (AquariumSim.Food f : sim.food()) {
-            g.setColor(PELLET);
+            boolean shrimp = AquariumSim.SHRIMP.equals(f.type);
+            boolean algae = AquariumSim.ALGAE.equals(f.type);
+            g.setColor(shrimp ? SHRIMP_FOOD : algae ? ALGAE_FOOD : PELLET);
             g.fillRect((int) f.x, (int) f.y, 2, 2);
-            g.setColor(PELLET_HI);
+            g.setColor(shrimp ? SHRIMP_FOOD_HI : algae ? ALGAE_FOOD_HI : PELLET_HI);
             g.fillRect((int) f.x, (int) f.y, 1, 1);
         }
         for (AquariumSim.Bubble b : sim.bubbles()) {
@@ -156,12 +162,11 @@ final class AquariumArt {
     }
 
     private static void drawSub(Graphics2D g, AquariumSim sim, double time) {
-        int w = sim.width();
-        int floor = sim.floor();
-        int x = (int) Math.round(w * 0.22 + Math.sin(time * 0.22) * (w * 0.16));
-        int y = (int) Math.round(floor * 0.62 + Math.sin(time * 0.17) * 8);
-        int dir = Math.cos(time * 0.22) >= 0 ? 1 : -1;
-        int frame = (int) Math.floor(time * 8) & 3;
+        AquariumSubmarine sub = sim.sub();
+        int x = (int) Math.round(sub.x);
+        int y = (int) Math.round(sub.y);
+        int dir = sub.dir < 0 ? -1 : 1;
+        int frame = (int) Math.floor(time * (sub.speed() > 14 ? 14 : 8)) & 3;
         BufferedImage img = AquariumSprites.sub(frame, dir);
         AquariumSprites.blitCentered(g, img, x, y);
         // 頭燈：往前一小道光

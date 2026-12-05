@@ -48,7 +48,13 @@ public final class AquariumSim {
         public double y;
         public double age;
         public boolean settled;
+        /** flake 薄片、shrimp 豐年蝦、algae 海藻錠（與網頁共養缸同一組）。 */
+        public String type = FLAKE;
     }
+
+    public static final String FLAKE = "flake";
+    public static final String SHRIMP = "shrimp";
+    public static final String ALGAE = "algae";
 
     public static final class Bubble {
         public double x;
@@ -74,6 +80,9 @@ public final class AquariumSim {
     private final List<Bubble> bubbles = new ArrayList<>();
     private int eaten;
     private double clock;
+    private final AquariumSubmarine sub = new AquariumSubmarine();
+    private final AquariumSubmarine.Input subInput = new AquariumSubmarine.Input();
+    private AquariumSubSync.Norm subOther;
 
     public AquariumSim(long seed) {
         this.rnd = new Random(seed);
@@ -109,6 +118,7 @@ public final class AquariumSim {
             f.x *= sx;
             f.y *= sy;
         }
+        sub.scale(sx, sy);
         for (Bubble b : bubbles) {
             b.x *= sx;
             b.y *= sy;
@@ -216,13 +226,42 @@ public final class AquariumSim {
     }
 
     public void dropFood(double x, double y) {
+        dropFood(x, y, FLAKE);
+    }
+
+    public void dropFood(double x, double y, String type) {
         if (food.size() >= MAX_FOOD) {
             food.remove(0);
         }
         Food f = new Food();
-        f.x = clamp(x, 2, W - 3);
+        f.x = clamp(x, 2, Math.max(3, w - 3));
         f.y = clamp(y, 2, floor);
+        f.type = SHRIMP.equals(type) || ALGAE.equals(type) ? type : FLAKE;
         food.add(f);
+    }
+
+    /** 這隻生物吃不吃這種飼料：海藻錠只有海龜、蝦、蟹吃，其他飼料大家都吃（對齊網頁）。 */
+    static boolean canEat(AquariumState.Creature c, Food f) {
+        if (ALGAE.equals(f.type)) {
+            return "turtle".equals(c.species) || "shrimp".equals(c.species) || "crab".equals(c.species);
+        }
+        return true;
+    }
+
+    // ---------------------------------------------------------------- 潛水艇（#1405）
+
+    public AquariumSubmarine sub() {
+        return sub;
+    }
+
+    AquariumSubmarine.Input subInput() {
+        return subInput;
+    }
+
+    /** 切換潛水艇狀態；other 只在 FOLLOW 時用（別人在開時的相對位置）。 */
+    void setSubMode(AquariumSubmarine.Mode mode, AquariumSubSync.Norm other) {
+        sub.mode = mode;
+        subOther = other;
     }
 
     public void bubble(double x, double y) {
@@ -235,6 +274,8 @@ public final class AquariumSim {
     /** 往前推 dt 秒（建議 ≤ 0.2）。 */
     public void step(double dt) {
         clock += dt;
+        sub.step(dt, clock, w, AquariumBackdrop.SURFACE, floor, subInput, subOther);
+        stepSubTail(dt);
         stepFood(dt);
         for (Swimmer s : order) {
             stepSwimmer(s, dt);
@@ -251,12 +292,22 @@ public final class AquariumSim {
         }
     }
 
+    /** 潛水艇開得夠快時，尾巴吐一顆小氣泡。 */
+    private void stepSubTail(double dt) {
+        sub.tailClock += dt;
+        if (sub.speed() > 14 && sub.tailClock >= 0.32 && bubbles.size() < MAX_BUBBLES) {
+            sub.tailClock = 0;
+            bubbles.add(new Bubble(sub.x - sub.dir * (AquariumSubmarine.W / 2 + 1), sub.y + 1,
+                    rnd.nextDouble() * 6.28, 1));
+        }
+    }
+
     private void stepFood(double dt) {
         for (Iterator<Food> it = food.iterator(); it.hasNext(); ) {
             Food f = it.next();
             f.age += dt;
             if (!f.settled) {
-                f.y += 9 * dt;
+                f.y += (ALGAE.equals(f.type) ? 16 : SHRIMP.equals(f.type) ? 7 : 9) * dt;
                 if (f.y >= floor + 1) {
                     f.y = floor + 1;
                     f.settled = true;
@@ -312,6 +363,9 @@ public final class AquariumSim {
         boolean bottom = s.creature.bottomDweller();
         for (Food f : food) {
             if (bottom && !f.settled) {
+                continue;
+            }
+            if (!canEat(s.creature, f)) {
                 continue;
             }
             double d = Math.hypot(f.x - s.x, f.y - s.y);
