@@ -29,6 +29,8 @@ public final class PluginManager {
     private final Map<String, SysHelperPlugin> registered = new LinkedHashMap<>();
     private final List<SysHelperPlugin> started = new ArrayList<>();
     private final java.util.Set<String> failedPanels = new java.util.HashSet<>();
+    /** 已建立的分頁：執行中載入外掛後重排分頁時沿用，不重複呼叫 createPanel。 */
+    private final Map<String, JComponent> createdPanels = new LinkedHashMap<>();
     private final Set<String> disabled = new TreeSet<>();
     private List<SysHelperPlugin> ordered = Collections.emptyList();
 
@@ -105,10 +107,17 @@ public final class PluginManager {
             if (!hasTab(plugin)) {
                 continue;
             }
+            if (failedPanels.contains(plugin.id())) {
+                continue;
+            }
             try {
-                JComponent panel = plugin.createPanel(context);
+                JComponent panel = createdPanels.get(plugin.id());
                 if (panel == null) {
-                    throw new IllegalStateException("createPanel 回傳 null");
+                    panel = plugin.createPanel(context);
+                    if (panel == null) {
+                        throw new IllegalStateException("createPanel 回傳 null");
+                    }
+                    createdPanels.put(plugin.id(), panel);
                 }
                 tabs.add(new PluginTabs.Entry(plugin.id(), plugin.displayName(), plugin.tooltip(),
                         plugin.tabOrder(), plugin.fillsHeight(), panel));
@@ -174,6 +183,26 @@ public final class PluginManager {
 
     private static boolean isCoreTabId(String id) {
         return PluginTabs.SETTINGS_ID.equals(id) || PluginTabs.LOG_ID.equals(id);
+    }
+
+    /** 啟動單一外掛（執行中安裝後立即生效）；已啟動或分頁建立失敗過就略過。 */
+    public void startIfNeeded(PluginContext context, String id) {
+        if (context == null || id == null) {
+            return;
+        }
+        SysHelperPlugin plugin = find(id);
+        if (plugin == null || started.contains(plugin) || failedPanels.contains(id)) {
+            return;
+        }
+        try {
+            plugin.onStart(context);
+            started.add(plugin);
+        } catch (RuntimeException e) {
+            if (plugin.essential()) {
+                throw e;
+            }
+            log.accept("[錯誤] [外掛] " + id + " 啟動失敗，已略過：" + e);
+        }
     }
 
     /** 依序啟動外掛。非核心外掛失敗只記錄；核心外掛失敗則往外丟。 */

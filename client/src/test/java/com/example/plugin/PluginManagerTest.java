@@ -49,6 +49,17 @@ public class PluginManagerTest {
     }
 
     @Test
+    public void createTabsReusesPanelsWhenCalledAgain() {
+        FakePlugin a = new FakePlugin("a", 100);
+        assertTrue(manager.register(a));
+        JComponent first = manager.createTabs(context).get(0).panel();
+        assertTrue(manager.register(new FakePlugin("b", 200)));
+        List<PluginTabs.Entry> again = manager.createTabs(context);
+        assertEquals(2, again.size());
+        assertSame("執行中重排分頁不可重建已存在的分頁", first, again.get(0).panel());
+    }
+
+    @Test
     public void blankIdIsSkipped() {
         assertFalse(manager.register(new FakePlugin(" ", 1)));
         assertTrue(manager.plugins().isEmpty());

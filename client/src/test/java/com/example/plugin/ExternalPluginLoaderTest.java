@@ -87,6 +87,34 @@ public class ExternalPluginLoaderTest {
     }
 
     @Test
+    public void loadJarSkipsDuplicateId() throws Exception {
+        Path dir = tmp.newFolder("dup").toPath();
+        PluginJars.write(dir.resolve("first.jar"), "dup-id", "One", "1.0.0", "4.0.0", PluginApi.VERSION);
+        PluginJars.write(dir.resolve("second.jar"), "dup-id", "Two", "1.0.1", "4.0.0", PluginApi.VERSION);
+        PluginManager manager = new PluginManager(logs::add);
+        ExternalPluginLoader loader = new ExternalPluginLoader(dir, "4.5.0", PluginApi.VERSION, PluginJars.hidingParent(),
+                logs::add, false);
+
+        assertTrue(loader.loadJar(dir.resolve("first.jar"), manager, null).success());
+        ExternalPluginLoader.SingleLoadResult again = loader.loadJar(dir.resolve("second.jar"), manager, null);
+        assertFalse(again.success());
+        assertEquals(1, manager.plugins().size());
+    }
+
+    @Test
+    public void loadJarClosesClassLoaderOnFailure() throws Exception {
+        Path dir = tmp.newFolder("fail").toPath();
+        PluginJars.write(dir.resolve("boom.jar"), "boom", "boom", "1.0.0", "4.0.0", PluginApi.VERSION);
+        PluginManager manager = new PluginManager(logs::add);
+        ExternalPluginLoader loader = new ExternalPluginLoader(dir, "4.5.0", PluginApi.VERSION, PluginJars.hidingParent(),
+                logs::add, false);
+
+        ExternalPluginLoader.SingleLoadResult result = loader.loadJar(dir.resolve("boom.jar"), manager, null);
+        assertFalse(result.success());
+        assertTrue(manager.find("boom") == null);
+    }
+
+    @Test
     public void devCoreVersionDoesNotBlockMinCore() {
         assertTrue(ExternalPluginLoader.isCoreNewEnough("dev", "9.0.0", false));
         assertTrue(ExternalPluginLoader.isCoreNewEnough("4.0.0", "9.0.0", true));

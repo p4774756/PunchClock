@@ -89,17 +89,21 @@ public final class PluginTabs {
 
     /** 依序加入分頁，沿用原本的「候補糖果捲軸」包裝與提示文字。 */
     public void installInto(JTabbedPane tabs) {
+        installInto(tabs, 0);
+    }
+
+    /** 從指定索引起依序加入分頁。 */
+    public void installInto(JTabbedPane tabs, int startIndex) {
+        int index = startIndex;
         for (Entry entry : entries) {
-            JComponent wrapped = entry.fillsHeight()
-                    ? CompactShellPanels.wrapFill(entry.panel(), true)
-                    : CompactShellPanels.wrap(entry.panel(), true);
-            tabs.addTab(entry.title(), wrapped);
+            JComponent wrapped = wrap(entry);
+            tabs.insertTab(entry.title(), null, wrapped, entry.tooltip(), index++);
         }
-        for (int i = 0; i < entries.size(); i++) {
-            String tooltip = entries.get(i).tooltip();
-            if (!tooltip.isEmpty()) {
-                tabs.setToolTipTextAt(i, tooltip);
-            }
-        }
+    }
+
+    static JComponent wrap(Entry entry) {
+        return entry.fillsHeight()
+                ? CompactShellPanels.wrapFill(entry.panel(), true)
+                : CompactShellPanels.wrap(entry.panel(), true);
     }
 }
