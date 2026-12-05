@@ -147,13 +147,7 @@ public class PanelFactory {
                 "下載並重新啟動。設定與排程會保留。");
         refs.applyUpdateButton.setEnabled(false);
 
-        JPanel updateActions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        updateActions.setOpaque(false);
-        updateActions.setAlignmentX(Component.LEFT_ALIGNMENT);
-        updateActions.add(refs.checkUpdateButton);
-        updateActions.add(refs.applyUpdateButton);
-        Dimension updateActionsPref = updateActions.getPreferredSize();
-        updateActions.setMaximumSize(new Dimension(Integer.MAX_VALUE, updateActionsPref.height));
+        JPanel updateActions = wrappingButtonRow(refs.checkUpdateButton, refs.applyUpdateButton);
 
         JPanel updates = fittingColumn();
         updates.add(refs.updateStatusTitle);
@@ -356,33 +350,30 @@ public class PanelFactory {
         JPanel statusRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         statusRow.setOpaque(false);
         statusRow.add(refs.lanHubStatusLabel);
-        JPanel urlRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        urlRow.setOpaque(false);
-        urlRow.add(urlLabel);
-        urlRow.add(refs.lanHubUrlField);
-        JPanel tokenRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        tokenRow.setOpaque(false);
-        tokenRow.add(tokenLabel);
-        tokenRow.add(refs.lanHubTokenField);
-        tokenRow.add(refs.lanHubCopyButton);
+        // 標籤在上、欄位吃滿寬度，避免窄視窗時欄位折到下一列並蓋住 Token 標籤。
+        JPanel urlRow = formRowStretch(urlLabel, refs.lanHubUrlField);
+        JPanel tokenRow = formRowStretch(tokenLabel, refs.lanHubTokenField);
+        // 按鈕獨立一列，避免窄視窗時被下方說明框蓋住。
+        JPanel copyRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        copyRow.setOpaque(false);
+        copyRow.add(refs.lanHubCopyButton);
         pinRow(enableRow);
         pinRow(portRow);
         pinRow(statusRow);
-        pinRow(urlRow);
-        pinRow(tokenRow);
+        pinRow(copyRow);
 
-        JTextArea help = new FittingTextArea();
-        help.setEditable(false);
-        help.setLineWrap(true);
-        help.setWrapStyleWord(true);
-        help.setFont(UiFonts.chinesePlain(12));
-        CandyTextField.dressArea(help);
-        help.setForeground(NightTheme.MUTED);
-        help.setText("只綁在這台的區網位址、一定要 Token；資料只放記憶體，關掉就清空。\n"
+        refs.lanHubHelpArea = new FittingTextArea();
+        refs.lanHubHelpArea.setEditable(false);
+        refs.lanHubHelpArea.setLineWrap(true);
+        refs.lanHubHelpArea.setWrapStyleWord(true);
+        refs.lanHubHelpArea.setFont(UiFonts.chinesePlain(12));
+        CandyTextField.dressArea(refs.lanHubHelpArea);
+        refs.lanHubHelpArea.setForeground(NightTheme.MUTED);
+        refs.lanHubHelpArea.setText("只綁在這台的區網位址、一定要 Token；資料只放記憶體，關掉就清空。\n"
                 + "目前支援心跳、線上同事、文字／圖片訊息與同事直傳檔案（檔案只放記憶體）。");
-        fitRelayHelp(help);
-        help.setColumns(18);
-        help.setAlignmentX(Component.LEFT_ALIGNMENT);
+        fitRelayHelp(refs.lanHubHelpArea);
+        refs.lanHubHelpArea.setColumns(18);
+        refs.lanHubHelpArea.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         column.add(enableRow);
         column.add(Box.createVerticalStrut(4));
@@ -394,7 +385,9 @@ public class PanelFactory {
         column.add(Box.createVerticalStrut(4));
         column.add(tokenRow);
         column.add(Box.createVerticalStrut(4));
-        column.add(help);
+        column.add(copyRow);
+        column.add(Box.createVerticalStrut(4));
+        column.add(refs.lanHubHelpArea);
         return column;
     }
 
@@ -578,8 +571,8 @@ public class PanelFactory {
 
         @Override
         public void setBounds(int x, int y, int width, int height) {
-            int need = width > 1 ? measureHeight(width) : height;
-            super.setBounds(x, y, width, Math.max(height, need));
+            // 只使用排版給的範圍，不可自行長高蓋住上方的按鈕列。
+            super.setBounds(x, y, width, height);
         }
 
         @Override
@@ -741,6 +734,7 @@ public class PanelFactory {
         public JTextField lanHubUrlField;
         public JTextField lanHubTokenField;
         public JButton lanHubCopyButton;
+        public JTextArea lanHubHelpArea;
     }
 
     // ==================== 裝置互動 ====================
@@ -1832,6 +1826,11 @@ public class PanelFactory {
 
     private static void pinRow(JComponent row) {
         PanelFactoryFormLayout.pinRow(row);
+    }
+
+    /** 按鈕列可依寬度折行，高度跟著長，避免第二顆按鈕被下一塊說明蓋住。 */
+    private static JPanel wrappingButtonRow(JComponent... buttons) {
+        return PanelFactoryFormLayout.wrappingButtonRow(buttons);
     }
 
     private static JPanel selectorBrowserActionRow(

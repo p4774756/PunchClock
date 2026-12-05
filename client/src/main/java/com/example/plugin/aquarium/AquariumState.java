@@ -15,9 +15,11 @@ import java.util.Map;
 public final class AquariumState {
 
     /** 伺服器端的物種 id → 繁中名稱。 */
-    static final Map<String, String> SPECIES_LABELS = Map.of(
-            "tetra", "燈魚", "shrimp", "小蝦", "crab", "小蟹", "clown", "小丑魚", "angelfish", "神仙魚",
-            "tang", "黃倒吊", "seahorse", "海馬", "puffer", "河豚", "jelly", "水母", "turtle", "海龜");
+    static final Map<String, String> SPECIES_LABELS = Map.ofEntries(
+            Map.entry("tetra", "燈魚"), Map.entry("shrimp", "小蝦"), Map.entry("crab", "小蟹"),
+            Map.entry("clown", "小丑魚"), Map.entry("angelfish", "神仙魚"), Map.entry("tang", "黃倒吊"),
+            Map.entry("seahorse", "海馬"), Map.entry("puffer", "河豚"), Map.entry("jelly", "水母"),
+            Map.entry("turtle", "海龜"), Map.entry("snail", "蝸牛"));
 
     static final Map<String, String> STAGE_LABELS = Map.of("fry", "幼魚", "adult", "成魚", "elder", "老魚");
 
@@ -50,7 +52,8 @@ public final class AquariumState {
 
         /** 底棲生物（蝦、蟹、龜）貼著缸底走。 */
         public boolean bottomDweller() {
-            return "shrimp".equals(species) || "crab".equals(species) || "turtle".equals(species);
+            return "shrimp".equals(species) || "crab".equals(species) || "turtle".equals(species)
+                    || "snail".equals(species);
         }
 
         public boolean drifter() {
@@ -102,12 +105,17 @@ public final class AquariumState {
         List<Creature> l = new ArrayList<>();
         l.add(new Creature("demo-1", "tetra", "adult", 0.4, false, false, 1));
         l.add(new Creature("demo-2", "tetra", "fry", 0.1, false, false, 2));
-        l.add(new Creature("demo-3", "clown", "adult", 0.4, false, false, 3));
-        l.add(new Creature("demo-4", "angelfish", "adult", 0.5, false, false, 4));
-        l.add(new Creature("demo-5", "seahorse", "adult", 0.3, false, false, 5));
-        l.add(new Creature("demo-6", "jelly", "adult", 0.3, false, false, 6));
-        l.add(new Creature("demo-7", "crab", "adult", 0.3, false, false, 7));
-        l.add(new Creature("demo-8", "shrimp", "adult", 0.3, false, false, 8));
+        l.add(new Creature("demo-3", "tetra", "adult", 0.4, false, false, 3));
+        l.add(new Creature("demo-4", "tetra", "adult", 0.5, false, false, 4));
+        l.add(new Creature("demo-5", "clown", "adult", 0.4, false, false, 5));
+        l.add(new Creature("demo-6", "angelfish", "adult", 0.5, false, false, 6));
+        l.add(new Creature("demo-7", "puffer", "adult", 0.4, false, false, 7));
+        l.add(new Creature("demo-8", "tang", "adult", 0.4, false, false, 8));
+        l.add(new Creature("demo-9", "seahorse", "adult", 0.3, false, false, 9));
+        l.add(new Creature("demo-10", "jelly", "adult", 0.3, false, false, 10));
+        l.add(new Creature("demo-11", "crab", "adult", 0.3, false, false, 11));
+        l.add(new Creature("demo-12", "snail", "adult", 0.3, false, false, 12));
+        l.add(new Creature("demo-13", "shrimp", "adult", 0.3, false, false, 13));
         return new AquariumState(l, true, 14);
     }
 
