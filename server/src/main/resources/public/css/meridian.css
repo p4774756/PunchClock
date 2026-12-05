@@ -664,3 +664,49 @@ html.bdj-lock body { overflow: hidden; }
 
 /* 側欄打開時模特往旁邊挪，露出的邊緣用跟場景同色的底，不要出現色帶 */
 .meridian-page [data-private-team-stage] { background-color: #0d1428; }
+
+/* #1372 經絡頁角落偶爾漂過的回魚缸小氣泡（低調彩蛋） */
+.mh-aqua-portal {
+  position: fixed;
+  left: 0.7rem;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 5.6rem);
+  z-index: 15;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.mh-aqua-portal.is-in { pointer-events: auto; animation: mh-aqua-portal-drift 9s linear forwards; }
+.mh-aqua-portal.is-in.is-instant { opacity: 0.72; animation: none; transform: translate(36px, -10px); }
+.mh-aqua-portal:focus { outline: none; }
+.mh-aqua-portal:focus-visible {
+  outline: 2px solid rgba(200, 236, 255, 0.7);
+  outline-offset: 3px;
+  border-radius: 50%;
+}
+.mh-aqua-portal-dot {
+  display: block;
+  width: 11px;
+  height: 11px;
+  margin: 5px auto 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.9), rgba(150, 214, 240, 0.45) 45%, rgba(80, 160, 200, 0.22) 70%, rgba(80, 160, 200, 0) 100%);
+  box-shadow: 0 0 0 1px rgba(200, 236, 255, 0.28), 0 0 6px rgba(160, 220, 255, 0.25);
+  opacity: 0.7;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mh-aqua-portal.is-in { animation: none; opacity: 0.72; }
+}
+@keyframes mh-aqua-portal-drift {
+  0% { opacity: 0; transform: translate(0, 8px); }
+  8% { opacity: 0.72; transform: translate(8px, 0); }
+  80% { opacity: 0.6; transform: translate(72px, -14px); }
+  100% { opacity: 0; transform: translate(88px, -18px); }
+}
