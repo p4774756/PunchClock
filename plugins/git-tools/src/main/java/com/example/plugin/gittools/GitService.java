@@ -4,9 +4,12 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
-/** Git 快捷與 Patch 動作（#1279）：全部經過 {@link GitRunner} 白名單。 */
+/** Git 快捷與 Patch 動作（#1279、#1432）：全部經過 {@link GitRunner} 白名單。 */
 public final class GitService {
 
     private static final Pattern REV = Pattern.compile("^[A-Za-z0-9_./~^@{}-]{1,100}$");
@@ -97,4 +100,163 @@ public final class GitService {
     public GitRunner.Result applyPatch(Path dir, Path patch) {
         return git.run(dir, "apply", patch.toAbsolutePath().toString());
     }
+
+    public enum SwitchMode {
+        /** 帶著未提交變更切（git 允許時才會成功）。 */
+        DIRECT,
+        /** 先 stash（含未追蹤檔）再切，不會自動 stash pop。 */
+        STASH_FIRST
+    }
+
+    public List<GitBranch> listLocalBranches(Path dir) throws IOException {
+        GitRunner.Result r = git.run(dir, "branch");
+        if (!r.ok()) {
+            throw new IOException(r.text().isEmpty() ? "無法列出本機分支" : r.text());
+        }
+        List<GitBranch> out = new ArrayList<>();
+        for (String name : parseBranchLines(r.out, false)) {
+            out.add(GitBranch.local(name));
+        }
+        return out;
+    }
+
+    public List<GitBranch> listRemoteBranches(Path dir) throws IOException {
+        GitRunner.Result r = git.run(dir, "branch", "-r");
+        if (!r.ok()) {
+            throw new IOException(r.text().isEmpty() ? "無法列出遠端分支" : r.text());
+        }
+        List<GitBranch> out = new ArrayList<>();
+        for (String name : parseBranchLines(r.out, true)) {
+            out.add(GitBranch.remote(name));
+        }
+        return out;
+    }
+
+    static List<String> parseBranchLines(String out, boolean remotes) {
+        List<String> names = new ArrayList<>();
+        for (String raw : (out == null ? "" : out).split("\\r?\\n")) {
+            String line = raw.trim();
+            if (line.isEmpty() || line.contains(" -> ")) {
+                continue;
+            }
+            if (line.startsWith("*") || line.startsWith("+")) {
+                line = line.substring(1).trim();
+            }
+            if (line.isEmpty() || line.equals("HEAD") || line.endsWith("/HEAD")) {
+                continue;
+            }
+            if (!GitRunner.isSafeRef(line)) {
+                continue;
+            }
+            if (remotes && !line.contains("/")) {
+                continue;
+            }
+            names.add(line);
+        }
+        return names;
+    }
+
+    public boolean localBranchExists(Path dir, String name) {
+        if (!GitRunner.isSafeRef(name)) {
+            return false;
+        }
+        GitRunner.Result r = git.run(dir, "rev-parse", "--verify", "--quiet", "refs/heads/" + name);
+        return r.ok();
+    }
+
+    /** 切換到本機分支，或從遠端追蹤分支建立同名本機分支再切過去。 */
+    public GitRunner.Result switchTo(Path dir, GitBranch dest, SwitchMode mode) {
+        if (dest == null || !GitRunner.isSafeRef(dest.localName)
+                || (dest.remote && !GitRunner.isSafeRef(dest.name))) {
+            return new GitRunner.Result(-1, "", "分支名稱不正確");
+        }
+        String stashText = "";
+        if (mode == SwitchMode.STASH_FIRST) {
+            GitRunner.Result stash = stash(dir);
+            stashText = stash.text();
+            if (!stash.ok()) {
+                String err = "暫存變更失敗，沒有切換分支";
+                if (!stashText.isEmpty()) {
+                    err = err + "\n" + stashText;
+                }
+                return new GitRunner.Result(stash.exit, stash.out, err);
+            }
+        }
+        boolean createFromRemote = dest.remote && !localBranchExists(dir, dest.localName);
+        GitRunner.Result r = createFromRemote
+                ? runSwitch(dir, true, dest.localName, dest.name)
+                : runSwitch(dir, false, dest.localName, null);
+        if (!r.ok()) {
+            String msg = explainSwitchFailure(r);
+            String raw = r.text();
+            String err = raw.isEmpty() ? msg : (msg.equals(raw) ? raw : msg + "\n" + raw);
+            return new GitRunner.Result(r.exit, r.out, err);
+        }
+        String note;
+        if (mode == SwitchMode.STASH_FIRST && createFromRemote) {
+            note = "已暫存目前變更，並從 " + dest.name + " 建立本機分支 " + dest.localName + " 後切換";
+        } else if (mode == SwitchMode.STASH_FIRST) {
+            note = "已暫存目前變更，並切換到 " + dest.localName;
+        } else if (createFromRemote) {
+            note = "已從 " + dest.name + " 建立本機分支 " + dest.localName + " 並切換";
+        } else {
+            note = "已切換到 " + dest.localName;
+        }
+        StringBuilder out = new StringBuilder(note);
+        if (!stashText.isEmpty()) {
+            out.append("\n").append(stashText);
+        }
+        String raw = r.text();
+        if (!raw.isEmpty()) {
+            out.append("\n").append(raw);
+        }
+        return new GitRunner.Result(0, out.toString(), "");
+    }
+
+    private GitRunner.Result runSwitch(Path dir, boolean createTrack, String localName, String remoteRef) {
+        GitRunner.Result r = createTrack
+                ? git.run(dir, "switch", "-c", localName, "--track", remoteRef)
+                : git.run(dir, "switch", localName);
+        if (!r.ok() && isUnknownSwitchCommand(r)) {
+            r = createTrack
+                    ? git.run(dir, "checkout", "-b", localName, "--track", remoteRef)
+                    : git.run(dir, "checkout", localName);
+        }
+        return r;
+    }
+
+    static boolean isUnknownSwitchCommand(GitRunner.Result r) {
+        String t = r == null ? "" : r.text().toLowerCase(Locale.ROOT);
+        return t.contains("is not a git command") || t.contains("unknown command")
+                || t.contains("不是 git 指令") || t.contains("'switch' is not");
+    }
+
+    /** 把常見的切換失敗改成看得懂的中文；其他情況回傳原始輸出。 */
+    static String explainSwitchFailure(GitRunner.Result r) {
+        String raw = r == null ? "" : r.text();
+        String lower = raw.toLowerCase(Locale.ROOT);
+        if (lower.contains("would be overwritten")
+                || lower.contains("commit your changes or stash")
+                || lower.contains("please commit your changes")
+                || lower.contains("please commit or stash")
+                || (lower.contains("local changes") && lower.contains("overwritten"))
+                || lower.contains("uncommitted changes")) {
+            return "有衝突的未提交變更，請先 stash 或提交";
+        }
+        if (lower.contains("already exists")) {
+            return "本機已有同名分支，無法再從遠端建立";
+        }
+        if (lower.contains("did not match") || lower.contains("invalid reference")
+                || lower.contains("unknown revision") || lower.contains("invalid pathspec")) {
+            return "找不到這個分支";
+        }
+        if (lower.contains("you need to resolve your current index")
+                || lower.contains("you have not concluded your merge")
+                || lower.contains("unmerged")
+                || lower.contains("you are in the middle of")) {
+            return "目前還有未完成的合併或衝突，請先處理後再切換";
+        }
+        return raw.isEmpty() ? "切換分支失敗" : raw;
+    }
+
 }
