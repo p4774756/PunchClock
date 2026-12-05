@@ -112,8 +112,9 @@ public class Issue1390ShotsTest {
         Files.createDirectories(dir);
         ImageIO.write(img, "png", dir.resolve(name).toFile());
         Path keep = Paths.get("/workspace/batch3/shots/1390");
-        Files.createDirectories(keep);
-        ImageIO.write(img, "png", keep.resolve(name).toFile());
+        if (Files.isDirectory(keep)) {
+            ImageIO.write(img, "png", keep.resolve(name).toFile());
+        }
     }
 
     @Test
