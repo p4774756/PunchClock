@@ -392,6 +392,11 @@ public final class AnimeShell extends JPanel {
         return toolsTabIndex;
     }
 
+    /** #1298 「工具」頁籤右上角「管理外掛…」要做的事（由 App 切到設定 → 外掛）。 */
+    public void setManagePluginsHandler(Runnable handler) {
+        toolsPanel.setOnManagePlugins(handler);
+    }
+
     ToolsLauncherPanel toolsPanelForTests() {
         return toolsPanel;
     }

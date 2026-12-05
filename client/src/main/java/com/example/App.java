@@ -398,6 +398,10 @@ public class App extends JFrame {
         shell = new AnimeShell(schedulerService, tabs);
         shell.setExtraNavItems(PluginNavBinder.bind(pluginTabs, pluginManager));
         shell.setHiddenPluginIds(pluginManager.disabledIds());
+        shell.setManagePluginsHandler(() -> {
+            settingsTabs.setSelectedIndex(PanelFactory.SETTINGS_PLUGINS_TAB);
+            pluginContext.showTab(PluginTabs.SETTINGS_ID);
+        });
         shell.setHomeActions(new AnimeShell.HomeActions() {
             @Override
             public HomeBrief read() {
