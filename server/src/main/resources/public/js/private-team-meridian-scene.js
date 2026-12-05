@@ -133,7 +133,8 @@ export function mountMeridianScene(canvas, opts) {
   renderer.setPixelRatio(privateTeamScenePixelRatio(win));
 
   const scene = new THREE.Scene();
-  const camLook = new THREE.Vector3(PRIVATE_TEAM_CAM_LOOK.x, PRIVATE_TEAM_CAM_LOOK.y, PRIVATE_TEAM_CAM_LOOK.z);
+  // #1299：繞圓台中心（模特雙腳中點）旋轉，不再沿用舊房間偏移的 x/z。
+  const camLook = new THREE.Vector3(0, PRIVATE_TEAM_CAM_LOOK.y, 0);
   const camBase = new THREE.Vector3(PRIVATE_TEAM_CAM_BASE.x, PRIVATE_TEAM_CAM_BASE.y, PRIVATE_TEAM_CAM_BASE.z);
   const orbitBase = baseOrbit(camBase, camLook);
   const camYawAxis = new THREE.Vector3(0, 1, 0);

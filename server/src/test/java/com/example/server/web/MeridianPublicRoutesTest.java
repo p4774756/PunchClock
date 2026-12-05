@@ -76,7 +76,8 @@ public class MeridianPublicRoutesTest {
         HttpResponse<String> home = get("/");
         assertEquals(200, home.statusCode());
         assertFalse(home.body().contains("meridian-page.js"));
-        assertEquals(200, get("/assets/private-team/2f/meridian-girl-v5.glb").statusCode());
+        assertEquals(200, get("/assets/private-team/2f/meridian-mh-v1.glb").statusCode());
+        assertEquals(200, get("/assets/private-team/2f/meridian-mh-v1/t00.webp").statusCode());
         assertEquals(200, get("/js/vendor/three.module.min.js").statusCode());
 
         HttpResponse<String> css = get("/css/meridian.css");

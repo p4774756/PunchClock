@@ -1,6 +1,12 @@
-// 八段錦示範用的關節式人偶（標準女性比例，約 1.6 公尺）與貼身經絡線。
-// 原經絡模特是一整塊靜態網格、沒有骨架，所以另建可擺姿勢的人偶。
+// 八段錦示範：#1299 起改用經絡頁同一份 MakeHuman 骨架模特（meridian-mh-v1.glb），
+// 語意關節角由 meridian-rig-model.js 轉成真骨骼旋轉；經絡線由穴位資料沿皮膚取樣，並以蒙皮權重黏在身上跟著動。
+// MERIDIAN_CHAINS 保留為各經顏色與舊人偶的骨骼段資料（測試與無 WebGL 時參考）。
 import { MERIDIAN_NAMES } from './baduanjin-data.js';
+import { GLTFLoader } from './vendor/GLTFLoader.js';
+import { ACUPOINT_DEFAULT_CODES, acupointsByCodes, acupointMeridianPairs, keepPolylineOnSide } from './private-team-2f-acupoints.js';
+import { buildBvhFromTriangles, raycastBvh, trianglesFromSkinMeshes } from './private-team-2f-skin-bvh.js';
+import { createRetarget, createSkinAnchors, centerModelOnFeet } from './meridian-rig-model.js';
+import { MERIDIAN_GIRL_URL, isMeridianSkinMaterial, hairFadeForFacing } from './private-team-2f-girl.js';
 
 const D2R = Math.PI / 180;
 
@@ -24,113 +30,53 @@ export const MERIDIAN_CHAINS = {
 
 export function chainKeys() { return Object.keys(MERIDIAN_CHAINS); }
 
-export function createRig(THREE, opts = {}) {
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xe9cdb8, roughness: 0.62, metalness: 0 });
-  const topMat = new THREE.MeshStandardMaterial({ color: 0x3f5f86, roughness: 0.75 });
-  const pantMat = new THREE.MeshStandardMaterial({ color: 0x2c313d, roughness: 0.8 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: 0x1d1a1f, roughness: 0.55 });
-  const shoeMat = new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.7 });
 
+/** 八段錦經絡鍵 → 穴位資料的經絡代號。 */
+export const CHAIN_TO_ACU = Object.freeze({
+  lung: 'LU', largeIntestine: 'LI', stomach: 'ST', spleen: 'SP', heart: 'HT', smallIntestine: 'SI',
+  bladder: 'BL', kidney: 'KI', pericardium: 'PC', tripleBurner: 'TE', gallbladder: 'GB', liver: 'LR', du: 'GV', ren: 'CV'
+});
+
+const LINE_LIFT = 0.006;
+const LINE_SPACING = 0.02;
+
+export async function createRig(THREE, opts = {}) {
+  const url = opts.url || MERIDIAN_GIRL_URL;
+  const gltf = await new GLTFLoader().loadAsync(url);
   const root = new THREE.Group();
-  const hips = new THREE.Group(); // 重心
-  hips.position.set(0, 0.88, 0);
-  root.add(hips);
-  const bones = { root: hips };
+  root.name = 'baduanjinRoot';
+  // rigRoot：面向 +Z、左側 +X（與原人偶相同的語意座標）。
+  const rigRoot = new THREE.Group();
+  root.add(rigRoot);
+  const model = gltf.scene; // 原檔面向 -Z
+  model.rotation.y = Math.PI;
+  rigRoot.add(model);
 
-  function ellipsoid(r, sx, sy, sz, mat, x = 0, y = 0, z = 0) {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), mat);
-    m.scale.set(sx, sy, sz);
-    m.position.set(x, y, z);
-    return m;
-  }
-  function limb(len, r0, r1, mat) {
-    const g = new THREE.CylinderGeometry(r0, r1, len, 16, 1);
-    g.translate(0, -len / 2, 0);
-    return new THREE.Mesh(g, mat);
-  }
-  function joint(r, mat) { return new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), mat); }
+  const skinMeshes = [];
+  const hairMats = [];
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    const src = o.material;
+    const isSkin = isMeridianSkinMaterial(src.name);
+    const isHair = /long01|HAIR/.test(src.name);
+    const m = new THREE.MeshStandardMaterial({
+      map: src.map, color: isHair ? 0x6a5a52 : 0xffffff, roughness: isSkin ? 0.6 : isHair ? 0.55 : 0.8, metalness: 0,
+      alphaTest: src.map && /long01|eyebrow|eyelash/.test(src.name) ? 0.4 : 0,
+      side: src.side, emissive: 0xffffff, emissiveMap: src.map, emissiveIntensity: isHair ? 0.02 : 0.06
+    });
+    m.name = src.name;
+    if (isHair) hairMats.push(m);
+    o.material = m;
+    src.dispose();
+    o.frustumCulled = false;
+    if (o.isSkinnedMesh && (isSkin || /sportsuit|CLOTH/.test(src.name))) skinMeshes.push(o);
+  });
+  // 只在載入時置中一次：雙腳中點對齊圓台中心，腳底貼地；播放動作時不重算以免漂移。
+  root.updateMatrixWorld(true);
+  centerModelOnFeet(THREE, model, rigRoot);
 
-  // 骨盆與大腿（pelvis 是 hips 的子層，保持隨 root 移動、不被脊椎轉動）
-  const pelvis = new THREE.Group();
-  hips.add(pelvis);
-  bones.pelvis = pelvis;
-  pelvis.add(ellipsoid(0.1, 1.75, 1.05, 1.15, pantMat, 0, 0.02, 0));
-  pelvis.add(ellipsoid(0.1, 1.45, 1.0, 1.0, pantMat, 0, 0.1, 0.0));
-
-  // 脊椎（腰）
-  const spine = new THREE.Group();
-  spine.position.set(0, 0.14, 0);
-  hips.add(spine);
-  bones.spine = spine;
-  spine.add(ellipsoid(0.1, 1.3, 1.1, 0.95, topMat, 0, 0.05, 0));
-  const chest = new THREE.Group();
-  chest.position.set(0, 0.12, 0);
-  spine.add(chest);
-  bones.chest = chest;
-  chest.add(ellipsoid(0.11, 1.55, 1.35, 1.05, topMat, 0, 0.1, 0));
-  chest.add(ellipsoid(0.075, 1.2, 1.0, 1.0, topMat, 0.065, 0.1, 0.07));
-  chest.add(ellipsoid(0.075, 1.2, 1.0, 1.0, topMat, -0.065, 0.1, 0.07));
-  const neck = new THREE.Group();
-  neck.position.set(0, 0.27, 0);
-  chest.add(neck);
-  bones.neck = neck;
-  const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.045, 0.1, 12), skinMat);
-  neckMesh.position.y = 0.04;
-  neck.add(neckMesh);
-  const head = new THREE.Group();
-  head.position.set(0, 0.1, 0);
-  neck.add(head);
-  bones.head = head;
-  head.add(ellipsoid(0.098, 0.9, 1.12, 1.0, skinMat, 0, 0.09, 0));
-  const hair = ellipsoid(0.103, 0.95, 1.1, 1.05, hairMat, 0, 0.105, -0.012);
-  head.add(hair);
-  head.add(ellipsoid(0.04, 1, 1, 1, hairMat, 0, 0.19, -0.07)); // 髮髻：背面辨識
-  head.add(ellipsoid(0.014, 1, 1.1, 1, skinMat, 0, 0.075, 0.098)); // 鼻：面向辨識
-
-  function makeArm(side) {
-    const s = side === 'L' ? 1 : -1;
-    const arm = new THREE.Group();
-    arm.position.set(0.18 * s, 0.24, 0);
-    chest.add(arm);
-    arm.add(joint(0.04, skinMat));
-    arm.add(limb(0.27, 0.036, 0.03, skinMat));
-    const forearm = new THREE.Group();
-    forearm.position.set(0, -0.27, 0);
-    arm.add(forearm);
-    forearm.add(joint(0.03, skinMat));
-    forearm.add(limb(0.24, 0.03, 0.022, skinMat));
-    const hand = new THREE.Group();
-    hand.position.set(0, -0.24, 0);
-    forearm.add(hand);
-    const palm = ellipsoid(0.03, 0.9, 1.7, 0.45, skinMat, 0, -0.045, 0);
-    hand.add(palm);
-    bones['arm' + side] = arm;
-    bones['forearm' + side] = forearm;
-    bones['hand' + side] = hand;
-  }
-  function makeLeg(side) {
-    const s = side === 'L' ? 1 : -1;
-    const thigh = new THREE.Group();
-    thigh.position.set(0.085 * s, -0.02, 0);
-    hips.add(thigh);
-    thigh.add(joint(0.062, pantMat));
-    thigh.add(limb(0.41, 0.075, 0.052, pantMat));
-    const shin = new THREE.Group();
-    shin.position.set(0, -0.41, 0);
-    thigh.add(shin);
-    shin.add(joint(0.05, pantMat));
-    shin.add(limb(0.4, 0.05, 0.036, pantMat));
-    const foot = new THREE.Group();
-    foot.position.set(0, -0.4, 0);
-    shin.add(foot);
-    foot.add(joint(0.034, skinMat));
-    const shoe = ellipsoid(0.05, 1.0, 0.7, 2.0, shoeMat, 0, -0.035, 0.05);
-    foot.add(shoe);
-    bones['thigh' + side] = thigh;
-    bones['shin' + side] = shin;
-    bones['foot' + side] = foot;
-  }
-  makeArm('L'); makeArm('R'); makeLeg('L'); makeLeg('R');
+  const retarget = createRetarget(THREE, rigRoot);
+  const bones = retarget.bones;
 
   // 地面標記
   const floor = new THREE.Mesh(new THREE.CircleGeometry(0.75, 48), new THREE.MeshStandardMaterial({ color: 0x2a3550, roughness: 0.95, transparent: true, opacity: 0.55 }));
@@ -141,122 +87,159 @@ export function createRig(THREE, opts = {}) {
   ring.position.y = 0.002;
   root.add(ring);
 
-  // 經絡線
-  const meridianGroup = new THREE.Group();
-  root.add(meridianGroup);
-  const lines = []; // { key, side, line, dots, bonePts, mat, flow }
-  function resolveBone(name, side) {
-    if (name === 'pelvis' || name === 'chest' || name === 'neck' || name === 'head') return bones[name];
-    return bones[name + side];
-  }
-  for (const key of Object.keys(MERIDIAN_CHAINS)) {
-    const c = MERIDIAN_CHAINS[key];
-    const sides = c.side ? ['L', 'R'] : ['C'];
-    for (const sd of sides) {
-      const sign = sd === 'R' ? -1 : 1;
-      const pts = c.pts.map(([b, x, y, z]) => ({ bone: resolveBone(b, sd === 'C' ? 'L' : sd), v: new THREE.Vector3(x * (sd === 'C' ? 1 : sign), y, z) }));
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts.length * 3), 3));
-      const mat = new THREE.LineBasicMaterial({ color: c.color, transparent: true, opacity: 0.95, depthTest: false });
-      const line = new THREE.Line(geo, mat);
-      line.renderOrder = 5;
-      line.frustumCulled = false;
-      meridianGroup.add(line);
-      const dotMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthTest: false });
-      const dot = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), dotMat);
-      dot.renderOrder = 6;
-      meridianGroup.add(dot);
-      const pointMeshes = pts.map(() => {
-        const m = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), new THREE.MeshBasicMaterial({ color: c.color, depthTest: false, transparent: true, opacity: 0.9 }));
-        m.renderOrder = 5;
-        meridianGroup.add(m);
-        return m;
-      });
-      lines.push({ key, sd, line, dot, pts, pointMeshes, mat, dotMat, color: c.color, phase: Math.random(), len: 0 });
+  // ---- 經絡線：穴位（model 座標）→ 沿皮膚取樣 → 蒙皮錨點
+  model.updateMatrixWorld(true);
+  const bvh = buildBvhFromTriangles(trianglesFromSkinMeshes(skinMeshes, model));
+  const points = acupointsByCodes(ACUPOINT_DEFAULT_CODES);
+  function snap(p, n) {
+    const L = Math.hypot(n[0], n[1], n[2]) || 1;
+    const nx = n[0] / L, ny = n[1] / L, nz = n[2] / L;
+    let b = p;
+    for (const st of [0.05, 0.1, 0.2]) {
+      const hit = raycastBvh(bvh, p[0] + nx * st, p[1] + ny * st, p[2] + nz * st, -nx, -ny, -nz, 0, st + 0.12);
+      if (hit && Math.hypot(hit.x - p[0], hit.y - p[1], hit.z - p[2]) <= 0.07) { b = [hit.x, hit.y, hit.z]; break; }
     }
+    return [b[0] + nx * LINE_LIFT, b[1] + ny * LINE_LIFT, b[2] + nz * LINE_LIFT];
+  }
+  function polyline(A, B) {
+    const d = Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]);
+    const k = Math.max(1, Math.ceil(d / LINE_SPACING));
+    const out = [];
+    for (let i = 0; i <= k; i++) {
+      const t = i / k;
+      const p = [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t];
+      const n = [A[3] + (B[3] - A[3]) * t, A[4] + (B[4] - A[4]) * t, A[5] + (B[5] - A[5]) * t];
+      const q = i === 0 || i === k ? [p[0] + n[0] * LINE_LIFT, p[1] + n[1] * LINE_LIFT, p[2] + n[2] * LINE_LIFT] : snap(p, n);
+      q.n = n;
+      out.push(q);
+    }
+    // 左右兩側各自一條，取樣點不准跑到另一側（不橋接左右）
+    const kept = keepPolylineOnSide(out.map((q) => [q[0], q[1], q[2]]), A, B);
+    kept.forEach((q, i) => { if (q !== out[i]) { q.n = out[i].n; out[i] = q; } });
+    return out;
+  }
+  const meridianGroup = new THREE.Group();
+  model.add(meridianGroup);
+  const lines = [];
+  for (const key of Object.keys(MERIDIAN_CHAINS)) {
+    const acu = CHAIN_TO_ACU[key];
+    const color = MERIDIAN_CHAINS[key].color;
+    const segs = [];
+    const flowPath = [];
+    let flowDone = false;
+    for (const [pa, sa, pb, sb] of acupointMeridianPairs(points, acu)) {
+      const A = points[pa].pts[Math.min(sa, points[pa].pts.length - 1)];
+      const B = points[pb].pts[Math.min(sb, points[pb].pts.length - 1)];
+      const poly = polyline(A, B);
+      for (let i = 1; i < poly.length; i++) segs.push(poly[i - 1], poly[i]);
+      // 流光只走第一條連續路徑（左側）；遇到分支（例如膀胱經第二側線）就停，免得亮點穿越身體跳回背部
+      if (sa === 0 && !flowDone) {
+        const last = flowPath[flowPath.length - 1];
+        if (last && Math.hypot(last[0] - poly[0][0], last[1] - poly[0][1], last[2] - poly[0][2]) > 0.03) flowDone = true;
+        else for (const p of poly) flowPath.push(p);
+      }
+    }
+    const acuPts = [];
+    for (const p of points) {
+      if (p.meridianId !== acu) continue;
+      for (const v of p.pts) { const q = [v[0] + v[3] * LINE_LIFT, v[1] + v[4] * LINE_LIFT, v[2] + v[5] * LINE_LIFT]; q.n = [v[3], v[4], v[5]]; acuPts.push(q); }
+    }
+    if (!segs.length) continue;
+    const all = segs.concat(acuPts, flowPath);
+    const flat = new Float32Array(all.length * 3);
+    const nrm = new Float32Array(all.length * 3);
+    all.forEach((p, i) => {
+      flat[i * 3] = p[0]; flat[i * 3 + 1] = p[1]; flat[i * 3 + 2] = p[2];
+      if (p.n) { nrm[i * 3] = p.n[0]; nrm[i * 3 + 1] = p.n[1]; nrm[i * 3 + 2] = p.n[2]; }
+    });
+    const anchors = createSkinAnchors(THREE, model, skinMeshes, flat, nrm);
+    const live = new Float32Array(flat.length);
+    const lineGeo = new THREE.BufferGeometry();
+    lineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(segs.length * 3), 3));
+    const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.95, depthTest: true });
+    const line = new THREE.LineSegments(lineGeo, mat);
+    line.renderOrder = 5;
+    line.frustumCulled = false;
+    const ptGeo = new THREE.BufferGeometry();
+    ptGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(acuPts.length * 3), 3));
+    const ptMat = new THREE.PointsMaterial({ color, size: 0.016, sizeAttenuation: true, transparent: true, opacity: 0.95 });
+    const pts = new THREE.Points(ptGeo, ptMat);
+    pts.renderOrder = 6;
+    pts.frustumCulled = false;
+    const dotMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthTest: false });
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.011, 10, 8), dotMat);
+    dot.renderOrder = 7;
+    meridianGroup.add(line, pts, dot);
+    lines.push({ key, line, pts, dot, mat, ptMat, dotMat, anchors, live, nSeg: segs.length, nAcu: acuPts.length, nFlow: flowPath.length, phase: Math.random(), poseStamp: -1 });
   }
 
-  const tmp = new THREE.Vector3();
-  const inv = new THREE.Matrix4();
+  let poseStamp = 0;
+  function setPose(p) {
+    retarget.setPose(p);
+    poseStamp++;
+  }
+
   function updateMeridians(time, visibleKeys, focusKey) {
-    root.updateMatrixWorld(true);
-    inv.copy(root.matrixWorld).invert();
     for (const l of lines) {
       const show = !!visibleKeys && visibleKeys.has(l.key);
-      l.line.visible = show;
-      l.dot.visible = show;
-      for (const m of l.pointMeshes) m.visible = show;
+      l.line.visible = show; l.pts.visible = show; l.dot.visible = show;
       if (!show) continue;
-      // 點選某條經絡：它加粗放大，其餘淡化
       const dim = !!focusKey && l.key !== focusKey;
       l.mat.opacity = dim ? 0.22 : 0.95;
-      const ps = focusKey && l.key === focusKey ? 1.9 : 1;
-      for (const m of l.pointMeshes) m.scale.setScalar(ps);
-      l.dot.visible = !dim;
-      const arr = l.line.geometry.attributes.position.array;
-      const world = [];
-      l.pts.forEach((p, i) => {
-        tmp.copy(p.v);
-        p.bone.localToWorld(tmp);
-        tmp.applyMatrix4(inv);
-        arr[i * 3] = tmp.x; arr[i * 3 + 1] = tmp.y; arr[i * 3 + 2] = tmp.z;
-        l.pointMeshes[i].position.copy(tmp);
-        world.push(tmp.clone());
-      });
-      l.line.geometry.attributes.position.needsUpdate = true;
-      // 氣血流注：小亮點沿線流動
-      const seg = world.length - 1;
-      const f = ((time * 0.25 + l.phase) % 1) * seg;
-      const i = Math.min(seg - 1, Math.floor(f));
-      l.dot.position.lerpVectors(world[i], world[i + 1], f - i);
+      l.ptMat.opacity = dim ? 0.3 : 0.95;
+      l.ptMat.size = focusKey && l.key === focusKey ? 0.028 : 0.016;
+      l.dot.visible = !dim && l.nFlow > 1;
+      if (l.poseStamp !== poseStamp) {
+        // 只有姿勢變了才重算蒙皮錨點（暫停時不耗 CPU）
+        l.anchors.update(l.live);
+        l.line.geometry.attributes.position.array.set(l.live.subarray(0, l.nSeg * 3));
+        l.line.geometry.attributes.position.needsUpdate = true;
+        l.pts.geometry.attributes.position.array.set(l.live.subarray(l.nSeg * 3, (l.nSeg + l.nAcu) * 3));
+        l.pts.geometry.attributes.position.needsUpdate = true;
+        l.poseStamp = poseStamp;
+      }
+      if (l.nFlow > 1) {
+        const base = (l.nSeg + l.nAcu) * 3;
+        const seg = l.nFlow - 1;
+        const f = ((time * 0.12 + l.phase) % 1) * seg;
+        const i = Math.min(seg - 1, Math.floor(f));
+        const t = f - i;
+        const a = base + i * 3, b = base + (i + 1) * 3;
+        l.dot.position.set(
+          l.live[a] + (l.live[b] - l.live[a]) * t,
+          l.live[a + 1] + (l.live[b + 1] - l.live[a + 1]) * t,
+          l.live[a + 2] + (l.live[b + 2] - l.live[a + 2]) * t
+        );
+      }
     }
   }
   function setMeridianOpacity(o) {
     for (const l of lines) { l.mat.opacity = o; }
   }
-
-  const q = new THREE.Quaternion();
-  const e = new THREE.Euler();
-  function qx(a) { return new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), a * D2R); }
-  function qy(a) { return new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a * D2R); }
-  function qz(a) { return new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), a * D2R); }
-
-  function setArm(side, a) {
-    const s = side === 'L' ? 1 : -1;
-    const arm = bones['arm' + side];
-    // 先外展（繞 Z），再前舉（繞 X，前舉＝負角），最後轉前臂（繞 Y）
-    arm.quaternion.copy(qx(-a.flex)).multiply(qz(s * a.abd)).multiply(qy(s * a.twist * 0.5));
-    bones['forearm' + side].quaternion.copy(qx(-a.elbow));
-    bones['hand' + side].quaternion.copy(qy(s * a.twist * 0.5));
-  }
-  function setLeg(side, a) {
-    const s = side === 'L' ? 1 : -1;
-    bones['thigh' + side].quaternion.copy(qx(-a.flex)).multiply(qz(s * a.abd));
-    bones['shin' + side].quaternion.copy(qx(a.knee));
-    // 腳掌保持水平：抵消大腿、小腿的前後旋轉，並加上踮腳
-    bones['foot' + side].quaternion.copy(qx(-(a.knee - a.flex) + a.heel)).multiply(qz(-s * a.abd));
-  }
-
-  function setPose(p) {
-    hips.position.y = 0.88 + p.root.dy + footLift(p);
-    hips.quaternion.copy(qy(p.root.yaw));
-    spine.quaternion.copy(qx(p.spine.pitch)).multiply(qz(-p.spine.roll)).multiply(qy(p.spine.yaw));
-    neck.quaternion.copy(qx(p.neck.pitch * 0.4)).multiply(qy(p.neck.yaw * 0.5));
-    head.quaternion.copy(qx(p.neck.pitch * 0.6)).multiply(qy(p.neck.yaw * 0.5));
-    setArm('L', p.armL); setArm('R', p.armR);
-    setLeg('L', p.legL); setLeg('R', p.legR);
-  }
-  function footLift(p) {
-    // 踮腳時腳尖著地，身體需要再抬高一些
-    return Math.max(p.legL.heel, p.legR.heel) * 0.0016;
+  const tmpA = new THREE.Vector3();
+  const tmpB = new THREE.Vector3();
+  /** 鏡頭轉到背後時淡化長髮，背部經絡才看得到。 */
+  function updateHairFade(camera) {
+    if (!camera || !hairMats.length) return;
+    tmpA.set(0, 0, 1).applyQuaternion(rigRoot.getWorldQuaternion(new THREE.Quaternion())).setY(0).normalize();
+    tmpB.copy(camera.position).sub(rigRoot.getWorldPosition(new THREE.Vector3())).setY(0).normalize();
+    const o = hairFadeForFacing(tmpA.dot(tmpB));
+    for (const m of hairMats) {
+      const fade = o < 0.99;
+      if (m.transparent !== fade) { m.transparent = fade; m.depthWrite = !fade; m.needsUpdate = true; }
+      m.opacity = o;
+    }
   }
 
   function dispose() {
     root.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
-      if (o.material) o.material.dispose();
+      if (o.material) {
+        if (o.material.map) o.material.map.dispose();
+        o.material.dispose();
+      }
     });
   }
 
-  return { root, bones, setPose, updateMeridians, setMeridianOpacity, dispose, names: MERIDIAN_NAMES };
+  return { root, bones, model, setPose, updateMeridians, updateHairFade, setMeridianOpacity, dispose, names: MERIDIAN_NAMES, lineCount: lines.length };
 }
