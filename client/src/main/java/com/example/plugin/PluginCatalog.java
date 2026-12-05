@@ -58,13 +58,28 @@ public final class PluginCatalog {
         public final Map<String, Path> jarsById;
         public final PluginFolderState state;
         public final Map<String, SysHelperPlugin> loadedById;
+        public final Set<String> bundledOfficialIds;
+        public final Map<String, PluginDescriptor> bundledDescriptors;
 
         public ScanInput(PluginsManifest manifest, Map<String, Path> jarsById, PluginFolderState state,
                          Map<String, SysHelperPlugin> loadedById) {
+            this(manifest, jarsById, state, loadedById, Set.of(), Map.of());
+        }
+
+        public ScanInput(PluginsManifest manifest, Map<String, Path> jarsById, PluginFolderState state,
+                         Map<String, SysHelperPlugin> loadedById, Set<String> bundledOfficialIds) {
+            this(manifest, jarsById, state, loadedById, bundledOfficialIds, Map.of());
+        }
+
+        public ScanInput(PluginsManifest manifest, Map<String, Path> jarsById, PluginFolderState state,
+                         Map<String, SysHelperPlugin> loadedById, Set<String> bundledOfficialIds,
+                         Map<String, PluginDescriptor> bundledDescriptors) {
             this.manifest = manifest;
             this.jarsById = jarsById == null ? Map.of() : Map.copyOf(jarsById);
             this.state = Objects.requireNonNull(state, "state");
             this.loadedById = loadedById == null ? Map.of() : Map.copyOf(loadedById);
+            this.bundledOfficialIds = bundledOfficialIds == null ? Set.of() : Set.copyOf(bundledOfficialIds);
+            this.bundledDescriptors = bundledDescriptors == null ? Map.of() : Map.copyOf(bundledDescriptors);
         }
     }
 
@@ -99,7 +114,8 @@ public final class PluginCatalog {
 
     public static List<Row> scan(ScanInput input) {
         PluginsManifest effective = manifestOrCached(input.manifest, input.state);
-        Set<String> official = officialIds(effective);
+        Set<String> official = new LinkedHashSet<>(officialIds(effective));
+        official.addAll(input.bundledOfficialIds);
         Map<String, PluginsManifest.Entry> manifestById = new LinkedHashMap<>();
         if (effective != null) {
             for (PluginsManifest.Entry entry : effective.plugins()) {
@@ -146,6 +162,22 @@ public final class PluginCatalog {
             }
             RowKind kind = classifyCustom(id, input.state);
             rows.add(diskRow(id, e.getValue(), isOfficial, input.state, manifestById.get(id), kind));
+        }
+
+        for (String id : input.state.knownIds()) {
+            if (seen.contains(id) || input.jarsById.containsKey(id)) {
+                continue;
+            }
+            if (!input.state.removedOfficialIds().contains(id) && !input.state.legacyUserRemoved(id, false)) {
+                continue;
+            }
+            seen.add(id);
+            PluginsManifest.Entry entry = manifestById.get(id);
+            if (entry != null) {
+                rows.add(manifestRow(entry, RowKind.OFFICIAL_REMOVED));
+            } else {
+                rows.add(removedOfficialRow(id, input.bundledDescriptors.get(id)));
+            }
         }
         return Collections.unmodifiableList(rows);
     }
@@ -216,6 +248,13 @@ public final class PluginCatalog {
     private static Row manifestRow(PluginsManifest.Entry entry, RowKind kind) {
         PluginDescriptor d = entry.descriptor;
         return new Row(d.id(), d.name(), d.name(), kind, true, "v" + d.version(), null, PluginFolder.jarFileName(d.id()),
+                null);
+    }
+
+    private static Row removedOfficialRow(String id, PluginDescriptor bundled) {
+        String name = bundled != null ? bundled.name() : id;
+        String version = bundled != null && !bundled.version().isEmpty() ? "v" + bundled.version() : "";
+        return new Row(id, name, name, RowKind.OFFICIAL_REMOVED, true, version, null, PluginFolder.jarFileName(id),
                 null);
     }
 

@@ -32,16 +32,29 @@ public final class PluginUpdateSync {
         String fetch(URI uri) throws IOException, InterruptedException;
     }
 
+    /** 下載並解析過的 {@code plugins.json}。 */
+    public static final class ManifestFetch {
+        public final PluginsManifest manifest;
+        public final String rawJson;
+
+        ManifestFetch(PluginsManifest manifest, String rawJson) {
+            this.manifest = manifest;
+            this.rawJson = rawJson;
+        }
+    }
+
     /** 同步結果。 */
     public static final class Report {
         public final PluginsManifest manifest;
         public final PluginUpdater.Outcome outcome;
         public final String error;
+        public final String rawJson;
 
-        Report(PluginsManifest manifest, PluginUpdater.Outcome outcome, String error) {
+        Report(PluginsManifest manifest, PluginUpdater.Outcome outcome, String error, String rawJson) {
             this.manifest = manifest;
             this.outcome = outcome;
             this.error = error;
+            this.rawJson = rawJson;
         }
 
         public List<String> updated() {
@@ -68,6 +81,11 @@ public final class PluginUpdateSync {
 
     /** 只下載並解析清單（不動外掛）。失敗丟例外。 */
     public PluginsManifest fetchManifest(String manifestUrl) throws IOException, InterruptedException {
+        return fetchManifestWithBody(manifestUrl).manifest;
+    }
+
+    /** 下載清單並保留原始 JSON（供寫入本機快取）。失敗丟例外。 */
+    public ManifestFetch fetchManifestWithBody(String manifestUrl) throws IOException, InterruptedException {
         if (!ClientUpdatePolicy.isAllowedClientUpdateUrl(manifestUrl)) {
             throw new IOException("外掛清單位址不在允許清單");
         }
@@ -76,7 +94,7 @@ public final class PluginUpdateSync {
             throw new IOException("外掛清單內容不正確");
         }
         try {
-            return PluginsManifest.parse(body);
+            return new ManifestFetch(PluginsManifest.parse(body), body);
         } catch (IllegalArgumentException e) {
             throw new IOException(e.getMessage(), e);
         }
@@ -88,23 +106,27 @@ public final class PluginUpdateSync {
      * @param targetCoreVersion 外掛要搭配的主程式版本（主程式也要更新時傳新版號）
      */
     public Report run(String manifestUrl, String targetCoreVersion) {
-        PluginsManifest manifest;
+        ManifestFetch fetched;
         try {
-            manifest = fetchManifest(manifestUrl);
+            fetched = fetchManifestWithBody(manifestUrl);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return new Report(null, null, "已中斷");
+            return new Report(null, null, "已中斷", null);
         } catch (IOException | RuntimeException e) {
             String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
             log.accept("[外掛] 無法取得外掛清單：" + message);
-            return new Report(null, null, message);
+            return new Report(null, null, message, null);
         }
-        return sync(manifest, targetCoreVersion);
+        return sync(fetched.manifest, targetCoreVersion, fetched.rawJson);
     }
 
     public Report sync(PluginsManifest manifest, String targetCoreVersion) {
+        return sync(manifest, targetCoreVersion, null);
+    }
+
+    public Report sync(PluginsManifest manifest, String targetCoreVersion, String rawJson) {
         PluginUpdater.Outcome outcome = new PluginUpdater(folder, downloader, log).sync(manifest, targetCoreVersion);
-        return new Report(manifest, outcome, null);
+        return new Report(manifest, outcome, null, rawJson);
     }
 
     /** 設定頁「下載安裝」單一官方外掛。 */
