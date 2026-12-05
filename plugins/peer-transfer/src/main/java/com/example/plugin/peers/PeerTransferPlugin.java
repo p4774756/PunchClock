@@ -185,6 +185,7 @@ public final class PeerTransferPlugin implements SysHelperPlugin {
         public void refreshUnreadBadge() {
             friends.refreshUnreadBadge();
         }
+
         @Override
         public void refreshClientIdDisplay(String clientId) {
             friends.refreshClientIdDisplay(clientId);
