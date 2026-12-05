@@ -29,6 +29,18 @@ final class PluginJars {
                 + "\nminCoreVersion=" + minCore + "\napiVersion=" + api + "\n";
     }
 
+    static Path writeCoreJar(Path jar, String version, String sourceDigest) throws IOException {
+        Files.createDirectories(jar.getParent());
+        String props = "version=" + version + "\nsourceDigest=" + sourceDigest + "\n";
+        try (OutputStream out = Files.newOutputStream(jar);
+             JarOutputStream zip = new JarOutputStream(out)) {
+            zip.putNextEntry(new JarEntry("version.properties"));
+            zip.write(props.getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        return jar;
+    }
+
     static Path write(Path jar, String manifest, boolean withClass) throws IOException {
         Files.createDirectories(jar.getParent());
         try (OutputStream out = Files.newOutputStream(jar);

@@ -154,4 +154,15 @@ public class PluginCatalogTest {
         assertEquals(PluginCatalog.RowKind.OFFICIAL_REMOVED, removed.kind);
         assertEquals("v1.0.0", removed.version);
     }
+
+    @Test
+    public void obsoleteWebActionIdNotShownAsRemovedOfficial() throws Exception {
+        Path dir = tmp.getRoot().toPath().resolve("plugins");
+        PluginFolder folder = new PluginFolder(dir, s -> { });
+        PluginFolderState state = folder.state();
+        state.markOfficialRemoved(PluginJarNames.LEGACY_WEB_ACTION_ID);
+        state.markKnown(Set.of(PluginJarNames.LEGACY_WEB_ACTION_ID));
+        PluginCatalog.ScanInput input = new PluginCatalog.ScanInput(sampleManifest(), Map.of(), state, Map.of());
+        assertFalse(PluginCatalog.scan(input).stream().anyMatch(r -> PluginJarNames.LEGACY_WEB_ACTION_ID.equals(r.id)));
+    }
 }

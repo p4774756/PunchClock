@@ -26,7 +26,6 @@
         <module>formatter</module>
         <module>git-tools</module>
         <module>aquarium</module>
-        <module>punch-in</module>
         <module>schedule</module>
         <module>peer-transfer</module>
     </modules>

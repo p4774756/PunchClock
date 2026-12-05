@@ -39,30 +39,30 @@ public class Issue1368PluginRemovalTest {
         Path dir = tmp.getRoot().toPath().resolve("plugins");
         PluginFolder folder = new PluginFolder(dir, logs::add);
         Files.createDirectories(dir);
-        PluginJars.write(folder.jarFor("punch-in"), "punch-in", "網頁操作", "1.0.0", "4.0.0", PluginApi.VERSION);
-        folder.markKnown(java.util.Set.of("punch-in"));
+        PluginJars.write(folder.jarFor("schedule"), "schedule", "定時工作", "1.0.0", "4.0.0", PluginApi.VERSION);
+        folder.markKnown(java.util.Set.of("schedule"));
 
-        assertTrue(folder.scheduleRemoval("punch-in"));
-        assertTrue(folder.isRemovalScheduled("punch-in"));
-        assertFalse("還沒重開，jar 還在", folder.userRemoved("punch-in"));
+        assertTrue(folder.scheduleRemoval("schedule"));
+        assertTrue(folder.isRemovalScheduled("schedule"));
+        assertFalse("還沒重開，jar 還在", folder.userRemoved("schedule"));
 
-        folder.cancelRemoval("punch-in");
-        assertFalse(folder.isRemovalScheduled("punch-in"));
+        folder.cancelRemoval("schedule");
+        assertFalse(folder.isRemovalScheduled("schedule"));
         assertEquals(0, folder.applyRemovals());
-        assertTrue(Files.isRegularFile(folder.jarFor("punch-in")));
+        assertTrue(Files.isRegularFile(folder.jarFor("schedule")));
 
-        folder.scheduleRemoval("punch-in");
+        folder.scheduleRemoval("schedule");
         assertEquals(1, folder.applyRemovals());
-        assertFalse(Files.exists(folder.jarFor("punch-in")));
-        assertFalse(folder.isRemovalScheduled("punch-in"));
-        assertTrue("記得是使用者自己移除的官方外掛", folder.userRemoved("punch-in"));
-        assertTrue(folder.state().removedOfficialIds().contains("punch-in"));
-        assertTrue(folder.knownIds().contains("punch-in"));
+        assertFalse(Files.exists(folder.jarFor("schedule")));
+        assertFalse(folder.isRemovalScheduled("schedule"));
+        assertTrue("記得是使用者自己移除的官方外掛", folder.userRemoved("schedule"));
+        assertTrue(folder.state().removedOfficialIds().contains("schedule"));
+        assertTrue(folder.knownIds().contains("schedule"));
     }
 
     @Test
     public void backgroundPluginGetsNoTab() {
-        SysHelperPlugin background = plugin("punch-in", false);
+        SysHelperPlugin background = plugin("bg-only", false);
         SysHelperPlugin tabbed = plugin("taiwan-id", true);
         assertFalse(PluginManager.hasTab(background));
         assertTrue(PluginManager.hasTab(tabbed));

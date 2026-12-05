@@ -6,6 +6,7 @@ import com.example.plugin.SysHelperPlugin;
 import com.example.plugin.TabOrder;
 import com.example.plugin.host.CoreServices;
 import com.example.plugin.host.ScheduleHost;
+import com.example.plugin.punch.AutomationService;
 import com.example.ui.PanelFactory;
 import com.example.ui.UiFonts;
 
@@ -16,11 +17,11 @@ import java.awt.BorderLayout;
 import java.awt.Font;
 
 /**
- * 排程任務外掛（#1368 起是獨立 jar）：打卡槽位設定、略過日期與打卡紀錄。
+ * 定時工作外掛（#1420 合併網頁操作）：槽位設定、略過日期、執行紀錄與 Playwright 網頁自動化。
  *
- * <p>排程引擎（{@code SchedulerService}）、任務存檔與設定檔仍由主程式持有，
- * 心跳、首頁倒數與迷你列也會用到；外掛在 {@link #onStart} 經由
- * {@link CoreServices#scheduleHost()} 拿到它們，再把 {@link SlotController} 登記回去。
+ * <p>排程引擎（{@code SchedulerService}）、任務存檔與設定檔仍由主程式持有；
+ * 外掛在 {@link #onStart} 經由 {@link CoreServices#scheduleHost()} 拿到它們，
+ * 並把 {@link SlotController} 與網頁操作引擎登記到 {@link CoreServices}。
  */
 public final class SchedulePlugin implements SysHelperPlugin {
 
@@ -30,6 +31,7 @@ public final class SchedulePlugin implements SysHelperPlugin {
     private final PanelFactory.CheckInHistoryRefs historyRefs = new PanelFactory.CheckInHistoryRefs();
     private boolean panelBuilt;
     private SlotController controller;
+    private AutomationService automation;
 
     @Override
     public String id() {
@@ -43,7 +45,7 @@ public final class SchedulePlugin implements SysHelperPlugin {
 
     @Override
     public String tooltip() {
-        return "定時開啟指定網址，可立即測試";
+        return "定時開啟指定網址並操作頁面，可立即測試";
     }
 
     @Override
@@ -96,10 +98,24 @@ public final class SchedulePlugin implements SysHelperPlugin {
                 host::log, host::onSlotStateChanged);
         controller.bindUi();
         CoreServices.registerScheduleFeature(controller);
+        if (automation == null) {
+            automation = new AutomationService();
+        }
+        CoreServices.registerCheckInEngine(automation);
     }
 
     @Override
     public void onStop() {
+        AutomationService engine = automation;
+        automation = null;
+        if (engine != null) {
+            CoreServices.unregisterCheckInEngine(engine);
+            try {
+                engine.shutdown();
+            } catch (RuntimeException ignored) {
+                // 關視窗時收瀏覽器失敗不影響結束
+            }
+        }
         SlotController current = controller;
         controller = null;
         if (current == null) {

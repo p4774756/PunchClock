@@ -697,15 +697,15 @@ public class App extends JFrame {
         refreshMainStatusBar();
     }
 
-    static final String PUNCH_MISSING_NOTE = "網頁操作未運作";
+    static final String AUTOMATION_MISSING_NOTE = "頁面操作未運作";
 
-    /** 打卡外掛沒登記打卡引擎，而且不是使用者自己移除的（沒裝到、載入失敗、版本不合）。 */
-    boolean punchInMissing() {
+    /** 定時外掛沒登記網頁操作引擎，而且不是使用者自己移除的（沒裝到、載入失敗、版本不合）。 */
+    boolean scheduleAutomationMissing() {
         if (com.example.plugin.host.CoreServices.checkInEngine() != null || !pluginsStarted) {
             return false;
         }
-        return !pluginFolder.userRemoved(com.example.plugin.host.PluginIds.PUNCH_IN)
-                && !pluginFolder.isRemovalScheduled(com.example.plugin.host.PluginIds.PUNCH_IN);
+        return !pluginFolder.userRemoved(com.example.plugin.host.PluginIds.SCHEDULE)
+                && !pluginFolder.isRemovalScheduled(com.example.plugin.host.PluginIds.SCHEDULE);
     }
 
     void refreshMainStatusBar() {
@@ -717,9 +717,8 @@ public class App extends JFrame {
         com.example.plugin.host.PeerFeature peerFeature = peerFeature();
         String peers = peerFeature == null ? "" : peerFeature.statusLine();
         String text = peers.isEmpty() ? cloud : cloud + "  ·  " + peers;
-        if (punchInMissing()) {
-            // #1368 打卡外掛沒裝好：狀態列安靜提示，不跳窗、不搶焦點、不出聲
-            text = PUNCH_MISSING_NOTE + "  ·  " + text;
+        if (scheduleAutomationMissing()) {
+            text = AUTOMATION_MISSING_NOTE + "  ·  " + text;
         }
         boolean alert = isCloudEnabled() && HeartbeatStatusText.isDisconnected(cloud);
         // 安靜提示顯示期間不要被連線狀態蓋掉（計時結束會再刷新一次）。
@@ -748,6 +747,7 @@ public class App extends JFrame {
             folder.applyRemovals();
             folder.applyStaged();
             folder.migrateLegacyJarNames();
+            folder.migrateMergedSchedulePlugin();
             folder.installSeeds(App.class.getClassLoader());
             folder.ensureApprovalBaseline();
         } catch (RuntimeException e) {

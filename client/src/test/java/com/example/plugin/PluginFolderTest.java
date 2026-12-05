@@ -85,20 +85,44 @@ public class PluginFolderTest {
     public void migrateLegacyJarRenamesAndDeduplicates() throws Exception {
         Path dir = tmp.getRoot().toPath().resolve("plugins");
         PluginFolder folder = new PluginFolder(dir, logs::add);
-        PluginJars.write(dir.resolve("syshelper-plugin-punch-in.jar"), "punch-in", "網頁操作", "1.0.0", "4.0.0",
-                PluginApi.VERSION);
         PluginJars.write(folder.jarFor("schedule"), "schedule", "定時工作", "1.0.0", "4.0.0", PluginApi.VERSION);
-
-        assertEquals(1, folder.migrateLegacyJarNames());
-        assertFalse(Files.exists(dir.resolve("syshelper-plugin-punch-in.jar")));
-        assertTrue(Files.isRegularFile(folder.jarFor("punch-in")));
-        assertEquals(2, folder.installedById().size());
 
         PluginJars.write(dir.resolve("syshelper-plugin-schedule.jar"), "schedule", "定時工作", "1.0.0", "4.0.0",
                 PluginApi.VERSION);
         assertEquals(1, folder.migrateLegacyJarNames());
         assertFalse(Files.exists(dir.resolve("syshelper-plugin-schedule.jar")));
         assertTrue(Files.isRegularFile(folder.jarFor("schedule")));
+    }
+
+    @Test
+    public void migrateMergedScheduleRemovesLegacyWebActionJar() throws Exception {
+        Path dir = tmp.getRoot().toPath().resolve("plugins");
+        PluginFolder folder = new PluginFolder(dir, logs::add);
+        PluginJars.write(dir.resolve("syshelper-plugin-web-action.jar"), PluginJarNames.LEGACY_WEB_ACTION_ID,
+                "舊網頁", "1.0.0", "4.0.0", PluginApi.VERSION);
+        assertEquals(1, folder.migrateMergedSchedulePlugin());
+        assertFalse(Files.exists(dir.resolve("syshelper-plugin-web-action.jar")));
+    }
+
+    @Test
+    public void migrateMergedScheduleBothRemovedStaysRemoved() throws Exception {
+        Path dir = tmp.getRoot().toPath().resolve("plugins");
+        PluginFolder folder = new PluginFolder(dir, logs::add);
+        folder.state().markOfficialRemoved(PluginJarNames.LEGACY_WEB_ACTION_ID);
+        folder.state().markOfficialRemoved("schedule");
+        folder.migrateMergedSchedulePlugin();
+        assertTrue(folder.state().removedOfficialIds().contains("schedule"));
+        assertFalse(folder.state().removedOfficialIds().contains(PluginJarNames.LEGACY_WEB_ACTION_ID));
+    }
+
+    @Test
+    public void migrateMergedScheduleOneRemovedKeepsScheduleActive() throws Exception {
+        Path dir = tmp.getRoot().toPath().resolve("plugins");
+        PluginFolder folder = new PluginFolder(dir, logs::add);
+        folder.state().markOfficialRemoved(PluginJarNames.LEGACY_WEB_ACTION_ID);
+        folder.migrateMergedSchedulePlugin();
+        assertFalse(folder.state().removedOfficialIds().contains("schedule"));
+        assertFalse(folder.state().removedOfficialIds().contains(PluginJarNames.LEGACY_WEB_ACTION_ID));
     }
 
     @Test

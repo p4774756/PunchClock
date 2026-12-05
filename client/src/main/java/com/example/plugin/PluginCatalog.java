@@ -165,6 +165,9 @@ public final class PluginCatalog {
         }
 
         for (String id : input.state.knownIds()) {
+            if (PluginJarNames.OBSOLETE_OFFICIAL_IDS.contains(id)) {
+                continue;
+            }
             if (seen.contains(id) || input.jarsById.containsKey(id)) {
                 continue;
             }
