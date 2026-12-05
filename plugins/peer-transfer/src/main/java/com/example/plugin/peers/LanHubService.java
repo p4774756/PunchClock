@@ -54,7 +54,7 @@ import java.util.regex.Pattern;
  *   <li>一定要 Token（不接受空白），比對用固定時間比較。</li>
  *   <li>不主動掃描、不廣播，只被動聽一個 TCP 埠。</li>
  *   <li>所有資料只在記憶體：同事清單逾時自動清掉、訊息佇列有上限；停止時全部清空並立刻釋放埠。</li>
- *   <li>與中繼 Proxy 互斥（由設定頁負責切換）。</li>
+ *   <li>可與中繼 Proxy 同時啟用（埠號不同、各用各的執行緒）。</li>
  * </ul>
  * SSE 即時提示（GET /api/client/events）：與正式 Server 同協定，只推「提示」（hello、peer-message、peer-file、
  * friend-presence），內容仍由心跳取走；連線數有上限，停止時全部關閉。

@@ -374,4 +374,14 @@ public class ConfigPersistenceServiceTest {
         Files.writeString(configFile, "{\"closeAction\":\"bogus\"}");
         assertEquals("ask", configService.loadConfig(null).closeAction);
     }
+
+    @Test
+    public void normalize_keepsRelayAndLanHubEnabledTogether() {
+        ConfigPersistenceService.CloudConfig config = new ConfigPersistenceService.CloudConfig();
+        config.relayEnabled = true;
+        config.lanHubEnabled = true;
+        ConfigPersistenceService.normalize(config);
+        assertTrue(config.relayEnabled);
+        assertTrue(config.lanHubEnabled);
+    }
 }

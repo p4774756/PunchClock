@@ -30,10 +30,6 @@ final class AppRelayProxyUi {
         app.serverRefs.relayEnabledCheckBox.addActionListener(e -> {
             boolean enabled = app.serverRefs.relayEnabledCheckBox.isSelected();
             if (enabled) {
-                com.example.plugin.host.PeerFeature peers = App.peerFeature();
-                if (peers != null) {
-                    peers.stopLanForRelay();
-                }
                 startRelayProxy();
             } else {
                 stopRelayProxy();
@@ -100,7 +96,7 @@ final class AppRelayProxyUi {
     static String relayHelpText(boolean running, boolean cloudEnabled, String ips, int port) {
         if (running) {
             return "執行中：同事的「Server 雲端網址」改成 http://" + (ips == null || ips.isEmpty() ? "你的IP" : ips)
-                    + ":" + port;
+                    + ":" + port + "（連到雲端，好友列表為雲端上所有同事）";
         }
         return cloudEnabled ? PanelFactory.RELAY_IDLE_HELP : PanelFactory.RELAY_NEEDS_CLOUD;
     }

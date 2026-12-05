@@ -208,7 +208,6 @@ public class PeerTransferPluginTest {
             assertEquals("abcdefgh1234", out.lanHubToken);
             assertEquals(List.of("friend-a"), out.favoritePeers);
             assertEquals("開會中", out.statusText);
-            feature.stopLanForRelay();
             feature.shutdown();
             plugin.onStop();
         });
