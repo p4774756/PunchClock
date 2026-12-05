@@ -1,6 +1,6 @@
 package com.example.server;
 
-import com.example.plugin.peers.HeartbeatService;
+import com.example.service.HeartbeatService;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;

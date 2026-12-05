@@ -1,6 +1,6 @@
 package com.example.plugin.peers;
 
-import com.example.plugin.peers.HeartbeatService.PeerInfo;
+import com.example.service.HeartbeatService.PeerInfo;
 import org.junit.Test;
 
 import java.util.Arrays;

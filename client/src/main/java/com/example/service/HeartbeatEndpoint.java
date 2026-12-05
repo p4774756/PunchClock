@@ -1,4 +1,4 @@
-package com.example.plugin.peers;
+package com.example.service;
 
 import com.example.service.UpdateNotice;
 
@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /** 心跳連線當下的位址、憑證與日誌。傳檔與訊息客戶端共用。 */
-interface HeartbeatEndpoint {
+public interface HeartbeatEndpoint {
     HttpClient client();
 
     String url();

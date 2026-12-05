@@ -1,4 +1,4 @@
-package com.example.plugin.peers;
+package com.example.service;
 
 import com.example.service.UpdateNotice;
 

@@ -3,13 +3,13 @@ package com.example.plugin.host;
 import java.util.function.Consumer;
 
 /**
- * 雲端心跳的出入口（#1368）。心跳本身（連線、好友在線、聊天、收送檔）在好友與傳檔外掛裡；
+ * 雲端心跳的出入口（#1368）。心跳與即時推送在主程式，由設定頁「啟用連線」決定要不要連；
  * 排程外掛與更新檢查只需要「現在連著嗎」和「立刻回報一次」。
- * 外掛沒裝時用 {@link #NONE}：什麼都不連、什麼都不做。
+ * 尚未連線時 {@link #active()} 為 false，{@link #sendHeartbeat} 不會送出。
  */
 public interface HeartbeatPort {
 
-    /** 沒有好友外掛：不連線、不回報。 */
+    /** 尚未連線：不回報。 */
     HeartbeatPort NONE = new HeartbeatPort() {
         @Override
         public boolean active() {

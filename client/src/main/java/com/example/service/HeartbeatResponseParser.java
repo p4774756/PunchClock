@@ -1,4 +1,4 @@
-package com.example.plugin.peers;
+package com.example.service;
 
 import com.example.service.UpdateNotice;
 
@@ -133,7 +133,7 @@ final class HeartbeatResponseParser {
             String avatar = p.has("avatar") ? p.get("avatar").getAsString() : "";
             peers.add(new HeartbeatService.PeerInfo(
                     id, status, appVersion, taskCount, scheduledCount, lastSeen, statusText,
-                    PeerAvatar.sanitizeEncoded(avatar)));
+                    sanitizeAvatar(avatar)));
         }
         host.peersListener().accept(peers);
     }
@@ -227,6 +227,26 @@ final class HeartbeatResponseParser {
         } catch (Exception ex) {
             return 0L;
         }
+    }
+
+
+    /** 只允許 Base64 URL 字元，避免把異常內容帶進同事列表。 */
+    static String sanitizeAvatar(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        String trimmed = raw.trim();
+        for (int i = 0; i < trimmed.length(); i++) {
+            char c = trimmed.charAt(i);
+            boolean ok = (c >= 'A' && c <= 'Z')
+                    || (c >= 'a' && c <= 'z')
+                    || (c >= '0' && c <= '9')
+                    || c == '-' || c == '_';
+            if (!ok) {
+                return "";
+            }
+        }
+        return trimmed;
     }
 
     private static String decodePeerPayload(String base64url) {

@@ -5,6 +5,7 @@ import com.example.plugin.host.CoreServices;
 import com.example.plugin.host.PeerFeature;
 import com.example.plugin.host.PeerHost;
 import com.example.service.ConfigPersistenceService.CloudConfig;
+import com.example.service.HeartbeatService;
 import com.example.model.CheckInTask;
 import com.example.service.UpdateNotice;
 import com.example.ui.PanelFactory;
@@ -69,9 +70,16 @@ public class PeerTransferPluginTest {
         boolean suppress;
         int saves;
 
+        final HeartbeatService heartbeat = new HeartbeatService();
+
         @Override
         public PanelFactory.ServerConfigRefs serverRefs() {
             return refs;
+        }
+
+        @Override
+        public HeartbeatService heartbeatService() {
+            return heartbeat;
         }
 
         @Override
@@ -181,9 +189,8 @@ public class PeerTransferPluginTest {
             plugin.onStart(context());
             PeerFeature feature = CoreServices.peerFeature();
             assertNotNull(feature);
-            assertFalse("還沒連線", feature.heartbeat().active());
-            feature.startConnection();
-            assertFalse("沒勾選連線就不連", feature.heartbeat().active());
+            assertFalse("心跳在主程式，沒啟動就不連", host.heartbeat.active());
+            feature.connectionChanged();
             assertEquals(PeerFeature.HomeFriends.NONE.onlineCount, feature.homeSummary().onlineCount);
             assertFalse("沒有好友時不開聊天", feature.openRecentFriend());
             assertFalse(feature.transferBusy());

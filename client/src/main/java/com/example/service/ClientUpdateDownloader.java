@@ -15,8 +15,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 下載桌面端更新檔（#1368 起從好友心跳拆出來，留在核心）。直連 GitHub Releases；
- * 雲端連著時優先走區網中繼 Proxy 代抓，失敗再直連。沒裝好友外掛時只直連 GitHub。
+ * 下載桌面端更新檔（留在主程式，跟好友外掛無關）。直連 GitHub Releases；
+ * 有開雲端連線時，失敗可改走雲端或區網中繼 Proxy 代抓。沒開雲端連線時只直連 GitHub。
  */
 public final class ClientUpdateDownloader {
 
@@ -29,7 +29,7 @@ public final class ClientUpdateDownloader {
 
         String workerId();
 
-        /** 雲端連線是否真的在跑；沒在跑就只允許直連 GitHub。 */
+        /** 雲端連線是否在跑（只看「啟用連線」與心跳是否已啟動）；沒在跑就只允許直連 GitHub。 */
         boolean active();
     }
 

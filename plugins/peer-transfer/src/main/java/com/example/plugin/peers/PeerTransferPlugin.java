@@ -5,21 +5,21 @@ import com.example.plugin.PluginContext;
 import com.example.plugin.SysHelperPlugin;
 import com.example.plugin.TabOrder;
 import com.example.plugin.host.CoreServices;
-import com.example.plugin.host.HeartbeatPort;
 import com.example.plugin.host.PeerFeature;
 import com.example.plugin.host.PeerHost;
 import com.example.service.ConfigPersistenceService.CloudConfig;
+import com.example.service.HeartbeatService;
 import com.example.ui.PanelFactory;
 
 import javax.swing.JComponent;
-import java.util.function.Consumer;
+import java.util.List;
 
 /**
  * 好友與傳檔外掛（#1368 起是獨立 jar）。
  *
- * <p>好友在線、聊天、收檔、送檔、好友表、裝置 ID／大頭照／狀態、連雲端的心跳，以及傳檔挑選視窗
- * （{@link FileTransferDialog}）與內網迷你伺服器（{@link LanHubService}）都在這裡（{@link FriendsController}）。
- * 外掛移除時主程式不連雲端、沒有好友入口與未讀角標。設定檔、收到的檔案位置維持原樣。
+ * <p>只負責好友在線列表、聊天、傳收檔、好友分頁，以及首頁泡泡、未讀點與狀態列好友文字。
+ * 雲端心跳、即時推送、更新檢查與中繼 Proxy 都在主程式，只看設定頁「啟用連線」，跟本外掛無關。
+ * 外掛移除時沒有好友畫面；進來的聊天或檔案只寫一行日誌。設定檔與收到的檔案位置維持原樣。
  */
 public final class PeerTransferPlugin implements SysHelperPlugin {
 
@@ -85,7 +85,6 @@ public final class PeerTransferPlugin implements SysHelperPlugin {
             }
             return;
         }
-        controller.bindHeartbeat();
         lan = new LanHubController(host, lanHubService);
         lan.bindListeners();
         feature = new Feature(controller, lan);
@@ -115,27 +114,10 @@ public final class PeerTransferPlugin implements SysHelperPlugin {
     private static final class Feature implements PeerFeature {
         private final FriendsController friends;
         private final LanHubController lan;
-        private final HeartbeatPort heartbeat;
 
         Feature(FriendsController friends, LanHubController lan) {
             this.friends = friends;
             this.lan = lan;
-            this.heartbeat = new HeartbeatPort() {
-                @Override
-                public boolean active() {
-                    return friends.heartbeatService.active();
-                }
-
-                @Override
-                public void sendHeartbeat(Consumer<String> logger, Consumer<Boolean> statusCallback) {
-                    friends.heartbeatService.sendHeartbeat(logger, statusCallback);
-                }
-            };
-        }
-
-        @Override
-        public HeartbeatPort heartbeat() {
-            return heartbeat;
         }
 
         @Override
@@ -151,18 +133,18 @@ public final class PeerTransferPlugin implements SysHelperPlugin {
         }
 
         @Override
-        public void startConnection() {
-            friends.startHeartbeatService();
+        public void connectionChanged() {
+            friends.connectionChanged();
         }
 
         @Override
-        public void cloudToggled(boolean enabled) {
-            friends.cloudToggled(enabled);
+        public void onPeers(List<HeartbeatService.PeerInfo> peers) {
+            friends.onPeers(peers);
         }
 
         @Override
-        public void trustAllSslChanged(boolean trust) {
-            friends.heartbeatService.setTrustAllSsl(trust);
+        public void onPeerCommand(String command) {
+            friends.onPeerCommand(command);
         }
 
         @Override
