@@ -107,7 +107,6 @@
                 <configuration>
                     <systemPropertyVariables>
                         <punchclock.aquarium.dir>${project.build.directory}/test-aquarium</punchclock.aquarium.dir>
-                        <punchclock.illustrations.dir>${project.build.directory}/test-illustrations</punchclock.illustrations.dir>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>

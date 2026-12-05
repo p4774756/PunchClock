@@ -1,6 +1,7 @@
 package com.example.ui;
 
 import com.example.ui.hud.AnimeShell;
+import com.example.ui.hud.HomeIllustration;
 import com.example.ui.hud.ShellDimensions;
 import org.junit.Assume;
 import org.junit.Test;
@@ -30,19 +31,22 @@ public class Issue297ScreenshotTest {
     public void captureHomeIllustrationsAndUi() throws Exception {
         Assume.assumeFalse("true".equals(System.getenv("CI")));
         Files.createDirectories(OUT);
-        // #1368 主程式不帶插圖；沒下載任何一張時首頁是純色背景。
-        writeIllustrationShot("home-empty-min.png", ShellDimensions.MIN_WIDTH, ShellDimensions.MIN_HEIGHT);
+        writeIllustrationShot("home-r2-2.png", HomeIllustration.STAGE_GREEN_R22, ShellDimensions.DEFAULT_WIDTH, ShellDimensions.DEFAULT_HEIGHT);
+        writeIllustrationShot("home-r2-4.png", HomeIllustration.STAGE_WINE_R24, ShellDimensions.DEFAULT_WIDTH, ShellDimensions.DEFAULT_HEIGHT);
+        writeIllustrationShot("home-h-min.png", HomeIllustration.CHEER_RED_H, ShellDimensions.MIN_WIDTH, ShellDimensions.MIN_HEIGHT);
         writeShellShot("tabs-enlarged.png", false);
         writeHistoryShot("history-expanded.png");
     }
 
     private static void writeIllustrationShot(
             String name,
+            HomeIllustration illustration,
             int width,
             int height) throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             try {
                 AnimeShell shell = new AnimeShell(null, new JTabbedPane());
+                shell.setHomeIllustration(illustration);
                 shell.setSize(width, height);
                 shell.doLayout();
                 shell.showHome();

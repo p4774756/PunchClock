@@ -13,7 +13,6 @@
   <link rel="stylesheet" href="/css/roadmap.css">
   <link rel="stylesheet" href="/css/dev-guest-ui.css">
   <link rel="stylesheet" href="/css/login.css">
-  <link rel="stylesheet" href="/css/gallery-admin.css">
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
 </head>
 <body class="console-page {{AUTH_BODY_CLASS}}">
@@ -27,7 +26,6 @@
     <nav class="console-nav" aria-label="分頁">
       <button type="button" class="console-tab" data-tab="devices">裝置</button>
       <button type="button" class="console-tab" data-tab="roadmap">施工進度</button>
-      <button type="button" class="console-tab" data-tab="gallery" data-auth-only>圖庫</button>
     </nav>
     <div class="console-head-end">
       <div class="console-auth">
@@ -144,21 +142,6 @@
               <a class="roadmap-source" data-roadmap-source href="https://github.com/p4774756/PunchClock/issues" target="_blank" rel="noopener noreferrer">資料來源：GitHub Issues</a>
             </footer>
           </div>
-        </div>
-      </div>
-
-      <div class="shell dash-panel" id="panel-gallery" data-label="圖庫" role="tabpanel" hidden>
-        <div class="content-panel content-panel-full">
-          <section class="gallery-admin" data-gallery aria-label="SysHelper 首頁插圖圖庫">
-            <p class="gallery-lead">SysHelper 首頁插圖。上傳後會自動縮圖、壓縮；同事在 App「設定 → 首頁插圖」勾選才會下載。</p>
-            <form class="gallery-upload" data-gallery-form>
-              <input type="file" accept="image/jpeg,image/png,image/gif,image/bmp" data-gallery-file aria-label="選擇圖片">
-              <input type="text" maxlength="40" placeholder="名稱（選填）" data-gallery-title aria-label="插圖名稱">
-              <button type="submit" class="btn btn-primary">上傳</button>
-            </form>
-            <p class="gallery-status" data-gallery-status role="status"></p>
-            <div class="gallery-list" data-gallery-list></div>
-          </section>
         </div>
       </div>
 

@@ -721,14 +721,14 @@ public final class FileTransferDialog extends JDialog {
             Friend friend = find(selectedIds.iterator().next());
             nameLabel.setForeground(CandyTheme.INK);
             nameLabel.setFullText(friend.clientId);
-            statusLabel.setForeground(friend.online ? new Color(0x1E, 0x6E, 0x3A) : CandyTheme.DISABLED);
+            statusLabel.setForeground(friend.online ? new Color(0x8F, 0xE8, 0xB8) : CandyTheme.DISABLED);
             statusLabel.setFullText(FriendListItem.statusLine(friend.online, friend.appVersion));
             avatarSlot.add(FriendListItem.badge(
                     friend.clientId, friend.online, friend.avatarEncoded, 44));
         } else {
             nameLabel.setForeground(CandyTheme.INK);
             nameLabel.setFullText("已選 " + selectedIds.size() + " 位好友");
-            statusLabel.setForeground(new Color(0x1E, 0x6E, 0x3A));
+            statusLabel.setForeground(new Color(0x8F, 0xE8, 0xB8));
             statusLabel.setFullText(String.join("、", selectedIds));
             avatarSlot.add(FriendListItem.badge(String.valueOf(selectedIds.size()), true, "", 44));
         }

@@ -67,20 +67,23 @@ public final class AnimeShell extends JPanel {
             "排程任務與打卡紀錄",
             "好友、聊天與傳檔",
             "系統日誌",
-            "外觀、外掛、連線與版本"
+            "連線、外觀、外掛與關於"
     };
     /** 分頁：首頁、排程0、好友2、日誌3、設定1 */
     private static final int[] NAV_TO_TAB = {-1, 0, 2, 3, 1};
     private static final int SCHEDULE_NAV_ID = 1;
     private static final int PEER_NAV_ID = 2;
     public static final int CHARACTER_HIT = 20;
-    /** 沒下載插圖時的首頁底色。 */
-    static final Color EMPTY_HOME_BACKGROUND = new Color(112, 116, 124);
 
     private final JTabbedPane tabs;
     private final SchedulerService scheduler;
     private final HomeBoard board = new HomeBoard();
+    private final Map<HomeIllustration, BufferedImage> homeIllustrations =
+            new java.util.EnumMap<>(HomeIllustration.class);
+    private final Object homeIllustrationLock = new Object();
+    private volatile boolean homeIllustrationPrefetchStarted;
     private final Timer timer;
+    private HomeIllustration homeIllustration = HomeIllustration.DEFAULT;
     private final boolean reducedMotion = reducedMotion();
     private final Map<String, TaskStatus> seenTasks = new HashMap<>();
     private HomeActions homeActions;
@@ -134,7 +137,7 @@ public final class AnimeShell extends JPanel {
         });
         add(swapIllustrationButton);
         homeAlbum = new HomeAlbumSlideshow(
-                this::onHomeIllustrationsChanged,
+                () -> repaint(contentBounds()),
                 () -> holdingHome && !miniMode && useRoom,
                 () -> 40,
                 reducedMotion);
@@ -517,7 +520,7 @@ public final class AnimeShell extends JPanel {
         miniPressScreen = null;
         miniStartBounds = null;
         tabs.setVisible(!miniMode && !holdingHome);
-        swapIllustrationButton.setVisible(!miniMode && holdingHome && homeAlbum.size() > 1);
+        swapIllustrationButton.setVisible(!miniMode && holdingHome);
         layoutSwapIllustrationButton();
         revalidate();
         repaint();
@@ -559,7 +562,7 @@ public final class AnimeShell extends JPanel {
     public void showHome() {
         holdingHome = true;
         tabs.setVisible(false);
-        swapIllustrationButton.setVisible(!miniMode && homeAlbum.size() > 1);
+        swapIllustrationButton.setVisible(!miniMode);
         layoutSwapIllustrationButton();
         revalidate();
         repaint();
@@ -772,6 +775,10 @@ public final class AnimeShell extends JPanel {
         refreshChrome();
     }
 
+    /** 舊版側欄立繪動畫；小寶貝版為 no-op。 */
+    public void play(int frame) {
+    }
+
     public void setHomeActions(HomeActions actions) {
         this.homeActions = actions;
         wireMoodPickers();
@@ -871,20 +878,9 @@ public final class AnimeShell extends JPanel {
         swapIllustrationHandler = handler;
     }
 
-    /** 首頁插圖：輪播從伺服器圖庫下載到本機的插圖（#1368）；一張都沒有就是純色背景。 */
-    public void configureHomeIllustrations(
-            com.example.service.HomeIllustrationLibrary library, int intervalSeconds, boolean randomOrder) {
-        homeAlbum.configure(true, library, intervalSeconds, randomOrder);
+    public void configureHomeAlbum(boolean visible, Path directory, int intervalSeconds, boolean randomOrder) {
+        homeAlbum.configure(visible, directory, intervalSeconds, randomOrder);
         homeAlbum.reload();
-        repaint(contentBounds());
-    }
-
-    private void onHomeIllustrationsChanged() {
-        boolean show = !miniMode && holdingHome && homeAlbum != null && homeAlbum.size() > 1;
-        if (swapIllustrationButton.isVisible() != show) {
-            swapIllustrationButton.setVisible(show);
-            layoutSwapIllustrationButton();
-        }
         repaint(contentBounds());
     }
 
@@ -892,13 +888,12 @@ public final class AnimeShell extends JPanel {
         homeAlbum.awaitReloadForTests(4000);
     }
 
-    /** @return true 若有下載的插圖可換 */
+    /** @return true 若已處理相簿換圖（否則應輪換內建插畫） */
     public boolean cycleHomeDisplay() {
-        return homeAlbum.cycleNext(true);
-    }
-
-    int homeIllustrationCountForTests() {
-        return homeAlbum.size();
+        if (homeAlbum.cycleNext(true)) {
+            return true;
+        }
+        return false;
     }
 
     boolean homeAlbumActiveForTests() {
@@ -938,7 +933,15 @@ public final class AnimeShell extends JPanel {
                     content.width, content.height,
                     homeAlbum.currentWidth(), homeAlbum.currentHeight());
         } else {
-            return new java.awt.Rectangle(content);
+            BufferedImage background = homeIllustrationImage(homeIllustration);
+            if (background == null) {
+                return new java.awt.Rectangle(content);
+            }
+            int imgW = background.getWidth();
+            int imgH = background.getHeight();
+            int sourceTop = HomeBubbleAnchor.sourceTopCropPx(homeIllustration, imgH);
+            int contentH = imgH - sourceTop;
+            draw = HomeBubbleAnchor.imageDrawRect(content.width, content.height, imgW, contentH);
         }
         return new java.awt.Rectangle(content.x + draw.x, content.y + draw.y, draw.width, draw.height);
     }
@@ -1106,6 +1109,19 @@ public final class AnimeShell extends JPanel {
         return timer.isRunning();
     }
 
+    public void setHomeIllustration(HomeIllustration illustration) {
+        HomeIllustration next = illustration == null ? HomeIllustration.DEFAULT : illustration;
+        if (next == homeIllustration) {
+            return;
+        }
+        homeIllustration = next;
+        repaint(contentBounds());
+    }
+
+    HomeIllustration homeIllustrationForTests() {
+        return homeIllustration;
+    }
+
     private void noticeStatus() {
         Set<String> live = new HashSet<>();
         for (CheckInTask task : taskList()) {
@@ -1223,13 +1239,11 @@ public final class AnimeShell extends JPanel {
                     swapIllustrationButton.getBounds(),
                     homeAlbum.currentAnchor());
         } else {
-            java.awt.Rectangle content = contentBounds();
+            BufferedImage background = homeIllustrationImage(homeIllustration);
+            int imgW = background == null ? 1 : background.getWidth();
+            int imgH = background == null ? 1 : background.getHeight();
             board.setIllustrationContext(
-                    HomeIllustration.DEFAULT,
-                    Math.max(1, content.width),
-                    Math.max(1, content.height),
-                    swapIllustrationButton.getBounds(),
-                    HomeBubbleAnchor.safeTopFallback());
+                    homeIllustration, imgW, imgH, swapIllustrationButton.getBounds());
         }
         board.paint(g, hot == HomeBoard.BUBBLE ? HomeBoard.BUBBLE : -1);
     }
@@ -1402,9 +1416,77 @@ public final class AnimeShell extends JPanel {
             g.fillRect(0, 0, getWidth(), getHeight());
             return;
         }
-        // 沒下載任何插圖：乾淨的灰色純色背景（#1368）。
-        g.setColor(EMPTY_HOME_BACKGROUND);
+        BufferedImage background = homeIllustrationImage(homeIllustration);
+        if (background == null) {
+            g.setColor(new Color(28, 20, 48));
+            g.fillRect(0, 0, getWidth(), getHeight());
+            return;
+        }
+        int imgW = background.getWidth();
+        int imgH = background.getHeight();
+        int sourceTop = HomeBubbleAnchor.sourceTopCropPx(homeIllustration, imgH);
+        int contentH = imgH - sourceTop;
+        BufferedImage slice = sourceTop == 0
+                ? background
+                : background.getSubimage(0, sourceTop, imgW, contentH);
+        java.awt.Rectangle draw = HomeBubbleAnchor.imageDrawRect(
+                content.width, content.height, imgW, contentH);
+        int x = content.x + draw.x;
+        int y = content.y + draw.y;
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g.drawImage(slice, x, y, draw.width, draw.height, null);
+        g.setColor(new Color(16, 10, 32, 48));
         g.fillRect(0, 0, getWidth(), getHeight());
+    }
+
+    private BufferedImage homeIllustrationImage(HomeIllustration illustration) {
+        if (illustration == null) {
+            return null;
+        }
+        synchronized (homeIllustrationLock) {
+            if (homeIllustrations.containsKey(illustration)) {
+                return homeIllustrations.get(illustration);
+            }
+            BufferedImage image = loadImage(illustration.resourcePath());
+            homeIllustrations.put(illustration, image);
+        }
+        startHomeIllustrationPrefetch();
+        synchronized (homeIllustrationLock) {
+            return homeIllustrations.get(illustration);
+        }
+    }
+
+    int loadedHomeIllustrationCountForTests() {
+        synchronized (homeIllustrationLock) {
+            return homeIllustrations.size();
+        }
+    }
+
+    private void startHomeIllustrationPrefetch() {
+        if (homeIllustrationPrefetchStarted) {
+            return;
+        }
+        homeIllustrationPrefetchStarted = true;
+        Thread thread = new Thread(this::prefetchRemainingHomeIllustrations, "home-illustration-prefetch");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    private void prefetchRemainingHomeIllustrations() {
+        for (HomeIllustration illustration : HomeIllustration.values()) {
+            homeIllustrationImage(illustration);
+        }
+    }
+
+    private static BufferedImage loadImage(String resource) {
+        try (InputStream in = AnimeShell.class.getResourceAsStream(resource)) {
+            if (in == null) {
+                return null;
+            }
+            return ImageIO.read(in);
+        } catch (IOException ex) {
+            return null;
+        }
     }
 
     private static Rectangle[] screenRects() {

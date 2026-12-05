@@ -132,6 +132,7 @@ public class ConfigPersistenceServiceTest {
                 + "}");
         ConfigPersistenceService.CloudConfig loaded = configService.loadConfig(null);
         assertTrue("舊欄位不可讓既有設定讀檔崩潰，Dock 圖示仍要讀得到", loaded.dockIconSwimsuit);
+        assertFalse(loaded.privateAlbumVisible);
         configService.saveConfig(loaded, null);
         ConfigPersistenceService.CloudConfig saved = configService.loadConfig(null);
         assertTrue(saved.dockIconSwimsuit);
@@ -279,23 +280,45 @@ public class ConfigPersistenceServiceTest {
     }
 
     @Test
-    public void saveConfig_dropsRemovedPrivateAlbumAndIllustrationFields() throws Exception {
-        Files.writeString(configFile, "{\"privateAlbumVisible\":true,"
-                + "\"privateAlbumDirectory\":\"/tmp/album\",\"homeIllustration\":\"r2-4\","
-                + "\"homeAlbumRotateSeconds\":15}");
-        ConfigPersistenceService.CloudConfig loaded = configService.loadConfig(null);
-        assertEquals(15, loaded.homeAlbumRotateSeconds);
-        configService.saveConfig(loaded, null);
-        String json = Files.readString(configFile);
-        assertFalse(json.contains("privateAlbum"));
-        assertFalse(json.contains("\"homeIllustration\""));
+    public void loadConfig_missingHomeIllustrationDefaultsToH() {
+        ConfigPersistenceService.CloudConfig config = configService.loadConfig(null);
+        assertEquals("h", config.homeIllustration);
     }
 
     @Test
-    public void existedAtStartup_tracksWhetherConfigFileWasThere() throws Exception {
-        assertEquals(Files.exists(configFile), new ConfigPersistenceService(configFile).existedAtStartup());
-        Files.writeString(configFile, "{}");
-        assertTrue(new ConfigPersistenceService(configFile).existedAtStartup());
+    public void saveAndLoad_persistsHomeIllustration() {
+        ConfigPersistenceService.CloudConfig config = new ConfigPersistenceService.CloudConfig();
+        config.homeIllustration = "r2-4";
+        configService.saveConfig(config, null);
+
+        ConfigPersistenceService.CloudConfig loaded = configService.loadConfig(null);
+        assertEquals("r2-4", loaded.homeIllustration);
+    }
+
+    @Test
+    public void loadConfig_unknownHomeIllustrationFallsBackToH() throws Exception {
+        Files.writeString(configFile, "{\"homeIllustration\":\"day\"}");
+        ConfigPersistenceService.CloudConfig loaded = configService.loadConfig(null);
+        assertEquals("h", loaded.homeIllustration);
+    }
+
+    @Test
+    public void saveConfig_writesHomeIllustration() throws Exception {
+        ConfigPersistenceService.CloudConfig config = new ConfigPersistenceService.CloudConfig();
+        config.homeIllustration = "r4-4";
+        configService.saveConfig(config, null);
+        String json = Files.readString(configFile);
+        assertTrue(json.contains("\"homeIllustration\""));
+        assertTrue(json.contains("\"r4-4\""));
+    }
+
+    @Test
+    public void loadConfig_removedHomeIllustrationFallsBackToH() throws Exception {
+        for (String removed : new String[] {"b", "d", "f"}) {
+            Files.writeString(configFile, "{\"homeIllustration\":\"" + removed + "\"}");
+            ConfigPersistenceService.CloudConfig loaded = configService.loadConfig(null);
+            assertEquals(removed, "h", loaded.homeIllustration);
+        }
     }
 
     @Test

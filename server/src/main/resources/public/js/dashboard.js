@@ -1030,7 +1030,7 @@
       }
     }
 
-    const CONSOLE_ZONES = ['devices', 'roadmap', 'gallery'];
+    const CONSOLE_ZONES = ['devices', 'roadmap'];
     const PUBLIC_CONSOLE_ZONES = ['roadmap'];
     function isConsoleAuthenticated() {
       return document.body.classList.contains('is-authenticated')
@@ -1151,10 +1151,6 @@
       setActiveConsoleChrome(next);
       if (next && (isConsoleAuthenticated() || isPublicConsoleTab(next))) {
         writeConsoleUrlForTab(next);
-      }
-      if (next === 'gallery' && window.PunchclockConsoleGallery
-          && typeof window.PunchclockConsoleGallery.refresh === 'function') {
-        window.PunchclockConsoleGallery.refresh();
       }
       if (next === 'roadmap' && window.PunchclockConsoleRoadmap
           && typeof window.PunchclockConsoleRoadmap.refresh === 'function') {

@@ -61,9 +61,6 @@ public class PluginSettingsPanelTest {
         if (c instanceof JLabel && ((JLabel) c).getText() != null) {
             out.add(((JLabel) c).getText());
         }
-        if (c instanceof javax.swing.AbstractButton && ((javax.swing.AbstractButton) c).getText() != null) {
-            out.add(((javax.swing.AbstractButton) c).getText());
-        }
         if (c instanceof Container) {
             for (Component child : ((Container) c).getComponents()) {
                 collect(child, out);
@@ -82,7 +79,7 @@ public class PluginSettingsPanelTest {
             assertEquals(Arrays.asList("a", "b", "c"), panel.pluginIds());
             for (String id : panel.pluginIds()) {
                 JToggleButton toggle = panel.switchFor(id);
-                assertTrue("#1368 改成一般勾選框", toggle instanceof CandyCheckBox);
+                assertTrue(toggle instanceof CandySwitch);
                 assertTrue(id, toggle.isSelected());
             }
             String text = String.join("|", allText(panel));
@@ -91,7 +88,7 @@ public class PluginSettingsPanelTest {
             assertTrue(text, text.contains("臺灣身分證產生器"));
             assertTrue(text, text.contains("設定時間"));
             assertTrue(text, text.contains("產生字號"));
-            assertTrue("有一行底部說明", text.contains("隱藏該外掛的分頁"));
+            assertTrue("有一行底部說明", text.contains("只會隱藏分頁入口"));
         });
     }
 
@@ -156,7 +153,7 @@ public class PluginSettingsPanelTest {
     }
 
     @Test
-    public void settingsHasPluginsTabBetweenAppearanceAndVersion() throws Exception {
+    public void settingsHasPluginsTabBetweenAppearanceAndAbout() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             PanelFactory.ServerConfigRefs refs = new PanelFactory.ServerConfigRefs();
             JTabbedPane tabs = PanelFactory.createServerConfigBody(
@@ -165,7 +162,7 @@ public class PluginSettingsPanelTest {
             assertEquals("進階連線", tabs.getTitleAt(PanelFactory.SETTINGS_CONNECTION_TAB));
             assertEquals("外觀", tabs.getTitleAt(PanelFactory.SETTINGS_APPEARANCE_TAB));
             assertEquals("外掛", tabs.getTitleAt(PanelFactory.SETTINGS_PLUGINS_TAB));
-            assertEquals("版本", tabs.getTitleAt(PanelFactory.SETTINGS_VERSION_TAB));
+            assertEquals("關於", tabs.getTitleAt(PanelFactory.SETTINGS_ABOUT_TAB));
             assertNotNull(refs.pluginSettingsPanel);
         });
     }

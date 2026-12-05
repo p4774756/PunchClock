@@ -142,16 +142,3 @@ export function easeInOut(t) {
   const x = Math.max(0, Math.min(1, t));
   return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
 }
-
-/**
- * 依區域穴位高度調整注視高度與距離（模型座標 y，單位公尺）。
- * lookRel 是相對模特腳底的高度；zoomMul 對應場景的 floorZoomMul。
- */
-export function studioRegionFrame(midY, span) {
-  const mid = Number.isFinite(midY) ? midY : 0.86;
-  const s = Number.isFinite(span) ? span : 1;
-  let zoomMul = 0.62;
-  if (s < 0.35) zoomMul = 0.4;
-  else if (s < 0.7) zoomMul = 0.5;
-  return { lookRel: Math.max(0.2, Math.min(1.65, mid)), zoomMul };
-}

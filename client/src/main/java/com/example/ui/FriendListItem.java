@@ -20,18 +20,14 @@ import java.util.Locale;
  */
 public final class FriendListItem extends JComponent {
 
-    /** #1368 灰色系統風：矮一點的列、小頭貼，選取用淡藍、滑過只微微變亮（不再大紫色）。 */
-    public static final int ROW_HEIGHT = 44;
-    private static final int AVATAR = 28;
-    private static final int CHECK = 16;
+    public static final int ROW_HEIGHT = 64;
+    private static final int AVATAR = 40;
+    private static final int CHECK = 20;
     private static final Color ONLINE_DOT = new Color(0x3D, 0xDC, 0x84);
-    private static final Color SELECTED_FILL = new Color(0xD6, 0xE2, 0xF3);
-    private static final Color SELECTED_EDGE = new Color(0x31, 0x6A, 0xC5);
-    private static final Color IDLE = new Color(0xE4, 0xE4, 0xE4);
-    private static final Color IDLE_HOT = new Color(0xF2, 0xF2, 0xF2);
-    private static final Color OFFLINE_FILL = new Color(0xCC, 0xCC, 0xCC);
-    private static final Color ROW_EDGE = new Color(0xA8, 0xA8, 0xA8);
-    private static final Color STATUS_ONLINE = new Color(0x1E, 0x6E, 0x3A);
+    private static final Color SELECTED_TOP = new Color(0xF0, 0x7A, 0xB4);
+    private static final Color SELECTED_BOTTOM = new Color(0x8D, 0x62, 0xD4);
+    private static final Color IDLE = new Color(0x3A, 0x2C, 0x62);
+    private static final Color OFFLINE_FILL = new Color(0x2A, 0x20, 0x48);
 
     private static final Color[] FACES = {
             new Color(0xFF, 0x78, 0xB5),
@@ -185,44 +181,60 @@ public final class FriendListItem extends JComponent {
         Graphics2D g2 = CandyDraw.quality((Graphics2D) g);
         int w = Math.max(1, getWidth() - 1);
         int h = Math.max(1, getHeight() - 1);
+        int arc = 14;
         float hover = online ? CandyTheme.hover(this) : 0f;
         if (selected && online) {
-            g2.setColor(SELECTED_FILL);
+            g2.setPaint(new java.awt.GradientPaint(0, 0, SELECTED_TOP, w, h, SELECTED_BOTTOM));
         } else if (!online) {
             g2.setColor(OFFLINE_FILL);
         } else {
-            g2.setColor(CandyTheme.mix(IDLE, IDLE_HOT, hover));
+            g2.setColor(CandyTheme.mix(IDLE, CandyTheme.ROW_HOT, hover));
         }
-        g2.fillRect(0, 0, w, h);
-        g2.setColor(selected && online ? SELECTED_EDGE : ROW_EDGE);
-        g2.drawRect(0, 0, w, h);
+        g2.fillRoundRect(0, 0, w, h, arc, arc);
+        if (selected && online) {
+            g2.setColor(new Color(255, 214, 236, 190));
+            g2.drawRoundRect(0, 0, w, h, arc, arc);
+        } else if (hover > 0.04f) {
+            g2.setColor(CandyTheme.mix(CandyTheme.EDGE, CandyTheme.EDGE_HOT, hover));
+            g2.drawRoundRect(0, 0, w, h, arc, arc);
+        } else {
+            g2.setColor(new Color(0x92, 0x75, 0xBD, online ? 80 : 36));
+            g2.drawRoundRect(0, 0, w, h, arc, arc);
+        }
 
         int ay = (getHeight() - AVATAR) / 2;
-        paintBadge(g2, 8, ay, AVATAR, clientId, online, avatar, face);
+        paintBadge(g2, 10, ay, AVATAR, clientId, online, avatar, face);
 
-        int textX = 8 + AVATAR + 8;
+        int textX = 10 + AVATAR + 10;
         int textW = Math.max(0, getWidth() - textX - 12 - (selected && online ? CHECK + 6 : 0));
         if (selected && online) {
             int cx = getWidth() - 12 - CHECK;
             int cy = (getHeight() - CHECK) / 2;
-            g2.setColor(SELECTED_EDGE);
+            g2.setColor(Color.WHITE);
+            g2.fillOval(cx, cy, CHECK, CHECK);
+            g2.setColor(SELECTED_BOTTOM);
             g2.setStroke(new java.awt.BasicStroke(2f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
-            g2.drawLine(cx + 3, cy + CHECK / 2, cx + CHECK / 2 - 1, cy + CHECK - 4);
-            g2.drawLine(cx + CHECK / 2 - 1, cy + CHECK - 4, cx + CHECK - 2, cy + 3);
-            g2.setStroke(new java.awt.BasicStroke(1f));
+            g2.drawLine(cx + 6, cy + CHECK / 2, cx + CHECK / 2 - 1, cy + CHECK - 7);
+            g2.drawLine(cx + CHECK / 2 - 1, cy + CHECK - 7, cx + CHECK - 5, cy + 6);
         }
-        g2.setFont(UiFonts.chineseBold(13));
+        g2.setFont(UiFonts.chineseBold(14));
         FontMetrics nameMetrics = g2.getFontMetrics();
-        g2.setFont(UiFonts.chinesePlain(11));
+        g2.setFont(UiFonts.chinesePlain(12));
         FontMetrics statusMetrics = g2.getFontMetrics();
         int block = nameMetrics.getHeight() + 2 + statusMetrics.getHeight();
-        int top = Math.max(2, (getHeight() - block) / 2);
-        g2.setFont(UiFonts.chineseBold(13));
-        g2.setColor(!online ? CandyTheme.MUTED : CandyTheme.INK);
+        int top = Math.max(4, (getHeight() - block) / 2);
+        g2.setFont(UiFonts.chineseBold(14));
+        g2.setColor(!online ? CandyTheme.DISABLED : selected ? Color.WHITE : CandyTheme.INK);
         g2.drawString(CandyTheme.fit(clientId, nameMetrics, textW), textX, top + nameMetrics.getAscent());
 
-        g2.setFont(UiFonts.chinesePlain(11));
-        g2.setColor(online ? STATUS_ONLINE : CandyTheme.MUTED);
+        g2.setFont(UiFonts.chinesePlain(12));
+        if (!online) {
+            g2.setColor(CandyTheme.DISABLED);
+        } else if (selected) {
+            g2.setColor(new Color(255, 236, 246));
+        } else {
+            g2.setColor(new Color(0xB7, 0xE8, 0xC8));
+        }
         g2.drawString(CandyTheme.fit(statusLine, statusMetrics, textW), textX,
                 top + nameMetrics.getHeight() + 2 + statusMetrics.getAscent());
         g2.dispose();

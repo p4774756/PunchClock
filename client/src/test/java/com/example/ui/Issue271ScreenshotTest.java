@@ -25,7 +25,7 @@ public class Issue271ScreenshotTest {
         Files.createDirectories(OUT_DIR);
         Path home = OUT_DIR.resolve("home-default-1280x920.png");
         assertTrue(ImageIO.write(WindowChrome.renderHomePreview(1280, 920), "png", home.toFile()));
-        assertTrue(Files.size(home) > 2_000L); // #1368 首頁沒下載插圖時是素色背景
+        assertTrue(Files.size(home) > 10_000L);
 
         PanelFactory.ServerConfigRefs refs = new PanelFactory.ServerConfigRefs();
         java.awt.Font main = UiFonts.chinesePlain(13);

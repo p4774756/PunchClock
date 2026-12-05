@@ -37,17 +37,15 @@ public class Issue1243RemoveAutoUpdateTest {
             PanelFactory.ServerConfigRefs refs = new PanelFactory.ServerConfigRefs();
             JTabbedPane tabs = PanelFactory.createServerConfigBody(
                     refs, UiFonts.chinesePlain(13), UiFonts.chineseBold(13), UiFonts.latinPlain(13));
-            tabs.setSelectedIndex(PanelFactory.SETTINGS_VERSION_TAB);
+            tabs.setSelectedIndex(PanelFactory.SETTINGS_ABOUT_TAB);
 
             assertEquals("檢查更新", refs.checkUpdateButton.getText());
             assertNotNull(refs.applyUpdateButton);
             assertEquals("現在更新", refs.applyUpdateButton.getText());
             assertEquals("尚未檢查更新", refs.updateStatusTitle.getText());
             assertEquals("尚未檢查過", refs.updateCheckedAtLabel.getText());
-            // #1368 沒東西可說時不顯示大白框（版本號只在卡片第一行出現一次）
-            assertEquals("", refs.updateStatusDetail.getText());
+            assertTrue(refs.updateStatusDetail.getText().contains("有新版時會顯示在這裡"));
             assertNotNull(refs.updateStatusDetailScroll);
-            assertFalse(refs.updateStatusDetailScroll.isVisible());
             assertEquals(refs.updateStatusDetail, refs.updateStatusDetailScroll.getViewport().getView());
             assertEquals(javax.swing.JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
                     refs.updateStatusDetailScroll.getVerticalScrollBarPolicy());
@@ -71,7 +69,7 @@ public class Issue1243RemoveAutoUpdateTest {
             PanelFactory.ServerConfigRefs refs = new PanelFactory.ServerConfigRefs();
             JTabbedPane tabs = PanelFactory.createServerConfigBody(
                     refs, UiFonts.chinesePlain(13), UiFonts.chineseBold(13), UiFonts.latinPlain(13));
-            tabs.setSelectedIndex(PanelFactory.SETTINGS_VERSION_TAB);
+            tabs.setSelectedIndex(PanelFactory.SETTINGS_ABOUT_TAB);
             holder[0] = WindowChrome.renderOffscreen(tabs, 860, 620, new Color(28, 20, 48));
         });
 

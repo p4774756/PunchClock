@@ -1,4 +1,4 @@
-// 八段錦示範：#1299 起改用經絡頁同一份 MakeHuman 骨架模特（meridian-mh-v1.glb），
+// 八段錦示範：#1299 起改用經絡頁同一份 MakeHuman 骨架模特（meridian-mh-v2.glb），
 // 語意關節角由 meridian-rig-model.js 轉成真骨骼旋轉；經絡線由穴位資料沿皮膚取樣，並以蒙皮權重黏在身上跟著動。
 // MERIDIAN_CHAINS 保留為各經顏色與舊人偶的骨骼段資料（測試與無 WebGL 時參考）。
 import { MERIDIAN_NAMES } from './baduanjin-data.js';
@@ -6,7 +6,8 @@ import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { ACUPOINT_DEFAULT_CODES, acupointsByCodes, acupointMeridianPairs, keepPolylineOnSide } from './private-team-2f-acupoints.js';
 import { buildBvhFromTriangles, raycastBvh, trianglesFromSkinMeshes } from './private-team-2f-skin-bvh.js';
 import { createRetarget, createSkinAnchors, centerModelOnFeet } from './meridian-rig-model.js';
-import { MERIDIAN_GIRL_URL, isMeridianSkinMaterial, hairFadeForFacing } from './private-team-2f-girl.js';
+import { MERIDIAN_GIRL_URL, hairFadeForFacing } from './private-team-2f-girl.js';
+import { dressMeridianModel, applyLookPeriod, setHairBackOpacity } from './meridian-look.js';
 
 const D2R = Math.PI / 180;
 
@@ -52,25 +53,12 @@ export async function createRig(THREE, opts = {}) {
   model.rotation.y = Math.PI;
   rigRoot.add(model);
 
-  const skinMeshes = [];
-  const hairMats = [];
-  model.traverse((o) => {
-    if (!o.isMesh) return;
-    const src = o.material;
-    const isSkin = isMeridianSkinMaterial(src.name);
-    const isHair = /long01|HAIR/.test(src.name);
-    const m = new THREE.MeshStandardMaterial({
-      map: src.map, color: isHair ? 0x6a5a52 : 0xffffff, roughness: isSkin ? 0.6 : isHair ? 0.55 : 0.8, metalness: 0,
-      alphaTest: src.map && /long01|eyebrow|eyelash/.test(src.name) ? 0.4 : 0,
-      side: src.side, emissive: 0xffffff, emissiveMap: src.map, emissiveIntensity: isHair ? 0.02 : 0.06
-    });
-    m.name = src.name;
-    if (isHair) hairMats.push(m);
-    o.material = m;
-    src.dispose();
-    o.frustumCulled = false;
-    if (o.isSkinnedMesh && (isSkin || /sportsuit|CLOTH/.test(src.name))) skinMeshes.push(o);
-  });
+  // #1366：材質與長相與經絡頁共用（meridian-look.js）；經絡線貼皮用的網格含皮膚、衣服與鞋。
+  const look = dressMeridianModel(model, { coarse: false, layer: null, antialias: true });
+  applyLookPeriod(look, 'day');
+  const hairMats = look.hairBackMats;
+  const skinMeshes = look.skinMeshes.filter((o) => o.isSkinnedMesh);
+  model.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
   // 只在載入時置中一次：雙腳中點對齊圓台中心，腳底貼地；播放動作時不重算以免漂移。
   root.updateMatrixWorld(true);
   centerModelOnFeet(THREE, model, rigRoot);
@@ -224,11 +212,7 @@ export async function createRig(THREE, opts = {}) {
     tmpA.set(0, 0, 1).applyQuaternion(rigRoot.getWorldQuaternion(new THREE.Quaternion())).setY(0).normalize();
     tmpB.copy(camera.position).sub(rigRoot.getWorldPosition(new THREE.Vector3())).setY(0).normalize();
     const o = hairFadeForFacing(tmpA.dot(tmpB));
-    for (const m of hairMats) {
-      const fade = o < 0.99;
-      if (m.transparent !== fade) { m.transparent = fade; m.depthWrite = !fade; m.needsUpdate = true; }
-      m.opacity = o;
-    }
+    setHairBackOpacity(hairMats, o);
   }
 
   function dispose() {

@@ -266,14 +266,6 @@ public final class ServerApp {
         devMachineRoutes.register(app);
         PublicFaviconRoutes.register(app);
         aquariumSyncRoutes.register(app);
-        com.example.server.store.HomeIllustrationStore illustrationStore =
-                new com.example.server.store.HomeIllustrationStore(
-                        com.example.server.store.HomeIllustrationStore.defaultDirectory());
-        illustrationStore.seedFromClasspath();
-        com.example.server.web.HomeIllustrationRoutes illustrationRoutes =
-                new com.example.server.web.HomeIllustrationRoutes(authService, illustrationStore);
-        illustrationRoutes.bindHttpSecurity(httpSecurity);
-        illustrationRoutes.register(app);
         app.get("/api/status", this::status);
         app.post("/api/clients/{clientId}/cancel-schedule", this::cancelSchedule);
         app.post("/api/clients/{clientId}/cancel-task/{taskId}", this::cancelTask);

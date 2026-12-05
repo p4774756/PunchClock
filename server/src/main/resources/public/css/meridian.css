@@ -168,63 +168,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
-/* 穴位搜尋：側欄與左上 HUD 共用樣式，跟經絡篩選條同一套金邊深藍 */
-.mc-search {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 0.3rem;
-  min-width: 0;
-}
-.mc-search-input {
-  flex: 1;
-  min-width: 0;
-  width: 100%;
-  min-height: 2.2rem;
-  padding: 0 0.65rem;
-  border: 1px solid rgba(201, 166, 74, 0.7);
-  border-radius: 0.55rem;
-  background: rgba(11, 26, 51, 0.55);
-  color: #f8fbff;
-  font: 600 0.82rem/1.2 "Noto Sans TC", system-ui, sans-serif;
-  box-sizing: border-box;
-}
-.mc-search-input::placeholder { color: rgba(243, 227, 166, 0.55); }
-.mc-search-input:focus {
-  outline: 2px solid #ffe08a;
-  outline-offset: 1px;
-}
-.mc-search-clear {
-  flex: none;
-  min-height: 2.1rem;
-  padding: 0 0.5rem;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  border-radius: 0.5rem;
-  background: transparent;
-  color: #ffe19a;
-  font: 600 0.75rem/1 "Noto Sans TC", system-ui, sans-serif;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-.mc-search-clear[hidden] { display: none; }
-.mc-search-hud {
-  width: 10.75rem;
-  max-width: min(10.75rem, calc(100vw - 2rem));
-  margin-top: 4px;
-  padding: 0;
-  pointer-events: auto;
-}
-.mc-search-hud .mc-search-input {
-  min-height: 2rem;
-  background: linear-gradient(
-    180deg,
-    rgba(30, 77, 140, 0.88),
-    rgba(16, 37, 72, 0.92)
-  );
-  border: 2px solid #c9a64a;
-  box-shadow: 3px 4px 0 rgba(0, 0, 0, 0.31), inset 0 1px 0 rgba(243, 227, 166, 0.35);
-}
 .mc-detail {
   flex: none;
   max-height: 58%;
@@ -317,8 +260,6 @@
   }
   /* 抽屜打開時把底部那條按鈕收起來，不要疊在抽屜上 */
   .mc-side-open .mc-root { display: none; }
-  .mc-side-open .mc-search-hud { display: none; }
-  .mc-search-hud { width: 10.75rem; }
   .mc-detail.is-passage { max-height: 80%; }
   .mc-side-toggle {
     writing-mode: horizontal-tb;

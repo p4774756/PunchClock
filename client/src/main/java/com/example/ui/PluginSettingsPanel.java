@@ -28,13 +28,10 @@ public final class PluginSettingsPanel extends JPanel {
 
     private final Font mainFont;
     private final Font boldFont;
-    private final Map<String, CandyCheckBox> switches = new LinkedHashMap<>();
+    private final Map<String, CandySwitch> switches = new LinkedHashMap<>();
     private final Map<String, JLabel> versionLabels = new LinkedHashMap<>();
     private final Map<String, String> externalVersions = new LinkedHashMap<>();
-    private final Map<String, Long> externalSizes = new LinkedHashMap<>();
-    /** 頁尾說明：取消勾選的實際效果（#1368 改寫）。 */
-    static final String FOOTER = "取消勾選會隱藏該外掛的分頁；排程與傳檔的背景功能不受影響。";
-    private final JLabel notes = new CompactShellPanels.WrappingLabel("").trackWidth();
+    private final JLabel notes = new CompactShellPanels.WrappingLabel("");
     private final JPanel rows = new JPanel();
     private BiConsumer<String, Boolean> onToggle = (id, enabled) -> { };
 
@@ -47,10 +44,10 @@ public final class PluginSettingsPanel extends JPanel {
 
         rows.setOpaque(false);
         rows.setLayout(new BoxLayout(rows, BoxLayout.Y_AXIS));
-        rows.setAlignmentX(LEFT_ALIGNMENT);
         add(rows, BorderLayout.CENTER);
 
-        JLabel footer = new CompactShellPanels.WrappingLabel(FOOTER).trackWidth();
+        JLabel footer = new CompactShellPanels.WrappingLabel(
+                "關閉只會隱藏分頁入口；背景功能（排程、傳檔）仍照常運作。");
         footer.setFont(mainFont);
         footer.setForeground(NightTheme.MUTED);
         // #1361 外掛載入略過、外掛更新已下載等安靜提示；沒有時整列隱藏。
@@ -84,7 +81,7 @@ public final class PluginSettingsPanel extends JPanel {
         boolean first = true;
         for (SysHelperPlugin plugin : plugins) {
             if (!first) {
-                rows.add(Box.createVerticalStrut(6));
+                rows.add(Box.createVerticalStrut(10));
             }
             first = false;
             rows.add(buildRow(plugin));
@@ -95,7 +92,7 @@ public final class PluginSettingsPanel extends JPanel {
 
     /** 同步開關狀態（不觸發回呼）。找不到 id 時不動作。 */
     public void setPluginEnabled(String id, boolean enabled) {
-        CandyCheckBox toggle = switches.get(id);
+        CandySwitch toggle = switches.get(id);
         if (toggle != null && toggle.isSelected() != enabled) {
             toggle.setSelected(enabled);
         }
@@ -110,31 +107,10 @@ public final class PluginSettingsPanel extends JPanel {
         if (versions != null) {
             externalVersions.putAll(versions);
         }
-        refreshVersionLabels();
-    }
-
-    /** 外部外掛 jar 的大小（位元組），名稱旁顯示「外部外掛 v1.0.0 · 69 KB」。讀不到的不寫大小。 */
-    public void setExternalSizes(Map<String, Long> sizes) {
-        externalSizes.clear();
-        if (sizes != null) {
-            externalSizes.putAll(sizes);
-        }
-        refreshVersionLabels();
-    }
-
-    private void refreshVersionLabels() {
         for (Map.Entry<String, JLabel> e : versionLabels.entrySet()) {
-            e.getValue().setText(versionText(e.getKey()));
+            String version = externalVersions.get(e.getKey());
+            e.getValue().setText(version == null ? "內建" : "外部外掛 " + version);
         }
-    }
-
-    String versionText(String id) {
-        String version = externalVersions.get(id);
-        if (version == null) {
-            return "內建";
-        }
-        Long size = externalSizes.get(id);
-        return "外部外掛 " + version + (size == null || size < 0 ? "" : " · " + FileSizes.format(size));
     }
 
     /** 外掛載入時被略過的 jar（一行一顆）。空清單時隱藏。 */
@@ -186,42 +162,63 @@ public final class PluginSettingsPanel extends JPanel {
         String name = plugin.displayName();
         String description = plugin.tooltip();
 
-        // #1368 一般勾選框，名稱就是勾選框文字（點名稱也能切換），旁邊灰色小字是版本與大小。
-        CandyCheckBox toggle = new CandyCheckBox(name, true);
+        CandySwitch toggle = new CandySwitch();
+        toggle.setSelected(true);
         toggle.setFont(boldFont);
-        toggle.setOpaque(false);
         toggle.getAccessibleContext().setAccessibleName("啟用外掛 " + name);
         toggle.setToolTipText(description == null || description.isBlank() ? name : description);
         toggle.addActionListener(e -> onToggle.accept(id, toggle.isSelected()));
         switches.put(id, toggle);
 
-        JLabel versionLabel = new JLabel(versionText(id));
+        JLabel title = new JLabel(name);
+        title.setFont(boldFont);
+        title.setLabelFor(toggle);
+        title.setAlignmentX(LEFT_ALIGNMENT);
+        title.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        title.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (toggle.isEnabled()) {
+                    toggle.doClick();
+                }
+            }
+        });
+
+        String version = externalVersions.get(id);
+        JLabel versionLabel = new JLabel(version == null ? "內建" : "外部外掛 " + version);
         versionLabel.setFont(mainFont.deriveFont(Math.max(10f, mainFont.getSize2D() - 1f)));
         versionLabel.setForeground(NightTheme.MUTED);
         versionLabels.put(id, versionLabel);
-
         JPanel titleRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
         titleRow.setOpaque(false);
         titleRow.setAlignmentX(LEFT_ALIGNMENT);
-        titleRow.add(toggle);
+        titleRow.add(title);
         titleRow.add(Box.createHorizontalStrut(8));
         titleRow.add(versionLabel);
-        titleRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, titleRow.getPreferredSize().height));
-
-        JPanel row = new JPanel();
-        row.setOpaque(false);
-        row.setLayout(new BoxLayout(row, BoxLayout.Y_AXIS));
-        row.setAlignmentX(LEFT_ALIGNMENT);
-        row.add(titleRow);
+        JPanel text = new JPanel();
+        text.setOpaque(false);
+        text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
+        text.add(titleRow);
         if (description != null && !description.isBlank()) {
-            // 說明縮排到勾選框文字下面，依實際寬度折行，不會在右邊被切掉。
-            JLabel hint = new CompactShellPanels.WrappingLabel(description).trackWidth();
-            hint.setFont(UiFonts.chinesePlain(12));
+            JLabel hint = new CompactShellPanels.WrappingLabel(description);
+            hint.setFont(mainFont);
             hint.setForeground(NightTheme.MUTED);
             hint.setAlignmentX(LEFT_ALIGNMENT);
-            hint.setBorder(new javax.swing.border.EmptyBorder(0, 24, 0, 0));
-            row.add(hint);
+            text.add(Box.createVerticalStrut(2));
+            text.add(hint);
         }
+
+        // 開關靠上對齊第一行文字，不要被兩行文字撐到垂直置中。
+        JPanel switchHolder = new JPanel(new BorderLayout());
+        switchHolder.setOpaque(false);
+        switchHolder.add(toggle, BorderLayout.NORTH);
+
+        JPanel row = new JPanel(new BorderLayout(10, 0));
+        row.setOpaque(false);
+        row.setAlignmentX(LEFT_ALIGNMENT);
+        row.add(switchHolder, BorderLayout.WEST);
+        row.add(text, BorderLayout.CENTER);
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
         return row;
     }
 }

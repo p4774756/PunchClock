@@ -20,11 +20,11 @@ export const FLOOR2_LAZY_MODULES = [
 ];
 
 const FLOOR2_ASSET_URLS = [
-  '/assets/private-team/2f/meridian-mh-v1.glb'
+  '/assets/private-team/2f/meridian-mh-v2.glb'
 ];
-for (let i = 0; i < 6; i++) {
+for (let i = 0; i < 8; i++) {
   const n = i < 10 ? '0' + i : String(i);
-  FLOOR2_ASSET_URLS.push('/assets/private-team/2f/meridian-mh-v1/t' + n + '.webp');
+  FLOOR2_ASSET_URLS.push('/assets/private-team/2f/meridian-mh-v2/t' + n + '.webp');
 }
 
 /**
@@ -631,10 +631,6 @@ export function buildFloor2(ctx) {
   }
 
   function frameAcupoints(opts) {
-    if (typeof ctx.frameAcupoints === 'function') {
-      ctx.frameAcupoints(opts);
-      return;
-    }
     if (move || floor !== 2) return;
     if (!opts) {
       setLookY(floor2ViewLookY(2));

@@ -40,9 +40,8 @@ public class PanelFactory {
     /** 雲端連線區塊最上方的選用說明（#1296）。 */
     public static final String CLOUD_OPTIONAL_NOTE =
             "選用功能：僅用於同步狀態、好友傳檔／聊天與共養魚缸；不啟用不影響本機工具、離線魚缸與程式更新。";
-    /** 設定分頁的「版本」子分頁（以前叫「關於」）；版本、主程式大小與程式更新。 */
-    public static final int SETTINGS_VERSION_TAB = 3;
-    public static final String SETTINGS_VERSION_TITLE = "版本";
+    /** 設定分頁的「關於」子分頁；版本與程式更新。 */
+    public static final int SETTINGS_ABOUT_TAB = 3;
 
     /** 執行紀錄同時看得到的筆數。最近十筆裡先露出這幾列，其餘再捲。 */
     static final int HISTORY_VISIBLE_ROWS = 5;
@@ -50,7 +49,7 @@ public class PanelFactory {
     // ==================== 分組 1: 設定 ====================
 
     /**
-     * 設定頁的子分頁：外觀、外掛、進階連線（雲端連線與中繼 Proxy）、版本（版本與程式更新）。
+     * 設定頁的子分頁：連線（雲端連線與中繼 Proxy）、外觀、關於（版本與程式更新）。
      * 呼叫端需透過 refs 取得元件引用。
      */
     public static JTabbedPane createServerConfigBody(ServerConfigRefs refs, Font mainFont, Font boldFont, Font fieldFont) {
@@ -88,7 +87,7 @@ public class PanelFactory {
         JPanel cloud = new JPanel();
         cloud.setOpaque(false);
         cloud.setLayout(new BoxLayout(cloud, BoxLayout.Y_AXIS));
-        refs.cloudOptionalNote = new CompactShellPanels.WrappingLabel(CLOUD_OPTIONAL_NOTE).trackWidth();
+        refs.cloudOptionalNote = new CompactShellPanels.WrappingLabel(CLOUD_OPTIONAL_NOTE);
         refs.cloudOptionalNote.setFont(UiFonts.chinesePlain(12));
         refs.cloudOptionalNote.setForeground(NightTheme.MUTED);
         refs.cloudOptionalNote.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -98,22 +97,12 @@ public class PanelFactory {
         cloud.add(Box.createVerticalStrut(10));
         cloud.add(formRowStretch(serverUrlLabel, refs.serverUrlCombo));
         cloud.add(Box.createVerticalStrut(10));
-        // #1368 啟用、信任 SSL、連線狀態各自一行，不再擠成三欄折行。
-        cloud.add(leftRow(refs.enableServerCheckBox));
-        cloud.add(Box.createVerticalStrut(2));
-        cloud.add(leftRow(refs.trustAllSslCheckBox));
-        cloud.add(Box.createVerticalStrut(4));
-        ((CompactShellPanels.WrappingLabel) refs.heartbeatStatusLabel).trackWidth();
-        refs.heartbeatStatusLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
-        cloud.add(refs.heartbeatStatusLabel);
-        // 中繼 Proxy 是「把這台的雲端連線分給同事」：放在雲端卡片裡當子選項。
-        cloud.add(Box.createVerticalStrut(10));
-        JSeparator relaySeparator = new JSeparator();
-        relaySeparator.setAlignmentX(Component.LEFT_ALIGNMENT);
-        relaySeparator.setMaximumSize(new Dimension(Integer.MAX_VALUE, 2));
-        cloud.add(relaySeparator);
-        cloud.add(Box.createVerticalStrut(6));
-        cloud.add(relayProxyRow(refs, mainFont, boldFont));
+        // 兩個勾選與狀態列同一橫列。欄位均分後在格子裡折行，字級維持 13，不縮到看不清。
+        JPanel cloudFlags = PanelFactoryFormLayout.sameLineRow(
+                refs.enableServerCheckBox,
+                refs.trustAllSslCheckBox,
+                refs.heartbeatStatusLabel);
+        cloud.add(cloudFlags);
 
         refs.updateStatusTitle = new JLabel("尚未檢查更新");
         refs.updateStatusTitle.setFont(boldFont);
@@ -157,59 +146,35 @@ public class PanelFactory {
         refs.applyUpdateButton = candyButton("現在更新", CandyButton.Variant.PRIMARY, boldFont,
                 "下載並重新啟動。設定與排程會保留。");
         refs.applyUpdateButton.setEnabled(false);
-        refs.applyUpdateButton.setVisible(false);
 
         JPanel updateActions = wrappingButtonRow(refs.checkUpdateButton, refs.applyUpdateButton);
 
-        // 「版本」卡片（#1368）：版本號一次、灰色的建置／大小一行、更新狀態＋上次檢查、更新說明（有內容才顯示）、按鈕。
-        JLabel appVersionLabel = new JLabel("v" + AppVersion.VERSION);
-        appVersionLabel.setFont(UiFonts.chineseBold(16));
-        appVersionLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
-        refs.coreBuildLabel = new JLabel(coreBuildLine(
-                FileSizes.sizeOf(com.example.service.ClientUpdateInstaller.runningJar()),
-                AppVersion.SOURCE_DIGEST, AppVersion.timeLabel()));
-        refs.coreBuildLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
-        refs.coreBuildLabel.setFont(UiFonts.chinesePlain(12));
-        refs.coreBuildLabel.setForeground(NightTheme.MUTED);
-        if (!AppVersion.SOURCE_DIGEST.isEmpty()) {
-            refs.coreBuildLabel.setToolTipText("原始碼摘要 " + AppVersion.SOURCE_DIGEST + "（點一下複製）");
-            refs.coreBuildLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            refs.coreBuildLabel.addMouseListener(new MouseAdapter() {
-                @Override
-                public void mouseClicked(MouseEvent e) {
-                    try {
-                        java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(
-                                new java.awt.datatransfer.StringSelection(AppVersion.SOURCE_DIGEST), null);
-                        refs.coreBuildLabel.setToolTipText("已複製原始碼摘要 " + AppVersion.SOURCE_DIGEST);
-                    } catch (RuntimeException ignored) {
-                        // 沒有剪貼簿（headless）就算了
-                    }
-                }
-            });
-        }
-
-        JPanel statusLine = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        statusLine.setOpaque(false);
-        statusLine.add(refs.updateStatusTitle);
-        statusLine.add(Box.createHorizontalStrut(8));
-        statusLine.add(refs.updateCheckedAtLabel);
-        pinRow(statusLine);
-        refs.updateStatusTitle.setMaximumSize(null);
-        refs.updateCheckedAtLabel.setMaximumSize(null);
-        // 一開始沒有說明可看：整塊白框收起來，有新版或外掛提示時才出現。
-        refs.updateStatusDetail.setText("");
-        refs.updateStatusDetailScroll.setVisible(false);
-
         JPanel updates = fittingColumn();
-        updates.add(appVersionLabel);
+        updates.add(refs.updateStatusTitle);
         updates.add(Box.createVerticalStrut(2));
-        updates.add(refs.coreBuildLabel);
-        updates.add(Box.createVerticalStrut(8));
-        updates.add(statusLine);
-        updates.add(Box.createVerticalStrut(6));
+        updates.add(refs.updateCheckedAtLabel);
+        updates.add(Box.createVerticalStrut(4));
         updates.add(refs.updateStatusDetailScroll);
-        updates.add(Box.createVerticalStrut(8));
+        updates.add(Box.createVerticalStrut(12));
         updates.add(updateActions);
+
+        JLabel appVersionLabel = new JLabel(AppVersion.displayLabel());
+        appVersionLabel.setFont(boldFont);
+        appVersionLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        appVersionLabel.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+                appVersionLabel.getPreferredSize().height));
+        JPanel versionInfo = fittingColumn();
+        versionInfo.add(appVersionLabel);
+        if (!AppVersion.SOURCE_DIGEST.isEmpty()) {
+            versionInfo.add(Box.createVerticalStrut(4));
+            JLabel buildDigestLabel = new JLabel("原始碼摘要 " + AppVersion.SOURCE_DIGEST);
+            buildDigestLabel.setFont(UiFonts.chinesePlain(12));
+            buildDigestLabel.setForeground(NightTheme.MUTED);
+            buildDigestLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+            buildDigestLabel.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+                    buildDigestLabel.getPreferredSize().height));
+            versionInfo.add(buildDigestLabel);
+        }
 
         JTabbedPane tabs = new JTabbedPane();
         tabs.setFont(UiFonts.chineseBold(13));
@@ -218,54 +183,24 @@ public class PanelFactory {
         tabs.setOpaque(false);
         tabs.setBackground(new Color(0, 0, 0, 0));
         tabs.addTab("外觀", settingsPage(
-                settingsSection("首頁插圖", boldFont,
-                        refs.homeIllustrationGallery = new HomeIllustrationGalleryPanel(mainFont, boldFont)),
+                settingsSection("私房相簿", boldFont, privateAlbumRow(refs, mainFont, boldFont, fieldFont)),
                 settingsSection("進階", boldFont, advancedRow(refs, mainFont, boldFont))));
         refs.pluginSettingsPanel = new PluginSettingsPanel(mainFont, boldFont);
         tabs.addTab("外掛", settingsPage(
                 settingsSection("已安裝的外掛", boldFont, refs.pluginSettingsPanel)));
         tabs.addTab(SETTINGS_CONNECTION_TITLE, settingsPage(
-                settingsSection("雲端連線", boldFont, cloud)));
-        // #1368 內網迷你伺服器不經雲端，設定搬到「好友與傳檔」分頁的「內網傳檔」區，跟雲端分開才不會搞混。
-        refs.lanHubPanel = lanHubRow(refs, mainFont, boldFont);
-        tabs.addTab(SETTINGS_VERSION_TITLE, settingsPage(
-                settingsSection("版本與更新", boldFont, updates)));
-        tabs.setToolTipTextAt(SETTINGS_CONNECTION_TAB, "選用：雲端連線（含分享給同事的中繼 Proxy），不設定也能用本機工具與更新");
-        tabs.setToolTipTextAt(SETTINGS_APPEARANCE_TAB, "首頁插圖與進階選項");
+                settingsSection("雲端連線", boldFont, cloud),
+                settingsSection("中繼 Proxy（進階）", boldFont, relayProxyRow(refs, mainFont, boldFont)),
+                settingsSection("內網迷你伺服器（進階）", boldFont, lanHubRow(refs, mainFont, boldFont))));
+        tabs.addTab("關於", settingsPage(
+                settingsSection("版本", boldFont, versionInfo),
+                settingsSection("程式更新", boldFont, updates)));
+        tabs.setToolTipTextAt(SETTINGS_CONNECTION_TAB, "選用：雲端連線與中繼 Proxy，不設定也能用本機工具與更新");
+        tabs.setToolTipTextAt(SETTINGS_APPEARANCE_TAB, "私房相簿與進階選項");
         tabs.setToolTipTextAt(SETTINGS_PLUGINS_TAB, "開啟或隱藏各個外掛分頁");
-        tabs.setToolTipTextAt(SETTINGS_VERSION_TAB, "版本、主程式大小與程式更新");
+        tabs.setToolTipTextAt(SETTINGS_ABOUT_TAB, "版本資訊與程式更新");
         tabs.setSelectedIndex(SETTINGS_PLUGINS_TAB);
         return tabs;
-    }
-
-    /** 版本卡片的灰色小字：「主程式 2.8 MB · 建置 a1b2c3d」；讀不到的部分省略。 */
-    static String coreBuildLine(long jarBytes, String digest) {
-        return coreBuildLine(jarBytes, digest, "");
-    }
-
-    /** 同上，再接提交時間：「主程式 2.8 MB · 建置 a1b2c3d · 2026-12-05 12:27」。 */
-    static String coreBuildLine(long jarBytes, String digest, String time) {
-        String base = coreBuildLineBase(jarBytes, digest);
-        String t = time == null ? "" : time.trim();
-        if (t.isEmpty()) {
-            return base;
-        }
-        return base.isEmpty() ? t : base + " · " + t;
-    }
-
-    private static String coreBuildLineBase(long jarBytes, String digest) {
-        StringBuilder sb = new StringBuilder();
-        if (jarBytes >= 0) {
-            sb.append("主程式 ").append(FileSizes.format(jarBytes));
-        }
-        String d = digest == null ? "" : digest.trim();
-        if (!d.isEmpty()) {
-            if (sb.length() > 0) {
-                sb.append(" · ");
-            }
-            sb.append("建置 ").append(d, 0, Math.min(7, d.length()));
-        }
-        return sb.toString();
     }
 
     /** 子分頁內容貼在上方，下方留白，背景圖才透得出來。 */
@@ -298,31 +233,22 @@ public class PanelFactory {
         return section;
     }
 
-    /** 中繼 Proxy 沒在跑時的說明。 */
-    public static final String RELAY_IDLE_HELP =
-            "同事連不到雲端、但連得到你這台時使用：勾選後，同事把「Server 雲端網址」改成 http://你的IP:埠號，"
-                    + "你的 App 會幫忙轉到雲端。";
-    /** 雲端連線沒啟用時，中繼 Proxy 的灰色提示。 */
-    public static final String RELAY_NEEDS_CLOUD = "要先勾選「啟用連線」才能分享給同事。";
-
-    /** 雲端卡片裡的子選項：中繼 Proxy（#1368 從獨立卡片搬進來）。 */
     private static JPanel relayProxyRow(ServerConfigRefs refs, Font mainFont, Font boldFont) {
         JPanel column = new JPanel();
         column.setOpaque(false);
         column.setLayout(new BoxLayout(column, BoxLayout.Y_AXIS));
         column.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        refs.relayEnabledCheckBox = new CandyCheckBox("分享這台的雲端連線給同事（中繼 Proxy）", false);
-        refs.relayEnabledCheckBox.setFont(mainFont);
-        refs.relayEnabledCheckBox.setToolTipText("進階，一般不用動。讓區網內連不到雲端的同事，把 Server 網址設成你的 IP，透過你連到雲端");
+        refs.relayEnabledCheckBox = new CandyCheckBox("啟用中繼 Proxy", false);
+        refs.relayEnabledCheckBox.setFont(boldFont);
+        refs.relayEnabledCheckBox.setToolTipText("進階，一般不用動。讓區網內連不到 Server 的同事，把 Server 網址設成你的 IP，透過你連到雲端");
 
         JLabel portLabel = new JLabel("埠號：");
         portLabel.setFont(mainFont);
+
         refs.relayPortSpinner = new JSpinner(new SpinnerNumberModel(8888, 1024, 65535, 1));
         refs.relayPortSpinner.setFont(mainFont);
         refs.relayPortSpinner.setToolTipText("中繼服務監聽的埠號（預設 8888）");
-        // 埠號不要千分位（以前顯示成「8,888」）。
-        refs.relayPortSpinner.setEditor(new JSpinner.NumberEditor(refs.relayPortSpinner, "#"));
         JComponent editor = refs.relayPortSpinner.getEditor();
         if (editor instanceof JSpinner.DefaultEditor) {
             JTextField portField = ((JSpinner.DefaultEditor) editor).getTextField();
@@ -334,37 +260,39 @@ public class PanelFactory {
         refs.relayStatusLabel.setFont(mainFont);
         refs.relayStatusLabel.setForeground(NightTheme.MUTED);
 
+        JPanel enableRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        enableRow.setOpaque(false);
+        enableRow.add(refs.relayEnabledCheckBox);
         JPanel portRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         portRow.setOpaque(false);
         portRow.add(portLabel);
         portRow.add(refs.relayPortSpinner);
         portRow.add(refs.relayStatusLabel);
+        pinRow(enableRow);
         pinRow(portRow);
-        portRow.setBorder(new EmptyBorder(0, 18, 0, 0));
-        portRow.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        refs.relayHelpLabel = new CompactShellPanels.WrappingLabel(RELAY_IDLE_HELP).trackWidth();
-        refs.relayHelpLabel.setFont(UiFonts.chinesePlain(12));
-        refs.relayHelpLabel.setForeground(NightTheme.MUTED);
-        refs.relayHelpLabel.setBorder(new EmptyBorder(0, 26, 0, 0));
-        refs.relayHelpLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        refs.relayHelpArea = new FittingTextArea();
+        refs.relayHelpArea.setEditable(false);
+        refs.relayHelpArea.setLineWrap(true);
+        refs.relayHelpArea.setWrapStyleWord(true);
+        refs.relayHelpArea.setFont(UiFonts.chinesePlain(12));
+        CandyTextField.dressArea(refs.relayHelpArea);
+        refs.relayHelpArea.setForeground(NightTheme.MUTED);
+        refs.relayHelpArea.setText(""
+                + "同事連不到 Server，但你可以？試試中繼 Proxy！\n"
+                + "啟用後，同事把「Server 雲端網址」改成 http://你的IP:8888\n"
+                + "你的 App 會幫同事把請求轉發到真正的 Server。");
+        fitRelayHelp(refs.relayHelpArea);
 
-        column.add(leftRow(refs.relayEnabledCheckBox));
+        refs.relayHelpArea.setColumns(18);
+        refs.relayHelpArea.setAlignmentX(Component.LEFT_ALIGNMENT);
+        column.add(enableRow);
         column.add(Box.createVerticalStrut(4));
         column.add(portRow);
         column.add(Box.createVerticalStrut(4));
-        column.add(refs.relayHelpLabel);
-        return column;
-    }
+        column.add(refs.relayHelpArea);
 
-    /** 單一元件靠左的一列（高度固定）。 */
-    private static JPanel leftRow(JComponent c) {
-        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        row.setOpaque(false);
-        row.add(c);
-        row.setAlignmentX(Component.LEFT_ALIGNMENT);
-        pinRow(row);
-        return row;
+        return column;
     }
 
     /** #1297 內網迷你伺服器：預設關閉，與中繼 Proxy 互斥；狀態只安靜顯示在這裡。 */
@@ -377,7 +305,7 @@ public class PanelFactory {
         refs.lanHubEnabledCheckBox = new CandyCheckBox("啟用內網迷你伺服器", false);
         refs.lanHubEnabledCheckBox.setFont(boldFont);
         refs.lanHubEnabledCheckBox.setToolTipText("進階，一般不用動。同事把 Server 網址改成你的區網網址，"
-                + "心跳與訊息只在公司內網，不經外網。與「進階連線」裡的中繼 Proxy 二選一");
+                + "心跳與訊息只在公司內網，不經外網。與中繼 Proxy 二選一");
 
         JLabel portLabel = new JLabel("埠號：");
         portLabel.setFont(mainFont);
@@ -403,24 +331,11 @@ public class PanelFactory {
         CandyTextField.install(refs.lanHubUrlField, false);
         JLabel tokenLabel = new JLabel("Token：");
         tokenLabel.setFont(mainFont);
-        // #1368 Token 預設遮起來；按「顯示」才看得到，「複製網址與 Token」照樣複製完整內容。
-        JPasswordField tokenField = new JPasswordField(12);
-        refs.lanHubTokenField = tokenField;
+        refs.lanHubTokenField = new JTextField(12);
         refs.lanHubTokenField.setEditable(false);
         refs.lanHubTokenField.setFont(mainFont);
         refs.lanHubTokenField.setToolTipText("同事的「心跳 Token」要填這組；第一次啟用時自動產生");
         CandyTextField.install(refs.lanHubTokenField, false);
-        char echo = tokenField.getEchoChar() == 0 ? '•' : tokenField.getEchoChar();
-        tokenField.setEchoChar(echo);
-        refs.lanHubShowTokenButton = new JToggleButton("顯示");
-        refs.lanHubShowTokenButton.setFont(UiFonts.chinesePlain(12));
-        refs.lanHubShowTokenButton.setFocusable(false);
-        refs.lanHubShowTokenButton.setToolTipText("顯示／遮住 Token");
-        refs.lanHubShowTokenButton.addActionListener(e -> {
-            boolean show = refs.lanHubShowTokenButton.isSelected();
-            tokenField.setEchoChar(show ? (char) 0 : echo);
-            refs.lanHubShowTokenButton.setText(show ? "遮住" : "顯示");
-        });
         refs.lanHubCopyButton = candyButton("複製網址與 Token", CandyButton.Variant.SECONDARY, mainFont,
                 "複製後貼給同事：Server 網址填網址，心跳 Token 填 Token");
         refs.lanHubCopyButton.setEnabled(false);
@@ -437,11 +352,7 @@ public class PanelFactory {
         statusRow.add(refs.lanHubStatusLabel);
         // 標籤在上、欄位吃滿寬度，避免窄視窗時欄位折到下一列並蓋住 Token 標籤。
         JPanel urlRow = formRowStretch(urlLabel, refs.lanHubUrlField);
-        JPanel tokenField2 = new JPanel(new BorderLayout(6, 0));
-        tokenField2.setOpaque(false);
-        tokenField2.add(refs.lanHubTokenField, BorderLayout.CENTER);
-        tokenField2.add(refs.lanHubShowTokenButton, BorderLayout.EAST);
-        JPanel tokenRow = formRowStretch(tokenLabel, tokenField2);
+        JPanel tokenRow = formRowStretch(tokenLabel, refs.lanHubTokenField);
         // 按鈕獨立一列，避免窄視窗時被下方說明框蓋住。
         JPanel copyRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         copyRow.setOpaque(false);
@@ -458,8 +369,8 @@ public class PanelFactory {
         refs.lanHubHelpArea.setFont(UiFonts.chinesePlain(12));
         CandyTextField.dressArea(refs.lanHubHelpArea);
         refs.lanHubHelpArea.setForeground(NightTheme.MUTED);
-        refs.lanHubHelpArea.setText("完全不經雲端，只在公司內網：同事把「Server 雲端網址」填上面的網址、"
-                + "「心跳 Token」填 Token。支援線上同事、文字／圖片訊息與直傳檔案；資料只放記憶體，關掉就清空。");
+        refs.lanHubHelpArea.setText("只綁在這台的區網位址、一定要 Token；資料只放記憶體，關掉就清空。\n"
+                + "目前支援心跳、線上同事、文字／圖片訊息與同事直傳檔案（檔案只放記憶體）。");
         fitRelayHelp(refs.lanHubHelpArea);
         refs.lanHubHelpArea.setColumns(18);
         refs.lanHubHelpArea.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -555,6 +466,77 @@ public class PanelFactory {
         column.add(line);
         column.add(Box.createVerticalStrut(4));
         column.add(hint);
+        return column;
+    }
+
+    private static JPanel privateAlbumRow(ServerConfigRefs refs, Font mainFont, Font boldFont, Font fieldFont) {
+        refs.privateAlbumVisibleSwitch = new CandySwitch();
+        refs.privateAlbumVisibleSwitch.setSelected(false);
+        refs.privateAlbumVisibleSwitch.setFont(boldFont);
+        refs.privateAlbumVisibleSwitch.getAccessibleContext().setAccessibleName("顯示私房相簿");
+        String tip = "開啟後，首頁會輪播本機相簿資料夾裡的圖片；沒有圖片或關閉時，首頁維持原本插畫。";
+        refs.privateAlbumVisibleSwitch.setToolTipText(tip);
+
+        JLabel title = new JLabel("顯示私房相簿");
+        title.setFont(boldFont);
+        title.setLabelFor(refs.privateAlbumVisibleSwitch);
+        title.setToolTipText(tip);
+        title.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        title.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (refs.privateAlbumVisibleSwitch.isEnabled()) {
+                    refs.privateAlbumVisibleSwitch.doClick();
+                }
+            }
+        });
+
+        JLabel hint = new CompactShellPanels.WrappingLabel(
+                "預設讀取 ~/.sklbaby/album/ 內的 jpg、png、webp；路徑可改成其他資料夾。");
+        hint.setFont(mainFont);
+        hint.setForeground(NightTheme.MUTED);
+
+        JPanel toggleRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        toggleRow.setOpaque(false);
+        toggleRow.add(refs.privateAlbumVisibleSwitch);
+        toggleRow.add(title);
+
+        refs.privateAlbumDirectoryField = new JTextField();
+        refs.privateAlbumDirectoryField.setFont(fieldFont);
+        refs.privateAlbumDirectoryField.setColumns(28);
+        refs.privateAlbumDirectoryField.setToolTipText("留空則使用 ~/.sklbaby/album/");
+        CandyTextField.install(refs.privateAlbumDirectoryField, true);
+        lockFieldHeight(refs.privateAlbumDirectoryField);
+
+        JLabel pathLabel = new JLabel("相簿資料夾：");
+        pathLabel.setFont(mainFont);
+        pathLabel.setLabelFor(refs.privateAlbumDirectoryField);
+
+        refs.privateAlbumChooseFolderButton = new CandyButton(
+                "選擇…", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+        refs.privateAlbumChooseFolderButton.setFont(mainFont);
+        refs.privateAlbumChooseFolderButton.setToolTipText("開啟資料夾選擇器，選好後會寫入上方路徑並重新載入相簿。");
+
+        JPanel pathRow = formRowStretch(pathLabel, refs.privateAlbumDirectoryField);
+        JPanel openRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        openRow.setOpaque(false);
+        openRow.add(refs.privateAlbumChooseFolderButton);
+
+        JPanel column = new JPanel();
+        column.setOpaque(false);
+        column.setLayout(new BoxLayout(column, BoxLayout.Y_AXIS));
+        column.setAlignmentX(Component.LEFT_ALIGNMENT);
+        toggleRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        hint.setAlignmentX(Component.LEFT_ALIGNMENT);
+        pathRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        openRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        column.add(toggleRow);
+        column.add(Box.createVerticalStrut(4));
+        column.add(hint);
+        column.add(Box.createVerticalStrut(8));
+        column.add(pathRow);
+        column.add(Box.createVerticalStrut(6));
+        column.add(openRow);
         return column;
     }
 
@@ -726,26 +708,25 @@ public class PanelFactory {
         public JCheckBox trustAllSslCheckBox;
         public JLabel updateStatusTitle;
         public JLabel updateCheckedAtLabel;
-        /** 版本卡片的「主程式 2.8 MB · 建置 a1b2c3d」。 */
-        public JLabel coreBuildLabel;
         public JTextArea updateStatusDetail;
         public JScrollPane updateStatusDetailScroll;
         public JButton checkUpdateButton;
         public JButton applyUpdateButton;
         public JLabel heartbeatStatusLabel;
         public JLabel cloudOptionalNote;
-        /** #1368 首頁插圖圖庫（伺服器清單，勾選下載）。 */
-        public HomeIllustrationGalleryPanel homeIllustrationGallery;
+        public JComboBox<String> homeIllustrationCombo;
         public JToggleButton checkInUiVisibleSwitch;
         public JToggleButton dockIconSwimsuitSwitch;
         public JComboBox<String> closeActionCombo;
         public PluginSettingsPanel pluginSettingsPanel;
+        public JToggleButton privateAlbumVisibleSwitch;
+        public JTextField privateAlbumDirectoryField;
+        public JButton privateAlbumChooseFolderButton;
         // 中繼 Proxy
         public JCheckBox relayEnabledCheckBox;
         public JSpinner relayPortSpinner;
         public JLabel relayStatusLabel;
-        /** 中繼 Proxy 說明（灰字、依寬度折行）。 */
-        public CompactShellPanels.WrappingLabel relayHelpLabel;
+        public JTextArea relayHelpArea;
         /** #1297 內網迷你伺服器 */
         public JCheckBox lanHubEnabledCheckBox;
         public JSpinner lanHubPortSpinner;
@@ -754,10 +735,6 @@ public class PanelFactory {
         public JTextField lanHubTokenField;
         public JButton lanHubCopyButton;
         public JTextArea lanHubHelpArea;
-        /** Token 預設遮起來，按「顯示」才看得到。 */
-        public JToggleButton lanHubShowTokenButton;
-        /** 整個內網迷你伺服器設定區；放在「好友與傳檔」分頁的「內網傳檔」裡（#1368）。 */
-        public JPanel lanHubPanel;
     }
 
     // ==================== 裝置互動 ====================
@@ -1067,55 +1044,11 @@ public class PanelFactory {
         north.add(Box.createVerticalStrut(4));
         north.add(toggleRow);
         north.add(refs.identityBody);
-        if (refs.lanHubPanel != null) {
-            // #1368 內網迷你伺服器（不經雲端）放在傳檔這裡，跟「進階連線」的雲端設定分開。
-            refs.lanHubBody = new JPanel(new BorderLayout());
-            refs.lanHubBody.setOpaque(false);
-            refs.lanHubBody.setBorder(new EmptyBorder(4, 8, 4, 0));
-            refs.lanHubBody.setAlignmentX(Component.LEFT_ALIGNMENT);
-            refs.lanHubPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
-            refs.lanHubBody.add(refs.lanHubPanel, BorderLayout.CENTER);
-            refs.lanHubBody.setVisible(false);
-            refs.lanHubToggle = new CandyButton(
-                    LAN_COLLAPSED_TEXT, CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
-            refs.lanHubToggle.setFont(boldFont);
-            refs.lanHubToggle.setName("lanHubToggle");
-            refs.lanHubToggle.setToolTipText("沒有雲端也能在公司內網聊天、傳檔：讓這台當內網迷你伺服器（點一下展開／收合）");
-            refs.lanHubToggle.setHorizontalAlignment(SwingConstants.LEFT);
-            refs.lanHubToggle.addActionListener(e -> setLanHubExpanded(refs, !refs.lanHubBody.isVisible()));
-            JPanel lanToggleRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-            lanToggleRow.setOpaque(false);
-            lanToggleRow.add(refs.lanHubToggle);
-            lanToggleRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-            pinRow(lanToggleRow);
-            north.add(Box.createVerticalStrut(4));
-            north.add(lanToggleRow);
-            north.add(refs.lanHubBody);
-        }
 
         panel.add(north, BorderLayout.NORTH);
         panel.add(tableScroll, BorderLayout.CENTER);
         panel.add(actionRow, BorderLayout.SOUTH);
         return panel;
-    }
-
-    static final String LAN_COLLAPSED_TEXT = "▸ 內網傳檔（不經雲端）";
-    static final String LAN_EXPANDED_TEXT = "▾ 內網傳檔（不經雲端）";
-
-    /** 展開／收合「內網傳檔」區。 */
-    public static void setLanHubExpanded(PeerInteractionRefs refs, boolean expanded) {
-        if (refs == null || refs.lanHubBody == null) {
-            return;
-        }
-        refs.lanHubBody.setVisible(expanded);
-        if (refs.lanHubToggle != null) {
-            refs.lanHubToggle.setText(expanded ? LAN_EXPANDED_TEXT : LAN_COLLAPSED_TEXT);
-        }
-        java.awt.Container parent = refs.lanHubBody.getParent();
-        if (parent != null) {
-            parent.revalidate();
-            parent.repaint();
-        }
     }
 
     private static final String IDENTITY_COLLAPSED_TEXT = "▸ 我的身分";
@@ -1508,10 +1441,6 @@ public class PanelFactory {
 
     /** 裝置互動面板元件引用容器 */
     public static class PeerInteractionRefs {
-        /** #1368 內網迷你伺服器設定（由設定頁建立，放進這裡的「內網傳檔」區）；null 時不顯示。 */
-        public JPanel lanHubPanel;
-        public JPanel lanHubBody;
-        public JButton lanHubToggle;
         public JTable peerTable;
         public javax.swing.table.DefaultTableModel peerTableModel;
         public JScrollPane peerTableScroll;

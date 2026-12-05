@@ -39,7 +39,6 @@ public class SettingsLanHubLayoutTest {
                 for (int w : widths) {
                     Shot shot = layout(w, 920);
                     assertCopyAboveHelp(shot, w);
-                    shot = layout(w, 920);
                     for (int tab = 0; tab < shot.tabs.getTabCount(); tab++) {
                         shot.tabs.setSelectedIndex(tab);
                         validate(shot);
@@ -54,7 +53,7 @@ public class SettingsLanHubLayoutTest {
                         "settings-connection-wide.png");
                 writeShot(layout(ShellDimensions.DEFAULT_WIDTH, 700), PanelFactory.SETTINGS_APPEARANCE_TAB,
                         "settings-appearance-default.png");
-                writeShot(layout(ShellDimensions.DEFAULT_WIDTH, 700), PanelFactory.SETTINGS_VERSION_TAB,
+                writeShot(layout(ShellDimensions.DEFAULT_WIDTH, 700), PanelFactory.SETTINGS_ABOUT_TAB,
                         "settings-about-default.png");
             } catch (Exception e) {
                 throw new RuntimeException(e);
@@ -62,22 +61,8 @@ public class SettingsLanHubLayoutTest {
         });
     }
 
-    /** #1368 內網迷你伺服器搬到「好友與傳檔」的「內網傳檔」區：展開後檢查。 */
-    private static void assertCopyAboveHelp(Shot settingsShot, int w) {
-        PanelFactory.PeerInteractionRefs peers = new PanelFactory.PeerInteractionRefs();
-        peers.lanHubPanel = settingsShot.refs.lanHubPanel;
-        assertFalse("內網設定不在進階連線分頁", isAncestor(settingsShot.tabs, settingsShot.refs.lanHubPanel));
-        javax.swing.JPanel peer = PanelFactory.createPeerInteractionPanel(
-                peers, UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
-        assertTrue(isAncestor(peer, settingsShot.refs.lanHubPanel));
-        assertFalse("預設收合", peers.lanHubBody.isVisible());
-        PanelFactory.setLanHubExpanded(peers, true);
-        JTabbedPane host = new JTabbedPane();
-        host.addTab("好友與傳檔", peer);
-        Shot shot = new Shot(host, settingsShot.refs, w, 1100);
-        if (!host.isDisplayable()) {
-            host.addNotify();
-        }
+    private static void assertCopyAboveHelp(Shot shot, int w) {
+        shot.tabs.setSelectedIndex(PanelFactory.SETTINGS_CONNECTION_TAB);
         validate(shot);
         assertTrue("要看得到複製按鈕", shot.refs.lanHubCopyButton.getWidth() > 8
                 && shot.refs.lanHubCopyButton.getHeight() > 8);

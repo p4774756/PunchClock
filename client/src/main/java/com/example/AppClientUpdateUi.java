@@ -350,15 +350,17 @@ final class AppClientUpdateUi {
   }
 
   void showUpdateUnchecked() {
-    // 版本號已在卡片第一行；沒東西可說就不顯示說明框（#1368）。
-    showUpdateText("尚未檢查更新", "", NightTheme.MUTED);
+    showUpdateText("尚未檢查更新",
+            "目前 " + AppVersion.displayLabel() + "\n有新版時會顯示在這裡，由你決定要不要升級。",
+            NightTheme.MUTED);
     refreshUpdateButtons();
   }
 
   void showUpToDate(boolean announce) {
-    String pluginNote = pluginUpdateNote == null || pluginUpdateNote.isEmpty() ? "" : pluginUpdateNote;
-    showUpdateText("已是最新版本", pluginNote, new Color(34, 197, 94));
-    refreshLastCheckLabel();
+    String pluginNote = pluginUpdateNote == null || pluginUpdateNote.isEmpty() ? "" : "\n" + pluginUpdateNote;
+    showUpdateText("已是最新版本",
+            "目前 " + AppVersion.displayLabel() + sourceLine() + pluginNote,
+            new Color(34, 197, 94));
     if (announce) {
       app.appendLog("[更新] 已是最新版本，目前 " + AppVersion.displayLabel());
     }
@@ -372,6 +374,7 @@ final class AppClientUpdateUi {
     StringBuilder detail = new StringBuilder();
     detail.append("新版 ").append(ClientUpdateCoordinator.describe(notice));
     detail.append("\n大小 ").append(formatUpdateSize(notice.size));
+    detail.append("\n目前 ").append(AppVersion.displayLabel());
     detail.append(sourceLine());
     String notes = notesSection(notice);
     if (!notes.isEmpty()) {
@@ -381,17 +384,6 @@ final class AppClientUpdateUi {
       detail.append("\n\n目前不是以 jar 啟動，更新後會改執行下載的程式。");
     }
     showUpdateText("有可用的更新", detail.toString(), NightTheme.PINK);
-  }
-
-  /** 接在「上次檢查」後面的短來源：「 · 透過 GitHub」「 · 透過雲端」。 */
-  private String shortSource() {
-    if (SOURCE_GITHUB.equals(lastCheckSource)) {
-      return " · 透過 GitHub";
-    }
-    if (SOURCE_SERVER.equals(lastCheckSource)) {
-      return " · 透過雲端";
-    }
-    return "";
   }
 
   private String sourceLine() {
@@ -418,7 +410,7 @@ final class AppClientUpdateUi {
       return;
     }
     app.serverRefs.updateCheckedAtLabel.setText(
-            "上次檢查 " + app.lastUpdateCheckAt.format(UPDATE_CHECK_TIME) + shortSource());
+            "上次檢查 " + app.lastUpdateCheckAt.format(UPDATE_CHECK_TIME));
   }
 
   static String formatCheckMinute(LocalDateTime at) {
@@ -482,17 +474,8 @@ final class AppClientUpdateUi {
     if (app.serverRefs.updateStatusDetail == null) {
       return;
     }
-    String text = detail == null ? "" : detail.strip();
+    String text = detail == null ? "" : detail;
     JTextArea detailArea = app.serverRefs.updateStatusDetail;
-    JScrollPane notesScroll = app.serverRefs.updateStatusDetailScroll;
-    if (notesScroll != null && notesScroll.isVisible() == text.isEmpty()) {
-      // 大白框只在有新版、失敗原因或外掛提示時才出現（#1368）。
-      notesScroll.setVisible(!text.isEmpty());
-      if (notesScroll.getParent() != null) {
-        notesScroll.getParent().revalidate();
-        notesScroll.getParent().repaint();
-      }
-    }
     if (text.equals(detailArea.getText())) {
       return;
     }

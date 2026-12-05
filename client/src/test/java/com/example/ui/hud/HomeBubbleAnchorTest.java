@@ -15,7 +15,7 @@ public class HomeBubbleAnchorTest {
 
     @Test
     public void everyIllustrationHasAnchorSpec() {
-        for (HomeIllustration illustration : HomeIllustration.builtIns()) {
+        for (HomeIllustration illustration : HomeIllustration.values()) {
             assertTrue(HomeBubbleAnchor.hasSpecForId(illustration.id()));
             HomeBubbleAnchor.Spec spec = HomeBubbleAnchor.specFor(illustration);
             assertTrue(spec.mouthX > 0.2 && spec.mouthX < 0.8);
@@ -26,7 +26,7 @@ public class HomeBubbleAnchorTest {
     @Test
     public void bubbleStaysInsideStageForCommonSizes() {
         Rectangle avoid = new Rectangle(300, 8, 64, 26);
-        for (HomeIllustration illustration : HomeIllustration.builtIns()) {
+        for (HomeIllustration illustration : HomeIllustration.values()) {
             for (int[] size : SIZES) {
                 Rectangle stage = new Rectangle(0, 0, size[0], size[1] - ShellDimensions.TAB_BAR_HEIGHT);
                 HomeBubbleAnchor.Placement placement = HomeBubbleAnchor.placeBubble(

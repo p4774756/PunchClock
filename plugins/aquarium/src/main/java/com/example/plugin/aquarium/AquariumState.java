@@ -64,24 +64,11 @@ public final class AquariumState {
     public final List<Creature> creatures;
     public final boolean clear;
     public final int cap;
-    /** 水質 0–100（伺服器 water.clarity）；舊伺服器沒給時是 NaN。 */
-    public final double clarity;
-    /** 伺服器判定「清澈」的門檻（與 AquariumTankStore.CLEAR_AT 一致）。 */
-    public static final double CLEAR_AT = 80.0;
 
     public AquariumState(List<Creature> creatures, boolean clear, int cap) {
-        this(creatures, clear, cap, Double.NaN);
-    }
-
-    public AquariumState(List<Creature> creatures, boolean clear, int cap, double clarity) {
         this.creatures = Collections.unmodifiableList(new ArrayList<>(creatures));
         this.clear = clear;
         this.cap = cap;
-        this.clarity = clarity;
-    }
-
-    public boolean hasClarity() {
-        return !Double.isNaN(clarity);
     }
 
     /** 解析伺服器回應；缺欄位時用保守預設，格式錯誤丟 {@link JsonParseException}。 */
@@ -107,19 +94,10 @@ public final class AquariumState {
                     bool(c, "shiny"), bool(c, "visitor"), (int) num(c, "variantSeed", 0)));
         }
         boolean clear = true;
-        double clarity = Double.NaN;
         if (o.has("water") && o.get("water").isJsonObject()) {
-            JsonObject water = o.getAsJsonObject("water");
-            clear = !water.has("clear") || bool(water, "clear");
-            if (water.has("clarity") && water.get("clarity").isJsonPrimitive()
-                    && water.getAsJsonPrimitive("clarity").isNumber()) {
-                clarity = Math.max(0, Math.min(100, water.get("clarity").getAsDouble()));
-                if (!water.has("clear")) {
-                    clear = clarity >= CLEAR_AT;
-                }
-            }
+            clear = !o.getAsJsonObject("water").has("clear") || bool(o.getAsJsonObject("water"), "clear");
         }
-        return new AquariumState(list, clear, (int) num(o, "cap", 14), clarity);
+        return new AquariumState(list, clear, (int) num(o, "cap", 14));
     }
 
     /** 離線展示缸：固定幾隻，讓畫面不空。 */

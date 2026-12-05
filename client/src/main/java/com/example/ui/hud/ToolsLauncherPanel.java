@@ -28,10 +28,8 @@ import java.util.function.Consumer;
  */
 final class ToolsLauncherPanel extends JPanel {
 
-    /** #1368 精簡卡片：左邊像素圖示、右邊名稱＋一行說明；欄數依寬度自動調整、卡片撐滿欄寬。 */
-    static final int CARD_MIN_W = 170;
-    static final int CARD_H = 46;
-    static final String HINT = "點一下開啟；外掛上方「← 工具」可回來";
+    static final int CARD_W = 132;
+    static final int CARD_H = 84;
 
     private final CardGrid grid = new CardGrid();
     private final JLabel empty = new JLabel("目前沒有啟用的外掛（可到「設定 → 外掛」開啟）");
@@ -42,20 +40,20 @@ final class ToolsLauncherPanel extends JPanel {
     private Runnable onManagePlugins;
 
     ToolsLauncherPanel() {
-        super(new BorderLayout(0, 8));
+        super(new BorderLayout(0, 6));
         setOpaque(true);
         setBackground(CandyTheme.PANEL);
-        setBorder(new EmptyBorder(10, 10, 10, 10));
+        setBorder(new EmptyBorder(12, 12, 12, 12));
         JLabel title = new JLabel("工具");
-        title.setFont(UiFonts.chineseBold(14));
+        title.setFont(UiFonts.chineseBold(15));
         title.setForeground(CandyTheme.INK);
-        JLabel hint = new JLabel(HINT);
+        JLabel hint = new JLabel("點選外掛直接開啟；進入外掛後，點上方「← 工具」返回這裡");
         hint.setFont(UiFonts.chinesePlain(11));
         hint.setForeground(CandyTheme.MUTED);
-        JPanel head = new JPanel(new BorderLayout(0, 1));
+        JPanel head = new JPanel(new BorderLayout(0, 2));
         head.setOpaque(false);
         head.add(hint, BorderLayout.SOUTH);
-        manageButton.setFont(UiFonts.chinesePlain(11));
+        manageButton.setFont(UiFonts.chinesePlain(12));
         manageButton.setName("toolsManagePlugins");
         manageButton.setToolTipText("前往「設定 → 外掛」開啟或隱藏各個工具");
         manageButton.setFocusable(false);
@@ -101,7 +99,7 @@ final class ToolsLauncherPanel extends JPanel {
 
     /** 依寬度自動換行的卡片格；高度跟著列數走，窄視窗也不會裁掉最後一排。 */
     private static final class CardGrid extends JPanel {
-        private static final int GAP = 6;
+        private static final int GAP = 10;
         private int lastRows = -1;
 
         CardGrid() {
@@ -117,7 +115,7 @@ final class ToolsLauncherPanel extends JPanel {
         }
 
         private int columnsFor(int width) {
-            return Math.max(1, (Math.max(width, CARD_MIN_W) + GAP) / (CARD_MIN_W + GAP));
+            return Math.max(1, (Math.max(width, CARD_W) + GAP) / (CARD_W + GAP));
         }
 
         private int rowsFor(int width) {
@@ -130,20 +128,18 @@ final class ToolsLauncherPanel extends JPanel {
         public Dimension getPreferredSize() {
             int width = getWidth() > 0 ? getWidth() : (getParent() != null && getParent().getWidth() > 0 ? getParent().getWidth() : 420);
             int rows = rowsFor(width);
-            return new Dimension(CARD_MIN_W, rows * CARD_H + (rows - 1) * GAP);
+            return new Dimension(CARD_W, rows * CARD_H + (rows - 1) * GAP);
         }
 
         @Override
         public void doLayout() {
-            int width = Math.max(getWidth(), CARD_MIN_W);
-            int cols = columnsFor(width);
-            int cardW = (width - (cols - 1) * GAP) / cols;
+            int cols = columnsFor(getWidth());
             int i = 0;
             for (java.awt.Component c : getComponents()) {
                 int col = i % cols;
                 int row = i / cols;
                 if (c instanceof Card) {
-                    c.setBounds(col * (cardW + GAP), row * (CARD_H + GAP), cardW, CARD_H);
+                    c.setBounds(col * (CARD_W + GAP), row * (CARD_H + GAP), CARD_W, CARD_H);
                 } else {
                     c.setBounds(0, 0, getWidth(), 24);
                 }
@@ -177,15 +173,13 @@ final class ToolsLauncherPanel extends JPanel {
 
     private static final class Card extends JComponent {
         private final AnimeShell.ExtraNavItem item;
-        private final String icon;
         private boolean hover;
 
         Card(AnimeShell.ExtraNavItem item, Consumer<AnimeShell.ExtraNavItem> open) {
             this.item = item;
-            this.icon = TabNavIcon.iconForPlugin(item.id(), item.iconId());
-            setPreferredSize(new Dimension(CARD_MIN_W, CARD_H));
+            setPreferredSize(new Dimension(CARD_W, CARD_H));
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            setToolTipText(item.tooltip().isEmpty() ? item.label() : item.label() + "：" + item.tooltip());
+            setToolTipText(item.tooltip().isEmpty() ? item.label() : item.tooltip());
             addMouseListener(new MouseAdapter() {
                 @Override
                 public void mouseEntered(MouseEvent e) {
@@ -213,27 +207,15 @@ final class ToolsLauncherPanel extends JPanel {
             Graphics2D g = (Graphics2D) graphics.create();
             try {
                 g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                ClassicBevel.fillRaised(g, 0, 0, getWidth(), getHeight(), hover ? new Color(212, 212, 212) : CandyTheme.PANEL);
-                int size = TabNavIcon.ICON_SIZE * 2;
-                int iy = (getHeight() - size) / 2;
-                TabNavIcon.draw(g, icon, 8, iy, size, hover);
-                int tx = 8 + size + 8;
-                int tw = Math.max(0, getWidth() - tx - 6);
-                String sub = item.tooltip();
-                g.setFont(UiFonts.chineseBold(12));
-                FontMetrics nm = g.getFontMetrics();
-                g.setFont(UiFonts.chinesePlain(11));
-                FontMetrics sm = g.getFontMetrics();
-                int block = nm.getHeight() + (sub.isEmpty() ? 0 : sm.getHeight());
-                int top = (getHeight() - block) / 2;
-                g.setFont(UiFonts.chineseBold(12));
+                ClassicBevel.fillRaised(g, 0, 0, getWidth(), getHeight(), hover ? new Color(208, 208, 208) : CandyTheme.PANEL);
+                int icon = TabNavIcon.ICON_SIZE * 2;
+                TabNavIcon.draw(g, item.iconId(), (getWidth() - icon) / 2, 10, icon, hover);
+                g.setFont(UiFonts.chinesePlain(12));
                 g.setColor(CandyTheme.INK);
-                g.drawString(CandyTheme.fit(item.label(), nm, tw), tx, top + nm.getAscent());
-                if (!sub.isEmpty()) {
-                    g.setFont(UiFonts.chinesePlain(11));
-                    g.setColor(CandyTheme.MUTED);
-                    g.drawString(CandyTheme.fit(sub, sm, tw), tx, top + nm.getHeight() + sm.getAscent());
-                }
+                FontMetrics fm = g.getFontMetrics();
+                String label = item.label();
+                int lw = fm.stringWidth(label);
+                g.drawString(label, Math.max(4, (getWidth() - lw) / 2), 10 + icon + 8 + fm.getAscent());
             } finally {
                 g.dispose();
             }

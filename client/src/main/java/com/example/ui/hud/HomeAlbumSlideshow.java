@@ -1,6 +1,6 @@
 package com.example.ui.hud;
 
-import com.example.service.HomeIllustrationLibrary;
+import com.example.service.PrivateAlbumPaths;
 
 import javax.imageio.ImageIO;
 import javax.swing.SwingUtilities;
@@ -19,10 +19,7 @@ import java.util.Random;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntSupplier;
 
-/**
- * 首頁插圖輪播（#865 起；#1368 改成只輪播從伺服器圖庫下載的插圖）；單一 {@link Timer} 負責自動換圖。
- * 一張都沒下載時 {@link #active()} 為 false，首頁畫乾淨的純色背景。
- */
+/** 首頁私房相簿輪播（#865）；單一 {@link Timer} 負責自動換圖。 */
 final class HomeAlbumSlideshow {
 
     static final int CROSS_FADE_MS = 320;
@@ -33,8 +30,8 @@ final class HomeAlbumSlideshow {
     private final boolean reducedMotion;
     private final Random random = new Random();
 
-    private boolean enabled = true;
-    private HomeIllustrationLibrary library = new HomeIllustrationLibrary(HomeIllustrationLibrary.defaultDir());
+    private boolean enabled;
+    private Path directory = PrivateAlbumPaths.defaultDirectory();
     private int intervalSeconds = 30;
     private boolean randomOrder;
     private static final int MAX_EDGE = 1600;
@@ -60,11 +57,9 @@ final class HomeAlbumSlideshow {
         this.reducedMotion = reducedMotion;
     }
 
-    void configure(boolean enabled, HomeIllustrationLibrary library, int intervalSeconds, boolean randomOrder) {
+    void configure(boolean enabled, Path directory, int intervalSeconds, boolean randomOrder) {
         this.enabled = enabled;
-        if (library != null) {
-            this.library = library;
-        }
+        this.directory = directory == null ? PrivateAlbumPaths.defaultDirectory() : directory;
         this.intervalSeconds = normalizeInterval(intervalSeconds);
         this.randomOrder = randomOrder;
     }
@@ -88,9 +83,9 @@ final class HomeAlbumSlideshow {
             return;
         }
         final int gen = generation;
-        final HomeIllustrationLibrary lib = library;
+        final Path dir = directory;
         Thread thread = new Thread(() -> {
-            loadGeneration(gen, lib);
+            loadGeneration(gen, dir);
             SwingUtilities.invokeLater(() -> {
                 if (gen == loadGeneration) {
                     syncRotateTimer();
@@ -106,7 +101,7 @@ final class HomeAlbumSlideshow {
     void awaitReloadForTests(long timeoutMs) {
         int gen = loadGeneration;
         if (SwingUtilities.isEventDispatchThread()) {
-            loadGeneration(gen, library);
+            loadGeneration(gen, directory);
             syncRotateTimer();
             return;
         }
@@ -131,7 +126,7 @@ final class HomeAlbumSlideshow {
         }
     }
 
-    private void loadGeneration(int generation, HomeIllustrationLibrary lib) {
+    private void loadGeneration(int generation, Path dir) {
         synchronized (loadLock) {
             if (loadedGeneration >= generation) {
                 return;
@@ -145,31 +140,23 @@ final class HomeAlbumSlideshow {
                 loadedGeneration = generation;
                 return;
             }
-            for (HomeIllustrationLibrary.Entry entry : lib.downloaded()) {
-                if (generation != loadGeneration) {
-                    return;
+            try {
+                List<Path> paths = PrivateAlbumPaths.listImages(dir);
+                for (Path path : paths) {
+                    if (generation != loadGeneration) {
+                        return;
+                    }
+                    BufferedImage img = loadImage(path);
+                    if (img != null) {
+                        images.add(img);
+                        anchors.add(HomeAlbumAnchor.resolve(path, img));
+                    }
                 }
-                Path path = lib.imageFile(entry.id);
-                BufferedImage img = loadImage(path);
-                if (img != null) {
-                    images.add(img);
-                    anchors.add(anchorFor(entry.id, path, img));
-                }
+            } catch (IOException ignored) {
+                // 後備：無相簿圖
             }
             loadedGeneration = generation;
         }
-    }
-
-    /** 原本內建的四張用手調過的泡泡位置；伺服器新增的圖走 sidecar／估臉。 */
-    static HomeBubbleAnchor.Spec anchorFor(String id, Path path, BufferedImage img) {
-        if (HomeBubbleAnchor.hasSpecForId(id)) {
-            return HomeBubbleAnchor.specFor(HomeIllustration.fromId(id));
-        }
-        return HomeAlbumAnchor.resolve(path, img);
-    }
-
-    int size() {
-        return images.size();
     }
 
     boolean active() {

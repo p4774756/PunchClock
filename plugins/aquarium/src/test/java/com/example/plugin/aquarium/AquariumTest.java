@@ -251,8 +251,7 @@ public class AquariumTest {
             AquariumPanel p = new AquariumPanel(() -> null);
             p.applyStateForTests(AquariumState.parse(STATE_JSON));
             assertTrue(p.statusTextForTests(), p.statusTextForTests().contains("3/14"));
-            assertTrue(p.statusTextForTests(), p.statusTextForTests().contains("水質 40"));
-            assertFalse(p.statusTextForTests().contains("混濁"));
+            assertTrue(p.statusTextForTests().contains("混濁"));
             assertEquals(3, p.simForTests().swimmers().size());
             p.applyStateForTests(null);
             assertTrue("連線失敗要留著上次的魚", p.statusTextForTests().contains("暫時失敗"));
@@ -393,74 +392,4 @@ public class AquariumTest {
         assertTrue("成魚不該擠成一坨，最近距離=" + worst, worst >= min);
     }
 
-
-    @Test
-    public void waterTextShowsClarityNumberOrClear() {
-        java.util.List<AquariumState.Creature> none = new ArrayList<>();
-        assertEquals("水質 64", AquariumPanel.waterText(new AquariumState(none, false, 14, 64.7)));
-        assertEquals("水質清澈", AquariumPanel.waterText(new AquariumState(none, true, 14, 92)));
-        assertEquals("水質偏混濁", AquariumPanel.waterText(new AquariumState(none, false, 14)));
-        AquariumState parsed = AquariumState.parse("{\"water\":{\"clarity\":85.2},\"creatures\":[]}");
-        assertTrue("沒有 clear 欄位時用 80 門檻", parsed.clear);
-        assertEquals(85.2, parsed.clarity, 0.001);
-    }
-
-    /** #1368 主程式夜間主題套上去後，標題列字仍是淺色；順便輸出截圖。 */
-    @Test
-    public void headerStaysLightUnderNightThemeAndWritesShot() throws Exception {
-        SwingUtilities.invokeAndWait(() -> {
-            try {
-                String json = STATE_JSON.replace("\"clarity\":40.0", "\"clarity\":64.3");
-                AquariumPanel murky = new AquariumPanel(() -> null);
-                murky.applyStateForTests(AquariumState.parse(json));
-                AquariumPanel clear = new AquariumPanel(() -> null);
-                clear.applyStateForTests(AquariumState.parse(
-                        json.replace("\"clarity\":64.3,\"clear\":false", "\"clarity\":91.0,\"clear\":true")));
-                assertTrue(clear.statusTextForTests(), clear.statusTextForTests().endsWith("水質清澈"));
-                assertTrue(murky.statusTextForTests().endsWith("水質 64"));
-                java.io.File dir = new java.io.File("/workspace/batch3/shots/1368");
-                if (!dir.isDirectory()) {
-                    dir = new java.io.File("target/shots-1368");
-                    dir.mkdirs();
-                }
-                int i = 0;
-                for (AquariumPanel p : new AquariumPanel[] {murky, clear}) {
-                    com.example.ui.NightTheme.apply(p);
-                    p.addNotify();
-                    p.setSize(520, 330);
-                    p.validate();
-                    assertLightLabels(p);
-                    String tag = i++ == 0 ? "murky" : "clear";
-                    for (int w : new int[] {520, 360}) {
-                        p.setSize(w, 330);
-                        p.validate();
-                        p.advance(0.1);
-                        BufferedImage img = new BufferedImage(w, 330, BufferedImage.TYPE_INT_RGB);
-                        java.awt.Graphics2D g = img.createGraphics();
-                        p.paint(g);
-                        g.dispose();
-                        javax.imageio.ImageIO.write(img, "png",
-                                new java.io.File(dir, "aquarium-header-" + tag + "-" + w + ".png"));
-                    }
-                    p.dispose();
-                }
-            } catch (IOException e) {
-                throw new RuntimeException(e);
-            }
-        });
-    }
-
-    private static void assertLightLabels(java.awt.Container c) {
-        for (java.awt.Component k : c.getComponents()) {
-            if (k instanceof javax.swing.JLabel) {
-                assertTrue("標題字要淺色", luminance(k.getForeground()) > 150);
-            } else if (k instanceof java.awt.Container) {
-                assertLightLabels((java.awt.Container) k);
-            }
-        }
-    }
-
-    private static double luminance(java.awt.Color c) {
-        return 0.299 * c.getRed() + 0.587 * c.getGreen() + 0.114 * c.getBlue();
-    }
 }
