@@ -39,7 +39,7 @@ public final class PluginSettingsPanel extends JPanel {
     /** 回傳 true 代表成功排定（或取消）移除。 */
     private java.util.function.BiPredicate<String, Boolean> onRemove = (id, remove) -> false;
     /** 頁尾說明：取消勾選的實際效果（#1368 改寫）。 */
-    static final String FOOTER = "取消勾選只隱藏分頁；官方外掛按「移除」只刪 jar，可「下載安裝」裝回；自製外掛需先「安裝」後重開才會載入。";
+    static final String FOOTER = "取消勾選只隱藏分頁，背景功能照常；官方外掛按「移除」只刪 jar，可「下載安裝」裝回；自製外掛需先「安裝」後重開才會載入。";
     static final String REMOVE_LABEL = "移除";
     static final String UNDO_REMOVE_LABEL = "復原";
     static final String REMOVE_PENDING = "重開後移除";
