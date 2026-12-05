@@ -163,4 +163,29 @@ public class AquariumHomeRoutesTest {
         assertEquals("/", index.headers().firstValue("location").orElse(""));
         assertEquals("/", get("/office").headers().firstValue("location").orElse(""));
     }
+
+    @Test
+    public void homeAndScriptsDoNotExposeAuthorEmailLiteral() throws Exception {
+        String email = "p4774756" + '@' + "gmail.com";
+        HttpResponse<String> home = get("/");
+        assertEquals(200, home.statusCode());
+        String body = home.body();
+        assertFalse("首頁 HTML 不該出現完整信箱", body.contains(email));
+        assertFalse(body.contains("謝沛蒼"));
+        assertTrue("首頁要載入 aquarium boot", body.contains("pixel-aquarium.js"));
+        String jsBase = body.replaceAll("(?s).*src=\"(/js/v-[^\"]+)/pixel-aquarium\\.js\".*", "$1");
+        assertTrue("解析 JS 版本路徑失敗：" + jsBase, jsBase.startsWith("/js/v-"));
+        HttpResponse<String> boot = get(jsBase + "/pixel-aquarium.js");
+        assertEquals(200, boot.statusCode());
+        assertFalse("boot JS 不該出現完整信箱", boot.body().contains(email));
+        assertTrue(boot.body().contains("pixel-aquarium-author.js"));
+        HttpResponse<String> author = get(jsBase + "/pixel-aquarium-author.js");
+        assertEquals(200, author.statusCode());
+        assertFalse("作者模組原始碼不該出現完整信箱", author.body().contains(email));
+        assertTrue(author.body().contains("mountAuthorCard"));
+        HttpResponse<String> css = get("/css/pixel-aquarium.css");
+        assertEquals(200, css.statusCode());
+        assertFalse(css.body().contains(email));
+        assertTrue(css.body().contains(".aq-author"));
+    }
 }

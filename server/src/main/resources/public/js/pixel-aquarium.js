@@ -24,6 +24,7 @@ import {
 import { mountAquariumStatus, shouldDropFoodFromEvent } from './pixel-aquarium-status.js';
 import { mountAquariumOverlay, isAquariumOverlayOpen } from './pixel-aquarium-overlay.js';
 import { mountAquariumAudio } from './pixel-aquarium-audio.js';
+import { mountAuthorCard } from './pixel-aquarium-author.js';
 import { hermitVisual } from './pixel-aquarium-hermit.js';
 import { CREATURE_KINDS, creatureFrames, fogPixels, DEPTH_LEVELS, depthLevelOf } from './pixel-aquarium-shade.js';
 import { createFpv, createFpvInput, enterFpv, leaveFpv, stepFpv, fpvAxis } from './pixel-aquarium-fpv.js';
@@ -898,6 +899,7 @@ export function mountPixelAquarium(opts) {
     onOpen() { if (audio && typeof audio.setOverlayOpen === 'function') audio.setOverlayOpen(true); },
     onClose() { if (audio && typeof audio.setOverlayOpen === 'function') audio.setOverlayOpen(false); }
   });
+  const author = mountAuthorCard({ doc, win });
   const touch = createTouchController(state);
 
   // #1235 全站共養：選的飼料、角落迷你選單、一行提示、滑過魚的說明
@@ -1329,6 +1331,9 @@ export function mountPixelAquarium(opts) {
     if (result && result.action === 'decor' && result.id === 'shell_lamp') {
       saveNightLight(win, !!(state.decorFx && state.decorFx.night));
     }
+    if (result && result.action === 'decor' && result.id === 'treasure_chest' && author && typeof author.open === 'function') {
+      author.open();
+    }
     if (result && (result.action === 'feed' || result.action === 'poke' || result.action === 'scrub')) {
       emitSync(result.action, result.x, result.y);
     }
@@ -1442,6 +1447,8 @@ export function mountPixelAquarium(opts) {
     getTouch: () => touch,
     getSubInput: () => subInput,
     getOverlay: () => overlay,
+    getAuthor: () => author,
+    openAuthorCard: () => { if (author && typeof author.open === 'function') author.open(); },
     getAudio: () => audio,
     getSync: () => sync,
     getSubSync: () => subSync,
@@ -1460,6 +1467,7 @@ export function mountPixelAquarium(opts) {
       if (sync) sync.destroy();
       if (audio && typeof audio.destroy === 'function') audio.destroy();
       if (overlay && typeof overlay.destroy === 'function') overlay.destroy();
+      if (author && typeof author.destroy === 'function') author.destroy();
       win.removeEventListener('keydown', onSubKey);
       win.removeEventListener('keyup', onSubKey);
       win.removeEventListener('blur', clearSubKeys);
