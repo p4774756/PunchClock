@@ -8,6 +8,10 @@ const publicRoot = join(dirname(fileURLToPath(import.meta.url)), '../../main/res
 
 test('裝置頁頂欄為裝置管理、裝置、施工進度與右上角關閉鍵', () => {
   const html = readFileSync(join(publicRoot, 'console.html'), 'utf8');
+  const roadmapIdx = html.indexOf('data-tab="roadmap">施工進度</button>');
+  const devicesIdx = html.indexOf('data-tab="devices" data-auth-only>裝置</button>');
+  const galleryIdx = html.indexOf('data-tab="gallery" data-auth-only>圖庫</button>');
+  assert.ok(roadmapIdx >= 0 && devicesIdx > roadmapIdx && galleryIdx > devicesIdx, '頁籤順序：施工進度 → 裝置 → 圖庫');
   assert.match(html, /<title>裝置管理 · v\{\{SERVER_VERSION\}\}<\/title>/);
   assert.match(html, /<strong>裝置管理<\/strong>/);
   assert.doesNotMatch(html, /私人女秘書/);
@@ -76,6 +80,8 @@ test('裝置頁結構：未登入閘門、裝置清單與儀表板腳本', () =>
 test('儀表板認得 /console.html 路徑', () => {
   const js = readFileSync(join(publicRoot, 'js/dashboard.js'), 'utf8');
   assert.match(js, /path === '\/console\.html'/);
+  assert.match(js, /let currentConsoleTab = 'roadmap'/);
+  assert.match(js, /const CONSOLE_ZONES = \['roadmap', 'devices', 'gallery'\]/);
 });
 
 test('未登入裝置頁只留右上角登入，並內建登入彈窗', () => {
