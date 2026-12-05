@@ -2,7 +2,7 @@ package com.example.ui;
 
 import com.example.PeerFileRules;
 
-/** 好友與傳檔頁「裝置 ID」套用按鈕的純邏輯（方便單元測試）。 */
+/** 設定頁「裝置 ID」套用按鈕的純邏輯（方便單元測試）。 */
 public final class ClientIdApplyUi {
 
     private ClientIdApplyUi() {

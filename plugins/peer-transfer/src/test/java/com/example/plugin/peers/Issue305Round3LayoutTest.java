@@ -67,12 +67,13 @@ public class Issue305Round3LayoutTest {
             PeerPanelFactory.setIdentityExpanded(peer, true);
             select(def.tabs, 2);
             assertSameBand(peer.avatarRow, "def-avatar");
-            JComponent idRow = (JComponent) peer.clientIdCombo.getParent();
+            JComponent idRow = (JComponent) peer.clientIdValueLabel.getParent();
             assertSameBand(idRow, "def-id");
-            assertTrue(peer.clientIdApplyButton.getParent() == null);
 
             select(def.tabs, 1);
             settingsTabs(settings).setSelectedIndex(PanelFactory.SETTINGS_CONNECTION_TAB);
+            assertTrue(settings.clientIdCombo != null);
+            assertTrue(settings.clientIdApplyButton.getParent() == null);
             layoutDeep(def.shell);
             settings.heartbeatStatusLabel.setText("[正常] HTTP POST 正常");
             layoutDeep(def.shell);
@@ -126,7 +127,7 @@ public class Issue305Round3LayoutTest {
             PeerPanelFactory.setIdentityExpanded(peer, true);
             select(min.tabs, 2);
             assertSameBand(peer.avatarRow, "min-avatar");
-            assertSameBand((JComponent) peer.clientIdCombo.getParent(), "min-id");
+            assertSameBand((JComponent) peer.clientIdValueLabel.getParent(), "min-id");
             select(min.tabs, 1);
             settingsTabs(settings).setSelectedIndex(PanelFactory.SETTINGS_CONNECTION_TAB);
             layoutDeep(min.shell);

@@ -65,11 +65,32 @@ public class PanelFactory {
         refs.serverUrlCombo.setPrototypeDisplayValue("http://localhost:3000");
         CandyComboBox.dress(refs.serverUrlCombo);
 
+        String[] workerOptions = {"company-worker", "company-worker2", "company-worker3", "company-worker4"};
+        refs.clientIdCombo = new JComboBox<>(workerOptions);
+        refs.clientIdCombo.setEditable(true);
+        refs.clientIdCombo.setFont(fieldFont);
+        refs.clientIdCombo.setPrototypeDisplayValue("company-worker4");
+        refs.clientIdCombo.setToolTipText(
+                "雲端辨識本機用的名稱。可下拉選擇或自行輸入；修改後按 Enter 或離開欄位即儲存並套用至連線");
+        CandyComboBox.dress(refs.clientIdCombo);
+        Component clientIdEditor = refs.clientIdCombo.getEditor().getEditorComponent();
+        if (clientIdEditor != null) {
+            clientIdEditor.setFont(fieldFont);
+        }
+        refs.clientIdApplyButton = ConfirmEditSupport.confirmButton(mainFont);
+        refs.clientIdApplyButton.setEnabled(false);
+        refs.clientIdCancelButton = ConfirmEditSupport.cancelButton(mainFont);
+        refs.clientIdCancelButton.setEnabled(false);
+        ConfirmEditSupport.bindEscape(refs.clientIdCombo, () -> refs.clientIdCancelButton.doClick());
+
         lockFieldHeight(refs.heartbeatTokenField);
         lockFieldHeight(refs.serverUrlCombo);
+        lockFieldHeight(refs.clientIdCombo);
 
         JLabel tokenLabel = new JLabel("心跳 Token：");
         tokenLabel.setFont(mainFont);
+        JLabel clientIdLabel = new JLabel("裝置 ID：");
+        clientIdLabel.setFont(mainFont);
         JLabel serverUrlLabel = new JLabel("Server 雲端網址：");
         serverUrlLabel.setFont(mainFont);
 
@@ -93,6 +114,8 @@ public class PanelFactory {
         refs.cloudOptionalNote.setAlignmentX(Component.LEFT_ALIGNMENT);
         cloud.add(refs.cloudOptionalNote);
         cloud.add(Box.createVerticalStrut(8));
+        cloud.add(formRowStretch(clientIdLabel, refs.clientIdCombo));
+        cloud.add(Box.createVerticalStrut(10));
         cloud.add(formRow(tokenLabel, refs.heartbeatTokenField));
         cloud.add(Box.createVerticalStrut(10));
         cloud.add(formRowStretch(serverUrlLabel, refs.serverUrlCombo));
@@ -749,6 +772,9 @@ public class PanelFactory {
     /** 設定分頁的元件引用容器 */
     public static class ServerConfigRefs {
         public JComboBox<String> serverUrlCombo;
+        public JComboBox<String> clientIdCombo;
+        public JButton clientIdApplyButton;
+        public JButton clientIdCancelButton;
         public JPasswordField heartbeatTokenField;
         public JCheckBox enableServerCheckBox;
         public JCheckBox trustAllSslCheckBox;

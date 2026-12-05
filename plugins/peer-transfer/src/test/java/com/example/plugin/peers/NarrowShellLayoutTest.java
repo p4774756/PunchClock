@@ -101,7 +101,7 @@ public class NarrowShellLayoutTest {
             assertFits(scroll, refs.transferButton);
             assertFits(scroll, refs.openChatHintLabel);
             assertFits(scroll, refs.peerHintLabel);
-            assertFits(scroll, refs.clientIdCombo);
+            assertFits(scroll, refs.clientIdValueLabel);
             assertTrue(refs.peerTable.getWidth() > 0);
             assertTrue(refs.peerTable.getWidth() <= VIEW_W);
             assertEquals(2, refs.peerTable.getColumnCount());

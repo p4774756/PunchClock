@@ -29,7 +29,6 @@ import com.example.ui.TransferProgressDialog;
 import com.example.ui.NightTheme;
 import com.example.ui.PanelFactory;
 import com.example.ui.PanelFactory.*;
-import com.example.ui.ClientIdApplyUi;
 import com.example.ui.RecentValuesHelper;
 import com.example.model.CheckInHistoryEntry;
 import com.example.model.CheckInTask;
@@ -133,6 +132,7 @@ public class App extends JFrame {
     private boolean dockIconSwimsuit;
 
     final AppRelayProxyUi relayProxyUi;
+    final AppClientIdUi clientIdUi;
     final AppClientUpdateUi clientUpdateUi;
 
     public App() {
@@ -148,6 +148,7 @@ public class App extends JFrame {
                 () -> serverRefs.trustAllSslCheckBox != null && serverRefs.trustAllSslCheckBox.isSelected(),
                 this::appendLog);
         this.relayProxyUi = new AppRelayProxyUi(this);
+        this.clientIdUi = new AppClientIdUi(this);
         this.clientUpdateUi = new AppClientUpdateUi(this);
 
         initHeartbeatService();
@@ -1110,6 +1111,7 @@ public class App extends JFrame {
         }
 
         relayProxyUi.bindRelayProxyListeners();
+        clientIdUi.bindListeners();
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
@@ -1262,6 +1264,7 @@ public class App extends JFrame {
         if (config.clientId != null) {
             heartbeatService.setClientId(config.clientId);
         }
+        clientIdUi.applyFromConfig(config.clientId);
         if (serverRefs.heartbeatTokenField != null && config.heartbeatToken != null) {
             serverRefs.heartbeatTokenField.setText(config.heartbeatToken);
             heartbeatService.setHeartbeatToken(config.heartbeatToken);
@@ -1277,7 +1280,7 @@ public class App extends JFrame {
         }
         heartbeatService.setRelayCapable(peerFeature() != null);
         relayProxyUi.applyRelayConfig(config);
-        // 好友與傳檔外掛（有裝才有）套用裝置 ID 編輯、最愛、大頭照、狀態與內網迷你伺服器設定。
+        // 好友與傳檔外掛（有裝才有）套用最愛、大頭照、狀態與內網迷你伺服器設定。
         com.example.plugin.host.PeerFeature peers = peerFeature();
         if (peers != null) {
             peers.applyConfig(config);
@@ -1339,7 +1342,7 @@ public class App extends JFrame {
         }
     }
 
-    /** 雲端連線中鎖定連線參數，避免執行中誤改（裝置 ID 已移到好友與傳檔頁，不在此鎖定） */
+    /** 雲端連線中鎖定連線參數，避免執行中誤改（裝置 ID 可隨時改並立即套用心跳） */
     private void syncCloudConnectionFieldsEnabled() {
         if (serverRefs.enableServerCheckBox == null) return;
         boolean cloudOn = serverRefs.enableServerCheckBox.isSelected();
@@ -1359,6 +1362,25 @@ public class App extends JFrame {
     void refreshWindowTitle() {
         String clientId = titleClientId;
         WindowChrome.setWindowTitle(this, AppBranding.windowTitle(AppVersion.displayLabel(), clientId));
+    }
+
+    void syncTitleFromHeartbeat() {
+        titleClientId = heartbeatService.getClientId() == null ? "" : heartbeatService.getClientId();
+        refreshWindowTitle();
+    }
+
+    boolean isSuppressConfigSave() {
+        return suppressConfigSave;
+    }
+
+    void runWithSuppressConfigSave(Runnable action) {
+        boolean previous = suppressConfigSave;
+        suppressConfigSave = true;
+        try {
+            action.run();
+        } finally {
+            suppressConfigSave = previous;
+        }
     }
 
 
@@ -1398,6 +1420,7 @@ public class App extends JFrame {
                 && serverRefs.enableServerCheckBox.isSelected();
         config.trustAllSsl = serverRefs.trustAllSslCheckBox != null
                 && serverRefs.trustAllSslCheckBox.isSelected();
+        clientIdUi.captureInto(config);
         relayProxyUi.captureRelayConfigInto(config);
         com.example.plugin.host.PeerFeature peers = peerFeature();
         if (peers != null) {

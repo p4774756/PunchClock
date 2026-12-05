@@ -111,6 +111,10 @@ public final class PeerTransferPlugin implements SysHelperPlugin {
         return lanHubService;
     }
 
+    String displayedClientIdForTests() {
+        return controller == null ? "" : controller.displayedClientIdForTests();
+    }
+
     private static final class Feature implements PeerFeature {
         private final FriendsController friends;
         private final LanHubController lan;
@@ -180,6 +184,11 @@ public final class PeerTransferPlugin implements SysHelperPlugin {
         @Override
         public void refreshUnreadBadge() {
             friends.refreshUnreadBadge();
+        }
+
+        @Override
+        public void refreshClientIdDisplay(String clientId) {
+            friends.refreshClientIdDisplay(clientId);
         }
     }
 }

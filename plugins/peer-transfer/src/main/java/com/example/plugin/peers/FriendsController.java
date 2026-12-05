@@ -27,7 +27,6 @@ import com.example.service.UpdateIdlePolicy;
 import com.example.service.UpdateNotice;
 import com.example.ui.AppBranding;
 import com.example.ui.AppIconImages;
-import com.example.ui.ClientIdApplyUi;
 import com.example.ui.CloseAction;
 import com.example.ui.CloseChoiceDialog;
 import com.example.ui.HeartbeatStatusText;
@@ -45,7 +44,6 @@ import com.example.ui.hud.HomeMoodPool;
 import com.example.ui.hud.HomePortrait;
 import com.example.ui.hud.ShellDimensions;
 import java.awt.*;
-import java.awt.event.ItemEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
@@ -1185,85 +1183,16 @@ final class FriendsController {
         return time.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
     }
 
-    private void applyClientIdFromUI(boolean persist) {
-        if (host.suppressConfigSave()) return;
-        if (peerRefs.clientIdCombo == null) return;
-        Object item = peerRefs.clientIdCombo.getSelectedItem();
-        if (item == null) return;
-        String clientId = item.toString().trim();
-        if (clientId.isEmpty()) return;
-
-        String previous = heartbeatService.getClientId();
-        String normalizedNew = PeerFileRules.normalizeClientId(clientId);
-        boolean changed = !normalizedNew.isEmpty() && !normalizedNew.equals(previous);
-
-        ensureClientIdOption(clientId);
-        heartbeatService.setClientId(clientId);
-        refreshWindowTitle();
-        if (!isCloudEnabled()) {
-            peerTableUi.refreshPeerInteractionState();
-        }
-        if (persist) {
-            saveCloudConfig();
-        }
-        if (changed) {
-            appendLog("[裝置] 裝置 ID 已改為 " + heartbeatService.getClientId());
-            showClientIdSavedFeedback();
-        }
-        com.example.ui.ConfirmEditSupport.setCommitted(peerRefs.clientIdCombo, heartbeatService.getClientId());
-        updateClientIdApplyButtonState();
-    }
-
-    private void revertClientIdFromUi() {
-        if (peerRefs.clientIdCombo == null) {
+    void refreshClientIdDisplay(String clientId) {
+        if (peerRefs.clientIdValueLabel == null) {
             return;
         }
-        boolean previous = host.suppressConfigSave();
-        host.suppressConfigSave(true);
-        try {
-            com.example.ui.ConfirmEditSupport.revertCombo(peerRefs.clientIdCombo);
-        } finally {
-            host.suppressConfigSave(previous);
-        }
-        updateClientIdApplyButtonState();
+        String show = clientId == null || clientId.isBlank() ? "—" : clientId.trim();
+        peerRefs.clientIdValueLabel.setText(show);
     }
 
-    private String clientIdDraftFromUi() {
-        if (peerRefs.clientIdCombo == null) {
-            return "";
-        }
-        java.awt.Component editor = peerRefs.clientIdCombo.getEditor().getEditorComponent();
-        if (editor instanceof javax.swing.text.JTextComponent) {
-            return ((javax.swing.text.JTextComponent) editor).getText();
-        }
-        Object item = peerRefs.clientIdCombo.getSelectedItem();
-        return item != null ? item.toString() : "";
-    }
-
-    private void updateClientIdApplyButtonState() {
-        String draft = clientIdDraftFromUi();
-        String effective = heartbeatService.getClientId();
-        boolean canSave = ClientIdApplyUi.isApplyEnabled(draft, effective);
-        String draftNorm = com.example.PeerFileRules.normalizeClientId(draft);
-        String effectiveNorm = com.example.PeerFileRules.normalizeClientId(effective);
-        boolean dirty = com.example.ui.ConfirmEditSupport.isDirty(draftNorm, effectiveNorm);
-        com.example.ui.ConfirmEditSupport.syncButtons(
-                peerRefs.clientIdApplyButton, peerRefs.clientIdCancelButton, dirty, canSave);
-    }
-
-    private void showClientIdSavedFeedback() {
-        showQuietNotice("裝置 ID 已儲存");
-    }
-
-    private void ensureClientIdOption(String clientId) {
-        if (clientId == null || clientId.isBlank() || peerRefs.clientIdCombo == null) return;
-        javax.swing.ComboBoxModel<String> model = peerRefs.clientIdCombo.getModel();
-        for (int i = 0; i < model.getSize(); i++) {
-            if (clientId.equals(model.getElementAt(i))) {
-                return;
-            }
-        }
-        peerRefs.clientIdCombo.addItem(clientId);
+    String displayedClientIdForTests() {
+        return peerRefs.clientIdValueLabel == null ? "" : peerRefs.clientIdValueLabel.getText();
     }
 
     private void applyHeartbeatTokenFromUI() {
@@ -1280,52 +1209,10 @@ final class FriendsController {
         peerRefs.lanHubPanel = serverRefs.lanHubPanel;
         JComponent panel = PeerTabPanel.build(peerRefs, showCloudSettings);
         bindPeerInteractionListeners();
-        bindClientIdListeners();
         return panel;
     }
 
-    private void bindClientIdListeners() {
-        peerRefs.clientIdCombo.addActionListener(e -> applyClientIdFromUI(true));
-        java.awt.Component editor = peerRefs.clientIdCombo.getEditor().getEditorComponent();
-        editor.addFocusListener(new java.awt.event.FocusAdapter() {
-            @Override
-            public void focusLost(java.awt.event.FocusEvent e) {
-                applyClientIdFromUI(true);
-            }
-        });
-        peerRefs.clientIdCombo.addItemListener(e -> {
-            if (e.getStateChange() == ItemEvent.SELECTED) {
-                updateClientIdApplyButtonState();
-            }
-        });
-        if (editor instanceof javax.swing.text.JTextComponent) {
-            javax.swing.text.JTextComponent textEditor = (javax.swing.text.JTextComponent) editor;
-            textEditor.getDocument().addDocumentListener(new DocumentListener() {
-                @Override
-                public void insertUpdate(DocumentEvent ev) {
-                    updateClientIdApplyButtonState();
-                }
-
-                @Override
-                public void removeUpdate(DocumentEvent ev) {
-                    updateClientIdApplyButtonState();
-                }
-
-                @Override
-                public void changedUpdate(DocumentEvent ev) {
-                    updateClientIdApplyButtonState();
-                }
-            });
-        }
-        if (peerRefs.clientIdApplyButton != null) {
-            peerRefs.clientIdApplyButton.addActionListener(e -> applyClientIdFromUI(true));
-        }
-        if (peerRefs.clientIdCancelButton != null) {
-            peerRefs.clientIdCancelButton.addActionListener(e -> revertClientIdFromUi());
-        }
-    }
-
-    /** 設定檔載入後套用好友相關設定。Token 與 SSL 由主程式套到心跳。 */
+    /** 設定檔載入後套用好友相關設定。裝置 ID 與 Token、SSL 由主程式套到心跳。 */
     void applyConfig(ConfigPersistenceService.CloudConfig config) {
         favoritePeerIds.clear();
         if (config.favoritePeers != null) {
@@ -1335,13 +1222,7 @@ final class FriendsController {
                 }
             }
         }
-        if (peerRefs.clientIdCombo != null && config.clientId != null) {
-            ensureClientIdOption(config.clientId);
-            peerRefs.clientIdCombo.setSelectedItem(config.clientId);
-            heartbeatService.setClientId(config.clientId);
-            com.example.ui.ConfirmEditSupport.setCommitted(peerRefs.clientIdCombo, config.clientId);
-            updateClientIdApplyButtonState();
-        }
+        refreshClientIdDisplay(config.clientId != null ? config.clientId : heartbeatService.getClientId());
         refreshWindowTitle();
         applyAvatarFromConfig(config);
         applyPeerStatusFromConfig(config);
@@ -1350,10 +1231,6 @@ final class FriendsController {
 
     /** 存檔前把好友相關設定寫回。 */
     void captureConfig(ConfigPersistenceService.CloudConfig config) {
-        Object clientItem = peerRefs.clientIdCombo == null ? null : peerRefs.clientIdCombo.getSelectedItem();
-        if (clientItem != null) {
-            config.clientId = clientItem.toString().trim();
-        }
         List<String> favorites = new ArrayList<>(favoritePeerIds);
         java.util.Collections.sort(favorites);
         config.favoritePeers = favorites;
