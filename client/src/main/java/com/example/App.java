@@ -101,7 +101,7 @@ public class App extends JFrame {
     /** 外掛資料夾 ~/.punchclock/plugins（#1361）；#1368 起也用來排定移除、判斷打卡外掛是不是被使用者移除。 */
     private final PluginFolder pluginFolder = new PluginFolder(PluginFolder.defaultDir(), this::appendLog);
     private final PluginSettingsCoordinator pluginSettingsCoordinator =
-            new PluginSettingsCoordinator(pluginFolder, pluginManager);
+            new PluginSettingsCoordinator(pluginFolder, pluginManager, App.class.getClassLoader());
     private PluginTabs pluginTabs;
     /** 該有卻沒有分頁的核心功能外掛（排程、好友與傳檔），底部入口要藏起來。 */
     private final Set<String> missingFeatureTabs = new LinkedHashSet<>();
@@ -1310,6 +1310,7 @@ public class App extends JFrame {
             configLoaded = true;
         }
         UiFonts.setOpenDirectoryListener(this::rememberOpenDirectory);
+        clientUpdateUi.startupFetchPluginManifest();
     }
 
     private void rememberOpenDirectory(java.nio.file.Path dir) {

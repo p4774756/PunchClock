@@ -24,11 +24,17 @@ public final class PluginSettingsCoordinator {
 
     private final PluginFolder folder;
     private final PluginManager pluginManager;
+    private final ClassLoader seedSource;
     private volatile PluginsManifest manifest;
 
     public PluginSettingsCoordinator(PluginFolder folder, PluginManager pluginManager) {
+        this(folder, pluginManager, null);
+    }
+
+    public PluginSettingsCoordinator(PluginFolder folder, PluginManager pluginManager, ClassLoader seedSource) {
         this.folder = Objects.requireNonNull(folder, "folder");
         this.pluginManager = Objects.requireNonNull(pluginManager, "pluginManager");
+        this.seedSource = seedSource;
     }
 
     public void setManifest(PluginsManifest manifest, String rawJson) {
@@ -58,17 +64,18 @@ public final class PluginSettingsCoordinator {
             jars = folder.installedById();
         }
         PluginsManifest effective = effectiveManifest();
-        List<PluginCatalog.Row> rows = PluginCatalog.scan(
-                new PluginCatalog.ScanInput(effective, jars, folder.state(), loaded));
+        java.util.Map<String, PluginDescriptor> bundled = PluginFolder.bundledSeedDescriptors(seedSource);
+        List<PluginCatalog.Row> rows = PluginCatalog.scan(new PluginCatalog.ScanInput(
+                effective, jars, folder.state(), loaded, bundled.keySet(), bundled));
         return new Snapshot(rows, effective);
     }
 
     public Set<String> officialIds() {
-        return PluginCatalog.officialIds(effectiveManifest());
+        return effectiveOfficialIds();
     }
 
     public ExternalPluginLoader.LoadGate loadGate() {
-        Set<String> official = officialIds();
+        Set<String> official = effectiveOfficialIds();
         PluginFolderState state = folder.state();
         return descriptor -> PluginCatalog.shouldLoadJar(descriptor.id(), official.contains(descriptor.id()), state);
     }
@@ -79,7 +86,13 @@ public final class PluginSettingsCoordinator {
                 return row.official;
             }
         }
-        return officialIds().contains(id);
+        return effectiveOfficialIds().contains(id);
+    }
+
+    private Set<String> effectiveOfficialIds() {
+        java.util.Set<String> ids = new java.util.LinkedHashSet<>(PluginCatalog.officialIds(effectiveManifest()));
+        ids.addAll(PluginFolder.bundledSeedPluginIds(seedSource));
+        return ids;
     }
 
     public PluginsManifest.Entry manifestEntry(String id) {

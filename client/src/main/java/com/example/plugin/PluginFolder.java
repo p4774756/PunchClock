@@ -370,6 +370,43 @@ public final class PluginFolder {
         }
     }
 
+    /** 本版 {@code seed-plugins/} 內建的官方外掛 id（無網路、無快取時仍用來判斷官方）。 */
+    public static Set<String> bundledSeedPluginIds(ClassLoader source) {
+        return bundledSeedDescriptors(source).keySet();
+    }
+
+    /** 種子 jar 內的清單（id → descriptor）；開發版沒有種子時為空。 */
+    public static Map<String, PluginDescriptor> bundledSeedDescriptors(ClassLoader source) {
+        List<String> names = seedNames(source);
+        if (names.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, PluginDescriptor> map = new LinkedHashMap<>();
+        for (String name : names) {
+            Path temp = null;
+            try (InputStream in = source == null ? null : source.getResourceAsStream(SEED_PREFIX.substring(1) + name)) {
+                if (in == null) {
+                    continue;
+                }
+                temp = Files.createTempFile("seed-desc-", ".tmp");
+                Files.copy(in, temp, StandardCopyOption.REPLACE_EXISTING);
+                PluginDescriptor descriptor = PluginDescriptor.read(temp);
+                map.putIfAbsent(descriptor.id(), descriptor);
+            } catch (IOException ignored) {
+                // 略過壞種子
+            } finally {
+                if (temp != null) {
+                    try {
+                        Files.deleteIfExists(temp);
+                    } catch (IOException ignored) {
+                        // ignore
+                    }
+                }
+            }
+        }
+        return map.isEmpty() ? Map.of() : Collections.unmodifiableMap(map);
+    }
+
     static List<String> seedNames(ClassLoader source) {
         if (source == null) {
             return List.of();

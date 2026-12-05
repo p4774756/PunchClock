@@ -4,6 +4,10 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -67,5 +71,66 @@ public class PluginCatalogTest {
         PluginFolderState state = new PluginFolderState(dir);
         state.skip("custom-x");
         assertEquals(PluginCatalog.RowKind.DISCOVERED_SKIPPED, PluginCatalog.classifyCustom("custom-x", state));
+    }
+
+    private ClassLoader seedLoader(String... idVersion) throws Exception {
+        Path root = tmp.newFolder().toPath();
+        Path seedDir = root.resolve("seed-plugins");
+        Files.createDirectories(seedDir);
+        StringBuilder index = new StringBuilder();
+        for (String pair : idVersion) {
+            String[] p = pair.split("@");
+            String file = PluginFolder.jarFileName(p[0]);
+            PluginJars.write(seedDir.resolve(file), p[0], "外掛 " + p[0], p[1], "4.0.0", PluginApi.VERSION);
+            index.append(file).append('\n');
+        }
+        Files.write(seedDir.resolve("index.txt"), index.toString().getBytes(StandardCharsets.UTF_8));
+        return new URLClassLoader(new URL[]{root.toUri().toURL()}, null);
+    }
+
+    /** #1415：沒有快取清單時，內建種子 id 仍視為官方；舊版移除的官方外掛仍列為已移除。 */
+    @Test
+    public void withoutCachedManifestBundledJarIsOfficialAndLegacyRemovedListed() throws Exception {
+        ClassLoader seeds = seedLoader("pixel-aquarium@1.0.0", "pdf-tagger@2.0.0");
+        Map<String, PluginDescriptor> bundled = PluginFolder.bundledSeedDescriptors(seeds);
+
+        Path dir = tmp.getRoot().toPath().resolve("plugins");
+        PluginFolder folder = new PluginFolder(dir, s -> { });
+        PluginFolderState state = folder.state();
+        PluginJars.write(folder.jarFor("pixel-aquarium"), "pixel-aquarium", "像素水族箱", "1.0.0", "4.0.0",
+                PluginApi.VERSION);
+        state.markKnown(Set.of("pdf-tagger"));
+
+        PluginCatalog.ScanInput input = new PluginCatalog.ScanInput(null,
+                Map.of("pixel-aquarium", folder.jarFor("pixel-aquarium")), state, Map.of(),
+                bundled.keySet(), bundled);
+        List<PluginCatalog.Row> rows = PluginCatalog.scan(input);
+
+        PluginCatalog.Row aquarium = rows.stream().filter(r -> "pixel-aquarium".equals(r.id)).findFirst()
+                .orElseThrow();
+        assertTrue(aquarium.official);
+
+        PluginCatalog.Row removed = rows.stream().filter(r -> "pdf-tagger".equals(r.id)).findFirst().orElseThrow();
+        assertEquals(PluginCatalog.RowKind.OFFICIAL_REMOVED, removed.kind);
+        assertTrue(removed.official);
+    }
+
+    @Test
+    public void setManifestWritesCachedJsonForRestart() throws Exception {
+        Path dir = tmp.getRoot().toPath().resolve("plugins");
+        PluginFolder folder = new PluginFolder(dir, s -> { });
+        PluginManager manager = new PluginManager(s -> { });
+        PluginSettingsCoordinator coordinator = new PluginSettingsCoordinator(folder, manager, null);
+        String raw = sampleManifestJson();
+        coordinator.setManifest(PluginsManifest.parse(raw), raw);
+        assertFalse(folder.state().cachedManifestJson().isEmpty());
+    }
+
+    private static String sampleManifestJson() {
+        return "{\"schema\":1,\"core\":{\"version\":\"4.5.0\",\"sourceDigest\":\""
+                + "a".repeat(64) + "\"},\"plugins\":[{\"id\":\"pdf-tagger\",\"name\":\"PDF 標籤\",\"version\":\"1.0.0\","
+                + "\"minCoreVersion\":\"4.0.0\",\"apiVersion\":2,\"url\":\"https://github.com/p4774756/PunchClock/"
+                + "releases/download/v4.5.0/syshelper-plugin-pdf-tagger.jar\",\"sha256\":"
+                + "\"" + "b".repeat(64) + "\",\"size\":100}]}";
     }
 }

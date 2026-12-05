@@ -15,6 +15,7 @@ import com.example.ui.UiFonts;
 
 import javax.swing.*;
 import java.awt.*;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -217,12 +218,35 @@ final class AppClientUpdateUi {
         PluginUpdateSync.Report report = pluginSync().run(manifestUrl, AppVersion.VERSION);
         if (report.manifest != null) {
             latestPluginsManifest = report.manifest;
-            app.pluginSettingsCoordinator().setManifest(report.manifest, null);
+            app.pluginSettingsCoordinator().setManifest(report.manifest, report.rawJson);
             if (app.serverRefs.pluginSettingsPanel != null) {
                 SwingUtilities.invokeLater(app::wirePluginSettingsPanelForManifestRefresh);
             }
         }
         return report;
+    }
+
+    /** 啟動後在背景安靜抓一次 {@code plugins.json}；失敗沿用快取，不彈窗、不出聲。 */
+    void startupFetchPluginManifest() {
+        GithubReleaseUpdateCheck check = githubCheck;
+        githubExecutor.execute(() -> {
+            try {
+                String url = check.check(AppVersion.VERSION).pluginsManifestUrl;
+                if (url == null || url.isBlank()) {
+                    return;
+                }
+                PluginUpdateSync.ManifestFetch fetched = pluginSync().fetchManifestWithBody(url);
+                latestPluginsManifest = fetched.manifest;
+                app.pluginSettingsCoordinator().setManifest(fetched.manifest, fetched.rawJson);
+                if (app.serverRefs.pluginSettingsPanel != null) {
+                    SwingUtilities.invokeLater(app::wirePluginSettingsPanelForManifestRefresh);
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (IOException | RuntimeException ignored) {
+                // 抓不到就用快取或內建官方 id
+            }
+        });
     }
 
     void downloadOfficialPlugin(PluginsManifest.Entry entry, java.util.function.Consumer<String> onDone) {
