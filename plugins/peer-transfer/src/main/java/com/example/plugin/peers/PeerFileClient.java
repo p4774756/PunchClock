@@ -1,6 +1,8 @@
 package com.example.plugin.peers;
 
 import com.example.service.CloudHttp;
+import com.example.service.HeartbeatEndpoint;
+import com.example.service.HeartbeatService;
 import com.example.service.TransferCancel;
 import com.example.service.TransferIo;
 

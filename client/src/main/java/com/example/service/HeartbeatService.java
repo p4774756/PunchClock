@@ -1,9 +1,6 @@
-package com.example.plugin.peers;
+package com.example.service;
 
-import com.example.service.CloudHttp;
-import com.example.service.TransferCancel;
-import com.example.service.TransferIo;
-import com.example.service.UpdateNotice;
+import com.example.plugin.host.HeartbeatPort;
 
 import com.example.AppVersion;
 import com.example.PeerFileRules;
@@ -38,10 +35,10 @@ import java.util.function.Supplier;
 /**
  * 專責與 server 進行單向 HTTP POST 存活與多任務狀態上報。
  * 打卡結果存在任務的 lastResult 欄位，跟著一般心跳送；timeout 就等下次 30 秒心跳再帶一次。
- * 同事訊息見 {@link PeerMessageClient}，傳檔與直傳見 {@link PeerFileClient}，
- * 回應解析見 {@link HeartbeatResponseParser}。
+ * 同事訊息見 {@link PeerMessageClient}，回應解析見 {@link HeartbeatResponseParser}。
+ * 檔案直傳在好友與傳檔外掛。
  */
-public class HeartbeatService implements HeartbeatEvents {
+public class HeartbeatService implements HeartbeatEvents, HeartbeatPort {
 
     /**
      * SSE 即時推送連線健康時的保底心跳間隔（秒）。須小於伺服器的離線判定
@@ -90,7 +87,6 @@ public class HeartbeatService implements HeartbeatEvents {
 
     private volatile HttpClient httpClient;
     private final Gson gson = new Gson();
-    private final PeerFileClient peerFiles = new PeerFileClient(this);
     private final PeerMessageClient peerMessages = new PeerMessageClient(this);
     private final HeartbeatResponseParser responses = new HeartbeatResponseParser(this);
     private ScheduledExecutorService scheduler;
@@ -104,6 +100,8 @@ public class HeartbeatService implements HeartbeatEvents {
     private boolean trustAllSsl = false;
     private volatile String avatarEncoded = "";
     private volatile String statusText = "";
+    /** 好友外掛有裝才宣告能收直傳，否則對方不會送檔過來。 */
+    private volatile boolean relayCapable;
 
     private Supplier<List<CheckInTask>> tasksProvider;
     private Consumer<String> commandListener;
@@ -219,6 +217,11 @@ public class HeartbeatService implements HeartbeatEvents {
 
     public String getStatusText() {
         return statusText;
+    }
+
+    /** 好友與傳檔外掛在場時才宣告具備直傳能力。 */
+    public void setRelayCapable(boolean capable) {
+        this.relayCapable = capable;
     }
 
     /**
@@ -446,7 +449,7 @@ public class HeartbeatService implements HeartbeatEvents {
         payload.put("heartbeatSeq", heartbeatSeq.incrementAndGet());
         payload.put("avatar", avatarEncoded == null ? "" : avatarEncoded);
         payload.put("statusText", statusText == null ? "" : statusText);
-        payload.put("capabilities", List.of(PeerFileRules.CAPABILITY_RELAY));
+        payload.put("capabilities", relayCapable ? List.of(PeerFileRules.CAPABILITY_RELAY) : List.of());
 
         String jsonBody = gson.toJson(payload);
 
@@ -576,28 +579,6 @@ public class HeartbeatService implements HeartbeatEvents {
     public void sendPeerMessage(String toClientId, String text, String imageEncoded,
                                 Consumer<String> logger, Consumer<Boolean> callback) {
         peerMessages.sendPeerMessage(toClientId, text, imageEncoded, logger, callback);
-    }
-
-    public void sendPeerFileRelay(String toClientId, Path file, Consumer<String> logger,
-                                  TransferIo.Progress progress, Consumer<String> statusUpdate,
-                                  TransferCancel cancel, Consumer<RelayOutcome> callback) {
-        peerFiles.sendPeerFileRelay(toClientId, file, logger, progress, statusUpdate, cancel, callback);
-    }
-
-    public void sendPeerFileRelay(String toClientId, List<Path> files, Consumer<String> logger,
-                                  TransferIo.Progress progress, Consumer<String> statusUpdate,
-                                  TransferCancel cancel, Consumer<RelayOutcome> callback) {
-        peerFiles.sendPeerFileRelay(toClientId, files, logger, progress, statusUpdate, cancel, callback);
-    }
-
-    public void receivePeerRelay(String relayId, Path destination, Consumer<String> logger,
-                                 TransferIo.Progress progress, Consumer<String> statusUpdate,
-                                 TransferCancel cancel, Consumer<Boolean> callback) {
-        peerFiles.receivePeerRelay(relayId, destination, logger, progress, statusUpdate, cancel, callback);
-    }
-
-    public void declinePeerRelay(String relayId, Consumer<String> logger) {
-        peerFiles.declinePeerRelay(relayId, logger);
     }
 
     /** @deprecated 僅供測試反射呼叫；請使用 {@link HeartbeatResponseParser} */

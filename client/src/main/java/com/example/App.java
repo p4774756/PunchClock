@@ -4,6 +4,7 @@ import com.example.service.CheckInHistoryService;
 import com.example.service.ClientUpdateCoordinator;
 import com.example.service.ConfigPersistenceService;
 import com.example.service.CloudEndpointSettings;
+import com.example.service.HeartbeatService;
 import com.example.service.UpdateIdlePolicy;
 import com.example.service.UpdateNotice;
 import com.example.service.RelayProxyService;
@@ -104,6 +105,11 @@ public class App extends JFrame {
     private boolean serverHistoryMenuBound;
     /** 視窗標題上的裝置 ID：設定檔的值，好友外掛改了之後會更新。 */
     private String titleClientId = "";
+    /** 雲端心跳與即時推送（主程式持有，只看「啟用連線」）。 */
+    final HeartbeatService heartbeatService = new HeartbeatService();
+    /** 最近一次心跳成功的時間；狀態列用來顯示「最後更新」。 */
+    private LocalTime lastHeartbeatOk;
+    private static final Color ALERT_RED = new Color(0xB0, 0x00, 0x20);
     private Image appIconImage;
     private java.util.List<Image> baseAppIconImages = java.util.Collections.emptyList();
     ClientUpdateCoordinator updateCoordinator;
@@ -155,11 +161,7 @@ public class App extends JFrame {
         refreshMainStatusBar();
 
         loadPersistedConfig();
-        com.example.plugin.host.PeerFeature peers = peerFeature();
-        if (peers != null) {
-            peers.startConnection();
-        }
-        refreshCloudCardForPlugin();
+        startHeartbeatService();
         com.example.plugin.host.ScheduleFeature schedule = scheduleFeature();
         if (schedule != null) {
             schedule.initializeFromPersistence();
@@ -182,12 +184,18 @@ public class App extends JFrame {
         com.example.plugin.host.PeerFeature peers = peerFeature();
         if (peers != lastPeerFeature) {
             lastPeerFeature = peers;
+            heartbeatService.setRelayCapable(peers != null);
             if (peers != null && pluginsStarted && configLoaded && appConfig != null) {
-                // 好友外掛在執行中重新啟用：套回設定並照勾選決定要不要連線。
+                // 好友外掛在執行中重新啟用：套回好友設定（雲端連線由主程式管）。
                 peers.applyConfig(appConfig);
-                peers.startConnection();
             }
-            refreshCloudCardForPlugin();
+            if (peers != null) {
+                peers.connectionChanged();
+            }
+            if (heartbeatService.active()) {
+                heartbeatService.sendHeartbeat(this::appendLog, null);
+            }
+            refreshMainStatusBar();
             return;
         }
         refreshMainStatusBar();
@@ -208,6 +216,11 @@ public class App extends JFrame {
             @Override
             public PanelFactory.ServerConfigRefs serverRefs() {
                 return serverRefs;
+            }
+
+            @Override
+            public HeartbeatService heartbeatService() {
+                return App.this.heartbeatService;
             }
 
             @Override
@@ -378,7 +391,66 @@ public class App extends JFrame {
     }
 
     private void initHeartbeatService() {
+        heartbeatService.setTasksProvider(schedulerService::getAllTasks);
+        heartbeatService.setPeersListener(peers -> SwingUtilities.invokeLater(() -> {
+            com.example.plugin.host.PeerFeature feature = peerFeature();
+            if (feature != null) {
+                feature.onPeers(peers);
+            }
+        }));
         updateCoordinator = new ClientUpdateCoordinator(clientUpdateUi.actions());
+        heartbeatService.setUpdateListener(notice ->
+                SwingUtilities.invokeLater(() -> clientUpdateUi.onServerUpdateNotice(notice)));
+        heartbeatService.setCommandListener(this::onHeartbeatCommand);
+    }
+
+    /** 遠端取消排程由主程式處理；好友聊天／檔案交給外掛，沒裝就只寫一行日誌。 */
+    private void onHeartbeatCommand(String command) {
+        if (command == null || command.isBlank()) {
+            return;
+        }
+        if ("CANCEL_SCHEDULE".equalsIgnoreCase(command)) {
+            SwingUtilities.invokeLater(() -> {
+                com.example.plugin.host.ScheduleFeature feature = scheduleFeature();
+                if (feature != null) {
+                    feature.handleRemoteCancelAll();
+                }
+            });
+            return;
+        }
+        if (command.startsWith("CANCEL_TASK:")) {
+            String taskId = command.substring("CANCEL_TASK:".length()).trim();
+            SwingUtilities.invokeLater(() -> {
+                com.example.plugin.host.ScheduleFeature feature = scheduleFeature();
+                if (feature != null) {
+                    feature.handleRemoteCancelTask(taskId);
+                }
+            });
+            return;
+        }
+        if (command.startsWith("MSG|") || command.startsWith("MSGI|") || command.startsWith("RELAY|")) {
+            com.example.plugin.host.PeerFeature peers = peerFeature();
+            if (peers != null) {
+                peers.onPeerCommand(command);
+            } else {
+                String kind = command.startsWith("RELAY|") ? "檔案" : "訊息";
+                String from = peerCommandFrom(command);
+                appendLog("[訊息] 好友與傳檔外掛未安裝，已忽略來自"
+                        + (from.isEmpty() ? "同事" : "【" + from + "】")
+                        + "的" + kind);
+            }
+        }
+    }
+
+    private static String peerCommandFrom(String command) {
+        String[] parts = command.split("\\|", 3);
+        if (parts.length < 2 || parts[1].isBlank()) {
+            return "";
+        }
+        if (command.startsWith("RELAY|")) {
+            return com.example.PeerFileRules.decodeName(parts[1]);
+        }
+        return parts[1];
     }
 
     private void applyAppIcon() {
@@ -931,7 +1003,7 @@ public class App extends JFrame {
         com.example.plugin.host.PeerFeature peerFeature = peerFeature();
         com.example.plugin.host.PeerFeature.HomeFriends friends = peerFeature == null
                 ? com.example.plugin.host.PeerFeature.HomeFriends.NONE : peerFeature.homeSummary();
-        // 好友外掛沒裝：沒有好友、沒有雲端，首頁不放任何好友資訊。
+        // 好友外掛沒裝：首頁不放任何好友資訊（雲端連線仍可照常開著）。
         String recentName = peerFeature == null ? "" : friends.recentName;
         boolean cloud = isCloudEnabled();
         String cloudLabel = "未啟用";
@@ -989,9 +1061,20 @@ public class App extends JFrame {
     private void bindCloudEventListeners() {
         serverRefs.enableServerCheckBox.addActionListener(e -> {
             syncCloudConnectionFieldsEnabled();
+            if (isCloudChecked()) {
+                appendLog("[連線] 已勾選啟用雲端狀態回報，啟動單向心跳中...");
+                startHeartbeatService();
+            } else {
+                appendLog("[離線] 已取消勾選，斷開雲端狀態回報（本機獨立運作模式）。");
+                heartbeatService.stopHeartbeat();
+                if (serverRefs.heartbeatStatusLabel != null) {
+                    serverRefs.heartbeatStatusLabel.setText("[離線] 未連線 (已停用)");
+                    serverRefs.heartbeatStatusLabel.setForeground(NightTheme.MUTED);
+                }
+            }
             com.example.plugin.host.PeerFeature peers = peerFeature();
             if (peers != null) {
-                peers.cloudToggled(isCloudChecked());
+                peers.connectionChanged();
             }
             refreshMainStatusBar();
             saveCloudConfig();
@@ -999,10 +1082,7 @@ public class App extends JFrame {
         if (serverRefs.trustAllSslCheckBox != null) {
             serverRefs.trustAllSslCheckBox.addActionListener(e -> {
                 boolean trust = serverRefs.trustAllSslCheckBox.isSelected();
-                com.example.plugin.host.PeerFeature peers = peerFeature();
-                if (peers != null) {
-                    peers.trustAllSslChanged(trust);
-                }
+                heartbeatService.setTrustAllSsl(trust);
                 relayProxyService.setTrustAllSsl(trust);
                 CloudEndpointSettings.setTrustAllSsl(trust);
                 appendLog(trust
@@ -1179,19 +1259,25 @@ public class App extends JFrame {
         }
         titleClientId = config.clientId == null ? "" : config.clientId;
         refreshWindowTitle();
+        if (config.clientId != null) {
+            heartbeatService.setClientId(config.clientId);
+        }
         if (serverRefs.heartbeatTokenField != null && config.heartbeatToken != null) {
             serverRefs.heartbeatTokenField.setText(config.heartbeatToken);
+            heartbeatService.setHeartbeatToken(config.heartbeatToken);
         }
         if (serverRefs.enableServerCheckBox != null) {
             serverRefs.enableServerCheckBox.setSelected(config.enableServer);
         }
         if (serverRefs.trustAllSslCheckBox != null) {
             serverRefs.trustAllSslCheckBox.setSelected(config.trustAllSsl);
+            heartbeatService.setTrustAllSsl(config.trustAllSsl);
             relayProxyService.setTrustAllSsl(config.trustAllSsl);
             CloudEndpointSettings.setTrustAllSsl(config.trustAllSsl);
         }
+        heartbeatService.setRelayCapable(peerFeature() != null);
         relayProxyUi.applyRelayConfig(config);
-        // 好友與傳檔外掛（有裝才有）套用裝置 ID、Token、最愛、大頭照、狀態與內網迷你伺服器設定。
+        // 好友與傳檔外掛（有裝才有）套用裝置 ID 編輯、最愛、大頭照、狀態與內網迷你伺服器設定。
         com.example.plugin.host.PeerFeature peers = peerFeature();
         if (peers != null) {
             peers.applyConfig(config);
@@ -1347,17 +1433,17 @@ public class App extends JFrame {
     }
 
     /**
-     * 雲端連線真的有效：有勾選，而且好友與傳檔外掛有裝。外掛移除時整個雲端都關（#1368）：
-     * 不送心跳、不接 SSE、不取插圖圖庫，也不給外掛（水族箱）雲端網址。
+     * 雲端連線是否開啟：只看設定頁「啟用連線」，跟好友外掛無關。
+     * 沒勾選時不送心跳、不接即時推送、不取插圖圖庫，也不給外掛（水族箱）雲端網址；
+     * 更新檢查改直連 GitHub。
      */
     boolean isCloudEnabled() {
-        return isCloudChecked() && peerFeature() != null;
+        return isCloudChecked();
     }
 
-    /** 心跳出入口；沒有好友外掛時是什麼都不做的空實作。 */
+    /** 主程式的心跳出入口；尚未連線時 {@link HeartbeatService#active()} 為 false。 */
     com.example.plugin.host.HeartbeatPort heartbeatPort() {
-        com.example.plugin.host.PeerFeature peers = peerFeature();
-        return peers == null ? com.example.plugin.host.HeartbeatPort.NONE : peers.heartbeat();
+        return heartbeatService;
     }
 
     private boolean peersTransferBusy() {
@@ -1366,13 +1452,14 @@ public class App extends JFrame {
     }
 
     private void shutdownPeers() {
+        heartbeatService.stopHeartbeat();
         com.example.plugin.host.PeerFeature peers = peerFeature();
         if (peers != null) {
             peers.shutdown();
         }
     }
 
-    /** 下載更新時的連線資訊：雲端有效才帶雲端網址，否則只直連 GitHub。 */
+    /** 下載更新時的連線資訊：有開雲端連線才帶雲端網址（可走中繼代抓），否則只直連 GitHub。 */
     com.example.service.ClientUpdateDownloader.Source updateSource() {
         final boolean trust = serverRefs.trustAllSslCheckBox != null && serverRefs.trustAllSslCheckBox.isSelected();
         final java.net.http.HttpClient client = com.example.service.CloudHttp.buildHttpClient(trust);
@@ -1400,22 +1487,51 @@ public class App extends JFrame {
         };
     }
 
-    /**
-     * 設定頁的雲端區塊跟著好友外掛有沒有裝：沒裝就把勾選鎖住並寫一行安靜說明
-     * （設定檔裡的勾選與網址都保留，裝回外掛就恢復）。
-     */
-    void refreshCloudCardForPlugin() {
-        boolean present = peerFeature() != null;
-        if (serverRefs.enableServerCheckBox != null) {
-            serverRefs.enableServerCheckBox.setEnabled(present);
-            serverRefs.enableServerCheckBox.setToolTipText(present ? null : "需要安裝「好友與傳檔」外掛才能連雲端");
+    private void applyHeartbeatTokenFromUI() {
+        if (serverRefs.heartbeatTokenField != null) {
+            char[] tokenChars = serverRefs.heartbeatTokenField.getPassword();
+            if (tokenChars.length > 0) {
+                heartbeatService.setHeartbeatToken(new String(tokenChars));
+            }
         }
-        if (!present && serverRefs.heartbeatStatusLabel != null) {
-            serverRefs.heartbeatStatusLabel.setText("[未連線] 「好友與傳檔」外掛未安裝，不連雲端");
-            serverRefs.heartbeatStatusLabel.setForeground(NightTheme.MUTED);
+    }
+
+    private void startHeartbeatService() {
+        if (!isCloudChecked()) {
+            return;
         }
-        syncCloudConnectionFieldsEnabled();
-        refreshMainStatusBar();
+        String serverUrl = serverRefs.serverUrlCombo == null ? "" : RecentValuesHelper.getValue(serverRefs.serverUrlCombo);
+        if (serverUrl.isEmpty()) {
+            return;
+        }
+        CloudEndpointSettings.setServerUrl(serverUrl);
+        applyHeartbeatTokenFromUI();
+        saveCloudConfig();
+        heartbeatService.startHeartbeat(serverUrl, this::appendLog, isOk -> {
+            SwingUtilities.invokeLater(() -> {
+                if (!isCloudChecked()) {
+                    if (serverRefs.heartbeatStatusLabel != null) {
+                        serverRefs.heartbeatStatusLabel.setText("[離線] 未連線 (已停用)");
+                        serverRefs.heartbeatStatusLabel.setForeground(NightTheme.MUTED);
+                    }
+                    return;
+                }
+                LocalTime now = LocalTime.now();
+                if (isOk) {
+                    lastHeartbeatOk = now;
+                    if (serverRefs.heartbeatStatusLabel != null) {
+                        serverRefs.heartbeatStatusLabel.setText(HeartbeatStatusText.connected(now));
+                        serverRefs.heartbeatStatusLabel.setForeground(NightTheme.MUTED);
+                    }
+                } else if (serverRefs.heartbeatStatusLabel != null) {
+                    serverRefs.heartbeatStatusLabel.setText(heartbeatService.isLocalNetworkOutage()
+                            ? HeartbeatStatusText.localNetworkDown()
+                            : HeartbeatStatusText.disconnected(lastHeartbeatOk));
+                    serverRefs.heartbeatStatusLabel.setForeground(ALERT_RED);
+                }
+                refreshMainStatusBar();
+            });
+        });
     }
 
     /** 沒有打卡執行中、10 分鐘內沒有排程、沒有傳檔進度視窗：才適合自動重啟更新。 */

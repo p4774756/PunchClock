@@ -1,6 +1,7 @@
 package com.example.plugin.peers;
 
-import com.example.plugin.peers.HeartbeatService.PeerInfo;
+import com.example.service.HeartbeatService;
+import com.example.service.HeartbeatService.PeerInfo;
 import com.example.PeerFileRules;
 import com.example.ChatProtocol;
 
@@ -77,8 +78,8 @@ import com.example.ui.hud.AnimeShell;
 import com.example.ui.hud.HomeBrief;
 
 /**
- * 好友與傳檔外掛的主控（#1368 PR5）。原本在 App 裡的好友在線、聊天、收檔、送檔、好友表、
- * 裝置 ID／大頭照／狀態，以及連雲端的心跳全部搬到這裡；外掛移除時主程式不會連線、也不會有任何好友入口。
+ * 好友與傳檔外掛的主控（#1368）。負責好友在線列表、聊天、傳收檔、好友分頁，
+ * 以及首頁泡泡、未讀點與狀態列好友文字。雲端心跳與更新在主程式，只看「啟用連線」。
  * 資料（設定檔、聊天紀錄只在記憶體、收到的檔案位置）維持原樣。
  */
 final class FriendsController {
@@ -91,10 +92,9 @@ final class FriendsController {
     final PeerHost host;
     final PeerPanelFactory.PeerInteractionRefs peerRefs = new PeerPanelFactory.PeerInteractionRefs();
     final PanelFactory.ServerConfigRefs serverRefs;
-    final HeartbeatService heartbeatService = new HeartbeatService();
+    final HeartbeatService heartbeatService;
+    final PeerFileClient peerFiles;
     final PeerTableUi peerTableUi;
-    /** 最近一次心跳成功的時間；狀態列用來顯示「最後更新」。 */
-    private LocalTime lastHeartbeatOk;
     /** 同事聊天紀錄（只存記憶體）。 */
     private final PeerChatStore chatStore = new PeerChatStore();
     private final Map<String, PeerChatWindow> chatWindows = new LinkedHashMap<>();
@@ -122,6 +122,8 @@ final class FriendsController {
     FriendsController(PeerHost host) {
         this.host = host;
         this.serverRefs = host.serverRefs();
+        this.heartbeatService = host.heartbeatService();
+        this.peerFiles = new PeerFileClient(heartbeatService);
         this.peerTableUi = new PeerTableUi(this);
     }
 
@@ -752,7 +754,7 @@ final class FriendsController {
                 ? "正在壓縮資料夾「" + displayName + "」…"
                 : "正在通知【" + toClientId + "】…");
         StringBuilder failDetail = new StringBuilder();
-        heartbeatService.sendPeerFileRelay(
+        peerFiles.sendPeerFileRelay(
                 toClientId,
                 files,
                 msg -> {
@@ -947,7 +949,7 @@ final class FriendsController {
     }
 
     private void declineRelay(String relayId) {
-        heartbeatService.declinePeerRelay(relayId, host::log);
+        peerFiles.declinePeerRelay(relayId, host::log);
     }
 
     /** 選儲存位置不佔住畫面，採用非模態檔案對話框。 */
@@ -1003,7 +1005,7 @@ final class FriendsController {
         offerCard.collapse();
         card.showInboundTransfer(safeName, "");
         card.setPreparing("正在連線，等待【" + fromId + "】送出「" + safeName + "」…");
-        heartbeatService.receivePeerRelay(relayId, dest, msg -> {
+        peerFiles.receivePeerRelay(relayId, dest, msg -> {
             appendLog(msg);
             if (msg != null && (msg.contains("[失敗]") || msg.contains("[警告]"))) {
                 failDetail.setLength(0);
@@ -1273,110 +1275,6 @@ final class FriendsController {
         }
     }
 
-    void startHeartbeatService() {
-        if (!host.cloudChecked() || serverRefs.serverUrlCombo == null) return;
-        String serverUrl = RecentValuesHelper.getValue(serverRefs.serverUrlCombo);
-        if (!serverUrl.isEmpty()) {
-            CloudEndpointSettings.setServerUrl(serverUrl);
-            applyHeartbeatTokenFromUI();
-            saveCloudConfig();
-            heartbeatService.startHeartbeat(serverUrl, host::log, isOk -> {
-                SwingUtilities.invokeLater(() -> {
-                    if (serverRefs.enableServerCheckBox != null && !serverRefs.enableServerCheckBox.isSelected()) {
-                        serverRefs.heartbeatStatusLabel.setText("[離線] 未連線 (已停用)");
-                        serverRefs.heartbeatStatusLabel.setForeground(NightTheme.MUTED);
-                        return;
-                    }
-                    LocalTime now = LocalTime.now();
-                    if (isOk) {
-                        lastHeartbeatOk = now;
-                        serverRefs.heartbeatStatusLabel.setText(HeartbeatStatusText.connected(now));
-                        serverRefs.heartbeatStatusLabel.setForeground(NightTheme.MUTED);
-                    } else {
-                        serverRefs.heartbeatStatusLabel.setText(heartbeatService.isLocalNetworkOutage()
-                                ? HeartbeatStatusText.localNetworkDown()
-                                : HeartbeatStatusText.disconnected(lastHeartbeatOk));
-                        serverRefs.heartbeatStatusLabel.setForeground(ALERT_RED);
-                    }
-                    refreshMainStatusBar();
-                });
-            });
-        }
-    }
-
-    /** 接上心跳的各種回呼：任務、好友列表、更新通知與伺服器指令。 */
-    void bindHeartbeat() {
-        heartbeatService.setTasksProvider(host.tasks());
-        heartbeatService.setPeersListener(peers ->
-                SwingUtilities.invokeLater(() -> peerTableUi.updatePeerTable(peers)));
-        heartbeatService.setUpdateListener(notice ->
-                SwingUtilities.invokeLater(() -> host.serverUpdateNotice(notice)));
-        heartbeatService.setCommandListener(command -> {
-            if ("CANCEL_SCHEDULE".equalsIgnoreCase(command)) {
-                SwingUtilities.invokeLater(() -> {
-                    com.example.plugin.host.ScheduleFeature feature = CoreServices.scheduleFeature();
-                    if (feature != null) {
-                        feature.handleRemoteCancelAll();
-                    }
-                });
-            } else if (command.startsWith("CANCEL_TASK:")) {
-                String taskId = command.substring("CANCEL_TASK:".length()).trim();
-                SwingUtilities.invokeLater(() -> {
-                    com.example.plugin.host.ScheduleFeature feature = CoreServices.scheduleFeature();
-                    if (feature != null) {
-                        feature.handleRemoteCancelTask(taskId);
-                    }
-                });
-            } else if (command.startsWith("MSG|")) {
-                // MSG|fromId|sentAtMs|avatar|text（sentAtMs／avatar 可為空；text 可含 |）
-                String[] parts = command.split("\\|", 5);
-                if (parts.length >= 5) {
-                    String fromId = parts[1];
-                    Long sentAtMs = parseEpochMillis(parts[2]);
-                    String avatar = parts[3];
-                    String text = parts[4];
-                    SwingUtilities.invokeLater(() -> showPeerMessage(fromId, text, sentAtMs, avatar));
-                } else if (parts.length >= 4) {
-                    String fromId = parts[1];
-                    Long sentAtMs = parseEpochMillis(parts[2]);
-                    String text = parts[3];
-                    SwingUtilities.invokeLater(() -> showPeerMessage(fromId, text, sentAtMs, ""));
-                } else if (parts.length >= 3) {
-                    String fromId = parts[1];
-                    String text = parts[2];
-                    SwingUtilities.invokeLater(() -> showPeerMessage(fromId, text, null, ""));
-                }
-            } else if (command.startsWith("MSGI|")) {
-                // MSGI|fromId|sentAtMs|avatar|image|text（avatar／text 可為空；text 可含 |）
-                String[] parts = command.split("\\|", 6);
-                if (parts.length >= 5) {
-                    String fromId = parts[1];
-                    Long sentAtMs = parseEpochMillis(parts[2]);
-                    String avatar = parts[3];
-                    String image = parts[4];
-                    String text = parts.length >= 6 ? parts[5] : "";
-                    SwingUtilities.invokeLater(() -> showPeerImageMessage(fromId, text, image, sentAtMs, avatar));
-                }
-            } else if (command.startsWith("RELAY|")) {
-                // RELAY|base64fromId|relayId|size|kind|sentAtMs|filename（filename 可含 |）
-                String[] parts = command.split("\\|", 7);
-                if (parts.length >= 7) {
-                    String fromId = PeerFileRules.decodeName(parts[1]);
-                    String relayId = parts[2];
-                    long size = parseLongOrZero(parts[3]);
-                    boolean folder = PeerFileRules.isFolderKind(parts[4]);
-                    Long sentAtMs = parseEpochMillis(parts[5]);
-                    String filename = parts[6];
-                    SwingUtilities.invokeLater(() ->
-                            showPeerRelayOffer(fromId, relayId, filename, size, folder, sentAtMs));
-                }
-            }
-        });
-    }
-
-
-    // ---- 外掛生命週期與設定 ----
-
     /** 組好友分頁（含內網傳檔區）並接好所有事件。 */
     JComponent buildPanel(Runnable showCloudSettings) {
         peerRefs.lanHubPanel = serverRefs.lanHubPanel;
@@ -1427,7 +1325,7 @@ final class FriendsController {
         }
     }
 
-    /** 設定檔載入後套用好友相關設定。 */
+    /** 設定檔載入後套用好友相關設定。Token 與 SSL 由主程式套到心跳。 */
     void applyConfig(ConfigPersistenceService.CloudConfig config) {
         favoritePeerIds.clear();
         if (config.favoritePeers != null) {
@@ -1445,12 +1343,6 @@ final class FriendsController {
             updateClientIdApplyButtonState();
         }
         refreshWindowTitle();
-        if (config.heartbeatToken != null) {
-            heartbeatService.setHeartbeatToken(config.heartbeatToken);
-        }
-        if (serverRefs.trustAllSslCheckBox != null) {
-            heartbeatService.setTrustAllSsl(config.trustAllSsl);
-        }
         applyAvatarFromConfig(config);
         applyPeerStatusFromConfig(config);
         peerTableUi.refreshPeerInteractionState();
@@ -1473,23 +1365,69 @@ final class FriendsController {
         }
     }
 
-    /** 使用者在設定頁勾選或取消連線。 */
-    void cloudToggled(boolean enabled) {
-        if (enabled) {
-            appendLog("[連線] 已勾選啟用雲端狀態回報，啟動單向心跳中...");
-            peerTableUi.refreshPeerInteractionState();
-            startHeartbeatService();
-        } else {
-            appendLog("[離線] 已取消勾選，斷開雲端狀態回報（本機獨立運作模式）。");
-            heartbeatService.stopHeartbeat();
-            serverRefs.heartbeatStatusLabel.setText("[離線] 未連線 (已停用)");
-            serverRefs.heartbeatStatusLabel.setForeground(NightTheme.MUTED);
-            peerTableUi.refreshPeerInteractionState();
+    /** 心跳帶回的在線好友列表。 */
+    void onPeers(List<PeerInfo> peers) {
+        peerTableUi.updatePeerTable(peers);
+    }
+
+    /**
+     * 心跳或即時推送來的好友指令（聊天、圖片、直傳邀請）。
+     * 排程取消由主程式處理，不會進到這裡。
+     */
+    void onPeerCommand(String command) {
+        if (command.startsWith("MSG|")) {
+            // MSG|fromId|sentAtMs|avatar|text（sentAtMs／avatar 可為空；text 可含 |）
+            String[] parts = command.split("\\|", 5);
+            if (parts.length >= 5) {
+                String fromId = parts[1];
+                Long sentAtMs = parseEpochMillis(parts[2]);
+                String avatar = parts[3];
+                String text = parts[4];
+                SwingUtilities.invokeLater(() -> showPeerMessage(fromId, text, sentAtMs, avatar));
+            } else if (parts.length >= 4) {
+                String fromId = parts[1];
+                Long sentAtMs = parseEpochMillis(parts[2]);
+                String text = parts[3];
+                SwingUtilities.invokeLater(() -> showPeerMessage(fromId, text, sentAtMs, ""));
+            } else if (parts.length >= 3) {
+                String fromId = parts[1];
+                String text = parts[2];
+                SwingUtilities.invokeLater(() -> showPeerMessage(fromId, text, null, ""));
+            }
+        } else if (command.startsWith("MSGI|")) {
+            // MSGI|fromId|sentAtMs|avatar|image|text（avatar／text 可為空；text 可含 |）
+            String[] parts = command.split("\\|", 6);
+            if (parts.length >= 5) {
+                String fromId = parts[1];
+                Long sentAtMs = parseEpochMillis(parts[2]);
+                String avatar = parts[3];
+                String image = parts[4];
+                String text = parts.length >= 6 ? parts[5] : "";
+                SwingUtilities.invokeLater(() -> showPeerImageMessage(fromId, text, image, sentAtMs, avatar));
+            }
+        } else if (command.startsWith("RELAY|")) {
+            // RELAY|base64fromId|relayId|size|kind|sentAtMs|filename（filename 可含 |）
+            String[] parts = command.split("\\|", 7);
+            if (parts.length >= 7) {
+                String fromId = PeerFileRules.decodeName(parts[1]);
+                String relayId = parts[2];
+                long size = parseLongOrZero(parts[3]);
+                boolean folder = PeerFileRules.isFolderKind(parts[4]);
+                Long sentAtMs = parseEpochMillis(parts[5]);
+                String filename = parts[6];
+                SwingUtilities.invokeLater(() ->
+                        showPeerRelayOffer(fromId, relayId, filename, size, folder, sentAtMs));
+            }
         }
     }
 
+    /** 雲端連線狀態變了，刷新好友表能否互動。 */
+    void connectionChanged() {
+        peerTableUi.refreshPeerInteractionState();
+    }
+
     void shutdown() {
-        heartbeatService.stopHeartbeat();
+        // 心跳由主程式停；這裡只清好友自己的狀態。
     }
 
     boolean transferBusy() {

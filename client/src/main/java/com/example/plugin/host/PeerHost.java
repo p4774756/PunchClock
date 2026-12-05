@@ -2,6 +2,7 @@ package com.example.plugin.host;
 
 import com.example.model.CheckInTask;
 import com.example.service.ConfigPersistenceService.CloudConfig;
+import com.example.service.HeartbeatService;
 import com.example.service.UpdateNotice;
 import com.example.ui.PanelFactory;
 import com.example.ui.hud.AnimeShell;
@@ -12,13 +13,16 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * 主程式提供給好友與傳檔外掛的服務（#1368）。外掛自己組好友分頁、連雲端、處理聊天與收送檔；
- * 主程式只提供視窗、設定欄位、設定檔存取、狀態列、首頁與圖示這些共用的東西。
+ * 主程式提供給好友與傳檔外掛的服務（#1368）。外掛自己組好友分頁、處理聊天與收送檔；
+ * 雲端心跳由主程式管，外掛透過 {@link #heartbeatService()} 使用同一條連線來傳訊息與檔案。
  */
 public interface PeerHost {
 
     /** 設定頁元件（雲端連線與內網迷你伺服器的欄位）。 */
     PanelFactory.ServerConfigRefs serverRefs();
+
+    /** 主程式的心跳服務（傳訊息、設裝置 ID／大頭照／狀態）。未啟動時 {@link HeartbeatService#active()} 為 false。 */
+    HeartbeatService heartbeatService();
 
     /** 主視窗（對話框的 owner）。 */
     JFrame window();

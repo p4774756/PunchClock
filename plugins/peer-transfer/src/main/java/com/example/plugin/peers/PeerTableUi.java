@@ -2,7 +2,7 @@ package com.example.plugin.peers;
 
 import com.example.App;
 
-import com.example.plugin.peers.HeartbeatService.PeerInfo;
+import com.example.service.HeartbeatService.PeerInfo;
 import com.example.ui.NightTheme;
 import com.example.ui.PanelFactory;
 import com.example.ui.hud.AnimeShell;

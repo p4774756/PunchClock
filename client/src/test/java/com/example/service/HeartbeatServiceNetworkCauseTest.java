@@ -1,4 +1,4 @@
-package com.example.plugin.peers;
+package com.example.service;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
