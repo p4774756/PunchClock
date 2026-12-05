@@ -1,5 +1,12 @@
 // /meridian 上的「八段錦」示範：全螢幕覆蓋層，內含獨立的 THREE 場景（關節人偶）與操作面板。
 import { MOVEMENTS, SPEEDS, poseAt, tipIndexAt, breathScaleAt, MERIDIAN_NAMES } from './baduanjin-data.js';
+import {
+  MERIDIAN_THEME_EVENT,
+  fillMeridianStudioCanvas,
+  normalizeMeridianTheme,
+  studioPaletteFor,
+  themeHexNumber
+} from './meridian-theme.js';
 
 const VIEWS = [
   { id: 'front', label: '正面', yaw: 0 },
@@ -195,6 +202,40 @@ export function mountBaduanjin({ doc, win, host, loadThree, loadRig, onOpen, onC
   let THREE = null; let renderer = null; let scene = null; let camera = null; let rig = null;
   let ro = null; let visibleKeys = new Set();
 
+  function currentTheme() {
+    const el = doc && doc.documentElement;
+    const raw = el && el.getAttribute && el.getAttribute('data-mh-theme');
+    return normalizeMeridianTheme(raw || 'classic');
+  }
+
+  function applyBdjTheme() {
+    if (!THREE || !scene) return;
+    const id = currentTheme();
+    if (id === 'classic') {
+      scene.background = new THREE.Color(0x182036);
+      if (scene.fog) scene.fog.color.setHex(0x182036);
+    } else {
+      const pal = studioPaletteFor(id);
+      const c = doc.createElement('canvas');
+      c.width = pal.dither ? 128 : 8;
+      c.height = 256;
+      fillMeridianStudioCanvas(c.getContext('2d'), c.width, c.height, id, 'day');
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      if (pal.dither) {
+        tex.magFilter = THREE.NearestFilter;
+        tex.minFilter = THREE.NearestFilter;
+        tex.generateMipmaps = false;
+      }
+      if (scene.background && scene.background.dispose) scene.background.dispose();
+      scene.background = tex;
+      if (scene.fog) scene.fog.color.setHex(themeHexNumber(pal.stage));
+    }
+    if (rig && typeof rig.setStudioTheme === 'function') rig.setStudioTheme(id);
+  }
+
+  function onMeridianThemeChange() { applyBdjTheme(); }
+
   async function ensureScene() {
     if (state.ready) return true;
     try {
@@ -215,6 +256,7 @@ export function mountBaduanjin({ doc, win, host, loadThree, loadRig, onOpen, onC
       scene.add(rim);
       rig = await rigMod.createRig(THREE);
       scene.add(rig.root);
+      applyBdjTheme();
       state.ready = true;
       resize();
       if (typeof win.ResizeObserver === 'function') {
@@ -363,6 +405,9 @@ export function mountBaduanjin({ doc, win, host, loadThree, loadRig, onOpen, onC
     if (state.raf) win.cancelAnimationFrame(state.raf);
     state.raf = 0;
   }
+  if (doc && typeof doc.addEventListener === 'function') {
+    doc.addEventListener(MERIDIAN_THEME_EVENT, onMeridianThemeChange);
+  }
   openBtn.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); open(); });
   openBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
   q('[data-bdj-close]').addEventListener('click', close);
@@ -382,6 +427,9 @@ export function mountBaduanjin({ doc, win, host, loadThree, loadRig, onOpen, onC
     render: () => renderFrame(),
     destroy() {
       close();
+      if (doc && typeof doc.removeEventListener === 'function') {
+        doc.removeEventListener(MERIDIAN_THEME_EVENT, onMeridianThemeChange);
+      }
       if (ro) ro.disconnect();
       if (rig) rig.dispose();
       if (renderer) renderer.dispose();
