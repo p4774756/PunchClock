@@ -766,6 +766,7 @@ public class App extends JFrame {
         try {
             folder.applyRemovals();
             folder.applyStaged();
+            folder.migrateLegacyJarNames();
             folder.installSeeds(App.class.getClassLoader());
         } catch (RuntimeException e) {
             appendLog("[警告] [外掛] 準備外掛資料夾失敗：" + e);

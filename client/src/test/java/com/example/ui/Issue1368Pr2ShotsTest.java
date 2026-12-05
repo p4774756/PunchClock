@@ -84,7 +84,7 @@ public class Issue1368Pr2ShotsTest {
         versions.put("aquarium", "v1.0.1");
         panel.setExternalVersions(versions);
         panel.setExternalSizes(Map.of(
-                "punch-in", size("plugins/punch-in/target/syshelper-plugin-punch-in.jar", 699_024L),
+                "punch-in", size("plugins/punch-in/target/syshelper-plugin-web-action.jar", 699_024L),
                 "pdf-tagger", size("plugins/pdf-tagger/target/syshelper-plugin-pdf-tagger.jar", 3_949_510L),
                 "taiwan-id", size("plugins/taiwan-id/target/syshelper-plugin-taiwan-id.jar", 31_911L),
                 "aquarium", size("plugins/aquarium/target/syshelper-plugin-pixel-aquarium.jar", 71_915L)));

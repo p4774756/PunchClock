@@ -17,7 +17,10 @@ public final class ClientUpdatePolicy {
     public static final String GITHUB_REPO = "p4774756/PunchClock";
     /** 目前正式發行的桌面 jar 檔名。 */
     public static final String RELEASE_JAR_FILENAME = "SysHelper.jar";
-    /** 前一版發行檔名（例如 v4.4.12 仍只有這個）。 */
+    /**
+     * 前一版發行檔名，僅供 v4.4.11 與更早的內建更新器下載（內容與 {@link #RELEASE_JAR_FILENAME} 相同）。
+     * 全員升上新版後 Release 可不再附此資產。
+     */
     public static final String PREVIOUS_RELEASE_JAR_FILENAME = "SKLbaby.jar";
     /** 更早的發行檔名。 */
     public static final String LEGACY_RELEASE_JAR_FILENAME = "XiaoBaobei.jar";

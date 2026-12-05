@@ -10,11 +10,12 @@
         <version>4.0.0</version>
     </parent>
 
-    <!-- #1368 打卡引擎：Playwright 開瀏覽器點打卡按鈕。從主程式拆出來，不打卡的人可以移除。 -->
+    <!-- #1368 網頁操作外掛：Playwright 瀏覽器自動化；可單獨移除。 -->
     <artifactId>syshelper-plugin-punch-in</artifactId>
 
     <properties>
         <syshelper.plugin.id>punch-in</syshelper.plugin.id>
+        <syshelper.plugin.file>web-action</syshelper.plugin.file>
         <syshelper.plugin.name>網頁操作</syshelper.plugin.name>
         <syshelper.plugin.class>com.example.plugin.punch.PunchInPlugin</syshelper.plugin.class>
         <syshelper.plugin.apiVersion>3</syshelper.plugin.apiVersion>

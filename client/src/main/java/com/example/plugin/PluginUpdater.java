@@ -178,8 +178,7 @@ public final class PluginUpdater {
             if (!got.id().equals(entry.descriptor.id())) {
                 throw new IOException("下載的外掛 id 不符");
             }
-            Path target = folder.installedById().getOrDefault(got.id(), folder.jarFor(got.id()));
-            Path staged = target.resolveSibling(target.getFileName() + PluginFolder.STAGED_SUFFIX);
+            Path staged = folder.dir().resolve(PluginFolder.jarFileName(got.id()) + PluginFolder.STAGED_SUFFIX);
             PluginFolder.move(temp, staged);
             temp = null;
         } finally {

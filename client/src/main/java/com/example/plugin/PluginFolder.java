@@ -69,9 +69,9 @@ public final class PluginFolder {
         return dir;
     }
 
-    /** 外掛 id 對應的正式檔名。 */
+    /** 外掛 id 對應的正式檔名（#1389：檔名可與 id 不同）。 */
     public static String jarFileName(String id) {
-        return "syshelper-plugin-" + id + ".jar";
+        return PluginJarNames.jarFileName(id);
     }
 
     public Path jarFor(String id) {
@@ -158,6 +158,55 @@ public final class PluginFolder {
                 Files.deleteIfExists(marker);
             } catch (IOException e) {
                 log.accept("[警告] [外掛] 無法移除 " + id + "：" + e.getMessage());
+            }
+        }
+        return count;
+    }
+
+    /**
+     * 舊版 jar 檔名改為現行檔名；若新檔已存在則刪除舊檔（含 {@code .new}），避免同一外掛兩顆 jar。
+     */
+    public int migrateLegacyJarNames() {
+        if (!Files.isDirectory(dir)) {
+            return 0;
+        }
+        int count = 0;
+        for (Map.Entry<String, String> e : PluginJarNames.legacyJarFileById().entrySet()) {
+            String id = e.getKey();
+            if (!PluginDescriptor.isValidId(id)) {
+                continue;
+            }
+            Path legacy = dir.resolve(e.getValue());
+            Path legacyStaged = dir.resolve(e.getValue() + STAGED_SUFFIX);
+            Path canonical = jarFor(id);
+            Path canonicalStaged = dir.resolve(jarFileName(id) + STAGED_SUFFIX);
+            boolean legacyPresent = Files.isRegularFile(legacy) || Files.isRegularFile(legacyStaged);
+            if (!legacyPresent) {
+                continue;
+            }
+            try {
+                if (Files.isRegularFile(canonical) || Files.isRegularFile(canonicalStaged)) {
+                    if (Files.deleteIfExists(legacy)) {
+                        count++;
+                    }
+                    Files.deleteIfExists(legacyStaged);
+                    markKnown(Set.of(id));
+                    log.accept("[外掛] 已移除舊檔名 " + legacy.getFileName());
+                } else {
+                    if (Files.isRegularFile(legacyStaged) && !Files.isRegularFile(canonicalStaged)) {
+                        move(legacyStaged, canonicalStaged);
+                    }
+                    if (Files.isRegularFile(legacy)) {
+                        move(legacy, canonical);
+                        count++;
+                    } else {
+                        Files.deleteIfExists(legacyStaged);
+                    }
+                    markKnown(Set.of(id));
+                    log.accept("[外掛] 已改用新檔名：" + canonical.getFileName());
+                }
+            } catch (IOException ex) {
+                log.accept("[警告] [外掛] 無法遷移 " + id + " 的 jar 檔名：" + ex.getMessage());
             }
         }
         return count;
