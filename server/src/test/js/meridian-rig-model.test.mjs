@@ -9,7 +9,7 @@ import { JOINT_DEFAULTS, MOVEMENTS, MERIDIAN_NAMES, poseAtU } from '../../main/r
 import { ACUPOINT_DATA } from '../../main/resources/public/js/private-team-2f-acupoints.js';
 
 const publicRoot = join(dirname(fileURLToPath(import.meta.url)), '../../main/resources/public');
-const GLB = join(publicRoot, 'assets/private-team/2f/meridian-mh-v1.glb');
+const GLB = join(publicRoot, 'assets/private-team/2f/meridian-mh-v2.glb');
 
 function readGlbJson(path) {
   const b = readFileSync(path);

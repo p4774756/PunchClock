@@ -37,6 +37,7 @@ import {
 import { runInChunks, yieldToMain } from './private-team-transition.js';
 import { buildBvhFromTriangles, raycastBvh, trianglesFromSkinMeshes } from './private-team-2f-skin-bvh.js';
 import { centerModelOnFeet } from './meridian-rig-model.js';
+import { dressMeridianModel, applyLookPeriod, meridianMaterialRole, hairBackFadeForFacing, setHairBackOpacity } from './meridian-look.js';
 
 /**
  * OKI-236／#968 → #1299：經絡模特改用 MakeHuman（MPFB 2.0.18，CC0 系統素材）寫實亞洲女性，
@@ -44,15 +45,15 @@ import { centerModelOnFeet } from './meridian-rig-model.js';
  * 第一次上二樓才載入這個模組與模型，一樓不受影響。
  */
 
-export const MERIDIAN_GIRL_URL = '/assets/private-team/2f/meridian-mh-v1.glb';
-export const MERIDIAN_GIRL_TEXTURE_COUNT = 6;
+export const MERIDIAN_GIRL_URL = '/assets/private-team/2f/meridian-mh-v2.glb';
+export const MERIDIAN_GIRL_TEXTURE_COUNT = 8;
 
 /** GLB 外連的 webp（相對 MERIDIAN_GIRL_URL 所在目錄）。 */
 export function meridianGirlTextureUrls() {
   const out = [];
   for (let i = 0; i < MERIDIAN_GIRL_TEXTURE_COUNT; i++) {
     const n = i < 10 ? '0' + i : String(i);
-    out.push('/assets/private-team/2f/meridian-mh-v1/t' + n + '.webp');
+    out.push('/assets/private-team/2f/meridian-mh-v2/t' + n + '.webp');
   }
   return out;
 }
@@ -71,14 +72,11 @@ export function prefetchMeridianAssets(win) {
 }
 /** #1299：MakeHuman 皮膚材質（身體、耳、唇、指甲共用同一張皮膚貼圖）。 */
 export function isMeridianSkinMaterial(name) {
-  return /Body_00_SKIN|Human\.(body|ears|lips|fingernails|toenails)$/.test(String(name || ''));
+  const r = meridianMaterialRole(name);
+  return r === 'skin' || r === 'lips';
 }
-/** #1299：鏡頭與模特正面夾角（dot，1＝正面、-1＝正背面）→ 頭髮不透明度；背面淡到 0.22，看得到背部經絡。 */
-export function hairFadeForFacing(dot) {
-  if (!(dot <= -0.2)) return 1;
-  if (dot <= -0.6) return 0.22;
-  return 1 - ((-0.2 - dot) / 0.4) * 0.78;
-}
+/** #1366：鏡頭與模特正面夾角（dot，1＝正面、-1＝正背面）→ 背後髮束不透明度（只淡化落在背上的那幾束，頭皮與前髮不變）。 */
+export const hairFadeForFacing = hairBackFadeForFacing;
 export const ACUPOINT_DOT_OFFSET = 0.004;
 export const GIRL_TURN_MS = 700;
 
@@ -118,14 +116,6 @@ export function meridianOrder(points, meridianId) {
     }
   }
   return out;
-}
-
-function toonGradient() {
-  const t = new THREE.DataTexture(new Uint8Array([150, 150, 150, 255, 212, 212, 212, 255, 255, 255, 255, 255]), 3, 1);
-  t.minFilter = THREE.NearestFilter;
-  t.magFilter = THREE.NearestFilter;
-  t.needsUpdate = true;
-  return t;
 }
 
 function dotTexture() {
@@ -173,10 +163,6 @@ export async function mountMeridianGirl(ctx) {
   if (typeof body.updateMatrixWorld === 'function') body.updateMatrixWorld(true);
   const feetCenter = centerModelOnFeet(THREE, model, body);
 
-  const grad = toonGradient();
-  const toonMats = [];
-  const skinMeshes = [];
-  const skinMats = [];
   const GIRL_LAYER = 2;
   const coarse = !!(win.matchMedia && win.matchMedia('(pointer: coarse)').matches);
   let swimChoice = loadSwimChoice(win.localStorage);
@@ -185,72 +171,13 @@ export async function mountMeridianGirl(ctx) {
   let skinAlbedo = null;
   const maskImgs = {};
   let rimLight = null;
-  const hairMats = [];
+  let rimLight2 = null;
 
-  model.traverse((o) => {
-    if (!o.isMesh) return;
-    o.layers.enable(GIRL_LAYER);
-    const src = o.material;
-    const isBodySkin = isMeridianSkinMaterial(src.name);
-    let m;
-    if (isBodySkin) {
-      // #1299：MakeHuman 模特穿運動服（衣服是獨立網格），不再把泳裝畫進皮膚貼圖。
-      // 跟 r5 的 toon 一樣用「貼圖當 emissiveMap」把夜間底色拉亮；
-      // 不要用深褐色 emissive，否則 Physical 在沒有 IBL 時會偏灰褐。
-      const matOpts = {
-        map: src.map,
-        color: 0xffffff,
-        roughness: coarse ? 0.5 : 0.4,
-        metalness: 0,
-        emissive: new THREE.Color(0xffffff),
-        emissiveMap: src.map,
-        emissiveIntensity: coarse ? 0.06 : 0.07
-      };
-      if (!coarse && THREE.MeshPhysicalMaterial) {
-        m = new THREE.MeshPhysicalMaterial(Object.assign({}, matOpts, {
-          clearcoat: 0.08,
-          clearcoatRoughness: 0.5
-        }));
-        if ('sheen' in m) {
-          m.sheen = 0.35;
-          if (m.sheenColor) m.sheenColor.set(0xffe0cc);
-          if ('sheenRoughness' in m) m.sheenRoughness = 0.45;
-        }
-      } else {
-        m = new THREE.MeshStandardMaterial(matOpts);
-      }
-      m.name = src.name;
-      skinMats.push(m);
-    } else {
-      const isHair = /long01|HAIR/.test(src.name);
-      m = new THREE.MeshStandardMaterial({
-        map: src.map,
-        color: src.color,
-        roughness: isHair ? 0.55 : 0.8,
-        metalness: 0,
-        transparent: false,
-        alphaTest: src.alphaTest || (src.map && /long01|eyebrow|eyelash/.test(src.name) ? 0.4 : 0),
-        side: src.side,
-        emissive: 0xffffff,
-        emissiveMap: src.map,
-        emissiveIntensity: 0.06
-      });
-      m.name = src.name;
-      // 寫實風：MakeHuman 長髮貼圖偏棕，乘一點深色接近台灣常見的自然黑褐髮。
-      if (isHair) {
-        m.color = new THREE.Color(0x6a5a52);
-        m.emissiveIntensity = 0.02;
-        m.userData.hair = true;
-        hairMats.push(m);
-      }
-      toonMats.push(m);
-    }
-    o.material = m;
-    if (isBodySkin || /sportsuit|CLOTH/.test(src.name)) skinMeshes.push(o);
-    if (o.isSkinnedMesh) o.frustumCulled = false;
-    o.userData.pickRole = '2f:girl';
-    src.dispose();
-  });
+  // #1366：材質與長相（皮膚假 SSS、玫瑰粉運動服、髮片）集中在 meridian-look.js，與八段錦共用。
+  const look = dressMeridianModel(model, { coarse, layer: GIRL_LAYER, antialias: true });
+  applyLookPeriod(look, 'day');
+  const skinMeshes = look.skinMeshes;
+  const hairMats = look.hairBackMats;
   mark('materialsReady');
   if (typeof model.updateMatrixWorld === 'function') model.updateMatrixWorld(true);
   const skinBvh = buildBvhFromTriangles(trianglesFromSkinMeshes(skinMeshes, model));
@@ -258,14 +185,20 @@ export async function mountMeridianGirl(ctx) {
 
   let fillLight = null;
   if (!coarse) {
-    rimLight = new THREE.DirectionalLight(0xffe2c8, 0.5);
+    // 背後偏冷藍的輪廓光（深藍背景上勾出肩線與髮絲），再加一盞暖色的低角度補光。
+    rimLight = new THREE.DirectionalLight(0xbcd2ff, 0.9);
     rimLight.name = 'meridianGirlRim';
     // 模型原本朝 -Z，背後是 +Z；燈放在背後當輪廓光，只用 layer 2 以免照亮房間。
-    rimLight.position.set(0.15, 1.4, 0.7);
+    rimLight.position.set(0.5, 1.5, 0.8);
     rimLight.layers.set(GIRL_LAYER);
     model.add(rimLight);
-    // 補一點環境光給 Physical 的 clearcoat 當反射，避免沒有 IBL 時只有泥色陰影。
-    fillLight = new THREE.HemisphereLight(0xfff0e4, 0x2a2438, 0.28);
+    rimLight2 = new THREE.DirectionalLight(0xffd9c0, 0.55);
+    rimLight2.name = 'meridianGirlRim2';
+    rimLight2.position.set(-0.6, 1.1, 0.6);
+    rimLight2.layers.set(GIRL_LAYER);
+    model.add(rimLight2);
+    // 前方柔和補光＋半球環境光，皮膚與衣服的暗部不會死黑。
+    fillLight = new THREE.HemisphereLight(0xfff0e4, 0x2a2e55, 0.34);
     fillLight.name = 'meridianGirlFill';
     fillLight.layers.set(GIRL_LAYER);
     model.add(fillLight);
@@ -326,11 +259,7 @@ export async function mountMeridianGirl(ctx) {
     const target = hairFadeForFacing(facingDot);
     if (Math.abs(target - hairFade) < 0.01) return false;
     hairFade = target;
-    for (const m of hairMats) {
-      const fade = hairFade < 0.99;
-      if (m.transparent !== fade) { m.transparent = fade; m.depthWrite = !fade; m.needsUpdate = true; }
-      m.opacity = hairFade;
-    }
+    setHairBackOpacity(hairMats, hairFade);
     return true;
   }
 
@@ -1295,12 +1224,11 @@ export async function mountMeridianGirl(ctx) {
 
   function applyPeriod(period) {
     const night = period === 'night';
-    const glow = night ? 0.42 : period === 'sunset' ? 0.18 : 0.08;
-    for (const m of toonMats) m.emissiveIntensity = m.userData.hair ? glow * 0.25 : glow;
-    // 夜間 toon 約 0.42；Physical 沒有 IBL，身體要再拉高才趕得上 r5 近乎平塗的白皙底。
-    for (const m of skinMats) m.emissiveIntensity = night ? (coarse ? 0.5 : 0.55) : (coarse ? 0.1 : 0.12);
-    if (rimLight) rimLight.intensity = night ? 0.58 : 0.62;
-    if (fillLight) fillLight.intensity = night ? 0.48 : 0.28;
+    // #1366：各材質角色自己的日夜自發光（meridian-look.js），不再把皮膚拉到近乎平塗的白。
+    applyLookPeriod(look, period);
+    if (rimLight) rimLight.intensity = night ? 0.85 : 0.9;
+    if (rimLight2) rimLight2.intensity = night ? 0.6 : 0.55;
+    if (fillLight) fillLight.intensity = night ? 0.5 : 0.34;
     dotMat.size = (night ? 0.045 : 0.042) * (filterBoost() ? 1.35 : 1);
     isNight = night;
     applyLineLook();
