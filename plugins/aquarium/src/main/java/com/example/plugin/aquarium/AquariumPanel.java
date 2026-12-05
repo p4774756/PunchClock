@@ -6,6 +6,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import javax.swing.AbstractButton;
+import javax.swing.BorderFactory;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -29,8 +31,11 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Random;
 import java.util.concurrent.ExecutorService;
+import java.util.prefs.Preferences;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -42,6 +47,8 @@ import java.util.function.Supplier;
  * 分頁看不到時（切到別的分頁、視窗隱藏）計時器與網路輪詢（含 SSE）全部停掉；不彈窗、不搶焦點、不發聲。
  * <p>#1405：點一下水族箱後，方向鍵／WASD 可以駕駛潛水艇（沿用網頁 #1360 的 claim／pose／release，全站一艘）。
  * #1407：缸下方一排餵食按鈕（薄片、豐年蝦、海藻錠）加同步狀態小字。
+ * #1435：餵食鈕有選中狀態並記住上次選的；拿掉多餘的「重新整理」（仍會定時自動同步）；
+ * 混濁時畫面依水質濃度變濁。
  */
 public final class AquariumPanel extends JPanel {
 
@@ -67,6 +74,11 @@ public final class AquariumPanel extends JPanel {
         {AquariumSim.ALGAE, "海藻錠", "沉底・水更清"},
     };
     static final String OFFLINE_TEXT = "離線展示缸（啟用連線後與網頁版同缸）";
+    static final String PREF_NODE = "com/example/punchclock/aquarium";
+    static final String PREF_FOOD = "foodType";
+    /** 選中餵食鈕的低調金邊，對齊網頁 aria-pressed 樣式。 */
+    static final Color FOOD_SELECT_BORDER = new Color(0xFFE08A);
+    static final Color FOOD_SELECT_BG = new Color(0x3C300C);
 
     private final Supplier<String> serverUrl;
     private final AquariumSim sim = new AquariumSim(System.nanoTime());
@@ -117,6 +129,12 @@ public final class AquariumPanel extends JPanel {
     private boolean subSession;
     private long lastInputAt;
     private long lastFeedAt;
+    private String selectedFood = AquariumSim.FLAKE;
+    private final Preferences foodPrefs;
+    private final List<CandyButton> foodButtons = new ArrayList<>();
+    private final List<JPanel> foodWraps = new ArrayList<>();
+    /** 套用選中外觀時會改 ButtonModel，不可再觸發餵食或改回選擇。 */
+    private boolean stylingFood;
     private boolean lastFailed;
     private String apiUrl;
     private AquariumApi apiCached;
@@ -139,21 +157,20 @@ public final class AquariumPanel extends JPanel {
 
     /** @param serverUrl 回傳目前要連的伺服器網址；沒啟用連線時回傳 null 或空字串（在 Swing 事件緒呼叫）。 */
     public AquariumPanel(Supplier<String> serverUrl) {
+        this(serverUrl, Preferences.userRoot().node(PREF_NODE));
+    }
+
+    AquariumPanel(Supplier<String> serverUrl, Preferences foodPrefs) {
         super(new BorderLayout(0, 0));
         this.serverUrl = serverUrl == null ? () -> null : serverUrl;
+        this.foodPrefs = foodPrefs;
+        this.selectedFood = loadFoodPreference(foodPrefs);
         setOpaque(true);
         setBackground(new Color(0x0A2846));
         setBorder(null);
 
         status.setFont(UiFonts.chinesePlain(12));
-        CandyButton refresh = new CandyButton("重新整理", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
-        refresh.setFont(UiFonts.chinesePlain(12));
-        refresh.setFocusable(false);
-        refresh.setToolTipText("立刻向伺服器取得最新的魚缸");
-        refresh.addActionListener(e -> {
-            nextPoll = 0;
-            pollIfDue();
-        });
+        // #1435：缸會定時自動同步，不再放「重新整理」；上排只留「吐泡泡」。
         CandyButton bubble = new CandyButton("吐泡泡", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
         bubble.setFont(UiFonts.chinesePlain(12));
         bubble.setFocusable(false);
@@ -163,7 +180,6 @@ public final class AquariumPanel extends JPanel {
         });
         JPanel buttons = clearPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         buttons.add(bubble);
-        buttons.add(refresh);
         JPanel top = new JPanel(new BorderLayout(6, 0)) {
             @Override
             public Color getBackground() {
@@ -358,7 +374,7 @@ public final class AquariumPanel extends JPanel {
 
     /** 在小畫布座標灑飼料；有連線時同步送出（有節流，失敗安靜略過）。 */
     void dropFood(double x, double y) {
-        sim.dropFood(x, y);
+        sim.dropFood(x, y, selectedFood);
         if (!live) {
             return;
         }
@@ -371,7 +387,8 @@ public final class AquariumPanel extends JPanel {
         if (api != null) {
             double nx = x / sim.width();
             double ny = y / sim.height();
-            net.execute(() -> api.feed(nx, ny));
+            String type = selectedFood;
+            net.execute(() -> api.feed(nx, ny, type));
         }
     }
 
@@ -405,10 +422,24 @@ public final class AquariumPanel extends JPanel {
             b.setFont(UiFonts.chinesePlain(12));
             b.setFocusable(false);
             b.setToolTipText(food[1] + "：" + food[2] + "（與網頁版共養缸同一組飼料）");
-            b.addActionListener(e -> feed(food[0]));
-            buttons.add(b);
+            b.putClientProperty("aqua.food", food[0]);
+            b.addActionListener(e -> {
+                if (stylingFood) {
+                    return;
+                }
+                selectFood(food[0]);
+                feed(food[0]);
+                SwingUtilities.invokeLater(this::styleFoodButtons);
+            });
+            JPanel wrap = clearPanel(new java.awt.BorderLayout());
+            wrap.setBorder(BorderFactory.createEmptyBorder(1, 1, 1, 1));
+            wrap.add(b);
+            foodButtons.add(b);
+            foodWraps.add(wrap);
+            buttons.add(wrap);
             height = Math.max(height, b.getPreferredSize().height);
         }
+        styleFoodButtons();
         note.setFont(UiFonts.chinesePlain(11));
         note.setHorizontalAlignment(JLabel.RIGHT);
         note.setMinimumSize(new Dimension(0, 0));
@@ -451,6 +482,54 @@ public final class AquariumPanel extends JPanel {
                 SwingUtilities.invokeLater(() -> nextPoll = Math.min(nextPoll, System.currentTimeMillis() + 2_600L));
             }
         });
+    }
+
+    static String loadFoodPreference(Preferences prefs) {
+        if (prefs == null) {
+            return AquariumSim.FLAKE;
+        }
+        try {
+            return AquariumSim.normalizeFoodType(prefs.get(PREF_FOOD, AquariumSim.FLAKE));
+        } catch (RuntimeException e) {
+            return AquariumSim.FLAKE;
+        }
+    }
+
+    void selectFood(String type) {
+        selectedFood = AquariumSim.normalizeFoodType(type);
+        if (foodPrefs != null) {
+            try {
+                foodPrefs.put(PREF_FOOD, selectedFood);
+            } catch (RuntimeException ignored) {
+                // 存不了就只留這次開啟的選擇
+            }
+        }
+        styleFoodButtons();
+    }
+
+    /** 選中的鈕畫成按下去的樣子，外加一圈低調金邊。 */
+    void styleFoodButtons() {
+        stylingFood = true;
+        try {
+            for (int i = 0; i < foodButtons.size(); i++) {
+                boolean on = FOODS[i][0].equals(selectedFood);
+                CandyButton b = foodButtons.get(i);
+                b.setSelected(on);
+                b.getModel().setPressed(on);
+                b.getModel().setArmed(on);
+                JPanel wrap = foodWraps.get(i);
+                if (on) {
+                    wrap.setOpaque(true);
+                    wrap.setBackground(FOOD_SELECT_BG);
+                    wrap.setBorder(BorderFactory.createLineBorder(FOOD_SELECT_BORDER, 1));
+                } else {
+                    wrap.setOpaque(false);
+                    wrap.setBorder(BorderFactory.createEmptyBorder(1, 1, 1, 1));
+                }
+            }
+        } finally {
+            stylingFood = false;
+        }
     }
 
     // ---------------------------------------------------------------- 潛水艇駕駛（#1405）
@@ -689,6 +768,34 @@ public final class AquariumPanel extends JPanel {
 
     AquariumSim simForTests() {
         return sim;
+    }
+
+    String selectedFoodForTests() {
+        return selectedFood;
+    }
+
+    List<CandyButton> foodButtonsForTests() {
+        return foodButtons;
+    }
+
+    /** 上排與餵食列所有按鈕文字，用來確認沒有「重新整理」、有「吐泡泡」。 */
+    List<String> buttonTextsForTests() {
+        List<String> out = new ArrayList<>();
+        collectButtonTexts(this, out);
+        return out;
+    }
+
+    private static void collectButtonTexts(java.awt.Container c, List<String> out) {
+        for (java.awt.Component k : c.getComponents()) {
+            if (k instanceof AbstractButton) {
+                String t = ((AbstractButton) k).getText();
+                if (t != null && !t.isBlank()) {
+                    out.add(t);
+                }
+            } else if (k instanceof java.awt.Container) {
+                collectButtonTexts((java.awt.Container) k, out);
+            }
+        }
     }
 
     JComponent viewForTests() {

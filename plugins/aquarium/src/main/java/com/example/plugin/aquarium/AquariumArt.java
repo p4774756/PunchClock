@@ -17,12 +17,18 @@ final class AquariumArt {
     private static final Color SURFACE_LO = new Color(0x3A8FC0);
     private static final Color BUBBLE_RIM = new Color(0xA8E4FF);
     private static final Color BUBBLE_HI = Color.WHITE;
-    private static final Color PELLET = new Color(0xC98A3C);
-    private static final Color PELLET_HI = new Color(0xF0C070);
-    private static final Color SHRIMP_FOOD = new Color(0xFF8A6A);
-    private static final Color SHRIMP_FOOD_HI = new Color(0xFFD0B8);
-    private static final Color ALGAE_FOOD = new Color(0x4F8A2E);
-    private static final Color ALGAE_FOOD_HI = new Color(0xA6E07A);
+    private static final Color FLAKE = new Color(0xF2C45A);
+    private static final Color FLAKE_HI = new Color(0xFFF0B0);
+    private static final Color FLAKE_LO = new Color(0xC98A3C);
+    private static final Color SHRIMP_FOOD = new Color(0xF25A5A);
+    private static final Color SHRIMP_FOOD_HI = new Color(0xFFD0C0);
+    private static final Color ALGAE_FOOD = new Color(0x2F6A1E);
+    private static final Color ALGAE_FOOD_MID = new Color(0x4F8A2E);
+    private static final Color ALGAE_FOOD_HI = new Color(0x8FCB4E);
+    /** 混濁水色：偏綠的褐色薄霧（#1435）。 */
+    static final Color MURK = new Color(0x66, 0x58, 0x24);
+    /** 水質 0 時的最大透明度；80 以上為 0，魚還要看得見。 */
+    static final int MURK_MAX_ALPHA = 80;
     private static final Color JELLY_OUTLINE = new Color(0x8A5FD6);
     private static final Color JELLY_FILL = new Color(0xC4A3FF);
     private static final Color JELLY_LIGHT = new Color(0xF2E6FF);
@@ -81,12 +87,7 @@ final class AquariumArt {
         blitDecor(g, "glowing_coral", scene.coralX, scene.coralY, time);
 
         for (AquariumSim.Food f : sim.food()) {
-            boolean shrimp = AquariumSim.SHRIMP.equals(f.type);
-            boolean algae = AquariumSim.ALGAE.equals(f.type);
-            g.setColor(shrimp ? SHRIMP_FOOD : algae ? ALGAE_FOOD : PELLET);
-            g.fillRect((int) f.x, (int) f.y, 2, 2);
-            g.setColor(shrimp ? SHRIMP_FOOD_HI : algae ? ALGAE_FOOD_HI : PELLET_HI);
-            g.fillRect((int) f.x, (int) f.y, 1, 1);
+            paintFood(g, f, time);
         }
         for (AquariumSim.Bubble b : sim.bubbles()) {
             int x = (int) b.x;
@@ -120,10 +121,75 @@ final class AquariumArt {
         drawSub(g, sim, time);
         drawShafts(g, L, scene, time, false);
         drawSurface(g, L, time);
-        if (state != null && !state.clear) {
-            g.setColor(new Color(90, 120, 40, 60));
+        int murk = murkAlpha(state);
+        if (murk > 0) {
+            g.setColor(new Color(MURK.getRed(), MURK.getGreen(), MURK.getBlue(), murk));
             g.fillRect(0, 0, w, h);
         }
+    }
+
+    /**
+     * 混濁濃度：水質 80 以上為 0，越低越濁，與網頁同一公式。
+     * 沒有數字且標記為不清澈時，當作中等混濁。
+     */
+    static int murkAlpha(AquariumState state) {
+        if (state == null || state.clear) {
+            return 0;
+        }
+        double clarity = state.hasClarity() ? state.clarity : 40;
+        return murkAlpha(clarity);
+    }
+
+    static int murkAlpha(double clarity) {
+        if (Double.isNaN(clarity) || clarity >= AquariumState.CLEAR_AT) {
+            return 0;
+        }
+        double c = Math.max(0, Math.min(100, clarity));
+        return (int) Math.round((AquariumState.CLEAR_AT - c) / AquariumState.CLEAR_AT * MURK_MAX_ALPHA);
+    }
+
+    /** #1435：三種飼料不同像素外形。薄片扁、豐年蝦會擺尾、海藻錠較大。 */
+    static void paintFood(Graphics2D g, AquariumSim.Food f, double time) {
+        int x = (int) Math.round(f.x);
+        int y = (int) Math.round(f.y);
+        if (AquariumSim.ALGAE.equals(f.type)) {
+            // 深綠圓錠：比較大，3×4 帶圓角
+            g.setColor(ALGAE_FOOD);
+            g.fillRect(x - 1, y, 4, 3);
+            g.fillRect(x, y - 1, 2, 1);
+            g.setColor(ALGAE_FOOD_MID);
+            g.fillRect(x, y, 2, 2);
+            g.setColor(ALGAE_FOOD_HI);
+            g.fillRect(x - 1, y, 1, 1);
+            return;
+        }
+        if (AquariumSim.SHRIMP.equals(f.type)) {
+            // 粉紅小蝦 3×2，下沉時左右擺尾
+            boolean flip = Math.sin((time + f.phase) * 8) >= 0;
+            g.setColor(SHRIMP_FOOD);
+            g.fillRect(x, y, 3, 1);
+            g.fillRect(x + (flip ? 0 : 2), y + 1, 1, 1);
+            g.setColor(SHRIMP_FOOD_HI);
+            g.fillRect(x + 1, y, 1, 1);
+            return;
+        }
+        // 淺黃扁片：寬大於高，略帶一點厚度或傾斜
+        g.setColor(FLAKE);
+        if (f.variant == 1) {
+            g.fillRect(x, y, 3, 1);
+            g.setColor(FLAKE_LO);
+            g.fillRect(x + 1, y + 1, 2, 1);
+        } else if (f.variant == 2) {
+            g.fillRect(x, y, 4, 1);
+            g.setColor(FLAKE_LO);
+            g.fillRect(x + 1, y + 1, 2, 1);
+        } else {
+            g.fillRect(x, y, 3, 1);
+            g.setColor(FLAKE_LO);
+            g.fillRect(x, y + 1, 3, 1);
+        }
+        g.setColor(FLAKE_HI);
+        g.fillRect(x, y, 1, 1);
     }
 
     private static void blitDecor(Graphics2D g, String kind, int cx, int feetY, double time) {

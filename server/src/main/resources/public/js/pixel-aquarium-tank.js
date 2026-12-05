@@ -18,6 +18,11 @@ export const DEFAULT_CAP = 14;
 /** SSE 斷線時的備援輪詢間隔。 */
 export const REFRESH_MS = 5 * 60 * 1000;
 export const FOOD_STORAGE_KEY = 'aq-food-type';
+/** 與伺服器 AquariumTankStore.CLEAR_AT 一致。 */
+export const CLEAR_AT = 80;
+/** 水質 0 時混濁 overlay 的最大 alpha（0–255），80 以上為 0。 */
+export const MURK_MAX_ALPHA = 80;
+export const MURK_COLOR = '#665824';
 export const TOAST_MS = 3800;
 
 /** 放魚選單的物種（順序即選單順序）；habitat：fish 游泳、bottom 底棲、jelly 水母。 */
@@ -133,7 +138,9 @@ export function parseTankState(raw) {
     cap,
     count: residents,
     clarity: Math.max(0, Math.min(100, finiteOr(water.clarity, 70))),
-    clear: !!water.clear,
+    clear: Object.prototype.hasOwnProperty.call(water, 'clear')
+      ? !!water.clear
+      : Math.max(0, Math.min(100, finiteOr(water.clarity, 70))) >= CLEAR_AT,
     creatures,
     speciesCaps
   };
@@ -189,6 +196,39 @@ export function saveFoodPreference(win, food) {
   try {
     if (win && win.localStorage) win.localStorage.setItem(FOOD_STORAGE_KEY, normalizeFoodType(food));
   } catch (_e) { /* 私密模式等存不了就算了 */ }
+}
+
+/** 「水質 64」或「水質清澈」，與 App AquariumPanel.waterText 同一套用詞。 */
+export function waterText(tank) {
+  if (!tank) return '';
+  if (tank.clear) return '水質清澈';
+  if (Number.isFinite(tank.clarity)) return '水質 ' + Math.floor(tank.clarity);
+  return '水質偏混濁';
+}
+
+/**
+ * 混濁濃度 0–255：水質 80 以上為 0，越低越濁。
+ * tank.clear 為真時一律為 0；沒有數字時當中等混濁。
+ */
+export function murkAlpha(tank) {
+  if (!tank || tank.clear) return 0;
+  const c = Number.isFinite(tank.clarity) ? Math.max(0, Math.min(100, tank.clarity)) : 40;
+  if (c >= CLEAR_AT) return 0;
+  return Math.round((CLEAR_AT - c) / CLEAR_AT * MURK_MAX_ALPHA);
+}
+
+/** 在畫布上鋪一層偏綠褐的薄霧；回傳用到的 alpha，便於測試。 */
+export function fillMurk(ctx, width, height, tank) {
+  const a = murkAlpha(tank);
+  if (!ctx || a <= 0) return a;
+  const w = Math.max(0, Number(width) || 0);
+  const h = Math.max(0, Number(height) || 0);
+  ctx.save();
+  ctx.globalAlpha = a / 255;
+  ctx.fillStyle = MURK_COLOR;
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+  return a;
 }
 
 /** 花色變化：variantSeed 決定 0..3（0 = 原色，其餘為細微色相／亮度變化）。 */
@@ -654,5 +694,6 @@ export function mountToast(opts) {
 
 export default {
   SPECIES, FOODS, parseTankState, releaseMenuState, foodMenuState, creatureCaption, stageScale,
-  applyTankToAquarium, hitCreature, tintPixels, mountRaisingPanel, mountToast
+  applyTankToAquarium, hitCreature, tintPixels, mountRaisingPanel, mountToast,
+  CLEAR_AT, waterText, murkAlpha, fillMurk
 };
