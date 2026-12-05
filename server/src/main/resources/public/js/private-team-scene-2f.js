@@ -631,6 +631,10 @@ export function buildFloor2(ctx) {
   }
 
   function frameAcupoints(opts) {
+    if (typeof ctx.frameAcupoints === 'function') {
+      ctx.frameAcupoints(opts);
+      return;
+    }
     if (move || floor !== 2) return;
     if (!opts) {
       setLookY(floor2ViewLookY(2));
