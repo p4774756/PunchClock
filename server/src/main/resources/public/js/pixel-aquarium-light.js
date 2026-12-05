@@ -42,17 +42,17 @@ export function lightMood(state) {
   const nightMode = !!(state && state.decorFx && state.decorFx.night);
   const phase = d && d.phase ? d.phase : 'day';
   const boost = d && Number.isFinite(d.shaft) ? d.shaft : 1;
-  let ray = 0.16;
+  let ray = 0.22;
   let color = '#c8ecff';
   let dust = 1;
   let caustic = 1;
   if (phase === 'dusk') {
     color = '#ffcf8a';
-    ray = 0.2;
-    caustic = 0.9;
+    ray = 0.26;
+    caustic = 0.95;
   } else if (phase === 'dawn') {
     color = '#bfe6ff';
-    ray = 0.15;
+    ray = 0.2;
     caustic = 0.8;
   } else if (phase === 'night') {
     color = '#8fb2ff';
@@ -222,7 +222,7 @@ export function drawLightCaustics(ctx, state) {
   const reduced = !!(state.depth && state.depth.reduced);
   const t = reduced ? 0 : light.t;
   const stride = light.lite ? 3 : 2;
-  const band = light.lite ? 7 : 11;
+  const band = light.lite ? 9 : 16;
   const top = L.sandTop - 3;
   ctx.fillStyle = '#fff2c4';
   for (let y = top; y < L.height; y += stride) {
@@ -233,7 +233,7 @@ export function drawLightCaustics(ctx, state) {
         + Math.sin(x * 0.13 - t * 0.7 + y * 0.35);
       const line = 1 - Math.min(1, Math.abs(v) * 1.6);
       if (line < 0.45) continue;
-      ctx.globalAlpha = Math.min(0.42, (line - 0.4) * 0.7 * rowFade * mood.caustic);
+      ctx.globalAlpha = Math.min(0.58, (line - 0.4) * 0.95 * rowFade * mood.caustic);
       ctx.fillRect(x, y, stride - 1 > 0 ? stride - 1 : 1, 1);
     }
   }

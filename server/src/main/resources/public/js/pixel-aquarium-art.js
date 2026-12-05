@@ -9,7 +9,7 @@ export const WATER_BANDS = [
   '#0f3b61', '#0c3153', '#0a2846', '#08203b', '#061931'
 ];
 /** #1338 水色細階：把 10 階水色內插成 40 階，再用 8×8 Bayer 抖色，避免一條一條的色帶。 */
-export const WATER_RAMP_STEPS = 40;
+export const WATER_RAMP_STEPS = 64;
 let waterRampCache = null;
 export function waterRamp() {
   if (waterRampCache) return waterRampCache;
@@ -19,7 +19,13 @@ export function waterRamp() {
     const f = (i / (WATER_RAMP_STEPS - 1)) * (bands.length - 1);
     const a = Math.min(bands.length - 2, Math.floor(f));
     const t = f - a;
-    out.push([0, 1, 2].map((k) => Math.round(bands[a][k] + (bands[a + 1][k] - bands[a][k]) * t)));
+    // #1338b 中段多提亮一點（上下兩端不動），遠景剪影才有底色可以襯
+    const lift = Math.sin(Math.PI * (i / (WATER_RAMP_STEPS - 1))) * 0.14;
+    const lt = [70, 160, 210];
+    out.push([0, 1, 2].map((k) => {
+      const c = bands[a][k] + (bands[a + 1][k] - bands[a][k]) * t;
+      return Math.round(c + (lt[k] - c) * lift);
+    }));
   }
   waterRampCache = out;
   return out;
@@ -43,7 +49,8 @@ const BAYER8 = (() => {
 })();
 export function waterRampIndex(x, y, layout) {
   const span = Math.max(1, layout.sandTop + 4 - layout.surface);
-  const u = Math.min(1, Math.max(0, (y - layout.surface) / span));
+  // #1338b 讓亮水色往下多撐一段（u^1.4），中段更藍更亮，剪影才襯得出來
+  const u = Math.pow(Math.min(1, Math.max(0, (y - layout.surface) / span)), 1.4);
   const edge = Math.abs(x / Math.max(1, layout.width - 1) - 0.5) * 2;
   const f = Math.min(WATER_RAMP_STEPS - 1.001, (u + edge * edge * 0.09) * (WATER_RAMP_STEPS - 1));
   const i0 = Math.floor(f);
@@ -82,7 +89,8 @@ export function hash2(x, y, seed) {
 /** 水色：由上而下 10 階藍綠，用 4×4 Bayer 抖色過渡，兩側略暗。 */
 export function waterBandIndex(x, y, layout) {
   const span = Math.max(1, layout.sandTop + 4 - layout.surface);
-  const u = Math.min(1, Math.max(0, (y - layout.surface) / span));
+  // #1338b 讓亮水色往下多撐一段（u^1.4），中段更藍更亮，剪影才襯得出來
+  const u = Math.pow(Math.min(1, Math.max(0, (y - layout.surface) / span)), 1.4);
   const edge = Math.abs(x / Math.max(1, layout.width - 1) - 0.5) * 2;
   const f = Math.min(WATER_BANDS.length - 1.001, u * (WATER_BANDS.length - 1) + edge * edge * 0.9);
   const i0 = Math.floor(f);
@@ -309,77 +317,107 @@ export function buildSceneryPixels(layout, scene) {
 export const FAR_MARGIN = 8;
 
 /**
- * #1338 遠景：三層越遠越淡越藍的霧化剪影（礁岩拱門、海草林），
- * 顏色一路淡進水色，用 8×8 Bayer 抖色過渡，不透明像素＋透明背景。
- * 回傳 { width, height, data }，寬度＝畫面寬＋兩側邊界。
+ * #1338b 遠景三層（由遠到近）：顏色、與水色混合量、視差倍率。
+ * 越遠越淡越藍、越近越深越清楚，視差倍率也越近越大。
  */
-export function buildFarPixels(layout, seed) {
+export const FAR_LAYER_SPECS = Object.freeze([
+  Object.freeze({ k: 0.62, par: 0.45, rock: [24, 80, 136], kelpCol: [26, 96, 124], hMul: 0.78, hills: 6, kelp: 6, kelpH: 0.52, spires: 2 }),
+  Object.freeze({ k: 0.82, par: 0.85, rock: [12, 50, 96], kelpCol: [12, 62, 98], hMul: 0.72, hills: 6, kelp: 9, kelpH: 0.46, spires: 3 }),
+  Object.freeze({ k: 0.96, par: 1.4, rock: [6, 26, 58], kelpCol: [6, 40, 66], hMul: 0.64, hills: 5, kelp: 10, kelpH: 0.4, spires: 2 })
+]);
+
+/**
+ * #1338b 遠景三層，各自一張（不透明像素＋透明背景），繪製端用不同視差倍率貼。
+ * 兩側的礁岩特別高、中間留一塊開闊的水（像示意圖那樣框住畫面）。
+ */
+export function buildFarLayers(layout, seed) {
   const W = layout.width + FAR_MARGIN * 2;
   const H = layout.height;
-  const buf = new Uint8ClampedArray(W * H * 4);
   const ramp = waterRamp();
   const top = layout.swimTop;
   const base = layout.sandTop;
   const span = Math.max(8, base - top);
   const sd = (seed | 0) + 5;
-  const rockColor = [26, 70, 112];
-  const kelpColor = [20, 78, 92];
-  // 三層：0 最遠（最淡）→ 2 最近
-  const layers = [
-    { k: 0.5, arches: 2, hMul: 0.62, kelp: 5, kelpH: 0.5 },
-    { k: 0.68, arches: 3, hMul: 0.5, kelp: 8, kelpH: 0.42 },
-    { k: 0.85, arches: 2, hMul: 0.36, kelp: 10, kelpH: 0.32 }
-  ];
-  const put = (x, y, lk, col) => {
-    if (x < 0 || x >= W || y < 0 || y >= H) return;
-    // 越高（離水面近）越淡：霧由下往上變濃；抖色量化成 7 階
-    const hf = Math.max(0, Math.min(1, (y - top) / span));
-    const kk = lk * (0.35 + 0.65 * hf);
-    const q = Math.floor(kk * 7 + (BAYER8[y & 7][x & 7] + 0.5) / 64) / 7;
-    const wx = Math.min(layout.width - 1, Math.max(0, x - FAR_MARGIN));
-    const water = ramp[waterRampIndex(wx, y, layout)];
-    const i = (y * W + x) * 4;
-    buf[i] = water[0] + (col[0] - water[0]) * q;
-    buf[i + 1] = water[1] + (col[1] - water[1]) * q;
-    buf[i + 2] = water[2] + (col[2] - water[2]) * q;
-    buf[i + 3] = 255;
-  };
-  layers.forEach((L, li) => {
-    // 礁岩：沿缸寬分布的圓丘，其中幾個挖成拱門
-    const n = 5 + li;
-    for (let a = 0; a < n; a++) {
-      const cx = Math.round(((a + 0.3 + hash2(a, li, sd) * 0.5) / n) * W);
-      const rx = Math.round(W * (0.06 + hash2(a, li + 9, sd) * 0.07));
-      const ry = Math.round(span * L.hMul * (0.5 + hash2(a, li + 17, sd) * 0.5));
-      const arch = a < L.arches && ry > 14;
-      const innerR = arch ? rx * 0.42 : 0;
+  return FAR_LAYER_SPECS.map((L, li) => {
+    const buf = new Uint8ClampedArray(W * H * 4);
+    const put = (x, y, col, boost) => {
+      if (x < 0 || x >= W || y < 0 || y >= H) return;
+      // 越靠水面越淡（霧由下往上變濃），用 8×8 Bayer 抖色做 12 階，不會有一條條色帶
+      const hf = Math.max(0, Math.min(1, (y - top) / span));
+      const kk = Math.min(1, L.k * (0.62 + 0.38 * hf) * (boost || 1));
+      const q = Math.floor(kk * 12 + (BAYER8[y & 7][x & 7] + 0.5) / 64) / 12;
+      const wx = Math.min(layout.width - 1, Math.max(0, x - FAR_MARGIN));
+      const water = ramp[waterRampIndex(wx, y, layout)];
+      const i = (y * W + x) * 4;
+      buf[i] = water[0] + (col[0] - water[0]) * q;
+      buf[i + 1] = water[1] + (col[1] - water[1]) * q;
+      buf[i + 2] = water[2] + (col[2] - water[2]) * q;
+      buf[i + 3] = 255;
+    };
+    // 礁岩丘：圓丘，左右邊緣更高，部分挖成拱門
+    for (let a = 0; a < L.hills; a++) {
+      const u = (a + 0.25 + hash2(a, li, sd) * 0.5) / L.hills;
+      const cx = Math.round(u * W);
+      const edge = Math.abs(u - 0.5) * 2; // 0 中間 → 1 兩側
+      const rx = Math.round(W * (0.07 + hash2(a, li + 9, sd) * 0.07) * (1 + edge * 0.35));
+      const ry = Math.round(span * L.hMul * (0.45 + hash2(a, li + 17, sd) * 0.4) * (0.5 + edge * 0.95));
+      const arch = a % 3 === 1 && ry > 16;
+      const innerR = arch ? rx * 0.4 : 0;
       for (let x = cx - rx; x <= cx + rx; x++) {
         const dx = (x - cx) / rx;
         if (Math.abs(dx) > 1) continue;
-        const colTop = Math.round(base - ry * Math.sqrt(1 - dx * dx) * (0.82 + 0.18 * Math.sin(x * 0.7 + a)));
+        const colTop = Math.round(base - ry * Math.pow(1 - dx * dx, 0.62) * (0.84 + 0.16 * Math.sin(x * 0.7 + a * 2)));
         for (let y = colTop; y <= base + 1; y++) {
           if (arch) {
             const ax = x - cx;
             const ay = (y - base) * (rx / ry) * 0.9;
             if (ax * ax + ay * ay < innerR * innerR && y < base - 1) continue;
           }
-          put(x, y, L.k, rockColor);
+          put(x, y, L.rock, 1);
         }
+        // 丘頂一圈略淡的亮邊，輪廓才清楚
+        put(x, colTop, L.rock, 0.72);
       }
     }
-    // 海草林：細細高高的剪影，頂端微彎
+    // 岩柱／尖塔：窄而高，頂端斜切
+    for (let a = 0; a < L.spires; a++) {
+      const cx = Math.round(hash2(a, li + 70, sd) * W);
+      const w = 3 + Math.round(hash2(a, li + 71, sd) * 4);
+      const h = Math.round(span * L.hMul * (0.55 + hash2(a, li + 72, sd) * 0.4));
+      for (let x = cx - w; x <= cx + w; x++) {
+        const t = Math.abs(x - cx) / w;
+        const colTop = Math.round(base - h * (1 - t * t * 0.55) + (x < cx ? 2 : 0));
+        for (let y = colTop; y <= base + 1; y++) put(x, y, L.rock, 1);
+      }
+    }
+    // 海草林：細高剪影，頂端微彎，粗細不一
     for (let a = 0; a < L.kelp; a++) {
       const x0 = Math.round(hash2(a, li + 40, sd) * W);
       const h = Math.round(span * L.kelpH * (0.55 + hash2(a, li + 50, sd) * 0.45));
       const ph = hash2(a, li + 60, sd) * 6;
+      const thick = 1 + (a % 3 === 0 ? 1 : 0);
       for (let k = 0; k < h; k++) {
         const bend = Math.round(Math.sin(k * 0.12 + ph) * (k / h) * 3);
-        put(x0 + bend, base - k, L.k * 0.85, kelpColor);
-        if (k < h * 0.6) put(x0 + bend + 1, base - k, L.k * 0.85, kelpColor);
+        for (let tx = 0; tx < thick; tx++) put(x0 + bend + tx, base - k, L.kelpCol, 0.9);
+        // 葉片：每隔幾格長出一小片
+        if (k % 9 === 4 && k < h - 4) put(x0 + bend + thick + (a % 2), base - k, L.kelpCol, 0.8);
       }
     }
+    return { width: W, height: H, data: buf, par: L.par };
   });
-  return { width: W, height: H, data: buf };
+}
+
+/** 三層合成一張（遠到近依序覆蓋）：給測試與不分層的繪製端用。 */
+export function buildFarPixels(layout, seed) {
+  const layers = buildFarLayers(layout, seed);
+  const out = new Uint8ClampedArray(layers[0].data.length);
+  for (const L of layers) {
+    for (let i = 0; i < out.length; i += 4) {
+      if (!L.data[i + 3]) continue;
+      out[i] = L.data[i]; out[i + 1] = L.data[i + 1]; out[i + 2] = L.data[i + 2]; out[i + 3] = 255;
+    }
+  }
+  return { width: layers[0].width, height: layers[0].height, data: out };
 }
 
 // ---------- 生物精靈（面向右，左右翻面由繪製端處理） ----------
@@ -850,8 +888,8 @@ export function gridToPixels(grid, flip) {
 /** 水母：依收縮程度 pulse（0..1）算出鐘體每列的半寬。 */
 export function jellyBellRows(pulse) {
   const c = Math.max(0, Math.min(1, pulse || 0));
-  const bw = 15 - Math.round(c * 3);
-  const bh = 7 + Math.round(c * 2);
+  const bw = 15 - Math.round(c * 4);
+  const bh = 7 + Math.round(c * 3);
   const rows = [];
   for (let r = 0; r < bh; r++) {
     const u = (bh - r - 0.5) / bh;

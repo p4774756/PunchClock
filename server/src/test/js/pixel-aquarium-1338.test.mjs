@@ -124,3 +124,49 @@ test('小魚群一起轉彎：魚群往反方向走時，群內小魚同一時�
   const dirs = new Set(tetras.filter((f) => !f.chasing).map((f) => f.dir));
   assert.ok(dirs.size <= 1, '群內方向一致');
 });
+
+test('#1338b 遠景三層：越近越深、視差倍率越大、各層只有不透明/透明', () => {
+  const L = sim.tankLayout(320, 180);
+  const layers = art.buildFarLayers(L, 3);
+  assert.equal(layers.length, 3);
+  const lum = (l) => {
+    let n = 0; let s = 0;
+    for (let i = 0; i < l.data.length; i += 4) { if (!l.data[i + 3]) continue; n++; s += l.data[i] + l.data[i + 1] + l.data[i + 2]; assert.equal(l.data[i + 3], 255); }
+    return { n, avg: s / Math.max(1, n) };
+  };
+  const stats = layers.map(lum);
+  stats.forEach((st) => assert.ok(st.n > 1500, '每層都有剪影'));
+  assert.ok(stats[0].avg > stats[1].avg && stats[1].avg > stats[2].avg, '近層比遠層深');
+  assert.ok(layers[0].par < layers[1].par && layers[1].par < layers[2].par);
+  assert.ok(layers[2].par * 2 <= art.FAR_MARGIN, '最大視差位移不會露出邊緣');
+});
+
+test('#1338b 生物明暗更明顯：背暗腹亮、上緣亮邊、外框很深，景深更藍更小', () => {
+  const fr = shade.creatureFrames('clown', art.spriteGrid)[0];
+  const lumOf = (hex) => { const h = hex.replace('#', ''); return parseInt(h.slice(0, 2), 16) * 0.3 + parseInt(h.slice(2, 4), 16) * 0.59 + parseInt(h.slice(4, 6), 16) * 0.11; };
+  let outline = 0; let rim = 0;
+  for (const row of fr) for (const c of row) { if (!c) continue; const l = lumOf(c); if (l < 40) outline++; if (l > 200) rim++; }
+  assert.ok(outline >= 12, '深色外框夠多');
+  assert.ok(rim >= 3, '亮邊與眼睛高光');
+  const lv = shade.DEPTH_LEVELS;
+  assert.ok(lv[2].fog >= 0.45 && lv[2].scale <= 0.8);
+  // 擺尾位移更大
+  const g = [['#fff', '#fff', '#fff', '#fff'], ['#fff', '#fff', '#fff', '#fff'], ['#fff', '#fff', '#fff', '#fff'], ['#fff', '#fff', '#fff', '#fff']].map((r) => r.map((c) => c));
+  const sh = shade.shearTail(g, 4, 1);
+  let moved = 0; for (let y = 0; y < 4; y++) if (sh[y][0] === null) moved++;
+  assert.ok(moved >= 2, '尾端至少位移 2 格');
+});
+
+test('#1338b 潛水艇發光與頭燈：drawSubLights 只用 fillRect、探照燈夜晚更強、停著有細小氣泡', () => {
+  const calls = [];
+  const ctx = { fillRect: (...a) => calls.push(a), globalAlpha: 1, fillStyle: '', globalCompositeOperation: 'source-over' };
+  const s = sim.createAquarium({ width: 320, height: 180, seed: 7 });
+  s.sub = sub.createSub(s.layout);
+  sub.drawSubLights(ctx, s);
+  assert.ok(calls.length >= 10, '三扇暖窗＋頭燈亮點都有畫');
+  assert.equal(ctx.globalCompositeOperation, 'source-over', '畫完還原混色模式');
+  let bubbles = 0;
+  s.spawnSubBubble = () => { bubbles++; };
+  for (let i = 0; i < 240; i++) { s.t = i / 30; sub.stepSub(s, 1 / 30, null); }
+  assert.ok(bubbles >= 2, '停著也會冒氣泡');
+});
