@@ -38,7 +38,7 @@ public class HomeBubbleFormatTest {
         String text = HomeBubbleFormat.formatNext(task);
         assertTrue(text.contains("明天"));
         assertTrue(text.contains("08:55"));
-        assertTrue(text.contains("每日排程"));
+        assertTrue(text.contains("每日工作"));
         assertTrue(text.contains("還有"));
         assertTrue(text.contains("小時") || text.contains("分鐘"));
         assertTrue(!text.matches(".*\\d天.*"));
@@ -49,7 +49,7 @@ public class HomeBubbleFormatTest {
     public void countdownUsesHoursNotDayClock() {
         CheckInTask task = task("每日排程", LocalDateTime.now().plusHours(11).plusMinutes(5), TaskStatus.SCHEDULED);
         String text = HomeBubbleFormat.formatNext(task);
-        assertTrue(text.contains("每日排程"));
+        assertTrue(text.contains("每日工作"));
         assertTrue(text.contains("還有 11 小時"));
     }
 

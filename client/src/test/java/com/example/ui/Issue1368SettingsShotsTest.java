@@ -76,7 +76,7 @@ public class Issue1368SettingsShotsTest {
         JTabbedPane tabs = PanelFactory.createServerConfigBody(
                 refs, UiFonts.chinesePlain(13), UiFonts.chineseBold(13), UiFonts.latinPlain(13));
         refs.pluginSettingsPanel.setPlugins(List.of(
-                plugin("schedule", "排程任務", "設定目標網址、時間，立即測試"),
+                plugin("schedule", "定時工作", "定時開啟指定網址，可立即測試"),
                 plugin("peers", "好友與傳檔", "查看在線裝置、傳訊息、傳檔案／資料夾與傳檔狀態"),
                 plugin("pdf-tagger", "PDF 標籤", "幫 PDF 表單標 AcroForm 欄位（本機資料夾直接讀寫）"),
                 plugin("taiwan-id", "身分證產生器", "產生與驗證臺灣身分證字號（僅供開發測試）"),

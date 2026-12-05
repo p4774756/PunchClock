@@ -715,7 +715,7 @@ public class App extends JFrame {
         refreshMainStatusBar();
     }
 
-    static final String PUNCH_MISSING_NOTE = "打卡未運作";
+    static final String PUNCH_MISSING_NOTE = "網頁操作未運作";
 
     /** 打卡外掛沒登記打卡引擎，而且不是使用者自己移除的（沒裝到、載入失敗、版本不合）。 */
     boolean punchInMissing() {

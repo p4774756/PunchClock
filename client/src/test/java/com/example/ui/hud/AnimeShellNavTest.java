@@ -24,7 +24,7 @@ public class AnimeShellNavTest {
     public void iconTabsKeepTabIndexes() {
         assertEquals(5, AnimeShell.navCount());
         assertEquals("首頁", AnimeShell.navLabel(0));
-        assertEquals("排程", AnimeShell.navLabel(1));
+        assertEquals("定時", AnimeShell.navLabel(1));
         assertEquals("好友傳檔", AnimeShell.navLabel(2));
         assertEquals("日誌", AnimeShell.navLabel(3));
         assertEquals("設定", AnimeShell.navLabel(4));

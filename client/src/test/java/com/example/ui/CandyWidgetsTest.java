@@ -139,7 +139,7 @@ public class CandyWidgetsTest {
     @Test
     public void textFieldKeepsSelectionAndPasswordMask() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            CandyTextField field = new CandyTextField("每日排程", 12);
+            CandyTextField field = new CandyTextField("每日工作", 12);
             field.setFont(UiFonts.chineseBold(13));
             field.setText("皮卡丘");
             field.selectAll();
@@ -178,7 +178,7 @@ public class CandyWidgetsTest {
             String detail = "R".repeat(120);
             CheckInHistoryEntry entry = new CheckInHistoryEntry(
                     LocalDateTime.of(2026, 10, 26, 17, 0),
-                    "每日排程",
+                    "每日工作",
                     TaskStatus.SUCCESS,
                     detail,
                     true);
@@ -187,13 +187,13 @@ public class CandyWidgetsTest {
             assertTrue(line.contains("立即執行"));
             String[] columns = CandyHistoryColumns.split(line);
             assertEquals("2026-10-26 17:00:00", columns[0]);
-            assertEquals("每日排程", columns[1]);
+            assertEquals("每日工作", columns[1]);
             assertTrue(columns[2].contains("成功"));
             assertEquals("立即執行", columns[3]);
             assertEquals(detail, columns[4]);
             String tip = CandyHistoryColumns.tip(line);
             assertTrue(tip.contains(detail));
-            assertTrue(tip.contains("每日排程"));
+            assertTrue(tip.contains("每日工作"));
             assertEquals("只有一行", CandyHistoryColumns.split("只有一行")[4]);
 
             Fonts fonts = fonts();

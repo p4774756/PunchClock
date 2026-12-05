@@ -7,8 +7,8 @@ public final class WorkSlot {
 
     public static final String WORK_IN_ID = "work-in";
     public static final String WORK_OUT_ID = "work-out";
-    public static final String WORK_IN_NAME = "每日排程";
-    public static final String WORK_OUT_NAME = "備用排程";
+    public static final String WORK_IN_NAME = "每日工作";
+    public static final String WORK_OUT_NAME = "備用工作";
     /** 自訂任務名稱最長字數。後台任務卡也用這個上限。 */
     public static final int MAX_NAME_CHARS = 24;
 
@@ -61,9 +61,9 @@ public final class WorkSlot {
             return false;
         }
         if (kind == Kind.WORK_OUT) {
-            return "下班排程".equals(name) || "下班打卡".equals(name);
+            return "下班排程".equals(name) || "下班打卡".equals(name) || "備用排程".equals(name);
         }
-        return "上班排程".equals(name) || "上班打卡".equals(name);
+        return "上班排程".equals(name) || "上班打卡".equals(name) || "每日排程".equals(name);
     }
 
     /** 畫面上不要出現打卡、上下班這類字。舊紀錄也一併換成現在的說法。 */
@@ -76,6 +76,8 @@ public final class WorkSlot {
                 .replace("下班打卡", WORK_OUT_NAME)
                 .replace("上班排程", WORK_IN_NAME)
                 .replace("下班排程", WORK_OUT_NAME)
+                .replace("每日排程", WORK_IN_NAME)
+                .replace("備用排程", WORK_OUT_NAME)
                 .replace("上班任務", "每日任務")
                 .replace("不補打", "不補執行")
                 .replace("打卡", "執行");

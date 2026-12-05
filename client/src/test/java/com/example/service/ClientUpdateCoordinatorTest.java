@@ -104,7 +104,7 @@ public class ClientUpdateCoordinatorTest {
         assertEquals("兩次輪詢後才閒置", 2, sleeps.get());
         assertEquals(1, actions.installed.size());
         assertTrue(actions.restarted);
-        assertTrue(actions.phases.contains("等打卡結束後重新啟動"));
+        assertTrue(actions.phases.contains("等目前任務結束後重新啟動"));
         assertTrue(actions.logs.stream().anyMatch(line -> line.contains("等閒置後再重新啟動")));
     }
 

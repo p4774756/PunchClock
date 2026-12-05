@@ -112,7 +112,7 @@ public final class HomeBubbleFormat {
             prefix = "現在";
             clock = "執行中";
         } else {
-            prefix = "排程";
+            prefix = "工作";
             clock = "時間未定";
         }
         String left = "";

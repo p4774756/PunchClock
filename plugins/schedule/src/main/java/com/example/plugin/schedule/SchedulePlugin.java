@@ -38,17 +38,17 @@ public final class SchedulePlugin implements SysHelperPlugin {
 
     @Override
     public String displayName() {
-        return "排程任務";
+        return "定時工作";
     }
 
     @Override
     public String tooltip() {
-        return "設定目標網址、時間，立即測試";
+        return "定時開啟指定網址，可立即測試";
     }
 
     @Override
     public String navLabel() {
-        return "排程";
+        return "定時";
     }
 
     @Override
@@ -85,7 +85,7 @@ public final class SchedulePlugin implements SysHelperPlugin {
         ScheduleHost host = CoreServices.scheduleHost();
         if (host == null || !panelBuilt) {
             if (context != null) {
-                context.log("[外掛] 排程任務：主程式沒有提供排程服務，略過");
+                context.log("[外掛] 定時工作：主程式沒有提供定時服務，略過");
             }
             return;
         }

@@ -114,7 +114,7 @@ public class SchedulerService {
             String selector = task.getButtonId() != null && !task.getButtonId().isBlank()
                     ? task.getButtonId().trim() : "—";
             logConsumer.accept(String.format(
-                    "[排程] 【排程設定】任務【%s】排定成功！網址：%s，ID：%s，原定：%s，預計實際觸發：%s%s",
+                    "[定時] 【工作設定】任務【%s】已設定！網址：%s，ID：%s，原定：%s，預計實際觸發：%s%s",
                     task.getName(),
                     url,
                     selector,
@@ -141,7 +141,7 @@ public class SchedulerService {
                 // 打卡可能已在 executeAction 內完成；勿覆蓋 SUCCESS / FAILED
                 if (task.getStatus() != TaskStatus.SUCCESS && task.getStatus() != TaskStatus.FAILED) {
                     task.setStatus(TaskStatus.CANCELLED);
-                    task.setResultMessage("任務排程已取消");
+                    task.setResultMessage("任務已取消");
                     if (taskConsumer != null) taskConsumer.accept(task);
                 }
             } finally {

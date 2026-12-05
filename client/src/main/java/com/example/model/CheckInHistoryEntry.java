@@ -87,7 +87,7 @@ public class CheckInHistoryEntry {
     /** 列表列顯示文字 */
     public String toDisplayLine() {
         String badge = statusEnum().getBadge();
-        String source = immediate ? "立即執行" : "排程";
+        String source = immediate ? "立即執行" : "定時";
         return String.join(DISPLAY_SEPARATOR,
                 getAt(),
                 WorkSlot.screenText(getSlotName()),
