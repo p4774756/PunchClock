@@ -5,7 +5,9 @@ from PIL import Image
 src,outglb,texdir,texrel=sys.argv[1:5]
 g=GLB(src); j=g.j
 for t in j['textures']:
-  if 'source' not in t: t['source']=t['extensions']['EXT_texture_webp']['source']
+  if 'source' not in t:
+    ext=(t.get('extensions') or {}).get('EXT_texture_webp') or {}
+    if 'source' in ext: t['source']=ext['source']
 os.makedirs(texdir,exist_ok=True)
 DROP=('nipple','genitals')
 for m in j['meshes']:
@@ -14,11 +16,11 @@ for m in j['materials']:
   n=m['name']
   m.pop('normalTexture',None); m.pop('occlusionTexture',None)
   pbr=m.setdefault('pbrMetallicRoughness',{}); pbr['metallicFactor']=0; pbr.pop('metallicRoughnessTexture',None)
-  if any(k in n for k in ('long01','eyebrow','eyelashes')):
-    m['alphaMode']='MASK'; m['alphaCutoff']=0.4 if 'long01' in n else 0.3; m['doubleSided']=True
+  if any(k in n for k in ('long01','bun01','eyebrow','eyelashes')):
+    m['alphaMode']='MASK'; m['alphaCutoff']=0.4 if any(k in n for k in ('long01','bun01')) else 0.3; m['doubleSided']=True
   else:
     m['alphaMode']='OPAQUE'; m.pop('alphaCutoff',None)
-SIZE={'young':1024,'long01':1024,'sportsuit01_diffuse':1024,'brown_eye':256,'eyebrow':256,'eyelashes':256}
+SIZE={'young':1024,'long01':1024,'bun01':1024,'sportsuit01_diffuse':1024,'brown_eye':256,'eyebrow':256,'eyelashes':256}
 used=set()
 for m in j['materials']:
   pbr=m.get('pbrMetallicRoughness',{})
@@ -70,7 +72,7 @@ for s in j.get('skins',[]):
 while len(binb)%4: binb.append(0)
 j['buffers']=[{'byteLength':len(binb)}]
 for r in j['scenes'][0]['nodes']: j['nodes'][r]['rotation']=[0,1,0,0]  # face -Z like the old VRM0 bake
-j['asset']={'version':'2.0','generator':'oki #1299 MakeHuman (MPFB 2.0.18, CC0 system assets) via Blender 4.2'}
+j['asset']={'version':'2.0','generator':'oki #1299 MakeHuman (MPFB 2.0.18, CC0 system assets) via Blender 4.2; bun+hairpin'}
 js=json.dumps(j,separators=(',',':')).encode()
 while len(js)%4: js+=b' '
 out=struct.pack('<III',0x46546C67,2,12+8+len(js)+8+len(binb))+struct.pack('<II',len(js),0x4E4F534A)+js+struct.pack('<II',len(binb),0x004E4942)+bytes(binb)

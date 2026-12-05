@@ -27,3 +27,12 @@
      沿原方向射線貼回新皮膚（衣服外層），輸出 `newpts.json`，再把 `private-team-2f-acupoints.js` 的 `pts` 換掉。
 
 需要 numpy、Pillow。
+
+## 包頭與髮簪
+
+身體、臉、皮膚、藍色運動服都沿用原先 `meridian-mh-v1` 的烘焙結果，只把 `Human.long01` 長髮換成：
+
+- **包頭**（`mh_bun.py`）：程序生成的髮殼（頭髮往上梳、後腦勺蓋住、後頸露出一點）＋後腦中高的包頭＋臉旁幾綹軟髮，網格名稱 `Human.bun01`。貼圖沿用系統素材包的 `long01_diffuse`（CC0），前端再乘深褐，色澤與原本長髮相同。背部膀胱經、督脈不再被頭髮遮住，所以經絡頁與八段錦都不再做背面淡髮。
+- **髮簪**（同腳本）：一支細木簪穿過包頭，一端一顆小玉珠與金屬托，網格名稱 `Human.hairpin`，權重全部綁在 `head` 骨，八段錦轉頭時跟著走。簪子是本腳本程序生成的原創幾何（CC0）。
+
+步驟：先跑原本的 `mh_build.py` → `mh_stage2.py`（或直接使用既有的 `stage2.blend`），再跑 `blender -b --python mh_bun.py -- <out>` → `mh_export3.py` → `pack.py`。
