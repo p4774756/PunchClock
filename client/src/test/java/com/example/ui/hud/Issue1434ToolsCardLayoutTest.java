@@ -13,7 +13,6 @@ import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
@@ -169,16 +168,13 @@ public class Issue1434ToolsCardLayoutTest {
         Graphics2D g = img.createGraphics();
         panel.paint(g);
         g.dispose();
-        List<Path> dirs = new ArrayList<>();
-        dirs.add(Paths.get("target", "shots-1434"));
+        Path dir = Paths.get("target", "shots-1434");
+        Files.createDirectories(dir);
+        ImageIO.write(img, "png", dir.resolve("tools-" + width + ".png").toFile());
+        // 本機工作目錄才另外存一份；CI 沒有 /workspace，不可嘗試建立。
         Path keep = Paths.get("/workspace/batch3/shots/1434");
-        if (Files.isDirectory(keep) || keep.getParent() != null) {
-            Files.createDirectories(keep);
-            dirs.add(keep);
-        }
-        for (Path dir : dirs) {
-            Files.createDirectories(dir);
-            ImageIO.write(img, "png", dir.resolve("tools-" + width + ".png").toFile());
+        if (Files.isDirectory(keep)) {
+            ImageIO.write(img, "png", keep.resolve("tools-" + width + ".png").toFile());
         }
     }
 
