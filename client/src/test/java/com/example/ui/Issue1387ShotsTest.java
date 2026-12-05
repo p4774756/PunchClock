@@ -20,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 /** #1387：設定→外掛與定時工作分頁截圖（用語改為中性工具說明）。 */
@@ -134,7 +135,7 @@ public class Issue1387ShotsTest {
                 PluginSettingsPanel panel = s.refs.pluginSettingsPanel;
                 s.tabs.setSelectedIndex(PanelFactory.SETTINGS_PLUGINS_TAB);
                 Issue1368SettingsShotsTest.settle(s.tabs);
-                assertTrue("定時工作應出現在外掛清單", !panel.versionTextFor("schedule").isBlank());
+                assertNotNull("定時工作應出現在外掛清單", panel.switchFor("schedule"));
                 assertTrue("網頁操作應出現在外掛清單", panel.versionTextFor("punch-in").contains("背景執行"));
                 assertTrue(PluginSettingsPanel.FOOTER.contains("背景功能照常"));
                 BufferedImage plugins = WindowChrome.renderOffscreen(s.tabs, w, 820, ClassicBevel.FACE);

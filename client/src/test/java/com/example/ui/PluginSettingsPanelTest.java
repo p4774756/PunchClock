@@ -1,5 +1,6 @@
 package com.example.ui;
 
+import com.example.plugin.PluginCatalog;
 import com.example.plugin.PluginContext;
 import com.example.plugin.SysHelperPlugin;
 import org.junit.Test;
@@ -132,11 +133,14 @@ public class PluginSettingsPanelTest {
     public void showsExternalVersionsAndQuietNotes() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             PluginSettingsPanel panel = new PluginSettingsPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
-            panel.setPlugins(Arrays.asList(plugin("schedule", "定時工作", ""), plugin("pdf-tagger", "PDF 標籤", "")),
-                    (id, on) -> { });
-            panel.setExternalVersions(java.util.Map.of("pdf-tagger", "v1.0.0"));
-            assertEquals("內建", panel.versionTextFor("schedule"));
-            assertEquals("外部外掛 v1.0.0", panel.versionTextFor("pdf-tagger"));
+            List<PluginCatalog.Row> rows = List.of(
+                    new PluginCatalog.Row("schedule", "定時工作", "", PluginCatalog.RowKind.ACTIVE, false, "",
+                            null, "", plugin("schedule", "定時工作", "")),
+                    new PluginCatalog.Row("pdf-tagger", "PDF 標籤", "", PluginCatalog.RowKind.ACTIVE, true, "v1.0.0",
+                            null, "", plugin("pdf-tagger", "PDF 標籤", "")));
+            panel.setCatalog(rows, (id, on) -> { });
+            assertEquals("", panel.versionTextFor("schedule"));
+            assertEquals("官方 v1.0.0", panel.versionTextFor("pdf-tagger"));
             assertEquals("", panel.noteText());
 
             panel.setLoadNotes(List.of("bad.jar：缺少外掛清單"));
@@ -144,9 +148,36 @@ public class PluginSettingsPanelTest {
             panel.setLoadNotes(List.of());
             assertEquals("", panel.noteText());
 
-            // 重建列表時保留版本資訊
-            panel.setPlugins(Arrays.asList(plugin("pdf-tagger", "PDF 標籤", "")), (id, on) -> { });
-            assertEquals("外部外掛 v1.0.0", panel.versionTextFor("pdf-tagger"));
+            panel.setCatalog(List.of(rows.get(1)), (id, on) -> { });
+            assertEquals("官方 v1.0.0", panel.versionTextFor("pdf-tagger"));
+        });
+    }
+
+    /** #1418：沒有官方清單時已移除官方外掛仍顯示「已移除」，同步待移除狀態不會變成「內建」。 */
+    @Test
+    public void removedOfficialStaysLabeledAfterPendingRemovalSync() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            PluginSettingsPanel panel = new PluginSettingsPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
+            PluginCatalog.Row removed = new PluginCatalog.Row("pdf-tagger", "PDF 標籤", "PDF", PluginCatalog.RowKind.OFFICIAL_REMOVED,
+                    true, "v1.0.0", null, "syshelper-plugin-pdf-tagger.jar", null);
+            panel.setCatalog(List.of(removed), (id, on) -> { });
+            assertEquals("已移除 · v1.0.0", panel.versionTextFor("pdf-tagger"));
+            panel.setPendingRemoval(List.of());
+            assertEquals("已移除 · v1.0.0", panel.versionTextFor("pdf-tagger"));
+            String text = String.join("|", allText(panel));
+            assertTrue(text, text.contains("下載安裝"));
+            assertFalse("不應出現內建標籤", text.contains("內建"));
+        });
+    }
+
+    @Test
+    public void customJarShowsHomemadeLabel() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            PluginSettingsPanel panel = new PluginSettingsPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
+            PluginCatalog.Row custom = new PluginCatalog.Row("custom-tool", "自製工具", "說明", PluginCatalog.RowKind.ACTIVE,
+                    false, "v2.0.0", 12_000L, "custom-tool.jar", null);
+            panel.setCatalog(List.of(custom), (id, on) -> { });
+            assertTrue(panel.versionTextFor("custom-tool").startsWith("自製 v2.0.0"));
         });
     }
 

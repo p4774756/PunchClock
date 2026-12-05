@@ -3,6 +3,7 @@ package com.example;
 import com.example.service.ClientUpdateCoordinator;
 import com.example.service.ClientUpdateInstaller;
 import com.example.plugin.PluginFolder;
+import com.example.plugin.PluginSettingsCoordinator;
 import com.example.plugin.PluginsManifest;
 import com.example.service.GithubReleaseUpdateCheck;
 import com.example.service.PluginUpdateSync;
@@ -32,6 +33,7 @@ final class AppClientUpdateUi {
   static final String SOURCE_SERVER = "透過雲端伺服器檢查";
 
   private final App app;
+  private final PluginSettingsCoordinator coordinatorForTests;
   private GithubReleaseUpdateCheck githubCheck = new GithubReleaseUpdateCheck();
   private java.util.concurrent.Executor githubExecutor = command -> {
     Thread thread = new Thread(command, "github-update-check");
@@ -47,6 +49,17 @@ final class AppClientUpdateUi {
 
   AppClientUpdateUi(App app) {
     this.app = app;
+    this.coordinatorForTests = null;
+  }
+
+  /** 測試用：不建立完整 {@link App}，只測外掛清單重新整理。 */
+  AppClientUpdateUi(PluginSettingsCoordinator coordinator) {
+    this.app = null;
+    this.coordinatorForTests = coordinator;
+  }
+
+  private PluginSettingsCoordinator pluginCoordinator() {
+    return coordinatorForTests != null ? coordinatorForTests : app.pluginSettingsCoordinator();
   }
 
   /** 測試用：換掉 GitHub 查詢與執行緒。 */
@@ -218,7 +231,7 @@ final class AppClientUpdateUi {
         PluginUpdateSync.Report report = pluginSync().run(manifestUrl, AppVersion.VERSION);
         if (report.manifest != null) {
             latestPluginsManifest = report.manifest;
-            app.pluginSettingsCoordinator().setManifest(report.manifest, report.rawJson);
+            pluginCoordinator().setManifest(report.manifest, report.rawJson);
             if (app.serverRefs.pluginSettingsPanel != null) {
                 SwingUtilities.invokeLater(app::wirePluginSettingsPanelForManifestRefresh);
             }
@@ -228,25 +241,45 @@ final class AppClientUpdateUi {
 
     /** 啟動後在背景安靜抓一次 {@code plugins.json}；失敗沿用快取，不彈窗、不出聲。 */
     void startupFetchPluginManifest() {
-        GithubReleaseUpdateCheck check = githubCheck;
         githubExecutor.execute(() -> {
-            try {
-                String url = check.check(AppVersion.VERSION).pluginsManifestUrl;
-                if (url == null || url.isBlank()) {
-                    return;
-                }
-                PluginUpdateSync.ManifestFetch fetched = pluginSync().fetchManifestWithBody(url);
-                latestPluginsManifest = fetched.manifest;
-                app.pluginSettingsCoordinator().setManifest(fetched.manifest, fetched.rawJson);
-                if (app.serverRefs.pluginSettingsPanel != null) {
-                    SwingUtilities.invokeLater(app::wirePluginSettingsPanelForManifestRefresh);
-                }
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            } catch (IOException | RuntimeException ignored) {
-                // 抓不到就用快取或內建官方 id
+            if (refreshOfficialManifestQuietly() && app.serverRefs.pluginSettingsPanel != null) {
+                SwingUtilities.invokeLater(app::wirePluginSettingsPanelForManifestRefresh);
             }
         });
+    }
+
+    /**
+     * 背景執行緒：重掃本機外掛並安靜抓官方清單，結果在 EDT 回呼。
+     *
+     * @param onEdt {@code (fetchedManifest, snapshot)} — {@code fetchedManifest} 為 true 表示本次有抓到並寫入快取
+     */
+    void rescanPlugins(java.util.function.BiConsumer<Boolean, PluginSettingsCoordinator.Snapshot> onEdt) {
+        githubExecutor.execute(() -> {
+            boolean fetched = refreshOfficialManifestQuietly();
+            PluginSettingsCoordinator.Snapshot snapshot = pluginCoordinator().scan();
+            if (onEdt != null) {
+                SwingUtilities.invokeLater(() -> onEdt.accept(fetched, snapshot));
+            }
+        });
+    }
+
+    /** 安靜下載並套用 {@code plugins.json}；須在背景執行緒呼叫。 */
+    boolean refreshOfficialManifestQuietly() {
+        try {
+            String url = githubCheck.check(AppVersion.VERSION).pluginsManifestUrl;
+            if (url == null || url.isBlank()) {
+                return false;
+            }
+            PluginUpdateSync.ManifestFetch fetched = pluginSync().fetchManifestWithBody(url);
+            latestPluginsManifest = fetched.manifest;
+            pluginCoordinator().setManifest(fetched.manifest, fetched.rawJson);
+            return true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (IOException | RuntimeException ignored) {
+            return false;
+        }
     }
 
     void downloadOfficialPlugin(PluginsManifest.Entry entry, java.util.function.Consumer<String> onDone) {

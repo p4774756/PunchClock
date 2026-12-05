@@ -165,9 +165,9 @@ public class Issue1368SettingsShotsTest {
                     shot.tabs.setSelectedIndex(PanelFactory.SETTINGS_PLUGINS_TAB);
                     settle(shot.tabs);
                     assertTrue(shot.refs.pluginSettingsPanel.switchFor("pdf-tagger") instanceof javax.swing.JCheckBox);
-                    assertEquals("外部外掛 v1.0.0 · 3.3 MB", shot.refs.pluginSettingsPanel.versionTextFor("pdf-tagger"));
-                    assertEquals("外部外掛 v1.0.1 · 69 KB", shot.refs.pluginSettingsPanel.versionTextFor("aquarium"));
-                    assertEquals("內建", shot.refs.pluginSettingsPanel.versionTextFor("schedule"));
+                    assertEquals("官方 v1.0.0 · 3.3 MB", shot.refs.pluginSettingsPanel.versionTextFor("pdf-tagger"));
+                    assertEquals("官方 v1.0.1 · 69 KB", shot.refs.pluginSettingsPanel.versionTextFor("aquarium"));
+                    assertEquals("", shot.refs.pluginSettingsPanel.versionTextFor("schedule"));
                     assertNothingClipped(shot.tabs, "plugins w=" + w);
                 }
                 write(settings(300, 760), PanelFactory.SETTINGS_PLUGINS_TAB, 300, 760, "plugins-narrow.png");

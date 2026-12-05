@@ -133,4 +133,25 @@ public class PluginCatalogTest {
                 + "releases/download/v4.5.0/syshelper-plugin-pdf-tagger.jar\",\"sha256\":"
                 + "\"" + "b".repeat(64) + "\",\"size\":100}]}";
     }
+
+    /** #1418：無快取、無網路清單時，種子官方 id 的已移除外掛仍為 OFFICIAL_REMOVED。 */
+    @Test
+    public void removedOfficialWithoutManifestOrCacheUsesSeedList() throws Exception {
+        ClassLoader seeds = seedLoader("pdf-tagger@1.0.0");
+        Map<String, PluginDescriptor> bundled = PluginFolder.bundledSeedDescriptors(seeds);
+
+        Path dir = tmp.getRoot().toPath().resolve("plugins");
+        PluginFolder folder = new PluginFolder(dir, s -> { });
+        PluginFolderState state = folder.state();
+        state.markOfficialRemoved("pdf-tagger");
+        state.markKnown(Set.of("pdf-tagger"));
+        assertTrue(state.cachedManifestJson().isEmpty());
+
+        PluginCatalog.ScanInput input = new PluginCatalog.ScanInput(null, Map.of(), state, Map.of(),
+                bundled.keySet(), bundled);
+        PluginCatalog.Row removed = PluginCatalog.scan(input).stream().filter(r -> "pdf-tagger".equals(r.id))
+                .findFirst().orElseThrow();
+        assertEquals(PluginCatalog.RowKind.OFFICIAL_REMOVED, removed.kind);
+        assertEquals("v1.0.0", removed.version);
+    }
 }

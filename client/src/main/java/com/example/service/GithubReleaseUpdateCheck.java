@@ -62,6 +62,11 @@ public final class GithubReleaseUpdateCheck {
         this(defaultTransport(), DEFAULT_API_BASE);
     }
 
+    /** 測試用：不連網的 transport。 */
+    public static GithubReleaseUpdateCheck withTransport(Transport transport) {
+        return new GithubReleaseUpdateCheck(transport, DEFAULT_API_BASE);
+    }
+
     GithubReleaseUpdateCheck(Transport transport, String apiBase) {
         this.transport = transport;
         this.apiBase = apiBase == null || apiBase.isBlank() ? DEFAULT_API_BASE : apiBase.replaceAll("/+$", "");
