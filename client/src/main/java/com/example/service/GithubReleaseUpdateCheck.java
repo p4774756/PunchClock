@@ -29,15 +29,15 @@ public final class GithubReleaseUpdateCheck {
 
     /** 查詢結果：notice 為 null 表示 GitHub 上找不到可用的 jar。 */
     public static final class Result {
-        public final HeartbeatService.UpdateNotice notice;
+        public final UpdateNotice notice;
         /** 最新 Release 附的 {@code plugins.json} 下載位址（#1361）；舊版 Release 沒有時為 null。 */
         public final String pluginsManifestUrl;
 
-        Result(HeartbeatService.UpdateNotice notice) {
+        Result(UpdateNotice notice) {
             this(notice, null);
         }
 
-        Result(HeartbeatService.UpdateNotice notice, String pluginsManifestUrl) {
+        Result(UpdateNotice notice, String pluginsManifestUrl) {
             this.notice = notice;
             this.pluginsManifestUrl = pluginsManifestUrl;
         }
@@ -86,7 +86,7 @@ public final class GithubReleaseUpdateCheck {
         String repo = ClientUpdatePolicy.GITHUB_REPO;
         try {
             JsonElement list = getJson("/repos/" + repo + "/releases?per_page=20");
-            HeartbeatService.UpdateNotice fromList = parseReleaseList(list, currentVersion);
+            UpdateNotice fromList = parseReleaseList(list, currentVersion);
             if (fromList != null) {
                 return new Result(fromList, pluginsManifestUrl(latestReleaseWithJar(list)));
             }
@@ -133,7 +133,7 @@ public final class GithubReleaseUpdateCheck {
     }
 
     /** {@code GET /releases}：取最新一筆非 draft／pre-release 且有 jar 的版本，說明整理跨版本。 */
-    static HeartbeatService.UpdateNotice parseReleaseList(JsonElement element, String currentVersion) {
+    static UpdateNotice parseReleaseList(JsonElement element, String currentVersion) {
         if (element == null || !element.isJsonArray()) {
             return null;
         }
@@ -219,7 +219,7 @@ public final class GithubReleaseUpdateCheck {
     }
 
     /** 單筆 Release → 更新通知；版號不合法或沒有可執行 jar 時回 null。 */
-    static HeartbeatService.UpdateNotice parseRelease(JsonObject release, String currentVersion,
+    static UpdateNotice parseRelease(JsonObject release, String currentVersion,
                                                       List<GithubReleaseNotes.Release> history) {
         if (release == null || bool(release, "draft") || bool(release, "prerelease")) {
             return null;
@@ -245,7 +245,7 @@ public final class GithubReleaseUpdateCheck {
                 ? List.of(GithubReleaseNotes.Release.published(version, text(release, "body")))
                 : history;
         String notes = GithubReleaseNotes.format(currentVersion, version, notesSource);
-        return new HeartbeatService.UpdateNotice(
+        return new UpdateNotice(
                 version, "", text(release, "published_at"), sha, size, url, List.of(), 0, notes);
     }
 

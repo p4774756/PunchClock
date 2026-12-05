@@ -35,7 +35,7 @@ public class GithubReleasePluginsTest {
     public void prefersCoreJarWhenReleaseHasPluginsManifest() {
         JsonObject r = release(asset("SysHelper.jar", 13_000_000), asset("SysHelper-core.jar", 8_000_000),
                 asset("syshelper-plugin-pdf-tagger.jar", 4_000_000), asset("plugins.json", 900));
-        HeartbeatService.UpdateNotice n = GithubReleaseUpdateCheck.parseRelease(r, "4.4.18", List.of());
+        UpdateNotice n = GithubReleaseUpdateCheck.parseRelease(r, "4.4.18", List.of());
         assertNotNull(n);
         assertEquals(8_000_000, n.size);
         assertTrue(n.path.endsWith("/SysHelper-core.jar"));
@@ -45,7 +45,7 @@ public class GithubReleasePluginsTest {
     @Test
     public void oldStyleReleaseKeepsFullJar() {
         JsonObject r = release(asset("SysHelper.jar", 13_000_000), asset("SKLbaby.jar", 13_000_000));
-        HeartbeatService.UpdateNotice n = GithubReleaseUpdateCheck.parseRelease(r, "4.4.17", List.of());
+        UpdateNotice n = GithubReleaseUpdateCheck.parseRelease(r, "4.4.17", List.of());
         assertTrue(n.path.endsWith("/SysHelper.jar"));
         assertNull(GithubReleaseUpdateCheck.pluginsManifestUrl(r));
     }

@@ -3,7 +3,6 @@ package com.example.plugin.host;
 import com.example.service.CheckInHistoryService;
 import com.example.service.ConfigPersistenceService;
 import com.example.service.ConfigPersistenceService.CloudConfig;
-import com.example.service.HeartbeatService;
 import com.example.service.SchedulerService;
 import com.example.service.TaskPersistenceService;
 
@@ -19,7 +18,7 @@ public interface ScheduleHost {
 
     SchedulerService scheduler();
 
-    HeartbeatService heartbeat();
+    HeartbeatPort heartbeat();
 
     TaskPersistenceService taskPersistence();
 

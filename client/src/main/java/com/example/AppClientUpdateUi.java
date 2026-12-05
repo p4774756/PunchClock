@@ -6,7 +6,7 @@ import com.example.plugin.PluginFolder;
 import com.example.plugin.PluginsManifest;
 import com.example.service.GithubReleaseUpdateCheck;
 import com.example.service.PluginUpdateSync;
-import com.example.service.HeartbeatService.UpdateNotice;
+import com.example.service.UpdateNotice;
 import com.example.service.TransferCancel;
 import com.example.service.TransferIo;
 import com.example.ui.NightTheme;
@@ -171,7 +171,7 @@ final class AppClientUpdateUi {
     if (app.updateApplying || app.pendingManualCheck) {
       return;
     }
-    if (shouldCheckGithubDirectly(app.isCloudEnabled(), app.heartbeatService.active())) {
+    if (shouldCheckGithubDirectly(app.isCloudEnabled(), app.heartbeatPort().active())) {
       checkGithubNow();
       return;
     }
@@ -191,7 +191,7 @@ final class AppClientUpdateUi {
       final PluginUpdateSync.Report done = report;
       SwingUtilities.invokeLater(() -> {
         applyPluginReport(done);
-        app.heartbeatService.sendHeartbeat(app::appendLog, ok ->
+        app.heartbeatPort().sendHeartbeat(app::appendLog, ok ->
                 SwingUtilities.invokeLater(() -> finishManualUpdateCheck(ok)));
       });
     });
@@ -561,7 +561,7 @@ final class AppClientUpdateUi {
       if (notice.size > 0) {
         progress.setProgress(0L, notice.size);
       }
-      Path jar = app.heartbeatService.downloadClientUpdate(
+      Path jar = new com.example.service.ClientUpdateDownloader(app.updateSource()).downloadClientUpdate(
               notice.path, notice.size, TransferIo.throttle(progress::setProgress), cancel);
       progress.finishAndAwait();
       return jar;

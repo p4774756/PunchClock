@@ -3,13 +3,9 @@ package com.example;
 import com.example.service.CheckInHistoryService;
 import com.example.service.ClientUpdateCoordinator;
 import com.example.service.ConfigPersistenceService;
-import com.example.service.HeartbeatService;
 import com.example.service.CloudEndpointSettings;
 import com.example.service.UpdateIdlePolicy;
-import com.example.service.HeartbeatService.UpdateNotice;
-import com.example.service.HeartbeatService.PeerInfo;
-import com.example.service.PeerAvatar;
-import com.example.service.PeerChatStore;
+import com.example.service.UpdateNotice;
 import com.example.service.RelayProxyService;
 import com.example.service.SchedulerService;
 import com.example.service.TaskPersistenceService;
@@ -27,8 +23,6 @@ import com.example.ui.AppIconImages;
 import com.example.ui.CloseAction;
 import com.example.ui.CloseChoiceDialog;
 import com.example.ui.HeartbeatStatusText;
-import com.example.ui.PeerChatRelayCard;
-import com.example.ui.PeerChatWindow;
 import com.example.ui.UiFonts;
 import com.example.ui.TransferProgressDialog;
 import com.example.ui.NightTheme;
@@ -45,7 +39,6 @@ import com.example.ui.hud.HomeBrief;
 import com.example.ui.hud.HomePortrait;
 import com.example.ui.hud.ShellDimensions;
 import com.example.ui.WindowChrome;
-import com.example.ui.TaskbarPeerUnread;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -78,13 +71,10 @@ import java.util.function.Consumer;
  */
 public class App extends JFrame {
 
-    private static final String SELF_PEER_SUFFIX = "（本機）";
     final ServerConfigRefs serverRefs = new ServerConfigRefs();
-    final PeerInteractionRefs peerRefs = new PeerInteractionRefs();
     private final LogPanelRefs logRefs = new LogPanelRefs();
 
     final SchedulerService schedulerService;
-    final HeartbeatService heartbeatService;
     final RelayProxyService relayProxyService;
     private final TaskPersistenceService persistenceService;
     private final CheckInHistoryService historyService;
@@ -97,10 +87,6 @@ public class App extends JFrame {
     AnimeShell shell;
     private HomePortrait homePortrait;
     private boolean suppressConfigSave = false;
-    /** 斷線才用的紅字（Win95 灰底上仍清楚）。 */
-    private static final Color ALERT_RED = new Color(0xB0, 0x00, 0x20);
-    /** 最近一次心跳成功的時間；狀態列用來顯示「最後更新」。 */
-    private LocalTime lastHeartbeatOk;
     /** 設定檔的外掛停用清單已載入；之前不覆寫，避免啟動途中的存檔把清單清空。 */
     private boolean pluginPreferencesApplied;
     /** 外掛都 onStart 過了；之前不判斷「打卡未運作」。 */
@@ -112,39 +98,14 @@ public class App extends JFrame {
     /** 外掛資料夾 ~/.punchclock/plugins（#1361）；#1368 起也用來排定移除、判斷打卡外掛是不是被使用者移除。 */
     private final PluginFolder pluginFolder = new PluginFolder(PluginFolder.defaultDir(), this::appendLog);
     private PluginTabs pluginTabs;
-    /** 好友與傳檔分頁內容（主程式組好，外掛放進分頁）。 */
-    private JComponent peerTabPanel;
     /** 該有卻沒有分頁的核心功能外掛（排程、好友與傳檔），底部入口要藏起來。 */
     private final Set<String> missingFeatureTabs = new LinkedHashSet<>();
     private PluginContext pluginContext;
     private boolean serverHistoryMenuBound;
+    /** 視窗標題上的裝置 ID：設定檔的值，好友外掛改了之後會更新。 */
+    private String titleClientId = "";
     private Image appIconImage;
     private java.util.List<Image> baseAppIconImages = java.util.Collections.emptyList();
-    /** 名為「後台」的寄件者只能收、不能回。 */
-    private static final String ADMIN_PEER_ID = "後台";
-    /** 同事聊天紀錄（只存記憶體）。 */
-    private final PeerChatStore chatStore = new PeerChatStore();
-    private final Map<String, PeerChatWindow> chatWindows = new LinkedHashMap<>();
-    /** 有未讀訊息／邀請的同事（辦公室低調：僅標記，不彈窗）。 */
-    private final Set<String> unreadPeerIds = new LinkedHashSet<>();
-    /** 待使用者打開聊天再決定的直傳邀請。 */
-    private final Map<String, PendingRelayOffer> pendingRelayOffers = new LinkedHashMap<>();
-    /** 最近一次從該同事收到訊息時附帶的大頭照。 */
-    final Map<String, String> peerAvatars = new HashMap<>();
-    boolean peerInteractionEnabled = true;
-    private boolean peerFileBusy;
-    /** 最近一次心跳回報為在線的同事。傳檔只對這些人直傳。 */
-    final Set<String> onlinePeerIds = new HashSet<>();
-    /** 上一輪心跳已知在線的好友，用於首頁事件泡泡。 */
-    final Set<String> previousOnlinePeerIds = new HashSet<>();
-    /** 標為最愛的好友裝置 ID（存在 config.json）。 */
-    final Set<String> favoritePeerIds = new HashSet<>();
-    /** 最近一次心跳看到的其他好友，首頁「最近在線」用。 */
-    List<PeerInfo> latestPeers = List.of();
-    /** 首頁好友卡的大頭照。同一張編碼不重複解碼。 */
-    private String cachedAvatarId = "";
-    private String cachedAvatarEncoded = "";
-    private BufferedImage cachedAvatar;
     ClientUpdateCoordinator updateCoordinator;
     /** 舊版按「否」會寫入。現在不再拿來擋更新，只跟著設定檔留著。 */
     private String ignoredUpdateDigest = "";
@@ -165,13 +126,11 @@ public class App extends JFrame {
     /** 外觀：Dock／工作列是否使用泳裝角色圖示。 */
     private boolean dockIconSwimsuit;
 
-    final AppPeerTableUi peerTableUi;
     final AppRelayProxyUi relayProxyUi;
     final AppClientUpdateUi clientUpdateUi;
 
     public App() {
         this.schedulerService = new SchedulerService();
-        this.heartbeatService = new HeartbeatService();
         this.relayProxyService = new RelayProxyService();
         this.persistenceService = new TaskPersistenceService();
         this.historyService = new CheckInHistoryService();
@@ -182,7 +141,6 @@ public class App extends JFrame {
                 this::currentCloudServerUrl,
                 () -> serverRefs.trustAllSslCheckBox != null && serverRefs.trustAllSslCheckBox.isSelected(),
                 this::appendLog);
-        this.peerTableUi = new AppPeerTableUi(this);
         this.relayProxyUi = new AppRelayProxyUi(this);
         this.clientUpdateUi = new AppClientUpdateUi(this);
 
@@ -193,11 +151,15 @@ public class App extends JFrame {
         initUI();
         pluginManager.startAll(pluginContext);
         pluginsStarted = true;
-        com.example.plugin.host.CoreServices.addListener(() -> SwingUtilities.invokeLater(this::refreshMainStatusBar));
+        com.example.plugin.host.CoreServices.addListener(() -> SwingUtilities.invokeLater(this::onCoreServicesChanged));
         refreshMainStatusBar();
 
         loadPersistedConfig();
-        startHeartbeatService();
+        com.example.plugin.host.PeerFeature peers = peerFeature();
+        if (peers != null) {
+            peers.startConnection();
+        }
+        refreshCloudCardForPlugin();
         com.example.plugin.host.ScheduleFeature schedule = scheduleFeature();
         if (schedule != null) {
             schedule.initializeFromPersistence();
@@ -213,6 +175,24 @@ public class App extends JFrame {
         appendLog("[資訊] 桌面端版本 " + AppVersion.displayLabel());
     }
 
+    /** 上一次看到的好友外掛實例；換了（執行中停用再啟用）才重新套用設定與連線。 */
+    private com.example.plugin.host.PeerFeature lastPeerFeature;
+
+    private void onCoreServicesChanged() {
+        com.example.plugin.host.PeerFeature peers = peerFeature();
+        if (peers != lastPeerFeature) {
+            lastPeerFeature = peers;
+            if (peers != null && pluginsStarted && configLoaded && appConfig != null) {
+                // 好友外掛在執行中重新啟用：套回設定並照勾選決定要不要連線。
+                peers.applyConfig(appConfig);
+                peers.startConnection();
+            }
+            refreshCloudCardForPlugin();
+            return;
+        }
+        refreshMainStatusBar();
+    }
+
     /** 排程任務外掛（#1368 起是獨立 jar）；沒裝或載入失敗時是 null。 */
     static com.example.plugin.host.ScheduleFeature scheduleFeature() {
         return com.example.plugin.host.CoreServices.scheduleFeature();
@@ -226,18 +206,48 @@ public class App extends JFrame {
     private void registerPeerHost() {
         com.example.plugin.host.CoreServices.registerPeerHost(new com.example.plugin.host.PeerHost() {
             @Override
-            public JComponent peerPanel() {
-                return peerTabPanel;
-            }
-
-            @Override
             public PanelFactory.ServerConfigRefs serverRefs() {
                 return serverRefs;
             }
 
             @Override
+            public JFrame window() {
+                return App.this;
+            }
+
+            @Override
+            public ConfigPersistenceService.CloudConfig config() {
+                return appConfig;
+            }
+
+            @Override
             public void saveConfig() {
                 saveCloudConfig();
+            }
+
+            @Override
+            public boolean suppressConfigSave() {
+                return suppressConfigSave;
+            }
+
+            @Override
+            public void suppressConfigSave(boolean suppress) {
+                suppressConfigSave = suppress;
+            }
+
+            @Override
+            public java.nio.file.Path configPath() {
+                return configPersistenceService.getSavePath();
+            }
+
+            @Override
+            public void showTab(String tabId) {
+                pluginContext.showTab(tabId);
+            }
+
+            @Override
+            public boolean cloudChecked() {
+                return isCloudChecked();
             }
 
             @Override
@@ -258,6 +268,56 @@ public class App extends JFrame {
             public void log(String line) {
                 appendLog(line);
             }
+
+            @Override
+            public AnimeShell shell() {
+                return shell;
+            }
+
+            @Override
+            public void refreshStatusBar() {
+                refreshMainStatusBar();
+            }
+
+            @Override
+            public void showQuietNotice(String text) {
+                App.this.showQuietNotice(text);
+            }
+
+            @Override
+            public void setTitleClientId(String clientId) {
+                titleClientId = clientId == null ? "" : clientId;
+                refreshWindowTitle();
+            }
+
+            @Override
+            public java.util.function.Supplier<List<CheckInTask>> tasks() {
+                return schedulerService::getAllTasks;
+            }
+
+            @Override
+            public void serverUpdateNotice(UpdateNotice notice) {
+                clientUpdateUi.onServerUpdateNotice(notice);
+            }
+
+            @Override
+            public Image appIcon() {
+                return appIconImage;
+            }
+
+            @Override
+            public java.util.List<Image> baseIcons() {
+                return baseAppIconImages;
+            }
+
+            @Override
+            public void setFrameIcons(java.util.List<Image> icons) {
+                if (icons == null || icons.isEmpty()) {
+                    return;
+                }
+                setIconImages(icons);
+                appIconImage = icons.get(icons.size() - 1);
+            }
         });
     }
 
@@ -276,8 +336,8 @@ public class App extends JFrame {
             }
 
             @Override
-            public HeartbeatService heartbeat() {
-                return heartbeatService;
+            public com.example.plugin.host.HeartbeatPort heartbeat() {
+                return heartbeatPort();
             }
 
             @Override
@@ -318,73 +378,7 @@ public class App extends JFrame {
     }
 
     private void initHeartbeatService() {
-        heartbeatService.setTasksProvider(schedulerService::getAllTasks);
-        heartbeatService.setPeersListener(peers ->
-                SwingUtilities.invokeLater(() -> peerTableUi.updatePeerTable(peers)));
         updateCoordinator = new ClientUpdateCoordinator(clientUpdateUi.actions());
-        heartbeatService.setUpdateListener(notice ->
-                SwingUtilities.invokeLater(() -> clientUpdateUi.onServerUpdateNotice(notice)));
-        heartbeatService.setCommandListener(command -> {
-            if ("CANCEL_SCHEDULE".equalsIgnoreCase(command)) {
-                SwingUtilities.invokeLater(() -> {
-                    com.example.plugin.host.ScheduleFeature feature = scheduleFeature();
-                    if (feature != null) {
-                        feature.handleRemoteCancelAll();
-                    }
-                });
-            } else if (command.startsWith("CANCEL_TASK:")) {
-                String taskId = command.substring("CANCEL_TASK:".length()).trim();
-                SwingUtilities.invokeLater(() -> {
-                    com.example.plugin.host.ScheduleFeature feature = scheduleFeature();
-                    if (feature != null) {
-                        feature.handleRemoteCancelTask(taskId);
-                    }
-                });
-            } else if (command.startsWith("MSG|")) {
-                // MSG|fromId|sentAtMs|avatar|text（sentAtMs／avatar 可為空；text 可含 |）
-                String[] parts = command.split("\\|", 5);
-                if (parts.length >= 5) {
-                    String fromId = parts[1];
-                    Long sentAtMs = parseEpochMillis(parts[2]);
-                    String avatar = parts[3];
-                    String text = parts[4];
-                    SwingUtilities.invokeLater(() -> showPeerMessage(fromId, text, sentAtMs, avatar));
-                } else if (parts.length >= 4) {
-                    String fromId = parts[1];
-                    Long sentAtMs = parseEpochMillis(parts[2]);
-                    String text = parts[3];
-                    SwingUtilities.invokeLater(() -> showPeerMessage(fromId, text, sentAtMs, ""));
-                } else if (parts.length >= 3) {
-                    String fromId = parts[1];
-                    String text = parts[2];
-                    SwingUtilities.invokeLater(() -> showPeerMessage(fromId, text, null, ""));
-                }
-            } else if (command.startsWith("MSGI|")) {
-                // MSGI|fromId|sentAtMs|avatar|image|text（avatar／text 可為空；text 可含 |）
-                String[] parts = command.split("\\|", 6);
-                if (parts.length >= 5) {
-                    String fromId = parts[1];
-                    Long sentAtMs = parseEpochMillis(parts[2]);
-                    String avatar = parts[3];
-                    String image = parts[4];
-                    String text = parts.length >= 6 ? parts[5] : "";
-                    SwingUtilities.invokeLater(() -> showPeerImageMessage(fromId, text, image, sentAtMs, avatar));
-                }
-            } else if (command.startsWith("RELAY|")) {
-                // RELAY|base64fromId|relayId|size|kind|sentAtMs|filename（filename 可含 |）
-                String[] parts = command.split("\\|", 7);
-                if (parts.length >= 7) {
-                    String fromId = PeerFileRules.decodeName(parts[1]);
-                    String relayId = parts[2];
-                    long size = parseLongOrZero(parts[3]);
-                    boolean folder = PeerFileRules.isFolderKind(parts[4]);
-                    Long sentAtMs = parseEpochMillis(parts[5]);
-                    String filename = parts[6];
-                    SwingUtilities.invokeLater(() ->
-                            showPeerRelayOffer(fromId, relayId, filename, size, folder, sentAtMs));
-                }
-            }
-        });
     }
 
     private void applyAppIcon() {
@@ -396,7 +390,10 @@ public class App extends JFrame {
         }
         baseAppIconImages = icons;
         appIconImage = icons.get(icons.size() - 1);
-        TaskbarPeerUnread.syncBadge(unreadPeerIds.size(), baseAppIconImages, this::applyPeerUnreadFrameIcons);
+        com.example.plugin.host.PeerFeature peers = peerFeature();
+        if (peers != null) {
+            peers.refreshUnreadBadge();
+        }
     }
 
     private static Image loadAppIcon(boolean dockIconSwimsuit) {
@@ -480,12 +477,6 @@ public class App extends JFrame {
             }
         };
 
-        peerRefs.lanHubPanel = serverRefs.lanHubPanel;
-        // #1368 好友與傳檔分頁的內容由主程式組好、接好事件（好友在線、聊天、送檔在核心）；
-        // 分頁本身、傳檔挑選視窗與內網迷你伺服器在好友與傳檔外掛裡。
-        PluginContext ctx = pluginContext;
-        peerTabPanel = com.example.ui.PeerTabPanel.build(peerRefs, ctx::showCloudSettings);
-        bindPeerInteractionListeners();
         // #1361 工具類外掛是 ~/.punchclock/plugins/ 底下的獨立 jar。
         ExternalPluginLoader.Result external = loadExternalPlugins();
         if (serverRefs.pluginSettingsPanel != null) {
@@ -596,12 +587,18 @@ public class App extends JFrame {
 
             @Override
             public void openRecentFriend() {
-                openRecentFriendChat();
+                com.example.plugin.host.PeerFeature peers = peerFeature();
+                if (peers != null && !peers.openRecentFriend()) {
+                    shell.openTab(tabIndex(PluginIds.PEER_TRANSFER));
+                }
             }
 
             @Override
             public void sendFile() {
-                promptSendFile();
+                com.example.plugin.host.PeerFeature peers = peerFeature();
+                if (peers != null) {
+                    peers.openTransferDialog();
+                }
             }
 
             @Override
@@ -663,10 +660,8 @@ public class App extends JFrame {
             String raw = com.example.ui.CompactShellPanels.plainText(serverRefs.heartbeatStatusLabel.getText());
             cloud = raw.isEmpty() ? "連線中…" : raw.replace("[", "").replace("]", "").trim();
         }
-        String peers = "";
-        if (peerRefs.peerStatusLabel != null) {
-            peers = com.example.ui.CompactShellPanels.plainText(peerRefs.peerStatusLabel.getText());
-        }
+        com.example.plugin.host.PeerFeature peerFeature = peerFeature();
+        String peers = peerFeature == null ? "" : peerFeature.statusLine();
         String text = peers.isEmpty() ? cloud : cloud + "  ·  " + peers;
         if (punchInMissing()) {
             // #1368 打卡外掛沒裝好：狀態列安靜提示，不跳窗、不搶焦點、不出聲
@@ -932,323 +927,12 @@ public class App extends JFrame {
         return false;
     }
 
-    private void bindPeerInteractionListeners() {
-        if (peerRefs.openChatButton != null) {
-            peerRefs.openChatButton.addActionListener(e -> openChatWithSelectedPeer());
-        }
-        if (peerRefs.transferButton != null) {
-            peerRefs.transferButton.addActionListener(e -> openTransferDialog(getSelectedPeerClientId(), this, null));
-        }
-        if (peerRefs.peerTable != null) {
-            peerRefs.peerTable.addMouseListener(new java.awt.event.MouseAdapter() {
-                @Override
-                public void mouseClicked(java.awt.event.MouseEvent e) {
-                    int row = peerRefs.peerTable.rowAtPoint(e.getPoint());
-                    if (row < 0) {
-                        return;
-                    }
-                    int viewColumn = peerRefs.peerTable.columnAtPoint(e.getPoint());
-                    if (viewColumn >= 0
-                            && peerRefs.peerTable.convertColumnIndexToModel(viewColumn)
-                            == PanelFactory.PEER_FAVORITE_COLUMN) {
-                        Object value = peerRefs.peerTableModel.getValueAt(row, 0);
-                        toggleFavoritePeer(parsePeerRowId(value != null ? value.toString() : null));
-                        return;
-                    }
-                    if (e.getClickCount() == 2) {
-                        openChatWithSelectedPeer();
-                    }
-                }
-            });
-            peerRefs.peerTable.getSelectionModel().addListSelectionListener(e -> {
-                if (!e.getValueIsAdjusting()) {
-                    refreshOpenChatButton();
-                }
-            });
-        }
-        if (peerRefs.chooseAvatarButton != null) {
-            peerRefs.chooseAvatarButton.addActionListener(e -> choosePeerAvatar());
-        }
-        if (peerRefs.clearAvatarButton != null) {
-            peerRefs.clearAvatarButton.addActionListener(e -> clearPeerAvatar());
-        }
-        if (peerRefs.statusTextField != null) {
-            peerRefs.statusTextField.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
-                @Override
-                public void insertUpdate(javax.swing.event.DocumentEvent e) {
-                    updateStatusApplyButtonState();
-                }
-
-                @Override
-                public void removeUpdate(javax.swing.event.DocumentEvent e) {
-                    updateStatusApplyButtonState();
-                }
-
-                @Override
-                public void changedUpdate(javax.swing.event.DocumentEvent e) {
-                    updateStatusApplyButtonState();
-                }
-            });
-            peerRefs.statusTextField.addActionListener(e -> applyPeerStatusFromUi());
-            peerRefs.statusTextField.addFocusListener(new java.awt.event.FocusAdapter() {
-                @Override
-                public void focusLost(java.awt.event.FocusEvent e) {
-                    applyPeerStatusFromUi();
-                }
-            });
-        }
-        if (peerRefs.statusApplyButton != null) {
-            peerRefs.statusApplyButton.addActionListener(e -> applyPeerStatusFromUi());
-        }
-        if (peerRefs.statusCancelButton != null) {
-            peerRefs.statusCancelButton.addActionListener(e -> revertPeerStatusFromUi());
-        }
-    }
-
-    /** 加入／取消最愛；好友列表會重排並存檔。 */
-    private void toggleFavoritePeer(String peerId) {
-        if (peerId == null || peerId.isBlank()) {
-            return;
-        }
-        if (!favoritePeerIds.remove(peerId)) {
-            favoritePeerIds.add(peerId);
-        }
-        saveCloudConfig();
-        peerTableUi.updatePeerTable(latestPeers);
-    }
-
-    String getSelectedPeerClientId() {
-        if (peerRefs.peerTable == null) return null;
-        int row = peerRefs.peerTable.getSelectedRow();
-        if (row < 0) return null;
-        Object value = peerRefs.peerTableModel.getValueAt(row, 0);
-        return parsePeerRowId(value != null ? value.toString() : null);
-    }
-
-    private void openChatWithSelectedPeer() {
-        String peerId = getSelectedPeerClientId();
-        if (peerId == null) {
-            appendLog("[警告] [聊天] 請先在列表中選擇一位同事");
-            return;
-        }
-        if (isSelfClientId(peerId)) {
-            appendLog("[警告] [聊天] 無法和本機聊天");
-            return;
-        }
-        openChatForUser(peerId);
-    }
-
-    /** 使用者主動開啟聊天：可搶焦點，並處理待決定的直傳。 */
-    private void openChatForUser(String peerId) {
-        if (peerId == null || peerId.isBlank()) {
-            return;
-        }
-        clearPeerUnread(peerId);
-        PeerChatWindow window = ensureChatWindow(peerId);
-        window.showAndFocus();
-        presentPendingRelayOffer(peerId, window);
-    }
-
-    private void refreshOpenChatButton() {
-        if (peerRefs.openChatButton == null) {
-            return;
-        }
-        String selected = getSelectedPeerClientId();
-        peerRefs.openChatButton.setEnabled(peerInteractionEnabled && selected != null && !isSelfClientId(selected));
-        if (peerRefs.transferButton != null) {
-            // 傳檔視窗本身可以挑好友；有選就預選，沒選也能開。
-            peerRefs.transferButton.setEnabled(peerInteractionEnabled);
-        }
-    }
-
-    private PeerChatWindow ensureChatWindow(String peerId) {
-        PeerChatWindow existing = chatWindows.get(peerId);
-        if (existing != null) {
-            return existing;
-        }
-        PeerChatWindow window = new PeerChatWindow(peerId, chatHost, appIconImage,
-                chatStore.entries(peerId), ADMIN_PEER_ID.equals(peerId));
-        window.setPeerOnline(onlinePeerIds.contains(peerId));
-        window.setInteractionEnabled(isCloudEnabled() && peerInteractionEnabled);
-        window.setFileBusy(peerFileBusy);
-        window.setPeerAvatar(peerAvatars.getOrDefault(peerId, ""));
-        window.setLocationRelativeTo(this);
-        int offset = 28 * chatWindows.size();
-        java.awt.Point origin = window.getLocation();
-        window.setLocation(origin.x + offset, origin.y + offset);
-        chatWindows.put(peerId, window);
-        return window;
-    }
-
-    /** 把一筆紀錄補到已開著的視窗（沒開視窗就只留在紀錄裡）。 */
-    private void chatAppend(String peerId, PeerChatStore.Entry entry) {
-        PeerChatWindow window = chatWindows.get(peerId);
-        if (window != null) {
-            window.append(entry);
-        }
-    }
-
-    private void chatNote(String peerId, String text) {
-        if (peerId == null || peerId.isBlank()) {
-            return;
-        }
-        chatAppend(peerId, chatStore.addNote(peerId, text, null));
-    }
-
-    private void rememberPeerAvatar(String peerId, String avatar) {
-        if (avatar == null || avatar.isBlank()) {
-            return;
-        }
-        applyPeerAvatar(peerId, avatar);
-    }
-
-    /** 以心跳 peers snapshot 為準同步頭貼；空白則清掉並讓聊天視窗改畫首字圓圈。 */
-    void applyPeerAvatarsFromSnapshot(java.util.List<PeerInfo> peers) {
-        if (peers == null) {
-            return;
-        }
-        for (PeerInfo peer : peers) {
-            if (peer == null || peer.clientId == null || peer.clientId.isBlank()) {
-                continue;
-            }
-            applyPeerAvatar(peer.clientId, peer.avatar);
-        }
-    }
-
-    private void applyPeerAvatar(String peerId, String avatar) {
-        String value = avatar == null ? "" : avatar.trim();
-        if (value.isEmpty()) {
-            peerAvatars.remove(peerId);
-        } else {
-            peerAvatars.put(peerId, value);
-        }
-        PeerChatWindow window = chatWindows.get(peerId);
-        if (window != null) {
-            window.setPeerAvatar(value);
-        }
-    }
-
-    /** 收到同事的訊息：只記紀錄與未讀標記，不開窗、不搶焦點、不出聲。 */
-    private void receiveChatMessage(String fromId, String text, String imageEncoded, Long sentAtMs, String avatar) {
-        rememberPeerAvatar(fromId, avatar);
-        InboundPeerDelivery.deliver(chatWindows, chatStore, fromId, text, imageEncoded, sentAtMs);
-        Window focused = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusedWindow();
-        if (TaskbarPeerUnread.shouldMarkPeerUnread(chatWindows.get(fromId), focused)) {
-            markPeerUnread(fromId);
-        } else {
-            clearPeerUnread(fromId);
-        }
-    }
-
-    private void markPeerUnread(String peerId) {
-        if (peerId == null || peerId.isBlank() || isSelfClientId(peerId)) {
-            return;
-        }
-        unreadPeerIds.add(peerId);
-        refreshPeerUnreadMarkers();
-    }
-
-    private void clearPeerUnread(String peerId) {
-        if (peerId == null || !unreadPeerIds.remove(peerId)) {
-            return;
-        }
-        refreshPeerUnreadMarkers();
-    }
-
-    private void refreshPeerUnreadMarkers() {
-        if (peerRefs.peerTable != null) {
-            peerRefs.peerTable.putClientProperty(PanelFactory.PEER_UNREAD_CLIENT_KEY, new LinkedHashSet<>(unreadPeerIds));
-            peerRefs.peerTable.repaint();
-        }
-        if (shell != null) {
-            shell.setFriendNavUnread(unreadPeerIds.size());
-        }
-        TaskbarPeerUnread.syncBadge(unreadPeerIds.size(), baseAppIconImages, this::applyPeerUnreadFrameIcons);
-    }
-
-    private void applyPeerUnreadFrameIcons(java.util.List<Image> icons) {
-        if (icons == null || icons.isEmpty()) {
-            return;
-        }
-        setIconImages(icons);
-        appIconImage = icons.get(icons.size() - 1);
-    }
-
-    private final PeerChatWindow.Host chatHost = new PeerChatWindow.Host() {
-        @Override
-        public boolean canSend(String peerId) {
-            return isCloudEnabled() && peerId != null && !ADMIN_PEER_ID.equals(peerId) && !isSelfClientId(peerId);
-        }
-
-        @Override
-        public void sendMessage(String peerId, String text, String imageEncoded, Consumer<Boolean> done) {
-            if (!onlinePeerIds.contains(peerId)) {
-                appendLog("[訊息] 【" + peerId + "】目前不在線，無法傳送");
-                chatNote(peerId, "對方目前離線，上線後才能傳");
-                done.accept(false);
-                return;
-            }
-            heartbeatService.sendPeerMessage(peerId, text, imageEncoded, App.this::appendLog, ok ->
-                    SwingUtilities.invokeLater(() -> {
-                        boolean sent = Boolean.TRUE.equals(ok);
-                        if (sent) {
-                            chatAppend(peerId, chatStore.addMessage(peerId, true, text, imageEncoded, null));
-                        } else {
-                            chatNote(peerId, "訊息沒有送出，請確認雲端連線");
-                        }
-                        done.accept(sent);
-                    }));
-        }
-
-        @Override
-        public boolean sendQueuedFiles(String peerId, java.awt.Component owner, java.util.List<java.nio.file.Path> files) {
-            if (peerFileBusy) {
-                UiFonts.showMessage(
-                        owner == null ? App.this : owner,
-                        "還有檔案在傳送，這一批先留在聊天視窗。",
-                        "傳送檔案",
-                        JOptionPane.INFORMATION_MESSAGE);
-                return false;
-            }
-            return sendChosenFiles(peerId, files == null ? java.util.List.of() : new ArrayList<>(files), owner, "");
-        }
-
-        @Override
-        public void chatClosed(PeerChatWindow window) {
-            chatWindows.remove(window.peerId(), window);
-        }
-
-        @Override
-        public void chatFocused(PeerChatWindow window) {
-            if (window != null) {
-                clearPeerUnread(window.peerId());
-            }
-        }
-    };
-
-    private void refreshChatWindows() {
-        boolean cloud = isCloudEnabled() && peerInteractionEnabled;
-        for (PeerChatWindow window : chatWindows.values()) {
-            window.setInteractionEnabled(cloud);
-            window.setPeerOnline(onlinePeerIds.contains(window.peerId()));
-            window.setFileBusy(peerFileBusy);
-        }
-    }
-
     private HomeBrief buildHomeBrief() {
-        String recentName = "還沒有好友";
-        String recentState = "";
-        PeerInfo recent = mostRecentPeer();
-        BufferedImage recentFace = null;
-        boolean recentKnown = false;
-        if (recent != null) {
-            recentName = recent.clientId;
-            recentState = "ONLINE".equalsIgnoreCase(recent.status) ? "在線" : "離線";
-            recentFace = recentFace(recent);
-            recentKnown = true;
-        } else if (!isCloudEnabled()) {
-            recentName = "雲端未啟用";
-        }
+        com.example.plugin.host.PeerFeature peerFeature = peerFeature();
+        com.example.plugin.host.PeerFeature.HomeFriends friends = peerFeature == null
+                ? com.example.plugin.host.PeerFeature.HomeFriends.NONE : peerFeature.homeSummary();
+        // 好友外掛沒裝：沒有好友、沒有雲端，首頁不放任何好友資訊。
+        String recentName = peerFeature == null ? "" : friends.recentName;
         boolean cloud = isCloudEnabled();
         String cloudLabel = "未啟用";
         if (cloud) {
@@ -1261,8 +945,8 @@ public class App extends JFrame {
         List<CheckInHistoryEntry> history = showCheckIn && historyService != null
                 ? historyService.getRecent() : List.of();
         return HomeBrief.collect(
-                tasks, history, onlinePeerIds.size(), recentName, recentState,
-                recentFace, recentKnown, cloud, cloudLabel);
+                tasks, history, friends.onlineCount, recentName, friends.recentState,
+                friends.recentFace, friends.recentKnown, cloud, cloudLabel);
     }
 
     private boolean isCheckInUiVisible() {
@@ -1287,707 +971,6 @@ public class App extends JFrame {
         }
     }
 
-    private BufferedImage recentFace(PeerInfo recent) {
-        if (recent == null || recent.clientId == null) {
-            return null;
-        }
-        String encoded = peerAvatars.getOrDefault(recent.clientId, "");
-        if (recent.clientId.equals(cachedAvatarId) && encoded.equals(cachedAvatarEncoded)) {
-            return cachedAvatar;
-        }
-        cachedAvatarId = recent.clientId;
-        cachedAvatarEncoded = encoded;
-        cachedAvatar = PeerAvatar.decode(encoded);
-        return cachedAvatar;
-    }
-
-    private PeerInfo mostRecentPeer() {
-        PeerInfo bestOnline = null;
-        long bestOnlineAt = Long.MIN_VALUE;
-        PeerInfo bestAny = null;
-        long bestAnyAt = Long.MIN_VALUE;
-        for (PeerInfo peer : latestPeers) {
-            if (peer == null) {
-                continue;
-            }
-            long seenAt = peerSeenAt(peer);
-            if (bestAny == null || seenAt >= bestAnyAt) {
-                bestAny = peer;
-                bestAnyAt = seenAt;
-            }
-            if ("ONLINE".equalsIgnoreCase(peer.status) && (bestOnline == null || seenAt >= bestOnlineAt)) {
-                bestOnline = peer;
-                bestOnlineAt = seenAt;
-            }
-        }
-        return bestOnline != null ? bestOnline : bestAny;
-    }
-
-    private static long peerSeenAt(PeerInfo peer) {
-        if (peer.lastSeen == null || peer.lastSeen.isBlank()) {
-            return Long.MIN_VALUE;
-        }
-        try {
-            return Instant.parse(peer.lastSeen).toEpochMilli();
-        } catch (RuntimeException ex) {
-            return Long.MIN_VALUE;
-        }
-    }
-
-    private void openRecentFriendChat() {
-        PeerInfo recent = mostRecentPeer();
-        if (!isCloudEnabled() || recent == null || recent.clientId == null || recent.clientId.isBlank()) {
-            shell.openTab(tabIndex(PluginIds.PEER_TRANSFER));
-            return;
-        }
-        openChatForUser(recent.clientId);
-    }
-
-    private void promptSendFile() {
-        openTransferDialog(null, this, List.of());
-    }
-
-    /** 首頁與聊天室共用的傳送視窗。preselectId 有在線就先勾選；initialFiles 先放進清單，按傳送才送出。 */
-    private void openTransferDialog(String preselectId, java.awt.Component owner, java.util.List<Path> initialFiles) {
-        if (owner == null) {
-            owner = this;
-        }
-        if (preselectId != null && preselectId.isBlank()) {
-            appendLog("[警告] [檔案] 請先選擇一位同事");
-            return;
-        }
-        if (isSelfClientId(preselectId)) {
-            appendLog("[警告] [檔案] 無法傳送檔案給本機");
-            return;
-        }
-        if (!isCloudEnabled()) {
-            UiFonts.showMessage(owner, "請先到設定啟用雲端，才能傳檔。", "傳送檔案", JOptionPane.INFORMATION_MESSAGE);
-            shell.openTab(tabIndex(PluginIds.PEER_TRANSFER));
-            return;
-        }
-        List<com.example.ui.TransferPick.Friend> friends = transferFriends();
-        if (preselectId != null && friends.stream().noneMatch(friend -> preselectId.equals(friend.clientId))) {
-            friends.add(new com.example.ui.TransferPick.Friend(
-                    preselectId,
-                    onlinePeerIds.contains(preselectId),
-                    "",
-                    peerAvatars.getOrDefault(preselectId, "")));
-        }
-        if (friends.isEmpty()) {
-            UiFonts.showMessage(owner, "目前沒有可傳送的好友。", "傳送檔案", JOptionPane.INFORMATION_MESSAGE);
-            shell.openTab(tabIndex(PluginIds.PEER_TRANSFER));
-            return;
-        }
-        com.example.plugin.host.PeerFeature peers = peerFeature();
-        if (peers == null) {
-            appendLog("[檔案] 好友與傳檔外掛沒有載入，無法挑選檔案（設定 → 外掛）");
-            return;
-        }
-        com.example.ui.TransferPick.Result picked = peers.pickTransfer(owner, friends, preselectId, initialFiles);
-        if (picked == null) {
-            return;
-        }
-        if (picked.clientIds().size() == 1) {
-            sendChosenFiles(picked.clientIds().get(0), picked.files(), owner, picked.note());
-        } else {
-            sendChosenFilesToMany(picked.clientIds(), picked.files(), owner, picked.note());
-        }
-    }
-
-    private List<com.example.ui.TransferPick.Friend> transferFriends() {
-        List<com.example.ui.TransferPick.Friend> friends = new ArrayList<>();
-        for (PeerInfo peer : latestPeers) {
-            if (peer == null || peer.clientId == null || peer.clientId.isBlank() || isSelfClientId(peer.clientId)) {
-                continue;
-            }
-            friends.add(new com.example.ui.TransferPick.Friend(
-                    peer.clientId,
-                    "ONLINE".equalsIgnoreCase(peer.status),
-                    peer.appVersion,
-                    peerAvatars.getOrDefault(peer.clientId, "")));
-        }
-        return friends;
-    }
-
-    private enum SendEnd { OK, FAILED, CANCELLED }
-
-    private static void endSend(java.util.function.Consumer<SendEnd> finished, SendEnd end) {
-        if (finished != null) {
-            finished.accept(end);
-        }
-    }
-
-    /**
-     * 同一批檔案依序傳給多位同事（一次只跑一位，避免進度視窗與忙碌狀態互相打架）。
-     * 每位仍各自壓縮、上傳；全部結束後只彙總提示一次。使用者取消其中一位就停止後面的人。
-     */
-    private void sendChosenFilesToMany(java.util.List<String> clientIds, java.util.List<Path> files,
-                                       java.awt.Component owner, String note) {
-        if (owner == null) {
-            owner = this;
-        }
-        if (clientIds == null || clientIds.isEmpty() || files == null || files.isEmpty()) {
-            return;
-        }
-        java.util.List<String> queue = new ArrayList<>();
-        for (String id : clientIds) {
-            if (id == null || id.isBlank() || queue.contains(id)) {
-                continue;
-            }
-            if (isSelfClientId(id)) {
-                appendLog("[警告] [檔案] 無法傳送檔案給本機");
-                continue;
-            }
-            queue.add(id);
-        }
-        BatchSend batch = new BatchSend(queue, new ArrayList<>(files), owner, note == null ? "" : note);
-        batch.next();
-    }
-
-    /** 多人傳送的進行狀態。所有方法都在 EDT 上執行。 */
-    private final class BatchSend {
-        private final java.util.List<String> queue;
-        private final java.util.List<Path> files;
-        private final java.awt.Component owner;
-        private final String note;
-        private final java.util.List<String> sent = new ArrayList<>();
-        private final java.util.List<String> failed = new ArrayList<>();
-        private int index;
-        private boolean stopped;
-
-        private BatchSend(java.util.List<String> queue, java.util.List<Path> files,
-                          java.awt.Component owner, String note) {
-            this.queue = queue;
-            this.files = files;
-            this.owner = owner;
-            this.note = note;
-        }
-
-        void next() {
-            if (stopped || index >= queue.size()) {
-                summarize();
-                return;
-            }
-            String id = queue.get(index++);
-            java.util.function.Consumer<SendEnd> finished = end -> {
-                if (end == SendEnd.OK) {
-                    sent.add(id);
-                } else if (end == SendEnd.CANCELLED) {
-                    failed.add(id + "（已取消）");
-                    stopped = true;
-                } else {
-                    failed.add(id);
-                }
-                next();
-            };
-            if (onlinePeerIds.contains(id)) {
-                startRelaySend(id, files, owner, finished, true);
-                sendTransferNote(id, note);
-            } else {
-                appendLog("[檔案] 【" + id + "】目前不在線，無法傳檔");
-                failed.add(id + "（不在線）");
-                next();
-            }
-        }
-
-        private void summarize() {
-            if (stopped) {
-                for (int i = index; i < queue.size(); i++) {
-                    failed.add(queue.get(i) + "（未傳送）");
-                }
-            }
-            if (sent.isEmpty() && failed.isEmpty()) {
-                return;
-            }
-            if (!sent.isEmpty()) {
-                celebrateTransfer();
-            }
-            StringBuilder text = new StringBuilder();
-            text.append("已傳送給 ").append(sent.size()).append(" 位");
-            if (!sent.isEmpty()) {
-                text.append("：").append(String.join("、", sent));
-            }
-            if (!failed.isEmpty()) {
-                text.append("\n未完成 ").append(failed.size()).append(" 位：").append(String.join("、", failed));
-            }
-            appendLog("[檔案] " + text.toString().replace('\n', ' '));
-            UiFonts.showMessage(owner, text.toString(), "傳送檔案",
-                    failed.isEmpty() ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.WARNING_MESSAGE);
-        }
-    }
-
-    /** @return 已經開始直傳。離線或沒有檔案時為 false。 */
-    private boolean sendChosenFiles(String toClientId, java.util.List<Path> files, java.awt.Component owner, String note) {
-        if (owner == null) {
-            owner = this;
-        }
-        if (toClientId == null || toClientId.isBlank() || files == null || files.isEmpty()) {
-            return false;
-        }
-        if (isSelfClientId(toClientId)) {
-            appendLog("[警告] [檔案] 無法傳送檔案給本機");
-            return false;
-        }
-        if (!onlinePeerIds.contains(toClientId)) {
-            appendLog("[檔案] 【" + toClientId + "】目前不在線，無法傳檔");
-            UiFonts.showWarning(
-                    owner,
-                    "【" + toClientId + "】目前不在線，無法傳檔。\n雙方都要在線才能直傳。",
-                    "傳送檔案");
-            return false;
-        }
-        startRelaySend(toClientId, files, owner);
-        sendTransferNote(toClientId, note);
-        return true;
-    }
-
-    /** 傳檔視窗的選填訊息走原本的同事訊息，不改檔案協定。 */
-    private void sendTransferNote(String toClientId, String note) {
-        if (note == null || note.isBlank() || toClientId == null || toClientId.isBlank()) {
-            return;
-        }
-        String text = note.trim();
-        heartbeatService.sendPeerMessage(toClientId, text, this::appendLog, ok ->
-                SwingUtilities.invokeLater(() -> {
-                    if (Boolean.TRUE.equals(ok)) {
-                        chatAppend(toClientId, chatStore.addMessage(toClientId, true, text, "", null));
-                    }
-                }));
-    }
-
-    private void setSendFileBusy(boolean busy) {
-        peerFileBusy = busy;
-        refreshChatWindows();
-    }
-
-    /** 對方在線：即時直傳，伺服器只在記憶體轉手、不留檔。 */
-    private void startRelaySend(String toClientId, java.util.List<Path> files, java.awt.Component owner) {
-        startRelaySend(toClientId, files, owner, null, false);
-    }
-
-    /**
-     * @param finished 這位收件人傳送流程結束後呼叫，可為 null
-     * @param quiet    多人批次傳送時為 true：不跳每人一次的成功訊息，也不在每人完成時放動畫
-     */
-    private void startRelaySend(String toClientId, java.util.List<Path> files, java.awt.Component owner,
-                                java.util.function.Consumer<SendEnd> finished, boolean quiet) {
-        setSendFileBusy(true);
-        PeerChatWindow chat = ensureChatWindow(toClientId);
-        chat.showAndFocus();
-        PeerChatRelayCard card = chat.addRelayCard();
-        TransferCancel cancel = new TransferCancel();
-        card.setOnCancel(cancel::cancel);
-        String displayName = HeartbeatService.displayNameOf(files);
-        card.showOutboundTransfer(displayName, "");
-        card.setPreparing(files.size() > 1
-                ? "正在壓縮 " + files.size() + " 個項目…"
-                : Files.isDirectory(files.get(0))
-                ? "正在壓縮資料夾「" + displayName + "」…"
-                : "正在通知【" + toClientId + "】…");
-        StringBuilder failDetail = new StringBuilder();
-        heartbeatService.sendPeerFileRelay(
-                toClientId,
-                files,
-                msg -> {
-                    appendLog(msg);
-                    if (msg != null && msg.contains("[失敗]")) {
-                        failDetail.setLength(0);
-                        failDetail.append(msg);
-                    }
-                },
-                (done, total) -> card.setProgress(done, total, true),
-                card::setStatus,
-                cancel,
-                outcome -> SwingUtilities.invokeLater(() -> {
-                    setSendFileBusy(false);
-                    switch (outcome) {
-                        case DELIVERED:
-                            card.finishSuccess(true, displayName);
-                            chatNote(toClientId, "已直傳「" + displayName + "」");
-                            if (!quiet) {
-                                celebrateTransfer();
-                            }
-                            endSend(finished, SendEnd.OK);
-                            break;
-                        case UNSUPPORTED_SERVER:
-                            card.finishFailure("伺服器尚未支援直傳，請更新雲端後再試。");
-                            if (!quiet) {
-                                UiFonts.showWarning(owner, "伺服器尚未支援直傳，請更新雲端後再試。", "傳送檔案");
-                            }
-                            endSend(finished, SendEnd.FAILED);
-                            break;
-                        case RECIPIENT_UNAVAILABLE:
-                            card.finishFailure("【" + toClientId + "】目前無法直傳。");
-                            if (!quiet) {
-                                UiFonts.showWarning(
-                                        owner,
-                                        "【" + toClientId + "】目前無法直傳（剛離線，或桌面端版本較舊）。",
-                                        "傳送檔案");
-                            }
-                            endSend(finished, SendEnd.FAILED);
-                            break;
-                        case FAILED:
-                            String detail = failDetail.toString().trim();
-                            card.finishFailure(detail.isEmpty()
-                                    ? "直傳沒有完成。對方可能拒收、逾時未接收，或連線中斷。"
-                                    : detail);
-                            if (!quiet) {
-                                UiFonts.showWarning(
-                                        owner,
-                                        "直傳沒有完成。對方可能拒收、逾時未接收，或連線中斷。"
-                                                + (detail.isEmpty() ? "" : "\n\n" + detail),
-                                        "傳送檔案");
-                            }
-                            endSend(finished, SendEnd.FAILED);
-                            break;
-                        case CANCELLED:
-                            card.finishCancelled();
-                            endSend(finished, SendEnd.CANCELLED);
-                            break;
-                        default:
-                            card.finishFailure("直傳沒有完成。");
-                            endSend(finished, SendEnd.FAILED);
-                            break;
-                    }
-                }));
-    }
-
-    /**
-     * 在線排前面，離線排後面。最愛只在同一組裡排最上面，組內維持原本順序。
-     */
-    static List<PeerInfo> orderPeers(List<PeerInfo> peers, Set<String> favorites) {
-        return AppPeerOrdering.orderPeers(peers, favorites);
-    }
-
-    boolean isCloudEnabled() {
-        return serverRefs.enableServerCheckBox != null && serverRefs.enableServerCheckBox.isSelected();
-    }
-
-    void setPeerInteractionEnabled(boolean enabled) {
-        peerInteractionEnabled = enabled;
-        refreshOpenChatButton();
-        refreshChatWindows();
-    }
-
-    String parsePeerRowId(String displayId) {
-        if (displayId == null) {
-            return null;
-        }
-        if (displayId.endsWith(SELF_PEER_SUFFIX)) {
-            return displayId.substring(0, displayId.length() - SELF_PEER_SUFFIX.length());
-        }
-        return displayId;
-    }
-
-    private boolean isSelfClientId(String clientId) {
-        return clientId != null && clientId.equals(heartbeatService.getClientId());
-    }
-
-    /** 傳檔完成時笑一下。進度更新不要呼叫。 */
-    private void celebrateTransfer() {
-        if (shell != null) {
-            shell.flashEvent("傳檔完成了。", 4000L);
-        }
-    }
-
-    /** 舊版客戶端仍可能送出的 21 點協定字串；靜默忽略。 */
-    static boolean isQuietlyIgnoredPeerText(String text) {
-        return text != null && text.startsWith("GAME|bj|v1|");
-    }
-
-    private void showPeerMessage(String fromId, String text, Long sentAtMs, String avatar) {
-        if (isQuietlyIgnoredPeerText(text)) {
-            return;
-        }
-        String timeLabel = formatPeerMessageTime(sentAtMs);
-        appendLog("[訊息] 【戳】（" + timeLabel + "）來自【" + fromId + "】：" + text);
-        receiveChatMessage(fromId, text, "", sentAtMs, avatar);
-    }
-
-    private void showPeerImageMessage(String fromId, String text, String imageEncoded, Long sentAtMs, String avatar) {
-        String timeLabel = formatPeerMessageTime(sentAtMs);
-        String safeText = text == null ? "" : text;
-        java.util.List<String> images = ChatProtocol.splitPeerImages(imageEncoded);
-        int count = images == null ? 1 : images.size();
-        appendLog("[訊息] 【戳】（" + timeLabel + "）來自【" + fromId + "】（含"
-                + (count > 1 ? " " + count + " 張圖片" : "圖片") + "）："
-                + (safeText.isEmpty() ? "（僅圖片）" : safeText));
-        receiveChatMessage(fromId, safeText, imageEncoded, sentAtMs, avatar);
-    }
-
-    private void showPeerRelayOffer(String fromId, String relayId, String filename, long size,
-                                    boolean folder, Long sentAtMs) {
-        String timeLabel = formatPeerMessageTime(sentAtMs);
-        String sanitized = PeerFileRules.sanitizeFilename(filename);
-        String safeName = sanitized.isEmpty() ? "download" : sanitized;
-        String sizeLabel = PeerFileRules.formatSize(Math.max(0, size));
-        appendLog("[檔案] （" + timeLabel + "）【" + fromId + "】要直傳「" + safeName + "」（" + sizeLabel + "）");
-        chatNote(fromId, "對方要直傳「" + safeName + "」（" + sizeLabel + "）");
-        pendingRelayOffers.put(relayId, new PendingRelayOffer(fromId, relayId, safeName, size, folder, sentAtMs));
-        PeerChatWindow openWindow = InboundPeerRelayOffer.openChatWindow(chatWindows, fromId);
-        if (openWindow != null) {
-            presentPendingRelayOffer(fromId, openWindow);
-        } else {
-            markPeerUnread(fromId);
-        }
-    }
-
-    private void presentPendingRelayOffer(String peerId, PeerChatWindow window) {
-        if (peerId == null || window == null) {
-            return;
-        }
-        java.util.List<PendingRelayOffer> offers = new java.util.ArrayList<>();
-        for (Map.Entry<String, PendingRelayOffer> entry : pendingRelayOffers.entrySet()) {
-            PendingRelayOffer offer = entry.getValue();
-            if (peerId.equals(offer.fromId)) {
-                offers.add(offer);
-            }
-        }
-        if (offers.isEmpty()) {
-            return;
-        }
-        for (PendingRelayOffer offer : offers) {
-            pendingRelayOffers.remove(offer.relayId);
-            String sizeLabel = PeerFileRules.formatSize(Math.max(0, offer.size));
-            PeerChatRelayCard card = window.addRelayCard();
-            card.showInboundOffer(
-                    offer.fromId,
-                    offer.safeName,
-                    sizeLabel,
-                    offer.folder,
-                    PeerFileRules.RELAY_ACCEPT_TIMEOUT_MS,
-                    () -> pickRelaySavePath(offer.fromId, offer.relayId, offer.safeName, window, card),
-                    () -> {
-                        declineRelay(offer.relayId);
-                        card.setOfferClosed("已拒收");
-                        appendLog("[檔案] 已拒收「" + offer.safeName + "」");
-                    });
-        }
-    }
-
-    private static final class PendingRelayOffer {
-        final String fromId;
-        final String relayId;
-        final String safeName;
-        final long size;
-        final boolean folder;
-        final Long sentAtMs;
-
-        PendingRelayOffer(String fromId, String relayId, String safeName, long size, boolean folder, Long sentAtMs) {
-            this.fromId = fromId;
-            this.relayId = relayId;
-            this.safeName = safeName;
-            this.size = size;
-            this.folder = folder;
-            this.sentAtMs = sentAtMs;
-        }
-    }
-
-    private void declineRelay(String relayId) {
-        heartbeatService.declinePeerRelay(relayId, this::appendLog);
-    }
-
-    /** 選儲存位置不佔住畫面，採用非模態檔案對話框。 */
-    private void pickRelaySavePath(String fromId, String relayId, String safeName, Component dialogParent,
-                                   PeerChatRelayCard offerCard) {
-        JFileChooser chooser = UiFonts.fileChooser();
-        chooser.setDialogTitle("儲存同事直傳的檔案");
-        Path downloadDir = PeerFileRules.defaultDownloadDirectory();
-        chooser.setCurrentDirectory(downloadDir.toFile());
-        chooser.setSelectedFile(downloadDir.resolve(safeName).toFile());
-        UiFonts.showModelessSave(dialogParent, chooser, file -> {
-            if (file == null) {
-                declineRelay(relayId);
-                appendLog("[檔案] 已取消儲存「" + safeName + "」");
-                offerCard.setOfferClosed("已取消（未選儲存位置）");
-                return;
-            }
-            Path dest = PeerFileRules.resolveSavePath(file.toPath(), safeName);
-            if (Files.exists(dest)) {
-                UiFonts.showModelessConfirm(
-                        dialogParent,
-                        "檔案已存在，要覆蓋嗎？\n" + dest.toAbsolutePath(),
-                        "儲存檔案",
-                        "覆蓋",
-                        "取消",
-                        () -> startRelayReceive(fromId, relayId, safeName, dest, dialogParent, offerCard),
-                        () -> {
-                            declineRelay(relayId);
-                            appendLog("[檔案] 已取消覆蓋「" + dest.getFileName() + "」");
-                            offerCard.setOfferClosed("已取消（不覆蓋）");
-                        });
-                return;
-            }
-            startRelayReceive(fromId, relayId, safeName, dest, dialogParent, offerCard);
-        }, () -> {
-            declineRelay(relayId);
-            appendLog("[檔案] 已取消儲存「" + safeName + "」");
-            offerCard.setOfferClosed("已取消（未選儲存位置）");
-        });
-    }
-
-    private void startRelayReceive(
-            String fromId, String relayId, String safeName, Path dest, Component dialogParent,
-            PeerChatRelayCard offerCard) {
-        StringBuilder failDetail = new StringBuilder();
-        PeerChatWindow chat = dialogParent instanceof PeerChatWindow
-                ? (PeerChatWindow) dialogParent
-                : ensureChatWindow(fromId);
-        PeerChatRelayCard card = chat.addRelayCard();
-        TransferCancel cancel = new TransferCancel();
-        card.setOnCancel(cancel::cancel);
-        // 開始接收了：上方「請在 3 分鐘內決定」的確認卡收起來，只留進度卡
-        offerCard.collapse();
-        card.showInboundTransfer(safeName, "");
-        card.setPreparing("正在連線，等待【" + fromId + "】送出「" + safeName + "」…");
-        heartbeatService.receivePeerRelay(relayId, dest, msg -> {
-            appendLog(msg);
-            if (msg != null && (msg.contains("[失敗]") || msg.contains("[警告]"))) {
-                failDetail.setLength(0);
-                failDetail.append(msg);
-            }
-        }, (done, total) -> card.setProgress(done, total, false), card::setStatus, cancel, ok ->
-                SwingUtilities.invokeLater(() -> {
-                    if (ok) {
-                        celebrateTransfer();
-                        card.showSaved(dest);
-                    } else if (!cancel.isCancelled()) {
-                        String detail = failDetail.toString().trim();
-                        card.finishFailure(detail.isEmpty()
-                                ? "直傳沒有完成。對方可能已取消或離線。"
-                                : detail);
-                    } else {
-                        card.finishCancelled();
-                    }
-                }));
-    }
-
-    private Path avatarFile() {
-        return PeerAvatar.fileBeside(configPersistenceService.getSavePath());
-    }
-
-    private void applyAvatarFromConfig(ConfigPersistenceService.CloudConfig config) {
-        String encoded = "";
-        if (config != null && config.customAvatar) {
-            encoded = PeerAvatar.loadEncoded(avatarFile());
-            if (encoded.isEmpty()) {
-                config.customAvatar = false;
-            }
-        }
-        if (encoded.isEmpty()) {
-            encoded = PeerAvatar.defaultEncoded();
-        }
-        heartbeatService.setAvatarEncoded(encoded);
-        refreshAvatarPreview(encoded);
-    }
-
-    private void applyPeerStatusFromConfig(ConfigPersistenceService.CloudConfig config) {
-        String text = config == null ? "" : com.example.PeerFileRules.sanitizeStatusText(config.statusText);
-        heartbeatService.setStatusText(text);
-        if (peerRefs.statusTextField != null) {
-            String shown = peerRefs.statusTextField.getText();
-            if (!text.equals(shown)) {
-                peerRefs.statusTextField.setText(text);
-            }
-            com.example.ui.ConfirmEditSupport.setCommitted(peerRefs.statusTextField, text);
-        }
-        if (appConfig != null) {
-            appConfig.statusText = text;
-        }
-        updateStatusApplyButtonState();
-    }
-
-    private void applyPeerStatusFromUi() {
-        if (peerRefs.statusTextField == null || suppressConfigSave) {
-            return;
-        }
-        String text = com.example.PeerFileRules.sanitizeStatusText(peerRefs.statusTextField.getText());
-        if (!text.equals(peerRefs.statusTextField.getText())) {
-            peerRefs.statusTextField.setText(text);
-            return;
-        }
-        boolean statusChanged = !text.equals(com.example.PeerFileRules.sanitizeStatusText(heartbeatService.getStatusText()));
-        heartbeatService.setStatusText(text);
-        if (appConfig != null) {
-            appConfig.statusText = text;
-        }
-        saveCloudConfig();
-        if (statusChanged) {
-            showQuietNotice(text.isEmpty() ? "已清除狀態" : "狀態已儲存");
-        }
-        com.example.ui.ConfirmEditSupport.setCommitted(peerRefs.statusTextField, text);
-        updateStatusApplyButtonState();
-    }
-
-    private void revertPeerStatusFromUi() {
-        if (peerRefs.statusTextField == null) {
-            return;
-        }
-        com.example.ui.ConfirmEditSupport.revertText(peerRefs.statusTextField);
-        updateStatusApplyButtonState();
-    }
-
-    private void updateStatusApplyButtonState() {
-        if (peerRefs.statusTextField == null) {
-            return;
-        }
-        String draft = com.example.PeerFileRules.sanitizeStatusText(peerRefs.statusTextField.getText());
-        String effective = com.example.PeerFileRules.sanitizeStatusText(heartbeatService.getStatusText());
-        boolean dirty = com.example.ui.ConfirmEditSupport.isDirty(draft, effective);
-        com.example.ui.ConfirmEditSupport.syncButtons(
-                peerRefs.statusApplyButton, peerRefs.statusCancelButton, dirty, dirty);
-    }
-
-    private void refreshAvatarPreview(String encoded) {
-        if (peerRefs.avatarPreview == null) {
-            return;
-        }
-        peerRefs.avatarPreview.setIcon(PeerAvatar.previewIcon(
-                encoded, PeerAvatar.defaultSource(), PeerAvatar.PREVIEW_SIZE));
-        if (peerRefs.clearAvatarButton != null) {
-            boolean custom = appConfig != null
-                    && appConfig.customAvatar;
-            peerRefs.clearAvatarButton.setEnabled(custom);
-        }
-    }
-
-    private void choosePeerAvatar() {
-        JFileChooser chooser = UiFonts.fileChooser();
-        chooser.setDialogTitle("選擇大頭照");
-        chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
-                "圖片檔 (JPG / PNG / GIF)", "jpg", "jpeg", "png", "gif"));
-        int result = UiFonts.showOpenDialog(chooser, this);
-        if (result != JFileChooser.APPROVE_OPTION || chooser.getSelectedFile() == null) {
-            return;
-        }
-        try {
-            String encoded = PeerAvatar.importImage(chooser.getSelectedFile().toPath(), avatarFile());
-            heartbeatService.setAvatarEncoded(encoded);
-            if (appConfig != null) {
-                appConfig.customAvatar = true;
-            }
-            refreshAvatarPreview(encoded);
-            saveCloudConfig();
-            appendLog("[設定] 已更新訊息大頭照，對方下次收到訊息或圖片時會看到");
-        } catch (Exception ex) {
-            appendLog("[失敗] 無法使用這張大頭照：" + ex.getMessage());
-            UiFonts.showWarning(
-                    this,
-                    "無法讀取這張圖片，請改選 JPG、PNG 或 GIF。",
-                    "大頭照");
-        }
-    }
-
-    private void clearPeerAvatar() {
-        PeerAvatar.deleteFile(avatarFile());
-        heartbeatService.setAvatarEncoded(PeerAvatar.defaultEncoded());
-        if (appConfig != null) {
-            appConfig.customAvatar = false;
-        }
-        refreshAvatarPreview(PeerAvatar.defaultEncoded());
-        saveCloudConfig();
-        appendLog("[設定] 已還原預設大頭照");
-    }
 
     private void applyCharacterTheme(CharacterTheme theme, boolean persist) {
         CharacterTheme next = theme == null ? CharacterTheme.SWEATER : theme;
@@ -2002,96 +985,24 @@ public class App extends JFrame {
         }
     }
 
-    private static Long parseEpochMillis(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        try {
-            return Long.parseLong(raw.trim());
-        } catch (NumberFormatException ex) {
-            return null;
-        }
-    }
-
-    private static long parseLongOrZero(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return 0L;
-        }
-        try {
-            return Long.parseLong(raw.trim());
-        } catch (NumberFormatException ex) {
-            return 0L;
-        }
-    }
-
-    private static String formatPeerMessageTime(Long epochMs) {
-        LocalDateTime time = (epochMs != null && epochMs > 0)
-                ? java.time.LocalDateTime.ofInstant(
-                        java.time.Instant.ofEpochMilli(epochMs),
-                        java.time.ZoneId.systemDefault())
-                : LocalDateTime.now();
-        return time.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
-    }
 
     private void bindCloudEventListeners() {
         serverRefs.enableServerCheckBox.addActionListener(e -> {
-            boolean enabled = serverRefs.enableServerCheckBox.isSelected();
             syncCloudConnectionFieldsEnabled();
-            if (enabled) {
-                appendLog("[連線] 已勾選啟用雲端狀態回報，啟動單向心跳中...");
-                peerTableUi.refreshPeerInteractionState();
-                startHeartbeatService();
-            } else {
-                appendLog("[離線] 已取消勾選，斷開雲端狀態回報（本機獨立運作模式）。");
-                heartbeatService.stopHeartbeat();
-                serverRefs.heartbeatStatusLabel.setText("[離線] 未連線 (已停用)");
-                serverRefs.heartbeatStatusLabel.setForeground(NightTheme.MUTED);
-                peerTableUi.refreshPeerInteractionState();
+            com.example.plugin.host.PeerFeature peers = peerFeature();
+            if (peers != null) {
+                peers.cloudToggled(isCloudChecked());
             }
+            refreshMainStatusBar();
             saveCloudConfig();
         });
-        peerRefs.clientIdCombo.addActionListener(e -> applyClientIdFromUI(true));
-        java.awt.Component editor = peerRefs.clientIdCombo.getEditor().getEditorComponent();
-        editor.addFocusListener(new java.awt.event.FocusAdapter() {
-            @Override
-            public void focusLost(java.awt.event.FocusEvent e) {
-                applyClientIdFromUI(true);
-            }
-        });
-        peerRefs.clientIdCombo.addItemListener(e -> {
-            if (e.getStateChange() == ItemEvent.SELECTED) {
-                updateClientIdApplyButtonState();
-            }
-        });
-        if (editor instanceof javax.swing.text.JTextComponent) {
-            javax.swing.text.JTextComponent textEditor = (javax.swing.text.JTextComponent) editor;
-            textEditor.getDocument().addDocumentListener(new DocumentListener() {
-                @Override
-                public void insertUpdate(DocumentEvent ev) {
-                    updateClientIdApplyButtonState();
-                }
-
-                @Override
-                public void removeUpdate(DocumentEvent ev) {
-                    updateClientIdApplyButtonState();
-                }
-
-                @Override
-                public void changedUpdate(DocumentEvent ev) {
-                    updateClientIdApplyButtonState();
-                }
-            });
-        }
-        if (peerRefs.clientIdApplyButton != null) {
-            peerRefs.clientIdApplyButton.addActionListener(e -> applyClientIdFromUI(true));
-        }
-        if (peerRefs.clientIdCancelButton != null) {
-            peerRefs.clientIdCancelButton.addActionListener(e -> revertClientIdFromUi());
-        }
         if (serverRefs.trustAllSslCheckBox != null) {
             serverRefs.trustAllSslCheckBox.addActionListener(e -> {
                 boolean trust = serverRefs.trustAllSslCheckBox.isSelected();
-                heartbeatService.setTrustAllSsl(trust);
+                com.example.plugin.host.PeerFeature peers = peerFeature();
+                if (peers != null) {
+                    peers.trustAllSslChanged(trust);
+                }
                 relayProxyService.setTrustAllSsl(trust);
                 CloudEndpointSettings.setTrustAllSsl(trust);
                 appendLog(trust
@@ -2183,7 +1094,7 @@ public class App extends JFrame {
     void exitApplication() {
         saveCloudConfig();
         pluginManager.stopAll();
-        heartbeatService.stopHeartbeat();
+        shutdownPeers();
         relayProxyService.stop();
         if (countdownTimer != null) {
             countdownTimer.stop();
@@ -2240,8 +1151,6 @@ public class App extends JFrame {
             applyDockIconSwimsuitSelection(config);
             applyCloseActionSelection(config);
             applyHomeIllustrationRotation(config);
-            applyAvatarFromConfig(config);
-            applyPeerStatusFromConfig(config);
             UiFonts.setRememberedOpenDirectory(config.lastOpenDirectory);
         } finally {
             suppressConfigSave = false;
@@ -2259,14 +1168,6 @@ public class App extends JFrame {
     }
 
     private void applyServerConfig(ConfigPersistenceService.CloudConfig config) {
-        favoritePeerIds.clear();
-        if (config.favoritePeers != null) {
-            for (String id : config.favoritePeers) {
-                if (id != null && !id.isBlank()) {
-                    favoritePeerIds.add(id.trim());
-                }
-            }
-        }
         if (serverRefs.serverUrlCombo != null && config.serverUrl != null) {
             CloudEndpointSettings.setServerUrl(config.serverUrl);
             RecentValuesHelper.applyHistory(serverRefs.serverUrlCombo, config.recentServerUrls, config.serverUrl);
@@ -2276,31 +1177,24 @@ public class App extends JFrame {
                 serverHistoryMenuBound = true;
             }
         }
-        if (peerRefs.clientIdCombo != null && config.clientId != null) {
-            ensureClientIdOption(config.clientId);
-            peerRefs.clientIdCombo.setSelectedItem(config.clientId);
-            heartbeatService.setClientId(config.clientId);
-            com.example.ui.ConfirmEditSupport.setCommitted(peerRefs.clientIdCombo, config.clientId);
-            updateClientIdApplyButtonState();
-        }
+        titleClientId = config.clientId == null ? "" : config.clientId;
         refreshWindowTitle();
         if (serverRefs.heartbeatTokenField != null && config.heartbeatToken != null) {
             serverRefs.heartbeatTokenField.setText(config.heartbeatToken);
-            heartbeatService.setHeartbeatToken(config.heartbeatToken);
         }
         if (serverRefs.enableServerCheckBox != null) {
             serverRefs.enableServerCheckBox.setSelected(config.enableServer);
         }
         if (serverRefs.trustAllSslCheckBox != null) {
             serverRefs.trustAllSslCheckBox.setSelected(config.trustAllSsl);
-            heartbeatService.setTrustAllSsl(config.trustAllSsl);
             relayProxyService.setTrustAllSsl(config.trustAllSsl);
             CloudEndpointSettings.setTrustAllSsl(config.trustAllSsl);
         }
         relayProxyUi.applyRelayConfig(config);
+        // 好友與傳檔外掛（有裝才有）套用裝置 ID、Token、最愛、大頭照、狀態與內網迷你伺服器設定。
         com.example.plugin.host.PeerFeature peers = peerFeature();
         if (peers != null) {
-            peers.applyLanConfig(config);
+            peers.applyConfig(config);
         }
         applyCharacterThemeSelection(config);
         ignoredUpdateDigest = config.ignoredUpdateDigest == null ? "" : config.ignoredUpdateDigest;
@@ -2308,7 +1202,6 @@ public class App extends JFrame {
         lastUpdateCheckMinute = lastUpdateCheckAt == null ? "" : AppClientUpdateUi.formatCheckMinute(lastUpdateCheckAt);
         clientUpdateUi.refreshLastCheckLabel();
         syncCloudConnectionFieldsEnabled();
-        peerTableUi.refreshPeerInteractionState();
     }
 
     private void applyCharacterThemeSelection(ConfigPersistenceService.CloudConfig config) {
@@ -2375,81 +1268,16 @@ public class App extends JFrame {
         }
     }
 
-    private void applyClientIdFromUI(boolean persist) {
-        if (suppressConfigSave) return;
-        if (peerRefs.clientIdCombo == null) return;
-        Object item = peerRefs.clientIdCombo.getSelectedItem();
-        if (item == null) return;
-        String clientId = item.toString().trim();
-        if (clientId.isEmpty()) return;
-
-        String previous = heartbeatService.getClientId();
-        String normalizedNew = PeerFileRules.normalizeClientId(clientId);
-        boolean changed = !normalizedNew.isEmpty() && !normalizedNew.equals(previous);
-
-        ensureClientIdOption(clientId);
-        heartbeatService.setClientId(clientId);
-        refreshWindowTitle();
-        if (!isCloudEnabled()) {
-            peerTableUi.refreshPeerInteractionState();
-        }
-        if (persist) {
-            saveCloudConfig();
-        }
-        if (changed) {
-            appendLog("[裝置] 裝置 ID 已改為 " + heartbeatService.getClientId());
-            showClientIdSavedFeedback();
-        }
-        com.example.ui.ConfirmEditSupport.setCommitted(peerRefs.clientIdCombo, heartbeatService.getClientId());
-        updateClientIdApplyButtonState();
-    }
 
     /** 把目前裝置 ID 寫進主視窗標題列與 {@code JFrame} 標題，變更後立刻更新。 */
     void refreshWindowTitle() {
-        String clientId = heartbeatService == null ? "" : heartbeatService.getClientId();
+        String clientId = titleClientId;
         WindowChrome.setWindowTitle(this, AppBranding.windowTitle(AppVersion.displayLabel(), clientId));
     }
 
-    private void revertClientIdFromUi() {
-        if (peerRefs.clientIdCombo == null) {
-            return;
-        }
-        boolean previous = suppressConfigSave;
-        suppressConfigSave = true;
-        try {
-            com.example.ui.ConfirmEditSupport.revertCombo(peerRefs.clientIdCombo);
-        } finally {
-            suppressConfigSave = previous;
-        }
-        updateClientIdApplyButtonState();
-    }
 
-    private String clientIdDraftFromUi() {
-        if (peerRefs.clientIdCombo == null) {
-            return "";
-        }
-        java.awt.Component editor = peerRefs.clientIdCombo.getEditor().getEditorComponent();
-        if (editor instanceof javax.swing.text.JTextComponent) {
-            return ((javax.swing.text.JTextComponent) editor).getText();
-        }
-        Object item = peerRefs.clientIdCombo.getSelectedItem();
-        return item != null ? item.toString() : "";
-    }
 
-    private void updateClientIdApplyButtonState() {
-        String draft = clientIdDraftFromUi();
-        String effective = heartbeatService.getClientId();
-        boolean canSave = ClientIdApplyUi.isApplyEnabled(draft, effective);
-        String draftNorm = com.example.PeerFileRules.normalizeClientId(draft);
-        String effectiveNorm = com.example.PeerFileRules.normalizeClientId(effective);
-        boolean dirty = com.example.ui.ConfirmEditSupport.isDirty(draftNorm, effectiveNorm);
-        com.example.ui.ConfirmEditSupport.syncButtons(
-                peerRefs.clientIdApplyButton, peerRefs.clientIdCancelButton, dirty, canSave);
-    }
 
-    private void showClientIdSavedFeedback() {
-        showQuietNotice("裝置 ID 已儲存");
-    }
 
     /** 底部狀態列的安靜提示：不彈窗、不出聲，幾秒後自動換回平常的連線狀態。 */
     void showQuietNotice(String text) {
@@ -2465,16 +1293,6 @@ public class App extends JFrame {
         quietNoticeTimer.start();
     }
 
-    private void ensureClientIdOption(String clientId) {
-        if (clientId == null || clientId.isBlank() || peerRefs.clientIdCombo == null) return;
-        javax.swing.ComboBoxModel<String> model = peerRefs.clientIdCombo.getModel();
-        for (int i = 0; i < model.getSize(); i++) {
-            if (clientId.equals(model.getElementAt(i))) {
-                return;
-            }
-        }
-        peerRefs.clientIdCombo.addItem(clientId);
-    }
 
     void saveCloudConfig() {
         if (suppressConfigSave || serverRefs.serverUrlCombo == null || !configLoaded) return;
@@ -2487,8 +1305,6 @@ public class App extends JFrame {
         config.serverUrl = RecentValuesHelper.getValue(serverRefs.serverUrlCombo);
         CloudEndpointSettings.setServerUrl(config.serverUrl);
         ConfigPersistenceService.pushRecent(config.recentServerUrls, config.serverUrl);
-        Object clientItem = peerRefs.clientIdCombo.getSelectedItem();
-        config.clientId = clientItem != null ? clientItem.toString().trim() : "company-worker";
         if (serverRefs.heartbeatTokenField != null) {
             config.heartbeatToken = new String(serverRefs.heartbeatTokenField.getPassword());
         }
@@ -2499,22 +1315,13 @@ public class App extends JFrame {
         relayProxyUi.captureRelayConfigInto(config);
         com.example.plugin.host.PeerFeature peers = peerFeature();
         if (peers != null) {
-            peers.captureLanConfig(config);
+            peers.captureConfig(config);
         }
         captureWindowLayoutInto(config);
         config.ignoredUpdateDigest = ignoredUpdateDigest;
         config.lastUpdateCheckAt = lastUpdateCheckAt == null
                 ? ""
                 : lastUpdateCheckAt.withNano(0).toString();
-        List<String> favorites = new ArrayList<>(favoritePeerIds);
-        java.util.Collections.sort(favorites);
-        config.favoritePeers = favorites;
-        if (peerRefs.statusTextField != null) {
-            config.statusText = com.example.PeerFileRules.sanitizeStatusText(peerRefs.statusTextField.getText());
-            heartbeatService.setStatusText(config.statusText);
-        } else {
-            config.statusText = com.example.PeerFileRules.sanitizeStatusText(config.statusText);
-        }
         if (serverRefs.checkInUiVisibleSwitch != null) {
             config.checkInUiVisible = serverRefs.checkInUiVisibleSwitch.isSelected();
         }
@@ -2534,10 +1341,88 @@ public class App extends JFrame {
         configPersistenceService.saveConfig(config, null);
     }
 
+    /** 設定頁「啟用雲端連線」是否勾著（設定檔的值，不管好友外掛有沒有裝）。 */
+    boolean isCloudChecked() {
+        return serverRefs.enableServerCheckBox != null && serverRefs.enableServerCheckBox.isSelected();
+    }
+
+    /**
+     * 雲端連線真的有效：有勾選，而且好友與傳檔外掛有裝。外掛移除時整個雲端都關（#1368）：
+     * 不送心跳、不接 SSE、不取插圖圖庫，也不給外掛（水族箱）雲端網址。
+     */
+    boolean isCloudEnabled() {
+        return isCloudChecked() && peerFeature() != null;
+    }
+
+    /** 心跳出入口；沒有好友外掛時是什麼都不做的空實作。 */
+    com.example.plugin.host.HeartbeatPort heartbeatPort() {
+        com.example.plugin.host.PeerFeature peers = peerFeature();
+        return peers == null ? com.example.plugin.host.HeartbeatPort.NONE : peers.heartbeat();
+    }
+
+    private boolean peersTransferBusy() {
+        com.example.plugin.host.PeerFeature peers = peerFeature();
+        return peers != null && peers.transferBusy();
+    }
+
+    private void shutdownPeers() {
+        com.example.plugin.host.PeerFeature peers = peerFeature();
+        if (peers != null) {
+            peers.shutdown();
+        }
+    }
+
+    /** 下載更新時的連線資訊：雲端有效才帶雲端網址，否則只直連 GitHub。 */
+    com.example.service.ClientUpdateDownloader.Source updateSource() {
+        final boolean trust = serverRefs.trustAllSslCheckBox != null && serverRefs.trustAllSslCheckBox.isSelected();
+        final java.net.http.HttpClient client = com.example.service.CloudHttp.buildHttpClient(trust);
+        return new com.example.service.ClientUpdateDownloader.Source() {
+            @Override
+            public java.net.http.HttpClient client() {
+                return client;
+            }
+
+            @Override
+            public String url() {
+                String url = currentCloudServerUrl();
+                return url == null ? "" : url;
+            }
+
+            @Override
+            public String workerId() {
+                return titleClientId;
+            }
+
+            @Override
+            public boolean active() {
+                return isCloudEnabled() && heartbeatPort().active();
+            }
+        };
+    }
+
+    /**
+     * 設定頁的雲端區塊跟著好友外掛有沒有裝：沒裝就把勾選鎖住並寫一行安靜說明
+     * （設定檔裡的勾選與網址都保留，裝回外掛就恢復）。
+     */
+    void refreshCloudCardForPlugin() {
+        boolean present = peerFeature() != null;
+        if (serverRefs.enableServerCheckBox != null) {
+            serverRefs.enableServerCheckBox.setEnabled(present);
+            serverRefs.enableServerCheckBox.setToolTipText(present ? null : "需要安裝「好友與傳檔」外掛才能連雲端");
+        }
+        if (!present && serverRefs.heartbeatStatusLabel != null) {
+            serverRefs.heartbeatStatusLabel.setText("[未連線] 「好友與傳檔」外掛未安裝，不連雲端");
+            serverRefs.heartbeatStatusLabel.setForeground(NightTheme.MUTED);
+        }
+        syncCloudConnectionFieldsEnabled();
+        refreshMainStatusBar();
+    }
+
     /** 沒有打卡執行中、10 分鐘內沒有排程、沒有傳檔進度視窗：才適合自動重啟更新。 */
     boolean isIdleForUpdate() {
         return UpdateIdlePolicy.isIdle(schedulerService.getAllTasks(), LocalDateTime.now())
-                && !TransferProgressDialog.isAnyActive();
+                && !TransferProgressDialog.isAnyActive()
+                && !peersTransferBusy();
     }
 
     void restartAfterUpdate() {
@@ -2545,7 +1430,7 @@ public class App extends JFrame {
             try {
                 saveCloudConfig();
                 pluginManager.stopAll();
-                heartbeatService.stopHeartbeat();
+                shutdownPeers();
                 relayProxyService.stop();
             } catch (Exception ex) {
                 appendLog("[更新] 關閉前提示：" + ex.getMessage());
@@ -2565,50 +1450,9 @@ public class App extends JFrame {
             schedule.refreshSlotCards();
             schedule.persistTasks();
         }
-        if (!isCloudEnabled()) {
-            peerTableUi.refreshPeerInteractionState();
-        }
     }
 
-    private void applyHeartbeatTokenFromUI() {
-        if (serverRefs.heartbeatTokenField != null) {
-            char[] tokenChars = serverRefs.heartbeatTokenField.getPassword();
-            if (tokenChars.length > 0) {
-                heartbeatService.setHeartbeatToken(new String(tokenChars));
-            }
-        }
-    }
 
-    private void startHeartbeatService() {
-        if (serverRefs.enableServerCheckBox != null && !serverRefs.enableServerCheckBox.isSelected()) return;
-        String serverUrl = RecentValuesHelper.getValue(serverRefs.serverUrlCombo);
-        if (!serverUrl.isEmpty()) {
-            CloudEndpointSettings.setServerUrl(serverUrl);
-            applyHeartbeatTokenFromUI();
-            saveCloudConfig();
-            heartbeatService.startHeartbeat(serverUrl, this::appendLog, isOk -> {
-                SwingUtilities.invokeLater(() -> {
-                    if (serverRefs.enableServerCheckBox != null && !serverRefs.enableServerCheckBox.isSelected()) {
-                        serverRefs.heartbeatStatusLabel.setText("[離線] 未連線 (已停用)");
-                        serverRefs.heartbeatStatusLabel.setForeground(NightTheme.MUTED);
-                        return;
-                    }
-                    LocalTime now = LocalTime.now();
-                    if (isOk) {
-                        lastHeartbeatOk = now;
-                        serverRefs.heartbeatStatusLabel.setText(HeartbeatStatusText.connected(now));
-                        serverRefs.heartbeatStatusLabel.setForeground(NightTheme.MUTED);
-                    } else {
-                        serverRefs.heartbeatStatusLabel.setText(heartbeatService.isLocalNetworkOutage()
-                                ? HeartbeatStatusText.localNetworkDown()
-                                : HeartbeatStatusText.disconnected(lastHeartbeatOk));
-                        serverRefs.heartbeatStatusLabel.setForeground(ALERT_RED);
-                    }
-                    refreshMainStatusBar();
-                });
-            });
-        }
-    }
 
     private static final int MAX_SYSTEM_LOG_LINES = 500;
 

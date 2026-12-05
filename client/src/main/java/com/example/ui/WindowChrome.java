@@ -61,7 +61,7 @@ public final class WindowChrome {
     private static final Color MUTED_FG = CandyTheme.MUTED;
     private static final Color STATUS_ALERT_FG = new Color(0xB0, 0x00, 0x20);
     private static final String STATUS_MARK = "punchclock.statusLabel";
-    static final String TITLE_MINI_ZONE = "punchclock.titleMiniZone";
+    public static final String TITLE_MINI_ZONE= "punchclock.titleMiniZone";
     private static final String TITLE_COLLAPSE_GLYPH = "punchclock.titleCollapseGlyph";
     private static final String TITLE_COLLAPSED = "punchclock.titleCollapsed";
     private static final String TITLE_ICON_ZONE = "punchclock.titleIconZone";
@@ -77,7 +77,7 @@ public final class WindowChrome {
     }
 
     /** 小尺寸像素圖保持原尺寸以免放大模糊；較大的圖才依固定高度等比例縮放。 */
-    static Dimension titleBarIconSize(Image icon) {
+    public static Dimension titleBarIconSize(Image icon) {
         if (icon == null) {
             return new Dimension(0, 0);
         }
@@ -272,7 +272,7 @@ public final class WindowChrome {
     }
 
     /** 此視窗是否已註冊迷你切換者（即是否顯示折疊三角）。 */
-    static boolean hasTitleBarMiniToggle(JFrame frame) {
+    public static boolean hasTitleBarMiniToggle(JFrame frame) {
         return miniToggleOf(frame) != null;
     }
 

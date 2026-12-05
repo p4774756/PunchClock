@@ -80,7 +80,7 @@ public class RelayProxyService {
     private Consumer<String> logger;
 
     public RelayProxyService() {
-        this.httpClient = HeartbeatService.buildHttpClient(false);
+        this.httpClient = CloudHttp.buildHttpClient(false);
     }
 
     /** 與心跳共用「信任所有 SSL」設定；公司網路做 SSL 攔截時轉發才不會 PKIX 失敗。 */
@@ -89,7 +89,7 @@ public class RelayProxyService {
             return;
         }
         this.trustAllSsl = trustAllSsl;
-        this.httpClient = HeartbeatService.buildHttpClient(trustAllSsl);
+        this.httpClient = CloudHttp.buildHttpClient(trustAllSsl);
     }
 
     public boolean isTrustAllSsl() {
@@ -738,7 +738,7 @@ public class RelayProxyService {
         if (!trustAllSsl || !(connection instanceof HttpsURLConnection)) {
             return;
         }
-        SSLContext sc = HeartbeatService.trustAllSslContext();
+        SSLContext sc = CloudHttp.trustAllSslContext();
         if (sc == null) {
             return;
         }

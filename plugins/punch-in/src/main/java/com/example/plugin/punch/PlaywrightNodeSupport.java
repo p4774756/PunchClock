@@ -251,7 +251,7 @@ public final class PlaywrightNodeSupport {
             return;
         }
         HttpsURLConnection https = (HttpsURLConnection) connection;
-        SSLContext sc = HeartbeatService.trustAllSslContext();
+        SSLContext sc = CloudHttp.trustAllSslContext();
         if (sc != null) {
             https.setSSLSocketFactory(sc.getSocketFactory());
         }

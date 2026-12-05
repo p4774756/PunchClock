@@ -276,36 +276,6 @@ public class Issue1368SettingsShotsTest {
         });
     }
 
-    @Test
-    public void lanHubLivesInPeerTabWithMaskedToken() throws Exception {
-        SwingUtilities.invokeAndWait(() -> {
-            try {
-                Shot settingsShot = settings(ShellDimensions.DEFAULT_WIDTH, 700);
-                PanelFactory.PeerInteractionRefs peers = new PanelFactory.PeerInteractionRefs();
-                peers.lanHubPanel = settingsShot.refs.lanHubPanel;
-                javax.swing.JPanel peer = PanelFactory.createPeerInteractionPanel(
-                        peers, UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
-                PanelFactory.setLanHubExpanded(peers, true);
-                settingsShot.refs.lanHubTokenField.setText("a1b2c3d4e5f6");
-                settingsShot.refs.lanHubUrlField.setText("http://192.168.1.23:17380");
-                assertTrue("Token 預設遮起來",
-                        ((javax.swing.JPasswordField) settingsShot.refs.lanHubTokenField).getEchoChar() != 0);
-                settingsShot.refs.lanHubShowTokenButton.doClick();
-                assertEquals(0, ((javax.swing.JPasswordField) settingsShot.refs.lanHubTokenField).getEchoChar());
-                settingsShot.refs.lanHubShowTokenButton.doClick();
-                assertEquals("17380", ((javax.swing.JSpinner.DefaultEditor) settingsShot.refs.lanHubPortSpinner.getEditor())
-                        .getTextField().getText());
-                JTabbedPane host = new JTabbedPane();
-                host.addTab("好友與傳檔", peer);
-                host.setSize(ShellDimensions.DEFAULT_WIDTH, 900);
-                host.addNotify();
-                write(new Shot(host, settingsShot.refs), 0, ShellDimensions.DEFAULT_WIDTH, 900, "peer-lan-expanded.png");
-            } catch (Exception e) {
-                throw new RuntimeException(e);
-            }
-        });
-    }
-
     private static void collectCards(Component c, List<CandyPanel> out) {
         if (c instanceof CandyPanel) {
             out.add((CandyPanel) c);

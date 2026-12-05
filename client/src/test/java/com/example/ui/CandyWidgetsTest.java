@@ -308,19 +308,6 @@ public class CandyWidgetsTest {
             // #1368 中繼說明改成雲端卡片裡的灰色折行小字
             assertEquals(PanelFactory.RELAY_IDLE_HELP, settings.relayHelpLabel.getText().replaceAll("<[^>]+>", ""));
 
-            PanelFactory.PeerInteractionRefs peers = new PanelFactory.PeerInteractionRefs();
-            JPanel peer = PanelFactory.createPeerInteractionPanel(peers, fonts.main, fonts.bold);
-            assertEquals(148, peers.clientIdCombo.getPreferredSize().width);
-            assertTrue(peers.clientIdCombo.getPreferredSize().height >= 30);
-            assertTrue(peers.openChatButton.getUI().getClass().getName().contains("CandyButton"));
-            assertTrue(Boolean.TRUE.equals(peers.peerTableScroll.getClientProperty(CandyScrollBar.MARK)));
-            NightTheme.apply(peer);
-            assertTrue(peers.clientIdCombo.getUI().getClass().getName().contains("CandyComboBox"));
-            assertEquals(148, peers.clientIdCombo.getPreferredSize().width);
-            JTextField idEditor = (JTextField) peers.clientIdCombo.getEditor().getEditorComponent();
-            idEditor.setText("皮卡丘");
-            assertEquals("皮卡丘", idEditor.getText());
-
             PanelFactory.LogPanelRefs logs = new PanelFactory.LogPanelRefs();
             JPanel log = PanelFactory.createLogPanel(logs, fonts.main, fonts.bold);
             assertTrue(log instanceof CandyPanel);
