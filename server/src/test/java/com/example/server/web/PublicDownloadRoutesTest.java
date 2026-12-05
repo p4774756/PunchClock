@@ -268,6 +268,46 @@ public class PublicDownloadRoutesTest {
         assertTrue(Files.size(dest) > 0);
     }
 
+    /** #1430：預設精簡版的下載頁在真瀏覽器裡的樣子（桌面與窄螢幕），有設截圖資料夾才存檔。 */
+    @Test
+    public void coreDownloadPageIsVisibleAndFitsNarrowScreens() throws Exception {
+        Assume.assumeTrue("Playwright headless browser not available", chromiumAvailable());
+        startWithCoreRelease();
+        String dir = System.getProperty("syshelper.screenshot.dir", "");
+        try (Playwright playwright = Playwright.create()) {
+            Browser browser = playwright.chromium().launch(new BrowserType.LaunchOptions().setHeadless(true));
+            try {
+                for (int width : new int[] {900, 380}) {
+                    Page page = browser.newPage();
+                    page.setViewportSize(width, 760);
+                    try {
+                        page.navigate(base + "/download", new Page.NavigateOptions().setWaitUntil(WaitUntilState.LOAD));
+                        assertTrue(page.locator("[data-download-jar]").isVisible());
+                        assertEquals("下載 SysHelper-core.jar", page.locator("[data-download-jar]").innerText().trim());
+                        assertTrue(page.locator(".download-size").innerText().contains("1.5 MB"));
+                        assertTrue(page.locator("[data-download-full]").isVisible());
+                        assertTrue(page.locator("[data-download-full]").innerText().contains("6.2 MB"));
+                        assertTrue(page.locator(".download-core-step").isVisible());
+                        assertTrue(page.locator(".download-cmd").innerText().contains("-jar SysHelper-core.jar"));
+                        Boolean overflow = (Boolean) page.evaluate(
+                                "() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1");
+                        assertFalse("窄螢幕不該橫向捲動", overflow);
+                        if (!dir.isBlank()) {
+                            Path outDir = Path.of(dir).toAbsolutePath();
+                            Files.createDirectories(outDir);
+                            page.screenshot(new Page.ScreenshotOptions()
+                                    .setPath(outDir.resolve("download-core-" + width + ".png")).setFullPage(true));
+                        }
+                    } finally {
+                        page.close();
+                    }
+                }
+            } finally {
+                browser.close();
+            }
+        }
+    }
+
     private static Boolean chromiumReady;
 
     private static boolean chromiumAvailable() {

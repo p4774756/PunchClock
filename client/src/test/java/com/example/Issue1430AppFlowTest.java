@@ -275,6 +275,7 @@ public class Issue1430AppFlowTest {
         assertFalse("沒裝定時工作時狀態列不顯示 頁面操作未運作", app.scheduleAutomationMissing());
         shot("core-first-launch-settings-plugins.png");
         SwingUtilities.invokeAndWait(() -> app.shell.openTab(0));
+        Thread.sleep(4500); // 泡泡文字是逐字出現的
         settle();
         shot("core-first-launch-home.png");
     }
