@@ -32,6 +32,8 @@ public final class AquariumSyncRoutes {
     public static final String EVENTS_PATH = "/api/aquarium/events";
     /** POST body 上限；正常事件不到 100 位元組。 */
     static final int MAX_BODY_CHARS = 1024;
+    /** #1360 潛水艇駕駛動作。 */
+    public static final String SUB_PATH = "/api/aquarium/sub";
     public static final String STATE_PATH = "/api/aquarium/state";
     public static final String FISH_PATH = "/api/aquarium/fish";
     /** 合併廣播間隔：多次餵食在這段時間內只推一次 tank。 */
@@ -69,6 +71,7 @@ public final class AquariumSyncRoutes {
         app.before(STREAM_PATH, this::rejectWhenFull);
         app.sse(STREAM_PATH, this::stream);
         app.post(EVENTS_PATH, this::postEvent);
+        app.post(SUB_PATH, this::postSub);
         if (tank != null) {
             app.get(STATE_PATH, this::getState);
             app.post(FISH_PATH, this::postFish);
@@ -254,6 +257,50 @@ public final class AquariumSyncRoutes {
                     tankDirty.set(true);
                 }
                 ctx.status(HttpStatus.NO_CONTENT);
+                break;
+            case RATE_LIMITED:
+                ctx.status(HttpStatus.TOO_MANY_REQUESTS)
+                        .header("Retry-After", "1")
+                        .json(Map.of("success", false, "message", r.message));
+                break;
+            default:
+                badRequest(ctx, r.message);
+                break;
+        }
+    }
+
+    private void postSub(Context ctx) {
+        ctx.header("Cache-Control", "no-store");
+        String body = ctx.body();
+        if (body.length() > MAX_BODY_CHARS) {
+            ctx.status(HttpStatus.CONTENT_TOO_LARGE).json(Map.of("success", false, "message", "請求太大"));
+            return;
+        }
+        JsonObject json;
+        try {
+            JsonElement parsed = gson.fromJson(body, JsonElement.class);
+            if (parsed == null || !parsed.isJsonObject()) {
+                badRequest(ctx, "需要 JSON 物件");
+                return;
+            }
+            json = parsed.getAsJsonObject();
+        } catch (JsonParseException e) {
+            badRequest(ctx, "JSON 格式錯誤");
+            return;
+        }
+        Double dir = numberField(json, "dir");
+        JsonElement input = json.get("input");
+        boolean inputFlag = input != null && input.isJsonPrimitive() && input.getAsJsonPrimitive().isBoolean()
+                && input.getAsBoolean();
+        AquariumSyncHub.Result r = hub.subAction(stringField(json, "clientId"), stringField(json, "action"),
+                numberField(json, "nx"), numberField(json, "u"), numberField(json, "vx"), numberField(json, "vy"),
+                dir == null ? null : (dir < 0 ? -1 : 1), inputFlag, IpResolver.clientIp(ctx));
+        switch (r.outcome) {
+            case OK:
+                ctx.status(HttpStatus.OK).json(Map.of("success", true, "sub", r.sub));
+                break;
+            case CONFLICT:
+                ctx.status(HttpStatus.CONFLICT).json(Map.of("success", false, "message", r.message, "sub", r.sub));
                 break;
             case RATE_LIMITED:
                 ctx.status(HttpStatus.TOO_MANY_REQUESTS)

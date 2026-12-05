@@ -5,7 +5,9 @@
  * - 手機：按住潛水艇拖著走，艇會跟著手指開，放手後滑行。
  * - 移動時螺旋槳轉、尾巴吐小氣泡，艇頭打出像素點陣探照燈（夜晚更亮）。
  * - 魚的閃避／輕碰冒泡由 pixel-aquarium-dodge.js 處理；這裡補「好奇轉頭」與「河豚鼓起來」。
- * 只在本機，不同步給其他訪客，也不寫入任何共養數值。
+ * #1360 全站只有一艘：連上同步伺服器時，由 pixel-aquarium-subsync.js 決定誰在駕駛；
+ * 沒在駕駛的視窗用 stepSub 的 remote 參數跟著伺服器位置走（內插）。連不上時維持本機單機。
+ * 不寫入任何共養數值。
  */
 import { setSubmarine } from './pixel-aquarium-dodge.js';
 import { PUFF_TIME } from './pixel-aquarium-sim.js';
@@ -99,8 +101,15 @@ function subBounds(layout) {
   };
 }
 
-/** 推進潛水艇一步；回傳本步是否有人在駕駛。 */
-export function stepSub(state, dt, input) {
+/** 檢視端跟隨速率（每秒）：約 100ms 追上目標，位置更新 8 Hz 時看起來是連續的。 */
+export const SUB_FOLLOW_RATE = 9;
+
+/**
+ * 推進潛水艇一步；回傳本步是否有人在駕駛。
+ * remote（#1360）：{ nx, u, vx, vy, dir, driving, first?, phase? }，非駕駛視窗用——
+ * 位置不看本機輸入，改為內插跟著伺服器目標；其餘（螺旋槳、氣泡、探照燈、魚的閃避）沿用同一套。
+ */
+export function stepSub(state, dt, input, remote) {
   const sub = state.sub;
   if (!sub || !(dt > 0)) return false;
   const L = state.layout;
@@ -109,8 +118,27 @@ export function stepSub(state, dt, input) {
   let ay = 0;
   let driving = false;
   let steered = false;
-  const v = inputVector(input);
-  if (v.active) {
+  const v = remote ? { x: 0, y: 0, active: false } : inputVector(input);
+  if (remote) {
+    const H = Math.max(1, L.sandTop - L.surface);
+    const tx = clamp(remote.nx * L.width, b.minX, b.maxX);
+    const ty = clamp(L.surface + remote.u * H, b.minY, b.maxY);
+    const far = Math.hypot(tx - sub.x, ty - sub.y) > L.width * 0.4;
+    const k = remote.first || far ? 1 : Math.min(1, dt * SUB_FOLLOW_RATE);
+    const nxp = sub.x + (tx - sub.x) * k;
+    const nyp = sub.y + (ty - sub.y) * k;
+    // 速度用實際位移量（再平滑一下），螺旋槳／氣泡／探照燈才會跟畫面一致
+    const mvx = (nxp - sub.x) / dt;
+    const mvy = (nyp - sub.y) / dt;
+    sub.x = nxp;
+    sub.y = nyp;
+    const sk = Math.min(1, dt * 8);
+    sub.vx = remote.first || far ? 0 : sub.vx + (mvx - sub.vx) * sk;
+    sub.vy = remote.first || far ? 0 : sub.vy + (mvy - sub.vy) * sk;
+    sub.dir = remote.dir < 0 ? -1 : 1;
+    driving = !!remote.driving;
+    sub.idle = 0;
+  } else if (v.active) {
     ax = v.x * SUB_ACCEL;
     ay = v.y * SUB_ACCEL;
     driving = true;
@@ -128,9 +156,9 @@ export function stepSub(state, dt, input) {
     if (Math.abs(dx) > 3) ax = dx;
     driving = true;
   }
-  if (driving) sub.idle = 0;
+  if (remote) { /* idle 已歸零，不在本機自己回港 */ } else if (driving) sub.idle = 0;
   else sub.idle += dt;
-  if (!driving && sub.idle > SUB_IDLE_RETURN) {
+  if (!remote && !driving && !state.subNoReturn && sub.idle > SUB_IDLE_RETURN) {
     // 沒人開一陣子：慢慢開回停泊點
     const p = subParkSpot(L);
     const dx = p.x - sub.x;
@@ -146,27 +174,29 @@ export function stepSub(state, dt, input) {
       sub.vy *= 0.8;
     }
   }
-  if (v.active) {
-    sub.vx += ax * dt;
-    sub.vy += ay * dt;
+  if (!remote) {
+    if (v.active) {
+      sub.vx += ax * dt;
+      sub.vy += ay * dt;
+    }
+    const drag = steered || (input && input.target && !v.active) ? 1 : Math.exp(-SUB_DRAG * dt);
+    sub.vx *= drag;
+    sub.vy *= drag;
+    const sp = Math.hypot(sub.vx, sub.vy);
+    if (sp > SUB_MAX_SPEED) {
+      sub.vx = (sub.vx / sp) * SUB_MAX_SPEED;
+      sub.vy = (sub.vy / sp) * SUB_MAX_SPEED;
+    }
+    sub.x += sub.vx * dt;
+    sub.y += sub.vy * dt;
+    if (sub.x < b.minX || sub.x > b.maxX) { sub.x = clamp(sub.x, b.minX, b.maxX); sub.vx *= -0.2; }
+    if (sub.y < b.minY || sub.y > b.maxY) { sub.y = clamp(sub.y, b.minY, b.maxY); sub.vy *= -0.2; }
+    if (Math.abs(sub.vx) > 1.2) sub.dir = sub.vx > 0 ? 1 : -1;
+    else if (driving && ax) sub.dir = ax > 0 ? 1 : -1;
   }
-  const drag = steered || (input && input.target && !v.active) ? 1 : Math.exp(-SUB_DRAG * dt);
-  sub.vx *= drag;
-  sub.vy *= drag;
-  const sp = Math.hypot(sub.vx, sub.vy);
-  if (sp > SUB_MAX_SPEED) {
-    sub.vx = (sub.vx / sp) * SUB_MAX_SPEED;
-    sub.vy = (sub.vy / sp) * SUB_MAX_SPEED;
-  }
-  sub.x += sub.vx * dt;
-  sub.y += sub.vy * dt;
-  if (sub.x < b.minX || sub.x > b.maxX) { sub.x = clamp(sub.x, b.minX, b.maxX); sub.vx *= -0.2; }
-  if (sub.y < b.minY || sub.y > b.maxY) { sub.y = clamp(sub.y, b.minY, b.maxY); sub.vy *= -0.2; }
-  if (Math.abs(sub.vx) > 1.2) sub.dir = sub.vx > 0 ? 1 : -1;
-  else if (driving && ax) sub.dir = ax > 0 ? 1 : -1;
   const speed = Math.hypot(sub.vx, sub.vy);
   // #1338 起步噴氣：從靜止／慢速開始加速時，尾部噴一串氣泡並輕輕抖一下
-  const thrust = driving && speed < SUB_MAX_SPEED * 0.9 && (Math.abs(ax) > 1 || Math.abs(ay) > 1 || !!(input && input.target));
+  const thrust = !remote && driving && speed < SUB_MAX_SPEED * 0.9 && (Math.abs(ax) > 1 || Math.abs(ay) > 1 || !!(input && input.target));
   if (thrust && !sub.thrusting && speed < 14) {
     sub.burst = 0.3;
     if (typeof state.spawnSubBubble === 'function') {
@@ -181,7 +211,7 @@ export function stepSub(state, dt, input) {
   const want = driving || speed > 5 ? 1 : 0;
   sub.beam += (want - sub.beam) * Math.min(1, dt * (want ? 4 : 1.2));
   const reduced = !!(state.depth && state.depth.reduced);
-  sub.bob = reduced || speed > 3 ? 0 : Math.sin(state.t * 1.4) * 0.6;
+  sub.bob = reduced || speed > 3 ? 0 : Math.sin((remote && remote.phase != null ? remote.phase : state.t) * 1.4) * 0.6;
   sub.bubbleCd -= dt;
   // #1338b 停著也會從尾部／潛望鏡冒細小氣泡，水裡才有生氣
   sub.trickleCd = (sub.trickleCd === undefined ? 0.5 : sub.trickleCd) - dt;

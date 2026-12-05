@@ -10,8 +10,9 @@ import {
   resizeAquarium, shrimpGround, spawnBubble, stepAquarium
 } from './pixel-aquarium-sim.js';
 import {
-  createSub, createSubInput, drawSub, drawSubBeam, hitSub, keyAxis, resizeSub, stepSub, drawSubLights
+  createSub, createSubInput, drawSub, drawSubBeam, hitSub, keyAxis, resizeSub, stepSub, drawSubLights, subParkSpot
 } from './pixel-aquarium-sub.js';
+import { createSubSync } from './pixel-aquarium-subsync.js';
 import {
   REFRESH_MS, applyTankToAquarium, creatureCaption, fetchTankState, hitCreature, loadFoodPreference,
   mountRaisingPanel, mountToast, parseTankState, saveFoodPreference, stepRaisingFx,
@@ -945,13 +946,17 @@ export function mountPixelAquarium(opts) {
 
   // #1234 跨裝置同步：本機先照常播放，再節流送出相對座標；別人的事件在對應位置重播。
   const syncBadge = doc.querySelector('[data-aquarium-sync]');
+  // #1360 潛水艇全站同步：subSync 在 sync 之後建立，事件回呼先用變數接著
+  let subSync = null;
   const sync = (opts && opts.sync === false) ? null : mountAquariumSync({
     win,
     doc,
     fetchFn,
     EventSource: opts && opts.EventSource,
     persistFeed: true,
-    onOpen() { refreshTank(); },
+    onOpen() { if (subSync) subSync.reset(); refreshTank(); },
+    onClose() { if (subSync) { subSync.release(); subSync.reset(); } },
+    onSub(raw) { if (subSync) subSync.applySnapshot(raw); },
     onTank(raw) { handleTank(raw); },
     onNotice(n) {
       if (n.kind === 'released' && n.id) {
@@ -959,7 +964,7 @@ export function mountPixelAquarium(opts) {
       }
       toast.show(n.text);
     },
-    onViewers(n) { applyViewersBadge(syncBadge, n); },
+    onViewers(n) { applyViewersBadge(syncBadge, n); if (subSync) subSync.setViewers(n); },
     onAction(ev) {
       const L = state.layout;
       const p = denormalizePoint(ev.x, ev.y, L.width, L.height);
@@ -972,6 +977,75 @@ export function mountPixelAquarium(opts) {
     }
   });
   if (syncBadge) applyViewersBadge(syncBadge, 0);
+
+  // #1360 潛水艇駕駛提示（別人在開時顯示；空出來變成「接手駕駛」）
+  const subChip = doc.querySelector('[data-aquarium-subchip]');
+  let subChipTimer = 0;
+  function setSubChip(mode) {
+    if (!subChip) return;
+    if (subChipTimer && typeof win.clearTimeout === 'function') win.clearTimeout(subChipTimer);
+    subChipTimer = 0;
+    subChip.classList.toggle('is-busy', mode === 'busy');
+    subChip.classList.toggle('is-free', mode === 'free');
+    if (mode === 'busy') {
+      subChip.textContent = '有人正在駕駛潛水艇';
+      subChip.setAttribute('aria-label', '有人正在駕駛潛水艇，閒置後可接手');
+      subChip.hidden = false;
+    } else if (mode === 'free') {
+      subChip.textContent = '潛水艇空出來了・接手駕駛';
+      subChip.setAttribute('aria-label', '潛水艇空出來了，點一下接手駕駛');
+      subChip.hidden = false;
+      if (typeof win.setTimeout === 'function') subChipTimer = win.setTimeout(() => setSubChip('none'), 12000);
+    } else {
+      subChip.hidden = true;
+      subChip.textContent = '';
+    }
+  }
+  let subToastAt = 0;
+  function subNotice(text) {
+    const t = Date.now();
+    if (t - subToastAt < 2500) return;
+    subToastAt = t;
+    toast.show(text);
+  }
+  subSync = createSubSync({
+    now: () => Date.now(),
+    send: (action, payload) => (sync && sync.sendSub ? sync.sendSub(action, payload) : Promise.resolve(null)),
+    onRole(next, prev) {
+      if (next === 'other') setSubChip('busy');
+      else if (next === 'free' && prev === 'other') setSubChip('free');
+      else setSubChip('none');
+      if (prev === 'me' && (next === 'other' || next === 'free')) {
+        // 駕駛權沒了（閒置交還或被搶先）：放開所有操作，駕駛艙開著就退出
+        clearSubKeys();
+        subInput.target = null;
+        subPointer = null;
+        if (fpvView && fpvView.isActive()) fpvView.leave();
+        subNotice(next === 'other' ? '有人接手駕駛潛水艇了' : '閒置太久，潛水艇已交還給大家');
+      }
+    }
+  });
+  function tryDrive() {
+    const ok = subSync.requestDrive(state.sub, state.layout);
+    if (!ok) subNotice('有人正在駕駛潛水艇，閒置後就能接手');
+    return ok;
+  }
+  if (subChip) {
+    subChip.addEventListener('click', () => {
+      if (subSync.status() === 'other') { subNotice('對方閒置約 25 秒沒操作就能接手'); return; }
+      if (tryDrive()) setSubChip('none');
+    });
+    subChip.addEventListener('pointerdown', (ev) => { if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation(); });
+  }
+  function subHasInput() {
+    if (subInput.up || subInput.down || subInput.left || subInput.right || subInput.target) return true;
+    if (fpv.active) {
+      return !!(fpvInput.forward || fpvInput.back || fpvInput.left || fpvInput.right || fpvInput.rise || fpvInput.dive || fpvInput.turn);
+    }
+    return false;
+  }
+  const onPageHideSub = () => { if (subSync) subSync.release(); };
+  win.addEventListener('pagehide', onPageHideSub);
 
   raising = mountRaisingPanel({
     doc,
@@ -1030,6 +1104,7 @@ export function mountPixelAquarium(opts) {
   });
   function openCockpit() {
     if (fpvView.isActive() || (overlay && overlay.isOpen()) || isAquariumOverlayOpen(doc)) return;
+    if (!tryDrive()) return;
     clearSubKeys();
     subInput.target = null;
     subPointer = null;
@@ -1085,6 +1160,7 @@ export function mountPixelAquarium(opts) {
     const down = ev.type === 'keydown';
     if (down && (ev.ctrlKey || ev.metaKey || ev.altKey || keyTargetIsField(ev)
       || (overlay && overlay.isOpen()) || isAquariumOverlayOpen(doc))) return;
+    if (down && !tryDrive()) return;
     subInput[axis] = down;
     if (down && typeof ev.preventDefault === 'function') ev.preventDefault();
   }
@@ -1129,10 +1205,11 @@ export function mountPixelAquarium(opts) {
     if (!pos) return;
     if (typeof ev.preventDefault === 'function') ev.preventDefault();
     // #1293 按住潛水艇：拖著開（手機也能玩），不觸發餵食
-    if (hitSub(state.sub, pos.x, pos.y, ev.pointerType !== 'mouse')) {
+    if (subSync.status() !== 'other' && hitSub(state.sub, pos.x, pos.y, ev.pointerType !== 'mouse')) {
       const nowT = win.performance && win.performance.now ? win.performance.now() : Date.now();
       if (nowT - lastSubDown < 380) { lastSubDown = 0; openCockpit(); return; }
       lastSubDown = nowT;
+      if (!tryDrive()) return;
       subPointer = ev.pointerId;
       subInput.target = pos;
       if (typeof canvas.setPointerCapture === 'function') {
@@ -1165,7 +1242,7 @@ export function mountPixelAquarium(opts) {
   function hoverAt(ev) {
     if (!ev || ev.pointerType === 'touch') return;
     const pos = canvasXY(ev);
-    const overSub = !!(pos && hitSub(state.sub, pos.x, pos.y, false));
+    const overSub = !!(pos && subSync.status() !== 'other' && hitSub(state.sub, pos.x, pos.y, false));
     canvas.style.cursor = overSub ? 'grab' : '';
     const c = pos && !overSub ? hitCreature(state, pos.x, pos.y) : null;
     const tip = overSub ? '黃色潛水艇・方向鍵／WASD 或拖著開，按 F 進駕駛艙' : (c ? creatureCaption(c) : '');
@@ -1292,15 +1369,24 @@ export function mountPixelAquarium(opts) {
     last = now;
     // 子步進讓 30fps 的手機也算得穩
     let left = Math.min(0.25, dt);
+    // #1360 連上同步伺服器時只有駕駛在本機算潛水艇；其他人跟著伺服器位置走
+    const remoteMode = !!(sync && sync.isConnected() && subSync.hasSnapshot());
+    state.subNoReturn = remoteMode;
+    const viewerMode = remoteMode && subSync.status() !== 'me';
     while (left > 0) {
       const step = Math.min(1 / 30, left);
       if (fpv.active) stepFpv(fpv, state, step, fpvInput);
-      else stepSub(state, step, subInput);
+      else if (viewerMode) {
+        const target = subSync.sample(state.layout, subParkSpot(state.layout));
+        target.phase = subSync.serverNow() / 1000;
+        stepSub(state, step, null, target);
+      } else stepSub(state, step, subInput);
       stepLight(state, step);
       stepAquarium(state, step);
       stepRaisingFx(state, step);
       left -= step;
     }
+    if (remoteMode) subSync.frame(Date.now(), state.sub, state.layout, subHasInput());
     refreshDaylight(state, Date.now(), daylightDate);
     if (fpv.active) {
       // 駕駛艙開著時主畫面被蓋住，不用畫；手機降到約 30fps 省電
@@ -1331,6 +1417,7 @@ export function mountPixelAquarium(opts) {
     getOverlay: () => overlay,
     getAudio: () => audio,
     getSync: () => sync,
+    getSubSync: () => subSync,
     getRaising: () => raising,
     getTank: () => state.tank || null,
     refreshTank,
@@ -1341,12 +1428,15 @@ export function mountPixelAquarium(opts) {
       if (raising) raising.destroy();
       toast.destroy();
       canvas.removeEventListener('pointerleave', onPointerLeave);
+      if (subSync) subSync.release();
       if (sync) sync.destroy();
       if (audio && typeof audio.destroy === 'function') audio.destroy();
       if (overlay && typeof overlay.destroy === 'function') overlay.destroy();
       win.removeEventListener('keydown', onSubKey);
       win.removeEventListener('keyup', onSubKey);
       win.removeEventListener('blur', clearSubKeys);
+      win.removeEventListener('pagehide', onPageHideSub);
+      if (subChipTimer && typeof win.clearTimeout === 'function') win.clearTimeout(subChipTimer);
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerup', onPointerUp);
