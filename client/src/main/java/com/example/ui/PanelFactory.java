@@ -1559,11 +1559,11 @@ public class PanelFactory {
                 "要點擊的按鈕 ID 或 CSS 選擇器；已啟用槽位使用啟用當下鎖定的值");
         CandyComboBox.dress(refs.buttonIdCombo);
         refs.buttonIdCombo.setPrototypeDisplayValue("#finance");
-        refs.browserCombo = new JComboBox<>(TaskEditDialog.BROWSER_OPTIONS);
+        refs.browserCombo = new JComboBox<>(BrowserChoices.BROWSER_OPTIONS);
         refs.browserCombo.setFont(fieldFont);
         refs.browserCombo.setPrototypeDisplayValue("Chromium（內建）");
         CandyComboBox.install(refs.browserCombo);
-        TaskEditDialog.attachBrowserTooltips(refs.browserCombo);
+        BrowserChoices.attachBrowserTooltips(refs.browserCombo);
         refs.executeNowButton = new CandyButton("立即執行", CandyButton.Variant.PRIMARY, CandyButton.Size.MEDIUM);
         refs.executeNowButton.setFont(boldFont);
         refs.executeNowButton.setToolTipText("使用上方共用設定立即測試，不會變更已啟用槽位的鎖定設定");

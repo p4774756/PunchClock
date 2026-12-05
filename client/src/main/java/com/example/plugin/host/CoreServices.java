@@ -13,6 +13,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public final class CoreServices {
 
     private static volatile CheckInEngine checkInEngine;
+    private static volatile ScheduleHost scheduleHost;
+    private static volatile ScheduleFeature scheduleFeature;
     private static final List<Runnable> listeners = new CopyOnWriteArrayList<>();
 
     private CoreServices() {
@@ -31,6 +33,31 @@ public final class CoreServices {
     public static void unregisterCheckInEngine(CheckInEngine engine) {
         if (checkInEngine == engine) {
             checkInEngine = null;
+            fire();
+        }
+    }
+
+    /** 主程式在外掛啟動前登記，讓排程外掛取得排程引擎與設定。 */
+    public static void registerScheduleHost(ScheduleHost host) {
+        scheduleHost = host;
+    }
+
+    public static ScheduleHost scheduleHost() {
+        return scheduleHost;
+    }
+
+    public static ScheduleFeature scheduleFeature() {
+        return scheduleFeature;
+    }
+
+    public static void registerScheduleFeature(ScheduleFeature feature) {
+        scheduleFeature = feature;
+        fire();
+    }
+
+    public static void unregisterScheduleFeature(ScheduleFeature feature) {
+        if (scheduleFeature == feature) {
+            scheduleFeature = null;
             fire();
         }
     }
@@ -59,6 +86,8 @@ public final class CoreServices {
     /** 測試用：清掉所有登記。 */
     public static void resetForTests() {
         checkInEngine = null;
+        scheduleHost = null;
+        scheduleFeature = null;
         listeners.clear();
     }
 }

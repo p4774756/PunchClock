@@ -2,7 +2,7 @@ package com.example.service;
 
 import com.example.BuildInfo;
 import com.example.PeerFileRules;
-import com.example.ui.TaskEditDialog;
+import com.example.ui.BrowserChoices;
 import com.example.ui.hud.CharacterTheme;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -49,7 +49,7 @@ public class ConfigPersistenceService {
         public List<String> recentTargetUrls = new ArrayList<>();
         public List<String> recentButtonIds = new ArrayList<>();
         public List<String> recentServerUrls = new ArrayList<>();
-        public String browserChoice = TaskEditDialog.BROWSER_OPTIONS[0];
+        public String browserChoice = BrowserChoices.BROWSER_OPTIONS[0];
         public boolean weekdaysOnly = true;
         /**
          * 不上班打卡的日期（yyyy-MM-dd）。這些日子不排程，時分維持原設定。
@@ -271,9 +271,9 @@ public class ConfigPersistenceService {
         seedRecentIfMissing(config.recentButtonIds, config.buttonId);
         seedRecentIfMissing(config.recentServerUrls, config.serverUrl);
         if (config.browserChoice == null || config.browserChoice.isBlank()) {
-            config.browserChoice = TaskEditDialog.BROWSER_OPTIONS[0];
+            config.browserChoice = BrowserChoices.BROWSER_OPTIONS[0];
         } else {
-            config.browserChoice = TaskEditDialog.normalizeBrowserChoice(config.browserChoice);
+            config.browserChoice = BrowserChoices.normalizeBrowserChoice(config.browserChoice);
         }
         config.weekdaysOnly = true; // 上班工具固定週一至週五排程
         normalizeSkipDates(config, LocalDate.now());
