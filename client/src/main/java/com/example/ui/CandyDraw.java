@@ -5,12 +5,12 @@ import java.awt.Color;
 import java.awt.Graphics2D;
 
 /** 欄位勾選與下拉箭頭；Win95 凹陷輸入框。 */
-final class CandyDraw {
+public final class CandyDraw {
 
     private CandyDraw() {
     }
 
-    static Graphics2D quality(Graphics2D source) {
+    public static Graphics2D quality(Graphics2D source) {
         Graphics2D g = (Graphics2D) source.create();
         return g;
     }

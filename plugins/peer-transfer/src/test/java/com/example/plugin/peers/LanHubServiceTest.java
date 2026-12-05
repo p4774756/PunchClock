@@ -1,4 +1,7 @@
-package com.example.service;
+package com.example.plugin.peers;
+
+import com.example.ui.*;
+import com.example.service.*;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;

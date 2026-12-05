@@ -61,7 +61,7 @@ public final class CandyButton extends JButton {
         }
     }
 
-    static final String MARK = "candy.button";
+    public static final String MARK = "candy.button";
 
     private final Variant variant;
     private final Size buttonSize;

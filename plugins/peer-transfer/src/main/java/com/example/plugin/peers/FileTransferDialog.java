@@ -1,4 +1,7 @@
-package com.example.ui;
+package com.example.plugin.peers;
+
+import com.example.ui.*;
+import com.example.service.*;
 
 import com.example.ChatProtocol;
 import com.example.PeerFileRules;
@@ -100,7 +103,7 @@ public final class FileTransferDialog extends JDialog {
     private static final int PREFERRED_HEIGHT = 650;
     private static final int GRIP = 6;
 
-    private final List<Friend> ordered;
+    private final List<TransferPick.Friend> ordered;
     private final List<Chosen> files = new ArrayList<>();
     private final HintField search = new HintField("搜尋好友或裝置…");
     private final HintField noteField = new HintField("（選填）輸入訊息…");
@@ -125,7 +128,7 @@ public final class FileTransferDialog extends JDialog {
     private final JScrollPane friendScroll;
     /** 已勾選的收件人，依勾選順序排列。 */
     private final Set<String> selectedIds = new LinkedHashSet<>();
-    private Result result;
+    private TransferPick.Result result;
     private boolean finished;
     private boolean dividerPlaced;
     private boolean dropHot;
@@ -133,7 +136,7 @@ public final class FileTransferDialog extends JDialog {
     private int filePreviewGeneration;
     private int tempSerial;
 
-    FileTransferDialog(Window owner, List<Friend> friends, String preselectId) {
+    FileTransferDialog(Window owner, List<TransferPick.Friend> friends, String preselectId) {
         super(owner, "傳送檔案", Dialog.ModalityType.APPLICATION_MODAL);
         this.ordered = order(friends);
         setUndecorated(true);
@@ -259,7 +262,7 @@ public final class FileTransferDialog extends JDialog {
     /**
      * 開視窗。取消、關閉或按 Esc 回傳 null，不會送出檔案。必須在 EDT 呼叫。
      */
-    public static Result show(Component parent, List<Friend> friends) {
+    public static TransferPick.Result show(Component parent, List<TransferPick.Friend> friends) {
         return show(parent, friends, null, null);
     }
 
@@ -267,7 +270,7 @@ public final class FileTransferDialog extends JDialog {
      * 開視窗，並先勾選在線的 preselectId。initialFiles 先放進清單，仍要按「傳送」才送出。
      * 取消、關閉或按 Esc 回傳 null。必須在 EDT 呼叫。
      */
-    public static Result show(Component parent, List<Friend> friends, String preselectId, List<Path> initialFiles) {
+    public static TransferPick.Result show(Component parent, List<TransferPick.Friend> friends, String preselectId, List<Path> initialFiles) {
         if (!SwingUtilities.isEventDispatchThread()) {
             throw new IllegalStateException("傳送檔案視窗必須在 EDT 開啟");
         }
@@ -276,17 +279,17 @@ public final class FileTransferDialog extends JDialog {
             dialog.addPaths(initialFiles, true);
         }
         dialog.setVisible(true);
-        Result picked = dialog.result;
+        TransferPick.Result picked = dialog.result;
         dialog.dispose();
         return picked;
     }
 
-    static List<Friend> order(List<Friend> friends) {
-        List<Friend> online = new ArrayList<>();
-        List<Friend> offline = new ArrayList<>();
+    static List<TransferPick.Friend> order(List<TransferPick.Friend> friends) {
+        List<TransferPick.Friend> online = new ArrayList<>();
+        List<TransferPick.Friend> offline = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         if (friends != null) {
-            for (Friend friend : friends) {
+            for (TransferPick.Friend friend : friends) {
                 if (friend == null || friend.clientId.isEmpty() || !seen.add(friend.clientId)) {
                     continue;
                 }
@@ -344,66 +347,13 @@ public final class FileTransferDialog extends JDialog {
         }
     }
 
-    /** 不能加入清單時回傳原因，可以加入時回傳 null。 */
+    /** 不能加入清單時回傳原因，可以加入時回傳 null（規則在核心 {@link TransferPick}，聊天視窗也用）。 */
     static String rejection(Path path) {
-        if (path == null) {
-            return "沒有檔案";
-        }
-        if (!Files.exists(path)) {
-            return "找不到檔案";
-        }
-        try {
-            if (Files.isDirectory(path)) {
-                try {
-                    long total = folderContentBytes(path);
-                    if (total > PeerFileRules.MAX_BYTES) {
-                        return "資料夾內容不可超過 " + PeerFileRules.MAX_SIZE_LABEL;
-                    }
-                } catch (IOException ex) {
-                    return "無法讀取資料夾";
-                }
-                return null;
-            }
-            if (!Files.isRegularFile(path)) {
-                return "無法傳送這個項目";
-            }
-            long size = Files.size(path);
-            if (size <= 0) {
-                return "檔案是空的";
-            }
-            if (size > PeerFileRules.MAX_BYTES) {
-                return "檔案不可超過 " + PeerFileRules.MAX_SIZE_LABEL;
-            }
-            return null;
-        } catch (IOException ex) {
-            return "無法讀取檔案";
-        }
+        return TransferPick.rejection(path);
     }
 
-    /** 資料夾內一般檔案大小加總（不含符號連結）。 */
     static long folderContentBytes(Path root) throws IOException {
-        if (root == null || !Files.isDirectory(root)) {
-            return 0L;
-        }
-        final long[] total = {0L};
-        Files.walkFileTree(root.toAbsolutePath().normalize(), EnumSet.noneOf(FileVisitOption.class), 32,
-                new SimpleFileVisitor<Path>() {
-                    @Override
-                    public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
-                        if (file == null || Files.isSymbolicLink(file)
-                                || attrs == null || !attrs.isRegularFile()) {
-                            return FileVisitResult.CONTINUE;
-                        }
-                        total[0] += attrs.size();
-                        return FileVisitResult.CONTINUE;
-                    }
-
-                    @Override
-                    public FileVisitResult visitFileFailed(Path file, IOException exc) {
-                        return FileVisitResult.CONTINUE;
-                    }
-                });
-        return total[0];
+        return TransferPick.folderContentBytes(root);
     }
 
     List<String> visibleClientIds() {
@@ -451,7 +401,7 @@ public final class FileTransferDialog extends JDialog {
 
     /** 加入收件人（已選過維持原狀）。離線或不存在的好友不能選，回傳 false。 */
     boolean selectClient(String clientId) {
-        Friend friend = find(clientId);
+        TransferPick.Friend friend = find(clientId);
         if (friend == null || !friend.online) {
             return false;
         }
@@ -462,7 +412,7 @@ public final class FileTransferDialog extends JDialog {
 
     /** 點好友列時使用：已選就取消，沒選就加入。 */
     boolean toggleClient(String clientId) {
-        Friend friend = find(clientId);
+        TransferPick.Friend friend = find(clientId);
         if (friend == null || !friend.online) {
             return false;
         }
@@ -477,7 +427,7 @@ public final class FileTransferDialog extends JDialog {
     void toggleSelectAllVisible() {
         List<String> targets = new ArrayList<>();
         for (String id : visibleClientIds()) {
-            Friend friend = find(id);
+            TransferPick.Friend friend = find(id);
             if (friend != null && friend.online) {
                 targets.add(friend.clientId);
             }
@@ -569,7 +519,7 @@ public final class FileTransferDialog extends JDialog {
         return noteField.getText() == null ? "" : noteField.getText().trim();
     }
 
-    Result confirmSelection() {
+    TransferPick.Result confirmSelection() {
         if (finished || !canSend()) {
             return null;
         }
@@ -578,7 +528,7 @@ public final class FileTransferDialog extends JDialog {
             UiFonts.showWarning(this, "訊息長度不可超過 " + ChatProtocol.MAX_TEXT_CHARS + " 字。", "傳送檔案");
             return null;
         }
-        result = new Result(selectedClientIds(), chosenPaths(), message);
+        result = new TransferPick.Result(selectedClientIds(), chosenPaths(), message);
         finished = true;
         setVisible(false);
         return result;
@@ -642,9 +592,9 @@ public final class FileTransferDialog extends JDialog {
         if (preselectId != null && selectClient(preselectId)) {
             return;
         }
-        Friend only = null;
+        TransferPick.Friend only = null;
         int onlineCount = 0;
-        for (Friend friend : ordered) {
+        for (TransferPick.Friend friend : ordered) {
             if (!friend.online) {
                 continue;
             }
@@ -663,7 +613,7 @@ public final class FileTransferDialog extends JDialog {
         friendColumn.removeAll();
         int shown = 0;
         FriendListItem selectedItem = null;
-        for (Friend friend : ordered) {
+        for (TransferPick.Friend friend : ordered) {
             if (!query.isEmpty() && !friend.clientId.toLowerCase(Locale.ROOT).contains(query)) {
                 continue;
             }
@@ -718,7 +668,7 @@ public final class FileTransferDialog extends JDialog {
             statusLabel.setFullText("請從左側選擇在線好友（可多選）");
             avatarSlot.add(FriendListItem.badge("", false, "", 44));
         } else if (selectedIds.size() == 1) {
-            Friend friend = find(selectedIds.iterator().next());
+            TransferPick.Friend friend = find(selectedIds.iterator().next());
             nameLabel.setForeground(CandyTheme.INK);
             nameLabel.setFullText(friend.clientId);
             statusLabel.setForeground(friend.online ? new Color(0x1E, 0x6E, 0x3A) : CandyTheme.DISABLED);
@@ -792,7 +742,7 @@ public final class FileTransferDialog extends JDialog {
         sendButton.setText(files.isEmpty() ? "傳送" : "傳送 (" + files.size() + ")");
         sendButton.setEnabled(canSend());
         boolean anyOnline = false;
-        for (Friend friend : ordered) {
+        for (TransferPick.Friend friend : ordered) {
             if (friend.online) {
                 anyOnline = true;
                 break;
@@ -806,7 +756,7 @@ public final class FileTransferDialog extends JDialog {
     private boolean allVisibleOnlineSelected() {
         boolean any = false;
         for (String id : visibleClientIds()) {
-            Friend friend = find(id);
+            TransferPick.Friend friend = find(id);
             if (friend == null || !friend.online) {
                 continue;
             }
@@ -1184,11 +1134,11 @@ public final class FileTransferDialog extends JDialog {
         split.setDividerLocation(loc);
     }
 
-    private Friend find(String clientId) {
+    private TransferPick.Friend find(String clientId) {
         if (clientId == null || clientId.isBlank()) {
             return null;
         }
-        for (Friend friend : ordered) {
+        for (TransferPick.Friend friend : ordered) {
             if (friend.clientId.equals(clientId)) {
                 return friend;
             }
@@ -1929,48 +1879,6 @@ public final class FileTransferDialog extends JDialog {
             int y = (getHeight() - metrics.getHeight()) / 2 + metrics.getAscent();
             g2.drawString(hint, insets.left, y);
             g2.dispose();
-        }
-    }
-
-    /** 呼叫端傳入的一位真實好友，不在這裡補假資料。 */
-    public static final class Friend {
-        public final String clientId;
-        public final boolean online;
-        public final String appVersion;
-        public final String avatarEncoded;
-
-        public Friend(String clientId, boolean online, String appVersion, String avatarEncoded) {
-            this.clientId = clientId == null ? "" : clientId.trim();
-            this.online = online;
-            this.appVersion = appVersion == null ? "" : appVersion.trim();
-            this.avatarEncoded = avatarEncoded == null ? "" : avatarEncoded.trim();
-        }
-    }
-
-    /** 使用者按傳送後的結果。取消時不會產生。 */
-    public static final class Result {
-        private final List<String> clientIds;
-        private final List<Path> files;
-        private final String note;
-
-        Result(List<String> clientIds, List<Path> files, String note) {
-            this.clientIds = List.copyOf(clientIds);
-            this.files = List.copyOf(files);
-            this.note = note == null ? "" : note;
-        }
-
-        /** 收件人，依勾選順序，至少一位。 */
-        public List<String> clientIds() {
-            return clientIds;
-        }
-
-        public List<Path> files() {
-            return files;
-        }
-
-        /** 選填訊息。空白表示不要另傳訊息。 */
-        public String note() {
-            return note;
         }
     }
 }

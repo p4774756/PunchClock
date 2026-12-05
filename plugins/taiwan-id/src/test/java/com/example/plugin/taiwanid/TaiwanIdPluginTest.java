@@ -5,7 +5,6 @@ import com.example.plugin.PluginContext;
 import com.example.plugin.PluginManager;
 import com.example.plugin.PluginTabs;
 import com.example.plugin.TabOrder;
-import com.example.plugin.builtin.PeerTransferPlugin;
 import com.example.plugin.host.PluginIds;
 import com.example.plugin.taiwanid.TaiwanIdPlugin;
 import com.example.plugin.taiwanid.TaiwanIdGenerator.Gender;
@@ -56,18 +55,18 @@ public class TaiwanIdPluginTest {
             entries.add(new PluginTabs.Entry(PluginTabs.SETTINGS_ID, "設定", "s", TabOrder.SETTINGS, false, new JLabel("s")));
             entries.add(new PluginTabs.Entry(PluginTabs.LOG_ID, "系統日誌", "l", TabOrder.LOG, true, new JLabel("l")));
             entries.add(new PluginTabs.Entry(PluginIds.SCHEDULE, "排程任務", "t", TabOrder.SCHEDULE, false, new JLabel("t")));
-            entries.add(new PluginTabs.Entry(PeerTransferPlugin.ID, PanelFactory.PEER_TAB_LABEL, "p",
+            entries.add(new PluginTabs.Entry(PluginIds.PEER_TRANSFER, PanelFactory.PEER_TAB_LABEL, "p",
                     TabOrder.PEER_TRANSFER, false, new JLabel("p")));
             PluginTabs tabs = PluginTabs.of(entries);
             assertEquals(5, tabs.entries().size());
             assertEquals(PluginIds.SCHEDULE, tabs.entries().get(0).id());
             assertEquals(PluginTabs.SETTINGS_ID, tabs.entries().get(1).id());
-            assertEquals(PeerTransferPlugin.ID, tabs.entries().get(2).id());
+            assertEquals(PluginIds.PEER_TRANSFER, tabs.entries().get(2).id());
             assertEquals(PluginTabs.LOG_ID, tabs.entries().get(3).id());
             assertEquals(TaiwanIdPlugin.ID, tabs.entries().get(4).id());
             assertEquals(0, tabs.indexOf(PluginIds.SCHEDULE));
             assertEquals(1, tabs.indexOf(PluginTabs.SETTINGS_ID));
-            assertEquals(2, tabs.indexOf(PeerTransferPlugin.ID));
+            assertEquals(2, tabs.indexOf(PluginIds.PEER_TRANSFER));
             assertEquals(3, tabs.indexOf(PluginTabs.LOG_ID));
             assertEquals(4, tabs.indexOf(TaiwanIdPlugin.ID));
             assertEquals("身分證產生器", tabs.entries().get(4).title());

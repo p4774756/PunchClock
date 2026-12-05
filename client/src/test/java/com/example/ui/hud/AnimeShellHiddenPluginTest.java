@@ -1,7 +1,6 @@
 package com.example.ui.hud;
 
 import com.example.plugin.PluginTabs;
-import com.example.plugin.builtin.PeerTransferPlugin;
 import com.example.plugin.host.PluginIds;
 import org.junit.Test;
 
@@ -77,7 +76,7 @@ public class AnimeShellHiddenPluginTest {
             JTabbedPane tabs = new JTabbedPane();
             AnimeShell shell = newShell(tabs);
 
-            shell.setHiddenPluginIds(Set.of(PluginIds.SCHEDULE, PeerTransferPlugin.ID));
+            shell.setHiddenPluginIds(Set.of(PluginIds.SCHEDULE, PluginIds.PEER_TRANSFER));
             assertEquals("首頁,工具,日誌,設定", labels(shell));
             // 分頁索引（排程 0、設定 1、好友 2、日誌 3、外掛 4）完全不變
             assertEquals(0, AnimeShell.tabForNav(1));
@@ -92,7 +91,7 @@ public class AnimeShellHiddenPluginTest {
             shell.openTab(4);
             assertEquals(4, tabs.getSelectedIndex());
 
-            shell.setHiddenPluginIds(Set.of(PeerTransferPlugin.ID));
+            shell.setHiddenPluginIds(Set.of(PluginIds.PEER_TRANSFER));
             assertEquals("首頁,排程,工具,日誌,設定", labels(shell));
             shell.setHiddenPluginIds(Set.of());
             assertEquals("首頁,排程,好友傳檔,工具,日誌,設定", labels(shell));
@@ -127,7 +126,7 @@ public class AnimeShellHiddenPluginTest {
             AnimeShell shell = newShell(new JTabbedPane());
             shell.setHiddenPluginIds(Set.of(
                     PluginTabs.SETTINGS_ID, PluginTabs.LOG_ID, "home", "首頁", "日誌", "設定",
-                    PluginIds.SCHEDULE, PeerTransferPlugin.ID, TaiwanIdPlugin.ID));
+                    PluginIds.SCHEDULE, PluginIds.PEER_TRANSFER, TaiwanIdPlugin.ID));
             assertEquals("首頁,日誌,設定", labels(shell));
             shell.setHiddenPluginIds(Set.of("unknown-plugin"));
             assertEquals("首頁,排程,好友傳檔,工具,日誌,設定", labels(shell));
@@ -162,7 +161,7 @@ public class AnimeShellHiddenPluginTest {
         SwingUtilities.invokeAndWait(() -> {
             JTabbedPane tabs = new JTabbedPane();
             AnimeShell shell = newShell(tabs);
-            shell.setHiddenPluginIds(Set.of(TaiwanIdPlugin.ID, PeerTransferPlugin.ID));
+            shell.setHiddenPluginIds(Set.of(TaiwanIdPlugin.ID, PluginIds.PEER_TRANSFER));
             shell.showHome();
             shell.openTab(4);
             assertTrue(shell.isHoldingHome());

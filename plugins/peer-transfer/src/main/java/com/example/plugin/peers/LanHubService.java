@@ -1,4 +1,7 @@
-package com.example.service;
+package com.example.plugin.peers;
+
+import com.example.ui.*;
+import com.example.service.*;
 
 import com.example.PeerFileRules;
 import com.example.RelayStore;
@@ -59,8 +62,8 @@ import java.util.regex.Pattern;
  */
 public class LanHubService {
 
-    public static final int DEFAULT_PORT = 17380;
-    public static final int MIN_TOKEN_LENGTH = 8;
+    public static final int DEFAULT_PORT = LanHubSettings.DEFAULT_PORT;
+    public static final int MIN_TOKEN_LENGTH = LanHubSettings.MIN_TOKEN_LENGTH;
     /** 同事多久沒心跳就從清單移除。 */
     public static final long CLIENT_EXPIRE_MS = 10 * 60 * 1000L;
     /** 多久沒心跳就顯示為離線（與雲端伺服器一致的概念）。 */
@@ -162,19 +165,16 @@ public class LanHubService {
         this.clock = clock;
     }
 
-    /** 產生一組隨機 Token（給設定頁第一次啟用時用）。 */
     public static String generateToken() {
-        byte[] b = new byte[12];
-        new SecureRandom().nextBytes(b);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(b);
+        return LanHubSettings.generateToken();
     }
 
     public static boolean isValidToken(String t) {
-        return t != null && t.trim().length() >= MIN_TOKEN_LENGTH && t.trim().equals(t);
+        return LanHubSettings.isValidToken(t);
     }
 
     public static int clampPort(int p) {
-        return p < 1024 || p > 65535 ? DEFAULT_PORT : p;
+        return LanHubSettings.clampPort(p);
     }
 
     /** 是否為區網（私有）IPv4：10/8、172.16/12、192.168/16。 */

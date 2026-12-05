@@ -287,8 +287,8 @@ public class ConfigPersistenceService {
         normalizeSlot(config.workOut, defaultWorkOut());
         config.workOut.enabled = false;
         config.relayPort = RelayProxyService.clampPort(config.relayPort);
-        config.lanHubPort = LanHubService.clampPort(config.lanHubPort);
-        if (config.lanHubToken == null || !LanHubService.isValidToken(config.lanHubToken)) {
+        config.lanHubPort = LanHubSettings.clampPort(config.lanHubPort);
+        if (config.lanHubToken == null || !LanHubSettings.isValidToken(config.lanHubToken)) {
             config.lanHubToken = "";
         }
         if (config.lanHubEnabled && config.relayEnabled) {

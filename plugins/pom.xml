@@ -28,6 +28,7 @@
         <module>aquarium</module>
         <module>punch-in</module>
         <module>schedule</module>
+        <module>peer-transfer</module>
     </modules>
 
     <properties>
@@ -49,6 +50,12 @@
         <dependency>
             <groupId>com.example</groupId>
             <artifactId>punchclock-client</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <!-- 主程式內建 shared（PeerFileRules、RelayStore…）；明列出來，外掛直接用到時編譯得到。 -->
+        <dependency>
+            <groupId>com.example</groupId>
+            <artifactId>punchclock-shared</artifactId>
             <scope>provided</scope>
         </dependency>
         <!-- 主程式內建 Gson；明列出來，單獨建置某個外掛（-pl plugins/x）時測試也找得到。 -->
