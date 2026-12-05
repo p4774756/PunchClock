@@ -219,6 +219,10 @@ public class PublicOfficeAuthTest {
             assertTrue(body.contains("data-tab=\"devices\" data-auth-only>裝置</button>"));
             assertTrue(body.contains("data-tab=\"roadmap\">施工進度</button>"));
             assertTrue(body.contains("data-tab=\"gallery\" data-auth-only>圖庫</button>"));
+            int roadmapTab = body.indexOf("data-tab=\"roadmap\">施工進度</button>");
+            int devicesTab = body.indexOf("data-tab=\"devices\" data-auth-only>裝置</button>");
+            int galleryTab = body.indexOf("data-tab=\"gallery\" data-auth-only>圖庫</button>");
+            assertTrue(roadmapTab >= 0 && devicesTab > roadmapTab && galleryTab > devicesTab);
             assertTrue(body.contains("id=\"panel-roadmap\""));
             assertTrue(body.contains("<h2 id=\"consoleSheetTitle\">裝置</h2>"));
             assertTrue(body.contains("data-label=\"裝置\""));

@@ -1030,14 +1030,14 @@
       }
     }
 
-    const CONSOLE_ZONES = ['devices', 'roadmap', 'gallery'];
+    const CONSOLE_ZONES = ['roadmap', 'devices', 'gallery'];
     const PUBLIC_CONSOLE_ZONES = ['roadmap'];
     function isConsoleAuthenticated() {
       return document.body.classList.contains('is-authenticated')
         || window.PUNCHCLOCK_AUTHENTICATED === true;
     }
     let suppressConsoleHashWrite = false;
-    let currentConsoleTab = 'devices';
+    let currentConsoleTab = 'roadmap';
 
     function onConsolePage() {
       try {
@@ -1054,7 +1054,7 @@
     }
 
     function setActiveConsoleChrome(next) {
-      currentConsoleTab = next || 'devices';
+      currentConsoleTab = next || 'roadmap';
       document.querySelectorAll('.console-tab[data-tab]').forEach(btn => {
         const active = btn.getAttribute('data-tab') === next;
         btn.classList.toggle('is-active', active);
@@ -1188,7 +1188,7 @@
       const resolve = api && api.resolveInitialDashTab;
       if (typeof resolve !== 'function') return 'roadmap';
       try {
-        const next = resolve(null, readDashTabHash());
+        const next = resolve(null, readDashTabHash(), window.location.search || '');
         return CONSOLE_ZONES.indexOf(next) >= 0 ? next : 'roadmap';
       } catch (e) {
         return 'roadmap';
@@ -1202,16 +1202,12 @@
       const api = window.PunchclockDashTab;
       const hash = readDashTabHash();
       if (api && typeof api.resolveGuestInitialDashTab === 'function') {
-        const resolved = api.resolveGuestInitialDashTab(hash);
+        const resolved = api.resolveGuestInitialDashTab(hash, (window.location && window.location.search) || '');
         if (resolved && resolved.loginHintTab) {
           pendingGuestLoginHintTab = resolved.loginHintTab;
         }
         if (resolved && resolved.tab) return resolved.tab;
       }
-      try {
-        const search = (window.location && window.location.search) || '';
-        if (/(?:^|[?&])open=roadmap(?:&|$)/.test(search)) return 'roadmap';
-      } catch (e) {}
       return 'roadmap';
     }
 
@@ -1267,7 +1263,7 @@
         if (!api || typeof api.resolveInitialDashTab !== 'function') return;
         suppressConsoleHashWrite = true;
         try {
-          const tab = api.resolveInitialDashTab(null, readDashTabHash());
+          const tab = api.resolveInitialDashTab(null, readDashTabHash(), window.location.search || '');
           if (tab && tab !== currentConsoleTab) {
             switchDashTab(tab);
           }
