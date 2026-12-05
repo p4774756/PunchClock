@@ -1,0 +1,288 @@
+package com.example.plugin;
+
+import com.example.ClientUpdatePolicy;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Properties;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/**
+ * 外掛資料夾（預設 {@code ~/.punchclock/plugins}）的檔案管理（#1361）：
+ * <ul>
+ *   <li><b>套用下載好的更新</b>：更新器把新版存成 {@code <id>.jar.new}，下次啟動、載入外掛前才換上
+ *   （Windows 執行中的 jar 換不掉）。</li>
+ *   <li><b>種子外掛</b>：完整版 {@code SysHelper.jar} 內附 {@code seed-plugins/*.jar}。
+ *   沒裝過的外掛第一次啟動時解出來；舊版升級上來因此所有功能都在，不必連網。</li>
+ *   <li><b>尊重使用者刪除</b>：{@code .state.properties} 記錄裝過的外掛 id；
+ *   裝過又被刪掉的不會再自動解出來（要停用外掛請用「設定 → 外掛」開關）。</li>
+ * </ul>
+ */
+public final class PluginFolder {
+
+    /** 覆寫外掛資料夾位置（測試、無頭驗證用）。 */
+    public static final String DIR_PROPERTY = "syshelper.plugins.dir";
+    public static final String SEED_PREFIX = "/seed-plugins/";
+    public static final String SEED_INDEX = SEED_PREFIX + "index.txt";
+    static final String STATE_FILE = ".state.properties";
+    static final String STAGED_SUFFIX = ".new";
+
+    private final Path dir;
+    private final Consumer<String> log;
+
+    public PluginFolder(Path dir, Consumer<String> log) {
+        this.dir = Objects.requireNonNull(dir, "dir");
+        this.log = log == null ? s -> { } : log;
+    }
+
+    public static Path defaultDir() {
+        String override = System.getProperty(DIR_PROPERTY, "").trim();
+        if (!override.isEmpty()) {
+            return Path.of(override);
+        }
+        return Path.of(System.getProperty("user.home", "."), ".punchclock", "plugins");
+    }
+
+    public Path dir() {
+        return dir;
+    }
+
+    /** 外掛 id 對應的正式檔名。 */
+    public static String jarFileName(String id) {
+        return "syshelper-plugin-" + id + ".jar";
+    }
+
+    public Path jarFor(String id) {
+        return dir.resolve(jarFileName(id));
+    }
+
+    /** 啟動時、載入外掛前呼叫：把 {@code *.jar.new} 換成正式 jar。回傳換上的數量。 */
+    public int applyStaged() {
+        if (!Files.isDirectory(dir)) {
+            return 0;
+        }
+        int count = 0;
+        List<Path> staged;
+        try (Stream<Path> stream = Files.list(dir)) {
+            staged = stream.filter(p -> p.getFileName().toString().endsWith(".jar" + STAGED_SUFFIX))
+                    .sorted().collect(Collectors.toList());
+        } catch (IOException e) {
+            return 0;
+        }
+        for (Path file : staged) {
+            String name = file.getFileName().toString();
+            Path target = dir.resolve(name.substring(0, name.length() - STAGED_SUFFIX.length()));
+            try {
+                PluginDescriptor descriptor = PluginDescriptor.read(file);
+                move(file, target);
+                markKnown(Set.of(descriptor.id()));
+                count++;
+                log.accept("[外掛] 已套用更新：" + descriptor.name() + " v" + descriptor.version());
+            } catch (IOException e) {
+                log.accept("[警告] [外掛] 無法套用更新 " + name + "：" + e.getMessage());
+                try {
+                    Files.deleteIfExists(file);
+                } catch (IOException ignored) {
+                    // ignore
+                }
+            }
+        }
+        return count;
+    }
+
+    /**
+     * 從主程式 jar 內的 {@code seed-plugins/} 解出預設外掛（只有完整版 SysHelper.jar 有種子）。
+     * <ul>
+     *   <li>沒裝過（不在狀態檔）且資料夾沒有 → 解出來。</li>
+     *   <li>已安裝但種子版本較新 → 換成種子版（例如手動下載了較新的完整版）。</li>
+     *   <li>裝過但被刪掉 → 不動。</li>
+     * </ul>
+     *
+     * @return 解出（含更新）的外掛數
+     */
+    public int installSeeds(ClassLoader source) {
+        List<String> names = seedNames(source);
+        if (names.isEmpty()) {
+            return 0;
+        }
+        Set<String> known = knownIds();
+        Map<String, Path> installed = installedById();
+        Set<String> seen = new TreeSet<>();
+        int count = 0;
+        for (String name : names) {
+            Path temp = null;
+            try (InputStream in = source.getResourceAsStream(SEED_PREFIX.substring(1) + name)) {
+                if (in == null) {
+                    continue;
+                }
+                Files.createDirectories(dir);
+                temp = Files.createTempFile(dir, ".seed-", ".tmp");
+                Files.copy(in, temp, StandardCopyOption.REPLACE_EXISTING);
+                PluginDescriptor seed = PluginDescriptor.read(temp);
+                seen.add(seed.id());
+                Path current = installed.get(seed.id());
+                if (current == null) {
+                    if (known.contains(seed.id())) {
+                        continue; // 使用者刪掉的，不再解出
+                    }
+                    move(temp, jarFor(seed.id()));
+                    temp = null;
+                    count++;
+                    log.accept("[外掛] 已安裝內建外掛：" + seed.name() + " v" + seed.version());
+                } else if (isNewer(seed, current)) {
+                    move(temp, current);
+                    temp = null;
+                    count++;
+                    log.accept("[外掛] 已更新內建外掛：" + seed.name() + " v" + seed.version());
+                }
+            } catch (IOException e) {
+                log.accept("[警告] [外掛] 無法解出內建外掛 " + name + "：" + e.getMessage());
+            } finally {
+                if (temp != null) {
+                    try {
+                        Files.deleteIfExists(temp);
+                    } catch (IOException ignored) {
+                        // ignore
+                    }
+                }
+            }
+        }
+        seen.addAll(installedById().keySet());
+        markKnown(seen);
+        return count;
+    }
+
+    private static boolean isNewer(PluginDescriptor seed, Path current) {
+        try {
+            PluginDescriptor installed = PluginDescriptor.read(current);
+            return ClientUpdatePolicy.compareSemver(seed.version(), installed.version()) > 0;
+        } catch (IOException e) {
+            return true; // 已安裝的壞掉了，換成種子版
+        }
+    }
+
+    static List<String> seedNames(ClassLoader source) {
+        if (source == null) {
+            return List.of();
+        }
+        try (InputStream in = source.getResourceAsStream(SEED_INDEX.substring(1))) {
+            if (in == null) {
+                return List.of();
+            }
+            List<String> names = new ArrayList<>();
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    String name = line.trim();
+                    if (name.endsWith(".jar") && !name.contains("/") && !name.contains("\\") && !name.startsWith(".")) {
+                        names.add(name);
+                    }
+                }
+            }
+            return names;
+        } catch (IOException e) {
+            return List.of();
+        }
+    }
+
+    /** 目前資料夾裡各外掛 id → jar 路徑（讀不到清單的 jar 不列入）。 */
+    public Map<String, Path> installedById() {
+        Map<String, Path> map = new LinkedHashMap<>();
+        for (Path jar : ExternalPluginLoader.listJars(dir)) {
+            try {
+                PluginDescriptor descriptor = PluginDescriptor.read(jar);
+                map.putIfAbsent(descriptor.id(), jar);
+            } catch (IOException ignored) {
+                // 壞掉的 jar 由載入器回報
+            }
+        }
+        return map;
+    }
+
+    /** 裝過的外掛 id（含之後被使用者刪掉的）。 */
+    public Set<String> knownIds() {
+        String raw = readState().getProperty("known", "");
+        Set<String> ids = new TreeSet<>();
+        for (String part : raw.split(",")) {
+            String id = part.trim();
+            if (PluginDescriptor.isValidId(id)) {
+                ids.add(id);
+            }
+        }
+        return Collections.unmodifiableSet(ids);
+    }
+
+    public void markKnown(Set<String> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return;
+        }
+        Set<String> all = new TreeSet<>(knownIds());
+        if (all.containsAll(ids)) {
+            return;
+        }
+        all.addAll(ids);
+        Properties props = readState();
+        props.setProperty("known", String.join(",", all));
+        writeState(props);
+    }
+
+    private Properties readState() {
+        Properties props = new Properties();
+        Path file = dir.resolve(STATE_FILE);
+        if (!Files.isRegularFile(file)) {
+            return props;
+        }
+        try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            props.load(reader);
+        } catch (IOException | IllegalArgumentException ignored) {
+            // 狀態檔壞掉視為空
+        }
+        return props;
+    }
+
+    private void writeState(Properties props) {
+        try {
+            Files.createDirectories(dir);
+            Path temp = Files.createTempFile(dir, ".state-", ".tmp");
+            try (Writer writer = Files.newBufferedWriter(temp, StandardCharsets.UTF_8)) {
+                props.store(writer, "SysHelper plugins state (#1361)");
+            }
+            move(temp, dir.resolve(STATE_FILE));
+        } catch (IOException e) {
+            log.accept("[警告] [外掛] 無法寫入外掛狀態檔：" + e.getMessage());
+        }
+    }
+
+    static void move(Path from, Path to) throws IOException {
+        try {
+            Files.move(from, to, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(from, to, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    /** 測試用：列出狀態檔內容。 */
+    List<String> knownIdList() {
+        return Arrays.asList(knownIds().toArray(new String[0]));
+    }
+}

@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.example</groupId>
+        <artifactId>punchclock</artifactId>
+        <version>4.0.0</version>
+    </parent>
+
+    <!--
+      #1361 SysHelper 外部外掛。每個子模組產出一顆 target/syshelper-plugin-<id>.jar，
+      放進 ~/.punchclock/plugins/ 就會被主程式載入。
+
+      子模組只要設定 syshelper.plugin.* 屬性，清單與 ServiceLoader 登記檔由這裡統一產生。
+      改了外掛內容請把 syshelper.plugin.version 往上加（更新器用版本＋sha256 判斷要不要下載）。
+    -->
+    <artifactId>punchclock-plugins</artifactId>
+    <packaging>pom</packaging>
+
+    <modules>
+        <module>taiwan-id</module>
+        <module>pdf-tagger</module>
+        <module>formatter</module>
+        <module>git-tools</module>
+    </modules>
+
+    <properties>
+        <!-- 固定時間戳：原始碼沒變，jar 的 sha256 就不變，更新器不會重抓沒改過的外掛。
+             刻意不用 project.build.outputTimestamp：發版時 versions:set 會把它改成當下時間。 -->
+        <syshelper.plugin.outputTimestamp>2026-12-01T00:00:00Z</syshelper.plugin.outputTimestamp>
+        <syshelper.plugin.minCoreVersion>4.0.0</syshelper.plugin.minCoreVersion>
+        <syshelper.plugin.apiVersion>2</syshelper.plugin.apiVersion>
+        <syshelper.plugin.version>1.0.0</syshelper.plugin.version>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.example</groupId>
+            <artifactId>punchclock-plugin-api</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <!-- 外掛共用主程式的 UI 元件（CandyButton、UiFonts…），執行時由主程式提供。 -->
+        <dependency>
+            <groupId>com.example</groupId>
+            <artifactId>punchclock-client</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>junit</groupId>
+            <artifactId>junit</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <finalName>syshelper-plugin-${syshelper.plugin.id}</finalName>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>false</filtering>
+            </resource>
+            <resource>
+                <directory>${project.basedir}/../plugin-manifest</directory>
+                <targetPath>META-INF</targetPath>
+                <filtering>true</filtering>
+            </resource>
+        </resources>
+        <plugins>
+            <!-- 不放 META-INF/maven/（裡面有發版版號），沒改過的外掛每次發版 sha256 都一樣。 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.4.2</version>
+                <configuration>
+                    <outputTimestamp>${syshelper.plugin.outputTimestamp}</outputTimestamp>
+                    <archive>
+                        <addMavenDescriptor>false</addMavenDescriptor>
+                    </archive>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.4</version>
+                <configuration>
+                    <argLine>-Djava.awt.headless=true</argLine>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

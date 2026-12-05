@@ -2,7 +2,10 @@ package com.example;
 
 import com.example.service.ClientUpdateCoordinator;
 import com.example.service.ClientUpdateInstaller;
+import com.example.plugin.PluginFolder;
+import com.example.plugin.PluginsManifest;
 import com.example.service.GithubReleaseUpdateCheck;
+import com.example.service.PluginUpdateSync;
 import com.example.service.HeartbeatService.UpdateNotice;
 import com.example.service.TransferCancel;
 import com.example.service.TransferIo;
@@ -35,6 +38,11 @@ final class AppClientUpdateUi {
     thread.start();
   };
   private String lastCheckSource = "";
+  /** #1361 最近一次取得的外掛清單（含主程式原始碼摘要），供「只更新外掛」判斷與更新主程式時同步外掛。 */
+  private volatile PluginsManifest latestPluginsManifest;
+  /** 外掛更新已下載、待重新啟動套用的提示；空字串表示沒有。 */
+  private volatile String pluginUpdateNote = "";
+  private PluginUpdateSync pluginSync;
 
   AppClientUpdateUi(App app) {
     this.app = app;
@@ -90,7 +98,17 @@ final class AppClientUpdateUi {
 
       @Override
       public Path download(UpdateNotice notice) throws Exception {
-        return downloadClientUpdateWithProgress(notice);
+        Path jar = downloadClientUpdateWithProgress(notice);
+        // #1361 主程式重新啟動前先把新版主程式要搭配的外掛下載好（下次啟動一起套用）。
+        PluginsManifest manifest = latestPluginsManifest;
+        if (manifest != null) {
+          try {
+            pluginSync().sync(manifest, notice.version);
+          } catch (RuntimeException ex) {
+            app.appendLog("[外掛] 同步外掛失敗：" + ex.getMessage());
+          }
+        }
+        return jar;
       }
 
       @Override
@@ -132,6 +150,11 @@ final class AppClientUpdateUi {
 
   void applyUpdateNotice(UpdateNotice notice, boolean manual) {
     rememberUpdateCheck(LocalDateTime.now());
+    if (notice != null && PluginUpdateSync.coreUnchanged(latestPluginsManifest, notice.version, AppVersion.SOURCE_DIGEST)) {
+      // #1361 這版只改了外掛：外掛已逐一同步，不必再下載主程式。
+      app.appendLog("[更新] v" + notice.version + " 主程式沒有變動，只需要更新外掛");
+      notice = null;
+    }
     UpdateNotice offer = app.updateCoordinator.offer(notice);
     if (offer == null) {
       app.offeredUpdate = null;
@@ -156,8 +179,64 @@ final class AppClientUpdateUi {
     lastCheckSource = SOURCE_SERVER;
     showUpdateText("正在檢查更新…", "正在透過雲端伺服器檢查…", NightTheme.MUTED);
     refreshUpdateButtons();
-    app.heartbeatService.sendHeartbeat(app::appendLog, ok ->
-            SwingUtilities.invokeLater(() -> finishManualUpdateCheck(ok)));
+    // #1361 外掛清單只放在 GitHub Release：先安靜同步外掛（失敗不影響），再請伺服器檢查主程式。
+    GithubReleaseUpdateCheck check = githubCheck;
+    githubExecutor.execute(() -> {
+      PluginUpdateSync.Report report = null;
+      try {
+        report = syncPlugins(check.check(AppVersion.VERSION).pluginsManifestUrl);
+      } catch (GithubReleaseUpdateCheck.CheckException | RuntimeException ex) {
+        app.appendLog("[外掛] 無法透過 GitHub 檢查外掛更新：" + ex.getMessage());
+      }
+      final PluginUpdateSync.Report done = report;
+      SwingUtilities.invokeLater(() -> {
+        applyPluginReport(done);
+        app.heartbeatService.sendHeartbeat(app::appendLog, ok ->
+                SwingUtilities.invokeLater(() -> finishManualUpdateCheck(ok)));
+      });
+    });
+  }
+
+  private synchronized PluginUpdateSync pluginSync() {
+    if (pluginSync == null) {
+      pluginSync = new PluginUpdateSync(new PluginFolder(PluginFolder.defaultDir(), app::appendLog), app::appendLog);
+    }
+    return pluginSync;
+  }
+
+  /** 測試用：換掉外掛同步。 */
+  void usePluginSyncForTests(PluginUpdateSync sync) {
+    this.pluginSync = sync;
+  }
+
+  /** 背景執行緒呼叫：下載外掛清單、同步有變動的外掛。沒有清單（舊 Release）時回 null。 */
+  PluginUpdateSync.Report syncPlugins(String manifestUrl) {
+    if (manifestUrl == null || manifestUrl.isBlank()) {
+      return null;
+    }
+    PluginUpdateSync.Report report = pluginSync().run(manifestUrl, AppVersion.VERSION);
+    if (report.manifest != null) {
+      latestPluginsManifest = report.manifest;
+    }
+    return report;
+  }
+
+  /** EDT：外掛更新已下載時，在「設定 → 外掛」與更新狀態留一行安靜提示。 */
+  void applyPluginReport(PluginUpdateSync.Report report) {
+    if (report == null || report.updated().isEmpty()) {
+      return;
+    }
+    pluginUpdateNote = "已下載 " + report.updated().size() + " 個外掛更新（"
+            + String.join("、", report.updated()) + "），重新啟動 SysHelper 後套用。";
+    app.appendLog("[外掛] " + pluginUpdateNote);
+    if (app.serverRefs.pluginSettingsPanel != null) {
+      app.serverRefs.pluginSettingsPanel.setNote(pluginUpdateNote);
+    }
+    app.showQuietNotice("已下載 " + report.updated().size() + " 個外掛更新，重新啟動後套用");
+  }
+
+  String pluginUpdateNoteForTests() {
+    return pluginUpdateNote;
   }
 
   void finishManualUpdateCheck(boolean ok) {
@@ -198,9 +277,15 @@ final class AppClientUpdateUi {
     githubExecutor.execute(() -> {
       UpdateNotice notice = null;
       String error = null;
+      PluginUpdateSync.Report pluginReport = null;
       try {
         GithubReleaseUpdateCheck.Result result = check.check(AppVersion.VERSION);
         notice = result.notice;
+        try {
+          pluginReport = syncPlugins(result.pluginsManifestUrl);
+        } catch (RuntimeException ex) {
+          app.appendLog("[外掛] 同步外掛失敗：" + ex.getMessage());
+        }
       } catch (GithubReleaseUpdateCheck.CheckException ex) {
         error = ex.getMessage();
       } catch (RuntimeException ex) {
@@ -208,7 +293,11 @@ final class AppClientUpdateUi {
       }
       final UpdateNotice found = notice;
       final String failure = error;
-      SwingUtilities.invokeLater(() -> finishGithubCheck(found, failure));
+      final PluginUpdateSync.Report plugins = pluginReport;
+      SwingUtilities.invokeLater(() -> {
+        applyPluginReport(plugins);
+        finishGithubCheck(found, failure);
+      });
     });
   }
 
@@ -268,8 +357,9 @@ final class AppClientUpdateUi {
   }
 
   void showUpToDate(boolean announce) {
+    String pluginNote = pluginUpdateNote == null || pluginUpdateNote.isEmpty() ? "" : "\n" + pluginUpdateNote;
     showUpdateText("已是最新版本",
-            "目前 " + AppVersion.displayLabel() + sourceLine(),
+            "目前 " + AppVersion.displayLabel() + sourceLine() + pluginNote,
             new Color(34, 197, 94));
     if (announce) {
       app.appendLog("[更新] 已是最新版本，目前 " + AppVersion.displayLabel());

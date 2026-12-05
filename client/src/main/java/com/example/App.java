@@ -19,15 +19,13 @@ import com.example.service.TaskPersistenceService;
 import com.example.service.TransferCancel;
 import com.example.plugin.PluginContext;
 import com.example.plugin.PluginManager;
+import com.example.plugin.ExternalPluginLoader;
+import com.example.plugin.PluginFolder;
 import com.example.plugin.PluginTabs;
 import com.example.plugin.TabOrder;
 import com.example.plugin.builtin.PeerTransferPlugin;
 import com.example.plugin.builtin.SchedulePlugin;
-import com.example.plugin.builtin.PdfTaggerPlugin;
-import com.example.plugin.builtin.FormatterPlugin;
-import com.example.plugin.builtin.GitToolsPlugin;
 import com.example.plugin.builtin.PixelAquariumPlugin;
-import com.example.plugin.builtin.TaiwanIdPlugin;
 import com.example.ui.AppBranding;
 import com.example.ui.AppIconImages;
 import com.example.ui.CloseAction;
@@ -362,6 +360,11 @@ public class App extends JFrame {
                 settingsTabs.setSelectedIndex(PanelFactory.SETTINGS_CONNECTION_TAB);
                 showTab(PluginTabs.SETTINGS_ID);
             }
+
+            @Override
+            public String cloudServerUrl() {
+                return currentCloudServerUrl();
+            }
         };
 
         pluginManager.register(new SchedulePlugin(slotRefs, historyRefs,
@@ -372,14 +375,24 @@ public class App extends JFrame {
                     }
                 }));
         pluginManager.register(new PeerTransferPlugin(peerRefs, this::bindPeerInteractionListeners));
-        pluginManager.register(new TaiwanIdPlugin());
-        pluginManager.register(new PdfTaggerPlugin());
-        pluginManager.register(new FormatterPlugin());
-        pluginManager.register(new GitToolsPlugin());
-        pluginManager.register(new PixelAquariumPlugin(() -> isCloudEnabled() && serverRefs.serverUrlCombo != null
-                ? RecentValuesHelper.getValue(serverRefs.serverUrlCombo) : null));
+        pluginManager.register(new PixelAquariumPlugin(this::currentCloudServerUrl));
+        // #1361 工具類外掛是 ~/.punchclock/plugins/ 底下的獨立 jar。
+        ExternalPluginLoader.Result external = loadExternalPlugins();
         if (serverRefs.pluginSettingsPanel != null) {
             serverRefs.pluginSettingsPanel.setPlugins(pluginManager.plugins(), this::onPluginToggled);
+            java.util.Map<String, String> versions = new java.util.LinkedHashMap<>();
+            for (ExternalPluginLoader.Loaded loaded : external.loaded()) {
+                versions.put(loaded.descriptor().id(), "v" + loaded.descriptor().version());
+            }
+            serverRefs.pluginSettingsPanel.setExternalVersions(versions);
+            serverRefs.pluginSettingsPanel.setLoadNotes(external.skipped());
+        }
+        if (!external.skipped().isEmpty()) {
+            int skipped = external.skipped().size();
+            // 等視窗與連線狀態列第一次刷新完再顯示，免得一出現就被蓋掉。
+            Timer notice = new Timer(1500, e -> showQuietNotice("已略過 " + skipped + " 個外掛（詳見 設定 → 外掛）"));
+            notice.setRepeats(false);
+            notice.start();
         }
 
         List<PluginTabs.Entry> tabEntries = new ArrayList<>(pluginManager.createTabs(pluginContext));
@@ -503,13 +516,38 @@ public class App extends JFrame {
         }
         String text = peers.isEmpty() ? cloud : cloud + "  ·  " + peers;
         boolean alert = isCloudEnabled() && HeartbeatStatusText.isDisconnected(cloud);
-        WindowChrome.setStatusText(this, text, alert);
+        // 安靜提示顯示期間不要被連線狀態蓋掉（計時結束會再刷新一次）。
+        if (quietNoticeTimer == null || !quietNoticeTimer.isRunning()) {
+            WindowChrome.setStatusText(this, text, alert);
+        }
         if (shell != null) {
             shell.setMiniStatusText(text);
         }
     }
 
     /** 「設定 → 外掛」開關：立刻隱藏／恢復分頁入口並存檔，不必重開程式。 */
+    /** 外掛用的雲端伺服器網址；沒啟用雲端時為 null。 */
+    private String currentCloudServerUrl() {
+        return isCloudEnabled() && serverRefs.serverUrlCombo != null
+                ? RecentValuesHelper.getValue(serverRefs.serverUrlCombo) : null;
+    }
+
+    /**
+     * 套用已下載的外掛更新、解出還沒裝過的內建外掛（完整版 jar 才有種子），再載入外掛資料夾。
+     * 任何錯誤都只寫日誌與「設定 → 外掛」的提示，不跳視窗。
+     */
+    private ExternalPluginLoader.Result loadExternalPlugins() {
+        PluginFolder folder = new PluginFolder(PluginFolder.defaultDir(), this::appendLog);
+        try {
+            folder.applyStaged();
+            folder.installSeeds(App.class.getClassLoader());
+        } catch (RuntimeException e) {
+            appendLog("[警告] [外掛] 準備外掛資料夾失敗：" + e);
+        }
+        return new ExternalPluginLoader(folder.dir(), AppVersion.VERSION, App.class.getClassLoader(),
+                this::appendLog).loadAll(pluginManager);
+    }
+
     private void onPluginToggled(String pluginId, boolean enabled) {
         pluginManager.setEnabled(pluginId, enabled);
         if (shell != null) {
@@ -2435,12 +2473,15 @@ public class App extends JFrame {
     }
 
     /** 底部狀態列的安靜提示：不彈窗、不出聲，幾秒後自動換回平常的連線狀態。 */
-    private void showQuietNotice(String text) {
+    void showQuietNotice(String text) {
         WindowChrome.setStatusText(this, text, false);
         if (quietNoticeTimer != null) {
             quietNoticeTimer.stop();
         }
-        quietNoticeTimer = new Timer(QUIET_NOTICE_MS, e -> refreshMainStatusBar());
+        quietNoticeTimer = new Timer(QUIET_NOTICE_MS, e -> {
+            quietNoticeTimer.stop();
+            refreshMainStatusBar();
+        });
         quietNoticeTimer.setRepeats(false);
         quietNoticeTimer.start();
     }

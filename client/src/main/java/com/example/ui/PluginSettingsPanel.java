@@ -29,6 +29,9 @@ public final class PluginSettingsPanel extends JPanel {
     private final Font mainFont;
     private final Font boldFont;
     private final Map<String, CandySwitch> switches = new LinkedHashMap<>();
+    private final Map<String, JLabel> versionLabels = new LinkedHashMap<>();
+    private final Map<String, String> externalVersions = new LinkedHashMap<>();
+    private final JLabel notes = new CompactShellPanels.WrappingLabel("");
     private final JPanel rows = new JPanel();
     private BiConsumer<String, Boolean> onToggle = (id, enabled) -> { };
 
@@ -47,7 +50,18 @@ public final class PluginSettingsPanel extends JPanel {
                 "關閉只會隱藏分頁入口；背景功能（排程、傳檔）仍照常運作。");
         footer.setFont(mainFont);
         footer.setForeground(NightTheme.MUTED);
-        add(footer, BorderLayout.SOUTH);
+        // #1361 外掛載入略過、外掛更新已下載等安靜提示；沒有時整列隱藏。
+        notes.setFont(mainFont);
+        notes.setForeground(NightTheme.MUTED);
+        notes.setVisible(false);
+        JPanel south = new JPanel();
+        south.setOpaque(false);
+        south.setLayout(new BoxLayout(south, BoxLayout.Y_AXIS));
+        notes.setAlignmentX(LEFT_ALIGNMENT);
+        footer.setAlignmentX(LEFT_ALIGNMENT);
+        south.add(notes);
+        south.add(footer);
+        add(south, BorderLayout.SOUTH);
         showEmpty();
     }
 
@@ -58,6 +72,7 @@ public final class PluginSettingsPanel extends JPanel {
     public void setPlugins(List<SysHelperPlugin> plugins, BiConsumer<String, Boolean> onToggle) {
         this.onToggle = onToggle == null ? (id, enabled) -> { } : onToggle;
         switches.clear();
+        versionLabels.clear();
         rows.removeAll();
         if (plugins == null || plugins.isEmpty()) {
             showEmpty();
@@ -81,6 +96,48 @@ public final class PluginSettingsPanel extends JPanel {
         if (toggle != null && toggle.isSelected() != enabled) {
             toggle.setSelected(enabled);
         }
+    }
+
+    /**
+     * 外部外掛（獨立 jar）的版本標示，例如 {@code v1.0.0}；名稱旁會顯示「外部外掛 v1.0.0」。
+     * 沒列在這裡的是主程式內建分頁。
+     */
+    public void setExternalVersions(Map<String, String> versions) {
+        externalVersions.clear();
+        if (versions != null) {
+            externalVersions.putAll(versions);
+        }
+        for (Map.Entry<String, JLabel> e : versionLabels.entrySet()) {
+            String version = externalVersions.get(e.getKey());
+            e.getValue().setText(version == null ? "內建" : "外部外掛 " + version);
+        }
+    }
+
+    /** 外掛載入時被略過的 jar（一行一顆）。空清單時隱藏。 */
+    public void setLoadNotes(List<String> skipped) {
+        if (skipped == null || skipped.isEmpty()) {
+            setNote("");
+            return;
+        }
+        setNote("已略過 " + skipped.size() + " 個外掛：" + String.join("；", skipped));
+    }
+
+    /** 安靜的一行提示（例如「已下載 2 個外掛更新，重新啟動後套用」）；空字串隱藏。 */
+    public void setNote(String text) {
+        String value = text == null ? "" : text.trim();
+        notes.setText(value);
+        notes.setVisible(!value.isEmpty());
+        revalidate();
+        repaint();
+    }
+
+    public String noteText() {
+        return notes.isVisible() ? notes.getText() : "";
+    }
+
+    public String versionTextFor(String id) {
+        JLabel label = versionLabels.get(id);
+        return label == null ? "" : label.getText();
     }
 
     public JToggleButton switchFor(String id) {
@@ -127,10 +184,21 @@ public final class PluginSettingsPanel extends JPanel {
             }
         });
 
+        String version = externalVersions.get(id);
+        JLabel versionLabel = new JLabel(version == null ? "內建" : "外部外掛 " + version);
+        versionLabel.setFont(mainFont.deriveFont(Math.max(10f, mainFont.getSize2D() - 1f)));
+        versionLabel.setForeground(NightTheme.MUTED);
+        versionLabels.put(id, versionLabel);
+        JPanel titleRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
+        titleRow.setOpaque(false);
+        titleRow.setAlignmentX(LEFT_ALIGNMENT);
+        titleRow.add(title);
+        titleRow.add(Box.createHorizontalStrut(8));
+        titleRow.add(versionLabel);
         JPanel text = new JPanel();
         text.setOpaque(false);
         text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
-        text.add(title);
+        text.add(titleRow);
         if (description != null && !description.isBlank()) {
             JLabel hint = new CompactShellPanels.WrappingLabel(description);
             hint.setFont(mainFont);

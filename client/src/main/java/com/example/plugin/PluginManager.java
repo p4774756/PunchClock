@@ -17,16 +17,13 @@ import java.util.function.Consumer;
 /**
  * 外掛註冊、排序、相容性檢查與生命週期管理。
  *
- * <p><b>外部外掛目前沒有啟用。</b>主程式只註冊內建外掛（{@link #register}）。
- * {@link #discover(ClassLoader)} 是預留的 {@link ServiceLoader} 掛鉤：
- * 日後若要支援 {@code ~/.punchclock/plugins/*.jar}，由主程式明確選用後，
- * 以 {@code URLClassLoader} 建立載入器再傳進來即可，這個類別不需要改。
- * 在那之前，沒有任何程式碼會去讀取使用者目錄的 jar。
+ * <p>核心分頁（排程、好友與傳檔）由主程式直接 {@link #register}；
+ * 工具類外掛是 {@code ~/.punchclock/plugins/*.jar}，由 {@link ExternalPluginLoader} 載入後註冊（#1361）。
  */
 public final class PluginManager {
 
-    /** 目前主程式提供的外掛 API 版本。外掛的 {@link SysHelperPlugin#apiVersion()} 必須相同。 */
-    public static final int HOST_API_VERSION = 1;
+    /** 目前主程式提供的外掛 API 版本。外掛的 {@link SysHelperPlugin#apiVersion()} 必須在 1 到這個值之間。 */
+    public static final int HOST_API_VERSION = PluginApi.VERSION;
 
     private final Consumer<String> log;
     private final Map<String, SysHelperPlugin> registered = new LinkedHashMap<>();
@@ -51,7 +48,7 @@ public final class PluginManager {
             log.accept("[警告] [外掛] 略過沒有 id 的外掛：" + plugin.getClass().getName());
             return false;
         }
-        if (plugin.apiVersion() != HOST_API_VERSION) {
+        if (plugin.apiVersion() < 1 || plugin.apiVersion() > HOST_API_VERSION) {
             log.accept("[警告] [外掛] 略過 " + id + "：需要外掛 API v" + plugin.apiVersion()
                     + "，主程式為 v" + HOST_API_VERSION);
             return false;
@@ -66,8 +63,8 @@ public final class PluginManager {
     }
 
     /**
-     * 預留掛鉤：用 {@link ServiceLoader} 從指定載入器找外掛並逐一 {@link #register}。
-     * 主程式目前不會呼叫，只有測試與未來的外部外掛載入會用到。
+     * 用 {@link ServiceLoader} 從指定載入器找外掛並逐一 {@link #register}（測試用；
+     * 正式的外部 jar 載入走 {@link ExternalPluginLoader}，會先檢查清單）。
      *
      * @return 成功註冊的外掛數
      */

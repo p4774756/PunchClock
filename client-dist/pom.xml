@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.example</groupId>
+        <artifactId>punchclock</artifactId>
+        <version>4.0.0</version>
+    </parent>
+
+    <!--
+      #1361 組出完整版 SysHelper.jar：主程式 SysHelper-core.jar ＋ seed-plugins/ 底下的預設外掛 jar。
+      第一次啟動時主程式會把還沒裝過的種子外掛解到 ~/.punchclock/plugins/，舊版升級上來功能不會少。
+      產物寫回 client/target/（SysHelper.jar、SKLbaby.jar），沿用既有的發版與打包腳本路徑。
+
+      建置：mvn -pl client-dist -am package
+    -->
+    <artifactId>punchclock-client-dist</artifactId>
+    <packaging>pom</packaging>
+
+    <properties>
+        <client.target>${project.basedir}/../client/target</client.target>
+        <plugins.dir>${project.basedir}/../plugins</plugins.dir>
+    </properties>
+
+    <!-- 只為了讓 reactor 先建好主程式與每個外掛。 -->
+    <dependencies>
+        <dependency>
+            <groupId>com.example</groupId>
+            <artifactId>punchclock-client</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.example</groupId>
+            <artifactId>syshelper-plugin-taiwan-id</artifactId>
+            <version>${project.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.example</groupId>
+            <artifactId>syshelper-plugin-pdf-tagger</artifactId>
+            <version>${project.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.example</groupId>
+            <artifactId>syshelper-plugin-json-sql-formatter</artifactId>
+            <version>${project.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.example</groupId>
+            <artifactId>syshelper-plugin-git-tools</artifactId>
+            <version>${project.version}</version>
+            <scope>provided</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <version>3.1.0</version>
+                <executions>
+                    <execution>
+                        <id>assemble-full-jar</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <property name="seed.dir" value="${project.build.directory}/seed-plugins"/>
+                                <delete dir="${seed.dir}" quiet="true"/>
+                                <mkdir dir="${seed.dir}"/>
+                                <copy todir="${seed.dir}" flatten="true">
+                                    <fileset dir="${plugins.dir}" includes="*/target/syshelper-plugin-*.jar"
+                                             excludes="*/target/original-*"/>
+                                </copy>
+                                <!-- jar 內無法列目錄，種子清單另外寫一份 index.txt（一行一個檔名）。 -->
+                                <pathconvert property="seed.list" pathsep="${line.separator}">
+                                    <fileset dir="${seed.dir}" includes="*.jar"/>
+                                    <flattenmapper/>
+                                </pathconvert>
+                                <echo file="${seed.dir}/index.txt" encoding="UTF-8" message="${seed.list}${line.separator}"/>
+                                <fail message="找不到任何外掛 jar，請用 mvn -pl client-dist -am package 建置">
+                                    <condition>
+                                        <equals arg1="${seed.list}" arg2=""/>
+                                    </condition>
+                                </fail>
+                                <zip destfile="${client.target}/SysHelper.jar">
+                                    <zipfileset src="${client.target}/SysHelper-core.jar"/>
+                                    <zipfileset dir="${seed.dir}" prefix="seed-plugins"/>
+                                </zip>
+                                <!-- 內容相同的 SKLbaby.jar，供 v4.4.11 與更早版本的內建更新下載。 -->
+                                <copy file="${client.target}/SysHelper.jar" tofile="${client.target}/SKLbaby.jar"
+                                      overwrite="true"/>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

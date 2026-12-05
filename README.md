@@ -117,9 +117,27 @@ java -jar server/target/punchclock-server.jar
 ### 從原始碼啟動桌面端
 
 ```bash
-mvn -pl client -am package -DskipTests
+mvn -pl client-dist -am package -DskipTests
 java -jar client/target/SysHelper.jar
 ```
+
+### 外掛（#1361）
+
+身分證、PDF 標籤、JSON/SQL 格式化、Git 這些工具分頁都是獨立的外掛 jar，放在 `~/.punchclock/plugins/`。排程和好友傳檔是主程式本體，不是外掛 jar。
+
+| 模組 | 產出 |
+| --- | --- |
+| `plugin-api/` | 外掛 API（`SysHelperPlugin`、`PluginContext`、`TabOrder`），會打進主程式 |
+| `client/` | `client/target/SysHelper-core.jar`：不含外掛的主程式 |
+| `plugins/<名稱>/` | `plugins/<名稱>/target/syshelper-plugin-<id>.jar`，每個外掛一顆；PDFBox 只在 PDF 標籤外掛裡 |
+| `client-dist/` | `client/target/SysHelper.jar`／`SKLbaby.jar`：主程式加上 `seed-plugins/` 裡的外掛種子 |
+
+- **載入**：啟動時先套用已下載的外掛更新（`*.jar.new`），再把還沒裝過的種子外掛解出來，最後載入資料夾裡每顆 jar。每顆 jar 都要附 `META-INF/syshelper-plugin.properties`，寫明 id、name、version、minCoreVersion、apiVersion。不相容或壞掉的 jar 會被略過，只在日誌和「設定 → 外掛」留一行提示，不會跳視窗。
+- **刪除與停用**：手動刪掉的外掛不會再被自動裝回來。只是想隱藏分頁的話，用「設定 → 外掛」的開關。
+- **更新**：Release 會附上 `SysHelper-core.jar`、各個外掛 jar 和 `plugins.json`。「檢查更新」會逐一比對外掛，只下載 sha256 變了的外掛並驗證，下次啟動時套用。如果主程式的原始碼摘要跟本機一樣，就不會再下載主程式。
+  - 外掛 jar 是可重現建置，原始碼沒改的外掛，sha256 每次發版都不會變。
+  - 改了外掛內容時，記得調高該模組的 `syshelper.plugin.version`。
+- **開發**：本機建出來的主程式版號是 4.0.0。要測試需要較新主程式的外掛時，啟動時加 `-Dsyshelper.plugins.ignoreMinCore=true`。用 `-Dsyshelper.plugins.dir=<路徑>` 可以換外掛資料夾。
 
 本機連線時，在「設定 → 連線」勾選雲端、Server 網址填 `http://localhost:3000`，心跳 Token 與伺服器 `HEARTBEAT_SECRET` 一致（本機預設 `punchclock-dev-secret`）。
 
@@ -160,6 +178,7 @@ mvn -q -pl server -DskipTests test-compile org.codehaus.mojo:exec-maven-plugin:3
 ```bash
 mvn test
 mvn -pl client -am test
+mvn -pl plugins/pdf-tagger -am test
 mvn -pl server -am test
 ```
 

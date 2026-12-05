@@ -21,6 +21,15 @@ public final class ClientUpdatePolicy {
     public static final String PREVIOUS_RELEASE_JAR_FILENAME = "SKLbaby.jar";
     /** 更早的發行檔名。 */
     public static final String LEGACY_RELEASE_JAR_FILENAME = "XiaoBaobei.jar";
+    /**
+     * #1361 不含外掛種子的主程式 jar。只有新版更新器（會另外同步外掛）才下載它；
+     * 舊版更新器照舊挑 {@link #RELEASE_JAR_FILENAME}（內含種子外掛），升級後功能不會少。
+     */
+    public static final String CORE_RELEASE_JAR_FILENAME = "SysHelper-core.jar";
+    /** #1361 Release 附的外掛清單（id、版本、url、sha256、size）。 */
+    public static final String PLUGINS_MANIFEST_FILENAME = "plugins.json";
+    /** #1361 外掛 jar 檔名前綴；挑主程式 jar 時要排除。 */
+    public static final String PLUGIN_JAR_PREFIX = "syshelper-plugin-";
     /** 由新到舊，解析 GitHub Release 資產時依此優先序挑選。 */
     public static final List<String> RELEASE_JAR_FILENAMES = List.of(
             RELEASE_JAR_FILENAME,

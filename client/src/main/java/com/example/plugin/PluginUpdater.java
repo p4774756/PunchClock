@@ -1,0 +1,191 @@
+package com.example.plugin;
+
+import com.example.ClientUpdatePolicy;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Consumer;
+
+/**
+ * 逐一比對外掛並只下載有變動的 jar（#1361）。
+ *
+ * <p>判斷規則（{@link #plan}）：
+ * <ul>
+ *   <li>外掛 API 太新、或需要的主程式比目標主程式新 → 不動。</li>
+ *   <li>沒安裝、也沒裝過 → 新外掛，下載。</li>
+ *   <li>裝過但被使用者刪掉 → 不動。</li>
+ *   <li>已安裝：遠端版本不比本機舊、且 sha256 不同 → 下載。外掛 jar 是可重現建置（固定時間戳），
+ *   沒改過的外掛 sha256 不變，不會重抓。</li>
+ * </ul>
+ * 下載後校驗大小與 sha256，存成 {@code <檔名>.new}，下次啟動由 {@link PluginFolder#applyStaged()} 換上。
+ */
+public final class PluginUpdater {
+
+    /** 下載介面，測試可替換。 */
+    public interface Downloader {
+        InputStream open(URI uri) throws IOException, InterruptedException;
+    }
+
+    /** 本機已安裝外掛的版本與 sha256。 */
+    public static final class Installed {
+        final String version;
+        final String sha256;
+
+        public Installed(String version, String sha256) {
+            this.version = version;
+            this.sha256 = sha256 == null ? "" : sha256.toLowerCase(java.util.Locale.ROOT);
+        }
+    }
+
+    /** 一次檢查的結果。 */
+    public static final class Outcome {
+        public final List<String> updated;
+        public final List<String> failed;
+
+        Outcome(List<String> updated, List<String> failed) {
+            this.updated = Collections.unmodifiableList(updated);
+            this.failed = Collections.unmodifiableList(failed);
+        }
+
+        public boolean hasUpdates() {
+            return !updated.isEmpty();
+        }
+    }
+
+    private final PluginFolder folder;
+    private final Downloader downloader;
+    private final Consumer<String> log;
+
+    public PluginUpdater(PluginFolder folder, Downloader downloader, Consumer<String> log) {
+        this.folder = Objects.requireNonNull(folder, "folder");
+        this.downloader = Objects.requireNonNull(downloader, "downloader");
+        this.log = log == null ? s -> { } : log;
+    }
+
+    public static List<PluginsManifest.Entry> plan(PluginsManifest manifest, Map<String, Installed> installed,
+                                                   Set<String> knownIds, String targetCoreVersion,
+                                                   int hostApiVersion) {
+        List<PluginsManifest.Entry> todo = new ArrayList<>();
+        if (manifest == null) {
+            return todo;
+        }
+        for (PluginsManifest.Entry entry : manifest.plugins()) {
+            PluginDescriptor remote = entry.descriptor;
+            if (remote.apiVersion() > hostApiVersion
+                    || !ExternalPluginLoader.isCoreNewEnough(targetCoreVersion, remote.minCoreVersion(), false)) {
+                continue;
+            }
+            Installed local = installed.get(remote.id());
+            if (local == null) {
+                if (!knownIds.contains(remote.id())) {
+                    todo.add(entry);
+                }
+                continue;
+            }
+            boolean notOlder = !PluginDescriptor.isValidVersion(local.version)
+                    || ClientUpdatePolicy.compareSemver(remote.version(), local.version) >= 0;
+            if (notOlder && !entry.sha256.equals(local.sha256)) {
+                todo.add(entry);
+            }
+        }
+        return todo;
+    }
+
+    /** 本機外掛資料夾目前的版本與 sha256（已下載待套用的 .new 優先，避免重複下載）。 */
+    public Map<String, Installed> installed() {
+        Map<String, Installed> map = new java.util.LinkedHashMap<>();
+        for (Map.Entry<String, Path> e : folder.installedById().entrySet()) {
+            Path jar = e.getValue();
+            Path staged = jar.resolveSibling(jar.getFileName() + PluginFolder.STAGED_SUFFIX);
+            Path effective = Files.isRegularFile(staged) ? staged : jar;
+            try {
+                PluginDescriptor d = PluginDescriptor.read(effective);
+                map.put(e.getKey(), new Installed(d.version(), ClientUpdatePolicy.sha256(effective)));
+            } catch (IOException ignored) {
+                // 壞掉的視為沒安裝
+            }
+        }
+        return map;
+    }
+
+    /**
+     * 依清單下載需要更新的外掛。
+     *
+     * @param targetCoreVersion 準備要跑的主程式版本（主程式也要更新時傳新版號）
+     */
+    public Outcome sync(PluginsManifest manifest, String targetCoreVersion) {
+        Map<String, Installed> installed = installed();
+        // 新外掛已經下載成 .new 但還沒套用：當作已安裝
+        for (PluginsManifest.Entry entry : manifest.plugins()) {
+            String id = entry.descriptor.id();
+            Path staged = folder.dir().resolve(PluginFolder.jarFileName(id) + PluginFolder.STAGED_SUFFIX);
+            if (!installed.containsKey(id) && Files.isRegularFile(staged)) {
+                try {
+                    installed.put(id, new Installed(PluginDescriptor.read(staged).version(),
+                            ClientUpdatePolicy.sha256(staged)));
+                } catch (IOException ignored) {
+                    // ignore
+                }
+            }
+        }
+        List<PluginsManifest.Entry> todo = plan(manifest, installed, folder.knownIds(),
+                targetCoreVersion, PluginManager.HOST_API_VERSION);
+        List<String> updated = new ArrayList<>();
+        List<String> failed = new ArrayList<>();
+        for (PluginsManifest.Entry entry : todo) {
+            String label = entry.descriptor.name() + " v" + entry.descriptor.version();
+            try {
+                download(entry);
+                updated.add(label);
+                log.accept("[外掛] 已下載 " + label + "，下次啟動套用");
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                failed.add(label);
+                break;
+            } catch (IOException | RuntimeException e) {
+                failed.add(label);
+                log.accept("[警告] [外掛] 下載 " + label + " 失敗：" + e.getMessage());
+            }
+        }
+        return new Outcome(updated, failed);
+    }
+
+    void download(PluginsManifest.Entry entry) throws IOException, InterruptedException {
+        if (!ClientUpdatePolicy.isAllowedClientUpdateUrl(entry.url)) {
+            throw new IOException("下載位址不在允許清單");
+        }
+        Path dir = folder.dir();
+        Files.createDirectories(dir);
+        Path temp = Files.createTempFile(dir, ".download-", ".tmp");
+        try {
+            try (InputStream in = downloader.open(URI.create(entry.url))) {
+                Files.copy(in, temp, StandardCopyOption.REPLACE_EXISTING);
+            }
+            if (Files.size(temp) != entry.size || !ClientUpdatePolicy.sha256Matches(temp, entry.sha256)) {
+                throw new IOException("檔案校驗失敗");
+            }
+            PluginDescriptor got = PluginDescriptor.read(temp);
+            if (!got.id().equals(entry.descriptor.id())) {
+                throw new IOException("下載的外掛 id 不符");
+            }
+            Path target = folder.installedById().getOrDefault(got.id(), folder.jarFor(got.id()));
+            Path staged = target.resolveSibling(target.getFileName() + PluginFolder.STAGED_SUFFIX);
+            PluginFolder.move(temp, staged);
+            temp = null;
+        } finally {
+            if (temp != null) {
+                Files.deleteIfExists(temp);
+            }
+        }
+    }
+}
