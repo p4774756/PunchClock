@@ -46,6 +46,8 @@ public final class PluginFolder {
     public static final String SEED_INDEX = SEED_PREFIX + "index.txt";
     static final String STATE_FILE = ".state.properties";
     static final String STAGED_SUFFIX = ".new";
+    /** #1368 使用者在「設定 → 外掛」按「移除」：先留一個標記，下次啟動、載入外掛前才刪 jar（執行中的 jar 刪不掉）。 */
+    static final String REMOVE_SUFFIX = ".remove";
 
     private final Path dir;
     private final Consumer<String> log;
@@ -74,6 +76,91 @@ public final class PluginFolder {
 
     public Path jarFor(String id) {
         return dir.resolve(jarFileName(id));
+    }
+
+    /**
+     * 排定移除外掛：下次啟動時刪 jar。外掛 id 記在狀態檔裡，所以種子與更新器都不會再裝回來。
+     *
+     * @return 有沒有成功排定（沒裝這個外掛或寫不進資料夾時為 {@code false}）
+     */
+    public boolean scheduleRemoval(String id) {
+        if (!PluginDescriptor.isValidId(id) || !installedById().containsKey(id)) {
+            return false;
+        }
+        try {
+            Files.createDirectories(dir);
+            Files.writeString(removalMarker(id), id, StandardCharsets.UTF_8);
+            markKnown(Set.of(id));
+            log.accept("[外掛] 已排定移除 " + id + "，重新開啟後生效");
+            return true;
+        } catch (IOException e) {
+            log.accept("[警告] [外掛] 無法排定移除 " + id + "：" + e.getMessage());
+            return false;
+        }
+    }
+
+    /** 取消排定的移除。 */
+    public void cancelRemoval(String id) {
+        if (!PluginDescriptor.isValidId(id)) {
+            return;
+        }
+        try {
+            if (Files.deleteIfExists(removalMarker(id))) {
+                log.accept("[外掛] 已取消移除 " + id);
+            }
+        } catch (IOException ignored) {
+            // ignore
+        }
+    }
+
+    public boolean isRemovalScheduled(String id) {
+        return PluginDescriptor.isValidId(id) && Files.isRegularFile(removalMarker(id));
+    }
+
+    /** 使用者自己移除過（裝過、現在資料夾裡沒有）。 */
+    public boolean userRemoved(String id) {
+        return knownIds().contains(id) && !installedById().containsKey(id);
+    }
+
+    private Path removalMarker(String id) {
+        return dir.resolve(id + REMOVE_SUFFIX);
+    }
+
+    /** 啟動時、載入外掛前呼叫：刪掉排定移除的外掛（含已下載待換上的新版）。回傳刪掉的數量。 */
+    public int applyRemovals() {
+        if (!Files.isDirectory(dir)) {
+            return 0;
+        }
+        List<Path> markers;
+        try (Stream<Path> stream = Files.list(dir)) {
+            markers = stream.filter(p -> p.getFileName().toString().endsWith(REMOVE_SUFFIX))
+                    .sorted().collect(Collectors.toList());
+        } catch (IOException e) {
+            return 0;
+        }
+        int count = 0;
+        Map<String, Path> installed = markers.isEmpty() ? Map.of() : installedById();
+        for (Path marker : markers) {
+            String name = marker.getFileName().toString();
+            String id = name.substring(0, name.length() - REMOVE_SUFFIX.length());
+            try {
+                if (PluginDescriptor.isValidId(id)) {
+                    Path jar = installed.get(id);
+                    if (jar != null) {
+                        Files.deleteIfExists(jar);
+                        Files.deleteIfExists(dir.resolve(jar.getFileName().toString() + STAGED_SUFFIX));
+                        count++;
+                    }
+                    Files.deleteIfExists(dir.resolve(jarFileName(id) + STAGED_SUFFIX));
+                    markKnown(Set.of(id));
+                    log.accept("[外掛] 已移除 " + id);
+                }
+                Files.deleteIfExists(marker);
+            } catch (IOException e) {
+                log.accept("[警告] [外掛] 無法移除 " + id + "：" + e.getMessage());
+            }
+        }
+        return count;
     }
 
     /** 啟動時、載入外掛前呼叫：把 {@code *.jar.new} 換成正式 jar。回傳換上的數量。 */

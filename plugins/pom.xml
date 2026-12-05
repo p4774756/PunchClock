@@ -26,6 +26,7 @@
         <module>formatter</module>
         <module>git-tools</module>
         <module>aquarium</module>
+        <module>punch-in</module>
     </modules>
 
     <properties>

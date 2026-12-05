@@ -4,7 +4,6 @@ import com.example.model.CheckInHistoryEntry;
 import com.example.model.CheckInTask;
 import com.example.model.TaskStatus;
 import com.example.model.WorkSlot;
-import com.example.service.AutomationService;
 import com.example.service.CheckInHistoryService;
 import com.example.service.ConfigPersistenceService;
 import com.example.service.ConfigPersistenceService.CloudConfig;
@@ -38,7 +37,6 @@ public class SlotController {
     private final PanelFactory.SlotPanelRefs slotRefs;
     private final PanelFactory.CheckInHistoryRefs historyRefs;
     private final SchedulerService schedulerService;
-    private final AutomationService automationService;
     private final HeartbeatService heartbeatService;
     private final TaskPersistenceService persistenceService;
     private final CheckInHistoryService historyService;
@@ -60,7 +58,6 @@ public class SlotController {
             PanelFactory.SlotPanelRefs slotRefs,
             PanelFactory.CheckInHistoryRefs historyRefs,
             SchedulerService schedulerService,
-            AutomationService automationService,
             HeartbeatService heartbeatService,
             TaskPersistenceService persistenceService,
             CheckInHistoryService historyService,
@@ -71,7 +68,6 @@ public class SlotController {
         this.slotRefs = slotRefs;
         this.historyRefs = historyRefs;
         this.schedulerService = schedulerService;
-        this.automationService = automationService;
         this.heartbeatService = heartbeatService;
         this.persistenceService = persistenceService;
         this.historyService = historyService;
@@ -793,7 +789,12 @@ public class SlotController {
         long startTimeMs = System.currentTimeMillis();
 
         try {
-            boolean ok = automationService.executeCheckIn(
+            com.example.plugin.host.CheckInEngine engine = com.example.plugin.host.CoreServices.checkInEngine();
+            if (engine == null) {
+                // #1368 打卡外掛被移除或載入失敗：記一筆失敗，不跳窗
+                appendLog.accept("[失敗] 打卡外掛沒有載入，無法自動打卡（設定 → 外掛）");
+            }
+            boolean ok = engine != null && engine.executeCheckIn(
                     targetUrl, buttonId, browserType, appendLog);
             double durationSec = (System.currentTimeMillis() - startTimeMs) / 1000.0;
             String finishTimeStr = LocalDateTime.now().format(FMT);

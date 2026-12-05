@@ -28,6 +28,8 @@
             <groupId>com.microsoft.playwright</groupId>
             <artifactId>playwright</artifactId>
             <version>1.49.0</version>
+            <!-- #1368 打卡引擎搬到 punch-in 外掛；主程式只剩 README／路線圖截圖測試會用到。 -->
+            <scope>test</scope>
         </dependency>
 
         <dependency>

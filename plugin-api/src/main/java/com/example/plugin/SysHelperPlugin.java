@@ -74,7 +74,22 @@ public interface SysHelperPlugin {
         return false;
     }
 
-    /** 建立分頁內容。主程式組裝主視窗時呼叫一次。 */
+    /**
+     * 有沒有自己的分頁。背景外掛（例如打卡引擎）回傳 {@code false}：主程式不呼叫 {@link #createPanel}，
+     * 只在「設定 → 外掛」列出，照常 {@link #onStart}／{@link #onStop}。外掛 API v3 起提供。
+     */
+    default boolean hasTab() {
+        return true;
+    }
+
+    /**
+     * 「設定 → 外掛」該列的一行狀態（例如「瀏覽器驅動已就緒」）；沒有則回傳空字串。外掛 API v3 起提供。
+     */
+    default String statusText() {
+        return "";
+    }
+
+    /** 建立分頁內容。主程式組裝主視窗時呼叫一次（{@link #hasTab()} 為 {@code false} 時不呼叫）。 */
     JComponent createPanel(PluginContext context);
 
     /** 主視窗與共用服務就緒後呼叫一次。 */

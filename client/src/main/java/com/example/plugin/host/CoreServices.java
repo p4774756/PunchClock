@@ -1,0 +1,64 @@
+package com.example.plugin.host;
+
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/**
+ * 主程式與「打卡／排程／好友與傳檔」外掛之間的掛勾（#1368）。
+ *
+ * <p>外掛 jar 由獨立的類別載入器載入，主程式不能直接 new 外掛裡的類別；
+ * 外掛在 {@code onStart} 把自己的實作登記到這裡，主程式透過介面呼叫。
+ * 沒登記（外掛被移除或載入失敗）時取到 {@code null}，呼叫端要安靜地略過。
+ */
+public final class CoreServices {
+
+    private static volatile CheckInEngine checkInEngine;
+    private static final List<Runnable> listeners = new CopyOnWriteArrayList<>();
+
+    private CoreServices() {
+    }
+
+    public static CheckInEngine checkInEngine() {
+        return checkInEngine;
+    }
+
+    public static void registerCheckInEngine(CheckInEngine engine) {
+        checkInEngine = engine;
+        fire();
+    }
+
+    /** 只有目前登記的是同一個實作時才清掉（避免後登記的被前一個外掛的 onStop 清掉）。 */
+    public static void unregisterCheckInEngine(CheckInEngine engine) {
+        if (checkInEngine == engine) {
+            checkInEngine = null;
+            fire();
+        }
+    }
+
+    /** 任何掛勾變動時通知（例如狀態列重新判斷「打卡未運作」）。可在任何執行緒觸發。 */
+    public static void addListener(Runnable listener) {
+        if (listener != null) {
+            listeners.add(listener);
+        }
+    }
+
+    public static void removeListener(Runnable listener) {
+        listeners.remove(listener);
+    }
+
+    private static void fire() {
+        for (Runnable r : listeners) {
+            try {
+                r.run();
+            } catch (RuntimeException ignored) {
+                // 通知失敗不影響登記
+            }
+        }
+    }
+
+    /** 測試用：清掉所有登記。 */
+    public static void resetForTests() {
+        checkInEngine = null;
+        listeners.clear();
+    }
+}

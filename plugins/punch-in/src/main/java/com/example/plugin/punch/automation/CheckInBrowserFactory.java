@@ -1,4 +1,6 @@
-package com.example.service.automation;
+package com.example.plugin.punch.automation;
+
+import com.example.service.*;
 
 import java.util.function.Consumer;
 

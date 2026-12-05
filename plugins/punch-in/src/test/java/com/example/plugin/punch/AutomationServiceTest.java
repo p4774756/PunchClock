@@ -1,8 +1,10 @@
-package com.example.service;
+package com.example.plugin.punch;
 
-import com.example.service.automation.CheckInBrowserFactory;
-import com.example.service.automation.CheckInPageDriver;
-import com.example.service.automation.CheckInSession;
+import com.example.service.*;
+
+import com.example.plugin.punch.automation.CheckInBrowserFactory;
+import com.example.plugin.punch.automation.CheckInPageDriver;
+import com.example.plugin.punch.automation.CheckInSession;
 import com.microsoft.playwright.TimeoutError;
 import org.junit.Test;
 

@@ -102,6 +102,9 @@ public final class PluginManager {
     public List<PluginTabs.Entry> createTabs(PluginContext context) {
         List<PluginTabs.Entry> tabs = new ArrayList<>();
         for (SysHelperPlugin plugin : ordered) {
+            if (!hasTab(plugin)) {
+                continue;
+            }
             try {
                 JComponent panel = plugin.createPanel(context);
                 if (panel == null) {
@@ -202,6 +205,15 @@ public final class PluginManager {
             } catch (RuntimeException e) {
                 log.accept("[錯誤] [外掛] " + plugin.id() + " 停止失敗：" + e);
             }
+        }
+    }
+
+    /** 舊外掛（API v1、v2）一律有分頁；呼叫不存在的預設方法前先看 API 版本。 */
+    public static boolean hasTab(SysHelperPlugin plugin) {
+        try {
+            return plugin.hasTab();
+        } catch (AbstractMethodError | NoSuchMethodError e) {
+            return true;
         }
     }
 

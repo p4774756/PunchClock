@@ -81,6 +81,22 @@ public final class CompactShellPanels {
     /**
      * 長說明改在約 300px 內換行，避免把分頁撐出小方塊視窗。
      */
+    /** 把標籤文字裡的 HTML 拿掉（狀態列等純文字地方用，避免顯示出 {@code <html>}）。 */
+    public static String plainText(String text) {
+        if (text == null) {
+            return "";
+        }
+        if (!text.contains("<")) {
+            return text.trim();
+        }
+        return text.replaceAll("(?i)<br\\s*/?>", " ")
+                .replaceAll("<[^>]+>", "")
+                .replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
+                .replace("&nbsp;", " ").replace("&amp;", "&")
+                .replaceAll("\\s+", " ")
+                .trim();
+    }
+
     public static final class WrappingLabel extends JLabel {
 
         private static final int WRAP = 300;

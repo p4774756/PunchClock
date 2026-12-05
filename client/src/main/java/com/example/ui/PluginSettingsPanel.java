@@ -32,8 +32,17 @@ public final class PluginSettingsPanel extends JPanel {
     private final Map<String, JLabel> versionLabels = new LinkedHashMap<>();
     private final Map<String, String> externalVersions = new LinkedHashMap<>();
     private final Map<String, Long> externalSizes = new LinkedHashMap<>();
+    private final Map<String, CandyButton> removeButtons = new LinkedHashMap<>();
+    private final Map<String, String> statusTexts = new LinkedHashMap<>();
+    private final java.util.Set<String> backgroundIds = new java.util.HashSet<>();
+    private final java.util.Set<String> pendingRemoval = new java.util.HashSet<>();
+    /** 回傳 true 代表成功排定（或取消）移除。 */
+    private java.util.function.BiPredicate<String, Boolean> onRemove = (id, remove) -> false;
     /** 頁尾說明：取消勾選的實際效果（#1368 改寫）。 */
-    static final String FOOTER = "取消勾選會隱藏該外掛的分頁；排程與傳檔的背景功能不受影響。";
+    static final String FOOTER = "取消勾選只隱藏分頁，背景功能照常；按「移除」會在重新開啟後刪掉該外掛，之後也不會自動裝回。";
+    static final String REMOVE_LABEL = "移除";
+    static final String UNDO_REMOVE_LABEL = "復原";
+    static final String REMOVE_PENDING = "重開後移除";
     private final JLabel notes = new CompactShellPanels.WrappingLabel("").trackWidth();
     private final JPanel rows = new JPanel();
     private BiConsumer<String, Boolean> onToggle = (id, enabled) -> { };
@@ -76,6 +85,9 @@ public final class PluginSettingsPanel extends JPanel {
         this.onToggle = onToggle == null ? (id, enabled) -> { } : onToggle;
         switches.clear();
         versionLabels.clear();
+        removeButtons.clear();
+        statusTexts.clear();
+        backgroundIds.clear();
         rows.removeAll();
         if (plugins == null || plugins.isEmpty()) {
             showEmpty();
@@ -122,10 +134,39 @@ public final class PluginSettingsPanel extends JPanel {
         refreshVersionLabels();
     }
 
+    /** 「移除」按鈕的處理：{@code (id, true)} 排定移除、{@code (id, false)} 取消。回傳是否成功。 */
+    public void setRemoveHandler(java.util.function.BiPredicate<String, Boolean> handler) {
+        this.onRemove = handler == null ? (id, remove) -> false : handler;
+    }
+
+    /** 啟動時同步「已排定移除」的外掛（不觸發回呼）。 */
+    public void setPendingRemoval(java.util.Collection<String> ids) {
+        pendingRemoval.clear();
+        if (ids != null) {
+            pendingRemoval.addAll(ids);
+        }
+        refreshVersionLabels();
+    }
+
+    public boolean isRemovalPending(String id) {
+        return pendingRemoval.contains(id);
+    }
+
+    public CandyButton removeButtonFor(String id) {
+        return removeButtons.get(id);
+    }
+
     private void refreshVersionLabels() {
         for (Map.Entry<String, JLabel> e : versionLabels.entrySet()) {
             e.getValue().setText(versionText(e.getKey()));
         }
+        for (Map.Entry<String, CandyButton> e : removeButtons.entrySet()) {
+            boolean external = externalVersions.containsKey(e.getKey());
+            e.getValue().setVisible(external);
+            e.getValue().setText(pendingRemoval.contains(e.getKey()) ? UNDO_REMOVE_LABEL : REMOVE_LABEL);
+        }
+        revalidate();
+        repaint();
     }
 
     String versionText(String id) {
@@ -134,7 +175,30 @@ public final class PluginSettingsPanel extends JPanel {
             return "內建";
         }
         Long size = externalSizes.get(id);
-        return "外部外掛 " + version + (size == null || size < 0 ? "" : " · " + FileSizes.format(size));
+        StringBuilder text = new StringBuilder("外部外掛 ").append(version);
+        if (size != null && size >= 0) {
+            text.append(" · ").append(FileSizes.format(size));
+        }
+        if (backgroundIds.contains(id)) {
+            text.append(" · 背景執行");
+        }
+        if (pendingRemoval.contains(id)) {
+            text.append(" · ").append(REMOVE_PENDING);
+        }
+        return text.toString();
+    }
+
+    private void toggleRemoval(String id) {
+        boolean remove = !pendingRemoval.contains(id);
+        if (!onRemove.test(id, remove)) {
+            return;
+        }
+        if (remove) {
+            pendingRemoval.add(id);
+        } else {
+            pendingRemoval.remove(id);
+        }
+        refreshVersionLabels();
     }
 
     /** 外掛載入時被略過的 jar（一行一顆）。空清單時隱藏。 */
@@ -187,25 +251,49 @@ public final class PluginSettingsPanel extends JPanel {
         String description = plugin.tooltip();
 
         // #1368 一般勾選框，名稱就是勾選框文字（點名稱也能切換），旁邊灰色小字是版本與大小。
-        CandyCheckBox toggle = new CandyCheckBox(name, true);
-        toggle.setFont(boldFont);
-        toggle.setOpaque(false);
-        toggle.getAccessibleContext().setAccessibleName("啟用外掛 " + name);
-        toggle.setToolTipText(description == null || description.isBlank() ? name : description);
-        toggle.addActionListener(e -> onToggle.accept(id, toggle.isSelected()));
-        switches.put(id, toggle);
+        // 背景外掛（沒有分頁，例如打卡）沒有可隱藏的分頁，只列名稱。
+        boolean background = !com.example.plugin.PluginManager.hasTab(plugin);
+        javax.swing.JComponent head;
+        if (background) {
+            backgroundIds.add(id);
+            JLabel title = new JLabel(name);
+            title.setFont(boldFont);
+            title.setBorder(new javax.swing.border.EmptyBorder(3, 24, 3, 0));
+            title.setToolTipText(description == null || description.isBlank() ? name : description);
+            head = title;
+        } else {
+            CandyCheckBox toggle = new CandyCheckBox(name, true);
+            toggle.setFont(boldFont);
+            toggle.setOpaque(false);
+            toggle.getAccessibleContext().setAccessibleName("啟用外掛 " + name);
+            toggle.setToolTipText(description == null || description.isBlank() ? name : description);
+            toggle.addActionListener(e -> onToggle.accept(id, toggle.isSelected()));
+            switches.put(id, toggle);
+            head = toggle;
+        }
 
-        JLabel versionLabel = new JLabel(versionText(id));
+        JLabel versionLabel = new JLabel();
         versionLabel.setFont(mainFont.deriveFont(Math.max(10f, mainFont.getSize2D() - 1f)));
         versionLabel.setForeground(NightTheme.MUTED);
         versionLabels.put(id, versionLabel);
+        versionLabel.setText(versionText(id));
 
         JPanel titleRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
         titleRow.setOpaque(false);
         titleRow.setAlignmentX(LEFT_ALIGNMENT);
-        titleRow.add(toggle);
+        titleRow.add(head);
         titleRow.add(Box.createHorizontalStrut(8));
         titleRow.add(versionLabel);
+        CandyButton remove = new CandyButton(REMOVE_LABEL, CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
+        remove.setFont(UiFonts.chinesePlain(11));
+        remove.setFocusable(false);
+        remove.setName("pluginRemove-" + id);
+        remove.setToolTipText("重新開啟後刪掉這個外掛（不會再自動裝回）；再按一次可復原");
+        remove.addActionListener(e -> toggleRemoval(id));
+        remove.setVisible(externalVersions.containsKey(id));
+        removeButtons.put(id, remove);
+        titleRow.add(Box.createHorizontalStrut(8));
+        titleRow.add(remove);
         titleRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, titleRow.getPreferredSize().height));
 
         JPanel row = new JPanel();

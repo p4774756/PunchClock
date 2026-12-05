@@ -1,4 +1,6 @@
-package com.example.service;
+package com.example.plugin.punch;
+
+import com.example.service.*;
 
 import org.junit.After;
 import org.junit.Before;
