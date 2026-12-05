@@ -181,10 +181,5 @@ public final class PeerTransferPlugin implements SysHelperPlugin {
         public void refreshUnreadBadge() {
             friends.refreshUnreadBadge();
         }
-
-        @Override
-        public void stopLanForRelay() {
-            lan.stopForRelay();
-        }
     }
 }

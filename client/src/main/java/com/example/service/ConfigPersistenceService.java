@@ -291,10 +291,6 @@ public class ConfigPersistenceService {
         if (config.lanHubToken == null || !LanHubSettings.isValidToken(config.lanHubToken)) {
             config.lanHubToken = "";
         }
-        if (config.lanHubEnabled && config.relayEnabled) {
-            // 兩者互斥：舊設定同時開著時，以中繼 Proxy 為準
-            config.lanHubEnabled = false;
-        }
         config.ignoredUpdateDigest = BuildInfo.normalizeDigest(config.ignoredUpdateDigest);
         config.characterTheme = CharacterTheme.fromId(config.characterTheme).id();
         config.lastUpdateCheckAt = normalizeUpdateCheckAt(config.lastUpdateCheckAt);

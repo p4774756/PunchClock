@@ -208,7 +208,6 @@ public class PeerTransferPluginTest {
             assertEquals("tester", out.clientId);
             assertEquals(List.of("friend-a"), out.favoritePeers);
             assertEquals("開會中", out.statusText);
-            feature.stopLanForRelay();
             feature.shutdown();
             plugin.onStop();
         });
