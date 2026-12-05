@@ -350,23 +350,16 @@ public class PanelFactory {
         JPanel statusRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         statusRow.setOpaque(false);
         statusRow.add(refs.lanHubStatusLabel);
-        JPanel urlRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        urlRow.setOpaque(false);
-        urlRow.add(urlLabel);
-        urlRow.add(refs.lanHubUrlField);
-        JPanel tokenRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        tokenRow.setOpaque(false);
-        tokenRow.add(tokenLabel);
-        tokenRow.add(refs.lanHubTokenField);
-        // 按鈕獨立一列，避免窄視窗時 FlowLayout 折行後被下方說明框蓋住。
+        // 標籤在上、欄位吃滿寬度，避免窄視窗時欄位折到下一列並蓋住 Token 標籤。
+        JPanel urlRow = formRowStretch(urlLabel, refs.lanHubUrlField);
+        JPanel tokenRow = formRowStretch(tokenLabel, refs.lanHubTokenField);
+        // 按鈕獨立一列，避免窄視窗時被下方說明框蓋住。
         JPanel copyRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         copyRow.setOpaque(false);
         copyRow.add(refs.lanHubCopyButton);
         pinRow(enableRow);
         pinRow(portRow);
         pinRow(statusRow);
-        pinRow(urlRow);
-        pinRow(tokenRow);
         pinRow(copyRow);
 
         refs.lanHubHelpArea = new FittingTextArea();
