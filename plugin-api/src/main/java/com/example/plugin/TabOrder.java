@@ -8,6 +8,8 @@ package com.example.plugin;
  */
 public final class TabOrder {
 
+    /** #1368 打卡引擎（背景外掛，沒有分頁；只影響「設定 → 外掛」的排列）。 */
+    public static final int PUNCH_IN = 90;
     public static final int SCHEDULE = 100;
     public static final int SETTINGS = 200;
     public static final int PEER_TRANSFER = 300;

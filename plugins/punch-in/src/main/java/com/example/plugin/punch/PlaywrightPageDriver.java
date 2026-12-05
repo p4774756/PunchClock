@@ -1,6 +1,8 @@
-package com.example.service;
+package com.example.plugin.punch;
 
-import com.example.service.automation.CheckInPageDriver;
+import com.example.service.*;
+
+import com.example.plugin.punch.automation.CheckInPageDriver;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.WaitForSelectorState;
 import com.microsoft.playwright.options.WaitUntilState;

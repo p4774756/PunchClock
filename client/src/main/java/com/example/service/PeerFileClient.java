@@ -362,7 +362,7 @@ final class PeerFileClient {
     }
 
     static URI toClientUpdateRelayUri(String endpointUrl, URI target) {
-        String base = PlaywrightNodeSupport.preferredRelayBase(endpointUrl);
+        String base = CloudEndpointSettings.preferredRelayBase(endpointUrl);
         if (base == null || target == null || isClientUpdateRelayUri(target)) {
             return null;
         }

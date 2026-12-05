@@ -1,11 +1,10 @@
 package com.example;
 
-import com.example.service.AutomationService;
 import com.example.service.CheckInHistoryService;
 import com.example.service.ClientUpdateCoordinator;
 import com.example.service.ConfigPersistenceService;
 import com.example.service.HeartbeatService;
-import com.example.service.PlaywrightNodeSupport;
+import com.example.service.CloudEndpointSettings;
 import com.example.service.UpdateIdlePolicy;
 import com.example.service.HeartbeatService.UpdateNotice;
 import com.example.service.HeartbeatService.PeerInfo;
@@ -89,7 +88,6 @@ public class App extends JFrame {
     private final LogPanelRefs logRefs = new LogPanelRefs();
 
     final SchedulerService schedulerService;
-    private final AutomationService automationService;
     final HeartbeatService heartbeatService;
     final RelayProxyService relayProxyService;
     final com.example.service.LanHubService lanHubService;
@@ -107,10 +105,14 @@ public class App extends JFrame {
     private LocalTime lastHeartbeatOk;
     /** 設定檔的外掛停用清單已載入；之前不覆寫，避免啟動途中的存檔把清單清空。 */
     private boolean pluginPreferencesApplied;
+    /** 外掛都 onStart 過了；之前不判斷「打卡未運作」。 */
+    private boolean pluginsStarted;
     private Timer countdownTimer;
     private JTabbedPane mainTabs;
     /** 內建（與日後的外部）功能外掛；分頁組裝與啟動／停止都經由它。 */
     private final PluginManager pluginManager = new PluginManager(this::appendLog);
+    /** 外掛資料夾 ~/.punchclock/plugins（#1361）；#1368 起也用來排定移除、判斷打卡外掛是不是被使用者移除。 */
+    private final PluginFolder pluginFolder = new PluginFolder(PluginFolder.defaultDir(), this::appendLog);
     private PluginTabs pluginTabs;
     private PluginContext pluginContext;
     private boolean serverHistoryMenuBound;
@@ -168,7 +170,6 @@ public class App extends JFrame {
 
     public App() {
         this.schedulerService = new SchedulerService();
-        this.automationService = new AutomationService();
         this.heartbeatService = new HeartbeatService();
         this.relayProxyService = new RelayProxyService();
         this.lanHubService = new com.example.service.LanHubService();
@@ -190,6 +191,9 @@ public class App extends JFrame {
         applyAppIcon();
         initUI();
         pluginManager.startAll(pluginContext);
+        pluginsStarted = true;
+        com.example.plugin.host.CoreServices.addListener(() -> SwingUtilities.invokeLater(this::refreshMainStatusBar));
+        refreshMainStatusBar();
 
         loadPersistedConfig();
         startHeartbeatService();
@@ -204,7 +208,7 @@ public class App extends JFrame {
     private void startSlotController() {
         slotController = new SlotController(
                 this, slotRefs, historyRefs,
-                schedulerService, automationService, heartbeatService,
+                schedulerService, heartbeatService,
                 persistenceService, historyService, configPersistenceService,
                 this::appendLog, this::onSlotStateChanged);
         slotController.bindUi();
@@ -389,6 +393,20 @@ public class App extends JFrame {
             }
             serverRefs.pluginSettingsPanel.setExternalVersions(versions);
             serverRefs.pluginSettingsPanel.setExternalSizes(sizes);
+            java.util.List<String> pending = new java.util.ArrayList<>();
+            for (String id : versions.keySet()) {
+                if (pluginFolder.isRemovalScheduled(id)) {
+                    pending.add(id);
+                }
+            }
+            serverRefs.pluginSettingsPanel.setPendingRemoval(pending);
+            serverRefs.pluginSettingsPanel.setRemoveHandler((id, remove) -> {
+                if (remove) {
+                    return pluginFolder.scheduleRemoval(id);
+                }
+                pluginFolder.cancelRemoval(id);
+                return true;
+            });
             serverRefs.pluginSettingsPanel.setLoadNotes(external.skipped());
         }
         if (!external.skipped().isEmpty()) {
@@ -510,20 +528,32 @@ public class App extends JFrame {
         refreshMainStatusBar();
     }
 
+    static final String PUNCH_MISSING_NOTE = "打卡未運作";
+
+    /** 打卡外掛沒登記打卡引擎，而且不是使用者自己移除的（沒裝到、載入失敗、版本不合）。 */
+    boolean punchInMissing() {
+        if (com.example.plugin.host.CoreServices.checkInEngine() != null || !pluginsStarted) {
+            return false;
+        }
+        return !pluginFolder.userRemoved(com.example.plugin.host.PluginIds.PUNCH_IN)
+                && !pluginFolder.isRemovalScheduled(com.example.plugin.host.PluginIds.PUNCH_IN);
+    }
+
     void refreshMainStatusBar() {
         String cloud = "雲端未啟用";
         if (isCloudEnabled() && serverRefs.heartbeatStatusLabel != null) {
-            String raw = serverRefs.heartbeatStatusLabel.getText();
-            cloud = raw == null ? "連線中…" : raw.replace("[", "").replace("]", "").trim();
+            String raw = com.example.ui.CompactShellPanels.plainText(serverRefs.heartbeatStatusLabel.getText());
+            cloud = raw.isEmpty() ? "連線中…" : raw.replace("[", "").replace("]", "").trim();
         }
         String peers = "";
         if (peerRefs.peerStatusLabel != null) {
-            peers = peerRefs.peerStatusLabel.getText();
-            if (peers == null) {
-                peers = "";
-            }
+            peers = com.example.ui.CompactShellPanels.plainText(peerRefs.peerStatusLabel.getText());
         }
         String text = peers.isEmpty() ? cloud : cloud + "  ·  " + peers;
+        if (punchInMissing()) {
+            // #1368 打卡外掛沒裝好：狀態列安靜提示，不跳窗、不搶焦點、不出聲
+            text = PUNCH_MISSING_NOTE + "  ·  " + text;
+        }
         boolean alert = isCloudEnabled() && HeartbeatStatusText.isDisconnected(cloud);
         // 安靜提示顯示期間不要被連線狀態蓋掉（計時結束會再刷新一次）。
         if (quietNoticeTimer == null || !quietNoticeTimer.isRunning()) {
@@ -546,8 +576,9 @@ public class App extends JFrame {
      * 任何錯誤都只寫日誌與「設定 → 外掛」的提示，不跳視窗。
      */
     private ExternalPluginLoader.Result loadExternalPlugins() {
-        PluginFolder folder = new PluginFolder(PluginFolder.defaultDir(), this::appendLog);
+        PluginFolder folder = pluginFolder;
         try {
+            folder.applyRemovals();
             folder.applyStaged();
             folder.installSeeds(App.class.getClassLoader());
         } catch (RuntimeException e) {
@@ -1096,7 +1127,7 @@ public class App extends JFrame {
         boolean cloud = isCloudEnabled();
         String cloudLabel = "未啟用";
         if (cloud) {
-            String text = serverRefs.heartbeatStatusLabel == null ? "" : serverRefs.heartbeatStatusLabel.getText();
+            String text = serverRefs.heartbeatStatusLabel == null ? "" : com.example.ui.CompactShellPanels.plainText(serverRefs.heartbeatStatusLabel.getText());
             cloudLabel = HeartbeatStatusText.cloudLabel(text);
         }
         boolean showCheckIn = isCheckInUiVisible();
@@ -1933,7 +1964,7 @@ public class App extends JFrame {
                 boolean trust = serverRefs.trustAllSslCheckBox.isSelected();
                 heartbeatService.setTrustAllSsl(trust);
                 relayProxyService.setTrustAllSsl(trust);
-                PlaywrightNodeSupport.setTrustAllSsl(trust);
+                CloudEndpointSettings.setTrustAllSsl(trust);
                 appendLog(trust
                         ? "[警告] 已啟用「信任所有 SSL」（僅建議本機除錯）"
                         : "[安全] 已關閉「信任所有 SSL」，使用系統憑證驗證");
@@ -2031,7 +2062,6 @@ public class App extends JFrame {
             countdownTimer.stop();
         }
         schedulerService.shutdown();
-        automationService.shutdown();
         dispose();
         System.exit(0);
     }
@@ -2106,7 +2136,7 @@ public class App extends JFrame {
             }
         }
         if (serverRefs.serverUrlCombo != null && config.serverUrl != null) {
-            PlaywrightNodeSupport.setServerUrl(config.serverUrl);
+            CloudEndpointSettings.setServerUrl(config.serverUrl);
             RecentValuesHelper.applyHistory(serverRefs.serverUrlCombo, config.recentServerUrls, config.serverUrl);
             if (!serverHistoryMenuBound) {
                 RecentValuesHelper.bindHistoryMenu(
@@ -2133,7 +2163,7 @@ public class App extends JFrame {
             serverRefs.trustAllSslCheckBox.setSelected(config.trustAllSsl);
             heartbeatService.setTrustAllSsl(config.trustAllSsl);
             relayProxyService.setTrustAllSsl(config.trustAllSsl);
-            PlaywrightNodeSupport.setTrustAllSsl(config.trustAllSsl);
+            CloudEndpointSettings.setTrustAllSsl(config.trustAllSsl);
         }
         relayProxyUi.applyRelayConfig(config);
         lanHubUi.applyConfig(config);
@@ -2316,7 +2346,7 @@ public class App extends JFrame {
 
         ConfigPersistenceService.CloudConfig config = slotController.readConfigFromUi();
         config.serverUrl = RecentValuesHelper.getValue(serverRefs.serverUrlCombo);
-        PlaywrightNodeSupport.setServerUrl(config.serverUrl);
+        CloudEndpointSettings.setServerUrl(config.serverUrl);
         ConfigPersistenceService.pushRecent(config.recentServerUrls, config.serverUrl);
         Object clientItem = peerRefs.clientIdCombo.getSelectedItem();
         config.clientId = clientItem != null ? clientItem.toString().trim() : "company-worker";
@@ -2411,7 +2441,7 @@ public class App extends JFrame {
         if (serverRefs.enableServerCheckBox != null && !serverRefs.enableServerCheckBox.isSelected()) return;
         String serverUrl = RecentValuesHelper.getValue(serverRefs.serverUrlCombo);
         if (!serverUrl.isEmpty()) {
-            PlaywrightNodeSupport.setServerUrl(serverUrl);
+            CloudEndpointSettings.setServerUrl(serverUrl);
             applyHeartbeatTokenFromUI();
             saveCloudConfig();
             heartbeatService.startHeartbeat(serverUrl, this::appendLog, isOk -> {

@@ -516,11 +516,11 @@ public class RelayProxyService {
         }
     }
 
-    static void setAllowLoopbackHttpForTests(boolean enabled) {
+    public static void setAllowLoopbackHttpForTests(boolean enabled) {
         allowLoopbackHttpForTests = enabled;
     }
 
-    static boolean isAllowedPlaywrightDownload(URI uri) {
+    public static boolean isAllowedPlaywrightDownload(URI uri) {
         if (uri == null || uri.getScheme() == null || uri.getHost() == null) {
             return false;
         }
@@ -649,7 +649,7 @@ public class RelayProxyService {
         String prefix = PLAYWRIGHT_DRIVER_PATH;
         if (path.startsWith(prefix + "/builds/")) {
             try {
-                return URI.create(PlaywrightNodeSupport.PLAYWRIGHT_DOWNLOAD_HOST + path.substring(prefix.length()));
+                return URI.create(CloudEndpointSettings.PLAYWRIGHT_DOWNLOAD_HOST + path.substring(prefix.length()));
             } catch (IllegalArgumentException ex) {
                 return null;
             }
@@ -769,7 +769,7 @@ public class RelayProxyService {
                 connection.setRequestProperty("Range", range);
             }
             int code = connection.getResponseCode();
-            if (!PlaywrightNodeSupport.isRedirectStatus(code)) {
+            if (!CloudEndpointSettings.isRedirectStatus(code)) {
                 return connection;
             }
             String location = connection.getHeaderField("Location");

@@ -8,10 +8,12 @@ public final class PluginApi {
      * <ul>
      *   <li>v1：{@link SysHelperPlugin}、{@link PluginContext} 初版（內建外掛時期）。</li>
      *   <li>v2：外部 jar 外掛；{@link PluginContext#cloudServerUrl()}。</li>
+     *   <li>v3：打卡、排程、好友與傳檔也拆成外掛（#1368）；{@link SysHelperPlugin#hasTab()} 背景外掛、
+     *   {@link SysHelperPlugin#statusText()}。</li>
      * </ul>
      * 只能往上加、不能拿掉方法：主程式會載入 API 版本 {@code 1..VERSION} 的外掛。
      */
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
 
     /** 外掛 jar 內的清單檔路徑。 */
     public static final String MANIFEST_PATH = "META-INF/syshelper-plugin.properties";

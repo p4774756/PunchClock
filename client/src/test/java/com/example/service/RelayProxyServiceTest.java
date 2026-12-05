@@ -327,7 +327,7 @@ public class RelayProxyServiceTest {
                 "http://127.0.0.1:8888/relay/playwright-driver/builds/chromium/1148/chromium-win64.zip");
         URI mapped = RelayProxyService.parsePlaywrightDriverTarget(pathStyle);
         assertEquals(
-                PlaywrightNodeSupport.PLAYWRIGHT_DOWNLOAD_HOST + "/builds/chromium/1148/chromium-win64.zip",
+                CloudEndpointSettings.PLAYWRIGHT_DOWNLOAD_HOST + "/builds/chromium/1148/chromium-win64.zip",
                 mapped.toString());
         assertTrue(RelayProxyService.isAllowedPlaywrightDownload(mapped));
     }

@@ -1,8 +1,10 @@
-package com.example.service;
+package com.example.plugin.punch;
 
-import com.example.service.automation.CheckInBrowserFactory;
-import com.example.service.automation.CheckInPageDriver;
-import com.example.service.automation.CheckInSession;
+import com.example.service.*;
+
+import com.example.plugin.punch.automation.CheckInBrowserFactory;
+import com.example.plugin.punch.automation.CheckInPageDriver;
+import com.example.plugin.punch.automation.CheckInSession;
 import com.microsoft.playwright.TimeoutError;
 
 import java.util.function.Consumer;
@@ -11,7 +13,7 @@ import java.util.function.Consumer;
  * 專責處理 Playwright 瀏覽器控制與打卡點擊邏輯。
  * 每次打卡結束後關閉瀏覽器與 Playwright，避免視窗殘留。
  */
-public class AutomationService {
+public class AutomationService implements com.example.plugin.host.CheckInEngine {
 
     static final int NAVIGATE_TIMEOUT_MS = 45_000;
     static final int NAVIGATE_MAX_ATTEMPTS = 3;
@@ -42,6 +44,7 @@ public class AutomationService {
      * @param browserChoice 選擇使用的瀏覽器類型 (chrome, msedge, chromium, firefox, webkit)
      * @param logger        日誌輸出 Callback
      */
+    @Override
     public synchronized boolean executeCheckIn(String targetUrl, String buttonId, String browserChoice, Consumer<String> logger) {
         log(logger, "⏰ 【觸發】準備啟動自動化瀏覽器 (選擇: " + (browserChoice != null ? browserChoice : "msedge") + ")...");
 
@@ -146,6 +149,7 @@ public class AutomationService {
     /**
      * 關閉所有 Playwright 資源（應用程式關閉時呼叫）
      */
+    @Override
     public synchronized void shutdown() {
         browserFactory.shutdown();
     }

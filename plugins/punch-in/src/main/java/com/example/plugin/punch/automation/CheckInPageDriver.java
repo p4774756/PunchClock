@@ -1,4 +1,6 @@
-package com.example.service.automation;
+package com.example.plugin.punch.automation;
+
+import com.example.service.*;
 
 /**
  * 打卡流程使用的頁面操作（可替換為假實作以便單元測試）。

@@ -34,7 +34,7 @@ public class FormatterPluginPackagingTest {
         SysHelperPlugin plugin = found.get(0);
         assertEquals(plugin.id(), descriptor.id());
         assertEquals(plugin.displayName(), descriptor.name());
-        assertEquals(PluginApi.VERSION, descriptor.apiVersion());
+        assertTrue("舊外掛維持原 apiVersion，核心向下相容", descriptor.apiVersion() >= 2 && descriptor.apiVersion() <= PluginApi.VERSION);
         assertTrue(PluginDescriptor.isValidVersion(descriptor.version()));
         assertTrue(PluginDescriptor.isValidVersion(descriptor.minCoreVersion()));
     }

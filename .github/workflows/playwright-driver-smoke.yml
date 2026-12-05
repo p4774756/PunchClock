@@ -4,14 +4,16 @@ on:
   push:
     paths:
       - 'client/pom.xml'
-      - 'client/src/main/java/com/example/service/PlaywrightNodeSupport*.java'
-      - 'client/src/main/java/com/example/service/PlaywrightCheckInFactory*.java'
+      - 'plugins/punch-in/pom.xml'
+      - 'plugins/punch-in/src/main/java/com/example/plugin/punch/PlaywrightNodeSupport*.java'
+      - 'plugins/punch-in/src/main/java/com/example/plugin/punch/PlaywrightCheckInFactory*.java'
       - '.github/workflows/playwright-driver-smoke.yml'
   pull_request:
     paths:
       - 'client/pom.xml'
-      - 'client/src/main/java/com/example/service/PlaywrightNodeSupport*.java'
-      - 'client/src/main/java/com/example/service/PlaywrightCheckInFactory*.java'
+      - 'plugins/punch-in/pom.xml'
+      - 'plugins/punch-in/src/main/java/com/example/plugin/punch/PlaywrightNodeSupport*.java'
+      - 'plugins/punch-in/src/main/java/com/example/plugin/punch/PlaywrightCheckInFactory*.java'
       - '.github/workflows/playwright-driver-smoke.yml'
   schedule:
     - cron: '0 3 * * 1'
@@ -35,7 +37,7 @@ jobs:
 
       - name: Maven smoke (packaged-style driver download)
         run: >
-          mvn -B -pl client -am -Pplaywright-driver-smoke -Djava.awt.headless=true
+          mvn -B -pl plugins/punch-in -am -Pplaywright-driver-smoke -Djava.awt.headless=true
           -Dplaywright.driver.ignoreEmbedded=true
           -Duser.home="${{ runner.temp }}/pw-smoke-home"
           -Dtest=PlaywrightDriverDownloadSmokeIT

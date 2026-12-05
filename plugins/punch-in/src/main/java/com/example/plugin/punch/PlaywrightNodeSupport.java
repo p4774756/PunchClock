@@ -1,4 +1,6 @@
-package com.example.service;
+package com.example.plugin.punch;
+
+import com.example.service.*;
 
 import com.example.ui.TransferProgressDialog;
 
@@ -54,19 +56,18 @@ public final class PlaywrightNodeSupport {
     static final String CLI_DIR_PROPERTY = "playwright.cli.dir";
     static final String IGNORE_EMBEDDED_PROPERTY = "playwright.driver.ignoreEmbedded";
     static final String INSTALL_MARKER = "driver.zip.sha256";
-    static final String PLAYWRIGHT_DOWNLOAD_HOST =
-            "https://cdn.playwright.dev/dbazure/download/playwright";
+    static final String PLAYWRIGHT_DOWNLOAD_HOST = CloudEndpointSettings.PLAYWRIGHT_DOWNLOAD_HOST;
 
     private static final Pattern VERSION_FIELD = Pattern.compile("\"version\"\\s*:\\s*\"([^\"]+)\"");
     private static final long MIN_NODE_BYTES = 8L * 1024 * 1024;
     private static final long MAX_COMPRESSED_BYTES = 80L * 1024 * 1024;
     private static final int DOWNLOAD_BUFFER = 64 * 1024;
     static final int MAX_DOWNLOAD_REDIRECTS = 8;
-    static final int HTTP_TEMP_REDIRECT = 307;
-    static final int HTTP_PERM_REDIRECT = 308;
+    static final int HTTP_TEMP_REDIRECT = CloudEndpointSettings.HTTP_TEMP_REDIRECT;
+    static final int HTTP_PERM_REDIRECT = CloudEndpointSettings.HTTP_PERM_REDIRECT;
 
-    private static volatile boolean trustAllSsl = false;
-    private static volatile String serverUrl = "";
+    /** 上次看到的 Server 網址；換網址時清掉「記住走中繼」的偏好。 */
+    private static volatile String lastServerUrl = "";
     private static final Object STICKY_RELAY_LOCK = new Object();
     private static volatile String stickyRelayServerUrl = "";
     private static volatile long stickyRelayUntilMs = 0L;
@@ -78,22 +79,29 @@ public final class PlaywrightNodeSupport {
     private PlaywrightNodeSupport() {}
 
     public static void setTrustAllSsl(boolean trustAllSsl) {
-        PlaywrightNodeSupport.trustAllSsl = trustAllSsl;
+        CloudEndpointSettings.setTrustAllSsl(trustAllSsl);
     }
 
     public static boolean isTrustAllSsl() {
-        return trustAllSsl;
+        return CloudEndpointSettings.isTrustAllSsl();
     }
 
-    /** 同事設定的 Server 網址；若是中繼 Proxy，驅動下載失敗時會自動改走代抓。 */
+    /** 同事設定的 Server 網址（存在主程式的 {@link CloudEndpointSettings}）；若是中繼 Proxy，驅動下載失敗時會自動改走代抓。 */
     public static void setServerUrl(String url) {
-        String next = formatServerUrl(url);
+        CloudEndpointSettings.setServerUrl(url);
+        currentServerUrl();
+    }
+
+    /** 讀主程式目前的網址；跟上次不同就清掉「記住走中繼」。 */
+    private static String currentServerUrl() {
+        String now = CloudEndpointSettings.serverUrl();
         synchronized (STICKY_RELAY_LOCK) {
-            if (!next.equals(serverUrl)) {
+            if (!now.equals(lastServerUrl)) {
                 clearStickyRelayPreference();
+                lastServerUrl = now;
             }
-            serverUrl = next;
         }
+        return now;
     }
 
     static void setSimulateDirectDownloadFailureForTests(boolean enabled) {
@@ -126,6 +134,7 @@ public final class PlaywrightNodeSupport {
     }
 
     private static void rememberStickyRelaySuccess() {
+        String serverUrl = currentServerUrl();
         synchronized (STICKY_RELAY_LOCK) {
             if (serverUrl != null && !serverUrl.isEmpty()) {
                 stickyRelayServerUrl = serverUrl;
@@ -138,6 +147,7 @@ public final class PlaywrightNodeSupport {
         if (target == null || isRelayDownloadUri(target) || toRelayDownloadUri(target) == null) {
             return false;
         }
+        String serverUrl = currentServerUrl();
         synchronized (STICKY_RELAY_LOCK) {
             if (stickyRelayServerUrl.isEmpty() || !stickyRelayServerUrl.equals(serverUrl)) {
                 return false;
@@ -151,84 +161,27 @@ public final class PlaywrightNodeSupport {
     }
 
     static String formatServerUrl(String url) {
-        if (url == null || url.isBlank()) {
-            return "";
-        }
-        String trimmed = url.trim();
-        if (trimmed.endsWith("/")) {
-            return trimmed.substring(0, trimmed.length() - 1);
-        }
-        return trimmed;
+        return CloudEndpointSettings.formatServerUrl(url);
     }
 
     static String preferredRelayBase() {
-        return preferredRelayBase(serverUrl);
+        return CloudEndpointSettings.preferredRelayBase(currentServerUrl());
     }
 
     static String preferredRelayBase(String configured) {
-        String base = formatServerUrl(configured);
-        if (base.isEmpty()) {
-            return null;
-        }
-        URI uri;
-        try {
-            uri = URI.create(base);
-        } catch (IllegalArgumentException ex) {
-            return null;
-        }
-        if (uri.getScheme() == null || uri.getHost() == null) {
-            return null;
-        }
-        if (!isLikelyRelayServer(uri)) {
-            return null;
-        }
-        return base;
+        return CloudEndpointSettings.preferredRelayBase(configured);
     }
 
     static boolean isLikelyRelayServer(URI uri) {
-        String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
-        if (!"http".equals(scheme) && !"https".equals(scheme)) {
-            return false;
-        }
-        String host = uri.getHost().toLowerCase(Locale.ROOT);
-        if (isCloudHost(host)) {
-            return false;
-        }
-        if (isPrivateOrLocalHost(host)) {
-            return true;
-        }
-        // 同事通常把中繼設成 http://區網IP:埠；不要把 https 雲端站當成中繼。
-        return "http".equals(scheme);
+        return CloudEndpointSettings.isLikelyRelayServer(uri);
     }
 
     static boolean isCloudHost(String host) {
-        return host.equals("onrender.com")
-                || host.endsWith(".onrender.com")
-                || host.equals("github.com")
-                || host.endsWith(".github.com")
-                || host.equals("githubusercontent.com")
-                || host.endsWith(".githubusercontent.com")
-                || host.equals("maven.org")
-                || host.endsWith(".maven.org")
-                || host.equals("playwright.dev")
-                || host.endsWith(".playwright.dev")
-                || host.equals("playwright.azureedge.net")
-                || host.endsWith(".azureedge.net");
+        return CloudEndpointSettings.isCloudHost(host);
     }
 
     static boolean isPrivateOrLocalHost(String host) {
-        if (host == null || host.isEmpty()) {
-            return false;
-        }
-        if ("localhost".equalsIgnoreCase(host) || host.endsWith(".local")) {
-            return true;
-        }
-        try {
-            InetAddress addr = InetAddress.getByName(host);
-            return addr.isLoopbackAddress() || addr.isSiteLocalAddress() || addr.isLinkLocalAddress();
-        } catch (Exception ex) {
-            return false;
-        }
+        return CloudEndpointSettings.isPrivateOrLocalHost(host);
     }
 
     static boolean isRelayDownloadUri(URI uri) {
@@ -294,7 +247,7 @@ public final class PlaywrightNodeSupport {
 
     /** 僅在啟用「信任所有 SSL」時放寬 HTTPS 憑證驗證；未啟用則不改連線設定。 */
     static void applyTrustAllSsl(HttpURLConnection connection) {
-        if (!trustAllSsl || !(connection instanceof HttpsURLConnection)) {
+        if (!CloudEndpointSettings.isTrustAllSsl() || !(connection instanceof HttpsURLConnection)) {
             return;
         }
         HttpsURLConnection https = (HttpsURLConnection) connection;
@@ -695,7 +648,7 @@ public final class PlaywrightNodeSupport {
         if (parent != null) {
             Files.createDirectories(parent);
         }
-        String mavenStatus = trustAllSsl
+        String mavenStatus = CloudEndpointSettings.isTrustAllSsl()
                 ? "正在自 Maven Central 取得瀏覽器驅動（SSL 信任全部憑證）…"
                 : "正在自 Maven Central 取得瀏覽器驅動…";
         session.preparing("[初始化] " + mavenStatus);
@@ -1001,11 +954,7 @@ public final class PlaywrightNodeSupport {
     }
 
     static boolean isRedirectStatus(int code) {
-        return code == HttpURLConnection.HTTP_MOVED_PERM
-                || code == HttpURLConnection.HTTP_MOVED_TEMP
-                || code == HttpURLConnection.HTTP_SEE_OTHER
-                || code == HTTP_TEMP_REDIRECT
-                || code == HTTP_PERM_REDIRECT;
+        return CloudEndpointSettings.isRedirectStatus(code);
     }
 
     static HttpURLConnection openFollowingRedirects(

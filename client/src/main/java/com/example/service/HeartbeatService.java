@@ -228,7 +228,7 @@ public class HeartbeatService implements HeartbeatEvents {
     }
 
     /** 不驗證憑證的 SSLContext（公司 SSL 攔截除錯用）；初始化失敗回 null。 */
-    static SSLContext trustAllSslContext() {
+    public static SSLContext trustAllSslContext() {
         try {
             TrustManager[] trustAllCerts = new TrustManager[]{
                 new X509TrustManager() {
