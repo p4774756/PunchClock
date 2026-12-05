@@ -201,7 +201,9 @@ public class PublicOfficeAuthTest {
             assertTrue(guest.body().contains("data-guest-only>登入"));
             assertFalse(guest.body().contains("前往登入"));
             assertTrue(guest.body().contains("consoleLoginModal"));
-            assertTrue(guest.body().contains("請點右上角「登入」後操作「裝置」。"));
+            assertTrue(guest.body().contains("id=\"consoleGuestRoadmapHint\""));
+            assertTrue(guest.body().contains("data-tab=\"devices\" data-auth-only>裝置</button>"));
+            assertTrue(guest.body().contains("data-tab=\"gallery\" data-auth-only>圖庫</button>"));
             assertFalse(guest.body().contains("{{"));
 
             HttpResponse<String> admin = send("GET", path, adminCookie);
@@ -214,8 +216,9 @@ public class PublicOfficeAuthTest {
             assertTrue(body.contains("clientContainer"));
             assertTrue(body.contains("panel-devices"));
             assertTrue(body.contains("<strong>裝置管理</strong>"));
-            assertTrue(body.contains("data-tab=\"devices\">裝置</button>"));
+            assertTrue(body.contains("data-tab=\"devices\" data-auth-only>裝置</button>"));
             assertTrue(body.contains("data-tab=\"roadmap\">施工進度</button>"));
+            assertTrue(body.contains("data-tab=\"gallery\" data-auth-only>圖庫</button>"));
             assertTrue(body.contains("id=\"panel-roadmap\""));
             assertTrue(body.contains("<h2 id=\"consoleSheetTitle\">裝置</h2>"));
             assertTrue(body.contains("data-label=\"裝置\""));

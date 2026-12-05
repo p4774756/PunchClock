@@ -3,7 +3,12 @@ import test from 'node:test';
 import { loadPublicModule } from './load-public-module.mjs';
 
 await loadPublicModule('dash-tab.js');
-const { resolveInitialDashTab, isRemovedDashTab } = globalThis.PunchclockDashTab;
+const {
+  resolveInitialDashTab,
+  resolveGuestInitialDashTab,
+  isAuthOnlyDashTab,
+  isRemovedDashTab
+} = globalThis.PunchclockDashTab;
 
 test('預設開施工進度（#1290），不再還原上次記住的分頁', () => {
   assert.equal(globalThis.PunchclockDashTab.defaultTab, 'roadmap');
@@ -43,4 +48,14 @@ test('未知分頁沒有可用值時預設開施工進度', () => {
   assert.equal(resolveInitialDashTab('', '#nope'), 'roadmap');
   assert.equal(resolveInitialDashTab('nope', '#ghost'), 'roadmap');
   assert.equal(isRemovedDashTab(''), false);
+});
+
+test('訪客僅能開施工進度，裝置與圖庫 hash 改回預設並標示需登入', () => {
+  assert.equal(isAuthOnlyDashTab('devices'), true);
+  assert.equal(isAuthOnlyDashTab('gallery'), true);
+  assert.equal(isAuthOnlyDashTab('roadmap'), false);
+  assert.deepEqual(resolveGuestInitialDashTab(''), { tab: 'roadmap', loginHintTab: '' });
+  assert.deepEqual(resolveGuestInitialDashTab('#roadmap'), { tab: 'roadmap', loginHintTab: '' });
+  assert.deepEqual(resolveGuestInitialDashTab('#devices'), { tab: 'roadmap', loginHintTab: 'devices' });
+  assert.deepEqual(resolveGuestInitialDashTab('#gallery'), { tab: 'roadmap', loginHintTab: 'gallery' });
 });

@@ -3,6 +3,7 @@
 (function (root) {
   const ZONES = ['devices', 'roadmap', 'gallery'];
   const DEFAULT_TAB = 'roadmap';
+  const AUTH_ONLY = { devices: true, gallery: true };
   const REMOVED = { photos: true, system: true };
 
   function normalizeDashTabToken(raw) {
@@ -41,11 +42,33 @@
     return !!REMOVED[normalizeDashTabToken(raw)];
   }
 
+  function isAuthOnlyDashTab(raw) {
+    const token = normalizeDashTabToken(raw);
+    return !!AUTH_ONLY[token];
+  }
+
+  /** 訪客僅能看施工進度；網址若在裝置／圖庫則改開預設並標示需登入的分頁名稱。 */
+  function resolveGuestInitialDashTab(hash) {
+    const hashToken = normalizeDashTabToken(hash);
+    if (hashToken) {
+      const fromHash = interpretDashTab(hash);
+      if (fromHash && AUTH_ONLY[fromHash]) {
+        return { tab: DEFAULT_TAB, loginHintTab: fromHash };
+      }
+      if (fromHash === DEFAULT_TAB) {
+        return { tab: DEFAULT_TAB, loginHintTab: '' };
+      }
+    }
+    return { tab: DEFAULT_TAB, loginHintTab: '' };
+  }
+
   root.PunchclockDashTab = {
     zones: ZONES,
     defaultTab: DEFAULT_TAB,
     normalizeDashTabToken: normalizeDashTabToken,
     resolveInitialDashTab: resolveInitialDashTab,
+    resolveGuestInitialDashTab: resolveGuestInitialDashTab,
+    isAuthOnlyDashTab: isAuthOnlyDashTab,
     isRemovedDashTab: isRemovedDashTab
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
