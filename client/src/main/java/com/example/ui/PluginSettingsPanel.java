@@ -5,12 +5,19 @@ import com.example.plugin.SysHelperPlugin;
 
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JToggleButton;
+import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -57,6 +64,15 @@ public final class PluginSettingsPanel extends JPanel {
     private final CandyButton rescanButton = new CandyButton(RESCAN_LABEL, CandyButton.Variant.SECONDARY,
             CandyButton.Size.COMPACT);
     private final List<String> catalogRowIds = new ArrayList<>();
+    private final Map<String, JComponent> nameCells = new LinkedHashMap<>();
+    private final Map<String, JComponent> statusCells = new LinkedHashMap<>();
+    private final Map<String, JComponent> buttonCells = new LinkedHashMap<>();
+    private final Map<String, JLabel> nameLabels = new LinkedHashMap<>();
+    private static final int COL_GAP = 8;
+    private static final int MIN_NAME_TEXT = 48;
+    private int lastNameCol = -1;
+    private int lastStatusCol = -1;
+    private int lastButtonCol = -1;
     private BiConsumer<String, Boolean> onToggle = (id, enabled) -> { };
     private Runnable onRescan = () -> { };
     private Consumer<String> onInstall = id -> { };
@@ -73,6 +89,12 @@ public final class PluginSettingsPanel extends JPanel {
         rows.setOpaque(false);
         rows.setLayout(new BoxLayout(rows, BoxLayout.Y_AXIS));
         rows.setAlignmentX(LEFT_ALIGNMENT);
+        rows.addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentResized(ComponentEvent e) {
+                alignColumnSizes(true);
+            }
+        });
         rescanButton.setFont(UiFonts.chinesePlain(11));
         rescanButton.setFocusable(false);
         rescanButton.setVisible(false);
@@ -109,6 +131,14 @@ public final class PluginSettingsPanel extends JPanel {
         showEmpty();
     }
 
+    @Override
+    public void doLayout() {
+        super.doLayout();
+        if (alignColumnSizes(false)) {
+            super.doLayout();
+        }
+    }
+
     /**
      * 依傳入順序列出外掛，全部先設為開啟（之後用 {@link #setPluginEnabled} 套用設定檔）。
      * 可重複呼叫，會整個重建。
@@ -134,6 +164,11 @@ public final class PluginSettingsPanel extends JPanel {
         officialPluginIds.clear();
         backgroundIds.clear();
         catalogRowIds.clear();
+        nameCells.clear();
+        statusCells.clear();
+        buttonCells.clear();
+        nameLabels.clear();
+        lastNameCol = lastStatusCol = lastButtonCol = -1;
         rows.removeAll();
         if (catalog == null || catalog.isEmpty()) {
             showEmpty();
@@ -166,6 +201,7 @@ public final class PluginSettingsPanel extends JPanel {
             first = false;
             rows.add(buildCatalogRow(row));
         }
+        alignColumnSizes(true);
         rows.revalidate();
         rows.repaint();
     }
@@ -249,13 +285,15 @@ public final class PluginSettingsPanel extends JPanel {
 
     private void refreshVersionLabels() {
         for (Map.Entry<String, JLabel> e : versionLabels.entrySet()) {
-            e.getValue().setText(versionText(e.getKey()));
+            setStatusText(e.getValue(), versionText(e.getKey()));
         }
         for (Map.Entry<String, CandyButton> e : removeButtons.entrySet()) {
             boolean external = externalVersions.containsKey(e.getKey());
             e.getValue().setVisible(external);
             e.getValue().setText(pendingRemoval.contains(e.getKey()) ? UNDO_REMOVE_LABEL : REMOVE_LABEL);
         }
+        lastNameCol = lastStatusCol = lastButtonCol = -1;
+        alignColumnSizes(true);
         revalidate();
         repaint();
     }
@@ -324,7 +362,26 @@ public final class PluginSettingsPanel extends JPanel {
 
     public String versionTextFor(String id) {
         JLabel label = versionLabels.get(id);
+        if (label instanceof TruncatingLabel) {
+            return ((TruncatingLabel) label).fullText();
+        }
         return label == null ? "" : label.getText();
+    }
+
+    JComponent nameCellFor(String id) {
+        return nameCells.get(id);
+    }
+
+    JComponent statusCellFor(String id) {
+        return statusCells.get(id);
+    }
+
+    JComponent buttonCellFor(String id) {
+        return buttonCells.get(id);
+    }
+
+    JLabel nameLabelFor(String id) {
+        return nameLabels.get(id);
     }
 
     public JToggleButton switchFor(String id) {
@@ -343,6 +400,11 @@ public final class PluginSettingsPanel extends JPanel {
     }
 
     private void showEmpty() {
+        nameCells.clear();
+        statusCells.clear();
+        buttonCells.clear();
+        nameLabels.clear();
+        lastNameCol = lastStatusCol = lastButtonCol = -1;
         rows.removeAll();
         JLabel empty = new JLabel("目前沒有可設定的外掛");
         empty.setFont(mainFont);
@@ -356,40 +418,24 @@ public final class PluginSettingsPanel extends JPanel {
         String name = plugin.displayName();
         String description = plugin.tooltip();
 
-        // #1368 一般勾選框，名稱就是勾選框文字（點名稱也能切換），旁邊灰色小字是版本與大小。
-        // 背景外掛（沒有分頁，例如打卡）沒有可隱藏的分頁，只列名稱。
+        // #1368 一般勾選框，點名稱也能切換；旁邊灰色小字是版本與大小。
+        // 背景外掛（沒有分頁，例如網頁操作）沒有可隱藏的分頁，只列名稱，縮排與有勾選框的列對齊。
         boolean background = !com.example.plugin.PluginManager.hasTab(plugin);
-        javax.swing.JComponent head;
+        CandyCheckBox toggle = null;
         if (background) {
             backgroundIds.add(id);
-            JLabel title = new JLabel(name);
-            title.setFont(boldFont);
-            title.setBorder(new javax.swing.border.EmptyBorder(3, 24, 3, 0));
-            title.setToolTipText(description == null || description.isBlank() ? name : description);
-            head = title;
         } else {
-            CandyCheckBox toggle = new CandyCheckBox(name, true);
-            toggle.setFont(boldFont);
-            toggle.setOpaque(false);
-            toggle.getAccessibleContext().setAccessibleName("啟用外掛 " + name);
-            toggle.setToolTipText(description == null || description.isBlank() ? name : description);
-            toggle.addActionListener(e -> onToggle.accept(id, toggle.isSelected()));
-            switches.put(id, toggle);
-            head = toggle;
+            CandyCheckBox box = new CandyCheckBox("", true);
+            box.setFont(boldFont);
+            box.setOpaque(false);
+            box.getAccessibleContext().setAccessibleName("啟用外掛 " + name);
+            box.setToolTipText(description == null || description.isBlank() ? name : description);
+            box.addActionListener(e -> onToggle.accept(id, box.isSelected()));
+            switches.put(id, box);
+            toggle = box;
         }
+        JComponent nameCell = buildNameCell(id, name, description, toggle);
 
-        JLabel versionLabel = new JLabel();
-        versionLabel.setFont(mainFont.deriveFont(Math.max(10f, mainFont.getSize2D() - 1f)));
-        versionLabel.setForeground(NightTheme.MUTED);
-        versionLabels.put(id, versionLabel);
-        versionLabel.setText(versionText(id));
-
-        JPanel titleRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
-        titleRow.setOpaque(false);
-        titleRow.setAlignmentX(LEFT_ALIGNMENT);
-        titleRow.add(head);
-        titleRow.add(Box.createHorizontalStrut(8));
-        titleRow.add(versionLabel);
         CandyButton remove = new CandyButton(REMOVE_LABEL, CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
         remove.setFont(UiFonts.chinesePlain(11));
         remove.setFocusable(false);
@@ -398,25 +444,9 @@ public final class PluginSettingsPanel extends JPanel {
         remove.addActionListener(e -> toggleRemoval(id));
         remove.setVisible(externalVersions.containsKey(id));
         removeButtons.put(id, remove);
-        titleRow.add(Box.createHorizontalStrut(8));
-        titleRow.add(remove);
-        titleRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, titleRow.getPreferredSize().height));
+        JPanel buttonCell = buildButtonCell(id, remove);
 
-        JPanel row = new JPanel();
-        row.setOpaque(false);
-        row.setLayout(new BoxLayout(row, BoxLayout.Y_AXIS));
-        row.setAlignmentX(LEFT_ALIGNMENT);
-        row.add(titleRow);
-        if (description != null && !description.isBlank()) {
-            // 說明縮排到勾選框文字下面，依實際寬度折行，不會在右邊被切掉。
-            JLabel hint = new CompactShellPanels.WrappingLabel(description).trackWidth();
-            hint.setFont(UiFonts.chinesePlain(12));
-            hint.setForeground(NightTheme.MUTED);
-            hint.setAlignmentX(LEFT_ALIGNMENT);
-            hint.setBorder(new javax.swing.border.EmptyBorder(0, 24, 0, 0));
-            row.add(hint);
-        }
-        return row;
+        return finishRow(id, nameCell, versionText(id), buttonCell, description);
     }
 
     private JPanel buildCatalogRow(PluginCatalog.Row row) {
@@ -428,34 +458,15 @@ public final class PluginSettingsPanel extends JPanel {
         String name = row.name.isEmpty() ? id : row.name;
         String description = row.description;
 
-        JLabel title = new JLabel(name);
-        title.setFont(boldFont);
-        title.setBorder(new javax.swing.border.EmptyBorder(3, 24, 3, 0));
-
-        JLabel versionLabel = new JLabel(catalogVersionText(row));
-        versionLabel.setFont(mainFont.deriveFont(Math.max(10f, mainFont.getSize2D() - 1f)));
-        versionLabel.setForeground(NightTheme.MUTED);
-        versionLabels.put(id, versionLabel);
-
-        JPanel titleRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
-        titleRow.setOpaque(false);
-        titleRow.setAlignmentX(LEFT_ALIGNMENT);
-        titleRow.add(title);
-        titleRow.add(Box.createHorizontalStrut(8));
-        titleRow.add(versionLabel);
-
+        JComponent nameCell = buildNameCell(id, name, description, null);
+        JPanel buttonCell;
         if (row.kind == PluginCatalog.RowKind.OFFICIAL_REMOVED) {
-            CandyButton download = actionButton(DOWNLOAD_LABEL, () -> onDownload.accept(id));
-            titleRow.add(Box.createHorizontalStrut(8));
-            titleRow.add(download);
+            buttonCell = buildButtonCell(id, actionButton(DOWNLOAD_LABEL, () -> onDownload.accept(id)));
         } else if (row.kind == PluginCatalog.RowKind.DISCOVERED_NEW
                 || row.kind == PluginCatalog.RowKind.DISCOVERED_SKIPPED) {
-            CandyButton install = actionButton(INSTALL_LABEL, () -> onInstall.accept(id));
-            CandyButton skip = actionButton(SKIP_LABEL, () -> onSkip.accept(id));
-            titleRow.add(Box.createHorizontalStrut(8));
-            titleRow.add(install);
-            titleRow.add(Box.createHorizontalStrut(4));
-            titleRow.add(skip);
+            buttonCell = buildButtonCell(id,
+                    actionButton(INSTALL_LABEL, () -> onInstall.accept(id)),
+                    actionButton(SKIP_LABEL, () -> onSkip.accept(id)));
         } else if (row.kind == PluginCatalog.RowKind.ACTIVE && plugin == null && row.jarSize != null) {
             CandyButton remove = new CandyButton(REMOVE_LABEL, CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
             remove.setFont(UiFonts.chinesePlain(11));
@@ -465,24 +476,232 @@ public final class PluginSettingsPanel extends JPanel {
             removeButtons.put(id, remove);
             externalVersions.put(id, row.version);
             externalSizes.put(id, row.jarSize);
-            titleRow.add(Box.createHorizontalStrut(8));
-            titleRow.add(remove);
+            buttonCell = buildButtonCell(id, remove);
+        } else {
+            buttonCell = buildButtonCell(id);
         }
+        return finishRow(id, nameCell, catalogVersionText(row), buttonCell, description);
+    }
 
-        JPanel panel = new JPanel();
-        panel.setOpaque(false);
-        panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
-        panel.setAlignmentX(LEFT_ALIGNMENT);
-        panel.add(titleRow);
+    private JComponent buildNameCell(String id, String name, String description, CandyCheckBox toggle) {
+        JPanel cell = new JPanel(new BorderLayout(4, 0));
+        cell.setOpaque(false);
+        cell.setName("pluginName-" + id);
+        if (toggle != null) {
+            cell.add(toggle, BorderLayout.WEST);
+        } else {
+            cell.add(Box.createHorizontalStrut(checkboxSlotWidth()), BorderLayout.WEST);
+        }
+        TruncatingLabel title = new TruncatingLabel(name, boldFont);
+        title.setName("pluginNameLabel-" + id);
+        String tip = description == null || description.isBlank() ? name : name;
+        title.setToolTipText(tip);
+        if (toggle != null) {
+            CandyCheckBox box = toggle;
+            title.addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseClicked(MouseEvent e) {
+                    if (box.isEnabled() && SwingUtilities.isLeftMouseButton(e)) {
+                        box.doClick();
+                    }
+                }
+            });
+        }
+        cell.add(title, BorderLayout.CENTER);
+        nameCells.put(id, cell);
+        nameLabels.put(id, title);
+        return cell;
+    }
+
+    private JPanel buildButtonCell(String id, CandyButton... buttons) {
+        JPanel cell = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 4, 0));
+        cell.setOpaque(false);
+        cell.setName("pluginActions-" + id);
+        for (CandyButton button : buttons) {
+            if (button != null) {
+                cell.add(button);
+            }
+        }
+        buttonCells.put(id, cell);
+        return cell;
+    }
+
+    private JPanel finishRow(String id, JComponent nameCell, String status, JPanel buttonCell, String description) {
+        Font statusFont = mainFont.deriveFont(Math.max(10f, mainFont.getSize2D() - 1f));
+        TruncatingLabel versionLabel = new TruncatingLabel(status == null ? "" : status, statusFont);
+        versionLabel.setForeground(NightTheme.MUTED);
+        versionLabel.setName("pluginStatus-" + id);
+        versionLabels.put(id, versionLabel);
+        JPanel statusCell = new JPanel(new BorderLayout());
+        statusCell.setOpaque(false);
+        statusCell.setName("pluginStatusCell-" + id);
+        statusCell.add(versionLabel, BorderLayout.CENTER);
+        statusCells.put(id, statusCell);
+
+        JPanel left = new JPanel();
+        left.setLayout(new BoxLayout(left, BoxLayout.X_AXIS));
+        left.setOpaque(false);
+        left.add(nameCell);
+        left.add(Box.createHorizontalStrut(COL_GAP));
+        left.add(statusCell);
+        JPanel titleRow = new JPanel(new BorderLayout(COL_GAP, 0));
+        titleRow.setOpaque(false);
+        titleRow.setAlignmentX(LEFT_ALIGNMENT);
+        titleRow.setName("pluginTitleRow-" + id);
+        titleRow.add(left, BorderLayout.WEST);
+        titleRow.add(buttonCell, BorderLayout.EAST);
+        titleRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, Math.max(24, titleRow.getPreferredSize().height)));
+
+        JPanel row = new JPanel();
+        row.setOpaque(false);
+        row.setLayout(new BoxLayout(row, BoxLayout.Y_AXIS));
+        row.setAlignmentX(LEFT_ALIGNMENT);
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, Short.MAX_VALUE));
+        row.add(titleRow);
         if (description != null && !description.isBlank()) {
             JLabel hint = new CompactShellPanels.WrappingLabel(description).trackWidth();
             hint.setFont(UiFonts.chinesePlain(12));
             hint.setForeground(NightTheme.MUTED);
             hint.setAlignmentX(LEFT_ALIGNMENT);
-            hint.setBorder(new javax.swing.border.EmptyBorder(0, 24, 0, 0));
-            panel.add(hint);
+            hint.setBorder(new javax.swing.border.EmptyBorder(0, checkboxSlotWidth() + 4, 0, 0));
+            row.add(hint);
         }
-        return panel;
+        return row;
+    }
+
+    private int checkboxSlotWidth() {
+        CandyCheckBox probe = new CandyCheckBox("", true);
+        probe.setFont(boldFont);
+        return Math.max(22, probe.getPreferredSize().width);
+    }
+
+    private void setStatusText(JLabel label, String text) {
+        if (label instanceof TruncatingLabel) {
+            ((TruncatingLabel) label).setFullText(text == null ? "" : text);
+        } else {
+            label.setText(text);
+        }
+    }
+
+    private boolean alignColumnSizes(boolean revalidateIfChanged) {
+        if (nameCells.isEmpty()) {
+            return false;
+        }
+        for (JComponent cell : nameCells.values()) {
+            clearForcedSize(cell);
+        }
+        for (JComponent cell : statusCells.values()) {
+            clearForcedSize(cell);
+        }
+        for (JComponent cell : buttonCells.values()) {
+            clearForcedSize(cell);
+            for (CandyButton button : visibleButtons(cell)) {
+                clearForcedSize(button);
+            }
+        }
+
+        int singleWidth = 0;
+        java.util.List<CandyButton> singles = new ArrayList<>();
+        for (JComponent cell : buttonCells.values()) {
+            java.util.List<CandyButton> visible = visibleButtons(cell);
+            if (visible.size() == 1) {
+                CandyButton button = visible.get(0);
+                singleWidth = Math.max(singleWidth, button.getPreferredSize().width);
+                singles.add(button);
+            }
+        }
+        for (CandyButton button : singles) {
+            Dimension current = button.getPreferredSize();
+            Dimension fixed = new Dimension(singleWidth, current.height);
+            button.setPreferredSize(fixed);
+            button.setMinimumSize(fixed);
+            button.setMaximumSize(fixed);
+        }
+
+        int namePref = 0;
+        int statusPref = 0;
+        int buttonPref = 0;
+        for (String id : nameCells.keySet()) {
+            namePref = Math.max(namePref, nameCells.get(id).getPreferredSize().width);
+            statusPref = Math.max(statusPref, statusCells.get(id).getPreferredSize().width);
+            buttonPref = Math.max(buttonPref, buttonCells.get(id).getPreferredSize().width);
+        }
+
+        int nameW = namePref;
+        int statusW = statusPref;
+        int buttonW = buttonPref;
+        int available = getWidth() > 0 ? getWidth() : rows.getWidth();
+        if (available <= 0) {
+            return false;
+        }
+        int budget = Math.max(0, available - buttonW - COL_GAP * 2);
+        if (nameW + statusW > budget) {
+            int minName = checkboxSlotWidth() + MIN_NAME_TEXT;
+            if (budget >= minName + statusPref) {
+                nameW = budget - statusPref;
+                statusW = statusPref;
+            } else if (budget >= minName + 24) {
+                nameW = minName;
+                statusW = budget - minName;
+            } else {
+                nameW = Math.max(checkboxSlotWidth() + 8, budget / 2);
+                statusW = Math.max(0, budget - nameW);
+            }
+        }
+        applyForcedWidths(nameW, statusW, buttonW);
+        if (nameW == lastNameCol && statusW == lastStatusCol && buttonW == lastButtonCol) {
+            return false;
+        }
+        lastNameCol = nameW;
+        lastStatusCol = statusW;
+        lastButtonCol = buttonW;
+        if (revalidateIfChanged) {
+            revalidate();
+            repaint();
+        }
+        return true;
+    }
+
+    private void applyForcedWidths(int nameW, int statusW, int buttonW) {
+        int titleH = 0;
+        for (String id : nameCells.keySet()) {
+            forceWidth(nameCells.get(id), nameW);
+            forceWidth(statusCells.get(id), statusW);
+            forceWidth(buttonCells.get(id), buttonW);
+            titleH = Math.max(titleH, nameCells.get(id).getPreferredSize().height);
+        }
+        for (String id : nameCells.keySet()) {
+            java.awt.Container titleRow = nameCells.get(id).getParent();
+            if (titleRow instanceof JComponent) {
+                JComponent row = (JComponent) titleRow;
+                int h = Math.max(titleH, row.getPreferredSize().height);
+                row.setMaximumSize(new Dimension(Integer.MAX_VALUE, h));
+            }
+        }
+    }
+
+    private static void clearForcedSize(javax.swing.JComponent c) {
+        c.setPreferredSize(null);
+        c.setMinimumSize(null);
+        c.setMaximumSize(null);
+    }
+
+    private static void forceWidth(javax.swing.JComponent c, int width) {
+        int height = Math.max(c.getPreferredSize().height, 16);
+        Dimension d = new Dimension(Math.max(0, width), height);
+        c.setPreferredSize(d);
+        c.setMinimumSize(d);
+        c.setMaximumSize(new Dimension(Math.max(0, width), Integer.MAX_VALUE));
+    }
+
+    private static java.util.List<CandyButton> visibleButtons(JComponent cell) {
+        java.util.List<CandyButton> out = new ArrayList<>();
+        for (java.awt.Component child : cell.getComponents()) {
+            if (child instanceof CandyButton && child.isVisible()) {
+                out.add((CandyButton) child);
+            }
+        }
+        return out;
     }
 
     private String catalogVersionText(PluginCatalog.Row row) {
@@ -514,4 +733,83 @@ public final class PluginSettingsPanel extends JPanel {
         button.addActionListener(e -> action.run());
         return button;
     }
+
+    /** 單行名稱／狀態：寬度不夠時截斷並加「…」，滑鼠提示仍是全文。 */
+    static final class TruncatingLabel extends JLabel {
+        private String fullText = "";
+
+        TruncatingLabel(String text, Font font) {
+            setFullText(text);
+            if (font != null) {
+                setFont(font);
+            }
+        }
+
+        String fullText() {
+            return fullText;
+        }
+
+        void setFullText(String text) {
+            fullText = text == null ? "" : text;
+            super.setText(fullText);
+            setToolTipText(fullText.isEmpty() ? null : fullText);
+            applyEllipsis(getWidth());
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            Font font = getFont();
+            FontMetrics metrics = font == null ? getFontMetrics(getFont()) : getFontMetrics(font);
+            int width = metrics.stringWidth(fullText);
+            int height = Math.max(16, metrics.getHeight() + 4);
+            return new Dimension(width, height);
+        }
+
+        @Override
+        public Dimension getMinimumSize() {
+            FontMetrics metrics = getFontMetrics(getFont());
+            return new Dimension(metrics.stringWidth("…"), Math.max(16, metrics.getHeight() + 4));
+        }
+
+        @Override
+        public Dimension getMaximumSize() {
+            Dimension preferred = getPreferredSize();
+            return new Dimension(Integer.MAX_VALUE, preferred.height);
+        }
+
+        @Override
+        public void setBounds(int x, int y, int w, int h) {
+            super.setBounds(x, y, w, h);
+            applyEllipsis(w);
+        }
+
+        private void applyEllipsis(int width) {
+            if (width <= 0 || fullText.isEmpty()) {
+                if (!fullText.equals(getText())) {
+                    super.setText(fullText);
+                }
+                return;
+            }
+            FontMetrics metrics = getFontMetrics(getFont());
+            if (metrics.stringWidth(fullText) <= width) {
+                if (!fullText.equals(getText())) {
+                    super.setText(fullText);
+                }
+                return;
+            }
+            String ellipsis = "…";
+            String shown = ellipsis;
+            for (int i = fullText.length(); i >= 1; i--) {
+                String candidate = fullText.substring(0, i) + ellipsis;
+                if (metrics.stringWidth(candidate) <= width) {
+                    shown = candidate;
+                    break;
+                }
+            }
+            if (!shown.equals(getText())) {
+                super.setText(shown);
+            }
+        }
+    }
+
 }
