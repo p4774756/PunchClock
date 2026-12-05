@@ -82,11 +82,18 @@ test('playPortalRipple：一般情況會插入轉場層再導向；reduced-motio
   assert.equal(went, '/');
 });
 
-test('經絡頁小氣泡：間隔在 40–90 秒，八段錦開著時不算出現，點了會回魚缸', () => {
+test('經絡頁小氣泡：間隔在 12–25 秒、第一顆 5 秒內，八段錦開著時不算出現，點了會回魚缸', () => {
+  assert.equal(mer.PORTAL_MIN_MS, 12000);
+  assert.equal(mer.PORTAL_MAX_MS, 25000);
+  assert.equal(mer.PORTAL_FIRST_MIN_MS, 1200);
+  assert.equal(mer.PORTAL_FIRST_MAX_MS, 5000);
   for (const u of [0, 0.5, 1]) {
     const d = mer.nextPortalDelay(() => u);
     assert.ok(d >= mer.PORTAL_MIN_MS && d <= mer.PORTAL_MAX_MS, 'delay=' + d);
+    const f = mer.nextPortalDelay(() => u, true);
+    assert.ok(f >= mer.PORTAL_FIRST_MIN_MS && f <= mer.PORTAL_FIRST_MAX_MS, 'first=' + f);
   }
+  assert.ok(mer.nextPortalDelay(() => 0, true) <= 5000);
   assert.equal(mer.isBaduanjinOpen({}), false);
   assert.equal(mer.isBaduanjinOpen({ __baduanjin: { state: { open: true } } }), true);
   assert.equal(mer.isBaduanjinOpen({ __baduanjin: { state: { open: false } } }), false);
@@ -99,8 +106,10 @@ test('經絡頁小氣泡：間隔在 40–90 秒，八段錦開著時不算出�
       hidden: false,
       style: {},
       innerHTML: '',
+      attrs: {},
       listeners: {},
-      setAttribute() {},
+      setAttribute(k, v) { this.attrs[k] = v == null ? '' : String(v); },
+      getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; },
       addEventListener(type, fn) { this.listeners[type] = fn; },
       removeEventListener(type) { delete this.listeners[type]; },
       classList: {
@@ -145,7 +154,6 @@ test('經絡頁小氣泡：間隔在 40–90 秒，八段錦開著時不算出�
   });
   assert.ok(api);
   assert.equal(api.isVisible(), true);
-  assert.equal(api.button.getAttribute ? true : true, true);
   assert.match(api.button.innerHTML || '', /mh-aqua-portal-dot/);
   assert.equal(api.button.listeners.click != null, true);
   api.button.listeners.click({ preventDefault() {}, stopPropagation() {} });
@@ -155,6 +163,80 @@ test('經絡頁小氣泡：間隔在 40–90 秒，八段錦開著時不算出�
   api.showNow();
   assert.equal(api.isVisible(), false, '八段錦開著時不出現');
   api.destroy();
+});
+
+test('經絡頁常駐小魚：一直可見、aria-label 為回魚缸，點了會回魚缸；自動排程第一顆在 5 秒內', () => {
+  const kids = [];
+  function el(tag) {
+    const node = {
+      tagName: String(tag).toUpperCase(),
+      className: '',
+      hidden: false,
+      style: {},
+      innerHTML: '',
+      attrs: {},
+      listeners: {},
+      setAttribute(k, v) { this.attrs[k] = v == null ? '' : String(v); },
+      getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; },
+      addEventListener(type, fn) { this.listeners[type] = fn; },
+      removeEventListener(type) { delete this.listeners[type]; },
+      classList: {
+        _s: new Set(),
+        add(...a) { a.forEach((x) => this._s.add(x)); node.className = [...this._s].join(' '); },
+        remove(...a) { a.forEach((x) => this._s.delete(x)); node.className = [...this._s].join(' '); },
+        toggle(x, on) { if (on) this.add(x); else this.remove(x); },
+        contains(x) { return this._s.has(x); }
+      },
+      appendChild(c) { kids.push(c); return c; },
+      parentNode: null
+    };
+    node.classList.add = node.classList.add.bind(node.classList);
+    node.classList.remove = node.classList.remove.bind(node.classList);
+    node.classList.toggle = node.classList.toggle.bind(node.classList);
+    node.parentNode = { removeChild() { node.detached = true; } };
+    return node;
+  }
+  const body = el('body');
+  const doc = {
+    getElementById() { return null; },
+    createElement: el,
+    body,
+    head: { appendChild() {} }
+  };
+  let went = null;
+  const timers = [];
+  const win = {
+    document: doc,
+    location: { search: '', assign() {} },
+    matchMedia: () => ({ matches: true }),
+    setTimeout(fn, ms) { timers.push({ fn, ms }); return timers.length; },
+    clearTimeout() {},
+    setInterval() { return 1; },
+    clearInterval() {}
+  };
+  const api = mer.mountMeridianAquaPortal({
+    doc, win, auto: true, rng: () => 0, driftMs: 0,
+    assign: (u) => { went = u; }
+  });
+  assert.ok(api.homeButton);
+  assert.equal(api.homeButton.className, 'mh-aqua-home');
+  assert.equal(api.homeButton.hidden, false);
+  assert.equal(api.homeButton.getAttribute('aria-label'), '回魚缸');
+  assert.equal(api.homeButton.getAttribute('title'), '回魚缸');
+  assert.match(api.homeButton.innerHTML || '', /mh-aqua-home-fish--smooth/);
+  assert.match(api.homeButton.innerHTML || '', /mh-aqua-home-fish--pixel/);
+  assert.equal(api.homeButton.listeners.click != null, true);
+  api.homeButton.listeners.click({ preventDefault() {}, stopPropagation() {} });
+  assert.equal(went, '/');
+  assert.ok(timers.length >= 1, '有自動排程');
+  assert.equal(timers[0].ms, mer.PORTAL_FIRST_MIN_MS, '第一顆用較短間隔，rng=0 即最小值');
+  timers[0].fn();
+  assert.equal(api.isVisible(), true);
+  api.destroy();
+
+  const css = readFileSync(join(publicRoot, 'css/meridian.css'), 'utf8');
+  assert.match(css, /\.mh-aqua-home\s*\{/);
+  assert.match(css, /mh-aqua-home-fish--pixel/);
 });
 
 test('主程式會在點銅人時先攔截，且經絡頁有獨立模組腳本', () => {
