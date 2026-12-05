@@ -1,5 +1,6 @@
 package com.example.ui.hud;
 
+import com.example.ui.CandyButton;
 import com.example.ui.CandyTheme;
 import com.example.ui.ClassicBevel;
 import com.example.ui.UiFonts;
@@ -32,6 +33,11 @@ final class ToolsLauncherPanel extends JPanel {
 
     private final CardGrid grid = new CardGrid();
     private final JLabel empty = new JLabel("目前沒有啟用的外掛（可到「設定 → 外掛」開啟）");
+    /** #1298 右上角「管理外掛…」：直接跳到「設定 → 外掛」；只切分頁，不彈窗。 */
+    static final String MANAGE_PLUGINS_LABEL = "管理外掛…";
+    private final CandyButton manageButton =
+            new CandyButton(MANAGE_PLUGINS_LABEL, CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
+    private Runnable onManagePlugins;
 
     ToolsLauncherPanel() {
         super(new BorderLayout(0, 6));
@@ -46,13 +52,37 @@ final class ToolsLauncherPanel extends JPanel {
         hint.setForeground(CandyTheme.MUTED);
         JPanel head = new JPanel(new BorderLayout(0, 2));
         head.setOpaque(false);
-        head.add(title, BorderLayout.NORTH);
         head.add(hint, BorderLayout.SOUTH);
+        manageButton.setFont(UiFonts.chinesePlain(12));
+        manageButton.setName("toolsManagePlugins");
+        manageButton.setToolTipText("前往「設定 → 外掛」開啟或隱藏各個工具");
+        manageButton.setFocusable(false);
+        manageButton.addActionListener(e -> {
+            if (onManagePlugins != null) {
+                onManagePlugins.run();
+            }
+        });
+        JPanel manageWrap = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 0, 0));
+        manageWrap.setOpaque(false);
+        manageWrap.add(manageButton);
+        JPanel titleRow = new JPanel(new BorderLayout());
+        titleRow.setOpaque(false);
+        titleRow.add(title, BorderLayout.WEST);
+        titleRow.add(manageWrap, BorderLayout.EAST);
+        head.add(titleRow, BorderLayout.NORTH);
         add(head, BorderLayout.NORTH);
         grid.setOpaque(false);
         empty.setFont(UiFonts.chinesePlain(12));
         empty.setForeground(CandyTheme.MUTED);
         add(grid, BorderLayout.CENTER);
+    }
+
+    void setOnManagePlugins(Runnable handler) {
+        this.onManagePlugins = handler;
+    }
+
+    CandyButton manageButtonForTests() {
+        return manageButton;
     }
 
     void setItems(List<AnimeShell.ExtraNavItem> items, Consumer<AnimeShell.ExtraNavItem> open) {

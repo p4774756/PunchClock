@@ -124,6 +124,30 @@ public class AnimeShellPluginNavTest {
         });
     }
 
+    @Test
+    public void toolsTabManagePluginsButtonRunsHandlerWithoutPopup() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            JTabbedPane tabs = new JTabbedPane();
+            for (int i = 0; i < 5; i++) {
+                tabs.addTab("t" + i, new JPanel());
+            }
+            AnimeShell shell = new AnimeShell(null, tabs);
+            shell.setExtraNavItems(List.of(new AnimeShell.ExtraNavItem(
+                    TaiwanIdPlugin.ID, TaiwanIdPlugin.NAV_LABEL, "", TaiwanIdPlugin.NAV_ICON, 4)));
+            int[] calls = {0};
+            shell.setManagePluginsHandler(() -> calls[0]++);
+            javax.swing.AbstractButton button = shell.toolsPanelForTests().manageButtonForTests();
+            assertEquals("管理外掛…", button.getText());
+            assertTrue(button.getToolTipText().contains("設定"));
+            button.doClick();
+            assertEquals(1, calls[0]);
+            // 沒有掛 handler 時不得丟例外
+            shell.setManagePluginsHandler(null);
+            button.doClick();
+            assertEquals(1, calls[0]);
+        });
+    }
+
     private static void click(AnimeShell shell, int x, int y) {
         shell.dispatchEvent(new MouseEvent(
                 shell, MouseEvent.MOUSE_PRESSED, 0, MouseEvent.BUTTON1_DOWN_MASK,
