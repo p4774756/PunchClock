@@ -12,10 +12,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import java.awt.Rectangle;
-import java.io.InputStream;
 
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 public class Issue865HomeAlbumTest {
@@ -26,10 +24,11 @@ public class Issue865HomeAlbumTest {
         try {
             writeSolidPng(dir.resolve("a-red.png"), Color.RED);
             writeSolidPng(dir.resolve("b-blue.png"), Color.BLUE);
+            var lib = HomeIllustrationTestLibs.from(dir);
             SwingUtilities.invokeAndWait(() -> {
                 AnimeShell shell = shellHome(380, 520);
                 shell.showHome();
-                shell.configureHomeAlbum(true, dir, 0, false);
+                shell.configureHomeIllustrations(lib, 0, false);
                 shell.awaitHomeAlbumForTests();
                 shell.doLayout();
                 assertTrue(shell.homeAlbumActiveForTests());
@@ -45,30 +44,27 @@ public class Issue865HomeAlbumTest {
     }
 
     @Test
-    public void albumOffOrEmptyFallsBackToBuiltin() throws Exception {
-        Path empty = Files.createTempDirectory("pc865-empty");
+    public void noDownloadedIllustrationsShowsPlainBackground() throws Exception {
         Path broken = Files.createTempDirectory("pc865-broken");
         try {
             Files.write(broken.resolve("bad.jpg"), new byte[] {1, 2, 3, 4});
+            var brokenLib = HomeIllustrationTestLibs.from(broken);
+            var emptyLib = HomeIllustrationTestLibs.empty();
             SwingUtilities.invokeAndWait(() -> {
                 AnimeShell shell = shellHome(380, 520);
-                shell.configureHomeAlbum(false, empty, 30, false);
+                shell.showHome();
+                shell.configureHomeIllustrations(emptyLib, 30, false);
                 shell.awaitHomeAlbumForTests();
                 assertFalse(shell.homeAlbumActiveForTests());
-                assertTrue(hasBuiltinIllustrationPixels(shell.paintHomeFrameForTests()));
+                assertTrue(isPlainBackground(shell.paintHomeFrameForTests()));
+                assertFalse("沒有插圖時不顯示換圖鈕", shell.swapIllustrationButtonForTests().isVisible());
 
-                shell.configureHomeAlbum(true, empty, 30, false);
+                shell.configureHomeIllustrations(brokenLib, 30, false);
                 shell.awaitHomeAlbumForTests();
                 assertFalse(shell.homeAlbumActiveForTests());
-                assertTrue(hasBuiltinIllustrationPixels(shell.paintHomeFrameForTests()));
-
-                shell.configureHomeAlbum(true, broken, 30, false);
-                shell.awaitHomeAlbumForTests();
-                assertFalse(shell.homeAlbumActiveForTests());
-                assertTrue(hasBuiltinIllustrationPixels(shell.paintHomeFrameForTests()));
+                assertTrue(isPlainBackground(shell.paintHomeFrameForTests()));
             });
         } finally {
-            deleteTree(empty);
             deleteTree(broken);
         }
     }
@@ -79,10 +75,11 @@ public class Issue865HomeAlbumTest {
         try {
             writeSolidPng(dir.resolve("one.png"), Color.ORANGE);
             writeSolidPng(dir.resolve("two.png"), Color.CYAN);
+            var lib = HomeIllustrationTestLibs.from(dir);
             SwingUtilities.invokeAndWait(() -> {
                 HomeAlbumSlideshow slideshow = new HomeAlbumSlideshow(
                         () -> { }, () -> true, () -> 40, true);
-                slideshow.configure(true, dir, 15, false);
+                slideshow.configure(true, lib, 15, false);
                 slideshow.reload();
                 slideshow.awaitReloadForTests(4000);
                 slideshow.syncRotateTimer();
@@ -103,53 +100,24 @@ public class Issue865HomeAlbumTest {
     }
 
     @Test
-    public void albumCoverDrawRectMatchesBuiltinIllustration() throws Exception {
-        try (InputStream in = Issue865HomeAlbumTest.class.getResourceAsStream(
-                HomeIllustration.DEFAULT.resourcePath())) {
-            assertNotNull(in);
-            var roomB = ImageIO.read(in);
-            int imgW = roomB.getWidth();
-            int imgH = roomB.getHeight();
-            int crop = HomeBubbleAnchor.sourceTopCropPx(HomeIllustration.DEFAULT, imgH);
-            int sliceH = imgH - crop;
-            Path dir = Files.createTempDirectory("pc865-cover-rect");
-            try {
-                writeSolidPng(dir.resolve("a.png"), imgW, sliceH, Color.MAGENTA);
-                writeSolidPng(dir.resolve("b.png"), imgW, sliceH, Color.PINK);
-                SwingUtilities.invokeAndWait(() -> {
-                    AnimeShell shell = shellHome(380, 520);
-                    shell.showHome();
-                    Rectangle builtin = shell.homeCoverDrawRectInShellCoordsForTests();
-                    shell.configureHomeAlbum(true, dir, 0, false);
-                shell.awaitHomeAlbumForTests();
-                    assertTrue(shell.homeAlbumActiveForTests());
-                    Rectangle album = shell.homeCoverDrawRectInShellCoordsForTests();
-                    assertRectsClose(builtin, album, 3);
-                });
-            } finally {
-                deleteTree(dir);
-            }
-        }
-    }
-
-    @Test
     public void rotateTimerStopsWhenNotOnHomeOrManualInterval() throws Exception {
         Path dir = Files.createTempDirectory("pc865-timer");
         try {
             writeSolidPng(dir.resolve("one.png"), Color.GREEN);
             writeSolidPng(dir.resolve("two.png"), Color.YELLOW);
+            var lib = HomeIllustrationTestLibs.from(dir);
             SwingUtilities.invokeAndWait(() -> {
                 AnimeShell shell = shellHome(380, 520);
                 shell.showHome();
-                shell.configureHomeAlbum(true, dir, 15, false);
+                shell.configureHomeIllustrations(lib, 15, false);
                 shell.awaitHomeAlbumForTests();
                 assertTrue(shell.homeAlbumRotateTimerRunningForTests());
 
-                shell.configureHomeAlbum(true, dir, 0, false);
+                shell.configureHomeIllustrations(lib, 0, false);
                 shell.awaitHomeAlbumForTests();
                 assertFalse(shell.homeAlbumRotateTimerRunningForTests());
 
-                shell.configureHomeAlbum(true, dir, 15, false);
+                shell.configureHomeIllustrations(lib, 15, false);
                 shell.awaitHomeAlbumForTests();
                 assertTrue(shell.homeAlbumRotateTimerRunningForTests());
 
@@ -234,14 +202,9 @@ public class Issue865HomeAlbumTest {
         return Dominant.OTHER;
     }
 
-    private static boolean hasBuiltinIllustrationPixels(BufferedImage frame) {
-        int cx = frame.getWidth() / 2;
-        int cy = frame.getHeight() / 3;
-        int rgb = frame.getRGB(cx, cy);
-        int r = (rgb >> 16) & 0xFF;
-        int g = (rgb >> 8) & 0xFF;
-        int b = rgb & 0xFF;
-        return !(r > 200 && g < 80 && b < 80) && !(b > 200 && r < 80);
+    private static boolean isPlainBackground(BufferedImage frame) {
+        int rgb = frame.getRGB(frame.getWidth() / 2, frame.getHeight() / 3) & 0xFFFFFF;
+        return rgb == (AnimeShell.EMPTY_HOME_BACKGROUND.getRGB() & 0xFFFFFF);
     }
 
     private static void deleteTree(Path root) throws IOException {

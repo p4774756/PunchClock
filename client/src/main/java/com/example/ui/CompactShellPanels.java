@@ -86,8 +86,39 @@ public final class CompactShellPanels {
         private static final int WRAP = 300;
         private int wrapWidth = WRAP;
 
+        private boolean trackWidth;
+
         public WrappingLabel(String text) {
             super(text);
+        }
+
+        /**
+         * 依實際分到的寬度折行（#1368）：版面給的寬度比 300px 窄時，不會把右半邊切掉。
+         * 寬度改變時重新排版一次，高度跟著變。
+         */
+        public WrappingLabel trackWidth() {
+            trackWidth = true;
+            return this;
+        }
+
+        @Override
+        public void setBounds(int x, int y, int width, int height) {
+            super.setBounds(x, y, width, height);
+            java.awt.Insets in = getInsets();
+            int textWidth = width - in.left - in.right;
+            if (trackWidth && textWidth > 20 && textWidth != wrapWidth) {
+                int before = getPreferredSize().height;
+                setWrapWidth(textWidth);
+                if (getPreferredSize().height != before && getParent() != null) {
+                    javax.swing.SwingUtilities.invokeLater(() -> {
+                        java.awt.Container p = getParent();
+                        if (p != null) {
+                            p.revalidate();
+                            p.repaint();
+                        }
+                    });
+                }
+            }
         }
 
         /** 同一列被均分時，用這個寬度折行，避免沿用 300px 把高度算成一行。 */
@@ -110,23 +141,33 @@ public final class CompactShellPanels {
                 super.setText(text);
                 return;
             }
-            super.setText("<html>" + escape(text) + "</html>");
+            super.setText("<html>" + keepUrlsTogether(escape(text)) + "</html>");
+        }
+
+        private static final java.util.regex.Pattern URL_TOKEN =
+                java.util.regex.Pattern.compile("https?://[A-Za-z0-9._:/\\-\\[\\]\u4e00-\u9fff]+");
+
+        /** 網址不要在 http: 和 // 中間斷行（#1368）。 */
+        static String keepUrlsTogether(String html) {
+            return URL_TOKEN.matcher(html).replaceAll("<span style=\"white-space:nowrap\">$0</span>");
         }
 
         @Override
         public Dimension getPreferredSize() {
             Dimension single = super.getPreferredSize();
-            if (single.width <= wrapWidth) {
+            java.awt.Insets in = getInsets();
+            int padW = in.left + in.right;
+            if (single.width - padW <= wrapWidth) {
                 return single;
             }
             View view = (View) getClientProperty(BasicHTML.propertyKey);
             if (view == null) {
-                return new Dimension(wrapWidth, single.height);
+                return new Dimension(wrapWidth + padW, single.height);
             }
             view.setSize(wrapWidth, Integer.MAX_VALUE);
             int w = (int) Math.ceil(view.getPreferredSpan(View.X_AXIS));
-            int h = (int) Math.ceil(view.getPreferredSpan(View.Y_AXIS));
-            return new Dimension(Math.min(wrapWidth, Math.max(1, w)), Math.max(single.height, h));
+            int h = (int) Math.ceil(view.getPreferredSpan(View.Y_AXIS)) + in.top + in.bottom;
+            return new Dimension(Math.min(wrapWidth, Math.max(1, w)) + padW, Math.max(single.height, h));
         }
 
         @Override

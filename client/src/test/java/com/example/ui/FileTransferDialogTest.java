@@ -258,6 +258,31 @@ public class FileTransferDialogTest {
         });
     }
 
+    /** #1368 好友列改灰色系統風（不再大紫色）；在有螢幕（xvfb）時輸出截圖。 */
+    @Test
+    public void writeFriendListShot() throws Exception {
+        Assume.assumeFalse("headless JVM cannot layout a dialog", GraphicsEnvironment.isHeadless());
+        withDialog(sampleFriends(), dialog -> {
+            dialog.toggleClient("alpha");
+            dialog.layoutForTest(760, 480);
+            java.awt.Container c = dialog.getContentPane();
+            BufferedImage img = new BufferedImage(c.getWidth(), c.getHeight(), BufferedImage.TYPE_INT_RGB);
+            java.awt.Graphics2D g = img.createGraphics();
+            c.paint(g);
+            g.dispose();
+            try {
+                Path dir = java.nio.file.Paths.get("/workspace/batch3/shots/1368");
+                if (!Files.isDirectory(dir)) {
+                    dir = java.nio.file.Paths.get("target", "shots-1368");
+                    Files.createDirectories(dir);
+                }
+                assertTrue(ImageIO.write(img, "png", dir.resolve("file-transfer-friends.png").toFile()));
+            } catch (java.io.IOException e) {
+                throw new RuntimeException(e);
+            }
+        });
+    }
+
     private static List<FileTransferDialog.Friend> sampleFriends() {
         return List.of(
                 new FileTransferDialog.Friend("alpha", true, "", ""),

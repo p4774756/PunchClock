@@ -150,7 +150,9 @@ public class AppIconImagesTest {
     private static java.awt.image.BufferedImage readMaster(String path) {
         try (java.io.InputStream in = AppIconImagesTest.class.getResourceAsStream(path)) {
             if (in == null) {
-                return null;
+                // 1024 原圖已移出 jar（#1368），改讀打包用的原始檔。
+                java.nio.file.Path src = java.nio.file.Paths.get("packaging/icon-src" + path);
+                return java.nio.file.Files.isRegularFile(src) ? javax.imageio.ImageIO.read(src.toFile()) : null;
             }
             return javax.imageio.ImageIO.read(in);
         } catch (Exception ex) {

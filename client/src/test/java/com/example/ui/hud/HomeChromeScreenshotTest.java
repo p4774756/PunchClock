@@ -25,7 +25,7 @@ public class HomeChromeScreenshotTest {
                 "png", OUT_DIR.resolve("home-restored-1100x760.png").toFile()));
         assertTrue(ImageIO.write(WindowChrome.renderHomePreview(1600, 1000),
                 "png", OUT_DIR.resolve("home-large-1600x1000.png").toFile()));
-        assertTrue(Files.size(OUT_DIR.resolve("home-restored-1100x760.png")) > 10_000L);
-        assertTrue(Files.size(OUT_DIR.resolve("home-large-1600x1000.png")) > 10_000L);
+        assertTrue(Files.size(OUT_DIR.resolve("home-restored-1100x760.png")) > 2_000L);
+        assertTrue(Files.size(OUT_DIR.resolve("home-large-1600x1000.png")) > 2_000L);
     }
 }

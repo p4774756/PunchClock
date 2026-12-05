@@ -16,6 +16,8 @@
         <syshelper.plugin.id>pixel-aquarium</syshelper.plugin.id>
         <syshelper.plugin.name>像素水族箱</syshelper.plugin.name>
         <syshelper.plugin.class>com.example.plugin.aquarium.PixelAquariumPlugin</syshelper.plugin.class>
+        <!-- 1.0.1：標題列改淺色字、顯示「水質 N」（#1368） -->
+        <syshelper.plugin.version>1.0.1</syshelper.plugin.version>
     </properties>
 
 </project>

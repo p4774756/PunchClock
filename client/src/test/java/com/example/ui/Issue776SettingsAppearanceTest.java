@@ -21,7 +21,7 @@ import static org.junit.Assert.assertTrue;
 public class Issue776SettingsAppearanceTest {
 
     @Test
-    public void appearanceTabKeepsDockThenPrivateAlbum() throws Exception {
+    public void appearanceTabKeepsIllustrationGalleryThenAdvanced() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             PanelFactory.ServerConfigRefs refs = new PanelFactory.ServerConfigRefs();
             JTabbedPane tabs = PanelFactory.createServerConfigBody(
@@ -35,11 +35,10 @@ public class Issue776SettingsAppearanceTest {
             assertEquals(2, sections.size());
             assertTrue(containsDescendant(sections.get(1), refs.dockIconSwimsuitSwitch));
             assertTrue(containsDescendant(sections.get(1), refs.closeActionCombo));
-            assertTrue(containsDescendant(sections.get(0), refs.privateAlbumVisibleSwitch));
+            assertTrue(containsDescendant(sections.get(0), refs.homeIllustrationGallery));
 
-            assertNull(refs.homeIllustrationCombo);
             assertNull(refs.checkInUiVisibleSwitch);
-            assertEquals("私房相簿與進階選項", tabs.getToolTipTextAt(PanelFactory.SETTINGS_APPEARANCE_TAB));
+            assertEquals("首頁插圖與進階選項", tabs.getToolTipTextAt(PanelFactory.SETTINGS_APPEARANCE_TAB));
         });
     }
 
