@@ -3,7 +3,7 @@ package com.example.ui.hud;
 import com.example.model.CheckInTask;
 import com.example.model.TaskStatus;
 import com.example.plugin.builtin.PeerTransferPlugin;
-import com.example.plugin.builtin.SchedulePlugin;
+import com.example.plugin.host.PluginIds;
 import com.example.service.SchedulerService;
 import com.example.ui.CandyButton;
 import com.example.ui.CandyTheme;
@@ -663,7 +663,7 @@ public final class AnimeShell extends JPanel {
             return false;
         }
         if (id == SCHEDULE_NAV_ID) {
-            return hiddenPluginIds.contains(SchedulePlugin.ID);
+            return hiddenPluginIds.contains(PluginIds.SCHEDULE);
         }
         if (id == PEER_NAV_ID) {
             return hiddenPluginIds.contains(PeerTransferPlugin.ID);

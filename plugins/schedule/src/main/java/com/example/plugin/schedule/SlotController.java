@@ -1,4 +1,6 @@
-package com.example.ui;
+package com.example.plugin.schedule;
+
+import com.example.ui.*;
 
 import com.example.model.CheckInHistoryEntry;
 import com.example.model.CheckInTask;
@@ -29,7 +31,7 @@ import java.util.function.Consumer;
 /**
  * 上班排程控制器。
  */
-public class SlotController {
+public class SlotController implements com.example.plugin.host.ScheduleFeature {
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -90,6 +92,7 @@ public class SlotController {
         refreshHistoryList();
     }
 
+    @Override
     public void loadConfigToUi(CloudConfig loaded) {
         suppressUiSave = true;
         try {
@@ -115,6 +118,15 @@ public class SlotController {
         historyMenusBound = true;
     }
 
+    /** 主程式存檔前呼叫：之後都讀寫主程式持有的這份設定。 */
+    @Override
+    public void readConfigFromUi(CloudConfig target) {
+        if (target != null) {
+            config = target;
+        }
+        readConfigFromUi();
+    }
+
     public CloudConfig readConfigFromUi() {
         readSlotFromUi(slotRefs.workIn, config.workIn);
         config.targetUrl = RecentValuesHelper.getValue(slotRefs.urlCombo);
@@ -137,6 +149,7 @@ public class SlotController {
         return config;
     }
 
+    @Override
     public void initializeFromPersistence() {
         List<CheckInTask> loaded = persistenceService.loadTasks(appendLog);
         schedulerService.removeAllTasks();
@@ -186,6 +199,7 @@ public class SlotController {
         persistTasks();
     }
 
+    @Override
     public void refreshSlotCards() {
         SwingUtilities.invokeLater(() -> {
             pruneExpiredSkipDates();
@@ -196,6 +210,7 @@ public class SlotController {
         });
     }
 
+    @Override
     public void refreshCountdowns() {
         refreshSlotCards();
     }
@@ -203,6 +218,7 @@ public class SlotController {
     /**
      * 網頁後台取消單一任務：停止計時並取消「啟用」，避免仍顯示為開啟而自動重排。
      */
+    @Override
     public void handleRemoteCancelTask(String taskId) {
         WorkSlot.Kind kind = WorkSlot.Kind.fromId(taskId);
         CheckInTask task = schedulerService.getTask(taskId);
@@ -235,6 +251,7 @@ public class SlotController {
     /**
      * 網頁後台取消全部任務：停止計時並取消上班排程的「啟用」。
      */
+    @Override
     public void handleRemoteCancelAll() {
         schedulerService.cancelAllTasks("網頁後台遠端取消全部任務");
         disableSlotInUi(WorkSlot.Kind.WORK_IN);
@@ -674,6 +691,7 @@ public class SlotController {
     }
 
     /** 現在就跑一次。只有一個任務時直接確認；多個才讓使用者挑。不改原本的排程時間。 */
+    @Override
     public void promptExecuteNow() {
         readConfigFromUi();
         List<CheckInTask> runnable = new ArrayList<>();
@@ -772,7 +790,7 @@ public class SlotController {
         }
         String url = config.targetUrl;
         String buttonId = config.buttonId;
-        String browser = TaskEditDialog.parseBrowserType(config.browserChoice);
+        String browser = BrowserChoices.parseBrowserType(config.browserChoice);
         appendLog.accept("[執行] 【立即執行】使用上方共用設定（不變更已鎖定排程，結果記入【" + slotLabel(kind) + "】）");
         new Thread(() -> executeCheckInForTask(task, url, buttonId, browser, null, false)).start();
     }
@@ -909,6 +927,7 @@ public class SlotController {
         scheduleSlot(kind, skipRemainingToday, skipRemainingToday);
     }
 
+    @Override
     public void persistTasks() {
         persistenceService.saveTasks(schedulerService.getAllTasks(), null);
     }

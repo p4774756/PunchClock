@@ -4,7 +4,7 @@ import com.example.plugin.PluginManager;
 import com.example.plugin.PluginTabs;
 import com.example.plugin.SysHelperPlugin;
 import com.example.plugin.builtin.PeerTransferPlugin;
-import com.example.plugin.builtin.SchedulePlugin;
+import com.example.plugin.host.PluginIds;
 import com.example.ui.hud.AnimeShell;
 
 import java.util.ArrayList;
@@ -18,7 +18,7 @@ import java.util.Set;
 public final class PluginNavBinder {
 
     private static final Set<String> CORE_TAB_IDS = Set.of(
-            SchedulePlugin.ID,
+            PluginIds.SCHEDULE,
             PluginTabs.SETTINGS_ID,
             PeerTransferPlugin.ID,
             PluginTabs.LOG_ID

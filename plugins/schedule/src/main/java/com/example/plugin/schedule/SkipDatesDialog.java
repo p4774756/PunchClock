@@ -1,4 +1,6 @@
-package com.example.ui;
+package com.example.plugin.schedule;
+
+import com.example.ui.*;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;

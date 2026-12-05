@@ -3,7 +3,7 @@ package com.example.service;
 import com.example.model.CheckInTask;
 import com.example.model.TaskStatus;
 import com.example.model.WorkSlot;
-import com.example.ui.TaskEditDialog;
+import com.example.ui.BrowserChoices;
 
 import java.time.DayOfWeek;
 import java.time.Duration;
@@ -104,7 +104,7 @@ public final class SlotScheduleHelper {
         task.setButtonId(config.buttonId);
         task.setTargetTime(targetTime);
         task.setUseRandomOffset(slot.useRandomOffset);
-        task.setBrowserType(TaskEditDialog.parseBrowserType(config.browserChoice));
+        task.setBrowserType(BrowserChoices.parseBrowserType(config.browserChoice));
         task.setResultMessage("");
         task.setActualTriggerTime(null);
         task.setRandomOffsetSeconds(0);
@@ -114,7 +114,7 @@ public final class SlotScheduleHelper {
     public static void applySharedSettings(CheckInTask task, ConfigPersistenceService.CloudConfig config) {
         task.setTargetUrl(config.targetUrl);
         task.setButtonId(config.buttonId);
-        task.setBrowserType(TaskEditDialog.parseBrowserType(config.browserChoice));
+        task.setBrowserType(BrowserChoices.parseBrowserType(config.browserChoice));
     }
 
     public static void applySlotSettings(CheckInTask task, ConfigPersistenceService.SlotSettings slot) {

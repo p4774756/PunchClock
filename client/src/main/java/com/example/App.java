@@ -21,7 +21,8 @@ import com.example.plugin.PluginFolder;
 import com.example.plugin.PluginTabs;
 import com.example.plugin.TabOrder;
 import com.example.plugin.builtin.PeerTransferPlugin;
-import com.example.plugin.builtin.SchedulePlugin;
+import com.example.plugin.host.PluginIds;
+import com.example.plugin.host.MissingFeaturePanel;
 import com.example.ui.AppBranding;
 import com.example.ui.AppIconImages;
 import com.example.ui.CloseAction;
@@ -37,7 +38,6 @@ import com.example.ui.PanelFactory;
 import com.example.ui.PanelFactory.*;
 import com.example.ui.ClientIdApplyUi;
 import com.example.ui.RecentValuesHelper;
-import com.example.ui.SlotController;
 import com.example.model.CheckInHistoryEntry;
 import com.example.model.CheckInTask;
 import com.example.ui.hud.AnimeShell;
@@ -83,8 +83,6 @@ public class App extends JFrame {
     private static final String SELF_PEER_SUFFIX = "（本機）";
     final ServerConfigRefs serverRefs = new ServerConfigRefs();
     final PeerInteractionRefs peerRefs = new PeerInteractionRefs();
-    private final SlotPanelRefs slotRefs = new SlotPanelRefs();
-    private final CheckInHistoryRefs historyRefs = new CheckInHistoryRefs();
     private final LogPanelRefs logRefs = new LogPanelRefs();
 
     final SchedulerService schedulerService;
@@ -95,7 +93,10 @@ public class App extends JFrame {
     private final CheckInHistoryService historyService;
     private final ConfigPersistenceService configPersistenceService;
     private final AppHomeIllustrationUi homeIllustrationUi;
-    SlotController slotController;
+    /** 設定檔（主程式持有；排程外掛透過 {@link com.example.plugin.host.ScheduleHost#config()} 讀寫同一份）。 */
+    private ConfigPersistenceService.CloudConfig appConfig = new ConfigPersistenceService.CloudConfig();
+    /** 設定檔載入完成前不存檔，免得用空白設定蓋掉使用者的檔案。 */
+    private boolean configLoaded;
     AnimeShell shell;
     private HomePortrait homePortrait;
     private boolean suppressConfigSave = false;
@@ -114,6 +115,8 @@ public class App extends JFrame {
     /** 外掛資料夾 ~/.punchclock/plugins（#1361）；#1368 起也用來排定移除、判斷打卡外掛是不是被使用者移除。 */
     private final PluginFolder pluginFolder = new PluginFolder(PluginFolder.defaultDir(), this::appendLog);
     private PluginTabs pluginTabs;
+    /** 該有卻沒有分頁的核心功能外掛（排程、好友與傳檔），底部入口要藏起來。 */
+    private final Set<String> missingFeatureTabs = new LinkedHashSet<>();
     private PluginContext pluginContext;
     private boolean serverHistoryMenuBound;
     private Image appIconImage;
@@ -189,6 +192,7 @@ public class App extends JFrame {
 
         initHeartbeatService();
         applyAppIcon();
+        registerScheduleHost();
         initUI();
         pluginManager.startAll(pluginContext);
         pluginsStarted = true;
@@ -197,21 +201,75 @@ public class App extends JFrame {
 
         loadPersistedConfig();
         startHeartbeatService();
-        slotController.initializeFromPersistence();
+        com.example.plugin.host.ScheduleFeature schedule = scheduleFeature();
+        if (schedule != null) {
+            schedule.initializeFromPersistence();
+        }
 
-        countdownTimer = new Timer(1000, e -> slotController.refreshCountdowns());
+        countdownTimer = new Timer(1000, e -> {
+            com.example.plugin.host.ScheduleFeature feature = scheduleFeature();
+            if (feature != null) {
+                feature.refreshCountdowns();
+            }
+        });
         countdownTimer.start();
         appendLog("[資訊] 桌面端版本 " + AppVersion.displayLabel());
     }
 
-    /** 排程外掛啟動時呼叫：建立 SlotController 並綁定排程畫面。 */
-    private void startSlotController() {
-        slotController = new SlotController(
-                this, slotRefs, historyRefs,
-                schedulerService, heartbeatService,
-                persistenceService, historyService, configPersistenceService,
-                this::appendLog, this::onSlotStateChanged);
-        slotController.bindUi();
+    /** 排程任務外掛（#1368 起是獨立 jar）；沒裝或載入失敗時是 null。 */
+    static com.example.plugin.host.ScheduleFeature scheduleFeature() {
+        return com.example.plugin.host.CoreServices.scheduleFeature();
+    }
+
+    /** 外掛啟動前登記：排程外掛從這裡拿排程引擎、存檔服務與設定。 */
+    private void registerScheduleHost() {
+        App app = this;
+        com.example.plugin.host.CoreServices.registerScheduleHost(new com.example.plugin.host.ScheduleHost() {
+            @Override
+            public javax.swing.JFrame owner() {
+                return app;
+            }
+
+            @Override
+            public SchedulerService scheduler() {
+                return schedulerService;
+            }
+
+            @Override
+            public HeartbeatService heartbeat() {
+                return heartbeatService;
+            }
+
+            @Override
+            public TaskPersistenceService taskPersistence() {
+                return persistenceService;
+            }
+
+            @Override
+            public CheckInHistoryService checkInHistory() {
+                return historyService;
+            }
+
+            @Override
+            public ConfigPersistenceService configPersistence() {
+                return configPersistenceService;
+            }
+
+            @Override
+            public ConfigPersistenceService.CloudConfig config() {
+                return appConfig;
+            }
+
+            @Override
+            public void log(String line) {
+                appendLog(line);
+            }
+
+            @Override
+            public void onSlotStateChanged() {
+                App.this.onSlotStateChanged();
+            }
+        });
     }
 
     /** 分頁（外掛或核心）目前在主分頁列的索引。 */
@@ -228,10 +286,20 @@ public class App extends JFrame {
                 SwingUtilities.invokeLater(() -> clientUpdateUi.onServerUpdateNotice(notice)));
         heartbeatService.setCommandListener(command -> {
             if ("CANCEL_SCHEDULE".equalsIgnoreCase(command)) {
-                SwingUtilities.invokeLater(slotController::handleRemoteCancelAll);
+                SwingUtilities.invokeLater(() -> {
+                    com.example.plugin.host.ScheduleFeature feature = scheduleFeature();
+                    if (feature != null) {
+                        feature.handleRemoteCancelAll();
+                    }
+                });
             } else if (command.startsWith("CANCEL_TASK:")) {
                 String taskId = command.substring("CANCEL_TASK:".length()).trim();
-                SwingUtilities.invokeLater(() -> slotController.handleRemoteCancelTask(taskId));
+                SwingUtilities.invokeLater(() -> {
+                    com.example.plugin.host.ScheduleFeature feature = scheduleFeature();
+                    if (feature != null) {
+                        feature.handleRemoteCancelTask(taskId);
+                    }
+                });
             } else if (command.startsWith("MSG|")) {
                 // MSG|fromId|sentAtMs|avatar|text（sentAtMs／avatar 可為空；text 可含 |）
                 String[] parts = command.split("\\|", 5);
@@ -372,13 +440,6 @@ public class App extends JFrame {
             }
         };
 
-        pluginManager.register(new SchedulePlugin(slotRefs, historyRefs,
-                this::startSlotController,
-                () -> {
-                    if (slotController != null) {
-                        slotController.persistTasks();
-                    }
-                }));
         peerRefs.lanHubPanel = serverRefs.lanHubPanel;
         pluginManager.register(new PeerTransferPlugin(peerRefs, this::bindPeerInteractionListeners));
         // #1361 工具類外掛是 ~/.punchclock/plugins/ 底下的獨立 jar。
@@ -418,6 +479,19 @@ public class App extends JFrame {
         }
 
         List<PluginTabs.Entry> tabEntries = new ArrayList<>(pluginManager.createTabs(pluginContext));
+        // #1368 排程、好友與傳檔是獨立外掛；沒裝或載入失敗時留一頁安靜的提示，
+        // 分頁索引不變（底部分頁列依固定位置對應），入口也一併藏起來。
+        missingFeatureTabs.clear();
+        for (String id : new String[] {PluginIds.SCHEDULE, PluginIds.PEER_TRANSFER}) {
+            boolean present = false;
+            for (PluginTabs.Entry entry : tabEntries) {
+                present |= entry.id().equals(id);
+            }
+            if (!present) {
+                missingFeatureTabs.add(id);
+                tabEntries.add(MissingFeaturePanel.entry(id));
+            }
+        }
         tabEntries.add(new PluginTabs.Entry(PluginTabs.SETTINGS_ID, "設定",
                 "雲端連線與中繼、外觀偏好、版本與程式更新", TabOrder.SETTINGS, false, settingsTab));
         tabEntries.add(new PluginTabs.Entry(PluginTabs.LOG_ID, "系統日誌",
@@ -430,7 +504,7 @@ public class App extends JFrame {
         tabs.setBorder(new EmptyBorder(8, 8, 8, 8));
         shell = new AnimeShell(schedulerService, tabs);
         shell.setExtraNavItems(PluginNavBinder.bind(pluginTabs, pluginManager));
-        shell.setHiddenPluginIds(pluginManager.disabledIds());
+        shell.setHiddenPluginIds(hiddenNavIds());
         shell.setManagePluginsHandler(() -> {
             settingsTabs.setSelectedIndex(PanelFactory.SETTINGS_PLUGINS_TAB);
             pluginContext.showTab(PluginTabs.SETTINGS_ID);
@@ -466,8 +540,8 @@ public class App extends JFrame {
 
             @Override
             public void runTask() {
-                if (slotController != null) {
-                    slotController.promptExecuteNow();
+                if (scheduleFeature() != null) {
+                    scheduleFeature().promptExecuteNow();
                 }
             }
 
@@ -493,10 +567,10 @@ public class App extends JFrame {
         });
         shell.setSwapIllustrationHandler(shell::cycleHomeDisplay);
         homeIllustrationUi.bindShell(shell,
-                slotController == null || slotController.getConfig() == null
-                        ? 30 : slotController.getConfig().homeAlbumRotateSeconds,
-                slotController != null && slotController.getConfig() != null
-                        && slotController.getConfig().homeAlbumRotateRandom);
+                appConfig == null
+                        ? 30 : appConfig.homeAlbumRotateSeconds,
+                appConfig != null
+                        && appConfig.homeAlbumRotateRandom);
         homeIllustrationUi.startupSync(configPersistenceService.existedAtStartup());
         shell.setMiniModeHandler(this::applyMiniModeFrameSize);
         shell.setMiniPinToggleHandler(this::toggleMiniAlwaysOnTop);
@@ -588,10 +662,17 @@ public class App extends JFrame {
                 this::appendLog).loadAll(pluginManager);
     }
 
+    /** 底部分頁列要藏的入口：使用者取消勾選的，加上沒裝的排程／好友與傳檔。 */
+    private Set<String> hiddenNavIds() {
+        Set<String> hidden = new LinkedHashSet<>(pluginManager.disabledIds());
+        hidden.addAll(missingFeatureTabs);
+        return hidden;
+    }
+
     private void onPluginToggled(String pluginId, boolean enabled) {
         pluginManager.setEnabled(pluginId, enabled);
         if (shell != null) {
-            shell.setHiddenPluginIds(pluginManager.disabledIds());
+            shell.setHiddenPluginIds(hiddenNavIds());
         }
         saveCloudConfig();
     }
@@ -606,7 +687,7 @@ public class App extends JFrame {
             }
         }
         if (shell != null) {
-            shell.setHiddenPluginIds(pluginManager.disabledIds());
+            shell.setHiddenPluginIds(hiddenNavIds());
         }
     }
 
@@ -627,9 +708,9 @@ public class App extends JFrame {
         int seconds = ConfigPersistenceService.normalizeHomeAlbumRotateSeconds(
                 config == null ? 30 : config.homeAlbumRotateSeconds);
         boolean random = config != null && config.homeAlbumRotateRandom;
-        if (slotController != null && slotController.getConfig() != null) {
-            slotController.getConfig().homeAlbumRotateSeconds = seconds;
-            slotController.getConfig().homeAlbumRotateRandom = random;
+        if (appConfig != null) {
+            appConfig.homeAlbumRotateSeconds = seconds;
+            appConfig.homeAlbumRotateRandom = random;
         }
         homeIllustrationUi.setRotation(seconds, random);
     }
@@ -661,8 +742,8 @@ public class App extends JFrame {
     }
 
     private void rememberWindowLayout() {
-        if (suppressConfigSave || slotController == null || !isDisplayable()) return;
-        captureWindowLayoutInto(slotController.getConfig());
+        if (suppressConfigSave || !configLoaded || !isDisplayable()) return;
+        captureWindowLayoutInto(appConfig);
     }
 
     private void captureWindowLayoutInto(ConfigPersistenceService.CloudConfig config) {
@@ -744,7 +825,7 @@ public class App extends JFrame {
             return;
         }
         ConfigPersistenceService.CloudConfig config =
-                slotController == null ? null : slotController.getConfig();
+                appConfig;
         if (shell.isMiniMode()) {
             if (config != null
                     && getWidth() >= ShellDimensions.MIN_WIDTH
@@ -774,8 +855,8 @@ public class App extends JFrame {
 
     private void toggleMiniAlwaysOnTop() {
         boolean next = shell == null || !shell.isMiniAlwaysOnTop();
-        if (slotController != null && slotController.getConfig() != null) {
-            slotController.getConfig().miniAlwaysOnTop = next;
+        if (appConfig != null) {
+            appConfig.miniAlwaysOnTop = next;
         }
         if (shell != null) {
             shell.setMiniAlwaysOnTop(next);
@@ -1144,15 +1225,15 @@ public class App extends JFrame {
         if (serverRefs.checkInUiVisibleSwitch != null) {
             return serverRefs.checkInUiVisibleSwitch.isSelected();
         }
-        if (slotController != null && slotController.getConfig() != null) {
-            return slotController.getConfig().checkInUiVisible;
+        if (appConfig != null) {
+            return appConfig.checkInUiVisible;
         }
         return true;
     }
 
     private void applyCheckInUiVisibility(boolean visible, boolean persist) {
-        if (slotController != null && slotController.getConfig() != null) {
-            slotController.getConfig().checkInUiVisible = visible;
+        if (appConfig != null) {
+            appConfig.checkInUiVisible = visible;
         }
         if (shell != null) {
             shell.setCheckInUiVisible(visible);
@@ -1761,8 +1842,8 @@ public class App extends JFrame {
             }
             com.example.ui.ConfirmEditSupport.setCommitted(peerRefs.statusTextField, text);
         }
-        if (slotController != null && slotController.getConfig() != null) {
-            slotController.getConfig().statusText = text;
+        if (appConfig != null) {
+            appConfig.statusText = text;
         }
         updateStatusApplyButtonState();
     }
@@ -1778,8 +1859,8 @@ public class App extends JFrame {
         }
         boolean statusChanged = !text.equals(com.example.PeerFileRules.sanitizeStatusText(heartbeatService.getStatusText()));
         heartbeatService.setStatusText(text);
-        if (slotController != null && slotController.getConfig() != null) {
-            slotController.getConfig().statusText = text;
+        if (appConfig != null) {
+            appConfig.statusText = text;
         }
         saveCloudConfig();
         if (statusChanged) {
@@ -1815,9 +1896,8 @@ public class App extends JFrame {
         peerRefs.avatarPreview.setIcon(PeerAvatar.previewIcon(
                 encoded, PeerAvatar.defaultSource(), PeerAvatar.PREVIEW_SIZE));
         if (peerRefs.clearAvatarButton != null) {
-            boolean custom = slotController != null
-                    && slotController.getConfig() != null
-                    && slotController.getConfig().customAvatar;
+            boolean custom = appConfig != null
+                    && appConfig.customAvatar;
             peerRefs.clearAvatarButton.setEnabled(custom);
         }
     }
@@ -1834,8 +1914,8 @@ public class App extends JFrame {
         try {
             String encoded = PeerAvatar.importImage(chooser.getSelectedFile().toPath(), avatarFile());
             heartbeatService.setAvatarEncoded(encoded);
-            if (slotController != null && slotController.getConfig() != null) {
-                slotController.getConfig().customAvatar = true;
+            if (appConfig != null) {
+                appConfig.customAvatar = true;
             }
             refreshAvatarPreview(encoded);
             saveCloudConfig();
@@ -1852,8 +1932,8 @@ public class App extends JFrame {
     private void clearPeerAvatar() {
         PeerAvatar.deleteFile(avatarFile());
         heartbeatService.setAvatarEncoded(PeerAvatar.defaultEncoded());
-        if (slotController != null && slotController.getConfig() != null) {
-            slotController.getConfig().customAvatar = false;
+        if (appConfig != null) {
+            appConfig.customAvatar = false;
         }
         refreshAvatarPreview(PeerAvatar.defaultEncoded());
         saveCloudConfig();
@@ -2001,9 +2081,9 @@ public class App extends JFrame {
 
     /** 按 ✕：依「記住的選擇」直接做，否則先問結束還是收成桌鐘。 */
     void handleCloseRequest() {
-        CloseAction remembered = slotController == null || slotController.getConfig() == null
+        CloseAction remembered = appConfig == null
                 ? CloseAction.ASK
-                : CloseAction.fromId(slotController.getConfig().closeAction);
+                : CloseAction.fromId(appConfig.closeAction);
         boolean alreadyMini = shell != null && shell.isMiniMode();
         // 已經是桌鐘時，「收成桌鐘」什麼都不會發生，這種情況仍然問一次才有辦法結束。
         if (remembered == CloseAction.EXIT) {
@@ -2029,8 +2109,8 @@ public class App extends JFrame {
     }
 
     private void setCloseAction(CloseAction action) {
-        if (slotController != null && slotController.getConfig() != null) {
-            slotController.getConfig().closeAction = action.id();
+        if (appConfig != null) {
+            appConfig.closeAction = action.id();
         }
         if (serverRefs.closeActionCombo != null) {
             boolean previous = suppressConfigSave;
@@ -2075,8 +2155,8 @@ public class App extends JFrame {
                 return;
             }
             Object selected = serverRefs.closeActionCombo.getSelectedItem();
-            if (slotController != null && slotController.getConfig() != null) {
-                slotController.getConfig().closeAction =
+            if (appConfig != null) {
+                appConfig.closeAction =
                         CloseAction.fromLabel(selected == null ? null : selected.toString()).id();
             }
             saveCloudConfig();
@@ -2102,7 +2182,11 @@ public class App extends JFrame {
         try {
             ConfigPersistenceService.CloudConfig config = configPersistenceService.loadConfig(this::appendLog);
             applyServerConfig(config);
-            slotController.loadConfigToUi(config);
+            appConfig = config;
+            com.example.plugin.host.ScheduleFeature schedule = scheduleFeature();
+            if (schedule != null) {
+                schedule.loadConfigToUi(config);
+            }
             applyWindowLayout(config);
             applyCheckInUiSelection(config);
             applyPluginSelection(config);
@@ -2114,15 +2198,16 @@ public class App extends JFrame {
             UiFonts.setRememberedOpenDirectory(config.lastOpenDirectory);
         } finally {
             suppressConfigSave = false;
+            configLoaded = true;
         }
         UiFonts.setOpenDirectoryListener(this::rememberOpenDirectory);
     }
 
     private void rememberOpenDirectory(java.nio.file.Path dir) {
-        if (slotController == null || slotController.getConfig() == null || dir == null) {
+        if (appConfig == null || dir == null) {
             return;
         }
-        slotController.getConfig().lastOpenDirectory = dir.toString();
+        appConfig.lastOpenDirectory = dir.toString();
         saveCloudConfig();
     }
 
@@ -2210,14 +2295,14 @@ public class App extends JFrame {
 
     private void applyDockIconSwimsuit(boolean swimsuit, boolean persist) {
         if (dockIconSwimsuit == swimsuit && !persist) {
-            if (slotController != null && slotController.getConfig() != null) {
-                slotController.getConfig().dockIconSwimsuit = swimsuit;
+            if (appConfig != null) {
+                appConfig.dockIconSwimsuit = swimsuit;
             }
             return;
         }
         dockIconSwimsuit = swimsuit;
-        if (slotController != null && slotController.getConfig() != null) {
-            slotController.getConfig().dockIconSwimsuit = swimsuit;
+        if (appConfig != null) {
+            appConfig.dockIconSwimsuit = swimsuit;
         }
         applyAppIcon();
         if (persist) {
@@ -2342,9 +2427,13 @@ public class App extends JFrame {
     }
 
     void saveCloudConfig() {
-        if (suppressConfigSave || serverRefs.serverUrlCombo == null || slotController == null) return;
+        if (suppressConfigSave || serverRefs.serverUrlCombo == null || !configLoaded) return;
 
-        ConfigPersistenceService.CloudConfig config = slotController.readConfigFromUi();
+        ConfigPersistenceService.CloudConfig config = appConfig;
+        com.example.plugin.host.ScheduleFeature schedule = scheduleFeature();
+        if (schedule != null) {
+            schedule.readConfigFromUi(config);
+        }
         config.serverUrl = RecentValuesHelper.getValue(serverRefs.serverUrlCombo);
         CloudEndpointSettings.setServerUrl(config.serverUrl);
         ConfigPersistenceService.pushRecent(config.recentServerUrls, config.serverUrl);
@@ -2370,8 +2459,8 @@ public class App extends JFrame {
         if (peerRefs.statusTextField != null) {
             config.statusText = com.example.PeerFileRules.sanitizeStatusText(peerRefs.statusTextField.getText());
             heartbeatService.setStatusText(config.statusText);
-        } else if (slotController.getConfig() != null) {
-            config.statusText = com.example.PeerFileRules.sanitizeStatusText(slotController.getConfig().statusText);
+        } else {
+            config.statusText = com.example.PeerFileRules.sanitizeStatusText(config.statusText);
         }
         if (serverRefs.checkInUiVisibleSwitch != null) {
             config.checkInUiVisible = serverRefs.checkInUiVisibleSwitch.isSelected();
@@ -2389,8 +2478,6 @@ public class App extends JFrame {
         if (pluginPreferencesApplied) {
             config.disabledPlugins = new ArrayList<>(pluginManager.disabledIds());
         }
-        config.homeAlbumRotateSeconds = slotController.getConfig().homeAlbumRotateSeconds;
-        config.homeAlbumRotateRandom = slotController.getConfig().homeAlbumRotateRandom;
         configPersistenceService.saveConfig(config, null);
     }
 
@@ -2421,8 +2508,11 @@ public class App extends JFrame {
     }
 
     private void onSlotStateChanged() {
-        slotController.refreshSlotCards();
-        slotController.persistTasks();
+        com.example.plugin.host.ScheduleFeature schedule = scheduleFeature();
+        if (schedule != null) {
+            schedule.refreshSlotCards();
+            schedule.persistTasks();
+        }
         if (!isCloudEnabled()) {
             peerTableUi.refreshPeerInteractionState();
         }

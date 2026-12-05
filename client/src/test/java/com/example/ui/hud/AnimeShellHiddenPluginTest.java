@@ -2,7 +2,7 @@ package com.example.ui.hud;
 
 import com.example.plugin.PluginTabs;
 import com.example.plugin.builtin.PeerTransferPlugin;
-import com.example.plugin.builtin.SchedulePlugin;
+import com.example.plugin.host.PluginIds;
 import org.junit.Test;
 
 import javax.swing.JPanel;
@@ -77,7 +77,7 @@ public class AnimeShellHiddenPluginTest {
             JTabbedPane tabs = new JTabbedPane();
             AnimeShell shell = newShell(tabs);
 
-            shell.setHiddenPluginIds(Set.of(SchedulePlugin.ID, PeerTransferPlugin.ID));
+            shell.setHiddenPluginIds(Set.of(PluginIds.SCHEDULE, PeerTransferPlugin.ID));
             assertEquals("首頁,工具,日誌,設定", labels(shell));
             // 分頁索引（排程 0、設定 1、好友 2、日誌 3、外掛 4）完全不變
             assertEquals(0, AnimeShell.tabForNav(1));
@@ -107,7 +107,7 @@ public class AnimeShellHiddenPluginTest {
                 tabs.addTab("t" + i, new JPanel());
             }
             AnimeShell shell = new AnimeShell(null, tabs);
-            shell.setHiddenPluginIds(Set.of(TaiwanIdPlugin.ID, SchedulePlugin.ID));
+            shell.setHiddenPluginIds(Set.of(TaiwanIdPlugin.ID, PluginIds.SCHEDULE));
             shell.setExtraNavItems(List.of(new AnimeShell.ExtraNavItem(
                     TaiwanIdPlugin.ID, TaiwanIdPlugin.NAV_LABEL, "", TaiwanIdPlugin.NAV_ICON, 4)));
             shell.setSize(ShellDimensions.DEFAULT_WIDTH, ShellDimensions.DEFAULT_HEIGHT);
@@ -127,7 +127,7 @@ public class AnimeShellHiddenPluginTest {
             AnimeShell shell = newShell(new JTabbedPane());
             shell.setHiddenPluginIds(Set.of(
                     PluginTabs.SETTINGS_ID, PluginTabs.LOG_ID, "home", "首頁", "日誌", "設定",
-                    SchedulePlugin.ID, PeerTransferPlugin.ID, TaiwanIdPlugin.ID));
+                    PluginIds.SCHEDULE, PeerTransferPlugin.ID, TaiwanIdPlugin.ID));
             assertEquals("首頁,日誌,設定", labels(shell));
             shell.setHiddenPluginIds(Set.of("unknown-plugin"));
             assertEquals("首頁,排程,好友傳檔,工具,日誌,設定", labels(shell));
@@ -146,12 +146,12 @@ public class AnimeShellHiddenPluginTest {
 
             shell.openTab(0);
             assertFalse(shell.isHoldingHome());
-            shell.setHiddenPluginIds(Set.of(TaiwanIdPlugin.ID, SchedulePlugin.ID));
+            shell.setHiddenPluginIds(Set.of(TaiwanIdPlugin.ID, PluginIds.SCHEDULE));
             assertTrue(shell.isHoldingHome());
 
             // 在設定頁（沒被隱藏）時關閉別的外掛，不會把人踢回首頁
             shell.openTab(1);
-            shell.setHiddenPluginIds(Set.of(SchedulePlugin.ID));
+            shell.setHiddenPluginIds(Set.of(PluginIds.SCHEDULE));
             assertFalse(shell.isHoldingHome());
             assertEquals(1, tabs.getSelectedIndex());
         });
@@ -184,7 +184,7 @@ public class AnimeShellHiddenPluginTest {
             assertEquals("首頁,好友傳檔,日誌,設定", labels(shell));
             shell.setCheckInUiVisible(true);
             assertEquals("首頁,排程,好友傳檔,日誌,設定", labels(shell));
-            shell.setHiddenPluginIds(Set.of(SchedulePlugin.ID));
+            shell.setHiddenPluginIds(Set.of(PluginIds.SCHEDULE));
             shell.setCheckInUiVisible(true);
             assertEquals("首頁,好友傳檔,工具,日誌,設定", labels(shell));
         });

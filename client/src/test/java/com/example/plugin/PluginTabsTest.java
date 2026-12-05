@@ -1,7 +1,8 @@
 package com.example.plugin;
 
 import com.example.plugin.builtin.PeerTransferPlugin;
-import com.example.plugin.builtin.SchedulePlugin;
+import com.example.plugin.host.MissingFeaturePanel;
+import com.example.plugin.host.PluginIds;
 import com.example.ui.PanelFactory;
 import org.junit.Test;
 
@@ -18,7 +19,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
-/** 內建外掛的分頁接線：順序、標題、提示與生命週期掛鉤必須與重構前完全一致。 */
+/** 核心分頁接線：順序、標題、提示與生命週期掛鉤必須與重構前完全一致。 */
 public class PluginTabsTest {
 
     private static final List<String> EXPECTED_TITLES =
@@ -37,13 +38,13 @@ public class PluginTabsTest {
                 titles.add(tabs.getTitleAt(i));
             }
             assertEquals(EXPECTED_TITLES, titles);
-            assertEquals("設定目標網址、時間，立即測試", tabs.getToolTipTextAt(0));
+            assertEquals("排程任務外掛沒有安裝或沒有載入（設定 → 外掛）", tabs.getToolTipTextAt(0));
             assertEquals("雲端連線與中繼、外觀偏好、版本與程式更新", tabs.getToolTipTextAt(1));
             assertEquals("查看在線裝置、傳訊息、傳檔案／資料夾與傳檔狀態", tabs.getToolTipTextAt(2));
             assertEquals("查看與清除系統日誌", tabs.getToolTipTextAt(3));
 
             // AnimeShell 的導覽用固定索引（排程 0、設定 1、好友 2、日誌 3）。
-            assertEquals(0, f.tabs.indexOf(SchedulePlugin.ID));
+            assertEquals(0, f.tabs.indexOf(PluginIds.SCHEDULE));
             assertEquals(1, f.tabs.indexOf(PluginTabs.SETTINGS_ID));
             assertEquals(2, f.tabs.indexOf(PeerTransferPlugin.ID));
             assertEquals(3, f.tabs.indexOf(PluginTabs.LOG_ID));
@@ -57,23 +58,7 @@ public class PluginTabsTest {
             Fixture f = new Fixture();
             assertNotNull(f.peerRefs.peerTable);
             assertNotNull(f.peerRefs.openChatButton);
-            assertNotNull(f.slotRefs.workIn);
-            assertNotNull(f.slotRefs.executeNowButton);
-            assertNotNull(f.historyRefs.historyList);
             assertEquals(1, f.bindCalls.get());
-        });
-    }
-
-    @Test
-    public void scheduleHooksRunOnStartAndStop() throws Exception {
-        SwingUtilities.invokeAndWait(() -> {
-            Fixture f = new Fixture();
-            assertEquals(0, f.startCalls.get());
-            f.manager.startAll(f.context);
-            assertEquals(1, f.startCalls.get());
-            assertEquals(0, f.stopCalls.get());
-            f.manager.stopAll();
-            assertEquals(1, f.stopCalls.get());
         });
     }
 
@@ -107,12 +92,8 @@ public class PluginTabsTest {
 
     /** 與 App.initUI 相同的組裝方式（核心分頁用空面板代替）。 */
     private static final class Fixture {
-        final PanelFactory.SlotPanelRefs slotRefs = new PanelFactory.SlotPanelRefs();
-        final PanelFactory.CheckInHistoryRefs historyRefs = new PanelFactory.CheckInHistoryRefs();
         final PanelFactory.PeerInteractionRefs peerRefs = new PanelFactory.PeerInteractionRefs();
         final AtomicInteger bindCalls = new AtomicInteger();
-        final AtomicInteger startCalls = new AtomicInteger();
-        final AtomicInteger stopCalls = new AtomicInteger();
         final AtomicInteger cloudSettingsCalls = new AtomicInteger();
         final PluginManager manager = new PluginManager(msg -> { });
         final PluginContext context = new PluginManagerTest.NoopContext() {
@@ -124,10 +105,10 @@ public class PluginTabsTest {
         final PluginTabs tabs;
 
         Fixture() {
-            manager.register(new SchedulePlugin(slotRefs, historyRefs,
-                    startCalls::incrementAndGet, stopCalls::incrementAndGet));
             manager.register(new PeerTransferPlugin(peerRefs, bindCalls::incrementAndGet));
             List<PluginTabs.Entry> entries = new ArrayList<>(manager.createTabs(context));
+            // #1368 排程是獨立外掛；核心測試裡沒有它，用主程式補上的提示頁佔住同一個位置。
+            entries.add(MissingFeaturePanel.entry(PluginIds.SCHEDULE));
             entries.add(new PluginTabs.Entry(PluginTabs.SETTINGS_ID, "設定",
                     "雲端連線與中繼、外觀偏好、版本與程式更新", TabOrder.SETTINGS, false, new JLabel("s")));
             entries.add(new PluginTabs.Entry(PluginTabs.LOG_ID, "系統日誌",
