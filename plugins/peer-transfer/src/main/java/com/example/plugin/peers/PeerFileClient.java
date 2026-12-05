@@ -141,6 +141,10 @@ final class PeerFileClient {
         Consumer<HeartbeatService.RelayOutcome> done = outcome -> {
             if (callback != null) callback.accept(outcome);
         };
+        if (!workerIdConfigured()) {
+            done.accept(HeartbeatService.RelayOutcome.FAILED);
+            return;
+        }
         if (!endpoint.active() || endpoint.url().isBlank()) {
             endpoint.log(logger, "[警告] [檔案] 雲端未連線，無法直傳");
             done.accept(HeartbeatService.RelayOutcome.FAILED);
@@ -213,6 +217,12 @@ final class PeerFileClient {
     void receivePeerRelay(String relayId, Path destination, Consumer<String> logger,
                                  TransferIo.Progress progress, Consumer<String> statusUpdate,
                                  TransferCancel cancel, Consumer<Boolean> callback) {
+        if (!workerIdConfigured()) {
+            if (callback != null) {
+                callback.accept(false);
+            }
+            return;
+        }
         if (!endpoint.active() || endpoint.url().isBlank()) {
             endpoint.log(logger, "[警告] [檔案] 雲端未連線，無法接收直傳");
             if (callback != null) callback.accept(false);
@@ -253,7 +263,8 @@ final class PeerFileClient {
 
     /** 拒收同事的直傳（傳送端會立刻收到「對方拒絕接收」）。 */
     void declinePeerRelay(String relayId, Consumer<String> logger) {
-        if (!endpoint.active() || endpoint.url().isBlank() || relayId == null || relayId.isBlank()) {
+        if (!workerIdConfigured() || !endpoint.active() || endpoint.url().isBlank()
+                || relayId == null || relayId.isBlank()) {
             return;
         }
         new RelayTransfer(() -> endpoint.client(), endpoint.url(), endpoint.token(), endpoint.workerId(), logger, null)
@@ -265,4 +276,10 @@ final class PeerFileClient {
             statusUpdate.accept(text);
         }
     }
+
+    /** 只用舊版主程式也有的 API，外掛搭配較舊的主程式也不會出錯。 */
+    private boolean workerIdConfigured() {
+        return !PeerFileRules.normalizeClientId(endpoint.workerId()).isEmpty();
+    }
 }
+

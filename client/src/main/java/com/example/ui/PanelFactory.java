@@ -65,13 +65,10 @@ public class PanelFactory {
         refs.serverUrlCombo.setPrototypeDisplayValue("http://localhost:3000");
         CandyComboBox.dress(refs.serverUrlCombo);
 
-        String[] workerOptions = {"company-worker", "company-worker2", "company-worker3", "company-worker4"};
-        refs.clientIdCombo = new JComboBox<>(workerOptions);
-        refs.clientIdCombo.setEditable(true);
-        refs.clientIdCombo.setFont(fieldFont);
-        refs.clientIdCombo.setPrototypeDisplayValue("company-worker4");
-        refs.clientIdCombo.setToolTipText(
-                "雲端辨識本機用的名稱。可下拉選擇或自行輸入；修改後按 Enter 或離開欄位即儲存並套用至連線");
+        refs.clientIdCombo = RecentValuesHelper.createCombo(
+                fieldFont, "",
+                "雲端辨識本機用的名稱。可下拉選曾用過的名稱或自行輸入；修改後按 Enter 或離開欄位即儲存並套用至連線");
+        refs.clientIdCombo.setPrototypeDisplayValue("範例裝置名稱一二三四五");
         CandyComboBox.dress(refs.clientIdCombo);
         Component clientIdEditor = refs.clientIdCombo.getEditor().getEditorComponent();
         if (clientIdEditor != null) {
@@ -115,7 +112,15 @@ public class PanelFactory {
         cloud.add(refs.cloudOptionalNote);
         cloud.add(Box.createVerticalStrut(8));
         cloud.add(formRowStretch(clientIdLabel, refs.clientIdCombo));
-        cloud.add(Box.createVerticalStrut(10));
+        refs.clientIdEnableHintLabel = new CompactShellPanels.WrappingLabel(ClientIdFieldSupport.PLACEHOLDER)
+                .trackWidth();
+        refs.clientIdEnableHintLabel.setFont(UiFonts.chinesePlain(12));
+        refs.clientIdEnableHintLabel.setForeground(NightTheme.MUTED);
+        refs.clientIdEnableHintLabel.setVisible(false);
+        refs.clientIdEnableHintLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        cloud.add(Box.createVerticalStrut(2));
+        cloud.add(refs.clientIdEnableHintLabel);
+        cloud.add(Box.createVerticalStrut(8));
         cloud.add(formRow(tokenLabel, refs.heartbeatTokenField));
         cloud.add(Box.createVerticalStrut(10));
         cloud.add(formRowStretch(serverUrlLabel, refs.serverUrlCombo));
@@ -773,6 +778,7 @@ public class PanelFactory {
     public static class ServerConfigRefs {
         public JComboBox<String> serverUrlCombo;
         public JComboBox<String> clientIdCombo;
+        public CompactShellPanels.WrappingLabel clientIdEnableHintLabel;
         public JButton clientIdApplyButton;
         public JButton clientIdCancelButton;
         public JPasswordField heartbeatTokenField;

@@ -19,4 +19,9 @@ public final class ClientIdApplyUi {
         String effective = PeerFileRules.normalizeClientId(effectiveClientId);
         return !draft.equals(effective);
     }
+
+    /** 「啟用連線」前須先有裝置 ID（草稿或目前已生效皆可）。 */
+    public static boolean canEnableCloudConnection(String draftText) {
+        return !ClientIdFieldSupport.effectiveDraft(draftText).isEmpty();
+    }
 }

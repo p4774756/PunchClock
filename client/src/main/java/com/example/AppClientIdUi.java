@@ -3,6 +3,7 @@ package com.example;
 import com.example.PeerFileRules;
 import com.example.plugin.host.PeerFeature;
 import com.example.ui.ClientIdApplyUi;
+import com.example.ui.ClientIdFieldSupport;
 import com.example.ui.ConfirmEditSupport;
 import com.example.ui.PanelFactory;
 
@@ -26,6 +27,7 @@ final class AppClientIdUi {
         if (combo == null) {
             return;
         }
+        ClientIdFieldSupport.install(combo, this::onClientIdDraftChanged);
         combo.addActionListener(e -> applyFromUi(true));
         Component editor = combo.getEditor().getEditorComponent();
         editor.addFocusListener(new java.awt.event.FocusAdapter() {
@@ -68,16 +70,24 @@ final class AppClientIdUi {
 
     void applyFromConfig(String clientId) {
         JComboBox<String> combo = app.serverRefs.clientIdCombo;
-        if (combo == null || clientId == null || clientId.isBlank()) {
+        if (combo == null) {
             notifyPeerDisplay();
             return;
         }
+        String normalized = clientId == null ? "" : clientId.trim();
         app.runWithSuppressConfigSave(() -> {
-            ensureComboOption(combo, clientId);
-            combo.setSelectedItem(clientId);
-            ConfirmEditSupport.setCommitted(combo, clientId);
+            if (normalized.isBlank()) {
+                ConfirmEditSupport.setCommitted(combo, "");
+                ClientIdFieldSupport.refreshPlaceholder(combo);
+            } else {
+                ensureComboOption(combo, normalized);
+                combo.setSelectedItem(normalized);
+                ConfirmEditSupport.setCommitted(combo, normalized);
+                ClientIdFieldSupport.refreshPlaceholder(combo);
+            }
         });
         updateApplyButtonState();
+        onClientIdDraftChanged();
         notifyPeerDisplay();
     }
 
@@ -89,11 +99,7 @@ final class AppClientIdUi {
         if (combo == null) {
             return;
         }
-        Object item = combo.getSelectedItem();
-        if (item == null) {
-            return;
-        }
-        String clientId = item.toString().trim();
+        String clientId = ClientIdFieldSupport.effectiveId(combo);
         if (clientId.isEmpty()) {
             return;
         }
@@ -128,10 +134,34 @@ final class AppClientIdUi {
         if (combo == null) {
             return;
         }
-        Object item = combo.getSelectedItem();
-        if (item != null) {
-            config.clientId = item.toString().trim();
+        config.clientId = ClientIdFieldSupport.effectiveId(combo);
+    }
+
+    boolean canEnableCloudFromUi() {
+        JComboBox<String> combo = app.serverRefs.clientIdCombo;
+        if (combo == null) {
+            return app.heartbeatService.hasClientId();
         }
+        return ClientIdApplyUi.canEnableCloudConnection(ClientIdFieldSupport.effectiveId(combo));
+    }
+
+    void showEnableBlockedHint() {
+        if (app.serverRefs.clientIdEnableHintLabel != null) {
+            app.serverRefs.clientIdEnableHintLabel.setVisible(true);
+        }
+    }
+
+    void hideEnableBlockedHint() {
+        if (app.serverRefs.clientIdEnableHintLabel != null) {
+            app.serverRefs.clientIdEnableHintLabel.setVisible(false);
+        }
+    }
+
+    private void onClientIdDraftChanged() {
+        if (canEnableCloudFromUi()) {
+            hideEnableBlockedHint();
+        }
+        updateApplyButtonState();
     }
 
     private void revertFromUi() {
@@ -148,7 +178,7 @@ final class AppClientIdUi {
         if (refs.clientIdCombo == null) {
             return;
         }
-        String draft = clientIdDraftFromUi(refs.clientIdCombo);
+        String draft = ClientIdFieldSupport.effectiveId(refs.clientIdCombo);
         String effective = app.heartbeatService.getClientId();
         boolean canSave = ClientIdApplyUi.isApplyEnabled(draft, effective);
         String draftNorm = PeerFileRules.normalizeClientId(draft);

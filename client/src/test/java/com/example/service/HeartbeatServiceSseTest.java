@@ -27,6 +27,7 @@ public class HeartbeatServiceSseTest {
     public void setUp() throws Exception {
         server = new FakeSseServer();
         service = new HeartbeatService();
+        service.setClientId("sse-test-device");
     }
 
     @After

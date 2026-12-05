@@ -37,7 +37,7 @@ public class ConfigPersistenceService {
 
     public static class CloudConfig {
         public String serverUrl = "http://localhost:3000";
-        public String clientId = "company-worker";
+        public String clientId = "";
         public String heartbeatToken = "punchclock-dev-secret";
         public boolean enableServer = false;
         /** 信任所有 SSL 憑證（僅本機除錯；預設關閉） */
@@ -49,6 +49,7 @@ public class ConfigPersistenceService {
         public List<String> recentTargetUrls = new ArrayList<>();
         public List<String> recentButtonIds = new ArrayList<>();
         public List<String> recentServerUrls = new ArrayList<>();
+        public List<String> recentClientIds = new ArrayList<>();
         public String browserChoice = BrowserChoices.BROWSER_OPTIONS[0];
         public boolean weekdaysOnly = true;
         /**
@@ -238,8 +239,10 @@ public class ConfigPersistenceService {
         if (config.serverUrl == null || config.serverUrl.isBlank()) {
             config.serverUrl = "http://localhost:3000";
         }
-        if (config.clientId == null || config.clientId.isBlank()) {
-            config.clientId = "company-worker";
+        if (config.clientId == null) {
+            config.clientId = "";
+        } else {
+            config.clientId = config.clientId.trim();
         }
         if (config.heartbeatToken == null || config.heartbeatToken.isBlank()) {
             config.heartbeatToken = "punchclock-dev-secret";
@@ -259,6 +262,9 @@ public class ConfigPersistenceService {
         if (config.recentServerUrls == null) {
             config.recentServerUrls = new ArrayList<>();
         }
+        if (config.recentClientIds == null) {
+            config.recentClientIds = new ArrayList<>();
+        }
         if (config.favoritePeers == null) {
             config.favoritePeers = new ArrayList<>();
         }
@@ -270,6 +276,9 @@ public class ConfigPersistenceService {
         seedRecentIfMissing(config.recentTargetUrls, config.targetUrl);
         seedRecentIfMissing(config.recentButtonIds, config.buttonId);
         seedRecentIfMissing(config.recentServerUrls, config.serverUrl);
+        if (!config.clientId.isBlank()) {
+            seedRecentIfMissing(config.recentClientIds, config.clientId);
+        }
         if (config.browserChoice == null || config.browserChoice.isBlank()) {
             config.browserChoice = BrowserChoices.BROWSER_OPTIONS[0];
         } else {

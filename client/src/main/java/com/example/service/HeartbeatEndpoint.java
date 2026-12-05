@@ -1,7 +1,6 @@
 package com.example.service;
 
-import com.example.service.UpdateNotice;
-
+import com.example.PeerFileRules;
 
 import java.net.http.HttpClient;
 import java.util.List;
@@ -22,6 +21,10 @@ public interface HeartbeatEndpoint {
     String avatar();
 
     void log(Consumer<String> logger, String message);
+
+    default boolean workerIdConfigured() {
+        return !PeerFileRules.normalizeClientId(workerId()).isEmpty();
+    }
 }
 
 /** 心跳回應要通知的監聽器。 */
