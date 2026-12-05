@@ -176,6 +176,26 @@ public final class PluginManager {
         return PluginTabs.SETTINGS_ID.equals(id) || PluginTabs.LOG_ID.equals(id);
     }
 
+    /** 啟動單一外掛（執行中安裝後立即生效）；已啟動或分頁建立失敗過就略過。 */
+    public void startIfNeeded(PluginContext context, String id) {
+        if (context == null || id == null) {
+            return;
+        }
+        SysHelperPlugin plugin = find(id);
+        if (plugin == null || started.contains(plugin) || failedPanels.contains(id)) {
+            return;
+        }
+        try {
+            plugin.onStart(context);
+            started.add(plugin);
+        } catch (RuntimeException e) {
+            if (plugin.essential()) {
+                throw e;
+            }
+            log.accept("[錯誤] [外掛] " + id + " 啟動失敗，已略過：" + e);
+        }
+    }
+
     /** 依序啟動外掛。非核心外掛失敗只記錄；核心外掛失敗則往外丟。 */
     public void startAll(PluginContext context) {
         for (SysHelperPlugin plugin : ordered) {

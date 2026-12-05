@@ -40,6 +40,10 @@ public final class PluginSettingsPanel extends JPanel {
     private final Map<String, String> externalVersions = new LinkedHashMap<>();
     private final Map<String, Long> externalSizes = new LinkedHashMap<>();
     private final Map<String, CandyButton> removeButtons = new LinkedHashMap<>();
+    private final Map<String, CandyButton> relaunchButtons = new LinkedHashMap<>();
+    private final CandyButton noteRelaunch = new CandyButton(RELAUNCH_LABEL, CandyButton.Variant.SECONDARY,
+            CandyButton.Size.COMPACT);
+    private Runnable onRelaunch = () -> { };
     /** 已移除／新發現等固定標籤；{@link #refreshVersionLabels} 不會蓋成「內建」。 */
     private final Map<String, String> statusTexts = new LinkedHashMap<>();
     private final java.util.Set<String> officialPluginIds = new java.util.HashSet<>();
@@ -48,7 +52,8 @@ public final class PluginSettingsPanel extends JPanel {
     /** 回傳 true 代表成功排定（或取消）移除。 */
     private java.util.function.BiPredicate<String, Boolean> onRemove = (id, remove) -> false;
     /** 頁尾說明：取消勾選的實際效果（#1368 改寫）。 */
-    static final String FOOTER = "取消勾選只隱藏分頁，背景功能照常；官方外掛按「移除」只刪 jar，可「下載安裝」裝回；自製外掛需先「安裝」後重開才會載入。";
+    static final String FOOTER = "取消勾選只隱藏分頁，背景功能照常；官方外掛按「移除」只刪 jar，可「下載安裝」裝回；自製外掛需先「安裝」後才會載入。";
+    static final String RELAUNCH_LABEL = "立即重啟";
     static final String REMOVE_LABEL = "移除";
     static final String UNDO_REMOVE_LABEL = "復原";
     static final String REMOVE_PENDING = "重開後移除";
@@ -120,12 +125,22 @@ public final class PluginSettingsPanel extends JPanel {
         notes.setFont(mainFont);
         notes.setForeground(NightTheme.MUTED);
         notes.setVisible(false);
+        noteRelaunch.setFont(UiFonts.chinesePlain(11));
+        noteRelaunch.setFocusable(false);
+        noteRelaunch.setVisible(false);
+        noteRelaunch.addActionListener(e -> onRelaunch.run());
+        JPanel noteRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
+        noteRow.setOpaque(false);
+        noteRow.setAlignmentX(LEFT_ALIGNMENT);
+        noteRow.add(notes);
+        noteRow.add(Box.createHorizontalStrut(8));
+        noteRow.add(noteRelaunch);
         JPanel south = new JPanel();
         south.setOpaque(false);
         south.setLayout(new BoxLayout(south, BoxLayout.Y_AXIS));
-        notes.setAlignmentX(LEFT_ALIGNMENT);
+        noteRow.setAlignmentX(LEFT_ALIGNMENT);
         footer.setAlignmentX(LEFT_ALIGNMENT);
-        south.add(notes);
+        south.add(noteRow);
         south.add(footer);
         add(south, BorderLayout.SOUTH);
         showEmpty();
@@ -160,6 +175,7 @@ public final class PluginSettingsPanel extends JPanel {
         switches.clear();
         versionLabels.clear();
         removeButtons.clear();
+        relaunchButtons.clear();
         statusTexts.clear();
         officialPluginIds.clear();
         backgroundIds.clear();
@@ -221,6 +237,17 @@ public final class PluginSettingsPanel extends JPanel {
 
     public void setDownloadHandler(Consumer<String> handler) {
         this.onDownload = handler == null ? id -> { } : handler;
+    }
+
+    public void setRelaunchHandler(Runnable handler) {
+        this.onRelaunch = handler == null ? () -> { } : handler;
+    }
+
+    /** 頁尾提示旁是否顯示「立即重啟」（例如外掛更新已下載）。 */
+    public void setNoteRelaunchVisible(boolean visible) {
+        noteRelaunch.setVisible(visible);
+        revalidate();
+        repaint();
     }
 
     /** 下載／掃描狀態（安靜一行，在按鈕旁）。 */
@@ -291,6 +318,9 @@ public final class PluginSettingsPanel extends JPanel {
             boolean external = externalVersions.containsKey(e.getKey());
             e.getValue().setVisible(external);
             e.getValue().setText(pendingRemoval.contains(e.getKey()) ? UNDO_REMOVE_LABEL : REMOVE_LABEL);
+        }
+        for (Map.Entry<String, CandyButton> e : relaunchButtons.entrySet()) {
+            e.getValue().setVisible(pendingRemoval.contains(e.getKey()));
         }
         lastNameCol = lastStatusCol = lastButtonCol = -1;
         alignColumnSizes(true);
@@ -444,7 +474,7 @@ public final class PluginSettingsPanel extends JPanel {
         remove.addActionListener(e -> toggleRemoval(id));
         remove.setVisible(externalVersions.containsKey(id));
         removeButtons.put(id, remove);
-        JPanel buttonCell = buildButtonCell(id, remove);
+        JPanel buttonCell = buildButtonCell(id, remove, relaunchButton(id));
 
         return finishRow(id, nameCell, versionText(id), buttonCell, description);
     }
@@ -476,7 +506,7 @@ public final class PluginSettingsPanel extends JPanel {
             removeButtons.put(id, remove);
             externalVersions.put(id, row.version);
             externalSizes.put(id, row.jarSize);
-            buttonCell = buildButtonCell(id, remove);
+            buttonCell = buildButtonCell(id, remove, relaunchButton(id));
         } else {
             buttonCell = buildButtonCell(id);
         }
@@ -702,6 +732,17 @@ public final class PluginSettingsPanel extends JPanel {
             }
         }
         return out;
+    }
+
+    private CandyButton relaunchButton(String id) {
+        CandyButton relaunch = new CandyButton(RELAUNCH_LABEL, CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
+        relaunch.setFont(UiFonts.chinesePlain(11));
+        relaunch.setFocusable(false);
+        relaunch.setName("pluginRelaunch-" + id);
+        relaunch.setVisible(false);
+        relaunch.addActionListener(e -> onRelaunch.run());
+        relaunchButtons.put(id, relaunch);
+        return relaunch;
     }
 
     private String catalogVersionText(PluginCatalog.Row row) {

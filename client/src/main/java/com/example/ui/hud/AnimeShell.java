@@ -1,5 +1,6 @@
 package com.example.ui.hud;
 
+import com.example.PluginNavBinder;
 import com.example.model.CheckInTask;
 import com.example.model.TaskStatus;
 import com.example.plugin.host.PluginIds;
@@ -365,6 +366,55 @@ public final class AnimeShell extends JPanel {
         syncToolsTab();
         revalidate();
         repaint();
+    }
+
+    /**
+     * 執行中載入外掛後，重排主分頁並更新底部分頁列。保留「工具」虛擬分頁（若有）。
+     */
+    public void applyPluginTabLayout(com.example.plugin.PluginTabs pluginTabs,
+                                     com.example.plugin.PluginManager manager,
+                                     Set<String> hiddenPluginIds,
+                                     String keepSelectedTabId) {
+        if (pluginTabs == null) {
+            return;
+        }
+        int contentCountBefore = contentTabCount();
+        for (int i = contentCountBefore - 1; i >= 0; i--) {
+            tabs.remove(i);
+        }
+        pluginTabs.installInto(tabs, 0);
+        if (toolsTabIndex >= 0) {
+            toolsTabIndex = tabs.getTabCount() - 1;
+        }
+        this.hiddenPluginIds = hiddenPluginIds == null ? Set.of() : Set.copyOf(hiddenPluginIds);
+        setExtraNavItems(PluginNavBinder.bind(pluginTabs, manager));
+        if (keepSelectedTabId != null && !keepSelectedTabId.isBlank()) {
+            int targetIndex = pluginTabs.indexOf(keepSelectedTabId);
+            if (targetIndex >= 0) {
+                tabs.setSelectedIndex(targetIndex);
+            }
+        }
+        followTab();
+        revalidate();
+        repaint();
+    }
+
+    private int contentTabCount() {
+        if (toolsTabIndex >= 0 && toolsTabIndex < tabs.getTabCount()) {
+            return toolsTabIndex;
+        }
+        return tabs.getTabCount();
+    }
+
+    public String selectedContentTabId(com.example.plugin.PluginTabs pluginTabs) {
+        int idx = tabs.getSelectedIndex();
+        if (toolsTabIndex >= 0 && idx == toolsTabIndex) {
+            return "";
+        }
+        if (pluginTabs == null || idx < 0 || idx >= pluginTabs.entries().size()) {
+            return "";
+        }
+        return pluginTabs.entries().get(idx).id();
     }
 
     int extraNavCountForTests() {

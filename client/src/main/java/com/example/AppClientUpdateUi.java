@@ -287,7 +287,7 @@ final class AppClientUpdateUi {
             String message;
             try {
                 pluginSync().downloadOfficial(entry);
-                message = "下載完成，重新啟動後套用";
+                message = "下載完成";
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 message = "下載已中斷";
@@ -312,6 +312,7 @@ final class AppClientUpdateUi {
     app.appendLog("[外掛] " + pluginUpdateNote);
     if (app.serverRefs.pluginSettingsPanel != null) {
       app.serverRefs.pluginSettingsPanel.setNote(pluginUpdateNote);
+      app.refreshPluginRestartPrompt();
     }
     app.showQuietNotice("已下載 " + report.updated().size() + " 個外掛更新，重新啟動後套用");
   }

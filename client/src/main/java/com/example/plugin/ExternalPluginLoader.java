@@ -124,6 +124,67 @@ public final class ExternalPluginLoader {
         return loadAll(manager, null);
     }
 
+    /** 單一 jar 載入結果；失敗時 {@link #skipReason()} 有值。 */
+    public static final class SingleLoadResult {
+        private final Loaded loaded;
+        private final String skipReason;
+
+        private SingleLoadResult(Loaded loaded, String skipReason) {
+            this.loaded = loaded;
+            this.skipReason = skipReason;
+        }
+
+        public static SingleLoadResult ok(Loaded loaded) {
+            return new SingleLoadResult(loaded, null);
+        }
+
+        public static SingleLoadResult skip(String reason) {
+            return new SingleLoadResult(null, reason == null ? "" : reason);
+        }
+
+        public boolean success() {
+            return loaded != null;
+        }
+
+        public Loaded loaded() {
+            return loaded;
+        }
+
+        public String skipReason() {
+            return skipReason;
+        }
+    }
+
+    /**
+     * 載入單一 jar（安裝後立即生效用）。已載入同 id、閘門拒絕或載入失敗時不註冊；
+     * 失敗時會關閉剛建立的 {@link URLClassLoader}。
+     */
+    public SingleLoadResult loadJar(Path jar, PluginManager manager, LoadGate gate) {
+        Objects.requireNonNull(manager, "manager");
+        if (jar == null || !Files.isRegularFile(jar)) {
+            return SingleLoadResult.skip("找不到外掛 jar");
+        }
+        List<Loaded> loaded = new ArrayList<>();
+        try {
+            String reason = loadOne(jar, manager, loaded, gate);
+            if (reason != null) {
+                String fileName = jar.getFileName().toString();
+                String note = fileName + "：" + reason;
+                log.accept("[警告] [外掛] 略過 " + note);
+                return SingleLoadResult.skip(reason);
+            }
+        } catch (Throwable t) {
+            if (t instanceof VirtualMachineError && !(t instanceof StackOverflowError)) {
+                throw (VirtualMachineError) t;
+            }
+            String fileName = jar.getFileName().toString();
+            String reason = "載入失敗（" + t.getClass().getSimpleName() + "）";
+            log.accept("[警告] [外掛] 略過 " + fileName + "：" + reason);
+            return SingleLoadResult.skip(reason);
+        }
+        return SingleLoadResult.ok(loaded.get(0));
+    }
+
     public Result loadAll(PluginManager manager, LoadGate gate) {
         Objects.requireNonNull(manager, "manager");
         List<Loaded> loaded = new ArrayList<>();

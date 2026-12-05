@@ -98,6 +98,23 @@ public class PluginSettingsPanelTest {
 
     /** #1368 PR2：外部外掛有「移除」，按了變成「重開後移除」可以復原；內建的沒有移除鈕。 */
     @Test
+    public void pendingRemovalShowsRelaunchButton() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            PluginSettingsPanel panel = new PluginSettingsPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
+            List<String> relaunchCalls = new ArrayList<>();
+            panel.setPlugins(Arrays.asList(plugin("pdf-tagger", "PDF 標籤", "")),
+                    (id, on) -> { });
+            panel.setRelaunchHandler(() -> relaunchCalls.add("go"));
+            panel.setRemoveHandler((id, remove) -> true);
+            panel.setExternalVersions(java.util.Map.of("pdf-tagger", "v1.0.0"));
+            panel.removeButtonFor("pdf-tagger").doClick();
+            String text = String.join("|", allText(panel));
+            assertTrue(text, text.contains(PluginSettingsPanel.RELAUNCH_LABEL));
+            assertTrue(text.contains("重開後移除"));
+        });
+    }
+
+    @Test
     public void externalPluginsCanBeScheduledForRemovalAndUndone() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             PluginSettingsPanel panel = new PluginSettingsPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
