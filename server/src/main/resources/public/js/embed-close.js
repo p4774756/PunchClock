@@ -84,7 +84,7 @@ export function rewriteLoginHref(href) {
     return raw;
   }
   if (url.pathname !== '/login') return raw;
-  const next = withEmbedNext(url.searchParams.get('next') || '/console.html#devices');
+  const next = withEmbedNext(url.searchParams.get('next') || '/console.html');
   const params = new URLSearchParams();
   if (url.searchParams.get('error') === '1') params.set('error', '1');
   params.set('next', next);
@@ -115,7 +115,7 @@ export function rewriteLoginLinksForEmbed(doc, win) {
       hidden.type = 'hidden';
       hidden.name = 'next';
       hidden.setAttribute('name', 'next');
-      hidden.setAttribute('value', withEmbedNext('/console.html#devices'));
+      hidden.setAttribute('value', withEmbedNext('/console.html'));
       if (typeof form.appendChild === 'function') form.appendChild(hidden);
     }
   }

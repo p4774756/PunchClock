@@ -89,7 +89,7 @@ test('未登入裝置頁只留右上角登入，並內建登入彈窗', () => {
   const css = readFileSync(join(publicRoot, 'css/login.css'), 'utf8');
   const boot = readFileSync(join(publicRoot, 'js/console-boot.js'), 'utf8');
   const dash = readFileSync(join(publicRoot, 'js/dashboard.js'), 'utf8');
-  const headerLogins = html.match(/<a href="\/login\?next=%2Fconsole%23devices" data-guest-only>登入<\/a>/g) || [];
+  const headerLogins = html.match(/<a href="\/login\?next=%2Fconsole" data-guest-only>登入<\/a>/g) || [];
   assert.equal(headerLogins.length, 1);
   assert.doesNotMatch(html, /前往登入/);
   assert.match(html, /href="\/css\/login\.css"/);
@@ -109,5 +109,6 @@ test('未登入裝置頁只留右上角登入，並內建登入彈窗', () => {
   assert.match(dash, /consoleGuestRoadmapHint/);
   assert.match(dash, /punchclock:auth-changed/);
   assert.match(dash, /resolveGuestInitialDashTab/);
+  assert.match(dash, /syncGuestLoginLinks/);
   assert.doesNotMatch(dash, /showGuestLoginGate/);
 });

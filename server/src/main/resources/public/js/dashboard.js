@@ -1108,6 +1108,16 @@
       if (hint) hint.hidden = true;
     }
 
+    function syncGuestLoginLinks() {
+      if (isConsoleAuthenticated() || !onConsolePage()) return;
+      const api = window.PunchclockDashTab;
+      if (!api || typeof api.buildConsoleLoginHref !== 'function') return;
+      const href = api.buildConsoleLoginHref(readDashTabHash());
+      document.querySelectorAll('a[data-guest-only][href^="/login"]').forEach((a) => {
+        a.setAttribute('href', href);
+      });
+    }
+
     function switchDashTab(tabId) {
       const panels = document.querySelectorAll('.dash-panel');
       if (!panels.length) return;
@@ -1155,6 +1165,7 @@
       if (next && (isConsoleAuthenticated() || isPublicConsoleTab(next))) {
         writeConsoleUrlForTab(next);
       }
+      syncGuestLoginLinks();
       if (next === 'gallery' && window.PunchclockConsoleGallery
           && typeof window.PunchclockConsoleGallery.refresh === 'function') {
         window.PunchclockConsoleGallery.refresh();
@@ -1256,9 +1267,13 @@
 
     let consoleHashNavBound = false;
     function bindConsoleHashNav() {
-      if (consoleHashNavBound || !isConsoleAuthenticated() || !onConsolePage()) return;
+      if (consoleHashNavBound || !onConsolePage()) return;
       consoleHashNavBound = true;
       window.addEventListener('hashchange', () => {
+        if (!isConsoleAuthenticated()) {
+          syncGuestLoginLinks();
+          return;
+        }
         const api = window.PunchclockDashTab;
         if (!api || typeof api.resolveInitialDashTab !== 'function') return;
         suppressConsoleHashWrite = true;

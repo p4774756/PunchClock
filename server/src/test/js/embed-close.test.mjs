@@ -72,13 +72,21 @@ test('withEmbedNext 與 rewriteLoginHref 保留 hash 並帶上 embed=1', () => {
     rewriteLoginHref('/login?next=%2Fconsole%23devices'),
     '/login?next=' + encodeURIComponent('/console.html?embed=1#devices')
   );
+  assert.equal(
+    rewriteLoginHref('/login?next=%2Fconsole'),
+    '/login?next=' + encodeURIComponent('/console.html?embed=1')
+  );
+  assert.equal(
+    rewriteLoginHref('/login'),
+    '/login?next=' + encodeURIComponent('/console.html?embed=1')
+  );
   assert.equal(embeddedLogoutTarget(), '/console.html?embed=1');
 });
 
 test('rewriteLoginLinksForEmbed 改寫登入連結與 hidden next', () => {
   const hrefs = [];
   const link = {
-    getAttribute() { return '/login?next=%2Fconsole%23devices'; },
+    getAttribute() { return '/login?next=%2Fconsole'; },
     setAttribute(name, value) { hrefs.push({ name, value }); }
   };
   const values = [];
@@ -96,7 +104,7 @@ test('rewriteLoginLinksForEmbed 改寫登入連結與 hidden next', () => {
   };
   const win = { parent: {}, location: { search: '?embed=1' } };
   rewriteLoginLinksForEmbed(doc, win);
-  assert.equal(hrefs[0].value, '/login?next=' + encodeURIComponent('/console.html?embed=1#devices'));
+  assert.equal(hrefs[0].value, '/login?next=' + encodeURIComponent('/console.html?embed=1'));
   assert.equal(values[0].value, '/console.html?embed=1#devices');
 });
 
