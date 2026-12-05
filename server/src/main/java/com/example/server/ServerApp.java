@@ -279,8 +279,8 @@ public final class ServerApp {
         app.post("/api/clients/{clientId}/cancel-task/{taskId}", this::cancelTask);
         app.delete("/api/clients/{clientId}", this::deleteClient);
         app.get("/", this::aquariumHome);
-        app.get("/meridian", this::meridianShare);
-        app.get("/meridian/", this::meridianShare);
+        app.get("/meridian", ctx -> ctx.redirect("/"));
+        app.get("/meridian/", ctx -> ctx.redirect("/"));
         app.get("/console", this::adminConsole);
         app.get("/console.html", this::adminConsole);
         app.get("/index.html", ctx -> ctx.redirect("/"));
@@ -620,13 +620,6 @@ public final class ServerApp {
         ctx.json(Map.of("success", true, "message", "已移除設備紀錄：" + clientId));
     }
 
-
-    /** #1299：獨立經絡研習頁（從 #1201 復活）。 */
-    private void meridianShare(Context ctx) {
-        String html = applyServerBuildTokens(readResource("/public/meridian.html"));
-        ctx.header("Cache-Control", PAGE_CACHE);
-        ctx.html(html);
-    }
 
     /** 首頁：滿版復古像素風水族箱（#1202），免登入、無秘密 token。 */
     private void aquariumHome(Context ctx) {
