@@ -9,7 +9,7 @@ COPY shared/src shared/src
 # 桌面端改從 GitHub Release 下載，所以不複製 client 原始碼、也不打進映像。
 COPY client/pom.xml client/pom.xml
 # #1361 外掛 API、外掛與 client-dist 模組也只需要 pom，reactor 才讀得到。
-COPY plugin-api/pom.xml plugin-api/pom.xml
+# COPY plugin-api/pom.xml plugin-api/pom.xml
 COPY plugins/pom.xml plugins/pom.xml
 COPY plugins/taiwan-id/pom.xml plugins/taiwan-id/pom.xml
 COPY plugins/pdf-tagger/pom.xml plugins/pdf-tagger/pom.xml
