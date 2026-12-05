@@ -59,7 +59,9 @@ public class Issue1368ToolsShotsTest {
                     layoutAll(panel);
                     Component first = panel.cardForTests(0);
                     Component last = panel.cardForTests(4);
-                    assertTrue("卡片要撐滿欄寬", first.getWidth() >= ToolsLauncherPanel.CARD_MIN_W);
+                    int expectedW = ToolsLauncherPanel.cardWidthFor(first.getParent().getWidth());
+                    assertEquals("卡片寬度固定，不隨欄寬拉伸", expectedW, first.getWidth());
+                    assertEquals("同一視窗下每張卡片一樣寬", first.getWidth(), last.getWidth());
                     assertTrue("不能超出右邊", SwingUtilities.convertPoint(first.getParent(), first.getX() + first.getWidth(), 0, panel).x <= w);
                     assertEquals(ToolsLauncherPanel.CARD_H, last.getHeight());
                     BufferedImage img = new BufferedImage(w, 400, BufferedImage.TYPE_INT_RGB);
