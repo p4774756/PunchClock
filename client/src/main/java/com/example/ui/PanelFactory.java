@@ -44,7 +44,6 @@ public class PanelFactory {
     public static final String SETTINGS_VERSION_TITLE = "版本";
 
     /** 執行紀錄同時看得到的筆數。最近十筆裡先露出這幾列，其餘再捲。 */
-    static final int HISTORY_VISIBLE_ROWS = 5;
 
     // ==================== 分組 1: 設定 ====================
 
@@ -898,21 +897,10 @@ public class PanelFactory {
         refs.listModel = new DefaultListModel<>();
         refs.historyList = new CandyHistoryColumns.View(refs.listModel);
         refs.historyList.setFont(mainFont);
-        refs.historyList.setVisibleRowCount(HISTORY_VISIBLE_ROWS);
         refs.historyList.setToolTipText("本機最近執行成功／失敗紀錄（不含取消）");
 
-        JPanel historyBody = CandyHistoryColumns.wrapWithDetail(refs.historyList);
-        JScrollPane scroll = new JScrollPane(historyBody);
-        CandyHistoryColumns.attach(scroll, boldFont);
-        // 欄位在格子裡省略，完整內容在提示。不要為了長字把整頁撐寬。
-        // 高度含欄位標題，整頁仍一起捲；標題若算進列高，畫面上就只剩一筆。
-        int rowHeight = refs.historyList.getFixedCellHeight();
-        int header = scroll.getColumnHeader() == null
-                ? 0
-                : scroll.getColumnHeader().getPreferredSize().height;
-        scroll.setPreferredSize(new Dimension(120, header + rowHeight * HISTORY_VISIBLE_ROWS));
-        scroll.setMinimumSize(new Dimension(80, header + rowHeight * 4));
-        panel.add(scroll, BorderLayout.CENTER);
+        // 十筆直接攤開，不放進自己會捲動的框；整頁由外層一起捲（#1421）。
+        panel.add(CandyHistoryColumns.wrapWithDetail(refs.historyList, boldFont), BorderLayout.CENTER);
 
         refs.emptyLabel = new CompactShellPanels.WrappingLabel(
                 "尚無執行紀錄；定時工作或「立即執行」完成後會顯示在此");

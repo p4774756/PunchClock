@@ -73,7 +73,7 @@ public class CheckInHistoryServiceTest {
 
         historyService.record(task, false);
         assertTrue(historyService.getRecent().get(0).isImmediate());
-        assertTrue(historyService.getRecent().get(0).toDisplayLine().contains("立即執行"));
+        assertTrue(historyService.getRecent().get(0).toDisplayLine().contains("手動"));
     }
 
     @Test

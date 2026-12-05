@@ -6,6 +6,7 @@ import com.example.model.CheckInHistoryEntry;
 import com.example.model.CheckInTask;
 import com.example.model.TaskStatus;
 import com.example.model.WorkSlot;
+import com.example.service.CheckInErrorText;
 import com.example.service.CheckInHistoryService;
 import com.example.service.ConfigPersistenceService;
 import com.example.service.ConfigPersistenceService.CloudConfig;
@@ -806,14 +807,23 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         String triggerTimeStr = triggerTime.format(FMT);
         long startTimeMs = System.currentTimeMillis();
 
+        // 引擎沒成功時只回傳 false，原因在日誌裡：記住最後一行失敗日誌，轉成看得懂的提示（#1421）
+        final String[] lastFailureLog = {null};
+        java.util.function.Consumer<String> engineLog = line -> {
+            appendLog.accept(line);
+            if (line != null && line.startsWith("[失敗]")) {
+                lastFailureLog[0] = line;
+            }
+        };
+        task.setTechnicalDetail("");
         try {
             com.example.plugin.host.CheckInEngine engine = com.example.plugin.host.CoreServices.checkInEngine();
             if (engine == null) {
                 // #1368 打卡外掛被移除或載入失敗：記一筆失敗，不跳窗
-                appendLog.accept("[失敗] 網頁操作外掛沒有載入，無法自動執行（設定 → 外掛）");
+                engineLog.accept("[失敗] 網頁操作外掛沒有載入，無法自動執行（設定 → 外掛）");
             }
             boolean ok = engine != null && engine.executeCheckIn(
-                    targetUrl, buttonId, browserType, appendLog);
+                    targetUrl, buttonId, browserType, engineLog);
             double durationSec = (System.currentTimeMillis() - startTimeMs) / 1000.0;
             String finishTimeStr = LocalDateTime.now().format(FMT);
 
@@ -825,17 +835,21 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
                 appendLog.accept("[成功] 【" + task.getName() + "】" + msg);
                 notifyTaskCompleted(task);
             } else {
-                String msg = String.format("[失敗] 執行失敗 (觸發: %s, 耗時: %.1f秒)", triggerTimeStr, durationSec);
+                CheckInErrorText.Result why = CheckInErrorText.describeLog(lastFailureLog[0]);
+                String msg = String.format("[失敗] %s (觸發: %s, 耗時: %.1f秒)", why.friendly(), triggerTimeStr, durationSec);
                 task.setStatus(TaskStatus.FAILED);
                 task.setResultMessage(msg);
+                task.setTechnicalDetail(why.technical());
                 task.rememberLastResult();
                 appendLog.accept("[失敗] 【" + task.getName() + "】" + msg);
             }
         } catch (Exception ex) {
             double durationSec = (System.currentTimeMillis() - startTimeMs) / 1000.0;
-            String msg = String.format("[失敗] 執行失敗：%s (觸發: %s, 耗時: %.1f秒)", sanitizeErrorMessage(ex.getMessage()), triggerTimeStr, durationSec);
+            CheckInErrorText.Result why = CheckInErrorText.describe(ex);
+            String msg = String.format("[失敗] %s (觸發: %s, 耗時: %.1f秒)", why.friendly(), triggerTimeStr, durationSec);
             task.setStatus(TaskStatus.FAILED);
             task.setResultMessage(msg);
+            task.setTechnicalDetail(why.technical());
             task.rememberLastResult();
             appendLog.accept("[失敗] 【" + task.getName() + "】" + msg);
         } finally {
@@ -1225,37 +1239,5 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
 
     private static int clamp(int value, int min, int max) {
         return Math.max(min, Math.min(max, value));
-    }
-
-    private String sanitizeErrorMessage(String rawMsg) {
-        if (rawMsg == null) return "執行異常";
-        String sanitized = rawMsg.replaceAll("https?://[^\\s\"'>]+", "[隱私保護網址]");
-        if (sanitized.contains("Timeout") && sanitized.contains("exceeded")) {
-            return "網頁連線或按鈕點擊逾時 (Timeout 45s)";
-        }
-        if (sanitized.contains("網頁載入逾時")) {
-            int start = sanitized.indexOf(']');
-            return start >= 0 ? sanitized.substring(start + 1).trim() : sanitized;
-        }
-        if (sanitized.startsWith("[失敗]")) {
-            sanitized = sanitized.substring(4).trim();
-        }
-        if (sanitized.startsWith("執行失敗：") || sanitized.startsWith("打卡失敗：")) {
-            sanitized = sanitized.substring(5).trim();
-        }
-        if (sanitized.startsWith("執行過程中發生錯誤：")) {
-            sanitized = sanitized.substring(10).trim();
-        }
-        if (sanitized.startsWith("打卡過程中發生錯誤：")) {
-            sanitized = sanitized.substring(10).trim();
-        }
-        int callLogIdx = sanitized.indexOf("Call log:");
-        if (callLogIdx != -1) {
-            sanitized = sanitized.substring(0, callLogIdx).trim();
-        }
-        if (sanitized.length() > 60) {
-            sanitized = sanitized.substring(0, 60) + "...";
-        }
-        return sanitized;
     }
 }

@@ -22,6 +22,7 @@ public class CheckInTask {
     private String browserType;
     private TaskStatus status;
     private String resultMessage;
+    private transient String technicalDetail;
     private TaskStatus lastResultStatus;
     private String lastResultMessage;
 
@@ -138,6 +139,15 @@ public class CheckInTask {
 
     public void setResultMessage(String resultMessage) {
         this.resultMessage = resultMessage;
+    }
+
+    /** 失敗時的原始錯誤文字（#1421）。只在記入執行記錄時用，不存進 tasks.json。 */
+    public String getTechnicalDetail() {
+        return technicalDetail != null ? technicalDetail : "";
+    }
+
+    public void setTechnicalDetail(String technicalDetail) {
+        this.technicalDetail = technicalDetail;
     }
 
     /**

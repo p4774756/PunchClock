@@ -83,17 +83,8 @@ public class Issue297ScreenshotTest {
                         + "TimeoutError: page.goto: net::ERR_CONNECTION_TIMED_OUT";
                 refs.listModel.addElement(line);
                 JPanel panel = PanelFactory.createCheckInHistoryPanel(refs, main, bold);
-                refs.historyList.setSize(CandyHistoryColumns.tableWidth(), 60);
-                refs.historyList.dispatchEvent(new java.awt.event.MouseEvent(
-                        refs.historyList,
-                        java.awt.event.MouseEvent.MOUSE_CLICKED,
-                        0,
-                        0,
-                        80,
-                        16,
-                        1,
-                        false,
-                        java.awt.event.MouseEvent.BUTTON1));
+                refs.historyList.setSize(300, CandyHistoryColumns.ROW_HEIGHT);
+                refs.historyList.setSelectedIndex(0);
                 JScrollPane scroll = new JScrollPane(panel);
                 BufferedImage shot = WindowChrome.renderOffscreen(scroll, 320, 260, null);
                 write(name, shot);
