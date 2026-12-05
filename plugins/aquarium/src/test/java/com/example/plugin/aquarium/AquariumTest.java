@@ -419,7 +419,10 @@ public class AquariumTest {
                 assertTrue(clear.statusTextForTests(), clear.statusTextForTests().endsWith("水質清澈"));
                 assertTrue(murky.statusTextForTests().endsWith("水質 64"));
                 java.io.File dir = new java.io.File("/workspace/batch3/shots/1368");
-                dir.mkdirs();
+                if (!dir.isDirectory()) {
+                    dir = new java.io.File("target/shots-1368");
+                    dir.mkdirs();
+                }
                 int i = 0;
                 for (AquariumPanel p : new AquariumPanel[] {murky, clear}) {
                     com.example.ui.NightTheme.apply(p);

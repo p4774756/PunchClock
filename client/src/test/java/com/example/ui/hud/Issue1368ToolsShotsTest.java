@@ -66,9 +66,12 @@ public class Issue1368ToolsShotsTest {
                     Graphics2D g = img.createGraphics();
                     panel.paint(g);
                     g.dispose();
-                    for (Path dir : new Path[] {Paths.get("target", "shots-1368"), Paths.get("/workspace/batch3/shots/1368")}) {
-                        Files.createDirectories(dir);
-                        ImageIO.write(img, "png", dir.resolve("tools-" + w + ".png").toFile());
+                    Path dir = Paths.get("target", "shots-1368");
+                    Files.createDirectories(dir);
+                    ImageIO.write(img, "png", dir.resolve("tools-" + w + ".png").toFile());
+                    Path keep = Paths.get("/workspace/batch3/shots/1368");
+                    if (Files.isDirectory(keep)) {
+                        ImageIO.write(img, "png", keep.resolve("tools-" + w + ".png").toFile());
                     }
                 }
             } catch (Exception e) {

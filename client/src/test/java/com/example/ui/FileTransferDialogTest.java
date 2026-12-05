@@ -272,7 +272,10 @@ public class FileTransferDialogTest {
             g.dispose();
             try {
                 Path dir = java.nio.file.Paths.get("/workspace/batch3/shots/1368");
-                Files.createDirectories(dir);
+                if (!Files.isDirectory(dir)) {
+                    dir = java.nio.file.Paths.get("target", "shots-1368");
+                    Files.createDirectories(dir);
+                }
                 assertTrue(ImageIO.write(img, "png", dir.resolve("file-transfer-friends.png").toFile()));
             } catch (java.io.IOException e) {
                 throw new RuntimeException(e);
