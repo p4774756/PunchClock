@@ -76,7 +76,7 @@ public class Issue305Round3LayoutTest {
             assertTextInside(settings.relayHelpArea, "def-relay");
             assertFalse(settings.relayHelpArea.getParent() instanceof javax.swing.JScrollPane);
 
-            settingsTabs(settings).setSelectedIndex(PanelFactory.SETTINGS_ABOUT_TAB);
+            settingsTabs(settings).setSelectedIndex(PanelFactory.SETTINGS_VERSION_TAB);
             layoutDeep(def.shell);
             settings.updateStatusDetail.setText(LONG_NOTES);
             settings.updateStatusDetail.setCaretPosition(0);
@@ -98,7 +98,7 @@ public class Issue305Round3LayoutTest {
             settingsTabs(settings).setSelectedIndex(PanelFactory.SETTINGS_APPEARANCE_TAB);
             layoutDeep(def.shell);
             capture(def.shell, "def-appearance");
-            settingsTabs(settings).setSelectedIndex(PanelFactory.SETTINGS_ABOUT_TAB);
+            settingsTabs(settings).setSelectedIndex(PanelFactory.SETTINGS_VERSION_TAB);
             layoutDeep(def.shell);
             capture(def.shell, "def-about");
             settingsTabs(settings).setSelectedIndex(PanelFactory.SETTINGS_CONNECTION_TAB);
@@ -124,7 +124,7 @@ public class Issue305Round3LayoutTest {
             settingsTabs(settings).setSelectedIndex(PanelFactory.SETTINGS_CONNECTION_TAB);
             layoutDeep(min.shell);
             assertSameBand((JComponent) settings.enableServerCheckBox.getParent(), "min-cloud");
-            settingsTabs(settings).setSelectedIndex(PanelFactory.SETTINGS_ABOUT_TAB);
+            settingsTabs(settings).setSelectedIndex(PanelFactory.SETTINGS_VERSION_TAB);
             layoutDeep(min.shell);
             settings.updateStatusDetail.setText(LONG_NOTES);
             settings.updateStatusDetail.setCaretPosition(0);

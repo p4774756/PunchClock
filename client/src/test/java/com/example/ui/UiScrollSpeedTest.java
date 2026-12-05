@@ -60,7 +60,7 @@ public class UiScrollSpeedTest {
             int[] indices = {
                     PanelFactory.SETTINGS_CONNECTION_TAB,
                     PanelFactory.SETTINGS_APPEARANCE_TAB,
-                    PanelFactory.SETTINGS_ABOUT_TAB
+                    PanelFactory.SETTINGS_VERSION_TAB
             };
             for (int index : indices) {
                 tabs.setSelectedIndex(index);

@@ -32,8 +32,8 @@ import java.util.function.BiConsumer;
  */
 public final class HomeIllustrationGalleryPanel extends JPanel {
 
-    static final int THUMB_W = 72;
-    static final int THUMB_H = 48;
+    static final int THUMB_W = 120;
+    static final int THUMB_H = 72;
 
     private final Font mainFont;
     private final JPanel grid = new JPanel(new WrapLayout(FlowLayout.LEFT, 8, 8));
@@ -51,8 +51,8 @@ public final class HomeIllustrationGalleryPanel extends JPanel {
         setOpaque(false);
         setAlignmentX(LEFT_ALIGNMENT);
 
-        JLabel hint = new CompactShellPanels.WrappingLabel(
-                "勾選要下載的插圖，首頁會輪播已下載的那些；取消勾選會刪掉本機那張。");
+        CompactShellPanels.WrappingLabel hint = new CompactShellPanels.WrappingLabel(
+                "勾選要下載的插圖，首頁會輪播已下載的那些；取消勾選會刪掉本機那張。").trackWidth();
         hint.setFont(mainFont);
         hint.setForeground(NightTheme.MUTED);
 
@@ -179,13 +179,13 @@ public final class HomeIllustrationGalleryPanel extends JPanel {
         card.add(thumb, BorderLayout.CENTER);
         card.add(box, BorderLayout.SOUTH);
         Dimension pref = card.getPreferredSize();
-        card.setPreferredSize(new Dimension(Math.max(THUMB_W + 10, Math.min(132, pref.width)), pref.height));
+        card.setPreferredSize(new Dimension(THUMB_W + 10, pref.height));
         return card;
     }
 
     static String shortTitle(String title) {
         String t = title == null ? "" : title.trim();
-        return t.length() <= 8 ? t : t.substring(0, 7) + "…";
+        return t.length() <= 9 ? t : t.substring(0, 8) + "…";
     }
 
     public static String formatBytes(long bytes) {

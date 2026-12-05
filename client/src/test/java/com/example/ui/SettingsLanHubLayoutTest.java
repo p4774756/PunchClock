@@ -53,7 +53,7 @@ public class SettingsLanHubLayoutTest {
                         "settings-connection-wide.png");
                 writeShot(layout(ShellDimensions.DEFAULT_WIDTH, 700), PanelFactory.SETTINGS_APPEARANCE_TAB,
                         "settings-appearance-default.png");
-                writeShot(layout(ShellDimensions.DEFAULT_WIDTH, 700), PanelFactory.SETTINGS_ABOUT_TAB,
+                writeShot(layout(ShellDimensions.DEFAULT_WIDTH, 700), PanelFactory.SETTINGS_VERSION_TAB,
                         "settings-about-default.png");
             } catch (Exception e) {
                 throw new RuntimeException(e);

@@ -37,7 +37,7 @@ public class Issue1243RemoveAutoUpdateTest {
             PanelFactory.ServerConfigRefs refs = new PanelFactory.ServerConfigRefs();
             JTabbedPane tabs = PanelFactory.createServerConfigBody(
                     refs, UiFonts.chinesePlain(13), UiFonts.chineseBold(13), UiFonts.latinPlain(13));
-            tabs.setSelectedIndex(PanelFactory.SETTINGS_ABOUT_TAB);
+            tabs.setSelectedIndex(PanelFactory.SETTINGS_VERSION_TAB);
 
             assertEquals("檢查更新", refs.checkUpdateButton.getText());
             assertNotNull(refs.applyUpdateButton);
@@ -69,7 +69,7 @@ public class Issue1243RemoveAutoUpdateTest {
             PanelFactory.ServerConfigRefs refs = new PanelFactory.ServerConfigRefs();
             JTabbedPane tabs = PanelFactory.createServerConfigBody(
                     refs, UiFonts.chinesePlain(13), UiFonts.chineseBold(13), UiFonts.latinPlain(13));
-            tabs.setSelectedIndex(PanelFactory.SETTINGS_ABOUT_TAB);
+            tabs.setSelectedIndex(PanelFactory.SETTINGS_VERSION_TAB);
             holder[0] = WindowChrome.renderOffscreen(tabs, 860, 620, new Color(28, 20, 48));
         });
 

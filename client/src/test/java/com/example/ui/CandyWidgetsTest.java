@@ -295,7 +295,7 @@ public class CandyWidgetsTest {
             assertEquals("進階連線", settingsTabs.getTitleAt(PanelFactory.SETTINGS_CONNECTION_TAB));
             assertEquals("外觀", settingsTabs.getTitleAt(PanelFactory.SETTINGS_APPEARANCE_TAB));
             assertEquals("外掛", settingsTabs.getTitleAt(PanelFactory.SETTINGS_PLUGINS_TAB));
-            assertEquals("關於", settingsTabs.getTitleAt(PanelFactory.SETTINGS_ABOUT_TAB));
+            assertEquals("版本", settingsTabs.getTitleAt(PanelFactory.SETTINGS_VERSION_TAB));
             assertTrue(settings.enableServerCheckBox instanceof CandyCheckBox);
             assertTrue(settings.trustAllSslCheckBox instanceof CandyCheckBox);
             assertTrue(settings.relayEnabledCheckBox instanceof CandyCheckBox);

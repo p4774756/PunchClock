@@ -381,10 +381,13 @@ public class App extends JFrame {
         if (serverRefs.pluginSettingsPanel != null) {
             serverRefs.pluginSettingsPanel.setPlugins(pluginManager.plugins(), this::onPluginToggled);
             java.util.Map<String, String> versions = new java.util.LinkedHashMap<>();
+            java.util.Map<String, Long> sizes = new java.util.LinkedHashMap<>();
             for (ExternalPluginLoader.Loaded loaded : external.loaded()) {
                 versions.put(loaded.descriptor().id(), "v" + loaded.descriptor().version());
+                sizes.put(loaded.descriptor().id(), com.example.ui.FileSizes.sizeOf(loaded.jar()));
             }
             serverRefs.pluginSettingsPanel.setExternalVersions(versions);
+            serverRefs.pluginSettingsPanel.setExternalSizes(sizes);
             serverRefs.pluginSettingsPanel.setLoadNotes(external.skipped());
         }
         if (!external.skipped().isEmpty()) {

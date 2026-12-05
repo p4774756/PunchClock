@@ -40,8 +40,9 @@ public class PanelFactory {
     /** 雲端連線區塊最上方的選用說明（#1296）。 */
     public static final String CLOUD_OPTIONAL_NOTE =
             "選用功能：僅用於同步狀態、好友傳檔／聊天與共養魚缸；不啟用不影響本機工具、離線魚缸與程式更新。";
-    /** 設定分頁的「關於」子分頁；版本與程式更新。 */
-    public static final int SETTINGS_ABOUT_TAB = 3;
+    /** 設定分頁的「版本」子分頁（以前叫「關於」）；版本、主程式大小與程式更新。 */
+    public static final int SETTINGS_VERSION_TAB = 3;
+    public static final String SETTINGS_VERSION_TITLE = "版本";
 
     /** 執行紀錄同時看得到的筆數。最近十筆裡先露出這幾列，其餘再捲。 */
     static final int HISTORY_VISIBLE_ROWS = 5;
@@ -49,7 +50,7 @@ public class PanelFactory {
     // ==================== 分組 1: 設定 ====================
 
     /**
-     * 設定頁的子分頁：連線（雲端連線與中繼 Proxy）、外觀、關於（版本與程式更新）。
+     * 設定頁的子分頁：外觀、外掛、進階連線（雲端連線與中繼 Proxy）、版本（版本與程式更新）。
      * 呼叫端需透過 refs 取得元件引用。
      */
     public static JTabbedPane createServerConfigBody(ServerConfigRefs refs, Font mainFont, Font boldFont, Font fieldFont) {
@@ -146,35 +147,59 @@ public class PanelFactory {
         refs.applyUpdateButton = candyButton("現在更新", CandyButton.Variant.PRIMARY, boldFont,
                 "下載並重新啟動。設定與排程會保留。");
         refs.applyUpdateButton.setEnabled(false);
+        refs.applyUpdateButton.setVisible(false);
 
         JPanel updateActions = wrappingButtonRow(refs.checkUpdateButton, refs.applyUpdateButton);
 
-        JPanel updates = fittingColumn();
-        updates.add(refs.updateStatusTitle);
-        updates.add(Box.createVerticalStrut(2));
-        updates.add(refs.updateCheckedAtLabel);
-        updates.add(Box.createVerticalStrut(4));
-        updates.add(refs.updateStatusDetailScroll);
-        updates.add(Box.createVerticalStrut(12));
-        updates.add(updateActions);
-
-        JLabel appVersionLabel = new JLabel(AppVersion.displayLabel());
-        appVersionLabel.setFont(boldFont);
+        // 「版本」卡片（#1368）：版本號一次、灰色的建置／大小一行、更新狀態＋上次檢查、更新說明（有內容才顯示）、按鈕。
+        JLabel appVersionLabel = new JLabel("v" + AppVersion.VERSION);
+        appVersionLabel.setFont(UiFonts.chineseBold(16));
         appVersionLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
-        appVersionLabel.setMaximumSize(new Dimension(Integer.MAX_VALUE,
-                appVersionLabel.getPreferredSize().height));
-        JPanel versionInfo = fittingColumn();
-        versionInfo.add(appVersionLabel);
+        refs.coreBuildLabel = new JLabel(coreBuildLine(
+                FileSizes.sizeOf(com.example.service.ClientUpdateInstaller.runningJar()),
+                AppVersion.SOURCE_DIGEST, AppVersion.timeLabel()));
+        refs.coreBuildLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        refs.coreBuildLabel.setFont(UiFonts.chinesePlain(12));
+        refs.coreBuildLabel.setForeground(NightTheme.MUTED);
         if (!AppVersion.SOURCE_DIGEST.isEmpty()) {
-            versionInfo.add(Box.createVerticalStrut(4));
-            JLabel buildDigestLabel = new JLabel("原始碼摘要 " + AppVersion.SOURCE_DIGEST);
-            buildDigestLabel.setFont(UiFonts.chinesePlain(12));
-            buildDigestLabel.setForeground(NightTheme.MUTED);
-            buildDigestLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
-            buildDigestLabel.setMaximumSize(new Dimension(Integer.MAX_VALUE,
-                    buildDigestLabel.getPreferredSize().height));
-            versionInfo.add(buildDigestLabel);
+            refs.coreBuildLabel.setToolTipText("原始碼摘要 " + AppVersion.SOURCE_DIGEST + "（點一下複製）");
+            refs.coreBuildLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            refs.coreBuildLabel.addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseClicked(MouseEvent e) {
+                    try {
+                        java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(
+                                new java.awt.datatransfer.StringSelection(AppVersion.SOURCE_DIGEST), null);
+                        refs.coreBuildLabel.setToolTipText("已複製原始碼摘要 " + AppVersion.SOURCE_DIGEST);
+                    } catch (RuntimeException ignored) {
+                        // 沒有剪貼簿（headless）就算了
+                    }
+                }
+            });
         }
+
+        JPanel statusLine = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        statusLine.setOpaque(false);
+        statusLine.add(refs.updateStatusTitle);
+        statusLine.add(Box.createHorizontalStrut(8));
+        statusLine.add(refs.updateCheckedAtLabel);
+        pinRow(statusLine);
+        refs.updateStatusTitle.setMaximumSize(null);
+        refs.updateCheckedAtLabel.setMaximumSize(null);
+        // 一開始沒有說明可看：整塊白框收起來，有新版或外掛提示時才出現。
+        refs.updateStatusDetail.setText("");
+        refs.updateStatusDetailScroll.setVisible(false);
+
+        JPanel updates = fittingColumn();
+        updates.add(appVersionLabel);
+        updates.add(Box.createVerticalStrut(2));
+        updates.add(refs.coreBuildLabel);
+        updates.add(Box.createVerticalStrut(8));
+        updates.add(statusLine);
+        updates.add(Box.createVerticalStrut(6));
+        updates.add(refs.updateStatusDetailScroll);
+        updates.add(Box.createVerticalStrut(8));
+        updates.add(updateActions);
 
         JTabbedPane tabs = new JTabbedPane();
         tabs.setFont(UiFonts.chineseBold(13));
@@ -193,15 +218,44 @@ public class PanelFactory {
                 settingsSection("雲端連線", boldFont, cloud),
                 settingsSection("中繼 Proxy（進階）", boldFont, relayProxyRow(refs, mainFont, boldFont)),
                 settingsSection("內網迷你伺服器（進階）", boldFont, lanHubRow(refs, mainFont, boldFont))));
-        tabs.addTab("關於", settingsPage(
-                settingsSection("版本", boldFont, versionInfo),
-                settingsSection("程式更新", boldFont, updates)));
+        tabs.addTab(SETTINGS_VERSION_TITLE, settingsPage(
+                settingsSection("版本與更新", boldFont, updates)));
         tabs.setToolTipTextAt(SETTINGS_CONNECTION_TAB, "選用：雲端連線與中繼 Proxy，不設定也能用本機工具與更新");
         tabs.setToolTipTextAt(SETTINGS_APPEARANCE_TAB, "首頁插圖與進階選項");
         tabs.setToolTipTextAt(SETTINGS_PLUGINS_TAB, "開啟或隱藏各個外掛分頁");
-        tabs.setToolTipTextAt(SETTINGS_ABOUT_TAB, "版本資訊與程式更新");
+        tabs.setToolTipTextAt(SETTINGS_VERSION_TAB, "版本、主程式大小與程式更新");
         tabs.setSelectedIndex(SETTINGS_PLUGINS_TAB);
         return tabs;
+    }
+
+    /** 版本卡片的灰色小字：「主程式 2.8 MB · 建置 a1b2c3d」；讀不到的部分省略。 */
+    static String coreBuildLine(long jarBytes, String digest) {
+        return coreBuildLine(jarBytes, digest, "");
+    }
+
+    /** 同上，再接提交時間：「主程式 2.8 MB · 建置 a1b2c3d · 2026-12-05 12:27」。 */
+    static String coreBuildLine(long jarBytes, String digest, String time) {
+        String base = coreBuildLineBase(jarBytes, digest);
+        String t = time == null ? "" : time.trim();
+        if (t.isEmpty()) {
+            return base;
+        }
+        return base.isEmpty() ? t : base + " · " + t;
+    }
+
+    private static String coreBuildLineBase(long jarBytes, String digest) {
+        StringBuilder sb = new StringBuilder();
+        if (jarBytes >= 0) {
+            sb.append("主程式 ").append(FileSizes.format(jarBytes));
+        }
+        String d = digest == null ? "" : digest.trim();
+        if (!d.isEmpty()) {
+            if (sb.length() > 0) {
+                sb.append(" · ");
+            }
+            sb.append("建置 ").append(d, 0, Math.min(7, d.length()));
+        }
+        return sb.toString();
     }
 
     /** 子分頁內容貼在上方，下方留白，背景圖才透得出來。 */
@@ -638,6 +692,8 @@ public class PanelFactory {
         public JCheckBox trustAllSslCheckBox;
         public JLabel updateStatusTitle;
         public JLabel updateCheckedAtLabel;
+        /** 版本卡片的「主程式 2.8 MB · 建置 a1b2c3d」。 */
+        public JLabel coreBuildLabel;
         public JTextArea updateStatusDetail;
         public JScrollPane updateStatusDetailScroll;
         public JButton checkUpdateButton;
