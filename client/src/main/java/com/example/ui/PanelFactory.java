@@ -183,7 +183,8 @@ public class PanelFactory {
         tabs.setOpaque(false);
         tabs.setBackground(new Color(0, 0, 0, 0));
         tabs.addTab("外觀", settingsPage(
-                settingsSection("私房相簿", boldFont, privateAlbumRow(refs, mainFont, boldFont, fieldFont)),
+                settingsSection("首頁插圖", boldFont,
+                        refs.homeIllustrationGallery = new HomeIllustrationGalleryPanel(mainFont, boldFont)),
                 settingsSection("進階", boldFont, advancedRow(refs, mainFont, boldFont))));
         refs.pluginSettingsPanel = new PluginSettingsPanel(mainFont, boldFont);
         tabs.addTab("外掛", settingsPage(
@@ -196,7 +197,7 @@ public class PanelFactory {
                 settingsSection("版本", boldFont, versionInfo),
                 settingsSection("程式更新", boldFont, updates)));
         tabs.setToolTipTextAt(SETTINGS_CONNECTION_TAB, "選用：雲端連線與中繼 Proxy，不設定也能用本機工具與更新");
-        tabs.setToolTipTextAt(SETTINGS_APPEARANCE_TAB, "私房相簿與進階選項");
+        tabs.setToolTipTextAt(SETTINGS_APPEARANCE_TAB, "首頁插圖與進階選項");
         tabs.setToolTipTextAt(SETTINGS_PLUGINS_TAB, "開啟或隱藏各個外掛分頁");
         tabs.setToolTipTextAt(SETTINGS_ABOUT_TAB, "版本資訊與程式更新");
         tabs.setSelectedIndex(SETTINGS_PLUGINS_TAB);
@@ -469,77 +470,6 @@ public class PanelFactory {
         return column;
     }
 
-    private static JPanel privateAlbumRow(ServerConfigRefs refs, Font mainFont, Font boldFont, Font fieldFont) {
-        refs.privateAlbumVisibleSwitch = new CandySwitch();
-        refs.privateAlbumVisibleSwitch.setSelected(false);
-        refs.privateAlbumVisibleSwitch.setFont(boldFont);
-        refs.privateAlbumVisibleSwitch.getAccessibleContext().setAccessibleName("顯示私房相簿");
-        String tip = "開啟後，首頁會輪播本機相簿資料夾裡的圖片；沒有圖片或關閉時，首頁維持原本插畫。";
-        refs.privateAlbumVisibleSwitch.setToolTipText(tip);
-
-        JLabel title = new JLabel("顯示私房相簿");
-        title.setFont(boldFont);
-        title.setLabelFor(refs.privateAlbumVisibleSwitch);
-        title.setToolTipText(tip);
-        title.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        title.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                if (refs.privateAlbumVisibleSwitch.isEnabled()) {
-                    refs.privateAlbumVisibleSwitch.doClick();
-                }
-            }
-        });
-
-        JLabel hint = new CompactShellPanels.WrappingLabel(
-                "預設讀取 ~/.sklbaby/album/ 內的 jpg、png、webp；路徑可改成其他資料夾。");
-        hint.setFont(mainFont);
-        hint.setForeground(NightTheme.MUTED);
-
-        JPanel toggleRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        toggleRow.setOpaque(false);
-        toggleRow.add(refs.privateAlbumVisibleSwitch);
-        toggleRow.add(title);
-
-        refs.privateAlbumDirectoryField = new JTextField();
-        refs.privateAlbumDirectoryField.setFont(fieldFont);
-        refs.privateAlbumDirectoryField.setColumns(28);
-        refs.privateAlbumDirectoryField.setToolTipText("留空則使用 ~/.sklbaby/album/");
-        CandyTextField.install(refs.privateAlbumDirectoryField, true);
-        lockFieldHeight(refs.privateAlbumDirectoryField);
-
-        JLabel pathLabel = new JLabel("相簿資料夾：");
-        pathLabel.setFont(mainFont);
-        pathLabel.setLabelFor(refs.privateAlbumDirectoryField);
-
-        refs.privateAlbumChooseFolderButton = new CandyButton(
-                "選擇…", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
-        refs.privateAlbumChooseFolderButton.setFont(mainFont);
-        refs.privateAlbumChooseFolderButton.setToolTipText("開啟資料夾選擇器，選好後會寫入上方路徑並重新載入相簿。");
-
-        JPanel pathRow = formRowStretch(pathLabel, refs.privateAlbumDirectoryField);
-        JPanel openRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        openRow.setOpaque(false);
-        openRow.add(refs.privateAlbumChooseFolderButton);
-
-        JPanel column = new JPanel();
-        column.setOpaque(false);
-        column.setLayout(new BoxLayout(column, BoxLayout.Y_AXIS));
-        column.setAlignmentX(Component.LEFT_ALIGNMENT);
-        toggleRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-        hint.setAlignmentX(Component.LEFT_ALIGNMENT);
-        pathRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-        openRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-        column.add(toggleRow);
-        column.add(Box.createVerticalStrut(4));
-        column.add(hint);
-        column.add(Box.createVerticalStrut(8));
-        column.add(pathRow);
-        column.add(Box.createVerticalStrut(6));
-        column.add(openRow);
-        return column;
-    }
-
     /** 說明只有幾行，依折行後的實際高度撐開，不另開捲動。文字或寬度變了要重算。 */
     public static void fitRelayHelp(JTextArea area) {
         if (area == null) {
@@ -714,14 +644,12 @@ public class PanelFactory {
         public JButton applyUpdateButton;
         public JLabel heartbeatStatusLabel;
         public JLabel cloudOptionalNote;
-        public JComboBox<String> homeIllustrationCombo;
+        /** #1368 首頁插圖圖庫（伺服器清單，勾選下載）。 */
+        public HomeIllustrationGalleryPanel homeIllustrationGallery;
         public JToggleButton checkInUiVisibleSwitch;
         public JToggleButton dockIconSwimsuitSwitch;
         public JComboBox<String> closeActionCombo;
         public PluginSettingsPanel pluginSettingsPanel;
-        public JToggleButton privateAlbumVisibleSwitch;
-        public JTextField privateAlbumDirectoryField;
-        public JButton privateAlbumChooseFolderButton;
         // 中繼 Proxy
         public JCheckBox relayEnabledCheckBox;
         public JSpinner relayPortSpinner;

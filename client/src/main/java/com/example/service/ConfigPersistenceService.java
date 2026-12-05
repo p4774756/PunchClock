@@ -4,7 +4,6 @@ import com.example.BuildInfo;
 import com.example.PeerFileRules;
 import com.example.ui.TaskEditDialog;
 import com.example.ui.hud.CharacterTheme;
-import com.example.ui.hud.HomeIllustration;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 
@@ -116,9 +115,6 @@ public class ConfigPersistenceService {
          */
         public String characterTheme = CharacterTheme.SWEATER.id();
 
-        /** 首頁全幅插畫：{@code b} 夜晚房間、{@code c} 頂樓泳池。 */
-        public String homeIllustration = HomeIllustration.DEFAULT.id();
-
         /** 是否顯示打卡相關介面（排程分頁、首頁摘要等）；隱藏時背景排程仍會執行。 */
         public boolean checkInUiVisible = true;
 
@@ -128,13 +124,9 @@ public class ConfigPersistenceService {
         /** 按視窗 ✕ 的行為：ask（每次詢問，預設）、exit、mini（收成桌鐘）。 */
         public String closeAction = "ask";
 
-        /** 是否顯示私房相簿分頁；預設關閉。 */
-        public boolean privateAlbumVisible = false;
-        /** 私房相簿圖片資料夾；空白表示 {@code ~/.sklbaby/album/}。 */
-        public String privateAlbumDirectory = "";
-        /** 首頁相簿輪播間隔（秒）；0 表示僅開啟 App 或按換圖時換圖。 */
+        /** 首頁插圖輪播間隔（秒）；0 表示僅開啟 App 或按換圖時換圖。 */
         public int homeAlbumRotateSeconds = 30;
-        /** 首頁相簿輪播是否隨機順序。 */
+        /** 首頁插圖輪播是否隨機順序。 */
         public boolean homeAlbumRotateRandom = false;
         /** 使用者在「設定 → 外掛」關閉的外掛 id（隱藏分頁入口）；空清單表示全部顯示。 */
         public List<String> disabledPlugins = new ArrayList<>();
@@ -156,6 +148,8 @@ public class ConfigPersistenceService {
 
     private final Gson gson;
     private final Path savePath;
+    /** 啟動時設定檔是否已經存在（舊使用者）；首頁插圖升級轉移用（#1368）。 */
+    private final boolean existedAtStartup;
 
     public ConfigPersistenceService() {
         this(defaultConfigPath());
@@ -165,6 +159,7 @@ public class ConfigPersistenceService {
     public ConfigPersistenceService(Path savePath) {
         this.gson = new GsonBuilder().setPrettyPrinting().create();
         this.savePath = savePath;
+        this.existedAtStartup = savePath != null && Files.exists(savePath);
         try {
             Path parent = savePath.getParent();
             if (parent != null) {
@@ -173,6 +168,10 @@ public class ConfigPersistenceService {
         } catch (IOException e) {
             System.err.println("[警告] 無法建立設定目錄: " + savePath.getParent());
         }
+    }
+
+    public boolean existedAtStartup() {
+        return existedAtStartup;
     }
 
     private static Path defaultConfigPath() {
@@ -186,6 +185,8 @@ public class ConfigPersistenceService {
             com.google.gson.JsonObject json = com.google.gson.JsonParser.parseString(gson.toJson(config))
                     .getAsJsonObject();
             json.remove("characterTheme");
+            // #1368 私房相簿與「選一張內建插圖」已移除；舊欄位讀進來就忽略，下次存檔即清掉
+            // （只是不再讀 ~/.sklbaby/album，那個資料夾裡的檔案不會被動到）。
             // 視窗透明度與自訂背景（#1303）已移除；舊設定檔的這些欄位讀進來就忽略，下次存檔即清掉。
             Files.writeString(savePath, gson.toJson(json));
         } catch (IOException e) {
@@ -296,14 +297,8 @@ public class ConfigPersistenceService {
         }
         config.ignoredUpdateDigest = BuildInfo.normalizeDigest(config.ignoredUpdateDigest);
         config.characterTheme = CharacterTheme.fromId(config.characterTheme).id();
-        config.homeIllustration = HomeIllustration.fromId(config.homeIllustration).id();
         config.lastUpdateCheckAt = normalizeUpdateCheckAt(config.lastUpdateCheckAt);
         config.statusText = PeerFileRules.sanitizeStatusText(config.statusText);
-        if (config.privateAlbumDirectory == null) {
-            config.privateAlbumDirectory = "";
-        } else {
-            config.privateAlbumDirectory = config.privateAlbumDirectory.trim();
-        }
         config.homeAlbumRotateSeconds = normalizeHomeAlbumRotateSeconds(config.homeAlbumRotateSeconds);
         config.disabledPlugins = normalizePluginIds(config.disabledPlugins);
     }
