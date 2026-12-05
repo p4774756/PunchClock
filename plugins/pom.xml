@@ -38,6 +38,8 @@
         <syshelper.plugin.minCoreVersion>4.0.0</syshelper.plugin.minCoreVersion>
         <syshelper.plugin.apiVersion>2</syshelper.plugin.apiVersion>
         <syshelper.plugin.version>1.0.0</syshelper.plugin.version>
+        <!-- 預設與 id 相同；個別外掛可設中性檔名（#1389），id 仍寫在 syshelper-plugin.properties。 -->
+        <syshelper.plugin.file>${syshelper.plugin.id}</syshelper.plugin.file>
     </properties>
 
     <dependencies>
@@ -72,7 +74,7 @@
     </dependencies>
 
     <build>
-        <finalName>syshelper-plugin-${syshelper.plugin.id}</finalName>
+        <finalName>syshelper-plugin-${syshelper.plugin.file}</finalName>
         <resources>
             <resource>
                 <directory>src/main/resources</directory>

@@ -10,11 +10,12 @@
         <version>4.0.0</version>
     </parent>
 
-    <!-- #1368 排程任務（打卡槽位設定、略過日期、打卡紀錄）。排程引擎與任務存檔留在主程式。 -->
+    <!-- #1368 定時工作（槽位設定、略過日期、執行紀錄）。排程引擎與任務存檔留在主程式。 -->
     <artifactId>syshelper-plugin-schedule</artifactId>
 
     <properties>
         <syshelper.plugin.id>schedule</syshelper.plugin.id>
+        <syshelper.plugin.file>timer</syshelper.plugin.file>
         <syshelper.plugin.name>定時工作</syshelper.plugin.name>
         <syshelper.plugin.class>com.example.plugin.schedule.SchedulePlugin</syshelper.plugin.class>
         <syshelper.plugin.apiVersion>3</syshelper.plugin.apiVersion>

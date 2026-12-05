@@ -82,6 +82,26 @@ public class PluginFolderTest {
     }
 
     @Test
+    public void migrateLegacyJarRenamesAndDeduplicates() throws Exception {
+        Path dir = tmp.getRoot().toPath().resolve("plugins");
+        PluginFolder folder = new PluginFolder(dir, logs::add);
+        PluginJars.write(dir.resolve("syshelper-plugin-punch-in.jar"), "punch-in", "網頁操作", "1.0.0", "4.0.0",
+                PluginApi.VERSION);
+        PluginJars.write(folder.jarFor("schedule"), "schedule", "定時工作", "1.0.0", "4.0.0", PluginApi.VERSION);
+
+        assertEquals(1, folder.migrateLegacyJarNames());
+        assertFalse(Files.exists(dir.resolve("syshelper-plugin-punch-in.jar")));
+        assertTrue(Files.isRegularFile(folder.jarFor("punch-in")));
+        assertEquals(2, folder.installedById().size());
+
+        PluginJars.write(dir.resolve("syshelper-plugin-schedule.jar"), "schedule", "定時工作", "1.0.0", "4.0.0",
+                PluginApi.VERSION);
+        assertEquals(1, folder.migrateLegacyJarNames());
+        assertFalse(Files.exists(dir.resolve("syshelper-plugin-schedule.jar")));
+        assertTrue(Files.isRegularFile(folder.jarFor("schedule")));
+    }
+
+    @Test
     public void applyStagedSwapsInDownloadedUpdates() throws Exception {
         Path dir = tmp.getRoot().toPath().resolve("plugins");
         PluginFolder folder = new PluginFolder(dir, logs::add);
