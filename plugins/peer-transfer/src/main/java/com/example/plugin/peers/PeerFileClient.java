@@ -141,7 +141,7 @@ final class PeerFileClient {
         Consumer<HeartbeatService.RelayOutcome> done = outcome -> {
             if (callback != null) callback.accept(outcome);
         };
-        if (!endpoint.workerIdConfigured()) {
+        if (!workerIdConfigured()) {
             done.accept(HeartbeatService.RelayOutcome.FAILED);
             return;
         }
@@ -217,7 +217,7 @@ final class PeerFileClient {
     void receivePeerRelay(String relayId, Path destination, Consumer<String> logger,
                                  TransferIo.Progress progress, Consumer<String> statusUpdate,
                                  TransferCancel cancel, Consumer<Boolean> callback) {
-        if (!endpoint.workerIdConfigured()) {
+        if (!workerIdConfigured()) {
             if (callback != null) {
                 callback.accept(false);
             }
@@ -263,7 +263,7 @@ final class PeerFileClient {
 
     /** 拒收同事的直傳（傳送端會立刻收到「對方拒絕接收」）。 */
     void declinePeerRelay(String relayId, Consumer<String> logger) {
-        if (!endpoint.workerIdConfigured() || !endpoint.active() || endpoint.url().isBlank()
+        if (!workerIdConfigured() || !endpoint.active() || endpoint.url().isBlank()
                 || relayId == null || relayId.isBlank()) {
             return;
         }
@@ -276,4 +276,10 @@ final class PeerFileClient {
             statusUpdate.accept(text);
         }
     }
+
+    /** 只用舊版主程式也有的 API，外掛搭配較舊的主程式也不會出錯。 */
+    private boolean workerIdConfigured() {
+        return !PeerFileRules.normalizeClientId(endpoint.workerId()).isEmpty();
+    }
 }
+
