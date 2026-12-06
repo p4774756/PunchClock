@@ -1082,8 +1082,9 @@ public final class AquariumPanel extends JPanel {
             return;
         }
         lowPowerButton.setSelected(lowPower);
-        lowPowerButton.getModel().setPressed(lowPower);
+        // 先設 armed 再設 pressed：反過來的話「放開」會被當成一次點擊，又把開關切回去
         lowPowerButton.getModel().setArmed(lowPower);
+        lowPowerButton.getModel().setPressed(lowPower);
         lowPowerButton.setText(lowPower ? "省電中" : "省電");
     }
 
