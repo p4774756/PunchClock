@@ -65,7 +65,7 @@ public final class AquariumPanel extends JPanel {
     static final int FRAME_MS = 60;
     static final long POLL_MS = 30_000L;
     static final long POST_GAP_MS = 1_200L;
-    static final String HINT = "點水面灑飼料；滑鼠移到魚身上看名字；點一下水族箱後，用方向鍵或 WASD 駕駛潛水艇";
+    static final String HINT = "點水面灑飼料；按住或拖曳吐泡泡引魚；滑鼠移到魚身上看名字；點一下水族箱後，用方向鍵或 WASD 駕駛潛水艇";
     /** 停手這麼久就把潛水艇交還、回到自己游。 */
     static final long DRIVE_IDLE_MS = 20_000L;
     static final int DRIVE_FRAME_MS = 33;
@@ -145,6 +145,8 @@ public final class AquariumPanel extends JPanel {
     private Consumer<String> emailCopier = AquariumPanel::copyEmailQuietly;
     private boolean authorCopied;
     private final Random rnd = new Random();
+    /** #1467 長按／拖曳連續吐泡。 */
+    private final AquariumPointer pointer = new AquariumPointer(this::holdBubble);
     private final AquariumSubSync subSync;
     private final ExecutorService subNet = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "pixel-aquarium-sub");
@@ -205,8 +207,8 @@ public final class AquariumPanel extends JPanel {
         bubble.setFont(UiFonts.chinesePlain(12));
         bubble.setFocusable(false);
         bubble.addActionListener(e -> {
-            double x = 12 + Math.random() * (AquariumSim.W - 24);
-            addBubble(x, AquariumSim.FLOOR - 4);
+            double x = 12 + Math.random() * Math.max(1, sim.width() - 24);
+            addBubble(x, sim.floor() - 4);
         });
         CandyButton release = new CandyButton("放魚", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
         release.setFont(UiFonts.chinesePlain(12));
@@ -298,6 +300,7 @@ public final class AquariumPanel extends JPanel {
         long now = System.nanoTime();
         double dt = Math.min(0.2, (now - lastFrame) / 1e9);
         lastFrame = now;
+        pointer.tick(clockMs.getAsLong());
         advance(dt);
         pollIfDue();
         if (stream != null) {
@@ -574,6 +577,17 @@ public final class AquariumPanel extends JPanel {
 
     // ---------------------------------------------------------------- 互動
 
+    /** 短點水族箱（放開時）：水裡就灑飼料。 */
+    void tapAt(double x, double y) {
+        if (y < sim.floor()) {
+            dropFood(x, y);
+        }
+    }
+
+    AquariumPointer pointerForTests() {
+        return pointer;
+    }
+
     /** 在小畫布座標灑飼料；有連線時同步送出（有節流，失敗安靜略過）。 */
     void dropFood(double x, double y) {
         sim.dropFood(x, y, selectedFood);
@@ -594,8 +608,118 @@ public final class AquariumPanel extends JPanel {
         }
     }
 
+    /** 本機吐泡（上排按鈕、右鍵）：畫面吐泡，有連線時同步給同缸的人（#1467）。 */
     private void addBubble(double x, double y) {
         sim.bubble(x, y);
+        sendAction("bubble", x, y);
+    }
+
+    /** 長按／拖曳的連續吐泡：會把附近的魚引過來；同步送出（有節流）。 */
+    void holdBubble(double x, double y) {
+        sim.blowBubbles(x, y, 1 + rnd.nextInt(2));
+        sendAction("bubble", x, y);
+    }
+
+    /** #1467 同網頁 SEND_MIN_GAP_MS：同一種互動最短間隔（毫秒），伺服器每 client 每秒上限 8 次。 */
+    static final long BUBBLE_SEND_GAP_MS = 160L;
+    static final long ACTION_SEND_GAP_MS = 120L;
+    private final java.util.Map<String, Long> lastActionSent = new java.util.HashMap<>();
+
+    /**
+     * 把 bubble／poke／scrub 送到 {@code /api/aquarium/events}（座標換成 0..1）；
+     * 離線、太頻繁都安靜略過。回傳是否有排入送出。
+     */
+    boolean sendAction(String type, double x, double y) {
+        if (!live) {
+            return false;
+        }
+        long now = clockMs.getAsLong();
+        long gap = "bubble".equals(type) ? BUBBLE_SEND_GAP_MS : ACTION_SEND_GAP_MS;
+        Long last = lastActionSent.get(type);
+        if (last != null && now - last < gap) {
+            return false;
+        }
+        AquariumApi api = currentApi();
+        if (api == null) {
+            return false;
+        }
+        lastActionSent.put(type, now);
+        double nx = x / Math.max(1, sim.width());
+        double ny = y / Math.max(1, sim.height());
+        try {
+            net.execute(() -> {
+                if ("poke".equals(type)) {
+                    api.poke(nx, ny);
+                } else if ("scrub".equals(type)) {
+                    api.scrub(nx, ny);
+                } else {
+                    api.bubble(nx, ny);
+                }
+            });
+        } catch (RejectedExecutionException ignored) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * #1467 套用同缸別人的互動（SSE {@code action}）：座標 0..1 換成本機缸格。
+     * 每台的魚與青苔位置不同，逗魚／刷苔找最近的目標，找不到就只播效果（對齊網頁 applyRemoteAction）。
+     * 回傳實際套用的動作，不認得回 null。
+     */
+    String applyRemoteAction(JsonObject o) {
+        if (o == null) {
+            return null;
+        }
+        String type = jsonString(o, "type");
+        String from = jsonString(o, "clientId");
+        AquariumApi api = apiCached;
+        if (from != null && api != null && from.equals(api.clientId())) {
+            return null;
+        }
+        double nx = jsonNumber(o, "x");
+        double ny = jsonNumber(o, "y");
+        if (type == null || Double.isNaN(nx) || Double.isNaN(ny)) {
+            return null;
+        }
+        double x = Math.max(0, Math.min(1, nx)) * sim.width();
+        double y = Math.max(0, Math.min(1, ny)) * sim.height();
+        switch (type) {
+            case "feed": {
+                String food = AquariumSim.normalizeFoodType(jsonString(o, "foodType"));
+                int n = AquariumSim.ALGAE.equals(food) ? 2 : 3;
+                for (int i = 0; i < n; i++) {
+                    sim.dropFood(x + (rnd.nextDouble() - 0.5) * 10, Math.min(y, sim.floor() - 2) + rnd.nextDouble() * 3, food);
+                }
+                return "feed";
+            }
+            case "bubble":
+                sim.blowBubbles(x, Math.min(y, sim.floor() - 2), 1);
+                return "bubble";
+            case "poke":
+                sim.remotePoke(x, y);
+                return "poke";
+            case "scrub":
+                sim.remoteScrub(x, y);
+                return "scrub";
+            default:
+                return null;
+        }
+    }
+
+    private static String jsonString(JsonObject o, String k) {
+        JsonElement e = o.get(k);
+        return e != null && e.isJsonPrimitive() ? e.getAsString() : null;
+    }
+
+    private static double jsonNumber(JsonObject o, String k) {
+        JsonElement e = o.get(k);
+        try {
+            double v = e != null && e.isJsonPrimitive() ? e.getAsDouble() : Double.NaN;
+            return Double.isInfinite(v) ? Double.NaN : v;
+        } catch (RuntimeException ex) {
+            return Double.NaN;
+        }
     }
 
     // ---------------------------------------------------------------- 下方餵食列（#1407）＋作者一行（#1445）
@@ -928,6 +1052,20 @@ public final class AquariumPanel extends JPanel {
                     // 格式不對就等下一次輪詢
                 }
                 break;
+            case "action":
+                if (json.isJsonObject()) {
+                    applyRemoteAction(json.getAsJsonObject());
+                }
+                break;
+            case "notice":
+                if (json.isJsonObject()) {
+                    String text = jsonString(json.getAsJsonObject(), "text");
+                    if (text != null && !text.isBlank()) {
+                        // 一行安靜提示，不彈窗、不搶焦點、不發聲
+                        showQuiet(text.length() > 60 ? text.substring(0, 60) + "…" : text);
+                    }
+                }
+                break;
             default:
                 break;
         }
@@ -1198,10 +1336,31 @@ public final class AquariumPanel extends JPanel {
                     if (SwingUtilities.isRightMouseButton(e)) {
                         addBubble(p[0], p[1]);
                     } else if (sim.sub().hit(p[0], p[1], 3)) {
-                        // 點潛水艇只取得焦點（準備駕駛），不在它身上灑飼料
+                        // 點潛水艇只取得焦點（準備駕駛），不在它身上灑飼料、也不吐泡
+                        pointer.cancel();
+                    } else if (SwingUtilities.isLeftMouseButton(e)) {
+                        // #1467 短點在放開時才算（灑飼料）；按住或拖曳改成連續吐泡
+                        pointer.begin(p[0], p[1], e.getX(), e.getY(), clockMs.getAsLong());
+                    }
+                }
+
+                @Override
+                public void mouseDragged(MouseEvent e) {
+                    if (pointer.mode() == AquariumPointer.Mode.IDLE) {
                         return;
-                    } else if (p[1] < sim.floor()) {
-                        dropFood(p[0], p[1]);
+                    }
+                    double[] p = toWorldClamped(e.getX(), e.getY());
+                    pointer.move(p[0], p[1], e.getX(), e.getY(), clockMs.getAsLong());
+                }
+
+                @Override
+                public void mouseReleased(MouseEvent e) {
+                    if (!SwingUtilities.isLeftMouseButton(e)) {
+                        return;
+                    }
+                    AquariumPointer.End end = pointer.end(clockMs.getAsLong());
+                    if (end == AquariumPointer.End.TAP) {
+                        tapAt(pointer.x(), pointer.y());
                     }
                 }
 
@@ -1254,10 +1413,19 @@ public final class AquariumPanel extends JPanel {
         /** 焦點離開水族箱：放掉所有按鍵、交還潛水艇，按鍵不會影響其他欄位。 */
         void onFocusLost() {
             setFocusable(false);
+            pointer.cancel();
             sim.subInput().clear();
             endSession(true);
             updateNote();
             repaint();
+        }
+
+        /** 拖出邊界時夾在缸內（連續吐泡用）。 */
+        private double[] toWorldClamped(int mx, int my) {
+            int cx = Math.max(0, Math.min(getWidth() - 1, mx));
+            int cy = Math.max(0, Math.min(getHeight() - 1, my));
+            double[] p = toWorld(cx, cy);
+            return p == null ? new double[] {0, 0} : p;
         }
 
         private double[] toWorld(int mx, int my) {

@@ -349,6 +349,86 @@ public final class AquariumSim {
         }
     }
 
+    // ---------------------------------------------------------------- 共養互動（#1467）
+
+    /** 吐泡泡會引來這個半徑內的魚（對齊網頁 BUBBLE_CHASE_RADIUS）。 */
+    static final double BUBBLE_CHASE_RADIUS = 96;
+    /** 被泡泡吸引後好奇多久（秒）才換新目標。 */
+    static final double BUBBLE_CURIOUS_S = 1.8;
+    /** 遠端逗魚找最近的魚的半徑。 */
+    static final double POKE_RADIUS = 36;
+
+    /** 在 (x, y) 吐幾顆會引魚的泡泡（長按／拖曳、別人吐泡）；回傳被引來的魚數。 */
+    public int blowBubbles(double x, double y, int count) {
+        double cx = clamp(x, 2, w - 3);
+        double cy = clamp(y, AquariumBackdrop.SURFACE + 2, floor - 2);
+        for (int i = 0; i < count && bubbles.size() < MAX_BUBBLES; i++) {
+            bubbles.add(new Bubble(cx + (rnd.nextDouble() - 0.5) * 3, cy + (rnd.nextDouble() - 0.5) * 2,
+                    rnd.nextDouble() * 6.28, 1 + rnd.nextInt(2)));
+        }
+        return attractFishTo(cx, cy);
+    }
+
+    /** 附近活著、會游的魚游向 (x, y)；底棲的只沿沙地靠過去。 */
+    public int attractFishTo(double x, double y) {
+        int n = 0;
+        for (Swimmer s : order) {
+            AquariumState.Creature c = s.creature;
+            if (c.dead() || c.drifter()) {
+                continue;
+            }
+            if (Math.hypot(s.x - x, s.y - y) >= BUBBLE_CHASE_RADIUS) {
+                continue;
+            }
+            boolean bottom = c.bottomDweller() || "snail".equals(c.species);
+            s.tx = clamp(x, 8, w - 8);
+            s.ty = bottom ? floor : clamp(y, 10, floor - 6);
+            s.retarget = BUBBLE_CURIOUS_S;
+            n++;
+        }
+        return n;
+    }
+
+    /**
+     * 套用別人的逗魚：找最近的魚，讓牠嚇一跳往旁邊竄一下並冒泡；附近沒魚就只冒泡。
+     * 回傳被逗到的魚（可能為 null）。
+     */
+    public Swimmer remotePoke(double x, double y) {
+        Swimmer fish = null;
+        double bd = POKE_RADIUS;
+        for (Swimmer s : order) {
+            if (s.creature.dead()) {
+                continue;
+            }
+            double d = Math.hypot(s.x - x, s.y - y);
+            if (d < bd) {
+                bd = d;
+                fish = s;
+            }
+        }
+        if (fish == null) {
+            bubble(x, y);
+            return null;
+        }
+        double away = fish.x >= x ? 1 : -1;
+        fish.vx += away * 22;
+        fish.vy -= 6;
+        fish.dir = away > 0 ? 1 : -1;
+        fish.tx = clamp(fish.x + away * 30, 8, w - 8);
+        fish.retarget = 1.2;
+        bubble(fish.x, fish.y - 3);
+        return fish;
+    }
+
+    /** 套用別人的刷青苔：本機青苔位置不同，先冒一串泡泡並讓附近的魚靠過來看。 */
+    public void remoteScrub(double x, double y) {
+        for (int k = 0; k < 4 && bubbles.size() < MAX_BUBBLES; k++) {
+            bubbles.add(new Bubble(clamp(x + (k - 1.5), 2, w - 3), clamp(y - 1, 2, floor),
+                    rnd.nextDouble() * 6.28, k % 2 + 1));
+        }
+        attractFishTo(x, y);
+    }
+
     /** 往前推 dt 秒（建議 ≤ 0.2）。 */
     public void step(double dt) {
         clock += dt;
