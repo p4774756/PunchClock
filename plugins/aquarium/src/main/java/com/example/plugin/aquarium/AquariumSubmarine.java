@@ -50,6 +50,13 @@ final class AquariumSubmarine {
     Mode mode = Mode.CRUISE;
     /** 距離上次吐尾巴氣泡過了多久。 */
     double tailClock;
+    /** #1466 色號（0..3，對應伺服器 slot）；-1 為原本的黃色。 */
+    int slot = -1;
+    /** #1466 別人的艇：伺服器代號與標籤（自己那台為 null）。 */
+    String remoteId;
+    String label;
+    /** #1466 別人的艇要跟到的位置。 */
+    AquariumSubSync.Norm target;
     private boolean placed;
     private boolean onCruise;
 
@@ -76,6 +83,15 @@ final class AquariumSubmarine {
 
     boolean hit(double px, double py, double pad) {
         return Math.abs(px - x) <= W / 2 + pad && Math.abs(py - y) <= H / 2 + pad;
+    }
+
+    /** #1466 直接擺到某處（別人的艇第一次出現）。 */
+    void placeAt(double px, double py, int d) {
+        placed = true;
+        onCruise = false;
+        x = px;
+        y = py;
+        dir = d < 0 ? -1 : 1;
     }
 
     void scale(double sx, double sy) {

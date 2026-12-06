@@ -347,12 +347,29 @@ final class AquariumArt {
     }
 
     private static void drawSub(Graphics2D g, AquariumSim sim, double time) {
-        AquariumSubmarine sub = sim.sub();
+        // #1466 一人一台：別人的艇先畫，自己那台畫在最上面
+        for (AquariumSubmarine m : sim.remoteSubs()) {
+            drawOneSub(g, m, time);
+        }
+        AquariumSubmarine own = sim.sub();
+        drawOneSub(g, own, time);
+        if (own.mode == AquariumSubmarine.Mode.DRIVE && !sim.remoteSubs().isEmpty()) {
+            // 同缸有別人的艇時，在自己那台上方點一個小白箭頭
+            int x = (int) Math.round(own.x);
+            int top = (int) Math.round(own.y - AquariumSubmarine.H / 2) - 4;
+            g.setColor(new Color(0xF4FBFF));
+            g.fillRect(x - 2, top, 5, 1);
+            g.fillRect(x - 1, top + 1, 3, 1);
+            g.fillRect(x, top + 2, 1, 1);
+        }
+    }
+
+    private static void drawOneSub(Graphics2D g, AquariumSubmarine sub, double time) {
         int x = (int) Math.round(sub.x);
         int y = (int) Math.round(sub.y);
         int dir = sub.dir < 0 ? -1 : 1;
         int frame = (int) Math.floor(time * (sub.speed() > 14 ? 14 : 8)) & 3;
-        BufferedImage img = AquariumSprites.sub(frame, dir);
+        BufferedImage img = AquariumSubTint.sprite(frame, dir, sub.slot);
         AquariumSprites.blitCentered(g, img, x, y);
         // 頭燈：往前一小道光
         if (img != null) {

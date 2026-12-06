@@ -15,7 +15,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-/** #1360：hub 的潛水艇動作（驗證、頻率限制、依角色廣播、連線快照、斷線釋放、逾時交還）。 */
+/** #1360／#1466：hub 的潛水艇動作（一人一台）（驗證、頻率限制、依角色廣播、連線快照、斷線釋放、逾時交還）。 */
 public class AquariumSubSyncHubTest {
 
     private static final String ALICE = "alice-tab-0001";
@@ -79,44 +79,46 @@ public class AquariumSubSyncHubTest {
     }
 
     @Test
-    public void driverPosesReachViewersOnlyAndSecondDriverGets409() {
+    public void eachClientDrivesItsOwnSubAndPosesReachEveryoneElse() {
         FakeSub a = new FakeSub(ALICE);
         FakeSub b = new FakeSub(BOB);
         hub.register(a);
         hub.register(b);
         act(ALICE, "claim", 0.2, true);
+        assertEquals(AquariumSyncHub.Outcome.OK, act(BOB, "claim", 0.9, true).outcome);
+        assertEquals(2, b.last().getAsJsonArray("subs").size());
         int aBefore = a.subs.size();
         int bBefore = b.subs.size();
         AquariumSyncHub.Result r = act(ALICE, "pose", 0.6, true);
         assertEquals(AquariumSyncHub.Outcome.OK, r.outcome);
         assertEquals("me", r.sub.get("role"));
-        assertEquals("駕駛本人不重複收到自己的位置", aBefore, a.subs.size());
+        assertEquals("發送者不重複收到自己的位置", aBefore, a.subs.size());
         assertEquals(bBefore + 1, b.subs.size());
-        assertEquals(0.6, b.last().get("nx").getAsDouble(), 1e-9);
-        assertEquals("other", b.last().get("role").getAsString());
-
-        AquariumSyncHub.Result blocked = act(BOB, "claim", 0.9, true);
-        assertEquals(AquariumSyncHub.Outcome.CONFLICT, blocked.outcome);
-        assertEquals("other", blocked.sub.get("role"));
-        assertEquals(AquariumSyncHub.Outcome.CONFLICT, act(BOB, "pose", 0.9, true).outcome);
-        assertEquals(0.6, b.last().get("nx").getAsDouble(), 1e-9);
+        JsonObject bv = b.last();
+        assertEquals("me", bv.get("role").getAsString());
+        assertEquals("舊欄位仍是 Bob 自己那台", 0.9, bv.get("nx").getAsDouble(), 1e-9);
+        boolean sawAlice = false;
+        for (com.google.gson.JsonElement e : bv.getAsJsonArray("subs")) {
+            JsonObject s = e.getAsJsonObject();
+            if (!s.get("mine").getAsBoolean()) {
+                assertEquals(0.6, s.get("nx").getAsDouble(), 1e-9);
+                sawAlice = true;
+            }
+        }
+        assertTrue(sawAlice);
+        assertFalse("不帶 clientId", b.subs.get(b.subs.size() - 1).contains(ALICE));
     }
 
     @Test
-    public void idleTimeoutReleasesAndNotifiesEveryoneThenBobCanTakeOver() {
-        FakeSub a = new FakeSub(ALICE);
-        FakeSub b = new FakeSub(BOB);
-        hub.register(a);
-        hub.register(b);
-        act(ALICE, "claim", 0.2, true);
-        ms.addAndGet(AquariumSubControl.IDLE_MS + 1);
-        hub.subTick();
-        assertEquals("free", a.last().get("role").getAsString());
-        assertEquals("free", b.last().get("role").getAsString());
-        assertTrue(b.last().get("releasedAt").getAsLong() > 0);
-        assertEquals(AquariumSyncHub.Outcome.OK, act(BOB, "claim", 0.2, true).outcome);
-        assertEquals("other", a.last().get("role").getAsString());
-        assertEquals("me", b.last().get("role").getAsString());
+    public void fifthSubIsRejectedAsFull() {
+        String[] ids = {"c1-tab-000001", "c2-tab-000002", "c3-tab-000003", "c4-tab-000004"};
+        for (String id : ids) {
+            assertEquals(AquariumSyncHub.Outcome.OK, act(id, "claim", 0.5, true).outcome);
+        }
+        AquariumSyncHub.Result r = act("c5-tab-000005", "claim", 0.5, true);
+        assertEquals(AquariumSyncHub.Outcome.FULL, r.outcome);
+        assertTrue(r.message.contains("滿"));
+        assertEquals(4, ((java.util.List<?>) r.sub.get("subs")).size());
     }
 
     @Test

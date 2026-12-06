@@ -20,6 +20,7 @@ import java.util.Collections;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 
 /** #1360：POST /api/aquarium/sub 與 SSE sub 事件的端到端（匿名可用）。 */
 public class AquariumSubRoutesTest {
@@ -73,13 +74,40 @@ public class AquariumSubRoutesTest {
             JsonObject pose = new Gson().fromJson(viewer.await("sub", 3000).data, JsonObject.class);
             assertEquals(0.55, pose.get("nx").getAsDouble(), 1e-9);
 
-            HttpResponse<String> blocked = post(body(BOB, "claim", 0.9, true));
-            assertEquals(409, blocked.statusCode());
-            JsonObject b = new Gson().fromJson(blocked.body(), JsonObject.class);
-            assertEquals("other", b.getAsJsonObject("sub").get("role").getAsString());
+            // #1466 一人一台：Bob 也能開自己的艇，快照有 subs 而且舊欄位還在
+            HttpResponse<String> second = post(body(BOB, "claim", 0.9, true));
+            assertEquals(200, second.statusCode());
+            JsonObject b = new Gson().fromJson(second.body(), JsonObject.class).getAsJsonObject("sub");
+            assertEquals("me", b.get("role").getAsString());
+            assertEquals(0.9, b.get("nx").getAsDouble(), 1e-9);
+            assertEquals(2, b.getAsJsonArray("subs").size());
+            assertTrue(b.has("seq") && b.has("releasedAt") && b.has("idleMs"));
 
+            for (int i = 3; i <= 4; i++) {
+                assertEquals(200, post(body("extra-tab-00" + i, "claim", 0.5, true)).statusCode());
+            }
+            HttpResponse<String> full = post(body("extra-tab-005", "claim", 0.5, true));
+            assertEquals(409, full.statusCode());
+            JsonObject fb = new Gson().fromJson(full.body(), JsonObject.class);
+            assertEquals("full", fb.get("reason").getAsString());
+            assertEquals(4, fb.getAsJsonObject("sub").getAsJsonArray("subs").size());
+
+            assertEquals(200, post(body(BOB, "release", 0, false)).statusCode());
+            for (int i = 3; i <= 4; i++) {
+                assertEquals(200, post(body("extra-tab-00" + i, "release", 0, false)).statusCode());
+            }
             assertEquals(200, post(body(ALICE, "release", 0, false)).statusCode());
-            JsonObject freed = new Gson().fromJson(viewer.await("sub", 3000).data, JsonObject.class);
+            JsonObject freed = null;
+            for (int i = 0; i < 20; i++) {
+                SseTestStream.Item it = viewer.await("sub", 3000);
+                if (it == null) {
+                    break;
+                }
+                freed = new Gson().fromJson(it.data, JsonObject.class);
+                if ("free".equals(freed.get("role").getAsString())) {
+                    break;
+                }
+            }
             assertEquals("free", freed.get("role").getAsString());
             assertEquals(200, post(body(BOB, "claim", 0.9, true)).statusCode());
         }

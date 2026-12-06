@@ -96,6 +96,8 @@ public final class AquariumSim {
     private final AquariumSubmarine sub = new AquariumSubmarine();
     private final AquariumSubmarine.Input subInput = new AquariumSubmarine.Input();
     private AquariumSubSync.Norm subOther;
+    /** #1466 同缸別人的潛水艇（一人一台），依伺服器代號。 */
+    private final Map<String, AquariumSubmarine> remoteSubs = new java.util.LinkedHashMap<>();
 
     public AquariumSim(long seed) {
         this.rnd = new Random(seed);
@@ -133,6 +135,9 @@ public final class AquariumSim {
             f.baseX *= sx;
         }
         sub.scale(sx, sy);
+        for (AquariumSubmarine m : remoteSubs.values()) {
+            m.scale(sx, sy);
+        }
         for (Bubble b : bubbles) {
             b.x *= sx;
             b.y *= sy;
@@ -342,6 +347,62 @@ public final class AquariumSim {
         subOther = other;
     }
 
+    /** #1466 別人的潛水艇（唯讀用）。 */
+    java.util.Collection<AquariumSubmarine> remoteSubs() {
+        return remoteSubs.values();
+    }
+
+    /** 自己那台加上別人的每一台。 */
+    List<AquariumSubmarine> allSubs() {
+        List<AquariumSubmarine> out = new ArrayList<>(remoteSubs.size() + 1);
+        out.add(sub);
+        out.addAll(remoteSubs.values());
+        return out;
+    }
+
+    /**
+     * #1466 依同步結果增減別人的潛水艇：新來的直接出現在伺服器位置，已在的平順跟上，
+     * 不見的（閒置收起、離開）原地冒一團泡泡後消失。
+     */
+    void syncRemoteSubs(List<AquariumSubSync.Remote> list) {
+        java.util.Set<String> keep = new java.util.HashSet<>();
+        int range = Math.max(1, floor - AquariumBackdrop.SURFACE);
+        for (AquariumSubSync.Remote r : list) {
+            keep.add(r.id);
+            AquariumSubmarine m = remoteSubs.get(r.id);
+            if (m == null) {
+                m = new AquariumSubmarine();
+                m.remoteId = r.id;
+                m.mode = AquariumSubmarine.Mode.FOLLOW;
+                m.placeAt(r.pose.nx * w, AquariumBackdrop.SURFACE + r.pose.u * range, r.pose.dir);
+                remoteSubs.put(r.id, m);
+            }
+            m.slot = r.slot;
+            m.label = r.label;
+            m.target = r.pose;
+        }
+        for (java.util.Iterator<AquariumSubmarine> it = remoteSubs.values().iterator(); it.hasNext(); ) {
+            AquariumSubmarine m = it.next();
+            if (!keep.contains(m.remoteId)) {
+                it.remove();
+                for (int i = 0; i < 6 && bubbles.size() < MAX_BUBBLES; i++) {
+                    bubbles.add(new Bubble(clamp(m.x + rnd.nextInt(9) - 4, 2, w - 3), clamp(m.y + rnd.nextInt(5) - 2, 2, floor),
+                            rnd.nextDouble() * 6.28, 1 + rnd.nextInt(2)));
+                }
+            }
+        }
+    }
+
+    /** 某點上的潛水艇（自己那台優先），沒有回 null。 */
+    AquariumSubmarine subAt(double x, double y, double pad) {
+        for (AquariumSubmarine m : allSubs()) {
+            if (m.hit(x, y, pad)) {
+                return m;
+            }
+        }
+        return null;
+    }
+
     public void bubble(double x, double y) {
         for (int i = 0; i < 4 && bubbles.size() < MAX_BUBBLES; i++) {
             bubbles.add(new Bubble(clamp(x, 2, w - 3) + rnd.nextInt(5) - 2, clamp(y, 2, floor) + i * 3,
@@ -433,6 +494,9 @@ public final class AquariumSim {
     public void step(double dt) {
         clock += dt;
         sub.step(dt, clock, w, AquariumBackdrop.SURFACE, floor, subInput, subOther);
+        for (AquariumSubmarine m : remoteSubs.values()) {
+            m.step(dt, clock, w, AquariumBackdrop.SURFACE, floor, null, m.target);
+        }
         stepSubTail(dt);
         stepFood(dt);
         for (Swimmer s : order) {
@@ -452,11 +516,13 @@ public final class AquariumSim {
 
     /** 潛水艇開得夠快時，尾巴吐一顆小氣泡。 */
     private void stepSubTail(double dt) {
-        sub.tailClock += dt;
-        if (sub.speed() > 14 && sub.tailClock >= 0.32 && bubbles.size() < MAX_BUBBLES) {
-            sub.tailClock = 0;
-            bubbles.add(new Bubble(sub.x - sub.dir * (AquariumSubmarine.W / 2 + 1), sub.y + 1,
-                    rnd.nextDouble() * 6.28, 1));
+        for (AquariumSubmarine m : allSubs()) {
+            m.tailClock += dt;
+            if (m.speed() > 14 && m.tailClock >= 0.32 && bubbles.size() < MAX_BUBBLES) {
+                m.tailClock = 0;
+                bubbles.add(new Bubble(m.x - m.dir * (AquariumSubmarine.W / 2 + 1), m.y + 1,
+                        rnd.nextDouble() * 6.28, 1));
+            }
         }
     }
 
