@@ -35,7 +35,9 @@ public final class AquariumSyncHub {
     public static final long HEARTBEAT_SECONDS = 5;
     public static final String HEARTBEAT_COMMENT = "keepalive";
 
-    public static final Set<String> TYPES = Set.of("feed", "bubble", "poke", "scrub");
+    public static final Set<String> TYPES = Set.of("feed", "bubble", "poke", "scrub", "torpedo");
+    /** #1468 泡泡魚雷：單一 client 每秒最多幾發（客戶端冷卻約 0.9 秒，這裡再擋一次防洗版）。 */
+    public static final int TORPEDO_PER_SECOND = 2;
     /** #1235 三種飼料：一般薄片、豐年蝦、海藻沉底錠。 */
     public static final Set<String> FOOD_TYPES = Set.of("flake", "shrimp", "algae");
     public static final String DEFAULT_FOOD = "flake";
@@ -98,6 +100,7 @@ public final class AquariumSyncHub {
     private final SlidingWindowLimiter ipLimiter;
     private final SlidingWindowLimiter subClientLimiter;
     private final SlidingWindowLimiter subIpLimiter;
+    private final SlidingWindowLimiter torpedoLimiter;
     private final AquariumSubControl subControl;
     private final int maxSubscribers;
     private ScheduledExecutorService scheduler;
@@ -117,6 +120,7 @@ public final class AquariumSyncHub {
         this.subControl = subControl;
         this.subClientLimiter = new SlidingWindowLimiter(SUB_EVENTS_PER_SECOND, nanoClock);
         this.subIpLimiter = new SlidingWindowLimiter(SUB_IP_EVENTS_PER_SECOND, nanoClock);
+        this.torpedoLimiter = new SlidingWindowLimiter(TORPEDO_PER_SECOND, nanoClock);
         this.maxSubscribers = Math.max(1, maxSubscribers);
         this.clientLimiter = new SlidingWindowLimiter(perClientPerSecond, nanoClock);
         this.ipLimiter = new SlidingWindowLimiter(perIpPerSecond, nanoClock);
@@ -311,6 +315,13 @@ public final class AquariumSyncHub {
      * 同上；feed 可帶 foodType（null／空白視為 flake，其餘須在白名單），非 feed 時忽略 foodType。
      */
     public Result publish(String clientId, String type, Double x, Double y, String ip, String foodType) {
+        return publish(clientId, type, x, y, ip, foodType, null);
+    }
+
+    /**
+     * 同上；#1468 torpedo 另帶 dir（-1／1），而且發射者要有開出的潛水艇，另有更嚴的每秒上限。
+     */
+    public Result publish(String clientId, String type, Double x, Double y, String ip, String foodType, Double dir) {
         if (!isValidClientId(clientId)) {
             return new Result(Outcome.BAD_REQUEST, "clientId 不合法");
         }
@@ -328,9 +339,20 @@ public final class AquariumSyncHub {
                 return new Result(Outcome.BAD_REQUEST, "foodType 不在白名單");
             }
         }
+        boolean torpedo = "torpedo".equals(t);
+        if (torpedo && !subControl.hasBoat(clientId)) {
+            return new Result(Outcome.CONFLICT, "要先開出潛水艇才能發射");
+        }
         String ipKey = ip == null || ip.isBlank() ? "unknown" : ip;
         if (!ipLimiter.tryAcquire(ipKey) || !clientLimiter.tryAcquire(clientId)) {
             return new Result(Outcome.RATE_LIMITED, "事件太頻繁");
+        }
+        if (torpedo && !torpedoLimiter.tryAcquire(clientId)) {
+            return new Result(Outcome.RATE_LIMITED, "魚雷冷卻中");
+        }
+        if (torpedo) {
+            // 發射也算在操作，自己的艇不會因此被當成閒置收起
+            subControl.touch(clientId);
         }
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("clientId", clientId);
@@ -339,6 +361,9 @@ public final class AquariumSyncHub {
         payload.put("y", clamp01(y));
         if (food != null) {
             payload.put("foodType", food);
+        }
+        if (torpedo) {
+            payload.put("dir", dir != null && dir < 0 ? -1 : 1);
         }
         broadcast("action", gson.toJson(payload), clientId);
         return new Result(Outcome.OK, "ok", food);

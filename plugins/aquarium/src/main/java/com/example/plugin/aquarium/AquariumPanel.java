@@ -77,7 +77,7 @@ public final class AquariumPanel extends JPanel {
     static final String NOTE_OTHER = "有人正在駕駛潛水艇";
     /** #1466 潛水艇滿了（伺服器 409 reason=full）時的一行安靜提示。 */
     static final String NOTE_FULL = "潛水艇滿了（最多 4 台），等一下再開";
-    static final String NOTE_TIP = "點一下水族箱後，用方向鍵或 WASD 駕駛潛水艇；停手一陣子或點到別處就自動交還。";
+    static final String NOTE_TIP = "點一下水族箱後，用方向鍵或 WASD 駕駛潛水艇、空白鍵發射泡泡魚雷；停手一陣子或點到別處就自動交還。";
 
     /** 餵食按鈕：id 與網頁共養缸同一組（flake／shrimp／algae），說明字對齊網頁。 */
     static final String[][] FOODS = {
@@ -222,8 +222,15 @@ public final class AquariumPanel extends JPanel {
         release.setToolTipText("放一隻新幼魚到共養缸（與網頁版同一缸；魚會老去，缸不會自動補魚）");
         release.addActionListener(e -> showReleaseMenu(release));
         releaseButton = release;
+        // #1468 泡泡魚雷：不搶焦點的按鈕（沒鍵盤也能發射）；駕駛時也可按空白鍵
+        CandyButton torpedo = new CandyButton("魚雷", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
+        torpedo.setFont(UiFonts.chinesePlain(12));
+        torpedo.setFocusable(false);
+        torpedo.setToolTipText("潛水艇發射泡泡魚雷：不傷魚，打到魚只會嚇散，打到別人的潛水艇會震開；駕駛時也可按空白鍵");
+        torpedo.addActionListener(e -> fireTorpedo());
         JPanel buttons = clearPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         buttons.add(release);
+        buttons.add(torpedo);
         buttons.add(bubble);
         JPanel top = new JPanel(new BorderLayout(6, 0)) {
             @Override
@@ -583,6 +590,68 @@ public final class AquariumPanel extends JPanel {
 
     // ---------------------------------------------------------------- 互動
 
+    // ---------------------------------------------------------------- 泡泡魚雷（#1468）
+
+    private long lastTorpedoAt = Long.MIN_VALUE / 2;
+
+    /**
+     * 自己的潛水艇發射一顆泡泡魚雷（空白鍵或「魚雷」鈕）。沒在開時先開出自己的艇（滿了就安靜提示）。
+     * 有本機冷卻；有連線時同步給同缸的人。回傳是否發射。
+     */
+    boolean fireTorpedo() {
+        long now = clockMs.getAsLong();
+        if (now - lastTorpedoAt < AquariumTorpedo.COOLDOWN_MS) {
+            return false;
+        }
+        if (!subSession && !beginSession(now)) {
+            return false;
+        }
+        lastInputAt = now;
+        AquariumTorpedo t = sim.fireFrom(sim.sub());
+        if (t == null) {
+            return false;
+        }
+        lastTorpedoAt = now;
+        if (live && subSync.multi()) {
+            double nx = t.x / Math.max(1, sim.width());
+            double ny = t.y / Math.max(1, sim.height());
+            int dir = t.dir;
+            if (subSync.mine() != null) {
+                sendTorpedo(nx, ny, dir);
+            } else {
+                // 剛開出艇、伺服器還沒確認：等一下再送，免得比 claim 先到被擋
+                Timer later = new Timer(400, e -> sendTorpedo(nx, ny, dir));
+                later.setRepeats(false);
+                later.start();
+            }
+        }
+        return true;
+    }
+
+    private void sendTorpedo(double nx, double ny, int dir) {
+        AquariumApi api = currentApi();
+        if (api == null || !live) {
+            return;
+        }
+        try {
+            net.execute(() -> api.torpedo(nx, ny, dir));
+        } catch (RejectedExecutionException ignored) {
+            // 送不出去就只在本機飛
+        }
+    }
+
+    /** 開始本機駕駛（領取／開出自己的艇）；被擋下回 false。 */
+    private boolean beginSession(long now) {
+        if (!subSync.requestDrive(poseNorm())) {
+            return false;
+        }
+        subSession = true;
+        lastInputAt = now;
+        timer.setDelay(DRIVE_FRAME_MS);
+        sim.setSubMode(AquariumSubmarine.Mode.DRIVE, null);
+        return true;
+    }
+
     /** 短點水族箱（放開時）：水裡就灑飼料。 */
     void tapAt(double x, double y) {
         if (y < sim.floor()) {
@@ -708,6 +777,11 @@ public final class AquariumPanel extends JPanel {
             case "scrub":
                 sim.remoteScrub(x, y);
                 return "scrub";
+            case "torpedo": {
+                double d = jsonNumber(o, "dir");
+                sim.launchTorpedo(x, y, !Double.isNaN(d) && d < 0 ? -1 : 1, null);
+                return "torpedo";
+            }
             default:
                 return null;
         }
@@ -1160,11 +1234,7 @@ public final class AquariumPanel extends JPanel {
         boolean keys = input.active();
         String role = subSync.status();
         if (keys && !subSession) {
-            if (subSync.requestDrive(poseNorm())) {
-                subSession = true;
-                lastInputAt = now;
-                timer.setDelay(DRIVE_FRAME_MS);
-            }
+            beginSession(now);
         } else if (subSession) {
             if (keys) {
                 lastInputAt = now;
@@ -1474,6 +1544,15 @@ public final class AquariumPanel extends JPanel {
                 case KeyEvent.VK_RIGHT:
                 case KeyEvent.VK_D:
                     in.right = down;
+                    return true;
+                case KeyEvent.VK_SPACE:
+                    // #1468 駕駛時空白鍵發射泡泡魚雷；沒在開就不攔（不影響其他用途）
+                    if (!subSession) {
+                        return false;
+                    }
+                    if (down) {
+                        fireTorpedo();
+                    }
                     return true;
                 default:
                     return false;

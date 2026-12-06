@@ -124,6 +124,16 @@ public final class AquariumSubControl {
         return Outcome.OK;
     }
 
+    /** #1468 發射魚雷等操作：自己那台的閒置計時重來；沒開回 false。 */
+    public synchronized boolean touch(String clientId) {
+        Boat b = clientId == null ? null : boats.get(clientId);
+        if (b == null) {
+            return false;
+        }
+        b.lastInputAt = clock.getAsLong();
+        return true;
+    }
+
     /** 收起自己的潛水艇；沒有開回 false。 */
     public synchronized boolean release(String clientId) {
         if (clientId == null || !boats.containsKey(clientId)) {

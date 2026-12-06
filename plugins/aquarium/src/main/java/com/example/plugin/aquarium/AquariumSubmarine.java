@@ -57,6 +57,50 @@ final class AquariumSubmarine {
     String label;
     /** #1466 別人的艇要跟到的位置。 */
     AquariumSubSync.Norm target;
+    /** #1468／#1469 被撞時的畫面偏移（缸格）與速度，會自己彈回來；不影響同步位置。 */
+    double kickX;
+    double kickY;
+    double kickVx;
+    double kickVy;
+    /** 被撞後艇身小晃的剩餘秒數。 */
+    double wobble;
+
+    /** 被魚雷打中或撞到：往 (dx, dy) 方向震開一下並小晃；自己在開時也真的推開一點。 */
+    void knock(double dx, double dy, double strength, double wobbleS) {
+        double d = Math.max(0.001, Math.hypot(dx, dy));
+        kickVx += dx / d * strength;
+        kickVy += dy / d * strength * 0.5;
+        wobble = Math.max(wobble, wobbleS);
+        if (mode == Mode.DRIVE) {
+            vx += dx / d * strength * 0.6;
+            vy += dy / d * strength * 0.3;
+        }
+    }
+
+    /** 畫面偏移彈回、晃動遞減（每格呼叫）。 */
+    void stepKick(double dt) {
+        if (!(dt > 0)) {
+            return;
+        }
+        kickX += kickVx * dt;
+        kickY += kickVy * dt;
+        double damp = Math.exp(-7 * dt);
+        kickVx *= damp;
+        kickVy *= damp;
+        double back = Math.exp(-3.5 * dt);
+        kickX *= back;
+        kickY *= back;
+        wobble = Math.max(0, wobble - dt);
+    }
+
+    /** 畫的位置（含震開偏移與晃動）。 */
+    double drawX() {
+        return x + kickX;
+    }
+
+    double drawY(double time) {
+        return y + kickY + (wobble > 0 ? Math.sin(time * 38) * Math.min(1.5, wobble * 3) : 0);
+    }
     private boolean placed;
     private boolean onCruise;
 
