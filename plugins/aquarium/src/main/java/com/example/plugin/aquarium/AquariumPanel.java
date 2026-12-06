@@ -1377,6 +1377,8 @@ public final class AquariumPanel extends JPanel {
                     if (SwingUtilities.isRightMouseButton(e)) {
                         addBubble(p[0], p[1]);
                     } else if (decor != null) {
+                        // 點擺飾只觸發擺飾效果，放開時不灑飼料
+                        pointer.cancel();
                         clickDecor(decor);
                     } else if (sim.sub().hit(p[0], p[1], 3)) {
                         // 點潛水艇只取得焦點（準備駕駛），不在它身上灑飼料、也不吐泡
