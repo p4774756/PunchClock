@@ -71,7 +71,7 @@ public class Issue1390ShotsTest {
                 303_000L, "syshelper-plugin-peer-transfer.jar"));
         rows.add(active("web-action", "網頁操作", "時間到時自動開啟指定網址並操作頁面；時間在「定時工作」設定", false, true,
                 "v1.0.0", 683_000L, "syshelper-plugin-web-action.jar"));
-        rows.add(active("aquarium", "像素水族箱", "低調的像素魚缸；啟用連線後與網頁版共養同一缸", true, true, "v1.0.1",
+        rows.add(active("aquarium", "像素水族箱", "低調的像素魚缸；啟用連線後與大家共養同一缸", true, true, "v1.0.1",
                 70_000L, "syshelper-plugin-pixel-aquarium.jar"));
         rows.add(new PluginCatalog.Row("pdf-tagger", "PDF 標籤", "幫 PDF 表單標 AcroForm 欄位（本機資料夾直接讀寫）",
                 PluginCatalog.RowKind.OFFICIAL_REMOVED, true, "v1.0.0", null, "syshelper-plugin-pdf-tagger.jar",

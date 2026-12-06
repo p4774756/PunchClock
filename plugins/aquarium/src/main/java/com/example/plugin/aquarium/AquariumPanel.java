@@ -95,7 +95,7 @@ public final class AquariumPanel extends JPanel {
     /** #1459 飼料圖示 8×8 放大 2 倍、生物圖示 22×16 放大 2 倍。 */
     static final int FOOD_ICON_SCALE = 2;
     static final int SPECIES_ICON_SCALE = 2;
-    static final String OFFLINE_TEXT = "離線展示缸（啟用連線後與網頁版同缸）";
+    static final String OFFLINE_TEXT = "離線展示缸（啟用連線後與大家同缸）";
     static final String PREF_NODE = "com/example/punchclock/aquarium";
     static final String PREF_FOOD = "foodType";
     /** #1470 貝殼燈本機夜燈（對齊網頁 punchclock.aquarium.nightLight），只影響自己的畫面。 */
@@ -238,7 +238,7 @@ public final class AquariumPanel extends JPanel {
         CandyButton release = new CandyButton("放魚", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
         release.setFont(UiFonts.chinesePlain(12));
         release.setFocusable(false);
-        release.setToolTipText("放一隻新幼魚到共養缸（與網頁版同一缸；魚會老去，缸不會自動補魚）");
+        release.setToolTipText("放一隻新幼魚到共養缸（與大家同一缸；魚會老去，缸不會自動補魚）");
         release.addActionListener(e -> showReleaseMenu(release));
         releaseButton = release;
         // #1468 泡泡魚雷：不搶焦點的按鈕（沒鍵盤也能發射）；駕駛時也可按空白鍵
@@ -461,7 +461,7 @@ public final class AquariumPanel extends JPanel {
         boolean murky = live && !failed && !state.clear;
         status.setText(text);
         waterHint.setText(!quietText.isEmpty() ? quietText : (murky ? WATER_HINT : ""));
-        String tip = (live ? "與網頁版同一缸。" : "") + (murky ? "水質 0–100，80 以上算清澈；在網頁版餵藻類能讓水變清。" : "") + HINT;
+        String tip = (live ? "與大家同一缸。" : "") + (murky ? "水質 0–100，80 以上算清澈；餵藻類能讓水變清。" : "") + HINT;
         status.setToolTipText(tip);
         waterHint.setToolTipText(tip);
         updateNote();

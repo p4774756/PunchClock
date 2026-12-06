@@ -31,7 +31,7 @@ public class Issue1434ToolsCardLayoutTest {
     private static List<AnimeShell.ExtraNavItem> items() {
         return List.of(
                 new AnimeShell.ExtraNavItem("git-tools", "Git", GIT_DESC, "plugin", 7),
-                new AnimeShell.ExtraNavItem("pixel-aquarium", "水族箱", "低調的像素魚缸；啟用連線後與網頁版共養同一缸", "plugin", 5),
+                new AnimeShell.ExtraNavItem("pixel-aquarium", "水族箱", "低調的像素魚缸；啟用連線後與大家共養同一缸", "plugin", 5),
                 new AnimeShell.ExtraNavItem("json-sql-formatter", "格式化", "離線 JSON／SQL 排版、壓縮、跳脫與語法檢查，內容不會離開這台電腦", "plugin", 6),
                 new AnimeShell.ExtraNavItem("pdf-tagger", "PDF 標籤", "幫 PDF 表單標 AcroForm 欄位（本機資料夾直接讀寫）", "plugin", 8),
                 new AnimeShell.ExtraNavItem("taiwan-id", "身分證", "產生與驗證臺灣身分證字號（僅供開發測試）", "id-card", 9));

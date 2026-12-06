@@ -8,14 +8,14 @@ import javax.swing.JComponent;
 
 /**
  * 外部外掛：像素水族箱（#1295，#1361 拆成獨立 jar）。純 Swing 2D，沒網路時是離線展示缸；
- * 啟用連線後與網頁版同一缸。分頁沒顯示時完全不繪製、不連網，也不彈窗或發聲。
+ * 啟用連線後與大家同一缸。分頁沒顯示時完全不繪製、不連網，也不彈窗或發聲。
  */
 public final class PixelAquariumPlugin implements SysHelperPlugin {
 
     public static final String ID = "pixel-aquarium";
     public static final String TITLE = "像素水族箱";
     public static final String NAV_LABEL = "水族箱";
-    public static final String TOOLTIP = "低調的像素魚缸；啟用連線後與網頁版共養同一缸";
+    public static final String TOOLTIP = "低調的像素魚缸；啟用連線後與大家共養同一缸";
 
     private AquariumPanel panel;
 
