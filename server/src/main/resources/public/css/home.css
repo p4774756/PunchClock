@@ -1,0 +1,237 @@
+/* #1464 個人介紹首頁：與下載／主控台共用海軍藍調，無動畫、無 canvas。 */
+
+:root {
+  --home-navy: #163a70;
+  --home-blue: #3a7ac4;
+  --home-blue-deep: #204e96;
+  --home-ice: #f8fbff;
+  --home-line: #a8d0f2;
+  --home-ink: #142440;
+  --home-muted: #3d4f68;
+  --home-page: #0a1628;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body.home-page {
+  background:
+    radial-gradient(1200px 620px at 16% -8%, #1a3a64 0%, transparent 58%),
+    radial-gradient(900px 520px at 110% 110%, #12304f 0%, transparent 52%),
+    var(--home-page);
+  color: var(--home-ink);
+  font-family: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+}
+
+.home-shell {
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1.25rem;
+}
+
+.home-card {
+  box-sizing: border-box;
+  width: min(100%, 920px);
+  display: grid;
+  grid-template-columns: minmax(260px, 38%) 1fr;
+  background: var(--home-ice);
+  border: 6px solid var(--home-navy);
+  outline: 2px solid var(--home-line);
+  outline-offset: -8px;
+  border-radius: 10px;
+  box-shadow: 3px 4px 0 rgba(0, 0, 0, 0.31);
+  overflow: hidden;
+}
+
+.home-photo {
+  margin: 0;
+  background: #12233c;
+  min-height: 100%;
+}
+
+.home-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 18%;
+}
+
+.home-copy {
+  box-sizing: border-box;
+  padding: 1.7rem 1.8rem 1.55rem;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.home-brand {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--home-blue);
+}
+
+.home-copy h1 {
+  margin: 0.28rem 0 0;
+  font-size: 1.7rem;
+  line-height: 1.25;
+  color: var(--home-navy);
+}
+
+.home-handle {
+  margin: 0.3rem 0 1rem;
+  color: var(--home-muted);
+  font-size: 0.98rem;
+}
+
+.home-body {
+  margin: 0 0 0.7rem;
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.home-body:last-of-type {
+  margin-bottom: 1.05rem;
+}
+
+.home-mail {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 1.2rem;
+  padding: 0.45rem 0.8rem;
+  border: 2px solid var(--home-navy);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--home-navy);
+  font: inherit;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.home-mail:hover,
+.home-mail:focus-visible {
+  background: #eef4fb;
+}
+
+.home-mail:focus-visible {
+  outline: 3px solid #f8dc6e;
+  outline-offset: 2px;
+}
+
+.home-mail-ico {
+  font-style: normal;
+}
+
+.home-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.home-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.55rem 1.15rem;
+  font-weight: 700;
+  text-decoration: none;
+  border-radius: 4px;
+  border: 3px solid var(--home-navy);
+}
+
+.home-btn-primary {
+  color: var(--home-ice);
+  background: var(--home-blue);
+}
+
+.home-btn-primary:hover,
+.home-btn-primary:focus-visible {
+  background: var(--home-blue-deep);
+}
+
+.home-btn-secondary {
+  color: var(--home-navy);
+  background: #fff;
+}
+
+.home-btn-secondary:hover,
+.home-btn-secondary:focus-visible {
+  background: #eef4fb;
+}
+
+.home-btn:focus-visible {
+  outline: 3px solid #f8dc6e;
+  outline-offset: 2px;
+}
+
+.home-donate {
+  margin-top: 1.15rem;
+  align-self: flex-start;
+  color: var(--home-muted);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.home-donate:hover,
+.home-donate:focus-visible {
+  color: var(--home-navy);
+  text-decoration: underline;
+}
+
+.home-donate:focus-visible {
+  outline: 3px solid #f8dc6e;
+  outline-offset: 2px;
+}
+
+@media (max-width: 720px) {
+  .home-shell {
+    align-items: stretch;
+    padding: 0.85rem 0.75rem 1.15rem;
+  }
+
+  .home-card {
+    grid-template-columns: 1fr;
+    width: 100%;
+  }
+
+  .home-photo {
+    height: 240px;
+    min-height: 240px;
+  }
+
+  .home-photo img {
+    height: 240px;
+    object-position: 50% 16%;
+  }
+
+  .home-copy {
+    padding: 1.15rem 1.05rem 1.25rem;
+  }
+
+  .home-copy h1 {
+    font-size: 1.38rem;
+  }
+
+  .home-actions {
+    flex-direction: column;
+  }
+
+  .home-btn {
+    width: 100%;
+  }
+}

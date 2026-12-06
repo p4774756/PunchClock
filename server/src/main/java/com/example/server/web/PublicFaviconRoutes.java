@@ -6,7 +6,7 @@ import io.javalin.http.Context;
 import java.io.IOException;
 import java.io.InputStream;
 
-/** 站點根路徑 favicon，以及首頁狀態卡的火辣女特助頭像。 */
+/** 站點根路徑 favicon。 */
 public final class PublicFaviconRoutes {
 
     private PublicFaviconRoutes() {
@@ -18,7 +18,6 @@ public final class PublicFaviconRoutes {
         app.get("/apple-touch-icon.png", ctx -> send(ctx, "/public/apple-touch-icon.png", "image/png"));
         app.get("/icon-192.png", ctx -> send(ctx, "/public/icon-192.png", "image/png"));
         app.get("/icon-512.png", ctx -> send(ctx, "/public/icon-512.png", "image/png"));
-        app.get("/img/oki-avatar.webp", ctx -> send(ctx, "/public/img/oki-avatar.webp", "image/webp"));
     }
 
     private static void send(Context ctx, String path, String contentType) {

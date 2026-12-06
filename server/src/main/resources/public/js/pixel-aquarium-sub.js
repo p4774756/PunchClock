@@ -9,8 +9,9 @@
  * 沒在駕駛的視窗用 stepSub 的 remote 參數跟著伺服器位置走（內插）。連不上時維持本機單機。
  * 不寫入任何共養數值。
  */
-import { setSubmarine } from './pixel-aquarium-dodge.js';
-import { PUFF_TIME } from './pixel-aquarium-sim.js';
+/* #1464 網頁前端已移除；本檔只留給 App 外掛 scripts/export-aquarium-sprites.mjs 讀取精靈格。 */
+const PUFF_TIME = 1.35;
+function setSubmarine() {}
 
 export const SUB_W = 22;
 export const SUB_H = 13;

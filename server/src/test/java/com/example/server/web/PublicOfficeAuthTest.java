@@ -26,7 +26,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-/** 首頁像素水族箱公開、裝置頁需登入才看得到裝置、管理 API／WS 仍需登入。 */
+/** 首頁個人介紹公開、裝置頁需登入才看得到裝置、管理 API／WS 仍需登入。 */
 public class PublicOfficeAuthTest {
 
 
@@ -73,14 +73,16 @@ public class PublicOfficeAuthTest {
     }
 
     @Test
-    public void guestsCanOpenAquariumHome() throws Exception {
+    public void guestsCanOpenPublicHome() throws Exception {
         HttpResponse<String> response = send("GET", "/", null);
         assertEquals(200, response.statusCode());
         String body = response.body();
-        assertTrue(body.contains("data-aquarium-canvas"));
-        assertTrue(body.contains("pixel-aquarium.js"));
-        assertTrue(body.contains("/css/pixel-aquarium.css?v="));
-        assertTrue(body.contains("href=\"/console.html\" aria-label=\"裝置管理\""));
+        assertTrue(body.contains("class=\"home-card\""));
+        assertTrue(body.contains("/home.js"));
+        assertTrue(body.contains("/css/home.css?v="));
+        assertTrue(body.contains("href=\"/console.html\">裝置主控台</a>"));
+        assertFalse(body.contains("pixel-aquarium"));
+        assertFalse(body.contains("data-aquarium-canvas"));
         assertFalse(body.contains("office-page.js"));
         assertFalse(body.contains("private-team"));
         assertFalse(body.contains("three.module"));
@@ -123,12 +125,12 @@ public class PublicOfficeAuthTest {
 
     @Test
     public void unversionedJsAndCssMustRevalidate() throws Exception {
-        HttpResponse<String> js = send("GET", "/js/pixel-aquarium.js", null);
+        HttpResponse<String> js = send("GET", "/js/home.js", null);
         assertEquals(200, js.statusCode());
         String jsCache = js.headers().firstValue("cache-control").orElse("");
         assertTrue(jsCache.contains("no-cache") || jsCache.contains("must-revalidate"));
         assertFalse(jsCache.contains("max-age=86400"));
-        HttpResponse<String> css = send("GET", "/css/pixel-aquarium.css", null);
+        HttpResponse<String> css = send("GET", "/css/home.css", null);
         assertEquals(200, css.statusCode());
         String cssCache = css.headers().firstValue("cache-control").orElse("");
         assertTrue(cssCache.contains("no-cache") || cssCache.contains("must-revalidate"));
@@ -140,19 +142,14 @@ public class PublicOfficeAuthTest {
         HttpResponse<String> home = send("GET", "/", null);
         assertEquals(200, home.statusCode());
         java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("src=\"(/js/v-[^/]+/pixel-aquarium\\.js)\"")
+                .compile("src=\"(/js/v-[^/]+/home\\.js)\"")
                 .matcher(home.body());
         assertTrue(home.body(), m.find());
         String versioned = m.group(1);
         HttpResponse<String> entry = send("GET", versioned, null);
         assertEquals(200, entry.statusCode());
         assertTrue(entry.headers().firstValue("cache-control").orElse("").contains("max-age=86400"));
-        assertTrue(entry.body().contains("mountPixelAquarium"));
-        String simPath = versioned.replace("/pixel-aquarium.js", "/pixel-aquarium-sim.js");
-        HttpResponse<String> sim = send("GET", simPath, null);
-        assertEquals(200, sim.statusCode());
-        assertTrue(sim.headers().firstValue("cache-control").orElse("").contains("max-age=86400"));
-        assertTrue(sim.body().contains("stepAquarium"));
+        assertTrue(entry.body().contains("mountHomeContact"));
     }
 
     @Test
@@ -229,8 +226,8 @@ public class PublicOfficeAuthTest {
             assertFalse(body.contains("data-tab=\"devices\">任務</button>"));
             assertFalse(body.contains("<h2 id=\"consoleSheetTitle\">任務</h2>"));
             assertTrue(body.contains("<title>Oki Reef · 裝置管理 ·"));
-            assertTrue(body.contains("aria-label=\"關閉並回到水族箱\""));
-            assertTrue(body.contains("title=\"回到水族箱\""));
+            assertTrue(body.contains("aria-label=\"關閉並回到首頁\""));
+            assertTrue(body.contains("title=\"回到首頁\""));
             assertTrue(body.contains("class=\"roadmap-close-x console-close-x\""));
             assertTrue(body.contains("href=\"/logout\" data-auth-only>登出</a>"));
             assertTrue(body.contains("class=\"console-head-end\""));
@@ -267,7 +264,7 @@ public class PublicOfficeAuthTest {
         HttpResponse<String> page = send("GET", "/login?next=/console", null);
         assertEquals(200, page.statusCode());
         assertTrue(page.body().contains("name=\"next\" value=\"/console\""));
-        assertTrue(page.body().contains("辦公室"));
+        assertTrue(page.body().contains("回首頁"));
         assertFalse(page.body().contains("神之島"));
     }
 
@@ -299,7 +296,7 @@ public class PublicOfficeAuthTest {
         assertFalse(body.contains("冷卻鎖定中"));
         assertTrue(body.contains("id=\"password\""));
         assertTrue(body.contains("disabled"));
-        assertTrue(body.contains("aria-label=\"回辦公室\""));
+        assertTrue(body.contains("aria-label=\"回首頁\""));
         assertTrue(body.contains("roadmap-close-x"));
         assertFalse(body.contains("← 回辦公室"));
         assertTrue(body.contains("私人女秘書"));
@@ -320,7 +317,7 @@ public class PublicOfficeAuthTest {
         assertTrue(body.contains("[警告] 密碼錯誤"));
         assertFalse(body.contains("剩餘嘗試次數"));
         assertTrue(body.contains(">登入</button>"));
-        assertTrue(body.contains("aria-label=\"回辦公室\""));
+        assertTrue(body.contains("aria-label=\"回首頁\""));
         assertTrue(body.contains("roadmap-close-x"));
         assertFalse(body.contains("← 回辦公室"));
         assertFalse(body.contains("⛔"));
@@ -339,7 +336,7 @@ public class PublicOfficeAuthTest {
     public void homeIsSameForGuestsAndAdmins() throws Exception {
         HttpResponse<String> response = send("GET", "/", adminCookie);
         assertEquals(200, response.statusCode());
-        assertTrue(response.body().contains("data-aquarium-canvas"));
+        assertTrue(response.body().contains("class=\"home-card\""));
         assertFalse(response.body().contains(server.csrfHeaderFromCookie(adminCookie)));
     }
 
