@@ -65,7 +65,7 @@ public final class AquariumPanel extends JPanel {
     static final int FRAME_MS = 60;
     static final long POLL_MS = 30_000L;
     static final long POST_GAP_MS = 1_200L;
-    static final String HINT = "點水面灑飼料；按住或拖曳吐泡泡引魚；滑鼠移到魚身上看名字；點一下水族箱後，用方向鍵或 WASD 駕駛潛水艇";
+    static final String HINT = "點水面灑飼料；點魚逗牠；按住或拖曳吐泡泡引魚；滑鼠移到魚身上看名字；點一下水族箱後，用方向鍵或 WASD 駕駛潛水艇";
     /** 停手這麼久就把潛水艇交還、回到自己游。 */
     static final long DRIVE_IDLE_MS = 20_000L;
     static final int DRIVE_FRAME_MS = 33;
@@ -689,6 +689,13 @@ public final class AquariumPanel extends JPanel {
 
     /** 短點水族箱（放開時）：水裡就灑飼料。 */
     void tapAt(double x, double y) {
+        // #1474 點到魚就逗牠（河豚鼓氣、海龜加速、其他魚轉身短衝），同步給同缸的人
+        AquariumSim.Swimmer fish = sim.pokeTarget(x, y);
+        if (fish != null) {
+            sim.poke(fish, x);
+            sendInteraction("poke", x, y);
+            return;
+        }
         if (y < sim.floor()) {
             dropFood(x, y);
         }

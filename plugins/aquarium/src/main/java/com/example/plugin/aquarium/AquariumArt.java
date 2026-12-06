@@ -404,6 +404,16 @@ final class AquariumArt {
         if (img == null) {
             img = AquariumSprites.creature("tetra", tick, s.dir, look, level);
         }
+        // #1474 河豚被逗鼓氣、從陶罐游出時由小變大
+        scale *= pokeScale(s);
+        if (img != null && level < 2 && (s.creature.visitor || s.creature.shiny)) {
+            // 稀客淡青、閃亮長老淡金的像素光暈
+            double gw = img.getWidth() * scale;
+            double gh = img.getHeight() * scale;
+            int gy = onFloor ? (int) Math.round(floor + 1 - gh / 2) : y;
+            drawPixelHalo(g, s.creature.visitor ? VISITOR_GLOW : SHINY_GLOW, x, gy, gw * 0.95, gh * 1.05,
+                    0.34 + 0.08 * Math.sin(time * 2.4 + s.phase));
+        }
         int drawY = y;
         if (onFloor) {
             AquariumSprites.blitFeetScaled(g, img, x, floor + 1, scale);
@@ -421,6 +431,23 @@ final class AquariumArt {
             g.setColor(new Color(255, 246, 200));
             g.fillRect(x - img.getWidth() / 2 + 1, y - img.getHeight() / 2, 1, 2);
         }
+    }
+
+    static final Color VISITOR_GLOW = new Color(0x9CF6FF);
+    static final Color SHINY_GLOW = new Color(0xFFF0A8);
+
+    /** #1474 鼓氣（快速鼓起、慢慢消）與進場（0.7 → 1）的縮放倍率。 */
+    static double pokeScale(AquariumSim.Swimmer s) {
+        double k = 1;
+        if (s.puff > 0 && "puffer".equals(s.creature.species)) {
+            double t = AquariumSim.PUFF_TIME - s.puff;
+            double env = Math.min(1, Math.min(t / 0.15, s.puff / 0.35));
+            k *= 1 + (AquariumSim.PUFF_SCALE - 1) * Math.max(0, env);
+        }
+        if (s.enter > 0) {
+            k *= 0.7 + 0.3 * (1 - s.enter / AquariumSim.ENTER_TIME);
+        }
+        return k;
     }
 
     static final Color WHISKER = new Color(0xD6DCE6);
