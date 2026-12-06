@@ -39,7 +39,7 @@ final class MacFrames {
                 Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
             }
             System.load(file.toAbsolutePath().toString());
-            allowOverflow();
+            allowOverflow(AppBranding.DISPLAY_NAME);
         } catch (Throwable ignored) {
             // 載入失敗時維持系統原本的行為：視窗上緣停在選單列。
         }
@@ -59,5 +59,5 @@ final class MacFrames {
         return os.startsWith("Mac") || os.startsWith("Darwin");
     }
 
-    private static native void allowOverflow();
+    private static native void allowOverflow(String displayName);
 }

@@ -6,16 +6,29 @@
 /*
  * 這個 JDK 的 AWTWindow 沒有覆寫 constrainFrameRect:toScreen:。
  * AppKit 因此不允許視窗上緣進入選單列：頭（留白）一貼到螢幕頂，整扇視窗就上不去。
- * 只放行標題以「小寶貝」開頭的無邊框主視窗，其餘對話框仍用系統原本的限制。
+ * 只放行標題以顯示名稱（由 Java 傳入 AppBranding.DISPLAY_NAME，例如 SysHelper）開頭的
+ * 無邊框主視窗，其餘對話框仍用系統原本的限制。
  */
 
 static NSRect (*ns_constrain)(id, SEL, NSRect, NSScreen *);
 static int installed;
+static NSString *displayName;
+
+static NSString *punchclock_display_name(void) {
+    return displayName != nil ? displayName : @"SysHelper";
+}
+
+static void punchclock_set_display_name(NSString *name) {
+    if (name == nil || [name length] == 0) {
+        name = @"SysHelper";
+    }
+    displayName = [name copy];
+}
 
 static NSRect punchclock_constrain(id self, SEL cmd, NSRect rect, NSScreen *screen) {
     NSWindow *window = (NSWindow *)self;
     NSString *title = [window title];
-    BOOL main = (title != nil) && [title hasPrefix:@"\u5c0f\u5bf6\u8c9d"];
+    BOOL main = (title != nil) && [title hasPrefix:punchclock_display_name()];
     BOOL borderless = ([window styleMask] & NSWindowStyleMaskTitled) == 0;
     if (main && borderless) {
         return rect;
@@ -27,7 +40,7 @@ static NSRect punchclock_constrain(id self, SEL cmd, NSRect rect, NSScreen *scre
 }
 
 static void punchclock_apply_display_name(void) {
-    NSString *name = @"\u5c0f\u5bf6\u8c9d";
+    NSString *name = punchclock_display_name();
     [[NSProcessInfo processInfo] setProcessName:name];
     if (NSApp == nil) {
         return;
@@ -61,10 +74,18 @@ static void punchclock_install_class(Class cls, SEL sel, const char *types) {
     free(list);
 }
 
-JNIEXPORT void JNICALL Java_com_example_ui_MacFrames_allowOverflow(JNIEnv *env, jclass clazz) {
-    (void)env;
+JNIEXPORT void JNICALL Java_com_example_ui_MacFrames_allowOverflow(JNIEnv *env, jclass clazz, jstring jname) {
     (void)clazz;
+    if (jname != NULL) {
+        const jchar *chars = (*env)->GetStringChars(env, jname, NULL);
+        if (chars != NULL) {
+            jsize len = (*env)->GetStringLength(env, jname);
+            punchclock_set_display_name([NSString stringWithCharacters:chars length:(NSUInteger)len]);
+            (*env)->ReleaseStringChars(env, jname, chars);
+        }
+    }
     if (installed) {
+        punchclock_apply_display_name();
         return;
     }
     installed = 1;
