@@ -6,10 +6,14 @@ import com.example.server.ServerApp;
 import com.example.server.store.DevStatusModels;
 import com.example.server.store.DevStatusService;
 import com.microsoft.playwright.Browser;
+import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.BrowserType;
+import com.microsoft.playwright.FrameLocator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
+import com.microsoft.playwright.Route;
 import com.microsoft.playwright.options.BoundingBox;
+import com.microsoft.playwright.options.LoadState;
 import com.microsoft.playwright.options.WaitUntilState;
 import io.javalin.Javalin;
 import org.junit.After;
@@ -123,17 +127,71 @@ public class PublicDownloadRoutesTest {
     public void downloadPageMainButtonIsCoreJarWithItsOwnSizeAndMatchingCommand() throws Exception {
         startWithCoreRelease();
         String body = get("/download").body();
-        assertTrue(body.contains("data-download-jar href=\"" + CORE_DOWNLOAD + "\""));
+        assertTrue(body.contains("data-download-jar href=\"" + CORE_DOWNLOAD + "\" target=\"_blank\" rel=\"noopener noreferrer\""));
         assertTrue(body.contains(">下載 SysHelper-core.jar<"));
         assertTrue(body.contains("約 1.5 MB"));
         assertTrue(body.contains("java -Xdock:name=SysHelper -jar SysHelper-core.jar"));
         assertFalse("指令只該出現精簡版檔名", body.contains("<code class=\"download-cmd\">java -Xdock:name=SysHelper -jar SysHelper.jar"));
         assertTrue(body.contains("設定 → 外掛"));
         // 完整版是次要連結，大小各自標示
-        assertTrue(body.contains("<a href=\"" + SYSHELPER_DOWNLOAD + "\">完整版 SysHelper.jar</a>"));
+        assertTrue(body.contains("<a href=\"" + SYSHELPER_DOWNLOAD + "\" target=\"_blank\" rel=\"noopener noreferrer\">完整版 SysHelper.jar</a>"));
         assertTrue(body.contains("約 6.2 MB"));
         assertFalse(body.contains("data-download-full hidden"));
         assertFalse(body.contains("打卡"));
+    }
+
+    @Test
+    public void downloadPageGithubLinksOpenInNewTab() throws Exception {
+        startWithCoreRelease();
+        String body = get("/download").body();
+        assertEquals(2, countOccurrences(body, "target=\"_blank\" rel=\"noopener noreferrer\""));
+        assertTrue(body.contains("href=\"" + CORE_DOWNLOAD + "\" target=\"_blank\" rel=\"noopener noreferrer\""));
+        assertTrue(body.contains("href=\"" + SYSHELPER_DOWNLOAD + "\" target=\"_blank\" rel=\"noopener noreferrer\""));
+    }
+
+    /** #1452：魚缸浮窗是 iframe，直接導向 github.com 會被擋；連結必須開新分頁。 */
+    @Test
+    public void downloadLinksInOverlayIframeOpenNewTab() throws Exception {
+        Assume.assumeTrue("Playwright headless browser not available", chromiumAvailable());
+        startWithCoreRelease();
+        try (Playwright playwright = Playwright.create()) {
+            Browser browser = playwright.chromium().launch(new BrowserType.LaunchOptions().setHeadless(true));
+            try {
+                BrowserContext context = browser.newContext();
+                context.route("https://github.com/**", route -> route.fulfill(
+                        new Route.FulfillOptions().setStatus(200).setContentType("text/plain").setBody("ok")));
+                Page page = context.newPage();
+                try {
+                    // 先開同源頁再塞 iframe，否則 about:blank 會被 X-Frame-Options: SAMEORIGIN 擋住。
+                    page.navigate(base + "/download", new Page.NavigateOptions()
+                            .setWaitUntil(WaitUntilState.DOMCONTENTLOADED));
+                    page.setContent("<!DOCTYPE html><title>host</title>"
+                            + "<iframe data-aquarium-overlay-iframe src=\"" + base + "/download?embed=1\" "
+                            + "style=\"width:720px;height:640px;border:0\"></iframe>");
+                    FrameLocator frame = page.frameLocator("[data-aquarium-overlay-iframe]");
+                    frame.locator("[data-download-jar]").waitFor();
+                    assertEquals("_blank", frame.locator("[data-download-jar]").getAttribute("target"));
+                    assertEquals("noopener noreferrer", frame.locator("[data-download-jar]").getAttribute("rel"));
+                    assertEquals("_blank", frame.locator("[data-download-full] a").getAttribute("target"));
+                    assertEquals("noopener noreferrer", frame.locator("[data-download-full] a").getAttribute("rel"));
+
+                    Page corePopup = page.waitForPopup(() -> frame.locator("[data-download-jar]").click());
+                    corePopup.waitForLoadState(LoadState.DOMCONTENTLOADED);
+                    assertEquals(CORE_DOWNLOAD, corePopup.url());
+                    corePopup.close();
+
+                    Page fullPopup = page.waitForPopup(() -> frame.locator("[data-download-full] a").click());
+                    fullPopup.waitForLoadState(LoadState.DOMCONTENTLOADED);
+                    assertEquals(SYSHELPER_DOWNLOAD, fullPopup.url());
+                    fullPopup.close();
+                } finally {
+                    page.close();
+                }
+                context.close();
+            } finally {
+                browser.close();
+            }
+        }
     }
 
     @Test
@@ -372,6 +430,14 @@ public class PublicDownloadRoutesTest {
                 Collections.emptyList(),
                 Collections.emptySet()
         ), "p4774756/PunchClock");
+    }
+
+    private static int countOccurrences(String haystack, String needle) {
+        int n = 0;
+        for (int i = 0; (i = haystack.indexOf(needle, i)) >= 0; i += needle.length()) {
+            n++;
+        }
+        return n;
     }
 
     private HttpResponse<String> get(String path) throws Exception {
