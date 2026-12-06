@@ -24,7 +24,7 @@ public class Issue1368ToolsShotsTest {
 
     private static List<AnimeShell.ExtraNavItem> items() {
         return List.of(
-                new AnimeShell.ExtraNavItem("pixel-aquarium", "水族箱", "低調的像素魚缸；啟用連線後與網頁版共養同一缸", "plugin", 5),
+                new AnimeShell.ExtraNavItem("pixel-aquarium", "水族箱", "低調的像素魚缸；啟用連線後與大家共養同一缸", "plugin", 5),
                 new AnimeShell.ExtraNavItem("json-sql-formatter", "格式化", "離線 JSON／SQL 排版、壓縮、跳脫與語法檢查，內容不會離開這台電腦", "plugin", 6),
                 new AnimeShell.ExtraNavItem("git-tools", "Git", "查看多個本機 Git 專案的分支與變更，fetch／pull／stash，匯出與套用 patch", "plugin", 7),
                 new AnimeShell.ExtraNavItem("pdf-tagger", "PDF 標籤", "幫 PDF 表單標 AcroForm 欄位（本機資料夾直接讀寫）", "plugin", 8),

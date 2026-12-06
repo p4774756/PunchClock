@@ -1,15 +1,55 @@
 /**
- * 把網頁版 pixel-aquarium-art.js / pixel-aquarium-sub.js 的精靈格輸出成 PNG，
- * 給 SysHelper Swing 水族箱外掛直接貼圖（與 #1359 畫風同一份像素資料）。
+ * 把歷史精靈格輸出成 PNG，給 SysHelper Swing 水族箱外掛直接貼圖
+ * （與 #1359 畫風同一份像素資料）。
+ *
+ * 網頁前端檔已在 #1465 拿掉，這個腳本改從 git 讀 913368ee 的原始檔到暫存目錄再匯出。
+ * 現行 PNG（src/main/resources/aquarium/）才是外掛的來源；只有要重產精靈時才跑這支。
+ *
+ * 用法：在倉庫根目錄執行
+ *   node plugins/aquarium/scripts/export-aquarium-sprites.mjs
  */
 import { deflateSync } from 'zlib';
-import { mkdirSync, writeFileSync } from 'fs';
+import { execFileSync } from 'child_process';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'fs';
 import { dirname, join } from 'path';
-import { fileURLToPath } from 'url';
-import { spriteGrid, gridToPixels, hash2 } from '../../../server/src/main/resources/public/js/pixel-aquarium-art.js';
-import { subGrid, SUB_PROP_FRAMES } from '../../../server/src/main/resources/public/js/pixel-aquarium-sub.js';
+import { fileURLToPath, pathToFileURL } from 'url';
+import { tmpdir } from 'os';
 
-const outDir = join(dirname(fileURLToPath(import.meta.url)), '../src/main/resources/aquarium');
+const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
+const REV = '913368ee';
+const SOURCES = ['pixel-aquarium-art.js', 'pixel-aquarium-sub.js'];
+
+function gitRoot() {
+  return execFileSync('git', ['rev-parse', '--show-toplevel'], {
+    cwd: SCRIPT_DIR,
+    encoding: 'utf8'
+  }).trim();
+}
+
+function extractSources(root) {
+  const dir = mkdtempSync(join(tmpdir(), 'aq-sprites-'));
+  for (const name of SOURCES) {
+    const path = `server/src/main/resources/public/js/${name}`;
+    let body = execFileSync('git', ['show', `${REV}:${path}`], {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 8 * 1024 * 1024
+    });
+    // sub.js 頂層有 import，載入時用不到；拿掉才能單獨匯入 subGrid。
+    if (name === 'pixel-aquarium-sub.js') {
+      body = body.replace(/^import\s+.*?from\s+['"][^'"]+['"];?\n/gm, '');
+    }
+    writeFileSync(join(dir, name), body);
+  }
+  return dir;
+}
+
+const root = gitRoot();
+const srcDir = extractSources(root);
+const { spriteGrid, gridToPixels, hash2 } = await import(pathToFileURL(join(srcDir, 'pixel-aquarium-art.js')).href);
+const { subGrid, SUB_PROP_FRAMES } = await import(pathToFileURL(join(srcDir, 'pixel-aquarium-sub.js')).href);
+
+const outDir = join(SCRIPT_DIR, '../src/main/resources/aquarium');
 mkdirSync(outDir, { recursive: true });
 
 const KINDS = [
@@ -111,4 +151,5 @@ for (const [x, y, s] of [[0, 0, 7], [11, 23, 5], [80, 40, 31], [-3, 9, 101], [31
   samples.push({ x, y, s, v: hash2(x, y, s) });
 }
 writeFileSync(join(outDir, 'hash2-samples.json'), JSON.stringify(samples, null, 2));
+rmSync(srcDir, { recursive: true, force: true });
 console.log(`wrote ${count} sprites and hash samples to ${outDir}`);

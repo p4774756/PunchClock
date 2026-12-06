@@ -80,7 +80,7 @@ public class Issue1368SettingsShotsTest {
                 plugin("peers", "好友與傳檔", "查看在線裝置、傳訊息、傳檔案／資料夾與傳檔狀態"),
                 plugin("pdf-tagger", "PDF 標籤", "幫 PDF 表單標 AcroForm 欄位（本機資料夾直接讀寫）"),
                 plugin("taiwan-id", "身分證產生器", "產生與驗證臺灣身分證字號（僅供開發測試）"),
-                plugin("aquarium", "像素水族箱", "低調的像素魚缸；啟用連線後與網頁版共養同一缸")), null);
+                plugin("aquarium", "像素水族箱", "低調的像素魚缸；啟用連線後與大家共養同一缸")), null);
         refs.pluginSettingsPanel.setExternalVersions(Map.of(
                 "pdf-tagger", "v1.0.0", "taiwan-id", "v1.0.0", "aquarium", "v1.0.1"));
         refs.pluginSettingsPanel.setExternalSizes(Map.of(
