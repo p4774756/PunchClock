@@ -134,6 +134,8 @@ final class AquariumArt {
         drawShafts(g, L, scene, time, false);
         drawSurface(g, L, time);
         drawNightShade(g, scene, fx, w, h);
+        // #1469 頭燈畫在夜燈調暗之後，夜裡才看得出光錐
+        drawHeadlights(g, sim, time, h);
         int murk = murkAlpha(state);
         if (murk > 0) {
             g.setColor(new Color(MURK.getRed(), MURK.getGreen(), MURK.getBlue(), murk));
@@ -515,20 +517,83 @@ final class AquariumArt {
         int frame = (int) Math.floor(time * (sub.speed() > 14 ? 14 : 8)) & 3;
         BufferedImage img = AquariumSubTint.sprite(frame, dir, sub.slot);
         AquariumSprites.blitCentered(g, img, x, y);
-        // 頭燈：往前一小道光
-        if (img != null) {
-            Composite old = g.getComposite();
-            int nose = dir > 0 ? x + img.getWidth() / 2 : x - img.getWidth() / 2;
-            for (int i = 0; i < 28; i++) {
-                float a = 0.18f * (1 - i / 28f);
-                g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, a));
-                g.setColor(new Color(0xFFE08A));
-                int px = nose + dir * i;
-                int half = 1 + i / 8;
-                g.fillRect(px, y - half, 1, half * 2);
+    }
+
+    static final Color BEAM_WARM = new Color(0xFFD680);
+    static final Color BEAM_SPOT = new Color(0xFFD98A);
+    private static final java.util.Map<Integer, BufferedImage> BEAM_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * #1469 預先畫好的往右探照燈錐：越遠越淡越寬，外圈棋盤抖色（對齊網頁 buildSubArt）。
+     * 依長度快取，之後每幀只 drawImage。
+     */
+    static BufferedImage beamImage(int len) {
+        return BEAM_CACHE.computeIfAbsent(len, AquariumArt::buildBeam);
+    }
+
+    private static BufferedImage buildBeam(int len) {
+        int hh = (int) Math.round(1 + len * 0.32) * 2 + 3;
+        int mid = (hh - 1) / 2;
+        BufferedImage img = new BufferedImage(len, hh, BufferedImage.TYPE_INT_ARGB);
+        int rgb = BEAM_WARM.getRGB() & 0xFFFFFF;
+        for (int i = 0; i < len; i++) {
+            int half = (int) Math.round(1 + (i + 1) * 0.32);
+            double fade = 1 - (i + 1) / (double) len;
+            for (int dy = -half; dy <= half; dy++) {
+                double edge = Math.abs(dy) / (double) Math.max(1, half);
+                if (edge > 0.55 && ((i + dy) & 1) != 0) {
+                    continue;
+                }
+                int y = mid + dy;
+                if (y < 0 || y >= hh) {
+                    continue;
+                }
+                int a = (int) Math.round(255 * fade * (1 - edge * 0.6));
+                img.setRGB(i, y, (a << 24) | rgb);
             }
-            g.setComposite(old);
         }
+        return img;
+    }
+
+    /** 每台艇的頭燈光錐（白天淡、夜間亮），碰到沙地時打出三排暖色光斑。 */
+    private static void drawHeadlights(Graphics2D g, AquariumSim sim, double time, int h) {
+        int len = sim.beamLength();
+        BufferedImage beam = beamImage(len);
+        int mid = (beam.getHeight() - 1) / 2;
+        int top = AquariumBackdrop.SURFACE + 1;
+        int floorY = sim.floor() + 1;
+        java.awt.Shape oldClip = g.getClip();
+        Composite old = g.getComposite();
+        g.clipRect(0, top, sim.width(), Math.max(1, floorY + 3 - top));
+        for (AquariumSubmarine m : sim.allSubs()) {
+            double a = sim.beamStrength(m);
+            if (!(a > 0)) {
+                continue;
+            }
+            int dir = m.dir < 0 ? -1 : 1;
+            int nx = (int) Math.round(m.drawX() + dir * (AquariumSubmarine.W / 2));
+            int ny = (int) Math.round(m.drawY(time) + 1);
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) Math.min(0.9, a * 1.15)));
+            if (dir > 0) {
+                g.drawImage(beam, nx, ny - mid, null);
+            } else {
+                g.drawImage(beam, nx, ny - mid, nx - len, ny - mid + beam.getHeight(),
+                        0, 0, len, beam.getHeight(), null);
+            }
+            // 光錐打在沙地上的暖色亮斑
+            int reach = (int) Math.round(nx + dir * len * 0.62);
+            if (Math.abs(floorY - ny) < beam.getHeight() * 0.7) {
+                g.setColor(BEAM_SPOT);
+                for (int k = 0; k < 3; k++) {
+                    g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER,
+                            (float) Math.max(0, Math.min(0.5, a * (0.5 - k * 0.14)))));
+                    int half = 9 - k * 3;
+                    g.fillRect(reach - half, floorY + k, half * 2, 1);
+                }
+            }
+        }
+        g.setComposite(old);
+        g.setClip(oldClip);
     }
 
     private static void jelly(Graphics2D g, int cx, int top, double scale, double t) {

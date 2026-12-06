@@ -314,12 +314,21 @@ public final class AquariumPanel extends JPanel {
         double dt = Math.min(0.2, (now - lastFrame) / 1e9);
         lastFrame = now;
         pointer.tick(clockMs.getAsLong());
+        // #1469 頭燈夜間加強：依本機時間（貝殼夜燈另外也算）
+        sim.setClockNight(AquariumSim.isNightHour(hourSource.getAsInt()));
         advance(dt);
         pollIfDue();
         if (stream != null) {
             stream.checkIdle(System.currentTimeMillis());
         }
         view.repaint();
+    }
+
+    /** #1469 本機時間的小時（測試可換掉）。 */
+    private java.util.function.IntSupplier hourSource = () -> java.time.LocalTime.now().getHour();
+
+    void setHourForTests(java.util.function.IntSupplier hours) {
+        hourSource = hours;
     }
 
     /** 往前推 dt 秒並重畫小畫布（測試可直接呼叫）。 */
