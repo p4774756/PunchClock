@@ -837,6 +837,55 @@ public final class AquariumPanel extends JPanel {
         }
     }
 
+    // ---------------------------------------------------------------- #1473 寄居蟹、青苔
+
+    /** 測試用：攔下要送出的互動（"type x y"，x、y 為 0~1）。 */
+    private java.util.function.Consumer<String> interactionProbe;
+
+    /**
+     * 點到缸底住民或青苔就處理掉並回 true：點寄居蟹會嚇回罐子；點青苔會刷掉（冒泡、冒愛心、附近魚開心），
+     * 有連線時送 scrub 給同缸的人（#1467 會在對方畫面套用）。
+     */
+    boolean tapCritter(double x, double y) {
+        if (sim.critters().hitHermit(sim, x, y)) {
+            sim.critters().scareHermit();
+            return true;
+        }
+        AquariumSim.Algae patch = sim.algaeAt(x, y);
+        if (patch != null) {
+            sim.scrubAlgae(patch);
+            sendInteraction("scrub", patch.x, patch.y);
+            return true;
+        }
+        return false;
+    }
+
+    /** 滑到寄居蟹或青苔上的提示；都不是回 null。 */
+    String critterTip(double x, double y) {
+        if (sim.critters().hitHermit(sim, x, y)) {
+            return "寄居蟹：點一下會縮回罐子；飼料落在罐子附近會出來夾";
+        }
+        if (sim.algaeAt(x, y) != null) {
+            return "青苔：點一下刷掉";
+        }
+        return null;
+    }
+
+    /** 本機 poke／scrub：測試時交給探針，平常走 #1467 的 sendAction（離線、太頻繁都安靜略過）。 */
+    boolean sendInteraction(String type, double x, double y) {
+        if (interactionProbe != null) {
+            double nx = Math.max(0, Math.min(1, x / Math.max(1, sim.width())));
+            double ny = Math.max(0, Math.min(1, y / Math.max(1, sim.height())));
+            interactionProbe.accept(String.format(java.util.Locale.ROOT, "%s %.3f %.3f", type, nx, ny));
+            return true;
+        }
+        return sendAction(type, x, y);
+    }
+
+    void setInteractionProbeForTests(java.util.function.Consumer<String> probe) {
+        interactionProbe = probe;
+    }
+
     // ---------------------------------------------------------------- 下方餵食列（#1407）＋作者一行（#1445）
 
     private JPanel buildSouthBar() {
@@ -1571,6 +1620,9 @@ public final class AquariumPanel extends JPanel {
                     String decor = SwingUtilities.isRightMouseButton(e) ? null : sim.decorAt(p[0], p[1]);
                     if (SwingUtilities.isRightMouseButton(e)) {
                         addBubble(p[0], p[1]);
+                    } else if (tapCritter(p[0], p[1])) {
+                        // 點寄居蟹／青苔只觸發牠們，放開時不灑飼料
+                        pointer.cancel();
                     } else if (decor != null) {
                         // 點擺飾只觸發擺飾效果，放開時不灑飼料
                         pointer.cancel();
@@ -1622,6 +1674,9 @@ public final class AquariumPanel extends JPanel {
                         tip = AquariumSubTint.name(hov.slot) + "色潛水艇（" + hov.label + "）：同缸的人正在開";
                     } else if (hov != null) {
                         tip = "潛水艇：點一下水族箱後，用方向鍵或 WASD 駕駛";
+                    }
+                    if (s == null && tip == null && p != null) {
+                        tip = critterTip(p[0], p[1]);
                     }
                     if (s == null && tip == null && p != null) {
                         tip = decorTip(sim.decorAt(p[0], p[1]));

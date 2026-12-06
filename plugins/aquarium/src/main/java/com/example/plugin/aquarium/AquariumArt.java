@@ -135,12 +135,17 @@ final class AquariumArt {
                 creature(g, s, time, sim.floor());
             }
         }
+        AquariumCrittersArt.drawHermit(g, sim, time);
+        AquariumCrittersArt.drawSnail(g, sim, false);
         for (AquariumBackdrop.Frond f : scene.fronds) {
             if (!f.back) {
                 drawFrond(g, L, f, time);
             }
         }
         drawTufts(g, L, scene, time);
+        // #1473 青苔與爬玻璃的螺貼在玻璃上，在水草前面（點得到、看得到）
+        AquariumCrittersArt.drawAlgae(g, sim);
+        AquariumCrittersArt.drawSnail(g, sim, true);
         for (AquariumSim.Swimmer s : sim.swimmers()) {
             if (!onFloor(s)) {
                 creature(g, s, time, sim.floor());

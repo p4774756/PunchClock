@@ -53,6 +53,8 @@ public class AquariumFoodTest {
         AquariumSim flake = new AquariumSim(1);
         flake.dropFood(40, 10, AquariumSim.FLAKE);
         AquariumSim algae = new AquariumSim(1);
+        // #1473 缸底的蘋果螺／寄居蟹會吃剩飼料；這裡只看飼料本身停留多久
+        algae.critters().active = false;
         algae.dropFood(40, 10, AquariumSim.ALGAE);
         for (int i = 0; i < 130; i++) {
             flake.step(0.2);
