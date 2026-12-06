@@ -28,6 +28,7 @@ public final class PublicDownloadRoutes {
 
     public void register(Javalin app) {
         app.get("/download", this::downloadPage);
+        app.get("/download.html", this::downloadPage);
         app.get("/download/app.jar", this::downloadJar);
         app.get("/download/" + ClientUpdatePolicy.CORE_RELEASE_JAR_FILENAME, this::downloadCoreJar);
         app.get("/download/SysHelper.jar", this::downloadJar);

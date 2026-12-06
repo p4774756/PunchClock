@@ -59,7 +59,7 @@ Java 多模組專案（Swing 桌面端 + Javalin 伺服器）：桌面端負責�
 | 桌面端自動更新 | `ClientUpdateCoordinator`、`ClientUpdateInstaller`、`HeartbeatService.parseUpdateNotice`、`ClientRelease`、`ClientUpdatePolicy`、`SourceDigest`；僅 `java -jar` 啟動才能就地更新 |
 | 傳檔／直傳 | `PeerFileClient`、`PeerFileRoutes`、`RelayRoutes`、`FileOfferStore`、`RelayStore` |
 | 菜單牆照片 | `PhotoRoutes`、`PhotoStore` |
-| 公開首頁／裝置頁 Dashboard | `index.html` + `home.css` + `home.js`（個人介紹，#1464）、`console.html` + `dashboard.js`、`OfficePublicRoutes`（API）、`DashboardBroadcaster` |
+| 公開首頁／裝置頁 Dashboard | `index.html` + `home.css` + `home.js`（個人介紹，#1464）、`console.html` + `dashboard.js`、`DashboardBroadcaster` |
 
 ## 近期方向（方便對齊歷史）
 

@@ -60,7 +60,9 @@ public class AquariumHomeRoutesTest {
         assertTrue(body.contains("<title>Oki Reef</title>"));
         assertTrue(body.contains("property=\"og:title\" content=\"Oki Reef\""));
         assertTrue(body.contains("aria-label=\"個人介紹\""));
-        assertTrue(body.contains("關於這缸魚的主人"));
+        assertTrue(body.contains("關於我"));
+        assertTrue(body.contains("Oki Reef 是我生活的快照：施工進度"));
+        assertFalse(body.contains("魚缸"));
         assertTrue(body.contains("東海資工畢業"));
         assertTrue(body.contains("— p4774756"));
         assertTrue(body.contains("/img/oki-portrait-blouse.webp"));
@@ -136,29 +138,16 @@ public class AquariumHomeRoutesTest {
         assertEquals(200, download.statusCode());
         assertTrue(download.body().contains("Java"));
         assertTrue(download.body().contains("aria-label=\"回首頁\""));
+        assertEquals(200, get("/download.html").statusCode());
     }
 
     @Test
-    public void publicStatusEndpointsAreReadableWithoutAuth() throws Exception {
-        HttpResponse<String> office = get("/api/office/public");
-        assertEquals(200, office.statusCode());
-        String officeBody = office.body();
-        assertTrue(officeBody.contains("\"success\":true") || officeBody.contains("\"success\": true"));
-        assertTrue(officeBody.contains("okiDirect"));
-        assertFalse("不該洩漏 token", officeBody.toLowerCase().contains("token"));
-        assertFalse("不該洩漏密鑰", officeBody.toLowerCase().contains("secret"));
-        assertFalse("不該洩漏密碼", officeBody.toLowerCase().contains("password"));
-        assertFalse("不該洩漏 authorization", officeBody.toLowerCase().contains("authorization"));
-
-        HttpResponse<String> dev = get("/api/dev-status");
-        assertEquals(200, dev.statusCode());
-        String devBody = dev.body();
-        assertTrue(devBody.contains("\"success\":true") || devBody.contains("\"success\": true"));
-        assertTrue(devBody.contains("\"now\""));
-        assertFalse("不該洩漏 token", devBody.toLowerCase().contains("token"));
-        assertFalse("不該洩漏密鑰", devBody.toLowerCase().contains("secret"));
-        assertFalse("不該洩漏密碼", devBody.toLowerCase().contains("password"));
-        assertFalse("不該洩漏 authorization", devBody.toLowerCase().contains("authorization"));
+    public void unusedPublicStatusGetsAreGone() throws Exception {
+        assertEquals(404, get("/api/office/public").statusCode());
+        assertEquals(404, get("/api/dev-status").statusCode());
+        assertEquals(404, get("/api/dev-machines").statusCode());
+        assertEquals(200, get("/api/aquarium/state").statusCode());
+        assertEquals(200, get("/api/roadmap").statusCode());
     }
 
     @Test

@@ -97,12 +97,9 @@ public class PublicOfficeAuthTest {
     }
 
     @Test
-    public void publicOfficeEndpointWithoutLogin() throws Exception {
+    public void publicOfficeEndpointIsGone() throws Exception {
         HttpResponse<String> response = send("GET", "/api/office/public", null);
-        assertEquals(200, response.statusCode());
-        assertTrue(response.body().contains("\"characters\""));
-        assertTrue(response.body().contains("\"oki\""));
-        assertFalse(response.body().contains("#"));
+        assertEquals(404, response.statusCode());
     }
 
     @Test
@@ -171,18 +168,9 @@ public class PublicOfficeAuthTest {
     }
 
     @Test
-    public void guestsCanReadDevStatusWithoutLogin() throws Exception {
-        HttpResponse<String> status = send("GET", "/api/dev-status", null);
-        assertEquals(200, status.statusCode());
-        assertFalse(status.body().contains("未登入"));
-        assertFalse(status.body().contains("agentRunning"));
-    }
-
-    @Test
-    public void guestsAreDeniedDevMachinesApi() throws Exception {
-        HttpResponse<String> status = send("GET", "/api/dev-machines", null);
-        assertEquals(401, status.statusCode());
-        assertTrue(status.body().contains("請先登入"));
+    public void unusedDevStatusGetsAreGone() throws Exception {
+        assertEquals(404, send("GET", "/api/dev-status", null).statusCode());
+        assertEquals(404, send("GET", "/api/dev-machines", null).statusCode());
     }
 
     @Test

@@ -3,7 +3,6 @@ package com.example.server.web;
 import com.example.server.auth.AuthService;
 import com.example.server.auth.DevStatusTokenAuth;
 import com.example.server.store.DevMachineStore;
-import com.example.server.store.DevStatusModels.Item;
 import com.example.server.store.DevStatusService;
 import com.example.server.store.OkiDirectStore;
 import com.google.gson.Gson;
@@ -15,7 +14,6 @@ import io.javalin.http.HttpStatus;
 
 import java.lang.reflect.Type;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 public final class DevMachineRoutes {
@@ -46,7 +44,6 @@ public final class DevMachineRoutes {
     public void register(Javalin app) {
         app.post("/api/dev-machines/heartbeat", this::heartbeat);
         app.post("/api/dev-machines/oki-direct", this::okiDirect);
-        app.get("/api/dev-machines", this::list);
         app.get("/dev-status", this::devStatusRedirect);
     }
 
@@ -295,70 +292,5 @@ public final class DevMachineRoutes {
             return OkiDirectStore.issueFromNote((String) noteRaw);
         }
         return 0;
-    }
-
-    private void list(Context ctx) {
-        if (!authService.isAuth(ctx)) {
-            ctx.status(HttpStatus.UNAUTHORIZED).json(Map.of(
-                    "success", false,
-                    "message", "請先登入"
-            ));
-            return;
-        }
-        long now = store.currentTimeMillis();
-        DevStatusService.View view = devStatusService.get(now);
-        DevMachineStore.IssueTitleResolver titles = issue -> issueTitle(view, issue);
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("success", true);
-        payload.put("viewer", "admin");
-        payload.put("machines", store.listForApi(now, titles));
-        ctx.json(payload);
-    }
-
-    private static String issueTitle(DevStatusService.View view, int issue) {
-        if (view == null || view.document == null) {
-            return "";
-        }
-        String from = findInItems(view.document.items, issue);
-        if (!from.isEmpty()) {
-            return from;
-        }
-        if (view.document.now != null) {
-            if (view.document.now.current != null) {
-                for (Item item : view.document.now.current) {
-                    if (item != null && item.issue == issue) {
-                        return nullToEmpty(item.title);
-                    }
-                }
-            }
-            if (view.document.now.next != null && view.document.now.next.issue == issue) {
-                return nullToEmpty(view.document.now.next.title);
-            }
-            if (view.document.now.queue != null) {
-                for (var entry : view.document.now.queue) {
-                    Item item = entry.item;
-                    if (item != null && item.issue == issue) {
-                        return nullToEmpty(item.title);
-                    }
-                }
-            }
-        }
-        return "";
-    }
-
-    private static String findInItems(List<Item> items, int issue) {
-        if (items == null) {
-            return "";
-        }
-        for (Item item : items) {
-            if (item != null && item.issue == issue) {
-                return nullToEmpty(item.title);
-            }
-        }
-        return "";
-    }
-
-    private static String nullToEmpty(String s) {
-        return s == null ? "" : s;
     }
 }

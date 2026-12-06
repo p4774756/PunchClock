@@ -26,12 +26,10 @@ import com.example.server.web.ClientEventRoutes;
 import com.example.server.web.DashboardBroadcaster;
 import com.example.server.web.GraffitiRoutes;
 import com.example.server.web.JournalRoutes;
-import com.example.server.web.OfficePublicRoutes;
 import com.example.server.web.PublicDownloadRoutes;
 import com.example.server.web.PublicFaviconRoutes;
 import com.example.server.web.RelayRoutes;
 import com.example.server.web.DevMachineRoutes;
-import com.example.server.web.DevStatusRoutes;
 import com.example.server.store.DevMachineStore;
 import com.example.server.web.RoadmapRoutes;
 import com.example.server.web.RouteSupport;
@@ -88,8 +86,6 @@ public final class ServerApp {
     private final JournalStore journalStore;
     private final JournalRoutes journalRoutes;
     private final RoadmapRoutes roadmapRoutes;
-    private final DevStatusRoutes devStatusRoutes;
-    private final OfficePublicRoutes officePublicRoutes;
     private final DevMachineStore devMachineStore;
     private final DevMachineRoutes devMachineRoutes;
     private final ClientReleaseService clientReleaseService;
@@ -144,8 +140,6 @@ public final class ServerApp {
                 ? devStatusService
                 : new DevStatusService(new GithubDevStatusClient());
         this.devMachineStore = new DevMachineStore();
-        this.devStatusRoutes = new DevStatusRoutes(status, devMachineStore);
-        this.officePublicRoutes = new OfficePublicRoutes(devMachineStore, status);
         this.devMachineRoutes = new DevMachineRoutes(this.authService, devMachineStore, status, gson);
         this.roadmapRoutes = new RoadmapRoutes(roadmapService != null
                 ? roadmapService
@@ -259,10 +253,8 @@ public final class ServerApp {
         chatRoutes.register(app);
         graffitiRoutes.register(app);
         journalRoutes.register(app);
-        officePublicRoutes.register(app);
         new PublicDownloadRoutes(clientReleaseService).register(app);
         roadmapRoutes.register(app);
-        devStatusRoutes.register(app);
         devMachineRoutes.register(app);
         PublicFaviconRoutes.register(app);
         aquariumSyncRoutes.register(app);

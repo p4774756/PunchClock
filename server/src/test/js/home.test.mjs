@@ -13,7 +13,7 @@ test('首頁是個人介紹，有作者文案、照片與兩個入口，沒有�
   const css = readFileSync(join(publicRoot, 'css/home.css'), 'utf8');
   assert.match(html, /<title>Oki Reef<\/title>/);
   assert.match(html, /aria-label="個人介紹"/);
-  assert.match(html, /關於這缸魚的主人/);
+  assert.match(html, /關於我/);
   assert.match(html, /東海資工畢業，寫程式快十年。/);
   assert.match(html, /— p4774756/);
   assert.match(html, /oki-portrait-blouse\.webp/);
