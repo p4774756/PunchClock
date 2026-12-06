@@ -102,6 +102,8 @@ public final class AquariumPanel extends JPanel {
     static final String PREF_NIGHT = "nightLight";
     /** #1471 省電畫面（光影靜止、減料），記在本機。 */
     static final String PREF_LOW_POWER = "lowPower";
+    /** #1475 音效開關（預設關；只有明確打開才出聲）。 */
+    static final String PREF_SOUND = "sound";
     static final int LOW_POWER_FRAME_MS = 120;
     /** 選中餵食鈕的低調金邊，對齊網頁 aria-pressed 樣式。 */
     static final Color FOOD_SELECT_BORDER = new Color(0xFFE08A);
@@ -119,6 +121,9 @@ public final class AquariumPanel extends JPanel {
     /** 省電：光影靜止、減料、降低更新頻率（之後的視差也會關掉）。 */
     private boolean lowPower;
     private CandyButton lowPowerButton;
+    /** #1475 合成音效：預設靜音，畫面看不到就安靜並釋放。 */
+    private AquariumSound sound = new AquariumSound();
+    private CandyButton soundButton;
     /** 標題列文字色：深藍底上的淺色。 */
     static final Color STATUS_FG = new Color(0xE6F6FF);
     static final String WATER_HINT = "餵藻類能變清";
@@ -252,7 +257,19 @@ public final class AquariumPanel extends JPanel {
         });
         lowPowerButton = saver;
         styleLowPowerButton();
+        CandyButton soundToggle = new CandyButton("音效", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
+        soundToggle.setFont(UiFonts.chinesePlain(12));
+        soundToggle.setFocusable(false);
+        soundToggle.setToolTipText("音效（預設關閉）：打開後才有輕柔水聲與互動音；畫面看不到時自動安靜");
+        soundToggle.addActionListener(e -> {
+            setSoundOn(!sound.isEnabled());
+            SwingUtilities.invokeLater(this::styleSoundButton);
+        });
+        soundButton = soundToggle;
+        sound.setEnabled(loadBoolean(foodPrefs, PREF_SOUND));
+        styleSoundButton();
         JPanel buttons = clearPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        buttons.add(soundToggle);
         buttons.add(saver);
         buttons.add(release);
         buttons.add(torpedo);
@@ -302,6 +319,7 @@ public final class AquariumPanel extends JPanel {
     // ---------------------------------------------------------------- 生命週期
 
     private void syncRunning() {
+        updateSoundShown();
         if (isShowing()) {
             lastFrame = System.nanoTime();
             nextPoll = 0;
@@ -326,6 +344,7 @@ public final class AquariumPanel extends JPanel {
         stopStream();
         net.shutdownNow();
         subNet.shutdown();
+        sound.close();
     }
 
     boolean isAnimatingForTests() {
@@ -342,7 +361,9 @@ public final class AquariumPanel extends JPanel {
         // #1469 頭燈夜間加強：跟 #1471 日夜燈光同一個時段判斷（貝殼夜燈另外也算）
         light.refreshDaylight(clockMs.getAsLong(), hourOfDay.getAsDouble());
         sim.setClockNight(light.isNightPhase());
+        updateSoundShown();
         advance(dt);
+        torpedoHitSound();
         pollIfDue();
         if (stream != null) {
             stream.checkIdle(System.currentTimeMillis());
@@ -647,6 +668,7 @@ public final class AquariumPanel extends JPanel {
             return false;
         }
         lastTorpedoAt = now;
+        sound.playTorpedo();
         if (live && subSync.multi()) {
             double nx = t.x / Math.max(1, sim.width());
             double ny = t.y / Math.max(1, sim.height());
@@ -693,6 +715,7 @@ public final class AquariumPanel extends JPanel {
         AquariumSim.Swimmer fish = sim.pokeTarget(x, y);
         if (fish != null) {
             sim.poke(fish, x);
+            sound.playPoke();
             sendInteraction("poke", x, y);
             return;
         }
@@ -708,6 +731,7 @@ public final class AquariumPanel extends JPanel {
     /** 在小畫布座標灑飼料；有連線時同步送出（有節流，失敗安靜略過）。 */
     void dropFood(double x, double y) {
         sim.dropFood(x, y, selectedFood);
+        sound.playFeed();
         if (!live) {
             return;
         }
@@ -728,12 +752,14 @@ public final class AquariumPanel extends JPanel {
     /** 本機吐泡（上排按鈕、右鍵）：畫面吐泡，有連線時同步給同缸的人（#1467）。 */
     private void addBubble(double x, double y) {
         sim.bubble(x, y);
+        sound.playBubble();
         sendAction("bubble", x, y);
     }
 
     /** 長按／拖曳的連續吐泡：會把附近的魚引過來；同步送出（有節流）。 */
     void holdBubble(double x, double y) {
         sim.blowBubbles(x, y, 1 + rnd.nextInt(2));
+        sound.playBubble();
         sendAction("bubble", x, y);
     }
 
@@ -808,20 +834,25 @@ public final class AquariumPanel extends JPanel {
                 for (int i = 0; i < n; i++) {
                     sim.dropFood(x + (rnd.nextDouble() - 0.5) * 10, Math.min(y, sim.floor() - 2) + rnd.nextDouble() * 3, food);
                 }
+                sound.playFeed();
                 return "feed";
             }
             case "bubble":
                 sim.blowBubbles(x, Math.min(y, sim.floor() - 2), 1);
+                sound.playBubble();
                 return "bubble";
             case "poke":
                 sim.remotePoke(x, y);
+                sound.playPoke();
                 return "poke";
             case "scrub":
                 sim.remoteScrub(x, y);
+                sound.playScrub();
                 return "scrub";
             case "torpedo": {
                 double d = jsonNumber(o, "dir");
                 sim.launchTorpedo(x, y, !Double.isNaN(d) && d < 0 ? -1 : 1, null);
+                sound.playTorpedo();
                 return "torpedo";
             }
             default:
@@ -861,6 +892,7 @@ public final class AquariumPanel extends JPanel {
         AquariumSim.Algae patch = sim.algaeAt(x, y);
         if (patch != null) {
             sim.scrubAlgae(patch);
+            sound.playScrub();
             sendInteraction("scrub", patch.x, patch.y);
             return true;
         }
@@ -1116,6 +1148,75 @@ public final class AquariumPanel extends JPanel {
     }
 
     /** #1471 切換省電畫面並記住；按鈕顯示按下的樣子。 */
+    // ---------------------------------------------------------------- #1475 音效
+
+    void setSoundOn(boolean on) {
+        sound.setEnabled(on);
+        if (foodPrefs != null) {
+            try {
+                foodPrefs.putBoolean(PREF_SOUND, on);
+            } catch (RuntimeException ignored) {
+                // 存不了就只影響這次
+            }
+        }
+        updateSoundShown();
+        styleSoundButton();
+    }
+
+    boolean isSoundOn() {
+        return sound.isEnabled();
+    }
+
+    private void styleSoundButton() {
+        if (soundButton == null) {
+            return;
+        }
+        boolean on = sound.isEnabled();
+        soundButton.setSelected(on);
+        soundButton.getModel().setArmed(on);
+        soundButton.getModel().setPressed(on);
+        soundButton.setText(on ? "音效開" : "音效");
+        soundButton.getAccessibleContext().setAccessibleName(on ? "關閉音效" : "開啟音效");
+    }
+
+    /** 看得到（顯示中且視窗沒縮小）才可能出聲。 */
+    private void updateSoundShown() {
+        boolean visible = isShowing();
+        java.awt.Window win = SwingUtilities.getWindowAncestor(this);
+        if (win instanceof java.awt.Frame && (((java.awt.Frame) win).getExtendedState() & java.awt.Frame.ICONIFIED) != 0) {
+            visible = false;
+        }
+        if (soundShown != visible) {
+            soundShown = visible;
+            sound.setShown(visible);
+        }
+    }
+
+    private boolean soundShown;
+    private int torpedoHitsHeard;
+
+    /** 魚雷打到魚、潛水艇或缸壁爆泡時一聲輕響（沒打開音效就無聲）。 */
+    private void torpedoHitSound() {
+        int hits = sim.torpedoFishHits + sim.torpedoSubHits + sim.torpedoWallPops;
+        if (hits > torpedoHitsHeard) {
+            sound.playTorpedoHit();
+        }
+        torpedoHitsHeard = hits;
+    }
+
+    AquariumSound soundForTests() {
+        return sound;
+    }
+
+    void setSoundForTests(AquariumSound s) {
+        boolean on = sound.isEnabled();
+        sound.close();
+        sound = s;
+        s.setEnabled(on);
+        soundShown = false;
+        updateSoundShown();
+    }
+
     void setLowPower(boolean on) {
         lowPower = on;
         light.setLowPower(on);
