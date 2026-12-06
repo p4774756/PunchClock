@@ -131,6 +131,22 @@ public class Issue1471DaylightTest {
     }
 
     @Test
+    public void headlightNightFollowsTheDaylightPhase() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            AquariumPanel p = AqShots.panel(640, 400, null);
+            p.setHourForTests(12);
+            assertFalse("白天頭燈用白天強度", p.simForTests().headlightNight());
+            p.setHourForTests(22);
+            assertTrue("日夜燈光是夜晚時，頭燈也用夜間強度", p.simForTests().headlightNight());
+            p.setHourForTests(17.0);
+            assertFalse(p.simForTests().headlightNight());
+            p.setHourForTests(5.5);
+            assertFalse("清晨已轉 dawn", p.simForTests().headlightNight());
+            p.dispose();
+        });
+    }
+
+    @Test
     public void writesDayDuskNightScreenshots() throws Exception {
         Path dir = AqShots.dir("1471");
         if (dir == null) {

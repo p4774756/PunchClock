@@ -156,6 +156,11 @@ final class AquariumLight {
         return daylight;
     }
 
+    /** 目前日夜時段是夜晚嗎（約 18:15–05:15；給 #1469 頭燈夜間加強用，與畫面色溫同一套）。 */
+    boolean isNightPhase() {
+        return "night".equals(daylight.phase);
+    }
+
     /** 省電：lite 減料＋reduced 靜止。 */
     void setLowPower(boolean on) {
         if (liteForced == on && reduced == on) {
