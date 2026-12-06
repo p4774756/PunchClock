@@ -64,6 +64,17 @@ final class AquariumSubmarine {
     double kickVy;
     /** 被撞後艇身小晃的剩餘秒數。 */
     double wobble;
+    /** #1469 頭燈亮度 0..1：有人開或還在滑行時亮起，停下來慢慢收（對齊網頁 sub.beam）。 */
+    double beam;
+
+    /** #1469 頭燈淡入淡出（每格呼叫）。 */
+    void stepBeam(double dt) {
+        if (!(dt > 0)) {
+            return;
+        }
+        double want = mode == Mode.DRIVE || speed() > 5 ? 1 : 0;
+        beam += (want - beam) * Math.min(1, dt * (want > 0 ? 4 : 1.2));
+    }
 
     /** 被魚雷打中或撞到：往 (dx, dy) 方向震開一下並小晃；自己在開時也真的推開一點。 */
     void knock(double dx, double dy, double strength, double wobbleS) {

@@ -41,6 +41,8 @@ public final class AquariumSim {
         public double full;
         double fullBubble;
         public double happy;
+        /** #1469 被潛水艇碰到後的冒泡冷卻。 */
+        double bumpCd;
 
         public boolean isFull() {
             return full > 0;
@@ -711,6 +713,7 @@ public final class AquariumSim {
         }
         for (AquariumSubmarine m : allSubs()) {
             m.stepKick(dt);
+            m.stepBeam(dt);
         }
         stepTorpedoes(dt);
         stepSubTail(dt);
@@ -718,6 +721,7 @@ public final class AquariumSim {
         for (Swimmer s : order) {
             stepSwimmer(s, dt);
         }
+        stepSubInteractions(dt);
         separate(dt);
         stepHearts(dt);
         stepDecorFx(dt);
@@ -730,6 +734,116 @@ public final class AquariumSim {
                 it.remove();
             }
         }
+    }
+
+    // ---------------------------------------------------------------- #1469 魚閃避潛水艇＋頭燈
+
+    /** 對齊網頁 pixel-aquarium-dodge.js。 */
+    static final double SUB_DODGE_RADIUS = 28;
+    static final double SUB_DODGE_PUSH = 34;
+    static final double SUB_BUMP_PUSH = 10;
+    static final double SUB_BUMP_COOLDOWN = 1.2;
+    static final double SUB_WOBBLE_TIME = 0.45;
+    /** 魚身半寬／半高（橢圓碰撞近似）。 */
+    static final double FISH_HALF_W = 4;
+    static final double FISH_HALF_H = 2;
+    /** 頭燈白天／夜間強度（網頁 beamStrength）。 */
+    static final double BEAM_DAY = 0.42;
+    static final double BEAM_NIGHT = 0.85;
+
+    int subBumps;
+    int subDodges;
+    /** 本機時鐘判斷的夜間（由面板依當地時間設定）；貝殼夜燈也算夜間。 */
+    private boolean clockNight;
+
+    public void setClockNight(boolean night) {
+        clockNight = night;
+    }
+
+    /** 本機時間 19:00–06:00 算夜間。 */
+    static boolean isNightHour(int hour) {
+        return hour >= 19 || hour < 6;
+    }
+
+    boolean headlightNight() {
+        return clockNight || decorFx.night;
+    }
+
+    /** 這台艇現在頭燈的實際濃度（0 = 不畫）。 */
+    double beamStrength(AquariumSubmarine m) {
+        if (m == null || m.beam <= 0.02) {
+            return 0;
+        }
+        return m.beam * (headlightNight() ? BEAM_NIGHT : BEAM_DAY);
+    }
+
+    /** 頭燈光錐長度：一般 54 格，畫布縮小時跟著縮短（減料）。 */
+    int beamLength() {
+        return (int) Math.max(18, Math.min(54, Math.round(w * 0.24)));
+    }
+
+    /** 每一台看得到的艇：附近的魚躲開；真的碰到就輕推到艇身外、冒一串泡泡、艇身小晃（有冷卻，不傷魚）。 */
+    private void stepSubInteractions(double dt) {
+        List<AquariumSubmarine> subs = allSubs();
+        for (Swimmer s : order) {
+            if (s.creature.dead()) {
+                continue;
+            }
+            s.bumpCd = Math.max(0, s.bumpCd - dt);
+            for (AquariumSubmarine m : subs) {
+                dodgeFish(s, m, dt);
+            }
+        }
+    }
+
+    /** 回傳 2 = 碰到、1 = 閃避、0 = 太遠。 */
+    int dodgeFish(Swimmer s, AquariumSubmarine m, double dt) {
+        double dx = s.x - m.x;
+        double dy = s.y - m.y;
+        double d = Math.hypot(dx, dy);
+        double zone = SUB_DODGE_RADIUS + Math.max(AquariumSubmarine.W, AquariumSubmarine.H) / 2;
+        if (d > zone) {
+            return 0;
+        }
+        double nx = d > 0.001 ? dx / d : s.dir;
+        double ny = d > 0.001 ? dy / d : 0;
+        double near = 1 - Math.min(1, d / zone);
+        boolean bottom = s.creature.bottomDweller() || "snail".equals(s.creature.species);
+        s.vx += nx * SUB_DODGE_PUSH * near * dt * 3;
+        if (!bottom) {
+            s.vy += ny * SUB_DODGE_PUSH * near * dt * 2;
+        }
+        // 換個遠離潛水艇的目的地，像被嚇到一樣游開
+        s.tx = clamp(s.x + nx * 30, 8, w - 8);
+        if (!bottom) {
+            s.ty = clamp(s.y + ny * 12, 10, floor - 4);
+        }
+        s.retarget = Math.max(s.retarget, 2);
+        double rx = AquariumSubmarine.W / 2 + FISH_HALF_W;
+        double ry = AquariumSubmarine.H / 2 + FISH_HALF_H;
+        if (dx * dx / (rx * rx) + dy * dy / (ry * ry) >= 1) {
+            subDodges++;
+            return 1;
+        }
+        // 輕碰：沿著「艇中心 → 魚」推到橢圓外緣再多一點
+        double reach = 1 / Math.sqrt(nx * nx / (rx * rx) + ny * ny / (ry * ry));
+        s.x = clamp(m.x + nx * reach * 1.05, 3, w - 4);
+        if (!bottom) {
+            s.y = clamp(m.y + ny * reach * 1.05, 6, floor - 4);
+        }
+        s.vx += nx * SUB_BUMP_PUSH;
+        if (!bottom) {
+            s.vy += ny * SUB_BUMP_PUSH * 0.6;
+        }
+        if (s.bumpCd <= 0) {
+            s.bumpCd = SUB_BUMP_COOLDOWN;
+            m.wobble = Math.max(m.wobble, SUB_WOBBLE_TIME);
+            subBumps++;
+            for (int i = 0; i < 4 && bubbles.size() < MAX_BUBBLES; i++) {
+                bubbles.add(new Bubble(s.x + (i - 1.5), s.y - 1 - i, rnd.nextDouble() * 6.28, i % 2));
+            }
+        }
+        return 2;
     }
 
     /** 潛水艇開得夠快時，尾巴吐一顆小氣泡。 */
