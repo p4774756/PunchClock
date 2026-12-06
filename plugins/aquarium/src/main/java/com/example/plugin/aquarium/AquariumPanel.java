@@ -113,6 +113,8 @@ public final class AquariumPanel extends JPanel {
     private final Canvas view = new Canvas();
     /** #1471 日夜光影；本機時間（測試可固定小時）。 */
     private final AquariumLight light = new AquariumLight(AquariumSim.W, AquariumSim.H);
+    /** #1472 三層視差。 */
+    private final AquariumDepth depth = new AquariumDepth(AquariumSim.W, AquariumSim.H);
     private java.util.function.DoubleSupplier hourOfDay = () -> AquariumLight.localHour(java.time.LocalTime.now());
     /** 省電：光影靜止、減料、降低更新頻率（之後的視差也會關掉）。 */
     private boolean lowPower;
@@ -214,6 +216,7 @@ public final class AquariumPanel extends JPanel {
         sim.setNightLight(loadNightLight(foodPrefs));
         this.lowPower = loadBoolean(foodPrefs, PREF_LOW_POWER);
         light.setLowPower(lowPower);
+        depth.setReduced(lowPower);
         setOpaque(true);
         setBackground(new Color(0x0A2846));
         setBorder(null);
@@ -353,15 +356,17 @@ public final class AquariumPanel extends JPanel {
         updateSub();
         sim.step(dt);
         light.step(dt);
+        depth.step(dt);
         renderCanvas();
     }
 
     private void renderCanvas() {
         light.resize(canvas.getWidth(), canvas.getHeight());
+        depth.resize(canvas.getWidth(), canvas.getHeight());
         light.refreshDaylight(clockMs.getAsLong(), hourOfDay.getAsDouble());
         Graphics2D g = canvas.createGraphics();
         try {
-            AquariumArt.paint(g, sim, state, time, light);
+            AquariumArt.paint(g, sim, state, time, light, depth);
         } finally {
             g.dispose();
         }
@@ -1058,6 +1063,7 @@ public final class AquariumPanel extends JPanel {
     void setLowPower(boolean on) {
         lowPower = on;
         light.setLowPower(on);
+        depth.setReduced(on);
         if (timer != null && !subSession) {
             timer.setDelay(idleFrameMs());
         }
@@ -1084,6 +1090,15 @@ public final class AquariumPanel extends JPanel {
 
     boolean isLowPower() {
         return lowPower;
+    }
+
+    AquariumDepth depthForTests() {
+        return depth;
+    }
+
+    /** 指標在水族箱上的位置換成 -1..1（視差用）；離開畫面傳 null。 */
+    void pointerAt(Double nx, Double ny) {
+        depth.setPointer(nx, ny);
     }
 
     AquariumLight lightForTests() {
@@ -1590,7 +1605,15 @@ public final class AquariumPanel extends JPanel {
                 }
 
                 @Override
+                public void mouseExited(MouseEvent e) {
+                    pointerAt(null, null);
+                }
+
+                @Override
                 public void mouseMoved(MouseEvent e) {
+                    int vw = Math.max(1, getWidth());
+                    int vh = Math.max(1, getHeight());
+                    pointerAt(e.getX() / (double) vw * 2 - 1, e.getY() / (double) vh * 2 - 1);
                     double[] p = toWorld(e.getX(), e.getY());
                     AquariumSim.Swimmer s = p == null ? null : sim.swimmerAt(p[0], p[1], 12);
                     String tip = s == null ? null : s.creature.label(state.serverNowMs());
