@@ -43,6 +43,13 @@ public final class AquariumSim {
         public double happy;
         /** #1469 被潛水艇碰到後的冒泡冷卻。 */
         double bumpCd;
+        /** #1474 河豚鼓氣、海龜加速剩幾秒；燈魚群隊形位置（-1 = 不在群裡）；從陶罐游出的進場剩幾秒。 */
+        public double puff;
+        public double boost;
+        int slot = -1;
+        public double enter;
+        /** 被逗後離群短衝的秒數。 */
+        double solo;
 
         public boolean isFull() {
             return full > 0;
@@ -178,6 +185,33 @@ public final class AquariumSim {
         }
     }
 
+    // ---------------------------------------------------------------- #1474 燈魚群、逗魚、進出場
+    static final double PUFF_TIME = 1.35;
+    static final double PUFF_SCALE = 1.45;
+    static final double TURTLE_BOOST_TIME = 2.2;
+    static final double TURTLE_BOOST_MUL = 2.2;
+    static final double POKE_DASH_MUL = 2.4;
+    static final double ENTER_TIME = 1.2;
+    /** 點魚的命中半徑（小畫布像素）。 */
+    static final double POKE_HIT_RADIUS = 9;
+    static final double[][] TETRA_SLOTS = {{0, 0}, {-10, -5}, {-10, 5}, {-20, -1}, {8, -7}, {6, 7}};
+
+    /** 燈魚群的中心：慢慢游向一個目標點，燈魚依 slot 錯開跟著。 */
+    public static final class School {
+        public double x;
+        public double y;
+        double tx;
+        double ty;
+        double wander;
+        public double vx;
+        double vy;
+    }
+
+    private final School school = new School();
+    private boolean schoolReady;
+    /** 第一次同步不播進出場（避免一打開整缸大爆炸）。 */
+    private boolean synced;
+
     private final List<Algae> algae = new ArrayList<>();
     /** #1473 寄居蟹與蘋果螺（各自的亂數）。 */
     private final AquariumCritters critters = new AquariumCritters();
@@ -279,6 +313,25 @@ public final class AquariumSim {
         for (AquariumState.Creature c : state.creatures) {
             incoming.put(c.id, c);
         }
+        // #1474 只有「一般更新」才播進出場：第一次同步、或一次換掉一大批（示範缸 → 連線缸）都不播
+        int gone = 0;
+        int fresh = 0;
+        for (Swimmer s : order) {
+            if (!incoming.containsKey(s.creature.id)) {
+                gone++;
+            }
+        }
+        for (AquariumState.Creature c : state.creatures) {
+            if (!swimmers.containsKey(c.id)) {
+                fresh++;
+            }
+        }
+        boolean fx = synced && !order.isEmpty() && gone <= MAX_SYNC_FX && fresh <= MAX_SYNC_FX;
+        for (Swimmer s : order) {
+            if (fx && !incoming.containsKey(s.creature.id) && !s.creature.dead()) {
+                exitFx(s);
+            }
+        }
         order.removeIf(s -> !incoming.containsKey(s.creature.id));
         swimmers.keySet().retainAll(incoming.keySet());
         for (AquariumState.Creature c : state.creatures) {
@@ -301,9 +354,147 @@ public final class AquariumSim {
                 }
                 order.remove(old);
             }
+            if (old == null && fx && !c.dead()) {
+                enterFromPot(s);
+            }
             swimmers.put(c.id, s);
             order.add(s);
         }
+        assignTetraSlots();
+        synced = true;
+    }
+
+    /** 一次同步最多幾隻進出場才播特效。 */
+    static final int MAX_SYNC_FX = 3;
+
+    /** 陶罐口（新魚從這裡游出來）。 */
+    double[] potMouth() {
+        double[] h = AquariumCritters.home(this);
+        return new double[] {h[0], h[1]};
+    }
+
+    /** 新來的魚：從陶罐口游出來，冒泡泡和愛心。 */
+    private void enterFromPot(Swimmer s) {
+        double[] m = potMouth();
+        boolean bottom = s.creature.bottomDweller() || "snail".equals(s.creature.species);
+        s.x = m[0];
+        s.y = bottom ? floor : clamp(m[1], 10, floor - 4);
+        s.enter = ENTER_TIME;
+        s.dir = m[0] > w / 2.0 ? -1 : 1;
+        s.tx = clamp(m[0] + s.dir * 40, 8, w - 8);
+        s.ty = bottom ? floor : clamp(m[1] - 18, 10, floor - 6);
+        s.retarget = ENTER_TIME + 0.5;
+        for (int k = 0; k < 5; k++) {
+            addBubble(s.x + (k - 2) * 1.5, s.y - 1, k % 3, false);
+        }
+        spawnHearts(s.x, s.y - 3, 2);
+    }
+
+    /** 離開的魚：一般魚化成一串金泡；稀客回家只冒普通泡泡。 */
+    private void exitFx(Swimmer s) {
+        double y = s.creature.bottomDweller() || "snail".equals(s.creature.species) ? floor - 3 : s.y;
+        if (s.creature.visitor) {
+            for (int k = 0; k < 4; k++) {
+                addBubble(s.x + (k - 1.5) * 2, y - 1, k % 2, false);
+            }
+        } else {
+            spawnGoldBubbles(s.x, y, 7);
+        }
+    }
+
+    /** 燈魚依出現順序排隊形位置。 */
+    private void assignTetraSlots() {
+        int slot = 0;
+        for (Swimmer s : order) {
+            s.slot = "tetra".equals(s.creature.species) && !s.creature.dead() ? slot++ : -1;
+        }
+    }
+
+    School school() {
+        return school;
+    }
+
+    private void pickSchoolTarget() {
+        double mx = Math.min(30, w * 0.25);
+        double top = 10;
+        double bottom = floor - 8;
+        school.tx = mx + (w - 2 * mx) * rnd.nextDouble();
+        school.ty = top + Math.max(0, bottom - top) * (0.15 + 0.7 * rnd.nextDouble());
+        school.wander = 5 + rnd.nextDouble() * 6;
+    }
+
+    private void stepSchool(double dt) {
+        if (!schoolReady) {
+            school.x = w * 0.62;
+            school.y = floor * 0.5;
+            pickSchoolTarget();
+            schoolReady = true;
+        }
+        school.wander -= dt;
+        double dx = school.tx - school.x;
+        double dy = school.ty - school.y;
+        double dist = Math.hypot(dx, dy);
+        if (dist < 4 || school.wander <= 0) {
+            pickSchoolTarget();
+        }
+        double speed = 12 * 0.8;
+        double dvx = dist > 0 ? dx / dist * speed : 0;
+        double dvy = dist > 0 ? dy / dist * speed * 0.6 : 0;
+        double k = Math.min(1, dt * 1.2);
+        school.vx += (dvx - school.vx) * k;
+        school.vy += (dvy - school.vy) * k;
+        school.x = clamp(school.x + school.vx * dt, 12, w - 12);
+        school.y = clamp(school.y + school.vy * dt, 18, Math.max(18, floor - 8));
+    }
+
+    /**
+     * #1474 逗魚（對齊網頁 pokeFish）：河豚鼓氣、海龜加速並冒愛心，其他魚轉身往遠離點的方向短衝、冒泡。
+     * fromX 是點下去的位置（別人逗魚時也一樣）。
+     */
+    public void poke(Swimmer fish, double fromX) {
+        if (fish == null || fish.creature.dead()) {
+            return;
+        }
+        fish.happy = Math.max(fish.happy, HAPPY_TIME * 0.7);
+        String kind = fish.creature.species;
+        if ("puffer".equals(kind)) {
+            fish.puff = PUFF_TIME;
+            addBubble(fish.x, fish.y - 4, 0, false);
+        } else if ("turtle".equals(kind)) {
+            fish.boost = TURTLE_BOOST_TIME;
+            spawnHearts(fish.x, fish.y - 4, 2);
+        } else {
+            int away = fish.x >= fromX ? 1 : -1;
+            fish.dir = away;
+            fish.vx = away * speedOf(fish.creature) * POKE_DASH_MUL;
+            fish.vy = (rnd.nextDouble() - 0.5) * 10;
+            boolean bottom = fish.creature.bottomDweller() || "snail".equals(kind);
+            fish.tx = clamp(fish.x + away * 30, 8, w - 8);
+            fish.ty = bottom ? floor : clamp(fish.y + (rnd.nextDouble() - 0.5) * 16, 10, floor - 6);
+            fish.retarget = 1.2;
+            fish.solo = 1.2;
+            addBubble(fish.x, fish.y - 3, 1, false);
+            if (rnd.nextDouble() < 0.55) {
+                spawnHearts(fish.x, fish.y - 2, 1);
+            }
+        }
+    }
+
+    /** 點得到的魚（活的、最近的）。 */
+    public Swimmer pokeTarget(double x, double y) {
+        Swimmer best = null;
+        double bd = POKE_HIT_RADIUS;
+        for (Swimmer s : order) {
+            if (s.creature.dead()) {
+                continue;
+            }
+            double d = Math.hypot(s.x - x, s.y - y);
+            if (d < bd) {
+                bd = d;
+                best = s;
+            }
+        }
+        return best;
     }
 
     private Swimmer spawn(AquariumState.Creature c) {
@@ -692,6 +883,8 @@ public final class AquariumSim {
             s.tx = clamp(x, 8, w - 8);
             s.ty = bottom ? floor : clamp(y, 10, floor - 6);
             s.retarget = BUBBLE_CURIOUS_S;
+            // #1474 燈魚好奇時先離群去看泡泡
+            s.solo = Math.max(s.solo, BUBBLE_CURIOUS_S);
             n++;
         }
         return n;
@@ -718,13 +911,8 @@ public final class AquariumSim {
             bubble(x, y);
             return null;
         }
-        double away = fish.x >= x ? 1 : -1;
-        fish.vx += away * 22;
-        fish.vy -= 6;
-        fish.dir = away > 0 ? 1 : -1;
-        fish.tx = clamp(fish.x + away * 30, 8, w - 8);
-        fish.retarget = 1.2;
-        bubble(fish.x, fish.y - 3);
+        // #1474 和本機點魚同一套反應（河豚鼓氣、海龜加速、其他魚轉身短衝）
+        poke(fish, x);
         return fish;
     }
 
@@ -757,6 +945,7 @@ public final class AquariumSim {
         stepTorpedoes(dt);
         stepSubTail(dt);
         stepFood(dt);
+        stepSchool(dt);
         for (Swimmer s : order) {
             stepSwimmer(s, dt);
         }
@@ -963,8 +1152,13 @@ public final class AquariumSim {
             return;
         }
         stepFullness(s, dt);
+        s.puff = Math.max(0, s.puff - dt);
+        s.boost = Math.max(0, s.boost - dt);
+        s.enter = Math.max(0, s.enter - dt);
         // #1470 吃飽了就不搶食，慢慢游、上下輕晃
-        Food target = c.drifter() || s.isFull() ? null : nearestFood(s);
+        Food target = c.drifter() || s.isFull() || s.enter > 0 ? null : nearestFood(s);
+        s.solo = Math.max(0, s.solo - dt);
+        boolean inSchool = target == null && s.slot >= 0 && s.enter <= 0 && s.solo <= 0;
         if (target != null) {
             s.tx = target.x;
             s.ty = c.bottomDweller() ? floor : target.y;
@@ -974,6 +1168,11 @@ public final class AquariumSim {
                 s.retarget = 0;
                 onEat(s, target);
             }
+        } else if (inSchool) {
+            // #1474 燈魚群：跟著魚群中心、依 slot 錯開
+            double[] o = TETRA_SLOTS[s.slot % TETRA_SLOTS.length];
+            s.tx = clamp(school.x + o[0], 4, w - 5);
+            s.ty = clamp(school.y + o[1], 8, floor - 4);
         } else {
             s.retarget -= dt;
             if (s.retarget <= 0 || (Math.abs(s.x - s.tx) < 2 && Math.abs(s.y - s.ty) < 2)) {
@@ -981,6 +1180,12 @@ public final class AquariumSim {
             }
         }
         double speed = speedOf(c) * c.speedMul() * (target != null ? 1.9 : 1.0);
+        if (inSchool) {
+            speed *= Math.hypot(s.tx - s.x, s.ty - s.y) > 12 ? 1.7 : 0.9;
+        }
+        if (s.boost > 0) {
+            speed *= TURTLE_BOOST_MUL;
+        }
         if (s.isFull()) {
             speed *= FULL_SPEED_MUL;
         }
@@ -1002,7 +1207,10 @@ public final class AquariumSim {
         if (c.bottomDweller() || "snail".equals(c.species)) {
             s.y = floor;
         }
-        if (Math.abs(s.vx) > 0.6) {
+        if (inSchool && Math.abs(school.vx) > 1.4) {
+            // 小魚群一起轉彎
+            s.dir = school.vx > 0 ? 1 : -1;
+        } else if (Math.abs(s.vx) > 0.6) {
             s.dir = s.vx > 0 ? 1 : -1;
         }
     }
