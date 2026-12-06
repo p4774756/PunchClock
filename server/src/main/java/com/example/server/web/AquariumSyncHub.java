@@ -55,7 +55,7 @@ public final class AquariumSyncHub {
         void close();
     }
 
-    public enum Outcome { OK, BAD_REQUEST, RATE_LIMITED, CONFLICT }
+    public enum Outcome { OK, BAD_REQUEST, RATE_LIMITED, CONFLICT, FULL }
 
     /** #1360 潛水艇事件名稱與動作白名單。 */
     public static final String SUB_EVENT = "sub";
@@ -154,7 +154,7 @@ public final class AquariumSyncHub {
     /** #1360 新連線一連上就先告訴它目前潛水艇狀態。 */
     private void sendSubSnapshot(Subscriber s) {
         try {
-            s.sendEvent(SUB_EVENT, gson.toJson(subControl.snapshot(subControl.roleFor(s.clientId()))));
+            s.sendEvent(SUB_EVENT, gson.toJson(subControl.snapshotFor(s.clientId())));
         } catch (Exception e) {
             if (drop(s)) {
                 broadcastViewersOnce();
@@ -172,7 +172,7 @@ public final class AquariumSyncHub {
             broadcastViewersSoon();
             String id = subscriber.clientId();
             if (id != null && !hasSubscriber(id) && subControl.disconnected(id)) {
-                runSoon(() -> broadcastSub(false));
+                runSoon(() -> broadcastSub(null));
             }
         }
     }
@@ -187,8 +187,8 @@ public final class AquariumSyncHub {
     }
 
     /**
-     * #1360 潛水艇駕駛動作：claim（領取）、pose（駕駛送位置）、release（交還）。
-     * 領取／交還廣播給所有人；位置只廣播給非駕駛者。
+     * #1360／#1466 潛水艇動作：claim（開出自己的艇）、pose（送自己那台的位置）、release（收起）。
+     * 開出／收起廣播給所有人；位置廣播給其他人（不回送給發送者）。滿 {@link AquariumSubControl#MAX_SUBS} 台回 FULL。
      */
     public Result subAction(String clientId, String action, Double nx, Double u, Double vx, Double vy,
                             Integer dir, boolean input, String ip) {
@@ -215,7 +215,7 @@ public final class AquariumSyncHub {
         double dvx = vx == null ? 0 : vx;
         double dvy = vy == null ? 0 : vy;
         int ddir = dir == null ? 1 : dir;
-        boolean wasDriver = clientId.equals(subControl.driver());
+        boolean hadBoat = subControl.hasBoat(clientId);
         AquariumSubControl.Outcome out;
         boolean stateChange;
         switch (a) {
@@ -225,21 +225,24 @@ public final class AquariumSyncHub {
                 break;
             case "claim":
                 out = subControl.claim(clientId, hasPose, hasPose ? nx : 0, hasPose ? u : 0, dvx, dvy, ddir);
-                stateChange = out == AquariumSubControl.Outcome.OK && !wasDriver;
+                stateChange = out == AquariumSubControl.Outcome.OK && !hadBoat;
                 break;
             default:
                 out = subControl.pose(clientId, nx, u, dvx, dvy, ddir, input);
-                stateChange = false;
+                stateChange = out == AquariumSubControl.Outcome.OK && !hadBoat;
                 break;
         }
-        Map<String, Object> mine = subControl.snapshot(subControl.roleFor(clientId));
+        Map<String, Object> mine = subControl.snapshotFor(clientId);
+        if (out == AquariumSubControl.Outcome.FULL) {
+            return new Result(Outcome.FULL, "潛水艇滿了（最多 " + AquariumSubControl.MAX_SUBS + " 台），等一下再開", mine);
+        }
         if (out == AquariumSubControl.Outcome.CONFLICT) {
-            return new Result(Outcome.CONFLICT, "有人正在駕駛", mine);
+            return new Result(Outcome.CONFLICT, "潛水艇已收起", mine);
         }
         if (stateChange || "release".equals(a) || "claim".equals(a)) {
-            broadcastSub(false);
+            broadcastSub(null);
         } else {
-            broadcastSub(true);
+            broadcastSub(clientId);
         }
         return new Result(Outcome.OK, "ok", mine);
     }
@@ -251,20 +254,24 @@ public final class AquariumSyncHub {
     /** 定期呼叫：駕駛閒置逾時就交還並通知大家。 */
     public void subTick() {
         if (subControl.expire()) {
-            broadcastSub(false);
+            broadcastSub(null);
         }
     }
 
-    /** 依每個訂閱者的角色送出潛水艇快照；poseOnly 時略過駕駛本人。 */
-    private void broadcastSub(boolean poseOnly) {
+    /**
+     * 送出潛水艇快照給每個訂閱者（有開艇的人各自一份，標出 mine；沒開的人共用一份）。
+     * skipClientId 不為 null 時略過該發送者（只是位置更新）。
+     */
+    private void broadcastSub(String skipClientId) {
         Map<String, String> json = new java.util.HashMap<>();
         boolean dropped = false;
         for (Subscriber s : subscribers) {
-            String role = subControl.roleFor(s.clientId());
-            if (poseOnly && "me".equals(role)) {
+            String id = s.clientId();
+            if (skipClientId != null && skipClientId.equals(id)) {
                 continue;
             }
-            String data = json.computeIfAbsent(role, r -> gson.toJson(subControl.snapshot(r)));
+            String cacheKey = subControl.hasBoat(id) ? "boat:" + id : "-";
+            String data = json.computeIfAbsent(cacheKey, k -> gson.toJson(subControl.snapshotFor(id)));
             try {
                 s.sendEvent(SUB_EVENT, data);
             } catch (Exception e) {

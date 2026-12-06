@@ -8,7 +8,9 @@ import java.util.function.LongSupplier;
 
 /**
  * #1405 潛水艇全站同步（對應網頁 {@code pixel-aquarium-subsync.js}，#1360）。純邏輯、不碰 Swing 與網路。
- * 伺服器為準：同一時間只有一位駕駛，駕駛節流上傳位置，其他人（網頁或 App）跟著看。
+ * 伺服器為準：駕駛節流上傳位置，其他人跟著看。
+ * <p>#1466 一人一台：新伺服器的快照帶 {@code subs}（每台的短代號、色號、位置）；此時別人在開不會擋住自己開，
+ * 滿了（409 reason=full）才擋一下。舊伺服器沒有 {@code subs} 時維持單艇（別人在開只能看）。
  * 座標一律用相對值：nx＝x／缸寬，u＝(y－水面)／(沙地頂－水面)。
  * <p>所有方法都在 Swing 事件緒呼叫；送出動作由 {@link Sender} 非同步處理，回應再交給 {@link #handleResponse}。
  */
@@ -22,6 +24,8 @@ final class AquariumSubSync {
     static final long CLAIM_PENDING_MS = 3000;
     /** 外插位置時最多信任多久的速度。 */
     static final double EXTRAPOLATE_MAX_S = 0.25;
+    /** #1466 潛水艇滿了之後，多久才再試著開。 */
+    static final long FULL_RETRY_MS = 5_000;
 
     static final String LOCAL = "local";
     static final String FREE = "free";
@@ -51,6 +55,39 @@ final class AquariumSubSync {
         long releasedAt;
         long now;
         long idleMs = 25_000L;
+        /** #1466 所有艇；舊伺服器沒有這個欄位時為 null。 */
+        java.util.List<Boat> subs;
+        int max;
+    }
+
+    /** #1466 快照裡的一台潛水艇（不含任何 clientId）。 */
+    static final class Boat {
+        String id;
+        int slot;
+        String label;
+        boolean mine;
+        boolean hasPose;
+        double nx;
+        double u;
+        double vx;
+        double vy;
+        int dir = 1;
+        long at;
+    }
+
+    /** #1466 別人的一台：外插後的位置與色號。 */
+    static final class Remote {
+        final String id;
+        final int slot;
+        final String label;
+        final Norm pose;
+
+        Remote(String id, int slot, String label, Norm pose) {
+            this.id = id;
+            this.slot = slot;
+            this.label = label;
+            this.pose = pose;
+        }
     }
 
     /** 相對座標。 */
@@ -81,6 +118,8 @@ final class AquariumSubSync {
     private long lastSent = Long.MIN_VALUE / 2;
     private boolean lastMoving;
     private int viewers = 1;
+    private long fullUntil;
+    private int fullNotices;
 
     AquariumSubSync(LongSupplier clock, Sender sender, RoleListener listener) {
         this.clock = clock == null ? System::currentTimeMillis : clock;
@@ -140,6 +179,37 @@ final class AquariumSubSync {
         s.releasedAt = (long) num(o, "releasedAt", 0);
         s.now = (long) num(o, "now", 0);
         s.idleMs = (long) num(o, "idleMs", 25_000);
+        JsonElement subs = o.get("subs");
+        if (subs != null && subs.isJsonArray()) {
+            s.subs = new java.util.ArrayList<>();
+            s.max = (int) num(o, "max", 4);
+            for (JsonElement e : subs.getAsJsonArray()) {
+                if (!e.isJsonObject() || s.subs.size() >= 16) {
+                    continue;
+                }
+                JsonObject b = e.getAsJsonObject();
+                String id = str(b, "id");
+                if (id == null || id.isEmpty() || id.length() > 24) {
+                    continue;
+                }
+                Boat boat = new Boat();
+                boat.id = id;
+                boat.slot = Math.max(0, Math.min(7, (int) num(b, "slot", 0)));
+                String label = str(b, "label");
+                boat.label = label == null ? (boat.slot + 1) + " 號艇" : (label.length() > 12 ? label.substring(0, 12) : label);
+                JsonElement mine = b.get("mine");
+                boat.mine = mine != null && mine.isJsonPrimitive() && mine.getAsJsonPrimitive().isBoolean() && mine.getAsBoolean();
+                JsonElement bp = b.get("hasPose");
+                boat.hasPose = bp != null && bp.isJsonPrimitive() && bp.getAsBoolean();
+                boat.nx = clamp(num(b, "nx", 0), 0, 1);
+                boat.u = clamp(num(b, "u", 0), 0, 1);
+                boat.vx = clamp(num(b, "vx", 0), -3, 3);
+                boat.vy = clamp(num(b, "vy", 0), -3, 3);
+                boat.dir = num(b, "dir", 1) < 0 ? -1 : 1;
+                boat.at = (long) num(b, "at", 0);
+                s.subs.add(boat);
+            }
+        }
         return s;
     }
 
@@ -193,7 +263,7 @@ final class AquariumSubSync {
         }
         String eff = p.role;
         if (pendingUntil > now) {
-            if (FREE.equals(eff)) {
+            if (FREE.equals(eff) || (p.subs != null && OTHER.equals(eff))) {
                 eff = ME;
             } else {
                 pendingUntil = 0;
@@ -213,6 +283,11 @@ final class AquariumSubSync {
     void handleResponse(int status, JsonObject body) {
         if (status == 409) {
             pendingUntil = 0;
+            JsonElement reason = body == null ? null : body.get("reason");
+            if (reason != null && reason.isJsonPrimitive() && "full".equals(reason.getAsString())) {
+                fullUntil = clock.getAsLong() + FULL_RETRY_MS;
+                fullNotices++;
+            }
         }
         if (body != null && body.has("sub")) {
             applySnapshot(body.get("sub"));
@@ -221,6 +296,47 @@ final class AquariumSubSync {
 
     boolean hasSnapshot() {
         return snap != null;
+    }
+
+    /** #1466 伺服器是一人一台（快照有 subs）。 */
+    boolean multi() {
+        return snap != null && snap.subs != null;
+    }
+
+    /** #1466 被擋下（潛水艇滿了）的次數；面板用來顯示一次安靜提示。 */
+    int fullNotices() {
+        return fullNotices;
+    }
+
+    /** #1466 自己那台在快照裡的樣子（色號、標籤）；沒開或舊伺服器回 null。 */
+    Boat mine() {
+        if (snap == null || snap.subs == null) {
+            return null;
+        }
+        for (Boat b : snap.subs) {
+            if (b.mine) {
+                return b;
+            }
+        }
+        return null;
+    }
+
+    /** #1466 別人的每一台（最後位置＋短暫外插）；舊伺服器回空清單（改用 {@link #sampleOther}）。 */
+    java.util.List<Remote> others() {
+        java.util.List<Remote> out = new java.util.ArrayList<>();
+        if (snap == null || snap.subs == null) {
+            return out;
+        }
+        long now = serverNow();
+        for (Boat b : snap.subs) {
+            if (b.mine || !b.hasPose) {
+                continue;
+            }
+            double dt = clamp((now - b.at) / 1000.0, 0, EXTRAPOLATE_MAX_S);
+            out.add(new Remote(b.id, b.slot, b.label, new Norm(clamp(b.nx + b.vx * dt, 0, 1),
+                    clamp(b.u + b.vy * dt, 0, 1), b.vx, b.vy, b.dir)));
+        }
+        return out;
     }
 
     /** local＝沒有伺服器快照（本機單機）；其餘是 free／me／other。 */
@@ -248,7 +364,10 @@ final class AquariumSubSync {
         if (snap == null) {
             return true;
         }
-        if (OTHER.equals(role)) {
+        if (snap.subs != null && clock.getAsLong() < fullUntil) {
+            return false;
+        }
+        if (OTHER.equals(role) && snap.subs == null) {
             return false;
         }
         if (ME.equals(role)) {
@@ -296,6 +415,7 @@ final class AquariumSubSync {
         offset = 0;
         lastMoving = false;
         viewers = 1;
+        fullUntil = 0;
         setRole(LOCAL);
     }
 
@@ -303,7 +423,7 @@ final class AquariumSubSync {
      * 別人在開時，現在潛水艇該在哪（最後位置＋短暫外插）；不是 other 或還沒有位置回 null。
      */
     Norm sampleOther() {
-        if (snap == null || !OTHER.equals(role) || !snap.hasPose) {
+        if (snap == null || snap.subs != null || !OTHER.equals(role) || !snap.hasPose) {
             return null;
         }
         double dt = clamp((serverNow() - snap.at) / 1000.0, 0, EXTRAPOLATE_MAX_S);

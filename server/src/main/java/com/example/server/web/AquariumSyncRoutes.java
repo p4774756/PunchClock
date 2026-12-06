@@ -302,6 +302,11 @@ public final class AquariumSyncRoutes {
             case CONFLICT:
                 ctx.status(HttpStatus.CONFLICT).json(Map.of("success", false, "message", r.message, "sub", r.sub));
                 break;
+            case FULL:
+                // #1466 潛水艇滿了：409 + reason=full（舊版 App 看到 409 也只是不開）
+                ctx.status(HttpStatus.CONFLICT).json(Map.of("success", false, "reason", "full",
+                        "message", r.message, "sub", r.sub));
+                break;
             case RATE_LIMITED:
                 ctx.status(HttpStatus.TOO_MANY_REQUESTS)
                         .header("Retry-After", "1")

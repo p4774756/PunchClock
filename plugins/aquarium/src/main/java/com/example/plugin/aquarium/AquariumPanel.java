@@ -75,6 +75,8 @@ public final class AquariumPanel extends JPanel {
     static final String NOTE_FAILED = "連線暫時失敗，僅本機";
     static final String NOTE_DRIVE = "方向鍵／WASD 駕駛";
     static final String NOTE_OTHER = "有人正在駕駛潛水艇";
+    /** #1466 潛水艇滿了（伺服器 409 reason=full）時的一行安靜提示。 */
+    static final String NOTE_FULL = "潛水艇滿了（最多 4 台），等一下再開";
     static final String NOTE_TIP = "點一下水族箱後，用方向鍵或 WASD 駕駛潛水艇；停手一陣子或點到別處就自動交還。";
 
     /** 餵食按鈕：id 與網頁共養缸同一組（flake／shrimp／algae），說明字對齊網頁。 */
@@ -156,6 +158,7 @@ public final class AquariumPanel extends JPanel {
     private final AtomicInteger subPending = new AtomicInteger();
     private LongSupplier clockMs = System::currentTimeMillis;
     private boolean subSession;
+    private int shownFullNotices;
     private long lastInputAt;
     private long lastFeedAt;
     private String selectedFood = AquariumSim.FLAKE;
@@ -1126,9 +1129,12 @@ public final class AquariumPanel extends JPanel {
             if (keys) {
                 lastInputAt = now;
             }
-            if (AquariumSubSync.OTHER.equals(role)) {
+            boolean multiNow = subSync.multi();
+            if (AquariumSubSync.OTHER.equals(role) && !multiNow) {
                 endSession(false);
-            } else if (AquariumSubSync.FREE.equals(role) && subSync.hasSnapshot()) {
+            } else if ((AquariumSubSync.FREE.equals(role) || AquariumSubSync.OTHER.equals(role))
+                    && subSync.hasSnapshot()) {
+                // #1466 一人一台時 other 只代表「自己的艇不在伺服器上」：重新開出，滿了就讓位
                 // 同步剛連上（或伺服器先交還了）而我還在開：重新領取，被別人搶走就讓位
                 if (!subSync.requestDrive(poseNorm())) {
                     endSession(false);
@@ -1137,14 +1143,25 @@ public final class AquariumPanel extends JPanel {
                 endSession(true);
             }
         }
+        boolean multi = subSync.multi();
         if (subSession) {
             AquariumSubmarine s = sim.sub();
             subSync.frame(now, poseNorm(), s.speed() > 0.8, keys);
             sim.setSubMode(AquariumSubmarine.Mode.DRIVE, null);
-        } else if (AquariumSubSync.OTHER.equals(subSync.status())) {
+        } else if (AquariumSubSync.OTHER.equals(subSync.status()) && !multi) {
             sim.setSubMode(AquariumSubmarine.Mode.FOLLOW, subSync.sampleOther());
         } else {
             sim.setSubMode(AquariumSubmarine.Mode.CRUISE, null);
+        }
+        // #1466 一人一台：自己開的那台用伺服器給的色號；別人的每一台跟著同步位置
+        AquariumSubSync.Boat mine = subSession && multi ? subSync.mine() : null;
+        List<AquariumSubSync.Remote> others = multi ? subSync.others() : java.util.Collections.emptyList();
+        sim.sub().slot = mine != null ? mine.slot : (!subSession && !others.isEmpty() ? AquariumSubTint.PARKED : -1);
+        sim.sub().label = mine == null ? null : mine.label;
+        sim.syncRemoteSubs(others);
+        if (subSync.fullNotices() != shownFullNotices) {
+            shownFullNotices = subSync.fullNotices();
+            showQuiet(NOTE_FULL);
         }
         updateNote();
     }
@@ -1194,10 +1211,12 @@ public final class AquariumPanel extends JPanel {
     private void updateNote() {
         String role = subSync == null ? AquariumSubSync.LOCAL : subSync.status();
         String text;
-        if (AquariumSubSync.OTHER.equals(role)) {
+        boolean multi = subSync != null && subSync.multi();
+        if (AquariumSubSync.OTHER.equals(role) && !multi) {
             text = NOTE_OTHER;
         } else if (subSession || view.isFocusOwner()) {
-            text = NOTE_DRIVE;
+            AquariumSubSync.Boat mine = subSession && multi ? subSync.mine() : null;
+            text = mine == null ? NOTE_DRIVE : NOTE_DRIVE + "（" + AquariumSubTint.name(mine.slot) + "色 " + mine.label + "）";
         } else if (live && !lastFailed) {
             text = NOTE_SYNCED;
         } else if (live) {
@@ -1369,7 +1388,10 @@ public final class AquariumPanel extends JPanel {
                     double[] p = toWorld(e.getX(), e.getY());
                     AquariumSim.Swimmer s = p == null ? null : sim.swimmerAt(p[0], p[1], 12);
                     String tip = s == null ? null : s.creature.label(state.serverNowMs());
-                    if (s == null && p != null && sim.sub().hit(p[0], p[1], 4)) {
+                    AquariumSubmarine hov = s == null && p != null ? sim.subAt(p[0], p[1], 4) : null;
+                    if (hov != null && hov.remoteId != null) {
+                        tip = AquariumSubTint.name(hov.slot) + "色潛水艇（" + hov.label + "）：同缸的人正在開";
+                    } else if (hov != null) {
                         tip = "潛水艇：點一下水族箱後，用方向鍵或 WASD 駕駛";
                     }
                     if (tip == null ? getToolTipText() != null : !tip.equals(getToolTipText())) {
