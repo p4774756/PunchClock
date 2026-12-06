@@ -98,6 +98,8 @@ public final class AquariumPanel extends JPanel {
     static final String OFFLINE_TEXT = "離線展示缸（啟用連線後與網頁版同缸）";
     static final String PREF_NODE = "com/example/punchclock/aquarium";
     static final String PREF_FOOD = "foodType";
+    /** #1470 貝殼燈本機夜燈（對齊網頁 punchclock.aquarium.nightLight），只影響自己的畫面。 */
+    static final String PREF_NIGHT = "nightLight";
     /** 選中餵食鈕的低調金邊，對齊網頁 aria-pressed 樣式。 */
     static final Color FOOD_SELECT_BORDER = new Color(0xFFE08A);
     static final Color FOOD_SELECT_BG = new Color(0x3C300C);
@@ -200,6 +202,7 @@ public final class AquariumPanel extends JPanel {
         this.serverUrl = serverUrl == null ? () -> null : serverUrl;
         this.foodPrefs = foodPrefs;
         this.selectedFood = loadFoodPreference(foodPrefs);
+        sim.setNightLight(loadNightLight(foodPrefs));
         setOpaque(true);
         setBackground(new Color(0x0A2846));
         setBorder(null);
@@ -917,6 +920,43 @@ public final class AquariumPanel extends JPanel {
         return food[1] + "：" + food[2];
     }
 
+    /** #1470 點擺飾：寶箱、珊瑚只是本機畫面；貝殼燈切換夜燈並記住。 */
+    String clickDecor(String id) {
+        String effect = sim.clickDecor(id);
+        if (("night".equals(effect) || "day".equals(effect)) && foodPrefs != null) {
+            try {
+                foodPrefs.putBoolean(PREF_NIGHT, "night".equals(effect));
+            } catch (RuntimeException ignored) {
+                // 存不了就只影響這次開啟
+            }
+        }
+        return effect;
+    }
+
+    static String decorTip(String id) {
+        if (AquariumSim.CHEST.equals(id)) {
+            return "寶箱：點一下打開";
+        }
+        if (AquariumSim.CORAL.equals(id)) {
+            return "珊瑚：點一下會發光";
+        }
+        if (AquariumSim.LAMP.equals(id)) {
+            return "貝殼燈：點一下切換夜燈（只影響自己的畫面）";
+        }
+        return null;
+    }
+
+    static boolean loadNightLight(Preferences prefs) {
+        if (prefs == null) {
+            return false;
+        }
+        try {
+            return prefs.getBoolean(PREF_NIGHT, false);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     static String loadFoodPreference(Preferences prefs) {
         if (prefs == null) {
             return AquariumSim.FLAKE;
@@ -1352,8 +1392,13 @@ public final class AquariumPanel extends JPanel {
                     if (p == null) {
                         return;
                     }
+                    String decor = SwingUtilities.isRightMouseButton(e) ? null : sim.decorAt(p[0], p[1]);
                     if (SwingUtilities.isRightMouseButton(e)) {
                         addBubble(p[0], p[1]);
+                    } else if (decor != null) {
+                        // 點擺飾只觸發擺飾效果，放開時不灑飼料
+                        pointer.cancel();
+                        clickDecor(decor);
                     } else if (sim.sub().hit(p[0], p[1], 3)) {
                         // 點潛水艇只取得焦點（準備駕駛），不在它身上灑飼料、也不吐泡
                         pointer.cancel();
@@ -1393,6 +1438,9 @@ public final class AquariumPanel extends JPanel {
                         tip = AquariumSubTint.name(hov.slot) + "色潛水艇（" + hov.label + "）：同缸的人正在開";
                     } else if (hov != null) {
                         tip = "潛水艇：點一下水族箱後，用方向鍵或 WASD 駕駛";
+                    }
+                    if (s == null && tip == null && p != null) {
+                        tip = decorTip(sim.decorAt(p[0], p[1]));
                     }
                     if (tip == null ? getToolTipText() != null : !tip.equals(getToolTipText())) {
                         setToolTipText(tip);
