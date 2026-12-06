@@ -28,6 +28,7 @@
         <module>aquarium</module>
         <module>schedule</module>
         <module>peer-transfer</module>
+        <module>acupoints</module>
     </modules>
 
     <properties>

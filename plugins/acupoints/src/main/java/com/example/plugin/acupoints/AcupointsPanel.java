@@ -1,0 +1,665 @@
+package com.example.plugin.acupoints;
+
+import com.example.ui.CandyButton;
+import com.example.ui.CandyComboBox;
+import com.example.ui.CandyScrollBar;
+import com.example.ui.CandyTextField;
+import com.example.ui.CandyTheme;
+import com.example.ui.UiFonts;
+
+import javax.swing.BorderFactory;
+import javax.swing.DefaultListCellRenderer;
+import javax.swing.DefaultListModel;
+import javax.swing.JComboBox;
+import javax.swing.JLabel;
+import javax.swing.JList;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
+import javax.swing.ListSelectionModel;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import java.awt.BorderLayout;
+import java.awt.Component;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.GridLayout;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.prefs.Preferences;
+
+/**
+ * #1462「穴位查找」分頁：左邊切換依部位／依經絡、搜尋與清單；右邊正面／背面人形圖亮點；下方單穴詳情（取穴放最上面）。
+ * 只用畫面提示，不跳視窗、不搶焦點、不出聲。上次的分類與選中的穴位記在 Preferences。
+ */
+public final class AcupointsPanel extends JPanel {
+
+    public enum Mode { REGION, MERIDIAN }
+
+    static final String PREF_NODE = "com/example/punchclock/acupoints";
+    static final String KEY_MODE = "mode";
+    static final String KEY_REGION = "region";
+    static final String KEY_MERIDIAN = "meridian";
+    static final String KEY_POINT = "point";
+
+    static final String REGION_LABEL = "依部位";
+    static final String MERIDIAN_LABEL = "依經絡";
+    static final String SEARCH_HINT = "搜尋穴名、注音或代碼";
+    static final String EMPTY_DETAIL = "點左邊清單或圖上的紅點，這裡會顯示取穴方式";
+
+    /** 清單的一列：穴位，或背部的「背俞穴」小標題（不能選）。 */
+    static final class Row {
+        final AcupointData.Point point;
+        final String header;
+
+        Row(AcupointData.Point point) {
+            this.point = point;
+            this.header = null;
+        }
+
+        Row(String header) {
+            this.point = null;
+            this.header = header;
+        }
+
+        boolean isHeader() {
+            return header != null;
+        }
+    }
+
+    private final AcupointData data;
+    private final Preferences prefs;
+    private final CandyButton regionTab;
+    private final CandyButton meridianTab;
+    private final CandyTextField search = new CandyTextField("", 12) {
+        @Override
+        protected void paintComponent(java.awt.Graphics g) {
+            super.paintComponent(g);
+            if (getText().isEmpty() && !isFocusOwner()) {
+                java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
+                g2.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING,
+                        java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                g2.setFont(getFont());
+                g2.setColor(CandyTheme.DISABLED);
+                java.awt.Insets in = getInsets();
+                java.awt.FontMetrics fm = g2.getFontMetrics();
+                g2.drawString(SEARCH_HINT, in.left + 2, (getHeight() - fm.getHeight()) / 2 + fm.getAscent());
+                g2.dispose();
+            }
+        }
+    };
+    private final DefaultListModel<AcupointData.Group> groupModel = new DefaultListModel<>();
+    private final JList<AcupointData.Group> groupList = new JList<>(groupModel);
+    private final DefaultListModel<Row> rowModel = new DefaultListModel<>();
+    private final JList<Row> pointList = new JList<>(rowModel);
+    private final JLabel listTitle = new JLabel(" ");
+    private final FigureView frontView;
+    private final FigureView backView;
+    private final JLabel locCaption = new JLabel("取穴");
+    private final JTextArea locText = new JTextArea();
+    private final JLabel nameLabel = new JLabel(" ");
+    private final JLabel meridianLabel = new JLabel(" ");
+    private final JLabel fxLabel = new JLabel(" ");
+
+    private final JComboBox<AcupointData.Group> groupCombo = new JComboBox<>();
+    private final JPanel tabs;
+    private final JScrollPane groupScroll;
+    private final JScrollPane pointScroll;
+    private final JPanel figures;
+    private final javax.swing.JComponent detail;
+    private Boolean wideLayout;
+
+    /** 寬度夠時左欄放分類清單；預設視窗（380 寬）改成上方下拉選單＋左側窄清單。 */
+    static final int WIDE_MIN = 640;
+
+    private Mode mode = Mode.REGION;
+    private AcupointData.Group group;
+    private AcupointData.Point selected;
+    private boolean adjusting;
+
+    public AcupointsPanel(AcupointData data) {
+        this(data, Preferences.userRoot().node(PREF_NODE));
+    }
+
+    AcupointsPanel(AcupointData data, Preferences prefs) {
+        super(new BorderLayout(8, 0));
+        this.data = Objects.requireNonNull(data, "data");
+        this.prefs = prefs;
+        setOpaque(false);
+        setBorder(BorderFactory.createEmptyBorder(8, 6, 8, 6));
+        Font main = UiFonts.chinesePlain(13);
+        Font bold = UiFonts.chineseBold(13);
+
+        regionTab = new CandyButton(REGION_LABEL, CandyButton.Variant.PRIMARY, CandyButton.Size.SMALL);
+        meridianTab = new CandyButton(MERIDIAN_LABEL, CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+        regionTab.setToolTipText("講義基準穴 12 區：六部位＋六大關節");
+        meridianTab.setToolTipText("十四經＋奇穴，依講義編號排序");
+        regionTab.setFocusable(false);
+        meridianTab.setFocusable(false);
+        regionTab.addActionListener(e -> setMode(Mode.REGION));
+        meridianTab.addActionListener(e -> setMode(Mode.MERIDIAN));
+
+        search.setFont(main);
+        search.setToolTipText(SEARCH_HINT + "（注音可不打聲調）");
+        search.getDocument().addDocumentListener(new DocumentListener() {
+            @Override
+            public void insertUpdate(DocumentEvent e) {
+                applySearch();
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent e) {
+                applySearch();
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent e) {
+                applySearch();
+            }
+        });
+
+        groupList.setFont(main);
+        groupList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        groupList.setVisibleRowCount(12);
+        groupList.setFixedCellHeight(22);
+        groupList.setBackground(CandyTheme.FIELD);
+        groupList.setCellRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean sel,
+                                                          boolean focus) {
+                AcupointData.Group g = (AcupointData.Group) value;
+                String text = g.name() + "（" + g.allCodes().size() + "）";
+                JLabel l = (JLabel) super.getListCellRendererComponent(list, text, index, sel, false);
+                l.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 6));
+                l.setToolTipText(g.full());
+                return l;
+            }
+        });
+        groupList.addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting() && !adjusting && groupList.getSelectedValue() != null) {
+                selectGroup(groupList.getSelectedValue());
+            }
+        });
+
+        pointList.setFont(main);
+        pointList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        pointList.setBackground(CandyTheme.FIELD);
+        pointList.setCellRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean sel,
+                                                          boolean focus) {
+                Row row = (Row) value;
+                if (row.isHeader()) {
+                    String html = "<html>" + row.header.replace("（", "<br>").replace("；", "<br>").replace("）", "") + "</html>";
+                    JLabel l = (JLabel) super.getListCellRendererComponent(list, html, index, false, false);
+                    l.setFont(UiFonts.chineseBold(12));
+                    l.setForeground(CandyTheme.MUTED);
+                    l.setBackground(CandyTheme.HEADER);
+                    l.setOpaque(true);
+                    l.setBorder(BorderFactory.createEmptyBorder(4, 4, 2, 4));
+                    l.setToolTipText(row.header);
+                    return l;
+                }
+                AcupointData.Point p = row.point;
+                String text = "<html>" + p.name() + "&nbsp;&nbsp;<font color='" + (sel ? "#ffffff" : "#606060") + "'>"
+                        + p.zhuyin() + "</font></html>";
+                JLabel l = (JLabel) super.getListCellRendererComponent(list, text, index, sel, false);
+                l.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 6));
+                l.setToolTipText(p.meridianShort() + " " + p.code());
+                return l;
+            }
+        });
+        pointList.addListSelectionListener(e -> {
+            if (e.getValueIsAdjusting() || adjusting) {
+                return;
+            }
+            Row row = pointList.getSelectedValue();
+            if (row == null) {
+                return;
+            }
+            if (row.isHeader()) {
+                adjusting = true;
+                try {
+                    selectRowFor(selected);
+                } finally {
+                    adjusting = false;
+                }
+                return;
+            }
+            selectPoint(row.point, true);
+        });
+
+        frontView = new FigureView(true, "figure-front.jpg");
+        backView = new FigureView(false, "figure-back.jpg");
+        frontView.setOnPick(p -> selectPoint(p, true));
+        backView.setOnPick(p -> selectPoint(p, true));
+
+        groupCombo.setFont(main);
+        groupCombo.setBackground(CandyTheme.FIELD);
+        groupCombo.setForeground(CandyTheme.INK);
+        groupCombo.setFocusable(false);
+        groupCombo.setMaximumRowCount(15);
+        CandyComboBox.install(groupCombo);
+        groupCombo.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean sel,
+                                                          boolean focus) {
+                AcupointData.Group g = (AcupointData.Group) value;
+                String text = g == null ? "" : g.name() + "（" + g.allCodes().size() + "）";
+                return super.getListCellRendererComponent(list, text, index, sel, false);
+            }
+        });
+        groupCombo.addActionListener(e -> {
+            Object v = groupCombo.getSelectedItem();
+            if (!adjusting && v instanceof AcupointData.Group) {
+                selectGroup((AcupointData.Group) v);
+            }
+        });
+
+        tabs = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        tabs.setOpaque(false);
+        tabs.add(regionTab);
+        tabs.add(meridianTab);
+        groupScroll = scroll(groupList);
+        pointScroll = scroll(pointList);
+        listTitle.setFont(bold);
+        listTitle.setForeground(CandyTheme.INK);
+        listTitle.setBorder(BorderFactory.createEmptyBorder(6, 2, 2, 2));
+
+        figures = new JPanel(new GridLayout(1, 2, 6, 0));
+        figures.setOpaque(false);
+        figures.add(frontView);
+        figures.add(backView);
+
+        locCaption.setFont(UiFonts.chineseBold(12));
+        locCaption.setForeground(CandyTheme.MUTED);
+        locText.setForeground(CandyTheme.INK);
+        locText.setLineWrap(true);
+        locText.setWrapStyleWord(false);
+        locText.setEditable(false);
+        locText.setFocusable(false);
+        locText.setOpaque(false);
+        locText.putClientProperty(CandyTextField.MARK, Boolean.TRUE); // 只是顯示文字，不要套輸入框外框
+        locText.setBorder(BorderFactory.createEmptyBorder(0, 0, 2, 0));
+        nameLabel.setFont(UiFonts.chineseBold(14));
+        nameLabel.setForeground(CandyTheme.INK);
+        meridianLabel.setFont(main);
+        meridianLabel.setForeground(CandyTheme.MUTED);
+        fxLabel.setFont(main);
+        fxLabel.setForeground(CandyTheme.INK);
+
+        // 白底詳情卡：用 JComponent 自己畫底色，主程式套主題時不會被改成灰底
+        detail = new javax.swing.JComponent() {
+            @Override
+            protected void paintComponent(java.awt.Graphics g) {
+                g.setColor(CandyTheme.FIELD);
+                g.fillRect(0, 0, getWidth(), getHeight());
+            }
+        };
+        detail.setLayout(new BorderLayout(0, 2));
+        detail.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(CandyTheme.EDGE),
+                BorderFactory.createEmptyBorder(5, 8, 6, 8)));
+        javax.swing.JComponent facts = new javax.swing.JComponent() { };
+        facts.setLayout(new GridLayout(3, 1, 0, 1));
+        facts.add(nameLabel);
+        facts.add(meridianLabel);
+        facts.add(fxLabel);
+        detail.add(locCaption, BorderLayout.NORTH);
+        detail.add(locText, BorderLayout.CENTER);
+        detail.add(facts, BorderLayout.SOUTH);
+
+        addComponentListener(new java.awt.event.ComponentAdapter() {
+            @Override
+            public void componentResized(java.awt.event.ComponentEvent e) {
+                arrange(getWidth() >= WIDE_MIN);
+            }
+        });
+        arrange(true);
+
+        restore();
+    }
+
+    /** 依寬度重新擺放元件（同一組元件，只換容器）。 */
+    void arrange(boolean wide) {
+        if (wideLayout != null && wideLayout == wide) {
+            return;
+        }
+        wideLayout = wide;
+        removeAll();
+        if (wide) {
+            JPanel leftTop = new JPanel(new BorderLayout(0, 6));
+            leftTop.setOpaque(false);
+            leftTop.add(tabs, BorderLayout.NORTH);
+            leftTop.add(search, BorderLayout.CENTER);
+            groupScroll.setPreferredSize(new Dimension(190, groupList.getPreferredScrollableViewportSize().height + 4));
+            leftTop.add(groupScroll, BorderLayout.SOUTH);
+            JPanel leftBottom = new JPanel(new BorderLayout(0, 0));
+            leftBottom.setOpaque(false);
+            leftBottom.add(listTitle, BorderLayout.NORTH);
+            leftBottom.add(pointScroll, BorderLayout.CENTER);
+            JPanel left = new JPanel(new BorderLayout(0, 0));
+            left.setOpaque(false);
+            left.setPreferredSize(new Dimension(200, 400));
+            left.add(leftTop, BorderLayout.NORTH);
+            left.add(leftBottom, BorderLayout.CENTER);
+            JPanel right = new JPanel(new BorderLayout(0, 6));
+            right.setOpaque(false);
+            right.add(figures, BorderLayout.CENTER);
+            right.add(detail, BorderLayout.SOUTH);
+            setLayout(new BorderLayout(8, 0));
+            add(left, BorderLayout.WEST);
+            add(right, BorderLayout.CENTER);
+        } else {
+            JPanel row1 = new JPanel(new BorderLayout(4, 0));
+            row1.setOpaque(false);
+            row1.add(tabs, BorderLayout.WEST);
+            row1.add(groupCombo, BorderLayout.CENTER);
+            JPanel top = new JPanel(new BorderLayout(0, 4));
+            top.setOpaque(false);
+            top.add(row1, BorderLayout.NORTH);
+            top.add(search, BorderLayout.CENTER);
+            pointScroll.setPreferredSize(new Dimension(112, 200));
+            JPanel middle = new JPanel(new BorderLayout(4, 0));
+            middle.setOpaque(false);
+            middle.add(pointScroll, BorderLayout.WEST);
+            middle.add(figures, BorderLayout.CENTER);
+            setLayout(new BorderLayout(0, 6));
+            add(top, BorderLayout.NORTH);
+            add(middle, BorderLayout.CENTER);
+            add(detail, BorderLayout.SOUTH);
+        }
+        revalidate();
+        repaint();
+    }
+
+    boolean wideLayout() {
+        return Boolean.TRUE.equals(wideLayout);
+    }
+
+    private static JScrollPane scroll(java.awt.Component view) {
+        JScrollPane s = new JScrollPane(view);
+        s.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
+        s.getViewport().setBackground(CandyTheme.FIELD);
+        s.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        CandyScrollBar.install(s);
+        return s;
+    }
+
+    // ---- 狀態 ----
+
+    private void restore() {
+        Mode m = Mode.REGION;
+        String region = data.regions().get(0).id();
+        String meridian = data.meridians().get(0).id();
+        String point = null;
+        if (prefs != null) {
+            m = "meridian".equals(prefs.get(KEY_MODE, "region")) ? Mode.MERIDIAN : Mode.REGION;
+            region = prefs.get(KEY_REGION, region);
+            meridian = prefs.get(KEY_MERIDIAN, meridian);
+            point = prefs.get(KEY_POINT, null);
+        }
+        if (data.region(region) == null) {
+            region = data.regions().get(0).id();
+        }
+        if (data.meridian(meridian) == null) {
+            meridian = data.meridians().get(0).id();
+        }
+        mode = m;
+        group = m == Mode.REGION ? data.region(region) : data.meridian(meridian);
+        rememberedRegion = region;
+        rememberedMeridian = meridian;
+        applyMode();
+        AcupointData.Point p = data.find(point);
+        if (p != null) {
+            selectPoint(p, false);
+        } else {
+            showDetail(null);
+        }
+    }
+
+    private String rememberedRegion;
+    private String rememberedMeridian;
+
+    void setMode(Mode next) {
+        if (next == null || next == mode) {
+            return;
+        }
+        mode = next;
+        group = next == Mode.REGION ? data.region(rememberedRegion) : data.meridian(rememberedMeridian);
+        save(KEY_MODE, next == Mode.REGION ? "region" : "meridian");
+        applyMode();
+        if (selected != null && !currentCodes().contains(selected.code())) {
+            showSelection();
+        }
+    }
+
+    Mode mode() {
+        return mode;
+    }
+
+    private void applyMode() {
+        boolean region = mode == Mode.REGION;
+        regionTab.setText(region ? "● " + REGION_LABEL : REGION_LABEL);
+        meridianTab.setText(region ? MERIDIAN_LABEL : "● " + MERIDIAN_LABEL);
+        regionTab.setFont(UiFonts.chineseBold(region ? 14 : 13));
+        meridianTab.setFont(UiFonts.chineseBold(region ? 13 : 14));
+        adjusting = true;
+        try {
+            groupModel.clear();
+            groupCombo.removeAllItems();
+            for (AcupointData.Group g : region ? data.regions() : data.meridians()) {
+                groupModel.addElement(g);
+                groupCombo.addItem(g);
+            }
+            if (!search.getText().trim().isEmpty()) {
+                search.setText("");
+            }
+        } finally {
+            adjusting = false;
+        }
+        selectGroup(group);
+        revalidate();
+        repaint();
+    }
+
+    void selectGroup(AcupointData.Group g) {
+        if (g == null) {
+            return;
+        }
+        group = g;
+        if (mode == Mode.REGION) {
+            rememberedRegion = g.id();
+            save(KEY_REGION, g.id());
+        } else {
+            rememberedMeridian = g.id();
+            save(KEY_MERIDIAN, g.id());
+        }
+        adjusting = true;
+        try {
+            if (!search.getText().trim().isEmpty()) {
+                search.setText("");
+            }
+            groupList.setSelectedValue(g, true);
+            groupCombo.setSelectedItem(g);
+            rowModel.clear();
+            for (String code : g.codes()) {
+                rowModel.addElement(new Row(data.find(code)));
+            }
+            if (!g.extraCodes().isEmpty()) {
+                rowModel.addElement(new Row(g.extraTitle()));
+                for (String code : g.extraCodes()) {
+                    rowModel.addElement(new Row(data.find(code)));
+                }
+            }
+            listTitle.setText(mode == Mode.REGION ? g.name() : g.full());
+            selectRowFor(selected);
+        } finally {
+            adjusting = false;
+        }
+        List<AcupointData.Point> lit = new ArrayList<>();
+        for (String code : g.allCodes()) {
+            lit.add(data.find(code));
+        }
+        frontView.setLit(lit);
+        backView.setLit(lit);
+    }
+
+    void selectGroup(String id) {
+        selectGroup(mode == Mode.REGION ? data.region(id) : data.meridian(id));
+    }
+
+    private void applySearch() {
+        if (adjusting) {
+            return;
+        }
+        String q = search.getText().trim();
+        if (q.isEmpty()) {
+            selectGroup(group);
+            return;
+        }
+        List<AcupointData.Point> hits = data.search(q);
+        adjusting = true;
+        try {
+            groupList.clearSelection();
+            groupCombo.setSelectedIndex(-1);
+            rowModel.clear();
+            for (AcupointData.Point p : hits) {
+                rowModel.addElement(new Row(p));
+            }
+            listTitle.setText(hits.isEmpty() ? "找不到「" + q + "」" : "搜尋結果（" + hits.size() + "）");
+            selectRowFor(selected);
+        } finally {
+            adjusting = false;
+        }
+        frontView.setLit(hits);
+        backView.setLit(hits);
+    }
+
+    void setSearchText(String text) {
+        search.setText(text == null ? "" : text);
+    }
+
+    void selectPoint(AcupointData.Point p, boolean flash) {
+        selected = p;
+        save(KEY_POINT, p == null ? null : p.code());
+        adjusting = true;
+        try {
+            selectRowFor(p);
+        } finally {
+            adjusting = false;
+        }
+        frontView.setSelected(p, flash);
+        backView.setSelected(p, flash);
+        showDetail(p);
+    }
+
+    void selectPoint(String code) {
+        selectPoint(data.find(code), true);
+    }
+
+    private void showSelection() {
+        frontView.setSelected(selected, false);
+        backView.setSelected(selected, false);
+    }
+
+    private void selectRowFor(AcupointData.Point p) {
+        if (p == null) {
+            pointList.clearSelection();
+            return;
+        }
+        for (int i = 0; i < rowModel.size(); i++) {
+            if (rowModel.get(i).point == p) {
+                pointList.setSelectedIndex(i);
+                pointList.ensureIndexIsVisible(i);
+                return;
+            }
+        }
+        pointList.clearSelection();
+    }
+
+    private List<String> currentCodes() {
+        return group == null ? List.of() : group.allCodes();
+    }
+
+    private void showDetail(AcupointData.Point p) {
+        if (p == null) {
+            locCaption.setText("取穴");
+            locText.setText(EMPTY_DETAIL);
+            locText.setFont(UiFonts.chinesePlain(13));
+            locText.setForeground(CandyTheme.MUTED);
+            nameLabel.setText(" ");
+            meridianLabel.setText(" ");
+            fxLabel.setText(" ");
+            fxLabel.setToolTipText(null);
+            return;
+        }
+        locCaption.setText("取穴");
+        locText.setFont(UiFonts.chineseBold(16));
+        locText.setForeground(CandyTheme.INK);
+        locText.setText(p.loc().isEmpty() ? "（講義未列）" : p.loc());
+        nameLabel.setText(p.name() + "　" + p.zhuyin());
+        String handout = p.handout();
+        meridianLabel.setText(p.meridian() + " · " + p.code() + (handout.startsWith("講義 ") ? " · " + handout : ""));
+        fxLabel.setText(p.fx().isEmpty() ? "主治：—" : "主治：" + p.fxLine());
+        fxLabel.setToolTipText(p.fx().isEmpty() ? null : p.fx());
+    }
+
+    private void save(String key, String value) {
+        if (prefs == null) {
+            return;
+        }
+        if (value == null) {
+            prefs.remove(key);
+        } else {
+            prefs.put(key, value);
+        }
+    }
+
+    // ---- 測試用 ----
+
+    AcupointData data() {
+        return data;
+    }
+
+    AcupointData.Group group() {
+        return group;
+    }
+
+    AcupointData.Point selected() {
+        return selected;
+    }
+
+    FigureView frontView() {
+        return frontView;
+    }
+
+    FigureView backView() {
+        return backView;
+    }
+
+    JList<Row> pointList() {
+        return pointList;
+    }
+
+    JList<AcupointData.Group> groupList() {
+        return groupList;
+    }
+
+    String locText() {
+        return locText.getText();
+    }
+
+    String nameText() {
+        return nameLabel.getText();
+    }
+
+    String meridianText() {
+        return meridianLabel.getText();
+    }
+
+    String fxText() {
+        return fxLabel.getText();
+    }
+}
