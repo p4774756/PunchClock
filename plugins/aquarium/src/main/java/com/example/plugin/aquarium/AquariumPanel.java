@@ -100,6 +100,9 @@ public final class AquariumPanel extends JPanel {
     static final String PREF_FOOD = "foodType";
     /** #1470 貝殼燈本機夜燈（對齊網頁 punchclock.aquarium.nightLight），只影響自己的畫面。 */
     static final String PREF_NIGHT = "nightLight";
+    /** #1471 省電畫面（光影靜止、減料），記在本機。 */
+    static final String PREF_LOW_POWER = "lowPower";
+    static final int LOW_POWER_FRAME_MS = 120;
     /** 選中餵食鈕的低調金邊，對齊網頁 aria-pressed 樣式。 */
     static final Color FOOD_SELECT_BORDER = new Color(0xFFE08A);
     static final Color FOOD_SELECT_BG = new Color(0x3C300C);
@@ -108,6 +111,12 @@ public final class AquariumPanel extends JPanel {
     private final AquariumSim sim = new AquariumSim(System.nanoTime());
     private BufferedImage canvas = new BufferedImage(AquariumSim.W, AquariumSim.H, BufferedImage.TYPE_INT_RGB);
     private final Canvas view = new Canvas();
+    /** #1471 日夜光影；本機時間（測試可固定小時）。 */
+    private final AquariumLight light = new AquariumLight(AquariumSim.W, AquariumSim.H);
+    private java.util.function.DoubleSupplier hourOfDay = () -> AquariumLight.localHour(java.time.LocalTime.now());
+    /** 省電：光影靜止、減料、降低更新頻率（之後的視差也會關掉）。 */
+    private boolean lowPower;
+    private CandyButton lowPowerButton;
     /** 標題列文字色：深藍底上的淺色。 */
     static final Color STATUS_FG = new Color(0xE6F6FF);
     static final String WATER_HINT = "餵藻類能變清";
@@ -203,6 +212,8 @@ public final class AquariumPanel extends JPanel {
         this.foodPrefs = foodPrefs;
         this.selectedFood = loadFoodPreference(foodPrefs);
         sim.setNightLight(loadNightLight(foodPrefs));
+        this.lowPower = loadBoolean(foodPrefs, PREF_LOW_POWER);
+        light.setLowPower(lowPower);
         setOpaque(true);
         setBackground(new Color(0x0A2846));
         setBorder(null);
@@ -228,7 +239,18 @@ public final class AquariumPanel extends JPanel {
         torpedo.setFocusable(false);
         torpedo.setToolTipText("潛水艇發射泡泡魚雷：不傷魚，打到魚只會嚇散，打到別人的潛水艇會震開；駕駛時也可按空白鍵");
         torpedo.addActionListener(e -> fireTorpedo());
+        CandyButton saver = new CandyButton("省電", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
+        saver.setFont(UiFonts.chinesePlain(12));
+        saver.setFocusable(false);
+        saver.setToolTipText("省電畫面：光影靜止、粒子減半、更新慢一點，筆電比較安靜");
+        saver.addActionListener(e -> {
+            setLowPower(!lowPower);
+            SwingUtilities.invokeLater(this::styleLowPowerButton);
+        });
+        lowPowerButton = saver;
+        styleLowPowerButton();
         JPanel buttons = clearPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        buttons.add(saver);
         buttons.add(release);
         buttons.add(torpedo);
         buttons.add(bubble);
@@ -264,7 +286,7 @@ public final class AquariumPanel extends JPanel {
         updateNote();
 
         sim.sync(state);
-        timer = new Timer(FRAME_MS, e -> tick());
+        timer = new Timer(idleFrameMs(), e -> tick());
         timer.setCoalesce(true);
         addHierarchyListener(e -> {
             if ((e.getChangeFlags() & (HierarchyEvent.SHOWING_CHANGED | HierarchyEvent.DISPLAYABILITY_CHANGED)) != 0) {
@@ -336,16 +358,21 @@ public final class AquariumPanel extends JPanel {
         time += dt;
         updateSub();
         sim.step(dt);
+        light.step(dt);
         renderCanvas();
     }
 
     private void renderCanvas() {
+        light.resize(canvas.getWidth(), canvas.getHeight());
+        light.refreshDaylight(clockMs.getAsLong(), hourOfDay.getAsDouble());
         Graphics2D g = canvas.createGraphics();
         try {
-            AquariumArt.paint(g, sim, state, time);
+            AquariumArt.paint(g, sim, state, time, light);
         } finally {
             g.dispose();
         }
+        // #1471 色溫與夜晚深藍罩：直接改畫布像素（查表，CPU 很輕）
+        light.applyDaylight(canvas, canvas.getWidth(), canvas.getHeight(), sim.decorFx().night);
     }
 
     // ---------------------------------------------------------------- 網路（背景執行緒，結果回事件緒）
@@ -1029,6 +1056,65 @@ public final class AquariumPanel extends JPanel {
         return null;
     }
 
+    private int idleFrameMs() {
+        return lowPower ? LOW_POWER_FRAME_MS : FRAME_MS;
+    }
+
+    /** #1471 切換省電畫面並記住；按鈕顯示按下的樣子。 */
+    void setLowPower(boolean on) {
+        lowPower = on;
+        light.setLowPower(on);
+        if (timer != null && !subSession) {
+            timer.setDelay(idleFrameMs());
+        }
+        if (foodPrefs != null) {
+            try {
+                foodPrefs.putBoolean(PREF_LOW_POWER, on);
+            } catch (RuntimeException ignored) {
+                // 存不了就只影響這次開啟
+            }
+        }
+        styleLowPowerButton();
+    }
+
+    private void styleLowPowerButton() {
+        if (lowPowerButton == null) {
+            return;
+        }
+        lowPowerButton.setSelected(lowPower);
+        lowPowerButton.getModel().setPressed(lowPower);
+        lowPowerButton.getModel().setArmed(lowPower);
+        lowPowerButton.setText(lowPower ? "省電中" : "省電");
+    }
+
+    boolean isLowPower() {
+        return lowPower;
+    }
+
+    AquariumLight lightForTests() {
+        return light;
+    }
+
+    void setHourForTests(double hour) {
+        this.hourOfDay = () -> hour;
+        light.setDaylight(AquariumLight.daylightAt(hour));
+    }
+
+    int frameDelayForTests() {
+        return timer.getDelay();
+    }
+
+    static boolean loadBoolean(Preferences prefs, String key) {
+        if (prefs == null) {
+            return false;
+        }
+        try {
+            return prefs.getBoolean(key, false);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     static boolean loadNightLight(Preferences prefs) {
         if (prefs == null) {
             return false;
@@ -1291,7 +1377,7 @@ public final class AquariumPanel extends JPanel {
             return;
         }
         subSession = false;
-        timer.setDelay(FRAME_MS);
+        timer.setDelay(idleFrameMs());
         if (release) {
             subSync.release();
         }
