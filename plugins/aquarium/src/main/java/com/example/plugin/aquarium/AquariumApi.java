@@ -185,6 +185,16 @@ public final class AquariumApi {
         return post("bubble", x, y, null);
     }
 
+    /** #1467 逗魚（同網頁 poke），x、y 為 0~1；失敗安靜回 false。 */
+    public boolean poke(double x, double y) {
+        return post("poke", x, y, null);
+    }
+
+    /** #1467 刷青苔（同網頁 scrub），x、y 為 0~1；失敗安靜回 false。 */
+    public boolean scrub(double x, double y) {
+        return post("scrub", x, y, null);
+    }
+
     private boolean post(String type, double x, double y, String food) {
         String body = String.format(Locale.ROOT, "{\"clientId\":\"%s\",\"type\":\"%s\",\"x\":%.4f,\"y\":%.4f%s}",
                 clientId, type, clamp(x), clamp(y), food == null ? "" : ",\"foodType\":\"" + food + "\"");
