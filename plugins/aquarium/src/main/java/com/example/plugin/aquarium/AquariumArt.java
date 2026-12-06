@@ -60,6 +60,11 @@ final class AquariumArt {
     }
 
     static void paint(Graphics2D g, AquariumSim sim, AquariumState state, double time) {
+        paint(g, sim, state, time, null);
+    }
+
+    /** light 為 null 時不畫 #1471 的日夜光影（舊行為）。 */
+    static void paint(Graphics2D g, AquariumSim sim, AquariumState state, double time, AquariumLight light) {
         int w = sim.width();
         int h = sim.height();
         AquariumBackdrop.Frames art = framesFor(w, h);
@@ -75,14 +80,21 @@ final class AquariumArt {
             int dy = (int) Math.round(oy * art.farPar[i]);
             g.drawImage(art.far[i], dx, dy, null);
         }
-        drawShafts(g, L, scene, time, true);
+        AquariumSim.DecorFx fx = sim.decorFx();
+        double boost = light == null ? 1 : light.shaftBoost();
+        if (light != null) {
+            light.drawCaustics(g, fx.night);
+        }
+        drawShafts(g, L, scene, time, true, boost);
+        if (light != null) {
+            light.drawRays(g, fx.night);
+        }
         for (AquariumBackdrop.Frond f : scene.fronds) {
             if (f.back) {
                 drawFrond(g, L, f, time);
             }
         }
         g.drawImage(art.scenery, 0, 0, null);
-        AquariumSim.DecorFx fx = sim.decorFx();
         drawDecor(g, scene, fx, time);
 
         for (AquariumSim.Food f : sim.food()) {
@@ -129,9 +141,12 @@ final class AquariumArt {
             }
         }
         drawSub(g, sim, time);
+        if (light != null) {
+            light.drawDust(g, fx.night);
+        }
         drawPearls(g, fx, time);
         drawHearts(g, sim);
-        drawShafts(g, L, scene, time, false);
+        drawShafts(g, L, scene, time, false, boost);
         drawSurface(g, L, time);
         drawNightShade(g, scene, fx, w, h);
         // #1469 頭燈畫在夜燈調暗之後，夜裡才看得出光錐
@@ -704,7 +719,7 @@ final class AquariumArt {
     }
 
     private static void drawShafts(Graphics2D g, AquariumBackdrop.Layout L, AquariumBackdrop.Scene scene,
-                                   double t, boolean back) {
+                                   double t, boolean back, double boost) {
         Composite old = g.getComposite();
         for (AquariumBackdrop.Shaft s : scene.shafts) {
             if (back) {
@@ -712,7 +727,7 @@ final class AquariumArt {
                 double flicker = 0.8 + 0.2 * Math.sin(t * 0.3 + s.phase);
                 for (int y = L.surface; y < L.sandTop; y += 3) {
                     double fade = 1 - (y - L.surface) / (double) (L.sandTop - L.surface);
-                    float a = (float) (fade * 0.11 * flicker);
+                    float a = (float) Math.min(1, fade * 0.11 * flicker * boost);
                     if (a <= 0.01f) {
                         continue;
                     }
@@ -726,7 +741,7 @@ final class AquariumArt {
                 double sway = Math.sin(t * 0.21 + s.phase) * 4;
                 for (int y = L.surface; y < L.sandTop; y += 2) {
                     double fade = 1 - (y - L.surface) / (double) (L.sandTop - L.surface);
-                    float a = (float) (fade * fade * 0.2 * flicker);
+                    float a = (float) Math.min(1, fade * fade * 0.2 * flicker * boost);
                     if (a <= 0.01f) {
                         continue;
                     }

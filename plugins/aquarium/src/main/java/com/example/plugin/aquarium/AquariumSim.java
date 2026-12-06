@@ -753,7 +753,7 @@ public final class AquariumSim {
 
     int subBumps;
     int subDodges;
-    /** 本機時鐘判斷的夜間（由面板依當地時間設定）；貝殼夜燈也算夜間。 */
+    /** 本機日夜時段的夜間（面板依 #1471 日夜燈光設定）；貝殼夜燈也算夜間。 */
     private boolean clockNight;
 
     public void setClockNight(boolean night) {
