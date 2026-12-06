@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.example</groupId>
+        <artifactId>punchclock-plugins</artifactId>
+        <version>4.0.0</version>
+    </parent>
+
+    <!-- #1462 穴位查找：依部位／依經絡找穴位位置（離線，資料與人形圖都在 jar 內）。
+         資料由 scripts/acupoints-bake/bake.py 產生。 -->
+    <artifactId>syshelper-plugin-acupoints</artifactId>
+
+    <properties>
+        <syshelper.plugin.id>acupoints</syshelper.plugin.id>
+        <syshelper.plugin.name>穴位查找</syshelper.plugin.name>
+        <syshelper.plugin.class>com.example.plugin.acupoints.AcupointsPlugin</syshelper.plugin.class>
+    </properties>
+
+</project>
