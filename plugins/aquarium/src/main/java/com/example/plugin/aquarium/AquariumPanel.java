@@ -90,6 +90,9 @@ public final class AquariumPanel extends JPanel {
         {"shrimp", "小蝦"}, {"crab", "小蟹"},
     };
     static final long QUIET_MSG_MS = 4_000L;
+    /** #1459 飼料圖示 8×8 放大 2 倍、生物圖示 22×16 放大 2 倍。 */
+    static final int FOOD_ICON_SCALE = 2;
+    static final int SPECIES_ICON_SCALE = 2;
     static final String OFFLINE_TEXT = "離線展示缸（啟用連線後與網頁版同缸）";
     static final String PREF_NODE = "com/example/punchclock/aquarium";
     static final String PREF_FOOD = "foodType";
@@ -466,8 +469,10 @@ public final class AquariumPanel extends JPanel {
     JPopupMenu buildReleaseMenu() {
         JPopupMenu menu = new JPopupMenu();
         for (ReleaseOption o : releaseOptions()) {
-            JMenuItem item = new JMenuItem(o.text());
+            JMenuItem item = new JMenuItem(o.text(), AquariumIcons.species(o.id, SPECIES_ICON_SCALE));
             item.setFont(UiFonts.chinesePlain(12));
+            item.setIconTextGap(8);
+            item.getAccessibleContext().setAccessibleName(o.label);
             item.setEnabled(o.enabled());
             item.setToolTipText(o.tip());
             item.addActionListener(e -> release(o.id));
@@ -712,10 +717,13 @@ public final class AquariumPanel extends JPanel {
         buttons.add(caption);
         int height = 0;
         for (String[] food : FOODS) {
-            CandyButton b = new CandyButton(food[1], CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
+            // #1459：圖示為主，名字放在 tooltip 與無障礙名稱
+            CandyButton b = new CandyButton("", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
             b.setFont(UiFonts.chinesePlain(12));
+            b.setIcon(AquariumIcons.food(food[0], FOOD_ICON_SCALE));
             b.setFocusable(false);
-            b.setToolTipText(food[1] + "：" + food[2] + "（與網頁版共養缸同一組飼料）");
+            b.setToolTipText(foodTip(food));
+            b.getAccessibleContext().setAccessibleName(food[1]);
             b.putClientProperty("aqua.food", food[0]);
             b.addActionListener(e -> {
                 if (stylingFood) {
@@ -776,6 +784,10 @@ public final class AquariumPanel extends JPanel {
                 SwingUtilities.invokeLater(() -> nextPoll = Math.min(nextPoll, System.currentTimeMillis() + 2_600L));
             }
         });
+    }
+
+    static String foodTip(String[] food) {
+        return food[1] + "：" + food[2];
     }
 
     static String loadFoodPreference(Preferences prefs) {
@@ -1072,7 +1084,7 @@ public final class AquariumPanel extends JPanel {
         return foodButtons;
     }
 
-    /** 上排與餵食列所有按鈕文字，用來確認沒有「重新整理」、有「吐泡泡」。 */
+    /** 上排與餵食列所有按鈕文字（圖示鈕取無障礙名稱），用來確認沒有「重新整理」、有「吐泡泡」。 */
     List<String> buttonTextsForTests() {
         List<String> out = new ArrayList<>();
         collectButtonTexts(this, out);
@@ -1083,6 +1095,10 @@ public final class AquariumPanel extends JPanel {
         for (java.awt.Component k : c.getComponents()) {
             if (k instanceof AbstractButton) {
                 String t = ((AbstractButton) k).getText();
+                if (t == null || t.isBlank()) {
+                    // #1459 圖示鈕沒有文字，改看無障礙名稱
+                    t = k.getAccessibleContext().getAccessibleName();
+                }
                 if (t != null && !t.isBlank()) {
                     out.add(t);
                 }
