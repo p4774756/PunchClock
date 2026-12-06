@@ -4,7 +4,7 @@
 
 ## 這是什麼
 
-Java 多模組專案（Swing 桌面端 + Javalin 伺服器）：桌面端負責本機排程、Playwright 瀏覽器自動化、心跳與傳檔；伺服器收心跳、提供 Web 裝置頁（`/console.html`，需登入）與首頁滿版復古像素風水族箱（`pixel-aquarium*.js`，#1202），遠端只能取消任務（不能建立排程）。開發筆電狀態另見 `scripts/dev-heartbeat.sh`。
+Java 多模組專案（Swing 桌面端 + Javalin 伺服器）：桌面端負責本機排程、Playwright 瀏覽器自動化、心跳與傳檔；伺服器收心跳、提供 Web 裝置頁（`/console.html`，需登入）與公開個人介紹首頁（#1464），遠端只能取消任務（不能建立排程）。開發筆電狀態另見 `scripts/dev-heartbeat.sh`。
 
 ## 模組地圖
 
@@ -59,7 +59,7 @@ Java 多模組專案（Swing 桌面端 + Javalin 伺服器）：桌面端負責�
 | 桌面端自動更新 | `ClientUpdateCoordinator`、`ClientUpdateInstaller`、`HeartbeatService.parseUpdateNotice`、`ClientRelease`、`ClientUpdatePolicy`、`SourceDigest`；僅 `java -jar` 啟動才能就地更新 |
 | 傳檔／直傳 | `PeerFileClient`、`PeerFileRoutes`、`RelayRoutes`、`FileOfferStore`、`RelayStore` |
 | 菜單牆照片 | `PhotoRoutes`、`PhotoStore` |
-| 首頁像素水族箱／裝置頁 Dashboard | `pixel-aquarium.js`（模擬 `pixel-aquarium-sim.js`、美術 `pixel-aquarium-art.js`）、`console.html` + `dashboard.js`、`OfficePublicRoutes`（API）、`DashboardBroadcaster` |
+| 公開首頁／裝置頁 Dashboard | `index.html` + `home.css` + `home.js`（個人介紹，#1464）、`console.html` + `dashboard.js`、`DashboardBroadcaster` |
 
 ## 近期方向（方便對齊歷史）
 

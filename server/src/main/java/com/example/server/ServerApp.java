@@ -26,12 +26,10 @@ import com.example.server.web.ClientEventRoutes;
 import com.example.server.web.DashboardBroadcaster;
 import com.example.server.web.GraffitiRoutes;
 import com.example.server.web.JournalRoutes;
-import com.example.server.web.OfficePublicRoutes;
 import com.example.server.web.PublicDownloadRoutes;
 import com.example.server.web.PublicFaviconRoutes;
 import com.example.server.web.RelayRoutes;
 import com.example.server.web.DevMachineRoutes;
-import com.example.server.web.DevStatusRoutes;
 import com.example.server.store.DevMachineStore;
 import com.example.server.web.RoadmapRoutes;
 import com.example.server.web.RouteSupport;
@@ -88,8 +86,6 @@ public final class ServerApp {
     private final JournalStore journalStore;
     private final JournalRoutes journalRoutes;
     private final RoadmapRoutes roadmapRoutes;
-    private final DevStatusRoutes devStatusRoutes;
-    private final OfficePublicRoutes officePublicRoutes;
     private final DevMachineStore devMachineStore;
     private final DevMachineRoutes devMachineRoutes;
     private final ClientReleaseService clientReleaseService;
@@ -144,8 +140,6 @@ public final class ServerApp {
                 ? devStatusService
                 : new DevStatusService(new GithubDevStatusClient());
         this.devMachineStore = new DevMachineStore();
-        this.devStatusRoutes = new DevStatusRoutes(status, devMachineStore);
-        this.officePublicRoutes = new OfficePublicRoutes(devMachineStore, status);
         this.devMachineRoutes = new DevMachineRoutes(this.authService, devMachineStore, status, gson);
         this.roadmapRoutes = new RoadmapRoutes(roadmapService != null
                 ? roadmapService
@@ -226,7 +220,7 @@ public final class ServerApp {
         int boundPort = app.port();
         System.out.println("Server v" + SERVER_VERSION + " listening on port " + boundPort
                 + " (built " + serverBuildLabel() + ")");
-        System.out.println("- Pixel aquarium: http://localhost:" + boundPort + "/");
+        System.out.println("- Home: http://localhost:" + boundPort + "/");
         System.out.println("- Device console: http://localhost:" + boundPort + "/console.html");
         System.out.println("- Heartbeat API: POST /api/heartbeat (Bearer token required)");
         System.out.println("- Protocol: HTTP heartbeat for workers; Dashboard WS for status push only");
@@ -259,10 +253,8 @@ public final class ServerApp {
         chatRoutes.register(app);
         graffitiRoutes.register(app);
         journalRoutes.register(app);
-        officePublicRoutes.register(app);
         new PublicDownloadRoutes(clientReleaseService).register(app);
         roadmapRoutes.register(app);
-        devStatusRoutes.register(app);
         devMachineRoutes.register(app);
         PublicFaviconRoutes.register(app);
         aquariumSyncRoutes.register(app);
@@ -278,7 +270,7 @@ public final class ServerApp {
         app.post("/api/clients/{clientId}/cancel-schedule", this::cancelSchedule);
         app.post("/api/clients/{clientId}/cancel-task/{taskId}", this::cancelTask);
         app.delete("/api/clients/{clientId}", this::deleteClient);
-        app.get("/", this::aquariumHome);
+        app.get("/", this::publicHome);
         app.get("/meridian", ctx -> ctx.redirect("/"));
         app.get("/meridian/", ctx -> ctx.redirect("/"));
         app.get("/console", this::adminConsole);
@@ -387,7 +379,7 @@ public final class ServerApp {
         ctx.status(HttpStatus.OK);
         ctx.html("<!DOCTYPE html><html lang=\"zh-TW\"><head><meta charset=\"UTF-8\">"
                 + "<title>登出</title></head><body><p>請從站內頁面登出，無法以連結直接登出。</p>"
-                + "<p><a href=\"/\">回辦公室</a></p></body></html>");
+                + "<p><a href=\"/\">回首頁</a></p></body></html>");
     }
 
     private void logoutPost(Context ctx) {
@@ -621,8 +613,8 @@ public final class ServerApp {
     }
 
 
-    /** 首頁：滿版復古像素風水族箱（#1202），免登入、無秘密 token。 */
-    private void aquariumHome(Context ctx) {
+    /** 首頁：個人介紹（#1464），免登入、無秘密 token。 */
+    private void publicHome(Context ctx) {
         String html = applyServerBuildTokens(DonatePageTokens.apply(readResource("/public/index.html")));
         ctx.header("Cache-Control", PAGE_CACHE);
         ctx.html(html);

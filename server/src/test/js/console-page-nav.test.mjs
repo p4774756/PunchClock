@@ -33,7 +33,7 @@ test('裝置頁頂欄為裝置管理、裝置、施工進度與右上角關閉�
   assert.doesNotMatch(html, /href="\/">水族箱<\/a>/);
   assert.match(
     html,
-    /<a class="roadmap-close-x console-close-x" href="\/" aria-label="關閉並回到水族箱" title="回到水族箱">×<\/a>/
+    /<a class="roadmap-close-x console-close-x" href="\/" aria-label="關閉並回到首頁" title="回到首頁">×<\/a>/
   );
   assert.doesNotMatch(html, /辦公室<\/a>/);
   assert.doesNotMatch(html, /data-tab="system"/);

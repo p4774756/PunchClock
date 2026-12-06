@@ -271,15 +271,15 @@ public class AquariumTankRoutesTest {
     }
 
     @Test
-    public void authRulesUntouchedAndTankScriptServed() throws Exception {
+    public void authRulesUntouchedAndLegacyTankFrontEndGone() throws Exception {
         HttpResponse<String> status = get("/api/status");
         assertTrue("/api/status 仍須登入，code=" + status.statusCode(),
                 status.statusCode() == 401 || status.statusCode() == 403);
-        assertEquals(200, get("/js/pixel-aquarium-tank.js").statusCode());
+        assertEquals(404, get("/js/pixel-aquarium-tank.js").statusCode());
         assertEquals(404, get("/api/aquarium").statusCode());
         String home = get("/").body();
-        assertTrue(home.contains("data-aquarium-raise-toggle"));
-        assertTrue(home.contains("data-aquarium-food=\"shrimp\""));
-        assertTrue("#1440 起人工放魚", home.contains("data-aquarium-release"));
+        assertFalse(home.contains("data-aquarium-raise-toggle"));
+        assertFalse(home.contains("pixel-aquarium"));
+        assertEquals(200, get("/api/aquarium/state").statusCode());
     }
 }

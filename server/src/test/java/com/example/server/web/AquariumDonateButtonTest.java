@@ -22,7 +22,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-/** #1309：水族箱首頁的「請我喝咖啡」只在設定 DONATE_URL 時出現。 */
+/** #1309／#1464：首頁的「請我喝咖啡」只在設定 DONATE_URL 時出現。 */
 public class AquariumDonateButtonTest {
 
     private Javalin app;
@@ -58,25 +58,24 @@ public class AquariumDonateButtonTest {
     public void hiddenWhenDonateUrlUnset() throws Exception {
         DonateLink.setEnvLookupForTests(key -> null);
         String body = home();
+        assertFalse(body.contains("data-home-donate"));
         assertFalse(body.contains("data-aquarium-donate"));
         assertFalse(body.contains("請我喝咖啡"));
         assertFalse(body.contains("example.com/donate"));
         assertFalse("模板代號都要被換掉", body.contains("{{"));
-        assertTrue("其他角落圖示照舊", body.contains("data-aquarium-corner"));
+        assertTrue(body.contains("href=\"/download\">App 下載</a>"));
     }
 
     @Test
     public void shownWithSafeAttributesWhenDonateUrlSet() throws Exception {
         DonateLink.setEnvLookupForTests(key -> "DONATE_URL".equals(key) ? "https://ko-fi.com/oki" : null);
         String body = home();
-        assertTrue(body.contains("data-aquarium-donate"));
+        assertTrue(body.contains("data-home-donate"));
+        assertTrue(body.contains("class=\"home-donate\""));
         assertTrue(body.contains("href=\"https://ko-fi.com/oki\""));
         assertTrue(body.contains("target=\"_blank\" rel=\"noopener noreferrer\""));
-        assertTrue(body.contains(">請我喝咖啡</span>"));
-        int corner = body.indexOf("data-aquarium-corner");
-        int donate = body.indexOf("data-aquarium-donate");
-        int status = body.indexOf("data-aquarium-status");
-        assertTrue("放在右下角的快捷列裡，不在 Oki 狀態卡裡", donate > corner && corner > status);
+        assertTrue(body.contains(">請我喝咖啡</a>"));
+        assertFalse(body.contains("data-aquarium-donate"));
         assertFalse(body.contains("{{"));
     }
 

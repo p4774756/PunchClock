@@ -10,24 +10,21 @@ Worker 走 HTTP 心跳。主控台以 REST 下指令，WebSocket `/ws/dashboard`
 
 | 方法與路徑 | 誰可以呼叫 | 用途 |
 | ------------ | ------------ | ------ |
-| `GET /` | 任何人 | 夜間 3D 私人秘書辦公室 |
+| `GET /` | 任何人 | 個人介紹首頁（#1464） |
 | `GET /download`、`GET /download/app.jar`、`GET /download/XiaoBaobei.jar`、`GET /download/SKLbaby.jar` | 任何人 | 下載頁與 jar 導向 |
 | `GET /login`、`POST /login` | 瀏覽器 | 登入 |
 | `GET /logout` | 任何人 | 說明頁（不會清除 session） |
 | `POST /logout` | 已登入＋CSRF | 登出 |
 | `GET /console` | 瀏覽器 | 導向 `/?open=tasks` |
 | `GET /ping` | 任何人；版號僅已登入 | 存活（Render 健康檢查） |
-| `GET /api/office/public` | 任何人 | 辦公室公開狀態（CPU／RAM 等） |
 | `GET /api/graffiti`、`POST /api/graffiti` | 任何人 | 塗鴉牆讀取／張貼 |
 | `DELETE /api/graffiti/{id}` | 已登入＋CSRF | 刪除塗鴉 |
-| `GET /api/aquarium/stream` | 任何人 | 首頁水族箱跨裝置同步（SSE：`viewers` 人數、`action` 互動、`sub` 潛水艇狀態；記憶體、上限 200 連線） |
+| `GET /api/aquarium/stream` | 任何人 | App 水族館外掛跨裝置同步（SSE：`viewers` 人數、`action` 互動、`sub` 潛水艇狀態；記憶體、上限 200 連線） |
 | `POST /api/aquarium/events` | 任何人 | 送出 `{clientId,type,x,y}`（`feed`／`bubble`／`poke`／`scrub`，x／y 0~1），每 client 每秒 8 次，超過回 429；`feed` 可帶 `foodType`（`flake`／`shrimp`／`algae`，預設 `flake`），會記進全站共養成長 |
 | `POST /api/aquarium/sub` | 任何人 | #1360 全站唯一一艘潛水艇的駕駛：`{clientId,action:claim｜pose｜release,nx,u,vx,vy,dir,input}`（相對座標 0~1）；同一時間只有一位駕駛，別人 claim／pose 回 409，駕駛 25 秒沒有 `input:true` 就自動交還；回應與 SSE `sub` 事件帶 `role`（`me`／`other`／`free`），每 client 每秒 12 次 |
 | `GET /api/aquarium/state` | 任何人 | 全站共養魚缸狀態（#1235：每隻生物的物種、世代、出生、壽命、餵食次數、花色、階段，與水質）；SSE 另推 `tank`（整缸）與 `notice`（老去／孵化／稀客／放魚提示） |
 | `POST /api/aquarium/fish` | 任何人 | 放一隻新幼魚 `{species,clientId?}`：缸上限 14 隻與各物種上限（滿了回 409）；同 IP／分頁 15 秒一次、10 分鐘最多 4 次（回 429）。狀態存 `AQUARIUM_STORAGE_DIR`／`/var/data/aquarium`／`~/.punchclock/aquarium` 的 `state.json` |
 | `GET /api/roadmap` | 任何人 | 施工進度 |
-| `GET /api/dev-status` | 任何人 | 開發狀態 JSON |
-| `GET /api/dev-machines` | 已登入 | 開發機列表 |
 | `POST /api/dev-machines/heartbeat` | Bearer（`DEV_STATUS_TOKEN`） | 開發機回報 |
 | `GET /api/status` | 已登入 | 裝置、資源摘要 |
 | `WS /ws/dashboard` | 已登入 | 只推 `STATUS_UPDATE` |
@@ -47,7 +44,7 @@ Worker 走 HTTP 心跳。主控台以 REST 下指令，WebSocket `/ws/dashboard`
 
 心跳帶 `appVersion`。伺服器快取 GitHub `releases/latest`；有較新 Release 且客戶端非 `dev` 時，心跳回應可帶 `update`（`version`、`sha256`、`size`、`path` 等）。`GET /download/app.jar`、`/download/SKLbaby.jar` 302 導向最新 Release jar。
 
-下載頁與首頁下載浮窗僅提供 `SKLbaby.jar` 下載連結；使用者需自行安裝 Java 11 或以上後執行 jar。
+下載頁僅提供 `SKLbaby.jar` 下載連結；使用者需自行安裝 Java 11 或以上後執行 jar。
 
 ## 環境變數（Render）
 

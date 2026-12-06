@@ -3,94 +3,47 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b2a4a">
+  <meta name="theme-color" content="#0a1628">
   <title>Oki Reef</title>
   <meta name="application-name" content="Oki Reef">
   <meta name="apple-mobile-web-app-title" content="Oki Reef">
-  <meta name="description" content="Oki Reef：復古像素風療癒水族箱。掛著看魚，點水面灑飼料，長按吐泡泡。">
+  <meta name="description" content="Oki Reef：東海資工畢業，寫程式快十年。在這裡下載 SysHelper，或進入裝置主控台。">
   <meta property="og:site_name" content="Oki Reef">
   <meta property="og:title" content="Oki Reef">
-  <meta property="og:description" content="Oki Reef：復古像素風療癒水族箱。掛著看魚，點水面灑飼料，長按吐泡泡。">
+  <meta property="og:description" content="Oki Reef：東海資工畢業，寫程式快十年。在這裡下載 SysHelper，或進入裝置主控台。">
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
   <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
   <link rel="icon" href="/icon-512.png" type="image/png" sizes="512x512">
-  <link rel="stylesheet" href="/css/pixel-aquarium.css?v={{SERVER_ASSET_QUERY}}">
+  <link rel="stylesheet" href="/css/home.css?v={{SERVER_ASSET_QUERY}}">
 </head>
-<body class="aq-page">
-  <main class="aq-root" aria-label="Oki Reef 像素水族箱">
-    <canvas class="aq-canvas" data-aquarium-canvas width="256" height="160" role="img" aria-label="全站共養的復古像素風水族箱：小丑魚、燈魚、神仙魚、海龜、水母與蝦蟹在水草間悠游，點水面灑飼料，長按吐泡泡"></canvas>
-  </main>
-  <aside class="aq-status is-idle" data-aquarium-status aria-live="polite">
-    <button type="button" class="aq-status-btn" data-aquarium-status-btn data-aquarium-status-toggle aria-expanded="false" aria-controls="aq-status-panel" aria-label="Oki 待命中">
-      <span class="aq-status-portrait">
-        <img class="aq-status-avatar" data-aquarium-avatar src="/img/oki-avatar.webp?v={{SERVER_ASSET_QUERY}}" alt="火辣女特助" width="32" height="32" decoding="async">
-        <span class="aq-status-dot" data-aquarium-status-dot aria-hidden="true"></span>
-      </span>
-      <span class="aq-status-copy">
-        <span class="aq-status-title" data-aquarium-status-title>Oki 待命中</span>
-        <span class="aq-status-sub" data-aquarium-status-sub data-aquarium-status-note hidden></span>
-      </span>
-    </button>
-    <div class="aq-status-panel" id="aq-status-panel" data-aquarium-status-panel hidden>
-      <ul class="aq-status-list" id="aq-status-list" data-aquarium-status-list></ul>
-    </div>
-  </aside>
-  <div class="aq-sync" data-aquarium-sync role="status" aria-live="polite" hidden></div>
-  <div class="aq-water" data-aquarium-water role="status" hidden></div>
-  <button type="button" class="aq-subchip" data-aquarium-subchip aria-live="polite" hidden></button>
-  <section class="aq-raise" data-aquarium-raise aria-label="全站共養魚缸">
-    <div class="aq-raise-panel" id="aq-raise-panel" data-aquarium-raise-panel hidden>
-      <div class="aq-raise-head"><span class="aq-raise-label">飼料</span></div>
-      <div class="aq-raise-foods" role="group" aria-label="選飼料">
-        <button type="button" class="aq-raise-food" data-aquarium-food="flake" aria-pressed="true" title="一般薄片：大家都吃"><i class="aq-food-ico aq-food-flake" aria-hidden="true"></i>薄片</button>
-        <button type="button" class="aq-raise-food" data-aquarium-food="shrimp" aria-pressed="false" title="豐年蝦：魚類最愛，冒愛心、閃亮更快"><i class="aq-food-ico aq-food-shrimp" aria-hidden="true"></i>豐年蝦</button>
-        <button type="button" class="aq-raise-food" data-aquarium-food="algae" aria-pressed="false" title="海藻沉底錠：沉到底給海龜／蝦／蟹，水更清澈"><i class="aq-food-ico aq-food-algae" aria-hidden="true"></i>海藻錠</button>
+<body class="home-page">
+  <main class="home-shell">
+    <article class="home-card" aria-label="個人介紹">
+      <div class="home-photo">
+        <img src="/img/oki-portrait-blouse.webp?v={{SERVER_ASSET_QUERY}}" alt="Oki" width="512" height="512" decoding="async">
       </div>
-      <div class="aq-raise-head"><span class="aq-raise-label">放魚</span><span class="aq-raise-count" data-aquarium-release-count>— / 14</span></div>
-      <div class="aq-raise-list" data-aquarium-release-list role="group" aria-label="放一隻新幼魚"></div>
-      <p class="aq-raise-msg" data-aquarium-raise-msg role="status" hidden></p>
-    </div>
-    <button type="button" class="aq-icon aq-raise-toggle" data-aquarium-raise-toggle aria-expanded="false" aria-controls="aq-raise-panel" aria-label="飼料與放魚" title="飼料與放魚">
-      <svg viewBox="0 0 17 17" width="17" height="17" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
-        <path class="aq-icon-shadow" transform="translate(1 1)" d="M7 4h5v1h-5zM5 5h8v1h-8zM4 6h10v4h-10zM5 10h8v1h-8zM7 11h5v1h-5zM1 5h2v1h-2zM2 6h2v4h-2zM1 10h2v1h-2z"/>
-        <path class="aq-icon-face" d="M7 4h5v1h-5zM5 5h8v1h-8zM4 6h10v4h-10zM5 10h8v1h-8zM7 11h5v1h-5zM1 5h2v1h-2zM2 6h2v4h-2zM1 10h2v1h-2z"/>
-        <path class="aq-icon-shadow" d="M11 7h1v1h-1zM7 13h1v1h-1zM9 14h1v1h-1z"/>
-      </svg>
-    </button>
-  </section>
-  <div class="aq-toast" data-aquarium-toast role="status" aria-live="polite" hidden></div>
-  <div class="aq-tip" data-aquarium-tip aria-hidden="true" hidden></div>
-  <nav class="aq-corner" data-aquarium-corner aria-label="快捷連結">
-    {{DONATE_HOME_LINK}}
-    <button type="button" class="aq-icon aq-speaker" data-aquarium-speaker aria-label="開啟水族箱音效" aria-pressed="false" title="開啟音效">
-      <svg viewBox="0 0 17 17" width="17" height="17" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
-        <path class="aq-icon-shadow" transform="translate(1 1)" d="M3 6h2v5h-2zM2 7h1v3h-1zM5 6h1v5h-1zM6 5h1v7h-1zM7 4h1v9h-1zM8 3h1v11h-1z"/>
-        <path class="aq-icon-face" d="M3 6h2v5h-2zM2 7h1v3h-1zM5 6h1v5h-1zM6 5h1v7h-1zM7 4h1v9h-1zM8 3h1v11h-1z"/>
-        <g class="aq-speaker-waves" hidden>
-          <path class="aq-icon-shadow" transform="translate(1 1)" d="M11 6h1v1h-1zM12 7h1v3h-1zM11 10h1v1h-1zM14 5h1v1h-1zM15 6h1v5h-1zM14 11h1v1h-1z"/>
-          <path class="aq-icon-face" d="M11 6h1v1h-1zM12 7h1v3h-1zM11 10h1v1h-1zM14 5h1v1h-1zM15 6h1v5h-1zM14 11h1v1h-1z"/>
-        </g>
-        <g class="aq-speaker-mute">
-          <path class="aq-icon-shadow" transform="translate(1 1)" d="M11 5h1v1h-1zM12 6h1v1h-1zM13 7h1v1h-1zM14 8h1v1h-1zM15 9h1v1h-1zM15 5h1v1h-1zM14 6h1v1h-1zM12 8h1v1h-1zM11 9h1v1h-1z"/>
-          <path class="aq-icon-face" d="M11 5h1v1h-1zM12 6h1v1h-1zM13 7h1v1h-1zM14 8h1v1h-1zM15 9h1v1h-1zM15 5h1v1h-1zM14 6h1v1h-1zM12 8h1v1h-1zM11 9h1v1h-1z"/>
-        </g>
-      </svg>
-    </button>
-    <a class="aq-icon aq-download" href="/download" aria-label="下載 SysHelper" title="下載 JAR / SysHelper" data-aquarium-download>
-      <svg viewBox="0 0 17 17" width="17" height="17" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
-        <path class="aq-icon-shadow" transform="translate(1 1)" d="M7 1h2v1h-2zM7 2h2v1h-2zM7 3h2v1h-2zM7 4h2v1h-2zM5 5h6v1h-6zM6 6h4v1h-4zM7 7h2v1h-2zM3 10h10v1h-10zM3 11h2v1h-2zM11 11h2v1h-2zM3 12h2v1h-2zM11 12h2v1h-2zM3 13h10v1h-10z"/>
-        <path class="aq-icon-face" d="M7 1h2v1h-2zM7 2h2v1h-2zM7 3h2v1h-2zM7 4h2v1h-2zM5 5h6v1h-6zM6 6h4v1h-4zM7 7h2v1h-2zM3 10h10v1h-10zM3 11h2v1h-2zM11 11h2v1h-2zM3 12h2v1h-2zM11 12h2v1h-2zM3 13h10v1h-10z"/>
-      </svg>
-    </a>
-    <a class="aq-icon aq-gear" href="/console.html" aria-label="裝置管理" title="裝置頁面" data-aquarium-gear>
-      <svg viewBox="0 0 17 17" width="17" height="17" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
-        <path class="aq-icon-shadow aq-gear-shadow" transform="translate(1 1)" d="M7 1h2v1h-2zM3 2h1v1h-1zM7 2h2v1h-2zM12 2h1v1h-1zM2 3h3v1h-3zM6 3h4v1h-4zM11 3h3v1h-3zM3 4h10v1h-10zM4 5h8v1h-8zM3 6h4v1h-4zM9 6h4v1h-4zM1 7h5v1h-5zM10 7h5v1h-5zM1 8h5v1h-5zM10 8h5v1h-5zM3 9h4v1h-4zM9 9h4v1h-4zM4 10h8v1h-8zM3 11h10v1h-10zM2 12h3v1h-3zM6 12h4v1h-4zM11 12h3v1h-3zM3 13h1v1h-1zM7 13h2v1h-2zM12 13h1v1h-1zM7 14h2v1h-2z"/>
-        <path class="aq-icon-face aq-gear-face" d="M7 1h2v1h-2zM3 2h1v1h-1zM7 2h2v1h-2zM12 2h1v1h-1zM2 3h3v1h-3zM6 3h4v1h-4zM11 3h3v1h-3zM3 4h10v1h-10zM4 5h8v1h-8zM3 6h4v1h-4zM9 6h4v1h-4zM1 7h5v1h-5zM10 7h5v1h-5zM1 8h5v1h-5zM10 8h5v1h-5zM3 9h4v1h-4zM9 9h4v1h-4zM4 10h8v1h-8zM3 11h10v1h-10zM2 12h3v1h-3zM6 12h4v1h-4zM11 12h3v1h-3zM3 13h1v1h-1zM7 13h2v1h-2zM12 13h1v1h-1zM7 14h2v1h-2z"/>
-      </svg>
-    </a>
-  </nav>
-  <script type="module" src="{{SERVER_JS_BASE}}/pixel-aquarium.js"></script>
+      <div class="home-copy">
+        <p class="home-brand">Oki Reef</p>
+        <h1>關於我</h1>
+        <p class="home-handle">— p4774756</p>
+        <p class="home-body">東海資工畢業，寫程式快十年。</p>
+        <p class="home-body">前半段在嵌入式世界：路由器網頁、Nordic BLE 韌體、用藍牙把影像傳到手機。</p>
+        <p class="home-body">2022 年轉做 Java 後端，做過遊戲伺服器、交易所後台、金流串接，現在寫全端。</p>
+        <p class="home-body">Oki Reef 是我生活的快照：施工進度，還有一個在背景幫我寫程式的 Oki。</p>
+        <button type="button" class="home-mail" data-home-mail aria-label="寫信給作者">
+          <span class="home-mail-ico" aria-hidden="true">📮</span>
+          <span data-home-mail-text></span>
+        </button>
+        <nav class="home-actions" aria-label="網站入口">
+          <a class="home-btn home-btn-primary" href="/download">App 下載</a>
+          <a class="home-btn home-btn-secondary" href="/console.html">裝置主控台</a>
+        </nav>
+        {{DONATE_HOME_LINK}}
+      </div>
+    </article>
+  </main>
+  <script type="module" src="{{SERVER_JS_BASE}}/home.js"></script>
 </body>
 </html>

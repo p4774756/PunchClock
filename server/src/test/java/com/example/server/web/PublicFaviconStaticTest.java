@@ -63,9 +63,9 @@ public class PublicFaviconStaticTest {
     }
 
     @Test
-    public void okiAvatarIsServed() throws Exception {
+    public void okiPortraitIsServed() throws Exception {
         HttpResponse<byte[]> response = http.send(
-                HttpRequest.newBuilder(URI.create(base + "/img/oki-avatar.webp"))
+                HttpRequest.newBuilder(URI.create(base + "/img/oki-portrait-blouse.webp"))
                         .GET()
                         .timeout(Duration.ofSeconds(15))
                         .build(),

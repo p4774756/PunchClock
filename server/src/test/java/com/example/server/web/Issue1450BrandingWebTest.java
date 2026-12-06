@@ -99,7 +99,7 @@ public class Issue1450BrandingWebTest {
         Page page = browser.newPage(new Browser.NewPageOptions().setViewportSize(width, height));
         try {
             page.navigate(base + "/", new Page.NavigateOptions().setWaitUntil(WaitUntilState.DOMCONTENTLOADED));
-            page.waitForSelector("[data-aquarium-canvas]");
+            page.waitForSelector(".home-card");
             page.waitForTimeout(400);
             assertEquals("Oki Reef", page.title());
             String html = page.content();

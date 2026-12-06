@@ -119,27 +119,14 @@ public class DevMachineRoutesTest {
     }
 
     @Test
-    public void guestAndAdminListWithViewer() throws Exception {
+    public void listEndpointIsGone() throws Exception {
         clock.set(2_000_000L);
-        sendHeartbeat("Bearer " + TOKEN,
+        HttpResponse<String> beat = sendHeartbeat("Bearer " + TOKEN,
                 "{\"machine\":\"home\",\"displayName\":\"小貓\",\"issue\":126,\"branch\":\"ai/issue-126\",\"runStartedAt\":1000,"
-                        + "\"agentRunning\":true,\"commit\":\"abcdef1\","
-                        + "\"runs\":[{\"issue\":235,\"round\":0,\"branch\":\"ai/issue-235\",\"startedAt\":1000,"
-                        + "\"worktree\":\"~/PunchClock-oki/wt-235\",\"commit\":\"abc1234\"}]}");
-
-        HttpResponse<String> guest = send("GET", "/api/dev-machines", null);
-        assertEquals(401, guest.statusCode());
-        assertTrue(guest.body().contains("\"success\":false"));
-        assertTrue(guest.body().contains("請先登入"));
-        assertFalse(guest.body().contains("\"machines\""));
-        assertFalse(guest.body().contains("\"wt-235\""));
-        assertFalse(guest.body().contains("unit-test-dev-status-token"));
-
-        HttpResponse<String> admin = send("GET", "/api/dev-machines", adminCookie);
-        assertEquals(200, admin.statusCode());
-        assertTrue(admin.body().contains("\"viewer\":\"admin\""));
-        assertTrue(admin.body().contains("\"issueTitle\":\"測試 issue\""));
-        assertTrue(admin.body().contains("小貓"));
+                        + "\"agentRunning\":true,\"commit\":\"abcdef1\"}");
+        assertEquals(200, beat.statusCode());
+        assertEquals(404, send("GET", "/api/dev-machines", null).statusCode());
+        assertEquals(404, send("GET", "/api/dev-machines", adminCookie).statusCode());
     }
 
     @Test
@@ -152,14 +139,6 @@ public class DevMachineRoutesTest {
                 + "{\"issue\":239,\"round\":1,\"branch\":\"ai/issue-239\",\"startedAt\":1000}]"
                 + ",\"agentRunning\":true}";
         assertEquals(200, sendHeartbeat("Bearer " + TOKEN, threeRuns).statusCode());
-        HttpResponse<String> list = send("GET", "/api/dev-machines", adminCookie);
-        assertTrue(list.body().contains("\"round\":0"));
-        assertTrue(list.body().contains("\"round\":2"));
-        int idx239 = list.body().indexOf("\"issue\":239");
-        int idx237 = list.body().indexOf("\"issue\":237");
-        int idx235 = list.body().indexOf("\"issue\":235");
-        assertTrue(idx239 < idx235);
-        assertTrue(idx235 < idx237);
 
         assertEquals(400, sendHeartbeat("Bearer " + TOKEN, "{\"machine\":\"home\",\"runs\":\"x\"}").statusCode());
 
@@ -199,18 +178,6 @@ public class DevMachineRoutesTest {
                 "{\"machine\":\"office\",\"issue\":50,\"branch\":\"ai/issue-50\",\"runStartedAt\":500,"
                         + "\"agentRunning\":false}");
         assertEquals(200, legacy.statusCode());
-        HttpResponse<String> body = send("GET", "/api/dev-machines", adminCookie);
-        assertTrue(body.body().contains("\"runs\":[]"));
-    }
-
-    @Test
-    public void offlineMachineOmitsRuns() throws Exception {
-        sendHeartbeat("Bearer " + TOKEN,
-                "{\"machine\":\"home\",\"runs\":[{\"issue\":1,\"round\":0,\"branch\":\"ai/issue-1\"}],"
-                        + "\"agentRunning\":true}");
-        clock.set(2_000_000L + DevMachineStore.ONLINE_WINDOW_MS + 5);
-        HttpResponse<String> list = send("GET", "/api/dev-machines", adminCookie);
-        assertFalse(list.body().contains("\"runs\""));
     }
 
     @Test
