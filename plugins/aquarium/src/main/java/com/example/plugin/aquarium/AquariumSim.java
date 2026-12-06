@@ -35,6 +35,16 @@ public final class AquariumSim {
         public final double phase;
         /** #1440 遺體翻身進度 0..1（1 = 肚皮朝上）。 */
         public double flip;
+        /** #1470 連吃計數、近期幾口的時間、暫時吃飽剩幾秒、吃飽時下次吐泡倒數、開心剩幾秒。 */
+        int bites;
+        final List<Double> meals = new ArrayList<>();
+        public double full;
+        double fullBubble;
+        public double happy;
+
+        public boolean isFull() {
+            return full > 0;
+        }
 
         Swimmer(AquariumState.Creature c, double x, double y, double phase) {
             this.creature = c;
@@ -74,6 +84,8 @@ public final class AquariumSim {
         public double y;
         public double wobble;
         public final int size;
+        /** #1470 金色泡泡（寶箱、吃到最愛）。 */
+        public boolean gold;
 
         Bubble(double x, double y, double wobble, int size) {
             this.x = x;
@@ -82,6 +94,74 @@ public final class AquariumSim {
             this.size = size;
         }
     }
+
+    // ---------------------------------------------------------------- #1470 愛心、吃飽、擺飾互動（對齊網頁 pixel-aquarium-sim.js）
+    static final int FULL_BITES = 2;
+    static final int FULL_MEALS = 3;
+    static final double FULL_WINDOW = 30;
+    static final double FULL_TIME_MIN = 25;
+    static final double FULL_TIME_MAX = 40;
+    static final double FULL_SPEED_MUL = 0.72;
+    static final double FULL_BOB = 2.4;
+    static final double FULL_BUBBLE_MIN = 3.6;
+    static final double FULL_BUBBLE_SPAN = 3.2;
+    static final double HEART_LIFE = 1.15;
+    static final double HAPPY_TIME = 3.2;
+    static final int MAX_HEARTS = 40;
+    static final double CHEST_OPEN_TIME = 2.6;
+    static final double CHEST_COOLDOWN = 8;
+    static final double CORAL_PULSE_TIME = 1.4;
+    static final double PEARL_CHANCE = 0.3;
+    static final double PEARL_LIFE = 2.4;
+    public static final String CHEST = "treasure_chest";
+    public static final String CORAL = "glowing_coral";
+    public static final String LAMP = "shell_lamp";
+
+    /** 往上飄、慢慢淡出的小愛心。 */
+    public static final class Heart {
+        public double x;
+        public double y;
+        double vx;
+        double vy;
+        public double age;
+        public final double life;
+
+        Heart(double x, double y, double vx, double vy, double life) {
+            this.x = x;
+            this.y = y;
+            this.vx = vx;
+            this.vy = vy;
+            this.life = life;
+        }
+    }
+
+    /** 寶箱冒出的珍珠。 */
+    public static final class Pearl {
+        public double x;
+        public double y;
+        public double age;
+        public final double life = PEARL_LIFE;
+
+        Pearl(double x, double y) {
+            this.x = x;
+            this.y = y;
+        }
+    }
+
+    /** 擺飾的本機效果：只影響自己的畫面，不同步。 */
+    public static final class DecorFx {
+        public double chestOpen;
+        public double chestCooldown;
+        public double coralPulse;
+        public boolean night;
+        public final List<Pearl> pearls = new ArrayList<>();
+    }
+
+    private final List<Heart> hearts = new ArrayList<>();
+    private AquariumBackdrop.Scene scene;
+    private int sceneW;
+    private int sceneH;
+    private final DecorFx decorFx = new DecorFx();
 
     private final Random rnd;
     private int w = W;
@@ -136,6 +216,14 @@ public final class AquariumSim {
         for (Bubble b : bubbles) {
             b.x *= sx;
             b.y *= sy;
+        }
+        for (Heart ht : hearts) {
+            ht.x *= sx;
+            ht.y *= sy;
+        }
+        for (Pearl p : decorFx.pearls) {
+            p.x *= sx;
+            p.y *= sy;
         }
         this.w = layout.width;
         this.h = layout.height;
@@ -439,6 +527,8 @@ public final class AquariumSim {
             stepSwimmer(s, dt);
         }
         separate(dt);
+        stepHearts(dt);
+        stepDecorFx(dt);
         for (Iterator<Bubble> it = bubbles.iterator(); it.hasNext(); ) {
             Bubble b = it.next();
             b.y -= 14 * dt;
@@ -521,7 +611,9 @@ public final class AquariumSim {
             stepCorpse(s, dt);
             return;
         }
-        Food target = c.drifter() ? null : nearestFood(s);
+        stepFullness(s, dt);
+        // #1470 吃飽了就不搶食，慢慢游、上下輕晃
+        Food target = c.drifter() || s.isFull() ? null : nearestFood(s);
         if (target != null) {
             s.tx = target.x;
             s.ty = c.bottomDweller() ? floor : target.y;
@@ -529,6 +621,7 @@ public final class AquariumSim {
                 food.remove(target);
                 eaten++;
                 s.retarget = 0;
+                onEat(s, target);
             }
         } else {
             s.retarget -= dt;
@@ -537,8 +630,14 @@ public final class AquariumSim {
             }
         }
         double speed = speedOf(c) * c.speedMul() * (target != null ? 1.9 : 1.0);
+        if (s.isFull()) {
+            speed *= FULL_SPEED_MUL;
+        }
         double dx = s.tx - s.x;
         double dy = s.ty - s.y;
+        if (s.isFull() && !c.bottomDweller() && !"snail".equals(c.species)) {
+            dy += Math.sin(clock * 1.4 + s.phase) * FULL_BOB;
+        }
         double dist = Math.max(0.001, Math.hypot(dx, dy));
         double wantVx = dx / dist * speed;
         double wantVy = dy / dist * speed;
@@ -612,6 +711,206 @@ public final class AquariumSim {
         return Math.max(lo, Math.min(hi, v));
     }
 
+
+    // ---------------------------------------------------------------- #1470 吃東西的回饋與擺飾
+
+    /** 吃到一口：豐年蝦每口一顆愛心；連吃兩口冒一串愛心並開心一下；短時間連吃三口就暫時吃飽。 */
+    private void onEat(Swimmer s, Food f) {
+        if (SHRIMP.equals(f.type) || isFavoriteFood(s.creature, f.type)) {
+            spawnHearts(f.x, f.y - 2, 1);
+        }
+        s.bites++;
+        if (s.bites >= FULL_BITES) {
+            s.bites = 0;
+            s.happy = Math.max(s.happy, HAPPY_TIME);
+            spawnHearts(f.x, f.y - 2, 3);
+            addBubble(f.x + 1, f.y - 4, 1, false);
+        }
+        noteMeal(s, f.type);
+    }
+
+    /** 記一口；30 秒內第三口就進入吃飽（25–40 秒），回傳是否剛吃飽。 */
+    boolean noteMeal(Swimmer s, String type) {
+        if (s == null || s.isFull()) {
+            return false;
+        }
+        s.meals.add(clock);
+        s.meals.removeIf(t -> clock - t > FULL_WINDOW);
+        if (s.meals.size() < FULL_MEALS) {
+            return false;
+        }
+        double r = rnd.nextDouble();
+        s.full = FULL_TIME_MIN + r * (FULL_TIME_MAX - FULL_TIME_MIN);
+        s.fullBubble = 1.1 + r * 1.4;
+        s.meals.clear();
+        boolean fav = isFavoriteFood(s.creature, type);
+        spawnHearts(s.x, s.y - 5, fav ? 6 : 3);
+        addBubble(s.x, s.y - 6, fav ? 1 : 0, false);
+        if (fav) {
+            spawnGoldBubbles(s.x, s.y - 5, 2);
+        }
+        return true;
+    }
+
+    /** 測試用：讓這隻立刻吃下一口（不必游過去）。 */
+    void feedSwimmerForTests(Swimmer s, String type) {
+        Food f = new Food();
+        f.x = s.x;
+        f.y = s.y;
+        f.type = normalizeFoodType(type);
+        eaten++;
+        onEat(s, f);
+    }
+
+    private void stepFullness(Swimmer s, double dt) {
+        s.happy = Math.max(0, s.happy - dt);
+        if (!s.isFull()) {
+            s.full = 0;
+            return;
+        }
+        s.full = Math.max(0, s.full - dt);
+        if (s.full <= 0) {
+            s.fullBubble = 0;
+            return;
+        }
+        s.fullBubble -= dt;
+        if (s.fullBubble <= 0) {
+            addBubble(s.x + s.dir * 3, s.y - 3, 0, false);
+            s.fullBubble = FULL_BUBBLE_MIN + rnd.nextDouble() * FULL_BUBBLE_SPAN;
+        }
+    }
+
+    public List<Heart> hearts() {
+        return hearts;
+    }
+
+    public DecorFx decorFx() {
+        return decorFx;
+    }
+
+    void spawnHearts(double x, double y, int count) {
+        for (int i = 0; i < count; i++) {
+            if (hearts.size() >= MAX_HEARTS) {
+                hearts.remove(0);
+            }
+            hearts.add(new Heart(x + (rnd.nextDouble() - 0.5) * 10, y + (rnd.nextDouble() - 0.5) * 6,
+                    (rnd.nextDouble() - 0.5) * 6, -8 - rnd.nextDouble() * 8, HEART_LIFE + rnd.nextDouble() * 0.25));
+        }
+    }
+
+    /** 一串金色泡泡往水面飄。 */
+    void spawnGoldBubbles(double x, double y, int count) {
+        for (int i = 0; i < count; i++) {
+            addBubble(x + (rnd.nextDouble() - 0.5) * 6, y + (rnd.nextDouble() - 0.5) * 4, i % 3 == 0 ? 2 : 1, true);
+        }
+    }
+
+    private void addBubble(double x, double y, int size, boolean gold) {
+        if (bubbles.size() >= MAX_BUBBLES) {
+            bubbles.remove(0);
+        }
+        Bubble b = new Bubble(clamp(x, 2, w - 3), clamp(y, 4, floor), rnd.nextDouble() * 6.28, Math.max(1, size));
+        b.gold = gold;
+        bubbles.add(b);
+    }
+
+    private void stepHearts(double dt) {
+        for (Iterator<Heart> it = hearts.iterator(); it.hasNext(); ) {
+            Heart ht = it.next();
+            ht.age += dt;
+            ht.x += ht.vx * dt;
+            ht.y += ht.vy * dt;
+            ht.vy *= Math.max(0, 1 - dt * 0.8);
+            if (ht.age >= ht.life) {
+                it.remove();
+            }
+        }
+    }
+
+    private void stepDecorFx(double dt) {
+        DecorFx fx = decorFx;
+        fx.chestOpen = Math.max(0, fx.chestOpen - dt);
+        fx.chestCooldown = Math.max(0, fx.chestCooldown - dt);
+        fx.coralPulse = Math.max(0, fx.coralPulse - dt);
+        for (Iterator<Pearl> it = fx.pearls.iterator(); it.hasNext(); ) {
+            Pearl p = it.next();
+            p.age += dt;
+            p.y -= dt * 6;
+            if (p.age >= p.life) {
+                it.remove();
+            }
+        }
+    }
+
+    /** 擺飾的腳底中心與精靈大小（與繪製同一組位置）：{cx, feetY, w, h}。 */
+    int[] decorBox(String id) {
+        if (scene == null || sceneW != w || sceneH != h) {
+            scene = new AquariumBackdrop.Scene(new AquariumBackdrop.Layout(w, h));
+            sceneW = w;
+            sceneH = h;
+        }
+        switch (id) {
+            case CHEST:
+                return new int[] {scene.chestX, scene.chestY, 14, 11};
+            case CORAL:
+                return new int[] {scene.coralX, scene.coralY, 8, 8};
+            case LAMP:
+                return new int[] {scene.lampX, scene.lampY, 12, 9};
+            default:
+                return null;
+        }
+    }
+
+    /** 點到哪個擺飾（邊緣放寬 2 格，好點一點）；沒有回 null。 */
+    public String decorAt(double x, double y) {
+        for (String id : new String[] {CHEST, CORAL, LAMP}) {
+            int[] b = decorBox(id);
+            if (b == null) {
+                continue;
+            }
+            if (Math.abs(x - b[0]) <= b[2] / 2.0 + 2 && y <= b[1] + 2 && y >= b[1] - b[3] - 2) {
+                return id;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 點擺飾（只影響自己的畫面）：寶箱打開冒金泡、偶爾一顆珍珠（有冷卻）；珊瑚脈動發光；貝殼燈切換夜燈。
+     * 回傳 open／cooldown／pulse／night／day，沒點到擺飾回 null。
+     */
+    public String clickDecor(String id) {
+        int[] b = id == null ? null : decorBox(id);
+        if (b == null) {
+            return null;
+        }
+        DecorFx fx = decorFx;
+        switch (id) {
+            case CHEST:
+                if (fx.chestCooldown > 0) {
+                    return "cooldown";
+                }
+                fx.chestOpen = CHEST_OPEN_TIME;
+                fx.chestCooldown = CHEST_COOLDOWN;
+                spawnGoldBubbles(b[0], b[1] - b[3] + 2, 6);
+                if (rnd.nextDouble() < PEARL_CHANCE) {
+                    fx.pearls.add(new Pearl(b[0], b[1] - b[3] + 1));
+                }
+                return "open";
+            case CORAL:
+                fx.coralPulse = CORAL_PULSE_TIME;
+                return "pulse";
+            case LAMP:
+                fx.night = !fx.night;
+                return fx.night ? "night" : "day";
+            default:
+                return null;
+        }
+    }
+
+    public void setNightLight(boolean on) {
+        decorFx.night = on;
+    }
 
     /** 輕推太靠近的魚，避免擠成一坨。 */
     private void separate(double dt) {

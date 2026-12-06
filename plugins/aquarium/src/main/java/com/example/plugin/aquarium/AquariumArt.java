@@ -82,9 +82,8 @@ final class AquariumArt {
             }
         }
         g.drawImage(art.scenery, 0, 0, null);
-        blitDecor(g, "shell_lamp", scene.lampX, scene.lampY, time);
-        blitDecor(g, "treasure_chest", scene.chestX, scene.chestY, time);
-        blitDecor(g, "glowing_coral", scene.coralX, scene.coralY, time);
+        AquariumSim.DecorFx fx = sim.decorFx();
+        drawDecor(g, scene, fx, time);
 
         for (AquariumSim.Food f : sim.food()) {
             paintFood(g, f, time);
@@ -94,6 +93,17 @@ final class AquariumArt {
             int y = (int) b.y;
             int r = Math.max(1, b.size);
             Composite old = g.getComposite();
+            if (b.gold) {
+                // #1470 金泡泡：實心小金點帶亮點
+                g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.9f));
+                int sz = b.size >= 2 ? 3 : 2;
+                g.setColor(GOLD_BUBBLE);
+                g.fillRect(x, y, sz, sz);
+                g.setColor(GOLD_BUBBLE_HI);
+                g.fillRect(x, y, 1, 1);
+                g.setComposite(old);
+                continue;
+            }
             g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.7f));
             g.setColor(BUBBLE_RIM);
             g.drawRect(x - r, y - r, r * 2, r * 2);
@@ -119,8 +129,11 @@ final class AquariumArt {
             }
         }
         drawSub(g, sim, time);
+        drawPearls(g, fx, time);
+        drawHearts(g, sim);
         drawShafts(g, L, scene, time, false);
         drawSurface(g, L, time);
+        drawNightShade(g, scene, fx, w, h);
         int murk = murkAlpha(state);
         if (murk > 0) {
             g.setColor(new Color(MURK.getRed(), MURK.getGreen(), MURK.getBlue(), murk));
@@ -192,9 +205,139 @@ final class AquariumArt {
         g.fillRect(x, y, 1, 1);
     }
 
-    private static void blitDecor(Graphics2D g, String kind, int cx, int feetY, double time) {
-        int frame = "treasure_chest".equals(kind) ? 0 : ((int) (time * 2) & 1);
-        AquariumSprites.blitFeet(g, AquariumSprites.sprite(kind, frame, 1), cx, feetY);
+    // ---------------------------------------------------------------- #1470 擺飾互動、愛心、夜燈
+
+    static final Color GOLD_BUBBLE = new Color(0xFFD86A);
+    static final Color GOLD_BUBBLE_HI = new Color(0xFFF6C8);
+    static final Color LAMP_GLOW = new Color(0xFFE08A);
+    static final Color CORAL_GLOW = new Color(0xFF8AD8);
+    static final Color HEART = new Color(0xFF3D6E);
+    static final Color HEART_HI = new Color(0xFFB0C4);
+    static final Color PEARL = new Color(0xF4FBFF);
+    static final Color PEARL_MID = new Color(0xCDEFF7);
+    static final Color PEARL_GLOW = new Color(0x9CF6FF);
+    static final Color NIGHT_SHADE = new Color(0x020A1E);
+    /** 夜燈整缸調暗的濃度（對齊網頁 NIGHT_SHADE_ALPHA）。 */
+    static final float NIGHT_SHADE_ALPHA = 0.42f;
+    private static final String[] HEART_GRID = {".r.r.", "rhrrr", ".rrr.", "..r.."};
+
+    private static void drawDecor(Graphics2D g, AquariumBackdrop.Scene scene, AquariumSim.DecorFx fx, double t) {
+        // 貝殼燈：平常淡淡光暈，夜燈時更亮更大
+        BufferedImage lamp = AquariumSprites.sprite("shell_lamp", Math.sin(t * 2.2) > 0 ? 1 : 0, 1);
+        if (lamp != null) {
+            double k = fx.night ? 1.6 : 0.95;
+            drawPixelHalo(g, LAMP_GLOW, scene.lampX, scene.lampY - lamp.getHeight() / 2 - 2,
+                    lamp.getWidth() * k, lamp.getHeight() * k, fx.night ? 0.42 : 0.22);
+            AquariumSprites.blitFeet(g, lamp, scene.lampX, scene.lampY);
+        }
+        BufferedImage chest = AquariumSprites.sprite("treasure_chest", fx.chestOpen > 0 ? 1 : 0, 1);
+        if (chest != null) {
+            if (fx.chestOpen > 0) {
+                drawPixelHalo(g, GOLD_BUBBLE, scene.chestX, scene.chestY - chest.getHeight() + 4,
+                        chest.getWidth() * 0.7, 5, 0.3);
+            }
+            AquariumSprites.blitFeet(g, chest, scene.chestX, scene.chestY);
+        }
+        BufferedImage coral = AquariumSprites.sprite("glowing_coral",
+                Math.sin(t * (fx.coralPulse > 0 ? 9 : 1.4)) > 0 ? 1 : 0, 1);
+        if (coral != null) {
+            double pulse = fx.coralPulse > 0 ? Math.sin(fx.coralPulse / AquariumSim.CORAL_PULSE_TIME * Math.PI) : 0;
+            drawPixelHalo(g, CORAL_GLOW, scene.coralX, scene.coralY - coral.getHeight() / 2,
+                    coral.getWidth() * (0.85 + pulse * 0.9), coral.getHeight() * (0.8 + pulse * 0.9), 0.2 + pulse * 0.3);
+            AquariumSprites.blitFeet(g, coral, scene.coralX, scene.coralY);
+        }
+    }
+
+    /** 像素光暈：疊 4 層由大到小的橢圓，越近中心越亮（與網頁 drawPixelHalo 的 4 階同一效果）。 */
+    static void drawPixelHalo(Graphics2D g, Color color, double cx, double cy, double rx, double ry, double maxAlpha) {
+        int ox = (int) Math.round(cx);
+        int oy = (int) Math.round(cy);
+        int hr = Math.max(2, (int) Math.round(rx));
+        int vr = Math.max(2, (int) Math.round(ry));
+        Composite old = g.getComposite();
+        g.setColor(color);
+        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER,
+                (float) Math.max(0, Math.min(1, maxAlpha / 4.0))));
+        for (int band = 0; band < 4; band++) {
+            double lim = 1 - band / 4.0;
+            for (int y = -vr; y <= vr; y++) {
+                double yy = y / (double) vr;
+                double span = lim * lim - yy * yy;
+                if (span < 0) {
+                    continue;
+                }
+                int half = (int) Math.floor(Math.sqrt(span) * hr);
+                g.fillRect(ox - half, oy + y, half * 2 + 1, 1);
+            }
+        }
+        g.setComposite(old);
+    }
+
+    private static void drawPearls(Graphics2D g, AquariumSim.DecorFx fx, double t) {
+        if (fx.pearls.isEmpty()) {
+            return;
+        }
+        Composite old = g.getComposite();
+        boolean twinkle = ((int) (t * 4) & 1) == 1;
+        for (AquariumSim.Pearl p : fx.pearls) {
+            float a = (float) Math.max(0, 1 - p.age / p.life);
+            int x = (int) Math.round(p.x);
+            int y = (int) Math.round(p.y);
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, a * 0.5f));
+            g.setColor(PEARL_GLOW);
+            g.fillRect(x - 2, y - 1, 5, 3);
+            g.fillRect(x - 1, y - 2, 3, 5);
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, a));
+            g.setColor(PEARL_MID);
+            g.fillRect(x - 1, y - 1, 3, 3);
+            g.setColor(PEARL);
+            g.fillRect(x - 1, y - 1, 1, 1);
+            if (twinkle) {
+                g.fillRect(x, y - 3, 1, 1);
+            }
+        }
+        g.setComposite(old);
+    }
+
+    private static void drawHearts(Graphics2D g, AquariumSim sim) {
+        if (sim.hearts().isEmpty()) {
+            return;
+        }
+        Composite old = g.getComposite();
+        for (AquariumSim.Heart ht : sim.hearts()) {
+            float a = (float) Math.max(0, Math.min(1, 1 - ht.age / ht.life));
+            if (a <= 0.02f) {
+                continue;
+            }
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, a));
+            int x0 = (int) Math.round(ht.x) - 2;
+            int y0 = (int) Math.round(ht.y) - 2;
+            for (int y = 0; y < HEART_GRID.length; y++) {
+                String row = HEART_GRID[y];
+                for (int x = 0; x < row.length(); x++) {
+                    char c = row.charAt(x);
+                    if (c == '.') {
+                        continue;
+                    }
+                    g.setColor(c == 'h' ? HEART_HI : HEART);
+                    g.fillRect(x0 + x, y0 + y, 1, 1);
+                }
+            }
+        }
+        g.setComposite(old);
+    }
+
+    /** 夜燈：整缸調暗，只留貝殼燈一圈暖光（只影響自己的畫面）。 */
+    private static void drawNightShade(Graphics2D g, AquariumBackdrop.Scene scene, AquariumSim.DecorFx fx, int w, int h) {
+        if (!fx.night) {
+            return;
+        }
+        Composite old = g.getComposite();
+        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, NIGHT_SHADE_ALPHA));
+        g.setColor(NIGHT_SHADE);
+        g.fillRect(0, 0, w, h);
+        g.setComposite(old);
+        drawPixelHalo(g, LAMP_GLOW, scene.lampX, scene.lampY - 9, 12 * 2.4, 9 * 2.2, 0.28);
     }
 
     /** 活著的底棲生物貼著缸底；遺體會浮起來，不算。 */
