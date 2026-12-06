@@ -60,11 +60,12 @@ final class AquariumArt {
     }
 
     static void paint(Graphics2D g, AquariumSim sim, AquariumState state, double time) {
-        paint(g, sim, state, time, null);
+        paint(g, sim, state, time, null, null);
     }
 
-    /** light 為 null 時不畫 #1471 的日夜光影（舊行為）。 */
-    static void paint(Graphics2D g, AquariumSim sim, AquariumState state, double time, AquariumLight light) {
+    /** light 為 null 時不畫 #1471 的日夜光影；depth 為 null 時不畫 #1472 的視差遠近景（舊行為）。 */
+    static void paint(Graphics2D g, AquariumSim sim, AquariumState state, double time, AquariumLight light,
+                      AquariumDepth depth) {
         int w = sim.width();
         int h = sim.height();
         AquariumBackdrop.Frames art = framesFor(w, h);
@@ -75,10 +76,15 @@ final class AquariumArt {
         g.drawImage(art.background, 0, 0, null);
         double ox = Math.sin(time * 0.08) * 3;
         double oy = Math.sin(time * 0.05) * 1;
+        double px = depth == null ? 0 : depth.farX;
+        double py = depth == null ? 0 : depth.farY;
         for (int i = 0; i < art.far.length; i++) {
-            int dx = -AquariumBackdrop.FAR_MARGIN + (int) Math.round(ox * art.farPar[i]);
-            int dy = (int) Math.round(oy * art.farPar[i]);
+            int dx = -AquariumBackdrop.FAR_MARGIN + (int) Math.round((ox + px) * art.farPar[i]);
+            int dy = (int) Math.round((oy + py) * art.farPar[i]);
             g.drawImage(art.far[i], dx, dy, null);
+        }
+        if (depth != null) {
+            depth.drawFarFish(g);
         }
         AquariumSim.DecorFx fx = sim.decorFx();
         double boost = light == null ? 1 : light.shaftBoost();
@@ -141,6 +147,9 @@ final class AquariumArt {
             }
         }
         drawSub(g, sim, time);
+        if (depth != null) {
+            depth.drawNear(g);
+        }
         if (light != null) {
             light.drawDust(g, fx.night);
         }
@@ -381,11 +390,15 @@ final class AquariumArt {
         // #1440 階段外觀：幼魚小而淡、長老魚稍大而深、帶斑點與鬍鬚
         String look = s.creature.look();
         double scale = s.creature.stageScale();
-        BufferedImage img = AquariumSprites.sprite(kind, frame, s.dir, look);
-        if (img == null) {
-            img = AquariumSprites.sprite("tetra", frame, s.dir, look);
-        }
         boolean onFloor = s.creature.bottomDweller() || "snail".equals(kind);
+        // #1472 明暗後製＋4 格擺尾；游動的魚依雜湊分到近／中／遠，遠的帶藍霧、略小
+        int level = onFloor ? 0 : AquariumShade.depthLevelOf(s.creature.variantSeed);
+        scale *= AquariumShade.DEPTH_LEVELS[level][1];
+        int tick = (int) Math.floor(time * 4 + s.phase);
+        BufferedImage img = AquariumSprites.creature(kind, tick, s.dir, look, level);
+        if (img == null) {
+            img = AquariumSprites.creature("tetra", tick, s.dir, look, level);
+        }
         int drawY = y;
         if (onFloor) {
             AquariumSprites.blitFeetScaled(g, img, x, floor + 1, scale);

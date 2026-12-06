@@ -182,6 +182,57 @@ final class AquariumSprites {
         return p;
     }
 
+    // ---------------------------------------------------------------- #1472 明暗後製、4 格擺尾、遠霧
+
+    private static final Map<String, BufferedImage> SHADED = new HashMap<>();
+
+    /** 有尾巴的魚 4 格擺尾，其他 2 格。 */
+    static int frameCount(String kind) {
+        return AquariumShade.TAIL_COLUMNS.containsKey(kind) ? 4 : 2;
+    }
+
+    /**
+     * 加了明暗、外框、亮邊、眼睛反光的生物精靈；frame 依 {@link #frameCount}；
+     * look 為階段外觀（可為 null）；level 為景深 0 近、1 中、2 遠（遠的帶藍霧）。沒有圖回 null。
+     */
+    static BufferedImage creature(String kind, int frame, int dir, String look, int level) {
+        ensureLoaded();
+        BufferedImage[][] raw = CACHE.get(kind);
+        if (raw == null || raw[0][0] == null) {
+            return null;
+        }
+        int n = frameCount(kind);
+        int f = Math.floorMod(frame, n);
+        int lv = Math.max(0, Math.min(2, level));
+        String key = kind + ":" + f + ":" + (dir < 0 ? 1 : 0) + ":" + look + ":" + lv;
+        synchronized (SHADED) {
+            BufferedImage hit = SHADED.get(key);
+            if (hit != null) {
+                return hit;
+            }
+            BufferedImage base;
+            Integer tail = AquariumShade.TAIL_COLUMNS.get(kind);
+            if (tail != null) {
+                BufferedImage src = raw[f < 2 ? 0 : 1][0];
+                base = (f & 1) == 0 ? src : AquariumShade.shearTail(src, tail, f < 2 ? 1 : -1);
+            } else {
+                base = raw[f][0];
+            }
+            BufferedImage img = AquariumShade.shade(base, AquariumShade.EYES.get(kind));
+            if (look != null) {
+                img = withLook(img, look);
+            }
+            if (lv > 0) {
+                img = AquariumShade.fog(img, AquariumShade.DEPTH_LEVELS[lv][0]);
+            }
+            if (dir < 0) {
+                img = flipH(img);
+            }
+            SHADED.put(key, img);
+            return img;
+        }
+    }
+
     static BufferedImage sub(int frame, int dir) {
         ensureLoaded();
         return SUB[Math.floorMod(frame, SUB.length)][dir < 0 ? 1 : 0];
