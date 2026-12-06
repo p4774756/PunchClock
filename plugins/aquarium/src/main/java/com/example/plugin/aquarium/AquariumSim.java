@@ -18,7 +18,7 @@ public final class AquariumSim {
     public static final int FLOOR = 157;
     static final double FOOD_LIFETIME = 25.0;
     static final int MAX_FOOD = 24;
-    static final int MAX_BUBBLES = 40;
+    static final int MAX_BUBBLES = 60;
 
     /** 一隻會動的生物。 */
     public static final class Swimmer {
@@ -176,6 +176,12 @@ public final class AquariumSim {
     private final AquariumSubmarine sub = new AquariumSubmarine();
     private final AquariumSubmarine.Input subInput = new AquariumSubmarine.Input();
     private AquariumSubSync.Norm subOther;
+    /** #1468 飛行中的泡泡魚雷。 */
+    private final List<AquariumTorpedo> torpedoes = new ArrayList<>();
+    /** #1468 命中統計（測試、截圖用）：魚、潛水艇、牆／沙地。 */
+    int torpedoFishHits;
+    int torpedoSubHits;
+    int torpedoWallPops;
     /** #1466 同缸別人的潛水艇（一人一台），依伺服器代號。 */
     private final Map<String, AquariumSubmarine> remoteSubs = new java.util.LinkedHashMap<>();
 
@@ -435,6 +441,124 @@ public final class AquariumSim {
         subOther = other;
     }
 
+    // ---------------------------------------------------------------- 泡泡魚雷（#1468）
+
+    List<AquariumTorpedo> torpedoes() {
+        return torpedoes;
+    }
+
+    /** 從某台潛水艇的艇鼻發射一顆；同時太多顆時不發。 */
+    AquariumTorpedo fireFrom(AquariumSubmarine m) {
+        int dir = m.dir < 0 ? -1 : 1;
+        return launchTorpedo(m.x + dir * (AquariumSubmarine.W / 2 + 2), m.y + 1, dir, m);
+    }
+
+    /** 在 (x, y) 放一顆往 dir 飛的魚雷（遠端的 owner 為 null）。 */
+    AquariumTorpedo launchTorpedo(double x, double y, int dir, AquariumSubmarine owner) {
+        if (torpedoes.size() >= AquariumTorpedo.MAX_LIVE) {
+            return null;
+        }
+        AquariumTorpedo t = new AquariumTorpedo(clamp(x, 3, w - 4), clamp(y, AquariumBackdrop.SURFACE + 3, floor - 2),
+                dir, owner);
+        torpedoes.add(t);
+        return t;
+    }
+
+    private void stepTorpedoes(double dt) {
+        for (Iterator<AquariumTorpedo> it = torpedoes.iterator(); it.hasNext(); ) {
+            AquariumTorpedo t = it.next();
+            t.age += dt;
+            t.x += t.dir * AquariumTorpedo.SPEED * dt;
+            t.y += Math.sin(t.age * 9) * 3 * dt;
+            t.trailClock += dt;
+            if (t.trailClock >= 0.06 && bubbles.size() < MAX_BUBBLES) {
+                t.trailClock = 0;
+                bubbles.add(new Bubble(t.x - t.dir * 4, t.y + rnd.nextInt(3) - 1, rnd.nextDouble() * 6.28, 1));
+            }
+            if (t.x <= 2 || t.x >= w - 3 || t.y <= AquariumBackdrop.SURFACE + 2 || t.y >= floor - 1
+                    || t.age >= AquariumTorpedo.LIFE_S) {
+                popTorpedo(t, 5);
+                torpedoWallPops++;
+                it.remove();
+                continue;
+            }
+            if (!t.armed()) {
+                continue;
+            }
+            AquariumSubmarine hitSub = null;
+            for (AquariumSubmarine m : allSubs()) {
+                if (m != t.owner && m.hit(t.x, t.y, 1)) {
+                    hitSub = m;
+                    break;
+                }
+            }
+            if (hitSub != null) {
+                hitSub.knock(t.dir, (hitSub.y - t.y) * 0.3, AquariumTorpedo.SUB_KNOCK, AquariumTorpedo.SUB_WOBBLE_S);
+                popTorpedo(t, 10);
+                torpedoSubHits++;
+                it.remove();
+                continue;
+            }
+            Swimmer fish = null;
+            for (Swimmer s : order) {
+                if (!s.creature.dead() && Math.hypot(s.x - t.x, s.y - t.y) < AquariumTorpedo.FISH_HIT) {
+                    fish = s;
+                    break;
+                }
+            }
+            if (fish != null) {
+                scareFish(t.x, t.y, AquariumTorpedo.SCATTER_RADIUS, 1.0);
+                popTorpedo(t, 7);
+                torpedoFishHits++;
+                it.remove();
+            }
+        }
+    }
+
+    /** 魚雷爆成一團泡泡。 */
+    private void popTorpedo(AquariumTorpedo t, int n) {
+        t.done = true;
+        for (int i = 0; i < n && bubbles.size() < MAX_BUBBLES; i++) {
+            bubbles.add(new Bubble(clamp(t.x + rnd.nextInt(7) - 3, 2, w - 3), clamp(t.y + rnd.nextInt(5) - 2, 2, floor),
+                    rnd.nextDouble() * 6.28, 1 + rnd.nextInt(2)));
+        }
+    }
+
+    /**
+     * 嚇散 (x, y) 附近的魚：往外竄開、換個遠一點的目的地（不傷魚、不動任何數值）。
+     * strength 1 為魚雷命中；回傳嚇到幾隻。
+     */
+    public int scareFish(double x, double y, double radius, double strength) {
+        int n = 0;
+        for (Swimmer s : order) {
+            AquariumState.Creature c = s.creature;
+            if (c.dead()) {
+                continue;
+            }
+            double dx = s.x - x;
+            double dy = s.y - y;
+            double d = Math.hypot(dx, dy);
+            if (d >= radius) {
+                continue;
+            }
+            double ux = d < 0.01 ? (rnd.nextBoolean() ? 1 : -1) : dx / d;
+            double uy = d < 0.01 ? -0.5 : dy / d;
+            boolean bottom = c.bottomDweller() || "snail".equals(c.species);
+            s.vx += ux * 45 * strength;
+            if (!bottom) {
+                s.vy += uy * 25 * strength;
+            }
+            s.tx = clamp(s.x + ux * 45, 8, w - 8);
+            s.ty = bottom ? floor : clamp(s.y + uy * 25, 10, floor - 6);
+            s.retarget = 1.6;
+            if (Math.abs(ux) > 0.2) {
+                s.dir = ux > 0 ? 1 : -1;
+            }
+            n++;
+        }
+        return n;
+    }
+
     /** #1466 別人的潛水艇（唯讀用）。 */
     java.util.Collection<AquariumSubmarine> remoteSubs() {
         return remoteSubs.values();
@@ -585,6 +709,10 @@ public final class AquariumSim {
         for (AquariumSubmarine m : remoteSubs.values()) {
             m.step(dt, clock, w, AquariumBackdrop.SURFACE, floor, null, m.target);
         }
+        for (AquariumSubmarine m : allSubs()) {
+            m.stepKick(dt);
+        }
+        stepTorpedoes(dt);
         stepSubTail(dt);
         stepFood(dt);
         for (Swimmer s : order) {

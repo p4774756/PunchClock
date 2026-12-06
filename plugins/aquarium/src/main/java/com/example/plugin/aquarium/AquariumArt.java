@@ -496,10 +496,11 @@ final class AquariumArt {
         }
         AquariumSubmarine own = sim.sub();
         drawOneSub(g, own, time);
+        AquariumTorpedo.paint(g, sim.torpedoes(), time);
         if (own.mode == AquariumSubmarine.Mode.DRIVE && !sim.remoteSubs().isEmpty()) {
             // 同缸有別人的艇時，在自己那台上方點一個小白箭頭
-            int x = (int) Math.round(own.x);
-            int top = (int) Math.round(own.y - AquariumSubmarine.H / 2) - 4;
+            int x = (int) Math.round(own.drawX());
+            int top = (int) Math.round(own.drawY(time) - AquariumSubmarine.H / 2) - 4;
             g.setColor(new Color(0xF4FBFF));
             g.fillRect(x - 2, top, 5, 1);
             g.fillRect(x - 1, top + 1, 3, 1);
@@ -508,8 +509,8 @@ final class AquariumArt {
     }
 
     private static void drawOneSub(Graphics2D g, AquariumSubmarine sub, double time) {
-        int x = (int) Math.round(sub.x);
-        int y = (int) Math.round(sub.y);
+        int x = (int) Math.round(sub.drawX());
+        int y = (int) Math.round(sub.drawY(time));
         int dir = sub.dir < 0 ? -1 : 1;
         int frame = (int) Math.floor(time * (sub.speed() > 14 ? 14 : 8)) & 3;
         BufferedImage img = AquariumSubTint.sprite(frame, dir, sub.slot);

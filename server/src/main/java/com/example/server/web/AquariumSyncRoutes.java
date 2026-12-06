@@ -250,13 +250,17 @@ public final class AquariumSyncRoutes {
         Double x = numberField(json, "x");
         Double y = numberField(json, "y");
         String foodType = stringField(json, "foodType");
-        AquariumSyncHub.Result r = hub.publish(clientId, type, x, y, IpResolver.clientIp(ctx), foodType);
+        AquariumSyncHub.Result r = hub.publish(clientId, type, x, y, IpResolver.clientIp(ctx), foodType,
+                numberField(json, "dir"));
         switch (r.outcome) {
             case OK:
                 if (tank != null && r.foodType != null && tank.feed(r.foodType)) {
                     tankDirty.set(true);
                 }
                 ctx.status(HttpStatus.NO_CONTENT);
+                break;
+            case CONFLICT:
+                ctx.status(HttpStatus.CONFLICT).json(Map.of("success", false, "message", r.message));
                 break;
             case RATE_LIMITED:
                 ctx.status(HttpStatus.TOO_MANY_REQUESTS)

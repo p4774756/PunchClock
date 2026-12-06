@@ -190,6 +190,20 @@ public final class AquariumApi {
         return post("poke", x, y, null);
     }
 
+    /** #1468 發射泡泡魚雷：x、y 為艇鼻位置（0~1），dir 為 -1／1；要先開出自己的潛水艇，失敗安靜回 false。 */
+    public boolean torpedo(double x, double y, int dir) {
+        String body = String.format(Locale.ROOT, "{\"clientId\":\"%s\",\"type\":\"torpedo\",\"x\":%.4f,\"y\":%.4f,\"dir\":%d}",
+                clientId, clamp(x), clamp(y), dir < 0 ? -1 : 1);
+        try {
+            HttpResponse<String> r = send(HttpRequest.newBuilder(URI.create(base + "/api/aquarium/events"))
+                    .timeout(TIMEOUT).header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8)).build());
+            return r.statusCode() == 204 || r.statusCode() == 200;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
     /** #1467 刷青苔（同網頁 scrub），x、y 為 0~1；失敗安靜回 false。 */
     public boolean scrub(double x, double y) {
         return post("scrub", x, y, null);
