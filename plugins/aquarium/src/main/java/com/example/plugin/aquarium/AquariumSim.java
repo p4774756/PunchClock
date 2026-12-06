@@ -69,6 +69,8 @@ public final class AquariumSim {
         public boolean settled;
         /** flake 薄片、shrimp 豐年蝦、algae 海藻錠（與網頁共養缸同一組）。 */
         public String type = FLAKE;
+        /** #1473 寄居蟹已經夾定這顆，魚和蝦就不搶。 */
+        public boolean hermitClaim;
     }
 
     public static final String FLAKE = "flake";
@@ -159,6 +161,30 @@ public final class AquariumSim {
         public final List<Pearl> pearls = new ArrayList<>();
     }
 
+    // ---------------------------------------------------------------- #1473 缸壁青苔（對齊網頁 spawnAlgae／scrubAlgae）
+    static final int MAX_ALGAE = 4;
+    static final double ALGAE_INTERVAL = 28;
+    static final double ALGAE_HIT_RADIUS = 10;
+
+    /** 一塊青苔（缸壁、水面下、沙地上方）。 */
+    public static final class Algae {
+        public double x;
+        public double y;
+        public double age;
+
+        Algae(double x, double y) {
+            this.x = x;
+            this.y = y;
+        }
+    }
+
+    private final List<Algae> algae = new ArrayList<>();
+    /** #1473 寄居蟹與蘋果螺（各自的亂數）。 */
+    private final AquariumCritters critters = new AquariumCritters();
+    private double algaeTimer;
+    /** 青苔用自己的亂數，不影響魚的決定性。 */
+    private final Random algaeRnd = new Random(1473);
+
     private final List<Heart> hearts = new ArrayList<>();
     private AquariumBackdrop.Scene scene;
     private int sceneW;
@@ -233,6 +259,10 @@ public final class AquariumSim {
         for (Heart ht : hearts) {
             ht.x *= sx;
             ht.y *= sy;
+        }
+        for (Algae a : algae) {
+            a.x *= sx;
+            a.y *= sy;
         }
         for (Pearl p : decorFx.pearls) {
             p.x *= sx;
@@ -410,6 +440,9 @@ public final class AquariumSim {
 
     /** 這隻生物吃不吃這種飼料：海藻錠只有海龜、蝦、蟹吃，其他飼料大家都吃（對齊網頁）。 */
     static boolean canEat(AquariumState.Creature c, Food f) {
+        if (f.hermitClaim) {
+            return false;
+        }
         if (ALGAE.equals(f.type)) {
             return "turtle".equals(c.species) || "shrimp".equals(c.species) || "crab".equals(c.species);
         }
@@ -697,6 +730,12 @@ public final class AquariumSim {
 
     /** 套用別人的刷青苔：本機青苔位置不同，先冒一串泡泡並讓附近的魚靠過來看。 */
     public void remoteScrub(double x, double y) {
+        // #1473 每台青苔位置不同：附近有就刷掉最近那塊（冒泡、愛心、魚開心），沒有才只冒泡引魚
+        Algae near = nearestAlgae(x, y, REMOTE_SCRUB_RADIUS);
+        if (near != null) {
+            scrubAlgae(near);
+            return;
+        }
         for (int k = 0; k < 4 && bubbles.size() < MAX_BUBBLES; k++) {
             bubbles.add(new Bubble(clamp(x + (k - 1.5), 2, w - 3), clamp(y - 1, 2, floor),
                     rnd.nextDouble() * 6.28, k % 2 + 1));
@@ -725,6 +764,10 @@ public final class AquariumSim {
         separate(dt);
         stepHearts(dt);
         stepDecorFx(dt);
+        stepAlgae(dt);
+        if (critters.active) {
+            critters.step(this, dt, !hasSnailCreature());
+        }
         for (Iterator<Bubble> it = bubbles.iterator(); it.hasNext(); ) {
             Bubble b = it.next();
             b.y -= 14 * dt;
@@ -1151,12 +1194,18 @@ public final class AquariumSim {
     }
 
     /** 擺飾的腳底中心與精靈大小（與繪製同一組位置）：{cx, feetY, w, h}。 */
-    int[] decorBox(String id) {
+    /** 目前缸大小的造景位置（罐子、擺飾），與繪製同一套。 */
+    AquariumBackdrop.Scene scene() {
         if (scene == null || sceneW != w || sceneH != h) {
             scene = new AquariumBackdrop.Scene(new AquariumBackdrop.Layout(w, h));
             sceneW = w;
             sceneH = h;
         }
+        return scene;
+    }
+
+    int[] decorBox(String id) {
+        AquariumBackdrop.Scene scene = scene();
         switch (id) {
             case CHEST:
                 return new int[] {scene.chestX, scene.chestY, 14, 11};
@@ -1214,6 +1263,115 @@ public final class AquariumSim {
             default:
                 return null;
         }
+    }
+
+    AquariumCritters critters() {
+        return critters;
+    }
+
+    /** 缸裡已經有一隻蘋果螺（示範缸或有人放的），就不再多養一隻環境螺。 */
+    boolean hasSnailCreature() {
+        for (Swimmer s : order) {
+            if ("snail".equals(s.creature.species) && !s.creature.dead()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public List<Algae> algae() {
+        return algae;
+    }
+
+    /** 缸壁慢慢長青苔：約每 28 秒一塊，最多 4 塊。 */
+    private void stepAlgae(double dt) {
+        algaeTimer += dt;
+        while (algae.size() < MAX_ALGAE && algaeTimer >= ALGAE_INTERVAL) {
+            algaeTimer -= ALGAE_INTERVAL;
+            spawnAlgae();
+        }
+        if (algae.size() >= MAX_ALGAE) {
+            algaeTimer = Math.min(algaeTimer, ALGAE_INTERVAL);
+        }
+        for (Algae a : algae) {
+            a.age += dt;
+        }
+    }
+
+    /** 長一塊青苔：左右玻璃、水面下或沙地上方。 */
+    Algae spawnAlgae() {
+        if (algae.size() >= MAX_ALGAE) {
+            return null;
+        }
+        AquariumBackdrop.Layout L = new AquariumBackdrop.Layout(w, h);
+        int edge = algaeRnd.nextInt(4);
+        double x;
+        double y;
+        double span = Math.max(8, L.swimBottom - L.swimTop);
+        if (edge == 0) {
+            x = 3 + algaeRnd.nextDouble() * 8;
+            y = L.swimTop + algaeRnd.nextDouble() * span;
+        } else if (edge == 1) {
+            x = L.width - 11 + algaeRnd.nextDouble() * 8;
+            y = L.swimTop + algaeRnd.nextDouble() * span;
+        } else if (edge == 2) {
+            x = L.width * 0.12 + algaeRnd.nextDouble() * L.width * 0.76;
+            y = L.surface + 4 + algaeRnd.nextDouble() * 10;
+        } else {
+            x = L.width * 0.12 + algaeRnd.nextDouble() * L.width * 0.76;
+            y = L.sandTop - 6 - algaeRnd.nextDouble() * 10;
+        }
+        Algae a = new Algae(clamp(x, 2, L.width - 3), clamp(y, L.surface + 2, L.height - 3));
+        algae.add(a);
+        return a;
+    }
+
+    /** 別人刷青苔時，在這個半徑內找本機最近的一塊刷掉。 */
+    static final double REMOTE_SCRUB_RADIUS = 40;
+
+    /** 點到的青苔（10 格內最近的）；沒有回 null。 */
+    public Algae algaeAt(double x, double y) {
+        return nearestAlgae(x, y, ALGAE_HIT_RADIUS);
+    }
+
+    Algae nearestAlgae(double x, double y, double radius) {
+        Algae best = null;
+        double bd = radius;
+        for (Algae a : algae) {
+            double d = Math.hypot(a.x - x, a.y - y);
+            if (d <= bd) {
+                bd = d;
+                best = a;
+            }
+        }
+        return best;
+    }
+
+    /** 刷掉一塊青苔：冒泡、冒愛心，附近的魚開心一下。 */
+    public boolean scrubAlgae(Algae patch) {
+        if (patch == null || !algae.remove(patch)) {
+            return false;
+        }
+        for (int k = 0; k < 6; k++) {
+            addBubble(patch.x + (k - 2.5), patch.y - 1, k % 3, false);
+        }
+        spawnHearts(patch.x, patch.y, 6);
+        for (Swimmer s : order) {
+            if (!s.creature.dead() && Math.hypot(s.x - patch.x, s.y - patch.y) < 70) {
+                s.happy = Math.max(s.happy, HAPPY_TIME);
+            }
+        }
+        return true;
+    }
+
+    /** 蘋果螺啃完一塊（不冒愛心，只少一塊）。 */
+    boolean eatAlgae(Algae patch) {
+        return patch != null && algae.remove(patch);
+    }
+
+    /** 蘋果螺／寄居蟹吃掉一顆飼料（不算進魚的 eaten）。 */
+    boolean removeFood(Food f) {
+        return f != null && food.remove(f);
     }
 
     public void setNightLight(boolean on) {
