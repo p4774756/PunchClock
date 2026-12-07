@@ -119,4 +119,18 @@ public class AquariumSubRoutesTest {
         assertEquals(400, post(body("x", "claim", 0.3, true)).statusCode());
         assertEquals(400, post(body(ALICE, "warp", 0.3, true)).statusCode());
     }
+
+    @Test
+    public void peaceActionNeedsOnAndYourOwnSub() throws Exception {
+        // #1513 和平模式：沒開艇 409、缺 on 400、開了艇 200 且快照帶 peace
+        assertEquals(409, post("{\"clientId\":\"" + ALICE + "\",\"action\":\"peace\",\"on\":true}").statusCode());
+        assertEquals(200, post(body(ALICE, "claim", 0.3, true)).statusCode());
+        assertEquals(400, post("{\"clientId\":\"" + ALICE + "\",\"action\":\"peace\"}").statusCode());
+        HttpResponse<String> ok = post("{\"clientId\":\"" + ALICE + "\",\"action\":\"peace\",\"on\":true}");
+        assertEquals(200, ok.statusCode());
+        JsonObject sub = new Gson().fromJson(ok.body(), JsonObject.class).getAsJsonObject("sub");
+        assertEquals(6, sub.get("maxHp").getAsInt());
+        assertTrue(sub.getAsJsonArray("subs").get(0).getAsJsonObject().get("peace").getAsBoolean());
+        assertEquals(200, post(body(ALICE, "release", 0, false)).statusCode());
+    }
 }

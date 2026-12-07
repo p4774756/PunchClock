@@ -108,6 +108,10 @@ public final class AquariumPanel extends JPanel {
     static final String PREF_LOW_POWER = "lowPower";
     /** #1475 音效開關（預設關；只有明確打開才出聲）。 */
     static final String PREF_SOUND = "sound";
+    /** #1513 和平模式（打不到也不會被打），記在本機，開艇後同步給伺服器。 */
+    static final String PREF_PEACE = "peace";
+    static final String NOTE_SUNK = "潛水艇被擊沉了，約 5 秒後在缸邊重生";
+    static final long PEACE_SEND_GAP_MS = 1_500L;
     static final int LOW_POWER_FRAME_MS = 120;
     /** 選中餵食鈕的低調金邊，對齊網頁 aria-pressed 樣式。 */
     static final Color FOOD_SELECT_BORDER = new Color(0xFFE08A);
@@ -126,6 +130,11 @@ public final class AquariumPanel extends JPanel {
     private boolean lowPower;
     /** #1515 省電開關：下方作者列右邊一行可點的小字（不搶焦點）。 */
     private final JLabel lowPowerToggle = fixedColorLabel(new Color(0x8FB3CC));
+    /** #1513 和平模式開關：下方小字，伺服器支援對戰時才出現。 */
+    private final JLabel peaceToggle = fixedColorLabel(new Color(0x8FB3CC));
+    private boolean peace;
+    private long lastPeaceSentAt = Long.MIN_VALUE / 2;
+    private final AquariumBattleView battleView = new AquariumBattleView();
     /** #1515 「魚雷」鈕：只有駕駛自己的潛水艇時才出現。 */
     private CandyButton torpedoButton;
     /** #1515 視窗是否縮小到工作列（測試可替換）。 */
@@ -246,6 +255,7 @@ public final class AquariumPanel extends JPanel {
         this.selectedFood = loadFoodPreference(foodPrefs);
         sim.setNightLight(loadNightLight(foodPrefs));
         this.lowPower = loadBoolean(foodPrefs, PREF_LOW_POWER);
+        this.peace = loadBoolean(foodPrefs, PREF_PEACE);
         light.setLowPower(lowPower);
         depth.setReduced(lowPower);
         setOpaque(true);
@@ -436,6 +446,7 @@ public final class AquariumPanel extends JPanel {
     void advance(double dt) {
         time += dt;
         updateSub();
+        battleView.stepOwnSinking(sim, dt);
         sim.step(dt);
         light.step(dt);
         depth.step(dt);
@@ -718,6 +729,10 @@ public final class AquariumPanel extends JPanel {
      */
     boolean fireTorpedo() {
         long now = clockMs.getAsLong();
+        if (subSession && sim.sub().sunk) {
+            // #1513 沉沒中不能發射，等重生
+            return false;
+        }
         if (now - lastTorpedoAt < AquariumTorpedo.COOLDOWN_MS) {
             return false;
         }
@@ -1044,7 +1059,23 @@ public final class AquariumPanel extends JPanel {
             }
         });
         styleLowPowerButton();
-        row.add(lowPowerToggle, BorderLayout.EAST);
+        // #1513 和平模式：同一行、不搶焦點；伺服器不支援對戰時隱藏
+        peaceToggle.setFont(UiFonts.chinesePlain(11));
+        peaceToggle.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        peaceToggle.setFocusable(false);
+        peaceToggle.setToolTipText("和平模式：自己的潛水艇打不到別人，也不會被打（點一下切換）");
+        peaceToggle.setVisible(false);
+        peaceToggle.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                setPeace(!peace);
+            }
+        });
+        stylePeaceToggle();
+        JPanel east = clearPanel(new FlowLayout(FlowLayout.RIGHT, 12, 0));
+        east.add(peaceToggle);
+        east.add(lowPowerToggle);
+        row.add(east, BorderLayout.EAST);
         row.setPreferredSize(new Dimension(10, Math.max(16, authorLine.getPreferredSize().height + 2)));
         return row;
     }
@@ -1312,6 +1343,71 @@ public final class AquariumPanel extends JPanel {
         styleLowPowerButton();
     }
 
+    static String peaceText(boolean on) {
+        return on ? "和平模式：開" : "和平模式：關";
+    }
+
+    /** #1513 切換和平模式並記住；有開艇時馬上同步給伺服器。 */
+    void setPeace(boolean on) {
+        peace = on;
+        if (foodPrefs != null) {
+            try {
+                foodPrefs.putBoolean(PREF_PEACE, on);
+            } catch (RuntimeException ignored) {
+                // 存不了就只影響這次
+            }
+        }
+        stylePeaceToggle();
+        lastPeaceSentAt = Long.MIN_VALUE / 2;
+        syncPeace(clockMs.getAsLong());
+    }
+
+    boolean isPeace() {
+        return peace;
+    }
+
+    private void stylePeaceToggle() {
+        peaceToggle.setText(peaceText(peace));
+        peaceToggle.getAccessibleContext().setAccessibleName(peace ? "關閉和平模式" : "開啟和平模式");
+    }
+
+    /** 自己的艇在伺服器上的和平模式跟本機設定不同時送一次（有節流）。 */
+    private void syncPeace(long now) {
+        if (!subSession || subSync == null || !subSync.battle()) {
+            return;
+        }
+        AquariumSubSync.Boat mine = subSync.mine();
+        if (mine == null || mine.peace == peace || now - lastPeaceSentAt < PEACE_SEND_GAP_MS) {
+            return;
+        }
+        lastPeaceSentAt = now;
+        JsonObject o = new JsonObject();
+        o.addProperty("on", peace);
+        if (peaceProbe != null) {
+            peaceProbe.accept(o);
+            return;
+        }
+        sendSub("peace", o);
+    }
+
+    private Consumer<JsonObject> peaceProbe;
+
+    void setPeaceProbeForTests(Consumer<JsonObject> probe) {
+        peaceProbe = probe;
+    }
+
+    String peaceTextForTests() {
+        return peaceToggle.getText();
+    }
+
+    boolean peaceToggleVisibleForTests() {
+        return peaceToggle.isVisible();
+    }
+
+    List<AquariumBattleView.Row> scoreboardForTests() {
+        return AquariumBattleView.scoreboard(subSync, subSession && subSync.multi());
+    }
+
     static String lowPowerText(boolean on) {
         return on ? "省電畫面：開" : "省電畫面：關";
     }
@@ -1526,6 +1622,15 @@ public final class AquariumPanel extends JPanel {
                     applyRemoteAction(json.getAsJsonObject());
                 }
                 break;
+            case "battle":
+                if (json.isJsonObject()) {
+                    String kind = AquariumBattleView.applyEvent(sim, subSync, json.getAsJsonObject(),
+                            subSession && subSync.multi());
+                    if ("hit".equals(kind)) {
+                        sound.playTorpedoHit();
+                    }
+                }
+                break;
             case "notice":
                 if (json.isJsonObject()) {
                     String text = jsonString(json.getAsJsonObject(), "text");
@@ -1621,6 +1726,13 @@ public final class AquariumPanel extends JPanel {
         sim.sub().slot = mine != null ? mine.slot : (!subSession && !others.isEmpty() ? AquariumSubTint.PARKED : -1);
         sim.sub().label = mine == null ? null : mine.label;
         sim.syncRemoteSubs(others);
+        // #1513 對戰狀態（血量、和平、沉沒）以伺服器快照為準
+        AquariumBattleView.apply(sim, subSync, subSession && multi);
+        if (subSession && sim.sub().sunk) {
+            // 沉沒等重生時不算閒置，不會被交還
+            lastInputAt = now;
+        }
+        syncPeace(now);
         if (subSync.fullNotices() != shownFullNotices) {
             shownFullNotices = subSync.fullNotices();
             showQuiet(NOTE_FULL);
@@ -1676,6 +1788,8 @@ public final class AquariumPanel extends JPanel {
         boolean multi = subSync != null && subSync.multi();
         if (AquariumSubSync.OTHER.equals(role) && !multi) {
             text = NOTE_OTHER;
+        } else if (subSession && sim.sub().sunk) {
+            text = NOTE_SUNK;
         } else if (subSession || view.isFocusOwner()) {
             AquariumSubSync.Boat mine = subSession && multi ? subSync.mine() : null;
             String boat = mine == null ? "" : "（" + AquariumSubTint.name(mine.slot) + "色 " + mine.label + "）";
@@ -1689,6 +1803,11 @@ public final class AquariumPanel extends JPanel {
         }
         if (!text.equals(note.getText())) {
             note.setText(text);
+        }
+        boolean battleOn = subSync != null && subSync.battle();
+        if (peaceToggle.isVisible() != battleOn) {
+            peaceToggle.setVisible(battleOn);
+            peaceToggle.getParent().revalidate();
         }
         // #1515 「魚雷」鈕只在駕駛自己的潛水艇時出現
         if (torpedoButton != null && torpedoButton.isVisible() != subSession) {
@@ -1963,6 +2082,41 @@ public final class AquariumPanel extends JPanel {
             repaint();
         }
 
+        /** #1513 缸角小計分板：今天每台的擊沉數（清晰小字，畫在放大後的畫面上）。 */
+        private void paintScoreboard(Graphics2D g) {
+            List<AquariumBattleView.Row> rows = AquariumBattleView.scoreboard(subSync, subSession && subSync.multi());
+            if (rows.isEmpty()) {
+                return;
+            }
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            java.awt.Font f = UiFonts.chinesePlain(11);
+            g.setFont(f);
+            java.awt.FontMetrics fm = g.getFontMetrics();
+            String title = "今日擊沉";
+            int w = fm.stringWidth(title);
+            for (AquariumBattleView.Row r : rows) {
+                w = Math.max(w, fm.stringWidth(r.text()) + 12);
+            }
+            int lh = fm.getHeight();
+            int pad = 5;
+            int bw = w + pad * 2;
+            int bh = lh * (rows.size() + 1) + pad * 2 - 2;
+            int x0 = 6;
+            int y0 = 6;
+            g.setColor(new Color(10, 40, 70, 170));
+            g.fillRoundRect(x0, y0, bw, bh, 8, 8);
+            g.setColor(new Color(0x8FB3CC));
+            int y = y0 + pad + fm.getAscent();
+            g.drawString(title, x0 + pad, y);
+            for (AquariumBattleView.Row r : rows) {
+                y += lh;
+                g.setColor(AquariumSubTint.color(r.slot));
+                g.fillRect(x0 + pad, y - fm.getAscent() / 2 - 3, 7, 7);
+                g.setColor(r.mine ? new Color(0xFFE08A) : STATUS_FG);
+                g.drawString(r.text(), x0 + pad + 12, y);
+            }
+        }
+
         /** 拖出邊界時夾在缸內（連續吐泡用）。 */
         private double[] toWorldClamped(int mx, int my) {
             int cx = Math.max(0, Math.min(getWidth() - 1, mx));
@@ -1991,6 +2145,7 @@ public final class AquariumPanel extends JPanel {
                 g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
                 g.drawImage(canvas, 0, 0, getWidth(), getHeight(), null);
+                paintScoreboard(g);
                 if (isFocusOwner()) {
                     // 取得焦點的低調提示：缸邊一圈淡淡的亮線
                     g.setColor(FOCUS_RING);

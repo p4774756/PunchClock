@@ -24,7 +24,7 @@ public final class AquariumSubControl {
 
     public enum Outcome { OK, CONFLICT, FULL }
 
-    private static final class Boat {
+    private static final class Boat implements AquariumBattle.Target {
         final String clientId;
         final String key;
         final int slot;
@@ -38,11 +38,45 @@ public final class AquariumSubControl {
         /** #1516 深度 0（最前）..1（最深）；沒送過為 0。 */
         double z;
         long poseAt;
+        /** #1513 對戰狀態。 */
+        final AquariumBattle.Fighter fighter = new AquariumBattle.Fighter();
 
         Boat(String clientId, String key, int slot) {
             this.clientId = clientId;
             this.key = key;
             this.slot = slot;
+        }
+
+        @Override
+        public String clientId() {
+            return clientId;
+        }
+
+        @Override
+        public String key() {
+            return key;
+        }
+
+        @Override
+        public AquariumBattle.Fighter fighter() {
+            return fighter;
+        }
+
+        @Override
+        public double z() {
+            return z;
+        }
+
+        @Override
+        public double[] positionAt(long now) {
+            if (!hasPose) {
+                return null;
+            }
+            double dt = Math.max(0, Math.min(AquariumBattle.EXTRAPOLATE_MS, now - poseAt)) / 1000.0;
+            return new double[] {
+                Math.max(0, Math.min(1, nx + vx * dt)),
+                Math.max(0, Math.min(1, u + vy * dt)),
+            };
         }
     }
 
@@ -50,6 +84,8 @@ public final class AquariumSubControl {
     private final SecureRandom random = new SecureRandom();
     /** 依開出順序；最早的一台給舊版 App 的單艇欄位用。 */
     private final Map<String, Boat> boats = new LinkedHashMap<>();
+    /** #1513 對戰（魚雷判定、血量、重生、今日計分）。 */
+    private final AquariumBattle battle = new AquariumBattle();
     private long releasedAt;
     private long seq;
 
@@ -68,6 +104,12 @@ public final class AquariumSubControl {
 
     public synchronized boolean hasBoat(String clientId) {
         return clientId != null && boats.containsKey(clientId);
+    }
+
+    /** #1513 這台艇正在沉沒／等重生。 */
+    public synchronized boolean isSunk(String clientId) {
+        Boat b = clientId == null ? null : boats.get(clientId);
+        return b != null && b.fighter.sunk();
     }
 
     public synchronized int boatCount() {
@@ -146,6 +188,59 @@ public final class AquariumSubControl {
         return true;
     }
 
+    /** #1513 發射結果。 */
+    public enum FireOutcome { OK, NO_BOAT, SUNK }
+
+    /**
+     * #1513 發射魚雷：以伺服器上這台艇的位置與方向為準建立判定用魚雷（不信任客戶端座標）。
+     * 沒開艇回 NO_BOAT、沉沒中回 SUNK；和平模式照常 OK（只演出、不判定）。
+     */
+    public synchronized FireOutcome fire(String clientId) {
+        long now = clock.getAsLong();
+        Boat b = clientId == null ? null : boats.get(clientId);
+        if (b == null) {
+            return FireOutcome.NO_BOAT;
+        }
+        if (b.fighter.sunk()) {
+            return FireOutcome.SUNK;
+        }
+        b.lastInputAt = now;
+        double[] p = b.positionAt(now);
+        if (p != null) {
+            battle.fire(clientId, b.key, b.fighter, p[0], p[1], b.dir, b.z, now);
+        }
+        return FireOutcome.OK;
+    }
+
+    /** #1513 切換自己的和平模式；沒開艇回 false。 */
+    public synchronized boolean setPeace(String clientId, boolean on) {
+        Boat b = clientId == null ? null : boats.get(clientId);
+        if (b == null) {
+            return false;
+        }
+        battle.setPeace(clientId, b.fighter, on);
+        b.lastInputAt = clock.getAsLong();
+        seq++;
+        return true;
+    }
+
+    /** #1513 對戰計時：推進魚雷、判定命中、重生；回傳要廣播的事件。 */
+    public synchronized List<Map<String, Object>> battleTick() {
+        if (battle.idle(boats.values())) {
+            return java.util.Collections.emptyList();
+        }
+        List<Map<String, Object>> events = battle.tick(boats.values(), clock.getAsLong());
+        if (!events.isEmpty()) {
+            seq++;
+        }
+        return events;
+    }
+
+    /** 測試用：場上的判定魚雷數。 */
+    synchronized int liveTorpedoes() {
+        return battle.liveTorpedoes();
+    }
+
     /** 收起自己的潛水艇；沒有開回 false。 */
     public synchronized boolean release(String clientId) {
         if (clientId == null || !boats.containsKey(clientId)) {
@@ -218,6 +313,7 @@ public final class AquariumSubControl {
 
     private void removeLocked(String clientId, long now) {
         Boat b = boats.remove(clientId);
+        battle.removed(clientId);
         if (b != null && b.hasPose) {
             lastHasPose = true;
             lastNx = b.nx;
@@ -283,6 +379,8 @@ public final class AquariumSubControl {
         m.put("now", clock.getAsLong());
         m.put("idleMs", IDLE_MS);
         m.put("max", MAX_SUBS);
+        m.put("maxHp", AquariumBattle.MAX_HP);
+        long now = clock.getAsLong();
         List<Map<String, Object>> subs = new ArrayList<>();
         for (Boat b : boats.values()) {
             Map<String, Object> s = new LinkedHashMap<>();
@@ -298,6 +396,8 @@ public final class AquariumSubControl {
             s.put("dir", b.dir);
             s.put("z", b.z);
             s.put("at", b.poseAt);
+            AquariumBattle.putFighter(s, b.fighter, now);
+            s.put("sinks", battle.sinksOf(b.clientId, now));
             subs.add(s);
         }
         m.put("subs", subs);

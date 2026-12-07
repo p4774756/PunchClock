@@ -295,7 +295,11 @@ public final class AquariumSyncRoutes {
         JsonElement input = json.get("input");
         boolean inputFlag = input != null && input.isJsonPrimitive() && input.getAsJsonPrimitive().isBoolean()
                 && input.getAsBoolean();
-        AquariumSyncHub.Result r = hub.subAction(stringField(json, "clientId"), stringField(json, "action"),
+        String action = stringField(json, "action");
+        // #1513 和平模式另走 peaceAction（帶 on）；其餘動作不變
+        AquariumSyncHub.Result r = "peace".equals(action)
+                ? hub.peaceAction(stringField(json, "clientId"), booleanField(json, "on"), IpResolver.clientIp(ctx))
+                : hub.subAction(stringField(json, "clientId"), action,
                 numberField(json, "nx"), numberField(json, "u"), numberField(json, "vx"), numberField(json, "vy"),
                 dir == null ? null : (dir < 0 ? -1 : 1), inputFlag, IpResolver.clientIp(ctx), numberField(json, "z"));
         switch (r.outcome) {
@@ -323,6 +327,14 @@ public final class AquariumSyncRoutes {
 
     private static void badRequest(Context ctx, String message) {
         ctx.status(HttpStatus.BAD_REQUEST).json(Map.of("success", false, "message", message));
+    }
+
+    private static Boolean booleanField(JsonObject o, String name) {
+        JsonElement e = o.get(name);
+        if (e == null || !e.isJsonPrimitive() || !e.getAsJsonPrimitive().isBoolean()) {
+            return null;
+        }
+        return e.getAsBoolean();
     }
 
     private static String stringField(JsonObject o, String name) {

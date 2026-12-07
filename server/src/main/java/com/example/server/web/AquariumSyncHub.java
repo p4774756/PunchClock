@@ -61,7 +61,11 @@ public final class AquariumSyncHub {
 
     /** #1360 潛水艇事件名稱與動作白名單。 */
     public static final String SUB_EVENT = "sub";
-    public static final Set<String> SUB_ACTIONS = Set.of("claim", "pose", "release");
+    public static final Set<String> SUB_ACTIONS = Set.of("claim", "pose", "release", "peace");
+    /** #1513 對戰事件（hit／respawn）；舊版 App 不認得會忽略。 */
+    public static final String BATTLE_EVENT = "battle";
+    /** #1513 對戰判定頻率。 */
+    static final long BATTLE_TICK_MS = 50L;
     /** 駕駛位置更新每秒上限（客戶端約 8 Hz，留一點餘裕）。 */
     public static final int SUB_EVENTS_PER_SECOND = 12;
     public static final int SUB_IP_EVENTS_PER_SECOND = 40;
@@ -106,6 +110,7 @@ public final class AquariumSyncHub {
     private ScheduledExecutorService scheduler;
     private ScheduledFuture<?> heartbeatTask;
     private ScheduledFuture<?> subTickTask;
+    private ScheduledFuture<?> battleTickTask;
 
     public AquariumSyncHub() {
         this(MAX_SUBSCRIBERS, EVENTS_PER_SECOND, IP_EVENTS_PER_SECOND, System::nanoTime);
@@ -209,6 +214,9 @@ public final class AquariumSyncHub {
         if (!SUB_ACTIONS.contains(a)) {
             return new Result(Outcome.BAD_REQUEST, "action 不在白名單");
         }
+        if ("peace".equals(a)) {
+            return peaceAction(clientId, null, ip);
+        }
         boolean needPose = "pose".equals(a);
         boolean hasPose = nx != null && u != null && finite(nx) && finite(u);
         if (needPose && !hasPose) {
@@ -260,8 +268,48 @@ public final class AquariumSyncHub {
         return new Result(Outcome.OK, "ok", mine);
     }
 
+    /**
+     * #1513 和平模式（{@code POST /api/aquarium/sub} 的 action=peace，on 必填）：打不到別人也不會被打。
+     * 沒開艇回 CONFLICT；成功後廣播新快照給所有人。
+     */
+    public Result peaceAction(String clientId, Boolean on, String ip) {
+        if (!isValidClientId(clientId)) {
+            return new Result(Outcome.BAD_REQUEST, "clientId 不合法");
+        }
+        if (on == null) {
+            return new Result(Outcome.BAD_REQUEST, "peace 需要 on（true／false）");
+        }
+        String ipKey = ip == null || ip.isBlank() ? "unknown" : ip;
+        if (!subIpLimiter.tryAcquire(ipKey) || !subClientLimiter.tryAcquire(clientId)) {
+            return new Result(Outcome.RATE_LIMITED, "事件太頻繁");
+        }
+        boolean ok = subControl.setPeace(clientId, on);
+        Map<String, Object> mine = subControl.snapshotFor(clientId);
+        if (!ok) {
+            return new Result(Outcome.CONFLICT, "潛水艇已收起", mine);
+        }
+        broadcastSub(null);
+        return new Result(Outcome.OK, "ok", mine);
+    }
+
     private static boolean finite(Double d) {
         return !d.isNaN() && !d.isInfinite();
+    }
+
+    /**
+     * #1513 定期呼叫（約 50ms）：伺服器判定魚雷命中、擊沉與重生，廣播 battle 事件與新的潛水艇快照。
+     * 回傳這次廣播的事件數。
+     */
+    public int battleTick() {
+        List<Map<String, Object>> events = subControl.battleTick();
+        if (events.isEmpty()) {
+            return 0;
+        }
+        for (Map<String, Object> e : events) {
+            broadcast(BATTLE_EVENT, gson.toJson(e), null);
+        }
+        broadcastSub(null);
+        return events.size();
     }
 
     /** 定期呼叫：駕駛閒置逾時就交還並通知大家。 */
@@ -352,6 +400,9 @@ public final class AquariumSyncHub {
         if (torpedo && !subControl.hasBoat(clientId)) {
             return new Result(Outcome.CONFLICT, "要先開出潛水艇才能發射");
         }
+        if (torpedo && subControl.isSunk(clientId)) {
+            return new Result(Outcome.CONFLICT, "潛水艇沉了，等一下重生");
+        }
         String ipKey = ip == null || ip.isBlank() ? "unknown" : ip;
         if (!ipLimiter.tryAcquire(ipKey) || !clientLimiter.tryAcquire(clientId)) {
             return new Result(Outcome.RATE_LIMITED, "事件太頻繁");
@@ -360,8 +411,8 @@ public final class AquariumSyncHub {
             return new Result(Outcome.RATE_LIMITED, "魚雷冷卻中");
         }
         if (torpedo) {
-            // 發射也算在操作，自己的艇不會因此被當成閒置收起
-            subControl.touch(clientId);
+            // 發射也算在操作（閒置計時重來）；#1513 以伺服器上的艇位置建立判定用魚雷
+            subControl.fire(clientId);
         }
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("clientId", clientId);
@@ -432,6 +483,13 @@ public final class AquariumSyncHub {
                 // 逾時檢查失敗不可讓排程停掉
             }
         }, SUB_TICK_MS, SUB_TICK_MS, TimeUnit.MILLISECONDS);
+        battleTickTask = scheduler.scheduleAtFixedRate(() -> {
+            try {
+                battleTick();
+            } catch (RuntimeException ignored) {
+                // 對戰判定失敗不可讓排程停掉
+            }
+        }, BATTLE_TICK_MS, BATTLE_TICK_MS, TimeUnit.MILLISECONDS);
     }
 
     /** 停止心跳並關閉所有連線（伺服器關閉時）。 */
@@ -443,6 +501,10 @@ public final class AquariumSyncHub {
         if (subTickTask != null) {
             subTickTask.cancel(false);
             subTickTask = null;
+        }
+        if (battleTickTask != null) {
+            battleTickTask.cancel(false);
+            battleTickTask = null;
         }
         if (scheduler != null) {
             scheduler.shutdownNow();
