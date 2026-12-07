@@ -85,6 +85,7 @@ public class App extends JFrame {
     private final CheckInHistoryService historyService;
     private final ConfigPersistenceService configPersistenceService;
     private final AppHomeIllustrationUi homeIllustrationUi;
+    private final AppAboutUi aboutUi;
     /** 設定檔（主程式持有；排程外掛透過 {@link com.example.plugin.host.ScheduleHost#config()} 讀寫同一份）。 */
     private ConfigPersistenceService.CloudConfig appConfig = new ConfigPersistenceService.CloudConfig();
     /** 設定檔載入完成前不存檔，免得用空白設定蓋掉使用者的檔案。 */
@@ -162,6 +163,11 @@ public class App extends JFrame {
                 this::currentCloudServerUrl,
                 () -> serverRefs.trustAllSslCheckBox != null && serverRefs.trustAllSslCheckBox.isSelected(),
                 this::appendLog);
+        this.aboutUi = new AppAboutUi(
+                this::currentCloudServerUrl,
+                () -> serverRefs.trustAllSslCheckBox != null && serverRefs.trustAllSslCheckBox.isSelected(),
+                this::appendLog);
+        serverRefs.aboutLinkOpener = aboutUi::browse;
         this.relayProxyUi = new AppRelayProxyUi(this);
         this.clientIdUi = new AppClientIdUi(this);
         this.clientUpdateUi = new AppClientUpdateUi(this);
@@ -519,6 +525,7 @@ public class App extends JFrame {
         bindDockIconSwimsuitSwitch();
         bindCloseActionCombo();
         homeIllustrationUi.bindPanel(serverRefs.homeIllustrationGallery);
+        aboutUi.bindPanel(serverRefs.aboutPanel);
         settingsTabPanel = new JPanel(new BorderLayout());
         settingsTabPanel.setOpaque(false);
         settingsTabPanel.setBorder(new EmptyBorder(4, 4, 4, 4));

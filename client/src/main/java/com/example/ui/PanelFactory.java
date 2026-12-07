@@ -42,13 +42,16 @@ public class PanelFactory {
     /** 設定分頁的「版本」子分頁（以前叫「關於」）；版本、主程式大小與程式更新。 */
     public static final int SETTINGS_VERSION_TAB = 3;
     public static final String SETTINGS_VERSION_TITLE = "版本";
+    /** 設定分頁的「關於」子分頁（#1494）：辦公室工具箱簡介、作者與連結；屬於核心，不依賴外掛。 */
+    public static final int SETTINGS_ABOUT_TAB = 4;
+    public static final String SETTINGS_ABOUT_TITLE = "關於";
 
     /** 執行紀錄同時看得到的筆數。最近十筆裡先露出這幾列，其餘再捲。 */
 
     // ==================== 分組 1: 設定 ====================
 
     /**
-     * 設定頁的子分頁：外觀、外掛、進階連線（雲端連線與中繼 Proxy）、版本（版本與程式更新）。
+     * 設定頁的子分頁：外觀、外掛、進階連線（雲端連線與中繼 Proxy）、版本（版本與程式更新）、關於（#1494）。
      * 呼叫端需透過 refs 取得元件引用。
      */
     public static JTabbedPane createServerConfigBody(ServerConfigRefs refs, Font mainFont, Font boldFont, Font fieldFont) {
@@ -256,10 +259,14 @@ public class PanelFactory {
         refs.lanHubPanel = lanHubRow(refs, mainFont, boldFont);
         tabs.addTab(SETTINGS_VERSION_TITLE, settingsPage(
                 settingsSection("版本與更新", boldFont, updates)));
+        refs.aboutPanel = new AboutPanel(mainFont, boldFont, url -> refs.aboutLinkOpener.accept(url));
+        tabs.addTab(SETTINGS_ABOUT_TITLE, settingsPage(
+                settingsSection("辦公室工具箱", boldFont, refs.aboutPanel)));
         tabs.setToolTipTextAt(SETTINGS_CONNECTION_TAB, "選用：雲端連線（含分享給同事的中繼 Proxy），不設定也能用本機工具與更新");
         tabs.setToolTipTextAt(SETTINGS_APPEARANCE_TAB, "首頁插圖與進階選項");
         tabs.setToolTipTextAt(SETTINGS_PLUGINS_TAB, "開啟或隱藏各個外掛分頁");
         tabs.setToolTipTextAt(SETTINGS_VERSION_TAB, "版本、主程式大小與程式更新");
+        tabs.setToolTipTextAt(SETTINGS_ABOUT_TAB, "工具箱簡介、作者與連結");
         tabs.setSelectedIndex(SETTINGS_PLUGINS_TAB);
         return tabs;
     }
@@ -795,6 +802,9 @@ public class PanelFactory {
         public JLabel cloudOptionalNote;
         /** #1368 首頁插圖圖庫（伺服器清單，勾選下載）。 */
         public HomeIllustrationGalleryPanel homeIllustrationGallery;
+        /** #1494 「關於」分頁；連結由 App 接上系統瀏覽器（沒接就不動作）。 */
+        public AboutPanel aboutPanel;
+        public java.util.function.Consumer<String> aboutLinkOpener = url -> { };
         public JToggleButton checkInUiVisibleSwitch;
         public JToggleButton dockIconSwimsuitSwitch;
         public JComboBox<String> closeActionCombo;

@@ -241,12 +241,14 @@ public class PluginSettingsPanelTest {
             PanelFactory.ServerConfigRefs refs = new PanelFactory.ServerConfigRefs();
             JTabbedPane tabs = PanelFactory.createServerConfigBody(
                     refs, UiFonts.chinesePlain(13), UiFonts.chineseBold(13), UiFonts.latinPlain(13));
-            assertEquals(4, tabs.getTabCount());
+            assertEquals(5, tabs.getTabCount());
             assertEquals("進階連線", tabs.getTitleAt(PanelFactory.SETTINGS_CONNECTION_TAB));
             assertEquals("外觀", tabs.getTitleAt(PanelFactory.SETTINGS_APPEARANCE_TAB));
             assertEquals("外掛", tabs.getTitleAt(PanelFactory.SETTINGS_PLUGINS_TAB));
             assertEquals("版本", tabs.getTitleAt(PanelFactory.SETTINGS_VERSION_TAB));
+            assertEquals("關於", tabs.getTitleAt(PanelFactory.SETTINGS_ABOUT_TAB));
             assertNotNull(refs.pluginSettingsPanel);
+            assertNotNull(refs.aboutPanel);
         });
     }
 
