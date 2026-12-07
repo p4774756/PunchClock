@@ -16,6 +16,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
+import javax.swing.JToggleButton;
 import javax.swing.Timer;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
@@ -26,6 +27,7 @@ import java.awt.Toolkit;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.StringSelection;
 import java.util.Objects;
+import java.util.prefs.Preferences;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -47,6 +49,12 @@ public final class FormatterPanel extends javax.swing.JPanel {
     static final String COPY_LABEL = "複製結果";
     static final String CLEAR_LABEL = "清空";
     static final String READY = "貼上內容後按「格式化」";
+    static final String PREFS_NODE = "com/example/punchclock/formatter";
+    static final String SHOW_LABEL = "顯示隱藏字元：";
+    static final String NEWLINE_LABEL = "↵ 換行";
+    static final String TAB_LABEL = "→ Tab";
+    static final String SPACE_LABEL = "· 空白";
+    static final String SPECIAL_LABEL = "▯ 特殊空白";
     private static final int TOAST_MS = 2200;
 
     private final Consumer<String> clipboardWriter;
@@ -62,8 +70,13 @@ public final class FormatterPanel extends javax.swing.JPanel {
     private final CandyButton clearButton;
     private final JComboBox<Integer> indentCombo;
     private final CandyCheckBox upperBox;
-    private final JTextArea input = new JTextArea();
-    private final JTextArea output = new JTextArea();
+    private final InvisibleTextArea input = new InvisibleTextArea();
+    private final InvisibleTextArea output = new InvisibleTextArea();
+    private final Preferences prefs;
+    private final ToggleChip newlineChip;
+    private final ToggleChip tabChip;
+    private final ToggleChip spaceChip;
+    private final ToggleChip specialChip;
     private final JLabel status = new JLabel(READY);
     private final Timer statusTimer;
     private Mode mode = Mode.JSON;
@@ -73,7 +86,12 @@ public final class FormatterPanel extends javax.swing.JPanel {
     }
 
     FormatterPanel(Consumer<String> clipboardWriter, Supplier<String> clipboardReader) {
+        this(clipboardWriter, clipboardReader, Preferences.userRoot().node(PREFS_NODE));
+    }
+
+    FormatterPanel(Consumer<String> clipboardWriter, Supplier<String> clipboardReader, Preferences prefs) {
         super(new BorderLayout(0, 6));
+        this.prefs = Objects.requireNonNull(prefs, "prefs");
         this.clipboardWriter = Objects.requireNonNull(clipboardWriter, "clipboardWriter");
         this.clipboardReader = Objects.requireNonNull(clipboardReader, "clipboardReader");
         Font main = UiFonts.chinesePlain(13);
@@ -145,6 +163,37 @@ public final class FormatterPanel extends javax.swing.JPanel {
         top.add(indentCombo);
         top.add(upperBox);
 
+        newlineChip = chip(NEWLINE_LABEL, "換行：行尾顯示 ↵；Windows 的 \\r\\n 標成 CR↵，單獨的 \\r 標成 CR", bold);
+        tabChip = chip(TAB_LABEL, "Tab 字元顯示成 →", bold);
+        spaceChip = chip(SPACE_LABEL, "一般空白顯示淡淡的 ·，行尾多餘的空白另外標橘色", bold);
+        specialChip = chip(SPECIAL_LABEL, "全形空白（藍）、NBSP（紅橘）、零寬字元（紫色細條）與其他特殊空白（青綠）用色塊標出", bold);
+        newlineChip.setSelected(prefs.getBoolean("showNewline", false));
+        tabChip.setSelected(prefs.getBoolean("showTab", false));
+        spaceChip.setSelected(prefs.getBoolean("showSpace", false));
+        specialChip.setSelected(prefs.getBoolean("showSpecial", false));
+        applyInvisibleOptions(false);
+        for (ToggleChip c : new ToggleChip[] {newlineChip, tabChip, spaceChip, specialChip}) {
+            c.addActionListener(e -> applyInvisibleOptions(true));
+        }
+        JPanel invisibleRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        invisibleRow.setOpaque(false);
+        JLabel showLabel = new JLabel(SHOW_LABEL);
+        showLabel.setFont(main);
+        invisibleRow.add(showLabel);
+        invisibleRow.add(newlineChip);
+        invisibleRow.add(tabChip);
+        invisibleRow.add(spaceChip);
+        invisibleRow.add(specialChip);
+
+        JPanel north = new JPanel();
+        north.setOpaque(false);
+        north.setLayout(new BoxLayout(north, BoxLayout.Y_AXIS));
+        top.setAlignmentX(LEFT_ALIGNMENT);
+        invisibleRow.setAlignmentX(LEFT_ALIGNMENT);
+        north.add(top);
+        north.add(Box.createVerticalStrut(4));
+        north.add(invisibleRow);
+
         JPanel editors = new JPanel(new GridLayout(1, 2, 6, 0));
         editors.setOpaque(false);
         editors.add(editorCard("原文（貼在這裡）", bold, input));
@@ -169,11 +218,98 @@ public final class FormatterPanel extends javax.swing.JPanel {
         bottom.add(buttons);
         bottom.add(status);
 
-        add(top, BorderLayout.NORTH);
+        add(north, BorderLayout.NORTH);
         add(editors, BorderLayout.CENTER);
         add(bottom, BorderLayout.SOUTH);
         setPreferredSize(new Dimension(460, 380));
         applyModeUi();
+    }
+
+    private static ToggleChip chip(String text, String tip, Font font) {
+        ToggleChip c = new ToggleChip(text);
+        c.setFont(font);
+        c.setToolTipText(tip);
+        return c;
+    }
+
+    /** 四個開關合成顯示選項，只影響畫面；存到 Preferences 以便下次還在。 */
+    private void applyInvisibleOptions(boolean persist) {
+        InvisibleChars.Options o = new InvisibleChars.Options(newlineChip.isSelected(), tabChip.isSelected(),
+                spaceChip.isSelected(), specialChip.isSelected());
+        input.setOptions(o);
+        output.setOptions(o);
+        if (persist) {
+            prefs.putBoolean("showNewline", o.newline);
+            prefs.putBoolean("showTab", o.tab);
+            prefs.putBoolean("showSpace", o.space);
+            prefs.putBoolean("showSpecial", o.special);
+        }
+    }
+
+    InvisibleChars.Options invisibleOptions() {
+        return input.options();
+    }
+
+    ToggleChip chipForTest(String label) {
+        for (ToggleChip c : new ToggleChip[] {newlineChip, tabChip, spaceChip, specialChip}) {
+            if (c.getText().equals(label)) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    String inputText() {
+        return input.getText();
+    }
+
+    JTextArea inputAreaForTest() {
+        return input;
+    }
+
+    JTextArea outputAreaForTest() {
+        return output;
+    }
+
+    /** 灰底立體風格的開關鈕：開啟時凹下去並加粗。 */
+    static final class ToggleChip extends JToggleButton {
+        ToggleChip(String text) {
+            super(text);
+            setFocusable(false);
+            setContentAreaFilled(false);
+            setBorderPainted(false);
+            setOpaque(false);
+            setMargin(new java.awt.Insets(2, 8, 2, 8));
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            java.awt.FontMetrics fm = getFontMetrics(getFont());
+            return new Dimension(fm.stringWidth(getText()) + 22, fm.getHeight() + 10);
+        }
+
+        @Override
+        protected void paintComponent(java.awt.Graphics graphics) {
+            java.awt.Graphics2D g = (java.awt.Graphics2D) graphics.create();
+            try {
+                int w = getWidth() - 2;
+                int h = getHeight() - 2;
+                boolean on = isSelected() || (getModel().isPressed() && getModel().isArmed());
+                if (on) {
+                    com.example.ui.ClassicBevel.fillSunken(g, 1, 1, w, h, new java.awt.Color(0xE4, 0xE4, 0xD0));
+                } else {
+                    com.example.ui.ClassicBevel.fillRaised(g, 1, 1, w, h, com.example.ui.ClassicBevel.FACE);
+                }
+                g.setFont(on ? getFont().deriveFont(Font.BOLD) : getFont());
+                java.awt.FontMetrics fm = g.getFontMetrics();
+                g.setColor(isEnabled() ? CandyTheme.INK : CandyTheme.MUTED);
+                int tx = 1 + (w - fm.stringWidth(getText())) / 2 + (on ? 1 : 0);
+                int ty = 1 + (h - fm.getHeight()) / 2 + fm.getAscent() + (on ? 1 : 0);
+                g.drawString(getText(), tx, ty);
+            } finally {
+                g.dispose();
+            }
+        }
     }
 
     private static CandyButton button(String text, CandyButton.Variant v, Font font, String tip) {
