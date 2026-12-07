@@ -54,6 +54,17 @@ public final class ClientUpdatePolicy {
         return compareSemver(clientVersion.trim(), releaseVersion.trim()) < 0;
     }
 
+    /** 4.4.21 起更新器會在換主程式時一併補外掛；更舊的版本把外掛內建在主程式裡，只能給完整包。 */
+    public static final String FIRST_PLUGIN_AWARE_CLIENT = "4.4.21";
+
+    /** 這個舊版桌面端更新時可以只拿主程式 jar（它自己會補外掛）。版號無法解析時一律給完整包。 */
+    public static boolean canUpdateWithCoreOnly(String clientVersion) {
+        if (clientVersion == null || parseSemver(clientVersion.trim()) == null) {
+            return false;
+        }
+        return compareSemver(clientVersion.trim(), FIRST_PLUGIN_AWARE_CLIENT) >= 0;
+    }
+
     /** 語意化版號比較：負數表示 a 較舊、零相同、正數 a 較新。無法解析時回傳 0（視為相同，不更新）。 */
     public static int compareSemver(String a, String b) {
         int[] av = parseSemver(a);

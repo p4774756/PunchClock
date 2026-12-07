@@ -115,6 +115,36 @@ public class PluginCatalogTest {
         assertTrue(removed.official);
     }
 
+    /** 精簡版／舊版升級上來：資料夾是空的，清單裡的官方外掛要列成「可安裝」，使用者才找得到。 */
+    @Test
+    public void neverInstalledOfficialPluginsAreListedAsAvailable() throws Exception {
+        Path dir = tmp.getRoot().toPath().resolve("plugins");
+        PluginFolder folder = new PluginFolder(dir, s -> { });
+        List<PluginCatalog.Row> rows = PluginCatalog.scan(new PluginCatalog.ScanInput(sampleManifest(), Map.of(),
+                folder.state(), Map.of()));
+        assertEquals(1, rows.size());
+        assertEquals(PluginCatalog.RowKind.OFFICIAL_AVAILABLE, rows.get(0).kind);
+        assertEquals("pdf-tagger", rows.get(0).id);
+        assertTrue(rows.get(0).official);
+        assertEquals("v1.0.0", rows.get(0).version);
+    }
+
+    @Test
+    public void installedOrRemovedOfficialPluginsAreNotListedAsAvailable() throws Exception {
+        Path dir = tmp.getRoot().toPath().resolve("plugins");
+        PluginFolder folder = new PluginFolder(dir, s -> { });
+        PluginJars.write(folder.jarFor("pdf-tagger"), "pdf-tagger", "PDF 標籤", "1.0.0", "4.0.0", PluginApi.VERSION);
+        List<PluginCatalog.Row> installed = PluginCatalog.scan(new PluginCatalog.ScanInput(sampleManifest(),
+                Map.of("pdf-tagger", folder.jarFor("pdf-tagger")), folder.state(), Map.of()));
+        assertEquals(PluginCatalog.RowKind.ACTIVE, installed.get(0).kind);
+
+        PluginFolder other = new PluginFolder(tmp.getRoot().toPath().resolve("plugins2"), s -> { });
+        other.state().markOfficialRemoved("pdf-tagger");
+        List<PluginCatalog.Row> removed = PluginCatalog.scan(new PluginCatalog.ScanInput(sampleManifest(), Map.of(),
+                other.state(), Map.of()));
+        assertEquals(PluginCatalog.RowKind.OFFICIAL_REMOVED, removed.get(0).kind);
+    }
+
     @Test
     public void setManifestWritesCachedJsonForRestart() throws Exception {
         Path dir = tmp.getRoot().toPath().resolve("plugins");

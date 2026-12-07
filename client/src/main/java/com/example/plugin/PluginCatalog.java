@@ -22,6 +22,8 @@ public final class PluginCatalog {
         ACTIVE,
         /** 官方外掛，使用者已移除 jar。 */
         OFFICIAL_REMOVED,
+        /** 官方清單有、但本機從未安裝（精簡版、舊版升級上來）：外掛頁列出並提供「下載安裝」。 */
+        OFFICIAL_AVAILABLE,
         /** 自製 jar，尚未核准。 */
         DISCOVERED_NEW,
         /** 自製 jar，使用者選過略過。 */
@@ -144,6 +146,8 @@ public final class PluginCatalog {
                 }
                 if (present) {
                     rows.add(diskRow(id, jar, true, input.state, entry, RowKind.ACTIVE));
+                } else if (entry.descriptor.apiVersion() <= PluginManager.HOST_API_VERSION) {
+                    rows.add(manifestRow(entry, RowKind.OFFICIAL_AVAILABLE));
                 }
             }
         }

@@ -225,11 +225,11 @@ public class PluginSettingsPanelTest {
         SwingUtilities.invokeAndWait(() -> {
             PluginSettingsPanel panel = new PluginSettingsPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
             assertTrue(panel.pluginIds().isEmpty());
-            assertTrue(String.join("|", allText(panel)).contains("目前沒有可設定的外掛"));
+            assertTrue(String.join("|", allText(panel)).contains("目前沒有已安裝的外掛"));
             panel.setPlugins(Arrays.asList(plugin("a", "A", "")), null);
             panel.setPlugins(Arrays.asList(plugin("x", "X", ""), plugin("y", "Y", "")), null);
             assertEquals(Arrays.asList("x", "y"), panel.pluginIds());
-            assertFalse(String.join("|", allText(panel)).contains("目前沒有可設定的外掛"));
+            assertFalse(String.join("|", allText(panel)).contains("目前沒有已安裝的外掛"));
             panel.setPlugins(List.of(), null);
             assertTrue(panel.pluginIds().isEmpty());
         });
@@ -249,6 +249,56 @@ public class PluginSettingsPanelTest {
             assertEquals("關於", tabs.getTitleAt(PanelFactory.SETTINGS_ABOUT_TAB));
             assertNotNull(refs.pluginSettingsPanel);
             assertNotNull(refs.aboutPanel);
+        });
+    }
+
+    private static PluginCatalog.Row availableRow(String id, String name) {
+        return new PluginCatalog.Row(id, name, name, PluginCatalog.RowKind.OFFICIAL_AVAILABLE, true, "v1.0.0", null,
+                "syshelper-plugin-" + id + ".jar", null);
+    }
+
+    /** 精簡版第一次打開：沒有任何已安裝外掛時，列出可安裝的官方外掛、有說明文字，並提供「全部安裝」。 */
+    @Test
+    public void emptyFolderListsAvailablePluginsWithHintAndInstallAll() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            PluginSettingsPanel panel = new PluginSettingsPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
+            List<String> downloaded = new ArrayList<>();
+            int[] installAll = {0};
+            panel.setDownloadHandler(downloaded::add);
+            panel.setInstallAllHandler(() -> installAll[0]++);
+            panel.setCatalog(List.of(availableRow("a", "甲"), availableRow("b", "乙")), (id, on) -> { });
+            panel.setSize(700, 400);
+            panel.doLayout();
+
+            String text = String.join("|", allText(panel));
+            assertTrue(text, text.contains("目前沒有已安裝的外掛"));
+            assertTrue(text, text.contains("官方 · 尚未安裝 · v1.0.0"));
+            assertEquals(Arrays.asList("a", "b"), panel.availableIds());
+            assertTrue(panel.installAllButton().isVisible());
+            javax.swing.AbstractButton install = buttonIn(panel, "pluginActions-a", "下載安裝");
+            assertNotNull(install);
+            install.doClick();
+            assertEquals(List.of("a"), downloaded);
+            panel.installAllButton().doClick();
+            assertEquals(1, installAll[0]);
+            for (String line : allText(panel)) {
+                assertFalse(line, line.contains("打卡") || line.contains("新光") || line.contains("小寶貝"));
+            }
+        });
+    }
+
+    @Test
+    public void installAllHiddenWithOneAvailableAndNoHintWhenSomethingInstalled() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            PluginSettingsPanel panel = new PluginSettingsPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
+            panel.setCatalog(List.of(availableRow("a", "甲")), (id, on) -> { });
+            assertFalse(panel.installAllButton().isVisible());
+
+            PluginCatalog.Row active = new PluginCatalog.Row("x", "X", "", PluginCatalog.RowKind.ACTIVE, true, "v1", 10L,
+                    "syshelper-plugin-x.jar", null);
+            panel.setCatalog(List.of(active, availableRow("a", "甲"), availableRow("b", "乙")), (id, on) -> { });
+            assertFalse(String.join("|", allText(panel)).contains("目前沒有已安裝的外掛"));
+            assertTrue(panel.installAllButton().isVisible());
         });
     }
 

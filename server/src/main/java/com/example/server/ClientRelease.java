@@ -309,6 +309,23 @@ public final class ClientRelease {
         return hasCoreUpdate() ? coreSha256 : sha256;
     }
 
+    /** 這個版本的桌面端要拿主程式 jar 嗎？舊版（外掛內建在主程式）拿了會失去所有外掛，改給完整包。 */
+    private boolean coreFor(String clientVersion) {
+        return hasCoreUpdate() && ClientUpdatePolicy.canUpdateWithCoreOnly(clientVersion);
+    }
+
+    public String updateDownloadUrl(String clientVersion) {
+        return coreFor(clientVersion) ? coreDownloadUrl : downloadUrl;
+    }
+
+    public long updateSize(String clientVersion) {
+        return coreFor(clientVersion) ? coreSize : size;
+    }
+
+    public String updateSha256(String clientVersion) {
+        return coreFor(clientVersion) ? coreSha256 : sha256;
+    }
+
     public String pluginsManifestUrl() {
         return pluginsManifestUrl;
     }
