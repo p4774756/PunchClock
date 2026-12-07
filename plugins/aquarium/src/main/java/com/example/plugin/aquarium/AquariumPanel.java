@@ -124,7 +124,29 @@ public final class AquariumPanel extends JPanel {
     private java.util.function.DoubleSupplier hourOfDay = () -> AquariumLight.localHour(java.time.LocalTime.now());
     /** 省電：光影靜止、減料、降低更新頻率（之後的視差也會關掉）。 */
     private boolean lowPower;
-    private CandyButton lowPowerButton;
+    /** #1515 省電開關：下方作者列右邊一行可點的小字（不搶焦點）。 */
+    private final JLabel lowPowerToggle = fixedColorLabel(new Color(0x8FB3CC));
+    /** #1515 「魚雷」鈕：只有駕駛自己的潛水艇時才出現。 */
+    private CandyButton torpedoButton;
+    /** #1515 視窗是否縮小到工作列（測試可替換）。 */
+    private java.util.function.BooleanSupplier iconified = this::windowIconified;
+    private java.awt.Window watchedWindow;
+    private final java.awt.event.WindowAdapter windowWatcher = new java.awt.event.WindowAdapter() {
+        @Override
+        public void windowIconified(java.awt.event.WindowEvent e) {
+            syncRunning();
+        }
+
+        @Override
+        public void windowDeiconified(java.awt.event.WindowEvent e) {
+            syncRunning();
+        }
+
+        @Override
+        public void windowStateChanged(java.awt.event.WindowEvent e) {
+            syncRunning();
+        }
+    };
     /** #1475 合成音效：預設靜音，畫面看不到就安靜並釋放。 */
     private AquariumSound sound = new AquariumSound();
     private CandyButton soundButton;
@@ -231,14 +253,8 @@ public final class AquariumPanel extends JPanel {
         setBorder(null);
 
         status.setFont(UiFonts.chinesePlain(12));
-        // #1435：缸會定時自動同步，不再放「重新整理」；上排只留「吐泡泡」。
-        CandyButton bubble = new CandyButton("吐泡泡", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
-        bubble.setFont(UiFonts.chinesePlain(12));
-        bubble.setFocusable(false);
-        bubble.addActionListener(e -> {
-            double x = 12 + Math.random() * Math.max(1, sim.width() - 24);
-            addBubble(x, sim.floor() - 4);
-        });
+        // #1435：缸會定時自動同步，不再放「重新整理」。
+        // #1515：上排只留「放魚」「音效」；吐泡泡用滑鼠（按住／拖曳、右鍵），「魚雷」只在駕駛時出現，省電移到下方小字列。
         CandyButton release = new CandyButton("放魚", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
         release.setFont(UiFonts.chinesePlain(12));
         release.setFocusable(false);
@@ -251,16 +267,8 @@ public final class AquariumPanel extends JPanel {
         torpedo.setFocusable(false);
         torpedo.setToolTipText(TORPEDO_TIP);
         torpedo.addActionListener(e -> fireTorpedo());
-        CandyButton saver = new CandyButton("省電", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
-        saver.setFont(UiFonts.chinesePlain(12));
-        saver.setFocusable(false);
-        saver.setToolTipText("省電畫面：光影靜止、粒子減半、更新慢一點，筆電比較安靜");
-        saver.addActionListener(e -> {
-            setLowPower(!lowPower);
-            SwingUtilities.invokeLater(this::styleLowPowerButton);
-        });
-        lowPowerButton = saver;
-        styleLowPowerButton();
+        torpedo.setVisible(false);
+        torpedoButton = torpedo;
         CandyButton soundToggle = new CandyButton("音效", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
         soundToggle.setFont(UiFonts.chinesePlain(12));
         soundToggle.setFocusable(false);
@@ -273,11 +281,9 @@ public final class AquariumPanel extends JPanel {
         sound.setEnabled(loadBoolean(foodPrefs, PREF_SOUND));
         styleSoundButton();
         JPanel buttons = clearPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
-        buttons.add(soundToggle);
-        buttons.add(saver);
-        buttons.add(release);
         buttons.add(torpedo);
-        buttons.add(bubble);
+        buttons.add(release);
+        buttons.add(soundToggle);
         JPanel top = new JPanel(new BorderLayout(6, 0)) {
             @Override
             public Color getBackground() {
@@ -290,7 +296,7 @@ public final class AquariumPanel extends JPanel {
             }
         };
         top.setBorder(new EmptyBorder(2, 6, 2, 4));
-        int barH = Math.max(28, Math.max(bubble.getPreferredSize().height, release.getPreferredSize().height) + 6);
+        int barH = Math.max(28, Math.max(torpedo.getPreferredSize().height, release.getPreferredSize().height) + 6);
         top.setPreferredSize(new Dimension(10, barH));
         top.setMinimumSize(new Dimension(10, barH));
         status.setToolTipText(HINT);
@@ -313,7 +319,9 @@ public final class AquariumPanel extends JPanel {
         timer = new Timer(idleFrameMs(), e -> tick());
         timer.setCoalesce(true);
         addHierarchyListener(e -> {
-            if ((e.getChangeFlags() & (HierarchyEvent.SHOWING_CHANGED | HierarchyEvent.DISPLAYABILITY_CHANGED)) != 0) {
+            if ((e.getChangeFlags() & (HierarchyEvent.SHOWING_CHANGED | HierarchyEvent.DISPLAYABILITY_CHANGED
+                    | HierarchyEvent.PARENT_CHANGED)) != 0) {
+                watchWindow();
                 syncRunning();
             }
         });
@@ -322,9 +330,48 @@ public final class AquariumPanel extends JPanel {
 
     // ---------------------------------------------------------------- 生命週期
 
+    /** #1515 看得到才跑動畫：分頁顯示中、視窗沒縮小。 */
+    boolean visibleNow() {
+        return isShowing() && !iconified.getAsBoolean();
+    }
+
+    private boolean windowIconified() {
+        java.awt.Window win = SwingUtilities.getWindowAncestor(this);
+        return win instanceof java.awt.Frame
+                && (((java.awt.Frame) win).getExtendedState() & java.awt.Frame.ICONIFIED) != 0;
+    }
+
+    /** 跟著目前的視窗收縮小／還原事件（換視窗時改掛到新的那個）。 */
+    private void watchWindow() {
+        java.awt.Window win = SwingUtilities.getWindowAncestor(this);
+        if (win == watchedWindow) {
+            return;
+        }
+        if (watchedWindow != null) {
+            watchedWindow.removeWindowListener(windowWatcher);
+            watchedWindow.removeWindowStateListener(windowWatcher);
+        }
+        watchedWindow = win;
+        if (win != null) {
+            win.addWindowListener(windowWatcher);
+            win.addWindowStateListener(windowWatcher);
+        }
+    }
+
+    void setIconifiedForTests(java.util.function.BooleanSupplier s) {
+        iconified = s;
+    }
+
+    void syncRunningForTests() {
+        syncRunning();
+    }
+
     private void syncRunning() {
         updateSoundShown();
-        if (isShowing()) {
+        if (visibleNow()) {
+            if (timer.isRunning()) {
+                return;
+            }
             lastFrame = System.nanoTime();
             nextPoll = 0;
             timer.start();
@@ -340,6 +387,11 @@ public final class AquariumPanel extends JPanel {
     /** 外掛停用／視窗關閉時呼叫。 */
     public void dispose() {
         timer.stop();
+        if (watchedWindow != null) {
+            watchedWindow.removeWindowListener(windowWatcher);
+            watchedWindow.removeWindowStateListener(windowWatcher);
+            watchedWindow = null;
+        }
         authorCopiedTimer.stop();
         if (quietTimer != null) {
             quietTimer.stop();
@@ -358,6 +410,11 @@ public final class AquariumPanel extends JPanel {
     // ---------------------------------------------------------------- 動畫
 
     private void tick() {
+        if (!visibleNow()) {
+            // #1515 漏接縮小事件時也停下來（下次顯示再補上同步）
+            syncRunning();
+            return;
+        }
         long now = System.nanoTime();
         double dt = Math.min(0.2, (now - lastFrame) / 1e9);
         lastFrame = now;
@@ -975,6 +1032,19 @@ public final class AquariumPanel extends JPanel {
         });
         authorCopiedTimer.setRepeats(false);
         row.add(authorLine, BorderLayout.WEST);
+        // #1515 省電從上排移到這裡：一行可點的小字，記在本機，不搶焦點
+        lowPowerToggle.setFont(UiFonts.chinesePlain(11));
+        lowPowerToggle.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        lowPowerToggle.setFocusable(false);
+        lowPowerToggle.setToolTipText("省電畫面：光影靜止、粒子減半、更新慢一點，筆電比較安靜（點一下切換）");
+        lowPowerToggle.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                setLowPower(!lowPower);
+            }
+        });
+        styleLowPowerButton();
+        row.add(lowPowerToggle, BorderLayout.EAST);
         row.setPreferredSize(new Dimension(10, Math.max(16, authorLine.getPreferredSize().height + 2)));
         return row;
     }
@@ -1193,11 +1263,7 @@ public final class AquariumPanel extends JPanel {
 
     /** 看得到（顯示中且視窗沒縮小）才可能出聲。 */
     private void updateSoundShown() {
-        boolean visible = isShowing();
-        java.awt.Window win = SwingUtilities.getWindowAncestor(this);
-        if (win instanceof java.awt.Frame && (((java.awt.Frame) win).getExtendedState() & java.awt.Frame.ICONIFIED) != 0) {
-            visible = false;
-        }
+        boolean visible = visibleNow();
         if (soundShown != visible) {
             soundShown = visible;
             sound.setShown(visible);
@@ -1246,15 +1312,26 @@ public final class AquariumPanel extends JPanel {
         styleLowPowerButton();
     }
 
+    static String lowPowerText(boolean on) {
+        return on ? "省電畫面：開" : "省電畫面：關";
+    }
+
     private void styleLowPowerButton() {
-        if (lowPowerButton == null) {
-            return;
-        }
-        lowPowerButton.setSelected(lowPower);
-        // 先設 armed 再設 pressed：反過來的話「放開」會被當成一次點擊，又把開關切回去
-        lowPowerButton.getModel().setArmed(lowPower);
-        lowPowerButton.getModel().setPressed(lowPower);
-        lowPowerButton.setText(lowPower ? "省電中" : "省電");
+        lowPowerToggle.setText(lowPowerText(lowPower));
+        lowPowerToggle.getAccessibleContext().setAccessibleName(lowPower ? "關閉省電畫面" : "開啟省電畫面");
+    }
+
+    String lowPowerTextForTests() {
+        return lowPowerToggle.getText();
+    }
+
+    /** 測試用：等同點一下下方「省電畫面」小字。 */
+    void clickLowPowerForTests() {
+        setLowPower(!lowPower);
+    }
+
+    boolean torpedoButtonVisibleForTests() {
+        return torpedoButton != null && torpedoButton.isVisible();
     }
 
     boolean isLowPower() {
@@ -1613,6 +1690,11 @@ public final class AquariumPanel extends JPanel {
         if (!text.equals(note.getText())) {
             note.setText(text);
         }
+        // #1515 「魚雷」鈕只在駕駛自己的潛水艇時出現
+        if (torpedoButton != null && torpedoButton.isVisible() != subSession) {
+            torpedoButton.setVisible(subSession);
+            torpedoButton.getParent().revalidate();
+        }
     }
 
     /**
@@ -1639,7 +1721,7 @@ public final class AquariumPanel extends JPanel {
         return foodButtons;
     }
 
-    /** 上排與餵食列所有按鈕文字（圖示鈕取無障礙名稱），用來確認沒有「重新整理」、有「吐泡泡」。 */
+    /** 上排與餵食列看得到的按鈕文字（圖示鈕取無障礙名稱）；#1515 起隱藏的（如沒在駕駛時的「魚雷」）不算。 */
     List<String> buttonTextsForTests() {
         List<String> out = new ArrayList<>();
         collectButtonTexts(this, out);
@@ -1648,6 +1730,9 @@ public final class AquariumPanel extends JPanel {
 
     private static void collectButtonTexts(java.awt.Container c, List<String> out) {
         for (java.awt.Component k : c.getComponents()) {
+            if (!k.isVisible()) {
+                continue;
+            }
             if (k instanceof AbstractButton) {
                 String t = ((AbstractButton) k).getText();
                 if (t == null || t.isBlank()) {

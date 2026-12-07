@@ -143,7 +143,7 @@ public class AquariumFoodTest {
             SwingUtilities.invokeAndWait(() -> {
                 AquariumPanel p = new AquariumPanel(() -> null, prefs);
                 List<String> texts = p.buttonTextsForTests();
-                assertTrue(texts.toString(), texts.contains("吐泡泡"));
+                assertFalse("#1515 吐泡泡改用滑鼠，不再有按鈕", texts.contains("吐泡泡"));
                 assertFalse(texts.toString(), texts.contains("重新整理"));
                 assertTrue(texts.contains("薄片"));
                 assertTrue(texts.contains("豐年蝦"));

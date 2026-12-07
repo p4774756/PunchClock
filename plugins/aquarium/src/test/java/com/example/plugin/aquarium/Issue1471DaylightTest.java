@@ -116,13 +116,13 @@ public class Issue1471DaylightTest {
                 AquariumPanel q = AqShots.panel(640, 400, prefs);
                 assertTrue(q.isLowPower());
                 assertTrue(q.lightForTests().reduced());
-                assertTrue(q.buttonTextsForTests().contains("省電中"));
+                assertEquals(AquariumPanel.lowPowerText(true), q.lowPowerTextForTests());
                 // 關掉要真的關掉（按鈕外觀切換不能又觸發一次點擊）
                 q.setLowPower(false);
                 assertFalse(q.isLowPower());
                 assertFalse(prefs.getBoolean(AquariumPanel.PREF_LOW_POWER, true));
                 assertEquals(AquariumPanel.FRAME_MS, q.frameDelayForTests());
-                assertTrue(q.buttonTextsForTests().contains("省電"));
+                assertEquals(AquariumPanel.lowPowerText(false), q.lowPowerTextForTests());
                 q.dispose();
             });
         } finally {

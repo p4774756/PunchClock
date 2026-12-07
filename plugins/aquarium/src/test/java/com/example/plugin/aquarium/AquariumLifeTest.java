@@ -346,7 +346,7 @@ public class AquariumLifeTest {
         SwingUtilities.invokeAndWait(() -> {
             AquariumPanel p = new AquariumPanel(() -> null, null);
             assertTrue(p.buttonTextsForTests().toString(), p.buttonTextsForTests().contains("放魚"));
-            assertTrue(p.buttonTextsForTests().contains("吐泡泡"));
+            assertFalse(p.buttonTextsForTests().contains("吐泡泡"));
             for (AquariumPanel.ReleaseOption o : p.releaseOptions()) {
                 assertEquals("離線不能放：" + o.id, "offline", o.reason);
             }
