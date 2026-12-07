@@ -729,7 +729,7 @@ public class App extends JFrame {
         }
         com.example.plugin.host.PeerFeature peerFeature = peerFeature();
         String peers = peerFeature == null ? "" : peerFeature.statusLine();
-        String text = peers.isEmpty() ? cloud : cloud + "  ·  " + peers;
+        String text = com.example.ui.MainStatusText.compose(cloud, peers);
         if (scheduleAutomationMissing()) {
             text = AUTOMATION_MISSING_NOTE + "  ·  " + text;
         }
