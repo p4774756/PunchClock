@@ -73,9 +73,24 @@ if jar tf "$PACK_JAR" | grep -E 'driver/.*/node(\.exe)?$' >/dev/null; then
   exit 1
 fi
 
-MODULES="$(jdeps --print-module-deps --ignore-missing-deps --multi-release 11 -q "$PACK_JAR")"
+# #1492 外掛 jar 在執行時才載入，jdeps 看不到；一起掃，免得安裝版的 Java 少了外掛要用的模組。
+SCAN_JARS=("$PACK_JAR")
+for plugin_jar in "$ROOT"/plugins/*/target/syshelper-plugin-*.jar; do
+  [[ -f "$plugin_jar" ]] || continue
+  case "$(basename "$plugin_jar")" in original-*) continue ;; esac
+  SCAN_JARS+=("$plugin_jar")
+done
+MODULES="$(jdeps --print-module-deps --ignore-missing-deps --multi-release 11 -q "${SCAN_JARS[@]}")"
 # jlink 最少要含 desktop／http；jdeps 若漏掉則補上。
-for extra in java.desktop java.net.http java.sql java.naming jdk.crypto.ec; do
+# jdk.localedata：中文星期等在地格式；jdk.charsets：Windows 中文系統的 MS950 等編碼；
+# jdk.unsupported：Gson 等函式庫；jdk.zipfs：讀 jar／zip。
+EXTRA_MODULES=(java.desktop java.net.http java.sql java.naming java.management jdk.crypto.ec
+  jdk.localedata jdk.charsets jdk.unsupported jdk.zipfs)
+if [[ "$PACKAGE_TYPE" == "exe" ]]; then
+  # Windows 憑證存放區（公司 SSL 攔截憑證）
+  EXTRA_MODULES+=(jdk.crypto.mscapi)
+fi
+for extra in "${EXTRA_MODULES[@]}"; do
   if [[ ",$MODULES," != *",$extra,"* ]]; then
     MODULES="${MODULES:+$MODULES,}$extra"
   fi
@@ -87,6 +102,7 @@ jlink \
   --no-man-pages \
   --no-header-files \
   --compress=zip-9 \
+  --include-locales=en,zh \
   --output "$RUNTIME_IMAGE"
 
 INPUT_DIR="$DESKTOP_BUILD/input"

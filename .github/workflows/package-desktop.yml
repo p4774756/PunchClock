@@ -141,6 +141,8 @@ jobs:
           mvn -B -q versions:set -DnewVersion="$VERSION" -DgenerateBackupPoms=false
           mvn -B -q -pl client-dist -am package -DskipTests -P '!git-commit-time'
           ls -l client/target/SysHelper.jar
+          if [[ -z "$VERSION" ]]; then echo "version is empty" >&2; exit 1; fi
+          echo "SYSHELPER_VERSION=$VERSION" >> "$GITHUB_ENV"
 
       - name: Build .ico
         shell: bash
@@ -151,9 +153,7 @@ jobs:
       - name: jlink + jpackage (.exe)
         shell: bash
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then VERSION="$(mvn -q -pl client -DforceStdout help:evaluate -Dexpression=project.version)"; fi
-          bash scripts/package-desktop-jlink-jpackage.sh build/desktop/app-icon.ico exe "$VERSION"
+          bash scripts/package-desktop-jlink-jpackage.sh build/desktop/app-icon.ico exe "$SYSHELPER_VERSION"
           ls -l build/desktop/SysHelper-win.exe
 
       - name: Upload exe workflow artifact
