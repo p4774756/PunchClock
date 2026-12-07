@@ -803,21 +803,9 @@ public class App extends JFrame {
         com.example.ui.PluginSettingsPanel panel = serverRefs.pluginSettingsPanel;
         PluginSettingsCoordinator.Snapshot snapshot = pluginSettingsCoordinator.scan();
         panel.setCatalog(snapshot.rows, this::onPluginToggled);
-        panel.setRescanHandler(() -> clientUpdateUi.rescanPlugins((fetched, again) -> {
-            panel.setCatalog(again.rows, this::onPluginToggled);
-            panel.setCatalogStatus(fetched ? "已重新掃描" : "已重新掃描（官方清單用本機快取）");
-            rewirePluginPanelHandlers(panel, external);
-            java.util.List<String> pending = new java.util.ArrayList<>();
-            for (PluginCatalog.Row row : again.rows) {
-                if (pluginFolder.isRemovalScheduled(row.id)) {
-                    pending.add(row.id);
-                }
-            }
-            panel.setPendingRemoval(pending);
-            for (String id : panel.pluginIds()) {
-                panel.setPluginEnabled(id, pluginManager.isEnabled(id));
-            }
-        }));
+        panel.setCheckUpdateHandler(() -> checkPluginUpdates(panel, external));
+        panel.setUpdateHandler(id -> updatePlugins(panel, external, List.of(id)));
+        panel.setUpdateAllHandler(() -> updatePlugins(panel, external, panel.pluginUpdateIds()));
         rewirePluginPanelHandlers(panel, external);
         java.util.List<String> pending = new java.util.ArrayList<>();
         for (PluginCatalog.Row row : snapshot.rows) {
@@ -832,6 +820,55 @@ public class App extends JFrame {
         for (String id : panel.pluginIds()) {
             panel.setPluginEnabled(id, pluginManager.isEnabled(id));
         }
+    }
+
+    /** #1512 外掛頁「檢查更新」：重掃本機資料夾並檢查線上清單；有新版只標示，不自動下載。 */
+    private void checkPluginUpdates(com.example.ui.PluginSettingsPanel panel, ExternalPluginLoader.Result external) {
+        panel.setUpdatesBusy(true);
+        panel.setCatalogStatus("正在檢查…");
+        clientUpdateUi.checkPlugins(check -> {
+            java.util.Map<String, String> versions = new java.util.LinkedHashMap<>();
+            check.updates.forEach((id, entry) -> versions.put(id, entry.descriptor.version()));
+            panel.setUpdatesBusy(false);
+            panel.setCatalog(check.snapshot.rows, this::onPluginToggled);
+            rewirePluginPanelHandlers(panel, external);
+            java.util.List<String> pending = new java.util.ArrayList<>();
+            for (PluginCatalog.Row row : check.snapshot.rows) {
+                if (pluginFolder.isRemovalScheduled(row.id)) {
+                    pending.add(row.id);
+                }
+            }
+            panel.setPendingRemoval(pending);
+            panel.setPluginUpdates(versions);
+            panel.setCatalogStatus(check.statusText());
+            for (String id : panel.pluginIds()) {
+                panel.setPluginEnabled(id, pluginManager.isEnabled(id));
+            }
+        });
+    }
+
+    /** #1512 使用者按「更新」／「全部更新」才下載有新版的外掛，下次啟動套用，可按「立即重啟」。 */
+    private void updatePlugins(com.example.ui.PluginSettingsPanel panel, ExternalPluginLoader.Result external,
+                               java.util.Collection<String> ids) {
+        java.util.List<PluginsManifest.Entry> entries = new java.util.ArrayList<>();
+        for (String id : ids) {
+            PluginsManifest.Entry entry = pluginSettingsCoordinator.manifestEntry(id);
+            if (entry != null) {
+                entries.add(entry);
+            }
+        }
+        if (entries.isEmpty()) {
+            panel.setCatalogStatus("找不到外掛清單，請先按「檢查更新」");
+            return;
+        }
+        panel.setUpdatesBusy(true);
+        panel.setCatalogStatus("正在更新…");
+        clientUpdateUi.updatePlugins(entries, result -> {
+            panel.setUpdatesBusy(false);
+            panel.clearPluginUpdates(result.updatedIds);
+            panel.setCatalogStatus(result.statusText());
+            clientUpdateUi.notePluginsDownloaded(result.updatedLabels);
+        });
     }
 
     private void rewirePluginPanelHandlers(com.example.ui.PluginSettingsPanel panel,

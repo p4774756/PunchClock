@@ -91,7 +91,7 @@ public class Issue1390ShotsTest {
         Issue1368SettingsShotsTest.Shot shot = Issue1368SettingsShotsTest.settings(w, h);
         PluginSettingsPanel panel = shot.refs.pluginSettingsPanel;
         panel.setCatalog(catalog(), (id, on) -> { });
-        panel.setRescanHandler(() -> { });
+        panel.setCheckUpdateHandler(() -> { });
         panel.setInstallHandler(id -> { });
         panel.setSkipHandler(id -> { });
         panel.setDownloadHandler(id -> { });
@@ -196,7 +196,7 @@ public class Issue1390ShotsTest {
         Rectangle bounds = new Rectangle(0, 0, tabs.getWidth(), tabs.getHeight());
         int actionButtons = 0;
         for (CandyButton b : buttons) {
-            if (!b.isShowing() || !b.isVisible() || RESCAN.equals(b.getText())) {
+            if (!b.isShowing() || !b.isVisible() || CHECK_UPDATE.equals(b.getText())) {
                 continue;
             }
             actionButtons++;
@@ -208,7 +208,7 @@ public class Issue1390ShotsTest {
         assertTrue(where + " 應有列上的操作按鈕", actionButtons >= 4);
     }
 
-    private static final String RESCAN = PluginSettingsPanel.RESCAN_LABEL;
+    private static final String CHECK_UPDATE = PluginSettingsPanel.CHECK_UPDATE_LABEL;
 
     static void assertNameTruncatedWithTooltip(PluginSettingsPanel panel) {
         JLabel name = panel.nameLabelFor("my-tool");

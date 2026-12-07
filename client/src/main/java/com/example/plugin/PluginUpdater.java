@@ -128,20 +128,7 @@ public final class PluginUpdater {
      * @param targetCoreVersion 準備要跑的主程式版本（主程式也要更新時傳新版號）
      */
     public Outcome sync(PluginsManifest manifest, String targetCoreVersion) {
-        Map<String, Installed> installed = installed();
-        // 新外掛已經下載成 .new 但還沒套用：當作已安裝
-        for (PluginsManifest.Entry entry : manifest.plugins()) {
-            String id = entry.descriptor.id();
-            Path staged = folder.dir().resolve(PluginFolder.jarFileName(id) + PluginFolder.STAGED_SUFFIX);
-            if (!installed.containsKey(id) && Files.isRegularFile(staged)) {
-                try {
-                    installed.put(id, new Installed(PluginDescriptor.read(staged).version(),
-                            ClientUpdatePolicy.sha256(staged)));
-                } catch (IOException ignored) {
-                    // ignore
-                }
-            }
-        }
+        Map<String, Installed> installed = stagedAwareInstalled(manifest);
         List<PluginsManifest.Entry> todo = plan(manifest, installed, folder.knownIds(),
                 folder.state().removedOfficialIds(), targetCoreVersion, PluginManager.HOST_API_VERSION);
         List<String> updated = new ArrayList<>();
@@ -162,6 +149,48 @@ public final class PluginUpdater {
             }
         }
         return new Outcome(updated, failed);
+    }
+
+    /**
+     * #1512 外掛頁「檢查更新」：本機已安裝、且清單裡有新版的外掛（不含沒裝的新外掛）。
+     * 已下載成 {@code .new} 待套用的不會再列出；只看、不下載。
+     */
+    public List<PluginsManifest.Entry> availableUpdates(PluginsManifest manifest, String targetCoreVersion) {
+        List<PluginsManifest.Entry> out = new ArrayList<>();
+        if (manifest == null) {
+            return out;
+        }
+        Map<String, Installed> installed = installed();
+        for (PluginsManifest.Entry entry : plan(manifest, installed, folder.knownIds(),
+                folder.state().removedOfficialIds(), targetCoreVersion, PluginManager.HOST_API_VERSION)) {
+            if (installed.containsKey(entry.descriptor.id())) {
+                out.add(entry);
+            }
+        }
+        return out;
+    }
+
+    /** #1512 使用者按「更新」：下載單一外掛成 {@code .new}（下次啟動套用），不動官方移除紀錄。 */
+    public void update(PluginsManifest.Entry entry) throws IOException, InterruptedException {
+        download(entry, false);
+    }
+
+    private Map<String, Installed> stagedAwareInstalled(PluginsManifest manifest) {
+        Map<String, Installed> installed = installed();
+        // 新外掛已經下載成 .new 但還沒套用：當作已安裝
+        for (PluginsManifest.Entry entry : manifest.plugins()) {
+            String id = entry.descriptor.id();
+            Path staged = folder.dir().resolve(PluginFolder.jarFileName(id) + PluginFolder.STAGED_SUFFIX);
+            if (!installed.containsKey(id) && Files.isRegularFile(staged)) {
+                try {
+                    installed.put(id, new Installed(PluginDescriptor.read(staged).version(),
+                            ClientUpdatePolicy.sha256(staged)));
+                } catch (IOException ignored) {
+                    // ignore
+                }
+            }
+        }
+        return installed;
     }
 
     /**

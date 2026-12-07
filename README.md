@@ -134,7 +134,7 @@ java -jar client/target/SysHelper.jar
 
 - **載入**：啟動時先套用已下載的外掛更新（`*.jar.new`），再把還沒裝過的種子外掛解出來，最後載入資料夾裡每顆 jar。每顆 jar 都要附 `META-INF/syshelper-plugin.properties`，寫明 id、name、version、minCoreVersion、apiVersion。不相容或壞掉的 jar 會被略過，只在日誌和「設定 → 外掛」留一行提示，不會跳視窗。
 - **刪除與停用**：手動刪掉的外掛不會再被自動裝回來。只是想隱藏分頁的話，用「設定 → 外掛」的開關。
-- **更新**：Release 會附上 `SysHelper-core.jar`、各個外掛 jar 和 `plugins.json`。「檢查更新」會逐一比對外掛，只下載 sha256 變了的外掛並驗證，下次啟動時套用。如果主程式的原始碼摘要跟本機一樣，就不會再下載主程式。
+- **更新**：Release 會附上 `SysHelper-core.jar`、各個外掛 jar 和 `plugins.json`。「版本」分頁的「檢查更新」只檢查並更新主程式。外掛到「設定 → 外掛」按「檢查更新」：會重讀本機外掛資料夾並檢查線上清單（開「啟用連線」走雲端，關閉走 GitHub），有新版的外掛標示「有新版」，由你按「更新」（2 個以上有「全部更新」）才下載並驗證 sha256，重新啟動後套用。如果主程式的原始碼摘要跟本機一樣，就不會再下載主程式。
   - 外掛 jar 是可重現建置，原始碼沒改的外掛，sha256 每次發版都不會變。
   - 改了外掛內容時，記得調高該模組的 `syshelper.plugin.version`。
 - **開發**：本機建出來的主程式版號是 4.0.0。要測試需要較新主程式的外掛時，啟動時加 `-Dsyshelper.plugins.ignoreMinCore=true`。用 `-Dsyshelper.plugins.dir=<路徑>` 可以換外掛資料夾。

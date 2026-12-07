@@ -62,12 +62,20 @@ public final class PluginSettingsPanel extends JPanel {
     static final String DOWNLOAD_LABEL = "下載安裝";
     static final String INSTALL_LABEL = "安裝";
     static final String SKIP_LABEL = "略過";
-    static final String RESCAN_LABEL = "重新掃描";
+    static final String CHECK_UPDATE_LABEL = "檢查更新";
+    static final String UPDATE_LABEL = "更新";
+    static final String UPDATE_ALL_LABEL = "全部更新";
     private final JLabel notes = new CompactShellPanels.WrappingLabel("").trackWidth();
     private final JLabel catalogStatus = new JLabel();
     private final JPanel rows = new JPanel();
-    private final CandyButton rescanButton = new CandyButton(RESCAN_LABEL, CandyButton.Variant.SECONDARY,
+    private final CandyButton checkUpdateButton = new CandyButton(CHECK_UPDATE_LABEL, CandyButton.Variant.SECONDARY,
             CandyButton.Size.COMPACT);
+    private final CandyButton updateAllButton = new CandyButton(UPDATE_ALL_LABEL, CandyButton.Variant.SECONDARY,
+            CandyButton.Size.COMPACT);
+    /** #1512 有新版的外掛：id → 新版版號（例如 {@code v1.2.0}）。 */
+    private final Map<String, String> pluginUpdates = new LinkedHashMap<>();
+    private final Map<String, CandyButton> updateButtons = new LinkedHashMap<>();
+    private boolean updatesBusy;
     private final List<String> catalogRowIds = new ArrayList<>();
     private final Map<String, JComponent> nameCells = new LinkedHashMap<>();
     private final Map<String, JComponent> statusCells = new LinkedHashMap<>();
@@ -79,7 +87,9 @@ public final class PluginSettingsPanel extends JPanel {
     private int lastStatusCol = -1;
     private int lastButtonCol = -1;
     private BiConsumer<String, Boolean> onToggle = (id, enabled) -> { };
-    private Runnable onRescan = () -> { };
+    private Runnable onCheckUpdate = () -> { };
+    private Consumer<String> onUpdate = id -> { };
+    private Runnable onUpdateAll = () -> { };
     private Consumer<String> onInstall = id -> { };
     private Consumer<String> onSkip = id -> { };
     private Consumer<String> onDownload = id -> { };
@@ -100,10 +110,16 @@ public final class PluginSettingsPanel extends JPanel {
                 alignColumnSizes(true);
             }
         });
-        rescanButton.setFont(UiFonts.chinesePlain(11));
-        rescanButton.setFocusable(false);
-        rescanButton.setVisible(false);
-        rescanButton.addActionListener(e -> onRescan.run());
+        checkUpdateButton.setFont(UiFonts.chinesePlain(11));
+        checkUpdateButton.setFocusable(false);
+        checkUpdateButton.setVisible(false);
+        checkUpdateButton.setName("pluginCheckUpdate");
+        checkUpdateButton.addActionListener(e -> onCheckUpdate.run());
+        updateAllButton.setFont(UiFonts.chinesePlain(11));
+        updateAllButton.setFocusable(false);
+        updateAllButton.setVisible(false);
+        updateAllButton.setName("pluginUpdateAll");
+        updateAllButton.addActionListener(e -> onUpdateAll.run());
         catalogStatus.setFont(mainFont);
         catalogStatus.setForeground(NightTheme.MUTED);
         catalogStatus.setVisible(false);
@@ -111,7 +127,10 @@ public final class PluginSettingsPanel extends JPanel {
         center.setOpaque(false);
         JPanel tools = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
         tools.setOpaque(false);
-        tools.add(rescanButton);
+        tools.add(checkUpdateButton);
+        tools.add(Box.createHorizontalStrut(8));
+        // #1512 有 2 個以上外掛有新版時才出現
+        tools.add(updateAllButton);
         tools.add(Box.createHorizontalStrut(8));
         tools.add(catalogStatus);
         // #1430 需要重新啟動時，「立即重啟」緊貼在狀態文字旁（頁面最上方），不要藏在頁尾
@@ -178,6 +197,7 @@ public final class PluginSettingsPanel extends JPanel {
         versionLabels.clear();
         removeButtons.clear();
         relaunchButtons.clear();
+        updateButtons.clear();
         statusTexts.clear();
         officialPluginIds.clear();
         backgroundIds.clear();
@@ -224,9 +244,72 @@ public final class PluginSettingsPanel extends JPanel {
         rows.repaint();
     }
 
-    public void setRescanHandler(Runnable handler) {
-        this.onRescan = handler == null ? () -> { } : handler;
-        rescanButton.setVisible(handler != null);
+    /** 「檢查更新」：重掃本機資料夾並檢查線上外掛清單（#1512）。 */
+    public void setCheckUpdateHandler(Runnable handler) {
+        this.onCheckUpdate = handler == null ? () -> { } : handler;
+        checkUpdateButton.setVisible(handler != null);
+    }
+
+    /** 某個外掛列的「更新」按鈕（#1512）。 */
+    public void setUpdateHandler(Consumer<String> handler) {
+        this.onUpdate = handler == null ? id -> { } : handler;
+    }
+
+    /** 「全部更新」按鈕（#1512）。 */
+    public void setUpdateAllHandler(Runnable handler) {
+        this.onUpdateAll = handler == null ? () -> { } : handler;
+    }
+
+    /**
+     * 設定有新版的外掛（id → 新版版號，不含 v）。這些列會標「有新版 vX.Y.Z」並出現「更新」；
+     * 2 個以上時上方出現「全部更新」。傳空就是全部清掉。
+     */
+    public void setPluginUpdates(Map<String, String> versions) {
+        pluginUpdates.clear();
+        if (versions != null) {
+            for (Map.Entry<String, String> e : versions.entrySet()) {
+                String v = e.getValue() == null ? "" : e.getValue().trim();
+                pluginUpdates.put(e.getKey(), v.isEmpty() || v.startsWith("v") ? v : "v" + v);
+            }
+        }
+        refreshUpdateControls();
+    }
+
+    /** 這些外掛已下載更新：不再標新版。 */
+    public void clearPluginUpdates(java.util.Collection<String> ids) {
+        if (ids != null) {
+            ids.forEach(pluginUpdates::remove);
+        }
+        refreshUpdateControls();
+    }
+
+    public java.util.Set<String> pluginUpdateIds() {
+        return java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>(pluginUpdates.keySet()));
+    }
+
+    /** 檢查或更新進行中：暫時停用相關按鈕，避免連按。 */
+    public void setUpdatesBusy(boolean busy) {
+        this.updatesBusy = busy;
+        refreshUpdateControls();
+    }
+
+    private void refreshUpdateControls() {
+        updateAllButton.setVisible(pluginUpdates.size() >= 2);
+        updateAllButton.setEnabled(!updatesBusy);
+        checkUpdateButton.setEnabled(!updatesBusy);
+        for (Map.Entry<String, CandyButton> e : updateButtons.entrySet()) {
+            e.getValue().setVisible(pluginUpdates.containsKey(e.getKey()));
+            e.getValue().setEnabled(!updatesBusy);
+        }
+        refreshVersionLabels();
+    }
+
+    public CandyButton updateButtonFor(String id) {
+        return updateButtons.get(id);
+    }
+
+    public CandyButton updateAllButton() {
+        return updateAllButton;
     }
 
     public void setInstallHandler(Consumer<String> handler) {
@@ -345,6 +428,11 @@ public final class PluginSettingsPanel extends JPanel {
         Long size = externalSizes.get(id);
         String prefix = officialPluginIds.contains(id) ? "官方" : "自製";
         StringBuilder text = new StringBuilder(prefix).append(' ').append(version);
+        // #1512 新版標示緊接在版本後面，視窗窄、後面被截斷時仍看得到
+        String newer = pluginUpdates.get(id);
+        if (newer != null) {
+            text.append(" · 有新版 ").append(newer);
+        }
         if (size != null && size >= 0) {
             text.append(" · ").append(FileSizes.format(size));
         }
@@ -431,13 +519,13 @@ public final class PluginSettingsPanel extends JPanel {
         return catalogStatus.isVisible() ? catalogStatus.getText() : "";
     }
 
-    /** 「立即重啟」按鈕（與「重新掃描」、狀態文字同一列）。 */
+    /** 「立即重啟」按鈕（與「檢查更新」、狀態文字同一列）。 */
     public CandyButton noteRelaunchButton() {
         return noteRelaunch;
     }
 
-    public CandyButton rescanButton() {
-        return rescanButton;
+    public CandyButton checkUpdateButton() {
+        return checkUpdateButton;
     }
 
     private void showEmpty() {
@@ -485,7 +573,7 @@ public final class PluginSettingsPanel extends JPanel {
         remove.addActionListener(e -> toggleRemoval(id));
         remove.setVisible(externalVersions.containsKey(id));
         removeButtons.put(id, remove);
-        JPanel buttonCell = buildButtonCell(id, remove, relaunchButton(id));
+        JPanel buttonCell = buildButtonCell(id, updateButton(id), remove, relaunchButton(id));
 
         return finishRow(id, nameCell, versionText(id), buttonCell, description);
     }
@@ -517,7 +605,7 @@ public final class PluginSettingsPanel extends JPanel {
             removeButtons.put(id, remove);
             externalVersions.put(id, row.version);
             externalSizes.put(id, row.jarSize);
-            buttonCell = buildButtonCell(id, remove, relaunchButton(id));
+            buttonCell = buildButtonCell(id, updateButton(id), remove, relaunchButton(id));
         } else {
             buttonCell = buildButtonCell(id);
         }
@@ -559,6 +647,20 @@ public final class PluginSettingsPanel extends JPanel {
         nameCells.put(id, cell);
         nameLabels.put(id, title);
         return cell;
+    }
+
+    /** #1512 「更新」按鈕：只有檢查後確認有新版的外掛才看得到。 */
+    private CandyButton updateButton(String id) {
+        CandyButton button = new CandyButton(UPDATE_LABEL, CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
+        button.setFont(UiFonts.chinesePlain(11));
+        button.setFocusable(false);
+        button.setName("pluginUpdate-" + id);
+        button.setToolTipText("下載這個外掛的新版，重新啟動後套用");
+        button.setVisible(pluginUpdates.containsKey(id));
+        button.setEnabled(!updatesBusy);
+        button.addActionListener(e -> onUpdate.accept(id));
+        updateButtons.put(id, button);
+        return button;
     }
 
     private JPanel buildButtonCell(String id, CandyButton... buttons) {
