@@ -35,7 +35,7 @@ public class GitToolsPluginPackagingTest {
         assertEquals(plugin.id(), descriptor.id());
         assertEquals(plugin.displayName(), descriptor.name());
         assertTrue("舊外掛維持原 apiVersion，核心向下相容", descriptor.apiVersion() >= 2 && descriptor.apiVersion() <= PluginApi.VERSION);
-        assertEquals("1.1.0", descriptor.version());
+        assertEquals("1.2.0", descriptor.version());
         assertTrue(PluginDescriptor.isValidVersion(descriptor.version()));
         assertTrue(PluginDescriptor.isValidVersion(descriptor.minCoreVersion()));
     }

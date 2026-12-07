@@ -48,7 +48,7 @@ public final class GitRunner {
 
     private static final Set<String> ALLOWED = new HashSet<>(Arrays.asList(
             "status", "rev-parse", "fetch", "pull", "stash", "diff", "format-patch", "apply", "log", "branch",
-            "version", "switch", "checkout"));
+            "version", "switch", "checkout", "check-ref-format"));
     private static final Set<String> FORBIDDEN_FLAGS = new HashSet<>(Arrays.asList(
             "--force", "-f", "--force-with-lease", "--hard", "--mirror", "--delete", "-D", "--prune-tags", "clean"));
     /** 切換分支時允許的參數；不含 --detach、--discard-changes、-B、路徑還原等。 */
@@ -57,16 +57,37 @@ public final class GitRunner {
     private static final Set<String> SWITCH_FORBIDDEN = new HashSet<>(Arrays.asList(
             ".", "--", "--detach", "--orphan", "--discard-changes", "-B", "--patch", "-p",
             "--ours", "--theirs", "--merge", "-m", "--conflict", "--force-create", "--ignore-other-worktrees"));
-    private static final long TIMEOUT_SECONDS = 60;
+    static final long DEFAULT_TIMEOUT_SECONDS = 60;
+
+    /**
+     * 目前這條執行緒的即時輸出接收者（#1454）：背景執行緒在呼叫 git 之前設定，
+     * git 每吐出一行（stdout／stderr）就即時回報，讓輸出區邊跑邊顯示，不必等整段結束。
+     */
+    private static final ThreadLocal<java.util.function.Consumer<String>> PROGRESS = new ThreadLocal<>();
+
+    static void setProgress(java.util.function.Consumer<String> sink) {
+        if (sink == null) {
+            PROGRESS.remove();
+        } else {
+            PROGRESS.set(sink);
+        }
+    }
 
     private final String gitExecutable;
+    private final long timeoutSeconds;
 
     public GitRunner() {
         this("git");
     }
 
     public GitRunner(String gitExecutable) {
+        this(gitExecutable, DEFAULT_TIMEOUT_SECONDS);
+    }
+
+    /** 測試用：可縮短逾時（秒）。 */
+    GitRunner(String gitExecutable, long timeoutSeconds) {
         this.gitExecutable = gitExecutable;
+        this.timeoutSeconds = Math.max(1, timeoutSeconds);
     }
 
     /** 檢查參數是否安全；不安全丟 {@link IllegalArgumentException}。 */
@@ -154,11 +175,12 @@ public final class GitRunner {
             p.getOutputStream().close();
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             ByteArrayOutputStream err = new ByteArrayOutputStream();
-            Thread t1 = pump(p.getInputStream(), out);
-            Thread t2 = pump(p.getErrorStream(), err);
-            if (!p.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+            java.util.function.Consumer<String> progress = PROGRESS.get();
+            Thread t1 = pump(p.getInputStream(), out, progress);
+            Thread t2 = pump(p.getErrorStream(), err, progress);
+            if (!p.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
                 p.destroyForcibly();
-                return new Result(-1, "", "git 執行逾時（" + TIMEOUT_SECONDS + " 秒）");
+                return new Result(-1, "", "git 執行逾時（" + timeoutSeconds + " 秒），已中止");
             }
             t1.join(2000);
             t2.join(2000);
@@ -172,15 +194,31 @@ public final class GitRunner {
         }
     }
 
-    private static Thread pump(InputStream in, ByteArrayOutputStream sink) {
+    private static Thread pump(InputStream in, ByteArrayOutputStream sink,
+                               java.util.function.Consumer<String> progress) {
         Thread t = new Thread(() -> {
             byte[] buf = new byte[8192];
+            StringBuilder pending = new StringBuilder();
             try {
                 int n;
                 while ((n = in.read(buf)) >= 0) {
                     synchronized (sink) {
                         sink.write(buf, 0, n);
                     }
+                    if (progress != null) {
+                        pending.append(new String(buf, 0, n, StandardCharsets.UTF_8));
+                        int nl;
+                        while ((nl = indexOfLineEnd(pending)) >= 0) {
+                            String line = pending.substring(0, nl).trim();
+                            pending.delete(0, nl + 1);
+                            if (!line.isEmpty()) {
+                                progress.accept(line);
+                            }
+                        }
+                    }
+                }
+                if (progress != null && pending.toString().trim().length() > 0) {
+                    progress.accept(pending.toString().trim());
                 }
             } catch (IOException ignored) {
                 // 程序結束
@@ -189,5 +227,15 @@ public final class GitRunner {
         t.setDaemon(true);
         t.start();
         return t;
+    }
+
+    private static int indexOfLineEnd(StringBuilder sb) {
+        for (int i = 0; i < sb.length(); i++) {
+            char c = sb.charAt(i);
+            if (c == '\n' || c == '\r') {
+                return i;
+            }
+        }
+        return -1;
     }
 }

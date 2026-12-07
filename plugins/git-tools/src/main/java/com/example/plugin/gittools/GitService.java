@@ -213,6 +213,126 @@ public final class GitService {
         return new GitRunner.Result(0, out.toString(), "");
     }
 
+    // ---- 建立分支（#1503） ----
+
+    /**
+     * 新分支名稱檢查（純邏輯，不呼叫 git，可在畫面上即時提示）。
+     * @param existingLocal 目前已有的本機分支名稱；可為 null（不檢查是否已存在）
+     * @return 錯誤說明；合法回 null。空字串回 "" 代表「還沒輸入」，畫面不必顯示錯誤。
+     */
+    public static String validateBranchName(String name, java.util.Collection<String> existingLocal) {
+        String n = name == null ? "" : name.trim();
+        if (n.isEmpty()) {
+            return "";
+        }
+        if (n.length() > 100) {
+            return "分支名稱太長（最多 100 字）";
+        }
+        if (n.contains(" ") || n.contains("\t")) {
+            return "分支名稱不能有空白，可改用 - 或 _";
+        }
+        if (n.startsWith("-")) {
+            return "分支名稱不能以 - 開頭";
+        }
+        if (n.startsWith(".") || n.startsWith("/") || n.endsWith("/") || n.endsWith(".")) {
+            return "分支名稱不能以 . 或 / 開頭或結尾";
+        }
+        if (n.contains("..") || n.contains("//") || n.contains("@{") || n.equals("@") || n.contains("\\")) {
+            return "分支名稱不能含有 .. 、// 、@{ 或反斜線";
+        }
+        for (String part : n.split("/")) {
+            if (part.startsWith(".") || part.endsWith(".lock")) {
+                return "分支名稱的每一段不能以 . 開頭或以 .lock 結尾";
+            }
+        }
+        if (!n.matches("^[A-Za-z0-9][A-Za-z0-9._/-]*$")) {
+            return "分支名稱只能使用英數字、. _ - /（不支援中文與特殊符號）";
+        }
+        if (existingLocal != null && existingLocal.contains(n)) {
+            return "已經有同名的分支「" + n + "」";
+        }
+        return null;
+    }
+
+    /** 建立分支的起點寫法檢查（空白＝目前位置 HEAD）。合法回 null。 */
+    public static String validateStartPoint(String start) {
+        String v = start == null ? "" : start.trim();
+        if (v.isEmpty() || v.equals("HEAD")) {
+            return null;
+        }
+        if (!REV.matcher(v).matches() || v.startsWith("-")) {
+            return "起點寫法不正確（可輸入分支名、標籤、commit SHA 或 HEAD~1）";
+        }
+        return null;
+    }
+
+    /**
+     * 建立新分支。
+     * @param start 起點（分支、標籤、commit）；null、空白或 HEAD 代表目前位置
+     * @param switchAfter true＝建立後切換過去（git switch -c）；false＝只建立（git branch）
+     * 有未提交變更時照 git 原本行為：建立並切換會帶著變更；若起點不同且衝突，git 會拒絕並說明原因。
+     */
+    public GitRunner.Result createBranch(Path dir, String name, String start, boolean switchAfter) {
+        String n = name == null ? "" : name.trim();
+        String err = validateBranchName(n, null);
+        if (err != null) {
+            return new GitRunner.Result(-1, "", err.isEmpty() ? "請輸入分支名稱" : err);
+        }
+        err = validateStartPoint(start);
+        if (err != null) {
+            return new GitRunner.Result(-1, "", err);
+        }
+        GitRunner.Result fmt = git.run(dir, "check-ref-format", "--branch", n);
+        if (!fmt.ok()) {
+            return new GitRunner.Result(-1, "", "不是合法的 git 分支名稱：" + n);
+        }
+        if (localBranchExists(dir, n)) {
+            return new GitRunner.Result(-1, "", "已經有同名的分支「" + n + "」，沒有建立");
+        }
+        String startLabel = start == null || start.isBlank() ? "HEAD" : start.trim();
+        String sha = null;
+        if (!startLabel.equals("HEAD")) {
+            GitRunner.Result rev = git.run(dir, "rev-parse", "--verify", "--quiet", startLabel + "^{commit}");
+            if (!rev.ok() || rev.out.trim().isEmpty()) {
+                return new GitRunner.Result(-1, "", "找不到起點：" + startLabel + "，沒有建立分支");
+            }
+            sha = rev.out.trim();
+        }
+        GitRunner.Result r;
+        if (switchAfter) {
+            r = runCreateSwitch(dir, n, sha);
+        } else {
+            r = sha == null ? git.run(dir, "branch", n) : git.run(dir, "branch", n, sha);
+        }
+        if (!r.ok()) {
+            String msg = switchAfter ? explainSwitchFailure(r) : (r.text().isEmpty() ? "建立分支失敗" : r.text());
+            String raw = r.text();
+            String text = raw.isEmpty() ? msg : (msg.equals(raw) ? raw : msg + "\n" + raw);
+            return new GitRunner.Result(r.exit, r.out, text);
+        }
+        String from = startLabel.equals("HEAD") ? "目前位置" : startLabel;
+        StringBuilder out = new StringBuilder(switchAfter
+                ? "已從 " + from + " 建立分支 " + n + " 並切換過去"
+                : "已從 " + from + " 建立分支 " + n + "（沒有切換）");
+        String raw = r.text();
+        if (!raw.isEmpty()) {
+            out.append("\n").append(raw);
+        }
+        return new GitRunner.Result(0, out.toString(), "");
+    }
+
+    private GitRunner.Result runCreateSwitch(Path dir, String name, String startSha) {
+        GitRunner.Result r = startSha == null
+                ? git.run(dir, "switch", "-c", name)
+                : git.run(dir, "switch", "-c", name, startSha);
+        if (!r.ok() && isUnknownSwitchCommand(r)) {
+            r = startSha == null
+                    ? git.run(dir, "checkout", "-b", name)
+                    : git.run(dir, "checkout", "-b", name, startSha);
+        }
+        return r;
+    }
+
     private GitRunner.Result runSwitch(Path dir, boolean createTrack, String localName, String remoteRef) {
         GitRunner.Result r = createTrack
                 ? git.run(dir, "switch", "-c", localName, "--track", remoteRef)

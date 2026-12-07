@@ -4,13 +4,18 @@ import com.example.ui.UiFonts;
 
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListModel;
+import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.ListSelectionModel;
+import javax.swing.SwingUtilities;
+import java.awt.FlowLayout;
+import java.awt.Window;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
@@ -91,26 +96,24 @@ final class GitBranchPicker {
         final JPanel panel;
         final JList<GitBranch> list;
         final JCheckBox remoteBox;
-        final DefaultListModel<GitBranch> model = new DefaultListModel<>();
-        private final List<GitBranch> local;
-        private final List<GitBranch> remote;
-        private final String current;
-        private final Set<String> localNames;
+        DefaultListModel<GitBranch> model = new DefaultListModel<>();
+        final JLabel hint;
+        private List<GitBranch> local;
+        private List<GitBranch> remote;
+        private String current;
+        private Set<String> localNames;
 
         PickerView(List<GitBranch> local, List<GitBranch> remote, String current) {
             this.local = local;
             this.remote = remote;
             this.current = current;
-            this.localNames = new LinkedHashSet<>();
-            for (GitBranch b : local) {
-                localNames.add(b.localName);
-            }
+            this.localNames = namesOf(local);
             Font font = UiFonts.chinesePlain(13);
             list = new JList<>(model);
             list.setFont(font);
             list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
             list.setCellRenderer((lst, value, index, selected, focus) -> {
-                JLabel l = new JLabel(value == null ? "" : value.listLabel(current, localNames));
+                JLabel l = new JLabel(value == null ? "" : value.listLabel(this.current, this.localNames));
                 l.setOpaque(true);
                 l.setFont(font);
                 l.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 6));
@@ -133,7 +136,7 @@ final class GitBranchPicker {
             remoteBox.addActionListener(e -> refill(remoteBox.isSelected()));
             panel = new JPanel(new BorderLayout(0, 6));
             panel.setOpaque(false);
-            JLabel hint = new JLabel("選一個要切過去的分支：");
+            hint = new JLabel("選一個要切過去的分支：");
             hint.setFont(font);
             panel.add(hint, BorderLayout.NORTH);
             panel.add(scroll, BorderLayout.CENTER);
@@ -145,24 +148,51 @@ final class GitBranchPicker {
             refill(on);
         }
 
+        /** 還沒載入完：只顯示「載入中…」，不放任何分支。 */
+        void setLoading() {
+            hint.setText("載入中…");
+            remoteBox.setEnabled(false);
+            list.setModel(new DefaultListModel<>());
+        }
+
+        void setError(String message) {
+            hint.setText("載入失敗：" + message);
+            remoteBox.setEnabled(false);
+            list.setModel(new DefaultListModel<>());
+        }
+
+        /** 背景載入完成後填入清單（EDT）。 */
+        void setData(List<GitBranch> local, List<GitBranch> remote, String current) {
+            this.local = local == null ? List.of() : local;
+            this.remote = remote == null ? List.of() : remote;
+            this.current = current;
+            this.localNames = namesOf(this.local);
+            hint.setText("選一個要切過去的分支：");
+            remoteBox.setEnabled(!this.remote.isEmpty());
+            remoteBox.setToolTipText(this.remote.isEmpty()
+                    ? "目前沒有已抓下來的遠端分支（可先 fetch）"
+                    : "一併列出已經 fetch 下來的遠端分支，選了會建立同名本機追蹤分支再切過去");
+            refill(remoteBox.isSelected());
+        }
+
+        /** 先在清單外建好完整 model 再一次換上，不在 EDT 逐筆 addElement 觸發重繪。 */
         private void refill(boolean includeRemote) {
             GitBranch selected = list.getSelectedValue();
-            model.clear();
-            for (GitBranch b : local) {
-                model.addElement(b);
-            }
+            DefaultListModel<GitBranch> next = new DefaultListModel<>();
+            List<GitBranch> all = new ArrayList<>(local);
             if (includeRemote) {
-                for (GitBranch b : remote) {
-                    model.addElement(b);
-                }
+                all.addAll(remote);
             }
-            if (selected != null && model.contains(selected)) {
+            next.addAll(all);
+            model = next;
+            list.setModel(next);
+            if (selected != null && next.contains(selected)) {
                 list.setSelectedValue(selected, true);
                 return;
             }
             GitBranch firstOther = null;
-            for (int i = 0; i < model.size(); i++) {
-                GitBranch b = model.get(i);
+            for (int i = 0; i < next.size(); i++) {
+                GitBranch b = next.get(i);
                 if (!b.remote && b.localName.equals(current)) {
                     continue;
                 }
@@ -171,10 +201,67 @@ final class GitBranchPicker {
             }
             if (firstOther != null) {
                 list.setSelectedValue(firstOther, true);
-            } else if (!model.isEmpty()) {
+            } else if (!next.isEmpty()) {
                 list.setSelectedIndex(0);
             }
         }
+    }
+
+    private static Set<String> namesOf(List<GitBranch> local) {
+        Set<String> names = new LinkedHashSet<>();
+        for (GitBranch b : local) {
+            names.add(b.localName);
+        }
+        return names;
+    }
+
+    /** 對話框先打開、分支清單在背景載入後填入（#1454）。切換後回傳選到的分支，取消回 null。 */
+    static GitBranch showPickerLoading(Component parent, BranchLoad load) {
+        PickerView view = new PickerView(List.of(), List.of(), "");
+        view.setLoading();
+        JButton ok = new JButton(SWITCH_ACTION);
+        JButton cancel = new JButton(CANCEL_ACTION);
+        ok.setEnabled(false);
+        view.list.addListSelectionListener(e -> ok.setEnabled(load.data() != null && view.list.getSelectedValue() != null));
+        load.whenDone(() -> {
+            if (load.data() == null) {
+                view.setError(load.error());
+            } else {
+                BranchLoad.Data d = load.data();
+                view.setData(d.local, d.remote, d.status.branch);
+                if (view.model.isEmpty()) {
+                    view.hint.setText("這個專案目前沒有可以切換的分支。");
+                }
+            }
+            ok.setEnabled(load.data() != null && view.list.getSelectedValue() != null);
+        });
+        boolean accepted = runDialog(parent, PICK_TITLE, view.panel, ok, cancel);
+        return accepted ? view.list.getSelectedValue() : null;
+    }
+
+    /** 簡單的 modal 對話框：回傳是否按下確定。只在使用者按鈕之後出現。 */
+    static boolean runDialog(Component parent, String title, JPanel body, JButton ok, JButton cancel) {
+        Window owner = parent == null ? null : SwingUtilities.getWindowAncestor(parent);
+        JDialog dialog = new JDialog(owner, title, java.awt.Dialog.ModalityType.APPLICATION_MODAL);
+        boolean[] accepted = {false};
+        ok.addActionListener(e -> {
+            accepted[0] = true;
+            dialog.dispose();
+        });
+        cancel.addActionListener(e -> dialog.dispose());
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        buttons.add(ok);
+        buttons.add(cancel);
+        JPanel content = new JPanel(new BorderLayout(0, 8));
+        content.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
+        content.add(body, BorderLayout.CENTER);
+        content.add(buttons, BorderLayout.SOUTH);
+        dialog.setContentPane(content);
+        dialog.getRootPane().setDefaultButton(ok);
+        dialog.pack();
+        dialog.setLocationRelativeTo(parent);
+        dialog.setVisible(true);
+        return accepted[0];
     }
 
     private static String escape(String s) {
@@ -186,6 +273,21 @@ final class GitBranchPicker {
         @Override
         public GitBranch chooseBranch(Component parent, List<GitBranch> local, List<GitBranch> remote, String current) {
             return showPicker(parent, local, remote, current);
+        }
+
+        @Override
+        public boolean opensDialogFirst() {
+            return true;
+        }
+
+        @Override
+        public GitBranch chooseBranchLoading(Component parent, BranchLoad load) {
+            return showPickerLoading(parent, load);
+        }
+
+        @Override
+        public NewBranchRequest askNewBranch(Component parent, BranchLoad load) {
+            return GitBranchCreator.show(parent, load);
         }
 
         @Override
