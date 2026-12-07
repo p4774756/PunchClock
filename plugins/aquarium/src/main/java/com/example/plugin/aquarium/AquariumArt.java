@@ -562,7 +562,9 @@ final class AquariumArt {
     private static void drawBand(Graphics2D g, AquariumSim sim, double time, int band, boolean reduced) {
         List<Object> items = new ArrayList<>();
         for (AquariumSim.Swimmer s : sim.swimmers()) {
-            if (!onFloor(s) && AquariumZ.band(s.z) == band) {
+            // 遺體一律畫在最前層（浮到水面、沉到沙上都看得到）
+            int b = s.creature.dead() ? 0 : AquariumZ.band(s.z);
+            if (!onFloor(s) && b == band) {
                 items.add(s);
             }
         }

@@ -1205,6 +1205,9 @@ public final class AquariumSim {
     /** #1440 遺體：翻白肚上浮 → 水面微晃 → 骨頭下沉並躺在沙上；階段由伺服器決定。 */
     private void stepCorpse(Swimmer s, double dt) {
         AquariumState.Creature c = s.creature;
+        // #1516 遺體慢慢漂回最前面那層（骨頭躺在前面的沙上，不會被岩石擋住）
+        s.z = AquariumZ.approach(s.z, 0, AquariumZ.FISH_RATE, dt);
+        s.vz = 0;
         double top = surfaceY();
         if (AquariumState.PHASE_DYING.equals(c.phase)) {
             s.flip = Math.min(1, s.flip + dt / CORPSE_FLIP_S);
