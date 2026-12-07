@@ -31,7 +31,8 @@ import java.util.Objects;
 import java.util.prefs.Preferences;
 
 /**
- * #1462「穴位查找」分頁：左邊切換依部位／依經絡、搜尋與清單；右邊正面／背面人形圖亮點；下方單穴詳情（取穴放最上面）。
+ * #1462「穴位查找」分頁：左邊切換依部位／依經絡、搜尋與清單；右邊正面／背面人形圖亮點（#1490 選頭頸、腕、踝等部位
+ * 或單一穴位時自動換成頭臉、手、腳或側面特寫）；下方單穴詳情（取穴放最上面）。
  * 只用畫面提示，不跳視窗、不搶焦點、不出聲。上次的分類與選中的穴位記在 Preferences。
  */
 public final class AcupointsPanel extends JPanel {
@@ -97,6 +98,9 @@ public final class AcupointsPanel extends JPanel {
     private final JLabel listTitle = new JLabel(" ");
     private final FigureView frontView;
     private final FigureView backView;
+    /** #1490 所有圖（正面、背面、側面與特寫），依 view id。 */
+    private final java.util.Map<String, FigureView> views = new java.util.LinkedHashMap<>();
+    private AcupointData.ViewSet viewSet;
     private final JLabel locCaption = new JLabel("取穴");
     private final JTextArea locText = new JTextArea();
     private final JLabel nameLabel = new JLabel(" ");
@@ -231,10 +235,13 @@ public final class AcupointsPanel extends JPanel {
             selectPoint(row.point, true);
         });
 
-        frontView = new FigureView(true, "figure-front.jpg");
-        backView = new FigureView(false, "figure-back.jpg");
-        frontView.setOnPick(p -> selectPoint(p, true));
-        backView.setOnPick(p -> selectPoint(p, true));
+        for (AcupointData.View v : data.views()) {
+            FigureView fv = new FigureView(v.id(), v.name(), v.file());
+            fv.setOnPick(p -> selectPoint(p, true));
+            views.put(v.id(), fv);
+        }
+        frontView = views.get("front");
+        backView = views.get("back");
 
         groupCombo.setFont(main);
         groupCombo.setBackground(CandyTheme.FIELD);
@@ -270,8 +277,7 @@ public final class AcupointsPanel extends JPanel {
 
         figures = new JPanel(new GridLayout(1, 2, 6, 0));
         figures.setOpaque(false);
-        figures.add(frontView);
-        figures.add(backView);
+        showSet(data.set(AcupointData.BODY_SET));
 
         locCaption.setFont(UiFonts.chineseBold(12));
         locCaption.setForeground(CandyTheme.MUTED);
@@ -502,8 +508,8 @@ public final class AcupointsPanel extends JPanel {
         for (String code : g.allCodes()) {
             lit.add(data.find(code));
         }
-        frontView.setLit(lit);
-        backView.setLit(lit);
+        setLit(lit);
+        showSet(mode == Mode.REGION ? data.setForRegion(g.id()) : data.setForMeridian(g));
     }
 
     void selectGroup(String id) {
@@ -533,8 +539,8 @@ public final class AcupointsPanel extends JPanel {
         } finally {
             adjusting = false;
         }
-        frontView.setLit(hits);
-        backView.setLit(hits);
+        setLit(hits);
+        showSet(data.set(AcupointData.BODY_SET));
     }
 
     void setSearchText(String text) {
@@ -550,9 +556,57 @@ public final class AcupointsPanel extends JPanel {
         } finally {
             adjusting = false;
         }
-        frontView.setSelected(p, flash);
-        backView.setSelected(p, flash);
+        if (p != null) {
+            showSet(setForSelection(p));
+        }
+        for (FigureView fv : views.values()) {
+            fv.setSelected(p, flash);
+        }
         showDetail(p);
+    }
+
+    /**
+     * #1490 選穴時要顯示哪組圖：依部位瀏覽（沒在搜尋）且目前這組看得到這個點就不換；
+     * 其他情況（依經絡、搜尋、或目前這組看不到）都換成這個穴位最清楚的那組特寫，沒有特寫就正面＋背面。
+     */
+    AcupointData.ViewSet setForSelection(AcupointData.Point p) {
+        if (mode == Mode.REGION && search.getText().trim().isEmpty() && viewSet != null) {
+            for (String v : viewSet.views()) {
+                if (p.hasMark(v)) {
+                    return viewSet;
+                }
+            }
+        }
+        return data.bestSetFor(p);
+    }
+
+    private void setLit(java.util.Collection<AcupointData.Point> lit) {
+        for (FigureView fv : views.values()) {
+            fv.setLit(lit);
+        }
+    }
+
+    /** 右邊換成指定的那組圖（3 張以內排一列，4 張排成 2×2）。 */
+    void showSet(AcupointData.ViewSet set) {
+        if (set == null || set == viewSet) {
+            return;
+        }
+        viewSet = set;
+        figures.removeAll();
+        List<FigureView> shown = new ArrayList<>();
+        for (String id : set.views()) {
+            FigureView fv = views.get(id);
+            if (fv != null) {
+                shown.add(fv);
+            }
+        }
+        int n = Math.max(1, shown.size());
+        figures.setLayout(n == 4 ? new GridLayout(2, 2, 6, 6) : new GridLayout(1, n, 6, 0));
+        for (FigureView fv : shown) {
+            figures.add(fv);
+        }
+        figures.revalidate();
+        figures.repaint();
     }
 
     void selectPoint(String code) {
@@ -560,8 +614,9 @@ public final class AcupointsPanel extends JPanel {
     }
 
     private void showSelection() {
-        frontView.setSelected(selected, false);
-        backView.setSelected(selected, false);
+        for (FigureView fv : views.values()) {
+            fv.setSelected(selected, false);
+        }
     }
 
     private void selectRowFor(AcupointData.Point p) {
@@ -637,6 +692,23 @@ public final class AcupointsPanel extends JPanel {
 
     FigureView backView() {
         return backView;
+    }
+
+    FigureView view(String id) {
+        return views.get(id);
+    }
+
+    AcupointData.ViewSet viewSet() {
+        return viewSet;
+    }
+
+    /** 目前右邊顯示中的圖。 */
+    List<FigureView> shownViews() {
+        List<FigureView> out = new ArrayList<>();
+        for (Component c : figures.getComponents()) {
+            out.add((FigureView) c);
+        }
+        return out;
     }
 
     JList<Row> pointList() {

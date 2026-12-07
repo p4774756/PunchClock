@@ -122,6 +122,8 @@ public class AcupointsPanelTest {
         AcupointsPanel p = panel(freshPrefs());
         SwingUtilities.invokeAndWait(() -> {
             p.selectGroup("knee");
+            layout(p); // #1490 預設在頭頸特寫，換回正背面後要重新排版
+            layout(p);
             FigureView back = p.backView();
             AcupointData.Point weizhong = p.data().find("BL40");
             java.awt.Point s = back.screenPoint(weizhong.marks().get(0));
