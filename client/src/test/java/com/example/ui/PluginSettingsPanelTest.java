@@ -318,28 +318,28 @@ public class PluginSettingsPanelTest {
         });
     }
 
-    /** #1430：需要重啟時「立即重啟」和「重新掃描」、狀態文字在同一列（頁面最上方），不是藏在頁尾。 */
+    /** #1430：需要重啟時「立即重啟」和「檢查更新」、狀態文字在同一列（頁面最上方），不是藏在頁尾。 */
     @Test
-    public void relaunchButtonSitsBesideRescanAndStatusAtTop() throws Exception {
+    public void relaunchButtonSitsBesideCheckUpdateAndStatusAtTop() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             PluginSettingsPanel panel = new PluginSettingsPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
-            panel.setRescanHandler(() -> { });
+            panel.setCheckUpdateHandler(() -> { });
             assertFalse(panel.noteRelaunchButton().isVisible());
             panel.setCatalogStatus("已就緒，重新啟動後載入");
             panel.setNoteRelaunchVisible(true);
             assertTrue(panel.noteRelaunchButton().isVisible());
-            assertEquals(panel.rescanButton().getParent(), panel.noteRelaunchButton().getParent());
+            assertEquals(panel.checkUpdateButton().getParent(), panel.noteRelaunchButton().getParent());
             List<String> order = new ArrayList<>();
             for (Component c : panel.noteRelaunchButton().getParent().getComponents()) {
-                if (c == panel.rescanButton()) {
-                    order.add("rescan");
+                if (c == panel.checkUpdateButton()) {
+                    order.add("checkUpdate");
                 } else if (c instanceof JLabel && ((JLabel) c).getText().contains("重新啟動後載入")) {
                     order.add("status");
                 } else if (c == panel.noteRelaunchButton()) {
                     order.add("relaunch");
                 }
             }
-            assertEquals(Arrays.asList("rescan", "status", "relaunch"), order);
+            assertEquals(Arrays.asList("checkUpdate", "status", "relaunch"), order);
         });
     }
 
@@ -362,6 +362,81 @@ public class PluginSettingsPanelTest {
             int xa = SwingUtilities.convertPoint(withBox.getParent(), withBox.getX(), 0, panel).x;
             int xb = SwingUtilities.convertPoint(without.getParent(), without.getX(), 0, panel).x;
             assertEquals("名稱 x 要對齊", xa, xb);
+        });
+    }
+
+    private static PluginSettingsPanel panelWithTwoInstalled() {
+        PluginSettingsPanel panel = new PluginSettingsPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
+        panel.setCatalog(Arrays.asList(
+                new PluginCatalog.Row("a", "外掛甲", "說明", PluginCatalog.RowKind.ACTIVE, true, "v1.0.0", 100L,
+                        "a.jar", plugin("a", "外掛甲", "說明")),
+                new PluginCatalog.Row("b", "外掛乙", "說明", PluginCatalog.RowKind.ACTIVE, true, "v1.0.0", 100L,
+                        "b.jar", plugin("b", "外掛乙", "說明"))), (id, on) -> { });
+        return panel;
+    }
+
+    /** #1512：檢查後有新版的列標「有新版 vX.Y.Z」並出現「更新」，其他列不受影響。 */
+    @Test
+    public void rowWithNewerVersionShowsLabelAndUpdateButton() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            PluginSettingsPanel panel = panelWithTwoInstalled();
+            assertFalse(panel.updateButtonFor("a").isVisible());
+            java.util.Map<String, String> updates = new java.util.LinkedHashMap<>();
+            updates.put("a", "1.2.0");
+            panel.setPluginUpdates(updates);
+            assertTrue(panel.versionTextFor("a").contains("有新版 v1.2.0"));
+            assertTrue(panel.updateButtonFor("a").isVisible());
+            assertEquals("更新", panel.updateButtonFor("a").getText());
+            assertFalse(panel.versionTextFor("b").contains("有新版"));
+            assertFalse(panel.updateButtonFor("b").isVisible());
+            assertFalse("只有 1 個時不出現全部更新", panel.updateAllButton().isVisible());
+        });
+    }
+
+    /** #1512：2 個以上有新版才出現「全部更新」；按鈕各自觸發對應的回呼；更新後標示消失。 */
+    @Test
+    public void updateAllAppearsFromTwoAndHandlersFire() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            PluginSettingsPanel panel = panelWithTwoInstalled();
+            List<String> fired = new ArrayList<>();
+            panel.setUpdateHandler(id -> fired.add("one:" + id));
+            panel.setUpdateAllHandler(() -> fired.add("all"));
+            java.util.Map<String, String> updates = new java.util.LinkedHashMap<>();
+            updates.put("a", "1.2.0");
+            updates.put("b", "v2.0.0");
+            panel.setPluginUpdates(updates);
+            assertTrue(panel.updateAllButton().isVisible());
+            assertEquals("全部更新", panel.updateAllButton().getText());
+            assertTrue(panel.versionTextFor("b").contains("有新版 v2.0.0"));
+            panel.updateButtonFor("b").doClick();
+            panel.updateAllButton().doClick();
+            assertEquals(Arrays.asList("one:b", "all"), fired);
+            panel.clearPluginUpdates(Arrays.asList("a", "b"));
+            assertFalse(panel.updateAllButton().isVisible());
+            assertFalse(panel.updateButtonFor("a").isVisible());
+            assertFalse(panel.versionTextFor("a").contains("有新版"));
+        });
+    }
+
+    /** #1512：重建清單（例如熱載入後）不會漏掉還沒處理的新版標示；進行中按鈕暫停。 */
+    @Test
+    public void updateMarksSurviveCatalogRebuildAndBusyDisablesButtons() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            PluginSettingsPanel panel = panelWithTwoInstalled();
+            panel.setCheckUpdateHandler(() -> { });
+            panel.setPluginUpdates(java.util.Map.of("a", "1.2.0"));
+            PluginSettingsPanel rebuilt = panel;
+            rebuilt.setCatalog(Arrays.asList(
+                    new PluginCatalog.Row("a", "外掛甲", "說明", PluginCatalog.RowKind.ACTIVE, true, "v1.0.0", 100L,
+                            "a.jar", plugin("a", "外掛甲", "說明"))), (id, on) -> { });
+            assertTrue(rebuilt.updateButtonFor("a").isVisible());
+            assertTrue(rebuilt.versionTextFor("a").contains("有新版 v1.2.0"));
+            rebuilt.setUpdatesBusy(true);
+            assertFalse(rebuilt.updateButtonFor("a").isEnabled());
+            assertFalse(rebuilt.checkUpdateButton().isEnabled());
+            rebuilt.setUpdatesBusy(false);
+            assertTrue(rebuilt.updateButtonFor("a").isEnabled());
+            assertEquals("檢查更新", rebuilt.checkUpdateButton().getText());
         });
     }
 

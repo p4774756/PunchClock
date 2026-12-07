@@ -292,10 +292,10 @@ public class Issue1430AppFlowTest {
         SwingUtilities.invokeAndWait(() -> {
             com.example.ui.PluginSettingsPanel panel = app.serverRefs.pluginSettingsPanel;
             checks[0] = panel.noteRelaunchButton().isShowing();
-            checks[1] = panel.noteRelaunchButton().getParent() == panel.rescanButton().getParent();
+            checks[1] = panel.noteRelaunchButton().getParent() == panel.checkUpdateButton().getParent();
         });
         assertTrue("立即重啟要看得到", checks[0]);
-        assertTrue("立即重啟要和重新掃描、狀態文字同一列（頁面最上方）", checks[1]);
+        assertTrue("立即重啟要和檢查更新、狀態文字同一列（頁面最上方）", checks[1]);
         assertNotNull("已下載的 jar 在資料夾", app.pluginFolderForTests().installedById().get("future-tool"));
     }
 

@@ -164,4 +164,44 @@ public class PluginUpdaterTest {
         assertTrue(Files.isRegularFile(folder.dir().resolve(PluginFolder.jarFileName("tool") + PluginFolder.STAGED_SUFFIX)));
         assertEquals("1.0.0", PluginDescriptor.read(folder.jarFor("tool")).version());
     }
+
+    /** #1512：檢查只比對、不下載；只列本機已裝且有新版的外掛，不含沒裝的新外掛。 */
+    @Test
+    public void availableUpdatesListsOnlyInstalledNewerPluginsAndDownloadsNothing() throws Exception {
+        PluginFolder folder = new PluginFolder(tmp.getRoot().toPath().resolve("plugins"), s -> { });
+        PluginJars.write(folder.jarFor("a"), "a", "a", "1.0.0", "", PluginApi.VERSION);
+        PluginJars.write(folder.jarFor("b"), "b", "b", "1.0.0", "", PluginApi.VERSION);
+        Path sameB = folder.jarFor("b");
+        PluginsManifest m = manifest(
+                entry("a", "1.2.0", "", 2, SHA_B, 10),
+                entry("b", "1.0.0", "", 2, ClientUpdatePolicy.sha256(sameB), 10),
+                entry("brand-new", "1.0.0", "", 2, SHA_B, 10));
+        PluginUpdater updater = new PluginUpdater(folder, uri -> {
+            throw new IOException("檢查時不該下載：" + uri);
+        }, s -> { });
+
+        List<String> ids = new ArrayList<>();
+        updater.availableUpdates(m, "4.5.0").forEach(e -> ids.add(e.descriptor.id()));
+        assertEquals(List.of("a"), ids);
+        assertTrue(updater.availableUpdates(null, "4.5.0").isEmpty());
+    }
+
+    /** #1512：按「更新」才下載，存成 .new，之後不會再被列為有新版。 */
+    @Test
+    public void updateStagesOnePluginAndItStopsBeingListed() throws Exception {
+        Path dir = tmp.getRoot().toPath().resolve("plugins");
+        PluginFolder folder = new PluginFolder(dir, s -> { });
+        PluginJars.write(folder.jarFor("a"), "a", "a", "1.0.0", "", PluginApi.VERSION);
+        Path built = PluginJars.write(tmp.getRoot().toPath().resolve("a-new.jar"), "a", "a", "1.2.0", "", 2);
+        byte[] bytes = Files.readAllBytes(built);
+        PluginsManifest m = manifest(entry("a", "1.2.0", "", 2, ClientUpdatePolicy.sha256(built), bytes.length));
+        PluginUpdater updater = new PluginUpdater(folder, uri -> new ByteArrayInputStream(bytes), s -> { });
+
+        PluginsManifest.Entry found = updater.availableUpdates(m, "4.5.0").get(0);
+        updater.update(found);
+
+        assertTrue(Files.isRegularFile(dir.resolve(PluginFolder.jarFileName("a") + PluginFolder.STAGED_SUFFIX)));
+        assertEquals("1.0.0", PluginDescriptor.read(folder.jarFor("a")).version());
+        assertTrue(updater.availableUpdates(m, "4.5.0").isEmpty());
+    }
 }

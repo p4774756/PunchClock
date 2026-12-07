@@ -42,7 +42,7 @@ final class AppClientUpdateUi {
     thread.start();
   };
   private String lastCheckSource = "";
-  /** #1361 最近一次取得的外掛清單（含主程式原始碼摘要），供「只更新外掛」判斷與更新主程式時同步外掛。 */
+  /** #1361 最近一次取得的外掛清單（含主程式原始碼摘要），供「只更新外掛」判斷。 */
   private volatile PluginsManifest latestPluginsManifest;
   /** 外掛更新已下載、待重新啟動套用的提示；空字串表示沒有。 */
   private volatile String pluginUpdateNote = "";
@@ -115,15 +115,7 @@ final class AppClientUpdateUi {
       @Override
       public Path download(UpdateNotice notice) throws Exception {
         Path jar = downloadClientUpdateWithProgress(notice);
-        // #1361 主程式重新啟動前先把新版主程式要搭配的外掛下載好（下次啟動一起套用）。
-        PluginsManifest manifest = latestPluginsManifest;
-        if (manifest != null) {
-          try {
-            pluginSync().sync(manifest, notice.version);
-          } catch (RuntimeException ex) {
-            app.appendLog("[外掛] 同步外掛失敗：" + ex.getMessage());
-          }
-        }
+        // #1512 版本頁只更新主程式；外掛到「設定 → 外掛」按「檢查更新」另外處理。
         return jar;
       }
 
@@ -167,7 +159,7 @@ final class AppClientUpdateUi {
   void applyUpdateNotice(UpdateNotice notice, boolean manual) {
     rememberUpdateCheck(LocalDateTime.now());
     if (notice != null && PluginUpdateSync.coreUnchanged(latestPluginsManifest, notice.version, AppVersion.SOURCE_DIGEST)) {
-      // #1361 這版只改了外掛：外掛已逐一同步，不必再下載主程式。
+      // #1361 這版只改了外掛（主程式原始碼沒變）：不必重抓主程式，外掛到外掛頁「檢查更新」。
       app.appendLog("[更新] v" + notice.version + " 主程式沒有變動，只需要更新外掛");
       notice = null;
     }
@@ -195,23 +187,9 @@ final class AppClientUpdateUi {
     lastCheckSource = SOURCE_SERVER;
     showUpdateText("正在檢查更新…", "正在透過雲端伺服器檢查…", NightTheme.MUTED);
     refreshUpdateButtons();
-    // #1488 開雲端：外掛清單與外掛都向雲端要（不直接連 GitHub），先安靜同步外掛（失敗不影響），再請伺服器檢查主程式。
-    PluginUpdateSync sync = pluginSync();
-    GithubReleaseUpdateCheck check = githubCheck;
-    githubExecutor.execute(() -> {
-      PluginUpdateSync.Report report = null;
-      try {
-        report = syncPlugins(sync, pluginManifestUrl(sync, check));
-      } catch (GithubReleaseUpdateCheck.CheckException | RuntimeException ex) {
-        app.appendLog("[外掛] 無法檢查外掛更新：" + ex.getMessage());
-      }
-      final PluginUpdateSync.Report done = report;
-      SwingUtilities.invokeLater(() -> {
-        applyPluginReport(done);
-        app.heartbeatPort().sendHeartbeat(app::appendLog, ok ->
-                SwingUtilities.invokeLater(() -> finishManualUpdateCheck(ok)));
-      });
-    });
+    // #1512 版本頁只管主程式：請伺服器檢查，不碰外掛。
+    app.heartbeatPort().sendHeartbeat(app::appendLog, ok ->
+            SwingUtilities.invokeLater(() -> finishManualUpdateCheck(ok)));
   }
 
   /**
@@ -252,26 +230,6 @@ final class AppClientUpdateUi {
     return check.check(AppVersion.VERSION).pluginsManifestUrl;
   }
 
-  /** 背景執行緒呼叫：下載外掛清單、同步有變動的外掛。沒有清單（舊 Release）時回 null。 */
-    PluginUpdateSync.Report syncPlugins(String manifestUrl) {
-        return syncPlugins(pluginSync(), manifestUrl);
-    }
-
-    PluginUpdateSync.Report syncPlugins(PluginUpdateSync sync, String manifestUrl) {
-        if (manifestUrl == null || manifestUrl.isBlank()) {
-            return null;
-        }
-        PluginUpdateSync.Report report = sync.run(manifestUrl, AppVersion.VERSION);
-        if (report.manifest != null) {
-            latestPluginsManifest = report.manifest;
-            pluginCoordinator().setManifest(report.manifest, report.rawJson);
-            if (app.serverRefs.pluginSettingsPanel != null) {
-                SwingUtilities.invokeLater(app::wirePluginSettingsPanelForManifestRefresh);
-            }
-        }
-        return report;
-    }
-
     /** 啟動後在背景安靜抓一次 {@code plugins.json}；失敗沿用快取，不彈窗、不出聲。 */
     void startupFetchPluginManifest() {
         PluginUpdateSync sync = pluginSync();
@@ -282,18 +240,101 @@ final class AppClientUpdateUi {
         });
     }
 
+    /** #1512 外掛頁「檢查更新」一次檢查的結果。 */
+    static final class PluginCheck {
+        /** 這次有抓到線上清單（false 表示用本機快取）。 */
+        final boolean fetched;
+        final PluginSettingsCoordinator.Snapshot snapshot;
+        /** 有新版的外掛：id → 清單裡的新版。 */
+        final java.util.Map<String, PluginsManifest.Entry> updates;
+
+        PluginCheck(boolean fetched, PluginSettingsCoordinator.Snapshot snapshot,
+                    java.util.Map<String, PluginsManifest.Entry> updates) {
+            this.fetched = fetched;
+            this.snapshot = snapshot;
+            this.updates = updates;
+        }
+
+        /** 狀態文字：已是最新／N 個外掛有新版／檢查失敗（使用本機快取）。 */
+        String statusText() {
+            if (!updates.isEmpty()) {
+                return updates.size() + " 個外掛有新版";
+            }
+            return fetched ? "已是最新" : "檢查失敗（使用本機快取）";
+        }
+    }
+
     /**
-     * 背景執行緒：重掃本機外掛並安靜抓官方清單，結果在 EDT 回呼。
-     *
-     * @param onEdt {@code (fetchedManifest, snapshot)} — {@code fetchedManifest} 為 true 表示本次有抓到並寫入快取
+     * #1512 外掛頁「檢查更新」：背景重掃本機外掛資料夾並檢查線上清單（開雲端走雲端，關雲端走 GitHub），
+     * 找出有新版的外掛但不下載；結果在 EDT 回呼。
      */
-    void rescanPlugins(java.util.function.BiConsumer<Boolean, PluginSettingsCoordinator.Snapshot> onEdt) {
+    void checkPlugins(java.util.function.Consumer<PluginCheck> onEdt) {
         PluginUpdateSync sync = pluginSync();
         githubExecutor.execute(() -> {
             boolean fetched = refreshOfficialManifestQuietly(sync);
             PluginSettingsCoordinator.Snapshot snapshot = pluginCoordinator().scan();
+            java.util.Map<String, PluginsManifest.Entry> updates = new java.util.LinkedHashMap<>();
+            try {
+                for (PluginsManifest.Entry entry : sync.availableUpdates(
+                        pluginCoordinator().effectiveManifest(), AppVersion.VERSION)) {
+                    updates.put(entry.descriptor.id(), entry);
+                }
+            } catch (RuntimeException ex) {
+                if (app != null) {
+                    app.appendLog("[外掛] 比對外掛版本失敗：" + ex.getMessage());
+                }
+            }
             if (onEdt != null) {
-                SwingUtilities.invokeLater(() -> onEdt.accept(fetched, snapshot));
+                SwingUtilities.invokeLater(() -> onEdt.accept(new PluginCheck(fetched, snapshot, updates)));
+            }
+        });
+    }
+
+    /** #1512 外掛頁「更新」／「全部更新」的結果。 */
+    static final class PluginUpdateResult {
+        /** 已下載完成、重新啟動後套用的外掛 id。 */
+        final java.util.List<String> updatedIds = new java.util.ArrayList<>();
+        final java.util.List<String> updatedLabels = new java.util.ArrayList<>();
+        final java.util.List<String> failedLabels = new java.util.ArrayList<>();
+
+        String statusText() {
+            if (updatedIds.isEmpty()) {
+                return failedLabels.isEmpty() ? "沒有需要更新的外掛" : "更新失敗：" + String.join("、", failedLabels);
+            }
+            String text = "已更新 " + updatedIds.size() + " 個外掛";
+            return failedLabels.isEmpty() ? text : text + "；失敗：" + String.join("、", failedLabels);
+        }
+    }
+
+    /**
+     * #1512 使用者按「更新」後才下載：背景逐一下載成 {@code .new}（走雲端或 GitHub，同主程式路線），
+     * 下次啟動套用；結果在 EDT 回呼。
+     */
+    void updatePlugins(java.util.Collection<PluginsManifest.Entry> entries,
+                       java.util.function.Consumer<PluginUpdateResult> onEdt) {
+        PluginUpdateSync sync = pluginSync();
+        java.util.List<PluginsManifest.Entry> todo = new java.util.ArrayList<>(entries);
+        githubExecutor.execute(() -> {
+            PluginUpdateResult result = new PluginUpdateResult();
+            for (PluginsManifest.Entry entry : todo) {
+                String label = entry.descriptor.name() + " v" + entry.descriptor.version();
+                try {
+                    sync.update(entry);
+                    result.updatedIds.add(entry.descriptor.id());
+                    result.updatedLabels.add(label);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    result.failedLabels.add(entry.descriptor.name());
+                    break;
+                } catch (IOException | RuntimeException e) {
+                    result.failedLabels.add(entry.descriptor.name());
+                    if (app != null) {
+                        app.appendLog("[警告] [外掛] 更新 " + label + " 失敗：" + e.getMessage());
+                    }
+                }
+            }
+            if (onEdt != null) {
+                SwingUtilities.invokeLater(() -> onEdt.accept(result));
             }
         });
     }
@@ -342,19 +383,20 @@ final class AppClientUpdateUi {
         });
     }
 
-  /** EDT：外掛更新已下載時，在「設定 → 外掛」與更新狀態留一行安靜提示。 */
-  void applyPluginReport(PluginUpdateSync.Report report) {
-    if (report == null || report.updated().isEmpty()) {
+  /** EDT：外掛更新已下載時，在「設定 → 外掛」留一行安靜提示（重新啟動後套用）。 */
+  void notePluginsDownloaded(java.util.List<String> labels) {
+    if (labels == null || labels.isEmpty()) {
       return;
     }
-    pluginUpdateNote = "已下載 " + report.updated().size() + " 個外掛更新（"
-            + String.join("、", report.updated()) + "），重新啟動 SysHelper 後套用。";
-    app.appendLog("[外掛] " + pluginUpdateNote);
-    if (app.serverRefs.pluginSettingsPanel != null) {
-      app.serverRefs.pluginSettingsPanel.setNote(pluginUpdateNote);
-      app.refreshPluginRestartPrompt();
+    pluginUpdateNote = "已下載 " + labels.size() + " 個外掛更新（" + String.join("、", labels)
+            + "），重新啟動 SysHelper 後套用。";
+    if (app != null) {
+      app.appendLog("[外掛] " + pluginUpdateNote);
+      if (app.serverRefs.pluginSettingsPanel != null) {
+        app.serverRefs.pluginSettingsPanel.setNote(pluginUpdateNote);
+        app.refreshPluginRestartPrompt();
+      }
     }
-    app.showQuietNotice("已下載 " + report.updated().size() + " 個外掛更新，重新啟動後套用");
   }
 
   String pluginUpdateNoteForTests() {
@@ -396,20 +438,12 @@ final class AppClientUpdateUi {
     showUpdateText("正在檢查更新…", "正在透過 GitHub 檢查更新…", NightTheme.MUTED);
     refreshUpdateButtons();
     GithubReleaseUpdateCheck check = githubCheck;
-    PluginUpdateSync sync = pluginSync();
     githubExecutor.execute(() -> {
       UpdateNotice notice = null;
       String error = null;
-      PluginUpdateSync.Report pluginReport = null;
       try {
         GithubReleaseUpdateCheck.Result result = check.check(AppVersion.VERSION);
         notice = result.notice;
-        try {
-          // #1488 開雲端時外掛仍走雲端，不直接連 GitHub。
-          pluginReport = syncPlugins(sync, sync.viaCloud() ? sync.cloudManifestUrl() : result.pluginsManifestUrl);
-        } catch (RuntimeException ex) {
-          app.appendLog("[外掛] 同步外掛失敗：" + ex.getMessage());
-        }
       } catch (GithubReleaseUpdateCheck.CheckException ex) {
         error = ex.getMessage();
       } catch (RuntimeException ex) {
@@ -417,11 +451,7 @@ final class AppClientUpdateUi {
       }
       final UpdateNotice found = notice;
       final String failure = error;
-      final PluginUpdateSync.Report plugins = pluginReport;
-      SwingUtilities.invokeLater(() -> {
-        applyPluginReport(plugins);
-        finishGithubCheck(found, failure);
-      });
+      SwingUtilities.invokeLater(() -> finishGithubCheck(found, failure));
     });
   }
 

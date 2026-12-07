@@ -19,8 +19,8 @@ import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
- * 「檢查更新」時順便同步外掛（#1361）：下載 Release 的 {@code plugins.json}，
- * 只下載有變動的外掛 jar（校驗 sha256），下次啟動套用。全程安靜，只寫日誌。
+ * 外掛清單與外掛 jar 的下載（#1361）：下載 {@code plugins.json}，只下載有變動的外掛 jar（校驗 sha256），
+ * 下次啟動套用。#1512 起由設定「外掛」頁的「檢查更新」／「更新」觸發，版本頁只更新主程式。全程安靜，只寫日誌。
  */
 public final class PluginUpdateSync {
 
@@ -203,6 +203,16 @@ public final class PluginUpdateSync {
     public Report sync(PluginsManifest manifest, String targetCoreVersion, String rawJson) {
         PluginUpdater.Outcome outcome = new PluginUpdater(folder, downloader, log).sync(manifest, targetCoreVersion);
         return new Report(manifest, outcome, null, rawJson);
+    }
+
+    /** #1512 本機已安裝、清單有新版的外掛（只比對，不下載）。 */
+    public java.util.List<PluginsManifest.Entry> availableUpdates(PluginsManifest manifest, String coreVersion) {
+        return new PluginUpdater(folder, downloader, log).availableUpdates(manifest, coreVersion);
+    }
+
+    /** #1512 外掛頁「更新」：下載單一外掛，下次啟動套用。 */
+    public void update(PluginsManifest.Entry entry) throws IOException, InterruptedException {
+        new PluginUpdater(folder, downloader, log).update(entry);
     }
 
     /** 設定頁「下載安裝」單一官方外掛。 */
