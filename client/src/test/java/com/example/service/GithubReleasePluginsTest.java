@@ -54,7 +54,7 @@ public class GithubReleasePluginsTest {
 
     @Test
     public void oldStyleReleaseKeepsFullJar() {
-        JsonObject r = release(asset("SysHelper.jar", 13_000_000), asset("SKLbaby.jar", 13_000_000));
+        JsonObject r = release(asset("SysHelper.jar", 13_000_000), asset("SysHelper.jar", 13_000_000));
         UpdateNotice n = GithubReleaseUpdateCheck.parseRelease(r, "4.4.17", List.of());
         assertTrue(n.path.endsWith("/SysHelper.jar"));
         assertNull(GithubReleaseUpdateCheck.pluginsManifestUrl(r));

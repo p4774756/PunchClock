@@ -194,9 +194,10 @@ public class PanelFactory {
         JLabel appVersionLabel = new JLabel("v" + AppVersion.VERSION);
         appVersionLabel.setFont(UiFonts.chineseBold(16));
         appVersionLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        java.nio.file.Path runningJar = com.example.service.ClientUpdateInstaller.runningJar();
         refs.coreBuildLabel = new JLabel(coreBuildLine(
-                FileSizes.sizeOf(com.example.service.ClientUpdateInstaller.runningJar()),
-                AppVersion.SOURCE_DIGEST, AppVersion.timeLabel()));
+                FileSizes.sizeOf(runningJar), AppVersion.SOURCE_DIGEST, AppVersion.timeLabel(),
+                jarHasSeedPlugins(runningJar)));
         refs.coreBuildLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
         refs.coreBuildLabel.setFont(UiFonts.chinesePlain(12));
         refs.coreBuildLabel.setForeground(NightTheme.MUTED);
@@ -278,7 +279,15 @@ public class PanelFactory {
 
     /** 同上，再接提交時間：「主程式 2.8 MB · 建置 a1b2c3d · 2026-12-05 12:27」。 */
     static String coreBuildLine(long jarBytes, String digest, String time) {
-        String base = coreBuildLineBase(jarBytes, digest);
+        return coreBuildLine(jarBytes, digest, time, null);
+    }
+
+    /**
+     * #1457 標明目前執行的是哪一版：{@code fullJar} 為 true 顯示「完整版 6.2 MB」、false 顯示「瘦身版 1.6 MB」，
+     * null（例如 IDE 啟動、讀不到 jar）照舊顯示「主程式」。
+     */
+    static String coreBuildLine(long jarBytes, String digest, String time, Boolean fullJar) {
+        String base = coreBuildLineBase(jarBytes, digest, fullJar);
         String t = time == null ? "" : time.trim();
         if (t.isEmpty()) {
             return base;
@@ -286,10 +295,11 @@ public class PanelFactory {
         return base.isEmpty() ? t : base + " · " + t;
     }
 
-    private static String coreBuildLineBase(long jarBytes, String digest) {
+    private static String coreBuildLineBase(long jarBytes, String digest, Boolean fullJar) {
         StringBuilder sb = new StringBuilder();
         if (jarBytes >= 0) {
-            sb.append("主程式 ").append(FileSizes.format(jarBytes));
+            String kind = fullJar == null ? "主程式" : (fullJar ? "完整版" : "瘦身版");
+            sb.append(kind).append(' ').append(FileSizes.format(jarBytes));
         }
         String d = digest == null ? "" : digest.trim();
         if (!d.isEmpty()) {
@@ -299,6 +309,28 @@ public class PanelFactory {
             sb.append("建置 ").append(d, 0, Math.min(7, d.length()));
         }
         return sb.toString();
+    }
+
+    /**
+     * #1457 jar 內有 {@code seed-plugins/}（外掛種子）就是完整版 {@code SysHelper.jar}，否則是瘦身版；
+     * 不看檔名。讀不到 jar（IDE 啟動等）回 null。
+     */
+    static Boolean jarHasSeedPlugins(java.nio.file.Path jar) {
+        if (jar == null || !java.nio.file.Files.isRegularFile(jar)) {
+            return null;
+        }
+        String prefix = com.example.plugin.PluginFolder.SEED_PREFIX.substring(1);
+        try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(jar.toFile())) {
+            java.util.Enumeration<? extends java.util.zip.ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                if (entries.nextElement().getName().startsWith(prefix)) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (java.io.IOException | RuntimeException e) {
+            return null;
+        }
     }
 
     /** 子分頁內容貼在上方，下方留白，背景圖才透得出來。 */

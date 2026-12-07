@@ -66,7 +66,7 @@ public class ClientUpdateInstallerTest {
         System.clearProperty(ClientUpdateInstaller.JPACKAGE_APP_PATH_PROPERTY);
         try {
             assertEquals(ClientUpdateInstaller.defaultJar(), ClientUpdateInstaller.installTarget());
-            assertEquals("SKLbaby.jar", ClientUpdateInstaller.defaultJar().getFileName().toString());
+            assertEquals("SysHelper.jar", ClientUpdateInstaller.defaultJar().getFileName().toString());
             assertEquals(".punchclock", ClientUpdateInstaller.defaultJar().getParent().getFileName().toString());
         } finally {
             restore(ClientUpdateInstaller.BUNDLED_JAR_PROPERTY, bundled);

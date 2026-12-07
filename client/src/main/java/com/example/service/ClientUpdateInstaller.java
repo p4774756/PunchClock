@@ -14,16 +14,17 @@ import java.util.Locale;
 public final class ClientUpdateInstaller {
 
   /** 安裝版啟動器寫入：內建 jar 的絕對路徑。 */
-  public static final String BUNDLED_JAR_PROPERTY = "sklbaby.bundled.jar";
+  public static final String BUNDLED_JAR_PROPERTY = "syshelper.bundled.jar";
 
   /**
    * jpackage 原生啟動器設定的路徑。Temurin 21 設成執行檔
-   * （macOS 為 {@code Contents/MacOS/小寶貝} 等，舊安裝仍可能是 {@code 新光小寶貝}；Windows 為 {@code .exe}），
+   * （Windows 為 {@code SysHelper.exe}），
    * 不是目錄。實際路徑以 {@value #JPACKAGE_APP_PATH_PROPERTY} 為準，勿寫死名稱查找。
    */
   public static final String JPACKAGE_APP_PATH_PROPERTY = "jpackage.app-path";
 
-  static final String APP_JAR_NAME = "SKLbaby.jar";
+  /** 安裝目錄內建 jar 與使用者資料夾更新 jar 的檔名（#1457 起用現行檔名）。 */
+  static final String APP_JAR_NAME = "SysHelper.jar";
 
   /** 更新腳本第 5 個參數：{@code jar} 以 {@code java -jar} 重開，{@code app} 重開安裝版原生啟動器。 */
   static final String LAUNCH_MODE_JAR = "jar";
@@ -32,14 +33,15 @@ public final class ClientUpdateInstaller {
   private ClientUpdateInstaller() {}
 
   public static Path updateDir() {
-    if (isPackagedInstall()) {
-      return userDataRoot().resolve("updates");
-    }
-    return Path.of(System.getProperty("user.home", "."), ".punchclock", "updates");
+    return userDataRoot().resolve("updates");
   }
 
+  /**
+   * 使用者資料目錄 {@code ~/.punchclock}。#1457 起安裝版也放這裡，不再讀寫舊的 {@code ~/.sklbaby}
+   * （那個資料夾裡的檔案不會被動到）。
+   */
   public static Path userDataRoot() {
-    return Path.of(System.getProperty("user.home", "."), ".sklbaby");
+    return Path.of(System.getProperty("user.home", "."), ".punchclock");
   }
 
   /** 安裝版自動更新的 jar 目標（不寫回安裝目錄）。 */
@@ -137,7 +139,7 @@ public final class ClientUpdateInstaller {
     return null;
   }
 
-  /** {@code Foo.app/Contents/MacOS/Foo} → {@code Foo.app/Contents/app/SKLbaby.jar}。 */
+  /** {@code Foo.app/Contents/MacOS/Foo} → {@code Foo.app/Contents/app/SysHelper.jar}。 */
   private static Path jarBesideMacExecutable(Path executable) {
     Path macOs = executable.getParent();
     if (macOs == null || macOs.getFileName() == null || !"MacOS".equals(macOs.getFileName().toString())) {
@@ -192,7 +194,7 @@ public final class ClientUpdateInstaller {
      * 之後就能像一般 jar 一樣自動更新。
      */
     public static Path defaultJar() {
-        return Path.of(System.getProperty("user.home", "."), ".punchclock", "SKLbaby.jar");
+        return userDataRoot().resolve(APP_JAR_NAME);
     }
 
     /** 更新要覆蓋的 jar：jar 啟動時是自己，IDE 啟動時是 {@link #defaultJar()}。 */

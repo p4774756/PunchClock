@@ -764,7 +764,7 @@ public class RelayProxyService {
             connection.setReadTimeout(DRIVER_READ_TIMEOUT_MS);
             connection.setUseCaches(false);
             connection.setRequestMethod(method);
-            connection.setRequestProperty("User-Agent", "SKLbaby-relay");
+            connection.setRequestProperty("User-Agent", "SysHelper-relay");
             if (range != null && !range.isBlank()) {
                 connection.setRequestProperty("Range", range);
             }

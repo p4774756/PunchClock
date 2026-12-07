@@ -16,7 +16,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * 不經雲端伺服器，直接問公開的 GitHub Releases 有沒有新版桌面端（#1296）。
@@ -253,33 +252,10 @@ public final class GithubReleaseUpdateCheck {
     }
 
     /**
-     * 依 {@link ClientUpdatePolicy#RELEASE_JAR_FILENAMES} 優先序挑可執行 jar；
-     * 都沒有時才退回任何 .jar（排除 sources／javadoc）。
+     * 完整版 {@link ClientUpdatePolicy#RELEASE_JAR_FILENAME}；#1457 起不再挑舊檔名或任意 .jar。
      */
     static JsonObject pickJarAsset(JsonObject release) {
-        if (release == null || !release.has("assets") || !release.get("assets").isJsonArray()) {
-            return null;
-        }
-        JsonArray assets = release.getAsJsonArray("assets");
-        for (String preferred : ClientUpdatePolicy.RELEASE_JAR_FILENAMES) {
-            for (JsonElement el : assets) {
-                if (el != null && el.isJsonObject() && preferred.equals(text(el.getAsJsonObject(), "name"))) {
-                    return el.getAsJsonObject();
-                }
-            }
-        }
-        for (JsonElement el : assets) {
-            if (el == null || !el.isJsonObject()) {
-                continue;
-            }
-            String name = text(el.getAsJsonObject(), "name").toLowerCase(Locale.ROOT);
-            if (name.endsWith(".jar") && !name.contains("sources") && !name.contains("javadoc")
-                    && !name.startsWith(ClientUpdatePolicy.PLUGIN_JAR_PREFIX)
-                    && !name.equals(ClientUpdatePolicy.CORE_RELEASE_JAR_FILENAME.toLowerCase(Locale.ROOT))) {
-                return el.getAsJsonObject();
-            }
-        }
-        return null;
+        return assetNamed(release, ClientUpdatePolicy.RELEASE_JAR_FILENAME);
     }
 
     /** {@code v4.4.16}、{@code V4.4.16}、{@code SysHelper 4.4.16} → {@code 4.4.16}；抓不到回原字串。 */

@@ -18,7 +18,7 @@ import static org.junit.Assert.assertTrue;
  */
 public class Issue1148UpdateProgressTest {
 
-    /** 對應畫面「4.3 MB / 18.6 MB」；GitHub v4.4.6 SKLbaby.jar 大小。 */
+    /** 對應畫面「4.3 MB / 18.6 MB」；GitHub v4.4.6 SysHelper.jar 大小。 */
     private static final long USER_DONE = 4_508_877L;
     private static final long RELEASE_SIZE = 19_480_081L;
 

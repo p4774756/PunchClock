@@ -78,7 +78,11 @@ public class GithubReleaseUpdateCheckTest {
         String onlyOther = release("v1.2.3", false, false, "",
                 asset("v1.2.3", "Tool-sources.jar", 10, "sha256:" + SHA) + ","
                         + asset("v1.2.3", "Tool.jar", 20, "sha256:" + SHA));
-        assertEquals("Tool.jar", GithubReleaseUpdateCheck.pickJarAsset(obj(onlyOther)).get("name").getAsString());
+        assertNull(GithubReleaseUpdateCheck.pickJarAsset(obj(onlyOther)));
+
+        // #1457 只有舊檔名 SKLbaby.jar 時不再當成更新目標
+        String legacyOnly = release("v1.2.3", false, false, "", asset("v1.2.3", "SKLbaby.jar", 20, "sha256:" + SHA));
+        assertNull(GithubReleaseUpdateCheck.pickJarAsset(obj(legacyOnly)));
 
         String none = release("v1.2.3", false, false, "", asset("v1.2.3", "x-sources.jar", 10, "sha256:" + SHA));
         assertNull(GithubReleaseUpdateCheck.pickJarAsset(obj(none)));

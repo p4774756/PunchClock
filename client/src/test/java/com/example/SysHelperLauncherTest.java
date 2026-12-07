@@ -18,35 +18,35 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-public class SklbabyLauncherTest {
+public class SysHelperLauncherTest {
 
     @Test
     public void pickJarPrefersNewerUserCopy() throws Exception {
         Path bundled = jarWithDigest("4.0.0", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "2026-01-01T00:00:00Z");
         Path user = jarWithDigest("4.0.1", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "2026-02-01T00:00:00Z");
-        assertEquals(user, SklbabyLauncher.pickJar(bundled, user));
+        assertEquals(user, SysHelperLauncher.pickJar(bundled, user));
     }
 
     @Test
     public void pickJarKeepsBundledWhenUserIsOlder() throws Exception {
         Path bundled = jarWithDigest("4.0.2", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "2026-02-01T00:00:00Z");
         Path user = jarWithDigest("4.0.0", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "2026-01-01T00:00:00Z");
-        assertEquals(bundled, SklbabyLauncher.pickJar(bundled, user));
+        assertEquals(bundled, SysHelperLauncher.pickJar(bundled, user));
     }
 
     @Test
     public void quarantineRenamesBrokenUserJar() throws Exception {
         Path home = Files.createTempDirectory("sklbaby-test-home");
-        Path user = home.resolve(".sklbaby/app/SKLbaby.jar");
+        Path user = home.resolve(".punchclock/app/SysHelper.jar");
         Files.createDirectories(user.getParent());
         Files.writeString(user, "broken", StandardCharsets.UTF_8);
         String previousHome = System.getProperty("user.home");
         System.setProperty("user.home", home.toString());
         try {
-            SklbabyLauncher.quarantineBrokenUserJar(ClientUpdateInstaller.userAppJar());
+            SysHelperLauncher.quarantineBrokenUserJar(ClientUpdateInstaller.userAppJar());
             assertFalse(Files.exists(user));
             try (var stream = Files.list(user.getParent())) {
-                assertTrue(stream.anyMatch(p -> p.getFileName().toString().startsWith("SKLbaby.jar.bad-")));
+                assertTrue(stream.anyMatch(p -> p.getFileName().toString().startsWith("SysHelper.jar.bad-")));
             }
         } finally {
             if (previousHome != null) {
@@ -59,8 +59,8 @@ public class SklbabyLauncherTest {
     public void macExecutableChoosesNewerUserJarForLaunch() throws Exception {
         Path home = Files.createTempDirectory("sklbaby-launch-home");
         Path root = Files.createTempDirectory("sklbaby-launch-app");
-        Path executable = root.resolve("新光小寶貝.app/Contents/MacOS/新光小寶貝");
-        Path bundled = root.resolve("新光小寶貝.app/Contents/app/SKLbaby.jar");
+        Path executable = root.resolve("SysHelper.app/Contents/MacOS/SysHelper");
+        Path bundled = root.resolve("SysHelper.app/Contents/app/SysHelper.jar");
         Files.createDirectories(executable.getParent());
         Files.createDirectories(bundled.getParent());
         Files.writeString(executable, "launcher");
@@ -68,7 +68,7 @@ public class SklbabyLauncherTest {
                 jarWithDigest("4.0.0", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "2026-01-01T00:00:00Z"),
                 bundled,
                 StandardCopyOption.REPLACE_EXISTING);
-        Path user = home.resolve(".sklbaby/app/SKLbaby.jar");
+        Path user = home.resolve(".punchclock/app/SysHelper.jar");
         Files.createDirectories(user.getParent());
         Files.copy(
                 jarWithDigest("4.0.1", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "2026-02-01T00:00:00Z"),
@@ -81,7 +81,7 @@ public class SklbabyLauncherTest {
         System.clearProperty(ClientUpdateInstaller.BUNDLED_JAR_PROPERTY);
         System.setProperty(ClientUpdateInstaller.JPACKAGE_APP_PATH_PROPERTY, executable.toString());
         try {
-            SklbabyLauncher.LaunchChoice choice = SklbabyLauncher.chooseLaunch();
+            SysHelperLauncher.LaunchChoice choice = SysHelperLauncher.chooseLaunch();
             assertEquals(user.toAbsolutePath().normalize(), choice.chosen.toAbsolutePath().normalize());
             assertEquals(bundled.toAbsolutePath().normalize(), choice.bundled);
             assertEquals(bundled.toAbsolutePath().normalize().toString(),
@@ -108,7 +108,7 @@ public class SklbabyLauncherTest {
             out.write(props.getBytes(StandardCharsets.UTF_8));
             out.closeEntry();
         }
-        try (URLClassLoader loader = SklbabyLauncher.loaderFor(jar)) {
+        try (URLClassLoader loader = SysHelperLauncher.loaderFor(jar)) {
             Class<?> version = Class.forName("com.example.AppVersion", true, loader);
             String label = (String) version.getMethod("displayLabel").invoke(null);
             assertTrue(label.startsWith("v9.9.9 · ccccccc"));

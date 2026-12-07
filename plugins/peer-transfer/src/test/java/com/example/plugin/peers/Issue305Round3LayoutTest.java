@@ -47,7 +47,7 @@ public class Issue305Round3LayoutTest {
             + "跳過日期移進每日排程。\n"
             + "名稱套用後會顯示已儲存。\n"
             + "底部分頁的迷你按鈕跟其他分頁同一套。\n"
-            + "下載檔名改成 SKLbaby.jar。";
+            + "下載檔名改成 SysHelper.jar。";
 
     @Test
     public void defaultAndMinShellKeepFailingRowsOnOneLine() throws Exception {

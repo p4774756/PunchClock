@@ -228,7 +228,7 @@ public class HeartbeatServiceCommandParseTest {
     @Test
     public void parseUpdateNotice_requiresGithubUrlHashAndSize() {
         String sha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-        String path = "https://github.com/p4774756/PunchClock/releases/download/v1.8.0/SKLbaby.jar";
+        String path = "https://github.com/p4774756/PunchClock/releases/download/v1.8.0/SysHelper.jar";
         String body = "{\"update\":{\"version\":\"1.8.0\",\"sha256\":\"" + sha
                 + "\",\"size\":12,\"path\":\"" + path + "\"}}";
         UpdateNotice notice = HeartbeatService.parseUpdateNotice(body);

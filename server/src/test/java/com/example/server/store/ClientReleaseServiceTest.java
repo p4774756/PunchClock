@@ -13,9 +13,9 @@ import static org.junit.Assert.assertSame;
 public class ClientReleaseServiceTest {
 
     private static final ClientRelease ONE = new ClientRelease("1.0.0", "", "a".repeat(64), 1L,
-            "https://github.com/p4774756/PunchClock/releases/download/v1.0.0/SKLbaby.jar", List.of());
+            "https://github.com/p4774756/PunchClock/releases/download/v1.0.0/SysHelper.jar", List.of());
     private static final ClientRelease TWO = new ClientRelease("2.0.0", "", "b".repeat(64), 2L,
-            "https://github.com/p4774756/PunchClock/releases/download/v2.0.0/SKLbaby.jar", List.of());
+            "https://github.com/p4774756/PunchClock/releases/download/v2.0.0/SysHelper.jar", List.of());
 
     @Test
     public void cachesFreshResultForTtl() throws Exception {
