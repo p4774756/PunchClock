@@ -1,6 +1,7 @@
 package com.example.plugin.acupoints;
 
 import com.example.ui.CandyButton;
+import com.example.ui.CandyCheckBox;
 import com.example.ui.CandyComboBox;
 import com.example.ui.CandyScrollBar;
 import com.example.ui.CandyTextField;
@@ -31,7 +32,7 @@ import java.util.Objects;
 import java.util.prefs.Preferences;
 
 /**
- * #1462「穴位查找」分頁：左邊切換依部位／依經絡、搜尋與清單；右邊正面／背面人形圖亮點（#1490 選頭頸、腕、踝等部位
+ * #1462「穴位查找」分頁：左邊切換依部位／依經絡、搜尋與清單；右邊正面／背面人形圖亮點（#1506 依經絡時另畫走向連線與箭頭）（#1490 選頭頸、腕、踝等部位
  * 或單一穴位時自動換成頭臉、手、腳或側面特寫）；下方單穴詳情（取穴放最上面）。
  * 只用畫面提示，不跳視窗、不搶焦點、不出聲。上次的分類與選中的穴位記在 Preferences。
  */
@@ -44,10 +45,12 @@ public final class AcupointsPanel extends JPanel {
     static final String KEY_REGION = "region";
     static final String KEY_MERIDIAN = "meridian";
     static final String KEY_POINT = "point";
+    static final String KEY_FLOW = "flow";
 
     static final String REGION_LABEL = "依部位";
     static final String MERIDIAN_LABEL = "依經絡";
     static final String SEARCH_HINT = "搜尋穴名、注音或代碼";
+    static final String FLOW_TOGGLE_LABEL = "顯示走向";
     static final String EMPTY_DETAIL = "點左邊清單或圖上的紅點，這裡會顯示取穴方式";
 
     /** 清單的一列：穴位，或背部的「背俞穴」小標題（不能選）。 */
@@ -113,6 +116,12 @@ public final class AcupointsPanel extends JPanel {
     private final JScrollPane pointScroll;
     private final JPanel figures;
     private final javax.swing.JComponent detail;
+    /** #1506 依經絡時顯示走向說明與「顯示走向」開關（預設開）。 */
+    private final CandyCheckBox flowToggle = new CandyCheckBox(FLOW_TOGGLE_LABEL, true);
+    private final JTextArea flowSummary = new JTextArea();
+    private final JTextArea flowLinks = new JTextArea();
+    private final JPanel flowPanel = new JPanel(new BorderLayout(0, 2));
+    private final JPanel bottom = new JPanel(new BorderLayout(0, 6));
     private Boolean wideLayout;
 
     /** 寬度夠時左欄放分類清單；預設視窗（380 寬）改成上方下拉選單＋左側窄清單。 */
@@ -316,6 +325,11 @@ public final class AcupointsPanel extends JPanel {
         detail.add(locText, BorderLayout.CENTER);
         detail.add(facts, BorderLayout.SOUTH);
 
+        buildFlowPanel(main, bold);
+        bottom.setOpaque(false);
+        bottom.add(flowPanel, BorderLayout.NORTH);
+        bottom.add(detail, BorderLayout.CENTER);
+
         addComponentListener(new java.awt.event.ComponentAdapter() {
             @Override
             public void componentResized(java.awt.event.ComponentEvent e) {
@@ -353,7 +367,7 @@ public final class AcupointsPanel extends JPanel {
             JPanel right = new JPanel(new BorderLayout(0, 6));
             right.setOpaque(false);
             right.add(figures, BorderLayout.CENTER);
-            right.add(detail, BorderLayout.SOUTH);
+            right.add(bottom, BorderLayout.SOUTH);
             setLayout(new BorderLayout(8, 0));
             add(left, BorderLayout.WEST);
             add(right, BorderLayout.CENTER);
@@ -374,7 +388,7 @@ public final class AcupointsPanel extends JPanel {
             setLayout(new BorderLayout(0, 6));
             add(top, BorderLayout.NORTH);
             add(middle, BorderLayout.CENTER);
-            add(detail, BorderLayout.SOUTH);
+            add(bottom, BorderLayout.SOUTH);
         }
         revalidate();
         repaint();
@@ -413,6 +427,9 @@ public final class AcupointsPanel extends JPanel {
             meridian = data.meridians().get(0).id();
         }
         mode = m;
+        if (prefs != null) {
+            flowToggle.setSelected(!"0".equals(prefs.get(KEY_FLOW, "1")));
+        }
         group = m == Mode.REGION ? data.region(region) : data.meridian(meridian);
         rememberedRegion = region;
         rememberedMeridian = meridian;
@@ -510,6 +527,7 @@ public final class AcupointsPanel extends JPanel {
         }
         setLit(lit);
         showSet(mode == Mode.REGION ? data.setForRegion(g.id()) : data.setForMeridian(g));
+        applyFlow();
     }
 
     void selectGroup(String id) {
@@ -541,6 +559,76 @@ public final class AcupointsPanel extends JPanel {
         }
         setLit(hits);
         showSet(data.set(AcupointData.BODY_SET));
+        applyFlow();
+    }
+
+    private void buildFlowPanel(Font main, Font bold) {
+        flowPanel.setOpaque(false);
+        JLabel title = new JLabel("走向");
+        title.setFont(UiFonts.chineseBold(12));
+        title.setForeground(CandyTheme.MUTED);
+        flowToggle.setFont(UiFonts.chinesePlain(12));
+        flowToggle.setOpaque(false);
+        flowToggle.setFocusable(false);
+        flowToggle.setToolTipText("在人形圖上畫出這條經的走向連線與箭頭");
+        flowToggle.addActionListener(e -> {
+            save(KEY_FLOW, flowToggle.isSelected() ? "1" : "0");
+            applyFlow();
+        });
+        JPanel head = new JPanel(new BorderLayout(6, 0));
+        head.setOpaque(false);
+        head.add(title, BorderLayout.WEST);
+        head.add(flowToggle, BorderLayout.EAST);
+        for (JTextArea area : new JTextArea[]{flowSummary, flowLinks}) {
+            area.setLineWrap(true);
+            area.setWrapStyleWord(false);
+            area.setEditable(false);
+            area.setFocusable(false);
+            area.setOpaque(false);
+            area.putClientProperty(CandyTextField.MARK, Boolean.TRUE);
+            area.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 0));
+            area.setFont(UiFonts.chinesePlain(12));
+        }
+        flowSummary.setForeground(CandyTheme.INK);
+        flowLinks.setForeground(CandyTheme.MUTED);
+        JPanel texts = new JPanel(new BorderLayout(0, 1));
+        texts.setOpaque(false);
+        texts.add(flowSummary, BorderLayout.NORTH);
+        texts.add(flowLinks, BorderLayout.CENTER);
+        flowPanel.add(head, BorderLayout.NORTH);
+        flowPanel.add(texts, BorderLayout.CENTER);
+        flowPanel.setBorder(BorderFactory.createEmptyBorder(0, 2, 0, 2));
+        flowPanel.setVisible(false);
+    }
+
+    /**
+     * #1506 依經絡瀏覽時：資訊區寫這條經的走向說明（含前後交接的經絡），人形圖畫走向連線與箭頭；
+     * 依部位、搜尋時都不顯示。
+     */
+    private void applyFlow() {
+        boolean browsingMeridian = mode == Mode.MERIDIAN && group != null && search.getText().trim().isEmpty();
+        flowPanel.setVisible(browsingMeridian);
+        java.util.List<java.util.List<AcupointData.Point>> paths = java.util.Collections.emptyList();
+        if (browsingMeridian) {
+            flowSummary.setText(MeridianFlow.summary(data, group));
+            String links = MeridianFlow.links(data, group);
+            flowLinks.setText(links);
+            flowLinks.setVisible(!links.isEmpty());
+            flowToggle.setVisible(MeridianFlow.info(group.id()) != null);
+            if (flowToggle.isSelected()) {
+                paths = MeridianFlow.paths(data, group);
+            }
+        }
+        for (FigureView fv : views.values()) {
+            fv.setFlow(paths, this::viewName);
+        }
+        flowPanel.revalidate();
+        flowPanel.repaint();
+    }
+
+    private String viewName(String viewId) {
+        AcupointData.View v = data.view(viewId);
+        return v == null ? viewId : v.name();
     }
 
     void setSearchText(String text) {
@@ -717,6 +805,23 @@ public final class AcupointsPanel extends JPanel {
 
     JList<AcupointData.Group> groupList() {
         return groupList;
+    }
+
+    CandyCheckBox flowToggle() {
+        return flowToggle;
+    }
+
+    /** 走向說明區是否顯示中。 */
+    boolean flowPanelShowing() {
+        return flowPanel.isVisible();
+    }
+
+    String flowSummaryText() {
+        return flowPanel.isVisible() ? flowSummary.getText() : "";
+    }
+
+    String flowLinksText() {
+        return flowPanel.isVisible() && flowLinks.isVisible() ? flowLinks.getText() : "";
     }
 
     String locText() {
