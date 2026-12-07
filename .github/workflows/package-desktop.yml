@@ -4,9 +4,11 @@
 # - SysHelper-core.jar：不含外掛的主程式，新版更新器用（#1361）。
 # - syshelper-plugin-*.jar 與 plugins.json：各外掛與清單（id、version、url、sha256、size），
 #   新版更新器逐一比對，只下載有變動的外掛。
-# workflow_dispatch 乾跑：Actions →「Package desktop installers」→ Run workflow，只產 jar artifact、
+# - SysHelper-win.exe（#1492）：Windows 安裝檔，內附 Java 執行環境，只裝給目前使用者（不需管理員權限）。
+#   安裝版的 App 內更新只換主程式 jar，不必重新下載 exe。
+# workflow_dispatch 乾跑：Actions →「Package desktop installers」→ Run workflow，只產 jar／exe artifact、
 # 不建正式 Release。不要用 workflow_dispatch 取代正式發版。
-# 正式發行不再建 dmg／exe（Playwright driver 已改第一次使用時下載，不再打進 jar）。
+# 不建 dmg（Mac 用 jar 即可）。
 
 name: Package desktop installers
 
@@ -35,7 +37,7 @@ jobs:
           else
             gh release create "${GITHUB_REF_NAME}" \
               --title "SysHelper ${GITHUB_REF_NAME#v}" \
-              --notes "SysHelper.jar（需先安裝 Java 11 或以上，內含所有外掛）。同時附上相同內容的 SKLbaby.jar，供舊版自動更新使用；SysHelper-core.jar、syshelper-plugin-*.jar 與 plugins.json 供新版更新器逐一更新。" \
+              --notes "SysHelper.jar（需先安裝 Java 11 或以上，內含所有外掛）。同時附上相同內容的 SKLbaby.jar，供舊版自動更新使用；SysHelper-core.jar、syshelper-plugin-*.jar 與 plugins.json 供新版更新器逐一更新。SysHelper-win.exe 為 Windows 安裝檔（內附 Java，不需管理員權限）。" \
               --latest
           fi
 
@@ -94,3 +96,77 @@ jobs:
         run: |
           TAG="${{ github.event.release.tag_name }}"
           gh release upload "$TAG" dist/* --clobber
+
+  package-windows:
+    needs: create-release
+    if: always() && !cancelled() && (needs.create-release.result == 'success' || needs.create-release.result == 'skipped')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (jlink/jpackage)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Set up Node (ico)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      # JDK 21 的 jpackage 打 exe 需要 WiX 3（candle.exe／light.exe）；runner 沒有就用 choco 裝。
+      - name: Ensure WiX Toolset 3
+        shell: pwsh
+        run: |
+          if (Get-Command candle.exe -ErrorAction SilentlyContinue) {
+            Write-Host "WiX already on PATH"
+            exit 0
+          }
+          $wix = Get-ChildItem "${env:ProgramFiles(x86)}" -Directory -Filter "WiX Toolset v3*" -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
+          if (-not $wix) {
+            choco install wixtoolset -y --no-progress
+            $wix = Get-ChildItem "${env:ProgramFiles(x86)}" -Directory -Filter "WiX Toolset v3*" | Sort-Object Name -Descending | Select-Object -First 1
+          }
+          if (-not $wix) { throw "WiX Toolset 3 not found" }
+          Write-Host "Using $($wix.FullName)"
+          "$($wix.FullName)\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Build full jar (bytecode 11)
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then VERSION="$(mvn -q -pl client -DforceStdout help:evaluate -Dexpression=project.version)"; fi
+          mvn -B -q versions:set -DnewVersion="$VERSION" -DgenerateBackupPoms=false
+          mvn -B -q -pl client-dist -am package -DskipTests -P '!git-commit-time'
+          ls -l client/target/SysHelper.jar
+
+      - name: Build .ico
+        shell: bash
+        run: |
+          npm install --no-save to-ico pngjs
+          node scripts/package-desktop-windows-icon.mjs client/src/main/resources/icons/app-icon-512.png build/desktop/app-icon.ico
+
+      - name: jlink + jpackage (.exe)
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then VERSION="$(mvn -q -pl client -DforceStdout help:evaluate -Dexpression=project.version)"; fi
+          bash scripts/package-desktop-jlink-jpackage.sh build/desktop/app-icon.ico exe "$VERSION"
+          ls -l build/desktop/SysHelper-win.exe
+
+      - name: Upload exe workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SysHelper-win-exe
+          path: build/desktop/SysHelper-win.exe
+          if-no-files-found: error
+
+      - name: Upload exe to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${GITHUB_REF_NAME}" build/desktop/SysHelper-win.exe --clobber

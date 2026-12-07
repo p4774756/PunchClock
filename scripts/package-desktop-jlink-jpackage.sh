@@ -2,16 +2,18 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-JAR="$ROOT/client/target/SKLbaby.jar"
+# #1492 安裝版內建完整版 SysHelper.jar（含外掛種子，第一次開就有全部工具）；
+# 之後 App 內更新只換使用者資料夾的主程式 jar，不用重新下載安裝檔。
+JAR="$ROOT/client/target/SysHelper.jar"
 RUNTIME_IMAGE="$ROOT/build/desktop-runtime"
 DESKTOP_BUILD="$ROOT/build/desktop"
-APP_NAME="小寶貝"
+APP_NAME="SysHelper"
 MAIN_CLASS="com.example.SklbabyLauncher"
 ICON="${1:?icon file (.icns or .ico)}"
 # macOS 請用 client/packaging/macos/AppIcon.icns（已依 Big Sur 格線留邊）。
 PACKAGE_TYPE="${2:?dmg|exe}"
 VERSION="${3:-4.0.0}"
-DMG_NAME="${4:-SKLbaby-mac.dmg}"
+DMG_NAME="${4:-SysHelper-mac.dmg}"
 # jpackage 只接受數字版號。tag v4.0.0-r2 這類重跑標記去掉後綴。
 VERSION="${VERSION%%-*}"
 
@@ -60,7 +62,7 @@ fi
 mkdir -p "$DESKTOP_BUILD"
 rm -rf "$RUNTIME_IMAGE"
 
-PACK_JAR="$DESKTOP_BUILD/SKLbaby-pack.jar"
+PACK_JAR="$DESKTOP_BUILD/SysHelper-pack.jar"
 cp "$JAR" "$PACK_JAR"
 trim_playwright_driver "$PACK_JAR" "$PACKAGE_TYPE"
 
@@ -90,18 +92,16 @@ jlink \
 INPUT_DIR="$DESKTOP_BUILD/input"
 rm -rf "$INPUT_DIR"
 mkdir -p "$INPUT_DIR"
+# 安裝目錄內的 jar 名沿用 SKLbaby.jar（ClientUpdateInstaller.APP_JAR_NAME 以此找內建版，使用者看不到）。
 cp "$PACK_JAR" "$INPUT_DIR/SKLbaby.jar"
 
-# Windows jpackage 對非 ASCII --name 會失敗；macOS 仍用「小寶貝」。
+# Windows jpackage 對非 ASCII --name 會失敗；名稱保持 ASCII。
 JPACKAGE_NAME="$APP_NAME"
-if [[ "$PACKAGE_TYPE" == "exe" ]]; then
-  JPACKAGE_NAME="SKLbaby"
-fi
 
 JPACKAGE_ARGS=(
   --name "$JPACKAGE_NAME"
   --app-version "$VERSION"
-  --vendor "Oki Reef"
+  --vendor "SysHelper"
   --input "$INPUT_DIR"
   --main-jar SKLbaby.jar
   --main-class "$MAIN_CLASS"
@@ -133,8 +133,16 @@ if [[ "$PACKAGE_TYPE" == "dmg" ]]; then
   hdiutil create -quiet -volname "$APP_NAME" -srcfolder "$STAGE" -ov -format UDBZ "$OUT_FILE"
 elif [[ "$PACKAGE_TYPE" == "exe" ]]; then
   rm -f "$DESKTOP_BUILD"/*.exe
-  JPACKAGE_ARGS+=(--description "SKLbaby desktop client")
-  jpackage "${JPACKAGE_ARGS[@]}" --type exe --win-dir-chooser --win-menu --win-shortcut --dest "$DESKTOP_BUILD"
+  JPACKAGE_ARGS+=(--description "SysHelper desktop utility")
+  # #1492 只裝給目前使用者（不需要管理員權限）、可選安裝位置、建立開始功能表捷徑。
+  # 固定 upgrade UUID，新版安裝檔會直接覆蓋舊版。
+  jpackage "${JPACKAGE_ARGS[@]}" --type exe \
+    --win-per-user-install \
+    --win-dir-chooser \
+    --win-menu \
+    --win-menu-group "SysHelper" \
+    --win-upgrade-uuid "8f7c2d4e-4b1a-4c55-9e0e-1492a5e1c0de" \
+    --dest "$DESKTOP_BUILD"
   produced="$DESKTOP_BUILD/${JPACKAGE_NAME}-${VERSION}.exe"
   # Windows 上腳本與檔名編碼可能對不上中文，改抓這次唯一的 exe。
   if [[ ! -f "$produced" ]]; then
@@ -145,7 +153,7 @@ elif [[ "$PACKAGE_TYPE" == "exe" ]]; then
     ls -la "$DESKTOP_BUILD" >&2 || true
     exit 1
   fi
-  OUT_FILE="$DESKTOP_BUILD/SKLbaby-win.exe"
+  OUT_FILE="$DESKTOP_BUILD/${WIN_EXE_NAME:-SysHelper-win.exe}"
   mv -f "$produced" "$OUT_FILE"
 else
   echo "Unsupported package type: $PACKAGE_TYPE" >&2
@@ -159,9 +167,9 @@ fi
 
 bytes="$(wc -c < "$OUT_FILE" | tr -d ' ')"
 echo "Built $OUT_FILE ($bytes bytes)"
-max_bytes=$((60 * 1024 * 1024))
+max_bytes=$((90 * 1024 * 1024))
 min_bytes=$((15 * 1024 * 1024))
 if (( bytes > max_bytes || bytes < min_bytes )); then
-  echo "Installer size $bytes is outside 15–60 MiB" >&2
+  echo "Installer size $bytes is outside 15–90 MiB" >&2
   exit 1
 fi
