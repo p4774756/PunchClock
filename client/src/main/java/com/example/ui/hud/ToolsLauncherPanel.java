@@ -265,6 +265,7 @@ final class ToolsLauncherPanel extends JPanel {
             this.item = item;
             this.icon = TabNavIcon.iconForPlugin(item.id(), item.iconId());
             setPreferredSize(new Dimension(CARD_W, CARD_H));
+            setFocusable(false);
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             String tip = item.tooltip().isEmpty() ? item.label() : item.label() + "：" + item.tooltip();
             setToolTipText(tip);
@@ -281,9 +282,13 @@ final class ToolsLauncherPanel extends JPanel {
                     repaint();
                 }
 
+                // 不靠 mouseClicked：第一次進工具頁時焦點轉移或指標微移，AWT 會吃掉 clicked，
+                // 看起來要點兩下。改在左鍵放開且仍在卡片內時開啟。
                 @Override
-                public void mouseClicked(MouseEvent e) {
-                    if (javax.swing.SwingUtilities.isLeftMouseButton(e) && open != null) {
+                public void mouseReleased(MouseEvent e) {
+                    if (e.getButton() == MouseEvent.BUTTON1 && open != null
+                            && e.getX() >= 0 && e.getY() >= 0
+                            && e.getX() < getWidth() && e.getY() < getHeight()) {
                         open.accept(item);
                     }
                 }
