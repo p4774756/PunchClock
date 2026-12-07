@@ -59,7 +59,7 @@ public class Issue1514SpaceHintTest {
     public void wideAndNarrowPanelsShowTheRightHint() throws Exception {
         Path shots = AqShots.dir("1514");
         SwingUtilities.invokeAndWait(() -> {
-            for (int w : new int[] {900, 360}) {
+            for (int w : new int[] {900, 260}) {
                 Preferences prefs = Preferences.userRoot().node("test-aq-1514-" + w + "-" + System.nanoTime());
                 AquariumPanel p = AqShots.panel(w, 420, prefs);
                 AtomicLong clock = new AtomicLong(10_000);
