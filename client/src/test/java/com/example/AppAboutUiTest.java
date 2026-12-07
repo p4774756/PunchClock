@@ -1,0 +1,117 @@
+package com.example;
+
+import com.example.ui.AboutPanel;
+import com.example.ui.UiFonts;
+import org.junit.Test;
+
+import javax.imageio.ImageIO;
+import javax.swing.SwingUtilities;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+
+/** #1494：關於頁照片從伺服器讀，失敗或讀到 WebP 都留內建那張。 */
+public class AppAboutUiTest {
+
+    private static byte[] png(int rgb) throws IOException {
+        BufferedImage img = new BufferedImage(40, 50, BufferedImage.TYPE_INT_RGB);
+        for (int x = 0; x < 40; x++) {
+            for (int y = 0; y < 50; y++) {
+                img.setRGB(x, y, rgb);
+            }
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", out);
+        return out.toByteArray();
+    }
+
+    @Test
+    public void decodeAcceptsJpegAndPngOnly() throws Exception {
+        assertNotNull(AppAboutUi.decode(new AppAboutUi.PhotoResponse("image/png", png(0xff0000))));
+        assertNull("伺服器預設是 WebP，Java 讀不了，用內建那張",
+                AppAboutUi.decode(new AppAboutUi.PhotoResponse("image/webp", png(0xff0000))));
+        assertNull(AppAboutUi.decode(new AppAboutUi.PhotoResponse("image/png", new byte[0])));
+        assertNull(AppAboutUi.decode(new AppAboutUi.PhotoResponse("image/png", new byte[] {1, 2, 3})));
+        assertNull(AppAboutUi.decode(null));
+    }
+
+    private AboutPanel panel() throws Exception {
+        AboutPanel[] holder = new AboutPanel[1];
+        SwingUtilities.invokeAndWait(() -> holder[0] = new AboutPanel(
+                UiFonts.chinesePlain(13), UiFonts.chineseBold(13), u -> { }));
+        return holder[0];
+    }
+
+    @Test
+    public void customPhotoFromServerReplacesBundledOne() throws Exception {
+        AboutPanel panel = panel();
+        BufferedImage bundled = panel.photo();
+        List<URI> asked = new ArrayList<>();
+        CountDownLatch latch = new CountDownLatch(1);
+        AppAboutUi ui = new AppAboutUi(() -> "https://example.test/", () -> false, s -> { });
+        ui.fetcherOverride = uri -> {
+            asked.add(uri);
+            return new AppAboutUi.PhotoResponse("image/png", png(0x00ff00));
+        };
+        ui.bindPanel(panel);
+        ui.refreshPhoto();
+        long deadline = System.currentTimeMillis() + 5000;
+        while (panel.photo() == bundled && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20);
+        }
+        SwingUtilities.invokeAndWait(() -> latch.countDown());
+        assertTrue(latch.await(1, TimeUnit.SECONDS));
+        assertEquals(List.of(URI.create("https://example.test/api/home-photo")), asked);
+        assertTrue("換成伺服器的圖", panel.photo() != bundled);
+        assertEquals(40, panel.photo().getWidth());
+    }
+
+    @Test
+    public void webpOrFailureKeepsBundledPhoto() throws Exception {
+        for (boolean fail : new boolean[] {false, true}) {
+            AboutPanel panel = panel();
+            BufferedImage bundled = panel.photo();
+            AppAboutUi ui = new AppAboutUi(() -> "not a url", () -> false, s -> { });
+            List<URI> asked = new ArrayList<>();
+            ui.fetcherOverride = uri -> {
+                asked.add(uri);
+                if (fail) {
+                    throw new IOException("offline");
+                }
+                return new AppAboutUi.PhotoResponse("image/webp", new byte[] {1, 2, 3});
+            };
+            ui.bindPanel(panel);
+            ui.refreshPhoto();
+            long deadline = System.currentTimeMillis() + 3000;
+            while (asked.isEmpty() && System.currentTimeMillis() < deadline) {
+                Thread.sleep(20);
+            }
+            Thread.sleep(150);
+            SwingUtilities.invokeAndWait(() -> { });
+            assertSame(bundled, panel.photo());
+            assertEquals("沒設定伺服器就走官方網址",
+                    URI.create(com.example.service.HomeIllustrationLibrary.OFFICIAL_SERVER + "/api/home-photo"),
+                    asked.get(0));
+        }
+    }
+
+    @Test
+    public void linksGoThroughBrowseHook() {
+        AppAboutUi ui = new AppAboutUi(() -> null, () -> false, s -> { });
+        List<String> opened = new ArrayList<>();
+        ui.browseOverride = opened::add;
+        ui.browse(AboutPanel.WEBSITE_URL);
+        assertEquals(List.of(AboutPanel.WEBSITE_URL), opened);
+    }
+}
