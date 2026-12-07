@@ -749,6 +749,20 @@ public final class AquariumSim {
         return torpedoes;
     }
 
+    /**
+     * #1513 對戰模式（伺服器支援時由面板打開）：潛水艇的命中交給伺服器判定（本機不再自己撞艇），
+     * 魚雷穿過魚只嚇散不爆開，速度跟伺服器一樣用缸寬比例，畫面上的命中位置才對得上。
+     */
+    private boolean battle;
+
+    void setBattle(boolean on) {
+        battle = on;
+    }
+
+    boolean battle() {
+        return battle;
+    }
+
     /** 從某台潛水艇的艇鼻發射一顆；同時太多顆時不發。 */
     AquariumTorpedo fireFrom(AquariumSubmarine m) {
         int dir = m.dir < 0 ? -1 : 1;
@@ -775,7 +789,8 @@ public final class AquariumSim {
         for (Iterator<AquariumTorpedo> it = torpedoes.iterator(); it.hasNext(); ) {
             AquariumTorpedo t = it.next();
             t.age += dt;
-            t.x += t.dir * AquariumTorpedo.SPEED * dt;
+            double speed = battle ? AquariumBattleView.TORPEDO_SPEED_NORM * w : AquariumTorpedo.SPEED;
+            t.x += t.dir * speed * dt;
             t.y += Math.sin(t.age * 9) * 3 * dt;
             t.trailClock += dt;
             if (t.trailClock >= 0.06 && bubbles.size() < MAX_BUBBLES) {
@@ -793,7 +808,7 @@ public final class AquariumSim {
                 continue;
             }
             AquariumSubmarine hitSub = null;
-            for (AquariumSubmarine m : allSubs()) {
+            for (AquariumSubmarine m : battle ? java.util.Collections.<AquariumSubmarine>emptyList() : allSubs()) {
                 if (m != t.owner && m.hit(t.x, t.y, 1)) {
                     hitSub = m;
                     break;
@@ -814,7 +829,14 @@ public final class AquariumSim {
                     break;
                 }
             }
-            if (fish != null) {
+            if (fish != null && battle) {
+                // #1513 對戰中魚雷穿過魚：只嚇散（每顆一次），繼續飛
+                if (!t.scared) {
+                    t.scared = true;
+                    scareFish(t.x, t.y, AquariumTorpedo.SCATTER_RADIUS, 1.0);
+                    torpedoFishHits++;
+                }
+            } else if (fish != null) {
                 scareFish(t.x, t.y, AquariumTorpedo.SCATTER_RADIUS, 1.0);
                 popTorpedo(t, 7);
                 torpedoFishHits++;

@@ -37,6 +37,8 @@ final class AquariumTorpedo {
     boolean done;
     /** #1516 發射時那台的深度；遠端魚雷不知道深度時為 NaN（不擋）。 */
     double z = Double.NaN;
+    /** #1513 對戰中穿過魚時已經嚇過一次。 */
+    boolean scared;
 
     AquariumTorpedo(double x, double y, int dir, AquariumSubmarine owner) {
         this.x = x;

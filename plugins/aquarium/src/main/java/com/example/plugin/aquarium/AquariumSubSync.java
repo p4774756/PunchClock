@@ -60,6 +60,9 @@ final class AquariumSubSync {
         /** #1466 所有艇；舊伺服器沒有這個欄位時為 null。 */
         java.util.List<Boat> subs;
         int max;
+        /** #1513 伺服器支援對戰（快照帶 maxHp）。 */
+        boolean battle;
+        int maxHp = 6;
     }
 
     /** #1466 快照裡的一台潛水艇（不含任何 clientId）。 */
@@ -76,6 +79,12 @@ final class AquariumSubSync {
         int dir = 1;
         double z;
         long at;
+        /** #1513 對戰：血量（半格）、和平、沉沒、無敵、今天擊沉次數；舊伺服器 hp 為 -1。 */
+        int hp = -1;
+        boolean peace;
+        boolean sunk;
+        boolean invul;
+        int sinks;
     }
 
     /** #1466 別人的一台：外插後的位置與色號。 */
@@ -199,6 +208,8 @@ final class AquariumSubSync {
         if (subs != null && subs.isJsonArray()) {
             s.subs = new java.util.ArrayList<>();
             s.max = (int) num(o, "max", 4);
+            s.battle = o.has("maxHp");
+            s.maxHp = Math.max(1, Math.min(12, (int) num(o, "maxHp", 6)));
             for (JsonElement e : subs.getAsJsonArray()) {
                 if (!e.isJsonObject() || s.subs.size() >= 16) {
                     continue;
@@ -224,6 +235,11 @@ final class AquariumSubSync {
                 boat.dir = num(b, "dir", 1) < 0 ? -1 : 1;
                 boat.z = clamp(num(b, "z", 0), 0, 1);
                 boat.at = (long) num(b, "at", 0);
+                boat.hp = b.has("hp") ? Math.max(0, Math.min(12, (int) num(b, "hp", 0))) : -1;
+                boat.peace = bool(b, "peace");
+                boat.sunk = bool(b, "sunk");
+                boat.invul = bool(b, "invul");
+                boat.sinks = Math.max(0, Math.min(9999, (int) num(b, "sinks", 0)));
                 s.subs.add(boat);
             }
         }
@@ -236,6 +252,11 @@ final class AquariumSubSync {
         } catch (RuntimeException e) {
             return null;
         }
+    }
+
+    private static boolean bool(JsonObject o, String k) {
+        JsonElement e = o.get(k);
+        return e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isBoolean() && e.getAsBoolean();
     }
 
     private static String str(JsonObject o, String k) {
@@ -323,6 +344,20 @@ final class AquariumSubSync {
     /** #1466 被擋下（潛水艇滿了）的次數；面板用來顯示一次安靜提示。 */
     int fullNotices() {
         return fullNotices;
+    }
+
+    /** #1513 伺服器支援潛水艇對戰。 */
+    boolean battle() {
+        return snap != null && snap.subs != null && snap.battle;
+    }
+
+    int maxHp() {
+        return snap == null ? 6 : snap.maxHp;
+    }
+
+    /** #1513 快照裡所有艇（計分板用）；沒有時回空清單。 */
+    java.util.List<Boat> boats() {
+        return snap == null || snap.subs == null ? java.util.Collections.emptyList() : snap.subs;
     }
 
     /** #1466 自己那台在快照裡的樣子（色號、標籤）；沒開或舊伺服器回 null。 */

@@ -69,6 +69,13 @@ final class AquariumSubmarine {
     double kickVy;
     /** 被撞後艇身小晃的剩餘秒數。 */
     double wobble;
+    /** #1513 對戰：血量（半格，-1＝沒有對戰資訊）、上限、和平模式、沉沒、無敵。 */
+    int hp = -1;
+    int maxHp = 6;
+    boolean peace;
+    boolean sunk;
+    boolean invul;
+
     /** #1469 頭燈亮度 0..1：有人開或還在滑行時亮起，停下來慢慢收（對齊網頁 sub.beam）。 */
     double beam;
     /** #1516 深度 z（0 最前、1 最深）與每秒變化量；多人同步會帶上 z。 */

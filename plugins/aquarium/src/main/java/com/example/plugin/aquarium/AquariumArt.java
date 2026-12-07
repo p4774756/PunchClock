@@ -154,6 +154,10 @@ final class AquariumArt {
         AquariumCrittersArt.drawAlgae(g, sim);
         AquariumCrittersArt.drawSnail(g, sim, true);
         drawBand(g, sim, time, 0, reduced);
+        // #1513 對戰血量（像素愛心）／和平泡泡罩：畫在所有景深層之後，深處的艇也看得到
+        for (AquariumSubmarine m : sim.allSubs()) {
+            AquariumBattleArt.drawHearts(g, m, time);
+        }
         if (depth != null) {
             depth.drawNear(g);
         }
@@ -619,6 +623,10 @@ final class AquariumArt {
         int frame = (int) Math.floor(time * (sub.speed() > 14 ? 14 : 8)) & 3;
         // #1516 深處的艇變小、帶水色的霧；前後潛時微微壓扁像斜著潛
         BufferedImage img = AquariumZ.subSprite(frame, dir, sub.slot, AquariumZ.fogStep(sub.z, reduced));
+        if (sub.sunk) {
+            // #1513 被擊沉：翻過來慢慢沉
+            img = AquariumBattleArt.flipped(img);
+        }
         double k = AquariumZ.scale(sub.z);
         if (k > 0.999 && Math.abs(sub.vz) < 1e-3) {
             AquariumSprites.blitCentered(g, img, x, y);
@@ -676,7 +684,7 @@ final class AquariumArt {
         g.clipRect(0, top, sim.width(), Math.max(1, floorY + 3 - top));
         for (AquariumSubmarine m : sim.allSubs()) {
             double a = sim.beamStrength(m);
-            if (!(a > 0)) {
+            if (!(a > 0) || m.sunk) {
                 continue;
             }
             int dir = m.dir < 0 ? -1 : 1;
