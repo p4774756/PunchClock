@@ -1,4 +1,4 @@
-import { adminFetch } from './admin-session.js';
+import { adminFetch, fetchCsrfFromSession } from './admin-session.js';
 import { GRAFFITI_SIG_KEY, mountConfirmEdit, readStored, writeStored } from './confirm-edit.js';
 
 // 簽到本純邏輯（不依賴 Three.js）。署名整理、空白畫布、牆面格子供 node:test。
@@ -58,7 +58,8 @@ export function createGraffitiController(opts) {
   const listEl = root && root.querySelector('[data-graffiti-list]');
   const submitBtn = root && root.querySelector('[data-graffiti-submit]');
   const backBtn = root && root.querySelector('[data-graffiti-back]');
-  const authed = !!(win && win.PUNCHCLOCK_AUTHENTICATED);
+  // 簽到本在首頁（頁面是公開快取的），站長身分打開時再向伺服器確認，才會出現「刪除」。
+  const isAdmin = () => !!(win && win.PUNCHCLOCK_AUTHENTICATED);
   let openState = false;
   let color = GRAFFITI_COLORS[0];
   let brush = GRAFFITI_BRUSHES[1];
@@ -131,12 +132,17 @@ export function createGraffitiController(opts) {
     if (typeof hooks.onChange === 'function') hooks.onChange({ open: want });
     if (want) {
       setStatus('');
-      loadFirst();
+      confirmAdmin().then(loadFirst);
       const focusEl = backBtn || paint;
       if (focusEl && win.requestAnimationFrame) {
         win.requestAnimationFrame(() => focusEl.focus());
       }
     }
+  }
+
+  function confirmAdmin() {
+    if (isAdmin() || !win || typeof win.fetch !== 'function') return Promise.resolve();
+    return Promise.resolve(fetchCsrfFromSession(win)).catch(() => '');
   }
 
   function pointOf(event) {
@@ -219,7 +225,7 @@ export function createGraffitiController(opts) {
     meta.appendChild(when);
     card.appendChild(img);
     card.appendChild(meta);
-    if (authed) {
+    if (isAdmin()) {
       const del = doc.createElement('button');
       del.type = 'button';
       del.className = 'btn btn-ghost graffiti-delete';

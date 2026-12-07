@@ -61,18 +61,21 @@ public class AquariumHomeRoutesTest {
         assertTrue(body.contains("property=\"og:title\" content=\"Oki Reef\""));
         assertTrue(body.contains("aria-label=\"個人介紹\""));
         assertTrue(body.contains("關於我"));
-        assertTrue(body.contains("Oki Reef 是我生活的快照：施工進度"));
+        assertTrue(body.contains("Oki Reef 是我生活的快照，還有一個在背景幫我寫程式的 Oki。"));
+        assertFalse(body.contains("施工進度"));
         assertFalse(body.contains("魚缸"));
         assertTrue(body.contains("東海資工畢業"));
         assertTrue(body.contains("— p4774756"));
         assertTrue(body.contains("/img/oki-portrait-blouse.webp"));
         assertTrue(body.contains("href=\"/download\">App 下載</a>"));
         assertTrue(body.contains("href=\"/console.html\">裝置主控台</a>"));
+        assertTrue(body.contains("data-open-graffiti"));
+        assertTrue(body.contains(">簽到本</button>"));
         assertTrue(body.contains("/css/home.css?v="));
         assertTrue(body, body.matches("(?s).*src=\"/js/v-[^\"/]+/home\\.js\".*"));
         assertFalse(body.contains("data-aquarium-canvas"));
         assertFalse(body.contains("pixel-aquarium"));
-        assertFalse(body.contains("canvas"));
+        assertFalse(body.contains("aquarium-canvas"));
         for (String gone : new String[] {"three", "private-team", "office-page", "meridian", "經絡", "lab-office",
                 "downloadBoard", "SKLbaby.jar", "{{"}) {
             assertFalse("首頁不該再有：" + gone, body.contains(gone));
@@ -147,7 +150,7 @@ public class AquariumHomeRoutesTest {
         assertEquals(404, get("/api/dev-status").statusCode());
         assertEquals(404, get("/api/dev-machines").statusCode());
         assertEquals(200, get("/api/aquarium/state").statusCode());
-        assertEquals(200, get("/api/roadmap").statusCode());
+        assertEquals(404, get("/api/roadmap").statusCode());
     }
 
     @Test

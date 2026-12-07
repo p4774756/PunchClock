@@ -21,7 +21,7 @@ test('isEmbeddedWindow 認得 ?embed=1 與 parent !== self', () => {
   assert.equal(isEmbeddedWindow({ location: { search: '?foo=1' } }), false);
   assert.equal(isEmbeddedWindow({ location: { search: '?embed=1' } }), true);
   assert.equal(isEmbeddedWindow({ location: { search: '?tab=1&embed=1' } }), true);
-  assert.equal(isEmbeddedWindow({ location: { search: '?embed=1&open=roadmap' } }), true);
+  assert.equal(isEmbeddedWindow({ location: { search: '?embed=1&open=tasks' } }), true);
   assert.equal(isEmbeddedWindow({ location: { search: '?embed=10' } }), false);
   const parent = {};
   const child = { parent, location: { search: '' } };
@@ -64,7 +64,7 @@ test('postCloseOverlay 對父層送出同源 close 訊息', () => {
 test('withEmbedNext 與 rewriteLoginHref 保留 hash 並帶上 embed=1', () => {
   assert.equal(withEmbedNext('/console#devices'), '/console.html?embed=1#devices');
   assert.equal(withEmbedNext('/console.html#devices'), '/console.html?embed=1#devices');
-  assert.equal(withEmbedNext('/console?open=roadmap'), '/console.html?embed=1&open=roadmap');
+  assert.equal(withEmbedNext('/console?open=tasks'), '/console.html?embed=1&open=tasks');
   assert.equal(withEmbedNext('/console.html?embed=1#devices'), '/console.html?embed=1#devices');
   assert.equal(withEmbedNext('/'), '/console.html?embed=1');
   assert.equal(withEmbedNext(''), '/console.html?embed=1');
@@ -114,7 +114,7 @@ test('wireEmbedClose 在內嵌時攔截 × 與 Esc 並 postMessage', () => {
   const listeners = { click: [], keydown: [] };
   const closeLink = {
     closest(sel) {
-      return String(sel).includes('roadmap-close-x') ? closeLink : null;
+      return String(sel).includes('maple-close-x') ? closeLink : null;
     }
   };
   const doc = {
@@ -158,7 +158,7 @@ test('wireEmbedClose 在內嵌時攔截 × 與 Esc 並 postMessage', () => {
 test('未內嵌時 × 不會 preventDefault 或 postMessage', () => {
   const posted = [];
   const listeners = { click: [], keydown: [] };
-  const closeLink = { closest(sel) { return String(sel).includes('roadmap-close-x') ? closeLink : null; } };
+  const closeLink = { closest(sel) { return String(sel).includes('maple-close-x') ? closeLink : null; } };
   const doc = {
     readyState: 'complete',
     addEventListener(type, fn) { if (listeners[type]) listeners[type].push(fn); },

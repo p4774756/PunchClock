@@ -51,7 +51,7 @@ macOS 若要在 Dock 顯示名稱「SysHelper」，可用 `java -Xdock:name=SysH
 - 傳檔暫存約 6 小時
 - 5 分鐘無心跳視為離線（SSE 連線正常時桌面端保底心跳為 3 分鐘；SSE 不通則仍為 30 秒輪詢）
 - 登入失敗 5 次鎖定 15 分鐘
-- 裝置管理主控台：`/login` 登入後進 `/console`（分頁為「裝置」「施工進度」；登入後另有 PDF 標籤工具）。仍為共用管理員密碼（`ADMIN_PASSWORD`）
+- 裝置管理主控台：`/login` 登入後進 `/console`（分頁為「裝置」「圖庫」；登入後另有 PDF 標籤工具）。仍為共用管理員密碼（`ADMIN_PASSWORD`）
 
 ## 架構
 

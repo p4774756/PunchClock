@@ -11,11 +11,9 @@ import com.example.server.store.ClientReleaseService;
 import com.example.server.store.ClientStore;
 import com.example.server.store.DevStatusService;
 import com.example.server.store.GithubDevStatusClient;
-import com.example.server.store.GithubIssueClient;
 import com.example.server.store.AquariumTankStore;
 import com.example.server.store.GraffitiStore;
 import com.example.server.store.JournalStore;
-import com.example.server.store.RoadmapService;
 import com.example.RelayStore;
 import com.example.server.util.IpResolver;
 import com.example.server.web.AquariumSyncHub;
@@ -31,7 +29,6 @@ import com.example.server.web.PublicFaviconRoutes;
 import com.example.server.web.RelayRoutes;
 import com.example.server.web.DevMachineRoutes;
 import com.example.server.store.DevMachineStore;
-import com.example.server.web.RoadmapRoutes;
 import com.example.server.web.RouteSupport;
 import com.example.server.web.HttpSecurity;
 import com.example.server.web.LoginNextPath;
@@ -85,36 +82,29 @@ public final class ServerApp {
     private final GraffitiRoutes graffitiRoutes;
     private final JournalStore journalStore;
     private final JournalRoutes journalRoutes;
-    private final RoadmapRoutes roadmapRoutes;
     private final DevMachineStore devMachineStore;
     private final DevMachineRoutes devMachineRoutes;
     private final ClientReleaseService clientReleaseService;
 
     public ServerApp() {
-        this(ClientReleaseService.live(), null, null, null);
+        this(ClientReleaseService.live(), null, null);
     }
 
     ServerApp(ClientRelease clientRelease) {
-        this(ClientReleaseService.fixed(clientRelease), null, null, null);
+        this(ClientReleaseService.fixed(clientRelease), null, null);
     }
 
     /** 測試可注入假的 DevStatusService，避免打真實 GitHub。 */
     public ServerApp(ClientRelease clientRelease, DevStatusService devStatusService) {
-        this(ClientReleaseService.fixed(clientRelease), devStatusService, null, null);
-    }
-
-    /** 測試可注入假的 DevStatusService／RoadmapService，避免打真實 GitHub。 */
-    public ServerApp(ClientRelease clientRelease, DevStatusService devStatusService, RoadmapService roadmapService) {
-        this(ClientReleaseService.fixed(clientRelease), devStatusService, roadmapService, null);
+        this(ClientReleaseService.fixed(clientRelease), devStatusService, null);
     }
 
     /** 測試可注入 {@link AuthService}（例如隔離的 {@link AuthConfig}）。 */
-    ServerApp(ClientRelease clientRelease, DevStatusService devStatusService, RoadmapService roadmapService,
-              AuthService authService) {
-        this(ClientReleaseService.fixed(clientRelease), devStatusService, roadmapService, authService);
+    ServerApp(ClientRelease clientRelease, DevStatusService devStatusService, AuthService authService) {
+        this(ClientReleaseService.fixed(clientRelease), devStatusService, authService);
     }
 
-    ServerApp(ClientReleaseService clientReleaseService, DevStatusService devStatusService, RoadmapService roadmapService,
+    ServerApp(ClientReleaseService clientReleaseService, DevStatusService devStatusService,
               AuthService authService) {
         this.clientReleaseService = clientReleaseService != null
                 ? clientReleaseService
@@ -141,18 +131,6 @@ public final class ServerApp {
                 : new DevStatusService(new GithubDevStatusClient());
         this.devMachineStore = new DevMachineStore();
         this.devMachineRoutes = new DevMachineRoutes(this.authService, devMachineStore, status, gson);
-        this.roadmapRoutes = new RoadmapRoutes(roadmapService != null
-                ? roadmapService
-                : defaultRoadmapService(), this.devMachineStore);
-    }
-
-    private static RoadmapService defaultRoadmapService() {
-        if (Boolean.getBoolean("punchclock.offline")) {
-            return new RoadmapService(repo -> {
-                throw new IOException("offline");
-            });
-        }
-        return new RoadmapService(new GithubIssueClient());
     }
 
     public static void main(String[] args) {
@@ -255,7 +233,6 @@ public final class ServerApp {
         journalRoutes.register(app);
         new PublicDownloadRoutes(clientReleaseService).register(app);
         new com.example.server.web.ClientPluginRoutes(clientReleaseService).register(app);
-        roadmapRoutes.register(app);
         devMachineRoutes.register(app);
         PublicFaviconRoutes.register(app);
         aquariumSyncRoutes.register(app);

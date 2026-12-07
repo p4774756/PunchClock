@@ -4,7 +4,6 @@ import com.example.server.AdminTestServer;
 import com.example.server.ClientRelease;
 import com.example.server.store.DevStatusModels;
 import com.example.server.store.DevStatusService;
-import com.example.server.store.RoadmapService;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -34,7 +33,6 @@ public class PublicOfficeAuthTest {
     private HttpClient http;
     private String base;
     private String adminCookie;
-    private final AtomicInteger roadmapFetches = new AtomicInteger();
 
     @Before
     public void setUp() throws Exception {
@@ -45,17 +43,9 @@ public class PublicOfficeAuthTest {
                 Collections.emptyList(),
                 Collections.emptySet()
         ), "p4774756/PunchClock");
-        RoadmapService fakeRoadmap = new RoadmapService(repo -> {
-            roadmapFetches.incrementAndGet();
-            return new com.example.server.store.RoadmapModels.Document(
-                    java.util.Collections.singletonList(new com.example.server.store.RoadmapModels.Issue(
-                            1, "子項", "open", "2026-12-01T00:00:00Z",
-                            "https://github.com/p4774756/PunchClock/issues/1")));
-        }, "p4774756/PunchClock");
         server = AdminTestServer.builder()
                 .clientRelease(ClientRelease.NONE)
                 .devStatusService(fakeDevStatus)
-                .roadmapService(fakeRoadmap)
                 .start();
         base = server.baseUrl();
         http = HttpClient.newBuilder()
@@ -103,13 +93,18 @@ public class PublicOfficeAuthTest {
     }
 
     @Test
-    public void graffitiAndRoadmapPanelsLoadOnConsole() throws Exception {
+    public void graffitiPanelLoadsOnHomeAndRoadmapIsGone() throws Exception {
         HttpResponse<String> graffitiJs = send("GET", "/js/graffiti-panel.js", null);
         assertEquals(200, graffitiJs.statusCode());
         assertTrue(graffitiJs.body().contains("createGraffitiController"));
-        HttpResponse<String> roadmapJs = send("GET", "/js/roadmap-panel.js", null);
-        assertEquals(200, roadmapJs.statusCode());
-        assertTrue(roadmapJs.body().contains("createRoadmapController"));
+        assertEquals(404, send("GET", "/js/roadmap-panel.js", null).statusCode());
+        assertEquals(404, send("GET", "/css/roadmap.css", null).statusCode());
+        HttpResponse<String> home = send("GET", "/", null);
+        assertTrue(home.body().contains("id=\"graffitiBoard\""));
+        assertTrue(home.body().contains("data-open-graffiti"));
+        assertTrue(home.body().contains("/home-graffiti.js"));
+        HttpResponse<String> console = send("GET", "/console", adminCookie);
+        assertFalse(console.body().contains("graffitiBoard"));
     }
 
     @Test
@@ -158,13 +153,8 @@ public class PublicOfficeAuthTest {
     }
 
     @Test
-    public void guestsCanReadRoadmapWithoutLogin() throws Exception {
-        roadmapFetches.set(0);
-        HttpResponse<String> roadmap = send("GET", "/api/roadmap", null);
-        assertEquals(200, roadmap.statusCode());
-        assertTrue(roadmap.body().contains("\"success\""));
-        assertFalse(roadmap.body().contains("未登入或權限不足"));
-        assertEquals("路線圖應只走記憶體假資料", 1, roadmapFetches.get());
+    public void roadmapApiIsGone() throws Exception {
+        assertEquals(404, send("GET", "/api/roadmap", null).statusCode());
     }
 
     @Test
@@ -186,7 +176,8 @@ public class PublicOfficeAuthTest {
             assertTrue(guest.body().contains("data-guest-only>登入"));
             assertFalse(guest.body().contains("前往登入"));
             assertTrue(guest.body().contains("consoleLoginModal"));
-            assertTrue(guest.body().contains("id=\"consoleGuestRoadmapHint\""));
+            assertTrue(guest.body().contains("id=\"consoleGuestHint\""));
+            assertFalse(guest.body().contains("施工進度"));
             assertTrue(guest.body().contains("data-tab=\"devices\" data-auth-only>裝置</button>"));
             assertTrue(guest.body().contains("data-tab=\"gallery\" data-auth-only>圖庫</button>"));
             assertFalse(guest.body().contains("{{"));
@@ -202,13 +193,12 @@ public class PublicOfficeAuthTest {
             assertTrue(body.contains("panel-devices"));
             assertTrue(body.contains("<strong>Oki Reef · 裝置管理</strong>"));
             assertTrue(body.contains("data-tab=\"devices\" data-auth-only>裝置</button>"));
-            assertTrue(body.contains("data-tab=\"roadmap\">施工進度</button>"));
+            assertFalse(body.contains("施工進度"));
+            assertFalse(body.contains("panel-roadmap"));
             assertTrue(body.contains("data-tab=\"gallery\" data-auth-only>圖庫</button>"));
-            int roadmapTab = body.indexOf("data-tab=\"roadmap\">施工進度</button>");
             int devicesTab = body.indexOf("data-tab=\"devices\" data-auth-only>裝置</button>");
             int galleryTab = body.indexOf("data-tab=\"gallery\" data-auth-only>圖庫</button>");
-            assertTrue(roadmapTab >= 0 && devicesTab > roadmapTab && galleryTab > devicesTab);
-            assertTrue(body.contains("id=\"panel-roadmap\""));
+            assertTrue(devicesTab >= 0 && galleryTab > devicesTab);
             assertTrue(body.contains("<h2 id=\"consoleSheetTitle\">裝置</h2>"));
             assertTrue(body.contains("data-label=\"裝置\""));
             assertFalse(body.contains("data-tab=\"devices\">任務</button>"));
@@ -216,7 +206,7 @@ public class PublicOfficeAuthTest {
             assertTrue(body.contains("<title>Oki Reef · 裝置管理 ·"));
             assertTrue(body.contains("aria-label=\"關閉並回到首頁\""));
             assertTrue(body.contains("title=\"回到首頁\""));
-            assertTrue(body.contains("class=\"roadmap-close-x console-close-x\""));
+            assertTrue(body.contains("class=\"maple-close-x console-close-x\""));
             assertTrue(body.contains("href=\"/logout\" data-auth-only>登出</a>"));
             assertTrue(body.contains("class=\"console-head-end\""));
             assertFalse(body.contains("href=\"/\">水族箱</a>"));
@@ -236,9 +226,6 @@ public class PublicOfficeAuthTest {
 
     @Test
     public void loginNextRedirectsWhenAlreadyAuthed() throws Exception {
-        HttpResponse<String> response = send("GET", "/login?next=/?open=roadmap", adminCookie);
-        assertEquals(302, response.statusCode());
-        assertEquals("/?open=roadmap", response.headers().firstValue("location").orElse(""));
         HttpResponse<String> tasksNext = send("GET", "/login?next=/?open=tasks", adminCookie);
         assertEquals(302, tasksNext.statusCode());
         assertEquals("/?open=tasks", tasksNext.headers().firstValue("location").orElse(""));
@@ -285,7 +272,7 @@ public class PublicOfficeAuthTest {
         assertTrue(body.contains("id=\"password\""));
         assertTrue(body.contains("disabled"));
         assertTrue(body.contains("aria-label=\"回首頁\""));
-        assertTrue(body.contains("roadmap-close-x"));
+        assertTrue(body.contains("maple-close-x"));
         assertFalse(body.contains("← 回辦公室"));
         assertTrue(body.contains("私人女秘書"));
         assertFalse(body.contains("管理主控台"));
@@ -306,7 +293,7 @@ public class PublicOfficeAuthTest {
         assertFalse(body.contains("剩餘嘗試次數"));
         assertTrue(body.contains(">登入</button>"));
         assertTrue(body.contains("aria-label=\"回首頁\""));
-        assertTrue(body.contains("roadmap-close-x"));
+        assertTrue(body.contains("maple-close-x"));
         assertFalse(body.contains("← 回辦公室"));
         assertFalse(body.contains("⛔"));
         assertFalse(body.contains("冷卻鎖定中"));

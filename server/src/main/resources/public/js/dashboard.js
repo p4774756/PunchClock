@@ -1030,14 +1030,14 @@
       }
     }
 
-    const CONSOLE_ZONES = ['roadmap', 'devices', 'gallery'];
-    const PUBLIC_CONSOLE_ZONES = ['roadmap'];
+    const CONSOLE_ZONES = ['devices', 'gallery'];
+    const DEFAULT_CONSOLE_TAB = 'devices';
     function isConsoleAuthenticated() {
       return document.body.classList.contains('is-authenticated')
         || window.PUNCHCLOCK_AUTHENTICATED === true;
     }
     let suppressConsoleHashWrite = false;
-    let currentConsoleTab = 'roadmap';
+    let currentConsoleTab = DEFAULT_CONSOLE_TAB;
 
     function onConsolePage() {
       try {
@@ -1054,7 +1054,7 @@
     }
 
     function setActiveConsoleChrome(next) {
-      currentConsoleTab = next || 'roadmap';
+      currentConsoleTab = next || DEFAULT_CONSOLE_TAB;
       document.querySelectorAll('.console-tab[data-tab]').forEach(btn => {
         const active = btn.getAttribute('data-tab') === next;
         btn.classList.toggle('is-active', active);
@@ -1063,20 +1063,15 @@
       document.body.classList.toggle('console-sheet-open', !!next);
     }
 
-    function isPublicConsoleTab(tabId) {
-      return PUBLIC_CONSOLE_ZONES.indexOf(tabId) >= 0;
-    }
-
     window.PunchclockConsoleChrome = {
       switchTab: (tabId) => switchDashTab(tabId),
       currentTab: () => currentConsoleTab,
-      setRoadmapOpen: (open) => switchDashTab(open ? 'roadmap' : 'devices'),
       refreshAuth: () => refreshAfterLogin()
     };
 
     function writeConsoleUrlForTab(tabId) {
       if (suppressConsoleHashWrite || !onConsolePage()) return;
-      if (!isConsoleAuthenticated() && !isPublicConsoleTab(tabId)) return;
+      if (!isConsoleAuthenticated()) return;
       try {
         const path = window.location.pathname || '/console';
         const hash = tabId ? '#' + tabId : '';
@@ -1095,17 +1090,10 @@
       } catch (e) {}
     }
 
-    function showGuestRoadmapLoginHint(tabId) {
-      const hint = document.getElementById('consoleGuestRoadmapHint');
-      if (!hint || !tabId) return;
-      const label = zoneLabel(tabId);
-      hint.textContent = '請點右上角「登入」後操作「' + label + '」。';
-      hint.hidden = false;
-    }
-
-    function clearGuestRoadmapLoginHint() {
-      const hint = document.getElementById('consoleGuestRoadmapHint');
-      if (hint) hint.hidden = true;
+    function showGuestLoginHint(tabId) {
+      const hint = document.getElementById('consoleGuestHint');
+      if (!hint) return;
+      hint.textContent = '請點右上角「登入」後操作「' + zoneLabel(tabId || DEFAULT_CONSOLE_TAB) + '」。';
     }
 
     function syncGuestLoginLinks() {
@@ -1121,24 +1109,15 @@
     function switchDashTab(tabId) {
       const panels = document.querySelectorAll('.dash-panel');
       if (!panels.length) return;
+      const authed = isConsoleAuthenticated();
       let next = CONSOLE_ZONES.indexOf(tabId) >= 0 ? tabId : '';
-      let guestRedirectedFrom = '';
-      if (!isConsoleAuthenticated() && next && !isPublicConsoleTab(next)) {
-        guestRedirectedFrom = next;
-        next = 'roadmap';
-      }
-      if (guestRedirectedFrom) {
-        showGuestRoadmapLoginHint(guestRedirectedFrom);
-      } else if (isConsoleAuthenticated() || isPublicConsoleTab(next)) {
-        clearGuestRoadmapLoginHint();
+      if (!authed) {
+        // 兩個分頁都要登入：訪客只看到登入提示，不開任何分頁。
+        showGuestLoginHint(next || DEFAULT_CONSOLE_TAB);
+        next = '';
       }
       panels.forEach(panel => {
-        if (panel.id === 'panel-guest-gate') {
-          panel.classList.remove('is-active');
-          panel.setAttribute('hidden', '');
-          return;
-        }
-        const active = next !== '' && panel.id === 'panel-' + next;
+        const active = panel.id === 'panel-guest-gate' ? !authed : (next !== '' && panel.id === 'panel-' + next);
         panel.classList.toggle('is-active', active);
         if (active) {
           panel.removeAttribute('hidden');
@@ -1149,30 +1128,26 @@
       const sheet = document.getElementById('consoleSheet');
       const title = document.getElementById('consoleSheetTitle');
       if (sheet) {
-        if (next) {
+        if (next || !authed) {
           sheet.hidden = false;
-          if (title) title.textContent = zoneLabel(next);
+          if (title) title.textContent = next ? zoneLabel(next) : zoneLabel('guest-gate');
         } else {
           sheet.hidden = true;
         }
       }
       try {
-        if (isConsoleAuthenticated()) {
+        if (authed) {
           window.sessionStorage.setItem('punchclock.dashTab', next);
         }
       } catch (e) {}
       setActiveConsoleChrome(next);
-      if (next && (isConsoleAuthenticated() || isPublicConsoleTab(next))) {
+      if (next && authed) {
         writeConsoleUrlForTab(next);
       }
       syncGuestLoginLinks();
       if (next === 'gallery' && window.PunchclockConsoleGallery
           && typeof window.PunchclockConsoleGallery.refresh === 'function') {
         window.PunchclockConsoleGallery.refresh();
-      }
-      if (next === 'roadmap' && window.PunchclockConsoleRoadmap
-          && typeof window.PunchclockConsoleRoadmap.refresh === 'function') {
-        window.PunchclockConsoleRoadmap.refresh();
       }
     }
 
@@ -1197,29 +1172,23 @@
     function initialAuthenticatedDashTab() {
       const api = window.PunchclockDashTab;
       const resolve = api && api.resolveInitialDashTab;
-      if (typeof resolve !== 'function') return 'roadmap';
+      if (typeof resolve !== 'function') return DEFAULT_CONSOLE_TAB;
       try {
         const next = resolve(null, readDashTabHash(), window.location.search || '');
-        return CONSOLE_ZONES.indexOf(next) >= 0 ? next : 'roadmap';
+        return CONSOLE_ZONES.indexOf(next) >= 0 ? next : DEFAULT_CONSOLE_TAB;
       } catch (e) {
-        return 'roadmap';
+        return DEFAULT_CONSOLE_TAB;
       }
     }
 
-    let pendingGuestLoginHintTab = '';
-
-    function initialGuestDashTab() {
-      pendingGuestLoginHintTab = '';
+    /** 訪客沒有可開的分頁，回傳的是登入提示要寫的分頁名稱。 */
+    function initialGuestLoginHintTab() {
       const api = window.PunchclockDashTab;
-      const hash = readDashTabHash();
       if (api && typeof api.resolveGuestInitialDashTab === 'function') {
-        const resolved = api.resolveGuestInitialDashTab(hash, (window.location && window.location.search) || '');
-        if (resolved && resolved.loginHintTab) {
-          pendingGuestLoginHintTab = resolved.loginHintTab;
-        }
-        if (resolved && resolved.tab) return resolved.tab;
+        const resolved = api.resolveGuestInitialDashTab(readDashTabHash(), (window.location && window.location.search) || '');
+        if (resolved && resolved.loginHintTab) return resolved.loginHintTab;
       }
-      return 'roadmap';
+      return DEFAULT_CONSOLE_TAB;
     }
 
     function bindDashTabs() {
@@ -1228,12 +1197,11 @@
           switchDashTab(el.getAttribute('data-tab'));
         });
       });
-      const initial = isConsoleAuthenticated() ? initialAuthenticatedDashTab() : initialGuestDashTab();
-      if (isConsoleAuthenticated()) forgetRemovedDashHash();
-      switchDashTab(initial);
-      if (!isConsoleAuthenticated() && pendingGuestLoginHintTab) {
-        showGuestRoadmapLoginHint(pendingGuestLoginHintTab);
-        pendingGuestLoginHintTab = '';
+      if (isConsoleAuthenticated()) {
+        forgetRemovedDashHash();
+        switchDashTab(initialAuthenticatedDashTab());
+      } else {
+        switchDashTab(initialGuestLoginHintTab());
       }
     }
 
@@ -1332,7 +1300,6 @@
 
     function refreshAfterLogin() {
       if (!isConsoleAuthenticated()) return;
-      clearGuestRoadmapLoginHint();
       forgetRemovedDashHash();
       bindConsoleHashNav();
       startHomeDashboardLive();
@@ -1346,14 +1313,12 @@
         refreshAfterLogin();
         return;
       }
-      clearGuestRoadmapLoginHint();
       suppressConsoleHashWrite = true;
       try {
-        switchDashTab('roadmap');
+        switchDashTab(DEFAULT_CONSOLE_TAB);
       } finally {
         suppressConsoleHashWrite = false;
       }
-      writeConsoleUrlForTab('roadmap');
     }
 
     window.addEventListener('punchclock:auth-changed', onConsoleAuthChanged);

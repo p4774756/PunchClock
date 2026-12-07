@@ -111,12 +111,6 @@ body.console-page {
   display: none !important;
 }
 
-.console-guest-roadmap-hint {
-  margin: 8px 0 0;
-  font-size: 0.95rem;
-  color: #4a3220;
-}
-
 .console-page .console-sheet {
   position: relative;
   inset: auto;

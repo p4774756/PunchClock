@@ -1,10 +1,10 @@
-// 主控台的起始分頁。#1290 起預設開「施工進度」；網址 hash（#devices 等）仍可指定，
-// 不再還原上次記住的分頁，每次打開裝置管理都先看到施工進度。簡報牆移除後，舊的 photos 也改開預設分頁。
+// 主控台的起始分頁。#1491 起只剩「裝置」「圖庫」，預設開「裝置」；網址 hash（#gallery 等）仍可指定，
+// 不還原上次記住的分頁。施工進度、簡報牆等已移除的 hash 一律改開預設分頁。
 (function (root) {
-  const ZONES = ['roadmap', 'devices', 'gallery'];
-  const DEFAULT_TAB = 'roadmap';
+  const ZONES = ['devices', 'gallery'];
+  const DEFAULT_TAB = 'devices';
   const AUTH_ONLY = { devices: true, gallery: true };
-  const REMOVED = { photos: true, system: true };
+  const REMOVED = { photos: true, system: true, roadmap: true };
 
   function normalizeDashTabToken(raw) {
     if (raw == null) return '';
@@ -63,29 +63,16 @@
     return !!AUTH_ONLY[token];
   }
 
-  /** 訪客僅能看施工進度；網址若在裝置／圖庫則改開預設並標示需登入的分頁名稱。 */
+  /**
+   * 訪客兩個分頁都要登入：不開任何分頁（tab 為空字串），畫面只顯示登入提示，
+   * loginHintTab 是提示裡要寫的分頁名稱（網址指定的圖庫，其餘都是預設的裝置）。
+   */
   function resolveGuestInitialDashTab(hash, search) {
-    const hashToken = normalizeDashTabToken(hash);
-    if (hashToken) {
-      const fromHash = interpretDashTab(hash);
-      if (fromHash && AUTH_ONLY[fromHash]) {
-        return { tab: DEFAULT_TAB, loginHintTab: fromHash };
-      }
-      if (fromHash === DEFAULT_TAB) {
-        return { tab: DEFAULT_TAB, loginHintTab: '' };
-      }
-    }
-    const openToken = normalizeDashTabToken(parseOpenFromSearch(search));
-    if (openToken) {
-      const fromOpen = interpretDashTab(openToken);
-      if (fromOpen && AUTH_ONLY[fromOpen]) {
-        return { tab: DEFAULT_TAB, loginHintTab: fromOpen };
-      }
-      if (fromOpen === DEFAULT_TAB) {
-        return { tab: DEFAULT_TAB, loginHintTab: '' };
-      }
-    }
-    return { tab: DEFAULT_TAB, loginHintTab: '' };
+    const fromHash = interpretDashTab(hash);
+    if (fromHash && AUTH_ONLY[fromHash]) return { tab: '', loginHintTab: fromHash };
+    const fromOpen = interpretDashTab(parseOpenFromSearch(search));
+    if (fromOpen && AUTH_ONLY[fromOpen]) return { tab: '', loginHintTab: fromOpen };
+    return { tab: '', loginHintTab: DEFAULT_TAB };
   }
 
   function buildConsoleLoginNextPath(hash) {

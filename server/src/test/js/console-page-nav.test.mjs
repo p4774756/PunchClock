@@ -6,18 +6,17 @@ import { fileURLToPath } from 'node:url';
 
 const publicRoot = join(dirname(fileURLToPath(import.meta.url)), '../../main/resources/public');
 
-test('裝置頁頂欄為裝置管理、裝置、施工進度與右上角關閉鍵', () => {
+test('裝置頁頂欄為裝置管理、裝置、圖庫與右上角關閉鍵', () => {
   const html = readFileSync(join(publicRoot, 'console.html'), 'utf8');
-  const roadmapIdx = html.indexOf('data-tab="roadmap">施工進度</button>');
   const devicesIdx = html.indexOf('data-tab="devices" data-auth-only>裝置</button>');
   const galleryIdx = html.indexOf('data-tab="gallery" data-auth-only>圖庫</button>');
-  assert.ok(roadmapIdx >= 0 && devicesIdx > roadmapIdx && galleryIdx > devicesIdx, '頁籤順序：施工進度 → 裝置 → 圖庫');
+  assert.ok(devicesIdx >= 0 && galleryIdx > devicesIdx, '頁籤順序：裝置 → 圖庫');
+  assert.equal((html.match(/data-tab="/g) || []).length, 2, '只剩裝置、圖庫兩個分頁');
   assert.match(html, /<title>Oki Reef · 裝置管理 · v\{\{SERVER_VERSION\}\}<\/title>/);
   assert.match(html, /<strong>Oki Reef · 裝置管理<\/strong>/);
   assert.doesNotMatch(html, /私人女秘書/);
   assert.match(html, /data-tab="devices" data-auth-only>裝置<\/button>/);
   assert.match(html, /data-tab="gallery" data-auth-only>圖庫<\/button>/);
-  assert.match(html, /id="consoleGuestRoadmapHint"/);
   assert.match(html, /<h2 id="consoleSheetTitle">裝置<\/h2>/);
   assert.match(html, /id="panel-devices" data-label="裝置"/);
   assert.match(html, /id="consoleGuestHint">請點右上角「登入」後操作「裝置」。/);
@@ -25,15 +24,13 @@ test('裝置頁頂欄為裝置管理、裝置、施工進度與右上角關閉�
   assert.doesNotMatch(html, /data-tab="devices">任務<\/button>/);
   assert.doesNotMatch(html, /<h2 id="consoleSheetTitle">任務<\/h2>/);
   assert.match(html, /data-tab="devices"/);
-  assert.match(html, /data-tab="roadmap">施工進度<\/button>/);
+  assert.doesNotMatch(html, /施工進度|roadmap/i);
+  assert.doesNotMatch(html, /graffiti/i, '簽到本搬到首頁，主控台不再有');
   assert.doesNotMatch(html, /data-open-roadmap/);
-  assert.doesNotMatch(html, /id="roadmapBoard"[^>]*role="dialog"/);
-  assert.doesNotMatch(html, /<section[^>]*id="roadmapBoard"/);
-  assert.match(html, /id="panel-roadmap"/);
   assert.doesNotMatch(html, /href="\/">水族箱<\/a>/);
   assert.match(
     html,
-    /<a class="roadmap-close-x console-close-x" href="\/" aria-label="關閉並回到首頁" title="回到首頁">×<\/a>/
+    /<a class="maple-close-x console-close-x" href="\/" aria-label="關閉並回到首頁" title="回到首頁">×<\/a>/
   );
   assert.doesNotMatch(html, /辦公室<\/a>/);
   assert.doesNotMatch(html, /data-tab="system"/);
@@ -80,8 +77,10 @@ test('裝置頁結構：未登入閘門、裝置清單與儀表板腳本', () =>
 test('儀表板認得 /console.html 路徑', () => {
   const js = readFileSync(join(publicRoot, 'js/dashboard.js'), 'utf8');
   assert.match(js, /path === '\/console\.html'/);
-  assert.match(js, /let currentConsoleTab = 'roadmap'/);
-  assert.match(js, /const CONSOLE_ZONES = \['roadmap', 'devices', 'gallery'\]/);
+  assert.match(js, /const DEFAULT_CONSOLE_TAB = 'devices'/);
+  assert.match(js, /let currentConsoleTab = DEFAULT_CONSOLE_TAB/);
+  assert.match(js, /const CONSOLE_ZONES = \['devices', 'gallery'\]/);
+  assert.doesNotMatch(js, /roadmap/i);
 });
 
 test('未登入裝置頁只留右上角登入，並內建登入彈窗', () => {
@@ -106,7 +105,7 @@ test('未登入裝置頁只留右上角登入，並內建登入彈窗', () => {
   assert.match(boot, /wireConsoleLoginModal\(\)/);
   assert.match(dash, /function isConsoleAuthenticated\(/);
   assert.match(dash, /refreshAuth:\s*\(\) => refreshAfterLogin\(\)/);
-  assert.match(dash, /consoleGuestRoadmapHint/);
+  assert.match(dash, /consoleGuestHint/);
   assert.match(dash, /punchclock:auth-changed/);
   assert.match(dash, /resolveGuestInitialDashTab/);
   assert.match(dash, /syncGuestLoginLinks/);

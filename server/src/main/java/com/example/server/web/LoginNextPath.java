@@ -14,7 +14,7 @@ public final class LoginNextPath {
     private static final Pattern SAFE_HASH = Pattern.compile("^#(?:devices|panel-devices|system|panel-system)$");
 
     private static final Pattern SAFE_QUERY = Pattern.compile(
-            "^\\?(?:embed=1(?:&open=(?:roadmap|tasks))?|open=(?:roadmap|tasks)(?:&embed=1)?)(?:&[a-zA-Z0-9_.%-]+=[a-zA-Z0-9_.%-]*)*$");
+            "^\\?(?:embed=1(?:&open=tasks)?|open=tasks(?:&embed=1)?)(?:&[a-zA-Z0-9_.%-]+=[a-zA-Z0-9_.%-]*)*$");
 
     private LoginNextPath() {
     }
