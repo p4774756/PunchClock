@@ -52,38 +52,63 @@
       <header class="graffiti-head">
         <div>
           <h2>簽到本</h2>
-          <p>畫一幅小圖，署名可留可不留。送出就貼上，只有管理員能移除。</p>
+          <p>畫一幅小圖，署名可留可不留。送出就貼上牆，只有管理員能移除。</p>
         </div>
-        <button type="button" class="btn btn-ghost" data-graffiti-back aria-label="關閉簽到本">關閉</button>
+        <button type="button" class="graffiti-close" data-graffiti-back aria-label="關閉簽到本" title="關閉">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3 13 13M13 3 3 13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        </button>
       </header>
       <div class="graffiti-studio">
-        <div>
-          <canvas class="graffiti-canvas" data-graffiti-paint width="512" height="256" aria-label="簽到畫布"></canvas>
+        <div class="graffiti-desk">
+          <div class="graffiti-paper">
+            <span class="graffiti-tape graffiti-tape-a" aria-hidden="true"></span>
+            <span class="graffiti-tape graffiti-tape-b" aria-hidden="true"></span>
+            <span class="graffiti-tape graffiti-tape-c" aria-hidden="true"></span>
+            <span class="graffiti-tape graffiti-tape-d" aria-hidden="true"></span>
+            <canvas class="graffiti-canvas" data-graffiti-paint width="512" height="256" aria-label="簽到畫布"></canvas>
+          </div>
           <div class="graffiti-tools" role="group" aria-label="畫筆">
-            <button type="button" class="graffiti-swatch" data-graffiti-color="#1f2430" style="background:#1f2430" aria-label="墨色"></button>
-            <button type="button" class="graffiti-swatch" data-graffiti-color="#f06a2a" style="background:#f06a2a" aria-label="橘色"></button>
-            <button type="button" class="graffiti-swatch" data-graffiti-color="#1f4d73" style="background:#1f4d73" aria-label="藍色"></button>
-            <button type="button" class="graffiti-swatch" data-graffiti-color="#f4a0c0" style="background:#f4a0c0" aria-label="粉色"></button>
-            <button type="button" class="graffiti-swatch" data-graffiti-color="#7ec8ea" style="background:#7ec8ea" aria-label="水色"></button>
-            <button type="button" class="graffiti-swatch" data-graffiti-color="#9fd9b4" style="background:#9fd9b4" aria-label="綠色"></button>
-            <button type="button" class="graffiti-swatch" data-graffiti-color="#f6d35a" style="background:#f6d35a" aria-label="黃色"></button>
-            <button type="button" class="graffiti-swatch" data-graffiti-color="#ffffff" style="background:#ffffff" aria-label="白色"></button>
-            <button type="button" class="btn btn-ghost graffiti-brush" data-graffiti-brush="4" aria-label="細筆">細</button>
-            <button type="button" class="btn btn-ghost graffiti-brush" data-graffiti-brush="14" aria-label="中筆">中</button>
-            <button type="button" class="btn btn-ghost graffiti-brush" data-graffiti-brush="28" aria-label="粗筆">粗</button>
-            <button type="button" class="btn btn-ghost" data-graffiti-eraser aria-pressed="false">橡皮擦</button>
-            <button type="button" class="btn btn-ghost" data-graffiti-undo>復原</button>
-            <button type="button" class="btn btn-ghost" data-graffiti-clear>清空</button>
+            <button type="button" class="graffiti-swatch" data-graffiti-color="#1f2430" style="--swatch:#1f2430" aria-label="墨色" title="墨色"></button>
+            <button type="button" class="graffiti-swatch" data-graffiti-color="#f06a2a" style="--swatch:#f06a2a" aria-label="橘色" title="橘色"></button>
+            <button type="button" class="graffiti-swatch" data-graffiti-color="#1f4d73" style="--swatch:#1f4d73" aria-label="藍色" title="藍色"></button>
+            <button type="button" class="graffiti-swatch" data-graffiti-color="#f4a0c0" style="--swatch:#f4a0c0" aria-label="粉色" title="粉色"></button>
+            <button type="button" class="graffiti-swatch" data-graffiti-color="#7ec8ea" style="--swatch:#7ec8ea" aria-label="水色" title="水色"></button>
+            <button type="button" class="graffiti-swatch" data-graffiti-color="#9fd9b4" style="--swatch:#9fd9b4" aria-label="綠色" title="綠色"></button>
+            <button type="button" class="graffiti-swatch" data-graffiti-color="#f6d35a" style="--swatch:#f6d35a" aria-label="黃色" title="黃色"></button>
+            <button type="button" class="graffiti-swatch" data-graffiti-color="#ffffff" style="--swatch:#ffffff" aria-label="白色" title="白色"></button>
+            <span class="graffiti-sep" aria-hidden="true"></span>
+            <button type="button" class="graffiti-brush" data-graffiti-brush="4" aria-label="細筆" title="細筆"><span class="graffiti-brush-dot" style="--dot:5px"></span></button>
+            <button type="button" class="graffiti-brush" data-graffiti-brush="14" aria-label="中筆" title="中筆"><span class="graffiti-brush-dot" style="--dot:10px"></span></button>
+            <button type="button" class="graffiti-brush" data-graffiti-brush="28" aria-label="粗筆" title="粗筆"><span class="graffiti-brush-dot" style="--dot:16px"></span></button>
+            <span class="graffiti-sep" aria-hidden="true"></span>
+            <button type="button" class="graffiti-icon-btn" data-graffiti-eraser aria-pressed="false" aria-label="橡皮擦" title="橡皮擦">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M8.5 20 3.6 15.1a1.8 1.8 0 0 1 0-2.5L13 3.2a1.8 1.8 0 0 1 2.5 0l5.3 5.3a1.8 1.8 0 0 1 0 2.5L12.2 19.6M8.5 20H21M7 9.7l7.3 7.3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button type="button" class="graffiti-icon-btn" data-graffiti-undo aria-label="復原" title="復原">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9 7 4.5 11.5 9 16M5 11.5h9.5a5 5 0 0 1 0 10H12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -3)"/></svg>
+            </button>
+            <button type="button" class="graffiti-icon-btn graffiti-icon-danger" data-graffiti-clear aria-label="清空" title="清空">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12.2A1.8 1.8 0 0 0 8.8 21h6.4a1.8 1.8 0 0 0 1.8-1.8L18 7M9 7V4.8A.8.8 0 0 1 9.8 4h4.4a.8.8 0 0 1 .8.8V7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
           </div>
           <div class="graffiti-sign">
-            <label for="graffitiSignature">署名</label>
-            <input id="graffitiSignature" data-graffiti-signature maxlength="12" autocomplete="nickname" placeholder="路過的旅人" aria-label="署名，選填，最多 12 字">
+            <label class="graffiti-sr" for="graffitiSignature">署名</label>
+            <input id="graffitiSignature" data-graffiti-signature maxlength="12" autocomplete="nickname" placeholder="署名（選填）" aria-label="署名，選填，最多 12 字，沒寫會顯示路過的旅人">
             <button type="button" class="btn btn-primary" data-graffiti-submit>貼上簽到本</button>
           </div>
           <p class="graffiti-status" data-graffiti-status role="status"></p>
         </div>
         <div class="graffiti-list" data-graffiti-list aria-label="簽到列表"></div>
       </div>
+    </div>
+    <div class="graffiti-zoom" data-graffiti-zoom hidden role="dialog" aria-modal="true" aria-label="簽到大圖">
+      <figure class="graffiti-zoom-card">
+        <img data-graffiti-zoom-img alt="">
+        <figcaption><strong data-graffiti-zoom-who></strong><time data-graffiti-zoom-when></time></figcaption>
+      </figure>
+      <button type="button" class="graffiti-close graffiti-zoom-close" data-graffiti-zoom-close aria-label="關閉大圖" title="關閉大圖">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3 13 13M13 3 3 13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      </button>
     </div>
   </section>
   <script type="module" src="{{SERVER_JS_BASE}}/home.js"></script>
