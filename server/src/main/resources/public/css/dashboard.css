@@ -481,11 +481,21 @@
       max-width: 100%;
     }
 
+    /* #1395：兩個狀態標籤各佔固定寬度的一欄，每列的第一、第二個標籤上下對齊，
+       不會因為「任務執行中」比「未啟動」寬而讓左邊的標籤左右位移。 */
     .device-head-chips {
-      display: flex;
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: var(--chip-col-conn) var(--chip-col-task);
       align-items: center;
       gap: 0.4rem;
+      min-width: 0;
+      --chip-col-conn: 7.6rem;
+      --chip-col-task: 5.8rem;
+    }
+
+    .device-head-chips .chip {
+      justify-content: center;
+      white-space: nowrap;
       min-width: 0;
     }
 
@@ -530,9 +540,12 @@
       cursor: help;
     }
 
+    /* #1395：右側固定「狀態標籤欄＋移除鈕欄」，離線列有移除鈕、線上列沒有，兩邊的標籤仍然上下對齊。 */
     .device-head-right {
-      display: flex;
+      display: grid;
+      grid-template-columns: auto 3rem;
       align-items: center;
+      justify-items: end;
       gap: 0.5rem;
       flex-shrink: 0;
     }
@@ -580,8 +593,11 @@
         line-height: 1.35;
       }
       .device-head-chips {
-        flex: 1 1 100%;
+        flex: 0 0 auto;
         max-width: 100%;
+      }
+      .device-head-right .device-head-chips .chip {
+        white-space: nowrap;
       }
     }
 
