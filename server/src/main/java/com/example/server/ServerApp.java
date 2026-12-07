@@ -254,6 +254,7 @@ public final class ServerApp {
         graffitiRoutes.register(app);
         journalRoutes.register(app);
         new PublicDownloadRoutes(clientReleaseService).register(app);
+        new com.example.server.web.ClientPluginRoutes(clientReleaseService).register(app);
         roadmapRoutes.register(app);
         devMachineRoutes.register(app);
         PublicFaviconRoutes.register(app);
@@ -536,9 +537,10 @@ public final class ServerApp {
             Map<String, Object> update = new LinkedHashMap<>();
             update.put("version", clientRelease.version());
             update.put("releaseTime", clientRelease.releaseTime());
-            update.put("sha256", clientRelease.sha256());
-            update.put("size", clientRelease.size());
-            update.put("path", clientRelease.downloadUrl());
+            // #1488 一律給主程式 jar（外掛由 plugins.json 各自更新）；Release 沒附主程式才退回完整包。
+            update.put("sha256", clientRelease.updateSha256());
+            update.put("size", clientRelease.updateSize());
+            update.put("path", clientRelease.updateDownloadUrl());
             if (!clientRelease.changeLines().isEmpty()) {
                 update.put("changes", clientRelease.changeLines());
             }

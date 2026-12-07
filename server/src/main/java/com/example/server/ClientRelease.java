@@ -31,6 +31,10 @@ public final class ClientRelease {
     /** #1430 不含外掛的主程式 jar（{@link ClientUpdatePolicy#CORE_RELEASE_JAR_FILENAME}）；沒有時為空字串／0。 */
     private final String coreDownloadUrl;
     private final long coreSize;
+    /** #1488 主程式 jar 的 sha256（GitHub asset digest）；沒有時為空字串，心跳就不改給主程式。 */
+    private final String coreSha256;
+    /** #1488 同一個 Release 附的 {@code plugins.json} 下載位址；沒有時為空字串。 */
+    private final String pluginsManifestUrl;
 
     public ClientRelease(String version, String releaseTime, String sha256, long size, String downloadUrl,
                          List<String> changeLines) {
@@ -45,6 +49,13 @@ public final class ClientRelease {
     public ClientRelease(String version, String releaseTime, String sha256, long size, String downloadUrl,
                          List<String> changeLines, List<GithubReleaseNotes.Release> history,
                          String coreDownloadUrl, long coreSize) {
+        this(version, releaseTime, sha256, size, downloadUrl, changeLines, history, coreDownloadUrl, coreSize,
+                "", "");
+    }
+
+    public ClientRelease(String version, String releaseTime, String sha256, long size, String downloadUrl,
+                         List<String> changeLines, List<GithubReleaseNotes.Release> history,
+                         String coreDownloadUrl, long coreSize, String coreSha256, String pluginsManifestUrl) {
         this.version = version == null ? "" : version;
         this.releaseTime = releaseTime == null ? "" : releaseTime;
         this.sha256 = sha256 == null ? "" : sha256;
@@ -55,17 +66,30 @@ public final class ClientRelease {
         boolean coreOk = coreDownloadUrl != null && !coreDownloadUrl.isBlank() && coreSize > 0;
         this.coreDownloadUrl = coreOk ? coreDownloadUrl : "";
         this.coreSize = coreOk ? coreSize : 0L;
+        this.coreSha256 = coreOk ? BuildInfo.normalizeDigest(coreSha256) : "";
+        this.pluginsManifestUrl = pluginsManifestUrl == null ? "" : pluginsManifestUrl.trim();
     }
 
     public ClientRelease withHistory(List<GithubReleaseNotes.Release> history) {
         return new ClientRelease(version, releaseTime, sha256, size, downloadUrl, changeLines, history,
-                coreDownloadUrl, coreSize);
+                coreDownloadUrl, coreSize, coreSha256, pluginsManifestUrl);
     }
 
     /** 附上同一個 Release 的主程式精簡 jar（下載頁預設按鈕用）。 */
     public ClientRelease withCore(String coreDownloadUrl, long coreSize) {
+        return withCore(coreDownloadUrl, coreSize, "");
+    }
+
+    /** #1488 附上主程式 jar 與它的 sha256（心跳更新一律給主程式）。 */
+    public ClientRelease withCore(String coreDownloadUrl, long coreSize, String coreSha256) {
         return new ClientRelease(version, releaseTime, sha256, size, downloadUrl, changeLines, history,
-                coreDownloadUrl, coreSize);
+                coreDownloadUrl, coreSize, coreSha256, pluginsManifestUrl);
+    }
+
+    /** #1488 附上同一個 Release 的 {@code plugins.json} 位址（雲端代抓外掛用）。 */
+    public ClientRelease withPluginsManifest(String url) {
+        return new ClientRelease(version, releaseTime, sha256, size, downloadUrl, changeLines, history,
+                coreDownloadUrl, coreSize, coreSha256, url);
     }
 
     public static ClientRelease fromGithub(JsonObject release) {
@@ -86,7 +110,8 @@ public final class ClientRelease {
         for (String jarName : ClientUpdatePolicy.RELEASE_JAR_FILENAMES) {
             ClientRelease found = releaseFromJarAsset(assets, version, published, changes, jarName);
             if (found.isAvailable()) {
-                return withCoreAsset(found, assets).withHistory(List.of(noteFrom(release)));
+                return withPluginsManifestAsset(withCoreAsset(found, assets), assets)
+                        .withHistory(List.of(noteFrom(release)));
             }
         }
         return NONE;
@@ -145,7 +170,23 @@ public final class ClientRelease {
                 continue;
             }
             long size = asset.has("size") && !asset.get("size").isJsonNull() ? asset.get("size").getAsLong() : 0L;
-            return base.withCore(text(asset, "browser_download_url"), size);
+            return base.withCore(text(asset, "browser_download_url"), size, assetSha256(asset));
+        }
+        return base;
+    }
+
+    /** #1488 找同一版 Release 的 {@code plugins.json}；只收 GitHub Release 下載位址。 */
+    private static ClientRelease withPluginsManifestAsset(ClientRelease base, JsonArray assets) {
+        for (JsonElement el : assets) {
+            if (el == null || !el.isJsonObject()) {
+                continue;
+            }
+            JsonObject asset = el.getAsJsonObject();
+            if (!ClientUpdatePolicy.PLUGINS_MANIFEST_FILENAME.equals(text(asset, "name"))) {
+                continue;
+            }
+            String url = text(asset, "browser_download_url");
+            return ClientUpdatePolicy.isAllowedClientUpdateUrl(url) ? base.withPluginsManifest(url) : base;
         }
         return base;
     }
@@ -209,6 +250,36 @@ public final class ClientRelease {
 
     public long coreSize() {
         return coreSize;
+    }
+
+    public String coreSha256() {
+        return coreSha256;
+    }
+
+    /** #1488 主程式 jar 可當更新檔（有網址、大小、sha256）。 */
+    public boolean hasCoreUpdate() {
+        return hasCore() && !coreSha256.isEmpty();
+    }
+
+    /** #1488 心跳更新給的檔案網址：有主程式就給主程式，否則退回完整包。 */
+    public String updateDownloadUrl() {
+        return hasCoreUpdate() ? coreDownloadUrl : downloadUrl;
+    }
+
+    public long updateSize() {
+        return hasCoreUpdate() ? coreSize : size;
+    }
+
+    public String updateSha256() {
+        return hasCoreUpdate() ? coreSha256 : sha256;
+    }
+
+    public String pluginsManifestUrl() {
+        return pluginsManifestUrl;
+    }
+
+    public boolean hasPluginsManifest() {
+        return !pluginsManifestUrl.isEmpty();
     }
 
     public List<String> changeLines() {

@@ -198,15 +198,13 @@ public final class GithubReleaseUpdateCheck {
     }
 
     /**
-     * 這版更新器要下載的主程式 jar：Release 同時有外掛清單與 {@code SysHelper-core.jar} 時挑後者
-     * （外掛另外逐一同步，主程式不必再帶一份種子），否則照 {@link #pickJarAsset}。
+     * 這版更新器要下載的主程式 jar：Release 有 {@code SysHelper-core.jar} 就一律挑它（#1488，
+     * 外掛照 {@code plugins.json} 各自更新），沒有才照 {@link #pickJarAsset} 退回完整包。
      */
     static JsonObject pickUpdateAsset(JsonObject release) {
-        if (assetNamed(release, ClientUpdatePolicy.PLUGINS_MANIFEST_FILENAME) != null) {
-            JsonObject core = assetNamed(release, ClientUpdatePolicy.CORE_RELEASE_JAR_FILENAME);
-            if (core != null) {
-                return core;
-            }
+        JsonObject core = assetNamed(release, ClientUpdatePolicy.CORE_RELEASE_JAR_FILENAME);
+        if (core != null) {
+            return core;
         }
         return pickJarAsset(release);
     }

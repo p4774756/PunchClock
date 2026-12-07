@@ -69,6 +69,32 @@ public class ClientReleaseTest {
         assertEquals(1589579L, release.coreSize());
         assertEquals(base + "SysHelper-core.jar", release.coreDownloadUrl());
         assertEquals(1589579L, release.withHistory(java.util.List.of()).coreSize());
+        // 主程式沒有 sha256 時不能當更新檔，心跳退回完整包。
+        assertFalse(release.hasCoreUpdate());
+        assertTrue(release.updateDownloadUrl().endsWith("/SysHelper.jar"));
+    }
+
+    @Test
+    public void heartbeatUpdateUsesCoreJarAndKeepsPluginsManifest() {
+        String base = "https://github.com/p4774756/PunchClock/releases/download/v4.4.27/";
+        String coreDigest = "1111111111111111111111111111111111111111111111111111111111111111";
+        String json = "{\"tag_name\":\"v4.4.27\",\"published_at\":\"2026-12-07T00:00:00Z\",\"body\":\"\","
+                + "\"assets\":["
+                + "{\"name\":\"SysHelper.jar\",\"size\":6703178,\"browser_download_url\":\"" + base + "SysHelper.jar\","
+                + "\"digest\":\"sha256:" + DIGEST + "\"},"
+                + "{\"name\":\"SysHelper-core.jar\",\"size\":1593992,\"browser_download_url\":\"" + base + "SysHelper-core.jar\","
+                + "\"digest\":\"sha256:" + coreDigest + "\"},"
+                + "{\"name\":\"plugins.json\",\"size\":3692,\"browser_download_url\":\"" + base + "plugins.json\"}]}";
+        ClientRelease release = ClientRelease.fromGithub(JsonParser.parseString(json).getAsJsonObject())
+                .withHistory(java.util.List.of());
+        assertTrue(release.hasCoreUpdate());
+        assertEquals(base + "SysHelper-core.jar", release.updateDownloadUrl());
+        assertEquals(1593992L, release.updateSize());
+        assertEquals(coreDigest, release.updateSha256());
+        assertEquals(base + "plugins.json", release.pluginsManifestUrl());
+        // 下載頁的完整包資訊不變
+        assertEquals(6703178L, release.size());
+        assertEquals(DIGEST, release.sha256());
     }
 
     @Test

@@ -62,10 +62,17 @@ public final class PluginUpdateSync {
         }
     }
 
+    /** #1488 雲端代抓外掛清單的路徑（伺服器 {@code ClientPluginRoutes}）。 */
+    public static final String CLOUD_MANIFEST_PATH = "/api/client-update/plugins.json";
+    /** #1488 雲端代抓外掛 jar 的路徑前綴，後接 jar 檔名。 */
+    public static final String CLOUD_PLUGIN_PATH_PREFIX = "/api/client-update/plugins/";
+
     private final PluginFolder folder;
     private final TextFetcher fetcher;
     private final PluginUpdater.Downloader downloader;
     private final Consumer<String> log;
+    /** #1488 開雲端時的雲端（或區網中繼）網址；null 表示直連 GitHub。 */
+    private final String cloudBase;
 
     public PluginUpdateSync(PluginFolder folder, Consumer<String> log) {
         this(folder, defaultFetcher(), defaultDownloader(), log);
@@ -73,10 +80,79 @@ public final class PluginUpdateSync {
 
     PluginUpdateSync(PluginFolder folder, TextFetcher fetcher, PluginUpdater.Downloader downloader,
                      Consumer<String> log) {
+        this(folder, fetcher, downloader, log, null);
+    }
+
+    private PluginUpdateSync(PluginFolder folder, TextFetcher fetcher, PluginUpdater.Downloader downloader,
+                             Consumer<String> log, String cloudBase) {
         this.folder = Objects.requireNonNull(folder, "folder");
         this.fetcher = Objects.requireNonNull(fetcher, "fetcher");
         this.downloader = Objects.requireNonNull(downloader, "downloader");
         this.log = log == null ? s -> { } : log;
+        this.cloudBase = cloudBase;
+    }
+
+    /**
+     * #1488 開雲端：外掛清單與外掛 jar 都向雲端（或區網中繼）要，不直接連 GitHub。
+     * 清單內的 GitHub 網址只用來取檔名，實際下載改走 {@link #CLOUD_PLUGIN_PATH_PREFIX}；sha256 照樣驗。
+     *
+     * @param client 與心跳相同設定的 HttpClient（含「信任所有 SSL」）
+     */
+    public static PluginUpdateSync viaCloud(PluginFolder folder, Consumer<String> log, HttpClient client,
+                                            String cloudBase) {
+        return viaCloud(folder, log, cloudFetcher(client), cloudDownloader(client), cloudBase);
+    }
+
+    static PluginUpdateSync viaCloud(PluginFolder folder, Consumer<String> log, TextFetcher fetcher,
+                                     PluginUpdater.Downloader downloader, String cloudBase) {
+        String base = normalizeBase(cloudBase);
+        if (base.isEmpty()) {
+            throw new IllegalArgumentException("雲端網址未設定");
+        }
+        PluginUpdater.Downloader routed = uri -> downloader.open(cloudPluginUri(base, uri));
+        return new PluginUpdateSync(folder, fetcher, routed, log, base);
+    }
+
+    /** 這個同步器走雲端時回 true。 */
+    public boolean viaCloud() {
+        return cloudBase != null;
+    }
+
+    /** 雲端外掛清單網址；沒走雲端時回 null。 */
+    public String cloudManifestUrl() {
+        return cloudBase == null ? null : cloudBase + CLOUD_MANIFEST_PATH;
+    }
+
+    /** GitHub 外掛網址 → 雲端代抓網址（只取檔名）。 */
+    static URI cloudPluginUri(String base, URI githubUri) throws IOException {
+        String path = githubUri == null || githubUri.getPath() == null ? "" : githubUri.getPath();
+        String name = path.substring(path.lastIndexOf('/') + 1);
+        if (!name.startsWith(ClientUpdatePolicy.PLUGIN_JAR_PREFIX) || !name.endsWith(".jar")
+                || !name.matches("[A-Za-z0-9._-]+")) {
+            throw new IOException("外掛檔名不正確");
+        }
+        return URI.create(base + CLOUD_PLUGIN_PATH_PREFIX + name);
+    }
+
+    public static String normalizeBase(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String base = raw.trim();
+        while (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        if (!base.startsWith("http://") && !base.startsWith("https://")) {
+            return "";
+        }
+        return base;
+    }
+
+    private boolean isAllowedManifestUrl(String manifestUrl) {
+        if (cloudBase != null) {
+            return (cloudBase + CLOUD_MANIFEST_PATH).equals(manifestUrl);
+        }
+        return ClientUpdatePolicy.isAllowedClientUpdateUrl(manifestUrl);
     }
 
     /** 只下載並解析清單（不動外掛）。失敗丟例外。 */
@@ -86,7 +162,7 @@ public final class PluginUpdateSync {
 
     /** 下載清單並保留原始 JSON（供寫入本機快取）。失敗丟例外。 */
     public ManifestFetch fetchManifestWithBody(String manifestUrl) throws IOException, InterruptedException {
-        if (!ClientUpdatePolicy.isAllowedClientUpdateUrl(manifestUrl)) {
+        if (!isAllowedManifestUrl(manifestUrl)) {
             throw new IOException("外掛清單位址不在允許清單");
         }
         String body = fetcher.fetch(URI.create(manifestUrl));
@@ -168,6 +244,39 @@ public final class PluginUpdateSync {
                     HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             if (response.statusCode() != 200) {
                 throw new IOException("HTTP " + response.statusCode());
+            }
+            return response.body();
+        };
+    }
+
+    private static TextFetcher cloudFetcher(HttpClient client) {
+        Objects.requireNonNull(client, "client");
+        return uri -> {
+            HttpResponse<String> response = client.send(HttpRequest.newBuilder(uri)
+                            .timeout(TIMEOUT)
+                            .header("User-Agent", "SysHelper-PluginUpdate")
+                            .GET()
+                            .build(),
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (response.statusCode() != 200) {
+                throw new IOException("雲端回應 HTTP " + response.statusCode());
+            }
+            return response.body();
+        };
+    }
+
+    private static PluginUpdater.Downloader cloudDownloader(HttpClient client) {
+        Objects.requireNonNull(client, "client");
+        return uri -> {
+            HttpResponse<InputStream> response = client.send(HttpRequest.newBuilder(uri)
+                            .timeout(Duration.ofMinutes(5))
+                            .header("User-Agent", "SysHelper-PluginUpdate")
+                            .GET()
+                            .build(),
+                    HttpResponse.BodyHandlers.ofInputStream());
+            if (response.statusCode() != 200) {
+                response.body().close();
+                throw new IOException("雲端回應 HTTP " + response.statusCode());
             }
             return response.body();
         };
