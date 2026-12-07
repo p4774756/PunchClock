@@ -15,7 +15,7 @@ import java.util.Locale;
 /** 訪客下載桌面端 jar；檔案導向 GitHub 最新 Release。 */
 public final class PublicDownloadRoutes {
 
-    /** 公開下載的檔名（URL 仍為 /download/app.jar）。 */
+    /** 公開下載的完整版檔名（{@code /download/SysHelper.jar}）。 */
     static final String PUBLIC_JAR_FILENAME = ClientUpdatePolicy.RELEASE_JAR_FILENAME;
 
     private final ClientReleaseService clientReleaseService;
@@ -29,12 +29,10 @@ public final class PublicDownloadRoutes {
     public void register(Javalin app) {
         app.get("/download", this::downloadPage);
         app.get("/download.html", this::downloadPage);
-        app.get("/download/app.jar", this::downloadJar);
         app.get("/download/" + ClientUpdatePolicy.CORE_RELEASE_JAR_FILENAME, this::downloadCoreJar);
         app.get("/download/" + ClientUpdatePolicy.WINDOWS_INSTALLER_FILENAME, this::downloadWindowsInstaller);
-        app.get("/download/SysHelper.jar", this::downloadJar);
-        app.get("/download/SKLbaby.jar", this::downloadJar);
-        app.get("/download/XiaoBaobei.jar", this::downloadJar);
+        // #1457 不再提供舊檔名路徑（/download/app.jar、SKLbaby.jar、XiaoBaobei.jar）。
+        app.get("/download/" + PUBLIC_JAR_FILENAME, this::downloadJar);
     }
 
     /** 首頁下載浮窗的 jar placeholder（與 download.html 同一套邏輯）。 */
@@ -128,7 +126,7 @@ public final class PublicDownloadRoutes {
         ctx.redirect(jarDownloadUrl(release));
     }
 
-    /** 有 Release 時連實際資產（可能是 SysHelper.jar 或備援的 SKLbaby.jar）；否則連尚未 404 的前一檔名。 */
+    /** 有 Release 時連實際的 SysHelper.jar 資產；否則連最新 Release 的 SysHelper.jar。 */
     static String jarDownloadUrl(ClientRelease release) {
         ClientRelease r = release != null ? release : ClientRelease.NONE;
         return r.isAvailable() ? r.downloadUrl() : ClientUpdatePolicy.unresolvedLatestJarUrl();

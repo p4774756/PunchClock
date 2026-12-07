@@ -28,7 +28,7 @@ public class ServerAppClientUpdateTest {
     private static final String SHA =
             "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
     private static final String DOWNLOAD =
-            "https://github.com/p4774756/PunchClock/releases/download/v1.8.0/SKLbaby.jar";
+            "https://github.com/p4774756/PunchClock/releases/download/v1.8.0/SysHelper.jar";
 
     private Javalin app;
     private HttpClient http;

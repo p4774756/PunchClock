@@ -38,7 +38,7 @@ public class ClientUpdateDownloaderTest {
 
     @Test
     public void toClientUpdateRelayUriEncodesAllowlistedTargetOnLanRelay() {
-        URI target = URI.create("https://github.com/p4774756/PunchClock/releases/download/v4.4.7/SKLbaby.jar");
+        URI target = URI.create("https://github.com/p4774756/PunchClock/releases/download/v4.4.7/SysHelper.jar");
         URI relay = ClientUpdateDownloader.toClientUpdateRelayUri("http://10.20.242.120:8888/", target);
         assertNotNull(relay);
         assertEquals("http", relay.getScheme());
@@ -51,10 +51,10 @@ public class ClientUpdateDownloaderTest {
 
     @Test
     public void toClientUpdateRelayUriIgnoresCloudEndpointAndDisallowedTargets() {
-        URI github = URI.create("https://github.com/p4774756/PunchClock/releases/download/v4.4.7/SKLbaby.jar");
+        URI github = URI.create("https://github.com/p4774756/PunchClock/releases/download/v4.4.7/SysHelper.jar");
         assertNull(ClientUpdateDownloader.toClientUpdateRelayUri("https://punchclock.onrender.com", github));
         assertNull(ClientUpdateDownloader.toClientUpdateRelayUri("http://10.20.242.120:8888",
-                URI.create("https://evil.example/SKLbaby.jar")));
+                URI.create("https://evil.example/SysHelper.jar")));
         assertNull(ClientUpdateDownloader.toClientUpdateRelayUri("", github));
     }
 
@@ -64,7 +64,7 @@ public class ClientUpdateDownloaderTest {
         ClientUpdateDownloader client = new ClientUpdateDownloader(new FakeEndpoint(
                 CloudHttp.buildHttpClient(false), "http://127.0.0.1:8888"));
         try {
-            client.downloadClientUpdate("https://evil.example/SKLbaby.jar");
+            client.downloadClientUpdate("https://evil.example/SysHelper.jar");
             fail("expected invalid update path");
         } catch (IOException ex) {
             assertEquals("更新路徑無效", ex.getMessage());
@@ -73,11 +73,11 @@ public class ClientUpdateDownloaderTest {
 
     @Test
     public void downloadsViaLanRelayWhenDirectWouldMissRequiredUserAgent() throws Exception {
-        byte[] payload = "relayed-sklbaby-jar".getBytes(StandardCharsets.UTF_8);
+        byte[] payload = "relayed-syshelper-jar".getBytes(StandardCharsets.UTF_8);
         AtomicInteger relayHeaderHits = new AtomicInteger();
         com.sun.net.httpserver.HttpServer upstream = startJarServer(exchange -> {
             String ua = exchange.getRequestHeaders().getFirst("User-Agent");
-            if (ua != null && ua.contains("SKLbaby-relay")) {
+            if (ua != null && ua.contains("SysHelper-relay")) {
                 relayHeaderHits.incrementAndGet();
                 exchange.getResponseHeaders().set("Content-Type", "application/java-archive");
                 exchange.sendResponseHeaders(200, payload.length);
@@ -98,7 +98,7 @@ public class ClientUpdateDownloaderTest {
         try {
             int relayPort = startRelay(service);
             URI jar = URI.create("http://127.0.0.1:" + upstream.getAddress().getPort()
-                    + "/releases/download/v4.4.7/SKLbaby.jar");
+                    + "/releases/download/v4.4.7/SysHelper.jar");
             ClientUpdateDownloader client = new ClientUpdateDownloader(new FakeEndpoint(
                     CloudHttp.buildHttpClient(false), "http://127.0.0.1:" + relayPort));
             List<long[]> progress = new ArrayList<>();
@@ -133,7 +133,7 @@ public class ClientUpdateDownloaderTest {
         try {
             int relayPort = startRelay(service);
             URI jar = URI.create("http://127.0.0.1:" + upstream.getAddress().getPort()
-                    + "/releases/download/v4.4.7/SKLbaby.jar");
+                    + "/releases/download/v4.4.7/SysHelper.jar");
             ClientUpdateDownloader client = new ClientUpdateDownloader(new FakeEndpoint(
                     CloudHttp.buildHttpClient(false), "http://127.0.0.1:" + relayPort));
             Path dest = client.downloadClientUpdate(jar.toString());
@@ -160,7 +160,7 @@ public class ClientUpdateDownloaderTest {
         useTempHome();
         try {
             URI jar = URI.create("http://127.0.0.1:" + upstream.getAddress().getPort()
-                    + "/releases/download/v4.4.7/SKLbaby.jar");
+                    + "/releases/download/v4.4.7/SysHelper.jar");
             ClientUpdateDownloader client = new ClientUpdateDownloader(new FakeEndpoint(
                     CloudHttp.buildHttpClient(false), "https://punchclock.onrender.com"));
             Path dest = client.downloadClientUpdate(jar.toString(), payload.length, null, null);
@@ -197,7 +197,7 @@ public class ClientUpdateDownloaderTest {
         try {
             int relayPort = startRelay(service);
             URI jar = URI.create("http://127.0.0.1:" + upstream.getAddress().getPort()
-                    + "/releases/download/v4.4.7/SKLbaby.jar");
+                    + "/releases/download/v4.4.7/SysHelper.jar");
             ClientUpdateDownloader client = new ClientUpdateDownloader(new FakeEndpoint(
                     CloudHttp.buildHttpClient(false), "http://127.0.0.1:" + relayPort));
             TransferCancel cancel = new TransferCancel();
@@ -225,7 +225,7 @@ public class ClientUpdateDownloaderTest {
     public void officialGithubReleaseUrlIsStillAnAllowedSource() {
         assertTrue(ClientUpdateDownloader.isAllowedUpdateSource(
                 ClientUpdatePolicy.GITHUB_JAR_DOWNLOAD_PREFIX + "v4.4.7/" + ClientUpdatePolicy.RELEASE_JAR_FILENAME));
-        assertFalse(ClientUpdateDownloader.isAllowedUpdateSource("https://example.com/SKLbaby.jar"));
+        assertFalse(ClientUpdateDownloader.isAllowedUpdateSource("https://example.com/SysHelper.jar"));
         assertFalse(ClientUpdateDownloader.isAllowedUpdateSource(""));
     }
 
@@ -277,7 +277,7 @@ public class ClientUpdateDownloaderTest {
             com.sun.net.httpserver.HttpHandler handler) throws Exception {
         com.sun.net.httpserver.HttpServer server =
                 com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/releases/download/v4.4.7/SKLbaby.jar", handler);
+        server.createContext("/releases/download/v4.4.7/SysHelper.jar", handler);
         server.start();
         return server;
     }

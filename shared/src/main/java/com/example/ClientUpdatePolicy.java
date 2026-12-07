@@ -7,7 +7,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -18,15 +17,7 @@ public final class ClientUpdatePolicy {
     /** 目前正式發行的桌面 jar 檔名。 */
     public static final String RELEASE_JAR_FILENAME = "SysHelper.jar";
     /**
-     * 前一版發行檔名，僅供 v4.4.11 與更早的內建更新器下載（內容與 {@link #RELEASE_JAR_FILENAME} 相同）。
-     * 全員升上新版後 Release 可不再附此資產。
-     */
-    public static final String PREVIOUS_RELEASE_JAR_FILENAME = "SKLbaby.jar";
-    /** 更早的發行檔名。 */
-    public static final String LEGACY_RELEASE_JAR_FILENAME = "XiaoBaobei.jar";
-    /**
-     * #1361 不含外掛種子的主程式 jar。只有新版更新器（會另外同步外掛）才下載它；
-     * 舊版更新器照舊挑 {@link #RELEASE_JAR_FILENAME}（內含種子外掛），升級後功能不會少。
+     * #1361 不含外掛種子的主程式 jar；更新一律下載它（#1488），外掛另照 {@code plugins.json} 同步。
      */
     public static final String CORE_RELEASE_JAR_FILENAME = "SysHelper-core.jar";
     /** #1492 Release 附的 Windows 安裝檔（內附 Java，只裝給目前使用者）。 */
@@ -35,25 +26,14 @@ public final class ClientUpdatePolicy {
     public static final String PLUGINS_MANIFEST_FILENAME = "plugins.json";
     /** #1361 外掛 jar 檔名前綴；挑主程式 jar 時要排除。 */
     public static final String PLUGIN_JAR_PREFIX = "syshelper-plugin-";
-    /** 由新到舊，解析 GitHub Release 資產時依此優先序挑選。 */
-    public static final List<String> RELEASE_JAR_FILENAMES = List.of(
-            RELEASE_JAR_FILENAME,
-            PREVIOUS_RELEASE_JAR_FILENAME,
-            LEGACY_RELEASE_JAR_FILENAME);
     public static final String GITHUB_JAR_DOWNLOAD_PREFIX =
             "https://github.com/" + GITHUB_REPO + "/releases/download/";
     public static final String GITHUB_LATEST_JAR_URL =
             "https://github.com/" + GITHUB_REPO + "/releases/latest/download/" + RELEASE_JAR_FILENAME;
-    public static final String GITHUB_LATEST_PREVIOUS_JAR_URL =
-            "https://github.com/" + GITHUB_REPO + "/releases/latest/download/" + PREVIOUS_RELEASE_JAR_FILENAME;
 
-    /**
-     * 無 Release 中繼資料時的備援下載位址。
-     * {@link #GITHUB_LATEST_JAR_URL} 在尚未打出 {@code SysHelper.jar} 的版前會 404，
-     * 所以改連前一檔名 {@code SKLbaby.jar}。
-     */
+    /** 無 Release 中繼資料時的備援下載位址：最新 Release 的 {@code SysHelper.jar}（#1457 不再退回舊檔名）。 */
     public static String unresolvedLatestJarUrl() {
-        return GITHUB_LATEST_PREVIOUS_JAR_URL;
+        return GITHUB_LATEST_JAR_URL;
     }
 
   private static final Pattern SEMVER = Pattern.compile("(\\d+)\\.(\\d+)\\.(\\d+)");

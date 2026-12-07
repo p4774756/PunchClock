@@ -42,7 +42,7 @@ macOS 若要在 Dock 顯示名稱「SysHelper」，可用 `java -Xdock:name=SysH
 - 外觀：迷你模式、Dock 圖示、私房相簿
 - 同事傳檔（含資料夾 ZIP）、直傳、一對一聊天（需啟用雲端）
 - 中繼 Proxy 轉發雲端請求（「設定 → 連線」）
-- 程式更新：到「設定 → 關於」按「檢查更新」（需先啟用雲端）。有新版本時按「現在更新」，下載到 `~/.punchclock/updates/`，校驗後替換 jar 並重啟；忙碌或即將執行任務時會延後。以 `java -jar` 啟動才會覆寫目前這個 jar。舊的安裝版（`.dmg`／`.exe`，目前正式發行已不再打包）則寫入 `~/.sklbaby/app/SKLbaby.jar`
+- 程式更新：到「設定 → 關於」按「檢查更新」（需先啟用雲端）。有新版本時按「現在更新」，下載到 `~/.punchclock/updates/`，校驗後替換 jar 並重啟；忙碌或即將執行任務時會延後。以 `java -jar` 啟動才會覆寫目前這個 jar。Windows 安裝版（`SysHelper-win.exe`）則寫入 `~/.punchclock/app/SysHelper.jar`，下次開啟時自動選用較新的版本
 
 ### 伺服器（選用）
 
@@ -112,7 +112,7 @@ java -jar server/target/punchclock-server.jar
 
 預設 `http://localhost:3000`。首頁 `/` 是 Oki Reef 像素水族箱；下載頁在 `/download`；管理主控台在 `/console`（或先開 `/login`）。
 
-網站下載頁與 `/download/SysHelper.jar`（以及相容舊路徑 `/download/app.jar`、`/download/SKLbaby.jar`、`/download/XiaoBaobei.jar`）會導向 GitHub 最新 Release。正式發版會同時上傳 `SysHelper.jar` 與內容相同的 `SKLbaby.jar`，讓舊版更新器仍能升級。
+網站下載頁與 `/download/SysHelper.jar`、`/download/SysHelper-core.jar`、`/download/SysHelper-win.exe` 會導向 GitHub 最新 Release。正式發版不再附 `SKLbaby.jar`（#1457）；很舊、只會找 `SKLbaby.jar` 的版本需手動下載一次新版。
 
 ### 從原始碼啟動桌面端
 
@@ -130,7 +130,7 @@ java -jar client/target/SysHelper.jar
 | `plugin-api/` | 外掛 API（`SysHelperPlugin`、`PluginContext`、`TabOrder`），會打進主程式 |
 | `client/` | `client/target/SysHelper-core.jar`：不含外掛的主程式 |
 | `plugins/<名稱>/` | `plugins/<名稱>/target/syshelper-plugin-<id>.jar`，每個外掛一顆；PDFBox 只在 PDF 標籤外掛裡 |
-| `client-dist/` | `client/target/SysHelper.jar`／`SKLbaby.jar`：主程式加上 `seed-plugins/` 裡的外掛種子 |
+| `client-dist/` | `client/target/SysHelper.jar`：主程式加上 `seed-plugins/` 裡的外掛種子 |
 
 - **載入**：啟動時先套用已下載的外掛更新（`*.jar.new`），再把還沒裝過的種子外掛解出來，最後載入資料夾裡每顆 jar。每顆 jar 都要附 `META-INF/syshelper-plugin.properties`，寫明 id、name、version、minCoreVersion、apiVersion。不相容或壞掉的 jar 會被略過，只在日誌和「設定 → 外掛」留一行提示，不會跳視窗。
 - **刪除與停用**：手動刪掉的外掛不會再被自動裝回來。只是想隱藏分頁的話，用「設定 → 外掛」的開關。

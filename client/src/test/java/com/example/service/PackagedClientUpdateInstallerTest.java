@@ -17,13 +17,13 @@ public class PackagedClientUpdateInstallerTest {
         String previous = System.getProperty(ClientUpdateInstaller.BUNDLED_JAR_PROPERTY);
         String appPath = System.getProperty(ClientUpdateInstaller.JPACKAGE_APP_PATH_PROPERTY);
         String home = System.getProperty("user.home");
-        System.setProperty(ClientUpdateInstaller.BUNDLED_JAR_PROPERTY, "/tmp/bundled/SKLbaby.jar");
+        System.setProperty(ClientUpdateInstaller.BUNDLED_JAR_PROPERTY, "/tmp/bundled/SysHelper.jar");
         System.clearProperty(ClientUpdateInstaller.JPACKAGE_APP_PATH_PROPERTY);
         try {
             Path target = ClientUpdateInstaller.installTarget();
             assertTrue(ClientUpdateInstaller.isPackagedInstall());
-            assertEquals(Path.of(home, ".sklbaby", "app", "SKLbaby.jar"), target);
-            assertEquals(Path.of(home, ".sklbaby", "app", "SKLbaby.jar"), ClientUpdateInstaller.userAppJar());
+            assertEquals(Path.of(home, ".punchclock", "app", "SysHelper.jar"), target);
+            assertEquals(Path.of(home, ".punchclock", "app", "SysHelper.jar"), ClientUpdateInstaller.userAppJar());
         } finally {
             restore(ClientUpdateInstaller.BUNDLED_JAR_PROPERTY, previous);
             restore(ClientUpdateInstaller.JPACKAGE_APP_PATH_PROPERTY, appPath);
@@ -33,8 +33,8 @@ public class PackagedClientUpdateInstallerTest {
     @Test
     public void macExecutableAppPathResolvesBundledJarAndUserInstallTarget() throws Exception {
         Path root = Files.createTempDirectory("sklbaby-mac-app");
-        Path executable = root.resolve("新光小寶貝.app/Contents/MacOS/新光小寶貝");
-        Path bundled = root.resolve("新光小寶貝.app/Contents/app/SKLbaby.jar");
+        Path executable = root.resolve("SysHelper.app/Contents/MacOS/SysHelper");
+        Path bundled = root.resolve("SysHelper.app/Contents/app/SysHelper.jar");
         Files.createDirectories(executable.getParent());
         Files.createDirectories(bundled.getParent());
         Files.writeString(executable, "launcher");
@@ -44,7 +44,7 @@ public class PackagedClientUpdateInstallerTest {
             assertEquals(bundled.toAbsolutePath().normalize(), ClientUpdateInstaller.bundledJar());
             assertTrue(ClientUpdateInstaller.isPackagedInstall());
             Path target = ClientUpdateInstaller.installTarget();
-            assertEquals(home.resolve(".sklbaby/app/SKLbaby.jar"), target);
+            assertEquals(home.resolve(".punchclock/app/SysHelper.jar"), target);
             assertFalse(target.startsWith(root));
         });
     }
@@ -52,8 +52,8 @@ public class PackagedClientUpdateInstallerTest {
     @Test
     public void newMacInstallResolvesBundledJarAndUserInstallTarget() throws Exception {
         Path root = Files.createTempDirectory("sklbaby-mac-new");
-        Path executable = root.resolve("小寶貝.app/Contents/MacOS/小寶貝");
-        Path bundled = root.resolve("小寶貝.app/Contents/app/SKLbaby.jar");
+        Path executable = root.resolve("SysHelper.app/Contents/MacOS/SysHelper");
+        Path bundled = root.resolve("SysHelper.app/Contents/app/SysHelper.jar");
         Files.createDirectories(executable.getParent());
         Files.createDirectories(bundled.getParent());
         Files.writeString(executable, "launcher");
@@ -61,37 +61,37 @@ public class PackagedClientUpdateInstallerTest {
         Path home = Files.createTempDirectory("sklbaby-mac-new-home");
         withImage(executable, home, () -> {
             assertEquals(bundled.toAbsolutePath().normalize(), ClientUpdateInstaller.bundledJar());
-            assertEquals(home.resolve(".sklbaby/app/SKLbaby.jar"), ClientUpdateInstaller.installTarget());
+            assertEquals(home.resolve(".punchclock/app/SysHelper.jar"), ClientUpdateInstaller.installTarget());
         });
     }
 
     @Test
     public void newWindowsInstallResolvesJarBesideAppDirectory() throws Exception {
         Path root = Files.createTempDirectory("sklbaby-win-new");
-        Path executable = root.resolve("小寶貝.exe");
-        Path bundled = root.resolve("app/SKLbaby.jar");
+        Path executable = root.resolve("SysHelper.exe");
+        Path bundled = root.resolve("app/SysHelper.jar");
         Files.createDirectories(bundled.getParent());
         Files.writeString(executable, "launcher");
         Files.writeString(bundled, "bundled");
         Path home = Files.createTempDirectory("sklbaby-win-new-home");
         withImage(executable, home, () -> {
             assertEquals(bundled.toAbsolutePath().normalize(), ClientUpdateInstaller.bundledJar());
-            assertEquals(home.resolve(".sklbaby/app/SKLbaby.jar"), ClientUpdateInstaller.installTarget());
+            assertEquals(home.resolve(".punchclock/app/SysHelper.jar"), ClientUpdateInstaller.installTarget());
         });
     }
 
     @Test
     public void windowsExecutableAppPathResolvesJarBesideAppDirectory() throws Exception {
         Path root = Files.createTempDirectory("sklbaby-win-app");
-        Path executable = root.resolve("新光小寶貝.exe");
-        Path bundled = root.resolve("app/SKLbaby.jar");
+        Path executable = root.resolve("SysHelper.exe");
+        Path bundled = root.resolve("app/SysHelper.jar");
         Files.createDirectories(bundled.getParent());
         Files.writeString(executable, "launcher");
         Files.writeString(bundled, "bundled");
         Path home = Files.createTempDirectory("sklbaby-win-home");
         withImage(executable, home, () -> {
             assertEquals(bundled.toAbsolutePath().normalize(), ClientUpdateInstaller.bundledJar());
-            assertEquals(home.resolve(".sklbaby/app/SKLbaby.jar"), ClientUpdateInstaller.installTarget());
+            assertEquals(home.resolve(".punchclock/app/SysHelper.jar"), ClientUpdateInstaller.installTarget());
         });
     }
 

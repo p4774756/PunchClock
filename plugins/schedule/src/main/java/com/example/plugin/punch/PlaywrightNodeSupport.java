@@ -1049,7 +1049,7 @@ public final class PlaywrightNodeSupport {
             connection.setReadTimeout(readTimeout);
             connection.setUseCaches(false);
             connection.setRequestMethod(method);
-            connection.setRequestProperty("User-Agent", "SKLbaby");
+            connection.setRequestProperty("User-Agent", "SysHelper");
             if (range != null && !range.isBlank()) {
                 connection.setRequestProperty("Range", range);
             }

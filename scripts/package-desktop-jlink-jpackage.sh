@@ -8,7 +8,7 @@ JAR="$ROOT/client/target/SysHelper.jar"
 RUNTIME_IMAGE="$ROOT/build/desktop-runtime"
 DESKTOP_BUILD="$ROOT/build/desktop"
 APP_NAME="SysHelper"
-MAIN_CLASS="com.example.SklbabyLauncher"
+MAIN_CLASS="com.example.SysHelperLauncher"
 ICON="${1:?icon file (.icns or .ico)}"
 # macOS 請用 client/packaging/macos/AppIcon.icns（已依 Big Sur 格線留邊）。
 PACKAGE_TYPE="${2:?dmg|exe}"
@@ -108,8 +108,8 @@ jlink \
 INPUT_DIR="$DESKTOP_BUILD/input"
 rm -rf "$INPUT_DIR"
 mkdir -p "$INPUT_DIR"
-# 安裝目錄內的 jar 名沿用 SKLbaby.jar（ClientUpdateInstaller.APP_JAR_NAME 以此找內建版，使用者看不到）。
-cp "$PACK_JAR" "$INPUT_DIR/SKLbaby.jar"
+# 安裝目錄內的 jar 名須與 ClientUpdateInstaller.APP_JAR_NAME 一致（以此找內建版）。
+cp "$PACK_JAR" "$INPUT_DIR/SysHelper.jar"
 
 # Windows jpackage 對非 ASCII --name 會失敗；名稱保持 ASCII。
 JPACKAGE_NAME="$APP_NAME"
@@ -119,7 +119,7 @@ JPACKAGE_ARGS=(
   --app-version "$VERSION"
   --vendor "SysHelper"
   --input "$INPUT_DIR"
-  --main-jar SKLbaby.jar
+  --main-jar SysHelper.jar
   --main-class "$MAIN_CLASS"
   --runtime-image "$RUNTIME_IMAGE"
   --icon "$ICON"

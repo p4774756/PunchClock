@@ -15,7 +15,6 @@ import java.util.List;
 public final class ClientRelease {
 
     public static final String JAR_ASSET = ClientUpdatePolicy.RELEASE_JAR_FILENAME;
-    public static final String LEGACY_JAR_ASSET = ClientUpdatePolicy.LEGACY_RELEASE_JAR_FILENAME;
 
     public static final ClientRelease NONE = new ClientRelease("", "", "", 0L, "", List.of());
 
@@ -127,14 +126,13 @@ public final class ClientRelease {
             return NONE;
         }
         JsonArray assets = release.getAsJsonArray("assets");
-        for (String jarName : ClientUpdatePolicy.RELEASE_JAR_FILENAMES) {
-            ClientRelease found = releaseFromJarAsset(assets, version, published, changes, jarName);
-            if (found.isAvailable()) {
-                return withWindowsAsset(withPluginsManifestAsset(withCoreAsset(found, assets), assets), assets)
-                        .withHistory(List.of(noteFrom(release)));
-            }
+        // #1457 只認現行的 SysHelper.jar；沒有就視為沒有可下載的完整版，不再退回舊檔名。
+        ClientRelease found = releaseFromJarAsset(assets, version, published, changes, JAR_ASSET);
+        if (!found.isAvailable()) {
+            return NONE;
         }
-        return NONE;
+        return withWindowsAsset(withPluginsManifestAsset(withCoreAsset(found, assets), assets), assets)
+                .withHistory(List.of(noteFrom(release)));
     }
 
     /**

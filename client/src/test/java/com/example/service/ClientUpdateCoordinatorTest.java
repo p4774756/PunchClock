@@ -23,7 +23,7 @@ public class ClientUpdateCoordinatorTest {
 
     private static final String LOCAL = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     private static final String GITHUB_PATH =
-            "https://github.com/p4774756/PunchClock/releases/download/v1.8.0/SKLbaby.jar";
+            "https://github.com/p4774756/PunchClock/releases/download/v1.8.0/SysHelper.jar";
 
     @Test
     public void offerIgnoresSameOrOlderVersionAndDoesNotDownload() throws Exception {
@@ -53,7 +53,7 @@ public class ClientUpdateCoordinatorTest {
     @Test
     public void describeIncludesBuildTime() {
         UpdateNotice notice = new UpdateNotice("2.0.2", "", "2026-10-20T07:58:00Z", LOCAL, 1,
-                "https://github.com/p4774756/PunchClock/releases/download/v2.0.2/SKLbaby.jar");
+                "https://github.com/p4774756/PunchClock/releases/download/v2.0.2/SysHelper.jar");
         String label = ClientUpdateCoordinator.describe(notice);
         assertTrue(label, label.startsWith("v2.0.2（建置 2026-10-"));
     }

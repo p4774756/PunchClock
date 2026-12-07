@@ -49,17 +49,10 @@ public class ClientUpdatePolicyTest {
     }
 
     @Test
-    public void unresolvedLatestJarUrlUsesPreviousFilenameToAvoid404() {
+    public void unresolvedLatestJarUrlPointsAtSysHelperJar() {
         assertEquals("SysHelper.jar", ClientUpdatePolicy.RELEASE_JAR_FILENAME);
-        assertEquals("SKLbaby.jar", ClientUpdatePolicy.PREVIOUS_RELEASE_JAR_FILENAME);
-        assertEquals(ClientUpdatePolicy.GITHUB_LATEST_PREVIOUS_JAR_URL,
-                ClientUpdatePolicy.unresolvedLatestJarUrl());
-        assertTrue(ClientUpdatePolicy.unresolvedLatestJarUrl().endsWith("/SKLbaby.jar"));
+        assertEquals(ClientUpdatePolicy.GITHUB_LATEST_JAR_URL, ClientUpdatePolicy.unresolvedLatestJarUrl());
         assertTrue(ClientUpdatePolicy.GITHUB_LATEST_JAR_URL.endsWith("/SysHelper.jar"));
-        assertEquals(3, ClientUpdatePolicy.RELEASE_JAR_FILENAMES.size());
-        assertEquals("SysHelper.jar", ClientUpdatePolicy.RELEASE_JAR_FILENAMES.get(0));
-        assertEquals("SKLbaby.jar", ClientUpdatePolicy.RELEASE_JAR_FILENAMES.get(1));
-        assertEquals("XiaoBaobei.jar", ClientUpdatePolicy.RELEASE_JAR_FILENAMES.get(2));
     }
 
     @Test

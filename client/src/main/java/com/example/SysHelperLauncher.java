@@ -14,11 +14,11 @@ import java.time.Instant;
 
 /**
  * 安裝版入口：比較內建 jar 與使用者資料夾的 jar，載入較新者啟動 {@link App}；
- * 較新的 jar 無法啟動時退回內建版。直接 {@code java -jar SKLbaby.jar} 仍走 {@link App#main}。
+ * 較新的 jar 無法啟動時退回內建版。直接 {@code java -jar SysHelper.jar} 仍走 {@link App#main}。
  */
-public final class SklbabyLauncher {
+public final class SysHelperLauncher {
 
-    private SklbabyLauncher() {}
+    private SysHelperLauncher() {}
 
     public static void main(String[] args) throws Exception {
         LaunchChoice choice = chooseLaunch();
@@ -114,7 +114,7 @@ public final class SklbabyLauncher {
             Files.createDirectories(parent);
         }
         String stamp = Long.toString(Instant.now().toEpochMilli());
-        Path bad = parent.resolve("SKLbaby.jar.bad-" + stamp);
+        Path bad = parent.resolve("SysHelper.jar.bad-" + stamp);
         Files.move(userJar, bad, StandardCopyOption.REPLACE_EXISTING);
     }
 }

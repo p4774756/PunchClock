@@ -585,27 +585,27 @@ public class RelayProxyServiceTest {
     @Test
     public void clientUpdateAllowlistAcceptsGithubReleaseAndRedirectHosts() throws Exception {
         assertTrue(RelayProxyService.isAllowedClientUpdateDownload(URI.create(
-                "https://github.com/p4774756/PunchClock/releases/download/v4.4.7/SKLbaby.jar")));
+                "https://github.com/p4774756/PunchClock/releases/download/v4.4.7/SysHelper.jar")));
         assertTrue(RelayProxyService.isAllowedClientUpdateDownload(URI.create(
-                "https://github.com/p4774756/PunchClock/releases/latest/download/SKLbaby.jar")));
+                "https://github.com/p4774756/PunchClock/releases/latest/download/SysHelper.jar")));
         assertTrue(RelayProxyService.isAllowedClientUpdateDownload(URI.create(
-                "https://release-assets.githubusercontent.com/github-production-release-asset/123/SKLbaby.jar")));
+                "https://release-assets.githubusercontent.com/github-production-release-asset/123/SysHelper.jar")));
         assertTrue(RelayProxyService.isAllowedClientUpdateDownload(URI.create(
-                "https://objects.githubusercontent.com/github-production-release-asset/123/SKLbaby.jar")));
+                "https://objects.githubusercontent.com/github-production-release-asset/123/SysHelper.jar")));
     }
 
     @Test
     public void clientUpdateAllowlistRejectsOpenProxyTargets() {
         assertFalse(RelayProxyService.isAllowedClientUpdateDownload(URI.create(
-                "http://github.com/p4774756/PunchClock/releases/download/v4.4.7/SKLbaby.jar")));
+                "http://github.com/p4774756/PunchClock/releases/download/v4.4.7/SysHelper.jar")));
         assertFalse(RelayProxyService.isAllowedClientUpdateDownload(URI.create(
-                "https://evil.example/SKLbaby.jar")));
+                "https://evil.example/SysHelper.jar")));
         assertFalse(RelayProxyService.isAllowedClientUpdateDownload(URI.create(
-                "https://github.com.evil.com/p4774756/PunchClock/releases/download/v4.4.7/SKLbaby.jar")));
+                "https://github.com.evil.com/p4774756/PunchClock/releases/download/v4.4.7/SysHelper.jar")));
         assertFalse(RelayProxyService.isAllowedClientUpdateDownload(URI.create(
-                "https://user:pass@github.com/p4774756/PunchClock/releases/download/v4.4.7/SKLbaby.jar")));
+                "https://user:pass@github.com/p4774756/PunchClock/releases/download/v4.4.7/SysHelper.jar")));
         assertFalse(RelayProxyService.isAllowedClientUpdateDownload(URI.create(
-                "https://github.com:8443/p4774756/PunchClock/releases/download/v4.4.7/SKLbaby.jar")));
+                "https://github.com:8443/p4774756/PunchClock/releases/download/v4.4.7/SysHelper.jar")));
         assertFalse(RelayProxyService.isAllowedClientUpdateDownload(null));
     }
 
@@ -613,10 +613,10 @@ public class RelayProxyServiceTest {
     public void parseClientUpdateTargetReadsUrlQuery() {
         URI request = URI.create("http://127.0.0.1:8888/relay/client-update?url="
                 + URLEncoder.encode(
-                "https://github.com/p4774756/PunchClock/releases/download/v4.4.7/SKLbaby.jar",
+                "https://github.com/p4774756/PunchClock/releases/download/v4.4.7/SysHelper.jar",
                 StandardCharsets.UTF_8));
         assertEquals(
-                "https://github.com/p4774756/PunchClock/releases/download/v4.4.7/SKLbaby.jar",
+                "https://github.com/p4774756/PunchClock/releases/download/v4.4.7/SysHelper.jar",
                 RelayProxyService.parseClientUpdateTarget(request).toString());
         assertNull(RelayProxyService.parseClientUpdateTarget(
                 URI.create("http://127.0.0.1:8888/relay/client-update")));
@@ -627,7 +627,7 @@ public class RelayProxyServiceTest {
     @Test
     public void clientUpdateRelayAllowsGetAndStreamsContentLength() throws Exception {
         byte[] payload = "sklbaby-update-bytes".getBytes(StandardCharsets.UTF_8);
-        com.sun.net.httpserver.HttpServer upstream = startPathServer("/releases/download/v4.4.7/SKLbaby.jar", exchange -> {
+        com.sun.net.httpserver.HttpServer upstream = startPathServer("/releases/download/v4.4.7/SysHelper.jar", exchange -> {
             exchange.getResponseHeaders().set("Content-Type", "application/java-archive");
             exchange.sendResponseHeaders(200, payload.length);
             try (OutputStream out = exchange.getResponseBody()) {
@@ -640,7 +640,7 @@ public class RelayProxyServiceTest {
         try {
             int relayPort = startRelay(service, logs);
             URI target = URI.create("http://127.0.0.1:" + upstream.getAddress().getPort()
-                    + "/releases/download/v4.4.7/SKLbaby.jar");
+                    + "/releases/download/v4.4.7/SysHelper.jar");
             HttpURLConnection connection = openClientUpdateRelay(relayPort, target, "GET");
             try {
                 assertEquals(200, connection.getResponseCode());
@@ -661,7 +661,7 @@ public class RelayProxyServiceTest {
     public void clientUpdateRelayFollowsAllowlistedRedirect() throws Exception {
         byte[] payload = "redirected-update".getBytes(StandardCharsets.UTF_8);
         int[] finalHits = {0};
-        com.sun.net.httpserver.HttpServer finalServer = startPathServer("/final/SKLbaby.jar", exchange -> {
+        com.sun.net.httpserver.HttpServer finalServer = startPathServer("/final/SysHelper.jar", exchange -> {
             finalHits[0]++;
             exchange.getResponseHeaders().set("Content-Type", "application/java-archive");
             exchange.sendResponseHeaders(200, payload.length);
@@ -669,9 +669,9 @@ public class RelayProxyServiceTest {
                 out.write(payload);
             }
         });
-        com.sun.net.httpserver.HttpServer startServer = startPathServer("/releases/download/v4.4.7/SKLbaby.jar", exchange -> {
+        com.sun.net.httpserver.HttpServer startServer = startPathServer("/releases/download/v4.4.7/SysHelper.jar", exchange -> {
             exchange.getResponseHeaders().set("Location",
-                    "http://127.0.0.1:" + finalServer.getAddress().getPort() + "/final/SKLbaby.jar");
+                    "http://127.0.0.1:" + finalServer.getAddress().getPort() + "/final/SysHelper.jar");
             exchange.sendResponseHeaders(302, -1);
         });
         RelayProxyService service = new RelayProxyService();
@@ -679,7 +679,7 @@ public class RelayProxyServiceTest {
         try {
             int relayPort = startRelay(service, null);
             URI target = URI.create("http://127.0.0.1:" + startServer.getAddress().getPort()
-                    + "/releases/download/v4.4.7/SKLbaby.jar");
+                    + "/releases/download/v4.4.7/SysHelper.jar");
             HttpURLConnection connection = openClientUpdateRelay(relayPort, target, "GET");
             try {
                 assertEquals(200, connection.getResponseCode());
@@ -698,8 +698,8 @@ public class RelayProxyServiceTest {
 
     @Test
     public void clientUpdateRelayRejectsRedirectOutsideAllowlist() throws Exception {
-        com.sun.net.httpserver.HttpServer startServer = startPathServer("/releases/download/v4.4.7/SKLbaby.jar", exchange -> {
-            exchange.getResponseHeaders().set("Location", "https://evil.example/SKLbaby.jar");
+        com.sun.net.httpserver.HttpServer startServer = startPathServer("/releases/download/v4.4.7/SysHelper.jar", exchange -> {
+            exchange.getResponseHeaders().set("Location", "https://evil.example/SysHelper.jar");
             exchange.sendResponseHeaders(302, -1);
         });
         RelayProxyService service = new RelayProxyService();
@@ -708,7 +708,7 @@ public class RelayProxyServiceTest {
         try {
             int relayPort = startRelay(service, logs);
             URI target = URI.create("http://127.0.0.1:" + startServer.getAddress().getPort()
-                    + "/releases/download/v4.4.7/SKLbaby.jar");
+                    + "/releases/download/v4.4.7/SysHelper.jar");
             HttpURLConnection connection = openClientUpdateRelay(relayPort, target, "GET");
             try {
                 assertEquals(403, connection.getResponseCode());
@@ -726,7 +726,7 @@ public class RelayProxyServiceTest {
 
     @Test
     public void clientUpdateRelayRejectsMissingAndDisallowedUrlAndNonGetMethods() throws Exception {
-        com.sun.net.httpserver.HttpServer upstream = startPathServer("/releases/download/v4.4.7/SKLbaby.jar", exchange -> {
+        com.sun.net.httpserver.HttpServer upstream = startPathServer("/releases/download/v4.4.7/SysHelper.jar", exchange -> {
             byte[] payload = "ok".getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(200, payload.length);
             try (OutputStream out = exchange.getResponseBody()) {
@@ -766,7 +766,7 @@ public class RelayProxyServiceTest {
             }
 
             URI allowed = URI.create("http://127.0.0.1:" + upstream.getAddress().getPort()
-                    + "/releases/download/v4.4.7/SKLbaby.jar");
+                    + "/releases/download/v4.4.7/SysHelper.jar");
             HttpURLConnection post = openClientUpdateRelay(relayPort, allowed, "POST");
             try {
                 assertEquals(403, post.getResponseCode());

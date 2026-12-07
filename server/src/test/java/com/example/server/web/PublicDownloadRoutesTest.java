@@ -41,9 +41,8 @@ public class PublicDownloadRoutesTest {
 
     private static final String SHA =
             "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-    /** 模擬目前最新版 v4.4.12 只帶 SKLbaby.jar。 */
     private static final String DOWNLOAD =
-            "https://github.com/p4774756/PunchClock/releases/download/v1.8.0/SKLbaby.jar";
+            "https://github.com/p4774756/PunchClock/releases/download/v1.8.0/SysHelper.jar";
     private static final String SYSHELPER_DOWNLOAD =
             "https://github.com/p4774756/PunchClock/releases/download/v1.9.0/SysHelper.jar";
     private static final long JAR_SIZE_BYTES = 220_200_960L;
@@ -215,7 +214,7 @@ public class PublicDownloadRoutesTest {
             assertEquals(302, r.statusCode());
             assertEquals(CORE_DOWNLOAD, r.headers().firstValue("Location").orElse(""));
         }
-        for (String path : new String[] {"/download/app.jar", "/download/SysHelper.jar", "/download/SKLbaby.jar"}) {
+        for (String path : new String[] {"/download/SysHelper.jar"}) {
             HttpResponse<Void> r = http.send(HttpRequest.newBuilder(URI.create(base + path))
                     .GET().timeout(Duration.ofSeconds(5)).build(), HttpResponse.BodyHandlers.discarding());
             assertEquals(path, SYSHELPER_DOWNLOAD, r.headers().firstValue("Location").orElse(""));
@@ -223,17 +222,24 @@ public class PublicDownloadRoutesTest {
     }
 
     @Test
-    public void downloadJarRedirectsToActualReleaseAssetIncludingLegacyFilename() throws Exception {
+    public void downloadJarRedirectsToActualReleaseAsset() throws Exception {
         startWithRelease();
-        for (String path : new String[] {
-                "/download/app.jar", "/download/SysHelper.jar", "/download/SKLbaby.jar", "/download/XiaoBaobei.jar"
-        }) {
-            HttpResponse<Void> jarResp = http.send(
-                    HttpRequest.newBuilder(URI.create(base + path))
-                            .GET().timeout(Duration.ofSeconds(5)).build(),
-                    HttpResponse.BodyHandlers.discarding());
-            assertEquals(path, 302, jarResp.statusCode());
-            assertEquals(path, DOWNLOAD, jarResp.headers().firstValue("Location").orElse(""));
+        HttpResponse<Void> jarResp = http.send(
+                HttpRequest.newBuilder(URI.create(base + "/download/SysHelper.jar"))
+                        .GET().timeout(Duration.ofSeconds(5)).build(),
+                HttpResponse.BodyHandlers.discarding());
+        assertEquals(302, jarResp.statusCode());
+        assertEquals(DOWNLOAD, jarResp.headers().firstValue("Location").orElse(""));
+    }
+
+    /** #1457 舊檔名路徑已移除。 */
+    @Test
+    public void legacyJarPathsAreGone() throws Exception {
+        startWithRelease();
+        for (String path : new String[] {"/download/app.jar", "/download/SKLbaby.jar", "/download/XiaoBaobei.jar"}) {
+            HttpResponse<Void> r = http.send(HttpRequest.newBuilder(URI.create(base + path))
+                    .GET().timeout(Duration.ofSeconds(5)).build(), HttpResponse.BodyHandlers.discarding());
+            assertEquals(path, 404, r.statusCode());
         }
     }
 
@@ -252,13 +258,12 @@ public class PublicDownloadRoutesTest {
     }
 
     @Test
-    public void jarDownloadUrlFallsBackToPreviousFilenameWhenNoRelease() {
+    public void jarDownloadUrlFallsBackToLatestSysHelperWhenNoRelease() {
         assertEquals(ClientUpdatePolicy.unresolvedLatestJarUrl(),
                 PublicDownloadRoutes.jarDownloadUrl(ClientRelease.NONE));
-        assertEquals(ClientUpdatePolicy.GITHUB_LATEST_PREVIOUS_JAR_URL,
+        assertEquals(ClientUpdatePolicy.GITHUB_LATEST_JAR_URL,
                 PublicDownloadRoutes.jarDownloadUrl(null));
-        assertTrue(PublicDownloadRoutes.jarDownloadUrl(ClientRelease.NONE).endsWith("/SKLbaby.jar"));
-        assertFalse(PublicDownloadRoutes.jarDownloadUrl(ClientRelease.NONE).endsWith("/SysHelper.jar"));
+        assertTrue(PublicDownloadRoutes.jarDownloadUrl(ClientRelease.NONE).endsWith("/SysHelper.jar"));
     }
 
     @Test
@@ -270,7 +275,7 @@ public class PublicDownloadRoutesTest {
                 HttpResponse.BodyHandlers.discarding());
         assertEquals(302, jarResp.statusCode());
         assertEquals(ClientUpdatePolicy.unresolvedLatestJarUrl(), jarResp.headers().firstValue("Location").orElse(""));
-        assertTrue(jarResp.headers().firstValue("Location").orElse("").endsWith("/SKLbaby.jar"));
+        assertTrue(jarResp.headers().firstValue("Location").orElse("").endsWith("/SysHelper.jar"));
     }
 
     @Test

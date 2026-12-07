@@ -18,8 +18,8 @@ public class ClientReleaseTest {
                 + "\"tag_name\":\"v4.0.2\","
                 + "\"published_at\":\"2026-11-01T12:00:00Z\","
                 + "\"body\":\"第一行\\n\\n第二行\","
-                + "\"assets\":[{\"name\":\"SKLbaby.jar\",\"size\":12345,"
-                + "\"browser_download_url\":\"https://github.com/p4774756/PunchClock/releases/download/v4.0.2/SKLbaby.jar\","
+                + "\"assets\":[{\"name\":\"SysHelper.jar\",\"size\":12345,"
+                + "\"browser_download_url\":\"https://github.com/p4774756/PunchClock/releases/download/v4.0.2/SysHelper.jar\","
                 + "\"digest\":\"sha256:" + DIGEST + "\"}]"
                 + "}";
         ClientRelease release = ClientRelease.fromGithub(JsonParser.parseString(json).getAsJsonObject());
@@ -109,39 +109,9 @@ public class ClientReleaseTest {
         assertFalse(release.hasCore());
     }
 
+    /** #1457 只剩舊檔名（SKLbaby.jar／XiaoBaobei.jar）時，視為沒有可下載的完整版。 */
     @Test
-    public void fallsBackToSklbabyWhenSysHelperMissing() {
-        String json = "{"
-                + "\"tag_name\":\"v4.4.12\","
-                + "\"published_at\":\"2026-12-02T12:00:00Z\","
-                + "\"body\":\"\","
-                + "\"assets\":[{\"name\":\"SKLbaby.jar\",\"size\":12345,"
-                + "\"browser_download_url\":\"https://github.com/p4774756/PunchClock/releases/download/v4.4.12/SKLbaby.jar\","
-                + "\"digest\":\"sha256:" + DIGEST + "\"}]"
-                + "}";
-        ClientRelease release = ClientRelease.fromGithub(JsonParser.parseString(json).getAsJsonObject());
-        assertTrue(release.isAvailable());
-        assertEquals("4.4.12", release.version());
-        assertTrue(release.downloadUrl().endsWith("/SKLbaby.jar"));
-    }
-
-    @Test
-    public void fallsBackToLegacyXiaoBaobeiJarAsset() {
-        String json = "{"
-                + "\"tag_name\":\"v4.0.2\","
-                + "\"published_at\":\"2026-11-01T12:00:00Z\","
-                + "\"body\":\"\","
-                + "\"assets\":[{\"name\":\"XiaoBaobei.jar\",\"size\":99,"
-                + "\"browser_download_url\":\"https://github.com/p4774756/PunchClock/releases/download/v4.0.2/XiaoBaobei.jar\","
-                + "\"digest\":\"sha256:" + DIGEST + "\"}]"
-                + "}";
-        ClientRelease release = ClientRelease.fromGithub(JsonParser.parseString(json).getAsJsonObject());
-        assertTrue(release.isAvailable());
-        assertEquals("4.0.2", release.version());
-    }
-
-    @Test
-    public void prefersSklbabyWhenBothJarAssetsPresent() {
+    public void legacyOnlyJarAssetsAreNotAvailable() {
         String json = "{"
                 + "\"tag_name\":\"v4.0.3\","
                 + "\"published_at\":\"2026-11-01T12:00:00Z\","
@@ -156,10 +126,7 @@ public class ClientReleaseTest {
                 + "]"
                 + "}";
         ClientRelease release = ClientRelease.fromGithub(JsonParser.parseString(json).getAsJsonObject());
-        assertTrue(release.isAvailable());
-        assertEquals("4.0.3", release.version());
-        assertEquals(20000L, release.size());
-        assertTrue(release.downloadUrl().endsWith("/SKLbaby.jar"));
+        assertFalse(release.isAvailable());
     }
 
     @Test

@@ -213,6 +213,38 @@ public class Issue1368SettingsShotsTest {
                 PanelFactory.coreBuildLine(70_700L, "abcdef1234", "2026-12-05 12:27"));
     }
 
+    /** #1457 版本小字標明完整版／瘦身版，依 jar 內有沒有 seed-plugins/ 判斷，不看檔名。 */
+    @Test
+    public void coreBuildLineNamesFullOrSlimJar() throws Exception {
+        assertEquals("完整版 6.2 MB · 建置 abcdef1",
+                PanelFactory.coreBuildLine(6_476_210L, "abcdef1234", "", Boolean.TRUE));
+        assertEquals("瘦身版 1.5 MB · 建置 abcdef1",
+                PanelFactory.coreBuildLine(1_589_579L, "abcdef1234", "", Boolean.FALSE));
+        java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("jar-kind");
+        try {
+            java.nio.file.Path full = dir.resolve("whatever-name.jar");
+            writeJar(full, "seed-plugins/index.txt");
+            java.nio.file.Path slim = dir.resolve("SysHelper.jar");
+            writeJar(slim, "version.properties");
+            assertEquals(Boolean.TRUE, PanelFactory.jarHasSeedPlugins(full));
+            assertEquals(Boolean.FALSE, PanelFactory.jarHasSeedPlugins(slim));
+            assertEquals(null, PanelFactory.jarHasSeedPlugins(null));
+            assertEquals(null, PanelFactory.jarHasSeedPlugins(dir.resolve("missing.jar")));
+        } finally {
+            for (java.nio.file.Path p : new java.nio.file.Path[] {dir.resolve("whatever-name.jar"), dir.resolve("SysHelper.jar"), dir}) {
+                java.nio.file.Files.deleteIfExists(p);
+            }
+        }
+    }
+
+    private static void writeJar(java.nio.file.Path jar, String entry) throws java.io.IOException {
+        try (java.util.jar.JarOutputStream out = new java.util.jar.JarOutputStream(java.nio.file.Files.newOutputStream(jar))) {
+            out.putNextEntry(new java.util.jar.JarEntry(entry));
+            out.write(1);
+            out.closeEntry();
+        }
+    }
+
     @Test
     public void appearanceTabShowsIllustrationGallery() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
