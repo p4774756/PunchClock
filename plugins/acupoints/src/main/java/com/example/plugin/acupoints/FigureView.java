@@ -27,7 +27,8 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * #1462 一張平面人形圖（正面或背面）：該組穴位亮小點，選中的穴位放大並閃一下（只用畫面，不出聲、不搶焦點）。
+ * #1462 一張平面人形圖（#1490 起也可以是側面或頭臉、手、腳特寫）：該組穴位亮小點，選中的穴位放大並閃一下
+ * （只用畫面，不出聲、不搶焦點）。
  * 點的位置只求大致正確，精確位置以取穴文字為準。
  */
 final class FigureView extends JComponent {
@@ -40,7 +41,7 @@ final class FigureView extends JComponent {
     private static final int FLASH_TICK = 60;
     static final int HIT_RADIUS = 9;
 
-    private final boolean front;
+    private final String viewId;
     private final String caption;
     private final BufferedImage image;
     private final List<AcupointData.Point> lit = new ArrayList<>();
@@ -51,8 +52,12 @@ final class FigureView extends JComponent {
     private BufferedImage scaled;
 
     FigureView(boolean front, String resource) {
-        this.front = front;
-        this.caption = front ? "正面" : "背面";
+        this(front ? "front" : "back", front ? "正面" : "背面", resource);
+    }
+
+    FigureView(String viewId, String caption, String resource) {
+        this.viewId = viewId;
+        this.caption = caption;
         this.image = readImage(resource);
         setOpaque(false);
         setFocusable(false);
@@ -93,7 +98,15 @@ final class FigureView extends JComponent {
     }
 
     boolean front() {
-        return front;
+        return "front".equals(viewId);
+    }
+
+    String viewId() {
+        return viewId;
+    }
+
+    String caption() {
+        return caption;
     }
 
     BufferedImage image() {
@@ -128,7 +141,7 @@ final class FigureView extends JComponent {
 
     boolean hasMark(AcupointData.Point p) {
         for (AcupointData.Mark m : p.marks()) {
-            if (m.front() == front) {
+            if (m.on(viewId)) {
                 return true;
             }
         }
@@ -139,7 +152,7 @@ final class FigureView extends JComponent {
         int n = 0;
         for (AcupointData.Point p : lit) {
             for (AcupointData.Mark m : p.marks()) {
-                if (m.front() == front) {
+                if (m.on(viewId)) {
                     n++;
                 }
             }
@@ -174,7 +187,7 @@ final class FigureView extends JComponent {
         }
         for (AcupointData.Point p : candidates) {
             for (AcupointData.Mark m : p.marks()) {
-                if (m.front() != front) {
+                if (!m.on(viewId)) {
                     continue;
                 }
                 java.awt.Point s = screenPoint(m);
@@ -215,8 +228,8 @@ final class FigureView extends JComponent {
                     continue;
                 }
                 for (AcupointData.Mark m : p.marks()) {
-                    if (m.front() == front) {
-                        dot(g, screenPoint(m), 3.2 * unit);
+                    if (m.on(viewId)) {
+                        dot(g, screenPoint(m), litRadius(r.width, unit));
                     }
                 }
             }
@@ -227,7 +240,7 @@ final class FigureView extends JComponent {
                     pulse = Math.max(0, Math.sin(Math.min(1, t) * Math.PI * 3)) * (1 - Math.min(1, t));
                 }
                 for (AcupointData.Mark m : selected.marks()) {
-                    if (m.front() != front) {
+                    if (!m.on(viewId)) {
                         continue;
                     }
                     java.awt.Point s = screenPoint(m);
@@ -245,6 +258,16 @@ final class FigureView extends JComponent {
             g.dispose();
         }
     }
+
+    /** 全身圖沿用原本大小；特寫圖的點跟著圖寬縮放（寬圖大一點好點，窄視窗小一點不重疊，#1490）。 */
+    double litRadius(int imageWidth, double unit) {
+        if (BODY_VIEW_IDS.contains(viewId)) {
+            return 3.2 * unit;
+        }
+        return Math.max(1.6, Math.min(6.0, imageWidth * 0.0095));
+    }
+
+    private static final java.util.Set<String> BODY_VIEW_IDS = java.util.Set.of("front", "back", "side");
 
     /** 先縮成畫面大小再畫（不靠繪圖管線即時縮放），尺寸不變就重用。 */
     private BufferedImage scaledImage(int w, int h) {

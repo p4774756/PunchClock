@@ -33,6 +33,18 @@ public class AcupointDataTest {
         back = read("figure-back.jpg");
     }
 
+    private static final Map<String, BufferedImage> IMAGES = new LinkedHashMap<>();
+
+    private static BufferedImage image(String view) {
+        return IMAGES.computeIfAbsent(view, v -> {
+            try {
+                return read(data.view(v).file());
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
+    }
+
     private static BufferedImage read(String name) throws Exception {
         try (InputStream in = AcupointData.class.getResourceAsStream(name)) {
             assertNotNull(name, in);
@@ -128,10 +140,10 @@ public class AcupointDataTest {
             assertFalse(p.code() + " 至少一個點", p.marks().isEmpty());
             assertFalse(p.code() + " 取穴文字", p.loc().isEmpty());
             for (AcupointData.Mark m : p.marks()) {
-                assertTrue(p.code() + " view", m.front() || "back".equals(m.view()));
+                assertNotNull(p.code() + " view " + m.view(), data.view(m.view()));
                 assertTrue(p.code() + " x 在圖內", m.x() > 0.02 && m.x() < 0.98);
                 assertTrue(p.code() + " y 在圖內", m.y() > 0.01 && m.y() < 0.99);
-                BufferedImage img = m.front() ? front : back;
+                BufferedImage img = image(m.view());
                 int x = (int) Math.round(m.x() * (img.getWidth() - 1));
                 int y = (int) Math.round(m.y() * (img.getHeight() - 1));
                 assertFalse(p.code() + " " + p.name() + " 不能落在白底上（" + m.view() + " " + x + "," + y + "）",
@@ -143,7 +155,7 @@ public class AcupointDataTest {
     @Test
     public void bilateralPointsHaveTwoMarksAndSidesMakeSense() {
         assertEquals(2, data.find("ST36").marks().size());
-        assertEquals(1, data.find("GV20").marks().size());
+        assertEquals("百會：背面＋頭頸側面", 2, data.find("GV20").marks().size());
         assertTrue("委中在背面", !data.find("BL40").marks().get(0).front());
         assertTrue("足三里在正面", data.find("ST36").marks().get(0).front());
         assertTrue("神門（掌側）在正面", data.find("HT7").marks().get(0).front());

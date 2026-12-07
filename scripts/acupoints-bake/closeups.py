@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""#1490 穴位查找：頭臉（正面＋側面）、身體側面、手、腳特寫圖與點位。
+
+可重跑（在 bake.py 之後執行；只改特寫相關欄位，正面／背面的點不動）：
+    python3 scripts/acupoints-bake/closeups.py [--debug-dir DIR]
+
+輸入
+  - scripts/acupoints-bake/figures/<view>.jpg：特寫原圖（AI 產圖定稿，同一位真人風女生、白底）
+  - 本檔 MARKS：在原圖像素座標上逐點手動校正的位置（對照標準取穴位置與講義取穴文字）
+輸出（plugins/acupoints/src/main/resources/com/example/plugin/acupoints/）
+  - figure-<view>.jpg：壓縮後的特寫圖
+  - acupoints.json：加上 views（每張圖）、sets（右邊一次顯示哪幾張）、regionSets（部位 → 預設特寫）
+    與每個穴位在特寫圖上的 marks（0～1 比例座標）
+同一張圖上的點彼此至少相距 MIN_GAP（圖寬比例），避免擠在一起分不清。
+"""
+import argparse
+import json
+import math
+import os
+
+from PIL import Image, ImageDraw
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+OUT_DIR = os.path.join(ROOT, "plugins/acupoints/src/main/resources/com/example/plugin/acupoints")
+JPEG_Q = 80
+MIN_GAP = 0.028
+
+# view id → (說明, 輸出寬, 輸出高)
+VIEWS = [
+    ("front", "正面", None, None),
+    ("back", "背面", None, None),
+    ("side", "側面", 540, 960),
+    ("head-front", "頭臉正面", 480, 640),
+    ("head-side", "頭頸側面", 480, 640),
+    ("hand-palm", "手掌", 480, 640),
+    ("hand-back", "手背", 480, 640),
+    ("foot-inner", "足內側", 640, 480),
+    ("foot-top", "腳背", 480, 640),
+    ("foot-outer", "足外側", 640, 480),
+    ("foot-sole", "腳底", 480, 640),
+]
+
+# 右邊一次顯示的一組圖；選穴時依序找第一組有這個穴位的特寫（body 是最後的退路）。
+SETS = [
+    ("head", "頭頸特寫", ["head-front", "head-side"]),
+    ("hand", "手部特寫", ["hand-palm", "hand-back"]),
+    ("foot", "足部特寫", ["foot-inner", "foot-top", "foot-outer", "foot-sole"]),
+    ("side", "側面", ["front", "side", "back"]),
+    ("body", "全身", ["front", "back"]),
+]
+
+# 部位 → 預設顯示的那組圖；沒列的部位維持正面＋背面。
+REGION_SETS = {
+    "head-neck": "head",
+    "wrist": "hand",
+    "ankle": "foot",
+    "hip": "side",
+}
+
+# 原圖像素座標。頭臉正面左右各一點（畫面左邊是本人的右側）；其他特寫只畫看得到的那一側。
+MARKS = {
+    "head-front": {
+        "GV23": [(435, 214)], "GV24": [(435, 246)], "GV24+": [(435, 410)],
+        "BL2": [(400, 408), (468, 408)], "EX-HN4": [(349, 410), (517, 408)],
+        "GB14": [(349, 364), (517, 362)], "TE23": [(287, 411), (573, 409)],
+        "BL1": [(379, 463), (490, 463)], "GB1": [(284, 463), (580, 459)],
+        "EX-HN5": [(262, 434), (606, 432)],
+        "ST1": [(349, 486), (512, 484)], "ST2": [(349, 520), (512, 518)],
+        "SI18": [(305, 545), (563, 543)], "ST3": [(349, 578), (514, 576)],
+        "LI20": [(386, 566), (484, 566)], "GV26": [(435, 597)],
+        "ST4": [(360, 637), (512, 637)], "CV24": [(435, 690)],
+        "ST6": [(312, 628), (560, 626)],
+        "CV23": [(435, 785)], "ST9": [(384, 815), (486, 815)],
+        "LI18": [(332, 820), (540, 820)], "ST10": [(392, 860), (478, 860)],
+        "LI17": [(340, 862), (530, 862)], "CV22": [(440, 912)],
+        "ST11": [(405, 905), (475, 905)], "ST12": [(268, 890), (608, 890)],
+        "GB21": [(200, 866), (676, 866)],
+    },
+    "head-side": {
+        "GV20": [(420, 100)], "GV16": [(290, 466)], "GV15": [(300, 498)],
+        "BL10": [(336, 508)], "GB20": [(358, 470)], "GV14": [(300, 684)],
+        "GB21": [(356, 712)], "TE17": [(406, 458)],
+        "TE21": [(459, 371)], "SI19": [(463, 398)], "GB2": [(462, 425)],
+        "ST7": [(506, 398)], "ST6": [(492, 505)], "EX-HN5": [(568, 330)],
+    },
+    "side": {
+        "LI15": [(333, 258)], "TE14": [(300, 262)], "LI14": [(325, 362)],
+        "GB26": [(380, 512)], "GB30": [(300, 628)], "GB31": [(352, 746)],
+        "ST35": [(368, 902)], "GB34": [(330, 945)], "BL58": [(312, 1045)],
+        "GB37": [(336, 1078)], "GB39": [(333, 1114)], "BL60": [(305, 1158)],
+        "GB40": [(340, 1172)],
+    },
+    "hand-palm": {
+        "LU9": [(535, 752)], "PC7": [(440, 757)], "HT7": [(350, 757)],
+        "PC6": [(440, 925)], "LU7": [(536, 883)], "LU10": [(590, 628)],
+        "LU11": [(655, 332)], "PC8": [(468, 548)], "HT8": [(318, 535)],
+        "HT9": [(298, 212)], "PC9": [(422, 44)],
+    },
+    "hand-back": {
+        "LI5": [(538, 756)], "TE4": [(432, 760)], "SI5": [(342, 762)],
+        "SI6": [(382, 805)], "TE5": [(432, 930)], "LI4": [(550, 565)],
+        "LI1": [(527, 114)], "TE1": [(331, 110)], "SI1": [(258, 222)],
+        "LU11": [(662, 334)],
+    },
+    "foot-inner": {
+        "KI3": [(345, 482)], "SP5": [(495, 534)], "LR4": [(538, 486)],
+        "SP6": [(420, 315)], "KI7": [(335, 374)], "KI9": [(340, 210)],
+        "SP4": [(700, 705)], "SP1": [(866, 708)],
+    },
+    "foot-outer": {
+        "BL60": [(293, 455)], "GB40": [(382, 495)], "ST41": [(500, 425)],
+        "GB39": [(335, 288)], "GB37": [(325, 178)], "BL58": [(230, 68)],
+        "BL67": [(708, 722)], "GB44": [(772, 716)], "ST45": [(866, 684)],
+        "ST44": [(850, 652)],
+    },
+    "foot-top": {
+        "ST41": [(456, 343)], "LR4": [(540, 343)], "GB40": [(343, 371)],
+        "LR3": [(514, 712)], "ST44": [(428, 890)], "LR1": [(528, 948)],
+        "SP1": [(598, 952)], "ST45": [(452, 998)], "GB44": [(334, 934)],
+        "BL67": [(286, 872)],
+    },
+    "foot-sole": {
+        "KI1": [(465, 500)],
+    },
+}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--debug-dir")
+    args = ap.parse_args()
+    path = os.path.join(OUT_DIR, "acupoints.json")
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    by_code = {p["code"]: p for p in data["points"]}
+    sizes = {}
+    for vid, _cap, ow, oh in VIEWS:
+        if ow is None:
+            continue
+        src = Image.open(os.path.join(HERE, "figures", vid + ".jpg")).convert("RGB")
+        sizes[vid] = src.size
+        src.resize((ow, oh), Image.LANCZOS).save(
+            os.path.join(OUT_DIR, "figure-%s.jpg" % vid), "JPEG", quality=JPEG_Q, optimize=True)
+    for p in data["points"]:
+        p["marks"] = [m for m in p["marks"] if m["view"] in ("front", "back")]
+    problems = []
+    for vid, table in MARKS.items():
+        w, h = sizes[vid]
+        placed = []
+        for code, pts in table.items():
+            if code not in by_code:
+                raise SystemExit("沒有這個穴位：" + code)
+            for (x, y) in pts:
+                if not (0 <= x < w and 0 <= y < h):
+                    raise SystemExit("%s %s 超出圖片" % (vid, code))
+                by_code[code]["marks"].append({"view": vid, "x": round(x / w, 4), "y": round(y / h, 4)})
+                placed.append((code, x, y))
+        for i in range(len(placed)):
+            for j in range(i + 1, len(placed)):
+                a, b = placed[i], placed[j]
+                d = math.hypot(a[1] - b[1], a[2] - b[2]) / w
+                if d < MIN_GAP:
+                    problems.append("%s：%s 與 %s 太近（%.3f）" % (vid, a[0], b[0], d))
+    if problems:
+        raise SystemExit("\n".join(problems))
+    data["note"] = ("#1462／#1490 由 scripts/acupoints-bake/bake.py 與 closeups.py 產生，勿手改。"
+                    "marks 的 x、y 是圖片寬高的比例。")
+    data["figures"] = {vid: "figure-%s.jpg" % vid for vid, _c, _w, _h in VIEWS}
+    data["views"] = [{"id": vid, "name": cap, "file": "figure-%s.jpg" % vid} for vid, cap, _w, _h in VIEWS]
+    data["sets"] = [{"id": sid, "name": name, "views": views} for sid, name, views in SETS]
+    data["regionSets"] = REGION_SETS
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+        f.write("\n")
+    if args.debug_dir:
+        os.makedirs(args.debug_dir, exist_ok=True)
+        for vid, table in MARKS.items():
+            im = Image.open(os.path.join(HERE, "figures", vid + ".jpg")).convert("RGB")
+            d = ImageDraw.Draw(im)
+            for code, pts in table.items():
+                for (x, y) in pts:
+                    d.ellipse([x - 6, y - 6, x + 6, y + 6], fill=(220, 30, 30), outline=(255, 255, 255))
+                    d.text((x + 8, y - 7), code, fill=(20, 20, 200))
+            im.save(os.path.join(args.debug_dir, "debug-%s.png" % vid))
+    total = sum(len(v) for t in MARKS.values() for v in t.values())
+    print("closeup views=%d marks=%d" % (len(MARKS), total))
+
+
+if __name__ == "__main__":
+    main()
