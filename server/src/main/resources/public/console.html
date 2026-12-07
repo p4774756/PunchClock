@@ -9,8 +9,7 @@
   <link rel="stylesheet" href="/css/dashboard.css">
   <link rel="stylesheet" href="/css/console.css">
   <link rel="stylesheet" href="/css/confirm-edit.css">
-  <link rel="stylesheet" href="/css/graffiti.css">
-  <link rel="stylesheet" href="/css/roadmap.css">
+  <link rel="stylesheet" href="/css/maple-base.css">
   <link rel="stylesheet" href="/css/dev-guest-ui.css">
   <link rel="stylesheet" href="/css/login.css">
   <link rel="stylesheet" href="/css/gallery-admin.css">
@@ -25,7 +24,6 @@
       <small class="site-version">{{SITE_VERSION_HTML}}</small>
     </div>
     <nav class="console-nav" aria-label="分頁">
-      <button type="button" class="console-tab" data-tab="roadmap">施工進度</button>
       <button type="button" class="console-tab" data-tab="devices" data-auth-only>裝置</button>
       <button type="button" class="console-tab" data-tab="gallery" data-auth-only>圖庫</button>
     </nav>
@@ -34,50 +32,9 @@
         <a href="/login?next=%2Fconsole" data-guest-only>登入</a>
         <a href="/logout" data-auth-only>登出</a>
       </div>
-      <a class="roadmap-close-x console-close-x" href="/" aria-label="關閉並回到首頁" title="回到首頁">×</a>
+      <a class="maple-close-x console-close-x" href="/" aria-label="關閉並回到首頁" title="回到首頁">×</a>
     </div>
   </header>
-  <section id="graffitiBoard" class="graffiti-board" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-label="簽到本">
-    <div class="graffiti-panel">
-      <header class="graffiti-head">
-        <div>
-          <h2>簽到本</h2>
-          <p>畫一幅小圖，署名可留可不留。送出就貼上，只有管理員能移除。</p>
-        </div>
-        <button type="button" class="btn btn-ghost" data-graffiti-back aria-label="返回主控台">返回主控台</button>
-      </header>
-      <div class="graffiti-studio">
-        <div>
-          <canvas class="graffiti-canvas" data-graffiti-paint width="512" height="256" aria-label="簽到畫布"></canvas>
-          <div class="graffiti-tools" role="group" aria-label="畫筆">
-            <button type="button" class="graffiti-swatch" data-graffiti-color="#1f2430" style="background:#1f2430" aria-label="墨色"></button>
-            <button type="button" class="graffiti-swatch" data-graffiti-color="#f06a2a" style="background:#f06a2a" aria-label="橘色"></button>
-            <button type="button" class="graffiti-swatch" data-graffiti-color="#1f4d73" style="background:#1f4d73" aria-label="藍色"></button>
-            <button type="button" class="graffiti-swatch" data-graffiti-color="#f4a0c0" style="background:#f4a0c0" aria-label="粉色"></button>
-            <button type="button" class="graffiti-swatch" data-graffiti-color="#7ec8ea" style="background:#7ec8ea" aria-label="水色"></button>
-            <button type="button" class="graffiti-swatch" data-graffiti-color="#9fd9b4" style="background:#9fd9b4" aria-label="綠色"></button>
-            <button type="button" class="graffiti-swatch" data-graffiti-color="#f6d35a" style="background:#f6d35a" aria-label="黃色"></button>
-            <button type="button" class="graffiti-swatch" data-graffiti-color="#ffffff" style="background:#ffffff" aria-label="白色"></button>
-            <button type="button" class="btn btn-ghost graffiti-brush" data-graffiti-brush="4" aria-label="細筆">細</button>
-            <button type="button" class="btn btn-ghost graffiti-brush" data-graffiti-brush="14" aria-label="中筆">中</button>
-            <button type="button" class="btn btn-ghost graffiti-brush" data-graffiti-brush="28" aria-label="粗筆">粗</button>
-            <button type="button" class="btn btn-ghost" data-graffiti-eraser aria-pressed="false">橡皮擦</button>
-            <button type="button" class="btn btn-ghost" data-graffiti-undo>復原</button>
-            <button type="button" class="btn btn-ghost" data-graffiti-clear>清空</button>
-          </div>
-          <div class="graffiti-sign">
-            <label for="graffitiSignature">署名</label>
-            <input id="graffitiSignature" data-graffiti-signature maxlength="12" autocomplete="nickname" placeholder="路過的旅人" aria-label="署名，選填，最多 12 字">
-            <button type="button" class="btn btn-primary" data-graffiti-submit>貼上簽到本</button>
-          </div>
-          <p class="graffiti-status" data-graffiti-status role="status"></p>
-        </div>
-        <div class="graffiti-list" data-graffiti-list aria-label="簽到列表"></div>
-      </div>
-    </div>
-  </section>
-
-
   <section id="consoleSheet" class="console-sheet" hidden>
     <header class="maple-win-title console-sheet-bar">
       <h2 id="consoleSheetTitle">裝置</h2>
@@ -104,51 +61,6 @@
         </div>
       </div>
 
-      <div class="shell dash-panel" id="panel-roadmap" data-label="施工進度" role="tabpanel" hidden>
-        <div class="content-panel content-panel-full">
-          <div id="roadmapBoard" class="roadmap-inline" aria-label="施工進度">
-            <div class="roadmap-banner">
-              <div class="roadmap-banner-text">
-                <strong class="roadmap-now" data-roadmap-headline>施工進度</strong>
-                <span class="roadmap-phase-name" data-roadmap-updated></span>
-              </div>
-              <p class="roadmap-banner-compact" data-roadmap-compact-summary></p>
-              <p class="console-guest-roadmap-hint" id="consoleGuestRoadmapHint" hidden role="status"></p>
-            </div>
-            <div class="roadmap-search">
-              <input type="search" class="roadmap-search-input" data-roadmap-search placeholder="搜尋 #編號或標題關鍵字" autocomplete="off" enterkeyhint="search" />
-              <button type="button" class="roadmap-search-clear" data-roadmap-search-clear hidden>清除</button>
-              <div class="roadmap-filters" role="group" aria-label="狀態篩選">
-                <button type="button" class="roadmap-filter is-active" data-roadmap-filter="in_progress">進行中</button>
-                <button type="button" class="roadmap-filter" data-roadmap-filter="queued">待開發</button>
-                <button type="button" class="roadmap-filter" data-roadmap-filter="closed">已完成</button>
-                <button type="button" class="roadmap-filter" data-roadmap-filter="all">全部</button>
-              </div>
-              <label class="roadmap-sort">
-                <span class="roadmap-sort-label">排序</span>
-                <select class="roadmap-sort-select" data-roadmap-sort aria-label="排序方式">
-                  <option value="newest">編號新→舊</option>
-                  <option value="oldest">編號舊→新</option>
-                  <option value="updated">最近更新</option>
-                  <option value="build">施工順序</option>
-                </select>
-              </label>
-              <p class="roadmap-search-empty" data-roadmap-search-empty hidden>找不到</p>
-            </div>
-            <div class="roadmap-list" data-roadmap-list></div>
-            <nav class="roadmap-pager" data-roadmap-pager hidden aria-label="施工進度分頁">
-              <button type="button" class="roadmap-page-btn" data-roadmap-page="prev" disabled>上一頁</button>
-              <span class="roadmap-page-status" data-roadmap-page-status></span>
-              <button type="button" class="roadmap-page-btn" data-roadmap-page="next" disabled>下一頁</button>
-            </nav>
-            <p class="roadmap-note" data-roadmap-note></p>
-            <footer class="roadmap-foot">
-              <a class="roadmap-source" data-roadmap-source href="https://github.com/p4774756/PunchClock/issues" target="_blank" rel="noopener noreferrer">資料來源：GitHub Issues</a>
-            </footer>
-          </div>
-        </div>
-      </div>
-
       <div class="shell dash-panel" id="panel-gallery" data-label="圖庫" role="tabpanel" hidden>
         <div class="content-panel content-panel-full">
           <section class="gallery-admin" data-gallery aria-label="SysHelper 首頁插圖圖庫">
@@ -172,7 +84,7 @@
     <section class="console-sheet login-sheet" role="dialog" aria-modal="true" aria-labelledby="consoleLoginTitle">
       <header class="maple-win-title">
         <h2 id="consoleLoginTitle">登入</h2>
-        <button type="button" class="roadmap-close-x" data-console-login-dismiss aria-label="關閉登入">×</button>
+        <button type="button" class="maple-close-x" data-console-login-dismiss aria-label="關閉登入">×</button>
       </header>
       <div class="login-sheet-body">
         <p class="login-lead">請先登入</p>

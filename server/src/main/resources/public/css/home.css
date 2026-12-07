@@ -153,6 +153,12 @@ body.home-page {
   border: 3px solid var(--home-navy);
 }
 
+button.home-btn {
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .home-btn-primary {
   color: var(--home-ice);
   background: var(--home-blue);

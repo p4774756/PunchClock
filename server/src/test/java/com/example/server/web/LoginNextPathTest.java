@@ -13,15 +13,14 @@ public class LoginNextPathTest {
         assertEquals("/console", LoginNextPath.sanitize("/console"));
         assertEquals("/", LoginNextPath.sanitize("/"));
         assertEquals("/console#devices", LoginNextPath.sanitize("/console#devices"));
-        assertEquals("/console?open=roadmap", LoginNextPath.sanitize("/console?open=roadmap"));
-        assertEquals("/?open=roadmap", LoginNextPath.sanitize("/?open=roadmap"));
+        assertEquals("/console?open=tasks", LoginNextPath.sanitize("/console?open=tasks"));
         assertEquals("/?open=tasks", LoginNextPath.sanitize("/?open=tasks"));
         assertEquals("/console.html", LoginNextPath.sanitize("/console.html"));
         assertEquals("/console.html?embed=1", LoginNextPath.sanitize("/console.html?embed=1"));
         assertEquals("/console.html?embed=1#devices", LoginNextPath.sanitize("/console.html?embed=1#devices"));
         assertEquals("/console?embed=1#devices", LoginNextPath.sanitize("/console?embed=1#devices"));
-        assertEquals("/console.html?embed=1&open=roadmap", LoginNextPath.sanitize("/console.html?embed=1&open=roadmap"));
-        assertEquals("/console.html?open=roadmap&embed=1", LoginNextPath.sanitize("/console.html?open=roadmap&embed=1"));
+        assertEquals("/console.html?embed=1&open=tasks", LoginNextPath.sanitize("/console.html?embed=1&open=tasks"));
+        assertEquals("/console.html?open=tasks&embed=1", LoginNextPath.sanitize("/console.html?open=tasks&embed=1"));
     }
 
     @Test
@@ -48,7 +47,9 @@ public class LoginNextPathTest {
         assertNull(LoginNextPath.sanitize("/console.html?embed=2"));
         assertNull(LoginNextPath.sanitize("/console#evil"));
         assertNull(LoginNextPath.sanitize("/dev-status"));
-        assertNull(LoginNextPath.sanitize("/dev-status?open=roadmap"));
+        assertNull(LoginNextPath.sanitize("/dev-status?open=tasks"));
+        assertNull(LoginNextPath.sanitize("/console?open=roadmap"));
+        assertNull(LoginNextPath.sanitize("/?open=roadmap"));
         assertNull(LoginNextPath.sanitize("/?open=atlas-login"));
         assertNull(LoginNextPath.sanitize("/atlas/tcm-3d"));
         assertNull(LoginNextPath.sanitize("/atlas/tcm-3d/"));

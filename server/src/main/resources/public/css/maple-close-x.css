@@ -1,6 +1,6 @@
-/* 共用楓之谷風金色關閉／回程 X（下載、登入、施工進度彈窗、#399 主控台頂欄） */
+/* 共用楓之谷風金色關閉／回程 X（下載、登入、#399 主控台頂欄） */
 
-.roadmap-close-x {
+.maple-close-x {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
@@ -25,11 +25,11 @@
   box-shadow: 1px 2px 0 rgba(0, 0, 0, 0.25);
 }
 
-a.roadmap-close-x {
+a.maple-close-x {
   color: var(--maple-navy, #163a70);
 }
 
-.roadmap-close-x:focus-visible {
+.maple-close-x:focus-visible {
   outline: 3px solid var(--maple-gold-hi, #f8dc6e);
   outline-offset: 2px;
 }

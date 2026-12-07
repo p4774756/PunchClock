@@ -8,7 +8,7 @@ import { loadPublicModule } from './load-public-module.mjs';
 const publicRoot = join(dirname(fileURLToPath(import.meta.url)), '../../main/resources/public');
 const EMAIL = ['p47', '747', '56'].join('') + String.fromCharCode(64) + ['gma', 'il.', 'com'].join('');
 
-test('首頁是個人介紹，有作者文案、照片與兩個入口，沒有水族箱 canvas', () => {
+test('首頁是個人介紹，有作者文案、照片與三個入口（App 下載、裝置主控台、簽到本），沒有水族箱', () => {
   const html = readFileSync(join(publicRoot, 'index.html'), 'utf8');
   const css = readFileSync(join(publicRoot, 'css/home.css'), 'utf8');
   assert.match(html, /<title>Oki Reef<\/title>/);
@@ -22,7 +22,14 @@ test('首頁是個人介紹，有作者文案、照片與兩個入口，沒有�
   assert.match(html, /\/css\/home\.css\?v=\{\{SERVER_ASSET_QUERY\}\}/);
   assert.match(html, /\{\{SERVER_JS_BASE\}\}\/home\.js/);
   assert.match(html, /\{\{DONATE_HOME_LINK\}\}/);
-  assert.doesNotMatch(html, /canvas/);
+  assert.doesNotMatch(html, /施工進度/);
+  assert.match(html, /Oki Reef 是我生活的快照，還有一個在背景幫我寫程式的 Oki。/);
+  assert.match(html, /data-open-graffiti[^>]*>簽到本<\/button>/, '簽到本按鈕在首頁');
+  assert.match(html, /id="graffitiBoard"/);
+  assert.match(html, /\{\{SERVER_JS_BASE\}\}\/home-graffiti\.js/);
+  assert.ok(html.indexOf('>App 下載<') < html.indexOf('>裝置主控台<') && html.indexOf('>裝置主控台<') < html.indexOf('>簽到本</button>'),
+    '入口順序：App 下載、裝置主控台、簽到本');
+  assert.doesNotMatch(html, /aquarium-canvas|<canvas[^>]*aquarium/);
   assert.doesNotMatch(html, /pixel-aquarium/);
   assert.doesNotMatch(html, /data-aquarium/);
   assert.equal(html.includes(EMAIL), false);
@@ -36,7 +43,7 @@ test('下載頁與裝置頁關閉鍵回到首頁', () => {
   assert.match(download, /href="\/" aria-label="回首頁"/);
   assert.match(
     consoleHtml,
-    /<a class="roadmap-close-x console-close-x" href="\/" aria-label="關閉並回到首頁" title="回到首頁">×<\/a>/
+    /<a class="maple-close-x console-close-x" href="\/" aria-label="關閉並回到首頁" title="回到首頁">×<\/a>/
   );
 });
 

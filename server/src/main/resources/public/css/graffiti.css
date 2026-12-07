@@ -186,3 +186,63 @@
     max-height: 18rem;
   }
 }
+
+/* 簽到本現在放在首頁（只載入 home.css），所以按鈕樣式自帶，不依賴主控台的 dashboard.css。 */
+body.graffiti-open {
+  overflow: hidden;
+}
+
+.graffiti-board .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.2rem;
+  padding: 0.35rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid #c9b7a3;
+  background: #fff;
+  color: #1f2430;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.graffiti-board .btn:hover:not(:disabled) {
+  background: #fdf1e3;
+}
+
+.graffiti-board .btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.graffiti-board .btn-primary {
+  background: #1f4d73;
+  border-color: #1f4d73;
+  color: #fff;
+}
+
+.graffiti-board .btn-primary:hover:not(:disabled) {
+  background: #163a5a;
+}
+
+.graffiti-board .graffiti-swatch,
+.graffiti-board .graffiti-brush {
+  cursor: pointer;
+}
+
+.graffiti-board .graffiti-brush {
+  border: 2px solid #c9b7a3;
+}
+
+.graffiti-board button:focus-visible,
+.graffiti-board input:focus-visible {
+  outline: 3px solid #f8dc6e;
+  outline-offset: 2px;
+}
+
+.graffiti-head .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}

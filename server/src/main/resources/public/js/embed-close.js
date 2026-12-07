@@ -69,7 +69,7 @@ export function withEmbedNext(rawNext) {
   const kept = [];
   if (params.get('embed') === '1') kept.push('embed=1');
   const open = params.get('open');
-  if (open === 'roadmap' || open === 'tasks') {
+  if (open === 'tasks') {
     kept.push('open=' + open);
   }
   return path + (kept.length ? '?' + kept.join('&') : '') + hash;
@@ -123,7 +123,7 @@ export function rewriteLoginLinksForEmbed(doc, win) {
 
 function isEmbedCloseLink(el) {
   if (!el || typeof el.closest !== 'function') return null;
-  return el.closest('a.roadmap-close-x, a.console-close-x, [data-embed-close]');
+  return el.closest('a.maple-close-x, a.console-close-x, [data-embed-close]');
 }
 
 /** 下載頁內嵌時，點到卡片（.download-root）以外的地方算點背景。 */

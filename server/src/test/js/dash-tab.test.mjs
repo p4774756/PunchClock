@@ -12,68 +12,66 @@ const {
   buildConsoleLoginHref
 } = globalThis.PunchclockDashTab;
 
-test('預設開施工進度（#1290），不再還原上次記住的分頁', () => {
-  assert.equal(globalThis.PunchclockDashTab.defaultTab, 'roadmap');
-  assert.equal(resolveInitialDashTab(null, ''), 'roadmap');
-  assert.equal(resolveInitialDashTab(undefined, undefined), 'roadmap');
-  assert.equal(resolveInitialDashTab('', ''), 'roadmap');
-  assert.equal(resolveInitialDashTab('   ', '#'), 'roadmap');
-  assert.equal(resolveInitialDashTab('devices', ''), 'roadmap', '上次停在裝置，這次仍先看施工進度');
+test('預設開裝置（#1491），不再還原上次記住的分頁', () => {
+  assert.equal(globalThis.PunchclockDashTab.defaultTab, 'devices');
+  assert.equal(resolveInitialDashTab(null, ''), 'devices');
+  assert.equal(resolveInitialDashTab(undefined, undefined), 'devices');
+  assert.equal(resolveInitialDashTab('', ''), 'devices');
+  assert.equal(resolveInitialDashTab('   ', '#'), 'devices');
+  assert.equal(resolveInitialDashTab('gallery', ''), 'devices', '上次停在圖庫，這次仍先看裝置');
 });
 
-test('簡報牆或伺服器的舊 hash 改開預設分頁', () => {
-  assert.equal(resolveInitialDashTab('photos', ''), 'roadmap');
-  assert.equal(resolveInitialDashTab('', '#photos'), 'roadmap');
-  assert.equal(resolveInitialDashTab('', '#panel-photos'), 'roadmap');
-  assert.equal(resolveInitialDashTab('', '#system'), 'roadmap');
-  assert.equal(resolveInitialDashTab('', '#panel-system'), 'roadmap');
-  assert.equal(resolveInitialDashTab('devices', '#system'), 'roadmap');
+test('簡報牆、伺服器或施工進度的舊 hash 改開預設分頁', () => {
+  assert.equal(resolveInitialDashTab('photos', ''), 'devices');
+  assert.equal(resolveInitialDashTab('', '#photos'), 'devices');
+  assert.equal(resolveInitialDashTab('', '#panel-photos'), 'devices');
+  assert.equal(resolveInitialDashTab('', '#system'), 'devices');
+  assert.equal(resolveInitialDashTab('', '#panel-system'), 'devices');
+  assert.equal(resolveInitialDashTab('', '#roadmap'), 'devices');
+  assert.equal(resolveInitialDashTab('', '#panel-roadmap'), 'devices');
+  assert.equal(resolveInitialDashTab('gallery', '#system'), 'devices');
   assert.equal(isRemovedDashTab('#photos'), true);
   assert.equal(isRemovedDashTab('#system'), true);
   assert.equal(isRemovedDashTab('system'), true);
+  assert.equal(isRemovedDashTab('#roadmap'), true);
 });
 
-test('hash 明確指定時仍可開裝置分頁（登入後導回 #devices）', () => {
+test('hash 明確指定時可開圖庫分頁（登入後導回 #gallery）', () => {
   assert.equal(resolveInitialDashTab('', '#devices'), 'devices');
   assert.equal(resolveInitialDashTab('', '#panel-devices'), 'devices');
-  assert.equal(resolveInitialDashTab('devices', '#'), 'roadmap');
+  assert.equal(resolveInitialDashTab('', '#gallery'), 'gallery');
+  assert.equal(resolveInitialDashTab('gallery', '#'), 'devices');
 });
 
 test('open= 參數可指定分頁，hash 優先於參數', () => {
   assert.equal(resolveInitialDashTab('', '', '?open=devices'), 'devices');
   assert.equal(resolveInitialDashTab('', '', '?open=gallery'), 'gallery');
-  assert.equal(resolveInitialDashTab('', '', '?open=roadmap'), 'roadmap');
+  assert.equal(resolveInitialDashTab('', '', '?open=roadmap'), 'devices');
   assert.equal(resolveInitialDashTab('', '#devices', '?open=gallery'), 'devices');
-  assert.equal(resolveInitialDashTab('', '', '?open=photos'), 'roadmap');
+  assert.equal(resolveInitialDashTab('', '', '?open=photos'), 'devices');
 });
 
-test('hash 可還原施工進度分頁', () => {
-  assert.equal(resolveInitialDashTab('', '#roadmap'), 'roadmap');
-  assert.equal(resolveInitialDashTab('', '#panel-roadmap'), 'roadmap');
-  assert.equal(resolveInitialDashTab('devices', '#roadmap'), 'roadmap');
-});
-
-test('未知分頁沒有可用值時預設開施工進度', () => {
-  assert.equal(resolveInitialDashTab('nope', ''), 'roadmap');
-  assert.equal(resolveInitialDashTab('', '#nope'), 'roadmap');
-  assert.equal(resolveInitialDashTab('nope', '#ghost'), 'roadmap');
+test('未知分頁沒有可用值時預設開裝置', () => {
+  assert.equal(resolveInitialDashTab('nope', ''), 'devices');
+  assert.equal(resolveInitialDashTab('', '#nope'), 'devices');
+  assert.equal(resolveInitialDashTab('nope', '#ghost'), 'devices');
   assert.equal(isRemovedDashTab(''), false);
 });
 
-test('訪客僅能開施工進度，裝置與圖庫 hash 改回預設並標示需登入', () => {
+test('訪客兩個分頁都不能開：不開任何分頁，只標示登入提示要寫的分頁名稱', () => {
   assert.equal(isAuthOnlyDashTab('devices'), true);
   assert.equal(isAuthOnlyDashTab('gallery'), true);
   assert.equal(isAuthOnlyDashTab('roadmap'), false);
-  assert.deepEqual(resolveGuestInitialDashTab(''), { tab: 'roadmap', loginHintTab: '' });
-  assert.deepEqual(resolveGuestInitialDashTab('#roadmap'), { tab: 'roadmap', loginHintTab: '' });
-  assert.deepEqual(resolveGuestInitialDashTab('#devices'), { tab: 'roadmap', loginHintTab: 'devices' });
-  assert.deepEqual(resolveGuestInitialDashTab('#gallery'), { tab: 'roadmap', loginHintTab: 'gallery' });
-  assert.deepEqual(resolveGuestInitialDashTab('', '?open=devices'), { tab: 'roadmap', loginHintTab: 'devices' });
-  assert.deepEqual(resolveGuestInitialDashTab('', '?open=roadmap'), { tab: 'roadmap', loginHintTab: '' });
+  assert.deepEqual(resolveGuestInitialDashTab(''), { tab: '', loginHintTab: 'devices' });
+  assert.deepEqual(resolveGuestInitialDashTab('#roadmap'), { tab: '', loginHintTab: 'devices' });
+  assert.deepEqual(resolveGuestInitialDashTab('#devices'), { tab: '', loginHintTab: 'devices' });
+  assert.deepEqual(resolveGuestInitialDashTab('#gallery'), { tab: '', loginHintTab: 'gallery' });
+  assert.deepEqual(resolveGuestInitialDashTab('', '?open=gallery'), { tab: '', loginHintTab: 'gallery' });
+  assert.deepEqual(resolveGuestInitialDashTab('', '?open=roadmap'), { tab: '', loginHintTab: 'devices' });
 });
 
-test('分頁順序為施工進度、裝置、圖庫', () => {
-  assert.deepEqual(globalThis.PunchclockDashTab.zones, ['roadmap', 'devices', 'gallery']);
+test('分頁順序為裝置、圖庫', () => {
+  assert.deepEqual(globalThis.PunchclockDashTab.zones, ['devices', 'gallery']);
 });
 
 test('登入 next 預設為 /console，僅 auth 分頁 hash 才帶回', () => {
