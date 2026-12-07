@@ -35,6 +35,11 @@ final class FigureView extends JComponent {
 
     static final Color DOT = new Color(200, 36, 36);
     static final Color DOT_EDGE = Color.WHITE;
+    /** #1506 走向連線：低調的藍灰色半透明，畫在紅點下面，不搶穴位的視線。 */
+    static final Color FLOW = new Color(52, 96, 168, 190);
+    static final Color FLOW_TAG_BG = new Color(255, 255, 255, 215);
+    /** 走向箭頭：線段至少這麼長（像素）才畫箭頭，太短的只會擠成一團。 */
+    static final int FLOW_ARROW_MIN_PX = 26;
     static final Color RING = new Color(0, 0, 128);
     private static final int CAPTION_H = 20;
     private static final int FLASH_MS = 900;
@@ -50,6 +55,9 @@ final class FigureView extends JComponent {
     private final Timer flashTimer;
     private Consumer<AcupointData.Point> onPick = p -> { };
     private BufferedImage scaled;
+    private List<List<AcupointData.Point>> flowPaths = new ArrayList<>();
+    private java.util.function.Function<String, String> viewNamer = id -> id;
+    private FlowGeometry flowGeometry = FlowGeometry.EMPTY;
 
     FigureView(boolean front, String resource) {
         this(front ? "front" : "back", front ? "正面" : "背面", resource);
@@ -123,6 +131,24 @@ final class FigureView extends JComponent {
             lit.addAll(points);
         }
         repaint();
+    }
+
+    /**
+     * #1506 設定要畫的走向路線（照流注順序排好的穴位）；傳 null 或空就是不畫。
+     *
+     * @param viewName 圖 id → 顯示名稱，跨圖接續標示用（「往背面」）
+     */
+    void setFlow(List<List<AcupointData.Point>> paths, java.util.function.Function<String, String> viewName) {
+        flowPaths = paths == null ? new ArrayList<>() : new ArrayList<>(paths);
+        viewNamer = viewName == null ? id -> id : viewName;
+        flowGeometry = flowPaths.isEmpty() || image == null ? FlowGeometry.EMPTY
+                : FlowGeometry.compute(flowPaths, viewId, image.getWidth() / (double) image.getHeight(), viewNamer);
+        repaint();
+    }
+
+    /** 這張圖上目前的走向連線與接續標示（測試用）。 */
+    FlowGeometry flowGeometry() {
+        return flowGeometry;
     }
 
     void setSelected(AcupointData.Point point, boolean flash) {
@@ -223,6 +249,7 @@ final class FigureView extends JComponent {
             g.setColor(CandyTheme.EDGE);
             g.drawRect(r.x, r.y, r.width - 1, r.height - 1);
             double unit = Math.max(0.8, r.height / 640.0);
+            paintFlow(g, r, unit);
             for (AcupointData.Point p : lit) {
                 if (p == selected) {
                     continue;
@@ -257,6 +284,105 @@ final class FigureView extends JComponent {
         } finally {
             g.dispose();
         }
+    }
+
+    /** #1506 走向連線、箭頭與跨圖接續標示。點擊判斷只看穴位點，連線不會擋到。 */
+    private void paintFlow(Graphics2D g, Rectangle r, double unit) {
+        FlowGeometry geo = flowGeometry;
+        if (geo.segs.isEmpty() && geo.tags.isEmpty()) {
+            return;
+        }
+        java.awt.Shape oldClip = g.getClip();
+        g.clipRect(r.x, r.y, r.width, r.height);
+        g.setColor(FLOW);
+        g.setStroke(new BasicStroke((float) Math.max(1.3, 1.6 * unit), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        for (FlowGeometry.Seg s : geo.segs) {
+            double x1 = r.x + s.x1 * r.width;
+            double y1 = r.y + s.y1 * r.height;
+            double x2 = r.x + s.x2 * r.width;
+            double y2 = r.y + s.y2 * r.height;
+            g.draw(new java.awt.geom.Line2D.Double(x1, y1, x2, y2));
+        }
+        // 箭頭：每段夠長就在中間放一個；整張圖都沒有夠長的段時，只在最長那段放一個，至少看得出方向
+        FlowGeometry.Seg longest = null;
+        double longestLen = 0;
+        boolean any = false;
+        for (FlowGeometry.Seg s : geo.segs) {
+            double len = Math.hypot((s.x2 - s.x1) * r.width, (s.y2 - s.y1) * r.height);
+            if (len > longestLen) {
+                longestLen = len;
+                longest = s;
+            }
+            if (len >= FLOW_ARROW_MIN_PX) {
+                arrowHead(g, r, s, unit);
+                any = true;
+            }
+        }
+        if (!any && longest != null && longestLen >= 8) {
+            arrowHead(g, r, longest, unit);
+        }
+        g.setClip(oldClip);
+        Font tagFont = UiFonts.chinesePlain(11);
+        g.setFont(tagFont);
+        FontMetrics fm = g.getFontMetrics();
+        List<Rectangle> drawn = new ArrayList<>();
+        for (FlowGeometry.Tag t : geo.tags) {
+            String text = (t.outgoing ? t.text + " ›" : "‹ " + t.text);
+            int tw = fm.stringWidth(text) + 8;
+            int th = fm.getHeight() + 2;
+            double ax = r.x + t.x * r.width;
+            double ay = r.y + t.y * r.height;
+            double cx = ax + t.dx * (tw / 2.0 + 7);
+            double cy = ay + t.dy * (th / 2.0 + 7);
+            int bx = (int) Math.round(Math.max(r.x + 1, Math.min(r.x + r.width - tw - 1, cx - tw / 2.0)));
+            int by = (int) Math.round(Math.max(r.y + 1, Math.min(r.y + r.height - th - 1, cy - th / 2.0)));
+            Rectangle box = new Rectangle(bx, by, tw, th);
+            boolean overlaps = false;
+            for (Rectangle other : drawn) {
+                if (other.intersects(box)) {
+                    overlaps = true;
+                    break;
+                }
+            }
+            if (overlaps) {
+                continue; // 左右兩邊的標示擠在一起時只畫一個
+            }
+            drawn.add(box);
+            g.setColor(FLOW_TAG_BG);
+            g.fillRoundRect(bx, by, tw, th, 6, 6);
+            g.setColor(FLOW);
+            g.setStroke(new BasicStroke(1f));
+            g.drawRoundRect(bx, by, tw, th, 6, 6);
+            g.setColor(new Color(40, 70, 130));
+            g.drawString(text, bx + 4, by + fm.getAscent() + 1);
+        }
+    }
+
+    private void arrowHead(Graphics2D g, Rectangle r, FlowGeometry.Seg s, double unit) {
+        double x1 = r.x + s.x1 * r.width;
+        double y1 = r.y + s.y1 * r.height;
+        double x2 = r.x + s.x2 * r.width;
+        double y2 = r.y + s.y2 * r.height;
+        double len = Math.hypot(x2 - x1, y2 - y1);
+        if (len < 1) {
+            return;
+        }
+        double ux = (x2 - x1) / len;
+        double uy = (y2 - y1) / len;
+        double mx = (x1 + x2) / 2;
+        double my = (y1 + y2) / 2;
+        double size = Math.max(4.5, 5.5 * unit);
+        double tipX = mx + ux * size * 0.6;
+        double tipY = my + uy * size * 0.6;
+        double baseX = mx - ux * size * 0.6;
+        double baseY = my - uy * size * 0.6;
+        java.awt.geom.Path2D.Double head = new java.awt.geom.Path2D.Double();
+        head.moveTo(tipX, tipY);
+        head.lineTo(baseX - uy * size * 0.5, baseY + ux * size * 0.5);
+        head.lineTo(baseX + uy * size * 0.5, baseY - ux * size * 0.5);
+        head.closePath();
+        g.setColor(FLOW);
+        g.fill(head);
     }
 
     /** 全身圖沿用原本大小；特寫圖的點跟著圖寬縮放（寬圖大一點好點，窄視窗小一點不重疊，#1490）。 */
