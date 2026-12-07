@@ -73,7 +73,11 @@ public final class AquariumPanel extends JPanel {
     static final String NOTE_SYNCED = "已同步共養缸";
     static final String NOTE_OFFLINE = "離線展示缸";
     static final String NOTE_FAILED = "連線暫時失敗，僅本機";
-    static final String NOTE_DRIVE = "方向鍵／WASD 駕駛";
+    /** #1514 駕駛提示：順便告訴大家空白鍵可以發射；窄的時候改用短版。 */
+    static final String NOTE_DRIVE = "方向鍵／WASD 駕駛 · 空白鍵 發射";
+    static final String NOTE_DRIVE_SHORT = "方向鍵/WASD 駕駛 · 空白 發射";
+    /** #1514 「魚雷」鈕 tooltip：註明快捷鍵。 */
+    static final String TORPEDO_TIP = "潛水艇發射泡泡魚雷（快捷鍵：空白鍵）：不傷魚，打到魚只會嚇散，打到別人的潛水艇會震開";
     static final String NOTE_OTHER = "有人正在駕駛潛水艇";
     /** #1466 潛水艇滿了（伺服器 409 reason=full）時的一行安靜提示。 */
     static final String NOTE_FULL = "潛水艇滿了（最多 4 台），等一下再開";
@@ -245,7 +249,7 @@ public final class AquariumPanel extends JPanel {
         CandyButton torpedo = new CandyButton("魚雷", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
         torpedo.setFont(UiFonts.chinesePlain(12));
         torpedo.setFocusable(false);
-        torpedo.setToolTipText("潛水艇發射泡泡魚雷：不傷魚，打到魚只會嚇散，打到別人的潛水艇會震開；駕駛時也可按空白鍵");
+        torpedo.setToolTipText(TORPEDO_TIP);
         torpedo.addActionListener(e -> fireTorpedo());
         CandyButton saver = new CandyButton("省電", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
         saver.setFont(UiFonts.chinesePlain(12));
@@ -1072,6 +1076,13 @@ public final class AquariumPanel extends JPanel {
         styleFoodButtons();
         note.setFont(UiFonts.chinesePlain(11));
         note.setHorizontalAlignment(JLabel.RIGHT);
+        // #1514 寬度變了就重新挑完整／短版駕駛提示
+        note.addComponentListener(new java.awt.event.ComponentAdapter() {
+            @Override
+            public void componentResized(java.awt.event.ComponentEvent e) {
+                updateNote();
+            }
+        });
         note.setMinimumSize(new Dimension(0, 0));
         note.setToolTipText(NOTE_TIP);
         int barH = Math.max(28, height + 6);
@@ -1590,7 +1601,8 @@ public final class AquariumPanel extends JPanel {
             text = NOTE_OTHER;
         } else if (subSession || view.isFocusOwner()) {
             AquariumSubSync.Boat mine = subSession && multi ? subSync.mine() : null;
-            text = mine == null ? NOTE_DRIVE : NOTE_DRIVE + "（" + AquariumSubTint.name(mine.slot) + "色 " + mine.label + "）";
+            String boat = mine == null ? "" : "（" + AquariumSubTint.name(mine.slot) + "色 " + mine.label + "）";
+            text = driveNote(boat, note.getWidth(), note.getFontMetrics(note.getFont()));
         } else if (live && !lastFailed) {
             text = NOTE_SYNCED;
         } else if (live) {
@@ -1601,6 +1613,18 @@ public final class AquariumPanel extends JPanel {
         if (!text.equals(note.getText())) {
             note.setText(text);
         }
+    }
+
+    /**
+     * #1514 駕駛提示：放得下就用完整版「方向鍵／WASD 駕駛 · 空白鍵 發射（黃色 1 號艇）」，
+     * 放不下改短版；還沒排版（寬度 0）時用完整版。
+     */
+    static String driveNote(String boat, int width, java.awt.FontMetrics fm) {
+        String full = NOTE_DRIVE + boat;
+        if (width <= 0 || fm == null || fm.stringWidth(full) <= width) {
+            return full;
+        }
+        return NOTE_DRIVE_SHORT + boat;
     }
 
     AquariumSim simForTests() {
@@ -1782,7 +1806,7 @@ public final class AquariumPanel extends JPanel {
                     if (hov != null && hov.remoteId != null) {
                         tip = AquariumSubTint.name(hov.slot) + "色潛水艇（" + hov.label + "）：同缸的人正在開";
                     } else if (hov != null) {
-                        tip = "潛水艇：點一下水族箱後，用方向鍵或 WASD 駕駛";
+                        tip = "潛水艇：點一下水族箱後，用方向鍵或 WASD 駕駛，空白鍵發射泡泡魚雷";
                     }
                     if (s == null && tip == null && p != null) {
                         tip = critterTip(p[0], p[1]);
