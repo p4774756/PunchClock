@@ -382,8 +382,8 @@ public final class CandyHistoryColumns {
                             invalidate();
                             Container parent = getParent();
                             if (parent != null) {
+                                // revalidate 本身會把需要的區域標成待重畫，不必再整塊 repaint（#1394）
                                 parent.revalidate();
-                                parent.repaint();
                             }
                         });
                     }
