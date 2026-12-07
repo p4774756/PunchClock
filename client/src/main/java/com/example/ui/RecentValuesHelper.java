@@ -205,6 +205,9 @@ public final class RecentValuesHelper {
                 return new DeletableHistoryComboPopup(comboBox);
             }
         });
+        // popup 的 list 會跟著 combo 的 renderer；只設在 list 上會被 BasicComboPopup 換回系統預設
+        // （黑字壓在深藍選取底、× 也跟著消失，#1458），所以設在 combo 本身。
+        combo.setRenderer(new DeleteHistoryListCellRenderer(combo));
         combo.setOpaque(true);
         combo.setBackground(Color.WHITE);
         combo.setBorder(BorderFactory.createCompoundBorder(
@@ -246,6 +249,7 @@ public final class RecentValuesHelper {
     private static final class DeletableHistoryComboPopup extends BasicComboPopup {
 
         private int hoverDeleteIndex = -1;
+        private int pressedDeleteIndex = -1;
 
         DeletableHistoryComboPopup(JComboBox<Object> combo) {
             super(combo);
@@ -264,18 +268,36 @@ public final class RecentValuesHelper {
             JList<Object> list = super.createList();
             list.putClientProperty("recentValues.popup", this);
             list.setFixedCellHeight(POPUP_ROW_HEIGHT);
-            list.setCellRenderer(new DeleteHistoryListCellRenderer());
+            list.setCellRenderer(new DeleteHistoryListCellRenderer(comboBox));
             list.addMouseListener(new MouseAdapter() {
                 @Override
                 public void mousePressed(MouseEvent e) {
-                    if (handleDeleteClick(list, e)) {
+                    // 只記下按在哪一列的 ×；真正刪除等放開，避免按下刪一筆、放開又刪到遞補上來的下一筆
+                    pressedDeleteIndex = deleteIndexAt(list, e);
+                    if (pressedDeleteIndex >= 0) {
                         e.consume();
                     }
                 }
 
                 @Override
                 public void mouseReleased(MouseEvent e) {
-                    if (handleDeleteClick(list, e)) {
+                    int pressed = pressedDeleteIndex;
+                    pressedDeleteIndex = -1;
+                    if (pressed >= 0 && pressed == deleteIndexAt(list, e)) {
+                        String keep = getValue(asStringCombo(comboBox));
+                        deleteDropdownItem(comboBox, pressed);
+                        hoverDeleteIndex = -1;
+                        list.putClientProperty("recentValues.hoverIndex", -1);
+                        // BasicComboPopup 自己的放開處理晚於這裡，可能把選取清掉或改選別列；
+                        // 等它跑完再還原目前值並重新展開，確保刪 × 不會改到目前的 ID。
+                        SwingUtilities.invokeLater(() -> {
+                            if (!keep.isEmpty() && !keep.equals(getValue(asStringCombo(comboBox)))) {
+                                setValue(asStringCombo(comboBox), keep);
+                            }
+                            comboBox.showPopup();
+                        });
+                        e.consume();
+                    } else if (pressed >= 0) {
                         e.consume();
                     }
                 }
@@ -364,18 +386,16 @@ public final class RecentValuesHelper {
             }
         }
 
-        private boolean handleDeleteClick(JList<?> list, MouseEvent e) {
+        private int deleteIndexAt(JList<?> list, MouseEvent e) {
             int index = list.locationToIndex(e.getPoint());
-            if (!isDeleteHit(list, index, e.getPoint())) {
-                return false;
-            }
-            deleteDropdownItem(comboBox, index);
-            SwingUtilities.invokeLater(() -> comboBox.showPopup());
-            return true;
+            return isDeleteHit(list, index, e.getPoint()) ? index : -1;
         }
 
         private boolean isDeleteHit(JList<?> list, int index, Point point) {
             if (index < 0) {
+                return false;
+            }
+            if (!isDeletable(comboBox, list.getModel().getElementAt(index))) {
                 return false;
             }
             Rectangle bounds = list.getCellBounds(index, index);
@@ -383,20 +403,44 @@ public final class RecentValuesHelper {
         }
     }
 
+    @SuppressWarnings("unchecked")
+    private static JComboBox<String> asStringCombo(JComboBox<?> combo) {
+        return (JComboBox<String>) combo;
+    }
+
+    /** 目前正在使用的值不能刪（不顯示 ×、點了也不動），避免把現用的 ID／網址刪掉。 */
+    static boolean isDeletable(JComboBox<?> combo, Object value) {
+        if (value == null) {
+            return false;
+        }
+        @SuppressWarnings("unchecked")
+        String current = getValue((JComboBox<String>) combo);
+        return !value.toString().trim().equals(current);
+    }
+
+    /** 選取列：深藍底一定配白字（#1458）；其餘白底黑字。 */
+    static final Color SELECTED_FG = CandyTheme.PINK_INK;
+    private static final Color X_IDLE = new Color(176, 176, 176);
+    private static final Color X_ROW = new Color(214, 222, 246);
+    private static final Color X_HOVER_BG = new Color(190, 50, 60);
+
     private static final class DeleteHistoryListCellRenderer extends DefaultListCellRenderer {
+
+        private final JComboBox<?> combo;
+
+        DeleteHistoryListCellRenderer(JComboBox<?> combo) {
+            this.combo = combo;
+        }
 
         @Override
         public Component getListCellRendererComponent(
                 JList<?> list, Object value, int index, boolean isSelected, boolean cellHasFocus) {
             super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
-            setFont(UiFonts.latinPlain(13));
+            setFont(combo.getFont() != null ? combo.getFont() : UiFonts.latinPlain(13));
             setOpaque(true);
             setBorder(BorderFactory.createEmptyBorder(0, 10, 0, DELETE_HIT_WIDTH));
-            if (Boolean.TRUE.equals(list.getClientProperty(CandyComboBox.MARK))) {
-                setFont(list.getFont());
-                setBackground(isSelected ? CandyTheme.ROW_SELECT : CandyTheme.FIELD);
-                setForeground(CandyTheme.INK);
-            }
+            setBackground(isSelected ? CandyTheme.ROW_SELECT : CandyTheme.FIELD);
+            setForeground(isSelected ? SELECTED_FG : CandyTheme.INK);
 
             int totalWidth = list.getFixedCellWidth() > 0 ? list.getFixedCellWidth() : POPUP_MIN_WIDTH;
             int textMax = Math.max(60, totalWidth - DELETE_HIT_WIDTH - 16);
@@ -406,23 +450,34 @@ public final class RecentValuesHelper {
 
             Integer hoverIndex = (Integer) list.getClientProperty("recentValues.hoverIndex");
             putClientProperty("recentValues.deleteHover", hoverIndex != null && hoverIndex == index);
+            putClientProperty("recentValues.rowSelected", isSelected);
+            putClientProperty("recentValues.deletable", index >= 0 && isDeletable(combo, value));
             return this;
         }
 
         @Override
         protected void paintComponent(Graphics g) {
             super.paintComponent(g);
+            if (!Boolean.TRUE.equals(getClientProperty("recentValues.deletable"))) {
+                return;
+            }
             boolean deleteHover = Boolean.TRUE.equals(getClientProperty("recentValues.deleteHover"));
+            boolean rowSelected = Boolean.TRUE.equals(getClientProperty("recentValues.rowSelected"));
             Graphics2D g2 = (Graphics2D) g.create();
             try {
-                g2.setFont(UiFonts.latinBold(16));
-                FontMetrics fm = g2.getFontMetrics();
-                String mark = "\u00D7";
-                int markWidth = fm.stringWidth(mark);
-                int x = getWidth() - DELETE_HIT_WIDTH + (DELETE_HIT_WIDTH - markWidth) / 2;
-                int y = (getHeight() + fm.getAscent() - fm.getDescent()) / 2;
-                g2.setColor(deleteHover ? new Color(255, 122, 168) : NightTheme.MUTED);
-                g2.drawString(mark, x, y);
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                int cx = getWidth() - DELETE_HIT_WIDTH / 2;
+                int cy = getHeight() / 2;
+                int arm = 4;
+                Color glyph = deleteHover ? Color.WHITE : (rowSelected ? X_ROW : X_IDLE);
+                if (deleteHover) {
+                    g2.setColor(X_HOVER_BG);
+                    g2.fillOval(cx - 9, cy - 9, 18, 18);
+                }
+                g2.setColor(glyph);
+                g2.setStroke(new BasicStroke(deleteHover || rowSelected ? 2f : 1.5f));
+                g2.drawLine(cx - arm, cy - arm, cx + arm, cy + arm);
+                g2.drawLine(cx - arm, cy + arm, cx + arm, cy - arm);
             } finally {
                 g2.dispose();
             }
