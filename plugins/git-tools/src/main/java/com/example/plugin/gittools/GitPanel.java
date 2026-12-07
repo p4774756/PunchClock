@@ -51,6 +51,8 @@ public final class GitPanel extends JPanel {
     static final String EXPORT_COMMIT_LABEL = "匯出 commit";
     static final String APPLY_LABEL = "套用 patch…";
     static final String SWITCH_LABEL = "切換分支…";
+    static final String CREATE_LABEL = "建立分支…";
+    static final String RUNNING_TEXT = "執行中…";
 
     private final GitProjects projects;
     private final GitService git;
@@ -68,6 +70,10 @@ public final class GitPanel extends JPanel {
     private final JTextArea log = new JTextArea();
     private final CandyTextField commitField = new CandyTextField("HEAD", 8);
     private final CandyButton[] repoButtons;
+    /** 進行中的背景工作數（只在 EDT 讀寫）；大於 0 時所有按鈕停用，避免重複觸發。 */
+    private int busy;
+    /** 每個專案的遠端分支清單快取；fetch／pull 之後清掉，重複打開「切換分支」不必再跑 git branch -r。 */
+    private final java.util.Map<Path, java.util.List<GitBranch>> remoteCache = new java.util.concurrent.ConcurrentHashMap<>();
 
     public GitPanel() {
         this(new GitProjects(), new GitService());
@@ -137,7 +143,7 @@ public final class GitPanel extends JPanel {
         CandyButton stash = button(STASH_LABEL, CandyButton.Variant.SECONDARY, bold, "git stash push --include-untracked（暫存目前變更，可用 stash pop 還原）");
         CandyButton pop = button(POP_LABEL, CandyButton.Variant.SECONDARY, bold, "還原最近一次暫存");
         CandyButton open = button(OPEN_LABEL, CandyButton.Variant.SECONDARY, bold, "用檔案管理員開啟專案資料夾");
-        refresh.addActionListener(e -> refresh());
+        refresh.addActionListener(e -> refresh(true));
         fetch.addActionListener(e -> runAction("fetch", git::fetch, true));
         pull.addActionListener(e -> runAction("pull --ff-only", git::pull, true));
         stash.addActionListener(e -> runAction("stash", git::stash, true));
@@ -147,6 +153,9 @@ public final class GitPanel extends JPanel {
         CandyButton switchBranch = button(SWITCH_LABEL, CandyButton.Variant.PRIMARY, bold,
                 "切換到本機或遠端分支；有未提交變更時會先詢問，不會強制覆蓋");
         switchBranch.addActionListener(e -> startSwitchBranch());
+        CandyButton createBranch = button(CREATE_LABEL, CandyButton.Variant.SECONDARY, bold,
+                "建立新分支：可從目前位置、指定分支或 commit 建立，並可選擇建立後切換過去");
+        createBranch.addActionListener(e -> startCreateBranch());
 
         CandyButton exportWork = button(EXPORT_WORK_LABEL, CandyButton.Variant.SECONDARY, bold, "把目前未提交的變更（含已暫存）存成 .patch");
         CandyButton exportCommit = button(EXPORT_COMMIT_LABEL, CandyButton.Variant.SECONDARY, bold, "把右邊輸入的 commit 存成 .patch（format-patch）");
@@ -157,7 +166,8 @@ public final class GitPanel extends JPanel {
         commitField.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
         commitField.setToolTipText("HEAD、HEAD~1、分支名或 SHA");
 
-        repoButtons = new CandyButton[] {refresh, fetch, pull, stash, pop, open, exportWork, exportCommit, apply, switchBranch};
+        repoButtons = new CandyButton[] {refresh, fetch, pull, stash, pop, open, exportWork, exportCommit, apply, switchBranch,
+                createBranch};
         setRepoActionsEnabled(false);
 
         JPanel row1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
@@ -184,7 +194,11 @@ public final class GitPanel extends JPanel {
         branchRow.setOpaque(false);
         branchLabel.setMinimumSize(new Dimension(40, 20));
         branchRow.add(branchLabel, BorderLayout.CENTER);
-        branchRow.add(switchBranch, BorderLayout.EAST);
+        JPanel branchButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        branchButtons.setOpaque(false);
+        branchButtons.add(createBranch);
+        branchButtons.add(switchBranch);
+        branchRow.add(branchButtons, BorderLayout.EAST);
 
         JPanel top = new JPanel(new BorderLayout(0, 4));
         top.setOpaque(false);
@@ -215,10 +229,24 @@ public final class GitPanel extends JPanel {
         return b;
     }
 
+    private boolean hasProject;
+
     private void setRepoActionsEnabled(boolean on) {
+        hasProject = on;
+        updateButtons();
+    }
+
+    private void updateButtons() {
+        boolean on = hasProject && busy == 0;
         for (CandyButton b : repoButtons) {
             b.setEnabled(on);
         }
+    }
+
+    /** 結束一件背景工作（EDT）。 */
+    private void endBusy() {
+        busy = Math.max(0, busy - 1);
+        updateButtons();
     }
 
     // ---- 專案清單 ----
@@ -275,13 +303,18 @@ public final class GitPanel extends JPanel {
     // ---- 狀態與快捷操作 ----
 
     void refresh() {
+        refresh(false);
+    }
+
+    /** @param announce true＝使用者按下按鈕：輸出區寫「執行中…」；選專案時的自動刷新不寫。 */
+    private void refresh(boolean announce) {
         Path dir = projectList.getSelectedValue();
         if (dir == null) {
             setRepoActionsEnabled(false);
             return;
         }
         setRepoActionsEnabled(true);
-        background(() -> git.parsedStatus(dir), status -> {
+        submit(() -> git.parsedStatus(dir), (status, streamed) -> {
             String summary = "目前分支：" + status.summary();
             branchLabel.setText(summary);
             branchLabel.setToolTipText(summary);
@@ -292,7 +325,7 @@ public final class GitPanel extends JPanel {
             if (status.clean()) {
                 appendLog("工作區乾淨，沒有未提交的變更");
             }
-        });
+        }, true, announce, false);
     }
 
     private void runAction(String title, java.util.function.Function<Path, GitRunner.Result> action, boolean refreshAfter) {
@@ -301,16 +334,48 @@ public final class GitPanel extends JPanel {
             return;
         }
         appendLog("$ git " + title);
-        background(() -> action.apply(dir), r -> {
+        // 任何會動到分支或遠端的操作之後，遠端清單快取都視為過期
+        remoteCache.clear();
+        submit(() -> action.apply(dir), (r, streamed) -> {
             String t = r.text();
-            appendLog(t.isEmpty() ? (r.ok() ? "完成" : "失敗（代碼 " + r.exit + "）") : t);
+            if (streamed == 0 || !r.ok()) {
+                // 已經即時顯示過輸出就不重複貼整段；失敗時仍補上完整訊息（含逾時、中文說明）
+                appendLog(t.isEmpty() ? (r.ok() ? "完成" : "失敗（代碼 " + r.exit + "）") : t);
+            } else {
+                appendLog("完成");
+            }
             if (!r.ok()) {
                 appendLog("失敗（代碼 " + r.exit + "）");
             }
             if (refreshAfter) {
                 refresh();
             }
+        }, true, true, streamsOutput(title));
+    }
+
+    /** 只有 fetch／pull 這類會跑比較久、輸出就是 git 原文的指令即時串流；其餘結果由 service 組好中文說明再一次顯示。 */
+    static boolean streamsOutput(String title) {
+        return title.startsWith("fetch") || title.startsWith("pull");
+    }
+
+    /** 先打開對話框、清單在背景載入；用 BranchLoad 把 git 結果交給對話框。 */
+    private BranchLoad startLoading(Path dir) {
+        BranchLoad load = new BranchLoad();
+        worker.submit(() -> {
+            try {
+                java.util.List<GitBranch> local = git.listLocalBranches(dir);
+                java.util.List<GitBranch> remote = remoteCache.get(dir);
+                if (remote == null) {
+                    remote = git.listRemoteBranches(dir);
+                    remoteCache.put(dir, remote);
+                }
+                GitStatus status = git.parsedStatus(dir);
+                load.complete(new BranchLoad.Data(local, remote, status));
+            } catch (Exception ex) {
+                load.fail(ex.getMessage());
+            }
         });
+        return load;
     }
 
     private void startSwitchBranch() {
@@ -318,39 +383,74 @@ public final class GitPanel extends JPanel {
         if (dir == null) {
             return;
         }
-        background(() -> {
+        if (asker.opensDialogFirst()) {
+            BranchLoad load = startLoading(dir);
+            GitBranch dest = asker.chooseBranchLoading(this, load);
+            BranchLoad.Data data = load.data();
+            if (dest == null || data == null) {
+                if (load.error() != null) {
+                    appendLog("失敗：" + load.error());
+                }
+                appendLog("已取消切換分支");
+                return;
+            }
+            continueSwitch(dest, new SwitchContext(data.local, data.remote, data.status));
+            return;
+        }
+        submit(() -> {
             java.util.List<GitBranch> local = git.listLocalBranches(dir);
             java.util.List<GitBranch> remote = git.listRemoteBranches(dir);
             GitStatus status = git.parsedStatus(dir);
             return new SwitchContext(local, remote, status);
-        }, ctx -> {
+        }, (ctx, streamed) -> {
             GitBranch dest = asker.chooseBranch(this, ctx.local, ctx.remote, ctx.status.branch);
-            if (dest == null) {
+            continueSwitch(dest, ctx);
+        }, true, false, false);
+    }
+
+    private void continueSwitch(GitBranch dest, SwitchContext ctx) {
+        if (dest == null) {
+            appendLog("已取消切換分支");
+            return;
+        }
+        if (!ctx.status.detached && dest.localName.equals(ctx.status.branch)) {
+            appendLog("目前已在 " + dest.localName);
+            return;
+        }
+        GitService.SwitchMode mode = GitService.SwitchMode.DIRECT;
+        if (!ctx.status.clean()) {
+            BranchSwitchAsker.DirtyChoice choice = asker.confirmDirty(
+                    this, ctx.status.branch, dest.localName, ctx.status.changes.size());
+            if (choice == null || choice == BranchSwitchAsker.DirtyChoice.CANCEL) {
                 appendLog("已取消切換分支");
                 return;
             }
-            if (!ctx.status.detached && dest.localName.equals(ctx.status.branch)) {
-                appendLog("目前已在 " + dest.localName);
-                return;
+            if (choice == BranchSwitchAsker.DirtyChoice.STASH) {
+                mode = GitService.SwitchMode.STASH_FIRST;
             }
-            GitService.SwitchMode mode = GitService.SwitchMode.DIRECT;
-            if (!ctx.status.clean()) {
-                BranchSwitchAsker.DirtyChoice choice = asker.confirmDirty(
-                        this, ctx.status.branch, dest.localName, ctx.status.changes.size());
-                if (choice == null || choice == BranchSwitchAsker.DirtyChoice.CANCEL) {
-                    appendLog("已取消切換分支");
-                    return;
-                }
-                if (choice == BranchSwitchAsker.DirtyChoice.STASH) {
-                    mode = GitService.SwitchMode.STASH_FIRST;
-                }
-            }
-            final GitService.SwitchMode chosen = mode;
-            String title = dest.remote && !localNameExists(ctx.local, dest.localName)
-                    ? "switch -c " + dest.localName + " --track " + dest.name
-                    : "switch " + dest.localName;
-            runAction(title, d -> git.switchTo(d, dest, chosen), true);
-        });
+        }
+        final GitService.SwitchMode chosen = mode;
+        String title = dest.remote && !localNameExists(ctx.local, dest.localName)
+                ? "switch -c " + dest.localName + " --track " + dest.name
+                : "switch " + dest.localName;
+        runAction(title, d -> git.switchTo(d, dest, chosen), true);
+    }
+
+    /** 「建立分支…」（#1503）：對話框先開、清單背景載入；建立也在背景執行，結果寫進輸出區。 */
+    private void startCreateBranch() {
+        Path dir = projectList.getSelectedValue();
+        if (dir == null) {
+            return;
+        }
+        BranchLoad load = startLoading(dir);
+        NewBranchRequest req = asker.askNewBranch(this, load);
+        if (req == null) {
+            appendLog("已取消建立分支");
+            return;
+        }
+        String title = (req.switchAfter ? "switch -c " : "branch ") + req.name
+                + (req.start == null ? "" : " " + req.start);
+        runAction(title, d -> git.createBranch(d, req.name, req.start, req.switchAfter), true);
     }
 
     private static boolean localNameExists(java.util.List<GitBranch> local, String name) {
@@ -397,7 +497,7 @@ public final class GitPanel extends JPanel {
         if (dir == null) {
             return;
         }
-        background(() -> git.diffOfWorkingTree(dir), patch -> {
+        backgroundBusy(() -> git.diffOfWorkingTree(dir), patch -> {
             if (patch == null) {
                 appendLog("沒有未提交的變更可匯出（未追蹤的新檔案請先 git add -N 或加入暫存）");
                 return;
@@ -412,7 +512,7 @@ public final class GitPanel extends JPanel {
             return;
         }
         String rev = commitField.getText().trim();
-        background(() -> git.formatPatch(dir, rev), patch -> savePatch(dir, patch, safeName(rev) + ".patch"));
+        backgroundBusy(() -> git.formatPatch(dir, rev), patch -> savePatch(dir, patch, safeName(rev) + ".patch"));
     }
 
     static String safeName(String rev) {
@@ -437,7 +537,7 @@ public final class GitPanel extends JPanel {
             return;
         }
         File target = f;
-        background(() -> {
+        backgroundBusy(() -> {
             git.writePatch(target.toPath(), patch);
             return target;
         }, saved -> appendLog("已匯出 patch：" + saved + "（" + patch.length() + " 字元）"));
@@ -456,7 +556,7 @@ public final class GitPanel extends JPanel {
         }
         Path patch = chooser.getSelectedFile().toPath();
         appendLog("$ git apply --check " + patch.getFileName());
-        background(() -> git.checkPatch(dir, patch), r -> {
+        backgroundBusy(() -> git.checkPatch(dir, patch), r -> {
             if (!r.ok()) {
                 appendLog("檢查失敗，無法乾淨套用（不會動到任何檔案）：\n" + r.text());
                 return;
@@ -477,13 +577,62 @@ public final class GitPanel extends JPanel {
         log.setCaretPosition(log.getDocument().getLength());
     }
 
-    private <T> void background(Callable<T> job, Consumer<T> onDone) {
+    /** 鎖按鈕＋寫「執行中…」的背景工作（匯出、套用 patch 檢查等）。 */
+    private <T> void backgroundBusy(Callable<T> job, Consumer<T> onDone) {
+        submit(job, (v, streamed) -> onDone.accept(v), true, true, false);
+    }
+
+    private static void onEdt(Runnable r) {
+        if (SwingUtilities.isEventDispatchThread()) {
+            r.run();
+        } else {
+            SwingUtilities.invokeLater(r);
+        }
+    }
+
+    /**
+     * 所有 git 呼叫都經過這裡進單一背景執行緒，不佔 Swing EDT（#1454）。
+     * @param busyMode 執行期間停用按鈕，結束（成功或失敗）後恢復
+     * @param announce 在輸出區寫「執行中…」
+     * @param stream git 每吐一行就即時追加到輸出區；onDone 會知道有沒有即時輸出過
+     */
+    private <T> void submit(Callable<T> job, java.util.function.BiConsumer<T, Integer> onDone,
+                            boolean busyMode, boolean announce, boolean stream) {
+        if (busyMode) {
+            onEdt(() -> {
+                busy++;
+                updateButtons();
+                if (announce) {
+                    appendLog(RUNNING_TEXT);
+                }
+            });
+        }
+        java.util.concurrent.atomic.AtomicInteger streamed = new java.util.concurrent.atomic.AtomicInteger();
         worker.submit(() -> {
+            if (stream) {
+                GitRunner.setProgress(line -> {
+                    streamed.incrementAndGet();
+                    SwingUtilities.invokeLater(() -> appendLog(line));
+                });
+            }
             try {
                 T v = job.call();
-                SwingUtilities.invokeLater(() -> onDone.accept(v));
+                SwingUtilities.invokeLater(() -> {
+                    if (busyMode) {
+                        endBusy();
+                    }
+                    onDone.accept(v, streamed.get());
+                });
             } catch (Exception ex) {
-                SwingUtilities.invokeLater(() -> appendLog("失敗：" + ex.getMessage()));
+                String msg = ex.getMessage() == null || ex.getMessage().isEmpty() ? ex.toString() : ex.getMessage();
+                SwingUtilities.invokeLater(() -> {
+                    if (busyMode) {
+                        endBusy();
+                    }
+                    appendLog("失敗：" + msg);
+                });
+            } finally {
+                GitRunner.setProgress(null);
             }
         });
     }
@@ -517,6 +666,19 @@ public final class GitPanel extends JPanel {
             }
         }
         return false;
+    }
+
+    CandyButton buttonForTest(String label) {
+        for (CandyButton b : repoButtons) {
+            if (label.equals(b.getText())) {
+                return b;
+            }
+        }
+        return null;
+    }
+
+    boolean busyForTest() {
+        return busy > 0;
     }
 
     CandyButton switchButtonForTest() {
