@@ -25,6 +25,7 @@ export function moveId(ids, id, delta) {
 }
 
 export function createGalleryController(opts) {
+  opts = opts || {};
   const doc = (opts && opts.document) || document;
   const win = (opts && opts.window) || window;
   const root = doc.querySelector('[data-gallery]');
@@ -75,12 +76,17 @@ export function createGalleryController(opts) {
       info.textContent = `${item.width}×${item.height} · ${formatBytes(item.size)}`;
       const actions = doc.createElement('div');
       actions.className = 'gallery-actions';
+      const pick = typeof opts.onPickHomePhoto === 'function'
+        ? button('設為首頁照片', '把這張設為網站首頁照片', false, () => opts.onPickHomePhoto(item), 'gallery-pick')
+        : null;
       actions.append(
         button('↑', '往前移', index === 0, () => reorder(moveId(ids(), item.id, -1))),
         button('↓', '往後移', index === items.length - 1, () => reorder(moveId(ids(), item.id, 1))),
         button('刪除', '刪除這張插圖', false, () => remove(item), 'gallery-delete')
       );
-      meta.append(name, info, actions);
+      meta.append(name, info);
+      if (pick) meta.append(pick);
+      meta.append(actions);
       card.append(img, meta);
       listEl.appendChild(card);
     });

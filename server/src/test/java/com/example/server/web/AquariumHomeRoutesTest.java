@@ -66,7 +66,7 @@ public class AquariumHomeRoutesTest {
         assertFalse(body.contains("魚缸"));
         assertTrue(body.contains("東海資工畢業"));
         assertTrue(body.contains("— p4774756"));
-        assertTrue(body.contains("/img/oki-portrait-blouse.webp"));
+        assertTrue(body.contains("src=\"/api/home-photo\""));
         assertTrue(body.contains("href=\"/download\">App 下載</a>"));
         assertTrue(body.contains("href=\"/console.html\">裝置主控台</a>"));
         assertTrue(body.contains("data-open-graffiti"));
@@ -98,6 +98,10 @@ public class AquariumHomeRoutesTest {
         assertEquals(200, portrait.statusCode());
         assertTrue(portrait.headers().firstValue("content-type").orElse("").toLowerCase().contains("image/webp"));
         assertFalse(portrait.body() == null || portrait.body().isEmpty());
+        HttpResponse<String> homePhoto = get("/api/home-photo");
+        assertEquals(200, homePhoto.statusCode());
+        assertEquals("no-cache", homePhoto.headers().firstValue("cache-control").orElse(""));
+        assertEquals(401, get("/api/admin/home-photo").statusCode());
         assertEquals(404, get("/img/oki-avatar.webp").statusCode());
         assertEquals(404, get("/img/oki-portrait-shirt.webp").statusCode());
         assertEquals(404, get("/img/oki-pose-idle.webp").statusCode());

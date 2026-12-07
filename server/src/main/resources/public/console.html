@@ -63,6 +63,25 @@
 
       <div class="shell dash-panel" id="panel-gallery" data-label="圖庫" role="tabpanel" hidden>
         <div class="content-panel content-panel-full">
+          <section class="home-photo-admin" data-home-photo aria-label="網站首頁照片">
+            <h3 class="home-photo-title">網站首頁照片</h3>
+            <p class="gallery-lead">首頁「關於我」上方固定顯示的一張照片，SysHelper「關於」分頁也用同一張。換掉後重新整理首頁就會更新。</p>
+            <div class="home-photo-row">
+              <img class="home-photo-preview" data-home-photo-preview alt="目前的首頁照片" width="150" height="200">
+              <div class="home-photo-controls">
+                <form class="gallery-upload" data-home-photo-form>
+                  <input type="file" accept="image/jpeg,image/png,image/webp" data-home-photo-file aria-label="選擇首頁照片">
+                  <button type="submit" class="btn btn-primary">上傳並設為首頁照片</button>
+                </form>
+                <div class="home-photo-actions">
+                  <button type="button" class="btn btn-ghost" data-home-photo-reset>恢復預設</button>
+                  <small class="gallery-info" data-home-photo-info></small>
+                </div>
+                <p class="gallery-status" data-home-photo-status role="status"></p>
+                <p class="gallery-lead">也可以從下方圖庫挑一張，按卡片上的「設為首頁照片」。</p>
+              </div>
+            </div>
+          </section>
           <section class="gallery-admin" data-gallery aria-label="SysHelper 首頁插圖圖庫">
             <p class="gallery-lead">SysHelper 首頁插圖。上傳後會自動縮圖、壓縮；同事在 App「設定 → 首頁插圖」勾選才會下載。</p>
             <form class="gallery-upload" data-gallery-form>

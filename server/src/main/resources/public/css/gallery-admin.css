@@ -21,3 +21,13 @@
 .gallery-btn { padding: 2px 8px; font-size: 0.82rem; min-width: 0; }
 .gallery-delete { margin-left: auto; color: #a12a2a; }
 .gallery-empty { grid-column: 1 / -1; margin: 12px 0; color: #5c6b80; }
+
+/* 網站首頁照片（#1493） */
+.home-photo-admin { display: flex; flex-direction: column; gap: 10px; padding: 4px 2px 12px; border-bottom: 2px solid #c4d5ea; margin-bottom: 12px; }
+.home-photo-title { margin: 0; font-size: 1.05rem; color: #163a70; }
+.home-photo-row { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+.home-photo-preview { width: 150px; height: 200px; object-fit: cover; object-position: 50% 18%; border: 3px solid #163a70;
+  border-radius: 4px; background: #dde6f2; flex: 0 0 auto; }
+.home-photo-controls { display: flex; flex-direction: column; gap: 8px; flex: 1 1 260px; min-width: 0; }
+.home-photo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.gallery-pick { align-self: flex-start; margin: 2px 0 4px; }
