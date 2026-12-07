@@ -61,7 +61,7 @@ public final class AquariumSyncHub {
 
     /** #1360 潛水艇事件名稱與動作白名單。 */
     public static final String SUB_EVENT = "sub";
-    public static final Set<String> SUB_ACTIONS = Set.of("claim", "pose", "release", "peace");
+    public static final Set<String> SUB_ACTIONS = Set.of("claim", "pose", "release", "peace", "item");
     /** #1513 對戰事件（hit／respawn）；舊版 App 不認得會忽略。 */
     public static final String BATTLE_EVENT = "battle";
     /** #1513 對戰判定頻率。 */
@@ -217,6 +217,9 @@ public final class AquariumSyncHub {
         if ("peace".equals(a)) {
             return peaceAction(clientId, null, ip);
         }
+        if ("item".equals(a)) {
+            return itemAction(clientId, null, ip);
+        }
         boolean needPose = "pose".equals(a);
         boolean hasPose = nx != null && u != null && finite(nx) && finite(u);
         if (needPose && !hasPose) {
@@ -290,6 +293,39 @@ public final class AquariumSyncHub {
         }
         broadcastSub(null);
         return new Result(Outcome.OK, "ok", mine);
+    }
+
+    /**
+     * #1517 用道具（{@code POST /api/aquarium/sub} 的 action=item，phase=press／release）。
+     * 判定都在伺服器；結果事件（charge、laser、homing、mine、sonar、shield、hit…）廣播給所有人。
+     */
+    public Result itemAction(String clientId, String phase, String ip) {
+        if (!isValidClientId(clientId)) {
+            return new Result(Outcome.BAD_REQUEST, "clientId 不合法");
+        }
+        String ph = phase == null ? "" : phase.trim().toLowerCase(Locale.ROOT);
+        if (!"press".equals(ph) && !"release".equals(ph)) {
+            return new Result(Outcome.BAD_REQUEST, "phase 須為 press 或 release");
+        }
+        String ipKey = ip == null || ip.isBlank() ? "unknown" : ip;
+        if (!subIpLimiter.tryAcquire(ipKey) || !subClientLimiter.tryAcquire(clientId)) {
+            return new Result(Outcome.RATE_LIMITED, "事件太頻繁");
+        }
+        AquariumSubControl.UseResult r = subControl.useItem(clientId, "press".equals(ph));
+        if ("NO_BOAT".equals(r.outcome)) {
+            return new Result(Outcome.CONFLICT, "要先開出潛水艇", subControl.snapshotFor(clientId));
+        }
+        for (Map<String, Object> e : r.events) {
+            broadcast(BATTLE_EVENT, gson.toJson(e), null);
+        }
+        if (!r.events.isEmpty()) {
+            broadcastSub(null);
+        }
+        Map<String, Object> mine = subControl.snapshotFor(clientId);
+        if ("TOO_SOON".equals(r.outcome)) {
+            return new Result(Outcome.RATE_LIMITED, "道具冷卻中", mine);
+        }
+        return new Result(Outcome.OK, r.outcome.toLowerCase(Locale.ROOT), mine);
     }
 
     private static boolean finite(Double d) {
@@ -424,6 +460,11 @@ public final class AquariumSyncHub {
         }
         if (torpedo) {
             payload.put("dir", dir != null && dir < 0 ? -1 : 1);
+            // #1516 附上發射那台在伺服器上的深度，別人的 App 才知道這顆魚雷在哪一層
+            Double z = subControl.depthOf(clientId);
+            if (z != null) {
+                payload.put("z", clamp01(z));
+            }
         }
         broadcast("action", gson.toJson(payload), clientId);
         return new Result(Outcome.OK, "ok", food);

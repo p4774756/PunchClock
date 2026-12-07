@@ -75,6 +75,11 @@ final class AquariumSubmarine {
     boolean peace;
     boolean sunk;
     boolean invul;
+    /** #1517 手上的道具（null＝沒有）、剩餘次數、雷射蓄力中、護盾。 */
+    String item;
+    int charges;
+    boolean charging;
+    boolean shield;
 
     /** #1469 頭燈亮度 0..1：有人開或還在滑行時亮起，停下來慢慢收（對齊網頁 sub.beam）。 */
     double beam;
