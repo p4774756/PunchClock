@@ -96,7 +96,7 @@ public final class AquariumApi {
     }
 
     /**
-     * 放一隻想養的幼魚（同網頁 {@code POST /api/aquarium/fish}，同樣的物種上限與缸上限）。
+     * 放一隻想養的幼魚（{@code POST /api/aquarium/fish}；#1489 起只有整缸上限，沒有單一物種上限）。
      * 連不上回傳 null；這是阻塞呼叫，請在背景執行緒用。
      */
     public ReleaseResult release(String species) {

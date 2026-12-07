@@ -469,20 +469,16 @@ public final class AquariumPanel extends JPanel {
 
     // ---------------------------------------------------------------- 放魚（#1440）
 
-    /** 放魚選單的一個選項。 */
+    /** 放魚選單的一個選項（#1489 起不再有單一物種上限，也不顯示 n/上限）。 */
     static final class ReleaseOption {
         final String id;
         final String label;
-        final int count;
-        final int cap;
-        /** 空字串代表可以放；否則 offline／full／species／busy。 */
+        /** 空字串代表可以放；否則 offline／full／busy。 */
         final String reason;
 
-        ReleaseOption(String id, String label, int count, int cap, String reason) {
+        ReleaseOption(String id, String label, String reason) {
             this.id = id;
             this.label = label;
-            this.count = count;
-            this.cap = cap;
             this.reason = reason;
         }
 
@@ -491,7 +487,7 @@ public final class AquariumPanel extends JPanel {
         }
 
         String text() {
-            return label + (cap == Integer.MAX_VALUE ? "" : "  " + count + "/" + cap);
+            return label;
         }
 
         String tip() {
@@ -499,9 +495,7 @@ public final class AquariumPanel extends JPanel {
                 case "offline":
                     return "連上魚缸後就能放魚";
                 case "full":
-                    return "魚缸滿了";
-                case "species":
-                    return label + "已經夠多了";
+                    return "魚缸滿了，等有空位再放";
                 case "busy":
                     return "放魚中…";
                 default:
@@ -510,25 +504,25 @@ public final class AquariumPanel extends JPanel {
         }
     }
 
-    /** 依目前狀態算出放魚選單：離線、缸滿、物種滿都停用。 */
+    /** 整缸是否已到總數上限（只看總數，不看魚種）。 */
+    boolean tankFull() {
+        return state.residentCount() >= state.cap;
+    }
+
+    /** 依目前狀態算出放魚選單：離線、整缸滿或放魚中才停用；任何魚種都能放到整缸滿為止。 */
     List<ReleaseOption> releaseOptions() {
         List<ReleaseOption> out = new ArrayList<>();
-        boolean full = state.residentCount() >= state.cap;
+        boolean full = tankFull();
         for (String[] sp : RELEASE_SPECIES) {
-            int[] info = state.speciesCaps.get(sp[0]);
-            int cap = info == null ? Integer.MAX_VALUE : info[0];
-            int have = state.countSpecies(sp[0]);
             String reason = "";
             if (!live) {
                 reason = "offline";
             } else if (full) {
                 reason = "full";
-            } else if (have >= cap) {
-                reason = "species";
             } else if (releasing) {
                 reason = "busy";
             }
-            out.add(new ReleaseOption(sp[0], sp[1], have, cap, reason));
+            out.add(new ReleaseOption(sp[0], sp[1], reason));
         }
         return out;
     }
@@ -540,6 +534,13 @@ public final class AquariumPanel extends JPanel {
 
     JPopupMenu buildReleaseMenu() {
         JPopupMenu menu = new JPopupMenu();
+        if (live && tankFull()) {
+            JMenuItem head = new JMenuItem("魚缸已滿（" + state.residentCount() + "/" + state.cap + " 隻），等有空位再放");
+            head.setFont(UiFonts.chinesePlain(12));
+            head.setEnabled(false);
+            menu.add(head);
+            menu.addSeparator();
+        }
         for (ReleaseOption o : releaseOptions()) {
             JMenuItem item = new JMenuItem(o.text(), AquariumIcons.species(o.id, SPECIES_ICON_SCALE));
             item.setFont(UiFonts.chinesePlain(12));
