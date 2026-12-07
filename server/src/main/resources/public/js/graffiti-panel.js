@@ -47,6 +47,34 @@ export function formatGraffitiDate(ms) {
     + ' ' + p(date.getHours()) + ':' + p(date.getMinutes());
 }
 
+/** 字串雜湊（只求穩定分散，同一個 id 永遠得到同一個數字）。 */
+function hashId(id) {
+  const text = String(id == null ? '' : id);
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
+}
+
+export const CARD_PIN_COLORS = Object.freeze(['#d6403a', '#e8b923', '#2f6fb5', '#3f9a58']);
+export const CARD_TAPE_COUNT = 4;
+
+/** 每張拍立得的微旋轉與固定方式只看 id，重整頁面不會變。 */
+export function cardLook(id) {
+  const h = hashId(id);
+  const tilt = ((h % 61) - 30) / 10; // -3.0 ~ +3.0 度
+  const pinned = ((h >>> 6) % 2) === 0;
+  return {
+    tilt,
+    kind: pinned ? 'pin' : 'tape',
+    pinColor: CARD_PIN_COLORS[(h >>> 9) % CARD_PIN_COLORS.length],
+    tape: (h >>> 12) % CARD_TAPE_COUNT,
+    lift: (h >>> 15) % 3
+  };
+}
+
 export function createGraffitiController(opts) {
   const doc = (opts && opts.doc) || globalThis.document;
   const win = (opts && opts.win) || globalThis.window;
@@ -58,6 +86,16 @@ export function createGraffitiController(opts) {
   const listEl = root && root.querySelector('[data-graffiti-list]');
   const submitBtn = root && root.querySelector('[data-graffiti-submit]');
   const backBtn = root && root.querySelector('[data-graffiti-back]');
+  const zoomEl = root && root.querySelector('[data-graffiti-zoom]');
+  const zoomImg = zoomEl && zoomEl.querySelector('[data-graffiti-zoom-img]');
+  const zoomWho = zoomEl && zoomEl.querySelector('[data-graffiti-zoom-who]');
+  const zoomWhen = zoomEl && zoomEl.querySelector('[data-graffiti-zoom-when]');
+  const zoomClose = zoomEl && zoomEl.querySelector('[data-graffiti-zoom-close]');
+  // 留言牆最後一格的哨兵：手機上整張板子一起捲，靠它接續載入下一批。
+  const sentinel = doc.createElement('div');
+  sentinel.className = 'graffiti-sentinel';
+  sentinel.setAttribute('aria-hidden', 'true');
+  let observer = null;
   // 簽到本在首頁（頁面是公開快取的），站長身分打開時再向伺服器確認，才會出現「刪除」。
   const isAdmin = () => !!(win && win.PUNCHCLOCK_AUTHENTICATED);
   let openState = false;
@@ -120,9 +158,29 @@ export function createGraffitiController(opts) {
     if (eraser) eraser.setAttribute('aria-pressed', erasing ? 'true' : 'false');
   }
 
+  function openZoom(item) {
+    if (!zoomEl || !zoomImg) return;
+    zoomImg.src = '/api/graffiti/' + encodeURIComponent(item.id) + '.png';
+    if (zoomWho) zoomWho.textContent = item.signature || ANONYMOUS_SIGNATURE;
+    if (zoomWhen) {
+      zoomWhen.dateTime = String(item.createdAt || '');
+      zoomWhen.textContent = formatGraffitiDate(item.createdAt);
+    }
+    zoomEl.hidden = false;
+    if (zoomClose && win.requestAnimationFrame) win.requestAnimationFrame(() => zoomClose.focus());
+  }
+
+  function closeZoom() {
+    if (!zoomEl || zoomEl.hidden) return false;
+    zoomEl.hidden = true;
+    if (zoomImg) zoomImg.removeAttribute('src');
+    return true;
+  }
+
   function setOpen(next) {
     const want = !!next;
     if (want === openState) return;
+    if (!want) closeZoom();
     openState = want;
     if (root) {
       root.hidden = !want;
@@ -170,6 +228,11 @@ export function createGraffitiController(opts) {
     last = point;
   }
 
+  function onTouchMove(event) {
+    // 在畫布上畫的時候不讓頁面跟著捲（舊版 Safari 不完全吃 touch-action）。
+    if (event.cancelable) event.preventDefault();
+  }
+
   function onPointerDown(event) {
     if (!paint || event.button != null && event.button !== 0) return;
     event.preventDefault();
@@ -207,33 +270,57 @@ export function createGraffitiController(opts) {
     ctx.clearRect(0, 0, paint.width, paint.height);
   }
 
-  function itemNode(item) {
+  function itemNode(item, landing) {
+    const look = cardLook(item.id);
     const card = doc.createElement('article');
-    card.className = 'graffiti-card';
+    card.className = 'graffiti-card is-' + look.kind + (landing ? ' is-landing' : '');
     card.setAttribute('data-id', item.id);
+    card.style.setProperty('--tilt', look.tilt + 'deg');
+    card.style.setProperty('--pin', look.pinColor);
+    card.setAttribute('data-lift', String(look.lift));
+    if (look.kind === 'tape') card.setAttribute('data-tape', String(look.tape));
+    const fix = doc.createElement('span');
+    fix.className = look.kind === 'pin' ? 'graffiti-pin' : 'graffiti-card-tape';
+    fix.setAttribute('aria-hidden', 'true');
+    const who = item.signature || ANONYMOUS_SIGNATURE;
+    const photo = doc.createElement('button');
+    photo.type = 'button';
+    photo.className = 'graffiti-card-photo';
+    photo.setAttribute('aria-label', who + ' 的簽到，點擊看大圖');
+    photo.title = '看大圖';
     const img = doc.createElement('img');
     img.alt = '';
+    img.loading = 'lazy';
     img.src = '/api/graffiti/' + encodeURIComponent(item.id) + '.png';
+    photo.appendChild(img);
+    photo.addEventListener('click', () => openZoom(item));
     const meta = doc.createElement('div');
     meta.className = 'graffiti-card-meta';
-    const who = doc.createElement('strong');
-    who.textContent = item.signature || ANONYMOUS_SIGNATURE;
+    const name = doc.createElement('strong');
+    name.textContent = who;
     const when = doc.createElement('time');
     when.dateTime = String(item.createdAt || '');
     when.textContent = formatGraffitiDate(item.createdAt);
-    meta.appendChild(who);
+    meta.appendChild(name);
     meta.appendChild(when);
-    card.appendChild(img);
+    card.appendChild(fix);
+    card.appendChild(photo);
     card.appendChild(meta);
     if (isAdmin()) {
       const del = doc.createElement('button');
       del.type = 'button';
-      del.className = 'btn btn-ghost graffiti-delete';
+      del.className = 'graffiti-delete';
       del.textContent = '刪除';
+      del.title = '從簽到本移除（管理員）';
       del.addEventListener('click', () => removeItem(item.id, card));
       card.appendChild(del);
     }
     return card;
+  }
+
+  function appendNode(node) {
+    if (sentinel.parentNode === listEl) listEl.insertBefore(node, sentinel);
+    else listEl.appendChild(node);
   }
 
   function prependItem(item) {
@@ -241,7 +328,15 @@ export function createGraffitiController(opts) {
     seen[item.id] = true;
     const empty = listEl.querySelector('[data-graffiti-empty]');
     if (empty) empty.remove();
-    listEl.insertBefore(itemNode(item), listEl.firstChild);
+    listEl.insertBefore(itemNode(item, true), listEl.firstChild);
+  }
+
+  function watchSentinel() {
+    if (observer || !listEl || typeof win.IntersectionObserver !== 'function') return;
+    observer = new win.IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting) && openState && nextBefore != null) loadPage(nextBefore);
+    }, { rootMargin: '0px 0px 160px 0px' });
+    observer.observe(sentinel);
   }
 
   async function loadPage(before) {
@@ -259,12 +354,12 @@ export function createGraffitiController(opts) {
         empty.className = 'graffiti-empty';
         empty.setAttribute('data-graffiti-empty', '');
         empty.textContent = '簽到本還是空白的。';
-        listEl.appendChild(empty);
+        appendNode(empty);
       }
       items.forEach((item) => {
         if (!item || seen[item.id]) return;
         seen[item.id] = true;
-        listEl.appendChild(itemNode(item));
+        appendNode(itemNode(item));
       });
       nextBefore = body && body.nextBefore != null ? body.nextBefore : null;
       if (!nextBefore) listDone = true;
@@ -280,7 +375,11 @@ export function createGraffitiController(opts) {
     listDone = false;
     loading = false;
     Object.keys(seen).forEach((key) => { delete seen[key]; });
-    if (listEl) listEl.textContent = '';
+    if (listEl) {
+      listEl.textContent = '';
+      listEl.appendChild(sentinel);
+      watchSentinel();
+    }
     loadPage(null);
   }
 
@@ -341,6 +440,7 @@ export function createGraffitiController(opts) {
   function onKey(event) {
     if (!openState || event.key !== 'Escape') return;
     event.preventDefault();
+    if (closeZoom()) return;
     setOpen(false);
   }
 
@@ -359,6 +459,8 @@ export function createGraffitiController(opts) {
     paint.addEventListener('pointermove', onPointerMove, pointerOpts);
     paint.addEventListener('pointerup', onPointerUp, pointerOpts);
     paint.addEventListener('pointercancel', onPointerUp, pointerOpts);
+    paint.addEventListener('touchstart', onTouchMove, pointerOpts);
+    paint.addEventListener('touchmove', onTouchMove, pointerOpts);
   }
   if (root) {
     root.querySelectorAll('[data-graffiti-color]').forEach((btn) => {
@@ -383,6 +485,12 @@ export function createGraffitiController(opts) {
     if (clearBtn) clearBtn.addEventListener('click', clearPaint);
     if (submitBtn) submitBtn.addEventListener('click', submit);
     if (backBtn) backBtn.addEventListener('click', () => setOpen(false));
+    if (zoomEl) {
+      zoomEl.addEventListener('click', (event) => {
+        if (event.target === zoomEl || event.target === zoomClose || (zoomClose && zoomClose.contains(event.target))) closeZoom();
+        else if (event.target && event.target.closest && event.target.closest('.graffiti-zoom-card')) closeZoom();
+      });
+    }
   }
   if (listEl) listEl.addEventListener('scroll', onListScroll);
   if (win) win.addEventListener('keydown', onKey);
