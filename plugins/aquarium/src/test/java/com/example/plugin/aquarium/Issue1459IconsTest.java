@@ -13,9 +13,7 @@ import java.awt.Point;
 import java.awt.image.BufferedImage;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -75,7 +73,7 @@ public class Issue1459IconsTest {
     }
 
     @Test
-    public void releaseMenuShowsSpeciesIconsAndGreysOutFullOnes() throws Exception {
+    public void releaseMenuShowsSpeciesIconsAndNoPerSpeciesLimit() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             AquariumPanel p = AqShots.panel(760, 460, null);
             p.applyStateForTests(menuState());
@@ -87,8 +85,9 @@ public class Issue1459IconsTest {
                 assertEquals(AquariumPanel.RELEASE_SPECIES[i][1], item.getAccessibleContext().getAccessibleName());
             }
             JMenuItem clown = (JMenuItem) menu.getComponent(1);
-            assertFalse("小丑魚已滿要停用", clown.isEnabled());
-            assertTrue(((JMenuItem) menu.getComponent(0)).isEnabled());
+            assertEquals("#1489 每種魚不顯示 n/上限", AquariumPanel.RELEASE_SPECIES[1][1], clown.getText());
+            assertEquals("#1489 已有 3 隻小丑魚也不反灰", p.releaseOptions().get(1).enabled(), clown.isEnabled());
+            assertEquals(p.releaseOptions().get(0).enabled(), ((JMenuItem) menu.getComponent(0)).isEnabled());
             p.dispose();
         });
     }
@@ -161,12 +160,7 @@ public class Issue1459IconsTest {
             some.add(new AquariumState.Creature("m" + i, kinds[i], "adult", 0.4, false, false, 7,
                     System.currentTimeMillis() - 3_600_000L, 90, null, 0L));
         }
-        Map<String, int[]> caps = new LinkedHashMap<>();
-        for (String[] sp : AquariumPanel.RELEASE_SPECIES) {
-            int cap = "tetra".equals(sp[0]) ? 6 : ("clown".equals(sp[0]) || "shrimp".equals(sp[0])) ? 3 : 2;
-            caps.put(sp[0], new int[] {cap, 0});
-        }
-        return new AquariumState(some, true, 14, 92, 0L, caps);
+        return new AquariumState(some, true, 14, 92, 0L);
     }
 
     private static int opaquePixels(BufferedImage img) {

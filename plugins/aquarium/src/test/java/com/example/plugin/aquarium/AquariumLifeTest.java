@@ -52,13 +52,13 @@ public class AquariumLifeTest {
     }
 
     private static AquariumState stateOf(List<AquariumState.Creature> list) {
-        return new AquariumState(list, true, 14, 92, 0L, java.util.Map.of());
+        return new AquariumState(list, true, 14, 92, 0L);
     }
 
     // ---------------------------------------------------------------- 解析與說明
 
     @Test
-    public void parseReadsLifespanDeathAndSpeciesCaps() {
+    public void parseReadsLifespanDeathAndIgnoresSpeciesCaps() {
         String json = "{\"now\":" + NOW + ",\"cap\":14,\"water\":{\"clarity\":90,\"clear\":true},\"creatures\":["
                 + "{\"id\":\"c1\",\"species\":\"clown\",\"stage\":\"adult\",\"bornAt\":" + (NOW - 70 * H)
                 + ",\"lifespanHours\":118,\"variantSeed\":3},"
@@ -81,7 +81,7 @@ public class AquariumLifeTest {
         assertEquals("活的常駐只算 clown 與 tetra", 2, s.residentCount());
         assertEquals(1, s.countSpecies("clown"));
         assertEquals(0, s.countSpecies("tang"));
-        assertEquals(3, s.speciesCaps.get("clown")[0]);
+        assertEquals("舊伺服器的物種 cap 不影響整缸上限", 14, s.cap);
         assertTrue("時差是伺服器時間減本機時間", Math.abs(s.serverNowMs() - NOW) < 5_000L
                 || Math.abs(s.skewMs - (NOW - System.currentTimeMillis())) < 5_000L);
     }
@@ -342,7 +342,7 @@ public class AquariumLifeTest {
     // ---------------------------------------------------------------- 放魚
 
     @Test
-    public void releaseMenuIsDisabledOfflineFullOrSpeciesFullAndTheButtonExists() throws Exception {
+    public void releaseMenuIsDisabledOnlyOfflineOrTankFullAndTheButtonExists() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             AquariumPanel p = new AquariumPanel(() -> null, null);
             assertTrue(p.buttonTextsForTests().toString(), p.buttonTextsForTests().contains("放魚"));
@@ -354,24 +354,22 @@ public class AquariumLifeTest {
             p.release("clown");
             assertEquals("連上魚缸後就能放魚", p.quietTextForTests());
 
-            // 連線：物種上限 clown 3，已有 3 隻 → clown 停用；其他可放
+            // #1489 連線：同一種魚超過舊的個別上限（小丑魚 3）也照樣能放；遺體不佔名額
             List<AquariumState.Creature> list = new ArrayList<>();
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < 5; i++) {
                 list.add(fish("c" + i, "clown", "adult", NOW, 90));
             }
             list.add(body("dead1", "tetra", "bones"));
-            java.util.Map<String, int[]> caps = new java.util.LinkedHashMap<>();
-            caps.put("clown", new int[] {3, 3});
-            caps.put("tetra", new int[] {6, 0});
-            p.applyStateForTests(new AquariumState(list, true, 14, 90, 0L, caps));
+            p.applyStateForTests(new AquariumState(list, true, 14, 90, 0L));
             AquariumPanel.ReleaseOption clown = option(p, "clown");
-            assertEquals("species", clown.reason);
-            assertEquals("小丑魚  3/3", clown.text());
-            assertEquals("小丑魚已經夠多了", clown.tip());
-            AquariumPanel.ReleaseOption tetra = option(p, "tetra");
-            assertTrue("遺體不佔名額", tetra.enabled());
-            assertEquals(0, tetra.count);
-            assertEquals("放一隻燈魚幼魚", tetra.tip());
+            assertTrue("小丑魚 5 隻也能再放", clown.enabled());
+            assertEquals("選單不顯示 n/上限", "小丑魚", clown.text());
+            assertEquals("放一隻小丑魚幼魚", clown.tip());
+            for (AquariumPanel.ReleaseOption o : p.releaseOptions()) {
+                assertTrue("沒滿就全部可放：" + o.id, o.enabled());
+                assertFalse("不顯示數量：" + o.text(), o.text().matches(".*\\d+/\\d+.*"));
+            }
+            assertEquals("沒滿時沒有已滿提示", 10, p.buildReleaseMenu().getComponentCount());
 
             // 缸滿：全部停用
             List<AquariumState.Creature> crowd = new ArrayList<>();
@@ -380,12 +378,16 @@ public class AquariumLifeTest {
             for (int i = 0; i < kinds.length; i++) {
                 crowd.add(fish("f" + i, kinds[i], "adult", NOW, 90));
             }
-            p.applyStateForTests(new AquariumState(crowd, true, 14, 90, 0L, java.util.Map.of()));
+            p.applyStateForTests(new AquariumState(crowd, true, 14, 90, 0L));
             for (AquariumPanel.ReleaseOption o : p.releaseOptions()) {
                 assertEquals("缸滿：" + o.id, "full", o.reason);
             }
+            assertEquals("魚缸滿了，等有空位再放", option(p, "tetra").tip());
             JPopupMenu menu = p.buildReleaseMenu();
-            assertEquals(10, menu.getComponentCount());
+            assertEquals("已滿提示 + 分隔線 + 10 種魚", 12, menu.getComponentCount());
+            javax.swing.JMenuItem head = (javax.swing.JMenuItem) menu.getComponent(0);
+            assertFalse(head.isEnabled());
+            assertEquals("魚缸已滿（14/14 隻），等有空位再放", head.getText());
             p.dispose();
         });
     }
@@ -483,7 +485,7 @@ public class AquariumLifeTest {
                 stages.add(fish("s6", "tang", "elder", NOW - 70 * H, 80));
                 stages.add(fish("s7", "angelfish", "adult", NOW - 30 * H, 80));
                 stages.add(fish("s8", "puffer", "elder", NOW - 80 * H, 90));
-                p.applyStateForTests(new AquariumState(stages, true, 14, 92, 0L, java.util.Map.of()));
+                p.applyStateForTests(new AquariumState(stages, true, 14, 92, 0L));
                 double[][] spots = {{0.12, 0.20}, {0.28, 0.20}, {0.44, 0.20}, {0.12, 0.36}, {0.28, 0.36}, {0.44, 0.36},
                     {0.80, 0.20}, {0.80, 0.34}};
                 placeAll(p, spots);
@@ -498,7 +500,7 @@ public class AquariumLifeTest {
                 alive.add(fish("d4", "crab", "adult", NOW - 70 * H, 118));
                 alive.add(fish("d5", "angelfish", "adult", NOW - 70 * H, 118));
                 alive.add(fish("d6", "seahorse", "adult", NOW - 70 * H, 118));
-                p.applyStateForTests(new AquariumState(alive, true, 14, 92, 0L, java.util.Map.of()));
+                p.applyStateForTests(new AquariumState(alive, true, 14, 92, 0L));
                 placeAll(p, new double[][] {{0.25, 0.42}, {0.45, 0.42}, {0.6, 0.3}, {0.8, 0.9}, {0.35, 0.65}, {0.8, 0.5}});
                 List<AquariumState.Creature> dead = new ArrayList<>();
                 dead.add(body("d1", "clown", "dying"));
@@ -507,7 +509,7 @@ public class AquariumLifeTest {
                 dead.add(body("d4", "crab", "bones"));
                 dead.add(body("d5", "angelfish", "dying"));
                 dead.add(body("d6", "seahorse", "bones"));
-                p.applyStateForTests(new AquariumState(dead, true, 14, 92, 0L, java.util.Map.of()));
+                p.applyStateForTests(new AquariumState(dead, true, 14, 92, 0L));
                 // 剛翻身（0.5 秒）：還在半途
                 for (int i = 0; i < 6; i++) {
                     p.advance(0.08);
@@ -522,7 +524,7 @@ public class AquariumLifeTest {
                 // 骨頭特寫（放大 6 倍）
                 writeBonesCloseup(p, dir.resolve("app-bones-on-sand-closeup.png"));
 
-                // 4) 放魚入口：上排有「放魚」鈕，點開選單（連線狀態、其中一種已滿）
+                // 4) 放魚入口：上排有「放魚」鈕，點開選單（連線狀態，#1489 不顯示 n/上限）
                 AquariumPanel q = new AquariumPanel(() -> null, null);
                 q.addNotify();
                 q.setSize(760, 460);
@@ -531,12 +533,7 @@ public class AquariumLifeTest {
                 for (int i = 0; i < kinds.length; i++) {
                     some.add(fish("m" + i, kinds[i], "adult", NOW - 20 * H, 90));
                 }
-                java.util.Map<String, int[]> caps = new java.util.LinkedHashMap<>();
-                for (String[] sp : AquariumPanel.RELEASE_SPECIES) {
-                    int cap = "tetra".equals(sp[0]) ? 6 : ("clown".equals(sp[0]) || "shrimp".equals(sp[0])) ? 3 : 2;
-                    caps.put(sp[0], new int[] {cap, 0});
-                }
-                q.applyStateForTests(new AquariumState(some, true, 14, 92, 0L, caps));
+                q.applyStateForTests(new AquariumState(some, true, 14, 92, 0L));
                 q.validate();
                 q.doLayout();
                 q.fitCanvas();

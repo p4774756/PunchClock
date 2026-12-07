@@ -299,12 +299,12 @@ public class AquariumTankStoreTest {
         clock.addAndGet(AquariumTankStore.RELEASE_WINDOW_MS);
         assertEquals(AquariumTankStore.ReleaseOutcome.OK, s.release("crab", "9.9.9.9", null).outcome);
 
-        // 物種上限：海龜最多 2 隻
-        assertEquals(AquariumTankStore.ReleaseOutcome.OK, s.release("turtle", "t1", null).outcome);
-        assertEquals(AquariumTankStore.ReleaseOutcome.OK, s.release("turtle", "t2", null).outcome);
-        AquariumTankStore.ReleaseResult turtle = s.release("turtle", "t3", null);
-        assertEquals(AquariumTankStore.ReleaseOutcome.SPECIES_FULL, turtle.outcome);
-        assertTrue(turtle.message.contains("海龜"));
+        // #1489 沒有單一物種上限：海龜放到 4 隻（舊上限 2）也照樣接受
+        for (int i = 1; i <= 4; i++) {
+            assertEquals("第 " + i + " 隻海龜", AquariumTankStore.ReleaseOutcome.OK,
+                    s.release("turtle", "t" + i, null).outcome);
+        }
+        assertEquals(4, s.countSpecies("turtle"));
 
         // 缸上限 14
         String[] kinds = {"tang", "angelfish", "seahorse", "shrimp", "clown", "tetra", "tetra", "tetra"};
@@ -312,14 +312,36 @@ public class AquariumTankStoreTest {
         while (s.residentCount() < AquariumTankStore.CAPACITY) {
             AquariumTankStore.ReleaseResult r = s.release(kinds[k % kinds.length], "fill" + k, null);
             k++;
-            assertTrue(r.message, r.outcome == AquariumTankStore.ReleaseOutcome.OK
-                    || r.outcome == AquariumTankStore.ReleaseOutcome.SPECIES_FULL);
+            assertEquals(r.message, AquariumTankStore.ReleaseOutcome.OK, r.outcome);
             assertTrue("不會無限迴圈", k < 50);
         }
         assertEquals(14, s.residentCount());
         AquariumTankStore.ReleaseResult full = s.release("tetra", "fresh-ip", null);
         assertEquals(AquariumTankStore.ReleaseOutcome.TANK_FULL, full.outcome);
+        assertTrue(full.message, full.message.contains("14"));
         assertEquals(14, ((Number) s.view(clock.get()).get("count")).intValue());
+    }
+
+    @Test
+    public void sameSpeciesCanFillTheWholeTankAndViewCapIsTankCap() {
+        AquariumTankStore s = store(null);
+        int k = 0;
+        while (s.residentCount() < AquariumTankStore.CAPACITY) {
+            clock.addAndGet(AquariumTankStore.RELEASE_WINDOW_MS);
+            AquariumTankStore.ReleaseResult r = s.release("clown", "ip" + k, null);
+            k++;
+            assertEquals(r.message, AquariumTankStore.ReleaseOutcome.OK, r.outcome);
+            assertTrue("不會無限迴圈", k < 40);
+        }
+        assertTrue("小丑魚遠超過舊的 3 隻上限", s.countSpecies("clown") > 3);
+        clock.addAndGet(AquariumTankStore.RELEASE_WINDOW_MS);
+        assertEquals(AquariumTankStore.ReleaseOutcome.TANK_FULL, s.release("clown", "late", null).outcome);
+        assertEquals(AquariumTankStore.ReleaseOutcome.TANK_FULL, s.release("jelly", "late2", null).outcome);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> species = (List<Map<String, Object>>) s.view(clock.get()).get("species");
+        for (Map<String, Object> m : species) {
+            assertEquals("舊版 App 拿 cap 反灰，所以一律給整缸上限：" + m.get("id"), AquariumTankStore.CAPACITY, m.get("cap"));
+        }
     }
 
     @Test

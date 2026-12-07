@@ -231,6 +231,30 @@ public class AquariumTankRoutesTest {
     }
 
     @Test
+    public void sameSpeciesBeyondOldCapIsAcceptedOverHttp() throws Exception {
+        AtomicLong clock = new AtomicLong(1_800_000_000_000L);
+        AquariumTankStore store = new AquariumTankStore(null, clock::get, new Random(11));
+        int before = store.countSpecies("clown");
+        AquariumSyncRoutes routes = new AquariumSyncRoutes(new AquariumSyncHub(), store);
+        Javalin mini = Javalin.create(c -> c.showJavalinBanner = false).start(0);
+        routes.register(mini);
+        String saved = base;
+        base = "http://127.0.0.1:" + mini.port();
+        try {
+            for (int i = 0; i < 4 && store.residentCount() < AquariumTankStore.CAPACITY; i++) {
+                clock.addAndGet(AquariumTankStore.RELEASE_WINDOW_MS);
+                HttpResponse<String> r = post("/api/aquarium/fish", "{\"species\":\"clown\"}");
+                assertEquals("#1489 第 " + (i + 1) + " 隻小丑魚：" + r.body(), 201, r.statusCode());
+                assertFalse(r.body().contains("species_full"));
+            }
+            assertTrue("小丑魚超過舊的 3 隻上限", store.countSpecies("clown") >= Math.min(4 + before, 4));
+        } finally {
+            base = saved;
+            mini.stop();
+        }
+    }
+
+    @Test
     public void fullTankReturns409AndAgingBroadcastsDeathPhase() throws Exception {
         AtomicLong clock = new AtomicLong(1_800_000_000_000L);
         AquariumTankStore store = new AquariumTankStore(null, clock::get, new Random(7));

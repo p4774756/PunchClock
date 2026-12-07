@@ -158,8 +158,6 @@ public final class AquariumState {
     public final int cap;
     /** 伺服器時間減本機時間（毫秒），用來估算「現在」的伺服器時間；沒給時是 0。 */
     public final long skewMs;
-    /** 物種 id → {上限, 目前數量}（放魚選單用）；舊伺服器沒給時是空的。 */
-    public final Map<String, int[]> speciesCaps;
     /** 水質 0–100（伺服器 water.clarity）；舊伺服器沒給時是 NaN。 */
     public final double clarity;
     /** 伺服器判定「清澈」的門檻（與 AquariumTankStore.CLEAR_AT 一致）。 */
@@ -170,17 +168,16 @@ public final class AquariumState {
     }
 
     public AquariumState(List<Creature> creatures, boolean clear, int cap, double clarity) {
-        this(creatures, clear, cap, clarity, 0L, Map.of());
+        this(creatures, clear, cap, clarity, 0L);
     }
 
     public AquariumState(List<Creature> creatures, boolean clear, int cap, double clarity,
-                         long skewMs, Map<String, int[]> speciesCaps) {
+                         long skewMs) {
         this.creatures = Collections.unmodifiableList(new ArrayList<>(creatures));
         this.clear = clear;
         this.cap = cap;
         this.clarity = clarity;
         this.skewMs = skewMs;
-        this.speciesCaps = Collections.unmodifiableMap(new LinkedHashMap<>(speciesCaps));
     }
 
     /** 估算現在的伺服器時間（毫秒）。 */
@@ -268,20 +265,8 @@ public final class AquariumState {
         if (serverNow > 1e11) {
             skew = (long) serverNow - System.currentTimeMillis();
         }
-        Map<String, int[]> caps = new LinkedHashMap<>();
-        if (o.has("species") && o.get("species").isJsonArray()) {
-            for (JsonElement e : o.getAsJsonArray("species")) {
-                if (!e.isJsonObject()) {
-                    continue;
-                }
-                JsonObject sp = e.getAsJsonObject();
-                String sid = str(sp, "id", "");
-                if (!sid.isEmpty()) {
-                    caps.put(sid, new int[] {(int) num(sp, "cap", 0), (int) num(sp, "count", 0)});
-                }
-            }
-        }
-        return new AquariumState(list, clear, (int) num(o, "cap", 14), clarity, skew, caps);
+        // #1489 不再有單一物種上限：伺服器的 species 欄（含舊的 cap）一律不看，放魚只看整缸總數。
+        return new AquariumState(list, clear, (int) num(o, "cap", 14), clarity, skew);
     }
 
     /** 離線展示缸：固定幾隻，讓畫面不空。 */

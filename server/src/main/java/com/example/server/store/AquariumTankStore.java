@@ -90,33 +90,31 @@ public final class AquariumTankStore {
 
     public static final List<String> FOOD_TYPES = List.of("flake", "shrimp", "algae");
 
-    /** 物種：顯示名、壽命範圍（小時，#1291 縮短到 1.5～10 天，每天打開都看得到新魚苗與世代交替）、單一物種上限、是否底棲／是否「魚類」（豐年蝦最愛）。 */
+    /** 物種：顯示名、壽命範圍（小時，#1291 縮短到 1.5～10 天，每天打開都看得到新魚苗與世代交替）、是否底棲／是否「魚類」（豐年蝦最愛）。 */
     public enum Species {
-        TETRA("tetra", "燈魚", 36, 48, 6, false, true),
-        SHRIMP("shrimp", "小蝦", 48, 72, 3, true, false),
-        CRAB("crab", "小蟹", 48, 72, 2, true, false),
-        CLOWN("clown", "小丑魚", 72, 96, 3, false, true),
-        ANGELFISH("angelfish", "神仙魚", 72, 96, 2, false, true),
-        TANG("tang", "黃倒吊", 72, 96, 2, false, true),
-        SEAHORSE("seahorse", "海馬", 72, 96, 2, false, true),
-        PUFFER("puffer", "河豚", 96, 120, 2, false, true),
-        JELLY("jelly", "水母", 96, 120, 2, false, false),
-        TURTLE("turtle", "海龜", 168, 240, 2, true, false);
+        TETRA("tetra", "燈魚", 36, 48, false, true),
+        SHRIMP("shrimp", "小蝦", 48, 72, true, false),
+        CRAB("crab", "小蟹", 48, 72, true, false),
+        CLOWN("clown", "小丑魚", 72, 96, false, true),
+        ANGELFISH("angelfish", "神仙魚", 72, 96, false, true),
+        TANG("tang", "黃倒吊", 72, 96, false, true),
+        SEAHORSE("seahorse", "海馬", 72, 96, false, true),
+        PUFFER("puffer", "河豚", 96, 120, false, true),
+        JELLY("jelly", "水母", 96, 120, false, false),
+        TURTLE("turtle", "海龜", 168, 240, true, false);
 
         public final String id;
         public final String label;
         public final double minLifespanHours;
         public final double maxLifespanHours;
-        public final int cap;
         public final boolean bottomFeeder;
         public final boolean fish;
 
-        Species(String id, String label, double minH, double maxH, int cap, boolean bottomFeeder, boolean fish) {
+        Species(String id, String label, double minH, double maxH, boolean bottomFeeder, boolean fish) {
             this.id = id;
             this.label = label;
             this.minLifespanHours = minH;
             this.maxLifespanHours = maxH;
-            this.cap = cap;
             this.bottomFeeder = bottomFeeder;
             this.fish = fish;
         }
@@ -214,7 +212,8 @@ public final class AquariumTankStore {
         }
     }
 
-    public enum ReleaseOutcome { OK, BAD_REQUEST, TANK_FULL, SPECIES_FULL, RATE_LIMITED }
+    /** #1489 起只擋整缸總數，不再有單一物種上限。 */
+    public enum ReleaseOutcome { OK, BAD_REQUEST, TANK_FULL, RATE_LIMITED }
 
     public static final class ReleaseResult {
         public final ReleaseOutcome outcome;
@@ -428,7 +427,8 @@ public final class AquariumTankStore {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", s.id);
             m.put("label", s.label);
-            m.put("cap", s.cap);
+            // #1489 不再有單一物種上限；cap 欄沿用整缸上限，舊版 App（會拿它反灰）只在整缸滿時才停用。
+            m.put("cap", CAPACITY);
             m.put("count", countSpecies(s.id));
             m.put("generation", generationFor(s.id));
             species.add(m);
@@ -447,10 +447,7 @@ public final class AquariumTankStore {
             return new ReleaseResult(ReleaseOutcome.BAD_REQUEST, "沒有這種魚", null, null, 0);
         }
         if (residentCount() >= CAPACITY) {
-            return new ReleaseResult(ReleaseOutcome.TANK_FULL, "魚缸滿了，等等再放", null, null, 0);
-        }
-        if (countSpecies(s.id) >= s.cap) {
-            return new ReleaseResult(ReleaseOutcome.SPECIES_FULL, s.label + "已經夠多了", null, null, 0);
+            return new ReleaseResult(ReleaseOutcome.TANK_FULL, "魚缸滿了（最多 " + CAPACITY + " 隻），等等再放", null, null, 0);
         }
         String ip = "ip:" + (ipKey == null || ipKey.isBlank() ? "unknown" : ipKey);
         long wait = releaseWait(ip, now);

@@ -187,9 +187,8 @@ public final class AquariumSyncRoutes {
                 break;
             }
             case TANK_FULL:
-            case SPECIES_FULL:
                 ctx.status(HttpStatus.CONFLICT).json(Map.of("success", false, "message", r.message,
-                        "reason", r.outcome == AquariumTankStore.ReleaseOutcome.TANK_FULL ? "tank_full" : "species_full"));
+                        "reason", "tank_full"));
                 break;
             case RATE_LIMITED:
                 ctx.status(HttpStatus.TOO_MANY_REQUESTS)
