@@ -5,6 +5,8 @@ import java.awt.Composite;
 import java.awt.Graphics2D;
 import java.awt.AlphaComposite;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 把魚缸畫在模擬座標上：背景與造景用網頁同一套產生器，生物貼預先匯出的精靈。
@@ -100,6 +102,9 @@ final class AquariumArt {
                 drawFrond(g, L, f, time);
             }
         }
+        // #1516 游到深處（z ≥ DEEP）的魚與潛水艇畫在擺飾、岩石與水草後面
+        boolean reduced = depth != null && depth.reduced();
+        drawBand(g, sim, time, 2, reduced);
         g.drawImage(art.scenery, 0, 0, null);
         drawDecor(g, scene, fx, time);
 
@@ -132,11 +137,13 @@ final class AquariumArt {
 
         for (AquariumSim.Swimmer s : sim.swimmers()) {
             if (onFloor(s)) {
-                creature(g, s, time, sim.floor());
+                creature(g, s, time, sim.floor(), reduced);
             }
         }
         AquariumCrittersArt.drawHermit(g, sim, time);
         AquariumCrittersArt.drawSnail(g, sim, false);
+        // #1516 中間深度：在擺飾前、前排水草後
+        drawBand(g, sim, time, 1, reduced);
         for (AquariumBackdrop.Frond f : scene.fronds) {
             if (!f.back) {
                 drawFrond(g, L, f, time);
@@ -146,12 +153,7 @@ final class AquariumArt {
         // #1473 青苔與爬玻璃的螺貼在玻璃上，在水草前面（點得到、看得到）
         AquariumCrittersArt.drawAlgae(g, sim);
         AquariumCrittersArt.drawSnail(g, sim, true);
-        for (AquariumSim.Swimmer s : sim.swimmers()) {
-            if (!onFloor(s)) {
-                creature(g, s, time, sim.floor());
-            }
-        }
-        drawSub(g, sim, time);
+        drawBand(g, sim, time, 0, reduced);
         if (depth != null) {
             depth.drawNear(g);
         }
@@ -376,7 +378,7 @@ final class AquariumArt {
         return !s.creature.dead() && (s.creature.bottomDweller() || "snail".equals(s.creature.species));
     }
 
-    private static void creature(Graphics2D g, AquariumSim.Swimmer s, double time, int floor) {
+    private static void creature(Graphics2D g, AquariumSim.Swimmer s, double time, int floor, boolean reduced) {
         String kind = s.creature.species;
         int x = (int) Math.round(s.x);
         int y = (int) Math.round(s.y);
@@ -386,7 +388,7 @@ final class AquariumArt {
             return;
         }
         if ("jelly".equals(kind)) {
-            jelly(g, x, y, "fry".equals(s.creature.stage) ? 0.7 : 1, time + s.phase);
+            jelly(g, x, y, ("fry".equals(s.creature.stage) ? 0.7 : 1) * s.depthScale(), time + s.phase);
             return;
         }
         if ("snail".equals(kind) && AquariumSprites.sprite(kind, frame, s.dir) == null) {
@@ -396,17 +398,19 @@ final class AquariumArt {
         String look = s.creature.look();
         double scale = s.creature.stageScale();
         boolean onFloor = s.creature.bottomDweller() || "snail".equals(kind);
-        // #1472 明暗後製＋4 格擺尾；游動的魚依雜湊分到近／中／遠，遠的帶藍霧、略小
-        int level = onFloor ? 0 : AquariumShade.depthLevelOf(s.creature.variantSeed);
-        scale *= AquariumShade.DEPTH_LEVELS[level][1];
+        // #1472 明暗後製＋4 格擺尾；#1516 游動的魚依連續深度 z 變小、帶藍霧（省電時霧只分三階）
+        double z = onFloor ? 0 : s.z;
+        int fogStep = AquariumZ.fogStep(z, reduced);
+        scale *= AquariumZ.scale(z);
         int tick = (int) Math.floor(time * 4 + s.phase);
-        BufferedImage img = AquariumSprites.creature(kind, tick, s.dir, look, level);
+        BufferedImage img = AquariumSprites.creatureAtFog(kind, tick, s.dir, look, fogStep);
         if (img == null) {
-            img = AquariumSprites.creature("tetra", tick, s.dir, look, level);
+            img = AquariumSprites.creatureAtFog("tetra", tick, s.dir, look, fogStep);
         }
+        double squash = onFloor ? 1 : AquariumZ.turnSquash(s.vz, AquariumZ.FISH_RATE, reduced);
         // #1474 河豚被逗鼓氣、從陶罐游出時由小變大
         scale *= pokeScale(s);
-        if (img != null && level < 2 && (s.creature.visitor || s.creature.shiny)) {
+        if (img != null && z < AquariumZ.DEEP && (s.creature.visitor || s.creature.shiny)) {
             // 稀客淡青、閃亮長老淡金的像素光暈
             double gw = img.getWidth() * scale;
             double gh = img.getHeight() * scale;
@@ -420,9 +424,9 @@ final class AquariumArt {
             drawY = floor + 1 - (img == null ? 0 : (int) Math.round(img.getHeight() * scale / 2));
         } else if ("seahorse".equals(kind)) {
             drawY = y + (int) Math.round(Math.sin(time * 2.6 + s.phase) * 2);
-            AquariumSprites.blitCenteredScaled(g, img, x, drawY, scale, false);
+            AquariumSprites.blitCenteredScaledXY(g, img, x, drawY, scale * squash, scale);
         } else {
-            AquariumSprites.blitCenteredScaled(g, img, x, y, scale, false);
+            AquariumSprites.blitCenteredScaledXY(g, img, x, y, scale * squash, scale);
         }
         if (img != null && "dark".equals(look)) {
             drawWhiskers(g, s.dir, x, drawY, (int) Math.round(img.getWidth() * scale), (int) Math.round(img.getHeight() * scale));
@@ -477,7 +481,7 @@ final class AquariumArt {
         if (AquariumState.PHASE_SURFACE.equals(c.phase)) {
             y += (int) Math.round(Math.sin(time * 1.3 + s.phase) * 0.9);
         }
-        double scale = c.stageScale();
+        double scale = c.stageScale() * s.depthScale();
         if ("jelly".equals(c.species)) {
             drawJellyCorpse(g, x, y, scale);
             return;
@@ -551,18 +555,47 @@ final class AquariumArt {
         g.setComposite(old);
     }
 
-    private static void drawSub(Graphics2D g, AquariumSim sim, double time) {
-        // #1466 一人一台：別人的艇先畫，自己那台畫在最上面
+    /**
+     * #1516 畫某一層深度（0 前、1 中、2 深）的游動生物、潛水艇與魚雷：同一層依 z 由深到淺排序，
+     * 深的先畫、被淺的擋住。最多十幾隻，排序很便宜。
+     */
+    private static void drawBand(Graphics2D g, AquariumSim sim, double time, int band, boolean reduced) {
+        List<Object> items = new ArrayList<>();
+        for (AquariumSim.Swimmer s : sim.swimmers()) {
+            // 遺體一律畫在最前層（浮到水面、沉到沙上都看得到）
+            int b = s.creature.dead() ? 0 : AquariumZ.band(s.z);
+            if (!onFloor(s) && b == band) {
+                items.add(s);
+            }
+        }
         for (AquariumSubmarine m : sim.remoteSubs()) {
-            drawOneSub(g, m, time);
+            if (AquariumZ.band(m.z) == band) {
+                items.add(m);
+            }
         }
         AquariumSubmarine own = sim.sub();
-        drawOneSub(g, own, time);
-        AquariumTorpedo.paint(g, sim.torpedoes(), time);
-        if (own.mode == AquariumSubmarine.Mode.DRIVE && !sim.remoteSubs().isEmpty()) {
+        if (AquariumZ.band(own.z) == band) {
+            items.add(own);
+        }
+        items.sort((a, b) -> Double.compare(zOf(b, own), zOf(a, own)));
+        for (Object o : items) {
+            if (o instanceof AquariumSim.Swimmer) {
+                creature(g, (AquariumSim.Swimmer) o, time, sim.floor(), reduced);
+            } else {
+                drawOneSub(g, (AquariumSubmarine) o, time, reduced);
+            }
+        }
+        List<AquariumTorpedo> torps = new ArrayList<>();
+        for (AquariumTorpedo t : sim.torpedoes()) {
+            if ((Double.isFinite(t.z) ? AquariumZ.band(t.z) : 0) == band) {
+                torps.add(t);
+            }
+        }
+        AquariumTorpedo.paint(g, torps, time);
+        if (AquariumZ.band(own.z) == band && own.mode == AquariumSubmarine.Mode.DRIVE && !sim.remoteSubs().isEmpty()) {
             // 同缸有別人的艇時，在自己那台上方點一個小白箭頭
             int x = (int) Math.round(own.drawX());
-            int top = (int) Math.round(own.drawY(time) - AquariumSubmarine.H / 2) - 4;
+            int top = (int) Math.round(own.drawY(time) - AquariumSubmarine.H / 2 * AquariumZ.scale(own.z)) - 4;
             g.setColor(new Color(0xF4FBFF));
             g.fillRect(x - 2, top, 5, 1);
             g.fillRect(x - 1, top + 1, 3, 1);
@@ -570,13 +603,29 @@ final class AquariumArt {
         }
     }
 
-    private static void drawOneSub(Graphics2D g, AquariumSubmarine sub, double time) {
+    /** 排序用的深度；同深度時自己那台畫在最上面。 */
+    private static double zOf(Object o, AquariumSubmarine own) {
+        if (o instanceof AquariumSim.Swimmer) {
+            return ((AquariumSim.Swimmer) o).z;
+        }
+        AquariumSubmarine m = (AquariumSubmarine) o;
+        return m == own ? m.z - 1e-6 : m.z;
+    }
+
+    private static void drawOneSub(Graphics2D g, AquariumSubmarine sub, double time, boolean reduced) {
         int x = (int) Math.round(sub.drawX());
         int y = (int) Math.round(sub.drawY(time));
         int dir = sub.dir < 0 ? -1 : 1;
         int frame = (int) Math.floor(time * (sub.speed() > 14 ? 14 : 8)) & 3;
-        BufferedImage img = AquariumSubTint.sprite(frame, dir, sub.slot);
-        AquariumSprites.blitCentered(g, img, x, y);
+        // #1516 深處的艇變小、帶水色的霧；前後潛時微微壓扁像斜著潛
+        BufferedImage img = AquariumZ.subSprite(frame, dir, sub.slot, AquariumZ.fogStep(sub.z, reduced));
+        double k = AquariumZ.scale(sub.z);
+        if (k > 0.999 && Math.abs(sub.vz) < 1e-3) {
+            AquariumSprites.blitCentered(g, img, x, y);
+            return;
+        }
+        double sq = AquariumZ.turnSquash(sub.vz, AquariumZ.SUB_RATE, reduced);
+        AquariumSprites.blitCenteredScaledXY(g, img, x, y, k * sq, k);
     }
 
     static final Color BEAM_WARM = new Color(0xFFD680);

@@ -12,6 +12,7 @@ import java.util.function.LongSupplier;
  * <p>#1466 一人一台：新伺服器的快照帶 {@code subs}（每台的短代號、色號、位置）；此時別人在開不會擋住自己開，
  * 滿了（409 reason=full）才擋一下。舊伺服器沒有 {@code subs} 時維持單艇（別人在開只能看）。
  * 座標一律用相對值：nx＝x／缸寬，u＝(y－水面)／(沙地頂－水面)。
+ * <p>#1516 另帶深度 {@code z}（0 最前、1 最深）；舊伺服器或網頁沒送 z 時當作 0。
  * <p>所有方法都在 Swing 事件緒呼叫；送出動作由 {@link Sender} 非同步處理，回應再交給 {@link #handleResponse}。
  */
 final class AquariumSubSync {
@@ -51,6 +52,7 @@ final class AquariumSubSync {
         double vx;
         double vy;
         int dir = 1;
+        double z;
         long at;
         long releasedAt;
         long now;
@@ -72,6 +74,7 @@ final class AquariumSubSync {
         double vx;
         double vy;
         int dir = 1;
+        double z;
         long at;
     }
 
@@ -97,13 +100,20 @@ final class AquariumSubSync {
         final double vx;
         final double vy;
         final int dir;
+        /** #1516 深度 0..1。 */
+        final double z;
 
         Norm(double nx, double u, double vx, double vy, int dir) {
+            this(nx, u, vx, vy, dir, 0);
+        }
+
+        Norm(double nx, double u, double vx, double vy, int dir, double z) {
             this.nx = nx;
             this.u = u;
             this.vx = vx;
             this.vy = vy;
             this.dir = dir;
+            this.z = clamp(Double.isFinite(z) ? z : 0, 0, 1);
         }
     }
 
@@ -139,10 +149,15 @@ final class AquariumSubSync {
 
     /** 本機像素座標 → 相對座標。 */
     static Norm toNorm(double x, double y, double vx, double vy, int dir, int width, int surface, int floor) {
+        return toNorm(x, y, vx, vy, dir, 0, width, surface, floor);
+    }
+
+    /** #1516 帶深度 z 的版本。 */
+    static Norm toNorm(double x, double y, double vx, double vy, int dir, double z, int width, int surface, int floor) {
         double range = Math.max(1, floor - surface);
         double w = Math.max(1, width);
         return new Norm(round4(clamp(x / w, 0, 1)), round4(clamp((y - surface) / range, 0, 1)),
-                round4(vx / w), round4(vy / range), dir < 0 ? -1 : 1);
+                round4(vx / w), round4(vy / range), dir < 0 ? -1 : 1, round4(AquariumZ.clamp01(z)));
     }
 
     // ---------------------------------------------------------------- 快照
@@ -175,6 +190,7 @@ final class AquariumSubSync {
         s.vx = clamp(num(o, "vx", 0), -3, 3);
         s.vy = clamp(num(o, "vy", 0), -3, 3);
         s.dir = num(o, "dir", 1) < 0 ? -1 : 1;
+        s.z = clamp(num(o, "z", 0), 0, 1);
         s.at = (long) num(o, "at", 0);
         s.releasedAt = (long) num(o, "releasedAt", 0);
         s.now = (long) num(o, "now", 0);
@@ -206,6 +222,7 @@ final class AquariumSubSync {
                 boat.vx = clamp(num(b, "vx", 0), -3, 3);
                 boat.vy = clamp(num(b, "vy", 0), -3, 3);
                 boat.dir = num(b, "dir", 1) < 0 ? -1 : 1;
+                boat.z = clamp(num(b, "z", 0), 0, 1);
                 boat.at = (long) num(b, "at", 0);
                 s.subs.add(boat);
             }
@@ -334,7 +351,7 @@ final class AquariumSubSync {
             }
             double dt = clamp((now - b.at) / 1000.0, 0, EXTRAPOLATE_MAX_S);
             out.add(new Remote(b.id, b.slot, b.label, new Norm(clamp(b.nx + b.vx * dt, 0, 1),
-                    clamp(b.u + b.vy * dt, 0, 1), b.vx, b.vy, b.dir)));
+                    clamp(b.u + b.vy * dt, 0, 1), b.vx, b.vy, b.dir, b.z)));
         }
         return out;
     }
@@ -428,7 +445,7 @@ final class AquariumSubSync {
         }
         double dt = clamp((serverNow() - snap.at) / 1000.0, 0, EXTRAPOLATE_MAX_S);
         return new Norm(clamp(snap.nx + snap.vx * dt, 0, 1), clamp(snap.u + snap.vy * dt, 0, 1),
-                snap.vx, snap.vy, snap.dir);
+                snap.vx, snap.vy, snap.dir, snap.z);
     }
 
     private static JsonObject payload(Norm n, Boolean input) {
@@ -439,6 +456,7 @@ final class AquariumSubSync {
             o.addProperty("vx", n.vx);
             o.addProperty("vy", n.vy);
             o.addProperty("dir", n.dir);
+            o.addProperty("z", n.z);
         }
         if (input != null) {
             o.addProperty("input", input);

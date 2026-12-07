@@ -50,6 +50,11 @@ public final class AquariumSim {
         public double enter;
         /** 被逗後離群短衝的秒數。 */
         double solo;
+        /** #1516 連續深度 z（0 最前、1 最深）、想去的深度、下次重新決定的倒數、每秒變化量。 */
+        public double z;
+        double zTarget;
+        double zRethink;
+        public double vz;
 
         public boolean isFull() {
             return full > 0;
@@ -62,6 +67,15 @@ public final class AquariumSim {
             this.phase = phase;
             this.tx = x;
             this.ty = y;
+            boolean floorKind = c.bottomDweller() || "snail".equals(c.species);
+            this.z = floorKind ? 0 : AquariumZ.initialZ(c.variantSeed);
+            this.zTarget = z;
+            this.zRethink = 2 + Math.floorMod(c.variantSeed, 9);
+        }
+
+        /** #1516 依深度的縮放倍率（繪製與點擊判定共用）。 */
+        public double depthScale() {
+            return AquariumZ.scale(z);
         }
     }
 
@@ -205,7 +219,14 @@ public final class AquariumSim {
         double wander;
         public double vx;
         double vy;
+        /** #1516 魚群一起換深度。 */
+        public double z = 0.3;
+        double zTarget = 0.3;
+        double zRethink = 7;
     }
+
+    /** #1516 換深度用自己的亂數，不影響主模擬的亂數序列。 */
+    private final Random depthRnd = new Random(1516);
 
     private final School school = new School();
     private boolean schoolReady;
@@ -445,6 +466,56 @@ public final class AquariumSim {
         school.vy += (dvy - school.vy) * k;
         school.x = clamp(school.x + school.vx * dt, 12, w - 12);
         school.y = clamp(school.y + school.vy * dt, 18, Math.max(18, floor - 8));
+        school.zRethink -= dt;
+        if (school.zRethink <= 0) {
+            school.zTarget = pickDepth();
+            school.zRethink = AquariumZ.RETHINK_MIN_S + depthRnd.nextDouble() * AquariumZ.RETHINK_SPAN_S;
+        }
+        school.z = AquariumZ.approach(school.z, school.zTarget, AquariumZ.FISH_RATE, dt);
+    }
+
+    /** #1516 下一個想去的深度：四成游向深處、四成游回前面、兩成在中間。 */
+    private double pickDepth() {
+        double r = depthRnd.nextDouble();
+        if (r < 0.4) {
+            return 0.65 + depthRnd.nextDouble() * 0.35;
+        }
+        if (r < 0.8) {
+            return depthRnd.nextDouble() * 0.22;
+        }
+        return 0.3 + depthRnd.nextDouble() * 0.3;
+    }
+
+    /** #1516 每隻魚的深度：追飼料時游到最前面、在魚群裡跟著魚群，其餘偶爾換一個深度；底棲生物固定在最前。 */
+    private void stepDepth(Swimmer s, Food target, boolean inSchool, double dt) {
+        AquariumState.Creature c = s.creature;
+        if (c.bottomDweller() || "snail".equals(c.species)) {
+            s.z = 0;
+            s.zTarget = 0;
+            s.vz = 0;
+            return;
+        }
+        double rate = AquariumZ.FISH_RATE;
+        if (target != null) {
+            s.zTarget = 0;
+            rate = AquariumZ.FOOD_RATE;
+        } else if (inSchool) {
+            s.zTarget = school.z;
+        } else {
+            s.zRethink -= dt;
+            if (s.zRethink <= 0) {
+                s.zTarget = pickDepth();
+                s.zRethink = AquariumZ.RETHINK_MIN_S + depthRnd.nextDouble() * AquariumZ.RETHINK_SPAN_S;
+            }
+        }
+        double before = s.z;
+        s.z = AquariumZ.approach(s.z, s.zTarget, rate, dt);
+        s.vz = dt > 0 ? (s.z - before) / dt : 0;
+    }
+
+    /** #1516 深度 z 時，游動的魚最低能到哪一列（越深越往上收）。 */
+    double swimBottom(double z) {
+        return floor - 4 - AquariumZ.lift(z, AquariumBackdrop.SURFACE, floor);
     }
 
     /**
@@ -483,14 +554,19 @@ public final class AquariumSim {
     /** 點得到的魚（活的、最近的）。 */
     public Swimmer pokeTarget(double x, double y) {
         Swimmer best = null;
-        double bd = POKE_HIT_RADIUS;
+        double bd = Double.MAX_VALUE;
         for (Swimmer s : order) {
             if (s.creature.dead()) {
                 continue;
             }
-            double d = Math.hypot(s.x - x, s.y - y);
-            if (d < bd) {
-                bd = d;
+            // #1516 深處的魚比較小：距離依縮放換算；重疊時前面的魚優先
+            double d = Math.hypot(s.x - x, s.y - y) / s.depthScale();
+            if (d >= POKE_HIT_RADIUS) {
+                continue;
+            }
+            double score = d + s.z * 6;
+            if (score < bd) {
+                bd = score;
                 best = s;
             }
         }
@@ -676,7 +752,12 @@ public final class AquariumSim {
     /** 從某台潛水艇的艇鼻發射一顆；同時太多顆時不發。 */
     AquariumTorpedo fireFrom(AquariumSubmarine m) {
         int dir = m.dir < 0 ? -1 : 1;
-        return launchTorpedo(m.x + dir * (AquariumSubmarine.W / 2 + 2), m.y + 1, dir, m);
+        double k = AquariumZ.scale(m.z);
+        AquariumTorpedo t = launchTorpedo(m.x + dir * (AquariumSubmarine.W / 2 * k + 2), m.y + k, dir, m);
+        if (t != null) {
+            t.z = m.z;
+        }
+        return t;
     }
 
     /** 在 (x, y) 放一顆往 dir 飛的魚雷（遠端的 owner 為 null）。 */
@@ -727,7 +808,8 @@ public final class AquariumSim {
             }
             Swimmer fish = null;
             for (Swimmer s : order) {
-                if (!s.creature.dead() && Math.hypot(s.x - t.x, s.y - t.y) < AquariumTorpedo.FISH_HIT) {
+                if (!s.creature.dead() && AquariumZ.sameLane(s.z, t.z)
+                        && Math.hypot(s.x - t.x, s.y - t.y) < AquariumTorpedo.FISH_HIT * s.depthScale()) {
                     fish = s;
                     break;
                 }
@@ -1123,6 +1205,9 @@ public final class AquariumSim {
     /** #1440 遺體：翻白肚上浮 → 水面微晃 → 骨頭下沉並躺在沙上；階段由伺服器決定。 */
     private void stepCorpse(Swimmer s, double dt) {
         AquariumState.Creature c = s.creature;
+        // #1516 遺體慢慢漂回最前面那層（骨頭躺在前面的沙上，不會被岩石擋住）
+        s.z = AquariumZ.approach(s.z, 0, AquariumZ.FISH_RATE, dt);
+        s.vz = 0;
         double top = surfaceY();
         if (AquariumState.PHASE_DYING.equals(c.phase)) {
             s.flip = Math.min(1, s.flip + dt / CORPSE_FLIP_S);
@@ -1162,7 +1247,8 @@ public final class AquariumSim {
         if (target != null) {
             s.tx = target.x;
             s.ty = c.bottomDweller() ? floor : target.y;
-            if (Math.abs(s.x - target.x) < 3 && Math.abs(s.y - target.y) < 4) {
+            // #1516 飼料在最前面那層：要游到前面才吃得到
+            if (Math.abs(s.x - target.x) < 3 && Math.abs(s.y - target.y) < 4 && s.z <= AquariumZ.EAT_Z) {
                 food.remove(target);
                 eaten++;
                 s.retarget = 0;
@@ -1178,6 +1264,12 @@ public final class AquariumSim {
             if (s.retarget <= 0 || (Math.abs(s.x - s.tx) < 2 && Math.abs(s.y - s.ty) < 2)) {
                 pickTarget(s);
             }
+        }
+        stepDepth(s, target, inSchool, dt);
+        boolean floorKind = c.bottomDweller() || "snail".equals(c.species);
+        double bottom = floorKind ? floor : swimBottom(s.z);
+        if (!floorKind && s.ty > bottom - 1) {
+            s.ty = bottom - 1;
         }
         double speed = speedOf(c) * c.speedMul() * (target != null ? 1.9 : 1.0);
         if (inSchool) {
@@ -1195,7 +1287,8 @@ public final class AquariumSim {
             dy += Math.sin(clock * 1.4 + s.phase) * FULL_BOB;
         }
         double dist = Math.max(0.001, Math.hypot(dx, dy));
-        double wantVx = dx / dist * speed;
+        // #1516 遠處的魚看起來游得慢：水平速度跟縮放一起變小
+        double wantVx = dx / dist * speed * s.depthScale();
         double wantVy = dy / dist * speed;
         if (c.drifter()) {
             wantVy += Math.sin(s.phase + clock * 1.3) * 2;
@@ -1203,7 +1296,7 @@ public final class AquariumSim {
         s.vx += (wantVx - s.vx) * Math.min(1, dt * 2.5);
         s.vy += (wantVy - s.vy) * Math.min(1, dt * 2.5);
         s.x = clamp(s.x + s.vx * dt, 3, w - 4);
-        s.y = clamp(s.y + s.vy * dt, 6, c.bottomDweller() || "snail".equals(c.species) ? floor : floor - 4);
+        s.y = clamp(s.y + s.vy * dt, 6, bottom);
         if (c.bottomDweller() || "snail".equals(c.species)) {
             s.y = floor;
         }
@@ -1629,11 +1722,16 @@ public final class AquariumSim {
     /** 離某點最近、在 radius 內的生物（滑鼠提示用）。 */
     public Swimmer swimmerAt(double x, double y, double radius) {
         Swimmer best = null;
-        double bd = radius;
+        double bd = Double.MAX_VALUE;
         for (Swimmer s : order) {
-            double d = Math.hypot(s.x - x, s.y - y);
-            if (d < bd) {
-                bd = d;
+            // #1516 依縮放後的實際大小判定；重疊時前面的魚優先
+            double d = Math.hypot(s.x - x, s.y - y) / s.depthScale();
+            if (d >= radius) {
+                continue;
+            }
+            double score = d + s.z * 6;
+            if (score < bd) {
+                bd = score;
                 best = s;
             }
         }

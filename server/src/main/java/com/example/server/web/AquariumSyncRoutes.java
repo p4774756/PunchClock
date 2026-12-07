@@ -297,7 +297,7 @@ public final class AquariumSyncRoutes {
                 && input.getAsBoolean();
         AquariumSyncHub.Result r = hub.subAction(stringField(json, "clientId"), stringField(json, "action"),
                 numberField(json, "nx"), numberField(json, "u"), numberField(json, "vx"), numberField(json, "vy"),
-                dir == null ? null : (dir < 0 ? -1 : 1), inputFlag, IpResolver.clientIp(ctx));
+                dir == null ? null : (dir < 0 ? -1 : 1), inputFlag, IpResolver.clientIp(ctx), numberField(json, "z"));
         switch (r.outcome) {
             case OK:
                 ctx.status(HttpStatus.OK).json(Map.of("success", true, "sub", r.sub));

@@ -29,9 +29,12 @@ final class AquariumSubmarine {
         boolean down;
         boolean left;
         boolean right;
+        /** #1516 E 往深處潛、Q 往前浮。 */
+        boolean deeper;
+        boolean shallower;
 
         boolean active() {
-            return up || down || left || right;
+            return up || down || left || right || deeper || shallower;
         }
 
         void clear() {
@@ -39,6 +42,8 @@ final class AquariumSubmarine {
             down = false;
             left = false;
             right = false;
+            deeper = false;
+            shallower = false;
         }
     }
 
@@ -66,6 +71,9 @@ final class AquariumSubmarine {
     double wobble;
     /** #1469 頭燈亮度 0..1：有人開或還在滑行時亮起，停下來慢慢收（對齊網頁 sub.beam）。 */
     double beam;
+    /** #1516 深度 z（0 最前、1 最深）與每秒變化量；多人同步會帶上 z。 */
+    double z = 0.15;
+    double vz;
 
     /** #1469 頭燈淡入淡出（每格呼叫）。 */
     void stepBeam(double dt) {
@@ -136,8 +144,40 @@ final class AquariumSubmarine {
         return mode == Mode.CRUISE && onCruise;
     }
 
+    /** 依縮放後的實際大小判定（#1516 深處的艇比較小）。 */
     boolean hit(double px, double py, double pad) {
-        return Math.abs(px - x) <= W / 2 + pad && Math.abs(py - y) <= H / 2 + pad;
+        double k = AquariumZ.scale(z);
+        return Math.abs(px - x) <= W / 2 * k + pad && Math.abs(py - y) <= H / 2 * k + pad;
+    }
+
+    /** #1516 自己游時的深度軌跡：在前面與中間慢慢來回。 */
+    static double cruiseZ(double time) {
+        return 0.12 + 0.3 * (0.5 + 0.5 * Math.sin(time * 0.09));
+    }
+
+    /** #1516 依模式更新深度：駕駛用 Q／E、跟隨用同步的 z、自己游走軌跡。 */
+    private void stepDepth(double dt, double time, Input in, AquariumSubSync.Norm other) {
+        double before = z;
+        if (mode == Mode.DRIVE) {
+            double iz = in == null ? 0 : (in.deeper ? 1 : 0) - (in.shallower ? 1 : 0);
+            vz += iz * AquariumZ.SUB_ACCEL * dt;
+            vz *= Math.exp(-3 * dt);
+            vz = Math.max(-AquariumZ.SUB_RATE, Math.min(AquariumZ.SUB_RATE, vz));
+            z += vz * dt;
+            if (z < 0 || z > 1) {
+                z = AquariumZ.clamp01(z);
+                vz = 0;
+            }
+            return;
+        }
+        if (mode == Mode.FOLLOW) {
+            if (other != null) {
+                z = AquariumZ.clamp01(z + (other.z - z) * Math.min(1, dt * FOLLOW_RATE));
+            }
+        } else {
+            z = AquariumZ.approach(z, cruiseZ(time), 0.12, dt);
+        }
+        vz = (z - before) / dt;
     }
 
     /** #1466 直接擺到某處（別人的艇第一次出現）。 */
@@ -174,7 +214,8 @@ final class AquariumSubmarine {
         double minX = W / 2 + 1;
         double maxX = Math.max(minX, w - W / 2 - 1);
         double minY = surface + H / 2 + 3;
-        double maxY = Math.max(minY, floor - H / 2 - 1);
+        stepDepth(dt, time, in, other);
+        double maxY = Math.max(minY, floor - H / 2 * AquariumZ.scale(z) - 1 - AquariumZ.lift(z, surface, floor));
         if (!placed) {
             placed = true;
             x = cruiseX(time, w);
