@@ -12,6 +12,7 @@ Worker 走 HTTP 心跳。主控台以 REST 下指令，WebSocket `/ws/dashboard`
 | ------------ | ------------ | ------ |
 | `GET /` | 任何人 | 個人介紹首頁（#1464） |
 | `GET /download`、`GET /download/app.jar`、`GET /download/XiaoBaobei.jar`、`GET /download/SKLbaby.jar` | 任何人 | 下載頁與 jar 導向 |
+| `GET /download/SysHelper-win.exe` | 任何人 | 302 導向最新 Release 的 Windows 安裝檔（內附 Java，#1492）；Release 沒附時回下載頁 |
 | `GET /api/client-update/plugins.json`、`GET /api/client-update/plugins/{file}` | 任何人 | 開雲端的桌面端改由伺服器代抓最新 Release 的外掛清單與清單內外掛 jar（驗 sha256，#1488） |
 | `GET /login`、`POST /login` | 瀏覽器 | 登入 |
 | `GET /logout` | 任何人 | 說明頁（不會清除 session） |

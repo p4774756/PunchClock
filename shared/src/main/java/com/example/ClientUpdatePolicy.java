@@ -29,6 +29,8 @@ public final class ClientUpdatePolicy {
      * 舊版更新器照舊挑 {@link #RELEASE_JAR_FILENAME}（內含種子外掛），升級後功能不會少。
      */
     public static final String CORE_RELEASE_JAR_FILENAME = "SysHelper-core.jar";
+    /** #1492 Release 附的 Windows 安裝檔（內附 Java，只裝給目前使用者）。 */
+    public static final String WINDOWS_INSTALLER_FILENAME = "SysHelper-win.exe";
     /** #1361 Release 附的外掛清單（id、版本、url、sha256、size）。 */
     public static final String PLUGINS_MANIFEST_FILENAME = "plugins.json";
     /** #1361 外掛 jar 檔名前綴；挑主程式 jar 時要排除。 */

@@ -31,6 +31,7 @@ public final class PublicDownloadRoutes {
         app.get("/download.html", this::downloadPage);
         app.get("/download/app.jar", this::downloadJar);
         app.get("/download/" + ClientUpdatePolicy.CORE_RELEASE_JAR_FILENAME, this::downloadCoreJar);
+        app.get("/download/" + ClientUpdatePolicy.WINDOWS_INSTALLER_FILENAME, this::downloadWindowsInstaller);
         app.get("/download/SysHelper.jar", this::downloadJar);
         app.get("/download/SKLbaby.jar", this::downloadJar);
         app.get("/download/XiaoBaobei.jar", this::downloadJar);
@@ -79,6 +80,9 @@ public final class PublicDownloadRoutes {
         long mainSize = core ? release.coreSize() : release.size();
         String sizeLabel = release.isAvailable() ? formatClientDownloadSizeMb(mainSize) : "";
         String fullSizeLabel = release.isAvailable() ? formatClientDownloadSizeMb(release.size()) : "";
+        // #1492 Release 附 Windows 安裝檔時才顯示 Windows 按鈕。
+        boolean windows = release.isAvailable() && release.hasWindowsInstaller();
+        String windowsSizeLabel = windows ? formatClientDownloadSizeMb(release.windowsSize()) : "";
         String html = readResource("/public/download.html")
                 .replace("{{JAR_HIDDEN}}", "")
                 .replace("{{MISSING_HIDDEN}}", " hidden")
@@ -92,6 +96,9 @@ public final class PublicDownloadRoutes {
                 .replace("{{FULL_URL}}", escapeHtml(jarDownloadUrl(release)))
                 .replace("{{FULL_FILENAME}}", escapeHtml(PUBLIC_JAR_FILENAME))
                 .replace("{{FULL_SIZE}}", escapeHtml(fullSizeLabel))
+                .replace("{{WIN_HIDDEN}}", windows ? "" : " hidden")
+                .replace("{{WIN_URL}}", escapeHtml(windows ? release.windowsDownloadUrl() : ""))
+                .replace("{{WIN_SIZE}}", escapeHtml(windowsSizeLabel))
                 .replace("{{JAVA_VERSION}}", "11");
         ctx.header("Cache-Control", "no-cache, must-revalidate");
         ctx.html(html);
@@ -108,6 +115,12 @@ public final class PublicDownloadRoutes {
     private void downloadCoreJar(Context ctx) {
         ClientRelease release = clientReleaseService.get(Instant.now().toEpochMilli());
         ctx.redirect(release.isAvailable() && release.hasCore() ? release.coreDownloadUrl() : jarDownloadUrl(release));
+    }
+
+    /** #1492 Windows 安裝檔：有就導向 Release 資產，沒有就回下載頁。 */
+    private void downloadWindowsInstaller(Context ctx) {
+        ClientRelease release = clientReleaseService.get(Instant.now().toEpochMilli());
+        ctx.redirect(release.isAvailable() && release.hasWindowsInstaller() ? release.windowsDownloadUrl() : "/download");
     }
 
     private void downloadJar(Context ctx) {

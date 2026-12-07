@@ -35,6 +35,9 @@ public final class ClientRelease {
     private final String coreSha256;
     /** #1488 同一個 Release 附的 {@code plugins.json} 下載位址；沒有時為空字串。 */
     private final String pluginsManifestUrl;
+    /** #1492 Windows 安裝檔（{@link ClientUpdatePolicy#WINDOWS_INSTALLER_FILENAME}）；沒有時為空字串／0。 */
+    private final String windowsDownloadUrl;
+    private final long windowsSize;
 
     public ClientRelease(String version, String releaseTime, String sha256, long size, String downloadUrl,
                          List<String> changeLines) {
@@ -56,6 +59,14 @@ public final class ClientRelease {
     public ClientRelease(String version, String releaseTime, String sha256, long size, String downloadUrl,
                          List<String> changeLines, List<GithubReleaseNotes.Release> history,
                          String coreDownloadUrl, long coreSize, String coreSha256, String pluginsManifestUrl) {
+        this(version, releaseTime, sha256, size, downloadUrl, changeLines, history, coreDownloadUrl, coreSize,
+                coreSha256, pluginsManifestUrl, "", 0L);
+    }
+
+    public ClientRelease(String version, String releaseTime, String sha256, long size, String downloadUrl,
+                         List<String> changeLines, List<GithubReleaseNotes.Release> history,
+                         String coreDownloadUrl, long coreSize, String coreSha256, String pluginsManifestUrl,
+                         String windowsDownloadUrl, long windowsSize) {
         this.version = version == null ? "" : version;
         this.releaseTime = releaseTime == null ? "" : releaseTime;
         this.sha256 = sha256 == null ? "" : sha256;
@@ -68,11 +79,14 @@ public final class ClientRelease {
         this.coreSize = coreOk ? coreSize : 0L;
         this.coreSha256 = coreOk ? BuildInfo.normalizeDigest(coreSha256) : "";
         this.pluginsManifestUrl = pluginsManifestUrl == null ? "" : pluginsManifestUrl.trim();
+        boolean windowsOk = windowsDownloadUrl != null && !windowsDownloadUrl.isBlank() && windowsSize > 0;
+        this.windowsDownloadUrl = windowsOk ? windowsDownloadUrl.trim() : "";
+        this.windowsSize = windowsOk ? windowsSize : 0L;
     }
 
     public ClientRelease withHistory(List<GithubReleaseNotes.Release> history) {
         return new ClientRelease(version, releaseTime, sha256, size, downloadUrl, changeLines, history,
-                coreDownloadUrl, coreSize, coreSha256, pluginsManifestUrl);
+                coreDownloadUrl, coreSize, coreSha256, pluginsManifestUrl, windowsDownloadUrl, windowsSize);
     }
 
     /** 附上同一個 Release 的主程式精簡 jar（下載頁預設按鈕用）。 */
@@ -83,13 +97,19 @@ public final class ClientRelease {
     /** #1488 附上主程式 jar 與它的 sha256（心跳更新一律給主程式）。 */
     public ClientRelease withCore(String coreDownloadUrl, long coreSize, String coreSha256) {
         return new ClientRelease(version, releaseTime, sha256, size, downloadUrl, changeLines, history,
-                coreDownloadUrl, coreSize, coreSha256, pluginsManifestUrl);
+                coreDownloadUrl, coreSize, coreSha256, pluginsManifestUrl, windowsDownloadUrl, windowsSize);
     }
 
     /** #1488 附上同一個 Release 的 {@code plugins.json} 位址（雲端代抓外掛用）。 */
     public ClientRelease withPluginsManifest(String url) {
         return new ClientRelease(version, releaseTime, sha256, size, downloadUrl, changeLines, history,
-                coreDownloadUrl, coreSize, coreSha256, url);
+                coreDownloadUrl, coreSize, coreSha256, url, windowsDownloadUrl, windowsSize);
+    }
+
+    /** #1492 附上同一個 Release 的 Windows 安裝檔（下載頁 Windows 按鈕用）。 */
+    public ClientRelease withWindowsInstaller(String url, long installerSize) {
+        return new ClientRelease(version, releaseTime, sha256, size, downloadUrl, changeLines, history,
+                coreDownloadUrl, coreSize, coreSha256, pluginsManifestUrl, url, installerSize);
     }
 
     public static ClientRelease fromGithub(JsonObject release) {
@@ -110,7 +130,7 @@ public final class ClientRelease {
         for (String jarName : ClientUpdatePolicy.RELEASE_JAR_FILENAMES) {
             ClientRelease found = releaseFromJarAsset(assets, version, published, changes, jarName);
             if (found.isAvailable()) {
-                return withPluginsManifestAsset(withCoreAsset(found, assets), assets)
+                return withWindowsAsset(withPluginsManifestAsset(withCoreAsset(found, assets), assets), assets)
                         .withHistory(List.of(noteFrom(release)));
             }
         }
@@ -171,6 +191,23 @@ public final class ClientRelease {
             }
             long size = asset.has("size") && !asset.get("size").isJsonNull() ? asset.get("size").getAsLong() : 0L;
             return base.withCore(text(asset, "browser_download_url"), size, assetSha256(asset));
+        }
+        return base;
+    }
+
+    /** #1492 找同一版 Release 的 Windows 安裝檔；只收 GitHub Release 下載位址。 */
+    private static ClientRelease withWindowsAsset(ClientRelease base, JsonArray assets) {
+        for (JsonElement el : assets) {
+            if (el == null || !el.isJsonObject()) {
+                continue;
+            }
+            JsonObject asset = el.getAsJsonObject();
+            if (!ClientUpdatePolicy.WINDOWS_INSTALLER_FILENAME.equals(text(asset, "name"))) {
+                continue;
+            }
+            long size = asset.has("size") && !asset.get("size").isJsonNull() ? asset.get("size").getAsLong() : 0L;
+            String url = text(asset, "browser_download_url");
+            return ClientUpdatePolicy.isAllowedClientUpdateUrl(url) ? base.withWindowsInstaller(url, size) : base;
         }
         return base;
     }
@@ -280,6 +317,19 @@ public final class ClientRelease {
 
     public boolean hasPluginsManifest() {
         return !pluginsManifestUrl.isEmpty();
+    }
+
+    /** #1492 Release 有 Windows 安裝檔。 */
+    public boolean hasWindowsInstaller() {
+        return !windowsDownloadUrl.isEmpty() && windowsSize > 0;
+    }
+
+    public String windowsDownloadUrl() {
+        return windowsDownloadUrl;
+    }
+
+    public long windowsSize() {
+        return windowsSize;
     }
 
     public List<String> changeLines() {
