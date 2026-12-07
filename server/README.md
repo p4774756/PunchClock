@@ -12,6 +12,7 @@ Worker 走 HTTP 心跳。主控台以 REST 下指令，WebSocket `/ws/dashboard`
 | ------------ | ------------ | ------ |
 | `GET /` | 任何人 | 個人介紹首頁（#1464） |
 | `GET /download`、`GET /download/app.jar`、`GET /download/XiaoBaobei.jar`、`GET /download/SKLbaby.jar` | 任何人 | 下載頁與 jar 導向 |
+| `GET /api/client-update/plugins.json`、`GET /api/client-update/plugins/{file}` | 任何人 | 開雲端的桌面端改由伺服器代抓最新 Release 的外掛清單與清單內外掛 jar（驗 sha256，#1488） |
 | `GET /login`、`POST /login` | 瀏覽器 | 登入 |
 | `GET /logout` | 任何人 | 說明頁（不會清除 session） |
 | `POST /logout` | 已登入＋CSRF | 登出 |
@@ -42,7 +43,7 @@ Worker 走 HTTP 心跳。主控台以 REST 下指令，WebSocket `/ws/dashboard`
 
 ## 桌面端 jar
 
-心跳帶 `appVersion`。伺服器快取 GitHub `releases/latest`；有較新 Release 且客戶端非 `dev` 時，心跳回應可帶 `update`（`version`、`sha256`、`size`、`path` 等）。`GET /download/app.jar`、`/download/SKLbaby.jar` 302 導向最新 Release jar。
+心跳帶 `appVersion`。伺服器快取 GitHub `releases/latest`；有較新 Release 且客戶端非 `dev` 時，心跳回應可帶 `update`（`version`、`sha256`、`size`、`path` 等；Release 有 `SysHelper-core.jar` 時一律給主程式，#1488）。`GET /download/app.jar`、`/download/SKLbaby.jar` 302 導向最新 Release jar。
 
 下載頁僅提供 `SKLbaby.jar` 下載連結；使用者需自行安裝 Java 11 或以上後執行 jar。
 

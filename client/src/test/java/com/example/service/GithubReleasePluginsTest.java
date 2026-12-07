@@ -43,6 +43,16 @@ public class GithubReleasePluginsTest {
     }
 
     @Test
+    public void prefersCoreJarEvenWithoutPluginsManifest() {
+        // #1488 一律給主程式，不看有沒有外掛清單，也不判斷 App 版本。
+        JsonObject r = release(asset("SysHelper.jar", 13_000_000), asset("SysHelper-core.jar", 1_500_000));
+        UpdateNotice n = GithubReleaseUpdateCheck.parseRelease(r, "4.0.0", List.of());
+        assertNotNull(n);
+        assertEquals(1_500_000, n.size);
+        assertTrue(n.path.endsWith("/SysHelper-core.jar"));
+    }
+
+    @Test
     public void oldStyleReleaseKeepsFullJar() {
         JsonObject r = release(asset("SysHelper.jar", 13_000_000), asset("SKLbaby.jar", 13_000_000));
         UpdateNotice n = GithubReleaseUpdateCheck.parseRelease(r, "4.4.17", List.of());

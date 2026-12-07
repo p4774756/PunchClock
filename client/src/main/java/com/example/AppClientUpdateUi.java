@@ -1,6 +1,7 @@
 package com.example;
 
 import com.example.service.ClientUpdateCoordinator;
+import com.example.service.ClientUpdateDownloader;
 import com.example.service.ClientUpdateInstaller;
 import com.example.plugin.PluginFolder;
 import com.example.plugin.PluginSettingsCoordinator;
@@ -46,6 +47,7 @@ final class AppClientUpdateUi {
   /** 外掛更新已下載、待重新啟動套用的提示；空字串表示沒有。 */
   private volatile String pluginUpdateNote = "";
   private PluginUpdateSync pluginSync;
+  private PluginUpdateSync pluginSyncForTests;
 
   AppClientUpdateUi(App app) {
     this.app = app;
@@ -193,14 +195,15 @@ final class AppClientUpdateUi {
     lastCheckSource = SOURCE_SERVER;
     showUpdateText("正在檢查更新…", "正在透過雲端伺服器檢查…", NightTheme.MUTED);
     refreshUpdateButtons();
-    // #1361 外掛清單只放在 GitHub Release：先安靜同步外掛（失敗不影響），再請伺服器檢查主程式。
+    // #1488 開雲端：外掛清單與外掛都向雲端要（不直接連 GitHub），先安靜同步外掛（失敗不影響），再請伺服器檢查主程式。
+    PluginUpdateSync sync = pluginSync();
     GithubReleaseUpdateCheck check = githubCheck;
     githubExecutor.execute(() -> {
       PluginUpdateSync.Report report = null;
       try {
-        report = syncPlugins(check.check(AppVersion.VERSION).pluginsManifestUrl);
+        report = syncPlugins(sync, pluginManifestUrl(sync, check));
       } catch (GithubReleaseUpdateCheck.CheckException | RuntimeException ex) {
-        app.appendLog("[外掛] 無法透過 GitHub 檢查外掛更新：" + ex.getMessage());
+        app.appendLog("[外掛] 無法檢查外掛更新：" + ex.getMessage());
       }
       final PluginUpdateSync.Report done = report;
       SwingUtilities.invokeLater(() -> {
@@ -211,7 +214,22 @@ final class AppClientUpdateUi {
     });
   }
 
-  private synchronized PluginUpdateSync pluginSync() {
+  /**
+   * #1488 外掛的下載路線跟主程式一致：開雲端（「啟用連線」）走雲端或區網中繼，關雲端直連 GitHub。
+   * 須在 EDT 或已知安全的執行緒呼叫（會讀設定頁的雲端網址）。
+   */
+  synchronized PluginUpdateSync pluginSync() {
+    if (pluginSyncForTests != null) {
+      return pluginSyncForTests;
+    }
+    if (app != null && app.isCloudEnabled()) {
+      ClientUpdateDownloader.Source source = app.updateSource();
+      String base = PluginUpdateSync.normalizeBase(source.url());
+      if (!base.isEmpty()) {
+        return PluginUpdateSync.viaCloud(new PluginFolder(PluginFolder.defaultDir(), app::appendLog),
+                app::appendLog, source.client(), base);
+      }
+    }
     if (pluginSync == null) {
       pluginSync = new PluginUpdateSync(new PluginFolder(PluginFolder.defaultDir(), app::appendLog), app::appendLog);
     }
@@ -220,15 +238,30 @@ final class AppClientUpdateUi {
 
   /** 測試用：換掉外掛同步。 */
   void usePluginSyncForTests(PluginUpdateSync sync) {
-    this.pluginSync = sync;
+    this.pluginSyncForTests = sync;
+  }
+
+  /**
+   * 背景執行緒：外掛清單網址。走雲端時直接用雲端清單，不問 GitHub；直連時問 GitHub Releases。
+   */
+  static String pluginManifestUrl(PluginUpdateSync sync, GithubReleaseUpdateCheck check)
+          throws GithubReleaseUpdateCheck.CheckException {
+    if (sync.viaCloud()) {
+      return sync.cloudManifestUrl();
+    }
+    return check.check(AppVersion.VERSION).pluginsManifestUrl;
   }
 
   /** 背景執行緒呼叫：下載外掛清單、同步有變動的外掛。沒有清單（舊 Release）時回 null。 */
     PluginUpdateSync.Report syncPlugins(String manifestUrl) {
+        return syncPlugins(pluginSync(), manifestUrl);
+    }
+
+    PluginUpdateSync.Report syncPlugins(PluginUpdateSync sync, String manifestUrl) {
         if (manifestUrl == null || manifestUrl.isBlank()) {
             return null;
         }
-        PluginUpdateSync.Report report = pluginSync().run(manifestUrl, AppVersion.VERSION);
+        PluginUpdateSync.Report report = sync.run(manifestUrl, AppVersion.VERSION);
         if (report.manifest != null) {
             latestPluginsManifest = report.manifest;
             pluginCoordinator().setManifest(report.manifest, report.rawJson);
@@ -241,8 +274,9 @@ final class AppClientUpdateUi {
 
     /** 啟動後在背景安靜抓一次 {@code plugins.json}；失敗沿用快取，不彈窗、不出聲。 */
     void startupFetchPluginManifest() {
+        PluginUpdateSync sync = pluginSync();
         githubExecutor.execute(() -> {
-            if (refreshOfficialManifestQuietly() && app.serverRefs.pluginSettingsPanel != null) {
+            if (refreshOfficialManifestQuietly(sync) && app.serverRefs.pluginSettingsPanel != null) {
                 SwingUtilities.invokeLater(app::wirePluginSettingsPanelForManifestRefresh);
             }
         });
@@ -254,8 +288,9 @@ final class AppClientUpdateUi {
      * @param onEdt {@code (fetchedManifest, snapshot)} — {@code fetchedManifest} 為 true 表示本次有抓到並寫入快取
      */
     void rescanPlugins(java.util.function.BiConsumer<Boolean, PluginSettingsCoordinator.Snapshot> onEdt) {
+        PluginUpdateSync sync = pluginSync();
         githubExecutor.execute(() -> {
-            boolean fetched = refreshOfficialManifestQuietly();
+            boolean fetched = refreshOfficialManifestQuietly(sync);
             PluginSettingsCoordinator.Snapshot snapshot = pluginCoordinator().scan();
             if (onEdt != null) {
                 SwingUtilities.invokeLater(() -> onEdt.accept(fetched, snapshot));
@@ -265,12 +300,16 @@ final class AppClientUpdateUi {
 
     /** 安靜下載並套用 {@code plugins.json}；須在背景執行緒呼叫。 */
     boolean refreshOfficialManifestQuietly() {
+        return refreshOfficialManifestQuietly(pluginSync());
+    }
+
+    boolean refreshOfficialManifestQuietly(PluginUpdateSync sync) {
         try {
-            String url = githubCheck.check(AppVersion.VERSION).pluginsManifestUrl;
+            String url = pluginManifestUrl(sync, githubCheck);
             if (url == null || url.isBlank()) {
                 return false;
             }
-            PluginUpdateSync.ManifestFetch fetched = pluginSync().fetchManifestWithBody(url);
+            PluginUpdateSync.ManifestFetch fetched = sync.fetchManifestWithBody(url);
             latestPluginsManifest = fetched.manifest;
             pluginCoordinator().setManifest(fetched.manifest, fetched.rawJson);
             return true;
@@ -283,10 +322,11 @@ final class AppClientUpdateUi {
     }
 
     void downloadOfficialPlugin(PluginsManifest.Entry entry, java.util.function.Consumer<String> onDone) {
+        PluginUpdateSync sync = pluginSync();
         githubExecutor.execute(() -> {
             String message;
             try {
-                pluginSync().downloadOfficial(entry);
+                sync.downloadOfficial(entry);
                 message = "下載完成";
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -356,6 +396,7 @@ final class AppClientUpdateUi {
     showUpdateText("正在檢查更新…", "正在透過 GitHub 檢查更新…", NightTheme.MUTED);
     refreshUpdateButtons();
     GithubReleaseUpdateCheck check = githubCheck;
+    PluginUpdateSync sync = pluginSync();
     githubExecutor.execute(() -> {
       UpdateNotice notice = null;
       String error = null;
@@ -364,7 +405,8 @@ final class AppClientUpdateUi {
         GithubReleaseUpdateCheck.Result result = check.check(AppVersion.VERSION);
         notice = result.notice;
         try {
-          pluginReport = syncPlugins(result.pluginsManifestUrl);
+          // #1488 開雲端時外掛仍走雲端，不直接連 GitHub。
+          pluginReport = syncPlugins(sync, sync.viaCloud() ? sync.cloudManifestUrl() : result.pluginsManifestUrl);
         } catch (RuntimeException ex) {
           app.appendLog("[外掛] 同步外掛失敗：" + ex.getMessage());
         }

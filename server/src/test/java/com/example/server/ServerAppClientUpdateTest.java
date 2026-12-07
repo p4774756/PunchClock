@@ -73,6 +73,20 @@ public class ServerAppClientUpdateTest {
     }
 
     @Test
+    public void heartbeatOffersCoreJarWhenReleaseHasOne() throws Exception {
+        app.stop();
+        String core = "https://github.com/p4774756/PunchClock/releases/download/v1.8.0/SysHelper-core.jar";
+        String coreSha = "c".repeat(64);
+        release = release.withCore(core, 1_593_992L, coreSha);
+        app = new ServerApp(release).start(0);
+        base = "http://127.0.0.1:" + app.port();
+        JsonObject update = heartbeat("1.7.0").getAsJsonObject("update");
+        assertEquals(core, update.get("path").getAsString());
+        assertEquals(1_593_992L, update.get("size").getAsLong());
+        assertEquals(coreSha, update.get("sha256").getAsString());
+    }
+
+    @Test
     public void heartbeatListsReleaseBodyLines() throws Exception {
         JsonObject hb = heartbeat("1.7.0");
         JsonObject update = hb.getAsJsonObject("update");

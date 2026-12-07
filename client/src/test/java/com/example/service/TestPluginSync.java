@@ -15,4 +15,10 @@ public final class TestPluginSync {
                                           PluginUpdater.Downloader downloader, Consumer<String> log) {
         return new PluginUpdateSync(folder, fetcher, downloader, log);
     }
+
+    /** #1488 走雲端的外掛同步（取清單與下載都由測試提供，網址已改成雲端）。 */
+    public static PluginUpdateSync cloud(PluginFolder folder, PluginUpdateSync.TextFetcher fetcher,
+                                         PluginUpdater.Downloader downloader, Consumer<String> log, String base) {
+        return PluginUpdateSync.viaCloud(folder, log, fetcher, downloader, base);
+    }
 }
