@@ -90,8 +90,7 @@ public class AnimeShellPluginNavTest {
 
             // 點卡片 → 直接切進外掛畫面，內容上方出現返回列
             javax.swing.JComponent card = shell.toolsPanelForTests().cardForTests(0);
-            card.dispatchEvent(new MouseEvent(card, MouseEvent.MOUSE_CLICKED, 0,
-                    MouseEvent.BUTTON1_DOWN_MASK, 5, 5, 1, false, MouseEvent.BUTTON1));
+            pressRelease(card, 5, 5, 5, 5);
             assertEquals(4, tabs.getSelectedIndex());
             shell.doLayout();
             assertTrue("返回列把內容往下推", tabs.getY() > 0);
@@ -110,6 +109,57 @@ public class AnimeShellPluginNavTest {
             shell.setCheckInUiVisible(true);
             assertEquals(6, shell.visibleNavSlotCountForTests());
         });
+    }
+
+    /** #1455：第一次進工具頁只送 press + release（沒有 clicked）也要一下就開；放開前移出卡片不開。 */
+    @Test
+    public void toolsCardOpensOnReleaseWithoutClickedEventAndIsNotFocusable() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            JTabbedPane tabs = new JTabbedPane();
+            for (int i = 0; i < 5; i++) {
+                tabs.addTab("t" + i, new JPanel());
+            }
+            AnimeShell shell = new AnimeShell(null, tabs);
+            shell.setExtraNavItems(List.of(new AnimeShell.ExtraNavItem(
+                    TaiwanIdPlugin.ID, TaiwanIdPlugin.NAV_LABEL, "", TaiwanIdPlugin.NAV_ICON, 4)));
+            shell.setSize(ShellDimensions.DEFAULT_WIDTH, ShellDimensions.DEFAULT_HEIGHT);
+            shell.doLayout();
+            Rectangle toolsBox = shell.tabHitBox(3);
+            click(shell, toolsBox.x + toolsBox.width / 2, toolsBox.y + toolsBox.height / 2);
+            assertEquals(5, tabs.getSelectedIndex());
+
+            javax.swing.JComponent card = shell.toolsPanelForTests().cardForTests(0);
+            assertFalse("卡片不搶焦點，第一次點擊才不會被拿去要焦點", card.isFocusable());
+            card.setSize(card.getPreferredSize());
+
+            // 放開前指標移出卡片：不開
+            pressRelease(card, 5, 5, card.getWidth() + 40, card.getHeight() + 40);
+            assertEquals(5, tabs.getSelectedIndex());
+            // 右鍵不開
+            card.dispatchEvent(new MouseEvent(card, MouseEvent.MOUSE_RELEASED, 0,
+                    MouseEvent.BUTTON3_DOWN_MASK, 5, 5, 1, true, MouseEvent.BUTTON3));
+            assertEquals(5, tabs.getSelectedIndex());
+            // 微移但仍在卡片內：開
+            pressRelease(card, 5, 5, 9, 8);
+            assertEquals(4, tabs.getSelectedIndex());
+
+            // 返回後再點一次仍是一下
+            shell.doLayout();
+            click(shell, 20, 8);
+            assertEquals(5, tabs.getSelectedIndex());
+            pressRelease(card, 6, 6, 6, 6);
+            assertEquals(4, tabs.getSelectedIndex());
+        });
+    }
+
+    private static void pressRelease(javax.swing.JComponent card, int px, int py, int rx, int ry) {
+        if (card.getWidth() == 0) {
+            card.setSize(card.getPreferredSize());
+        }
+        card.dispatchEvent(new MouseEvent(card, MouseEvent.MOUSE_PRESSED, 0,
+                MouseEvent.BUTTON1_DOWN_MASK, px, py, 1, false, MouseEvent.BUTTON1));
+        card.dispatchEvent(new MouseEvent(card, MouseEvent.MOUSE_RELEASED, 0,
+                0, rx, ry, 1, false, MouseEvent.BUTTON1));
     }
 
     @Test
