@@ -68,4 +68,16 @@ public class ClientUpdatePolicyTest {
             Files.deleteIfExists(file);
         }
     }
+
+    @Test
+    public void onlyPluginAwareClientsMayUpdateWithCoreJar() {
+        assertTrue(ClientUpdatePolicy.canUpdateWithCoreOnly("4.4.21"));
+        assertTrue(ClientUpdatePolicy.canUpdateWithCoreOnly("4.4.28"));
+        assertTrue(ClientUpdatePolicy.canUpdateWithCoreOnly("5.0.0"));
+        assertFalse(ClientUpdatePolicy.canUpdateWithCoreOnly("4.4.20"));
+        assertFalse(ClientUpdatePolicy.canUpdateWithCoreOnly("4.3.2"));
+        assertFalse(ClientUpdatePolicy.canUpdateWithCoreOnly("dev"));
+        assertFalse(ClientUpdatePolicy.canUpdateWithCoreOnly(""));
+        assertFalse(ClientUpdatePolicy.canUpdateWithCoreOnly(null));
+    }
 }

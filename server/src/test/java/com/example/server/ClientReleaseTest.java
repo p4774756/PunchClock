@@ -92,6 +92,13 @@ public class ClientReleaseTest {
         assertEquals(1593992L, release.updateSize());
         assertEquals(coreDigest, release.updateSha256());
         assertEquals(base + "plugins.json", release.pluginsManifestUrl());
+        // 4.4.21 以前的舊版外掛內建在主程式裡，更新要給完整包，不然會失去所有外掛
+        assertEquals(base + "SysHelper-core.jar", release.updateDownloadUrl("4.4.21"));
+        assertEquals(base + "SysHelper.jar", release.updateDownloadUrl("4.4.20"));
+        assertEquals(6703178L, release.updateSize("4.4.20"));
+        assertEquals(DIGEST, release.updateSha256("4.4.20"));
+        assertEquals(base + "SysHelper.jar", release.updateDownloadUrl("dev"));
+        assertEquals(base + "SysHelper.jar", release.updateDownloadUrl(""));
         assertFalse(release.hasWindowsInstaller());
         // 下載頁的完整包資訊不變
         assertEquals(6703178L, release.size());

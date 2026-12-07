@@ -73,17 +73,26 @@ public class ServerAppClientUpdateTest {
     }
 
     @Test
-    public void heartbeatOffersCoreJarWhenReleaseHasOne() throws Exception {
+    public void heartbeatOffersCoreJarToPluginAwareClientsAndFullJarToOlderOnes() throws Exception {
         app.stop();
-        String core = "https://github.com/p4774756/PunchClock/releases/download/v1.8.0/SysHelper-core.jar";
+        String core = "https://github.com/p4774756/PunchClock/releases/download/v4.4.29/SysHelper-core.jar";
         String coreSha = "c".repeat(64);
-        release = release.withCore(core, 1_593_992L, coreSha);
+        release = new ClientRelease("4.4.29", "2026-12-07T09:00:00Z", SHA, 12_345L, DOWNLOAD, List.of("修正"))
+                .withCore(core, 1_593_992L, coreSha);
         app = new ServerApp(release).start(0);
         base = "http://127.0.0.1:" + app.port();
-        JsonObject update = heartbeat("1.7.0").getAsJsonObject("update");
+        // 4.4.21 起的更新器會自己補外掛：只給主程式
+        JsonObject update = heartbeat("4.4.27").getAsJsonObject("update");
         assertEquals(core, update.get("path").getAsString());
         assertEquals(1_593_992L, update.get("size").getAsLong());
         assertEquals(coreSha, update.get("sha256").getAsString());
+        // 更舊的版本外掛內建在主程式裡，只拿主程式會失去全部外掛：改給含外掛的完整包
+        for (String old : new String[] {"4.4.20", "4.4.12", "4.3.2"}) {
+            JsonObject full = heartbeat(old).getAsJsonObject("update");
+            assertEquals(old, DOWNLOAD, full.get("path").getAsString());
+            assertEquals(old, SHA, full.get("sha256").getAsString());
+            assertEquals(old, 12_345L, full.get("size").getAsLong());
+        }
     }
 
     @Test

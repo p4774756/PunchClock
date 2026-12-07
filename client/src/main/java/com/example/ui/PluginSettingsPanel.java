@@ -65,6 +65,11 @@ public final class PluginSettingsPanel extends JPanel {
     static final String CHECK_UPDATE_LABEL = "檢查更新";
     static final String UPDATE_LABEL = "更新";
     static final String UPDATE_ALL_LABEL = "全部更新";
+    static final String INSTALL_ALL_LABEL = "全部安裝";
+    static final String STATUS_AVAILABLE = "尚未安裝";
+    static final String EMPTY_NONE = "目前沒有已安裝的外掛。請連上網路後按上方「檢查更新」，取得可安裝的官方外掛清單。";
+    static final String EMPTY_HINT = "目前沒有已安裝的外掛。可安裝的官方外掛會列在下方；"
+            + "沒有看到時，請連上網路後按上方「檢查更新」。";
     private final JLabel notes = new CompactShellPanels.WrappingLabel("").trackWidth();
     private final JLabel catalogStatus = new JLabel();
     private final JPanel rows = new JPanel();
@@ -75,6 +80,10 @@ public final class PluginSettingsPanel extends JPanel {
     /** #1512 有新版的外掛：id → 新版版號（例如 {@code v1.2.0}）。 */
     private final Map<String, String> pluginUpdates = new LinkedHashMap<>();
     private final Map<String, CandyButton> updateButtons = new LinkedHashMap<>();
+    private final CandyButton installAllButton = new CandyButton(INSTALL_ALL_LABEL, CandyButton.Variant.SECONDARY,
+            CandyButton.Size.COMPACT);
+    private final List<String> availableIds = new ArrayList<>();
+    private Runnable onInstallAll = () -> { };
     private boolean updatesBusy;
     private final List<String> catalogRowIds = new ArrayList<>();
     private final Map<String, JComponent> nameCells = new LinkedHashMap<>();
@@ -120,6 +129,11 @@ public final class PluginSettingsPanel extends JPanel {
         updateAllButton.setVisible(false);
         updateAllButton.setName("pluginUpdateAll");
         updateAllButton.addActionListener(e -> onUpdateAll.run());
+        installAllButton.setFont(UiFonts.chinesePlain(11));
+        installAllButton.setFocusable(false);
+        installAllButton.setVisible(false);
+        installAllButton.setName("pluginInstallAll");
+        installAllButton.addActionListener(e -> onInstallAll.run());
         catalogStatus.setFont(mainFont);
         catalogStatus.setForeground(NightTheme.MUTED);
         catalogStatus.setVisible(false);
@@ -131,6 +145,9 @@ public final class PluginSettingsPanel extends JPanel {
         tools.add(Box.createHorizontalStrut(8));
         // #1512 有 2 個以上外掛有新版時才出現
         tools.add(updateAllButton);
+        tools.add(Box.createHorizontalStrut(8));
+        // 有 2 個以上官方外掛還沒安裝時才出現
+        tools.add(installAllButton);
         tools.add(Box.createHorizontalStrut(8));
         tools.add(catalogStatus);
         // #1430 需要重新啟動時，「立即重啟」緊貼在狀態文字旁（頁面最上方），不要藏在頁尾
@@ -208,13 +225,33 @@ public final class PluginSettingsPanel extends JPanel {
         nameLabels.clear();
         lastNameCol = lastStatusCol = lastButtonCol = -1;
         rows.removeAll();
+        availableIds.clear();
         if (catalog == null || catalog.isEmpty()) {
             showEmpty();
+            refreshInstallAll();
             return;
         }
         boolean first = true;
+        boolean anyInstalled = false;
+        for (PluginCatalog.Row row : catalog) {
+            if (row.kind == PluginCatalog.RowKind.ACTIVE) {
+                anyInstalled = true;
+            }
+        }
+        if (!anyInstalled) {
+            JLabel hint = new CompactShellPanels.WrappingLabel(EMPTY_HINT).trackWidth();
+            hint.setFont(mainFont);
+            hint.setForeground(NightTheme.MUTED);
+            hint.setName("pluginEmptyHint");
+            hint.setAlignmentX(LEFT_ALIGNMENT);
+            rows.add(hint);
+            rows.add(Box.createVerticalStrut(8));
+        }
         for (PluginCatalog.Row row : catalog) {
             catalogRowIds.add(row.id);
+            if (row.kind == PluginCatalog.RowKind.OFFICIAL_AVAILABLE) {
+                availableIds.add(row.id);
+            }
             if (row.official) {
                 officialPluginIds.add(row.id);
             }
@@ -239,9 +276,28 @@ public final class PluginSettingsPanel extends JPanel {
             first = false;
             rows.add(buildCatalogRow(row));
         }
+        refreshInstallAll();
         alignColumnSizes(true);
         rows.revalidate();
         rows.repaint();
+    }
+
+    private void refreshInstallAll() {
+        installAllButton.setVisible(availableIds.size() >= 2);
+        installAllButton.setEnabled(!updatesBusy);
+    }
+
+    /** 尚未安裝的官方外掛 id（外掛頁「全部安裝」用）。 */
+    public List<String> availableIds() {
+        return java.util.Collections.unmodifiableList(new ArrayList<>(availableIds));
+    }
+
+    public CandyButton installAllButton() {
+        return installAllButton;
+    }
+
+    public void setInstallAllHandler(Runnable handler) {
+        this.onInstallAll = handler == null ? () -> { } : handler;
     }
 
     /** 「檢查更新」：重掃本機資料夾並檢查線上外掛清單（#1512）。 */
@@ -296,6 +352,7 @@ public final class PluginSettingsPanel extends JPanel {
     private void refreshUpdateControls() {
         updateAllButton.setVisible(pluginUpdates.size() >= 2);
         updateAllButton.setEnabled(!updatesBusy);
+        installAllButton.setEnabled(!updatesBusy);
         checkUpdateButton.setEnabled(!updatesBusy);
         for (Map.Entry<String, CandyButton> e : updateButtons.entrySet()) {
             e.getValue().setVisible(pluginUpdates.containsKey(e.getKey()));
@@ -535,7 +592,7 @@ public final class PluginSettingsPanel extends JPanel {
         nameLabels.clear();
         lastNameCol = lastStatusCol = lastButtonCol = -1;
         rows.removeAll();
-        JLabel empty = new JLabel("目前沒有可設定的外掛");
+        JLabel empty = new JLabel(EMPTY_NONE);
         empty.setFont(mainFont);
         empty.setForeground(NightTheme.MUTED);
         empty.setAlignmentX(LEFT_ALIGNMENT);
@@ -589,7 +646,8 @@ public final class PluginSettingsPanel extends JPanel {
 
         JComponent nameCell = buildNameCell(id, name, description, null);
         JPanel buttonCell;
-        if (row.kind == PluginCatalog.RowKind.OFFICIAL_REMOVED) {
+        if (row.kind == PluginCatalog.RowKind.OFFICIAL_REMOVED
+                || row.kind == PluginCatalog.RowKind.OFFICIAL_AVAILABLE) {
             buttonCell = buildButtonCell(id, actionButton(DOWNLOAD_LABEL, () -> onDownload.accept(id)));
         } else if (row.kind == PluginCatalog.RowKind.DISCOVERED_NEW
                 || row.kind == PluginCatalog.RowKind.DISCOVERED_SKIPPED) {
@@ -866,6 +924,13 @@ public final class PluginSettingsPanel extends JPanel {
     }
 
     private String catalogVersionText(PluginCatalog.Row row) {
+        if (row.kind == PluginCatalog.RowKind.OFFICIAL_AVAILABLE) {
+            StringBuilder text = new StringBuilder("官方 · ").append(STATUS_AVAILABLE);
+            if (!row.version.isEmpty()) {
+                text.append(" · ").append(row.version);
+            }
+            return text.toString();
+        }
         if (row.kind == PluginCatalog.RowKind.OFFICIAL_REMOVED) {
             StringBuilder text = new StringBuilder("官方 · ").append(STATUS_REMOVED);
             if (!row.version.isEmpty()) {

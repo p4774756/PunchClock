@@ -21,7 +21,7 @@
     </header>
     <div class="download-body">
       <p>在此下載 Oki Reef 的桌面端 SysHelper jar。請先安裝 Java，再以 jar 啟動。</p>
-      <p class="download-core-note" data-download-core-note{{CORE_HIDDEN}}>預設是精簡版，只有主程式，檔案小；需要的工具之後在 App 裡再下載。</p>
+      <p class="download-core-note" data-download-core-note{{CORE_HIDDEN}}>預設是精簡版，只有主程式、不含任何外掛工具，檔案小；啟動後到「設定 → 外掛」按「下載安裝」才會有工具。想直接擁有全部工具，請改下載下方的完整版。</p>
       <div class="download-actions" data-download-actions>
         <a class="download-btn download-btn-jar" data-download-jar href="{{JAR_DOWNLOAD_URL}}" target="_blank" rel="noopener noreferrer"{{JAR_HIDDEN}}>下載 {{JAR_FILENAME}}</a><span class="download-size" data-download-jar-size{{SIZE_HIDDEN}}>約 {{CLIENT_SIZE}}</span>
         <a class="download-btn download-btn-win" data-download-win href="{{WIN_URL}}" target="_blank" rel="noopener noreferrer"{{WIN_HIDDEN}}>Windows 版（exe）</a><span class="download-size" data-download-win-size{{WIN_HIDDEN}}>約 {{WIN_SIZE}}・不用裝 Java</span>
@@ -36,7 +36,7 @@
         <li>下載完成後在 Finder 或檔案總管找到 jar 檔。</li>
         <li>第一次執行請在 jar 上<strong>右鍵 → 打開</strong>，通過安全性提示。</li>
         <li>之後可在終端機執行：<code class="download-cmd">java -Xdock:name=SysHelper -jar {{JAR_FILENAME}}</code></li>
-        <li class="download-core-step"{{CORE_HIDDEN}}>打開後如果需要其他工具，到「設定 → 外掛」下載；不下載也能正常使用連線、設定與更新。</li>
+        <li class="download-core-step"{{CORE_HIDDEN}}>精簡版打開後沒有外掛工具：到「設定 → 外掛」按「檢查更新」，再按各外掛的「下載安裝」（或「全部安裝」）；不下載也能正常使用連線、設定與更新。</li>
       </ol>
     </div>
   </section>

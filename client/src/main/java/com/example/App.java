@@ -894,6 +894,11 @@ public class App extends JFrame {
             wirePluginSettingsPanel(external);
         });
         panel.setDownloadHandler(id -> startOfficialPluginDownload(panel, id));
+        panel.setInstallAllHandler(() -> {
+            for (String id : panel.availableIds()) {
+                startOfficialPluginDownload(panel, id);
+            }
+        });
     }
 
     private static java.util.List<String> pluginLoadNotes(java.util.List<String> skipped) {

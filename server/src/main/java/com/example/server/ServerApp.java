@@ -520,10 +520,11 @@ public final class ServerApp {
             Map<String, Object> update = new LinkedHashMap<>();
             update.put("version", clientRelease.version());
             update.put("releaseTime", clientRelease.releaseTime());
-            // #1488 一律給主程式 jar（外掛由 plugins.json 各自更新）；Release 沒附主程式才退回完整包。
-            update.put("sha256", clientRelease.updateSha256());
-            update.put("size", clientRelease.updateSize());
-            update.put("path", clientRelease.updateDownloadUrl());
+            // #1488 給主程式 jar（外掛由 plugins.json 各自更新）；Release 沒附主程式才退回完整包。
+            // 4.4.21 以前的舊版外掛內建在主程式裡、不會自己補外掛，所以改給含外掛的完整包。
+            update.put("sha256", clientRelease.updateSha256(appVersion));
+            update.put("size", clientRelease.updateSize(appVersion));
+            update.put("path", clientRelease.updateDownloadUrl(appVersion));
             if (!clientRelease.changeLines().isEmpty()) {
                 update.put("changes", clientRelease.changeLines());
             }

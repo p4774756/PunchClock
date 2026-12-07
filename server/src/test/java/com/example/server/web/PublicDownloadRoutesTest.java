@@ -132,6 +132,8 @@ public class PublicDownloadRoutesTest {
         assertTrue(body.contains("java -Xdock:name=SysHelper -jar SysHelper-core.jar"));
         assertFalse("指令只該出現精簡版檔名", body.contains("<code class=\"download-cmd\">java -Xdock:name=SysHelper -jar SysHelper.jar"));
         assertTrue(body.contains("設定 → 外掛"));
+        assertTrue("要明說精簡版不含任何外掛", body.contains("不含任何外掛工具"));
+        assertTrue(body.contains("下載安裝"));
         // 完整版是次要連結，大小各自標示
         assertTrue(body.contains("<a href=\"" + SYSHELPER_DOWNLOAD + "\" target=\"_blank\" rel=\"noopener noreferrer\">完整版 SysHelper.jar</a>"));
         assertTrue(body.contains("約 6.2 MB"));
