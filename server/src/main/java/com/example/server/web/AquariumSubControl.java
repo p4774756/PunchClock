@@ -68,6 +68,11 @@ public final class AquariumSubControl {
         }
 
         @Override
+        public int dir() {
+            return dir;
+        }
+
+        @Override
         public double[] positionAt(long now) {
             if (!hasPose) {
                 return null;
@@ -168,6 +173,12 @@ public final class AquariumSubControl {
         return Outcome.OK;
     }
 
+    /** #1516 自己那台目前的深度；沒開回 null。 */
+    public synchronized Double depthOf(String clientId) {
+        Boat b = clientId == null ? null : boats.get(clientId);
+        return b == null ? null : b.z;
+    }
+
     /** #1516 更新自己那台的深度 z（0..1）；沒開回 false。舊版 App／網頁不送 z 時不會呼叫，維持原值。 */
     public synchronized boolean setDepth(String clientId, double z) {
         Boat b = clientId == null ? null : boats.get(clientId);
@@ -234,6 +245,42 @@ public final class AquariumSubControl {
             seq++;
         }
         return events;
+    }
+
+    /** #1517 用道具的結果與事件。 */
+    public static final class UseResult {
+        public final String outcome;
+        public final List<Map<String, Object>> events;
+
+        UseResult(String outcome, List<Map<String, Object>> events) {
+            this.outcome = outcome;
+            this.events = events;
+        }
+    }
+
+    /** #1517 按下／放開 F 用道具；沒開艇 outcome 為 NO_BOAT。 */
+    public synchronized UseResult useItem(String clientId, boolean press) {
+        long now = clock.getAsLong();
+        Boat b = clientId == null ? null : boats.get(clientId);
+        if (b == null) {
+            return new UseResult("NO_BOAT", java.util.Collections.emptyList());
+        }
+        b.lastInputAt = now;
+        List<Map<String, Object>> events = new ArrayList<>();
+        AquariumBattle.Use u = battle.use(b, boats.values(), press, now, events);
+        if (!events.isEmpty()) {
+            seq++;
+        }
+        return new UseResult(u.name(), events);
+    }
+
+    /** 測試用：直接放一顆道具泡泡。 */
+    synchronized void spawnItemForTests(String kind, double nx, double u) {
+        battle.spawnForTests(kind, nx, u, clock.getAsLong());
+    }
+
+    synchronized AquariumBattle battleForTests() {
+        return battle;
     }
 
     /** 測試用：場上的判定魚雷數。 */
@@ -401,6 +448,8 @@ public final class AquariumSubControl {
             subs.add(s);
         }
         m.put("subs", subs);
+        // #1517 場上物件（道具泡泡、水雷、追蹤泡泡）
+        m.put("objects", battle.objects(now));
         return m;
     }
 

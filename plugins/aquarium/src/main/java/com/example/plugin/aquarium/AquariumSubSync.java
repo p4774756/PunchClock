@@ -63,6 +63,21 @@ final class AquariumSubSync {
         /** #1513 伺服器支援對戰（快照帶 maxHp）。 */
         boolean battle;
         int maxHp = 6;
+        /** #1517 場上物件：道具泡泡、水雷、追蹤泡泡。 */
+        java.util.List<Obj> items = new java.util.ArrayList<>();
+        java.util.List<Obj> mines = new java.util.ArrayList<>();
+        java.util.List<Obj> homing = new java.util.ArrayList<>();
+    }
+
+    /** #1517 場上的一個物件（相對座標）。 */
+    static final class Obj {
+        String id;
+        String kind;
+        String by;
+        double nx;
+        double u;
+        double dx;
+        double du;
     }
 
     /** #1466 快照裡的一台潛水艇（不含任何 clientId）。 */
@@ -85,6 +100,12 @@ final class AquariumSubSync {
         boolean sunk;
         boolean invul;
         int sinks;
+        /** #1517 手上的道具（null＝沒有）、剩餘次數、蓄力中、護盾、被聲納震到。 */
+        String item;
+        int charges;
+        boolean charging;
+        boolean shield;
+        boolean stunned;
     }
 
     /** #1466 別人的一台：外插後的位置與色號。 */
@@ -209,6 +230,12 @@ final class AquariumSubSync {
             s.subs = new java.util.ArrayList<>();
             s.max = (int) num(o, "max", 4);
             s.battle = o.has("maxHp");
+            JsonElement objs = o.get("objects");
+            if (objs != null && objs.isJsonObject()) {
+                parseObjs(objs.getAsJsonObject().get("items"), s.items, true);
+                parseObjs(objs.getAsJsonObject().get("mines"), s.mines, false);
+                parseObjs(objs.getAsJsonObject().get("homing"), s.homing, false);
+            }
             s.maxHp = Math.max(1, Math.min(12, (int) num(o, "maxHp", 6)));
             for (JsonElement e : subs.getAsJsonArray()) {
                 if (!e.isJsonObject() || s.subs.size() >= 16) {
@@ -240,6 +267,12 @@ final class AquariumSubSync {
                 boat.sunk = bool(b, "sunk");
                 boat.invul = bool(b, "invul");
                 boat.sinks = Math.max(0, Math.min(9999, (int) num(b, "sinks", 0)));
+                String item = str(b, "item");
+                boat.item = item != null && KNOWN_ITEMS.contains(item) ? item : null;
+                boat.charges = Math.max(0, Math.min(9, (int) num(b, "charges", 0)));
+                boat.charging = bool(b, "charging");
+                boat.shield = bool(b, "shield");
+                boat.stunned = bool(b, "stunned");
                 s.subs.add(boat);
             }
         }
@@ -251,6 +284,37 @@ final class AquariumSubSync {
             return parse(JsonParser.parseString(json));
         } catch (RuntimeException e) {
             return null;
+        }
+    }
+
+    static final java.util.Set<String> KNOWN_ITEMS = new java.util.HashSet<>(
+            java.util.Arrays.asList("laser", "homing", "mine", "sonar", "shield"));
+
+    private static void parseObjs(JsonElement arr, java.util.List<Obj> out, boolean needKind) {
+        if (arr == null || !arr.isJsonArray()) {
+            return;
+        }
+        for (JsonElement e : arr.getAsJsonArray()) {
+            if (!e.isJsonObject() || out.size() >= 32) {
+                continue;
+            }
+            JsonObject o = e.getAsJsonObject();
+            String id = str(o, "id");
+            if (id == null || id.isEmpty() || id.length() > 24) {
+                continue;
+            }
+            Obj x = new Obj();
+            x.id = id;
+            x.kind = str(o, "kind");
+            if (needKind && (x.kind == null || !KNOWN_ITEMS.contains(x.kind))) {
+                continue;
+            }
+            x.by = str(o, "by");
+            x.nx = clamp(num(o, "nx", 0), 0, 1);
+            x.u = clamp(num(o, "u", 0), 0, 1);
+            x.dx = clamp(num(o, "dx", 1), -1, 1);
+            x.du = clamp(num(o, "du", 0), -1, 1);
+            out.add(x);
         }
     }
 
@@ -349,6 +413,11 @@ final class AquariumSubSync {
     /** #1513 伺服器支援潛水艇對戰。 */
     boolean battle() {
         return snap != null && snap.subs != null && snap.battle;
+    }
+
+    /** #1517 目前快照的場上物件；沒有時回 null。 */
+    Snap snapForBattle() {
+        return snap != null && snap.battle ? snap : null;
     }
 
     int maxHp() {

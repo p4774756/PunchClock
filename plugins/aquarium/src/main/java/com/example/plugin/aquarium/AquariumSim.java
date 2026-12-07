@@ -809,7 +809,8 @@ public final class AquariumSim {
             }
             AquariumSubmarine hitSub = null;
             for (AquariumSubmarine m : battle ? java.util.Collections.<AquariumSubmarine>emptyList() : allSubs()) {
-                if (m != t.owner && m.hit(t.x, t.y, 1)) {
+                // #1516 前後深度差太多就擦身而過（對戰時交給伺服器判定，同一個門檻）
+                if (m != t.owner && AquariumZ.sameLane(m.z, t.z) && m.hit(t.x, t.y, 1)) {
                     hitSub = m;
                     break;
                 }

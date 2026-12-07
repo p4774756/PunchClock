@@ -171,6 +171,10 @@ final class AquariumArt {
         drawNightShade(g, scene, fx, w, h);
         // #1469 頭燈畫在夜燈調暗之後，夜裡才看得出光錐
         drawHeadlights(g, sim, time, h);
+        // #1517 護盾罩與雷射蓄力光畫在頭燈之後（不然被光錐蓋住）
+        for (AquariumSubmarine m : sim.allSubs()) {
+            AquariumBattleArt.drawAura(g, m, time);
+        }
         int murk = murkAlpha(state);
         if (murk > 0) {
             g.setColor(new Color(MURK.getRed(), MURK.getGreen(), MURK.getBlue(), murk));

@@ -76,6 +76,9 @@ public final class AquariumPanel extends JPanel {
     /** #1514 駕駛提示：順便告訴大家空白鍵可以發射；窄的時候改用短版。 */
     static final String NOTE_DRIVE = "方向鍵／WASD 駕駛 · 空白鍵 發射";
     static final String NOTE_DRIVE_SHORT = "方向鍵/WASD 駕駛 · 空白 發射";
+    /** #1517 手上有道具時的提示尾巴。 */
+    static final String NOTE_ITEM = " · F 使用道具";
+    static final String NOTE_ITEM_SHORT = " · F 道具";
     /** #1514 「魚雷」鈕 tooltip：註明快捷鍵。 */
     static final String TORPEDO_TIP = "潛水艇發射泡泡魚雷（快捷鍵：空白鍵）：不傷魚，打到魚只會嚇散，打到別人的潛水艇會震開";
     static final String NOTE_OTHER = "有人正在駕駛潛水艇";
@@ -137,6 +140,9 @@ public final class AquariumPanel extends JPanel {
     private final AquariumBattleView battleView = new AquariumBattleView();
     /** #1515 「魚雷」鈕：只有駕駛自己的潛水艇時才出現。 */
     private CandyButton torpedoButton;
+    /** #1517 「道具」鈕。 */
+    private CandyButton itemButton;
+    private boolean itemKeyDown;
     /** #1515 視窗是否縮小到工作列（測試可替換）。 */
     private java.util.function.BooleanSupplier iconified = this::windowIconified;
     private java.awt.Window watchedWindow;
@@ -279,6 +285,14 @@ public final class AquariumPanel extends JPanel {
         torpedo.addActionListener(e -> fireTorpedo());
         torpedo.setVisible(false);
         torpedoButton = torpedo;
+        // #1517 道具鈕：駕駛中、手上有道具時才出現（同魚雷鈕規則）；快捷鍵 F
+        CandyButton itemBtn = new CandyButton("道具", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
+        itemBtn.setFont(UiFonts.chinesePlain(12));
+        itemBtn.setFocusable(false);
+        itemBtn.setToolTipText("使用撿到的道具（快捷鍵：F；雷射要按住蓄力約 1 秒再放開）");
+        itemBtn.addActionListener(e -> useItemByButton());
+        itemBtn.setVisible(false);
+        itemButton = itemBtn;
         CandyButton soundToggle = new CandyButton("音效", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
         soundToggle.setFont(UiFonts.chinesePlain(12));
         soundToggle.setFocusable(false);
@@ -291,6 +305,7 @@ public final class AquariumPanel extends JPanel {
         sound.setEnabled(loadBoolean(foodPrefs, PREF_SOUND));
         styleSoundButton();
         JPanel buttons = clearPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        buttons.add(itemBtn);
         buttons.add(torpedo);
         buttons.add(release);
         buttons.add(soundToggle);
@@ -447,6 +462,8 @@ public final class AquariumPanel extends JPanel {
         time += dt;
         updateSub();
         battleView.stepOwnSinking(sim, dt);
+        battleView.setReduced(lowPower);
+        battleView.step(sim, dt);
         sim.step(dt);
         light.step(dt);
         depth.step(dt);
@@ -460,6 +477,8 @@ public final class AquariumPanel extends JPanel {
         Graphics2D g = canvas.createGraphics();
         try {
             AquariumArt.paint(g, sim, state, time, light, depth);
+            // #1517 道具泡泡、水雷、追蹤泡泡、雷射與聲納特效
+            AquariumBattleArt.drawObjects(g, sim, battleView, time, lowPower);
         } finally {
             g.dispose();
         }
@@ -928,7 +947,12 @@ public final class AquariumPanel extends JPanel {
                 return "scrub";
             case "torpedo": {
                 double d = jsonNumber(o, "dir");
-                sim.launchTorpedo(x, y, !Double.isNaN(d) && d < 0 ? -1 : 1, null);
+                AquariumTorpedo rt = sim.launchTorpedo(x, y, !Double.isNaN(d) && d < 0 ? -1 : 1, null);
+                // #1516 新伺服器會附發射那台的深度；舊伺服器沒有就維持 NaN（不擋）
+                double rz = jsonNumber(o, "z");
+                if (rt != null && Double.isFinite(rz)) {
+                    rt.z = Math.max(0, Math.min(1, rz));
+                }
                 sound.playTorpedo();
                 return "torpedo";
             }
@@ -1343,6 +1367,54 @@ public final class AquariumPanel extends JPanel {
         styleLowPowerButton();
     }
 
+    /** #1517 送出用道具（press／release）；判定在伺服器。沒有道具、沉沒或沒同步時安靜略過。 */
+    boolean sendItem(String phase) {
+        if (!subSession || subSync == null || !subSync.battle()) {
+            return false;
+        }
+        if ("press".equals(phase) && (sim.sub().item == null || sim.sub().sunk)) {
+            return false;
+        }
+        lastInputAt = clockMs.getAsLong();
+        JsonObject o = new JsonObject();
+        o.addProperty("phase", phase);
+        if (itemProbe != null) {
+            itemProbe.accept(phase);
+            return true;
+        }
+        sendSub("item", o);
+        return true;
+    }
+
+    private Consumer<String> itemProbe;
+
+    void setItemProbeForTests(Consumer<String> probe) {
+        itemProbe = probe;
+    }
+
+    boolean itemButtonVisibleForTests() {
+        return itemButton != null && itemButton.isVisible();
+    }
+
+    AquariumBattleView battleViewForTests() {
+        return battleView;
+    }
+
+    /** 「道具」鈕：雷射自動蓄力 1 秒後放開，其他道具按一下就用。 */
+    private void useItemByButton() {
+        String item = sim.sub().item;
+        if (!sendItem("press")) {
+            return;
+        }
+        if ("laser".equals(item)) {
+            Timer t = new Timer((int) (1_000L), e -> sendItem("release"));
+            t.setRepeats(false);
+            t.start();
+        } else {
+            sendItem("release");
+        }
+    }
+
     static String peaceText(boolean on) {
         return on ? "和平模式：開" : "和平模式：關";
     }
@@ -1600,6 +1672,7 @@ public final class AquariumPanel extends JPanel {
         switch (event) {
             case "sub":
                 subSync.applySnapshot(json);
+                battleView.syncObjects(sim, subSync);
                 break;
             case "viewers":
                 if (json.isJsonObject() && json.getAsJsonObject().has("count")) {
@@ -1624,7 +1697,7 @@ public final class AquariumPanel extends JPanel {
                 break;
             case "battle":
                 if (json.isJsonObject()) {
-                    String kind = AquariumBattleView.applyEvent(sim, subSync, json.getAsJsonObject(),
+                    String kind = battleView.applyItemEvent(sim, subSync, json.getAsJsonObject(),
                             subSession && subSync.multi());
                     if ("hit".equals(kind)) {
                         sound.playTorpedoHit();
@@ -1669,6 +1742,7 @@ public final class AquariumPanel extends JPanel {
                     SwingUtilities.invokeLater(() -> {
                         if (stream != null && stream.api() == api) {
                             subSync.handleResponse(r.status, r.body);
+                            battleView.syncObjects(sim, subSync);
                             updateNote();
                         }
                     });
@@ -1793,7 +1867,8 @@ public final class AquariumPanel extends JPanel {
         } else if (subSession || view.isFocusOwner()) {
             AquariumSubSync.Boat mine = subSession && multi ? subSync.mine() : null;
             String boat = mine == null ? "" : "（" + AquariumSubTint.name(mine.slot) + "色 " + mine.label + "）";
-            text = driveNote(boat, note.getWidth(), note.getFontMetrics(note.getFont()));
+            text = driveNote(boat, subSession && sim.sub().item != null, note.getWidth(),
+                    note.getFontMetrics(note.getFont()));
         } else if (live && !lastFailed) {
             text = NOTE_SYNCED;
         } else if (live) {
@@ -1809,6 +1884,11 @@ public final class AquariumPanel extends JPanel {
             peaceToggle.setVisible(battleOn);
             peaceToggle.getParent().revalidate();
         }
+        boolean showItem = subSession && sim.sub().item != null && !sim.sub().sunk;
+        if (itemButton != null && itemButton.isVisible() != showItem) {
+            itemButton.setVisible(showItem);
+            itemButton.getParent().revalidate();
+        }
         // #1515 「魚雷」鈕只在駕駛自己的潛水艇時出現
         if (torpedoButton != null && torpedoButton.isVisible() != subSession) {
             torpedoButton.setVisible(subSession);
@@ -1821,11 +1901,16 @@ public final class AquariumPanel extends JPanel {
      * 放不下改短版；還沒排版（寬度 0）時用完整版。
      */
     static String driveNote(String boat, int width, java.awt.FontMetrics fm) {
-        String full = NOTE_DRIVE + boat;
+        return driveNote(boat, false, width, fm);
+    }
+
+    /** #1517 手上有道具時多一段「F 使用道具」（窄的時候「F 道具」）。 */
+    static String driveNote(String boat, boolean item, int width, java.awt.FontMetrics fm) {
+        String full = NOTE_DRIVE + (item ? NOTE_ITEM : "") + boat;
         if (width <= 0 || fm == null || fm.stringWidth(full) <= width) {
             return full;
         }
-        return NOTE_DRIVE_SHORT + boat;
+        return NOTE_DRIVE_SHORT + (item ? NOTE_ITEM_SHORT : "") + boat;
     }
 
     AquariumSim simForTests() {
@@ -2058,6 +2143,19 @@ public final class AquariumPanel extends JPanel {
                 case KeyEvent.VK_Q:
                     in.shallower = down;
                     return true;
+                case KeyEvent.VK_F:
+                    // #1517 駕駛時 F 使用道具（雷射：按住蓄力、放開發射）；沒在開就不攔
+                    if (!subSession) {
+                        return false;
+                    }
+                    if (down && !itemKeyDown) {
+                        itemKeyDown = true;
+                        sendItem("press");
+                    } else if (!down && itemKeyDown) {
+                        itemKeyDown = false;
+                        sendItem("release");
+                    }
+                    return true;
                 case KeyEvent.VK_SPACE:
                     // #1468 駕駛時空白鍵發射泡泡魚雷；沒在開就不攔（不影響其他用途）
                     if (!subSession) {
@@ -2075,6 +2173,7 @@ public final class AquariumPanel extends JPanel {
         /** 焦點離開水族箱：放掉所有按鍵、交還潛水艇，按鍵不會影響其他欄位。 */
         void onFocusLost() {
             setFocusable(false);
+            itemKeyDown = false;
             pointer.cancel();
             sim.subInput().clear();
             endSession(true);

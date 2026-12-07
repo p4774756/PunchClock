@@ -297,8 +297,11 @@ public final class AquariumSyncRoutes {
                 && input.getAsBoolean();
         String action = stringField(json, "action");
         // #1513 和平模式另走 peaceAction（帶 on）；其餘動作不變
+        // #1517 用道具另走 itemAction（帶 phase）
         AquariumSyncHub.Result r = "peace".equals(action)
                 ? hub.peaceAction(stringField(json, "clientId"), booleanField(json, "on"), IpResolver.clientIp(ctx))
+                : "item".equals(action)
+                ? hub.itemAction(stringField(json, "clientId"), stringField(json, "phase"), IpResolver.clientIp(ctx))
                 : hub.subAction(stringField(json, "clientId"), action,
                 numberField(json, "nx"), numberField(json, "u"), numberField(json, "vx"), numberField(json, "vy"),
                 dir == null ? null : (dir < 0 ? -1 : 1), inputFlag, IpResolver.clientIp(ctx), numberField(json, "z"));

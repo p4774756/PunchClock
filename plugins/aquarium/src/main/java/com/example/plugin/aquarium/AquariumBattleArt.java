@@ -47,6 +47,182 @@ final class AquariumBattleArt {
             int fill = left >= 2 ? 5 : (left == 1 ? 3 : 0);
             drawHeart(g, x0 + i * 6, y0, fill);
         }
+        // #1517 手上的道具：愛心右邊一個小圖示＋剩餘次數點點
+        if (m.item != null) {
+            int ix = x0 + totalW + 2;
+            drawIcon(g, m.item, ix, y0 - 1);
+            g.setColor(new Color(0xF4FBFF));
+            for (int i = 0; i < m.charges && i < 3; i++) {
+                g.fillRect(ix + 6, y0 + i * 2 - 1, 1, 1);
+            }
+        }
+    }
+
+    /** #1517 護盾泡泡罩與雷射蓄力時艇頭發亮（沒有對戰資訊或沉沒時不畫）。 */
+    static void drawAura(Graphics2D g, AquariumSubmarine m, double time) {
+        if (m.hp < 0 || m.sunk) {
+            return;
+        }
+        int x = (int) Math.round(m.drawX());
+        int y = (int) Math.round(m.drawY(time));
+        Composite old = g.getComposite();
+        if (m.shield) {
+            float a = 0.45f + 0.15f * (float) Math.sin(time * 6);
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, a));
+            g.setColor(SHIELD);
+            int r = (int) Math.round(AquariumSubmarine.W / 2) + 3;
+            g.drawOval(x - r, y - r + 2, r * 2, r * 2 - 4);
+            g.setColor(Color.WHITE);
+            g.fillRect(x - r / 2, y - r / 2, 2, 1);
+        }
+        if (m.charging) {
+            int nose = x + (m.dir < 0 ? -1 : 1) * (int) Math.round(AquariumSubmarine.W / 2 + 1);
+            float a = 0.65f + 0.35f * (float) Math.abs(Math.sin(time * 14));
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, a * 0.5f));
+            g.setColor(LASER_GLOW);
+            g.fillOval(nose - 5, y - 5, 11, 11);
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, a));
+            g.fillRect(nose - 2, y - 2, 5, 5);
+            g.setColor(LASER_CORE);
+            g.fillRect(nose - 1, y - 1, 3, 3);
+        }
+        g.setComposite(old);
+    }
+
+    static final Color SHIELD = new Color(0x8FE3FF);
+    static final Color LASER_GLOW = new Color(0xFF6B4A);
+    static final Color LASER_CORE = new Color(0xFFF1C2);
+    static final Color HOMING = new Color(0xFF8FD0);
+    static final Color MINE_BODY = new Color(0x2B2F3A);
+    static final Color MINE_SPIKE = new Color(0x6E7686);
+    static final Color MINE_LIGHT = new Color(0xFF4A4A);
+    static final Color SONAR = new Color(0x9CF2E8);
+    static final Color ITEM_GLOW = new Color(0xFFF3A6);
+
+    /** 5×5 像素的道具小圖示（左上角在 x, y）。 */
+    static void drawIcon(Graphics2D g, String kind, int x, int y) {
+        switch (kind == null ? "" : kind) {
+            case "laser":
+                g.setColor(LASER_GLOW);
+                g.fillRect(x, y + 2, 5, 1);
+                g.setColor(LASER_CORE);
+                g.fillRect(x + 1, y + 2, 3, 1);
+                g.setColor(LASER_GLOW);
+                g.fillRect(x + 4, y + 1, 1, 3);
+                break;
+            case "homing":
+                g.setColor(HOMING);
+                g.fillRect(x + 1, y + 1, 3, 3);
+                g.setColor(Color.WHITE);
+                g.fillRect(x + 1, y + 1, 1, 1);
+                g.setColor(HOMING);
+                g.fillRect(x, y + 4, 1, 1);
+                break;
+            case "mine":
+                g.setColor(MINE_SPIKE);
+                g.fillRect(x + 2, y, 1, 5);
+                g.fillRect(x, y + 2, 5, 1);
+                g.setColor(MINE_BODY);
+                g.fillRect(x + 1, y + 1, 3, 3);
+                g.setColor(MINE_LIGHT);
+                g.fillRect(x + 2, y + 2, 1, 1);
+                break;
+            case "sonar":
+                g.setColor(SONAR);
+                g.fillRect(x, y + 2, 1, 1);
+                g.fillRect(x + 2, y + 1, 1, 3);
+                g.fillRect(x + 4, y, 1, 5);
+                break;
+            case "shield":
+                g.setColor(SHIELD);
+                g.drawRect(x, y, 4, 4);
+                g.setColor(Color.WHITE);
+                g.fillRect(x + 1, y + 1, 1, 1);
+                break;
+            default:
+                break;
+        }
+    }
+
+    /** #1517 場上物件與短暫特效：道具泡泡、水雷、追蹤泡泡、雷射光束、聲納波紋。 */
+    static void drawObjects(Graphics2D g, AquariumSim sim, AquariumBattleView view, double time, boolean reduced) {
+        Composite old = g.getComposite();
+        for (AquariumBattleView.Thing t : view.items.values()) {
+            int x = (int) Math.round(t.x);
+            int y = (int) Math.round(t.y + Math.sin(time * 2.2 + t.x) * 1.2);
+            float glow = reduced ? 0.35f : 0.25f + 0.2f * (float) Math.abs(Math.sin(time * 3 + t.x));
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, glow));
+            g.setColor(ITEM_GLOW);
+            g.fillOval(x - 7, y - 7, 15, 15);
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.85f));
+            g.setColor(new Color(0xE8FBFF));
+            g.drawOval(x - 5, y - 5, 10, 10);
+            g.setComposite(old);
+            drawIcon(g, t.kind, x - 2, y - 2);
+            if (!reduced && ((int) Math.floor(time * 4 + t.x) & 3) == 0) {
+                g.setColor(Color.WHITE);
+                g.fillRect(x + 4, y - 5, 1, 1);
+            }
+        }
+        for (AquariumBattleView.Thing t : view.mines.values()) {
+            int x = (int) Math.round(t.x);
+            int y = (int) Math.round(t.y + Math.sin(time * 1.1 + t.x) * 1.0);
+            g.setColor(MINE_SPIKE);
+            g.fillRect(x - 4, y, 9, 1);
+            g.fillRect(x, y - 4, 1, 9);
+            g.fillRect(x - 3, y - 3, 1, 1);
+            g.fillRect(x + 3, y - 3, 1, 1);
+            g.fillRect(x - 3, y + 3, 1, 1);
+            g.fillRect(x + 3, y + 3, 1, 1);
+            g.setColor(MINE_BODY);
+            g.fillOval(x - 3, y - 3, 7, 7);
+            g.setColor(((int) Math.floor(time * 3) & 1) == 0 ? MINE_LIGHT : MINE_BODY);
+            g.fillRect(x, y - 1, 1, 1);
+        }
+        for (AquariumBattleView.Thing t : view.homing.values()) {
+            int x = (int) Math.round(t.x);
+            int y = (int) Math.round(t.y);
+            g.setColor(HOMING);
+            g.fillOval(x - 2, y - 2, 5, 5);
+            g.setColor(Color.WHITE);
+            g.fillRect(x - 1, y - 1, 1, 1);
+            if (!reduced) {
+                g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.5f));
+                g.setColor(HOMING);
+                g.fillRect((int) Math.round(x - t.dx * 4), (int) Math.round(y - t.du * 3), 2, 2);
+                g.setComposite(old);
+            }
+        }
+        for (AquariumBattleView.Fx f : view.fx) {
+            double k = 1 - f.t / f.life;
+            if ("laser".equals(f.type)) {
+                int x0 = (int) Math.round(f.x);
+                int y = (int) Math.round(f.y);
+                int x1 = f.dir > 0 ? sim.width() : 0;
+                int lo = Math.min(x0, x1);
+                int len = Math.abs(x1 - x0);
+                g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) Math.max(0, k)));
+                g.setColor(LASER_GLOW);
+                g.fillRect(lo, y - 1, len, 3);
+                g.setColor(LASER_CORE);
+                g.fillRect(lo, y, len, 1);
+                g.setComposite(old);
+            } else if ("sonar".equals(f.type)) {
+                int rings = reduced ? 1 : 2;
+                for (int i = 0; i < rings; i++) {
+                    double r = 6 + (f.t / f.life) * 46 - i * 10;
+                    if (r <= 2) {
+                        continue;
+                    }
+                    g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) Math.max(0, k * 0.8)));
+                    g.setColor(SONAR);
+                    int ri = (int) Math.round(r);
+                    g.drawOval((int) Math.round(f.x) - ri, (int) Math.round(f.y) - ri / 2, ri * 2, ri);
+                    g.setComposite(old);
+                }
+            }
+        }
+        g.setComposite(old);
     }
 
     /** fill：填色的欄數（5＝滿、3＝半顆、0＝空）。 */
