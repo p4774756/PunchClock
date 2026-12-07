@@ -35,13 +35,18 @@ public final class PluginRelaunch {
      */
     public static String scheduleRelaunch() throws IOException {
         Path target = ClientUpdateInstaller.installTarget();
-        if (target == null || !Files.isRegularFile(target)) {
+        Path source = target;
+        // #1492 安裝版還沒更新過時，使用者資料夾沒有 jar：用安裝目錄內建的 jar 重開（啟動器會挑內建版）。
+        if ((source == null || !Files.isRegularFile(source)) && ClientUpdateInstaller.isPackagedInstall()) {
+            source = ClientUpdateInstaller.bundledJar();
+        }
+        if (target == null || source == null || !Files.isRegularFile(source)) {
             return "僅支援以 jar 啟動時重新啟動";
         }
         Path dir = ClientUpdateInstaller.updateDir();
         Files.createDirectories(dir);
         Path staging = dir.resolve("relaunch-staging.jar");
-        Files.copy(target, staging, StandardCopyOption.REPLACE_EXISTING);
+        Files.copy(source, staging, StandardCopyOption.REPLACE_EXISTING);
         ClientUpdateInstaller.relaunch(staging, target);
         return null;
     }

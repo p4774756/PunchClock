@@ -128,12 +128,34 @@
 .download-core-note[hidden],
 .download-alt[hidden],
 .download-core-step[hidden],
+.download-size[hidden],
+.download-win-note[hidden],
 .download-unavailable[hidden] {
   display: none !important;
 }
 
 .download-unavailable {
   color: #6a5060;
+}
+
+/* #1492 Windows 安裝檔按鈕 */
+.download-btn-win {
+  background: #2f8a6a;
+  border-color: #17503c;
+}
+
+.download-btn-win:hover {
+  background: #226b52;
+}
+
+.download-size {
+  font-size: 13px;
+  color: #3d4f68;
+}
+
+.download-body > .download-win-note {
+  font-size: 13px;
+  color: #3d4f68;
 }
 
 .download-body > .download-core-note {
@@ -173,5 +195,16 @@
 
   .download-body {
     padding: 1rem 1.05rem 1.35rem;
+  }
+
+  /* #1492 窄螢幕：按鈕各佔一行，大小說明跟在按鈕下方 */
+  .download-actions .download-btn {
+    flex: 1 1 100%;
+    text-align: center;
+  }
+
+  .download-actions .download-size {
+    flex: 1 1 100%;
+    margin-top: -0.25rem;
   }
 }

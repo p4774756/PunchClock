@@ -25,6 +25,10 @@ public final class ClientUpdateInstaller {
 
   static final String APP_JAR_NAME = "SKLbaby.jar";
 
+  /** 更新腳本第 5 個參數：{@code jar} 以 {@code java -jar} 重開，{@code app} 重開安裝版原生啟動器。 */
+  static final String LAUNCH_MODE_JAR = "jar";
+  static final String LAUNCH_MODE_APP = "app";
+
   private ClientUpdateInstaller() {}
 
   public static Path updateDir() {
@@ -79,6 +83,18 @@ public final class ClientUpdateInstaller {
       return located;
     }
     return resolveJarBesideLauncher();
+  }
+
+  /**
+   * #1492 安裝版的原生啟動器（Windows 為 {@code SysHelper.exe}）；不是安裝版或找不到時回 null。
+   * jpackage 啟動器把 JVM 載進同一個行程，重開它即可，不需要另外的 java 執行檔。
+   */
+  public static Path packagedLauncher() {
+    if (!isPackagedInstall()) {
+      return null;
+    }
+    Path appPath = jpackageAppPath();
+    return appPath != null && Files.isRegularFile(appPath) ? appPath.toAbsolutePath().normalize() : null;
   }
 
   private static Path jpackageAppPath() {
@@ -208,20 +224,26 @@ public final class ClientUpdateInstaller {
         Path script = dir.resolve(windows ? "apply-update.bat" : "apply-update.sh");
         Path log = dir.resolve("apply-update.log");
         String pid = Long.toString(ProcessHandle.current().pid());
-        String javaBin = ProcessHandle.current().info().command().orElse(defaultJava(windows));
+        // #1492 安裝版（jpackage）重新開啟原生啟動器，由啟動器挑較新的 jar；一般版照舊 java -jar。
+        Path launcher = packagedLauncher();
+        String javaBin = launcher != null
+                ? launcher.toString()
+                : ProcessHandle.current().info().command().orElse(defaultJava(windows));
+        String mode = launcher != null ? LAUNCH_MODE_APP : LAUNCH_MODE_JAR;
         Files.writeString(script, windows ? windowsScript() : unixScript(), StandardCharsets.UTF_8);
         if (!windows) {
             script.toFile().setExecutable(true);
         }
         ProcessBuilder pb = windows
                 ? new ProcessBuilder("cmd", "/c", "start", "\"\"",
-                script.toString(), pid, downloadedJar.toString(), targetJar.toString(), javaBin)
+                script.toString(), pid, downloadedJar.toString(), targetJar.toString(), javaBin, mode)
                 : new ProcessBuilder("/bin/sh", "-c",
                 "/usr/bin/nohup /bin/sh " + shQuote(script.toString())
                         + " " + shQuote(pid)
                         + " " + shQuote(downloadedJar.toString())
                         + " " + shQuote(targetJar.toString())
                         + " " + shQuote(javaBin)
+                        + " " + shQuote(mode)
                         + " >> " + shQuote(log.toString()) + " 2>&1 &");
         pb.directory(dir.toFile());
         pb.start();
@@ -256,7 +278,11 @@ public final class ClientUpdateInstaller {
                 + "  xattr -d com.apple.quarantine \"$target\" 2>/dev/null || true\n"
                 + "fi\n"
                 + "echo \"relaunch $target\" >> \"$log\"\n"
-                + "nohup \"$java\" -jar \"$target\" >> \"$log\" 2>&1 &\n";
+                + "if [ \"${5:-jar}\" = \"app\" ]; then\n"
+                + "  nohup \"$java\" >> \"$log\" 2>&1 &\n"
+                + "else\n"
+                + "  nohup \"$java\" -jar \"$target\" >> \"$log\" 2>&1 &\n"
+                + "fi\n";
     }
 
     static String windowsScript() {
@@ -265,6 +291,7 @@ public final class ClientUpdateInstaller {
                 + "set NEW=%~2\r\n"
                 + "set TARGET=%~3\r\n"
                 + "set JAVA=%~4\r\n"
+                + "set MODE=%~5\r\n"
                 + ":loop\r\n"
                 + "tasklist /FI \"PID eq %PID%\" 2>nul | find \"%PID%\" >nul\r\n"
                 + "if not errorlevel 1 (\r\n"
@@ -272,7 +299,11 @@ public final class ClientUpdateInstaller {
                 + "  goto loop\r\n"
                 + ")\r\n"
                 + "move /Y \"%NEW%\" \"%TARGET%\"\r\n"
-                + "start \"\" \"%JAVA%\" -jar \"%TARGET%\"\r\n";
+                + "if /I \"%MODE%\"==\"app\" (\r\n"
+                + "  start \"\" \"%JAVA%\"\r\n"
+                + ") else (\r\n"
+                + "  start \"\" \"%JAVA%\" -jar \"%TARGET%\"\r\n"
+                + ")\r\n";
     }
 
     static String shQuote(String value) {

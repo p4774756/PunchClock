@@ -92,6 +92,7 @@ public class ClientReleaseTest {
         assertEquals(1593992L, release.updateSize());
         assertEquals(coreDigest, release.updateSha256());
         assertEquals(base + "plugins.json", release.pluginsManifestUrl());
+        assertFalse(release.hasWindowsInstaller());
         // 下載頁的完整包資訊不變
         assertEquals(6703178L, release.size());
         assertEquals(DIGEST, release.sha256());
@@ -218,5 +219,21 @@ public class ClientReleaseTest {
     @Test
     public void fromGithubListRejectsNonArray() {
         assertFalse(ClientRelease.fromGithubList(JsonParser.parseString("{\"tag_name\":\"v1.0.0\"}")).isAvailable());
+    }
+
+    @Test
+    public void picksUpWindowsInstallerAsset() {
+        String base = "https://github.com/p4774756/PunchClock/releases/download/v4.4.27/";
+        String json = "{\"tag_name\":\"v4.4.27\",\"published_at\":\"2026-12-07T00:00:00Z\",\"body\":\"\","
+                + "\"assets\":["
+                + "{\"name\":\"SysHelper.jar\",\"size\":6703178,\"browser_download_url\":\"" + base + "SysHelper.jar\","
+                + "\"digest\":\"sha256:" + DIGEST + "\"},"
+                + "{\"name\":\"SysHelper-win.exe\",\"size\":43590656,\"browser_download_url\":\"" + base + "SysHelper-win.exe\"}]}";
+        ClientRelease release = ClientRelease.fromGithub(JsonParser.parseString(json).getAsJsonObject())
+                .withHistory(java.util.List.of());
+        assertTrue(release.hasWindowsInstaller());
+        assertEquals(base + "SysHelper-win.exe", release.windowsDownloadUrl());
+        assertEquals(43590656L, release.windowsSize());
+        assertEquals(6703178L, release.size());
     }
 }

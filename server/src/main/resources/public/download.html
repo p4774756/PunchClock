@@ -23,13 +23,15 @@
       <p>在此下載 Oki Reef 的桌面端 SysHelper jar。請先安裝 Java，再以 jar 啟動。</p>
       <p class="download-core-note" data-download-core-note{{CORE_HIDDEN}}>預設是精簡版，只有主程式，檔案小；需要的工具之後在 App 裡再下載。</p>
       <div class="download-actions" data-download-actions>
-        <a class="download-btn download-btn-jar" data-download-jar href="{{JAR_DOWNLOAD_URL}}" target="_blank" rel="noopener noreferrer"{{JAR_HIDDEN}}>下載 {{JAR_FILENAME}}</a><span class="download-size"{{SIZE_HIDDEN}}>約 {{CLIENT_SIZE}}</span>
+        <a class="download-btn download-btn-jar" data-download-jar href="{{JAR_DOWNLOAD_URL}}" target="_blank" rel="noopener noreferrer"{{JAR_HIDDEN}}>下載 {{JAR_FILENAME}}</a><span class="download-size" data-download-jar-size{{SIZE_HIDDEN}}>約 {{CLIENT_SIZE}}</span>
+        <a class="download-btn download-btn-win" data-download-win href="{{WIN_URL}}" target="_blank" rel="noopener noreferrer"{{WIN_HIDDEN}}>Windows 版（exe）</a><span class="download-size" data-download-win-size{{WIN_HIDDEN}}>約 {{WIN_SIZE}}・不用裝 Java</span>
         <p class="download-unavailable" data-download-missing{{MISSING_HIDDEN}}>伺服器尚未附帶可下載的 jar，請向管理員索取。</p>
       </div>
       <p class="download-alt" data-download-full{{CORE_HIDDEN}}>想一次裝好所有工具？可改下載 <a href="{{FULL_URL}}" target="_blank" rel="noopener noreferrer">完整版 {{FULL_FILENAME}}</a>（含所有工具，約 {{FULL_SIZE}}）；啟動指令把檔名換成 {{FULL_FILENAME}} 即可。</p>
       <p class="download-version"{{VERSION_HIDDEN}}>目前版本：v{{CLIENT_VERSION}}</p>
+      <p class="download-win-note" data-download-win-note{{WIN_HIDDEN}}>Windows 版是安裝檔，已內附 Java，電腦不用另外安裝；只裝給目前使用者，不需要管理員權限。裝好後從開始功能表開啟，之後在 App 裡更新即可，不用重新下載安裝檔。</p>
       <h2>如何執行</h2>
-      <p>需要已安裝 <strong>Java {{JAVA_VERSION}}</strong> 或以上。</p>
+      <p>jar 版需要已安裝 <strong>Java {{JAVA_VERSION}}</strong> 或以上（Windows 版不需要）。</p>
       <ol class="download-steps">
         <li>下載完成後在 Finder 或檔案總管找到 jar 檔。</li>
         <li>第一次執行請在 jar 上<strong>右鍵 → 打開</strong>，通過安全性提示。</li>

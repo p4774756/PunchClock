@@ -144,7 +144,8 @@ public class PublicDownloadRoutesTest {
     public void downloadPageGithubLinksOpenInNewTab() throws Exception {
         startWithCoreRelease();
         String body = get("/download").body();
-        assertEquals(2, countOccurrences(body, "target=\"_blank\" rel=\"noopener noreferrer\""));
+        // 精簡版、完整版，加上沒有 exe 時隱藏的 Windows 按鈕（#1492）
+        assertEquals(3, countOccurrences(body, "target=\"_blank\" rel=\"noopener noreferrer\""));
         assertTrue(body.contains("href=\"" + CORE_DOWNLOAD + "\" target=\"_blank\" rel=\"noopener noreferrer\""));
         assertTrue(body.contains("href=\"" + SYSHELPER_DOWNLOAD + "\" target=\"_blank\" rel=\"noopener noreferrer\""));
     }
@@ -285,7 +286,7 @@ public class PublicDownloadRoutesTest {
         assertFalse(body.contains(">下載 SKLbaby.jar<"));
         assertTrue(body.contains("需要已安裝"));
         assertTrue(body.contains("Java 11"));
-        assertTrue(body.contains("class=\"download-size\" hidden"));
+        assertTrue(body.contains("class=\"download-size\" data-download-jar-size hidden"));
     }
 
     @Test
@@ -326,6 +327,89 @@ public class PublicDownloadRoutesTest {
         assertTrue(Files.size(dest) > 0);
     }
 
+    private static final String WIN_DOWNLOAD =
+            "https://github.com/p4774756/PunchClock/releases/download/v1.9.0/SysHelper-win.exe";
+
+    private void startWithWindowsRelease() {
+        ClientRelease release = new ClientRelease("1.9.0", "2026-12-06T00:00:00Z", SHA, 6_476_210L,
+                SYSHELPER_DOWNLOAD, List.of(), List.of(), CORE_DOWNLOAD, 1_589_579L)
+                .withWindowsInstaller(WIN_DOWNLOAD, 43_590_656L);
+        app = new ServerApp(release, emptyDevStatus()).start(0);
+        base = "http://127.0.0.1:" + app.port();
+    }
+
+    /** #1492 Release 有 Windows 安裝檔時，下載頁多一顆 Windows 按鈕並標大小、註明不用裝 Java。 */
+    @Test
+    public void downloadPageShowsWindowsInstallerButtonWithSize() throws Exception {
+        startWithWindowsRelease();
+        String body = get("/download").body();
+        assertTrue(body.contains("data-download-win href=\"" + WIN_DOWNLOAD + "\" target=\"_blank\" rel=\"noopener noreferrer\">Windows 版（exe）</a>"));
+        assertTrue(body.contains("約 41.6 MB・不用裝 Java"));
+        assertFalse(body.contains("data-download-win-note hidden"));
+        assertFalse(body.contains("{{WIN_"));
+        assertFalse(body.contains("打卡"));
+    }
+
+    @Test
+    public void downloadPageHidesWindowsButtonWithoutInstaller() throws Exception {
+        startWithCoreRelease();
+        String body = get("/download").body();
+        assertTrue(body.contains("data-download-win href=\"\" target=\"_blank\" rel=\"noopener noreferrer\" hidden>"));
+        assertTrue(body.contains("data-download-win-note hidden"));
+        assertFalse(body.contains("{{WIN_"));
+    }
+
+    @Test
+    public void windowsInstallerPathRedirectsToReleaseAssetOrBackToPage() throws Exception {
+        startWithWindowsRelease();
+        HttpResponse<String> r = get("/download/SysHelper-win.exe");
+        assertEquals(302, r.statusCode());
+        assertEquals(WIN_DOWNLOAD, r.headers().firstValue("Location").orElse(""));
+        app.stop();
+        startWithCoreRelease();
+        HttpResponse<String> none = get("/download/SysHelper-win.exe");
+        assertEquals(302, none.statusCode());
+        assertEquals("/download", none.headers().firstValue("Location").orElse(""));
+    }
+
+    /** #1492 Windows 按鈕在真瀏覽器裡（桌面與窄螢幕）看得到、不橫向捲動。 */
+    @Test
+    public void windowsButtonVisibleAndFitsNarrowScreens() throws Exception {
+        Assume.assumeTrue("Playwright headless browser not available", chromiumAvailable());
+        startWithWindowsRelease();
+        String dir = System.getProperty("syshelper.screenshot.dir", "");
+        try (Playwright playwright = Playwright.create()) {
+            Browser browser = playwright.chromium().launch(new BrowserType.LaunchOptions().setHeadless(true));
+            try {
+                for (int width : new int[] {900, 380}) {
+                    Page page = browser.newPage();
+                    page.setViewportSize(width, 760);
+                    try {
+                        page.navigate(base + "/download", new Page.NavigateOptions().setWaitUntil(WaitUntilState.LOAD));
+                        assertTrue(page.locator("[data-download-win]").isVisible());
+                        assertEquals("Windows 版（exe）", page.locator("[data-download-win]").innerText().trim());
+                        assertTrue(page.locator("[data-download-win-size]").innerText().contains("41.6 MB"));
+                        assertTrue(page.locator("[data-download-win-note]").isVisible());
+                        assertTrue(page.locator("[data-download-jar]").isVisible());
+                        Boolean overflow = (Boolean) page.evaluate(
+                                "() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1");
+                        assertFalse("窄螢幕不該橫向捲動", overflow);
+                        if (!dir.isBlank()) {
+                            Path outDir = Path.of(dir).toAbsolutePath();
+                            Files.createDirectories(outDir);
+                            page.screenshot(new Page.ScreenshotOptions()
+                                    .setPath(outDir.resolve("download-win-" + width + ".png")).setFullPage(true));
+                        }
+                    } finally {
+                        page.close();
+                    }
+                }
+            } finally {
+                browser.close();
+            }
+        }
+    }
+
     /** #1430：預設精簡版的下載頁在真瀏覽器裡的樣子（桌面與窄螢幕），有設截圖資料夾才存檔。 */
     @Test
     public void coreDownloadPageIsVisibleAndFitsNarrowScreens() throws Exception {
@@ -342,7 +426,8 @@ public class PublicDownloadRoutesTest {
                         page.navigate(base + "/download", new Page.NavigateOptions().setWaitUntil(WaitUntilState.LOAD));
                         assertTrue(page.locator("[data-download-jar]").isVisible());
                         assertEquals("下載 SysHelper-core.jar", page.locator("[data-download-jar]").innerText().trim());
-                        assertTrue(page.locator(".download-size").innerText().contains("1.5 MB"));
+                        assertTrue(page.locator("[data-download-jar-size]").innerText().contains("1.5 MB"));
+                        assertFalse("沒有 exe 時不顯示 Windows 按鈕", page.locator("[data-download-win]").isVisible());
                         assertTrue(page.locator("[data-download-full]").isVisible());
                         assertTrue(page.locator("[data-download-full]").innerText().contains("6.2 MB"));
                         assertTrue(page.locator(".download-core-step").isVisible());
