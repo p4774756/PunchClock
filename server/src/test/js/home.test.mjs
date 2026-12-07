@@ -16,7 +16,7 @@ test('首頁是個人介紹，有作者文案、照片與三個入口（App 下�
   assert.match(html, /關於我/);
   assert.match(html, /東海資工畢業，寫程式快十年。/);
   assert.match(html, /— p4774756/);
-  assert.match(html, /oki-portrait-blouse\.webp/);
+  assert.match(html, /\/api\/home-photo/);
   assert.match(html, /href="\/download">App 下載<\/a>/);
   assert.match(html, /href="\/console.html">裝置主控台<\/a>/);
   assert.match(html, /\/css\/home\.css\?v=\{\{SERVER_ASSET_QUERY\}\}/);

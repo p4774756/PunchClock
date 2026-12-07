@@ -1,0 +1,239 @@
+package com.example.server.web;
+
+import com.example.server.AdminTestServer;
+import com.example.server.auth.CsrfTokens;
+import com.example.server.store.HomeIllustrationStore;
+import com.example.server.store.HomePhotoStore;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import io.javalin.Javalin;
+import io.javalin.config.SizeUnit;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import javax.imageio.ImageIO;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.UUID;
+
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+/** #1493 首頁照片：公開讀取、站長上傳／從圖庫挑／恢復預設，重啟後仍在。 */
+public class HomePhotoRoutesTest {
+
+    @Rule
+    public TemporaryFolder folder = new TemporaryFolder();
+
+    private Javalin app;
+    private HttpClient http;
+    private String base;
+    private String adminCookie;
+    private String csrf;
+    private Path photoDir;
+    private HomeIllustrationStore gallery;
+
+    @Before
+    public void setUp() throws Exception {
+        Path illDir = folder.getRoot().toPath().resolve("illustrations");
+        gallery = new HomeIllustrationStore(illDir);
+        gallery.seedFromClasspath();
+        photoDir = illDir.resolve("home-photo");
+        AdminTestServer.IsolatedAuth auth = AdminTestServer.isolatedAuth();
+        app = Javalin.create(config -> {
+            config.showJavalinBanner = false;
+            config.jetty.multipartConfig.maxFileSize(32, SizeUnit.MB);
+            config.jetty.multipartConfig.maxTotalRequestSize(32, SizeUnit.MB);
+            config.jetty.multipartConfig.maxInMemoryFileSize(1, SizeUnit.MB);
+        }).start(0);
+        AdminTestServer.registerLogin(app, auth.authService());
+        HttpSecurity security = new HttpSecurity(auth.authService(), java.util.Map.of());
+        security.register(app);
+        HomePhotoRoutes routes = new HomePhotoRoutes(auth.authService(), new HomePhotoStore(photoDir), gallery);
+        routes.bindHttpSecurity(security);
+        routes.register(app);
+        base = "http://127.0.0.1:" + app.port();
+        http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+        adminCookie = AdminTestServer.loginCookie(base, auth.adminPassword(), http);
+        csrf = auth.authService().csrfTokenForSession(adminCookie.substring("auth=".length()));
+    }
+
+    @After
+    public void tearDown() {
+        if (app != null) {
+            app.stop();
+        }
+    }
+
+    private HttpResponse<byte[]> get(String path, String... headers) throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(base + path)).GET().timeout(Duration.ofSeconds(15));
+        if (headers.length > 0) {
+            b.headers(headers);
+        }
+        return http.send(b.build(), HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    private HttpResponse<String> send(String method, String path, String json, boolean admin, boolean withCsrf)
+            throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(base + path)).timeout(Duration.ofSeconds(15))
+                .header("Content-Type", "application/json")
+                .method(method, json == null ? HttpRequest.BodyPublishers.noBody()
+                        : HttpRequest.BodyPublishers.ofString(json));
+        if (admin) {
+            b.header("Cookie", adminCookie);
+        }
+        if (withCsrf) {
+            b.header(CsrfTokens.HEADER, csrf);
+        }
+        return http.send(b.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> upload(byte[] image, String fileName, boolean admin, boolean withCsrf) throws Exception {
+        String boundary = "----b" + UUID.randomUUID();
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        body.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"image\"; filename=\"" + fileName
+                + "\"\r\nContent-Type: application/octet-stream\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+        body.write(image);
+        body.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(base + HomePhotoRoutes.ADMIN_PATH))
+                .timeout(Duration.ofSeconds(30))
+                .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray()));
+        if (admin) {
+            b.header("Cookie", adminCookie);
+        }
+        if (withCsrf) {
+            b.header(CsrfTokens.HEADER, csrf);
+        }
+        return http.send(b.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static byte[] png(int w, int h) throws Exception {
+        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        g.setColor(new Color(200, 120, 90));
+        g.fillRect(0, 0, w, h);
+        g.setColor(Color.WHITE);
+        g.fillOval(w / 4, h / 4, w / 2, h / 2);
+        g.dispose();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", out);
+        return out.toByteArray();
+    }
+
+    private static JsonObject json(HttpResponse<String> res) {
+        return JsonParser.parseString(res.body()).getAsJsonObject();
+    }
+
+    @Test
+    public void guestsGetTheBundledDefaultAndConditionalRequestsReturn304() throws Exception {
+        HttpResponse<byte[]> res = get(HomePhotoRoutes.PUBLIC_PATH);
+        assertEquals(200, res.statusCode());
+        assertEquals("image/webp", res.headers().firstValue("content-type").orElse(""));
+        assertEquals("no-cache", res.headers().firstValue("cache-control").orElse(""));
+        assertArrayEquals(HomePhotoStore.defaultPhoto(), res.body());
+        String etag = res.headers().firstValue("etag").orElse("");
+        assertFalse(etag.isEmpty());
+        HttpResponse<byte[]> again = get(HomePhotoRoutes.PUBLIC_PATH, "If-None-Match", etag);
+        assertEquals(304, again.statusCode());
+    }
+
+    @Test
+    public void writesAndAdminStatusRequireLogin() throws Exception {
+        assertEquals(401, send("GET", HomePhotoRoutes.ADMIN_PATH, null, false, false).statusCode());
+        assertEquals(401, upload(png(300, 400), "a.png", false, false).statusCode());
+        assertEquals(401, send("POST", HomePhotoRoutes.ADMIN_PATH + "/from-gallery", "{\"id\":\"h\"}", false, false).statusCode());
+        assertEquals(401, send("DELETE", HomePhotoRoutes.ADMIN_PATH, null, false, false).statusCode());
+        // 登入了但沒帶 CSRF 也不行
+        int noCsrf = upload(png(300, 400), "a.png", true, false).statusCode();
+        assertTrue("沒有 CSRF 要被擋：" + noCsrf, noCsrf == 401 || noCsrf == 403);
+        assertEquals(200, get(HomePhotoRoutes.PUBLIC_PATH).statusCode());
+        assertFalse(Files.exists(photoDir.resolve("current.jpg")));
+    }
+
+    @Test
+    public void adminUploadResizesServesAndSurvivesRestart() throws Exception {
+        HttpResponse<String> res = upload(png(2400, 3200), "big.png", true, true);
+        assertEquals(res.body(), 200, res.statusCode());
+        JsonObject body = json(res);
+        assertTrue(body.get("custom").getAsBoolean());
+        assertTrue(body.get("width").getAsInt() <= HomeIllustrationStore.TARGET_W);
+        assertTrue(body.get("height").getAsInt() <= HomeIllustrationStore.TARGET_H);
+        assertTrue(body.get("size").getAsLong() < 600 * 1024);
+
+        HttpResponse<byte[]> photo = get(HomePhotoRoutes.PUBLIC_PATH);
+        assertEquals("image/jpeg", photo.headers().firstValue("content-type").orElse(""));
+        BufferedImage img = ImageIO.read(new ByteArrayInputStream(photo.body()));
+        assertNotNull(img);
+        assertEquals(body.get("width").getAsInt(), img.getWidth());
+        assertFalse(Arrays.equals(HomePhotoStore.defaultPhoto(), photo.body()));
+
+        // 重新部署（重新建立 store）後還是同一張
+        HomePhotoStore reloaded = new HomePhotoStore(photoDir);
+        assertNotNull(reloaded.current());
+        assertArrayEquals(photo.body(), reloaded.current().bytes);
+
+        HttpResponse<String> status = send("GET", HomePhotoRoutes.ADMIN_PATH, null, true, false);
+        assertEquals(200, status.statusCode());
+        assertTrue(json(status).get("custom").getAsBoolean());
+    }
+
+    @Test
+    public void adminCanPickFromGalleryAndResetToDefault() throws Exception {
+        String id = gallery.list().get(0).id;
+        HttpResponse<String> pick = send("POST", HomePhotoRoutes.ADMIN_PATH + "/from-gallery",
+                "{\"id\":\"" + id + "\"}", true, true);
+        assertEquals(pick.body(), 200, pick.statusCode());
+        assertTrue(json(pick).get("custom").getAsBoolean());
+        HttpResponse<byte[]> photo = get(HomePhotoRoutes.PUBLIC_PATH);
+        assertEquals("image/jpeg", photo.headers().firstValue("content-type").orElse(""));
+        assertNotNull(ImageIO.read(new ByteArrayInputStream(photo.body())));
+
+        assertEquals(404, send("POST", HomePhotoRoutes.ADMIN_PATH + "/from-gallery",
+                "{\"id\":\"nope\"}", true, true).statusCode());
+        assertEquals(404, send("POST", HomePhotoRoutes.ADMIN_PATH + "/from-gallery",
+                "not json", true, true).statusCode());
+
+        HttpResponse<String> reset = send("DELETE", HomePhotoRoutes.ADMIN_PATH, null, true, true);
+        assertEquals(200, reset.statusCode());
+        assertFalse(json(reset).get("custom").getAsBoolean());
+        HttpResponse<byte[]> back = get(HomePhotoRoutes.PUBLIC_PATH);
+        assertEquals("image/webp", back.headers().firstValue("content-type").orElse(""));
+        assertArrayEquals(HomePhotoStore.defaultPhoto(), back.body());
+        assertFalse(Files.exists(photoDir.resolve("current.jpg")));
+        assertFalse(new HomePhotoStore(photoDir).current() != null);
+    }
+
+    @Test
+    public void rejectsWebpGarbageAndOversizedUploads() throws Exception {
+        byte[] webp = new byte[64];
+        System.arraycopy("RIFF".getBytes(StandardCharsets.US_ASCII), 0, webp, 0, 4);
+        System.arraycopy("WEBP".getBytes(StandardCharsets.US_ASCII), 0, webp, 8, 4);
+        HttpResponse<String> w = upload(webp, "x.webp", true, true);
+        assertEquals(415, w.statusCode());
+        assertTrue(json(w).get("message").getAsString().contains("WebP"));
+        assertEquals(415, upload("hello world, not an image".getBytes(StandardCharsets.UTF_8), "x.png", true, true).statusCode());
+        byte[] huge = new byte[(int) HomeIllustrationStore.MAX_UPLOAD_BYTES + 1024];
+        System.arraycopy(new byte[] {(byte) 0x89, 'P', 'N', 'G', 0, 0, 0, 0}, 0, huge, 0, 8);
+        assertEquals(413, upload(huge, "huge.png", true, true).statusCode());
+        assertFalse(Files.exists(photoDir.resolve("current.jpg")));
+    }
+}

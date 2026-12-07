@@ -244,6 +244,12 @@ public final class ServerApp {
                 new com.example.server.web.HomeIllustrationRoutes(authService, illustrationStore);
         illustrationRoutes.bindHttpSecurity(httpSecurity);
         illustrationRoutes.register(app);
+        com.example.server.web.HomePhotoRoutes homePhotoRoutes = new com.example.server.web.HomePhotoRoutes(
+                authService,
+                new com.example.server.store.HomePhotoStore(illustrationStore.directory().resolve("home-photo")),
+                illustrationStore);
+        homePhotoRoutes.bindHttpSecurity(httpSecurity);
+        homePhotoRoutes.register(app);
         app.get("/api/status", this::status);
         app.post("/api/clients/{clientId}/cancel-schedule", this::cancelSchedule);
         app.post("/api/clients/{clientId}/cancel-task/{taskId}", this::cancelTask);
