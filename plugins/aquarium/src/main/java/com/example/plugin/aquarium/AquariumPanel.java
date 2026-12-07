@@ -81,7 +81,7 @@ public final class AquariumPanel extends JPanel {
     static final String NOTE_OTHER = "有人正在駕駛潛水艇";
     /** #1466 潛水艇滿了（伺服器 409 reason=full）時的一行安靜提示。 */
     static final String NOTE_FULL = "潛水艇滿了（最多 4 台），等一下再開";
-    static final String NOTE_TIP = "點一下水族箱後，用方向鍵或 WASD 駕駛潛水艇、空白鍵發射泡泡魚雷；停手一陣子或點到別處就自動交還。";
+    static final String NOTE_TIP = "點一下水族箱後，用方向鍵或 WASD 駕駛潛水艇、Q／E 前後潛、空白鍵發射泡泡魚雷；停手一陣子或點到別處就自動交還。";
 
     /** 餵食按鈕：id 與網頁共養缸同一組（flake／shrimp／algae），說明字對齊網頁。 */
     static final String[][] FOODS = {
@@ -1576,7 +1576,7 @@ public final class AquariumPanel extends JPanel {
 
     private AquariumSubSync.Norm poseNorm() {
         AquariumSubmarine s = sim.sub();
-        return AquariumSubSync.toNorm(s.x, s.y, s.vx, s.vy, s.dir, sim.width(), AquariumBackdrop.SURFACE, sim.floor());
+        return AquariumSubSync.toNorm(s.x, s.y, s.vx, s.vy, s.dir, s.z, sim.width(), AquariumBackdrop.SURFACE, sim.floor());
     }
 
     /** 每個畫面更新前呼叫：決定潛水艇現在是自己游、本機駕駛，還是跟著別人的位置。 */
@@ -1608,7 +1608,7 @@ public final class AquariumPanel extends JPanel {
         boolean multi = subSync.multi();
         if (subSession) {
             AquariumSubmarine s = sim.sub();
-            subSync.frame(now, poseNorm(), s.speed() > 0.8, keys);
+            subSync.frame(now, poseNorm(), s.speed() > 0.8 || Math.abs(s.vz) > 0.02, keys);
             sim.setSubMode(AquariumSubmarine.Mode.DRIVE, null);
         } else if (AquariumSubSync.OTHER.equals(subSync.status()) && !multi) {
             sim.setSubMode(AquariumSubmarine.Mode.FOLLOW, subSync.sampleOther());
@@ -1931,6 +1931,13 @@ public final class AquariumPanel extends JPanel {
                 case KeyEvent.VK_RIGHT:
                 case KeyEvent.VK_D:
                     in.right = down;
+                    return true;
+                case KeyEvent.VK_E:
+                    // #1516 E 往深處潛、Q 往前浮
+                    in.deeper = down;
+                    return true;
+                case KeyEvent.VK_Q:
+                    in.shallower = down;
                     return true;
                 case KeyEvent.VK_SPACE:
                     // #1468 駕駛時空白鍵發射泡泡魚雷；沒在開就不攔（不影響其他用途）

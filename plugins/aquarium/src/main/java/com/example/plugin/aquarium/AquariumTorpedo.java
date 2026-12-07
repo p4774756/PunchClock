@@ -35,6 +35,8 @@ final class AquariumTorpedo {
     /** 發射的那台（本機發的是自己那台；遠端的為 null）。 */
     final AquariumSubmarine owner;
     boolean done;
+    /** #1516 發射時那台的深度；遠端魚雷不知道深度時為 NaN（不擋）。 */
+    double z = Double.NaN;
 
     AquariumTorpedo(double x, double y, int dir, AquariumSubmarine owner) {
         this.x = x;

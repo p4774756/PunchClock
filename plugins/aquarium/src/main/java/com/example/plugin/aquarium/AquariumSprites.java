@@ -196,6 +196,17 @@ final class AquariumSprites {
      * look 為階段外觀（可為 null）；level 為景深 0 近、1 中、2 遠（遠的帶藍霧）。沒有圖回 null。
      */
     static BufferedImage creature(String kind, int frame, int dir, String look, int level) {
+        int lv = Math.max(0, Math.min(2, level));
+        return creatureFogged(kind, frame, dir, look, AquariumShade.DEPTH_LEVELS[lv][0], "L" + lv);
+    }
+
+    /** #1516 依連續深度的霧化階（{@link AquariumZ#fogStep}）取精靈；霧階有限，照樣快取。 */
+    static BufferedImage creatureAtFog(String kind, int frame, int dir, String look, int fogStep) {
+        int st = Math.max(0, Math.min(AquariumZ.FOG_STEPS, fogStep));
+        return creatureFogged(kind, frame, dir, look, AquariumZ.fogAmount(st), "Z" + st);
+    }
+
+    private static BufferedImage creatureFogged(String kind, int frame, int dir, String look, double fogK, String fogKey) {
         ensureLoaded();
         BufferedImage[][] raw = CACHE.get(kind);
         if (raw == null || raw[0][0] == null) {
@@ -203,8 +214,7 @@ final class AquariumSprites {
         }
         int n = frameCount(kind);
         int f = Math.floorMod(frame, n);
-        int lv = Math.max(0, Math.min(2, level));
-        String key = kind + ":" + f + ":" + (dir < 0 ? 1 : 0) + ":" + look + ":" + lv;
+        String key = kind + ":" + f + ":" + (dir < 0 ? 1 : 0) + ":" + look + ":" + fogKey;
         synchronized (SHADED) {
             BufferedImage hit = SHADED.get(key);
             if (hit != null) {
@@ -222,8 +232,8 @@ final class AquariumSprites {
             if (look != null) {
                 img = withLook(img, look);
             }
-            if (lv > 0) {
-                img = AquariumShade.fog(img, AquariumShade.DEPTH_LEVELS[lv][0]);
+            if (fogK > 0) {
+                img = AquariumShade.fog(img, fogK);
             }
             if (dir < 0) {
                 img = flipH(img);
@@ -259,6 +269,17 @@ final class AquariumSprites {
         } else {
             g.drawImage(img, cx - w / 2, cy - h / 2, w, h, null);
         }
+    }
+
+    /** #1516 依水平／垂直各自的倍率置中繪製（換深度時水平略壓扁）。 */
+    static void blitCenteredScaledXY(Graphics2D g, BufferedImage img, int cx, int cy, double sx, double sy) {
+        if (img == null) {
+            return;
+        }
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        int w = Math.max(1, (int) Math.round(img.getWidth() * sx));
+        int h = Math.max(1, (int) Math.round(img.getHeight() * sy));
+        g.drawImage(img, cx - w / 2, cy - h / 2, w, h, null);
     }
 
     /** 底部中心對齊並依倍率縮放（底棲生物的階段大小）。 */

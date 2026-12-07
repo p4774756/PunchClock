@@ -35,6 +35,8 @@ public final class AquariumSubControl {
         double vx;
         double vy;
         int dir = 1;
+        /** #1516 深度 0（最前）..1（最深）；沒送過為 0。 */
+        double z;
         long poseAt;
 
         Boat(String clientId, String key, int slot) {
@@ -122,6 +124,16 @@ public final class AquariumSubControl {
         setPose(b, nx, u, vx, vy, dir, now);
         seq++;
         return Outcome.OK;
+    }
+
+    /** #1516 更新自己那台的深度 z（0..1）；沒開回 false。舊版 App／網頁不送 z 時不會呼叫，維持原值。 */
+    public synchronized boolean setDepth(String clientId, double z) {
+        Boat b = clientId == null ? null : boats.get(clientId);
+        if (b == null || Double.isNaN(z) || Double.isInfinite(z)) {
+            return false;
+        }
+        b.z = clamp(z, 0, 1);
+        return true;
     }
 
     /** #1468 發射魚雷等操作：自己那台的閒置計時重來；沒開回 false。 */
@@ -265,6 +277,7 @@ public final class AquariumSubControl {
         m.put("vx", legacy == null ? 0.0 : legacy.vx);
         m.put("vy", legacy == null ? 0.0 : legacy.vy);
         m.put("dir", legacy == null ? lastDir : legacy.dir);
+        m.put("z", legacy == null ? 0.0 : legacy.z);
         m.put("at", legacy == null ? 0L : legacy.poseAt);
         m.put("releasedAt", boats.isEmpty() ? releasedAt : 0L);
         m.put("now", clock.getAsLong());
@@ -283,6 +296,7 @@ public final class AquariumSubControl {
             s.put("vx", b.vx);
             s.put("vy", b.vy);
             s.put("dir", b.dir);
+            s.put("z", b.z);
             s.put("at", b.poseAt);
             subs.add(s);
         }

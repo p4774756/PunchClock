@@ -196,6 +196,12 @@ public final class AquariumSyncHub {
      */
     public Result subAction(String clientId, String action, Double nx, Double u, Double vx, Double vy,
                             Integer dir, boolean input, String ip) {
+        return subAction(clientId, action, nx, u, vx, vy, dir, input, ip, null);
+    }
+
+    /** #1516 帶深度 z（0..1，可為 null＝不改）；claim／pose 成功後才更新。 */
+    public Result subAction(String clientId, String action, Double nx, Double u, Double vx, Double vy,
+                            Integer dir, boolean input, String ip, Double z) {
         if (!isValidClientId(clientId)) {
             return new Result(Outcome.BAD_REQUEST, "clientId 不合法");
         }
@@ -235,6 +241,9 @@ public final class AquariumSyncHub {
                 out = subControl.pose(clientId, nx, u, dvx, dvy, ddir, input);
                 stateChange = out == AquariumSubControl.Outcome.OK && !hadBoat;
                 break;
+        }
+        if (out == AquariumSubControl.Outcome.OK && z != null && finite(z) && !"release".equals(a)) {
+            subControl.setDepth(clientId, z);
         }
         Map<String, Object> mine = subControl.snapshotFor(clientId);
         if (out == AquariumSubControl.Outcome.FULL) {
