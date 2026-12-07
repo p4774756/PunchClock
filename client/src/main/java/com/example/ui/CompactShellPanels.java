@@ -13,6 +13,7 @@ import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dimension;
+import java.awt.Font;
 import java.awt.Insets;
 import java.awt.Rectangle;
 
@@ -103,6 +104,19 @@ public final class CompactShellPanels {
         private int wrapWidth = WRAP;
 
         private boolean trackWidth;
+        private static final String RELAYOUT_PENDING = "wrapping.relayout.pending";
+
+        // 預估高度的快取：同一段文字、寬度、字型、邊距只量一次（量 HTML 折行很貴，版面每輪都會問好幾次）
+        private String sizeText;
+        private Font sizeFont;
+        private int sizeWrap = -1;
+        private int sizePad = -1;
+        private Dimension sizeCache;
+
+        /** 測試用計數：實際量了幾次折行、排了幾次父容器重排。 */
+        static final java.util.concurrent.atomic.AtomicInteger measures = new java.util.concurrent.atomic.AtomicInteger();
+        static final java.util.concurrent.atomic.AtomicInteger relayoutsScheduled =
+                new java.util.concurrent.atomic.AtomicInteger();
 
         public WrappingLabel(String text) {
             super(text);
@@ -125,16 +139,39 @@ public final class CompactShellPanels {
             if (trackWidth && textWidth > 20 && textWidth != wrapWidth) {
                 int before = getPreferredSize().height;
                 setWrapWidth(textWidth);
-                if (getPreferredSize().height != before && getParent() != null) {
-                    javax.swing.SwingUtilities.invokeLater(() -> {
-                        java.awt.Container p = getParent();
-                        if (p != null) {
-                            p.revalidate();
-                            p.repaint();
-                        }
-                    });
+                if (getPreferredSize().height != before) {
+                    scheduleRelayout();
                 }
             }
+        }
+
+        /**
+         * 折行高度變了才需要請父容器重排（#1394）。拖曳縮放時一輪會有很多個標籤同時改寬度，
+         * 全部合併成同一個事件裡只排一次，也不再額外整塊重畫，避免重排與重畫連環造成閃爍。
+         */
+        private void scheduleRelayout() {
+            java.awt.Container parent = getParent();
+            if (parent == null) {
+                return;
+            }
+            // 同一個父容器只排一次：多個標籤同一輪都改了高度，合併成一個重排。
+            if (parent instanceof JComponent) {
+                JComponent holder = (JComponent) parent;
+                if (Boolean.TRUE.equals(holder.getClientProperty(RELAYOUT_PENDING))) {
+                    return;
+                }
+                holder.putClientProperty(RELAYOUT_PENDING, Boolean.TRUE);
+            }
+            relayoutsScheduled.incrementAndGet();
+            javax.swing.SwingUtilities.invokeLater(() -> {
+                if (parent instanceof JComponent) {
+                    ((JComponent) parent).putClientProperty(RELAYOUT_PENDING, null);
+                }
+                java.awt.Container p = getParent();
+                if (p != null) {
+                    p.revalidate();
+                }
+            });
         }
 
         /** 同一列被均分時，用這個寬度折行，避免沿用 300px 把高度算成一行。 */
@@ -170,9 +207,29 @@ public final class CompactShellPanels {
 
         @Override
         public Dimension getPreferredSize() {
-            Dimension single = super.getPreferredSize();
             java.awt.Insets in = getInsets();
             int padW = in.left + in.right;
+            if (isPreferredSizeSet()) {
+                return measurePreferred(in, padW);
+            }
+            String text = getText();
+            Font font = getFont();
+            if (sizeCache != null && sizeWrap == wrapWidth && sizePad == padW + in.top * 1000 + in.bottom * 100000
+                    && java.util.Objects.equals(sizeText, text) && java.util.Objects.equals(sizeFont, font)) {
+                return new Dimension(sizeCache);
+            }
+            Dimension result = measurePreferred(in, padW);
+            sizeText = text;
+            sizeFont = font;
+            sizeWrap = wrapWidth;
+            sizePad = padW + in.top * 1000 + in.bottom * 100000;
+            sizeCache = new Dimension(result);
+            return result;
+        }
+
+        private Dimension measurePreferred(java.awt.Insets in, int padW) {
+            measures.incrementAndGet();
+            Dimension single = super.getPreferredSize();
             if (single.width - padW <= wrapWidth) {
                 return single;
             }
