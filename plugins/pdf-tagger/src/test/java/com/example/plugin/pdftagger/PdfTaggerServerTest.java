@@ -196,8 +196,13 @@ public class PdfTaggerServerTest {
             assertEquals("no temp files left", 0, s.filter(p -> p.getFileName().toString().endsWith(".tmp")).count());
         }
 
+        // #1536 追加：一般關閉保留這份（切回去比較快），只有放棄未存檔修改時才丟掉
         assertEquals(200, call("POST", PdfTaggerServer.API + "/close",
                 new JSONObject().put("token", token).toString(), cookie, key).status);
+        assertEquals(200, call("POST", PdfTaggerServer.API + "/save",
+                new JSONObject().put("token", token).toString(), cookie, key).status);
+        assertEquals(200, call("POST", PdfTaggerServer.API + "/close",
+                new JSONObject().put("token", token).put("discard", true).toString(), cookie, key).status);
         assertEquals(400, call("POST", PdfTaggerServer.API + "/save",
                 new JSONObject().put("token", token).toString(), cookie, key).status);
     }

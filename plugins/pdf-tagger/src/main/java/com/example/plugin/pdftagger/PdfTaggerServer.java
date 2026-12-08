@@ -22,7 +22,10 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -56,9 +59,34 @@ public final class PdfTaggerServer implements AutoCloseable {
     private final Object lock = new Object();
     private HttpServer server;
     private ExecutorService executor;
-    private PdfSession session;
-    private String sessionToken;
-    private Path sessionFile;
+    /** 保留最近開過的幾份 PDF（#1536 追加），切回去時不用重新載入。 */
+    static final int MAX_OPEN_SESSIONS = 5;
+    /** 預覽解析度級距：110 為原本的解析度，放大或高 DPI 螢幕時才往上加。 */
+    static final int[] DPI_LEVELS = { PdfSession.BASE_DPI, 165, 220, PdfSession.MAX_DPI };
+
+    private static final class Held {
+        final String token;
+        final PdfSession session;
+        final Path file;
+        long mtime;
+        long size;
+        boolean edited;
+
+        Held(String token, PdfSession session, Path file, long mtime, long size) {
+            this.token = token;
+            this.session = session;
+            this.file = file;
+            this.mtime = mtime;
+            this.size = size;
+        }
+    }
+
+    /** 依最近使用排序（最舊在前）。 */
+    private final LinkedHashMap<String, Held> sessions = new LinkedHashMap<>(8, 0.75f, true);
+    private final PageImageCache pageCache = new PageImageCache();
+    private String currentToken;
+    /** 只給測試用：實際重新畫頁面的次數。 */
+    volatile long renderCount;
 
     public PdfTaggerServer(Path folder) {
         this.folder = Objects.requireNonNull(folder, "folder").toAbsolutePath().normalize();
@@ -127,7 +155,8 @@ public final class PdfTaggerServer implements AutoCloseable {
             e.shutdownNow();
         }
         synchronized (lock) {
-            closeSessionLocked();
+            closeAllSessionsLocked();
+            pageCache.clear();
         }
     }
 
@@ -197,20 +226,29 @@ public final class PdfTaggerServer implements AutoCloseable {
             } catch (NumberFormatException e) {
                 throw new IllegalArgumentException("頁碼不正確");
             }
-            byte[] png;
-            synchronized (lock) {
-                png = require(token).pagePng(index);
-            }
-            sendBytes(ex, 200, "image/png", png);
+            int dpi = pickDpi(queryParam(query, "dpi"));
+            servePage(ex, token, index, dpi);
         } else if ("fields".equals(op) && post) {
             sendJson(ex, 200, fields(jsonBody(ex)));
         } else if ("save".equals(op) && post) {
             sendJson(ex, 200, save(jsonBody(ex).optString("token", "")));
         } else if ("close".equals(op) && post) {
-            String token = jsonBody(ex).optString("token", "");
+            JSONObject body = jsonBody(ex);
+            String token = body.optString("token", "");
+            boolean discard = body.optBoolean("discard", false);
             synchronized (lock) {
-                if (token.equals(sessionToken)) {
-                    closeSessionLocked();
+                Held h = sessions.get(token);
+                if (h != null && discard) {
+                    // 放棄未存檔的修改：丟掉這份，下次重新從檔案讀
+                    sessions.remove(token);
+                    closeQuietly(h.session);
+                    if (h.edited) {
+                        // 預覽可能含未存檔欄位的外觀，一起丟掉
+                        pageCache.invalidatePath(h.file.toString());
+                    }
+                }
+                if (token.equals(currentToken)) {
+                    currentToken = null;
                 }
             }
             sendJson(ex, 200, new JSONObject().put("closed", true));
@@ -271,7 +309,8 @@ public final class PdfTaggerServer implements AutoCloseable {
         json.put("folder", folderLabel());
         json.put("files", files);
         synchronized (lock) {
-            json.put("open", sessionFile == null ? "" : sessionFile.getFileName().toString());
+            Held cur = currentToken == null ? null : sessions.get(currentToken);
+            json.put("open", cur == null ? "" : cur.file.getFileName().toString());
         }
         return json;
     }
@@ -282,19 +321,44 @@ public final class PdfTaggerServer implements AutoCloseable {
         if (size > MAX_FILE_BYTES) {
             throw new IllegalArgumentException("PDF 超過 100MB");
         }
+        BasicFileAttributes attrs = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        long mtime = attrs.lastModifiedTime().toMillis();
+        synchronized (lock) {
+            Held held = findByFileLocked(file);
+            if (held != null && held.mtime == mtime && held.size == size) {
+                currentToken = held.token;
+                JSONObject json = held.session.describe();
+                json.put("token", held.token);
+                json.put("version", versionOf(held));
+                json.put("cached", true);
+                return json;
+            }
+        }
         byte[] bytes = Files.readAllBytes(file);
         if (bytes.length < 5 || bytes[0] != '%' || bytes[1] != 'P' || bytes[2] != 'D' || bytes[3] != 'F') {
             throw new IllegalArgumentException("這不是 PDF");
         }
         synchronized (lock) {
-            closeSessionLocked();
-            session = PdfSession.open(file.getFileName().toString(), bytes, "");
-            byte[] t = new byte[12];
-            new SecureRandom().nextBytes(t);
-            sessionToken = hex(t);
-            sessionFile = file;
-            JSONObject json = session.describe();
-            json.put("token", sessionToken);
+            Held held = findByFileLocked(file);
+            if (held != null && (held.mtime != mtime || held.size != size) && !held.edited) {
+                // 檔案在外面被改過，而且這份沒有未存檔的修改：重新讀
+                sessions.remove(held.token);
+                closeQuietly(held.session);
+                pageCache.invalidatePath(file.toString());
+                held = null;
+            }
+            if (held == null) {
+                PdfSession opened = PdfSession.open(file.getFileName().toString(), bytes, "");
+                byte[] t = new byte[12];
+                new SecureRandom().nextBytes(t);
+                held = new Held(hex(t), opened, file, mtime, size);
+                sessions.put(held.token, held);
+                evictSessionsLocked();
+            }
+            currentToken = held.token;
+            JSONObject json = held.session.describe();
+            json.put("token", held.token);
+            json.put("version", versionOf(held));
             return json;
         }
     }
@@ -341,6 +405,7 @@ public final class PdfTaggerServer implements AutoCloseable {
                 default:
                     throw new IllegalArgumentException("不認識的操作");
             }
+            requireHeld(body.optString("token", "")).edited = true;
         }
         return new JSONObject().put("fields", fields);
     }
@@ -348,9 +413,10 @@ public final class PdfTaggerServer implements AutoCloseable {
     /** 存回原檔：先寫同資料夾暫存檔，再整個換掉，寫到一半失敗也不會弄壞原檔。 */
     JSONObject save(String token) throws IOException {
         synchronized (lock) {
-            PdfSession open = require(token);
+            Held held = requireHeld(token);
+            PdfSession open = held.session;
             byte[] bytes = open.pdfBytes();
-            Path target = sessionFile;
+            Path target = held.file;
             Path tmp = target.resolveSibling("." + target.getFileName() + ".pdftagger.tmp");
             try {
                 Files.write(tmp, bytes);
@@ -363,7 +429,13 @@ public final class PdfTaggerServer implements AutoCloseable {
                 Files.deleteIfExists(tmp);
                 throw new IOException("存不進去，檔案可能正被其他程式開著");
             }
+            pageCache.invalidatePath(target.toString());
+            BasicFileAttributes attrs = Files.readAttributes(target, BasicFileAttributes.class);
+            held.mtime = attrs.lastModifiedTime().toMillis();
+            held.size = attrs.size();
+            held.edited = false;
             JSONObject json = new JSONObject();
+            json.put("version", versionOf(held));
             json.put("saved", true);
             json.put("fileName", target.getFileName().toString());
             json.put("size", bytes.length);
@@ -387,24 +459,116 @@ public final class PdfTaggerServer implements AutoCloseable {
         return p;
     }
 
-    private PdfSession require(String token) {
-        if (session == null || token == null || !token.equals(sessionToken)) {
+    private Held requireHeld(String token) {
+        Held h = token == null ? null : sessions.get(token);
+        if (h == null) {
             throw new IllegalStateException("這份 PDF 已關閉，請從左側重新開啟");
         }
-        return session;
+        return h;
     }
 
-    private void closeSessionLocked() {
-        if (session != null) {
-            try {
-                session.close();
-            } catch (IOException ignored) {
-                // 關閉失敗也不影響下一份
+    private PdfSession require(String token) {
+        return requireHeld(token).session;
+    }
+
+    private Held findByFileLocked(Path file) {
+        for (Held h : sessions.values()) {
+            if (h.file.equals(file)) {
+                return h;
             }
         }
-        session = null;
-        sessionToken = null;
-        sessionFile = null;
+        return null;
+    }
+
+    private void evictSessionsLocked() {
+        Iterator<Held> it = sessions.values().iterator();
+        while (sessions.size() > MAX_OPEN_SESSIONS && it.hasNext()) {
+            Held eldest = it.next();
+            if (eldest.token.equals(currentToken) && sessions.size() > 1) {
+                continue;
+            }
+            it.remove();
+            closeQuietly(eldest.session);
+            if (eldest.edited) {
+                pageCache.invalidatePath(eldest.file.toString());
+            }
+            if (eldest.token.equals(currentToken)) {
+                currentToken = null;
+            }
+        }
+    }
+
+    private void closeAllSessionsLocked() {
+        for (Held h : sessions.values()) {
+            closeQuietly(h.session);
+        }
+        sessions.clear();
+        currentToken = null;
+    }
+
+    private static void closeQuietly(PdfSession s) {
+        try {
+            s.close();
+        } catch (IOException ignored) {
+            // 關閉失敗也不影響下一份
+        }
+    }
+
+    private static String versionOf(Held h) {
+        return Long.toHexString(h.mtime) + "-" + Long.toHexString(h.size);
+    }
+
+    static int pickDpi(String raw) {
+        double want = PdfSession.BASE_DPI;
+        if (raw != null && !raw.isEmpty()) {
+            try {
+                want = Double.parseDouble(raw);
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("解析度不正確");
+            }
+        }
+        for (int level : DPI_LEVELS) {
+            if (want <= level * 1.05) {
+                return level;
+            }
+        }
+        return DPI_LEVELS[DPI_LEVELS.length - 1];
+    }
+
+    private void servePage(HttpExchange ex, String token, int index, int dpi) throws IOException {
+        Held held;
+        PageImageCache.Key key;
+        synchronized (lock) {
+            held = requireHeld(token);
+            if (index < 0 || index >= held.session.pageCount()) {
+                throw new IllegalArgumentException("頁碼超出範圍");
+            }
+            key = new PageImageCache.Key(held.file.toString(), held.mtime, held.size, index, dpi);
+        }
+        String etag = key.etag();
+        ex.getResponseHeaders().set("Cache-Control", "private, max-age=0, must-revalidate");
+        ex.getResponseHeaders().set("ETag", etag);
+        String inm = ex.getRequestHeaders().getFirst("If-None-Match");
+        if (inm != null && inm.equals(etag)) {
+            ex.sendResponseHeaders(304, -1);
+            return;
+        }
+        byte[] png = pageCache.get(key);
+        if (png == null) {
+            // PDFBox 文件不是執行緒安全，畫圖時跟改欄位共用同一把鎖
+            synchronized (lock) {
+                png = pageCache.get(key);
+                if (png == null) {
+                    if (sessions.get(token) != held) {
+                        throw new IllegalStateException("這份 PDF 已關閉，請從左側重新開啟");
+                    }
+                    png = held.session.renderPage(index, dpi);
+                    renderCount++;
+                    pageCache.put(key, png);
+                }
+            }
+        }
+        sendBytes(ex, 200, "image/png", png);
     }
 
     private String folderLabel() {

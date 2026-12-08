@@ -255,6 +255,14 @@
   }
   #fileList li:hover, #fieldList li:hover, li.on { background: #efe8df; }
   #stageWrap { overflow: auto; padding: 16px; }
+  /* #1536 追加：頁面比可視區窄時水平置中；頁面較寬時撐開，左邊仍捲得到 */
+  #stageCenter {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    width: max-content;
+    min-width: 100%;
+  }
   #stage { position: relative; display: inline-block; background: #fff; box-shadow: 0 8px 28px rgba(40, 30, 10, 0.08); }
   #drawing {
     position: absolute;
@@ -470,11 +478,13 @@
       </span>
       <span style="color:var(--muted);font-size:12px">在空白處拖曳可新增欄位。觸控板捏合可縮放</span>
     </div>
+    <div id="stageCenter">
     <div id="stage" hidden>
       <img id="pageImg" alt="">
       <div id="boxes"></div>
       <div id="rubber"></div>
       <div id="drawing" hidden>正在繪製這一頁，請稍候</div>
+    </div>
     </div>
   </main>
   <section id="inspector">
@@ -765,8 +775,11 @@ async function openPdf(name) {
   if (!name) return;
   if (doc && doc.fileName === name) return;
   const ticket = ++openTicket;
-  if (doc && dirty && !confirm("目前這份還沒存檔，換檔會放棄修改。繼續？")) return;
-  if (doc) await endSession(true);
+  const abandon = !!(doc && dirty);
+  if (abandon && !confirm("目前這份還沒存檔，換檔會放棄修改。繼續？")) return;
+  // 換檔不清掉伺服器上的那份（保留最近幾份，切回去比較快）；只有放棄未存檔修改時才丟掉
+  if (doc && abandon) await discardOnServer(doc.token);
+  if (doc) clearStageForSwitch();
   setBusy("正在開啟 " + name);
   let next;
   try {
@@ -778,6 +791,7 @@ async function openPdf(name) {
   } catch (e) {
     if (ticket !== openTicket) return;
     clearBusy(e.message);
+    if (doc) { drawBoxes(); renderList(); }
     return;
   }
   if (ticket !== openTicket) return;
@@ -808,14 +822,38 @@ function resetOpenFile(status) {
   renderFiles();
 }
 
-async function endSession(silent) {
-  if (!doc) return;
-  const token = doc.token;
+function clearStageForSwitch() {
+  // 換檔時先清掉上一份的欄位框，等新頁面圖片載入後才畫（避免舊框被壓扁在空白頁上方）
+  drawTicket++;
+  $("boxes").innerHTML = "";
+  $("rubber").style.display = "none";
+  selected = null;
+  draft = null;
+  $("editor").hidden = true;
+  $("create").hidden = true;
+  $("fieldList").innerHTML = "";
+  clearAutoDrafts();
+}
+
+async function discardOnServer(token) {
   try {
     await api("/close", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token })
+      body: JSON.stringify({ token, discard: true })
+    });
+  } catch (e) {}
+}
+
+async function endSession(silent) {
+  if (!doc) return;
+  const token = doc.token;
+  const abandon = dirty;
+  try {
+    await api("/close", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token, discard: abandon })
     });
   } catch (e) {
     if (!silent) { $("saveMsg").textContent = e.message; return; }
@@ -836,6 +874,11 @@ async function downloadPdf() {
       body: JSON.stringify({ token: doc.token })
     });
     dirty = false;
+    if (json.version && doc && json.version !== doc.version) {
+      doc.version = json.version;
+      shownDpi = 0;
+      await showPage();
+    }
     clearBusy("已存回 " + json.fileName);
     $("saveMsg").textContent = "";
     $("purgeMsg").textContent = "已存回 " + json.fileName + "。";
@@ -850,6 +893,37 @@ window.addEventListener("beforeunload", (e) => {
   if (doc && dirty) { e.preventDefault(); e.returnValue = ""; }
 });
 
+function pageUrl(token, index, dpi) {
+  return API + "/page?token=" + encodeURIComponent(token) + "&page=" + index
+    + "&dpi=" + dpi + "&v=" + encodeURIComponent((doc && doc.version) || "");
+}
+
+function wantedDpi() {
+  // 顯示寬度 820px × 縮放 × 螢幕像素比，換算成 PDF 點（72/英吋）需要的解析度
+  const dpr = window.devicePixelRatio || 1;
+  const pageWidthPt = (doc && doc.pages[page] && doc.pages[page].width) || 612;
+  const need = BASE_WIDTH * zoom * dpr * 72 / pageWidthPt;
+  return Math.max(110, Math.ceil(need));
+}
+
+function pickDpiLevel(need) {
+  const levels = [110, 165, 220, 330];
+  for (const l of levels) if (need <= l * 1.05) return l;
+  return levels[levels.length - 1];
+}
+
+let shownDpi = 0;
+let shownKey = "";
+
+function loadImage(url) {
+  return new Promise((resolve) => {
+    const probe = new Image();
+    probe.onload = () => resolve(probe.naturalWidth > 0 ? probe : null);
+    probe.onerror = () => resolve(null);
+    probe.src = url;
+  });
+}
+
 async function showPage(opened) {
   if (!doc) return;
   const ticket = ++drawTicket;
@@ -861,7 +935,8 @@ async function showPage(opened) {
   $("pageLabel").textContent = "第 " + (index + 1) + " / " + doc.pages.length + " 頁";
   $("prev").disabled = index <= 0;
   $("next").disabled = index >= doc.pages.length - 1;
-  drawBoxes();
+  // 先清掉欄位框，圖片載入後才畫
+  $("boxes").innerHTML = "";
   if (opened) {
     $("drawing").textContent = text;
     $("drawing").hidden = false;
@@ -873,17 +948,50 @@ async function showPage(opened) {
     $("drawing").hidden = false;
     setBusy(text);
   }, opened ? 0 : 350);
-  const img = $("pageImg");
-  const ok = await new Promise((resolve) => {
-    img.onload = () => resolve(img.naturalWidth > 0);
-    img.onerror = () => resolve(false);
-    img.src = API + "/page?token=" + encodeURIComponent(token) + "&page=" + index + "&t=" + Date.now();
-  });
+  const dpi = pickDpiLevel(wantedDpi());
+  const loaded = await loadImage(pageUrl(token, index, dpi));
   clearTimeout(wait);
   if (ticket !== drawTicket || !doc || doc.token !== token) return;
+  const img = $("pageImg");
+  if (loaded && img.getAttribute("src") !== loaded.src) {
+    img.src = loaded.src;
+    shownDpi = dpi;
+    shownKey = token + ":" + index;
+  }
   $("drawing").hidden = true;
   $("busy").hidden = true;
-  $("status").textContent = ok ? fileName + (dirty ? " · 未存檔" : "") : fileName + " · 這一頁沒畫出來，請再翻頁或重新開啟";
+  $("status").textContent = loaded ? fileName + (dirty ? " · 未存檔" : "") : fileName + " · 這一頁沒畫出來，請再翻頁或重新開啟";
+  if (loaded) {
+    drawBoxes();
+    prefetchNeighbors();
+  }
+}
+
+function prefetchNeighbors() {
+  if (!doc) return;
+  const token = doc.token;
+  const dpi = shownDpi || 110;
+  [page + 1, page - 1].forEach(i => {
+    if (i < 0 || i >= doc.pages.length) return;
+    const pre = new Image();
+    pre.src = pageUrl(token, i, dpi);
+  });
+}
+
+let sharpTicket = 0;
+async function ensureSharp() {
+  if (!doc || !shownKey) return;
+  const want = pickDpiLevel(wantedDpi());
+  if (want <= shownDpi) return;
+  const ticket = ++sharpTicket;
+  const token = doc.token;
+  const index = page;
+  const loaded = await loadImage(pageUrl(token, index, want));
+  if (ticket !== sharpTicket || !doc || doc.token !== token || page !== index) return;
+  if (loaded && want > shownDpi) {
+    $("pageImg").src = loaded.src;
+    shownDpi = want;
+  }
 }
 
 function legendCounts() {
@@ -1226,9 +1334,39 @@ function applyZoom() {
   try { localStorage.setItem("pdf-tagger-zoom", String(zoom)); } catch (e) {}
 }
 
-function setZoom(next) {
-  zoom = Math.min(ZOOMS[ZOOMS.length - 1], Math.max(ZOOMS[0], next));
+/** 縮放錨點：anchor 是螢幕座標（按鈕用可視區中心，捏合用游標位置），沒有頁面時回傳 null。 */
+function zoomAnchor(anchor) {
+  const img = $("pageImg");
+  if ($("stage").hidden || !img.getAttribute("src")) return null;
+  const wrap = $("stageWrap").getBoundingClientRect();
+  let ax, ay;
+  if (anchor) {
+    ax = anchor.x; ay = anchor.y;
+  } else {
+    // 可視區中心（工具列會跟著捲走，所以不扣掉它，前後才會一致）
+    ax = (wrap.left + wrap.right) / 2;
+    ay = (wrap.top + wrap.bottom) / 2;
+  }
+  const r = img.getBoundingClientRect();
+  if (!r.width || !r.height) return null;
+  return { ax, ay, rx: (ax - r.left) / r.width, ry: (ay - r.top) / r.height };
+}
+
+function restoreZoomAnchor(a) {
+  if (!a) return;
+  const wrap = $("stageWrap");
+  const r = $("pageImg").getBoundingClientRect();
+  wrap.scrollLeft += (r.left + a.rx * r.width) - a.ax;
+  wrap.scrollTop += (r.top + a.ry * r.height) - a.ay;
+}
+
+function setZoom(next, anchor) {
+  const clamped = Math.min(ZOOMS[ZOOMS.length - 1], Math.max(ZOOMS[0], next));
+  const a = clamped === zoom ? null : zoomAnchor(anchor);
+  zoom = clamped;
   applyZoom();
+  restoreZoomAnchor(a);
+  ensureSharp();
 }
 
 function stepZoom(dir) {
@@ -1241,6 +1379,11 @@ function fitWidth() {
   if (room > 80) setZoom(room / BASE_WIDTH);
 }
 
+// 工具列在捲動區裡：按下按鈕時瀏覽器會把取得焦點的按鈕捲進畫面，捲動位置先被歸零，錨點就跑掉了。
+// 取消 mousedown 預設行為就不搶焦點（click 仍會觸發）。
+["zoomOut", "zoomIn", "zoomLabel", "zoomFit"].forEach(id => {
+  $(id).addEventListener("mousedown", e => e.preventDefault());
+});
 $("zoomOut").onclick = () => stepZoom(-1);
 $("zoomIn").onclick = () => stepZoom(1);
 $("zoomLabel").onclick = () => setZoom(1);
@@ -1248,7 +1391,7 @@ $("zoomFit").onclick = () => fitWidth();
 $("stageWrap").addEventListener("wheel", (e) => {
   if (!e.ctrlKey && !e.metaKey) return;
   e.preventDefault();
-  setZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1));
+  setZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1), { x: e.clientX, y: e.clientY });
 }, { passive: false });
 
 function setFilesOpen(open) {

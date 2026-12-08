@@ -63,6 +63,32 @@ public class PdfTaggerLegendFocusTest {
     }
 
     @Test
+    public void zoomIsCenteredAndAnchored() throws Exception {
+        String html = html();
+        assertTrue("頁面外包一層置中容器", html.contains("<div id=\"stageCenter\">"));
+        assertTrue(html.contains("width: max-content;"));
+        assertTrue(html.contains("justify-content: center;"));
+        assertTrue(html.contains("function zoomAnchor(anchor)"));
+        assertTrue(html.contains("function restoreZoomAnchor(a)"));
+        assertTrue("捏合以游標為錨點", html.contains("setZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1), { x: e.clientX, y: e.clientY });"));
+        assertTrue("縮放按鈕不搶焦點，避免捲動位置被歸零", html.contains("$(id).addEventListener(\"mousedown\", e => e.preventDefault());"));
+    }
+
+    @Test
+    public void boxesAreDrawnOnlyAfterPageImageLoads() throws Exception {
+        String html = html();
+        int start = html.indexOf("async function showPage(");
+        String body = html.substring(start, html.indexOf("function prefetchNeighbors", start));
+        int clear = body.indexOf("$(\"boxes\").innerHTML = \"\";");
+        int load = body.indexOf("await loadImage(");
+        int draw = body.indexOf("drawBoxes();");
+        assertTrue(clear >= 0 && load > clear && draw > load);
+        assertFalse("不再用時間戳破壞瀏覽器快取", html.contains("&t=\"" + " + Date.now()"));
+        assertTrue(html.contains("&v=\" + encodeURIComponent((doc && doc.version) || \"\")"));
+        assertTrue("換檔不清掉伺服器上的那份", html.contains("if (doc && abandon) await discardOnServer(doc.token);"));
+    }
+
+    @Test
     public void listFiltersAndToggleResetsOnlyOnClose() throws Exception {
         String html = html();
         assertTrue(html.contains("(!focusType || f.type === focusType)"));

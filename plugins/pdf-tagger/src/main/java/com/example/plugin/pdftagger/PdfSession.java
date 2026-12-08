@@ -115,8 +115,27 @@ public final class PdfSession implements AutoCloseable {
                 return cached;
             }
         }
+        byte[] bytes = renderPage(pageIndex, RENDER_DPI);
+        synchronized (pagePng) {
+            pagePng.put(pageIndex, bytes);
+        }
+        return bytes;
+    }
+
+    static final int BASE_DPI = RENDER_DPI;
+    static final int MAX_DPI = 330;
+
+    int pageCount() {
+        return document.getNumberOfPages();
+    }
+
+    /** 以指定解析度畫一頁（不經過本 session 的小快取；共用快取由 PdfTaggerServer 管理）。 */
+    byte[] renderPage(int pageIndex, int dpi) throws IOException {
+        if (pageIndex < 0 || pageIndex >= document.getNumberOfPages()) {
+            throw new IllegalArgumentException("頁碼超出範圍");
+        }
         PDFRenderer renderer = new PDFRenderer(document);
-        BufferedImage image = renderer.renderImageWithDPI(pageIndex, RENDER_DPI);
+        BufferedImage image = renderer.renderImageWithDPI(pageIndex, dpi);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ImageIO.write(image, "PNG", out);
         image.flush();
