@@ -19,6 +19,8 @@
   <link rel="stylesheet" href="/css/home.css?v={{SERVER_ASSET_QUERY}}">
   <link rel="stylesheet" href="/css/confirm-edit.css?v={{SERVER_ASSET_QUERY}}">
   <link rel="stylesheet" href="/css/graffiti.css?v={{SERVER_ASSET_QUERY}}">
+  <link rel="stylesheet" href="/css/site-modal.css?v={{SERVER_ASSET_QUERY}}">
+  <link rel="stylesheet" href="/css/download.css?v={{SERVER_ASSET_QUERY}}">
 </head>
 <body class="home-page">
   <main class="home-shell">
@@ -39,14 +41,31 @@
           <span data-home-mail-text></span>
         </button>
         <nav class="home-actions" aria-label="網站入口">
-          <a class="home-btn home-btn-primary" href="/download">App 下載</a>
-          <a class="home-btn home-btn-secondary" href="/console.html">裝置主控台</a>
+          <a class="home-btn home-btn-primary" data-open-download aria-haspopup="dialog" href="/download">App 下載</a>
+          <a class="home-btn home-btn-secondary" data-open-console aria-haspopup="dialog" href="/console.html">裝置主控台</a>
           <button type="button" class="home-btn home-btn-secondary" data-open-graffiti aria-haspopup="dialog">簽到本</button>
         </nav>
         {{DONATE_HOME_LINK}}
       </div>
     </article>
   </main>
+  <div id="downloadModal" class="site-modal" hidden aria-hidden="true">
+    <section class="site-card download-card" role="dialog" aria-modal="true" aria-labelledby="downloadModalTitle">
+      <header class="site-card-head">
+        <div>
+          <p class="site-card-kicker">Oki Reef</p>
+          <h2 id="downloadModalTitle">下載 SysHelper</h2>
+        </div>
+        <button type="button" class="site-close" data-site-modal-close aria-label="關閉下載" title="關閉">×</button>
+      </header>
+      <div data-download-slot><p class="site-loading">載入中…</p></div>
+    </section>
+  </div>
+  <div id="consoleModal" class="site-modal" hidden aria-hidden="true">
+    <div class="site-card console-card console-root" data-console-mount role="dialog" aria-modal="true" aria-label="裝置主控台">
+      <p class="site-loading">載入中…</p>
+    </div>
+  </div>
   <section id="graffitiBoard" class="graffiti-board" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-label="簽到本">
     <div class="graffiti-panel">
       <header class="graffiti-head">
@@ -113,5 +132,6 @@
   </section>
   <script type="module" src="{{SERVER_JS_BASE}}/home.js"></script>
   <script type="module" src="{{SERVER_JS_BASE}}/home-graffiti.js"></script>
+  <script type="module" src="{{SERVER_JS_BASE}}/home-nav.js"></script>
 </body>
 </html>

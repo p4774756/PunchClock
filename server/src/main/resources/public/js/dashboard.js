@@ -1,3 +1,7 @@
+/**
+ * 裝置主控台儀表板（ES module）。/console 直接載入；首頁面板按下「裝置主控台」後才用動態 import() 載入（#1528）。
+ * 依賴先載入的 dash-tab.js（window.PunchclockDashTab）與 device-* 模組，畫面元素需先在文件裡。
+ */
     function punchclockAdminHeaders() {
       var token = window.PUNCHCLOCK_CSRF;
       return token ? { 'X-Csrf-Token': token } : {};
@@ -1117,7 +1121,7 @@
         next = '';
       }
       panels.forEach(panel => {
-        const active = panel.id === 'panel-guest-gate' ? !authed : (next !== '' && panel.id === 'panel-' + next);
+        const active = next !== '' && panel.id === 'panel-' + next;
         panel.classList.toggle('is-active', active);
         if (active) {
           panel.removeAttribute('hidden');
@@ -1128,9 +1132,10 @@
       const sheet = document.getElementById('consoleSheet');
       const title = document.getElementById('consoleSheetTitle');
       if (sheet) {
-        if (next || !authed) {
+        // #1528 訪客改顯示同一個面板裡的登入表單，不再有「需登入」空白頁
+        if (next) {
           sheet.hidden = false;
-          if (title) title.textContent = next ? zoneLabel(next) : zoneLabel('guest-gate');
+          if (title) title.textContent = zoneLabel(next);
         } else {
           sheet.hidden = true;
         }
@@ -1308,7 +1313,8 @@
     }
 
     function onConsoleAuthChanged() {
-      if (!onConsolePage()) return;
+      // #1528 首頁面板裡的主控台也要跟著登入狀態切換（不寫網址 hash）
+      if (!onConsolePage() && window.PUNCHCLOCK_CONSOLE_EMBEDDED !== true) return;
       if (isConsoleAuthenticated()) {
         refreshAfterLogin();
         return;
@@ -1329,3 +1335,9 @@
     if (isConsoleAuthenticated()) {
       startHomeDashboardLive();
     }
+
+    // 產生的 HTML 用 inline onclick 呼叫這幾個函式；module 範圍要明確掛到 window。
+    window.remoteCancelTask = remoteCancelTask;
+    window.remoteCancelSchedule = remoteCancelSchedule;
+    window.deleteClient = deleteClient;
+    window.clearClientLog = clearClientLog;
