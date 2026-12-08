@@ -49,6 +49,7 @@ public final class PdfTaggerServer implements AutoCloseable {
     /** 本機檔案上限：比網站版寬鬆，但避免誤開超大檔吃光記憶體。 */
     public static final long MAX_FILE_BYTES = 100L * 1024L * 1024L;
     static final int MAX_JSON_BYTES = 64 * 1024;
+    static final int MAX_DTO_JSON_BYTES = 2 * 1024 * 1024;
 
     private final Path folder;
     private final String key;
@@ -213,6 +214,10 @@ public final class PdfTaggerServer implements AutoCloseable {
                 }
             }
             sendJson(ex, 200, new JSONObject().put("closed", true));
+        } else if ("detect".equals(op) && post) {
+            sendJson(ex, 200, detect(jsonBody(ex, MAX_DTO_JSON_BYTES)));
+        } else if ("parse-dto".equals(op) && post) {
+            sendJson(ex, 200, parseDto(jsonBody(ex, MAX_DTO_JSON_BYTES)));
         } else {
             sendJson(ex, 404, error("找不到"));
         }
@@ -292,6 +297,26 @@ public final class PdfTaggerServer implements AutoCloseable {
             json.put("token", sessionToken);
             return json;
         }
+    }
+
+    JSONObject detect(JSONObject body) throws IOException {
+        String token = body.optString("token", "");
+        JSONArray dtoFields = body.optJSONArray("dtoFields");
+        JSONObject dictionary = body.optJSONObject("dictionary");
+        JSONArray drafts;
+        synchronized (lock) {
+            drafts = require(token).detectDraftFields(dtoFields, dictionary);
+        }
+        return new JSONObject().put("drafts", drafts);
+    }
+
+    static JSONObject parseDto(JSONObject body) {
+        JSONArray files = body.optJSONArray("files");
+        if (files == null || files.length() == 0) {
+            throw new IllegalArgumentException("請提供至少一個 Java 檔");
+        }
+        JSONArray fields = JavaDtoParser.parseUpload(files);
+        return new JSONObject().put("fields", fields);
     }
 
     JSONObject fields(JSONObject body) throws IOException {
@@ -440,7 +465,11 @@ public final class PdfTaggerServer implements AutoCloseable {
     }
 
     private static JSONObject jsonBody(HttpExchange ex) throws IOException {
-        byte[] raw = readLimited(ex.getRequestBody(), MAX_JSON_BYTES);
+        return jsonBody(ex, MAX_JSON_BYTES);
+    }
+
+    private static JSONObject jsonBody(HttpExchange ex, int maxBytes) throws IOException {
+        byte[] raw = readLimited(ex.getRequestBody(), maxBytes);
         String text = new String(raw, StandardCharsets.UTF_8).trim();
         return text.isEmpty() ? new JSONObject() : new JSONObject(text);
     }

@@ -203,6 +203,33 @@ public class PdfTaggerServerTest {
     }
 
     @Test
+    public void detectDraftsAndParseDto() throws Exception {
+        login();
+        Files.write(folder.resolve("detect.pdf"), DetectSamplePdf.bytes());
+        String key = server.key();
+        JSONObject opened = new JSONObject(call("POST", PdfTaggerServer.API + "/open",
+                "{\"name\":\"detect.pdf\"}", cookie, key).body);
+        String token = opened.getString("token");
+
+        JSONArray files = new JSONArray();
+        files.put(new JSONObject().put("name", "Demo.java").put("text",
+                "package demo;\nclass Demo {\n  /** 姓名 */\n  private String fullName;\n}\n"));
+        JSONObject parsed = new JSONObject(call("POST", PdfTaggerServer.API + "/parse-dto",
+                new JSONObject().put("files", files).toString(), cookie, key).body);
+        JSONArray dtoFields = parsed.getJSONArray("fields");
+        assertEquals(1, dtoFields.length());
+
+        JSONObject detectBody = new JSONObject()
+                .put("token", token)
+                .put("dtoFields", dtoFields)
+                .put("dictionary", new JSONObject());
+        JSONObject detected = new JSONObject(call("POST", PdfTaggerServer.API + "/detect",
+                detectBody.toString(), cookie, key).body);
+        JSONArray drafts = detected.getJSONArray("drafts");
+        assertTrue(drafts.length() >= 4);
+    }
+
+    @Test
     public void closedServerRefusesConnections() throws Exception {
         int port = server.port();
         server.close();

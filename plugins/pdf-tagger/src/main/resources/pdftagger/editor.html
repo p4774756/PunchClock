@@ -351,6 +351,21 @@
   #closeBtn { color: var(--bad); border-color: #e2b8b3; }
   .ok { color: var(--check); font-size: 12px; min-height: 1.2em; }
   .sw { display: inline-block; width: 10px; height: 10px; border: 1.5px solid; vertical-align: -1px; margin-right: 3px; }
+  /* #1535 自動偵測／DTO 輔助（與圖例區隔） */
+  .assist-block { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .assist-block > label { margin-top: 0; font-weight: 650; color: var(--ink); }
+  #draftList { list-style: none; margin: 6px 0 0; padding: 0; max-height: 22vh; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: #fff; font-size: 12px; }
+  #draftList li { padding: 5px 6px; border-bottom: 1px solid #f0ebe4; cursor: pointer; word-break: break-all; }
+  #draftList li:last-child { border-bottom: none; }
+  #draftList li.on { background: #e0f3f1; }
+  #draftList li.warn { background: #fff8dc; }
+  #unusedDto { list-style: none; margin: 4px 0 0; padding: 0; max-height: 12vh; overflow: auto; font-size: 12px; color: var(--muted); }
+  #unusedDto li { padding: 2px 0; cursor: pointer; }
+  #unusedDto li:hover { color: var(--ink); }
+  #dupKeys { font-size: 12px; color: var(--bad); min-height: 1.2em; }
+  .box.autodraft { border-style: dashed; border-color: #0d7a72; background: rgba(13, 122, 114, 0.16); pointer-events: none; z-index: 2; }
+  .box.autodraft.low { border-color: #c9a100; background: rgba(201, 161, 0, 0.22); }
+  .box.autodraft.on { border-width: 3px; }
 </style>
 </head>
 <body>
@@ -381,6 +396,36 @@
       </div>
       <ul id="fileList"><li class="empty">讀取中…</li></ul>
       <p class="privacy" data-privacy-note><strong>只在這台電腦</strong>：PDF 直接從你選的資料夾讀寫，不會上傳到任何伺服器。按「存回原檔」才會寫入檔案。</p>
+      <div id="assistBlock" class="assist-block">
+        <label>欄位輔助</label>
+        <div class="row" style="flex-wrap:wrap;margin-top:4px">
+          <button id="btnDetect" type="button" disabled>自動偵測欄位</button>
+          <button id="btnDtoImport" type="button">匯入 DTO</button>
+          <button id="btnDtoFolder" type="button">匯入 DTO 資料夾</button>
+          <input id="dtoFiles" type="file" accept=".java,text/x-java-source" multiple hidden>
+          <input id="dtoFolder" type="file" webkitdirectory multiple hidden>
+        </div>
+        <div class="row" style="margin-top:6px;flex-wrap:wrap">
+          <button id="btnDraftAcceptAll" type="button" disabled>全部接受</button>
+          <button id="btnDraftRejectAll" type="button" disabled>全部刪除</button>
+        </div>
+        <p id="draftSummary" style="font-size:12px;color:var(--muted);margin:6px 0 0">尚未偵測草稿</p>
+        <ul id="draftList"></ul>
+        <input id="draftKey" list="propList" autocomplete="off" placeholder="選取草稿的 key，可從提示挑" disabled style="width:100%;margin-top:6px">
+        <div class="row" style="margin-top:6px">
+          <button id="btnDraftAccept" type="button" disabled>接受選取</button>
+          <button id="btnDraftReject" type="button" disabled>刪除選取</button>
+        </div>
+        <p id="dupKeys"></p>
+        <label style="margin-top:8px">尚未放到 PDF 的 DTO 欄位</label>
+        <ul id="unusedDto"></ul>
+        <label style="margin-top:8px">標籤學習字典（本機）</label>
+        <div class="row" style="flex-wrap:wrap">
+          <button id="btnDictExport" type="button">匯出 JSON</button>
+          <button id="btnDictImport" type="button">匯入 JSON</button>
+          <input id="dictFile" type="file" accept="application/json,.json" hidden>
+        </div>
+      </div>
       <label for="propText">屬性名稱清單（選填）</label>
       <textarea id="propText" placeholder="一行一個，例如&#10;name&#10;birthday" spellcheck="false"></textarea>
       <div class="row" style="margin-top:6px;align-items:center">
@@ -504,8 +549,14 @@ let zoom = 1;
 let drawTicket = 0;
 let openTicket = 0;
 let dirty = false;
+let autoDrafts = [];
+let dtoFields = [];
+let selectedDraft = null;
+let labelDict = {};
 
 const TYPE_LABEL = { text: "文字", checkbox: "勾選", radio: "單選", signature: "簽名", choice: "選項", other: "其他" };
+const DTO_STORE = "pdf-tagger-dto-fields";
+const DICT_STORE = "pdf-tagger-label-dict";
 
 const API = "/api/pdf-tagger";
 let files = [];
@@ -597,11 +648,17 @@ function loadProps() {
   applyProps(text);
 }
 
+function dtoPropNames() {
+  return dtoFields.map(r => String(r.path || "").replace(/^#data\./, "")).filter(Boolean);
+}
+
+function mergedPropNames(text) {
+  const manual = String(text || "").split(/[\s,，、;；\n]+/).map(v => v.trim().replace(/^#data\./, "")).filter(Boolean);
+  return Array.from(new Set(manual.concat(dtoPropNames())));
+}
+
 function applyProps(text) {
-  properties = Array.from(new Set(String(text || "")
-    .split(/[\s,，、;；]+/)
-    .map(v => v.trim().replace(/^#data\./, ""))
-    .filter(Boolean)));
+  properties = mergedPropNames(text);
   const list = $("propList");
   list.innerHTML = "";
   properties.forEach(name => {
@@ -624,12 +681,20 @@ $("propClear").onclick = () => {
   applyProps("");
 };
 
+function clearAutoDrafts() {
+  autoDrafts = [];
+  selectedDraft = null;
+  renderDraftUi();
+}
+
 function showOpened(next) {
   doc = next;
   dirty = false;
   page = 0;
   selected = null;
   draft = null;
+  clearAutoDrafts();
+  $("btnDetect").disabled = false;
   $("create").hidden = true;
   $("editor").hidden = true;
   $("download").disabled = false;
@@ -703,6 +768,8 @@ function resetOpenFile(status) {
   dirty = false;
   selected = null;
   draft = null;
+  clearAutoDrafts();
+  $("btnDetect").disabled = true;
   $("stage").hidden = true;
   $("editor").hidden = true;
   $("create").hidden = true;
@@ -825,6 +892,19 @@ function drawBoxes() {
       select(field.id);
       drag = { mode: "resize", id: field.id, x: e.clientX, y: e.clientY, field: { ...field } };
     };
+    layer.appendChild(el);
+  });
+  autoDrafts.filter(d => d.page === page).forEach(d => {
+    const el = document.createElement("div");
+    el.className = "box autodraft" + (d.lowConfidence ? " low" : "") + (selectedDraft === d.id ? " on" : "");
+    el.style.left = (d.x / size.width * 100) + "%";
+    el.style.top = ((size.height - d.y - d.h) / size.height * 100) + "%";
+    el.style.width = (d.w / size.width * 100) + "%";
+    el.style.height = (d.h / size.height * 100) + "%";
+    const span = document.createElement("span");
+    const name = d.suggestedKey || d.label || d.type;
+    span.textContent = leaf(name) || d.type;
+    el.appendChild(span);
     layer.appendChild(el);
   });
   if (draft && draft.page === page) {
@@ -1213,6 +1293,253 @@ window.addEventListener("resize", () => {
 });
 loadFieldPaneHeight();
 
+function loadAssistStores() {
+  try {
+    dtoFields = JSON.parse(localStorage.getItem(DTO_STORE) || "[]");
+  } catch (e) { dtoFields = []; }
+  try {
+    labelDict = JSON.parse(localStorage.getItem(DICT_STORE) || "{}");
+  } catch (e) { labelDict = {}; }
+  applyProps($("propText").value);
+  renderUnusedDto();
+}
+
+function saveDtoStore() {
+  try { localStorage.setItem(DTO_STORE, JSON.stringify(dtoFields)); } catch (e) {}
+  applyProps($("propText").value);
+  renderUnusedDto();
+}
+
+function saveDictStore() {
+  try { localStorage.setItem(DICT_STORE, JSON.stringify(labelDict)); } catch (e) {}
+}
+
+function updateDupKeys() {
+  if (!doc) { $("dupKeys").textContent = ""; return; }
+  const names = doc.fields.map(f => f.name).filter(Boolean);
+  const seen = new Map();
+  const dups = [];
+  names.forEach(n => {
+    seen.set(n, (seen.get(n) || 0) + 1);
+  });
+  seen.forEach((c, n) => { if (c > 1) dups.push(n + "（" + c + "）"); });
+  $("dupKeys").textContent = dups.length ? "重複 key：" + dups.join("、") : "";
+}
+
+function renderUnusedDto() {
+  const list = $("unusedDto");
+  list.innerHTML = "";
+  if (!dtoFields.length) {
+    const li = document.createElement("li");
+    li.textContent = "匯入 DTO 後會列出尚未使用的欄位";
+    list.appendChild(li);
+    return;
+  }
+  const used = new Set((doc ? doc.fields : []).map(f => f.name));
+  autoDrafts.forEach(d => { if (d.suggestedKey) used.add(d.suggestedKey); });
+  dtoFields.filter(r => r.path && !used.has(r.path)).forEach(r => {
+    const li = document.createElement("li");
+    li.textContent = r.path + (r.comment ? " · " + r.comment : "");
+    li.title = "點一下帶入新欄位名稱，再到 PDF 上框選";
+    li.onclick = () => {
+      $("newName").value = r.path;
+      if (doc) {
+        draft = null;
+        $("create").hidden = false;
+        $("editor").hidden = true;
+      }
+    };
+    list.appendChild(li);
+  });
+  if (!list.children.length) {
+    const li = document.createElement("li");
+    li.textContent = "DTO 欄位都已經有對應";
+    list.appendChild(li);
+  }
+}
+
+function renderDraftUi() {
+  const has = autoDrafts.length > 0;
+  $("btnDraftAcceptAll").disabled = !has;
+  $("btnDraftRejectAll").disabled = !has;
+  $("btnDraftAccept").disabled = !selectedDraft;
+  $("btnDraftReject").disabled = !selectedDraft;
+  $("draftSummary").textContent = has
+    ? "草稿 " + autoDrafts.length + " 個（綠框為偵測結果，黃框為低信心 key）"
+    : "尚未偵測草稿";
+  const list = $("draftList");
+  list.innerHTML = "";
+  autoDrafts.forEach(d => {
+    const li = document.createElement("li");
+    li.className = (selectedDraft === d.id ? "on" : "") + (d.lowConfidence ? " warn" : "");
+    const clash = d.suggestedKey && doc && doc.fields.some(f => f.name === d.suggestedKey);
+    if (clash) li.className += " warn";
+    li.textContent = (d.page + 1) + "  " + (d.suggestedKey || "（未定 key）")
+      + (d.label ? " ← " + d.label : "") + (d.confidence ? " · " + d.confidence + "%" : "")
+      + (clash ? " · 與既有欄位重複" : "");
+    li.onclick = async () => {
+      selectedDraft = d.id;
+      if (d.page !== page) { page = d.page; await showPage(); }
+      renderDraftUi();
+      drawBoxes();
+    };
+    list.appendChild(li);
+  });
+  const cur = autoDrafts.find(x => x.id === selectedDraft);
+  $("draftKey").disabled = !cur;
+  if (document.activeElement !== $("draftKey")) $("draftKey").value = cur ? (cur.suggestedKey || "") : "";
+  updateDupKeys();
+  renderUnusedDto();
+  if (doc) drawBoxes();
+}
+
+$("draftKey").oninput = () => {
+  const cur = autoDrafts.find(x => x.id === selectedDraft);
+  if (!cur) return;
+  cur.suggestedKey = $("draftKey").value.trim();
+  cur.lowConfidence = !cur.suggestedKey;
+  cur.confidence = cur.suggestedKey ? 100 : 0;
+  renderDraftUi();
+};
+
+async function runDetect() {
+  if (!doc) return;
+  setBusy("正在分析版面…");
+  try {
+    const json = await api("/detect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        token: doc.token,
+        dtoFields,
+        dictionary: labelDict
+      })
+    });
+    autoDrafts = json.drafts || [];
+    selectedDraft = autoDrafts.length ? autoDrafts[0].id : null;
+    renderDraftUi();
+    clearBusy(doc.fileName + (dirty ? " · 未存檔" : ""));
+  } catch (e) {
+    clearBusy(e.message);
+  }
+}
+
+async function acceptDraftById(id) {
+  const d = autoDrafts.find(x => x.id === id);
+  if (!d || !doc) return;
+  const name = (d.suggestedKey || "").trim();
+  if (!name) {
+    $("saveMsg").textContent = "這個草稿還沒有 key，請先在草稿清單下方填入或挑選。";
+    return false;
+  }
+  const onValue = (d.type === "checkbox" || d.type === "radio") ? "Y" : "";
+  const result = await api("/fields", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      action: "create",
+      token: doc.token,
+      type: d.type || "text",
+      name,
+      onValue,
+      page: d.page,
+      x: d.x,
+      y: d.y,
+      w: d.w,
+      h: d.h
+    })
+  });
+  doc.fields = result.fields;
+  if (d.label && name) labelDict[d.label] = name;
+  saveDictStore();
+  autoDrafts = autoDrafts.filter(x => x.id !== id);
+  selectedDraft = autoDrafts.length ? autoDrafts[0].id : null;
+  markDirty();
+  renderList();
+  renderDraftUi();
+  return true;
+}
+
+$("btnDetect").onclick = () => runDetect().catch(e => clearBusy(e.message));
+$("btnDtoImport").onclick = () => $("dtoFiles").click();
+$("btnDtoFolder").onclick = () => $("dtoFolder").click();
+$("dtoFolder").onchange = () => importDtoFrom($("dtoFolder"));
+$("dtoFiles").onchange = () => importDtoFrom($("dtoFiles"));
+async function importDtoFrom(input) {
+  const picked = Array.from(input.files || []).filter(f => /\.java$/i.test(f.name));
+  input.value = "";
+  if (!picked.length) { $("saveMsg").textContent = "沒有找到 .java 檔"; return; }
+  const files = [];
+  for (const f of picked) {
+    files.push({ name: f.webkitRelativePath || f.name, text: await f.text() });
+  }
+  setBusy("正在解析 DTO…");
+  try {
+    const json = await api("/parse-dto", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ files })
+    });
+    dtoFields = json.fields || [];
+    saveDtoStore();
+    clearBusy("已匯入 " + dtoFields.length + " 個 DTO 欄位（已加入屬性提示）");
+  } catch (e) {
+    clearBusy(e.message);
+  }
+}
+$("btnDraftAccept").onclick = () => selectedDraft && acceptDraftById(selectedDraft).catch(e => $("saveMsg").textContent = e.message);
+$("btnDraftAcceptAll").onclick = async () => {
+  const ids = autoDrafts.filter(d => (d.suggestedKey || "").trim()).map(d => d.id);
+  try {
+    for (const id of ids) { await acceptDraftById(id); }
+  } catch (e) {
+    $("saveMsg").textContent = e.message;
+    return;
+  }
+  $("saveMsg").textContent = autoDrafts.length
+    ? "已接受 " + ids.length + " 個；還有 " + autoDrafts.length + " 個沒有 key，請逐一補上。"
+    : "已接受 " + ids.length + " 個草稿，按「存回原檔」才會寫入。";
+};
+$("btnDraftReject").onclick = () => {
+  if (!selectedDraft) return;
+  autoDrafts = autoDrafts.filter(d => d.id !== selectedDraft);
+  selectedDraft = autoDrafts.length ? autoDrafts[0].id : null;
+  renderDraftUi();
+};
+$("btnDraftRejectAll").onclick = () => clearAutoDrafts();
+$("btnDictExport").onclick = () => {
+  const blob = new Blob([JSON.stringify(labelDict, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "pdf-tagger-label-dict.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+$("btnDictImport").onclick = () => $("dictFile").click();
+$("dictFile").onchange = async () => {
+  const f = $("dictFile").files && $("dictFile").files[0];
+  $("dictFile").value = "";
+  if (!f) return;
+  try {
+    const parsed = JSON.parse(await f.text());
+    if (parsed && typeof parsed === "object") {
+      labelDict = parsed;
+      saveDictStore();
+      $("purgeMsg").textContent = "已匯入字典。";
+    }
+  } catch (e) {
+    $("saveMsg").textContent = "字典格式不正確";
+  }
+};
+
+const _renderList = renderList;
+renderList = function() {
+  _renderList();
+  updateDupKeys();
+  renderUnusedDto();
+};
+
+loadAssistStores();
 loadProps();
 loadFiles();
 </script>
