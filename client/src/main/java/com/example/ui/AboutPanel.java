@@ -140,7 +140,7 @@ public final class AboutPanel extends JPanel {
         }
         photo = image;
         photoLabel.setText(null);
-        photoLabel.setIcon(new ImageIcon(cover(image, PHOTO_W - 2, PHOTO_H - 2)));
+        photoLabel.setIcon(new ImageIcon(LowFiDither.apply(cover(image, PHOTO_W - 2, PHOTO_H - 2))));
     }
 
     public BufferedImage photo() {
