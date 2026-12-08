@@ -32,6 +32,9 @@ import java.util.regex.Pattern;
  * #1488 開雲端的桌面端改從雲端取外掛清單與外掛 jar，不直接連 GitHub。
  * 伺服器向最新 Release 抓 {@code plugins.json} 與清單內的外掛 jar，驗過 sha256 後轉給桌面端；
  * 只轉清單裡列出的檔案，不是任意網址代理。
+ *
+ * <p>#1543 外掛獨立發版：清單先抓固定的 {@code plugins} Release，抓不到或內容不對才退回最新主程式 Release
+ * 附的清單。固定網址不會因發版而變，所以清單改用 {@link #MANIFEST_TTL_MS} 時效快取；兩邊都失敗時沿用上次成功的清單。
  */
 public final class ClientPluginRoutes {
 
@@ -42,6 +45,8 @@ public final class ClientPluginRoutes {
     static final long MAX_PLUGIN_BYTES = 32L * 1024 * 1024;
     /** 記憶體快取上限（外掛 jar 合計）。 */
     static final long MAX_CACHE_BYTES = 24L * 1024 * 1024;
+    /** #1543 清單快取時效：外掛發版後幾分鐘內就看得到。 */
+    static final long MANIFEST_TTL_MS = 3L * 60L * 1000L;
     private static final Pattern PLUGIN_FILE = Pattern.compile(
             Pattern.quote(ClientUpdatePolicy.PLUGIN_JAR_PREFIX) + "[a-z0-9][a-z0-9._-]{0,80}\\.jar");
 
@@ -52,8 +57,11 @@ public final class ClientPluginRoutes {
 
     private final ClientReleaseService releases;
     private final Fetcher fetcher;
+    private final String fixedManifestUrl;
+    private final java.util.function.LongSupplier clock;
     private final Object lock = new Object();
     private String cachedManifestUrl = "";
+    private long cachedManifestAt;
     private String cachedManifestBody = "";
     private Map<String, JsonObject> cachedEntries = Map.of();
     private final LinkedHashMap<String, byte[]> jarCache = new LinkedHashMap<>(16, 0.75f, true);
@@ -64,8 +72,16 @@ public final class ClientPluginRoutes {
     }
 
     public ClientPluginRoutes(ClientReleaseService releases, Fetcher fetcher) {
+        this(releases, fetcher, ClientUpdatePolicy.PLUGINS_RELEASE_MANIFEST_URL, System::currentTimeMillis);
+    }
+
+    /** 測試用：可換固定清單網址與時鐘。 */
+    ClientPluginRoutes(ClientReleaseService releases, Fetcher fetcher, String fixedManifestUrl,
+                       java.util.function.LongSupplier clock) {
         this.releases = releases == null ? ClientReleaseService.fixed(ClientRelease.NONE) : releases;
         this.fetcher = fetcher;
+        this.fixedManifestUrl = fixedManifestUrl == null ? "" : fixedManifestUrl.trim();
+        this.clock = clock == null ? System::currentTimeMillis : clock;
     }
 
     public void register(Javalin app) {
@@ -133,28 +149,62 @@ public final class ClientPluginRoutes {
     }
 
     private Manifest loadManifest() throws IOException, InterruptedException {
-        ClientRelease release = releases.get(Instant.now().toEpochMilli());
-        if (!release.isAvailable() || !release.hasPluginsManifest()) {
-            throw new NotFound("最新版沒有外掛清單");
-        }
-        String url = release.pluginsManifestUrl();
+        long now = clock.getAsLong();
         synchronized (lock) {
-            if (url.equals(cachedManifestUrl)) {
+            if (!cachedManifestBody.isEmpty() && now - cachedManifestAt < MANIFEST_TTL_MS) {
                 return new Manifest(cachedManifestBody, cachedEntries);
             }
         }
-        if (!ClientUpdatePolicy.isAllowedClientUpdateUrl(url)) {
-            throw new NotFound("外掛清單位址不正確");
+        // #1543 先抓固定的 plugins Release。
+        if (ClientUpdatePolicy.isAllowedClientUpdateUrl(fixedManifestUrl)) {
+            try {
+                return fetchAndCache(fixedManifestUrl, now);
+            } catch (InterruptedException ex) {
+                throw ex;
+            } catch (Exception ignored) {
+                // 退回最新主程式 Release 附的清單
+            }
         }
+        try {
+            ClientRelease release = releases.get(Instant.now().toEpochMilli());
+            if (!release.isAvailable() || !release.hasPluginsManifest()) {
+                throw new NotFound("最新版沒有外掛清單");
+            }
+            String url = release.pluginsManifestUrl();
+            if (!ClientUpdatePolicy.isAllowedClientUpdateUrl(url)) {
+                throw new NotFound("外掛清單位址不正確");
+            }
+            return fetchAndCache(url, now);
+        } catch (IOException ex) {
+            synchronized (lock) {
+                if (!cachedManifestBody.isEmpty()) {
+                    // 兩邊都失敗：沿用上次成功的清單，下次時效到了再試
+                    cachedManifestAt = now;
+                    return new Manifest(cachedManifestBody, cachedEntries);
+                }
+            }
+            throw ex;
+        }
+    }
+
+    private Manifest fetchAndCache(String url, long now) throws IOException, InterruptedException {
         byte[] raw = fetcher.fetch(url, MAX_MANIFEST_BYTES);
         String body = new String(raw, StandardCharsets.UTF_8);
         Map<String, JsonObject> entries = parseEntries(body);
         synchronized (lock) {
             cachedManifestUrl = url;
+            cachedManifestAt = now;
             cachedManifestBody = body;
             cachedEntries = entries;
         }
         return new Manifest(body, entries);
+    }
+
+    /** 測試用：目前快取的清單來源網址。 */
+    String cachedManifestUrlForTests() {
+        synchronized (lock) {
+            return cachedManifestUrl;
+        }
     }
 
     /** 清單裡的外掛：檔名 → 項目（含 url、sha256、size）。 */

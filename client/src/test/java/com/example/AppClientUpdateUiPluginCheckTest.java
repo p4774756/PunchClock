@@ -96,7 +96,11 @@ public class AppClientUpdateUiPluginCheckTest {
         ui.useGithubCheckForTests(GithubReleaseUpdateCheck.withTransport(uri -> {
             throw new IOException("no network");
         }), Runnable::run);
-        ui.usePluginSyncForTests(new PluginUpdateSync(folder, s -> { }));
+        ui.usePluginSyncForTests(TestPluginSync.create(folder, uri -> {
+            throw new IOException("no network");
+        }, uri -> {
+            throw new IOException("no network");
+        }, s -> { }));
 
         AppClientUpdateUi.PluginCheck result = check(ui);
         assertFalse(result.fetched);

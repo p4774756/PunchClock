@@ -30,6 +30,11 @@ public final class ClientUpdatePolicy {
             "https://github.com/" + GITHUB_REPO + "/releases/download/";
     public static final String GITHUB_LATEST_JAR_URL =
             "https://github.com/" + GITHUB_REPO + "/releases/latest/download/" + RELEASE_JAR_FILENAME;
+    /** #1543 外掛獨立發版用的固定 Release（不標 latest），放最新的 {@code plugins.json} 與外掛 jar。 */
+    public static final String PLUGINS_RELEASE_TAG = "plugins";
+    /** #1543 固定外掛 Release 的清單網址；抓不到時退回最新主程式 Release 附的清單。 */
+    public static final String PLUGINS_RELEASE_MANIFEST_URL =
+            GITHUB_JAR_DOWNLOAD_PREFIX + PLUGINS_RELEASE_TAG + "/" + PLUGINS_MANIFEST_FILENAME;
 
     /** 無 Release 中繼資料時的備援下載位址：最新 Release 的 {@code SysHelper.jar}（#1457 不再退回舊檔名）。 */
     public static String unresolvedLatestJarUrl() {
