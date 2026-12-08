@@ -58,6 +58,19 @@ public final class FieldKeyMatcher {
         for (int i = 0; i < drafts.length(); i++) {
             JSONObject d = new JSONObject(drafts.getJSONObject(i).toString());
             String label = d.optString("label", "");
+            int cell = d.optInt("cellIndex", -1);
+            if (cell >= 0) {
+                // 一排小格：同一個 DTO 欄位一格一字，key 為「路徑#0」「路徑#1」…
+                JSONObject rec = recommend(label, dtoFields, dictionary);
+                String base = stripCellSuffix(rec.optString("key", ""));
+                if (!base.isEmpty()) {
+                    d.put("suggestedKey", base + "#" + cell);
+                    d.put("confidence", rec.optInt("confidence", 0));
+                    d.put("lowConfidence", rec.optBoolean("low", true));
+                }
+                out.put(d);
+                continue;
+            }
             if (d.optString("suggestedKey", "").isEmpty() || d.optInt("confidence", 0) <= 0) {
                 JSONObject rec = recommend(label, dtoFields, dictionary);
                 if (d.optString("suggestedKey", "").isEmpty()) {
@@ -105,6 +118,10 @@ public final class FieldKeyMatcher {
             }
         }
         return dups;
+    }
+
+    static String stripCellSuffix(String key) {
+        return key == null ? "" : key.replaceFirst("#\\d+$", "");
     }
 
     private static int score(String normLabel, String fieldName, String comment) {

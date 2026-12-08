@@ -215,7 +215,7 @@ public final class PdfTaggerServer implements AutoCloseable {
             }
             sendJson(ex, 200, new JSONObject().put("closed", true));
         } else if ("detect".equals(op) && post) {
-            sendJson(ex, 200, detect(jsonBody(ex)));
+            sendJson(ex, 200, detect(jsonBody(ex, MAX_DTO_JSON_BYTES)));
         } else if ("parse-dto".equals(op) && post) {
             sendJson(ex, 200, parseDto(jsonBody(ex, MAX_DTO_JSON_BYTES)));
         } else {

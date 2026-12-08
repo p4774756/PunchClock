@@ -365,6 +365,7 @@
   #dupKeys { font-size: 12px; color: var(--bad); min-height: 1.2em; }
   .box.autodraft { border-style: dashed; border-color: #0d7a72; background: rgba(13, 122, 114, 0.16); pointer-events: none; z-index: 2; }
   .box.autodraft.low { border-color: #c9a100; background: rgba(201, 161, 0, 0.22); }
+  .box.autodraft.on { border-width: 3px; }
 </style>
 </head>
 <body>
@@ -400,7 +401,9 @@
         <div class="row" style="flex-wrap:wrap;margin-top:4px">
           <button id="btnDetect" type="button" disabled>自動偵測欄位</button>
           <button id="btnDtoImport" type="button">匯入 DTO</button>
+          <button id="btnDtoFolder" type="button">匯入 DTO 資料夾</button>
           <input id="dtoFiles" type="file" accept=".java,text/x-java-source" multiple hidden>
+          <input id="dtoFolder" type="file" webkitdirectory multiple hidden>
         </div>
         <div class="row" style="margin-top:6px;flex-wrap:wrap">
           <button id="btnDraftAcceptAll" type="button" disabled>全部接受</button>
@@ -408,6 +411,7 @@
         </div>
         <p id="draftSummary" style="font-size:12px;color:var(--muted);margin:6px 0 0">尚未偵測草稿</p>
         <ul id="draftList"></ul>
+        <input id="draftKey" list="propList" autocomplete="off" placeholder="選取草稿的 key，可從提示挑" disabled style="width:100%;margin-top:6px">
         <div class="row" style="margin-top:6px">
           <button id="btnDraftAccept" type="button" disabled>接受選取</button>
           <button id="btnDraftReject" type="button" disabled>刪除選取</button>
@@ -648,13 +652,13 @@ function dtoPropNames() {
   return dtoFields.map(r => String(r.path || "").replace(/^#data\./, "")).filter(Boolean);
 }
 
-function mergedPropText(text) {
+function mergedPropNames(text) {
   const manual = String(text || "").split(/[\s,，、;；\n]+/).map(v => v.trim().replace(/^#data\./, "")).filter(Boolean);
-  return Array.from(new Set(manual.concat(dtoPropNames()))).join("\n");
+  return Array.from(new Set(manual.concat(dtoPropNames())));
 }
 
 function applyProps(text) {
-  properties = Array.from(new Set(mergedPropText(text)));
+  properties = mergedPropNames(text);
   const list = $("propList");
   list.innerHTML = "";
   properties.forEach(name => {
@@ -1368,8 +1372,11 @@ function renderDraftUi() {
   autoDrafts.forEach(d => {
     const li = document.createElement("li");
     li.className = (selectedDraft === d.id ? "on" : "") + (d.lowConfidence ? " warn" : "");
-    li.textContent = (d.page + 1) + "  " + (d.suggestedKey || d.label || d.type)
-      + (d.label ? " ← " + d.label : "") + (d.confidence ? " · " + d.confidence + "%" : "");
+    const clash = d.suggestedKey && doc && doc.fields.some(f => f.name === d.suggestedKey);
+    if (clash) li.className += " warn";
+    li.textContent = (d.page + 1) + "  " + (d.suggestedKey || "（未定 key）")
+      + (d.label ? " ← " + d.label : "") + (d.confidence ? " · " + d.confidence + "%" : "")
+      + (clash ? " · 與既有欄位重複" : "");
     li.onclick = async () => {
       selectedDraft = d.id;
       if (d.page !== page) { page = d.page; await showPage(); }
@@ -1378,10 +1385,22 @@ function renderDraftUi() {
     };
     list.appendChild(li);
   });
+  const cur = autoDrafts.find(x => x.id === selectedDraft);
+  $("draftKey").disabled = !cur;
+  if (document.activeElement !== $("draftKey")) $("draftKey").value = cur ? (cur.suggestedKey || "") : "";
   updateDupKeys();
   renderUnusedDto();
   if (doc) drawBoxes();
 }
+
+$("draftKey").oninput = () => {
+  const cur = autoDrafts.find(x => x.id === selectedDraft);
+  if (!cur) return;
+  cur.suggestedKey = $("draftKey").value.trim();
+  cur.lowConfidence = !cur.suggestedKey;
+  cur.confidence = cur.suggestedKey ? 100 : 0;
+  renderDraftUi();
+};
 
 async function runDetect() {
   if (!doc) return;
@@ -1410,8 +1429,8 @@ async function acceptDraftById(id) {
   if (!d || !doc) return;
   const name = (d.suggestedKey || "").trim();
   if (!name) {
-    alert("請先在草稿清單旁手動選 DTO 欄位，或修正建議 key");
-    return;
+    $("saveMsg").textContent = "這個草稿還沒有 key，請先在草稿清單下方填入或挑選。";
+    return false;
   }
   const onValue = (d.type === "checkbox" || d.type === "radio") ? "Y" : "";
   const result = await api("/fields", {
@@ -1438,19 +1457,22 @@ async function acceptDraftById(id) {
   markDirty();
   renderList();
   renderDraftUi();
+  return true;
 }
 
 $("btnDetect").onclick = () => runDetect().catch(e => clearBusy(e.message));
 $("btnDtoImport").onclick = () => $("dtoFiles").click();
-$("dtoFiles").onchange = async () => {
-  const input = $("dtoFiles");
-  const picked = input.files;
-  if (!picked || !picked.length) return;
+$("btnDtoFolder").onclick = () => $("dtoFolder").click();
+$("dtoFolder").onchange = () => importDtoFrom($("dtoFolder"));
+$("dtoFiles").onchange = () => importDtoFrom($("dtoFiles"));
+async function importDtoFrom(input) {
+  const picked = Array.from(input.files || []).filter(f => /\.java$/i.test(f.name));
+  input.value = "";
+  if (!picked.length) { $("saveMsg").textContent = "沒有找到 .java 檔"; return; }
   const files = [];
   for (const f of picked) {
-    files.push({ name: f.name, text: await f.text() });
+    files.push({ name: f.webkitRelativePath || f.name, text: await f.text() });
   }
-  input.value = "";
   setBusy("正在解析 DTO…");
   try {
     const json = await api("/parse-dto", {
@@ -1460,19 +1482,23 @@ $("dtoFiles").onchange = async () => {
     });
     dtoFields = json.fields || [];
     saveDtoStore();
-    const lines = mergedPropText($("propText").value);
-    $("propText").value = lines;
-    try { localStorage.setItem("pdf-tagger-props", lines); } catch (e) {}
-    applyProps(lines);
-    clearBusy("已匯入 " + dtoFields.length + " 個 DTO 欄位");
+    clearBusy("已匯入 " + dtoFields.length + " 個 DTO 欄位（已加入屬性提示）");
   } catch (e) {
     clearBusy(e.message);
   }
-};
+}
 $("btnDraftAccept").onclick = () => selectedDraft && acceptDraftById(selectedDraft).catch(e => $("saveMsg").textContent = e.message);
 $("btnDraftAcceptAll").onclick = async () => {
-  const ids = autoDrafts.map(d => d.id);
-  for (const id of ids) { await acceptDraftById(id); }
+  const ids = autoDrafts.filter(d => (d.suggestedKey || "").trim()).map(d => d.id);
+  try {
+    for (const id of ids) { await acceptDraftById(id); }
+  } catch (e) {
+    $("saveMsg").textContent = e.message;
+    return;
+  }
+  $("saveMsg").textContent = autoDrafts.length
+    ? "已接受 " + ids.length + " 個；還有 " + autoDrafts.length + " 個沒有 key，請逐一補上。"
+    : "已接受 " + ids.length + " 個草稿，按「存回原檔」才會寫入。";
 };
 $("btnDraftReject").onclick = () => {
   if (!selectedDraft) return;

@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
 public final class JavaDtoParser {
 
     private static final Pattern FIELD = Pattern.compile(
-            "(?:private|protected|public)\\s+([\\w.<>,?\\s]+?)\\s+(\\w+)\\s*;");
+            "(?:private|protected|public)\\s+([\\w.<>,?\\[\\]\\s]+?)\\s+(\\w+)\\s*(?:=[^;]*)?;");
     private static final Pattern CLASS_NAME = Pattern.compile(
             "(?:class|interface|enum|record)\\s+(\\w+)");
 
@@ -158,9 +158,11 @@ public final class JavaDtoParser {
             if (m.find()) {
                 String type = m.group(1).trim();
                 String name = m.group(2);
-                if ("class".equals(name) || "interface".equals(name)) {
+                if ("class".equals(name) || "interface".equals(name) || type.matches("(?s).*\\bstatic\\b.*")) {
+                    pendingComment = "";
                     continue;
                 }
+                type = type.replaceAll("\\b(?:final|transient|volatile)\\s+", "").trim();
                 out.add(new RawField(name, type, pendingComment));
                 pendingComment = "";
             } else if (!line.isEmpty() && !line.startsWith("@")) {

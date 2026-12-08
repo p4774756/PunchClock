@@ -36,7 +36,12 @@ public final class PdfFieldDetector {
         List<Draft> drafts = new ArrayList<>();
         int seq = 0;
 
-        for (ShapeBox s : shapes) {
+        List<ShapeBox> ordered = new ArrayList<>(shapes);
+        ordered.sort(Comparator.comparingInt((ShapeBox s) -> s.underline ? 1 : 0));
+        for (ShapeBox s : ordered) {
+            if (s.underline && onBoxEdge(s, shapes)) {
+                continue;
+            }
             if (s.checkbox) {
                 if (overlapsAny(s, existing, drafts)) {
                     continue;
@@ -128,6 +133,9 @@ public final class PdfFieldDetector {
                 String baseLabel = nearestLabel(texts, first.page, first.x - 200, first.x,
                         first.y - 24, first.y + first.h + 12);
                 String baseKey = baseLabel.isEmpty() ? "field" : FieldKeyMatcher.normalize(baseLabel);
+                if (!baseKey.matches("[A-Za-z_][A-Za-z0-9_]*")) {
+                    baseKey = "field";
+                }
                 for (int k = 0; k < row.size(); k++) {
                     ShapeBox s = row.get(k);
                     if (overlapsAny(s, existing, already) || overlapsAny(s, existing, added)) {
@@ -137,8 +145,9 @@ public final class PdfFieldDetector {
                     d.label = baseLabel;
                     d.cellIndex = k;
                     d.suggestedKey = "#data." + baseKey + "#" + k;
-                    d.confidence = 90;
-                    d.lowConfidence = false;
+                    // 只是暫定 key：之後由 FieldKeyMatcher 依 DTO／字典換成真正路徑，換不到就維持低信心。
+                    d.confidence = 0;
+                    d.lowConfidence = true;
                     added.add(d);
                 }
                 i = j;
@@ -147,6 +156,22 @@ public final class PdfFieldDetector {
             }
         }
         return added;
+    }
+
+    /** 方框（含表格格線）的上下邊不是底線；只有單獨畫的線才算底線欄。 */
+    private static boolean onBoxEdge(ShapeBox line, List<ShapeBox> shapes) {
+        for (ShapeBox b : shapes) {
+            if (b == line || b.page != line.page || b.fromLine || b.h < MIN_BOX_H) {
+                continue;
+            }
+            float lineY = line.y + 1f;
+            boolean onEdge = Math.abs(lineY - b.y) <= 2f || Math.abs(lineY - (b.y + b.h)) <= 2f;
+            boolean inside = line.x >= b.x - 2f && line.x + line.w <= b.x + b.w + 2f;
+            if (onEdge && inside) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static float avgWidth(List<ShapeBox> row) {
@@ -264,8 +289,10 @@ public final class PdfFieldDetector {
                 TextChunk c = new TextChunk();
                 c.page = getCurrentPageNo() - 1;
                 c.text = text;
-                c.x = first.getXDirAdj();
-                c.y = first.getYDirAdj();
+                // DirAdj 的 y 是由頁面上緣往下量；轉成與線段／方框相同的 PDF 座標（由下往上）。
+                org.apache.pdfbox.pdmodel.common.PDRectangle crop = getCurrentPage().getCropBox();
+                c.x = first.getXDirAdj() + crop.getLowerLeftX();
+                c.y = crop.getUpperRightY() - first.getYDirAdj();
                 c.w = last.getXDirAdj() + last.getWidthDirAdj() - first.getXDirAdj();
                 c.h = first.getHeightDir();
                 out.add(c);
@@ -289,7 +316,8 @@ public final class PdfFieldDetector {
             for (ShapeBox s : collector.shapes) {
                 s.page = i;
                 classify(s);
-                if (s.underline || s.checkbox || s.rectField || s.cellCandidate) {
+                if (s.underline || s.checkbox || s.rectField || s.cellCandidate
+                        || (!s.fromLine && s.h >= MIN_BOX_H && s.w >= MIN_BOX_W)) {
                     out.add(s);
                 }
             }

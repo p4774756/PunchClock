@@ -50,10 +50,67 @@ public class PdfFieldDetectorTest {
                 JSONObject d = drafts.getJSONObject(i);
                 int idx = d.optInt("cellIndex", -1);
                 if (idx >= 0) {
-                    String key = d.getString("suggestedKey");
-                    assertTrue(key.equals("#data.code#" + idx) || key.equals("#data.field#" + idx));
+                    assertEquals("#data.code#" + idx, d.getString("suggestedKey"));
+                    assertEquals("code", d.getString("label"));
+                    assertTrue(d.getBoolean("lowConfidence"));
                 }
             }
+        }
+    }
+
+    @Test
+    public void labelsComeFromTextLeftOfTheBlank() throws Exception {
+        try (PDDocument doc = Loader.loadPDF(DetectSamplePdf.bytes())) {
+            JSONArray drafts = PdfFieldDetector.detect(doc, new JSONArray());
+            int textNotCell = 0;
+            for (int i = 0; i < drafts.length(); i++) {
+                JSONObject d = drafts.getJSONObject(i);
+                if (d.optInt("cellIndex", -1) >= 0 || !"text".equals(d.getString("type"))) {
+                    continue;
+                }
+                textNotCell++;
+                if (d.getDouble("y") > 700) {
+                    assertEquals("name:", d.getString("label"));
+                } else {
+                    assertEquals("note", d.getString("label"));
+                }
+            }
+            // 底線一個、矩形框一個；矩形框的上下邊不可再被當成底線
+            assertEquals(2, textNotCell);
+        }
+    }
+
+    @Test
+    public void dtoTurnsLabelsIntoKeysAndCellsIntoIndexedPaths() throws Exception {
+        JSONArray dto = JavaDtoParser.parseSources(java.util.Collections.singletonMap("Fake.java", ""
+                + "package fake;\n"
+                + "public class Fake {\n"
+                + "  private static final long serialVersionUID = 1L;\n"
+                + "  /** name */\n"
+                + "  private String holderName;\n"
+                + "  /** code */\n"
+                + "  private String idNo = \"\";\n"
+                + "}\n"));
+        assertEquals(2, dto.length());
+        try (PdfSession session = PdfSession.open("sample.pdf", DetectSamplePdf.bytes(), "")) {
+            JSONArray drafts = session.detectDraftFields(dto, new JSONObject());
+            boolean nameMatched = false;
+            int cells = 0;
+            for (int i = 0; i < drafts.length(); i++) {
+                JSONObject d = drafts.getJSONObject(i);
+                int idx = d.optInt("cellIndex", -1);
+                if (idx >= 0) {
+                    assertEquals("#data.idNo#" + idx, d.getString("suggestedKey"));
+                    assertFalse(d.getBoolean("lowConfidence"));
+                    cells++;
+                } else if ("name:".equals(d.getString("label"))) {
+                    assertEquals("#data.holderName", d.getString("suggestedKey"));
+                    assertFalse(d.getBoolean("lowConfidence"));
+                    nameMatched = true;
+                }
+            }
+            assertTrue(nameMatched);
+            assertEquals(10, cells);
         }
     }
 
@@ -113,6 +170,10 @@ public class PdfFieldDetectorTest {
             try (PDDocument again = Loader.loadPDF(saved)) {
                 PDAcroForm form = again.getDocumentCatalog().getAcroForm();
                 assertTrue(form != null && form.getField("#data.fullName") != null);
+            }
+            try (PdfSession reopened = PdfSession.open("sample.pdf", saved, "")) {
+                JSONArray again = reopened.detectDraftFields(new JSONArray(), new JSONObject());
+                assertEquals(drafts.length() - 1, again.length());
             }
         }
     }
