@@ -18,7 +18,8 @@
         <syshelper.plugin.class>com.example.plugin.gittools.GitToolsPlugin</syshelper.plugin.class>
         <!-- 1.2.0：所有 git 動作背景執行、切換分支先開窗再載入、新增建立分支（#1454、#1503） -->
         <!-- 1.1.0：切換分支（本機／遠端、有變更時先提示）（#1432） -->
-        <syshelper.plugin.version>1.2.0</syshelper.plugin.version>
+        <!-- 1.3.0：歷史分支線圖、拿掉手動 stash 按鈕、按鈕分組、匯出 commit 留空＝HEAD（#1545） -->
+        <syshelper.plugin.version>1.3.0</syshelper.plugin.version>
     </properties>
 
 </project>

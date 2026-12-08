@@ -102,7 +102,8 @@ public final class GitRunner {
         }
         if (args.get(0).equals("stash") && args.size() > 1) {
             String sub = args.get(1);
-            if (!(sub.equals("push") || sub.equals("pop") || sub.equals("list") || sub.startsWith("-"))) {
+            // 只剩切換分支「先暫存再切」會用到 stash push（#1545 拿掉手動 stash／stash pop）
+            if (!sub.equals("push")) {
                 throw new IllegalArgumentException("不允許的 stash 子命令：" + sub);
             }
         }

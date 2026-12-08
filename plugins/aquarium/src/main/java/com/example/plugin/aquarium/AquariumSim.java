@@ -375,7 +375,8 @@ public final class AquariumSim {
                 }
                 order.remove(old);
             }
-            if (old == null && fx && !c.dead()) {
+            if (old == null && fx && !c.dead()
+                    && !(Double.isFinite(c.spawnNx) && Double.isFinite(c.spawnNy))) {
                 enterFromPot(s);
             }
             swimmers.put(c.id, s);
@@ -577,6 +578,13 @@ public final class AquariumSim {
         double[] slot = slotFor(c);
         double x = slot[0];
         double y = slot[1];
+        boolean placed = !c.dead() && Double.isFinite(c.spawnNx) && Double.isFinite(c.spawnNy);
+        if (placed) {
+            double[] p = AquariumReleaseCoords.worldFromNorm(c.spawnNx, c.spawnNy, w, h, floor,
+                    AquariumBackdrop.SURFACE, c.species);
+            x = p[0];
+            y = p[1];
+        }
         if (c.dead()) {
             // 第一次看到就已經死了（剛開啟或重新連線）：直接擺在對應階段的位置
             y = AquariumState.PHASE_BONES.equals(c.phase) ? restY(c)
@@ -584,9 +592,23 @@ public final class AquariumSim {
                     : clamp(slot[1], surfaceY(), floor - 10);
         }
         Swimmer s = new Swimmer(c, x, y, rnd.nextDouble() * Math.PI * 2);
+        if (placed && !c.dead()) {
+            s.z = 0;
+            s.zTarget = 0;
+            s.zRethink = 4;
+            if (c.bottomDweller() || "snail".equals(c.species)) {
+                s.enter = ENTER_TIME;
+                s.ty = floor;
+            } else if (c.drifter()) {
+                s.enter = ENTER_TIME;
+                s.ty = Math.max(AquariumBackdrop.SURFACE + 8, s.y - 22);
+            } else {
+                pickTarget(s);
+            }
+        }
         s.dir = rnd.nextBoolean() ? 1 : -1;
         s.flip = c.dead() ? 1 : 0;
-        if (!c.dead()) {
+        if (!c.dead() && !placed) {
             pickTarget(s);
         }
         return s;
@@ -1321,7 +1343,11 @@ public final class AquariumSim {
         s.x = clamp(s.x + s.vx * dt, 3, w - 4);
         s.y = clamp(s.y + s.vy * dt, 6, bottom);
         if (c.bottomDweller() || "snail".equals(c.species)) {
-            s.y = floor;
+            if (s.enter > 0 && s.y < floor - 0.5) {
+                s.y = Math.min(floor, s.y + 32 * dt);
+            } else {
+                s.y = floor;
+            }
         }
         if (inSchool && Math.abs(school.vx) > 1.4) {
             // 小魚群一起轉彎

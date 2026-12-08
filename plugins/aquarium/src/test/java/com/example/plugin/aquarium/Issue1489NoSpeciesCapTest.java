@@ -2,8 +2,6 @@ package com.example.plugin.aquarium;
 
 import org.junit.Test;
 
-import javax.swing.JMenuItem;
-import javax.swing.JPopupMenu;
 import javax.swing.SwingUtilities;
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -34,21 +32,13 @@ public class Issue1489NoSpeciesCapTest {
             AquariumPanel p = AqShots.panel(760, 460, null);
             for (int n = 0; n < 14; n++) {
                 p.applyStateForTests(tank("turtle", n));
-                for (AquariumPanel.ReleaseOption o : p.releaseOptions()) {
-                    assertTrue(n + " 隻海龜時 " + o.id + " 還能放", o.enabled());
-                    assertEquals(o.label, o.text());
-                }
+                assertFalse(p.tankFull());
             }
             p.applyStateForTests(tank("turtle", 14));
             assertTrue(p.tankFull());
-            for (AquariumPanel.ReleaseOption o : p.releaseOptions()) {
-                assertEquals("full", o.reason);
-                assertFalse(o.enabled());
-            }
-            JPopupMenu menu = p.buildReleaseMenu();
-            JMenuItem head = (JMenuItem) menu.getComponent(0);
-            assertTrue(head.getText().contains("魚缸已滿"));
-            assertFalse(head.isEnabled());
+            p.toggleReleaseModeForTests();
+            p.placeReleaseAt(50, 50);
+            assertTrue(p.quietTextForTests().contains("魚缸滿了"));
             p.dispose();
         });
     }
@@ -75,27 +65,11 @@ public class Issue1489NoSpeciesCapTest {
                 p.advance(0.1);
             }
             AqShots.write(dir, "panel-6-clowns.png", AqShots.paintPanel(p));
-            AqShots.write(dir, "release-menu-open.png", menuImage(p.buildReleaseMenu()));
+            p.toggleReleaseModeForTests();
+            AqShots.write(dir, "release-bar-open.png", AqShots.paintPanel(p));
             p.applyStateForTests(tank("clown", 14));
-            AqShots.write(dir, "release-menu-full.png", menuImage(p.buildReleaseMenu()));
+            AqShots.write(dir, "release-bar-full.png", AqShots.paintPanel(p));
             p.dispose();
         });
-    }
-
-    private static BufferedImage menuImage(JPopupMenu menu) {
-        menu.setSize(menu.getPreferredSize());
-        int itemY = 0;
-        for (java.awt.Component k : menu.getComponents()) {
-            int ih = k.getPreferredSize().height;
-            k.setBounds(0, itemY, menu.getWidth(), ih);
-            itemY += ih;
-        }
-        BufferedImage m = new BufferedImage(menu.getWidth(), menu.getHeight(), BufferedImage.TYPE_INT_RGB);
-        Graphics2D g = m.createGraphics();
-        g.setColor(Color.WHITE);
-        g.fillRect(0, 0, m.getWidth(), m.getHeight());
-        menu.paint(g);
-        g.dispose();
-        return m;
     }
 }
