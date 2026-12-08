@@ -208,3 +208,52 @@
     margin-top: -0.25rem;
   }
 }
+/* ── #1528 跟首頁同一套背景、黑體與卡片；首頁彈窗也用這份內容樣式 ── */
+.download-page {
+  padding: 0;
+}
+
+.download-shell {
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1.25rem;
+}
+
+.download-page .download-root {
+  margin: 0;
+  border-radius: 10px;
+  max-height: none;
+  overflow: visible;
+}
+
+.download-card .download-body {
+  padding: 0.7rem 1.25rem 1.4rem;
+  font-family: inherit;
+}
+
+.download-card .download-btn {
+  justify-content: center;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 4px;
+}
+
+.download-card .download-steps li {
+  border-color: #d6e8f6;
+}
+
+@media (max-width: 720px) {
+  .download-shell {
+    align-items: stretch;
+    padding: 0.85rem 0.75rem 1.15rem;
+  }
+
+  .download-card .download-body {
+    padding: 0.6rem 0.95rem 1.25rem;
+  }
+}

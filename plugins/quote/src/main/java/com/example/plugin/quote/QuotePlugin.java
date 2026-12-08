@@ -1,0 +1,62 @@
+package com.example.plugin.quote;
+
+import com.example.plugin.PluginContext;
+import com.example.plugin.SysHelperPlugin;
+
+import javax.swing.JComponent;
+
+/** 選用外掛「行情」（#1546）：自選股票漲跌與 K 線，只在分頁看得到時抓資料，不跳窗、不出聲。 */
+public final class QuotePlugin implements SysHelperPlugin {
+
+    public static final String ID = "quote";
+    public static final String TITLE = "行情";
+    public static final String NAV_LABEL = "行情";
+    public static final String TOOLTIP = "自選股票漲跌與日／週／月 K 線（台股、美股）";
+    /** 排在穴位查找（1050）之後、第三方外掛（2000）之前；用常數值，不必改核心的 TabOrder。 */
+    static final int TAB_ORDER = 1060;
+
+    private QuotePanel panel;
+
+    @Override
+    public String id() {
+        return ID;
+    }
+
+    @Override
+    public String displayName() {
+        return TITLE;
+    }
+
+    @Override
+    public String navLabel() {
+        return NAV_LABEL;
+    }
+
+    @Override
+    public String tooltip() {
+        return TOOLTIP;
+    }
+
+    @Override
+    public int tabOrder() {
+        return TAB_ORDER;
+    }
+
+    @Override
+    public boolean fillsHeight() {
+        return true;
+    }
+
+    @Override
+    public JComponent createPanel(PluginContext context) {
+        panel = new QuotePanel(new Watchlist(), new YahooQuoteSource());
+        return panel;
+    }
+
+    @Override
+    public void onStop() {
+        if (panel != null) {
+            panel.stop();
+        }
+    }
+}

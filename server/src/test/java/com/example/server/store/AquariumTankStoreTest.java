@@ -159,6 +159,23 @@ public class AquariumTankStoreTest {
     }
 
     @Test
+    public void releaseWithOptionalSpawnCoordsStoresOnCreature() throws Exception {
+        AquariumTankStore s = store(tmp.newFolder("spawn").toPath());
+        AquariumTankStore.ReleaseResult r = s.release("tang", "1.1.1.1", null, 0.35, 0.55);
+        assertEquals(AquariumTankStore.ReleaseOutcome.OK, r.outcome);
+        assertEquals(Double.valueOf(0.35), r.creature.spawnX);
+        assertEquals(Double.valueOf(0.55), r.creature.spawnY);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> list = (List<Map<String, Object>>) s.view(clock.get()).get("creatures");
+        Map<String, Object> last = list.get(list.size() - 1);
+        assertEquals(0.35, (Double) last.get("spawnX"), 0.001);
+        clock.addAndGet(AquariumTankStore.RELEASE_MIN_GAP_MS + 1);
+        AquariumTankStore.ReleaseResult old = s.release("clown", "2.2.2.2", null, null, 0.5);
+        assertEquals(AquariumTankStore.ReleaseOutcome.OK, old.outcome);
+        assertNull(old.creature.spawnX);
+    }
+
+    @Test
     public void deathPhasesFollowTimestamps() {
         AquariumTankStore.Creature fish = c("clown", T0 - 100 * HOUR, 100);
         assertNull(AquariumTankStore.deathPhase(fish, T0));

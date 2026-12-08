@@ -1,7 +1,12 @@
 body.console-page {
   margin: 0;
-  font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
-  background: #e6effa;
+  font-family: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  /* #1528 跟首頁同一套深藍底 */
+  background:
+    radial-gradient(1200px 620px at 16% -8%, #1a3a64 0%, transparent 58%),
+    radial-gradient(900px 520px at 110% 110%, #12304f 0%, transparent 52%),
+    #0a1628;
+  background-attachment: fixed;
   color: #142440;
 }
 
@@ -148,5 +153,227 @@ body.console-page {
     top: 8px;
     right: 10px;
     margin-left: 0;
+  }
+}
+
+/* ── #1528 主控台改成首頁同款卡片（/console 與首頁面板共用） ── */
+.console-root {
+  font-family: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  background: #f8fbff;
+  color: #142440;
+  letter-spacing: 0;
+}
+
+.console-shell {
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 1.25rem 1rem;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.console-page .site-card.console-card {
+  width: min(100%, 1180px);
+  max-height: none;
+  overflow: visible;
+  min-height: min(640px, calc(100dvh - 2.5rem));
+}
+
+.console-root .console-head {
+  border-radius: 4px 4px 0 0;
+  background: #163a70;
+  border-bottom: 3px solid #3a7ac4;
+}
+
+.site-modal .console-root .console-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+
+.console-root .console-brand strong {
+  font-size: 1.1rem;
+  letter-spacing: 0.02em;
+}
+
+.console-root .console-tab {
+  border-width: 2px;
+  min-height: 40px;
+  font-weight: 700;
+}
+
+.console-root .console-tab.is-active {
+  background: #f8fbff;
+  color: #163a70;
+  border-color: #f8fbff;
+}
+
+/* 右上角 ✕：跟首頁彈窗同款（白底深藍框） */
+.console-root .console-close-x {
+  background: #fff;
+  border: 3px solid #a8d0f2;
+  color: #163a70;
+  box-shadow: none;
+  font-size: 1.3rem;
+}
+
+.console-root .console-close-x:hover,
+.console-root .console-close-x:focus-visible {
+  background: #eef4fb;
+}
+
+.console-root .console-sheet,
+.console-page .console-root .console-sheet {
+  border: 0;
+  box-shadow: none;
+  margin: 0;
+  max-width: none;
+  background: transparent;
+}
+
+.console-root .console-sheet .maple-win-close,
+.console-root .console-sheet-bar {
+  display: none;
+}
+
+.console-root .content-panel {
+  background: transparent;
+}
+
+.console-root .shell {
+  width: 100%;
+  max-width: none;
+  padding: 1rem 1.1rem 1.25rem;
+}
+
+.console-root .btn {
+  border-radius: 4px;
+  border-width: 2px;
+  font-family: inherit;
+}
+
+.console-root .btn-primary {
+  background: #3a7ac4;
+  border-color: #163a70;
+  color: #f8fbff;
+}
+
+.console-root .btn-primary:hover:not(:disabled) {
+  background: #204e96;
+  border-color: #163a70;
+}
+
+.console-root .btn-ghost {
+  border-color: #163a70;
+  color: #163a70;
+}
+
+/* 登入：同一個面板裡的表單（不再有「需登入」空白頁） */
+.console-login-view {
+  box-sizing: border-box;
+  width: min(100%, 440px);
+  margin: 2.4rem auto 2.6rem;
+  padding: 0 1.1rem;
+}
+
+.console-login-view h2 {
+  margin: 0 0 0.35rem;
+  font-size: 1.4rem;
+  color: #163a70;
+}
+
+.console-login-view .login-lead {
+  margin: 0 0 1rem;
+  color: #3d4f68;
+  font-size: 15px;
+}
+
+.console-login-view .form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+
+.console-login-view label {
+  font-weight: 700;
+  color: #163a70;
+}
+
+.console-login-view .pwd-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.console-login-view .form-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.5rem 0.7rem;
+  border: 3px solid #163a70;
+  border-radius: 4px;
+  background: #fff;
+  color: #142440;
+  font: inherit;
+  font-size: 16px;
+}
+
+.console-login-view .form-input:focus {
+  outline: 3px solid #f8dc6e;
+  outline-offset: 1px;
+}
+
+.console-login-view .btn-toggle-pwd {
+  min-width: 4.2rem;
+  padding: 0.4rem 0.7rem;
+}
+
+.console-login-actions {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.console-login-actions .site-btn {
+  flex: 1;
+}
+
+.console-login-view .error-alert {
+  margin: 0 0 0.9rem;
+  padding: 0.55rem 0.75rem;
+  border: 2px solid #c62828;
+  border-radius: 4px;
+  background: #ffebee;
+  color: #8e1c1c;
+  font-weight: 700;
+}
+
+.console-login-view .error-alert[hidden] {
+  display: none !important;
+}
+
+@media (max-width: 720px) {
+  .console-shell {
+    padding: 0;
+  }
+
+  .console-page .site-card.console-card {
+    min-height: 100vh;
+    min-height: 100dvh;
+    border-radius: 0;
+    border-width: 5px;
+  }
+
+  .console-root .console-head {
+    border-radius: 0;
+  }
+
+  .console-root .shell {
+    padding: 0.75rem 0.6rem 1rem;
+  }
+
+  .console-login-view {
+    margin-top: 1.6rem;
   }
 }

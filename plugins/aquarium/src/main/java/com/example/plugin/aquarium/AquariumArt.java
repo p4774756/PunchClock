@@ -68,14 +68,24 @@ final class AquariumArt {
     /** light 為 null 時不畫 #1471 的日夜光影；depth 為 null 時不畫 #1472 的視差遠近景（舊行為）。 */
     static void paint(Graphics2D g, AquariumSim sim, AquariumState state, double time, AquariumLight light,
                       AquariumDepth depth) {
+        paint(g, sim, state, time, light, depth, null);
+    }
+
+    /** #1534 camera 不為 null 時，各層依鏡頭深度以自己潛水艇的位置為錨點縮放（視差）。 */
+    static void paint(Graphics2D g, AquariumSim sim, AquariumState state, double time, AquariumLight light,
+                      AquariumDepth depth, AquariumCamera camera) {
         int w = sim.width();
         int h = sim.height();
+        java.awt.geom.AffineTransform base = g.getTransform();
+        boolean cam = camera != null && !camera.idle();
+        layer(g, base, cam ? camera : null, AquariumCamera.BACKDROP, w, h);
         AquariumBackdrop.Frames art = framesFor(w, h);
         AquariumBackdrop.Layout L = art.layout;
         AquariumBackdrop.Scene scene = art.scene;
         AquariumSprites.ensureLoaded();
 
         g.drawImage(art.background, 0, 0, null);
+        layer(g, base, cam ? camera : null, AquariumCamera.FAR, w, h);
         double ox = Math.sin(time * 0.08) * 3;
         double oy = Math.sin(time * 0.05) * 1;
         double px = depth == null ? 0 : depth.farX;
@@ -97,6 +107,7 @@ final class AquariumArt {
         if (light != null) {
             light.drawRays(g, fx.night);
         }
+        layer(g, base, cam ? camera : null, AquariumCamera.MID, w, h);
         for (AquariumBackdrop.Frond f : scene.fronds) {
             if (f.back) {
                 drawFrond(g, L, f, time);
@@ -159,7 +170,9 @@ final class AquariumArt {
             AquariumBattleArt.drawHearts(g, m, time);
         }
         if (depth != null) {
+            layer(g, base, cam ? camera : null, AquariumCamera.NEAR, w, h);
             depth.drawNear(g);
+            layer(g, base, cam ? camera : null, AquariumCamera.MID, w, h);
         }
         if (light != null) {
             light.drawDust(g, fx.night);
@@ -175,10 +188,20 @@ final class AquariumArt {
         for (AquariumSubmarine m : sim.allSubs()) {
             AquariumBattleArt.drawAura(g, m, time);
         }
+        g.setTransform(base);
         int murk = murkAlpha(state);
         if (murk > 0) {
             g.setColor(new Color(MURK.getRed(), MURK.getGreen(), MURK.getBlue(), murk));
             g.fillRect(0, 0, w, h);
+        }
+    }
+
+    /** 把 g 的轉換設成 base 再套上鏡頭某層的縮放（camera 為 null 時就是 base）。 */
+    static void layer(Graphics2D g, java.awt.geom.AffineTransform base, AquariumCamera camera, double weight,
+                      int w, int h) {
+        g.setTransform(base);
+        if (camera != null) {
+            g.transform(camera.layer(weight, w, h));
         }
     }
 
@@ -447,6 +470,26 @@ final class AquariumArt {
 
     static final Color VISITOR_GLOW = new Color(0x9CF6FF);
     static final Color SHINY_GLOW = new Color(0xFFF0A8);
+
+    /** 影子用的圖：有精靈用淡色幼魚，沒有（例如水母）就用物種圖示。 */
+    static BufferedImage ghostImage(String species) {
+        BufferedImage img = AquariumSprites.sprite(species, 0, 1, "pale");
+        return img != null ? img : AquariumIcons.speciesImage(species);
+    }
+
+    /** 放魚模式：半透明的魚影子（畫在放大後的視圖座標上，zoom 為視圖相對畫布的放大倍率）。 */
+    static void paintPlacementGhost(Graphics2D g, String species, int x, int y, double time, double zoom) {
+        BufferedImage img = ghostImage(species);
+        if (img == null) {
+            return;
+        }
+        double bob = Math.sin(time * 3.2) * 1.5;
+        java.awt.Composite prev = g.getComposite();
+        g.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, 0.42f));
+        double scale = 0.85 * Math.max(1.0, zoom);
+        AquariumSprites.blitCenteredScaledXY(g, img, x, (int) Math.round(y + bob), scale, scale);
+        g.setComposite(prev);
+    }
 
     /** #1474 鼓氣（快速鼓起、慢慢消）與進場（0.7 → 1）的縮放倍率。 */
     static double pokeScale(AquariumSim.Swimmer s) {

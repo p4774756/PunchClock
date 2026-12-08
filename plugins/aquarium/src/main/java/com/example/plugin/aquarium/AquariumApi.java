@@ -100,9 +100,18 @@ public final class AquariumApi {
      * 連不上回傳 null；這是阻塞呼叫，請在背景執行緒用。
      */
     public ReleaseResult release(String species) {
+        return release(species, Double.NaN, Double.NaN);
+    }
+
+    /** 放魚並附可選的點位（0..1）；NaN 代表不送座標（舊版行為）。 */
+    public ReleaseResult release(String species, double nx, double ny) {
         JsonObject o = new JsonObject();
         o.addProperty("species", species);
         o.addProperty("clientId", clientId);
+        if (Double.isFinite(nx) && Double.isFinite(ny)) {
+            o.addProperty("x", clamp(nx));
+            o.addProperty("y", clamp(ny));
+        }
         try {
             HttpResponse<String> r = send(HttpRequest.newBuilder(URI.create(base + "/api/aquarium/fish"))
                     .timeout(TIMEOUT).header("Content-Type", "application/json")
