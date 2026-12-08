@@ -259,7 +259,7 @@ public final class PdfSession implements AutoCloseable {
         document.close();
     }
 
-    private JSONArray fieldsJson() throws IOException {
+    public JSONArray fieldsJson() throws IOException {
         PDAcroForm form = document.getDocumentCatalog().getAcroForm(null);
         List<JSONObject> rows = new ArrayList<>();
         if (form == null) {
