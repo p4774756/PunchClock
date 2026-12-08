@@ -1,6 +1,7 @@
 package com.example.ui.hud;
 
 import com.example.service.HomeIllustrationLibrary;
+import com.example.ui.LowFiDither;
 
 import javax.imageio.ImageIO;
 import javax.swing.SwingUtilities;
@@ -415,21 +416,30 @@ final class HomeAlbumSlideshow {
         return out;
     }
 
-    private static void drawCover(Graphics2D g, BufferedImage img, Rectangle content, float alpha) {
+    /** 減色抖色結果依（圖片、顯示尺寸）快取；淡入淡出時新舊兩張各一份（#1533）。 */
+    private final LowFiDither.Cache lowFiCache = new LowFiDither.Cache(4);
+
+    LowFiDither.Cache lowFiCache() {
+        return lowFiCache;
+    }
+
+    private void drawCover(Graphics2D g, BufferedImage img, Rectangle content, float alpha) {
         if (img == null || content.width < 1 || content.height < 1) {
             return;
         }
-        int imgW = img.getWidth();
-        int imgH = img.getHeight();
-        Rectangle draw = HomeBubbleAnchor.imageDrawRect(content.width, content.height, imgW, imgH);
-        int x = content.x + draw.x;
-        int y = content.y + draw.y;
+        Rectangle draw = HomeBubbleAnchor.imageDrawRect(content.width, content.height, img.getWidth(), img.getHeight());
+        BufferedImage lowFi = lowFiCache.get(img, content.width, content.height, draw);
         Composite saved = g.getComposite();
+        Object savedInterp = g.getRenderingHint(RenderingHints.KEY_INTERPOLATION);
         if (alpha < 1f) {
             g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
         }
-        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-        g.drawImage(img, x, y, draw.width, draw.height, null);
+        // 高 DPI 螢幕上也保持顆粒感，不做平滑。
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        g.drawImage(lowFi, content.x, content.y, content.width, content.height, null);
+        if (savedInterp != null) {
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, savedInterp);
+        }
         g.setComposite(saved);
     }
 }
