@@ -14,12 +14,11 @@
     <artifactId>syshelper-plugin-peer-transfer</artifactId>
 
     <properties>
-        <syshelper.plugin.version>1.0.1</syshelper.plugin.version>
         <syshelper.plugin.id>peer-transfer</syshelper.plugin.id>
         <syshelper.plugin.name>好友與傳檔</syshelper.plugin.name>
         <syshelper.plugin.class>com.example.plugin.peers.PeerTransferPlugin</syshelper.plugin.class>
         <syshelper.plugin.apiVersion>3</syshelper.plugin.apiVersion>
-        <syshelper.plugin.version>1.0.1</syshelper.plugin.version>
+        <syshelper.plugin.version>1.0.2</syshelper.plugin.version>
     </properties>
 
 </project>
