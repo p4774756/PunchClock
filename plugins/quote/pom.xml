@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.example</groupId>
+        <artifactId>punchclock-plugins</artifactId>
+        <version>4.0.0</version>
+    </parent>
+
+    <!-- #1546 行情：自選股票（台股、美股）漲跌與日／週／月 K 線；只在分頁看得到時抓資料。 -->
+    <artifactId>syshelper-plugin-quote</artifactId>
+
+    <properties>
+        <syshelper.plugin.id>quote</syshelper.plugin.id>
+        <syshelper.plugin.name>行情</syshelper.plugin.name>
+        <syshelper.plugin.class>com.example.plugin.quote.QuotePlugin</syshelper.plugin.class>
+        <syshelper.plugin.version>1.0.0</syshelper.plugin.version>
+    </properties>
+
+</project>
