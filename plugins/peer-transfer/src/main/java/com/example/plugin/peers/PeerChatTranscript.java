@@ -9,6 +9,7 @@ import com.example.ui.UiScrollSpeed;
 import com.example.ChatProtocol;
 import com.example.PeerGraffiti;
 
+import javax.swing.BorderFactory;
 import javax.swing.ImageIcon;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -621,7 +622,7 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
             header.putClientProperty(CandyPanel.MARK, Boolean.TRUE);
             String title = messageTitle(entry, peerId, ZoneId.systemDefault());
             JLabel label = plainLabel(title, bodyFont.deriveFont((float) Math.max(10, fontSize - 2)),
-                    CandyTheme.MUTED);
+                    CandyTheme.INK);
             header.add(label, BorderLayout.WEST);
             return header;
         }
@@ -639,14 +640,12 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
                 area.setBackground(CODE_BG);
                 area.setForeground(CODE_INK);
             } else {
-                area.setBackground(CandyTheme.PANEL);
-                area.setForeground(CandyTheme.INK);
+                stylePlainMessageBody(area);
             }
             area.setCaretColor(area.getForeground());
             area.setLineWrap(true);
             area.setWrapStyleWord(false);
             area.setTabSize(4);
-            area.setBorder(new EmptyBorder(4, 6, 4, 6));
             return area;
         }
 
@@ -824,6 +823,15 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
             card.add(status);
             return card;
         }
+    }
+
+    private static void stylePlainMessageBody(JTextArea area) {
+        area.setOpaque(true);
+        area.setBackground(CandyTheme.FIELD);
+        area.setForeground(CandyTheme.INK);
+        area.setBorder(new CompoundBorder(
+                BorderFactory.createLineBorder(CandyTheme.EDGE),
+                new EmptyBorder(2, 6, 2, 6)));
     }
 
     private static JLabel plainLabel(String text, Font font, Color color) {
