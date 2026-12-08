@@ -282,6 +282,14 @@
   .box.signature { border-color: var(--sign); background: rgba(177, 92, 18, 0.16); }
   .box.bad { border-style: dashed; border-color: var(--bad); }
   .box.on { outline: 2px solid #111; z-index: 2; }
+  /* #1536 圖例點選凸顯：選中型態加粗＋加深，其他淡化（仍可點選） */
+  #boxes.focusing .box { opacity: 0.28; }
+  #boxes.focusing .box.hl { opacity: 1; border-width: 3px; z-index: 1; }
+  #boxes.focusing .box.text.hl { background: rgba(29, 78, 137, 0.34); }
+  #boxes.focusing .box.checkbox.hl { background: rgba(27, 127, 78, 0.36); }
+  #boxes.focusing .box.radio.hl { background: rgba(107, 63, 160, 0.36); }
+  #boxes.focusing .box.signature.hl { background: rgba(177, 92, 18, 0.38); }
+  #boxes.focusing .box.on { opacity: 1; }
   .box.draft {
     border-style: dashed;
     border-color: #111;
@@ -320,7 +328,16 @@
   .pager { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
   .zoom { display: inline-flex; gap: 4px; align-items: center; }
   #zoomLabel { min-width: 58px; }
-  .legend { display: flex; gap: 10px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 3px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .legend .lg {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 6px; font-size: 12px; line-height: 1.3;
+    color: var(--muted); background: #fff;
+    border: 1px solid #cfc6bb; border-radius: 999px;
+  }
+  .legend .lg:hover { color: var(--ink); border-color: #a89d90; }
+  .legend .lg.on { color: #fff; background: var(--ink); border-color: var(--ink); font-weight: 650; }
+  .legend .lg b { font-weight: 600; margin-left: -1px; font-variant-numeric: tabular-nums; opacity: 0.8; }
   #inspectorFooter {
     flex: none;
     position: relative;
@@ -350,7 +367,11 @@
   #propCount { font-size: 12px; color: var(--muted); }
   #closeBtn { color: var(--bad); border-color: #e2b8b3; }
   .ok { color: var(--check); font-size: 12px; min-height: 1.2em; }
-  .sw { display: inline-block; width: 10px; height: 10px; border: 1.5px solid; vertical-align: -1px; margin-right: 3px; }
+  .sw { display: inline-block; width: 12px; height: 10px; border: 1.5px solid var(--text); background: linear-gradient(rgba(29, 78, 137, 0.12), rgba(29, 78, 137, 0.12)), #fff; flex: none; }
+  .sw.checkbox { border-color: var(--check); background: linear-gradient(rgba(27, 127, 78, 0.14), rgba(27, 127, 78, 0.14)), #fff; }
+  .sw.radio { border-color: var(--radio); background: linear-gradient(rgba(107, 63, 160, 0.14), rgba(107, 63, 160, 0.14)), #fff; }
+  .sw.signature { border-color: var(--sign); background: linear-gradient(rgba(177, 92, 18, 0.16), rgba(177, 92, 18, 0.16)), #fff; }
+  .legend .lg.on .sw { box-shadow: 0 0 0 1px #fff; }
   /* #1535 自動偵測／DTO 輔助（與圖例區隔） */
   .assist-block { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
   .assist-block > label { margin-top: 0; font-weight: 650; color: var(--ink); }
@@ -520,11 +541,12 @@
       </div>
     </div>
     <div id="inspectorFooter">
-      <div class="legend">
-        <span><i class="sw" style="border-color:var(--text)"></i>文字</span>
-        <span><i class="sw" style="border-color:var(--check)"></i>勾選</span>
-        <span><i class="sw" style="border-color:var(--radio)"></i>單選</span>
-        <span><i class="sw" style="border-color:var(--sign)"></i>簽名</span>
+      <div class="legend" id="legend" role="tablist" aria-label="依類型凸顯欄位">
+        <button type="button" class="lg on" data-type="" role="tab" aria-selected="true">全部 <b data-count="">0</b></button>
+        <button type="button" class="lg" data-type="text" role="tab" aria-selected="false"><i class="sw text"></i>文字 <b data-count="text">0</b></button>
+        <button type="button" class="lg" data-type="checkbox" role="tab" aria-selected="false"><i class="sw checkbox"></i>勾選 <b data-count="checkbox">0</b></button>
+        <button type="button" class="lg" data-type="radio" role="tab" aria-selected="false"><i class="sw radio"></i>單選 <b data-count="radio">0</b></button>
+        <button type="button" class="lg" data-type="signature" role="tab" aria-selected="false"><i class="sw signature"></i>簽名 <b data-count="signature">0</b></button>
       </div>
       <div class="row">
         <button id="download" class="primary" disabled>存回原檔</button>
@@ -553,6 +575,7 @@ let autoDrafts = [];
 let dtoFields = [];
 let selectedDraft = null;
 let labelDict = {};
+let focusType = "";
 
 const TYPE_LABEL = { text: "文字", checkbox: "勾選", radio: "單選", signature: "簽名", choice: "選項", other: "其他" };
 const DTO_STORE = "pdf-tagger-dto-fields";
@@ -798,6 +821,8 @@ async function endSession(silent) {
     if (!silent) { $("saveMsg").textContent = e.message; return; }
   }
   resetOpenFile();
+  if (!silent) focusType = "";
+  renderLegend();
   if (!silent) $("purgeMsg").textContent = "已關閉。";
 }
 
@@ -861,13 +886,42 @@ async function showPage(opened) {
   $("status").textContent = ok ? fileName + (dirty ? " · 未存檔" : "") : fileName + " · 這一頁沒畫出來，請再翻頁或重新開啟";
 }
 
+function legendCounts() {
+  const counts = { "": 0, text: 0, checkbox: 0, radio: 0, signature: 0 };
+  ((doc && doc.fields) || []).forEach(f => {
+    counts[""]++;
+    if (f.type in counts) counts[f.type]++;
+  });
+  return counts;
+}
+
+function renderLegend() {
+  const counts = legendCounts();
+  document.querySelectorAll("#legend .lg").forEach(btn => {
+    const on = btn.dataset.type === focusType;
+    btn.classList.toggle("on", on);
+    btn.setAttribute("aria-selected", on ? "true" : "false");
+    const b = btn.querySelector("b");
+    if (b) b.textContent = counts[btn.dataset.type] || 0;
+  });
+}
+
+function setFocusType(type) {
+  focusType = !type || type === focusType ? "" : type;
+  renderLegend();
+  if (doc) { drawBoxes(); renderList(); }
+}
+
 function drawBoxes() {
   const layer = $("boxes");
   layer.innerHTML = "";
+  layer.classList.toggle("focusing", !!focusType);
+  renderLegend();
   const size = doc.pages[page];
   doc.fields.filter(f => f.page === page).forEach(field => {
     const el = document.createElement("div");
-    el.className = "box " + field.type + (warning(field) ? " bad" : "") + (selected === field.id ? " on" : "");
+    el.className = "box " + field.type + (warning(field) ? " bad" : "") + (selected === field.id ? " on" : "")
+      + (focusType && field.type === focusType ? " hl" : "");
     el.style.left = (field.x / size.width * 100) + "%";
     el.style.top = ((size.height - field.y - field.h) / size.height * 100) + "%";
     el.style.width = (field.w / size.width * 100) + "%";
@@ -926,7 +980,7 @@ function renderList() {
   const q = $("fieldFilter").value.trim().toLowerCase();
   const list = $("fieldList");
   list.innerHTML = "";
-  doc.fields.filter(f => !q || f.name.toLowerCase().includes(q)).forEach(field => {
+  doc.fields.filter(f => (!q || f.name.toLowerCase().includes(q)) && (!focusType || f.type === focusType)).forEach(field => {
     const li = document.createElement("li");
     li.className = selected === field.id ? "on" : "";
     li.textContent = (field.page + 1) + "  " + (field.name || "(未命名)") + (field.onValue ? " [" + field.onValue + "]" : "");
@@ -1145,6 +1199,10 @@ $("newType").onchange = () => {
 };
 $("newName").oninput = () => { if (draft) drawBoxes(); };
 
+$("legend").onclick = (e) => {
+  const btn = e.target.closest(".lg");
+  if (btn) setFocusType(btn.dataset.type);
+};
 $("download").onclick = () => downloadPdf();
 $("closeBtn").onclick = () => {
   if (!doc) return;
