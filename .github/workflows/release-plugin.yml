@@ -1,0 +1,152 @@
+# #1543 外掛獨立發版：外掛升版不必跳主程式版號。
+#
+# - push tag plugin-<id>-v<版號>（例如 plugin-pdf-tagger-v1.2.0）：只建這個外掛，
+#   pom 的 syshelper.plugin.version 必須等於 tag 版號；jar 以帶版號的檔名上傳到固定的 plugins Release，
+#   再合併更新那裡的 plugins.json（其他外掛保留、core 區段照抄最新主程式 Release）。
+#   annotated tag 的訊息會寫進 plugins Release 說明的「最近一次更新」。
+# - workflow_dispatch：plugin 填外掛 id（用所選分支的 pom 版號發版）；
+#   填 all 則把最新主程式 Release 附的外掛全部同步到 plugins Release（第一次建立或修復用）。
+# - 絕不建立或改動 latest Release；主程式照舊用 v* tag（package-desktop.yml）。
+# 詳見 docs/releasing.md。
+
+name: Release plugin
+
+on:
+  push:
+    tags:
+      - "plugin-*"
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: "外掛 id（例如 pdf-tagger）；all＝從最新主程式 Release 同步全部外掛"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: plugins-release
+  cancel-in-progress: false
+
+jobs:
+  release-plugin:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FIXED_BASE: https://github.com/${{ github.repository }}/releases/download/plugins/
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Resolve plugin
+        env:
+          INPUT_PLUGIN: ${{ inputs.plugin }}
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            if [[ ! "$GITHUB_REF_NAME" =~ ^plugin-([a-z0-9][a-z0-9._-]*)-v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+              echo "tag 格式要是 plugin-<id>-v<主.次.修>：$GITHUB_REF_NAME" >&2; exit 1
+            fi
+            ID="${BASH_REMATCH[1]}"; TAG_VERSION="${BASH_REMATCH[2]}"
+            git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
+            git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.txt"
+          else
+            ID="$(printf '%s' "$INPUT_PLUGIN" | tr -d '[:space:]')"; TAG_VERSION=""
+            : > "$RUNNER_TEMP/notes.txt"
+          fi
+          if [[ ! "$ID" =~ ^[a-z0-9][a-z0-9._-]*$ ]]; then echo "外掛 id 不正確：$ID" >&2; exit 1; fi
+          echo "PLUGIN_ID=$ID" >> "$GITHUB_ENV"
+          echo "TAG_VERSION=$TAG_VERSION" >> "$GITHUB_ENV"
+          if [[ "$ID" != "all" ]]; then
+            POM="$(grep -l "<syshelper.plugin.id>${ID}</syshelper.plugin.id>" plugins/*/pom.xml | head -n 1 || true)"
+            if [[ -z "$POM" ]]; then echo "找不到外掛 $ID 的模組" >&2; exit 1; fi
+            echo "PLUGIN_MODULE=$(dirname "$POM")" >> "$GITHUB_ENV"
+          fi
+
+      - name: Latest core release manifest
+        run: |
+          LATEST="$(gh release view --json tagName -q .tagName)"
+          if [[ ! "$LATEST" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "latest Release 不是主程式版本：$LATEST" >&2; exit 1
+          fi
+          echo "LATEST_CORE=$LATEST" >> "$GITHUB_ENV"
+          mkdir -p work/out work/src
+          gh release download "$LATEST" -p plugins.json -O work/core.json
+          jq -e '.core.version' work/core.json
+
+      - name: Build
+        run: |
+          if [[ "$PLUGIN_ID" == "all" ]]; then
+            # 同步模式：直接用最新主程式 Release 附的外掛 jar（內容與 sha256 完全相同）。
+            mvn -B -q -pl client -am package -DskipTests -P '!git-commit-time'
+            gh release download "$LATEST_CORE" -p 'syshelper-plugin-*.jar' -D work/src
+            SRC=(work/src/syshelper-plugin-*.jar)
+            echo "MERGE_MODE=keep" >> "$GITHUB_ENV"
+          else
+            POM_VERSION="$(mvn -q -pl "$PLUGIN_MODULE" -DforceStdout help:evaluate -Dexpression=syshelper.plugin.version)"
+            echo "pom 版號：$POM_VERSION"
+            if [[ -n "$TAG_VERSION" && "$TAG_VERSION" != "$POM_VERSION" ]]; then
+              echo "tag 版號 $TAG_VERSION 跟 ${PLUGIN_MODULE}/pom.xml 的 syshelper.plugin.version $POM_VERSION 不同" >&2
+              exit 1
+            fi
+            mvn -B -q -pl "$PLUGIN_MODULE" -am package -DskipTests -P '!git-commit-time'
+            SRC=()
+            for jar in "$PLUGIN_MODULE"/target/syshelper-plugin-*.jar; do
+              case "$jar" in */original-*) continue ;; esac
+              SRC+=("$jar")
+            done
+            if [[ ${#SRC[@]} -ne 1 ]]; then echo "預期一顆外掛 jar：${SRC[*]}" >&2; exit 1; fi
+            echo "MERGE_MODE=strict" >> "$GITHUB_ENV"
+          fi
+          for jar in "${SRC[@]}"; do
+            props="$(unzip -p "$jar" META-INF/syshelper-plugin.properties)"
+            id="$(printf '%s\n' "$props" | sed -n 's/^id=//p' | tr -d '\r')"
+            ver="$(printf '%s\n' "$props" | sed -n 's/^version=//p' | tr -d '\r')"
+            if [[ "$PLUGIN_ID" != "all" && "$id" != "$PLUGIN_ID" ]]; then echo "jar 的 id 是 $id" >&2; exit 1; fi
+            if [[ -n "$TAG_VERSION" && "$ver" != "$TAG_VERSION" ]]; then echo "jar 的版號是 $ver" >&2; exit 1; fi
+            stem="$(basename "$jar" .jar)"
+            cp "$jar" "work/out/${stem}-${ver}.jar"
+          done
+          ls -l work/out
+
+      - name: Upload jars and merge plugins.json
+        run: |
+          TOOL=client/target/SysHelper-core.jar
+          if ! gh release view plugins >/dev/null 2>&1; then
+            gh release create plugins --title "SysHelper 外掛" --latest=false \
+              --notes "SysHelper 外掛清單與外掛 jar。外掛獨立發版用，App 會讀這裡的 plugins.json。"
+          fi
+          BASE=work/base.json
+          gh release download plugins -p plugins.json -O "$BASE" 2>/dev/null || BASE=-
+          # 先在本機試合併：版號不對就在上傳任何檔案前失敗。
+          java -cp "$TOOL" com.example.plugin.PluginsManifestTool merge work/dry.json "$BASE" work/core.json \
+            "$FIXED_BASE" "$MERGE_MODE" work/out/*.jar >/dev/null
+          # 只上傳清單真的會指到的 jar（保留模式下沒被採用的不上傳，免得蓋掉同名舊檔）。
+          UPLOAD=()
+          for jar in work/out/*.jar; do
+            if jq -e --arg u "${FIXED_BASE}$(basename "$jar")" 'any(.plugins[]; .url == $u)' work/dry.json >/dev/null; then
+              UPLOAD+=("$jar")
+            fi
+          done
+          if [[ ${#UPLOAD[@]} -gt 0 ]]; then
+            gh release upload plugins "${UPLOAD[@]}" --clobber
+          else
+            echo "沒有要上傳的 jar（清單已是這些版本）"
+          fi
+          export PLUGIN_RELEASE_NOTES="$(cat "$RUNNER_TEMP/notes.txt")"
+          bash scripts/plugins-release-merge.sh "$TOOL" work/core.json "$FIXED_BASE" "$MERGE_MODE" work/out/*.jar
+
+      - name: Verify
+        run: |
+          curl -fsSL "${FIXED_BASE}plugins.json" -o work/check.json
+          jq -e '.core.version and (.plugins | length > 0)' work/check.json
+          jq -r '.plugins[] | .id + " " + .version + " " + .url' work/check.json
+          for url in $(jq -r '.plugins[].url' work/check.json); do
+            curl -fsSIL -o /dev/null "$url" || { echo "下載不到：$url" >&2; exit 1; }
+          done

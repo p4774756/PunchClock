@@ -9,6 +9,8 @@
 # workflow_dispatch 乾跑：Actions →「Package desktop installers」→ Run workflow，只產 jar／exe artifact、
 # 不建正式 Release。不要用 workflow_dispatch 取代正式發版。
 # 不建 dmg（Mac 用 jar 即可）。
+# #1543 發完主程式後也同步固定的 plugins Release（plugins.json 的 core 區段＋這次建出且版號較新的外掛）；
+# 外掛單獨發版用 release-plugin.yml（tag plugin-<id>-v<版號>），不必跳主程式版號。見 docs/releasing.md。
 
 name: Package desktop installers
 
@@ -96,6 +98,35 @@ jobs:
         run: |
           TAG="${{ github.event.release.tag_name }}"
           gh release upload "$TAG" dist/* --clobber
+
+  refresh-plugins-release:
+    # #1543 讓固定的 plugins Release 跟著這次主程式 Release：core 區段換成這版，
+    # 外掛只有版號比 plugins Release 新的才換（指向這次主程式 Release 的 jar），其餘保留。
+    needs: package-jar
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    concurrency:
+      group: plugins-release
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Merge into plugins release
+        run: |
+          mkdir -p work/src
+          gh release download "${GITHUB_REF_NAME}" -p plugins.json -O work/core.json
+          gh release download "${GITHUB_REF_NAME}" -p SysHelper-core.jar -D work
+          gh release download "${GITHUB_REF_NAME}" -p 'syshelper-plugin-*.jar' -D work/src
+          bash scripts/plugins-release-merge.sh work/SysHelper-core.jar work/core.json \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/" keep work/src/*.jar
 
   package-windows:
     needs: create-release

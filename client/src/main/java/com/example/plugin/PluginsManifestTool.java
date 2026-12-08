@@ -4,7 +4,9 @@ import com.example.BuildInfo;
 import com.example.ClientUpdatePolicy;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -12,7 +14,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
@@ -25,6 +29,16 @@ import java.util.zip.ZipEntry;
  *   plugins.json https://github.com/p4774756/PunchClock/releases/download/v4.5.0/ \
  *   client/target/SysHelper-core.jar plugins/a/target/syshelper-plugin-a.jar ...
  * </pre>
+ *
+ * <p>#1543 外掛獨立發版：固定的 {@code plugins} Release 用 {@code merge} 合併清單，
+ * 保留其他外掛、只換這次建出的外掛，core 區段照抄最新主程式 Release 的清單。
+ * <pre>
+ * java -cp SysHelper-core.jar com.example.plugin.PluginsManifestTool merge \
+ *   out.json base.json|- core.json https://github.com/p4774756/PunchClock/releases/download/plugins/ \
+ *   strict|keep syshelper-plugin-a-1.2.0.jar ...
+ * </pre>
+ * strict：版號比清單舊、或版號相同但內容不同時失敗（外掛發版用）。
+ * keep：遇到這兩種情況保留清單原本的項目（主程式發版順手同步用）。
  */
 public final class PluginsManifestTool {
 
@@ -32,6 +46,10 @@ public final class PluginsManifestTool {
     }
 
     public static void main(String[] args) throws Exception {
+        if (args.length > 0 && "merge".equals(args[0])) {
+            mergeMain(args);
+            return;
+        }
         if (args.length < 3) {
             System.err.println("usage: PluginsManifestTool <out.json> <base-url> <core.jar> [plugin.jar...]");
             System.exit(2);
@@ -45,11 +63,134 @@ public final class PluginsManifestTool {
         System.out.println(json);
     }
 
-    static String build(String baseUrl, Path coreJar, List<Path> pluginJars) throws IOException {
+    private static void mergeMain(String[] args) throws Exception {
+        if (args.length < 6 || !("strict".equals(args[5]) || "keep".equals(args[5]))) {
+            System.err.println("usage: PluginsManifestTool merge <out.json> <base.json|-> <core.json> <base-url>"
+                    + " <strict|keep> [plugin.jar...]");
+            System.exit(2);
+        }
+        String baseJson = "-".equals(args[2]) || !Files.exists(Path.of(args[2]))
+                ? "" : Files.readString(Path.of(args[2]), StandardCharsets.UTF_8);
+        String coreJson = Files.readString(Path.of(args[3]), StandardCharsets.UTF_8);
+        List<Path> plugins = new ArrayList<>();
+        for (int i = 6; i < args.length; i++) {
+            plugins.add(Path.of(args[i]));
+        }
+        String json = merge(baseJson, coreJson, args[4], "strict".equals(args[5]), plugins);
+        Files.writeString(Path.of(args[1]), json, StandardCharsets.UTF_8);
+        System.out.println(json);
+    }
+
+    /**
+     * #1543 合併清單：core 取自 {@code coreJson}（最新主程式 Release 的 plugins.json），
+     * 外掛從 {@code baseJson}（固定 Release 目前的清單，可為空）開始，再放入這次的 jar。
+     */
+    static String merge(String baseJson, String coreJson, String baseUrl, boolean strict, List<Path> pluginJars)
+            throws IOException {
+        String base = checkedBase(baseUrl);
+        JsonObject coreRoot = object(coreJson, "core 清單");
+        if (!coreRoot.has("core") || !coreRoot.get("core").isJsonObject()
+                || text(coreRoot.getAsJsonObject("core"), "version").isEmpty()) {
+            throw new IOException("core 清單缺少 core.version");
+        }
+        Map<String, JsonObject> entries = new LinkedHashMap<>();
+        if (baseJson != null && !baseJson.isBlank()) {
+            JsonObject baseRoot = object(baseJson, "外掛清單");
+            if (baseRoot.has("plugins") && baseRoot.get("plugins").isJsonArray()) {
+                for (JsonElement el : baseRoot.getAsJsonArray("plugins")) {
+                    if (el != null && el.isJsonObject()) {
+                        String id = text(el.getAsJsonObject(), "id");
+                        if (PluginDescriptor.isValidId(id)) {
+                            entries.put(id, el.getAsJsonObject());
+                        }
+                    }
+                }
+            }
+        }
+        List<String> seen = new ArrayList<>();
+        for (Path jar : pluginJars) {
+            JsonObject fresh = entry(base, jar);
+            String id = text(fresh, "id");
+            if (seen.contains(id)) {
+                throw new IOException("重複的外掛 id：" + id);
+            }
+            seen.add(id);
+            JsonObject old = entries.get(id);
+            if (old == null) {
+                entries.put(id, fresh);
+                continue;
+            }
+            String newVersion = text(fresh, "version");
+            String oldVersion = text(old, "version");
+            int cmp = PluginDescriptor.isValidVersion(oldVersion)
+                    ? ClientUpdatePolicy.compareSemver(newVersion, oldVersion) : 1;
+            if (cmp > 0) {
+                entries.put(id, fresh);
+            } else if (cmp < 0) {
+                if (strict) {
+                    throw new IOException("外掛 " + id + " 版號 " + newVersion + " 比清單上的 " + oldVersion
+                            + " 舊");
+                }
+            } else if (!text(fresh, "sha256").equalsIgnoreCase(text(old, "sha256")) && strict) {
+                throw new IOException("外掛 " + id + " 版號 " + newVersion
+                        + " 沒變但內容不同，請把 syshelper.plugin.version 往上加");
+            }
+        }
+        JsonObject root = new JsonObject();
+        root.addProperty("schema", 1);
+        root.add("core", coreRoot.getAsJsonObject("core").deepCopy());
+        JsonArray array = new JsonArray();
+        entries.values().forEach(array::add);
+        root.add("plugins", array);
+        return new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(root) + "\n";
+    }
+
+    private static String checkedBase(String baseUrl) throws IOException {
         String base = baseUrl.endsWith("/") ? baseUrl : baseUrl + "/";
         if (!ClientUpdatePolicy.isAllowedClientUpdateUrl(base + "x")) {
             throw new IOException("base-url 必須是 GitHub Release 下載位址：" + baseUrl);
         }
+        return base;
+    }
+
+    private static JsonObject object(String json, String label) throws IOException {
+        try {
+            JsonElement el = JsonParser.parseString(json == null ? "" : json);
+            if (el != null && el.isJsonObject()) {
+                return el.getAsJsonObject();
+            }
+        } catch (RuntimeException ignored) {
+            // 落到下面
+        }
+        throw new IOException(label + "格式不對");
+    }
+
+    private static String text(JsonObject obj, String key) {
+        try {
+            return obj.has(key) && !obj.get(key).isJsonNull() ? obj.get(key).getAsString().trim() : "";
+        } catch (RuntimeException e) {
+            return "";
+        }
+    }
+
+    private static JsonObject entry(String base, Path jar) throws IOException {
+        PluginDescriptor d = PluginDescriptor.read(jar);
+        String file = jar.getFileName().toString();
+        JsonObject p = new JsonObject();
+        p.addProperty("id", d.id());
+        p.addProperty("name", d.name());
+        p.addProperty("version", d.version());
+        p.addProperty("minCoreVersion", d.minCoreVersion());
+        p.addProperty("apiVersion", d.apiVersion());
+        p.addProperty("file", file);
+        p.addProperty("url", base + file);
+        p.addProperty("sha256", ClientUpdatePolicy.sha256(jar));
+        p.addProperty("size", Files.size(jar));
+        return p;
+    }
+
+    static String build(String baseUrl, Path coreJar, List<Path> pluginJars) throws IOException {
+        String base = checkedBase(baseUrl);
         Properties version = coreVersion(coreJar);
         JsonObject root = new JsonObject();
         root.addProperty("schema", 1);
@@ -68,18 +209,7 @@ public final class PluginsManifestTool {
                 throw new IOException("重複的外掛 id：" + d.id());
             }
             seen.add(d.id());
-            String file = jar.getFileName().toString();
-            JsonObject p = new JsonObject();
-            p.addProperty("id", d.id());
-            p.addProperty("name", d.name());
-            p.addProperty("version", d.version());
-            p.addProperty("minCoreVersion", d.minCoreVersion());
-            p.addProperty("apiVersion", d.apiVersion());
-            p.addProperty("file", file);
-            p.addProperty("url", base + file);
-            p.addProperty("sha256", ClientUpdatePolicy.sha256(jar));
-            p.addProperty("size", Files.size(jar));
-            array.add(p);
+            array.add(entry(base, jar));
         }
         root.add("plugins", array);
         return new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(root) + "\n";

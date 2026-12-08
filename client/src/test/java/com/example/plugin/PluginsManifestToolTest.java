@@ -11,6 +11,7 @@ import java.util.List;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 /** #1420 官方清單只列合併後的定時工作 jar。 */
 public class PluginsManifestToolTest {
@@ -35,5 +36,107 @@ public class PluginsManifestToolTest {
         PluginsManifest manifest = PluginsManifest.parse(json);
         assertEquals(1, manifest.plugins().size());
         assertEquals("schedule", manifest.plugins().get(0).descriptor.id());
+    }
+
+    private static final String FIXED_BASE = "https://github.com/p4774756/PunchClock/releases/download/plugins/";
+    private static final String CORE_JSON = "{\"schema\":1,\"core\":{\"version\":\"4.4.32\",\"sourceDigest\":\""
+            + "d".repeat(64) + "\",\"file\":\"SysHelper-core.jar\",\"sha256\":\"" + "e".repeat(64)
+            + "\",\"size\":10},\"plugins\":[]}";
+
+    private static String baseWith(String... entries) {
+        return "{\"schema\":1,\"core\":{\"version\":\"4.4.30\"},\"plugins\":[" + String.join(",", entries) + "]}";
+    }
+
+    private static String entry(String id, String version, String sha) {
+        return "{\"id\":\"" + id + "\",\"name\":\"" + id + "\",\"version\":\"" + version
+                + "\",\"minCoreVersion\":\"4.0.0\",\"apiVersion\":2,\"file\":\"syshelper-plugin-" + id
+                + ".jar\",\"url\":\"https://github.com/p4774756/PunchClock/releases/download/v4.4.30/syshelper-plugin-"
+                + id + ".jar\",\"sha256\":\"" + sha + "\",\"size\":5}";
+    }
+
+    @Test
+    public void mergeKeepsOtherPluginsAndReplacesNewerOne() throws Exception {
+        Path jar = tmp.getRoot().toPath().resolve("syshelper-plugin-pdf-tagger-1.2.0.jar");
+        PluginJars.write(jar, "pdf-tagger", "PDF 標籤", "1.2.0", "4.4.0", PluginApi.VERSION);
+        String base = baseWith(entry("taiwan-id", "1.0.0", "a".repeat(64)), entry("pdf-tagger", "1.1.0", "b".repeat(64)));
+        String json = PluginsManifestTool.merge(base, CORE_JSON, FIXED_BASE, true, List.of(jar));
+        PluginsManifest m = PluginsManifest.parse(json);
+        assertEquals("core 照抄最新主程式清單", "4.4.32", m.coreVersion());
+        assertEquals("d".repeat(64), m.coreSourceDigest());
+        assertEquals(2, m.plugins().size());
+        assertEquals("taiwan-id", m.plugins().get(0).descriptor.id());
+        assertTrue(m.plugins().get(0).url.contains("/v4.4.30/"));
+        PluginsManifest.Entry pdf = m.plugins().get(1);
+        assertEquals("1.2.0", pdf.descriptor.version());
+        assertEquals("4.4.0", pdf.descriptor.minCoreVersion());
+        assertEquals(FIXED_BASE + "syshelper-plugin-pdf-tagger-1.2.0.jar", pdf.url);
+    }
+
+    @Test
+    public void mergeAddsNewPluginAndWorksWithoutBase() throws Exception {
+        Path jar = tmp.getRoot().toPath().resolve("syshelper-plugin-taiwan-id-1.0.0.jar");
+        PluginJars.write(jar, "taiwan-id", "身分證", "1.0.0", "4.0.0", PluginApi.VERSION);
+        PluginsManifest m = PluginsManifest.parse(
+                PluginsManifestTool.merge("", CORE_JSON, FIXED_BASE, true, List.of(jar)));
+        assertEquals(1, m.plugins().size());
+        assertEquals("4.4.32", m.coreVersion());
+    }
+
+    @Test
+    public void strictRejectsOlderOrSameVersionWithDifferentContent() throws Exception {
+        Path jar = tmp.getRoot().toPath().resolve("syshelper-plugin-pdf-tagger-1.1.0.jar");
+        PluginJars.write(jar, "pdf-tagger", "PDF 標籤", "1.1.0", "4.0.0", PluginApi.VERSION);
+        for (String existing : List.of("1.1.0", "1.3.0")) {
+            try {
+                PluginsManifestTool.merge(baseWith(entry("pdf-tagger", existing, "b".repeat(64))), CORE_JSON,
+                        FIXED_BASE, true, List.of(jar));
+                fail("清單上是 " + existing + " 應該失敗");
+            } catch (java.io.IOException expected) {
+                assertTrue(expected.getMessage().contains("pdf-tagger"));
+            }
+        }
+    }
+
+    @Test
+    public void strictAllowsSameVersionSameContent() throws Exception {
+        Path jar = tmp.getRoot().toPath().resolve("syshelper-plugin-pdf-tagger-1.1.0.jar");
+        PluginJars.write(jar, "pdf-tagger", "PDF 標籤", "1.1.0", "4.0.0", PluginApi.VERSION);
+        String sha = com.example.ClientUpdatePolicy.sha256(jar);
+        PluginsManifest m = PluginsManifest.parse(PluginsManifestTool.merge(
+                baseWith(entry("pdf-tagger", "1.1.0", sha)), CORE_JSON, FIXED_BASE, true, List.of(jar)));
+        assertEquals(1, m.plugins().size());
+    }
+
+    @Test
+    public void keepModeLeavesExistingEntryWhenNotNewer() throws Exception {
+        Path jar = tmp.getRoot().toPath().resolve("syshelper-plugin-pdf-tagger.jar");
+        PluginJars.write(jar, "pdf-tagger", "PDF 標籤", "1.2.0", "4.0.0", PluginApi.VERSION);
+        String coreBase = "https://github.com/p4774756/PunchClock/releases/download/v4.4.32/";
+        PluginsManifest same = PluginsManifest.parse(PluginsManifestTool.merge(
+                baseWith(entry("pdf-tagger", "1.2.0", "b".repeat(64))), CORE_JSON, coreBase, false, List.of(jar)));
+        assertEquals("b".repeat(64), same.plugins().get(0).sha256);
+        PluginsManifest newer = PluginsManifest.parse(PluginsManifestTool.merge(
+                baseWith(entry("pdf-tagger", "1.3.0", "b".repeat(64))), CORE_JSON, coreBase, false, List.of(jar)));
+        assertEquals("1.3.0", newer.plugins().get(0).descriptor.version());
+        PluginsManifest older = PluginsManifest.parse(PluginsManifestTool.merge(
+                baseWith(entry("pdf-tagger", "1.1.0", "b".repeat(64))), CORE_JSON, coreBase, false, List.of(jar)));
+        assertEquals("1.2.0", older.plugins().get(0).descriptor.version());
+        assertEquals(coreBase + "syshelper-plugin-pdf-tagger.jar", older.plugins().get(0).url);
+    }
+
+    @Test
+    public void mergeRejectsNonGithubBaseAndMissingCore() throws Exception {
+        try {
+            PluginsManifestTool.merge("", CORE_JSON, "https://evil.example/", true, List.of());
+            fail();
+        } catch (java.io.IOException expected) {
+            // ok
+        }
+        try {
+            PluginsManifestTool.merge("", "{\"plugins\":[]}", FIXED_BASE, true, List.of());
+            fail();
+        } catch (java.io.IOException expected) {
+            // ok
+        }
     }
 }

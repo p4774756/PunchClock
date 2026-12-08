@@ -220,7 +220,7 @@ final class AppClientUpdateUi {
   }
 
   /**
-   * 背景執行緒：外掛清單網址。走雲端時直接用雲端清單，不問 GitHub；直連時問 GitHub Releases。
+   * 背景執行緒：最新主程式 Release 附的外掛清單網址（#1543 起只當備援）。走雲端時直接用雲端清單，不問 GitHub。
    */
   static String pluginManifestUrl(PluginUpdateSync sync, GithubReleaseUpdateCheck check)
           throws GithubReleaseUpdateCheck.CheckException {
@@ -228,6 +228,28 @@ final class AppClientUpdateUi {
       return sync.cloudManifestUrl();
     }
     return check.check(AppVersion.VERSION).pluginsManifestUrl;
+  }
+
+  /**
+   * #1543 背景執行緒：抓外掛清單。走雲端時只問雲端（雲端自己會退回）；直連時先讀固定的
+   * {@code plugins} Release 清單，抓不到或內容不對才問 GitHub 最新主程式 Release 附的清單。
+   */
+  static PluginUpdateSync.ManifestFetch fetchPluginManifest(PluginUpdateSync sync, GithubReleaseUpdateCheck check)
+          throws IOException, InterruptedException {
+    if (sync.viaCloud()) {
+      return sync.fetchManifestWithBody(sync.cloudManifestUrl());
+    }
+    IOException fixedFailure;
+    try {
+      return sync.fetchManifestWithBody(com.example.ClientUpdatePolicy.PLUGINS_RELEASE_MANIFEST_URL);
+    } catch (IOException | RuntimeException ex) {
+      fixedFailure = ex instanceof IOException ? (IOException) ex : new IOException(ex.getMessage(), ex);
+    }
+    String fallback = pluginManifestUrl(sync, check);
+    if (fallback == null || fallback.isBlank()) {
+      throw fixedFailure;
+    }
+    return sync.fetchManifestWithBody(fallback);
   }
 
     /** 啟動後在背景安靜抓一次 {@code plugins.json}；失敗沿用快取，不彈窗、不出聲。 */
@@ -346,11 +368,7 @@ final class AppClientUpdateUi {
 
     boolean refreshOfficialManifestQuietly(PluginUpdateSync sync) {
         try {
-            String url = pluginManifestUrl(sync, githubCheck);
-            if (url == null || url.isBlank()) {
-                return false;
-            }
-            PluginUpdateSync.ManifestFetch fetched = sync.fetchManifestWithBody(url);
+            PluginUpdateSync.ManifestFetch fetched = fetchPluginManifest(sync, githubCheck);
             latestPluginsManifest = fetched.manifest;
             pluginCoordinator().setManifest(fetched.manifest, fetched.rawJson);
             return true;

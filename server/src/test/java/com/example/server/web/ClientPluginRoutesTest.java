@@ -79,8 +79,9 @@ public class ClientPluginRoutesTest {
         assertArrayEquals(JAR, jar.body());
         HttpResponse<byte[]> again = get(ClientPluginRoutes.PLUGIN_PATH_PREFIX + "syshelper-plugin-timer.jar");
         assertEquals(200, again.statusCode());
-        // 清單抓一次、jar 抓一次（第二次走快取）
-        assertEquals(List.of(GH + "plugins.json", GH + "syshelper-plugin-timer.jar"), fetched);
+        // 清單抓一次（#1543 固定的 plugins Release）、jar 抓一次（第二次走快取）
+        assertEquals(List.of(com.example.ClientUpdatePolicy.PLUGINS_RELEASE_MANIFEST_URL,
+                GH + "syshelper-plugin-timer.jar"), fetched);
     }
 
     @Test
@@ -102,7 +103,10 @@ public class ClientPluginRoutesTest {
         ClientRelease noManifest = new ClientRelease("4.5.0", "", "a".repeat(64), 10L, GH + "SysHelper.jar", List.of());
         app = Javalin.create();
         new ClientPluginRoutes(ClientReleaseService.fixed(noManifest), (url, max) -> {
-            throw new AssertionError("不應連線");
+            if (url.equals(com.example.ClientUpdatePolicy.PLUGINS_RELEASE_MANIFEST_URL)) {
+                throw new java.io.IOException("http 404");
+            }
+            throw new AssertionError("不應連線：" + url);
         }).register(app);
         app.start(0);
         base = "http://127.0.0.1:" + app.port();
