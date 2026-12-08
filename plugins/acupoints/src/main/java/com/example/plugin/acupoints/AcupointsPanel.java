@@ -46,6 +46,10 @@ public final class AcupointsPanel extends JPanel {
     static final String KEY_MERIDIAN = "meridian";
     static final String KEY_POINT = "point";
     static final String KEY_FLOW = "flow";
+    /** #1532 左欄分類清單／穴位清單之間分隔線的位置（像素）。 */
+    static final String KEY_SPLIT = "split";
+    /** #1532 分隔線兩邊至少留的清單列數。 */
+    static final int SPLIT_MIN_ROWS = 3;
 
     static final String REGION_LABEL = "依部位";
     static final String MERIDIAN_LABEL = "依經絡";
@@ -115,7 +119,17 @@ public final class AcupointsPanel extends JPanel {
     private final JScrollPane groupScroll;
     private final JScrollPane pointScroll;
     private final JPanel figures;
+    /** #1532 圖上方的「全身／特寫」切換列。 */
+    private final JPanel viewBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+    private final JPanel figuresBox = new JPanel(new BorderLayout(0, 4));
+    private final List<CandyButton> viewButtons = new ArrayList<>();
+    private javax.swing.JSplitPane leftSplit;
+    private boolean splitAdjusting;
+    private boolean restoring;
+    /** 換組時自動選第一個穴：目前這組圖看得到就不換圖，保留這一區／這條經的總覽。 */
+    private boolean autoPicking;
     private final javax.swing.JComponent detail;
+    private final javax.swing.JComponent facts = new javax.swing.JComponent() { };
     /** #1506 依經絡時顯示走向說明與「顯示走向」開關（預設開）。 */
     private final CandyCheckBox flowToggle = new CandyCheckBox(FLOW_TOGGLE_LABEL, true);
     private final JTextArea flowSummary = new JTextArea();
@@ -286,6 +300,10 @@ public final class AcupointsPanel extends JPanel {
 
         figures = new JPanel(new GridLayout(1, 2, 6, 0));
         figures.setOpaque(false);
+        viewBar.setOpaque(false);
+        figuresBox.setOpaque(false);
+        figuresBox.add(viewBar, BorderLayout.NORTH);
+        figuresBox.add(figures, BorderLayout.CENTER);
         showSet(data.set(AcupointData.BODY_SET));
 
         locCaption.setFont(UiFonts.chineseBold(12));
@@ -316,8 +334,8 @@ public final class AcupointsPanel extends JPanel {
         detail.setLayout(new BorderLayout(0, 2));
         detail.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(CandyTheme.EDGE),
                 BorderFactory.createEmptyBorder(5, 8, 6, 8)));
-        javax.swing.JComponent facts = new javax.swing.JComponent() { };
-        facts.setLayout(new GridLayout(3, 1, 0, 1));
+        // #1532 主治沒資料時整行拿掉（列數跟著元件數走，不留空行）
+        facts.setLayout(new GridLayout(0, 1, 0, 1));
         facts.add(nameLabel);
         facts.add(meridianLabel);
         facts.add(fxLabel);
@@ -351,27 +369,37 @@ public final class AcupointsPanel extends JPanel {
         if (wide) {
             JPanel leftTop = new JPanel(new BorderLayout(0, 6));
             leftTop.setOpaque(false);
-            leftTop.add(tabs, BorderLayout.NORTH);
-            leftTop.add(search, BorderLayout.CENTER);
+            JPanel head = new JPanel(new BorderLayout(0, 6));
+            head.setOpaque(false);
+            head.add(tabs, BorderLayout.NORTH);
+            head.add(search, BorderLayout.CENTER);
+            leftTop.add(head, BorderLayout.NORTH);
+            int rowH = groupList.getFixedCellHeight();
             groupScroll.setPreferredSize(new Dimension(190, groupList.getPreferredScrollableViewportSize().height + 4));
-            leftTop.add(groupScroll, BorderLayout.SOUTH);
+            groupScroll.setMinimumSize(new Dimension(60, rowH * SPLIT_MIN_ROWS + 4));
+            leftTop.add(groupScroll, BorderLayout.CENTER);
+            leftTop.setMinimumSize(new Dimension(60, head.getPreferredSize().height + 6 + rowH * SPLIT_MIN_ROWS + 4));
             JPanel leftBottom = new JPanel(new BorderLayout(0, 0));
             leftBottom.setOpaque(false);
             leftBottom.add(listTitle, BorderLayout.NORTH);
             leftBottom.add(pointScroll, BorderLayout.CENTER);
+            pointScroll.setPreferredSize(null);
+            pointScroll.setMinimumSize(new Dimension(60, 22 * SPLIT_MIN_ROWS + 4));
+            leftBottom.setMinimumSize(new Dimension(60, listTitle.getPreferredSize().height + 22 * SPLIT_MIN_ROWS + 4));
+            leftSplit = buildLeftSplit(leftTop, leftBottom);
             JPanel left = new JPanel(new BorderLayout(0, 0));
             left.setOpaque(false);
             left.setPreferredSize(new Dimension(200, 400));
-            left.add(leftTop, BorderLayout.NORTH);
-            left.add(leftBottom, BorderLayout.CENTER);
+            left.add(leftSplit, BorderLayout.CENTER);
             JPanel right = new JPanel(new BorderLayout(0, 6));
             right.setOpaque(false);
-            right.add(figures, BorderLayout.CENTER);
+            right.add(figuresBox, BorderLayout.CENTER);
             right.add(bottom, BorderLayout.SOUTH);
             setLayout(new BorderLayout(8, 0));
             add(left, BorderLayout.WEST);
             add(right, BorderLayout.CENTER);
         } else {
+            leftSplit = null;
             JPanel row1 = new JPanel(new BorderLayout(4, 0));
             row1.setOpaque(false);
             row1.add(tabs, BorderLayout.WEST);
@@ -384,7 +412,7 @@ public final class AcupointsPanel extends JPanel {
             JPanel middle = new JPanel(new BorderLayout(4, 0));
             middle.setOpaque(false);
             middle.add(pointScroll, BorderLayout.WEST);
-            middle.add(figures, BorderLayout.CENTER);
+            middle.add(figuresBox, BorderLayout.CENTER);
             setLayout(new BorderLayout(0, 6));
             add(top, BorderLayout.NORTH);
             add(middle, BorderLayout.CENTER);
@@ -396,6 +424,92 @@ public final class AcupointsPanel extends JPanel {
 
     boolean wideLayout() {
         return Boolean.TRUE.equals(wideLayout);
+    }
+
+    /**
+     * #1532 左欄上下兩個清單中間可拖曳的分隔線：位置記在偏好設定，雙擊分隔線回到預設；
+     * 視窗縮放時上半部（分類標籤＋搜尋框＋分類清單）維持高度，兩邊都至少留幾列，搜尋框不會被擠掉。
+     */
+    private javax.swing.JSplitPane buildLeftSplit(JPanel top, JPanel bottomPart) {
+        javax.swing.JSplitPane split = new javax.swing.JSplitPane(javax.swing.JSplitPane.VERTICAL_SPLIT, true, top, bottomPart) {
+            @Override
+            public void doLayout() {
+                clampLeftSplit(this);
+                super.doLayout();
+            }
+        };
+        split.setOpaque(false);
+        split.setBorder(BorderFactory.createEmptyBorder());
+        split.setDividerSize(7);
+        split.setResizeWeight(0.0);
+        if (split.getUI() instanceof javax.swing.plaf.basic.BasicSplitPaneUI) {
+            javax.swing.plaf.basic.BasicSplitPaneDivider divider =
+                    ((javax.swing.plaf.basic.BasicSplitPaneUI) split.getUI()).getDivider();
+            divider.setBorder(BorderFactory.createEmptyBorder());
+            divider.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.N_RESIZE_CURSOR));
+            divider.addMouseListener(new java.awt.event.MouseAdapter() {
+                @Override
+                public void mouseClicked(java.awt.event.MouseEvent e) {
+                    if (e.getClickCount() == 2) {
+                        resetLeftSplit();
+                    }
+                }
+            });
+        }
+        int saved = prefs == null ? -1 : prefs.getInt(KEY_SPLIT, -1);
+        splitAdjusting = true;
+        split.setDividerLocation(saved > 0 ? saved : defaultSplit(top));
+        splitAdjusting = false;
+        split.addPropertyChangeListener(javax.swing.JSplitPane.DIVIDER_LOCATION_PROPERTY, e -> {
+            if (!splitAdjusting && split.getHeight() > 0) {
+                save(KEY_SPLIT, String.valueOf(split.getDividerLocation()));
+            }
+        });
+        return split;
+    }
+
+    private static int defaultSplit(JPanel top) {
+        return top.getPreferredSize().height;
+    }
+
+    /** 雙擊分隔線：回到預設位置並忘掉記住的位置。 */
+    void resetLeftSplit() {
+        if (leftSplit == null) {
+            return;
+        }
+        splitAdjusting = true;
+        try {
+            leftSplit.setDividerLocation(defaultSplit((JPanel) leftSplit.getTopComponent()));
+            clampLeftSplit(leftSplit);
+        } finally {
+            splitAdjusting = false;
+        }
+        save(KEY_SPLIT, null);
+    }
+
+    /** 視窗變矮時把分隔線拉回兩邊最小高度之間（不寫回偏好設定）。 */
+    private void clampLeftSplit(javax.swing.JSplitPane split) {
+        int h = split.getHeight();
+        if (h <= 0) {
+            return;
+        }
+        int min = split.getTopComponent().getMinimumSize().height;
+        int max = h - split.getDividerSize() - split.getBottomComponent().getMinimumSize().height;
+        int loc = split.getDividerLocation();
+        int want = Math.max(min, Math.min(Math.max(min, max), loc));
+        if (want != loc) {
+            boolean was = splitAdjusting;
+            splitAdjusting = true;
+            try {
+                split.setDividerLocation(want);
+            } finally {
+                splitAdjusting = was;
+            }
+        }
+    }
+
+    javax.swing.JSplitPane leftSplit() {
+        return leftSplit;
     }
 
     private static JScrollPane scroll(java.awt.Component view) {
@@ -433,7 +547,12 @@ public final class AcupointsPanel extends JPanel {
         group = m == Mode.REGION ? data.region(region) : data.meridian(meridian);
         rememberedRegion = region;
         rememberedMeridian = meridian;
-        applyMode();
+        restoring = true;
+        try {
+            applyMode();
+        } finally {
+            restoring = false;
+        }
         AcupointData.Point p = data.find(point);
         if (p != null) {
             selectPoint(p, false);
@@ -528,6 +647,19 @@ public final class AcupointsPanel extends JPanel {
         setLit(lit);
         showSet(mode == Mode.REGION ? data.setForRegion(g.id()) : data.setForMeridian(g));
         applyFlow();
+        // #1532 換經絡／部位時，原本選的穴不在新清單裡就自動選第一個，右邊不會停在空白說明
+        if (!restoring && (selected == null || !g.allCodes().contains(selected.code())) && !g.allCodes().isEmpty()) {
+            AcupointData.Point first = data.find(g.allCodes().get(0));
+            if (first != null) {
+                autoPicking = true;
+                try {
+                    selectPoint(first, false);
+                } finally {
+                    autoPicking = false;
+                }
+            }
+        }
+        updateViewBar();
     }
 
     void selectGroup(String id) {
@@ -560,6 +692,7 @@ public final class AcupointsPanel extends JPanel {
         setLit(hits);
         showSet(data.set(AcupointData.BODY_SET));
         applyFlow();
+        updateViewBar();
     }
 
     private void buildFlowPanel(Font main, Font bold) {
@@ -651,6 +784,85 @@ public final class AcupointsPanel extends JPanel {
             fv.setSelected(p, flash);
         }
         showDetail(p);
+        updateViewBar();
+    }
+
+    /**
+     * #1532 圖上方的切換列：一律有「全身」，再加上這一區／這條經的預設圖與看得到目前穴位的特寫，
+     * 目前顯示的那組前面加 ●。
+     */
+    List<AcupointData.ViewSet> viewChoices() {
+        List<AcupointData.ViewSet> out = new ArrayList<>();
+        AcupointData.ViewSet body = data.set(AcupointData.BODY_SET);
+        if (body != null) {
+            out.add(body);
+        }
+        for (AcupointData.ViewSet s : data.sets()) {
+            if (out.contains(s)) {
+                continue;
+            }
+            boolean useful = false;
+            if (group != null && search.getText().trim().isEmpty()
+                    && s == (mode == Mode.REGION ? data.setForRegion(group.id()) : data.setForMeridian(group))) {
+                useful = true; // 這一區／這條經的預設圖，隨時切得回去
+            }
+            if (useful) {
+                // 已決定要列
+            } else if (selected != null) {
+                for (String v : s.views()) {
+                    if (!"front".equals(v) && !"back".equals(v) && selected.hasMark(v)) {
+                        useful = true;
+                        break;
+                    }
+                }
+            }
+            if (useful || s == viewSet) {
+                out.add(s);
+            }
+        }
+        return out;
+    }
+
+    private void updateViewBar() {
+        List<AcupointData.ViewSet> choices = viewChoices();
+        viewBar.removeAll();
+        viewButtons.clear();
+        for (AcupointData.ViewSet s : choices) {
+            boolean current = s == viewSet;
+            CandyButton b = new CandyButton(current ? "● " + s.name() : s.name(), CandyButton.Variant.SECONDARY,
+                    CandyButton.Size.SMALL);
+            b.setFont(UiFonts.chineseBold(current ? 13 : 12));
+            b.setFocusable(false);
+            b.setToolTipText(current ? "目前顯示：" + s.name() : "切換成" + s.name());
+            b.addActionListener(e -> {
+                showSet(s);
+                updateViewBar();
+            });
+            viewBar.add(b);
+            viewButtons.add(b);
+        }
+        viewBar.revalidate();
+        viewBar.repaint();
+    }
+
+    /** 測試用：切換列上的按鈕文字。 */
+    List<String> viewBarLabels() {
+        List<String> out = new ArrayList<>();
+        for (CandyButton b : viewButtons) {
+            out.add(b.getText());
+        }
+        return out;
+    }
+
+    /** 測試用：按下切換列上名稱是 name 的按鈕。 */
+    void clickViewChoice(String name) {
+        for (CandyButton b : viewButtons) {
+            if (b.getText().equals(name) || b.getText().equals("● " + name)) {
+                b.doClick(0);
+                return;
+            }
+        }
+        throw new IllegalArgumentException("沒有這個切換：" + name);
     }
 
     /**
@@ -658,7 +870,7 @@ public final class AcupointsPanel extends JPanel {
      * 其他情況（依經絡、搜尋、或目前這組看不到）都換成這個穴位最清楚的那組特寫，沒有特寫就正面＋背面。
      */
     AcupointData.ViewSet setForSelection(AcupointData.Point p) {
-        if (mode == Mode.REGION && search.getText().trim().isEmpty() && viewSet != null) {
+        if ((autoPicking || mode == Mode.REGION) && search.getText().trim().isEmpty() && viewSet != null) {
             for (String v : viewSet.views()) {
                 if (p.hasMark(v)) {
                     return viewSet;
@@ -736,6 +948,7 @@ public final class AcupointsPanel extends JPanel {
             meridianLabel.setText(" ");
             fxLabel.setText(" ");
             fxLabel.setToolTipText(null);
+            showFxLine(true);
             return;
         }
         locCaption.setText("取穴");
@@ -745,11 +958,27 @@ public final class AcupointsPanel extends JPanel {
         nameLabel.setText(p.name() + "　" + p.zhuyin());
         String handout = p.handout();
         meridianLabel.setText(p.meridian() + " · " + p.code() + (handout.startsWith("講義 ") ? " · " + handout : ""));
-        fxLabel.setText(p.fx().isEmpty() ? "主治：—" : "主治：" + p.fxLine());
+        // #1532 講義沒寫主治就整行不顯示，不再放「主治：—」
+        showFxLine(!p.fx().isEmpty());
+        fxLabel.setText(p.fx().isEmpty() ? " " : "主治：" + p.fxLine());
         fxLabel.setToolTipText(p.fx().isEmpty() ? null : p.fx());
     }
 
-    private void save(String key, String value) {
+    private void showFxLine(boolean show) {
+        boolean has = fxLabel.getParent() == facts;
+        if (show && !has) {
+            facts.add(fxLabel);
+        } else if (!show && has) {
+            facts.remove(fxLabel);
+        } else {
+            return;
+        }
+        facts.revalidate();
+        detail.revalidate();
+        detail.repaint();
+    }
+
+        private void save(String key, String value) {
         if (prefs == null) {
             return;
         }
@@ -837,6 +1066,6 @@ public final class AcupointsPanel extends JPanel {
     }
 
     String fxText() {
-        return fxLabel.getText();
+        return fxLabel.getParent() == facts ? fxLabel.getText() : "";
     }
 }

@@ -112,8 +112,10 @@ public class AcupointsPanelTest {
             assertTrue(p.pointList().getModel().getElementAt(4).isHeader());
             assertEquals("大杼", p.pointList().getModel().getElementAt(5).point.name());
             assertTrue(p.backView().litMarkCount() >= 30);
+            assertEquals("#1532 換區自動選第一個穴", p.pointList().getModel().getElementAt(0).point, p.selected());
             p.pointList().setSelectedIndex(4); // 小標題不能選
-            assertNull(p.selected());
+            assertEquals(p.pointList().getModel().getElementAt(0).point, p.selected());
+            assertEquals(0, p.pointList().getSelectedIndex());
         });
     }
 
