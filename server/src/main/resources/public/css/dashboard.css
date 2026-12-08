@@ -27,19 +27,23 @@
       --radius-pill: 50rem;
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    /* #1528 主控台也會掛進首頁面板：重設只作用在主控台容器裡，不影響首頁。 */
+    :where(body.console-page, body.console-page *, .console-root, .console-root *) { box-sizing: border-box; margin: 0; padding: 0; }
 
-    body {
+    :where(body.console-page, .console-root) {
       font-family: var(--sans);
       color: var(--text);
       font-size: 14px;
       letter-spacing: 0.5px;
-      min-height: 100vh;
       background: var(--cream);
     }
 
-    a { text-decoration: none; color: var(--blue); }
-    a:hover { color: var(--blue-deep); }
+    body.console-page {
+      min-height: 100vh;
+    }
+
+    :where(body.console-page a, .console-root a) { text-decoration: none; color: var(--blue); }
+    :where(body.console-page a:hover, .console-root a:hover) { color: var(--blue-deep); }
 
     /* ── 頂部導覽（類 eschool bg-navbar） ── */
     .site-navbar {

@@ -1,0 +1,214 @@
+/* #1528 首頁彈窗／面板共用：下載、主控台（含登入）。跟首頁卡片同一套深藍邊、黑體與按鈕。 */
+
+.site-modal {
+  --site-navy: #163a70;
+  --site-blue: #3a7ac4;
+  --site-blue-deep: #204e96;
+  --site-ice: #f8fbff;
+  --site-line: #a8d0f2;
+  --site-ink: #142440;
+  --site-muted: #3d4f68;
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 1rem;
+  background: rgba(8, 18, 38, 0.86);
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.site-modal[hidden] {
+  display: none !important;
+}
+
+.site-modal.is-open {
+  opacity: 1;
+}
+
+body.site-modal-open {
+  overflow: hidden;
+}
+
+.site-card {
+  --site-navy: #163a70;
+  --site-blue: #3a7ac4;
+  --site-blue-deep: #204e96;
+  --site-ice: #f8fbff;
+  --site-line: #a8d0f2;
+  --site-ink: #142440;
+  --site-muted: #3d4f68;
+  box-sizing: border-box;
+  position: relative;
+  width: min(100%, 680px);
+  max-height: min(100%, 860px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  background: var(--site-ice);
+  color: var(--site-ink);
+  border: 6px solid var(--site-navy);
+  outline: 2px solid var(--site-line);
+  outline-offset: -8px;
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 2px rgba(168, 208, 242, 0.28),
+    0 0 30px rgba(58, 122, 196, 0.38),
+    3px 4px 0 rgba(0, 0, 0, 0.31);
+  font-family: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+}
+
+.site-modal .site-card {
+  transform: translateY(10px) scale(0.985);
+  transition: transform 0.18s ease;
+}
+
+.site-modal.is-open .site-card {
+  transform: none;
+}
+
+.site-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1.1rem 1.25rem 0.2rem;
+}
+
+.site-card-head h1,
+.site-card-head h2 {
+  margin: 0;
+  font-size: 1.45rem;
+  line-height: 1.25;
+  color: var(--site-navy);
+}
+
+.site-card-kicker {
+  margin: 0 0 0.15rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--site-blue);
+}
+
+.site-close {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 3px solid var(--site-navy, #163a70);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--site-navy, #163a70);
+  cursor: pointer;
+  text-decoration: none;
+  font: inherit;
+  font-size: 1.3rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.site-close:hover,
+.site-close:focus-visible {
+  background: #eef4fb;
+}
+
+.site-close:focus-visible,
+.site-btn:focus-visible {
+  outline: 3px solid #f8dc6e;
+  outline-offset: 2px;
+}
+
+.site-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.55rem 1.15rem;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  border-radius: 4px;
+  border: 3px solid var(--site-navy, #163a70);
+  cursor: pointer;
+}
+
+.site-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.site-btn-primary {
+  color: var(--site-ice, #f8fbff);
+  background: var(--site-blue, #3a7ac4);
+}
+
+.site-btn-primary:hover:not(:disabled),
+.site-btn-primary:focus-visible {
+  background: var(--site-blue-deep, #204e96);
+}
+
+.site-btn-secondary {
+  color: var(--site-navy, #163a70);
+  background: #fff;
+}
+
+.site-btn-secondary:hover:not(:disabled),
+.site-btn-secondary:focus-visible {
+  background: #eef4fb;
+}
+
+.site-loading {
+  margin: 1.2rem 1.25rem 1.4rem;
+  color: var(--site-muted);
+  font-size: 15px;
+}
+
+/* 主控台面板比較大 */
+.site-modal .site-card.console-card {
+  width: min(100%, 1180px);
+  height: min(100%, 880px);
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (max-width: 720px) {
+  .site-modal {
+    padding: 0;
+    align-items: stretch;
+  }
+
+  .site-modal .site-card,
+  .site-modal .site-card.console-card {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border-radius: 0;
+    border-width: 5px;
+  }
+
+  .site-card-head {
+    padding: 0.9rem 0.9rem 0.2rem;
+  }
+
+  .site-card-head h1,
+  .site-card-head h2 {
+    font-size: 1.25rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-modal,
+  .site-modal .site-card {
+    transition: none;
+  }
+}

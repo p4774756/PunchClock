@@ -19,7 +19,7 @@ test('裝置頁頂欄為裝置管理、裝置、圖庫與右上角關閉鍵', ()
   assert.match(html, /data-tab="gallery" data-auth-only>圖庫<\/button>/);
   assert.match(html, /<h2 id="consoleSheetTitle">裝置<\/h2>/);
   assert.match(html, /id="panel-devices" data-label="裝置"/);
-  assert.match(html, /id="consoleGuestHint">請點右上角「登入」後操作「裝置」。/);
+  assert.doesNotMatch(html, /consoleGuestHint|panel-guest-gate|需登入/, '#1528 不再有「需登入」空白頁');
   assert.doesNotMatch(html, /前往登入/);
   assert.doesNotMatch(html, /data-tab="devices">任務<\/button>/);
   assert.doesNotMatch(html, /<h2 id="consoleSheetTitle">任務<\/h2>/);
@@ -62,13 +62,14 @@ test('已登入時頂欄顯示可點的登出，並走 CSRF POST', () => {
   assert.match(boot, /wireLogoutLinks\(\)/);
 });
 
-test('裝置頁結構：未登入閘門、裝置清單與儀表板腳本', () => {
+test('裝置頁結構：登入表單、裝置清單與儀表板腳本', () => {
   const html = readFileSync(join(publicRoot, 'console.html'), 'utf8');
-  assert.match(html, /id="panel-guest-gate"/);
+  assert.match(html, /id="consoleRoot"/);
+  assert.match(html, /id="consoleLoginView" data-guest-only/);
   assert.match(html, /id="panel-devices"/);
   assert.match(html, /id="clientContainer"/);
   assert.match(html, /\/js\/dash-tab\.js/);
-  assert.match(html, /\/js\/dashboard\.js/);
+  assert.match(html, /<script type="module" src="\/js\/dashboard\.js"><\/script>/);
   assert.match(html, /\/js\/console-boot\.js/);
   assert.match(html, /\{\{AUTH_BODY_CLASS\}\}/);
   assert.match(html, /\{\{AUTH_JS_BOOL\}\}/);
@@ -83,31 +84,30 @@ test('儀表板認得 /console.html 路徑', () => {
   assert.doesNotMatch(js, /roadmap/i);
 });
 
-test('未登入裝置頁只留右上角登入，並內建登入彈窗', () => {
+test('未登入裝置頁直接顯示同一套登入表單（#1528）', () => {
   const html = readFileSync(join(publicRoot, 'console.html'), 'utf8');
-  const css = readFileSync(join(publicRoot, 'css/login.css'), 'utf8');
   const boot = readFileSync(join(publicRoot, 'js/console-boot.js'), 'utf8');
+  const mount = readFileSync(join(publicRoot, 'js/console-mount.js'), 'utf8');
   const dash = readFileSync(join(publicRoot, 'js/dashboard.js'), 'utf8');
-  const headerLogins = html.match(/<a href="\/login\?next=%2Fconsole" data-guest-only>登入<\/a>/g) || [];
-  assert.equal(headerLogins.length, 1);
+  assert.doesNotMatch(html, /href="\/login\?next=%2Fconsole" data-guest-only/, '頂欄不再放登入連結');
   assert.doesNotMatch(html, /前往登入/);
-  assert.match(html, /href="\/css\/login\.css"/);
-  assert.match(html, /id="consoleLoginModal"/);
-  assert.match(html, /data-console-login-dismiss/);
+  assert.doesNotMatch(html, /id="consoleLoginModal"/);
   assert.match(html, /id="consoleLoginPassword"/);
   assert.match(html, /data-console-login-toggle/);
   assert.match(html, /data-console-login-form/);
   assert.match(html, /data-console-login-error/);
+  assert.match(html, /data-console-login-cancel/);
   assert.match(html, /aria-labelledby="consoleLoginTitle"/);
-  assert.match(css, /\.console-login-modal\s*\{/);
-  assert.match(css, /\.console-login-backdrop/);
-  assert.match(boot, /import \{ wireConsoleLoginModal \} from '\.\/console-login-modal\.js'/);
-  assert.match(boot, /wireConsoleLoginModal\(\)/);
+  assert.match(html, /href="\/css\/site-modal\.css"/);
+  assert.match(boot, /import \{ wireInlineLogin \} from '\.\/console-mount\.js'/);
+  assert.match(boot, /export function bootConsole/);
+  assert.match(mount, /export async function mountConsole\(el, opts\)/);
+  assert.match(mount, /import\('\.\/dashboard\.js'\)/);
+  assert.doesNotMatch(mount, /<iframe|createElement\('iframe'\)/);
   assert.match(dash, /function isConsoleAuthenticated\(/);
   assert.match(dash, /refreshAuth:\s*\(\) => refreshAfterLogin\(\)/);
-  assert.match(dash, /consoleGuestHint/);
   assert.match(dash, /punchclock:auth-changed/);
-  assert.match(dash, /resolveGuestInitialDashTab/);
-  assert.match(dash, /syncGuestLoginLinks/);
+  assert.match(dash, /PUNCHCLOCK_CONSOLE_EMBEDDED/);
+  assert.match(dash, /window\.remoteCancelTask = remoteCancelTask/);
   assert.doesNotMatch(dash, /showGuestLoginGate/);
 });

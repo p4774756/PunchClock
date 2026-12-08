@@ -136,7 +136,9 @@ public class AquariumHomeRoutesTest {
     public void consoleAndDownloadStillWork() throws Exception {
         HttpResponse<String> console = get("/console.html");
         assertEquals(200, console.statusCode());
-        assertTrue(console.body().contains("panel-guest-gate"));
+        // #1528 不再有「需登入」空白頁，改成同一個面板裡的登入表單
+        assertFalse(console.body().contains("panel-guest-gate"));
+        assertTrue(console.body().contains("id=\"consoleLoginView\""));
         assertTrue(console.body().contains("is-guest"));
         assertTrue(console.body().contains("aria-label=\"關閉並回到首頁\""));
         assertTrue(console.body().contains("title=\"回到首頁\""));

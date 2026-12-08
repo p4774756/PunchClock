@@ -171,12 +171,12 @@ public class PublicOfficeAuthTest {
             assertTrue(guest.body().contains("is-guest"));
             assertTrue(guest.body().contains("PUNCHCLOCK_AUTHENTICATED = false"));
             assertTrue(guest.body().contains("PUNCHCLOCK_CSRF = \"\""));
-            assertTrue(guest.body().contains("panel-guest-gate"));
-            assertTrue(guest.body().contains("/login?next=%2Fconsole"));
-            assertTrue(guest.body().contains("data-guest-only>登入"));
+            // #1528 沒登入直接顯示同一套登入表單，不再有「需登入」空白頁
+            assertFalse(guest.body().contains("panel-guest-gate"));
+            assertFalse(guest.body().contains("id=\"consoleGuestHint\""));
             assertFalse(guest.body().contains("前往登入"));
-            assertTrue(guest.body().contains("consoleLoginModal"));
-            assertTrue(guest.body().contains("id=\"consoleGuestHint\""));
+            assertTrue(guest.body().contains("id=\"consoleLoginView\" data-guest-only"));
+            assertTrue(guest.body().contains("data-console-login-form"));
             assertFalse(guest.body().contains("施工進度"));
             assertTrue(guest.body().contains("data-tab=\"devices\" data-auth-only>裝置</button>"));
             assertTrue(guest.body().contains("data-tab=\"gallery\" data-auth-only>圖庫</button>"));

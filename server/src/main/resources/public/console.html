@@ -13,11 +13,13 @@
   <link rel="stylesheet" href="/css/dev-guest-ui.css">
   <link rel="stylesheet" href="/css/login.css">
   <link rel="stylesheet" href="/css/gallery-admin.css">
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/site-modal.css">
 </head>
 <body class="console-page {{AUTH_BODY_CLASS}}">
   <script>window.PUNCHCLOCK_AUTHENTICATED = {{AUTH_JS_BOOL}}; window.PUNCHCLOCK_CSRF = "{{CSRF_TOKEN}}";</script>
   <script>window.PUNCHCLOCK_DONATE = {{DONATE_SCRIPT}};</script>
+  <main class="console-shell">
+  <div id="consoleRoot" class="site-card console-card console-root">
   <header class="console-head" aria-label="主控台導覽">
     <div class="console-brand">
       <strong>Oki Reef · 裝置管理</strong>
@@ -29,12 +31,29 @@
     </nav>
     <div class="console-head-end">
       <div class="console-auth">
-        <a href="/login?next=%2Fconsole" data-guest-only>登入</a>
         <a href="/logout" data-auth-only>登出</a>
       </div>
       <a class="maple-close-x console-close-x" href="/" aria-label="關閉並回到首頁" title="回到首頁">×</a>
     </div>
   </header>
+  <section class="console-login-view" id="consoleLoginView" data-guest-only aria-labelledby="consoleLoginTitle">
+    <h2 id="consoleLoginTitle">登入裝置主控台</h2>
+    <p class="login-lead">這是管理員功能，請先登入。</p>
+    <div class="error-alert" data-console-login-error hidden></div>
+    <form action="/login" method="POST" class="form-signin" data-console-login-form>
+      <div class="form-group">
+        <label for="consoleLoginPassword">密碼</label>
+        <div class="pwd-row">
+          <input type="password" id="consoleLoginPassword" name="password" class="form-input" required autocomplete="current-password" data-site-modal-focus />
+          <button type="button" class="site-btn site-btn-secondary btn-toggle-pwd" data-console-login-toggle title="顯示/隱藏密碼">顯示</button>
+        </div>
+      </div>
+      <div class="console-login-actions">
+        <button type="submit" class="site-btn site-btn-primary btn-submit">登入</button>
+        <button type="button" class="site-btn site-btn-secondary" data-console-login-cancel>取消</button>
+      </div>
+    </form>
+  </section>
   <section id="consoleSheet" class="console-sheet" hidden>
     <header class="maple-win-title console-sheet-bar">
       <h2 id="consoleSheetTitle">裝置</h2>
@@ -44,15 +63,6 @@
       </button>
     </header>
     <div class="console-sheet-body">
-      <div class="shell dash-panel" id="panel-guest-gate" data-label="需登入" role="tabpanel" hidden>
-        <div class="content-panel content-panel-full">
-          <section class="console-guest-gate" aria-label="登入後可操作">
-            <p class="console-guest-gate-lead">這是管理員功能。</p>
-            <p class="console-guest-gate-hint" id="consoleGuestHint">請點右上角「登入」後操作「裝置」。</p>
-          </section>
-        </div>
-      </div>
-
       <div class="shell dash-panel" id="panel-devices" data-label="裝置" role="tabpanel" hidden>
         <div class="content-panel content-panel-full">
           <main id="clientContainer">
@@ -98,35 +108,14 @@
     </div>
   </section>
 
-  <div id="consoleLoginModal" class="console-login-modal" hidden>
-    <div class="console-login-backdrop" data-console-login-dismiss></div>
-    <section class="console-sheet login-sheet" role="dialog" aria-modal="true" aria-labelledby="consoleLoginTitle">
-      <header class="maple-win-title">
-        <h2 id="consoleLoginTitle">登入</h2>
-        <button type="button" class="maple-close-x" data-console-login-dismiss aria-label="關閉登入">×</button>
-      </header>
-      <div class="login-sheet-body">
-        <p class="login-lead">請先登入</p>
-        <div class="error-alert" data-console-login-error hidden></div>
-        <form action="/login" method="POST" class="form-signin" data-console-login-form>
-          <div class="form-group">
-            <label for="consoleLoginPassword">密碼</label>
-            <div class="pwd-row">
-              <input type="password" id="consoleLoginPassword" name="password" class="form-input" required autocomplete="current-password" />
-              <button type="button" class="btn btn-ghost btn-toggle-pwd" data-console-login-toggle title="顯示/隱藏密碼">顯示</button>
-            </div>
-          </div>
-          <button type="submit" class="btn btn-primary btn-submit">登入</button>
-        </form>
-      </div>
-    </section>
   </div>
+  </main>
 
   <script src="/js/dash-tab.js"></script>
   <script type="module" src="/js/device-fold.js"></script>
   <script type="module" src="/js/device-head-badge.js"></script>
   <script type="module" src="/js/relative-time.js"></script>
-  <script src="/js/dashboard.js"></script>
+  <script type="module" src="/js/dashboard.js"></script>
   <script type="module" src="/js/console-boot.js"></script>
 </body>
 </html>
