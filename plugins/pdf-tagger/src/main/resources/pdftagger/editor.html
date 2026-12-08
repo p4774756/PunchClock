@@ -70,10 +70,65 @@
     flex: none;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
-  .layout { display: grid; grid-template-columns: 240px 1fr 360px; flex: 1; min-height: 0; }
-  .layout.files-hidden { grid-template-columns: 36px 1fr 360px; }
+  /* #1539 左右側欄可拖拉調寬：分隔線各佔一欄，寬度由 --left-col／--right-col 控制 */
+  .layout {
+    display: grid;
+    grid-template-columns: var(--left-col, 240px) var(--col-split, 6px) minmax(0, 1fr) var(--col-split, 6px) var(--right-col, 360px);
+    flex: 1;
+    min-height: 0;
+  }
+  .layout.files-hidden {
+    grid-template-columns: 36px 0 minmax(0, 1fr) var(--col-split, 6px) var(--right-col, 360px);
+  }
+  .col-splitter {
+    position: relative;
+    z-index: 3;
+    cursor: ew-resize;
+    touch-action: none;
+    user-select: none;
+    background: transparent;
+  }
+  /* 不能用 display:none：分隔線會從 grid 拿掉，後面的欄位會往前錯位 */
+  .layout.files-hidden #leftColSplitter { visibility: hidden; pointer-events: none; }
+  .layout > aside { grid-column: 1; }
+  .layout > #leftColSplitter { grid-column: 2; }
+  .layout > #stageWrap { grid-column: 3; }
+  .layout > #rightColSplitter { grid-column: 4; }
+  .layout > #inspector { grid-column: 5; }
+  .col-splitter::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 1px;
+    margin-left: -0.5px;
+    background: var(--line);
+  }
+  .col-splitter::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 3px;
+    height: 32px;
+    margin: -16px 0 0 -1.5px;
+    border-radius: 999px;
+    background: #c9c0b5;
+    transition: background 0.12s, height 0.12s;
+  }
+  .col-splitter:hover::after,
+  .col-splitter:focus-visible::after,
+  .layout.col-splitting .col-splitter.active::after {
+    height: 48px;
+    background: #8f867c;
+  }
+  .col-splitter:hover::before,
+  .layout.col-splitting .col-splitter.active::before { background: #b3aaa0; }
+  .col-splitter:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: 3px; }
+  .layout.col-splitting, .layout.col-splitting * { cursor: ew-resize !important; user-select: none !important; }
   aside, #inspector { background: var(--panel); }
-  aside { overflow: auto; border-right: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0; }
+  aside { overflow: auto; display: flex; flex-direction: column; min-width: 0; }
   .filebar {
     display: flex;
     align-items: center;
@@ -113,7 +168,6 @@
   .layout.files-hidden .filebar span { display: none; }
   .layout.files-hidden #toggleFiles svg { transform: scaleX(-1); }
   #inspector {
-    border-left: 1px solid var(--line);
     padding: 12px 12px 0;
     display: flex;
     flex-direction: column;
@@ -465,6 +519,7 @@
       <p class="privacy">清單只存在這個瀏覽器，用來提示欄位名稱、檢查拼字，不會上傳。</p>
     </div>
   </aside>
+  <div class="col-splitter" id="leftColSplitter" role="separator" aria-orientation="vertical" aria-label="調整左側欄寬度" title="左右拖曳調整寬度，雙擊恢復預設" tabindex="0"></div>
   <main id="stageWrap">
     <div class="pager">
       <button id="prev" disabled>上一頁</button>
@@ -487,6 +542,7 @@
     </div>
     </div>
   </main>
+  <div class="col-splitter" id="rightColSplitter" role="separator" aria-orientation="vertical" aria-label="調整右側欄寬度" title="左右拖曳調整寬度，雙擊恢復預設" tabindex="0"></div>
   <section id="inspector">
     <div class="fieldbar">
       <span>欄位</span>
@@ -1401,7 +1457,11 @@ function setFilesOpen(open) {
   $("toggleFiles").setAttribute("aria-label", label);
   try { localStorage.setItem("pdf-tagger-files-open", open ? "1" : "0"); } catch (e) {}
 }
-$("toggleFiles").onclick = () => setFilesOpen(document.querySelector(".layout").classList.contains("files-hidden"));
+$("toggleFiles").onclick = () => {
+  const center = stageCenterAnchor();
+  setFilesOpen(document.querySelector(".layout").classList.contains("files-hidden"));
+  applyColumnWidths(true, center);
+};
 try { setFilesOpen(localStorage.getItem("pdf-tagger-files-open") !== "0"); } catch (e) { setFilesOpen(true); }
 
 function setFieldsOpen(open) {
@@ -1493,6 +1553,196 @@ window.addEventListener("resize", () => {
   if (px) applyFieldPaneHeight(px, false);
 });
 loadFieldPaneHeight();
+
+// #1539 左右側欄可拖拉調整寬度
+const COL_LEFT_DEFAULT = 240;
+const COL_RIGHT_DEFAULT = 360;
+const COL_SIDE_MIN = 180;
+const COL_SIDE_MAX_RATIO = 0.45;
+const COL_PDF_MIN = 320;
+const COL_SPLIT_W = 6;
+const COL_LEFT_COLLAPSED = 36;
+const COL_LEFT_KEY = "pdf-tagger-left-width";
+const COL_RIGHT_KEY = "pdf-tagger-right-width";
+const colLayout = document.querySelector(".layout");
+const colWanted = { left: COL_LEFT_DEFAULT, right: COL_RIGHT_DEFAULT };
+const colApplied = { left: COL_LEFT_DEFAULT, right: COL_RIGHT_DEFAULT };
+
+function filesCollapsed() {
+  return colLayout.classList.contains("files-hidden");
+}
+
+function readColWidth(key, fallback) {
+  try {
+    const v = Number(localStorage.getItem(key));
+    if (Number.isFinite(v) && v >= COL_SIDE_MIN) return Math.round(v);
+  } catch (e) {}
+  return fallback;
+}
+
+function saveColWidth(side) {
+  try {
+    localStorage.setItem(side === "left" ? COL_LEFT_KEY : COL_RIGHT_KEY, String(colWanted[side]));
+  } catch (e) {}
+}
+
+/** 某一側的上下限：最小 180px，最大取可視寬度 45% 與「留給中間 PDF 區至少 320px」的較小者。 */
+function colBounds(side) {
+  const total = colLayout.clientWidth || window.innerWidth;
+  const collapsed = filesCollapsed();
+  const leftShown = collapsed ? COL_LEFT_COLLAPSED : colApplied.left;
+  const splitters = (collapsed ? 0 : COL_SPLIT_W) + COL_SPLIT_W;
+  const other = side === "left" ? colApplied.right : leftShown;
+  const room = total - splitters - other - COL_PDF_MIN;
+  const max = Math.max(0, Math.min(Math.floor(total * COL_SIDE_MAX_RATIO), room));
+  return { min: Math.min(COL_SIDE_MIN, max), max };
+}
+
+function clampColWidth(side, px) {
+  const b = colBounds(side);
+  return Math.round(Math.min(b.max, Math.max(b.min, px)));
+}
+
+function syncColSplitterAria(side) {
+  const el = $(side === "left" ? "leftColSplitter" : "rightColSplitter");
+  const b = colBounds(side);
+  el.setAttribute("aria-valuemin", String(b.min));
+  el.setAttribute("aria-valuemax", String(b.max));
+  el.setAttribute("aria-valuenow", String(colApplied[side]));
+}
+
+function writeColVars() {
+  colLayout.style.setProperty("--left-col", colApplied.left + "px");
+  colLayout.style.setProperty("--right-col", colApplied.right + "px");
+}
+
+/** 視窗變小或載入時，左右兩欄一起夾進可用空間：先各自夾上限，再按比例縮掉超出的部分。 */
+function fitColumnsToLayout() {
+  const total = colLayout.clientWidth || window.innerWidth;
+  const collapsed = filesCollapsed();
+  const splitters = (collapsed ? 0 : COL_SPLIT_W) + COL_SPLIT_W;
+  const cap = Math.floor(total * COL_SIDE_MAX_RATIO);
+  let R = Math.min(cap, colWanted.right);
+  if (collapsed) {
+    const room = total - splitters - COL_LEFT_COLLAPSED - COL_PDF_MIN;
+    colApplied.right = Math.round(Math.max(0, Math.min(R, room)));
+    return;
+  }
+  let L = Math.min(cap, colWanted.left);
+  const room = total - splitters - COL_PDF_MIN;
+  if (L + R > room) {
+    const slackL = Math.max(0, L - COL_SIDE_MIN);
+    const slackR = Math.max(0, R - COL_SIDE_MIN);
+    const slack = slackL + slackR;
+    const over = L + R - room;
+    if (slack > 0) {
+      const cut = Math.min(over, slack);
+      L -= cut * slackL / slack;
+      R -= cut * slackR / slack;
+    }
+    if (L + R > room) {
+      const each = Math.max(0, room / 2);
+      L = each;
+      R = room - each;
+    }
+  }
+  colApplied.left = Math.round(L);
+  colApplied.right = Math.round(R);
+}
+
+/**
+ * #1539：側欄寬度改變時，PDF 區的「可視區中心」會跟著移動；記下改變前中心落在頁面上的相對位置，
+ * 改變後用新的中心對回去，頁面才會維持置中（不改縮放、不重新繪製頁面，只用已快取的圖）。
+ */
+function stageCenterAnchor() {
+  const img = $("pageImg");
+  if ($("stage").hidden || !img.getAttribute("src")) return null;
+  const wrap = $("stageWrap").getBoundingClientRect();
+  const r = img.getBoundingClientRect();
+  if (!r.width || !r.height) return null;
+  return {
+    rx: ((wrap.left + wrap.right) / 2 - r.left) / r.width,
+    ry: ((wrap.top + wrap.bottom) / 2 - r.top) / r.height,
+  };
+}
+
+function restoreStageCenterAnchor(a) {
+  if (!a) return;
+  const wrap = $("stageWrap");
+  const wr = wrap.getBoundingClientRect();
+  const r = $("pageImg").getBoundingClientRect();
+  wrap.scrollLeft += (r.left + a.rx * r.width) - (wr.left + wr.right) / 2;
+  wrap.scrollTop += (r.top + a.ry * r.height) - (wr.top + wr.bottom) / 2;
+}
+
+function applyColumnWidths(refit, anchor) {
+  const a = anchor === undefined ? stageCenterAnchor() : anchor;
+  if (refit) fitColumnsToLayout();
+  writeColVars();
+  syncColSplitterAria("left");
+  syncColSplitterAria("right");
+  restoreStageCenterAnchor(a);
+}
+
+/** 拖曳其中一側：只夾這一側，另一側不動。 */
+function setColumnWidth(side, px, persist) {
+  if (side === "left" && filesCollapsed()) return;
+  const w = clampColWidth(side, px);
+  colApplied[side] = w;
+  colWanted[side] = w;
+  applyColumnWidths(false);
+  if (persist) saveColWidth(side);
+}
+
+function resetColumnWidth(side) {
+  setColumnWidth(side, side === "left" ? COL_LEFT_DEFAULT : COL_RIGHT_DEFAULT, true);
+}
+
+function startColumnDrag(side, e) {
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  if (side === "left" && filesCollapsed()) return;
+  e.preventDefault();
+  const splitter = e.currentTarget;
+  const startX = e.clientX;
+  const startW = side === "left" ? colApplied.left : colApplied.right;
+  colLayout.classList.add("col-splitting");
+  splitter.classList.add("active");
+  try { splitter.setPointerCapture(e.pointerId); } catch (err) {}
+  const widthAt = (ev) => startW + (side === "left" ? 1 : -1) * (ev.clientX - startX);
+  const move = (ev) => setColumnWidth(side, widthAt(ev), false);
+  const up = (ev) => {
+    if (ev.type !== "pointercancel") setColumnWidth(side, widthAt(ev), true);
+    else saveColWidth(side);
+    colLayout.classList.remove("col-splitting");
+    splitter.classList.remove("active");
+    try { splitter.releasePointerCapture(ev.pointerId); } catch (err) {}
+    splitter.removeEventListener("pointermove", move);
+    splitter.removeEventListener("pointerup", up);
+    splitter.removeEventListener("pointercancel", up);
+  };
+  splitter.addEventListener("pointermove", move);
+  splitter.addEventListener("pointerup", up);
+  splitter.addEventListener("pointercancel", up);
+}
+
+["left", "right"].forEach(side => {
+  const splitter = $(side === "left" ? "leftColSplitter" : "rightColSplitter");
+  splitter.addEventListener("pointerdown", e => startColumnDrag(side, e));
+  splitter.addEventListener("dblclick", e => { e.preventDefault(); resetColumnWidth(side); });
+  splitter.addEventListener("keydown", e => {
+    const step = e.shiftKey ? 48 : 16;
+    const cur = colApplied[side];
+    const dir = side === "left" ? 1 : -1;
+    if (e.key === "ArrowRight") { e.preventDefault(); setColumnWidth(side, cur + dir * step, true); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); setColumnWidth(side, cur - dir * step, true); }
+    else if (e.key === "Home" || e.key === "Enter") { e.preventDefault(); resetColumnWidth(side); }
+  });
+});
+
+colWanted.left = readColWidth(COL_LEFT_KEY, COL_LEFT_DEFAULT);
+colWanted.right = readColWidth(COL_RIGHT_KEY, COL_RIGHT_DEFAULT);
+applyColumnWidths(true);
+window.addEventListener("resize", () => applyColumnWidths(true));
 
 function loadAssistStores() {
   try {

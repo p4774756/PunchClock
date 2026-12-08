@@ -16,6 +16,8 @@
         <syshelper.plugin.id>pdf-tagger</syshelper.plugin.id>
         <syshelper.plugin.name>PDF 標籤</syshelper.plugin.name>
         <syshelper.plugin.class>com.example.plugin.pdftagger.PdfTaggerPlugin</syshelper.plugin.class>
+        <!-- 1.1.0：自動偵測欄位與 DTO 配 key（#1535）、圖例凸顯／縮放置中／快取（#1536）、左右側欄拖拉調寬（#1539） -->
+        <syshelper.plugin.version>1.1.0</syshelper.plugin.version>
     </properties>
 
     <dependencies>
