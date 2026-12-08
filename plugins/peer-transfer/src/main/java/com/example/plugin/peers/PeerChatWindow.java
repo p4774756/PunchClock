@@ -1308,7 +1308,7 @@ public class PeerChatWindow extends JFrame {
             attachButton.setToolTipText("選檔案、資料夾或圖片（可多選）。純圖片會跟文字一起送出；其餘先列在這裡，按傳送才送出");
             CandyButton graffitiButton = new CandyButton("塗鴉", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
             graffitiButton.setFont(plain);
-            graffitiButton.setToolTipText("開啟迷你畫板，手繪塗鴉直接送出或包成卡片");
+            graffitiButton.setToolTipText("開啟迷你畫板，手繪塗鴉送出");
             CandyButton sendButton = new CandyButton("傳送", CandyButton.Variant.PRIMARY, CandyButton.Size.SMALL);
             sendButton.setFont(bold);
             JPanel composeActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
