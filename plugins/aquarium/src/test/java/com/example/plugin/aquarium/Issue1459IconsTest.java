@@ -4,8 +4,6 @@ import com.example.ui.CandyButton;
 import org.junit.Test;
 
 import javax.swing.Icon;
-import javax.swing.JMenuItem;
-import javax.swing.JPopupMenu;
 import javax.swing.SwingUtilities;
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -73,21 +71,19 @@ public class Issue1459IconsTest {
     }
 
     @Test
-    public void releaseMenuShowsSpeciesIconsAndNoPerSpeciesLimit() throws Exception {
+    public void releaseBarShowsSpeciesIconsAndNoPerSpeciesLimit() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             AquariumPanel p = AqShots.panel(760, 460, null);
             p.applyStateForTests(menuState());
-            JPopupMenu menu = p.buildReleaseMenu();
-            assertEquals(10, menu.getComponentCount());
-            for (int i = 0; i < menu.getComponentCount(); i++) {
-                JMenuItem item = (JMenuItem) menu.getComponent(i);
-                assertNotNull(item.getIcon());
-                assertEquals(AquariumPanel.RELEASE_SPECIES[i][1], item.getAccessibleContext().getAccessibleName());
+            p.toggleReleaseModeForTests();
+            List<CandyButton> buttons = p.releaseSpeciesButtonsForTests();
+            assertEquals(10, buttons.size());
+            for (int i = 0; i < buttons.size(); i++) {
+                CandyButton b = buttons.get(i);
+                assertNotNull(b.getIcon());
+                assertEquals(AquariumPanel.RELEASE_SPECIES[i][1], b.getAccessibleContext().getAccessibleName());
             }
-            JMenuItem clown = (JMenuItem) menu.getComponent(1);
-            assertEquals("#1489 每種魚不顯示 n/上限", AquariumPanel.RELEASE_SPECIES[1][1], clown.getText());
-            assertEquals("#1489 已有 3 隻小丑魚也不反灰", p.releaseOptions().get(1).enabled(), clown.isEnabled());
-            assertEquals(p.releaseOptions().get(0).enabled(), ((JMenuItem) menu.getComponent(0)).isEnabled());
+            assertEquals("tetra", p.selectedReleaseForTests());
             p.dispose();
         });
     }
@@ -112,21 +108,8 @@ public class Issue1459IconsTest {
             int y = Math.max(0, loc.y - 6);
             AqShots.write(dir, "food-bar.png", zoom(full.getSubimage(0, y, Math.min(320, full.getWidth()),
                     Math.min(full.getHeight() - y, b0.getHeight() + 12)), 2));
-            JPopupMenu menu = p.buildReleaseMenu();
-            menu.setSize(menu.getPreferredSize());
-            int itemY = 0;
-            for (java.awt.Component k : menu.getComponents()) {
-                int ih = k.getPreferredSize().height;
-                k.setBounds(0, itemY, menu.getWidth(), ih);
-                itemY += ih;
-            }
-            BufferedImage m = new BufferedImage(menu.getWidth(), menu.getHeight(), BufferedImage.TYPE_INT_RGB);
-            Graphics2D g = m.createGraphics();
-            g.setColor(Color.WHITE);
-            g.fillRect(0, 0, m.getWidth(), m.getHeight());
-            menu.paint(g);
-            g.dispose();
-            AqShots.write(dir, "release-menu.png", m);
+            p.toggleReleaseModeForTests();
+            AqShots.write(dir, "release-bar.png", AqShots.paintPanel(p));
             // 圖示總表（放大 4 倍）
             int n = AquariumPanel.RELEASE_SPECIES.length;
             BufferedImage sheet = new BufferedImage((n + 3) * 22 * 4, 22 * 4, BufferedImage.TYPE_INT_RGB);

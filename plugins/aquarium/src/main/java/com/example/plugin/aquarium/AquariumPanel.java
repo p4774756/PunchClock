@@ -10,9 +10,7 @@ import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
-import javax.swing.JMenuItem;
 import javax.swing.JPanel;
-import javax.swing.JPopupMenu;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.border.EmptyBorder;
@@ -56,7 +54,7 @@ import java.util.function.Supplier;
  * #1435：餵食鈕有選中狀態並記住上次選的；拿掉多餘的「重新整理」（仍會定時自動同步）；
  * 混濁時畫面依水質濃度變濁。
  * #1445：缸下方一行低調作者署名與可複製信箱，不彈窗、不搶焦點、無音效。
- * #1440：不再自動補魚，上排多一個「放魚」選單（同網頁的 {@code POST /api/aquarium/fish}，同樣的物種上限與缸上限）；
+ * #1440：不再自動補魚，上排有「放魚」進入點擊放置模式（同網頁的 {@code POST /api/aquarium/fish}，同樣的物種上限與缸上限）；
  * 幼魚小而淡、長老魚深色帶斑點游得慢，懸停顯示「小丑魚・成魚・還能活約 2 天」；老死的翻白肚浮上水面、變骨頭沉到沙上。
  * 全部是安靜的畫面變化，不彈窗、不搶焦點、不發聲。
  */
@@ -92,7 +90,7 @@ public final class AquariumPanel extends JPanel {
         {AquariumSim.SHRIMP, "豐年蝦", "魚類最愛"},
         {AquariumSim.ALGAE, "海藻錠", "沉底・水更清"},
     };
-    /** 放魚選單的物種（順序與網頁 SPECIES 一致）：id、名稱。 */
+    /** 放魚列的物種（順序與網頁 SPECIES 一致）：id、名稱。 */
     static final String[][] RELEASE_SPECIES = {
         {"tetra", "燈魚"}, {"clown", "小丑魚"}, {"angelfish", "神仙魚"}, {"tang", "黃倒吊"},
         {"seahorse", "海馬"}, {"puffer", "河豚"}, {"jelly", "水母"}, {"turtle", "海龜"},
@@ -224,8 +222,17 @@ public final class AquariumPanel extends JPanel {
     private final Preferences foodPrefs;
     private final List<CandyButton> foodButtons = new ArrayList<>();
     private final List<JPanel> foodWraps = new ArrayList<>();
+    private final List<CandyButton> releaseSpeciesButtons = new ArrayList<>();
+    private final List<JPanel> releaseSpeciesWraps = new ArrayList<>();
+    private JPanel foodBar;
+    private JPanel releaseBar;
+    private boolean releaseMode;
+    private String selectedRelease = RELEASE_SPECIES[0][0];
+    private double releaseGhostX = Double.NaN;
+    private double releaseGhostY = Double.NaN;
     /** 套用選中外觀時會改 ButtonModel，不可再觸發餵食或改回選擇。 */
     private boolean stylingFood;
+    private boolean stylingRelease;
     private boolean lastFailed;
     private String apiUrl;
     private AquariumApi apiCached;
@@ -238,7 +245,6 @@ public final class AquariumPanel extends JPanel {
     });
 
     private CandyButton releaseButton;
-    private boolean releasing;
     private Timer quietTimer;
     private AquariumState state = AquariumState.demo();
     private boolean live;
@@ -274,8 +280,13 @@ public final class AquariumPanel extends JPanel {
         CandyButton release = new CandyButton("放魚", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
         release.setFont(UiFonts.chinesePlain(12));
         release.setFocusable(false);
-        release.setToolTipText("放一隻新幼魚到共養缸（與大家同一缸；魚會老去，缸不會自動補魚）");
-        release.addActionListener(e -> showReleaseMenu(release));
+        release.setToolTipText("點一下進入放魚模式：在缸裡點位置放出幼魚（與大家同一缸；再按一次或 Esc、右鍵結束）");
+        release.addActionListener(e -> {
+            if (stylingRelease) {
+                return;
+            }
+            toggleReleaseMode();
+        });
         releaseButton = release;
         // #1468 泡泡魚雷：不搶焦點的按鈕（沒鍵盤也能發射）；駕駛時也可按空白鍵
         CandyButton torpedo = new CandyButton("魚雷", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
@@ -558,100 +569,185 @@ public final class AquariumPanel extends JPanel {
         updateNote();
     }
 
-    // ---------------------------------------------------------------- 放魚（#1440）
-
-    /** 放魚選單的一個選項（#1489 起不再有單一物種上限，也不顯示 n/上限）。 */
-    static final class ReleaseOption {
-        final String id;
-        final String label;
-        /** 空字串代表可以放；否則 offline／full／busy。 */
-        final String reason;
-
-        ReleaseOption(String id, String label, String reason) {
-            this.id = id;
-            this.label = label;
-            this.reason = reason;
-        }
-
-        boolean enabled() {
-            return reason.isEmpty();
-        }
-
-        String text() {
-            return label;
-        }
-
-        String tip() {
-            switch (reason) {
-                case "offline":
-                    return "連上魚缸後就能放魚";
-                case "full":
-                    return "魚缸滿了，等有空位再放";
-                case "busy":
-                    return "放魚中…";
-                default:
-                    return "放一隻" + label + "幼魚";
-            }
-        }
-    }
+    // ---------------------------------------------------------------- 放魚（#1440 / 點擊放置）
 
     /** 整缸是否已到總數上限（只看總數，不看魚種）。 */
     boolean tankFull() {
         return state.residentCount() >= state.cap;
     }
 
-    /** 依目前狀態算出放魚選單：離線、整缸滿或放魚中才停用；任何魚種都能放到整缸滿為止。 */
-    List<ReleaseOption> releaseOptions() {
-        List<ReleaseOption> out = new ArrayList<>();
-        boolean full = tankFull();
+    static String releaseSpeciesLabel(String id) {
         for (String[] sp : RELEASE_SPECIES) {
-            String reason = "";
-            if (!live) {
-                reason = "offline";
-            } else if (full) {
-                reason = "full";
-            } else if (releasing) {
-                reason = "busy";
+            if (sp[0].equals(id)) {
+                return sp[1];
             }
-            out.add(new ReleaseOption(sp[0], sp[1], reason));
         }
-        return out;
+        return id;
     }
 
-    private void showReleaseMenu(java.awt.Component anchor) {
-        JPopupMenu menu = buildReleaseMenu();
-        menu.show(anchor, 0, anchor.getHeight());
+    boolean releaseModeForTests() {
+        return releaseMode;
     }
 
-    JPopupMenu buildReleaseMenu() {
-        JPopupMenu menu = new JPopupMenu();
-        if (live && tankFull()) {
-            JMenuItem head = new JMenuItem("魚缸已滿（" + state.residentCount() + "/" + state.cap + " 隻），等有空位再放");
-            head.setFont(UiFonts.chinesePlain(12));
-            head.setEnabled(false);
-            menu.add(head);
-            menu.addSeparator();
-        }
-        for (ReleaseOption o : releaseOptions()) {
-            JMenuItem item = new JMenuItem(o.text(), AquariumIcons.species(o.id, SPECIES_ICON_SCALE));
-            item.setFont(UiFonts.chinesePlain(12));
-            item.setIconTextGap(8);
-            item.getAccessibleContext().setAccessibleName(o.label);
-            item.setEnabled(o.enabled());
-            item.setToolTipText(o.tip());
-            item.addActionListener(e -> release(o.id));
-            menu.add(item);
-        }
-        return menu;
+    String selectedReleaseForTests() {
+        return selectedRelease;
     }
 
-    /** 放一隻幼魚：連線時才送（背景執行緒），結果用一行安靜的小字顯示；離線不做事。 */
-    void release(String species) {
+    List<CandyButton> releaseSpeciesButtonsForTests() {
+        return releaseSpeciesButtons;
+    }
+
+    static double[] normFromWorldForTests(double x, double y, int w, int h) {
+        return AquariumReleaseCoords.normFromWorld(x, y, w, h);
+    }
+
+    static double[] worldFromNormForTests(double nx, double ny, int w, int h, int floor, int surface, String species) {
+        return AquariumReleaseCoords.worldFromNorm(nx, ny, w, h, floor, surface, species);
+    }
+
+    void toggleReleaseModeForTests() {
+        toggleReleaseMode();
+    }
+
+    void exitReleaseModeForTests() {
+        setReleaseMode(false);
+    }
+
+    private void toggleReleaseMode() {
+        setReleaseMode(!releaseMode);
+    }
+
+    private void setReleaseMode(boolean on) {
+        if (releaseMode == on) {
+            return;
+        }
+        releaseMode = on;
+        releaseGhostX = Double.NaN;
+        releaseGhostY = Double.NaN;
+        if (foodBar != null && releaseBar != null) {
+            foodBar.setVisible(!on);
+            releaseBar.setVisible(on);
+            foodBar.getParent().revalidate();
+        }
+        styleReleaseButton();
+        styleReleaseSpeciesButtons();
+        view.setCursor(Cursor.getPredefinedCursor(on ? Cursor.CROSSHAIR_CURSOR : Cursor.HAND_CURSOR));
+        view.repaint();
+    }
+
+    private void styleReleaseButton() {
+        if (releaseButton == null) {
+            return;
+        }
+        boolean wasStyling = stylingRelease;
+        stylingRelease = true;
+        try {
+            boolean on = releaseMode;
+            releaseButton.setSelected(on);
+            releaseButton.getModel().setPressed(on);
+            releaseButton.getModel().setArmed(on);
+            releaseButton.setText(on ? "放魚中" : "放魚");
+            releaseButton.getAccessibleContext().setAccessibleName(on ? "結束放魚模式" : "進入放魚模式");
+        } finally {
+            stylingRelease = wasStyling;
+        }
+    }
+
+    private JPanel buildReleaseBar() {
+        JPanel bar = new JPanel(new BorderLayout(6, 0)) {
+            @Override
+            public Color getBackground() {
+                return BAR_BG;
+            }
+
+            @Override
+            public boolean isOpaque() {
+                return true;
+            }
+        };
+        bar.setBorder(new EmptyBorder(2, 6, 2, 6));
+        JPanel buttons = clearPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        JLabel caption = fixedColorLabel(new Color(0x8FB3CC));
+        caption.setFont(UiFonts.chinesePlain(11));
+        caption.setText("放魚");
+        buttons.add(caption);
+        int height = 0;
+        releaseSpeciesButtons.clear();
+        releaseSpeciesWraps.clear();
+        for (String[] sp : RELEASE_SPECIES) {
+            CandyButton b = new CandyButton("", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
+            b.setFont(UiFonts.chinesePlain(12));
+            b.setIcon(AquariumIcons.species(sp[0], SPECIES_ICON_SCALE));
+            b.setFocusable(false);
+            b.setToolTipText("選擇" + sp[1] + "，在缸裡點一下放出");
+            b.getAccessibleContext().setAccessibleName(sp[1]);
+            b.putClientProperty("aqua.release", sp[0]);
+            b.addActionListener(e -> {
+                if (stylingRelease) {
+                    return;
+                }
+                selectReleaseSpecies(sp[0]);
+            });
+            JPanel wrap = clearPanel(new java.awt.BorderLayout());
+            wrap.setBorder(BorderFactory.createEmptyBorder(1, 1, 1, 1));
+            wrap.add(b);
+            releaseSpeciesButtons.add(b);
+            releaseSpeciesWraps.add(wrap);
+            buttons.add(wrap);
+            height = Math.max(height, b.getPreferredSize().height);
+        }
+        styleReleaseSpeciesButtons();
+        int barH = Math.max(28, height + 6);
+        bar.setPreferredSize(new Dimension(10, barH));
+        bar.setMinimumSize(new Dimension(10, barH));
+        bar.add(buttons, BorderLayout.WEST);
+        return bar;
+    }
+
+    private void selectReleaseSpecies(String id) {
+        selectedRelease = id;
+        styleReleaseSpeciesButtons();
+    }
+
+    private void styleReleaseSpeciesButtons() {
+        boolean wasStyling = stylingRelease;
+        stylingRelease = true;
+        try {
+            styleReleaseSpeciesButtonsNow();
+        } finally {
+            stylingRelease = wasStyling;
+        }
+    }
+
+    private void styleReleaseSpeciesButtonsNow() {
+        for (int i = 0; i < releaseSpeciesButtons.size(); i++) {
+            boolean on = RELEASE_SPECIES[i][0].equals(selectedRelease);
+            CandyButton b = releaseSpeciesButtons.get(i);
+            b.setSelected(on);
+            b.getModel().setPressed(on);
+            b.getModel().setArmed(on);
+            JPanel wrap = releaseSpeciesWraps.get(i);
+            if (on) {
+                wrap.setOpaque(true);
+                wrap.setBackground(FOOD_SELECT_BG);
+                wrap.setBorder(BorderFactory.createLineBorder(FOOD_SELECT_BORDER, 1));
+            } else {
+                wrap.setOpaque(false);
+                wrap.setBorder(BorderFactory.createEmptyBorder(1, 1, 1, 1));
+            }
+        }
+    }
+
+    void placeReleaseAt(double x, double y) {
+        if (!releaseMode) {
+            return;
+        }
         if (!live) {
             showQuiet("連上魚缸後就能放魚");
             return;
         }
-        if (releasing) {
+        if (tankFull()) {
+            showQuiet("魚缸滿了（" + state.residentCount() + "/" + state.cap + " 隻），等有空位再放");
             return;
         }
         AquariumApi api = currentApi();
@@ -659,20 +755,41 @@ public final class AquariumPanel extends JPanel {
             showQuiet("連上魚缸後就能放魚");
             return;
         }
-        releasing = true;
+        double[] norm = AquariumReleaseCoords.normFromWorld(x, y, sim.width(), sim.height());
+        String species = selectedRelease;
+        try {
+            net.execute(() -> {
+                AquariumApi.ReleaseResult r = api.release(species, norm[0], norm[1]);
+                SwingUtilities.invokeLater(() -> handleReleaseResult(r));
+            });
+        } catch (RejectedExecutionException ignored) {
+            // 送不出去就略過
+        }
+    }
+
+    /** 放一隻幼魚（測試用，不帶座標）：連線時才送（背景執行緒），結果用一行安靜的小字顯示。 */
+    void release(String species) {
+        if (!live) {
+            showQuiet("連上魚缸後就能放魚");
+            return;
+        }
+        AquariumApi api = currentApi();
+        if (api == null) {
+            showQuiet("連上魚缸後就能放魚");
+            return;
+        }
         try {
             net.execute(() -> {
                 AquariumApi.ReleaseResult r = api.release(species);
                 SwingUtilities.invokeLater(() -> handleReleaseResult(r));
             });
-        } catch (RejectedExecutionException e) {
-            releasing = false;
+        } catch (RejectedExecutionException ignored) {
+            // 略過
         }
     }
 
     /** 放魚回應：成功就直接套用回傳的整缸狀態；失敗顯示伺服器說的原因（滿了、太快…）。 */
     void handleReleaseResult(AquariumApi.ReleaseResult r) {
-        releasing = false;
         if (r == null) {
             showQuiet("目前連不上魚缸");
             return;
@@ -805,8 +922,11 @@ public final class AquariumPanel extends JPanel {
         return true;
     }
 
-    /** 短點水族箱（放開時）：水裡就灑飼料。 */
+    /** 短點水族箱（放開時）：水裡就灑飼料；放魚模式改在畫布層處理點擊。 */
     void tapAt(double x, double y) {
+        if (releaseMode) {
+            return;
+        }
         // #1474 點到魚就逗牠（河豚鼓氣、海龜加速、其他魚轉身短衝），同步給同缸的人
         AquariumSim.Swimmer fish = sim.pokeTarget(x, y);
         if (fish != null) {
@@ -1040,7 +1160,23 @@ public final class AquariumPanel extends JPanel {
                 return true;
             }
         };
-        south.add(buildFoodBar(), BorderLayout.CENTER);
+        foodBar = buildFoodBar();
+        releaseBar = buildReleaseBar();
+        releaseBar.setVisible(false);
+        JPanel southCenter = new JPanel(new java.awt.CardLayout()) {
+            @Override
+            public Color getBackground() {
+                return BAR_BG;
+            }
+
+            @Override
+            public boolean isOpaque() {
+                return true;
+            }
+        };
+        southCenter.add(foodBar, "food");
+        southCenter.add(releaseBar, "release");
+        south.add(southCenter, BorderLayout.CENTER);
         south.add(buildAuthorLine(), BorderLayout.SOUTH);
         return south;
     }
@@ -2006,6 +2142,11 @@ public final class AquariumPanel extends JPanel {
             addKeyListener(new KeyAdapter() {
                 @Override
                 public void keyPressed(KeyEvent e) {
+                    if (e.getKeyCode() == KeyEvent.VK_ESCAPE && releaseMode) {
+                        setReleaseMode(false);
+                        e.consume();
+                        return;
+                    }
                     if (applyKey(e.getKeyCode(), true, e.getModifiersEx())) {
                         e.consume();
                     }
@@ -2037,6 +2178,15 @@ public final class AquariumPanel extends JPanel {
                     requestFocusInWindow();
                     double[] p = toWorld(e.getX(), e.getY());
                     if (p == null) {
+                        return;
+                    }
+                    if (releaseMode) {
+                        if (SwingUtilities.isRightMouseButton(e)) {
+                            setReleaseMode(false);
+                        } else if (SwingUtilities.isLeftMouseButton(e)) {
+                            releaseGhostX = p[0];
+                            releaseGhostY = p[1];
+                        }
                         return;
                     }
                     String decor = SwingUtilities.isRightMouseButton(e) ? null : sim.decorAt(p[0], p[1]);
@@ -2072,6 +2222,13 @@ public final class AquariumPanel extends JPanel {
                     if (!SwingUtilities.isLeftMouseButton(e)) {
                         return;
                     }
+                    if (releaseMode) {
+                        double[] p = toWorld(e.getX(), e.getY());
+                        if (p != null) {
+                            placeReleaseAt(p[0], p[1]);
+                        }
+                        return;
+                    }
                     AquariumPointer.End end = pointer.end(clockMs.getAsLong());
                     if (end == AquariumPointer.End.TAP) {
                         tapAt(pointer.x(), pointer.y());
@@ -2081,6 +2238,11 @@ public final class AquariumPanel extends JPanel {
                 @Override
                 public void mouseExited(MouseEvent e) {
                     pointerAt(null, null);
+                    if (releaseMode) {
+                        releaseGhostX = Double.NaN;
+                        releaseGhostY = Double.NaN;
+                        repaint();
+                    }
                 }
 
                 @Override
@@ -2089,6 +2251,11 @@ public final class AquariumPanel extends JPanel {
                     int vh = Math.max(1, getHeight());
                     pointerAt(e.getX() / (double) vw * 2 - 1, e.getY() / (double) vh * 2 - 1);
                     double[] p = toWorld(e.getX(), e.getY());
+                    if (releaseMode && p != null) {
+                        releaseGhostX = p[0];
+                        releaseGhostY = p[1];
+                        repaint();
+                    }
                     AquariumSim.Swimmer s = p == null ? null : sim.swimmerAt(p[0], p[1], 12);
                     String tip = s == null ? null : s.creature.label(state.serverNowMs());
                     AquariumSubmarine hov = s == null && p != null ? sim.subAt(p[0], p[1], 4) : null;
@@ -2250,9 +2417,23 @@ public final class AquariumPanel extends JPanel {
                     g.setColor(FOCUS_RING);
                     g.drawRect(0, 0, getWidth() - 1, getHeight() - 1);
                 }
+                paintReleaseGhost(g);
             } finally {
                 g.dispose();
             }
+        }
+
+        private void paintReleaseGhost(Graphics2D g) {
+            if (!releaseMode || !Double.isFinite(releaseGhostX) || !Double.isFinite(releaseGhostY)) {
+                return;
+            }
+            int vw = Math.max(1, getWidth());
+            int vh = Math.max(1, getHeight());
+            int pw = Math.max(1, canvas.getWidth());
+            int ph = Math.max(1, canvas.getHeight());
+            int gx = (int) Math.round(releaseGhostX / pw * vw);
+            int gy = (int) Math.round(releaseGhostY / ph * vh);
+            AquariumArt.paintPlacementGhost(g, selectedRelease, gx, gy, time, vw / (double) pw);
         }
     }
 }

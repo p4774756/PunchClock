@@ -46,15 +46,27 @@ public final class AquariumState {
         /** 死亡階段（dying／surface／bones）；活著是 null。 */
         public final String phase;
         public final long diedAt;
+        /** 放魚時的使用者點位（0..1）；沒有為 NaN。 */
+        public final double spawnNx;
+        public final double spawnNy;
 
         public Creature(String id, String species, String stage, double age,
                         boolean shiny, boolean visitor, int variantSeed) {
-            this(id, species, stage, age, shiny, visitor, variantSeed, 0L, 0.0, null, 0L);
+            this(id, species, stage, age, shiny, visitor, variantSeed, 0L, 0.0, null, 0L,
+                    Double.NaN, Double.NaN);
         }
 
         public Creature(String id, String species, String stage, double age,
                         boolean shiny, boolean visitor, int variantSeed,
                         long bornAt, double lifespanHours, String phase, long diedAt) {
+            this(id, species, stage, age, shiny, visitor, variantSeed, bornAt, lifespanHours, phase, diedAt,
+                    Double.NaN, Double.NaN);
+        }
+
+        public Creature(String id, String species, String stage, double age,
+                        boolean shiny, boolean visitor, int variantSeed,
+                        long bornAt, double lifespanHours, String phase, long diedAt,
+                        double spawnNx, double spawnNy) {
             this.id = id;
             this.species = species;
             this.stage = stage;
@@ -66,6 +78,8 @@ public final class AquariumState {
             this.lifespanHours = lifespanHours;
             this.phase = phase != null && PHASE_LABELS.containsKey(phase) ? phase : null;
             this.diedAt = diedAt;
+            this.spawnNx = spawnNx;
+            this.spawnNy = spawnNy;
         }
 
         public boolean dead() {
@@ -242,10 +256,12 @@ public final class AquariumState {
                 continue;
             }
             String phase = str(c, "phase", "");
+            double spawnNx = optionalNorm(c, "spawnX");
+            double spawnNy = optionalNorm(c, "spawnY");
             list.add(new Creature(id, species, str(c, "stage", "adult"), num(c, "age", 0.3),
                     bool(c, "shiny"), bool(c, "visitor"), (int) num(c, "variantSeed", 0),
                     (long) num(c, "bornAt", 0), num(c, "lifespanHours", 0),
-                    phase.isEmpty() ? null : phase, (long) num(c, "diedAt", 0)));
+                    phase.isEmpty() ? null : phase, (long) num(c, "diedAt", 0), spawnNx, spawnNy));
         }
         boolean clear = true;
         double clarity = Double.NaN;
@@ -305,5 +321,17 @@ public final class AquariumState {
     private static boolean bool(JsonObject o, String k) {
         JsonElement e = o.get(k);
         return e != null && e.isJsonPrimitive() && e.getAsBoolean();
+    }
+
+    private static double optionalNorm(JsonObject o, String k) {
+        if (!o.has(k) || !o.get(k).isJsonPrimitive()) {
+            return Double.NaN;
+        }
+        try {
+            double v = o.get(k).getAsDouble();
+            return Double.isFinite(v) ? Math.max(0, Math.min(1, v)) : Double.NaN;
+        } catch (NumberFormatException ex) {
+            return Double.NaN;
+        }
     }
 }

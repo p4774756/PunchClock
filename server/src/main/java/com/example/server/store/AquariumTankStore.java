@@ -148,6 +148,9 @@ public final class AquariumTankStore {
         public long leavesAt;
         /** #1440 死亡時間（毫秒）；0 代表還活著。 */
         public long diedAt;
+        /** 放魚點位（0..1），舊版沒有就 null。 */
+        public Double spawnX;
+        public Double spawnY;
 
         Creature copy() {
             Creature c = new Creature();
@@ -163,6 +166,8 @@ public final class AquariumTankStore {
             c.visitor = visitor;
             c.leavesAt = leavesAt;
             c.diedAt = diedAt;
+            c.spawnX = spawnX;
+            c.spawnY = spawnY;
             return c;
         }
     }
@@ -419,6 +424,10 @@ public final class AquariumTankStore {
                 m.put("phase", deathPhase(c, now));
                 m.put("removeAt", c.diedAt + REMOVE_AFTER_MS);
             }
+            if (c.spawnX != null && c.spawnY != null) {
+                m.put("spawnX", c.spawnX);
+                m.put("spawnY", c.spawnY);
+            }
             list.add(m);
         }
         out.put("creatures", list);
@@ -441,6 +450,12 @@ public final class AquariumTankStore {
 
     /** 放一隻想養的新幼魚；key 是 IP 與分頁 clientId（可為 null），兩者都受頻率限制。 */
     public synchronized ReleaseResult release(String speciesId, String ipKey, String clientKey) {
+        return release(speciesId, ipKey, clientKey, null, null);
+    }
+
+    /** 可選放魚座標 spawnX/spawnY（0..1）；無效就忽略，與舊版隨機出生相容。 */
+    public synchronized ReleaseResult release(String speciesId, String ipKey, String clientKey,
+                                              Double spawnX, Double spawnY) {
         long now = now();
         Species s = Species.of(speciesId);
         if (s == null) {
@@ -462,11 +477,19 @@ public final class AquariumTankStore {
             markRelease("c:" + clientKey, now);
         }
         Creature c = newCreature(s, now, generationFor(s.id));
+        if (validSpawn(spawnX) && validSpawn(spawnY)) {
+            c.spawnX = spawnX;
+            c.spawnY = spawnY;
+        }
         state.creatures.add(c);
         dirty = true;
         saveQuietly();
         Notice n = new Notice("released", s.id, c.id, "第 " + c.generation + " 代" + s.label + (s.fish ? "幼魚" : "幼體") + "游進魚缸了");
         return new ReleaseResult(ReleaseOutcome.OK, "ok", c.copy(), n, 0);
+    }
+
+    private static boolean validSpawn(Double v) {
+        return v != null && Double.isFinite(v) && v >= 0 && v <= 1;
     }
 
     private long releaseWait(String key, long now) {
