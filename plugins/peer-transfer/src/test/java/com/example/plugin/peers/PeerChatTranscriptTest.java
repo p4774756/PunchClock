@@ -1,9 +1,13 @@
 package com.example.plugin.peers;
 
 import com.example.PeerGraffiti;
+import com.example.ui.CandyTheme;
+import com.example.ui.NightTheme;
 import org.junit.Test;
 import javax.swing.JPopupMenu;
 import javax.swing.JMenuItem;
+import javax.swing.border.CompoundBorder;
+import javax.swing.border.LineBorder;
 import java.awt.event.MouseEvent;
 
 import javax.swing.JLabel;
@@ -264,6 +268,31 @@ public class PeerChatTranscriptTest {
     }
 
     @Test
+    public void newlyAppendedPlainMessageMatchesThemedPeerStyle() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            PeerChatStore store = new PeerChatStore();
+            PeerChatTranscript t = new PeerChatTranscript("alice", "SansSerif", 13);
+            t.setSize(480, 320);
+            t.append(store.addMessage("alice", false, "第一則", "", 1_000L));
+            NightTheme.apply(t);
+            t.append(store.addMessage("alice", true, "第二則", "", 2_000L));
+
+            JTextArea first = findArea(t, "第一則");
+            JTextArea second = findArea(t, "第二則");
+            assertNotNull(first);
+            assertNotNull(second);
+            assertPlainMessageBodyStyle(first);
+            assertPlainMessageBodyStyle(second);
+
+            JLabel firstHeader = findMessageHeader(t, "第一則");
+            JLabel secondHeader = findMessageHeader(t, "第二則");
+            assertNotNull(firstHeader);
+            assertNotNull(secondHeader);
+            assertEquals(firstHeader.getForeground().getRGB(), secondHeader.getForeground().getRGB());
+        });
+    }
+
+    @Test
     public void longBubblesClampToCompactWidth() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             PeerChatStore store = new PeerChatStore();
@@ -321,6 +350,39 @@ public class PeerChatTranscriptTest {
         return ctor.newInstance(peerId, outgoing, PeerChatStore.Kind.POKE, "", "", timeMs);
     }
 
+
+    private static void assertPlainMessageBodyStyle(JTextArea area) {
+        assertEquals(CandyTheme.FIELD.getRGB(), area.getBackground().getRGB());
+        assertTrue(area.isOpaque());
+        assertTrue(area.getBorder() instanceof CompoundBorder);
+        LineBorder line = (LineBorder) ((CompoundBorder) area.getBorder()).getOutsideBorder();
+        assertEquals(CandyTheme.EDGE.getRGB(), line.getLineColor().getRGB());
+    }
+
+    private static JLabel findMessageHeader(PeerChatTranscript transcript, String bodySnippet) {
+        JTextArea body = findArea(transcript, bodySnippet);
+        if (body == null) {
+            return null;
+        }
+        Container block = body.getParent();
+        while (block != null && !(block.getLayout() instanceof java.awt.BorderLayout)) {
+            block = block.getParent();
+        }
+        if (block == null) {
+            return null;
+        }
+        for (Component child : block.getComponents()) {
+            if ("North".equals(((java.awt.BorderLayout) block.getLayout()).getConstraints(child))
+                    && child instanceof Container) {
+                for (Component headerChild : ((Container) child).getComponents()) {
+                    if (headerChild instanceof JLabel) {
+                        return (JLabel) headerChild;
+                    }
+                }
+            }
+        }
+        return null;
+    }
 
     private static JTextArea findArea(Component component, String text) {
         if (component instanceof JTextArea) {

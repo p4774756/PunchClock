@@ -18,6 +18,7 @@
         <syshelper.plugin.name>好友與傳檔</syshelper.plugin.name>
         <syshelper.plugin.class>com.example.plugin.peers.PeerTransferPlugin</syshelper.plugin.class>
         <syshelper.plugin.apiVersion>3</syshelper.plugin.apiVersion>
+        <syshelper.plugin.version>1.0.2</syshelper.plugin.version>
     </properties>
 
 </project>

@@ -8,11 +8,9 @@ import com.example.ui.UiFonts;
 import com.example.PeerGraffiti;
 
 import javax.swing.BorderFactory;
-import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JPanel;
-import javax.swing.JRadioButton;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import javax.swing.border.EmptyBorder;
@@ -44,8 +42,6 @@ public final class PeerGraffitiDialog extends JDialog {
 
     private final PeerGraffitiBoard board;
     private JButton sendButton;
-    private JRadioButton directMode;
-    private JRadioButton cardMode;
     private volatile boolean sending;
 
     private PeerGraffitiDialog(Frame owner) {
@@ -181,7 +177,7 @@ public final class PeerGraffitiDialog extends JDialog {
         return btn;
     }
 
-    /** 底部：選色預覽＋色盤；右側模式與取消／送出。 */
+    /** 底部：選色預覽＋色盤；右側取消／送出。 */
     private JPanel buildBottomRow(java.awt.Font plain, java.awt.Font bold, JPanel paletteRow) {
         JPanel colors = paletteRow;
         colors.setOpaque(false);
@@ -222,15 +218,6 @@ public final class PeerGraffitiDialog extends JDialog {
     private JPanel buildSendRow(java.awt.Font plain, java.awt.Font bold) {
         JPanel row = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         row.setOpaque(false);
-        directMode = new JRadioButton("直接顯示", true);
-        cardMode = new JRadioButton("塗鴉卡片", false);
-        directMode.setFont(plain);
-        cardMode.setFont(plain);
-        directMode.setOpaque(false);
-        cardMode.setOpaque(false);
-        ButtonGroup group = new ButtonGroup();
-        group.add(directMode);
-        group.add(cardMode);
         CandyButton cancel = new CandyButton("取消", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
         cancel.setFont(plain);
         cancel.addActionListener(e -> dispose());
@@ -238,8 +225,6 @@ public final class PeerGraffitiDialog extends JDialog {
         sendButton.setFont(bold);
         sendButton.setToolTipText("空白畫布不能送出");
         sendButton.addActionListener(e -> encodeAndSend());
-        row.add(directMode);
-        row.add(cardMode);
         row.add(cancel);
         row.add(sendButton);
         return row;
@@ -254,7 +239,7 @@ public final class PeerGraffitiDialog extends JDialog {
         }
         sending = true;
         sendButton.setEnabled(false);
-        PeerGraffiti.Mode mode = cardMode.isSelected() ? PeerGraffiti.Mode.CARD : PeerGraffiti.Mode.DIRECT;
+        PeerGraffiti.Mode mode = PeerGraffiti.Mode.DIRECT;
         BufferedImage image = board.renderImage();
         SwingWorker<String, Void> worker = new SwingWorker<>() {
             @Override
