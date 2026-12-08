@@ -60,7 +60,7 @@ public class GitToolsTest {
     public void runnerRejectsDestructiveCommands() {
         for (String[] bad : new String[][] {
                 {"push", "--force"}, {"reset", "--hard"}, {"clean", "-fd"}, {"checkout", "."},
-                {"pull", "--force"}, {"stash", "drop"}, {"stash", "clear"}, {"fetch", "-f"}}) {
+                {"pull", "--force"}, {"stash", "drop"}, {"stash", "clear"}, {"stash", "pop"}, {"stash", "list"}, {"fetch", "-f"}}) {
             try {
                 GitRunner.check(Arrays.asList(bad));
                 fail(String.join(" ", bad));
@@ -178,7 +178,7 @@ public class GitToolsTest {
         GitService svc = new GitService();
         String p = svc.formatPatch(dir, "HEAD");
         assertTrue(p, p.startsWith("From ") && p.contains("Subject: [PATCH] first"));
-        for (String bad : new String[] {"--output=/tmp/x", "HEAD; rm -rf", "", "nope-branch"}) {
+        for (String bad : new String[] {"--output=/tmp/x", "HEAD; rm -rf", "nope-branch"}) {
             try {
                 svc.formatPatch(dir, bad);
                 fail(bad);

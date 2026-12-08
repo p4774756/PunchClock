@@ -34,7 +34,7 @@ import java.util.function.Consumer;
 
 /**
  * 「Git 快捷」分頁（#1279、#1432）：多個本機專案的分支／變更／ahead-behind，
- * 切換分支、fetch／pull(--ff-only)／stash／開啟資料夾，以及 patch 匯出與「先檢查再套用」。
+ * 切換分支、fetch／pull(--ff-only)／開啟資料夾，patch 匯出與「先檢查再套用」，以及「歷史」分支線圖（#1545）。
  * 只呼叫本機 git CLI，不做 force push、hard reset 等破壞性操作。
  */
 public final class GitPanel extends JPanel {
@@ -44,8 +44,6 @@ public final class GitPanel extends JPanel {
     static final String REFRESH_LABEL = "重新整理";
     static final String FETCH_LABEL = "fetch";
     static final String PULL_LABEL = "pull";
-    static final String STASH_LABEL = "stash";
-    static final String POP_LABEL = "stash pop";
     static final String OPEN_LABEL = "開啟資料夾";
     static final String EXPORT_WORK_LABEL = "匯出未提交變更";
     static final String EXPORT_COMMIT_LABEL = "匯出 commit";
@@ -53,6 +51,11 @@ public final class GitPanel extends JPanel {
     static final String SWITCH_LABEL = "切換分支…";
     static final String CREATE_LABEL = "建立分支…";
     static final String RUNNING_TEXT = "執行中…";
+    static final String STATUS_TAB = "狀態與操作";
+    static final String HISTORY_TAB = "歷史";
+    static final String SYNC_GROUP = "同步";
+    static final String PATCH_GROUP = "Patch 搬移";
+    static final String COMMIT_HINT = "HEAD、分支名或 hash";
 
     private final GitProjects projects;
     private final GitService git;
@@ -68,7 +71,11 @@ public final class GitPanel extends JPanel {
     private final JList<GitStatus.Change> changeList = new JList<>(changeModel);
     private final JLabel branchLabel = new JLabel("請先新增一個本機 Git 專案資料夾");
     private final JTextArea log = new JTextArea();
-    private final CandyTextField commitField = new CandyTextField("HEAD", 8);
+    private final CandyTextField commitField = new HintField(COMMIT_HINT, 14);
+    private final GitHistoryPanel history;
+    private final javax.swing.JTabbedPane tabs = new javax.swing.JTabbedPane();
+    /** 歷史分頁要不要重讀（換專案／重新整理後，等使用者切到歷史分頁才讀）。 */
+    private boolean historyStale = true;
     private final CandyButton[] repoButtons;
     /** 進行中的背景工作數（只在 EDT 讀寫）；大於 0 時所有按鈕停用，避免重複觸發。 */
     private int busy;
@@ -140,14 +147,10 @@ public final class GitPanel extends JPanel {
         CandyButton refresh = button(REFRESH_LABEL, CandyButton.Variant.PRIMARY, bold, "重新讀取分支與變更");
         CandyButton fetch = button(FETCH_LABEL, CandyButton.Variant.SECONDARY, bold, "git fetch（只更新遠端資訊）");
         CandyButton pull = button(PULL_LABEL, CandyButton.Variant.SECONDARY, bold, "git pull --ff-only（只快轉，不會產生合併提交）");
-        CandyButton stash = button(STASH_LABEL, CandyButton.Variant.SECONDARY, bold, "git stash push --include-untracked（暫存目前變更，可用 stash pop 還原）");
-        CandyButton pop = button(POP_LABEL, CandyButton.Variant.SECONDARY, bold, "還原最近一次暫存");
         CandyButton open = button(OPEN_LABEL, CandyButton.Variant.SECONDARY, bold, "用檔案管理員開啟專案資料夾");
         refresh.addActionListener(e -> refresh(true));
         fetch.addActionListener(e -> runAction("fetch", git::fetch, true));
         pull.addActionListener(e -> runAction("pull --ff-only", git::pull, true));
-        stash.addActionListener(e -> runAction("stash", git::stash, true));
-        pop.addActionListener(e -> runAction("stash pop", git::stashPop, true));
         open.addActionListener(e -> openFolder());
 
         CandyButton switchBranch = button(SWITCH_LABEL, CandyButton.Variant.PRIMARY, bold,
@@ -158,29 +161,49 @@ public final class GitPanel extends JPanel {
         createBranch.addActionListener(e -> startCreateBranch());
 
         CandyButton exportWork = button(EXPORT_WORK_LABEL, CandyButton.Variant.SECONDARY, bold, "把目前未提交的變更（含已暫存）存成 .patch");
-        CandyButton exportCommit = button(EXPORT_COMMIT_LABEL, CandyButton.Variant.SECONDARY, bold, "把右邊輸入的 commit 存成 .patch（format-patch）");
+        CandyButton exportCommit = button(EXPORT_COMMIT_LABEL, CandyButton.Variant.SECONDARY, bold, "把右邊輸入的 commit 存成 .patch（format-patch）；留空＝HEAD");
         CandyButton apply = button(APPLY_LABEL, CandyButton.Variant.PRIMARY, bold, "選 .patch，先檢查有無衝突，確認後才套用");
         exportWork.addActionListener(e -> exportWorkingTree());
         exportCommit.addActionListener(e -> exportCommit());
         apply.addActionListener(e -> applyPatch());
         commitField.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
-        commitField.setToolTipText("HEAD、HEAD~1、分支名或 SHA");
+        commitField.setToolTipText("要匯出的 commit：HEAD、HEAD~1、分支名或 hash；留空＝HEAD");
 
-        repoButtons = new CandyButton[] {refresh, fetch, pull, stash, pop, open, exportWork, exportCommit, apply, switchBranch,
+        repoButtons = new CandyButton[] {refresh, fetch, pull, open, exportWork, exportCommit, apply, switchBranch,
                 createBranch};
         setRepoActionsEnabled(false);
 
-        JPanel row1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-        row1.setOpaque(false);
-        for (CandyButton b : new CandyButton[] {refresh, fetch, pull, stash, pop, open}) {
-            row1.add(b);
+        // #1545：按鈕分成「同步」與「Patch 搬移」兩組，同組按鈕一樣寬
+        sameSize(refresh, fetch, pull, open);
+        sameSize(exportWork, apply, exportCommit);
+        // 窄窗時四顆按鈕一起縮（最小寬度較小），不會互相蓋到或被擠出畫面
+        JPanel sync = PanelFactory.createGroupPanel(SYNC_GROUP, bold);
+        sync.setLayout(new javax.swing.BoxLayout(sync, javax.swing.BoxLayout.X_AXIS));
+        sync.add(javax.swing.Box.createHorizontalStrut(4));
+        CandyButton[] syncButtons = {refresh, fetch, pull};
+        for (int i = 0; i < syncButtons.length; i++) {
+            shrinkable(syncButtons[i]);
+            sync.add(syncButtons[i]);
+            sync.add(javax.swing.Box.createHorizontalStrut(4));
         }
-        JPanel row2 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-        row2.setOpaque(false);
-        row2.add(exportWork);
-        row2.add(exportCommit);
-        row2.add(commitField);
-        row2.add(apply);
+        sync.add(javax.swing.Box.createHorizontalGlue());
+        shrinkable(open);
+        sync.add(open);
+        sync.add(javax.swing.Box.createHorizontalStrut(4));
+
+        JPanel patchRow1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        patchRow1.setOpaque(false);
+        patchRow1.add(exportWork);
+        patchRow1.add(apply);
+        JPanel patchRow2 = new JPanel(new BorderLayout(4, 0));
+        patchRow2.setOpaque(false);
+        patchRow2.setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 4));
+        patchRow2.add(exportCommit, BorderLayout.WEST);
+        patchRow2.add(commitField, BorderLayout.CENTER);
+        JPanel patch = PanelFactory.createGroupPanel(PATCH_GROUP, bold);
+        patch.setLayout(new GridLayout(2, 1, 0, 4));
+        patch.add(patchRow1);
+        patch.add(patchRow2);
 
         log.setEditable(false);
         log.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
@@ -204,22 +227,113 @@ public final class GitPanel extends JPanel {
         top.setOpaque(false);
         top.add(branchRow, BorderLayout.NORTH);
         top.add(cscroll, BorderLayout.CENTER);
-        JPanel actions = new JPanel(new GridLayout(2, 1, 0, 4));
+        JPanel actions = new JPanel(new BorderLayout(0, 4));
         actions.setOpaque(false);
-        actions.add(row1);
-        actions.add(row2);
+        actions.add(sync, BorderLayout.NORTH);
+        actions.add(patch, BorderLayout.SOUTH);
         top.add(actions, BorderLayout.SOUTH);
 
-        JPanel center = PanelFactory.createGroupPanel("狀態與操作", bold);
-        center.setLayout(new BorderLayout(0, 6));
+        JPanel center = new JPanel(new BorderLayout(0, 6));
+        center.setOpaque(false);
+        center.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
         center.add(top, BorderLayout.NORTH);
         center.add(lg, BorderLayout.CENTER);
 
+        history = new GitHistoryPanel(git, this::fillExportCommit);
+        history.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
+        tabs.setFont(bold);
+        tabs.setUI(new javax.swing.plaf.basic.BasicTabbedPaneUI());
+        tabs.setOpaque(false);
+        tabs.addTab(STATUS_TAB, center);
+        tabs.addTab(HISTORY_TAB, history);
+        tabs.setToolTipTextAt(0, "目前分支、未提交變更、同步與 patch");
+        tabs.setToolTipTextAt(1, "提交歷史與分支線圖（只讀）");
+        tabs.addChangeListener(e -> {
+            if (tabs.getSelectedIndex() == 1) {
+                reloadHistoryIfStale();
+            }
+        });
+
         add(left, BorderLayout.WEST);
-        add(center, BorderLayout.CENTER);
+        add(tabs, BorderLayout.CENTER);
         setPreferredSize(new Dimension(640, 420));
 
         reloadProjects();
+    }
+
+    /** 同組按鈕取最寬的那個當共同大小。 */
+    private static void sameSize(CandyButton... buttons) {
+        int w = 0;
+        int h = 0;
+        for (CandyButton b : buttons) {
+            Dimension d = b.getPreferredSize();
+            w = Math.max(w, d.width);
+            h = Math.max(h, d.height);
+        }
+        Dimension d = new Dimension(w, h);
+        for (CandyButton b : buttons) {
+            b.setPreferredSize(d);
+            b.setMinimumSize(d);
+        }
+    }
+
+    private static void shrinkable(CandyButton b) {
+        Dimension p = b.getPreferredSize();
+        b.setMinimumSize(new Dimension(Math.min(p.width, 48), p.height));
+        b.setMaximumSize(p);
+    }
+
+    /** 灰色提示字的輸入框（#1545）：內容空白時顯示提示，不影響實際值。 */
+    static final class HintField extends CandyTextField {
+        private final String hint;
+
+        HintField(String hint, int columns) {
+            super("", columns);
+            this.hint = hint;
+        }
+
+        String hint() {
+            return hint;
+        }
+
+        @Override
+        protected void paintComponent(java.awt.Graphics g) {
+            super.paintComponent(g);
+            if (getText().isEmpty() && hint != null) {
+                java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
+                g2.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING,
+                        java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                g2.setFont(UiFonts.chinesePlain(12));
+                g2.setColor(new java.awt.Color(128, 128, 128));
+                java.awt.Insets in = getInsets();
+                java.awt.FontMetrics fm = g2.getFontMetrics();
+                int y = (getHeight() + fm.getAscent() - fm.getDescent()) / 2;
+                g2.drawString(hint, in.left + 2, y);
+                g2.dispose();
+            }
+        }
+    }
+
+    /** 歷史分頁「填入匯出 commit」：填到輸入框並切回「狀態與操作」。 */
+    void fillExportCommit(String hash) {
+        commitField.setText(hash);
+        tabs.setSelectedIndex(0);
+        appendLog("已填入匯出 commit：" + hash);
+    }
+
+    private void markHistoryStale() {
+        historyStale = true;
+        if (tabs.getSelectedIndex() == 1) {
+            reloadHistoryIfStale();
+        }
+    }
+
+    private void reloadHistoryIfStale() {
+        Path dir = projectList.getSelectedValue();
+        if (historyStale || !java.util.Objects.equals(dir, history.project())) {
+            historyStale = false;
+            history.setProject(dir);
+        }
     }
 
     private static CandyButton button(String text, CandyButton.Variant v, Font f, String tip) {
@@ -309,6 +423,7 @@ public final class GitPanel extends JPanel {
     /** @param announce true＝使用者按下按鈕：輸出區寫「執行中…」；選專案時的自動刷新不寫。 */
     private void refresh(boolean announce) {
         Path dir = projectList.getSelectedValue();
+        markHistoryStale();
         if (dir == null) {
             setRepoActionsEnabled(false);
             return;
@@ -511,13 +626,12 @@ public final class GitPanel extends JPanel {
         if (dir == null) {
             return;
         }
-        String rev = commitField.getText().trim();
-        backgroundBusy(() -> git.formatPatch(dir, rev), patch -> savePatch(dir, patch, safeName(rev) + ".patch"));
-    }
-
-    static String safeName(String rev) {
-        String s = rev == null ? "" : rev.replaceAll("[^A-Za-z0-9._-]+", "_");
-        return s.isEmpty() ? "commit" : s;
+        String rev = GitService.normalizeRev(commitField.getText());
+        backgroundBusy(() -> {
+            String patch = git.formatPatch(dir, rev);
+            String[] sum = git.commitSummary(dir, rev);
+            return new String[] {patch, GitService.patchFileName(sum[0], sum[1])};
+        }, r -> savePatch(dir, r[0], r[1]));
     }
 
     private void savePatch(Path dir, String patch, String suggested) {
@@ -692,5 +806,18 @@ public final class GitPanel extends JPanel {
 
     public void stop() {
         worker.shutdownNow();
+        history.stop();
+    }
+
+    GitHistoryPanel historyForTest() {
+        return history;
+    }
+
+    javax.swing.JTabbedPane tabsForTest() {
+        return tabs;
+    }
+
+    CandyTextField commitFieldForTest() {
+        return commitField;
     }
 }
