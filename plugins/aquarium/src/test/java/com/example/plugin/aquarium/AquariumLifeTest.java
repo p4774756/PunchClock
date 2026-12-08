@@ -6,7 +6,6 @@ import org.junit.After;
 import org.junit.Test;
 
 import javax.imageio.ImageIO;
-import javax.swing.JPopupMenu;
 import javax.swing.SwingUtilities;
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -342,36 +341,24 @@ public class AquariumLifeTest {
     // ---------------------------------------------------------------- 放魚
 
     @Test
-    public void releaseMenuIsDisabledOnlyOfflineOrTankFullAndTheButtonExists() throws Exception {
+    public void releaseModeExistsAndFullTankShowsQuietHint() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             AquariumPanel p = new AquariumPanel(() -> null, null);
             assertTrue(p.buttonTextsForTests().toString(), p.buttonTextsForTests().contains("放魚"));
             assertFalse(p.buttonTextsForTests().contains("吐泡泡"));
-            for (AquariumPanel.ReleaseOption o : p.releaseOptions()) {
-                assertEquals("離線不能放：" + o.id, "offline", o.reason);
-            }
-            assertEquals(10, p.releaseOptions().size());
+            assertEquals(10, p.releaseSpeciesButtonsForTests().size());
             p.release("clown");
             assertEquals("連上魚缸後就能放魚", p.quietTextForTests());
 
-            // #1489 連線：同一種魚超過舊的個別上限（小丑魚 3）也照樣能放；遺體不佔名額
             List<AquariumState.Creature> list = new ArrayList<>();
             for (int i = 0; i < 5; i++) {
                 list.add(fish("c" + i, "clown", "adult", NOW, 90));
             }
             list.add(body("dead1", "tetra", "bones"));
             p.applyStateForTests(new AquariumState(list, true, 14, 90, 0L));
-            AquariumPanel.ReleaseOption clown = option(p, "clown");
-            assertTrue("小丑魚 5 隻也能再放", clown.enabled());
-            assertEquals("選單不顯示 n/上限", "小丑魚", clown.text());
-            assertEquals("放一隻小丑魚幼魚", clown.tip());
-            for (AquariumPanel.ReleaseOption o : p.releaseOptions()) {
-                assertTrue("沒滿就全部可放：" + o.id, o.enabled());
-                assertFalse("不顯示數量：" + o.text(), o.text().matches(".*\\d+/\\d+.*"));
-            }
-            assertEquals("沒滿時沒有已滿提示", 10, p.buildReleaseMenu().getComponentCount());
+            p.toggleReleaseModeForTests();
+            assertTrue(p.tankFull() == false);
 
-            // 缸滿：全部停用
             List<AquariumState.Creature> crowd = new ArrayList<>();
             String[] kinds = {"tetra", "tetra", "tetra", "tetra", "tetra", "tetra", "shrimp", "shrimp", "shrimp",
                 "tang", "tang", "turtle", "turtle", "puffer"};
@@ -379,21 +366,11 @@ public class AquariumLifeTest {
                 crowd.add(fish("f" + i, kinds[i], "adult", NOW, 90));
             }
             p.applyStateForTests(new AquariumState(crowd, true, 14, 90, 0L));
-            for (AquariumPanel.ReleaseOption o : p.releaseOptions()) {
-                assertEquals("缸滿：" + o.id, "full", o.reason);
-            }
-            assertEquals("魚缸滿了，等有空位再放", option(p, "tetra").tip());
-            JPopupMenu menu = p.buildReleaseMenu();
-            assertEquals("已滿提示 + 分隔線 + 10 種魚", 12, menu.getComponentCount());
-            javax.swing.JMenuItem head = (javax.swing.JMenuItem) menu.getComponent(0);
-            assertFalse(head.isEnabled());
-            assertEquals("魚缸已滿（14/14 隻），等有空位再放", head.getText());
+            assertTrue(p.tankFull());
+            p.placeReleaseAt(40, 60);
+            assertEquals("魚缸滿了（14/14 隻），等有空位再放", p.quietTextForTests());
             p.dispose();
         });
-    }
-
-    private static AquariumPanel.ReleaseOption option(AquariumPanel p, String id) {
-        return p.releaseOptions().stream().filter(o -> o.id.equals(id)).findFirst().get();
     }
 
     @Test
@@ -524,7 +501,7 @@ public class AquariumLifeTest {
                 // 骨頭特寫（放大 6 倍）
                 writeBonesCloseup(p, dir.resolve("app-bones-on-sand-closeup.png"));
 
-                // 4) 放魚入口：上排有「放魚」鈕，點開選單（連線狀態，#1489 不顯示 n/上限）
+                // 4) 放魚入口：上排「放魚」鈕與底部魚種列（連線狀態）
                 AquariumPanel q = new AquariumPanel(() -> null, null);
                 q.addNotify();
                 q.setSize(760, 460);
@@ -537,30 +514,9 @@ public class AquariumLifeTest {
                 q.validate();
                 q.doLayout();
                 q.fitCanvas();
+                q.toggleReleaseModeForTests();
                 q.advance(0.001);
                 BufferedImage panel = paintPanel(q);
-                JPopupMenu menu = q.buildReleaseMenu();
-                menu.setSize(menu.getPreferredSize());
-                // 沒有真的顯示的彈出選單不會自己排版：手動依各項的偏好高度由上而下排
-                int itemY = 0;
-                for (java.awt.Component k : menu.getComponents()) {
-                    int ih = k.getPreferredSize().height;
-                    k.setBounds(0, itemY, menu.getWidth(), ih);
-                    itemY += ih;
-                }
-                CandyButton b = q.releaseButtonForTests();
-                Point loc = SwingUtilities.convertPoint(b, 0, b.getHeight(), q);
-                BufferedImage menuImg = new BufferedImage(menu.getWidth(), menu.getHeight(), BufferedImage.TYPE_INT_RGB);
-                Graphics2D mg = menuImg.createGraphics();
-                mg.setColor(Color.WHITE);
-                mg.fillRect(0, 0, menu.getWidth(), menu.getHeight());
-                menu.paint(mg);
-                mg.dispose();
-                Graphics2D pg = panel.createGraphics();
-                pg.drawImage(menuImg, Math.min(loc.x, panel.getWidth() - menu.getWidth() - 4), loc.y, null);
-                pg.setColor(new Color(0x8FB3CC));
-                pg.drawRect(Math.min(loc.x, panel.getWidth() - menu.getWidth() - 4), loc.y, menu.getWidth(), menu.getHeight());
-                pg.dispose();
                 ImageIO.write(panel, "png", dir.resolve("app-release-entry.png").toFile());
                 // 上排特寫
                 BufferedImage top = panel.getSubimage(0, 0, panel.getWidth(), Math.min(60, panel.getHeight()));

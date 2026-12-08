@@ -449,6 +449,23 @@ final class AquariumArt {
     static final Color SHINY_GLOW = new Color(0xFFF0A8);
 
     /** #1474 鼓氣（快速鼓起、慢慢消）與進場（0.7 → 1）的縮放倍率。 */
+    /** 放魚模式：半透明的魚影子（畫在放大後的視圖座標上）。 */
+    static void paintPlacementGhost(Graphics2D g, String species, int x, int y, double time) {
+        BufferedImage img = AquariumSprites.sprite(species, 0, 1, "pale");
+        if ("tetra".equals(species) && img == null) {
+            img = AquariumSprites.sprite("tetra", 0, 1, "pale");
+        }
+        if (img == null) {
+            return;
+        }
+        double bob = Math.sin(time * 3.2) * 1.5;
+        java.awt.Composite prev = g.getComposite();
+        g.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, 0.42f));
+        double scale = 0.85;
+        AquariumSprites.blitCenteredScaledXY(g, img, x, (int) Math.round(y + bob), scale, scale);
+        g.setComposite(prev);
+    }
+
     static double pokeScale(AquariumSim.Swimmer s) {
         double k = 1;
         if (s.puff > 0 && "puffer".equals(s.creature.species)) {

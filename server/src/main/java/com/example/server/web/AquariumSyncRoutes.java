@@ -172,7 +172,9 @@ public final class AquariumSyncRoutes {
             return;
         }
         String species = stringField(json, "species");
-        AquariumTankStore.ReleaseResult r = tank.release(species, IpResolver.clientIp(ctx), clientId);
+        Double spawnX = optionalUnit(json, "x");
+        Double spawnY = optionalUnit(json, "y");
+        AquariumTankStore.ReleaseResult r = tank.release(species, IpResolver.clientIp(ctx), clientId, spawnX, spawnY);
         switch (r.outcome) {
             case OK: {
                 Map<String, Object> out = new LinkedHashMap<>();
@@ -346,6 +348,14 @@ public final class AquariumSyncRoutes {
             return null;
         }
         return e.getAsString();
+    }
+
+    private static Double optionalUnit(JsonObject o, String name) {
+        Double v = numberField(o, name);
+        if (v == null || !Double.isFinite(v) || v < 0 || v > 1) {
+            return null;
+        }
+        return v;
     }
 
     private static Double numberField(JsonObject o, String name) {
