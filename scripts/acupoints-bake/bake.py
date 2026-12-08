@@ -314,6 +314,49 @@ def one_line(text, limit=30):
     return text if len(text) <= limit else text[:limit - 1] + "…"
 
 
+# #1532 左右對稱：同一張圖上的兩點，與中線的距離差超過這個值（圖寬比例）就修成對稱。
+SYMMETRY_TOL = 0.01
+# 投影結果明顯不對的穴位：x 改用另一個穴位的 x（同一張圖、左右各自對應），y 不變。
+# 乳根（ST18）在乳中（ST17）正下方第五肋間，舊投影把左邊那點推到外側；
+# 四白（ST2）在承泣（ST1）正下方，舊投影把兩點都放到鼻樑中線。
+X_FROM = {"ST18": "ST17", "ST2": "ST1"}
+
+
+def midline(points, view):
+    """中線：這張圖上只有一點的任脈／督脈穴位 x 平均。"""
+    xs = [m["x"] for p in points if p["meridianId"] in ("CV", "GV")
+          for m in p["marks"] if m["view"] == view and sum(1 for k in p["marks"] if k["view"] == view) == 1]
+    return sum(xs) / len(xs)
+
+
+def fix_symmetry(points, report):
+    by_code = {p["code"]: p for p in points}
+    for code, src in X_FROM.items():
+        for view in ("front", "back"):
+            mine = sorted((m for m in by_code[code]["marks"] if m["view"] == view), key=lambda m: m["x"])
+            ref = sorted((m for m in by_code[src]["marks"] if m["view"] == view), key=lambda m: m["x"])
+            if len(mine) == 2 and len(ref) == 2:
+                for m, r in zip(mine, ref):
+                    m["x"] = r["x"]
+                report.append("%s %s x 改用 %s" % (code, view, src))
+    for view in ("front", "back"):
+        mid = midline(points, view)
+        for p in points:
+            ms = sorted((m for m in p["marks"] if m["view"] == view), key=lambda m: m["x"])
+            if len(ms) != 2:
+                continue
+            left, right = ms
+            dl, dr = mid - left["x"], right["x"] - mid
+            if abs(dl - dr) <= SYMMETRY_TOL and abs(left["y"] - right["y"]) <= SYMMETRY_TOL:
+                continue
+            d = (dl + dr) / 2
+            y = round((left["y"] + right["y"]) / 2, 4)
+            report.append("%s %s %s 對稱修正 %.4f/%.4f → %.4f/%.4f" % (
+                p["code"], p["name"], view, left["x"], right["x"], mid - d, mid + d))
+            left["x"], right["x"] = round(mid - d, 4), round(mid + d, 4)
+            left["y"] = right["y"] = y
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--debug-dir", help="另外輸出標好點的除錯圖")
@@ -340,6 +383,8 @@ def main():
             "meridian": p["meridian"], "meridianShort": names[p["meridianId"]], "handout": p["group"],
             "loc": p["loc"], "fx": p["fx"], "fxLine": one_line(p["fx"]), "marks": marks,
         })
+
+    fix_symmetry(out_points, report)
 
     def codes(name_list):
         missing = [n for n in name_list if n not in by_name]

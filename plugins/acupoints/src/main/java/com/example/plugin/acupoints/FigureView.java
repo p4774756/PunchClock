@@ -271,7 +271,7 @@ final class FigureView extends JComponent {
                         continue;
                     }
                     java.awt.Point s = screenPoint(m);
-                    double ring = (8 + 8 * pulse) * unit;
+                    double ring = selectedRing(r, unit) * (1 + pulse);
                     g.setStroke(new BasicStroke((float) (2 * unit)));
                     g.setColor(Color.WHITE);
                     g.draw(new java.awt.geom.Ellipse2D.Double(s.x - ring - unit, s.y - ring - unit,
@@ -325,29 +325,13 @@ final class FigureView extends JComponent {
         Font tagFont = UiFonts.chinesePlain(11);
         g.setFont(tagFont);
         FontMetrics fm = g.getFontMetrics();
-        List<Rectangle> drawn = new ArrayList<>();
-        for (FlowGeometry.Tag t : geo.tags) {
-            String text = (t.outgoing ? t.text + " ›" : "‹ " + t.text);
-            int tw = fm.stringWidth(text) + 8;
-            int th = fm.getHeight() + 2;
-            double ax = r.x + t.x * r.width;
-            double ay = r.y + t.y * r.height;
-            double cx = ax + t.dx * (tw / 2.0 + 7);
-            double cy = ay + t.dy * (th / 2.0 + 7);
-            int bx = (int) Math.round(Math.max(r.x + 1, Math.min(r.x + r.width - tw - 1, cx - tw / 2.0)));
-            int by = (int) Math.round(Math.max(r.y + 1, Math.min(r.y + r.height - th - 1, cy - th / 2.0)));
-            Rectangle box = new Rectangle(bx, by, tw, th);
-            boolean overlaps = false;
-            for (Rectangle other : drawn) {
-                if (other.intersects(box)) {
-                    overlaps = true;
-                    break;
-                }
-            }
-            if (overlaps) {
-                continue; // 左右兩邊的標示擠在一起時只畫一個
-            }
-            drawn.add(box);
+        for (PlacedTag pt : placeTags(r, unit, fm)) {
+            Rectangle box = pt.box;
+            String text = pt.text;
+            int bx = box.x;
+            int by = box.y;
+            int tw = box.width;
+            int th = box.height;
             g.setColor(FLOW_TAG_BG);
             g.fillRoundRect(bx, by, tw, th, 6, 6);
             g.setColor(FLOW);
@@ -356,6 +340,128 @@ final class FigureView extends JComponent {
             g.setColor(new Color(40, 70, 130));
             g.drawString(text, bx + 4, by + fm.getAscent() + 1);
         }
+    }
+
+    /** 一個要畫出來的跨圖接續標示。 */
+    static final class PlacedTag {
+        final String text;
+        final Rectangle box;
+
+        PlacedTag(String text, Rectangle box) {
+            this.text = text;
+            this.box = box;
+        }
+    }
+
+    /**
+     * #1532 接續標示（「自背面」等）擺放：先放在朝圖邊那側，壓到穴位點或選取圈就換到另一側、上下或再往外移；
+     * 怎麼放都會壓到點就不畫（點比標示重要）；彼此擠在一起時只畫一個。
+     */
+    List<PlacedTag> placeTags(Rectangle r, double unit, FontMetrics fm) {
+        List<PlacedTag> out = new ArrayList<>();
+        if (flowGeometry.tags.isEmpty() || r.width <= 0) {
+            return out;
+        }
+        List<Rectangle> obstacles = dotBounds(r, unit);
+        List<Rectangle> drawn = new ArrayList<>();
+        for (FlowGeometry.Tag t : flowGeometry.tags) {
+            String text = (t.outgoing ? t.text + " ›" : "‹ " + t.text);
+            int tw = fm.stringWidth(text) + 8;
+            int th = fm.getHeight() + 2;
+            double ax = r.x + t.x * r.width;
+            double ay = r.y + t.y * r.height;
+            int[][] dirs = {{t.dx, t.dy}, {-t.dx, -t.dy}, {t.dy, t.dx}, {-t.dy, -t.dx}};
+            Rectangle chosen = null;
+            for (int gap : new int[]{7, 16, 28}) {
+                for (int[] d : dirs) {
+                    double cx = ax + d[0] * (tw / 2.0 + gap);
+                    double cy = ay + d[1] * (th / 2.0 + gap);
+                    int bx = (int) Math.round(Math.max(r.x + 1, Math.min(r.x + r.width - tw - 1, cx - tw / 2.0)));
+                    int by = (int) Math.round(Math.max(r.y + 1, Math.min(r.y + r.height - th - 1, cy - th / 2.0)));
+                    Rectangle box = new Rectangle(bx, by, tw, th);
+                    if (!hits(box, obstacles) && !hits(box, drawn)) {
+                        chosen = box;
+                        break;
+                    }
+                }
+                if (chosen != null) {
+                    break;
+                }
+            }
+            if (chosen == null) {
+                continue;
+            }
+            drawn.add(chosen);
+            out.add(new PlacedTag(text, chosen));
+        }
+        return out;
+    }
+
+    private static boolean hits(Rectangle box, List<Rectangle> others) {
+        for (Rectangle o : others) {
+            if (o.intersects(box)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 這張圖上所有亮著的點與選取圈佔的範圍（螢幕座標）。 */
+    List<Rectangle> dotBounds(Rectangle r, double unit) {
+        List<Rectangle> out = new ArrayList<>();
+        double lr = litRadius(r.width, unit) + 1.5;
+        for (AcupointData.Point p : lit) {
+            if (p == selected) {
+                continue;
+            }
+            for (AcupointData.Mark m : p.marks()) {
+                if (m.on(viewId)) {
+                    java.awt.Point s = screenPoint(m);
+                    int e = (int) Math.ceil(lr);
+                    out.add(new Rectangle(s.x - e, s.y - e, 2 * e, 2 * e));
+                }
+            }
+        }
+        if (selected != null) {
+            double ring = selectedRing(r, unit) + 2 * unit;
+            for (AcupointData.Mark m : selected.marks()) {
+                if (m.on(viewId)) {
+                    java.awt.Point s = screenPoint(m);
+                    int e = (int) Math.ceil(ring);
+                    out.add(new Rectangle(s.x - e, s.y - e, 2 * e, 2 * e));
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * #1532 選取圈半徑：平常 8；同一張圖上這個穴位的兩點（左右對稱）靠很近時縮小，兩個圈不重疊，
+     * 但至少比紅點大一圈看得出來。
+     */
+    double selectedRing(Rectangle r, double unit) {
+        double ring = 8 * unit;
+        if (selected == null) {
+            return ring;
+        }
+        List<java.awt.Point> pts = new ArrayList<>();
+        for (AcupointData.Mark m : selected.marks()) {
+            if (m.on(viewId)) {
+                pts.add(screenPoint(m));
+            }
+        }
+        double minD = Double.MAX_VALUE;
+        for (int i = 0; i < pts.size(); i++) {
+            for (int j = i + 1; j < pts.size(); j++) {
+                minD = Math.min(minD, pts.get(i).distance(pts.get(j)));
+            }
+        }
+        if (minD < Double.MAX_VALUE) {
+            // 外圈還有一圈白邊（+unit）與筆寬，留 2 單位空隙
+            double fit = minD / 2 - 2.5 * unit;
+            ring = Math.min(ring, Math.max(5.6 * unit, fit));
+        }
+        return ring;
     }
 
     private void arrowHead(Graphics2D g, Rectangle r, FlowGeometry.Seg s, double unit) {

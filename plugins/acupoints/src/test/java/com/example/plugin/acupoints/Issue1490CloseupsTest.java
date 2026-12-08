@@ -69,6 +69,12 @@ public class Issue1490CloseupsTest {
     @Test
     public void regionPointsLiveOnTheirCloseups() {
         for (String code : DATA.region("head-neck").allCodes()) {
+            if ("GV14".equals(code)) {
+                // #1532 大椎在第七頸椎下，改在全身背面標示，不放頭頸側面角落
+                assertTrue(onAny(code, "back"));
+                assertTrue(!onAny(code, "head-front", "head-side"));
+                continue;
+            }
             assertTrue("頭頸 " + code, onAny(code, "head-front", "head-side"));
         }
         assertEquals(33, DATA.region("head-neck").allCodes().size());
