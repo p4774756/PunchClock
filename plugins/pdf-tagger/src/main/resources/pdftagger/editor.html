@@ -449,6 +449,30 @@
   .box.autodraft { border-style: dashed; border-color: #0d7a72; background: rgba(13, 122, 114, 0.16); pointer-events: none; z-index: 2; }
   .box.autodraft.low { border-color: #c9a100; background: rgba(201, 161, 0, 0.22); }
   .box.autodraft.on { border-width: 3px; }
+  /* #1541 多選與一次刪除 */
+  .selbar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 6px; }
+  .selbar button { padding: 3px 7px; font-size: 12px; }
+  #selCount { margin-left: auto; font-size: 12px; color: var(--muted); }
+  #fieldList li.multi, .box.multi { outline: 2px solid #d97706; outline-offset: 1px; }
+  #fieldList li.multi { background: #fdf0dc; }
+  .box.multi { box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.25); }
+  #rubber.marquee { border: 1px dashed #d97706; background: rgba(217, 119, 6, 0.10); }
+  .multi-title { margin: 4px 0 6px; font-weight: 650; }
+  .multi-hint { margin: 0 0 8px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .confirm-bar {
+    flex: none;
+    margin: 8px 0;
+    padding: 8px 10px;
+    border: 1px solid #e2b8b3;
+    border-radius: 6px;
+    background: #fdf3f1;
+    font-size: 13px;
+  }
+  .confirm-bar.undo { border-color: #bcd9c8; background: #f0f8f3; }
+  .confirm-bar .row { margin-top: 6px; }
+  .confirm-bar button { padding: 3px 10px; }
+  .confirm-bar button.danger { color: #fff; background: var(--bad); border-color: var(--bad); }
+  #undoDismiss { padding: 3px 7px; }
 </style>
 </head>
 <body>
@@ -554,6 +578,12 @@
     </div>
     <div id="fieldPane">
       <input id="fieldFilter" placeholder="篩選欄位">
+      <div class="selbar" id="selBar">
+        <button id="selPage" type="button" title="選取這一頁的所有欄位">全選本頁</button>
+        <button id="selFiltered" type="button" title="選取清單目前列出的欄位（含型態與文字篩選）">全選（篩選結果）</button>
+        <button id="selNone" type="button" disabled>取消選取</button>
+        <span id="selCount" aria-live="polite"></span>
+      </div>
       <ul id="fieldList"></ul>
     </div>
     <div id="paneSplitter" role="separator" aria-orientation="horizontal" aria-label="調整欄位清單高度" tabindex="0"></div>
@@ -584,6 +614,28 @@
       <div class="row">
         <button id="apply" class="primary">套用</button>
         <button id="remove">刪除</button>
+      </div>
+    </div>
+    <div id="multiPane" hidden>
+      <p id="multiTitle" class="multi-title">已選 0 個</p>
+      <p class="multi-hint">Cmd／Ctrl＋點擊加選或取消，Shift＋點擊連續選；在頁面空白處按住 Alt 拖曳可框選。按 Delete 也可刪除選取。</p>
+      <div class="row">
+        <button id="multiDelete" type="button">刪除選取</button>
+        <button id="multiClear" type="button">取消選取</button>
+      </div>
+    </div>
+    <div id="deleteConfirm" class="confirm-bar" hidden role="alertdialog" aria-live="polite">
+      <span id="deleteConfirmText"></span>
+      <div class="row">
+        <button id="deleteConfirmYes" type="button" class="danger">刪除</button>
+        <button id="deleteConfirmNo" type="button">取消</button>
+      </div>
+    </div>
+    <div id="undoBar" class="confirm-bar undo" hidden aria-live="polite">
+      <span id="undoText"></span>
+      <div class="row">
+        <button id="undoDelete" type="button">復原</button>
+        <button id="undoDismiss" type="button" title="關閉" aria-label="關閉">✕</button>
       </div>
     </div>
     <div id="create" hidden>
@@ -640,6 +692,12 @@ let dirty = false;
 let autoDrafts = [];
 let dtoFields = [];
 let selectedDraft = null;
+let draftSelection = new Set();
+// #1541 多選：selection 是目前選取的欄位 id；只有 1 個時沿用原本的單欄編輯區
+let selection = new Set();
+let selectionAnchor = null;
+let pendingDelete = null;
+let lastDeleted = null;
 let labelDict = {};
 let focusType = "";
 
@@ -773,10 +831,25 @@ $("propClear").onclick = () => {
 function clearAutoDrafts() {
   autoDrafts = [];
   selectedDraft = null;
+  draftSelection = new Set();
   renderDraftUi();
 }
 
+function resetSelectionState() {
+  selection = new Set();
+  selectionAnchor = null;
+  pendingDelete = null;
+  lastDeleted = null;
+  draftSelection = new Set();
+  const dc = $("deleteConfirm"); if (dc) dc.hidden = true;
+  const ub = $("undoBar"); if (ub) ub.hidden = true;
+  const mp = $("multiPane"); if (mp) mp.hidden = true;
+  const sc = $("selCount"); if (sc) sc.textContent = "";
+  const sn = $("selNone"); if (sn) sn.disabled = true;
+}
+
 function showOpened(next) {
+  resetSelectionState();
   doc = next;
   dirty = false;
   page = 0;
@@ -857,6 +930,7 @@ async function openPdf(name) {
 }
 
 function resetOpenFile(status) {
+  resetSelectionState();
   doc = null;
   dirty = false;
   selected = null;
@@ -879,6 +953,7 @@ function resetOpenFile(status) {
 }
 
 function clearStageForSwitch() {
+  resetSelectionState();
   // 換檔時先清掉上一份的欄位框，等新頁面圖片載入後才畫（避免舊框被壓扁在空白頁上方）
   drawTicket++;
   $("boxes").innerHTML = "";
@@ -1085,6 +1160,7 @@ function drawBoxes() {
   doc.fields.filter(f => f.page === page).forEach(field => {
     const el = document.createElement("div");
     el.className = "box " + field.type + (warning(field) ? " bad" : "") + (selected === field.id ? " on" : "")
+      + (isMultiSelected(field.id) ? " multi" : "")
       + (focusType && field.type === focusType ? " hl" : "");
     el.style.left = (field.x / size.width * 100) + "%";
     el.style.top = ((size.height - field.y - field.h) / size.height * 100) + "%";
@@ -1101,6 +1177,9 @@ function drawBoxes() {
       if (e.target === handle) return;
       e.preventDefault();
       e.stopPropagation();
+      hideDeleteConfirm();
+      if (e.metaKey || e.ctrlKey) { toggleSelection(field.id); return; }
+      if (e.shiftKey) { rangeSelection(field.id, pageFieldIds()); return; }
       select(field.id);
       drag = { mode: "move", id: field.id, x: e.clientX, y: e.clientY, field: { ...field } };
     };
@@ -1114,7 +1193,8 @@ function drawBoxes() {
   });
   autoDrafts.filter(d => d.page === page).forEach(d => {
     const el = document.createElement("div");
-    el.className = "box autodraft" + (d.lowConfidence ? " low" : "") + (selectedDraft === d.id ? " on" : "");
+    el.className = "box autodraft" + (d.lowConfidence ? " low" : "") + (selectedDraft === d.id ? " on" : "")
+      + (draftSelection.size > 1 && draftSelection.has(d.id) ? " multi" : "");
     el.style.left = (d.x / size.width * 100) + "%";
     el.style.top = ((size.height - d.y - d.h) / size.height * 100) + "%";
     el.style.width = (d.w / size.width * 100) + "%";
@@ -1146,13 +1226,17 @@ function renderList() {
   list.innerHTML = "";
   doc.fields.filter(f => (!q || f.name.toLowerCase().includes(q)) && (!focusType || f.type === focusType)).forEach(field => {
     const li = document.createElement("li");
-    li.className = selected === field.id ? "on" : "";
+    li.className = (selected === field.id ? "on" : "") + (isMultiSelected(field.id) ? " multi" : "");
+    li.dataset.id = field.id;
     li.textContent = (field.page + 1) + "  " + (field.name || "(未命名)") + (field.onValue ? " [" + field.onValue + "]" : "");
-    li.onclick = async () => {
+    li.onclick = async (e) => {
       if (field.page >= 0 && field.page !== page) {
         page = field.page;
         await showPage();
       }
+      hideDeleteConfirm();
+      if (e.metaKey || e.ctrlKey) { toggleSelection(field.id); return; }
+      if (e.shiftKey) { rangeSelection(field.id, listedFieldIds()); return; }
       select(field.id);
     };
     list.appendChild(li);
@@ -1162,6 +1246,8 @@ function renderList() {
 
 function select(id) {
   selected = id;
+  selection = new Set(id ? [id] : []);
+  selectionAnchor = id || null;
   draft = null;
   $("create").hidden = true;
   const field = doc.fields.find(f => f.id === id);
@@ -1177,6 +1263,7 @@ function select(id) {
   $("w").value = field.w;
   $("h").value = field.h;
   $("warn").textContent = warning({ ...field, name: $("name").value, onValue: $("onValue").value });
+  updateSelectionUi();
   drawBoxes();
   renderList();
 }
@@ -1203,7 +1290,10 @@ function movedRect(start, dx, dy, mode) {
 $("boxes").onmousedown = (e) => {
   if (e.target !== $("boxes") || !doc) return;
   const start = pdfPoint(e.clientX, e.clientY);
-  drag = { mode: "new", x: e.clientX, y: e.clientY, pdf: start };
+  // #1541 按住 Alt（或 Shift）在空白處拖曳＝框選，一般拖曳仍是新增欄位
+  const marquee = e.altKey || e.shiftKey;
+  e.preventDefault();
+  drag = { mode: marquee ? "marquee" : "new", x: e.clientX, y: e.clientY, pdf: start, additive: e.metaKey || e.ctrlKey };
   const rubber = $("rubber");
   const stage = $("stage").getBoundingClientRect();
   rubber.style.display = "block";
@@ -1214,7 +1304,8 @@ $("boxes").onmousedown = (e) => {
 };
 
 window.onmousemove = (e) => {
-  if (!drag || drag.mode !== "new") return;
+  if (!drag || (drag.mode !== "new" && drag.mode !== "marquee")) return;
+  $("rubber").classList.toggle("marquee", drag.mode === "marquee");
   const stage = $("stage").getBoundingClientRect();
   const x = Math.min(drag.x, e.clientX) - stage.left;
   const y = Math.min(drag.y, e.clientY) - stage.top;
@@ -1231,6 +1322,17 @@ window.onmouseup = async (e) => {
   drag = null;
   $("rubber").style.display = "none";
   try {
+    if (current.mode === "marquee") {
+      const end = pdfPoint(e.clientX, e.clientY);
+      const area = {
+        x: Math.min(current.pdf.x, end.x),
+        y: Math.min(current.pdf.y, end.y),
+        w: Math.abs(end.x - current.pdf.x),
+        h: Math.abs(end.y - current.pdf.y)
+      };
+      applyMarquee(area, current.additive);
+      return;
+    }
     if (current.mode === "new") {
       const end = pdfPoint(e.clientX, e.clientY);
       const box = {
@@ -1292,20 +1394,200 @@ async function applyEditor() {
 }
 
 $("apply").onclick = () => applyEditor().catch(err => { $("warn").textContent = err.message; });
-$("remove").onclick = async () => {
-  if (!selected || !confirm("刪除這個欄位？")) return;
-  const result = await api("/fields", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "delete", token: doc.token, id: selected })
-  });
-  doc.fields = result.fields;
+
+function isMultiSelected(id) {
+  return selection.size > 1 && selection.has(id);
+}
+
+function pageFieldIds() {
+  return doc ? doc.fields.filter(f => f.page === page).map(f => f.id) : [];
+}
+
+function listedFields() {
+  if (!doc) return [];
+  const q = $("fieldFilter").value.trim().toLowerCase();
+  return doc.fields.filter(f => (!q || f.name.toLowerCase().includes(q)) && (!focusType || f.type === focusType));
+}
+
+function listedFieldIds() {
+  return listedFields().map(f => f.id);
+}
+
+function pruneSelection() {
+  if (!doc) { selection = new Set(); return; }
+  const alive = new Set(doc.fields.map(f => f.id));
+  selection = new Set([...selection].filter(id => alive.has(id)));
+  if (selected && !alive.has(selected)) selected = null;
+}
+
+function setSelection(ids, anchor) {
+  pruneSelection();
+  const alive = new Set(doc ? doc.fields.map(f => f.id) : []);
+  selection = new Set(ids.filter(id => alive.has(id)));
+  if (anchor !== undefined) selectionAnchor = anchor;
+  if (selection.size === 1) {
+    selected = [...selection][0];
+    draft = null;
+    $("create").hidden = true;
+    select(selected);
+    return;
+  }
   selected = null;
   $("editor").hidden = true;
-  markDirty();
+  if (selection.size > 1) {
+    draft = null;
+    $("create").hidden = true;
+  }
+  updateSelectionUi();
   drawBoxes();
   renderList();
-};
+}
+
+function toggleSelection(id) {
+  const next = new Set(selection);
+  if (selection.size === 0 && selected) next.add(selected);
+  if (next.has(id)) next.delete(id); else next.add(id);
+  setSelection([...next], id);
+}
+
+function rangeSelection(id, order) {
+  let anchor = selectionAnchor || selected;
+  if (!anchor || !order.includes(anchor)) anchor = id;
+  const a = order.indexOf(anchor);
+  const b = order.indexOf(id);
+  if (a < 0 || b < 0) { setSelection([id], id); return; }
+  const range = order.slice(Math.min(a, b), Math.max(a, b) + 1);
+  const next = new Set(selection);
+  range.forEach(x => next.add(x));
+  setSelection([...next], anchor);
+}
+
+function applyMarquee(area, additive) {
+  const hit = doc.fields.filter(f => f.page === page
+    && f.x < area.x + area.w && f.x + f.w > area.x
+    && f.y < area.y + area.h && f.y + f.h > area.y).map(f => f.id);
+  const next = additive ? new Set(selection) : new Set();
+  hit.forEach(id => next.add(id));
+  setSelection([...next], hit.length ? hit[0] : undefined);
+}
+
+function updateSelectionUi() {
+  const n = selection.size;
+  $("selCount").textContent = n ? "已選 " + n + " 個" : "";
+  $("selNone").disabled = n === 0;
+  const multi = n > 1;
+  $("multiPane").hidden = !multi;
+  if (multi) $("multiTitle").textContent = "已選 " + n + " 個";
+  $("multiDelete").textContent = "刪除選取（" + n + "）";
+}
+
+function snapshotFields(ids) {
+  return doc.fields.filter(f => ids.includes(f.id)).map(f => ({
+    type: f.type, name: f.name, page: f.page, x: f.x, y: f.y, w: f.w, h: f.h, onValue: f.onValue || ""
+  }));
+}
+
+function requestDeleteSelection() {
+  pruneSelection();
+  const ids = selection.size ? [...selection] : (selected ? [selected] : []);
+  if (!ids.length || !doc) return;
+  pendingDelete = ids;
+  $("deleteConfirmText").textContent = ids.length === 1
+    ? "要刪除這個欄位嗎？"
+    : "要刪除選取的 " + ids.length + " 個欄位嗎？";
+  $("deleteConfirm").hidden = false;
+  $("undoBar").hidden = true;
+}
+
+function hideDeleteConfirm() {
+  pendingDelete = null;
+  $("deleteConfirm").hidden = true;
+}
+
+async function confirmDeleteSelection() {
+  const ids = pendingDelete || [];
+  hideDeleteConfirm();
+  if (!ids.length || !doc) return;
+  const snapshot = snapshotFields(ids);
+  try {
+    const result = await api("/fields", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "deleteMany", token: doc.token, ids })
+    });
+    doc.fields = result.fields;
+  } catch (err) {
+    $("saveMsg").textContent = err.message;
+    return;
+  }
+  selection = new Set();
+  selected = null;
+  selectionAnchor = null;
+  $("editor").hidden = true;
+  markDirty();
+  lastDeleted = { token: doc.token, fields: snapshot };
+  $("undoText").textContent = "已刪除 " + snapshot.length + " 個欄位。";
+  $("undoBar").hidden = false;
+  updateSelectionUi();
+  drawBoxes();
+  renderList();
+}
+
+async function undoLastDelete() {
+  if (!lastDeleted || !doc || lastDeleted.token !== doc.token) { $("undoBar").hidden = true; return; }
+  const fields = lastDeleted.fields;
+  lastDeleted = null;
+  try {
+    const result = await api("/fields", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "restore", token: doc.token, fields })
+    });
+    doc.fields = result.fields;
+  } catch (err) {
+    $("saveMsg").textContent = err.message;
+    $("undoBar").hidden = true;
+    return;
+  }
+  markDirty();
+  $("undoBar").hidden = true;
+  drawBoxes();
+  renderList();
+}
+
+$("remove").onclick = () => requestDeleteSelection();
+$("multiDelete").onclick = () => requestDeleteSelection();
+$("multiClear").onclick = () => setSelection([]);
+$("selNone").onclick = () => setSelection([]);
+$("selPage").onclick = () => { hideDeleteConfirm(); setSelection(pageFieldIds()); };
+$("selFiltered").onclick = () => { hideDeleteConfirm(); setSelection(listedFieldIds()); };
+$("deleteConfirmYes").onclick = () => confirmDeleteSelection();
+$("deleteConfirmNo").onclick = () => hideDeleteConfirm();
+$("undoDelete").onclick = () => undoLastDelete();
+$("undoDismiss").onclick = () => { $("undoBar").hidden = true; };
+
+function typingTarget(el) {
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+}
+
+document.addEventListener("keydown", (e) => {
+  if (typingTarget(e.target)) return;
+  if (!doc) return;
+  if (e.key === "Delete" || e.key === "Backspace") {
+    if (!selection.size && !selected) return;
+    e.preventDefault();
+    requestDeleteSelection();
+  } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && (e.key === "z" || e.key === "Z")) {
+    if (!lastDeleted || !$("deleteConfirm").hidden) return;
+    e.preventDefault();
+    undoLastDelete();
+  } else if (e.key === "Escape") {
+    if (!$("deleteConfirm").hidden) { hideDeleteConfirm(); return; }
+    if (selection.size > 1) setSelection([]);
+  }
+});
 
 $("createBtn").onclick = async () => {
   const box = draft;
@@ -1814,7 +2096,10 @@ function renderDraftUi() {
   $("btnDraftAcceptAll").disabled = !has;
   $("btnDraftRejectAll").disabled = !has;
   $("btnDraftAccept").disabled = !selectedDraft;
-  $("btnDraftReject").disabled = !selectedDraft;
+  const draftSelCount = selectedDraftIds().length;
+  $("btnDraftReject").disabled = draftSelCount === 0;
+  $("btnDraftReject").textContent = draftSelCount > 1 ? "刪除選取（" + draftSelCount + "）" : "刪除選取";
+  $("btnDraftAccept").textContent = draftSelCount > 1 ? "接受選取（" + draftSelCount + "）" : "接受選取";
   $("draftSummary").textContent = has
     ? "草稿 " + autoDrafts.length + " 個（綠框為偵測結果，黃框為低信心 key）"
     : "尚未偵測草稿";
@@ -1822,14 +2107,27 @@ function renderDraftUi() {
   list.innerHTML = "";
   autoDrafts.forEach(d => {
     const li = document.createElement("li");
-    li.className = (selectedDraft === d.id ? "on" : "") + (d.lowConfidence ? " warn" : "");
+    li.className = (selectedDraft === d.id ? "on" : "") + (d.lowConfidence ? " warn" : "")
+      + (draftSelection.size > 1 && draftSelection.has(d.id) ? " multi" : "");
     const clash = d.suggestedKey && doc && doc.fields.some(f => f.name === d.suggestedKey);
     if (clash) li.className += " warn";
     li.textContent = (d.page + 1) + "  " + (d.suggestedKey || "（未定 key）")
       + (d.label ? " ← " + d.label : "") + (d.confidence ? " · " + d.confidence + "%" : "")
       + (clash ? " · 與既有欄位重複" : "");
-    li.onclick = async () => {
-      selectedDraft = d.id;
+    li.onclick = async (e) => {
+      if (e.metaKey || e.ctrlKey) {
+        if (draftSelection.size === 0 && selectedDraft) draftSelection.add(selectedDraft);
+        if (draftSelection.has(d.id)) draftSelection.delete(d.id); else draftSelection.add(d.id);
+        selectedDraft = draftSelection.has(d.id) ? d.id : ([...draftSelection][0] || null);
+      } else if (e.shiftKey && selectedDraft) {
+        const order = autoDrafts.map(x => x.id);
+        const a = order.indexOf(selectedDraft);
+        const b = order.indexOf(d.id);
+        if (a >= 0 && b >= 0) order.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(x => draftSelection.add(x));
+      } else {
+        selectedDraft = d.id;
+        draftSelection = new Set([d.id]);
+      }
       if (d.page !== page) { page = d.page; await showPage(); }
       renderDraftUi();
       drawBoxes();
@@ -1868,6 +2166,7 @@ async function runDetect() {
     });
     autoDrafts = json.drafts || [];
     selectedDraft = autoDrafts.length ? autoDrafts[0].id : null;
+    draftSelection = new Set(selectedDraft ? [selectedDraft] : []);
     renderDraftUi();
     clearBusy(doc.fileName + (dirty ? " · 未存檔" : ""));
   } catch (e) {
@@ -1938,7 +2237,19 @@ async function importDtoFrom(input) {
     clearBusy(e.message);
   }
 }
-$("btnDraftAccept").onclick = () => selectedDraft && acceptDraftById(selectedDraft).catch(e => $("saveMsg").textContent = e.message);
+$("btnDraftAccept").onclick = async () => {
+  const ids = selectedDraftIds();
+  if (!ids.length) return;
+  let ok = 0;
+  try {
+    for (const id of ids) { if (await acceptDraftById(id)) ok++; }
+  } catch (e) {
+    $("saveMsg").textContent = e.message;
+  }
+  draftSelection = new Set(selectedDraft ? [selectedDraft] : []);
+  if (ids.length > 1) $("saveMsg").textContent = "已接受 " + ok + " 個草稿，按「存回原檔」才會寫入。";
+  renderDraftUi();
+};
 $("btnDraftAcceptAll").onclick = async () => {
   const ids = autoDrafts.filter(d => (d.suggestedKey || "").trim()).map(d => d.id);
   try {
@@ -1951,10 +2262,19 @@ $("btnDraftAcceptAll").onclick = async () => {
     ? "已接受 " + ids.length + " 個；還有 " + autoDrafts.length + " 個沒有 key，請逐一補上。"
     : "已接受 " + ids.length + " 個草稿，按「存回原檔」才會寫入。";
 };
+function selectedDraftIds() {
+  const alive = new Set(autoDrafts.map(d => d.id));
+  const ids = [...draftSelection].filter(id => alive.has(id));
+  if (!ids.length && selectedDraft && alive.has(selectedDraft)) ids.push(selectedDraft);
+  return ids;
+}
+
 $("btnDraftReject").onclick = () => {
-  if (!selectedDraft) return;
-  autoDrafts = autoDrafts.filter(d => d.id !== selectedDraft);
+  const ids = new Set(selectedDraftIds());
+  if (!ids.size) return;
+  autoDrafts = autoDrafts.filter(d => !ids.has(d.id));
   selectedDraft = autoDrafts.length ? autoDrafts[0].id : null;
+  draftSelection = new Set(selectedDraft ? [selectedDraft] : []);
   renderDraftUi();
 };
 $("btnDraftRejectAll").onclick = () => clearAutoDrafts();

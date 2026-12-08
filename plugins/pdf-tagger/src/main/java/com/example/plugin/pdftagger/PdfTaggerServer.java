@@ -402,6 +402,37 @@ public final class PdfTaggerServer implements AutoCloseable {
                 case "delete":
                     fields = open.deleteField(body.optString("id", ""));
                     break;
+                case "deleteMany": {
+                    // #1541 多選一次刪除
+                    JSONArray ids = body.optJSONArray("ids");
+                    if (ids == null) {
+                        throw new IllegalArgumentException("缺少要刪除的欄位");
+                    }
+                    for (int i = 0; i < ids.length(); i++) {
+                        try {
+                            open.deleteField(ids.optString(i, ""));
+                        } catch (IllegalArgumentException missing) {
+                            // 已經不存在的欄位略過，其餘照刪
+                        }
+                    }
+                    fields = open.fieldsJson();
+                    break;
+                }
+                case "restore": {
+                    // #1541 復原刪除：依原本的類型、名稱、頁、位置、匯出值重新建立
+                    JSONArray items = body.optJSONArray("fields");
+                    if (items == null) {
+                        throw new IllegalArgumentException("缺少要復原的欄位");
+                    }
+                    for (int i = 0; i < items.length(); i++) {
+                        JSONObject f = items.getJSONObject(i);
+                        open.createField(f.optString("type", ""), f.optString("name", ""),
+                                f.optInt("page", -1), (float) f.optDouble("x"), (float) f.optDouble("y"),
+                                (float) f.optDouble("w"), (float) f.optDouble("h"), f.optString("onValue", ""));
+                    }
+                    fields = open.fieldsJson();
+                    break;
+                }
                 default:
                     throw new IllegalArgumentException("不認識的操作");
             }
