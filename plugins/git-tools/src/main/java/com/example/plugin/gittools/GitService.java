@@ -50,12 +50,161 @@ public final class GitService {
         return git.run(dir, "pull", "--ff-only");
     }
 
-    public GitRunner.Result stash(Path dir) {
+    /** 切換分支「先暫存再切」內部用（#1432）；不再提供手動 stash／stash pop 按鈕（#1545）。 */
+    GitRunner.Result stash(Path dir) {
         return git.run(dir, "stash", "push", "--include-untracked", "-m", "SysHelper stash");
     }
 
-    public GitRunner.Result stashPop(Path dir) {
-        return git.run(dir, "stash", "pop");
+    // ---- 歷史（#1545，只讀） ----
+
+    private static final Pattern HASH = Pattern.compile("^[0-9a-f]{7,64}$");
+
+    /**
+     * 讀一頁歷史：{@code git log --topo-order}，all=true 時含所有本機／遠端分支（--all），否則只看目前分支。
+     * skip／limit 分頁；回傳依拓撲順序（子在父之前），可直接餵給 {@link GitGraph}。
+     */
+    public java.util.List<GitCommit> log(Path dir, boolean all, int skip, int limit) throws IOException {
+        java.util.List<String> args = new ArrayList<>();
+        args.add("log");
+        args.add("--topo-order");
+        args.add("--decorate=full");
+        args.add("--no-color");
+        args.add("--format=" + GitCommit.FORMAT);
+        args.add("--skip=" + Math.max(0, skip));
+        args.add("--max-count=" + Math.max(1, limit));
+        args.add(all ? "--all" : "HEAD");
+        GitRunner.Result r = git.run(dir, args.toArray(new String[0]));
+        if (!r.ok()) {
+            String t = r.text().toLowerCase(Locale.ROOT);
+            if (t.contains("does not have any commits") || t.contains("bad default revision")
+                    || t.contains("unknown revision")) {
+                return new ArrayList<>();
+            }
+            throw new IOException(r.text());
+        }
+        return GitCommit.parseLog(r.out);
+    }
+
+    /** 一個 commit 的完整訊息與變更檔案（merge 以第一個父 commit 為基準）。 */
+    public static final class CommitDetail {
+        public final String hash;
+        public final String author;
+        public final long time;
+        public final String message;
+        /** 每筆：狀態字（新增／修改／刪除／改名…）+ 路徑。 */
+        public final java.util.List<String[]> files;
+
+        CommitDetail(String hash, String author, long time, String message, java.util.List<String[]> files) {
+            this.hash = hash;
+            this.author = author;
+            this.time = time;
+            this.message = message;
+            this.files = files;
+        }
+    }
+
+    public CommitDetail commitDetail(Path dir, String hash) throws IOException {
+        String h = hash == null ? "" : hash.trim();
+        if (!HASH.matcher(h).matches()) {
+            throw new IOException("commit 寫法不正確：" + h);
+        }
+        GitRunner.Result head = git.run(dir, "log", "-1", "--no-color", "--format=%H%x1f%an <%ae>%x1f%at%x1f%B", h);
+        if (!head.ok()) {
+            throw new IOException(head.text());
+        }
+        String[] f = head.out.split("\u001f", 4);
+        if (f.length < 4) {
+            throw new IOException("讀不到 commit：" + h);
+        }
+        long t;
+        try {
+            t = Long.parseLong(f[2].trim());
+        } catch (NumberFormatException e) {
+            t = 0;
+        }
+        GitRunner.Result names = git.run(dir, "log", "-1", "--no-color", "--format=", "--name-status",
+                "-m", "--first-parent", h);
+        if (!names.ok()) {
+            throw new IOException(names.text());
+        }
+        return new CommitDetail(f[0].trim(), f[1].trim(), t, f[3].trim(), parseNameStatus(names.out));
+    }
+
+    static java.util.List<String[]> parseNameStatus(String out) {
+        java.util.List<String[]> files = new ArrayList<>();
+        if (out == null) {
+            return files;
+        }
+        for (String line : out.split("\n")) {
+            String l = line.replace("\r", "");
+            if (l.trim().isEmpty()) {
+                continue;
+            }
+            String[] p = l.split("\t");
+            if (p.length < 2 || p[0].isEmpty()) {
+                continue;
+            }
+            char k = p[0].charAt(0);
+            String label;
+            switch (k) {
+                case 'A': label = "新增"; break;
+                case 'M': label = "修改"; break;
+                case 'D': label = "刪除"; break;
+                case 'R': label = "改名"; break;
+                case 'C': label = "複製"; break;
+                case 'T': label = "類型"; break;
+                default: label = String.valueOf(k); break;
+            }
+            String path = p.length >= 3 ? p[1] + " → " + p[2] : p[1];
+            files.add(new String[] {label, path});
+        }
+        return files;
+    }
+
+    /** 匯出 commit 用：回傳 {短 hash, 訊息首行}；rev 不合法或不存在丟 IOException。空白＝HEAD。 */
+    public String[] commitSummary(Path dir, String rev) throws IOException {
+        String v = normalizeRev(rev);
+        if (!REV.matcher(v).matches() || v.startsWith("-")) {
+            throw new IOException("commit 寫法不正確（可輸入 HEAD、HEAD~1、分支名或 SHA）");
+        }
+        GitRunner.Result r = git.run(dir, "log", "-1", "--no-color", "--format=%h%x1f%s", v + "^{commit}", "--");
+        if (!r.ok()) {
+            throw new IOException("找不到 commit：" + v);
+        }
+        String[] f = r.out.trim().split("\u001f", 2);
+        return new String[] {f[0], f.length > 1 ? f[1] : ""};
+    }
+
+    /** 輸入框留空時當作 HEAD（#1545）。 */
+    static String normalizeRev(String rev) {
+        String v = rev == null ? "" : rev.trim();
+        return v.isEmpty() ? "HEAD" : v;
+    }
+
+    /** 匯出 commit 的預設檔名：{@code <短 hash>-<訊息前幾個字>.patch}，例如 {@code 1a2b3c4-fix-login.patch}。 */
+    static String patchFileName(String shortHash, String subject) {
+        String h = shortHash == null ? "" : shortHash.replaceAll("[^0-9a-fA-F]", "");
+        StringBuilder slug = new StringBuilder();
+        String s = subject == null ? "" : subject.trim().toLowerCase(Locale.ROOT);
+        boolean dash = false;
+        int count = 0;
+        for (int i = 0; i < s.length() && count < 24; ) {
+            int cp = s.codePointAt(i);
+            i += Character.charCount(cp);
+            if (Character.isLetterOrDigit(cp)) {
+                if (dash && slug.length() > 0) {
+                    slug.append('-');
+                    count++;
+                }
+                dash = false;
+                slug.appendCodePoint(cp);
+                count++;
+            } else {
+                dash = true;
+            }
+        }
+        String base = h.isEmpty() ? "commit" : h;
+        return slug.length() == 0 ? base + ".patch" : base + "-" + slug + ".patch";
     }
 
     /** 匯出未提交變更（含已暫存）為 patch；沒有變更回 null。 */
@@ -72,7 +221,7 @@ public final class GitService {
 
     /** 匯出指定 commit（含 format-patch 信頭）；rev 不合法或不存在丟 IOException。 */
     public String formatPatch(Path dir, String rev) throws IOException {
-        String v = rev == null ? "" : rev.trim();
+        String v = normalizeRev(rev);
         if (!REV.matcher(v).matches() || v.startsWith("-")) {
             throw new IOException("commit 寫法不正確（可輸入 HEAD、HEAD~1、分支名或 SHA）");
         }

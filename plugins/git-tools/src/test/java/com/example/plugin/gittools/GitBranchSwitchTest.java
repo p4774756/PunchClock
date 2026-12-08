@@ -164,8 +164,9 @@ public class GitBranchSwitchTest {
         assertTrue(r.text(), r.text().contains("已暫存目前變更，並切換到 feature"));
         assertEquals("feature", currentBranch(dir));
         assertTrue(svc.parsedStatus(dir).clean());
-        GitRunner.Result list = new GitRunner().run(dir, "stash", "list");
-        assertTrue(list.text(), list.ok() && !list.out.isBlank());
+        Process lp = new ProcessBuilder("git", "stash", "list").directory(dir.toFile()).redirectErrorStream(true).start();
+        String listOut = new String(lp.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(listOut, lp.waitFor() == 0 && !listOut.isBlank());
     }
 
     @Test
