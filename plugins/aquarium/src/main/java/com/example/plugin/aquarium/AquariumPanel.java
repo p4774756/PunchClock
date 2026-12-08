@@ -639,6 +639,7 @@ public final class AquariumPanel extends JPanel {
         if (releaseButton == null) {
             return;
         }
+        boolean wasStyling = stylingRelease;
         stylingRelease = true;
         try {
             boolean on = releaseMode;
@@ -648,7 +649,7 @@ public final class AquariumPanel extends JPanel {
             releaseButton.setText(on ? "放魚中" : "放魚");
             releaseButton.getAccessibleContext().setAccessibleName(on ? "結束放魚模式" : "進入放魚模式");
         } finally {
-            stylingRelease = false;
+            stylingRelease = wasStyling;
         }
     }
 
@@ -681,7 +682,12 @@ public final class AquariumPanel extends JPanel {
             b.setToolTipText("選擇" + sp[1] + "，在缸裡點一下放出");
             b.getAccessibleContext().setAccessibleName(sp[1]);
             b.putClientProperty("aqua.release", sp[0]);
-            b.addActionListener(e -> selectReleaseSpecies(sp[0]));
+            b.addActionListener(e -> {
+                if (stylingRelease) {
+                    return;
+                }
+                selectReleaseSpecies(sp[0]);
+            });
             JPanel wrap = clearPanel(new java.awt.BorderLayout());
             wrap.setBorder(BorderFactory.createEmptyBorder(1, 1, 1, 1));
             wrap.add(b);
@@ -704,6 +710,16 @@ public final class AquariumPanel extends JPanel {
     }
 
     private void styleReleaseSpeciesButtons() {
+        boolean wasStyling = stylingRelease;
+        stylingRelease = true;
+        try {
+            styleReleaseSpeciesButtonsNow();
+        } finally {
+            stylingRelease = wasStyling;
+        }
+    }
+
+    private void styleReleaseSpeciesButtonsNow() {
         for (int i = 0; i < releaseSpeciesButtons.size(); i++) {
             boolean on = RELEASE_SPECIES[i][0].equals(selectedRelease);
             CandyButton b = releaseSpeciesButtons.get(i);
@@ -2417,7 +2433,7 @@ public final class AquariumPanel extends JPanel {
             int ph = Math.max(1, canvas.getHeight());
             int gx = (int) Math.round(releaseGhostX / pw * vw);
             int gy = (int) Math.round(releaseGhostY / ph * vh);
-            AquariumArt.paintPlacementGhost(g, selectedRelease, gx, gy, time);
+            AquariumArt.paintPlacementGhost(g, selectedRelease, gx, gy, time, vw / (double) pw);
         }
     }
 }

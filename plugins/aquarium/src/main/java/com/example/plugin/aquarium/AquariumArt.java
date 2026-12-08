@@ -448,24 +448,27 @@ final class AquariumArt {
     static final Color VISITOR_GLOW = new Color(0x9CF6FF);
     static final Color SHINY_GLOW = new Color(0xFFF0A8);
 
-    /** #1474 鼓氣（快速鼓起、慢慢消）與進場（0.7 → 1）的縮放倍率。 */
-    /** 放魚模式：半透明的魚影子（畫在放大後的視圖座標上）。 */
-    static void paintPlacementGhost(Graphics2D g, String species, int x, int y, double time) {
+    /** 影子用的圖：有精靈用淡色幼魚，沒有（例如水母）就用物種圖示。 */
+    static BufferedImage ghostImage(String species) {
         BufferedImage img = AquariumSprites.sprite(species, 0, 1, "pale");
-        if ("tetra".equals(species) && img == null) {
-            img = AquariumSprites.sprite("tetra", 0, 1, "pale");
-        }
+        return img != null ? img : AquariumIcons.speciesImage(species);
+    }
+
+    /** 放魚模式：半透明的魚影子（畫在放大後的視圖座標上，zoom 為視圖相對畫布的放大倍率）。 */
+    static void paintPlacementGhost(Graphics2D g, String species, int x, int y, double time, double zoom) {
+        BufferedImage img = ghostImage(species);
         if (img == null) {
             return;
         }
         double bob = Math.sin(time * 3.2) * 1.5;
         java.awt.Composite prev = g.getComposite();
         g.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, 0.42f));
-        double scale = 0.85;
+        double scale = 0.85 * Math.max(1.0, zoom);
         AquariumSprites.blitCenteredScaledXY(g, img, x, (int) Math.round(y + bob), scale, scale);
         g.setComposite(prev);
     }
 
+    /** #1474 鼓氣（快速鼓起、慢慢消）與進場（0.7 → 1）的縮放倍率。 */
     static double pokeScale(AquariumSim.Swimmer s) {
         double k = 1;
         if (s.puff > 0 && "puffer".equals(s.creature.species)) {

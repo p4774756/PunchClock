@@ -70,4 +70,40 @@ public class Issue1529ReleaseModeTest {
         assertEquals(0.25, s.creatures.get(0).spawnNx, 0.001);
         assertEquals(0.5, s.creatures.get(0).spawnNy, 0.001);
     }
+
+    @Test
+    public void clickingASpeciesButtonSelectsItAndKeepsTheSelection() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            AquariumPanel p = new AquariumPanel(() -> null, null);
+            p.toggleReleaseModeForTests();
+            assertEquals("tetra", p.selectedReleaseForTests());
+            p.releaseSpeciesButtonsForTests().get(1).doClick();
+            assertEquals("clown", p.selectedReleaseForTests());
+            p.releaseSpeciesButtonsForTests().get(9).doClick();
+            assertEquals("crab", p.selectedReleaseForTests());
+            p.releaseSpeciesButtonsForTests().get(0).doClick();
+            assertEquals("tetra", p.selectedReleaseForTests());
+            assertTrue(p.releaseModeForTests());
+            p.dispose();
+        });
+    }
+
+    @Test
+    public void everyReleaseSpeciesHasAGhostSprite() {
+        for (String[] sp : AquariumPanel.RELEASE_SPECIES) {
+            assertTrue(sp[0], AquariumArt.ghostImage(sp[0]) != null);
+        }
+    }
+
+    @Test
+    public void creatureWithSpawnCoordsAppearsAtThatSpot() {
+        AquariumSim sim = new AquariumSim(1L);
+        sim.resize(320, 180);
+        List<AquariumState.Creature> l = new ArrayList<>();
+        l.add(new AquariumState.Creature("n1", "clown", "juvenile", 0.1, false, false, 1,
+                0L, 0.0, null, 0L, 0.25, 0.5));
+        sim.sync(new AquariumState(l, true, 14, 92, 0L));
+        AquariumSim.Swimmer s = sim.swimmers().get(0);
+        assertEquals(80, s.x, 1.0);
+    }
 }
