@@ -126,6 +126,8 @@ public final class AquariumPanel extends JPanel {
     private final Canvas view = new Canvas();
     /** #1471 日夜光影；本機時間（測試可固定小時）。 */
     private final AquariumLight light = new AquariumLight(AquariumSim.W, AquariumSim.H);
+    /** #1534 本機鏡頭：開潛水艇時跟著自己那台的深度，只影響繪製與點擊換算。 */
+    private final AquariumCamera camera = new AquariumCamera();
     /** #1472 三層視差。 */
     private final AquariumDepth depth = new AquariumDepth(AquariumSim.W, AquariumSim.H);
     private java.util.function.DoubleSupplier hourOfDay = () -> AquariumLight.localHour(java.time.LocalTime.now());
@@ -457,6 +459,10 @@ public final class AquariumPanel extends JPanel {
         view.repaint();
     }
 
+    AquariumCamera cameraForTests() {
+        return camera;
+    }
+
     /** 往前推 dt 秒並重畫小畫布（測試可直接呼叫）。 */
     void advance(double dt) {
         time += dt;
@@ -467,6 +473,8 @@ public final class AquariumPanel extends JPanel {
         sim.step(dt);
         light.step(dt);
         depth.step(dt);
+        AquariumSubmarine own = sim.sub();
+        camera.step(dt, subSession, own.z, own.drawX(), own.drawY(time), canvas.getWidth(), canvas.getHeight());
         renderCanvas();
     }
 
@@ -476,8 +484,11 @@ public final class AquariumPanel extends JPanel {
         light.refreshDaylight(clockMs.getAsLong(), hourOfDay.getAsDouble());
         Graphics2D g = canvas.createGraphics();
         try {
-            AquariumArt.paint(g, sim, state, time, light, depth);
-            // #1517 道具泡泡、水雷、追蹤泡泡、雷射與聲納特效
+            java.awt.geom.AffineTransform base = g.getTransform();
+            AquariumArt.paint(g, sim, state, time, light, depth, camera);
+            // #1517 道具泡泡、水雷、追蹤泡泡、雷射與聲納特效（跟魚同一層的鏡頭縮放）
+            AquariumArt.layer(g, base, camera.idle() ? null : camera, AquariumCamera.MID,
+                    canvas.getWidth(), canvas.getHeight());
             AquariumBattleArt.drawObjects(g, sim, battleView, time, lowPower);
         } finally {
             g.dispose();
@@ -2232,6 +2243,10 @@ public final class AquariumPanel extends JPanel {
             double y = my * (canvas.getHeight() / (double) vh);
             if (x < 0 || y < 0 || x >= canvas.getWidth() || y >= canvas.getHeight()) {
                 return null;
+            }
+            if (!camera.idle()) {
+                // #1534 鏡頭縮放中：畫面座標反轉回世界座標
+                return camera.toWorld(x, y, canvas.getWidth(), canvas.getHeight());
             }
             return new double[] {x, y};
         }
