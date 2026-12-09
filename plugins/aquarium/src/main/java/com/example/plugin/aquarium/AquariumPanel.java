@@ -233,6 +233,8 @@ public final class AquariumPanel extends JPanel {
     private JPanel foodBar;
     private JPanel releaseBar;
     private boolean releaseMode;
+    /** #1605 放魚列物種介紹小卡（缸上的子元件，不吃滑鼠）。 */
+    private final AquariumSpeciesCard speciesCard = new AquariumSpeciesCard(this);
     private String selectedRelease = RELEASE_SPECIES[0][0];
     private double releaseGhostX = Double.NaN;
     private double releaseGhostY = Double.NaN;
@@ -351,6 +353,8 @@ public final class AquariumPanel extends JPanel {
         top.add(texts, BorderLayout.CENTER);
         top.add(buttons, BorderLayout.EAST);
         add(top, BorderLayout.NORTH);
+        view.setLayout(null);
+        view.add(speciesCard);
         add(view, BorderLayout.CENTER);
 
         add(buildSouthBar(), BorderLayout.SOUTH);
@@ -435,6 +439,7 @@ public final class AquariumPanel extends JPanel {
             watchedWindow = null;
         }
         authorCopiedTimer.stop();
+        speciesCard.hideCard();
         if (quietTimer != null) {
             quietTimer.stop();
         }
@@ -557,6 +562,7 @@ public final class AquariumPanel extends JPanel {
             state = AquariumState.demo();
         }
         refreshStatus(fetched == null);
+        speciesCard.refresh();
     }
 
     private void refreshStatus() {
@@ -647,6 +653,9 @@ public final class AquariumPanel extends JPanel {
             return;
         }
         releaseMode = on;
+        if (!on) {
+            speciesCard.hideCard();
+        }
         releaseGhostX = Double.NaN;
         releaseGhostY = Double.NaN;
         if (foodBar != null && releaseBar != null) {
@@ -697,6 +706,7 @@ public final class AquariumPanel extends JPanel {
         // #1574 放不下時兩端出現左右箭頭，一次捲一格，不會露出半格
         AquariumReleaseStrip buttons = new AquariumReleaseStrip(caption);
         releaseStrip = buttons;
+        buttons.addLayoutListener(speciesCard::stripLaidOut);
         int height = 0;
         releaseSpeciesButtons.clear();
         releaseSpeciesWraps.clear();
@@ -705,7 +715,6 @@ public final class AquariumPanel extends JPanel {
             b.setFont(UiFonts.chinesePlain(12));
             b.setIcon(AquariumIcons.species(sp[0], SPECIES_ICON_SCALE));
             b.setFocusable(false);
-            b.setToolTipText("選擇" + sp[1] + "，在缸裡點一下放出");
             b.getAccessibleContext().setAccessibleName(sp[1]);
             b.putClientProperty("aqua.release", sp[0]);
             b.addActionListener(e -> {
@@ -716,6 +725,8 @@ public final class AquariumPanel extends JPanel {
             });
             JPanel wrap = clearPanel(new java.awt.BorderLayout());
             wrap.setBorder(BorderFactory.createEmptyBorder(1, 1, 1, 1));
+            // #1605 停留顯示物種介紹小卡（取代純文字 tooltip）
+            speciesCard.install(b, sp[0]);
             wrap.add(b);
             releaseSpeciesButtons.add(b);
             releaseSpeciesWraps.add(wrap);
@@ -2141,6 +2152,15 @@ public final class AquariumPanel extends JPanel {
 
     void applyStateForTests(AquariumState s) {
         applyFetched(s);
+    }
+
+    /** #1605 某個放魚物種的介紹小卡內容。 */
+    AquariumSpeciesGuide.Card speciesCardForTests(String species) {
+        return AquariumSpeciesGuide.card(species, state, live);
+    }
+
+    AquariumSpeciesCard speciesCardViewForTests() {
+        return speciesCard;
     }
 
     /** 放魚預覽位置（畫布格座標，測試截圖用）。 */
