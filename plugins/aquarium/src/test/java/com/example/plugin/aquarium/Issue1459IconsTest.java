@@ -77,7 +77,7 @@ public class Issue1459IconsTest {
             p.applyStateForTests(menuState());
             p.toggleReleaseModeForTests();
             List<CandyButton> buttons = p.releaseSpeciesButtonsForTests();
-            assertEquals(10, buttons.size());
+            assertEquals(14, buttons.size());
             for (int i = 0; i < buttons.size(); i++) {
                 CandyButton b = buttons.get(i);
                 assertNotNull(b.getIcon());

@@ -154,7 +154,7 @@ public class AquariumTankRoutesTest {
             assertTrue(key, first.has(key));
         }
         assertTrue(o.getAsJsonObject("water").has("clarity"));
-        assertEquals(10, o.getAsJsonArray("species").size());
+        assertEquals(14, o.getAsJsonArray("species").size());
         // 再讀一次是同一缸（同樣的 id）
         JsonObject again = JsonParser.parseString(get("/api/aquarium/state").body()).getAsJsonObject();
         assertEquals(o.getAsJsonArray("creatures").get(0).getAsJsonObject().get("id"),

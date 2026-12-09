@@ -26,7 +26,9 @@ final class AquariumSprites {
         String[] kinds = {
                 "clown", "tang", "tetra", "shrimp", "puffer", "angelfish", "turtle",
                 "seahorse", "crab", "hermit", "snail", "treasure_chest", "glowing_coral",
-                "shell_lamp", "mini_shipwreck"
+                "shell_lamp", "mini_shipwreck",
+                // #1572 清潔生物
+                "pleco", "nerite", "amano", "cory"
         };
         for (String kind : kinds) {
             BufferedImage[][] frames = new BufferedImage[2][2];
@@ -300,6 +302,41 @@ final class AquariumSprites {
         }
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
         g.drawImage(img, cx - img.getWidth() / 2, feetY - img.getHeight() + 1, null);
+    }
+
+    private static final Map<BufferedImage, BufferedImage[]> ROTATED = new java.util.WeakHashMap<>();
+
+    /**
+     * #1572 貼在玻璃上的姿勢：頭朝上、肚子貼著玻璃。side -1 左玻璃、1 右玻璃。
+     * 精靈原本朝右、肚子朝下：右玻璃逆時針轉 90°；左玻璃先左右翻再順時針轉 90°。
+     */
+    static BufferedImage onGlass(BufferedImage src, int side) {
+        if (src == null) {
+            return null;
+        }
+        synchronized (ROTATED) {
+            BufferedImage[] pair = ROTATED.computeIfAbsent(src, k -> new BufferedImage[2]);
+            int i = side < 0 ? 0 : 1;
+            if (pair[i] == null) {
+                int w = src.getWidth();
+                int h = src.getHeight();
+                BufferedImage out = new BufferedImage(h, w, BufferedImage.TYPE_INT_ARGB);
+                for (int y = 0; y < h; y++) {
+                    for (int x = 0; x < w; x++) {
+                        int argb = src.getRGB(x, y);
+                        if (side > 0) {
+                            // 逆時針：(x, y) → (y, w-1-x)
+                            out.setRGB(y, w - 1 - x, argb);
+                        } else {
+                            // 左右翻 (w-1-x, y) 再順時針：(x', y) → (h-1-y, x')
+                            out.setRGB(h - 1 - y, w - 1 - x, argb);
+                        }
+                    }
+                }
+                pair[i] = out;
+            }
+            return pair[i];
+        }
     }
 
     private static BufferedImage read(String name) {

@@ -20,7 +20,18 @@ public final class AquariumState {
             Map.entry("tetra", "燈魚"), Map.entry("shrimp", "小蝦"), Map.entry("crab", "小蟹"),
             Map.entry("clown", "小丑魚"), Map.entry("angelfish", "神仙魚"), Map.entry("tang", "黃倒吊"),
             Map.entry("seahorse", "海馬"), Map.entry("puffer", "河豚"), Map.entry("jelly", "水母"),
-            Map.entry("turtle", "海龜"), Map.entry("snail", "蝸牛"));
+            Map.entry("turtle", "海龜"), Map.entry("snail", "蝸牛"),
+            Map.entry("pleco", "清道夫"), Map.entry("nerite", "斑馬螺"), Map.entry("amano", "大和米蝦"),
+            Map.entry("cory", "鼠魚"));
+
+    /** #1572 清潔生物（不佔一般魚名額，另有上限）。 */
+    static final java.util.Set<String> CLEANERS = java.util.Set.of("pleco", "nerite", "amano", "cory");
+    /** 伺服器沒給 cleaners.cap 時的預設上限（與 AquariumTankStore.CLEANER_CAP 一致）。 */
+    public static final int DEFAULT_CLEANER_CAP = 6;
+
+    public static boolean isCleaner(String species) {
+        return species != null && CLEANERS.contains(species);
+    }
 
     static final Map<String, String> STAGE_LABELS = Map.of("fry", "幼魚", "adult", "成魚", "elder", "老魚");
 
@@ -141,10 +152,15 @@ public final class AquariumState {
             return "elder".equals(stage) ? 0.7 : 1.0;
         }
 
-        /** 底棲生物（蝦、蟹、龜）貼著缸底走。 */
+        /** 底棲生物（蝦、蟹、龜、清潔生物）貼著缸底走。 */
         public boolean bottomDweller() {
             return "shrimp".equals(species) || "crab".equals(species) || "turtle".equals(species)
-                    || "snail".equals(species);
+                    || "snail".equals(species) || isCleaner(species);
+        }
+
+        /** #1572 清潔生物。 */
+        public boolean cleaner() {
+            return isCleaner(species);
         }
 
         public boolean drifter() {
@@ -174,6 +190,8 @@ public final class AquariumState {
     public final long skewMs;
     /** 水質 0–100（伺服器 water.clarity）；舊伺服器沒給時是 NaN。 */
     public final double clarity;
+    /** #1572 清潔生物上限（伺服器 cleaners.cap）。 */
+    public final int cleanerCap;
     /** 伺服器判定「清澈」的門檻（與 AquariumTankStore.CLEAR_AT 一致）。 */
     public static final double CLEAR_AT = 80.0;
 
@@ -187,6 +205,12 @@ public final class AquariumState {
 
     public AquariumState(List<Creature> creatures, boolean clear, int cap, double clarity,
                          long skewMs) {
+        this(creatures, clear, cap, clarity, skewMs, DEFAULT_CLEANER_CAP);
+    }
+
+    public AquariumState(List<Creature> creatures, boolean clear, int cap, double clarity,
+                         long skewMs, int cleanerCap) {
+        this.cleanerCap = Math.max(0, cleanerCap);
         this.creatures = Collections.unmodifiableList(new ArrayList<>(creatures));
         this.clear = clear;
         this.cap = cap;
@@ -199,22 +223,38 @@ public final class AquariumState {
         return System.currentTimeMillis() + skewMs;
     }
 
-    /** 缸內活著的常駐生物數（不含稀客與遺體）。 */
+    /** 缸內活著的常駐生物數（不含稀客、遺體與清潔生物）。 */
     public int residentCount() {
         int n = 0;
         for (Creature c : creatures) {
-            if (!c.visitor && !c.dead()) {
+            if (!c.visitor && !c.dead() && !c.cleaner()) {
                 n++;
             }
         }
         return n;
     }
 
-    /** 活著（含稀客）的生物數。 */
+    /** #1572 活著的清潔生物數。 */
+    public int cleanerCount() {
+        int n = 0;
+        for (Creature c : creatures) {
+            if (!c.visitor && !c.dead() && c.cleaner()) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** #1572 清潔生物是否已到上限。 */
+    public boolean cleanersFull() {
+        return cleanerCount() >= cleanerCap;
+    }
+
+    /** 活著（含稀客，不含清潔生物）的生物數。 */
     public int aliveCount() {
         int n = 0;
         for (Creature c : creatures) {
-            if (!c.dead()) {
+            if (!c.dead() && !c.cleaner()) {
                 n++;
             }
         }
@@ -281,8 +321,12 @@ public final class AquariumState {
         if (serverNow > 1e11) {
             skew = (long) serverNow - System.currentTimeMillis();
         }
+        int cleanerCap = DEFAULT_CLEANER_CAP;
+        if (o.has("cleaners") && o.get("cleaners").isJsonObject()) {
+            cleanerCap = (int) num(o.getAsJsonObject("cleaners"), "cap", DEFAULT_CLEANER_CAP);
+        }
         // #1489 不再有單一物種上限：伺服器的 species 欄（含舊的 cap）一律不看，放魚只看整缸總數。
-        return new AquariumState(list, clear, (int) num(o, "cap", 14), clarity, skew);
+        return new AquariumState(list, clear, (int) num(o, "cap", 14), clarity, skew, cleanerCap);
     }
 
     /** 離線展示缸：固定幾隻，讓畫面不空。 */

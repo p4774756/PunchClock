@@ -64,7 +64,7 @@ public class AquariumTankStoreTest {
                 assertTrue(sp.id + " " + h, h >= sp.minLifespanHours && h <= sp.maxLifespanHours);
             }
         }
-        assertEquals(10, AquariumTankStore.Species.values().length);
+        assertEquals(14, AquariumTankStore.Species.values().length);
         assertNull(AquariumTankStore.Species.of("dragon"));
         assertEquals(AquariumTankStore.Species.CLOWN, AquariumTankStore.Species.of(" Clown "));
     }

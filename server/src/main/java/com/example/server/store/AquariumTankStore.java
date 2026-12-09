@@ -78,7 +78,16 @@ public final class AquariumTankStore {
     public static final double DEFAULT_CLARITY = 72.0;
     public static final double CLEAR_AT = 80.0;
     public static final double CLARITY_FLOOR = 15.0;
-    public static final double CLARITY_DECAY_PER_HOUR = 2.0;
+    /** #1572 水質變差速度調成原本（每小時 2）的一半。 */
+    public static final double CLARITY_DECAY_PER_HOUR = 1.0;
+    /** #1572 清潔生物（清道夫、斑馬螺、大和米蝦、鼠魚）另外計數，不佔 {@link #CAPACITY}。 */
+    public static final int CLEANER_CAP = 6;
+    /** 清潔生物讓水質回升的速度上限（每小時），數量越多越接近、但遞減。 */
+    public static final double CLEANER_GAIN_MAX_PER_HOUR = 2.4;
+    /** 每多一隻，剩下可增加的回升量乘上這個比例（遞減）。 */
+    public static final double CLEANER_GAIN_FALLOFF = 0.7;
+    /** 清潔生物最多只能把水質拉到這裡；再往上要靠餵藻類。 */
+    public static final double CLEANER_CEILING = 88.0;
     public static final double ALGAE_CLARITY_GAIN = 2.5;
     public static final long ALGAE_CLARITY_GAP_MS = 4_000L;
 
@@ -101,7 +110,12 @@ public final class AquariumTankStore {
         SEAHORSE("seahorse", "海馬", 72, 96, false, true),
         PUFFER("puffer", "河豚", 96, 120, false, true),
         JELLY("jelly", "水母", 96, 120, false, false),
-        TURTLE("turtle", "海龜", 168, 240, true, false);
+        TURTLE("turtle", "海龜", 168, 240, true, false),
+        // #1572 清潔生物：另計數量，持續讓水質慢慢回升
+        PLECO("pleco", "清道夫", 120, 168, true, true, true),
+        NERITE("nerite", "斑馬螺", 96, 144, true, false, true),
+        AMANO("amano", "大和米蝦", 72, 120, true, false, true),
+        CORY("cory", "鼠魚", 96, 144, true, true, true);
 
         public final String id;
         public final String label;
@@ -109,8 +123,16 @@ public final class AquariumTankStore {
         public final double maxLifespanHours;
         public final boolean bottomFeeder;
         public final boolean fish;
+        /** #1572 清潔生物（不佔一般魚的名額）。 */
+        public final boolean cleaner;
 
         Species(String id, String label, double minH, double maxH, boolean bottomFeeder, boolean fish) {
+            this(id, label, minH, maxH, bottomFeeder, fish, false);
+        }
+
+        Species(String id, String label, double minH, double maxH, boolean bottomFeeder, boolean fish,
+                boolean cleaner) {
+            this.cleaner = cleaner;
             this.id = id;
             this.label = label;
             this.minLifespanHours = minH;
@@ -354,11 +376,70 @@ public final class AquariumTankStore {
     public synchronized int residentCount() {
         int n = 0;
         for (Creature c : state.creatures) {
-            if (!c.visitor && isAlive(c)) {
+            if (!c.visitor && isAlive(c) && !isCleaner(c)) {
                 n++;
             }
         }
         return n;
+    }
+
+    /** #1572 活著的清潔生物數。 */
+    public synchronized int cleanerCount() {
+        int n = 0;
+        for (Creature c : state.creatures) {
+            if (!c.visitor && isAlive(c) && isCleaner(c)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    public static boolean isCleaner(Creature c) {
+        Species s = c == null ? null : Species.of(c.species);
+        return s != null && s.cleaner;
+    }
+
+    /** #1572 n 隻清潔生物每小時讓水質回升多少（遞減，有上限）。 */
+    public static double cleanerGainPerHour(int n) {
+        if (n <= 0) {
+            return 0;
+        }
+        int k = Math.min(n, CLEANER_CAP);
+        return CLEANER_GAIN_MAX_PER_HOUR * (1 - Math.pow(CLEANER_GAIN_FALLOFF, k));
+    }
+
+    /**
+     * #1572 從 v0 經過 hours 小時後的水質：一律每小時掉 {@link #CLARITY_DECAY_PER_HOUR}；
+     * 有清潔生物時，在 {@link #CLEANER_CEILING} 以下另外加上回升量（最多回到天花板），天花板以上只會往下掉。
+     */
+    public static double projectClarity(double v0, double hours, int cleaners) {
+        double h = Math.max(0, hours);
+        double decay = CLARITY_DECAY_PER_HOUR;
+        double net = cleanerGainPerHour(cleaners) - decay;
+        double v = v0;
+        if (v > CLEANER_CEILING) {
+            double toCeil = (v - CLEANER_CEILING) / decay;
+            if (h <= toCeil) {
+                return clampClarity(v - decay * h);
+            }
+            v = CLEANER_CEILING;
+            h -= toCeil;
+        }
+        if (net >= 0) {
+            v = Math.min(CLEANER_CEILING, v + net * h);
+        } else {
+            v = v + net * h;
+        }
+        return clampClarity(v);
+    }
+
+    private static double clampClarity(double v) {
+        return Math.max(CLARITY_FLOOR, Math.min(100.0, v));
+    }
+
+    /** 清潔生物數量要變之前，先把目前水質定錨（之後用新數量往下算）。 */
+    private void anchorClarity(long now) {
+        setClarity(clarity(now), now);
     }
 
     public synchronized int countSpecies(String species) {
@@ -381,8 +462,7 @@ public final class AquariumTankStore {
 
     public synchronized double clarity(long now) {
         double hours = Math.max(0, now - state.clarityAt) / 3_600_000.0;
-        double v = state.clarity - hours * CLARITY_DECAY_PER_HOUR;
-        return Math.max(CLARITY_FLOOR, Math.min(100.0, v));
+        return projectClarity(state.clarity, hours, cleanerCount());
     }
 
     public synchronized int generationFor(String species) {
@@ -401,6 +481,10 @@ public final class AquariumTankStore {
         water.put("clarity", Math.round(clarity * 10.0) / 10.0);
         water.put("clear", clarity >= CLEAR_AT);
         out.put("water", water);
+        Map<String, Object> cleaners = new LinkedHashMap<>();
+        cleaners.put("count", cleanerCount());
+        cleaners.put("cap", CLEANER_CAP);
+        out.put("cleaners", cleaners);
         List<Map<String, Object>> list = new ArrayList<>();
         for (Creature c : state.creatures) {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -439,6 +523,10 @@ public final class AquariumTankStore {
             // #1489 不再有單一物種上限；cap 欄沿用整缸上限，舊版 App（會拿它反灰）只在整缸滿時才停用。
             m.put("cap", CAPACITY);
             m.put("count", countSpecies(s.id));
+            if (s.cleaner) {
+                // #1572 清潔生物另有上限（cleaners.cap）；cap 仍給整缸上限，舊版 App 不會誤反灰
+                m.put("cleaner", true);
+            }
             m.put("generation", generationFor(s.id));
             species.add(m);
         }
@@ -461,7 +549,10 @@ public final class AquariumTankStore {
         if (s == null) {
             return new ReleaseResult(ReleaseOutcome.BAD_REQUEST, "沒有這種魚", null, null, 0);
         }
-        if (residentCount() >= CAPACITY) {
+        if (s.cleaner && cleanerCount() >= CLEANER_CAP) {
+            return new ReleaseResult(ReleaseOutcome.TANK_FULL, "清潔生物滿了（最多 " + CLEANER_CAP + " 隻），等等再放", null, null, 0);
+        }
+        if (!s.cleaner && residentCount() >= CAPACITY) {
             return new ReleaseResult(ReleaseOutcome.TANK_FULL, "魚缸滿了（最多 " + CAPACITY + " 隻），等等再放", null, null, 0);
         }
         String ip = "ip:" + (ipKey == null || ipKey.isBlank() ? "unknown" : ipKey);
@@ -475,6 +566,9 @@ public final class AquariumTankStore {
         markRelease(ip, now);
         if (clientKey != null && !clientKey.isBlank()) {
             markRelease("c:" + clientKey, now);
+        }
+        if (s.cleaner) {
+            anchorClarity(now);
         }
         Creature c = newCreature(s, now, generationFor(s.id));
         if (validSpawn(spawnX) && validSpawn(spawnY)) {
@@ -594,6 +688,13 @@ public final class AquariumTankStore {
         long now = now();
         List<Notice> notices = new ArrayList<>();
         boolean changed = false;
+        for (Creature c : state.creatures) {
+            if (isAlive(c) && !c.visitor && isCleaner(c) && isExpired(c, now)) {
+                // #1572 清潔生物要離開了：先用舊數量把水質算到現在
+                anchorClarity(now);
+                break;
+            }
+        }
         Iterator<Creature> it = state.creatures.iterator();
         while (it.hasNext()) {
             Creature c = it.next();
@@ -779,6 +880,7 @@ public final class AquariumTankStore {
         }
         if (saved.creatures != null) {
             int residents = 0;
+            int cleanersSeen = 0;
             int visitors = 0;
             int deadSeen = 0;
             for (Creature c : saved.creatures) {
@@ -819,6 +921,11 @@ public final class AquariumTankStore {
                         continue;
                     }
                     visitors++;
+                } else if (s.cleaner) {
+                    if (cleanersSeen >= CLEANER_CAP) {
+                        continue;
+                    }
+                    cleanersSeen++;
                 } else {
                     if (residents >= CAPACITY) {
                         continue;

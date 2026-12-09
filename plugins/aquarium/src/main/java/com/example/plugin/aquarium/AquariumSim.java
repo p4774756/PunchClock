@@ -55,6 +55,14 @@ public final class AquariumSim {
         double zTarget;
         double zRethink;
         public double vz;
+        /** #1572 清道夫貼在玻璃上往上爬的高度（離沙地幾格，0 = 在沙地上）、在哪一側玻璃、正在啃的青苔與啃了幾秒。 */
+        public double lift;
+        public int wallSide;
+        Algae chewing;
+        double chew;
+        double liftTarget;
+        /** #1572 鼠魚翻沙的倒數。 */
+        double sift = 2;
 
         public boolean isFull() {
             return full > 0;
@@ -733,7 +741,8 @@ public final class AquariumSim {
             return false;
         }
         if (ALGAE.equals(f.type)) {
-            return "turtle".equals(c.species) || "shrimp".equals(c.species) || "crab".equals(c.species);
+            return "turtle".equals(c.species) || "shrimp".equals(c.species) || "crab".equals(c.species)
+                    || c.cleaner();
         }
         return true;
     }
@@ -743,7 +752,8 @@ public final class AquariumSim {
         if (c == null || type == null || "jelly".equals(c.species)) {
             return false;
         }
-        if ("turtle".equals(c.species) || "shrimp".equals(c.species) || "crab".equals(c.species)) {
+        if ("turtle".equals(c.species) || "shrimp".equals(c.species) || "crab".equals(c.species)
+                || c.cleaner()) {
             return ALGAE.equals(type);
         }
         return SHRIMP.equals(type);
@@ -1058,6 +1068,146 @@ public final class AquariumSim {
         attractFishTo(x, y);
     }
 
+    // ---------------------------------------------------------------- #1572 清潔生物
+
+    /** 啃完一塊青苔要幾秒。 */
+    static final double CLEANER_CHEW_S = 3.0;
+    /** 清道夫在玻璃上爬的速度（格／秒）。 */
+    static final double PLECO_CLIMB_SPEED = 4.0;
+    /** 底棲清潔生物搆得到「沙地上方」青苔的高度。 */
+    static final double CLEANER_FLOOR_REACH = 20;
+    /** 鼠魚多久翻一次沙（秒）。 */
+    static final double CORY_SIFT_MIN = 3.5;
+    static final double CORY_SIFT_SPAN = 4.0;
+    int cleanerAlgaeEaten;
+    int corySifts;
+
+    /** 左右玻璃上清道夫貼著的 x。 */
+    double wallX(int side) {
+        return side < 0 ? 4 : w - 5;
+    }
+
+    /** 青苔在哪一側玻璃（-1 左、1 右、0 不在玻璃上）。 */
+    int wallSideOf(Algae a) {
+        if (a.x <= 14) {
+            return -1;
+        }
+        if (a.x >= w - 15) {
+            return 1;
+        }
+        return 0;
+    }
+
+    /** 清潔生物能去啃的青苔：清道夫可以爬玻璃，其他只吃沙地上方那一圈。 */
+    Algae cleanerAlgaeFor(Swimmer s) {
+        Algae best = null;
+        double bd = Double.MAX_VALUE;
+        boolean pleco = "pleco".equals(s.creature.species);
+        for (Algae a : algae) {
+            boolean low = floor - a.y <= CLEANER_FLOOR_REACH;
+            boolean wall = wallSideOf(a) != 0;
+            if (!low && !(pleco && wall)) {
+                continue;
+            }
+            if ("nerite".equals(s.creature.species) || pleco) {
+                double tx = pleco && wall ? wallX(wallSideOf(a)) : a.x;
+                double d = Math.abs(tx - s.x);
+                if (d < bd) {
+                    bd = d;
+                    best = a;
+                }
+            }
+        }
+        return best;
+    }
+
+    /**
+     * 清潔生物的行為；回傳 true 代表這一格已經處理完移動（清道夫正貼在玻璃上）。
+     * 清道夫和斑馬螺去啃青苔、清道夫會爬上左右玻璃；鼠魚隔一陣子在沙底翻找冒小泡；大和米蝦撿沉底的飼料（一般底棲覓食）。
+     */
+    boolean stepCleaner(Swimmer s, double dt) {
+        AquariumState.Creature c = s.creature;
+        if ("cory".equals(c.species)) {
+            s.sift -= dt;
+            if (s.sift <= 0) {
+                s.sift = CORY_SIFT_MIN + rnd.nextDouble() * CORY_SIFT_SPAN;
+                corySifts++;
+                for (int i = 0; i < 2 && bubbles.size() < MAX_BUBBLES; i++) {
+                    bubbles.add(new Bubble(clamp(s.x + s.dir * 5 + i, 2, w - 3), floor - 1 - i, rnd.nextDouble() * 6.28, 0));
+                }
+            }
+            return false;
+        }
+        boolean pleco = "pleco".equals(c.species);
+        if (!pleco && !"nerite".equals(c.species)) {
+            return false;
+        }
+        if (s.chewing != null && !algae.contains(s.chewing)) {
+            // 被別人刷掉了
+            s.chewing = null;
+            s.chew = 0;
+            s.liftTarget = 0;
+        }
+        if (pleco && (s.lift > 0 || s.liftTarget > 0)) {
+            s.x = wallX(s.wallSide);
+            s.vx = 0;
+            s.vy = 0;
+            s.dir = s.wallSide < 0 ? -1 : 1;
+            double d = s.liftTarget - s.lift;
+            if (Math.abs(d) > 0.5) {
+                s.lift = clamp(s.lift + Math.signum(d) * Math.min(Math.abs(d), PLECO_CLIMB_SPEED * dt), 0, floor - 8);
+            } else {
+                s.lift = s.liftTarget;
+                if (s.chewing != null) {
+                    s.chew += dt;
+                    if (s.chew >= CLEANER_CHEW_S) {
+                        eatAlgae(s.chewing);
+                        cleanerAlgaeEaten++;
+                        s.chewing = null;
+                        s.chew = 0;
+                        s.liftTarget = 0;
+                    }
+                }
+            }
+            if (s.lift <= 0 && s.liftTarget <= 0) {
+                s.lift = 0;
+                s.x = clamp(s.wallSide < 0 ? s.x + 3 : s.x - 3, 3, w - 4);
+                pickTarget(s);
+                return false;
+            }
+            s.y = floor - s.lift;
+            return true;
+        }
+        Algae a = s.chewing != null ? s.chewing : cleanerAlgaeFor(s);
+        if (a == null) {
+            return false;
+        }
+        int side = wallSideOf(a);
+        boolean climb = pleco && side != 0 && floor - a.y > CLEANER_FLOOR_REACH;
+        double tx = climb ? wallX(side) : a.x;
+        s.tx = clamp(tx, 3, w - 4);
+        s.ty = floor;
+        s.retarget = Math.max(s.retarget, 1.0);
+        if (Math.abs(s.x - tx) < 2.5) {
+            s.chewing = a;
+            if (climb) {
+                s.wallSide = side;
+                s.liftTarget = clamp(floor - a.y, 1, floor - 8);
+                return true;
+            }
+            s.vx *= 0.5;
+            s.chew += dt;
+            if (s.chew >= CLEANER_CHEW_S) {
+                eatAlgae(a);
+                cleanerAlgaeEaten++;
+                s.chewing = null;
+                s.chew = 0;
+                pickTarget(s);
+            }
+        }
+        return false;
+    }
+
     /** 往前推 dt 秒（建議 ≤ 0.2）。 */
     public void step(double dt) {
         clock += dt;
@@ -1281,12 +1431,15 @@ public final class AquariumSim {
             stepCorpse(s, dt);
             return;
         }
+        if (c.cleaner() && stepCleaner(s, dt)) {
+            return;
+        }
         stepFullness(s, dt);
         s.puff = Math.max(0, s.puff - dt);
         s.boost = Math.max(0, s.boost - dt);
         s.enter = Math.max(0, s.enter - dt);
         // #1470 吃飽了就不搶食，慢慢游、上下輕晃
-        Food target = c.drifter() || s.isFull() || s.enter > 0 ? null : nearestFood(s);
+        Food target = c.drifter() || s.isFull() || s.enter > 0 || s.chewing != null ? null : nearestFood(s);
         s.solo = Math.max(0, s.solo - dt);
         boolean inSchool = target == null && s.slot >= 0 && s.enter <= 0 && s.solo <= 0;
         if (target != null) {
@@ -1398,7 +1551,14 @@ public final class AquariumSim {
                 return 5;
             case "crab":
             case "shrimp":
+            case "amano":
                 return 6;
+            case "nerite":
+                return 2;
+            case "pleco":
+                return 4;
+            case "cory":
+                return 7;
             case "seahorse":
                 return 6;
             case "puffer":
@@ -1738,7 +1898,11 @@ public final class AquariumSim {
             }
             for (int j = i + 1; j < n; j++) {
                 Swimmer b = order.get(j);
-                if (b.creature.dead()) {
+                if (b.creature.dead() || a.lift > 0 || b.lift > 0) {
+                    continue;
+                }
+                if (a.creature.cleaner() || b.creature.cleaner()) {
+                    // #1572 清潔生物小小的、貼著沙地慢慢走，可以從別的生物前後經過，不會卡住
                     continue;
                 }
                 boolean aFloor = a.creature.bottomDweller() || "snail".equals(a.creature.species);

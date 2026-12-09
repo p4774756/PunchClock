@@ -95,6 +95,8 @@ public final class AquariumPanel extends JPanel {
         {"tetra", "燈魚"}, {"clown", "小丑魚"}, {"angelfish", "神仙魚"}, {"tang", "黃倒吊"},
         {"seahorse", "海馬"}, {"puffer", "河豚"}, {"jelly", "水母"}, {"turtle", "海龜"},
         {"shrimp", "小蝦"}, {"crab", "小蟹"},
+        // #1572 清潔生物（另計數量，不佔一般魚名額）
+        {"pleco", "清道夫"}, {"nerite", "斑馬螺"}, {"amano", "大和米蝦"}, {"cory", "鼠魚"},
     };
     static final long QUIET_MSG_MS = 4_000L;
     /** #1459 飼料圖示 8×8 放大 2 倍、生物圖示 22×16 放大 2 倍。 */
@@ -564,7 +566,7 @@ public final class AquariumPanel extends JPanel {
         String text;
         if (live && !failed) {
             text = "共養缸 · " + state.aliveCount() + "/" + state.cap + " 隻 · "
-                    + waterText(state);
+                    + cleanerText(state) + " · " + waterText(state);
         } else if (live) {
             text = "連線暫時失敗，顯示上次的魚缸 · " + state.aliveCount() + " 隻";
         } else {
@@ -585,6 +587,16 @@ public final class AquariumPanel extends JPanel {
     /** 整缸是否已到總數上限（只看總數，不看魚種）。 */
     boolean tankFull() {
         return state.residentCount() >= state.cap;
+    }
+
+    /** #1572 這個物種現在放不放得下：清潔生物看清潔上限，其他看整缸總數。 */
+    boolean fullFor(String species) {
+        return AquariumState.isCleaner(species) ? state.cleanersFull() : tankFull();
+    }
+
+    /** #1572 狀態列的「清潔 3/6」。 */
+    static String cleanerText(AquariumState s) {
+        return "清潔 " + s.cleanerCount() + "/" + s.cleanerCap;
     }
 
     static String releaseSpeciesLabel(String id) {
@@ -757,7 +769,11 @@ public final class AquariumPanel extends JPanel {
             showQuiet("連上魚缸後就能放魚");
             return;
         }
-        if (tankFull()) {
+        if (AquariumState.isCleaner(selectedRelease) && state.cleanersFull()) {
+            showQuiet("清潔生物滿了（" + state.cleanerCount() + "/" + state.cleanerCap + " 隻），等有空位再放");
+            return;
+        }
+        if (!AquariumState.isCleaner(selectedRelease) && tankFull()) {
             showQuiet("魚缸滿了（" + state.residentCount() + "/" + state.cap + " 隻），等有空位再放");
             return;
         }
@@ -765,6 +781,10 @@ public final class AquariumPanel extends JPanel {
         if (api == null) {
             showQuiet("連上魚缸後就能放魚");
             return;
+        }
+        if (AquariumReleaseCoords.floorOnly(selectedRelease)) {
+            // #1572 螺和米蝦只能放在缸底沙地
+            y = sim.floor();
         }
         double[] norm = AquariumReleaseCoords.normFromWorld(x, y, sim.width(), sim.height());
         String species = selectedRelease;
@@ -2107,6 +2127,13 @@ public final class AquariumPanel extends JPanel {
         applyFetched(s);
     }
 
+    /** 放魚預覽位置（畫布格座標，測試截圖用）。 */
+    void setReleaseGhostForTests(double x, double y, String species) {
+        selectReleaseSpecies(species);
+        releaseGhostX = x;
+        releaseGhostY = y;
+    }
+
     /**
      * 依目前畫布大小換成整數倍像素格，讓畫面鋪滿分頁、不留黑邊。
      * 格數對齊網頁 {@code pixelScaleFor}：最小邊約每 150 邏輯像素 2 格起跳。
@@ -2447,7 +2474,8 @@ public final class AquariumPanel extends JPanel {
             int pw = Math.max(1, canvas.getWidth());
             int ph = Math.max(1, canvas.getHeight());
             int gx = (int) Math.round(releaseGhostX / pw * vw);
-            int gy = (int) Math.round(releaseGhostY / ph * vh);
+            double ghostY = AquariumReleaseCoords.floorOnly(selectedRelease) ? sim.floor() - 2 : releaseGhostY;
+            int gy = (int) Math.round(ghostY / ph * vh);
             AquariumArt.paintPlacementGhost(g, selectedRelease, gx, gy, time, vw / (double) pw);
         }
     }
