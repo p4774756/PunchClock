@@ -37,6 +37,8 @@
              刻意不用 project.build.outputTimestamp：發版時 versions:set 會把它改成當下時間。 -->
         <syshelper.plugin.outputTimestamp>2026-12-01T00:00:00Z</syshelper.plugin.outputTimestamp>
         <syshelper.plugin.minCoreVersion>4.0.0</syshelper.plugin.minCoreVersion>
+        <!-- 預設 2。用到 com.example.plugin.ui 的狀態色元件（#1557，API v4）的外掛，要把自己的 apiVersion 設成 4，
+             且 minCoreVersion 設成含此 API 的主程式版本；沒用到的外掛不必改，照樣載入。 -->
         <syshelper.plugin.apiVersion>2</syshelper.plugin.apiVersion>
         <syshelper.plugin.version>1.0.0</syshelper.plugin.version>
         <!-- 預設與 id 相同；個別外掛可設中性檔名（#1389），id 仍寫在 syshelper-plugin.properties。 -->

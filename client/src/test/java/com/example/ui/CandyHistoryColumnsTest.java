@@ -84,7 +84,7 @@ public class CandyHistoryColumnsTest {
     }
 
     @Test
-    public void selectedRowIsWhiteOnNavyAndStatusColorsAreReadableOnWhite() throws Exception {
+    public void selectedRowIsNavyAndStatusColorsAreReadableOnWhite() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             DefaultListModel<String> model = new DefaultListModel<>();
             model.addElement(line("失敗", "x", ""));
@@ -104,6 +104,24 @@ public class CandyHistoryColumnsTest {
             view.paint(image.createGraphics());
             assertEquals(CandyTheme.ROW_SELECT.getRGB(), image.getRGB(2, 4));
         });
+    }
+
+    @Test
+    public void statusColoursStayReadableOnSelectedHoverAndStripedRows() {
+        java.awt.Color[] fills = {java.awt.Color.WHITE, CandyHistoryColumns.ROW_ODD, CandyHistoryColumns.ROW_HOVER,
+                CandyTheme.ROW_SELECT};
+        for (java.awt.Color fill : fills) {
+            for (String status : new String[] {"成功", "失敗", "略過"}) {
+                java.awt.Color fg = CandyHistoryColumns.statusTextColor(status, fill);
+                assertTrue(status + " on " + fill + " = " + contrast(fg, fill), contrast(fg, fill) >= 4.5);
+            }
+        }
+        // 選取（深藍底）時成功仍偏綠、失敗仍偏紅，不是一律變白
+        java.awt.Color ok = CandyHistoryColumns.statusTextColor("成功", CandyTheme.ROW_SELECT);
+        java.awt.Color bad = CandyHistoryColumns.statusTextColor("失敗", CandyTheme.ROW_SELECT);
+        assertTrue(ok.getGreen() > ok.getRed() && ok.getGreen() > ok.getBlue());
+        assertTrue(bad.getRed() > bad.getGreen() && bad.getRed() > bad.getBlue());
+        assertEquals(CandyHistoryColumns.STATUS_OK, CandyHistoryColumns.statusTextColor("成功", java.awt.Color.WHITE));
     }
 
     @Test
