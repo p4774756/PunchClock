@@ -4,9 +4,36 @@ SysHelper 分成**主程式**和**外掛**兩種發版。外掛可以自己發�
 
 ## 外掛發版（只改了外掛）
 
-1. 把外掛 `plugins/<模組>/pom.xml` 的 `syshelper.plugin.version` 往上加（例如 `1.1.0` → `1.2.0`），跟程式一起合併進 `main`。
-   - 版號沒加但內容有變，發版會失敗；版號比現有的舊也會失敗。
-   - 外掛需要較新的主程式時，記得一併調整 `syshelper.plugin.minCoreVersion`，舊主程式就不會裝到它。
+### 自動發版（#1601，建議）
+
+1. 在同一個 PR 裡：
+   - 把外掛 `plugins/<模組>/pom.xml` 的 `syshelper.plugin.version` 往上加（例如 `1.1.0` → `1.2.0`）。
+     版號沒加但內容有變，發版會失敗；版號比現有的舊也會失敗。
+     外掛需要較新的主程式時，一併調整 `syshelper.plugin.minCoreVersion`，舊主程式就不會裝到它。
+   - 在 `plugins/<模組>/RELEASE_NOTES.md` **最上面**加這個版本的繁體中文條列，一行一條、以 `- ` 開頭：
+
+     ```markdown
+     ## 1.2.0
+
+     - 可以多選欄位一次刪除
+     - 修正儲存後欄位位置偏移
+     ```
+
+     升版但沒寫這段，PR 的 `Java` CI 會失敗並提示怎麼補（`scripts/plugin-auto-release.py check-notes`）。這段會原封不動變成 tag 訊息，
+     再進 `plugins.json` 的 `notes`（見下面「Release plugin 做了什麼」）。
+2. 合併進 `main`。`Java` CI 通過後，`Auto release plugins` workflow（`.github/workflows/auto-release-plugin.yml`）會自動：
+   - 比對 pom 版號與 `plugins` Release 的 `plugins.json`：比清單新，而且 tag `plugin-<id>-v<版號>` 還不存在，就發版；
+   - 用 `RELEASE_NOTES.md` 最上面一段當訊息打 annotated tag、推上去，再執行下面的 `Release plugin`；
+   - 一次合併多個外掛升版時依序處理，等上一個 `Release plugin` 跑完才發下一個，不會互相覆蓋 `plugins.json`。
+3. 不會發的情況（workflow 摘要與 log 會寫原因）：
+   - **tag 已存在**：跳過，避免重複發版。若 tag 已推但 `Release plugin` 失敗，修好後到 Actions 手動執行 `Release plugin`（Run workflow 時 ref 選這個 tag、`plugin` 填外掛 id）。
+   - **`minCoreVersion` 比最新已發佈的主程式新**：留一則 notice 就結束（外掛會需要新主程式才能裝）。主程式發版完成後，同一個 workflow 會自動再跑一次並補發。
+   - **升版沒寫說明**：workflow 失敗並標出是哪個外掛。
+4. 想先看會發哪些、不真的發：Actions → `Auto release plugins` → Run workflow → 勾 `dry_run`（可再填 `plugin` 只看一個外掛）。
+
+### 手動發版（照舊可用）
+
+1. 照上面把 `syshelper.plugin.version` 往上加並合併。
 2. 在 `main` 上打 annotated tag，tag 訊息寫繁體中文的更新重點（會顯示在「SysHelper 外掛」Release 說明）：
 
    ```sh
@@ -16,7 +43,11 @@ SysHelper 分成**主程式**和**外掛**兩種發版。外掛可以自己發�
    ```
 
    tag 格式是 `plugin-<外掛 id>-v<版號>`，外掛 id 是 pom 裡的 `syshelper.plugin.id`（例如 `pdf-tagger`、`pixel-aquarium`、`json-sql-formatter`、`schedule`），不一定等於資料夾名稱。
-3. `Release plugin` workflow（`.github/workflows/release-plugin.yml`）會：
+   自動發版也是走這條路，只是由 workflow 代替人打 tag。
+
+### Release plugin 做了什麼
+
+`Release plugin` workflow（`.github/workflows/release-plugin.yml`）會：
    - 確認 tag 版號等於 pom 版號，只建那一個外掛；
    - 把 jar 以帶版號的檔名（例如 `syshelper-plugin-pdf-tagger-1.2.0.jar`）上傳到固定的 [`plugins` Release](https://github.com/p4774756/PunchClock/releases/tag/plugins)；
    - 合併更新那裡的 `plugins.json`：其他外掛保留，`core` 區段照抄最新主程式 Release 的清單；
@@ -24,7 +55,8 @@ SysHelper 分成**主程式**和**外掛**兩種發版。外掛可以自己發�
      `plugins` Release 頁面依外掛分段顯示，App 的「設定 → 外掛」按「檢查更新」後，有新版的外掛列下方會顯示該外掛自己的說明。
      主程式發版不動任何外掛說明；舊清單沒有 `notes` 的項目，合併時會依 `plugin-<id>-v<版號>` tag 訊息自動補上；舊版 App 不認得 `notes` 欄位，行為不變；
    - 不會建立或改動 latest Release。
-4. 檢查：<https://github.com/p4774756/PunchClock/releases/download/plugins/plugins.json> 出現新版號；開連線的 App 透過網站 `/api/client-update/plugins.json`，約 3 分鐘內就看得到。
+
+檢查：<https://github.com/p4774756/PunchClock/releases/download/plugins/plugins.json> 出現新版號；開連線的 App 透過網站 `/api/client-update/plugins.json`，約 3 分鐘內就看得到。
 
 也可以在 GitHub Actions 手動執行 `Release plugin`，`plugin` 填外掛 id（用所選分支的 pom 版號發版），或填 `all`：把最新主程式 Release 附的外掛全部同步到 `plugins` Release（第一次建立或修復用）。
 

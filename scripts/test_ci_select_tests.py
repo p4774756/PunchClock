@@ -93,6 +93,8 @@ class SelectTests(unittest.TestCase):
         self.assertEqual((mode, out["run_verify_deploy"], out["run_maven"]), ("none", "true", "false"))
         _, _, _, _, out = run(["scripts/ci-select-tests.py"])
         self.assertEqual(out["run_ci_select"], "true")
+        mode, _, _, _, out = run(["scripts/plugin-auto-release.py"])
+        self.assertEqual((mode, out["run_plugin_release"], out["run_maven"]), ("none", "true", "false"))
 
     def test_release_merge_script_needs_no_maven(self):
         self.assertEqual(run(["scripts/plugins-release-merge.sh"])[0], "none")

@@ -204,7 +204,7 @@ final class MavenRunner {
             return (System.nanoTime() - startNanos) / 1e9;
         }
 
-        /** 結束整個程序樹：先溫和結束子孫與本體，3 秒後還在就強制。 */
+        /** 結束整個程序樹：先溫和結束子孫與本體，3 秒後還在就強制；回來前確認子孫都已結束（最多再等 5 秒）。 */
         void stop() {
             stopped = true;
             List<ProcessHandle> kids = new ArrayList<>();
@@ -227,6 +227,35 @@ final class MavenRunner {
             for (ProcessHandle k : kids) {
                 if (k.isAlive()) {
                     k.destroyForcibly();
+                }
+            }
+            // #1600 destroyForcibly 只送出結束要求，不會等程序真的結束；
+            // 這裡有上限地等子孫結束，stop() 回來時整個程序樹才算停了。
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (System.nanoTime() < deadline) {
+                boolean anyAlive = false;
+                for (ProcessHandle k : kids) {
+                    if (k.isAlive()) {
+                        k.destroyForcibly();
+                        anyAlive = true;
+                    }
+                }
+                List<ProcessHandle> late = new ArrayList<>();
+                process.descendants().forEach(late::add);
+                for (ProcessHandle k : late) {
+                    if (k.isAlive()) {
+                        k.destroyForcibly();
+                        anyAlive = true;
+                    }
+                }
+                if (!anyAlive && !process.isAlive()) {
+                    return;
+                }
+                try {
+                    Thread.sleep(20);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
                 }
             }
         }

@@ -1,0 +1,158 @@
+# #1601 外掛升版後自動發版。
+#
+# 觸發：main 的 Java CI 成功、或主程式 v* 發版完成（補發因 minCoreVersion 太新而等待的外掛），也可手動執行。
+# 做法（scripts/plugin-auto-release.py plan 依「狀態」判斷，所以重跑、補發都安全）：
+#   - pom 的 syshelper.plugin.version 比 plugins Release 的 plugins.json 新，而且 tag plugin-<id>-v<版號> 還不存在 → 發版
+#   - minCoreVersion 比最新已發佈的主程式新 → 不發，留 notice，等主程式發版後的下一次執行再補
+#   - tag 已存在 → 跳過（不重複發版）
+# 發版 = 用 plugins/<模組>/RELEASE_NOTES.md 最上面一段當 tag 訊息打 annotated tag，推上去，
+# 再 dispatch 既有的 release-plugin workflow 在這個 tag 上執行（GITHUB_TOKEN 推的 tag 不會觸發別的 workflow，
+# 所以要明確 dispatch）。一次合併多個外掛升版時依序處理：等上一個 release-plugin 跑完才發下一個，
+# 不會互相覆蓋 plugins.json。手動推 plugin-<id>-v<版號> tag 的老方式照舊可用。
+# 詳見 docs/releasing.md。
+
+name: Auto release plugins
+
+on:
+  workflow_run:
+    workflows: ["Java", "Package desktop installers"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: "只處理這個外掛 id（空白＝全部）"
+        required: false
+        default: ""
+        type: string
+      dry_run:
+        description: "只列出會發哪些外掛，不打 tag、不發版"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: auto-release-plugins
+  cancel-in-progress: false
+
+jobs:
+  auto-release:
+    # Java CI：只看 main 的 push；主程式發版：只看 v* tag 的 push。
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+       ((github.event.workflow_run.name == 'Java' && github.event.workflow_run.head_branch == 'main') ||
+        (github.event.workflow_run.name == 'Package desktop installers' &&
+         startsWith(github.event.workflow_run.head_branch, 'v'))))
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DRY_RUN: ${{ inputs.dry_run }}
+      ONLY_PLUGIN: ${{ inputs.plugin }}
+    steps:
+      - name: Pick the commit to release from
+        id: sha
+        env:
+          TRIGGER_NAME: ${{ github.event.workflow_run.name }}
+          TRIGGER_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          # Java CI 觸發：用剛通過的那個 commit。其他情況：用 main 上最近一次通過 Java CI 的 commit，
+          # 不會把還沒測過的程式發出去。
+          if [[ "$TRIGGER_NAME" == "Java" && -n "$TRIGGER_SHA" ]]; then
+            SHA="$TRIGGER_SHA"
+          else
+            SHA="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow java.yml --branch main --event push \
+              --status success --limit 1 --json headSha -q '.[0].headSha')"
+          fi
+          if [[ -z "$SHA" ]]; then echo "找不到 main 上通過 Java CI 的 commit" >&2; exit 1; fi
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "發版用的 commit：$SHA"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.sha.outputs.sha }}
+          fetch-depth: 0
+
+      - name: Plan
+        id: plan
+        run: |
+          git fetch --tags --force --quiet origin
+          mkdir -p work
+          LATEST_CORE="$(gh release view --json tagName -q .tagName)"
+          echo "最新主程式：$LATEST_CORE"
+          gh release download plugins -p plugins.json -O work/plugins.json 2>/dev/null || echo "plugins Release 還沒有 plugins.json，當作空清單"
+          set +e
+          python3 scripts/plugin-auto-release.py plan --manifest work/plugins.json --latest-core "$LATEST_CORE" \
+            --only "$ONLY_PLUGIN" --json-out work/plan.json | tee work/plan.txt
+          PLAN_RC="${PIPESTATUS[0]}"
+          set -e
+          {
+            echo '### 外掛自動發版'
+            echo ''
+            echo "發版用的 commit：\`${{ steps.sha.outputs.sha }}\`，最新主程式：\`$LATEST_CORE\`"
+            echo ''
+            echo '```'
+            cat work/plan.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          while IFS= read -r line; do
+            case "$line" in
+              wait-core*) echo "::notice title=等主程式發版::${line#wait-core}" ;;
+              missing-notes*|error*) echo "::error title=外掛發版說明::$line" ;;
+            esac
+          done < work/plan.txt
+          echo "plan_rc=$PLAN_RC" >> "$GITHUB_OUTPUT"
+
+      - name: Release
+        env:
+          SHA: ${{ steps.sha.outputs.sha }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mapfile -t TODO < <(jq -r '.[] | select(.action == "release") | .id + " " + .module + " " + .version' work/plan.json)
+          if [[ ${#TODO[@]} -eq 0 ]]; then
+            echo "沒有需要發版的外掛"
+          fi
+          for item in "${TODO[@]}"; do
+            read -r ID MODULE VERSION <<< "$item"
+            TAG="plugin-${ID}-v${VERSION}"
+            python3 scripts/plugin-auto-release.py notes "$MODULE" "$VERSION" > "work/${ID}.notes.txt"
+            echo "=== $TAG"
+            cat "work/${ID}.notes.txt"
+            if [[ "$DRY_RUN" == "true" ]]; then
+              echo "[dry-run] 不打 tag、不發版"
+              continue
+            fi
+            git tag -a "$TAG" -F "work/${ID}.notes.txt" "$SHA"
+            git push origin "refs/tags/$TAG"
+            START="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            gh workflow run release-plugin.yml --ref "$TAG" -f plugin="$ID"
+            # 找到剛剛 dispatch 的那次執行，等它跑完才發下一個外掛（release-plugin 同時只會留一個排隊）
+            RUN_ID=""
+            for _ in $(seq 1 30); do
+              sleep 4
+              RUN_ID="$(gh run list --workflow release-plugin.yml --event workflow_dispatch --limit 10 \
+                --json databaseId,headBranch,createdAt \
+                | jq -r --arg tag "$TAG" --arg start "$START" \
+                  '[.[] | select(.headBranch == $tag or .createdAt >= $start)] | .[0].databaseId // empty')"
+              [[ -n "$RUN_ID" ]] && break
+            done
+            if [[ -z "$RUN_ID" ]]; then
+              echo "找不到 $TAG 的 Release plugin 執行；請到 Actions 手動執行 Release plugin（ref 選 $TAG、plugin 填 $ID）" >&2
+              exit 1
+            fi
+            echo "Release plugin 執行：$RUN_ID"
+            if ! gh run watch "$RUN_ID" --exit-status --interval 15; then
+              echo "$TAG 的 Release plugin 失敗（tag 已推）。修好後到 Actions 手動重跑 Release plugin（ref 選 $TAG、plugin 填 $ID）；後面的外掛不會再自動發，請先處理這個。" >&2
+              exit 1
+            fi
+          done
+
+      - name: Fail on missing release notes
+        if: steps.plan.outputs.plan_rc != '0'
+        run: |
+          echo "有外掛升版但沒寫 RELEASE_NOTES.md（或版號格式錯誤），詳見上面的 Plan 步驟。" >&2
+          exit 1
