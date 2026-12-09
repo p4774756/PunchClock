@@ -13,7 +13,7 @@ public final class GitToolsPlugin implements SysHelperPlugin {
     public static final String ID = "git-tools";
     public static final String TITLE = "Git 快捷與 Patch";
     public static final String NAV_LABEL = "Git";
-    public static final String TOOLTIP = "查看多個本機 Git 專案的分支、變更與歷史線圖，切換分支、fetch／pull，匯出與套用 patch";
+    public static final String TOOLTIP = "查看多個本機 Git 專案的分支、變更差異與歷史線圖，勾選檔案 commit、push，切換分支、fetch／pull，patch 匯出套用，以及執行 Maven 指令";
 
     private GitPanel panel;
 

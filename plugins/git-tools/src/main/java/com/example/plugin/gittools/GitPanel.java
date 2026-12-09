@@ -53,6 +53,7 @@ public final class GitPanel extends JPanel {
     static final String RUNNING_TEXT = "執行中…";
     static final String STATUS_TAB = "狀態與操作";
     static final String HISTORY_TAB = "歷史";
+    static final String BUILD_TAB = "建置指令";
     static final String SYNC_GROUP = "同步";
     static final String PATCH_GROUP = "Patch 搬移";
     static final String COMMIT_HINT = "HEAD、分支名或 hash";
@@ -94,6 +95,8 @@ public final class GitPanel extends JPanel {
     private final JTextArea log = new JTextArea();
     private final CandyTextField commitField = new HintField(COMMIT_HINT, 14);
     private final GitHistoryPanel history;
+    /** 「建置指令」分頁（#1571）。 */
+    private final MavenPanel maven;
     private final javax.swing.JTabbedPane tabs = new javax.swing.JTabbedPane();
     /** 歷史分頁要不要重讀（換專案／重新整理後，等使用者切到歷史分頁才讀）。 */
     private boolean historyStale = true;
@@ -364,6 +367,10 @@ public final class GitPanel extends JPanel {
         tabs.setOpaque(false);
         tabs.addTab(STATUS_TAB, center);
         tabs.addTab(HISTORY_TAB, history);
+        maven = new MavenPanel(this.prefs);
+        maven.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
+        tabs.addTab(BUILD_TAB, maven);
+        tabs.setToolTipTextAt(2, "在這個專案執行 Maven 指令");
         tabs.setToolTipTextAt(0, "目前分支、未提交變更、同步與 patch");
         tabs.setToolTipTextAt(1, "提交歷史與分支線圖（只讀）");
         tabs.addChangeListener(e -> {
@@ -672,10 +679,22 @@ public final class GitPanel extends JPanel {
         refresh(false);
     }
 
+    private Path mavenProject;
+
+    /** 建置分頁跟著選中的專案走（換專案時，其他專案正在跑的建置繼續跑）。 */
+    private void syncMavenProject() {
+        Path dir = projectList.getSelectedValue();
+        if (!java.util.Objects.equals(dir, mavenProject)) {
+            mavenProject = dir;
+            maven.setProject(dir);
+        }
+    }
+
     /** @param announce true＝使用者按下按鈕：輸出區寫「執行中…」；選專案時的自動刷新不寫。 */
     private void refresh(boolean announce) {
         Path dir = projectList.getSelectedValue();
         markHistoryStale();
+        syncMavenProject();
         if (dir == null) {
             setRepoActionsEnabled(false);
             return;
@@ -1287,7 +1306,12 @@ public final class GitPanel extends JPanel {
     public void stop() {
         worker.shutdownNow();
         diffWorker.shutdownNow();
+        maven.stopAll();
         history.stop();
+    }
+
+    MavenPanel mavenForTest() {
+        return maven;
     }
 
     GitHistoryPanel historyForTest() {
