@@ -142,7 +142,7 @@ public class HomeIllustrationRoutesTest {
     @Test
     public void seededManifestServesRealisticIllustrationsWithHashes() throws Exception {
         JsonArray list = manifest();
-        assertEquals(5, list.size());
+        assertEquals(6, list.size());
         List<String> ids = new ArrayList<>();
         for (int i = 0; i < list.size(); i++) {
             JsonObject o = list.get(i).getAsJsonObject();
@@ -157,7 +157,7 @@ public class HomeIllustrationRoutesTest {
             BufferedImage t = ImageIO.read(new ByteArrayInputStream(thumb.body()));
             assertTrue(t.getWidth() <= HomeIllustrationStore.THUMB_W && t.getHeight() <= HomeIllustrationStore.THUMB_H);
         }
-        assertEquals(List.of("h", "r2-2", "r2-4", "r4-4", "blue-satin"), ids);
+        assertEquals(List.of("h", "r2-2", "r2-4", "r4-4", "blue-satin", "pool-sun"), ids);
         assertEquals("加油女孩（紅衣）", list.get(0).getAsJsonObject().get("title").getAsString());
         // 已退掉的動漫風櫻花公園（d）、加班夜景（f）不在圖庫
         assertEquals(404, get(HomeIllustrationRoutes.FILE_PREFIX + "d.jpg").statusCode());
@@ -171,11 +171,11 @@ public class HomeIllustrationRoutesTest {
     public void seedingIsIdempotentAndDeletedSeedsStayDeleted() throws Exception {
         HomeIllustrationStore again = new HomeIllustrationStore(dir);
         assertEquals(0, again.seedFromClasspath());
-        assertEquals(5, again.list().size());
+        assertEquals(6, again.list().size());
         assertTrue(again.delete("r2-4").ok);
         HomeIllustrationStore reopened = new HomeIllustrationStore(dir);
         assertEquals(0, reopened.seedFromClasspath());
-        assertEquals(4, reopened.list().size());
+        assertEquals(5, reopened.list().size());
     }
 
     @Test
@@ -185,12 +185,12 @@ public class HomeIllustrationRoutesTest {
         Files.createDirectories(existing);
         Files.writeString(existing.resolve("seeded.json"), "[\"h\",\"r2-2\",\"r2-4\",\"r4-4\"]");
         HomeIllustrationStore upgraded = new HomeIllustrationStore(existing);
-        assertEquals(1, upgraded.seedFromClasspath());
+        assertEquals(2, upgraded.seedFromClasspath());
         List<String> ids = new ArrayList<>();
         for (HomeIllustrationStore.Item item : upgraded.list()) {
             ids.add(item.id);
         }
-        assertEquals(List.of("blue-satin"), ids);
+        assertEquals(List.of("blue-satin", "pool-sun"), ids);
         assertEquals(0, upgraded.seedFromClasspath());
     }
 
@@ -202,7 +202,7 @@ public class HomeIllustrationRoutesTest {
                         URI.create(base + HomeIllustrationRoutes.ADMIN_PATH + "/h")).DELETE()
                 .timeout(Duration.ofSeconds(5)).build(), HttpResponse.BodyHandlers.ofString());
         assertEquals(401, del.statusCode());
-        assertEquals(5, manifest().size());
+        assertEquals(6, manifest().size());
     }
 
     @Test
@@ -214,8 +214,8 @@ public class HomeIllustrationRoutesTest {
         assertEquals(HomeIllustrationStore.TARGET_W, item.get("width").getAsInt());
         assertEquals(HomeIllustrationStore.TARGET_H, item.get("height").getAsInt());
         JsonArray list = manifest();
-        assertEquals(6, list.size());
-        assertEquals(id, list.get(5).getAsJsonObject().get("id").getAsString());
+        assertEquals(7, list.size());
+        assertEquals(id, list.get(6).getAsJsonObject().get("id").getAsString());
         HttpResponse<byte[]> full = get(HomeIllustrationRoutes.FILE_PREFIX + id + ".jpg");
         assertEquals(200, full.statusCode());
         BufferedImage img = ImageIO.read(new ByteArrayInputStream(full.body()));
@@ -233,7 +233,7 @@ public class HomeIllustrationRoutesTest {
         assertEquals("夕陽海邊", list.get(0).getAsJsonObject().get("title").getAsString());
         assertEquals("h", list.get(1).getAsJsonObject().get("id").getAsString());
         assertEquals(200, adminJson("DELETE", HomeIllustrationRoutes.ADMIN_PATH + "/" + id, null).statusCode());
-        assertEquals(5, manifest().size());
+        assertEquals(6, manifest().size());
         assertEquals(404, get(HomeIllustrationRoutes.FILE_PREFIX + id + ".jpg").statusCode());
         assertFalse(Files.exists(dir.resolve("originals").resolve(id + ".png")));
     }
@@ -242,7 +242,7 @@ public class HomeIllustrationRoutesTest {
     public void rejectsNonImages() throws Exception {
         HttpResponse<String> res = upload("壞檔", "<svg></svg>".getBytes(StandardCharsets.UTF_8), "x.svg", true, true);
         assertEquals(415, res.statusCode());
-        assertEquals(5, manifest().size());
+        assertEquals(6, manifest().size());
     }
 
     @Test
