@@ -11,7 +11,7 @@
 #   keep       主程式發版順手同步：遇到上述情況保留清單原本的項目
 #
 # 會：確保 plugins Release 存在（不標 latest）→ 下載目前清單 → 合併 → 上傳 plugins.json
-#     → 依清單改寫 Release 說明 → 確認 latest 仍是主程式 Release。外掛 jar 由呼叫端自行先上傳。
+#     → 依清單改寫 Release 說明（「最近一次更新」區保留） → 確認 latest 仍是主程式 Release。外掛 jar 由呼叫端自行先上傳。
 set -euo pipefail
 
 TOOL="${1:?tool.jar}"
@@ -53,21 +53,19 @@ cat "$OUT"
 
 gh release upload "$TAG" "${REPO_ARGS[@]}" "$OUT" --clobber
 
-NOTES="$WORK/notes.md"
+# 說明文字分區（#1579）：目前版本每次重新產生；「最近一次更新」只有帶 PLUGIN_RELEASE_NOTES 才改，
+# 否則沿用現有說明裡的那一區（舊說明沒有標記時自動遷移）。
+OLD_NOTES="$WORK/old-notes.md"
+if ! gh release view "$TAG" "${REPO_ARGS[@]}" --json body -q .body > "$OLD_NOTES" 2>/dev/null; then
+  : > "$OLD_NOTES"
+fi
+VERSIONS="$WORK/versions.md"
 {
-  echo "SysHelper 外掛清單（外掛獨立發版用，App 會讀這裡的 \`plugins.json\`）。"
-  echo
-  if [[ -n "${PLUGIN_RELEASE_NOTES:-}" ]]; then
-    echo "## 最近一次更新"
-    echo
-    printf '%s\n' "$PLUGIN_RELEASE_NOTES"
-    echo
-  fi
-  echo "## 目前版本"
-  echo
   jq -r '"- 主程式 " + .core.version' "$OUT"
   jq -r '.plugins[] | "- " + (.name // .id) + "（" + .id + "）" + .version' "$OUT"
-} > "$NOTES"
+} > "$VERSIONS"
+NOTES="$WORK/notes.md"
+bash "$(dirname "${BASH_SOURCE[0]}")/plugins-release-notes.sh" "$OLD_NOTES" "$VERSIONS" > "$NOTES"
 gh release edit "$TAG" "${REPO_ARGS[@]}" --notes-file "$NOTES" >/dev/null
 
 # 固定 Release 絕不能變成 latest（App 與網站靠 latest 找主程式）。

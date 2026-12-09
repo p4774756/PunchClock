@@ -41,6 +41,9 @@ jobs:
       - name: Oki-direct heartbeat selftest
         run: sh scripts/oki-direct-heartbeat-selftest.sh
 
+      - name: Plugins release notes selftest
+        run: bash scripts/plugins-release-notes-selftest.sh
+
   docker-build:
     name: docker build (server)
     runs-on: ubuntu-latest
