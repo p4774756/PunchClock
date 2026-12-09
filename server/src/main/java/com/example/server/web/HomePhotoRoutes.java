@@ -34,6 +34,7 @@ public final class HomePhotoRoutes {
     private final HomePhotoStore store;
     private final HomeIllustrationStore gallery;
     private final byte[] defaultPhoto;
+    private final String defaultType;
     private final String defaultEtag;
     private HttpSecurity httpSecurity;
 
@@ -43,6 +44,7 @@ public final class HomePhotoRoutes {
         this.gallery = gallery;
         this.defaultPhoto = HomePhotoStore.defaultPhoto();
         this.defaultEtag = defaultPhoto == null ? null : "\"" + HomeIllustrationStore.sha256(defaultPhoto) + "\"";
+        this.defaultType = imageType(defaultPhoto);
     }
 
     public void bindHttpSecurity(HttpSecurity httpSecurity) {
@@ -69,7 +71,7 @@ public final class HomePhotoRoutes {
         } else if (defaultPhoto != null) {
             body = defaultPhoto;
             etag = defaultEtag;
-            type = "image/webp";
+            type = defaultType;
         } else {
             ctx.status(HttpStatus.NOT_FOUND);
             return;
@@ -213,5 +215,16 @@ public final class HomePhotoRoutes {
             out.write(buf, 0, n);
         }
         return out.toByteArray();
+    }
+
+    /** 依檔頭判斷預設圖的 Content-Type；JPG 桌面端「關於」讀得到，WebP 只有瀏覽器讀得到。 */
+    static String imageType(byte[] raw) {
+        if (raw != null && raw.length >= 3 && (raw[0] & 0xff) == 0xFF && (raw[1] & 0xff) == 0xD8) {
+            return "image/jpeg";
+        }
+        if (raw != null && raw.length >= 8 && (raw[0] & 0xff) == 0x89 && raw[1] == 'P' && raw[2] == 'N' && raw[3] == 'G') {
+            return "image/png";
+        }
+        return "image/webp";
     }
 }
