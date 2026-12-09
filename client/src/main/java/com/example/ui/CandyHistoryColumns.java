@@ -1,6 +1,8 @@
 package com.example.ui;
 
 import com.example.model.CheckInHistoryEntry;
+import com.example.plugin.ui.StateColor;
+import com.example.plugin.ui.StateColors;
 
 import javax.swing.JComponent;
 import javax.swing.JList;
@@ -55,8 +57,9 @@ public final class CandyHistoryColumns {
     private static final int[] MIN_WIDTHS = {92, 44, 44, 44};
     private static final int PREFERRED_NAME = 90;
 
-    static final Color STATUS_OK = new Color(0x1B, 0x6B, 0x2A);
-    static final Color STATUS_FAIL = new Color(0xA6, 0x1B, 0x1B);
+    /** 成功／失敗的狀態色：沿用外掛 API 的共用語意色（#1557），選取列上會自動調到看得清楚。 */
+    static final Color STATUS_OK = StateColors.base(StateColor.SUCCESS);
+    static final Color STATUS_FAIL = StateColors.base(StateColor.FAIL);
     static final Color ROW_ODD = new Color(0xF0, 0xF0, 0xF0);
     static final Color ROW_HOVER = new Color(0xD6, 0xE0, 0xF5);
     static final Color GRID = new Color(0xD8, 0xD8, 0xD8);
@@ -515,7 +518,7 @@ public final class CandyHistoryColumns {
             int y = (getHeight() - metrics.getHeight()) / 2 + metrics.getAscent();
             String[] cells = {shortTime(columns[0]), columns[1], columns[2], columns[3]};
             for (int i = 0; i < cells.length; i++) {
-                g.setColor(selected ? Color.WHITE : colorFor(i));
+                g.setColor(textColor(i, fill));
                 // 狀態用粗體，成功／失敗在白底上更好認
                 g.setFont(i == 2 ? strong : plain);
                 g.drawString(CandyTheme.fit(cells[i], g.getFontMetrics(), widths[i]), x, y);
@@ -524,19 +527,39 @@ public final class CandyHistoryColumns {
             g.dispose();
         }
 
-        private Color colorFor(int column) {
-            if (column != 2) {
-                return CandyTheme.INK;
+        /** 文字色：狀態欄用共用語意色，依實際底色（含選取的深藍底）調到對比 ≥ 4.5；其他欄白底黑字、選取時白字。 */
+        private Color textColor(int column, Color fill) {
+            StateColor state = column == 2 ? stateOf(columns[2]) : null;
+            if (state != null) {
+                return StateColors.resolve(state, fill);
             }
-            String status = columns[2];
-            if (status.contains("成功")) {
-                return STATUS_OK;
-            }
-            if (status.contains("失敗")) {
-                return STATUS_FAIL;
-            }
-            return CandyTheme.INK;
+            return StateColors.ensureContrast(selected ? Color.WHITE : CandyTheme.INK, fill, StateColors.MIN_CONTRAST);
         }
+
+        private StateColor stateOf(String status) {
+            return statusState(status);
+        }
+    }
+
+    /** 狀態欄文字對應的語意色；成功、失敗以外回 null。 */
+    static StateColor statusState(String status) {
+        if (status == null) {
+            return null;
+        }
+        if (status.contains("成功")) {
+            return StateColor.SUCCESS;
+        }
+        if (status.contains("失敗")) {
+            return StateColor.FAIL;
+        }
+        return null;
+    }
+
+    /** 狀態欄在指定底色上的文字色（選取的深藍底、滑過、交錯底都會調到對比 ≥ 4.5）。 */
+    static Color statusTextColor(String status, Color fill) {
+        StateColor state = statusState(status);
+        return state == null ? StateColors.ensureContrast(CandyTheme.INK, fill, StateColors.MIN_CONTRAST)
+                : StateColors.resolve(state, fill);
     }
 
     private static final class Header extends JComponent {
