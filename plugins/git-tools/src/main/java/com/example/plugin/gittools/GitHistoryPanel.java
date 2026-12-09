@@ -73,6 +73,12 @@ public final class GitHistoryPanel extends JPanel {
     private final JTextArea detail = new JTextArea();
     private final CandyButton fill;
     private final JSplitPane split;
+    /** #1570：選中 commit 的變更檔案與差異。 */
+    private final javax.swing.DefaultListModel<String[]> fileModel = new javax.swing.DefaultListModel<>();
+    private final javax.swing.JList<String[]> fileList = new javax.swing.JList<>(fileModel);
+    private final DiffView diffView = new DiffView();
+    private String detailHash;
+    private int fileDiffGeneration;
 
     private Path dir;
     /** 每次換專案／重新整理加一；舊的背景結果回來時比對，過期就丟掉。只在 EDT 讀寫。 */
@@ -158,16 +164,36 @@ public final class GitHistoryPanel extends JPanel {
                 this.fillCommit.accept(c.shortHash());
             }
         });
+        fileList.setFont(main);
+        fileList.setBackground(CandyTheme.FIELD);
+        fileList.setForeground(CandyTheme.INK);
+        fileList.setSelectionBackground(CandyTheme.ROW_SELECT);
+        fileList.setSelectionForeground(CandyTheme.PINK_INK);
+        fileList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        fileList.setCellRenderer(new FileRenderer(main));
+        fileList.addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                showFileDiff();
+            }
+        });
+        JScrollPane fs = new JScrollPane(fileList);
+        fs.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
+        fs.getViewport().setBackground(CandyTheme.FIELD);
+        JSplitPane infoSplit = GitPanel.gripSplit(JSplitPane.VERTICAL_SPLIT, ds, fs, 0.45);
+        ds.setMinimumSize(new Dimension(80, 40));
+        fs.setMinimumSize(new Dimension(80, 40));
+        diffView.setMinimumSize(new Dimension(120, 60));
+        JSplitPane detailSplit = GitPanel.gripSplit(JSplitPane.HORIZONTAL_SPLIT, infoSplit, diffView, 0.38);
         JPanel detailPane = new JPanel(new BorderLayout(0, 4));
         detailPane.setOpaque(false);
-        detailPane.add(ds, BorderLayout.CENTER);
+        detailPane.add(detailSplit, BorderLayout.CENTER);
         JPanel fillRow = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
         fillRow.setOpaque(false);
         fillRow.add(fill);
         detailPane.add(fillRow, BorderLayout.SOUTH);
 
         split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, tableScroll, detailPane);
-        split.setResizeWeight(0.68);
+        split.setResizeWeight(0.5);
         split.setBorder(BorderFactory.createEmptyBorder());
         split.setOpaque(false);
         split.setContinuousLayout(true);
@@ -202,6 +228,9 @@ public final class GitHistoryPanel extends JPanel {
         graph = new GitGraph();
         model.clear();
         detail.setText("點一個 commit 查看完整訊息與變更檔案");
+        fileModel.clear();
+        detailHash = null;
+        diffView.setMessage(DiffView.EMPTY_TEXT);
         fill.setEnabled(false);
         hasMore = false;
         loading = false;
@@ -281,22 +310,119 @@ public final class GitHistoryPanel extends JPanel {
         final int dg = ++detailGeneration;
         final Path d = dir;
         detail.setText(c.shortHash() + "  " + c.subject + "\n\n" + LOADING_TEXT);
+        fileModel.clear();
+        detailHash = null;
+        diffView.setMessage(LOADING_TEXT);
         worker.submit(() -> {
             String text;
+            GitService.CommitDetail det = null;
             try {
-                GitService.CommitDetail det = git.commitDetail(d, c.hash);
+                det = git.commitDetail(d, c.hash);
                 text = formatDetail(c, det);
             } catch (Exception ex) {
                 text = "讀取失敗：" + ex.getMessage();
             }
             String t = text;
+            GitService.CommitDetail fdet = det;
             SwingUtilities.invokeLater(() -> {
                 if (dg == detailGeneration) {
                     detail.setText(t);
                     detail.setCaretPosition(0);
+                    if (fdet != null) {
+                        detailHash = fdet.hash;
+                        for (String[] f : fdet.files) {
+                            fileModel.addElement(f);
+                        }
+                        if (fileModel.isEmpty()) {
+                            diffView.setMessage("這個 commit 沒有檔案變更");
+                        } else {
+                            fileList.setSelectedIndex(0);
+                        }
+                    } else {
+                        diffView.setMessage(t);
+                    }
                 }
             });
         });
+    }
+
+    /** 背景讀這個 commit 裡選取檔案的差異（merge 對第一個 parent）。 */
+    private void showFileDiff() {
+        String[] f = fileList.getSelectedValue();
+        final int gen = ++fileDiffGeneration;
+        final String hash = detailHash;
+        final Path d = dir;
+        if (f == null || hash == null || d == null) {
+            return;
+        }
+        String oldPath = f.length >= 4 ? f[2] : f[1];
+        String newPath = f.length >= 4 ? f[3] : f[1];
+        diffView.setMessage(newPath + "　" + LOADING_TEXT);
+        worker.submit(() -> {
+            GitDiff diff = null;
+            String err = null;
+            try {
+                diff = git.commitFileDiff(d, hash, oldPath, newPath);
+            } catch (Exception ex) {
+                err = ex.getMessage() == null ? ex.toString() : ex.getMessage();
+            }
+            GitDiff fd = diff;
+            String fe = err;
+            SwingUtilities.invokeLater(() -> {
+                if (gen != fileDiffGeneration) {
+                    return;
+                }
+                if (fd != null) {
+                    diffView.setDiff(new GitDiff(f[0] + "　" + fd.title, fd.lines, fd.binary, fd.truncated));
+                } else {
+                    diffView.setMessage("讀取差異失敗：" + fe);
+                }
+            });
+        });
+    }
+
+    /** 歷史檔案清單：狀態字上色（對比檢查，選取列也清楚）＋路徑。 */
+    private static final class FileRenderer extends JPanel implements javax.swing.ListCellRenderer<String[]> {
+        private final JLabel tag = new JLabel();
+        private final JLabel path = new JLabel();
+
+        FileRenderer(Font font) {
+            super(new BorderLayout(6, 0));
+            tag.setFont(UiFonts.chineseBold(12));
+            tag.setPreferredSize(new Dimension(34, 18));
+            path.setFont(font);
+            add(tag, BorderLayout.WEST);
+            add(path, BorderLayout.CENTER);
+            setBorder(BorderFactory.createEmptyBorder(1, 6, 1, 4));
+        }
+
+        @Override
+        public Component getListCellRendererComponent(javax.swing.JList<? extends String[]> list, String[] value,
+                                                      int index, boolean selected, boolean focus) {
+            Color bg = selected ? list.getSelectionBackground() : list.getBackground();
+            Color fg = selected ? list.getSelectionForeground() : list.getForeground();
+            setOpaque(true);
+            setBackground(bg);
+            tag.setText(value[0]);
+            tag.setForeground(Contrast.ensure(tagColor(value[0]), bg));
+            path.setText(value[1]);
+            path.setForeground(Contrast.ensure(fg, bg));
+            return this;
+        }
+
+        static Color tagColor(String label) {
+            switch (label) {
+                case "新增":
+                    return ChangeList.ADDED;
+                case "刪除":
+                    return ChangeList.DELETED;
+                case "改名":
+                case "複製":
+                    return ChangeList.RENAMED;
+                default:
+                    return ChangeList.MODIFIED;
+            }
+        }
     }
 
     static String formatDetail(GitCommit c, GitService.CommitDetail det) {
@@ -316,10 +442,7 @@ public final class GitHistoryPanel extends JPanel {
             sb.append("（沒有檔案變更）");
         } else {
             sb.append("變更檔案（").append(det.files.size()).append("）").append(c.isMerge() ? "，相對於第一個父 commit" : "")
-                    .append('\n');
-            for (String[] f : det.files) {
-                sb.append("  ").append(f[0]).append("  ").append(f[1]).append('\n');
-            }
+                    .append("：點下方清單查看差異");
         }
         return sb.toString();
     }
@@ -352,6 +475,14 @@ public final class GitHistoryPanel extends JPanel {
 
     void selectRowForTest(int i) {
         table.setRowSelectionInterval(i, i);
+    }
+
+    DiffView diffForTest() {
+        return diffView;
+    }
+
+    javax.swing.JList<String[]> fileListForTest() {
+        return fileList;
     }
 
     String detailForTest() {

@@ -156,7 +156,9 @@ public final class GitService {
                 default: label = String.valueOf(k); break;
             }
             String path = p.length >= 3 ? p[1] + " → " + p[2] : p[1];
-            files.add(new String[] {label, path});
+            String oldPath = GitStatus.unquote(p[1]);
+            String newPath = GitStatus.unquote(p.length >= 3 ? p[2] : p[1]);
+            files.add(new String[] {label, path, oldPath, newPath});
         }
         return files;
     }
@@ -528,4 +530,258 @@ public final class GitService {
         return raw.isEmpty() ? "切換分支失敗" : raw;
     }
 
+
+    // ---- 差異檢視、commit、push、作者（#1570） ----
+
+    /** 未提交變更的差異：已暫存與未暫存兩段都看；未追蹤檔顯示全文；二進位只顯示大小。 */
+    public GitDiff workingDiff(Path dir, GitStatus.Change c) throws IOException {
+        String title = c.label() + "　" + c.newPath();
+        Path file = dir.resolve(c.newPath());
+        if (c.untracked()) {
+            return GitDiff.untracked(title, file);
+        }
+        List<String[]> sections = new ArrayList<>();
+        if (c.staged()) {
+            GitRunner.Result r = c.renamed()
+                    ? git.run(dir, "diff", "--no-color", "--no-ext-diff", "-M", "--cached", "--", c.oldPath(), c.newPath())
+                    : git.run(dir, "diff", "--no-color", "--no-ext-diff", "--cached", "--", c.newPath());
+            if (!r.ok()) {
+                throw new IOException(r.text());
+            }
+            sections.add(new String[] {"── 已暫存的變更 ──", r.out});
+        }
+        if (c.unstaged()) {
+            GitRunner.Result r = git.run(dir, "diff", "--no-color", "--no-ext-diff", "--", c.newPath());
+            if (!r.ok()) {
+                throw new IOException(r.text());
+            }
+            sections.add(new String[] {"── 未暫存的變更 ──", r.out});
+        }
+        return GitDiff.fromSections(title, sections, file);
+    }
+
+    /** 歷史 commit 裡某個檔案的差異；merge commit 對第一個 parent 比較。 */
+    public GitDiff commitFileDiff(Path dir, String hash, String oldPath, String newPath) throws IOException {
+        String h = hash == null ? "" : hash.trim();
+        if (!HASH.matcher(h).matches()) {
+            throw new IOException("commit 寫法不正確：" + h);
+        }
+        List<String> args = new ArrayList<>(java.util.Arrays.asList(
+                "log", "-1", "-p", "-M", "-m", "--first-parent", "--no-color", "--no-ext-diff", "--format=", h, "--"));
+        args.add(newPath);
+        if (oldPath != null && !oldPath.equals(newPath)) {
+            args.add(oldPath);
+        }
+        GitRunner.Result r = git.run(dir, args.toArray(new String[0]));
+        if (!r.ok()) {
+            throw new IOException(r.text());
+        }
+        List<String[]> sections = new ArrayList<>();
+        sections.add(new String[] {null, r.out});
+        String title = (oldPath != null && !oldPath.equals(newPath) ? oldPath + " → " : "") + newPath;
+        return GitDiff.fromSections(title, sections, null);
+    }
+
+    /** commit 作者與設定來源。 */
+    public static final class Author {
+        public enum Source { LOCAL, GLOBAL, NONE }
+
+        public final String name;
+        public final String email;
+        public final Source source;
+
+        Author(String name, String email, Source source) {
+            this.name = name;
+            this.email = email;
+            this.source = source;
+        }
+
+        public boolean complete() {
+            return name != null && !name.isEmpty() && email != null && !email.isEmpty();
+        }
+
+        /** 例如「作者：小明 <a@b.c>（全域設定）」。 */
+        public String display() {
+            if (source == Source.NONE || !complete()) {
+                String n = name == null || name.isEmpty() ? "（未設定名字）" : name;
+                String e = email == null || email.isEmpty() ? "（未設定 email）" : email;
+                return "作者：" + n + " <" + e + ">（尚未設定，commit 前會請你填寫）";
+            }
+            return "作者：" + name + " <" + email + ">（" + (source == Source.LOCAL ? "專案設定" : "全域設定") + "）";
+        }
+    }
+
+    /** {@code git config --show-origin --get} 的一行：「file:路徑\t值」→ {來源, 值}；沒設定回 null。 */
+    static String[] parseOrigin(String out) {
+        if (out == null) {
+            return null;
+        }
+        String line = out.trim();
+        if (line.isEmpty()) {
+            return null;
+        }
+        int tab = line.indexOf('\t');
+        if (tab < 0) {
+            return new String[] {"", line};
+        }
+        return new String[] {line.substring(0, tab), line.substring(tab + 1).trim()};
+    }
+
+    /** 來源是不是這個專案自己的設定（.git/config 或 worktree 的 config）。 */
+    static boolean isLocalOrigin(String origin) {
+        if (origin == null) {
+            return false;
+        }
+        String o = origin.replace('\\', '/');
+        if (o.startsWith("file:")) {
+            o = o.substring(5);
+        }
+        return o.equals(".git/config") || o.endsWith("/.git/config") || o.endsWith(".git/config.worktree")
+                || o.endsWith("/config.worktree") || (o.contains("/.git/worktrees/") && o.endsWith("/config"));
+    }
+
+    static Author.Source sourceOf(String[] name, String[] email) {
+        if (name == null || email == null) {
+            return Author.Source.NONE;
+        }
+        return isLocalOrigin(name[0]) || isLocalOrigin(email[0]) ? Author.Source.LOCAL : Author.Source.GLOBAL;
+    }
+
+    public Author author(Path dir) {
+        String[] name = parseOrigin(configOut(dir, "user.name"));
+        String[] email = parseOrigin(configOut(dir, "user.email"));
+        return new Author(name == null ? null : name[1], email == null ? null : email[1], sourceOf(name, email));
+    }
+
+    private String configOut(Path dir, String key) {
+        GitRunner.Result r = git.run(dir, "config", "--show-origin", "--get", key);
+        return r.ok() ? r.out : null;
+    }
+
+    /** 只寫這個專案（git config --local），不動全域。 */
+    public GitRunner.Result setLocalAuthor(Path dir, String name, String email) throws IOException {
+        String n = name == null ? "" : name.trim();
+        String e = email == null ? "" : email.trim();
+        if (n.isEmpty() || e.isEmpty()) {
+            throw new IOException("名字和 email 都要填");
+        }
+        if (n.contains("\n") || e.contains("\n") || !e.contains("@") || e.contains(" ")) {
+            throw new IOException("email 格式不正確");
+        }
+        GitRunner.Result r = git.run(dir, "config", "--local", "user.name", n);
+        if (!r.ok()) {
+            return r;
+        }
+        return git.run(dir, "config", "--local", "user.email", e);
+    }
+
+    /** 要 git add 的路徑：只有工作區有變更（含未追蹤、刪除）的才需要加；只暫存過的不必再加。 */
+    static List<String> pathsToAdd(List<GitStatus.Change> changes) {
+        List<String> out = new ArrayList<>();
+        for (GitStatus.Change c : changes) {
+            if (c.unstaged() && !out.contains(c.newPath())) {
+                out.add(c.newPath());
+            }
+        }
+        return out;
+    }
+
+    /** commit 的 pathspec：勾選的檔案，更名時新舊路徑都列，讓 git 只提交這些檔案。 */
+    static List<String> pathsToCommit(List<GitStatus.Change> changes) {
+        List<String> out = new ArrayList<>();
+        for (GitStatus.Change c : changes) {
+            if (c.renamed() && !out.contains(c.oldPath())) {
+                out.add(c.oldPath());
+            }
+            if (!out.contains(c.newPath())) {
+                out.add(c.newPath());
+            }
+        }
+        return out;
+    }
+
+    /** 只提交勾選的檔案：先 git add -- 勾選的檔案，再 git commit -F 訊息 -- 這些檔案（沒勾的不受影響）。 */
+    public GitRunner.Result commitSelected(Path dir, List<GitStatus.Change> changes, String message) throws IOException {
+        if (changes == null || changes.isEmpty()) {
+            throw new IOException("請先勾選要提交的檔案");
+        }
+        if (message == null || message.trim().isEmpty()) {
+            throw new IOException("請輸入 commit 訊息");
+        }
+        List<String> add = pathsToAdd(changes);
+        if (!add.isEmpty()) {
+            List<String> args = new ArrayList<>();
+            args.add("add");
+            args.add("--");
+            args.addAll(add);
+            GitRunner.Result r = git.run(dir, args.toArray(new String[0]));
+            if (!r.ok()) {
+                return r;
+            }
+        }
+        Path msg = Files.createTempFile("syshelper-commit-", ".txt");
+        try {
+            Files.write(msg, message.trim().concat("\n").getBytes(StandardCharsets.UTF_8));
+            List<String> args = new ArrayList<>();
+            args.add("commit");
+            args.add("-F");
+            args.add(msg.toString());
+            args.add("--");
+            args.addAll(pathsToCommit(changes));
+            return git.run(dir, args.toArray(new String[0]));
+        } finally {
+            Files.deleteIfExists(msg);
+        }
+    }
+
+    /** push 參數：有上游就 {@code push}；沒有上游用 {@code push -u origin <分支>}。永遠不加強制推送。 */
+    static String[] pushArgs(GitStatus st) {
+        if (st.upstream == null || st.upstream.isEmpty() || st.upstream.contains("（遠端已不存在）")) {
+            return new String[] {"push", "-u", "origin", st.branch};
+        }
+        return new String[] {"push"};
+    }
+
+    public GitRunner.Result push(Path dir) throws IOException {
+        GitStatus st = parsedStatus(dir);
+        if (st.detached) {
+            throw new IOException("目前是分離 HEAD，請先切換到分支再 push");
+        }
+        return git.run(dir, pushArgs(st));
+    }
+
+    /** push 被拒（遠端有新的 commit）。 */
+    static boolean isPushRejected(GitRunner.Result r) {
+        if (r == null || r.ok()) {
+            return false;
+        }
+        String t = r.text().toLowerCase(Locale.ROOT);
+        return t.contains("[rejected]") || t.contains("non-fast-forward") || t.contains("fetch first")
+                || t.contains("updates were rejected") || t.contains("[remote rejected]");
+    }
+
+    static final String PUSH_REJECTED_TEXT = "push 被拒：遠端有你本機沒有的新 commit。請先按 pull 更新，再 push（不提供強制推送）。";
+
+    /** 要 push 的 commit 數：有上游＝領先數；沒有上游＝還沒在任何遠端上的 commit 數；沒有 origin 回 -1。 */
+    public int unpushedCount(Path dir, GitStatus st) {
+        if (st.detached) {
+            return 0;
+        }
+        if (st.upstream != null && !st.upstream.isEmpty() && !st.upstream.contains("（遠端已不存在）")) {
+            return st.ahead;
+        }
+        GitRunner.Result url = git.run(dir, "config", "--get", "remote.origin.url");
+        if (!url.ok() || url.out.trim().isEmpty()) {
+            return -1;
+        }
+        GitRunner.Result r = git.run(dir, "rev-list", "--count", "HEAD", "--not", "--remotes");
+        if (!r.ok()) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(r.out.trim());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
 }

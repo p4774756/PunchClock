@@ -48,7 +48,9 @@ public final class GitRunner {
 
     private static final Set<String> ALLOWED = new HashSet<>(Arrays.asList(
             "status", "rev-parse", "fetch", "pull", "stash", "diff", "format-patch", "apply", "log", "branch",
-            "version", "switch", "checkout", "check-ref-format"));
+            "version", "switch", "checkout", "check-ref-format", "add", "commit", "push", "config", "rev-list"));
+    /** 作者設定只允許讀寫這兩個鍵（#1570）。 */
+    static final Set<String> AUTHOR_KEYS = new HashSet<>(Arrays.asList("user.name", "user.email"));
     private static final Set<String> FORBIDDEN_FLAGS = new HashSet<>(Arrays.asList(
             "--force", "-f", "--force-with-lease", "--hard", "--mirror", "--delete", "-D", "--prune-tags", "clean"));
     /** 切換分支時允許的參數；不含 --detach、--discard-changes、-B、路徑還原等。 */
@@ -96,9 +98,33 @@ public final class GitRunner {
             throw new IllegalArgumentException("不允許的 git 指令：" + (args.isEmpty() ? "" : args.get(0)));
         }
         for (String a : args) {
+            if (a.equals("--") && !args.get(0).equals("switch") && !args.get(0).equals("checkout")) {
+                break; // 「--」之後都是檔名（例如檔名剛好叫 clean），不當成參數檢查
+            }
             if (FORBIDDEN_FLAGS.contains(a)) {
                 throw new IllegalArgumentException("不允許的參數：" + a);
             }
+        }
+        switch (args.get(0)) {
+            case "add":
+                checkAddArgs(args);
+                break;
+            case "commit":
+                checkCommitArgs(args);
+                break;
+            case "push":
+                checkPushArgs(args);
+                break;
+            case "config":
+                checkConfigArgs(args);
+                break;
+            case "rev-list":
+                if (!args.equals(Arrays.asList("rev-list", "--count", "HEAD", "--not", "--remotes"))) {
+                    throw new IllegalArgumentException("不允許的 rev-list 參數");
+                }
+                break;
+            default:
+                break;
         }
         if (args.get(0).equals("stash") && args.size() > 1) {
             String sub = args.get(1);
@@ -110,6 +136,46 @@ public final class GitRunner {
         if (args.get(0).equals("switch") || args.get(0).equals("checkout")) {
             checkSwitchArgs(args);
         }
+    }
+
+    /** add 只允許 {@code add -- <檔案…>}（#1570：只加勾選的檔案）。 */
+    private static void checkAddArgs(List<String> args) {
+        if (args.size() < 3 || !args.get(1).equals("--")) {
+            throw new IllegalArgumentException("add 只能指定檔案：git add -- <檔案>");
+        }
+    }
+
+    /** commit 只允許 {@code commit -F <訊息檔> -- <檔案…>}；不允許 --amend、--no-verify 等。 */
+    private static void checkCommitArgs(List<String> args) {
+        if (args.size() < 5 || !args.get(1).equals("-F") || !args.get(3).equals("--")) {
+            throw new IllegalArgumentException("commit 只能提交指定檔案：git commit -F <訊息檔> -- <檔案>");
+        }
+    }
+
+    /** push 只允許 {@code push} 或 {@code push -u origin <分支>}；不提供任何強制推送。 */
+    private static void checkPushArgs(List<String> args) {
+        if (args.size() == 1) {
+            return;
+        }
+        if (args.size() == 4 && args.get(1).equals("-u") && isSafeRef(args.get(2)) && isSafeRef(args.get(3))) {
+            return;
+        }
+        throw new IllegalArgumentException("不允許的 push 參數：" + String.join(" ", args.subList(1, args.size())));
+    }
+
+    /** config 只允許讀作者／遠端網址，以及只寫這個專案（--local）的作者。 */
+    private static void checkConfigArgs(List<String> args) {
+        if (args.size() == 4 && args.get(1).equals("--show-origin") && args.get(2).equals("--get")
+                && AUTHOR_KEYS.contains(args.get(3))) {
+            return;
+        }
+        if (args.size() == 3 && args.get(1).equals("--get") && args.get(2).equals("remote.origin.url")) {
+            return;
+        }
+        if (args.size() == 4 && args.get(1).equals("--local") && AUTHOR_KEYS.contains(args.get(2))) {
+            return;
+        }
+        throw new IllegalArgumentException("不允許的 config 參數");
     }
 
     /**

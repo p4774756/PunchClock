@@ -67,8 +67,29 @@ public final class GitPanel extends JPanel {
     });
     private final DefaultListModel<Path> projectModel = new DefaultListModel<>();
     private final JList<Path> projectList = new JList<>(projectModel);
-    private final DefaultListModel<GitStatus.Change> changeModel = new DefaultListModel<>();
-    private final JList<GitStatus.Change> changeList = new JList<>(changeModel);
+    /** 變更檔案清單（含勾選框，#1570）。 */
+    private final ChangeList changes = new ChangeList();
+    private final DiffView diffView = new DiffView();
+    private final JLabel checkedLabel = new JLabel(" ");
+    private final JLabel authorLabel = new JLabel(" ");
+    private final JTextArea messageArea = new HintArea(MESSAGE_HINT);
+    private final CandyButton checkAll;
+    private final CandyButton checkNone;
+    private final CandyButton authorButton;
+    private final CandyButton commitButton;
+    private final CandyButton commitPushButton;
+    private final CandyButton pushButton;
+    private AuthorDialog.Asker authorAsker = new AuthorDialog.SwingAsker();
+    /** 最近一次讀到的狀態／作者／要 push 的 commit 數（只在 EDT 讀寫）。 */
+    private GitStatus lastStatus;
+    private GitService.Author author;
+    private int unpushed;
+    private int diffGeneration;
+    private final ExecutorService diffWorker = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "git-tools-diff");
+        t.setDaemon(true);
+        return t;
+    });
     private final JLabel branchLabel = new JLabel("請先新增一個本機 Git 專案資料夾");
     private final JTextArea log = new JTextArea();
     private final CandyTextField commitField = new HintField(COMMIT_HINT, 14);
@@ -147,12 +168,57 @@ public final class GitPanel extends JPanel {
 
         branchLabel.setFont(bold);
         branchLabel.setForeground(CandyTheme.INK);
-        changeList.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
-        changeList.setBackground(CandyTheme.FIELD);
-        changeList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        JScrollPane cscroll = new JScrollPane(changeList);
+        changes.setFont(main);
+        JScrollPane cscroll = new JScrollPane(changes);
         cscroll.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
-        cscroll.setPreferredSize(new Dimension(300, 130));
+        cscroll.getViewport().setBackground(CandyTheme.FIELD);
+        cscroll.setPreferredSize(new Dimension(260, 130));
+        changes.addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                showDiff();
+            }
+        });
+        changes.setOnCheckChange(this::updateButtons);
+        checkAll = button(CHECK_ALL_LABEL, CandyButton.Variant.SECONDARY, bold, "勾選全部變更檔案");
+        checkNone = button(CHECK_NONE_LABEL, CandyButton.Variant.SECONDARY, bold, "取消全部勾選");
+        checkAll.addActionListener(e -> changes.setAllChecked(true));
+        checkNone.addActionListener(e -> changes.setAllChecked(false));
+        checkedLabel.setFont(main);
+        checkedLabel.setForeground(CandyTheme.MUTED);
+        authorLabel.setFont(main);
+        authorLabel.setForeground(CandyTheme.INK);
+        authorButton = button(AUTHOR_LABEL, CandyButton.Variant.SECONDARY, bold,
+                "設定這個專案的 commit 作者（git config --local），不會改全域設定");
+        authorButton.addActionListener(e -> editAuthor());
+        messageArea.setFont(main);
+        messageArea.setLineWrap(true);
+        messageArea.setWrapStyleWord(true);
+        messageArea.setRows(3);
+        messageArea.setBackground(CandyTheme.FIELD);
+        messageArea.setToolTipText("commit 訊息，可多行；第一行是標題");
+        messageArea.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            @Override
+            public void insertUpdate(javax.swing.event.DocumentEvent e) {
+                updateButtons();
+            }
+
+            @Override
+            public void removeUpdate(javax.swing.event.DocumentEvent e) {
+                updateButtons();
+            }
+
+            @Override
+            public void changedUpdate(javax.swing.event.DocumentEvent e) {
+                updateButtons();
+            }
+        });
+        commitButton = button(COMMIT_LABEL, CandyButton.Variant.PRIMARY, bold, "只提交勾選的檔案（沒勾的不受影響）");
+        commitPushButton = button(COMMIT_PUSH_LABEL, CandyButton.Variant.SECONDARY, bold, "提交勾選的檔案後接著 push");
+        commitButton.addActionListener(e -> doCommit(false));
+        commitPushButton.addActionListener(e -> doCommit(true));
+        pushButton = button(PUSH_LABEL, CandyButton.Variant.SECONDARY, bold,
+                "git push：領先遠端時才能按；沒有上游會用 -u origin <分支>。不提供強制推送");
+        pushButton.addActionListener(e -> doPush());
 
         CandyButton refresh = button(REFRESH_LABEL, CandyButton.Variant.PRIMARY, bold, "重新讀取分支與變更");
         CandyButton fetch = button(FETCH_LABEL, CandyButton.Variant.SECONDARY, bold, "git fetch（只更新遠端資訊）");
@@ -190,7 +256,11 @@ public final class GitPanel extends JPanel {
         JPanel sync = PanelFactory.createGroupPanel(SYNC_GROUP, bold);
         sync.setLayout(new javax.swing.BoxLayout(sync, javax.swing.BoxLayout.X_AXIS));
         sync.add(javax.swing.Box.createHorizontalStrut(4));
-        CandyButton[] syncButtons = {refresh, fetch, pull};
+        pushButton.setText(PUSH_LABEL + "（999）");
+        Dimension pd = pushButton.getPreferredSize();
+        pushButton.setPreferredSize(new Dimension(Math.max(pd.width, refresh.getPreferredSize().width), refresh.getPreferredSize().height));
+        pushButton.setText(PUSH_LABEL);
+        CandyButton[] syncButtons = {refresh, fetch, pull, pushButton};
         for (int i = 0; i < syncButtons.length; i++) {
             shrinkable(syncButtons[i]);
             sync.add(syncButtons[i]);
@@ -233,21 +303,59 @@ public final class GitPanel extends JPanel {
         branchButtons.add(switchBranch);
         branchRow.add(branchButtons, BorderLayout.EAST);
 
-        JPanel top = new JPanel(new BorderLayout(0, 4));
-        top.setOpaque(false);
-        top.add(branchRow, BorderLayout.NORTH);
-        top.add(cscroll, BorderLayout.CENTER);
+        // #1570：中間＝左邊變更檔案（勾選＋commit），右邊差異檢視；下面＝同步／Patch 與輸出
+        JPanel checkRow = new JPanel(new BorderLayout(4, 0));
+        checkRow.setOpaque(false);
+        JPanel checkButtons = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        checkButtons.setOpaque(false);
+        checkButtons.add(checkAll);
+        checkButtons.add(checkNone);
+        checkRow.add(checkButtons, BorderLayout.WEST);
+        checkRow.add(checkedLabel, BorderLayout.EAST);
+        JPanel authorRow = new JPanel(new BorderLayout(4, 0));
+        authorRow.setOpaque(false);
+        authorLabel.setMinimumSize(new Dimension(40, 20));
+        authorRow.add(authorLabel, BorderLayout.CENTER);
+        authorRow.add(authorButton, BorderLayout.EAST);
+        JScrollPane msgScroll = new JScrollPane(messageArea);
+        msgScroll.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
+        msgScroll.setPreferredSize(new Dimension(200, 50));
+        JPanel commitButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        commitButtons.setOpaque(false);
+        commitButtons.add(commitButton);
+        commitButtons.add(commitPushButton);
+        JPanel commitBox = PanelFactory.createGroupPanel(COMMIT_GROUP, bold);
+        commitBox.setLayout(new BorderLayout(0, 4));
+        commitBox.add(authorRow, BorderLayout.NORTH);
+        commitBox.add(msgScroll, BorderLayout.CENTER);
+        commitBox.add(commitButtons, BorderLayout.SOUTH);
+        JPanel filesPanel = new JPanel(new BorderLayout(0, 4));
+        filesPanel.setOpaque(false);
+        filesPanel.add(checkRow, BorderLayout.NORTH);
+        filesPanel.add(cscroll, BorderLayout.CENTER);
+        filesPanel.add(commitBox, BorderLayout.SOUTH);
+        filesPanel.setMinimumSize(new Dimension(220, 160));
+        filesPanel.setPreferredSize(new Dimension(390, 300));
+        diffView.setMinimumSize(new Dimension(160, 100));
+        diffView.setPreferredSize(new Dimension(320, 300));
+        javax.swing.JSplitPane filesSplit = gripSplit(javax.swing.JSplitPane.HORIZONTAL_SPLIT, filesPanel, diffView, 0.42);
+
         JPanel actions = new JPanel(new BorderLayout(0, 4));
         actions.setOpaque(false);
         actions.add(sync, BorderLayout.NORTH);
         actions.add(patch, BorderLayout.SOUTH);
-        top.add(actions, BorderLayout.SOUTH);
+        JPanel bottom = new JPanel(new BorderLayout(0, 6));
+        bottom.setOpaque(false);
+        bottom.add(actions, BorderLayout.NORTH);
+        bottom.add(lg, BorderLayout.CENTER);
+        bottom.setMinimumSize(new Dimension(100, 170));
+        javax.swing.JSplitPane mainSplit = gripSplit(javax.swing.JSplitPane.VERTICAL_SPLIT, filesSplit, bottom, 0.62);
 
         JPanel center = new JPanel(new BorderLayout(0, 6));
         center.setOpaque(false);
         center.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
-        center.add(top, BorderLayout.NORTH);
-        center.add(lg, BorderLayout.CENTER);
+        center.add(branchRow, BorderLayout.NORTH);
+        center.add(mainSplit, BorderLayout.CENTER);
 
         history = new GitHistoryPanel(git, this::fillExportCommit);
         history.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
@@ -272,6 +380,8 @@ public final class GitPanel extends JPanel {
         split.setContinuousLayout(true);
         split.setDividerSize(DIVIDER_SIZE);
         split.setResizeWeight(0);
+        // 直接指定位置：右邊內容的偏好寬度再大，也照記住的寬度（或預設 150）擺左側
+        split.setDividerLocation(left.getPreferredSize().width);
         javax.swing.plaf.basic.BasicSplitPaneDivider divider = ((GripSplitPaneUI) split.getUI()).getDivider();
         // 只在使用者真的拖完放開時記住寬度（初次排版、視窗縮放造成的位置變化不寫入設定）
         divider.addMouseListener(new java.awt.event.MouseAdapter() {
@@ -366,6 +476,50 @@ public final class GitPanel extends JPanel {
         b.setMaximumSize(p);
     }
 
+    static final String CHECK_ALL_LABEL = "全選";
+    static final String CHECK_NONE_LABEL = "全不選";
+    static final String AUTHOR_LABEL = "設定…";
+    static final String COMMIT_LABEL = "commit";
+    static final String COMMIT_PUSH_LABEL = "commit 並 push";
+    static final String PUSH_LABEL = "push";
+    static final String COMMIT_GROUP = "提交";
+    static final String MESSAGE_HINT = "commit 訊息（第一行是標題）";
+
+    static javax.swing.JSplitPane gripSplit(int orientation, java.awt.Component a, java.awt.Component b, double weight) {
+        javax.swing.JSplitPane sp = new javax.swing.JSplitPane(orientation, a, b);
+        sp.setUI(new GripSplitPaneUI());
+        sp.setBorder(BorderFactory.createEmptyBorder());
+        sp.setOpaque(false);
+        sp.setContinuousLayout(true);
+        sp.setDividerSize(DIVIDER_SIZE);
+        sp.setResizeWeight(weight);
+        return sp;
+    }
+
+    /** 多行輸入框，空白時顯示灰色提示（#1570）。 */
+    static final class HintArea extends JTextArea {
+        private final String hint;
+
+        HintArea(String hint) {
+            this.hint = hint;
+        }
+
+        @Override
+        protected void paintComponent(java.awt.Graphics g) {
+            super.paintComponent(g);
+            if (getText().isEmpty() && hint != null) {
+                java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
+                g2.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING,
+                        java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                g2.setFont(UiFonts.chinesePlain(12));
+                g2.setColor(new java.awt.Color(118, 118, 118));
+                java.awt.Insets in = getInsets();
+                g2.drawString(hint, in.left + 2, in.top + g2.getFontMetrics().getAscent());
+                g2.dispose();
+            }
+        }
+    }
+
     /** 灰色提示字的輸入框（#1545）：內容空白時顯示提示，不影響實際值。 */
     static final class HintField extends CandyTextField {
         private final String hint;
@@ -438,6 +592,20 @@ public final class GitPanel extends JPanel {
         for (CandyButton b : repoButtons) {
             b.setEnabled(on);
         }
+        if (commitButton == null || pushButton == null) {
+            return; // 建構中
+        }
+        int total = changes.changeCount();
+        int checkedN = changes.checkedChanges().size();
+        boolean msgOk = !messageArea.getText().trim().isEmpty();
+        checkAll.setEnabled(on && total > 0);
+        checkNone.setEnabled(on && checkedN > 0);
+        authorButton.setEnabled(on);
+        commitButton.setEnabled(on && checkedN > 0 && msgOk);
+        commitPushButton.setEnabled(on && checkedN > 0 && msgOk);
+        pushButton.setEnabled(on && unpushed > 0);
+        pushButton.setText(unpushed > 0 ? PUSH_LABEL + "（" + unpushed + "）" : PUSH_LABEL);
+        checkedLabel.setText(total == 0 ? "沒有變更" : "已勾選 " + checkedN + "／" + total);
     }
 
     /** 結束一件背景工作（EDT）。 */
@@ -489,7 +657,8 @@ public final class GitPanel extends JPanel {
             return;
         }
         projects.remove(p);
-        changeModel.clear();
+        changes.clearChanges();
+        diffView.setMessage(DiffView.EMPTY_TEXT);
         branchLabel.setText("請先新增一個本機 Git 專案資料夾");
         reloadProjects();
         if (projectModel.isEmpty()) {
@@ -512,18 +681,204 @@ public final class GitPanel extends JPanel {
             return;
         }
         setRepoActionsEnabled(true);
-        submit(() -> git.parsedStatus(dir), (status, streamed) -> {
+        submit(() -> {
+            GitStatus st = git.parsedStatus(dir);
+            GitService.Author a = git.author(dir);
+            int n = git.unpushedCount(dir, st);
+            return new Snapshot(dir, st, a, n);
+        }, (snap, streamed) -> {
+            if (!java.util.Objects.equals(snap.dir, projectList.getSelectedValue())) {
+                return; // 已換專案，丟掉舊結果
+            }
+            GitStatus status = snap.status;
+            lastStatus = status;
+            author = snap.author;
+            unpushed = Math.max(0, snap.unpushed);
             String summary = "目前分支：" + status.summary();
             branchLabel.setText(summary);
             branchLabel.setToolTipText(summary);
-            changeModel.clear();
-            for (GitStatus.Change c : status.changes) {
-                changeModel.addElement(c);
+            authorLabel.setText(author.display());
+            authorLabel.setToolTipText(author.display());
+            pushButton.setToolTipText(snap.unpushed < 0 ? "這個專案沒有 origin 遠端，無法 push"
+                    : status.detached ? "分離 HEAD，請先切換到分支再 push"
+                    : unpushed > 0 ? "git " + String.join(" ", GitService.pushArgs(status)) + "：推送 " + unpushed + " 個 commit（不提供強制推送）"
+                    : "沒有要推送的 commit");
+            GitStatus.Change before = changes.getSelectedValue();
+            changes.setChanges(status.changes);
+            if (changes.getSelectedValue() == null) {
+                diffView.setMessage(status.clean() ? "工作區乾淨，沒有未提交的變更" : DiffView.EMPTY_TEXT);
+            } else if (before != null) {
+                showDiff(); // 同一個檔案內容可能變了，重讀差異
             }
+            updateButtons();
             if (status.clean()) {
                 appendLog("工作區乾淨，沒有未提交的變更");
             }
         }, true, announce, false);
+    }
+
+    private static final class Snapshot {
+        final Path dir;
+        final GitStatus status;
+        final GitService.Author author;
+        final int unpushed;
+
+        Snapshot(Path dir, GitStatus status, GitService.Author author, int unpushed) {
+            this.dir = dir;
+            this.status = status;
+            this.author = author;
+            this.unpushed = unpushed;
+        }
+    }
+
+    // ---- 差異、commit、push、作者（#1570） ----
+
+    /** 背景讀選取檔案的差異；換選取時舊結果丟掉。 */
+    private void showDiff() {
+        Path dir = projectList.getSelectedValue();
+        GitStatus.Change c = changes.getSelectedValue();
+        final int gen = ++diffGeneration;
+        if (dir == null || c == null) {
+            return;
+        }
+        diffView.setMessage(c.newPath() + "　" + RUNNING_TEXT);
+        diffWorker.submit(() -> {
+            GitDiff d;
+            String err = null;
+            try {
+                d = git.workingDiff(dir, c);
+            } catch (Exception ex) {
+                d = null;
+                err = ex.getMessage() == null ? ex.toString() : ex.getMessage();
+            }
+            GitDiff fd = d;
+            String fe = err;
+            SwingUtilities.invokeLater(() -> {
+                if (gen != diffGeneration) {
+                    return;
+                }
+                if (fd != null) {
+                    diffView.setDiff(fd);
+                } else {
+                    diffView.setMessage("讀取差異失敗：" + fe);
+                }
+            });
+        });
+    }
+
+    private void editAuthor() {
+        Path dir = projectList.getSelectedValue();
+        if (dir == null) {
+            return;
+        }
+        String[] v = authorAsker.ask(this, author, false);
+        if (v == null) {
+            return;
+        }
+        appendLog("$ git config --local user.name / user.email");
+        submit(() -> git.setLocalAuthor(dir, v[0], v[1]), (r, streamed) -> {
+            appendLog(r.ok() ? "已設定這個專案的作者：" + v[0] + " <" + v[1] + ">" : "設定作者失敗：" + r.text());
+            refresh();
+        }, true, false, false);
+    }
+
+    private static final class CommitOutcome {
+        final GitRunner.Result author;
+        final GitRunner.Result commit;
+        final GitRunner.Result push;
+
+        CommitOutcome(GitRunner.Result author, GitRunner.Result commit, GitRunner.Result push) {
+            this.author = author;
+            this.commit = commit;
+            this.push = push;
+        }
+    }
+
+    /** 只提交勾選的檔案；作者兩邊都沒設時先開設定框。pushAfter＝成功後接著 push。 */
+    void doCommit(boolean pushAfter) {
+        Path dir = projectList.getSelectedValue();
+        java.util.List<GitStatus.Change> sel = changes.checkedChanges();
+        String msg = messageArea.getText();
+        if (dir == null || sel.isEmpty() || msg.trim().isEmpty() || busy > 0) {
+            return;
+        }
+        String[] newAuthor = null;
+        if (author == null || !author.complete()) {
+            newAuthor = authorAsker.ask(this, author, true);
+            if (newAuthor == null) {
+                appendLog("已取消 commit（尚未設定作者）");
+                return;
+            }
+        }
+        final String[] na = newAuthor;
+        if (na != null) {
+            appendLog("$ git config --local user.name / user.email");
+        }
+        appendLog("$ git add／commit（只提交勾選的 " + sel.size() + " 個檔案）");
+        if (pushAfter) {
+            remoteCache.clear();
+        }
+        submit(() -> {
+            if (na != null) {
+                GitRunner.Result r = git.setLocalAuthor(dir, na[0], na[1]);
+                if (!r.ok()) {
+                    return new CommitOutcome(r, null, null);
+                }
+            }
+            GitRunner.Result c = git.commitSelected(dir, sel, msg);
+            GitRunner.Result p = c.ok() && pushAfter ? git.push(dir) : null;
+            return new CommitOutcome(null, c, p);
+        }, (o, streamed) -> {
+            if (o.author != null) {
+                appendLog("設定作者失敗：" + o.author.text());
+            } else {
+                String t = o.commit.text();
+                appendLog(t.isEmpty() ? (o.commit.ok() ? "完成" : "失敗（代碼 " + o.commit.exit + "）") : t);
+                if (o.commit.ok()) {
+                    appendLog("commit 完成（" + sel.size() + " 個檔案）");
+                    messageArea.setText("");
+                } else {
+                    appendLog("commit 失敗（代碼 " + o.commit.exit + "）");
+                }
+                if (o.push != null) {
+                    String pt = o.push.text();
+                    if (!pt.isEmpty()) {
+                        appendLog(pt);
+                    }
+                    logPush(o.push);
+                }
+            }
+            refresh();
+        }, true, true, false);
+    }
+
+    void doPush() {
+        Path dir = projectList.getSelectedValue();
+        if (dir == null || unpushed <= 0 || busy > 0) {
+            return;
+        }
+        appendLog("$ git " + (lastStatus == null ? "push" : String.join(" ", GitService.pushArgs(lastStatus))));
+        remoteCache.clear();
+        submit(() -> git.push(dir), (r, streamed) -> {
+            if (streamed == 0 || !r.ok()) {
+                String t = r.text();
+                if (!t.isEmpty()) {
+                    appendLog(t);
+                }
+            }
+            logPush(r);
+            refresh();
+        }, true, true, true);
+    }
+
+    private void logPush(GitRunner.Result r) {
+        if (r.ok()) {
+            appendLog("push 完成");
+        } else if (GitService.isPushRejected(r)) {
+            appendLog(GitService.PUSH_REJECTED_TEXT);
+        } else {
+            appendLog("push 失敗（代碼 " + r.exit + "）" + (r.text().isEmpty() ? "" : "：" + r.text()));
+        }
     }
 
     private void runAction(String title, java.util.function.Function<Path, GitRunner.Result> action, boolean refreshAfter) {
@@ -841,7 +1196,49 @@ public final class GitPanel extends JPanel {
     }
 
     int changeCountForTest() {
-        return changeModel.size();
+        return changes.changeCount();
+    }
+
+    ChangeList changesForTest() {
+        return changes;
+    }
+
+    DiffView diffForTest() {
+        return diffView;
+    }
+
+    JTextArea messageForTest() {
+        return messageArea;
+    }
+
+    JLabel authorLabelForTest() {
+        return authorLabel;
+    }
+
+    CandyButton commitButtonForTest() {
+        return commitButton;
+    }
+
+    CandyButton commitPushButtonForTest() {
+        return commitPushButton;
+    }
+
+    CandyButton pushButtonForTest() {
+        return pushButton;
+    }
+
+    void setAuthorAskerForTest(AuthorDialog.Asker a) {
+        authorAsker = a;
+    }
+
+    /** 測試用：直接指定目前作者（例如模擬「全域設定」或「未設定」）。 */
+    void setAuthorForTest(GitService.Author a) {
+        author = a;
+        authorLabel.setText(a.display());
+    }
+
+    int unpushedForTest() {
+        return unpushed;
     }
 
     int projectCountForTest() {
@@ -889,6 +1286,7 @@ public final class GitPanel extends JPanel {
 
     public void stop() {
         worker.shutdownNow();
+        diffWorker.shutdownNow();
         history.stop();
     }
 
