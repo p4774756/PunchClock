@@ -36,7 +36,7 @@ public class QuotePluginPackagingTest {
         assertEquals("quote", descriptor.id());
         assertEquals(plugin.id(), descriptor.id());
         assertEquals(plugin.displayName(), descriptor.name());
-        assertEquals("1.1.0", descriptor.version());
+        assertEquals("1.1.1", descriptor.version());
         assertTrue(descriptor.apiVersion() >= 2 && descriptor.apiVersion() <= PluginApi.VERSION);
         assertTrue(plugin.tabOrder() > 1050 && plugin.tabOrder() < 2000);
         for (String s : new String[] {plugin.displayName(), plugin.navLabel(), plugin.tooltip()}) {

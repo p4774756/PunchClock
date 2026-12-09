@@ -49,7 +49,7 @@ public final class QuotePlugin implements SysHelperPlugin {
 
     @Override
     public JComponent createPanel(PluginContext context) {
-        panel = new QuotePanel(new Watchlist(), new YahooQuoteSource());
+        panel = new QuotePanel(new Watchlist(), new RealtimeQuoteSource(new YahooQuoteSource()));
         return panel;
     }
 
