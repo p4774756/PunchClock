@@ -130,43 +130,56 @@ def git(*args, cwd="."):
     return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout
 
 
-def base_versions(root, base):
-    """base commit 上各外掛 pom 的版號（用 git show，不動工作樹）。"""
-    out = {}
-    plugins_dir = os.path.join(root, "plugins")
-    parent_text = ""
+def _show(root, rev, path):
+    """rev 上某個檔案的內容；rev 為 None 時讀工作樹。找不到回傳 None。"""
+    if rev is None:
+        full = os.path.join(root, path)
+        return _read(full) if os.path.isfile(full) else None
     try:
-        parent_text = git("show", f"{base}:plugins/pom.xml", cwd=root)
+        return git("show", f"{rev}:{path}", cwd=root)
     except subprocess.CalledProcessError:
-        pass
+        return None
+
+
+def versions_at(root, rev):
+    """rev（None＝工作樹）上各外掛：id → {module, version}，只看 git 內容，不受目前工作樹影響。"""
+    if rev is None:
+        return {p["id"]: p for p in read_plugins(root)}
+    out = {}
+    try:
+        names = git("ls-tree", "--name-only", rev, "plugins/", cwd=root).split()
+    except subprocess.CalledProcessError:
+        return out
+    parent_text = _show(root, rev, "plugins/pom.xml") or ""
     default_version = _prop(parent_text, "syshelper.plugin.version") or "1.0.0"
-    for name in sorted(os.listdir(plugins_dir)):
-        try:
-            text = git("show", f"{base}:plugins/{name}/pom.xml", cwd=root)
-        except subprocess.CalledProcessError:
-            continue
-        pid = _prop(text, "syshelper.plugin.id")
+    for path in names:
+        text = _show(root, rev, f"{path}/pom.xml")
+        pid = _prop(text, "syshelper.plugin.id") if text else ""
         if pid:
-            out[pid] = _prop(text, "syshelper.plugin.version") or default_version
+            out[pid] = {"id": pid, "module": path,
+                        "version": _prop(text, "syshelper.plugin.version") or default_version}
     return out
 
 
-def check_notes(root, base):
-    """PR 檢查：外掛版號比 base 高，就必須有對應的發版說明。回傳錯誤訊息清單。"""
-    before = base_versions(root, base)
+def check_notes(root, base, head=None):
+    """PR 檢查：外掛版號比 base 高，就必須有對應的發版說明。
+    head 給 PR 的 head commit 時，只比較 base 與 head 兩邊的內容（不受 CI 的 merge commit、base 之後其他人的合併影響）。
+    回傳錯誤訊息清單。"""
+    before = versions_at(root, base)
     errors = []
-    for p in read_plugins(root):
-        old = before.get(p["id"])
-        if old is None or not SEMVER.match(p["version"]) or not SEMVER.match(old):
+    for pid, p in sorted(versions_at(root, head).items()):
+        old = before.get(pid)
+        if old is None or not SEMVER.match(p["version"]) or not SEMVER.match(old["version"]):
             continue
-        if semver_key(p["version"]) > semver_key(old):
-            if notes_for(root, p["module"], p["version"]) is None:
+        if semver_key(p["version"]) > semver_key(old["version"]):
+            text = _show(root, head, f"{p['module']}/RELEASE_NOTES.md")
+            if text is None or release_notes_section(text, p["version"]) is None:
                 errors.append(
-                    f"外掛 {p['id']} 版號 {old} → {p['version']}，但 {p['module']}/RELEASE_NOTES.md "
+                    f"外掛 {pid} 版號 {old['version']} → {p['version']}，但 {p['module']}/RELEASE_NOTES.md "
                     f"最上面沒有 `## {p['version']}` 的繁中條列。請在檔案最上方加：\n"
                     f"    ## {p['version']}\n    - 這一版的繁中重點（一行一條，以 - 開頭）")
-        elif semver_key(p["version"]) < semver_key(old):
-            errors.append(f"外掛 {p['id']} 版號從 {old} 退回 {p['version']}，發版會失敗")
+        elif semver_key(p["version"]) < semver_key(old["version"]):
+            errors.append(f"外掛 {pid} 版號從 {old['version']} 退回 {p['version']}，發版會失敗")
     return errors
 
 
@@ -182,7 +195,8 @@ def main(argv=None):
     p_plan.add_argument("--json-out", help="把決定寫成 JSON")
     p_check = sub.add_parser("check-notes")
     p_check.add_argument("--root", default=".")
-    p_check.add_argument("--base", required=True, help="PR 的 base commit")
+    p_check.add_argument("--base", required=True, help="PR 的 base commit（通常是 merge-base）")
+    p_check.add_argument("--head", help="PR 的 head commit；省略時讀工作樹")
     p_notes = sub.add_parser("notes")
     p_notes.add_argument("--root", default=".")
     p_notes.add_argument("module")
@@ -211,7 +225,7 @@ def main(argv=None):
         return 1 if bad else 0
 
     if args.cmd == "check-notes":
-        errors = check_notes(args.root, args.base)
+        errors = check_notes(args.root, args.base, args.head)
         for e in errors:
             print("::error::" + e.replace("\n", "%0A"))
             print(e, file=sys.stderr)

@@ -164,6 +164,34 @@ class CheckNotesInGit(unittest.TestCase):
         write(self.root, "plugins/newone/pom.xml", pom("newone", "1.0.0"))
         self.assertEqual(par.check_notes(self.root, self.base), [])
 
+    def commit(self, msg):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", msg)
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.root, capture_output=True, text=True).stdout.strip()
+
+    def test_head_rev_ignores_what_base_branch_did_after_branching(self):
+        # PR 從 base 分出去只改 quote；之後 main 另外有人把 other 外掛升版（CI 的 merge commit 工作樹會帶進來）
+        write(self.root, "plugins/other/pom.xml", pom("other", "1.0.0"))
+        base = self.commit("add other")
+        write(self.root, "plugins/quote/Other.java", "class A {}")
+        head = self.commit("pr change")
+        self.git("checkout", "-q", base)
+        write(self.root, "plugins/other/pom.xml", pom("other", "1.1.0"))
+        self.commit("main bumps other")
+        self.git("merge", "-q", "--no-edit", head)
+        self.assertEqual(len(par.check_notes(self.root, base)), 1, "只看工作樹會誤判成這個 PR 升了 other")
+        self.assertEqual(par.check_notes(self.root, base, head), [])
+
+    def test_head_rev_reads_notes_from_head(self):
+        write(self.root, "plugins/quote/pom.xml", pom("quote", "1.2.0"))
+        write(self.root, "plugins/quote/RELEASE_NOTES.md", notes("1.2.0", "好用"))
+        head = self.commit("bump with notes")
+        write(self.root, "plugins/quote/RELEASE_NOTES.md", "")  # 工作樹被弄壞也不影響
+        self.assertEqual(par.check_notes(self.root, self.base, head), [])
+        write(self.root, "plugins/quote/pom.xml", pom("quote", "1.3.0"))
+        bad = self.commit("bump without notes")
+        self.assertEqual(len(par.check_notes(self.root, self.base, bad)), 1)
+
     def test_downgrade_is_reported(self):
         write(self.root, "plugins/quote/pom.xml", pom("quote", "1.0.5"))
         self.assertEqual(len(par.check_notes(self.root, self.base)), 1)
