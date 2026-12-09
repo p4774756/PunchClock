@@ -7,6 +7,12 @@ import com.example.ui.PanelFactory;
 import com.example.ui.UiFonts;
 
 import javax.swing.BorderFactory;
+import javax.swing.DefaultListModel;
+import javax.swing.JList;
+import javax.swing.JPopupMenu;
+import javax.swing.ListCellRenderer;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -23,6 +29,12 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.Font;
 import java.awt.event.HierarchyEvent;
 import java.text.DecimalFormat;
@@ -49,7 +61,11 @@ public final class QuotePanel extends JPanel {
     static final String UP_LABEL = "上移";
     static final String DOWN_LABEL = "下移";
     static final String REFRESH_LABEL = "重新整理";
-    static final String INPUT_HINT = "代號，例如 2330 或 AAPL";
+    static final String INPUT_HINT = "輸入代號或名稱";
+    static final String NOT_FOUND = "找不到符合的股票";
+    static final int SEARCH_DEBOUNCE_MS = 250;
+    /** 選取列：淺色底，漲跌色再依底色調到對比 ≥ 4.5。 */
+    static final Color SELECT_BG = new Color(204, 224, 255);
     static final int POLL_MS = 45_000;
     static final int MAX_BACKOFF_MS = 300_000;
 
@@ -71,6 +87,20 @@ public final class QuotePanel extends JPanel {
     private final KLineChart chart = new KLineChart();
     private final CandyButton[] periodButtons = new CandyButton[Candles.Period.values().length];
     private final Timer timer;
+    private final NameSearch names;
+    private final ExecutorService searchWorker = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "quote-search");
+        t.setDaemon(true);
+        return t;
+    });
+    private final Timer searchTimer;
+    private final JPopupMenu popup = new JPopupMenu();
+    private final DefaultListModel<Object> candModel = new DefaultListModel<>();
+    private final JList<Object> candList = new JList<>(candModel);
+    private int searchGeneration;
+    private boolean suppressSearch;
+    private boolean requireFocus = true;
+    private boolean warmed;
     private Candles.Period period = Candles.Period.DAY;
     private int failures;
     private boolean refreshing;
@@ -79,11 +109,16 @@ public final class QuotePanel extends JPanel {
     private boolean lastAnyOpen;
 
     public QuotePanel(Watchlist watchlist, QuoteSource source) {
-        this(watchlist, source, () -> System.currentTimeMillis() / 1000L);
+        this(watchlist, source, new DefaultNameSearch(), () -> System.currentTimeMillis() / 1000L);
     }
 
     QuotePanel(Watchlist watchlist, QuoteSource source, LongSupplier clock) {
+        this(watchlist, source, null, clock);
+    }
+
+    QuotePanel(Watchlist watchlist, QuoteSource source, NameSearch names, LongSupplier clock) {
         super(new BorderLayout(0, 6));
+        this.names = names;
         this.watchlist = watchlist;
         this.source = source;
         this.clock = clock;
@@ -93,8 +128,11 @@ public final class QuotePanel extends JPanel {
         Font bold = UiFonts.chineseBold(13);
 
         input.setFont(main);
-        input.addActionListener(e -> addSymbol());
-        CandyButton add = button(ADD_LABEL, CandyButton.Variant.PRIMARY, bold, "加入自選（台股輸入代號即可，會自動判斷上市或上櫃）");
+        input.addActionListener(e -> onEnter());
+        searchTimer = new Timer(SEARCH_DEBOUNCE_MS, e -> runSearch());
+        searchTimer.setRepeats(false);
+        setupCandidates();
+        CandyButton add = button(ADD_LABEL, CandyButton.Variant.PRIMARY, bold, "加入自選（可輸入代號或公司名稱；台股輸入代號會自動判斷上市或上櫃）");
         CandyButton remove = button(REMOVE_LABEL, CandyButton.Variant.SECONDARY, bold, "從自選移除選取的那一檔");
         CandyButton up = button(UP_LABEL, CandyButton.Variant.SECONDARY, bold, "往上移一格");
         CandyButton down = button(DOWN_LABEL, CandyButton.Variant.SECONDARY, bold, "往下移一格");
@@ -109,7 +147,7 @@ public final class QuotePanel extends JPanel {
         bar.setOpaque(false);
         JPanel barLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
         barLeft.setOpaque(false);
-        input.setPreferredSize(new Dimension(170, add.getPreferredSize().height));
+        input.setPreferredSize(new Dimension(190, add.getPreferredSize().height));
         barLeft.add(input);
         barLeft.add(add);
         barLeft.add(remove);
@@ -205,13 +243,15 @@ public final class QuotePanel extends JPanel {
                     } else {
                         refreshQuotes(false);
                     }
+                    warmNames();
                 } else {
                     timer.stop();
+                    hideCandidates();
                 }
             }
         });
         model.reload();
-        status.setText(watchlist.list().isEmpty() ? "輸入代號加入自選，例如 2330、0050、AAPL" : " ");
+        status.setText(watchlist.list().isEmpty() ? "輸入代號或名稱加入自選，例如 2330、國巨、AAPL" : " ");
     }
 
     private static CandyButton button(String text, CandyButton.Variant v, Font f, String tip) {
@@ -230,11 +270,44 @@ public final class QuotePanel extends JPanel {
         return i >= 0 && i < l.size() ? l.get(i) : null;
     }
 
+    /** Enter：下拉有選到一筆就用它，否則照輸入的內容加入。 */
+    private void onEnter() {
+        Object sel = popup.isVisible() ? candList.getSelectedValue() : null;
+        if (sel instanceof StockEntry) {
+            pick((StockEntry) sel);
+        } else {
+            addSymbol();
+        }
+    }
+
     void addSymbol() {
+        hideCandidates();
         String raw = input.getText().trim();
         List<String> cands = Symbols.candidates(raw);
+        if (cands.isEmpty() && names != null && !raw.isEmpty()) {
+            // 不是代號：當成名稱，取本機名單最相符的一筆
+            List<StockEntry> hit = names.local(raw);
+            if (!hit.isEmpty()) {
+                cands = new ArrayList<>();
+                cands.add(hit.get(0).symbol);
+            } else {
+                status.setText(NOT_FOUND + "：" + raw);
+                return;
+            }
+        }
+        addCandidates(raw, cands);
+    }
+
+    private void pick(StockEntry e) {
+        hideCandidates();
+        List<String> cands = new ArrayList<>();
+        cands.add(e.symbol);
+        addCandidates(e.name.isEmpty() ? e.code() : e.name, cands);
+    }
+
+    private void addCandidates(String raw, List<String> cands) {
         if (cands.isEmpty()) {
-            status.setText(raw.isEmpty() ? "請先輸入代號" : "看不懂這個代號：" + raw);
+            status.setText(raw.isEmpty() ? "請先輸入代號或名稱" : "看不懂這個代號：" + raw);
             return;
         }
         for (String c : cands) {
@@ -271,14 +344,259 @@ public final class QuotePanel extends JPanel {
                     quotes.put(sym, f);
                     errors.remove(sym);
                     model.reload();
-                    input.setText("");
-                    status.setText("已加入 " + Symbols.display(sym) + " " + f.name);
+                    setInput("");
+                    status.setText("已加入 " + Symbols.display(sym) + " " + displayName(sym, f.name));
                     selectSymbol(sym);
                 } else {
                     status.setText(Symbols.display(sym) + " 已在自選裡");
                 }
             });
         });
+    }
+
+    /** 台股用中文簡稱（名單載入後），其他用報價來源給的名稱。 */
+    private String displayName(String symbol, String fallback) {
+        String zh = names == null ? null : names.nameOf(symbol);
+        return zh != null ? zh : fallback;
+    }
+
+    // ---- 名稱查詢（#1556） ----
+
+    private void setupCandidates() {
+        popup.setFocusable(false);
+        popup.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
+        popup.setLayout(new BorderLayout());
+        candList.setFocusable(false);
+        candList.setFont(UiFonts.chinesePlain(13));
+        candList.setFixedCellHeight(22);
+        candList.setCellRenderer(new CandidateRenderer());
+        candList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        candList.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                int i = candList.locationToIndex(e.getPoint());
+                if (i >= 0 && candModel.get(i) instanceof StockEntry) {
+                    pick((StockEntry) candModel.get(i));
+                }
+            }
+        });
+        popup.add(candList, BorderLayout.CENTER);
+        if (names == null) {
+            return;
+        }
+        input.getDocument().addDocumentListener(new DocumentListener() {
+            @Override
+            public void insertUpdate(DocumentEvent e) {
+                onTyped();
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent e) {
+                onTyped();
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent e) {
+                onTyped();
+            }
+        });
+        input.addKeyListener(new KeyAdapter() {
+            @Override
+            public void keyPressed(KeyEvent e) {
+                if (!popup.isVisible()) {
+                    if (e.getKeyCode() == KeyEvent.VK_DOWN && !input.getText().trim().isEmpty()) {
+                        runSearch();
+                    }
+                    return;
+                }
+                int n = candModel.size();
+                int i = candList.getSelectedIndex();
+                switch (e.getKeyCode()) {
+                    case KeyEvent.VK_DOWN:
+                        if (n > 0 && candModel.get(0) instanceof StockEntry) {
+                            candList.setSelectedIndex(Math.min(n - 1, i + 1));
+                        }
+                        e.consume();
+                        break;
+                    case KeyEvent.VK_UP:
+                        if (i >= 0) {
+                            if (i == 0) {
+                                candList.clearSelection();
+                            } else {
+                                candList.setSelectedIndex(i - 1);
+                            }
+                        }
+                        e.consume();
+                        break;
+                    case KeyEvent.VK_ESCAPE:
+                        hideCandidates();
+                        e.consume();
+                        break;
+                    default:
+                        break;
+                }
+            }
+        });
+        input.addFocusListener(new FocusAdapter() {
+            @Override
+            public void focusLost(FocusEvent e) {
+                hideCandidates();
+            }
+        });
+    }
+
+    private void onTyped() {
+        if (suppressSearch) {
+            return;
+        }
+        if (input.getText().trim().isEmpty()) {
+            searchTimer.stop();
+            searchGeneration++;
+            hideCandidates();
+            return;
+        }
+        searchTimer.restart();
+    }
+
+    private void setInput(String text) {
+        suppressSearch = true;
+        try {
+            input.setText(text);
+        } finally {
+            suppressSearch = false;
+        }
+    }
+
+    private void warmNames() {
+        if (names == null || warmed) {
+            return;
+        }
+        warmed = true;
+        searchWork(() -> {
+            if (names.warmUp()) {
+                SwingUtilities.invokeLater(this::refreshNames);
+            } else {
+                SwingUtilities.invokeLater(model::reload);
+            }
+        });
+    }
+
+    private void refreshNames() {
+        model.reload();
+        loadChartTitle();
+    }
+
+    private void runSearch() {
+        if (names == null) {
+            return;
+        }
+        String q = input.getText().trim();
+        if (q.isEmpty() || (q.length() < 2 && q.chars().allMatch(c -> c < 128))) {
+            hideCandidates();
+            return;
+        }
+        final int gen = ++searchGeneration;
+        searchWork(() -> {
+            List<StockEntry> local = names.local(q);
+            boolean remote = names.needsRemote(q);
+            SwingUtilities.invokeLater(() -> {
+                if (gen == searchGeneration) {
+                    showCandidates(local, !remote);
+                }
+            });
+            if (!remote) {
+                return;
+            }
+            List<StockEntry> merged = new ArrayList<>(local);
+            boolean failed = false;
+            try {
+                for (StockEntry e : names.remote(q)) {
+                    if (!merged.contains(e) && merged.size() < 10) {
+                        merged.add(e);
+                    }
+                }
+            } catch (Exception ex) {
+                failed = true;
+            }
+            boolean f = failed;
+            SwingUtilities.invokeLater(() -> {
+                if (gen == searchGeneration) {
+                    if (f && merged.isEmpty()) {
+                        status.setText("目前無法連線查詢名稱，可以直接輸入代號");
+                    }
+                    showCandidates(merged, true);
+                }
+            });
+        });
+    }
+
+    private void searchWork(Runnable job) {
+        if (searchWorker.isShutdown()) {
+            return;
+        }
+        try {
+            searchWorker.submit(job);
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            // 已停止
+        }
+    }
+
+    /** 顯示候選；只在輸入框有焦點時出現。done=false 且還沒有結果時先不顯示。 */
+    private void showCandidates(List<StockEntry> items, boolean done) {
+        if (items.isEmpty() && !done) {
+            return;
+        }
+        Object sel = candList.getSelectedValue();
+        candModel.clear();
+        if (items.isEmpty()) {
+            candModel.addElement(NOT_FOUND);
+        } else {
+            for (StockEntry e : items) {
+                candModel.addElement(e);
+            }
+            int keep = sel == null ? -1 : candModel.indexOf(sel);
+            if (keep >= 0) {
+                candList.setSelectedIndex(keep);
+            }
+        }
+        if (requireFocus && !input.isFocusOwner()) {
+            hideCandidates();
+            return;
+        }
+        if (!input.isShowing()) {
+            return;
+        }
+        int w = Math.max(input.getWidth(), 340);
+        popup.setPopupSize(w, candModel.size() * 22 + 2);
+        try {
+            popup.show(input, 0, input.getHeight());
+        } catch (RuntimeException ignored) {
+            // 元件還沒真正顯示在螢幕上（例如視窗剛關閉）：這次不彈出
+        }
+    }
+
+    private void hideCandidates() {
+        if (popup.isVisible()) {
+            popup.setVisible(false);
+        }
+    }
+
+    private static final class CandidateRenderer extends javax.swing.JLabel implements ListCellRenderer<Object> {
+        CandidateRenderer() {
+            setOpaque(true);
+            setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 6));
+        }
+
+        @Override
+        public Component getListCellRendererComponent(JList<?> list, Object v, int index, boolean sel, boolean focus) {
+            boolean entry = v instanceof StockEntry;
+            setText(entry ? ((StockEntry) v).label() : String.valueOf(v));
+            setFont(list.getFont());
+            boolean hot = sel && entry;
+            setBackground(hot ? CandyTheme.ROW_SELECT : Color.WHITE);
+            setForeground(hot ? CandyTheme.PINK_INK : (entry ? CandyTheme.INK : CandyTheme.MUTED));
+            return this;
+        }
     }
 
     private void selectSymbol(String sym) {
@@ -420,7 +738,7 @@ public final class QuotePanel extends JPanel {
             return;
         }
         ChartData q = quotes.get(s);
-        chartTitle.setText(Symbols.display(s) + "  " + (q == null ? "" : q.name) + "  " + period.label);
+        setChartTitle(s);
         chart.setMessage("讀取中…");
         final int gen = ++chartGeneration;
         final Candles.Period p = period;
@@ -444,6 +762,18 @@ public final class QuotePanel extends JPanel {
         });
     }
 
+    private void loadChartTitle() {
+        String s = selectedSymbol();
+        if (s != null) {
+            setChartTitle(s);
+        }
+    }
+
+    private void setChartTitle(String s) {
+        ChartData q = quotes.get(s);
+        chartTitle.setText(Symbols.display(s) + "  " + displayName(s, q == null ? "" : q.name) + "  " + period.label);
+    }
+
     /** 背景工作；外掛已停止（onStop）後的晚到事件直接略過。 */
     private void submit(Runnable job) {
         if (worker.isShutdown()) {
@@ -458,7 +788,10 @@ public final class QuotePanel extends JPanel {
 
     public void stop() {
         timer.stop();
+        searchTimer.stop();
+        hideCandidates();
         worker.shutdownNow();
+        searchWorker.shutdownNow();
     }
 
     // ---- 測試用 ----
@@ -477,6 +810,77 @@ public final class QuotePanel extends JPanel {
 
     String statusForTest() {
         return status.getText();
+    }
+
+    void setRequireFocusForTest(boolean v) {
+        requireFocus = v;
+    }
+
+    void searchNowForTest() {
+        searchTimer.stop();
+        runSearch();
+    }
+
+    boolean popupVisibleForTest() {
+        return popup.isVisible();
+    }
+
+    List<Object> candidatesForTest() {
+        return java.util.Collections.list(candModel.elements());
+    }
+
+    void pickForTest(int i) {
+        pick((StockEntry) candModel.get(i));
+    }
+
+    /** 截圖用：把下拉清單畫成圖，並回傳它在面板上的左上角座標（輸入框正下方）。 */
+    java.awt.image.BufferedImage popupImageForTest(java.awt.Point where) {
+        int w = Math.max(input.getWidth(), 340);
+        int h = candModel.size() * 22 + 2;
+        popup.setSize(w, h);
+        popup.doLayout();
+        candList.setSize(w - 2, h - 2);
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.awt.Graphics2D g = img.createGraphics();
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, w, h);
+        g.translate(1, 1);
+        candList.paint(g);
+        g.translate(-1, -1);
+        g.setColor(CandyTheme.EDGE);
+        g.drawRect(0, 0, w - 1, h - 1);
+        g.dispose();
+        java.awt.Point p = SwingUtilities.convertPoint(input.getParent(), input.getX(), input.getY() + input.getHeight(), this);
+        where.setLocation(p);
+        return img;
+    }
+
+    void warmNamesForTest() {
+        warmNames();
+    }
+
+    void enterForTest() {
+        onEnter();
+    }
+
+    void downForTest() {
+        candList.setSelectedIndex(Math.min(candModel.size() - 1, candList.getSelectedIndex() + 1));
+    }
+
+    JTable tableForTest() {
+        return table;
+    }
+
+    JPopupMenu popupForTest() {
+        return popup;
+    }
+
+    HintField inputForTest() {
+        return input;
+    }
+
+    java.awt.Component rendererForTest(int row, int col, boolean selected) {
+        return table.getDefaultRenderer(Object.class).getTableCellRendererComponent(table, model.getValueAt(row, col), selected, false, row, col);
     }
 
     void selectRowForTest(int i) {
@@ -579,9 +983,10 @@ public final class QuotePanel extends JPanel {
                 case 0: return Symbols.display(s);
                 case 1:
                     if (d == null) {
-                        return errors.containsKey(s) ? errors.get(s) : "讀取中…";
+                        String zh = names == null ? null : names.nameOf(s);
+                        return errors.containsKey(s) ? errors.get(s) : (zh != null ? zh : "讀取中…");
                     }
-                    return d.name;
+                    return displayName(s, d.name);
                 case 2: return d == null || Double.isNaN(d.price) ? "—" : PRICE.format(d.price);
                 case 3: return d == null ? "—" : changeText(d.change());
                 case 4: return d == null ? "—" : percentText(d.changePercent());
@@ -615,19 +1020,17 @@ public final class QuotePanel extends JPanel {
             setFont(c >= 2 && c <= 4 ? UiFonts.latinBold(12) : font);
             setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 6));
             setHorizontalAlignment(c >= 2 && c <= 4 ? SwingConstants.RIGHT : SwingConstants.LEFT);
-            setBackground(sel ? CandyTheme.ROW_SELECT : (r % 2 == 0 ? CandyTheme.ROW : CandyTheme.ROW_ALT));
+            Color bg = sel ? SELECT_BG : (r % 2 == 0 ? CandyTheme.ROW : CandyTheme.ROW_ALT);
+            setBackground(bg);
             Color fg = CandyTheme.INK;
             if (c >= 2 && c <= 4) {
                 int dir = model.directionAt(r);
                 fg = dir > 0 ? KLineChart.UP : (dir < 0 ? KLineChart.DOWN : KLineChart.FLAT);
-                if (sel) {
-                    fg = dir > 0 ? new Color(255, 150, 150) : (dir < 0 ? new Color(140, 255, 140) : Color.WHITE);
-                }
-            } else if (sel) {
-                fg = CandyTheme.PINK_INK;
             } else if (c == 5) {
                 fg = CandyTheme.MUTED;
             }
+            // 選取時底色變淺藍：漲跌色與灰字都確認對比 ≥ 4.5，不夠就調深
+            fg = Contrast.ensure(fg, bg, Contrast.AA);
             setForeground(fg);
             setToolTipText(model.tooltipAt(r));
             return this;
