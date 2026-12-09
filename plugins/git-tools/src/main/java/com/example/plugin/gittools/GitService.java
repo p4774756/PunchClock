@@ -345,9 +345,9 @@ public final class GitService {
         }
         String note;
         if (mode == SwitchMode.STASH_FIRST && createFromRemote) {
-            note = "已暫存目前變更，並從 " + dest.name + " 建立本機分支 " + dest.localName + " 後切換";
+            note = "已暫存目前變更，並從 " + dest.name + " 建立本機分支 " + dest.localName + " 後切換" + "\n要套回請到「暫存」分頁";
         } else if (mode == SwitchMode.STASH_FIRST) {
-            note = "已暫存目前變更，並切換到 " + dest.localName;
+            note = "已暫存目前變更，並切換到 " + dest.localName + "\n要套回請到「暫存」分頁";
         } else if (createFromRemote) {
             note = "已從 " + dest.name + " 建立本機分支 " + dest.localName + " 並切換";
         } else {
@@ -783,5 +783,139 @@ public final class GitService {
         } catch (NumberFormatException e) {
             return 0;
         }
+    }
+
+    // ---- 暫存（stash）清單與套用（#1585） ----
+
+    /** 一筆暫存。 */
+    public static final class StashEntry {
+        public final String ref;      // stash@{0}
+        public final String branch;   // 暫存當下所在分支；解析不到為 ""
+        public final String message;  // 使用者／SysHelper 寫的名稱；沒有就是 WIP 的 commit 摘要
+        public final long time;       // 秒
+
+        StashEntry(String ref, String branch, String message, long time) {
+            this.ref = ref;
+            this.branch = branch;
+            this.message = message;
+            this.time = time;
+        }
+
+        public int index() {
+            return Integer.parseInt(ref.substring(ref.indexOf('{') + 1, ref.indexOf('}')));
+        }
+
+        @Override
+        public String toString() {
+            return ref + "　" + message;
+        }
+    }
+
+    /** 解析 {@code git stash list --format=%gd%x1f%ct%x1f%gs}；%gs 是「On 分支: 訊息」或「WIP on 分支: hash 摘要」。 */
+    static List<StashEntry> parseStashList(String out) {
+        List<StashEntry> list = new ArrayList<>();
+        if (out == null) {
+            return list;
+        }
+        for (String line : out.split("\r?\n")) {
+            String[] f = line.split("\u001f", 3);
+            if (f.length < 3 || !f[0].startsWith("stash@{")) {
+                continue;
+            }
+            long t;
+            try {
+                t = Long.parseLong(f[1].trim());
+            } catch (NumberFormatException e) {
+                t = 0;
+            }
+            String subject = f[2].trim();
+            String branch = "";
+            String msg = subject;
+            String rest = null;
+            if (subject.startsWith("WIP on ")) {
+                rest = subject.substring(7);
+            } else if (subject.startsWith("On ")) {
+                rest = subject.substring(3);
+            }
+            if (rest != null) {
+                int colon = rest.indexOf(": ");
+                if (colon > 0) {
+                    branch = rest.substring(0, colon);
+                    msg = rest.substring(colon + 2);
+                    if (subject.startsWith("WIP on ")) {
+                        msg = "WIP：" + msg;
+                    }
+                }
+            }
+            list.add(new StashEntry(f[0].trim(), branch, msg, t));
+        }
+        return list;
+    }
+
+    public List<StashEntry> stashList(Path dir) throws IOException {
+        GitRunner.Result r = git.run(dir, "stash", "list", GitRunner.STASH_LIST_FORMAT);
+        if (!r.ok()) {
+            throw new IOException(r.text());
+        }
+        return parseStashList(r.out);
+    }
+
+    /** 某筆暫存的差異（含未追蹤檔；git 太舊不支援 --include-untracked 時退回只看已追蹤的）。 */
+    public GitDiff stashDiff(Path dir, StashEntry e) throws IOException {
+        GitRunner.Result r = git.run(dir, "stash", "show", "-p", "--include-untracked", "--no-color", e.ref);
+        if (!r.ok() && r.text().toLowerCase(Locale.ROOT).contains("include-untracked")) {
+            r = git.run(dir, "stash", "show", "-p", "--no-color", e.ref);
+        }
+        if (!r.ok()) {
+            throw new IOException(r.text());
+        }
+        List<String[]> sections = new ArrayList<>();
+        sections.add(new String[] {null, r.out});
+        return GitDiff.fromSections(e.ref + "　" + e.message, sections, null);
+    }
+
+    private static void checkRef(String ref) throws IOException {
+        if (ref == null || !ref.matches("^stash@\\{\\d{1,4}\\}$")) {
+            throw new IOException("暫存名稱不正確");
+        }
+    }
+
+    /** git stash apply：套用後保留 stash。 */
+    public GitRunner.Result stashApply(Path dir, String ref) throws IOException {
+        checkRef(ref);
+        GitRunner.Result r = git.run(dir, "stash", "apply", ref);
+        return r.ok() ? new GitRunner.Result(0, "已套用 " + ref + "（暫存仍保留）\n" + r.text(), "")
+                : new GitRunner.Result(r.exit, r.out, explainApplyFailure(r, false));
+    }
+
+    /** git stash pop：成功才刪；衝突或失敗時 git 會保留 stash。 */
+    public GitRunner.Result stashPop(Path dir, String ref) throws IOException {
+        checkRef(ref);
+        GitRunner.Result r = git.run(dir, "stash", "pop", ref);
+        return r.ok() ? new GitRunner.Result(0, "已套用並刪除 " + ref + "\n" + r.text(), "")
+                : new GitRunner.Result(r.exit, r.out, explainApplyFailure(r, true));
+    }
+
+    /** git stash drop：呼叫端要先請使用者確認。 */
+    public GitRunner.Result stashDrop(Path dir, String ref) throws IOException {
+        checkRef(ref);
+        GitRunner.Result r = git.run(dir, "stash", "drop", ref);
+        return r.ok() ? new GitRunner.Result(0, "已刪除 " + ref + "\n" + r.text(), "") : r;
+    }
+
+    static String explainApplyFailure(GitRunner.Result r, boolean pop) {
+        String raw = r == null ? "" : r.text();
+        String lower = raw.toLowerCase(Locale.ROOT);
+        String keep = pop ? "暫存仍保留，沒有刪除" : "暫存仍保留";
+        String head;
+        if (lower.contains("conflict")) {
+            head = "套用時有衝突，" + keep + "。請先解決衝突（或還原相關檔案）後再處理";
+        } else if (lower.contains("would be overwritten") || lower.contains("local changes")
+                || lower.contains("untracked working tree files")) {
+            head = "目前有衝突的未提交變更，" + keep + "。請先提交或處理目前的變更後再套用";
+        } else {
+            head = "套用失敗，" + keep;
+        }
+        return raw.isEmpty() ? head : head + "\n" + raw;
     }
 }

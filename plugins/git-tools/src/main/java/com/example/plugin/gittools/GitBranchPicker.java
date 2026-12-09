@@ -14,6 +14,8 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
+import javax.swing.KeyStroke;
+import com.example.ui.CandyTextField;
 import java.awt.FlowLayout;
 import java.awt.Window;
 import java.awt.BorderLayout;
@@ -98,6 +100,11 @@ final class GitBranchPicker {
         final JCheckBox remoteBox;
         DefaultListModel<GitBranch> model = new DefaultListModel<>();
         final JLabel hint;
+        /** 篩選框（#1585）：即時、不分大小寫、子字串。 */
+        final CandyTextField filter = new CandyTextField("", 24);
+        private final JLabel noMatch = new JLabel(NO_MATCH_TEXT);
+        /** 清單內容或選取改變時通知（對話框用來更新「切換」鈕）。 */
+        Runnable onStateChange = () -> { };
         private List<GitBranch> local;
         private List<GitBranch> remote;
         private String current;
@@ -121,6 +128,29 @@ final class GitBranchPicker {
                 l.setForeground(selected ? lst.getSelectionForeground() : lst.getForeground());
                 return l;
             });
+            filter.setFont(font);
+            filter.setToolTipText("輸入分支名稱的一部分（不分大小寫）；上下鍵選取、Enter 切換、Esc 關閉");
+            filter.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+                @Override
+                public void insertUpdate(javax.swing.event.DocumentEvent e) {
+                    refill(remoteBox != null && remoteBox.isSelected());
+                }
+
+                @Override
+                public void removeUpdate(javax.swing.event.DocumentEvent e) {
+                    refill(remoteBox != null && remoteBox.isSelected());
+                }
+
+                @Override
+                public void changedUpdate(javax.swing.event.DocumentEvent e) {
+                    refill(remoteBox != null && remoteBox.isSelected());
+                }
+            });
+            installArrowKeys();
+            noMatch.setFont(font);
+            noMatch.setForeground(com.example.ui.CandyTheme.MUTED);
+            noMatch.setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 4));
+            noMatch.setVisible(false);
             refill(false);
             JScrollPane scroll = new JScrollPane(list);
             scroll.setPreferredSize(new Dimension(420, 200));
@@ -138,7 +168,12 @@ final class GitBranchPicker {
             panel.setOpaque(false);
             hint = new JLabel("選一個要切過去的分支：");
             hint.setFont(font);
-            panel.add(hint, BorderLayout.NORTH);
+            JPanel north = new JPanel(new BorderLayout(0, 4));
+            north.setOpaque(false);
+            north.add(hint, BorderLayout.NORTH);
+            north.add(filter, BorderLayout.CENTER);
+            north.add(noMatch, BorderLayout.SOUTH);
+            panel.add(north, BorderLayout.NORTH);
             panel.add(scroll, BorderLayout.CENTER);
             panel.add(remoteBox, BorderLayout.SOUTH);
         }
@@ -175,6 +210,40 @@ final class GitBranchPicker {
             refill(remoteBox.isSelected());
         }
 
+        /** 篩選框裡目前的文字。 */
+        String filterText() {
+            return filter.getText();
+        }
+
+        /** 上下鍵在篩選框內移動清單選取（焦點留在框內，邊打邊選）。 */
+        private void installArrowKeys() {
+            filter.getInputMap().put(KeyStroke.getKeyStroke("DOWN"), "branchDown");
+            filter.getInputMap().put(KeyStroke.getKeyStroke("UP"), "branchUp");
+            filter.getActionMap().put("branchDown", new javax.swing.AbstractAction() {
+                @Override
+                public void actionPerformed(java.awt.event.ActionEvent e) {
+                    moveSelection(1);
+                }
+            });
+            filter.getActionMap().put("branchUp", new javax.swing.AbstractAction() {
+                @Override
+                public void actionPerformed(java.awt.event.ActionEvent e) {
+                    moveSelection(-1);
+                }
+            });
+        }
+
+        void moveSelection(int delta) {
+            int n = list.getModel().getSize();
+            if (n == 0) {
+                return;
+            }
+            int i = list.getSelectedIndex();
+            int next = i < 0 ? (delta > 0 ? 0 : n - 1) : Math.max(0, Math.min(n - 1, i + delta));
+            list.setSelectedIndex(next);
+            list.ensureIndexIsVisible(next);
+        }
+
         /** 先在清單外建好完整 model 再一次換上，不在 EDT 逐筆 addElement 觸發重繪。 */
         private void refill(boolean includeRemote) {
             GitBranch selected = list.getSelectedValue();
@@ -183,9 +252,21 @@ final class GitBranchPicker {
             if (includeRemote) {
                 all.addAll(remote);
             }
+            String q = filter.getText();
+            boolean filtering = !q.trim().isEmpty();
+            all = filterBranches(all, q);
             next.addAll(all);
             model = next;
             list.setModel(next);
+            noMatch.setVisible(filtering && next.isEmpty() && !(local.isEmpty() && remote.isEmpty()));
+            try {
+                pickSelection(selected, next);
+            } finally {
+                onStateChange.run();
+            }
+        }
+
+        private void pickSelection(GitBranch selected, DefaultListModel<GitBranch> next) {
             if (selected != null && next.contains(selected)) {
                 list.setSelectedValue(selected, true);
                 return;
@@ -207,6 +288,23 @@ final class GitBranchPicker {
         }
     }
 
+    static final String NO_MATCH_TEXT = "沒有符合的分支";
+
+    /** 篩選：不分大小寫、子字串比對分支全名（遠端含 origin/ 前綴）；空白＝全部。 */
+    static List<GitBranch> filterBranches(List<GitBranch> all, String query) {
+        String q = query == null ? "" : query.trim().toLowerCase(java.util.Locale.ROOT);
+        if (q.isEmpty()) {
+            return all;
+        }
+        List<GitBranch> out = new ArrayList<>();
+        for (GitBranch b : all) {
+            if (b.name.toLowerCase(java.util.Locale.ROOT).contains(q)) {
+                out.add(b);
+            }
+        }
+        return out;
+    }
+
     private static Set<String> namesOf(List<GitBranch> local) {
         Set<String> names = new LinkedHashSet<>();
         for (GitBranch b : local) {
@@ -222,7 +320,8 @@ final class GitBranchPicker {
         JButton ok = new JButton(SWITCH_ACTION);
         JButton cancel = new JButton(CANCEL_ACTION);
         ok.setEnabled(false);
-        view.list.addListSelectionListener(e -> ok.setEnabled(load.data() != null && view.list.getSelectedValue() != null));
+        view.onStateChange = () -> ok.setEnabled(load.data() != null && view.list.getSelectedValue() != null);
+        view.list.addListSelectionListener(e -> view.onStateChange.run());
         load.whenDone(() -> {
             if (load.data() == null) {
                 view.setError(load.error());
@@ -235,12 +334,18 @@ final class GitBranchPicker {
             }
             ok.setEnabled(load.data() != null && view.list.getSelectedValue() != null);
         });
-        boolean accepted = runDialog(parent, PICK_TITLE, view.panel, ok, cancel);
+        boolean accepted = runDialog(parent, PICK_TITLE, view.panel, ok, cancel, view.filter);
         return accepted ? view.list.getSelectedValue() : null;
     }
 
     /** 簡單的 modal 對話框：回傳是否按下確定。只在使用者按鈕之後出現。 */
     static boolean runDialog(Component parent, String title, JPanel body, JButton ok, JButton cancel) {
+        return runDialog(parent, title, body, ok, cancel, null);
+    }
+
+    /** initialFocus 不為 null 時，對話框一打開焦點就在它上面（這個對話框是使用者按鈕開的，不會憑空搶焦點）。 */
+    static boolean runDialog(Component parent, String title, JPanel body, JButton ok, JButton cancel,
+                             Component initialFocus) {
         Window owner = parent == null ? null : SwingUtilities.getWindowAncestor(parent);
         JDialog dialog = new JDialog(owner, title, java.awt.Dialog.ModalityType.APPLICATION_MODAL);
         boolean[] accepted = {false};
@@ -258,6 +363,16 @@ final class GitBranchPicker {
         content.add(buttons, BorderLayout.SOUTH);
         dialog.setContentPane(content);
         dialog.getRootPane().setDefaultButton(ok);
+        dialog.getRootPane().registerKeyboardAction(e -> dialog.dispose(),
+                KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0), javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
+        if (initialFocus != null) {
+            dialog.addWindowListener(new java.awt.event.WindowAdapter() {
+                @Override
+                public void windowOpened(java.awt.event.WindowEvent e) {
+                    initialFocus.requestFocusInWindow();
+                }
+            });
+        }
         dialog.pack();
         dialog.setLocationRelativeTo(parent);
         dialog.setVisible(true);

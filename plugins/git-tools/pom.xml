@@ -20,7 +20,8 @@
         <!-- 1.1.0：切換分支（本機／遠端、有變更時先提示）（#1432） -->
         <!-- 1.3.0：歷史分支線圖、拿掉手動 stash 按鈕、按鈕分組、匯出 commit 留空＝HEAD（#1545） -->
         <!-- 1.4.0：專案清單可拖曳寬度（#1569）、差異檢視＋勾選 commit／push／作者設定（#1570）、建置指令 Maven（#1571） -->
-        <syshelper.plugin.version>1.4.0</syshelper.plugin.version>
+        <!-- 1.5.0：切換分支加篩選框、新增「暫存」分頁（stash 清單、差異、套用、套用並刪除、刪除）（#1585） -->
+        <syshelper.plugin.version>1.5.0</syshelper.plugin.version>
     </properties>
 
 </project>
