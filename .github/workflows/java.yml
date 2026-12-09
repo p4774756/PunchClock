@@ -3,6 +3,7 @@ name: Java
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 jobs:
   test:
@@ -142,3 +143,49 @@ jobs:
           push: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # #1603 SysHelper 在公司 Windows 使用：PR 改到 client／plugin-api／plugins（或這個 workflow）時，在 Windows 再跑一次 Maven 測試。
+  # 先不列為必要檢查。push 到 main 不跑；手動觸發（workflow_dispatch）一律跑。
+  windows-test:
+    name: mvn test (windows)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Decide whether to run on Windows
+        id: select
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          : > "$RUNNER_TEMP/changed.txt"
+          if [ "$EVENT" = "pull_request" ]; then
+            git diff --name-only "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/changed.txt" || : > "$RUNNER_TEMP/changed.txt"
+          fi
+          python3 scripts/ci-select-tests.py --event "$EVENT" --files-from "$RUNNER_TEMP/changed.txt" \
+            --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-java@v4
+        if: steps.select.outputs.run_windows == 'true'
+        with:
+          distribution: temurin
+          java-version: '11'
+          cache: maven
+
+      - uses: actions/setup-node@v4
+        if: steps.select.outputs.run_windows == 'true'
+        with:
+          node-version: '22'
+
+      - name: Maven test (Windows)
+        if: steps.select.outputs.run_windows == 'true'
+        shell: bash
+        env:
+          NODE_BINARY: node
+          MVN_ARGS: ${{ steps.select.outputs.mvn_args }}
+        run: mvn -B -Djava.awt.headless=true test $MVN_ARGS

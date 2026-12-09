@@ -119,6 +119,16 @@ class SelectTests(unittest.TestCase):
             self.assertIn("plugins/git-tools", text)
             self.assertIn("原因", text)
 
+    def test_windows_only_for_client_plugin_prs(self):
+        self.assertTrue(sel.windows_decision(["plugins/git-tools/pom.xml"], "pull_request")[0])
+        self.assertTrue(sel.windows_decision(["client/src/A.java"], "pull_request")[0])
+        self.assertTrue(sel.windows_decision(["plugin-api/src/A.java"], "pull_request")[0])
+        self.assertTrue(sel.windows_decision([".github/workflows/java.yml"], "pull_request")[0])
+        self.assertFalse(sel.windows_decision(["server/src/A.java"], "pull_request")[0])
+        self.assertFalse(sel.windows_decision(["shared/src/A.java", "docs/x.md"], "pull_request")[0])
+        self.assertFalse(sel.windows_decision(["plugins/git-tools/pom.xml"], "push")[0])
+        self.assertTrue(sel.windows_decision([], "workflow_dispatch")[0])
+
 
 if __name__ == "__main__":
     unittest.main()
