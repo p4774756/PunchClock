@@ -63,7 +63,7 @@ public class Issue1245RemoveDesktopPetTest {
                 Path path = OUT_DIR.resolve("settings-appearance.png");
                 assertTrue(ImageIO.write(shot, "png", path.toFile()));
                 assertTrue(Files.size(path) > 400L);
-                Path tmp = Paths.get("/tmp/oki-1245-settings-appearance.png");
+                Path tmp = Paths.get(System.getProperty("java.io.tmpdir"), "oki-1245-settings-appearance.png");
                 Files.copy(path, tmp, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                 written[0] = tmp;
             } catch (Exception ex) {

@@ -188,4 +188,4 @@ jobs:
         env:
           NODE_BINARY: node
           MVN_ARGS: ${{ steps.select.outputs.mvn_args }}
-        run: mvn -B -Djava.awt.headless=true test $MVN_ARGS
+        run: mvn -B -fae -Djava.awt.headless=true test $MVN_ARGS
