@@ -63,4 +63,50 @@ public class ContrastTest {
             panel.stop();
         }
     }
+
+    /** #1565 核心主題（NightTheme）會換掉表格的預設 renderer、把選取底設成深藍；顏色仍要由外掛定案。 */
+    @Test
+    public void survivesThemeReplacingRendererAndSelectionColours() throws Exception {
+        Fixtures.FakeSource src = new Fixtures.FakeSource().put("6488.TWO", "6488two.json").put("2330.TW", "tw-5d.json")
+                .put("AAPL", "aapl-5d.json");
+        java.util.concurrent.atomic.AtomicReference<String> store = new java.util.concurrent.atomic.AtomicReference<>("6488.TWO\n2330.TW\nAAPL");
+        QuotePanel panel = new QuotePanel(new Watchlist(store::get, store::set), src, () -> 0L);
+        try {
+            javax.swing.SwingUtilities.invokeAndWait(() -> panel.refreshQuotes(true));
+            QuotePanelTest.waitUntil(() -> !panel.refreshingForTest() && "-10.00".equals(panel.valueForTest(1, 3)));
+            javax.swing.SwingUtilities.invokeAndWait(() -> {
+                javax.swing.JTable t = panel.tableForTest();
+                Color navy = new Color(0, 0, 128);
+                // 照 NightTheme.styleTable 的做法：換掉預設 renderer，選取固定深藍、字固定黑
+                t.setDefaultRenderer(Object.class, new javax.swing.table.DefaultTableCellRenderer() {
+                    @Override
+                    public Component getTableCellRendererComponent(javax.swing.JTable s, Object v, boolean sel, boolean f, int r, int c) {
+                        Component cell = super.getTableCellRendererComponent(s, v, sel, f, r, c);
+                        cell.setBackground(sel ? navy : Color.WHITE);
+                        cell.setForeground(Color.BLACK);
+                        return cell;
+                    }
+                });
+                t.setSelectionBackground(navy);
+                t.setSelectionForeground(Color.BLACK);
+                for (int row = 0; row < 3; row++) {
+                    t.setRowSelectionInterval(row, row);
+                    for (int col = 0; col < 6; col++) {
+                        for (int other = 0; other < 3; other++) {
+                            Component c = panel.preparedCellForTest(other, col);
+                            double r = Contrast.ratio(c.getForeground(), c.getBackground());
+                            assertTrue("sel=" + row + " row " + other + " col " + col + " ratio=" + r, r >= Contrast.AA);
+                        }
+                    }
+                    // 選取列不是深藍，漲跌欄仍是紅或綠
+                    Component sel = panel.preparedCellForTest(row, 3);
+                    assertTrue(!navy.equals(sel.getBackground()));
+                    Color fg = sel.getForeground();
+                    assertTrue("" + fg, fg.getRed() != fg.getGreen() || fg.getGreen() != fg.getBlue());
+                }
+            });
+        } finally {
+            panel.stop();
+        }
+    }
 }

@@ -61,6 +61,29 @@ public final class ChartData {
         return regularEnd > regularStart && nowSec >= regularStart && nowSec < regularEnd;
     }
 
+    /**
+     * 資料自己的時間（{@link #marketTime}）所在那天的正常交易時段（#1565）。
+     * Yahoo 的 currentTradingPeriod 是「現在這一場」，不是資料那一天，所以把它平移整數天到資料當天。
+     * 回傳 {start, end}（Unix 秒）；沒有時段資訊或沒有成交時間回 null。
+     */
+    long[] sessionOfData() {
+        if (marketTime <= 0 || regularEnd <= regularStart) {
+            return null;
+        }
+        long days = Candles.localDate(marketTime, gmtOffset).toEpochDay()
+                - Candles.localDate(regularStart, gmtOffset).toEpochDay();
+        return new long[] {regularStart + days * 86400L, regularEnd + days * 86400L};
+    }
+
+    /**
+     * 這筆資料是不是「還在進行中的那個交易時段」的資料（#1565）：成交時間落在它自己那天的時段內，
+     * 而且現在還沒過那天的收盤。昨天的收盤價在今天開盤後仍是 false，所以不會被標成盤中。
+     */
+    public boolean isIntraday(long nowSec) {
+        long[] s = sessionOfData();
+        return s != null && marketTime >= s[0] && marketTime <= s[1] + 300 && nowSec >= s[0] && nowSec < s[1];
+    }
+
     /** 解析 {@code /v8/finance/chart/<symbol>} 的 JSON。 */
     public static ChartData parse(String json) throws IOException {
         JsonObject chart;

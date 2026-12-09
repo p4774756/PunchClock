@@ -80,7 +80,7 @@ public final class QuotePanel extends JPanel {
     private final Map<String, ChartData> quotes = new HashMap<>();
     private final Map<String, String> errors = new HashMap<>();
     private final RowModel model = new RowModel();
-    private final JTable table = new JTable(model);
+    private final JTable table = new QuoteTable(model);
     private final HintField input = new HintField(INPUT_HINT, 12);
     private final JLabel status = new JLabel(" ");
     private final JLabel chartTitle = new JLabel(" ");
@@ -169,6 +169,12 @@ public final class QuotePanel extends JPanel {
         table.getTableHeader().setFont(bold);
         table.getTableHeader().setReorderingAllowed(false);
         table.setDefaultRenderer(Object.class, new CellRenderer(main));
+        // 核心的主題（NightTheme）會把表格的預設 renderer 換掉，所以也逐欄安裝；
+        // 最後顏色由 QuoteTable.prepareRenderer 再定一次，不管用的是哪個 renderer 都一樣（#1565）
+        CellRenderer perColumn = new CellRenderer(main);
+        for (int i = 0; i < model.getColumnCount(); i++) {
+            table.getColumnModel().getColumn(i).setCellRenderer(perColumn);
+        }
         int[] widths = {70, 190, 80, 80, 80, 120};
         for (int i = 0; i < widths.length; i++) {
             table.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
@@ -668,8 +674,10 @@ public final class QuotePanel extends JPanel {
                 model.reload();
                 long now = clock.getAsLong();
                 boolean anyOpen = false;
+                boolean anyLive = false;
                 for (ChartData d : got.values()) {
                     anyOpen |= d.isOpen(now);
+                    anyLive |= d.isIntraday(now);
                 }
                 String time = DateTimeFormatter.ofPattern("HH:mm:ss")
                         .format(Instant.ofEpochSecond(now).atZone(java.time.ZoneId.systemDefault()));
@@ -682,7 +690,8 @@ public final class QuotePanel extends JPanel {
                     status.setText(errs.values().iterator().next() + "（稍後自動重試）");
                 } else {
                     failures = 0;
-                    status.setText("更新於 " + time + (anyOpen ? "，盤中每 45 秒自動更新" : "，目前都已收盤")
+                    status.setText("更新於 " + time + (anyLive ? "，盤中每 45 秒自動更新"
+                            : (anyOpen ? "，交易時段內每 45 秒自動更新（資料可能延遲）" : "，目前都已收盤"))
                             + (errs.isEmpty() ? "" : "；" + errs.size() + " 檔讀取失敗"));
                 }
                 scheduleNext(anyOpen || (got.isEmpty() && !errs.isEmpty()));
@@ -879,8 +888,13 @@ public final class QuotePanel extends JPanel {
         return input;
     }
 
+    /** 實際畫出來的儲存格（走 prepareRenderer）；選取與否看表格目前的選取狀態。 */
+    java.awt.Component preparedCellForTest(int row, int col) {
+        return table.prepareRenderer(table.getCellRenderer(row, col), row, col);
+    }
+
     java.awt.Component rendererForTest(int row, int col, boolean selected) {
-        return table.getDefaultRenderer(Object.class).getTableCellRendererComponent(table, model.getValueAt(row, col), selected, false, row, col);
+        return table.getCellRenderer(row, col).getTableCellRendererComponent(table, model.getValueAt(row, col), selected, false, row, col);
     }
 
     void selectRowForTest(int i) {
@@ -931,14 +945,17 @@ public final class QuotePanel extends JPanel {
         return direction(pct) == 0 ? "0.00%" : PCT.format(pct);
     }
 
-    /** 資料時間：「12/08 13:30 收盤」或「盤中 10:21」（交易所當地時間）。 */
+    /**
+     * 資料時間（#1565）：只有「還在進行中的交易時段的資料」才寫「盤中 HH:mm」；
+     * 其他一律寫「MM/dd HH:mm 收盤」，日期是資料自己的日期（交易所當地時間）。
+     */
     static String timeText(ChartData d, long nowSec) {
         if (d == null || d.marketTime == 0) {
             return "";
         }
         java.time.ZonedDateTime t = Instant.ofEpochSecond(d.marketTime)
                 .atOffset(ZoneOffset.ofTotalSeconds(d.gmtOffset)).toZonedDateTime();
-        if (d.isOpen(nowSec)) {
+        if (d.isIntraday(nowSec)) {
             return "盤中 " + t.format(DateTimeFormatter.ofPattern("HH:mm"));
         }
         return t.format(DateTimeFormatter.ofPattern("MM/dd HH:mm")) + " 收盤";
@@ -1007,6 +1024,41 @@ public final class QuotePanel extends JPanel {
         }
     }
 
+    /**
+     * 自選表格（#1565）：不論核心主題把預設 renderer 換成什麼、把選取底色設成什麼，
+     * 每個儲存格畫出來之後都由這裡定案底色與文字色：未選取白底／交錯灰，選取淺藍底，
+     * 漲跌色再對實際要畫的底色調到對比 ≥ 4.5。
+     */
+    private final class QuoteTable extends JTable {
+        QuoteTable(javax.swing.table.TableModel m) {
+            super(m);
+        }
+
+        @Override
+        public Component prepareRenderer(javax.swing.table.TableCellRenderer renderer, int row, int column) {
+            Component c = super.prepareRenderer(renderer, row, column);
+            paintColours(c, row, column, isRowSelected(row));
+            return c;
+        }
+    }
+
+    /** 儲存格的底色與文字色；對比永遠對「實際要畫的底色」計算。 */
+    private void paintColours(Component cell, int r, int c, boolean sel) {
+        Color bg = sel ? SELECT_BG : (r % 2 == 0 ? CandyTheme.ROW : CandyTheme.ROW_ALT);
+        Color fg = CandyTheme.INK;
+        if (c >= 2 && c <= 4) {
+            int dir = r < model.getRowCount() ? model.directionAt(r) : 0;
+            fg = dir > 0 ? KLineChart.UP : (dir < 0 ? KLineChart.DOWN : KLineChart.FLAT);
+        } else if (c == 5) {
+            fg = CandyTheme.MUTED;
+        }
+        if (cell instanceof javax.swing.JComponent) {
+            ((javax.swing.JComponent) cell).setOpaque(true);
+        }
+        cell.setBackground(bg);
+        cell.setForeground(Contrast.ensure(fg, bg, Contrast.AA));
+    }
+
     private final class CellRenderer extends DefaultTableCellRenderer {
         private final Font font;
 
@@ -1020,18 +1072,7 @@ public final class QuotePanel extends JPanel {
             setFont(c >= 2 && c <= 4 ? UiFonts.latinBold(12) : font);
             setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 6));
             setHorizontalAlignment(c >= 2 && c <= 4 ? SwingConstants.RIGHT : SwingConstants.LEFT);
-            Color bg = sel ? SELECT_BG : (r % 2 == 0 ? CandyTheme.ROW : CandyTheme.ROW_ALT);
-            setBackground(bg);
-            Color fg = CandyTheme.INK;
-            if (c >= 2 && c <= 4) {
-                int dir = model.directionAt(r);
-                fg = dir > 0 ? KLineChart.UP : (dir < 0 ? KLineChart.DOWN : KLineChart.FLAT);
-            } else if (c == 5) {
-                fg = CandyTheme.MUTED;
-            }
-            // 選取時底色變淺藍：漲跌色與灰字都確認對比 ≥ 4.5，不夠就調深
-            fg = Contrast.ensure(fg, bg, Contrast.AA);
-            setForeground(fg);
+            paintColours(this, r, c, sel);
             setToolTipText(model.tooltipAt(r));
             return this;
         }
