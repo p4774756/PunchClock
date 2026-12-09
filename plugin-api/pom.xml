@@ -12,4 +12,12 @@
 
     <!-- #1361 SysHelper 外掛 API：主程式與外掛 jar 共用的小介面，沒有其他相依。 -->
     <artifactId>punchclock-plugin-api</artifactId>
+
+    <dependencies>
+        <dependency>
+            <groupId>junit</groupId>
+            <artifactId>junit</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
 </project>

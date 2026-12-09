@@ -33,9 +33,30 @@ public final class PluginManager {
     private final Map<String, JComponent> createdPanels = new LinkedHashMap<>();
     private final Set<String> disabled = new TreeSet<>();
     private List<SysHelperPlugin> ordered = Collections.emptyList();
+    /** #1581 外掛 API v5 的共用服務；沒設定（測試）時外掛直接拿到主程式給的 context。 */
+    private PluginHostServices services;
+    private final Map<String, ScopedPluginContext> scoped = new LinkedHashMap<>();
 
     public PluginManager(Consumer<String> log) {
         this.log = Objects.requireNonNull(log, "log");
+    }
+
+    /** #1581 啟用外掛 API v5 服務：之後每個外掛拿到自己的 {@link ScopedPluginContext}。 */
+    public void setHostServices(PluginHostServices services) {
+        this.services = services;
+    }
+
+    /** 給這個外掛的 context：有 v5 服務時每個外掛一份（同一外掛永遠同一份），否則原樣傳回。 */
+    PluginContext contextFor(PluginContext base, SysHelperPlugin plugin) {
+        if (services == null || base == null) {
+            return base;
+        }
+        ScopedPluginContext c = scoped.get(plugin.id());
+        if (c == null) {
+            c = new ScopedPluginContext(base, plugin.id(), services);
+            scoped.put(plugin.id(), c);
+        }
+        return c;
     }
 
     /**
@@ -113,7 +134,7 @@ public final class PluginManager {
             try {
                 JComponent panel = createdPanels.get(plugin.id());
                 if (panel == null) {
-                    panel = plugin.createPanel(context);
+                    panel = plugin.createPanel(contextFor(context, plugin));
                     if (panel == null) {
                         throw new IllegalStateException("createPanel 回傳 null");
                     }
@@ -204,7 +225,7 @@ public final class PluginManager {
             return;
         }
         try {
-            plugin.onStart(context);
+            plugin.onStart(contextFor(context, plugin));
             started.add(plugin);
         } catch (RuntimeException e) {
             if (plugin.essential()) {
@@ -221,7 +242,7 @@ public final class PluginManager {
                 continue;
             }
             try {
-                plugin.onStart(context);
+                plugin.onStart(contextFor(context, plugin));
                 started.add(plugin);
             } catch (RuntimeException e) {
                 if (plugin.essential()) {
@@ -242,6 +263,10 @@ public final class PluginManager {
                 plugin.onStop();
             } catch (RuntimeException e) {
                 log.accept("[錯誤] [外掛] " + plugin.id() + " 停止失敗：" + e);
+            }
+            ScopedPluginContext c = scoped.get(plugin.id());
+            if (c != null) {
+                c.close();
             }
         }
     }

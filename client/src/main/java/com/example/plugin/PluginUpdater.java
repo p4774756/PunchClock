@@ -214,6 +214,36 @@ public final class PluginUpdater {
         return out;
     }
 
+    /**
+     * #1581 已安裝、清單裡有更新的版本，但新版需要較新的外掛 API 或主程式（例如 API v5 外掛遇到舊主程式）。
+     * 這些不會被下載（目前版本照常使用），外掛頁只提示「需先更新主程式」。
+     */
+    public static List<PluginsManifest.Entry> needsNewerCore(PluginsManifest manifest, Map<String, Installed> installed,
+                                                            String targetCoreVersion, int hostApiVersion) {
+        List<PluginsManifest.Entry> out = new ArrayList<>();
+        if (manifest == null) {
+            return out;
+        }
+        for (PluginsManifest.Entry entry : manifest.plugins()) {
+            PluginDescriptor remote = entry.descriptor;
+            Installed local = installed.get(remote.id());
+            if (local == null || !PluginDescriptor.isValidVersion(local.version)
+                    || ClientUpdatePolicy.compareSemver(remote.version(), local.version) <= 0) {
+                continue;
+            }
+            if (remote.apiVersion() > hostApiVersion
+                    || !ExternalPluginLoader.isCoreNewEnough(targetCoreVersion, remote.minCoreVersion(), false)) {
+                out.add(entry);
+            }
+        }
+        return out;
+    }
+
+    /** 本機已安裝外掛中，新版需先更新主程式的那些（只看、不下載）。 */
+    public List<PluginsManifest.Entry> needsNewerCore(PluginsManifest manifest, String targetCoreVersion) {
+        return needsNewerCore(manifest, installed(), targetCoreVersion, PluginManager.HOST_API_VERSION);
+    }
+
     /** #1512 使用者按「更新」：下載單一外掛成 {@code .new}（下次啟動套用），不動官方移除紀錄。 */
     public void update(PluginsManifest.Entry entry) throws IOException, InterruptedException {
         download(entry, false);

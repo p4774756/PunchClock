@@ -3,7 +3,6 @@ package com.example.plugin.pdftagger;
 import com.example.plugin.PluginContext;
 import com.example.plugin.SysHelperPlugin;
 import com.example.plugin.TabOrder;
-import com.example.plugin.pdftagger.PdfTaggerPanel;
 
 import javax.swing.JComponent;
 
@@ -36,9 +35,15 @@ public final class PdfTaggerPlugin implements SysHelperPlugin {
         return TabOrder.PDF_TAGGER;
     }
 
+    /** 用到外掛 API v5（設定、背景工作、主題，#1581）。 */
+    @Override
+    public int apiVersion() {
+        return 5;
+    }
+
     @Override
     public JComponent createPanel(PluginContext context) {
-        panel = new PdfTaggerPanel(context == null ? null : context::log);
+        panel = new PdfTaggerPanel(context);
         return panel;
     }
 

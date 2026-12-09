@@ -51,6 +51,14 @@ public final class NightTheme {
     private NightTheme() {
     }
 
+    /**
+     * 給外掛 API v5 的目前主題（#1581）：直接用本類別的顏色常數，不另外定義一套。
+     * 目前核心只有這一套 Win95 灰底（亮色），{@code dark()} 為 {@code false}。
+     */
+    public static com.example.plugin.PluginTheme pluginTheme() {
+        return new com.example.plugin.PluginTheme(PANEL, INK, FIELD, SELECT, PINK_INK, MUTED);
+    }
+
     /** 新建元件時採用的顏色。不要動字型。 */
     public static void installLook() {
         UIManager.put("Panel.background", PANEL);
