@@ -158,6 +158,8 @@ public final class NightTheme {
             styleCombo((JComboBox<?>) component);
         } else if (component instanceof JTable) {
             styleTable((JTable) component);
+        } else if (component instanceof javax.swing.JList) {
+            styleList((javax.swing.JList<?>) component);
         } else if (component instanceof JScrollPane) {
             styleScroll((JScrollPane) component);
         } else if (component instanceof JTabbedPane) {
@@ -295,7 +297,9 @@ public final class NightTheme {
             });
         }
         // 全域下拉樣式（#1285）：選中項白字壓深藍底、文字左右留 8px、每列高度足夠、展開高度完整。
-        combo.setRenderer(new ThemedComboRenderer());
+        if (!(combo.getRenderer() instanceof ThemedComboRenderer) && isStockListRenderer(combo.getRenderer())) {
+            combo.setRenderer(new ThemedComboRenderer());
+        }
         combo.setMaximumRowCount(Math.max(combo.getMaximumRowCount(), 8));
         Component editor = combo.getEditor().getEditorComponent();
         if (editor instanceof JTextComponent) {
@@ -310,55 +314,141 @@ public final class NightTheme {
         }
     }
 
+    /**
+     * 表格主題（#1567）：只動「還是 Swing 預設」的東西，外掛自己設的 renderer 與顏色一律保留。
+     * <ul>
+     * <li>表格底色／文字色／選取色：只有還是 L&amp;F 預設（{@link javax.swing.plaf.UIResource}）才換成主題色。</li>
+     * <li>預設 renderer 與表頭 renderer：只有還是預設的（或本主題先前裝的）才換；
+     *     外掛的欄位 renderer、{@code StateTableCellRenderer} 等自訂 renderer 不碰。</li>
+     * <li>主題 renderer 的選取文字色會對實際選取底色調到對比 ≥ 4.5，不再硬塞黑字壓在深藍底上。</li>
+     * </ul>
+     */
     private static void styleTable(JTable table) {
         table.setOpaque(true);
-        table.setBackground(CandyTheme.ROW);
-        table.setForeground(CandyTheme.INK);
-        table.setSelectionBackground(CandyTheme.ROW_SELECT);
-        table.setSelectionForeground(CandyTheme.INK);
-        table.setGridColor(CandyTheme.EDGE);
+        if (isStockColor(table.getBackground(), "Table.background")) {
+            table.setBackground(CandyTheme.ROW);
+        }
+        if (isStockColor(table.getForeground(), "Table.foreground")) {
+            table.setForeground(CandyTheme.INK);
+        }
+        if (isStockColor(table.getSelectionBackground(), "Table.selectionBackground")) {
+            table.setSelectionBackground(CandyTheme.ROW_SELECT);
+        }
+        if (isStockColor(table.getSelectionForeground(), "Table.selectionForeground")) {
+            table.setSelectionForeground(CandyTheme.PINK_INK);
+        }
+        if (isStockColor(table.getGridColor(), "Table.gridColor")) {
+            table.setGridColor(CandyTheme.EDGE);
+        }
         table.setRowHeight(Math.max(table.getRowHeight(), 30));
-        table.setDefaultRenderer(Object.class, new DefaultTableCellRenderer() {
-            @Override
-            public Component getTableCellRendererComponent(
-                    JTable source, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
-                Component cell = super.getTableCellRendererComponent(
-                        source, value, isSelected, hasFocus, row, column);
-                cell.setBackground(isSelected
-                        ? CandyTheme.ROW_SELECT
-                        : (row % 2 == 0 ? CandyTheme.ROW : CandyTheme.ROW_ALT));
-                cell.setForeground(CandyTheme.INK);
-                if (cell instanceof JComponent) {
-                    JComponent widget = (JComponent) cell;
-                    widget.setOpaque(true);
-                    String tip = value == null ? null : String.valueOf(value);
-                    widget.setToolTipText(tip == null || tip.isEmpty() ? null : tip);
-                }
-                return cell;
-            }
-        });
+        if (!(table.getDefaultRenderer(Object.class) instanceof ThemedTableRenderer)
+                && isStockTableRenderer(table.getDefaultRenderer(Object.class))) {
+            table.setDefaultRenderer(Object.class, new ThemedTableRenderer());
+        }
         JTableHeader header = table.getTableHeader();
         if (header != null) {
             header.setOpaque(true);
-            header.setBackground(CandyTheme.HEADER);
-            header.setForeground(CandyTheme.INK);
-            header.setUI(new javax.swing.plaf.basic.BasicTableHeaderUI());
-            header.setDefaultRenderer(new DefaultTableCellRenderer() {
-                @Override
-                public Component getTableCellRendererComponent(
-                        JTable source, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
-                    JLabel label = (JLabel) super.getTableCellRendererComponent(
-                            source, value, isSelected, hasFocus, row, column);
-                    label.setOpaque(true);
-                    label.setBackground(CandyTheme.HEADER);
-                    label.setForeground(CandyTheme.INK);
-                    label.setBorder(new EmptyBorder(6, 8, 6, 8));
-                    if (source.getTableHeader() != null && source.getTableHeader().getFont() != null) {
-                        label.setFont(source.getTableHeader().getFont());
-                    }
-                    return label;
+            if (isStockColor(header.getBackground(), "TableHeader.background")) {
+                header.setBackground(CandyTheme.HEADER);
+            }
+            if (isStockColor(header.getForeground(), "TableHeader.foreground")) {
+                header.setForeground(CandyTheme.INK);
+            }
+            if (!(header.getDefaultRenderer() instanceof ThemedHeaderRenderer)
+                    && isStockTableRenderer(header.getDefaultRenderer())) {
+                if (header.getUI() == null || header.getUI().getClass() != javax.swing.plaf.basic.BasicTableHeaderUI.class) {
+                    header.setUI(new javax.swing.plaf.basic.BasicTableHeaderUI());
                 }
-            });
+                header.setDefaultRenderer(new ThemedHeaderRenderer());
+            }
+        }
+    }
+
+    /** 顏色還是 L&F 預設值（UIResource 或等於 UIManager 的預設色）；外掛明確設過的顏色不是。 */
+    static boolean isStockColor(Color color, String uiKey) {
+        return color == null || color instanceof javax.swing.plaf.UIResource
+                || color.equals(UIManager.getColor(uiKey));
+    }
+
+    /** 表格 renderer 還是 Swing 預設（含 JTable 內建的 ObjectRenderer）或本主題裝的，才可以換。 */
+    static boolean isStockTableRenderer(javax.swing.table.TableCellRenderer renderer) {
+        return renderer == null
+                || renderer instanceof javax.swing.plaf.UIResource
+                || renderer instanceof ThemedTableRenderer
+                || renderer instanceof ThemedHeaderRenderer
+                || renderer.getClass() == DefaultTableCellRenderer.class;
+    }
+
+    /** 下拉 renderer 還是 Swing 預設或本主題裝的，才可以換。 */
+    static boolean isStockListRenderer(javax.swing.ListCellRenderer<?> renderer) {
+        return renderer == null
+                || renderer instanceof javax.swing.plaf.UIResource
+                || renderer instanceof ThemedComboRenderer
+                || renderer.getClass() == javax.swing.DefaultListCellRenderer.class
+                || renderer.getClass() == javax.swing.plaf.basic.BasicComboBoxRenderer.class;
+    }
+
+    /** 一般表格的主題 renderer：用表格目前的底色與選取色，文字色對實際底色調到對比 ≥ 4.5。 */
+    static final class ThemedTableRenderer extends DefaultTableCellRenderer {
+        @Override
+        public Component getTableCellRendererComponent(
+                JTable source, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
+            Component cell = super.getTableCellRendererComponent(
+                    source, value, isSelected, hasFocus, row, column);
+            Color bg;
+            Color fg;
+            if (isSelected) {
+                bg = source.getSelectionBackground();
+                fg = source.getSelectionForeground();
+            } else {
+                bg = source.getBackground();
+                if (row % 2 == 1 && CandyTheme.ROW.equals(bg)) {
+                    bg = CandyTheme.ROW_ALT;
+                }
+                fg = source.getForeground();
+            }
+            cell.setBackground(bg);
+            cell.setForeground(com.example.plugin.ui.StateColors.ensureContrast(
+                    fg, bg, com.example.plugin.ui.StateColors.MIN_CONTRAST));
+            if (cell instanceof JComponent) {
+                JComponent widget = (JComponent) cell;
+                widget.setOpaque(true);
+                String tip = value == null ? null : String.valueOf(value);
+                widget.setToolTipText(tip == null || tip.isEmpty() ? null : tip);
+            }
+            return cell;
+        }
+    }
+
+    /** 表頭的主題 renderer。 */
+    static final class ThemedHeaderRenderer extends DefaultTableCellRenderer {
+        @Override
+        public Component getTableCellRendererComponent(
+                JTable source, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
+            JLabel label = (JLabel) super.getTableCellRendererComponent(
+                    source, value, isSelected, hasFocus, row, column);
+            label.setOpaque(true);
+            label.setBackground(CandyTheme.HEADER);
+            label.setForeground(CandyTheme.INK);
+            label.setBorder(new EmptyBorder(6, 8, 6, 8));
+            if (source.getTableHeader() != null && source.getTableHeader().getFont() != null) {
+                label.setFont(source.getTableHeader().getFont());
+            }
+            return label;
+        }
+    }
+
+    /**
+     * 清單（#1567）：不碰 renderer；顏色只有還是 L&amp;F 預設才換成主題色，
+     * 外掛明確設過的底色、文字色、選取色保留（以前會把亮色底一律改成面板灰）。
+     */
+    private static void styleList(javax.swing.JList<?> list) {
+        if (isStockColor(list.getBackground(), "List.background")) {
+            list.setOpaque(true);
+            list.setBackground(PANEL);
+        }
+        if (isStockColor(list.getForeground(), "List.foreground")) {
+            list.setForeground(INK);
         }
     }
 
