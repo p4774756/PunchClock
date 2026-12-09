@@ -24,7 +24,8 @@ import static org.junit.Assert.assertTrue;
 public class ClientPluginRoutesTest {
 
     private static final String GH = "https://github.com/p4774756/PunchClock/releases/download/v4.5.0/";
-    private static final byte[] JAR = "fake-plugin-jar".getBytes(StandardCharsets.UTF_8);
+    /** 夠大且高度可壓縮，才會觸發 Javalin 的 gzip（#1558）。 */
+    private static final byte[] JAR = ("fake-plugin-jar-".repeat(8192)).getBytes(StandardCharsets.UTF_8);
 
     private Javalin app;
     private String base;
@@ -82,6 +83,17 @@ public class ClientPluginRoutesTest {
         // 清單抓一次（#1543 固定的 plugins Release）、jar 抓一次（第二次走快取）
         assertEquals(List.of(com.example.ClientUpdatePolicy.PLUGINS_RELEASE_MANIFEST_URL,
                 GH + "syshelper-plugin-timer.jar"), fetched);
+    }
+
+    @Test
+    public void jarDownloadWithAcceptEncodingGzipIsNotCompressedOrTruncated() throws Exception {
+        HttpResponse<byte[]> jar = http.send(HttpRequest.newBuilder(
+                        URI.create(base + ClientPluginRoutes.PLUGIN_PATH_PREFIX + "syshelper-plugin-timer.jar"))
+                .header("Accept-Encoding", "gzip").GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+        assertEquals(200, jar.statusCode());
+        assertTrue(jar.headers().firstValue("Content-Encoding").isEmpty());
+        assertEquals(String.valueOf(JAR.length), jar.headers().firstValue("Content-Length").orElse(""));
+        assertArrayEquals(JAR, jar.body());
     }
 
     @Test

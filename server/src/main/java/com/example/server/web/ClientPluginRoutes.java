@@ -126,6 +126,8 @@ public final class ClientPluginRoutes {
             ctx.status(502).json(Map.of("success", false, "message", "暫時無法下載外掛"));
             return;
         }
+        // 手動 Content-Length 時不可讓 Javalin 再 gzip，否則標頭是原始大小、內容卻被壓縮而下載被截斷（#1558）。
+        ctx.minSizeForCompression(Integer.MAX_VALUE);
         ctx.contentType("application/java-archive");
         ctx.header("Content-Length", String.valueOf(bytes.length));
         ctx.header("Content-Disposition", "attachment; filename=\"" + file + "\"");
