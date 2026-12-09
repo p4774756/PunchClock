@@ -278,7 +278,8 @@ public class Issue1585Test {
             // 套用並刪除（first change）
             SwingUtilities.invokeAndWait(() -> sp.buttonForTest(StashPanel.POP_LABEL).doClick());
             GitHistoryTest.waitUntil(() -> sp.listForTest().getModel().getSize() == 0 && !sp.busyForTest());
-            assertEquals("b2\n", Files.readString(dir.resolve("b.txt")));
+            // #1603 Windows 上 git 可能把工作區檔案轉成 CRLF，比對前統一成 LF
+            assertEquals("b2\n", Files.readString(dir.resolve("b.txt")).replace("\r\n", "\n"));
             GitHistoryTest.waitUntil(() -> panel.logForTest().contains("已套用並刪除"));
             assertFalse(sp.buttonForTest(StashPanel.APPLY_LABEL).isEnabled());
         } finally {
