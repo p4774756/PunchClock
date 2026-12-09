@@ -38,7 +38,7 @@ public class Issue1557ShotsTest {
         return String.join(SEP, time, "每日工作", status, "手動", result, "");
     }
 
-    private static JPanel historyPanel(int selected) {
+    static JPanel historyPanel(int selected) {
         DefaultListModel<String> model = new DefaultListModel<>();
         model.addElement(line("2026-12-09 08:30:02", "成功", "完成"));
         model.addElement(line("2026-12-09 08:00:01", "失敗", "逾時"));
@@ -84,7 +84,7 @@ public class Issue1557ShotsTest {
         return p;
     }
 
-    private static JPanel listPanel(String title, int selected) {
+    static JPanel listPanel(String title, int selected) {
         DefaultListModel<String> model = new DefaultListModel<>();
         model.addElement("連線　正常");
         model.addElement("連線　中斷");
