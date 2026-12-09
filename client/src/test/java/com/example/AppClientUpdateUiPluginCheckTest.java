@@ -223,7 +223,7 @@ public class AppClientUpdateUiPluginCheckTest {
             done.countDown();
         });
         assertTrue(done.await(5, TimeUnit.SECONDS));
-        assertEquals("更新失敗：alpha", out.get().statusText());
+        assertEquals("更新失敗：alpha（下載失敗）", out.get().statusText());
         assertTrue(out.get().updatedIds.isEmpty());
     }
 }

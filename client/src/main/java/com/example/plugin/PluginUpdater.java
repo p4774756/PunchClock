@@ -36,6 +36,50 @@ public final class PluginUpdater {
         InputStream open(URI uri) throws IOException, InterruptedException;
     }
 
+    /** 更新失敗，帶一句給使用者看的簡短原因（#1559）。 */
+    public static class UpdateFailedException extends IOException {
+        private final String reason;
+
+        public UpdateFailedException(String reason) {
+            super(reason);
+            this.reason = reason;
+        }
+
+        public UpdateFailedException(String reason, Throwable cause) {
+            super(reason, cause);
+            this.reason = reason;
+        }
+
+        public String reason() {
+            return reason;
+        }
+    }
+
+    /** 下載後的大小或 sha256 對不上；會自動重試一次（#1559）。 */
+    public static final class ChecksumFailedException extends UpdateFailedException {
+        public ChecksumFailedException() {
+            super("檔案校驗失敗");
+        }
+    }
+
+    /** 下載到一半連線中斷（例如被截斷）；會自動重試一次（#1559）。 */
+    public static final class TransferInterruptedException extends UpdateFailedException {
+        public TransferInterruptedException(Throwable cause) {
+            super("下載中斷", cause);
+        }
+    }
+
+    /** 失敗時顯示在狀態文字裡的簡短原因（#1559）。 */
+    public static String shortReason(Throwable error) {
+        if (error instanceof UpdateFailedException) {
+            return ((UpdateFailedException) error).reason();
+        }
+        if (error instanceof IOException) {
+            return "下載失敗";
+        }
+        return "發生錯誤";
+    }
+
     /** 本機已安裝外掛的版本與 sha256。 */
     public static final class Installed {
         final String version;
@@ -212,21 +256,35 @@ public final class PluginUpdater {
 
     void download(PluginsManifest.Entry entry, boolean direct) throws IOException, InterruptedException {
         if (!ClientUpdatePolicy.isAllowedClientUpdateUrl(entry.url)) {
-            throw new IOException("下載位址不在允許清單");
+            throw new UpdateFailedException("下載位址不在允許清單");
         }
+        try {
+            downloadOnce(entry, direct);
+        } catch (ChecksumFailedException | TransferInterruptedException first) {
+            // 下載被截斷或損毀時，多半重抓一次就好（#1559）。
+            log.accept("[警告] [外掛] " + entry.descriptor.name() + " " + first.reason() + "，重試一次");
+            downloadOnce(entry, direct);
+        }
+    }
+
+    private void downloadOnce(PluginsManifest.Entry entry, boolean direct) throws IOException, InterruptedException {
         Path dir = folder.dir();
         Files.createDirectories(dir);
         Path temp = Files.createTempFile(dir, ".download-", ".tmp");
         try {
             try (InputStream in = downloader.open(URI.create(entry.url))) {
-                Files.copy(in, temp, StandardCopyOption.REPLACE_EXISTING);
+                try {
+                    Files.copy(in, temp, StandardCopyOption.REPLACE_EXISTING);
+                } catch (IOException e) {
+                    throw new TransferInterruptedException(e);
+                }
             }
             if (Files.size(temp) != entry.size || !ClientUpdatePolicy.sha256Matches(temp, entry.sha256)) {
-                throw new IOException("檔案校驗失敗");
+                throw new ChecksumFailedException();
             }
             PluginDescriptor got = PluginDescriptor.read(temp);
             if (!got.id().equals(entry.descriptor.id())) {
-                throw new IOException("下載的外掛 id 不符");
+                throw new UpdateFailedException("下載的外掛 id 不符");
             }
             Path staged = folder.dir().resolve(PluginFolder.jarFileName(got.id()) + PluginFolder.STAGED_SUFFIX);
             if (direct) {

@@ -204,4 +204,63 @@ public class PluginUpdaterTest {
         assertEquals("1.0.0", PluginDescriptor.read(folder.jarFor("a")).version());
         assertTrue(updater.availableUpdates(m, "4.5.0").isEmpty());
     }
+
+    private PluginUpdater retryUpdater(PluginFolder folder, List<byte[]> responses, List<String> logs) {
+        int[] calls = {0};
+        return new PluginUpdater(folder, uri -> {
+            byte[] body = responses.get(Math.min(calls[0]++, responses.size() - 1));
+            return new ByteArrayInputStream(body);
+        }, logs::add);
+    }
+
+    /** #1559：第一次下載被截斷（校驗失敗）時自動重試一次，第二次完整就成功。 */
+    @Test
+    public void checksumFailureIsRetriedOnceAndSucceeds() throws Exception {
+        Path dir = tmp.getRoot().toPath().resolve("plugins");
+        PluginFolder folder = new PluginFolder(dir, s -> { });
+        PluginJars.write(folder.jarFor("a"), "a", "a", "1.0.0", "", PluginApi.VERSION);
+        Path built = PluginJars.write(tmp.getRoot().toPath().resolve("a-new.jar"), "a", "a", "1.2.0", "", 2);
+        byte[] bytes = Files.readAllBytes(built);
+        byte[] truncated = java.util.Arrays.copyOf(bytes, bytes.length / 2);
+        PluginsManifest m = manifest(entry("a", "1.2.0", "", 2, ClientUpdatePolicy.sha256(built), bytes.length));
+        List<String> logs = new ArrayList<>();
+        PluginUpdater updater = retryUpdater(folder, List.of(truncated, bytes), logs);
+
+        updater.update(m.plugins().get(0));
+
+        assertTrue(Files.isRegularFile(dir.resolve(PluginFolder.jarFileName("a") + PluginFolder.STAGED_SUFFIX)));
+        assertTrue(logs.stream().anyMatch(l -> l.contains("重試")));
+    }
+
+    /** #1559：重試後仍然校驗失敗，丟出「檔案校驗失敗」並且不留暫存檔。 */
+    @Test
+    public void checksumFailureTwiceReportsShortReason() throws Exception {
+        Path dir = tmp.getRoot().toPath().resolve("plugins");
+        PluginFolder folder = new PluginFolder(dir, s -> { });
+        PluginJars.write(folder.jarFor("a"), "a", "a", "1.0.0", "", PluginApi.VERSION);
+        Path built = PluginJars.write(tmp.getRoot().toPath().resolve("a-new.jar"), "a", "a", "1.2.0", "", 2);
+        byte[] bytes = Files.readAllBytes(built);
+        byte[] truncated = java.util.Arrays.copyOf(bytes, bytes.length / 2);
+        PluginsManifest m = manifest(entry("a", "1.2.0", "", 2, ClientUpdatePolicy.sha256(built), bytes.length));
+        PluginUpdater updater = retryUpdater(folder, List.of(truncated), new ArrayList<>());
+
+        try {
+            updater.update(m.plugins().get(0));
+            org.junit.Assert.fail("應該校驗失敗");
+        } catch (IOException e) {
+            assertEquals("檔案校驗失敗", PluginUpdater.shortReason(e));
+        }
+        assertFalse(Files.exists(dir.resolve(PluginFolder.jarFileName("a") + PluginFolder.STAGED_SUFFIX)));
+        try (java.util.stream.Stream<Path> files = Files.list(dir)) {
+            assertTrue(files.noneMatch(f -> f.getFileName().toString().startsWith(".download-")));
+        }
+    }
+
+    @Test
+    public void shortReasonForOtherErrors() {
+        assertEquals("下載失敗", PluginUpdater.shortReason(new IOException("offline")));
+        assertEquals("下載中斷", PluginUpdater.shortReason(
+                new PluginUpdater.TransferInterruptedException(new IOException("eof"))));
+        assertEquals("發生錯誤", PluginUpdater.shortReason(new IllegalStateException("x")));
+    }
 }
