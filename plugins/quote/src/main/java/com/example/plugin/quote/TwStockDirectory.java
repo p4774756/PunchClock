@@ -63,7 +63,14 @@ public final class TwStockDirectory {
     // ---- 載入與更新 ----
 
     /** 讀本機快取，沒有就讀 jar 內附名單。只做一次。 */
-    public synchronized void load() {
+    public void load() {
+        if (loaded) {
+            return; // 更新名單可能正在連網（持有鎖），已載入就別等
+        }
+        loadLocked();
+    }
+
+    private synchronized void loadLocked() {
         if (loaded) {
             return;
         }
