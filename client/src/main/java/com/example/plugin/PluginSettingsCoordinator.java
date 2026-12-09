@@ -44,6 +44,11 @@ public final class PluginSettingsCoordinator {
         }
     }
 
+    /** #1606 已下載、重新啟動後才套用的外掛更新（以資料夾裡的 .new 檔為準）。 */
+    public List<PluginFolder.StagedUpdate> pendingUpdates() {
+        return folder.stagedUpdates();
+    }
+
     public PluginsManifest manifest() {
         return manifest;
     }
