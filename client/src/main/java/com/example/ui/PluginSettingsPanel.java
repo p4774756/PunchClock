@@ -83,6 +83,11 @@ public final class PluginSettingsPanel extends JPanel {
     /** #1602 有新版的外掛各自的更新說明（清單 notes 欄位，換行分隔的條列）。 */
     private final Map<String, String> pluginUpdateNotes = new LinkedHashMap<>();
     private final Map<String, JLabel> updateNoteLabels = new LinkedHashMap<>();
+    /** #1606 已下載、重啟後套用的外掛：id → 列標示（例如 {@code v1.5.0 → v1.6.0，重啟後套用}）。 */
+    private final Map<String, String> pendingRestartRows = new LinkedHashMap<>();
+    private final Map<String, JLabel> pendingRowLabels = new LinkedHashMap<>();
+    private String baseNote = "";
+    private String pendingNote = "";
     private final CandyButton installAllButton = new CandyButton(INSTALL_ALL_LABEL, CandyButton.Variant.SECONDARY,
             CandyButton.Size.COMPACT);
     private final List<String> availableIds = new ArrayList<>();
@@ -219,6 +224,7 @@ public final class PluginSettingsPanel extends JPanel {
         relaunchButtons.clear();
         updateButtons.clear();
         updateNoteLabels.clear();
+        pendingRowLabels.clear();
         statusTexts.clear();
         officialPluginIds.clear();
         backgroundIds.clear();
@@ -591,11 +597,58 @@ public final class PluginSettingsPanel extends JPanel {
 
     /** 安靜的一行提示（例如「已下載 2 個外掛更新，重新啟動後套用」）；空字串隱藏。 */
     public void setNote(String text) {
-        String value = text == null ? "" : text.trim();
-        notes.setText(value);
+        baseNote = text == null ? "" : text.trim();
+        showNote();
+    }
+
+    /**
+     * #1606 已下載、重新啟動後才套用的外掛更新：每列標示（id → 文字），加下方一行累計提示（空字串＝沒有待套用）。
+     * 這行提示獨立保存，不會被載入略過的提示蓋掉，也不會蓋掉它。
+     */
+    public void setPendingRestart(Map<String, String> rowTexts, String summary) {
+        pendingRestartRows.clear();
+        if (rowTexts != null) {
+            rowTexts.forEach((id, text) -> {
+                if (text != null && !text.isBlank()) {
+                    pendingRestartRows.put(id, text.trim());
+                }
+            });
+        }
+        pendingNote = summary == null ? "" : summary.trim();
+        showNote();
+        refreshPendingRows();
+        revalidate();
+        repaint();
+    }
+
+    private void refreshPendingRows() {
+        for (Map.Entry<String, JLabel> e : pendingRowLabels.entrySet()) {
+            String text = pendingRestartRows.get(e.getKey());
+            e.getValue().setText(text == null ? "" : text);
+            e.getValue().setVisible(text != null);
+        }
+    }
+
+    /** 測試用：這個外掛列目前顯示的「待重啟套用」標示（沒有回空字串）。 */
+    public String pendingRestartTextFor(String id) {
+        JLabel label = pendingRowLabels.get(id);
+        return label != null && label.isVisible() ? label.getText() : "";
+    }
+
+    private void showNote() {
+        String value = baseNote.isEmpty() ? pendingNote
+                : pendingNote.isEmpty() ? baseNote : baseNote + " " + pendingNote;
+        notes.setText(value.isEmpty() ? value : noteHtml(value));
         notes.setVisible(!value.isEmpty());
         revalidate();
         repaint();
+    }
+
+    /** 版號（v1.6.0）不要在數字中間斷行；其餘照一般折行。 */
+    static String noteHtml(String text) {
+        String escaped = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        return "<html>" + escaped.replaceAll("v\\d+(?:\\.\\d+)+", "<span style=\"white-space:nowrap\">$0</span>")
+                + "</html>";
     }
 
     public String noteText() {
@@ -854,6 +907,18 @@ public final class PluginSettingsPanel extends JPanel {
             updateNote.setText(updateNotesHtml(pluginUpdates.get(id), pendingNotes));
             updateNote.setVisible(true);
         }
+        // #1606 已下載、重啟後才套用的外掛：這一列下方標「v1.5.0 → v1.6.0，重啟後套用」（安靜小字，平常隱藏）。
+        JLabel pendingRow = new JLabel("");
+        pendingRow.setName("pluginPendingRestart-" + id);
+        pendingRow.setFont(UiFonts.chinesePlain(12));
+        pendingRow.setForeground(NightTheme.MUTED);
+        pendingRow.setAlignmentX(LEFT_ALIGNMENT);
+        pendingRow.setBorder(new javax.swing.border.EmptyBorder(0, checkboxSlotWidth() + 4, 0, 0));
+        pendingRowLabels.put(id, pendingRow);
+        String pendingText = pendingRestartRows.get(id);
+        pendingRow.setText(pendingText == null ? "" : pendingText);
+        pendingRow.setVisible(pendingText != null);
+        row.add(pendingRow);
         return row;
     }
 

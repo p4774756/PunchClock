@@ -326,6 +326,74 @@ public final class PluginFolder {
         }
     }
 
+    /** #1606 已下載、重新啟動後才套用的外掛更新（資料夾裡的 {@code *.jar.new}）。 */
+    public static final class StagedUpdate {
+        public final String id;
+        public final String name;
+        /** 待套用的新版版號（不含 v）。 */
+        public final String newVersion;
+        /** 目前資料夾裡正式 jar 的版號（不含 v）；還沒有正式 jar 時為空字串。 */
+        public final String oldVersion;
+
+        StagedUpdate(String id, String name, String newVersion, String oldVersion) {
+            this.id = id;
+            this.name = name;
+            this.newVersion = newVersion;
+            this.oldVersion = oldVersion;
+        }
+    }
+
+    /**
+     * #1606 以資料夾裡實際存在的待套用檔（{@code *.jar.new}）為準，列出待重啟套用的外掛更新，
+     * 依下載先後排序。讀不到清單的壞檔略過；同一個外掛只會有一個 .new，所以重複更新不會重複計。
+     */
+    public List<StagedUpdate> stagedUpdates() {
+        if (!Files.isDirectory(dir)) {
+            return List.of();
+        }
+        List<Path> staged;
+        try (Stream<Path> stream = Files.list(dir)) {
+            staged = stream.filter(p -> Files.isRegularFile(p)
+                            && p.getFileName().toString().endsWith(".jar" + STAGED_SUFFIX))
+                    .collect(Collectors.toList());
+        } catch (IOException e) {
+            return List.of();
+        }
+        Map<String, Path> installed = installedById();
+        List<Object[]> found = new ArrayList<>();
+        for (Path file : staged) {
+            try {
+                PluginDescriptor descriptor = PluginDescriptor.read(file);
+                String oldVersion = "";
+                Path current = installed.get(descriptor.id());
+                if (current != null) {
+                    try {
+                        oldVersion = PluginDescriptor.read(current).version();
+                    } catch (IOException ignored) {
+                        // 舊的壞掉就不顯示舊版號
+                    }
+                }
+                long modified = 0L;
+                try {
+                    modified = Files.getLastModifiedTime(file).toMillis();
+                } catch (IOException ignored) {
+                    // 時間讀不到就排在前面
+                }
+                String name = descriptor.name().isBlank() ? descriptor.id() : descriptor.name();
+                found.add(new Object[] {modified, new StagedUpdate(descriptor.id(), name, descriptor.version(), oldVersion)});
+            } catch (IOException ignored) {
+                // 壞掉的待套用檔啟動時會被丟掉，不算數
+            }
+        }
+        found.sort(java.util.Comparator.<Object[], Long>comparing(o -> (Long) o[0])
+                .thenComparing(o -> ((StagedUpdate) o[1]).id));
+        List<StagedUpdate> out = new ArrayList<>();
+        for (Object[] o : found) {
+            out.add((StagedUpdate) o[1]);
+        }
+        return out;
+    }
+
     /** 啟動時、載入外掛前呼叫：把 {@code *.jar.new} 換成正式 jar。回傳換上的數量。 */
     public int applyStaged() {
         if (!Files.isDirectory(dir)) {

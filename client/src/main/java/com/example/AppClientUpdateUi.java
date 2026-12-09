@@ -3,6 +3,7 @@ package com.example;
 import com.example.service.ClientUpdateCoordinator;
 import com.example.service.ClientUpdateDownloader;
 import com.example.service.ClientUpdateInstaller;
+import com.example.plugin.PendingPluginUpdates;
 import com.example.plugin.PluginFolder;
 import com.example.plugin.PluginSettingsCoordinator;
 import com.example.plugin.PluginUpdater;
@@ -46,7 +47,6 @@ final class AppClientUpdateUi {
   /** #1361 最近一次取得的外掛清單（含主程式原始碼摘要），供「只更新外掛」判斷。 */
   private volatile PluginsManifest latestPluginsManifest;
   /** 外掛更新已下載、待重新啟動套用的提示；空字串表示沒有。 */
-  private volatile String pluginUpdateNote = "";
   private PluginUpdateSync pluginSync;
   private PluginUpdateSync pluginSyncForTests;
 
@@ -350,6 +350,18 @@ final class AppClientUpdateUi {
             String text = "已更新 " + updatedIds.size() + " 個外掛";
             return failedLabels.isEmpty() ? text : text + "；失敗：" + String.join("、", failedLabels);
         }
+
+        /**
+         * #1606 累計版：有更新成功時顯示磁碟上全部待重啟套用的總數（含先前幾次點擊下載的），
+         * 不是只算這一次；失敗的照舊列出，沒有成功的維持原本的說法。
+         */
+        String statusText(int pendingTotal) {
+            if (updatedIds.isEmpty()) {
+                return statusText();
+            }
+            String text = "已下載 " + Math.max(pendingTotal, updatedIds.size()) + " 個外掛更新，重新啟動後套用";
+            return failedLabels.isEmpty() ? text : text + "；失敗：" + String.join("、", failedLabels);
+        }
     }
 
     /**
@@ -425,24 +437,32 @@ final class AppClientUpdateUi {
         });
     }
 
-  /** EDT：外掛更新已下載時，在「設定 → 外掛」留一行安靜提示（重新啟動後套用）。 */
-  void notePluginsDownloaded(java.util.List<String> labels) {
-    if (labels == null || labels.isEmpty()) {
-      return;
-    }
-    pluginUpdateNote = "已下載 " + labels.size() + " 個外掛更新（" + String.join("、", labels)
-            + "），重新啟動 SysHelper 後套用。";
-    if (app != null) {
-      app.appendLog("[外掛] " + pluginUpdateNote);
-      if (app.serverRefs.pluginSettingsPanel != null) {
-        app.serverRefs.pluginSettingsPanel.setNote(pluginUpdateNote);
-        app.refreshPluginRestartPrompt();
-      }
-    }
+  /**
+   * #1606 目前待重啟套用的外掛更新說明（以資料夾裡實際存在的 .new 檔累計，不是只算單次點擊）；沒有就是空字串。
+   */
+  String pluginUpdateNote() {
+    return PendingPluginUpdates.summary(pluginCoordinator().pendingUpdates());
   }
 
-  String pluginUpdateNoteForTests() {
-    return pluginUpdateNote;
+  /** #1606 頂端狀態列：待套用的總數；沒有待套用就是空字串。 */
+  String pluginPendingStatus() {
+    return PendingPluginUpdates.statusText(pluginCoordinator().pendingUpdates());
+  }
+
+  /** EDT：外掛更新已下載、被套用或按了檢查更新之後，把累計的待重啟更新同步到「設定 → 外掛」（列標示與下方提示）。 */
+  void refreshPendingPluginUpdates(boolean log) {
+    java.util.List<PluginFolder.StagedUpdate> pending = pluginCoordinator().pendingUpdates();
+    String note = PendingPluginUpdates.summary(pending);
+    if (app == null) {
+      return;
+    }
+    if (log && !note.isEmpty()) {
+      app.appendLog("[外掛] " + note);
+    }
+    if (app.serverRefs.pluginSettingsPanel != null) {
+      app.serverRefs.pluginSettingsPanel.setPendingRestart(PendingPluginUpdates.rowTexts(pending), note);
+      app.refreshPluginRestartPrompt();
+    }
   }
 
   void finishManualUpdateCheck(boolean ok) {
@@ -552,7 +572,7 @@ final class AppClientUpdateUi {
   }
 
   void showUpToDate(boolean announce) {
-    String pluginNote = pluginUpdateNote == null || pluginUpdateNote.isEmpty() ? "" : pluginUpdateNote;
+    String pluginNote = pluginUpdateNote();
     showUpdateText("已是最新版本", pluginNote, new Color(34, 197, 94));
     refreshLastCheckLabel();
     if (announce) {

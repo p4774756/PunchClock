@@ -844,6 +844,7 @@ public class App extends JFrame {
         panel.setPendingRemoval(pending);
         panel.setLoadNotes(pluginLoadNotes(external == null ? List.of() : external.skipped()));
         panel.setRelaunchHandler(this::requestPluginRelaunch);
+        clientUpdateUi.refreshPendingPluginUpdates(false);
         refreshPluginRestartPrompt();
         for (String id : panel.pluginIds()) {
             panel.setPluginEnabled(id, pluginManager.isEnabled(id));
@@ -874,7 +875,10 @@ public class App extends JFrame {
             }
             panel.setPendingRemoval(pending);
             panel.setPluginUpdates(versions, notes);
-            panel.setCatalogStatus(check.statusText());
+            String pendingStatus = clientUpdateUi.pluginPendingStatus();
+            panel.setCatalogStatus(pendingStatus.isEmpty() ? check.statusText()
+                    : check.statusText() + "；" + pendingStatus);
+            clientUpdateUi.refreshPendingPluginUpdates(false);
             for (String id : panel.pluginIds()) {
                 panel.setPluginEnabled(id, pluginManager.isEnabled(id));
             }
@@ -900,8 +904,8 @@ public class App extends JFrame {
         clientUpdateUi.updatePlugins(entries, result -> {
             panel.setUpdatesBusy(false);
             panel.clearPluginUpdates(result.updatedIds);
-            panel.setCatalogStatus(result.statusText());
-            clientUpdateUi.notePluginsDownloaded(result.updatedLabels);
+            panel.setCatalogStatus(result.statusText(pluginSettingsCoordinator.pendingUpdates().size()));
+            clientUpdateUi.refreshPendingPluginUpdates(!result.updatedIds.isEmpty());
         });
     }
 
@@ -1063,7 +1067,7 @@ public class App extends JFrame {
                 break;
             }
         }
-        String note = clientUpdateUi.pluginUpdateNoteForTests();
+        String note = clientUpdateUi.pluginUpdateNote();
         boolean pluginUpdates = note != null && !note.isBlank();
         panel.setNoteRelaunchVisible(pluginUpdates || pendingRemoval || pluginRestartPending);
     }
