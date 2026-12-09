@@ -55,6 +55,27 @@ import io.javalin.http.staticfiles.StaticFileConfig;
 
 public final class ServerApp {
 
+    /** 「關於我」文字（主控台可編輯）；路由註冊前為 null，這時用內建預設。 */
+    private volatile com.example.server.store.HomeAboutStore homeAboutStore;
+
+    static final String HOME_ABOUT_START = "<!--HOME_ABOUT_START-->";
+    static final String HOME_ABOUT_END = "<!--HOME_ABOUT_END-->";
+
+    /** 把 {@code start} 與 {@code end} 標記之間的內容換成 {@code replacement}；找不到標記就原樣回傳。 */
+    static String replaceBetween(String html, String start, String end, String replacement) {
+        int a = html.indexOf(start);
+        int b = a < 0 ? -1 : html.indexOf(end, a + start.length());
+        if (a < 0 || b < 0) {
+            return html;
+        }
+        return html.substring(0, a + start.length()) + replacement + html.substring(b);
+    }
+
+    private String aboutText() {
+        com.example.server.store.HomeAboutStore store = homeAboutStore;
+        return store == null ? com.example.server.store.HomeAboutStore.DEFAULT_TEXT : store.text();
+    }
+
     private static final BuildInfo BUILD_INFO = BuildInfo.load(ServerApp.class, "/server-build.properties");
     private static final String SERVER_VERSION = BUILD_INFO.version();
     /** #1323 部署的 git commit 短碼（Render 執行時環境變數 RENDER_GIT_COMMIT）。 */
@@ -251,6 +272,12 @@ public final class ServerApp {
                 illustrationStore);
         homePhotoRoutes.bindHttpSecurity(httpSecurity);
         homePhotoRoutes.register(app);
+        homeAboutStore = new com.example.server.store.HomeAboutStore(
+                illustrationStore.directory().resolve("home-about"));
+        com.example.server.web.HomeAboutRoutes homeAboutRoutes =
+                new com.example.server.web.HomeAboutRoutes(authService, homeAboutStore);
+        homeAboutRoutes.bindHttpSecurity(httpSecurity);
+        homeAboutRoutes.register(app);
         app.get("/api/status", this::status);
         app.post("/api/clients/{clientId}/cancel-schedule", this::cancelSchedule);
         app.post("/api/clients/{clientId}/cancel-task/{taskId}", this::cancelTask);
@@ -609,6 +636,8 @@ public final class ServerApp {
     /** 首頁：個人介紹（#1464），免登入、無秘密 token。 */
     private void publicHome(Context ctx) {
         String html = applyServerBuildTokens(DonatePageTokens.apply(readResource("/public/index.html")));
+        html = replaceBetween(html, HOME_ABOUT_START, HOME_ABOUT_END,
+                com.example.server.web.HomeAboutRoutes.escapeHtml(aboutText()));
         ctx.header("Cache-Control", PAGE_CACHE);
         ctx.html(html);
     }

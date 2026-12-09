@@ -25,8 +25,8 @@ import java.nio.file.StandardCopyOption;
  */
 public final class HomePhotoStore {
 
-    /** 內建預設照片（2026-12-09 換成淺藍襯衫）；用 JPG，桌面端「關於」讀得到，不用等 App 更新。 */
-    public static final String DEFAULT_RESOURCE = "/public/img/oki-portrait-blue-shirt.jpg";
+    /** 內建預設照片（2026-12-09 換成作者推背按摩照）；用 JPG，桌面端「關於」讀得到，不用等 App 更新。 */
+    public static final String DEFAULT_RESOURCE = "/public/img/oki-portrait-me.jpg";
     private static final float QUALITY = 0.88f;
     private static final long KEEP_JPEG_MAX_BYTES = 600L * 1024;
 

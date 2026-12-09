@@ -114,4 +114,35 @@ public class AppAboutUiTest {
         ui.browse(AboutPanel.WEBSITE_URL);
         assertEquals(List.of(AboutPanel.WEBSITE_URL), opened);
     }
+
+    private static AppAboutUi.PhotoResponse jsonResponse(String json) {
+        return new AppAboutUi.PhotoResponse("application/json; charset=utf-8",
+                json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    @Test
+    public void parsesAboutTextJson() {
+        assertEquals("東海資工系畢業，軟韌體工程師，擅長推拿拔罐。",
+                AppAboutUi.parseAboutText(jsonResponse("{\"text\":\"東海資工系畢業，軟韌體工程師，擅長推拿拔罐。\",\"custom\":false}")));
+        assertEquals("第一行\n第二行", AppAboutUi.parseAboutText(jsonResponse("{\"text\":\"第一行\\n第二行\"}")));
+        assertNull(AppAboutUi.parseAboutText(jsonResponse("not json")));
+        assertNull(AppAboutUi.parseAboutText(jsonResponse("{\"text\":\"  \"}")));
+        assertNull(AppAboutUi.parseAboutText(jsonResponse("[1]")));
+        assertNull(AppAboutUi.parseAboutText(null));
+    }
+
+    @Test
+    public void aboutTextLabelShowsDefaultAndServerTextSafely() throws Exception {
+        AboutPanel about = panel();
+        SwingUtilities.invokeAndWait(() -> {
+            AboutPanel panel = about;
+            assertTrue(panel.aboutText().contains(AboutPanel.DEFAULT_ABOUT_TEXT));
+            panel.setAboutText("站長改的文字\n第二行");
+            assertTrue(panel.aboutText().contains("站長改的文字<br>第二行"));
+            panel.setAboutText("  ");
+            assertTrue(panel.aboutText().contains("站長改的文字"));
+            panel.setAboutText("<b>x</b>");
+            assertTrue(panel.aboutText().contains("&lt;b&gt;x&lt;/b&gt;"));
+        });
+    }
 }
