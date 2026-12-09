@@ -433,7 +433,7 @@ public final class AquariumSubControl {
             Map<String, Object> s = new LinkedHashMap<>();
             s.put("id", b.key);
             s.put("slot", b.slot);
-            s.put("label", (b.slot + 1) + " 號艇");
+            s.put("label", (b.slot + 1) + " 號");
             s.put("mine", b.clientId.equals(clientId));
             s.put("hasPose", b.hasPose);
             s.put("nx", b.nx);

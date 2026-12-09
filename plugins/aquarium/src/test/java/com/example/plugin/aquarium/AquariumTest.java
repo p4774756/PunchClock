@@ -148,10 +148,14 @@ public class AquariumTest {
         sim.dropFood(10, 5);
         sim.bubble(50, 40);
         assertFalse(sim.bubbles().isEmpty());
+        java.util.List<Object> first = new java.util.ArrayList<>(sim.bubbles());
         for (int i = 0; i < 160; i++) {
             sim.step(0.2);
         }
-        assertTrue("氣泡浮到水面就消失", sim.bubbles().isEmpty());
+        // #1573 潛水員會一直冒呼吸泡泡，所以只看一開始那顆有沒有浮上去消失
+        for (Object b : first) {
+            assertFalse("氣泡浮到水面就消失", sim.bubbles().contains(b));
+        }
         assertTrue("飼料過期會消失", sim.food().isEmpty());
         for (int i = 0; i < 100; i++) {
             sim.dropFood(i, 5);

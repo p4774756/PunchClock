@@ -674,12 +674,13 @@ final class AquariumArt {
         int x = (int) Math.round(sub.drawX());
         int y = (int) Math.round(sub.drawY(time));
         int dir = sub.dir < 0 ? -1 : 1;
-        int frame = (int) Math.floor(time * (sub.speed() > 14 ? 14 : 8)) & 3;
+        // #1573 潛水員踢蛙鞋：游快踢得快，停著也慢慢踢水
+        int frame = (int) Math.floor(time * (sub.speed() > 14 ? 10 : 4)) & 3;
         // #1516 深處的艇變小、帶水色的霧；前後潛時微微壓扁像斜著潛
         BufferedImage img = AquariumZ.subSprite(frame, dir, sub.slot, AquariumZ.fogStep(sub.z, reduced));
         if (sub.sunk) {
-            // #1513 被擊沉：翻過來慢慢沉
-            img = AquariumBattleArt.flipped(img);
+            // #1573 被擊中：頭朝上、不踢水，跟著氧氣瓶的泡泡往上飄
+            img = AquariumBattleArt.floatingUp(AquariumZ.subSprite(1, dir, sub.slot, AquariumZ.fogStep(sub.z, reduced)), dir);
         }
         double k = AquariumZ.scale(sub.z);
         if (k > 0.999 && Math.abs(sub.vz) < 1e-3) {

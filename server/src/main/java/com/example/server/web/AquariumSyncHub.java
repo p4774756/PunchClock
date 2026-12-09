@@ -258,10 +258,10 @@ public final class AquariumSyncHub {
         }
         Map<String, Object> mine = subControl.snapshotFor(clientId);
         if (out == AquariumSubControl.Outcome.FULL) {
-            return new Result(Outcome.FULL, "潛水艇滿了（最多 " + AquariumSubControl.MAX_SUBS + " 台），等一下再開", mine);
+            return new Result(Outcome.FULL, "潛水員滿了（最多 " + AquariumSubControl.MAX_SUBS + " 位），等一下再下水", mine);
         }
         if (out == AquariumSubControl.Outcome.CONFLICT) {
-            return new Result(Outcome.CONFLICT, "潛水艇已收起", mine);
+            return new Result(Outcome.CONFLICT, "潛水員已上岸", mine);
         }
         if (stateChange || "release".equals(a) || "claim".equals(a)) {
             broadcastSub(null);
@@ -289,7 +289,7 @@ public final class AquariumSyncHub {
         boolean ok = subControl.setPeace(clientId, on);
         Map<String, Object> mine = subControl.snapshotFor(clientId);
         if (!ok) {
-            return new Result(Outcome.CONFLICT, "潛水艇已收起", mine);
+            return new Result(Outcome.CONFLICT, "潛水員已上岸", mine);
         }
         broadcastSub(null);
         return new Result(Outcome.OK, "ok", mine);
@@ -313,7 +313,7 @@ public final class AquariumSyncHub {
         }
         AquariumSubControl.UseResult r = subControl.useItem(clientId, "press".equals(ph));
         if ("NO_BOAT".equals(r.outcome)) {
-            return new Result(Outcome.CONFLICT, "要先開出潛水艇", subControl.snapshotFor(clientId));
+            return new Result(Outcome.CONFLICT, "要先讓潛水員下水", subControl.snapshotFor(clientId));
         }
         for (Map<String, Object> e : r.events) {
             broadcast(BATTLE_EVENT, gson.toJson(e), null);
@@ -434,17 +434,17 @@ public final class AquariumSyncHub {
         }
         boolean torpedo = "torpedo".equals(t);
         if (torpedo && !subControl.hasBoat(clientId)) {
-            return new Result(Outcome.CONFLICT, "要先開出潛水艇才能發射");
+            return new Result(Outcome.CONFLICT, "要先讓潛水員下水才能發射");
         }
         if (torpedo && subControl.isSunk(clientId)) {
-            return new Result(Outcome.CONFLICT, "潛水艇沉了，等一下重生");
+            return new Result(Outcome.CONFLICT, "潛水員被擊中了，等一下重生");
         }
         String ipKey = ip == null || ip.isBlank() ? "unknown" : ip;
         if (!ipLimiter.tryAcquire(ipKey) || !clientLimiter.tryAcquire(clientId)) {
             return new Result(Outcome.RATE_LIMITED, "事件太頻繁");
         }
         if (torpedo && !torpedoLimiter.tryAcquire(clientId)) {
-            return new Result(Outcome.RATE_LIMITED, "魚雷冷卻中");
+            return new Result(Outcome.RATE_LIMITED, "泡泡槍冷卻中");
         }
         if (torpedo) {
             // 發射也算在操作（閒置計時重來）；#1513 以伺服器上的艇位置建立判定用魚雷

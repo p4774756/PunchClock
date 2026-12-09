@@ -63,7 +63,7 @@ public final class AquariumPanel extends JPanel {
     static final int FRAME_MS = 60;
     static final long POLL_MS = 30_000L;
     static final long POST_GAP_MS = 1_200L;
-    static final String HINT = "點水面灑飼料；點魚逗牠；按住或拖曳吐泡泡引魚；滑鼠移到魚身上看名字；點一下水族箱後，用方向鍵或 WASD 駕駛潛水艇";
+    static final String HINT = "點水面灑飼料；點魚逗牠；按住或拖曳吐泡泡引魚；滑鼠移到魚身上看名字；點一下水族箱後，用方向鍵或 WASD 操控潛水員";
     /** 停手這麼久就把潛水艇交還、回到自己游。 */
     static final long DRIVE_IDLE_MS = 20_000L;
     static final int DRIVE_FRAME_MS = 33;
@@ -72,17 +72,17 @@ public final class AquariumPanel extends JPanel {
     static final String NOTE_OFFLINE = "離線展示缸";
     static final String NOTE_FAILED = "連線暫時失敗，僅本機";
     /** #1514 駕駛提示：順便告訴大家空白鍵可以發射；窄的時候改用短版。 */
-    static final String NOTE_DRIVE = "方向鍵／WASD 駕駛 · 空白鍵 發射";
-    static final String NOTE_DRIVE_SHORT = "方向鍵/WASD 駕駛 · 空白 發射";
+    static final String NOTE_DRIVE = "方向鍵／WASD 游動 · 空白鍵 發射";
+    static final String NOTE_DRIVE_SHORT = "方向鍵/WASD 游動 · 空白 發射";
     /** #1517 手上有道具時的提示尾巴。 */
     static final String NOTE_ITEM = " · F 使用道具";
     static final String NOTE_ITEM_SHORT = " · F 道具";
     /** #1514 「魚雷」鈕 tooltip：註明快捷鍵。 */
-    static final String TORPEDO_TIP = "潛水艇發射泡泡魚雷（快捷鍵：空白鍵）：不傷魚，打到魚只會嚇散，打到別人的潛水艇會震開";
-    static final String NOTE_OTHER = "有人正在駕駛潛水艇";
+    static final String TORPEDO_TIP = "潛水員發射泡泡槍（快捷鍵：空白鍵）：不傷魚，打到魚只會嚇散，打到別的潛水員會震開";
+    static final String NOTE_OTHER = "有人正在操控潛水員";
     /** #1466 潛水艇滿了（伺服器 409 reason=full）時的一行安靜提示。 */
-    static final String NOTE_FULL = "潛水艇滿了（最多 4 台），等一下再開";
-    static final String NOTE_TIP = "點一下水族箱後，用方向鍵或 WASD 駕駛潛水艇、Q／E 前後潛、空白鍵發射泡泡魚雷；停手一陣子或點到別處就自動交還。";
+    static final String NOTE_FULL = "潛水員滿了（最多 4 位），等一下再下水";
+    static final String NOTE_TIP = "點一下水族箱後，用方向鍵或 WASD 操控潛水員、Q／E 前後潛、空白鍵發射泡泡槍；停手一陣子或點到別處就自動交還。";
 
     /** 餵食按鈕：id 與網頁共養缸同一組（flake／shrimp／algae），說明字對齊網頁。 */
     static final String[][] FOODS = {
@@ -115,7 +115,7 @@ public final class AquariumPanel extends JPanel {
     static final String PREF_SOUND = "sound";
     /** #1513 和平模式（打不到也不會被打），記在本機，開艇後同步給伺服器。 */
     static final String PREF_PEACE = "peace";
-    static final String NOTE_SUNK = "潛水艇被擊沉了，約 5 秒後在缸邊重生";
+    static final String NOTE_SUNK = "潛水員被擊中，氧氣瓶噴光了，約 5 秒後在缸邊重生";
     static final long PEACE_SEND_GAP_MS = 1_500L;
     static final int LOW_POWER_FRAME_MS = 120;
     /** 選中餵食鈕的低調金邊，對齊網頁 aria-pressed 樣式。 */
@@ -295,7 +295,7 @@ public final class AquariumPanel extends JPanel {
         });
         releaseButton = release;
         // #1468 泡泡魚雷：不搶焦點的按鈕（沒鍵盤也能發射）；駕駛時也可按空白鍵
-        CandyButton torpedo = new CandyButton("魚雷", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
+        CandyButton torpedo = new CandyButton("泡泡槍", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
         torpedo.setFont(UiFonts.chinesePlain(12));
         torpedo.setFocusable(false);
         torpedo.setToolTipText(TORPEDO_TIP);
@@ -306,7 +306,7 @@ public final class AquariumPanel extends JPanel {
         CandyButton itemBtn = new CandyButton("道具", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
         itemBtn.setFont(UiFonts.chinesePlain(12));
         itemBtn.setFocusable(false);
-        itemBtn.setToolTipText("使用撿到的道具（快捷鍵：F；雷射要按住蓄力約 1 秒再放開）");
+        itemBtn.setToolTipText("使用撿到的道具（快捷鍵：F；手電筒要按住蓄力約 1 秒再放開）");
         itemBtn.addActionListener(e -> useItemByButton());
         itemBtn.setVisible(false);
         itemButton = itemBtn;
@@ -1270,7 +1270,7 @@ public final class AquariumPanel extends JPanel {
         peaceToggle.setFont(UiFonts.chinesePlain(11));
         peaceToggle.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         peaceToggle.setFocusable(false);
-        peaceToggle.setToolTipText("和平模式：自己的潛水艇打不到別人，也不會被打（點一下切換）");
+        peaceToggle.setToolTipText("和平模式：自己的潛水員打不到別人，也不會被打（點一下切換）");
         peaceToggle.setVisible(false);
         peaceToggle.addMouseListener(new MouseAdapter() {
             @Override
@@ -2321,9 +2321,9 @@ public final class AquariumPanel extends JPanel {
                     String tip = s == null ? null : s.creature.label(state.serverNowMs());
                     AquariumSubmarine hov = s == null && p != null ? sim.subAt(p[0], p[1], 4) : null;
                     if (hov != null && hov.remoteId != null) {
-                        tip = AquariumSubTint.name(hov.slot) + "色潛水艇（" + hov.label + "）：同缸的人正在開";
+                        tip = AquariumSubTint.name(hov.slot) + "色潛水員（" + hov.label + "）：同缸的人正在操控";
                     } else if (hov != null) {
-                        tip = "潛水艇：點一下水族箱後，用方向鍵或 WASD 駕駛，空白鍵發射泡泡魚雷";
+                        tip = "潛水員：點一下水族箱後，用方向鍵或 WASD 操控，空白鍵發射泡泡槍";
                     }
                     if (s == null && tip == null && p != null) {
                         tip = critterTip(p[0], p[1]);

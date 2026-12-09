@@ -137,7 +137,7 @@ public class Issue1468TorpedoTest {
     public void buttonFiresEvenWhenNotDrivingYet() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             AquariumPanel p = new AquariumPanel(() -> null);
-            assertFalse("#1515 沒在駕駛時不顯示「魚雷」", p.buttonTextsForTests().contains("魚雷"));
+            assertFalse("#1515 沒在駕駛時不顯示「魚雷」", p.buttonTextsForTests().contains("泡泡槍"));
             assertTrue(p.fireTorpedo());
             assertTrue("按鈕會先開出自己的艇", p.isDrivingForTests());
             assertEquals(1, p.simForTests().torpedoes().size());

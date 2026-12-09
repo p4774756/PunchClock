@@ -135,7 +135,7 @@ public class Issue1513BattleTest {
                     clock.addAndGet(50);
                     p.advance(0.05);
                 }
-                assertTrue("沉下去", sim.sub().y > y0);
+                assertTrue("#1573 潛水員往上飄", sim.sub().y < y0);
                 assertTrue("沉沒中不會被當成閒置交還", p.isDrivingForTests());
                 AqShots.write(shots, "battle-sunk.png", AqShots.paintPanel(p));
 

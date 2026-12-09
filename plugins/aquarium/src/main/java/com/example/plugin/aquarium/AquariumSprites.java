@@ -40,7 +40,7 @@ final class AquariumSprites {
             CACHE.put(kind, frames);
         }
         for (int f = 0; f < 4; f++) {
-            BufferedImage src = read("sprite-sub-" + f + ".png");
+            BufferedImage src = read("sprite-diver-" + f + ".png");
             SUB[f][0] = src;
             SUB[f][1] = src == null ? null : flipH(src);
         }

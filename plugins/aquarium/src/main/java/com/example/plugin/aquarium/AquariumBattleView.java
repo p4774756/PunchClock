@@ -17,7 +17,8 @@ final class AquariumBattleView {
     /** 伺服器魚雷速度（缸寬／秒），本機畫面同速，看到的命中位置才對得上。 */
     static final double TORPEDO_SPEED_NORM = 0.18;
     /** 沉沒時往下沉的速度（缸格／秒）與冒泡間隔。 */
-    static final double SINK_SPEED = 9;
+    /** #1573 被擊中後潛水員往上飄的速度（缸格／秒）。 */
+    static final double FLOAT_SPEED = 9;
     static final double SINK_BUBBLE_S = 0.25;
     /** 命中時找最近魚雷的距離（缸格）。 */
     static final double POP_RADIUS = 40;
@@ -237,17 +238,14 @@ final class AquariumBattleView {
         }
         sim.subInput().clear();
         own.vx *= Math.exp(-3 * dt);
-        own.vy = SINK_SPEED;
-        double bottom = sim.floor() - AquariumSubmarine.H / 2.0 - 1;
-        if (own.y >= bottom) {
-            own.y = bottom;
+        // #1573 潛水員被擊中：不再翻覆下沉，改成慢慢往上飄（氧氣瓶的大串泡泡由 AquariumSim 每台各自噴）
+        own.vy = -FLOAT_SPEED;
+        double top = AquariumBackdrop.SURFACE + AquariumSubmarine.H / 2 + 3;
+        if (own.y <= top) {
+            own.y = top;
             own.vy = 0;
         }
         sinkBubbleClock += dt;
-        if (sinkBubbleClock >= SINK_BUBBLE_S) {
-            sinkBubbleClock = 0;
-            sim.blowBubbles(own.x, own.y - 3, 1);
-        }
     }
 
     /**
@@ -281,7 +279,7 @@ final class AquariumBattleView {
             popNearest(sim, target.x, target.y);
             target.knock(dir, 0, AquariumTorpedo.SUB_KNOCK, AquariumTorpedo.SUB_WOBBLE_S);
             boolean sunk = bool(o, "sunk");
-            sim.blowBubbles(target.x, target.y, sunk ? 10 : 3);
+            sim.blowBubbles(target.x, target.y, sunk ? 16 : 3);
             if (o.has("hp")) {
                 target.hp = Math.max(0, (int) num(o, "hp", target.hp));
             }
