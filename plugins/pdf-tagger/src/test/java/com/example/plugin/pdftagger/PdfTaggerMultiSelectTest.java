@@ -192,7 +192,8 @@ public class PdfTaggerMultiSelectTest {
     private static String html() throws Exception {
         try (InputStream in = PdfTaggerMultiSelectTest.class.getResourceAsStream(PdfTaggerServer.PAGE_RESOURCE)) {
             assertNotNull(in);
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            // #1603 Windows 簽出時資源可能是 CRLF，測試裡用 "\n" 找位置，統一成 LF。
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
         }
     }
 

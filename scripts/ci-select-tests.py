@@ -144,7 +144,7 @@ def render(mode, modules, flags):
     return out
 
 
-def summary_md(event, files, mode, modules, flags, reasons):
+def summary_md(event, files, mode, modules, flags, reasons, run_windows=False, win_reason=""):
     lines = ["### 測試範圍", "", f"- 事件：`{event}`", f"- 模式：**{mode}**"]
     if mode == "selective":
         lines.append("- Maven 模組：" + "、".join(f"`{m}`" for m in modules) + "（含它依賴的模組）")
@@ -152,6 +152,7 @@ def summary_md(event, files, mode, modules, flags, reasons):
         lines.append("- Maven：完整測試")
     else:
         lines.append("- Maven：略過")
+    lines.append("- Windows 測試：" + ("跑" if run_windows else "不跑") + f"（{win_reason}）")
     on = [f for f in FLAGS if flags[f]]
     lines.append("- 其他測試：" + ("、".join(on) if on else "無"))
     lines += ["", "原因：", *[f"- {r}" for r in reasons], "", f"<details><summary>變更檔案（{len(files)}）</summary>", ""]
@@ -176,6 +177,8 @@ def main(argv=None):
         files = [] if sys.stdin.isatty() else sys.stdin.read().splitlines()
     mode, modules, flags, reasons = select(files, a.event)
     out = render(mode, modules, flags)
+    run_windows, win_reason = windows_decision(files, a.event)
+    out["run_windows"] = "true" if run_windows else "false"
     text = "".join(f"{k}={v}\n" for k, v in out.items())
     sys.stdout.write(text)
     if a.github_output:
@@ -183,9 +186,32 @@ def main(argv=None):
             fh.write(text)
     if a.summary:
         with open(a.summary, "a", encoding="utf-8") as fh:
-            fh.write(summary_md(a.event, [f for f in files if f.strip()], mode, modules, flags, reasons))
+            fh.write(summary_md(a.event, [f for f in files if f.strip()], mode, modules, flags, reasons,
+                                   run_windows, win_reason))
     return 0
+
+
+# ---- #1603 Windows job：只在 PR 改到 client／plugin-api／plugins 時跑 ----
+WINDOWS_PREFIXES = ("client/", "plugin-api/", "plugins/")
+# 改到 Windows job 本身或它用的選擇腳本時也跑，才驗得到 Windows job。
+WINDOWS_EXACT = (".github/workflows/java.yml", "scripts/ci-select-tests.py")
+
+
+def windows_decision(files, event):
+    """回傳 (run_windows, reason)。PR 改到 client／plugin-api／plugins 才跑；手動觸發一律跑；push 不跑。"""
+    if event == "workflow_dispatch":
+        return True, "手動觸發：跑 Windows 測試"
+    if event != "pull_request":
+        return False, f"事件是 {event}，不是 pull_request：不跑 Windows 測試"
+    files = [f.strip() for f in files if f.strip()]
+    if not files:
+        return True, "沒有取得變更檔案清單：保守跑 Windows 測試"
+    hits = [f for f in files if f.startswith(WINDOWS_PREFIXES) or f in WINDOWS_EXACT]
+    if hits:
+        return True, f"改到 {hits[0]} 等 {len(hits)} 個 client／plugin-api／plugins 檔案"
+    return False, "沒有改到 client／plugin-api／plugins：不跑 Windows 測試"
 
 
 if __name__ == "__main__":
     sys.exit(main())
+

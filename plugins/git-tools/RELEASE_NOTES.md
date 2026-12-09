@@ -1,3 +1,7 @@
+## 1.6.2
+
+- 差異檢視與匯出 patch 停用 git 的 textconv／外部 diff，Windows 上檢視 PDF 等二進位檔不再因 Git for Windows 內附的轉文字工具失敗。
+
 ## 1.6.1
 
 - 停止 Maven 執行時，會等整個程序樹（含子程序）真的結束才回來，避免殘留子程序。

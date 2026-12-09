@@ -163,12 +163,14 @@ public class GitToolsTest {
         assertTrue(check.text(), check.ok());
         GitRunner.Result apply = svc.applyPatch(dir, patchFile);
         assertTrue(apply.text(), apply.ok());
-        assertEquals("one\nTWO\nthree\n", new String(Files.readAllBytes(dir.resolve("a.txt")), StandardCharsets.UTF_8));
+        // #1603 Windows 上 git 可能把工作區檔案轉成 CRLF，比對前統一成 LF
+        assertEquals("one\nTWO\nthree\n", new String(Files.readAllBytes(dir.resolve("a.txt")), StandardCharsets.UTF_8).replace("\r\n", "\n"));
 
         // 再套一次會衝突：檢查失敗，檔案不變
         GitRunner.Result again = svc.checkPatch(dir, patchFile);
         assertFalse(again.ok());
-        assertEquals("one\nTWO\nthree\n", new String(Files.readAllBytes(dir.resolve("a.txt")), StandardCharsets.UTF_8));
+        // #1603 Windows 上 git 可能把工作區檔案轉成 CRLF，比對前統一成 LF
+        assertEquals("one\nTWO\nthree\n", new String(Files.readAllBytes(dir.resolve("a.txt")), StandardCharsets.UTF_8).replace("\r\n", "\n"));
     }
 
     @Test

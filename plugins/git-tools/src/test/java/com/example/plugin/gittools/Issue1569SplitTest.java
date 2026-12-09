@@ -32,10 +32,13 @@ public class Issue1569SplitTest {
         assertEquals(GitPanel.MIN_LEFT_WIDTH, GitPanel.clampLeftWidth(10));
         assertEquals(GitPanel.MAX_LEFT_WIDTH, GitPanel.clampLeftWidth(5000));
         assertEquals(200, GitPanel.clampLeftWidth(200));
-        String tip = GitPanel.projectTooltip(Paths.get("/home/u/teap-eapp-back-management"));
+        Path proj = Paths.get("/home/u/teap-eapp-back-management");
+        String tip = GitPanel.projectTooltip(proj);
         assertTrue(tip, tip.contains("teap-eapp-back-management</b>"));
-        assertTrue(tip, tip.contains("/home/u/teap-eapp-back-management</html>"));
-        assertTrue(GitPanel.projectTooltip(Paths.get("/x/a<b>")).contains("a&lt;b&gt;"));
+        // #1603 Windows 的路徑分隔是反斜線，用實際的 Path 字串比對
+        assertTrue(tip, tip.contains(proj.toString() + "</html>"));
+        // #1603 Windows 檔名不能含 < >，直接測跳脫函式
+        assertEquals("a&lt;b&gt;", GitPanel.escapeHtml("a<b>"));
     }
 
     @Test

@@ -213,8 +213,8 @@ public final class GitService {
     public String diffOfWorkingTree(Path dir) throws IOException {
         GitRunner.Result head = git.run(dir, "rev-parse", "--verify", "HEAD");
         GitRunner.Result r = head.ok()
-                ? git.run(dir, "diff", "--binary", "HEAD")
-                : git.run(dir, "diff", "--binary", "--cached");
+                ? git.run(dir, "diff", "--binary", "--no-ext-diff", "--no-textconv", "HEAD")
+                : git.run(dir, "diff", "--binary", "--no-ext-diff", "--no-textconv", "--cached");
         if (!r.ok()) {
             throw new IOException(r.text());
         }
@@ -543,15 +543,15 @@ public final class GitService {
         List<String[]> sections = new ArrayList<>();
         if (c.staged()) {
             GitRunner.Result r = c.renamed()
-                    ? git.run(dir, "diff", "--no-color", "--no-ext-diff", "-M", "--cached", "--", c.oldPath(), c.newPath())
-                    : git.run(dir, "diff", "--no-color", "--no-ext-diff", "--cached", "--", c.newPath());
+                    ? git.run(dir, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "--cached", "--", c.oldPath(), c.newPath())
+                    : git.run(dir, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--cached", "--", c.newPath());
             if (!r.ok()) {
                 throw new IOException(r.text());
             }
             sections.add(new String[] {"── 已暫存的變更 ──", r.out});
         }
         if (c.unstaged()) {
-            GitRunner.Result r = git.run(dir, "diff", "--no-color", "--no-ext-diff", "--", c.newPath());
+            GitRunner.Result r = git.run(dir, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--", c.newPath());
             if (!r.ok()) {
                 throw new IOException(r.text());
             }
@@ -567,7 +567,7 @@ public final class GitService {
             throw new IOException("commit 寫法不正確：" + h);
         }
         List<String> args = new ArrayList<>(java.util.Arrays.asList(
-                "log", "-1", "-p", "-M", "-m", "--first-parent", "--no-color", "--no-ext-diff", "--format=", h, "--"));
+                "log", "-1", "-p", "-M", "-m", "--first-parent", "--no-color", "--no-ext-diff", "--no-textconv", "--format=", h, "--"));
         args.add(newPath);
         if (oldPath != null && !oldPath.equals(newPath)) {
             args.add(oldPath);

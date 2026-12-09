@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -98,11 +99,39 @@ public class GitBackgroundAndCreateBranchTest {
                 + "esac\n";
         Files.write(script, body.getBytes(StandardCharsets.UTF_8));
         assertTrue(script.toFile().setExecutable(true));
-        return script;
+        return windowsLauncher(script);
+    }
+
+    static boolean isWindows() {
+        return System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win");
+    }
+
+    /**
+     * #1603 Windows 不能直接執行 .sh：用 Git for Windows 內附的 bash.exe 透過 .cmd 啟動，
+     * 參數用 %* 原樣轉交。非 Windows 直接回傳腳本。
+     */
+    static Path windowsLauncher(Path script) throws IOException {
+        if (!isWindows()) {
+            return script;
+        }
+        String bash = null;
+        for (String c : new String[] {"C:\\Program Files\\Git\\bin\\bash.exe", "C:\\Program Files\\Git\\usr\\bin\\bash.exe"}) {
+            if (Files.isRegularFile(Paths.get(c))) {
+                bash = c;
+                break;
+            }
+        }
+        if (bash == null) {
+            bash = "bash.exe";
+        }
+        Path cmd = script.resolveSibling(script.getFileName().toString().replace(".sh", "") + "-git.cmd");
+        String body = "@echo off\r\n\"" + bash + "\" \"" + script.toString().replace('\\', '/') + "\" %*\r\n";
+        Files.write(cmd, body.getBytes(StandardCharsets.US_ASCII));
+        return cmd;
     }
 
     private static int callCount(Path script, String needle) throws IOException {
-        Path log = script.resolveSibling(script.getFileName().toString().replace(".sh", ".calls"));
+        Path log = script.resolveSibling(script.getFileName().toString().replace("-git.cmd", "").replace(".sh", "") + ".calls");
         if (!Files.exists(log)) {
             return 0;
         }
@@ -200,6 +229,7 @@ public class GitBackgroundAndCreateBranchTest {
         Files.write(script, "#!/bin/sh\ncase \"$*\" in *status*) echo '## main' ;; *) sleep 20 ;; esac\n"
                 .getBytes(StandardCharsets.UTF_8));
         assertTrue(script.toFile().setExecutable(true));
+        script = windowsLauncher(script);
         Path proj = tmp.newFolder("proj2").toPath();
         GitPanel panel = panelWith(proj, new GitService(new GitRunner(script.toString(), 1)), plainAsker());
         try {

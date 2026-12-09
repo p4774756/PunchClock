@@ -25,8 +25,8 @@ import static org.junit.Assert.assertTrue;
  */
 public class Issue1207CollapsedClockTest {
 
-    private static final File UNPINNED = new File("/tmp/oki-335-collapsed-clock-unpinned.png");
-    private static final File PINNED = new File("/tmp/oki-335-collapsed-clock-pinned.png");
+    private static final File UNPINNED = new File(System.getProperty("java.io.tmpdir"), "oki-335-collapsed-clock-unpinned.png");
+    private static final File PINNED = new File(System.getProperty("java.io.tmpdir"), "oki-335-collapsed-clock-pinned.png");
     private static final int W = ShellDimensions.MINI_WIDTH;
     private static final int H = ShellDimensions.MINI_HEIGHT;
 

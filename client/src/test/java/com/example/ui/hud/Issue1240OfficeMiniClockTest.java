@@ -27,8 +27,8 @@ public class Issue1240OfficeMiniClockTest {
 
     private static final int W = ShellDimensions.MINI_WIDTH;
     private static final int H = ShellDimensions.MINI_HEIGHT;
-    private static final File OK_PNG = new File("/tmp/oki-1240-mini-clock-ok.png");
-    private static final File ERROR_PNG = new File("/tmp/oki-1240-mini-clock-error.png");
+    private static final File OK_PNG = new File(System.getProperty("java.io.tmpdir"), "oki-1240-mini-clock-ok.png");
+    private static final File ERROR_PNG = new File(System.getProperty("java.io.tmpdir"), "oki-1240-mini-clock-error.png");
 
     @Test
     public void dateTitleUsesMonthDayAndChineseWeekday() {

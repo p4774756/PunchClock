@@ -110,7 +110,8 @@ public class HeartbeatServiceSseTest {
         outbox.add("CLOSE");
         assertTrue(waitFor(() -> !service.isSseConnected(), 5000));
         assertEquals(30, service.nextHeartbeatDelaySeconds());
-        assertTrue(logs.toString(), logs.stream().anyMatch(l -> l.contains("SSE 已中斷，退回輪詢")));
+        // #1603 isSseConnected() 看的是 SSE client 的健康狀態，可能比 onSseState 寫「已中斷」log 早一點，輪詢等這行。
+        assertTrue(logs.toString(), waitFor(() -> logs.stream().anyMatch(l -> l.contains("SSE 已中斷，退回輪詢")), 5000));
     }
 
     @Test
