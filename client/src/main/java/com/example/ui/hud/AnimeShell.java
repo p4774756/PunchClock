@@ -953,6 +953,14 @@ public final class AnimeShell extends JPanel {
         return homeAlbum.cycleNext(true);
     }
 
+    int lowFiMissesForTests() {
+        return homeAlbum.lowFiCache().misses();
+    }
+
+    int lowFiStaleServedForTests() {
+        return homeAlbum.lowFiCache().staleServed();
+    }
+
     int homeIllustrationCountForTests() {
         return homeAlbum.size();
     }

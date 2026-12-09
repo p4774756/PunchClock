@@ -60,6 +60,33 @@ public class WindowChromeTest {
         }
     }
 
+    /** #1394：無邊框視窗不能是半透明的，macOS 拖曳縮放時才不會先清成透明再重畫而閃爍。 */
+    @Test
+    public void windowStaysOpaqueWithoutPortraitOverflow() throws Exception {
+        Assume.assumeFalse("headless JVM cannot create frames", GraphicsEnvironment.isHeadless());
+        JFrame[] holder = new JFrame[1];
+        SwingUtilities.invokeAndWait(() -> {
+            JFrame frame = new JFrame();
+            holder[0] = frame;
+            WindowChrome.install(frame, "不透明", null, new Font(Font.SANS_SERIF, Font.BOLD, 13),
+                    new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+            JTabbedPane tabs = new JTabbedPane();
+            tabs.addTab("排程", new JPanel());
+            AnimeShell shell = new AnimeShell(null, tabs);
+            WindowChrome.bodyOf(frame).add(shell);
+            WindowChrome.setFramePortrait(frame, new HomePortrait(shell));
+        });
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals("視窗底色要是實色", 255, holder[0].getBackground().getAlpha());
+                assertTrue("rootPane 要不透明", holder[0].getRootPane().isOpaque());
+                assertEquals(255, holder[0].getRootPane().getBackground().getAlpha());
+            });
+        } finally {
+            SwingUtilities.invokeAndWait(() -> holder[0].dispose());
+        }
+    }
+
     @Test
     public void homePortraitFollowsDragResizeAndMaximize() throws Exception {
         Assume.assumeFalse("headless JVM cannot show a window", GraphicsEnvironment.isHeadless());
