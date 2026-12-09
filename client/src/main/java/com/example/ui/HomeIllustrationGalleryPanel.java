@@ -25,7 +25,7 @@ import java.util.function.BiConsumer;
 
 /**
  * 「設定 → 外觀 → 首頁插圖」（#1368）：列出伺服器圖庫的插圖，勾選就下載、取消就刪掉本機那張。
- * 首頁只輪播勾選（已下載）的插圖；一張都不勾就是乾淨的純色背景。
+ * 首頁只顯示勾選（已下載）的插圖（按「換圖」才換，#1621）；一張都不勾就是乾淨的純色背景。
  *
  * <p>只負責畫面；下載與刪除由 {@code onToggle} 交給呼叫端在背景做。程式端用 {@link #showEntries}
  * 同步狀態不會觸發回呼。
@@ -52,7 +52,7 @@ public final class HomeIllustrationGalleryPanel extends JPanel {
         setAlignmentX(LEFT_ALIGNMENT);
 
         CompactShellPanels.WrappingLabel hint = new CompactShellPanels.WrappingLabel(
-                "勾選要下載的插圖，首頁會輪播已下載的那些；取消勾選會刪掉本機那張。").trackWidth();
+                "勾選要下載的插圖，首頁會顯示已下載的那些，按「換圖」換下一張；取消勾選會刪掉本機那張。").trackWidth();
         hint.setFont(mainFont);
         hint.setForeground(NightTheme.MUTED);
 

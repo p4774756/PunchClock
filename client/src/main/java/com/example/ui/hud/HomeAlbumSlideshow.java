@@ -5,7 +5,6 @@ import com.example.ui.LowFiDither;
 
 import javax.imageio.ImageIO;
 import javax.swing.SwingUtilities;
-import javax.swing.Timer;
 import java.awt.AlphaComposite;
 import java.awt.Composite;
 import java.awt.Graphics2D;
@@ -17,27 +16,27 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
-import java.util.function.BooleanSupplier;
 import java.util.function.IntSupplier;
 
 /**
- * 首頁插圖輪播（#865 起；#1368 改成只輪播從伺服器圖庫下載的插圖）；單一 {@link Timer} 負責自動換圖。
- * 一張都沒下載時 {@link #active()} 為 false，首頁畫乾淨的純色背景。
+ * 首頁插圖（#865 起；#1368 改成只顯示從伺服器圖庫下載的插圖）。
+ * #1621 不再定時自動換圖：只有按「換圖」才換；{@link #preferredId()} 記住目前這張，重新載入或重開 App 時顯示同一張，
+ * 那張不在圖庫了才退回第一張。一張都沒下載時 {@link #active()} 為 false，首頁畫乾淨的純色背景。
  */
 final class HomeAlbumSlideshow {
 
     static final int CROSS_FADE_MS = 320;
 
     private final Runnable repaint;
-    private final BooleanSupplier mayAutoRotate;
     private final IntSupplier tickMs;
     private final boolean reducedMotion;
     private final Random random = new Random();
 
     private boolean enabled = true;
     private HomeIllustrationLibrary library = new HomeIllustrationLibrary(HomeIllustrationLibrary.defaultDir());
-    private int intervalSeconds = 30;
     private boolean randomOrder;
+    /** 要顯示的插圖 id（上次看到／按出來的那張）；null 表示第一張。 */
+    private volatile String preferredId;
     private static final int MAX_EDGE = 1600;
 
     private final Object loadLock = new Object();
@@ -46,28 +45,42 @@ final class HomeAlbumSlideshow {
 
     private final List<BufferedImage> images = new ArrayList<>();
     private final List<HomeBubbleAnchor.Spec> anchors = new ArrayList<>();
+    private final List<String> ids = new ArrayList<>();
     private int index;
     private BufferedImage outgoing;
     private long fadeStart;
     private boolean crossfading;
 
-    private Timer rotateTimer;
-    private long rotateTimerStartedAtMs;
-
-    HomeAlbumSlideshow(Runnable repaint, BooleanSupplier mayAutoRotate, IntSupplier tickMs, boolean reducedMotion) {
+    HomeAlbumSlideshow(Runnable repaint, IntSupplier tickMs, boolean reducedMotion) {
         this.repaint = repaint == null ? () -> { } : repaint;
-        this.mayAutoRotate = mayAutoRotate == null ? () -> false : mayAutoRotate;
         this.tickMs = tickMs == null ? () -> 40 : tickMs;
         this.reducedMotion = reducedMotion;
     }
 
-    void configure(boolean enabled, HomeIllustrationLibrary library, int intervalSeconds, boolean randomOrder) {
+    void configure(boolean enabled, HomeIllustrationLibrary library, boolean randomOrder) {
         this.enabled = enabled;
         if (library != null) {
             this.library = library;
         }
-        this.intervalSeconds = normalizeInterval(intervalSeconds);
         this.randomOrder = randomOrder;
+    }
+
+    /** 下次載入時要顯示的插圖 id（例如設定檔記住的上次那張）；null／空白表示第一張。 */
+    void setPreferredId(String id) {
+        preferredId = id == null || id.isBlank() ? null : id.trim();
+    }
+
+    String preferredId() {
+        return preferredId;
+    }
+
+    /** 目前顯示的插圖 id；沒有插圖時為 null。 */
+    String currentId() {
+        if (!active()) {
+            return null;
+        }
+        int i = clampIndex(index);
+        return i < ids.size() ? ids.get(i) : null;
     }
 
     void reload() {
@@ -76,6 +89,7 @@ final class HomeAlbumSlideshow {
             generation = ++loadGeneration;
             images.clear();
             anchors.clear();
+            ids.clear();
             index = 0;
             outgoing = null;
             crossfading = false;
@@ -85,7 +99,6 @@ final class HomeAlbumSlideshow {
             }
         }
         if (!enabled) {
-            syncRotateTimer();
             return;
         }
         final int gen = generation;
@@ -94,7 +107,6 @@ final class HomeAlbumSlideshow {
             loadGeneration(gen, lib);
             SwingUtilities.invokeLater(() -> {
                 if (gen == loadGeneration) {
-                    syncRotateTimer();
                     repaint.run();
                 }
             });
@@ -108,7 +120,6 @@ final class HomeAlbumSlideshow {
         int gen = loadGeneration;
         if (SwingUtilities.isEventDispatchThread()) {
             loadGeneration(gen, library);
-            syncRotateTimer();
             return;
         }
         long deadline = System.currentTimeMillis() + Math.max(1L, timeoutMs);
@@ -125,11 +136,6 @@ final class HomeAlbumSlideshow {
                 break;
             }
         }
-        try {
-            SwingUtilities.invokeAndWait(this::syncRotateTimer);
-        } catch (Exception ignored) {
-            // 測試後援
-        }
     }
 
     private void loadGeneration(int generation, HomeIllustrationLibrary lib) {
@@ -142,6 +148,7 @@ final class HomeAlbumSlideshow {
             }
             images.clear();
             anchors.clear();
+            ids.clear();
             if (!enabled) {
                 loadedGeneration = generation;
                 return;
@@ -155,8 +162,12 @@ final class HomeAlbumSlideshow {
                 if (img != null) {
                     images.add(img);
                     anchors.add(anchorFor(entry.id, path, img));
+                    ids.add(entry.id);
                 }
             }
+            // #1621 顯示上次那張；不在圖庫了才退回第一張。
+            int keep = preferredId == null ? -1 : ids.indexOf(preferredId);
+            index = Math.max(0, keep);
             loadedGeneration = generation;
         }
     }
@@ -229,70 +240,17 @@ final class HomeAlbumSlideshow {
         }
     }
 
-    boolean cycleNext(boolean manual) {
+    /** 按「換圖」：照順序（或隨機）換下一張，並記成之後要顯示的那張。 */
+    boolean cycleNext() {
         if (!active()) {
             return false;
         }
-        if (manual) {
-            restartRotateTimerIfRunning();
+        if (images.size() > 1) {
+            int next = randomOrder ? pickRandomOther(index) : nextSequential(index);
+            beginTransition(next);
         }
-        if (images.size() == 1) {
-            syncRotateTimer();
-            return true;
-        }
-        int next = manual && randomOrder ? pickRandomOther(index) : nextSequential(index);
-        beginTransition(next);
-        syncRotateTimer();
+        preferredId = currentId();
         return true;
-    }
-
-    void syncRotateTimer() {
-        if (!SwingUtilities.isEventDispatchThread()) {
-            SwingUtilities.invokeLater(this::syncRotateTimer);
-            return;
-        }
-        boolean run = intervalSeconds > 0 && active() && mayAutoRotate.getAsBoolean();
-        if (!run) {
-            stopRotateTimer();
-            return;
-        }
-        int delay = Math.max(1, intervalSeconds) * 1000;
-        if (rotateTimer == null) {
-            rotateTimer = new Timer(delay, e -> onRotateTick());
-            rotateTimer.setRepeats(true);
-        } else if (rotateTimer.getDelay() != delay) {
-            rotateTimer.setInitialDelay(delay);
-            rotateTimer.setDelay(delay);
-        }
-        if (!rotateTimer.isRunning()) {
-            rotateTimer.start();
-            rotateTimerStartedAtMs = System.currentTimeMillis();
-        }
-    }
-
-    private void restartRotateTimerIfRunning() {
-        if (!SwingUtilities.isEventDispatchThread()) {
-            SwingUtilities.invokeLater(this::restartRotateTimerIfRunning);
-            return;
-        }
-        if (rotateTimer != null && rotateTimer.isRunning()) {
-            rotateTimer.restart();
-            rotateTimerStartedAtMs = System.currentTimeMillis();
-        }
-    }
-
-    long rotateTimerStartedAtMsForTests() {
-        return rotateTimerStartedAtMs;
-    }
-
-    void stopRotateTimer() {
-        if (rotateTimer != null && rotateTimer.isRunning()) {
-            rotateTimer.stop();
-        }
-    }
-
-    boolean isRotateTimerRunning() {
-        return rotateTimer != null && rotateTimer.isRunning();
     }
 
     void settleDisplayForTests() {
@@ -313,22 +271,6 @@ final class HomeAlbumSlideshow {
         }
         repaint.run();
         return true;
-    }
-
-    static int normalizeInterval(int seconds) {
-        if (seconds == 0 || seconds == 15 || seconds == 30 || seconds == 60) {
-            return seconds;
-        }
-        return 30;
-    }
-
-    private void onRotateTick() {
-        if (!active() || !mayAutoRotate.getAsBoolean()) {
-            syncRotateTimer();
-            return;
-        }
-        int next = randomOrder ? pickRandomOther(index) : nextSequential(index);
-        beginTransition(next);
     }
 
     private void beginTransition(int nextIndex) {

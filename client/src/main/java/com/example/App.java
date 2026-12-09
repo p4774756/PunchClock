@@ -698,10 +698,9 @@ public class App extends JFrame {
                 return pluginManager.plugins().isEmpty();
             }
         });
-        shell.setSwapIllustrationHandler(shell::cycleHomeDisplay);
+        shell.setSwapIllustrationHandler(this::swapHomeIllustration);
         homeIllustrationUi.bindShell(shell,
-                appConfig == null
-                        ? 30 : appConfig.homeAlbumRotateSeconds,
+                appConfig == null ? null : appConfig.homeAlbumLastId,
                 appConfig != null
                         && appConfig.homeAlbumRotateRandom);
         homeIllustrationUi.startupSync(configPersistenceService.existedAtStartup());
@@ -1128,16 +1127,30 @@ public class App extends JFrame {
         });
     }
 
-    /** #1368 首頁插圖輪播設定（間隔／隨機）；插圖本身由 {@link AppHomeIllustrationUi} 管。 */
+    /**
+     * #1368 首頁插圖設定；插圖本身由 {@link AppHomeIllustrationUi} 管。
+     * #1621 不再定時自動換圖：打開 App 顯示上次那張，只有按「換圖」才換。
+     */
     private void applyHomeIllustrationRotation(ConfigPersistenceService.CloudConfig config) {
-        int seconds = ConfigPersistenceService.normalizeHomeAlbumRotateSeconds(
-                config == null ? 30 : config.homeAlbumRotateSeconds);
         boolean random = config != null && config.homeAlbumRotateRandom;
+        String lastId = config == null ? "" : config.homeAlbumLastId;
         if (appConfig != null) {
-            appConfig.homeAlbumRotateSeconds = seconds;
+            appConfig.homeAlbumRotateSeconds = 0;
             appConfig.homeAlbumRotateRandom = random;
         }
-        homeIllustrationUi.setRotation(seconds, random);
+        homeIllustrationUi.applyDisplay(lastId, random);
+    }
+
+    /** #1621 按「換圖」：換下一張並記進設定檔，下次打開 App 顯示同一張。 */
+    private void swapHomeIllustration() {
+        if (shell == null || !shell.cycleHomeDisplay()) {
+            return;
+        }
+        String id = shell.currentHomeIllustrationId();
+        if (appConfig != null && id != null && !id.equals(appConfig.homeAlbumLastId)) {
+            appConfig.homeAlbumLastId = id;
+            saveCloudConfig();
+        }
     }
 
     private void bindDockIconSwimsuitSwitch() {

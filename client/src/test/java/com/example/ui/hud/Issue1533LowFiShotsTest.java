@@ -31,7 +31,7 @@ public class Issue1533LowFiShotsTest {
                 AnimeShell shell = new AnimeShell(null, new JTabbedPane());
                 shell.setSize(409, 650);
                 shell.showHome();
-                shell.configureHomeIllustrations(lib, 0, false);
+                shell.configureHomeIllustrations(lib, false);
                 shell.awaitHomeAlbumForTests();
                 shell.doLayout();
                 ImageIO.write(shell.paintHomeFrameForTests(), "png", outDir.resolve("1533-home.png").toFile());

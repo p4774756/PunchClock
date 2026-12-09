@@ -125,10 +125,15 @@ public class ConfigPersistenceService {
         /** 按視窗 ✕ 的行為：ask（每次詢問，預設）、exit、mini（收成桌鐘）。 */
         public String closeAction = "ask";
 
-        /** 首頁插圖輪播間隔（秒）；0 表示僅開啟 App 或按換圖時換圖。 */
-        public int homeAlbumRotateSeconds = 30;
-        /** 首頁插圖輪播是否隨機順序。 */
+        /**
+         * 已停用（#1621）：以前是首頁插圖自動輪播間隔（秒）。現在只有按「換圖」才換，
+         * 讀取時一律正規化成 0（舊設定檔的 15／30／60 也視為關閉）。設定檔仍保留這個欄位。
+         */
+        public int homeAlbumRotateSeconds = 0;
+        /** 按「換圖」時是否隨機挑下一張（否則照順序）。 */
         public boolean homeAlbumRotateRandom = false;
+        /** #1621 上次首頁顯示的插圖 id；打開 App 時顯示同一張，不在圖庫了才退回第一張。空字串表示第一張。 */
+        public String homeAlbumLastId = "";
         /** 使用者在「設定 → 外掛」關閉的外掛 id（隱藏分頁入口）；空清單表示全部顯示。 */
         public List<String> disabledPlugins = new ArrayList<>();
     }
@@ -305,6 +310,7 @@ public class ConfigPersistenceService {
         config.lastUpdateCheckAt = normalizeUpdateCheckAt(config.lastUpdateCheckAt);
         config.statusText = PeerFileRules.sanitizeStatusText(config.statusText);
         config.homeAlbumRotateSeconds = normalizeHomeAlbumRotateSeconds(config.homeAlbumRotateSeconds);
+        config.homeAlbumLastId = config.homeAlbumLastId == null ? "" : config.homeAlbumLastId.trim();
         config.disabledPlugins = normalizePluginIds(config.disabledPlugins);
     }
 
@@ -321,11 +327,9 @@ public class ConfigPersistenceService {
         return new ArrayList<>(out);
     }
 
+    /** #1621 不再自動輪播：任何舊值（含以前預設的 30）都視為關閉。 */
     public static int normalizeHomeAlbumRotateSeconds(int seconds) {
-        if (seconds == 0 || seconds == 15 || seconds == 30 || seconds == 60) {
-            return seconds;
-        }
-        return 30;
+        return 0;
     }
 
     /** 讀不回來的時間清成空字串，避免畫面顯示壞掉的紀錄。 */
