@@ -221,14 +221,18 @@ public final class PluginCatalog {
 
     private static Row activeRow(String id, SysHelperPlugin plugin, boolean official, Path jar,
                                  PluginDescriptor manifestHint) {
-        String version = manifestHint == null ? "" : manifestHint.version();
+        // #1559：顯示已安裝 jar 自己的版本；清單版號只在讀不到 jar 時當備用，否則舊版會被誤標成新版。
+        String version = "";
         Long size = jarSize(jar);
-        if (version.isEmpty() && jar != null) {
+        if (jar != null) {
             try {
                 version = PluginDescriptor.read(jar).version();
             } catch (IOException ignored) {
                 // ignore
             }
+        }
+        if (version.isEmpty() && manifestHint != null) {
+            version = manifestHint.version();
         }
         return new Row(id, plugin.displayName(), plugin.tooltip(), RowKind.ACTIVE, official,
                 version.isEmpty() ? "" : "v" + version, size, fileName(jar), plugin);
@@ -247,7 +251,8 @@ public final class PluginCatalog {
         }
         PluginsManifest.Entry entry = manifestEntry;
         String name = entry != null ? entry.descriptor.name() : descriptor.name();
-        String version = entry != null ? entry.descriptor.version() : descriptor.version();
+        // #1559：版本一律是已安裝 jar 自己的版本，不是清單上的最新版。
+        String version = descriptor.version();
         return new Row(id, name, descriptor.name(), kind, official, version.isEmpty() ? "" : "v" + version,
                 jarSize(jar), jar.getFileName().toString(), null);
     }

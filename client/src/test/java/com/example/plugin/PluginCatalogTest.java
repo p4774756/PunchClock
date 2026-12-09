@@ -195,4 +195,69 @@ public class PluginCatalogTest {
         PluginCatalog.ScanInput input = new PluginCatalog.ScanInput(sampleManifest(), Map.of(), state, Map.of());
         assertFalse(PluginCatalog.scan(input).stream().anyMatch(r -> PluginJarNames.LEGACY_WEB_ACTION_ID.equals(r.id)));
     }
+
+    private static PluginsManifest manifestWith(String id, String name, String version) {
+        return PluginsManifest.parse("{\"schema\":1,\"core\":{\"version\":\"4.5.0\",\"sourceDigest\":\""
+                + "a".repeat(64) + "\"},\"plugins\":[{\"id\":\"" + id + "\",\"name\":\"" + name + "\",\"version\":\""
+                + version + "\",\"minCoreVersion\":\"4.0.0\",\"apiVersion\":2,\"url\":\"https://github.com/p4774756/"
+                + "PunchClock/releases/download/v4.5.0/syshelper-plugin-" + id + ".jar\",\"sha256\":\"" + "b".repeat(64)
+                + "\",\"size\":100}]}");
+    }
+
+    /** #1559：已安裝的舊版 jar 顯示自己的版本，不是清單上的最新版。 */
+    @Test
+    public void installedRowShowsJarVersionNotManifestVersion() throws Exception {
+        Path dir = tmp.getRoot().toPath().resolve("plugins");
+        PluginFolder folder = new PluginFolder(dir, s -> { });
+        PluginJars.write(folder.jarFor("pixel-aquarium"), "pixel-aquarium", "像素水族箱", "1.7.0", "4.0.0",
+                PluginApi.VERSION);
+        folder.ensureApprovalBaseline();
+
+        PluginCatalog.ScanInput input = new PluginCatalog.ScanInput(manifestWith("pixel-aquarium", "像素水族箱", "1.8.0"),
+                Map.of("pixel-aquarium", folder.jarFor("pixel-aquarium")), folder.state(), Map.of());
+        PluginCatalog.Row row = PluginCatalog.scan(input).stream()
+                .filter(r -> "pixel-aquarium".equals(r.id)).findFirst().orElseThrow();
+
+        assertEquals("v1.7.0", row.version);
+        assertTrue(row.official);
+    }
+
+    /** #1559：已載入的外掛列同樣用 jar 自己的版本。 */
+    @Test
+    public void loadedRowShowsJarVersionNotManifestVersion() throws Exception {
+        Path dir = tmp.getRoot().toPath().resolve("plugins");
+        PluginFolder folder = new PluginFolder(dir, s -> { });
+        PluginJars.write(folder.jarFor("pixel-aquarium"), "pixel-aquarium", "像素水族箱", "1.7.0", "4.0.0",
+                PluginApi.VERSION);
+        SysHelperPlugin loaded = new SysHelperPlugin() {
+            @Override
+            public String id() {
+                return "pixel-aquarium";
+            }
+
+            @Override
+            public String displayName() {
+                return "像素水族箱";
+            }
+
+            @Override
+            public int tabOrder() {
+                return 100;
+            }
+
+            @Override
+            public javax.swing.JComponent createPanel(PluginContext context) {
+                return new javax.swing.JPanel();
+            }
+        };
+
+        PluginCatalog.ScanInput input = new PluginCatalog.ScanInput(manifestWith("pixel-aquarium", "像素水族箱", "1.8.0"),
+                Map.of("pixel-aquarium", folder.jarFor("pixel-aquarium")), folder.state(),
+                Map.of("pixel-aquarium", loaded));
+        PluginCatalog.Row row = PluginCatalog.scan(input).stream()
+                .filter(r -> "pixel-aquarium".equals(r.id)).findFirst().orElseThrow();
+
+        assertEquals(PluginCatalog.RowKind.ACTIVE, row.kind);
+        assertEquals("v1.7.0", row.version);
+    }
 }
