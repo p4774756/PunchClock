@@ -147,7 +147,7 @@ public class HomePhotoRoutesTest {
     public void guestsGetTheBundledDefaultAndConditionalRequestsReturn304() throws Exception {
         HttpResponse<byte[]> res = get(HomePhotoRoutes.PUBLIC_PATH);
         assertEquals(200, res.statusCode());
-        assertEquals("image/webp", res.headers().firstValue("content-type").orElse(""));
+        assertEquals("image/jpeg", res.headers().firstValue("content-type").orElse(""));
         assertEquals("no-cache", res.headers().firstValue("cache-control").orElse(""));
         assertArrayEquals(HomePhotoStore.defaultPhoto(), res.body());
         String etag = res.headers().firstValue("etag").orElse("");
@@ -216,7 +216,7 @@ public class HomePhotoRoutesTest {
         assertEquals(200, reset.statusCode());
         assertFalse(json(reset).get("custom").getAsBoolean());
         HttpResponse<byte[]> back = get(HomePhotoRoutes.PUBLIC_PATH);
-        assertEquals("image/webp", back.headers().firstValue("content-type").orElse(""));
+        assertEquals("image/jpeg", back.headers().firstValue("content-type").orElse(""));
         assertArrayEquals(HomePhotoStore.defaultPhoto(), back.body());
         assertFalse(Files.exists(photoDir.resolve("current.jpg")));
         assertFalse(new HomePhotoStore(photoDir).current() != null);
