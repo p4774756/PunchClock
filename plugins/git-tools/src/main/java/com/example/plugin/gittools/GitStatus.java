@@ -50,6 +50,49 @@ public final class GitStatus {
         public String toString() {
             return label() + "　" + path;
         }
+
+        /** 未追蹤的新檔案。 */
+        public boolean untracked() {
+            return code.equals("??");
+        }
+
+        /** 有已暫存（index）的變更。 */
+        public boolean staged() {
+            char x = code.charAt(0);
+            return x != ' ' && x != '?' && x != '!';
+        }
+
+        /** 有未暫存（工作區）的變更，含未追蹤。 */
+        public boolean unstaged() {
+            char y = code.charAt(1);
+            return y != ' ';
+        }
+
+        /** 更名／複製（「舊 -> 新」）。 */
+        public boolean renamed() {
+            return (code.charAt(0) == 'R' || code.charAt(0) == 'C') && path.contains(" -> ");
+        }
+
+        /** 目前的路徑（更名時是新路徑），已去掉 git 的引號跳脫。 */
+        public String newPath() {
+            String p = renamed() ? path.substring(path.indexOf(" -> ") + 4) : path;
+            return unquote(p);
+        }
+
+        /** 更名前的路徑；不是更名就等於 {@link #newPath()}。 */
+        public String oldPath() {
+            return renamed() ? unquote(path.substring(0, path.indexOf(" -> "))) : newPath();
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Change && ((Change) o).code.equals(code) && ((Change) o).path.equals(path);
+        }
+
+        @Override
+        public int hashCode() {
+            return code.hashCode() * 31 + path.hashCode();
+        }
     }
 
     public final String branch;
@@ -134,6 +177,38 @@ public final class GitStatus {
             }
         }
         return new GitStatus(branch, upstream, ahead, behind, detached, changes);
+    }
+
+    /** 去掉 git 的 C 風格引號（例如路徑含引號或反斜線時）；UTF-8 八進位跳脫也還原。 */
+    static String unquote(String p) {
+        if (p == null || p.length() < 2 || !p.startsWith("\"") || !p.endsWith("\"")) {
+            return p;
+        }
+        String body = p.substring(1, p.length() - 1);
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        for (int i = 0; i < body.length(); i++) {
+            char c = body.charAt(i);
+            if (c == '\\' && i + 1 < body.length()) {
+                char n = body.charAt(++i);
+                if (n >= '0' && n <= '7' && i + 2 < body.length()) {
+                    out.write(Integer.parseInt(body.substring(i, i + 3), 8));
+                    i += 2;
+                    continue;
+                }
+                switch (n) {
+                    case 'n': out.write('\n'); break;
+                    case 't': out.write('\t'); break;
+                    case 'r': out.write('\r'); break;
+                    default: out.write(n); break;
+                }
+                continue;
+            }
+            int cp = body.codePointAt(i);
+            i += Character.charCount(cp) - 1;
+            byte[] b = new String(Character.toChars(cp)).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            out.write(b, 0, b.length);
+        }
+        return new String(out.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
     }
 
     private static int parseInt(String s) {
