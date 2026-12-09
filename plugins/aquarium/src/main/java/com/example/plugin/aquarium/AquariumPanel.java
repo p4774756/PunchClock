@@ -99,6 +99,8 @@ public final class AquariumPanel extends JPanel {
         {"pleco", "清道夫"}, {"nerite", "斑馬螺"}, {"amano", "大和米蝦"}, {"cory", "鼠魚"},
     };
     static final long QUIET_MSG_MS = 4_000L;
+    /** #1574 魚缸外圍的底色（與分頁底色同一個深藍）。 */
+    static final Color LETTERBOX_BG = new Color(0x0A2846);
     /** #1459 飼料圖示 8×8 放大 2 倍、生物圖示 22×16 放大 2 倍。 */
     static final int FOOD_ICON_SCALE = 2;
     static final int SPECIES_ICON_SCALE = 2;
@@ -689,11 +691,12 @@ public final class AquariumPanel extends JPanel {
             }
         };
         bar.setBorder(new EmptyBorder(2, 6, 2, 6));
-        JPanel buttons = clearPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
         JLabel caption = fixedColorLabel(new Color(0x8FB3CC));
         caption.setFont(UiFonts.chinesePlain(11));
         caption.setText("放魚");
-        buttons.add(caption);
+        // #1574 放不下時兩端出現左右箭頭，一次捲一格，不會露出半格
+        AquariumReleaseStrip buttons = new AquariumReleaseStrip(caption);
+        releaseStrip = buttons;
         int height = 0;
         releaseSpeciesButtons.clear();
         releaseSpeciesWraps.clear();
@@ -716,20 +719,33 @@ public final class AquariumPanel extends JPanel {
             wrap.add(b);
             releaseSpeciesButtons.add(b);
             releaseSpeciesWraps.add(wrap);
-            buttons.add(wrap);
+            buttons.addCell(wrap);
             height = Math.max(height, b.getPreferredSize().height);
         }
         styleReleaseSpeciesButtons();
         int barH = Math.max(28, height + 6);
         bar.setPreferredSize(new Dimension(10, barH));
         bar.setMinimumSize(new Dimension(10, barH));
-        bar.add(buttons, BorderLayout.WEST);
+        bar.add(buttons, BorderLayout.CENTER);
         return bar;
     }
 
     private void selectReleaseSpecies(String id) {
         selectedRelease = id;
         styleReleaseSpeciesButtons();
+        if (releaseStrip != null) {
+            for (int i = 0; i < RELEASE_SPECIES.length; i++) {
+                if (RELEASE_SPECIES[i][0].equals(id)) {
+                    releaseStrip.reveal(i);
+                }
+            }
+        }
+    }
+
+    private AquariumReleaseStrip releaseStrip;
+
+    AquariumReleaseStrip releaseStripForTests() {
+        return releaseStrip;
     }
 
     private void styleReleaseSpeciesButtons() {
@@ -2134,9 +2150,17 @@ public final class AquariumPanel extends JPanel {
         releaseGhostY = y;
     }
 
+    /** #1574 目前魚缸在畫面上的位置與倍率。 */
+    private AquariumFit fit = AquariumFit.of(AquariumSim.W * 2, AquariumSim.H * 2);
+
+    AquariumFit fitForTests() {
+        fitCanvas();
+        return fit;
+    }
+
     /**
-     * 依目前畫布大小換成整數倍像素格，讓畫面鋪滿分頁、不留黑邊。
-     * 格數對齊網頁 {@code pixelScaleFor}：最小邊約每 150 邏輯像素 2 格起跳。
+     * #1574 依可用區域完整縮放：整數倍像素格優先，長寬比有上下限，整個魚缸（含沙地）一定完整顯示，
+     * 多出來的地方補深藍底色。格數對齊網頁 {@code pixelScaleFor}：最小邊約每 150 邏輯像素 2 格起跳。
      */
     void fitCanvas() {
         int vw = Math.max(1, view.getWidth());
@@ -2144,10 +2168,9 @@ public final class AquariumPanel extends JPanel {
         if (vw <= 1 || vh <= 1) {
             return;
         }
-        int minSide = Math.min(vw, vh);
-        int scale = Math.max(2, (int) Math.round(minSide / 150.0));
-        int pw = Math.max(64, vw / scale);
-        int ph = Math.max(64, vh / scale);
+        fit = AquariumFit.of(vw, vh);
+        int pw = fit.gridW;
+        int ph = fit.gridH;
         if (canvas.getWidth() == pw && canvas.getHeight() == ph) {
             return;
         }
@@ -2405,8 +2428,8 @@ public final class AquariumPanel extends JPanel {
             int pad = 5;
             int bw = w + pad * 2;
             int bh = lh * (rows.size() + 1) + pad * 2 - 2;
-            int x0 = 6;
-            int y0 = 6;
+            int x0 = fit.x + 6;
+            int y0 = fit.y + 6;
             g.setColor(new Color(10, 40, 70, 170));
             g.fillRoundRect(x0, y0, bw, bh, 8, 8);
             g.setColor(new Color(0x8FB3CC));
@@ -2423,21 +2446,23 @@ public final class AquariumPanel extends JPanel {
 
         /** 拖出邊界時夾在缸內（連續吐泡用）。 */
         private double[] toWorldClamped(int mx, int my) {
-            int cx = Math.max(0, Math.min(getWidth() - 1, mx));
-            int cy = Math.max(0, Math.min(getHeight() - 1, my));
-            double[] p = toWorld(cx, cy);
-            return p == null ? new double[] {0, 0} : p;
+            fitCanvas();
+            double[] g = fit.toGridClamped(mx, my);
+            if (!camera.idle()) {
+                return camera.toWorld(g[0], g[1], canvas.getWidth(), canvas.getHeight());
+            }
+            return g;
         }
 
         private double[] toWorld(int mx, int my) {
-            int vw = Math.max(1, getWidth());
-            int vh = Math.max(1, getHeight());
             fitCanvas();
-            double x = mx * (canvas.getWidth() / (double) vw);
-            double y = my * (canvas.getHeight() / (double) vh);
-            if (x < 0 || y < 0 || x >= canvas.getWidth() || y >= canvas.getHeight()) {
+            // #1574 魚缸置中、外圍補底色：點在魚缸外面不算
+            double[] g = fit.toGrid(mx, my);
+            if (g == null) {
                 return null;
             }
+            double x = g[0];
+            double y = g[1];
             if (!camera.idle()) {
                 // #1534 鏡頭縮放中：畫面座標反轉回世界座標
                 return camera.toWorld(x, y, canvas.getWidth(), canvas.getHeight());
@@ -2452,7 +2477,10 @@ public final class AquariumPanel extends JPanel {
             try {
                 g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
-                g.drawImage(canvas, 0, 0, getWidth(), getHeight(), null);
+                // #1574 魚缸完整顯示，外圍補深藍底色
+                g.setColor(LETTERBOX_BG);
+                g.fillRect(0, 0, getWidth(), getHeight());
+                g.drawImage(canvas, fit.x, fit.y, fit.w, fit.h, null);
                 paintScoreboard(g);
                 if (isFocusOwner()) {
                     // 取得焦點的低調提示：缸邊一圈淡淡的亮線
@@ -2469,14 +2497,10 @@ public final class AquariumPanel extends JPanel {
             if (!releaseMode || !Double.isFinite(releaseGhostX) || !Double.isFinite(releaseGhostY)) {
                 return;
             }
-            int vw = Math.max(1, getWidth());
-            int vh = Math.max(1, getHeight());
-            int pw = Math.max(1, canvas.getWidth());
-            int ph = Math.max(1, canvas.getHeight());
-            int gx = (int) Math.round(releaseGhostX / pw * vw);
+            int gx = fit.screenX(releaseGhostX);
             double ghostY = AquariumReleaseCoords.floorOnly(selectedRelease) ? sim.floor() - 2 : releaseGhostY;
-            int gy = (int) Math.round(ghostY / ph * vh);
-            AquariumArt.paintPlacementGhost(g, selectedRelease, gx, gy, time, vw / (double) pw);
+            int gy = fit.screenY(ghostY);
+            AquariumArt.paintPlacementGhost(g, selectedRelease, gx, gy, time, fit.scale);
         }
     }
 }
