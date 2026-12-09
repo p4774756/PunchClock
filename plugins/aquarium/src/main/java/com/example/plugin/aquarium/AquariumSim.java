@@ -1248,6 +1248,10 @@ public final class AquariumSim {
     // ---------------------------------------------------------------- #1469 魚閃避潛水艇＋頭燈
 
     /** 對齊網頁 pixel-aquarium-dodge.js。 */
+    /** #1573 潛水員呼吸冒泡間隔（秒）：停著／游快時；被擊中時氧氣瓶噴泡的間隔。 */
+    static final double DIVER_BREATH_S = 0.55;
+    static final double DIVER_BREATH_FAST_S = 0.3;
+    static final double DIVER_BURST_S = 0.1;
     static final double SUB_DODGE_RADIUS = 28;
     static final double SUB_DODGE_PUSH = 34;
     static final double SUB_BUMP_PUSH = 10;
@@ -1307,6 +1311,10 @@ public final class AquariumSim {
 
     /** 回傳 2 = 碰到、1 = 閃避、0 = 太遠。 */
     int dodgeFish(Swimmer s, AquariumSubmarine m, double dt) {
+        // #1573 深度差太多：魚從潛水員前面或後面游過去，不閃、不碰、不冒泡、不晃（同魚雷／對戰的判定門檻）
+        if (!AquariumZ.sameLane(s.z, m.z)) {
+            return 0;
+        }
         double dx = s.x - m.x;
         double dy = s.y - m.y;
         double d = Math.hypot(dx, dy);
@@ -1355,13 +1363,28 @@ public final class AquariumSim {
         return 2;
     }
 
-    /** 潛水艇開得夠快時，尾巴吐一顆小氣泡。 */
+    /**
+     * #1573 潛水員的呼吸氣泡：呼吸器一直冒小泡泡（游快時冒得勤一點）；
+     * 被擊中時改成氧氣瓶噴出一大串泡泡。
+     */
     private void stepSubTail(double dt) {
         for (AquariumSubmarine m : allSubs()) {
             m.tailClock += dt;
-            if (m.speed() > 14 && m.tailClock >= 0.32 && bubbles.size() < MAX_BUBBLES) {
+            if (m.sunk) {
+                if (m.tailClock >= DIVER_BURST_S) {
+                    m.tailClock = 0;
+                    for (int i = 0; i < 2 && bubbles.size() < MAX_BUBBLES; i++) {
+                        bubbles.add(new Bubble(m.x - m.dir * 3 + (rnd.nextDouble() - 0.5) * 4, m.y - 4 - i * 2,
+                                rnd.nextDouble() * 6.28, i == 0 ? 0 : 1));
+                    }
+                }
+                continue;
+            }
+            double every = m.speed() > 14 ? DIVER_BREATH_FAST_S : DIVER_BREATH_S;
+            if (m.tailClock >= every && bubbles.size() < MAX_BUBBLES) {
                 m.tailClock = 0;
-                bubbles.add(new Bubble(m.x - m.dir * (AquariumSubmarine.W / 2 + 1), m.y + 1,
+                // 從面鏡上方的呼吸器冒出來
+                bubbles.add(new Bubble(m.x + m.dir * (AquariumSubmarine.W / 2 - 2), m.y - AquariumSubmarine.H / 2.0 + 2,
                         rnd.nextDouble() * 6.28, 1));
             }
         }

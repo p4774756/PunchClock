@@ -51,7 +51,7 @@ public class AquariumSubControlTest {
             }
         }
         assertEquals(1, mine.get("slot"));
-        assertEquals("2 號艇", mine.get("label"));
+        assertEquals("2 號", mine.get("label"));
     }
 
     @Test

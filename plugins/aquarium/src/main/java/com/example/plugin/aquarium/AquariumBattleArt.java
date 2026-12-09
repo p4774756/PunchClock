@@ -6,7 +6,7 @@ import java.awt.Composite;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 
-/** #1513 對戰的像素演出：艇身上方的小愛心、無敵時閃爍、和平模式的淡泡泡罩、沉沒時翻覆。 */
+/** #1513 對戰的像素演出：潛水員上方的小愛心、無敵時閃爍、和平模式的淡泡泡罩；#1573 被擊中時頭朝上往上飄。 */
 final class AquariumBattleArt {
 
     static final Color HEART = new Color(0xFF5A6E);
@@ -67,13 +67,21 @@ final class AquariumBattleArt {
         int y = (int) Math.round(m.drawY(time));
         Composite old = g.getComposite();
         if (m.shield) {
-            float a = 0.45f + 0.15f * (float) Math.sin(time * 6);
-            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, a));
-            g.setColor(SHIELD);
+            // #1573 泡泡罩：半透明的大泡泡把潛水員包起來，左上有亮光、邊上冒小泡
             int r = (int) Math.round(AquariumSubmarine.W / 2) + 3;
+            float a = 0.5f + 0.12f * (float) Math.sin(time * 5);
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.16f));
+            g.setColor(SHIELD);
+            g.fillOval(x - r, y - r + 2, r * 2, r * 2 - 4);
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, a));
             g.drawOval(x - r, y - r + 2, r * 2, r * 2 - 4);
             g.setColor(Color.WHITE);
-            g.fillRect(x - r / 2, y - r / 2, 2, 1);
+            g.fillRect(x - r / 2 - 2, y - r / 2 + 1, 3, 1);
+            g.fillRect(x - r / 2 - 3, y - r / 2 + 2, 1, 2);
+            int t = (int) Math.floor(time * 3) % 3;
+            g.setColor(SHIELD);
+            g.fillRect(x + r - 1, y - r / 2 - t, 1, 1);
+            g.fillRect(x + r - 3, y - r / 2 - 3 - t, 1, 1);
         }
         if (m.charging) {
             int nose = x + (m.dir < 0 ? -1 : 1) * (int) Math.round(AquariumSubmarine.W / 2 + 1);
@@ -90,8 +98,10 @@ final class AquariumBattleArt {
     }
 
     static final Color SHIELD = new Color(0x8FE3FF);
-    static final Color LASER_GLOW = new Color(0xFF6B4A);
-    static final Color LASER_CORE = new Color(0xFFF1C2);
+    /** #1573 雷射改成水下手電筒：暖白光。 */
+    static final Color LASER_GLOW = new Color(0xFFE38A);
+    static final Color LASER_CORE = new Color(0xFFFDF0);
+    static final Color TORCH_BODY = new Color(0x5B6576);
     static final Color HOMING = new Color(0xFF8FD0);
     static final Color MINE_BODY = new Color(0x2B2F3A);
     static final Color MINE_SPIKE = new Color(0x6E7686);
@@ -103,12 +113,16 @@ final class AquariumBattleArt {
     static void drawIcon(Graphics2D g, String kind, int x, int y) {
         switch (kind == null ? "" : kind) {
             case "laser":
+                // 水下手電筒：灰色筒身、亮黃燈頭、往右一小撮光
+                g.setColor(TORCH_BODY);
+                g.fillRect(x, y + 2, 3, 1);
                 g.setColor(LASER_GLOW);
-                g.fillRect(x, y + 2, 5, 1);
+                g.fillRect(x + 3, y + 1, 1, 3);
                 g.setColor(LASER_CORE);
-                g.fillRect(x + 1, y + 2, 3, 1);
+                g.fillRect(x + 4, y + 2, 1, 1);
                 g.setColor(LASER_GLOW);
-                g.fillRect(x + 4, y + 1, 1, 3);
+                g.fillRect(x + 4, y, 1, 1);
+                g.fillRect(x + 4, y + 4, 1, 1);
                 break;
             case "homing":
                 g.setColor(HOMING);
@@ -134,8 +148,12 @@ final class AquariumBattleArt {
                 g.fillRect(x + 4, y, 1, 5);
                 break;
             case "shield":
+                // 泡泡罩：一顆圓泡泡
                 g.setColor(SHIELD);
-                g.drawRect(x, y, 4, 4);
+                g.fillRect(x + 1, y, 3, 1);
+                g.fillRect(x + 1, y + 4, 3, 1);
+                g.fillRect(x, y + 1, 1, 3);
+                g.fillRect(x + 4, y + 1, 1, 3);
                 g.setColor(Color.WHITE);
                 g.fillRect(x + 1, y + 1, 1, 1);
                 break;
@@ -201,9 +219,22 @@ final class AquariumBattleArt {
                 int x1 = f.dir > 0 ? sim.width() : 0;
                 int lo = Math.min(x0, x1);
                 int len = Math.abs(x1 - x0);
-                g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) Math.max(0, k)));
-                g.setColor(LASER_GLOW);
-                g.fillRect(lo, y - 1, len, 3);
+                // #1573 水下手電筒的光束：越遠越寬越淡（外圈棋盤抖色），中間一條亮白芯
+                float a = (float) Math.max(0, k);
+                for (int i = 0; i < len; i += 2) {
+                    int px = f.dir > 0 ? x0 + i : x0 - i - 2;
+                    double far = len <= 0 ? 0 : i / (double) len;
+                    int half = 1 + (int) Math.round(Math.min(1, far * 1.6) * 8);
+                    g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, a * (float) (0.6 * (1 - far * 0.55))));
+                    g.setColor(LASER_GLOW);
+                    for (int dy = -half; dy <= half; dy++) {
+                        if (Math.abs(dy) > 1 && ((i / 2 + dy) & 1) != 0) {
+                            continue;
+                        }
+                        g.fillRect(px, y + dy, 2, 1);
+                    }
+                }
+                g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, a));
                 g.setColor(LASER_CORE);
                 g.fillRect(lo, y, len, 1);
                 g.setComposite(old);
@@ -256,14 +287,30 @@ final class AquariumBattleArt {
     private static final java.util.Map<BufferedImage, BufferedImage> FLIPPED =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
-    /** 沉沒時把艇的圖上下翻轉（快取）。 */
-    static BufferedImage flipped(BufferedImage src) {
-        return FLIPPED.computeIfAbsent(src, s -> {
-            BufferedImage out = new BufferedImage(s.getWidth(), s.getHeight(), BufferedImage.TYPE_INT_ARGB);
-            Graphics2D g = out.createGraphics();
-            g.drawImage(s, 0, s.getHeight(), s.getWidth(), -s.getHeight(), null);
-            g.dispose();
+    /** #1573 被擊中時把潛水員轉成頭朝上（往右的圖逆時針、往左的圖順時針轉 90 度；快取）。 */
+    static BufferedImage floatingUp(BufferedImage src, int dir) {
+        if (src == null) {
+            return null;
+        }
+        java.util.Map<BufferedImage, BufferedImage> cache = dir < 0 ? UP_FROM_LEFT : FLIPPED;
+        return cache.computeIfAbsent(src, s -> {
+            int w = s.getWidth();
+            int h = s.getHeight();
+            BufferedImage out = new BufferedImage(h, w, BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    int argb = s.getRGB(x, y);
+                    if (dir < 0) {
+                        out.setRGB(h - 1 - y, x, argb);
+                    } else {
+                        out.setRGB(y, w - 1 - x, argb);
+                    }
+                }
+            }
             return out;
         });
     }
+
+    private static final java.util.Map<BufferedImage, BufferedImage> UP_FROM_LEFT =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 }

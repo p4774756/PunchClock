@@ -101,7 +101,7 @@ public class Issue1514SpaceHintTest {
         SwingUtilities.invokeAndWait(() -> {
             AquariumPanel p = new AquariumPanel(() -> null, Preferences.userRoot().node("test-aq-1514-tip-" + System.nanoTime()));
             p.fireTorpedo();
-            AbstractButton b = findButton(p, "魚雷");
+            AbstractButton b = findButton(p, "泡泡槍");
             assertNotNull(b);
             assertTrue(b.getToolTipText(), b.getToolTipText().contains("快捷鍵：空白鍵"));
             assertFalse(b.isFocusable());

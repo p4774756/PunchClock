@@ -62,20 +62,21 @@ final class AquariumTorpedo {
             int x = (int) Math.round(t.x);
             int y = (int) Math.round(t.y);
             int d = t.dir;
-            // 身體 5×3，外框 1 格
+            // #1573 泡泡槍的子彈：5×5 的圓泡泡（外圈、淡藍內芯、左上白亮點），後面拖兩顆小泡
             g.setColor(RIM);
-            g.fillRect(x - 3, y - 1, 7, 3);
+            g.fillRect(x - 1, y - 2, 3, 1);
+            g.fillRect(x - 1, y + 2, 3, 1);
+            g.fillRect(x - 2, y - 1, 1, 3);
+            g.fillRect(x + 2, y - 1, 1, 3);
             g.setColor(BODY);
-            g.fillRect(x - 2, y, 5, 1);
-            g.fillRect(x - 2, y - 1, 4, 1);
+            g.fillRect(x - 1, y - 1, 3, 3);
             g.setColor(TIP);
-            g.fillRect(x + d * 3, y, 1, 1);
-            g.fillRect(x + d * 2, y - 1, 1, 1);
-            // 尾焰：一閃一閃
-            if (((int) Math.floor(time * 16 + t.age * 10) & 1) == 0) {
-                g.setColor(GLOW);
-                g.fillRect(x - d * 4, y, 1, 1);
-            }
+            g.fillRect(x - 1, y - 1, 1, 1);
+            int wob = ((int) Math.floor(time * 12 + t.age * 10) & 1);
+            g.setColor(RIM);
+            g.fillRect(x - d * 4, y + wob, 1, 1);
+            g.setColor(BODY);
+            g.fillRect(x - d * 6, y - 1 + wob, 1, 1);
         }
     }
 }

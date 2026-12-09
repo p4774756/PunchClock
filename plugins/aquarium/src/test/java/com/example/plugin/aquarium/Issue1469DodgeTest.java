@@ -79,6 +79,9 @@ public class Issue1469DodgeTest {
         int before = sim.subDodges + sim.subBumps;
         fish.x = other.x - 18;
         fish.y = other.y;
+        // #1573 閃避要看深度：讓魚跟別人的潛水員在同一層
+        fish.z = other.z;
+        fish.zTarget = other.z;
         sim.step(0.05);
         assertTrue("別人的艇也會讓魚閃開", sim.subDodges + sim.subBumps > before);
         assertTrue("往遠離別人艇的方向", fish.tx < other.x);

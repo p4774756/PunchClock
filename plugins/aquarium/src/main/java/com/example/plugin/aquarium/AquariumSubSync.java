@@ -250,7 +250,7 @@ final class AquariumSubSync {
                 boat.id = id;
                 boat.slot = Math.max(0, Math.min(7, (int) num(b, "slot", 0)));
                 String label = str(b, "label");
-                boat.label = label == null ? (boat.slot + 1) + " 號艇" : (label.length() > 12 ? label.substring(0, 12) : label);
+                boat.label = label == null ? (boat.slot + 1) + " 號" : (label.length() > 12 ? label.substring(0, 12) : label);
                 JsonElement mine = b.get("mine");
                 boat.mine = mine != null && mine.isJsonPrimitive() && mine.getAsJsonPrimitive().isBoolean() && mine.getAsBoolean();
                 JsonElement bp = b.get("hasPose");

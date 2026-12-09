@@ -44,7 +44,7 @@ public class Issue1515ToolbarTest {
                 p.advance(0.1);
                 assertTrue(p.isDrivingForTests());
                 assertTrue("駕駛時多出「魚雷」", p.torpedoButtonVisibleForTests());
-                assertTrue(p.buttonTextsForTests().contains("魚雷"));
+                assertTrue(p.buttonTextsForTests().contains("泡泡槍"));
                 for (int i = 0; i < 6; i++) {
                     p.advance(0.05);
                 }
