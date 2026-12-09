@@ -55,8 +55,8 @@ public final class GitPanel extends JPanel {
     static final String HISTORY_TAB = "歷史";
     static final String BUILD_TAB = "建置指令";
     static final String STASH_TAB = "暫存";
-    static final String SYNC_GROUP = "同步";
     static final String PATCH_GROUP = "Patch 搬移";
+    static final String PATCH_TAB = "Patch";
     static final String COMMIT_HINT = "HEAD、分支名或 hash";
 
     private final GitProjects projects;
@@ -100,6 +100,10 @@ public final class GitPanel extends JPanel {
     private final MavenPanel maven;
     /** 「暫存」分頁（#1585）。 */
     private final StashPanel stashPanel;
+    /** 可收合的輸出區（#1596）。 */
+    private OutputPane outputPane;
+    /** Patch 分頁裡的輸出（與狀態頁輸出共用同一份內容）。 */
+    private JTextArea patchLog;
     private boolean stashStale = true;
     private final javax.swing.JTabbedPane tabs = new javax.swing.JTabbedPane();
     /** 歷史分頁要不要重讀（換專案／重新整理後，等使用者切到歷史分頁才讀）。 */
@@ -200,7 +204,6 @@ public final class GitPanel extends JPanel {
         messageArea.setFont(main);
         messageArea.setLineWrap(true);
         messageArea.setWrapStyleWord(true);
-        messageArea.setRows(3);
         messageArea.setBackground(CandyTheme.FIELD);
         messageArea.setToolTipText("commit 訊息，可多行；第一行是標題");
         messageArea.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
@@ -256,60 +259,40 @@ public final class GitPanel extends JPanel {
                 createBranch};
         setRepoActionsEnabled(false);
 
-        // #1545：按鈕分成「同步」與「Patch 搬移」兩組，同組按鈕一樣寬
-        sameSize(refresh, fetch, pull, open);
+        // #1596：同步按鈕移到頂列；Patch 搬移搬到獨立分頁
         sameSize(exportWork, apply, exportCommit);
-        // 窄窗時四顆按鈕一起縮（最小寬度較小），不會互相蓋到或被擠出畫面
-        JPanel sync = PanelFactory.createGroupPanel(SYNC_GROUP, bold);
-        sync.setLayout(new javax.swing.BoxLayout(sync, javax.swing.BoxLayout.X_AXIS));
-        sync.add(javax.swing.Box.createHorizontalStrut(4));
-        pushButton.setText(PUSH_LABEL + "（999）");
-        Dimension pd = pushButton.getPreferredSize();
-        pushButton.setPreferredSize(new Dimension(Math.max(pd.width, refresh.getPreferredSize().width), refresh.getPreferredSize().height));
-        pushButton.setText(PUSH_LABEL);
-        CandyButton[] syncButtons = {refresh, fetch, pull, pushButton};
-        for (int i = 0; i < syncButtons.length; i++) {
-            shrinkable(syncButtons[i]);
-            sync.add(syncButtons[i]);
-            sync.add(javax.swing.Box.createHorizontalStrut(4));
-        }
-        sync.add(javax.swing.Box.createHorizontalGlue());
-        shrinkable(open);
-        sync.add(open);
-        sync.add(javax.swing.Box.createHorizontalStrut(4));
-
-        JPanel patchRow1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-        patchRow1.setOpaque(false);
-        patchRow1.add(exportWork);
-        patchRow1.add(apply);
-        JPanel patchRow2 = new JPanel(new BorderLayout(4, 0));
-        patchRow2.setOpaque(false);
-        patchRow2.setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 4));
-        patchRow2.add(exportCommit, BorderLayout.WEST);
-        patchRow2.add(commitField, BorderLayout.CENTER);
-        JPanel patch = PanelFactory.createGroupPanel(PATCH_GROUP, bold);
-        patch.setLayout(new GridLayout(2, 1, 0, 4));
-        patch.add(patchRow1);
-        patch.add(patchRow2);
 
         log.setEditable(false);
         log.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
         log.setBackground(CandyTheme.FIELD);
         log.setLineWrap(true);
-        JScrollPane lg = new JScrollPane(log);
-        lg.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
-        lg.setPreferredSize(new Dimension(300, 110));
+        outputPane = new OutputPane(log, main, this.prefs);
 
+        // #1596：頂列＝分支名稱（過長截成…，tooltip 顯示完整）＋同步按鈕＋建立／切換分支
         JPanel branchRow = new JPanel(new BorderLayout(8, 0));
         branchRow.setOpaque(false);
-        branchLabel.setMinimumSize(new Dimension(40, 20));
+        branchLabel.setMinimumSize(new Dimension(24, 20));
         branchRow.add(branchLabel, BorderLayout.CENTER);
-        JPanel branchButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
-        branchButtons.setOpaque(false);
-        branchButtons.add(createBranch);
-        branchButtons.add(switchBranch);
-        branchRow.add(branchButtons, BorderLayout.EAST);
-
+        pushButton.setText(PUSH_LABEL);
+        JPanel topButtons = new JPanel();
+        topButtons.setOpaque(false);
+        topButtons.setLayout(new javax.swing.BoxLayout(topButtons, javax.swing.BoxLayout.X_AXIS));
+        for (CandyButton b : new CandyButton[] {refresh, fetch, pull, pushButton, open}) {
+            Dimension d = b.getPreferredSize();
+            b.setMinimumSize(d);
+            b.setMaximumSize(d);
+            topButtons.add(b);
+            topButtons.add(javax.swing.Box.createHorizontalStrut(4));
+        }
+        topButtons.add(javax.swing.Box.createHorizontalStrut(8));
+        for (CandyButton b : new CandyButton[] {createBranch, switchBranch}) {
+            Dimension d = b.getPreferredSize();
+            b.setMinimumSize(d);
+            b.setMaximumSize(d);
+            topButtons.add(b);
+            topButtons.add(javax.swing.Box.createHorizontalStrut(4));
+        }
+        branchRow.add(topButtons, BorderLayout.EAST);
         // #1570：中間＝左邊變更檔案（勾選＋commit），右邊差異檢視；下面＝同步／Patch 與輸出
         JPanel checkRow = new JPanel(new BorderLayout(4, 0));
         checkRow.setOpaque(false);
@@ -326,16 +309,21 @@ public final class GitPanel extends JPanel {
         authorRow.add(authorButton, BorderLayout.EAST);
         JScrollPane msgScroll = new JScrollPane(messageArea);
         msgScroll.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
-        msgScroll.setPreferredSize(new Dimension(200, 50));
+        msgScroll.setPreferredSize(new Dimension(200, 84));
+        messageArea.setRows(4);
         JPanel commitButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         commitButtons.setOpaque(false);
         commitButtons.add(commitButton);
         commitButtons.add(commitPushButton);
+        // #1596：作者列和 commit／commit 並 push 併成同一列，訊息框就能用滿 3–4 行的高度
+        JPanel commitFoot = new JPanel(new BorderLayout(4, 0));
+        commitFoot.setOpaque(false);
+        commitFoot.add(authorRow, BorderLayout.CENTER);
+        commitFoot.add(commitButtons, BorderLayout.EAST);
         JPanel commitBox = PanelFactory.createGroupPanel(COMMIT_GROUP, bold);
         commitBox.setLayout(new BorderLayout(0, 4));
-        commitBox.add(authorRow, BorderLayout.NORTH);
         commitBox.add(msgScroll, BorderLayout.CENTER);
-        commitBox.add(commitButtons, BorderLayout.SOUTH);
+        commitBox.add(commitFoot, BorderLayout.SOUTH);
         JPanel filesPanel = new JPanel(new BorderLayout(0, 4));
         filesPanel.setOpaque(false);
         filesPanel.add(checkRow, BorderLayout.NORTH);
@@ -347,22 +335,13 @@ public final class GitPanel extends JPanel {
         diffView.setPreferredSize(new Dimension(320, 300));
         javax.swing.JSplitPane filesSplit = gripSplit(javax.swing.JSplitPane.HORIZONTAL_SPLIT, filesPanel, diffView, 0.42);
 
-        JPanel actions = new JPanel(new BorderLayout(0, 4));
-        actions.setOpaque(false);
-        actions.add(sync, BorderLayout.NORTH);
-        actions.add(patch, BorderLayout.SOUTH);
-        JPanel bottom = new JPanel(new BorderLayout(0, 6));
-        bottom.setOpaque(false);
-        bottom.add(actions, BorderLayout.NORTH);
-        bottom.add(lg, BorderLayout.CENTER);
-        bottom.setMinimumSize(new Dimension(100, 170));
-        javax.swing.JSplitPane mainSplit = gripSplit(javax.swing.JSplitPane.VERTICAL_SPLIT, filesSplit, bottom, 0.62);
-
+        // #1596：中間整塊給變更清單與差異；底部只有可收合的輸出
         JPanel center = new JPanel(new BorderLayout(0, 6));
         center.setOpaque(false);
         center.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
         center.add(branchRow, BorderLayout.NORTH);
-        center.add(mainSplit, BorderLayout.CENTER);
+        center.add(filesSplit, BorderLayout.CENTER);
+        center.add(outputPane, BorderLayout.SOUTH);
 
         history = new GitHistoryPanel(git, this::fillExportCommit);
         history.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
@@ -379,7 +358,10 @@ public final class GitPanel extends JPanel {
         stashPanel.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
         tabs.addTab(STASH_TAB, stashPanel);
         tabs.setToolTipTextAt(3, "列出 git stash，查看差異，套用、套用並刪除或刪除");
-        tabs.setToolTipTextAt(0, "目前分支、未提交變更、同步與 patch");
+        JPanel patchPanel = buildPatchTab(exportWork, apply, exportCommit, main, bold);
+        tabs.addTab(PATCH_TAB, patchPanel);
+        tabs.setToolTipTextAt(4, "匯出未提交變更、套用 patch、匯出 commit");
+        tabs.setToolTipTextAt(0, "目前分支、未提交變更、提交與同步");
         tabs.setToolTipTextAt(1, "提交歷史與分支線圖（只讀）");
         tabs.addChangeListener(e -> {
             if (tabs.getSelectedIndex() == 1) {
@@ -487,12 +469,6 @@ public final class GitPanel extends JPanel {
         }
     }
 
-    private static void shrinkable(CandyButton b) {
-        Dimension p = b.getPreferredSize();
-        b.setMinimumSize(new Dimension(Math.min(p.width, 48), p.height));
-        b.setMaximumSize(p);
-    }
-
     static final String CHECK_ALL_LABEL = "全選";
     static final String CHECK_NONE_LABEL = "全不選";
     static final String AUTHOR_LABEL = "設定…";
@@ -568,10 +544,52 @@ public final class GitPanel extends JPanel {
         }
     }
 
-    /** 歷史分頁「填入匯出 commit」：填到輸入框並切回「狀態與操作」。 */
+    /** 「Patch」分頁（#1596）：原本在狀態頁下方的 Patch 搬移區塊，功能不變；下方放同一份輸出紀錄。 */
+    private JPanel buildPatchTab(CandyButton exportWork, CandyButton apply, CandyButton exportCommit, Font main,
+                                 Font bold) {
+        JPanel row1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        row1.setOpaque(false);
+        row1.add(exportWork);
+        row1.add(apply);
+        JPanel row2 = new JPanel(new BorderLayout(4, 0));
+        row2.setOpaque(false);
+        row2.setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 4));
+        row2.add(exportCommit, BorderLayout.WEST);
+        row2.add(commitField, BorderLayout.CENTER);
+        JPanel group = PanelFactory.createGroupPanel(PATCH_GROUP, bold);
+        group.setLayout(new GridLayout(2, 1, 0, 6));
+        group.add(row1);
+        group.add(row2);
+        JLabel hint = new JLabel("<html>匯出：把未提交的變更，或指定的 commit，存成 .patch 檔。<br>"
+                + "套用：選一個 .patch，先檢查有沒有衝突，確認後才套用。<br>"
+                + "執行結果會寫在下方的輸出裡。</html>");
+        hint.setFont(main);
+        hint.setForeground(CandyTheme.MUTED);
+        hint.setBorder(BorderFactory.createEmptyBorder(8, 6, 0, 6));
+        JPanel top = new JPanel(new BorderLayout(0, 4));
+        top.setOpaque(false);
+        top.add(group, BorderLayout.NORTH);
+        top.add(hint, BorderLayout.CENTER);
+        patchLog = new JTextArea();
+        patchLog.setEditable(false);
+        patchLog.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        patchLog.setBackground(CandyTheme.FIELD);
+        patchLog.setLineWrap(true);
+        patchLog.setDocument(log.getDocument());
+        JScrollPane ps = new JScrollPane(patchLog);
+        ps.setBorder(BorderFactory.createTitledBorder(BorderFactory.createLineBorder(CandyTheme.EDGE), OutputPane.TITLE));
+        JPanel panel = new JPanel(new BorderLayout(0, 6));
+        panel.setOpaque(false);
+        panel.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
+        panel.add(top, BorderLayout.NORTH);
+        panel.add(ps, BorderLayout.CENTER);
+        return panel;
+    }
+
+    /** 歷史分頁「填入匯出 commit」：填到輸入框並切到「Patch」分頁。 */
     void fillExportCommit(String hash) {
         commitField.setText(hash);
-        tabs.setSelectedIndex(0);
+        tabs.setSelectedIndex(tabs.indexOfTab(PATCH_TAB));
         appendLog("已填入匯出 commit：" + hash);
     }
 
@@ -1168,6 +1186,9 @@ public final class GitPanel extends JPanel {
     private void appendLog(String text) {
         log.append(text + "\n");
         log.setCaretPosition(log.getDocument().getLength());
+        if (outputPane != null) {
+            outputPane.refreshLastLine();
+        }
     }
 
     /** 鎖按鈕＋寫「執行中…」的背景工作（匯出、套用 patch 檢查等）。 */
@@ -1284,6 +1305,18 @@ public final class GitPanel extends JPanel {
 
     int projectCountForTest() {
         return projectModel.size();
+    }
+
+    OutputPane outputForTest() {
+        return outputPane;
+    }
+
+    JTextArea patchLogForTest() {
+        return patchLog;
+    }
+
+    JTextArea logAreaForTest() {
+        return log;
     }
 
     String logForTest() {
