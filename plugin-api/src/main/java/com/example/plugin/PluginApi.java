@@ -23,3 +23,4 @@ public final class PluginApi {
     private PluginApi() {
     }
 }
+// #1580 test
