@@ -37,7 +37,8 @@ public class Issue1569SplitTest {
         assertTrue(tip, tip.contains("teap-eapp-back-management</b>"));
         // #1603 Windows 的路徑分隔是反斜線，用實際的 Path 字串比對
         assertTrue(tip, tip.contains(proj.toString() + "</html>"));
-        assertTrue(GitPanel.projectTooltip(Paths.get("/x/a<b>")).contains("a&lt;b&gt;"));
+        // #1603 Windows 檔名不能含 < >，直接測跳脫函式
+        assertEquals("a&lt;b&gt;", GitPanel.escapeHtml("a<b>"));
     }
 
     @Test
