@@ -136,17 +136,17 @@ public final class WindowChrome {
         canvas.add(stage);
         resize.attach(canvas);
         resize.attach(stage);
-        if (perPixelSupported()) {
-            frame.setBackground(new Color(0, 0, 0, 0));
-        }
+        // #1394：視窗預設用不透明的實色底。無邊框又逐像素半透明的視窗在 macOS 拖曳縮放時，
+        // 每一步都要重配後備緩衝並重算陰影，會先清成透明再重畫而閃爍。
+        // 只有角色真的畫出面板外（需要透明留白）時，setFramePortrait 才改成半透明。
+        frame.setBackground(BAR_BG);
         frame.setContentPane(canvas);
         JComponent root = frame.getRootPane();
-        root.setOpaque(false);
-        root.setBackground(new Color(0, 0, 0, 0));
+        root.setOpaque(true);
+        root.setBackground(BAR_BG);
         if (frame.getLayeredPane() instanceof JComponent) {
             JComponent layered = (JComponent) frame.getLayeredPane();
             layered.setOpaque(false);
-            layered.setBackground(new Color(0, 0, 0, 0));
         }
         PortraitGlass glass = new PortraitGlass(canvas);
         frame.setGlassPane(glass);
@@ -412,8 +412,28 @@ public final class WindowChrome {
             return;
         }
         canvas.setPortrait(portrait);
+        applyWindowTranslucency(frame, portrait);
         canvas.revalidate();
         canvas.repaint();
+    }
+
+    /**
+     * 角色留白為 0 時視窗維持不透明（拖曳縮放不閃，#1394）；留白大於 0 且系統支援才改成逐像素半透明。
+     */
+    private static void applyWindowTranslucency(JFrame frame, FramePortrait portrait) {
+        boolean margin = portrait != null && hasOverflow(portrait.overflow(800, 800, false));
+        boolean translucent = margin && perPixelSupported();
+        Color target = translucent ? new Color(0, 0, 0, 0) : BAR_BG;
+        if (!target.equals(frame.getBackground())) {
+            frame.setBackground(target);
+        }
+        JComponent root = frame.getRootPane();
+        root.setOpaque(!translucent);
+        root.setBackground(target);
+    }
+
+    private static boolean hasOverflow(Insets in) {
+        return in != null && (in.top > 0 || in.left > 0 || in.bottom > 0 || in.right > 0);
     }
 
     /**
@@ -1631,11 +1651,16 @@ public final class WindowChrome {
             try {
                 java.awt.Rectangle clip = behind.getClipBounds();
                 if (isOpaque()) {
-                    behind.setColor(BAR_BG);
-                    if (clip != null) {
-                        behind.fillRect(clip.x, clip.y, clip.width, clip.height);
+                    // 面板已蓋滿髒區就不必先塗一層底色，少一次整窗填色（#1394）。
+                    if (clip != null && stage.isOpaque() && stage.getBounds().contains(clip)) {
+                        // 略過
                     } else {
-                        behind.fillRect(0, 0, getWidth(), getHeight());
+                        behind.setColor(BAR_BG);
+                        if (clip != null) {
+                            behind.fillRect(clip.x, clip.y, clip.width, clip.height);
+                        } else {
+                            behind.fillRect(0, 0, getWidth(), getHeight());
+                        }
                     }
                 } else {
                     behind.setComposite(AlphaComposite.Src);

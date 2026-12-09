@@ -94,4 +94,46 @@ public class LowFiDitherTest {
         }
         assertEquals("快取有上限", 4, cache.size());
     }
+
+    /** #1394：拖曳縮放時不能每一步都在 EDT 重算；同一張圖有舊結果就先頂著，停頓後才在背景算新尺寸。 */
+    @Test
+    public void resizingServesStaleResultThenRecomputesOnceAfterSettling() throws Exception {
+        BufferedImage img = gradient(120, 160);
+        LowFiDither.Cache cache = new LowFiDither.Cache(4);
+        java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(1);
+        Runnable onReady = ready::countDown;
+
+        BufferedImage first = cache.getWhileResizing(img, 100, 100, new Rectangle(0, -20, 100, 133), onReady);
+        assertEquals("第一次顯示沒有舊結果，當場算", 1, cache.misses());
+        assertEquals(100, first.getWidth());
+
+        for (int w = 101; w <= 160; w++) {
+            BufferedImage shown = cache.getWhileResizing(img, w, 100, new Rectangle(0, -20, w, 133), onReady);
+            assertSame("縮放中先拿舊結果頂著", first, shown);
+        }
+        assertEquals("縮放中不重算", 1, cache.misses());
+        assertEquals(60, cache.staleServed());
+
+        assertTrue("停頓後背景算完會通知重畫", ready.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        javax.swing.SwingUtilities.invokeAndWait(() -> { });
+        assertEquals("只算最後一個尺寸一次", 2, cache.misses());
+        BufferedImage settled = cache.getWhileResizing(img, 160, 100, new Rectangle(0, -20, 160, 133), onReady);
+        assertEquals(160, settled.getWidth());
+        assertNotSame(first, settled);
+    }
+
+    @Test
+    public void unchangedKeyDoesNotPushTheSettleTimerBack() throws Exception {
+        BufferedImage img = gradient(120, 160);
+        LowFiDither.Cache cache = new LowFiDither.Cache(4);
+        java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(1);
+        cache.getWhileResizing(img, 100, 100, new Rectangle(0, 0, 100, 133), ready::countDown);
+        long deadline = System.currentTimeMillis() + 3000;
+        // 其他動畫持續重畫同一個尺寸：計時不能被一直推遲。
+        while (ready.getCount() > 0 && System.currentTimeMillis() < deadline) {
+            cache.getWhileResizing(img, 140, 100, new Rectangle(0, 0, 140, 133), ready::countDown);
+            Thread.sleep(10);
+        }
+        assertEquals("重畫期間仍然會算出新尺寸", 0, ready.getCount());
+    }
 }

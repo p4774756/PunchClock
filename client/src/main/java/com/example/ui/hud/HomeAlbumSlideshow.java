@@ -428,7 +428,8 @@ final class HomeAlbumSlideshow {
             return;
         }
         Rectangle draw = HomeBubbleAnchor.imageDrawRect(content.width, content.height, img.getWidth(), img.getHeight());
-        BufferedImage lowFi = lowFiCache.get(img, content.width, content.height, draw);
+        // 拖曳縮放時尺寸天天在變：先拿舊尺寸的結果拉伸頂著，停頓後才在背景重算（#1394）。
+        BufferedImage lowFi = lowFiCache.getWhileResizing(img, content.width, content.height, draw, repaint);
         Composite saved = g.getComposite();
         Object savedInterp = g.getRenderingHint(RenderingHints.KEY_INTERPOLATION);
         if (alpha < 1f) {
