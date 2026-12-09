@@ -37,6 +37,8 @@ public final class AboutPanel extends JPanel {
             "主程式只帶連線、設定與更新；其他功能都是外掛，在「外掛」分頁自由安裝或移除，"
                     + "移除任何外掛都不影響主程式。";
     public static final String AUTHOR = "p4774756";
+    /** 「關於我」介紹文字的內建預設，跟網站首頁的預設同一句；站長在主控台改了，連得上伺服器時會換成站長設定的。 */
+    public static final String DEFAULT_ABOUT_TEXT = "東海資工系畢業，軟韌體工程師，擅長推拿拔罐。";
     public static final String EMAIL = "p4774756@gmail.com";
     public static final String WEBSITE_URL = "https://ping-pong-server-jbot.onrender.com";
     public static final String GITHUB_URL = "https://github.com/p4774756/PunchClock";
@@ -48,6 +50,7 @@ public final class AboutPanel extends JPanel {
     private final JLabel photoLabel = new JLabel("", SwingConstants.CENTER);
     private final Consumer<String> openLink;
     private BufferedImage photo;
+    private final CompactShellPanels.WrappingLabel aboutText;
 
     public AboutPanel(Font mainFont, Font boldFont, Consumer<String> openLink) {
         super(new BorderLayout(0, 10));
@@ -114,6 +117,11 @@ public final class AboutPanel extends JPanel {
         info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
         info.add(arch);
         info.add(Box.createVerticalStrut(10));
+        aboutText = new CompactShellPanels.WrappingLabel(DEFAULT_ABOUT_TEXT).trackWidth();
+        aboutText.setFont(mainFont);
+        aboutText.setAlignmentX(LEFT_ALIGNMENT);
+        info.add(aboutText);
+        info.add(Box.createVerticalStrut(10));
         info.add(author);
         info.add(Box.createVerticalStrut(2));
         info.add(email);
@@ -131,6 +139,25 @@ public final class AboutPanel extends JPanel {
         } catch (IOException | RuntimeException e) {
             return null;
         }
+    }
+
+    /** 換「關於我」介紹文字（需在 EDT）。純文字顯示，換行保留；空白就不換，維持原本那段。 */
+    public void setAboutText(String text) {
+        if (text == null || text.isBlank()) {
+            return;
+        }
+        aboutText.setText(withLineBreaks(text.strip()));
+    }
+
+    public String aboutText() {
+        return aboutText.getText();
+    }
+
+    /** WrappingLabel 會跳脫 HTML，但換行在 HTML 裡會被吃掉，所以先包成 html 再把換行換成 br。 */
+    static String withLineBreaks(String plain) {
+        String escaped = plain.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace("\r\n", "\n").replace("\r", "\n").replace("\n", "<br>");
+        return "<html>" + escaped + "</html>";
     }
 
     /** 換照片（需在 EDT）。縮放時蓋滿框、略偏上取臉，跟網站首頁的取景一致。 */

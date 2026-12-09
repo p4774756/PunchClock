@@ -14,7 +14,7 @@ test('首頁是個人介紹，有作者文案、照片與三個入口（App 下�
   assert.match(html, /<title>Oki Reef<\/title>/);
   assert.match(html, /aria-label="個人介紹"/);
   assert.match(html, /關於我/);
-  assert.match(html, /東海資工畢業，寫程式快十年。/);
+  assert.match(html, /data-home-about><!--HOME_ABOUT_START-->東海資工系畢業，軟韌體工程師，擅長推拿拔罐。<!--HOME_ABOUT_END--><\/p>/);
   assert.match(html, /— p4774756/);
   assert.match(html, /\/api\/home-photo/);
   assert.match(html, /href="\/download">App 下載<\/a>/);
@@ -23,7 +23,7 @@ test('首頁是個人介紹，有作者文案、照片與三個入口（App 下�
   assert.match(html, /\{\{SERVER_JS_BASE\}\}\/home\.js/);
   assert.match(html, /\{\{DONATE_HOME_LINK\}\}/);
   assert.doesNotMatch(html, /施工進度/);
-  assert.match(html, /Oki Reef 是我生活的快照，還有一個在背景幫我寫程式的 Oki。/);
+  assert.doesNotMatch(html, /寫程式快十年/);
   assert.match(html, /data-open-graffiti[^>]*>簽到本<\/button>/, '簽到本按鈕在首頁');
   assert.match(html, /id="graffitiBoard"/);
   assert.match(html, /\{\{SERVER_JS_BASE\}\}\/home-graffiti\.js/);

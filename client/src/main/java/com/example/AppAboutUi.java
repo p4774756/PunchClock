@@ -75,6 +75,7 @@ final class AppAboutUi {
             if (!loaded && panel.isShowing()) {
                 loaded = true;
                 refreshPhoto();
+                refreshAboutText();
             }
         });
     }
@@ -100,6 +101,54 @@ final class AppAboutUi {
                 SwingUtilities.invokeLater(() -> panel.setPhoto(image));
             }
         });
+    }
+
+    static final String ABOUT_TEXT_PATH = "/api/home-about";
+    static final long MAX_ABOUT_TEXT_BYTES = 64L * 1024;
+
+    /** 在背景讀一次站長設定的「關於我」文字；讀不到就維持內建預設。安靜進行，不彈窗、不出聲。 */
+    void refreshAboutText() {
+        if (panel == null) {
+            return;
+        }
+        URI uri = URI.create(base() + ABOUT_TEXT_PATH);
+        PhotoFetcher fetcher = fetcher();
+        worker.submit(() -> {
+            String text;
+            try {
+                text = parseAboutText(fetcher.get(uri));
+            } catch (IOException | RuntimeException e) {
+                return;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            if (text != null) {
+                SwingUtilities.invokeLater(() -> panel.setAboutText(text));
+            }
+        });
+    }
+
+    /** 從 {@code {"text": "..."}} 取出文字；不是 JSON、沒有 text 或空白都回傳 {@code null}。 */
+    static String parseAboutText(PhotoResponse res) {
+        if (res == null || res.body == null || res.body.length == 0 || res.body.length > MAX_ABOUT_TEXT_BYTES) {
+            return null;
+        }
+        try {
+            com.google.gson.JsonElement el = com.google.gson.JsonParser.parseString(
+                    new String(res.body, java.nio.charset.StandardCharsets.UTF_8));
+            if (!el.isJsonObject()) {
+                return null;
+            }
+            com.google.gson.JsonElement t = el.getAsJsonObject().get("text");
+            if (t == null || !t.isJsonPrimitive()) {
+                return null;
+            }
+            String text = t.getAsString();
+            return text == null || text.isBlank() ? null : text;
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     /** 只收 JPG／PNG；WebP（伺服器的預設圖）或壞圖回傳 {@code null}，維持內建那張。 */

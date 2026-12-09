@@ -61,10 +61,11 @@ public class AquariumHomeRoutesTest {
         assertTrue(body.contains("property=\"og:title\" content=\"Oki Reef\""));
         assertTrue(body.contains("aria-label=\"個人介紹\""));
         assertTrue(body.contains("關於我"));
-        assertTrue(body.contains("Oki Reef 是我生活的快照，還有一個在背景幫我寫程式的 Oki。"));
+        assertTrue(body.contains("東海資工系畢業，軟韌體工程師，擅長推拿拔罐。"));
+        assertFalse(body.contains("{{HOME_ABOUT_TEXT}}"));
         assertFalse(body.contains("施工進度"));
         assertFalse(body.contains("魚缸"));
-        assertTrue(body.contains("東海資工畢業"));
+        
         assertTrue(body.contains("— p4774756"));
         assertTrue(body.contains("src=\"/api/home-photo\""));
         assertTrue(body.contains("href=\"/download\">App 下載</a>"));

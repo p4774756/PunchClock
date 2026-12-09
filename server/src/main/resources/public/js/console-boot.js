@@ -3,6 +3,7 @@ import { wireInlineLogin } from './console-mount.js';
 import { wireEmbedClose } from './embed-close.js';
 import { createGalleryController } from './gallery-panel.js';
 import { createHomePhotoController } from './home-photo-panel.js';
+import { createHomeAboutController } from './home-about-panel.js';
 
 let booted = false;
 
@@ -14,6 +15,7 @@ export function bootConsole(opts) {
   wireLogoutLinks();
   if (!o.embedded) wireEmbedClose();
   const homePhoto = createHomePhotoController({});
+  const homeAbout = createHomeAboutController({});
   const gallery = createGalleryController({
     onPickHomePhoto: (item) => {
       homePhoto.setFromGallery(item.id);
@@ -21,7 +23,7 @@ export function bootConsole(opts) {
       if (box && box.scrollIntoView) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
   });
-  window.PunchclockConsoleGallery = { refresh: () => { homePhoto.refresh(); gallery.refresh(); } };
+  window.PunchclockConsoleGallery = { refresh: () => { homePhoto.refresh(); homeAbout.refresh(); gallery.refresh(); } };
   if (window.PunchclockConsoleChrome && window.PunchclockConsoleChrome.currentTab() === 'gallery') window.PunchclockConsoleGallery.refresh();
   return true;
 }
