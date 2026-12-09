@@ -18,3 +18,9 @@ test('圖庫：大小格式與上下移動（#1368）', () => {
 test('主控台可直接用 #gallery 開圖庫分頁', () => {
   assert.equal(globalThis.PunchclockDashTab.resolveInitialDashTab('', '#gallery'), 'gallery');
 });
+
+test('圖庫按「設為首頁照片」的提示指向「關於我」分頁（#1623）', () => {
+  assert.match(M.PICK_OK_TEXT, /已設為首頁照片/);
+  assert.match(M.PICK_OK_TEXT, /「關於我」分頁/);
+  assert.equal(globalThis.PunchclockDashTab.resolveInitialDashTab('', '#about'), 'about');
+});

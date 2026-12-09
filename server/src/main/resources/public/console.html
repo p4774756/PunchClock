@@ -27,6 +27,7 @@
     </div>
     <nav class="console-nav" aria-label="分頁">
       <button type="button" class="console-tab" data-tab="devices" data-auth-only>裝置</button>
+      <button type="button" class="console-tab" data-tab="about" data-auth-only>關於我</button>
       <button type="button" class="console-tab" data-tab="gallery" data-auth-only>圖庫</button>
     </nav>
     <div class="console-head-end">
@@ -71,7 +72,7 @@
         </div>
       </div>
 
-      <div class="shell dash-panel" id="panel-gallery" data-label="圖庫" role="tabpanel" hidden>
+      <div class="shell dash-panel" id="panel-about" data-label="關於我" role="tabpanel" hidden>
         <div class="content-panel content-panel-full">
           <section class="home-photo-admin" data-home-photo aria-label="網站首頁照片">
             <h3 class="home-photo-title">網站首頁照片</h3>
@@ -88,7 +89,7 @@
                   <small class="gallery-info" data-home-photo-info></small>
                 </div>
                 <p class="gallery-status" data-home-photo-status role="status"></p>
-                <p class="gallery-lead">也可以從下方圖庫挑一張，按卡片上的「設為首頁照片」。</p>
+                <p class="gallery-lead">也可以到「圖庫」分頁挑一張，按卡片上的「設為首頁照片」。</p>
               </div>
             </div>
             <div class="home-about-admin" data-home-about-admin>
@@ -103,6 +104,11 @@
               <p class="gallery-status" data-home-about-status role="status"></p>
             </div>
           </section>
+        </div>
+      </div>
+
+      <div class="shell dash-panel" id="panel-gallery" data-label="圖庫" role="tabpanel" hidden>
+        <div class="content-panel content-panel-full">
           <section class="gallery-admin" data-gallery aria-label="SysHelper 首頁插圖圖庫">
             <p class="gallery-lead">SysHelper 首頁插圖。上傳後會自動縮圖、壓縮；同事在 App「設定 → 首頁插圖」勾選才會下載。</p>
             <form class="gallery-upload" data-gallery-form>
