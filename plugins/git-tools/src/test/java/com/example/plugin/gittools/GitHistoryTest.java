@@ -215,7 +215,7 @@ public class GitHistoryTest {
             SwingUtilities.invokeAndWait(() -> h.fillButtonForTest().doClick());
             String expect = h.rowForTest(0).commit.shortHash();
             assertEquals(expect, panel.commitFieldForTest().getText());
-            assertEquals(0, panel.tabsForTest().getSelectedIndex());
+            assertEquals(GitPanel.PATCH_TAB, panel.tabsForTest().getTitleAt(panel.tabsForTest().getSelectedIndex()));
             assertTrue(panel.logForTest().contains("已填入匯出 commit：" + expect));
 
             // 新 commit 後按「重新整理」，切回歷史分頁會更新

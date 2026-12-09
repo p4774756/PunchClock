@@ -156,7 +156,7 @@ public final class GitHistoryPanel extends JPanel {
         ds.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
         fill = new CandyButton(FILL_LABEL, CandyButton.Variant.PRIMARY, CandyButton.Size.COMPACT);
         fill.setFont(bold);
-        fill.setToolTipText("把這個 commit 的 hash 填到「狀態與操作」的匯出 commit 欄位");
+        fill.setToolTipText("把這個 commit 的 hash 填到「Patch」分頁的匯出 commit 欄位");
         fill.setEnabled(false);
         fill.addActionListener(e -> {
             GitCommit c = selected();
