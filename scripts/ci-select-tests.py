@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""#1580 依變更檔案決定 CI 要跑哪些測試（PR 才精簡；push、手動、不確定時一律完整）。
+
+用法：
+  python3 scripts/ci-select-tests.py --event pull_request --files-from changed.txt [--github-output $GITHUB_OUTPUT] [--summary $GITHUB_STEP_SUMMARY]
+  git diff --name-only A...B | python3 scripts/ci-select-tests.py --event pull_request
+
+輸出（key=value，寫到 --github-output，也印到 stdout）：
+  mode          full | selective | none
+  mvn_args      傳給 mvn 的 -pl 參數，例如 `-pl plugins/git-tools -am`；full 時為空字串
+  run_maven     true/false  none 時不跑 mvn
+  run_node      true/false  server 前端／js 測試
+  run_hb_dev    true/false  scripts/dev-heartbeat 自測
+  run_hb_oki    true/false  scripts/oki-direct-heartbeat 自測
+  run_notes     true/false  plugins-release-notes 自測
+  run_docker_check true/false  check-dockerfile-modules 自測
+
+判斷原則：不認得的路徑一律當成「要完整測試」，寧可慢也不漏測。
+"""
+import argparse
+import fnmatch
+import os
+import sys
+
+# 這些變動影響全部：一律完整測試
+FULL_EXACT = {"pom.xml"}
+FULL_PREFIXES = (
+    "plugin-api/", "shared/", "client/", "client-dist/", ".github/",
+    "plugins/plugin-manifest/", "atlas-src/",
+)
+# 不影響任何測試（文件、設定檔）
+IGNORED_PREFIXES = ("docs/",)
+IGNORED_EXACT = {"README.md", "AGENTS.md", ".gitignore", "LICENSE", "render.yaml"}
+# scripts/ 底下有自己專屬自測的檔案
+SCRIPT_SELFTESTS = [
+    ("scripts/dev-heartbeat", "run_hb_dev"),
+    ("scripts/oki-direct-heartbeat", "run_hb_oki"),
+    ("scripts/plugins-release-notes", "run_notes"),
+    ("scripts/check-dockerfile-modules", "run_docker_check"),
+    ("scripts/test_check_dockerfile_modules", "run_docker_check"),
+    # 這支自己的測試
+    ("scripts/ci-select-tests", "run_ci_select"),
+    ("scripts/test_ci_select_tests", "run_ci_select"),
+]
+# 這些腳本只在發版／打包時用，跟測試無關
+SCRIPTS_NO_TEST = (
+    "scripts/plugins-release-merge.sh",
+    "scripts/dev-heartbeat.example.plist",
+    "scripts/dev-run-mark.sh",
+)
+NODE_SERVER_PATTERNS = (
+    "server/src/test/js/*",
+    "server/src/main/resources/*",
+    "server/*.js", "server/*.mjs",
+)
+FLAGS = ["run_node", "run_hb_dev", "run_hb_oki", "run_notes", "run_docker_check", "run_ci_select"]
+
+
+def select(files, event, root="."):
+    """回傳 (mode, modules, flags, reasons)。"""
+    flags = {f: False for f in FLAGS}
+    reasons = []
+    modules = []
+
+    def add_module(m, why):
+        if m not in modules:
+            modules.append(m)
+            reasons.append(f"模組 {m}：{why}")
+
+    if event != "pull_request":
+        for f in flags:
+            flags[f] = True
+        return "full", [], flags, [f"事件是 {event}，不是 pull_request：完整測試"]
+
+    files = [f.strip() for f in files if f.strip()]
+    if not files:
+        return "full", [], {f: True for f in flags}, ["沒有取得變更檔案清單：完整測試"]
+
+    full_reason = None
+    for f in files:
+        if f in IGNORED_EXACT or f.startswith(IGNORED_PREFIXES) or (f.endswith(".md") and "/" not in f):
+            continue
+        if f in FULL_EXACT or f.startswith(FULL_PREFIXES):
+            full_reason = full_reason or f"{f} 屬於核心／建置檔，影響全部模組"
+            continue
+        if f == "plugins/pom.xml":
+            full_reason = full_reason or "plugins/pom.xml 影響所有外掛"
+            continue
+        if f.startswith("plugins/"):
+            parts = f.split("/")
+            if len(parts) >= 3 and os.path.exists(os.path.join(root, "plugins", parts[1], "pom.xml")):
+                add_module(f"plugins/{parts[1]}", f"改了 {f}")
+            elif len(parts) >= 3:
+                full_reason = full_reason or f"{f} 的外掛模組不存在（可能被移除或改名），保守完整測試"
+            else:
+                full_reason = full_reason or f"{f} 不在任何外掛目錄內，保守完整測試"
+            continue
+        if f.startswith("server/"):
+            add_module("server", f"改了 {f}")
+            if any(fnmatch.fnmatch(f, p) for p in NODE_SERVER_PATTERNS) or f.endswith((".js", ".mjs", ".html", ".css")):
+                flags["run_node"] = True
+            continue
+        if f.startswith("scripts/"):
+            if f.startswith(SCRIPTS_NO_TEST):
+                continue
+            hit = False
+            for prefix, flag in SCRIPT_SELFTESTS:
+                if f.startswith(prefix):
+                    flags[flag] = True
+                    hit = True
+            if not hit:
+                full_reason = full_reason or f"{f} 是建置／打包腳本，保守完整測試"
+            continue
+        full_reason = full_reason or f"{f} 不在已知對應表，保守完整測試"
+
+    if full_reason:
+        return "full", [], {f: True for f in flags}, [full_reason]
+    if modules:
+        reasons.append("server 變動且改到前端／js：跑 node 測試" if flags["run_node"] else "")
+        return "selective", modules, flags, [r for r in reasons if r]
+    return "none", [], flags, reasons or ["只改文件或不需要 Maven 測試的檔案"]
+
+
+def render(mode, modules, flags):
+    out = {"mode": mode}
+    if mode == "full":
+        out["run_maven"] = "true"
+        out["mvn_args"] = ""
+    elif mode == "selective":
+        out["run_maven"] = "true"
+        out["mvn_args"] = "-pl " + ",".join(modules) + " -am"
+    else:
+        out["run_maven"] = "false"
+        out["mvn_args"] = ""
+    for f in FLAGS:
+        out[f] = "true" if flags[f] else "false"
+    return out
+
+
+def summary_md(event, files, mode, modules, flags, reasons):
+    lines = ["### 測試範圍", "", f"- 事件：`{event}`", f"- 模式：**{mode}**"]
+    if mode == "selective":
+        lines.append("- Maven 模組：" + "、".join(f"`{m}`" for m in modules) + "（含它依賴的模組）")
+    elif mode == "full":
+        lines.append("- Maven：完整測試")
+    else:
+        lines.append("- Maven：略過")
+    on = [f for f in FLAGS if flags[f]]
+    lines.append("- 其他測試：" + ("、".join(on) if on else "無"))
+    lines += ["", "原因：", *[f"- {r}" for r in reasons], "", f"<details><summary>變更檔案（{len(files)}）</summary>", ""]
+    lines += [f"- `{f}`" for f in files[:200]]
+    if len(files) > 200:
+        lines.append(f"- …另外 {len(files) - 200} 個")
+    lines += ["", "</details>", ""]
+    return "\n".join(lines)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--event", default="push")
+    ap.add_argument("--files-from")
+    ap.add_argument("--github-output")
+    ap.add_argument("--summary")
+    a = ap.parse_args(argv)
+    if a.files_from:
+        with open(a.files_from, encoding="utf-8") as fh:
+            files = fh.read().splitlines()
+    else:
+        files = [] if sys.stdin.isatty() else sys.stdin.read().splitlines()
+    mode, modules, flags, reasons = select(files, a.event)
+    out = render(mode, modules, flags)
+    text = "".join(f"{k}={v}\n" for k, v in out.items())
+    sys.stdout.write(text)
+    if a.github_output:
+        with open(a.github_output, "a", encoding="utf-8") as fh:
+            fh.write(text)
+    if a.summary:
+        with open(a.summary, "a", encoding="utf-8") as fh:
+            fh.write(summary_md(a.event, [f for f in files if f.strip()], mode, modules, flags, reasons))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
