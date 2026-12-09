@@ -33,6 +33,8 @@ final class AquariumReleaseStrip extends JPanel {
     private int first;
     private int lastVisible = -1;
     private boolean overflow;
+    /** #1605 排版後通知（放魚列捲動、視窗變寬窄），讓物種介紹小卡跟著那一格移動或收起。 */
+    private final List<Runnable> layoutListeners = new ArrayList<>();
 
     AquariumReleaseStrip(Component caption) {
         super(null);
@@ -44,6 +46,10 @@ final class AquariumReleaseStrip extends JPanel {
         add(left);
         add(right);
         addMouseWheelListener(this::onWheel);
+    }
+
+    void addLayoutListener(Runnable r) {
+        layoutListeners.add(r);
     }
 
     void addCell(JComponent cell) {
@@ -185,6 +191,9 @@ final class AquariumReleaseStrip extends JPanel {
         }
         left.setEnabled(overflow && first > 0);
         right.setEnabled(overflow && lastVisible < cells.size() - 1);
+        for (Runnable r : layoutListeners) {
+            r.run();
+        }
     }
 
     @Override
