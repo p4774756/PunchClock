@@ -23,7 +23,7 @@ test('首頁照片：大小格式與上限', () => {
   assert.equal(M.MAX_UPLOAD_BYTES, 15 * 1024 * 1024);
 });
 
-test('首頁讀 /api/home-photo；主控台圖庫分頁有預覽、上傳、恢復預設，圖庫卡片可設為首頁照片', () => {
+test('首頁讀 /api/home-photo；主控台關於我分頁有預覽、上傳、恢復預設，圖庫卡片可設為首頁照片（#1623）', () => {
   const home = readFileSync(join(publicRoot, 'index.html'), 'utf8');
   assert.match(home, /<img src="\/api\/home-photo"/);
   assert.doesNotMatch(home, /oki-portrait-blouse/);
@@ -32,8 +32,15 @@ test('首頁讀 /api/home-photo；主控台圖庫分頁有預覽、上傳、恢�
   assert.match(html, /data-home-photo-form/);
   assert.match(html, /accept="image\/jpeg,image\/png,image\/webp"/);
   assert.match(html, /data-home-photo-reset>恢復預設</);
+  const aboutIdx = html.indexOf('id="panel-about"');
   const galleryIdx = html.indexOf('id="panel-gallery"');
-  assert.ok(galleryIdx > 0 && html.indexOf('data-home-photo-preview') > galleryIdx, '首頁照片在圖庫分頁裡');
+  const photoIdx = html.indexOf('data-home-photo-preview');
+  const aboutTextIdx = html.indexOf('data-home-about-input');
+  assert.ok(aboutIdx > 0 && photoIdx > aboutIdx && photoIdx < galleryIdx, '首頁照片在關於我分頁裡');
+  assert.ok(aboutTextIdx > aboutIdx && aboutTextIdx < galleryIdx, '關於我文字也在關於我分頁裡');
+  assert.ok(html.indexOf('data-gallery-list') > galleryIdx, '圖庫清單留在圖庫分頁');
+  assert.ok(html.indexOf('data-home-photo', galleryIdx) < 0, '圖庫分頁不再放首頁照片');
+  assert.match(html, /到「圖庫」分頁挑一張/);
   const boot = readFileSync(join(publicRoot, 'js/console-boot.js'), 'utf8');
   assert.match(boot, /createHomePhotoController/);
   assert.match(boot, /onPickHomePhoto/);

@@ -17,14 +17,12 @@ export function bootConsole(opts) {
   const homePhoto = createHomePhotoController({});
   const homeAbout = createHomeAboutController({});
   const gallery = createGalleryController({
-    onPickHomePhoto: (item) => {
-      homePhoto.setFromGallery(item.id);
-      const box = document.querySelector('[data-home-photo]');
-      if (box && box.scrollIntoView) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    }
+    // #1623 首頁照片在「關於我」分頁；在圖庫按「設為首頁照片」只在圖庫這裡提示結果，不切分頁。
+    onPickHomePhoto: (item) => homePhoto.setFromGallery(item.id)
   });
   window.PunchclockConsoleGallery = { refresh: () => { homePhoto.refresh(); homeAbout.refresh(); gallery.refresh(); } };
-  if (window.PunchclockConsoleChrome && window.PunchclockConsoleChrome.currentTab() === 'gallery') window.PunchclockConsoleGallery.refresh();
+  const tab = window.PunchclockConsoleChrome && window.PunchclockConsoleChrome.currentTab();
+  if (tab === 'about' || tab === 'gallery') window.PunchclockConsoleGallery.refresh();
   return true;
 }
 

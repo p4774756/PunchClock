@@ -1,9 +1,9 @@
-// 主控台的起始分頁。#1491 起只剩「裝置」「圖庫」，預設開「裝置」；網址 hash（#gallery 等）仍可指定，
+// 主控台的起始分頁。#1491 起只剩「裝置」「圖庫」，#1623 再拆出「關於我」；預設開「裝置」；網址 hash（#about、#gallery）仍可指定，
 // 不還原上次記住的分頁。施工進度、簡報牆等已移除的 hash 一律改開預設分頁。
 (function (root) {
-  const ZONES = ['devices', 'gallery'];
+  const ZONES = ['devices', 'about', 'gallery'];
   const DEFAULT_TAB = 'devices';
-  const AUTH_ONLY = { devices: true, gallery: true };
+  const AUTH_ONLY = { devices: true, about: true, gallery: true };
   const REMOVED = { photos: true, system: true, roadmap: true };
 
   function normalizeDashTabToken(raw) {
@@ -64,8 +64,8 @@
   }
 
   /**
-   * 訪客兩個分頁都要登入：不開任何分頁（tab 為空字串），畫面只顯示登入提示，
-   * loginHintTab 是提示裡要寫的分頁名稱（網址指定的圖庫，其餘都是預設的裝置）。
+   * 訪客每個分頁都要登入：不開任何分頁（tab 為空字串），畫面只顯示登入提示，
+   * loginHintTab 是提示裡要寫的分頁名稱（網址指定的關於我／圖庫，其餘都是預設的裝置）。
    */
   function resolveGuestInitialDashTab(hash, search) {
     const fromHash = interpretDashTab(hash);

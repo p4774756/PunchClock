@@ -1034,7 +1034,7 @@
       }
     }
 
-    const CONSOLE_ZONES = ['devices', 'gallery'];
+    const CONSOLE_ZONES = ['devices', 'about', 'gallery'];
     const DEFAULT_CONSOLE_TAB = 'devices';
     function isConsoleAuthenticated() {
       return document.body.classList.contains('is-authenticated')
@@ -1150,7 +1150,7 @@
         writeConsoleUrlForTab(next);
       }
       syncGuestLoginLinks();
-      if (next === 'gallery' && window.PunchclockConsoleGallery
+      if ((next === 'about' || next === 'gallery') && window.PunchclockConsoleGallery
           && typeof window.PunchclockConsoleGallery.refresh === 'function') {
         window.PunchclockConsoleGallery.refresh();
       }

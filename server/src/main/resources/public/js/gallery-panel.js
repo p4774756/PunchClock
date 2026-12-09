@@ -6,6 +6,8 @@ import { adminFetch } from './admin-session.js';
 
 const API = '/api/syshelper/illustrations';
 const ADMIN = '/api/admin/illustrations';
+/** #1623 在圖庫按「設為首頁照片」成功後的提示。 */
+export const PICK_OK_TEXT = '已設為首頁照片，可到「關於我」分頁查看';
 
 export function formatBytes(n) {
   const v = Number(n) || 0;
@@ -77,7 +79,7 @@ export function createGalleryController(opts) {
       const actions = doc.createElement('div');
       actions.className = 'gallery-actions';
       const pick = typeof opts.onPickHomePhoto === 'function'
-        ? button('設為首頁照片', '把這張設為網站首頁照片', false, () => opts.onPickHomePhoto(item), 'gallery-pick')
+        ? button('設為首頁照片', '把這張設為網站首頁照片', false, () => pickHomePhoto(item), 'gallery-pick')
         : null;
       actions.append(
         button('↑', '往前移', index === 0, () => reorder(moveId(ids(), item.id, -1))),
@@ -90,6 +92,18 @@ export function createGalleryController(opts) {
       card.append(img, meta);
       listEl.appendChild(card);
     });
+  }
+
+  /** #1623 首頁照片在「關於我」分頁：設定結果直接在圖庫狀態列提示。 */
+  async function pickHomePhoto(item) {
+    status('設定首頁照片中…');
+    let ok = false;
+    try {
+      ok = await opts.onPickHomePhoto(item);
+    } catch (_e) {
+      ok = false;
+    }
+    status(ok ? PICK_OK_TEXT : '設定首頁照片失敗，請再試一次', !ok);
   }
 
   function button(text, label, disabled, onClick, extra) {

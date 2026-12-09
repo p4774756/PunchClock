@@ -23,7 +23,8 @@
 .gallery-empty { grid-column: 1 / -1; margin: 12px 0; color: #5c6b80; }
 
 /* 網站首頁照片（#1493） */
-.home-photo-admin { display: flex; flex-direction: column; gap: 10px; padding: 4px 2px 12px; border-bottom: 2px solid #c4d5ea; margin-bottom: 12px; }
+.home-photo-admin { display: flex; flex-direction: column; gap: 10px; padding: 4px 2px 12px; }
+/* #1623 首頁照片與關於我文字獨立成「關於我」分頁，底下不再接圖庫，不需要分隔線。 */
 .home-photo-title { margin: 0; font-size: 1.05rem; color: #163a70; }
 .home-photo-row { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
 .home-photo-preview { width: 150px; height: 200px; object-fit: cover; object-position: 50% 18%; border: 3px solid #163a70;
