@@ -566,3 +566,4 @@ public class GitBackgroundAndCreateBranchTest {
         });
     }
 }
+// #1580 test
