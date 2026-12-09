@@ -10,14 +10,14 @@
         <version>4.0.0</version>
     </parent>
 
-    <!-- #1546 行情：自選股票（台股、美股）漲跌與日／週／月 K 線；只在分頁看得到時抓資料。 -->
+    <!-- #1546 行情（1.1.0：名稱查詢、中文名稱、選取列對比 #1556）：自選股票（台股、美股）漲跌與日／週／月 K 線；只在分頁看得到時抓資料。 -->
     <artifactId>syshelper-plugin-quote</artifactId>
 
     <properties>
         <syshelper.plugin.id>quote</syshelper.plugin.id>
         <syshelper.plugin.name>行情</syshelper.plugin.name>
         <syshelper.plugin.class>com.example.plugin.quote.QuotePlugin</syshelper.plugin.class>
-        <syshelper.plugin.version>1.0.0</syshelper.plugin.version>
+        <syshelper.plugin.version>1.1.0</syshelper.plugin.version>
     </properties>
 
 </project>
