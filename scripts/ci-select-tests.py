@@ -193,8 +193,8 @@ def main(argv=None):
 
 # ---- #1603 Windows job：只在 PR 改到 client／plugin-api／plugins 時跑 ----
 WINDOWS_PREFIXES = ("client/", "plugin-api/", "plugins/")
-# 改到 Windows job 本身或它用的選擇腳本時也跑，才驗得到 Windows job。
-WINDOWS_EXACT = (".github/workflows/java.yml", "scripts/ci-select-tests.py")
+# 改到 Windows job 本身或它用的選擇腳本時也跑，才驗得到 Windows job；ui checks job（#1618／#1619）共用這個判斷。
+WINDOWS_EXACT = (".github/workflows/java.yml", "scripts/ci-select-tests.py", "scripts/visual-baseline.py")
 
 
 def windows_decision(files, event):

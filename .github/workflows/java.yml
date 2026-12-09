@@ -144,6 +144,113 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+  # #1618 主要頁面基準截圖比對 ＋ #1619 外掛／主程式相容矩陣。跟 Windows 測試一樣，PR 改到
+  # client／plugin-api／plugins（或這個 workflow）才跑；手動觸發一律跑。
+  # 字型會影響像素：固定 ubuntu-24.04＋fonts-noto-cjk，基準圖也從這個 job 的 visual-actual 成品更新。
+  ui-checks:
+    name: ui checks (visual + plugin compat)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Decide whether to run
+        id: select
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          : > "$RUNNER_TEMP/changed.txt"
+          if [ "$EVENT" = "pull_request" ]; then
+            git diff --name-only "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/changed.txt" || : > "$RUNNER_TEMP/changed.txt"
+          fi
+          python3 scripts/ci-select-tests.py --event "$EVENT" --files-from "$RUNNER_TEMP/changed.txt" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        if: steps.select.outputs.run_windows == 'true'
+        with:
+          distribution: temurin
+          java-version: '11'
+          cache: maven
+
+      - name: Fonts, xvfb, Python deps
+        if: steps.select.outputs.run_windows == 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q fonts-noto-cjk xvfb
+          pip install pillow numpy
+
+      # ---- #1618 基準截圖 ----
+      - name: Visual screenshots
+        if: steps.select.outputs.run_windows == 'true'
+        run: |
+          mvn -B -Djava.awt.headless=true -pl client,plugins/git-tools,plugins/quote,plugins/aquarium -am test \
+            -Dtest='VisualShotsTest,*VisualShotsTest' -Dsurefire.failIfNoSpecifiedTests=false \
+            "-Dvisual.out=$RUNNER_TEMP/visual/actual"
+
+      - name: Compare with baseline
+        id: visual
+        if: steps.select.outputs.run_windows == 'true'
+        run: python3 scripts/visual-baseline.py compare --actual "$RUNNER_TEMP/visual/actual" --diff "$RUNNER_TEMP/visual/diff"
+
+      - name: Upload visual diff
+        if: failure() && steps.visual.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-diff
+          path: ${{ runner.temp }}/visual/diff
+          retention-days: 7
+
+      # 目前這次的截圖；畫面是刻意改的，就下載這包、用 scripts/visual-baseline.py update 更新基準圖。
+      - name: Upload visual actual
+        if: always() && steps.select.outputs.run_windows == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-actual
+          path: ${{ runner.temp }}/visual/actual
+          retention-days: 7
+          if-no-files-found: ignore
+
+      # ---- #1619 外掛相容矩陣 ----
+      - name: Package core and plugins
+        if: always() && steps.select.outputs.run_windows == 'true'
+        run: |
+          mvn -B -q -pl client-dist -am package -DskipTests
+          mkdir -p "$RUNNER_TEMP/compat/plugins"
+          cp plugins/*/target/syshelper-plugin-*.jar "$RUNNER_TEMP/compat/plugins/"
+          ls -1 "$RUNNER_TEMP/compat/plugins"
+
+      # 舊版主程式：最新正式版，加上固定的 v4.4.30（外掛 API v3，用來確認 v5 外掛會被擋下並說明原因）。
+      - name: Download released cores
+        id: cores
+        if: always() && steps.select.outputs.run_windows == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh release list --exclude-drafts --exclude-pre-releases --limit 50 --json tagName \
+            -q '[.[] | select(.tagName | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))][0].tagName')
+          spec=""
+          for tag in $(printf '%s\n' "$latest" v4.4.30 | sort -u); do
+            mkdir -p "$RUNNER_TEMP/compat/$tag"
+            gh release download "$tag" -p SysHelper-core.jar -D "$RUNNER_TEMP/compat/$tag" --clobber
+            spec="${spec:+$spec,}${tag#v}=$RUNNER_TEMP/compat/$tag/SysHelper-core.jar"
+          done
+          echo "舊版主程式：$spec"
+          echo "spec=$spec" >> "$GITHUB_OUTPUT"
+
+      - name: Plugin compat matrix and plugin-less core
+        if: always() && steps.cores.outcome == 'success'
+        env:
+          OLD_CORES: ${{ steps.cores.outputs.spec }}
+        run: |
+          xvfb-run -a mvn -B -Dsurefire.headless=false -pl client -am test \
+            -Dtest='PluginApiReferencesTest,PluginCompatMatrixTest,PluginlessCoreTest' -Dsurefire.failIfNoSpecifiedTests=false \
+            "-Dcompat.plugins.dir=$RUNNER_TEMP/compat/plugins" "-Dcompat.oldCores=$OLD_CORES"
+
   # #1603 SysHelper 在公司 Windows 使用：PR 改到 client／plugin-api／plugins（或這個 workflow）時，在 Windows 再跑一次 Maven 測試。
   # 先不列為必要檢查。push 到 main 不跑；手動觸發（workflow_dispatch）一律跑。
   windows-test:
@@ -189,3 +296,24 @@ jobs:
           NODE_BINARY: node
           MVN_ARGS: ${{ steps.select.outputs.mvn_args }}
         run: mvn -B -fae -Djava.awt.headless=true test $MVN_ARGS
+
+      # #1617 Windows 截圖：首頁、外掛設定、Git 工具、關於、行情、共養缸（離屏 BufferedImage，不需要真的開視窗）。
+      # 只當成品下載回來人工看（中文字有沒有變方塊），不 commit、不比對；失敗不擋 PR。
+      - name: Windows screenshots
+        if: always() && steps.select.outputs.run_windows == 'true'
+        continue-on-error: true
+        shell: bash
+        run: |
+          mvn -B -Djava.awt.headless=true -pl client,plugins/git-tools,plugins/quote,plugins/aquarium -am test \
+            -Dtest='VisualShotsTest,*VisualShotsTest' -Dsurefire.failIfNoSpecifiedTests=false \
+            "-Dvisual.out=$RUNNER_TEMP/windows-shots"
+
+      - name: Upload Windows screenshots
+        if: always() && steps.select.outputs.run_windows == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-screenshots
+          path: ${{ runner.temp }}/windows-shots/*.png
+          retention-days: 7
+          if-no-files-found: warn
