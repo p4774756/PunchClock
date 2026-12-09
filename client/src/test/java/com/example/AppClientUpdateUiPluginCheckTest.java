@@ -240,4 +240,103 @@ public class AppClientUpdateUiPluginCheckTest {
                 new AppClientUpdateUi.PluginCheck(true, null, upd, one).statusText());
         assertEquals("已是最新", new AppClientUpdateUi.PluginCheck(true, null, none, none).statusText());
     }
+
+    // ===== #1606 待重啟更新累計（以磁碟上的 .new 為準） =====
+
+    private AppClientUpdateUi.PluginUpdateResult update(AppClientUpdateUi ui, com.example.plugin.PluginsManifest.Entry entry)
+            throws Exception {
+        CountDownLatch done = new CountDownLatch(1);
+        AtomicReference<AppClientUpdateUi.PluginUpdateResult> out = new AtomicReference<>();
+        ui.updatePlugins(List.of(entry), r -> {
+            out.set(r);
+            done.countDown();
+        });
+        assertTrue(done.await(5, TimeUnit.SECONDS));
+        SwingUtilities.invokeAndWait(() -> { });
+        return out.get();
+    }
+
+    @Test
+    public void pendingRestartUpdatesAccumulateAcrossSeparateClicks() throws Exception {
+        PluginFolder folder = folderWith("alpha", "1.0.0", "beta", "1.0.0");
+        byte[] a2 = jar("alpha", "1.1.0");
+        byte[] b2 = jar("beta", "2.0.0");
+        String json = manifest(entry("alpha", "1.1.0", a2), entry("beta", "2.0.0", b2));
+        PluginUpdateSync sync = TestPluginSync.cloud(folder, uri -> json,
+                uri -> new ByteArrayInputStream(uri.toString().contains("alpha") ? a2 : b2), s -> { }, CLOUD);
+        PluginSettingsCoordinator coordinator = new PluginSettingsCoordinator(folder, new PluginManager(s -> { }), null);
+        AppClientUpdateUi ui = new AppClientUpdateUi(coordinator);
+        ui.useGithubCheckForTests(GithubReleaseUpdateCheck.withTransport(uri -> {
+            throw new IOException("x");
+        }), Runnable::run);
+        ui.usePluginSyncForTests(sync);
+        AppClientUpdateUi.PluginCheck found = check(ui);
+        assertEquals("還沒下載：沒有待套用", "", ui.pluginUpdateNote());
+
+        AppClientUpdateUi.PluginUpdateResult first = update(ui, found.updates.get("alpha"));
+        assertEquals("已下載 1 個外掛更新，重新啟動後套用", first.statusText(coordinator.pendingUpdates().size()));
+        assertEquals("已下載 1 個外掛更新（alpha v1.1.0），重新啟動 SysHelper 後套用。", ui.pluginUpdateNote());
+        // 讓 alpha 的待套用檔比 beta 早，排序才穩定（依下載先後）
+        Path alphaNew = folder.dir().resolve(PluginFolder.jarFileName("alpha") + ".new");
+        Files.setLastModifiedTime(alphaNew, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - 60_000));
+
+        AppClientUpdateUi.PluginUpdateResult second = update(ui, found.updates.get("beta"));
+        assertEquals("第二次單獨更新後仍是累計 2 個", "已下載 2 個外掛更新，重新啟動後套用",
+                second.statusText(coordinator.pendingUpdates().size()));
+        assertEquals("已下載 2 個外掛更新（alpha v1.1.0、beta v2.0.0），重新啟動 SysHelper 後套用。", ui.pluginUpdateNote());
+        assertEquals("已下載 2 個外掛更新，重新啟動後套用", ui.pluginPendingStatus());
+        java.util.Map<String, String> rows =
+                com.example.plugin.PendingPluginUpdates.rowTexts(coordinator.pendingUpdates());
+        assertEquals("v1.0.0 → v1.1.0，重啟後套用", rows.get("alpha"));
+        assertEquals("v1.0.0 → v2.0.0，重啟後套用", rows.get("beta"));
+
+        // 同一個外掛再按一次更新：不重複計
+        update(ui, found.updates.get("alpha"));
+        assertEquals(2, coordinator.pendingUpdates().size());
+        assertEquals(1, ui.pluginUpdateNote().split("alpha v1.1.0", -1).length - 1);
+
+        // 重新檢查後仍維持（兩個都已下載，不再列為有新版）
+        assertTrue(check(ui).updates.isEmpty());
+        assertEquals(2, coordinator.pendingUpdates().size());
+
+        // 重啟套用後清空
+        assertEquals(2, folder.applyStaged());
+        assertTrue(coordinator.pendingUpdates().isEmpty());
+        assertEquals("", ui.pluginUpdateNote());
+        assertEquals("", ui.pluginPendingStatus());
+    }
+
+    @Test
+    public void failedDownloadIsNotCountedAsPending() throws Exception {
+        PluginFolder folder = folderWith("alpha", "1.0.0", "beta", "1.0.0");
+        byte[] a2 = jar("alpha", "1.1.0");
+        byte[] b2 = jar("beta", "2.0.0");
+        String json = manifest(entry("alpha", "1.1.0", a2), entry("beta", "2.0.0", b2));
+        PluginUpdateSync sync = TestPluginSync.cloud(folder, uri -> json, uri -> {
+            if (uri.toString().contains("beta")) {
+                throw new IOException("offline");
+            }
+            return new ByteArrayInputStream(a2);
+        }, s -> { }, CLOUD);
+        PluginSettingsCoordinator coordinator = new PluginSettingsCoordinator(folder, new PluginManager(s -> { }), null);
+        AppClientUpdateUi ui = new AppClientUpdateUi(coordinator);
+        ui.useGithubCheckForTests(GithubReleaseUpdateCheck.withTransport(uri -> {
+            throw new IOException("x");
+        }), Runnable::run);
+        ui.usePluginSyncForTests(sync);
+        AppClientUpdateUi.PluginCheck found = check(ui);
+        update(ui, found.updates.get("alpha"));
+        AppClientUpdateUi.PluginUpdateResult failed = update(ui, found.updates.get("beta"));
+        assertTrue(failed.updatedIds.isEmpty());
+        assertEquals("已下載 1 個外掛更新（alpha v1.1.0），重新啟動 SysHelper 後套用。", ui.pluginUpdateNote());
+        assertEquals("全部失敗時維持原本的失敗說法", "更新失敗：beta（下載失敗）", failed.statusText(1));
+        assertEquals(1, coordinator.pendingUpdates().size());
+    }
+
+    @Test
+    public void brokenStagedFileIsIgnored() throws Exception {
+        PluginFolder folder = folderWith("alpha", "1.0.0");
+        Files.write(folder.dir().resolve(PluginFolder.jarFileName("alpha") + ".new"), new byte[] {1, 2, 3});
+        assertTrue(folder.stagedUpdates().isEmpty());
+    }
 }
