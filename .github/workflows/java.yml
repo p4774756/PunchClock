@@ -77,6 +77,10 @@ jobs:
         if: steps.select.outputs.run_docker_check == 'true'
         run: python3 scripts/test_check_dockerfile_modules.py
 
+      - name: Render deploy verify selftest
+        if: steps.select.outputs.run_verify_deploy == 'true'
+        run: python3 scripts/test_verify_render_deploy.py
+
       - name: CI test selection selftest
         if: steps.select.outputs.run_ci_select == 'true'
         run: python3 scripts/test_ci_select_tests.py

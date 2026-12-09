@@ -225,6 +225,7 @@ public final class ServerApp {
         app.post("/logout", this::logoutPost);
         app.get("/api/auth/session", this::authSessionGet);
         app.get("/ping", this::ping);
+        app.get("/api/site-version", this::siteVersion);
         app.post("/api/heartbeat", this::heartbeat);
         clientEventRoutes.register(app);
         relayRoutes.register(app);
@@ -393,6 +394,12 @@ public final class ServerApp {
         body.put("username", "root");
         body.put("csrfToken", csrf);
         ctx.status(HttpStatus.OK).json(body);
+    }
+
+    /** #1578 公開的部署版本（commit sha、建置時間），給部署確認腳本比對；不含秘密。 */
+    private void siteVersion(Context ctx) {
+        ctx.header("Cache-Control", "no-store");
+        ctx.json(com.example.server.web.SiteVersion.versionJson(System.getenv(), BUILD_INFO.buildTimeIso()));
     }
 
     private void ping(Context ctx) {

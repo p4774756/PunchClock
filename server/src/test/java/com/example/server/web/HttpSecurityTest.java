@@ -54,6 +54,15 @@ public class HttpSecurityTest {
     }
 
     @Test
+    public void siteVersionIsPublicAndHasNoSecrets() throws Exception {
+        HttpResponse<String> v = send("GET", "/api/site-version", null, null, null);
+        assertEquals(200, v.statusCode());
+        assertTrue(v.body().contains("\"commit\""));
+        assertTrue(v.body().contains("\"buildTime\""));
+        assertEquals("no-store", header(v, "Cache-Control"));
+    }
+
+    @Test
     public void pingAdminIncludesVersion() throws Exception {
         HttpResponse<String> ping = send("GET", "/ping", adminCookie, null, null);
         assertEquals(200, ping.statusCode());

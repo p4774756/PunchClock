@@ -77,3 +77,4 @@ album-src/
 Thumbs.db
 blender.crash.txt
 tools/blender/__pycache__/
+__pycache__/

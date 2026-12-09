@@ -21,6 +21,20 @@ public class SiteVersionTest {
     }
 
     @Test
+    public void fullCommitAndVersionJson() {
+        String sha = "c7479ab91f633e34976937db208fd34aece1dd9b";
+        assertEquals(sha, SiteVersion.fullCommit(Map.of("RENDER_GIT_COMMIT", sha.toUpperCase())));
+        assertEquals("", SiteVersion.fullCommit(Map.of("RENDER_GIT_COMMIT", "not-a-sha")));
+        assertEquals("", SiteVersion.fullCommit(Map.of()));
+        assertEquals("", SiteVersion.fullCommit(null));
+        Map<String, String> json = SiteVersion.versionJson(Map.of("RENDER_GIT_COMMIT", sha), "2026-12-09T06:00:00Z");
+        assertEquals(sha, json.get("commit"));
+        assertEquals("2026-12-09T06:00:00Z", json.get("buildTime"));
+        assertEquals(2, json.size());
+        assertEquals("", SiteVersion.versionJson(Map.of(), null).get("commit"));
+    }
+
+    @Test
     public void labelUsesCommitAndFallsBackToVersion() {
         assertEquals("網站 c7479ab", SiteVersion.label("4.0.0", "c7479ab"));
         assertEquals("網站 v4.0.0", SiteVersion.label("4.0.0", ""));
