@@ -4,6 +4,14 @@ services:
     runtime: docker
     dockerfilePath: ./server/Dockerfile
     dockerContext: .
+    # #1604 只有這些路徑變動才自動部署：server、shared（伺服器依賴）與根 pom（dependencyManagement 版本）。
+    # server/** 已含 server/Dockerfile 與 server/pom.xml。外掛、client 的 pom 只是為了讓 Docker 裡的 Maven reactor 讀得到，不影響伺服器 jar。
+    # 注意：這個 repo 沒有連到 Render Blueprint，這裡只是記錄；實際生效的是 Render 後台 Settings → Build → Build Filters。
+    buildFilter:
+      paths:
+        - server/**
+        - shared/**
+        - pom.xml
     plan: free
     healthCheckPath: /ping
     envVars:
