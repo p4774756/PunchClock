@@ -16,6 +16,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -134,33 +135,61 @@ public class Issue1571Test {
         return !MavenRunner.isWindows();
     }
 
-    /** 假的 mvn：印出參數與幾種等級的行，依參數決定 exit code；含 sleep 時會開子程序一直等。 */
+    /** 假的 mvn：跨平台的小 Java 程式（FakeMvn），用啟動腳本以目前測試 JVM 的 java 執行。 */
     static Path fakeMvn(Path dir) throws Exception {
+        return fakeMvn(dir, null);
+    }
+
+    static Path fakeMvn(Path dir, Path pidFile) throws Exception {
+        String javaBin = java.nio.file.Paths.get(System.getProperty("java.home"), "bin", posix() ? "java" : "java.exe")
+                .toString();
+        String cp = FakeMvn.class.getProtectionDomain().getCodeSource().getLocation().toURI().getPath();
+        if (!posix() && cp.matches("^/[A-Za-z]:/.*")) {
+            cp = cp.substring(1);
+        }
+        String main = FakeMvn.class.getName();
+        if (!posix()) {
+            Path f = dir.resolve("fake-mvn.cmd");
+            String script = "@echo off\r\n"
+                    + (pidFile == null ? "" : "set \"FAKE_MVN_CHILD_PID=" + pidFile + "\"\r\n")
+                    + "\"" + javaBin + "\" -Dfile.encoding=UTF-8 -cp \"" + cp + "\" " + main + " %*\r\n";
+            Files.write(f, script.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return f;
+        }
         Path f = dir.resolve("fake-mvn.sh");
-        String script = String.join("\n",
-                "#!/bin/sh",
-                "echo \"[INFO] Scanning for projects... 參數：$*\"",
-                "echo \"[INFO] 目錄：$(basename \"$PWD\")\"",
-                "case \"$*\" in",
-                "  *sleep*) echo '[INFO] 長時間建置中…'; sleep 300 & wait ;;",
-                "esac",
-                "echo '[WARNING] Using platform encoding 測試警告'",
-                "case \"$*\" in",
-                "  *fail*) echo '[ERROR] Failed to execute goal: 編譯失敗'; echo '[INFO] BUILD FAILURE'; exit 1 ;;",
-                "esac",
-                "echo '[INFO] ------------------------------------------------------------------------'",
-                "echo '[INFO] BUILD SUCCESS'",
-                "echo \"[INFO] JAVA_HOME=$JAVA_HOME\"",
-                "exit 0",
-                "");
+        String script = "#!/bin/sh\n"
+                + (pidFile == null ? "" : "FAKE_MVN_CHILD_PID='" + pidFile + "'\nexport FAKE_MVN_CHILD_PID\n")
+                + "exec '" + javaBin + "' -Dfile.encoding=UTF-8 -cp '" + cp + "' " + main + " \"$@\"\n";
         Files.write(f, script.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         Files.setPosixFilePermissions(f, PosixFilePermissions.fromString("rwxr-xr-x"));
         return f;
     }
 
+    /** 有上限的輪詢等待；逾時丟出 AssertionError 並附說明。 */
+    static void pollUntil(java.util.function.BooleanSupplier condition, long timeoutMs, String message)
+            throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+        while (System.nanoTime() < deadline) {
+            if (condition.getAsBoolean()) {
+                return;
+            }
+            Thread.sleep(25);
+        }
+        throw new AssertionError(message);
+    }
+
+    /** 讀假 mvn 寫下的子程序 pid；還沒寫好回 -1。 */
+    static long readPid(Path pidFile) {
+        try {
+            String s = new String(Files.readAllBytes(pidFile), java.nio.charset.StandardCharsets.US_ASCII).trim();
+            return s.isEmpty() ? -1 : Long.parseLong(s);
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
     @Test
     public void runAndStopProcessTree() throws Exception {
-        Assume.assumeTrue(posix());
         Path dir = tmp.newFolder("p").toPath();
         Path mvn = fakeMvn(tmp.getRoot().toPath());
         List<String> lines = Collections.synchronizedList(new ArrayList<>());
@@ -177,31 +206,28 @@ public class Issue1571Test {
         assertTrue(lines.toString(), lines.contains("[INFO] BUILD SUCCESS"));
         assertTrue(lines.toString(), lines.contains("[INFO] JAVA_HOME=/opt/jdk-test"));
 
-        // 停止：整個程序樹都要結束
+        // 停止：整個程序樹都要結束。子程序 pid 由假 mvn 自己寫檔，不靠 descendants() 剛好在那個瞬間看得到。
+        Path pidFile = tmp.getRoot().toPath().resolve("child.pid");
+        Path mvnSleep = fakeMvn(tmp.newFolder("sleep").toPath(), pidFile);
         CountDownLatch done2 = new CountDownLatch(1);
         List<String> l2 = Collections.synchronizedList(new ArrayList<>());
         MavenRunner.Run run = MavenRunner.start(
-                MavenRunner.command(dir, dir, mvn.toString(), Arrays.asList("sleep"), false), dir, null, l2::add,
+                MavenRunner.command(dir, dir, mvnSleep.toString(), Arrays.asList("sleep"), false), dir, null, l2::add,
                 c -> done2.countDown());
-        long deadline = System.currentTimeMillis() + 10000;
-        while (run.process.descendants().count() == 0 && System.currentTimeMillis() < deadline) {
-            Thread.sleep(50);
-        }
-        List<ProcessHandle> kids = new ArrayList<>();
-        run.process.descendants().forEach(kids::add);
-        assertFalse("應該有子程序", kids.isEmpty());
+        pollUntil(() -> readPid(pidFile) > 0, 15000, "假 mvn 沒有寫下子程序 pid；輸出：" + l2);
+        long childPid = readPid(pidFile);
+        Optional<ProcessHandle> child = ProcessHandle.of(childPid);
+        assertTrue("子程序應該活著：" + childPid, child.isPresent() && child.get().isAlive());
         run.stop();
         assertTrue(done2.await(10, TimeUnit.SECONDS));
         assertFalse(run.process.isAlive());
-        for (ProcessHandle k : kids) {
-            assertFalse("子程序還活著：" + k.pid(), k.isAlive());
-        }
+        pollUntil(() -> !child.get().isAlive(), 5000, "子程序還活著：" + childPid);
+        pollUntil(() -> run.process.descendants().noneMatch(ProcessHandle::isAlive), 5000, "還有子孫程序活著");
         assertTrue(run.stopped);
     }
 
     @Test
     public void panelRunsOnePerProject() throws Exception {
-        Assume.assumeTrue(posix());
         Path dir = tmp.newFolder("proj").toPath();
         Files.createDirectories(dir.resolve("module-a"));
         Path mvn = fakeMvn(tmp.getRoot().toPath());

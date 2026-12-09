@@ -47,14 +47,15 @@ public class RelayProxyServiceTest {
     }
 
     @Test
-    public void serviceStartsAndStops() {
+    public void serviceStartsAndStops() throws Exception {
         RelayProxyService service = new RelayProxyService();
         assertFalse(service.isRunning());
 
-        boolean started = service.start(9999, "http://localhost:3000", "token", null);
+        int port = freePort();
+        boolean started = service.start(port, "http://localhost:3000", "token", null);
         assertTrue(started);
         assertTrue(service.isRunning());
-        assertEquals(9999, service.getPort());
+        assertEquals(port, service.getPort());
         assertEquals("http://localhost:3000", service.getTargetServerUrl());
 
         service.stop();
@@ -360,8 +361,9 @@ public class RelayProxyServiceTest {
                 connection.disconnect();
             }
             assertTrue(logs.toString(), logs.stream().anyMatch(line -> line.contains("開始代抓瀏覽器驅動")));
-            assertTrue(logs.toString(), logs.stream().anyMatch(line -> line.contains("代抓完成")
-                    && line.contains("(" + payload.length + " bytes)")));
+            // #1600 「代抓完成」是中繼把回應寫完、關掉輸出串流之後才記的，呼叫端讀完 body 時可能還沒記，輪詢等它。
+            waitUntil(() -> logs.stream().anyMatch(line -> line.contains("代抓完成")
+                    && line.contains("(" + payload.length + " bytes)")), 5000, "等到代抓完成 log，實際：" + logs);
         } finally {
             service.stop();
             upstream.stop(0);
@@ -459,10 +461,12 @@ public class RelayProxyServiceTest {
                 ranged.disconnect();
             }
 
-            assertTrue(logs.toString(), logs.stream().anyMatch(line ->
-                    line.contains("代抓完成") && line.contains("200") && line.contains("(0 bytes)")));
-            assertTrue(logs.toString(), logs.stream().anyMatch(line ->
-                    line.contains("代抓完成") && line.contains("206") && line.contains("(4 bytes)")));
+            waitUntil(() -> logs.stream().anyMatch(line ->
+                    line.contains("代抓完成") && line.contains("200") && line.contains("(0 bytes)")),
+                    5000, "等到 HEAD 代抓完成 log，實際：" + logs);
+            waitUntil(() -> logs.stream().anyMatch(line ->
+                    line.contains("代抓完成") && line.contains("206") && line.contains("(4 bytes)")),
+                    5000, "等到 Range 代抓完成 log，實際：" + logs);
             assertTrue(logs.toString(), logs.stream().noneMatch(line ->
                     line.contains("代抓失敗") || line.contains("response headers not sent yet")));
         } finally {
@@ -650,7 +654,8 @@ public class RelayProxyServiceTest {
                 connection.disconnect();
             }
             assertTrue(logs.stream().anyMatch(line -> line.contains("開始代抓客戶端更新")));
-            assertTrue(logs.stream().anyMatch(line -> line.contains("代抓完成")));
+            waitUntil(() -> logs.stream().anyMatch(line -> line.contains("代抓完成")),
+                    5000, "等到代抓完成 log，實際：" + logs);
         } finally {
             service.stop();
             upstream.stop(0);
