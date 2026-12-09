@@ -81,9 +81,12 @@ public final class GitPanel extends JPanel {
     private int busy;
     /** 每個專案的遠端分支清單快取；fetch／pull 之後清掉，重複打開「切換分支」不必再跑 git branch -r。 */
     private final java.util.Map<Path, java.util.List<GitBranch>> remoteCache = new java.util.concurrent.ConcurrentHashMap<>();
+    private final GitToolsPrefs prefs;
+    /** 左側專案清單與右側之間的可拖曳分隔線（#1569）。 */
+    private final javax.swing.JSplitPane split;
 
     public GitPanel() {
-        this(new GitProjects(), new GitService());
+        this(new GitProjects(), new GitService(), new GitBranchPicker.SwingAsker(), GitToolsPrefs.system());
     }
 
     GitPanel(GitProjects projects, GitService git) {
@@ -91,10 +94,15 @@ public final class GitPanel extends JPanel {
     }
 
     GitPanel(GitProjects projects, GitService git, BranchSwitchAsker asker) {
+        this(projects, git, asker, GitToolsPrefs.memory());
+    }
+
+    GitPanel(GitProjects projects, GitService git, BranchSwitchAsker asker, GitToolsPrefs prefs) {
         super(new BorderLayout(8, 0));
         this.projects = projects;
         this.git = git;
         this.asker = asker == null ? new GitBranchPicker.SwingAsker() : asker;
+        this.prefs = prefs == null ? GitToolsPrefs.memory() : prefs;
         Font main = UiFonts.chinesePlain(13);
         Font bold = UiFonts.chineseBold(13);
         setOpaque(false);
@@ -104,8 +112,9 @@ public final class GitPanel extends JPanel {
         projectList.setFont(main);
         projectList.setBackground(CandyTheme.FIELD);
         projectList.setCellRenderer((list, value, index, selected, focus) -> {
-            JLabel l = new JLabel(value.getFileName() == null ? value.toString() : value.getFileName().toString());
-            l.setToolTipText(value.toString());
+            String name = value.getFileName() == null ? value.toString() : value.getFileName().toString();
+            JLabel l = new JLabel(name);
+            l.setToolTipText(projectTooltip(value));
             l.setOpaque(true);
             l.setFont(main);
             l.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 6));
@@ -133,7 +142,8 @@ public final class GitPanel extends JPanel {
         lbtn.add(addButton);
         lbtn.add(removeButton);
         left.add(lbtn, BorderLayout.SOUTH);
-        left.setPreferredSize(new Dimension(150, 300));
+        left.setPreferredSize(new Dimension(clampLeftWidth(this.prefs.getInt(GitToolsPrefs.LEFT_WIDTH, DEFAULT_LEFT_WIDTH)), 300));
+        left.setMinimumSize(new Dimension(MIN_LEFT_WIDTH, 120));
 
         branchLabel.setFont(bold);
         branchLabel.setForeground(CandyTheme.INK);
@@ -254,11 +264,84 @@ public final class GitPanel extends JPanel {
             }
         });
 
-        add(left, BorderLayout.WEST);
-        add(tabs, BorderLayout.CENTER);
+        tabs.setMinimumSize(new Dimension(MIN_RIGHT_WIDTH, 200));
+        split = new javax.swing.JSplitPane(javax.swing.JSplitPane.HORIZONTAL_SPLIT, left, tabs);
+        split.setUI(new GripSplitPaneUI());
+        split.setBorder(BorderFactory.createEmptyBorder());
+        split.setOpaque(false);
+        split.setContinuousLayout(true);
+        split.setDividerSize(DIVIDER_SIZE);
+        split.setResizeWeight(0);
+        javax.swing.plaf.basic.BasicSplitPaneDivider divider = ((GripSplitPaneUI) split.getUI()).getDivider();
+        // 只在使用者真的拖完放開時記住寬度（初次排版、視窗縮放造成的位置變化不寫入設定）
+        divider.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseReleased(java.awt.event.MouseEvent e) {
+                rememberLeftWidth();
+            }
+        });
+        add(split, BorderLayout.CENTER);
         setPreferredSize(new Dimension(640, 420));
 
         reloadProjects();
+    }
+
+    static final int DEFAULT_LEFT_WIDTH = 150;
+    static final int MIN_LEFT_WIDTH = 110;
+    static final int MAX_LEFT_WIDTH = 600;
+    static final int MIN_RIGHT_WIDTH = 320;
+    static final int DIVIDER_SIZE = 8;
+
+    static int clampLeftWidth(int w) {
+        return Math.max(MIN_LEFT_WIDTH, Math.min(MAX_LEFT_WIDTH, w));
+    }
+
+    /** 清單 tooltip：完整名稱＋完整路徑（#1569）。 */
+    static String projectTooltip(Path p) {
+        String name = p.getFileName() == null ? p.toString() : p.getFileName().toString();
+        return "<html><b>" + escapeHtml(name) + "</b><br>" + escapeHtml(p.toString()) + "</html>";
+    }
+
+    static String escapeHtml(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
+    /** 把目前左側寬度存進外掛設定。 */
+    void rememberLeftWidth() {
+        int loc = split.getDividerLocation();
+        if (loc >= MIN_LEFT_WIDTH) {
+            prefs.putInt(GitToolsPrefs.LEFT_WIDTH, clampLeftWidth(loc));
+        }
+    }
+
+    /** 分隔線：Win95 灰底，中間一排凸起小點當拖曳把手，滑鼠移上去是左右箭頭游標。 */
+    static final class GripSplitPaneUI extends javax.swing.plaf.basic.BasicSplitPaneUI {
+        @Override
+        public javax.swing.plaf.basic.BasicSplitPaneDivider createDefaultDivider() {
+            return new javax.swing.plaf.basic.BasicSplitPaneDivider(this) {
+                @Override
+                public void paint(java.awt.Graphics g) {
+                    int w = getWidth();
+                    int h = getHeight();
+                    g.setColor(CandyTheme.PANEL);
+                    g.fillRect(0, 0, w, h);
+                    int cx = w / 2 - 1;
+                    int span = Math.min(h - 8, 60);
+                    int y0 = (h - span) / 2;
+                    for (int y = y0; y < y0 + span; y += 5) {
+                        g.setColor(java.awt.Color.WHITE);
+                        g.fillRect(cx - 1, y, 2, 2);
+                        g.setColor(CandyTheme.EDGE);
+                        g.fillRect(cx, y + 1, 2, 2);
+                    }
+                }
+
+                @Override
+                public void setBorder(javax.swing.border.Border b) {
+                    super.setBorder(null);
+                }
+            };
+        }
     }
 
     /** 同組按鈕取最寬的那個當共同大小。 */
@@ -815,6 +898,10 @@ public final class GitPanel extends JPanel {
 
     javax.swing.JTabbedPane tabsForTest() {
         return tabs;
+    }
+
+    javax.swing.JSplitPane splitForTest() {
+        return split;
     }
 
     CandyTextField commitFieldForTest() {
