@@ -5,6 +5,7 @@ import com.example.service.ClientUpdateDownloader;
 import com.example.service.ClientUpdateInstaller;
 import com.example.plugin.PluginFolder;
 import com.example.plugin.PluginSettingsCoordinator;
+import com.example.plugin.PluginUpdater;
 import com.example.plugin.PluginsManifest;
 import com.example.service.GithubReleaseUpdateCheck;
 import com.example.service.PluginUpdateSync;
@@ -349,7 +350,7 @@ final class AppClientUpdateUi {
                     result.failedLabels.add(entry.descriptor.name());
                     break;
                 } catch (IOException | RuntimeException e) {
-                    result.failedLabels.add(entry.descriptor.name());
+                    result.failedLabels.add(entry.descriptor.name() + "（" + PluginUpdater.shortReason(e) + "）");
                     if (app != null) {
                         app.appendLog("[警告] [外掛] 更新 " + label + " 失敗：" + e.getMessage());
                     }
