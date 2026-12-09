@@ -20,7 +20,7 @@ public class Issue1529ReleaseModeTest {
             assertFalse(p.releaseModeForTests());
             p.toggleReleaseModeForTests();
             assertTrue(p.releaseModeForTests());
-            assertEquals(10, p.releaseSpeciesButtonsForTests().size());
+            assertEquals(AquariumPanel.RELEASE_SPECIES.length, p.releaseSpeciesButtonsForTests().size());
             p.exitReleaseModeForTests();
             assertFalse(p.releaseModeForTests());
             p.toggleReleaseModeForTests();

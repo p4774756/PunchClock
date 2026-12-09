@@ -450,7 +450,14 @@ final class AquariumArt {
                     0.34 + 0.08 * Math.sin(time * 2.4 + s.phase));
         }
         int drawY = y;
-        if (onFloor) {
+        if (onFloor && s.lift > 0) {
+            // #1572 清道夫貼在左右玻璃上往上爬：頭朝上、肚子貼著玻璃
+            BufferedImage up = AquariumSprites.onGlass(img, s.wallSide);
+            int ux = s.wallSide < 0 ? x - 1 + (int) Math.round(up.getWidth() * scale / 2)
+                    : x + 1 - (int) Math.round(up.getWidth() * scale / 2);
+            AquariumSprites.blitCenteredScaledXY(g, up, ux, y, scale, scale);
+            drawY = y;
+        } else if (onFloor) {
             AquariumSprites.blitFeetScaled(g, img, x, floor + 1, scale);
             drawY = floor + 1 - (img == null ? 0 : (int) Math.round(img.getHeight() * scale / 2));
         } else if ("seahorse".equals(kind)) {

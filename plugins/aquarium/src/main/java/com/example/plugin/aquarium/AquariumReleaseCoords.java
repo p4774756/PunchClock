@@ -27,7 +27,8 @@ final class AquariumReleaseCoords {
         int hh = Math.max(1, h);
         double x = clamp(nx * ww, 3, ww - 4);
         double rawY = ny * hh;
-        boolean bottom = "shrimp".equals(species) || "crab".equals(species) || "snail".equals(species);
+        boolean bottom = "shrimp".equals(species) || "crab".equals(species) || "snail".equals(species)
+                || AquariumState.isCleaner(species);
         boolean jelly = "jelly".equals(species);
         double y;
         if (bottom) {
@@ -38,6 +39,11 @@ final class AquariumReleaseCoords {
             y = clamp(rawY, surface + 6, floor - 6);
         }
         return new double[] {x, y};
+    }
+
+    /** #1572 只能放在缸底沙地的物種（螺、米蝦）：放置預覽與落點都貼著沙地。 */
+    static boolean floorOnly(String species) {
+        return "nerite".equals(species) || "amano".equals(species);
     }
 
     private static double clamp(double v, double lo, double hi) {

@@ -346,7 +346,7 @@ public class AquariumLifeTest {
             AquariumPanel p = new AquariumPanel(() -> null, null);
             assertTrue(p.buttonTextsForTests().toString(), p.buttonTextsForTests().contains("放魚"));
             assertFalse(p.buttonTextsForTests().contains("吐泡泡"));
-            assertEquals(10, p.releaseSpeciesButtonsForTests().size());
+            assertEquals(AquariumPanel.RELEASE_SPECIES.length, p.releaseSpeciesButtonsForTests().size());
             p.release("clown");
             assertEquals("連上魚缸後就能放魚", p.quietTextForTests());
 
