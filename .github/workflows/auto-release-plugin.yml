@@ -53,6 +53,11 @@ jobs:
       DRY_RUN: ${{ inputs.dry_run }}
       ONLY_PLUGIN: ${{ inputs.plugin }}
     steps:
+      # 工具（plugin-auto-release.py）一律用預設分支最新版；要發版的 commit 另外選，避免選到還沒有這支腳本的舊 commit。
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Pick the commit to release from
         id: sha
         env:
@@ -70,11 +75,9 @@ jobs:
           if [[ -z "$SHA" ]]; then echo "找不到 main 上通過 Java CI 的 commit" >&2; exit 1; fi
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           echo "發版用的 commit：$SHA"
-
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ steps.sha.outputs.sha }}
-          fetch-depth: 0
+          cp scripts/plugin-auto-release.py "$RUNNER_TEMP/plugin-auto-release.py"
+          git fetch --tags --force --quiet origin
+          git checkout --quiet --detach "$SHA"
 
       - name: Plan
         id: plan
@@ -85,7 +88,7 @@ jobs:
           echo "最新主程式：$LATEST_CORE"
           gh release download plugins -p plugins.json -O work/plugins.json 2>/dev/null || echo "plugins Release 還沒有 plugins.json，當作空清單"
           set +e
-          python3 scripts/plugin-auto-release.py plan --manifest work/plugins.json --latest-core "$LATEST_CORE" \
+          python3 "$RUNNER_TEMP/plugin-auto-release.py" plan --manifest work/plugins.json --latest-core "$LATEST_CORE" \
             --only "$ONLY_PLUGIN" --json-out work/plan.json | tee work/plan.txt
           PLAN_RC="${PIPESTATUS[0]}"
           set -e
@@ -119,7 +122,7 @@ jobs:
           for item in "${TODO[@]}"; do
             read -r ID MODULE VERSION <<< "$item"
             TAG="plugin-${ID}-v${VERSION}"
-            python3 scripts/plugin-auto-release.py notes "$MODULE" "$VERSION" > "work/${ID}.notes.txt"
+            python3 "$RUNNER_TEMP/plugin-auto-release.py" notes "$MODULE" "$VERSION" > "work/${ID}.notes.txt"
             echo "=== $TAG"
             cat "work/${ID}.notes.txt"
             if [[ "$DRY_RUN" == "true" ]]; then
