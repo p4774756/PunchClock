@@ -127,14 +127,47 @@ public final class GitRunner {
                 break;
         }
         if (args.get(0).equals("stash") && args.size() > 1) {
-            String sub = args.get(1);
-            // 只剩切換分支「先暫存再切」會用到 stash push（#1545 拿掉手動 stash／stash pop）
-            if (!sub.equals("push")) {
-                throw new IllegalArgumentException("不允許的 stash 子命令：" + sub);
-            }
+            checkStashArgs(args);
         }
         if (args.get(0).equals("switch") || args.get(0).equals("checkout")) {
             checkSwitchArgs(args);
+        }
+    }
+
+    static final String STASH_LIST_FORMAT = "--format=%gd%x1f%ct%x1f%gs";
+    private static final java.util.regex.Pattern STASH_REF = java.util.regex.Pattern.compile("^stash@\\{\\d{1,4}\\}$");
+
+    /**
+     * stash：push（切換分支前暫存，既有）；#1585 起加上暫存清單的 list／show（只讀）與 apply／pop／drop（只能指定 stash@{N}）。
+     */
+    private static void checkStashArgs(List<String> args) {
+        String sub = args.get(1);
+        boolean ok;
+        switch (sub) {
+            case "push":
+                ok = true;
+                break;
+            case "list":
+                ok = args.size() == 3 && args.get(2).equals(STASH_LIST_FORMAT);
+                break;
+            case "apply":
+            case "pop":
+            case "drop":
+                ok = args.size() == 3 && STASH_REF.matcher(args.get(2)).matches();
+                break;
+            case "show":
+                // show -p [--include-untracked] --no-color stash@{N}
+                ok = args.size() >= 5 && args.size() <= 6 && args.get(2).equals("-p")
+                        && args.get(args.size() - 2).equals("--no-color")
+                        && STASH_REF.matcher(args.get(args.size() - 1)).matches()
+                        && (args.size() == 5 || args.get(3).equals("--include-untracked"));
+                break;
+            default:
+                ok = false;
+                break;
+        }
+        if (!ok) {
+            throw new IllegalArgumentException("不允許的 stash 參數：" + String.join(" ", args.subList(1, args.size())));
         }
     }
 

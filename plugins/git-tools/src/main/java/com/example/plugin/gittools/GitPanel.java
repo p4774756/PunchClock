@@ -54,6 +54,7 @@ public final class GitPanel extends JPanel {
     static final String STATUS_TAB = "狀態與操作";
     static final String HISTORY_TAB = "歷史";
     static final String BUILD_TAB = "建置指令";
+    static final String STASH_TAB = "暫存";
     static final String SYNC_GROUP = "同步";
     static final String PATCH_GROUP = "Patch 搬移";
     static final String COMMIT_HINT = "HEAD、分支名或 hash";
@@ -97,6 +98,9 @@ public final class GitPanel extends JPanel {
     private final GitHistoryPanel history;
     /** 「建置指令」分頁（#1571）。 */
     private final MavenPanel maven;
+    /** 「暫存」分頁（#1585）。 */
+    private final StashPanel stashPanel;
+    private boolean stashStale = true;
     private final javax.swing.JTabbedPane tabs = new javax.swing.JTabbedPane();
     /** 歷史分頁要不要重讀（換專案／重新整理後，等使用者切到歷史分頁才讀）。 */
     private boolean historyStale = true;
@@ -371,11 +375,17 @@ public final class GitPanel extends JPanel {
         maven.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
         tabs.addTab(BUILD_TAB, maven);
         tabs.setToolTipTextAt(2, "在這個專案執行 Maven 指令");
+        stashPanel = new StashPanel(git, this::appendLog, this::refresh);
+        stashPanel.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
+        tabs.addTab(STASH_TAB, stashPanel);
+        tabs.setToolTipTextAt(3, "列出 git stash，查看差異，套用、套用並刪除或刪除");
         tabs.setToolTipTextAt(0, "目前分支、未提交變更、同步與 patch");
         tabs.setToolTipTextAt(1, "提交歷史與分支線圖（只讀）");
         tabs.addChangeListener(e -> {
             if (tabs.getSelectedIndex() == 1) {
                 reloadHistoryIfStale();
+            } else if (tabs.getSelectedIndex() == 3) {
+                reloadStashIfStale();
             }
         });
 
@@ -679,6 +689,14 @@ public final class GitPanel extends JPanel {
         refresh(false);
     }
 
+    private void reloadStashIfStale() {
+        Path dir = projectList.getSelectedValue();
+        if (stashStale || !java.util.Objects.equals(dir, stashPanel.project())) {
+            stashStale = false;
+            stashPanel.setProject(dir);
+        }
+    }
+
     private Path mavenProject;
 
     /** 建置分頁跟著選中的專案走（換專案時，其他專案正在跑的建置繼續跑）。 */
@@ -695,6 +713,10 @@ public final class GitPanel extends JPanel {
         Path dir = projectList.getSelectedValue();
         markHistoryStale();
         syncMavenProject();
+        stashStale = true;
+        if (tabs.getSelectedIndex() == 3) {
+            reloadStashIfStale();
+        }
         if (dir == null) {
             setRepoActionsEnabled(false);
             return;
@@ -1307,7 +1329,12 @@ public final class GitPanel extends JPanel {
         worker.shutdownNow();
         diffWorker.shutdownNow();
         maven.stopAll();
+        stashPanel.stop();
         history.stop();
+    }
+
+    StashPanel stashForTest() {
+        return stashPanel;
     }
 
     MavenPanel mavenForTest() {
