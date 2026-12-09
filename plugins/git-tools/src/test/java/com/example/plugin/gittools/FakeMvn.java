@@ -26,7 +26,8 @@ public final class FakeMvn {
         out("[INFO] 目錄：" + new File(System.getProperty("user.dir")).getName());
         if (joined.contains("sleep")) {
             out("[INFO] 長時間建置中…");
-            String java = Paths.get(System.getProperty("java.home"), "bin", "java").toString();
+            boolean win = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win");
+            String java = Paths.get(System.getProperty("java.home"), "bin", win ? "java.exe" : "java").toString();
             Process child = new ProcessBuilder(java, "-cp", System.getProperty("java.class.path"),
                     FakeMvn.class.getName(), "--child").start();
             String pidFile = System.getenv("FAKE_MVN_CHILD_PID");
