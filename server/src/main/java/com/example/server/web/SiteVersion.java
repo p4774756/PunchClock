@@ -33,6 +33,26 @@ public final class SiteVersion {
         return c.substring(0, 7);
     }
 
+    /** RENDER_GIT_COMMIT 的完整 sha（小寫十六進位 40 碼）；格式不對就當沒有。 */
+    public static String fullCommit(Map<String, String> env) {
+        String raw = env == null ? null : env.get("RENDER_GIT_COMMIT");
+        if (raw == null) {
+            return "";
+        }
+        String c = raw.trim().toLowerCase(java.util.Locale.ROOT);
+        return c.matches("[0-9a-f]{7,64}") ? c : "";
+    }
+
+    /**
+     * #1578 部署確認用：GET /api/site-version 的內容。只有公開的 commit sha 與建置時間，沒有任何秘密；
+     * 本機開發沒有 commit 時 commit 為空字串。
+     */
+    public static Map<String, String> versionJson(Map<String, String> env, String buildIso) {
+        return Map.of(
+                "commit", fullCommit(env),
+                "buildTime", buildIso == null ? "" : buildIso);
+    }
+
     /** 「網站 c7479ab」；本機開發沒有 commit 時退回「網站 v4.0.0」。 */
     public static String label(String version, String commit) {
         if (commit != null && !commit.isEmpty()) {

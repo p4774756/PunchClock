@@ -89,6 +89,8 @@ class SelectTests(unittest.TestCase):
         self.assertEqual(out["run_notes"], "true")
         _, _, _, _, out = run(["scripts/check-dockerfile-modules.py"])
         self.assertEqual(out["run_docker_check"], "true")
+        mode, _, _, _, out = run(["scripts/verify-render-deploy.sh"])
+        self.assertEqual((mode, out["run_verify_deploy"], out["run_maven"]), ("none", "true", "false"))
         _, _, _, _, out = run(["scripts/ci-select-tests.py"])
         self.assertEqual(out["run_ci_select"], "true")
 

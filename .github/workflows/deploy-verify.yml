@@ -1,0 +1,78 @@
+name: Deploy verify
+
+# #1578 合併到 main 後，自動確認 Render 對這個 commit 的部署真的上線，並檢查網站版本與這個 commit 相符。
+#
+# 為什麼用 workflow_run 而不是 push：Render 服務設成「CI 通過後才部署」（autoDeployTrigger=checksPass），
+# 如果這個 workflow 在 push 時就開始、而且要等 Render 部署完才結束，Render 會等它、它又在等 Render，互相卡死。
+# 所以等 Java workflow 跑完且成功，再開始確認。
+#
+# 需要 repo secret RENDER_API_KEY；沒設就印提示後略過（不失敗）。設定方式見 docs/deploy-verify.md。
+on:
+  workflow_run:
+    workflows: ["Java"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "要確認的 commit sha（留空＝main 最新）"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-verify
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: verify render deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    env:
+      RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+      RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID || 'srv-d9qofonavr4c7380qdn0' }}
+      SITE_URL: ${{ vars.SITE_URL || 'https://ping-pong-server-jbot.onrender.com' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || inputs.sha || github.sha }}
+          fetch-depth: 2
+
+      - name: Decide what to verify
+        id: decide
+        env:
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          INPUT_SHA: ${{ inputs.sha }}
+        run: |
+          SHA="${RUN_SHA:-${INPUT_SHA:-$(git rev-parse HEAD)}}"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          if [ -z "$RENDER_API_KEY" ]; then
+            msg="沒有設定 repo secret RENDER_API_KEY，略過 Render 部署確認（設定方式見 docs/deploy-verify.md）"
+            echo "::notice::$msg"
+            { echo "### Render 部署確認"; echo; echo "- $msg"; } >> "$GITHUB_STEP_SUMMARY"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Render 服務的 build filter 是 server/**：沒動到這裡的 commit 不會觸發部署，不用等。
+          # workflow_dispatch 手動指定時一律檢查。
+          if [ "${{ github.event_name }}" = "workflow_run" ]; then
+            if ! git diff --name-only "$SHA^1" "$SHA" | grep -q '^server/'; then
+              msg="commit ${SHA:0:7} 沒有改到 server/，Render 不會部署，略過"
+              echo "::notice::$msg"
+              { echo "### Render 部署確認"; echo; echo "- $msg"; } >> "$GITHUB_STEP_SUMMARY"
+              echo "run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+
+      - name: Verify Render deploy
+        if: steps.decide.outputs.run == 'true'
+        env:
+          SHA: ${{ steps.decide.outputs.sha }}
+        run: bash scripts/verify-render-deploy.sh "$SHA"

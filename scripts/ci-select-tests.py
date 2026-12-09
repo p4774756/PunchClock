@@ -14,6 +14,8 @@
   run_hb_oki    true/false  scripts/oki-direct-heartbeat 自測
   run_notes     true/false  plugins-release-notes 自測
   run_docker_check true/false  check-dockerfile-modules 自測
+  run_ci_select    true/false  本腳本自測
+  run_verify_deploy true/false  verify-render-deploy.sh 自測
 
 判斷原則：不認得的路徑一律當成「要完整測試」，寧可慢也不漏測。
 """
@@ -38,6 +40,8 @@ SCRIPT_SELFTESTS = [
     ("scripts/plugins-release-notes", "run_notes"),
     ("scripts/check-dockerfile-modules", "run_docker_check"),
     ("scripts/test_check_dockerfile_modules", "run_docker_check"),
+    ("scripts/verify-render-deploy", "run_verify_deploy"),
+    ("scripts/test_verify_render_deploy", "run_verify_deploy"),
     # 這支自己的測試
     ("scripts/ci-select-tests", "run_ci_select"),
     ("scripts/test_ci_select_tests", "run_ci_select"),
@@ -53,7 +57,7 @@ NODE_SERVER_PATTERNS = (
     "server/src/main/resources/*",
     "server/*.js", "server/*.mjs",
 )
-FLAGS = ["run_node", "run_hb_dev", "run_hb_oki", "run_notes", "run_docker_check", "run_ci_select"]
+FLAGS = ["run_node", "run_hb_dev", "run_hb_oki", "run_notes", "run_docker_check", "run_ci_select", "run_verify_deploy"]
 
 
 def select(files, event, root="."):
