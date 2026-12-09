@@ -76,7 +76,9 @@ public final class PluginsManifestTool {
         for (int i = 6; i < args.length; i++) {
             plugins.add(Path.of(args[i]));
         }
-        String json = merge(baseJson, coreJson, args[4], "strict".equals(args[5]), plugins);
+        String notesDir = System.getProperty("syshelper.notes.dir", "");
+        String json = merge(baseJson, coreJson, args[4], "strict".equals(args[5]), plugins,
+                notesDir.isBlank() ? null : Path.of(notesDir));
         Files.writeString(Path.of(args[1]), json, StandardCharsets.UTF_8);
         System.out.println(json);
     }
@@ -87,6 +89,22 @@ public final class PluginsManifestTool {
      */
     static String merge(String baseJson, String coreJson, String baseUrl, boolean strict, List<Path> pluginJars)
             throws IOException {
+        return merge(baseJson, coreJson, baseUrl, strict, pluginJars, null);
+    }
+
+    /** 單一外掛更新說明的長度上限（字元）；清單檔有大小上限，說明不能撐大它。 */
+    static final int MAX_NOTES_CHARS = 600;
+
+    /**
+     * #1602 每個外掛各自保留自己最新版的說明：{@code plugins.json} 的外掛項目多一個選填的
+     * {@code notes}（繁中條列，換行分隔）。舊版 App 只讀已知欄位，多出來的 {@code notes} 不影響。
+     *
+     * <p>{@code notesDir} 裡的 {@code <id>@<版號>.md} 會寫進清單中該 id、該版號的項目（覆寫）；
+     * 沒有對應檔的項目：被新 jar 換掉的不帶舊說明，原樣保留的項目保留自己的 {@code notes}。
+     * 因此外掛發版只動自己那一項，主程式發版（keep）不動任何外掛說明。
+     */
+    static String merge(String baseJson, String coreJson, String baseUrl, boolean strict, List<Path> pluginJars,
+                        Path notesDir) throws IOException {
         String base = checkedBase(baseUrl);
         JsonObject coreRoot = object(coreJson, "core 清單");
         if (!coreRoot.has("core") || !coreRoot.get("core").isJsonObject()
@@ -140,9 +158,62 @@ public final class PluginsManifestTool {
         root.addProperty("schema", 1);
         root.add("core", coreRoot.getAsJsonObject("core").deepCopy());
         JsonArray array = new JsonArray();
-        entries.values().forEach(array::add);
+        for (JsonObject entry : entries.values()) {
+            applyNotes(entry, notesDir);
+            array.add(entry);
+        }
         root.add("plugins", array);
         return new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(root) + "\n";
+    }
+
+    private static void applyNotes(JsonObject entry, Path notesDir) throws IOException {
+        if (entry.has("notes") && entry.get("notes").isJsonPrimitive()) {
+            String kept = clipNotes(text(entry, "notes"));
+            if (kept.isEmpty()) {
+                entry.remove("notes");
+            } else {
+                entry.addProperty("notes", kept);
+            }
+        } else {
+            entry.remove("notes");
+        }
+        if (notesDir == null) {
+            return;
+        }
+        Path file = notesDir.resolve(text(entry, "id") + "@" + text(entry, "version") + ".md");
+        if (!Files.isRegularFile(file)) {
+            return;
+        }
+        String notes = clipNotes(Files.readString(file, StandardCharsets.UTF_8));
+        if (notes.isEmpty()) {
+            return;
+        }
+        entry.addProperty("notes", notes);
+    }
+
+    /** 整理說明：統一換行、去掉前後空白與空行，超過上限就在行尾截斷。 */
+    static String clipNotes(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder();
+        for (String line : raw.replace("\r\n", "\n").replace('\r', '\n').split("\n")) {
+            String t = line.stripTrailing();
+            if (t.isBlank()) {
+                continue;
+            }
+            if (out.length() > 0) {
+                out.append('\n');
+            }
+            out.append(t.strip());
+        }
+        String text = out.toString();
+        if (text.length() <= MAX_NOTES_CHARS) {
+            return text;
+        }
+        String cut = text.substring(0, MAX_NOTES_CHARS);
+        int nl = cut.lastIndexOf('\n');
+        return (nl > 0 ? cut.substring(0, nl) : cut).strip();
     }
 
     private static String checkedBase(String baseUrl) throws IOException {

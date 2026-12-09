@@ -80,6 +80,9 @@ public final class PluginSettingsPanel extends JPanel {
     /** #1512 有新版的外掛：id → 新版版號（例如 {@code v1.2.0}）。 */
     private final Map<String, String> pluginUpdates = new LinkedHashMap<>();
     private final Map<String, CandyButton> updateButtons = new LinkedHashMap<>();
+    /** #1602 有新版的外掛各自的更新說明（清單 notes 欄位，換行分隔的條列）。 */
+    private final Map<String, String> pluginUpdateNotes = new LinkedHashMap<>();
+    private final Map<String, JLabel> updateNoteLabels = new LinkedHashMap<>();
     private final CandyButton installAllButton = new CandyButton(INSTALL_ALL_LABEL, CandyButton.Variant.SECONDARY,
             CandyButton.Size.COMPACT);
     private final List<String> availableIds = new ArrayList<>();
@@ -215,6 +218,7 @@ public final class PluginSettingsPanel extends JPanel {
         removeButtons.clear();
         relaunchButtons.clear();
         updateButtons.clear();
+        updateNoteLabels.clear();
         statusTexts.clear();
         officialPluginIds.clear();
         backgroundIds.clear();
@@ -321,6 +325,22 @@ public final class PluginSettingsPanel extends JPanel {
      * 2 個以上時上方出現「全部更新」。傳空就是全部清掉。
      */
     public void setPluginUpdates(Map<String, String> versions) {
+        setPluginUpdates(versions, Map.of());
+    }
+
+    /**
+     * #1602 同上，另外帶每個外掛自己的更新說明（id → 繁中條列，換行分隔）。有說明的列在下方多一段安靜的小字，
+     * 只顯示「該外掛」這個新版的重點；沒有說明的列照舊。
+     */
+    public void setPluginUpdates(Map<String, String> versions, Map<String, String> notes) {
+        pluginUpdateNotes.clear();
+        if (notes != null) {
+            notes.forEach((id, text) -> {
+                if (text != null && !text.isBlank()) {
+                    pluginUpdateNotes.put(id, text.strip());
+                }
+            });
+        }
         pluginUpdates.clear();
         if (versions != null) {
             for (Map.Entry<String, String> e : versions.entrySet()) {
@@ -335,6 +355,7 @@ public final class PluginSettingsPanel extends JPanel {
     public void clearPluginUpdates(java.util.Collection<String> ids) {
         if (ids != null) {
             ids.forEach(pluginUpdates::remove);
+            ids.forEach(pluginUpdateNotes::remove);
         }
         refreshUpdateControls();
     }
@@ -358,7 +379,51 @@ public final class PluginSettingsPanel extends JPanel {
             e.getValue().setVisible(pluginUpdates.containsKey(e.getKey()));
             e.getValue().setEnabled(!updatesBusy);
         }
+        refreshUpdateNotes();
         refreshVersionLabels();
+    }
+
+    private void refreshUpdateNotes() {
+        for (Map.Entry<String, JLabel> e : updateNoteLabels.entrySet()) {
+            String id = e.getKey();
+            String text = pluginUpdates.containsKey(id) ? pluginUpdateNotes.get(id) : null;
+            JLabel label = e.getValue();
+            if (text == null) {
+                label.setText("");
+                label.setVisible(false);
+            } else {
+                label.setText(updateNotesHtml(pluginUpdates.get(id), text));
+                label.setVisible(true);
+            }
+        }
+    }
+
+    /** 「vX.Y.Z 更新內容」加條列；條列前的 - 或 • 去掉改用統一的圓點縮排。 */
+    static String updateNotesHtml(String version, String notes) {
+        StringBuilder html = new StringBuilder("<html>");
+        String v = version == null || version.isBlank() ? "新版" : version.trim();
+        html.append(escapeHtml(v)).append(" 更新內容");
+        for (String line : notes.split("\\R")) {
+            String t = line.strip();
+            if (t.isEmpty()) {
+                continue;
+            }
+            if (t.startsWith("- ") || t.startsWith("* ") || t.startsWith("\u2022")) {
+                t = t.substring(t.startsWith("\u2022") ? 1 : 2).strip();
+            }
+            html.append("<br>\u00b7 ").append(escapeHtml(t));
+        }
+        return html.append("</html>").toString();
+    }
+
+    private static String escapeHtml(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
+    /** 測試用：這個外掛列目前顯示的更新說明（沒顯示回空字串）。 */
+    public String updateNoteTextFor(String id) {
+        JLabel label = updateNoteLabels.get(id);
+        return label != null && label.isVisible() ? label.getText() : "";
     }
 
     public CandyButton updateButtonFor(String id) {
@@ -773,6 +838,21 @@ public final class PluginSettingsPanel extends JPanel {
             hint.setAlignmentX(LEFT_ALIGNMENT);
             hint.setBorder(new javax.swing.border.EmptyBorder(0, checkboxSlotWidth() + 4, 0, 0));
             row.add(hint);
+        }
+        // #1602 有新版時，在這一列下方顯示該外掛自己的更新說明（平常隱藏）。
+        JLabel updateNote = new CompactShellPanels.WrappingLabel("").trackWidth();
+        updateNote.setName("pluginUpdateNote-" + id);
+        updateNote.setFont(UiFonts.chinesePlain(12));
+        updateNote.setForeground(NightTheme.MUTED);
+        updateNote.setAlignmentX(LEFT_ALIGNMENT);
+        updateNote.setBorder(new javax.swing.border.EmptyBorder(2, checkboxSlotWidth() + 4, 2, 0));
+        updateNote.setVisible(false);
+        updateNoteLabels.put(id, updateNote);
+        row.add(updateNote);
+        String pendingNotes = pluginUpdates.containsKey(id) ? pluginUpdateNotes.get(id) : null;
+        if (pendingNotes != null) {
+            updateNote.setText(updateNotesHtml(pluginUpdates.get(id), pendingNotes));
+            updateNote.setVisible(true);
         }
         return row;
     }
