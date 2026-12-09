@@ -856,7 +856,13 @@ public class App extends JFrame {
         panel.setCatalogStatus("正在檢查…");
         clientUpdateUi.checkPlugins(check -> {
             java.util.Map<String, String> versions = new java.util.LinkedHashMap<>();
-            check.updates.forEach((id, entry) -> versions.put(id, entry.descriptor.version()));
+            java.util.Map<String, String> notes = new java.util.LinkedHashMap<>();
+            check.updates.forEach((id, entry) -> {
+                versions.put(id, entry.descriptor.version());
+                if (!entry.notes.isBlank()) {
+                    notes.put(id, entry.notes);
+                }
+            });
             panel.setUpdatesBusy(false);
             panel.setCatalog(check.snapshot.rows, this::onPluginToggled);
             rewirePluginPanelHandlers(panel, external);
@@ -867,7 +873,7 @@ public class App extends JFrame {
                 }
             }
             panel.setPendingRemoval(pending);
-            panel.setPluginUpdates(versions);
+            panel.setPluginUpdates(versions, notes);
             panel.setCatalogStatus(check.statusText());
             for (String id : panel.pluginIds()) {
                 panel.setPluginEnabled(id, pluginManager.isEnabled(id));

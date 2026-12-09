@@ -3,7 +3,8 @@
 # - push tag plugin-<id>-v<版號>（例如 plugin-pdf-tagger-v1.2.0）：只建這個外掛，
 #   pom 的 syshelper.plugin.version 必須等於 tag 版號；jar 以帶版號的檔名上傳到固定的 plugins Release，
 #   再合併更新那裡的 plugins.json（其他外掛保留、core 區段照抄最新主程式 Release）。
-#   annotated tag 的訊息會寫進 plugins Release 說明的「最近一次更新」。
+#   annotated tag 的訊息（繁中條列）會寫進 plugins.json 這個外掛項目的 notes 欄位（#1602），
+#   plugins Release 說明依各外掛的 notes 分段顯示；其他外掛的說明原樣保留。
 # - workflow_dispatch：plugin 填外掛 id（用所選分支的 pom 版號發版）；
 #   填 all 則把最新主程式 Release 附的外掛全部同步到 plugins Release（第一次建立或修復用）。
 # - 絕不建立或改動 latest Release；主程式照舊用 v* tag（package-desktop.yml）。
@@ -55,10 +56,8 @@ jobs:
             fi
             ID="${BASH_REMATCH[1]}"; TAG_VERSION="${BASH_REMATCH[2]}"
             git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
-            git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.txt"
           else
             ID="$(printf '%s' "$INPUT_PLUGIN" | tr -d '[:space:]')"; TAG_VERSION=""
-            : > "$RUNNER_TEMP/notes.txt"
           fi
           if [[ ! "$ID" =~ ^[a-z0-9][a-z0-9._-]*$ ]]; then echo "外掛 id 不正確：$ID" >&2; exit 1; fi
           echo "PLUGIN_ID=$ID" >> "$GITHUB_ENV"
@@ -139,7 +138,6 @@ jobs:
           else
             echo "沒有要上傳的 jar（清單已是這些版本）"
           fi
-          export PLUGIN_RELEASE_NOTES="$(cat "$RUNNER_TEMP/notes.txt")"
           bash scripts/plugins-release-merge.sh "$TOOL" work/core.json "$FIXED_BASE" "$MERGE_MODE" work/out/*.jar
 
       - name: Verify
