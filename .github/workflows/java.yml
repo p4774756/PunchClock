@@ -6,46 +6,80 @@ on:
 
 jobs:
   test:
+    # job 名稱不能改（分支保護的必要檢查）；精簡模式下沒要跑的步驟會略過，job 仍回報成功。
     name: mvn test
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # #1580 PR 只跑有改到的模組；push 到 main、手動觸發、或改到核心／建置檔時一律完整測試。
+      # 規則與測試在 scripts/ci-select-tests.py；選了什麼、為什麼會寫在 job 摘要。
+      - name: Select tests
+        id: select
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          : > "$RUNNER_TEMP/changed.txt"
+          if [ "$EVENT" = "pull_request" ]; then
+            git diff --name-only "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/changed.txt" || : > "$RUNNER_TEMP/changed.txt"
+          fi
+          python3 scripts/ci-select-tests.py --event "$EVENT" --files-from "$RUNNER_TEMP/changed.txt" \
+            --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/setup-java@v4
+        if: steps.select.outputs.run_maven == 'true'
         with:
           distribution: temurin
           java-version: '11'
           cache: maven
 
       - uses: actions/setup-node@v4
+        if: steps.select.outputs.run_node == 'true' || steps.select.outputs.run_maven == 'true'
         with:
           node-version: '22'
 
       - name: Python deps (secretary sprite alpha checks)
+        if: steps.select.outputs.run_maven == 'true'
         run: pip install pillow numpy
 
       - name: Maven test
+        if: steps.select.outputs.run_maven == 'true'
         env:
           NODE_BINARY: node
-        run: mvn -B -Djava.awt.headless=true test
+          MVN_ARGS: ${{ steps.select.outputs.mvn_args }}
+        # 完整模式 MVN_ARGS 為空；精簡模式例如 "-pl plugins/git-tools -am"（-am 會連它依賴的模組一起測）。
+        run: mvn -B -Djava.awt.headless=true test $MVN_ARGS
 
       - name: Office layout node tests
+        if: steps.select.outputs.run_node == 'true'
         # 場景測試會載入 three.js；限制平行數避免跟立繪檢查搶 CPU。
         # timeout 90s 只是保險，#971 已改掉巢狀 data URL 的載入瓶頸。
         run: node --test --test-concurrency=2 --test-timeout=90000 server/src/test/js/*.test.mjs
 
       - name: Dev heartbeat selftest
+        if: steps.select.outputs.run_hb_dev == 'true'
         run: sh scripts/dev-heartbeat-selftest.sh
 
       - name: Oki-direct heartbeat selftest
+        if: steps.select.outputs.run_hb_oki == 'true'
         run: sh scripts/oki-direct-heartbeat-selftest.sh
 
       - name: Plugins release notes selftest
+        if: steps.select.outputs.run_notes == 'true'
         run: bash scripts/plugins-release-notes-selftest.sh
 
       - name: Dockerfile module check selftest
+        if: steps.select.outputs.run_docker_check == 'true'
         run: python3 scripts/test_check_dockerfile_modules.py
+
+      - name: CI test selection selftest
+        if: steps.select.outputs.run_ci_select == 'true'
+        run: python3 scripts/test_ci_select_tests.py
 
   docker-build:
     name: docker build (server)

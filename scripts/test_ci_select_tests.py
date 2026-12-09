@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""#1580 ci-select-tests.py 的單元測試。"""
+import importlib.util
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("sel", HERE / "ci-select-tests.py")
+sel = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(sel)
+
+ROOT = HERE.parent
+
+
+def run(files, event="pull_request"):
+    mode, modules, flags, reasons = sel.select(files, event, str(ROOT))
+    return mode, modules, flags, reasons, sel.render(mode, modules, flags)
+
+
+class SelectTests(unittest.TestCase):
+    def test_single_plugin_only_runs_that_plugin(self):
+        mode, mods, flags, _, out = run(["plugins/git-tools/src/test/java/A.java", "plugins/git-tools/pom.xml"])
+        self.assertEqual(mode, "selective")
+        self.assertEqual(mods, ["plugins/git-tools"])
+        self.assertEqual(out["mvn_args"], "-pl plugins/git-tools -am")
+        self.assertEqual(out["run_maven"], "true")
+        self.assertEqual(out["run_node"], "false")
+        self.assertEqual(out["run_hb_dev"], "false")
+
+    def test_two_plugins(self):
+        _, mods, _, _, out = run(["plugins/git-tools/a", "plugins/quote/b"])
+        self.assertEqual(out["mvn_args"], "-pl plugins/git-tools,plugins/quote -am")
+
+    def test_plugin_api_runs_full(self):
+        mode, _, _, _, out = run(["plugin-api/src/test/java/X.java"])
+        self.assertEqual(mode, "full")
+        self.assertEqual(out["mvn_args"], "")
+        self.assertEqual(out["run_maven"], "true")
+        self.assertEqual(out["run_node"], "true")
+
+    def test_full_triggers(self):
+        for f in ["pom.xml", "shared/src/main/java/A.java", "client/src/main/java/A.java",
+                  "client-dist/pom.xml", ".github/workflows/java.yml", "plugins/pom.xml",
+                  "plugins/plugin-manifest/syshelper-plugin.properties", "scripts/package-desktop-jlink-jpackage.sh",
+                  "something-unknown/file.txt"]:
+            with self.subTest(f=f):
+                self.assertEqual(run([f, "plugins/git-tools/x"])[0], "full")
+
+    def test_mixed_plugin_and_core_is_full(self):
+        self.assertEqual(run(["plugins/git-tools/x", "client/src/A.java"])[0], "full")
+
+    def test_push_and_other_events_are_full(self):
+        for ev in ["push", "workflow_dispatch", "schedule"]:
+            with self.subTest(ev=ev):
+                mode, _, flags, _, out = run(["plugins/git-tools/x"], ev)
+                self.assertEqual(mode, "full")
+                self.assertTrue(all(flags.values()))
+
+    def test_empty_file_list_is_full(self):
+        self.assertEqual(run([])[0], "full")
+        self.assertEqual(run(["", "  "])[0], "full")
+
+    def test_docs_only_skips_maven(self):
+        mode, _, _, _, out = run(["docs/a.md", "README.md", "AGENTS.md"])
+        self.assertEqual(mode, "none")
+        self.assertEqual(out["run_maven"], "false")
+        self.assertEqual(out["run_node"], "false")
+
+    def test_server_java_runs_server_without_node(self):
+        mode, mods, flags, _, out = run(["server/src/main/java/com/example/A.java"])
+        self.assertEqual((mode, mods), ("selective", ["server"]))
+        self.assertEqual(out["run_node"], "false")
+
+    def test_server_frontend_runs_node(self):
+        _, _, _, _, out = run(["server/src/main/resources/static/app.js"])
+        self.assertEqual(out["run_node"], "true")
+        _, _, _, _, out = run(["server/src/test/js/office.test.mjs"])
+        self.assertEqual(out["run_node"], "true")
+        self.assertEqual(out["mvn_args"], "-pl server -am")
+
+    def test_script_selftests(self):
+        mode, _, _, _, out = run(["scripts/dev-heartbeat.sh"])
+        self.assertEqual(mode, "none")
+        self.assertEqual((out["run_hb_dev"], out["run_hb_oki"], out["run_maven"]), ("true", "false", "false"))
+        _, _, _, _, out = run(["scripts/oki-direct-heartbeat.sh"])
+        self.assertEqual((out["run_hb_dev"], out["run_hb_oki"]), ("false", "true"))
+        _, _, _, _, out = run(["scripts/plugins-release-notes.sh"])
+        self.assertEqual(out["run_notes"], "true")
+        _, _, _, _, out = run(["scripts/check-dockerfile-modules.py"])
+        self.assertEqual(out["run_docker_check"], "true")
+        _, _, _, _, out = run(["scripts/ci-select-tests.py"])
+        self.assertEqual(out["run_ci_select"], "true")
+
+    def test_release_merge_script_needs_no_maven(self):
+        self.assertEqual(run(["scripts/plugins-release-merge.sh"])[0], "none")
+
+    def test_removed_plugin_module_is_full(self):
+        mode, _, _, reasons, _ = run(["plugins/no-such-plugin/src/A.java"])
+        self.assertEqual(mode, "full")
+
+    def test_plugin_plus_script_selftest(self):
+        mode, mods, _, _, out = run(["plugins/quote/x", "scripts/oki-direct-heartbeat-selftest.sh"])
+        self.assertEqual((mode, mods, out["run_hb_oki"]), ("selective", ["plugins/quote"], "true"))
+
+    def test_summary_and_cli(self):
+        with tempfile.TemporaryDirectory() as d:
+            files = Path(d) / "files.txt"
+            files.write_text("plugins/git-tools/x\n")
+            out, summary = Path(d) / "out", Path(d) / "sum.md"
+            sel.main(["--event", "pull_request", "--files-from", str(files),
+                      "--github-output", str(out), "--summary", str(summary)])
+            self.assertIn("mvn_args=-pl plugins/git-tools -am", out.read_text())
+            text = summary.read_text()
+            self.assertIn("plugins/git-tools", text)
+            self.assertIn("原因", text)
+
+
+if __name__ == "__main__":
+    unittest.main()
