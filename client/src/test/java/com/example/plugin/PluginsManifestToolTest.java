@@ -139,4 +139,91 @@ public class PluginsManifestToolTest {
             // ok
         }
     }
+
+    // ===== #1602 每個外掛各自保留最新版的說明 =====
+
+    private static String entryWithNotes(String id, String version, String notes) {
+        String e = entry(id, version, "a".repeat(64));
+        return e.substring(0, e.length() - 1) + ",\"notes\":" + new com.google.gson.Gson().toJson(notes) + "}";
+    }
+
+    private Path notesDirWith(String... idVersionNotes) throws Exception {
+        Path dir = Files.createTempDirectory(tmp.getRoot().toPath(), "notes");
+        for (int i = 0; i < idVersionNotes.length; i += 2) {
+            Files.writeString(dir.resolve(idVersionNotes[i] + ".md"), idVersionNotes[i + 1]);
+        }
+        return dir;
+    }
+
+    private Path jar(String id, String name, String version) throws Exception {
+        Path jar = tmp.getRoot().toPath().resolve("syshelper-plugin-" + id + "-" + version + ".jar");
+        PluginJars.write(jar, id, name, version, "4.0.0", PluginApi.VERSION);
+        return jar;
+    }
+
+    @Test
+    public void consecutivePluginReleasesEachKeepOwnNotes() throws Exception {
+        String first = PluginsManifestTool.merge("", CORE_JSON, FIXED_BASE, true, List.of(jar("quote", "行情", "1.2.0")),
+                notesDirWith("quote@1.2.0", "- 行情：選取列看得清楚\n- 行情：修正漲跌色\n"));
+        String second = PluginsManifestTool.merge(first, CORE_JSON, FIXED_BASE, true,
+                List.of(jar("pdf-tagger", "PDF 標籤", "1.3.0")), notesDirWith("pdf-tagger@1.3.0", "- PDF：新增標籤匯出"));
+        PluginsManifest m = PluginsManifest.parse(second);
+        assertEquals(2, m.plugins().size());
+        assertEquals("後發版的外掛不蓋掉前一個", "- 行情：選取列看得清楚\n- 行情：修正漲跌色", m.plugins().get(0).notes);
+        assertEquals("- PDF：新增標籤匯出", m.plugins().get(1).notes);
+    }
+
+    @Test
+    public void pluginUpgradeReplacesNotesAndDoesNotCarryOldOnes() throws Exception {
+        String base = baseWith(entryWithNotes("quote", "1.1.0", "- 舊版說明"));
+        String noNotes = PluginsManifestTool.merge(base, CORE_JSON, FIXED_BASE, true, List.of(jar("quote", "行情", "1.2.0")),
+                notesDirWith());
+        assertEquals("升版但沒有說明檔：不沿用舊版說明", "", PluginsManifest.parse(noNotes).plugins().get(0).notes);
+        assertFalse(noNotes.contains("舊版說明"));
+        String withNotes = PluginsManifestTool.merge(base, CORE_JSON, FIXED_BASE, true,
+                List.of(jar("quote", "行情", "1.2.0")), notesDirWith("quote@1.2.0", "- 新版說明"));
+        assertEquals("- 新版說明", PluginsManifest.parse(withNotes).plugins().get(0).notes);
+    }
+
+    @Test
+    public void coreSyncKeepsEveryPluginNotes() throws Exception {
+        String base = baseWith(entryWithNotes("quote", "1.2.0", "- 行情說明"), entryWithNotes("taiwan-id", "1.0.0", "- 身分證說明"));
+        String coreBase = "https://github.com/p4774756/PunchClock/releases/download/v4.4.32/";
+        // 主程式發版（keep）帶一顆版號較舊的 quote：保留清單原本的項目與說明
+        String json = PluginsManifestTool.merge(base, CORE_JSON, coreBase, false, List.of(jar("quote", "行情", "1.1.0")), null);
+        PluginsManifest m = PluginsManifest.parse(json);
+        assertEquals("- 行情說明", m.plugins().get(0).notes);
+        assertEquals("- 身分證說明", m.plugins().get(1).notes);
+        assertEquals("4.4.32", m.coreVersion());
+    }
+
+    @Test
+    public void legacyManifestWithoutNotesGetsNotesBackfilledFromTags() throws Exception {
+        String base = baseWith(entry("quote", "1.2.0", "b".repeat(64)), entry("taiwan-id", "1.0.0", "a".repeat(64)));
+        String json = PluginsManifestTool.merge(base, CORE_JSON, FIXED_BASE, false, List.of(),
+                notesDirWith("quote@1.2.0", "- 從 tag 補上的說明", "quote@1.0.0", "- 舊版本不會套用"));
+        PluginsManifest m = PluginsManifest.parse(json);
+        assertEquals("- 從 tag 補上的說明", m.plugins().get(0).notes);
+        assertEquals("沒有對應 tag 的項目維持沒有說明", "", m.plugins().get(1).notes);
+    }
+
+    @Test
+    public void notesAreClippedAndOldClientsStillParseManifest() throws Exception {
+        StringBuilder many = new StringBuilder();
+        for (int i = 0; i < 100; i++) {
+            many.append("- 第 ").append(i).append(" 條很長很長很長很長很長很長的說明文字\n\n");
+        }
+        String json = PluginsManifestTool.merge("", CORE_JSON, FIXED_BASE, true, List.of(jar("quote", "行情", "1.2.0")),
+                notesDirWith("quote@1.2.0", many.toString()));
+        String notes = PluginsManifest.parse(json).plugins().get(0).notes;
+        assertTrue(notes.length() <= PluginsManifestTool.MAX_NOTES_CHARS);
+        assertFalse("不留空行", notes.contains("\n\n"));
+        assertTrue(notes.startsWith("- 第 0 條"));
+        // 舊核心只讀已知欄位：把 notes 拿掉後其餘欄位完全相同
+        com.google.gson.JsonObject withNotes = com.google.gson.JsonParser.parseString(json).getAsJsonObject();
+        com.google.gson.JsonObject plugin = withNotes.getAsJsonArray("plugins").get(0).getAsJsonObject();
+        assertTrue(plugin.has("notes"));
+        assertTrue(plugin.has("sha256") && plugin.has("url") && plugin.has("version"));
+        assertEquals("", PluginsManifest.parse(baseWith(entry("quote", "1.0.0", "b".repeat(64)))).plugins().get(0).notes);
+    }
 }

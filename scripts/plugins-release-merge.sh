@@ -11,7 +11,7 @@
 #   keep       主程式發版順手同步：遇到上述情況保留清單原本的項目
 #
 # 會：確保 plugins Release 存在（不標 latest）→ 下載目前清單 → 合併 → 上傳 plugins.json
-#     → 依清單改寫 Release 說明（「最近一次更新」區保留） → 確認 latest 仍是主程式 Release。外掛 jar 由呼叫端自行先上傳。
+#     → 依清單改寫 Release 說明（每個外掛各自一段最新說明） → 確認 latest 仍是主程式 Release。外掛 jar 由呼叫端自行先上傳。
 set -euo pipefail
 
 TOOL="${1:?tool.jar}"
@@ -45,27 +45,25 @@ if ! gh release download "$TAG" "${REPO_ARGS[@]}" -p plugins.json -O "$BASE_JSON
   BASE_JSON="-"
 fi
 
+# #1602 每個外掛各自的最新說明：把 plugin-<id>-v<版號> tag 訊息整理成 <id>@<版號>.md，
+# 合併時寫進 plugins.json 對應項目的 notes 欄位（只動這次留下來的版本；其他項目保留自己原本的 notes）。
+NOTES_DIR="$WORK/notes"
+mkdir -p "$NOTES_DIR"
+git fetch --tags --force --quiet origin >/dev/null 2>&1 || true
+bash "$(dirname "${BASH_SOURCE[0]}")/plugins-release-notes-from-tags.sh" "$NOTES_DIR"
+
 OUT="$WORK/plugins.json"
-java -cp "$TOOL" com.example.plugin.PluginsManifestTool merge "$OUT" "$BASE_JSON" "$CORE_JSON" \
-  "$BASE_URL" "$MODE" "$@" >/dev/null
+java -Dsyshelper.notes.dir="$NOTES_DIR" -cp "$TOOL" com.example.plugin.PluginsManifestTool merge "$OUT" "$BASE_JSON" \
+  "$CORE_JSON" "$BASE_URL" "$MODE" "$@" >/dev/null
 jq -e '.core.version and (.plugins | type == "array")' "$OUT" >/dev/null
 cat "$OUT"
 
 gh release upload "$TAG" "${REPO_ARGS[@]}" "$OUT" --clobber
 
-# 說明文字分區（#1579）：目前版本每次重新產生；「最近一次更新」只有帶 PLUGIN_RELEASE_NOTES 才改，
-# 否則沿用現有說明裡的那一區（舊說明沒有標記時自動遷移）。
-OLD_NOTES="$WORK/old-notes.md"
-if ! gh release view "$TAG" "${REPO_ARGS[@]}" --json body -q .body > "$OLD_NOTES" 2>/dev/null; then
-  : > "$OLD_NOTES"
-fi
-VERSIONS="$WORK/versions.md"
-{
-  jq -r '"- 主程式 " + .core.version' "$OUT"
-  jq -r '.plugins[] | "- " + (.name // .id) + "（" + .id + "）" + .version' "$OUT"
-} > "$VERSIONS"
+# 說明文字完全由 plugins.json 產生（#1602）：每個外掛各自一段最新說明，加上目前版本。
+# 主程式發版只換 core 區段與較新的外掛，其他外掛的 notes 原樣保留（延續 #1579）。
 NOTES="$WORK/notes.md"
-bash "$(dirname "${BASH_SOURCE[0]}")/plugins-release-notes.sh" "$OLD_NOTES" "$VERSIONS" > "$NOTES"
+bash "$(dirname "${BASH_SOURCE[0]}")/plugins-release-notes.sh" "$OUT" > "$NOTES"
 gh release edit "$TAG" "${REPO_ARGS[@]}" --notes-file "$NOTES" >/dev/null
 
 # 固定 Release 絕不能變成 latest（App 與網站靠 latest 找主程式）。

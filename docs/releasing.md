@@ -20,6 +20,9 @@ SysHelper 分成**主程式**和**外掛**兩種發版。外掛可以自己發�
    - 確認 tag 版號等於 pom 版號，只建那一個外掛；
    - 把 jar 以帶版號的檔名（例如 `syshelper-plugin-pdf-tagger-1.2.0.jar`）上傳到固定的 [`plugins` Release](https://github.com/p4774756/PunchClock/releases/tag/plugins)；
    - 合併更新那裡的 `plugins.json`：其他外掛保留，`core` 區段照抄最新主程式 Release 的清單；
+   - tag 訊息寫進 `plugins.json` 這個外掛項目的 `notes` 欄位（#1602）：每個外掛各自保留自己最新版的說明，不會被別的外掛發版蓋掉；
+     `plugins` Release 頁面依外掛分段顯示，App 的「設定 → 外掛」按「檢查更新」後，有新版的外掛列下方會顯示該外掛自己的說明。
+     主程式發版不動任何外掛說明；舊清單沒有 `notes` 的項目，合併時會依 `plugin-<id>-v<版號>` tag 訊息自動補上；舊版 App 不認得 `notes` 欄位，行為不變；
    - 不會建立或改動 latest Release。
 4. 檢查：<https://github.com/p4774756/PunchClock/releases/download/plugins/plugins.json> 出現新版號；開連線的 App 透過網站 `/api/client-update/plugins.json`，約 3 分鐘內就看得到。
 

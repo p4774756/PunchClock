@@ -19,7 +19,7 @@ import java.util.List;
  *     {"id": "pdf-tagger", "name": "PDF 標籤", "version": "1.0.0", "minCoreVersion": "4.0.0",
  *      "apiVersion": 2, "file": "syshelper-plugin-pdf-tagger.jar",
  *      "url": "https://github.com/…/releases/download/v4.5.0/syshelper-plugin-pdf-tagger.jar",
- *      "sha256": "…", "size": 4567890}
+ *      "sha256": "…", "size": 4567890, "notes": "- 這一版的繁中重點\n- …"}   // notes 選填（#1602）
  *   ]
  * }
  * </pre>
@@ -34,12 +34,19 @@ public final class PluginsManifest {
         public final String url;
         public final String sha256;
         public final long size;
+        /** #1602 這個外掛這一版的更新說明（繁中條列，換行分隔）；清單沒寫就是空字串。 */
+        public final String notes;
 
         public Entry(PluginDescriptor descriptor, String url, String sha256, long size) {
+            this(descriptor, url, sha256, size, "");
+        }
+
+        public Entry(PluginDescriptor descriptor, String url, String sha256, long size, String notes) {
             this.descriptor = descriptor;
             this.url = url;
             this.sha256 = sha256;
             this.size = size;
+            this.notes = notes == null ? "" : notes;
         }
     }
 
@@ -105,7 +112,8 @@ public final class PluginsManifest {
                 String minCore = text(p, "minCoreVersion");
                 int api = (int) longValue(p, "apiVersion");
                 entries.add(new Entry(new PluginDescriptor(id, text(p, "name"), version,
-                        PluginDescriptor.isValidVersion(minCore) ? minCore : "", api <= 0 ? 1 : api), url, sha, size));
+                        PluginDescriptor.isValidVersion(minCore) ? minCore : "", api <= 0 ? 1 : api), url, sha, size,
+                        text(p, "notes")));
             }
         }
         return new PluginsManifest(coreVersion, coreDigest, entries);
