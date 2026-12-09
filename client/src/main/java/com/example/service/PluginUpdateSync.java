@@ -210,6 +210,11 @@ public final class PluginUpdateSync {
         return new PluginUpdater(folder, downloader, log).availableUpdates(manifest, coreVersion);
     }
 
+    /** #1581 新版需要較新主程式（或外掛 API）的已安裝外掛。 */
+    public java.util.List<PluginsManifest.Entry> needsNewerCore(PluginsManifest manifest, String coreVersion) {
+        return new PluginUpdater(folder, downloader, log).needsNewerCore(manifest, coreVersion);
+    }
+
     /** #1512 外掛頁「更新」：下載單一外掛，下次啟動套用。 */
     public void update(PluginsManifest.Entry entry) throws IOException, InterruptedException {
         new PluginUpdater(folder, downloader, log).update(entry);

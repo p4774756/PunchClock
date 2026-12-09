@@ -1,6 +1,5 @@
 package com.example.plugin.peers;
 
-import com.example.plugin.PluginApi;
 import com.example.plugin.PluginContext;
 import com.example.plugin.SysHelperPlugin;
 import com.example.plugin.TabOrder;
@@ -61,9 +60,10 @@ public final class PeerTransferPlugin implements SysHelperPlugin {
         return true;
     }
 
+    /** 與清單的 apiVersion 一致；不用 PluginApi.VERSION（編譯期常數，API 升版重編後舊主程式會略過，#1581）。 */
     @Override
     public int apiVersion() {
-        return PluginApi.VERSION;
+        return 3;
     }
 
     @Override

@@ -23,7 +23,12 @@ public final class DefaultNameSearch implements NameSearch {
     private final YahooSearch yahoo;
 
     public DefaultNameSearch() {
-        this(new TwStockDirectory(defaultCacheFile(), DefaultNameSearch::httpFetch,
+        this(legacyCacheFile());
+    }
+
+    /** 台股名單快取放在 {@code cacheFile}（外掛 API v5 起是外掛自己的資料夾，#1581）。 */
+    public DefaultNameSearch(Path cacheFile) {
+        this(new TwStockDirectory(cacheFile, DefaultNameSearch::httpFetch,
                 () -> System.currentTimeMillis() / 1000L,
                 () -> DefaultNameSearch.class.getResourceAsStream(BUNDLED)), new YahooSearch());
     }
@@ -33,8 +38,23 @@ public final class DefaultNameSearch implements NameSearch {
         this.yahoo = yahoo;
     }
 
-    static Path defaultCacheFile() {
+    /** 新位置的快取檔名（在外掛資料夾裡）。 */
+    static final String CACHE_FILE = "tw-names.tsv";
+
+    /** 舊版（1.1.x）放快取的位置；新版第一次啟動複製過去，這個檔保留不刪。 */
+    static Path legacyCacheFile() {
         return Paths.get(System.getProperty("user.home", "."), ".punchclock", "quote-tw-names.tsv");
+    }
+
+    /** 外掛資料夾裡的快取；舊位置有檔而新位置沒有時先複製一份（失敗就重新下載，不影響使用）。 */
+    static Path adoptCache(Path dataDir, Path legacy) {
+        Path target = dataDir.resolve(CACHE_FILE);
+        try {
+            com.example.plugin.PluginFiles.adoptLegacy(legacy, target);
+        } catch (IOException ignored) {
+            // 快取而已：搬不過去就等下次重新下載
+        }
+        return target;
     }
 
     private static InputStream httpFetch(String url) throws IOException {

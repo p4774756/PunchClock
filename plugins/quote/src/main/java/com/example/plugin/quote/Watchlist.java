@@ -1,24 +1,61 @@
 package com.example.plugin.quote;
 
+import com.example.plugin.PluginSettings;
+
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.prefs.Preferences;
 
-/** 自選清單（#1546）：Yahoo 代號一行一個，存在本機 java.util.prefs，不上傳。 */
+/**
+ * 自選清單（#1546）：Yahoo 代號一行一個，只存在本機、不上傳。
+ * 外掛 API v5 起存在外掛自己的設定檔（#1581）；舊版放在 java.util.prefs，第一次啟動複製過來（舊值保留）。
+ */
 public final class Watchlist {
 
-    private static final String KEY = "symbols";
+    static final String KEY = "symbols";
+    static final String LEGACY_PREFS_NODE = "com/example/punchclock/quote";
     private static final int MAX = 50;
 
     private final Supplier<String> reader;
     private final Consumer<String> writer;
     private final List<String> items = new ArrayList<>();
 
-    public Watchlist() {
-        this(() -> prefs().get(KEY, ""), v -> prefs().put(KEY, v));
+    /** 正式使用：外掛設定檔；第一次把舊 java.util.prefs 的清單帶過來。 */
+    public Watchlist(PluginSettings settings) {
+        this(adopted(settings), v -> {
+            try {
+                settings.putString(KEY, v);
+            } catch (IOException e) {
+                // 存不了也不影響這次使用；下次啟動回到上次存好的清單
+            }
+        });
+    }
+
+    private static Supplier<String> adopted(PluginSettings settings) {
+        settings.adoptOnce("prefs", Watchlist::legacyPrefs);
+        return () -> settings.getString(KEY, "");
+    }
+
+    static Map<String, String> legacyPrefs() {
+        Map<String, String> out = new LinkedHashMap<>();
+        try {
+            Preferences root = Preferences.userRoot();
+            if (root.nodeExists(LEGACY_PREFS_NODE)) {
+                String v = root.node(LEGACY_PREFS_NODE).get(KEY, null);
+                if (v != null && !v.isBlank()) {
+                    out.put(KEY, v);
+                }
+            }
+        } catch (java.util.prefs.BackingStoreException | RuntimeException e) {
+            throw new IllegalStateException("讀不到舊設定", e);
+        }
+        return out;
     }
 
     Watchlist(Supplier<String> reader, Consumer<String> writer) {
@@ -33,10 +70,6 @@ public final class Watchlist {
                 }
             }
         }
-    }
-
-    private static Preferences prefs() {
-        return Preferences.userRoot().node("com/example/punchclock/quote");
     }
 
     public List<String> list() {

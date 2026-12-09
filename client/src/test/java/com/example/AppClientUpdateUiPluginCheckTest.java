@@ -226,4 +226,18 @@ public class AppClientUpdateUiPluginCheckTest {
         assertEquals("更新失敗：alpha（下載失敗）", out.get().statusText());
         assertTrue(out.get().updatedIds.isEmpty());
     }
+
+    @Test
+    public void statusTellsUserToUpdateCoreFirstWhenNewPluginNeedsNewerApi() {
+        java.util.Map<String, com.example.plugin.PluginsManifest.Entry> none = new java.util.LinkedHashMap<>();
+        java.util.Map<String, com.example.plugin.PluginsManifest.Entry> one = new java.util.LinkedHashMap<>();
+        one.put("quote", null);
+        assertEquals("1 個外掛的新版需先更新主程式",
+                new AppClientUpdateUi.PluginCheck(true, null, none, one).statusText());
+        java.util.Map<String, com.example.plugin.PluginsManifest.Entry> upd = new java.util.LinkedHashMap<>();
+        upd.put("formatter", null);
+        assertEquals("1 個外掛有新版；1 個外掛的新版需先更新主程式",
+                new AppClientUpdateUi.PluginCheck(true, null, upd, one).statusText());
+        assertEquals("已是最新", new AppClientUpdateUi.PluginCheck(true, null, none, none).statusText());
+    }
 }

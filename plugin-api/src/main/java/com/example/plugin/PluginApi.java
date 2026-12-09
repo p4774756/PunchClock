@@ -12,10 +12,14 @@ public final class PluginApi {
      *   {@link SysHelperPlugin#statusText()}。</li>
      *   <li>v4：狀態語意色與表格／清單渲染器（#1557，{@code com.example.plugin.ui.StateColors} 等），
      *   選取列自動保持對比 ≥ 4.5。純新增類別，舊外掛不必改；用到的外掛把 apiVersion 設成 4。</li>
+     *   <li>v5：{@link PluginContext#dataDir()} 外掛專屬資料夾與 {@link PluginContext#settings()}（{@link PluginSettings}），
+     *   {@link PluginContext#runInBackground} 背景工作（{@link BackgroundTask}），
+     *   {@link PluginContext#theme()}／{@link PluginContext#addThemeListener} 目前主題（{@link PluginTheme}）（#1581）。
+     *   新方法都有預設實作，舊外掛照常載入；用到的外掛把 apiVersion 設成 5。</li>
      * </ul>
      * 只能往上加、不能拿掉方法：主程式會載入 API 版本 {@code 1..VERSION} 的外掛。
      */
-    public static final int VERSION = 4;
+    public static final int VERSION = 5;
 
     /** 外掛 jar 內的清單檔路徑。 */
     public static final String MANIFEST_PATH = "META-INF/syshelper-plugin.properties";

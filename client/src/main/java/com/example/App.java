@@ -108,6 +108,8 @@ public class App extends JFrame {
     });
     /** 內建（與日後的外部）功能外掛；分頁組裝與啟動／停止都經由它。 */
     private final PluginManager pluginManager = new PluginManager(this::appendLog);
+    /** #1581 外掛 API v5：外掛資料夾、背景工作、主題通知（initUI 裝好主題後建立）。 */
+    private com.example.plugin.PluginHostServices pluginHostServices;
     /** 外掛資料夾 ~/.punchclock/plugins（#1361）；#1368 起也用來排定移除、判斷打卡外掛是不是被使用者移除。 */
     private final PluginFolder pluginFolder = new PluginFolder(PluginFolder.defaultDir(), this::appendLog);
     private final PluginSettingsCoordinator pluginSettingsCoordinator =
@@ -499,6 +501,31 @@ public class App extends JFrame {
         return AppBranding.titleBarIcon();
     }
 
+    /** #1581 外掛 API v5 共用服務；主題換了（含 Look and Feel 變更）就通知外掛。 */
+    private void initPluginHostServices() {
+        if (pluginHostServices != null) {
+            pluginHostServices.themes().publish(NightTheme.pluginTheme());
+            return;
+        }
+        com.example.plugin.PluginThemeHub themes =
+                new com.example.plugin.PluginThemeHub(NightTheme.pluginTheme(), this::appendLog);
+        pluginHostServices = new com.example.plugin.PluginHostServices(
+                com.example.plugin.PluginHostServices.defaultDataRoot(),
+                new com.example.plugin.PluginBackground("plugin-bg", 3, this::appendLog), themes, this::appendLog);
+        pluginManager.setHostServices(pluginHostServices);
+        javax.swing.UIManager.addPropertyChangeListener(e -> {
+            if ("lookAndFeel".equals(e.getPropertyName())) {
+                themes.publish(NightTheme.pluginTheme());
+            }
+        });
+    }
+
+    private void shutdownPluginHostServices() {
+        if (pluginHostServices != null) {
+            pluginHostServices.shutdown();
+        }
+    }
+
     private void initUI() {
         refreshWindowTitle();
         // ✕ 不直接結束：先問「結束」或「收成桌鐘」（#1304）。
@@ -508,6 +535,7 @@ public class App extends JFrame {
         Font boldFont = UiFonts.chineseBold(13);
         Font fieldFont = UiFonts.latinPlain(13);
         NightTheme.installLook();
+        initPluginHostServices();
 
         WindowChrome.install(this, getTitle(), titleBarIconImage(), boldFont, mainFont);
         JPanel content = WindowChrome.bodyOf(this);
@@ -1459,6 +1487,7 @@ public class App extends JFrame {
     void exitApplication() {
         saveCloudConfig();
         pluginManager.stopAll();
+        shutdownPluginHostServices();
         shutdownPeers();
         relayProxyService.stop();
         if (countdownTimer != null) {
@@ -1871,6 +1900,7 @@ public class App extends JFrame {
             try {
                 saveCloudConfig();
                 pluginManager.stopAll();
+                shutdownPluginHostServices();
                 shutdownPeers();
                 relayProxyService.stop();
             } catch (Exception ex) {

@@ -127,7 +127,7 @@ java -jar client/target/SysHelper.jar
 
 | 模組 | 產出 |
 | --- | --- |
-| `plugin-api/` | 外掛 API（`SysHelperPlugin`、`PluginContext`、`TabOrder`），會打進主程式 |
+| `plugin-api/` | 外掛 API（`SysHelperPlugin`、`PluginContext`、`TabOrder`、`PluginSettings`、`PluginTheme`…），會打進主程式 |
 | `client/` | `client/target/SysHelper-core.jar`：不含外掛的主程式 |
 | `plugins/<名稱>/` | `plugins/<名稱>/target/syshelper-plugin-<id>.jar`，每個外掛一顆；PDFBox 只在 PDF 標籤外掛裡 |
 | `client-dist/` | `client/target/SysHelper.jar`：主程式加上 `seed-plugins/` 裡的外掛種子 |
@@ -138,6 +138,7 @@ java -jar client/target/SysHelper.jar
   - 外掛 jar 是可重現建置，原始碼沒改的外掛，sha256 每次發版都不會變。
   - 外掛可以單獨發版（#1543）：清單改讀固定的 [`plugins` Release](https://github.com/p4774756/PunchClock/releases/tag/plugins)，外掛升版不必跟著發主程式。發版方式見 [`docs/releasing.md`](docs/releasing.md)。
   - 改了外掛內容時，記得調高該模組的 `syshelper.plugin.version`。
+- **外掛 API v5**（#1581）：`PluginContext` 多了外掛專屬資料夾 `dataDir()`（`~/.punchclock/plugins-data/<id>/`）與簡單設定 `settings()`（原子寫入）、背景工作 `runInBackground(...)`（結果回到畫面執行緒、外掛停止或 App 關閉時自動取消、錯誤只寫日誌）、目前主題 `theme()`／`addThemeListener(...)`。舊位置的資料用 `PluginFiles.adoptLegacy`／`PluginSettings.adoptOnce` 第一次啟動複製過來，舊檔保留。用到的外掛把 `syshelper.plugin.apiVersion` 設 5、`minCoreVersion` 設成含 v5 的主程式版本；舊主程式不會下載這些新版（目前版本照常使用），新版主程式的外掛頁會提示「需先更新主程式」。覆寫 `apiVersion()` 時回傳固定數字，不要回傳 `PluginApi.VERSION`。
 - **開發**：本機建出來的主程式版號是 4.0.0。要測試需要較新主程式的外掛時，啟動時加 `-Dsyshelper.plugins.ignoreMinCore=true`。用 `-Dsyshelper.plugins.dir=<路徑>` 可以換外掛資料夾。
 
 本機連線時，在「設定 → 連線」勾選雲端、Server 網址填 `http://localhost:3000`，心跳 Token 與伺服器 `HEARTBEAT_SECRET` 一致（本機預設 `punchclock-dev-secret`）。

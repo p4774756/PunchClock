@@ -47,9 +47,17 @@ public final class QuotePlugin implements SysHelperPlugin {
         return true;
     }
 
+    /** 用到外掛 API v5（外掛資料夾與設定，#1581）。 */
+    @Override
+    public int apiVersion() {
+        return 5;
+    }
+
     @Override
     public JComponent createPanel(PluginContext context) {
-        panel = new QuotePanel(new Watchlist(), new RealtimeQuoteSource(new YahooQuoteSource()));
+        java.nio.file.Path cache = DefaultNameSearch.adoptCache(context.dataDir(), DefaultNameSearch.legacyCacheFile());
+        panel = new QuotePanel(new Watchlist(context.settings()), new RealtimeQuoteSource(new YahooQuoteSource()),
+                new DefaultNameSearch(cache), () -> System.currentTimeMillis() / 1000L);
         return panel;
     }
 

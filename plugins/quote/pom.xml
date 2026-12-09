@@ -17,7 +17,10 @@
         <syshelper.plugin.id>quote</syshelper.plugin.id>
         <syshelper.plugin.name>行情</syshelper.plugin.name>
         <syshelper.plugin.class>com.example.plugin.quote.QuotePlugin</syshelper.plugin.class>
-        <syshelper.plugin.version>1.1.1</syshelper.plugin.version>
+        <!-- 1.2.0：改用外掛 API v5（#1581）：自選清單與台股名單快取存在外掛自己的資料夾（舊資料自動複製過來、舊檔保留）；需要主程式 4.4.36 以上。 -->
+        <syshelper.plugin.version>1.2.0</syshelper.plugin.version>
+        <syshelper.plugin.apiVersion>5</syshelper.plugin.apiVersion>
+        <syshelper.plugin.minCoreVersion>4.4.36</syshelper.plugin.minCoreVersion>
     </properties>
 
 </project>

@@ -54,8 +54,11 @@ public interface SysHelperPlugin {
     int tabOrder();
 
     /**
-     * 外掛編譯時對應的外掛 API 版本（{@link PluginApi#VERSION}）。
-     * 主程式只載入 {@code 1..主程式版本} 之間的外掛，較新的外掛會被略過並寫入日誌。
+     * 外掛需要的外掛 API 版本。主程式只載入 {@code 1..主程式版本} 之間的外掛，較新的外掛會被略過並寫入日誌。
+     *
+     * <p>預設實作在執行時由主程式的介面提供，回傳主程式自己的版本，所以不覆寫的外掛在舊主程式上照樣載入。
+     * 覆寫時請回傳固定數字（與清單的 {@code apiVersion} 一致），<b>不要</b>回傳 {@code PluginApi.VERSION}：
+     * 那是編譯期常數，API 升版後重新編譯，外掛在舊主程式上就會被略過（#1581）。
      */
     default int apiVersion() {
         return PluginApi.VERSION;

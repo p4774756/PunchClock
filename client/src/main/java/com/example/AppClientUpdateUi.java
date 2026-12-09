@@ -270,18 +270,31 @@ final class AppClientUpdateUi {
         final PluginSettingsCoordinator.Snapshot snapshot;
         /** 有新版的外掛：id → 清單裡的新版。 */
         final java.util.Map<String, PluginsManifest.Entry> updates;
+        /** #1581 有新版但需要較新主程式的外掛：id → 清單裡的新版（不下載，只提示）。 */
+        final java.util.Map<String, PluginsManifest.Entry> needsCore;
 
         PluginCheck(boolean fetched, PluginSettingsCoordinator.Snapshot snapshot,
                     java.util.Map<String, PluginsManifest.Entry> updates) {
+            this(fetched, snapshot, updates, java.util.Map.of());
+        }
+
+        PluginCheck(boolean fetched, PluginSettingsCoordinator.Snapshot snapshot,
+                    java.util.Map<String, PluginsManifest.Entry> updates,
+                    java.util.Map<String, PluginsManifest.Entry> needsCore) {
             this.fetched = fetched;
             this.snapshot = snapshot;
             this.updates = updates;
+            this.needsCore = needsCore == null ? java.util.Map.of() : needsCore;
         }
 
-        /** 狀態文字：已是最新／N 個外掛有新版／檢查失敗（使用本機快取）。 */
+        /** 狀態文字：已是最新／N 個外掛有新版／M 個外掛的新版需先更新主程式／檢查失敗（使用本機快取）。 */
         String statusText() {
+            String core = needsCore.isEmpty() ? "" : needsCore.size() + " 個外掛的新版需先更新主程式";
             if (!updates.isEmpty()) {
-                return updates.size() + " 個外掛有新版";
+                return updates.size() + " 個外掛有新版" + (core.isEmpty() ? "" : "；" + core);
+            }
+            if (!core.isEmpty()) {
+                return core;
             }
             return fetched ? "已是最新" : "檢查失敗（使用本機快取）";
         }
@@ -297,10 +310,20 @@ final class AppClientUpdateUi {
             boolean fetched = refreshOfficialManifestQuietly(sync);
             PluginSettingsCoordinator.Snapshot snapshot = pluginCoordinator().scan();
             java.util.Map<String, PluginsManifest.Entry> updates = new java.util.LinkedHashMap<>();
+            java.util.Map<String, PluginsManifest.Entry> needsCore = new java.util.LinkedHashMap<>();
             try {
-                for (PluginsManifest.Entry entry : sync.availableUpdates(
-                        pluginCoordinator().effectiveManifest(), AppVersion.VERSION)) {
+                PluginsManifest manifest = pluginCoordinator().effectiveManifest();
+                for (PluginsManifest.Entry entry : sync.availableUpdates(manifest, AppVersion.VERSION)) {
                     updates.put(entry.descriptor.id(), entry);
+                }
+                for (PluginsManifest.Entry entry : sync.needsNewerCore(manifest, AppVersion.VERSION)) {
+                    needsCore.put(entry.descriptor.id(), entry);
+                    if (app != null) {
+                        String min = entry.descriptor.minCoreVersion();
+                        app.appendLog("[外掛] " + entry.descriptor.name() + " v" + entry.descriptor.version()
+                                + " 需要" + (min.isEmpty() ? "較新的主程式" : "主程式 v" + min + " 以上")
+                                + "（外掛 API v" + entry.descriptor.apiVersion() + "），請先更新主程式；目前版本照常使用");
+                    }
                 }
             } catch (RuntimeException ex) {
                 if (app != null) {
@@ -308,7 +331,7 @@ final class AppClientUpdateUi {
                 }
             }
             if (onEdt != null) {
-                SwingUtilities.invokeLater(() -> onEdt.accept(new PluginCheck(fetched, snapshot, updates)));
+                SwingUtilities.invokeLater(() -> onEdt.accept(new PluginCheck(fetched, snapshot, updates, needsCore)));
             }
         });
     }
