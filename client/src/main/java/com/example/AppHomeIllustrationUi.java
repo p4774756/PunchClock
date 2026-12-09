@@ -42,7 +42,6 @@ final class AppHomeIllustrationUi {
     });
     private HomeIllustrationGalleryPanel panel;
     private AnimeShell shell;
-    private int rotateSeconds = 30;
     private boolean rotateRandom;
     private boolean galleryLoaded;
     /** 測試可替換。 */
@@ -77,16 +76,22 @@ final class AppHomeIllustrationUi {
         showLocal();
     }
 
-    void bindShell(AnimeShell homeShell, int seconds, boolean random) {
+    /** #1621 lastId 是設定檔記住的上次那張；不在圖庫時首頁顯示第一張。 */
+    void bindShell(AnimeShell homeShell, String lastId, boolean random) {
         shell = homeShell;
-        rotateSeconds = seconds;
         rotateRandom = random;
+        if (shell != null) {
+            shell.setPreferredHomeIllustration(lastId);
+        }
         pushToShell();
     }
 
-    void setRotation(int seconds, boolean random) {
-        rotateSeconds = seconds;
+    /** 讀回設定檔後套用：上次那張與「換圖」是否隨機（不再有定時自動換圖，#1621）。 */
+    void applyDisplay(String lastId, boolean random) {
         rotateRandom = random;
+        if (shell != null) {
+            shell.setPreferredHomeIllustration(lastId);
+        }
         pushToShell();
     }
 
@@ -234,7 +239,7 @@ final class AppHomeIllustrationUi {
 
     private void pushToShell() {
         if (shell != null) {
-            shell.configureHomeIllustrations(library, rotateSeconds, rotateRandom);
+            shell.configureHomeIllustrations(library, rotateRandom);
         }
     }
 

@@ -110,7 +110,7 @@ public class HomeAlbumAnchorTest {
                 AnimeShell shell = new AnimeShell(null, new JTabbedPane());
                 shell.setSize(380, 520);
                 shell.showHome();
-                shell.configureHomeIllustrations(lib, 0, false);
+                shell.configureHomeIllustrations(lib, false);
                 shell.awaitHomeAlbumForTests();
                 assertTrue(shell.homeAlbumActiveForTests());
                 HomeBubbleAnchor.Spec first = shell.homeAlbumAnchorForTests();
@@ -138,7 +138,7 @@ public class HomeAlbumAnchorTest {
                 shell.setSize(380, 520);
                 shell.showHome();
                 shell.doLayout();
-                shell.configureHomeIllustrations(lib, 0, false);
+                shell.configureHomeIllustrations(lib, false);
                 shell.awaitHomeAlbumForTests();
                 shell.showHomeBubbleImmediatelyForTests("午安，記得喝口水。");
                 shell.paintHomeFrameForTests();

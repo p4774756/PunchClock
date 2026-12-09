@@ -47,7 +47,7 @@ public class Issue1394ResizeMeasureTest {
             shell[0] = new AnimeShell(null, tabs);
             WindowChrome.bodyOf(frame).add(shell[0]);
             WindowChrome.setFramePortrait(frame, new HomePortrait(shell[0]));
-            shell[0].configureHomeIllustrations(new HomeIllustrationLibrary(Paths.get(lib)), 600, false);
+            shell[0].configureHomeIllustrations(new HomeIllustrationLibrary(Paths.get(lib)), false);
             shell[0].showHome();
             frame.setSize(1000, 720);
             frame.setLocation(40, 40);

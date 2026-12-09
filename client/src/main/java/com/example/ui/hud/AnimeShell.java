@@ -136,7 +136,6 @@ public final class AnimeShell extends JPanel {
         add(swapIllustrationButton);
         homeAlbum = new HomeAlbumSlideshow(
                 this::onHomeIllustrationsChanged,
-                () -> holdingHome && !miniMode && useRoom,
                 () -> 40,
                 reducedMotion);
         MouseAdapter mouse = new MouseAdapter() {
@@ -573,7 +572,6 @@ public final class AnimeShell extends JPanel {
         revalidate();
         repaint();
         refreshChrome();
-        homeAlbum.syncRotateTimer();
     }
 
     public void setCharacterTheme(CharacterTheme theme) {
@@ -615,7 +613,6 @@ public final class AnimeShell extends JPanel {
         revalidate();
         repaint();
         refreshChrome();
-        homeAlbum.syncRotateTimer();
     }
 
     public void openTab(int index) {
@@ -636,7 +633,6 @@ public final class AnimeShell extends JPanel {
         revalidate();
         repaint();
         refreshChrome();
-        homeAlbum.syncRotateTimer();
     }
 
     void releaseHomeFigure() {
@@ -927,10 +923,13 @@ public final class AnimeShell extends JPanel {
         swapIllustrationHandler = handler;
     }
 
-    /** 首頁插圖：輪播從伺服器圖庫下載到本機的插圖（#1368）；一張都沒有就是純色背景。 */
+    /**
+     * 首頁插圖：顯示從伺服器圖庫下載到本機的插圖（#1368）；一張都沒有就是純色背景。
+     * #1621 不自動換圖，只有按「換圖」才換；randomOrder 決定換圖時照順序或隨機。
+     */
     public void configureHomeIllustrations(
-            com.example.service.HomeIllustrationLibrary library, int intervalSeconds, boolean randomOrder) {
-        homeAlbum.configure(true, library, intervalSeconds, randomOrder);
+            com.example.service.HomeIllustrationLibrary library, boolean randomOrder) {
+        homeAlbum.configure(true, library, randomOrder);
         homeAlbum.reload();
         repaint(contentBounds());
     }
@@ -950,7 +949,17 @@ public final class AnimeShell extends JPanel {
 
     /** @return true 若有下載的插圖可換 */
     public boolean cycleHomeDisplay() {
-        return homeAlbum.cycleNext(true);
+        return homeAlbum.cycleNext();
+    }
+
+    /** #1621 下次載入時要顯示的插圖 id（設定檔記住的上次那張）；須在 {@link #configureHomeIllustrations} 前設定。 */
+    public void setPreferredHomeIllustration(String id) {
+        homeAlbum.setPreferredId(id);
+    }
+
+    /** 目前首頁顯示的插圖 id；沒有插圖時為 null。 */
+    public String currentHomeIllustrationId() {
+        return homeAlbum.currentId();
     }
 
     int lowFiMissesForTests() {
@@ -967,14 +976,6 @@ public final class AnimeShell extends JPanel {
 
     boolean homeAlbumActiveForTests() {
         return homeAlbum.active();
-    }
-
-    boolean homeAlbumRotateTimerRunningForTests() {
-        return homeAlbum.isRotateTimerRunning();
-    }
-
-    void syncHomeAlbumTimerForTests() {
-        homeAlbum.syncRotateTimer();
     }
 
     void settleHomeAlbumForTests() {

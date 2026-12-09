@@ -13,7 +13,9 @@ import java.nio.file.Path;
 
 import java.awt.Rectangle;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 public class Issue865HomeAlbumTest {
@@ -28,12 +30,11 @@ public class Issue865HomeAlbumTest {
             SwingUtilities.invokeAndWait(() -> {
                 AnimeShell shell = shellHome(380, 520);
                 shell.showHome();
-                shell.configureHomeIllustrations(lib, 0, false);
+                shell.configureHomeIllustrations(lib, false);
                 shell.awaitHomeAlbumForTests();
                 shell.doLayout();
                 assertTrue(shell.homeAlbumActiveForTests());
                 assertTrue(isMostlyRed(shell.paintHomeFrameForTests()));
-                assertFalse(shell.homeAlbumRotateTimerRunningForTests());
                 shell.cycleHomeDisplay();
                 shell.settleHomeAlbumForTests();
                 assertTrue(isMostlyBlue(shell.paintHomeFrameForTests()));
@@ -53,13 +54,13 @@ public class Issue865HomeAlbumTest {
             SwingUtilities.invokeAndWait(() -> {
                 AnimeShell shell = shellHome(380, 520);
                 shell.showHome();
-                shell.configureHomeIllustrations(emptyLib, 30, false);
+                shell.configureHomeIllustrations(emptyLib, false);
                 shell.awaitHomeAlbumForTests();
                 assertFalse(shell.homeAlbumActiveForTests());
                 assertTrue(isPlainBackground(shell.paintHomeFrameForTests()));
                 assertFalse("沒有插圖時不顯示換圖鈕", shell.swapIllustrationButtonForTests().isVisible());
 
-                shell.configureHomeIllustrations(brokenLib, 30, false);
+                shell.configureHomeIllustrations(brokenLib, false);
                 shell.awaitHomeAlbumForTests();
                 assertFalse(shell.homeAlbumActiveForTests());
                 assertTrue(isPlainBackground(shell.paintHomeFrameForTests()));
@@ -70,29 +71,26 @@ public class Issue865HomeAlbumTest {
     }
 
     @Test
-    public void manualCycleRestartsAutoRotateTimer() throws Exception {
-        Path dir = Files.createTempDirectory("pc865-manual-reset");
+    public void noAutoRotateEvenAfterWaiting() throws Exception {
+        // #1621 不定時自動換圖：放著不動，插圖不變。
+        Path dir = Files.createTempDirectory("pc1621-still");
         try {
-            writeSolidPng(dir.resolve("one.png"), Color.ORANGE);
-            writeSolidPng(dir.resolve("two.png"), Color.CYAN);
+            writeSolidPng(dir.resolve("a-red.png"), Color.RED);
+            writeSolidPng(dir.resolve("b-blue.png"), Color.BLUE);
             var lib = HomeIllustrationTestLibs.from(dir);
+            AnimeShell[] holder = new AnimeShell[1];
             SwingUtilities.invokeAndWait(() -> {
-                HomeAlbumSlideshow slideshow = new HomeAlbumSlideshow(
-                        () -> { }, () -> true, () -> 40, true);
-                slideshow.configure(true, lib, 15, false);
-                slideshow.reload();
-                slideshow.awaitReloadForTests(4000);
-                slideshow.syncRotateTimer();
-                assertTrue(slideshow.isRotateTimerRunning());
-                long beforeManual = slideshow.rotateTimerStartedAtMsForTests();
-                try {
-                    Thread.sleep(40);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-                slideshow.cycleNext(true);
-                long afterManual = slideshow.rotateTimerStartedAtMsForTests();
-                assertTrue("手動換圖應重置計時起點", afterManual >= beforeManual + 30);
+                holder[0] = shellHome(380, 520);
+                holder[0].showHome();
+                holder[0].configureHomeIllustrations(lib, false);
+                holder[0].awaitHomeAlbumForTests();
+                assertEquals("a-red", holder[0].currentHomeIllustrationId());
+            });
+            Thread.sleep(1500);
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals("a-red", holder[0].currentHomeIllustrationId());
+                holder[0].settleHomeAlbumForTests();
+                assertTrue(isMostlyRed(holder[0].paintHomeFrameForTests()));
             });
         } finally {
             deleteTree(dir);
@@ -100,35 +98,69 @@ public class Issue865HomeAlbumTest {
     }
 
     @Test
-    public void rotateTimerStopsWhenNotOnHomeOrManualInterval() throws Exception {
-        Path dir = Files.createTempDirectory("pc865-timer");
+    public void reopenShowsLastSwappedIllustrationAndFallsBackWhenGone() throws Exception {
+        // #1621 按換圖會換並記住；「重開」（新的 shell＋記住的 id）顯示同一張；那張被刪了才回第一張。
+        Path dir = Files.createTempDirectory("pc1621-last");
         try {
-            writeSolidPng(dir.resolve("one.png"), Color.GREEN);
-            writeSolidPng(dir.resolve("two.png"), Color.YELLOW);
+            writeSolidPng(dir.resolve("a-red.png"), Color.RED);
+            writeSolidPng(dir.resolve("b-blue.png"), Color.BLUE);
+            writeSolidPng(dir.resolve("c-green.png"), Color.GREEN);
             var lib = HomeIllustrationTestLibs.from(dir);
             SwingUtilities.invokeAndWait(() -> {
                 AnimeShell shell = shellHome(380, 520);
                 shell.showHome();
-                shell.configureHomeIllustrations(lib, 15, false);
+                shell.configureHomeIllustrations(lib, false);
                 shell.awaitHomeAlbumForTests();
-                assertTrue(shell.homeAlbumRotateTimerRunningForTests());
+                assertEquals("a-red", shell.currentHomeIllustrationId());
+                assertTrue(shell.cycleHomeDisplay());
+                String remembered = shell.currentHomeIllustrationId();
+                assertEquals("b-blue", remembered);
 
-                shell.configureHomeIllustrations(lib, 0, false);
+                // 圖庫重新載入（例如新下載一張）也維持目前這張
+                shell.configureHomeIllustrations(lib, false);
                 shell.awaitHomeAlbumForTests();
-                assertFalse(shell.homeAlbumRotateTimerRunningForTests());
+                assertEquals("b-blue", shell.currentHomeIllustrationId());
 
-                shell.configureHomeIllustrations(lib, 15, false);
-                shell.awaitHomeAlbumForTests();
-                assertTrue(shell.homeAlbumRotateTimerRunningForTests());
+                AnimeShell reopened = shellHome(380, 520);
+                reopened.showHome();
+                reopened.setPreferredHomeIllustration(remembered);
+                reopened.configureHomeIllustrations(lib, false);
+                reopened.awaitHomeAlbumForTests();
+                reopened.doLayout();
+                assertEquals("b-blue", reopened.currentHomeIllustrationId());
+                assertTrue(isMostlyBlue(reopened.paintHomeFrameForTests()));
 
-                shell.openTab(0);
-                assertFalse(shell.homeAlbumRotateTimerRunningForTests());
+                AnimeShell gone = shellHome(380, 520);
+                gone.showHome();
+                gone.setPreferredHomeIllustration("deleted-one");
+                gone.configureHomeIllustrations(lib, false);
+                gone.awaitHomeAlbumForTests();
+                assertEquals("a-red", gone.currentHomeIllustrationId());
+            });
+        } finally {
+            deleteTree(dir);
+        }
+    }
 
-                shell.showHome();
-                assertTrue(shell.homeAlbumRotateTimerRunningForTests());
-
-                shell.setMiniMode(true);
-                assertFalse(shell.homeAlbumRotateTimerRunningForTests());
+    @Test
+    public void randomSwapAlwaysPicksAnotherAndRemembersIt() throws Exception {
+        Path dir = Files.createTempDirectory("pc1621-random");
+        try {
+            writeSolidPng(dir.resolve("one.png"), Color.ORANGE);
+            writeSolidPng(dir.resolve("two.png"), Color.CYAN);
+            writeSolidPng(dir.resolve("three.png"), Color.MAGENTA);
+            var lib = HomeIllustrationTestLibs.from(dir);
+            SwingUtilities.invokeAndWait(() -> {
+                HomeAlbumSlideshow slideshow = new HomeAlbumSlideshow(() -> { }, () -> 40, true);
+                slideshow.configure(true, lib, true);
+                slideshow.reload();
+                slideshow.awaitReloadForTests(4000);
+                for (int i = 0; i < 10; i++) {
+                    String before = slideshow.currentId();
+                    assertTrue(slideshow.cycleNext());
+                    assertNotEquals(before, slideshow.currentId());
+                    assertEquals(slideshow.currentId(), slideshow.preferredId());
+                }
             });
         } finally {
             deleteTree(dir);

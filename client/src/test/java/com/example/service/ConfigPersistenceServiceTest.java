@@ -285,12 +285,28 @@ public class ConfigPersistenceServiceTest {
     }
 
     @Test
+    public void homeAlbum_oldDefaultThirtySecondsMigratesToOffAndLastIdRoundTrips() throws Exception {
+        Files.writeString(configFile, "{\"homeAlbumRotateSeconds\":30,\"homeAlbumRotateRandom\":true}");
+        ConfigPersistenceService.CloudConfig loaded = configService.loadConfig(null);
+        assertEquals(0, loaded.homeAlbumRotateSeconds);
+        assertEquals("", loaded.homeAlbumLastId);
+        assertEquals(0, new ConfigPersistenceService.CloudConfig().homeAlbumRotateSeconds);
+
+        loaded.homeAlbumLastId = " home-b ";
+        configService.saveConfig(loaded, null);
+        ConfigPersistenceService.CloudConfig again = configService.loadConfig(null);
+        assertEquals("home-b", again.homeAlbumLastId);
+        assertEquals(0, again.homeAlbumRotateSeconds);
+        assertEquals(true, again.homeAlbumRotateRandom);
+    }
+
+    @Test
     public void saveConfig_dropsRemovedPrivateAlbumAndIllustrationFields() throws Exception {
         Files.writeString(configFile, "{\"privateAlbumVisible\":true,"
                 + "\"privateAlbumDirectory\":\"/tmp/album\",\"homeIllustration\":\"r2-4\","
                 + "\"homeAlbumRotateSeconds\":15}");
         ConfigPersistenceService.CloudConfig loaded = configService.loadConfig(null);
-        assertEquals(15, loaded.homeAlbumRotateSeconds);
+        assertEquals("#1621 舊的輪播間隔一律視為關閉", 0, loaded.homeAlbumRotateSeconds);
         configService.saveConfig(loaded, null);
         String json = Files.readString(configFile);
         assertFalse(json.contains("privateAlbum"));
