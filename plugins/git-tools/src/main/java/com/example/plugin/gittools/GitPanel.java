@@ -74,6 +74,8 @@ public final class GitPanel extends JPanel {
     private final DiffView diffView = new DiffView();
     private final JLabel checkedLabel = new JLabel(" ");
     private final JLabel authorLabel = new JLabel(" ");
+    /** #1630 作者第二行：信箱。 */
+    private final JLabel authorMailLabel = new JLabel(" ");
     private final JTextArea messageArea = new HintArea(MESSAGE_HINT);
     private final CandyButton checkAll;
     private final CandyButton checkNone;
@@ -116,6 +118,8 @@ public final class GitPanel extends JPanel {
     private final GitToolsPrefs prefs;
     /** 左側專案清單與右側之間的可拖曳分隔線（#1569）。 */
     private final javax.swing.JSplitPane split;
+    /** #1630 變更清單（上）與提交區（下）之間的上下分隔。 */
+    private final javax.swing.JSplitPane filesVSplit;
 
     public GitPanel() {
         this(new GitProjects(), new GitService(), new GitBranchPicker.SwingAsker(), GitToolsPrefs.system());
@@ -268,31 +272,30 @@ public final class GitPanel extends JPanel {
         log.setLineWrap(true);
         outputPane = new OutputPane(log, main, this.prefs);
 
-        // #1596：頂列＝分支名稱（過長截成…，tooltip 顯示完整）＋同步按鈕＋建立／切換分支
-        JPanel branchRow = new JPanel(new BorderLayout(8, 0));
+        // #1596／#1630：頂部兩列——第一列只放分支名稱（領先／落後），第二列放同步按鈕＋建立／切換分支，
+        // 分支名稱不再被按鈕擠掉（過長仍截成…，tooltip 顯示完整）
+        JPanel branchRow = new JPanel(new BorderLayout(0, 4));
         branchRow.setOpaque(false);
         branchLabel.setMinimumSize(new Dimension(24, 20));
-        branchRow.add(branchLabel, BorderLayout.CENTER);
+        branchRow.add(branchLabel, BorderLayout.NORTH);
         pushButton.setText(PUSH_LABEL);
-        JPanel topButtons = new JPanel();
+        // 按鈕列窄的時候自動換行，不會把「切換分支…」擠出畫面
+        JPanel topButtons = new JPanel(new WrapFlowLayout(FlowLayout.LEFT, 4, 0));
         topButtons.setOpaque(false);
-        topButtons.setLayout(new javax.swing.BoxLayout(topButtons, javax.swing.BoxLayout.X_AXIS));
         for (CandyButton b : new CandyButton[] {refresh, fetch, pull, pushButton, open}) {
             Dimension d = b.getPreferredSize();
             b.setMinimumSize(d);
             b.setMaximumSize(d);
             topButtons.add(b);
-            topButtons.add(javax.swing.Box.createHorizontalStrut(4));
         }
-        topButtons.add(javax.swing.Box.createHorizontalStrut(8));
+        topButtons.add(javax.swing.Box.createHorizontalStrut(4));
         for (CandyButton b : new CandyButton[] {createBranch, switchBranch}) {
             Dimension d = b.getPreferredSize();
             b.setMinimumSize(d);
             b.setMaximumSize(d);
             topButtons.add(b);
-            topButtons.add(javax.swing.Box.createHorizontalStrut(4));
         }
-        branchRow.add(topButtons, BorderLayout.EAST);
+        branchRow.add(topButtons, BorderLayout.CENTER);
         // #1570：中間＝左邊變更檔案（勾選＋commit），右邊差異檢視；下面＝同步／Patch 與輸出
         JPanel checkRow = new JPanel(new BorderLayout(4, 0));
         checkRow.setOpaque(false);
@@ -302,11 +305,15 @@ public final class GitPanel extends JPanel {
         checkButtons.add(checkNone);
         checkRow.add(checkButtons, BorderLayout.WEST);
         checkRow.add(checkedLabel, BorderLayout.EAST);
+        // #1630：作者獨占一列（名字／來源一行、信箱一行），「設定…」移到下一列左邊
         JPanel authorRow = new JPanel(new BorderLayout(4, 0));
         authorRow.setOpaque(false);
         authorLabel.setMinimumSize(new Dimension(40, 20));
-        authorRow.add(authorLabel, BorderLayout.CENTER);
-        authorRow.add(authorButton, BorderLayout.EAST);
+        authorMailLabel.setMinimumSize(new Dimension(40, 20));
+        authorMailLabel.setFont(authorLabel.getFont());
+        authorMailLabel.setForeground(authorLabel.getForeground());
+        authorRow.add(authorLabel, BorderLayout.NORTH);
+        authorRow.add(authorMailLabel, BorderLayout.CENTER);
         JScrollPane msgScroll = new JScrollPane(messageArea);
         msgScroll.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
         msgScroll.setPreferredSize(new Dimension(200, 84));
@@ -315,20 +322,43 @@ public final class GitPanel extends JPanel {
         commitButtons.setOpaque(false);
         commitButtons.add(commitButton);
         commitButtons.add(commitPushButton);
-        // #1596：作者列和 commit／commit 並 push 併成同一列，訊息框就能用滿 3–4 行的高度
-        JPanel commitFoot = new JPanel(new BorderLayout(4, 0));
+        // #1630：作者列與 commit／commit 並 push 分成兩列，作者姓名與信箱不會被按鈕擠掉
+        JPanel commitFoot = new JPanel(new BorderLayout(0, 4));
         commitFoot.setOpaque(false);
-        commitFoot.add(authorRow, BorderLayout.CENTER);
-        commitFoot.add(commitButtons, BorderLayout.EAST);
+        JPanel actionRow = new JPanel(new BorderLayout(4, 0));
+        actionRow.setOpaque(false);
+        JPanel authorButtonBox = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        authorButtonBox.setOpaque(false);
+        authorButtonBox.add(authorButton);
+        actionRow.add(authorButtonBox, BorderLayout.WEST);
+        actionRow.add(commitButtons, BorderLayout.EAST);
+        commitFoot.add(authorRow, BorderLayout.NORTH);
+        commitFoot.add(actionRow, BorderLayout.SOUTH);
         JPanel commitBox = PanelFactory.createGroupPanel(COMMIT_GROUP, bold);
         commitBox.setLayout(new BorderLayout(0, 4));
         commitBox.add(msgScroll, BorderLayout.CENTER);
         commitBox.add(commitFoot, BorderLayout.SOUTH);
-        JPanel filesPanel = new JPanel(new BorderLayout(0, 4));
+        JPanel filesTop = new JPanel(new BorderLayout(0, 4));
+        filesTop.setOpaque(false);
+        filesTop.add(checkRow, BorderLayout.NORTH);
+        filesTop.add(cscroll, BorderLayout.CENTER);
+        filesTop.setMinimumSize(new Dimension(160, MIN_FILES_HEIGHT));
+        commitBox.setMinimumSize(new Dimension(160, MIN_COMMIT_HEIGHT));
+        // #1630：變更清單與提交區之間可上下拖曳；視窗變高時多出來的高度給清單，提交區維持記住的高度
+        int savedCommit = this.prefs.getInt(GitToolsPrefs.COMMIT_HEIGHT, -1);
+        if (savedCommit > 0) {
+            commitBox.setPreferredSize(new Dimension(commitBox.getPreferredSize().width, clampCommitHeight(savedCommit)));
+        }
+        filesVSplit = gripSplit(javax.swing.JSplitPane.VERTICAL_SPLIT, filesTop, commitBox, 1.0);
+        ((GripSplitPaneUI) filesVSplit.getUI()).getDivider().addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseReleased(java.awt.event.MouseEvent e) {
+                rememberCommitHeight();
+            }
+        });
+        JPanel filesPanel = new JPanel(new BorderLayout());
         filesPanel.setOpaque(false);
-        filesPanel.add(checkRow, BorderLayout.NORTH);
-        filesPanel.add(cscroll, BorderLayout.CENTER);
-        filesPanel.add(commitBox, BorderLayout.SOUTH);
+        filesPanel.add(filesVSplit, BorderLayout.CENTER);
         filesPanel.setMinimumSize(new Dimension(220, 160));
         filesPanel.setPreferredSize(new Dimension(390, 300));
         diffView.setMinimumSize(new Dimension(160, 100));
@@ -401,6 +431,50 @@ public final class GitPanel extends JPanel {
     static final int MIN_RIGHT_WIDTH = 320;
     static final int DIVIDER_SIZE = 8;
 
+    static final int MIN_FILES_HEIGHT = 60;
+    static final int MIN_COMMIT_HEIGHT = 96;
+    static final int MAX_COMMIT_HEIGHT = 800;
+
+    static int clampCommitHeight(int h) {
+        return Math.max(MIN_COMMIT_HEIGHT, Math.min(MAX_COMMIT_HEIGHT, h));
+    }
+
+    /** 提交區目前高度（分隔線以下）。 */
+    int commitHeight() {
+        java.awt.Component bottom = filesVSplit.getBottomComponent();
+        return bottom == null ? 0 : bottom.getHeight();
+    }
+
+    /** 使用者拖完上下分隔線放開時，把提交區高度存進外掛設定（#1630）。 */
+    void rememberCommitHeight() {
+        if (filesVSplit.getHeight() <= 0) {
+            return;
+        }
+        int h = commitHeight();
+        if (h > 0) {
+            prefs.putInt(GitToolsPrefs.COMMIT_HEIGHT, clampCommitHeight(h));
+        }
+    }
+
+    /** #1630 作者分兩行：「作者：名字（來源）」與「&lt;信箱&gt;」，窄的時候也看得到完整信箱。 */
+    static String[] authorLines(GitService.Author a) {
+        String d = a.display();
+        int lt = d.indexOf(" <");
+        int gt = d.indexOf('>', Math.max(lt, 0));
+        if (lt < 0 || gt < 0) {
+            return new String[] {d, ""};
+        }
+        return new String[] {d.substring(0, lt) + d.substring(gt + 1), d.substring(lt + 1, gt + 1)};
+    }
+
+    private void showAuthor(GitService.Author a) {
+        String[] lines = authorLines(a);
+        authorLabel.setText(lines[0]);
+        authorMailLabel.setText(lines[1].isEmpty() ? " " : lines[1]);
+        authorLabel.setToolTipText(a.display());
+        authorMailLabel.setToolTipText(a.display());
+    }
+
     static int clampLeftWidth(int w) {
         return Math.max(MIN_LEFT_WIDTH, Math.min(MAX_LEFT_WIDTH, w));
     }
@@ -434,6 +508,19 @@ public final class GitPanel extends JPanel {
                     int h = getHeight();
                     g.setColor(CandyTheme.PANEL);
                     g.fillRect(0, 0, w, h);
+                    if (splitPane != null && splitPane.getOrientation() == javax.swing.JSplitPane.VERTICAL_SPLIT) {
+                        // 上下分隔：橫向一排小點
+                        int cy = h / 2 - 1;
+                        int spanX = Math.min(w - 8, 60);
+                        int x0 = (w - spanX) / 2;
+                        for (int x = x0; x < x0 + spanX; x += 5) {
+                            g.setColor(java.awt.Color.WHITE);
+                            g.fillRect(x, cy - 1, 2, 2);
+                            g.setColor(CandyTheme.EDGE);
+                            g.fillRect(x + 1, cy, 2, 2);
+                        }
+                        return;
+                    }
                     int cx = w / 2 - 1;
                     int span = Math.min(h - 8, 60);
                     int y0 = (h - span) / 2;
@@ -756,8 +843,7 @@ public final class GitPanel extends JPanel {
             String summary = "目前分支：" + status.summary();
             branchLabel.setText(summary);
             branchLabel.setToolTipText(summary);
-            authorLabel.setText(author.display());
-            authorLabel.setToolTipText(author.display());
+            showAuthor(author);
             pushButton.setToolTipText(snap.unpushed < 0 ? "這個專案沒有 origin 遠端，無法 push"
                     : status.detached ? "分離 HEAD，請先切換到分支再 push"
                     : unpushed > 0 ? "git " + String.join(" ", GitService.pushArgs(status)) + "：推送 " + unpushed + " 個 commit（不提供強制推送）"
@@ -1273,6 +1359,14 @@ public final class GitPanel extends JPanel {
         return messageArea;
     }
 
+    JLabel branchLabelForTest() {
+        return branchLabel;
+    }
+
+    JLabel authorMailLabelForTest() {
+        return authorMailLabel;
+    }
+
     JLabel authorLabelForTest() {
         return authorLabel;
     }
@@ -1296,7 +1390,7 @@ public final class GitPanel extends JPanel {
     /** 測試用：直接指定目前作者（例如模擬「全域設定」或「未設定」）。 */
     void setAuthorForTest(GitService.Author a) {
         author = a;
-        authorLabel.setText(a.display());
+        showAuthor(a);
     }
 
     int unpushedForTest() {
@@ -1380,6 +1474,10 @@ public final class GitPanel extends JPanel {
 
     javax.swing.JTabbedPane tabsForTest() {
         return tabs;
+    }
+
+    javax.swing.JSplitPane filesVSplitForTest() {
+        return filesVSplit;
     }
 
     javax.swing.JSplitPane splitForTest() {
