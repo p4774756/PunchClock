@@ -80,7 +80,9 @@ jobs:
 
       - name: Plugins release notes selftest
         if: steps.select.outputs.run_notes == 'true'
-        run: bash scripts/plugins-release-notes-selftest.sh
+        run: |
+          bash scripts/plugins-release-notes-selftest.sh
+          bash scripts/plugins-release-check-selftest.sh
 
       - name: Dockerfile module check selftest
         if: steps.select.outputs.run_docker_check == 'true'
