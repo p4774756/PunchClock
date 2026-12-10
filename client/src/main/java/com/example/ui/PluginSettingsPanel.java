@@ -60,6 +60,9 @@ public final class PluginSettingsPanel extends JPanel {
     static final String STATUS_REMOVED = "已移除";
     static final String STATUS_DISCOVERED = "發現新外掛";
     static final String DOWNLOAD_LABEL = "下載安裝";
+    /** #1658 按下「下載安裝」後立刻顯示的忙碌文字（下載中），下載完成進入載入階段改顯示 {@link #INSTALLING_LABEL}。 */
+    public static final String DOWNLOADING_LABEL = "下載中…";
+    public static final String INSTALLING_LABEL = "安裝中…";
     static final String INSTALL_LABEL = "安裝";
     static final String SKIP_LABEL = "略過";
     static final String CHECK_UPDATE_LABEL = "檢查更新";
@@ -110,6 +113,9 @@ public final class PluginSettingsPanel extends JPanel {
     private Consumer<String> onInstall = id -> { };
     private Consumer<String> onSkip = id -> { };
     private Consumer<String> onDownload = id -> { };
+    /** #1658 各外掛列的「下載安裝」按鈕，以及正在下載／安裝中的外掛（id → 按鈕顯示的忙碌文字）。 */
+    private final Map<String, CandyButton> downloadButtons = new LinkedHashMap<>();
+    private final Map<String, String> downloadBusy = new LinkedHashMap<>();
 
     public PluginSettingsPanel(Font mainFont, Font boldFont) {
         super(new BorderLayout(0, 8));
@@ -215,14 +221,36 @@ public final class PluginSettingsPanel extends JPanel {
         setCatalog(rows, onToggle);
     }
 
-    /** #1410 依清單分類顯示外掛（含已移除官方、新發現自製）。 */
+    /**
+     * #1410 依清單分類顯示外掛（含已移除官方、新發現自製）。
+     * #1658 重建列表前記下捲動位置、重建後還原，背景重掃後套用結果不會把使用者捲回最上面。
+     */
     public void setCatalog(List<PluginCatalog.Row> catalog, BiConsumer<String, Boolean> onToggle) {
+        javax.swing.JScrollPane scroll = (javax.swing.JScrollPane) SwingUtilities.getAncestorOfClass(
+                javax.swing.JScrollPane.class, this);
+        java.awt.Point keep = scroll == null ? null : scroll.getViewport().getViewPosition();
+        rebuildCatalog(catalog, onToggle);
+        if (scroll != null && keep != null && keep.y > 0) {
+            SwingUtilities.invokeLater(() -> {
+                javax.swing.JViewport viewport = scroll.getViewport();
+                java.awt.Component view = viewport.getView();
+                if (view == null) {
+                    return;
+                }
+                int max = Math.max(0, view.getPreferredSize().height - viewport.getExtentSize().height);
+                viewport.setViewPosition(new java.awt.Point(keep.x, Math.min(keep.y, max)));
+            });
+        }
+    }
+
+    private void rebuildCatalog(List<PluginCatalog.Row> catalog, BiConsumer<String, Boolean> onToggle) {
         this.onToggle = onToggle == null ? (id, enabled) -> { } : onToggle;
         switches.clear();
         versionLabels.clear();
         removeButtons.clear();
         relaunchButtons.clear();
         updateButtons.clear();
+        downloadButtons.clear();
         updateNoteLabels.clear();
         pendingRowLabels.clear();
         statusTexts.clear();
@@ -238,6 +266,7 @@ public final class PluginSettingsPanel extends JPanel {
         availableIds.clear();
         if (catalog == null || catalog.isEmpty()) {
             showEmpty();
+            downloadBusy.clear();
             refreshInstallAll();
             return;
         }
@@ -286,6 +315,8 @@ public final class PluginSettingsPanel extends JPanel {
             first = false;
             rows.add(buildCatalogRow(row));
         }
+        // 已經不是「下載安裝」列的（裝好了）就不再算忙碌
+        downloadBusy.keySet().retainAll(downloadButtons.keySet());
         refreshInstallAll();
         alignColumnSizes(true);
         rows.revalidate();
@@ -294,7 +325,20 @@ public final class PluginSettingsPanel extends JPanel {
 
     private void refreshInstallAll() {
         installAllButton.setVisible(availableIds.size() >= 2);
-        installAllButton.setEnabled(!updatesBusy);
+        installAllButton.setEnabled(installAllEnabled());
+    }
+
+    /** 還有沒在下載的官方外掛才能按「全部安裝」（全部都在下載中就停用，防連點）。 */
+    private boolean installAllEnabled() {
+        if (updatesBusy) {
+            return false;
+        }
+        for (String id : availableIds) {
+            if (!downloadBusy.containsKey(id)) {
+                return true;
+            }
+        }
+        return availableIds.isEmpty();
     }
 
     /** 尚未安裝的官方外掛 id（外掛頁「全部安裝」用）。 */
@@ -379,7 +423,7 @@ public final class PluginSettingsPanel extends JPanel {
     private void refreshUpdateControls() {
         updateAllButton.setVisible(pluginUpdates.size() >= 2);
         updateAllButton.setEnabled(!updatesBusy);
-        installAllButton.setEnabled(!updatesBusy);
+        installAllButton.setEnabled(installAllEnabled());
         checkUpdateButton.setEnabled(!updatesBusy);
         for (Map.Entry<String, CandyButton> e : updateButtons.entrySet()) {
             e.getValue().setVisible(pluginUpdates.containsKey(e.getKey()));
@@ -450,6 +494,53 @@ public final class PluginSettingsPanel extends JPanel {
 
     public void setDownloadHandler(Consumer<String> handler) {
         this.onDownload = handler == null ? id -> { } : handler;
+    }
+
+    /** 按下「下載安裝」：先在畫面上立刻停用並改成「下載中…」（防連點、馬上有回應），再交給處理器。 */
+    private void beginDownload(String id) {
+        if (downloadBusy.containsKey(id)) {
+            return;
+        }
+        setDownloadBusy(id, DOWNLOADING_LABEL);
+        onDownload.accept(id);
+    }
+
+    /**
+     * #1658 這個外掛列的「下載安裝」忙碌狀態：{@code label} 非空時按鈕停用並顯示該文字（例如「下載中…」「安裝中…」），
+     * 傳 null 或空字串則還原成「下載安裝」並可再按（下載失敗時用）。須在 EDT 呼叫。
+     */
+    public void setDownloadBusy(String id, String label) {
+        if (label == null || label.isEmpty()) {
+            downloadBusy.remove(id);
+        } else {
+            downloadBusy.put(id, label);
+        }
+        applyDownloadState(id);
+        refreshInstallAll();
+    }
+
+    public boolean isDownloadBusy(String id) {
+        return downloadBusy.containsKey(id);
+    }
+
+    /** 某個官方外掛列的「下載安裝」按鈕；不是下載列時為 null。 */
+    public CandyButton downloadButtonFor(String id) {
+        return downloadButtons.get(id);
+    }
+
+    /** 這個外掛是否為官方外掛（依目前顯示的清單）。 */
+    public boolean isOfficialPlugin(String id) {
+        return officialPluginIds.contains(id);
+    }
+
+    private void applyDownloadState(String id) {
+        CandyButton button = downloadButtons.get(id);
+        if (button == null) {
+            return;
+        }
+        String busy = downloadBusy.get(id);
+        button.setText(busy == null ? DOWNLOAD_LABEL : busy);
+        button.setEnabled(busy == null);
     }
 
     public void setRelaunchHandler(Runnable handler) {
@@ -766,7 +857,11 @@ public final class PluginSettingsPanel extends JPanel {
         JPanel buttonCell;
         if (row.kind == PluginCatalog.RowKind.OFFICIAL_REMOVED
                 || row.kind == PluginCatalog.RowKind.OFFICIAL_AVAILABLE) {
-            buttonCell = buildButtonCell(id, actionButton(DOWNLOAD_LABEL, () -> onDownload.accept(id)));
+            CandyButton download = actionButton(DOWNLOAD_LABEL, () -> beginDownload(id));
+            download.setName("pluginDownload-" + id);
+            downloadButtons.put(id, download);
+            applyDownloadState(id);
+            buttonCell = buildButtonCell(id, download);
         } else if (row.kind == PluginCatalog.RowKind.DISCOVERED_NEW
                 || row.kind == PluginCatalog.RowKind.DISCOVERED_SKIPPED) {
             buttonCell = buildButtonCell(id,

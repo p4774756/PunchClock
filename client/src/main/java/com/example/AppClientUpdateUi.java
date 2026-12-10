@@ -253,8 +253,14 @@ final class AppClientUpdateUi {
     return sync.fetchManifestWithBody(fallback);
   }
 
+    /** 測試用：不要在啟動時抓線上清單（免得真的連網的結果蓋掉測試放進去的清單）。 */
+    static volatile boolean skipStartupManifestFetchForTests;
+
     /** 啟動後在背景安靜抓一次 {@code plugins.json}；失敗沿用快取，不彈窗、不出聲。 */
     void startupFetchPluginManifest() {
+        if (skipStartupManifestFetchForTests) {
+            return;
+        }
         PluginUpdateSync sync = pluginSync();
         githubExecutor.execute(() -> {
             if (refreshOfficialManifestQuietly(sync) && app.serverRefs.pluginSettingsPanel != null) {
