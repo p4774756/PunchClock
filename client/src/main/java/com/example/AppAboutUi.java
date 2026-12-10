@@ -25,6 +25,7 @@ import java.util.function.Supplier;
  * 「設定 → 關於」（#1494）的接線：第一次真的看到這個分頁時，才在背景向伺服器讀首頁照片
  * （{@code /api/home-photo}，跟網站首頁同一張）；讀到站長自訂的 JPG／PNG 就換上，
  * 伺服器回預設的 WebP（Java 讀不了）、沒網路、逾時，都繼續用 App 內建的同一張。
+ * 伺服器回的是已抖色的 PNG（帶 {@code X-Photo-Style: lowfi16}，#1647）時直接顯示、不再套第二次抖色。
  * 完全不彈窗、不出聲；連結交給系統瀏覽器開。
  */
 final class AppAboutUi {
@@ -37,13 +38,27 @@ final class AppAboutUi {
         PhotoResponse get(URI uri) throws IOException, InterruptedException;
     }
 
+    /** 伺服器已經套過 16 色抖色時帶的標頭（#1647）；有這個就不再套第二次。 */
+    static final String STYLE_HEADER = "X-Photo-Style";
+    static final String LOWFI_STYLE = "lowfi16";
+
     static final class PhotoResponse {
         final String contentType;
         final byte[] body;
+        final String style;
 
         PhotoResponse(String contentType, byte[] body) {
+            this(contentType, body, "");
+        }
+
+        PhotoResponse(String contentType, byte[] body, String style) {
             this.contentType = contentType == null ? "" : contentType;
             this.body = body;
+            this.style = style == null ? "" : style;
+        }
+
+        boolean preDithered() {
+            return LOWFI_STYLE.equalsIgnoreCase(style.trim());
         }
     }
 
@@ -89,8 +104,11 @@ final class AppAboutUi {
         PhotoFetcher fetcher = fetcher();
         worker.submit(() -> {
             BufferedImage image;
+            boolean preDithered;
             try {
-                image = decode(fetcher.get(uri));
+                PhotoResponse res = fetcher.get(uri);
+                image = decode(res);
+                preDithered = res != null && res.preDithered();
             } catch (IOException | RuntimeException e) {
                 return;
             } catch (InterruptedException e) {
@@ -98,7 +116,7 @@ final class AppAboutUi {
                 return;
             }
             if (image != null) {
-                SwingUtilities.invokeLater(() -> panel.setPhoto(image));
+                SwingUtilities.invokeLater(() -> panel.setPhoto(image, preDithered));
             }
         });
     }
@@ -204,7 +222,8 @@ final class AppAboutUi {
             if (res.statusCode() != 200) {
                 throw new IOException("伺服器回應 " + res.statusCode());
             }
-            return new PhotoResponse(res.headers().firstValue("content-type").orElse(""), res.body());
+            return new PhotoResponse(res.headers().firstValue("content-type").orElse(""), res.body(),
+                    res.headers().firstValue(STYLE_HEADER).orElse(""));
         };
     }
 }

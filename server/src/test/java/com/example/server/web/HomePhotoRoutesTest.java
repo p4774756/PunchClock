@@ -3,6 +3,7 @@ package com.example.server.web;
 import com.example.server.AdminTestServer;
 import com.example.server.auth.CsrfTokens;
 import com.example.server.store.HomeIllustrationStore;
+import com.example.server.store.HomePhotoLowFi;
 import com.example.server.store.HomePhotoStore;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -147,9 +148,11 @@ public class HomePhotoRoutesTest {
     public void guestsGetTheBundledDefaultAndConditionalRequestsReturn304() throws Exception {
         HttpResponse<byte[]> res = get(HomePhotoRoutes.PUBLIC_PATH);
         assertEquals(200, res.statusCode());
-        assertEquals("image/jpeg", res.headers().firstValue("content-type").orElse(""));
+        assertEquals("image/png", res.headers().firstValue("content-type").orElse(""));
         assertEquals("no-cache", res.headers().firstValue("cache-control").orElse(""));
-        assertArrayEquals(HomePhotoStore.defaultPhoto(), res.body());
+        assertEquals("lowfi16", res.headers().firstValue("x-photo-style").orElse(""));
+        assertFalse("內建預設圖也不外流原檔", Arrays.equals(HomePhotoStore.defaultPhoto(), res.body()));
+        assertLowFi(res.body());
         String etag = res.headers().firstValue("etag").orElse("");
         assertFalse(etag.isEmpty());
         HttpResponse<byte[]> again = get(HomePhotoRoutes.PUBLIC_PATH, "If-None-Match", etag);
@@ -180,16 +183,16 @@ public class HomePhotoRoutesTest {
         assertTrue(body.get("size").getAsLong() < 600 * 1024);
 
         HttpResponse<byte[]> photo = get(HomePhotoRoutes.PUBLIC_PATH);
-        assertEquals("image/jpeg", photo.headers().firstValue("content-type").orElse(""));
-        BufferedImage img = ImageIO.read(new ByteArrayInputStream(photo.body()));
-        assertNotNull(img);
-        assertEquals(body.get("width").getAsInt(), img.getWidth());
+        assertEquals("image/png", photo.headers().firstValue("content-type").orElse(""));
+        BufferedImage img = assertLowFi(photo.body());
+        assertEquals(HomePhotoLowFi.MAX_WIDTH, img.getWidth());
         assertFalse(Arrays.equals(HomePhotoStore.defaultPhoto(), photo.body()));
 
-        // 重新部署（重新建立 store）後還是同一張
+        // 重新部署（重新建立 store）後還是同一張；原圖只留在伺服器，對外的不是原檔
         HomePhotoStore reloaded = new HomePhotoStore(photoDir);
         assertNotNull(reloaded.current());
-        assertArrayEquals(photo.body(), reloaded.current().bytes);
+        assertFalse(Arrays.equals(photo.body(), reloaded.current().bytes));
+        assertEquals(body.get("width").getAsInt(), reloaded.current().width);
 
         HttpResponse<String> status = send("GET", HomePhotoRoutes.ADMIN_PATH, null, true, false);
         assertEquals(200, status.statusCode());
@@ -204,8 +207,8 @@ public class HomePhotoRoutesTest {
         assertEquals(pick.body(), 200, pick.statusCode());
         assertTrue(json(pick).get("custom").getAsBoolean());
         HttpResponse<byte[]> photo = get(HomePhotoRoutes.PUBLIC_PATH);
-        assertEquals("image/jpeg", photo.headers().firstValue("content-type").orElse(""));
-        assertNotNull(ImageIO.read(new ByteArrayInputStream(photo.body())));
+        assertEquals("image/png", photo.headers().firstValue("content-type").orElse(""));
+        assertLowFi(photo.body());
 
         assertEquals(404, send("POST", HomePhotoRoutes.ADMIN_PATH + "/from-gallery",
                 "{\"id\":\"nope\"}", true, true).statusCode());
@@ -216,8 +219,9 @@ public class HomePhotoRoutesTest {
         assertEquals(200, reset.statusCode());
         assertFalse(json(reset).get("custom").getAsBoolean());
         HttpResponse<byte[]> back = get(HomePhotoRoutes.PUBLIC_PATH);
-        assertEquals("image/jpeg", back.headers().firstValue("content-type").orElse(""));
-        assertArrayEquals(HomePhotoStore.defaultPhoto(), back.body());
+        assertEquals("image/png", back.headers().firstValue("content-type").orElse(""));
+        assertLowFi(back.body());
+        assertFalse(Arrays.equals(photo.body(), back.body()));
         assertFalse(Files.exists(photoDir.resolve("current.jpg")));
         assertFalse(new HomePhotoStore(photoDir).current() != null);
     }
@@ -235,5 +239,42 @@ public class HomePhotoRoutesTest {
         System.arraycopy(new byte[] {(byte) 0x89, 'P', 'N', 'G', 0, 0, 0, 0}, 0, huge, 0, 8);
         assertEquals(413, upload(huge, "huge.png", true, true).statusCode());
         assertFalse(Files.exists(photoDir.resolve("current.jpg")));
+    }
+    /** 有效 PNG、寬度不超過卡片寬、實際色數不超過 16 色。 */
+    private static BufferedImage assertLowFi(byte[] body) throws Exception {
+        assertTrue("PNG 檔頭", body.length > 8 && (body[0] & 0xff) == 0x89 && body[1] == 'P');
+        BufferedImage img = ImageIO.read(new ByteArrayInputStream(body));
+        assertNotNull(img);
+        assertTrue(img.getWidth() <= HomePhotoLowFi.MAX_WIDTH);
+        java.util.Set<Integer> colors = new java.util.HashSet<>();
+        for (int y = 0; y < img.getHeight(); y++) {
+            for (int x = 0; x < img.getWidth(); x++) {
+                colors.add(img.getRGB(x, y) & 0xffffff);
+            }
+        }
+        assertTrue("色數 " + colors.size(), colors.size() <= 16);
+        return img;
+    }
+
+    @Test
+    public void lowFiCacheIsReusedAndRebuiltAfterUploadAndReset() throws Exception {
+        HttpResponse<byte[]> first = get(HomePhotoRoutes.PUBLIC_PATH);
+        String etag = first.headers().firstValue("etag").orElse("");
+        HttpResponse<byte[]> second = get(HomePhotoRoutes.PUBLIC_PATH);
+        assertArrayEquals("沒換圖就用快取（同一份結果）", first.body(), second.body());
+        assertEquals(etag, second.headers().firstValue("etag").orElse(""));
+
+        assertEquals(200, upload(png(900, 1200), "a.png", true, true).statusCode());
+        HttpResponse<byte[]> uploaded = get(HomePhotoRoutes.PUBLIC_PATH, "If-None-Match", etag);
+        assertEquals("換圖後舊 ETag 失效", 200, uploaded.statusCode());
+        assertLowFi(uploaded.body());
+        String uploadedEtag = uploaded.headers().firstValue("etag").orElse("");
+        assertFalse(uploadedEtag.equals(etag));
+        assertEquals(304, get(HomePhotoRoutes.PUBLIC_PATH, "If-None-Match", uploadedEtag).statusCode());
+
+        assertEquals(200, send("DELETE", HomePhotoRoutes.ADMIN_PATH, null, true, true).statusCode());
+        HttpResponse<byte[]> reset = get(HomePhotoRoutes.PUBLIC_PATH);
+        assertArrayEquals("恢復預設後回到預設圖的抖色版", first.body(), reset.body());
+        assertEquals(etag, reset.headers().firstValue("etag").orElse(""));
     }
 }
