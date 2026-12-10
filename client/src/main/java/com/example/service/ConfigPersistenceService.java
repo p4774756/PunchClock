@@ -71,16 +71,8 @@ public class ConfigPersistenceService {
         public int splitDividerLocation = -1;
         /** 上次開啟的主分頁 index（負值表示使用預設） */
         public int selectedTabIndex = -1;
-        /** 迷你橫條／指針桌鐘模式（#274、#1207） */
-        public boolean miniMode = false;
-        /** 收合指針桌鐘是否置頂（#1207） */
-        public boolean miniAlwaysOnTop = false;
-        /**
-         * 使用者拉過的收合指針桌鐘尺寸（0 表示用預設 268×300）。
-         * 與展開視窗的 windowWidth／windowHeight 分開記，互不覆蓋。
-         */
-        public int miniWindowWidth = 0;
-        public int miniWindowHeight = 0;
+        // #1640 已移除收合指針桌鐘：舊設定檔的 miniMode、miniAlwaysOnTop、miniWindowWidth、miniWindowHeight
+        // 不再有對應欄位，Gson 讀取時安靜忽略，一律正常顯示主視窗；下次存檔就不會再寫出。
         /** 標為最愛的好友裝置 ID；好友列表會排在最上面。 */
         public List<String> favoritePeers = new ArrayList<>();
 
@@ -122,7 +114,7 @@ public class ConfigPersistenceService {
         /** 外觀：Dock／工作列圖示改用泳裝角色（B 款）；預設關閉。 */
         public boolean dockIconSwimsuit = false;
 
-        /** 按視窗 ✕ 的行為：ask（每次詢問，預設）、exit、mini（收成桌鐘）。 */
+        /** 按視窗 ✕ 的行為：ask（每次詢問，預設）、exit、minimize（最小化；舊版的 mini 讀取時轉成 minimize）。 */
         public String closeAction = "ask";
 
         /**
@@ -237,8 +229,12 @@ public class ConfigPersistenceService {
     }
 
     static void normalize(CloudConfig config) {
+        if (config.closeAction != null && config.closeAction.trim().equalsIgnoreCase("mini")) {
+            // #1640 舊版「收成桌鐘」改成「最小化」，記住的選擇照樣保留
+            config.closeAction = "minimize";
+        }
         if (config.closeAction == null
-                || !(config.closeAction.equals("exit") || config.closeAction.equals("mini"))) {
+                || !(config.closeAction.equals("exit") || config.closeAction.equals("minimize"))) {
             config.closeAction = "ask";
         }
         if (config.serverUrl == null || config.serverUrl.isBlank()) {

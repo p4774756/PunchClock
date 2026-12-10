@@ -42,7 +42,11 @@ public final class GitPanel extends JPanel {
     static final String ADD_LABEL = "新增專案…";
     static final String REMOVE_LABEL = "移除";
     static final String REFRESH_LABEL = "重新整理";
-    static final String FETCH_LABEL = "fetch";
+    static final String FETCH_LABEL = "fetch 全部";
+    /** #1636 只 fetch 目前分支追蹤的遠端分支。 */
+    static final String FETCH_CURRENT_LABEL = "fetch 本分支";
+    static final String FETCH_ALL_TIP = "fetch 全部（git fetch）：更新所有遠端分支資訊，看得到別人新建的遠端分支";
+    static final String FETCH_CURRENT_TIP = "只 fetch 目前分支（git fetch <遠端> <分支>）：只更新目前分支追蹤的那一個遠端分支，分支多時比較快";
     static final String PULL_LABEL = "pull";
     static final String OPEN_LABEL = "開啟資料夾";
     static final String EXPORT_WORK_LABEL = "匯出未提交變更";
@@ -86,6 +90,8 @@ public final class GitPanel extends JPanel {
     private AuthorDialog.Asker authorAsker = new AuthorDialog.SwingAsker();
     /** 最近一次讀到的狀態／作者／要 push 的 commit 數（只在 EDT 讀寫）。 */
     private GitStatus lastStatus;
+    /** #1636「fetch 本分支」：沒有上游或分離 HEAD 時停用，tooltip 寫原因。 */
+    private CandyButton fetchCurrentButton;
     private GitService.Author author;
     private int unpushed;
     private int diffGeneration;
@@ -235,11 +241,13 @@ public final class GitPanel extends JPanel {
         pushButton.addActionListener(e -> doPush());
 
         CandyButton refresh = button(REFRESH_LABEL, CandyButton.Variant.PRIMARY, bold, "重新讀取分支與變更");
-        CandyButton fetch = button(FETCH_LABEL, CandyButton.Variant.SECONDARY, bold, "git fetch（只更新遠端資訊）");
+        CandyButton fetch = button(FETCH_LABEL, CandyButton.Variant.SECONDARY, bold, FETCH_ALL_TIP);
+        fetchCurrentButton = button(FETCH_CURRENT_LABEL, CandyButton.Variant.SECONDARY, bold, FETCH_CURRENT_TIP);
         CandyButton pull = button(PULL_LABEL, CandyButton.Variant.SECONDARY, bold, "git pull --ff-only（只快轉，不會產生合併提交）");
         CandyButton open = button(OPEN_LABEL, CandyButton.Variant.SECONDARY, bold, "用檔案管理員開啟專案資料夾");
         refresh.addActionListener(e -> refresh(true));
         fetch.addActionListener(e -> runAction("fetch", git::fetch, true));
+        fetchCurrentButton.addActionListener(e -> runAction(fetchCurrentTitle(lastStatus), git::fetchCurrentBranch, true));
         pull.addActionListener(e -> runAction("pull --ff-only", git::pull, true));
         open.addActionListener(e -> openFolder());
 
@@ -259,7 +267,7 @@ public final class GitPanel extends JPanel {
         commitField.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
         commitField.setToolTipText("要匯出的 commit：HEAD、HEAD~1、分支名或 hash；留空＝HEAD");
 
-        repoButtons = new CandyButton[] {refresh, fetch, pull, open, exportWork, exportCommit, apply, switchBranch,
+        repoButtons = new CandyButton[] {refresh, fetch, fetchCurrentButton, pull, open, exportWork, exportCommit, apply, switchBranch,
                 createBranch};
         setRepoActionsEnabled(false);
 
@@ -282,7 +290,7 @@ public final class GitPanel extends JPanel {
         // 按鈕列窄的時候自動換行，不會把「切換分支…」擠出畫面
         JPanel topButtons = new JPanel(new WrapFlowLayout(FlowLayout.LEFT, 4, 0));
         topButtons.setOpaque(false);
-        for (CandyButton b : new CandyButton[] {refresh, fetch, pull, pushButton, open}) {
+        for (CandyButton b : new CandyButton[] {refresh, fetch, fetchCurrentButton, pull, pushButton, open}) {
             Dimension d = b.getPreferredSize();
             b.setMinimumSize(d);
             b.setMaximumSize(d);
@@ -726,6 +734,11 @@ public final class GitPanel extends JPanel {
         commitButton.setEnabled(on && checkedN > 0 && msgOk);
         commitPushButton.setEnabled(on && checkedN > 0 && msgOk);
         pushButton.setEnabled(on && unpushed > 0);
+        if (fetchCurrentButton != null) {
+            String blocker = GitService.currentFetchBlocker(lastStatus);
+            fetchCurrentButton.setEnabled(on && blocker == null);
+            fetchCurrentButton.setToolTipText(fetchCurrentTip(lastStatus));
+        }
         pushButton.setText(unpushed > 0 ? PUSH_LABEL + "（" + unpushed + "）" : PUSH_LABEL);
         checkedLabel.setText(total == 0 ? "沒有變更" : "已勾選 " + checkedN + "／" + total);
     }
@@ -1024,6 +1037,24 @@ public final class GitPanel extends JPanel {
         } else {
             appendLog("push 失敗（代碼 " + r.exit + "）" + (r.text().isEmpty() ? "" : "：" + r.text()));
         }
+    }
+
+    /** 「只 fetch 目前分支」的說明：可以時寫出會抓哪個遠端分支，不行時寫原因（#1636）。 */
+    static String fetchCurrentTip(GitStatus st) {
+        if (st == null) {
+            return FETCH_CURRENT_TIP;
+        }
+        String blocker = GitService.currentFetchBlocker(st);
+        if (blocker != null) {
+            return blocker;
+        }
+        return "只 fetch 目前分支：只更新 " + st.upstream + "（不抓其他遠端分支；要看別人新建的分支請用「fetch 全部」）";
+    }
+
+    static String fetchCurrentTitle(GitStatus st) {
+        return st == null || st.upstream == null || st.upstream.isEmpty()
+                ? "fetch（只抓目前分支）"
+                : "fetch（只抓目前分支 " + st.upstream + "）";
     }
 
     private void runAction(String title, java.util.function.Function<Path, GitRunner.Result> action, boolean refreshAfter) {

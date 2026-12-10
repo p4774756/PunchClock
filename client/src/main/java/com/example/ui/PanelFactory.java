@@ -584,9 +584,9 @@ public class PanelFactory {
         JLabel closeTitle = new JLabel("按視窗 ✕ 時");
         closeTitle.setFont(boldFont);
         refs.closeActionCombo = new JComboBox<>(new String[] {
-                CloseAction.ASK.label(), CloseAction.EXIT.label(), CloseAction.MINI.label()});
+                CloseAction.ASK.label(), CloseAction.EXIT.label(), CloseAction.MINIMIZE.label()});
         refs.closeActionCombo.setFont(mainFont);
-        refs.closeActionCombo.setToolTipText("選「每次詢問」會在按 ✕ 時問你要結束程式還是收成桌鐘");
+        refs.closeActionCombo.setToolTipText("選「每次詢問」會在按 ✕ 時問你要結束程式還是最小化");
         refs.closeActionCombo.setPrototypeDisplayValue("每次詢問");
         CandyComboBox.install(refs.closeActionCombo);
         lockComboSize(refs.closeActionCombo, 150);
@@ -595,7 +595,7 @@ public class PanelFactory {
         closeLine.add(closeTitle);
         closeLine.add(refs.closeActionCombo);
         JLabel closeHint = new CompactShellPanels.WrappingLabel(
-                "預設每次詢問。「收成桌鐘」會讓程式縮成桌面小鐘繼續執行，工作與連線不中斷。");
+                "預設每次詢問。「最小化」會把視窗縮到工作列繼續執行，工作與連線不中斷。");
         closeHint.setFont(mainFont);
         closeHint.setForeground(NightTheme.MUTED);
         closeLine.setAlignmentX(Component.LEFT_ALIGNMENT);

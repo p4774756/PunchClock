@@ -176,6 +176,9 @@ final class TabNavIcon {
         putBoth(map, "git-branch", gitBranch());
         putBoth(map, "braces", braces());
         putBoth(map, "pdf-tag", pdfTag());
+        // #1641 穴位查找：針灸針扎在穴點上；行情：K 線圖
+        putBoth(map, "acupoint", acupoint());
+        putBoth(map, "candlestick", candlestick());
         return Map.copyOf(map);
     }
 
@@ -198,6 +201,10 @@ final class TabNavIcon {
                 return "braces";
             case "pdf-tagger":
                 return "pdf-tag";
+            case "acupoints":
+                return "acupoint";
+            case "quote":
+                return "candlestick";
             default:
                 return "plugin";
         }
@@ -560,6 +567,48 @@ final class TabNavIcon {
                 "................",
                 "................",
                 "................",
+                "................");
+    }
+
+    /** #1641 穴位查找：針灸針斜扎進穴點，外圈淡灰標出穴位範圍。 */
+    private static String[] acupoint() {
+        return rows(
+                "............kkk.",
+                "...........kdddk",
+                "...........kdddk",
+                "............kdk.",
+                "...........k....",
+                "..........k.....",
+                ".........k......",
+                "...mmmmmk.......",
+                "..mm...kmm......",
+                "..m.wwkw.m......",
+                "..m.wkkw.m......",
+                "..m.wkkw.m......",
+                "..m.wwww.m......",
+                "..mm....mm......",
+                "...mmmmmm.......",
+                "................");
+    }
+
+    /** #1641 行情：座標軸上三根由低到高的 K 線（空心漲、實心跌）。 */
+    private static String[] candlestick() {
+        return rows(
+                "................",
+                "............k...",
+                "...........kkk..",
+                "...........kwk..",
+                ".k.....k...kwk..",
+                ".k.....k...kwk..",
+                ".k....kkk..kwk..",
+                ".k....kkk..kkk..",
+                ".k..k.kkk...k...",
+                ".k..k.kkk.......",
+                ".k.kkk.k........",
+                ".k.kwk.k........",
+                ".k.kwk..........",
+                ".k.kkk..........",
+                ".kkkkkkkkkkkkkk.",
                 "................");
     }
 

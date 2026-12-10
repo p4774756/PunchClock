@@ -41,8 +41,121 @@ public final class GitService {
         return GitStatus.parse(r.out);
     }
 
+    /** fetch 全部：{@code git fetch}，更新所有遠端分支資訊（看得到別人新建的遠端分支）。 */
     public GitRunner.Result fetch(Path dir) {
         return git.run(dir, "fetch");
+    }
+
+    /**
+     * 「只 fetch 目前分支」要用的遠端與遠端分支（#1636）。
+     * {@link #ok()} 為 false 時 {@link #reason} 是給使用者看的中文原因（分離 HEAD、沒有上游…）。
+     */
+    public static final class CurrentFetch {
+        public final String remote;
+        public final String remoteBranch;
+        public final String reason;
+
+        private CurrentFetch(String remote, String remoteBranch, String reason) {
+            this.remote = remote;
+            this.remoteBranch = remoteBranch;
+            this.reason = reason;
+        }
+
+        static CurrentFetch of(String remote, String remoteBranch) {
+            return new CurrentFetch(remote, remoteBranch, null);
+        }
+
+        static CurrentFetch unavailable(String reason) {
+            return new CurrentFetch(null, null, reason);
+        }
+
+        public boolean ok() {
+            return reason == null;
+        }
+
+        /** {@code fetch <remote> <remoteBranch>}。 */
+        public String[] args() {
+            return new String[] {"fetch", remote, remoteBranch};
+        }
+
+        /** 例如 {@code origin/main}。 */
+        public String display() {
+            return remote + "/" + remoteBranch;
+        }
+    }
+
+    static final String NO_UPSTREAM_TEXT = "目前分支沒有追蹤的遠端分支（上游），無法只 fetch 這個分支；可改用「fetch 全部」，或先 push 建立上游";
+    static final String DETACHED_TEXT = "目前是分離 HEAD，沒有目前分支可以單獨 fetch；請先切換到分支，或改用「fetch 全部」";
+    static final String GONE_TEXT = "目前分支追蹤的遠端分支已不存在，無法只 fetch 這個分支；可改用「fetch 全部」確認遠端狀態";
+
+    /** 只看 status 就能先判斷能不能「只 fetch 目前分支」；回 null 表示可以，否則回原因（UI 停用按鈕用）。 */
+    static String currentFetchBlocker(GitStatus st) {
+        if (st == null) {
+            return "還沒讀到目前分支";
+        }
+        if (st.detached) {
+            return DETACHED_TEXT;
+        }
+        if (st.upstream == null || st.upstream.isEmpty()) {
+            return NO_UPSTREAM_TEXT;
+        }
+        if (st.upstream.contains("（遠端已不存在）")) {
+            return GONE_TEXT;
+        }
+        return null;
+    }
+
+    /**
+     * 由 status 與 {@code branch.<b>.remote}／{@code branch.<b>.merge} 組出要 fetch 的遠端與遠端分支。
+     * 上游是本機分支（remote 為 {@code .}）或 merge 不是 refs/heads/ 開頭時視為沒有可 fetch 的上游。
+     */
+    static CurrentFetch resolveCurrentFetch(GitStatus st, String remote, String merge) {
+        String blocker = currentFetchBlocker(st);
+        if (blocker != null) {
+            return CurrentFetch.unavailable(blocker);
+        }
+        String r = remote == null ? "" : remote.trim();
+        String m = merge == null ? "" : merge.trim();
+        if (r.isEmpty() || r.equals(".") || r.startsWith("-") || m.isEmpty()) {
+            return CurrentFetch.unavailable(NO_UPSTREAM_TEXT);
+        }
+        if (m.startsWith("refs/heads/")) {
+            m = m.substring("refs/heads/".length());
+        } else if (m.startsWith("refs/")) {
+            return CurrentFetch.unavailable(NO_UPSTREAM_TEXT);
+        }
+        if (m.isEmpty() || m.startsWith("-")) {
+            return CurrentFetch.unavailable(NO_UPSTREAM_TEXT);
+        }
+        return CurrentFetch.of(r, m);
+    }
+
+    /** 讀目前分支的上游設定，決定「只 fetch 目前分支」要抓哪個遠端分支。 */
+    public CurrentFetch currentBranchFetch(Path dir) {
+        GitStatus st;
+        try {
+            st = parsedStatus(dir);
+        } catch (IOException e) {
+            return CurrentFetch.unavailable("讀不到目前分支：" + e.getMessage());
+        }
+        if (currentFetchBlocker(st) != null) {
+            return resolveCurrentFetch(st, null, null);
+        }
+        GitRunner.Result remote = git.run(dir, "config", "--get", "branch." + st.branch + ".remote");
+        GitRunner.Result merge = git.run(dir, "config", "--get", "branch." + st.branch + ".merge");
+        return resolveCurrentFetch(st, remote.ok() ? remote.out : null, merge.ok() ? merge.out : null);
+    }
+
+    /**
+     * 只 fetch 目前分支：{@code git fetch <remote> <remoteBranch>}，只更新目前分支追蹤的遠端分支（#1636）。
+     * 分離 HEAD 或沒有上游時不呼叫 git，直接回中文原因（exit 1）。
+     */
+    public GitRunner.Result fetchCurrentBranch(Path dir) {
+        CurrentFetch f = currentBranchFetch(dir);
+        if (!f.ok()) {
+            return new GitRunner.Result(1, "", f.reason);
+        }
+        return git.run(dir, f.args());
     }
 
     /** 只允許快轉合併，不會產生 merge commit 或覆蓋本機變更。 */
