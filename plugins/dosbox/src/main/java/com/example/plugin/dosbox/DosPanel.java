@@ -82,6 +82,8 @@ final class DosPanel extends JPanel {
     static final String TIP_CLOUD_OFF = "需要先在「設定 → 連線」啟用雲端連線";
 
     private final SaveRemote remote;
+    /** #1665 私人雲端遊戲庫（平台 dos）。 */
+    private final GameRemote games;
     private Path mountSource;
     private DosCloudSaves.Baseline baseline;
     private boolean syncing;
@@ -101,8 +103,14 @@ final class DosPanel extends JPanel {
     }
 
     DosPanel(Path dataDir, PluginSettings settings, Consumer<String> log, Background background, SaveRemote remote) {
+        this(dataDir, settings, log, background, remote, GameRemote.NONE);
+    }
+
+    DosPanel(Path dataDir, PluginSettings settings, Consumer<String> log, Background background, SaveRemote remote,
+             GameRemote games) {
         super(new BorderLayout(6, 6));
         this.remote = remote == null ? SaveRemote.NONE : remote;
+        this.games = games == null ? GameRemote.NONE : games;
         this.dataDir = dataDir;
         this.settings = settings;
         this.log = log == null ? s -> { } : log;
@@ -144,7 +152,11 @@ final class DosPanel extends JPanel {
         controls.add(stopButton);
         top.add(pick, BorderLayout.CENTER);
         top.add(controls, BorderLayout.EAST);
-        add(top, BorderLayout.NORTH);
+        JPanel north = new JPanel(new BorderLayout(0, 4));
+        north.setOpaque(false);
+        north.add(top, BorderLayout.CENTER);
+        north.add(buildLibraryRow(), BorderLayout.SOUTH);
+        add(north, BorderLayout.NORTH);
 
         programList.setFont(UiFonts.latinPlain(13));
         programList.setForeground(CandyTheme.INK);
@@ -207,6 +219,10 @@ final class DosPanel extends JPanel {
             if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0) {
                 setHidden(!isShowing());
                 updateButtons();
+                if (isShowing() && games.available() && (!libraryLoaded
+                        || (!libraryOnline && System.currentTimeMillis() - libraryRefreshedAt > 60_000))) {
+                    refreshLibrary();
+                }
             }
         });
         updateButtons();
@@ -565,6 +581,7 @@ final class DosPanel extends JPanel {
         pauseButton.setEnabled(running);
         pauseButton.setText(userPaused ? "繼續" : "暫停");
         stopButton.setEnabled(running);
+        updateLibraryButtons();
     }
 
     // ---- 雲端存檔（#1661）----
@@ -751,6 +768,302 @@ final class DosPanel extends JPanel {
 
     boolean syncing() {
         return syncing;
+    }
+
+    // ---- 私人雲端遊戲庫（#1665）----
+
+    static final String TIP_LIBRARY = "傳一次遊戲 ZIP 到自己的伺服器，每台電腦直接從雲端開啟（下載過的會留在本機，沒更新就不重抓）";
+    static final String LIBRARY_OFFLINE = "雲端連不上，只列出本機已下載的遊戲";
+    static final long DELETE_ARM_MS = 4000;
+
+    final JLabel libraryLabel = new JLabel("雲端遊戲庫");
+    final javax.swing.JComboBox<GameRemote.Game> gameBox = new javax.swing.JComboBox<>();
+    final CandyButton cloudOpenButton = new CandyButton("從雲端開啟", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+    final CandyButton cloudUploadButton = new CandyButton("上傳目前 ZIP", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+    final CandyButton cloudDeleteButton = new CandyButton("刪除", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+    final JLabel libraryStatus = new JLabel(" ");
+    private final JPanel libraryRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+    private boolean libraryLoaded;
+    private boolean libraryBusy;
+    private boolean libraryOnline;
+    private String deleteArmedId;
+    private long deleteArmedAt;
+    private volatile int lastPercent = -1;
+    private long libraryRefreshedAt;
+
+    private JPanel buildLibraryRow() {
+        libraryRow.setOpaque(false);
+        Font small = UiFonts.chinesePlain(12);
+        libraryLabel.setFont(UiFonts.chineseBold(12));
+        libraryLabel.setToolTipText(TIP_LIBRARY);
+        gameBox.setFont(small);
+        gameBox.setFocusable(false);
+        gameBox.setPrototypeDisplayValue(new GameRemote.Game("x", "仙劍奇俠傳 98 柔情版 (DOS)", "zip", 0, "", 0));
+        gameBox.setToolTipText(TIP_LIBRARY);
+        gameBox.addActionListener(e -> {
+            deleteArmedId = null;
+            cloudDeleteButton.setText("刪除");
+            updateLibraryButtons();
+        });
+        for (CandyButton b : new CandyButton[] {cloudOpenButton, cloudUploadButton, cloudDeleteButton}) {
+            b.setFont(small);
+        }
+        cloudOpenButton.setToolTipText("下載（本機已有最新版就直接開）並掛成 C:");
+        cloudUploadButton.setToolTipText("把目前掛載的 ZIP 上傳到雲端遊戲庫（單款上限 50 MB）");
+        cloudDeleteButton.setToolTipText("從雲端遊戲庫刪除（再按一次確認）");
+        libraryStatus.setFont(small);
+        libraryStatus.setForeground(CandyTheme.MUTED);
+        cloudOpenButton.addActionListener(e -> openFromCloud());
+        cloudUploadButton.addActionListener(e -> uploadCurrentZip());
+        cloudDeleteButton.addActionListener(e -> deleteSelected());
+        libraryRow.add(libraryLabel);
+        libraryRow.add(gameBox);
+        libraryRow.add(cloudOpenButton);
+        libraryRow.add(cloudUploadButton);
+        libraryRow.add(cloudDeleteButton);
+        libraryRow.add(libraryStatus);
+        libraryRow.setVisible(games.available());
+        return libraryRow;
+    }
+
+    /** 重新抓雲端清單（背景）；連不上時改列本機快取，只在小字狀態說明，不跳窗。 */
+    void refreshLibrary() {
+        if (disposed || libraryBusy || !games.available()) {
+            updateLibraryButtons();
+            return;
+        }
+        libraryLoaded = true;
+        libraryRefreshedAt = System.currentTimeMillis();
+        libraryBusy = true;
+        libraryStatus("正在讀取雲端遊戲庫…");
+        updateLibraryButtons();
+        String keep = selectedGame() == null ? null : selectedGame().id;
+        Path dir = dataDir;
+        background.run(() -> {
+            try {
+                return new Object[] {Boolean.TRUE, games.list()};
+            } catch (IOException e) {
+                log.accept("DOS 模擬器：雲端遊戲庫連不上（改列本機快取）：" + message(e));
+                return new Object[] {Boolean.FALSE, DosCloudGames.cachedGames(dir)};
+            }
+        }, r -> {
+            libraryBusy = false;
+            libraryOnline = (Boolean) r[0];
+            @SuppressWarnings("unchecked")
+            List<GameRemote.Game> list = (List<GameRemote.Game>) r[1];
+            fillGames(list, keep);
+            libraryStatus(libraryOnline ? (list.isEmpty() ? "雲端還沒有遊戲，可以先上傳目前的 ZIP" : list.size() + " 款遊戲")
+                    : LIBRARY_OFFLINE);
+            updateLibraryButtons();
+        }, err -> {
+            libraryBusy = false;
+            libraryOnline = false;
+            libraryStatus(LIBRARY_OFFLINE);
+            updateLibraryButtons();
+        });
+    }
+
+    private void fillGames(List<GameRemote.Game> list, String keepId) {
+        gameBox.removeAllItems();
+        int select = list.isEmpty() ? -1 : 0;
+        for (int i = 0; i < list.size(); i++) {
+            gameBox.addItem(list.get(i));
+            if (list.get(i).id.equals(keepId)) {
+                select = i;
+            }
+        }
+        if (select >= 0) {
+            gameBox.setSelectedIndex(select);
+        }
+    }
+
+    GameRemote.Game selectedGame() {
+        Object o = gameBox.getSelectedItem();
+        return o instanceof GameRemote.Game ? (GameRemote.Game) o : null;
+    }
+
+    /** 開啟選取的雲端遊戲：本機快取的 sha256 跟雲端一樣就直接掛載，否則背景串流下載後掛載。 */
+    void openFromCloud() {
+        GameRemote.Game g = selectedGame();
+        if (g == null || libraryBusy || disposed) {
+            return;
+        }
+        libraryBusy = true;
+        lastPercent = -1;
+        libraryStatus(libraryOnline ? "正在檢查 " + g.name + "…" : "正在開啟本機快取的 " + g.name + "…");
+        updateLibraryButtons();
+        Path dir = dataDir;
+        boolean online = libraryOnline;
+        background.run(() -> {
+            if (!online) {
+                Path cache = DosCloudGames.cacheFile(dir, g.id);
+                if (!Files.isRegularFile(cache)) {
+                    throw new IOException("本機沒有這款遊戲的快取");
+                }
+                return new DosCloudGames.Local(cache, false);
+            }
+            return DosCloudGames.ensureLocal(games, g, dir, (done, total) -> progress("正在下載 " + g.name, done, total));
+        }, local -> {
+            libraryBusy = false;
+            libraryStatus(local.downloaded ? "已下載 " + g.name : "本機已是最新版，直接開啟 " + g.name);
+            log.accept("DOS 模擬器：從雲端遊戲庫開啟 " + g.id + (local.downloaded ? "（已下載）" : "（快取命中）"));
+            updateLibraryButtons();
+            mountZip(local.file, true);
+        }, err -> {
+            libraryBusy = false;
+            libraryStatus("開啟失敗：" + message(err));
+            updateLibraryButtons();
+        });
+    }
+
+    /** 目前掛載的是 ZIP 檔才能上傳。 */
+    Path currentZip() {
+        Path src = mountSource;
+        if (src == null || src.getFileName() == null
+                || !src.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".zip")) {
+            return null;
+        }
+        return src;
+    }
+
+    /** 把目前掛載的 ZIP 串流上傳到雲端遊戲庫（背景），按鈕停用防連點、小字顯示進度。 */
+    void uploadCurrentZip() {
+        Path zip = currentZip();
+        if (zip == null || libraryBusy || disposed || !games.available()) {
+            libraryStatus(zip == null ? "請先用「選擇 ZIP…」掛載一個遊戲 ZIP" : libraryStatus.getText());
+            return;
+        }
+        String cached = DosCloudGames.cachedId(dataDir, zip);
+        String id = cached != null ? cached : GameRemote.suggestId(zip.getFileName().toString());
+        String file = zip.getFileName().toString();
+        String name = cached != null && selectedGame() != null && cached.equals(selectedGame().id)
+                ? selectedGame().name : file.substring(0, file.length() - 4);
+        libraryBusy = true;
+        lastPercent = -1;
+        libraryStatus("正在上傳 " + name + "…");
+        updateLibraryButtons();
+        Path dir = dataDir;
+        background.run(() -> {
+            if (!Files.isRegularFile(zip)) {
+                throw new IOException("找不到 " + file);
+            }
+            if (Files.size(zip) > 50L * 1024 * 1024) {
+                throw new IOException("ZIP 超過單款上限 50 MB");
+            }
+            GameRemote.Game up = games.upload(id, name, zip, (done, total) -> progress("正在上傳 " + name, done, total));
+            if (cached == null) {
+                // 上傳的檔案順便放進快取，之後從雲端開啟就不用再下載
+                Path cache = DosCloudGames.cacheFile(dir, up.id);
+                Files.createDirectories(cache.getParent());
+                Files.copy(zip, cache, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+            DosCloudGames.remember(dir, up);
+            return up;
+        }, up -> {
+            libraryBusy = false;
+            log.accept("DOS 模擬器：已上傳到雲端遊戲庫 " + up.id + "（" + up.sizeBytes + " bytes）");
+            fillGames(withGame(up), up.id);
+            libraryStatus("已上傳 " + up.name + "（" + DosCloudGames.size(up.sizeBytes) + "）");
+            updateLibraryButtons();
+        }, err -> {
+            libraryBusy = false;
+            libraryStatus("上傳失敗：" + message(err));
+            updateLibraryButtons();
+        });
+    }
+
+    private List<GameRemote.Game> withGame(GameRemote.Game g) {
+        List<GameRemote.Game> list = new java.util.ArrayList<>();
+        for (int i = 0; i < gameBox.getItemCount(); i++) {
+            GameRemote.Game x = gameBox.getItemAt(i);
+            if (!x.id.equals(g.id)) {
+                list.add(x);
+            }
+        }
+        list.add(g);
+        list.sort(java.util.Comparator.comparing((GameRemote.Game x) -> x.name.toLowerCase(java.util.Locale.ROOT)));
+        return list;
+    }
+
+    /** 刪除選取的雲端遊戲：第一次按只把按鈕改成「確定刪除？」（不跳窗），幾秒內再按一次才刪。 */
+    void deleteSelected() {
+        GameRemote.Game g = selectedGame();
+        if (g == null || libraryBusy || disposed || !libraryOnline) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (!g.id.equals(deleteArmedId) || now - deleteArmedAt > DELETE_ARM_MS) {
+            deleteArmedId = g.id;
+            deleteArmedAt = now;
+            cloudDeleteButton.setText("確定刪除？");
+            libraryStatus("再按一次「確定刪除？」從雲端刪除 " + g.name);
+            return;
+        }
+        deleteArmedId = null;
+        cloudDeleteButton.setText("刪除");
+        libraryBusy = true;
+        libraryStatus("正在刪除 " + g.name + "…");
+        updateLibraryButtons();
+        Path dir = dataDir;
+        background.run(() -> {
+            boolean removed = games.delete(g.id);
+            DosCloudGames.forget(dir, g.id);
+            return removed;
+        }, removed -> {
+            libraryBusy = false;
+            gameBox.removeItem(g);
+            libraryStatus(removed ? "已從雲端刪除 " + g.name : "雲端已經沒有 " + g.name);
+            log.accept("DOS 模擬器：已從雲端遊戲庫刪除 " + g.id);
+            updateLibraryButtons();
+        }, err -> {
+            libraryBusy = false;
+            libraryStatus("刪除失敗：" + message(err));
+            updateLibraryButtons();
+        });
+    }
+
+    /** 背景執行緒回報的進度，百分比有變才回到事件緒更新小字。 */
+    private void progress(String label, long done, long total) {
+        if (total <= 0) {
+            return;
+        }
+        int pct = (int) Math.min(100, done * 100 / total);
+        if (pct == lastPercent) {
+            return;
+        }
+        lastPercent = pct;
+        SwingUtilities.invokeLater(() -> {
+            if (libraryBusy) {
+                libraryStatus(label + " " + pct + "%");
+            }
+        });
+    }
+
+    private void updateLibraryButtons() {
+        boolean cloud = games.available();
+        libraryRow.setVisible(cloud);
+        boolean idle = cloud && !libraryBusy && !disposed;
+        GameRemote.Game g = selectedGame();
+        gameBox.setEnabled(idle && gameBox.getItemCount() > 0);
+        cloudOpenButton.setEnabled(idle && g != null);
+        cloudUploadButton.setEnabled(idle && libraryOnline && currentZip() != null);
+        cloudDeleteButton.setEnabled(idle && libraryOnline && g != null);
+    }
+
+    private void libraryStatus(String text) {
+        libraryStatus.setText(text == null || text.isEmpty() ? " " : text);
+    }
+
+    String libraryStatusText() {
+        return libraryStatus.getText();
+    }
+
+    boolean libraryOnline() {
+        return libraryOnline;
+    }
+
+    boolean libraryBusy() {
+        return libraryBusy;
     }
 
     private void status(String text) {

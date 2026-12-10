@@ -65,6 +65,11 @@ final class ScopedPluginContext implements PluginContext {
         return base.cloudSaves();
     }
 
+    @Override
+    public CloudGames cloudGames() {
+        return base.cloudGames();
+    }
+
     /** 外掛 id 只允許小寫英數與 {@code - _ .}（{@link SysHelperPlugin#id()}），其他字元換成底線，避免跳出資料夾。 */
     static String safeDirName(String id) {
         String s = id.trim().replaceAll("[^A-Za-z0-9._-]", "_");

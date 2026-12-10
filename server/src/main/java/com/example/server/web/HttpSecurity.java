@@ -116,7 +116,8 @@ public final class HttpSecurity {
             return path.startsWith("/api/peer/relay")
                     || "/api/heartbeat".equals(path)
                     || "/api/peer/message".equals(path)
-                    || path.startsWith("/api/cloud-saves/");
+                    || path.startsWith("/api/cloud-saves/")
+                    || path.startsWith("/api/cloud-games/");
         }
         return false;
     }
