@@ -195,8 +195,6 @@ final class TabNavIcon {
             return declaredIcon;
         }
         switch (pluginId == null ? "" : pluginId) {
-            case "pixel-aquarium":
-                return "fish";
             case "git-tools":
                 return "git-branch";
             case "json-sql-formatter":

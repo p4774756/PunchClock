@@ -25,7 +25,6 @@
         <module>pdf-tagger</module>
         <module>formatter</module>
         <module>git-tools</module>
-        <module>aquarium</module>
         <module>schedule</module>
         <module>peer-transfer</module>
         <module>acupoints</module>

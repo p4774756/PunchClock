@@ -2,7 +2,6 @@ package com.example.server.web;
 
 import com.example.server.auth.AuthService;
 import com.example.server.auth.CsrfTokens;
-import com.example.server.auth.DevStatusTokenAuth;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
 import io.javalin.http.HttpStatus;
@@ -27,16 +26,10 @@ public final class HttpSecurity {
 
     private final AuthService authService;
     private final Map<String, String> env;
-    private final DevStatusTokenAuth devStatusTokenAuth;
 
     public HttpSecurity(AuthService authService, Map<String, String> env) {
-        this(authService, env, new DevStatusTokenAuth());
-    }
-
-    HttpSecurity(AuthService authService, Map<String, String> env, DevStatusTokenAuth devStatusTokenAuth) {
         this.authService = authService;
         this.env = env == null ? Map.of() : env;
-        this.devStatusTokenAuth = devStatusTokenAuth;
     }
 
     public void register(Javalin app) {
@@ -123,9 +116,6 @@ public final class HttpSecurity {
             return path.startsWith("/api/peer/relay")
                     || "/api/heartbeat".equals(path)
                     || "/api/peer/message".equals(path);
-        }
-        if ("/api/dev-machines/heartbeat".equals(path)) {
-            return devStatusTokenAuth.authorize(ctx);
         }
         return false;
     }

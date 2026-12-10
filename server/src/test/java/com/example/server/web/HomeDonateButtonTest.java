@@ -3,8 +3,6 @@ package com.example.server.web;
 import com.example.DonateLink;
 import com.example.server.ClientRelease;
 import com.example.server.ServerApp;
-import com.example.server.store.DevStatusModels;
-import com.example.server.store.DevStatusService;
 import com.example.server.util.DonatePageTokens;
 import io.javalin.Javalin;
 import org.junit.After;
@@ -16,14 +14,13 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
-import java.util.Collections;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /** #1309／#1464：首頁的「請我喝咖啡」只在設定 DONATE_URL 時出現。 */
-public class AquariumDonateButtonTest {
+public class HomeDonateButtonTest {
 
     private Javalin app;
     private HttpClient http;
@@ -31,9 +28,7 @@ public class AquariumDonateButtonTest {
 
     @Before
     public void setUp() {
-        DevStatusService fakeDevStatus = new DevStatusService(repo -> new DevStatusModels.Snapshot(
-                Collections.emptyList(), Collections.emptyList(), Collections.emptySet()), "p4774756/PunchClock");
-        app = new ServerApp(ClientRelease.NONE, fakeDevStatus).start(0);
+        app = new ServerApp(ClientRelease.NONE).start(0);
         base = "http://127.0.0.1:" + app.port();
         http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     }

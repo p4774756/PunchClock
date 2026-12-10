@@ -45,9 +45,9 @@ public class PluginFolderStateTest {
         PluginFolderState state = new PluginFolderState(dir);
         assertFalse(state.hasApprovalBaseline());
 
-        state.ensureApprovalBaseline(Set.of("aquarium", "pdf-tagger"));
+        state.ensureApprovalBaseline(Set.of("demo-widget", "pdf-tagger"));
         assertTrue(state.hasApprovalBaseline());
-        assertTrue(state.approvedIds().containsAll(Set.of("aquarium", "pdf-tagger")));
+        assertTrue(state.approvedIds().containsAll(Set.of("demo-widget", "pdf-tagger")));
 
         state.ensureApprovalBaseline(Set.of("other"));
         assertFalse(state.approvedIds().contains("other"));

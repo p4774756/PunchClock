@@ -9,15 +9,10 @@ import com.example.server.auth.AuthService;
 import com.example.server.ClientRelease;
 import com.example.server.store.ClientReleaseService;
 import com.example.server.store.ClientStore;
-import com.example.server.store.DevStatusService;
-import com.example.server.store.GithubDevStatusClient;
-import com.example.server.store.AquariumTankStore;
 import com.example.server.store.GraffitiStore;
 import com.example.server.store.JournalStore;
 import com.example.RelayStore;
 import com.example.server.util.IpResolver;
-import com.example.server.web.AquariumSyncHub;
-import com.example.server.web.AquariumSyncRoutes;
 import com.example.server.web.ChatRoutes;
 import com.example.server.web.ClientEventHub;
 import com.example.server.web.ClientEventRoutes;
@@ -27,8 +22,6 @@ import com.example.server.web.JournalRoutes;
 import com.example.server.web.PublicDownloadRoutes;
 import com.example.server.web.PublicFaviconRoutes;
 import com.example.server.web.RelayRoutes;
-import com.example.server.web.DevMachineRoutes;
-import com.example.server.store.DevMachineStore;
 import com.example.server.web.RouteSupport;
 import com.example.server.web.HttpSecurity;
 import com.example.server.web.LoginNextPath;
@@ -95,38 +88,28 @@ public final class ServerApp {
     /** 桌面端 SSE 即時提示（訊息、直傳、取消指令、同事上下線）；SSE 失敗時桌面端退回輪詢。 */
     private final ClientEventHub clientEventHub;
     private final ClientEventRoutes clientEventRoutes;
-    private final AquariumSyncRoutes aquariumSyncRoutes =
-            new AquariumSyncRoutes(new AquariumSyncHub(), new AquariumTankStore());
     private final RelayRoutes relayRoutes;
     private final ChatRoutes chatRoutes;
     private final GraffitiStore graffitiStore;
     private final GraffitiRoutes graffitiRoutes;
     private final JournalStore journalStore;
     private final JournalRoutes journalRoutes;
-    private final DevMachineStore devMachineStore;
-    private final DevMachineRoutes devMachineRoutes;
     private final ClientReleaseService clientReleaseService;
 
     public ServerApp() {
-        this(ClientReleaseService.live(), null, null);
+        this(ClientReleaseService.live(), null);
     }
 
-    ServerApp(ClientRelease clientRelease) {
-        this(ClientReleaseService.fixed(clientRelease), null, null);
-    }
-
-    /** 測試可注入假的 DevStatusService，避免打真實 GitHub。 */
-    public ServerApp(ClientRelease clientRelease, DevStatusService devStatusService) {
-        this(ClientReleaseService.fixed(clientRelease), devStatusService, null);
+    public ServerApp(ClientRelease clientRelease) {
+        this(ClientReleaseService.fixed(clientRelease), null);
     }
 
     /** 測試可注入 {@link AuthService}（例如隔離的 {@link AuthConfig}）。 */
-    ServerApp(ClientRelease clientRelease, DevStatusService devStatusService, AuthService authService) {
-        this(ClientReleaseService.fixed(clientRelease), devStatusService, authService);
+    ServerApp(ClientRelease clientRelease, AuthService authService) {
+        this(ClientReleaseService.fixed(clientRelease), authService);
     }
 
-    ServerApp(ClientReleaseService clientReleaseService, DevStatusService devStatusService,
-              AuthService authService) {
+    ServerApp(ClientReleaseService clientReleaseService, AuthService authService) {
         this.clientReleaseService = clientReleaseService != null
                 ? clientReleaseService
                 : ClientReleaseService.fixed(ClientRelease.NONE);
@@ -147,11 +130,6 @@ public final class ServerApp {
         this.graffitiRoutes = new GraffitiRoutes(this.authService, graffitiStore);
         this.journalStore = new JournalStore();
         this.journalRoutes = new JournalRoutes(this.authService, journalStore);
-        DevStatusService status = devStatusService != null
-                ? devStatusService
-                : new DevStatusService(new GithubDevStatusClient());
-        this.devMachineStore = new DevMachineStore();
-        this.devMachineRoutes = new DevMachineRoutes(this.authService, devMachineStore, status, gson);
     }
 
     public static void main(String[] args) {
@@ -200,7 +178,6 @@ public final class ServerApp {
                 applyStaticCache(sf, STATIC_JS_CSS_CACHE);
             });
             config.showJavalinBanner = false;
-            config.events(e -> e.serverStopping(aquariumSyncRoutes::shutdown));
             config.events(e -> e.serverStopping(clientEventHub::shutdown));
             long maxRequest = MAX_HTTP_REQUEST_BYTES;
             config.http.maxRequestSize = maxRequest;
@@ -255,9 +232,7 @@ public final class ServerApp {
         journalRoutes.register(app);
         new PublicDownloadRoutes(clientReleaseService).register(app);
         new com.example.server.web.ClientPluginRoutes(clientReleaseService).register(app);
-        devMachineRoutes.register(app);
         PublicFaviconRoutes.register(app);
-        aquariumSyncRoutes.register(app);
         com.example.server.store.HomeIllustrationStore illustrationStore =
                 new com.example.server.store.HomeIllustrationStore(
                         com.example.server.store.HomeIllustrationStore.defaultDirectory());

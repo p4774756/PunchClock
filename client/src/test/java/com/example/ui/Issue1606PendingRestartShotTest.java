@@ -91,7 +91,7 @@ public class Issue1606PendingRestartShotTest {
         SwingUtilities.invokeAndWait(() -> {
             Issue1368SettingsShotsTest.Shot shot = Issue1368SettingsShotsTest.settings(380, 400);
             PluginSettingsPanel panel = shot.refs.pluginSettingsPanel;
-            panel.setPendingRestart(Map.of("aquarium", "v1.0.1 → v1.1.0，重啟後套用"), "已下載 1 個外掛更新（水族箱 v1.1.0），重新啟動 SysHelper 後套用。");
+            panel.setPendingRestart(Map.of("demo-widget", "v1.0.1 → v1.1.0，重啟後套用"), "已下載 1 個外掛更新（示範小工具 v1.1.0），重新啟動 SysHelper 後套用。");
             panel.setLoadNotes(List.of("壞掉.jar（無法讀取）"));
             assertTrue(panel.noteText(), panel.noteText().contains("已略過 1 個外掛"));
             assertTrue(panel.noteText(), panel.noteText().contains("已下載 1 個外掛更新"));
@@ -99,7 +99,7 @@ public class Issue1606PendingRestartShotTest {
             assertTrue("重掃清掉載入提示後，待重啟提示仍在", plain(panel.noteText()).startsWith("已下載 1 個外掛更新"));
             panel.setPendingRestart(Map.of(), "");
             assertEquals("重啟套用後提示消失", "", plain(panel.noteText()));
-            assertEquals("", panel.pendingRestartTextFor("aquarium"));
+            assertEquals("", panel.pendingRestartTextFor("demo-widget"));
         });
     }
 

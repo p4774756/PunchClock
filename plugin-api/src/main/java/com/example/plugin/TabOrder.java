@@ -22,9 +22,7 @@ public final class TabOrder {
     public static final int FORMATTER = 1020;
     /** 內建「Git 快捷與 Patch」（#1279），排在格式化之後。 */
     public static final int GIT_TOOLS = 1030;
-    /** 內建「像素水族箱」（#1295），排在 Git 之後。 */
-    public static final int PIXEL_AQUARIUM = 1040;
-    /** 「穴位查找」（#1462），排在水族箱之後。 */
+    /** 「穴位查找」（#1462），排在 Git 之後。 */
     public static final int ACUPOINTS = 1050;
     /** 第三方外掛預設起點，排在所有內建分頁之後。 */
     public static final int EXTERNAL_START = 2000;

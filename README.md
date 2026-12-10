@@ -2,7 +2,7 @@
 
 SysHelper 是 Oki Reef 的 Java 桌面程式（Swing）。排程在本機執行，**一般使用不必自行編譯，也不用在本機啟動伺服器**。
 
-同倉庫另有選用的 Javalin 伺服器，提供公開網站（復古像素風水族箱）、裝置管理主控台、雲端狀態回報與好友傳檔中繼。
+同倉庫另有選用的 Javalin 伺服器，提供公開網站（個人介紹首頁）、裝置管理主控台、雲端狀態回報與好友傳檔中繼。
 
 ## 一般使用（不用架 server）
 
@@ -46,7 +46,7 @@ macOS 若要在 Dock 顯示名稱「SysHelper」，可用 `java -Xdock:name=SysH
 
 ### 伺服器（選用）
 
-- 公開網站首頁為 Oki Reef 復古像素風水族箱；下載頁在 `/download`
+- 公開網站首頁為 Oki Reef 個人介紹（關於我）；下載頁在 `/download`
 - 裝置狀態顯示、遠端取消全部或單一任務（排程仍須在桌面端本機建立）
 - 傳檔暫存約 6 小時
 - 5 分鐘無心跳視為離線（SSE 連線正常時桌面端保底心跳為 3 分鐘；SSE 不通則仍為 30 秒輪詢）
@@ -61,7 +61,7 @@ macOS 若要在 Dock 顯示名稱「SysHelper」，可用 `java -Xdock:name=SysH
 │  SysHelper.jar  │ ◄── action / actions ── │  (Javalin)       │ ── WS 狀態推送 ─► │  /console   │
 └─────────────────┘                        └──────────────────┘                   └─────────────┘
          │                                           │
-         │                                           ├── GET /         Oki Reef 水族箱
+         │                                           ├── GET /         Oki Reef 首頁
          │                                           └── /download     SysHelper.jar
 ```
 
@@ -89,7 +89,7 @@ macOS 若要在 Dock 顯示名稱「SysHelper」，可用 `java -Xdock:name=SysH
 
 ### 網站
 
-目前首頁是 Oki Reef 像素水族箱，下載頁在 `/download`。下列截圖可能尚未更新到現況，僅供參考。
+目前首頁是 Oki Reef 個人介紹（關於我），下載頁在 `/download`。下列截圖可能尚未更新到現況，僅供參考。
 
 | 網站（舊畫面） | 下載頁 |
 | ------ | ------ |
@@ -110,7 +110,7 @@ mvn -pl server -am package -DskipTests
 java -jar server/target/punchclock-server.jar
 ```
 
-預設 `http://localhost:3000`。首頁 `/` 是 Oki Reef 像素水族箱；下載頁在 `/download`；管理主控台在 `/console`（或先開 `/login`）。
+預設 `http://localhost:3000`。首頁 `/` 是 Oki Reef 個人介紹；下載頁在 `/download`；管理主控台在 `/console`（或先開 `/login`）。
 
 網站下載頁與 `/download/SysHelper.jar`、`/download/SysHelper-core.jar`、`/download/SysHelper-win.exe` 會導向 GitHub 最新 Release。正式發版不再附 `SKLbaby.jar`（#1457）；很舊、只會找 `SKLbaby.jar` 的版本需手動下載一次新版。
 
@@ -123,7 +123,7 @@ java -jar client/target/SysHelper.jar
 
 ### 外掛（#1361）
 
-身分證、PDF 標籤、JSON/SQL 格式化、Git、像素水族箱這些分頁都是獨立的外掛 jar，放在 `~/.punchclock/plugins/`。排程和好友傳檔是主程式本體，不是外掛 jar。
+身分證、PDF 標籤、JSON/SQL 格式化、Git、穴位、行情、Doom 這些分頁都是獨立的外掛 jar，放在 `~/.punchclock/plugins/`。排程和好友傳檔是主程式本體，不是外掛 jar。
 
 | 模組 | 產出 |
 | --- | --- |
@@ -184,4 +184,4 @@ mvn -pl plugins/pdf-tagger -am test
 mvn -pl server -am test
 ```
 
-**開發狀態回報：** 桌面端啟用「雲端單向狀態回報」後，週期性 `POST /api/heartbeat` 會把任務與連線狀態送到伺服器（供主控台顯示）。開發筆電另可用 [`scripts/dev-heartbeat.sh`](scripts/dev-heartbeat.sh)（設定 `~/.punchclock/dev-status.env`）向遠端 dev-machines API 回報目前 issue／分支與 agent 是否在跑。
+**開發狀態回報：** 桌面端啟用「雲端單向狀態回報」後，週期性 `POST /api/heartbeat` 會把任務與連線狀態送到伺服器（供主控台顯示）。

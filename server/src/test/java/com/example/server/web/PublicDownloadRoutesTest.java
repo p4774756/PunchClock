@@ -3,8 +3,6 @@ package com.example.server.web;
 import com.example.ClientUpdatePolicy;
 import com.example.server.ClientRelease;
 import com.example.server.ServerApp;
-import com.example.server.store.DevStatusModels;
-import com.example.server.store.DevStatusService;
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.BrowserType;
@@ -28,7 +26,6 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.Collections;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
@@ -118,7 +115,7 @@ public class PublicDownloadRoutesTest {
     private void startWithCoreRelease() {
         ClientRelease release = new ClientRelease("1.9.0", "2026-12-06T00:00:00Z", SHA, 6_476_210L,
                 SYSHELPER_DOWNLOAD, List.of(), List.of(), CORE_DOWNLOAD, 1_589_579L);
-        app = new ServerApp(release, emptyDevStatus()).start(0);
+        app = new ServerApp(release).start(0);
         base = "http://127.0.0.1:" + app.port();
     }
 
@@ -168,9 +165,9 @@ public class PublicDownloadRoutesTest {
                     page.navigate(base + "/download", new Page.NavigateOptions()
                             .setWaitUntil(WaitUntilState.DOMCONTENTLOADED));
                     page.setContent("<!DOCTYPE html><title>host</title>"
-                            + "<iframe data-aquarium-overlay-iframe src=\"" + base + "/download?embed=1\" "
+                            + "<iframe data-home-overlay-iframe src=\"" + base + "/download?embed=1\" "
                             + "style=\"width:720px;height:640px;border:0\"></iframe>");
-                    FrameLocator frame = page.frameLocator("[data-aquarium-overlay-iframe]");
+                    FrameLocator frame = page.frameLocator("[data-home-overlay-iframe]");
                     frame.locator("[data-download-jar]").waitFor();
                     assertEquals("_blank", frame.locator("[data-download-jar]").getAttribute("target"));
                     assertEquals("noopener noreferrer", frame.locator("[data-download-jar]").getAttribute("rel"));
@@ -249,7 +246,7 @@ public class PublicDownloadRoutesTest {
     public void downloadJarPrefersSysHelperAssetWhenPresent() throws Exception {
         ClientRelease release = new ClientRelease(
                 "1.9.0", "2026-12-02T00:00:00Z", SHA, JAR_SIZE_BYTES, SYSHELPER_DOWNLOAD, List.of());
-        app = new ServerApp(release, emptyDevStatus()).start(0);
+        app = new ServerApp(release).start(0);
         base = "http://127.0.0.1:" + app.port();
         HttpResponse<Void> jarResp = http.send(
                 HttpRequest.newBuilder(URI.create(base + "/download/SysHelper.jar"))
@@ -341,7 +338,7 @@ public class PublicDownloadRoutesTest {
         ClientRelease release = new ClientRelease("1.9.0", "2026-12-06T00:00:00Z", SHA, 6_476_210L,
                 SYSHELPER_DOWNLOAD, List.of(), List.of(), CORE_DOWNLOAD, 1_589_579L)
                 .withWindowsInstaller(WIN_DOWNLOAD, 43_590_656L);
-        app = new ServerApp(release, emptyDevStatus()).start(0);
+        app = new ServerApp(release).start(0);
         base = "http://127.0.0.1:" + app.port();
     }
 
@@ -507,21 +504,13 @@ public class PublicDownloadRoutesTest {
 
     private void startWithRelease() {
         ClientRelease release = new ClientRelease("1.8.0", "2026-10-20T07:58:00Z", SHA, JAR_SIZE_BYTES, DOWNLOAD, List.of());
-        app = new ServerApp(release, emptyDevStatus()).start(0);
+        app = new ServerApp(release).start(0);
         base = "http://127.0.0.1:" + app.port();
     }
 
     private void startWithoutRelease() {
-        app = new ServerApp(ClientRelease.NONE, emptyDevStatus()).start(0);
+        app = new ServerApp(ClientRelease.NONE).start(0);
         base = "http://127.0.0.1:" + app.port();
-    }
-
-    private static DevStatusService emptyDevStatus() {
-        return new DevStatusService(repo -> new DevStatusModels.Snapshot(
-                Collections.emptyList(),
-                Collections.emptyList(),
-                Collections.emptySet()
-        ), "p4774756/PunchClock");
     }
 
     private static int countOccurrences(String haystack, String needle) {

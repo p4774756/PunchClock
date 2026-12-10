@@ -57,12 +57,12 @@ public class PluginCatalogTest {
     public void upgradeApprovesExistingJarsAndAllowsLoad() throws Exception {
         Path dir = tmp.getRoot().toPath().resolve("plugins");
         PluginFolder folder = new PluginFolder(dir, s -> { });
-        PluginJars.write(folder.jarFor("pixel-aquarium"), "pixel-aquarium", "像素水族箱", "1.0.0", "4.0.0",
+        PluginJars.write(folder.jarFor("demo-widget"), "demo-widget", "示範小工具", "1.0.0", "4.0.0",
                 PluginApi.VERSION);
 
         folder.ensureApprovalBaseline();
-        assertTrue(folder.state().shouldLoadCustom("pixel-aquarium"));
-        assertTrue(PluginCatalog.shouldLoadJar("pixel-aquarium", false, folder.state()));
+        assertTrue(folder.state().shouldLoadCustom("demo-widget"));
+        assertTrue(PluginCatalog.shouldLoadJar("demo-widget", false, folder.state()));
     }
 
     @Test
@@ -91,24 +91,24 @@ public class PluginCatalogTest {
     /** #1415：沒有快取清單時，內建種子 id 仍視為官方；舊版移除的官方外掛仍列為已移除。 */
     @Test
     public void withoutCachedManifestBundledJarIsOfficialAndLegacyRemovedListed() throws Exception {
-        ClassLoader seeds = seedLoader("pixel-aquarium@1.0.0", "pdf-tagger@2.0.0");
+        ClassLoader seeds = seedLoader("demo-widget@1.0.0", "pdf-tagger@2.0.0");
         Map<String, PluginDescriptor> bundled = PluginFolder.bundledSeedDescriptors(seeds);
 
         Path dir = tmp.getRoot().toPath().resolve("plugins");
         PluginFolder folder = new PluginFolder(dir, s -> { });
         PluginFolderState state = folder.state();
-        PluginJars.write(folder.jarFor("pixel-aquarium"), "pixel-aquarium", "像素水族箱", "1.0.0", "4.0.0",
+        PluginJars.write(folder.jarFor("demo-widget"), "demo-widget", "示範小工具", "1.0.0", "4.0.0",
                 PluginApi.VERSION);
         state.markKnown(Set.of("pdf-tagger"));
 
         PluginCatalog.ScanInput input = new PluginCatalog.ScanInput(null,
-                Map.of("pixel-aquarium", folder.jarFor("pixel-aquarium")), state, Map.of(),
+                Map.of("demo-widget", folder.jarFor("demo-widget")), state, Map.of(),
                 bundled.keySet(), bundled);
         List<PluginCatalog.Row> rows = PluginCatalog.scan(input);
 
-        PluginCatalog.Row aquarium = rows.stream().filter(r -> "pixel-aquarium".equals(r.id)).findFirst()
+        PluginCatalog.Row demo = rows.stream().filter(r -> "demo-widget".equals(r.id)).findFirst()
                 .orElseThrow();
-        assertTrue(aquarium.official);
+        assertTrue(demo.official);
 
         PluginCatalog.Row removed = rows.stream().filter(r -> "pdf-tagger".equals(r.id)).findFirst().orElseThrow();
         assertEquals(PluginCatalog.RowKind.OFFICIAL_REMOVED, removed.kind);
@@ -209,14 +209,14 @@ public class PluginCatalogTest {
     public void installedRowShowsJarVersionNotManifestVersion() throws Exception {
         Path dir = tmp.getRoot().toPath().resolve("plugins");
         PluginFolder folder = new PluginFolder(dir, s -> { });
-        PluginJars.write(folder.jarFor("pixel-aquarium"), "pixel-aquarium", "像素水族箱", "1.7.0", "4.0.0",
+        PluginJars.write(folder.jarFor("demo-widget"), "demo-widget", "示範小工具", "1.7.0", "4.0.0",
                 PluginApi.VERSION);
         folder.ensureApprovalBaseline();
 
-        PluginCatalog.ScanInput input = new PluginCatalog.ScanInput(manifestWith("pixel-aquarium", "像素水族箱", "1.8.0"),
-                Map.of("pixel-aquarium", folder.jarFor("pixel-aquarium")), folder.state(), Map.of());
+        PluginCatalog.ScanInput input = new PluginCatalog.ScanInput(manifestWith("demo-widget", "示範小工具", "1.8.0"),
+                Map.of("demo-widget", folder.jarFor("demo-widget")), folder.state(), Map.of());
         PluginCatalog.Row row = PluginCatalog.scan(input).stream()
-                .filter(r -> "pixel-aquarium".equals(r.id)).findFirst().orElseThrow();
+                .filter(r -> "demo-widget".equals(r.id)).findFirst().orElseThrow();
 
         assertEquals("v1.7.0", row.version);
         assertTrue(row.official);
@@ -227,17 +227,17 @@ public class PluginCatalogTest {
     public void loadedRowShowsJarVersionNotManifestVersion() throws Exception {
         Path dir = tmp.getRoot().toPath().resolve("plugins");
         PluginFolder folder = new PluginFolder(dir, s -> { });
-        PluginJars.write(folder.jarFor("pixel-aquarium"), "pixel-aquarium", "像素水族箱", "1.7.0", "4.0.0",
+        PluginJars.write(folder.jarFor("demo-widget"), "demo-widget", "示範小工具", "1.7.0", "4.0.0",
                 PluginApi.VERSION);
         SysHelperPlugin loaded = new SysHelperPlugin() {
             @Override
             public String id() {
-                return "pixel-aquarium";
+                return "demo-widget";
             }
 
             @Override
             public String displayName() {
-                return "像素水族箱";
+                return "示範小工具";
             }
 
             @Override
@@ -251,11 +251,11 @@ public class PluginCatalogTest {
             }
         };
 
-        PluginCatalog.ScanInput input = new PluginCatalog.ScanInput(manifestWith("pixel-aquarium", "像素水族箱", "1.8.0"),
-                Map.of("pixel-aquarium", folder.jarFor("pixel-aquarium")), folder.state(),
-                Map.of("pixel-aquarium", loaded));
+        PluginCatalog.ScanInput input = new PluginCatalog.ScanInput(manifestWith("demo-widget", "示範小工具", "1.8.0"),
+                Map.of("demo-widget", folder.jarFor("demo-widget")), folder.state(),
+                Map.of("demo-widget", loaded));
         PluginCatalog.Row row = PluginCatalog.scan(input).stream()
-                .filter(r -> "pixel-aquarium".equals(r.id)).findFirst().orElseThrow();
+                .filter(r -> "demo-widget".equals(r.id)).findFirst().orElseThrow();
 
         assertEquals(PluginCatalog.RowKind.ACTIVE, row.kind);
         assertEquals("v1.7.0", row.version);

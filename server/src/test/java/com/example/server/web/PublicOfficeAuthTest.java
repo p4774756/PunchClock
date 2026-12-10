@@ -2,8 +2,6 @@ package com.example.server.web;
 
 import com.example.server.AdminTestServer;
 import com.example.server.ClientRelease;
-import com.example.server.store.DevStatusModels;
-import com.example.server.store.DevStatusService;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -15,7 +13,6 @@ import java.net.http.HttpResponse;
 import java.net.http.WebSocket;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.Collections;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
@@ -36,16 +33,8 @@ public class PublicOfficeAuthTest {
 
     @Before
     public void setUp() throws Exception {
-        DevStatusService fakeDevStatus = new DevStatusService(repo -> new DevStatusModels.Snapshot(
-                Collections.singletonList(new DevStatusModels.IssueRow(
-                        50, "測試票", true, 1_000L, 2_000L, null,
-                        Collections.singletonList("queue:1"))),
-                Collections.emptyList(),
-                Collections.emptySet()
-        ), "p4774756/PunchClock");
         server = AdminTestServer.builder()
                 .clientRelease(ClientRelease.NONE)
-                .devStatusService(fakeDevStatus)
                 .start();
         base = server.baseUrl();
         http = HttpClient.newBuilder()

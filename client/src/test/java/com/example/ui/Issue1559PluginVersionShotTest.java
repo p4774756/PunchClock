@@ -33,30 +33,30 @@ public class Issue1559PluginVersionShotTest {
     public void olderInstalledPluginShowsOwnVersionAndNewerHint() throws Exception {
         Path dir = tmp.getRoot().toPath().resolve("plugins");
         PluginFolder folder = new PluginFolder(dir, s -> { });
-        PluginJarsAccess.write(folder.jarFor("aquarium"), "aquarium", "像素水族箱", "1.7.0", "4.0.0", PluginApi.VERSION);
+        PluginJarsAccess.write(folder.jarFor("demo-widget"), "demo-widget", "示範小工具", "1.7.0", "4.0.0", PluginApi.VERSION);
         PluginJarsAccess.write(folder.jarFor("acupoints"), "acupoints", "穴位圖", "1.2.0", "4.0.0", PluginApi.VERSION);
         folder.ensureApprovalBaseline();
         PluginsManifest manifest = PluginsManifest.parse("{\"schema\":1,\"core\":{\"version\":\"4.4.33\","
                 + "\"sourceDigest\":\"" + "a".repeat(64) + "\"},\"plugins\":["
-                + entry("aquarium", "像素水族箱", "1.8.0") + "," + entry("acupoints", "穴位圖", "1.3.0") + "]}");
-        SysHelperPlugin aq = Issue1368SettingsShotsTest.plugin("aquarium", "像素水族箱", "低調的像素魚缸");
+                + entry("demo-widget", "示範小工具", "1.8.0") + "," + entry("acupoints", "穴位圖", "1.3.0") + "]}");
+        SysHelperPlugin aq = Issue1368SettingsShotsTest.plugin("demo-widget", "示範小工具", "示範用的外掛說明");
         SysHelperPlugin ac = Issue1368SettingsShotsTest.plugin("acupoints", "穴位圖", "經絡穴位圖");
         List<PluginCatalog.Row> rows = PluginCatalog.scan(new PluginCatalog.ScanInput(manifest,
-                Map.of("aquarium", folder.jarFor("aquarium"), "acupoints", folder.jarFor("acupoints")),
-                folder.state(), Map.of("aquarium", aq, "acupoints", ac)));
+                Map.of("demo-widget", folder.jarFor("demo-widget"), "acupoints", folder.jarFor("acupoints")),
+                folder.state(), Map.of("demo-widget", aq, "acupoints", ac)));
 
         SwingUtilities.invokeAndWait(() -> {
             try {
                 for (int w : new int[] {ShellDimensions.DEFAULT_WIDTH, 360}) {
                     Issue1368SettingsShotsTest.Shot shot = Issue1368SettingsShotsTest.settings(w, 520);
                     shot.refs.pluginSettingsPanel.setCatalog(rows, null);
-                    shot.refs.pluginSettingsPanel.setPluginUpdates(Map.of("aquarium", "1.8.0", "acupoints", "1.3.0"));
-                    shot.refs.pluginSettingsPanel.setCatalogStatus("更新失敗：像素水族箱（檔案校驗失敗）");
+                    shot.refs.pluginSettingsPanel.setPluginUpdates(Map.of("demo-widget", "1.8.0", "acupoints", "1.3.0"));
+                    shot.refs.pluginSettingsPanel.setCatalogStatus("更新失敗：示範小工具（檔案校驗失敗）");
                     shot.tabs.setSelectedIndex(PanelFactory.SETTINGS_PLUGINS_TAB);
                     Issue1368SettingsShotsTest.settle(shot.tabs);
-                    String text = shot.refs.pluginSettingsPanel.versionTextFor("aquarium");
+                    String text = shot.refs.pluginSettingsPanel.versionTextFor("demo-widget");
                     assertTrue(text, text.contains("v1.7.0 · 有新版 v1.8.0"));
-                    assertEquals("更新失敗：像素水族箱（檔案校驗失敗）", shot.refs.pluginSettingsPanel.catalogStatusText());
+                    assertEquals("更新失敗：示範小工具（檔案校驗失敗）", shot.refs.pluginSettingsPanel.catalogStatusText());
                     Issue1368SettingsShotsTest.assertNothingClipped(shot.tabs, "plugins w=" + w);
                     BufferedImage img = WindowChrome.renderOffscreen(shot.tabs, w, 520, ClassicBevel.FACE);
                     Path out = Paths.get("target", "shots-1559");

@@ -90,7 +90,20 @@ public final class AuthService {
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             return false;
         }
-        return DevStatusTokenAuth.constantTimeEquals(heartbeatSecret, authHeader.substring(7));
+        return constantTimeEquals(heartbeatSecret, authHeader.substring(7));
+    }
+
+    static boolean constantTimeEquals(String expected, String provided) {
+        if (expected == null || provided == null) {
+            return false;
+        }
+        byte[] a = expected.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] b = provided.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        if (a.length != b.length) {
+            java.security.MessageDigest.isEqual(a, a);
+            return false;
+        }
+        return java.security.MessageDigest.isEqual(a, b);
     }
 
     public LoginLockStatus getLoginLockStatus(String ip) {

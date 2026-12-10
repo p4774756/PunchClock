@@ -2,8 +2,6 @@ package com.example.server.web;
 
 import com.example.server.ClientRelease;
 import com.example.server.ServerApp;
-import com.example.server.store.DevStatusModels;
-import com.example.server.store.DevStatusService;
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserType;
 import com.microsoft.playwright.Page;
@@ -19,7 +17,6 @@ import org.junit.Test;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.Collections;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
@@ -41,12 +38,10 @@ public class Issue1450BrandingWebTest {
 
     @Before
     public void setUp() {
-        DevStatusService fake = new DevStatusService(repo -> new DevStatusModels.Snapshot(
-                Collections.emptyList(), Collections.emptyList(), Collections.emptySet()), "p4774756/PunchClock");
         ClientRelease release = new ClientRelease(
                 "4.4.24", "2026-12-05T00:00:00Z", SHA, 8_000_000L, FULL, List.of(), List.of(),
                 CORE, 1_589_579L);
-        app = new ServerApp(release, fake).start(0);
+        app = new ServerApp(release).start(0);
         base = "http://127.0.0.1:" + app.port();
     }
 

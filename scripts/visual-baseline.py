@@ -10,7 +10,7 @@
 
 判斷：每個像素 RGB 任一通道差超過 --channel-tolerance（預設 24）就算不同；不同像素占比超過
 --max-ratio（預設 0.002＝0.2%）就失敗，並輸出 diff/<名稱>.png（左基準、中目前、右紅色標出差異）。
-基準資料夾的 thresholds.json 可以針對單張圖放寬，例如 {"aquarium-tank.png": 0.01}。
+基準資料夾的 thresholds.json 可以針對單張圖放寬，例如 {"home.png": 0.01}。
 缺基準圖、尺寸不同也算失敗（新加的頁面請跑 update）。
 字型只在 CI 固定的 Linux 環境（ubuntu-24.04＋fonts-noto-cjk）比對；其他系統的字型渲染不同，請用 CI 成品更新基準。
 """

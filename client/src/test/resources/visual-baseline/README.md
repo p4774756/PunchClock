@@ -12,4 +12,4 @@ CI 的 `ui checks (visual + plugin compat)` job（ubuntu-24.04＋fonts-noto-cjk�
 
 本機也能產生截圖（`-Dvisual.out=<資料夾>`），但字型渲染跟 CI 不同，基準圖請以 CI 成品為準。
 
-`thresholds.json` 可以替單張圖放寬門檻（例如共養缸魚的位置每次隨機，放寬到 3%）。
+`thresholds.json` 可以替單張圖放寬門檻（例如畫面有隨機元素時放寬到 3%）。

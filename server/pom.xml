@@ -75,7 +75,7 @@
                     <version>${project.version}</version>
                     <scope>test</scope>
                 </dependency>
-                <!-- 水族箱／下載頁版面測試用；打卡外掛拆出後 client 不再帶 Playwright -->
+                <!-- 下載頁版面測試用；打卡外掛拆出後 client 不再帶 Playwright -->
                 <dependency>
                     <groupId>com.microsoft.playwright</groupId>
                     <artifactId>playwright</artifactId>
@@ -107,13 +107,12 @@
         </resources>
         <plugins>
             <plugin>
-                <!-- #1235 測試時共養水族箱狀態寫到 target/，不碰家目錄的 ~/.punchclock -->
+                <!-- 測試時插圖狀態寫到 target/，不碰家目錄的 ~/.punchclock -->
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.5.4</version>
                 <configuration>
                     <systemPropertyVariables>
-                        <punchclock.aquarium.dir>${project.build.directory}/test-aquarium</punchclock.aquarium.dir>
                         <punchclock.illustrations.dir>${project.build.directory}/test-illustrations</punchclock.illustrations.dir>
                     </systemPropertyVariables>
                 </configuration>

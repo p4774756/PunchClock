@@ -26,7 +26,7 @@ public class Issue1298OnboardingTest {
             PeerPanelFactory.createPeerInteractionPanel(refs, UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
             assertNotNull(refs.peerOfflineGuideLabel);
             assertTrue(refs.peerOfflineGuideLabel.getText().contains(PanelFactory.PEER_OFFLINE_GUIDE));
-            assertTrue(refs.peerOfflineGuideLabel.getText().contains("未連線不影響本機工具與離線魚缸"));
+            assertTrue(refs.peerOfflineGuideLabel.getText().contains("未連線不影響本機工具"));
             assertEquals("前往連線設定", refs.openCloudSettingsButton.getText());
             assertTrue(refs.openCloudSettingsButton.getToolTipText().contains("進階連線"));
             assertFalse(refs.peerOfflineGuideLabel.isVisible());

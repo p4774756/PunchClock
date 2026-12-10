@@ -33,12 +33,12 @@ public class PanelFactory {
     public static final String SETTINGS_CONNECTION_TITLE = "進階連線";
     /** 好友分頁未連線時的白話引導（#1298）。 */
     public static final String PEER_OFFLINE_GUIDE =
-            "連線至雲端伺服器或同事的內網迷你伺服器後，即可聊天與互傳檔案；未連線不影響本機工具與離線魚缸。";
+            "連線至雲端伺服器或同事的內網迷你伺服器後，即可聊天與互傳檔案；未連線不影響本機工具。";
     /** 好友分頁「前往連線設定」按鈕文字（#1298）。 */
     public static final String OPEN_CONNECTION_SETTINGS_LABEL = "前往連線設定";
     /** 雲端連線區塊最上方的選用說明（#1296）。 */
     public static final String CLOUD_OPTIONAL_NOTE =
-            "選用功能：僅用於同步狀態、好友傳檔／聊天與共養魚缸；不啟用不影響本機工具、離線魚缸與程式更新。";
+            "選用功能：僅用於同步狀態與好友傳檔／聊天；不啟用不影響本機工具與程式更新。";
     /** 設定分頁的「版本」子分頁（以前叫「關於」）；版本、主程式大小與程式更新。 */
     public static final int SETTINGS_VERSION_TAB = 3;
     public static final String SETTINGS_VERSION_TITLE = "版本";
@@ -95,7 +95,7 @@ public class PanelFactory {
 
         refs.enableServerCheckBox = new CandyCheckBox("啟用連線（選用）", false);
         refs.enableServerCheckBox.setFont(boldFont);
-        refs.enableServerCheckBox.setToolTipText("選用：連上雲端伺服器後才能看好友、聊天、傳檔與共養魚缸；不勾也不影響本機工具與程式更新");
+        refs.enableServerCheckBox.setToolTipText("選用：連上雲端伺服器後才能看好友、聊天與傳檔；不勾也不影響本機工具與程式更新");
         refs.trustAllSslCheckBox = new CandyCheckBox("信任所有 SSL（僅本機除錯用）", false);
         refs.trustAllSslCheckBox.setFont(mainFont);
         refs.trustAllSslCheckBox.setToolTipText("預設關閉，一般不用動。啟用雲端時會鎖定；需先取消雲端才能修改。僅本機自簽憑證除錯用。");

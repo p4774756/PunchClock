@@ -10,8 +10,6 @@
   mvn_args      傳給 mvn 的 -pl 參數，例如 `-pl plugins/git-tools -am`；full 時為空字串
   run_maven     true/false  none 時不跑 mvn
   run_node      true/false  server 前端／js 測試
-  run_hb_dev    true/false  scripts/dev-heartbeat 自測
-  run_hb_oki    true/false  scripts/oki-direct-heartbeat 自測
   run_notes     true/false  plugins-release-notes／plugins-release-check 自測
   run_docker_check true/false  check-dockerfile-modules 自測
   run_ci_select    true/false  本腳本自測
@@ -36,8 +34,6 @@ IGNORED_PREFIXES = ("docs/",)
 IGNORED_EXACT = {"README.md", "AGENTS.md", ".gitignore", "LICENSE", "render.yaml"}
 # scripts/ 底下有自己專屬自測的檔案
 SCRIPT_SELFTESTS = [
-    ("scripts/dev-heartbeat", "run_hb_dev"),
-    ("scripts/oki-direct-heartbeat", "run_hb_oki"),
     ("scripts/plugins-release-notes", "run_notes"),
     ("scripts/plugins-release-check", "run_notes"),
     ("scripts/plugin-auto-release", "run_plugin_release"),
@@ -53,15 +49,13 @@ SCRIPT_SELFTESTS = [
 # 這些腳本只在發版／打包時用，跟測試無關
 SCRIPTS_NO_TEST = (
     "scripts/plugins-release-merge.sh",
-    "scripts/dev-heartbeat.example.plist",
-    "scripts/dev-run-mark.sh",
 )
 NODE_SERVER_PATTERNS = (
     "server/src/test/js/*",
     "server/src/main/resources/*",
     "server/*.js", "server/*.mjs",
 )
-FLAGS = ["run_node", "run_hb_dev", "run_hb_oki", "run_notes", "run_docker_check", "run_ci_select", "run_verify_deploy", "run_plugin_release"]
+FLAGS = ["run_node", "run_notes", "run_docker_check", "run_ci_select", "run_verify_deploy", "run_plugin_release"]
 
 
 def select(files, event, root="."):

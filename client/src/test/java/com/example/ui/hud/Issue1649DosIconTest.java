@@ -39,7 +39,7 @@ public class Issue1649DosIconTest {
             try {
                 ToolsLauncherPanel panel = new ToolsLauncherPanel();
                 panel.setItems(List.of(
-                        new AnimeShell.ExtraNavItem("pixel-aquarium", "水族箱", "低調的像素魚缸", "plugin", 5),
+                        new AnimeShell.ExtraNavItem("doom", "Doom", "預設靜音的 Doom 小遊戲", "plugin", 5),
                         new AnimeShell.ExtraNavItem("git-tools", "Git", "查看多個本機 Git 專案", "plugin", 7),
                         new AnimeShell.ExtraNavItem("dosbox", "DOS 模擬器",
                                 "執行本機的經典 DOS 程式（掛載資料夾或 ZIP，預設靜音）", "plugin", 8)), i -> { });
@@ -53,10 +53,6 @@ public class Issue1649DosIconTest {
                 Path dir = Paths.get("target", "shots-1649");
                 Files.createDirectories(dir);
                 ImageIO.write(img, "png", dir.resolve("tools-dos.png").toFile());
-                Path keep = Paths.get("/workspace/batch13/shots");
-                if (Files.isDirectory(keep)) {
-                    ImageIO.write(img, "png", keep.resolve("tools-dos-icon.png").toFile());
-                }
             } catch (Exception e) {
                 throw new RuntimeException(e);
             }
