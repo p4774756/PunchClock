@@ -4,7 +4,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import com.example.ui.hud.CollapsedDesktopClock;
 import java.time.LocalTime;
 import org.junit.Test;
 
@@ -34,18 +33,13 @@ public class HeartbeatStatusTextTest {
         assertTrue(HeartbeatStatusText.isDisconnected(text));
         assertFalse(text.contains("伺服器"));
         assertEquals("連線異常", HeartbeatStatusText.cloudLabel(text));
-        assertEquals(CollapsedDesktopClock.Heartbeat.ERROR, CollapsedDesktopClock.Heartbeat.of(true, "連線異常"));
     }
 
     @Test
-    public void cloudLabelsFeedHomeBriefAndMiniClockDot() {
+    public void cloudLabelsFeedHomeBrief() {
         assertEquals("已連上", HeartbeatStatusText.cloudLabel(HeartbeatStatusText.connected(LocalTime.NOON)));
         assertEquals("連線異常", HeartbeatStatusText.cloudLabel(HeartbeatStatusText.disconnected(null)));
         assertEquals("未連線", HeartbeatStatusText.cloudLabel("[離線] 未連線 (已停用)"));
         assertEquals("連線中", HeartbeatStatusText.cloudLabel(""));
-        assertEquals(CollapsedDesktopClock.Heartbeat.CONNECTED,
-                CollapsedDesktopClock.Heartbeat.of(true, HeartbeatStatusText.connected(LocalTime.NOON)));
-        assertEquals(CollapsedDesktopClock.Heartbeat.ERROR,
-                CollapsedDesktopClock.Heartbeat.of(true, HeartbeatStatusText.disconnected(null)));
     }
 }

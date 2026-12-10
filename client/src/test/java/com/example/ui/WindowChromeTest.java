@@ -304,13 +304,9 @@ public class WindowChromeTest {
     }
 
     @Test
-    public void titleBarMiniToggleOnlyOnMarkedZones() throws Exception {
+    public void titleBarHasNoDeskClockCollapseGlyph() throws Exception {
         Assume.assumeFalse("headless JVM cannot show a window", GraphicsEnvironment.isHeadless());
-
         JFrame[] holder = new JFrame[1];
-        AtomicInteger toggles = new AtomicInteger();
-        int[] fx = {0};
-        int[] fy = {0};
         SwingUtilities.invokeAndWait(() -> {
             JFrame frame = new JFrame(AppBranding.DISPLAY_NAME + " v4.0.0");
             holder[0] = frame;
@@ -318,52 +314,21 @@ public class WindowChromeTest {
                     frame, frame.getTitle(), null,
                     new Font(Font.SANS_SERIF, Font.BOLD, 13),
                     new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-            WindowChrome.setTitleBarMiniToggle(frame, toggles::incrementAndGet);
             frame.pack();
             frame.setSize(720, 480);
-            frame.setLocation(120, 120);
             frame.setVisible(true);
             frame.validate();
-            fx[0] = frame.getX();
-            fy[0] = frame.getY();
         });
         try {
             JPanel title = findMarked(holder[0].getContentPane(), "punchclock.titleBar");
             assertNotNull(title);
-            Component titleName = findNamed(title, "punchclock.titleName");
-            assertNotNull(titleName);
-            Component collapse = findNamed(title, "punchclock.titleCollapseGlyph");
-            assertNotNull(collapse);
-            assertNull(title.getToolTipText());
-
-            java.awt.Point screen = title.getLocationOnScreen();
-            int gapX = collapse.getX() + collapse.getWidth() + 24;
-            click(title, screen.x + gapX, screen.y + title.getHeight() / 2);
-            assertEquals("標題列空白區不應切換迷你", 0, toggles.get());
-
-            java.awt.Point titleScreen = titleName.getLocationOnScreen();
-            click(titleName, titleScreen.x + 8, titleScreen.y + titleName.getHeight() / 2);
-            assertEquals(1, toggles.get());
-
-            click(titleName, titleScreen.x + 8, titleScreen.y + titleName.getHeight() / 2);
-            assertEquals(2, toggles.get());
-
-            java.awt.Point glyphScreen = collapse.getLocationOnScreen();
-            click(collapse, glyphScreen.x + collapse.getWidth() / 2, glyphScreen.y + collapse.getHeight() / 2);
-            assertEquals(3, toggles.get());
-
-            int dragX = gapX + 40;
-            title.dispatchEvent(mouse(title, MouseEvent.MOUSE_PRESSED, dragX, 10,
-                    screen.x + dragX, screen.y + 10, 1));
-            title.dispatchEvent(mouse(title, MouseEvent.MOUSE_DRAGGED, dragX + 80, 30,
-                    screen.x + dragX + 80, screen.y + 30, 0));
-            title.dispatchEvent(mouse(title, MouseEvent.MOUSE_RELEASED, dragX + 80, 30,
-                    screen.x + dragX + 80, screen.y + 30, 1));
-            assertEquals("拖曳不應再觸發縮小", 3, toggles.get());
-            assertEquals(fx[0] + 80, holder[0].getX());
-            assertEquals(fy[0] + 20, holder[0].getY());
+            assertNull("▼ 收合三角已移除（#1640）", findNamed(title, "punchclock.titleCollapseGlyph"));
+            assertNotNull(findNamed(title, "punchclock.titleName"));
         } finally {
-            SwingUtilities.invokeAndWait(() -> holder[0].dispose());
+            SwingUtilities.invokeAndWait(() -> {
+                holder[0].setVisible(false);
+                holder[0].dispose();
+            });
         }
     }
 

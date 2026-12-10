@@ -81,20 +81,16 @@ public class AnimeShellNavTest {
                     0, false);
             assertEquals(AnimeShell.navTooltip(navId), shell.getToolTipText(event));
         }
-        shell.setMiniMode(true);
-        MouseEvent mini = new MouseEvent(shell, MouseEvent.MOUSE_MOVED, 0, 0, 20, 20, 0, false);
-        assertEquals("點一下展開", shell.getToolTipText(mini));
     }
 
     @Test
     public void shellPreviewRendersWithoutError() {
-        assertTrue(AnimeShell.renderShellPreview(380, 520, false).getWidth() > 0);
-        assertTrue(AnimeShell.renderShellPreview(ShellDimensions.MINI_WIDTH, ShellDimensions.MINI_HEIGHT, true).getWidth() > 0);
+        assertTrue(AnimeShell.renderShellPreview(380, 520).getWidth() > 0);
     }
 
     @Test
     public void nonHomeShellFillsPanelGray() {
-        BufferedImage tab = AnimeShell.renderShellPreview(380, 520, false, 1);
+        BufferedImage tab = AnimeShell.renderShellPreview(380, 520, 1);
         Color sample = new Color(tab.getRGB(4, 4), true);
         assertEquals(192, sample.getRed());
         assertEquals(192, sample.getGreen());

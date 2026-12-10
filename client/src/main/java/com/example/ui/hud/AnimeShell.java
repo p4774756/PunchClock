@@ -9,7 +9,6 @@ import com.example.ui.CandyButton;
 import com.example.ui.CandyTheme;
 import com.example.ui.ClassicBevel;
 import com.example.ui.CompactShellPanels;
-import com.example.ui.MiniBarDrag;
 import com.example.ui.UiFonts;
 import com.example.ui.WindowChrome;
 
@@ -30,13 +29,8 @@ import java.awt.Cursor;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Insets;
-import java.awt.GraphicsConfiguration;
-import java.awt.GraphicsDevice;
-import java.awt.GraphicsEnvironment;
-import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
-import java.awt.Toolkit;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
@@ -86,21 +80,12 @@ public final class AnimeShell extends JPanel {
     private HomeActions homeActions;
     private boolean holdingHome = true;
     private boolean useRoom = true;
-    private boolean miniMode;
     private int hot = -1;
     private String eventFlash = "";
     private long eventUntil;
     private java.awt.Rectangle figureBox = new java.awt.Rectangle();
     private long paintedSecond = -1;
     private String paintedHomeKey;
-    private Point miniPressScreen;
-    private Rectangle miniStartBounds;
-    private boolean miniDragging;
-    private boolean miniPressOnPin;
-    private int miniResizeDir;
-    private boolean miniAlwaysOnTop;
-    private String miniStatusText = "";
-    private Runnable onMiniPinToggle;
     private int friendNavUnread;
     private List<ExtraNavItem> extraNav = List.of();
     /** #1281 外掛不再逐顆擠在底部列，統一收進「工具」頁籤。 */
@@ -141,13 +126,6 @@ public final class AnimeShell extends JPanel {
         MouseAdapter mouse = new MouseAdapter() {
             @Override
             public void mouseMoved(MouseEvent e) {
-                if (miniMode) {
-                    int dir = CollapsedClockResize.directionAt(e.getX(), e.getY(), getWidth(), getHeight());
-                    setCursor(dir != 0
-                            ? CollapsedClockResize.cursorFor(dir)
-                            : Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-                    return;
-                }
                 int id = hit(e.getX(), e.getY());
                 if (hot != id) {
                     int previous = hot;
@@ -159,12 +137,6 @@ public final class AnimeShell extends JPanel {
 
             @Override
             public void mouseExited(MouseEvent e) {
-                if (miniMode) {
-                    if (miniResizeDir == 0 && !miniDragging) {
-                        setCursor(Cursor.getDefaultCursor());
-                    }
-                    return;
-                }
                 if (hot < 0) {
                     return;
                 }
@@ -176,86 +148,7 @@ public final class AnimeShell extends JPanel {
 
             @Override
             public void mousePressed(MouseEvent e) {
-                if (miniMode && SwingUtilities.isLeftMouseButton(e)) {
-                    miniDragging = false;
-                    miniResizeDir = CollapsedClockResize.directionAt(
-                            e.getX(), e.getY(), getWidth(), getHeight());
-                    miniPressOnPin = miniResizeDir == 0 && CollapsedDesktopClock.hitPin(
-                            e.getX(), e.getY(), getWidth(), getHeight());
-                    miniPressScreen = e.getLocationOnScreen();
-                    java.awt.Window window = SwingUtilities.getWindowAncestor(AnimeShell.this);
-                    miniStartBounds = window == null ? null : window.getBounds();
-                    if (miniResizeDir != 0) {
-                        setCursor(CollapsedClockResize.cursorFor(miniResizeDir));
-                    }
-                    return;
-                }
                 activate(hit(e.getX(), e.getY()));
-            }
-
-            @Override
-            public void mouseReleased(MouseEvent e) {
-                if (!miniMode || !SwingUtilities.isLeftMouseButton(e) || miniPressScreen == null) {
-                    return;
-                }
-                boolean wasResize = miniResizeDir != 0;
-                Point now = e.getLocationOnScreen();
-                if (!wasResize && !miniDragging && MiniBarDrag.isClick(miniPressScreen, now)) {
-                    if (miniPressOnPin && CollapsedDesktopClock.hitPin(
-                            e.getX(), e.getY(), getWidth(), getHeight())) {
-                        toggleMiniPin();
-                    } else if (!miniPressOnPin) {
-                        activate(-2);
-                    }
-                }
-                miniDragging = false;
-                miniPressOnPin = false;
-                miniResizeDir = 0;
-                miniPressScreen = null;
-                miniStartBounds = null;
-                int hover = CollapsedClockResize.directionAt(e.getX(), e.getY(), getWidth(), getHeight());
-                setCursor(hover != 0
-                        ? CollapsedClockResize.cursorFor(hover)
-                        : Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            }
-
-            @Override
-            public void mouseDragged(MouseEvent e) {
-                if (!miniMode || miniPressOnPin || miniPressScreen == null || miniStartBounds == null) {
-                    return;
-                }
-                Point now = e.getLocationOnScreen();
-                int dx = now.x - miniPressScreen.x;
-                int dy = now.y - miniPressScreen.y;
-                java.awt.Window window = SwingUtilities.getWindowAncestor(AnimeShell.this);
-                if (!(window instanceof JFrame)) {
-                    return;
-                }
-                JFrame frame = (JFrame) window;
-                if (miniResizeDir != 0) {
-                    if (!miniDragging) {
-                        if (MiniBarDrag.isClick(dx, dy)) {
-                            return;
-                        }
-                        miniDragging = true;
-                    }
-                    Rectangle next = CollapsedClockResize.apply(miniStartBounds, dx, dy, miniResizeDir);
-                    Point loc = MiniBarDrag.clampLocation(
-                            next.x, next.y, next.width, next.height, screenRects());
-                    frame.setBounds(loc.x, loc.y, next.width, next.height);
-                    return;
-                }
-                if (!miniDragging) {
-                    if (MiniBarDrag.isClick(dx, dy)) {
-                        return;
-                    }
-                    miniDragging = true;
-                }
-                int x = miniStartBounds.x + dx;
-                int y = miniStartBounds.y + dy;
-                Point clamped = MiniBarDrag.clampLocation(
-                        x, y, miniStartBounds.width, miniStartBounds.height, screenRects());
-                frame.setLocation(clamped);
             }
         };
         addMouseListener(mouse);
@@ -264,7 +157,7 @@ public final class AnimeShell extends JPanel {
         timer = new Timer(40, e -> {
             noticeStatus();
             long second = System.currentTimeMillis() / 1000L;
-            if (holdingHome && !miniMode) {
+            if (holdingHome) {
                 if (second != paintedSecond) {
                     paintedSecond = second;
                     String key = homeActions == null ? "" : homeActions.paintKey();
@@ -280,9 +173,6 @@ public final class AnimeShell extends JPanel {
                 if (homeAlbum.tickCrossfade()) {
                     // repaint 已由回呼觸發
                 }
-            } else if (miniMode && second != paintedSecond) {
-                paintedSecond = second;
-                repaint();
             }
         });
     }
@@ -473,7 +363,7 @@ public final class AnimeShell extends JPanel {
 
     /** 進入某個外掛後，內容上方留一條「← 工具」返回列。 */
     private boolean backBarVisible() {
-        return !holdingHome && !miniMode && isExtraTab(tabs.getSelectedIndex());
+        return !holdingHome && isExtraTab(tabs.getSelectedIndex());
     }
 
     /** 把「工具」清單頁裝進（或移出）分頁，並更新卡片。 */
@@ -555,25 +445,6 @@ public final class AnimeShell extends JPanel {
         return holdingHome;
     }
 
-    public boolean isMiniMode() {
-        return miniMode;
-    }
-
-    public void setMiniMode(boolean miniMode) {
-        this.miniMode = miniMode;
-        miniResizeDir = 0;
-        miniDragging = false;
-        miniPressOnPin = false;
-        miniPressScreen = null;
-        miniStartBounds = null;
-        tabs.setVisible(!miniMode && !holdingHome);
-        swapIllustrationButton.setVisible(!miniMode && holdingHome && homeAlbum.size() > 1);
-        layoutSwapIllustrationButton();
-        revalidate();
-        repaint();
-        refreshChrome();
-    }
-
     public void setCharacterTheme(CharacterTheme theme) {
         revalidate();
         repaint();
@@ -608,7 +479,7 @@ public final class AnimeShell extends JPanel {
     public void showHome() {
         holdingHome = true;
         tabs.setVisible(false);
-        swapIllustrationButton.setVisible(!miniMode && homeAlbum.size() > 1);
+        swapIllustrationButton.setVisible(homeAlbum.size() > 1);
         layoutSwapIllustrationButton();
         revalidate();
         repaint();
@@ -628,7 +499,7 @@ public final class AnimeShell extends JPanel {
         if (index >= 0 && index < tabs.getTabCount() && tabs.getSelectedIndex() != index) {
             tabs.setSelectedIndex(index);
         }
-        tabs.setVisible(!miniMode);
+        tabs.setVisible(true);
         swapIllustrationButton.setVisible(false);
         revalidate();
         repaint();
@@ -813,7 +684,7 @@ public final class AnimeShell extends JPanel {
         if (holdingHome) {
             return;
         }
-        tabs.setVisible(!miniMode);
+        tabs.setVisible(true);
         revalidate();
         repaint();
         refreshChrome();
@@ -935,7 +806,7 @@ public final class AnimeShell extends JPanel {
     }
 
     private void onHomeIllustrationsChanged() {
-        boolean show = !miniMode && holdingHome && homeAlbum != null && homeAlbum.size() > 1;
+        boolean show = holdingHome && homeAlbum != null && homeAlbum.size() > 1;
         if (swapIllustrationButton.isVisible() != show) {
             swapIllustrationButton.setVisible(show);
             layoutSwapIllustrationButton();
@@ -1053,15 +924,6 @@ public final class AnimeShell extends JPanel {
         if (event == null) {
             return super.getToolTipText();
         }
-        if (miniMode) {
-            if (CollapsedClockResize.directionAt(event.getX(), event.getY(), getWidth(), getHeight()) != 0) {
-                return "拖曳邊緣，等比例縮放";
-            }
-            if (CollapsedDesktopClock.hitPin(event.getX(), event.getY(), getWidth(), getHeight())) {
-                return CollapsedDesktopClock.pinToolTip(miniAlwaysOnTop);
-            }
-            return CollapsedDesktopClock.hoverToolTip(miniStatusText);
-        }
         int id = hit(event.getX(), event.getY());
         if (id == TOOLS_BACK) {
             return "返回工具清單";
@@ -1081,13 +943,6 @@ public final class AnimeShell extends JPanel {
     }
 
     private void activate(int id) {
-        if (miniMode) {
-            setMiniMode(false);
-            if (onMiniExpand != null) {
-                onMiniExpand.run();
-            }
-            return;
-        }
         if (id == TOOLS_BACK) {
             if (toolsTabIndex >= 0) {
                 openTab(toolsTabIndex);
@@ -1127,54 +982,6 @@ public final class AnimeShell extends JPanel {
         if (homeActions == null) {
             return;
         }
-    }
-
-    private Runnable onMiniExpand;
-
-    public void setMiniModeHandler(Runnable handler) {
-        onMiniExpand = handler;
-    }
-
-    public void setMiniPinToggleHandler(Runnable handler) {
-        onMiniPinToggle = handler;
-    }
-
-    public boolean isMiniAlwaysOnTop() {
-        return miniAlwaysOnTop;
-    }
-
-    public void setMiniAlwaysOnTop(boolean pinned) {
-        if (miniAlwaysOnTop == pinned) {
-            return;
-        }
-        miniAlwaysOnTop = pinned;
-        if (miniMode) {
-            repaint();
-        }
-    }
-
-    public void setMiniStatusText(String text) {
-        String next = CollapsedDesktopClock.plainStatus(text);
-        if (next.equals(miniStatusText)) {
-            return;
-        }
-        miniStatusText = next;
-        if (miniMode) {
-            repaint();
-        }
-    }
-
-    private void toggleMiniPin() {
-        if (onMiniPinToggle != null) {
-            onMiniPinToggle.run();
-            return;
-        }
-        miniAlwaysOnTop = !miniAlwaysOnTop;
-        repaint();
-    }
-
-    boolean miniClockTimerRunningForTests() {
-        return timer.isRunning();
     }
 
     private void noticeStatus() {
@@ -1218,9 +1025,6 @@ public final class AnimeShell extends JPanel {
     }
 
     private int hit(int x, int y) {
-        if (miniMode) {
-            return -2;
-        }
         for (int slot = 0; slot < navSlotCount(); slot++) {
             if (tabHitBox(slot).contains(x, y)) {
                 return navIdForSlot(slot);
@@ -1247,11 +1051,6 @@ public final class AnimeShell extends JPanel {
         Graphics2D g = (Graphics2D) graphics.create();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        if (miniMode) {
-            paintMini(g);
-            g.dispose();
-            return;
-        }
         if (holdingHome) {
             paintRoom(g);
         } else {
@@ -1304,17 +1103,6 @@ public final class AnimeShell extends JPanel {
                     HomeBubbleAnchor.safeTopFallback());
         }
         board.paint(g, hot == HomeBoard.BUBBLE ? HomeBoard.BUBBLE : -1);
-    }
-
-    private void paintMini(Graphics2D g) {
-        CollapsedDesktopClock.View view = new CollapsedDesktopClock.View();
-        view.pinned = miniAlwaysOnTop;
-        HomeBrief brief = homeActions == null ? HomeBrief.empty() : homeActions.read();
-        // #1240：燈號看真實心跳（cloudOn + cloudLabel），不只看雲端有沒有勾選。
-        view.heartbeat = brief == null
-                ? CollapsedDesktopClock.Heartbeat.DISABLED
-                : CollapsedDesktopClock.Heartbeat.of(brief.cloudOn, brief.cloudLabel);
-        CollapsedDesktopClock.paint(g, getWidth(), getHeight(), view);
     }
 
     private void paintTabBar(Graphics2D g) {
@@ -1418,12 +1206,12 @@ public final class AnimeShell extends JPanel {
         return NAV_TO_TAB[index];
     }
 
-    public static BufferedImage renderShellPreview(int width, int height, boolean mini) {
-        return renderShellPreview(width, height, mini, 0);
+    public static BufferedImage renderShellPreview(int width, int height) {
+        return renderShellPreview(width, height, 0);
     }
 
     /** headless 預覽；{@code navIndex} 為底欄高亮分頁（0=首頁）。 */
-    public static BufferedImage renderShellPreview(int width, int height, boolean mini, int navIndex) {
+    public static BufferedImage renderShellPreview(int width, int height, int navIndex) {
         JTabbedPane pane = new JTabbedPane();
         for (int i = 0; i < 5; i++) {
             pane.addTab("", new JPanel());
@@ -1431,7 +1219,6 @@ public final class AnimeShell extends JPanel {
         AnimeShell shell = new AnimeShell(null, pane);
         shell.setSize(width, height);
         shell.doLayout();
-        shell.setMiniMode(mini);
         if (navIndex <= 0) {
             shell.showHome();
         } else if (navIndex < NAV.length) {
@@ -1477,22 +1264,6 @@ public final class AnimeShell extends JPanel {
         // 沒下載任何插圖：乾淨的灰色純色背景（#1368）。
         g.setColor(EMPTY_HOME_BACKGROUND);
         g.fillRect(0, 0, getWidth(), getHeight());
-    }
-
-    private static Rectangle[] screenRects() {
-        GraphicsDevice[] devices = GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices();
-        Rectangle[] screens = new Rectangle[devices.length];
-        for (int i = 0; i < devices.length; i++) {
-            GraphicsConfiguration gc = devices[i].getDefaultConfiguration();
-            Rectangle bounds = gc.getBounds();
-            java.awt.Insets insets = Toolkit.getDefaultToolkit().getScreenInsets(gc);
-            screens[i] = new Rectangle(
-                    bounds.x + insets.left,
-                    bounds.y + insets.top,
-                    Math.max(1, bounds.width - insets.left - insets.right),
-                    Math.max(1, bounds.height - insets.top - insets.bottom));
-        }
-        return screens;
     }
 
     private static boolean reducedMotion() {

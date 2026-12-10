@@ -528,7 +528,7 @@ public class App extends JFrame {
 
     private void initUI() {
         refreshWindowTitle();
-        // ✕ 不直接結束：先問「結束」或「收成桌鐘」（#1304）。
+        // ✕ 不直接結束：先問「結束」或「最小化」（#1304；#1640 移除收成桌鐘）。
         setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
 
         Font mainFont = UiFonts.chinesePlain(13);
@@ -704,14 +704,6 @@ public class App extends JFrame {
                 appConfig != null
                         && appConfig.homeAlbumRotateRandom);
         homeIllustrationUi.startupSync(configPersistenceService.existedAtStartup());
-        shell.setMiniModeHandler(this::applyMiniModeFrameSize);
-        shell.setMiniPinToggleHandler(this::toggleMiniAlwaysOnTop);
-        WindowChrome.setTitleBarMiniToggle(this, () -> {
-            if (shell != null && !shell.isMiniMode()) {
-                shell.setMiniMode(true);
-                applyMiniModeFrameSize();
-            }
-        });
         tabs.addChangeListener(e -> {
             if (shell != null) {
                 shell.followTab();
@@ -771,9 +763,6 @@ public class App extends JFrame {
         // 安靜提示顯示期間不要被連線狀態蓋掉（計時結束會再刷新一次）。
         if (quietNoticeTimer == null || !quietNoticeTimer.isRunning()) {
             WindowChrome.setStatusText(this, text, alert);
-        }
-        if (shell != null) {
-            shell.setMiniStatusText(text);
         }
     }
 
@@ -1186,16 +1175,7 @@ public class App extends JFrame {
 
     private void captureWindowLayoutInto(ConfigPersistenceService.CloudConfig config) {
         if (config == null) return;
-        boolean mini = shell != null && shell.isMiniMode();
-        // 迷你時鐘不寫進 windowWidth／windowHeight，展開才還得回小方塊尺寸。
-        if (mini
-                && getWidth() >= ShellDimensions.MINI_MIN_WIDTH
-                && getHeight() >= ShellDimensions.MINI_MIN_HEIGHT) {
-            Dimension miniSize = ShellDimensions.clampMiniSize(getWidth(), getHeight());
-            config.miniWindowWidth = miniSize.width;
-            config.miniWindowHeight = miniSize.height;
-        } else if (!mini
-                && getWidth() >= ShellDimensions.MIN_WIDTH
+        if (getWidth() >= ShellDimensions.MIN_WIDTH
                 && getHeight() >= ShellDimensions.MIN_HEIGHT) {
             config.windowWidth = getWidth();
             config.windowHeight = getHeight();
@@ -1209,32 +1189,16 @@ public class App extends JFrame {
                 config.selectedTabIndex = tab;
             }
         }
-        if (shell != null) {
-            config.miniMode = shell.isMiniMode();
-            config.miniAlwaysOnTop = shell.isMiniAlwaysOnTop();
-        }
     }
 
     private void applyWindowLayout(ConfigPersistenceService.CloudConfig config) {
-        boolean mini = config != null && config.miniMode;
-        int width;
-        int height;
-        if (mini) {
-            WindowChrome.setMiniBar(this, true);
-            Dimension miniSize = ShellDimensions.persistedMiniSize(
-                    config == null ? 0 : config.miniWindowWidth,
-                    config == null ? 0 : config.miniWindowHeight);
-            width = miniSize.width;
-            height = miniSize.height;
-        } else {
-            WindowChrome.setMiniBar(this, false);
-            width = config.windowWidth > 0
-                    ? Math.max(config.windowWidth, ShellDimensions.MIN_WIDTH)
-                    : ShellDimensions.DEFAULT_WIDTH;
-            height = config.windowHeight > 0
-                    ? Math.max(config.windowHeight, ShellDimensions.MIN_HEIGHT)
-                    : ShellDimensions.DEFAULT_HEIGHT;
-        }
+        // #1640 已移除收合桌鐘：舊設定檔的 miniMode／miniWindow* 等欄位安靜忽略，一律開主視窗。
+        int width = config.windowWidth > 0
+                ? Math.max(config.windowWidth, ShellDimensions.MIN_WIDTH)
+                : ShellDimensions.DEFAULT_WIDTH;
+        int height = config.windowHeight > 0
+                ? Math.max(config.windowHeight, ShellDimensions.MIN_HEIGHT)
+                : ShellDimensions.DEFAULT_HEIGHT;
         setSize(width, height);
 
         if (config.windowWidth > 0 && config.windowHeight > 0
@@ -1248,70 +1212,6 @@ public class App extends JFrame {
             // 舊版在「系統日誌」前面還有 Ping/Pong、瀏覽；超出現有分頁時仍開最後一頁。
             int index = Math.min(config.selectedTabIndex, mainTabs.getTabCount() - 1);
             mainTabs.setSelectedIndex(index);
-        }
-        if (shell != null) {
-            shell.setMiniMode(mini);
-            if (config != null) {
-                shell.setMiniAlwaysOnTop(config.miniAlwaysOnTop);
-            }
-        }
-        applyMiniAlwaysOnTop(mini);
-    }
-
-    private void applyMiniModeFrameSize() {
-        if (shell == null) {
-            return;
-        }
-        ConfigPersistenceService.CloudConfig config =
-                appConfig;
-        if (shell.isMiniMode()) {
-            if (config != null
-                    && getWidth() >= ShellDimensions.MIN_WIDTH
-                    && getHeight() >= ShellDimensions.MIN_HEIGHT) {
-                config.windowWidth = getWidth();
-                config.windowHeight = getHeight();
-            }
-            WindowChrome.setMiniBar(this, true);
-            Dimension miniSize = ShellDimensions.persistedMiniSize(
-                    config == null ? 0 : config.miniWindowWidth,
-                    config == null ? 0 : config.miniWindowHeight);
-            setSize(miniSize.width, miniSize.height);
-            applyMiniAlwaysOnTop(true);
-        } else {
-            WindowChrome.setMiniBar(this, false);
-            applyMiniAlwaysOnTop(false);
-            Dimension target = ShellDimensions.defaultSize();
-            if (config != null && config.windowWidth > 0 && config.windowHeight > 0) {
-                target = new Dimension(
-                        Math.max(config.windowWidth, ShellDimensions.MIN_WIDTH),
-                        Math.max(config.windowHeight, ShellDimensions.MIN_HEIGHT));
-            }
-            setSize(target.width, target.height);
-        }
-        rememberWindowLayout();
-    }
-
-    private void toggleMiniAlwaysOnTop() {
-        boolean next = shell == null || !shell.isMiniAlwaysOnTop();
-        if (appConfig != null) {
-            appConfig.miniAlwaysOnTop = next;
-        }
-        if (shell != null) {
-            shell.setMiniAlwaysOnTop(next);
-        }
-        applyMiniAlwaysOnTop(shell != null && shell.isMiniMode());
-        saveCloudConfig();
-    }
-
-    /** 置頂只作用在收合桌鐘；展開完整視窗時關閉 always-on-top。 */
-    private void applyMiniAlwaysOnTop(boolean mini) {
-        boolean pin = mini
-                && shell != null
-                && shell.isMiniAlwaysOnTop();
-        try {
-            setAlwaysOnTop(pin);
-        } catch (Exception ex) {
-            // 部分視窗系統不支援置頂，忽略即可。
         }
     }
 
@@ -1454,19 +1354,17 @@ public class App extends JFrame {
         });
     }
 
-    /** 按 ✕：依「記住的選擇」直接做，否則先問結束還是收成桌鐘。 */
+    /** 按 ✕：依「記住的選擇」直接做，否則先問結束還是最小化。 */
     void handleCloseRequest() {
         CloseAction remembered = appConfig == null
                 ? CloseAction.ASK
                 : CloseAction.fromId(appConfig.closeAction);
-        boolean alreadyMini = shell != null && shell.isMiniMode();
-        // 已經是桌鐘時，「收成桌鐘」什麼都不會發生，這種情況仍然問一次才有辦法結束。
         if (remembered == CloseAction.EXIT) {
             exitApplication();
             return;
         }
-        if (remembered == CloseAction.MINI && !alreadyMini) {
-            collapseToDeskClock();
+        if (remembered == CloseAction.MINIMIZE) {
+            minimizeWindow();
             return;
         }
         CloseChoiceDialog.Result choice = CloseChoiceDialog.show(this);
@@ -1479,7 +1377,7 @@ public class App extends JFrame {
         if (choice.action == CloseAction.EXIT) {
             exitApplication();
         } else {
-            collapseToDeskClock();
+            minimizeWindow();
         }
     }
 
@@ -1499,11 +1397,9 @@ public class App extends JFrame {
         saveCloudConfig();
     }
 
-    private void collapseToDeskClock() {
-        if (shell != null && !shell.isMiniMode()) {
-            shell.setMiniMode(true);
-            applyMiniModeFrameSize();
-        }
+    /** ✕ 選「最小化」：縮到工作列／Dock，程式、排程與連線照常執行（#1640 取代收成桌鐘）。 */
+    private void minimizeWindow() {
+        setExtendedState(getExtendedState() | java.awt.Frame.ICONIFIED);
     }
 
     /** 真正結束：存檔、停掉排程與心跳、關閉視窗並結束行程。 */

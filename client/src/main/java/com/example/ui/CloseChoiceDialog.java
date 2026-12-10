@@ -17,8 +17,8 @@ import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 
 /**
- * 按視窗 ✕ 時的詢問（#1304）：結束程式，或收成桌鐘。這是使用者自己按 ✕ 的回應，
- * 不是主動彈窗；沒有音效、預設停在較安全的「收成桌鐘」，Esc 或關掉視窗等於取消。
+ * 按視窗 ✕ 時的詢問（#1304）：結束程式，或最小化（#1640 取代收成桌鐘）。這是使用者自己按 ✕ 的回應，
+ * 不是主動彈窗；沒有音效、預設停在較安全的「最小化」，Esc 或關掉視窗等於取消。
  */
 public final class CloseChoiceDialog {
 
@@ -37,7 +37,7 @@ public final class CloseChoiceDialog {
     }
 
     public static final String TITLE = "關閉視窗";
-    public static final String MESSAGE = "要結束程式，還是收成桌鐘繼續在桌面上跑？";
+    public static final String MESSAGE = "要結束程式，還是最小化讓它繼續在背景執行？";
     public static final String REMEMBER_TEXT = "記住我的選擇";
 
     /** 阻塞到使用者選完。必須在畫面執行緒呼叫。 */
@@ -65,16 +65,16 @@ public final class CloseChoiceDialog {
         remember.setName("closeChoice.remember");
 
         CandyButton exit = new CandyButton("結束", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
-        CandyButton mini = new CandyButton("收成桌鐘", CandyButton.Variant.PRIMARY, CandyButton.Size.SMALL);
+        CandyButton mini = new CandyButton(CloseAction.MINIMIZE.label(), CandyButton.Variant.PRIMARY, CandyButton.Size.SMALL);
         CandyButton cancel = new CandyButton("取消", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
         exit.setName("closeChoice.exit");
-        mini.setName("closeChoice.mini");
+        mini.setName("closeChoice.minimize");
         cancel.setName("closeChoice.cancel");
         for (CandyButton b : new CandyButton[] {exit, mini, cancel}) {
             b.setFont(UiFonts.chinesePlain(13));
         }
         exit.addActionListener(e -> finish(dialog, result, CloseAction.EXIT, remember.isSelected()));
-        mini.addActionListener(e -> finish(dialog, result, CloseAction.MINI, remember.isSelected()));
+        mini.addActionListener(e -> finish(dialog, result, CloseAction.MINIMIZE, remember.isSelected()));
         cancel.addActionListener(e -> finish(dialog, result, null, false));
 
         JLabel message = new JLabel(MESSAGE);

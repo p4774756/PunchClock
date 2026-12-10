@@ -5,7 +5,7 @@ import java.time.format.DateTimeFormatter;
 
 /**
  * 雲端心跳的低調狀態文字（#1304）：連上只寫「已連線 · 最後更新 HH:MM」，斷線才標成異常（紅字）。
- * 文字同時被底部狀態列、首頁簡報與迷你桌鐘燈號解析，集中在這裡避免各處各寫一套字串。
+ * 文字同時被底部狀態列與首頁簡報解析，集中在這裡避免各處各寫一套字串。
  */
 public final class HeartbeatStatusText {
 
@@ -36,7 +36,7 @@ public final class HeartbeatStatusText {
         return text != null && (text.contains("連線中斷") || text.contains("無網路") || text.contains("異常"));
     }
 
-    /** 首頁簡報／迷你桌鐘用的短標籤：已連上／連線異常／未連線／連線中。 */
+    /** 首頁簡報用的短標籤：已連上／連線異常／未連線／連線中。 */
     public static String cloudLabel(String text) {
         if (isConnected(text)) {
             return "已連上";

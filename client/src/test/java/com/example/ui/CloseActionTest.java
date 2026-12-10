@@ -15,7 +15,7 @@ import javax.swing.SwingUtilities;
 import org.junit.Assume;
 import org.junit.Test;
 
-/** #1304：按 ✕ 先問「結束」或「收成桌鐘」，可記住選擇。 */
+/** #1304：按 ✕ 先問「結束」或「最小化」（#1640 取代收成桌鐘），可記住選擇。 */
 public class CloseActionTest {
 
     @Test
@@ -24,8 +24,13 @@ public class CloseActionTest {
         assertEquals(CloseAction.ASK, CloseAction.fromId(""));
         assertEquals(CloseAction.ASK, CloseAction.fromId("whatever"));
         assertEquals(CloseAction.EXIT, CloseAction.fromId("exit"));
-        assertEquals(CloseAction.MINI, CloseAction.fromId(" MINI "));
-        assertEquals(CloseAction.MINI, CloseAction.fromLabel("收成桌鐘"));
+        assertEquals(CloseAction.MINIMIZE, CloseAction.fromId("minimize"));
+        assertEquals("舊設定檔的 mini（收成桌鐘）當作最小化", CloseAction.MINIMIZE, CloseAction.fromId(" MINI "));
+        assertEquals(CloseAction.MINIMIZE, CloseAction.fromLabel("最小化"));
+        assertEquals("舊標籤不再認得", CloseAction.ASK, CloseAction.fromLabel("收成桌鐘"));
+        for (CloseAction a : CloseAction.values()) {
+            assertFalse(a.label().contains("桌鐘"));
+        }
         assertEquals(CloseAction.ASK, CloseAction.fromLabel("不存在"));
     }
 
@@ -42,8 +47,9 @@ public class CloseActionTest {
             assertNotNull(remember);
             assertFalse(remember.isSelected());
             remember.setSelected(true);
-            find(dialog, "closeChoice.mini").doClick();
-            assertEquals(CloseAction.MINI, holder[0][0].action);
+            assertFalse(CloseChoiceDialog.MESSAGE.contains("桌鐘"));
+            find(dialog, "closeChoice.minimize").doClick();
+            assertEquals(CloseAction.MINIMIZE, holder[0][0].action);
             assertTrue(holder[0][0].remember);
 
             holder[0] = new CloseChoiceDialog.Result[1];
