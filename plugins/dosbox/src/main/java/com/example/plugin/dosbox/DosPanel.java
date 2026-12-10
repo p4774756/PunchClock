@@ -69,6 +69,19 @@ final class DosPanel extends JPanel {
     private final CandyButton promptButton = new CandyButton("DOS 命令列", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
     private final CandyButton pauseButton = new CandyButton("暫停", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
     private final CandyButton stopButton = new CandyButton("結束", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+    /** #1661 雲端存檔：只同步跟原始遊戲不同的檔案。 */
+    final CandyButton uploadButton = new CandyButton("上傳進度", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+    final CandyButton pullButton = new CandyButton("下載進度", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+
+    static final String KEY_CLOUD_LOCAL = "cloud.local.";
+    static final String KEY_CLOUD_REMOTE = "cloud.remote.";
+    static final String TIP_CLOUD_OFF = "需要先在「設定 → 連線」啟用雲端連線";
+
+    private final SaveRemote remote;
+    private Path mountSource;
+    private DosCloudSaves.Baseline baseline;
+    private boolean syncing;
+    private boolean played;
 
     private Path mountDir;
     private EngineLoader.Session session;
@@ -78,7 +91,12 @@ final class DosPanel extends JPanel {
     private boolean disposed;
 
     DosPanel(Path dataDir, PluginSettings settings, Consumer<String> log, Background background) {
+        this(dataDir, settings, log, background, SaveRemote.NONE);
+    }
+
+    DosPanel(Path dataDir, PluginSettings settings, Consumer<String> log, Background background, SaveRemote remote) {
         super(new BorderLayout(6, 6));
+        this.remote = remote == null ? SaveRemote.NONE : remote;
         this.dataDir = dataDir;
         this.settings = settings;
         this.log = log == null ? s -> { } : log;
@@ -108,6 +126,10 @@ final class DosPanel extends JPanel {
         pick.add(sourceLabel);
         JPanel controls = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         controls.setOpaque(false);
+        uploadButton.setFont(UiFonts.chinesePlain(12));
+        pullButton.setFont(UiFonts.chinesePlain(12));
+        controls.add(uploadButton);
+        controls.add(pullButton);
         controls.add(soundBox);
         controls.add(pauseButton);
         controls.add(stopButton);
@@ -168,10 +190,13 @@ final class DosPanel extends JPanel {
         promptButton.addActionListener(e -> launch(null));
         pauseButton.addActionListener(e -> togglePause());
         stopButton.addActionListener(e -> stopSession(false));
+        uploadButton.addActionListener(e -> uploadProgress(false));
+        pullButton.addActionListener(e -> pullProgress());
 
         addHierarchyListener(e -> {
             if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0) {
                 setHidden(!isShowing());
+                updateButtons();
             }
         });
         updateButtons();
@@ -225,8 +250,12 @@ final class DosPanel extends JPanel {
     /** 掛上資料夾並列出可執行檔（背景掃描）。 */
     void mountFolder(Path dir, boolean remember) {
         status("正在列出程式…");
-        background.run(() -> GameFiles.scanExecutables(dir), list -> {
-            setMount(dir, dir.toString(), list);
+        Path baselineFile = DosCloudSaves.baselineFile(dataDir, dir);
+        background.run(() -> new Object[] {GameFiles.scanExecutables(dir), baselineQuietly(() ->
+                DosCloudSaves.folderBaseline(dir, baselineFile))}, r -> {
+            @SuppressWarnings("unchecked")
+            List<String> list = (List<String>) r[0];
+            setMount(dir, dir.toString(), list, dir, (DosCloudSaves.Baseline) r[1]);
             if (remember) {
                 remember(dir);
             }
@@ -238,19 +267,31 @@ final class DosPanel extends JPanel {
         status("正在解壓 " + zip.getFileName() + "…");
         background.run(() -> {
             Path dir = GameFiles.extractZip(zip, dataDir.resolve("zip-cache"));
-            return new Object[] {dir, GameFiles.scanExecutables(dir)};
+            return new Object[] {dir, GameFiles.scanExecutables(dir),
+                    baselineQuietly(() -> DosCloudSaves.fromZip(zip, dir))};
         }, r -> {
             @SuppressWarnings("unchecked")
             List<String> list = (List<String>) r[1];
-            setMount((Path) r[0], zip.getFileName() + "（已解壓）", list);
+            setMount((Path) r[0], zip.getFileName() + "（已解壓）", list, zip, (DosCloudSaves.Baseline) r[2]);
             if (remember) {
                 remember(zip);
             }
         }, err -> status("ZIP 解壓失敗：" + message(err)));
     }
 
-    private void setMount(Path dir, String label, List<String> list) {
+    private DosCloudSaves.Baseline baselineQuietly(Callable<DosCloudSaves.Baseline> work) {
+        try {
+            return work.call();
+        } catch (Exception e) {
+            log.accept("DOS 模擬器：無法建立雲端存檔基準（只影響雲端同步）：" + message(e));
+            return null;
+        }
+    }
+
+    private void setMount(Path dir, String label, List<String> list, Path source, DosCloudSaves.Baseline base) {
         mountDir = dir;
+        mountSource = source;
+        baseline = base;
         sourceLabel.setText("C: = " + label);
         sourceLabel.setToolTipText(dir.toString());
         programs.clear();
@@ -296,6 +337,7 @@ final class DosPanel extends JPanel {
         }
         final EngineLoader.Session old = detachSession();
         final int gen = ++generation;
+        played = true;
         final Path confFile = dataDir.resolve("dosbox.conf");
         userPaused = false;
         status(program == null ? "正在開啟 DOS 命令列…" : "正在啟動 " + program + "…");
@@ -377,7 +419,7 @@ final class DosPanel extends JPanel {
         background.run(() -> {
             shutdown(s);
             return Boolean.TRUE;
-        }, null, null);
+        }, done -> autoUpload(), null);
         updateButtons();
     }
 
@@ -401,7 +443,7 @@ final class DosPanel extends JPanel {
                 background.run(() -> {
                     shutdown(s);
                     return Boolean.TRUE;
-                }, null, null);
+                }, done -> autoUpload(), null);
             }
             status("DOS 已結束");
         }
@@ -475,11 +517,140 @@ final class DosPanel extends JPanel {
     private void updateButtons() {
         boolean running = session != null;
         boolean mounted = mountDir != null;
+        boolean cloud = remote.available();
+        boolean canSync = cloud && mounted && baseline != null && !syncing && !disposed;
+        uploadButton.setEnabled(canSync);
+        pullButton.setEnabled(canSync && !running);
+        uploadButton.setToolTipText(cloud ? "只上傳跟原始遊戲不同的檔案（存檔、設定），上限 5 MB" : TIP_CLOUD_OFF);
+        pullButton.setToolTipText(cloud ? "從雲端下載進度到目前掛載的資料夾（會被覆蓋的檔案先備份；執行中不能下載）"
+                : TIP_CLOUD_OFF);
         runButton.setEnabled(mounted);
         promptButton.setEnabled(mounted);
         pauseButton.setEnabled(running);
         pauseButton.setText(userPaused ? "繼續" : "暫停");
         stopButton.setEnabled(running);
+    }
+
+    // ---- 雲端存檔（#1661）----
+
+    private void autoUpload() {
+        if (played && !disposed) {
+            played = false;
+            uploadProgress(true);
+        }
+    }
+
+    private String setting(String key) {
+        return settings == null ? "" : settings.getString(key, "");
+    }
+
+    private void rememberSync(String slot, String localSha, String remoteSha) {
+        if (settings == null) {
+            return;
+        }
+        try {
+            java.util.Map<String, String> m = new java.util.LinkedHashMap<>();
+            m.put(KEY_CLOUD_LOCAL + slot, localSha == null ? "" : localSha);
+            m.put(KEY_CLOUD_REMOTE + slot, remoteSha == null ? "" : remoteSha);
+            settings.putAll(m);
+        } catch (IOException e) {
+            log.accept("DOS 模擬器：記不住雲端同步狀態：" + e.getMessage());
+        }
+    }
+
+    private void runCloud(Callable<String> work) {
+        syncing = true;
+        updateButtons();
+        background.run(work, msg -> {
+            syncing = false;
+            if (msg != null) {
+                status(msg);
+            }
+            updateButtons();
+        }, err -> {
+            syncing = false;
+            status(err instanceof DosCloudSaves.TooLarge ? err.getMessage() : "雲端同步失敗：" + message(err));
+            updateButtons();
+        });
+    }
+
+    /**
+     * 上傳跟原始遊戲不同的檔案。{@code auto}（模擬器結束時）：沒變就不傳；雲端在上次同步後被別台電腦改過就不覆蓋；
+     * 沒開雲端時完全不出聲。
+     */
+    void uploadProgress(boolean auto) {
+        String slot = DosCloudSaves.slotFor(mountSource);
+        Path dir = mountDir;
+        DosCloudSaves.Baseline base = baseline;
+        if (slot == null || dir == null || base == null || syncing || !remote.available()) {
+            if (!auto) {
+                status(dir == null ? "請先選擇程式資料夾或 ZIP" : syncing ? "正在同步雲端進度…"
+                        : !remote.available() ? TIP_CLOUD_OFF : "這個資料夾無法比對變更，不能上傳");
+            }
+            return;
+        }
+        if (!auto) {
+            status("正在整理變更的檔案…");
+        }
+        String lastLocal = setting(KEY_CLOUD_LOCAL + slot);
+        String lastRemote = setting(KEY_CLOUD_REMOTE + slot);
+        runCloud(() -> {
+            byte[] zip = DosCloudSaves.bundle(dir, base);
+            if (zip == null) {
+                return auto ? null : "沒有新的進度需要上傳";
+            }
+            String localSha = DosCloudSaves.sha256(zip);
+            if (auto) {
+                if (localSha.equals(lastLocal)) {
+                    return null;
+                }
+                SaveRemote.Meta cloud = remote.info(slot);
+                if (cloud != null && !cloud.sha256.equals(lastRemote) && !cloud.sha256.equals(localSha)) {
+                    return "雲端有其他電腦的進度，未自動上傳（可手動按「上傳進度」或「下載進度」）";
+                }
+            }
+            SaveRemote.Meta m = remote.upload(slot, zip);
+            rememberSync(slot, localSha, m.sha256);
+            log.accept("DOS 模擬器：已上傳雲端進度 " + slot + "（" + zip.length + " bytes）");
+            return "進度已上傳到雲端";
+        });
+    }
+
+    /** 下載雲端進度解到目前掛載的資料夾（會被覆蓋的檔案先備份）。執行中不能下載。 */
+    void pullProgress() {
+        String slot = DosCloudSaves.slotFor(mountSource);
+        Path dir = mountDir;
+        DosCloudSaves.Baseline base = baseline;
+        if (slot == null || dir == null || syncing || session != null || !remote.available()) {
+            status(dir == null ? "請先選擇程式資料夾或 ZIP" : syncing ? "正在同步雲端進度…"
+                    : session != null ? "請先結束 DOS 再下載進度" : TIP_CLOUD_OFF);
+            return;
+        }
+        status("正在下載進度…");
+        Path backups = dataDir.resolve(DosCloudSaves.BACKUP_DIR).resolve(slot);
+        runCloud(() -> {
+            byte[] zip = remote.download(slot);
+            if (zip == null) {
+                return "雲端還沒有這個遊戲的進度";
+            }
+            List<String> names = DosCloudSaves.restore(zip, dir, backups);
+            String localSha = "";
+            if (base != null) {
+                try {
+                    byte[] now = DosCloudSaves.bundle(dir, base);
+                    localSha = now == null ? "" : DosCloudSaves.sha256(now);
+                } catch (IOException ignored) {
+                    // 只影響下次是否自動上傳
+                }
+            }
+            rememberSync(slot, localSha, DosCloudSaves.sha256(zip));
+            log.accept("DOS 模擬器：已從雲端還原進度 " + slot + "（" + names.size() + " 個檔案）");
+            return "已從雲端還原 " + names.size() + " 個檔案（原本的檔案已備份）";
+        });
+    }
+
+    boolean syncing() {
+        return syncing;
     }
 
     private void status(String text) {

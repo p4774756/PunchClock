@@ -16,6 +16,8 @@ public final class PluginApi {
      *   {@link PluginContext#runInBackground} 背景工作（{@link BackgroundTask}），
      *   {@link PluginContext#theme()}／{@link PluginContext#addThemeListener} 目前主題（{@link PluginTheme}）（#1581）。
      *   新方法都有預設實作，舊外掛照常載入；用到的外掛把 apiVersion 設成 5。</li>
+     *   <li>v5 追加（#1661）：{@link PluginContext#cloudSaves()} 雲端存檔（{@link CloudSaves}）。有預設實作（不能用），
+     *   版本號不變；外掛在呼叫時接住 {@link LinkageError}，舊主程式上就只是沒有雲端存檔。</li>
      * </ul>
      * 只能往上加、不能拿掉方法：主程式會載入 API 版本 {@code 1..VERSION} 的外掛。
      */

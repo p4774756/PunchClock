@@ -22,7 +22,7 @@
         <syshelper.plugin.id>doom</syshelper.plugin.id>
         <syshelper.plugin.name>Doom</syshelper.plugin.name>
         <syshelper.plugin.class>com.example.plugin.doom.DoomPlugin</syshelper.plugin.class>
-        <syshelper.plugin.version>1.0.1</syshelper.plugin.version>
+        <syshelper.plugin.version>1.0.2</syshelper.plugin.version>
         <!-- 外掛資料夾與設定（API v5，#1581）：WAD、存檔、設定都放在外掛自己的資料夾。 -->
         <syshelper.plugin.apiVersion>5</syshelper.plugin.apiVersion>
         <syshelper.plugin.minCoreVersion>4.4.36</syshelper.plugin.minCoreVersion>

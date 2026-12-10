@@ -124,6 +124,9 @@ public class App extends JFrame {
     private String titleClientId = "";
     /** 雲端心跳與即時推送（主程式持有，只看「啟用連線」）。 */
     final HeartbeatService heartbeatService = new HeartbeatService();
+    /** #1661 外掛的雲端存檔：沿用心跳的網址、密鑰與 HttpClient；沒開雲端就不能用。 */
+    private final com.example.service.CloudSaveClient cloudSaves = new com.example.service.CloudSaveClient(
+            this::currentCloudServerUrl, () -> heartbeatService.token(), () -> heartbeatService.client());
     /** 最近一次心跳成功的時間；狀態列用來顯示「最後更新」。 */
     private LocalTime lastHeartbeatOk;
     private static final Color ALERT_RED = new Color(0xB0, 0x00, 0x20);
@@ -598,6 +601,11 @@ public class App extends JFrame {
             @Override
             public String cloudServerUrl() {
                 return currentCloudServerUrl();
+            }
+
+            @Override
+            public com.example.plugin.CloudSaves cloudSaves() {
+                return cloudSaves;
             }
         };
 

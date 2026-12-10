@@ -76,4 +76,14 @@ public interface PluginContext {
 
     default void removeThemeListener(Consumer<PluginTheme> listener) {
     }
+
+    // ---- 外掛 API v5 追加（#1661）：雲端存檔 ----
+
+    /**
+     * 雲端存檔（{@code /api/cloud-saves}）。沒開雲端連線時回傳的物件 {@link CloudSaves#isAvailable()} 為 false。
+     * 舊主程式沒有這個方法與 {@link CloudSaves} 類別，外掛請在呼叫時接住 {@link LinkageError} 當作不能用。
+     */
+    default CloudSaves cloudSaves() {
+        return CloudSaves.unavailable();
+    }
 }

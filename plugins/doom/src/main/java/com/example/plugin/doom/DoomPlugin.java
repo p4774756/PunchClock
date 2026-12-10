@@ -59,7 +59,7 @@ public final class DoomPlugin implements SysHelperPlugin {
 
     @Override
     public JComponent createPanel(PluginContext context) {
-        panel = new DoomPanel(context.dataDir(), context.settings(), context::log);
+        panel = new DoomPanel(context.dataDir(), context.settings(), context::log, SaveRemote.from(context), null);
         return panel;
     }
 
