@@ -181,6 +181,7 @@ final class TabNavIcon {
         putBoth(map, "candlestick", candlestick());
         putBoth(map, "dos-prompt", dosPrompt());
         putBoth(map, "terminal", terminal());
+        putBoth(map, "handheld", handheld());
         return Map.copyOf(map);
     }
 
@@ -209,6 +210,8 @@ final class TabNavIcon {
                 return "dos-prompt";
             case "bbs":
                 return "terminal";
+            case "gb":
+                return "handheld";
             default:
                 return "plugin";
         }
@@ -291,6 +294,27 @@ final class TabNavIcon {
                 "..kkkkkkkddddddk",
                 "........kkkkkkk.",
                 "................",
+                "................");
+    }
+
+    /** #1668 GB 模擬器：直立的掌上遊戲機，有小螢幕、十字鍵與 A／B 鍵。 */
+    private static String[] handheld() {
+        return rows(
+                "................",
+                "...kkkkkkkkkk...",
+                "...kwwwwwwwwk...",
+                "...kwkkkkkkwk...",
+                "...kwkddddkwk...",
+                "...kwkddddkwk...",
+                "...kwkddddkwk...",
+                "...kwkkkkkkwk...",
+                "...kwwwwwwwwk...",
+                "...kwwkwwwmwk...",
+                "...kwkkkwmwwk...",
+                "...kwwkwwwwwk...",
+                "...kwwwmwmwwk...",
+                "...kwwwwwwwkk...",
+                "...kkkkkkkkk....",
                 "................");
     }
 

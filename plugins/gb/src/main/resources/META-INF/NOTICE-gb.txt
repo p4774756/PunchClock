@@ -1,0 +1,9 @@
+GB 模擬器外掛（syshelper-plugin-gb）
+
+模擬核心改寫自 Coffee GB 1.2.1（https://github.com/trekawek/coffee-gb），
+Copyright (c) 2017 Tomasz Rękawek，以 MIT 授權釋出，全文見 META-INF/LICENSE-coffee-gb-MIT.txt。
+
+改動：移除除錯器、Swing 視窗、命令列與開機 ROM（不包含任何任天堂的開機 ROM），
+去掉 Guava／SLF4J／Commons IO 依賴，電池存檔改寫成外掛資料夾裡的 .sav，計時改成每格休眠。
+
+本外掛不包含任何遊戲 ROM；請自行使用合法取得的 .gb／.gbc 檔案。
