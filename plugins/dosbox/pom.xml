@@ -21,7 +21,7 @@
         <syshelper.plugin.id>dosbox</syshelper.plugin.id>
         <syshelper.plugin.name>DOS 模擬器</syshelper.plugin.name>
         <syshelper.plugin.class>com.example.plugin.dosbox.DosPlugin</syshelper.plugin.class>
-        <syshelper.plugin.version>1.0.3</syshelper.plugin.version>
+        <syshelper.plugin.version>1.0.4</syshelper.plugin.version>
         <syshelper.plugin.apiVersion>5</syshelper.plugin.apiVersion>
         <syshelper.plugin.minCoreVersion>4.4.36</syshelper.plugin.minCoreVersion>
     </properties>

@@ -86,4 +86,15 @@ public interface PluginContext {
     default CloudSaves cloudSaves() {
         return CloudSaves.unavailable();
     }
+
+    // ---- 外掛 API v5 追加（#1665）：私人雲端遊戲庫 ----
+
+    /**
+     * 私人雲端遊戲庫（{@code /api/cloud-games/{platform}}，DOS 與 GB／GBC 共用）。沒開雲端連線時回傳的物件
+     * {@link CloudGames#isAvailable()} 為 false。舊主程式沒有這個方法與 {@link CloudGames} 類別，
+     * 外掛請在呼叫時接住 {@link LinkageError} 當作不能用。
+     */
+    default CloudGames cloudGames() {
+        return CloudGames.unavailable();
+    }
 }

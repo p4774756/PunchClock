@@ -127,6 +127,9 @@ public class App extends JFrame {
     /** #1661 外掛的雲端存檔：沿用心跳的網址、密鑰與 HttpClient；沒開雲端就不能用。 */
     private final com.example.service.CloudSaveClient cloudSaves = new com.example.service.CloudSaveClient(
             this::currentCloudServerUrl, () -> heartbeatService.token(), () -> heartbeatService.client());
+    /** #1665 外掛的私人雲端遊戲庫：同樣沿用心跳的網址、密鑰與 HttpClient（含代理）。 */
+    private final com.example.service.CloudGameClient cloudGames = new com.example.service.CloudGameClient(
+            this::currentCloudServerUrl, () -> heartbeatService.token(), () -> heartbeatService.client());
     /** 最近一次心跳成功的時間；狀態列用來顯示「最後更新」。 */
     private LocalTime lastHeartbeatOk;
     private static final Color ALERT_RED = new Color(0xB0, 0x00, 0x20);
@@ -606,6 +609,11 @@ public class App extends JFrame {
             @Override
             public com.example.plugin.CloudSaves cloudSaves() {
                 return cloudSaves;
+            }
+
+            @Override
+            public com.example.plugin.CloudGames cloudGames() {
+                return cloudGames;
             }
         };
 
