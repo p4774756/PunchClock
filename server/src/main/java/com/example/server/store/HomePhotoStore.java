@@ -21,12 +21,13 @@ import java.nio.file.StandardCopyOption;
  *   <li>{@code current.jpg}：縮圖壓縮後的成品（只縮不放，蓋得滿 864×1152）</li>
  *   <li>{@code meta.json}：sha256、尺寸、更新時間</li>
  * </ul>
- * 沒有 {@code current.jpg} 時，由路由退回內建的 {@code oki-portrait-blouse.webp}。
+ * 沒有 {@code current.jpg} 時，由路由退回內建的 {@code /home-photo/oki-portrait-me.jpg}（不在公開靜態目錄，#1647）。
+ * 對外一律經 {@link HomePhotoLowFi} 轉成 16 色抖色 PNG，原圖不外流。
  */
 public final class HomePhotoStore {
 
     /** 內建預設照片（2026-12-09 換成作者推背按摩照）；用 JPG，桌面端「關於」讀得到，不用等 App 更新。 */
-    public static final String DEFAULT_RESOURCE = "/public/img/oki-portrait-me.jpg";
+    public static final String DEFAULT_RESOURCE = "/home-photo/oki-portrait-me.jpg";
     private static final float QUALITY = 0.88f;
     private static final long KEEP_JPEG_MAX_BYTES = 600L * 1024;
 

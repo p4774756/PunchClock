@@ -1,0 +1,242 @@
+package com.example;
+
+import java.awt.image.BufferedImage;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * 插圖「減色抖色（重）」效果的核心演算法（#1533），App 與伺服器共用（#1647）：
+ * 縮到 1/2（BOX 平均）→ Median Cut 16 色 + Floyd–Steinberg 抖色 → nearest-neighbor 拉回原尺寸。
+ * 只用 {@link BufferedImage} 的像素陣列，不碰 Swing，伺服器（headless）也能跑。
+ */
+public final class LowFiDitherCore {
+
+    public static final int DOWN_FACTOR = 2;
+    public static final int COLORS = 16;
+
+    private LowFiDitherCore() {
+    }
+
+    /** 對已裁切成顯示尺寸的圖套用效果；回傳同尺寸的新圖（TYPE_INT_RGB）。 */
+    public static BufferedImage apply(BufferedImage src) {
+        if (src == null) {
+            return null;
+        }
+        int w = src.getWidth();
+        int h = src.getHeight();
+        if (w < 1 || h < 1) {
+            return src;
+        }
+        int sw = Math.max(1, (int) Math.round(w / (double) DOWN_FACTOR));
+        int sh = Math.max(1, (int) Math.round(h / (double) DOWN_FACTOR));
+        int[] rgb = src.getRGB(0, 0, w, h, null, 0, w);
+        int[] small = boxDownscale(rgb, w, h, sw, sh);
+        int[] palette = medianCut(small, COLORS);
+        int[] dithered = floydSteinberg(small, sw, sh, palette);
+        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        int[] row = new int[w];
+        for (int y = 0; y < h; y++) {
+            int sy = Math.min(sh - 1, (int) ((long) y * sh / h));
+            for (int x = 0; x < w; x++) {
+                int sx = Math.min(sw - 1, (int) ((long) x * sw / w));
+                row[x] = dithered[sy * sw + sx];
+            }
+            out.setRGB(0, y, w, 1, row, 0, w);
+        }
+        return out;
+    }
+
+    /** 面積平均縮圖（等同 Pillow BOX）。 */
+    public static int[] boxDownscale(int[] rgb, int w, int h, int sw, int sh) {
+        int[] out = new int[sw * sh];
+        double fx = w / (double) sw;
+        double fy = h / (double) sh;
+        for (int ty = 0; ty < sh; ty++) {
+            double y0 = ty * fy;
+            double y1 = y0 + fy;
+            for (int tx = 0; tx < sw; tx++) {
+                double x0 = tx * fx;
+                double x1 = x0 + fx;
+                double r = 0;
+                double gg = 0;
+                double b = 0;
+                double wt = 0;
+                for (int y = (int) y0; y < Math.min(h, Math.ceil(y1)); y++) {
+                    double wy = Math.min(y1, y + 1) - Math.max(y0, y);
+                    if (wy <= 0) {
+                        continue;
+                    }
+                    for (int x = (int) x0; x < Math.min(w, Math.ceil(x1)); x++) {
+                        double wx = Math.min(x1, x + 1) - Math.max(x0, x);
+                        if (wx <= 0) {
+                            continue;
+                        }
+                        double k = wx * wy;
+                        int p = rgb[y * w + x];
+                        r += ((p >> 16) & 0xff) * k;
+                        gg += ((p >> 8) & 0xff) * k;
+                        b += (p & 0xff) * k;
+                        wt += k;
+                    }
+                }
+                if (wt <= 0) {
+                    wt = 1;
+                }
+                out[ty * sw + tx] = (clamp((int) Math.round(r / wt)) << 16)
+                        | (clamp((int) Math.round(gg / wt)) << 8)
+                        | clamp((int) Math.round(b / wt));
+            }
+        }
+        return out;
+    }
+
+    /** Median Cut：反覆切開「通道範圍最大」的箱子，取各箱平均色，最多 maxColors 色。 */
+    public static int[] medianCut(int[] pixels, int maxColors) {
+        int n = pixels.length;
+        int[] px = new int[n];
+        for (int i = 0; i < n; i++) {
+            px[i] = pixels[i] & 0xffffff;
+        }
+        List<int[]> boxes = new ArrayList<>(); // {start, end}
+        boxes.add(new int[] {0, n});
+        while (boxes.size() < maxColors) {
+            int best = -1;
+            long bestScore = 0;
+            int bestCh = 0;
+            for (int i = 0; i < boxes.size(); i++) {
+                int[] bx = boxes.get(i);
+                if (bx[1] - bx[0] < 2) {
+                    continue;
+                }
+                int[] range = ranges(px, bx[0], bx[1]);
+                int ch = 0;
+                for (int c = 1; c < 3; c++) {
+                    if (range[c] > range[ch]) {
+                        ch = c;
+                    }
+                }
+                long score = (long) range[ch] * (bx[1] - bx[0]);
+                if (range[ch] > 0 && score > bestScore) {
+                    bestScore = score;
+                    best = i;
+                    bestCh = ch;
+                }
+            }
+            if (best < 0) {
+                break;
+            }
+            int[] bx = boxes.remove(best);
+            sortByChannel(px, bx[0], bx[1], bestCh);
+            int mid = (bx[0] + bx[1]) >>> 1;
+            boxes.add(new int[] {bx[0], mid});
+            boxes.add(new int[] {mid, bx[1]});
+        }
+        int[] palette = new int[boxes.size()];
+        for (int i = 0; i < boxes.size(); i++) {
+            int[] bx = boxes.get(i);
+            long r = 0;
+            long g = 0;
+            long b = 0;
+            int cnt = Math.max(1, bx[1] - bx[0]);
+            for (int j = bx[0]; j < bx[1]; j++) {
+                r += (px[j] >> 16) & 0xff;
+                g += (px[j] >> 8) & 0xff;
+                b += px[j] & 0xff;
+            }
+            palette[i] = (int) ((r / cnt) << 16 | (g / cnt) << 8 | (b / cnt));
+        }
+        return Arrays.stream(palette).distinct().toArray();
+    }
+
+    private static int[] ranges(int[] px, int from, int to) {
+        int[] mn = {255, 255, 255};
+        int[] mx = {0, 0, 0};
+        for (int i = from; i < to; i++) {
+            int p = px[i];
+            for (int c = 0; c < 3; c++) {
+                int v = (p >> (16 - 8 * c)) & 0xff;
+                if (v < mn[c]) {
+                    mn[c] = v;
+                }
+                if (v > mx[c]) {
+                    mx[c] = v;
+                }
+            }
+        }
+        return new int[] {mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]};
+    }
+
+    private static void sortByChannel(int[] px, int from, int to, int ch) {
+        int shift = 16 - 8 * ch;
+        long[] keyed = new long[to - from];
+        for (int i = from; i < to; i++) {
+            keyed[i - from] = ((long) ((px[i] >> shift) & 0xff) << 32) | (px[i] & 0xffffffffL);
+        }
+        Arrays.sort(keyed);
+        for (int i = from; i < to; i++) {
+            px[i] = (int) (keyed[i - from] & 0xffffff);
+        }
+    }
+
+    /** Floyd–Steinberg 抖色到 palette。 */
+    public static int[] floydSteinberg(int[] src, int w, int h, int[] palette) {
+        float[] r = new float[w * h];
+        float[] g = new float[w * h];
+        float[] b = new float[w * h];
+        for (int i = 0; i < src.length; i++) {
+            r[i] = (src[i] >> 16) & 0xff;
+            g[i] = (src[i] >> 8) & 0xff;
+            b[i] = src[i] & 0xff;
+        }
+        int[] out = new int[w * h];
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int i = y * w + x;
+                float cr = clampF(r[i]);
+                float cg = clampF(g[i]);
+                float cb = clampF(b[i]);
+                int best = palette[0];
+                float bestD = Float.MAX_VALUE;
+                for (int p : palette) {
+                    float dr = cr - ((p >> 16) & 0xff);
+                    float dg = cg - ((p >> 8) & 0xff);
+                    float db = cb - (p & 0xff);
+                    float d = dr * dr + dg * dg + db * db;
+                    if (d < bestD) {
+                        bestD = d;
+                        best = p;
+                    }
+                }
+                out[i] = best;
+                float er = cr - ((best >> 16) & 0xff);
+                float eg = cg - ((best >> 8) & 0xff);
+                float eb = cb - (best & 0xff);
+                spread(r, g, b, w, h, x + 1, y, er, eg, eb, 7f / 16f);
+                spread(r, g, b, w, h, x - 1, y + 1, er, eg, eb, 3f / 16f);
+                spread(r, g, b, w, h, x, y + 1, er, eg, eb, 5f / 16f);
+                spread(r, g, b, w, h, x + 1, y + 1, er, eg, eb, 1f / 16f);
+            }
+        }
+        return out;
+    }
+
+    private static void spread(float[] r, float[] g, float[] b, int w, int h, int x, int y,
+                               float er, float eg, float eb, float k) {
+        if (x < 0 || x >= w || y >= h) {
+            return;
+        }
+        int i = y * w + x;
+        r[i] += er * k;
+        g[i] += eg * k;
+        b[i] += eb * k;
+    }
+
+    private static float clampF(float v) {
+        return v < 0 ? 0 : (v > 255 ? 255 : v);
+    }
+
+    private static int clamp(int v) {
+        return v < 0 ? 0 : Math.min(255, v);
+    }
+}
