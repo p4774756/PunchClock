@@ -196,13 +196,33 @@ public final class GitRunner {
         throw new IllegalArgumentException("不允許的 push 參數：" + String.join(" ", args.subList(1, args.size())));
     }
 
-    /** config 只允許讀作者／遠端網址，以及只寫這個專案（--local）的作者。 */
+    /** {@code branch.<名稱>.remote}／{@code branch.<名稱>.merge}（#1636，只讀）。 */
+    static boolean isBranchTrackingKey(String key) {
+        if (key == null || !key.startsWith("branch.") || key.contains("\n")) {
+            return false;
+        }
+        String rest;
+        if (key.endsWith(".remote")) {
+            rest = key.substring("branch.".length(), key.length() - ".remote".length());
+        } else if (key.endsWith(".merge")) {
+            rest = key.substring("branch.".length(), key.length() - ".merge".length());
+        } else {
+            return false;
+        }
+        return !rest.isEmpty();
+    }
+
+    /** config 只允許讀作者／遠端網址／目前分支的上游設定，以及只寫這個專案（--local）的作者。 */
     private static void checkConfigArgs(List<String> args) {
         if (args.size() == 4 && args.get(1).equals("--show-origin") && args.get(2).equals("--get")
                 && AUTHOR_KEYS.contains(args.get(3))) {
             return;
         }
         if (args.size() == 3 && args.get(1).equals("--get") && args.get(2).equals("remote.origin.url")) {
+            return;
+        }
+        // #1636「只 fetch 目前分支」：只讀目前分支追蹤的遠端與遠端分支名稱
+        if (args.size() == 3 && args.get(1).equals("--get") && isBranchTrackingKey(args.get(2))) {
             return;
         }
         if (args.size() == 4 && args.get(1).equals("--local") && AUTHOR_KEYS.contains(args.get(2))) {
