@@ -90,12 +90,34 @@
   margin: 1.1rem 0 0.4rem;
 }
 
+/* #1629 每顆按鈕和自己的大小說明是一組（上按鈕、下說明）；桌機兩組並排、窄螢幕上下堆疊 */
 .download-actions {
   margin: 1rem 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.55rem 0.65rem;
-  align-items: center;
+  gap: 0.75rem 0.9rem;
+  align-items: stretch;
+}
+
+.download-option {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.3rem;
+}
+
+.download-option .download-btn {
+  text-align: center;
+}
+
+.download-option .download-size {
+  text-align: center;
+}
+
+.download-actions .download-unavailable {
+  flex: 1 1 100%;
 }
 
 .download-version {
@@ -125,6 +147,7 @@
 
 /* author display 會蓋過 UA 的 [hidden]；沒有檔時按鈕不可見。 */
 .download-btn[hidden],
+.download-option[hidden],
 .download-core-note[hidden],
 .download-alt[hidden],
 .download-core-step[hidden],
@@ -197,15 +220,13 @@
     padding: 1rem 1.05rem 1.35rem;
   }
 
-  /* #1492 窄螢幕：按鈕各佔一行，大小說明跟在按鈕下方 */
-  .download-actions .download-btn {
-    flex: 1 1 100%;
-    text-align: center;
+  /* #1492／#1629 窄螢幕：兩組上下堆疊，每組按鈕和下方大小說明不拆開 */
+  .download-actions {
+    flex-direction: column;
   }
 
-  .download-actions .download-size {
-    flex: 1 1 100%;
-    margin-top: -0.25rem;
+  .download-option {
+    flex: 0 0 auto;
   }
 }
 /* ── #1528 跟首頁同一套背景、黑體與卡片；首頁彈窗也用這份內容樣式 ── */
