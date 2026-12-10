@@ -30,7 +30,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 
@@ -86,6 +88,8 @@ final class DosPanel extends JPanel {
     private boolean played;
 
     private Path mountDir;
+    /** #1664：每個執行中的模擬器對應的掛載連結（路徑含非 ASCII 字元時才有）。 */
+    private final Map<EngineLoader.Session, MountPathBridge.Link> links = new IdentityHashMap<>();
     private EngineLoader.Session session;
     private int generation;
     private boolean userPaused;
@@ -334,13 +338,8 @@ final class DosPanel extends JPanel {
             status("請先選擇程式資料夾或 ZIP");
             return;
         }
-        final String conf;
-        try {
-            conf = DosConfig.build(mountDir, program, soundBox.isSelected());
-        } catch (IllegalArgumentException e) {
-            status(e.getMessage());
-            return;
-        }
+        final Path realDir = mountDir;
+        final boolean sound = soundBox.isSelected();
         final EngineLoader.Session old = detachSession();
         final int gen = ++generation;
         played = true;
@@ -349,10 +348,22 @@ final class DosPanel extends JPanel {
         status(program == null ? "正在開啟 DOS 命令列…" : "正在啟動 " + program + "…");
         updateButtons();
         background.run(() -> {
-            shutdown(old);
+            closeSession(old);
             Files.createDirectories(dataDir);
-            Files.write(confFile, conf.getBytes(StandardCharsets.UTF_8));
-            return EngineLoader.open();
+            // #1664：路徑含中文等非 ASCII 字元時，改掛純 ASCII 的連結（連結只是別名，存檔仍寫回原資料夾）
+            MountPathBridge.Link link = MountPathBridge.prepare(dataDir, realDir);
+            try {
+                String conf = DosConfig.build(link.mountPath(), program, sound);
+                Files.write(confFile, conf.getBytes(StandardCharsets.UTF_8));
+                EngineLoader.Session opened = EngineLoader.open();
+                synchronized (links) {
+                    links.put(opened, link);
+                }
+                return opened;
+            } catch (IOException | RuntimeException e) {
+                link.close();
+                throw e;
+            }
         }, s -> begin(gen, s, confFile, program), err -> {
             if (gen == generation) {
                 status("無法啟動模擬器：" + message(err));
@@ -365,7 +376,7 @@ final class DosPanel extends JPanel {
     private void begin(int gen, EngineLoader.Session s, Path confFile, String program) {
         if (gen != generation || disposed) {
             background.run(() -> {
-                shutdown(s);
+                closeSession(s);
                 return Boolean.TRUE;
             }, null, null);
             return;
@@ -423,7 +434,7 @@ final class DosPanel extends JPanel {
             log.accept("DOS 模擬器停止：" + error);
         }
         background.run(() -> {
-            shutdown(s);
+            closeSession(s);
             return Boolean.TRUE;
         }, done -> autoUpload(), null);
         updateButtons();
@@ -444,16 +455,34 @@ final class DosPanel extends JPanel {
         screen.setPlaceholder(disposed ? "" : IDLE_TEXT);
         if (s != null) {
             if (wait) {
-                shutdown(s);
+                closeSession(s);
             } else {
                 background.run(() -> {
-                    shutdown(s);
+                    closeSession(s);
                     return Boolean.TRUE;
                 }, done -> autoUpload(), null);
             }
             status("DOS 已結束");
         }
         updateButtons();
+    }
+
+    /** 關掉模擬器後，順便移除它用的掛載連結（只刪連結，不動原資料夾）。 */
+    private void closeSession(EngineLoader.Session s) {
+        if (s == null) {
+            return;
+        }
+        try {
+            shutdown(s);
+        } finally {
+            MountPathBridge.Link link;
+            synchronized (links) {
+                link = links.remove(s);
+            }
+            if (link != null) {
+                link.close();
+            }
+        }
     }
 
     static void shutdown(EngineLoader.Session s) {
