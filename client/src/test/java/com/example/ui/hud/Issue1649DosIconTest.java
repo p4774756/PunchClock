@@ -28,7 +28,7 @@ public class Issue1649DosIconTest {
         TabNavIcon dos = TabNavIcon.load(icon);
         assertTrue(dos.ready());
         assertTrue(TabNavIcon.loadActive(icon).ready());
-        for (String other : new String[] {"plugin", "fish", "git-branch", "braces", "pdf-tag", "id-card", "acupoint", "candlestick", "gamepad"}) {
+        for (String other : new String[] {"plugin", "fish", "git-branch", "braces", "pdf-tag", "id-card", "acupoint", "candlestick"}) {
             assertNotEquals(other, TabNavIcon.load(other).pixelDigest(), dos.pixelDigest());
         }
     }
@@ -39,7 +39,6 @@ public class Issue1649DosIconTest {
             try {
                 ToolsLauncherPanel panel = new ToolsLauncherPanel();
                 panel.setItems(List.of(
-                        new AnimeShell.ExtraNavItem("doom", "Doom", "預設靜音的 Doom 小遊戲", "plugin", 5),
                         new AnimeShell.ExtraNavItem("git-tools", "Git", "查看多個本機 Git 專案", "plugin", 7),
                         new AnimeShell.ExtraNavItem("dosbox", "DOS 模擬器",
                                 "執行本機的經典 DOS 程式（掛載資料夾或 ZIP，預設靜音）", "plugin", 8)), i -> { });

@@ -123,7 +123,7 @@ java -jar client/target/SysHelper.jar
 
 ### 外掛（#1361）
 
-身分證、PDF 標籤、JSON/SQL 格式化、Git、穴位、行情、Doom 這些分頁都是獨立的外掛 jar，放在 `~/.punchclock/plugins/`。排程和好友傳檔是主程式本體，不是外掛 jar。
+身分證、PDF 標籤、JSON/SQL 格式化、Git、穴位、行情、DOS 模擬器 這些分頁都是獨立的外掛 jar，放在 `~/.punchclock/plugins/`。排程和好友傳檔是主程式本體，不是外掛 jar。
 
 | 模組 | 產出 |
 | --- | --- |
