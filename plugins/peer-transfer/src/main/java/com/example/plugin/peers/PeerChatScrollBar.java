@@ -95,34 +95,77 @@ public final class PeerChatScrollBar {
             }
         }
 
+        /** hover／按下的監聽器；存成欄位才能在 {@link #uninstallListeners()} 確實拿掉（#1637）。 */
+        private java.awt.event.MouseListener hoverListener;
+
         @Override
         protected void installListeners() {
             super.installListeners();
-            scrollbar.addMouseListener(new java.awt.event.MouseAdapter() {
+            JScrollBar bar = scrollbar;
+            if (bar == null) {
+                return;
+            }
+            if (hoverListener != null) {
+                bar.removeMouseListener(hoverListener);
+            }
+            hoverListener = new java.awt.event.MouseAdapter() {
                 @Override
                 public void mouseEntered(java.awt.event.MouseEvent e) {
-                    scrollbar.putClientProperty("peer.scroll.hot", Boolean.TRUE);
-                    scrollbar.repaint();
+                    JScrollBar bar = scrollbar;
+                    if (bar == null) {
+                        return;
+                    }
+                    bar.putClientProperty("peer.scroll.hot", Boolean.TRUE);
+                    bar.repaint();
                 }
 
                 @Override
                 public void mouseExited(java.awt.event.MouseEvent e) {
-                    scrollbar.putClientProperty("peer.scroll.hot", Boolean.FALSE);
-                    scrollbar.repaint();
+                    JScrollBar bar = scrollbar;
+                    if (bar == null) {
+                        return;
+                    }
+                    bar.putClientProperty("peer.scroll.hot", Boolean.FALSE);
+                    bar.repaint();
                 }
 
                 @Override
                 public void mousePressed(java.awt.event.MouseEvent e) {
+                    JScrollBar bar = scrollbar;
+                    if (bar == null) {
+                        return;
+                    }
                     armed = true;
-                    scrollbar.repaint();
+                    bar.repaint();
                 }
 
                 @Override
                 public void mouseReleased(java.awt.event.MouseEvent e) {
+                    JScrollBar bar = scrollbar;
+                    if (bar == null) {
+                        return;
+                    }
                     armed = false;
-                    scrollbar.repaint();
+                    bar.repaint();
                 }
-            });
+            };
+            bar.addMouseListener(hoverListener);
+        }
+
+        @Override
+        protected void uninstallListeners() {
+            JScrollBar bar = scrollbar;
+            if (bar != null && hoverListener != null) {
+                bar.removeMouseListener(hoverListener);
+            }
+            hoverListener = null;
+            armed = false;
+            super.uninstallListeners();
+        }
+
+        /** 測試用：目前註冊中的 hover 監聽器。 */
+        java.awt.event.MouseListener hoverListenerForTest() {
+            return hoverListener;
         }
 
         private static JButton stub() {
