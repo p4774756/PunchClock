@@ -34,6 +34,8 @@ public class AquariumVisualShotsTest {
                 AquariumPanel p = AqShots.panel(640, 436, prefs);
                 p.setHourForTests(10.0);
                 p.setClockForTests(() -> 1_700_000_000_000L);
+                // 建立面板時已用真實時刻畫過一次小畫布；固定時段後重畫，基準圖才不會跟著 CI 執行的時刻變暗變亮
+                p.advance(0.0);
                 img[0] = AqShots.paintPanel(p);
             } finally {
                 try {
