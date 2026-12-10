@@ -25,11 +25,14 @@ import java.util.function.Supplier;
 public final class CloudSaveClient implements CloudSaves {
 
     static final String PATH = "/api/cloud-saves";
+    static final String ACCOUNT_HEADER = "X-Cloud-Save-Account";
     static final Duration TIMEOUT = Duration.ofSeconds(30);
 
     private final Supplier<String> serverUrl;
     private final Supplier<String> token;
     private final Supplier<HttpClient> http;
+    /** 存檔槽（伺服器帳號代號，已正規化），送在 {@code X-Cloud-Save-Account}。 */
+    private final String account;
 
     /**
      * @param serverUrl 目前的雲端網址；沒開雲端時回傳 null
@@ -37,9 +40,25 @@ public final class CloudSaveClient implements CloudSaves {
      * @param http      共用的 HttpClient
      */
     public CloudSaveClient(Supplier<String> serverUrl, Supplier<String> token, Supplier<HttpClient> http) {
+        this(serverUrl, token, http, CloudSaves.DEFAULT_ACCOUNT);
+    }
+
+    private CloudSaveClient(Supplier<String> serverUrl, Supplier<String> token, Supplier<HttpClient> http,
+                            String account) {
         this.serverUrl = serverUrl;
         this.token = token;
         this.http = http;
+        this.account = account;
+    }
+
+    /** 存檔槽名稱（中文等會轉成 {@code u-<雜湊>}，見 {@link CloudSaves#accountKey}）。 */
+    @Override
+    public CloudSaves forAccount(String name) {
+        return new CloudSaveClient(serverUrl, token, http, CloudSaves.accountKey(name));
+    }
+
+    String account() {
+        return account;
     }
 
     @Override
@@ -133,7 +152,8 @@ public final class CloudSaveClient implements CloudSaves {
         try {
             return HttpRequest.newBuilder(URI.create(b + path))
                     .timeout(TIMEOUT)
-                    .header("Authorization", "Bearer " + t.trim());
+                    .header("Authorization", "Bearer " + t.trim())
+                    .header(ACCOUNT_HEADER, account);
         } catch (IllegalArgumentException e) {
             throw new IOException("雲端網址不正確：" + b, e);
         }

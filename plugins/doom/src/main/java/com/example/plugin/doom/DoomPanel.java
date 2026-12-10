@@ -68,6 +68,8 @@ final class DoomPanel extends JPanel {
     /** #1661 雲端存檔：手動上傳／下載（自動同步在背景執行緒，不擋畫面）。 */
     final CandyButton uploadButton = new CandyButton("上傳進度", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
     final CandyButton pullButton = new CandyButton("下載進度", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+    final JLabel profileLabel = new JLabel("存檔槽");
+    final javax.swing.JTextField profileField = new javax.swing.JTextField(8);
     final JLabel wadLabel = new JLabel();
     final JLabel statusLabel = new JLabel(" ");
     final JProgressBar progress = new JProgressBar(0, 1000);
@@ -147,6 +149,8 @@ final class DoomPanel extends JPanel {
         buttons.add(chooseButton);
         buttons.add(downloadButton);
         buttons.add(cancelButton);
+        buttons.add(profileLabel);
+        buttons.add(profileField);
         buttons.add(uploadButton);
         buttons.add(pullButton);
         buttons.add(soundBox);
@@ -169,6 +173,7 @@ final class DoomPanel extends JPanel {
         chooseButton.addActionListener(e -> chooseWad());
         downloadButton.addActionListener(e -> downloadFreedoom());
         cancelButton.addActionListener(e -> cancelDownload());
+        initProfileField();
         uploadButton.addActionListener(e -> uploadProgress(false));
         pullButton.addActionListener(e -> pullProgress(false));
 
@@ -479,6 +484,67 @@ final class DoomPanel extends JPanel {
 
     // ---- 雲端存檔（#1661）----
 
+    // ---- 存檔槽（#1661）：同事各用各的槽，兩台電腦輸入同一個槽就能接著玩 ----
+
+    static final String KEY_PROFILE = "cloud.profile";
+    static final String TIP_PROFILE = "存檔槽名稱（預設 default）。同事各用各的名稱就不會互相覆蓋；"
+            + "在另一台電腦輸入同一個名稱就能接著玩。可以用中文。";
+
+    String profileName() {
+        String t = profileField.getText();
+        return t == null || t.trim().isEmpty() ? SaveRemote.DEFAULT_PROFILE : t.trim();
+    }
+
+    /** 本機同步紀錄的鍵：預設槽沿用舊格式，其他槽加上槽代號。 */
+    String syncKey(String slot) {
+        String pk = SaveRemote.profileKey(profileName());
+        return SaveRemote.DEFAULT_PROFILE.equals(pk) ? slot : pk + "/" + slot;
+    }
+
+    private String savedProfile;
+
+    private void initProfileField() {
+        profileField.setFont(UiFonts.chinesePlain(12));
+        profileField.setToolTipText(TIP_PROFILE);
+        profileLabel.setFont(UiFonts.chinesePlain(12));
+        profileLabel.setToolTipText(TIP_PROFILE);
+        profileLabel.setLabelFor(profileField);
+        String saved = settings == null ? "" : settings.getString(KEY_PROFILE, "");
+        profileField.setText(saved == null || saved.isBlank() ? SaveRemote.DEFAULT_PROFILE : saved);
+        savedProfile = profileName();
+        profileField.addActionListener(e -> profileChanged());
+        profileField.addFocusListener(new java.awt.event.FocusAdapter() {
+            @Override
+            public void focusLost(java.awt.event.FocusEvent e) {
+                profileChanged();
+            }
+        });
+    }
+
+    /** 存檔槽改了：記住並在狀態列說明（中文名會顯示轉換後的代號），不跳窗。 */
+    void profileChanged() {
+        String name = profileName();
+        if (name.equals(savedProfile)) {
+            return;
+        }
+        savedProfile = name;
+        if (settings != null) {
+            try {
+                settings.putString(KEY_PROFILE, name);
+            } catch (IOException e) {
+                log.accept("記不住存檔槽：" + e.getMessage());
+            }
+        }
+        String pk = SaveRemote.profileKey(name);
+        status(pk.equals(name) ? "存檔槽：" + name : "存檔槽：" + name + "（雲端代號 " + pk + "）");
+        onProfileChanged();
+    }
+
+    private void onProfileChanged() {
+        lastCloudCheck = 0;
+        refresh();
+    }
+
     Path engineDir() {
         return WadFiles.engineDir(dataDir);
     }
@@ -537,6 +603,8 @@ final class DoomPanel extends JPanel {
      */
     void uploadProgress(boolean auto) {
         String slot = DoomCloudSaves.slotFor(wad);
+        String key = syncKey(slot);
+        SaveRemote r = remote.forProfile(profileName());
         if (slot == null || syncing || !remote.available()) {
             if (!auto) {
                 status(slot == null ? "請先選擇 WAD" : syncing ? "正在同步雲端進度…" : TIP_CLOUD_OFF);
@@ -547,8 +615,8 @@ final class DoomPanel extends JPanel {
             status("正在上傳進度…");
         }
         Path dir = engineDir();
-        String lastLocal = setting(KEY_CLOUD_LOCAL + slot);
-        String lastRemote = setting(KEY_CLOUD_REMOTE + slot);
+        String lastLocal = setting(KEY_CLOUD_LOCAL + key);
+        String lastRemote = setting(KEY_CLOUD_REMOTE + key);
         runCloud(() -> {
             byte[] zip = DoomCloudSaves.bundle(dir);
             if (zip == null) {
@@ -559,13 +627,13 @@ final class DoomPanel extends JPanel {
                 if (localSha.equals(lastLocal)) {
                     return null;
                 }
-                SaveRemote.Meta cloud = remote.info(slot);
+                SaveRemote.Meta cloud = r.info(slot);
                 if (cloud != null && !cloud.sha256.equals(lastRemote) && !cloud.sha256.equals(localSha)) {
                     return "雲端有其他電腦的進度，未自動上傳（可手動按「上傳進度」或「下載進度」）";
                 }
             }
-            SaveRemote.Meta m = remote.upload(slot, zip);
-            remember(slot, localSha, m.sha256);
+            SaveRemote.Meta m = r.upload(slot, zip);
+            remember(key, localSha, m.sha256);
             log.accept("[Doom] 已上傳雲端進度：" + slot + "（" + zip.length + " bytes）");
             return "進度已上傳到雲端";
         });
@@ -574,6 +642,8 @@ final class DoomPanel extends JPanel {
     /** 從雲端下載並還原進度（本機存檔先備份）。遊戲進行中不能下載。 */
     void pullProgress(boolean auto) {
         String slot = DoomCloudSaves.slotFor(wad);
+        String key = syncKey(slot);
+        SaveRemote r = remote.forProfile(profileName());
         if (slot == null || syncing || running() || !remote.available()) {
             if (!auto) {
                 status(slot == null ? "請先選擇 WAD" : syncing ? "正在同步雲端進度…"
@@ -586,13 +656,13 @@ final class DoomPanel extends JPanel {
         }
         Path dir = engineDir();
         runCloud(() -> {
-            byte[] zip = remote.download(slot);
+            byte[] zip = r.download(slot);
             if (zip == null) {
                 return auto ? null : "雲端還沒有這個 WAD 的進度";
             }
             List<String> names = DoomCloudSaves.restore(zip, dir, dataDir.resolve(DoomCloudSaves.BACKUP_DIR));
             byte[] local = DoomCloudSaves.bundle(dir);
-            remember(slot, local == null ? "" : DoomCloudSaves.sha256(local), DoomCloudSaves.sha256(zip));
+            remember(key, local == null ? "" : DoomCloudSaves.sha256(local), DoomCloudSaves.sha256(zip));
             log.accept("[Doom] 已從雲端還原進度：" + slot + "（" + names.size() + " 個檔案）");
             return "已從雲端還原進度（原本的存檔已備份）";
         });
@@ -604,18 +674,20 @@ final class DoomPanel extends JPanel {
      */
     void checkCloud() {
         String slot = DoomCloudSaves.slotFor(wad);
+        String key = syncKey(slot);
+        SaveRemote r = remote.forProfile(profileName());
         long now = System.currentTimeMillis();
         if (slot == null || syncing || running() || !remote.available() || now - lastCloudCheck < CLOUD_CHECK_GAP_MS) {
             return;
         }
         lastCloudCheck = now;
         Path dir = engineDir();
-        String lastLocal = setting(KEY_CLOUD_LOCAL + slot);
-        String lastRemote = setting(KEY_CLOUD_REMOTE + slot);
+        String lastLocal = setting(KEY_CLOUD_LOCAL + key);
+        String lastRemote = setting(KEY_CLOUD_REMOTE + key);
         runCloud(() -> {
             SaveRemote.Meta cloud;
             try {
-                cloud = remote.info(slot);
+                cloud = r.info(slot);
             } catch (IOException offline) {
                 return null;
             }
@@ -627,13 +699,13 @@ final class DoomPanel extends JPanel {
             if (local != null && !localSha.equals(lastLocal)) {
                 return "雲端有其他電腦的新進度，可按「下載進度」（本機存檔會先備份）";
             }
-            byte[] zip = remote.download(slot);
+            byte[] zip = r.download(slot);
             if (zip == null) {
                 return null;
             }
             DoomCloudSaves.restore(zip, dir, dataDir.resolve(DoomCloudSaves.BACKUP_DIR));
             byte[] after = DoomCloudSaves.bundle(dir);
-            remember(slot, after == null ? "" : DoomCloudSaves.sha256(after), DoomCloudSaves.sha256(zip));
+            remember(key, after == null ? "" : DoomCloudSaves.sha256(after), DoomCloudSaves.sha256(zip));
             log.accept("[Doom] 已自動取回雲端進度：" + slot);
             return "已取回雲端的最新進度";
         });
@@ -733,6 +805,7 @@ final class DoomPanel extends JPanel {
         boolean canSync = cloud && wad != null && !syncing && !dl;
         uploadButton.setEnabled(canSync);
         pullButton.setEnabled(canSync && !run);
+        profileField.setEnabled(cloud && !syncing);
         String tip = cloud ? null : TIP_CLOUD_OFF;
         uploadButton.setToolTipText(cloud ? "把這個 WAD 的存檔上傳到雲端（換電腦也能接著玩）" : tip);
         pullButton.setToolTipText(cloud ? "從雲端下載進度（本機存檔會先備份；遊戲進行中不能下載）" : tip);

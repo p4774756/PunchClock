@@ -333,6 +333,7 @@ public class Issue1661DoomCloudSavesTest {
     public void bridgesToCoreCloudSavesByReflection() throws Exception {
         Map<String, byte[]> store = new ConcurrentHashMap<>();
         boolean[] on = {true};
+        List<String> accounts = new CopyOnWriteArrayList<>();
         com.example.plugin.CloudSaves core = new com.example.plugin.CloudSaves() {
             @Override
             public boolean isAvailable() {
@@ -363,6 +364,12 @@ public class Issue1661DoomCloudSavesTest {
             @Override
             public boolean delete(String slot) {
                 return store.remove(slot) != null;
+            }
+
+            @Override
+            public com.example.plugin.CloudSaves forAccount(String name) {
+                accounts.add(name);
+                return this;
             }
         };
         com.example.plugin.PluginContext ctx = new com.example.plugin.PluginContext() {
@@ -404,6 +411,9 @@ public class Issue1661DoomCloudSavesTest {
         } catch (IOException e) {
             assertEquals("核心的 IOException 原樣傳出", "存檔太大", e.getMessage());
         }
+        assertTrue("預設槽不呼叫 forAccount", accounts.isEmpty());
+        r.forProfile("小明").download("doom-x");
+        assertEquals("存檔槽透過反射傳給主程式", List.of("小明"), accounts);
         on[0] = false;
         assertFalse(r.available());
     }

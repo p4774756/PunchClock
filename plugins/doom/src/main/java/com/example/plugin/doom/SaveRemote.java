@@ -55,6 +55,38 @@ interface SaveRemote {
         }
     };
 
+    /** 改用指定「存檔槽」（同事各用各的槽；兩台電腦輸入同一個槽就能接著玩）。 */
+    default SaveRemote forProfile(String name) {
+        return this;
+    }
+
+    String DEFAULT_PROFILE = "default";
+
+    /**
+     * 存檔槽名稱 → 伺服器帳號代號（與主程式 {@code CloudSaves.accountKey} 相同的規則）：空白為 default；
+     * 純英數 {@code . _ -}（1～32 字）轉小寫直接用；其他（例如「小明」）轉成 {@code u-<sha256 前 16 碼>}。
+     */
+    static String profileKey(String name) {
+        String n = name == null ? "" : java.text.Normalizer.normalize(name.trim(), java.text.Normalizer.Form.NFC);
+        if (n.isEmpty()) {
+            return DEFAULT_PROFILE;
+        }
+        if (n.matches("[A-Za-z0-9._-]{1,32}") && !n.equals(".") && !n.equals("..")) {
+            return n.toLowerCase(java.util.Locale.ROOT);
+        }
+        try {
+            byte[] h = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(n.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder("u-");
+            for (int i = 0; i < 8; i++) {
+                sb.append(String.format("%02x", h[i]));
+            }
+            return sb.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** 從主程式取得雲端存檔；舊主程式（沒有 API）回傳 {@link #NONE}。 */
     static SaveRemote from(com.example.plugin.PluginContext context) {
         if (context == null) {
