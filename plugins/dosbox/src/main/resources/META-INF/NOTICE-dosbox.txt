@@ -1,0 +1,19 @@
+SysHelper「DOS 模擬器」外掛（syshelper-plugin-dosbox）
+
+本外掛內含 jDOSBox（Java x86 emulator based on DOSBox）的修改版原始碼與編譯結果，
+依 GNU General Public License 第 2 版（GPL-2.0）授權，完整條文見同目錄 LICENSE-jdosbox-GPL-2.0.txt。
+本外掛整體（含 com.example.plugin.dosbox 套件）同樣依 GPL-2.0 散布。
+
+- jDOSBox 原作者：James Bryant（https://sourceforge.net/p/jdosbox/）
+- 取自：https://github.com/Tennessene/jDOSBox，commit 02788086f96fa241b8f63fd31903630a17f8ae3b
+- DOSBox：Copyright 2002-2010 DOSBox Team，GPL-2.0
+
+SysHelper 的修改（2026-12，#1649）：
+- 移除 javassist 動態重編譯器（core_dynamic/Compiler、Compiler2、mame/RasterizerCompiler 改為不做事的替身）
+- mididevice=none 時不開任何 MIDI 裝置或軟體合成器
+- 移除 MP3 CD 音軌（javazoom）支援、applet 與獨立視窗（MainApplet、MainFrame），以及內附的 BIOS／音色庫檔
+- System.exit 改成丟例外，只結束模擬器、不關閉主程式
+- 新增 jdos.gui.SysHelperBridge 與主程式暫停機制（Main.hostPaused），把畫面畫進 Swing 面板
+
+完整的對應原始碼：https://github.com/p4774756/PunchClock/tree/main/plugins/dosbox
+本外掛不包含任何遊戲檔案。
