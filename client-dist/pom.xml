@@ -80,13 +80,6 @@
             <version>${project.version}</version>
             <scope>provided</scope>
         </dependency>
-        <!-- #1644 只為了讓 reactor 建好 Doom（給相容矩陣與發版用），不放進預設種子（見下方 excludes）。 -->
-        <dependency>
-            <groupId>com.example</groupId>
-            <artifactId>syshelper-plugin-doom</artifactId>
-            <version>${project.version}</version>
-            <scope>provided</scope>
-        </dependency>
         <!-- #1649 同上：DOS 模擬器只讓 reactor 建好（相容矩陣、主程式 Release 附檔），不當預設種子。 -->
         <dependency>
             <groupId>com.example</groupId>
@@ -122,9 +115,9 @@
                                 <delete dir="${seed.dir}" quiet="true"/>
                                 <mkdir dir="${seed.dir}"/>
                                 <copy todir="${seed.dir}" flatten="true">
-                                    <!-- #1644 Doom、#1649 DOS 模擬器、#1656 BBS 終端機是選裝外掛：不當預設種子，要用的人自己到「外掛」安裝。 -->
+                                    <!-- #1649 DOS 模擬器、#1656 BBS 終端機是選裝外掛：不當預設種子，要用的人自己到「外掛」安裝。 -->
                                     <fileset dir="${plugins.dir}" includes="*/target/syshelper-plugin-*.jar"
-                                             excludes="*/target/original-*,doom/target/**,dosbox/target/**,bbs/target/**"/>
+                                             excludes="*/target/original-*,dosbox/target/**,bbs/target/**"/>
                                 </copy>
                                 <!-- jar 內無法列目錄，種子清單另外寫一份 index.txt（一行一個檔名）。 -->
                                 <pathconvert property="seed.list" pathsep="${line.separator}">

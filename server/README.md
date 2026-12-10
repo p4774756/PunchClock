@@ -27,7 +27,7 @@ Worker 走 HTTP 心跳。主控台以 REST 下指令，WebSocket `/ws/dashboard`
 | `POST /api/heartbeat` | Bearer | 桌面端心跳 |
 | `GET /api/client/events?deviceId=` | Bearer | SSE 即時提示（`peer-message`／`peer-file`／`device-action`／`friend-presence`，每 25 秒 `: ping`）；桌面端收到後立刻跑一次心跳同步，連不上自動退回輪詢 |
 | `POST /api/peer/message` | Bearer | 同事訊息 |
-| `GET /api/cloud-saves`、`GET`／`PUT`／`DELETE /api/cloud-saves/{slot}` | Bearer | Doom／DOS 外掛的遊戲雲端存檔 ZIP（#1661）：存 `/var/data/saves/<帳號>/<槽位>.zip`（`CLOUD_SAVES_DIR` 可改），槽位白名單 `[A-Za-z0-9._-]{1,64}`、單槽 5 MB、每帳號 50 MB；帳號用 `X-Cloud-Save-Account` 標頭，沒帶為 `default` |
+| `GET /api/cloud-saves`、`GET`／`PUT`／`DELETE /api/cloud-saves/{slot}` | Bearer | DOS 外掛的遊戲雲端存檔 ZIP（#1661）：存 `/var/data/saves/<帳號>/<槽位>.zip`（`CLOUD_SAVES_DIR` 可改），槽位白名單 `[A-Za-z0-9._-]{1,64}`、單槽 5 MB、每帳號 50 MB；帳號用 `X-Cloud-Save-Account` 標頭，沒帶為 `default` |
 | `POST /api/peer/relay` 與 `/api/peer/relay/{id}/...` | Bearer | 直傳（記憶體轉手） |
 | `POST /api/clients/{id}/cancel-schedule` | 已登入＋CSRF | 取消全部排程 |
 | `POST /api/clients/{id}/cancel-task/{taskId}` | 已登入＋CSRF | 取消單一任務 |

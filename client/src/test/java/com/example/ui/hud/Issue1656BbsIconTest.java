@@ -29,7 +29,7 @@ public class Issue1656BbsIconTest {
         assertTrue(term.ready());
         assertTrue(TabNavIcon.loadActive(icon).ready());
         for (String other : new String[] {"plugin", "fish", "git-branch", "braces", "pdf-tag", "id-card", "acupoint",
-                "candlestick", "gamepad", "dos-prompt"}) {
+                "candlestick", "dos-prompt"}) {
             assertNotEquals(other, TabNavIcon.load(other).pixelDigest(), term.pixelDigest());
         }
     }

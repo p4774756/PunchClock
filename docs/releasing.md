@@ -42,7 +42,7 @@ SysHelper 分成**主程式**和**外掛**兩種發版。外掛可以自己發�
    git push origin plugin-pdf-tagger-v1.2.0
    ```
 
-   tag 格式是 `plugin-<外掛 id>-v<版號>`，外掛 id 是 pom 裡的 `syshelper.plugin.id`（例如 `pdf-tagger`、`doom`、`json-sql-formatter`、`schedule`），不一定等於資料夾名稱。
+   tag 格式是 `plugin-<外掛 id>-v<版號>`，外掛 id 是 pom 裡的 `syshelper.plugin.id`（例如 `pdf-tagger`、`dosbox`、`json-sql-formatter`、`schedule`），不一定等於資料夾名稱。
    自動發版也是走這條路，只是由 workflow 代替人打 tag。
 
 ### Release plugin 做了什麼

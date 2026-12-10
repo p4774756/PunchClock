@@ -179,7 +179,6 @@ final class TabNavIcon {
         // #1641 穴位查找：針灸針扎在穴點上；行情：K 線圖
         putBoth(map, "acupoint", acupoint());
         putBoth(map, "candlestick", candlestick());
-        putBoth(map, "gamepad", gamepad());
         putBoth(map, "dos-prompt", dosPrompt());
         putBoth(map, "terminal", terminal());
         return Map.copyOf(map);
@@ -206,8 +205,6 @@ final class TabNavIcon {
                 return "acupoint";
             case "quote":
                 return "candlestick";
-            case "doom":
-                return "gamepad";
             case "dosbox":
                 return "dos-prompt";
             case "bbs":
@@ -215,27 +212,6 @@ final class TabNavIcon {
             default:
                 return "plugin";
         }
-    }
-
-    /** #1644 Doom 外掛：低調的遊戲手把（不畫惡魔或槍）。 */
-    private static String[] gamepad() {
-        return rows(
-                "................",
-                "................",
-                "................",
-                "................",
-                "...kkkkkkkkkk...",
-                "..kwwwwwwwwwwk..",
-                ".kwwkwwwwwwmwwk.",
-                ".kwkkkwwwwmwmwk.",
-                ".kwwkwwkkwwmwwk.",
-                ".kwwwwwwwwwwwwk.",
-                ".kwwwkkkkkkwwwk.",
-                "..kwk......kwk..",
-                "...k........k...",
-                "................",
-                "................",
-                "................");
     }
 
     private static String[] fish() {
