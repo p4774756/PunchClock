@@ -174,11 +174,11 @@ body.console-page {
   justify-content: center;
 }
 
+/* 尺寸比照簽到本：寬 1040px、高度隨內容（#1628） */
 .console-page .site-card.console-card {
-  width: min(100%, 1180px);
+  width: min(100%, 1040px);
   max-height: none;
   overflow: visible;
-  min-height: min(640px, calc(100dvh - 2.5rem));
 }
 
 .console-root .console-head {
