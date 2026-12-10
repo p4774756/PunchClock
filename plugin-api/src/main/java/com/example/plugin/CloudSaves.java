@@ -21,6 +21,38 @@ public interface CloudSaves {
     /** 單一槽位上限（伺服器預設值）。 */
     long MAX_SLOT_BYTES = 5L * 1024 * 1024;
 
+    /** 預設存檔槽（帳號）。 */
+    String DEFAULT_ACCOUNT = "default";
+
+    /** 可直接使用的存檔槽名稱：英數與 {@code . _ -}，1～32 字。 */
+    Pattern READABLE_ACCOUNT = Pattern.compile("[A-Za-z0-9._-]{1,32}");
+
+    /**
+     * 使用者輸入的「存檔槽」名稱轉成伺服器帳號代號（確定性）：空白為 {@value #DEFAULT_ACCOUNT}；
+     * 純英數 {@code . _ -}（1～32 字）轉小寫直接用；其他（例如中文暱稱「小明」）轉成 {@code u-<sha256 前 16 碼>}。
+     * 同一個名稱在任何電腦都得到同一個代號，所以在兩台電腦輸入同一個存檔槽就能接著玩。
+     */
+    static String accountKey(String name) {
+        String n = name == null ? "" : java.text.Normalizer.normalize(name.trim(), java.text.Normalizer.Form.NFC);
+        if (n.isEmpty()) {
+            return DEFAULT_ACCOUNT;
+        }
+        if (READABLE_ACCOUNT.matcher(n).matches() && !n.equals(".") && !n.equals("..")) {
+            return n.toLowerCase(java.util.Locale.ROOT);
+        }
+        try {
+            byte[] h = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(n.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder("u-");
+            for (int i = 0; i < 8; i++) {
+                sb.append(String.format("%02x", h[i]));
+            }
+            return sb.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     static boolean isValidSlot(String slot) {
         return slot != null && SLOT_NAME.matcher(slot).matches() && !slot.equals(".") && !slot.equals("..");
     }
@@ -49,6 +81,14 @@ public interface CloudSaves {
 
     /** 刪除槽位；原本就沒有時回傳 {@code false}。 */
     boolean delete(String slot) throws IOException;
+
+    /**
+     * 改用另一個存檔槽（帳號，見 {@link #accountKey}）的同一組操作。同事各用各的槽就互不覆蓋；
+     * 預設實作回傳自己（只有預設槽）。
+     */
+    default CloudSaves forAccount(String name) {
+        return this;
+    }
 
     /** 不能用雲端時的替代品（舊主程式、沒開連線、測試）。 */
     static CloudSaves unavailable() {

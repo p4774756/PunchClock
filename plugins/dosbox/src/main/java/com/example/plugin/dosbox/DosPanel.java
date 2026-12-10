@@ -72,6 +72,8 @@ final class DosPanel extends JPanel {
     /** #1661 雲端存檔：只同步跟原始遊戲不同的檔案。 */
     final CandyButton uploadButton = new CandyButton("上傳進度", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
     final CandyButton pullButton = new CandyButton("下載進度", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+    final JLabel profileLabel = new JLabel("存檔槽");
+    final javax.swing.JTextField profileField = new javax.swing.JTextField(8);
 
     static final String KEY_CLOUD_LOCAL = "cloud.local.";
     static final String KEY_CLOUD_REMOTE = "cloud.remote.";
@@ -128,6 +130,9 @@ final class DosPanel extends JPanel {
         controls.setOpaque(false);
         uploadButton.setFont(UiFonts.chinesePlain(12));
         pullButton.setFont(UiFonts.chinesePlain(12));
+        profileLabel.setForeground(CandyTheme.MUTED);
+        controls.add(profileLabel);
+        controls.add(profileField);
         controls.add(uploadButton);
         controls.add(pullButton);
         controls.add(soundBox);
@@ -190,6 +195,7 @@ final class DosPanel extends JPanel {
         promptButton.addActionListener(e -> launch(null));
         pauseButton.addActionListener(e -> togglePause());
         stopButton.addActionListener(e -> stopSession(false));
+        initProfileField();
         uploadButton.addActionListener(e -> uploadProgress(false));
         pullButton.addActionListener(e -> pullProgress());
 
@@ -521,6 +527,7 @@ final class DosPanel extends JPanel {
         boolean canSync = cloud && mounted && baseline != null && !syncing && !disposed;
         uploadButton.setEnabled(canSync);
         pullButton.setEnabled(canSync && !running);
+        profileField.setEnabled(cloud && !syncing && !disposed);
         uploadButton.setToolTipText(cloud ? "只上傳跟原始遊戲不同的檔案（存檔、設定），上限 5 MB" : TIP_CLOUD_OFF);
         pullButton.setToolTipText(cloud ? "從雲端下載進度到目前掛載的資料夾（會被覆蓋的檔案先備份；執行中不能下載）"
                 : TIP_CLOUD_OFF);
@@ -532,6 +539,66 @@ final class DosPanel extends JPanel {
     }
 
     // ---- 雲端存檔（#1661）----
+
+    // ---- 存檔槽（#1661）：同事各用各的槽，兩台電腦輸入同一個槽就能接著玩 ----
+
+    static final String KEY_PROFILE = "cloud.profile";
+    static final String TIP_PROFILE = "存檔槽名稱（預設 default）。同事各用各的名稱就不會互相覆蓋；"
+            + "在另一台電腦輸入同一個名稱就能接著玩。可以用中文。";
+
+    String profileName() {
+        String t = profileField.getText();
+        return t == null || t.trim().isEmpty() ? SaveRemote.DEFAULT_PROFILE : t.trim();
+    }
+
+    /** 本機同步紀錄的鍵：預設槽沿用舊格式，其他槽加上槽代號。 */
+    String syncKey(String slot) {
+        String pk = SaveRemote.profileKey(profileName());
+        return SaveRemote.DEFAULT_PROFILE.equals(pk) ? slot : pk + "/" + slot;
+    }
+
+    private String savedProfile;
+
+    private void initProfileField() {
+        profileField.setFont(UiFonts.chinesePlain(12));
+        profileField.setToolTipText(TIP_PROFILE);
+        profileLabel.setFont(UiFonts.chinesePlain(12));
+        profileLabel.setToolTipText(TIP_PROFILE);
+        profileLabel.setLabelFor(profileField);
+        String saved = settings == null ? "" : settings.getString(KEY_PROFILE, "");
+        profileField.setText(saved == null || saved.isBlank() ? SaveRemote.DEFAULT_PROFILE : saved);
+        savedProfile = profileName();
+        profileField.addActionListener(e -> profileChanged());
+        profileField.addFocusListener(new java.awt.event.FocusAdapter() {
+            @Override
+            public void focusLost(java.awt.event.FocusEvent e) {
+                profileChanged();
+            }
+        });
+    }
+
+    /** 存檔槽改了：記住並在狀態列說明（中文名會顯示轉換後的代號），不跳窗。 */
+    void profileChanged() {
+        String name = profileName();
+        if (name.equals(savedProfile)) {
+            return;
+        }
+        savedProfile = name;
+        if (settings != null) {
+            try {
+                settings.putString(KEY_PROFILE, name);
+            } catch (IOException e) {
+                log.accept("記不住存檔槽：" + e.getMessage());
+            }
+        }
+        String pk = SaveRemote.profileKey(name);
+        status(pk.equals(name) ? "存檔槽：" + name : "存檔槽：" + name + "（雲端代號 " + pk + "）");
+        onProfileChanged();
+    }
+
+    private void onProfileChanged() {
+        updateButtons();
+    }
 
     private void autoUpload() {
         if (played && !disposed) {
@@ -580,6 +647,8 @@ final class DosPanel extends JPanel {
      */
     void uploadProgress(boolean auto) {
         String slot = DosCloudSaves.slotFor(mountSource);
+        String key = syncKey(slot);
+        SaveRemote r = remote.forProfile(profileName());
         Path dir = mountDir;
         DosCloudSaves.Baseline base = baseline;
         if (slot == null || dir == null || base == null || syncing || !remote.available()) {
@@ -592,8 +661,8 @@ final class DosPanel extends JPanel {
         if (!auto) {
             status("正在整理變更的檔案…");
         }
-        String lastLocal = setting(KEY_CLOUD_LOCAL + slot);
-        String lastRemote = setting(KEY_CLOUD_REMOTE + slot);
+        String lastLocal = setting(KEY_CLOUD_LOCAL + key);
+        String lastRemote = setting(KEY_CLOUD_REMOTE + key);
         runCloud(() -> {
             byte[] zip = DosCloudSaves.bundle(dir, base);
             if (zip == null) {
@@ -604,13 +673,13 @@ final class DosPanel extends JPanel {
                 if (localSha.equals(lastLocal)) {
                     return null;
                 }
-                SaveRemote.Meta cloud = remote.info(slot);
+                SaveRemote.Meta cloud = r.info(slot);
                 if (cloud != null && !cloud.sha256.equals(lastRemote) && !cloud.sha256.equals(localSha)) {
                     return "雲端有其他電腦的進度，未自動上傳（可手動按「上傳進度」或「下載進度」）";
                 }
             }
-            SaveRemote.Meta m = remote.upload(slot, zip);
-            rememberSync(slot, localSha, m.sha256);
+            SaveRemote.Meta m = r.upload(slot, zip);
+            rememberSync(key, localSha, m.sha256);
             log.accept("DOS 模擬器：已上傳雲端進度 " + slot + "（" + zip.length + " bytes）");
             return "進度已上傳到雲端";
         });
@@ -619,6 +688,8 @@ final class DosPanel extends JPanel {
     /** 下載雲端進度解到目前掛載的資料夾（會被覆蓋的檔案先備份）。執行中不能下載。 */
     void pullProgress() {
         String slot = DosCloudSaves.slotFor(mountSource);
+        String key = syncKey(slot);
+        SaveRemote r = remote.forProfile(profileName());
         Path dir = mountDir;
         DosCloudSaves.Baseline base = baseline;
         if (slot == null || dir == null || syncing || session != null || !remote.available()) {
@@ -629,7 +700,7 @@ final class DosPanel extends JPanel {
         status("正在下載進度…");
         Path backups = dataDir.resolve(DosCloudSaves.BACKUP_DIR).resolve(slot);
         runCloud(() -> {
-            byte[] zip = remote.download(slot);
+            byte[] zip = r.download(slot);
             if (zip == null) {
                 return "雲端還沒有這個遊戲的進度";
             }
@@ -643,7 +714,7 @@ final class DosPanel extends JPanel {
                     // 只影響下次是否自動上傳
                 }
             }
-            rememberSync(slot, localSha, DosCloudSaves.sha256(zip));
+            rememberSync(key, localSha, DosCloudSaves.sha256(zip));
             log.accept("DOS 模擬器：已從雲端還原進度 " + slot + "（" + names.size() + " 個檔案）");
             return "已從雲端還原 " + names.size() + " 個檔案（原本的檔案已備份）";
         });

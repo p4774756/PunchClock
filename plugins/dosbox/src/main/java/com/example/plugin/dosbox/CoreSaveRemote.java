@@ -26,9 +26,29 @@ final class CoreSaveRemote implements SaveRemote {
     private final Method sizeBytes;
     private final Method updatedAt;
     private final Method sha256;
+    /** 主程式的 {@code CloudSaves.forAccount}（存檔槽）；沒有時為 null。 */
+    private final Method forAccount;
+    /** 存檔槽名稱；null 為預設槽。 */
+    private final String profile;
+
+    private CoreSaveRemote(CoreSaveRemote base, String profile) {
+        this.context = base.context;
+        this.cloudSaves = base.cloudSaves;
+        this.isAvailable = base.isAvailable;
+        this.list = base.list;
+        this.download = base.download;
+        this.upload = base.upload;
+        this.slot = base.slot;
+        this.sizeBytes = base.sizeBytes;
+        this.updatedAt = base.updatedAt;
+        this.sha256 = base.sha256;
+        this.forAccount = base.forAccount;
+        this.profile = profile;
+    }
 
     private CoreSaveRemote(PluginContext context) throws ReflectiveOperationException {
         this.context = context;
+        this.profile = null;
         ClassLoader core = PluginContext.class.getClassLoader();
         Class<?> api = Class.forName(API_CLASS, false, core);
         Class<?> info = Class.forName(INFO_CLASS, false, core);
@@ -41,6 +61,18 @@ final class CoreSaveRemote implements SaveRemote {
         this.sizeBytes = info.getMethod("sizeBytes");
         this.updatedAt = info.getMethod("updatedAt");
         this.sha256 = info.getMethod("sha256");
+        Method fa;
+        try {
+            fa = api.getMethod("forAccount", String.class);
+        } catch (NoSuchMethodException e) {
+            fa = null;
+        }
+        this.forAccount = fa;
+    }
+
+    @Override
+    public SaveRemote forProfile(String name) {
+        return new CoreSaveRemote(this, name);
     }
 
     /** 主程式沒有雲端存檔 API 時回傳 {@link SaveRemote#NONE}。 */
@@ -56,6 +88,12 @@ final class CoreSaveRemote implements SaveRemote {
         Object s = call(context, cloudSaves);
         if (s == null) {
             throw new IOException("未啟用雲端連線");
+        }
+        if (profile != null && forAccount != null) {
+            Object scoped = call(s, forAccount, profile);
+            if (scoped != null) {
+                return scoped;
+            }
         }
         return s;
     }
