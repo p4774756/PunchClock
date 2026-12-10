@@ -99,7 +99,7 @@ public final class GitHistoryPanel extends JPanel {
         onlyCurrent.setFont(main);
         onlyCurrent.setOpaque(false);
         onlyCurrent.setFocusable(false);
-        onlyCurrent.setToolTipText("勾選：只看目前分支的歷史；不勾：含所有本機與遠端分支（--all）");
+        onlyCurrent.setToolTipText("勾選：只看目前分支的歷史（有追蹤的遠端上游時一併顯示，看得到落後的提交）；不勾：含所有本機與遠端分支（--all）");
         onlyCurrent.addActionListener(e -> reload());
         reload = new CandyButton(RELOAD_LABEL, CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
         reload.setFont(bold);

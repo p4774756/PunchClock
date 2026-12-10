@@ -60,7 +60,8 @@ public final class GitService {
     private static final Pattern HASH = Pattern.compile("^[0-9a-f]{7,64}$");
 
     /**
-     * 讀一頁歷史：{@code git log --topo-order}，all=true 時含所有本機／遠端分支（--all），否則只看目前分支。
+     * 讀一頁歷史：{@code git log --topo-order}，all=true 時含所有本機／遠端分支（--all），否則只看目前分支；
+     * 目前分支有追蹤中的上游（{@code @{u}}）時一併帶入，落後上游的提交也看得到（#1631）。
      * skip／limit 分頁；回傳依拓撲順序（子在父之前），可直接餵給 {@link GitGraph}。
      */
     public java.util.List<GitCommit> log(Path dir, boolean all, int skip, int limit) throws IOException {
@@ -72,7 +73,15 @@ public final class GitService {
         args.add("--format=" + GitCommit.FORMAT);
         args.add("--skip=" + Math.max(0, skip));
         args.add("--max-count=" + Math.max(1, limit));
-        args.add(all ? "--all" : "HEAD");
+        if (all) {
+            args.add("--all");
+        } else {
+            args.add("HEAD");
+            String upstream = upstreamRef(dir);
+            if (upstream != null) {
+                args.add(upstream);
+            }
+        }
         GitRunner.Result r = git.run(dir, args.toArray(new String[0]));
         if (!r.ok()) {
             String t = r.text().toLowerCase(Locale.ROOT);
@@ -83,6 +92,23 @@ public final class GitService {
             throw new IOException(r.text());
         }
         return GitCommit.parseLog(r.out);
+    }
+
+    /**
+     * 目前分支追蹤中的上游完整 ref（例如 {@code refs/remotes/origin/main}）；
+     * 沒設定上游、上游已不存在、分離 HEAD 或還沒有 commit 時回 null（#1631）。
+     */
+    String upstreamRef(Path dir) {
+        GitRunner.Result name = git.run(dir, "rev-parse", "--symbolic-full-name", "@{u}");
+        if (!name.ok()) {
+            return null;
+        }
+        String ref = name.out == null ? "" : name.out.trim();
+        if (ref.isEmpty() || ref.contains("\n") || !ref.startsWith("refs/")) {
+            return null;
+        }
+        GitRunner.Result ok = git.run(dir, "rev-parse", "--verify", "--quiet", ref + "^{commit}");
+        return ok.ok() ? ref : null;
     }
 
     /** 一個 commit 的完整訊息與變更檔案（merge 以第一個父 commit 為基準）。 */
