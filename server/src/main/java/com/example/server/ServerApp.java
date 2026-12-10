@@ -233,6 +233,9 @@ public final class ServerApp {
         journalRoutes.register(app);
         new PublicDownloadRoutes(clientReleaseService).register(app);
         new com.example.server.web.ClientPluginRoutes(clientReleaseService).register(app);
+        // #1661 Doom／DOS 外掛的遊戲雲端存檔（/var/data/saves）
+        new com.example.server.saves.CloudSaveRoutes(authService, new com.example.server.saves.CloudSaveStore())
+                .register(app);
         PublicFaviconRoutes.register(app);
         com.example.server.store.HomeIllustrationStore illustrationStore =
                 new com.example.server.store.HomeIllustrationStore(

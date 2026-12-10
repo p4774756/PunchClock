@@ -115,7 +115,8 @@ public final class HttpSecurity {
         if (authService.isHeartbeatAuthorized(ctx)) {
             return path.startsWith("/api/peer/relay")
                     || "/api/heartbeat".equals(path)
-                    || "/api/peer/message".equals(path);
+                    || "/api/peer/message".equals(path)
+                    || path.startsWith("/api/cloud-saves/");
         }
         return false;
     }

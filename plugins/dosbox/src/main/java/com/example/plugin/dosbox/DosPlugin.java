@@ -60,7 +60,8 @@ public final class DosPlugin implements SysHelperPlugin {
 
     @Override
     public JComponent createPanel(PluginContext context) {
-        panel = new DosPanel(context.dataDir(), context.settings(), context::log, background(context));
+        panel = new DosPanel(context.dataDir(), context.settings(), context::log, background(context),
+                SaveRemote.from(context));
         return panel;
     }
 

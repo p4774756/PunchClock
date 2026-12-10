@@ -33,6 +33,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -64,10 +65,25 @@ final class DoomPanel extends JPanel {
     final CandyButton downloadButton = new CandyButton("下載 Freedoom", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
     final CandyButton cancelButton = new CandyButton("取消下載", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
     final CandyCheckBox soundBox = new CandyCheckBox("音效（下次開始時套用）", false);
+    /** #1661 雲端存檔：手動上傳／下載（自動同步在背景執行緒，不擋畫面）。 */
+    final CandyButton uploadButton = new CandyButton("上傳進度", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+    final CandyButton pullButton = new CandyButton("下載進度", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
     final JLabel wadLabel = new JLabel();
     final JLabel statusLabel = new JLabel(" ");
     final JProgressBar progress = new JProgressBar(0, 1000);
     final JLabel legend = new JLabel(KeyMapper.LEGEND);
+
+    static final String KEY_CLOUD_LOCAL = "cloud.local.";
+    static final String KEY_CLOUD_REMOTE = "cloud.remote.";
+    static final String TIP_CLOUD_OFF = "需要先在「設定 → 連線」啟用雲端連線";
+    /** 切到分頁時最多多久檢查一次雲端進度。 */
+    static final long CLOUD_CHECK_GAP_MS = 60_000L;
+
+    private final SaveRemote remote;
+    private final java.util.concurrent.ExecutorService io;
+    private boolean syncing;
+    private boolean playedSinceSync;
+    private long lastCloudCheck;
 
     private Path wad;
     private EngineSession session;
@@ -87,16 +103,32 @@ final class DoomPanel extends JPanel {
     };
 
     DoomPanel(Path dataDir, PluginSettings settings, Consumer<String> log) {
+        this(dataDir, settings, log, SaveRemote.NONE, null);
+    }
+
+    /**
+     * @param remote 雲端存檔（舊主程式或沒開雲端時為 {@link SaveRemote#NONE}）
+     * @param io     雲端與 ZIP 讀寫用的背景執行緒；null 時自己建一條常駐執行緒
+     */
+    DoomPanel(Path dataDir, PluginSettings settings, Consumer<String> log, SaveRemote remote,
+              java.util.concurrent.ExecutorService io) {
         super(new BorderLayout(0, 6));
         this.dataDir = dataDir;
         this.settings = settings;
         this.log = log == null ? s -> { } : log;
+        this.remote = remote == null ? SaveRemote.NONE : remote;
+        this.io = io != null ? io : java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "syshelper-doom-cloud");
+            t.setDaemon(true);
+            t.setPriority(Thread.MIN_PRIORITY);
+            return t;
+        });
         setOpaque(false);
         setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
         idleStop.setRepeats(false);
 
         for (Component c : new Component[] {startButton, stopButton, chooseButton, downloadButton, cancelButton,
-                soundBox}) {
+                soundBox, uploadButton, pullButton}) {
             c.setFont(UiFonts.chinesePlain(12));
         }
         wadLabel.setFont(UiFonts.chinesePlain(12));
@@ -115,6 +147,8 @@ final class DoomPanel extends JPanel {
         buttons.add(chooseButton);
         buttons.add(downloadButton);
         buttons.add(cancelButton);
+        buttons.add(uploadButton);
+        buttons.add(pullButton);
         buttons.add(soundBox);
         JPanel info = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         info.setOpaque(false);
@@ -135,6 +169,8 @@ final class DoomPanel extends JPanel {
         chooseButton.addActionListener(e -> chooseWad());
         downloadButton.addActionListener(e -> downloadFreedoom());
         cancelButton.addActionListener(e -> cancelDownload());
+        uploadButton.addActionListener(e -> uploadProgress(false));
+        pullButton.addActionListener(e -> pullProgress(false));
 
         view.addMouseListener(new MouseAdapter() {
             @Override
@@ -173,6 +209,7 @@ final class DoomPanel extends JPanel {
             if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0) {
                 if (isShowing()) {
                     idleStop.stop();
+                    checkCloud();
                 } else {
                     pause();
                     if (session != null) {
@@ -366,6 +403,7 @@ final class DoomPanel extends JPanel {
             refresh();
             return;
         }
+        playedSinceSync = true;
         log.accept("[Doom] 開始：" + wad.getFileName() + (sound ? "（音效開啟）" : "（靜音）"));
         status(sound ? "音效已開啟" : "靜音中");
         view.setOverlay("");
@@ -388,6 +426,10 @@ final class DoomPanel extends JPanel {
             status("遊戲已結束，資源已釋放");
         }
         refresh();
+        if (playedSinceSync) {
+            playedSinceSync = false;
+            uploadProgress(true); // 背景比對：這局沒存檔就什麼都不做
+        }
     }
 
     void pause() {
@@ -420,6 +462,7 @@ final class DoomPanel extends JPanel {
 
     /** App 關閉或外掛停止：結束這局、取消下載，最多等兩秒。 */
     void shutdown() {
+        io.shutdown();
         cancelDownload();
         idleStop.stop();
         bindWindow(null);
@@ -432,6 +475,168 @@ final class DoomPanel extends JPanel {
                 Thread.currentThread().interrupt();
             }
         }
+    }
+
+    // ---- 雲端存檔（#1661）----
+
+    Path engineDir() {
+        return WadFiles.engineDir(dataDir);
+    }
+
+    boolean syncing() {
+        return syncing;
+    }
+
+    private String setting(String key) {
+        return settings == null ? "" : settings.getString(key, "");
+    }
+
+    private void remember(String slot, String localSha, String remoteSha) {
+        if (settings == null) {
+            return;
+        }
+        try {
+            java.util.Map<String, String> m = new java.util.LinkedHashMap<>();
+            m.put(KEY_CLOUD_LOCAL + slot, localSha == null ? "" : localSha);
+            m.put(KEY_CLOUD_REMOTE + slot, remoteSha == null ? "" : remoteSha);
+            settings.putAll(m);
+        } catch (IOException e) {
+            log.accept("[Doom] 記不住雲端同步狀態：" + e.getMessage());
+        }
+    }
+
+    /** 在背景執行緒跑 {@code work}，結果文字回到事件緒顯示；外掛停止後就不再排工作。 */
+    private void runCloud(java.util.concurrent.Callable<String> work) {
+        syncing = true;
+        refresh();
+        try {
+            io.execute(() -> {
+                String msg;
+                try {
+                    msg = work.call();
+                } catch (Exception e) {
+                    msg = "雲端同步失敗：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+                }
+                String done = msg;
+                SwingUtilities.invokeLater(() -> {
+                    syncing = false;
+                    if (done != null) {
+                        status(done);
+                    }
+                    refresh();
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            syncing = false;
+        }
+    }
+
+    /**
+     * 上傳目前 WAD 的存檔。{@code auto}（遊戲結束時）：本機沒變就不傳；雲端在上次同步後被別台電腦改過就不覆蓋，
+     * 只在狀態列提醒。沒開雲端時自動模式完全不出聲。
+     */
+    void uploadProgress(boolean auto) {
+        String slot = DoomCloudSaves.slotFor(wad);
+        if (slot == null || syncing || !remote.available()) {
+            if (!auto) {
+                status(slot == null ? "請先選擇 WAD" : syncing ? "正在同步雲端進度…" : TIP_CLOUD_OFF);
+            }
+            return;
+        }
+        if (!auto) {
+            status("正在上傳進度…");
+        }
+        Path dir = engineDir();
+        String lastLocal = setting(KEY_CLOUD_LOCAL + slot);
+        String lastRemote = setting(KEY_CLOUD_REMOTE + slot);
+        runCloud(() -> {
+            byte[] zip = DoomCloudSaves.bundle(dir);
+            if (zip == null) {
+                return auto ? null : "還沒有存檔可以上傳";
+            }
+            String localSha = DoomCloudSaves.sha256(zip);
+            if (auto) {
+                if (localSha.equals(lastLocal)) {
+                    return null;
+                }
+                SaveRemote.Meta cloud = remote.info(slot);
+                if (cloud != null && !cloud.sha256.equals(lastRemote) && !cloud.sha256.equals(localSha)) {
+                    return "雲端有其他電腦的進度，未自動上傳（可手動按「上傳進度」或「下載進度」）";
+                }
+            }
+            SaveRemote.Meta m = remote.upload(slot, zip);
+            remember(slot, localSha, m.sha256);
+            log.accept("[Doom] 已上傳雲端進度：" + slot + "（" + zip.length + " bytes）");
+            return "進度已上傳到雲端";
+        });
+    }
+
+    /** 從雲端下載並還原進度（本機存檔先備份）。遊戲進行中不能下載。 */
+    void pullProgress(boolean auto) {
+        String slot = DoomCloudSaves.slotFor(wad);
+        if (slot == null || syncing || running() || !remote.available()) {
+            if (!auto) {
+                status(slot == null ? "請先選擇 WAD" : syncing ? "正在同步雲端進度…"
+                        : running() ? "請先結束遊戲再下載進度" : TIP_CLOUD_OFF);
+            }
+            return;
+        }
+        if (!auto) {
+            status("正在下載進度…");
+        }
+        Path dir = engineDir();
+        runCloud(() -> {
+            byte[] zip = remote.download(slot);
+            if (zip == null) {
+                return auto ? null : "雲端還沒有這個 WAD 的進度";
+            }
+            List<String> names = DoomCloudSaves.restore(zip, dir, dataDir.resolve(DoomCloudSaves.BACKUP_DIR));
+            byte[] local = DoomCloudSaves.bundle(dir);
+            remember(slot, local == null ? "" : DoomCloudSaves.sha256(local), DoomCloudSaves.sha256(zip));
+            log.accept("[Doom] 已從雲端還原進度：" + slot + "（" + names.size() + " 個檔案）");
+            return "已從雲端還原進度（原本的存檔已備份）";
+        });
+    }
+
+    /**
+     * 切到分頁時（最多每分鐘一次）看看雲端：別台電腦有新進度而本機從上次同步後沒動過（或根本沒存檔）就自動下載；
+     * 兩邊都改過只在狀態列提醒。沒開雲端或離線就安靜略過。
+     */
+    void checkCloud() {
+        String slot = DoomCloudSaves.slotFor(wad);
+        long now = System.currentTimeMillis();
+        if (slot == null || syncing || running() || !remote.available() || now - lastCloudCheck < CLOUD_CHECK_GAP_MS) {
+            return;
+        }
+        lastCloudCheck = now;
+        Path dir = engineDir();
+        String lastLocal = setting(KEY_CLOUD_LOCAL + slot);
+        String lastRemote = setting(KEY_CLOUD_REMOTE + slot);
+        runCloud(() -> {
+            SaveRemote.Meta cloud;
+            try {
+                cloud = remote.info(slot);
+            } catch (IOException offline) {
+                return null;
+            }
+            if (cloud == null || cloud.sha256.equals(lastRemote)) {
+                return null;
+            }
+            byte[] local = DoomCloudSaves.bundle(dir);
+            String localSha = local == null ? "" : DoomCloudSaves.sha256(local);
+            if (local != null && !localSha.equals(lastLocal)) {
+                return "雲端有其他電腦的新進度，可按「下載進度」（本機存檔會先備份）";
+            }
+            byte[] zip = remote.download(slot);
+            if (zip == null) {
+                return null;
+            }
+            DoomCloudSaves.restore(zip, dir, dataDir.resolve(DoomCloudSaves.BACKUP_DIR));
+            byte[] after = DoomCloudSaves.bundle(dir);
+            remember(slot, after == null ? "" : DoomCloudSaves.sha256(after), DoomCloudSaves.sha256(zip));
+            log.accept("[Doom] 已自動取回雲端進度：" + slot);
+            return "已取回雲端的最新進度";
+        });
     }
 
     private void forward(KeyEvent e, boolean down) {
@@ -524,6 +729,13 @@ final class DoomPanel extends JPanel {
         cancelButton.setVisible(dl);
         progress.setVisible(dl);
         soundBox.setEnabled(!run);
+        boolean cloud = remote.available();
+        boolean canSync = cloud && wad != null && !syncing && !dl;
+        uploadButton.setEnabled(canSync);
+        pullButton.setEnabled(canSync && !run);
+        String tip = cloud ? null : TIP_CLOUD_OFF;
+        uploadButton.setToolTipText(cloud ? "把這個 WAD 的存檔上傳到雲端（換電腦也能接著玩）" : tip);
+        pullButton.setToolTipText(cloud ? "從雲端下載進度（本機存檔會先備份；遊戲進行中不能下載）" : tip);
         if (!run && view.currentFrame() == null) {
             view.setOverlay(HINT_IDLE);
         }
