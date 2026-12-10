@@ -75,6 +75,7 @@ SysHelper 分成**主程式**和**外掛**兩種發版。外掛可以自己發�
 - **開連線**：問網站 `/api/client-update/plugins.json`。網站先抓 `plugins` Release 的清單，抓不到才退回最新主程式 Release 附的清單，快取 3 分鐘。
 - **關連線**：直接讀 `plugins` Release 的 `plugins.json`，抓不到才退回最新主程式 Release 附的清單。
 - 外掛下載一律驗 sha256，網址只收 GitHub Release；`minCoreVersion` 比本機主程式新的外掛不會裝。
+- 發版防呆（#1642，`scripts/plugins-release-check.sh`）：上傳前只選清單 url 與 sha256 都對得上的 jar（keep 模式保留舊條目時絕不 `--clobber` 蓋掉同名舊檔）；發完 `Verify` 逐一下載清單裡每個外掛，實測 sha256 與 size 跟 `plugins.json` 一致，否則 workflow 失敗。
 - 主程式原始碼摘要（`core.sourceDigest`）跟本機一樣時，不會提示主程式更新。
 
 ### 過渡期

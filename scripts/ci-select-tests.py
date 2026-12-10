@@ -12,7 +12,7 @@
   run_node      true/false  server 前端／js 測試
   run_hb_dev    true/false  scripts/dev-heartbeat 自測
   run_hb_oki    true/false  scripts/oki-direct-heartbeat 自測
-  run_notes     true/false  plugins-release-notes 自測
+  run_notes     true/false  plugins-release-notes／plugins-release-check 自測
   run_docker_check true/false  check-dockerfile-modules 自測
   run_ci_select    true/false  本腳本自測
   run_verify_deploy true/false  verify-render-deploy.sh 自測
@@ -39,6 +39,7 @@ SCRIPT_SELFTESTS = [
     ("scripts/dev-heartbeat", "run_hb_dev"),
     ("scripts/oki-direct-heartbeat", "run_hb_oki"),
     ("scripts/plugins-release-notes", "run_notes"),
+    ("scripts/plugins-release-check", "run_notes"),
     ("scripts/plugin-auto-release", "run_plugin_release"),
     ("scripts/test_plugin_auto_release", "run_plugin_release"),
     ("scripts/check-dockerfile-modules", "run_docker_check"),

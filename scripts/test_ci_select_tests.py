@@ -87,6 +87,8 @@ class SelectTests(unittest.TestCase):
         self.assertEqual((out["run_hb_dev"], out["run_hb_oki"]), ("false", "true"))
         _, _, _, _, out = run(["scripts/plugins-release-notes.sh"])
         self.assertEqual(out["run_notes"], "true")
+        _, _, _, _, out = run(["scripts/plugins-release-check.sh"])
+        self.assertEqual(out["run_notes"], "true")
         _, _, _, _, out = run(["scripts/check-dockerfile-modules.py"])
         self.assertEqual(out["run_docker_check"], "true")
         mode, _, _, _, out = run(["scripts/verify-render-deploy.sh"])

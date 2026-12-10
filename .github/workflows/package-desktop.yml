@@ -128,6 +128,10 @@ jobs:
           bash scripts/plugins-release-merge.sh work/SysHelper-core.jar work/core.json \
             "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/" keep work/src/*.jar
 
+      - name: Verify plugins release
+        # #1642 合併後實測 plugins Release 清單裡每個外掛 jar 的 sha256 與 size。
+        run: bash scripts/plugins-release-check.sh verify "https://github.com/${GITHUB_REPOSITORY}/releases/download/plugins/plugins.json"
+
   package-windows:
     needs: create-release
     if: always() && !cancelled() && (needs.create-release.result == 'success' || needs.create-release.result == 'skipped')

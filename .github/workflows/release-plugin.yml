@@ -126,13 +126,9 @@ jobs:
           # 先在本機試合併：版號不對就在上傳任何檔案前失敗。
           java -cp "$TOOL" com.example.plugin.PluginsManifestTool merge work/dry.json "$BASE" work/core.json \
             "$FIXED_BASE" "$MERGE_MODE" work/out/*.jar >/dev/null
-          # 只上傳清單真的會指到的 jar（保留模式下沒被採用的不上傳，免得蓋掉同名舊檔）。
-          UPLOAD=()
-          for jar in work/out/*.jar; do
-            if jq -e --arg u "${FIXED_BASE}$(basename "$jar")" 'any(.plugins[]; .url == $u)' work/dry.json >/dev/null; then
-              UPLOAD+=("$jar")
-            fi
-          done
+          # 只上傳清單真的會指到、且 sha256 跟清單一致的 jar（#1642）：
+          # keep 模式保留舊條目時，同名但重新打包（sha256 不同）的 jar 絕不上傳，免得 --clobber 蓋掉已發佈的舊檔。
+          mapfile -t UPLOAD < <(bash scripts/plugins-release-check.sh select work/dry.json "$FIXED_BASE" work/out/*.jar)
           if [[ ${#UPLOAD[@]} -gt 0 ]]; then
             gh release upload plugins "${UPLOAD[@]}" --clobber
           else
@@ -141,10 +137,5 @@ jobs:
           bash scripts/plugins-release-merge.sh "$TOOL" work/core.json "$FIXED_BASE" "$MERGE_MODE" work/out/*.jar
 
       - name: Verify
-        run: |
-          curl -fsSL "${FIXED_BASE}plugins.json" -o work/check.json
-          jq -e '.core.version and (.plugins | length > 0)' work/check.json
-          jq -r '.plugins[] | .id + " " + .version + " " + .url' work/check.json
-          for url in $(jq -r '.plugins[].url' work/check.json); do
-            curl -fsSIL -o /dev/null "$url" || { echo "下載不到：$url" >&2; exit 1; }
-          done
+        # #1642 逐一下載清單裡每個外掛 jar，實測 sha256 與 size 跟 plugins.json 完全一致，任一不符就失敗。
+        run: bash scripts/plugins-release-check.sh verify "${FIXED_BASE}plugins.json"
