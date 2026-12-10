@@ -30,6 +30,7 @@
         <module>peer-transfer</module>
         <module>acupoints</module>
         <module>quote</module>
+        <module>doom</module>
         <module>dosbox</module>
     </modules>
 

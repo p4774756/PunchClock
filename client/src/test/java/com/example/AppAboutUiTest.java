@@ -78,6 +78,43 @@ public class AppAboutUiTest {
     }
 
     @Test
+    public void serverDitheredPhotoIsNotDitheredTwice() throws Exception {
+        // #1647：伺服器帶 X-Photo-Style: lowfi16 時直接顯示（最近鄰縮放），不再套第二次抖色
+        BufferedImage checker = new BufferedImage(40, 50, BufferedImage.TYPE_INT_RGB);
+        for (int x = 0; x < 40; x++) {
+            for (int y = 0; y < 50; y++) {
+                checker.setRGB(x, y, ((x / 2 + y / 2) % 2 == 0) ? 0x203040 : 0xd0a070);
+            }
+        }
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ImageIO.write(checker, "png", bytes);
+        AboutPanel panel = panel();
+        BufferedImage bundled = panel.photo();
+        assertTrue("內建原圖仍要抖色", !panel.photoPreDithered());
+        AppAboutUi ui = new AppAboutUi(() -> "https://example.test/", () -> false, s -> { });
+        ui.fetcherOverride = uri -> new AppAboutUi.PhotoResponse("image/png", bytes.toByteArray(), "lowfi16");
+        ui.bindPanel(panel);
+        ui.refreshPhoto();
+        long deadline = System.currentTimeMillis() + 5000;
+        while (panel.photo() == bundled && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20);
+        }
+        SwingUtilities.invokeAndWait(() -> { });
+        assertTrue(panel.photoPreDithered());
+        javax.swing.ImageIcon icon = (javax.swing.ImageIcon) panel.photoLabel().getIcon();
+        BufferedImage shown = (BufferedImage) icon.getImage();
+        java.util.Set<Integer> colors = new java.util.HashSet<>();
+        for (int x = 0; x < shown.getWidth(); x++) {
+            for (int y = 0; y < shown.getHeight(); y++) {
+                colors.add(shown.getRGB(x, y) & 0xffffff);
+            }
+        }
+        assertTrue("最近鄰縮放不該產生新顏色：" + colors.size(), colors.size() <= 2);
+        assertTrue(new AppAboutUi.PhotoResponse("image/png", new byte[0], "LowFi16").preDithered());
+        assertTrue(!new AppAboutUi.PhotoResponse("image/png", new byte[0]).preDithered());
+    }
+
+    @Test
     public void webpOrFailureKeepsBundledPhoto() throws Exception {
         for (boolean fail : new boolean[] {false, true}) {
             AboutPanel panel = panel();

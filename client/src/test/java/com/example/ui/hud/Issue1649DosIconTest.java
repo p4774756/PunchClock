@@ -28,7 +28,7 @@ public class Issue1649DosIconTest {
         TabNavIcon dos = TabNavIcon.load(icon);
         assertTrue(dos.ready());
         assertTrue(TabNavIcon.loadActive(icon).ready());
-        for (String other : new String[] {"plugin", "fish", "git-branch", "braces", "pdf-tag", "id-card", "acupoint", "candlestick"}) {
+        for (String other : new String[] {"plugin", "fish", "git-branch", "braces", "pdf-tag", "id-card", "acupoint", "candlestick", "gamepad"}) {
             assertNotEquals(other, TabNavIcon.load(other).pixelDigest(), dos.pixelDigest());
         }
     }
