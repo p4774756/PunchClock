@@ -26,6 +26,8 @@ public final class PluginSettingsCoordinator {
     private final PluginManager pluginManager;
     private final ClassLoader seedSource;
     private volatile PluginsManifest manifest;
+    /** 種子 jar 清單在程式執行期間不會變；只讀一次，免得每次重掃都把種子 jar 複製到暫存檔再解開（#1658）。 */
+    private volatile java.util.Map<String, PluginDescriptor> bundledCache;
 
     public PluginSettingsCoordinator(PluginFolder folder, PluginManager pluginManager) {
         this(folder, pluginManager, null);
@@ -57,6 +59,7 @@ public final class PluginSettingsCoordinator {
         return PluginCatalog.manifestOrCached(manifest, folder.state());
     }
 
+    /** 掃描外掛資料夾、讀清單與種子 jar：磁碟 I/O，不要在 EDT 呼叫（#1658）。 */
     public Snapshot scan() {
         Map<String, SysHelperPlugin> loaded = new LinkedHashMap<>();
         for (SysHelperPlugin plugin : pluginManager.plugins()) {
@@ -69,7 +72,7 @@ public final class PluginSettingsCoordinator {
             jars = folder.installedById();
         }
         PluginsManifest effective = effectiveManifest();
-        java.util.Map<String, PluginDescriptor> bundled = PluginFolder.bundledSeedDescriptors(seedSource);
+        java.util.Map<String, PluginDescriptor> bundled = bundledSeeds();
         List<PluginCatalog.Row> rows = PluginCatalog.scan(new PluginCatalog.ScanInput(
                 effective, jars, folder.state(), loaded, bundled.keySet(), bundled));
         return new Snapshot(rows, effective);
@@ -96,10 +99,20 @@ public final class PluginSettingsCoordinator {
 
     private Set<String> effectiveOfficialIds() {
         java.util.Set<String> ids = new java.util.LinkedHashSet<>(PluginCatalog.officialIds(effectiveManifest()));
-        ids.addAll(PluginFolder.bundledSeedPluginIds(seedSource));
+        ids.addAll(bundledSeeds().keySet());
         return ids;
     }
 
+    private java.util.Map<String, PluginDescriptor> bundledSeeds() {
+        java.util.Map<String, PluginDescriptor> cached = bundledCache;
+        if (cached == null) {
+            cached = PluginFolder.bundledSeedDescriptors(seedSource);
+            bundledCache = cached;
+        }
+        return cached;
+    }
+
+    /** 會讀磁碟快取並解析清單：不要在 EDT 呼叫（#1658）。 */
     public PluginsManifest.Entry manifestEntry(String id) {
         PluginsManifest effective = effectiveManifest();
         if (effective == null) {

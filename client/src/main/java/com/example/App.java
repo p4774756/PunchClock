@@ -815,23 +815,42 @@ public class App extends JFrame {
         wirePluginSettingsPanel(null);
     }
 
+    /** 只有最新一次排程的背景重掃結果會套用到畫面，比較舊的（已被取代的）直接丟掉。 */
+    private final java.util.concurrent.atomic.AtomicLong pluginWireSeq = new java.util.concurrent.atomic.AtomicLong();
+
+    /**
+     * 把外掛設定頁接上處理器並重建清單。處理器馬上接好（不碰磁碟）；掃外掛資料夾、讀官方清單與種子 jar
+     * 這些磁碟 I/O 放到背景（#1658），掃完再回 EDT 套用，EDT 不會卡住。
+     */
     private void wirePluginSettingsPanel(ExternalPluginLoader.Result external) {
         com.example.ui.PluginSettingsPanel panel = serverRefs.pluginSettingsPanel;
-        PluginSettingsCoordinator.Snapshot snapshot = pluginSettingsCoordinator.scan();
-        panel.setCatalog(snapshot.rows, this::onPluginToggled);
         panel.setCheckUpdateHandler(() -> checkPluginUpdates(panel, external));
         panel.setUpdateHandler(id -> updatePlugins(panel, external, List.of(id)));
         panel.setUpdateAllHandler(() -> updatePlugins(panel, external, panel.pluginUpdateIds()));
+        panel.setRelaunchHandler(this::requestPluginRelaunch);
         rewirePluginPanelHandlers(panel, external);
-        java.util.List<String> pending = new java.util.ArrayList<>();
-        for (PluginCatalog.Row row : snapshot.rows) {
-            if (pluginFolder.isRemovalScheduled(row.id)) {
-                pending.add(row.id);
+        long seq = pluginWireSeq.incrementAndGet();
+        pluginLoadExecutor.execute(() -> {
+            PluginSettingsCoordinator.Snapshot snapshot = pluginSettingsCoordinator.scan();
+            java.util.List<String> pending = new java.util.ArrayList<>();
+            for (PluginCatalog.Row row : snapshot.rows) {
+                if (pluginFolder.isRemovalScheduled(row.id)) {
+                    pending.add(row.id);
+                }
             }
-        }
+            SwingUtilities.invokeLater(() -> {
+                if (seq == pluginWireSeq.get()) {
+                    applyPluginSnapshot(panel, external, snapshot, pending);
+                }
+            });
+        });
+    }
+
+    private void applyPluginSnapshot(com.example.ui.PluginSettingsPanel panel, ExternalPluginLoader.Result external,
+                                     PluginSettingsCoordinator.Snapshot snapshot, java.util.List<String> pending) {
+        panel.setCatalog(snapshot.rows, this::onPluginToggled);
         panel.setPendingRemoval(pending);
         panel.setLoadNotes(pluginLoadNotes(external == null ? List.of() : external.skipped()));
-        panel.setRelaunchHandler(this::requestPluginRelaunch);
         clientUpdateUi.refreshPendingPluginUpdates(false);
         refreshPluginRestartPrompt();
         for (String id : panel.pluginIds()) {
@@ -876,37 +895,43 @@ public class App extends JFrame {
     /** #1512 使用者按「更新」／「全部更新」才下載有新版的外掛，下次啟動套用，可按「立即重啟」。 */
     private void updatePlugins(com.example.ui.PluginSettingsPanel panel, ExternalPluginLoader.Result external,
                                java.util.Collection<String> ids) {
-        java.util.List<PluginsManifest.Entry> entries = new java.util.ArrayList<>();
-        for (String id : ids) {
-            PluginsManifest.Entry entry = pluginSettingsCoordinator.manifestEntry(id);
-            if (entry != null) {
-                entries.add(entry);
-            }
-        }
-        if (entries.isEmpty()) {
-            panel.setCatalogStatus("找不到外掛清單，請先按「檢查更新」");
-            return;
-        }
+        java.util.List<String> wanted = new java.util.ArrayList<>(ids);
+        // 先停用按鈕、顯示狀態；找清單項目（可能讀磁碟快取）放到背景，EDT 不卡
         panel.setUpdatesBusy(true);
         panel.setCatalogStatus("正在更新…");
-        clientUpdateUi.updatePlugins(entries, result -> {
-            panel.setUpdatesBusy(false);
-            panel.clearPluginUpdates(result.updatedIds);
-            panel.setCatalogStatus(result.statusText(pluginSettingsCoordinator.pendingUpdates().size()));
-            clientUpdateUi.refreshPendingPluginUpdates(!result.updatedIds.isEmpty());
+        pluginLoadExecutor.execute(() -> {
+            java.util.List<PluginsManifest.Entry> entries = new java.util.ArrayList<>();
+            for (String id : wanted) {
+                PluginsManifest.Entry entry = pluginSettingsCoordinator.manifestEntry(id);
+                if (entry != null) {
+                    entries.add(entry);
+                }
+            }
+            SwingUtilities.invokeLater(() -> {
+                if (entries.isEmpty()) {
+                    panel.setUpdatesBusy(false);
+                    panel.setCatalogStatus("找不到外掛清單，請先按「檢查更新」");
+                    return;
+                }
+                clientUpdateUi.updatePlugins(entries, result -> {
+                    panel.setUpdatesBusy(false);
+                    panel.clearPluginUpdates(result.updatedIds);
+                    panel.setCatalogStatus(result.statusText(pluginSettingsCoordinator.pendingUpdates().size()));
+                    clientUpdateUi.refreshPendingPluginUpdates(!result.updatedIds.isEmpty());
+                });
+            });
         });
     }
 
     private void rewirePluginPanelHandlers(com.example.ui.PluginSettingsPanel panel,
                                            ExternalPluginLoader.Result external) {
-        PluginSettingsCoordinator.Snapshot snapshot = pluginSettingsCoordinator.scan();
         panel.setRemoveHandler((id, remove) -> {
             if (!remove) {
                 pluginFolder.cancelRemoval(id);
                 refreshPluginRestartPrompt();
                 return true;
             }
-            boolean official = pluginSettingsCoordinator.isOfficial(id, snapshot.rows);
+            boolean official = panel.isOfficialPlugin(id);
             boolean ok = pluginFolder.scheduleRemoval(id, official);
             if (ok) {
                 refreshPluginRestartPrompt();
@@ -922,7 +947,9 @@ public class App extends JFrame {
         panel.setDownloadHandler(id -> startOfficialPluginDownload(panel, id));
         panel.setInstallAllHandler(() -> {
             for (String id : panel.availableIds()) {
-                startOfficialPluginDownload(panel, id);
+                if (!panel.isDownloadBusy(id)) {
+                    startOfficialPluginDownload(panel, id);
+                }
             }
         });
     }
@@ -957,21 +984,45 @@ public class App extends JFrame {
         }
     }
 
+    /**
+     * 下載並安裝官方外掛。按鈕馬上變「下載中…」並停用（防連點）；找清單項目、清除「已移除」記號都在背景做，
+     * 下載完成後切成「安裝中…」再載入，失敗則還原按鈕（#1658）。
+     */
     private void startOfficialPluginDownload(com.example.ui.PluginSettingsPanel panel, String id) {
+        panel.setDownloadBusy(id, com.example.ui.PluginSettingsPanel.DOWNLOADING_LABEL);
         panel.setCatalogStatus("正在下載…");
-        PluginsManifest.Entry entry = pluginSettingsCoordinator.manifestEntry(id);
-        if (entry == null) {
-            panel.setCatalogStatus("無法下載：尚未取得官方外掛清單，請先檢查更新");
-            return;
-        }
-        clientUpdateUi.downloadOfficialPlugin(entry, message -> SwingUtilities.invokeLater(() -> {
-            panel.setCatalogStatus(message);
-            if (message.startsWith("下載完成")) {
-                pluginFolder.clearOfficialRemoved(id);
-                enablePluginAfterInstall(id);
-                hotLoadPluginAfterInstall(panel, null, id);
-            }
-        }));
+        pluginLoadExecutor.execute(() -> {
+            PluginsManifest.Entry entry = pluginSettingsCoordinator.manifestEntry(id);
+            SwingUtilities.invokeLater(() -> {
+                if (entry == null) {
+                    panel.setCatalogStatus("無法下載：尚未取得官方外掛清單，請先檢查更新");
+                    panel.setDownloadBusy(id, null);
+                    return;
+                }
+                clientUpdateUi.downloadOfficialPlugin(entry, message -> {
+                    boolean done = message.startsWith("下載完成");
+                    if (done) {
+                        // 寫外掛資料夾狀態檔：用同一條背景執行緒，避免與重掃互相踩踏
+                        pluginLoadExecutor.execute(() -> {
+                            pluginFolder.clearOfficialRemoved(id);
+                            SwingUtilities.invokeLater(() -> finishOfficialDownload(panel, id, message));
+                        });
+                    } else {
+                        SwingUtilities.invokeLater(() -> {
+                            panel.setCatalogStatus(message);
+                            panel.setDownloadBusy(id, null);
+                        });
+                    }
+                });
+            });
+        });
+    }
+
+    private void finishOfficialDownload(com.example.ui.PluginSettingsPanel panel, String id, String message) {
+        panel.setCatalogStatus(message);
+        panel.setDownloadBusy(id, com.example.ui.PluginSettingsPanel.INSTALLING_LABEL);
+        enablePluginAfterInstall(id);
+        hotLoadPluginAfterInstall(panel, null, id);
     }
 
     private void approveAndHotLoadPlugin(com.example.ui.PluginSettingsPanel panel,
@@ -985,6 +1036,7 @@ public class App extends JFrame {
     private void hotLoadPluginAfterInstall(com.example.ui.PluginSettingsPanel panel,
                                            ExternalPluginLoader.Result external, String id) {
         tryHotLoadPlugin(id, result -> {
+            panel.setDownloadBusy(id, null);
             if (result.success()) {
                 com.example.plugin.SysHelperPlugin loaded = pluginManager.find(id);
                 String shown = loaded == null || loaded.displayName().isBlank() ? id : loaded.displayName();
@@ -1049,8 +1101,9 @@ public class App extends JFrame {
             return;
         }
         boolean pendingRemoval = false;
-        for (PluginCatalog.Row row : pluginSettingsCoordinator.scan().rows) {
-            if (pluginFolder.isRemovalScheduled(row.id)) {
+        // 用畫面上目前列出的外掛判斷，不在 EDT 重掃外掛資料夾（#1658）
+        for (String rowId : panel.pluginIds()) {
+            if (pluginFolder.isRemovalScheduled(rowId)) {
                 pendingRemoval = true;
                 break;
             }
