@@ -50,6 +50,9 @@ import java.util.function.Consumer;
  */
 public class PeerChatTranscript extends JPanel implements Scrollable {
 
+    /** #1632 圖片＋「標註」那一組小面板的標記（測試用）。 */
+    static final String IMAGE_UNIT = "peerChat.imageUnit";
+
     static final int THUMB_EDGE = 220;
     static final int CODE_COLLAPSE_LINES = 15;
     private static final Color CODE_BG = new Color(0x2A, 0x2E, 0x36);
@@ -82,7 +85,13 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
         addComponentListener(new ComponentAdapter() {
             @Override
             public void componentResized(ComponentEvent e) {
+                int before = laidWidth;
                 refit(getWidth());
+                if (laidWidth != before) {
+                    // #1632 寬度變了：換行後的圖片列高度也跟著變，重新排版
+                    revalidate();
+                    repaint();
+                }
             }
         });
     }
@@ -393,6 +402,20 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
         return line;
     }
 
+    /**
+     * #1632 排版前先依目前寬度重算每則訊息（含圖片換行後的高度），
+     * 不只靠 componentResized 事件，寬度一變這一輪排版就用新的高度。
+     */
+    @Override
+    public void doLayout() {
+        int before = laidWidth;
+        refit(getWidth());
+        if (laidWidth != before && getLayout() instanceof javax.swing.BoxLayout) {
+            ((javax.swing.BoxLayout) getLayout()).invalidateLayout(this);
+        }
+        super.doLayout();
+    }
+
     private int layoutWidth() {
         int width = getWidth();
         return width > 0 ? width : UNLAID_FALLBACK_WIDTH;
@@ -456,6 +479,9 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
         private final JPopupMenu copyMenu;
         private boolean expanded;
         private JPanel codeShell;
+        /** #1632 一般圖片列（自動換行）；沒有圖片時為 null。 */
+        private ImageWrapLayout imageLayout;
+        private JPanel imageRow;
 
         private MessageView(PeerChatStore.Entry entry) {
             this.entry = entry;
@@ -553,6 +579,11 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
         }
 
         private void fit(int contentWidth) {
+            if (imageLayout != null) {
+                // #1632 先告訴圖片列可用寬度，下面 lock(row) 才拿得到換行後的高度
+                imageLayout.setWrapWidth(contentWidth);
+                imageRow.invalidate();
+            }
             if (body == null && codeShell == null) {
                 lock(row);
                 return;
@@ -710,7 +741,10 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
         }
 
         private JComponent images(String encodedField) {
-            JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
+            // #1632：多張圖依可用寬度自動換行並撐開高度；每張圖跟自己的「標註」包成一組一起換行
+            imageLayout = new ImageWrapLayout(6, 4);
+            JPanel row = new JPanel(imageLayout);
+            imageRow = row;
             row.setOpaque(false);
             row.putClientProperty(CandyPanel.MARK, Boolean.TRUE);
             List<String> images = ChatProtocol.splitPeerImages(encodedField);
@@ -728,10 +762,15 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
                 icon.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
                 icon.setToolTipText("左鍵放大，右鍵複製／另存");
                 PeerImageActions.attach(icon, encoded, b -> { if (imageViewer != null) { imageViewer.accept(b); } });
-                row.add(icon);
+                JPanel unit = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+                unit.setOpaque(false);
+                unit.putClientProperty(CandyPanel.MARK, Boolean.TRUE);
+                unit.putClientProperty(IMAGE_UNIT, Boolean.TRUE);
+                unit.add(icon);
                 if (!entry.outgoing && imageAnnotator != null) {
-                    row.add(annotateLink(encoded));
+                    unit.add(annotateLink(encoded));
                 }
+                row.add(unit);
             }
             return row;
         }
