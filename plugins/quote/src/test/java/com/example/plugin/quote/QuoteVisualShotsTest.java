@@ -44,6 +44,8 @@ public class QuoteVisualShotsTest {
             SwingUtilities.invokeAndWait(() -> panel.selectRowForTest(0));
             SwingUtilities.invokeAndWait(() -> write(dir, "quote-table-selected-down.png", render(panel)));
             SwingUtilities.invokeAndWait(() -> panel.selectRowForTest(1));
+            // #1654：K 線是背景載入的，等它畫出來再截圖，避免有時停在「讀取中…」造成基準比對時好時壞。
+            QuotePanelTest.waitUntil(() -> panel.chartForTest().candleCountForTest() > 0);
             SwingUtilities.invokeAndWait(() -> write(dir, "quote-table-selected-up.png", render(panel)));
         } finally {
             panel.stop();
