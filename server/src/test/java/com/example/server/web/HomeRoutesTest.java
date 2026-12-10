@@ -2,8 +2,6 @@ package com.example.server.web;
 
 import com.example.server.ClientRelease;
 import com.example.server.ServerApp;
-import com.example.server.store.DevStatusModels;
-import com.example.server.store.DevStatusService;
 import io.javalin.Javalin;
 import org.junit.After;
 import org.junit.Before;
@@ -14,14 +12,13 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
-import java.util.Collections;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-/** #1464：首頁是個人介紹，裝置頁與下載頁保留；網頁水族館前端已移除。 */
-public class AquariumHomeRoutesTest {
+/** #1464／#1654：首頁是個人介紹，裝置頁與下載頁保留；水族箱前端、魚缸 API 與 Oki 上工狀態已移除。 */
+public class HomeRoutesTest {
 
     private Javalin app;
     private HttpClient http;
@@ -29,9 +26,7 @@ public class AquariumHomeRoutesTest {
 
     @Before
     public void setUp() {
-        DevStatusService fakeDevStatus = new DevStatusService(repo -> new DevStatusModels.Snapshot(
-                Collections.emptyList(), Collections.emptyList(), Collections.emptySet()), "p4774756/PunchClock");
-        app = new ServerApp(ClientRelease.NONE, fakeDevStatus).start(0);
+        app = new ServerApp(ClientRelease.NONE).start(0);
         base = "http://127.0.0.1:" + app.port();
         http = HttpClient.newBuilder()
                 .followRedirects(HttpClient.Redirect.NEVER)
@@ -84,7 +79,7 @@ public class AquariumHomeRoutesTest {
     }
 
     @Test
-    public void homeAssetsAreServedAndAquariumFrontEndIsGone() throws Exception {
+    public void homeAssetsAreServedAndLegacyAquariumFrontEndIsGone() throws Exception {
         assertEquals(200, get("/css/home.css").statusCode());
         assertEquals(200, get("/js/home.js").statusCode());
         assertEquals(404, get("/css/pixel-aquarium.css").statusCode());
@@ -92,9 +87,9 @@ public class AquariumHomeRoutesTest {
         assertEquals(404, get("/js/pixel-aquarium-sim.js").statusCode());
         assertEquals(404, get("/js/pixel-aquarium-status.js").statusCode());
         assertEquals(404, get("/js/pixel-aquarium-author.js").statusCode());
-        // App 外掛精靈匯出腳本仍從這兩個檔讀取，所以還會靜態提供，但首頁不載入。
-        assertEquals(200, get("/js/pixel-aquarium-art.js").statusCode());
-        assertEquals(200, get("/js/pixel-aquarium-sub.js").statusCode());
+        // #1654：殘留的精靈 JS 一併移除。
+        assertEquals(404, get("/js/pixel-aquarium-art.js").statusCode());
+        assertEquals(404, get("/js/pixel-aquarium-sub.js").statusCode());
         HttpResponse<String> portrait = get("/img/oki-portrait-blouse.webp");
         assertEquals(200, portrait.statusCode());
         assertTrue(portrait.headers().firstValue("content-type").orElse("").toLowerCase().contains("image/webp"));
@@ -110,16 +105,21 @@ public class AquariumHomeRoutesTest {
     }
 
     @Test
-    public void aquariumRaisingApiIsGone() throws Exception {
+    public void aquariumApisAreGone() throws Exception {
         assertEquals(404, get("/api/aquarium").statusCode());
         assertEquals(404, get("/api/aquarium/action").statusCode());
+        assertEquals(404, get("/api/aquarium/state").statusCode());
+        assertEquals(404, get("/api/aquarium/tank").statusCode());
     }
 
     @Test
-    public void aquariumSyncApiStillWorks() throws Exception {
-        HttpResponse<String> state = get("/api/aquarium/state");
-        assertEquals(200, state.statusCode());
-        assertTrue(state.body().contains("creatures") || state.body().contains("success"));
+    public void okiDevStatusApisAreGone() throws Exception {
+        assertEquals(404, http.send(HttpRequest.newBuilder(URI.create(base + "/api/dev-machines/heartbeat"))
+                .POST(HttpRequest.BodyPublishers.ofString("{}")).timeout(Duration.ofSeconds(5)).build(),
+                HttpResponse.BodyHandlers.ofString()).statusCode());
+        assertEquals(404, http.send(HttpRequest.newBuilder(URI.create(base + "/api/dev-machines/oki-direct"))
+                .POST(HttpRequest.BodyPublishers.ofString("{}")).timeout(Duration.ofSeconds(5)).build(),
+                HttpResponse.BodyHandlers.ofString()).statusCode());
     }
 
     @Test
@@ -157,7 +157,6 @@ public class AquariumHomeRoutesTest {
         assertEquals(404, get("/api/office/public").statusCode());
         assertEquals(404, get("/api/dev-status").statusCode());
         assertEquals(404, get("/api/dev-machines").statusCode());
-        assertEquals(200, get("/api/aquarium/state").statusCode());
         assertEquals(404, get("/api/roadmap").statusCode());
     }
 

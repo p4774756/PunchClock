@@ -89,7 +89,7 @@ public class ServerAppBuildInfoTest {
     }
 
     @Test
-    public void aquariumHomeAndConsoleHtmlShareReplacedServerBuildTokens() throws Exception {
+    public void homeAndConsoleHtmlShareReplacedServerBuildTokens() throws Exception {
         HttpResponse<String> home = http.send(
                 HttpRequest.newBuilder(URI.create(base + "/")).GET().timeout(Duration.ofSeconds(5)).build(),
                 HttpResponse.BodyHandlers.ofString());

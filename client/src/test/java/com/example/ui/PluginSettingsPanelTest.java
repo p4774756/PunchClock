@@ -339,7 +339,7 @@ public class PluginSettingsPanelTest {
     public void eachRowDownloadButtonReportsItsOwnId() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             PluginSettingsPanel panel = new PluginSettingsPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
-            List<String> ids = Arrays.asList("pixel-aquarium", "json-sql-formatter", "git-tools", "pdf-tagger",
+            List<String> ids = Arrays.asList("demo-widget", "json-sql-formatter", "git-tools", "pdf-tagger",
                     "peer-transfer", "schedule", "taiwan-id");
             List<PluginCatalog.Row> rows = new ArrayList<>();
             for (String id : ids) {

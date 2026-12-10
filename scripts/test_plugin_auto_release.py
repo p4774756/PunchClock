@@ -61,8 +61,8 @@ class PlanDecisions(unittest.TestCase):
         write(self.root, "plugins/quote/pom.xml", pom("quote", "1.2.0", "4.4.36"))
         write(self.root, "plugins/quote/RELEASE_NOTES.md", notes("1.2.0", "行情新功能"))
         write(self.root, "plugins/taiwan-id/pom.xml", pom("taiwan-id"))
-        write(self.root, "plugins/aquarium/pom.xml", pom("pixel-aquarium", "1.11.0"))
-        write(self.root, "plugins/aquarium/RELEASE_NOTES.md", notes("1.11.0", "水族箱新功能"))
+        write(self.root, "plugins/demo-widget/pom.xml", pom("demo-widget", "1.11.0"))
+        write(self.root, "plugins/demo-widget/RELEASE_NOTES.md", notes("1.11.0", "示範小工具新功能"))
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -78,50 +78,50 @@ class PlanDecisions(unittest.TestCase):
         self.assertEqual(by_id["quote"]["min_core"], "4.4.36")
 
     def test_bump_is_released_with_notes(self):
-        d = self.decide({"quote": "1.1.0", "taiwan-id": "1.0.0", "pixel-aquarium": "1.11.0"})
+        d = self.decide({"quote": "1.1.0", "taiwan-id": "1.0.0", "demo-widget": "1.11.0"})
         self.assertEqual(d["quote"]["action"], "release")
         self.assertEqual(d["quote"]["notes"], "- 行情新功能")
 
     def test_not_bumped_is_not_released(self):
-        d = self.decide({"quote": "1.2.0", "taiwan-id": "1.0.0", "pixel-aquarium": "1.11.0"})
+        d = self.decide({"quote": "1.2.0", "taiwan-id": "1.0.0", "demo-widget": "1.11.0"})
         self.assertEqual({x["action"] for x in d.values()}, {"released"})
 
     def test_existing_tag_is_skipped(self):
-        d = self.decide({"quote": "1.1.0", "taiwan-id": "1.0.0", "pixel-aquarium": "1.11.0"},
+        d = self.decide({"quote": "1.1.0", "taiwan-id": "1.0.0", "demo-widget": "1.11.0"},
                         tags=["plugin-quote-v1.2.0"])
         self.assertEqual(d["quote"]["action"], "tag-exists")
 
     def test_min_core_newer_than_latest_waits(self):
-        d = self.decide({"quote": "1.1.0", "taiwan-id": "1.0.0", "pixel-aquarium": "1.11.0"}, core="4.4.35")
+        d = self.decide({"quote": "1.1.0", "taiwan-id": "1.0.0", "demo-widget": "1.11.0"}, core="4.4.35")
         self.assertEqual(d["quote"]["action"], "wait-core")
         self.assertIn("4.4.36", d["quote"]["reason"])
         # 主程式發版後同樣的輸入就會放行（補發）
-        d = self.decide({"quote": "1.1.0", "taiwan-id": "1.0.0", "pixel-aquarium": "1.11.0"}, core="4.4.36")
+        d = self.decide({"quote": "1.1.0", "taiwan-id": "1.0.0", "demo-widget": "1.11.0"}, core="4.4.36")
         self.assertEqual(d["quote"]["action"], "release")
 
     def test_missing_notes_is_an_error(self):
         os.remove(os.path.join(self.root, "plugins/quote/RELEASE_NOTES.md"))
-        d = self.decide({"quote": "1.1.0", "taiwan-id": "1.0.0", "pixel-aquarium": "1.11.0"})
+        d = self.decide({"quote": "1.1.0", "taiwan-id": "1.0.0", "demo-widget": "1.11.0"})
         self.assertEqual(d["quote"]["action"], "missing-notes")
 
     def test_notes_for_other_version_do_not_count(self):
         write(self.root, "plugins/quote/RELEASE_NOTES.md", notes("1.1.0", "舊版說明"))
-        d = self.decide({"quote": "1.1.0", "taiwan-id": "1.0.0", "pixel-aquarium": "1.11.0"})
+        d = self.decide({"quote": "1.1.0", "taiwan-id": "1.0.0", "demo-widget": "1.11.0"})
         self.assertEqual(d["quote"]["action"], "missing-notes")
 
     def test_several_bumps_all_listed_in_order(self):
-        d = par.plan(par.read_plugins(self.root), {"quote": "1.0.0", "pixel-aquarium": "1.10.0", "taiwan-id": "1.0.0"},
+        d = par.plan(par.read_plugins(self.root), {"quote": "1.0.0", "demo-widget": "1.10.0", "taiwan-id": "1.0.0"},
                      [], "4.4.36", self.root)
-        self.assertEqual([x["id"] for x in d if x["action"] == "release"], ["pixel-aquarium", "quote"])
+        self.assertEqual([x["id"] for x in d if x["action"] == "release"], ["demo-widget", "quote"])
 
     def test_plugin_missing_from_manifest_is_released_once(self):
         d = self.decide({"quote": "1.2.0", "taiwan-id": "1.0.0"})
-        self.assertEqual(d["pixel-aquarium"]["action"], "release")
-        d = self.decide({"quote": "1.2.0", "taiwan-id": "1.0.0"}, tags=["plugin-pixel-aquarium-v1.11.0"])
-        self.assertEqual(d["pixel-aquarium"]["action"], "tag-exists")
+        self.assertEqual(d["demo-widget"]["action"], "release")
+        d = self.decide({"quote": "1.2.0", "taiwan-id": "1.0.0"}, tags=["plugin-demo-widget-v1.11.0"])
+        self.assertEqual(d["demo-widget"]["action"], "tag-exists")
 
     def test_manifest_newer_than_pom_is_not_a_release(self):
-        d = self.decide({"quote": "1.3.0", "taiwan-id": "1.0.0", "pixel-aquarium": "1.11.0"})
+        d = self.decide({"quote": "1.3.0", "taiwan-id": "1.0.0", "demo-widget": "1.11.0"})
         self.assertEqual(d["quote"]["action"], "released")
 
 

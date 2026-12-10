@@ -26,7 +26,7 @@ class SelectTests(unittest.TestCase):
         self.assertEqual(out["mvn_args"], "-pl plugins/git-tools -am")
         self.assertEqual(out["run_maven"], "true")
         self.assertEqual(out["run_node"], "false")
-        self.assertEqual(out["run_hb_dev"], "false")
+        self.assertEqual(out["run_notes"], "false")
 
     def test_two_plugins(self):
         _, mods, _, _, out = run(["plugins/git-tools/a", "plugins/quote/b"])
@@ -80,13 +80,9 @@ class SelectTests(unittest.TestCase):
         self.assertEqual(out["mvn_args"], "-pl server -am")
 
     def test_script_selftests(self):
-        mode, _, _, _, out = run(["scripts/dev-heartbeat.sh"])
+        mode, _, _, _, out = run(["scripts/plugins-release-notes.sh"])
         self.assertEqual(mode, "none")
-        self.assertEqual((out["run_hb_dev"], out["run_hb_oki"], out["run_maven"]), ("true", "false", "false"))
-        _, _, _, _, out = run(["scripts/oki-direct-heartbeat.sh"])
-        self.assertEqual((out["run_hb_dev"], out["run_hb_oki"]), ("false", "true"))
-        _, _, _, _, out = run(["scripts/plugins-release-notes.sh"])
-        self.assertEqual(out["run_notes"], "true")
+        self.assertEqual((out["run_notes"], out["run_maven"]), ("true", "false"))
         _, _, _, _, out = run(["scripts/plugins-release-check.sh"])
         self.assertEqual(out["run_notes"], "true")
         _, _, _, _, out = run(["scripts/check-dockerfile-modules.py"])
@@ -106,8 +102,8 @@ class SelectTests(unittest.TestCase):
         self.assertEqual(mode, "full")
 
     def test_plugin_plus_script_selftest(self):
-        mode, mods, _, _, out = run(["plugins/quote/x", "scripts/oki-direct-heartbeat-selftest.sh"])
-        self.assertEqual((mode, mods, out["run_hb_oki"]), ("selective", ["plugins/quote"], "true"))
+        mode, mods, _, _, out = run(["plugins/quote/x", "scripts/plugins-release-notes-selftest.sh"])
+        self.assertEqual((mode, mods, out["run_notes"]), ("selective", ["plugins/quote"], "true"))
 
     def test_summary_and_cli(self):
         with tempfile.TemporaryDirectory() as d:

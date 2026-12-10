@@ -70,14 +70,6 @@ jobs:
         # timeout 90s 只是保險，#971 已改掉巢狀 data URL 的載入瓶頸。
         run: node --test --test-concurrency=2 --test-timeout=90000 server/src/test/js/*.test.mjs
 
-      - name: Dev heartbeat selftest
-        if: steps.select.outputs.run_hb_dev == 'true'
-        run: sh scripts/dev-heartbeat-selftest.sh
-
-      - name: Oki-direct heartbeat selftest
-        if: steps.select.outputs.run_hb_oki == 'true'
-        run: sh scripts/oki-direct-heartbeat-selftest.sh
-
       - name: Plugins release notes selftest
         if: steps.select.outputs.run_notes == 'true'
         run: |
@@ -190,7 +182,7 @@ jobs:
       - name: Visual screenshots
         if: steps.select.outputs.run_windows == 'true'
         run: |
-          mvn -B -Djava.awt.headless=true -pl client,plugins/git-tools,plugins/quote,plugins/aquarium -am test \
+          mvn -B -Djava.awt.headless=true -pl client,plugins/git-tools,plugins/quote -am test \
             -Dtest='VisualShotsTest,*VisualShotsTest' -Dsurefire.failIfNoSpecifiedTests=false \
             "-Dvisual.out=$RUNNER_TEMP/visual/actual"
 
@@ -299,14 +291,14 @@ jobs:
           MVN_ARGS: ${{ steps.select.outputs.mvn_args }}
         run: mvn -B -fae -Djava.awt.headless=true test $MVN_ARGS
 
-      # #1617 Windows 截圖：首頁、外掛設定、Git 工具、關於、行情、共養缸（離屏 BufferedImage，不需要真的開視窗）。
+      # #1617 Windows 截圖：首頁、外掛設定、Git 工具、關於、行情（離屏 BufferedImage，不需要真的開視窗）。
       # 只當成品下載回來人工看（中文字有沒有變方塊），不 commit、不比對；失敗不擋 PR。
       - name: Windows screenshots
         if: always() && steps.select.outputs.run_windows == 'true'
         continue-on-error: true
         shell: bash
         run: |
-          mvn -B -Djava.awt.headless=true -pl client,plugins/git-tools,plugins/quote,plugins/aquarium -am test \
+          mvn -B -Djava.awt.headless=true -pl client,plugins/git-tools,plugins/quote -am test \
             -Dtest='VisualShotsTest,*VisualShotsTest' -Dsurefire.failIfNoSpecifiedTests=false \
             "-Dvisual.out=$RUNNER_TEMP/windows-shots"
 

@@ -232,7 +232,7 @@ public class Issue1430AppFlowTest {
         startApp();
         shot("after-0-all-removed.png");
         PluginManager pm = app.pluginManagerForTests();
-        List<String> ids = List.of("pixel-aquarium", "json-sql-formatter", "git-tools", "pdf-tagger",
+        List<String> ids = List.of("demo-widget", "json-sql-formatter", "git-tools", "pdf-tagger",
                 "peer-transfer", "schedule", "taiwan-id");
         for (String id : ids) {
             assertEquals(id + " 一開始是官方已移除", true, rowStatus(id).startsWith("官方 · 已移除"));

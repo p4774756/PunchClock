@@ -65,9 +65,9 @@ public class PluginFolderTest {
         PluginFolder folder = new PluginFolder(dir, logs::add);
         assertEquals(1, folder.installSeeds(seeds("pdf-tagger@1.0.0")));
 
-        assertEquals(2, folder.installSeeds(seeds("pdf-tagger@1.1.0", "aquarium@1.0.0")));
+        assertEquals(2, folder.installSeeds(seeds("pdf-tagger@1.1.0", "demo-widget@1.0.0")));
         assertEquals("1.1.0", PluginDescriptor.read(folder.jarFor("pdf-tagger")).version());
-        assertTrue(Files.isRegularFile(folder.jarFor("aquarium")));
+        assertTrue(Files.isRegularFile(folder.jarFor("demo-widget")));
         // 較舊的種子不會蓋掉較新的已安裝版本
         assertEquals(0, folder.installSeeds(seeds("pdf-tagger@1.0.5")));
         assertEquals("1.1.0", PluginDescriptor.read(folder.jarFor("pdf-tagger")).version());

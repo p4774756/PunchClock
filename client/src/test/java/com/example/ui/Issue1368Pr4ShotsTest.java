@@ -76,14 +76,14 @@ public class Issue1368Pr4ShotsTest {
                 plugin("punch-in", "網頁操作", "時間到時自動開啟指定網址並操作頁面；時間在「定時工作」設定", false),
                 plugin("pdf-tagger", "PDF 標籤", "幫 PDF 表單標 AcroForm 欄位（本機資料夾直接讀寫）", true),
                 plugin("taiwan-id", "身分證產生器", "產生與驗證臺灣身分證字號（僅供開發測試）", true),
-                plugin("aquarium", "像素水族箱", "低調的像素魚缸；啟用連線後與大家共養同一缸", true)), null);
+                plugin("demo-widget", "示範小工具", "示範用的外掛說明", true)), null);
         Map<String, String> versions = new LinkedHashMap<>();
         versions.put("schedule", "v1.0.0");
         versions.put("peers", "v1.0.0");
         versions.put("punch-in", "v1.0.0");
         versions.put("pdf-tagger", "v1.0.0");
         versions.put("taiwan-id", "v1.0.0");
-        versions.put("aquarium", "v1.0.1");
+        versions.put("demo-widget", "v1.0.1");
         panel.setExternalVersions(versions);
         panel.setExternalSizes(Map.of(
                 "schedule", size("plugins/schedule/target/syshelper-plugin-timer.jar", 36_886L),
@@ -91,7 +91,7 @@ public class Issue1368Pr4ShotsTest {
                 "punch-in", size("plugins/punch-in/target/syshelper-plugin-web-action.jar", 699_024L),
                 "pdf-tagger", size("plugins/pdf-tagger/target/syshelper-plugin-pdf-tagger.jar", 3_949_510L),
                 "taiwan-id", size("plugins/taiwan-id/target/syshelper-plugin-taiwan-id.jar", 31_911L),
-                "aquarium", size("plugins/aquarium/target/syshelper-plugin-pixel-aquarium.jar", 71_915L)));
+                "demo-widget", size("plugins/demo-widget/target/syshelper-plugin-demo-widget.jar", 71_915L)));
         panel.setRemoveHandler((id, remove) -> true);
         shot.refs.coreBuildLabel.setText(PanelFactory.coreBuildLine(
                 size("client/target/SysHelper-core.jar", 1_770_403L), "pr4", "2026-12-05 14:18"));

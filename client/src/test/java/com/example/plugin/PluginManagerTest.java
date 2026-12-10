@@ -316,13 +316,13 @@ public class PluginManagerTest {
     @Test
     public void forgetDisabledWorksForUnregisteredIds() {
         PluginManager manager = new PluginManager(s -> { });
-        manager.setDisabledIds(java.util.List.of("pixel-aquarium", "peer-transfer"));
-        assertFalse(manager.isEnabled("pixel-aquarium"));
-        assertFalse("沒登記時 setEnabled 不動作", manager.setEnabled("pixel-aquarium", true));
-        assertFalse(manager.isEnabled("pixel-aquarium"));
-        assertTrue(manager.forgetDisabled("pixel-aquarium"));
-        assertTrue(manager.isEnabled("pixel-aquarium"));
+        manager.setDisabledIds(java.util.List.of("demo-widget", "peer-transfer"));
+        assertFalse(manager.isEnabled("demo-widget"));
+        assertFalse("沒登記時 setEnabled 不動作", manager.setEnabled("demo-widget", true));
+        assertFalse(manager.isEnabled("demo-widget"));
+        assertTrue(manager.forgetDisabled("demo-widget"));
+        assertTrue(manager.isEnabled("demo-widget"));
         assertFalse(manager.isEnabled("peer-transfer"));
-        assertFalse(manager.forgetDisabled("pixel-aquarium"));
+        assertFalse(manager.forgetDisabled("demo-widget"));
     }
 }
