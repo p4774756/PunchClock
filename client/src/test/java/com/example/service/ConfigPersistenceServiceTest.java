@@ -48,8 +48,6 @@ public class ConfigPersistenceServiceTest {
         assertTrue(config.skipDates.isEmpty());
         assertTrue(config.checkInUiVisible);
         assertFalse(config.dockIconSwimsuit);
-        assertFalse(config.miniMode);
-        assertFalse(config.miniAlwaysOnTop);
     }
 
     @Test
@@ -69,14 +67,10 @@ public class ConfigPersistenceServiceTest {
         config.workOut.enabled = false;
         config.workOut.hour = 17;
         config.workOut.minute = 45;
-        config.miniMode = true;
-        config.miniAlwaysOnTop = true;
         config.windowWidth = 380;
         config.windowHeight = 520;
         config.windowX = 40;
         config.windowY = 64;
-        config.miniWindowWidth = 402;
-        config.miniWindowHeight = 450;
 
         configService.saveConfig(config, null);
         assertTrue(Files.exists(configFile));
@@ -95,14 +89,29 @@ public class ConfigPersistenceServiceTest {
         assertFalse(loaded.workOut.enabled);
         assertEquals(17, loaded.workOut.hour);
         assertEquals(45, loaded.workOut.minute);
-        assertTrue(loaded.miniMode);
-        assertTrue(loaded.miniAlwaysOnTop);
         assertEquals(380, loaded.windowWidth);
         assertEquals(520, loaded.windowHeight);
         assertEquals(40, loaded.windowX);
         assertEquals(64, loaded.windowY);
-        assertEquals(402, loaded.miniWindowWidth);
-        assertEquals(450, loaded.miniWindowHeight);
+    }
+
+    /** #1640 舊設定檔還有收合桌鐘欄位：安靜忽略、其他欄位照讀，存檔後不再寫出。 */
+    @Test
+    public void loadConfig_ignoresLegacyDeskClockFields() throws Exception {
+        Files.writeString(configFile, "{\"miniMode\":true,\"miniAlwaysOnTop\":true,"
+                + "\"miniWindowWidth\":402,\"miniWindowHeight\":450,"
+                + "\"windowWidth\":420,\"windowHeight\":560,\"clientId\":\"company-worker2\"}");
+        java.util.List<String> logs = new java.util.ArrayList<>();
+        ConfigPersistenceService.CloudConfig loaded = configService.loadConfig(logs::add);
+        assertEquals("company-worker2", loaded.clientId);
+        assertEquals(420, loaded.windowWidth);
+        assertEquals(560, loaded.windowHeight);
+        assertTrue("不該有載入失敗警告：" + logs, logs.stream().noneMatch(l -> l.contains("載入設定失敗")));
+        configService.saveConfig(loaded, null);
+        String saved = Files.readString(configFile);
+        assertFalse(saved, saved.contains("miniMode"));
+        assertFalse(saved, saved.contains("miniWindowWidth"));
+        assertFalse(saved, saved.contains("miniAlwaysOnTop"));
     }
 
     @Test
@@ -390,7 +399,9 @@ public class ConfigPersistenceServiceTest {
     public void closeAction_defaultsToAskAndKeepsKnownChoices() throws Exception {
         assertEquals("ask", configService.loadConfig(null).closeAction);
         Files.writeString(configFile, "{\"closeAction\":\"mini\"}");
-        assertEquals("mini", configService.loadConfig(null).closeAction);
+        assertEquals("舊版收成桌鐘改成最小化", "minimize", configService.loadConfig(null).closeAction);
+        Files.writeString(configFile, "{\"closeAction\":\"minimize\"}");
+        assertEquals("minimize", configService.loadConfig(null).closeAction);
         Files.writeString(configFile, "{\"closeAction\":\"exit\"}");
         assertEquals("exit", configService.loadConfig(null).closeAction);
         Files.writeString(configFile, "{\"closeAction\":\"bogus\"}");

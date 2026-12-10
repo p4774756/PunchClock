@@ -39,7 +39,7 @@ macOS 若要在 Dock 顯示名稱「SysHelper」，可用 `java -Xdock:name=SysH
 
 - 多任務排程（單次／批量週一至週五）、±5 分鐘隨機浮動、編輯與立即執行
 - 本機持久化（`~/.punchclock/tasks.json`）
-- 外觀：迷你模式、Dock 圖示、私房相簿
+- 外觀：Dock 圖示、私房相簿
 - 同事傳檔（含資料夾 ZIP）、直傳、一對一聊天（需啟用雲端）
 - 中繼 Proxy 轉發雲端請求（「設定 → 連線」）
 - 程式更新：到「設定 → 關於」按「檢查更新」（需先啟用雲端）。有新版本時按「現在更新」，下載到 `~/.punchclock/updates/`，校驗後替換 jar 並重啟；忙碌或即將執行任務時會延後。以 `java -jar` 啟動才會覆寫目前這個 jar。Windows 安裝版（`SysHelper-win.exe`）則寫入 `~/.punchclock/app/SysHelper.jar`，下次開啟時自動選用較新的版本
@@ -84,8 +84,8 @@ macOS 若要在 Dock 顯示名稱「SysHelper」，可用 `java -Xdock:name=SysH
 | ![首頁](docs/screenshots/home.jpg) | ![排程](docs/screenshots/schedule.jpg) |
 | 好友傳檔 | 設定（外觀） |
 | ![好友傳檔](docs/screenshots/friends.jpg) | ![設定](docs/screenshots/settings.jpg) |
-| 日誌 | 迷你模式 |
-| ![日誌](docs/screenshots/log.jpg) | ![迷你模式](docs/screenshots/mini.jpg) |
+| 日誌 | |
+| ![日誌](docs/screenshots/log.jpg) | |
 
 ### 網站
 
