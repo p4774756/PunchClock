@@ -125,6 +125,8 @@ public class Issue1664MountPathBridgeTest {
 
     @Test
     public void quoteInPathIsRejectedWithClearMessage() throws Exception {
+        Assume.assumeFalse("Windows 本來就不允許檔名含雙引號",
+                System.getProperty("os.name", "").toLowerCase().contains("win"));
         Path dir = tmp.newFolder("data").toPath().resolve("a\"b");
         try {
             MountPathBridge.prepare(tmp.getRoot().toPath(), dir);
