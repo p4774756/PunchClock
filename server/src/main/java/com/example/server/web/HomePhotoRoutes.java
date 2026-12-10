@@ -2,6 +2,7 @@ package com.example.server.web;
 
 import com.example.server.auth.AuthService;
 import com.example.server.store.HomeIllustrationStore;
+import com.example.server.store.HomePhotoLowFi;
 import com.example.server.store.HomePhotoStore;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -19,7 +20,7 @@ import java.util.Map;
 /**
  * 首頁照片（#1493）。
  * <ul>
- *   <li>公開：{@code GET /api/home-photo}，永遠回一張圖（站長設定的，沒有就回內建預設）。網站首頁和
+ *   <li>公開：{@code GET /api/home-photo}，永遠回一張 16 色抖色 PNG（站長設定的，沒有就回內建預設；#1647 原圖不外流）。網站首頁和
  *       SysHelper「關於」分頁都讀這個網址。</li>
  *   <li>站長（登入＋CSRF）：{@code GET/POST/DELETE /api/admin/home-photo}、
  *       {@code POST /api/admin/home-photo/from-gallery}，主控台「圖庫」分頁使用。</li>
@@ -34,8 +35,8 @@ public final class HomePhotoRoutes {
     private final HomePhotoStore store;
     private final HomeIllustrationStore gallery;
     private final byte[] defaultPhoto;
-    private final String defaultType;
     private final String defaultEtag;
+    private final HomePhotoLowFi lowFi = new HomePhotoLowFi();
     private HttpSecurity httpSecurity;
 
     public HomePhotoRoutes(AuthService authService, HomePhotoStore store, HomeIllustrationStore gallery) {
@@ -44,7 +45,6 @@ public final class HomePhotoRoutes {
         this.gallery = gallery;
         this.defaultPhoto = HomePhotoStore.defaultPhoto();
         this.defaultEtag = defaultPhoto == null ? null : "\"" + HomeIllustrationStore.sha256(defaultPhoto) + "\"";
-        this.defaultType = imageType(defaultPhoto);
     }
 
     public void bindHttpSecurity(HttpSecurity httpSecurity) {
@@ -59,32 +59,45 @@ public final class HomePhotoRoutes {
         app.delete(ADMIN_PATH, this::reset);
     }
 
+    /**
+     * 公開照片（#1647）：一律回 16 色抖色的低解析 PNG（跟 App 插圖同一套效果），原圖不對外。
+     * 結果依來源快取；站長換圖或恢復預設時重建。
+     */
     private void photo(Context ctx) {
         HomePhotoStore.Photo current = store.current();
-        byte[] body;
-        String etag;
-        String type;
+        byte[] source;
+        String key;
         if (current != null) {
-            body = current.bytes;
-            etag = "\"" + current.sha256 + "\"";
-            type = "image/jpeg";
+            source = current.bytes;
+            key = current.sha256;
         } else if (defaultPhoto != null) {
-            body = defaultPhoto;
-            etag = defaultEtag;
-            type = defaultType;
+            source = defaultPhoto;
+            key = defaultEtag;
         } else {
+            ctx.status(HttpStatus.NOT_FOUND);
+            return;
+        }
+        HomePhotoLowFi.Rendered rendered = lowFi.get(key, source);
+        if (rendered == null) {
+            // 讀不了就不給，絕不退回原圖
             ctx.status(HttpStatus.NOT_FOUND);
             return;
         }
         // 站長隨時會換，所以每次都問一下有沒有更新（沒變就回 304，不重傳）
         ctx.header("Cache-Control", "no-cache");
-        ctx.header("ETag", etag);
-        if (etag.equals(ctx.header("If-None-Match"))) {
+        ctx.header("ETag", rendered.etag);
+        ctx.header(HomePhotoLowFi.STYLE_HEADER, HomePhotoLowFi.STYLE);
+        if (rendered.etag.equals(ctx.header("If-None-Match"))) {
             ctx.status(HttpStatus.NOT_MODIFIED);
             return;
         }
-        ctx.contentType(type);
-        ctx.result(body);
+        ctx.contentType("image/png");
+        ctx.result(rendered.png);
+    }
+
+    /** 測試用：目前的抖色快取。 */
+    HomePhotoLowFi lowFi() {
+        return lowFi;
     }
 
     private boolean requireAdmin(Context ctx) {
@@ -188,6 +201,8 @@ public final class HomePhotoRoutes {
     }
 
     private void finish(Context ctx, HomePhotoStore.Result result) {
+        // 上傳、從圖庫挑、恢復預設：舊的抖色版作廢，下一次讀取重建
+        lowFi.invalidate();
         if (!result.ok) {
             fail(ctx, result.status, result.message);
             return;

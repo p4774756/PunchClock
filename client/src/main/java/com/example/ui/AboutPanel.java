@@ -50,6 +50,7 @@ public final class AboutPanel extends JPanel {
     private final JLabel photoLabel = new JLabel("", SwingConstants.CENTER);
     private final Consumer<String> openLink;
     private BufferedImage photo;
+    private boolean photoDithered;
     private final CompactShellPanels.WrappingLabel aboutText;
 
     public AboutPanel(Font mainFont, Font boldFont, Consumer<String> openLink) {
@@ -160,14 +161,31 @@ public final class AboutPanel extends JPanel {
         return "<html>" + escaped + "</html>";
     }
 
-    /** 換照片（需在 EDT）。縮放時蓋滿框、略偏上取臉，跟網站首頁的取景一致。 */
+    /** 換照片（需在 EDT）。縮放時蓋滿框、略偏上取臉，跟網站首頁的取景一致；內建原圖在這裡套抖色。 */
     public void setPhoto(BufferedImage image) {
+        setPhoto(image, false);
+    }
+
+    /**
+     * 換照片（需在 EDT）。{@code preDithered} 為 true 表示伺服器已經套過同款 16 色抖色（#1647），
+     * 只用最近鄰縮放取景、不再抖第二次，顆粒才不會被弄髒。
+     */
+    public void setPhoto(BufferedImage image, boolean preDithered) {
         if (image == null) {
             return;
         }
         photo = image;
+        photoDithered = preDithered;
         photoLabel.setText(null);
-        photoLabel.setIcon(new ImageIcon(LowFiDither.apply(cover(image, PHOTO_W - 2, PHOTO_H - 2))));
+        BufferedImage shown = preDithered
+                ? cover(image, PHOTO_W - 2, PHOTO_H - 2, true)
+                : LowFiDither.apply(cover(image, PHOTO_W - 2, PHOTO_H - 2));
+        photoLabel.setIcon(new ImageIcon(shown));
+    }
+
+    /** 目前這張是不是伺服器已抖色過的版本（測試用）。 */
+    public boolean photoPreDithered() {
+        return photoDithered;
     }
 
     public BufferedImage photo() {
@@ -179,14 +197,23 @@ public final class AboutPanel extends JPanel {
     }
 
     static BufferedImage cover(BufferedImage src, int w, int h) {
+        return cover(src, w, h, false);
+    }
+
+    /** {@code nearest} 為 true 時用最近鄰縮放（已抖色的圖不產生新的中間色）。 */
+    static BufferedImage cover(BufferedImage src, int w, int h, boolean nearest) {
         double scale = Math.max(w / (double) src.getWidth(), h / (double) src.getHeight());
         int sw = Math.max(w, (int) Math.round(src.getWidth() * scale));
         int sh = Math.max(h, (int) Math.round(src.getHeight() * scale));
         BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = out.createGraphics();
         try {
-            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-            g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, nearest
+                    ? RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR
+                    : RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            g.setRenderingHint(RenderingHints.KEY_RENDERING, nearest
+                    ? RenderingHints.VALUE_RENDER_SPEED
+                    : RenderingHints.VALUE_RENDER_QUALITY);
             g.setColor(Color.WHITE);
             g.fillRect(0, 0, w, h);
             int x = (w - sw) / 2;
