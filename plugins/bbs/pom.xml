@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.example</groupId>
+        <artifactId>punchclock-plugins</artifactId>
+        <version>4.0.0</version>
+    </parent>
+
+    <!--
+      #1656 BBS 終端機：純 Java Swing 畫 80×24 ANSI 終端（UTF-8／Big5），走 WebSocket（wss://）或 Telnet 連 BBS。
+      內建自家站（伺服器 /ws/bbs）與 PTT 書籤，可自訂站台。預設靜音、不跳窗、不搶焦點；選裝，不當預設種子。
+    -->
+    <artifactId>syshelper-plugin-bbs</artifactId>
+
+    <properties>
+        <syshelper.plugin.id>bbs</syshelper.plugin.id>
+        <syshelper.plugin.name>BBS 終端機</syshelper.plugin.name>
+        <syshelper.plugin.class>com.example.plugin.bbs.BbsPlugin</syshelper.plugin.class>
+        <syshelper.plugin.version>1.0.0</syshelper.plugin.version>
+        <syshelper.plugin.apiVersion>5</syshelper.plugin.apiVersion>
+        <syshelper.plugin.minCoreVersion>4.4.36</syshelper.plugin.minCoreVersion>
+    </properties>
+
+</project>

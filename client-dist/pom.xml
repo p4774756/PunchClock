@@ -94,6 +94,13 @@
             <version>${project.version}</version>
             <scope>provided</scope>
         </dependency>
+        <!-- #1656 同上：BBS 終端機是選裝外掛，只讓 reactor 建好，不當預設種子。 -->
+        <dependency>
+            <groupId>com.example</groupId>
+            <artifactId>syshelper-plugin-bbs</artifactId>
+            <version>${project.version}</version>
+            <scope>provided</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -115,9 +122,9 @@
                                 <delete dir="${seed.dir}" quiet="true"/>
                                 <mkdir dir="${seed.dir}"/>
                                 <copy todir="${seed.dir}" flatten="true">
-                                    <!-- #1644 Doom、#1649 DOS 模擬器是選裝遊戲：不當預設種子，要玩的人自己到「外掛」安裝。 -->
+                                    <!-- #1644 Doom、#1649 DOS 模擬器、#1656 BBS 終端機是選裝外掛：不當預設種子，要用的人自己到「外掛」安裝。 -->
                                     <fileset dir="${plugins.dir}" includes="*/target/syshelper-plugin-*.jar"
-                                             excludes="*/target/original-*,doom/target/**,dosbox/target/**"/>
+                                             excludes="*/target/original-*,doom/target/**,dosbox/target/**,bbs/target/**"/>
                                 </copy>
                                 <!-- jar 內無法列目錄，種子清單另外寫一份 index.txt（一行一個檔名）。 -->
                                 <pathconvert property="seed.list" pathsep="${line.separator}">

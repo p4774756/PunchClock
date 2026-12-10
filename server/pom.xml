@@ -75,6 +75,19 @@
                     <version>${project.version}</version>
                     <scope>test</scope>
                 </dependency>
+                <!-- #1656 BBS 終端機外掛連本機 /ws/bbs 的端到端截圖測試 -->
+                <dependency>
+                    <groupId>com.example</groupId>
+                    <artifactId>syshelper-plugin-bbs</artifactId>
+                    <version>${project.version}</version>
+                    <scope>test</scope>
+                </dependency>
+                <dependency>
+                    <groupId>com.example</groupId>
+                    <artifactId>punchclock-plugin-api</artifactId>
+                    <version>${project.version}</version>
+                    <scope>test</scope>
+                </dependency>
                 <!-- 下載頁版面測試用；打卡外掛拆出後 client 不再帶 Playwright -->
                 <dependency>
                     <groupId>com.microsoft.playwright</groupId>
@@ -114,6 +127,7 @@
                 <configuration>
                     <systemPropertyVariables>
                         <punchclock.illustrations.dir>${project.build.directory}/test-illustrations</punchclock.illustrations.dir>
+                        <punchclock.bbs.dir>${project.build.directory}/test-bbs</punchclock.bbs.dir>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>

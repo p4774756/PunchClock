@@ -1,0 +1,184 @@
+package com.example.server.bbs;
+
+import com.example.server.bbs.BbsStore.BbsException;
+import com.example.server.bbs.BbsStore.Post;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+
+public class BbsStoreTest {
+
+    @Rule
+    public TemporaryFolder tmp = new TemporaryFolder();
+
+    private final BbsTestSupport.Clock clock = new BbsTestSupport.Clock();
+
+    private BbsStore store(Path dir) {
+        return new BbsStore(dir, clock::get);
+    }
+
+    @Test
+    public void seedsFourDefaultBoards() throws Exception {
+        Path dir = tmp.newFolder("bbs").toPath();
+        BbsStore s = store(dir);
+        assertEquals(4, s.boards().size());
+        assertEquals("Talk", s.boards().get(0).name);
+        assertEquals("閒聊", s.boards().get(0).title);
+        assertEquals("Dev", s.boards().get(1).name);
+        assertEquals("Body", s.boards().get(2).name);
+        assertEquals("運動推拿", s.boards().get(2).title);
+        assertEquals("Test", s.boards().get(3).name);
+        assertTrue(Files.isRegularFile(dir.resolve("boards.json")));
+    }
+
+    @Test
+    public void postPushPinDeleteAndReload() throws Exception {
+        Path dir = tmp.newFolder("bbs").toPath();
+        BbsStore s = store(dir);
+        Post p = s.addPost("talk", "小明", "第一篇", "你好\r\n世界\n\n", "ip1");
+        assertEquals(1, p.id);
+        assertEquals("Talk", p.board);
+        assertEquals("你好\n世界", p.body);
+        clock.advance(BbsStore.POST_GAP_MS);
+        Post p2 = s.addPost("Talk", "小華", "Re: 第一篇", "推一個", "ip2");
+        assertEquals(2, p2.id);
+        s.addPush("Talk", 1, BbsStore.PUSH_UP, "小華", "讚", "ip2");
+        clock.advance(BbsStore.PUSH_GAP_MS);
+        s.addPush("Talk", 1, BbsStore.PUSH_UP, "小華", "再推", "ip2");
+        clock.advance(BbsStore.PUSH_GAP_MS);
+        s.addPush("Talk", 1, BbsStore.PUSH_DOWN, "小黑", "噓", "ip3");
+        s.addPush("Talk", 1, BbsStore.PUSH_NOTE, "小白", "補充", "ip4");
+        assertEquals(1, s.post("Talk", 1).score());
+        assertEquals(4, s.post("Talk", 1).pushes.size());
+        assertTrue(s.togglePin("Talk", 2));
+        assertEquals("置頂排第一", 2, s.posts("Talk").get(0).id);
+
+        BbsStore again = store(dir);
+        List<Post> posts = again.posts("Talk");
+        assertEquals(2, posts.size());
+        assertEquals(2, posts.get(0).id);
+        assertTrue(posts.get(0).pinned);
+        Post first = again.post("Talk", 1);
+        assertEquals(4, first.pushes.size());
+        assertEquals("噓", first.pushes.get(2).text);
+        assertEquals(BbsStore.PUSH_DOWN, first.pushes.get(2).type);
+
+        again.deletePost("Talk", 1);
+        assertNull(store(dir).post("Talk", 1));
+        clock.advance(BbsStore.POST_GAP_MS);
+        Post p3 = again.addPost("Talk", "小明", "第三篇", "編號不重複", "ip1");
+        assertEquals(3, p3.id);
+        try (java.util.stream.Stream<Path> files = Files.list(dir)) {
+            assertFalse("不留暫存檔", files.anyMatch(f -> f.getFileName().toString().endsWith(".tmp")));
+        }
+    }
+
+    @Test
+    public void rateLimitsPostsAndPushesPerSource() throws Exception {
+        BbsStore s = store(tmp.newFolder("bbs").toPath());
+        s.addPost("Test", "a", "t1", "b", "ip1");
+        try {
+            s.addPost("Test", "a", "t2", "b", "ip1");
+            fail("冷卻中不能再發");
+        } catch (BbsException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("發文太頻繁"));
+        }
+        s.addPost("Test", "b", "t2", "b", "ip2");
+        clock.advance(BbsStore.POST_GAP_MS);
+        s.addPost("Test", "a", "t3", "b", "ip1");
+
+        s.addPush("Test", 1, BbsStore.PUSH_UP, "a", "x", "ip1");
+        try {
+            s.addPush("Test", 1, BbsStore.PUSH_UP, "a", "y", "ip1");
+            fail("推文冷卻");
+        } catch (BbsException e) {
+            assertTrue(e.getMessage().contains("推文太頻繁"));
+        }
+        clock.advance(BbsStore.PUSH_GAP_MS);
+        s.addPush("Test", 1, BbsStore.PUSH_UP, "a", "y", "ip1");
+    }
+
+    @Test
+    public void dailyPostCapResetsAfterADay() throws Exception {
+        BbsStore s = store(tmp.newFolder("bbs").toPath());
+        for (int i = 0; i < BbsStore.POST_DAILY_MAX; i++) {
+            s.addPost("Test", "a", "t" + i, "b", "ip1");
+            clock.advance(BbsStore.POST_GAP_MS);
+        }
+        try {
+            s.addPost("Test", "a", "over", "b", "ip1");
+            fail("每日上限");
+        } catch (BbsException e) {
+            assertTrue(e.getMessage().contains("上限"));
+        }
+        clock.advance(BbsStore.DAY_MS);
+        assertNotNull(s.addPost("Test", "a", "next day", "b", "ip1"));
+    }
+
+    @Test
+    public void validatesLengthsAndCleansAnsi() throws Exception {
+        BbsStore s = store(tmp.newFolder("bbs").toPath());
+        expect(() -> s.addPost("Test", "a", "", "b", "x"), "標題");
+        expect(() -> s.addPost("Test", "a", "t", "   ", "x"), "內文");
+        StringBuilder longTitle = new StringBuilder();
+        for (int i = 0; i < 30; i++) {
+            longTitle.append('長');
+        }
+        expect(() -> s.addPost("Test", "a", longTitle.toString(), "b", "x"), "標題太長");
+        StringBuilder body = new StringBuilder();
+        for (int i = 0; i < BbsStore.BODY_MAX_CHARS + 1; i++) {
+            body.append('x');
+        }
+        expect(() -> s.addPost("Test", "a", "t", body.toString(), "x"), "內文太長");
+        expect(() -> s.addPost("Nope", "a", "t", "b", "x"), "看板不存在");
+        Post p = s.addPost("Test", "a", "\u001b[1;31m紅字標題", "內文\u001b[2J", "y");
+        assertEquals("[1;31m紅字標題", p.title);
+        assertFalse(p.body.contains("\u001b"));
+        StringBuilder longPush = new StringBuilder();
+        for (int i = 0; i < 30; i++) {
+            longPush.append('推');
+        }
+        expect(() -> s.addPush("Test", p.id, BbsStore.PUSH_UP, "a", longPush.toString(), "z"), "推文太長");
+        expect(() -> s.addPush("Test", p.id, "讚", "a", "x", "z"), "類型");
+        expect(() -> s.addPush("Test", 999, BbsStore.PUSH_UP, "a", "x", "z"), "刪除");
+    }
+
+    @Test
+    public void adminBoardManagement() throws Exception {
+        Path dir = tmp.newFolder("bbs").toPath();
+        BbsStore s = store(dir);
+        s.addBoard("Music", "音樂", "聽歌分享");
+        expect(() -> s.addBoard("music", "重複", ""), "同名");
+        expect(() -> s.addBoard("1bad", "壞", ""), "板名");
+        expect(() -> s.addBoard("Food", "", ""), "中文名稱");
+        s.editBoard("Music", "音樂欣賞", "好歌推薦");
+        BbsStore again = store(dir);
+        assertEquals(5, again.boards().size());
+        assertEquals("音樂欣賞", again.board("music").title);
+        assertEquals("好歌推薦", again.board("Music").description);
+    }
+
+    private interface Action {
+        void run() throws Exception;
+    }
+
+    private static void expect(Action a, String fragment) throws Exception {
+        try {
+            a.run();
+            fail("應該失敗：" + fragment);
+        } catch (BbsException e) {
+            assertTrue(e.getMessage() + " 應包含 " + fragment, e.getMessage().contains(fragment));
+        }
+    }
+}
