@@ -28,9 +28,8 @@ public class Issue274ScreenshotTest {
         List<BufferedImage> shots = new ArrayList<>();
         int w = ShellDimensions.DEFAULT_WIDTH;
         int h = ShellDimensions.DEFAULT_HEIGHT;
-        shots.add(AnimeShell.renderShellPreview(w, h, false));
+        shots.add(AnimeShell.renderShellPreview(w, h));
         shots.add(WindowChrome.renderHomePreview(w, h));
-        shots.add(AnimeShell.renderShellPreview(ShellDimensions.MINI_WIDTH, ShellDimensions.MINI_HEIGHT, true));
         for (int i = 0; i < shots.size(); i++) {
             ImageIO.write(shots.get(i), "png", OUT_DIR.resolve("shot-" + i + ".png").toFile());
         }

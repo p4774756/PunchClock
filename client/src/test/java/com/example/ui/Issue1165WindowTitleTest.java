@@ -17,6 +17,7 @@ import java.awt.Rectangle;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /** #1165：主視窗標題列顯示目前裝置 ID，並在變更時即時更新。 */
@@ -134,18 +135,14 @@ public class Issue1165WindowTitleTest {
             assertNotNull(bar);
             bar.doLayout();
             Component titleName = findNamed(bar, "punchclock.titleName");
-            Component collapse = findNamed(bar, "punchclock.titleCollapseGlyph");
             JButton close = findButton(frame, "關閉");
             JButton min = findButton(frame, "最小化");
             assertNotNull(titleName);
-            assertNotNull(collapse);
+            assertNull("▼ 收合三角已移除（#1640）", findNamed(bar, "punchclock.titleCollapseGlyph"));
             assertNotNull(close);
             assertNotNull(min);
             Rectangle barBounds = new Rectangle(0, 0, bar.getWidth(), bar.getHeight());
-            assertTrue("省略三角應留在標題列內", barBounds.contains(collapse.getBounds()));
-            assertTrue("關閉按鈕應留在標題列內",
-                    collapse.getX() + collapse.getWidth() <= close.getX()
-                            || barBounds.intersects(close.getBounds()));
+            assertTrue("關閉按鈕應留在標題列內", barBounds.intersects(close.getBounds()));
             assertTrue("最小化按鈕不可超出標題列右側",
                     min.getX() + min.getWidth() <= bar.getWidth() + 2);
             assertTrue("關閉按鈕不可超出標題列右側",

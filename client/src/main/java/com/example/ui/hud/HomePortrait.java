@@ -49,7 +49,7 @@ public final class HomePortrait implements WindowChrome.FramePortrait {
 
     @Override
     public void pressed() {
-        if (shell != null && shell.isHoldingHome() && !shell.isMiniMode()) {
+        if (shell != null && shell.isHoldingHome()) {
             shell.greet();
         }
     }

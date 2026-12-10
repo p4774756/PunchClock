@@ -35,15 +35,12 @@ public class ReadmeScreenshotTest {
         int w = 1100;
         int h = 760;
         writeJpeg(out.resolve("home.jpg"), WindowChrome.renderHomePreview(w, h), 0.88f);
-        writeJpeg(out.resolve("mini.jpg"),
-                AnimeShell.renderShellPreview(ShellDimensions.MINI_WIDTH, ShellDimensions.MINI_HEIGHT, true),
-                0.88f);
 
         int sw = ShellDimensions.DEFAULT_WIDTH;
         int sh = ShellDimensions.DEFAULT_HEIGHT;
-        writeJpeg(out.resolve("schedule.jpg"), AnimeShell.renderShellPreview(sw, sh, false, 1), 0.88f);
-        writeJpeg(out.resolve("friends.jpg"), AnimeShell.renderShellPreview(sw, sh, false, 2), 0.88f);
-        writeJpeg(out.resolve("log.jpg"), AnimeShell.renderShellPreview(sw, sh, false, 3), 0.88f);
+        writeJpeg(out.resolve("schedule.jpg"), AnimeShell.renderShellPreview(sw, sh, 1), 0.88f);
+        writeJpeg(out.resolve("friends.jpg"), AnimeShell.renderShellPreview(sw, sh, 2), 0.88f);
+        writeJpeg(out.resolve("log.jpg"), AnimeShell.renderShellPreview(sw, sh, 3), 0.88f);
 
         SwingUtilities.invokeAndWait(() -> {
             try {

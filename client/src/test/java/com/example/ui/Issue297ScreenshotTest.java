@@ -32,7 +32,7 @@ public class Issue297ScreenshotTest {
         Files.createDirectories(OUT);
         // #1368 主程式不帶插圖；沒下載任何一張時首頁是純色背景。
         writeIllustrationShot("home-empty-min.png", ShellDimensions.MIN_WIDTH, ShellDimensions.MIN_HEIGHT);
-        writeShellShot("tabs-enlarged.png", false);
+        writeShellShot("tabs-enlarged.png");
         writeHistoryShot("history-expanded.png");
     }
 
@@ -57,11 +57,10 @@ public class Issue297ScreenshotTest {
         });
     }
 
-    private static void writeShellShot(String name, boolean mini) throws Exception {
+    private static void writeShellShot(String name) throws Exception {
         BufferedImage image = AnimeShell.renderShellPreview(
-                mini ? ShellDimensions.MINI_WIDTH : ShellDimensions.DEFAULT_WIDTH,
-                mini ? ShellDimensions.MINI_HEIGHT : ShellDimensions.DEFAULT_HEIGHT,
-                mini);
+                ShellDimensions.DEFAULT_WIDTH,
+                ShellDimensions.DEFAULT_HEIGHT);
         write(name, image);
     }
 
