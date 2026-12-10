@@ -1,0 +1,670 @@
+package com.example.plugin.bbs;
+
+import com.example.plugin.PluginSettings;
+import com.example.ui.CandyButton;
+import com.example.ui.CandyTheme;
+import com.example.ui.UiFonts;
+
+import javax.swing.BorderFactory;
+import javax.swing.DefaultComboBoxModel;
+import javax.swing.DefaultListModel;
+import javax.swing.JComboBox;
+import javax.swing.JLabel;
+import javax.swing.JList;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextField;
+import javax.swing.ListSelectionModel;
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
+import java.awt.BorderLayout;
+import java.awt.CardLayout;
+import java.awt.Desktop;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
+import java.awt.Window;
+import java.awt.event.HierarchyEvent;
+import java.io.IOException;
+import java.net.URI;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+
+/**
+ * BBS 終端機分頁（#1656）：上方選站台、編碼與連線，中間 80×24 終端機，另有「站台管理」可新增／編輯／刪除自訂站台。
+ *
+ * <p>辦公室低調：完全靜音（不響 BEL）、不跳窗、不搶焦點（只有點畫面或按連線才拿鍵盤）；
+ * 不會自己連線。分頁看不到超過 {@link #HIDDEN_DISCONNECT_MS} 就自動斷線，外掛停止時立刻斷線並結束背景執行緒。
+ */
+final class BbsPanel extends JPanel {
+
+    static final String HINT = "點畫面開始操作　滾輪翻頁　Ctrl+Shift+V 貼上　點網址用瀏覽器開啟";
+    static final String IDLE_TEXT = "選擇站台後按「連線」\n預設是自家 BBS 站，也可以切換到 PTT 或自訂站台";
+    static final String CLOSED_TEXT = "已中斷連線\n按「連線」重新連線";
+    static final long HIDDEN_DISCONNECT_MS = 5L * 60L * 1000L;
+    static final long KEEPALIVE_CHECK_MS = 30_000L;
+    static final long KEEPALIVE_IDLE_MS = 60_000L;
+
+    /** 背景工作（外掛裡用核心的 runInBackground，測試裡可換掉）。 */
+    interface Background {
+        <T> void run(Callable<T> work, Consumer<? super T> onDone, Consumer<? super Throwable> onError);
+    }
+
+    /** 開連線（測試可換成假的）。 */
+    interface Connector {
+        Transport open(Site site, Transport.Listener listener) throws IOException;
+    }
+
+    static final Connector DEFAULT_CONNECTOR = (site, listener) -> site.isTelnet()
+            ? TelnetTransport.open(site.url, listener)
+            : WebSocketTransport.open(site.url, listener);
+
+    private final SiteStore sites;
+    private final Consumer<String> log;
+    private final Background background;
+    private final Connector connector;
+    private final TerminalBuffer buffer = new TerminalBuffer();
+    private final AnsiParser parser;
+    private final TerminalCanvas canvas;
+    private final ScheduledExecutorService io;
+
+    private final DefaultComboBoxModel<Site> siteModel = new DefaultComboBoxModel<>();
+    private final JComboBox<Site> siteBox = new JComboBox<>(siteModel);
+    private final JComboBox<String> encodingBox = new JComboBox<>(new String[] {"UTF-8", "Big5"});
+    private final CandyButton connectButton = new CandyButton("連線", CandyButton.Variant.PRIMARY, CandyButton.Size.SMALL);
+    private final CandyButton manageButton = new CandyButton("站台管理", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+    private final JLabel statusLabel = new JLabel("尚未連線");
+    private final CardLayout cards = new CardLayout();
+    private final JPanel center = new JPanel(cards);
+    private final SiteManager manager;
+    private final Timer hiddenTimer;
+
+    private volatile Transport transport;
+    private volatile long lastSend;
+    private Site connectedSite;
+    private int generation;
+    private boolean connecting;
+    private boolean hidden = true;
+    private boolean disposed;
+    private Consumer<String> urlOpener = BbsPanel::openInBrowser;
+
+    BbsPanel(PluginSettings settings, String cloudServerUrl, Consumer<String> log, Background background) {
+        this(new SiteStore(settings, cloudServerUrl), log, background, DEFAULT_CONNECTOR);
+    }
+
+    BbsPanel(SiteStore sites, Consumer<String> log, Background background, Connector connector) {
+        super(new BorderLayout(6, 6));
+        this.sites = sites;
+        this.log = log == null ? s -> { } : log;
+        this.background = background;
+        this.connector = connector;
+        this.io = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "bbs-io");
+            t.setDaemon(true);
+            return t;
+        });
+        this.parser = new AnsiParser(buffer, this::sendRaw);
+        this.canvas = new TerminalCanvas(buffer, this::sendRaw, this::sendText);
+        canvas.setUrlOpener(url -> urlOpener.accept(url));
+        canvas.setPlaceholder(IDLE_TEXT);
+        setOpaque(true);
+        setBackground(CandyTheme.PANEL);
+        setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+
+        Font font = UiFonts.chinesePlain(13);
+        JLabel siteLabel = new JLabel("站台");
+        siteLabel.setFont(font);
+        siteBox.setFont(font);
+        siteBox.setFocusable(false);
+        siteBox.setPrototypeDisplayValue(new Site("p", "自家 BBS 站（範例長度）", "wss://x", null, false));
+        JLabel encLabel = new JLabel("編碼");
+        encLabel.setFont(font);
+        encodingBox.setFont(UiFonts.latinPlain(13));
+        encodingBox.setFocusable(false);
+        encodingBox.setToolTipText("自家站用 UTF-8；PTT 等傳統 BBS 用 Big5");
+        connectButton.setFocusable(false);
+        manageButton.setFocusable(false);
+
+        JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        top.setOpaque(false);
+        top.add(siteLabel);
+        top.add(siteBox);
+        top.add(encLabel);
+        top.add(encodingBox);
+        top.add(connectButton);
+        top.add(manageButton);
+        add(top, BorderLayout.NORTH);
+
+        JPanel termWrap = new JPanel(new BorderLayout());
+        termWrap.setBackground(TerminalCanvas.DEFAULT_BG);
+        termWrap.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
+        termWrap.add(canvas, BorderLayout.CENTER);
+        manager = new SiteManager();
+        center.setOpaque(false);
+        center.add(termWrap, "term");
+        center.add(manager, "sites");
+        add(center, BorderLayout.CENTER);
+
+        statusLabel.setFont(font);
+        statusLabel.setForeground(CandyTheme.INK);
+        JLabel hint = new JLabel(HINT);
+        hint.setFont(UiFonts.chinesePlain(12));
+        hint.setForeground(CandyTheme.MUTED);
+        JPanel bottom = new JPanel(new BorderLayout(6, 0));
+        bottom.setOpaque(false);
+        bottom.add(statusLabel, BorderLayout.CENTER);
+        bottom.add(hint, BorderLayout.EAST);
+        add(bottom, BorderLayout.SOUTH);
+
+        reloadSites(sites.lastSiteId());
+        siteBox.addActionListener(e -> siteChanged());
+        encodingBox.addActionListener(e -> parser.setEncoding(AnsiParser.Encoding.parse((String) encodingBox.getSelectedItem())));
+        connectButton.addActionListener(e -> {
+            if (transport != null || connecting) {
+                disconnect("已中斷連線");
+            } else {
+                connect();
+            }
+        });
+        manageButton.addActionListener(e -> showManager(true));
+
+        hiddenTimer = new Timer((int) HIDDEN_DISCONNECT_MS, e -> {
+            if (hidden && transport != null) {
+                disconnect("分頁隱藏太久，已自動斷線");
+            }
+        });
+        hiddenTimer.setRepeats(false);
+        addHierarchyListener(e -> {
+            if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0) {
+                setHidden(!isShowing());
+            }
+        });
+        io.scheduleWithFixedDelay(this::keepAliveTick, KEEPALIVE_CHECK_MS, KEEPALIVE_CHECK_MS, TimeUnit.MILLISECONDS);
+        siteChanged();
+    }
+
+    // ---- 給測試 ----
+
+    TerminalBuffer buffer() {
+        return buffer;
+    }
+
+    TerminalCanvas canvas() {
+        return canvas;
+    }
+
+    AnsiParser parser() {
+        return parser;
+    }
+
+    JLabel statusLabel() {
+        return statusLabel;
+    }
+
+    boolean isConnected() {
+        return transport != null;
+    }
+
+    boolean ioTerminated(long millis) throws InterruptedException {
+        return io.awaitTermination(millis, TimeUnit.MILLISECONDS);
+    }
+
+    boolean hiddenTimerRunning() {
+        return hiddenTimer.isRunning();
+    }
+
+    void setUrlOpener(Consumer<String> opener) {
+        this.urlOpener = opener == null ? BbsPanel::openInBrowser : opener;
+    }
+
+    SiteManager manager() {
+        return manager;
+    }
+
+    JComboBox<Site> siteBox() {
+        return siteBox;
+    }
+
+    JComboBox<String> encodingBox() {
+        return encodingBox;
+    }
+
+    // ---- 站台 ----
+
+    private void reloadSites(String selectId) {
+        siteModel.removeAllElements();
+        Site select = null;
+        for (Site s : sites.all()) {
+            siteModel.addElement(s);
+            if (s.id.equals(selectId)) {
+                select = s;
+            }
+        }
+        if (select == null && siteModel.getSize() > 0) {
+            select = siteModel.getElementAt(0);
+        }
+        siteModel.setSelectedItem(select);
+    }
+
+    Site selectedSite() {
+        return (Site) siteModel.getSelectedItem();
+    }
+
+    void selectSite(String id) {
+        for (int i = 0; i < siteModel.getSize(); i++) {
+            if (siteModel.getElementAt(i).id.equals(id)) {
+                siteBox.setSelectedIndex(i);
+                return;
+            }
+        }
+    }
+
+    private void siteChanged() {
+        Site s = selectedSite();
+        if (s == null) {
+            return;
+        }
+        encodingBox.setSelectedItem(s.encoding.label);
+        parser.setEncoding(s.encoding);
+        siteBox.setToolTipText(s.url);
+        sites.rememberLast(s.id);
+    }
+
+    void showManager(boolean show) {
+        if (show) {
+            manager.refresh(selectedSite() == null ? null : selectedSite().id);
+        }
+        cards.show(center, show ? "sites" : "term");
+    }
+
+    // ---- 連線 ----
+
+    void connect() {
+        if (disposed) {
+            return;
+        }
+        Site site = selectedSite();
+        if (site == null) {
+            return;
+        }
+        disconnect(null);
+        showManager(false);
+        int gen = ++generation;
+        connecting = true;
+        connectButton.setText("中斷");
+        status("連線中：" + site.name + "…");
+        canvas.setPlaceholder("連線中…");
+        synchronized (buffer) {
+            buffer.reset();
+        }
+        parser.setEncoding(AnsiParser.Encoding.parse((String) encodingBox.getSelectedItem()));
+        Transport.Listener listener = new Transport.Listener() {
+            @Override
+            public void onBytes(byte[] data) {
+                if (gen == generation) {
+                    parser.feed(data);
+                    canvas.repaint();
+                }
+            }
+
+            @Override
+            public void onText(String text) {
+                if (gen == generation) {
+                    parser.feedText(text);
+                    canvas.repaint();
+                }
+            }
+
+            @Override
+            public void onClosed(String reason) {
+                SwingUtilities.invokeLater(() -> closedByPeer(gen, reason));
+            }
+        };
+        background.run(() -> connector.open(site, listener), t -> {
+            if (disposed || gen != generation) {
+                t.close();
+                return;
+            }
+            connecting = false;
+            transport = t;
+            connectedSite = site;
+            lastSend = System.currentTimeMillis();
+            canvas.setConnected(true);
+            status("已連線：" + site.name + "（" + encodingBox.getSelectedItem() + "）");
+            log.accept("BBS：已連線到 " + site.name);
+            Window w = SwingUtilities.getWindowAncestor(this);
+            if (isShowing() && w != null && w.isFocused()) {
+                canvas.requestFocusInWindow();
+            }
+            if (hidden) {
+                hiddenTimer.restart();
+            }
+        }, err -> {
+            if (gen != generation) {
+                return;
+            }
+            connecting = false;
+            connectButton.setText("連線");
+            String msg = err == null || err.getMessage() == null ? "無法連線" : err.getMessage();
+            status("連線失敗：" + msg);
+            canvas.setPlaceholder("連線失敗：" + msg + "\n請確認網路或換一個站台");
+            log.accept("BBS：連線 " + site.name + " 失敗（" + msg + "）");
+        });
+    }
+
+    private void closedByPeer(int gen, String reason) {
+        if (gen != generation) {
+            return;
+        }
+        Transport t = transport;
+        transport = null;
+        connecting = false;
+        connectButton.setText("連線");
+        canvas.setConnected(false);
+        canvas.setPlaceholder(CLOSED_TEXT);
+        status(reason == null ? "已中斷連線" : reason);
+        if (t != null && connectedSite != null) {
+            log.accept("BBS：與 " + connectedSite.name + " 的連線已結束");
+        }
+    }
+
+    /** 主動斷線；{@code reason} 為 {@code null} 時不改狀態列。 */
+    void disconnect(String reason) {
+        generation++;
+        connecting = false;
+        Transport t = transport;
+        transport = null;
+        hiddenTimer.stop();
+        if (t != null) {
+            io.execute(t::close);
+        }
+        connectButton.setText("連線");
+        canvas.setConnected(false);
+        if (reason != null) {
+            canvas.setPlaceholder(CLOSED_TEXT);
+            status(reason);
+        }
+    }
+
+    private void sendRaw(byte[] data) {
+        Transport t = transport;
+        if (t == null || data == null || data.length == 0) {
+            return;
+        }
+        lastSend = System.currentTimeMillis();
+        try {
+            io.execute(() -> {
+                try {
+                    t.send(data);
+                } catch (IOException e) {
+                    SwingUtilities.invokeLater(() -> status("送出失敗：" + e.getMessage()));
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            // 已停止
+        }
+    }
+
+    void sendText(String text) {
+        sendRaw(KeyEncoder.encode(text, parser.encoding()));
+    }
+
+    private void keepAliveTick() {
+        Transport t = transport;
+        if (t != null && System.currentTimeMillis() - lastSend >= KEEPALIVE_IDLE_MS) {
+            lastSend = System.currentTimeMillis();
+            t.keepAlive();
+        }
+    }
+
+    void setHidden(boolean h) {
+        hidden = h;
+        if (h && transport != null) {
+            hiddenTimer.restart();
+        } else {
+            hiddenTimer.stop();
+        }
+    }
+
+    /** 外掛停止：斷線、停計時器、結束背景執行緒。 */
+    void dispose() {
+        if (disposed) {
+            return;
+        }
+        disposed = true;
+        generation++;
+        hiddenTimer.stop();
+        Transport t = transport;
+        transport = null;
+        if (t != null) {
+            t.close();
+        }
+        io.shutdownNow();
+        canvas.setConnected(false);
+    }
+
+    private void status(String s) {
+        statusLabel.setText(s);
+    }
+
+    static void openInBrowser(String url) {
+        Thread t = new Thread(() -> {
+            try {
+                if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                    Desktop.getDesktop().browse(new URI(url));
+                }
+            } catch (Exception ignored) {
+                // 開不了就算了，不跳窗
+            }
+        }, "bbs-open-url");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    // ---- 站台管理 ----
+
+    /** 站台管理（內嵌在分頁裡，不另外跳視窗）。 */
+    final class SiteManager extends JPanel {
+        private final DefaultListModel<Site> model = new DefaultListModel<>();
+        private final JList<Site> list = new JList<>(model);
+        private final JTextField nameField = new JTextField(24);
+        private final JTextField urlField = new JTextField(32);
+        private final JComboBox<String> encField = new JComboBox<>(new String[] {"UTF-8", "Big5"});
+        private final JLabel note = new JLabel(" ");
+        private final CandyButton addButton = new CandyButton("新增站台", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+        private final CandyButton saveButton = new CandyButton("儲存", CandyButton.Variant.PRIMARY, CandyButton.Size.SMALL);
+        private final CandyButton deleteButton = new CandyButton("刪除", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+        private final CandyButton backButton = new CandyButton("回到終端機", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+        private String editingId;
+
+        SiteManager() {
+            super(new BorderLayout(8, 8));
+            setOpaque(false);
+            Font font = UiFonts.chinesePlain(13);
+            list.setFont(font);
+            list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+            list.addListSelectionListener(e -> {
+                if (!e.getValueIsAdjusting()) {
+                    fill(list.getSelectedValue());
+                }
+            });
+            JScrollPane scroll = new JScrollPane(list);
+            scroll.setPreferredSize(new Dimension(200, 200));
+            JLabel listTitle = new JLabel("站台書籤");
+            listTitle.setFont(UiFonts.chineseBold(12));
+            JPanel left = new JPanel(new BorderLayout(0, 6));
+            left.setOpaque(false);
+            left.add(listTitle, BorderLayout.NORTH);
+            left.add(scroll, BorderLayout.CENTER);
+            add(left, BorderLayout.WEST);
+
+            nameField.setFont(font);
+            urlField.setFont(UiFonts.latinPlain(13));
+            encField.setFont(UiFonts.latinPlain(13));
+            note.setFont(font);
+            note.setForeground(CandyTheme.MUTED);
+            JPanel form = new JPanel(new GridBagLayout());
+            form.setOpaque(false);
+            GridBagConstraints c = new GridBagConstraints();
+            c.insets = new Insets(4, 4, 4, 4);
+            c.anchor = GridBagConstraints.WEST;
+            addRow(form, c, 0, "名稱", nameField);
+            addRow(form, c, 1, "網址", urlField);
+            addRow(form, c, 2, "編碼", encField);
+            JLabel example = new JLabel("例：wss://ws.ptt.cc/bbs、telnet://bbs.example.org:23");
+            example.setFont(UiFonts.chinesePlain(12));
+            example.setForeground(CandyTheme.MUTED);
+            c.gridx = 1;
+            c.gridy = 3;
+            form.add(example, c);
+            c.gridy = 4;
+            form.add(note, c);
+            JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+            buttons.setOpaque(false);
+            buttons.add(addButton);
+            buttons.add(saveButton);
+            buttons.add(deleteButton);
+            buttons.add(backButton);
+            c.gridy = 5;
+            form.add(buttons, c);
+            JPanel formWrap = new JPanel(new BorderLayout());
+            formWrap.setOpaque(false);
+            formWrap.add(form, BorderLayout.NORTH);
+            add(formWrap, BorderLayout.CENTER);
+
+            addButton.addActionListener(e -> {
+                list.clearSelection();
+                editingId = null;
+                nameField.setText("");
+                urlField.setText("wss://");
+                encField.setSelectedItem("UTF-8");
+                setEditable(true);
+                note("輸入名稱與網址後按「儲存」");
+            });
+            saveButton.addActionListener(e -> save());
+            deleteButton.addActionListener(e -> delete());
+            backButton.addActionListener(e -> showManager(false));
+        }
+
+        private void addRow(JPanel form, GridBagConstraints c, int row, String label, java.awt.Component field) {
+            JLabel l = new JLabel(label);
+            l.setFont(UiFonts.chinesePlain(13));
+            c.gridx = 0;
+            c.gridy = row;
+            c.fill = GridBagConstraints.NONE;
+            form.add(l, c);
+            c.gridx = 1;
+            c.fill = GridBagConstraints.HORIZONTAL;
+            form.add(field, c);
+            c.fill = GridBagConstraints.NONE;
+        }
+
+        void refresh(String selectId) {
+            model.clear();
+            int sel = -1;
+            List<Site> all = sites.all();
+            for (int i = 0; i < all.size(); i++) {
+                model.addElement(all.get(i));
+                if (all.get(i).id.equals(selectId)) {
+                    sel = i;
+                }
+            }
+            if (sel >= 0) {
+                list.setSelectedIndex(sel);
+            } else {
+                fill(null);
+            }
+        }
+
+        private void fill(Site s) {
+            if (s == null) {
+                editingId = null;
+                nameField.setText("");
+                urlField.setText("");
+                setEditable(true);
+                deleteButton.setEnabled(false);
+                return;
+            }
+            editingId = s.builtIn ? null : s.id;
+            nameField.setText(s.name);
+            urlField.setText(s.url);
+            encField.setSelectedItem(s.encoding.label);
+            setEditable(!s.builtIn);
+            deleteButton.setEnabled(!s.builtIn);
+            note(s.builtIn ? "內建站台不能修改或刪除；連線時可在上方切換編碼" : " ");
+        }
+
+        private void setEditable(boolean on) {
+            nameField.setEditable(on);
+            urlField.setEditable(on);
+            encField.setEnabled(on);
+            saveButton.setEnabled(on);
+        }
+
+        private void note(String s) {
+            note.setText(s);
+        }
+
+        void save() {
+            AnsiParser.Encoding enc = AnsiParser.Encoding.parse((String) encField.getSelectedItem());
+            try {
+                Site s = editingId == null
+                        ? sites.add(nameField.getText(), urlField.getText(), enc)
+                        : sites.update(editingId, nameField.getText(), urlField.getText(), enc);
+                reloadSites(s.id);
+                refresh(s.id);
+                note("已儲存「" + s.name + "」");
+            } catch (IllegalArgumentException e) {
+                note(e.getMessage());
+            } catch (IOException e) {
+                note("儲存失敗：" + e.getMessage());
+            }
+        }
+
+        void delete() {
+            Site s = list.getSelectedValue();
+            if (s == null || s.builtIn) {
+                return;
+            }
+            try {
+                sites.remove(s.id);
+                reloadSites(SiteStore.SELF_ID);
+                refresh(SiteStore.SELF_ID);
+                note("已刪除「" + s.name + "」");
+            } catch (IOException e) {
+                note("刪除失敗：" + e.getMessage());
+            }
+        }
+
+        JTextField nameField() {
+            return nameField;
+        }
+
+        JTextField urlField() {
+            return urlField;
+        }
+
+        JComboBox<String> encField() {
+            return encField;
+        }
+
+        JList<Site> siteList() {
+            return list;
+        }
+
+        String noteText() {
+            return note.getText();
+        }
+
+        void startNew() {
+            addButton.doClick();
+        }
+    }
+}

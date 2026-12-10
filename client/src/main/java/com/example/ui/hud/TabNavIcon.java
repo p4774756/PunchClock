@@ -181,6 +181,7 @@ final class TabNavIcon {
         putBoth(map, "candlestick", candlestick());
         putBoth(map, "gamepad", gamepad());
         putBoth(map, "dos-prompt", dosPrompt());
+        putBoth(map, "terminal", terminal());
         return Map.copyOf(map);
     }
 
@@ -209,6 +210,8 @@ final class TabNavIcon {
                 return "gamepad";
             case "dosbox":
                 return "dos-prompt";
+            case "bbs":
+                return "terminal";
             default:
                 return "plugin";
         }
@@ -311,6 +314,27 @@ final class TabNavIcon {
                 "..kwwwwwkdwwwddk",
                 "..kkkkkkkddddddk",
                 "........kkkkkkk.",
+                "................",
+                "................");
+    }
+
+    /** #1656 BBS 終端機：有標題列的終端機視窗，裡面是 &gt;_ 提示字元。 */
+    private static String[] terminal() {
+        return rows(
+                "................",
+                "................",
+                ".kkkkkkkkkkkkkk.",
+                ".kmmmmmmmmmmmmk.",
+                ".kmwmwmwmmmmmmk.",
+                ".kkkkkkkkkkkkkk.",
+                ".kddddddddddddk.",
+                ".kdwddddddddddk.",
+                ".kddwdddddddddk.",
+                ".kdddwddddddddk.",
+                ".kddwdddddddddk.",
+                ".kdwddwwwwddddk.",
+                ".kddddddddddddk.",
+                ".kkkkkkkkkkkkkk.",
                 "................",
                 "................");
     }

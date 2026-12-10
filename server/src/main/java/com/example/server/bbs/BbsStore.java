@@ -1,0 +1,558 @@
+package com.example.server.bbs;
+
+import com.example.server.store.StorageLocation;
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.reflect.TypeToken;
+
+import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.LongSupplier;
+import java.util.logging.Logger;
+import java.util.regex.Pattern;
+
+/**
+ * 迷你 BBS（#1656）的看板、文章與推文。存在 {@code /var/data/bbs}（Render 永久磁碟），
+ * 本機用 {@code -Dpunchclock.bbs.dir} 或環境變數 {@code BBS_STORAGE_DIR} 指定，沒有就放家目錄。
+ *
+ * <p>{@code boards.json} 記看板清單，{@code board-<看板>.json} 記該板文章與推文，每次變更都先寫暫存檔再原子改名。
+ * 發文、推文有冷卻時間與每日上限（以連線來源為單位），防機器人洗版。
+ */
+public final class BbsStore {
+
+    private static final Logger LOG = Logger.getLogger(BbsStore.class.getName());
+    private static final Path PERSISTENT_ROOT = Paths.get("/var/data");
+    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().setPrettyPrinting().create();
+    private static final Pattern BOARD_NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_-]{1,11}");
+
+    public static final int TITLE_MAX_WIDTH = 44;
+    public static final int BODY_MAX_CHARS = 4000;
+    public static final int BODY_MAX_LINES = 200;
+    public static final int PUSH_MAX_WIDTH = 48;
+    public static final int BOARD_TITLE_MAX_WIDTH = 30;
+    public static final int POSTS_PER_BOARD_MAX = 1000;
+    public static final int BOARDS_MAX = 40;
+    public static final long POST_GAP_MS = 30_000L;
+    public static final long PUSH_GAP_MS = 5_000L;
+    public static final int POST_DAILY_MAX = 30;
+    public static final int PUSH_DAILY_MAX = 200;
+    static final long DAY_MS = 24L * 60L * 60L * 1000L;
+
+    public static final String PUSH_UP = "推";
+    public static final String PUSH_DOWN = "噓";
+    public static final String PUSH_NOTE = "→";
+
+    /** 預設看板：英文板名＋中文敘述。 */
+    static final String[][] DEFAULT_BOARDS = {
+            {"Talk", "閒聊", "隨意聊天、心情分享"},
+            {"Dev", "工程師", "程式、工具與技術討論"},
+            {"Body", "運動推拿", "重訓、伸展與放鬆保養"},
+            {"Test", "測試", "測試發文與推文"},
+    };
+
+    /** 看板。 */
+    public static final class Board {
+        public String name;
+        public String title;
+        public String description;
+        public long createdAt;
+        public int nextId = 1;
+
+        Board copy() {
+            Board b = new Board();
+            b.name = name;
+            b.title = title;
+            b.description = description;
+            b.createdAt = createdAt;
+            b.nextId = nextId;
+            return b;
+        }
+    }
+
+    /** 一則推文（推／噓／→）。 */
+    public static final class Push {
+        public String type;
+        public String author;
+        public String text;
+        public long at;
+    }
+
+    /** 文章。 */
+    public static final class Post {
+        public int id;
+        public String board;
+        public String author;
+        public String title;
+        public String body;
+        public long createdAt;
+        public boolean pinned;
+        public List<Push> pushes = new ArrayList<>();
+
+        /** 推減噓（→ 不算）。 */
+        public int score() {
+            int s = 0;
+            for (Push p : pushes) {
+                if (PUSH_UP.equals(p.type)) {
+                    s++;
+                } else if (PUSH_DOWN.equals(p.type)) {
+                    s--;
+                }
+            }
+            return s;
+        }
+
+        Post copy() {
+            Post p = new Post();
+            p.id = id;
+            p.board = board;
+            p.author = author;
+            p.title = title;
+            p.body = body;
+            p.createdAt = createdAt;
+            p.pinned = pinned;
+            p.pushes = new ArrayList<>(pushes);
+            return p;
+        }
+    }
+
+    /** 寫入失敗或不允許時丟出，訊息直接顯示給使用者。 */
+    public static final class BbsException extends Exception {
+        private static final long serialVersionUID = 1L;
+
+        public BbsException(String message) {
+            super(message);
+        }
+    }
+
+    private final Path directory;
+    private final LongSupplier clock;
+    private final List<Board> boards = new ArrayList<>();
+    private final Map<String, List<Post>> posts = new HashMap<>();
+    private final Map<String, Deque<Long>> postLog = new HashMap<>();
+    private final Map<String, Deque<Long>> pushLog = new HashMap<>();
+
+    public BbsStore() {
+        this(defaultDirectory(), System::currentTimeMillis);
+    }
+
+    public BbsStore(Path directory, LongSupplier clock) {
+        this.directory = directory;
+        this.clock = clock == null ? System::currentTimeMillis : clock;
+        load();
+    }
+
+    public static Path defaultDirectory() {
+        String home = System.getProperty("user.home", ".");
+        Path dir = StorageLocation.resolve(
+                System.getProperty("punchclock.bbs.dir"),
+                System.getenv("BBS_STORAGE_DIR"),
+                Files.isDirectory(PERSISTENT_ROOT),
+                PERSISTENT_ROOT.resolve("bbs"),
+                Paths.get(home, ".punchclock", "bbs"));
+        LOG.info("BBS 資料目錄：" + dir);
+        return dir;
+    }
+
+    public Path directory() {
+        return directory;
+    }
+
+    // ---- 讀取 ----
+
+    public synchronized List<Board> boards() {
+        List<Board> out = new ArrayList<>();
+        for (Board b : boards) {
+            out.add(b.copy());
+        }
+        return out;
+    }
+
+    public synchronized Board board(String name) {
+        Board b = find(name);
+        return b == null ? null : b.copy();
+    }
+
+    /** 置頂文章排最前面，其他依編號由舊到新（跟 BBS 一樣新文在下面）。 */
+    public synchronized List<Post> posts(String board) {
+        List<Post> list = posts.get(key(board));
+        List<Post> out = new ArrayList<>();
+        if (list == null) {
+            return out;
+        }
+        for (Post p : list) {
+            if (p.pinned) {
+                out.add(p.copy());
+            }
+        }
+        for (Post p : list) {
+            if (!p.pinned) {
+                out.add(p.copy());
+            }
+        }
+        return out;
+    }
+
+    public synchronized Post post(String board, int id) {
+        Post p = findPost(board, id);
+        return p == null ? null : p.copy();
+    }
+
+    public synchronized int postCount(String board) {
+        List<Post> list = posts.get(key(board));
+        return list == null ? 0 : list.size();
+    }
+
+    public synchronized int totalPosts() {
+        int n = 0;
+        for (List<Post> l : posts.values()) {
+            n += l.size();
+        }
+        return n;
+    }
+
+    // ---- 寫入 ----
+
+    public synchronized Post addPost(String board, String author, String title, String body, String source)
+            throws BbsException {
+        Board b = find(board);
+        if (b == null) {
+            throw new BbsException("看板不存在");
+        }
+        String t = BbsText.clean(title, false).trim();
+        String text = normalizeBody(body);
+        if (t.isEmpty()) {
+            throw new BbsException("標題不可空白");
+        }
+        if (BbsText.width(t) > TITLE_MAX_WIDTH) {
+            throw new BbsException("標題太長（最多 " + TITLE_MAX_WIDTH / 2 + " 個中文字）");
+        }
+        if (text.trim().isEmpty()) {
+            throw new BbsException("內文不可空白");
+        }
+        if (text.length() > BODY_MAX_CHARS || text.split("\n", -1).length > BODY_MAX_LINES) {
+            throw new BbsException("內文太長（最多 " + BODY_MAX_CHARS + " 字、" + BODY_MAX_LINES + " 行）");
+        }
+        long now = clock.getAsLong();
+        checkRate(postLog, source, now, POST_GAP_MS, POST_DAILY_MAX, "發文");
+        Post p = new Post();
+        p.id = b.nextId++;
+        p.board = b.name;
+        p.author = author;
+        p.title = t;
+        p.body = text;
+        p.createdAt = now;
+        List<Post> list = posts.computeIfAbsent(key(b.name), k -> new ArrayList<>());
+        list.add(p);
+        trim(list);
+        saveBoard(b.name);
+        saveBoards();
+        record(postLog, source, now);
+        return p.copy();
+    }
+
+    public synchronized Post addPush(String board, int id, String type, String author, String text, String source)
+            throws BbsException {
+        Post p = findPost(board, id);
+        if (p == null) {
+            throw new BbsException("文章已被刪除");
+        }
+        if (!PUSH_UP.equals(type) && !PUSH_DOWN.equals(type) && !PUSH_NOTE.equals(type)) {
+            throw new BbsException("推文類型錯誤");
+        }
+        String t = BbsText.clean(text, false).trim();
+        if (t.isEmpty()) {
+            throw new BbsException("推文內容不可空白");
+        }
+        if (BbsText.width(t) > PUSH_MAX_WIDTH) {
+            throw new BbsException("推文太長");
+        }
+        long now = clock.getAsLong();
+        checkRate(pushLog, source, now, PUSH_GAP_MS, PUSH_DAILY_MAX, "推文");
+        Push push = new Push();
+        push.type = type;
+        push.author = author;
+        push.text = t;
+        push.at = now;
+        p.pushes.add(push);
+        saveBoard(p.board);
+        record(pushLog, source, now);
+        return p.copy();
+    }
+
+    public synchronized void deletePost(String board, int id) throws BbsException {
+        List<Post> list = posts.get(key(board));
+        Post p = findPost(board, id);
+        if (list == null || p == null) {
+            throw new BbsException("文章不存在");
+        }
+        list.remove(p);
+        saveBoard(p.board);
+    }
+
+    public synchronized boolean togglePin(String board, int id) throws BbsException {
+        Post p = findPost(board, id);
+        if (p == null) {
+            throw new BbsException("文章不存在");
+        }
+        p.pinned = !p.pinned;
+        saveBoard(p.board);
+        return p.pinned;
+    }
+
+    public synchronized Board addBoard(String name, String title, String description) throws BbsException {
+        String n = name == null ? "" : name.trim();
+        if (!BOARD_NAME.matcher(n).matches()) {
+            throw new BbsException("板名限英文開頭、2～12 個英數字");
+        }
+        if (find(n) != null) {
+            throw new BbsException("已有同名看板");
+        }
+        if (boards.size() >= BOARDS_MAX) {
+            throw new BbsException("看板數量已達上限");
+        }
+        String t = BbsText.clean(title, false).trim();
+        if (t.isEmpty() || BbsText.width(t) > 12) {
+            throw new BbsException("中文名稱 1～6 個中文字");
+        }
+        Board b = new Board();
+        b.name = n;
+        b.title = t;
+        b.description = BbsText.truncate(BbsText.clean(description, false).trim(), BOARD_TITLE_MAX_WIDTH);
+        b.createdAt = clock.getAsLong();
+        boards.add(b);
+        posts.put(key(n), new ArrayList<>());
+        saveBoards();
+        saveBoard(n);
+        return b.copy();
+    }
+
+    public synchronized void editBoard(String name, String title, String description) throws BbsException {
+        Board b = find(name);
+        if (b == null) {
+            throw new BbsException("看板不存在");
+        }
+        String t = BbsText.clean(title, false).trim();
+        if (!t.isEmpty()) {
+            if (BbsText.width(t) > 12) {
+                throw new BbsException("中文名稱 1～6 個中文字");
+            }
+            b.title = t;
+        }
+        if (description != null) {
+            b.description = BbsText.truncate(BbsText.clean(description, false).trim(), BOARD_TITLE_MAX_WIDTH);
+        }
+        saveBoards();
+    }
+
+    // ---- 頻率限制 ----
+
+    private void checkRate(Map<String, Deque<Long>> log, String source, long now, long gap, int daily, String what)
+            throws BbsException {
+        Deque<Long> q = log.get(sourceKey(source));
+        if (q == null) {
+            return;
+        }
+        while (!q.isEmpty() && now - q.peekFirst() >= DAY_MS) {
+            q.pollFirst();
+        }
+        if (!q.isEmpty() && now - q.peekLast() < gap) {
+            long wait = (gap - (now - q.peekLast()) + 999) / 1000;
+            throw new BbsException(what + "太頻繁，請 " + wait + " 秒後再試");
+        }
+        if (q.size() >= daily) {
+            throw new BbsException("今天" + what + "次數已達上限");
+        }
+    }
+
+    private static void record(Map<String, Deque<Long>> log, String source, long now) {
+        log.computeIfAbsent(sourceKey(source), k -> new ArrayDeque<>()).addLast(now);
+        if (log.size() > 5000) {
+            log.clear();
+        }
+    }
+
+    private static String sourceKey(String source) {
+        return source == null || source.isBlank() ? "?" : source;
+    }
+
+    // ---- 內部 ----
+
+    static String normalizeBody(String body) {
+        String b = body == null ? "" : body.replace("\r\n", "\n").replace('\r', '\n');
+        b = BbsText.clean(b, true);
+        // 去掉結尾多餘空行
+        int end = b.length();
+        while (end > 0 && (b.charAt(end - 1) == '\n' || b.charAt(end - 1) == ' ')) {
+            end--;
+        }
+        return b.substring(0, end);
+    }
+
+    private void trim(List<Post> list) {
+        while (list.size() > POSTS_PER_BOARD_MAX) {
+            int idx = -1;
+            for (int i = 0; i < list.size(); i++) {
+                if (!list.get(i).pinned) {
+                    idx = i;
+                    break;
+                }
+            }
+            if (idx < 0) {
+                return;
+            }
+            list.remove(idx);
+        }
+    }
+
+    private Board find(String name) {
+        if (name == null) {
+            return null;
+        }
+        for (Board b : boards) {
+            if (b.name.equalsIgnoreCase(name)) {
+                return b;
+            }
+        }
+        return null;
+    }
+
+    private Post findPost(String board, int id) {
+        List<Post> list = posts.get(key(board));
+        if (list == null) {
+            return null;
+        }
+        for (Post p : list) {
+            if (p.id == id) {
+                return p;
+            }
+        }
+        return null;
+    }
+
+    private static String key(String board) {
+        return board == null ? "" : board.toLowerCase(Locale.ROOT);
+    }
+
+    private void load() {
+        boards.clear();
+        posts.clear();
+        Path file = directory.resolve("boards.json");
+        List<Board> loaded = null;
+        if (Files.isRegularFile(file)) {
+            try (Reader r = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+                loaded = GSON.fromJson(r, new TypeToken<List<Board>>() { }.getType());
+            } catch (IOException | RuntimeException e) {
+                LOG.warning("BBS 看板清單讀取失敗：" + e);
+            }
+        }
+        if (loaded == null || loaded.isEmpty()) {
+            long now = clock.getAsLong();
+            for (String[] d : DEFAULT_BOARDS) {
+                Board b = new Board();
+                b.name = d[0];
+                b.title = d[1];
+                b.description = d[2];
+                b.createdAt = now;
+                boards.add(b);
+            }
+            try {
+                saveBoards();
+            } catch (BbsException e) {
+                LOG.warning(e.getMessage());
+            }
+        } else {
+            for (Board b : loaded) {
+                if (b != null && b.name != null && BOARD_NAME.matcher(b.name).matches() && find(b.name) == null) {
+                    boards.add(b);
+                }
+            }
+        }
+        for (Board b : boards) {
+            List<Post> list = new ArrayList<>();
+            Path pf = boardFile(b.name);
+            if (Files.isRegularFile(pf)) {
+                try (Reader r = Files.newBufferedReader(pf, StandardCharsets.UTF_8)) {
+                    List<Post> l = GSON.fromJson(r, new TypeToken<List<Post>>() { }.getType());
+                    if (l != null) {
+                        for (Post p : l) {
+                            if (p != null) {
+                                if (p.pushes == null) {
+                                    p.pushes = new ArrayList<>();
+                                }
+                                p.board = b.name;
+                                list.add(p);
+                                b.nextId = Math.max(b.nextId, p.id + 1);
+                            }
+                        }
+                    }
+                } catch (IOException | RuntimeException e) {
+                    LOG.warning("BBS 看板 " + b.name + " 讀取失敗：" + e);
+                }
+            }
+            posts.put(key(b.name), list);
+        }
+    }
+
+    private Path boardFile(String name) {
+        return directory.resolve("board-" + name.toLowerCase(Locale.ROOT) + ".json");
+    }
+
+    private void saveBoards() throws BbsException {
+        write(directory.resolve("boards.json"), GSON.toJson(boards));
+    }
+
+    private void saveBoard(String name) throws BbsException {
+        List<Post> list = posts.get(key(name));
+        write(boardFile(name), GSON.toJson(list == null ? Collections.emptyList() : list));
+    }
+
+    private void write(Path dest, String json) throws BbsException {
+        try {
+            Files.createDirectories(directory);
+            Path tmp = Files.createTempFile(directory, "." + dest.getFileName() + "-", ".tmp");
+            try {
+                try (Writer w = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
+                    w.write(json);
+                }
+                try {
+                    Files.move(tmp, dest, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                } catch (AtomicMoveNotSupportedException ex) {
+                    Files.move(tmp, dest, StandardCopyOption.REPLACE_EXISTING);
+                }
+                tmp = null;
+            } finally {
+                if (tmp != null) {
+                    Files.deleteIfExists(tmp);
+                }
+            }
+        } catch (IOException e) {
+            LOG.warning("BBS 寫入失敗：" + e);
+            throw new BbsException("儲存失敗，請稍後再試");
+        }
+    }
+
+    /** 測試用：目前記錄中的看板名稱。 */
+    synchronized Map<String, Integer> postCounts() {
+        Map<String, Integer> m = new LinkedHashMap<>();
+        for (Board b : boards) {
+            m.put(b.name, postCount(b.name));
+        }
+        return m;
+    }
+}
