@@ -180,6 +180,7 @@ final class TabNavIcon {
         putBoth(map, "acupoint", acupoint());
         putBoth(map, "candlestick", candlestick());
         putBoth(map, "gamepad", gamepad());
+        putBoth(map, "dos-prompt", dosPrompt());
         return Map.copyOf(map);
     }
 
@@ -208,6 +209,8 @@ final class TabNavIcon {
                 return "candlestick";
             case "doom":
                 return "gamepad";
+            case "dosbox":
+                return "dos-prompt";
             default:
                 return "plugin";
         }
@@ -311,6 +314,27 @@ final class TabNavIcon {
                 "..kkkkkkkddddddk",
                 "........kkkkkkk.",
                 "................",
+                "................");
+    }
+
+    /** #1649 DOS 模擬器：小螢幕上的 C:\> 提示字元與游標。 */
+    private static String[] dosPrompt() {
+        return rows(
+                "................",
+                ".kkkkkkkkkkkkkk.",
+                ".kddddddddddddk.",
+                ".kdkkkkkkkkkkdk.",
+                ".kdkwwkkkkkkkdk.",
+                ".kdkwkkwkkwkkdk.",
+                ".kdkwkkkwkkwkdk.",
+                ".kdkwwkwkkwkkdk.",
+                ".kdkkkkkkkkkkdk.",
+                ".kdkwwwkkkkkkdk.",
+                ".kdkkkkkkkkkkdk.",
+                ".kddddddddddddk.",
+                ".kkkkkkkkkkkkkk.",
+                "......kmmk......",
+                "....kkkkkkkk....",
                 "................");
     }
 

@@ -21,6 +21,7 @@ COPY plugins/peer-transfer/pom.xml plugins/peer-transfer/pom.xml
 COPY plugins/acupoints/pom.xml plugins/acupoints/pom.xml
 COPY plugins/quote/pom.xml plugins/quote/pom.xml
 COPY plugins/doom/pom.xml plugins/doom/pom.xml
+COPY plugins/dosbox/pom.xml plugins/dosbox/pom.xml
 COPY client-dist/pom.xml client-dist/pom.xml
 COPY server/pom.xml server/pom.xml
 COPY server/src server/src

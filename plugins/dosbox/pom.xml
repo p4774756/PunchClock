@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.example</groupId>
+        <artifactId>punchclock-plugins</artifactId>
+        <version>4.0.0</version>
+    </parent>
+
+    <!--
+      #1649 DOS 模擬器：內含修改過的 jDOSBox（GPL-2.0，src/main/java/jdos，來源與修改見 META-INF/NOTICE-dosbox.txt），
+      純 Java、不帶原生檔也不帶任何遊戲。預設靜音、分頁看不到就暫停。
+      本模組（含外掛自己的程式碼）依 GPL-2.0 散布，授權全文見 LICENSE-jdosbox-GPL-2.0.txt。
+    -->
+    <artifactId>syshelper-plugin-dosbox</artifactId>
+
+    <properties>
+        <syshelper.plugin.id>dosbox</syshelper.plugin.id>
+        <syshelper.plugin.name>DOS 模擬器</syshelper.plugin.name>
+        <syshelper.plugin.class>com.example.plugin.dosbox.DosPlugin</syshelper.plugin.class>
+        <syshelper.plugin.version>1.0.0</syshelper.plugin.version>
+        <syshelper.plugin.apiVersion>5</syshelper.plugin.apiVersion>
+        <syshelper.plugin.minCoreVersion>4.4.36</syshelper.plugin.minCoreVersion>
+    </properties>
+
+    <build>
+        <plugins>
+            <!-- jDOSBox 是大量自動轉寫的 C++ 移植碼：不留除錯資訊（jar 小約 0.4 MB）、不印一堆舊式寫法警告。 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+                <configuration>
+                    <debug>false</debug>
+                    <showWarnings>false</showWarnings>
+                    <showDeprecation>false</showDeprecation>
+                    <compilerArgs>
+                        <arg>-g:none</arg>
+                        <arg>-nowarn</arg>
+                        <arg>-Xlint:none</arg>
+                    </compilerArgs>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+</project>
