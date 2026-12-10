@@ -327,7 +327,7 @@ final class DosPanel extends JPanel {
         s.engine.setMuted(!soundBox.isSelected());
         s.engine.setPaused(hidden || userPaused);
         s.engine.start(new String[] {"-applet", "-conf", confFile.toAbsolutePath().toString()}, display(s));
-        status(program == null ? "DOS 命令列執行中" : program + " 執行中");
+        status(program == null ? "DOS 命令列執行中" : "DOS 執行中（已啟動 " + program + "）");
         updateButtons();
         if (isShowing()) {
             screen.requestFocusInWindow();

@@ -221,7 +221,8 @@ jobs:
       - name: Package core and plugins
         if: always() && steps.select.outputs.run_windows == 'true'
         run: |
-          mvn -B -q -pl client-dist -am package -DskipTests
+          # #1649 選裝外掛（DOS 模擬器）不在完整版種子裡，另外一起建，相容矩陣才測得到。
+          mvn -B -q -pl client-dist,plugins/dosbox -am package -DskipTests
           mkdir -p "$RUNNER_TEMP/compat/plugins"
           cp plugins/*/target/syshelper-plugin-*.jar "$RUNNER_TEMP/compat/plugins/"
           ls -1 "$RUNNER_TEMP/compat/plugins"

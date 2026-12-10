@@ -161,6 +161,30 @@ public class DosPanelLifecycleTest {
             ImageIO.write(shot, "png", Paths.get(shots, "dosbox-panel-running.png").toFile());
         }
 
+        // 鍵盤：在 C:\> 打 DIR＋Enter，畫面要有變化
+        BufferedImage before = onEdt(() -> render(panel));
+        for (int code : new int[] {java.awt.event.KeyEvent.VK_D, java.awt.event.KeyEvent.VK_I,
+                java.awt.event.KeyEvent.VK_R, java.awt.event.KeyEvent.VK_ENTER}) {
+            long now = System.currentTimeMillis();
+            session.engine.key(new java.awt.event.KeyEvent(screen, java.awt.event.KeyEvent.KEY_PRESSED, now, 0, code,
+                    java.awt.event.KeyEvent.CHAR_UNDEFINED));
+            Thread.sleep(60);
+            session.engine.key(new java.awt.event.KeyEvent(screen, java.awt.event.KeyEvent.KEY_RELEASED, now + 50, 0, code,
+                    java.awt.event.KeyEvent.CHAR_UNDEFINED));
+            Thread.sleep(60);
+        }
+        boolean changed = false;
+        BufferedImage after = before;
+        for (int i = 0; i < 20 && !changed; i++) {
+            Thread.sleep(250);
+            after = onEdt(() -> render(panel));
+            changed = !sameImage(before, after);
+        }
+        assertTrue("打字後 DOS 畫面沒變", changed);
+        if (shots != null) {
+            ImageIO.write(after, "png", Paths.get(shots, "dosbox-panel-dir.png").toFile());
+        }
+
         // 暫停：模擬器執行緒停在等待，不再跑 CPU
         session.engine.setPaused(true);
         Thread.sleep(800);
@@ -187,6 +211,17 @@ public class DosPanelLifecycleTest {
             BufferedImage idle = onEdt(() -> render(panel));
             ImageIO.write(idle, "png", Paths.get(shots, "dosbox-panel-stopped.png").toFile());
         }
+    }
+
+    private static boolean sameImage(BufferedImage a, BufferedImage b) {
+        for (int y = 0; y < a.getHeight(); y++) {
+            for (int x = 0; x < a.getWidth(); x++) {
+                if (a.getRGB(x, y) != b.getRGB(x, y)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     private static long cpuTime(Thread t) {
