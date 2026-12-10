@@ -457,8 +457,31 @@ final class DoomPanel extends JPanel {
     }
 
     private KeyEvent synthetic(KeyEvent e, int keyCode, boolean down) {
-        return new KeyEvent(view, down ? KeyEvent.KEY_PRESSED : KeyEvent.KEY_RELEASED, e.getWhen(), 0,
-                keyCode, KeyEvent.CHAR_UNDEFINED);
+        int location = keyCode == e.getKeyCode() ? e.getKeyLocation() : KeyEvent.KEY_LOCATION_UNKNOWN;
+        return syntheticEvent(view, down, e.getWhen(), keyCode, location);
+    }
+
+    /**
+     * 組給 Mocha Doom 的按鍵事件（#1659）。引擎的 {@code Signals.getScanCode} 會嚴格比對 keyLocation，
+     * 預設的 UNKNOWN(0) 一律查不到鍵碼而被丟掉，所以一定要用 7 參數建構子補上位置：
+     * 原事件就是這個鍵且有位置時沿用（左右 Shift／Ctrl／Alt、數字鍵盤），否則修飾鍵用 LEFT、其餘用 STANDARD。
+     */
+    static KeyEvent syntheticEvent(java.awt.Component source, boolean down, long when, int keyCode,
+                                   int sourceLocation) {
+        int location = sourceLocation != KeyEvent.KEY_LOCATION_UNKNOWN ? sourceLocation : defaultLocation(keyCode);
+        return new KeyEvent(source, down ? KeyEvent.KEY_PRESSED : KeyEvent.KEY_RELEASED, when, 0,
+                keyCode, KeyEvent.CHAR_UNDEFINED, location);
+    }
+
+    static int defaultLocation(int keyCode) {
+        switch (keyCode) {
+            case KeyEvent.VK_CONTROL:
+            case KeyEvent.VK_SHIFT:
+            case KeyEvent.VK_ALT:
+                return KeyEvent.KEY_LOCATION_LEFT;
+            default:
+                return KeyEvent.KEY_LOCATION_STANDARD;
+        }
     }
 
     /** 放開所有按住的鍵，避免切走後角色一直往前走。 */
@@ -467,8 +490,8 @@ final class DoomPanel extends JPanel {
         if (s != null && s.isAlive()) {
             for (int code : held) {
                 for (int mapped : KeyMapper.map(code)) {
-                    s.key(new KeyEvent(view, KeyEvent.KEY_RELEASED, System.currentTimeMillis(), 0, mapped,
-                            KeyEvent.CHAR_UNDEFINED), false);
+                    s.key(syntheticEvent(view, false, System.currentTimeMillis(), mapped,
+                            KeyEvent.KEY_LOCATION_UNKNOWN), false);
                 }
             }
         }
