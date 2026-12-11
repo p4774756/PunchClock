@@ -15,7 +15,7 @@ import java.time.format.DateTimeParseException;
 /**
  * #1717 定時槽位的「每日／單次」模式與單次日期。
  *
- * <p>主程式的槽位設定（{@code SlotSettings}）沒有這些欄位，外掛自己存在專屬資料夾的
+ * <p>主程式的槽位設定（{@code SlotSettings}）沒有這些欄位，外掛自己存在主程式設定檔旁的
  * {@value #FILE_NAME}。檔案不存在、讀不出來或沒有 mode 欄位時一律當成「每日」，舊設定完全相容。
  */
 final class SlotOnce {

@@ -88,7 +88,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
     }
 
     /**
-     * @param onceFile 單次模式設定檔（外掛專屬資料夾）；null 表示只放記憶體
+     * @param onceFile 單次模式設定檔（主程式設定檔旁）；null 表示只放記憶體
      * @param clock    單次模式判斷「現在」用的時鐘（測試可注入固定時間與時區）
      */
     SlotController(

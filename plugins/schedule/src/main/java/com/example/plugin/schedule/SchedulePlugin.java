@@ -97,7 +97,7 @@ public final class SchedulePlugin implements SysHelperPlugin {
                 host.scheduler(), host.heartbeat(),
                 host.taskPersistence(), host.checkInHistory(), host.configPersistence(),
                 host::log, host::onSlotStateChanged,
-                onceFile(context, host), java.time.Clock.systemDefaultZone());
+                onceFile(host), java.time.Clock.systemDefaultZone());
         controller.bindUi();
         CoreServices.registerScheduleFeature(controller);
         if (automation == null) {
@@ -106,15 +106,11 @@ public final class SchedulePlugin implements SysHelperPlugin {
         CoreServices.registerCheckInEngine(automation);
     }
 
-    /** #1717 單次模式設定檔：放外掛專屬資料夾；舊主程式沒有資料夾功能時退回設定檔旁邊。 */
-    private static Path onceFile(PluginContext context, ScheduleHost host) {
-        try {
-            if (context != null) {
-                return context.dataDir().resolve(SlotOnce.FILE_NAME);
-            }
-        } catch (UnsupportedOperationException | LinkageError ignored) {
-            // 主程式沒有外掛資料夾（API v5 之前）
-        }
+    /**
+     * #1717 單次模式設定檔：放在主程式設定檔旁（{@code ~/.punchclock/}）。
+     * 刻意不用 {@code PluginContext.dataDir()}（API v5）：外掛要能在還沒有那個 API 的舊主程式上載入。
+     */
+    private static Path onceFile(ScheduleHost host) {
         Path config = host.configPersistence() == null ? null : host.configPersistence().getSavePath();
         Path parent = config == null ? null : config.getParent();
         return parent == null ? null : parent.resolve(SlotOnce.FILE_NAME);
