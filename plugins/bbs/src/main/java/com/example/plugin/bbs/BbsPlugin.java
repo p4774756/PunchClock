@@ -17,7 +17,7 @@ public final class BbsPlugin implements SysHelperPlugin {
     public static final String TITLE = "BBS 終端機";
     public static final String NAV_LABEL = "BBS";
     public static final String TOOLTIP = "80×24 彩色文字終端機，連自家 BBS 站或 PTT（預設靜音）";
-    /** 排在 DOS 模擬器（1080）之後、第三方外掛（2000）之前。 */
+    /** 排在 1080 之後、第三方外掛（2000）之前。 */
     static final int TAB_ORDER = 1090;
 
     private BbsPanel panel;

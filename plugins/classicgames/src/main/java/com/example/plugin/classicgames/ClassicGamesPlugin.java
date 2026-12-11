@@ -17,7 +17,7 @@ public final class ClassicGamesPlugin implements SysHelperPlugin {
     public static final String ID = "classicgames";
     public static final String TITLE = "經典遊戲";
     public static final String TOOLTIP = "用開源引擎啟動經典遊戲（獨立視窗，需自備遊戲資料）";
-    /** 排在 DOS 模擬器（1080）、BBS（1090）之後、第三方外掛（2000）之前。 */
+    /** 排在 BBS（1090）之後、第三方外掛（2000）之前。 */
     static final int TAB_ORDER = 1095;
 
     private ClassicGamesPanel panel;

@@ -32,8 +32,8 @@ public final class PluginJarNames {
 
     static final Set<String> OBSOLETE_OFFICIAL_IDS = Set.of(LEGACY_WEB_ACTION_ID);
 
-    /** #1695 已從官方目錄徹底下架的外掛 id（例如 GB 模擬器）：殘留的移除紀錄不再顯示，並自動清理。 */
-    public static final Set<String> RETIRED_OFFICIAL_IDS = Set.of("gb", "gbc", "doom");
+    /** #1695 已從官方目錄徹底下架的外掛 id（例如 GB 模擬器、DOS 模擬器）：殘留的移除紀錄不再顯示，並自動清理。 */
+    public static final Set<String> RETIRED_OFFICIAL_IDS = Set.of("gb", "gbc", "doom", "dosbox");
 
     static {
         Map<String, String> legacy = new LinkedHashMap<>();
