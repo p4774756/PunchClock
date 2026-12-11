@@ -21,6 +21,7 @@
     <properties>
         <syshelper.plugin.id>diablo1</syshelper.plugin.id>
         <syshelper.plugin.name>暗黑破壞神 1</syshelper.plugin.name>
+        <syshelper.plugin.category>games</syshelper.plugin.category>
         <syshelper.plugin.class>com.example.plugin.diablo1.Diablo1Plugin</syshelper.plugin.class>
         <syshelper.plugin.version>1.0.0</syshelper.plugin.version>
         <!-- 用到外掛 API v5（外掛資料夾、設定、背景工作、雲端存檔），與經典遊戲相同的主程式門檻。 -->
