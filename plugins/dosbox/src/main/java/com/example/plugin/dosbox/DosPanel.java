@@ -20,7 +20,6 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
-import java.awt.GridLayout;
 import java.awt.event.HierarchyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -47,7 +46,10 @@ final class DosPanel extends JPanel {
     static final String KEY_SOUND = "sound";
     static final String KEY_SOURCE = "source";
     static final String HINT = "點畫面開始操作　Ctrl+F10 鎖定／釋放滑鼠　Ctrl+F9 結束 DOS";
-    static final String IDLE_TEXT = "選擇程式資料夾或 ZIP，再點兩下左邊的程式執行\n也可以按「DOS 命令列」自行操作";
+    static final String IDLE_TEXT = "在遊戲庫選好程式，按「執行」或「DOS 命令列」開始";
+    /** #1681 兩頁：遊戲庫頁與遊玩畫面頁。 */
+    static final String PAGE_LIBRARY = "library";
+    static final String PAGE_PLAY = "play";
 
     /** 背景工作（外掛裡用核心的 runInBackground，測試裡可以換成同步執行）。 */
     interface Background {
@@ -75,7 +77,20 @@ final class DosPanel extends JPanel {
     final CandyButton uploadButton = new CandyButton("上傳進度", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
     final CandyButton pullButton = new CandyButton("下載進度", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
     final JLabel profileLabel = new JLabel("存檔槽");
-    final javax.swing.JTextField profileField = new javax.swing.JTextField(8);
+    /** #1679 存檔槽固定四格下拉；顯示中文，雲端用純英數代號（見 {@link #SLOT_KEYS}）。 */
+    final javax.swing.JComboBox<String> profileBox = new javax.swing.JComboBox<>(SLOT_LABELS);
+
+    // #1681 兩頁切換用的元件
+    private final java.awt.CardLayout cardLayout = new java.awt.CardLayout();
+    private final JPanel cards = new JPanel(cardLayout);
+    private String page = PAGE_LIBRARY;
+    final CandyButton backButton = new CandyButton("← 遊戲庫", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+    final CandyButton resumeButton = new CandyButton("回到遊戲", CandyButton.Variant.PRIMARY, CandyButton.Size.SMALL);
+    final JLabel gameNameLabel = new JLabel(" ");
+    final JLabel runningLabel = new JLabel(" ");
+    private final JPanel resumeRow = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+    private final JLabel libStatusLabel = new JLabel(" ");
+    final JPanel playBar = new JPanel(new TwoRowLayout());
 
     static final String KEY_CLOUD_LOCAL = "cloud.local.";
     static final String KEY_CLOUD_REMOTE = "cloud.remote.";
@@ -108,7 +123,7 @@ final class DosPanel extends JPanel {
 
     DosPanel(Path dataDir, PluginSettings settings, Consumer<String> log, Background background, SaveRemote remote,
              GameRemote games) {
-        super(new BorderLayout(6, 6));
+        super(new BorderLayout());
         this.remote = remote == null ? SaveRemote.NONE : remote;
         this.games = games == null ? GameRemote.NONE : games;
         this.dataDir = dataDir;
@@ -131,79 +146,18 @@ final class DosPanel extends JPanel {
         soundBox.setSelected(settings != null && settings.getBoolean(KEY_SOUND, false));
         soundBox.addActionListener(e -> soundChanged());
 
-        JPanel top = new JPanel(new BorderLayout(6, 0));
-        top.setOpaque(false);
-        JPanel pick = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-        pick.setOpaque(false);
-        pick.add(folderButton);
-        pick.add(zipButton);
-        pick.add(sourceLabel);
-        JPanel controls = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-        controls.setOpaque(false);
-        uploadButton.setFont(UiFonts.chinesePlain(12));
-        pullButton.setFont(UiFonts.chinesePlain(12));
-        profileLabel.setForeground(CandyTheme.MUTED);
-        controls.add(profileLabel);
-        controls.add(profileField);
-        controls.add(uploadButton);
-        controls.add(pullButton);
-        controls.add(soundBox);
-        controls.add(pauseButton);
-        controls.add(stopButton);
-        top.add(pick, BorderLayout.CENTER);
-        top.add(controls, BorderLayout.EAST);
-        JPanel north = new JPanel(new BorderLayout(0, 4));
-        north.setOpaque(false);
-        north.add(top, BorderLayout.CENTER);
-        north.add(buildLibraryRow(), BorderLayout.SOUTH);
-        add(north, BorderLayout.NORTH);
-
-        programList.setFont(UiFonts.latinPlain(13));
-        programList.setForeground(CandyTheme.INK);
-        programList.setBackground(CandyTheme.FIELD);
-        programList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        programList.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                if (e.getClickCount() == 2 && programList.getSelectedValue() != null) {
-                    launch(programList.getSelectedValue());
-                }
-            }
-        });
-        JScrollPane listScroll = new JScrollPane(programList);
-        listScroll.setPreferredSize(new Dimension(190, 200));
-        JLabel listTitle = new JLabel("可執行檔（.exe／.com／.bat）");
-        listTitle.setFont(UiFonts.chineseBold(12));
-        JPanel buttons = new JPanel(new GridLayout(1, 2, 6, 0));
-        buttons.setOpaque(false);
-        buttons.add(runButton);
-        buttons.add(promptButton);
-        JPanel left = new JPanel(new BorderLayout(0, 6));
-        left.setOpaque(false);
-        left.add(listTitle, BorderLayout.NORTH);
-        left.add(listScroll, BorderLayout.CENTER);
-        left.add(buttons, BorderLayout.SOUTH);
-        add(left, BorderLayout.WEST);
-
-        screen.setPlaceholder(IDLE_TEXT);
-        screen.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
-        add(screen, BorderLayout.CENTER);
-
-        JLabel hint = new JLabel(HINT);
-        hint.setFont(UiFonts.chinesePlain(12));
-        hint.setForeground(CandyTheme.MUTED);
-        JPanel bottom = new JPanel(new BorderLayout(6, 0));
-        bottom.setOpaque(false);
-        bottom.add(statusLabel, BorderLayout.CENTER);
-        bottom.add(hint, BorderLayout.EAST);
-        add(bottom, BorderLayout.SOUTH);
+        // #1681 兩頁切換：遊戲庫頁（選來源、雲端遊戲庫、可執行檔）↔ 遊玩畫面頁（精簡控制列＋全幅畫面）
+        cards.setOpaque(false);
+        cards.add(buildLibraryPage(font), PAGE_LIBRARY);
+        cards.add(buildPlayPage(font), PAGE_PLAY);
+        add(cards, BorderLayout.CENTER);
 
         folderButton.addActionListener(e -> chooseFolder());
         zipButton.addActionListener(e -> chooseZip());
         runButton.addActionListener(e -> {
             String p = programList.getSelectedValue();
             if (p == null) {
-                status("請先在左邊選一個程式");
+                status("請先在清單選一個程式");
             } else {
                 launch(p);
             }
@@ -227,6 +181,271 @@ final class DosPanel extends JPanel {
         });
         updateButtons();
         restoreSource();
+    }
+
+    // ---- 版面（#1681）----
+
+    /** 一個有標題的區塊（Win95 風：細框、粗體小標題）。 */
+    private static JPanel section(JLabel title, java.awt.Component content) {
+        JPanel p = new JPanel(new BorderLayout(0, 4));
+        p.setOpaque(false);
+        p.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(CandyTheme.EDGE),
+                BorderFactory.createEmptyBorder(6, 8, 8, 8)));
+        title.setFont(UiFonts.chineseBold(12));
+        title.setForeground(CandyTheme.INK);
+        p.add(title, BorderLayout.NORTH);
+        p.add(content, BorderLayout.CENTER);
+        return p;
+    }
+
+    private static JPanel row(int align) {
+        JPanel p = new JPanel(new FlowLayout(align, 6, 0));
+        p.setOpaque(false);
+        return p;
+    }
+
+    /** 遊戲庫頁：本機來源、雲端遊戲庫、可執行檔清單；有遊戲在跑時右上角可以「回到遊戲」。 */
+    private JPanel buildLibraryPage(Font font) {
+        JPanel pageLib = new JPanel(new BorderLayout(0, 8));
+        pageLib.setOpaque(false);
+
+        JLabel title = new JLabel("DOS 遊戲庫");
+        title.setFont(UiFonts.chineseBold(14));
+        title.setForeground(CandyTheme.INK);
+        runningLabel.setFont(UiFonts.chinesePlain(12));
+        runningLabel.setForeground(CandyTheme.MUTED);
+        resumeButton.setToolTipText("切回遊玩畫面（暫停中的遊戲會繼續）");
+        resumeButton.addActionListener(e -> resumeGame());
+        resumeRow.setOpaque(false);
+        resumeRow.add(runningLabel);
+        resumeRow.add(resumeButton);
+        JPanel header = new JPanel(new BorderLayout(6, 0));
+        header.setOpaque(false);
+        header.add(title, BorderLayout.WEST);
+        header.add(resumeRow, BorderLayout.EAST);
+        pageLib.add(header, BorderLayout.NORTH);
+
+        // 本機來源
+        JPanel pick = row(FlowLayout.LEFT);
+        pick.add(folderButton);
+        pick.add(zipButton);
+        JPanel local = new JPanel(new BorderLayout(8, 0));
+        local.setOpaque(false);
+        local.add(pick, BorderLayout.WEST);
+        local.add(sourceLabel, BorderLayout.CENTER);
+        JPanel sources = new JPanel();
+        sources.setOpaque(false);
+        sources.setLayout(new javax.swing.BoxLayout(sources, javax.swing.BoxLayout.Y_AXIS));
+        JPanel localSection = section(new JLabel("本機來源（掛成 C:）"), local);
+        sources.add(localSection);
+        JPanel cloud = buildLibraryRow();
+        sources.add(javax.swing.Box.createVerticalStrut(8));
+        sources.add(cloud);
+        for (javax.swing.JComponent c : new javax.swing.JComponent[] {localSection, cloud}) {
+            c.setAlignmentX(LEFT_ALIGNMENT);
+        }
+
+        // 可執行檔清單
+        programList.setFont(UiFonts.latinPlain(13));
+        programList.setForeground(CandyTheme.INK);
+        programList.setBackground(CandyTheme.FIELD);
+        programList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        programList.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (e.getClickCount() == 2 && programList.getSelectedValue() != null) {
+                    launch(programList.getSelectedValue());
+                }
+            }
+        });
+        JScrollPane listScroll = new JScrollPane(programList);
+        listScroll.setPreferredSize(new Dimension(240, 120));
+        JLabel listHint = new JLabel("點兩下直接執行");
+        listHint.setFont(UiFonts.chinesePlain(12));
+        listHint.setForeground(CandyTheme.MUTED);
+        JPanel runRow = row(FlowLayout.RIGHT);
+        runRow.add(runButton);
+        runRow.add(promptButton);
+        JPanel listFoot = new JPanel(new BorderLayout(6, 0));
+        listFoot.setOpaque(false);
+        listFoot.add(listHint, BorderLayout.WEST);
+        listFoot.add(runRow, BorderLayout.EAST);
+        JPanel listBody = new JPanel(new BorderLayout(0, 6));
+        listBody.setOpaque(false);
+        listBody.add(listScroll, BorderLayout.CENTER);
+        listBody.add(listFoot, BorderLayout.SOUTH);
+
+        JPanel body = new JPanel(new BorderLayout(0, 8));
+        body.setOpaque(false);
+        body.add(sources, BorderLayout.NORTH);
+        body.add(section(new JLabel("可執行檔（.exe／.com／.bat）"), listBody), BorderLayout.CENTER);
+        pageLib.add(body, BorderLayout.CENTER);
+
+        libStatusLabel.setFont(font);
+        libStatusLabel.setForeground(CandyTheme.INK);
+        pageLib.add(libStatusLabel, BorderLayout.SOUTH);
+        return pageLib;
+    }
+
+    /** 遊玩畫面頁：上面一條精簡控制列（窄視窗自動折成兩列），中間全幅 DOS 畫面，下面一行狀態與快捷鍵。 */
+    private JPanel buildPlayPage(Font font) {
+        JPanel play = new JPanel(new BorderLayout(0, 6));
+        play.setOpaque(false);
+
+        backButton.setToolTipText("回到遊戲庫（遊戲會先暫停，按「回到遊戲」繼續）");
+        backButton.addActionListener(e -> backToLibrary());
+        gameNameLabel.setFont(UiFonts.chineseBold(13));
+        gameNameLabel.setForeground(CandyTheme.INK);
+        JPanel left = new JPanel(new BorderLayout(8, 0));
+        left.setOpaque(false);
+        left.add(backButton, BorderLayout.WEST);
+        left.add(gameNameLabel, BorderLayout.CENTER);
+
+        uploadButton.setFont(UiFonts.chinesePlain(12));
+        pullButton.setFont(UiFonts.chinesePlain(12));
+        profileLabel.setForeground(CandyTheme.MUTED);
+        JPanel right = row(FlowLayout.RIGHT);
+        right.add(profileLabel);
+        right.add(profileBox);
+        right.add(uploadButton);
+        right.add(pullButton);
+        right.add(soundBox);
+        right.add(pauseButton);
+        right.add(stopButton);
+        playBar.setOpaque(false);
+        playBar.add(left);
+        playBar.add(right);
+        play.add(playBar, BorderLayout.NORTH);
+
+        screen.setPlaceholder(IDLE_TEXT);
+        screen.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
+        play.add(screen, BorderLayout.CENTER);
+
+        JLabel hint = new JLabel(HINT);
+        hint.setFont(UiFonts.chinesePlain(12));
+        hint.setForeground(CandyTheme.MUTED);
+        JPanel bottom = new JPanel(new BorderLayout(6, 0));
+        bottom.setOpaque(false);
+        bottom.add(statusLabel, BorderLayout.CENTER);
+        bottom.add(hint, BorderLayout.EAST);
+        play.add(bottom, BorderLayout.SOUTH);
+        return play;
+    }
+
+    /**
+     * 遊玩頁控制列（#1681）：左邊（← 遊戲庫、遊戲名稱）右邊（存檔槽…結束）。放得下就一列；
+     * 太窄就折成兩列（右邊那組靠右放第二列），不截字、不溢出。
+     */
+    static final class TwoRowLayout implements java.awt.LayoutManager {
+        static final int GAP = 12;
+        static final int ROW_GAP = 4;
+
+        @Override
+        public void addLayoutComponent(String name, java.awt.Component comp) {
+        }
+
+        @Override
+        public void removeLayoutComponent(java.awt.Component comp) {
+        }
+
+        private static int available(java.awt.Container parent) {
+            // 用外層（遊玩頁）的寬度判斷：外層剛被拉窄時，控制列自己還是舊寬度
+            java.awt.Container host = parent.getParent();
+            int w = parent.getWidth();
+            if (host != null && host.getWidth() > 0) {
+                java.awt.Insets hi = host.getInsets();
+                w = host.getWidth() - hi.left - hi.right;
+            }
+            java.awt.Insets in = parent.getInsets();
+            return w <= 0 ? Integer.MAX_VALUE : w - in.left - in.right;
+        }
+
+        static boolean twoRows(java.awt.Container parent) {
+            if (parent.getComponentCount() < 2) {
+                return false;
+            }
+            Dimension l = parent.getComponent(0).getPreferredSize();
+            Dimension r = parent.getComponent(1).getPreferredSize();
+            return l.width + GAP + r.width > available(parent);
+        }
+
+        @Override
+        public Dimension preferredLayoutSize(java.awt.Container parent) {
+            java.awt.Insets in = parent.getInsets();
+            if (parent.getComponentCount() < 2) {
+                return new Dimension(in.left + in.right, in.top + in.bottom);
+            }
+            Dimension l = parent.getComponent(0).getPreferredSize();
+            Dimension r = parent.getComponent(1).getPreferredSize();
+            if (twoRows(parent)) {
+                return new Dimension(Math.max(l.width, r.width) + in.left + in.right,
+                        l.height + ROW_GAP + r.height + in.top + in.bottom);
+            }
+            return new Dimension(l.width + GAP + r.width + in.left + in.right,
+                    Math.max(l.height, r.height) + in.top + in.bottom);
+        }
+
+        @Override
+        public Dimension minimumLayoutSize(java.awt.Container parent) {
+            return preferredLayoutSize(parent);
+        }
+
+        @Override
+        public void layoutContainer(java.awt.Container parent) {
+            if (parent.getComponentCount() < 2) {
+                return;
+            }
+            java.awt.Insets in = parent.getInsets();
+            int w = parent.getWidth() - in.left - in.right;
+            java.awt.Component left = parent.getComponent(0);
+            java.awt.Component right = parent.getComponent(1);
+            Dimension l = left.getPreferredSize();
+            Dimension r = right.getPreferredSize();
+            if (l.width + GAP + r.width > w) {
+                left.setBounds(in.left, in.top, w, l.height);
+                int rw = Math.min(r.width, w);
+                right.setBounds(in.left + w - rw, in.top + l.height + ROW_GAP, rw, r.height);
+            } else {
+                int h = Math.max(l.height, r.height);
+                left.setBounds(in.left, in.top + (h - l.height) / 2, w - r.width - GAP, l.height);
+                right.setBounds(in.left + w - r.width, in.top + (h - r.height) / 2, r.width, r.height);
+            }
+        }
+    }
+
+    String currentPage() {
+        return page;
+    }
+
+    void showPage(String name) {
+        if (!name.equals(page)) {
+            page = name;
+            cardLayout.show(cards, name);
+            revalidate();
+            repaint();
+        }
+        applyPause();
+        updateButtons();
+    }
+
+    /** 「← 遊戲庫」：切回遊戲庫頁，執行中的遊戲先暫停（按「回到遊戲」繼續）。 */
+    void backToLibrary() {
+        showPage(PAGE_LIBRARY);
+        if (session != null) {
+            status("遊戲已暫停，按「回到遊戲」繼續");
+        }
+    }
+
+    /** 「回到遊戲」：切回遊玩畫面頁（使用者點的，才把鍵盤給畫面）。 */
+    void resumeGame() {
+        if (session == null) {
+            return;
+        }
+        showPage(PAGE_PLAY);
+        status(userPaused ? "已暫停" : "繼續執行");
+        if (isShowing()) {
+            screen.requestFocusInWindow();
+        }
     }
 
     // ---- 掛載 ----
@@ -362,7 +581,9 @@ final class DosPanel extends JPanel {
         final Path confFile = dataDir.resolve("dosbox.conf");
         userPaused = false;
         status(program == null ? "正在開啟 DOS 命令列…" : "正在啟動 " + program + "…");
-        updateButtons();
+        gameNameLabel.setText(program == null ? "DOS 命令列" : program);
+        gameNameLabel.setToolTipText(sourceLabel.getText());
+        showPage(PAGE_PLAY);
         background.run(() -> {
             closeSession(old);
             Files.createDirectories(dataDir);
@@ -400,7 +621,7 @@ final class DosPanel extends JPanel {
         session = s;
         screen.setEngine(s.engine);
         s.engine.setMuted(!soundBox.isSelected());
-        s.engine.setPaused(hidden || userPaused);
+        s.engine.setPaused(hidden || userPaused || PAGE_LIBRARY.equals(page));
         s.engine.start(new String[] {"-applet", "-conf", confFile.toAbsolutePath().toString()}, display(s));
         status(program == null ? "DOS 命令列執行中" : "DOS 執行中（已啟動 " + program + "）");
         updateButtons();
@@ -446,6 +667,7 @@ final class DosPanel extends JPanel {
         screen.setEngine(null);
         screen.setPlaceholder(error == null ? "DOS 已結束\n點「執行」或「DOS 命令列」重新開始" : "模擬器停止了");
         status(error == null ? "DOS 已結束" : "模擬器停止：" + message(error));
+        showPage(PAGE_LIBRARY);
         if (error != null) {
             log.accept("DOS 模擬器停止：" + error);
         }
@@ -480,7 +702,7 @@ final class DosPanel extends JPanel {
             }
             status("DOS 已結束");
         }
-        updateButtons();
+        showPage(PAGE_LIBRARY);
     }
 
     /** 關掉模擬器後，順便移除它用的掛載連結（只刪連結，不動原資料夾）。 */
@@ -545,7 +767,7 @@ final class DosPanel extends JPanel {
     private void applyPause() {
         EngineLoader.Session s = session;
         if (s != null) {
-            s.engine.setPaused(hidden || userPaused);
+            s.engine.setPaused(hidden || userPaused || PAGE_LIBRARY.equals(page));
         }
     }
 
@@ -572,7 +794,9 @@ final class DosPanel extends JPanel {
         boolean canSync = cloud && mounted && baseline != null && !syncing && !disposed;
         uploadButton.setEnabled(canSync);
         pullButton.setEnabled(canSync && !running);
-        profileField.setEnabled(cloud && !syncing && !disposed);
+        profileBox.setEnabled(cloud && !syncing && !disposed);
+        resumeRow.setVisible(running);
+        runningLabel.setText(running ? "暫停中：" + gameNameLabel.getText() : " ");
         uploadButton.setToolTipText(cloud ? "只上傳跟原始遊戲不同的檔案（存檔、設定），上限 5 MB" : TIP_CLOUD_OFF);
         pullButton.setToolTipText(cloud ? "從雲端下載進度到目前掛載的資料夾（會被覆蓋的檔案先備份；執行中不能下載）"
                 : TIP_CLOUD_OFF);
@@ -589,12 +813,39 @@ final class DosPanel extends JPanel {
     // ---- 存檔槽（#1661）：同事各用各的槽，兩台電腦輸入同一個槽就能接著玩 ----
 
     static final String KEY_PROFILE = "cloud.profile";
-    static final String TIP_PROFILE = "存檔槽名稱（預設 default）。同事各用各的名稱就不會互相覆蓋；"
-            + "在另一台電腦輸入同一個名稱就能接著玩。可以用中文。";
+    static final String TIP_PROFILE = "選一個存檔槽：同事各選不同的槽就不會互相覆蓋；在另一台電腦選同一個槽就能接著玩";
+    static final String[] SLOT_LABELS = {"存檔一", "存檔二", "存檔三", "存檔四"};
+    /**
+     * #1679 每格對應的雲端代號（純英數）。「存檔一」沿用舊版預設槽 default，原本存在雲端的進度不會不見；
+     * 其他格用 slot-2～slot-4。
+     */
+    static final String[] SLOT_KEYS = {SaveRemote.DEFAULT_PROFILE, "slot-2", "slot-3", "slot-4"};
 
+    /** 設定裡存的值 → 下拉第幾格；舊版自填的名稱（不是這四格）一律回到「存檔一」。 */
+    static int slotIndex(String saved) {
+        if (saved != null) {
+            String t = saved.trim();
+            for (int i = 0; i < SLOT_KEYS.length; i++) {
+                if (SLOT_KEYS[i].equals(t) || SLOT_LABELS[i].equals(t)) {
+                    return i;
+                }
+            }
+            if ("slot-1".equals(t)) {
+                return 0;
+            }
+        }
+        return 0;
+    }
+
+    /** 目前存檔槽的雲端代號。 */
     String profileName() {
-        String t = profileField.getText();
-        return t == null || t.trim().isEmpty() ? SaveRemote.DEFAULT_PROFILE : t.trim();
+        int i = profileBox.getSelectedIndex();
+        return SLOT_KEYS[i < 0 || i >= SLOT_KEYS.length ? 0 : i];
+    }
+
+    String profileLabelText() {
+        int i = profileBox.getSelectedIndex();
+        return SLOT_LABELS[i < 0 || i >= SLOT_LABELS.length ? 0 : i];
     }
 
     /** 本機同步紀錄的鍵：預設槽沿用舊格式，其他槽加上槽代號。 */
@@ -606,24 +857,20 @@ final class DosPanel extends JPanel {
     private String savedProfile;
 
     private void initProfileField() {
-        profileField.setFont(UiFonts.chinesePlain(12));
-        profileField.setToolTipText(TIP_PROFILE);
+        profileBox.setFont(UiFonts.chinesePlain(12));
+        profileBox.setFocusable(false); // 切換存檔槽不搶走遊戲畫面的鍵盤
+        profileBox.setPrototypeDisplayValue("存檔一");
+        profileBox.setToolTipText(TIP_PROFILE);
         profileLabel.setFont(UiFonts.chinesePlain(12));
         profileLabel.setToolTipText(TIP_PROFILE);
-        profileLabel.setLabelFor(profileField);
+        profileLabel.setLabelFor(profileBox);
         String saved = settings == null ? "" : settings.getString(KEY_PROFILE, "");
-        profileField.setText(saved == null || saved.isBlank() ? SaveRemote.DEFAULT_PROFILE : saved);
+        profileBox.setSelectedIndex(slotIndex(saved));
         savedProfile = profileName();
-        profileField.addActionListener(e -> profileChanged());
-        profileField.addFocusListener(new java.awt.event.FocusAdapter() {
-            @Override
-            public void focusLost(java.awt.event.FocusEvent e) {
-                profileChanged();
-            }
-        });
+        profileBox.addActionListener(e -> profileChanged());
     }
 
-    /** 存檔槽改了：記住並在狀態列說明（中文名會顯示轉換後的代號），不跳窗。 */
+    /** 存檔槽改了：記住並在狀態列說明，不跳窗。 */
     void profileChanged() {
         String name = profileName();
         if (name.equals(savedProfile)) {
@@ -637,8 +884,7 @@ final class DosPanel extends JPanel {
                 log.accept("記不住存檔槽：" + e.getMessage());
             }
         }
-        String pk = SaveRemote.profileKey(name);
-        status(pk.equals(name) ? "存檔槽：" + name : "存檔槽：" + name + "（雲端代號 " + pk + "）");
+        status("存檔槽：" + profileLabelText());
         onProfileChanged();
     }
 
@@ -782,7 +1028,7 @@ final class DosPanel extends JPanel {
     final CandyButton cloudUploadButton = new CandyButton("上傳目前 ZIP", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
     final CandyButton cloudDeleteButton = new CandyButton("刪除", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
     final JLabel libraryStatus = new JLabel(" ");
-    private final JPanel libraryRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+    private JPanel libraryRow;
     private boolean libraryLoaded;
     private boolean libraryBusy;
     private boolean libraryOnline;
@@ -792,7 +1038,6 @@ final class DosPanel extends JPanel {
     private long libraryRefreshedAt;
 
     private JPanel buildLibraryRow() {
-        libraryRow.setOpaque(false);
         Font small = UiFonts.chinesePlain(12);
         libraryLabel.setFont(UiFonts.chineseBold(12));
         libraryLabel.setToolTipText(TIP_LIBRARY);
@@ -816,12 +1061,19 @@ final class DosPanel extends JPanel {
         cloudOpenButton.addActionListener(e -> openFromCloud());
         cloudUploadButton.addActionListener(e -> uploadCurrentZip());
         cloudDeleteButton.addActionListener(e -> deleteSelected());
-        libraryRow.add(libraryLabel);
-        libraryRow.add(gameBox);
-        libraryRow.add(cloudOpenButton);
-        libraryRow.add(cloudUploadButton);
-        libraryRow.add(cloudDeleteButton);
-        libraryRow.add(libraryStatus);
+        JPanel actions = row(FlowLayout.RIGHT);
+        actions.add(cloudOpenButton);
+        actions.add(cloudUploadButton);
+        actions.add(cloudDeleteButton);
+        JPanel line = new JPanel(new BorderLayout(6, 0));
+        line.setOpaque(false);
+        line.add(gameBox, BorderLayout.CENTER);
+        line.add(actions, BorderLayout.EAST);
+        JPanel content = new JPanel(new BorderLayout(0, 4));
+        content.setOpaque(false);
+        content.add(line, BorderLayout.NORTH);
+        content.add(libraryStatus, BorderLayout.SOUTH);
+        libraryRow = section(libraryLabel, content);
         libraryRow.setVisible(games.available());
         return libraryRow;
     }
@@ -1067,7 +1319,9 @@ final class DosPanel extends JPanel {
     }
 
     private void status(String text) {
-        statusLabel.setText(text == null || text.isEmpty() ? " " : text);
+        String t = text == null || text.isEmpty() ? " " : text;
+        statusLabel.setText(t);
+        libStatusLabel.setText(t);
     }
 
     private static String message(Throwable t) {

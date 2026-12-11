@@ -91,30 +91,28 @@ public class Issue1661SaveProfilesTest {
         SwingUtilities.invokeAndWait(() -> p.mountFolder(game, false));
         Files.writeString(game.resolve("1.RPG"), "ming-save");
         SwingUtilities.invokeAndWait(() -> {
-            assertEquals("default", p.profileField.getText());
-            p.profileField.setText("小明");
-            p.profileChanged();
+            assertEquals("存檔一", p.profileBox.getSelectedItem());
+            assertEquals("default", p.profileName());
+            p.profileBox.setSelectedIndex(1); // 存檔二
             p.uploadProgress(false);
-            p.profileField.setText("tina");
-            p.profileChanged();
+            p.profileBox.setSelectedIndex(3); // 存檔四
             p.uploadProgress(false);
         });
-        String ming = SaveRemote.profileKey("小明");
-        assertTrue(store.containsKey(ming + "/dos-pal"));
-        assertTrue(store.containsKey("tina/dos-pal"));
+        assertTrue(store.containsKey("slot-2/dos-pal"));
+        assertTrue(store.containsKey("slot-4/dos-pal"));
         assertFalse(store.containsKey("default/dos-pal"));
-        // tina 的槽下載不會拿到別人的，自己的槽換電腦也拿得到
-        store.put("tina/dos-pal", Issue1661DosCloudSavesTest.zip("1.RPG", "tina-save"));
+        // 存檔四的槽下載不會拿到別格的，自己的槽換電腦也拿得到
+        store.put("slot-4/dos-pal", Issue1661DosCloudSavesTest.zip("1.RPG", "tina-save"));
         SwingUtilities.invokeAndWait(p::pullProgress);
         assertEquals("tina-save", Files.readString(game.resolve("1.RPG")));
-        assertEquals(List.of(ming, "tina", "tina"), profiles);
+        assertEquals(List.of("slot-2", "slot-4", "slot-4"), profiles);
         SwingUtilities.invokeAndWait(p::dispose);
 
         DosPanel[] again = new DosPanel[1];
         SwingUtilities.invokeAndWait(() -> again[0] = new DosPanel(dataDir, PluginSettings.inDir(dataDir), s -> { },
                 TestSupport.SYNC));
         SwingUtilities.invokeAndWait(() -> {
-            assertEquals("tina", again[0].profileField.getText());
+            assertEquals("存檔四", again[0].profileBox.getSelectedItem());
             again[0].dispose();
         });
     }
