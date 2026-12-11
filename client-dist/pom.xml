@@ -80,13 +80,6 @@
             <version>${project.version}</version>
             <scope>provided</scope>
         </dependency>
-        <!-- #1649 同上：DOS 模擬器只讓 reactor 建好（相容矩陣、主程式 Release 附檔），不當預設種子。 -->
-        <dependency>
-            <groupId>com.example</groupId>
-            <artifactId>syshelper-plugin-dosbox</artifactId>
-            <version>${project.version}</version>
-            <scope>provided</scope>
-        </dependency>
         <!-- #1656 同上：BBS 終端機是選裝外掛，只讓 reactor 建好，不當預設種子。 -->
         <dependency>
             <groupId>com.example</groupId>
@@ -122,9 +115,9 @@
                                 <delete dir="${seed.dir}" quiet="true"/>
                                 <mkdir dir="${seed.dir}"/>
                                 <copy todir="${seed.dir}" flatten="true">
-                                    <!-- #1649 DOS 模擬器、#1656 BBS 終端機、#1701 重裝武力（classicgames）是選裝外掛：不當預設種子，要用的人自己到「外掛」安裝。 -->
+                                    <!-- #1656 BBS 終端機、#1701 重裝武力（classicgames）是選裝外掛：不當預設種子，要用的人自己到「外掛」安裝。 -->
                                     <fileset dir="${plugins.dir}" includes="*/target/syshelper-plugin-*.jar"
-                                             excludes="*/target/original-*,dosbox/target/**,bbs/target/**,classicgames/target/**"/>
+                                             excludes="*/target/original-*,bbs/target/**,classicgames/target/**"/>
                                 </copy>
                                 <!-- jar 內無法列目錄，種子清單另外寫一份 index.txt（一行一個檔名）。 -->
                                 <pathconvert property="seed.list" pathsep="${line.separator}">

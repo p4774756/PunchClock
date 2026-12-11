@@ -18,12 +18,15 @@ import java.time.Duration;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.LongSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * 「設定 → 關於」（#1494）的接線：第一次真的看到這個分頁時，才在背景向伺服器讀首頁照片
- * （{@code /api/home-photo}，跟網站首頁同一張）；讀到站長自訂的 JPG／PNG 就換上，
+ * 「設定 → 關於」（#1494）的接線：每次從看不到變成看得到這個分頁時（#1723），才在背景向伺服器讀首頁照片
+ * （{@code /api/home-photo}，跟網站首頁同一張）與自我介紹（{@code /api/home-about}）；3 秒內不重複發送、
+ * 上一次還沒跑完也不堆疊；讀到站長自訂的 JPG／PNG 就換上，
  * 伺服器回預設的 WebP（Java 讀不了）、沒網路、逾時，都繼續用 App 內建的同一張。
  * 伺服器回的是已抖色的 PNG（帶 {@code X-Photo-Style: lowfi16}，#1647）時直接顯示、不再套第二次抖色。
  * 完全不彈窗、不出聲；連結交給系統瀏覽器開。
@@ -70,8 +73,15 @@ final class AppAboutUi {
         t.setDaemon(true);
         return t;
     });
+    /** 切進分頁時重新同步的最短間隔（#1723）：快速來回切換不會一直打伺服器。 */
+    static final long RESYNC_MIN_INTERVAL_MS = 3000;
+
     private AboutPanel panel;
-    private boolean loaded;
+    private boolean wasShowing;
+    private long lastSyncAt;
+    private boolean everSynced;
+    private final AtomicBoolean syncRunning = new AtomicBoolean();
+    LongSupplier clockMs = System::currentTimeMillis;
     PhotoFetcher fetcherOverride;
     Consumer<String> browseOverride;
 
@@ -86,13 +96,50 @@ final class AppAboutUi {
         if (panel == null) {
             return;
         }
-        panel.addHierarchyListener(e -> {
-            if (!loaded && panel.isShowing()) {
-                loaded = true;
-                refreshPhoto();
-                refreshAboutText();
-            }
-        });
+        panel.addHierarchyListener(e -> onShowingMaybeChanged(panel.isShowing()));
+    }
+
+    /** 顯示狀態有變動時呼叫（EDT）：只在 false → true 的那一刻觸發同步。 */
+    void onShowingMaybeChanged(boolean showing) {
+        boolean becameVisible = showing && !wasShowing;
+        wasShowing = showing;
+        if (becameVisible) {
+            syncFromServer();
+        }
+    }
+
+    /**
+     * 背景同步照片與自我介紹。距離上一次發送不到 {@link #RESYNC_MIN_INTERVAL_MS}，或前一次還在跑就略過。
+     *
+     * @return 這次是否真的發出請求
+     */
+    boolean syncFromServer() {
+        if (panel == null) {
+            return false;
+        }
+        long now = clockMs.getAsLong();
+        if (everSynced && now - lastSyncAt < RESYNC_MIN_INTERVAL_MS) {
+            return false;
+        }
+        if (!syncRunning.compareAndSet(false, true)) {
+            return false;
+        }
+        everSynced = true;
+        lastSyncAt = now;
+        try {
+            worker.submit(() -> {
+                try {
+                    fetchPhoto();
+                    fetchAboutText();
+                } finally {
+                    syncRunning.set(false);
+                }
+            });
+        } catch (RuntimeException e) {
+            syncRunning.set(false);
+            return false;
+        }
+        return true;
     }
 
     /** 在背景讀一次站長設定的照片。 */
@@ -100,25 +147,27 @@ final class AppAboutUi {
         if (panel == null) {
             return;
         }
+        worker.submit(this::fetchPhoto);
+    }
+
+    /** 同步讀照片（在背景執行緒）；任何失敗都維持畫面上現有的那張。 */
+    private void fetchPhoto() {
         URI uri = URI.create(base() + PHOTO_PATH);
-        PhotoFetcher fetcher = fetcher();
-        worker.submit(() -> {
-            BufferedImage image;
-            boolean preDithered;
-            try {
-                PhotoResponse res = fetcher.get(uri);
-                image = decode(res);
-                preDithered = res != null && res.preDithered();
-            } catch (IOException | RuntimeException e) {
-                return;
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return;
-            }
-            if (image != null) {
-                SwingUtilities.invokeLater(() -> panel.setPhoto(image, preDithered));
-            }
-        });
+        BufferedImage image;
+        boolean preDithered;
+        try {
+            PhotoResponse res = fetcher().get(uri);
+            image = decode(res);
+            preDithered = res != null && res.preDithered();
+        } catch (IOException | RuntimeException e) {
+            return;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return;
+        }
+        if (image != null) {
+            SwingUtilities.invokeLater(() -> panel.setPhoto(image, preDithered));
+        }
     }
 
     static final String ABOUT_TEXT_PATH = "/api/home-about";
@@ -129,22 +178,23 @@ final class AppAboutUi {
         if (panel == null) {
             return;
         }
+        worker.submit(this::fetchAboutText);
+    }
+
+    private void fetchAboutText() {
         URI uri = URI.create(base() + ABOUT_TEXT_PATH);
-        PhotoFetcher fetcher = fetcher();
-        worker.submit(() -> {
-            String text;
-            try {
-                text = parseAboutText(fetcher.get(uri));
-            } catch (IOException | RuntimeException e) {
-                return;
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return;
-            }
-            if (text != null) {
-                SwingUtilities.invokeLater(() -> panel.setAboutText(text));
-            }
-        });
+        String text;
+        try {
+            text = parseAboutText(fetcher().get(uri));
+        } catch (IOException | RuntimeException e) {
+            return;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return;
+        }
+        if (text != null) {
+            SwingUtilities.invokeLater(() -> panel.setAboutText(text));
+        }
     }
 
     /** 從 {@code {"text": "..."}} 取出文字；不是 JSON、沒有 text 或空白都回傳 {@code null}。 */

@@ -1,5 +1,6 @@
 package com.example;
 
+import com.example.plugin.PluginCategory;
 import com.example.plugin.PluginManager;
 import com.example.plugin.PluginTabs;
 import com.example.plugin.SysHelperPlugin;
@@ -69,7 +70,8 @@ public final class PluginNavBinder {
                     label,
                     entry.tooltip(),
                     icon,
-                    tabs.indexOf(entry.id())));
+                    tabs.indexOf(entry.id()),
+                    manager != null ? manager.categoryOf(entry.id()) : PluginCategory.fallbackForId(entry.id())));
         }
         return List.copyOf(extras);
     }

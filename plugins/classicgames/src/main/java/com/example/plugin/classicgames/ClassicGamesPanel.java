@@ -59,7 +59,7 @@ final class ClassicGamesPanel extends JPanel {
     /** 各存檔槽目前雲端存檔的檔名快取（#1709）：值為 {@code sha256\t檔名\t檔名…}，雲端內容換了（sha 不同）就作廢。 */
     static final String KEY_CLOUD_NAMES = "cloud.names.";
     static final String[] SLOT_LABELS = {"存檔一", "存檔二", "存檔三", "存檔四"};
-    /** 「存檔一」用預設槽，其他用 slot-2～slot-4（與 DOS 模擬器相同的對應）。 */
+    /** 「存檔一」用預設槽，其他用 slot-2～slot-4。 */
     static final String[] SLOT_KEYS = {SaveRemote.DEFAULT_PROFILE, "slot-2", "slot-3", "slot-4"};
     static final String PROFILE_TIP = "選一個存檔槽：同事各選不同的槽就不會互相覆蓋；在另一台電腦選同一個槽就能接著玩";
     static final String SLOT_LOADING_TEXT = "正在讀取雲端存檔資訊…";
