@@ -85,6 +85,7 @@ public class Issue1656BbsLiveShotsTest {
         for (int i = 0; i < 12; i++) {
             store.addPush("Talk", 1, "推", "路人" + i, "+1", "q" + i);
         }
+        store.registerAccount("Ming", "小明", "reg");
         clock.addAndGet(BbsStore.POST_GAP_MS);
         store.addPost("Talk", "小明", "Re: [閒聊] 今天午餐吃什麼？", "※ 引述《阿傑》之銘言：\n: 附近新開的便當店評價不錯\n\n我投牛肉麵一票", "s3");
         store.addPost("Dev", "工程師", "[問題] Java Swing 怎麼畫 80x24 終端機？", "如題", "s4");
@@ -113,7 +114,7 @@ public class Issue1656BbsLiveShotsTest {
         shot(dir, "bbs-welcome.png");
         assertTrue(panel.statusLabel().getText().contains("已連線：本機測試站"));
 
-        SwingUtilities.invokeAndWait(() -> panel.sendText("小明\r"));
+        SwingUtilities.invokeAndWait(() -> panel.sendText("Ming\r"));
         waitFor("【看板列表】");
         shot(dir, "bbs-boards.png");
 

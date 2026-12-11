@@ -281,7 +281,7 @@ public final class ServerApp {
             });
             ws.onClose(broadcaster::remove);
         });
-        // #1656 公開迷你 BBS（訪客輸入暱稱即可，站長用同一組管理密碼）
+        // #1656 公開迷你 BBS（免密碼帳號：new 註冊、guest 唯讀參觀，站長用同一組管理密碼）
         new com.example.server.bbs.BbsRoutes(authService, new com.example.server.bbs.BbsStore()).register(app);
         // #1713 遊戲 TCP 房間中繼（經典遊戲外掛好友開房，免裝其他軟體、只在記憶體）
         new com.example.server.relay.GameRelayRoutes().register(app);

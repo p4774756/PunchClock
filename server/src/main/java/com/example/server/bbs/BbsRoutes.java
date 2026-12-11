@@ -12,7 +12,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
 
 /**
- * {@code /ws/bbs}：迷你 ANSI BBS 的 WebSocket 入口（#1656）。公開、免登入（訪客輸入暱稱即可）；
+ * {@code /ws/bbs}：迷你 ANSI BBS 的 WebSocket 入口（#1656）。公開、免密碼帳號（#1721：new 註冊、guest 唯讀參觀）；
  * 站長用同一組管理密碼與登入鎖定規則（{@link AuthService}）。
  *
  * <p>伺服器送文字 frame（UTF-8）；客戶端送文字或二進位 frame 都可以（二進位當 UTF-8）。

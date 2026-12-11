@@ -37,6 +37,10 @@ public class BbsSessionTest {
     public void setUp() throws Exception {
         store = new BbsStore(tmp.newFolder("bbs").toPath(), clock::get);
         auth = new FakeAuth("s3cret");
+        store.registerAccount("Ming", "小明", "setup");
+        store.registerAccount("Visitor", "", "setup");
+        store.registerAccount("Author", "", "setup");
+        store.registerAccount("Tester", "", "setup");
     }
 
     private BbsSession session(FakeSink sink, String source) {
@@ -53,33 +57,245 @@ public class BbsSessionTest {
         assertTrue(text, text.contains("歡迎光臨 像素小站 BBS"));
         assertTrue(text, text.contains("目前線上 3 人"));
         assertTrue(text, text.contains("看板 4 個"));
-        assertTrue(text, text.contains("請輸入暱稱"));
+        assertTrue(text, text.contains("請輸入代號，或以 guest 參觀，或以 new 註冊："));
         assertTrue(text, text.contains("|_|   |_/_/\\_\\___|_|"));
         assertTrue("有 ANSI 色碼", sink.last().contains("\u001b[1;36m"));
         assertTrue("輸入時顯示游標", sink.last().endsWith("\u001b[?25h"));
     }
 
     @Test
-    public void guestEntersWithNicknameAndReservedNamesAreRejected() {
+    public void registeredAccountLogsInWithoutPasswordAndShowsBoards() {
         FakeSink sink = new FakeSink();
         BbsSession s = session(sink, "ip");
-        s.onText("站長\r");
-        assertEquals(BbsSession.State.NICK, s.state());
-        assertTrue(sink.lastText().contains("保留給站方"));
         s.onText("\r");
-        assertTrue(sink.lastText().contains("請輸入暱稱"));
-        s.onText("小明\r");
+        assertEquals(BbsSession.State.NICK, s.state());
+        assertTrue(sink.lastText().contains("請輸入代號"));
+        s.onText("ming\r"); // 不分大小寫，顯示保留註冊時的大小寫
         assertEquals(BbsSession.State.BOARDS, s.state());
-        assertEquals("小明", s.nickname());
+        assertEquals("Ming", s.nickname());
         assertFalse(s.isAdmin());
+        assertFalse(s.isGuest());
         String text = sink.lastText();
+        assertTrue(text, text.contains("歡迎回來，Ming（第 2 次上站）"));
         assertTrue(text, text.contains("【看板列表】"));
         assertTrue(text, text.contains("Talk"));
         assertTrue(text, text.contains("閒聊"));
-        assertTrue(text, text.contains("Body"));
         assertTrue(text, text.contains("運動推拿"));
         assertTrue(text, text.contains("線上 3 人"));
-        assertFalse("訪客看不到站長功能", text.contains("(a)新增看板"));
+        assertFalse("一般帳號看不到站長功能", text.contains("(a)新增看板"));
+    }
+
+    @Test
+    public void unregisteredIdIsBlockedAndNeverAutoCreated() {
+        FakeSink sink = new FakeSink();
+        BbsSession s = session(sink, "ip");
+        s.onText("nobody\r");
+        assertEquals(BbsSession.State.NICK, s.state());
+        assertNull(s.nickname());
+        assertTrue(sink.lastText(), sink.lastText().contains("查無此帳號，請輸入 new 註冊新帳號或以 guest 參觀"));
+        assertNull(store.account("nobody"));
+        s.onText("小明\r");
+        assertEquals(BbsSession.State.NICK, s.state());
+        assertTrue(sink.lastText().contains("查無此帳號"));
+        assertEquals(4, store.accountCount());
+    }
+
+    @Test
+    public void welcomeScreenAndPromptMentionGuestAndNew() {
+        FakeSink sink = new FakeSink();
+        session(sink, "ip");
+        String text = sink.lastText();
+        assertTrue(text, text.contains("請輸入代號，或以 guest 參觀，或以 new 註冊："));
+        assertFalse(text, text.contains("請輸入暱稱"));
+    }
+
+    @Test
+    public void loginCountAndLastLoginPersistAcrossReload() throws Exception {
+        for (int i = 0; i < 2; i++) {
+            clock.advance(60_000L);
+            FakeSink sink = new FakeSink();
+            BbsSession s = session(sink, "ip");
+            s.onText("MING\r");
+            assertTrue(sink.lastText(), sink.lastText().contains("歡迎回來，Ming（第 " + (i + 2) + " 次上站）"));
+        }
+        BbsStore.Account a = store.account("ming");
+        assertEquals(3, a.loginCount);
+        assertEquals(clock.get(), a.lastLoginAt);
+        BbsStore reloaded = new BbsStore(store.directory(), clock::get);
+        BbsStore.Account b = reloaded.account("MiNg");
+        assertEquals("Ming", b.id);
+        assertEquals("ming", b.canonicalId);
+        assertEquals("小明", b.nickname);
+        assertEquals(3, b.loginCount);
+        assertEquals(a.lastLoginAt, b.lastLoginAt);
+        assertTrue(b.createdAt > 0 && b.createdAt < b.lastLoginAt);
+    }
+
+    @Test
+    public void registrationFlowCreatesAccountAndLogsIn() {
+        FakeSink sink = new FakeSink();
+        BbsSession s = session(sink, "ip");
+        s.onText("NEW\r");
+        assertEquals(BbsSession.State.REG_ID, s.state());
+        assertTrue(sink.lastText(), sink.lastText().contains("註冊新帳號"));
+        s.onText("Alice_9\r");
+        assertEquals(BbsSession.State.REG_NICK, s.state());
+        assertTrue(sink.lastText(), sink.lastText().contains("帳號代號：Alice_9"));
+        s.onText("小愛\r");
+        assertEquals(BbsSession.State.REG_CONFIRM, s.state());
+        String text = sink.lastText();
+        assertTrue(text, text.contains("帳號代號：Alice_9"));
+        assertTrue(text, text.contains("暱稱：小愛"));
+        assertTrue(text, text.contains("[Y/n]"));
+        assertNull("確認前不建立帳號", store.account("alice_9"));
+        s.onText("\r");
+        assertEquals(BbsSession.State.BOARDS, s.state());
+        assertEquals("Alice_9", s.nickname());
+        assertTrue(sink.lastText(), sink.lastText().contains("第 1 次上站"));
+        BbsStore.Account a = store.account("ALICE_9");
+        assertEquals("Alice_9", a.id);
+        assertEquals("alice_9", a.canonicalId);
+        assertEquals("小愛", a.nickname);
+        assertEquals(1, a.loginCount);
+        assertEquals(clock.get(), a.createdAt);
+        assertEquals(clock.get(), a.lastLoginAt);
+        // 重新連線後可免密碼登入並累計
+        FakeSink sink2 = new FakeSink();
+        BbsSession s2 = session(sink2, "ip2");
+        s2.onText("alice_9\r");
+        assertTrue(sink2.lastText(), sink2.lastText().contains("歡迎回來，Alice_9（第 2 次上站）"));
+    }
+
+    @Test
+    public void registrationConfirmWithYAndBlankNicknameDefaultsToId() {
+        FakeSink sink = new FakeSink();
+        BbsSession s = session(sink, "ip");
+        s.onText("new\rBob\r\r");
+        assertEquals(BbsSession.State.REG_CONFIRM, s.state());
+        assertTrue(sink.lastText(), sink.lastText().contains("暱稱：Bob"));
+        s.onText("x"); // 其他鍵不動作
+        assertEquals(BbsSession.State.REG_CONFIRM, s.state());
+        s.onText("Y");
+        assertEquals(BbsSession.State.BOARDS, s.state());
+        assertEquals("Bob", store.account("bob").nickname);
+        assertEquals("Bob", s.nickname());
+    }
+
+    @Test
+    public void registrationRejectsBadFormatReservedAndDuplicateIds() {
+        FakeSink sink = new FakeSink();
+        BbsSession s = session(sink, "ip");
+        s.onText("new\r");
+        String[] bad = {"", "a", "1abc", "_abc", "ab cd", "小明明", "ab-cd"};
+        for (String id : bad) {
+            s.onText(id + "\r");
+            assertEquals("應停在步驟一：" + id, BbsSession.State.REG_ID, s.state());
+            assertTrue(id + " → " + sink.lastText(), sink.lastText().contains("✖"));
+        }
+        s.onText("a\r");
+        assertTrue(sink.lastText(), sink.lastText().contains("代號須為 2–12 字元，以英文字母開頭"));
+        for (String id : new String[] {"new", "NEW", "guest", "Guest", "admin", "ADMIN", "sysop", "SysOp", "站長"}) {
+            s.onText(id + "\r");
+            assertEquals("保留字：" + id, BbsSession.State.REG_ID, s.state());
+            assertTrue(id + " → " + sink.lastText(), sink.lastText().contains("是保留字"));
+        }
+        s.onText("MING\r");
+        assertEquals(BbsSession.State.REG_ID, s.state());
+        assertTrue(sink.lastText(), sink.lastText().contains("已被使用"));
+        assertEquals(4, store.accountCount());
+        s.onText("Twelve_chars\r");
+        assertEquals("12 字元可用", BbsSession.State.REG_NICK, s.state());
+    }
+
+    @Test
+    public void registrationEscCancelsBackToLoginAtEveryStep() {
+        FakeSink sink = new FakeSink();
+        BbsSession s = session(sink, "ip");
+        s.onText("new\r\u001b");
+        assertEquals(BbsSession.State.NICK, s.state());
+        s.onText("new\rCarol\r\u001b");
+        assertEquals(BbsSession.State.NICK, s.state());
+        s.onText("new\rCarol\r\r\u001b");
+        assertEquals(BbsSession.State.NICK, s.state());
+        s.onText("new\rCarol\r\rn");
+        assertEquals(BbsSession.State.NICK, s.state());
+        assertNull(store.account("carol"));
+        assertEquals(4, store.accountCount());
+        assertTrue(sink.lastText(), sink.lastText().contains("請輸入代號，或以 guest 參觀，或以 new 註冊："));
+        // 取消後重新註冊不會殘留上次輸入
+        s.onText("new\r");
+        assertEquals(BbsSession.State.REG_ID, s.state());
+        assertFalse(sink.lastText().contains("Carol"));
+    }
+
+    @Test
+    public void registrationNicknameIsLimitedAndReservedWordsRejected() {
+        FakeSink sink = new FakeSink();
+        BbsSession s = session(sink, "ip");
+        s.onText("new\rDave\r");
+        s.onText("站長\r");
+        assertEquals(BbsSession.State.REG_NICK, s.state());
+        assertTrue(sink.lastText(), sink.lastText().contains("保留給站方"));
+        s.onText("一二三四五六七八\r"); // 超過 12 格的字會被輸入框擋掉
+        assertEquals(BbsSession.State.REG_CONFIRM, s.state());
+        s.onText("y");
+        assertEquals("一二三四五六", store.account("dave").nickname);
+    }
+
+    @Test
+    public void accountsRegisteredAreAuthorsOfPostsAndPushes() throws Exception {
+        FakeSink sink = new FakeSink();
+        BbsSession s = session(sink, "ip");
+        s.onText("new\rErin\r\r\r\r"); // 註冊 → 進 Talk
+        assertEquals(BbsSession.State.POSTS, s.state());
+        s.onText(CTRL_P + "標題\r內容" + CTRL_X);
+        assertEquals("Erin", store.posts("Talk").get(0).author);
+        s.onText(RIGHT + "X" + "1" + "好\r");
+        assertEquals("Erin", store.posts("Talk").get(0).pushes.get(0).author);
+    }
+
+    @Test
+    public void guestBrowsesReadOnlyAndCannotPostOrPush() throws Exception {
+        store.addPost("Talk", "Ming", "既有文章", "內文第一行", "s");
+        store.addPush("Talk", 1, BbsStore.PUSH_UP, "Visitor", "好文", "p");
+        FakeSink sink = new FakeSink();
+        BbsSession s = session(sink, "ip");
+        s.onText("GUEST\r");
+        assertEquals(BbsSession.State.BOARDS, s.state());
+        assertTrue(s.isGuest());
+        assertFalse(s.isAdmin());
+        assertEquals(0, auth.failures);
+        assertEquals(4, store.accountCount());
+        assertTrue(sink.lastText(), sink.lastText().contains("【看板列表】"));
+        assertTrue(sink.lastText(), sink.lastText().contains("guest"));
+        s.onText("\r");
+        assertEquals(BbsSession.State.POSTS, s.state());
+        assertTrue(sink.lastText(), sink.lastText().contains("既有文章"));
+        // 列表上發文／推文被擋
+        s.onText(CTRL_P);
+        assertEquals(BbsSession.State.POSTS, s.state());
+        assertTrue(sink.lastText(), sink.lastText().contains("guest 為唯讀參觀模式，請註冊帳號後再發文／推文"));
+        s.onText("x");
+        assertEquals(BbsSession.State.POSTS, s.state());
+        assertTrue(sink.lastText(), sink.lastText().contains("guest 為唯讀參觀模式"));
+        // 閱讀文章與推文
+        s.onText(RIGHT);
+        assertEquals(BbsSession.State.READ, s.state());
+        assertTrue(sink.lastText(), sink.lastText().contains("內文第一行"));
+        assertTrue(sink.lastText(), sink.lastText().contains("推 Visitor: 好文"));
+        s.onText("X");
+        assertEquals(BbsSession.State.READ, s.state());
+        assertTrue(sink.lastText(), sink.lastText().contains("guest 為唯讀參觀模式，請註冊帳號後再發文／推文"));
+        s.onText(CTRL_P);
+        assertEquals(BbsSession.State.READ, s.state());
+        s.onText("r");
+        assertEquals("回文也屬發文", BbsSession.State.READ, s.state());
+        assertTrue(sink.lastText(), sink.lastText().contains("guest 為唯讀參觀模式"));
+        // 提示只維持到下一個按鍵
+        s.onText(UP);
+        assertFalse(sink.lastText().contains("唯讀參觀模式"));
+        assertEquals(1, store.posts("Talk").size());
+        assertEquals(1, store.posts("Talk").get(0).pushes.size());
     }
 
     @Test
@@ -146,10 +362,10 @@ public class BbsSessionTest {
     public void passwordScreenIsDistinctMaskedAndEscReturnsToNickname() {
         FakeSink sink = new FakeSink();
         BbsSession s = session(sink, "ip");
-        assertTrue(sink.lastText().contains("請輸入暱稱"));
+        assertTrue(sink.lastText().contains("請輸入代號，或以 guest 參觀，或以 new 註冊："));
         s.onText("admin\r");
         assertTrue(sink.lastText(), sink.lastText().contains("站長密碼驗證（Esc 返回"));
-        assertFalse(sink.lastText().contains("請輸入暱稱"));
+        assertFalse(sink.lastText().contains("請輸入代號，或以 guest 參觀，或以 new 註冊："));
         s.onText("abc");
         String row = null;
         for (String r : sink.lastRows()) {
@@ -161,11 +377,11 @@ public class BbsSessionTest {
         assertFalse(sink.last().contains("abc"));
         s.onText("\u001b");
         assertEquals(BbsSession.State.NICK, s.state());
-        assertTrue(sink.lastText().contains("請輸入暱稱"));
+        assertTrue(sink.lastText().contains("請輸入代號，或以 guest 參觀，或以 new 註冊："));
         assertFalse(sink.lastText().contains("站長密碼驗證"));
         // 回到暱稱畫面後輸入的是暱稱，不是上次未送出的密碼
-        s.onText("訪客\r");
-        assertEquals("訪客", s.nickname());
+        s.onText("Visitor\r");
+        assertEquals("Visitor", s.nickname());
         assertFalse(s.isAdmin());
     }
 
@@ -173,7 +389,7 @@ public class BbsSessionTest {
     public void postReadPushBooArrowAndReply() {
         FakeSink sink = new FakeSink();
         BbsSession s = session(sink, "ip");
-        s.onText("小明\r");
+        s.onText("Ming\r");
         s.onText("\r"); // 進 Talk
         assertEquals(BbsSession.State.POSTS, s.state());
         assertTrue(sink.lastText().contains("本看板目前還沒有文章"));
@@ -186,13 +402,13 @@ public class BbsSessionTest {
         assertEquals(BbsSession.State.POSTS, s.state());
         String list = sink.lastText();
         assertTrue(list, list.contains("□ 哈囉大家"));
-        assertTrue(list, list.contains("小明"));
+        assertTrue(list, list.contains("Ming"));
         assertTrue(list, list.contains("發文成功"));
 
         s.onText(RIGHT);
         assertEquals(BbsSession.State.READ, s.state());
         String read = sink.lastText();
-        assertTrue(read, read.contains("作者  小明"));
+        assertTrue(read, read.contains("作者  Ming"));
         assertTrue(read, read.contains("標題  哈囉大家"));
         assertTrue(read, read.contains("第二行 https://example.com/a"));
         assertTrue(read, read.contains("※ 發信站: 像素小站 BBS"));
@@ -203,18 +419,18 @@ public class BbsSessionTest {
         s.onText("1");
         s.onText("好文\r");
         assertEquals(BbsSession.State.READ, s.state());
-        assertTrue(sink.lastText(), sink.lastText().contains("推 小明: 好文"));
+        assertTrue(sink.lastText(), sink.lastText().contains("推 Ming: 好文"));
         assertTrue("推文是綠色", sink.last().contains("\u001b[1;32m推 "));
 
         s.onText("x2太快了\r");
         assertTrue("冷卻中", sink.lastText().contains("推文太頻繁"));
         clock.advance(BbsStore.PUSH_GAP_MS);
         s.onText("x2不同意\r");
-        assertTrue(sink.lastText(), sink.lastText().contains("噓 小明: 不同意"));
+        assertTrue(sink.lastText(), sink.lastText().contains("噓 Ming: 不同意"));
         assertTrue("噓文是紅色", sink.last().contains("\u001b[1;31m噓 "));
         clock.advance(BbsStore.PUSH_GAP_MS);
         s.onText("x3補充一下\r");
-        assertTrue(sink.lastText(), sink.lastText().contains("→ 小明: 補充一下"));
+        assertTrue(sink.lastText(), sink.lastText().contains("→ Ming: 補充一下"));
         assertTrue("→ 是灰色", sink.last().contains("\u001b[1;30m→ "));
         assertEquals(0, store.post("Talk", 1).score());
 
@@ -222,7 +438,7 @@ public class BbsSessionTest {
         assertEquals(BbsSession.State.TITLE, s.state());
         assertTrue(sink.lastText().contains("Re: 哈囉大家"));
         s.onText("\r");
-        assertTrue(sink.lastText(), sink.lastText().contains("※ 引述《小明》之銘言："));
+        assertTrue(sink.lastText(), sink.lastText().contains("※ 引述《Ming》之銘言："));
         assertTrue(sink.lastText(), sink.lastText().contains(": 第一行"));
         s.onText("同意" + CTRL_X);
         assertTrue("冷卻中不能回文", sink.lastText().contains("發文太頻繁"));
@@ -253,7 +469,7 @@ public class BbsSessionTest {
         store.addPost("Dev", "b", "第二篇", "內容", "x2");
         FakeSink guestSink = new FakeSink();
         BbsSession guest = session(guestSink, "g");
-        guest.onText("訪客\r" + DOWN + "\r");
+        guest.onText("Visitor\r" + DOWN + "\r");
         assertEquals(BbsSession.State.POSTS, guest.state());
         guest.onText("d");
         guest.onText("t");
@@ -378,7 +594,7 @@ public class BbsSessionTest {
     public void guestCannotDeleteOrMoveBoards() throws Exception {
         FakeSink sink = new FakeSink();
         BbsSession s = session(sink, "g");
-        s.onText("訪客\r");
+        s.onText("Visitor\r");
         s.onText(DOWN);
         s.onText("d");
         assertEquals(BbsSession.State.BOARDS, s.state());
@@ -394,15 +610,15 @@ public class BbsSessionTest {
         store.addPost("Dev", "a", "第一篇", "內容", "x1");
         FakeSink guestSink = new FakeSink();
         BbsSession guest = session(guestSink, "g");
-        guest.onText("訪客\r" + DOWN + "\r");
+        guest.onText("Visitor\r" + DOWN + "\r");
         assertEquals(BbsSession.State.POSTS, guest.state());
         FakeSink readerSink = new FakeSink();
         BbsSession reader = session(readerSink, "r");
-        reader.onText("讀者\r" + DOWN + "\r\r");
+        reader.onText("Tester\r" + DOWN + "\r\r");
         assertEquals(BbsSession.State.READ, reader.state());
         FakeSink writerSink = new FakeSink();
         BbsSession writer = session(writerSink, "w");
-        writer.onText("作者\r" + DOWN + "\r");
+        writer.onText("Author\r" + DOWN + "\r");
         writer.onText(CTRL_P + "標題\r內容");
         assertEquals(BbsSession.State.BODY, writer.state());
 
@@ -433,7 +649,7 @@ public class BbsSessionTest {
         BbsSession a = adminSession(sink, "a");
         FakeSink guestSink = new FakeSink();
         BbsSession guest = session(guestSink, "g");
-        guest.onText("訪客\r" + DOWN);
+        guest.onText("Visitor\r" + DOWN);
         a.onText(DOWN + "dy");
         assertEquals(Arrays.asList("Talk", "Body", "Test"), names(store));
         guest.onText(DOWN);
@@ -453,7 +669,7 @@ public class BbsSessionTest {
     public void leavingClosesConnectionWithGoodbye() {
         FakeSink sink = new FakeSink();
         BbsSession s = session(sink, "ip");
-        s.onText("小明\r" + LEFT);
+        s.onText("Ming\r" + LEFT);
         assertTrue(sink.lastText().contains("確定要離開"));
         s.onText("n");
         assertEquals(BbsSession.State.BOARDS, s.state());
@@ -469,10 +685,10 @@ public class BbsSessionTest {
     public void binaryFramesSplitInsideUtf8CharsAreJoined() {
         FakeSink sink = new FakeSink();
         BbsSession s = session(sink, "ip");
-        byte[] all = "測試員\r".getBytes(StandardCharsets.UTF_8);
+        byte[] all = "Tester\r".getBytes(StandardCharsets.UTF_8);
         s.onBytes(Arrays.copyOfRange(all, 0, 4));
         s.onBytes(Arrays.copyOfRange(all, 4, all.length));
-        assertEquals("測試員", s.nickname());
+        assertEquals("Tester", s.nickname());
     }
 
     @Test
@@ -498,7 +714,7 @@ public class BbsSessionTest {
         }
         FakeSink sink = new FakeSink();
         BbsSession s = session(sink, "ip");
-        s.onText("小明\r\r\r");
+        s.onText("Ming\r\r\r");
         // rows() 遇到超過 80 格會丟 AssertionError；每個畫面都還原一次
         for (String frame : sink.frames) {
             BbsTestSupport.rows(frame);
