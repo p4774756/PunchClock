@@ -272,7 +272,7 @@ public class Issue1665CloudGameLibraryTest {
         // 掛上 ZIP（解壓也在背景）
         runAndWait(pending, () -> p.mountZip(zip, false));
         SwingUtilities.invokeAndWait(() -> assertTrue(p.cloudUploadButton.isEnabled()));
-        runAndWait(pending, p::uploadCurrentZip);
+        runAndWait(pending, p::uploadCurrentGame);
         assertTrue(games.files.containsKey("pal_game"));
         assertEquals("Pal Game", games.names.get("pal_game"));
         // 上傳的檔案也進了快取

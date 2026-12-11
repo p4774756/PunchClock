@@ -21,8 +21,9 @@
         <syshelper.plugin.id>dosbox</syshelper.plugin.id>
         <syshelper.plugin.name>DOS 模擬器</syshelper.plugin.name>
         <syshelper.plugin.class>com.example.plugin.dosbox.DosPlugin</syshelper.plugin.class>
+        <!-- 1.2.0：雲端遊戲庫可直接上傳已掛載的本機資料夾，自動打包 ZIP（#1697）。 -->
         <!-- 1.1.0：遊戲庫頁 ↔ 遊玩畫面頁兩頁切換（#1681）、存檔槽改成存檔一～存檔四下拉（#1679）。 -->
-        <syshelper.plugin.version>1.1.0</syshelper.plugin.version>
+        <syshelper.plugin.version>1.2.0</syshelper.plugin.version>
         <syshelper.plugin.apiVersion>5</syshelper.plugin.apiVersion>
         <syshelper.plugin.minCoreVersion>4.4.36</syshelper.plugin.minCoreVersion>
     </properties>

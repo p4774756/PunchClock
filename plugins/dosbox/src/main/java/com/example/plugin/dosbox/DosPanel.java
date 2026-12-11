@@ -1018,14 +1018,14 @@ final class DosPanel extends JPanel {
 
     // ---- 私人雲端遊戲庫（#1665）----
 
-    static final String TIP_LIBRARY = "傳一次遊戲 ZIP 到自己的伺服器，每台電腦直接從雲端開啟（下載過的會留在本機，沒更新就不重抓）";
+    static final String TIP_LIBRARY = "傳一次遊戲（資料夾或 ZIP）到自己的伺服器，每台電腦直接從雲端開啟（下載過的會留在本機，沒更新就不重抓）";
     static final String LIBRARY_OFFLINE = "雲端連不上，只列出本機已下載的遊戲";
     static final long DELETE_ARM_MS = 4000;
 
     final JLabel libraryLabel = new JLabel("雲端遊戲庫");
     final javax.swing.JComboBox<GameRemote.Game> gameBox = new javax.swing.JComboBox<>();
     final CandyButton cloudOpenButton = new CandyButton("從雲端開啟", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
-    final CandyButton cloudUploadButton = new CandyButton("上傳目前 ZIP", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+    final CandyButton cloudUploadButton = new CandyButton("上傳目前遊戲", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
     final CandyButton cloudDeleteButton = new CandyButton("刪除", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
     final JLabel libraryStatus = new JLabel(" ");
     private JPanel libraryRow;
@@ -1054,12 +1054,12 @@ final class DosPanel extends JPanel {
             b.setFont(small);
         }
         cloudOpenButton.setToolTipText("下載（本機已有最新版就直接開）並掛成 C:");
-        cloudUploadButton.setToolTipText("把目前掛載的 ZIP 上傳到雲端遊戲庫（單款上限 50 MB）");
+        cloudUploadButton.setToolTipText("把目前掛載的資料夾或 ZIP 上傳到雲端遊戲庫（資料夾會自動打包，略過系統雜檔；單款上限 50 MB）");
         cloudDeleteButton.setToolTipText("從雲端遊戲庫刪除（再按一次確認）");
         libraryStatus.setFont(small);
         libraryStatus.setForeground(CandyTheme.MUTED);
         cloudOpenButton.addActionListener(e -> openFromCloud());
-        cloudUploadButton.addActionListener(e -> uploadCurrentZip());
+        cloudUploadButton.addActionListener(e -> uploadCurrentGame());
         cloudDeleteButton.addActionListener(e -> deleteSelected());
         JPanel actions = row(FlowLayout.RIGHT);
         actions.add(cloudOpenButton);
@@ -1104,7 +1104,7 @@ final class DosPanel extends JPanel {
             @SuppressWarnings("unchecked")
             List<GameRemote.Game> list = (List<GameRemote.Game>) r[1];
             fillGames(list, keep);
-            libraryStatus(libraryOnline ? (list.isEmpty() ? "雲端還沒有遊戲，可以先上傳目前的 ZIP" : list.size() + " 款遊戲")
+            libraryStatus(libraryOnline ? (list.isEmpty() ? "雲端還沒有遊戲，可以先上傳目前的遊戲" : list.size() + " 款遊戲")
                     : LIBRARY_OFFLINE);
             updateLibraryButtons();
         }, err -> {
@@ -1168,49 +1168,88 @@ final class DosPanel extends JPanel {
         });
     }
 
-    /** 目前掛載的是 ZIP 檔才能上傳。 */
-    Path currentZip() {
+    /** 目前掛載的本機來源（資料夾或 ZIP）才能上傳；沒掛載回傳 null。 */
+    Path currentUploadSource() {
         Path src = mountSource;
-        if (src == null || src.getFileName() == null
-                || !src.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".zip")) {
+        if (src == null || (!Files.isDirectory(src) && !isZipName(src))) {
             return null;
         }
         return src;
     }
 
-    /** 把目前掛載的 ZIP 串流上傳到雲端遊戲庫（背景），按鈕停用防連點、小字顯示進度。 */
-    void uploadCurrentZip() {
-        Path zip = currentZip();
-        if (zip == null || libraryBusy || disposed || !games.available()) {
-            libraryStatus(zip == null ? "請先用「選擇 ZIP…」掛載一個遊戲 ZIP" : libraryStatus.getText());
+    private static boolean isZipName(Path p) {
+        return p.getFileName() != null && p.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".zip");
+    }
+
+    /** 資料夾上傳時的預設遊戲名稱：取資料夾名稱（根目錄之類沒有名稱就叫「遊戲」）。 */
+    static String folderGameName(Path dir) {
+        Path n = dir.toAbsolutePath().normalize().getFileName();
+        String s = n == null ? "" : n.toString().trim();
+        return s.isEmpty() ? "遊戲" : s;
+    }
+
+    /**
+     * 把目前掛載的遊戲上傳到雲端遊戲庫（背景）：ZIP 直接串流上傳；資料夾先在背景打包成暫存 ZIP
+     * （略過系統雜檔、同樣的 50 MB 上限），上傳完成或失敗後都會清掉暫存檔。按鈕停用防連點、小字顯示進度。
+     */
+    void uploadCurrentGame() {
+        Path src = currentUploadSource();
+        if (src == null || libraryBusy || disposed || !games.available()) {
+            libraryStatus(src != null ? libraryStatus.getText() : mountSource != null && !disposed
+                    ? "找不到 " + folderGameName(mountSource) + "，請重新選擇" : "請先選擇程式資料夾或 ZIP");
             return;
         }
-        String cached = DosCloudGames.cachedId(dataDir, zip);
-        String id = cached != null ? cached : GameRemote.suggestId(zip.getFileName().toString());
-        String file = zip.getFileName().toString();
-        String name = cached != null && selectedGame() != null && cached.equals(selectedGame().id)
+        boolean folder = Files.isDirectory(src);
+        String cached = folder ? null : DosCloudGames.cachedId(dataDir, src);
+        String file = folder ? folderGameName(src) : src.getFileName().toString();
+        String id = cached != null ? cached : GameRemote.suggestId(file);
+        String name = folder ? file : cached != null && selectedGame() != null && cached.equals(selectedGame().id)
                 ? selectedGame().name : file.substring(0, file.length() - 4);
         libraryBusy = true;
         lastPercent = -1;
-        libraryStatus("正在上傳 " + name + "…");
+        libraryStatus(folder ? "正在打包 " + name + "…" : "正在上傳 " + name + "…");
         updateLibraryButtons();
         Path dir = dataDir;
         background.run(() -> {
-            if (!Files.isRegularFile(zip)) {
-                throw new IOException("找不到 " + file);
+            Path zip = src;
+            Path tmpZip = null;
+            try {
+                if (folder) {
+                    Files.createDirectories(dir);
+                    tmpZip = Files.createTempFile(dir, "upload-", ".zip");
+                    GameFiles.zipFolder(src, tmpZip, GameFiles.MAX_UPLOAD_BYTES);
+                    zip = tmpZip;
+                    SwingUtilities.invokeLater(() -> {
+                        if (libraryBusy) {
+                            libraryStatus("正在上傳 " + name + "…");
+                        }
+                    });
+                }
+                if (!Files.isRegularFile(zip)) {
+                    throw new IOException("找不到 " + file);
+                }
+                if (Files.size(zip) > GameFiles.MAX_UPLOAD_BYTES) {
+                    throw new IOException("ZIP 超過單款上限 50 MB");
+                }
+                GameRemote.Game up = games.upload(id, name, zip,
+                        (done, total) -> progress("正在上傳 " + name, done, total));
+                if (cached == null) {
+                    // 上傳的檔案順便放進快取，之後從雲端開啟就不用再下載
+                    Path cache = DosCloudGames.cacheFile(dir, up.id);
+                    Files.createDirectories(cache.getParent());
+                    Files.copy(zip, cache, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
+                DosCloudGames.remember(dir, up);
+                return up;
+            } finally {
+                if (tmpZip != null) {
+                    try {
+                        Files.deleteIfExists(tmpZip);
+                    } catch (IOException ignored) {
+                        // 暫存檔清不掉不影響結果
+                    }
+                }
             }
-            if (Files.size(zip) > 50L * 1024 * 1024) {
-                throw new IOException("ZIP 超過單款上限 50 MB");
-            }
-            GameRemote.Game up = games.upload(id, name, zip, (done, total) -> progress("正在上傳 " + name, done, total));
-            if (cached == null) {
-                // 上傳的檔案順便放進快取，之後從雲端開啟就不用再下載
-                Path cache = DosCloudGames.cacheFile(dir, up.id);
-                Files.createDirectories(cache.getParent());
-                Files.copy(zip, cache, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            }
-            DosCloudGames.remember(dir, up);
-            return up;
         }, up -> {
             libraryBusy = false;
             log.accept("DOS 模擬器：已上傳到雲端遊戲庫 " + up.id + "（" + up.sizeBytes + " bytes）");
@@ -1298,7 +1337,7 @@ final class DosPanel extends JPanel {
         GameRemote.Game g = selectedGame();
         gameBox.setEnabled(idle && gameBox.getItemCount() > 0);
         cloudOpenButton.setEnabled(idle && g != null);
-        cloudUploadButton.setEnabled(idle && libraryOnline && currentZip() != null);
+        cloudUploadButton.setEnabled(idle && libraryOnline && currentUploadSource() != null);
         cloudDeleteButton.setEnabled(idle && libraryOnline && g != null);
     }
 
