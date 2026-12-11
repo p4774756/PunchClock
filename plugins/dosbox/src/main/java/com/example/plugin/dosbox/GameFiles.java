@@ -1,5 +1,6 @@
 package com.example.plugin.dosbox;
 
+import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -23,6 +24,7 @@ import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
 
 /** 掛載用的檔案工具（#1649）：安全解壓 ZIP、列出 DOS 可執行檔、8.3 檔名判斷。 */
 final class GameFiles {
@@ -34,6 +36,8 @@ final class GameFiles {
     static final int SCAN_DEPTH = 4;
     static final int SCAN_LIMIT = 500;
     static final String DONE_MARKER = ".syshelper-extracted";
+    /** 上傳雲端遊戲庫的單款上限（#1665、#1697）。 */
+    static final long MAX_UPLOAD_BYTES = 50L * 1024 * 1024;
 
     private static final Pattern DOS_NAME = Pattern.compile("[A-Z0-9_\\-!#$%&'(){}@^~]{1,8}(\\.[A-Z0-9_\\-!#$%&'(){}@^~]{1,3})?");
 
@@ -202,6 +206,108 @@ final class GameFiles {
             return sb.toString();
         } catch (NoSuchAlgorithmException e) {
             throw new IOException(e);
+        }
+    }
+
+    /** 打包資料夾時要略過的系統雜檔（不分大小寫）。 */
+    static boolean isJunk(String name) {
+        if (name == null) {
+            return true;
+        }
+        String n = name.toLowerCase(Locale.ROOT);
+        return n.equals(".ds_store") || n.equals("thumbs.db") || n.equals("ehthumbs.db") || n.equals("desktop.ini")
+                || n.equals("__macosx") || n.startsWith("._") || n.equals(".spotlight-v100") || n.equals(".trashes")
+                || n.equals(".fseventsd") || n.equals(".temporaryitems") || n.equals(".git")
+                || n.equals(DONE_MARKER);
+    }
+
+    /**
+     * 把資料夾打包成 ZIP（#1697）：略過系統雜檔與符號連結，順序固定；壓縮後超過 {@code maxBytes}、
+     * 檔案太多或解壓後太大就中止並刪掉半成品。回傳打進去的檔案數。會讀寫磁碟，不要在事件緒呼叫。
+     */
+    static int zipFolder(Path dir, Path zip, long maxBytes) throws IOException {
+        if (dir == null || !Files.isDirectory(dir)) {
+            throw new IOException("找不到資料夾");
+        }
+        Path out = zip.toAbsolutePath().normalize();
+        int[] count = {0};
+        long[] raw = {0};
+        try {
+            try (OutputStream fos = Files.newOutputStream(zip);
+                    CountingOutputStream cos = new CountingOutputStream(fos, maxBytes);
+                    ZipOutputStream zos = new ZipOutputStream(cos)) {
+                packDir(dir, "", out, zos, count, raw);
+            }
+            if (count[0] == 0) {
+                throw new IOException("資料夾裡沒有可上傳的檔案");
+            }
+        } catch (IOException | RuntimeException e) {
+            Files.deleteIfExists(zip);
+            throw e;
+        }
+        return count[0];
+    }
+
+    private static void packDir(Path dir, String prefix, Path out, ZipOutputStream zos, int[] count, long[] raw)
+            throws IOException {
+        List<Path> kids = new ArrayList<>();
+        try (DirectoryStream<Path> ds = Files.newDirectoryStream(dir)) {
+            for (Path k : ds) {
+                kids.add(k);
+            }
+        }
+        kids.sort(Comparator.comparing(k -> k.getFileName().toString()));
+        for (Path k : kids) {
+            String name = k.getFileName().toString();
+            if (isJunk(name) || Files.isSymbolicLink(k) || k.toAbsolutePath().normalize().equals(out)) {
+                continue;
+            }
+            if (Files.isDirectory(k)) {
+                packDir(k, prefix + name + "/", out, zos, count, raw);
+            } else if (Files.isRegularFile(k)) {
+                if (++count[0] > MAX_ENTRIES) {
+                    throw new IOException("資料夾檔案數量太多（超過 " + MAX_ENTRIES + "）");
+                }
+                raw[0] += Files.size(k);
+                if (raw[0] > MAX_TOTAL_BYTES) {
+                    throw new IOException("資料夾內容太大");
+                }
+                ZipEntry e = new ZipEntry(prefix + name);
+                e.setTime(Files.getLastModifiedTime(k).toMillis());
+                zos.putNextEntry(e);
+                Files.copy(k, zos);
+                zos.closeEntry();
+            }
+        }
+    }
+
+    /** 寫出的位元組超過上限就丟例外，不用等整包壓完才發現太大。 */
+    private static final class CountingOutputStream extends FilterOutputStream {
+        private final long max;
+        private long written;
+
+        CountingOutputStream(OutputStream out, long max) {
+            super(out);
+            this.max = max;
+        }
+
+        @Override
+        public void write(int b) throws IOException {
+            check(1);
+            out.write(b);
+        }
+
+        @Override
+        public void write(byte[] b, int off, int len) throws IOException {
+            check(len);
+            out.write(b, off, len);
+        }
+
+        private void check(int n) throws IOException {
+            written += n;
+            if (written > max) {
+                throw new IOException("打包後超過單款上限 " + (max / (1024 * 1024)) + " MB");
+            }
         }
     }
 
