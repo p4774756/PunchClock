@@ -172,7 +172,7 @@ body.site-modal-open {
   font-size: 15px;
 }
 
-/* 主控台面板尺寸比照簽到本：寬 1040px、高度隨內容、上限 760px（#1628） */
+/* 主控台面板尺寸：寬 1040px、高度隨內容、上限 760px（#1628） */
 .site-modal .site-card.console-card {
   width: min(100%, 1040px);
   height: auto;

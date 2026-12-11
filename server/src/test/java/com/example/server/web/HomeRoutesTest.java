@@ -65,8 +65,8 @@ public class HomeRoutesTest {
         assertTrue(body.contains("src=\"/api/home-photo\""));
         assertTrue(body.contains("href=\"/download\">App 下載</a>"));
         assertTrue(body.contains("href=\"/console.html\">裝置主控台</a>"));
-        assertTrue(body.contains("data-open-graffiti"));
-        assertTrue(body.contains(">簽到本</button>"));
+        assertFalse(body.contains("簽到本"));
+        assertFalse(body.contains("graffiti"));
         assertTrue(body.contains("/css/home.css?v="));
         assertTrue(body, body.matches("(?s).*src=\"/js/v-[^\"/]+/home\\.js\".*"));
         assertFalse(body.contains("data-aquarium-canvas"));

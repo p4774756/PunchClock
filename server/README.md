@@ -6,7 +6,7 @@ Worker 走 HTTP 心跳。主控台以 REST 下指令，WebSocket `/ws/dashboard`
 
 ## 路由
 
-實作在 `ServerApp.registerRoutes`，以及 `web` 套件的 `RelayRoutes`、`ChatRoutes`、`GraffitiRoutes` 等。
+實作在 `ServerApp.registerRoutes`，以及 `web` 套件的 `RelayRoutes`、`ChatRoutes` 等。
 
 | 方法與路徑 | 誰可以呼叫 | 用途 |
 | ------------ | ------------ | ------ |
@@ -19,8 +19,6 @@ Worker 走 HTTP 心跳。主控台以 REST 下指令，WebSocket `/ws/dashboard`
 | `POST /logout` | 已登入＋CSRF | 登出 |
 | `GET /console` | 瀏覽器 | 導向 `/?open=tasks` |
 | `GET /ping` | 任何人；版號僅已登入 | 存活（Render 健康檢查） |
-| `GET /api/graffiti`、`POST /api/graffiti` | 任何人 | 簽到本（首頁「簽到本」按鈕）讀取／張貼 |
-| `DELETE /api/graffiti/{id}` | 已登入＋CSRF | 刪除塗鴉 |
 | `GET /api/status` | 已登入 | 裝置、資源摘要 |
 | `WS /ws/dashboard` | 已登入 | 只推 `STATUS_UPDATE` |
 | `WS /ws/bbs` | 免登入（暱稱 `admin` 需管理密碼） | 迷你 BBS：80×24 ANSI 文字畫面，資料存 `/var/data/bbs`（`BBS_STORAGE_DIR` 可改） |

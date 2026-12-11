@@ -34,7 +34,7 @@ function onKey(ev) {
   if (!ev || (ev.key !== 'Escape' && ev.key !== 'Esc')) return;
   const top = topModal();
   if (!top) return;
-  // 簽到本等其他浮層自己處理 Esc；只有最上層是我們的彈窗才關
+  // 其他浮層自己處理 Esc；只有最上層是我們的彈窗才關
   ev.preventDefault();
   closeModal(top);
 }

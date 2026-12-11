@@ -8,7 +8,7 @@ import { loadPublicModule } from './load-public-module.mjs';
 const publicRoot = join(dirname(fileURLToPath(import.meta.url)), '../../main/resources/public');
 const EMAIL = ['p47', '747', '56'].join('') + String.fromCharCode(64) + ['gma', 'il.', 'com'].join('');
 
-test('首頁是個人介紹，有作者文案、照片與三個入口（App 下載、裝置主控台、簽到本），沒有水族箱', () => {
+test('首頁是個人介紹，有作者文案、照片與兩個入口（App 下載、裝置主控台），沒有水族箱', () => {
   const html = readFileSync(join(publicRoot, 'index.html'), 'utf8');
   const css = readFileSync(join(publicRoot, 'css/home.css'), 'utf8');
   assert.match(html, /<title>Oki Reef<\/title>/);
@@ -24,11 +24,8 @@ test('首頁是個人介紹，有作者文案、照片與三個入口（App 下�
   assert.match(html, /\{\{DONATE_HOME_LINK\}\}/);
   assert.doesNotMatch(html, /施工進度/);
   assert.doesNotMatch(html, /寫程式快十年/);
-  assert.match(html, /data-open-graffiti[^>]*>簽到本<\/button>/, '簽到本按鈕在首頁');
-  assert.match(html, /id="graffitiBoard"/);
-  assert.match(html, /\{\{SERVER_JS_BASE\}\}\/home-graffiti\.js/);
-  assert.ok(html.indexOf('>App 下載<') < html.indexOf('>裝置主控台<') && html.indexOf('>裝置主控台<') < html.indexOf('>簽到本</button>'),
-    '入口順序：App 下載、裝置主控台、簽到本');
+  assert.doesNotMatch(html, /簽到本|graffiti/i, '簽到本已徹底移除（#1675）');
+  assert.ok(html.indexOf('>App 下載<') < html.indexOf('>裝置主控台<'), '入口順序：App 下載、裝置主控台');
   assert.doesNotMatch(html, /aquarium-canvas|<canvas[^>]*aquarium/);
   assert.doesNotMatch(html, /pixel-aquarium/);
   assert.doesNotMatch(html, /data-aquarium/);
