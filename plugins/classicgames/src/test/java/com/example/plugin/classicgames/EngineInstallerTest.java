@@ -27,8 +27,9 @@ public class EngineInstallerTest {
 
     @Test
     public void defaultRootSitsNextToPluginsData() {
-        Path data = Paths.get("/home/u/.punchclock/plugins-data/classicgames");
-        assertEquals(Paths.get("/home/u/.punchclock/classic-games"), EngineInstaller.defaultRoot(data));
+        Path home = tmp.getRoot().toPath().toAbsolutePath().resolve(".punchclock");
+        Path data = home.resolve("plugins-data").resolve("classicgames");
+        assertEquals(home.resolve("classic-games"), EngineInstaller.defaultRoot(data));
         assertEquals(Paths.get(System.getProperty("user.home"), ".punchclock", "classic-games"),
                 EngineInstaller.defaultRoot(Paths.get("/tmp/other")));
     }
