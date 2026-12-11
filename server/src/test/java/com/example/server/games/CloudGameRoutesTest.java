@@ -111,16 +111,6 @@ public class CloudGameRoutesTest {
         return bos.toByteArray();
     }
 
-    /** 最小的合法 GB ROM：32 KB、標頭含任天堂標誌；{@code cgb} 為 true 時標成 GBC。 */
-    static byte[] rom(boolean cgb) {
-        byte[] r = new byte[32 * 1024];
-        System.arraycopy(CloudGameStore.NINTENDO_LOGO, 0, r, 0x104, CloudGameStore.NINTENDO_LOGO.length);
-        byte[] title = "TESTROM".getBytes(StandardCharsets.US_ASCII);
-        System.arraycopy(title, 0, r, 0x134, title.length);
-        r[0x143] = (byte) (cgb ? 0x80 : 0x00);
-        return r;
-    }
-
     static String sha(byte[] b) throws Exception {
         byte[] h = MessageDigest.getInstance("SHA-256").digest(b);
         StringBuilder sb = new StringBuilder();
@@ -170,7 +160,7 @@ public class CloudGameRoutesTest {
         assertEquals(401, send("GET", "/api/cloud-games/dos", null, null, null).statusCode());
         assertEquals(401, send("GET", "/api/cloud-games/dos/pal", null, "wrong", null).statusCode());
         assertEquals(401, send("PUT", "/api/cloud-games/dos/pal", z, null, null).statusCode());
-        assertEquals(401, send("DELETE", "/api/cloud-games/gb/pokemon", null, "nope", null).statusCode());
+        assertEquals(401, send("DELETE", "/api/cloud-games/dos/pokemon", null, "nope", null).statusCode());
         assertEquals(401, send("GET", "/api/cloud-games/nes", null, null, null).statusCode());
         assertEquals(0, fileCount());
     }
@@ -206,9 +196,10 @@ public class CloudGameRoutesTest {
         assertEquals(z.length, list.get("usedBytes").getAsLong());
         assertEquals(MAX_TOTAL, list.get("maxTotalBytes").getAsLong());
         assertEquals(MAX_GAME, list.get("maxGameBytes").getAsLong());
-        // 平台互相隔離
-        assertEquals(0, json(send("GET", "/api/cloud-games/gb", null)).getAsJsonArray("games").size());
-        assertEquals(404, send("GET", "/api/cloud-games/gb/pal", null).statusCode());
+        // 已移除的 GB／GBC 平台（#1680）：列表、讀取、上傳都拒絕
+        assertEquals(400, send("GET", "/api/cloud-games/gb", null).statusCode());
+        assertEquals(400, send("GET", "/api/cloud-games/gb/pal", null).statusCode());
+        assertEquals(400, send("PUT", "/api/cloud-games/gb/pal", z).statusCode());
 
         assertEquals(200, send("DELETE", "/api/cloud-games/dos/pal", null).statusCode());
         assertEquals(404, send("GET", "/api/cloud-games/dos/pal", null).statusCode());
@@ -226,32 +217,9 @@ public class CloudGameRoutesTest {
     }
 
     @Test
-    public void gbRawRomsAndZip() throws Exception {
-        byte[] gb = rom(false);
-        byte[] gbc = rom(true);
-        HttpResponse<byte[]> a = send("PUT", "/api/cloud-games/gb/tetris", gb);
-        assertEquals(200, a.statusCode());
-        assertEquals("gb", json(a).get("ext").getAsString());
-        HttpResponse<byte[]> b = send("PUT", "/api/cloud-games/gb/crystal", gbc);
-        assertEquals("gbc", json(b).get("ext").getAsString());
-        // 副檔名提示優先
-        HttpResponse<byte[]> c = send("PUT", "/api/cloud-games/gb/dual", gb, SECRET,
-                Map.of(CloudGameRoutes.EXT_HEADER, "gbc"));
-        assertEquals("gbc", json(c).get("ext").getAsString());
-        byte[] z = zip("roms/Link.gbc", new String(gbc, StandardCharsets.ISO_8859_1));
-        HttpResponse<byte[]> d = send("PUT", "/api/cloud-games/gb/link", z);
-        assertEquals(200, d.statusCode());
-        assertEquals("zip", json(d).get("ext").getAsString());
-        HttpResponse<byte[]> get = send("GET", "/api/cloud-games/gb/crystal", null);
-        assertArrayEquals(gbc, get.body());
-        assertTrue(get.headers().firstValue("Content-Type").orElse("").startsWith("application/octet-stream"));
-        assertEquals(4, json(send("GET", "/api/cloud-games/gb", null)).getAsJsonArray("games").size());
-    }
-
-    @Test
     public void rejectsBadPlatformsAndIds() throws Exception {
         byte[] z = zip("A.EXE", "x");
-        for (String p : new String[] {"nes", "snes", "DOS", "..", "gba"}) {
+        for (String p : new String[] {"nes", "snes", "DOS", "..", "gba", "gb", "gbc"}) {
             int code = send("PUT", "/api/cloud-games/" + p + "/game", z).statusCode();
             assertTrue(p + " → " + code, code == 400 || code == 404);
             int list = send("GET", "/api/cloud-games/" + p, null).statusCode();
@@ -279,13 +247,7 @@ public class CloudGameRoutesTest {
         // zip-slip
         for (String evil : new String[] {"../evil.exe", "a/../../evil.exe", "/abs.exe", "C:/win.exe", "..\\x.exe"}) {
             assertEquals(evil, 400, send("PUT", "/api/cloud-games/dos/slip", zip(evil, "x")).statusCode());
-            assertEquals(evil, 400, send("PUT", "/api/cloud-games/gb/slip", zip(evil, "x", "ok.gb",
-                    new String(rom(false), StandardCharsets.ISO_8859_1))).statusCode());
         }
-        // GB：不是 ROM、ZIP 裡沒有 ROM
-        assertEquals(400, send("PUT", "/api/cloud-games/gb/junk", new byte[40_000]).statusCode());
-        assertEquals(400, send("PUT", "/api/cloud-games/gb/tiny", new byte[10]).statusCode());
-        assertEquals(400, send("PUT", "/api/cloud-games/gb/norom", zip("readme.txt", "hi")).statusCode());
         // 空的
         assertEquals(400, send("PUT", "/api/cloud-games/dos/empty", new byte[0]).statusCode());
         assertEquals(0, fileCount());
@@ -300,20 +262,20 @@ public class CloudGameRoutesTest {
     }
 
     @Test
-    public void enforcesTotalCapAcrossPlatforms() throws Exception {
+    public void enforcesTotalCap() throws Exception {
         byte[] a = storedZip("A.DAT", 200 * 1024, 1);
         byte[] b = storedZip("B.DAT", 200 * 1024, 2);
-        byte[] c = storedZip("C.gb", 230 * 1024, 3);
+        byte[] c = storedZip("C.DAT", 230 * 1024, 3);
         assertEquals(200, send("PUT", "/api/cloud-games/dos/a", a).statusCode());
         assertEquals(200, send("PUT", "/api/cloud-games/dos/b", b).statusCode());
-        HttpResponse<byte[]> over = send("PUT", "/api/cloud-games/gb/c", c);
+        HttpResponse<byte[]> over = send("PUT", "/api/cloud-games/dos/c", c);
         assertEquals(413, over.statusCode());
         assertTrue(json(over).get("message").getAsString().contains("總容量"));
         // 覆蓋同一款不算重複
         assertEquals(200, send("PUT", "/api/cloud-games/dos/b", b).statusCode());
         // 刪掉一款就有空間
         assertEquals(200, send("DELETE", "/api/cloud-games/dos/a", null).statusCode());
-        assertEquals(200, send("PUT", "/api/cloud-games/gb/c", c).statusCode());
+        assertEquals(200, send("PUT", "/api/cloud-games/dos/c", c).statusCode());
     }
 
     @Test

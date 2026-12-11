@@ -171,7 +171,6 @@ public class CloudGameClientTest {
         List<CloudGameInfo> list = c.list(CloudGames.PLATFORM_DOS);
         assertEquals(1, list.size());
         assertEquals(sha(data), list.get(0).sha256());
-        assertTrue(c.list(CloudGames.PLATFORM_GB).isEmpty());
 
         Path target = folder.getRoot().toPath().resolve("cache/pal.zip");
         AtomicLong lastDown = new AtomicLong(-1);
@@ -189,11 +188,11 @@ public class CloudGameClientTest {
     @Test
     public void corruptDownloadLeavesNoFile() throws Exception {
         CloudGameClient c = client("s3cret");
-        games.put("gb/link", new byte[] {1, 2, 3});
+        games.put("dos/link", new byte[] {1, 2, 3});
         corrupt = true;
-        Path target = folder.getRoot().toPath().resolve("cache/link.gb");
+        Path target = folder.getRoot().toPath().resolve("cache/link.zip");
         try {
-            c.download(CloudGames.PLATFORM_GB, "link", target, null);
+            c.download(CloudGames.PLATFORM_DOS, "link", target, null);
             fail("應該校驗失敗");
         } catch (IOException expected) {
             assertTrue(expected.getMessage().contains("校驗"));
@@ -225,7 +224,7 @@ public class CloudGameClientTest {
     @Test
     public void rejectsBadPlatformAndIdBeforeNetwork() throws Exception {
         CloudGameClient c = client("s3cret");
-        for (String[] bad : new String[][] {{"nes", "a"}, {"dos", ".."}, {"dos", "a/b"}, {"gb", "中文"}}) {
+        for (String[] bad : new String[][] {{"nes", "a"}, {"dos", ".."}, {"dos", "a/b"}, {"dos", "中文"}}) {
             try {
                 c.delete(bad[0], bad[1]);
                 fail(bad[0] + "/" + bad[1]);
@@ -281,7 +280,7 @@ public class CloudGameClientTest {
     @Test
     public void suggestIdIsDeterministicAndSafe() {
         assertEquals("pal", CloudGames.suggestId("PAL.zip"));
-        assertEquals("pokemon_crystal", CloudGames.suggestId("C:\\roms\\Pokemon Crystal.gbc"));
+        assertEquals("pokemon_crystal", CloudGames.suggestId("C:\\roms\\Pokemon Crystal.zip"));
         String zh = CloudGames.suggestId("仙劍奇俠傳.zip");
         assertTrue(zh, zh.startsWith("g-"));
         assertEquals(zh, CloudGames.suggestId("仙劍奇俠傳.zip"));

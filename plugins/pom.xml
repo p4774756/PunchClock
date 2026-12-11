@@ -31,7 +31,6 @@
         <module>quote</module>
         <module>dosbox</module>
         <module>bbs</module>
-        <module>gb</module>
     </modules>
 
     <properties>

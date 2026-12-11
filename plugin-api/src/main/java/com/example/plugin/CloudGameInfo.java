@@ -3,7 +3,7 @@ package com.example.plugin;
 import java.util.Objects;
 
 /**
- * 雲端遊戲庫裡一款遊戲的摘要（#1665）：代號、顯示名稱、副檔名（{@code zip}／{@code gb}／{@code gbc}）、
+ * 雲端遊戲庫裡一款遊戲的摘要（#1665）：代號、顯示名稱、副檔名（目前只有 {@code zip}）、
  * 大小、內容 sha256、最後更新時間（epoch 毫秒）。
  */
 public final class CloudGameInfo {
@@ -33,7 +33,7 @@ public final class CloudGameInfo {
         return name;
     }
 
-    /** 副檔名（不含點，例如 {@code zip}、{@code gb}、{@code gbc}）。 */
+    /** 副檔名（不含點，例如 {@code zip}）。 */
     public String ext() {
         return ext;
     }

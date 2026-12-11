@@ -8,7 +8,7 @@ import java.util.function.BiConsumer;
 import java.util.regex.Pattern;
 
 /**
- * 私人雲端遊戲庫（#1665）：外掛把遊戲檔（DOS 的 ZIP、GB／GBC 的 ROM 或 ZIP）傳一次到自家伺服器的
+ * 私人雲端遊戲庫（#1665）：外掛把遊戲檔（DOS 的 ZIP）傳一次到自家伺服器的
  * {@code /api/cloud-games/{platform}}，每台電腦直接下載快取開玩。核心負責伺服器網址、密鑰與連線設定。
  *
  * <p>上傳下載都是串流（不會整包讀進記憶體），可帶進度回呼 {@code (已傳 bytes, 總 bytes；不知道為 -1)}，
@@ -20,8 +20,6 @@ public interface CloudGames {
 
     /** DOS 遊戲（ZIP）。 */
     String PLATFORM_DOS = "dos";
-    /** GB／GBC 遊戲（.gb／.gbc 或內含 ROM 的 ZIP）。 */
-    String PLATFORM_GB = "gb";
 
     /** 遊戲代號：英數與 {@code . _ -}，1～64 字，不能是 {@code .} 或 {@code ..}。 */
     Pattern GAME_ID = Pattern.compile("[A-Za-z0-9._-]{1,64}");
@@ -31,7 +29,7 @@ public interface CloudGames {
     long MAX_TOTAL_BYTES = 500L * 1024 * 1024;
 
     static boolean isValidPlatform(String platform) {
-        return PLATFORM_DOS.equals(platform) || PLATFORM_GB.equals(platform);
+        return PLATFORM_DOS.equals(platform);
     }
 
     static boolean isValidId(String id) {
