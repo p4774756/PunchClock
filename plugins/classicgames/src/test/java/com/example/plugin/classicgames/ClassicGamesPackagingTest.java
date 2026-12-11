@@ -39,7 +39,7 @@ public class ClassicGamesPackagingTest {
         assertEquals(plugin.id(), descriptor.id());
         assertEquals("經典遊戲", descriptor.name());
         assertEquals(plugin.displayName(), descriptor.name());
-        assertEquals("1.0.0", descriptor.version());
+        assertEquals("1.1.0", descriptor.version());
         assertEquals(5, descriptor.apiVersion());
         assertEquals("4.4.36", descriptor.minCoreVersion());
         assertEquals(5, plugin.apiVersion());
@@ -51,12 +51,15 @@ public class ClassicGamesPackagingTest {
     @Test
     public void copyIsNeutral() {
         List<String> texts = new ArrayList<>(List.of(ClassicGamesPlugin.TITLE, ClassicGamesPlugin.TOOLTIP,
-                ClassicGamesPanel.IDLE_TEXT, ClassicGamesPanel.TIP_CLOUD_OFF));
+                ClassicGamesPanel.IDLE_TEXT, ClassicGamesPanel.TIP_CLOUD_OFF, ClassicGamesPanel.NEED_VARIANT_TEXT));
         for (NativeGameDescriptor g : GameRegistry.all()) {
             texts.add(g.title());
             texts.add(g.summary());
             texts.add(g.dataButtonText());
             texts.add(g.dataEmptyText());
+            for (String[] v : g.variantChoices()) {
+                texts.add(v[1]);
+            }
         }
         for (String s : texts) {
             assertFalse(s, s.contains("打卡") || s.contains("出勤") || s.contains("簽到") || s.contains("新光")
@@ -72,13 +75,27 @@ public class ClassicGamesPackagingTest {
         for (NativeGameDescriptor g : GameRegistry.all()) {
             assertTrue(g.id(), g.id().matches("[a-z0-9-]+"));
             assertTrue(ids.add(g.id()));
-            assertTrue(slots.add(g.cloudSlot()));
+            List<String> gameSlots = new ArrayList<>();
+            if (g.variantChoices().isEmpty()) {
+                gameSlots.add(g.cloudSlot());
+            } else {
+                assertEquals(NativeGameDescriptor.VARIANT_AUTO, g.variantChoices().get(0)[0]);
+                assertEquals("還不知道版本時沒有雲端代號", null, g.cloudSlot(NativeGameDescriptor.VARIANT_AUTO));
+                for (String[] v : g.variantChoices().subList(1, g.variantChoices().size())) {
+                    gameSlots.add(g.cloudSlot(v[0]));
+                }
+            }
+            for (String slot : gameSlots) {
+                assertNotNull(g.id(), slot);
+                assertTrue(slot, slots.add(slot));
+                assertTrue(slot, slot.matches("[A-Za-z0-9._-]{1,64}"));
+            }
             assertTrue(homes.add(g.homeDirName()));
-            assertTrue(g.cloudSlot().matches("[A-Za-z0-9._-]{1,64}"));
             assertEquals(g, GameRegistry.byId(g.id()));
             assertFalse("至少支援 macOS Intel", g.assetPatterns(Platform.MAC_X64).isEmpty());
             assertFalse("至少支援 Windows x64", g.assetPatterns(Platform.WINDOWS_X64).isEmpty());
         }
         assertEquals(DevilutionXGame.ID, GameRegistry.all().get(0).id());
+        assertEquals(SeriousSamGame.ID, GameRegistry.all().get(1).id());
     }
 }
