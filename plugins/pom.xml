@@ -31,8 +31,6 @@
         <module>quote</module>
         <module>bbs</module>
         <module>classicgames</module>
-        <module>gzdoom</module>
-        <module>diablo1</module>
     </modules>
 
     <properties>

@@ -46,7 +46,7 @@ final class Archives {
     }
 
     /**
-     * 解開 ZIP 到 {@code dest}。所有項目都在同一個最上層資料夾裡時，拿掉那一層（例如 {@code devilutionx/…}）。
+     * 解開 ZIP 到 {@code dest}。所有項目都在同一個最上層資料夾裡時，拿掉那一層（例如 {@code game/…}）。
      */
     static void unzip(Path zip, Path dest) throws IOException {
         Files.createDirectories(dest);

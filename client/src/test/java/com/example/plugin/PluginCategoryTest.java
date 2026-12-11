@@ -42,7 +42,6 @@ public class PluginCategoryTest {
         assertEquals(PluginCategory.SOCIAL, PluginCategory.fallbackForId("peer-transfer"));
         assertEquals(PluginCategory.SOCIAL, PluginCategory.fallbackForId("bbs"));
         assertEquals(PluginCategory.GAMES, PluginCategory.fallbackForId("classicgames"));
-        assertEquals(PluginCategory.GAMES, PluginCategory.fallbackForId("gzdoom"));
         for (String id : new String[] {"schedule", "pdf-tagger", "quote", "taiwan-id", "git-tools", "acupoints",
                 "json-sql-formatter", "someone-else", null}) {
             assertEquals(String.valueOf(id), PluginCategory.TOOLS, PluginCategory.fallbackForId(id));
@@ -117,8 +116,8 @@ public class PluginCategoryTest {
         PluginJars.writeCoreJar(core, "4.0.0", "abcd");
         Path bbs = dir.resolve("syshelper-plugin-bbs.jar");
         PluginJars.write(bbs, "bbs", "BBS 終端機", "1.0.1", "4.0.0", PluginApi.VERSION);
-        Path game = dir.resolve("syshelper-plugin-gzdoom.jar");
-        PluginJars.write(game, PluginJars.manifest("gzdoom", "毀滅戰士", "1.0.0", "4.0.0", PluginApi.VERSION)
+        Path game = dir.resolve("syshelper-plugin-demo-arcade.jar");
+        PluginJars.write(game, PluginJars.manifest("demo-arcade", "示範街機", "1.0.0", "4.0.0", PluginApi.VERSION)
                 + "category=games\n", true);
         Path tool = dir.resolve("syshelper-plugin-quote.jar");
         PluginJars.write(tool, "quote", "行情", "1.0.0", "4.0.0", PluginApi.VERSION);
@@ -130,7 +129,7 @@ public class PluginCategoryTest {
             assertEquals(e.descriptor.id(), e.descriptor.category().key(), e.descriptor.declaredCategory());
         }
         assertEquals(PluginCategory.SOCIAL, byId.get("bbs"));
-        assertEquals(PluginCategory.GAMES, byId.get("gzdoom"));
+        assertEquals(PluginCategory.GAMES, byId.get("demo-arcade"));
         assertEquals(PluginCategory.TOOLS, byId.get("quote"));
     }
 
@@ -145,7 +144,7 @@ public class PluginCategoryTest {
         folder.ensureApprovalBaseline();
         String sha = "b".repeat(64);
         PluginsManifest manifest = PluginsManifest.parse("{\"schema\":1,\"core\":{\"version\":\"4.5.0\"},\"plugins\":["
-                + entry("classicgames", null, sha) + "," + entry("gzdoom", "games", sha) + ","
+                + entry("classicgames", null, sha) + "," + entry("demo-arcade", "games", sha) + ","
                 + entry("quote", "tools", sha) + "]}");
         List<PluginCatalog.Row> rows = PluginCatalog.scan(new PluginCatalog.ScanInput(manifest,
                 Map.of("bbs", folder.jarFor("bbs"), "demo-game", folder.jarFor("demo-game"),
@@ -158,7 +157,7 @@ public class PluginCategoryTest {
         assertEquals(PluginCategory.GAMES, byId.get("demo-game"));
         assertEquals(PluginCategory.TOOLS, byId.get("plain"));
         assertEquals(PluginCategory.GAMES, byId.get("classicgames"));
-        assertEquals(PluginCategory.GAMES, byId.get("gzdoom"));
+        assertEquals(PluginCategory.GAMES, byId.get("demo-arcade"));
         assertEquals(PluginCategory.TOOLS, byId.get("quote"));
     }
 

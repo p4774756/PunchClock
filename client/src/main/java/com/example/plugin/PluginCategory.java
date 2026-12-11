@@ -20,9 +20,7 @@ public enum PluginCategory {
             Map.entry("peer-transfer", SOCIAL),
             Map.entry("friend", SOCIAL),
             Map.entry("bbs", SOCIAL),
-            Map.entry("classicgames", GAMES),
-            Map.entry("gzdoom", GAMES),
-            Map.entry("diablo1", GAMES));
+            Map.entry("classicgames", GAMES));
 
     private final String key;
     private final String label;

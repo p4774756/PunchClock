@@ -181,7 +181,6 @@ final class TabNavIcon {
         putBoth(map, "candlestick", candlestick());
         putBoth(map, "terminal", terminal());
         putBoth(map, "gamepad", gamepad());
-        putBoth(map, "skull", skull());
         return Map.copyOf(map);
     }
 
@@ -210,8 +209,6 @@ final class TabNavIcon {
                 return "terminal";
             case "classicgames":
                 return "gamepad";
-            case "gzdoom":
-                return "skull";
             default:
                 return "plugin";
         }
@@ -334,27 +331,6 @@ final class TabNavIcon {
                 ".klllkkkkkklllk.",
                 ".kllk......kllk.",
                 "..kk........kk..",
-                "................",
-                "................",
-                "................");
-    }
-
-    /** #1727 毀滅戰士（GZDoom）：像素骷髏頭。 */
-    private static String[] skull() {
-        return rows(
-                "................",
-                "....kkkkkkkk....",
-                "...kllllllllk...",
-                "..kllllllllllk..",
-                "..kllllllllllk..",
-                "..klkkkllkkklk..",
-                "..klkmkllkmklk..",
-                "..klkkkllkkklk..",
-                "..kllllkkllllk..",
-                "...kllllllllk...",
-                "....kllllllk....",
-                "....klkllklk....",
-                "....kkkkkkkk....",
                 "................",
                 "................",
                 "................");
