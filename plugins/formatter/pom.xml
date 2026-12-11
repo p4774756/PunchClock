@@ -15,6 +15,7 @@
     <properties>
         <syshelper.plugin.id>json-sql-formatter</syshelper.plugin.id>
         <syshelper.plugin.name>JSON/SQL 格式化</syshelper.plugin.name>
+        <syshelper.plugin.category>tools</syshelper.plugin.category>
         <syshelper.plugin.class>com.example.plugin.formatter.FormatterPlugin</syshelper.plugin.class>
         <!-- 1.1.0：可切換顯示換行（CR／LF／CRLF）、Tab、空白、特殊空白等隱藏字元（#1456） -->
         <syshelper.plugin.version>1.1.0</syshelper.plugin.version>

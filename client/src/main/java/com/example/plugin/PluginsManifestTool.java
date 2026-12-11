@@ -253,6 +253,7 @@ public final class PluginsManifestTool {
         p.addProperty("version", d.version());
         p.addProperty("minCoreVersion", d.minCoreVersion());
         p.addProperty("apiVersion", d.apiVersion());
+        p.addProperty("category", d.category().key());
         p.addProperty("file", file);
         p.addProperty("url", base + file);
         p.addProperty("sha256", ClientUpdatePolicy.sha256(jar));

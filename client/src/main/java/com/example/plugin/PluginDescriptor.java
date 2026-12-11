@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 
 /**
- * 外掛 jar 內的清單（{@value PluginApi#MANIFEST_PATH}，UTF-8）：id、名稱、版本、最低主程式版本、外掛 API 版本。
+ * 外掛 jar 內的清單（{@value PluginApi#MANIFEST_PATH}，UTF-8）：id、名稱、版本、最低主程式版本、外掛 API 版本、選填的分類（#1728）。
  * 主程式先讀這份清單判斷相容性，不相容的 jar 不會載入任何類別（#1361）。
  */
 public final class PluginDescriptor {
@@ -26,8 +26,17 @@ public final class PluginDescriptor {
     private final String version;
     private final String minCoreVersion;
     private final int apiVersion;
+    /** #1728 清單宣告的分類代號（tools／social／games）；沒填或不認得就是空字串，分類改走 {@link #category()} 的預設。 */
+    private final String declaredCategory;
 
     public PluginDescriptor(String id, String name, String version, String minCoreVersion, int apiVersion) {
+        this(id, name, version, minCoreVersion, apiVersion, "");
+    }
+
+    public PluginDescriptor(String id, String name, String version, String minCoreVersion, int apiVersion,
+                            String category) {
+        PluginCategory parsed = PluginCategory.fromKey(category);
+        this.declaredCategory = parsed == null ? "" : parsed.key();
         this.id = Objects.requireNonNull(id, "id");
         this.name = name == null || name.isBlank() ? id : name;
         this.version = Objects.requireNonNull(version, "version");
@@ -53,6 +62,16 @@ public final class PluginDescriptor {
 
     public int apiVersion() {
         return apiVersion;
+    }
+
+    /** 清單裡宣告的分類代號；沒宣告（或值不認得）回空字串。 */
+    public String declaredCategory() {
+        return declaredCategory;
+    }
+
+    /** #1728 外掛分類：清單有宣告就用，否則依已知既有外掛 id 的預設，其餘歸「工具」。 */
+    public PluginCategory category() {
+        return PluginCategory.resolve(declaredCategory, id);
     }
 
     public static boolean isValidId(String id) {
@@ -107,7 +126,8 @@ public final class PluginDescriptor {
         } catch (NumberFormatException e) {
             throw new IOException("外掛清單的 apiVersion 不合法", e);
         }
-        return new PluginDescriptor(id, trim(props.getProperty("name")), version, minCore, api);
+        return new PluginDescriptor(id, trim(props.getProperty("name")), version, minCore, api,
+                trim(props.getProperty("category")));
     }
 
     private static String trim(String value) {

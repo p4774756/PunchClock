@@ -17,6 +17,7 @@
     <properties>
         <syshelper.plugin.id>acupoints</syshelper.plugin.id>
         <syshelper.plugin.name>穴位查找</syshelper.plugin.name>
+        <syshelper.plugin.category>tools</syshelper.plugin.category>
         <syshelper.plugin.class>com.example.plugin.acupoints.AcupointsPlugin</syshelper.plugin.class>
         <!-- 1.2.0：依經絡時在人形圖畫走向連線與箭頭，資訊區寫走向與前後交接，可關閉（#1506）。
              1.1.0：頭臉正面＋側面、身體側面、手掌／手背、足內外側／腳背／腳底特寫，選部位或穴位自動換圖（#1490） -->

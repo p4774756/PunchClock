@@ -98,8 +98,7 @@ public class AnimeShellPinnedNavTest {
             shell.showHome();
             click(shell, 2);
             assertEquals(shell.toolsTabIndexForTests(), tabs.getSelectedIndex());
-            int cardIndex = shell.launcherItemIdsForTests().indexOf(GIT);
-            pressRelease(shell.toolsPanelForTests().cardForTests(cardIndex));
+            pressRelease(shell.toolsPanelForTests().cardForPluginIdForTests(GIT));
             assertEquals(6, tabs.getSelectedIndex());
             assertTrue(shell.isBackBarVisibleForTests());
         });
@@ -237,7 +236,7 @@ public class AnimeShellPinnedNavTest {
     public void toolsCardPaintsUnreadBadgeForPeerTransfer() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             AnimeShell shell = newShell(new JTabbedPane());
-            javax.swing.JComponent card = shell.toolsPanelForTests().cardForTests(1);
+            javax.swing.JComponent card = shell.toolsPanelForTests().cardForPluginIdForTests(PluginIds.PEER_TRANSFER);
             card.setSize(ToolsLauncherPanel.CARD_W, ToolsLauncherPanel.CARD_H);
             int before = redPixels(paint(card));
             shell.setFriendNavUnread(1);
