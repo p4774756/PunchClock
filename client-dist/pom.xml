@@ -101,6 +101,13 @@
             <version>${project.version}</version>
             <scope>provided</scope>
         </dependency>
+        <!-- #1736 同上：暗黑破壞神 1 是選裝遊戲外掛（引擎要另外下載），只讓 reactor 建好，不當預設種子。 -->
+        <dependency>
+            <groupId>com.example</groupId>
+            <artifactId>syshelper-plugin-diablo1</artifactId>
+            <version>${project.version}</version>
+            <scope>provided</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -122,9 +129,9 @@
                                 <delete dir="${seed.dir}" quiet="true"/>
                                 <mkdir dir="${seed.dir}"/>
                                 <copy todir="${seed.dir}" flatten="true">
-                                    <!-- #1649 DOS 模擬器、#1656 BBS 終端機、#1701 經典遊戲是選裝外掛：不當預設種子，要用的人自己到「外掛」安裝。 -->
+                                    <!-- #1649 DOS 模擬器、#1656 BBS 終端機、#1701 經典遊戲、#1736 暗黑破壞神 1 是選裝外掛：不當預設種子，要用的人自己到「外掛」安裝。 -->
                                     <fileset dir="${plugins.dir}" includes="*/target/syshelper-plugin-*.jar"
-                                             excludes="*/target/original-*,dosbox/target/**,bbs/target/**,classicgames/target/**"/>
+                                             excludes="*/target/original-*,dosbox/target/**,bbs/target/**,classicgames/target/**,diablo1/target/**"/>
                                 </copy>
                                 <!-- jar 內無法列目錄，種子清單另外寫一份 index.txt（一行一個檔名）。 -->
                                 <pathconvert property="seed.list" pathsep="${line.separator}">
