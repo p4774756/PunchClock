@@ -98,6 +98,8 @@ public final class AnimeShell extends JPanel {
     private boolean checkInUiVisible = true;
     /** 使用者在「設定 → 外掛」關閉的外掛 id；只影響底部分頁列入口，分頁本身仍在 {@link #tabs} 裡。 */
     private Set<String> hiddenPluginIds = Set.of();
+    /** #1676 使用者在「設定 → 外掛」勾「放底部列」的外掛 id；預設空，所有外掛都收在「工具」頁。 */
+    private Set<String> pinnedPluginIds = Set.of();
     private final JButton swapIllustrationButton;
     private Runnable swapIllustrationHandler;
     private final HomeAlbumSlideshow homeAlbum;
@@ -349,26 +351,87 @@ public final class AnimeShell extends JPanel {
         return out;
     }
 
-    private boolean isExtraTab(int tabIndex) {
+    /**
+     * #1676 設定要直接放在底部列的外掛 id（對應 {@code SysHelperPlugin#id()}，含定時與好友傳檔）。
+     * 沒列在這裡的外掛都收在「工具」頁；立即生效，不需重開。外掛被停用時入口隱藏，但勾選記錄保留。
+     */
+    public void setPinnedPluginIds(java.util.Collection<String> ids) {
+        Set<String> next = ids == null ? Set.of() : Set.copyOf(ids);
+        if (next.equals(pinnedPluginIds)) {
+            return;
+        }
+        pinnedPluginIds = next;
+        hot = -1;
+        syncToolsTab();
+        revalidate();
+        repaint();
+        refreshChrome();
+    }
+
+    public Set<String> pinnedPluginIds() {
+        return pinnedPluginIds;
+    }
+
+    /** nav id 對應的外掛 id；首頁、日誌、設定與「工具」不是外掛，回傳 null。 */
+    private String pluginIdForNavId(int id) {
+        if (id == SCHEDULE_NAV_ID) {
+            return PluginIds.SCHEDULE;
+        }
+        if (id == PEER_NAV_ID) {
+            return PluginIds.PEER_TRANSFER;
+        }
+        ExtraNavItem extra = extraByNavId(id);
+        return extra == null ? null : extra.id();
+    }
+
+    private boolean isPluginNavId(int id) {
+        return pluginIdForNavId(id) != null;
+    }
+
+    private boolean isPinnedNavId(int id) {
+        String pluginId = pluginIdForNavId(id);
+        return pluginId != null && pinnedPluginIds.contains(pluginId);
+    }
+
+    /** 「工具」頁裡的卡片：沒被關掉、也沒被勾「放底部列」的外掛（含定時、好友傳檔）。 */
+    private List<ExtraNavItem> launcherItems() {
+        List<ExtraNavItem> out = new ArrayList<>();
+        for (int id : new int[]{SCHEDULE_NAV_ID, PEER_NAV_ID}) {
+            if (navIdEnabled(id) && !isPinnedNavId(id)) {
+                out.add(new ExtraNavItem(pluginIdForNavId(id), NAV[id], NAV_TIPS[id],
+                        TabNavIcon.navIconId(id), NAV_TO_TAB[id]));
+            }
+        }
+        for (ExtraNavItem item : enabledExtras()) {
+            if (!pinnedPluginIds.contains(item.id())) {
+                out.add(item);
+            }
+        }
+        return out;
+    }
+
+    /** 這個分頁是「工具」裡某個外掛的畫面（沒被釘到底部列）。 */
+    private boolean isLauncherTab(int tabIndex) {
         if (tabIndex < 0) {
             return false;
         }
-        for (ExtraNavItem item : extraNav) {
-            if (item.tabIndex() == tabIndex) {
-                return true;
+        for (int id = 1; id < toolsNavId(); id++) {
+            if (id != 3 && id != 4 && tabForNavId(id) == tabIndex) {
+                return isPluginNavId(id) && !isPinnedNavId(id);
             }
         }
         return false;
     }
 
-    /** 進入某個外掛後，內容上方留一條「← 工具」返回列。 */
+    /** 從「工具」進入外掛後，內容上方留一條「← 工具」返回列；釘在底部列的外掛不用。 */
     private boolean backBarVisible() {
-        return !holdingHome && isExtraTab(tabs.getSelectedIndex());
+        return !holdingHome && isLauncherTab(tabs.getSelectedIndex());
     }
 
     /** 把「工具」清單頁裝進（或移出）分頁，並更新卡片。 */
     private void syncToolsTab() {
-        if (!extraNav.isEmpty()) {
+        List<ExtraNavItem> launcher = launcherItems();
+        if (!launcher.isEmpty()) {
             if (toolsHolder == null || toolsTabIndex < 0 || toolsTabIndex >= tabs.getTabCount()
                     || tabs.getComponentAt(toolsTabIndex) != toolsHolder) {
                 if (toolsHolder == null) {
@@ -381,7 +444,8 @@ public final class AnimeShell extends JPanel {
             tabs.remove(toolsHolder);
             toolsTabIndex = -1;
         }
-        toolsPanel.setItems(enabledExtras(), item -> openTab(item.tabIndex()));
+        toolsPanel.setItems(launcher, item -> openTab(item.tabIndex()));
+        toolsPanel.setUnreadFor(PluginIds.PEER_TRANSFER, friendNavUnread);
     }
 
     private ExtraNavItem extraByNavId(int id) {
@@ -410,7 +474,7 @@ public final class AnimeShell extends JPanel {
         if (id == toolsNavId()) {
             StringBuilder sb = new StringBuilder("工具：");
             int n = 0;
-            for (ExtraNavItem item : enabledExtras()) {
+            for (ExtraNavItem item : launcherItems()) {
                 sb.append(n++ == 0 ? "" : "、").append(item.label());
             }
             return sb.toString();
@@ -438,7 +502,8 @@ public final class AnimeShell extends JPanel {
             return "plugin";
         }
         ExtraNavItem extra = extraByNavId(id);
-        return extra == null ? "plugin" : extra.iconId();
+        // 跟「工具」頁卡片同一套：外掛沒指定圖示時用內建的專屬像素圖示
+        return extra == null ? "plugin" : TabNavIcon.iconForPlugin(extra.id(), extra.iconId());
     }
 
     public boolean isHoldingHome() {
@@ -463,7 +528,12 @@ public final class AnimeShell extends JPanel {
             return;
         }
         friendNavUnread = next;
-        int slot = navSlotForId(2);
+        toolsPanel.setUnreadFor(PluginIds.PEER_TRANSFER, next);
+        // 好友傳檔釘在底部列就畫在它自己的格子，否則畫在「工具」格子上
+        int slot = navSlotForId(PEER_NAV_ID);
+        if (slot < 0 && navIdEnabled(PEER_NAV_ID)) {
+            slot = navSlotForId(toolsNavId());
+        }
         if (slot >= 0) {
             repaint(tabHitBox(slot));
         }
@@ -532,8 +602,8 @@ public final class AnimeShell extends JPanel {
     private int navIndexForTab(int tab) {
         for (int i = 0; i < navIdCount(); i++) {
             if (tabForNavId(i) == tab) {
-                // 外掛分頁都歸在「工具」這一格底下
-                return navSlotForId(extraByNavId(i) != null ? toolsNavId() : i);
+                // 沒釘到底部列的外掛分頁都歸在「工具」這一格底下
+                return navSlotForId(isPluginNavId(i) && !isPinnedNavId(i) ? toolsNavId() : i);
             }
         }
         return 0;
@@ -544,6 +614,7 @@ public final class AnimeShell extends JPanel {
             return;
         }
         checkInUiVisible = visible;
+        syncToolsTab();
         if (!visible && !holdingHome && tabs.getSelectedIndex() == 0) {
             showHome();
         }
@@ -615,6 +686,31 @@ public final class AnimeShell extends JPanel {
         return navIdForSlot(slot);
     }
 
+    String navLabelForSlotForTests(int slot) {
+        return navLabelAt(navIdForSlot(slot));
+    }
+
+    /** 底部列由左到右的標籤，例如「首頁,工具,日誌,設定」。 */
+    String navLabelsForTests() {
+        StringBuilder sb = new StringBuilder();
+        for (int slot = 0; slot < navSlotCount(); slot++) {
+            sb.append(slot == 0 ? "" : ",").append(navLabelForSlotForTests(slot));
+        }
+        return sb.toString();
+    }
+
+    boolean isBackBarVisibleForTests() {
+        return backBarVisible();
+    }
+
+    java.util.List<String> launcherItemIdsForTests() {
+        List<String> ids = new ArrayList<>();
+        for (ExtraNavItem item : launcherItems()) {
+            ids.add(item.id());
+        }
+        return ids;
+    }
+
     /** 這個入口沒被設定關掉（排程可被「隱藏打卡介面」關掉）。 */
     private boolean navIdEnabled(int id) {
         if (id < 0 || id >= navIdCount()) {
@@ -629,30 +725,36 @@ public final class AnimeShell extends JPanel {
     /** 能不能被打開（含「工具」裡的外掛，即使它們不在底部列）。 */
     private boolean navIdAccessible(int id) {
         if (id == toolsNavId()) {
-            return !enabledExtras().isEmpty();
+            return !launcherItems().isEmpty();
         }
         return navIdEnabled(id);
     }
 
-    /** 是否畫在底部列：外掛一律收進「工具」，只有「工具」自己與內建項目在列上。 */
+    /**
+     * 是否畫在底部列：首頁、日誌、設定固定在列上；外掛預設收進「工具」，
+     * 只有在「設定 → 外掛」勾了「放底部列」的外掛才直接出現（#1676）。
+     */
     private boolean navIdVisible(int id) {
         if (id < 0 || id >= navIdCount()) {
             return false;
         }
         if (id == toolsNavId()) {
-            return !enabledExtras().isEmpty();
+            return !launcherItems().isEmpty();
         }
-        if (extraByNavId(id) != null) {
+        if (isPluginNavId(id) && !isPinnedNavId(id)) {
             return false;
         }
         return navIdEnabled(id);
     }
 
-    /** 底部列由左到右：首頁、排程、好友傳檔、工具、日誌、設定。 */
+    /** 底部列由左到右：首頁、已釘選的外掛（定時、好友傳檔、其他依清單順序）、工具、日誌、設定。 */
     private List<Integer> displayIds() {
         List<Integer> out = new ArrayList<>();
-        for (int id : new int[]{0, 1, 2}) {
-            if (navIdVisible(id)) {
+        if (navIdVisible(0)) {
+            out.add(0);
+        }
+        for (int id = 1; id < toolsNavId(); id++) {
+            if (id != 3 && id != 4 && navIdVisible(id)) {
                 out.add(id);
             }
         }
@@ -1112,7 +1214,8 @@ public final class AnimeShell extends JPanel {
         for (int slot = 0; slot < navSlotCount(); slot++) {
             int id = navIdForSlot(slot);
             paintNavSlot(g, tabHitBox(slot), navIconIdAt(id), navLabelAt(id), selected == slot, hot == id, false);
-            if (id == 2 && friendNavUnread > 0) {
+            if (friendNavUnread > 0 && (id == PEER_NAV_ID
+                    || (id == toolsNavId() && navIdEnabled(PEER_NAV_ID) && !isPinnedNavId(PEER_NAV_ID)))) {
                 paintNavUnreadBadge(g, tabHitBox(slot));
             }
         }
@@ -1154,8 +1257,17 @@ public final class AnimeShell extends JPanel {
             g.fillRect(slotX, slotY, slotW, slotH);
         }
         Color labelInk = active ? NAV_INK : navLabelColor(iconId);
+        int labelRoom = Math.max(8, box.width - 2);
         g.setFont(UiFonts.chinesePlain(11));
         java.awt.FontMetrics labelMetrics = g.getFontMetrics();
+        if (labelMetrics.stringWidth(label) > labelRoom) {
+            // 底部列塞很多外掛時先縮小字級，還是放不下才用省略號
+            g.setFont(UiFonts.chinesePlain(10));
+            labelMetrics = g.getFontMetrics();
+            if (labelMetrics.stringWidth(label) > labelRoom) {
+                label = CandyTheme.fit(label, labelMetrics, labelRoom);
+            }
+        }
         int iconSize = TabNavIcon.ICON_SIZE;
         int gap = TabNavIcon.ICON_GAP;
         int stack = iconSize + gap + labelMetrics.getHeight();
@@ -1180,10 +1292,11 @@ public final class AnimeShell extends JPanel {
 
     java.awt.Rectangle tabHitBox(int slot) {
         java.awt.Rectangle bar = tabBarBounds();
-        int slots = navSlotCount();
-        int slotW = Math.max(36, bar.width / slots);
-        int x = slot * slotW;
-        return new java.awt.Rectangle(bar.x + x, bar.y, slotW, bar.height);
+        int slots = Math.max(1, navSlotCount());
+        // 均分整條列（含餘數），釘選很多外掛時格子變窄但不會超出視窗
+        int x0 = slot * bar.width / slots;
+        int x1 = (slot + 1) * bar.width / slots;
+        return new java.awt.Rectangle(bar.x + x0, bar.y, Math.max(1, x1 - x0), bar.height);
     }
 
     static int navCount() {

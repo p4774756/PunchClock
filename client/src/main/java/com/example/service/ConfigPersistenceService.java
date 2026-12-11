@@ -128,6 +128,8 @@ public class ConfigPersistenceService {
         public String homeAlbumLastId = "";
         /** 使用者在「設定 → 外掛」關閉的外掛 id（隱藏分頁入口）；空清單表示全部顯示。 */
         public List<String> disabledPlugins = new ArrayList<>();
+        /** #1676 使用者在「設定 → 外掛」勾「放底部列」的外掛 id；空清單（舊設定檔也一樣）表示全部收在「工具」頁。 */
+        public List<String> pinnedNavPluginIds = new ArrayList<>();
     }
 
     private static SlotSettings defaultWorkIn() {
@@ -308,6 +310,7 @@ public class ConfigPersistenceService {
         config.homeAlbumRotateSeconds = normalizeHomeAlbumRotateSeconds(config.homeAlbumRotateSeconds);
         config.homeAlbumLastId = config.homeAlbumLastId == null ? "" : config.homeAlbumLastId.trim();
         config.disabledPlugins = normalizePluginIds(config.disabledPlugins);
+        config.pinnedNavPluginIds = normalizePluginIds(config.pinnedNavPluginIds);
     }
 
     /** 去掉 null、空白與重複，排序後回傳新清單，讓設定檔內容穩定。 */

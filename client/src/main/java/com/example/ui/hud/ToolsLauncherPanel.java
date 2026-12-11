@@ -43,6 +43,8 @@ final class ToolsLauncherPanel extends JPanel {
     private final CandyButton manageButton =
             new CandyButton(MANAGE_PLUGINS_LABEL, CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
     private Runnable onManagePlugins;
+    /** #1676 卡片右上角的未讀小圓點（例如好友傳檔未讀）：外掛 id → 未讀數。 */
+    private final java.util.Map<String, Integer> unread = new java.util.HashMap<>();
 
     ToolsLauncherPanel() {
         super(new BorderLayout(0, 8));
@@ -90,13 +92,26 @@ final class ToolsLauncherPanel extends JPanel {
         return manageButton;
     }
 
+    void setUnreadFor(String pluginId, int count) {
+        if (count > 0) {
+            unread.put(pluginId, count);
+        } else {
+            unread.remove(pluginId);
+        }
+        grid.repaint();
+    }
+
+    int unreadForTests(String pluginId) {
+        return unread.getOrDefault(pluginId, 0);
+    }
+
     void setItems(List<AnimeShell.ExtraNavItem> items, Consumer<AnimeShell.ExtraNavItem> open) {
         grid.removeAll();
         if (items.isEmpty()) {
             grid.add(empty);
         }
         for (AnimeShell.ExtraNavItem item : items) {
-            grid.add(new Card(item, open));
+            grid.add(new Card(item, open, id -> unread.getOrDefault(id, 0)));
         }
         grid.revalidate();
         grid.repaint();
@@ -259,10 +274,13 @@ final class ToolsLauncherPanel extends JPanel {
     private static final class Card extends JComponent {
         private final AnimeShell.ExtraNavItem item;
         private final String icon;
+        private final java.util.function.ToIntFunction<String> unreadOf;
         private boolean hover;
 
-        Card(AnimeShell.ExtraNavItem item, Consumer<AnimeShell.ExtraNavItem> open) {
+        Card(AnimeShell.ExtraNavItem item, Consumer<AnimeShell.ExtraNavItem> open,
+             java.util.function.ToIntFunction<String> unreadOf) {
             this.item = item;
+            this.unreadOf = unreadOf;
             this.icon = TabNavIcon.iconForPlugin(item.id(), item.iconId());
             setPreferredSize(new Dimension(CARD_W, CARD_H));
             setFocusable(false);
@@ -304,8 +322,9 @@ final class ToolsLauncherPanel extends JPanel {
                 int size = TabNavIcon.ICON_SIZE * 2;
                 int iy = (getHeight() - size) / 2;
                 TabNavIcon.draw(g, icon, 8, iy, size, hover);
+                int count = unreadOf.applyAsInt(item.id());
                 int tx = 8 + size + 8;
-                int tw = Math.max(0, getWidth() - tx - 6);
+                int tw = Math.max(0, getWidth() - tx - 6 - (count > 0 ? 14 : 0));
                 String sub = item.tooltip();
                 g.setFont(UiFonts.chineseBold(12));
                 FontMetrics nm = g.getFontMetrics();
@@ -326,8 +345,28 @@ final class ToolsLauncherPanel extends JPanel {
                         y += sm.getHeight();
                     }
                 }
+                if (count > 0) {
+                    paintUnreadBadge(g, count);
+                }
             } finally {
                 g.dispose();
+            }
+        }
+
+        /** 右上角安靜的紅點（>1 時帶數字），跟底部列徽章同款；不彈窗、不出聲。 */
+        private void paintUnreadBadge(Graphics2D g, int count) {
+            int badge = 10;
+            int x = getWidth() - badge - 6;
+            int y = 6;
+            g.setColor(new Color(180, 40, 40));
+            g.fillOval(x, y, badge, badge);
+            if (count > 1) {
+                g.setColor(Color.WHITE);
+                g.setFont(UiFonts.latinBold(8));
+                String label = count > 9 ? "9+" : String.valueOf(count);
+                FontMetrics fm = g.getFontMetrics();
+                g.drawString(label, x + (badge - fm.stringWidth(label)) / 2,
+                        y + (badge + fm.getAscent() - fm.getDescent()) / 2);
             }
         }
     }
