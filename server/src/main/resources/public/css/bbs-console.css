@@ -1,0 +1,716 @@
+/* #1712 裝置主控台（首頁彈窗與 /console.html 共用）：經典 BBS 終端機配色。
+ * 只覆寫顏色、框線、字體與圓角；結構與互動不變。需放在 dashboard／console／login／gallery-admin 等之後載入。 */
+
+.console-root,
+body.console-page {
+  --bbs-bg: #000;
+  --bbs-fg: #c8c8c8;
+  --bbs-dim: #8c8c8c;
+  --bbs-white: #fff;
+  --bbs-yellow: #ffff55;
+  --bbs-cyan: #55ffff;
+  --bbs-green: #55ff55;
+  --bbs-magenta: #ff55ff;
+  --bbs-red: #ff5555;
+  --bbs-blue: #0000aa;
+  --bbs-teal: #00aaaa;
+  --bbs-border: #7c7c7c;
+  --bbs-font: "Noto Sans Mono CJK TC", "Sarasa Mono TC", "MingLiU", "細明體", "PMingLiU", "Menlo", "Consolas",
+    "PingFang TC", "Microsoft JhengHei", monospace;
+
+  --text: #c8c8c8;
+  --text-dark: #ffffff;
+  --text-muted: #8c8c8c;
+  --cream: #000;
+  --cream-deep: #3a3a3a;
+  --surface-alt: #101010;
+  --white: #000;
+  --line: #7c7c7c;
+  --line-soft: #4a4a4a;
+  --blue: #55ffff;
+  --blue-deep: #ffffff;
+  --blue-soft: rgba(0, 170, 170, 0.28);
+  --orange: #aa0000;
+  --orange-hover: #ff5555;
+  --pink-btn: #ff55ff;
+  --pink-btn-hover: #ffffff;
+  --ok: #55ff55;
+  --ok-bg: #002b00;
+  --bad: #ff5555;
+  --bad-bg: #2b0000;
+  --warn: #ffaa00;
+  --mono: var(--bbs-font);
+  --sans: var(--bbs-font);
+  --radius: 0;
+  --radius-pill: 0;
+
+  --maple-navy: #55ffff;
+  --maple-blue: #00aaaa;
+  --maple-blue-dk: #0000aa;
+  --maple-blue-lt: #7c7c7c;
+  --maple-white: #000;
+  --maple-ink: #c8c8c8;
+  --maple-muted: #8c8c8c;
+  --maple-track: #333;
+  --maple-sans: var(--bbs-font);
+}
+
+body.console-page {
+  background: #000;
+  color: var(--bbs-fg);
+  font-family: var(--bbs-font);
+}
+
+.console-root {
+  background: #000;
+  color: var(--bbs-fg);
+  font-family: var(--bbs-font);
+  font-size: 14px;
+}
+
+.console-root *::selection {
+  background: var(--bbs-teal);
+  color: #000;
+}
+
+/* ── 頂部藍底標題列 ── */
+.console-root .console-head {
+  gap: 8px 12px;
+  padding: 6px 10px 6px 14px;
+  border: 0;
+  border-radius: 0;
+  background: var(--bbs-blue);
+  color: var(--bbs-white);
+}
+
+.console-root .console-brand strong {
+  color: var(--bbs-yellow);
+  font-size: 1rem;
+  letter-spacing: 0;
+}
+
+.console-root .console-brand strong::before {
+  content: "【";
+}
+
+.console-root .console-brand strong::after {
+  content: "】";
+}
+
+.console-root .console-brand small,
+.console-root .site-version {
+  color: var(--bbs-cyan);
+  opacity: 1;
+}
+
+.console-root .console-tab {
+  min-height: 36px;
+  padding: 0 0.7rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--bbs-white);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.console-root .console-tab::before {
+  content: "[ ";
+}
+
+.console-root .console-tab::after {
+  content: " ]";
+}
+
+.console-root .console-tab:hover,
+.console-root .console-tab:focus-visible {
+  background: var(--bbs-teal);
+  color: #000;
+  outline: 0;
+}
+
+.console-root .console-tab.is-active {
+  background: var(--bbs-bar, #c0c0c0);
+  border: 0;
+  color: #000;
+}
+
+.console-root .console-auth a {
+  min-height: 36px;
+  padding: 0 0.7rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--bbs-cyan);
+  font-weight: 700;
+}
+
+.console-root .console-auth a::before {
+  content: "[ ";
+}
+
+.console-root .console-auth a::after {
+  content: " ]";
+}
+
+.console-root .console-auth a:hover,
+.console-root .console-auth a:focus-visible {
+  background: var(--bbs-teal);
+  color: #000;
+}
+
+.console-root .console-close-x,
+.console-root .maple-close-x {
+  width: auto;
+  height: auto;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 0.7rem;
+  border: 0;
+  border-radius: 0;
+  background: #c0c0c0;
+  color: #000;
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 36px;
+  white-space: nowrap;
+  box-shadow: none;
+}
+
+.console-root .console-close-x::before {
+  content: "[";
+}
+
+.console-root .console-close-x::after {
+  content: "] 關閉";
+}
+
+.console-root .console-close-x:hover,
+.console-root .console-close-x:focus-visible {
+  background: var(--bbs-yellow);
+  color: #000;
+  outline: 0;
+}
+
+/* ── 登入 ── */
+.console-login-view h2 {
+  color: var(--bbs-yellow);
+  font-size: 1.1rem;
+}
+
+.console-login-view h2::before {
+  content: "■ ";
+  color: var(--bbs-magenta);
+}
+
+.console-login-view .login-lead {
+  color: var(--bbs-dim);
+}
+
+.console-login-view label,
+.form-group label {
+  color: var(--bbs-green);
+}
+
+.console-login-view label::before {
+  content: "《";
+}
+
+.console-login-view label::after {
+  content: "》";
+}
+
+.console-login-view .form-input,
+.form-input {
+  border: 2px solid var(--bbs-border);
+  border-radius: 0;
+  background: #000;
+  color: var(--bbs-white);
+  font-family: inherit;
+  caret-color: var(--bbs-green);
+}
+
+.console-login-view .form-input:focus,
+.form-input:focus {
+  border-color: var(--bbs-cyan);
+  outline: 0;
+  box-shadow: none;
+}
+
+.console-login-view .error-alert,
+.error-alert {
+  border: 2px solid var(--bbs-red);
+  border-radius: 0;
+  background: #2b0000;
+  color: #ffb0b0;
+}
+
+.console-login-actions .site-btn {
+  flex: 1;
+}
+
+/* ── 通用按鈕 ── */
+.console-root .btn {
+  border-radius: 0;
+  border-width: 2px;
+  font-family: inherit;
+  font-weight: 700;
+}
+
+.console-root .btn-primary {
+  background: #000;
+  border-color: var(--bbs-yellow);
+  color: var(--bbs-yellow);
+}
+
+.console-root .btn-primary:hover:not(:disabled),
+.console-root .btn-primary:focus-visible {
+  background: var(--bbs-teal);
+  border-color: var(--bbs-teal);
+  color: #000;
+}
+
+.console-root .btn-ghost {
+  background: #000;
+  border-color: var(--bbs-cyan);
+  color: var(--bbs-cyan);
+}
+
+.console-root .btn-ghost:hover:not(:disabled),
+.console-root .btn-ghost:focus-visible {
+  background: var(--bbs-teal);
+  border-color: var(--bbs-teal);
+  color: #000;
+}
+
+.console-root .btn-danger {
+  background: #aa0000;
+  border-color: #aa0000;
+  color: #fff;
+}
+
+.console-root .btn-danger:hover:not(:disabled) {
+  background: var(--bbs-red);
+  border-color: var(--bbs-red);
+  color: #000;
+}
+
+.console-root .btn-ghost-danger {
+  background: #000;
+  border-color: var(--bbs-red);
+  color: var(--bbs-red);
+}
+
+.console-root .btn-ghost-danger:hover:not(:disabled) {
+  background: var(--bbs-red);
+  color: #000;
+}
+
+.console-root .btn:focus-visible {
+  outline: 2px dashed var(--bbs-yellow);
+  outline-offset: 2px;
+}
+
+/* ── 面板與裝置卡 ── */
+.console-root .content-panel {
+  border: 1px solid #4a4a4a;
+  background: #000;
+}
+
+.console-root .dash-tabs {
+  border-radius: 0;
+}
+
+.console-root .device {
+  border: 2px solid var(--bbs-border);
+  border-radius: 0;
+  background: #000;
+  box-shadow: none;
+}
+
+.console-root .device.device-is-collapsed:hover,
+.console-root .device.device-tier-active.device-is-collapsed:hover,
+.console-root .device.device-tier-idle.device-is-collapsed:hover,
+.console-root .device.device-tier-offline.device-is-collapsed:hover {
+  background: #000;
+  border-color: var(--bbs-cyan);
+}
+
+.console-root .device-head,
+.console-root .device-tier-idle .device-head,
+.console-root .device-tier-offline .device-head {
+  border-bottom: 1px solid var(--bbs-border);
+  background: #000;
+  color: var(--bbs-fg);
+}
+
+.console-root .device-tier-active .device-head {
+  background: #00005a;
+}
+
+.console-root .device-tier-offline {
+  border-color: #555;
+  background: #000;
+  box-shadow: none;
+}
+
+.console-root .device-tier-offline .device-body {
+  background: #000;
+}
+
+.console-root .device-tier-active .device-head:hover,
+.console-root .device-tier-active .device-head:focus-visible,
+.console-root .device-tier-idle .device-head:hover,
+.console-root .device-tier-idle .device-head:focus-visible,
+.console-root .device-tier-offline .device-head:hover,
+.console-root .device-tier-offline .device-head:focus-visible {
+  background: var(--bbs-teal);
+  outline: 0;
+}
+
+.console-root .device-head:hover *,
+.console-root .device-head:focus-visible * {
+  color: #000;
+}
+
+.console-root .device-body {
+  background: #000;
+}
+
+.console-root .device-chevron-slot,
+.console-root .device-tier-offline .device-chevron-slot {
+  color: var(--bbs-yellow);
+}
+
+.console-root .device-id strong,
+.console-root .device-tier-offline .device-id strong {
+  color: var(--bbs-cyan);
+}
+
+.console-root .device-tier-offline .device-id strong {
+  color: var(--bbs-dim);
+}
+
+.console-root .app-version-hint,
+.console-root .device-tier-offline .app-version-hint {
+  color: var(--bbs-green);
+}
+
+.console-root .last-seen-hint,
+.console-root .device-id-sep {
+  color: var(--bbs-dim);
+}
+
+/* 狀態標籤 */
+.console-root .chip {
+  border-radius: 0;
+  font-family: inherit;
+}
+
+.console-root .chip::before {
+  content: "[";
+  margin-right: 0.15em;
+}
+
+.console-root .chip::after {
+  content: "]";
+  margin-left: 0.15em;
+}
+
+.console-root .chip {
+  border: 0;
+  background: transparent;
+  padding-left: 0.1rem;
+  padding-right: 0.1rem;
+}
+
+.console-root .chip-online {
+  color: var(--bbs-green);
+  background: transparent;
+}
+
+.console-root .chip-offline,
+.console-root .chip-pending {
+  color: var(--bbs-red);
+  background: transparent;
+}
+
+.console-root .chip-idle,
+.console-root .chip-task-idle {
+  color: var(--bbs-dim);
+  background: transparent;
+}
+
+.console-root .chip-admin {
+  color: var(--bbs-cyan);
+  background: transparent;
+}
+
+.console-root .chip-task-active {
+  color: var(--bbs-yellow);
+  background: transparent;
+}
+
+/* 指標與任務 */
+.console-root .metrics {
+  border: 1px solid #4a4a4a;
+  border-radius: 0;
+}
+
+.console-root .metric {
+  background: #000;
+  border-color: #4a4a4a;
+}
+
+.console-root .metric-label {
+  color: var(--bbs-green);
+}
+
+.console-root .metric-value {
+  color: var(--bbs-white);
+}
+
+.console-root .section-label {
+  border-bottom: 1px dashed var(--bbs-border);
+  color: var(--bbs-yellow);
+}
+
+.console-root .section-label::before {
+  content: "■ ";
+  color: var(--bbs-magenta);
+}
+
+.console-root .task-card,
+.console-root .task-card:nth-child(even) {
+  border: 1px dashed var(--bbs-border);
+  border-radius: 0;
+  background: #0a0a0a;
+}
+
+.console-root .task-card-top {
+  border-bottom-color: #4a4a4a;
+}
+
+.console-root .task-card-name {
+  color: var(--bbs-white);
+}
+
+.console-root .task-field dt {
+  color: var(--bbs-green);
+}
+
+.console-root .task-field dd {
+  color: var(--bbs-fg);
+}
+
+.console-root .task-card-actions .task-countdown {
+  border: 1px solid var(--bbs-cyan);
+  border-radius: 0;
+  background: #000;
+  color: var(--bbs-cyan);
+}
+
+.console-root .task-countdown {
+  color: var(--bbs-cyan);
+}
+
+.console-root .gallery-upload {
+  border: 1px dashed var(--bbs-border);
+  border-radius: 0;
+  background: #0a0a0a;
+}
+
+.console-root .gallery-upload input[type="text"] {
+  border: 2px solid var(--bbs-border);
+  border-radius: 0;
+}
+
+.console-root .time-actual {
+  color: var(--bbs-yellow);
+}
+
+.console-root .task-url,
+.console-root .task-sel {
+  color: var(--bbs-cyan);
+}
+
+.console-root .log-box {
+  border: 1px solid #4a4a4a;
+  border-radius: 0;
+  background: #050505;
+  color: var(--bbs-green);
+}
+
+.console-root .empty-state {
+  border: 1px dashed var(--bbs-border);
+  border-radius: 0;
+  background: #000;
+  color: var(--bbs-dim);
+}
+
+.console-root .empty-state p:first-child {
+  color: var(--bbs-white);
+}
+
+.console-root .file-transfers {
+  border-radius: 0;
+}
+
+/* 聊天（裝置頁內） */
+.console-root .chat-thread,
+.console-root .chat-bubble {
+  border-radius: 0;
+  border-color: #4a4a4a;
+}
+
+.console-root .chat-log {
+  background: #050505;
+}
+
+.console-root .chat-line.mine .chat-bubble {
+  background: rgba(0, 170, 170, 0.28);
+}
+
+.console-root .chat-room.is-active {
+  background: var(--bbs-teal);
+  color: #000;
+}
+
+.console-root .chat-composer textarea {
+  border-radius: 0;
+  background: #000;
+  color: var(--bbs-white);
+}
+
+/* 輸入元件（關於我、圖庫） */
+.console-root input[type="text"],
+.console-root input[type="password"],
+.console-root textarea,
+.console-root select {
+  border: 2px solid var(--bbs-border);
+  border-radius: 0;
+  background: #000;
+  color: var(--bbs-white);
+  font-family: inherit;
+}
+
+.console-root input[type="text"]:focus,
+.console-root input[type="password"]:focus,
+.console-root textarea:focus,
+.console-root select:focus {
+  border-color: var(--bbs-cyan);
+  outline: 0;
+}
+
+.console-root input[type="file"] {
+  color: var(--bbs-fg);
+}
+
+.console-root input[type="file"]::file-selector-button {
+  margin-right: 0.6rem;
+  padding: 0.3rem 0.7rem;
+  border: 2px solid var(--bbs-cyan);
+  border-radius: 0;
+  background: #000;
+  color: var(--bbs-cyan);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.console-root .gallery-lead,
+.console-root .gallery-info,
+.console-root .gallery-empty {
+  color: var(--bbs-dim);
+}
+
+.console-root .gallery-status {
+  color: var(--bbs-green);
+}
+
+.console-root .gallery-status.is-error {
+  color: var(--bbs-red);
+}
+
+.console-root .gallery-card {
+  border: 1px solid var(--bbs-border);
+  border-radius: 0;
+  background: #000;
+}
+
+.console-root .gallery-thumb,
+.console-root .home-photo-preview {
+  background: #111;
+}
+
+.console-root .home-photo-preview {
+  border: 3px solid var(--bbs-cyan);
+  border-radius: 0;
+  image-rendering: pixelated;
+}
+
+.console-root .gallery-name {
+  color: var(--bbs-white);
+}
+
+.console-root .gallery-name:hover,
+.console-root .gallery-name:focus {
+  border-color: var(--bbs-border);
+  background: #111;
+}
+
+.console-root .gallery-delete {
+  color: var(--bbs-red);
+}
+
+.console-root .home-photo-title {
+  color: var(--bbs-yellow);
+}
+
+.console-root .home-photo-title::before {
+  content: "■ ";
+  color: var(--bbs-magenta);
+}
+
+.console-root .home-about-admin {
+  border-top: 1px dashed var(--bbs-border);
+}
+
+.console-root .home-about-input {
+  border: 2px solid var(--bbs-border);
+  border-radius: 0;
+  background: #000;
+  color: var(--bbs-white);
+}
+
+.console-root .home-about-input:focus {
+  border-color: var(--bbs-cyan);
+  outline: 0;
+}
+
+.console-root .confirm-edit-ok,
+.console-root .confirm-edit-cancel {
+  border-radius: 0;
+}
+
+/* 連結 */
+.console-root a {
+  color: var(--bbs-cyan);
+}
+
+.console-root a:hover {
+  color: var(--bbs-white);
+}
+
+@media (max-width: 720px) {
+  .console-root .console-head {
+    padding: 6px 8px 6px 10px;
+  }
+
+  .console-root .console-close-x {
+    min-height: 44px;
+    line-height: 44px;
+  }
+}
