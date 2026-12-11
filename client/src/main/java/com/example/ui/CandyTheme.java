@@ -21,6 +21,8 @@ public final class CandyTheme {
     public static final Color HEADER = ClassicBevel.FACE;
     public static final Color HEADER_HOT = new Color(0xD4, 0xD4, 0xD4);
     public static final Color EDGE = ClassicBevel.LO;
+    /** 表格內容的欄線：比 EDGE 淺，白底與斑馬紋上柔和、深藍選取底上仍看得到（#1693）。 */
+    public static final Color GRID = new Color(0xB8, 0xB8, 0xB8);
     public static final Color EDGE_HOT = ClassicBevel.DARK;
     public static final Color PINK = new Color(0, 0, 128);
     public static final Color PINK_DEEP = new Color(0, 0, 104);
