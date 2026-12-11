@@ -194,6 +194,8 @@ public final class ServerApp {
         System.out.println("- Heartbeat API: POST /api/heartbeat (Bearer token required)");
         System.out.println("- Protocol: HTTP heartbeat for workers; Dashboard WS for status push only");
         System.out.println("- Mini BBS (ANSI 80x24): ws://localhost:" + boundPort + "/ws/bbs");
+        System.out.println("- Game room relay (TCP over WebSocket): ws://localhost:" + boundPort
+                + com.example.server.relay.GameRelayRoutes.PATH);
         System.out.println("- Client events (SSE): GET /api/client/events?deviceId=... (Bearer token required)");
         System.out.println("- Peer relay: /api/peer/relay (both online, in-memory only, no disk, max "
                 + PeerFileRules.MAX_SIZE_LABEL + ")");
@@ -281,6 +283,8 @@ public final class ServerApp {
         });
         // #1656 公開迷你 BBS（訪客輸入暱稱即可，站長用同一組管理密碼）
         new com.example.server.bbs.BbsRoutes(authService, new com.example.server.bbs.BbsStore()).register(app);
+        // #1713 遊戲 TCP 房間中繼（經典遊戲外掛好友開房，免裝其他軟體、只在記憶體）
+        new com.example.server.relay.GameRelayRoutes().register(app);
     }
 
     private void loginGet(Context ctx) {

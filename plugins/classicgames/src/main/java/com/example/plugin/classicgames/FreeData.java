@@ -9,8 +9,15 @@ final class FreeData {
     final List<String> urls;
     final long size;
     final String sha256;
+    /** 畫面上的下載按鈕文字。 */
+    final String buttonText;
 
     FreeData(String label, String fileName, List<String> urls, long size, String sha256) {
+        this(label, fileName, urls, size, sha256, "下載免費試玩版資料");
+    }
+
+    FreeData(String label, String fileName, List<String> urls, long size, String sha256, String buttonText) {
+        this.buttonText = buttonText;
         this.label = label;
         this.fileName = fileName;
         this.urls = List.copyOf(urls);

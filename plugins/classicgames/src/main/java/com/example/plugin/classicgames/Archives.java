@@ -89,6 +89,72 @@ final class Archives {
     }
 
     /**
+     * 解開 ZIP 到 {@code dest}，<b>保留</b>最上層資料夾（例如 {@code openlf2.app/}），並把 Unix 符號連結還原成連結
+     * （#1713：macOS .app 裡 {@code libSDL3_ttf.0.dylib → libSDL3_ttf.0.2.2.dylib} 這類連結，寫成一般檔案的話
+     * 引擎會找不到函式庫）。連結目標只能指向解壓資料夾內，執行權限依 ZIP 記錄補上。
+     */
+    static void unzipKeepLinks(Path zip, Path dest) throws IOException {
+        Files.createDirectories(dest);
+        Path base = dest.toAbsolutePath().normalize();
+        long total = 0;
+        byte[] buf = new byte[64 * 1024];
+        try (org.apache.commons.compress.archivers.zip.ZipFile zf =
+                     org.apache.commons.compress.archivers.zip.ZipFile.builder().setPath(zip).get()) {
+            List<org.apache.commons.compress.archivers.zip.ZipArchiveEntry> links = new ArrayList<>();
+            Enumeration<org.apache.commons.compress.archivers.zip.ZipArchiveEntry> en = zf.getEntries();
+            while (en.hasMoreElements()) {
+                org.apache.commons.compress.archivers.zip.ZipArchiveEntry e = en.nextElement();
+                Path out = safeResolve(dest, e.getName());
+                if (e.isDirectory()) {
+                    Files.createDirectories(out);
+                    continue;
+                }
+                if (e.isUnixSymlink()) {
+                    links.add(e);
+                    continue;
+                }
+                Files.createDirectories(out.getParent());
+                try (InputStream in = zf.getInputStream(e); java.io.OutputStream os = Files.newOutputStream(out)) {
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        total += n;
+                        if (total > MAX_UNPACKED) {
+                            throw new IOException("壓縮檔解開後太大，已停止");
+                        }
+                        os.write(buf, 0, n);
+                    }
+                }
+                if ((e.getUnixMode() & 0100) != 0) {
+                    makeExecutable(out);
+                }
+            }
+            for (org.apache.commons.compress.archivers.zip.ZipArchiveEntry e : links) {
+                Path out = safeResolve(dest, e.getName());
+                String target = zf.getUnixSymlink(e);
+                if (target == null || target.isEmpty() || target.startsWith("/") || target.contains("\\")) {
+                    throw new IOException("壓縮檔裡的連結不合法：" + e.getName());
+                }
+                Path resolved = out.getParent().resolve(target).normalize();
+                if (!resolved.startsWith(base)) {
+                    throw new IOException("壓縮檔裡的連結不合法：" + e.getName());
+                }
+                Files.createDirectories(out.getParent());
+                Files.deleteIfExists(out);
+                try {
+                    Files.createSymbolicLink(out, out.getParent().relativize(resolved));
+                } catch (UnsupportedOperationException | IOException ex) {
+                    // 不支援連結的檔案系統：複製一份（目標是一般檔案時）
+                    if (Files.isRegularFile(resolved)) {
+                        Files.copy(resolved, out);
+                    } else {
+                        throw ex instanceof IOException ? (IOException) ex : new IOException(ex);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
      * 解開 7z 到 {@code dest}（#1700，《重裝武力》Windows 版引擎只提供 7z）。用打包進外掛的 Commons Compress＋XZ for Java，
      * 不需要使用者另外裝 7-Zip；保留原本的資料夾結構，一樣擋掉 ../ 與超大檔。
      */

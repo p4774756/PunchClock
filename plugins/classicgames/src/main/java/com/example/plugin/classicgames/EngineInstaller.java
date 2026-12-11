@@ -140,8 +140,19 @@ final class EngineInstaller {
 
     void extract(Path archive, Path dest) throws IOException {
         String n = archive.getFileName().toString().toLowerCase(Locale.ROOT);
-        if (n.endsWith(".zip")) {
+        if (n.endsWith(".app.zip") && platform.isMac()) {
+            unzipApp(archive, dest);
+        } else if (n.endsWith(".zip")) {
             Archives.unzip(archive, dest);
+        } else if (n.endsWith(".exe")) {
+            if (!platform.isWindows()) {
+                throw new IOException("Windows 安裝程式只能在 Windows 上安裝");
+            }
+            installInno(archive, dest);
+        } else if (n.endsWith(".appimage")) {
+            Path out = dest.resolve(archive.getFileName().toString());
+            Files.copy(archive, out, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            Archives.makeExecutable(out);
         } else if (n.endsWith(".7z")) {
             Archives.un7z(archive, dest);
         } else if (n.endsWith(".dmg")) {
@@ -170,6 +181,43 @@ final class EngineInstaller {
         } else {
             throw new IOException("不支援的檔案格式：" + archive.getFileName());
         }
+    }
+
+    /**
+     * 解開 macOS 的 {@code *.app.zip}（#1713，OpenLF2）：保留最上層的 .app 與裡面 dylib 的符號連結。
+     * 先用系統的 {@code ditto -x -k}（跟 Finder 解壓一樣），失敗才用外掛內建的解壓。
+     */
+    void unzipApp(Path archive, Path dest) throws IOException {
+        CommandRunner.Result r;
+        try {
+            r = runner.run(List.of("ditto", "-x", "-k", archive.toString(), dest.toString()), 300);
+        } catch (IOException e) {
+            r = new CommandRunner.Result(-1, e.getMessage());
+        }
+        if (r.ok() && Archives.findAppBundle(dest) != null) {
+            return;
+        }
+        Archives.deleteTree(dest);
+        Files.createDirectories(dest);
+        Archives.unzipKeepLinks(archive, dest);
+    }
+
+    /**
+     * Windows 版 OpenLF2 只提供 Inno Setup 安裝程式（#1713）：用靜默模式裝進 {@code dest}，只裝給目前使用者
+     * （不需要系統管理員），不建桌面捷徑、不改 .lfr 檔案關聯、不另外下載遊戲資料，也不在裝完後自動開遊戲。
+     */
+    void installInno(Path exe, Path dest) throws IOException {
+        Files.createDirectories(dest);
+        CommandRunner.Result r = runner.run(innoCommand(exe, dest), 600);
+        if (!r.ok()) {
+            String why = firstLine(r.output);
+            throw new IOException("安裝程式執行失敗（結束碼 " + r.exitCode + "）" + (why.isEmpty() ? "" : "：" + why));
+        }
+    }
+
+    static List<String> innoCommand(Path exe, Path dest) {
+        return List.of(exe.toString(), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/CURRENTUSER",
+                "/NOICONS", "/MERGETASKS=!desktopicon,!associate,!downloadlf2", "/DIR=" + dest.toAbsolutePath());
     }
 
     /** 把舊引擎裡要保留的東西（例如存檔）搬進新引擎，新檔案裡同名的預設內容會被取代（#1700）。 */
