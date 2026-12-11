@@ -61,7 +61,7 @@ public class GzdoomPackagingTest {
     @Test
     public void releaseNotesHaveThisVersion() throws Exception {
         String notes = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("RELEASE_NOTES.md")),
-                java.nio.charset.StandardCharsets.UTF_8);
+                java.nio.charset.StandardCharsets.UTF_8).replace("\r\n", "\n");
         assertTrue(notes.startsWith("## 1.0.0\n\n- "));
     }
 }
