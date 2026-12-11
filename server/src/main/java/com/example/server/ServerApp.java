@@ -9,7 +9,6 @@ import com.example.server.auth.AuthService;
 import com.example.server.ClientRelease;
 import com.example.server.store.ClientReleaseService;
 import com.example.server.store.ClientStore;
-import com.example.server.store.GraffitiStore;
 import com.example.server.store.JournalStore;
 import com.example.RelayStore;
 import com.example.server.util.IpResolver;
@@ -17,7 +16,6 @@ import com.example.server.web.ChatRoutes;
 import com.example.server.web.ClientEventHub;
 import com.example.server.web.ClientEventRoutes;
 import com.example.server.web.DashboardBroadcaster;
-import com.example.server.web.GraffitiRoutes;
 import com.example.server.web.JournalRoutes;
 import com.example.server.web.PublicDownloadRoutes;
 import com.example.server.web.PublicFaviconRoutes;
@@ -90,8 +88,6 @@ public final class ServerApp {
     private final ClientEventRoutes clientEventRoutes;
     private final RelayRoutes relayRoutes;
     private final ChatRoutes chatRoutes;
-    private final GraffitiStore graffitiStore;
-    private final GraffitiRoutes graffitiRoutes;
     private final JournalStore journalStore;
     private final JournalRoutes journalRoutes;
     private final ClientReleaseService clientReleaseService;
@@ -126,8 +122,6 @@ public final class ServerApp {
                 clientEventHub);
         this.chatRoutes = new ChatRoutes(
                 this.authService, clientStore, gson, broadcaster, this::statusUpdatePayload);
-        this.graffitiStore = new GraffitiStore();
-        this.graffitiRoutes = new GraffitiRoutes(this.authService, graffitiStore);
         this.journalStore = new JournalStore();
         this.journalRoutes = new JournalRoutes(this.authService, journalStore);
     }
@@ -187,7 +181,6 @@ public final class ServerApp {
         });
 
         httpSecurity = new HttpSecurity(authService, System.getenv());
-        graffitiRoutes.bindHttpSecurity(httpSecurity);
         httpSecurity.register(app);
         registerRoutes(app);
         registerWebSocket(app);
@@ -229,7 +222,6 @@ public final class ServerApp {
         clientEventRoutes.register(app);
         relayRoutes.register(app);
         chatRoutes.register(app);
-        graffitiRoutes.register(app);
         journalRoutes.register(app);
         new PublicDownloadRoutes(clientReleaseService).register(app);
         new com.example.server.web.ClientPluginRoutes(clientReleaseService).register(app);

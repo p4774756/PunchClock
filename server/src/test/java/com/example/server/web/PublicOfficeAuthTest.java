@@ -82,16 +82,15 @@ public class PublicOfficeAuthTest {
     }
 
     @Test
-    public void graffitiPanelLoadsOnHomeAndRoadmapIsGone() throws Exception {
-        HttpResponse<String> graffitiJs = send("GET", "/js/graffiti-panel.js", null);
-        assertEquals(200, graffitiJs.statusCode());
-        assertTrue(graffitiJs.body().contains("createGraffitiController"));
+    public void graffitiIsGoneAndRoadmapIsGone() throws Exception {
+        assertEquals(404, send("GET", "/js/graffiti-panel.js", null).statusCode());
+        assertEquals(404, send("GET", "/js/home-graffiti.js", null).statusCode());
+        assertEquals(404, send("GET", "/css/graffiti.css", null).statusCode());
         assertEquals(404, send("GET", "/js/roadmap-panel.js", null).statusCode());
         assertEquals(404, send("GET", "/css/roadmap.css", null).statusCode());
         HttpResponse<String> home = send("GET", "/", null);
-        assertTrue(home.body().contains("id=\"graffitiBoard\""));
-        assertTrue(home.body().contains("data-open-graffiti"));
-        assertTrue(home.body().contains("/home-graffiti.js"));
+        assertFalse(home.body().contains("graffiti"));
+        assertFalse(home.body().contains("簽到本"));
         HttpResponse<String> console = send("GET", "/console", adminCookie);
         assertFalse(console.body().contains("graffitiBoard"));
     }
@@ -134,11 +133,9 @@ public class PublicOfficeAuthTest {
     }
 
     @Test
-    public void guestsCanReadAndSubmitGraffitiWithoutLogin() throws Exception {
-        HttpResponse<String> list = send("GET", "/api/graffiti", null);
-        assertEquals(200, list.statusCode());
-        assertTrue(list.body().contains("\"items\""));
-        assertNoManagementPayload(list.body());
+    public void graffitiApiIsGone() throws Exception {
+        assertEquals(404, send("GET", "/api/graffiti", null).statusCode());
+        assertEquals(404, send("GET", "/api/graffiti/abc.png", null).statusCode());
     }
 
     @Test

@@ -69,7 +69,7 @@ public final class JournalRoutes {
             result = store.createPost(form.body, form.tags, form.image, System.currentTimeMillis());
         } else {
             result = store.createVisitorPost(
-                    form.body, form.nickname, form.honeypot, GraffitiRoutes.clientIp(ctx), System.currentTimeMillis());
+                    form.body, form.nickname, form.honeypot, com.example.server.util.IpResolver.clientIp(ctx), System.currentTimeMillis());
         }
         respondPost(ctx, result, HttpStatus.CREATED);
     }

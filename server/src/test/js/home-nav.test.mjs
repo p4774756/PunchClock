@@ -44,15 +44,6 @@ test('#1528 /download 改用首頁字體與背景，不再用 lab-office', () =>
   assert.match(html, /aria-label="回首頁"/);
 });
 
-test('#1528 簽到本改深藍布告板與首頁藍按鈕，紙張維持米白', () => {
-  const css = read('css/graffiti.css');
-  const tail = css.slice(css.indexOf('#1528'));
-  assert.match(tail, /\.graffiti-panel\s*\{[^}]*border:\s*6px solid #163a70/);
-  assert.match(tail, /\.graffiti-head h2\s*\{[^}]*font-family:\s*var\(--sans\)/);
-  assert.match(tail, /\.graffiti-board \.btn-primary\s*\{[^}]*background:\s*#3a7ac4/);
-  assert.match(css, /--paper:\s*#f6f0e3/);
-});
-
 test('#1528 主控台 CSS 重設只作用在主控台容器，不影響首頁', () => {
   const css = read('css/dashboard.css');
   assert.doesNotMatch(css, /^\s*\*\s*\{/m);

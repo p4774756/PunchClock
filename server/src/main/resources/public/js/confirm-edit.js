@@ -2,7 +2,6 @@
 
 
 export const JOURNAL_NICK_KEY = 'punchclock.journal.nickname';
-export const GRAFFITI_SIG_KEY = 'punchclock.graffiti.signature';
 
 export function readStored(storage, key) {
   if (!storage || typeof storage.getItem !== 'function') return '';

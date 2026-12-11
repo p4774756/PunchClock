@@ -12,15 +12,12 @@ function rule(text, selector) {
   return text.slice(i, text.indexOf('}', i));
 }
 
-test('#1628 首頁主控台彈窗尺寸比照簽到本：寬 1040、高度隨內容、上限 760', () => {
+test('#1628 首頁主控台彈窗尺寸：寬 1040、高度隨內容、上限 760', () => {
   const r = rule(css('site-modal.css'), '.site-modal .site-card.console-card');
   assert.match(r, /width:\s*min\(100%,\s*1040px\)/);
   assert.match(r, /height:\s*auto/);
   assert.match(r, /max-height:\s*min\(100%,\s*760px\)/);
   assert.doesNotMatch(r, /1180px|880px/);
-  const g = rule(css('graffiti.css'), '.graffiti-panel');
-  assert.match(g, /width:\s*min\(1040px,\s*100%\)/);
-  assert.match(g, /max-height:\s*min\(100%,\s*760px\)/);
 });
 
 test('#1628 獨立 /console 頁寬 1040、不硬撐高度；手機維持滿版', () => {

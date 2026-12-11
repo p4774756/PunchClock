@@ -100,7 +100,7 @@ public class HttpSecurityTest {
     @Test
     public void guestOversizedBodyRejected() throws Exception {
         byte[] body = new byte[(int) HttpSecurity.UNAUTHENTICATED_MAX_BODY_BYTES + 1];
-        HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/api/graffiti"))
+        HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/api/journal"))
                 .timeout(Duration.ofSeconds(10))
                 .header("Content-Type", "application/octet-stream")
                 .POST(HttpRequest.BodyPublishers.ofByteArray(body))

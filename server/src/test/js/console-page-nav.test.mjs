@@ -26,7 +26,7 @@ test('裝置頁頂欄為裝置管理、裝置、關於我、圖庫與右上角�
   assert.doesNotMatch(html, /<h2 id="consoleSheetTitle">任務<\/h2>/);
   assert.match(html, /data-tab="devices"/);
   assert.doesNotMatch(html, /施工進度|roadmap/i);
-  assert.doesNotMatch(html, /graffiti/i, '簽到本搬到首頁，主控台不再有');
+  assert.doesNotMatch(html, /graffiti/i, '簽到本已移除，主控台也沒有');
   assert.doesNotMatch(html, /data-open-roadmap/);
   assert.doesNotMatch(html, /href="\/">水族箱<\/a>/);
   assert.match(
