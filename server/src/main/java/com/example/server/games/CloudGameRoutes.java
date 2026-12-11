@@ -20,7 +20,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * 私人雲端遊戲庫 API（#1665，DOS 與 GB／GBC 共用）。只接受桌面端的心跳密鑰（{@code Authorization: Bearer}），
+ * 私人雲端遊戲庫 API（#1665）。只接受桌面端的心跳密鑰（{@code Authorization: Bearer}），
  * 不吃瀏覽器 cookie、從不公開；沒帶密鑰一律 401。
  *
  * <ul>

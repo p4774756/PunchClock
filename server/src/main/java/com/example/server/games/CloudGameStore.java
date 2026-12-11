@@ -33,13 +33,13 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 /**
- * 私人雲端遊戲庫（#1665）：DOS 與 GB／GBC 共用。每個平台一個資料夾，每款遊戲一個檔案加一份中繼資料 JSON，
+ * 私人雲端遊戲庫（#1665）：目前只有 DOS 平台（GB／GBC 已於 #1680 移除）。每個平台一個資料夾，每款遊戲一個檔案加一份中繼資料 JSON，
  * 存在 {@code /var/data/cloud-games/<platform>/}（Render 永久磁碟）。本機用 {@code -Dpunchclock.cloudgames.dir}
  * 或環境變數 {@code CLOUD_GAMES_DIR} 指定，沒有就放家目錄。
  *
  * <p>平台只接受 {@link #PLATFORMS}；遊戲代號是嚴格白名單 {@code [A-Za-z0-9._-]{1,64}}（不能是 {@code .}／{@code ..}），
  * 不可能跳出資料夾。上傳一律串流寫進同資料夾暫存檔（邊寫邊算 sha256、超過單款上限立即中止），
- * 驗證格式（DOS 必須是合法 ZIP；GB 必須是 .gb／.gbc ROM 或內含 ROM 的合法 ZIP，ZIP 條目都不能跳出資料夾），
+ * 驗證格式（DOS 必須是合法 ZIP，ZIP 條目不能跳出資料夾），
  * 再檢查所有平台加總的容量上限，最後原子改名。
  */
 public final class CloudGameStore {
@@ -50,7 +50,7 @@ public final class CloudGameStore {
     private static final Gson GSON = new Gson();
 
     /** 允許的平台。 */
-    public static final Set<String> PLATFORMS = Set.of("dos", "gb");
+    public static final Set<String> PLATFORMS = Set.of("dos");
 
     static final String DATA_SUFFIX = ".game";
     static final String META_SUFFIX = ".json";
@@ -60,9 +60,6 @@ public final class CloudGameStore {
     /** ZIP 條目上限與解壓後總大小上限（防壓縮炸彈）。 */
     static final int MAX_ENTRIES = 20_000;
     static final long MAX_UNCOMPRESSED_BYTES = 1024L * 1024 * 1024;
-    /** GB／GBC ROM 大小範圍（標頭到 0x150；最大 8 MB）。 */
-    static final int MIN_ROM_BYTES = 0x150;
-    static final long MAX_ROM_BYTES = 8L * 1024 * 1024;
     static final int MAX_NAME_CHARS = 100;
 
     /** 遊戲摘要。 */
@@ -214,7 +211,7 @@ public final class CloudGameStore {
      * 超過單款上限或總容量上限時在讀 body 之前就拒絕。
      *
      * @param name    顯示名稱（可中文）；空白時用代號
-     * @param extHint 原始副檔名提示（例如檔名的 {@code gbc}），用來區分 .gb／.gbc；可為 null
+     * @param extHint 原始副檔名提示（目前 DOS 只收 ZIP，不使用）；可為 null
      */
     public Info put(String platform, String id, String name, String extHint, InputStream body, long declaredLength)
             throws Rejected, IOException {
@@ -384,64 +381,16 @@ public final class CloudGameStore {
         return total;
     }
 
-    /** 驗證格式並回傳副檔名（{@code zip}／{@code gb}／{@code gbc}）。 */
+    /** 驗證格式並回傳副檔名（目前只有 {@code zip}）。 */
     static String validate(String platform, Path file, String extHint) throws Rejected, IOException {
-        boolean zip = isZipHeader(file);
         if ("dos".equals(platform)) {
-            if (!zip) {
+            if (!isZipHeader(file)) {
                 throw new Rejected(400, "DOS 遊戲請上傳 ZIP 檔");
             }
-            validateZip(file, null);
+            validateZip(file);
             return "zip";
         }
-        // gb
-        if (zip) {
-            validateZip(file, new String[] {".gb", ".gbc"});
-            return "zip";
-        }
-        long size = Files.size(file);
-        if (size < MIN_ROM_BYTES || size > MAX_ROM_BYTES) {
-            throw new Rejected(400, "不是有效的 GB／GBC ROM（.gb／.gbc）");
-        }
-        byte[] header = new byte[MIN_ROM_BYTES];
-        try (InputStream in = Files.newInputStream(file)) {
-            if (in.readNBytes(header, 0, header.length) != header.length) {
-                throw new Rejected(400, "不是有效的 GB／GBC ROM（.gb／.gbc）");
-            }
-        }
-        if (!hasNintendoLogo(header)) {
-            throw new Rejected(400, "不是有效的 GB／GBC ROM（.gb／.gbc）");
-        }
-        String hint = extHint == null ? "" : extHint.trim().toLowerCase(Locale.ROOT);
-        if (hint.startsWith(".")) {
-            hint = hint.substring(1);
-        }
-        if ("gb".equals(hint) || "gbc".equals(hint)) {
-            return hint;
-        }
-        int cgb = header[0x143] & 0xFF;
-        return cgb == 0x80 || cgb == 0xC0 ? "gbc" : "gb";
-    }
-
-    /** GB 開機 ROM 會檢查的任天堂標誌（卡匣標頭 0x104–0x133），用來確認真的是 GB／GBC ROM。 */
-    static final byte[] NINTENDO_LOGO = {
-        (byte) 0xCE, (byte) 0xED, 0x66, 0x66, (byte) 0xCC, 0x0D, 0x00, 0x0B, 0x03, 0x73, 0x00, (byte) 0x83,
-        0x00, 0x0C, 0x00, 0x0D, 0x00, 0x08, 0x11, 0x1F, (byte) 0x88, (byte) 0x89, 0x00, 0x0E,
-        (byte) 0xDC, (byte) 0xCC, 0x6E, (byte) 0xE6, (byte) 0xDD, (byte) 0xDD, (byte) 0xD9, (byte) 0x99,
-        (byte) 0xBB, (byte) 0xBB, 0x67, 0x63, 0x6E, 0x0E, (byte) 0xEC, (byte) 0xCC, (byte) 0xDD, (byte) 0xDC,
-        (byte) 0x99, (byte) 0x9F, (byte) 0xBB, (byte) 0xB9, 0x33, 0x3E
-    };
-
-    static boolean hasNintendoLogo(byte[] header) {
-        if (header.length < 0x104 + NINTENDO_LOGO.length) {
-            return false;
-        }
-        for (int i = 0; i < NINTENDO_LOGO.length; i++) {
-            if (header[0x104 + i] != NINTENDO_LOGO[i]) {
-                return false;
-            }
-        }
-        return true;
+        throw new Rejected(400, "不支援的平台");
     }
 
     private static boolean isZipHeader(Path file) throws IOException {
@@ -455,13 +404,11 @@ public final class CloudGameStore {
     }
 
     /**
-     * 合法 ZIP：至少一個條目、條目路徑都安全（zip-slip）、數量與解壓大小在上限內；
-     * {@code requiredExts} 不為 null 時至少要有一個條目是這些副檔名。
+     * 合法 ZIP：至少一個條目、條目路徑都安全（zip-slip）、數量與解壓大小在上限內。
      */
-    static void validateZip(Path file, String[] requiredExts) throws Rejected {
+    static void validateZip(Path file) throws Rejected {
         int count = 0;
         long total = 0;
-        boolean found = requiredExts == null;
         byte[] buf = new byte[64 * 1024];
         try (ZipInputStream in = new ZipInputStream(new BufferedInputStream(Files.newInputStream(file)))) {
             ZipEntry e;
@@ -471,15 +418,6 @@ public final class CloudGameStore {
                 }
                 if (!isSafeEntryName(e.getName())) {
                     throw new Rejected(400, "ZIP 內有不安全的路徑：" + e.getName());
-                }
-                if (!found && !e.isDirectory()) {
-                    String lower = e.getName().toLowerCase(Locale.ROOT);
-                    for (String ext : requiredExts) {
-                        if (lower.endsWith(ext)) {
-                            found = true;
-                            break;
-                        }
-                    }
                 }
                 int n;
                 while ((n = in.read(buf)) > 0) {
@@ -494,9 +432,6 @@ public final class CloudGameStore {
         }
         if (count == 0) {
             throw new Rejected(400, "ZIP 裡沒有檔案");
-        }
-        if (!found) {
-            throw new Rejected(400, "ZIP 裡找不到 .gb／.gbc ROM");
         }
     }
 

@@ -228,7 +228,7 @@ public final class ServerApp {
         // #1661 DOS 外掛的遊戲雲端存檔（/var/data/saves）
         new com.example.server.saves.CloudSaveRoutes(authService, new com.example.server.saves.CloudSaveStore())
                 .register(app);
-        // #1665 私人雲端遊戲庫（DOS 與 GB／GBC 共用，/var/data/cloud-games）
+        // #1665 私人雲端遊戲庫（目前只有 DOS，/var/data/cloud-games）
         new com.example.server.games.CloudGameRoutes(authService, new com.example.server.games.CloudGameStore())
                 .register(app);
         PublicFaviconRoutes.register(app);
