@@ -226,7 +226,7 @@ public final class KLineChart extends JComponent {
     }
 
     static DecimalFormat priceFormat(double magnitude) {
-        return new DecimalFormat(magnitude >= 1000 ? "#,##0.0" : (magnitude >= 10 ? "#,##0.00" : "0.000"));
+        return new DecimalFormat(magnitude >= 100_000 ? "#,##0" : magnitude >= 1000 ? "#,##0.0" : (magnitude >= 10 ? "#,##0.00" : "0.000"));
     }
 
     /** 成交量：台股習慣張數不在這裡換算，只縮寫成 萬／億。 */

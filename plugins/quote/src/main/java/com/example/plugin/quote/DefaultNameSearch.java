@@ -106,7 +106,7 @@ public final class DefaultNameSearch implements NameSearch {
     }
 
     /**
-     * 台股改用本機名單的中文簡稱（名單裡沒有的不列）；其他國家的掛牌（AAPL.TO、TSMC.BA…）不列，只留美股。
+     * 台股改用本機名單的中文簡稱（名單裡沒有的不列）；日股（.T）、韓股（.KS／.KQ）照列（#1677）；其他國家的掛牌（AAPL.TO、TSMC.BA…）不列。
      */
     static List<StockEntry> filterRemote(List<StockEntry> found, TwStockDirectory directory) {
         List<StockEntry> out = new ArrayList<>();
@@ -117,7 +117,7 @@ public final class DefaultNameSearch implements NameSearch {
                 if (zh != null) {
                     out.add(new StockEntry(e.symbol, zh, sym.endsWith(".TWO") ? TwStockDirectory.OTC : TwStockDirectory.LISTED));
                 }
-            } else if (sym.indexOf('.') < 0 && sym.indexOf('=') < 0) {
+            } else if (Symbols.isJapanOrKorea(sym) || (sym.indexOf('.') < 0 && sym.indexOf('=') < 0)) {
                 out.add(e);
             }
         }

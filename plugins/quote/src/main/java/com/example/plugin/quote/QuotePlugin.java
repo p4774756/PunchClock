@@ -11,7 +11,7 @@ public final class QuotePlugin implements SysHelperPlugin {
     public static final String ID = "quote";
     public static final String TITLE = "行情";
     public static final String NAV_LABEL = "行情";
-    public static final String TOOLTIP = "自選股票漲跌與日／週／月 K 線（台股、美股）";
+    public static final String TOOLTIP = "自選股票漲跌與日／週／月 K 線（台股、美股、日股、韓股）";
     /** 排在穴位查找（1050）之後、第三方外掛（2000）之前；用常數值，不必改核心的 TabOrder。 */
     static final int TAB_ORDER = 1060;
 
