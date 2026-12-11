@@ -8,7 +8,9 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -87,22 +89,84 @@ public class BbsSessionTest {
         s.onText("admin\r");
         assertEquals(BbsSession.State.PASSWORD, s.state());
         s.onText("wrong\r");
-        assertEquals(BbsSession.State.NICK, s.state());
-        assertTrue(sink.lastText().contains("密碼錯誤"));
+        assertEquals("密碼錯誤仍停在密碼畫面（#1682）", BbsSession.State.PASSWORD, s.state());
+        assertTrue(sink.lastText().contains("密碼錯誤，請重試（Esc 返回暱稱輸入）"));
         assertFalse("密碼不回顯", sink.last().contains("wrong"));
-        s.onText("admin\rs3cret\r");
+        assertNull("密碼不會變成暱稱", s.nickname());
+        s.onText("s3cret\r");
         assertTrue(s.isAdmin());
         assertEquals("站長", s.nickname());
-        assertTrue(sink.lastText().contains("(a)新增看板"));
+        assertTrue(sink.lastText().contains("(a)新增 (e)編輯 (d)刪除 (u/j)排序"));
 
+        // 第一個連線已經錯 1 次（假的鎖定規則：累計 3 次就鎖）
         FakeSink sink2 = new FakeSink();
         BbsSession s2 = session(sink2, "ip2");
-        // 第一個連線已經錯 1 次（假的鎖定規則：同來源累計 3 次就鎖）
         s2.onText("admin\rx\r");
-        s2.onText("admin\ry\r");
+        assertEquals(BbsSession.State.PASSWORD, s2.state());
+        s2.onText("y\r");
+        assertEquals("鎖定後仍停在密碼畫面，不會把密碼當暱稱", BbsSession.State.PASSWORD, s2.state());
+        assertTrue(sink2.lastText(), sink2.lastText().contains("登入失敗次數過多，請 60 秒後再試"));
+        assertEquals(3, auth.failures);
+        // 鎖定中連正確密碼都不收，也不再計次
+        s2.onText("s3cret\r");
+        assertEquals(BbsSession.State.PASSWORD, s2.state());
+        assertFalse(s2.isAdmin());
+        assertNull(s2.nickname());
+        assertEquals(3, auth.failures);
+        assertTrue(sink2.lastText().contains("登入失敗次數過多"));
+        // 鎖定中重新輸入 admin 也直接擋下
+        s2.onText("\u001b");
+        assertEquals(BbsSession.State.NICK, s2.state());
         s2.onText("admin\r");
         assertEquals(BbsSession.State.NICK, s2.state());
-        assertTrue(sink2.lastText(), sink2.lastText().contains("登入失敗次數過多"));
+        assertTrue(sink2.lastText().contains("登入失敗次數過多"));
+        assertNull(s2.nickname());
+    }
+
+    @Test
+    public void wrongPasswordNeverFallsBackToNicknameEntry() {
+        FakeSink sink = new FakeSink();
+        BbsSession s = session(sink, "ip");
+        s.onText("admin\r");
+        for (String bad : new String[] {"bad1\r", "\r"}) {
+            s.onText(bad);
+            assertEquals(BbsSession.State.PASSWORD, s.state());
+            assertNull(s.nickname());
+            assertFalse(s.isAdmin());
+            assertFalse(sink.last().contains("bad1"));
+        }
+        // 再打一次正確密碼可成功以站長身分登入（先前失敗兩次，尚未鎖定（假鎖定規則累計 3 次））
+        s.onText("s3cret\r");
+        assertTrue(s.isAdmin());
+        assertEquals("站長", s.nickname());
+        assertEquals(BbsSession.State.BOARDS, s.state());
+    }
+
+    @Test
+    public void passwordScreenIsDistinctMaskedAndEscReturnsToNickname() {
+        FakeSink sink = new FakeSink();
+        BbsSession s = session(sink, "ip");
+        assertTrue(sink.lastText().contains("請輸入暱稱"));
+        s.onText("admin\r");
+        assertTrue(sink.lastText(), sink.lastText().contains("站長密碼驗證（Esc 返回"));
+        assertFalse(sink.lastText().contains("請輸入暱稱"));
+        s.onText("abc");
+        String row = null;
+        for (String r : sink.lastRows()) {
+            if (r.contains("站長密碼：")) {
+                row = r;
+            }
+        }
+        assertTrue(Arrays.toString(sink.lastRows()), row != null && row.contains("***") && !row.contains("abc"));
+        assertFalse(sink.last().contains("abc"));
+        s.onText("\u001b");
+        assertEquals(BbsSession.State.NICK, s.state());
+        assertTrue(sink.lastText().contains("請輸入暱稱"));
+        assertFalse(sink.lastText().contains("站長密碼驗證"));
+        // 回到暱稱畫面後輸入的是暱稱，不是上次未送出的密碼
+        s.onText("訪客\r");
+        assertEquals("訪客", s.nickname());
+        assertFalse(s.isAdmin());
     }
 
     @Test
@@ -222,6 +286,167 @@ public class BbsSessionTest {
         s.onText("e\u0008\u0008欣賞\r好歌推薦\r");
         assertEquals("欣賞", store.board("Music").title);
         assertEquals("聽歌分享好歌推薦", store.board("Music").description);
+    }
+
+    private BbsSession adminSession(FakeSink sink, String source) {
+        BbsSession s = session(sink, source);
+        s.onText("admin\rs3cret\r");
+        assertTrue(s.isAdmin());
+        assertEquals(BbsSession.State.BOARDS, s.state());
+        return s;
+    }
+
+    private static List<String> names(BbsStore store) {
+        List<String> out = new ArrayList<>();
+        for (BbsStore.Board b : store.boards()) {
+            out.add(b.name);
+        }
+        return out;
+    }
+
+    @Test
+    public void adminDeletesBoardWithConfirmationAndCancel() throws Exception {
+        store.addPost("Dev", "a", "第一篇", "內容", "x1");
+        store.addPost("Dev", "b", "第二篇", "內容", "x2");
+        FakeSink sink = new FakeSink();
+        BbsSession s = adminSession(sink, "a");
+        assertTrue(sink.lastText().contains("(d)刪除 (u/j)排序"));
+        s.onText(DOWN + "d");
+        assertEquals(BbsSession.State.CONFIRM_BOARD_DELETE, s.state());
+        assertTrue(sink.lastText(), sink.lastText().contains("確定刪除看板 Dev（含全部 2 篇文章）？按 y 確認，其他鍵取消"));
+        // 其他鍵取消
+        s.onText("n");
+        assertEquals(BbsSession.State.BOARDS, s.state());
+        assertEquals(4, store.boards().size());
+        assertFalse(sink.lastText().contains("確定刪除看板"));
+        s.onText("dx");
+        assertEquals(4, store.boards().size());
+        s.onText("d\r");
+        assertEquals("Enter 也是取消", 4, store.boards().size());
+        assertTrue(java.nio.file.Files.exists(store.directory().resolve("board-dev.json")));
+        // 大寫 Y 也確認
+        s.onText("dY");
+        assertEquals(BbsSession.State.BOARDS, s.state());
+        assertEquals(Arrays.asList("Talk", "Body", "Test"), names(store));
+        assertFalse(java.nio.file.Files.exists(store.directory().resolve("board-dev.json")));
+        assertTrue(sink.lastText(), sink.lastText().contains("已刪除看板 Dev"));
+        // 游標落在原位置的下一個看板（Body），列表不再有 Dev
+        assertFalse(sink.lastText().contains("Dev "));
+        s.onText("d");
+        assertTrue(sink.lastText(), sink.lastText().contains("確定刪除看板 Body"));
+        s.onText("y");
+        assertEquals(Arrays.asList("Talk", "Test"), names(store));
+        // 刪到最後一個會被擋下
+        s.onText("dyd");
+        s.onText("y");
+        assertEquals(1, store.boards().size());
+        assertTrue(sink.lastText(), sink.lastText().contains("至少要保留一個看板"));
+    }
+
+    @Test
+    public void adminMovesBoardsAndCursorFollows() throws Exception {
+        FakeSink sink = new FakeSink();
+        BbsSession s = adminSession(sink, "a");
+        // 在最上面再上移：不變
+        s.onText("u");
+        assertEquals(Arrays.asList("Talk", "Dev", "Body", "Test"), names(store));
+        assertTrue(sink.lastText(), sink.lastText().contains("已在最上面"));
+        s.onText("j");
+        assertEquals(Arrays.asList("Dev", "Talk", "Body", "Test"), names(store));
+        assertTrue(sink.lastText().contains("已下移看板 Talk"));
+        // 游標跟著 Talk：再下移一次
+        s.onText("J");
+        assertEquals(Arrays.asList("Dev", "Body", "Talk", "Test"), names(store));
+        s.onText("U");
+        assertEquals(Arrays.asList("Dev", "Talk", "Body", "Test"), names(store));
+        // 持久化
+        assertEquals(Arrays.asList("Dev", "Talk", "Body", "Test"),
+                names(new BbsStore(store.directory(), clock::get)));
+        // 游標確實跟著：Enter 進入的是 Talk
+        s.onText("\r");
+        assertEquals(BbsSession.State.POSTS, s.state());
+        assertTrue(sink.lastText(), sink.lastText().contains("Talk 看板"));
+        s.onText(LEFT);
+        // 最下面再下移：不變
+        s.onText("\u001b[F");
+        s.onText("j");
+        assertEquals(Arrays.asList("Dev", "Talk", "Body", "Test"), names(store));
+        assertTrue(sink.lastText().contains("已在最下面"));
+    }
+
+    @Test
+    public void guestCannotDeleteOrMoveBoards() throws Exception {
+        FakeSink sink = new FakeSink();
+        BbsSession s = session(sink, "g");
+        s.onText("訪客\r");
+        s.onText(DOWN);
+        s.onText("d");
+        assertEquals(BbsSession.State.BOARDS, s.state());
+        s.onText("y");
+        s.onText("u");
+        s.onText("j");
+        assertEquals(Arrays.asList("Talk", "Dev", "Body", "Test"), names(store));
+        assertFalse(sink.lastText().contains("(d)刪除"));
+    }
+
+    @Test
+    public void sessionsInsideDeletedBoardFallBackToBoardListSafely() throws Exception {
+        store.addPost("Dev", "a", "第一篇", "內容", "x1");
+        FakeSink guestSink = new FakeSink();
+        BbsSession guest = session(guestSink, "g");
+        guest.onText("訪客\r" + DOWN + "\r");
+        assertEquals(BbsSession.State.POSTS, guest.state());
+        FakeSink readerSink = new FakeSink();
+        BbsSession reader = session(readerSink, "r");
+        reader.onText("讀者\r" + DOWN + "\r\r");
+        assertEquals(BbsSession.State.READ, reader.state());
+        FakeSink writerSink = new FakeSink();
+        BbsSession writer = session(writerSink, "w");
+        writer.onText("作者\r" + DOWN + "\r");
+        writer.onText(CTRL_P + "標題\r內容");
+        assertEquals(BbsSession.State.BODY, writer.state());
+
+        FakeSink adminSink = new FakeSink();
+        BbsSession admin = adminSession(adminSink, "a");
+        admin.onText(DOWN + "dy");
+        assertNull(store.board("Dev"));
+
+        guest.onText(DOWN);
+        assertEquals(BbsSession.State.BOARDS, guest.state());
+        assertTrue(guestSink.lastText(), guestSink.lastText().contains("這個看板已被站長刪除"));
+        assertFalse(guestSink.lastText().contains("Dev"));
+        reader.onText("x");
+        assertEquals(BbsSession.State.BOARDS, reader.state());
+        assertTrue(readerSink.lastText().contains("這個看板已被站長刪除"));
+        writer.onText(CTRL_X);
+        assertEquals(BbsSession.State.BOARDS, writer.state());
+        assertTrue(writerSink.lastText().contains("這個看板已被站長刪除"));
+        assertEquals(0, store.totalPosts());
+        // 退回後仍可正常操作
+        guest.onText("\r");
+        assertEquals(BbsSession.State.POSTS, guest.state());
+    }
+
+    @Test
+    public void boardListFollowsChangesMadeByOtherSessions() throws Exception {
+        FakeSink sink = new FakeSink();
+        BbsSession a = adminSession(sink, "a");
+        FakeSink guestSink = new FakeSink();
+        BbsSession guest = session(guestSink, "g");
+        guest.onText("訪客\r" + DOWN);
+        a.onText(DOWN + "dy");
+        assertEquals(Arrays.asList("Talk", "Body", "Test"), names(store));
+        guest.onText(DOWN);
+        assertTrue(guestSink.lastText(), guestSink.lastText().contains("Body"));
+        assertFalse(guestSink.lastText().contains("Dev"));
+        // 管理員選到的看板被別人刪掉時，刪除不會拋例外
+        FakeSink s2 = new FakeSink();
+        BbsSession b = adminSession(s2, "b");
+        b.onText(DOWN + "d");
+        a.onText("dy");
+        b.onText("y");
+        assertEquals(BbsSession.State.BOARDS, b.state());
+        assertTrue(s2.lastText(), s2.lastText().contains("看板不存在"));
     }
 
     @Test
