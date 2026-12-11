@@ -47,7 +47,6 @@ public class ConfigPersistenceServiceTest {
         assertNotNull(config.skipDates);
         assertTrue(config.skipDates.isEmpty());
         assertTrue(config.checkInUiVisible);
-        assertFalse(config.dockIconSwimsuit);
     }
 
     @Test
@@ -146,10 +145,11 @@ public class ConfigPersistenceServiceTest {
                 + "\"dockIconSwimsuit\":true"
                 + "}");
         ConfigPersistenceService.CloudConfig loaded = configService.loadConfig(null);
-        assertTrue("舊欄位不可讓既有設定讀檔崩潰，Dock 圖示仍要讀得到", loaded.dockIconSwimsuit);
+        assertTrue("舊欄位不可讓既有設定讀檔崩潰", loaded.checkInUiVisible);
         configService.saveConfig(loaded, null);
         ConfigPersistenceService.CloudConfig saved = configService.loadConfig(null);
-        assertTrue(saved.dockIconSwimsuit);
+        assertTrue(saved.checkInUiVisible);
+        assertFalse("已移除的泳裝 Dock 圖示欄位不必再寫出（#1715）", Files.readString(configFile).contains("dockIconSwimsuit"));
         String raw = Files.readString(configFile);
         assertFalse("新存檔不必再寫入桌面寵物欄位", raw.contains("desktopPet"));
         assertFalse(raw.contains("careEnabled"));
@@ -364,15 +364,14 @@ public class ConfigPersistenceServiceTest {
     }
 
     @Test
-    public void saveAndLoad_persistsDockIconSwimsuit() {
-        ConfigPersistenceService.CloudConfig config = new ConfigPersistenceService.CloudConfig();
-        config.dockIconSwimsuit = true;
-        configService.saveConfig(config, null);
-        assertTrue(configService.loadConfig(null).dockIconSwimsuit);
-
-        config.dockIconSwimsuit = false;
-        configService.saveConfig(config, null);
-        assertFalse(configService.loadConfig(null).dockIconSwimsuit);
+    public void loadConfig_legacyDockIconSwimsuitIsIgnoredHarmlessly() throws Exception {
+        // #1715 移除泳裝 Dock 圖示後，舊設定檔殘留的 key 要能正常讀取且不報錯。
+        Files.writeString(configFile, "{\"dockIconSwimsuit\":true,\"closeAction\":\"minimize\"}");
+        ConfigPersistenceService.CloudConfig loaded = configService.loadConfig(null);
+        assertEquals("minimize", loaded.closeAction);
+        configService.saveConfig(loaded, null);
+        assertFalse(Files.readString(configFile).contains("dockIconSwimsuit"));
+        assertEquals("minimize", configService.loadConfig(null).closeAction);
     }
 
     @Test

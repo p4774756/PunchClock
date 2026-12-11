@@ -45,7 +45,7 @@ public class Issue1245RemoveDesktopPetTest {
 
                 List<CandyPanel> sections = appearanceSections(tabs);
                 assertEquals(2, sections.size());
-                assertTrue(containsDescendant(sections.get(1), refs.dockIconSwimsuitSwitch));
+                assertFalse("進階區不再有泳裝角色 Dock 圖示開關（#1715）", hasCandySwitch(sections.get(1)));
                 assertTrue(containsDescendant(sections.get(1), refs.closeActionCombo));
                 assertTrue(containsDescendant(sections.get(0), refs.homeIllustrationGallery));
                 assertEquals("首頁插圖與進階選項", tabs.getToolTipTextAt(PanelFactory.SETTINGS_APPEARANCE_TAB));
@@ -83,6 +83,18 @@ public class Issue1245RemoveDesktopPetTest {
             }
         }
         return out;
+    }
+
+    private static boolean hasCandySwitch(Container root) {
+        for (Component child : root.getComponents()) {
+            if (child instanceof CandySwitch) {
+                return true;
+            }
+            if (child instanceof Container && hasCandySwitch((Container) child)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean containsDescendant(Container root, Component target) {

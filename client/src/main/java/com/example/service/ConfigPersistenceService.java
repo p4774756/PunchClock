@@ -111,8 +111,8 @@ public class ConfigPersistenceService {
         /** 是否顯示打卡相關介面（排程分頁、首頁摘要等）；隱藏時背景排程仍會執行。 */
         public boolean checkInUiVisible = true;
 
-        /** 外觀：Dock／工作列圖示改用泳裝角色（B 款）；預設關閉。 */
-        public boolean dockIconSwimsuit = false;
+        // #1715 已移除「泳裝角色 Dock 圖示」：舊設定檔的 dockIconSwimsuit 不再有對應欄位，
+        // Gson 讀取時安靜忽略，一律使用預設 SysHelper 圖示；下次存檔就不會再寫出。
 
         /** 按視窗 ✕ 的行為：ask（每次詢問，預設）、exit、minimize（最小化；舊版的 mini 讀取時轉成 minimize）。 */
         public String closeAction = "ask";

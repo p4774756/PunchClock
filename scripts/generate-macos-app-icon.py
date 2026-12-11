@@ -3,7 +3,7 @@
 
 The official grid is a 1024×1024 transparent canvas with ~824×824 squircle
 artwork centered (about 100px padding) and a soft drop shadow. This script
-reuses the shape and shadow of the default app-icon.png so the swimsuit Dock
+reuses the shape and shadow of the default app-icon.png so a new Dock
 icon matches the already-corrected terminal icon.
 
 If the source already has transparent corners, it is treated as a finished
