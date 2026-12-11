@@ -90,15 +90,44 @@ final class EngineInstaller {
 
     /** 從官方 Release 下載並安裝，回傳執行檔。 */
     Path install(NativeGameDescriptor game, Net.Progress progress) throws IOException {
-        GithubReleases.Pick pick = GithubReleases.resolve(game, platform, net);
+        return install(game, progress, CancelToken.NONE);
+    }
+
+    /**
+     * 同上，可取消（#1724）：查版本、下載、解壓前都檢查；取消時丟 {@link CancelToken.Cancelled}，
+     * {@code .downloads/} 裡下載到一半的壓縮檔與暫存檔都會刪掉，舊引擎不受影響。
+     */
+    Path install(NativeGameDescriptor game, Net.Progress progress, CancelToken cancel) throws IOException {
+        cancel.throwIfCancelled();
+        GithubReleases.Pick pick = GithubReleases.resolve(game, platform, net, cancel);
+        cancel.throwIfCancelled();
         Path downloads = gameHome(game).resolve(".downloads");
         Files.createDirectories(downloads);
         Path archive = downloads.resolve(pick.asset.name);
         try {
-            net.download(pick.asset.url, archive, progress);
+            net.download(pick.asset.url, archive, progress, cancel);
+            cancel.throwIfCancelled();
             return installArchive(game, archive, pick.tag, pick.asset.name);
         } finally {
             Files.deleteIfExists(archive);
+            Files.deleteIfExists(archive.resolveSibling(archive.getFileName() + ".part"));
+            deleteIfEmpty(downloads);
+        }
+    }
+
+    /** 暫存資料夾空了就刪掉（裡面還有別的東西就留著）。 */
+    private static void deleteIfEmpty(Path dir) {
+        try (DirectoryStream<Path> ds = Files.newDirectoryStream(dir)) {
+            if (ds.iterator().hasNext()) {
+                return;
+            }
+        } catch (IOException e) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(dir);
+        } catch (IOException ignored) {
+            // 刪不掉就留著，下次下載會重用
         }
     }
 
@@ -140,26 +169,10 @@ final class EngineInstaller {
 
     void extract(Path archive, Path dest) throws IOException {
         String n = archive.getFileName().toString().toLowerCase(Locale.ROOT);
-        if (n.endsWith(".app.zip") && platform.isMac()) {
-            unzipApp(archive, dest);
-        } else if (n.endsWith(".zip")) {
+        if (n.endsWith(".zip")) {
             Archives.unzip(archive, dest);
-        } else if (n.endsWith(".exe")) {
-            if (!platform.isWindows()) {
-                throw new IOException("Windows 安裝程式只能在 Windows 上安裝");
-            }
-            installInno(archive, dest);
-        } else if (n.endsWith(".appimage")) {
-            Path out = dest.resolve(archive.getFileName().toString());
-            Files.copy(archive, out, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            Archives.makeExecutable(out);
         } else if (n.endsWith(".7z")) {
             Archives.un7z(archive, dest);
-        } else if (n.endsWith(".dmg")) {
-            if (!platform.isMac()) {
-                throw new IOException("DMG 只能在 macOS 上安裝");
-            }
-            installDmg(archive, dest);
         } else if (n.endsWith(".tar.xz") || n.endsWith(".txz") || n.endsWith(".tar.gz") || n.endsWith(".tgz")
                 || n.endsWith(".tar")) {
             CommandRunner.Result r;
@@ -183,43 +196,6 @@ final class EngineInstaller {
         }
     }
 
-    /**
-     * 解開 macOS 的 {@code *.app.zip}（#1713，OpenLF2）：保留最上層的 .app 與裡面 dylib 的符號連結。
-     * 先用系統的 {@code ditto -x -k}（跟 Finder 解壓一樣），失敗才用外掛內建的解壓。
-     */
-    void unzipApp(Path archive, Path dest) throws IOException {
-        CommandRunner.Result r;
-        try {
-            r = runner.run(List.of("ditto", "-x", "-k", archive.toString(), dest.toString()), 300);
-        } catch (IOException e) {
-            r = new CommandRunner.Result(-1, e.getMessage());
-        }
-        if (r.ok() && Archives.findAppBundle(dest) != null) {
-            return;
-        }
-        Archives.deleteTree(dest);
-        Files.createDirectories(dest);
-        Archives.unzipKeepLinks(archive, dest);
-    }
-
-    /**
-     * Windows 版 OpenLF2 只提供 Inno Setup 安裝程式（#1713）：用靜默模式裝進 {@code dest}，只裝給目前使用者
-     * （不需要系統管理員），不建桌面捷徑、不改 .lfr 檔案關聯、不另外下載遊戲資料，也不在裝完後自動開遊戲。
-     */
-    void installInno(Path exe, Path dest) throws IOException {
-        Files.createDirectories(dest);
-        CommandRunner.Result r = runner.run(innoCommand(exe, dest), 600);
-        if (!r.ok()) {
-            String why = firstLine(r.output);
-            throw new IOException("安裝程式執行失敗（結束碼 " + r.exitCode + "）" + (why.isEmpty() ? "" : "：" + why));
-        }
-    }
-
-    static List<String> innoCommand(Path exe, Path dest) {
-        return List.of(exe.toString(), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/CURRENTUSER",
-                "/NOICONS", "/MERGETASKS=!desktopicon,!associate,!downloadlf2", "/DIR=" + dest.toAbsolutePath());
-    }
-
     /** 把舊引擎裡要保留的東西（例如存檔）搬進新引擎，新檔案裡同名的預設內容會被取代（#1700）。 */
     static void carryOver(NativeGameDescriptor game, Path oldEngine, Path staging) throws IOException {
         if (!Files.isDirectory(oldEngine)) {
@@ -234,51 +210,6 @@ final class EngineInstaller {
             Archives.deleteTree(to);
             Files.createDirectories(to.getParent());
             Archives.moveTree(from, to);
-        }
-    }
-
-    /** 掛載 DMG（不開 Finder 視窗、唯讀）→ 用 ditto 複製裡面的 .app → 卸載。 */
-    void installDmg(Path dmg, Path dest) throws IOException {
-        Path mount = Files.createTempDirectory("classicgames-dmg");
-        boolean attached = false;
-        try {
-            CommandRunner.Result r = runner.run(List.of("hdiutil", "attach", "-nobrowse", "-readonly", "-noautoopen",
-                    "-mountpoint", mount.toString(), dmg.toString()), 180);
-            if (!r.ok()) {
-                throw new IOException("無法開啟 DMG：" + firstLine(r.output));
-            }
-            attached = true;
-            List<Path> apps = new ArrayList<>();
-            try (DirectoryStream<Path> ds = Files.newDirectoryStream(mount)) {
-                for (Path p : ds) {
-                    if (Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS)
-                            && p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".app")) {
-                        apps.add(p);
-                    }
-                }
-            }
-            if (apps.isEmpty()) {
-                throw new IOException("DMG 裡找不到應用程式");
-            }
-            for (Path app : apps) {
-                CommandRunner.Result c = runner.run(List.of("ditto", app.toString(),
-                        dest.resolve(app.getFileName().toString()).toString()), 300);
-                if (!c.ok()) {
-                    throw new IOException("複製應用程式失敗：" + firstLine(c.output));
-                }
-            }
-        } finally {
-            if (attached) {
-                CommandRunner.Result d = runner.run(List.of("hdiutil", "detach", mount.toString(), "-quiet"), 60);
-                if (!d.ok()) {
-                    runner.run(List.of("hdiutil", "detach", mount.toString(), "-force", "-quiet"), 60);
-                }
-            }
-            try {
-                Files.deleteIfExists(mount);
-            } catch (IOException ignored) {
-                // 卸載失敗時資料夾還被佔用；暫存資料夾系統會清
-            }
         }
     }
 

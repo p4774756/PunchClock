@@ -151,16 +151,13 @@ public class CloudSlotInfoTest {
             for (String n : SeriousSamGame.MAC_LIBS.keySet()) {
                 Files.write(libs.resolve(n), new byte[] {1});
             }
-            List<NativeGameDescriptor> games = List.of(new DevilutionXGame(), new SeriousSamGame(List.of(libs)));
+            NativeGameDescriptor game = serious ? new SeriousSamGame(List.of(libs)) : new TestSupport.TestGame();
             panel = onEdt(() -> {
-                ClassicGamesPanel p = new ClassicGamesPanel(dataDir, settings, logs::add, bg, remote, installer, net,
-                        runner, launcher, games);
+                ClassicGamesPanel p = new ClassicGamesPanel(dataDir, settings, logs::add, bg, remote, installer,
+                        runner, launcher, game);
                 p.zone = TAIPEI;
                 p.clock = () -> NOW;
                 p.refresh(); // 建構時用的是系統時區，換成固定時區後重畫摘要
-                if (serious) {
-                    p.gameList.setSelectedIndex(1);
-                }
                 return p;
             });
             return panel;
@@ -174,25 +171,25 @@ public class CloudSlotInfoTest {
         }
     }
 
-    private static byte[] diabloZip() throws IOException {
+    private static byte[] saveZip() throws IOException {
         return TestSupport.zip(new String[] {"single_0.sv", "single_1.sv"}, new byte[][] {"a".getBytes(), "b".getBytes()});
     }
 
     @Test
     public void dropdownShowsFilledAndEmptySlotsAndSummaryForSelected() throws Exception {
         Rig r = new Rig();
-        r.remote.store.put("default/native-devilutionx", diabloZip());
-        r.remote.times.put("default/native-devilutionx", T1644);
-        r.remote.store.put("slot-3/native-devilutionx", TestSupport.zip(new String[] {"single_0.sv"},
+        r.remote.store.put("default/native-testgame", saveZip());
+        r.remote.times.put("default/native-testgame", T1644);
+        r.remote.store.put("slot-3/native-testgame", TestSupport.zip(new String[] {"single_0.sv"},
                 new byte[][] {new byte[5000]}));
-        r.remote.times.put("slot-3/native-devilutionx", T0930);
+        r.remote.times.put("slot-3/native-testgame", T0930);
         ClassicGamesPanel p = r.open(false);
         onEdt(() -> {
             assertEquals("存檔一（12/11 16:44 · 2 檔）", p.slotLabel(0));
             assertEquals("存檔二（空）", p.slotLabel(1));
             assertEquals("存檔三（12/09 09:30 · 1 檔）", p.slotLabel(2));
             assertEquals("存檔四（空）", p.slotLabel(3));
-            assertEquals("最後更新 12/11 16:44 · " + SlotInfo.sizeText(r.remote.store.get("default/native-devilutionx").length)
+            assertEquals("最後更新 12/11 16:44 · " + SlotInfo.sizeText(r.remote.store.get("default/native-testgame").length)
                     + " · single_0.sv、single_1.sv", p.slotSummaryText());
             assertTrue(p.slotSummary.isVisible());
             assertEquals("選單項目的實際文字", "存檔二（空）", r.shown(1));
@@ -208,8 +205,8 @@ public class CloudSlotInfoTest {
     @Test
     public void oldSaveWithoutNamesShowsSizeThenFillsNamesInBackgroundAndCachesThem() throws Exception {
         Rig r = new Rig();
-        r.remote.store.put("default/native-devilutionx", diabloZip());
-        r.remote.times.put("default/native-devilutionx", T1644);
+        r.remote.store.put("default/native-testgame", saveZip());
+        r.remote.times.put("default/native-testgame", T1644);
         r.bg.paused = true;
         ClassicGamesPanel p = r.open(false);
         onEdt(() -> {
@@ -228,7 +225,7 @@ public class CloudSlotInfoTest {
         });
         onEdt(() -> {
             assertEquals("存檔一（12/11 16:44 · "
-                    + SlotInfo.sizeText(r.remote.store.get("default/native-devilutionx").length) + "）", p.slotLabel(0));
+                    + SlotInfo.sizeText(r.remote.store.get("default/native-testgame").length) + "）", p.slotLabel(0));
             assertEquals("存檔二（空）", p.slotLabel(1));
             return null;
         });
@@ -243,7 +240,7 @@ public class CloudSlotInfoTest {
             return null;
         });
         assertEquals(1, r.remote.downloads);
-        assertTrue("檔名已快取", r.settings.getString("cloud.names.default/native-devilutionx", "").contains("single_1.sv"));
+        assertTrue("檔名已快取", r.settings.getString("cloud.names.default/native-testgame", "").contains("single_1.sv"));
 
         // 重開面板：同一份存檔不再下載
         r.bg.paused = false;
@@ -258,8 +255,8 @@ public class CloudSlotInfoTest {
     @Test
     public void unreadableOldSaveStillShowsTimeAndSize() throws Exception {
         Rig r = new Rig();
-        r.remote.store.put("default/native-devilutionx", new byte[3000]); // 不是 ZIP：讀不出檔名
-        r.remote.times.put("default/native-devilutionx", T0930);
+        r.remote.store.put("default/native-testgame", new byte[3000]); // 不是 ZIP：讀不出檔名
+        r.remote.times.put("default/native-testgame", T0930);
         ClassicGamesPanel p = r.open(false);
         onEdt(() -> {
             assertEquals("存檔一（12/09 09:30 · 3 KB）", p.slotLabel(0));
@@ -271,7 +268,7 @@ public class CloudSlotInfoTest {
     @Test
     public void offlineKeepsPlainLabelsAndRetriesOnSlotChange() throws Exception {
         Rig r = new Rig();
-        r.remote.store.put("slot-2/native-devilutionx", diabloZip());
+        r.remote.store.put("slot-2/native-testgame", saveZip());
         r.remote.offline = true;
         ClassicGamesPanel p = r.open(false);
         onEdt(() -> {
@@ -294,7 +291,7 @@ public class CloudSlotInfoTest {
         Rig r = new Rig();
         Path dataDir = tmp.newFolder("off").toPath();
         ClassicGamesPanel p = onEdt(() -> new ClassicGamesPanel(dataDir, PluginSettings.inDir(dataDir), s -> { },
-                TestSupport.SYNC, SaveRemote.NONE, r.installer, r.net, r.runner, r.launcher, GameRegistry.all()));
+                TestSupport.SYNC, SaveRemote.NONE, r.installer, r.runner, r.launcher, new TestSupport.TestGame()));
         onEdt(() -> {
             assertFalse(p.slotSummary.isVisible());
             assertEquals("存檔一", p.slotLabel(0));
@@ -306,7 +303,7 @@ public class CloudSlotInfoTest {
     @Test
     public void uploadAndPullRefreshLabelsImmediately() throws Exception {
         Rig r = new Rig();
-        Path saves = r.root.resolve("devilutionx/saves");
+        Path saves = r.root.resolve("testgame/saves");
         Files.createDirectories(saves);
         Files.write(saves.resolve("single_0.sv"), "mine".getBytes());
         Files.write(saves.resolve("hero.sv"), "mine2".getBytes());
@@ -318,16 +315,16 @@ public class CloudSlotInfoTest {
             p.upload(false);
             assertEquals("上傳後立刻更新", "存檔一（12/11 16:44 · 2 檔）", p.slotLabel(0));
             assertEquals("最後更新 12/11 16:44 · "
-                    + SlotInfo.sizeText(r.remote.store.get("default/native-devilutionx").length)
+                    + SlotInfo.sizeText(r.remote.store.get("default/native-testgame").length)
                     + " · hero.sv、single_0.sv", p.slotSummaryText());
             assertEquals("其他槽不受影響", "存檔二（空）", p.slotLabel(1));
 
             // 另一台電腦更新了「存檔二」；本機下載它
             return null;
         });
-        r.remote.store.put("slot-2/native-devilutionx", TestSupport.zip(new String[] {"single_0.sv", "x.sv", "y.sv"},
+        r.remote.store.put("slot-2/native-testgame", TestSupport.zip(new String[] {"single_0.sv", "x.sv", "y.sv"},
                 new byte[][] {"1".getBytes(), "2".getBytes(), "3".getBytes()}));
-        r.remote.times.put("slot-2/native-devilutionx", T0930);
+        r.remote.times.put("slot-2/native-testgame", T0930);
         onEdt(() -> {
             // 雲端是另一台電腦改的：還沒重讀前選單不變（下載或換遊戲時才會重讀）
             assertEquals("存檔二（空）", p.slotLabel(1));
@@ -343,15 +340,15 @@ public class CloudSlotInfoTest {
     @Test
     public void autoUploadOnGameExitRefreshesLabel() throws Exception {
         Rig r = new Rig();
-        Path saves = r.root.resolve("devilutionx/saves");
+        Path saves = r.root.resolve("testgame/saves");
         Files.createDirectories(saves);
         r.remote.times.put("upload", T1644);
         ClassicGamesPanel p = r.open(false);
-        Path bin = r.root.resolve("devilutionx/engine/devilutionx.app/Contents/MacOS/devilutionx");
+        Path bin = r.root.resolve("testgame/engine/testgame.app/Contents/MacOS/testgame");
         Files.createDirectories(bin.getParent());
         Files.write(bin, new byte[] {1});
-        Files.write(r.root.resolve("devilutionx/engine/.engine.properties"), "version=1.5.5\n".getBytes());
-        Path spawn = TestSupport.mpq(r.root.resolve("devilutionx/data/spawn.mpq"), 2 * 1024 * 1024);
+        Files.write(r.root.resolve("testgame/engine/.engine.properties"), "version=1.5.5\n".getBytes());
+        Path spawn = TestSupport.dataFile(r.root.resolve("testgame/data/GAME.DAT"), 4096);
         onEdt(() -> {
             p.setData(spawn);
             p.start();

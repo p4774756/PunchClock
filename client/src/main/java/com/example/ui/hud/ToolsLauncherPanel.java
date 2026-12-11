@@ -1,5 +1,6 @@
 package com.example.ui.hud;
 
+import com.example.plugin.PluginCategory;
 import com.example.ui.CandyButton;
 import com.example.ui.CandyTheme;
 import com.example.ui.ClassicBevel;
@@ -34,6 +35,9 @@ final class ToolsLauncherPanel extends JPanel {
     static final int CARD_W = 260;
     static final int CARD_H = 64;
     static final int CARD_GAP = 8;
+    /** #1728 分區標題高度與上一區之間的額外間距。 */
+    static final int HEADER_H = 20;
+    static final int SECTION_GAP = 6;
     static final String HINT = "點一下開啟；外掛上方「← 工具」可回來";
 
     private final CardGrid grid = new CardGrid();
@@ -110,8 +114,19 @@ final class ToolsLauncherPanel extends JPanel {
         if (items.isEmpty()) {
             grid.add(empty);
         }
-        for (AnimeShell.ExtraNavItem item : items) {
-            grid.add(new Card(item, open, id -> unread.getOrDefault(id, 0)));
+        // #1728 依分類分區（工具／社群／遊戲）；沒有外掛的分類不佔版面，分區內維持原本的順序
+        for (PluginCategory category : PluginCategory.values()) {
+            boolean header = false;
+            for (AnimeShell.ExtraNavItem item : items) {
+                if (item.category() != category) {
+                    continue;
+                }
+                if (!header) {
+                    grid.add(new SectionHeader(category));
+                    header = true;
+                }
+                grid.add(new Card(item, open, id -> unread.getOrDefault(id, 0)));
+            }
         }
         grid.revalidate();
         grid.repaint();
@@ -215,38 +230,126 @@ final class ToolsLauncherPanel extends JPanel {
             });
         }
 
-        private int rowsFor(int width) {
-            int n = Math.max(1, getComponentCount());
+        /**
+         * 由上而下排：卡片靠左排滿一列再換行；分區標題獨佔一列（#1728）。
+         * {@code apply} 為 true 時真的擺放元件，否則只量總高度。
+         */
+        private int flow(int width, boolean apply) {
+            int cardW = cardWidthFor(width);
             int cols = columnsFor(width);
-            return (n + cols - 1) / cols;
+            int y = 0;
+            int col = 0;
+            boolean any = false;
+            for (java.awt.Component c : getComponents()) {
+                if (c instanceof SectionHeader) {
+                    if (col > 0) {
+                        y += CARD_H + CARD_GAP;
+                        col = 0;
+                    }
+                    if (any) {
+                        y += SECTION_GAP;
+                    }
+                    if (apply) {
+                        c.setBounds(0, y, Math.max(0, width), HEADER_H);
+                    }
+                    y += HEADER_H + CARD_GAP;
+                    any = true;
+                } else if (c instanceof Card) {
+                    if (apply) {
+                        c.setBounds(col * (cardW + CARD_GAP), y, cardW, CARD_H);
+                    }
+                    col++;
+                    any = true;
+                    if (col == cols) {
+                        col = 0;
+                        y += CARD_H + CARD_GAP;
+                    }
+                } else if (apply) {
+                    c.setBounds(0, 0, Math.max(0, width), 24);
+                }
+            }
+            if (col > 0) {
+                y += CARD_H + CARD_GAP;
+            }
+            if (!any) {
+                return CARD_H;
+            }
+            return Math.max(CARD_H, y - CARD_GAP);
         }
 
         @Override
         public Dimension getPreferredSize() {
             int width = getWidth() > 0 ? getWidth()
                     : (getParent() != null && getParent().getWidth() > 0 ? getParent().getWidth() : 420);
-            int rows = rowsFor(width);
-            return new Dimension(cardWidthFor(width), rows * CARD_H + Math.max(0, rows - 1) * CARD_GAP);
+            return new Dimension(cardWidthFor(width), flow(width, false));
         }
 
         @Override
         public void doLayout() {
             int width = Math.max(0, getWidth());
-            int cardW = cardWidthFor(width);
-            int cols = columnsFor(width);
-            int i = 0;
-            for (java.awt.Component c : getComponents()) {
-                int col = i % cols;
-                int row = i / cols;
-                if (c instanceof Card) {
-                    c.setBounds(col * (cardW + CARD_GAP), row * (CARD_H + CARD_GAP), cardW, CARD_H);
-                } else {
-                    c.setBounds(0, 0, width, 24);
-                }
-                i++;
-            }
+            flow(width, true);
             lastWidth = width;
         }
+    }
+
+    /** #1728 分區標題：粗體分類名稱＋右側一條凹線，Win95 風格。 */
+    private static final class SectionHeader extends JComponent {
+        private final PluginCategory category;
+
+        SectionHeader(PluginCategory category) {
+            this.category = category;
+            setName("toolsSection-" + category.key());
+            setFocusable(false);
+            setPreferredSize(new Dimension(CARD_W, HEADER_H));
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            Graphics2D g = (Graphics2D) graphics.create();
+            try {
+                g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                g.setFont(UiFonts.chineseBold(12));
+                FontMetrics fm = g.getFontMetrics();
+                String text = category.label();
+                int baseline = (getHeight() + fm.getAscent() - fm.getDescent()) / 2;
+                g.setColor(CandyTheme.INK);
+                g.drawString(text, 2, baseline);
+                int lineX = 2 + fm.stringWidth(text) + 8;
+                int lineY = getHeight() / 2;
+                if (lineX < getWidth() - 2) {
+                    g.setColor(CandyTheme.MUTED);
+                    g.drawLine(lineX, lineY, getWidth() - 2, lineY);
+                    g.setColor(Color.WHITE);
+                    g.drawLine(lineX, lineY + 1, getWidth() - 2, lineY + 1);
+                }
+            } finally {
+                g.dispose();
+            }
+        }
+    }
+
+    /** 測試用：目前依序顯示的分區標題。 */
+    java.util.List<String> sectionTitlesForTests() {
+        java.util.List<String> titles = new ArrayList<>();
+        for (java.awt.Component c : grid.getComponents()) {
+            if (c instanceof SectionHeader) {
+                titles.add(((SectionHeader) c).category.label());
+            }
+        }
+        return titles;
+    }
+
+    /** 測試用：依序列出（標題或卡片 id）。 */
+    java.util.List<String> orderForTests() {
+        java.util.List<String> out = new ArrayList<>();
+        for (java.awt.Component c : grid.getComponents()) {
+            if (c instanceof SectionHeader) {
+                out.add("#" + ((SectionHeader) c).category.label());
+            } else if (c instanceof Card) {
+                out.add(((Card) c).item.id());
+            }
+        }
+        return out;
     }
 
     int cardCountForTests() {
@@ -257,6 +360,16 @@ final class ToolsLauncherPanel extends JPanel {
             }
         }
         return n;
+    }
+
+    /** 測試用：依外掛 id 取卡片（#1728 起卡片依分類分區，順序不再等於清單順序）。 */
+    JComponent cardForPluginIdForTests(String pluginId) {
+        for (java.awt.Component c : grid.getComponents()) {
+            if (c instanceof Card && ((Card) c).item.id().equals(pluginId)) {
+                return (Card) c;
+            }
+        }
+        return null;
     }
 
     JComponent cardForTests(int index) {

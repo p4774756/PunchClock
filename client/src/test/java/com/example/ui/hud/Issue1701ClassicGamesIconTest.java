@@ -29,7 +29,7 @@ public class Issue1701ClassicGamesIconTest {
         assertTrue(pad.ready());
         assertTrue(TabNavIcon.loadActive(icon).ready());
         for (String other : new String[] {"plugin", "fish", "git-branch", "braces", "pdf-tag", "id-card", "acupoint",
-                "candlestick", "dos-prompt", "terminal"}) {
+                "candlestick", "terminal"}) {
             assertNotEquals(other, TabNavIcon.load(other).pixelDigest(), pad.pixelDigest());
         }
     }
@@ -40,8 +40,6 @@ public class Issue1701ClassicGamesIconTest {
             try {
                 ToolsLauncherPanel panel = new ToolsLauncherPanel();
                 panel.setItems(List.of(
-                        new AnimeShell.ExtraNavItem("dosbox", "DOS 模擬器",
-                                "執行本機的經典 DOS 程式（掛載資料夾或 ZIP，預設靜音）", "plugin", 8),
                         new AnimeShell.ExtraNavItem("bbs", "BBS 終端機",
                                 "80×24 彩色文字終端機，連自家 BBS 站或 PTT（預設靜音）", "plugin", 9),
                         new AnimeShell.ExtraNavItem("classicgames", "經典遊戲",

@@ -15,7 +15,6 @@ import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.ListSelectionModel;
 import javax.swing.ScrollPaneConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.filechooser.FileNameExtensionFilter;
@@ -25,7 +24,6 @@ import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Insets;
-import java.awt.LayoutManager;
 import java.io.File;
 import java.io.IOException;
 import java.time.ZoneId;
@@ -42,7 +40,8 @@ import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 
 /**
- * 「經典遊戲」分頁（#1701）：左邊遊戲清單，右邊依序是引擎、遊戲資料、啟動、雲端存檔四區，最下面一行狀態列。
+ * 「重裝武力」分頁（#1701；#1726 精簡為單一遊戲，不再有遊戲清單）：由上而下是引擎、遊戲資料、啟動、雲端存檔四區，
+ * 最下面一行狀態列；下載引擎時狀態列右邊出現「取消下載」（#1724）。
  *
  * <p>辦公室低調：所有結果只寫在狀態列，不跳窗、不搶焦點、不發音效；只有使用者自己按「選擇…」才會開檔案選擇視窗。
  * 遊戲開在獨立原生視窗，外掛停止時不強制關閉遊戲（避免沒存到的進度不見）。
@@ -54,14 +53,13 @@ final class ClassicGamesPanel extends JPanel {
         <T> void run(Callable<T> work, Consumer<? super T> onDone, Consumer<? super Throwable> onError);
     }
 
-    static final String KEY_SELECTED = "selected";
     static final String KEY_PROFILE = "cloud.profile";
     static final String KEY_CLOUD_LOCAL = "cloud.local.";
     static final String KEY_CLOUD_REMOTE = "cloud.remote.";
     /** 各存檔槽目前雲端存檔的檔名快取（#1709）：值為 {@code sha256\t檔名\t檔名…}，雲端內容換了（sha 不同）就作廢。 */
     static final String KEY_CLOUD_NAMES = "cloud.names.";
     static final String[] SLOT_LABELS = {"存檔一", "存檔二", "存檔三", "存檔四"};
-    /** 「存檔一」用預設槽，其他用 slot-2～slot-4（與 DOS 模擬器相同的對應）。 */
+    /** 「存檔一」用預設槽，其他用 slot-2～slot-4。 */
     static final String[] SLOT_KEYS = {SaveRemote.DEFAULT_PROFILE, "slot-2", "slot-3", "slot-4"};
     static final String PROFILE_TIP = "選一個存檔槽：同事各選不同的槽就不會互相覆蓋；在另一台電腦選同一個槽就能接著玩";
     static final String SLOT_LOADING_TEXT = "正在讀取雲端存檔資訊…";
@@ -69,8 +67,11 @@ final class ClassicGamesPanel extends JPanel {
     static final String TIP_CLOUD_OFF = "開啟「設定 → 連線」的雲端連線後，就能把存檔同步到其他電腦";
     static final String NEED_VARIANT_TEXT = "請先選好遊戲資料（或在「版本」指定要玩哪一代），才知道要同步哪一代的存檔";
     static final String IDLE_TEXT = "選好遊戲資料後按「啟動」，遊戲會開在獨立視窗";
-    /** 寬度小於這個值時，遊戲清單改放上方。 */
-    static final int NARROW_WIDTH = 640;
+    static final String CANCEL_TEXT = "取消下載";
+    static final String CANCELLING_TEXT = "取消中…";
+    static final String CANCELLED_TEXT = "已取消下載";
+    /** 日誌前綴。 */
+    private static final String LOG = ClassicGamesPlugin.TITLE + "：";
 
     private final Path dataDir;
     private final PluginSettings settings;
@@ -78,13 +79,9 @@ final class ClassicGamesPanel extends JPanel {
     private final Background background;
     private final SaveRemote remote;
     private final EngineInstaller installer;
-    private final Net net;
     private final CommandRunner runner;
     private final GameProcess.Launcher launcher;
-    private final List<NativeGameDescriptor> games;
 
-    final JList<NativeGameDescriptor> gameList;
-    final JLabel titleLabel = new JLabel(" ");
     final JLabel summaryLabel = new JLabel(" ");
     final JLabel headerState = new JLabel(" ");
     final JLabel engineLabel = new JLabel(" ");
@@ -96,7 +93,6 @@ final class ClassicGamesPanel extends JPanel {
     final JComboBox<String> variantBox = new JComboBox<>();
     /** 版本選單正在依遊戲重填，不要當成使用者改選。 */
     private boolean fillingVariants;
-    final CandyButton freeButton = new CandyButton("下載免費試玩版資料", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
     final JCheckBox windowedBox = new JCheckBox("視窗化");
     final JCheckBox muteBox = new JCheckBox("靜音");
     final JLabel runLabel = new JLabel(" ");
@@ -110,12 +106,13 @@ final class ClassicGamesPanel extends JPanel {
     /** 選中存檔槽的雲端存檔摘要（#1709）：最後更新時間、大小、主要檔名。 */
     final WrapLabel slotSummary = new WrapLabel();
     final JLabel statusLabel = new JLabel(" ");
-    /** 好友連線區（#1713，只在支援連線的遊戲顯示）。 */
-    final RelaySection relaySection;
+    /** 狀態列右邊的「取消下載」（#1724）：只在下載引擎時出現。 */
+    final CandyButton cancelButton = new CandyButton(CANCEL_TEXT, CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
 
-    private NativeGameDescriptor game;
+    private final NativeGameDescriptor game;
     private GameProcess running;
-    private NativeGameDescriptor runningGame;
+    /** 進行中的下載；null = 沒有在下載。 */
+    private CancelToken download;
     /** 正在下載／安裝／同步。 */
     private boolean busy;
     private boolean disposed;
@@ -134,8 +131,8 @@ final class ClassicGamesPanel extends JPanel {
     LongSupplier clock = System::currentTimeMillis;
 
     ClassicGamesPanel(Path dataDir, PluginSettings settings, Consumer<String> log, Background background,
-                      SaveRemote remote, EngineInstaller installer, Net net, CommandRunner runner,
-                      GameProcess.Launcher launcher, List<NativeGameDescriptor> games) {
+                      SaveRemote remote, EngineInstaller installer, CommandRunner runner,
+                      GameProcess.Launcher launcher, NativeGameDescriptor game) {
         super(new BorderLayout(0, 6));
         this.dataDir = dataDir;
         this.settings = settings;
@@ -143,19 +140,16 @@ final class ClassicGamesPanel extends JPanel {
         this.background = background;
         this.remote = remote == null ? SaveRemote.NONE : remote;
         this.installer = installer;
-        this.net = net;
         this.runner = runner;
         this.launcher = launcher;
-        this.games = games;
-        this.gameList = new JList<>(games.toArray(new NativeGameDescriptor[0]));
-        this.relaySection = new RelaySection(settings, background, this::status, this.log);
+        this.game = game;
 
         setOpaque(true);
         setBackground(CandyTheme.PANEL);
         setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
 
         // ---- 標題列 ----
-        JLabel title = new JLabel("經典遊戲");
+        JLabel title = new JLabel(ClassicGamesPlugin.TITLE);
         title.setFont(UiFonts.chineseBold(15));
         title.setForeground(CandyTheme.INK);
         headerState.setFont(UiFonts.chinesePlain(12));
@@ -166,36 +160,7 @@ final class ClassicGamesPanel extends JPanel {
         header.add(headerState, BorderLayout.EAST);
         add(header, BorderLayout.NORTH);
 
-        // ---- 遊戲清單 ----
-        gameList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        gameList.setFont(UiFonts.chinesePlain(13));
-        gameList.setBackground(CandyTheme.FIELD);
-        gameList.setForeground(CandyTheme.INK);
-        gameList.setSelectionBackground(CandyTheme.ROW_SELECT);
-        gameList.setSelectionForeground(CandyTheme.PINK_INK);
-        gameList.setFocusable(false);
-        gameList.setCellRenderer(new DefaultListCellRenderer() {
-            @Override
-            public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected,
-                                                          boolean focus) {
-                NativeGameDescriptor d = (NativeGameDescriptor) value;
-                JLabel l = (JLabel) super.getListCellRendererComponent(list, d.title(), index, selected, false);
-                l.setBorder(BorderFactory.createEmptyBorder(3, 6, 3, 6));
-                l.setToolTipText(d.engineName() + "：" + d.summary());
-                return l;
-            }
-        });
-        JScrollPane listScroll = new JScrollPane(gameList);
-        listScroll.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
-        JLabel listTitle = sectionTitle("遊戲");
-        JPanel listPane = new JPanel(new BorderLayout(0, 4));
-        listPane.setOpaque(false);
-        listPane.add(listTitle, BorderLayout.NORTH);
-        listPane.add(listScroll, BorderLayout.CENTER);
-
         // ---- 詳細區 ----
-        titleLabel.setFont(UiFonts.chineseBold(14));
-        titleLabel.setForeground(CandyTheme.INK);
         summaryLabel.setFont(UiFonts.chinesePlain(12));
         summaryLabel.setForeground(CandyTheme.MUTED);
         for (JLabel l : new JLabel[] {engineLabel, dataLabel, runLabel, cloudHint, profileLabel, variantLabel}) {
@@ -238,13 +203,16 @@ final class ClassicGamesPanel extends JPanel {
         engineButton.setToolTipText("從引擎官方 GitHub Release 下載這台電腦適用的版本");
         importButton.setToolTipText("已經自己下載好引擎壓縮檔時，直接從本機安裝");
 
+        cancelButton.setToolTipText("停止下載，已下載的部分會刪掉");
+        cancelButton.setVisible(false);
+        cancelButton.setFocusable(false);
+
         JPanel detailHead = new JPanel(new BorderLayout(0, 2));
         detailHead.setOpaque(false);
-        detailHead.add(titleLabel, BorderLayout.NORTH);
         detailHead.add(summaryLabel, BorderLayout.CENTER);
 
         JPanel engineSec = section("引擎", engineLabel, buttonRow(engineButton, importButton));
-        JPanel dataSec = section("遊戲資料", dataLabel, buttonRow(dataButton, variantLabel, variantBox, freeButton));
+        JPanel dataSec = section("遊戲資料", dataLabel, buttonRow(dataButton, variantLabel, variantBox));
         JPanel runSec = section("啟動", runLabel, buttonRow(windowedBox, muteBox, startButton, stopButton));
         slotSummary.setFont(UiFonts.chinesePlain(12));
         slotSummary.setForeground(CandyTheme.MUTED);
@@ -257,7 +225,7 @@ final class ClassicGamesPanel extends JPanel {
         JPanel column = new JPanel();
         column.setOpaque(false);
         column.setLayout(new javax.swing.BoxLayout(column, javax.swing.BoxLayout.Y_AXIS));
-        for (JComponent c : new JComponent[] {detailHead, engineSec, dataSec, runSec, relaySection, cloudSec}) {
+        for (JComponent c : new JComponent[] {detailHead, engineSec, dataSec, runSec, cloudSec}) {
             c.setAlignmentX(Component.LEFT_ALIGNMENT);
             column.add(c);
             column.add(javax.swing.Box.createVerticalStrut(6));
@@ -283,23 +251,18 @@ final class ClassicGamesPanel extends JPanel {
         detailScroll.getViewport().setOpaque(false);
         detailScroll.getVerticalScrollBar().setUnitIncrement(16);
 
-        JPanel body = new JPanel(new ResponsiveSplit(listPane, detailScroll));
-        body.setOpaque(false);
-        body.add(listPane);
-        body.add(detailScroll);
-        add(body, BorderLayout.CENTER);
-        add(statusLabel, BorderLayout.SOUTH);
+        add(detailScroll, BorderLayout.CENTER);
+        JPanel statusBar = new JPanel(new BorderLayout(6, 0));
+        statusBar.setOpaque(false);
+        statusBar.add(statusLabel, BorderLayout.CENTER);
+        statusBar.add(cancelButton, BorderLayout.EAST);
+        add(statusBar, BorderLayout.SOUTH);
 
         // ---- 事件 ----
-        gameList.addListSelectionListener(e -> {
-            if (!e.getValueIsAdjusting()) {
-                selectGame(gameList.getSelectedValue());
-            }
-        });
         engineButton.addActionListener(e -> downloadEngine(false));
         importButton.addActionListener(e -> importEngine());
         dataButton.addActionListener(e -> chooseData());
-        freeButton.addActionListener(e -> downloadFreeData());
+        cancelButton.addActionListener(e -> cancelDownload());
         startButton.addActionListener(e -> start());
         stopButton.addActionListener(e -> stop());
         uploadButton.addActionListener(e -> upload(false));
@@ -312,16 +275,7 @@ final class ClassicGamesPanel extends JPanel {
         savedProfile = profileName();
         profileBox.addActionListener(e -> profileChanged());
 
-        String sel = settings == null ? "" : settings.getString(KEY_SELECTED, "");
-        int idx = 0;
-        for (int i = 0; i < games.size(); i++) {
-            if (games.get(i).id().equals(sel)) {
-                idx = i;
-            }
-        }
-        if (!games.isEmpty()) {
-            gameList.setSelectedIndex(idx);
-        }
+        showGame();
         status(IDLE_TEXT);
     }
 
@@ -358,51 +312,6 @@ final class ClassicGamesPanel extends JPanel {
         p.add(buttons, BorderLayout.CENTER);
         p.setMaximumSize(new Dimension(Integer.MAX_VALUE, Integer.MAX_VALUE));
         return p;
-    }
-
-    /** 寬時清單在左、窄時清單在上。 */
-    static final class ResponsiveSplit implements LayoutManager {
-        private final Component list;
-        private final Component detail;
-
-        ResponsiveSplit(Component list, Component detail) {
-            this.list = list;
-            this.detail = detail;
-        }
-
-        @Override
-        public void addLayoutComponent(String name, Component comp) {
-        }
-
-        @Override
-        public void removeLayoutComponent(Component comp) {
-        }
-
-        @Override
-        public Dimension preferredLayoutSize(Container parent) {
-            return new Dimension(720, 420);
-        }
-
-        @Override
-        public Dimension minimumLayoutSize(Container parent) {
-            return new Dimension(320, 240);
-        }
-
-        @Override
-        public void layoutContainer(Container parent) {
-            Insets in = parent.getInsets();
-            int w = parent.getWidth() - in.left - in.right;
-            int h = parent.getHeight() - in.top - in.bottom;
-            if (w >= NARROW_WIDTH) {
-                int lw = 170;
-                list.setBounds(in.left, in.top, lw, h);
-                detail.setBounds(in.left + lw + 8, in.top, w - lw - 8, h);
-            } else {
-                int lh = Math.min(h / 3, 92);
-                list.setBounds(in.left, in.top, w, lh);
-                detail.setBounds(in.left, in.top + lh + 6, w, Math.max(0, h - lh - 6));
-            }
-        }
     }
 
     /**
@@ -542,7 +451,7 @@ final class ClassicGamesPanel extends JPanel {
             try {
                 settings.putBoolean(key, v);
             } catch (IOException e) {
-                log.accept("經典遊戲：記不住設定：" + e.getMessage());
+                log.accept(LOG + "記不住設定：" + e.getMessage());
             }
         }
     }
@@ -552,7 +461,7 @@ final class ClassicGamesPanel extends JPanel {
             try {
                 settings.putString(key, v);
             } catch (IOException e) {
-                log.accept("經典遊戲：記不住設定：" + e.getMessage());
+                log.accept(LOG + "記不住設定：" + e.getMessage());
             }
         }
     }
@@ -561,27 +470,16 @@ final class ClassicGamesPanel extends JPanel {
         return settings == null ? "" : settings.getString(key, "");
     }
 
-    void selectGame(NativeGameDescriptor d) {
-        if (d == null) {
-            return;
-        }
-        game = d;
-        putString(KEY_SELECTED, d.id());
-        titleLabel.setText("《" + d.title() + "》 " + d.engineName());
-        summaryLabel.setText(d.summary());
+    /** 依遊戲填好說明、按鈕文字、版本選單與上次的視窗化／靜音選擇。 */
+    private void showGame() {
+        NativeGameDescriptor d = game;
+        summaryLabel.setText(d.engineName() + "：" + d.summary());
         dataButton.setText(d.dataButtonText());
-        FreeData free = d.freeData();
-        freeButton.setVisible(free != null);
-        if (free != null) {
-            freeButton.setText(free.buttonText);
-            freeButton.setToolTipText("下載官方提供的" + free.label);
-        }
         fillVariants(d);
         windowedBox.setSelected(settings == null || settings.getBoolean(d.id() + ".windowed", true));
         muteBox.setSelected(settings == null || settings.getBoolean(d.id() + ".muted", true));
         windowedBox.setVisible(d.hasWindowOptions());
         muteBox.setVisible(d.hasWindowOptions());
-        relaySection.setGame(d);
         refresh();
     }
 
@@ -610,16 +508,13 @@ final class ClassicGamesPanel extends JPanel {
 
     /** 使用者在版本選單指定的版本代號；沒有選單時回傳 {@link NativeGameDescriptor#VARIANT_AUTO}。 */
     String preferredVariant() {
-        if (game == null) {
-            return NativeGameDescriptor.VARIANT_AUTO;
-        }
         List<String[]> choices = game.variantChoices();
         int i = variantBox.getSelectedIndex();
         return i < 0 || i >= choices.size() ? NativeGameDescriptor.VARIANT_AUTO : choices.get(i)[0];
     }
 
     private void variantChanged() {
-        if (fillingVariants || game == null) {
+        if (fillingVariants) {
             return;
         }
         putString(game.id() + ".variant", preferredVariant());
@@ -633,16 +528,16 @@ final class ClassicGamesPanel extends JPanel {
 
     /** 依目前的版本選擇檢查資料。 */
     DataCheck check(NativeGameDescriptor g, Path data) {
-        return g.checkData(data, g == game ? preferredVariant() : setting(g.id() + ".variant"));
+        return g.checkData(data, preferredVariant());
     }
 
     /** 目前玩的版本：資料檢查通過時用檢查結果，否則用使用者指定的版本（自動判斷時為空字串）。 */
     String currentVariant(NativeGameDescriptor g) {
-        DataCheck c = check(g, g == game ? dataPath() : null);
+        DataCheck c = check(g, dataPath());
         if (c.ok) {
             return c.variant;
         }
-        String pref = g == game ? preferredVariant() : setting(g.id() + ".variant");
+        String pref = preferredVariant();
         return NativeGameDescriptor.VARIANT_AUTO.equals(pref) ? "" : pref;
     }
 
@@ -653,15 +548,12 @@ final class ClassicGamesPanel extends JPanel {
 
     /** 依目前狀態更新所有文字與按鈕。 */
     void refresh() {
-        if (game == null) {
-            return;
-        }
         Platform pf = installer.platform();
         boolean supported = !game.assetPatterns(pf).isEmpty();
         Path exe = installer.executable(game);
         String note = supported ? game.platformNote(pf, osVersion) : null;
         String ver = installer.installedVersion(game);
-        boolean thisRunning = running != null && runningGame == game;
+        boolean thisRunning = running != null;
         if (!supported) {
             engineLabel.setText(game.engineName() + "：目前不支援 " + pf.label + "（支援 macOS Intel 與 Windows x64）");
         } else if (exe == null && note != null) {
@@ -688,14 +580,12 @@ final class ClassicGamesPanel extends JPanel {
 
         if (thisRunning) {
             runLabel.setText("執行中（獨立視窗）");
-        } else if (running != null) {
-            runLabel.setText("《" + runningGame.title() + "》執行中，請先停止再啟動其他遊戲");
         } else if (exe == null && note != null) {
             runLabel.setText("這台電腦無法執行官方版引擎");
         } else {
             runLabel.setText(check.ok ? "可以啟動" : "請先選好遊戲資料");
         }
-        headerState.setText(running != null ? "《" + runningGame.title() + "》執行中"
+        headerState.setText(running != null ? "執行中"
                 : !supported || exe == null && note != null ? "此平台不支援" : exe == null ? "引擎未下載" : "已就緒");
 
         boolean cloud = remote.available();
@@ -704,7 +594,6 @@ final class ClassicGamesPanel extends JPanel {
         engineButton.setEnabled(supported && note == null && !busy && running == null);
         importButton.setEnabled(supported && !busy && running == null);
         dataButton.setEnabled(!busy && !thisRunning);
-        freeButton.setEnabled(!busy && !thisRunning);
         variantBox.setEnabled(!busy && !thisRunning);
         windowedBox.setEnabled(!thisRunning);
         muteBox.setEnabled(!thisRunning);
@@ -730,7 +619,7 @@ final class ClassicGamesPanel extends JPanel {
 
     private Net.Progress progress(String what) {
         return (done, total) -> SwingUtilities.invokeLater(() -> {
-            if (!disposed && busy) { // 工作結束後才到的進度不蓋掉結果
+            if (!disposed && busy && (download == null || !download.isCancelled())) { // 工作結束或取消後才到的進度不蓋掉結果
                 status(what + " " + sizeText(done, total));
             }
         });
@@ -755,30 +644,73 @@ final class ClassicGamesPanel extends JPanel {
 
     // ---- 引擎 ----
 
-    /** 下載（或重新下載）引擎；{@code thenStart} 為 true 時裝好就接著啟動。 */
+    /**
+     * 下載（或重新下載）引擎；{@code thenStart} 為 true 時裝好就接著啟動。下載中狀態列右邊出現「取消下載」（#1724），
+     * 取消後解除忙碌、狀態列顯示「已取消下載」，不會接著啟動遊戲。
+     */
     void downloadEngine(boolean thenStart) {
         NativeGameDescriptor g = game;
         if (busy || running != null) {
             return;
         }
+        CancelToken token = new CancelToken();
+        download = token;
         setBusy(true);
+        showCancel(true);
         status("正在取得 " + g.engineName() + " 最新版本…");
         Net.Progress p = progress("正在下載 " + g.engineName() + "…");
-        background.run(() -> installer.install(g, p), exe -> {
+        background.run(() -> installer.install(g, p, token), exe -> {
+            endDownload(token);
             setBusy(false);
             List<String> notes = installer.notes();
             String ver = installer.installedVersion(g);
-            log.accept("經典遊戲：已安裝 " + g.engineName() + " " + ver + " → " + exe);
+            log.accept(LOG + "已安裝 " + g.engineName() + " " + ver + " → " + exe);
             status(g.engineName() + (ver.isEmpty() || "latest".equals(ver) ? "" : " " + ver) + " 已就緒"
                     + (notes.isEmpty() ? "" : "；" + notes.get(0)));
-            if (thenStart) {
+            if (thenStart && !token.isCancelled() && !disposed) {
                 start();
             }
         }, err -> {
+            endDownload(token);
             setBusy(false);
-            log.accept("經典遊戲：下載 " + g.engineName() + " 失敗：" + message(err));
+            if (token.isCancelled() || CancelToken.isCancellation(err)) {
+                log.accept(LOG + "已取消下載 " + g.engineName());
+                status(CANCELLED_TEXT);
+                return;
+            }
+            log.accept(LOG + "下載 " + g.engineName() + " 失敗：" + message(err));
             status("下載引擎失敗：" + message(err) + "（可改用「匯入引擎檔…」）");
         });
+    }
+
+    /** 按下「取消下載」：按鈕改成「取消中…」並停用，通知背景下載停止（結果由下載流程回報）。 */
+    void cancelDownload() {
+        CancelToken token = download;
+        if (token == null || token.isCancelled()) {
+            return;
+        }
+        cancelButton.setText(CANCELLING_TEXT);
+        cancelButton.setEnabled(false);
+        status("正在取消下載…");
+        token.cancel();
+    }
+
+    boolean isDownloading() {
+        return download != null;
+    }
+
+    private void endDownload(CancelToken token) {
+        if (download == token) {
+            download = null;
+            showCancel(false);
+        }
+    }
+
+    private void showCancel(boolean show) {
+        cancelButton.setText(CANCEL_TEXT);
+        cancelButton.setEnabled(show);
+        cancelButton.setVisible(show);
+        cancelButton.revalidate();
     }
 
     /** 從本機的引擎壓縮檔安裝（使用者自己按才開選檔視窗）。 */
@@ -802,7 +734,7 @@ final class ClassicGamesPanel extends JPanel {
         status("正在安裝 " + archive.getFileName() + "…");
         background.run(() -> installer.installArchive(g, archive, "匯入", archive.getFileName().toString()), exe -> {
             setBusy(false);
-            log.accept("經典遊戲：已從 " + archive + " 安裝 " + g.engineName());
+            log.accept(LOG + "已從 " + archive + " 安裝 " + g.engineName());
             List<String> notes = installer.notes();
             status(g.engineName() + " 已就緒" + (notes.isEmpty() ? "" : "；" + notes.get(0)));
         }, err -> {
@@ -840,36 +772,6 @@ final class ClassicGamesPanel extends JPanel {
         refresh();
     }
 
-    void downloadFreeData() {
-        NativeGameDescriptor g = game;
-        FreeData free = g.freeData();
-        if (free == null || busy) {
-            return;
-        }
-        setBusy(true);
-        status("正在下載" + free.label + "…");
-        Path home = installer.gameHome(g);
-        background.run(() -> FreeDataDownloader.download(home, free, net, progress("正在下載 " + free.fileName + "…")),
-                path -> {
-                    setBusy(false);
-                    log.accept("經典遊戲：已下載 " + path);
-                    if (game == g) {
-                        Path cur = dataPath();
-                        if (cur == null || !check(g, cur).ok
-                                || cur.getFileName().toString().equalsIgnoreCase(free.fileName)) {
-                            putString(g.id() + ".data", path.toAbsolutePath().toString());
-                            status("已下載並選用" + free.label);
-                        } else {
-                            status("已下載" + free.label + "（目前仍使用你選的完整版資料）");
-                        }
-                    }
-                    refresh();
-                }, err -> {
-                    setBusy(false);
-                    status("下載" + free.label + "失敗：" + message(err));
-                });
-    }
-
     // ---- 啟動／停止 ----
 
     void start() {
@@ -898,11 +800,8 @@ final class ClassicGamesPanel extends JPanel {
             downloadEngine(true);
             return;
         }
-        if (g == game && g.networkPort() > 0) {
-            relaySection.savePort();
-        }
         LaunchContext ctx = new LaunchContext(installer.platform(), exe, installer.gameHome(g), data, check,
-                windowedBox.isSelected(), muteBox.isSelected(), g == game ? relaySection.port() : 0);
+                windowedBox.isSelected(), muteBox.isSelected());
         setBusy(true);
         status("正在啟動《" + g.title() + "》…");
         Path logFile = dataDir.resolve("logs").resolve(g.id() + ".log");
@@ -913,7 +812,7 @@ final class ClassicGamesPanel extends JPanel {
             }
             g.prepare(ctx);
             List<String> cmd = g.command(ctx);
-            log.accept("經典遊戲：啟動 " + String.join(" ", cmd));
+            log.accept(LOG + "啟動 " + String.join(" ", cmd));
             Map<String, String> env = g.environment(ctx, System.getenv());
             return GameProcess.start(launcher, cmd, Paths.get(cmd.get(0)).getParent(), logFile, env,
                     (proc, code) -> SwingUtilities.invokeLater(() -> onExit(g, proc, code, check.variant)));
@@ -921,13 +820,12 @@ final class ClassicGamesPanel extends JPanel {
             busy = false;
             if (!proc.hasExited()) {
                 running = proc;
-                runningGame = g;
                 status("《" + g.title() + "》已開在獨立視窗" + (ctx.muted ? "（靜音）" : ""));
             }
             refresh();
         }, err -> {
             setBusy(false);
-            log.accept("經典遊戲：啟動失敗：" + message(err));
+            log.accept(LOG + "啟動失敗：" + message(err));
             status("無法啟動：" + message(err));
         });
     }
@@ -954,18 +852,15 @@ final class ClassicGamesPanel extends JPanel {
         boolean stopped = p.stopRequested();
         if (running == p) {
             running = null;
-            runningGame = null;
         }
         if (disposed) {
             return;
         }
-        log.accept("經典遊戲：《" + g.title() + "》結束（代碼 " + code + "）");
+        log.accept(LOG + "《" + g.title() + "》結束（代碼 " + code + "）");
         status(stopped ? "遊戲已停止" : code == 0 ? "遊戲已結束"
                 : "遊戲異常結束（代碼 " + code + "），詳細記錄在 " + dataDir.resolve("logs").resolve(g.id() + ".log"));
         refresh();
-        if (game == g) {
-            upload(true, variant);
-        }
+        upload(true, variant);
     }
 
     // ---- 雲端存檔 ----
@@ -1026,7 +921,7 @@ final class ClassicGamesPanel extends JPanel {
 
     /** 這一代遊戲的雲端存檔代號；版本還不確定或沒開雲端時為 null。 */
     private String currentCloudSlot() {
-        if (game == null || !remote.available()) {
+        if (!remote.available()) {
             return null;
         }
         return game.cloudSlot(currentVariant(game));
@@ -1097,7 +992,7 @@ final class ClassicGamesPanel extends JPanel {
     private void loadSlotInfo() {
         String slot = infoSlot;
         NativeGameDescriptor g = game;
-        if (slot == null || g == null || !remote.available()) {
+        if (slot == null || !remote.available()) {
             return;
         }
         int gen = ++infoGen;
@@ -1143,7 +1038,7 @@ final class ClassicGamesPanel extends JPanel {
             }
             infoLoading = false;
             infoFailed = true;
-            log.accept("經典遊戲：讀不到雲端存檔資訊：" + message(err));
+            log.accept(LOG + "讀不到雲端存檔資訊：" + message(err));
             updateSlotText();
         });
     }
@@ -1176,7 +1071,7 @@ final class ClassicGamesPanel extends JPanel {
                         rememberNames(i, slot, SaveBundle.sha256(zip), names);
                     }
                 } catch (IOException | RuntimeException e) {
-                    log.accept("經典遊戲：讀不到" + SLOT_LABELS[i] + "的檔名：" + message(e));
+                    log.accept(LOG + "讀不到" + SLOT_LABELS[i] + "的檔名：" + message(e));
                 }
             }
             return out;
@@ -1208,7 +1103,7 @@ final class ClassicGamesPanel extends JPanel {
             m.put(KEY_CLOUD_REMOTE + key, remoteSha == null ? "" : remoteSha);
             settings.putAll(m);
         } catch (IOException e) {
-            log.accept("經典遊戲：記不住雲端同步狀態：" + e.getMessage());
+            log.accept(LOG + "記不住雲端同步狀態：" + e.getMessage());
         }
     }
 
@@ -1216,7 +1111,7 @@ final class ClassicGamesPanel extends JPanel {
      * 上傳存檔。{@code auto}（遊戲結束時）：沒變就不傳；雲端在上次同步後被別台電腦改過就不覆蓋；沒開雲端時完全不出聲。
      */
     void upload(boolean auto) {
-        upload(auto, game == null ? "" : currentVariant(game));
+        upload(auto, currentVariant(game));
     }
 
     /** {@code variant}：要上傳哪個版本的存檔（遊戲結束時用剛剛玩的版本）。 */
@@ -1267,7 +1162,7 @@ final class ClassicGamesPanel extends JPanel {
             List<String> names = SlotInfo.zipNames(zip, g::isSaveFile);
             rememberNames(slotIdx, slot, m.sha256, names);
             uploaded.set(SlotInfo.of(m, names));
-            log.accept("經典遊戲：已上傳 " + g.engineName() + " 存檔到 " + label + "（" + zip.length + " bytes）");
+            log.accept(LOG + "已上傳 " + g.engineName() + " 存檔到 " + label + "（" + zip.length + " bytes）");
             return "存檔已上傳到「" + label + "」";
         }, msg -> {
             SlotInfo now = uploaded.get();
@@ -1291,7 +1186,7 @@ final class ClassicGamesPanel extends JPanel {
     /** 下載雲端存檔還原到存檔資料夾（會被覆蓋的檔案先備份）。遊戲執行中不能下載。 */
     void pull() {
         NativeGameDescriptor g = game;
-        if (busy || !remote.available() || (running != null && runningGame == g)) {
+        if (busy || !remote.available() || running != null) {
             status(running != null ? "請先停止遊戲再下載存檔" : busy ? "正在處理其他工作…" : TIP_CLOUD_OFF);
             return;
         }
@@ -1320,7 +1215,7 @@ final class ClassicGamesPanel extends JPanel {
             rememberSync(key, now == null ? "" : SaveBundle.sha256(now), SaveBundle.sha256(zip));
             rememberNames(slotIdx, slot, SaveBundle.sha256(zip), SlotInfo.zipNames(zip, g::isSaveFile));
             pulled.set(true);
-            log.accept("經典遊戲：已從 " + label + " 還原 " + names.size() + " 個存檔");
+            log.accept(LOG + "已從 " + label + " 還原 " + names.size() + " 個存檔");
             return "已從「" + label + "」還原 " + names.size() + " 個存檔";
         }, msg -> {
             setBusy(false);
@@ -1335,18 +1230,15 @@ final class ClassicGamesPanel extends JPanel {
         });
     }
 
-    /** 好友連線要連的雲端伺服器（外掛裡是核心的 cloudServerUrl，沒啟用雲端時回傳 null）。 */
-    void relayServer(java.util.function.Supplier<String> server) {
-        relaySection.server = server == null ? () -> null : server;
-        relaySection.update();
-    }
-
-    /** 外掛停止：不再更新畫面；遊戲視窗保留（不強制關閉，避免沒存到的進度不見）。 */
+    /** 外掛停止：下載中就取消（背景執行緒乾淨結束），不再更新畫面；遊戲視窗保留（不強制關閉，避免沒存到的進度不見）。 */
     void dispose() {
         disposed = true;
-        relaySection.shutdown();
+        CancelToken token = download;
+        if (token != null) {
+            token.cancel();
+        }
         if (running != null) {
-            log.accept("經典遊戲：外掛停止，遊戲視窗保留執行");
+            log.accept(LOG + "外掛停止，遊戲視窗保留執行");
         }
     }
 }

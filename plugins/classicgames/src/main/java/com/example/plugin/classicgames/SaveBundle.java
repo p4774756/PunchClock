@@ -24,7 +24,7 @@ import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 /**
- * 雲端存檔打包與還原（#1701）：只收存檔資料夾裡遊戲認得的存檔檔（例如 DevilutionX 的 {@code .sv}），
+ * 雲端存檔打包與還原（#1701）：只收存檔資料夾裡遊戲認得的存檔檔（例如《重裝武力》SaveGame 裡的 {@code .sav}），
  * 不碰遊戲資料。同樣內容打出來的 ZIP 位元組相同（固定排序與時間），用 sha256 判斷有沒有變。
  */
 final class SaveBundle {

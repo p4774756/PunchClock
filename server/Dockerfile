@@ -19,7 +19,6 @@ COPY plugins/schedule/pom.xml plugins/schedule/pom.xml
 COPY plugins/peer-transfer/pom.xml plugins/peer-transfer/pom.xml
 COPY plugins/acupoints/pom.xml plugins/acupoints/pom.xml
 COPY plugins/quote/pom.xml plugins/quote/pom.xml
-COPY plugins/dosbox/pom.xml plugins/dosbox/pom.xml
 COPY plugins/bbs/pom.xml plugins/bbs/pom.xml
 COPY plugins/classicgames/pom.xml plugins/classicgames/pom.xml
 COPY plugins/gzdoom/pom.xml plugins/gzdoom/pom.xml

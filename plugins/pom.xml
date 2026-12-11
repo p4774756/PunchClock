@@ -29,7 +29,6 @@
         <module>peer-transfer</module>
         <module>acupoints</module>
         <module>quote</module>
-        <module>dosbox</module>
         <module>bbs</module>
         <module>classicgames</module>
         <module>gzdoom</module>
@@ -44,6 +43,8 @@
              且 minCoreVersion 設成含此 API 的主程式版本；沒用到的外掛不必改，照樣載入。 -->
         <syshelper.plugin.apiVersion>2</syshelper.plugin.apiVersion>
         <syshelper.plugin.version>1.0.0</syshelper.plugin.version>
+        <!-- #1728 分類：tools（工具，預設）／social（社群）／games（遊戲）；主程式的「工具」頁與「設定 → 外掛」依此分區。 -->
+        <syshelper.plugin.category>tools</syshelper.plugin.category>
         <!-- 預設與 id 相同；個別外掛可設中性檔名（#1389），id 仍寫在 syshelper-plugin.properties。 -->
         <syshelper.plugin.file>${syshelper.plugin.id}</syshelper.plugin.file>
     </properties>
