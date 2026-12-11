@@ -98,7 +98,7 @@ public final class AnimeShell extends JPanel {
     private boolean checkInUiVisible = true;
     /** 使用者在「設定 → 外掛」關閉的外掛 id；只影響底部分頁列入口，分頁本身仍在 {@link #tabs} 裡。 */
     private Set<String> hiddenPluginIds = Set.of();
-    /** #1676 使用者在「設定 → 外掛」勾「放底部列」的外掛 id；預設空，所有外掛都收在「工具」頁。 */
+    /** #1676 使用者在「設定 → 外掛」按「釘選」的外掛 id；預設空，所有外掛都收在「工具」頁。 */
     private Set<String> pinnedPluginIds = Set.of();
     private final JButton swapIllustrationButton;
     private Runnable swapIllustrationHandler;
@@ -393,7 +393,7 @@ public final class AnimeShell extends JPanel {
         return pluginId != null && pinnedPluginIds.contains(pluginId);
     }
 
-    /** 「工具」頁裡的卡片：沒被關掉、也沒被勾「放底部列」的外掛（含定時、好友傳檔）。 */
+    /** 「工具」頁裡的卡片：沒被關掉、也沒被按「釘選」的外掛（含定時、好友傳檔）。 */
     private List<ExtraNavItem> launcherItems() {
         List<ExtraNavItem> out = new ArrayList<>();
         for (int id : new int[]{SCHEDULE_NAV_ID, PEER_NAV_ID}) {
@@ -732,7 +732,7 @@ public final class AnimeShell extends JPanel {
 
     /**
      * 是否畫在底部列：首頁、日誌、設定固定在列上；外掛預設收進「工具」，
-     * 只有在「設定 → 外掛」勾了「放底部列」的外掛才直接出現（#1676）。
+     * 只有在「設定 → 外掛」釘選了的外掛才直接出現（#1676）。
      */
     private boolean navIdVisible(int id) {
         if (id < 0 || id >= navIdCount()) {

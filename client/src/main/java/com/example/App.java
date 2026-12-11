@@ -117,7 +117,7 @@ public class App extends JFrame {
     private PluginTabs pluginTabs;
     /** 該有卻沒有分頁的核心功能外掛（排程、好友與傳檔），底部入口要藏起來。 */
     private final Set<String> missingFeatureTabs = new LinkedHashSet<>();
-    /** #1676 使用者勾了「放底部列」的外掛 id（預設空：全部收在「工具」頁）。 */
+    /** #1676 使用者釘選了的外掛 id（預設空：全部收在「工具」頁）。 */
     private final Set<String> pinnedNavPluginIds = new LinkedHashSet<>();
     private PluginContext pluginContext;
     private boolean serverHistoryMenuBound;
@@ -1200,7 +1200,7 @@ public class App extends JFrame {
         saveCloudConfig();
     }
 
-    /** #1676 「設定 → 外掛」勾選或取消「放底部列」：立刻重排底部列與「工具」頁並存檔。 */
+    /** #1676 「設定 → 外掛」按「釘選」或「已釘選」：立刻重排底部列與「工具」頁並存檔。 */
     private void onPluginPinToggled(String pluginId, boolean pinned) {
         if (pinned) {
             pinnedNavPluginIds.add(pluginId);
