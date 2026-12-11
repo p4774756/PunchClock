@@ -11,6 +11,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -84,11 +85,11 @@ public class PluginPreferencesPersistenceTest {
     @Test
     public void savingDisabledPluginsKeepsOtherSettings() {
         ConfigPersistenceService.CloudConfig config = service.loadConfig(null);
-        config.dockIconSwimsuit = true;
+        config.checkInUiVisible = false;
         config.disabledPlugins = new ArrayList<>(Arrays.asList("taiwan-id"));
         service.saveConfig(config, null);
         ConfigPersistenceService.CloudConfig loaded = new ConfigPersistenceService(configFile).loadConfig(null);
-        assertTrue(loaded.dockIconSwimsuit);
+        assertFalse(loaded.checkInUiVisible);
         assertEquals(Arrays.asList("taiwan-id"), loaded.disabledPlugins);
     }
 

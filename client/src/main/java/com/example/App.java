@@ -154,9 +154,6 @@ public class App extends JFrame {
     String lastUpdateCheckMinute = "";
     private static final int QUIET_NOTICE_MS = 2500;
     private Timer quietNoticeTimer;
-    /** 外觀：Dock／工作列是否使用泳裝角色圖示。 */
-    private boolean dockIconSwimsuit;
-
     final AppRelayProxyUi relayProxyUi;
     final AppClientIdUi clientIdUi;
     final AppClientUpdateUi clientUpdateUi;
@@ -486,7 +483,7 @@ public class App extends JFrame {
     }
 
     private void applyAppIcon() {
-        java.util.List<Image> icons = AppIconImages.loadAll(dockIconSwimsuit);
+        java.util.List<Image> icons = AppIconImages.loadAll();
         if (icons.isEmpty()) {
             appIconImage = null;
             baseAppIconImages = java.util.Collections.emptyList();
@@ -500,8 +497,8 @@ public class App extends JFrame {
         }
     }
 
-    private static Image loadAppIcon(boolean dockIconSwimsuit) {
-        return AppIconImages.primary(dockIconSwimsuit);
+    private static Image loadAppIcon() {
+        return AppIconImages.primary();
     }
 
     /** 自繪標題列用低調 Win95 工具小圖示。 */
@@ -558,7 +555,6 @@ public class App extends JFrame {
         JTabbedPane settingsTabs = PanelFactory.createServerConfigBody(serverRefs, mainFont, boldFont, fieldFont);
         this.settingsTabsRef = settingsTabs;
         bindCheckInUiSwitch();
-        bindDockIconSwimsuitSwitch();
         bindCloseActionCombo();
         homeIllustrationUi.bindPanel(serverRefs.homeIllustrationGallery);
         aboutUi.bindPanel(serverRefs.aboutPanel);
@@ -1273,18 +1269,6 @@ public class App extends JFrame {
         }
     }
 
-    private void bindDockIconSwimsuitSwitch() {
-        if (serverRefs.dockIconSwimsuitSwitch == null) {
-            return;
-        }
-        serverRefs.dockIconSwimsuitSwitch.addActionListener(e -> {
-            if (suppressConfigSave) {
-                return;
-            }
-            applyDockIconSwimsuit(serverRefs.dockIconSwimsuitSwitch.isSelected(), true);
-        });
-    }
-
     private void bindWindowLayoutPersistence() {
         addComponentListener(new java.awt.event.ComponentAdapter() {
             @Override
@@ -1592,7 +1576,6 @@ public class App extends JFrame {
             applyWindowLayout(config);
             applyCheckInUiSelection(config);
             applyPluginSelection(config);
-            applyDockIconSwimsuitSelection(config);
             applyCloseActionSelection(config);
             applyHomeIllustrationRotation(config);
             UiFonts.setRememberedOpenDirectory(config.lastOpenDirectory);
@@ -1680,37 +1663,6 @@ public class App extends JFrame {
             }
         }
         applyCheckInUiVisibility(visible, false);
-    }
-
-    private void applyDockIconSwimsuitSelection(ConfigPersistenceService.CloudConfig config) {
-        boolean swimsuit = config != null && config.dockIconSwimsuit;
-        if (serverRefs.dockIconSwimsuitSwitch != null) {
-            boolean previous = suppressConfigSave;
-            suppressConfigSave = true;
-            try {
-                serverRefs.dockIconSwimsuitSwitch.setSelected(swimsuit);
-            } finally {
-                suppressConfigSave = previous;
-            }
-        }
-        applyDockIconSwimsuit(swimsuit, false);
-    }
-
-    private void applyDockIconSwimsuit(boolean swimsuit, boolean persist) {
-        if (dockIconSwimsuit == swimsuit && !persist) {
-            if (appConfig != null) {
-                appConfig.dockIconSwimsuit = swimsuit;
-            }
-            return;
-        }
-        dockIconSwimsuit = swimsuit;
-        if (appConfig != null) {
-            appConfig.dockIconSwimsuit = swimsuit;
-        }
-        applyAppIcon();
-        if (persist) {
-            saveCloudConfig();
-        }
     }
 
     /** 雲端連線中鎖定連線參數，避免執行中誤改（裝置 ID 可隨時改並立即套用心跳） */
@@ -1807,11 +1759,6 @@ public class App extends JFrame {
                 : lastUpdateCheckAt.withNano(0).toString();
         if (serverRefs.checkInUiVisibleSwitch != null) {
             config.checkInUiVisible = serverRefs.checkInUiVisibleSwitch.isSelected();
-        }
-        if (serverRefs.dockIconSwimsuitSwitch != null) {
-            config.dockIconSwimsuit = serverRefs.dockIconSwimsuitSwitch.isSelected();
-        } else {
-            config.dockIconSwimsuit = dockIconSwimsuit;
         }
         if (serverRefs.closeActionCombo != null) {
             Object closeSelected = serverRefs.closeActionCombo.getSelectedItem();
@@ -2019,8 +1966,7 @@ public class App extends JFrame {
         // macOS：改走 Metal 繪圖管線，避免預設 OpenGL 下字零星消失（必須在 AWT 初始化前）
         com.example.ui.MacGraphicsWorkaround.apply();
         // macOS：盡早設定 Dock icon（需在建立視窗前）
-        boolean dockSwimsuit = new ConfigPersistenceService().loadConfig(null).dockIconSwimsuit;
-        Image dockIcon = loadAppIcon(dockSwimsuit);
+        Image dockIcon = loadAppIcon();
         if (dockIcon != null) {
             try {
                 if (Taskbar.isTaskbarSupported()) {

@@ -574,7 +574,7 @@ public class PanelFactory {
         return column;
     }
 
-    /** 外觀 → 進階：按 ✕ 的行為、Dock 圖示。 */
+    /** 外觀 → 進階：按 ✕ 的行為。 */
     private static JPanel advancedRow(ServerConfigRefs refs, Font mainFont, Font boldFont) {
         JPanel column = new JPanel();
         column.setOpaque(false);
@@ -603,52 +603,6 @@ public class PanelFactory {
         column.add(closeLine);
         column.add(Box.createVerticalStrut(4));
         column.add(closeHint);
-        column.add(Box.createVerticalStrut(12));
-        column.add(dockIconSwimsuitRow(refs, mainFont, boldFont));
-        return column;
-    }
-
-    private static JPanel dockIconSwimsuitRow(ServerConfigRefs refs, Font mainFont, Font boldFont) {
-        refs.dockIconSwimsuitSwitch = new CandySwitch();
-        refs.dockIconSwimsuitSwitch.setSelected(false);
-        refs.dockIconSwimsuitSwitch.setFont(boldFont);
-        refs.dockIconSwimsuitSwitch.getAccessibleContext().setAccessibleName("Dock 圖示泳裝角色");
-        String tip = "開啟後 Dock／工作列圖示改為泳裝角色（B 款：月光薄荷綠半身泳裝）。";
-        refs.dockIconSwimsuitSwitch.setToolTipText(tip);
-
-        JLabel title = new JLabel("泳裝角色 Dock 圖示");
-        title.setFont(boldFont);
-        title.setLabelFor(refs.dockIconSwimsuitSwitch);
-        title.setToolTipText(tip);
-        title.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        title.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                if (refs.dockIconSwimsuitSwitch.isEnabled()) {
-                    refs.dockIconSwimsuitSwitch.doClick();
-                }
-            }
-        });
-
-        JLabel hint = new CompactShellPanels.WrappingLabel(
-                "把 Dock／工作列的程式圖示換成泳裝角色，切換後立刻更新；有好友未讀時角標仍會疊在圖示上。");
-        hint.setFont(mainFont);
-        hint.setForeground(NightTheme.MUTED);
-
-        JPanel line = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        line.setOpaque(false);
-        line.add(refs.dockIconSwimsuitSwitch);
-        line.add(title);
-
-        JPanel column = new JPanel();
-        column.setOpaque(false);
-        column.setLayout(new BoxLayout(column, BoxLayout.Y_AXIS));
-        column.setAlignmentX(Component.LEFT_ALIGNMENT);
-        line.setAlignmentX(Component.LEFT_ALIGNMENT);
-        hint.setAlignmentX(Component.LEFT_ALIGNMENT);
-        column.add(line);
-        column.add(Box.createVerticalStrut(4));
-        column.add(hint);
         return column;
     }
 
@@ -838,7 +792,6 @@ public class PanelFactory {
         public AboutPanel aboutPanel;
         public java.util.function.Consumer<String> aboutLinkOpener = url -> { };
         public JToggleButton checkInUiVisibleSwitch;
-        public JToggleButton dockIconSwimsuitSwitch;
         public JComboBox<String> closeActionCombo;
         public PluginSettingsPanel pluginSettingsPanel;
         // 中繼 Proxy

@@ -87,6 +87,10 @@ public class Issue787SettingsToggleTest {
         JTabbedPane tabs = PanelFactory.createServerConfigBody(
                 refs, UiFonts.chinesePlain(13), UiFonts.chineseBold(13), UiFonts.latinPlain(13));
         tabs.setSelectedIndex(PanelFactory.SETTINGS_APPEARANCE_TAB);
+        previewSwitch = new CandySwitch();
+        if (refs.closeActionCombo != null && refs.closeActionCombo.getParent() != null) {
+            refs.closeActionCombo.getParent().add(previewSwitch);
+        }
         tabs.setSize(w, h);
         setAppearanceSwitchStates(refs, switchesOn, enabled);
         return paintTabs(tabs);
@@ -96,9 +100,14 @@ public class Issue787SettingsToggleTest {
             PanelFactory.ServerConfigRefs refs,
             boolean switchesOn,
             boolean enabled) {
-        syncSelected(refs.dockIconSwimsuitSwitch, switchesOn);
-        refs.dockIconSwimsuitSwitch.setEnabled(enabled);
+        // #1715 移除「泳裝角色 Dock 圖示」開關後，外觀頁已沒有 CandySwitch；
+        // 改在進階區放入同款開關，繼續檢查開／關／disabled 在設定頁上的呈現。
+        CandySwitch sw = previewSwitch;
+        syncSelected(sw, switchesOn);
+        sw.setEnabled(enabled);
     }
+
+    private static CandySwitch previewSwitch;
 
     private static void syncSelected(JToggleButton toggle, boolean selected) {
         if (toggle.isSelected() != selected) {

@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -33,7 +34,7 @@ public class Issue776SettingsAppearanceTest {
 
             List<CandyPanel> sections = appearanceSections(tabs);
             assertEquals(2, sections.size());
-            assertTrue(containsDescendant(sections.get(1), refs.dockIconSwimsuitSwitch));
+            assertFalse("進階區不再有泳裝角色 Dock 圖示開關（#1715）", hasCandySwitch(sections.get(1)));
             assertTrue(containsDescendant(sections.get(1), refs.closeActionCombo));
             assertTrue(containsDescendant(sections.get(0), refs.homeIllustrationGallery));
 
@@ -70,6 +71,18 @@ public class Issue776SettingsAppearanceTest {
             }
         }
         return out;
+    }
+
+    private static boolean hasCandySwitch(Container root) {
+        for (Component child : root.getComponents()) {
+            if (child instanceof CandySwitch) {
+                return true;
+            }
+            if (child instanceof Container && hasCandySwitch((Container) child)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean containsDescendant(Container root, Component target) {

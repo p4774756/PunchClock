@@ -1,9 +1,7 @@
 package com.example.ui;
 
 import javax.imageio.ImageIO;
-import java.awt.Graphics2D;
 import java.awt.Image;
-import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -18,29 +16,20 @@ public final class AppIconImages {
     private AppIconImages() {
     }
 
-    public static List<Image> loadAll() {
-        return loadAll(false);
-    }
-
-    /** @param dockIconSwimsuit {@code true} 使用泳裝角色 Dock 圖示 */
-    public static List<Image> loadAll(boolean dockIconSwimsuit) {
-        return loadAll(dockIconSwimsuit, useMacDockTemplate());
-    }
-
     /**
-     * @param dockIconSwimsuit {@code true} 使用泳裝角色 Dock 圖示
-     * @param macDockTemplate {@code true} 使用已依 macOS Big Sur 格線留邊的泳裝圖示
+     * 每個尺寸都有現成的 {@code /icons/app-icon-N.png}。1024 原圖只留在 {@code client/packaging/icon-src/}
+     * 給打包 .icns 用，不打進 jar（#1368 瘦身）。
      */
-    public static List<Image> loadAll(boolean dockIconSwimsuit, boolean macDockTemplate) {
+    public static List<Image> loadAll() {
         List<Image> images = new ArrayList<>();
         for (int size : SIZES) {
-            Image img = loadSized(size, dockIconSwimsuit, macDockTemplate);
+            Image img = loadResource("/icons/app-icon-" + size + ".png");
             if (img != null) {
                 images.add(img);
             }
         }
         if (images.isEmpty()) {
-            Image fallback = loadResource(fallbackPath(dockIconSwimsuit, macDockTemplate));
+            Image fallback = loadResource("/icons/app-icon-512.png");
             if (fallback != null) {
                 images.add(fallback);
             }
@@ -49,62 +38,11 @@ public final class AppIconImages {
     }
 
     public static Image primary() {
-        return primary(false);
-    }
-
-    public static Image primary(boolean dockIconSwimsuit) {
-        return primary(dockIconSwimsuit, useMacDockTemplate());
-    }
-
-    public static Image primary(boolean dockIconSwimsuit, boolean macDockTemplate) {
-        List<Image> all = loadAll(dockIconSwimsuit, macDockTemplate);
+        List<Image> all = loadAll();
         if (all.isEmpty()) {
             return null;
         }
         return all.get(all.size() - 1);
-    }
-
-    static boolean useMacDockTemplate() {
-        return System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("mac");
-    }
-
-    private static String fallbackPath(boolean dockIconSwimsuit, boolean macDockTemplate) {
-        if (dockIconSwimsuit) {
-            return macDockTemplate ? "/icons/dock-icon-b-mac-512.png" : "/icons/dock-icon-b-512.png";
-        }
-        return "/icons/app-icon-512.png";
-    }
-
-    /**
-     * 每個尺寸都有現成的 {@code /icons/*-N.png}。1024 原圖只留在 {@code client/packaging/icon-src/}
-     * 給打包 .icns 用，不打進 jar（#1368 瘦身）。
-     */
-    private static Image loadSized(int size, boolean dockIconSwimsuit, boolean macDockTemplate) {
-        if (dockIconSwimsuit) {
-            if (macDockTemplate) {
-                Image macSized = loadResource("/icons/dock-icon-b-mac-" + size + ".png");
-                if (macSized != null) {
-                    return macSized;
-                }
-            }
-            return loadResource("/icons/dock-icon-b-" + size + ".png");
-        }
-        return loadResource("/icons/app-icon-" + size + ".png");
-    }
-
-    static BufferedImage scaleNearest(BufferedImage source, int size) {
-        if (source == null || size <= 0) {
-            return null;
-        }
-        BufferedImage out = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = out.createGraphics();
-        try {
-            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-            g.drawImage(source, 0, 0, size, size, null);
-        } finally {
-            g.dispose();
-        }
-        return out;
     }
 
     private static BufferedImage readBuffered(String path) {
