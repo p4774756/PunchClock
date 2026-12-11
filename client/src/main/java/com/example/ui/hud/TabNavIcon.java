@@ -181,6 +181,7 @@ final class TabNavIcon {
         putBoth(map, "candlestick", candlestick());
         putBoth(map, "dos-prompt", dosPrompt());
         putBoth(map, "terminal", terminal());
+        putBoth(map, "gamepad", gamepad());
         return Map.copyOf(map);
     }
 
@@ -209,6 +210,8 @@ final class TabNavIcon {
                 return "dos-prompt";
             case "bbs":
                 return "terminal";
+            case "classicgames":
+                return "gamepad";
             default:
                 return "plugin";
         }
@@ -311,6 +314,27 @@ final class TabNavIcon {
                 ".kdwddwwwwddddk.",
                 ".kddddddddddddk.",
                 ".kkkkkkkkkkkkkk.",
+                "................",
+                "................");
+    }
+
+    /** #1701 經典遊戲：遊戲手把（左邊十字鍵、右邊四顆按鈕）。 */
+    private static String[] gamepad() {
+        return rows(
+                "................",
+                "................",
+                "................",
+                "................",
+                "...kkkkkkkkkk...",
+                "..kllllllllllk..",
+                ".klldllllllmllk.",
+                ".kldddllllmlmlk.",
+                ".klldllllllmllk.",
+                ".kllllllllllllk.",
+                ".klllkkkkkklllk.",
+                ".kllk......kllk.",
+                "..kk........kk..",
+                "................",
                 "................",
                 "................");
     }

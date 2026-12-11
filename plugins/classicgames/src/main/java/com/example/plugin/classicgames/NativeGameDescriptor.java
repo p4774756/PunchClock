@@ -1,0 +1,85 @@
+package com.example.plugin.classicgames;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * 一款「開源原生引擎＋使用者自備遊戲資料」的經典遊戲（#1701）。新增遊戲只要實作這個介面並登記到 {@link GameRegistry}，
+ * 下載、解壓、macOS 去隔離、啟動、停止、雲端存檔都由外掛共用流程處理。
+ */
+interface NativeGameDescriptor {
+
+    /** 選擇資料時要選檔案還是資料夾。 */
+    enum DataKind { FILE, DIRECTORY }
+
+    /** 穩定代號（設定鍵用，小寫英數與 -）。 */
+    String id();
+
+    /** 清單上的遊戲名稱，例如「暗黑破壞神 1」。 */
+    String title();
+
+    /** 引擎名稱，例如「DevilutionX」。 */
+    String engineName();
+
+    /** 一行說明（清單提示、詳細區副標）。 */
+    String summary();
+
+    /** {@code ~/.punchclock/classic-games/} 底下這款遊戲的資料夾名，例如 {@code devilutionx}。 */
+    String homeDirName();
+
+    /** 引擎官方 GitHub 專案 {@code owner/repo}。 */
+    String releaseRepo();
+
+    /** 依偏好順序列出這個平台可用的發行檔檔名規則（regex，不分大小寫，比對整個檔名）；空清單 = 此平台不支援。 */
+    List<String> assetPatterns(Platform platform);
+
+    /**
+     * GitHub API 抓不到（例如被限流）時，改用 {@code releases/latest/download/<檔名>} 直接下載的固定檔名；沒有則回傳 null。
+     */
+    String fallbackAssetName(Platform platform);
+
+    /** 已安裝的引擎執行檔；還沒安裝回傳 null。 */
+    Path findExecutable(Path engineDir, Platform platform);
+
+    DataKind dataKind();
+
+    /** 選擇資料按鈕文字，例如「選擇 DIABDAT.MPQ…」。 */
+    String dataButtonText();
+
+    /** 還沒選資料時顯示的文字。 */
+    String dataEmptyText();
+
+    /** 檢查使用者選的資料能不能啟動（不連網、不改檔，可在事件緒呼叫）。 */
+    DataCheck checkData(Path data);
+
+    /** 可合法免費下載的資料（例如試玩版）；沒有回傳 null。 */
+    default FreeData freeData() {
+        return null;
+    }
+
+    /**
+     * 啟動前的環境檢查（例如 macOS 缺動態函式庫）。回傳要在狀態列顯示的問題，空清單代表可以啟動。
+     * 可能會執行外部指令，不要在事件緒呼叫。
+     */
+    default List<String> preflight(LaunchContext ctx, CommandRunner runner) {
+        return Collections.emptyList();
+    }
+
+    /** 啟動前準備（例如依視窗化／靜音改寫引擎設定檔）。 */
+    default void prepare(LaunchContext ctx) throws IOException {
+    }
+
+    /** 啟動指令（第一個元素是執行檔）。 */
+    List<String> command(LaunchContext ctx);
+
+    /** 存檔資料夾（雲端存檔只同步這裡面 {@link #isSaveFile} 認得的檔案）。 */
+    Path saveDir(Path gameHome);
+
+    /** 存檔資料夾內的相對路徑（{@code /} 分隔）是不是要同步的存檔。 */
+    boolean isSaveFile(String relativePath);
+
+    /** 雲端存檔用的代號（純英數 . _ -）。 */
+    String cloudSlot();
+}

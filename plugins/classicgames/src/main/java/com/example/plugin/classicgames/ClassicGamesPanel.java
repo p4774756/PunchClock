@@ -1,0 +1,919 @@
+package com.example.plugin.classicgames;
+
+import com.example.plugin.PluginSettings;
+import com.example.ui.CandyButton;
+import com.example.ui.CandyTheme;
+import com.example.ui.UiFonts;
+
+import javax.swing.BorderFactory;
+import javax.swing.DefaultListCellRenderer;
+import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
+import javax.swing.JComponent;
+import javax.swing.JFileChooser;
+import javax.swing.JLabel;
+import javax.swing.JList;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.ListSelectionModel;
+import javax.swing.ScrollPaneConstants;
+import javax.swing.SwingUtilities;
+import javax.swing.filechooser.FileNameExtensionFilter;
+import java.awt.BorderLayout;
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Insets;
+import java.awt.LayoutManager;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.function.Consumer;
+
+/**
+ * 「經典遊戲」分頁（#1701）：左邊遊戲清單，右邊依序是引擎、遊戲資料、啟動、雲端存檔四區，最下面一行狀態列。
+ *
+ * <p>辦公室低調：所有結果只寫在狀態列，不跳窗、不搶焦點、不發音效；只有使用者自己按「選擇…」才會開檔案選擇視窗。
+ * 遊戲開在獨立原生視窗，外掛停止時不強制關閉遊戲（避免沒存到的進度不見）。
+ */
+final class ClassicGamesPanel extends JPanel {
+
+    /** 背景工作（外掛裡用核心的 runInBackground，測試換成同步執行）。 */
+    interface Background {
+        <T> void run(Callable<T> work, Consumer<? super T> onDone, Consumer<? super Throwable> onError);
+    }
+
+    static final String KEY_SELECTED = "selected";
+    static final String KEY_PROFILE = "cloud.profile";
+    static final String KEY_CLOUD_LOCAL = "cloud.local.";
+    static final String KEY_CLOUD_REMOTE = "cloud.remote.";
+    static final String[] SLOT_LABELS = {"存檔一", "存檔二", "存檔三", "存檔四"};
+    /** 「存檔一」用預設槽，其他用 slot-2～slot-4（與 DOS 模擬器相同的對應）。 */
+    static final String[] SLOT_KEYS = {SaveRemote.DEFAULT_PROFILE, "slot-2", "slot-3", "slot-4"};
+    static final String TIP_CLOUD_OFF = "開啟「設定 → 連線」的雲端連線後，就能把存檔同步到其他電腦";
+    static final String IDLE_TEXT = "選好遊戲資料後按「啟動」，遊戲會開在獨立視窗";
+    /** 寬度小於這個值時，遊戲清單改放上方。 */
+    static final int NARROW_WIDTH = 640;
+
+    private final Path dataDir;
+    private final PluginSettings settings;
+    private final Consumer<String> log;
+    private final Background background;
+    private final SaveRemote remote;
+    private final EngineInstaller installer;
+    private final Net net;
+    private final CommandRunner runner;
+    private final GameProcess.Launcher launcher;
+    private final List<NativeGameDescriptor> games;
+
+    final JList<NativeGameDescriptor> gameList;
+    final JLabel titleLabel = new JLabel(" ");
+    final JLabel summaryLabel = new JLabel(" ");
+    final JLabel headerState = new JLabel(" ");
+    final JLabel engineLabel = new JLabel(" ");
+    final CandyButton engineButton = new CandyButton("下載引擎", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+    final CandyButton importButton = new CandyButton("匯入引擎檔…", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+    final JLabel dataLabel = new JLabel(" ");
+    final CandyButton dataButton = new CandyButton("選擇資料…", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+    final CandyButton freeButton = new CandyButton("下載免費試玩版資料", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+    final JCheckBox windowedBox = new JCheckBox("視窗化");
+    final JCheckBox muteBox = new JCheckBox("靜音");
+    final JLabel runLabel = new JLabel(" ");
+    final CandyButton startButton = new CandyButton("啟動", CandyButton.Variant.PRIMARY, CandyButton.Size.SMALL);
+    final CandyButton stopButton = new CandyButton("停止", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+    final JLabel profileLabel = new JLabel("存檔槽");
+    final JComboBox<String> profileBox = new JComboBox<>(SLOT_LABELS);
+    final CandyButton uploadButton = new CandyButton("上傳存檔", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+    final CandyButton pullButton = new CandyButton("下載存檔", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+    final JLabel cloudHint = new JLabel(" ");
+    final JLabel statusLabel = new JLabel(" ");
+
+    private NativeGameDescriptor game;
+    private GameProcess running;
+    private NativeGameDescriptor runningGame;
+    /** 正在下載／安裝／同步。 */
+    private boolean busy;
+    private boolean disposed;
+    private String savedProfile;
+
+    ClassicGamesPanel(Path dataDir, PluginSettings settings, Consumer<String> log, Background background,
+                      SaveRemote remote, EngineInstaller installer, Net net, CommandRunner runner,
+                      GameProcess.Launcher launcher, List<NativeGameDescriptor> games) {
+        super(new BorderLayout(0, 6));
+        this.dataDir = dataDir;
+        this.settings = settings;
+        this.log = log == null ? s -> { } : log;
+        this.background = background;
+        this.remote = remote == null ? SaveRemote.NONE : remote;
+        this.installer = installer;
+        this.net = net;
+        this.runner = runner;
+        this.launcher = launcher;
+        this.games = games;
+        this.gameList = new JList<>(games.toArray(new NativeGameDescriptor[0]));
+
+        setOpaque(true);
+        setBackground(CandyTheme.PANEL);
+        setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+
+        // ---- 標題列 ----
+        JLabel title = new JLabel("經典遊戲");
+        title.setFont(UiFonts.chineseBold(15));
+        title.setForeground(CandyTheme.INK);
+        headerState.setFont(UiFonts.chinesePlain(12));
+        headerState.setForeground(CandyTheme.MUTED);
+        JPanel header = new JPanel(new BorderLayout(8, 0));
+        header.setOpaque(false);
+        header.add(title, BorderLayout.WEST);
+        header.add(headerState, BorderLayout.EAST);
+        add(header, BorderLayout.NORTH);
+
+        // ---- 遊戲清單 ----
+        gameList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        gameList.setFont(UiFonts.chinesePlain(13));
+        gameList.setBackground(CandyTheme.FIELD);
+        gameList.setForeground(CandyTheme.INK);
+        gameList.setSelectionBackground(CandyTheme.ROW_SELECT);
+        gameList.setSelectionForeground(CandyTheme.PINK_INK);
+        gameList.setFocusable(false);
+        gameList.setCellRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected,
+                                                          boolean focus) {
+                NativeGameDescriptor d = (NativeGameDescriptor) value;
+                JLabel l = (JLabel) super.getListCellRendererComponent(list, d.title(), index, selected, false);
+                l.setBorder(BorderFactory.createEmptyBorder(3, 6, 3, 6));
+                l.setToolTipText(d.engineName() + "：" + d.summary());
+                return l;
+            }
+        });
+        JScrollPane listScroll = new JScrollPane(gameList);
+        listScroll.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
+        JLabel listTitle = sectionTitle("遊戲");
+        JPanel listPane = new JPanel(new BorderLayout(0, 4));
+        listPane.setOpaque(false);
+        listPane.add(listTitle, BorderLayout.NORTH);
+        listPane.add(listScroll, BorderLayout.CENTER);
+
+        // ---- 詳細區 ----
+        titleLabel.setFont(UiFonts.chineseBold(14));
+        titleLabel.setForeground(CandyTheme.INK);
+        summaryLabel.setFont(UiFonts.chinesePlain(12));
+        summaryLabel.setForeground(CandyTheme.MUTED);
+        for (JLabel l : new JLabel[] {engineLabel, dataLabel, runLabel, cloudHint, profileLabel}) {
+            l.setFont(UiFonts.chinesePlain(12));
+            l.setForeground(CandyTheme.INK);
+        }
+        cloudHint.setForeground(CandyTheme.MUTED);
+        for (JCheckBox b : new JCheckBox[] {windowedBox, muteBox}) {
+            b.setOpaque(false);
+            b.setFont(UiFonts.chinesePlain(12));
+            b.setFocusable(false);
+        }
+        windowedBox.setToolTipText("遊戲開成一般視窗，不佔滿整個螢幕");
+        muteBox.setToolTipText("把遊戲的音效與音樂調到最小");
+        profileBox.setFont(UiFonts.chinesePlain(12));
+        profileBox.setFocusable(false);
+        profileBox.setPrototypeDisplayValue("存檔一");
+        profileBox.setToolTipText("選一個存檔槽：同事各選不同的槽就不會互相覆蓋；在另一台電腦選同一個槽就能接著玩");
+        profileLabel.setLabelFor(profileBox);
+        statusLabel.setFont(UiFonts.chinesePlain(12));
+        statusLabel.setForeground(CandyTheme.INK);
+        engineButton.setToolTipText("從引擎官方 GitHub Release 下載這台電腦適用的版本");
+        importButton.setToolTipText("已經自己下載好引擎壓縮檔時，直接從本機安裝");
+
+        JPanel detailHead = new JPanel(new BorderLayout(0, 2));
+        detailHead.setOpaque(false);
+        detailHead.add(titleLabel, BorderLayout.NORTH);
+        detailHead.add(summaryLabel, BorderLayout.CENTER);
+
+        JPanel engineSec = section("引擎", engineLabel, buttonRow(engineButton, importButton));
+        JPanel dataSec = section("遊戲資料", dataLabel, buttonRow(dataButton, freeButton));
+        JPanel runSec = section("啟動", runLabel, buttonRow(windowedBox, muteBox, startButton, stopButton));
+        JPanel cloudSec = section("雲端存檔", cloudHint, buttonRow(profileLabel, profileBox, uploadButton, pullButton));
+
+        JPanel column = new JPanel();
+        column.setOpaque(false);
+        column.setLayout(new javax.swing.BoxLayout(column, javax.swing.BoxLayout.Y_AXIS));
+        for (JComponent c : new JComponent[] {detailHead, engineSec, dataSec, runSec, cloudSec}) {
+            c.setAlignmentX(Component.LEFT_ALIGNMENT);
+            column.add(c);
+            column.add(javax.swing.Box.createVerticalStrut(6));
+        }
+        JPanel columnHolder = new JPanel(new BorderLayout()) {
+            @Override
+            public Dimension getPreferredSize() {
+                // 寬度跟著捲動區，按鈕列才會折行而不是出現橫向捲軸
+                Dimension d = super.getPreferredSize();
+                Container p = getParent();
+                if (p != null && p.getWidth() > 0) {
+                    d.width = p.getWidth();
+                }
+                return d;
+            }
+        };
+        columnHolder.setOpaque(false);
+        columnHolder.add(column, BorderLayout.NORTH);
+        JScrollPane detailScroll = new JScrollPane(columnHolder,
+                ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        detailScroll.setBorder(BorderFactory.createEmptyBorder());
+        detailScroll.setOpaque(false);
+        detailScroll.getViewport().setOpaque(false);
+        detailScroll.getVerticalScrollBar().setUnitIncrement(16);
+
+        JPanel body = new JPanel(new ResponsiveSplit(listPane, detailScroll));
+        body.setOpaque(false);
+        body.add(listPane);
+        body.add(detailScroll);
+        add(body, BorderLayout.CENTER);
+        add(statusLabel, BorderLayout.SOUTH);
+
+        // ---- 事件 ----
+        gameList.addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                selectGame(gameList.getSelectedValue());
+            }
+        });
+        engineButton.addActionListener(e -> downloadEngine(false));
+        importButton.addActionListener(e -> importEngine());
+        dataButton.addActionListener(e -> chooseData());
+        freeButton.addActionListener(e -> downloadFreeData());
+        startButton.addActionListener(e -> start());
+        stopButton.addActionListener(e -> stop());
+        uploadButton.addActionListener(e -> upload(false));
+        pullButton.addActionListener(e -> pull());
+        windowedBox.addActionListener(e -> putBool(game.id() + ".windowed", windowedBox.isSelected()));
+        muteBox.addActionListener(e -> putBool(game.id() + ".muted", muteBox.isSelected()));
+        String saved = settings == null ? "" : settings.getString(KEY_PROFILE, "");
+        profileBox.setSelectedIndex(slotIndex(saved));
+        savedProfile = profileName();
+        profileBox.addActionListener(e -> profileChanged());
+
+        String sel = settings == null ? "" : settings.getString(KEY_SELECTED, "");
+        int idx = 0;
+        for (int i = 0; i < games.size(); i++) {
+            if (games.get(i).id().equals(sel)) {
+                idx = i;
+            }
+        }
+        if (!games.isEmpty()) {
+            gameList.setSelectedIndex(idx);
+        }
+        status(IDLE_TEXT);
+    }
+
+    // ---- 版面小工具 ----
+
+    private static JLabel sectionTitle(String text) {
+        JLabel t = new JLabel(text);
+        t.setFont(UiFonts.chineseBold(12));
+        t.setForeground(CandyTheme.INK);
+        return t;
+    }
+
+    private static JPanel buttonRow(JComponent... items) {
+        JPanel row = new JPanel(new WrapFlow(FlowLayout.LEFT, 6, 4));
+        row.setOpaque(false);
+        for (JComponent c : items) {
+            row.add(c);
+        }
+        return row;
+    }
+
+    private static JPanel section(String title, JLabel info, JPanel buttons) {
+        JPanel p = new JPanel(new BorderLayout(0, 2));
+        p.setOpaque(false);
+        p.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(CandyTheme.EDGE),
+                BorderFactory.createEmptyBorder(5, 8, 5, 8)));
+        JPanel top = new JPanel(new BorderLayout(8, 0));
+        top.setOpaque(false);
+        JLabel t = sectionTitle(title);
+        t.setPreferredSize(new Dimension(Math.max(64, t.getPreferredSize().width), t.getPreferredSize().height));
+        top.add(t, BorderLayout.WEST);
+        top.add(info, BorderLayout.CENTER);
+        p.add(top, BorderLayout.NORTH);
+        p.add(buttons, BorderLayout.CENTER);
+        p.setMaximumSize(new Dimension(Integer.MAX_VALUE, Integer.MAX_VALUE));
+        return p;
+    }
+
+    /** 寬時清單在左、窄時清單在上。 */
+    static final class ResponsiveSplit implements LayoutManager {
+        private final Component list;
+        private final Component detail;
+
+        ResponsiveSplit(Component list, Component detail) {
+            this.list = list;
+            this.detail = detail;
+        }
+
+        @Override
+        public void addLayoutComponent(String name, Component comp) {
+        }
+
+        @Override
+        public void removeLayoutComponent(Component comp) {
+        }
+
+        @Override
+        public Dimension preferredLayoutSize(Container parent) {
+            return new Dimension(720, 420);
+        }
+
+        @Override
+        public Dimension minimumLayoutSize(Container parent) {
+            return new Dimension(320, 240);
+        }
+
+        @Override
+        public void layoutContainer(Container parent) {
+            Insets in = parent.getInsets();
+            int w = parent.getWidth() - in.left - in.right;
+            int h = parent.getHeight() - in.top - in.bottom;
+            if (w >= NARROW_WIDTH) {
+                int lw = 170;
+                list.setBounds(in.left, in.top, lw, h);
+                detail.setBounds(in.left + lw + 8, in.top, w - lw - 8, h);
+            } else {
+                int lh = Math.min(h / 3, 92);
+                list.setBounds(in.left, in.top, w, lh);
+                detail.setBounds(in.left, in.top + lh + 6, w, Math.max(0, h - lh - 6));
+            }
+        }
+    }
+
+    /** 會依寬度折行、並回報折行後高度的 FlowLayout。 */
+    static final class WrapFlow extends FlowLayout {
+        WrapFlow(int align, int hgap, int vgap) {
+            super(align, hgap, vgap);
+        }
+
+        @Override
+        public Dimension preferredLayoutSize(Container target) {
+            return size(target, true);
+        }
+
+        @Override
+        public Dimension minimumLayoutSize(Container target) {
+            Dimension d = size(target, false);
+            d.width -= getHgap() + 1;
+            return d;
+        }
+
+        private Dimension size(Container target, boolean preferred) {
+            synchronized (target.getTreeLock()) {
+                int width = target.getWidth();
+                Container c = target;
+                while (width == 0 && c.getParent() != null) {
+                    c = c.getParent();
+                    width = c.getWidth();
+                }
+                if (width == 0) {
+                    width = Integer.MAX_VALUE;
+                }
+                Insets in = target.getInsets();
+                int max = width - in.left - in.right - getHgap() * 2;
+                int rowW = 0;
+                int rowH = 0;
+                int w = 0;
+                int h = in.top + in.bottom + getVgap() * 2;
+                for (Component m : target.getComponents()) {
+                    if (!m.isVisible()) {
+                        continue;
+                    }
+                    Dimension d = preferred ? m.getPreferredSize() : m.getMinimumSize();
+                    if (rowW > 0 && rowW + d.width > max) {
+                        w = Math.max(w, rowW);
+                        h += rowH + getVgap();
+                        rowW = 0;
+                        rowH = 0;
+                    }
+                    rowW += d.width + getHgap();
+                    rowH = Math.max(rowH, d.height);
+                }
+                w = Math.max(w, rowW);
+                h += rowH;
+                return new Dimension(Math.min(w + in.left + in.right + getHgap() * 2, width), h);
+            }
+        }
+    }
+
+    // ---- 狀態 ----
+
+    NativeGameDescriptor game() {
+        return game;
+    }
+
+    void status(String text) {
+        String t = text == null || text.isEmpty() ? " " : text;
+        statusLabel.setText(t);
+        statusLabel.setToolTipText(t.trim().isEmpty() ? null : t);
+    }
+
+    String statusText() {
+        return statusLabel.getText();
+    }
+
+    boolean isRunning() {
+        return running != null;
+    }
+
+    private void putBool(String key, boolean v) {
+        if (settings != null) {
+            try {
+                settings.putBoolean(key, v);
+            } catch (IOException e) {
+                log.accept("經典遊戲：記不住設定：" + e.getMessage());
+            }
+        }
+    }
+
+    private void putString(String key, String v) {
+        if (settings != null) {
+            try {
+                settings.putString(key, v);
+            } catch (IOException e) {
+                log.accept("經典遊戲：記不住設定：" + e.getMessage());
+            }
+        }
+    }
+
+    private String setting(String key) {
+        return settings == null ? "" : settings.getString(key, "");
+    }
+
+    void selectGame(NativeGameDescriptor d) {
+        if (d == null) {
+            return;
+        }
+        game = d;
+        putString(KEY_SELECTED, d.id());
+        titleLabel.setText("《" + d.title() + "》 " + d.engineName());
+        summaryLabel.setText(d.summary());
+        dataButton.setText(d.dataButtonText());
+        FreeData free = d.freeData();
+        freeButton.setVisible(free != null);
+        if (free != null) {
+            freeButton.setToolTipText("下載官方提供的" + free.label);
+        }
+        windowedBox.setSelected(settings == null || settings.getBoolean(d.id() + ".windowed", true));
+        muteBox.setSelected(settings == null || settings.getBoolean(d.id() + ".muted", true));
+        refresh();
+    }
+
+    Path dataPath() {
+        String p = setting(game.id() + ".data");
+        return p.isEmpty() ? null : Paths.get(p);
+    }
+
+    /** 依目前狀態更新所有文字與按鈕。 */
+    void refresh() {
+        if (game == null) {
+            return;
+        }
+        Platform pf = installer.platform();
+        boolean supported = !game.assetPatterns(pf).isEmpty();
+        Path exe = installer.executable(game);
+        String ver = installer.installedVersion(game);
+        boolean thisRunning = running != null && runningGame == game;
+        if (!supported) {
+            engineLabel.setText(game.engineName() + "：目前不支援 " + pf.label + "（支援 macOS Intel 與 Windows x64）");
+        } else if (exe == null) {
+            engineLabel.setText(game.engineName() + "：未下載（第一次啟動時會自動下載）");
+        } else {
+            engineLabel.setText(game.engineName() + (ver.isEmpty() || "latest".equals(ver) ? "" : " " + ver)
+                    + "：已就緒");
+        }
+        engineLabel.setToolTipText(exe == null ? null : exe.toString());
+        engineButton.setText(exe == null ? "下載引擎" : "重新下載");
+
+        Path data = dataPath();
+        DataCheck check = game.checkData(data);
+        if (data == null) {
+            dataLabel.setText(game.dataEmptyText());
+            dataLabel.setToolTipText(null);
+        } else {
+            dataLabel.setText((check.ok ? check.message + "：" : "") + data.getFileName() + "　" + parentText(data));
+            dataLabel.setToolTipText(check.ok ? data.toString() : check.message);
+        }
+        dataLabel.setForeground(data != null && !check.ok ? CandyTheme.ROW_SELECT : CandyTheme.INK);
+
+        if (thisRunning) {
+            runLabel.setText("執行中（獨立視窗）");
+        } else if (running != null) {
+            runLabel.setText("《" + runningGame.title() + "》執行中，請先停止再啟動其他遊戲");
+        } else {
+            runLabel.setText(check.ok ? "可以啟動" : "請先選好遊戲資料");
+        }
+        headerState.setText(running != null ? "《" + runningGame.title() + "》執行中"
+                : !supported ? "此平台不支援" : exe == null ? "引擎未下載" : "已就緒");
+
+        boolean cloud = remote.available();
+        cloudHint.setText(cloud ? "同步 " + game.engineName() + " 的存檔（不含遊戲資料）" : TIP_CLOUD_OFF);
+
+        engineButton.setEnabled(supported && !busy && running == null);
+        importButton.setEnabled(supported && !busy && running == null);
+        dataButton.setEnabled(!busy && !thisRunning);
+        freeButton.setEnabled(!busy && !thisRunning);
+        windowedBox.setEnabled(!thisRunning);
+        muteBox.setEnabled(!thisRunning);
+        startButton.setEnabled(supported && !busy && running == null && check.ok);
+        stopButton.setEnabled(thisRunning);
+        profileBox.setEnabled(!busy);
+        uploadButton.setEnabled(cloud && !busy);
+        pullButton.setEnabled(cloud && !busy && !thisRunning);
+        revalidate();
+        repaint();
+    }
+
+    private static String parentText(Path p) {
+        Path parent = p.toAbsolutePath().getParent();
+        return parent == null ? "" : "（" + parent + "）";
+    }
+
+    private void setBusy(boolean b) {
+        busy = b;
+        refresh();
+    }
+
+    private Net.Progress progress(String what) {
+        return (done, total) -> SwingUtilities.invokeLater(() -> {
+            if (!disposed && busy) { // 工作結束後才到的進度不蓋掉結果
+                status(what + " " + sizeText(done, total));
+            }
+        });
+    }
+
+    static String sizeText(long done, long total) {
+        double mb = done / 1048576.0;
+        if (total > 0) {
+            return String.format(Locale.ROOT, "%d%%（%.1f／%.1f MB）", done * 100 / total, mb, total / 1048576.0);
+        }
+        return String.format(Locale.ROOT, "%.1f MB", mb);
+    }
+
+    static String message(Throwable t) {
+        Throwable c = t;
+        while (c.getCause() != null && (c.getMessage() == null || c.getMessage().isEmpty())) {
+            c = c.getCause();
+        }
+        String m = c.getMessage();
+        return m == null || m.isEmpty() ? c.getClass().getSimpleName() : m;
+    }
+
+    // ---- 引擎 ----
+
+    /** 下載（或重新下載）引擎；{@code thenStart} 為 true 時裝好就接著啟動。 */
+    void downloadEngine(boolean thenStart) {
+        NativeGameDescriptor g = game;
+        if (busy || running != null) {
+            return;
+        }
+        setBusy(true);
+        status("正在取得 " + g.engineName() + " 最新版本…");
+        Net.Progress p = progress("正在下載 " + g.engineName() + "…");
+        background.run(() -> installer.install(g, p), exe -> {
+            setBusy(false);
+            List<String> notes = installer.notes();
+            String ver = installer.installedVersion(g);
+            log.accept("經典遊戲：已安裝 " + g.engineName() + " " + ver + " → " + exe);
+            status(g.engineName() + (ver.isEmpty() || "latest".equals(ver) ? "" : " " + ver) + " 已就緒"
+                    + (notes.isEmpty() ? "" : "；" + notes.get(0)));
+            if (thenStart) {
+                start();
+            }
+        }, err -> {
+            setBusy(false);
+            log.accept("經典遊戲：下載 " + g.engineName() + " 失敗：" + message(err));
+            status("下載引擎失敗：" + message(err) + "（可改用「匯入引擎檔…」）");
+        });
+    }
+
+    /** 從本機的引擎壓縮檔安裝（使用者自己按才開選檔視窗）。 */
+    void importEngine() {
+        if (busy || running != null) {
+            return;
+        }
+        JFileChooser fc = new JFileChooser();
+        fc.setDialogTitle("選擇 " + game.engineName() + " 引擎壓縮檔");
+        fc.setFileFilter(new FileNameExtensionFilter("引擎壓縮檔（zip、dmg、tar.xz）", "zip", "dmg", "xz", "gz", "tgz", "7z"));
+        if (fc.showOpenDialog(this) != JFileChooser.APPROVE_OPTION || fc.getSelectedFile() == null) {
+            return;
+        }
+        importEngine(fc.getSelectedFile().toPath());
+    }
+
+    void importEngine(Path archive) {
+        NativeGameDescriptor g = game;
+        setBusy(true);
+        status("正在安裝 " + archive.getFileName() + "…");
+        background.run(() -> installer.installArchive(g, archive, "匯入", archive.getFileName().toString()), exe -> {
+            setBusy(false);
+            log.accept("經典遊戲：已從 " + archive + " 安裝 " + g.engineName());
+            List<String> notes = installer.notes();
+            status(g.engineName() + " 已就緒" + (notes.isEmpty() ? "" : "；" + notes.get(0)));
+        }, err -> {
+            setBusy(false);
+            status("安裝引擎失敗：" + message(err));
+        });
+    }
+
+    // ---- 遊戲資料 ----
+
+    void chooseData() {
+        JFileChooser fc = new JFileChooser();
+        Path cur = dataPath();
+        if (cur != null && cur.toAbsolutePath().getParent() != null) {
+            fc.setCurrentDirectory(cur.toAbsolutePath().getParent().toFile());
+        }
+        if (game.dataKind() == NativeGameDescriptor.DataKind.DIRECTORY) {
+            fc.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+        }
+        fc.setDialogTitle(game.dataButtonText().replace("…", ""));
+        if (fc.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        File f = fc.getSelectedFile();
+        if (f != null) {
+            setData(f.toPath());
+        }
+    }
+
+    /** 記住資料路徑（就算檢查沒過也記，狀態列說明哪裡不對）。 */
+    void setData(Path data) {
+        putString(game.id() + ".data", data.toAbsolutePath().toString());
+        DataCheck c = game.checkData(data);
+        status(c.ok ? "已選擇" + c.message + "：" + data.getFileName() : c.message);
+        refresh();
+    }
+
+    void downloadFreeData() {
+        NativeGameDescriptor g = game;
+        FreeData free = g.freeData();
+        if (free == null || busy) {
+            return;
+        }
+        setBusy(true);
+        status("正在下載" + free.label + "…");
+        Path home = installer.gameHome(g);
+        background.run(() -> FreeDataDownloader.download(home, free, net, progress("正在下載 " + free.fileName + "…")),
+                path -> {
+                    setBusy(false);
+                    log.accept("經典遊戲：已下載 " + path);
+                    if (game == g) {
+                        Path cur = dataPath();
+                        if (cur == null || !g.checkData(cur).ok
+                                || cur.getFileName().toString().equalsIgnoreCase(free.fileName)) {
+                            putString(g.id() + ".data", path.toAbsolutePath().toString());
+                            status("已下載並選用" + free.label);
+                        } else {
+                            status("已下載" + free.label + "（目前仍使用你選的完整版資料）");
+                        }
+                    }
+                    refresh();
+                }, err -> {
+                    setBusy(false);
+                    status("下載試玩版資料失敗：" + message(err));
+                });
+    }
+
+    // ---- 啟動／停止 ----
+
+    void start() {
+        NativeGameDescriptor g = game;
+        if (busy || running != null || g == null) {
+            return;
+        }
+        Path data = dataPath();
+        DataCheck check = g.checkData(data);
+        if (!check.ok) {
+            status(check.message);
+            return;
+        }
+        Path exe = installer.executable(g);
+        if (exe == null) {
+            if (g.assetPatterns(installer.platform()).isEmpty()) {
+                status(g.engineName() + " 目前不支援 " + installer.platform().label);
+                return;
+            }
+            status("第一次啟動，先下載 " + g.engineName() + "…");
+            downloadEngine(true);
+            return;
+        }
+        LaunchContext ctx = new LaunchContext(installer.platform(), exe, installer.gameHome(g), data, check,
+                windowedBox.isSelected(), muteBox.isSelected());
+        setBusy(true);
+        status("正在啟動《" + g.title() + "》…");
+        Path logFile = dataDir.resolve("logs").resolve(g.id() + ".log");
+        background.run(() -> {
+            List<String> problems = g.preflight(ctx, runner);
+            if (!problems.isEmpty()) {
+                throw new IOException(String.join("；", problems));
+            }
+            g.prepare(ctx);
+            List<String> cmd = g.command(ctx);
+            log.accept("經典遊戲：啟動 " + String.join(" ", cmd));
+            return GameProcess.start(launcher, cmd, exe.getParent(), logFile,
+                    (proc, code) -> SwingUtilities.invokeLater(() -> onExit(g, proc, code)));
+        }, proc -> {
+            busy = false;
+            if (!proc.hasExited()) {
+                running = proc;
+                runningGame = g;
+                status("《" + g.title() + "》已開在獨立視窗" + (ctx.muted ? "（靜音）" : ""));
+            }
+            refresh();
+        }, err -> {
+            setBusy(false);
+            log.accept("經典遊戲：啟動失敗：" + message(err));
+            status("無法啟動：" + message(err));
+        });
+    }
+
+    void stop() {
+        GameProcess p = running;
+        if (p == null) {
+            return;
+        }
+        status("正在結束遊戲…");
+        stopButton.setEnabled(false);
+        background.run(() -> {
+            p.stop();
+            return null;
+        }, v -> { }, err -> status("結束遊戲失敗：" + message(err)));
+    }
+
+    /** 遊戲結束（事件緒）：更新狀態，存檔有變就自動上傳。 */
+    void onExit(NativeGameDescriptor g, GameProcess p, int code) {
+        boolean stopped = p.stopRequested();
+        if (running == p) {
+            running = null;
+            runningGame = null;
+        }
+        if (disposed) {
+            return;
+        }
+        log.accept("經典遊戲：《" + g.title() + "》結束（代碼 " + code + "）");
+        status(stopped ? "遊戲已停止" : code == 0 ? "遊戲已結束"
+                : "遊戲異常結束（代碼 " + code + "），詳細記錄在 " + dataDir.resolve("logs").resolve(g.id() + ".log"));
+        refresh();
+        if (game == g) {
+            upload(true);
+        }
+    }
+
+    // ---- 雲端存檔 ----
+
+    static int slotIndex(String saved) {
+        if (saved != null) {
+            String t = saved.trim();
+            for (int i = 0; i < SLOT_KEYS.length; i++) {
+                if (SLOT_KEYS[i].equals(t) || SLOT_LABELS[i].equals(t)) {
+                    return i;
+                }
+            }
+        }
+        return 0;
+    }
+
+    String profileName() {
+        int i = profileBox.getSelectedIndex();
+        return SLOT_KEYS[i < 0 || i >= SLOT_KEYS.length ? 0 : i];
+    }
+
+    String profileLabelText() {
+        int i = profileBox.getSelectedIndex();
+        return SLOT_LABELS[i < 0 || i >= SLOT_LABELS.length ? 0 : i];
+    }
+
+    private void profileChanged() {
+        String name = profileName();
+        if (name.equals(savedProfile)) {
+            return;
+        }
+        savedProfile = name;
+        putString(KEY_PROFILE, name);
+        status("存檔槽：" + profileLabelText());
+        refresh();
+    }
+
+    /** 本機同步紀錄的鍵：存檔槽＋遊戲的雲端代號。 */
+    String syncKey(NativeGameDescriptor g) {
+        return SaveRemote.profileKey(profileName()) + "/" + g.cloudSlot();
+    }
+
+    private void rememberSync(String key, String localSha, String remoteSha) {
+        if (settings == null) {
+            return;
+        }
+        try {
+            Map<String, String> m = new LinkedHashMap<>();
+            m.put(KEY_CLOUD_LOCAL + key, localSha == null ? "" : localSha);
+            m.put(KEY_CLOUD_REMOTE + key, remoteSha == null ? "" : remoteSha);
+            settings.putAll(m);
+        } catch (IOException e) {
+            log.accept("經典遊戲：記不住雲端同步狀態：" + e.getMessage());
+        }
+    }
+
+    /**
+     * 上傳存檔。{@code auto}（遊戲結束時）：沒變就不傳；雲端在上次同步後被別台電腦改過就不覆蓋；沒開雲端時完全不出聲。
+     */
+    void upload(boolean auto) {
+        NativeGameDescriptor g = game;
+        if (busy || !remote.available()) {
+            if (!auto) {
+                status(busy ? "正在處理其他工作…" : TIP_CLOUD_OFF);
+            }
+            return;
+        }
+        String key = syncKey(g);
+        String slot = g.cloudSlot();
+        SaveRemote r = remote.forProfile(profileName());
+        String label = profileLabelText();
+        Path saves = g.saveDir(installer.gameHome(g));
+        String lastLocal = setting(KEY_CLOUD_LOCAL + key);
+        String lastRemote = setting(KEY_CLOUD_REMOTE + key);
+        if (!auto) {
+            status("正在整理存檔…");
+        }
+        setBusy(true);
+        background.run(() -> {
+            byte[] zip = SaveBundle.bundle(saves, g::isSaveFile);
+            if (zip == null) {
+                return auto ? null : "還沒有存檔可以上傳";
+            }
+            String localSha = SaveBundle.sha256(zip);
+            if (auto) {
+                if (localSha.equals(lastLocal)) {
+                    return null;
+                }
+                SaveRemote.Meta cloud = r.info(slot);
+                if (cloud != null && !cloud.sha256.equals(lastRemote) && !cloud.sha256.equals(localSha)) {
+                    return "雲端「" + label + "」有其他電腦的新存檔，未自動上傳（可手動按「上傳存檔」或「下載存檔」）";
+                }
+            }
+            SaveRemote.Meta m = r.upload(slot, zip);
+            rememberSync(key, localSha, m.sha256);
+            log.accept("經典遊戲：已上傳 " + g.engineName() + " 存檔到 " + label + "（" + zip.length + " bytes）");
+            return "存檔已上傳到「" + label + "」";
+        }, msg -> {
+            setBusy(false);
+            if (msg != null) {
+                status(msg);
+            }
+        }, err -> {
+            setBusy(false);
+            status(err instanceof SaveBundle.TooLarge ? err.getMessage() : "雲端同步失敗：" + message(err));
+        });
+    }
+
+    /** 下載雲端存檔還原到存檔資料夾（會被覆蓋的檔案先備份）。遊戲執行中不能下載。 */
+    void pull() {
+        NativeGameDescriptor g = game;
+        if (busy || !remote.available() || (running != null && runningGame == g)) {
+            status(running != null ? "請先停止遊戲再下載存檔" : busy ? "正在處理其他工作…" : TIP_CLOUD_OFF);
+            return;
+        }
+        String key = syncKey(g);
+        String slot = g.cloudSlot();
+        SaveRemote r = remote.forProfile(profileName());
+        String label = profileLabelText();
+        Path saves = g.saveDir(installer.gameHome(g));
+        Path backups = dataDir.resolve("save-backups").resolve(g.id());
+        setBusy(true);
+        status("正在下載存檔…");
+        background.run(() -> {
+            byte[] zip = r.download(slot);
+            if (zip == null) {
+                return "「" + label + "」還沒有 " + g.title() + " 的存檔";
+            }
+            List<String> names = SaveBundle.restore(zip, saves, g::isSaveFile, backups);
+            byte[] now = SaveBundle.bundle(saves, g::isSaveFile);
+            rememberSync(key, now == null ? "" : SaveBundle.sha256(now), SaveBundle.sha256(zip));
+            log.accept("經典遊戲：已從 " + label + " 還原 " + names.size() + " 個存檔");
+            return "已從「" + label + "」還原 " + names.size() + " 個存檔";
+        }, msg -> {
+            setBusy(false);
+            status(msg);
+        }, err -> {
+            setBusy(false);
+            status("雲端同步失敗：" + message(err));
+        });
+    }
+
+    /** 外掛停止：不再更新畫面；遊戲視窗保留（不強制關閉，避免沒存到的進度不見）。 */
+    void dispose() {
+        disposed = true;
+        if (running != null) {
+            log.accept("經典遊戲：外掛停止，遊戲視窗保留執行");
+        }
+    }
+}
