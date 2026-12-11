@@ -30,6 +30,8 @@ public class AnimeShellHiddenPluginTest {
             tabs.addTab("t" + i, new JPanel());
         }
         AnimeShell shell = new AnimeShell(null, tabs);
+        // #1676 之前「定時」「好友傳檔」固定在底部列；這裡驗證的是隱藏邏輯，所以先把兩者釘上去。
+        shell.setPinnedPluginIds(Set.of(PluginIds.SCHEDULE, PluginIds.PEER_TRANSFER));
         shell.setExtraNavItems(List.of(new AnimeShell.ExtraNavItem(
                 TaiwanIdPlugin.ID, TaiwanIdPlugin.NAV_LABEL, TaiwanIdPlugin.TOOLTIP,
                 TaiwanIdPlugin.NAV_ICON, 4)));
@@ -45,7 +47,7 @@ public class AnimeShellHiddenPluginTest {
                 sb.append(',');
             }
             int id = shell.navIdForSlotForTests(slot);
-            sb.append(id < AnimeShell.navCount() ? AnimeShell.navLabel(id) : "工具");
+            sb.append(shell.navLabelForSlotForTests(slot));
         }
         return sb.toString();
     }
@@ -106,6 +108,7 @@ public class AnimeShellHiddenPluginTest {
                 tabs.addTab("t" + i, new JPanel());
             }
             AnimeShell shell = new AnimeShell(null, tabs);
+            shell.setPinnedPluginIds(Set.of(PluginIds.SCHEDULE, PluginIds.PEER_TRANSFER));
             shell.setHiddenPluginIds(Set.of(TaiwanIdPlugin.ID, PluginIds.SCHEDULE));
             shell.setExtraNavItems(List.of(new AnimeShell.ExtraNavItem(
                     TaiwanIdPlugin.ID, TaiwanIdPlugin.NAV_LABEL, "", TaiwanIdPlugin.NAV_ICON, 4)));

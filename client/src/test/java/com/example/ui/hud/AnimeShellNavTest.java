@@ -20,6 +20,13 @@ import static org.junit.Assert.fail;
 
 public class AnimeShellNavTest {
 
+    /** #1676 之前「定時」「好友傳檔」固定在底部列；這些測試要驗的是底部列本身，所以先把兩者釘上去。 */
+    private static AnimeShell pinCore(AnimeShell shell) {
+        shell.setPinnedPluginIds(java.util.Set.of(
+                com.example.plugin.host.PluginIds.SCHEDULE, com.example.plugin.host.PluginIds.PEER_TRANSFER));
+        return shell;
+    }
+
     @Test
     public void iconTabsKeepTabIndexes() {
         assertEquals(5, AnimeShell.navCount());
@@ -68,7 +75,7 @@ public class AnimeShellNavTest {
 
     @Test
     public void navIconsExposeTooltips() {
-        AnimeShell shell = new AnimeShell(null, new JTabbedPane());
+        AnimeShell shell = pinCore(new AnimeShell(null, new JTabbedPane()));
         shell.setSize(ShellDimensions.DEFAULT_WIDTH, ShellDimensions.DEFAULT_HEIGHT);
         shell.doLayout();
         int slots = shell.visibleNavSlotCountForTests();
@@ -140,7 +147,7 @@ public class AnimeShellNavTest {
         for (int i = 0; i < 4; i++) {
             tabs.addTab("", new javax.swing.JPanel());
         }
-        AnimeShell shell = new AnimeShell(null, tabs);
+        AnimeShell shell = pinCore(new AnimeShell(null, tabs));
         shell.setCheckInUiVisible(false);
         assertEquals(4, shell.visibleNavSlotCountForTests());
         assertEquals("好友傳檔", AnimeShell.navLabel(shell.navIdForSlotForTests(1)));
@@ -156,7 +163,7 @@ public class AnimeShellNavTest {
         for (int i = 0; i < 5; i++) {
             tabs.addTab("", new javax.swing.JPanel());
         }
-        AnimeShell shell = new AnimeShell(null, tabs);
+        AnimeShell shell = pinCore(new AnimeShell(null, tabs));
         assertEquals(5, shell.visibleNavSlotCountForTests());
         assertEquals("日誌", AnimeShell.navLabel(shell.navIdForSlotForTests(3)));
         assertEquals("設定", AnimeShell.navLabel(shell.navIdForSlotForTests(4)));
@@ -173,7 +180,7 @@ public class AnimeShellNavTest {
         try {
             g.setFont(com.example.ui.UiFonts.chinesePlain(11));
             FontMetrics fm = g.getFontMetrics();
-            AnimeShell shell = new AnimeShell(null, new JTabbedPane());
+            AnimeShell shell = pinCore(new AnimeShell(null, new JTabbedPane()));
             int slots = shell.visibleNavSlotCountForTests();
             int slotW = Math.max(36, ShellDimensions.MIN_WIDTH / slots);
             for (int slot = 0; slot < slots; slot++) {

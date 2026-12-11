@@ -117,6 +117,8 @@ public class App extends JFrame {
     private PluginTabs pluginTabs;
     /** 該有卻沒有分頁的核心功能外掛（排程、好友與傳檔），底部入口要藏起來。 */
     private final Set<String> missingFeatureTabs = new LinkedHashSet<>();
+    /** #1676 使用者勾了「放底部列」的外掛 id（預設空：全部收在「工具」頁）。 */
+    private final Set<String> pinnedNavPluginIds = new LinkedHashSet<>();
     private PluginContext pluginContext;
     private boolean serverHistoryMenuBound;
     private boolean clientIdHistoryMenuBound;
@@ -646,6 +648,7 @@ public class App extends JFrame {
         shell = new AnimeShell(schedulerService, tabs);
         shell.setExtraNavItems(PluginNavBinder.bind(pluginTabs, pluginManager));
         shell.setHiddenPluginIds(hiddenNavIds());
+        shell.setPinnedPluginIds(pinnedNavPluginIds);
         shell.setManagePluginsHandler(this::showPluginSettings);
         shell.setHomeActions(new AnimeShell.HomeActions() {
             @Override
@@ -840,6 +843,8 @@ public class App extends JFrame {
      */
     private void wirePluginSettingsPanel(ExternalPluginLoader.Result external) {
         com.example.ui.PluginSettingsPanel panel = serverRefs.pluginSettingsPanel;
+        panel.setPinnedPluginIds(pinnedNavPluginIds);
+        panel.setPinHandler(this::onPluginPinToggled);
         panel.setCheckUpdateHandler(() -> checkPluginUpdates(panel, external));
         panel.setUpdateHandler(id -> updatePlugins(panel, external, List.of(id)));
         panel.setUpdateAllHandler(() -> updatePlugins(panel, external, panel.pluginUpdateIds()));
@@ -1159,9 +1164,29 @@ public class App extends JFrame {
         saveCloudConfig();
     }
 
-    /** 啟動時套用設定檔裡的停用清單（不觸發存檔）。 */
+    /** #1676 「設定 → 外掛」勾選或取消「放底部列」：立刻重排底部列與「工具」頁並存檔。 */
+    private void onPluginPinToggled(String pluginId, boolean pinned) {
+        if (pinned) {
+            pinnedNavPluginIds.add(pluginId);
+        } else {
+            pinnedNavPluginIds.remove(pluginId);
+        }
+        if (shell != null) {
+            shell.setPinnedPluginIds(pinnedNavPluginIds);
+        }
+        saveCloudConfig();
+    }
+
+    /** 啟動時套用設定檔裡的停用與底部列清單（不觸發存檔）。 */
     private void applyPluginSelection(ConfigPersistenceService.CloudConfig config) {
         pluginManager.setDisabledIds(config == null ? null : config.disabledPlugins);
+        pinnedNavPluginIds.clear();
+        if (config != null && config.pinnedNavPluginIds != null) {
+            pinnedNavPluginIds.addAll(config.pinnedNavPluginIds);
+        }
+        if (serverRefs.pluginSettingsPanel != null) {
+            serverRefs.pluginSettingsPanel.setPinnedPluginIds(pinnedNavPluginIds);
+        }
         pluginPreferencesApplied = true;
         if (serverRefs.pluginSettingsPanel != null) {
             for (String id : serverRefs.pluginSettingsPanel.pluginIds()) {
@@ -1170,6 +1195,7 @@ public class App extends JFrame {
         }
         if (shell != null) {
             shell.setHiddenPluginIds(hiddenNavIds());
+            shell.setPinnedPluginIds(pinnedNavPluginIds);
         }
     }
 
@@ -1758,6 +1784,7 @@ public class App extends JFrame {
         }
         if (pluginPreferencesApplied) {
             config.disabledPlugins = new ArrayList<>(pluginManager.disabledIds());
+            config.pinnedNavPluginIds = new ArrayList<>(pinnedNavPluginIds);
         }
         configPersistenceService.saveConfig(config, null);
     }

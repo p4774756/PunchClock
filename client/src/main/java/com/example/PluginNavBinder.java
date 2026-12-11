@@ -7,6 +7,7 @@ import com.example.plugin.host.PluginIds;
 import com.example.ui.hud.AnimeShell;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -28,6 +29,27 @@ public final class PluginNavBinder {
 
     public static boolean isCoreTab(String id) {
         return id != null && CORE_TAB_IDS.contains(id);
+    }
+
+    /**
+     * #1676 可以在「設定 → 外掛」勾「放底部列」的外掛 id：已載入、有分頁畫面的外掛（含定時、好友傳檔），
+     * 不含設定與日誌，也不含沒有分頁的背景外掛。
+     */
+    public static Set<String> pinnableIds(PluginTabs tabs, PluginManager manager) {
+        Set<String> ids = new LinkedHashSet<>();
+        if (tabs == null) {
+            return ids;
+        }
+        for (PluginTabs.Entry entry : tabs.entries()) {
+            if (PluginTabs.SETTINGS_ID.equals(entry.id()) || PluginTabs.LOG_ID.equals(entry.id())) {
+                continue;
+            }
+            SysHelperPlugin plugin = manager == null ? null : manager.find(entry.id());
+            if (plugin != null && PluginManager.hasTab(plugin)) {
+                ids.add(entry.id());
+            }
+        }
+        return ids;
     }
 
     public static List<AnimeShell.ExtraNavItem> bind(PluginTabs tabs, PluginManager manager) {

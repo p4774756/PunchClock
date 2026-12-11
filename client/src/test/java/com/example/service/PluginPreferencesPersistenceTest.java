@@ -91,4 +91,56 @@ public class PluginPreferencesPersistenceTest {
         assertTrue(loaded.dockIconSwimsuit);
         assertEquals(Arrays.asList("taiwan-id"), loaded.disabledPlugins);
     }
+
+    // ---- #1676 「放底部列」的外掛 ----
+
+    @Test
+    public void defaultsToNothingPinnedSoEveryPluginLivesInTools() {
+        ConfigPersistenceService.CloudConfig config = service.loadConfig(null);
+        assertNotNull(config.pinnedNavPluginIds);
+        assertTrue(config.pinnedNavPluginIds.isEmpty());
+    }
+
+    @Test
+    public void roundTripsPinnedPluginIds() {
+        ConfigPersistenceService.CloudConfig config = service.loadConfig(null);
+        config.pinnedNavPluginIds = new ArrayList<>(Arrays.asList("quote", "peer-transfer"));
+        config.disabledPlugins = new ArrayList<>(Arrays.asList("taiwan-id"));
+        service.saveConfig(config, null);
+
+        ConfigPersistenceService.CloudConfig loaded = new ConfigPersistenceService(configFile).loadConfig(null);
+        assertEquals(Arrays.asList("peer-transfer", "quote"), loaded.pinnedNavPluginIds);
+        assertEquals("兩份清單互不影響", Arrays.asList("taiwan-id"), loaded.disabledPlugins);
+    }
+
+    @Test
+    public void unpinningEverythingPersistsAnEmptyList() {
+        ConfigPersistenceService.CloudConfig config = service.loadConfig(null);
+        config.pinnedNavPluginIds = new ArrayList<>(Arrays.asList("quote"));
+        service.saveConfig(config, null);
+        config.pinnedNavPluginIds = new ArrayList<>();
+        service.saveConfig(config, null);
+        assertTrue(new ConfigPersistenceService(configFile).loadConfig(null).pinnedNavPluginIds.isEmpty());
+    }
+
+    @Test
+    public void legacyConfigWithoutPinnedFieldLoadsWithNothingPinned() throws Exception {
+        Files.writeString(configFile,
+                "{\"serverUrl\":\"http://localhost:3000\",\"clientId\":\"x\",\"disabledPlugins\":[\"quote\"]}");
+        ConfigPersistenceService.CloudConfig config = service.loadConfig(null);
+        assertNotNull(config.pinnedNavPluginIds);
+        assertTrue(config.pinnedNavPluginIds.isEmpty());
+        assertEquals(Arrays.asList("quote"), config.disabledPlugins);
+        assertEquals("x", config.clientId);
+    }
+
+    @Test
+    public void pinnedNullBlankAndDuplicateEntriesAreCleaned() throws Exception {
+        Files.writeString(configFile,
+                "{\"pinnedNavPluginIds\":[\"quote\",\"\",\"  \",null,\"quote\",\" git-tools \"]}");
+        assertEquals(Arrays.asList("git-tools", "quote"), service.loadConfig(null).pinnedNavPluginIds);
+
+        Files.writeString(configFile, "{\"pinnedNavPluginIds\":null}");
+        assertTrue(service.loadConfig(null).pinnedNavPluginIds.isEmpty());
+    }
 }

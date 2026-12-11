@@ -37,6 +37,9 @@ public class AnimeShellPluginNavTest {
                 tabs.addTab("t" + i, new JPanel());
             }
             AnimeShell shell = new AnimeShell(null, tabs);
+            // #1676 之前「定時」「好友傳檔」固定在底部列；這裡驗證工具頁籤與卡片，所以先把兩者釘上去。
+            shell.setPinnedPluginIds(java.util.Set.of(
+                    com.example.plugin.host.PluginIds.SCHEDULE, com.example.plugin.host.PluginIds.PEER_TRANSFER));
             shell.setSize(ShellDimensions.DEFAULT_WIDTH, ShellDimensions.DEFAULT_HEIGHT);
             shell.doLayout();
             assertEquals(5, AnimeShell.navCount());
@@ -120,6 +123,9 @@ public class AnimeShellPluginNavTest {
                 tabs.addTab("t" + i, new JPanel());
             }
             AnimeShell shell = new AnimeShell(null, tabs);
+            // #1676 之前「定時」「好友傳檔」固定在底部列；這裡驗證工具頁籤與卡片，所以先把兩者釘上去。
+            shell.setPinnedPluginIds(java.util.Set.of(
+                    com.example.plugin.host.PluginIds.SCHEDULE, com.example.plugin.host.PluginIds.PEER_TRANSFER));
             shell.setExtraNavItems(List.of(new AnimeShell.ExtraNavItem(
                     TaiwanIdPlugin.ID, TaiwanIdPlugin.NAV_LABEL, "", TaiwanIdPlugin.NAV_ICON, 4)));
             shell.setSize(ShellDimensions.DEFAULT_WIDTH, ShellDimensions.DEFAULT_HEIGHT);
@@ -170,6 +176,9 @@ public class AnimeShellPluginNavTest {
                 tabs.addTab("t" + i, new JPanel());
             }
             AnimeShell shell = new AnimeShell(null, tabs);
+            // #1676 之前「定時」「好友傳檔」固定在底部列；這裡驗證工具頁籤與卡片，所以先把兩者釘上去。
+            shell.setPinnedPluginIds(java.util.Set.of(
+                    com.example.plugin.host.PluginIds.SCHEDULE, com.example.plugin.host.PluginIds.PEER_TRANSFER));
             shell.setExtraNavItems(List.of(new AnimeShell.ExtraNavItem(
                     TaiwanIdPlugin.ID, TaiwanIdPlugin.NAV_LABEL, "", TaiwanIdPlugin.NAV_ICON, 4)));
             assertEquals(6, shell.visibleNavSlotCountForTests());
@@ -220,6 +229,9 @@ public class AnimeShellPluginNavTest {
                 g.setFont(com.example.ui.UiFonts.chinesePlain(11));
                 FontMetrics fm = g.getFontMetrics();
                 AnimeShell shell = new AnimeShell(null, new JTabbedPane());
+                // #1676 之前「定時」「好友傳檔」固定在底部列；這裡驗證工具頁籤與卡片，所以先把兩者釘上去。
+                shell.setPinnedPluginIds(java.util.Set.of(
+                        com.example.plugin.host.PluginIds.SCHEDULE, com.example.plugin.host.PluginIds.PEER_TRANSFER));
                 shell.setExtraNavItems(List.of(new AnimeShell.ExtraNavItem(
                         TaiwanIdPlugin.ID, TaiwanIdPlugin.NAV_LABEL, TaiwanIdPlugin.TOOLTIP,
                         TaiwanIdPlugin.NAV_ICON, 4)));
