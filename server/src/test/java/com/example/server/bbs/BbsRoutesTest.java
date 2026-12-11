@@ -125,11 +125,11 @@ public class BbsRoutesTest {
         Client c = Client.connect(url);
         c.await("歡迎光臨");
         c.text("admin\r");
-        c.await("請輸入管理密碼");
+        c.await("站長密碼驗證");
         c.text(server.adminPassword() + "\r");
         String boards = c.await("站長登入成功");
         assertNotNull(boards);
-        assertTrue(String.join("\n", BbsTestSupport.rows(boards)).contains("(a)新增看板"));
+        assertTrue(String.join("\n", BbsTestSupport.rows(boards)).contains("(a)新增 (e)編輯 (d)刪除 (u/j)排序"));
         c.ws.abort();
     }
 }

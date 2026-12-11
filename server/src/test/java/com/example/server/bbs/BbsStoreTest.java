@@ -169,6 +169,71 @@ public class BbsStoreTest {
         assertEquals("好歌推薦", again.board("Music").description);
     }
 
+    private static List<String> names(BbsStore s) {
+        List<String> out = new java.util.ArrayList<>();
+        for (BbsStore.Board b : s.boards()) {
+            out.add(b.name);
+        }
+        return out;
+    }
+
+    @Test
+    public void deleteBoardRemovesBoardAndPostFileAndPersists() throws Exception {
+        Path dir = tmp.newFolder("bbs").toPath();
+        BbsStore s = store(dir);
+        s.addPost("Dev", "a", "標題", "內容", "x1");
+        Path file = dir.resolve("board-dev.json");
+        assertTrue(Files.isRegularFile(file));
+        int total = s.totalPosts();
+        s.deleteBoard("dev");
+        assertEquals(java.util.Arrays.asList("Talk", "Body", "Test"), names(s));
+        assertNull(s.board("Dev"));
+        assertFalse("文章檔一併刪除", Files.exists(file));
+        assertEquals(total - 1, s.totalPosts());
+        assertTrue(s.posts("Dev").isEmpty());
+        expect(() -> s.addPost("Dev", "a", "t", "b", "x2"), "看板不存在");
+        expect(() -> s.deleteBoard("Dev"), "看板不存在");
+        BbsStore again = store(dir);
+        assertEquals(java.util.Arrays.asList("Talk", "Body", "Test"), names(again));
+        // 刪掉再用同名重建，不會帶回舊文章
+        again.addBoard("Dev", "新工程師", "重建");
+        assertEquals(0, again.postCount("Dev"));
+        assertEquals(0, store(dir).postCount("Dev"));
+    }
+
+    @Test
+    public void deleteBoardKeepsLastBoard() throws Exception {
+        Path dir = tmp.newFolder("bbs").toPath();
+        BbsStore s = store(dir);
+        s.deleteBoard("Talk");
+        s.deleteBoard("Dev");
+        s.deleteBoard("Body");
+        expect(() -> s.deleteBoard("Test"), "至少要保留一個看板");
+        assertEquals(java.util.Arrays.asList("Test"), names(s));
+        assertEquals(java.util.Arrays.asList("Test"), names(store(dir)));
+    }
+
+    @Test
+    public void moveBoardSwapsPersistsAndStopsAtEdges() throws Exception {
+        Path dir = tmp.newFolder("bbs").toPath();
+        BbsStore s = store(dir);
+        assertEquals(0, s.moveBoard("Talk", -1));
+        assertEquals(java.util.Arrays.asList("Talk", "Dev", "Body", "Test"), names(s));
+        assertEquals(0, s.moveBoard("dev", -1));
+        assertEquals(java.util.Arrays.asList("Dev", "Talk", "Body", "Test"), names(s));
+        assertEquals(java.util.Arrays.asList("Dev", "Talk", "Body", "Test"), names(store(dir)));
+        assertEquals(2, s.moveBoard("Talk", 1));
+        assertEquals(java.util.Arrays.asList("Dev", "Body", "Talk", "Test"), names(s));
+        assertEquals(3, s.moveBoard("Talk", 1));
+        assertEquals("已在最下面不再移動", 3, s.moveBoard("Talk", 1));
+        assertEquals(java.util.Arrays.asList("Dev", "Body", "Test", "Talk"), names(store(dir)));
+        expect(() -> s.moveBoard("Nope", 1), "看板不存在");
+        // 移動不影響文章
+        s.addPost("Talk", "a", "標題", "內容", "x1");
+        s.moveBoard("Talk", -2);
+        assertEquals(1, store(dir).postCount("Talk"));
+    }
+
     private interface Action {
         void run() throws Exception;
     }

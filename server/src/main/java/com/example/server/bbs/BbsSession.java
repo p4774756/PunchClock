@@ -58,7 +58,7 @@ public final class BbsSession {
 
     enum State {
         NICK, PASSWORD, BOARDS, POSTS, READ, TITLE, BODY, PUSH_TYPE, PUSH_TEXT,
-        CONFIRM_DELETE, CONFIRM_LEAVE, BOARD_NAME, BOARD_TITLE, BOARD_DESC, BYE
+        CONFIRM_DELETE, CONFIRM_BOARD_DELETE, CONFIRM_LEAVE, BOARD_NAME, BOARD_TITLE, BOARD_DESC, BYE
     }
 
     private static final ZoneId ZONE = ZoneId.of("Asia/Taipei");
@@ -111,6 +111,8 @@ public final class BbsSession {
     private String newBoardName;
     private String newBoardTitle;
     private boolean editingBoard;
+    /** 等待站長確認刪除的看板名（#1683）。 */
+    private String boardToDelete;
 
     public BbsSession(BbsStore store, IntSupplier online, AdminAuth auth, String source, Sink sink) {
         this(store, online, auth, source, sink, System::currentTimeMillis);
@@ -192,9 +194,12 @@ public final class BbsSession {
         if (k.isCtrl('l')) {
             return; // 重畫
         }
+        if (boardGone()) {
+            return;
+        }
         if (!(state == State.PUSH_TEXT || state == State.PUSH_TYPE)) {
             // 提示訊息顯示到下一個按鍵為止（推文流程自己管）
-            if (state != State.CONFIRM_DELETE && state != State.CONFIRM_LEAVE) {
+            if (state != State.CONFIRM_DELETE && state != State.CONFIRM_LEAVE && state != State.CONFIRM_BOARD_DELETE) {
                 clearMessage();
             }
         }
@@ -231,6 +236,9 @@ public final class BbsSession {
                 break;
             case CONFIRM_LEAVE:
                 confirmLeaveKey(k);
+                break;
+            case CONFIRM_BOARD_DELETE:
+                confirmBoardDeleteKey(k);
                 break;
             case BOARD_NAME:
             case BOARD_TITLE:
@@ -291,21 +299,33 @@ public final class BbsSession {
     private void passwordKey(Key k) {
         if (k.kind == Kind.ESC) {
             input.setLength(0);
+            clearMessage();
             state = State.NICK;
             return;
         }
         if (k.kind == Kind.ENTER) {
             String pw = input.toString();
             input.setLength(0);
+            int wait = auth == null ? 0 : auth.lockedSeconds(source);
+            if (wait > 0) {
+                // 鎖定中不再驗證（避免延長鎖定），也不離開密碼畫面，密碼絕不會被當成暱稱（#1682）
+                error("登入失敗次數過多，請 " + wait + " 秒後再試（Esc 返回暱稱輸入）");
+                return;
+            }
             boolean ok = auth != null && auth.check(pw, source);
             if (ok) {
                 admin = true;
                 nickname = ADMIN_NAME;
                 enterBoards();
-                info("站長登入成功（a 新增看板、e 編輯看板；文章列表 d 刪文、t 置頂）");
+                info("站長登入成功（a 新增 e 編輯 d 刪除 u/j 排序看板；文章列表 d 刪文、t 置頂）");
             } else {
-                state = State.NICK;
-                error("密碼錯誤");
+                int locked = auth == null ? 0 : auth.lockedSeconds(source);
+                state = State.PASSWORD;
+                if (locked > 0) {
+                    error("密碼錯誤，登入失敗次數過多，請 " + locked + " 秒後再試（Esc 返回暱稱輸入）");
+                } else {
+                    error("密碼錯誤，請重試（Esc 返回暱稱輸入）");
+                }
             }
             return;
         }
@@ -327,6 +347,7 @@ public final class BbsSession {
     }
 
     private void boardsKey(Key k) {
+        refreshBoards();
         int n = boardList.size();
         if (k.kind == Kind.UP) {
             boardSel = n == 0 ? 0 : (boardSel - 1 + n) % n;
@@ -356,11 +377,107 @@ public final class BbsSession {
             input.setLength(0);
             input.append(boardList.get(boardSel).title);
             state = State.BOARD_TITLE;
+        } else if (admin && k.isChar('d') && n > 0) {
+            boardToDelete = boardList.get(boardSel).name;
+            state = State.CONFIRM_BOARD_DELETE;
+        } else if (admin && (k.isChar('u') || k.isChar('j')) && n > 0) {
+            moveSelectedBoard(k.isChar('u') ? -1 : 1);
         } else if (k.kind == Kind.CHAR && Character.isDigit(k.cp)) {
             int idx = k.cp - '1';
             if (idx >= 0 && idx < n) {
                 boardSel = idx;
             }
+        }
+    }
+
+    /** 重新讀取看板清單（別的連線可能剛新增、刪除或調整順序），選取位置跟著看板名走。 */
+    private void refreshBoards() {
+        String keep = boardSel >= 0 && boardSel < boardList.size() ? boardList.get(boardSel).name : null;
+        boardList = store.boards();
+        boardSel = clamp(boardSel, boardList.size());
+        if (keep != null) {
+            for (int i = 0; i < boardList.size(); i++) {
+                if (boardList.get(i).name.equalsIgnoreCase(keep)) {
+                    boardSel = i;
+                }
+            }
+        }
+    }
+
+    /** 站長把選中的看板上移（-1）或下移（+1），游標跟著看板走（#1683）。 */
+    private void moveSelectedBoard(int delta) {
+        String name = boardList.get(boardSel).name;
+        try {
+            int before = boardSel;
+            int pos = store.moveBoard(name, delta);
+            boardList = store.boards();
+            boardSel = clamp(pos, boardList.size());
+            for (int i = 0; i < boardList.size(); i++) {
+                if (boardList.get(i).name.equalsIgnoreCase(name)) {
+                    boardSel = i;
+                }
+            }
+            boolean moved = pos != before;
+            info(moved ? "已" + (delta < 0 ? "上移" : "下移") + "看板 " + name
+                    : name + " 已在最" + (delta < 0 ? "上" : "下") + "面");
+        } catch (BbsException e) {
+            refreshBoards();
+            error(e.getMessage());
+        }
+    }
+
+    private void confirmBoardDeleteKey(Key k) {
+        String name = boardToDelete;
+        boardToDelete = null;
+        state = State.BOARDS;
+        if (!k.isChar('y') || name == null) {
+            clearMessage();
+            return;
+        }
+        try {
+            store.deleteBoard(name);
+            refreshBoards();
+            info("已刪除看板 " + name);
+        } catch (BbsException e) {
+            refreshBoards();
+            error(e.getMessage());
+        }
+    }
+
+    /**
+     * 目前停留的看板已被站長刪除（或刪掉又重建）時，安全退回看板列表並提示，這一個按鍵不再處理。
+     */
+    private boolean boardGone() {
+        if (board == null || !boardScoped()) {
+            return false;
+        }
+        Board now = store.board(board.name);
+        if (now != null && now.createdAt == board.createdAt) {
+            return false;
+        }
+        board = null;
+        reading = null;
+        postList = new ArrayList<>();
+        draftBody.clear();
+        draftTitle = "";
+        input.setLength(0);
+        enterBoards();
+        error("這個看板已被站長刪除，已回到看板列表");
+        return true;
+    }
+
+    private boolean boardScoped() {
+        switch (state) {
+            case POSTS:
+            case READ:
+            case TITLE:
+            case BODY:
+            case PUSH_TYPE:
+            case PUSH_TEXT:
+            case CONFIRM_DELETE:
+                return true;
+            default:
+                return false;
         }
     }
 
@@ -799,6 +916,7 @@ public final class BbsSession {
                 break;
             case BOARDS:
             case CONFIRM_LEAVE:
+            case CONFIRM_BOARD_DELETE:
             case BOARD_NAME:
             case BOARD_TITLE:
             case BOARD_DESC:
@@ -867,12 +985,13 @@ public final class BbsSession {
         l[13] = "   " + sgr("36") + "◆ " + RESET + "站長請輸入 " + sgr("1;37") + ADMIN_LOGIN + RESET + " 再輸入管理密碼";
         int[] cursor;
         if (state == State.PASSWORD) {
-            String label = "   請輸入管理密碼：";
+            l[14] = sgr("1;37;41") + BbsText.pad("   ★ 站長密碼驗證（Esc 返回暱稱輸入）★", 56) + RESET;
+            String label = "   站長密碼：";
             StringBuilder stars = new StringBuilder();
             for (int i = 0; i < Math.min(input.length(), 20); i++) {
                 stars.append('*');
             }
-            l[16] = sgr("1;37") + label + RESET + sgr("1;37;44") + BbsText.pad(stars.toString(), 22) + RESET;
+            l[16] = sgr("1;33") + label + RESET + sgr("1;37;41") + BbsText.pad(stars.toString(), 22) + RESET;
             cursor = new int[] {16, BbsText.width(label) + stars.length()};
         } else {
             String label = "   請輸入暱稱：";
@@ -883,7 +1002,8 @@ public final class BbsSession {
         if (m != null) {
             l[18] = "   " + m;
         }
-        l[23] = statusBar(" 【" + SITE_NAME + " BBS】 歡迎光臨");
+        l[23] = statusBar(state == State.PASSWORD ? " 【站長密碼驗證】 Enter 送出　Esc 返回暱稱輸入"
+                : " 【" + SITE_NAME + " BBS】 歡迎光臨");
         return cursor;
     }
 
@@ -909,7 +1029,7 @@ public final class BbsSession {
 
     private int[] renderBoards(String[] l) {
         l[0] = header("【看板列表】", SITE_NAME + " BBS");
-        l[1] = " [←]離站 [→]進入 [↑↓]選擇" + (admin ? "  " + sgr("1;33") + "站長：(a)新增看板 (e)編輯看板" + RESET : "");
+        l[1] = " [←]離站 [→]進入 [↑↓]選擇" + (admin ? "  " + sgr("1;33") + "站長：(a)新增 (e)編輯 (d)刪除 (u/j)排序" + RESET : "");
         l[2] = sgr("30;47") + BbsText.pad("   編號  看 板          類別      中 文 敘 述                         文章", COLS)
                 + RESET;
         int top = Math.max(0, boardSel - LIST_ROWS + 1);
@@ -930,6 +1050,11 @@ public final class BbsSession {
         if (state == State.CONFIRM_LEAVE) {
             l[22] = sgr("1;33") + " 確定要離開 " + SITE_NAME + " 嗎？(y/N) " + RESET;
             cursor = new int[] {22, BbsText.width(" 確定要離開 " + SITE_NAME + " 嗎？(y/N) ")};
+        } else if (state == State.CONFIRM_BOARD_DELETE) {
+            String q = " 確定刪除看板 " + boardToDelete + "（含全部 " + store.postCount(boardToDelete)
+                    + " 篇文章）？按 y 確認，其他鍵取消 ";
+            l[22] = sgr("1;31") + BbsText.truncate(q, 78) + RESET;
+            cursor = new int[] {22, Math.min(78, BbsText.width(q))};
         } else if (state == State.BOARD_NAME || state == State.BOARD_TITLE || state == State.BOARD_DESC) {
             String label = state == State.BOARD_NAME ? " 新看板英文板名（2～12 字）："
                     : state == State.BOARD_TITLE ? (editingBoard ? " 看板 " + newBoardName + " 類別：" : " 類別（中文，最多 6 字）：")

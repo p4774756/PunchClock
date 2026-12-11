@@ -360,6 +360,61 @@ public final class BbsStore {
         saveBoards();
     }
 
+    /**
+     * 站長刪除看板（#1683）：從 {@code boards.json} 移除並刪掉該看板的文章檔。
+     * 至少要保留一個看板（否則重啟時會被當成全新站台而補回預設看板）。
+     */
+    public synchronized void deleteBoard(String name) throws BbsException {
+        Board b = find(name);
+        if (b == null) {
+            throw new BbsException("看板不存在");
+        }
+        if (boards.size() <= 1) {
+            throw new BbsException("至少要保留一個看板");
+        }
+        int idx = boards.indexOf(b);
+        boards.remove(idx);
+        try {
+            saveBoards();
+        } catch (BbsException e) {
+            boards.add(idx, b);
+            throw e;
+        }
+        posts.remove(key(b.name));
+        try {
+            Files.deleteIfExists(boardFile(b.name));
+        } catch (IOException e) {
+            LOG.warning("BBS 看板檔刪除失敗 " + b.name + "：" + e);
+        }
+    }
+
+    /**
+     * 站長調整看板順序（#1683）：delta 為 -1 上移、+1 下移（其他值照位移量處理並夾在邊界內）。
+     *
+     * @return 移動後該看板的位置（0 起算）；已在邊界無法再移時回傳原位置
+     */
+    public synchronized int moveBoard(String name, int delta) throws BbsException {
+        Board b = find(name);
+        if (b == null) {
+            throw new BbsException("看板不存在");
+        }
+        int from = boards.indexOf(b);
+        int to = Math.max(0, Math.min(boards.size() - 1, from + delta));
+        if (to == from) {
+            return from;
+        }
+        boards.remove(from);
+        boards.add(to, b);
+        try {
+            saveBoards();
+        } catch (BbsException e) {
+            boards.remove(to);
+            boards.add(from, b);
+            throw e;
+        }
+        return to;
+    }
+
     // ---- 頻率限制 ----
 
     private void checkRate(Map<String, Deque<Long>> log, String source, long now, long gap, int daily, String what)
