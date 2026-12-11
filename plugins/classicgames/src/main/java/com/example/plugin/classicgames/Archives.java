@@ -2,7 +2,6 @@ package com.example.plugin.classicgames;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.file.DirectoryStream;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -82,72 +81,6 @@ final class Archives {
                             throw new IOException("壓縮檔解開後太大，已停止");
                         }
                         os.write(buf, 0, n);
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * 解開 ZIP 到 {@code dest}，<b>保留</b>最上層資料夾（例如 {@code openlf2.app/}），並把 Unix 符號連結還原成連結
-     * （#1713：macOS .app 裡 {@code libSDL3_ttf.0.dylib → libSDL3_ttf.0.2.2.dylib} 這類連結，寫成一般檔案的話
-     * 引擎會找不到函式庫）。連結目標只能指向解壓資料夾內，執行權限依 ZIP 記錄補上。
-     */
-    static void unzipKeepLinks(Path zip, Path dest) throws IOException {
-        Files.createDirectories(dest);
-        Path base = dest.toAbsolutePath().normalize();
-        long total = 0;
-        byte[] buf = new byte[64 * 1024];
-        try (org.apache.commons.compress.archivers.zip.ZipFile zf =
-                     org.apache.commons.compress.archivers.zip.ZipFile.builder().setPath(zip).get()) {
-            List<org.apache.commons.compress.archivers.zip.ZipArchiveEntry> links = new ArrayList<>();
-            Enumeration<org.apache.commons.compress.archivers.zip.ZipArchiveEntry> en = zf.getEntries();
-            while (en.hasMoreElements()) {
-                org.apache.commons.compress.archivers.zip.ZipArchiveEntry e = en.nextElement();
-                Path out = safeResolve(dest, e.getName());
-                if (e.isDirectory()) {
-                    Files.createDirectories(out);
-                    continue;
-                }
-                if (e.isUnixSymlink()) {
-                    links.add(e);
-                    continue;
-                }
-                Files.createDirectories(out.getParent());
-                try (InputStream in = zf.getInputStream(e); java.io.OutputStream os = Files.newOutputStream(out)) {
-                    int n;
-                    while ((n = in.read(buf)) > 0) {
-                        total += n;
-                        if (total > MAX_UNPACKED) {
-                            throw new IOException("壓縮檔解開後太大，已停止");
-                        }
-                        os.write(buf, 0, n);
-                    }
-                }
-                if ((e.getUnixMode() & 0100) != 0) {
-                    makeExecutable(out);
-                }
-            }
-            for (org.apache.commons.compress.archivers.zip.ZipArchiveEntry e : links) {
-                Path out = safeResolve(dest, e.getName());
-                String target = zf.getUnixSymlink(e);
-                if (target == null || target.isEmpty() || target.startsWith("/") || target.contains("\\")) {
-                    throw new IOException("壓縮檔裡的連結不合法：" + e.getName());
-                }
-                Path resolved = out.getParent().resolve(target).normalize();
-                if (!resolved.startsWith(base)) {
-                    throw new IOException("壓縮檔裡的連結不合法：" + e.getName());
-                }
-                Files.createDirectories(out.getParent());
-                Files.deleteIfExists(out);
-                try {
-                    Files.createSymbolicLink(out, out.getParent().relativize(resolved));
-                } catch (UnsupportedOperationException | IOException ex) {
-                    // 不支援連結的檔案系統：複製一份（目標是一般檔案時）
-                    if (Files.isRegularFile(resolved)) {
-                        Files.copy(resolved, out);
-                    } else {
-                        throw ex instanceof IOException ? (IOException) ex : new IOException(ex);
                     }
                 }
             }
@@ -267,72 +200,6 @@ final class Archives {
             }
         }
         return files > 1 ? root : null;
-    }
-
-    /** 在 {@code root} 底下（最多 {@code depth} 層）找檔名符合（不分大小寫）的一般檔案；找不到回傳 null。 */
-    static Path findFile(Path root, int depth, String... names) throws IOException {
-        if (root == null || !Files.isDirectory(root)) {
-            return null;
-        }
-        List<Path> hits = new ArrayList<>();
-        Files.walkFileTree(root, EnumSet.noneOf(java.nio.file.FileVisitOption.class), depth, new SimpleFileVisitor<Path>() {
-            @Override
-            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
-                if (attrs.isRegularFile()) {
-                    String n = file.getFileName().toString();
-                    for (String want : names) {
-                        if (n.equalsIgnoreCase(want)) {
-                            hits.add(file);
-                        }
-                    }
-                }
-                return FileVisitResult.CONTINUE;
-            }
-        });
-        hits.sort((a, b) -> Integer.compare(a.getNameCount(), b.getNameCount()));
-        return hits.isEmpty() ? null : hits.get(0);
-    }
-
-    /** {@code root} 底下（最多 2 層）第一個 {@code *.app} 資料夾；沒有回傳 null。 */
-    static Path findAppBundle(Path root) throws IOException {
-        if (root == null || !Files.isDirectory(root)) {
-            return null;
-        }
-        List<Path> apps = new ArrayList<>();
-        try (DirectoryStream<Path> ds = Files.newDirectoryStream(root)) {
-            for (Path p : ds) {
-                if (Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS)
-                        && p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".app")) {
-                    apps.add(p);
-                }
-            }
-        }
-        apps.sort(null);
-        return apps.isEmpty() ? null : apps.get(0);
-    }
-
-    /** macOS .app 的主執行檔：Contents/MacOS 裡優先選指定名稱，否則第一個一般檔案。 */
-    static Path appExecutable(Path app, String preferred) throws IOException {
-        if (app == null) {
-            return null;
-        }
-        Path macos = app.resolve("Contents").resolve("MacOS");
-        if (!Files.isDirectory(macos)) {
-            return null;
-        }
-        List<Path> files = new ArrayList<>();
-        try (DirectoryStream<Path> ds = Files.newDirectoryStream(macos)) {
-            for (Path p : ds) {
-                if (Files.isRegularFile(p)) {
-                    if (preferred != null && p.getFileName().toString().equalsIgnoreCase(preferred)) {
-                        return p;
-                    }
-                    files.add(p);
-                }
-            }
-        }
-        files.sort(null);
-        return files.isEmpty() ? null : files.get(0);
     }
 
     /** 加上執行權限（支援 POSIX 的檔案系統才有作用；Windows 直接略過）。 */

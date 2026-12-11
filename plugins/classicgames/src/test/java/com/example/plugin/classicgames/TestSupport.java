@@ -49,7 +49,7 @@ final class TestSupport {
     }
 
     /** 網址 → 內容；文字與檔案分開。沒登記的網址丟 IOException（模擬被擋或限流）。 */
-    static final class FakeNet implements Net {
+    static class FakeNet implements Net {
         final Map<String, String> texts = new HashMap<>();
         final Map<String, byte[]> files = new HashMap<>();
         final List<String> requested = new ArrayList<>();
@@ -64,16 +64,35 @@ final class TestSupport {
             return t;
         }
 
+        /** 下載寫到一半時呼叫（模擬使用者在下載中途按「取消下載」，#1724）。 */
+        Runnable duringDownload;
+        /** 下載中途時暫存檔在不在（確認取消後有刪掉）。 */
+        final List<Path> partials = new ArrayList<>();
+
         @Override
-        public void download(String url, Path target, Progress progress) throws IOException {
+        public void download(String url, Path target, Progress progress, CancelToken cancel) throws IOException {
             requested.add(url);
+            cancel.throwIfCancelled();
             byte[] b = files.get(url);
             if (b == null) {
                 throw new IOException("HTTP 404");
             }
             Files.createDirectories(target.toAbsolutePath().getParent());
-            Files.write(target, b);
-            progress.update(b.length, b.length);
+            Path part = target.resolveSibling(target.getFileName() + ".part");
+            try {
+                Files.write(part, java.util.Arrays.copyOf(b, b.length / 2));
+                partials.add(part);
+                progress.update(b.length / 2, b.length);
+                if (duringDownload != null) {
+                    duringDownload.run();
+                }
+                cancel.throwIfCancelled();
+                Files.write(part, b);
+                Files.move(part, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                progress.update(b.length, b.length);
+            } finally {
+                Files.deleteIfExists(part);
+            }
         }
     }
 
@@ -256,23 +275,142 @@ final class TestSupport {
         return bos.toByteArray();
     }
 
-    /** 假的 MPQ：開頭是 MPQ\x1A，大小 {@code size}。 */
-    static Path mpq(Path file, int size) throws IOException {
+    /** 假的遊戲資料檔（{@link TestGame} 用）。 */
+    static Path dataFile(Path file, int size) throws IOException {
         byte[] b = new byte[size];
-        b[0] = 'M';
-        b[1] = 'P';
-        b[2] = 'Q';
-        b[3] = 0x1A;
+        b[0] = 'D';
+        b[1] = 'A';
+        b[2] = 'T';
         Files.createDirectories(file.toAbsolutePath().getParent());
         Files.write(file, b);
         return file;
     }
 
-    /** 假的 DevilutionX Windows 發行包（跟官方一樣包在 devilutionx/ 資料夾裡）。 */
-    static byte[] devilutionxWindowsZip() throws IOException {
-        return zip(new String[] {"devilutionx/devilutionx.exe", "devilutionx/devilutionx.mpq", "devilutionx/SDL2.dll",
-                "devilutionx/LICENSE/", "devilutionx/README.txt"},
-                new byte[][] {"MZexe".getBytes(), "mpq".getBytes(), "dll".getBytes(), null, "readme".getBytes()});
+    /** 假的 {@link TestGame} Windows 發行包（包在 testgame/ 資料夾裡，安裝時要拿掉這層）。 */
+    static byte[] testGameWindowsZip() throws IOException {
+        return zip(new String[] {"testgame/testgame.exe", "testgame/engine.dat", "testgame/SDL2.dll",
+                "testgame/LICENSE/", "testgame/README.txt"},
+                new byte[][] {"MZexe".getBytes(), "dat".getBytes(), "dll".getBytes(), null, "readme".getBytes()});
+    }
+
+    /** {@link TestGame} 的 GitHub「最新 Release」回應。 */
+    static String testGameRelease() {
+        return "{\"tag_name\":\"1.0.0\",\"assets\":["
+                + "{\"name\":\"testgame-windows-x64.zip\",\"size\":10,\"browser_download_url\":\""
+                + TestGame.BASE + "testgame-windows-x64.zip\"},"
+                + "{\"name\":\"testgame-mac.tar.xz\",\"size\":10,\"browser_download_url\":\""
+                + TestGame.BASE + "testgame-mac.tar.xz\"}]}";
+    }
+
+    /**
+     * 測試用的單一檔案遊戲：面板共用流程（引擎下載／取消、啟動、雲端存檔槽）不綁《重裝武力》的版本與資料夾規則，
+     * 測起來比較單純。資料是一個 {@code GAME.DAT}，存檔是 {@code saves/*.sv}。
+     */
+    static final class TestGame implements NativeGameDescriptor {
+        static final String ID = "testgame";
+        static final String REPO = "example/testgame";
+        static final String BASE = "https://github.com/" + REPO + "/releases/download/1.0.0/";
+        static final String SLOT = "native-testgame";
+
+        @Override
+        public String id() {
+            return ID;
+        }
+
+        @Override
+        public String title() {
+            return "測試遊戲";
+        }
+
+        @Override
+        public String engineName() {
+            return "TestEngine";
+        }
+
+        @Override
+        public String summary() {
+            return "測試用引擎";
+        }
+
+        @Override
+        public String homeDirName() {
+            return "testgame";
+        }
+
+        @Override
+        public String releaseRepo() {
+            return REPO;
+        }
+
+        @Override
+        public List<String> assetPatterns(Platform platform) {
+            switch (platform) {
+                case MAC_X64:
+                    return List.of("testgame-mac\\.tar\\.xz");
+                case WINDOWS_X64:
+                    return List.of("testgame-windows-x64\\.zip");
+                default:
+                    return List.of();
+            }
+        }
+
+        @Override
+        public String fallbackAssetName(Platform platform) {
+            return platform == Platform.WINDOWS_X64 ? "testgame-windows-x64.zip"
+                    : platform == Platform.MAC_X64 ? "testgame-mac.tar.xz" : null;
+        }
+
+        @Override
+        public Path findExecutable(Path engineDir, Platform platform) {
+            Path exe = engineDir.resolve(platform.isWindows() ? "testgame.exe" : "testgame.app/Contents/MacOS/testgame");
+            return Files.isRegularFile(exe) ? exe : null;
+        }
+
+        @Override
+        public DataKind dataKind() {
+            return DataKind.FILE;
+        }
+
+        @Override
+        public String dataButtonText() {
+            return "選擇 GAME.DAT…";
+        }
+
+        @Override
+        public String dataEmptyText() {
+            return "尚未選擇遊戲資料";
+        }
+
+        @Override
+        public DataCheck checkData(Path data) {
+            if (data == null) {
+                return DataCheck.fail("請先選擇遊戲資料");
+            }
+            if (!Files.isRegularFile(data) || !data.getFileName().toString().equalsIgnoreCase("GAME.DAT")) {
+                return DataCheck.fail("請選擇 GAME.DAT");
+            }
+            return DataCheck.ok("full", "完整版資料");
+        }
+
+        @Override
+        public List<String> command(LaunchContext ctx) {
+            return List.of(ctx.executable.toString(), "--data", ctx.data.toString());
+        }
+
+        @Override
+        public Path saveDir(Path gameHome) {
+            return gameHome.resolve("saves");
+        }
+
+        @Override
+        public boolean isSaveFile(String relativePath) {
+            return relativePath != null && !relativePath.contains("/") && relativePath.endsWith(".sv");
+        }
+
+        @Override
+        public String cloudSlot() {
+            return SLOT;
+        }
     }
 
     /** 假的 .gro（其實是 ZIP，開頭 PK）。 */
