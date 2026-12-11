@@ -21,6 +21,7 @@ COPY plugins/acupoints/pom.xml plugins/acupoints/pom.xml
 COPY plugins/quote/pom.xml plugins/quote/pom.xml
 COPY plugins/bbs/pom.xml plugins/bbs/pom.xml
 COPY plugins/classicgames/pom.xml plugins/classicgames/pom.xml
+COPY plugins/gzdoom/pom.xml plugins/gzdoom/pom.xml
 COPY client-dist/pom.xml client-dist/pom.xml
 COPY server/pom.xml server/pom.xml
 COPY server/src server/src
