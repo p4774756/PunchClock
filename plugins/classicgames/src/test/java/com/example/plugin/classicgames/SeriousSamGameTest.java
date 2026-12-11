@@ -10,7 +10,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -154,6 +156,64 @@ public class SeriousSamGameTest {
         assertEquals(home.resolve("engine/x64/SamTFE/Bin/SeriousSam.exe").toString(), cmd.get(0));
         assertFalse(cmd.contains("+portable"));
         assertEquals("+cdpath", cmd.get(1));
+    }
+
+    // ---- macOS 函式庫搜尋路徑（#1707）----
+
+    @Test
+    public void macEnvironmentPointsDyldAtBinForBothVariants() throws Exception {
+        Path home = tmp.newFolder("home").toPath();
+        Path data = tmp.newFolder("data").toPath();
+        for (String variant : new String[] {"tfe", "tse"}) {
+            LaunchContext c = ctx(Platform.MAC_X64, home, data, variant, true, true);
+            String bin = home.resolve("engine/x64/" + ("tse".equals(variant) ? "SamTSE" : "SamTFE") + "/Bin")
+                    .toAbsolutePath().toString();
+            Map<String, String> env = g.environment(c, new LinkedHashMap<>());
+            assertEquals(variant, bin, env.get("DYLD_LIBRARY_PATH"));
+            String fb = env.get("DYLD_FALLBACK_LIBRARY_PATH");
+            assertTrue(fb, fb.contains("/usr/local/lib"));
+            assertTrue(fb, fb.endsWith("/usr/lib"));
+            assertFalse("不能含另一套的 Bin", env.get("DYLD_LIBRARY_PATH").contains(
+                    "tse".equals(variant) ? "SamTFE" : "SamTSE"));
+        }
+    }
+
+    @Test
+    public void macEnvironmentKeepsExistingValuesAndAddsDylibSubdirs() throws Exception {
+        Path home = tmp.newFolder("home").toPath();
+        Path data = tmp.newFolder("data").toPath();
+        LaunchContext c = ctx(Platform.MAC_X64, home, data, "tfe", true, true);
+        Path bin = home.resolve("engine/x64/SamTFE/Bin").toAbsolutePath();
+        Files.createDirectories(bin.resolve("Debug"));
+        Files.write(bin.resolve("Debug/libEngine.dylib"), new byte[] {1});
+        Files.createDirectories(bin.resolve("empty"));
+        Map<String, String> inherited = new LinkedHashMap<>();
+        inherited.put("DYLD_LIBRARY_PATH", "/opt/mine:" + bin);
+        inherited.put("DYLD_FALLBACK_LIBRARY_PATH", "/opt/fallback");
+        inherited.put("HOME", "/Users/x");
+        SeriousSamGame withLibs = new SeriousSamGame(List.of(Paths.get("/usr/local/opt/sdl2/lib")));
+        Map<String, String> env = withLibs.environment(c, inherited);
+        assertEquals(bin + ":" + bin.resolve("Debug") + ":/opt/mine", env.get("DYLD_LIBRARY_PATH"));
+        assertEquals("/opt/fallback:/usr/local/opt/sdl2/lib:/usr/local/lib:/usr/lib",
+                env.get("DYLD_FALLBACK_LIBRARY_PATH"));
+        assertEquals("不改動傳進來的環境", "/opt/fallback", inherited.get("DYLD_FALLBACK_LIBRARY_PATH"));
+    }
+
+    @Test
+    public void macFallbackKeepsDyldDefaultsWhenNothingInherited() throws Exception {
+        Path home = tmp.newFolder("home").toPath();
+        LaunchContext c = ctx(Platform.MAC_X64, home, tmp.newFolder("data").toPath(), "tfe", true, true);
+        Map<String, String> inherited = new LinkedHashMap<>();
+        inherited.put("HOME", "/Users/x");
+        Map<String, String> env = g.environment(c, inherited);
+        assertEquals("/Users/x/lib:/usr/local/lib:/usr/lib", env.get("DYLD_FALLBACK_LIBRARY_PATH"));
+    }
+
+    @Test
+    public void windowsHasNoExtraEnvironment() throws Exception {
+        Path home = tmp.newFolder("home").toPath();
+        LaunchContext c = ctx(Platform.WINDOWS_X64, home, tmp.newFolder("data").toPath(), "tfe", true, true);
+        assertTrue(g.environment(c, new LinkedHashMap<>()).isEmpty());
     }
 
     @Test

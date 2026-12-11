@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 一款「開源原生引擎＋使用者自備遊戲資料」的經典遊戲（#1701）。新增遊戲只要實作這個介面並登記到 {@link GameRegistry}，
@@ -90,6 +91,14 @@ interface NativeGameDescriptor {
 
     /** 啟動指令（第一個元素是執行檔）。 */
     List<String> command(LaunchContext ctx);
+
+    /**
+     * 啟動時要額外設定的環境變數（例如 macOS 引擎的函式庫搜尋路徑）。{@code inherited} 是目前行程的環境，
+     * 要保留原值時自己合併。預設沒有。
+     */
+    default Map<String, String> environment(LaunchContext ctx, Map<String, String> inherited) {
+        return Collections.emptyMap();
+    }
 
     /** 存檔資料夾（雲端存檔只同步這裡面 {@link #isSaveFile} 認得的檔案）。 */
     Path saveDir(Path gameHome);

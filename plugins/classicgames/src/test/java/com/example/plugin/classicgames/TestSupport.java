@@ -162,6 +162,7 @@ final class TestSupport {
 
     static final class FakeLauncher implements GameProcess.Launcher {
         final List<List<String>> started = new ArrayList<>();
+        final List<Map<String, String>> envs = new ArrayList<>();
         FakeProcess last;
 
         @Override
@@ -169,6 +170,12 @@ final class TestSupport {
             started.add(command);
             last = new FakeProcess();
             return last;
+        }
+
+        @Override
+        public Process start(List<String> command, Path workDir, Path logFile, Map<String, String> env) {
+            envs.add(env);
+            return start(command, workDir, logFile);
         }
     }
 
