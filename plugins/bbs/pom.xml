@@ -20,7 +20,8 @@
         <syshelper.plugin.id>bbs</syshelper.plugin.id>
         <syshelper.plugin.name>BBS 終端機</syshelper.plugin.name>
         <syshelper.plugin.class>com.example.plugin.bbs.BbsPlugin</syshelper.plugin.class>
-        <syshelper.plugin.version>1.0.0</syshelper.plugin.version>
+        <!-- 1.0.1：中文輸入法組字與選字（#1678）。 -->
+        <syshelper.plugin.version>1.0.1</syshelper.plugin.version>
         <syshelper.plugin.apiVersion>5</syshelper.plugin.apiVersion>
         <syshelper.plugin.minCoreVersion>4.4.36</syshelper.plugin.minCoreVersion>
     </properties>
