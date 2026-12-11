@@ -32,6 +32,7 @@
         <module>dosbox</module>
         <module>bbs</module>
         <module>classicgames</module>
+        <module>gzdoom</module>
     </modules>
 
     <properties>
