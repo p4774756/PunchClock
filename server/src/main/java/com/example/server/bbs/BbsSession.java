@@ -39,6 +39,9 @@ public final class BbsSession {
     static final int NICK_MAX_WIDTH = 12;
     static final String ADMIN_NAME = "站長";
     static final String ADMIN_LOGIN = "admin";
+    static final String NEW_LOGIN = "new";
+    static final String GUEST_LOGIN = "guest";
+    static final String GUEST_READONLY_HINT = "guest 為唯讀參觀模式，請註冊帳號後再發文／推文";
     static final int MAX_INPUT_CHARS = 8192;
 
     /** 輸出：送畫面、關連線。 */
@@ -57,7 +60,7 @@ public final class BbsSession {
     }
 
     enum State {
-        NICK, PASSWORD, BOARDS, POSTS, READ, TITLE, BODY, PUSH_TYPE, PUSH_TEXT,
+        NICK, REG_ID, REG_NICK, REG_CONFIRM, PASSWORD, BOARDS, POSTS, READ, TITLE, BODY, PUSH_TYPE, PUSH_TEXT,
         CONFIRM_DELETE, CONFIRM_BOARD_DELETE, CONFIRM_LEAVE, BOARD_NAME, BOARD_TITLE, BOARD_DESC, BYE
     }
 
@@ -91,6 +94,10 @@ public final class BbsSession {
     private State state = State.NICK;
     private String nickname;
     private boolean admin;
+    /** guest 唯讀參觀（#1721）：可瀏覽，不能發文、推文。 */
+    private boolean guest;
+    private String regId;
+    private String regNick;
     private final StringBuilder input = new StringBuilder();
     private String message = "";
     private boolean messageError;
@@ -142,6 +149,10 @@ public final class BbsSession {
 
     boolean isAdmin() {
         return admin;
+    }
+
+    boolean isGuest() {
+        return guest;
     }
 
     String message() {
@@ -207,6 +218,15 @@ public final class BbsSession {
             case NICK:
                 nickKey(k);
                 break;
+            case REG_ID:
+                regIdKey(k);
+                break;
+            case REG_NICK:
+                regNickKey(k);
+                break;
+            case REG_CONFIRM:
+                regConfirmKey(k);
+                break;
             case PASSWORD:
                 passwordKey(k);
                 break;
@@ -254,9 +274,13 @@ public final class BbsSession {
 
     private void nickKey(Key k) {
         if (k.kind == Kind.ENTER) {
-            String nick = BbsText.clean(input.toString(), false).trim();
+            String id = BbsText.clean(input.toString(), false).trim();
             input.setLength(0);
-            if (nick.equalsIgnoreCase(ADMIN_LOGIN)) {
+            if (id.isEmpty()) {
+                error("請輸入代號，或以 guest 參觀，或以 new 註冊");
+                return;
+            }
+            if (id.equalsIgnoreCase(ADMIN_LOGIN)) {
                 int wait = auth == null ? 0 : auth.lockedSeconds(source);
                 if (wait > 0) {
                     error("登入失敗次數過多，請 " + wait + " 秒後再試");
@@ -265,17 +289,109 @@ public final class BbsSession {
                 state = State.PASSWORD;
                 return;
             }
-            String bad = checkNickname(nick);
-            if (bad != null) {
-                error(bad);
+            if (id.equalsIgnoreCase(NEW_LOGIN)) {
+                regId = null;
+                regNick = null;
+                state = State.REG_ID;
                 return;
             }
-            nickname = nick;
+            if (id.equalsIgnoreCase(GUEST_LOGIN)) {
+                guest = true;
+                nickname = GUEST_LOGIN;
+                enterBoards();
+                info("guest 唯讀參觀模式：可瀏覽看板與文章；要發文／推文請先以 new 註冊帳號");
+                return;
+            }
+            BbsStore.Account acc = store.recordLogin(id);
+            if (acc == null) {
+                error("查無此帳號，請輸入 new 註冊新帳號或以 guest 參觀");
+                return;
+            }
+            nickname = acc.id;
             enterBoards();
-            info("歡迎 " + nick + "！按 ↑↓ 選看板，Enter 進入");
+            info("歡迎回來，" + acc.id + "（第 " + acc.loginCount + " 次上站）");
             return;
         }
         lineEdit(k, NICK_MAX_WIDTH);
+    }
+
+    // ---- 註冊（new） ----
+
+    private void cancelRegistration() {
+        input.setLength(0);
+        regId = null;
+        regNick = null;
+        state = State.NICK;
+    }
+
+    private void regIdKey(Key k) {
+        if (k.kind == Kind.ESC) {
+            cancelRegistration();
+            clearMessage();
+            return;
+        }
+        if (k.kind == Kind.ENTER) {
+            String id = BbsText.clean(input.toString(), false).trim();
+            String bad = store.checkAccountId(id);
+            if (bad != null) {
+                input.setLength(0);
+                error(bad);
+                return;
+            }
+            regId = id;
+            input.setLength(0);
+            state = State.REG_NICK;
+            return;
+        }
+        lineEdit(k, NICK_MAX_WIDTH);
+    }
+
+    private void regNickKey(Key k) {
+        if (k.kind == Kind.ESC) {
+            cancelRegistration();
+            clearMessage();
+            return;
+        }
+        if (k.kind == Kind.ENTER) {
+            String nick = BbsText.clean(input.toString(), false).trim();
+            if (!nick.isEmpty()) {
+                String bad = checkNickname(nick);
+                if (bad != null) {
+                    input.setLength(0);
+                    error(bad);
+                    return;
+                }
+            }
+            regNick = nick.isEmpty() ? regId : nick;
+            input.setLength(0);
+            state = State.REG_CONFIRM;
+            return;
+        }
+        lineEdit(k, NICK_MAX_WIDTH);
+    }
+
+    private void regConfirmKey(Key k) {
+        if (k.kind == Kind.ESC || k.isChar('n')) {
+            cancelRegistration();
+            clearMessage();
+            return;
+        }
+        if (k.kind != Kind.ENTER && !k.isChar('y')) {
+            return;
+        }
+        try {
+            BbsStore.Account acc = store.registerAccount(regId, regNick, source);
+            nickname = acc.id;
+            regId = null;
+            regNick = null;
+            enterBoards();
+            info("註冊完成，歡迎 " + acc.id + "！（第 " + acc.loginCount + " 次上站）");
+        } catch (BbsException e) {
+            // 例如剛好被別人搶先註冊：回到步驟一重填
+            input.setLength(0);
+            state = State.REG_ID;
+            error(e.getMessage());
+        }
     }
 
     static String checkNickname(String nick) {
@@ -678,6 +794,10 @@ public final class BbsSession {
     // ---- 推文 ----
 
     private void startPush(State back) {
+        if (guest) {
+            error(GUEST_READONLY_HINT);
+            return;
+        }
         pushReturn = back;
         state = State.PUSH_TYPE;
         input.setLength(0);
@@ -738,6 +858,10 @@ public final class BbsSession {
     // ---- 發文／回文 ----
 
     private void startCompose(Post replyTo) {
+        if (guest) {
+            error(GUEST_READONLY_HINT);
+            return;
+        }
         composeReturn = state == State.READ ? State.READ : State.POSTS;
         draftBody.clear();
         input.setLength(0);
@@ -911,6 +1035,9 @@ public final class BbsSession {
         int[] cursor = null;
         switch (state) {
             case NICK:
+            case REG_ID:
+            case REG_NICK:
+            case REG_CONFIRM:
             case PASSWORD:
                 cursor = renderWelcome(lines);
                 break;
@@ -980,7 +1107,8 @@ public final class BbsSession {
         l[9] = "   " + sgr("37") + "目前線上 " + sgr("1;32") + online.getAsInt() + sgr("0;37") + " 人　看板 "
                 + sgr("1;33") + store.boards().size() + sgr("0;37") + " 個　文章 " + sgr("1;33") + store.totalPosts()
                 + sgr("0;37") + " 篇" + RESET;
-        l[11] = "   " + sgr("36") + "◆ " + RESET + "免註冊：輸入暱稱就能逛板、發文、回文與推文";
+        l[11] = "   " + sgr("36") + "◆ " + RESET + "免密碼帳號：輸入代號登入；首次請輸入 " + sgr("1;37") + NEW_LOGIN + RESET
+                + " 註冊，或以 " + sgr("1;37") + GUEST_LOGIN + RESET + " 唯讀參觀";
         l[12] = "   " + sgr("36") + "◆ " + RESET + "操作：↑↓ 選擇　Enter/→ 進入　←/q 返回　Ctrl+P 發文　X 推文";
         l[13] = "   " + sgr("36") + "◆ " + RESET + "站長請輸入 " + sgr("1;37") + ADMIN_LOGIN + RESET + " 再輸入管理密碼";
         int[] cursor;
@@ -993,8 +1121,28 @@ public final class BbsSession {
             }
             l[16] = sgr("1;33") + label + RESET + sgr("1;37;41") + BbsText.pad(stars.toString(), 22) + RESET;
             cursor = new int[] {16, BbsText.width(label) + stars.length()};
+        } else if (state == State.REG_ID) {
+            l[14] = sgr("1;37;42") + BbsText.pad("   ★ 註冊新帳號（Esc 取消）★", 56) + RESET;
+            String label = "   帳號代號：";
+            l[16] = sgr("1;37") + label + RESET + sgr("1;37;44") + BbsText.pad(input.toString(), 14) + RESET;
+            l[17] = "   " + sgr("36") + "2–12 字元，英文字母開頭，可含英文字母、數字與 _" + RESET;
+            cursor = new int[] {16, BbsText.width(label) + BbsText.width(input.toString())};
+        } else if (state == State.REG_NICK) {
+            l[14] = sgr("1;37;42") + BbsText.pad("   ★ 註冊新帳號（Esc 取消）★", 56) + RESET;
+            l[15] = sgr("1;37") + "   帳號代號：" + RESET + sgr("1;33") + regId + RESET;
+            String label = "   暱稱：";
+            l[16] = sgr("1;37") + label + RESET + sgr("1;37;44") + BbsText.pad(input.toString(), 14) + RESET;
+            l[17] = "   " + sgr("36") + "可留空（預設同帳號代號），最多 12 格（6 個中文字）" + RESET;
+            cursor = new int[] {16, BbsText.width(label) + BbsText.width(input.toString())};
+        } else if (state == State.REG_CONFIRM) {
+            l[14] = sgr("1;37;42") + BbsText.pad("   ★ 註冊新帳號（Esc 取消）★", 56) + RESET;
+            l[15] = sgr("1;37") + "   帳號代號：" + RESET + sgr("1;33") + regId + RESET;
+            l[16] = sgr("1;37") + "   暱稱：" + RESET + sgr("1;33") + regNick + RESET;
+            String label = "   確認建立帳號？[Y/n] ";
+            l[17] = sgr("1;37") + label + RESET;
+            cursor = new int[] {17, BbsText.width(label)};
         } else {
-            String label = "   請輸入暱稱：";
+            String label = "   請輸入代號，或以 guest 參觀，或以 new 註冊：";
             l[16] = sgr("1;37") + label + RESET + sgr("1;37;44") + BbsText.pad(input.toString(), 14) + RESET;
             cursor = new int[] {16, BbsText.width(label) + BbsText.width(input.toString())};
         }
@@ -1002,8 +1150,17 @@ public final class BbsSession {
         if (m != null) {
             l[18] = "   " + m;
         }
-        l[23] = statusBar(state == State.PASSWORD ? " 【站長密碼驗證】 Enter 送出　Esc 返回暱稱輸入"
-                : " 【" + SITE_NAME + " BBS】 歡迎光臨");
+        String bar;
+        if (state == State.PASSWORD) {
+            bar = " 【站長密碼驗證】 Enter 送出　Esc 返回暱稱輸入";
+        } else if (state == State.REG_ID || state == State.REG_NICK) {
+            bar = " 【註冊新帳號】 Enter 下一步　Esc 取消";
+        } else if (state == State.REG_CONFIRM) {
+            bar = " 【註冊新帳號】 Enter/Y 確認　N/Esc 取消";
+        } else {
+            bar = " 【" + SITE_NAME + " BBS】 歡迎光臨";
+        }
+        l[23] = statusBar(bar);
         return cursor;
     }
 

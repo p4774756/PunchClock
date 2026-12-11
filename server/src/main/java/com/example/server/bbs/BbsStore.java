@@ -39,6 +39,7 @@ public final class BbsStore {
     private static final Logger LOG = Logger.getLogger(BbsStore.class.getName());
     private static final Path PERSISTENT_ROOT = Paths.get("/var/data");
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().setPrettyPrinting().create();
+    private static final Pattern ACCOUNT_ID = Pattern.compile("[A-Za-z][A-Za-z0-9_]{1,11}");
     private static final Pattern BOARD_NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_-]{1,11}");
 
     public static final int TITLE_MAX_WIDTH = 44;
@@ -48,6 +49,9 @@ public final class BbsStore {
     public static final int BOARD_TITLE_MAX_WIDTH = 30;
     public static final int POSTS_PER_BOARD_MAX = 1000;
     public static final int BOARDS_MAX = 40;
+    public static final int ACCOUNTS_MAX = 5000;
+    public static final int REGISTER_DAILY_MAX = 10;
+    static final String[] RESERVED_IDS = {"new", "guest", "admin", "sysop", "站長"};
     public static final long POST_GAP_MS = 30_000L;
     public static final long PUSH_GAP_MS = 5_000L;
     public static final int POST_DAILY_MAX = 30;
@@ -82,6 +86,27 @@ public final class BbsStore {
             b.createdAt = createdAt;
             b.nextId = nextId;
             return b;
+        }
+    }
+
+    /** 免密碼帳號（#1721）。 */
+    public static final class Account {
+        public String id;
+        public String canonicalId;
+        public String nickname;
+        public long createdAt;
+        public long lastLoginAt;
+        public int loginCount;
+
+        Account copy() {
+            Account a = new Account();
+            a.id = id;
+            a.canonicalId = canonicalId;
+            a.nickname = nickname;
+            a.createdAt = createdAt;
+            a.lastLoginAt = lastLoginAt;
+            a.loginCount = loginCount;
+            return a;
         }
     }
 
@@ -146,6 +171,8 @@ public final class BbsStore {
     private final Map<String, List<Post>> posts = new HashMap<>();
     private final Map<String, Deque<Long>> postLog = new HashMap<>();
     private final Map<String, Deque<Long>> pushLog = new HashMap<>();
+    private final Map<String, Deque<Long>> registerLog = new HashMap<>();
+    private final Map<String, Account> accounts = new LinkedHashMap<>();
 
     public BbsStore() {
         this(defaultDirectory(), System::currentTimeMillis);
@@ -224,6 +251,90 @@ public final class BbsStore {
             n += l.size();
         }
         return n;
+    }
+
+    // ---- 帳號（#1721） ----
+
+    static String canonical(String id) {
+        return id == null ? "" : id.trim().toLowerCase(Locale.ROOT);
+    }
+
+    /** 檢查想註冊的帳號代號；可用回傳 null，否則回傳要顯示的錯誤訊息。 */
+    public synchronized String checkAccountId(String id) {
+        String t = id == null ? "" : id.trim();
+        if (t.isEmpty()) {
+            return "請輸入帳號代號";
+        }
+        String c = canonical(t);
+        for (String r : RESERVED_IDS) {
+            if (c.equals(r)) {
+                return "「" + t + "」是保留字，請換一個代號";
+            }
+        }
+        if (!ACCOUNT_ID.matcher(t).matches()) {
+            return "代號須為 2–12 字元，以英文字母開頭，只能用英文字母、數字與 _";
+        }
+        if (accounts.containsKey(c)) {
+            return "代號 " + t + " 已被使用，請換一個";
+        }
+        return null;
+    }
+
+    /** 不分大小寫找帳號，找不到回傳 null。 */
+    public synchronized Account account(String id) {
+        Account a = accounts.get(canonical(id));
+        return a == null ? null : a.copy();
+    }
+
+    public synchronized int accountCount() {
+        return accounts.size();
+    }
+
+    /** 註冊並視為第 1 次上站。暱稱空白時同帳號代號。 */
+    public synchronized Account registerAccount(String id, String nickname, String source) throws BbsException {
+        String bad = checkAccountId(id);
+        if (bad != null) {
+            throw new BbsException(bad);
+        }
+        if (accounts.size() >= ACCOUNTS_MAX) {
+            throw new BbsException("帳號數已達上限，暫時無法註冊");
+        }
+        long now = clock.getAsLong();
+        checkRate(registerLog, source, now, 0L, REGISTER_DAILY_MAX, "註冊");
+        String t = id.trim();
+        String nick = BbsText.clean(nickname == null ? "" : nickname, false).trim();
+        Account a = new Account();
+        a.id = t;
+        a.canonicalId = canonical(t);
+        a.nickname = nick.isEmpty() ? t : nick;
+        a.createdAt = now;
+        a.lastLoginAt = now;
+        a.loginCount = 1;
+        accounts.put(a.canonicalId, a);
+        try {
+            saveAccounts();
+        } catch (BbsException e) {
+            accounts.remove(a.canonicalId);
+            throw e;
+        }
+        record(registerLog, source, now);
+        return a.copy();
+    }
+
+    /** 免密碼登入：帳號存在就累計上站次數並回傳最新資料，不存在回傳 null。 */
+    public synchronized Account recordLogin(String id) {
+        Account a = accounts.get(canonical(id));
+        if (a == null) {
+            return null;
+        }
+        a.loginCount++;
+        a.lastLoginAt = clock.getAsLong();
+        try {
+            saveAccounts();
+        } catch (BbsException e) {
+            LOG.warning("BBS 帳號上站紀錄儲存失敗：" + e.getMessage());
+        }
+        return a.copy();
     }
 
     // ---- 寫入 ----
@@ -538,6 +649,7 @@ public final class BbsStore {
                 }
             }
         }
+        loadAccounts();
         for (Board b : boards) {
             List<Post> list = new ArrayList<>();
             Path pf = boardFile(b.name);
@@ -564,8 +676,39 @@ public final class BbsStore {
         }
     }
 
+    /** 沒有 accounts.json（舊版資料）就是空清單。 */
+    private void loadAccounts() {
+        accounts.clear();
+        Path file = directory.resolve("accounts.json");
+        if (!Files.isRegularFile(file)) {
+            return;
+        }
+        try (Reader r = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            List<Account> list = GSON.fromJson(r, new TypeToken<List<Account>>() { }.getType());
+            if (list == null) {
+                return;
+            }
+            for (Account a : list) {
+                if (a == null || a.id == null || !ACCOUNT_ID.matcher(a.id).matches()) {
+                    continue;
+                }
+                a.canonicalId = canonical(a.id);
+                if (a.nickname == null || a.nickname.isEmpty()) {
+                    a.nickname = a.id;
+                }
+                accounts.putIfAbsent(a.canonicalId, a);
+            }
+        } catch (IOException | RuntimeException e) {
+            LOG.warning("BBS 帳號清單讀取失敗：" + e);
+        }
+    }
+
     private Path boardFile(String name) {
         return directory.resolve("board-" + name.toLowerCase(Locale.ROOT) + ".json");
+    }
+
+    private void saveAccounts() throws BbsException {
+        write(directory.resolve("accounts.json"), GSON.toJson(new ArrayList<>(accounts.values())));
     }
 
     private void saveBoards() throws BbsException {

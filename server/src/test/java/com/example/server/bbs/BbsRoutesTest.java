@@ -86,7 +86,9 @@ public class BbsRoutesTest {
     @Test
     public void welcomeBoardsAndOnlineCountOverWebSocket() throws Exception {
         AdminTestServer.IsolatedAuth auth = AdminTestServer.isolatedAuth();
-        BbsRoutes routes = new BbsRoutes(auth.authService(), new BbsStore(tmp.newFolder("bbs").toPath(), null));
+        BbsStore store = new BbsStore(tmp.newFolder("bbs").toPath(), null);
+        store.registerAccount("Ming", "小明", "test");
+        BbsRoutes routes = new BbsRoutes(auth.authService(), store);
         app = Javalin.create();
         routes.register(app);
         app.start(0);
@@ -100,9 +102,9 @@ public class BbsRoutesTest {
         b.await("目前線上 2 人");
         assertEquals(2, routes.online());
 
-        a.text("小明\r");
+        a.text("Ming\r");
         a.await("【看板列表】");
-        b.binary("訪客\r");
+        b.binary("Ming\r");
         b.await("【看板列表】");
 
         a.text("\r\u0010測試標題\r內容\u0018");

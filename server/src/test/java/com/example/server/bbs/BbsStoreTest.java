@@ -246,4 +246,72 @@ public class BbsStoreTest {
             assertTrue(e.getMessage() + " 應包含 " + fragment, e.getMessage().contains(fragment));
         }
     }
+
+    @Test
+    public void oldDataWithoutAccountsFileStartsWithEmptyAccounts() throws Exception {
+        Path dir = tmp.newFolder("bbs").toPath();
+        BbsStore old = store(dir);
+        old.addPost("Talk", "小明", "舊文章", "舊內容", "ip");
+        Files.deleteIfExists(dir.resolve("accounts.json"));
+        BbsStore s = store(dir);
+        assertEquals(0, s.accountCount());
+        assertEquals(1, s.posts("Talk").size());
+        assertNull(s.account("小明"));
+        s.registerAccount("Zed", "", "ip");
+        assertTrue(Files.isRegularFile(dir.resolve("accounts.json")));
+        assertEquals(1, store(dir).accountCount());
+    }
+
+    @Test
+    public void corruptAccountsFileIsIgnored() throws Exception {
+        Path dir = tmp.newFolder("bbs").toPath();
+        store(dir);
+        Files.write(dir.resolve("accounts.json"), "{not json".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals(0, store(dir).accountCount());
+    }
+
+    @Test
+    public void accountRegistrationValidatesAndIsCaseInsensitive() throws Exception {
+        BbsStore s = store(tmp.newFolder("bbs").toPath());
+        BbsStore.Account a = s.registerAccount("MiXed_Case1", "  ", "ip");
+        assertEquals("MiXed_Case1", a.id);
+        assertEquals("mixed_case1", a.canonicalId);
+        assertEquals("nickname 空白時同代號", "MiXed_Case1", a.nickname);
+        assertEquals(1, a.loginCount);
+        assertEquals("MiXed_Case1", s.account("MIXED_CASE1").id);
+        try {
+            s.registerAccount("mixed_case1", "", "ip");
+            fail();
+        } catch (BbsException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("已被使用"));
+        }
+        for (String bad : new String[] {"new", "Guest", "ADMIN", "sysop", "站長", "x", "9ab", "a b", "abcdefghijklm"}) {
+            try {
+                s.registerAccount(bad, "", "ip");
+                fail(bad);
+            } catch (BbsException e) {
+                // 預期
+            }
+        }
+        assertEquals(1, s.accountCount());
+        assertNull(s.recordLogin("nobody"));
+        assertEquals(2, s.recordLogin("mixed_CASE1").loginCount);
+    }
+
+    @Test
+    public void registrationIsRateLimitedPerSource() throws Exception {
+        BbsStore s = store(tmp.newFolder("bbs").toPath());
+        for (int i = 0; i < BbsStore.REGISTER_DAILY_MAX; i++) {
+            s.registerAccount("user" + i, "", "same-ip");
+        }
+        try {
+            s.registerAccount("onemore", "", "same-ip");
+            fail();
+        } catch (BbsException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("註冊"));
+        }
+        s.registerAccount("onemore", "", "other-ip");
+        clock.advance(BbsStore.DAY_MS + 1);
+        s.registerAccount("nextday", "", "same-ip");
+    }
 }
