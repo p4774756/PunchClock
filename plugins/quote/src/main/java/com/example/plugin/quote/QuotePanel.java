@@ -85,6 +85,26 @@ public final class QuotePanel extends JPanel {
     private final JLabel status = new JLabel(" ");
     private final JLabel chartTitle = new JLabel(" ");
     private final KLineChart chart = new KLineChart();
+    /** 下半部子分頁（#1690）：K 線／指標與說明。 */
+    static final String TAB_CHART = "K 線";
+    static final String TAB_INDICATORS = "指標與說明";
+    private final javax.swing.JTabbedPane detailTabs = new javax.swing.JTabbedPane();
+    private final IndicatorPanel indicators = new IndicatorPanel();
+    private final JScrollPane indicatorScroll = new JScrollPane(indicators);
+    private final JPanel stats = new JPanel(new WrapLayout(FlowLayout.LEFT, 8, 2));
+    private final javax.swing.JCheckBox[] maBoxes = new javax.swing.JCheckBox[Indicators.MA_DAYS.length];
+    private final FundamentalsSource fundamentals;
+    private final ExecutorService infoWorker = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "quote-info");
+        t.setDaemon(true);
+        return t;
+    });
+    /** 各檔最近一次 K 線用的日 K（算均線、52 週）；基本面快取與讀取中名單。 */
+    private final Map<String, ChartData> dailyBySymbol = new HashMap<>();
+    private final Map<String, Fundamentals> infoBySymbol = new HashMap<>();
+    private final Map<String, Long> infoAt = new HashMap<>();
+    private final java.util.Set<String> infoLoading = new java.util.HashSet<>();
+    static final long INFO_REFRESH_SEC = 30 * 60L;
     private final CandyButton[] periodButtons = new CandyButton[Candles.Period.values().length];
     private final Timer timer;
     private final NameSearch names;
@@ -109,7 +129,7 @@ public final class QuotePanel extends JPanel {
     private boolean lastAnyOpen;
 
     public QuotePanel(Watchlist watchlist, QuoteSource source) {
-        this(watchlist, source, new DefaultNameSearch(), () -> System.currentTimeMillis() / 1000L);
+        this(watchlist, source, new DefaultNameSearch(), new DefaultFundamentals(), () -> System.currentTimeMillis() / 1000L);
     }
 
     QuotePanel(Watchlist watchlist, QuoteSource source, LongSupplier clock) {
@@ -117,8 +137,14 @@ public final class QuotePanel extends JPanel {
     }
 
     QuotePanel(Watchlist watchlist, QuoteSource source, NameSearch names, LongSupplier clock) {
+        this(watchlist, source, names, null, clock);
+    }
+
+    /** @param fundamentals 基本面來源（#1690）；null 時「指標與說明」只顯示由 K 線算得出的指標，其他顯示「—」。 */
+    QuotePanel(Watchlist watchlist, QuoteSource source, NameSearch names, FundamentalsSource fundamentals, LongSupplier clock) {
         super(new BorderLayout(0, 6));
         this.names = names;
+        this.fundamentals = fundamentals;
         this.watchlist = watchlist;
         this.source = source;
         this.clock = clock;
@@ -145,7 +171,7 @@ public final class QuotePanel extends JPanel {
 
         JPanel bar = new JPanel(new BorderLayout(6, 0));
         bar.setOpaque(false);
-        JPanel barLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        JPanel barLeft = new JPanel(new WrapLayout(FlowLayout.LEFT, 4, 2));
         barLeft.setOpaque(false);
         input.setPreferredSize(new Dimension(190, add.getPreferredSize().height));
         barLeft.add(input);
@@ -175,7 +201,7 @@ public final class QuotePanel extends JPanel {
         for (int i = 0; i < model.getColumnCount(); i++) {
             table.getColumnModel().getColumn(i).setCellRenderer(perColumn);
         }
-        int[] widths = {70, 190, 80, 80, 80, 120};
+        int[] widths = {84, 170, 84, 80, 76, 120};
         for (int i = 0; i < widths.length; i++) {
             table.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
         }
@@ -197,8 +223,10 @@ public final class QuotePanel extends JPanel {
         status.setForeground(CandyTheme.MUTED);
         list.add(status, BorderLayout.SOUTH);
 
-        JPanel chartBox = PanelFactory.createGroupPanel("K 線", bold);
-        chartBox.setLayout(new BorderLayout(0, 6));
+        JPanel chartBox = new JPanel(new BorderLayout(0, 4));
+        chartBox.setOpaque(true);
+        chartBox.setBackground(com.example.ui.ClassicBevel.FACE);
+        chartBox.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
         JPanel chartBar = new JPanel(new BorderLayout(6, 0));
         chartBar.setOpaque(false);
         chartTitle.setFont(bold);
@@ -215,13 +243,50 @@ public final class QuotePanel extends JPanel {
             periods.add(b);
         }
         chartBar.add(periods, BorderLayout.EAST);
-        chartBox.add(chartBar, BorderLayout.NORTH);
+        // 均線勾選＋精簡數值條（今高／今低、52 週高低、成交量），窄視窗自動換行
+        stats.setOpaque(false);
+        String[] maTips = {"在 K 線上疊加 5 日均線（約一週）", "在 K 線上疊加 20 日均線（約一個月）", "在 K 線上疊加 60 日均線（約一季）"};
+        for (int i = 0; i < maBoxes.length; i++) {
+            final int k = i;
+            javax.swing.JCheckBox cb = new javax.swing.JCheckBox("MA" + Indicators.MA_DAYS[i], true);
+            cb.setOpaque(false);
+            cb.setFocusable(false);
+            cb.setFont(UiFonts.latinBold(12));
+            cb.setForeground(Contrast.ensure(KLineChart.MA_COLORS[i], com.example.ui.ClassicBevel.FACE, Contrast.AA));
+            cb.setToolTipText(maTips[i]);
+            cb.addActionListener(e -> chart.setMaVisible(k, cb.isSelected()));
+            maBoxes[i] = cb;
+        }
+        JPanel north = new JPanel(new BorderLayout(0, 2));
+        north.setOpaque(false);
+        north.add(chartBar, BorderLayout.NORTH);
+        north.add(stats, BorderLayout.CENTER);
+        chartBox.add(north, BorderLayout.NORTH);
         chart.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
         chartBox.add(chart, BorderLayout.CENTER);
-        chartBox.setMinimumSize(new Dimension(100, 160));
         updatePeriodButtons();
+        updateStats(null, null);
 
-        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, list, chartBox);
+        indicatorScroll.setBorder(BorderFactory.createEmptyBorder());
+        indicatorScroll.setOpaque(true);
+        indicatorScroll.setBackground(com.example.ui.ClassicBevel.FACE);
+        indicatorScroll.getViewport().setBackground(com.example.ui.ClassicBevel.FACE);
+        indicatorScroll.setHorizontalScrollBarPolicy(javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        indicatorScroll.getVerticalScrollBar().setUnitIncrement(18);
+
+        detailTabs.setFont(bold);
+        detailTabs.addTab(TAB_CHART, chartBox);
+        detailTabs.setToolTipTextAt(0, "日／週／月 K 線、均線與成交量");
+        detailTabs.addTab(TAB_INDICATORS, indicatorScroll);
+        detailTabs.setToolTipTextAt(1, "基本面、股息、均線與籌碼，每項附白話說明");
+        detailTabs.setMinimumSize(new Dimension(100, 160));
+        detailTabs.addChangeListener(e -> {
+            if (detailTabs.getSelectedIndex() == 1) {
+                refreshIndicators();
+            }
+        });
+
+        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, list, detailTabs);
         split.setResizeWeight(0.42);
         split.setBorder(BorderFactory.createEmptyBorder());
         split.setOpaque(false);
@@ -623,6 +688,9 @@ public final class QuotePanel extends JPanel {
         model.reload();
         chart.setMessage("點一檔股票查看 K 線");
         chartTitle.setText(" ");
+        dailyBySymbol.remove(s);
+        updateStats(null, null);
+        indicators.showMessage(IndicatorPanel.EMPTY_MESSAGE);
         status.setText("已移除 " + Symbols.display(s));
     }
 
@@ -746,9 +814,11 @@ public final class QuotePanel extends JPanel {
         if (s == null) {
             return;
         }
-        ChartData q = quotes.get(s);
         setChartTitle(s);
         chart.setMessage("讀取中…");
+        updateStats(s, dailyBySymbol.get(s));
+        loadInfo(s);
+        refreshIndicators();
         final int gen = ++chartGeneration;
         final Candles.Period p = period;
         submit(() -> {
@@ -758,6 +828,9 @@ public final class QuotePanel extends JPanel {
                 SwingUtilities.invokeLater(() -> {
                     if (gen == chartGeneration) {
                         chart.setData(c, d.gmtOffset, p);
+                        dailyBySymbol.put(s, d);
+                        updateStats(s, d);
+                        refreshIndicators();
                     }
                 });
             } catch (Exception ex) {
@@ -769,6 +842,86 @@ public final class QuotePanel extends JPanel {
                 });
             }
         });
+    }
+
+    // ---- 指標（#1690） ----
+
+    /** 背景抓基本面；30 分鐘內抓過就不重抓。指數與沒有來源時不抓。 */
+    private void loadInfo(String s) {
+        if (fundamentals == null || s.startsWith("^") || infoLoading.contains(s)) {
+            return;
+        }
+        Long at = infoAt.get(s);
+        long now = clock.getAsLong();
+        if (at != null && now - at < INFO_REFRESH_SEC) {
+            return;
+        }
+        if (infoWorker.isShutdown()) {
+            return;
+        }
+        infoLoading.add(s);
+        try {
+            infoWorker.submit(() -> {
+                Fundamentals f;
+                try {
+                    f = fundamentals.fetch(s);
+                } catch (Exception ex) {
+                    f = null;
+                }
+                Fundamentals got = f == null ? Fundamentals.EMPTY.copy() : f;
+                SwingUtilities.invokeLater(() -> {
+                    infoLoading.remove(s);
+                    infoBySymbol.put(s, got);
+                    infoAt.put(s, clock.getAsLong());
+                    if (s.equals(selectedSymbol())) {
+                        refreshIndicators();
+                    }
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            infoLoading.remove(s);
+        }
+    }
+
+    /** 重畫「指標與說明」（選股、K 線或基本面讀完時）。 */
+    private void refreshIndicators() {
+        String s = selectedSymbol();
+        if (s == null) {
+            indicators.showMessage(IndicatorPanel.EMPTY_MESSAGE);
+            return;
+        }
+        ChartData d = dailyBySymbol.get(s);
+        ChartData q = quotes.get(s);
+        String name = displayName(s, d != null ? d.name : (q == null ? "" : q.name));
+        String title = Symbols.display(s) + "  " + name + "（" + Symbols.market(s) + "）";
+        indicators.update(s, title, d, infoBySymbol.get(s), infoLoading.contains(s));
+    }
+
+    /** 精簡數值條：今高／今低、52 週高低、成交量；讀不到顯示「—」。 */
+    private void updateStats(String s, ChartData d) {
+        stats.removeAll();
+        for (javax.swing.JCheckBox cb : maBoxes) {
+            stats.add(cb);
+        }
+        String cur = d == null ? "" : d.currency;
+        double[] day = Indicators.dayRange(d);
+        double[] r52 = Indicators.range52(d);
+        String[][] items = {
+            {"今高", MetricText.price(day[0], cur), MetricText.DAY_RANGE.brief},
+            {"今低", MetricText.price(day[1], cur), MetricText.DAY_RANGE.brief},
+            {"52週高", MetricText.price(r52[0], cur), MetricText.RANGE_52.brief},
+            {"52週低", MetricText.price(r52[1], cur), MetricText.RANGE_52.brief},
+            {"量", MetricText.volume(Indicators.dayVolume(d), s), MetricText.VOLUME.brief},
+        };
+        for (String[] it : items) {
+            JLabel l = new JLabel(it[0] + " " + it[1]);
+            l.setFont(UiFonts.chinesePlain(12));
+            l.setForeground(CandyTheme.INK);
+            l.setToolTipText(it[2]);
+            stats.add(l);
+        }
+        stats.revalidate();
+        stats.repaint();
     }
 
     private void loadChartTitle() {
@@ -801,6 +954,7 @@ public final class QuotePanel extends JPanel {
         hideCandidates();
         worker.shutdownNow();
         searchWorker.shutdownNow();
+        infoWorker.shutdownNow();
     }
 
     // ---- 測試用 ----
@@ -874,6 +1028,33 @@ public final class QuotePanel extends JPanel {
 
     void downForTest() {
         candList.setSelectedIndex(Math.min(candModel.size() - 1, candList.getSelectedIndex() + 1));
+    }
+
+    javax.swing.JTabbedPane detailTabsForTest() {
+        return detailTabs;
+    }
+
+    IndicatorPanel indicatorsForTest() {
+        return indicators;
+    }
+
+    javax.swing.JCheckBox maBoxForTest(int i) {
+        return maBoxes[i];
+    }
+
+    boolean infoLoadingForTest() {
+        return !infoLoading.isEmpty();
+    }
+
+    /** 數值條上的文字（不含均線勾選）。 */
+    String statsTextForTest() {
+        StringBuilder sb = new StringBuilder();
+        for (Component c : stats.getComponents()) {
+            if (c instanceof JLabel) {
+                sb.append(((JLabel) c).getText()).append("  ");
+            }
+        }
+        return sb.toString().trim();
     }
 
     JTable tableForTest() {
@@ -1056,6 +1237,13 @@ public final class QuotePanel extends JPanel {
     private final class QuoteTable extends JTable {
         QuoteTable(javax.swing.table.TableModel m) {
             super(m);
+        }
+
+        /** 視窗夠寬時欄位撐滿；太窄時保留欄寬改用水平捲軸，代號與價格不會被截成「…」（#1690）。 */
+        @Override
+        public boolean getScrollableTracksViewportWidth() {
+            java.awt.Container p = getParent();
+            return !(p instanceof javax.swing.JViewport) || getPreferredSize().width <= p.getWidth();
         }
 
         @Override

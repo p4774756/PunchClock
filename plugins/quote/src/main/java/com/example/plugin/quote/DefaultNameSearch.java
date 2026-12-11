@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** 實際使用的名稱查詢（#1556）：台股用本機名單（證交所＋櫃買），美股用 Yahoo search。 */
+/** 實際使用的名稱查詢（#1556）：台股用本機名單（證交所＋櫃買），常用大盤指數用內建中文對照（#1688），美股用 Yahoo search。 */
 public final class DefaultNameSearch implements NameSearch {
 
     static final String BUNDLED = "/quote/tw-names.tsv";
@@ -80,7 +80,20 @@ public final class DefaultNameSearch implements NameSearch {
     @Override
     public List<StockEntry> local(String query) {
         directory.load();
-        return directory.search(query, LIMIT);
+        return merge(MarketIndices.search(query, LIMIT), directory.search(query, LIMIT), LIMIT);
+    }
+
+    /** 大盤指數（#1688）排在台股個股前面，同代號不重複，最多 limit 筆。 */
+    static List<StockEntry> merge(List<StockEntry> indices, List<StockEntry> stocks, int limit) {
+        List<StockEntry> out = new ArrayList<>();
+        for (List<StockEntry> l : java.util.Arrays.asList(indices, stocks)) {
+            for (StockEntry e : l) {
+                if (out.size() < limit && !out.contains(e)) {
+                    out.add(e);
+                }
+            }
+        }
+        return out;
     }
 
     @Override
@@ -126,7 +139,8 @@ public final class DefaultNameSearch implements NameSearch {
 
     @Override
     public String nameOf(String symbol) {
-        return directory.nameOf(symbol);
+        String index = MarketIndices.nameOf(symbol);
+        return index != null ? index : directory.nameOf(symbol);
     }
 
     @Override
