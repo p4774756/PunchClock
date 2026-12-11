@@ -14,17 +14,9 @@ final class LaunchContext {
     final DataCheck dataCheck;
     final boolean windowed;
     final boolean muted;
-    /** 連線對戰用的 TCP 埠（#1713）；0 = 用引擎預設。 */
-    final int networkPort;
 
     LaunchContext(Platform platform, Path executable, Path gameHome, Path data, DataCheck dataCheck,
                   boolean windowed, boolean muted) {
-        this(platform, executable, gameHome, data, dataCheck, windowed, muted, 0);
-    }
-
-    LaunchContext(Platform platform, Path executable, Path gameHome, Path data, DataCheck dataCheck,
-                  boolean windowed, boolean muted, int networkPort) {
-        this.networkPort = networkPort;
         this.platform = platform;
         this.executable = executable;
         this.gameHome = gameHome;

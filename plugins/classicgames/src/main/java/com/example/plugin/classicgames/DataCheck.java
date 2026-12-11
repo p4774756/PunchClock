@@ -1,10 +1,10 @@
 package com.example.plugin.classicgames;
 
-/** 遊戲資料檢查結果：能不能啟動、狀態列要顯示什麼、用哪種模式（例如完整版／試玩版）。 */
+/** 遊戲資料檢查結果：能不能啟動、狀態列要顯示什麼、用哪種模式（例如第一次／第二次遭遇）。 */
 final class DataCheck {
     final boolean ok;
     final String message;
-    /** 模式代號，由各遊戲自己定義（例如 {@code full}、{@code spawn}）；不 ok 時為空字串。 */
+    /** 模式代號，由各遊戲自己定義（例如 {@code tfe}、{@code tse}）；不 ok 時為空字串。 */
     final String variant;
 
     private DataCheck(boolean ok, String message, String variant) {

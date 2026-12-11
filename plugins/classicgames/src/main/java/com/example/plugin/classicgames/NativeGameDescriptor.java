@@ -7,8 +7,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 一款「開源原生引擎＋使用者自備遊戲資料」的經典遊戲（#1701）。新增遊戲只要實作這個介面並登記到 {@link GameRegistry}，
- * 下載、解壓、macOS 去隔離、啟動、停止、雲端存檔都由外掛共用流程處理。
+ * 一款「開源原生引擎＋使用者自備遊戲資料」的遊戲（#1701）。#1726 起外掛只剩《重裝武力》（{@link SeriousSamGame}），
+ * 仍保留這層介面：下載、解壓、macOS 去隔離、啟動、停止、雲端存檔由外掛共用流程處理，測試也能換成假遊戲。
  */
 interface NativeGameDescriptor {
 
@@ -18,16 +18,16 @@ interface NativeGameDescriptor {
     /** 穩定代號（設定鍵用，小寫英數與 -）。 */
     String id();
 
-    /** 清單上的遊戲名稱，例如「暗黑破壞神 1」。 */
+    /** 遊戲名稱，例如「重裝武力」。 */
     String title();
 
-    /** 引擎名稱，例如「DevilutionX」。 */
+    /** 引擎名稱，例如「SeriousSamClassic」。 */
     String engineName();
 
-    /** 一行說明（清單提示、詳細區副標）。 */
+    /** 一行說明（畫面上方副標）。 */
     String summary();
 
-    /** {@code ~/.punchclock/classic-games/} 底下這款遊戲的資料夾名，例如 {@code devilutionx}。 */
+    /** {@code ~/.punchclock/classic-games/} 底下這款遊戲的資料夾名，例如 {@code serioussam}。 */
     String homeDirName();
 
     /** 引擎官方 GitHub 專案 {@code owner/repo}。 */
@@ -47,7 +47,7 @@ interface NativeGameDescriptor {
 
     DataKind dataKind();
 
-    /** 選擇資料按鈕文字，例如「選擇 DIABDAT.MPQ…」。 */
+    /** 選擇資料按鈕文字，例如「選擇遊戲資料夾…」。 */
     String dataButtonText();
 
     /** 還沒選資料時顯示的文字。 */
@@ -70,11 +70,6 @@ interface NativeGameDescriptor {
     /** 依使用者指定的版本檢查資料（{@code preferredVariant} 為 {@link #VARIANT_AUTO} 或空字串時自動判斷）。 */
     default DataCheck checkData(Path data, String preferredVariant) {
         return checkData(data);
-    }
-
-    /** 可合法免費下載的資料（例如試玩版）；沒有回傳 null。 */
-    default FreeData freeData() {
-        return null;
     }
 
     /**
@@ -130,11 +125,6 @@ interface NativeGameDescriptor {
     /** 有沒有「視窗化／靜音」選項（引擎沒有對應設定的遊戲回傳 false，畫面上就不顯示）。 */
     default boolean hasWindowOptions() {
         return true;
-    }
-
-    /** 支援好友連線（TCP 中繼）時回傳引擎預設的 TCP 埠；0 = 不支援，畫面上不顯示「好友連線」區。 */
-    default int networkPort() {
-        return 0;
     }
 
     /**
