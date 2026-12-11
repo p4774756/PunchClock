@@ -95,6 +95,32 @@ public final class PluginFolderState {
         writeIdSet(KEY_REMOVED_OFFICIAL, removed);
     }
 
+    /**
+     * #1695 清理已不在官方目錄的殘留紀錄：從 removedOfficial 與 known 拿掉這些 id。
+     * 回傳實際清掉的 id。
+     */
+    public Set<String> forgetRetiredOfficial(Set<String> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Set.of();
+        }
+        Set<String> removed = new TreeSet<>(removedOfficialIds());
+        Set<String> known = new TreeSet<>(knownIds());
+        Set<String> pruned = new TreeSet<>();
+        for (String id : ids) {
+            boolean a = removed.remove(id);
+            boolean b = known.remove(id);
+            if (a || b) {
+                pruned.add(id);
+            }
+        }
+        if (pruned.isEmpty()) {
+            return Set.of();
+        }
+        writeIdSet(KEY_REMOVED_OFFICIAL, removed);
+        writeIdSet(KEY_KNOWN, known);
+        return Collections.unmodifiableSet(pruned);
+    }
+
     public void approve(String id) {
         if (!PluginDescriptor.isValidId(id)) {
             return;

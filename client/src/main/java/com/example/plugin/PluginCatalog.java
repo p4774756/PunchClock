@@ -139,6 +139,10 @@ public final class PluginCatalog {
                     rows.add(activeRow(id, loaded, true, jar, entry.descriptor));
                     continue;
                 }
+                if (!present && PluginJarNames.RETIRED_OFFICIAL_IDS.contains(id)) {
+                    // #1695：舊快取清單仍列著已下架外掛時，也不列出已移除的殘留項目
+                    continue;
+                }
                 if (!present && (input.state.removedOfficialIds().contains(id)
                         || input.state.legacyUserRemoved(id, false))) {
                     rows.add(manifestRow(entry, RowKind.OFFICIAL_REMOVED));
@@ -169,7 +173,12 @@ public final class PluginCatalog {
         }
 
         for (String id : input.state.knownIds()) {
-            if (PluginJarNames.OBSOLETE_OFFICIAL_IDS.contains(id)) {
+            if (PluginJarNames.OBSOLETE_OFFICIAL_IDS.contains(id)
+                    || PluginJarNames.RETIRED_OFFICIAL_IDS.contains(id)) {
+                continue;
+            }
+            // #1695：已移除的官方外掛只列仍屬於官方目錄的（清單或內建種子）；已下架的幽靈項目不顯示。
+            if (outsideOfficialCatalog(id, effective, official, input)) {
                 continue;
             }
             if (seen.contains(id) || input.jarsById.containsKey(id)) {
@@ -187,6 +196,16 @@ public final class PluginCatalog {
             }
         }
         return Collections.unmodifiableList(rows);
+    }
+
+    private static boolean outsideOfficialCatalog(String id, PluginsManifest effective, Set<String> official,
+                                             ScanInput input) {
+        if (official.contains(id)) {
+            return false;
+        }
+        // 沒有清單（線上或快取）時無法確定官方目錄（內建種子可能不完整），維持原本行為；
+        // 固定已下架的 id 已在前面排除。
+        return effective != null;
     }
 
     public static RowKind classifyCustom(String id, PluginFolderState state) {

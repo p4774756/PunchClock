@@ -1014,28 +1014,64 @@ public class App extends JFrame {
         panel.setCatalogStatus("正在下載…");
         pluginLoadExecutor.execute(() -> {
             PluginsManifest.Entry entry = pluginSettingsCoordinator.manifestEntry(id);
+            if (entry != null) {
+                SwingUtilities.invokeLater(() -> downloadOfficialEntry(panel, id, entry));
+                return;
+            }
+            // #1695：還沒有清單，或清單裡沒有這一列 → 先在背景補拉官方清單，不再要求使用者先按「檢查更新」
+            SwingUtilities.invokeLater(() -> panel.setCatalogStatus("正在取得官方外掛清單…"));
+            boolean fetched = clientUpdateUi.refreshOfficialManifestQuietly();
+            PluginsManifest.Entry resolved = fetched ? pluginSettingsCoordinator.manifestEntry(id) : null;
             SwingUtilities.invokeLater(() -> {
-                if (entry == null) {
-                    panel.setCatalogStatus("無法下載：尚未取得官方外掛清單，請先檢查更新");
+                if (resolved != null) {
+                    panel.setCatalogStatus("正在下載…");
+                    downloadOfficialEntry(panel, id, resolved);
+                    return;
+                }
+                if (!fetched) {
+                    // 網路失敗：顯示連線錯誤，不依舊資料判定下架
+                    panel.setCatalogStatus("無法下載：無法取得官方外掛清單，請檢查網路後再試");
                     panel.setDownloadBusy(id, null);
                     return;
                 }
-                clientUpdateUi.downloadOfficialPlugin(entry, message -> {
-                    boolean done = message.startsWith("下載完成");
-                    if (done) {
-                        // 寫外掛資料夾狀態檔：用同一條背景執行緒，避免與重掃互相踩踏
-                        pluginLoadExecutor.execute(() -> {
-                            pluginFolder.clearOfficialRemoved(id);
-                            SwingUtilities.invokeLater(() -> finishOfficialDownload(panel, id, message));
-                        });
-                    } else {
-                        SwingUtilities.invokeLater(() -> {
-                            panel.setCatalogStatus(message);
-                            panel.setDownloadBusy(id, null);
-                        });
-                    }
+                // 已取得（或本機已有）清單，但裡面沒有這個外掛：已下架，清掉殘留項目
+                pluginLoadExecutor.execute(() -> {
+                    pluginFolder.state().forgetRetiredOfficial(Set.of(id));
+                    SwingUtilities.invokeLater(() -> {
+                        panel.setDownloadBusy(id, null);
+                        panel.setCatalogStatus("「" + id + "」已不在官方外掛清單中，已從清單移除");
+                        refreshPluginCatalogAfterPrune(panel);
+                    });
                 });
             });
+        });
+    }
+
+    /** #1695 清掉殘留項目後背景重掃外掛清單並更新設定頁。 */
+    private void refreshPluginCatalogAfterPrune(com.example.ui.PluginSettingsPanel panel) {
+        pluginLoadExecutor.execute(() -> {
+            PluginSettingsCoordinator.Snapshot snapshot = pluginSettingsCoordinator.scan();
+            SwingUtilities.invokeLater(() -> panel.setCatalog(snapshot.rows, this::onPluginToggled));
+        });
+    }
+
+    /** EDT：依清單項目下載官方外掛，完成後清「已移除」紀錄並載入。 */
+    private void downloadOfficialEntry(com.example.ui.PluginSettingsPanel panel, String id,
+                                       PluginsManifest.Entry entry) {
+        clientUpdateUi.downloadOfficialPlugin(entry, message -> {
+            boolean done = message.startsWith("下載完成");
+            if (done) {
+                // 寫外掛資料夾狀態檔：用同一條背景執行緒，避免與重掃互相踩踏
+                pluginLoadExecutor.execute(() -> {
+                    pluginFolder.clearOfficialRemoved(id);
+                    SwingUtilities.invokeLater(() -> finishOfficialDownload(panel, id, message));
+                });
+            } else {
+                SwingUtilities.invokeLater(() -> {
+                    panel.setCatalogStatus(message);
+                    panel.setDownloadBusy(id, null);
+                });
+            }
         });
     }
 
