@@ -1,6 +1,7 @@
 package com.example.ui;
 
 import com.example.plugin.PluginCatalog;
+import com.example.plugin.PluginCategory;
 import com.example.plugin.SysHelperPlugin;
 
 import javax.swing.Box;
@@ -84,6 +85,17 @@ public final class PluginSettingsPanel extends JPanel {
     private final JLabel notes = new CompactShellPanels.WrappingLabel("").trackWidth();
     private final JLabel catalogStatus = new JLabel();
     private final JPanel rows = new JPanel();
+    /** #1728 分類篩選列（全部｜工具｜社群｜遊戲）：只收合列，不動各列的狀態與控制項。 */
+    private final JPanel filterBar = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
+    private final Map<PluginCategory, CandyButton> filterButtons = new LinkedHashMap<>();
+    private final CandyButton filterAllButton = new CandyButton(FILTER_ALL_LABEL, CandyButton.Variant.SECONDARY,
+            CandyButton.Size.COMPACT);
+    /** 目前篩選的分類；null 表示「全部」。重建清單後仍沿用。 */
+    private PluginCategory categoryFilter;
+    private final Map<String, PluginCategory> rowCategories = new LinkedHashMap<>();
+    private final Map<String, JComponent> rowPanels = new LinkedHashMap<>();
+    private final Map<String, java.awt.Component> rowStruts = new LinkedHashMap<>();
+    private final JLabel filterEmpty = new JLabel(FILTER_EMPTY_TEXT);
     private final CandyButton checkUpdateButton = new CandyButton(CHECK_UPDATE_LABEL, CandyButton.Variant.SECONDARY,
             CandyButton.Size.COMPACT);
     private final CandyButton updateAllButton = new CandyButton(UPDATE_ALL_LABEL, CandyButton.Variant.SECONDARY,
@@ -124,6 +136,10 @@ public final class PluginSettingsPanel extends JPanel {
     /** #1658 各外掛列的「下載安裝」按鈕，以及正在下載／安裝中的外掛（id → 按鈕顯示的忙碌文字）。 */
     private final Map<String, CandyButton> downloadButtons = new LinkedHashMap<>();
     private final Map<String, String> downloadBusy = new LinkedHashMap<>();
+
+    /** #1728 分類篩選列。 */
+    public static final String FILTER_ALL_LABEL = "全部";
+    static final String FILTER_EMPTY_TEXT = "這個分類目前沒有外掛";
 
     public PluginSettingsPanel(Font mainFont, Font boldFont) {
         super(new BorderLayout(0, 8));
@@ -175,7 +191,16 @@ public final class PluginSettingsPanel extends JPanel {
         // #1430 需要重新啟動時，「立即重啟」緊貼在狀態文字旁（頁面最上方），不要藏在頁尾
         tools.add(Box.createHorizontalStrut(8));
         tools.add(noteRelaunch);
-        center.add(tools, BorderLayout.NORTH);
+        buildFilterBar();
+        JPanel north = new JPanel();
+        north.setOpaque(false);
+        north.setLayout(new BoxLayout(north, BoxLayout.Y_AXIS));
+        tools.setAlignmentX(LEFT_ALIGNMENT);
+        filterBar.setAlignmentX(LEFT_ALIGNMENT);
+        north.add(tools);
+        north.add(Box.createVerticalStrut(6));
+        north.add(filterBar);
+        center.add(north, BorderLayout.NORTH);
         center.add(rows, BorderLayout.CENTER);
         add(center, BorderLayout.CENTER);
 
@@ -271,6 +296,9 @@ public final class PluginSettingsPanel extends JPanel {
         buttonCells.clear();
         nameLabels.clear();
         lastNameCol = lastStatusCol = lastButtonCol = -1;
+        rowCategories.clear();
+        rowPanels.clear();
+        rowStruts.clear();
         rows.removeAll();
         availableIds.clear();
         if (catalog == null || catalog.isEmpty()) {
@@ -319,15 +347,115 @@ public final class PluginSettingsPanel extends JPanel {
                 statusTexts.put(row.id, catalogVersionText(row));
             }
             if (!first) {
-                rows.add(Box.createVerticalStrut(6));
+                java.awt.Component strut = Box.createVerticalStrut(6);
+                rowStruts.put(row.id, strut);
+                rows.add(strut);
             }
             first = false;
-            rows.add(buildCatalogRow(row));
+            JPanel built = buildCatalogRow(row);
+            rowCategories.put(row.id, row.category);
+            rowPanels.put(row.id, built);
+            rows.add(built);
         }
+        rows.add(filterEmpty);
+        applyCategoryFilter();
         // 已經不是「下載安裝」列的（裝好了）就不再算忙碌
         downloadBusy.keySet().retainAll(downloadButtons.keySet());
         refreshInstallAll();
         alignColumnSizes(true);
+        rows.revalidate();
+        rows.repaint();
+    }
+
+    private void buildFilterBar() {
+        filterBar.setOpaque(false);
+        filterBar.setName("pluginCategoryFilter");
+        filterAllButton.setName("pluginFilter-all");
+        styleFilterButton(filterAllButton);
+        filterAllButton.addActionListener(e -> setCategoryFilter(null));
+        filterBar.add(filterAllButton);
+        for (PluginCategory category : PluginCategory.values()) {
+            CandyButton button = new CandyButton(category.label(), CandyButton.Variant.SECONDARY,
+                    CandyButton.Size.COMPACT);
+            button.setName("pluginFilter-" + category.key());
+            styleFilterButton(button);
+            button.addActionListener(e -> setCategoryFilter(category));
+            filterButtons.put(category, button);
+            filterBar.add(Box.createHorizontalStrut(4));
+            filterBar.add(button);
+        }
+        filterEmpty.setFont(mainFont);
+        filterEmpty.setForeground(NightTheme.MUTED);
+        filterEmpty.setAlignmentX(LEFT_ALIGNMENT);
+        filterEmpty.setName("pluginFilterEmpty");
+        filterEmpty.setVisible(false);
+        filterBar.setVisible(false);
+        refreshFilterButtons();
+    }
+
+    private static void styleFilterButton(CandyButton button) {
+        button.setFont(UiFonts.chinesePlain(11));
+        button.setFocusable(false);
+    }
+
+    private void refreshFilterButtons() {
+        filterAllButton.setSunken(categoryFilter == null);
+        for (Map.Entry<PluginCategory, CandyButton> e : filterButtons.entrySet()) {
+            e.getValue().setSunken(e.getKey() == categoryFilter);
+        }
+        filterBar.repaint();
+    }
+
+    /** #1728 依分類篩選已列出的外掛；{@code null} 為「全部」。只是收合列，各列的開關與按鈕狀態不變。 */
+    public void setCategoryFilter(PluginCategory category) {
+        this.categoryFilter = category;
+        refreshFilterButtons();
+        applyCategoryFilter();
+    }
+
+    /** 目前篩選的分類；{@code null} 為全部。 */
+    public PluginCategory categoryFilter() {
+        return categoryFilter;
+    }
+
+    /** 目前篩選下看得到的外掛 id（依列出順序）。 */
+    public List<String> visibleCatalogIds() {
+        List<String> out = new ArrayList<>();
+        for (Map.Entry<String, JComponent> e : rowPanels.entrySet()) {
+            if (e.getValue().isVisible()) {
+                out.add(e.getKey());
+            }
+        }
+        return out;
+    }
+
+    public CandyButton filterButtonFor(PluginCategory category) {
+        return category == null ? filterAllButton : filterButtons.get(category);
+    }
+
+    public PluginCategory categoryOf(String id) {
+        return rowCategories.get(id);
+    }
+
+    private void applyCategoryFilter() {
+        if (rowPanels.isEmpty()) {
+            filterBar.setVisible(false);
+            return;
+        }
+        filterBar.setVisible(true);
+        boolean anyVisible = false;
+        for (Map.Entry<String, JComponent> e : rowPanels.entrySet()) {
+            String id = e.getKey();
+            boolean show = categoryFilter == null || rowCategories.get(id) == categoryFilter;
+            e.getValue().setVisible(show);
+            java.awt.Component strut = rowStruts.get(id);
+            if (strut != null) {
+                // 第一個看得到的列上面不留間距
+                strut.setVisible(show && anyVisible);
+            }
+            anyVisible |= show;
+        }
+        filterEmpty.setVisible(!anyVisible);
         rows.revalidate();
         rows.repaint();
     }
@@ -815,7 +943,11 @@ public final class PluginSettingsPanel extends JPanel {
         buttonCells.clear();
         nameLabels.clear();
         lastNameCol = lastStatusCol = lastButtonCol = -1;
+        rowCategories.clear();
+        rowPanels.clear();
+        rowStruts.clear();
         rows.removeAll();
+        filterBar.setVisible(false);
         JLabel empty = new JLabel(EMPTY_NONE);
         empty.setFont(mainFont);
         empty.setForeground(NightTheme.MUTED);

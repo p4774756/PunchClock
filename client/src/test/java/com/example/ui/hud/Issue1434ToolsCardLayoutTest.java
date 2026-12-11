@@ -140,6 +140,8 @@ public class Issue1434ToolsCardLayoutTest {
 
         int prevRow = -1;
         int expectedX = 0;
+        // #1728 這組項目都是「工具」類，卡片上方有一列分區標題
+        int sectionTop = ToolsLauncherPanel.HEADER_H + ToolsLauncherPanel.CARD_GAP;
         for (int i = 0; i < count; i++) {
             Component card = panel.cardForTests(i);
             assertEquals("每張卡片同寬 @" + panelWidth, expectedW, card.getWidth());
@@ -149,7 +151,7 @@ public class Issue1434ToolsCardLayoutTest {
             assertEquals("靠左、間距一致 x @" + panelWidth + " i=" + i,
                     col * (expectedW + ToolsLauncherPanel.CARD_GAP), card.getX());
             assertEquals("列距一致 y @" + panelWidth + " i=" + i,
-                    row * (ToolsLauncherPanel.CARD_H + ToolsLauncherPanel.CARD_GAP), card.getY());
+                    sectionTop + row * (ToolsLauncherPanel.CARD_H + ToolsLauncherPanel.CARD_GAP), card.getY());
             int right = SwingUtilities.convertPoint(
                     card.getParent(), card.getX() + card.getWidth(), 0, panel).x;
             assertTrue("不能超出右邊 @" + panelWidth, right <= panelWidth);

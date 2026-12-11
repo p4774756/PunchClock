@@ -260,6 +260,7 @@ public final class ExternalPluginLoader {
             closeQuietly(loader);
             return "外掛 " + descriptor.id() + " 無法註冊";
         }
+        manager.setCategory(descriptor.id(), descriptor.category());
         loaded.add(new Loaded(descriptor, plugin, jar));
         log.accept("[外掛] 已載入 " + descriptor.name() + " v" + descriptor.version());
         return null;

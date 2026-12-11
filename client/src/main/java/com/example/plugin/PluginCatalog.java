@@ -40,9 +40,17 @@ public final class PluginCatalog {
         public final Long jarSize;
         public final String jarFileName;
         public final SysHelperPlugin loadedPlugin;
+        /** #1728 所屬分類（工具／社群／遊戲）；清單沒宣告時依已知外掛 id 預設，其餘歸工具。 */
+        public final PluginCategory category;
 
         public Row(String id, String name, String description, RowKind kind, boolean official, String version,
             Long jarSize, String jarFileName, SysHelperPlugin loadedPlugin) {
+            this(id, name, description, kind, official, version, jarSize, jarFileName, loadedPlugin,
+                    PluginCategory.fallbackForId(id));
+        }
+
+        public Row(String id, String name, String description, RowKind kind, boolean official, String version,
+            Long jarSize, String jarFileName, SysHelperPlugin loadedPlugin, PluginCategory category) {
             this.id = id;
             this.name = name;
             this.description = description == null ? "" : description;
@@ -52,6 +60,7 @@ public final class PluginCatalog {
             this.jarSize = jarSize;
             this.jarFileName = jarFileName == null ? "" : jarFileName;
             this.loadedPlugin = loadedPlugin;
+            this.category = category == null ? PluginCategory.fallbackForId(id) : category;
         }
     }
 
@@ -243,18 +252,24 @@ public final class PluginCatalog {
         // #1559：顯示已安裝 jar 自己的版本；清單版號只在讀不到 jar 時當備用，否則舊版會被誤標成新版。
         String version = "";
         Long size = jarSize(jar);
+        String declared = manifestHint != null ? manifestHint.declaredCategory() : "";
         if (jar != null) {
             try {
-                version = PluginDescriptor.read(jar).version();
+                PluginDescriptor installed = PluginDescriptor.read(jar);
+                version = installed.version();
+                if (!installed.declaredCategory().isEmpty()) {
+                    declared = installed.declaredCategory();
+                }
             } catch (IOException ignored) {
                 // ignore
             }
         }
+        PluginCategory category = PluginCategory.resolve(declared, id);
         if (version.isEmpty() && manifestHint != null) {
             version = manifestHint.version();
         }
         return new Row(id, plugin.displayName(), plugin.tooltip(), RowKind.ACTIVE, official,
-                version.isEmpty() ? "" : "v" + version, size, fileName(jar), plugin);
+                version.isEmpty() ? "" : "v" + version, size, fileName(jar), plugin, category);
     }
 
     private static Row diskRow(String id, Path jar, boolean official, PluginFolderState state,
@@ -272,21 +287,25 @@ public final class PluginCatalog {
         String name = entry != null ? entry.descriptor.name() : descriptor.name();
         // #1559：版本一律是已安裝 jar 自己的版本，不是清單上的最新版。
         String version = descriptor.version();
+        PluginCategory category = descriptor.category();
+        if (descriptor.declaredCategory().isEmpty() && entry != null) {
+            category = entry.descriptor.category();
+        }
         return new Row(id, name, descriptor.name(), kind, official, version.isEmpty() ? "" : "v" + version,
-                jarSize(jar), jar.getFileName().toString(), null);
+                jarSize(jar), jar.getFileName().toString(), null, category);
     }
 
     private static Row manifestRow(PluginsManifest.Entry entry, RowKind kind) {
         PluginDescriptor d = entry.descriptor;
         return new Row(d.id(), d.name(), d.name(), kind, true, "v" + d.version(), null, PluginFolder.jarFileName(d.id()),
-                null);
+                null, d.category());
     }
 
     private static Row removedOfficialRow(String id, PluginDescriptor bundled) {
         String name = bundled != null ? bundled.name() : id;
         String version = bundled != null && !bundled.version().isEmpty() ? "v" + bundled.version() : "";
         return new Row(id, name, name, RowKind.OFFICIAL_REMOVED, true, version, null, PluginFolder.jarFileName(id),
-                null);
+                null, bundled != null ? bundled.category() : PluginCategory.fallbackForId(id));
     }
 
     private static Long jarSize(Path jar) {

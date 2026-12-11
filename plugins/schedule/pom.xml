@@ -17,6 +17,7 @@
         <syshelper.plugin.id>schedule</syshelper.plugin.id>
         <syshelper.plugin.file>timer</syshelper.plugin.file>
         <syshelper.plugin.name>定時工作</syshelper.plugin.name>
+        <syshelper.plugin.category>tools</syshelper.plugin.category>
         <syshelper.plugin.class>com.example.plugin.schedule.SchedulePlugin</syshelper.plugin.class>
         <syshelper.plugin.apiVersion>3</syshelper.plugin.apiVersion>
         <syshelper.plugin.version>1.2.0</syshelper.plugin.version>

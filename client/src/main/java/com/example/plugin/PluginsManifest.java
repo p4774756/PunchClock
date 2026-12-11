@@ -17,7 +17,8 @@ import java.util.List;
  *   "core": {"version": "4.5.0", "sourceDigest": "…", "file": "SysHelper-core.jar", "sha256": "…", "size": 123},
  *   "plugins": [
  *     {"id": "pdf-tagger", "name": "PDF 標籤", "version": "1.0.0", "minCoreVersion": "4.0.0",
- *      "apiVersion": 2, "file": "syshelper-plugin-pdf-tagger.jar",
+ *      "apiVersion": 2, "category": "tools",   // category 選填：tools／social／games（#1728）
+ *      "file": "syshelper-plugin-pdf-tagger.jar",
  *      "url": "https://github.com/…/releases/download/v4.5.0/syshelper-plugin-pdf-tagger.jar",
  *      "sha256": "…", "size": 4567890, "notes": "- 這一版的繁中重點\n- …"}   // notes 選填（#1602）
  *   ]
@@ -112,7 +113,8 @@ public final class PluginsManifest {
                 String minCore = text(p, "minCoreVersion");
                 int api = (int) longValue(p, "apiVersion");
                 entries.add(new Entry(new PluginDescriptor(id, text(p, "name"), version,
-                        PluginDescriptor.isValidVersion(minCore) ? minCore : "", api <= 0 ? 1 : api), url, sha, size,
+                        PluginDescriptor.isValidVersion(minCore) ? minCore : "", api <= 0 ? 1 : api,
+                        text(p, "category")), url, sha, size,
                         text(p, "notes")));
             }
         }

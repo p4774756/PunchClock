@@ -15,6 +15,7 @@
     <properties>
         <syshelper.plugin.id>taiwan-id</syshelper.plugin.id>
         <syshelper.plugin.name>身分證產生器</syshelper.plugin.name>
+        <syshelper.plugin.category>tools</syshelper.plugin.category>
         <syshelper.plugin.class>com.example.plugin.taiwanid.TaiwanIdPlugin</syshelper.plugin.class>
     </properties>
 
