@@ -217,8 +217,16 @@ public final class AnimeShell extends JPanel {
         private final String tooltip;
         private final String iconId;
         private final int tabIndex;
+        private final com.example.plugin.PluginCategory category;
 
         public ExtraNavItem(String id, String label, String tooltip, String iconId, int tabIndex) {
+            this(id, label, tooltip, iconId, tabIndex, null);
+        }
+
+        /** #1728 {@code category} 為 null 時依已知外掛 id 的預設分類（其餘歸「工具」）。 */
+        public ExtraNavItem(String id, String label, String tooltip, String iconId, int tabIndex,
+                            com.example.plugin.PluginCategory category) {
+            this.category = category != null ? category : com.example.plugin.PluginCategory.fallbackForId(id);
             this.id = id == null ? "" : id;
             this.label = label == null || label.isBlank() ? id : label;
             this.tooltip = tooltip == null ? "" : tooltip;
@@ -244,6 +252,10 @@ public final class AnimeShell extends JPanel {
 
         public int tabIndex() {
             return tabIndex;
+        }
+
+        public com.example.plugin.PluginCategory category() {
+            return category;
         }
     }
 

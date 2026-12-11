@@ -23,6 +23,7 @@
     <properties>
         <syshelper.plugin.id>classicgames</syshelper.plugin.id>
         <syshelper.plugin.name>經典遊戲</syshelper.plugin.name>
+        <syshelper.plugin.category>games</syshelper.plugin.category>
         <syshelper.plugin.class>com.example.plugin.classicgames.ClassicGamesPlugin</syshelper.plugin.class>
         <syshelper.plugin.version>1.3.0</syshelper.plugin.version>
         <!-- 用到外掛 API v5（外掛資料夾、設定、背景工作、雲端存檔）。 -->

@@ -182,4 +182,113 @@ public class AppAboutUiTest {
             assertTrue(panel.aboutText().contains("&lt;b&gt;x&lt;/b&gt;"));
         });
     }
+
+    private static byte[] jsonBytes(String json) {
+        return json.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private static void waitUntil(java.util.function.BooleanSupplier cond) throws Exception {
+        long deadline = System.currentTimeMillis() + 5000;
+        while (!cond.getAsBoolean() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20);
+        }
+        SwingUtilities.invokeAndWait(() -> { });
+    }
+
+    /** #1723：每次切進「關於」都重新抓照片與自我介紹，短時間內連續切換不重複請求。 */
+    @Test
+    public void everyTabEntryResyncsPhotoAndTextWithThrottle() throws Exception {
+        AboutPanel panel = panel();
+        BufferedImage bundled = panel.photo();
+        java.util.concurrent.CopyOnWriteArrayList<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        String[] text = {"第一版介紹"};
+        int[] color = {0xff0000};
+        AppAboutUi ui = new AppAboutUi(() -> "https://example.test", () -> false, s -> { });
+        long[] now = {1_000_000L};
+        ui.clockMs = () -> now[0];
+        ui.fetcherOverride = uri -> {
+            asked.add(uri.getPath());
+            if (uri.getPath().equals("/api/home-photo")) {
+                return new AppAboutUi.PhotoResponse("image/png", png(color[0]));
+            }
+            return new AppAboutUi.PhotoResponse("application/json", jsonBytes("{\"text\":\"" + text[0] + "\"}"));
+        };
+        ui.bindPanel(panel);
+
+        ui.onShowingMaybeChanged(true);
+        waitUntil(() -> asked.size() >= 2 && panel.aboutText().contains("第一版介紹"));
+        assertEquals(List.of("/api/home-photo", "/api/home-about"), new ArrayList<>(asked));
+        assertTrue(panel.photo() != bundled);
+        BufferedImage first = panel.photo();
+
+        // 3 秒內切出再切回：不再發請求
+        ui.onShowingMaybeChanged(false);
+        now[0] += 1000;
+        ui.onShowingMaybeChanged(true);
+        Thread.sleep(150);
+        assertEquals(2, asked.size());
+
+        // 仍顯示時重複的 hierarchy 事件不算「切入」
+        now[0] += 10_000;
+        ui.onShowingMaybeChanged(true);
+        Thread.sleep(150);
+        assertEquals(2, asked.size());
+
+        // 超過防抖間隔後再切入：重新抓，並反映伺服器更新
+        text[0] = "第二版介紹";
+        color[0] = 0x0000ff;
+        ui.onShowingMaybeChanged(false);
+        ui.onShowingMaybeChanged(true);
+        waitUntil(() -> asked.size() >= 4 && panel.aboutText().contains("第二版介紹"));
+        assertEquals(4, asked.size());
+        assertTrue("照片換成新的", panel.photo() != first);
+    }
+
+    @Test
+    public void resyncFailureKeepsCurrentPhotoAndTextAndDoesNotStack() throws Exception {
+        AboutPanel panel = panel();
+        SwingUtilities.invokeAndWait(() -> panel.setAboutText("目前的介紹"));
+        BufferedImage bundled = panel.photo();
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        AppAboutUi ui = new AppAboutUi(() -> "https://example.test", () -> false, s -> { });
+        long[] now = {5_000_000L};
+        ui.clockMs = () -> now[0];
+        ui.fetcherOverride = uri -> {
+            calls.incrementAndGet();
+            release.await(5, TimeUnit.SECONDS);
+            throw new IOException("offline");
+        };
+        ui.bindPanel(panel);
+        assertTrue(ui.syncFromServer());
+        // 前一次還在跑：即使已過防抖間隔也不堆疊
+        now[0] += 60_000;
+        assertTrue(!ui.syncFromServer());
+        release.countDown();
+        waitUntil(() -> calls.get() >= 2);
+        Thread.sleep(150);
+        assertEquals("照片、文字各一次", 2, calls.get());
+        assertSame(bundled, panel.photo());
+        assertTrue(panel.aboutText().contains("目前的介紹"));
+        // 跑完之後可以再同步
+        now[0] += 60_000;
+        assertTrue(ui.syncFromServer());
+    }
+
+    @Test
+    public void resyncWithWebpPhotoKeepsCurrentPhoto() throws Exception {
+        AboutPanel panel = panel();
+        BufferedImage bundled = panel.photo();
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        AppAboutUi ui = new AppAboutUi(() -> "https://example.test", () -> false, s -> { });
+        ui.fetcherOverride = uri -> {
+            calls.incrementAndGet();
+            return new AppAboutUi.PhotoResponse("image/webp", new byte[] {1, 2, 3});
+        };
+        ui.bindPanel(panel);
+        ui.onShowingMaybeChanged(true);
+        waitUntil(() -> calls.get() >= 2);
+        assertSame(bundled, panel.photo());
+        assertTrue(panel.aboutText().contains(AboutPanel.DEFAULT_ABOUT_TEXT));
+    }
 }
