@@ -10,18 +10,27 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Point;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.Toolkit;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
+import java.awt.event.InputMethodEvent;
+import java.awt.event.InputMethodListener;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
+import java.awt.font.TextHitInfo;
+import java.awt.im.InputMethodRequests;
+import java.text.AttributedCharacterIterator;
+import java.text.AttributedString;
+import java.text.CharacterIterator;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
@@ -30,7 +39,8 @@ import java.util.function.Consumer;
  * 80×24 終端機畫面（#1656）：Swing 直接畫格子，中文字佔兩格置中。依元件大小自動算字型大小。
  *
  * <p>鍵盤：方向鍵、PageUp/PageDown、Home/End、Enter、退格、Esc、Ctrl+A～Z、中文輸入法；
- * Ctrl+Shift+V／Shift+Insert 貼上。滑鼠滾輪送 ↑↓（按住 Ctrl 或 Shift 送 PageUp/PageDown）。
+ * Ctrl+Shift+V／Shift+Insert 貼上。中文輸入法（#1678）走主動式 IME client：組字中的注音只畫在游標處（底線），
+ * 確認選字後才把整段文字送出；選字窗貼齊 BBS 游標。滑鼠滾輪送 ↑↓（按住 Ctrl 或 Shift 送 PageUp/PageDown）。
  * 網址有底線，點一下用系統瀏覽器開。只有使用者點畫面才拿鍵盤焦點，不搶焦點。
  */
 final class TerminalCanvas extends JComponent {
@@ -55,6 +65,9 @@ final class TerminalCanvas extends JComponent {
     private List<UrlDetector.Span> urls = Collections.emptyList();
     private long urlVersion = -1;
     private UrlDetector.Span hover;
+    /** 輸入法組字中、還沒確認的文字（#1678）；只畫不送。EDT 存取。 */
+    private String composed = "";
+    private final InputMethodRequests imeRequests = new ImeRequests();
 
     private Font latin;
     private Font cjk;
@@ -76,6 +89,7 @@ final class TerminalCanvas extends JComponent {
         setFocusTraversalKeysEnabled(false);
         enableInputMethods(true);
         addKeyListener(new Keys());
+        addInputMethodListener(new Ime());
         Mouse mouse = new Mouse();
         addMouseListener(mouse);
         addMouseMotionListener(mouse);
@@ -88,6 +102,7 @@ final class TerminalCanvas extends JComponent {
 
             @Override
             public void focusLost(FocusEvent e) {
+                clearComposition();
                 repaint();
             }
         });
@@ -104,6 +119,9 @@ final class TerminalCanvas extends JComponent {
 
     void setConnected(boolean c) {
         connected = c;
+        if (!c) {
+            clearComposition();
+        }
         repaint();
     }
 
@@ -179,6 +197,7 @@ final class TerminalCanvas extends JComponent {
                 }
                 paintUrls(g);
                 paintCursor(g);
+                paintComposition(g);
             }
             if (!connected && !placeholder.isEmpty()) {
                 paintPlaceholder(g);
@@ -442,6 +461,45 @@ final class TerminalCanvas extends JComponent {
         }
     }
 
+    /** 組字中的文字（#1678）：從游標處開始畫，白底黑字加底線；超出右邊就往左挪，不換行。 */
+    private void paintComposition(Graphics2D g) {
+        String text = composed;
+        if (text.isEmpty()) {
+            return;
+        }
+        int cells = compositionCells(text);
+        int startCol = Math.max(0, Math.min(buffer.cursorX(), buffer.cols - cells));
+        int x = originX + startCol * cellW;
+        int y = originY + Math.min(buffer.cursorY(), buffer.rows - 1) * cellH;
+        g.setColor(new Color(0xff, 0xff, 0xe0));
+        g.fillRect(x, y, Math.min(cells, buffer.cols) * cellW, cellH);
+        g.setColor(Color.BLACK);
+        int cx = x;
+        for (int i = 0; i < text.length(); ) {
+            int cp = text.codePointAt(i);
+            i += Character.charCount(cp);
+            int w = CellWidth.isWide(cp) ? 2 : 1;
+            Font f = w == 2 || !latin.canDisplay(cp) ? cjk : latin;
+            g.setFont(f);
+            FontMetrics fm = g.getFontMetrics();
+            String ch = new String(Character.toChars(cp));
+            int dx = Math.max(0, (w * cellW - fm.stringWidth(ch)) / 2);
+            g.drawString(ch, cx + dx, y + ascent);
+            cx += w * cellW;
+        }
+        g.fillRect(x, y + cellH - 2, Math.min(cells, buffer.cols) * cellW, 1);
+    }
+
+    static int compositionCells(String text) {
+        int n = 0;
+        for (int i = 0; i < text.length(); ) {
+            int cp = text.codePointAt(i);
+            i += Character.charCount(cp);
+            n += CellWidth.isWide(cp) ? 2 : 1;
+        }
+        return n;
+    }
+
     private void paintPlaceholder(Graphics2D g) {
         Font f = UiFonts.chinesePlain(Math.max(12, Math.min(18, cellH)));
         g.setFont(f);
@@ -457,6 +515,121 @@ final class TerminalCanvas extends JComponent {
     }
 
     // ---- 輸入 ----
+
+    /** 輸入法組字中（#1678）：這時按鍵交給輸入法，不送 BBS。 */
+    boolean isComposing() {
+        return !composed.isEmpty();
+    }
+
+    String composedText() {
+        return composed;
+    }
+
+    private void clearComposition() {
+        if (!composed.isEmpty()) {
+            composed = "";
+            repaint();
+        }
+    }
+
+    @Override
+    public InputMethodRequests getInputMethodRequests() {
+        return imeRequests;
+    }
+
+    /** 游標所在格（元件座標）；選字窗貼在這格下方。 */
+    Rectangle cursorBounds() {
+        layoutCells();
+        int c = Math.max(0, Math.min(buffer.cursorX(), buffer.cols - 1));
+        int r = Math.max(0, Math.min(buffer.cursorY(), buffer.rows - 1));
+        return new Rectangle(originX + c * cellW, originY + r * cellH, cellW, cellH);
+    }
+
+    /** 給輸入法的游標位置（螢幕座標）；元件還沒顯示時回元件座標。 */
+    Rectangle textLocation(TextHitInfo offset) {
+        Rectangle r = cursorBounds();
+        if (offset != null && !composed.isEmpty()) {
+            int idx = Math.max(0, Math.min(offset.getInsertionIndex(), composed.length()));
+            int cells = compositionCells(composed.substring(0, idx));
+            r.x = Math.min(r.x + cells * cellW, originX + (buffer.cols - 1) * cellW);
+        }
+        if (isShowing()) {
+            Point p = getLocationOnScreen();
+            r.translate(p.x, p.y);
+        }
+        return r;
+    }
+
+    /** 處理輸入法文字：確認的部分送出（依站台編碼由 textSender 轉），其餘當組字中預覽。 */
+    void handleInputMethodText(AttributedCharacterIterator text, int committedCount) {
+        StringBuilder commit = new StringBuilder();
+        StringBuilder rest = new StringBuilder();
+        if (text != null) {
+            int i = 0;
+            for (char ch = text.first(); ch != CharacterIterator.DONE; ch = text.next(), i++) {
+                (i < committedCount ? commit : rest).append(ch);
+            }
+        }
+        if (commit.length() > 0 && textSender != null) {
+            textSender.accept(commit.toString());
+        }
+        composed = rest.toString();
+        repaint();
+    }
+
+    private final class Ime implements InputMethodListener {
+        @Override
+        public void inputMethodTextChanged(InputMethodEvent e) {
+            handleInputMethodText(e.getText(), e.getCommittedCharacterCount());
+            e.consume();
+        }
+
+        @Override
+        public void caretPositionChanged(InputMethodEvent e) {
+            repaint();
+            e.consume();
+        }
+    }
+
+    private final class ImeRequests implements InputMethodRequests {
+        private final AttributedCharacterIterator empty = new AttributedString("").getIterator();
+
+        @Override
+        public Rectangle getTextLocation(TextHitInfo offset) {
+            return textLocation(offset);
+        }
+
+        @Override
+        public TextHitInfo getLocationOffset(int x, int y) {
+            return null;
+        }
+
+        @Override
+        public int getInsertPositionOffset() {
+            return 0;
+        }
+
+        @Override
+        public AttributedCharacterIterator getCommittedText(int beginIndex, int endIndex,
+                AttributedCharacterIterator.Attribute[] attributes) {
+            return empty;
+        }
+
+        @Override
+        public int getCommittedTextLength() {
+            return 0;
+        }
+
+        @Override
+        public AttributedCharacterIterator cancelLatestCommittedText(AttributedCharacterIterator.Attribute[] attributes) {
+            return null;
+        }
+
+        @Override
+        public AttributedCharacterIterator getSelectedText(AttributedCharacterIterator.Attribute[] attributes) {
+            return empty;
+        }
+    }
 
     private void send(byte[] data) {
         if (data != null && data.length > 0 && sender != null) {
@@ -478,6 +651,9 @@ final class TerminalCanvas extends JComponent {
     private final class Keys extends KeyAdapter {
         @Override
         public void keyPressed(KeyEvent e) {
+            if (isComposing()) {
+                return; // 組字中：方向鍵、Enter、Esc、退格交給輸入法
+            }
             int mods = e.getModifiersEx();
             boolean ctrl = (mods & InputEvent.CTRL_DOWN_MASK) != 0;
             boolean shift = (mods & InputEvent.SHIFT_DOWN_MASK) != 0;
@@ -497,6 +673,9 @@ final class TerminalCanvas extends JComponent {
 
         @Override
         public void keyTyped(KeyEvent e) {
+            if (isComposing()) {
+                return;
+            }
             char c = e.getKeyChar();
             if (KeyEncoder.isTypedText(c, e.getModifiersEx()) && textSender != null) {
                 textSender.accept(String.valueOf(c));
