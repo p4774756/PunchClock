@@ -93,6 +93,27 @@ public class GameRelayTest {
         }
     }
 
+    /**
+     * 本機埠要能重新監聽。JDK 11 關閉正在 accept() 的 ServerSocket 時，真正釋放要等 accept 執行緒醒來，
+     * 所以給一點時間重試（CI 用 JDK 11）。
+     */
+    static void assertPortReleased(int port) throws Exception {
+        long deadline = System.currentTimeMillis() + 5000;
+        while (true) {
+            try (ServerSocket again = new ServerSocket()) {
+                again.setReuseAddress(true);
+                again.bind(new java.net.InetSocketAddress(InetAddress.getLoopbackAddress(), port), 1);
+                assertEquals(port, again.getLocalPort());
+                return;
+            } catch (java.net.BindException e) {
+                if (System.currentTimeMillis() > deadline) {
+                    throw e;
+                }
+                Thread.sleep(50);
+            }
+        }
+    }
+
     static int freePort() throws IOException {
         try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
             return s.getLocalPort();
@@ -200,9 +221,7 @@ public class GameRelayTest {
         waitFor("加入者知道房間結束", () -> guestStatus.get() != null && guestStatus.get().ended);
         assertEquals("房主已關閉房間", guestStatus.get().message);
         assertTrue(guest.isClosed());
-        try (ServerSocket again = new ServerSocket(local, 1, InetAddress.getLoopbackAddress())) {
-            assertEquals(local, again.getLocalPort());
-        }
+        assertPortReleased(local);
         assertEquals(-1, b.getInputStream().read());
     }
 
@@ -234,9 +253,7 @@ public class GameRelayTest {
             assertEquals("找不到這個房間，請確認房號", e.getMessage());
         }
         // 失敗後本機埠要釋放
-        try (ServerSocket again = new ServerSocket(local, 1, InetAddress.getLoopbackAddress())) {
-            assertEquals(local, again.getLocalPort());
-        }
+        assertPortReleased(local);
         try {
             GameRelay.guest(relay, "http://x", "  ", local, null);
             fail();

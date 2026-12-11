@@ -549,6 +549,17 @@ final class GameRelay implements AutoCloseable {
 
     // ---- 收尾 ----
 
+    private void closeListener() {
+        ServerSocket ss = listener;
+        if (ss != null) {
+            try {
+                ss.close();
+            } catch (IOException ignored) {
+                // 沒差
+            }
+        }
+    }
+
     /** 使用者關閉房間／離開房間、切換遊戲或外掛停止。 */
     @Override
     public void close() {
@@ -560,20 +571,15 @@ final class GameRelay implements AutoCloseable {
 
     private void closeQuietly() {
         if (!closed.compareAndSet(false, true)) {
+            // 另一條執行緒正在收尾：呼叫端（例如加入失敗）要求的是「回來時本機埠已釋放」，這裡也關一次（可重複關）
+            closeListener();
             return;
         }
         ScheduledExecutorService p = pinger;
         if (p != null) {
             p.shutdownNow();
         }
-        ServerSocket ss = listener;
-        if (ss != null) {
-            try {
-                ss.close();
-            } catch (IOException ignored) {
-                // 沒差
-            }
-        }
+        closeListener();
         List<Conn> all = new ArrayList<>(conns.values());
         for (Conn c : all) {
             c.shutdown(false);
