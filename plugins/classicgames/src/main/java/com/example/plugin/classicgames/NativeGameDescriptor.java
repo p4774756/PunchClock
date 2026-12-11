@@ -37,6 +37,7 @@ interface NativeGameDescriptor {
 
     /**
      * GitHub API 抓不到（例如被限流）時，改用 {@code releases/latest/download/<檔名>} 直接下載的固定檔名；沒有則回傳 null。
+     * 檔名含版本號的專案可以直接回傳固定版本的完整 {@code https://} 網址。
      */
     String fallbackAssetName(Platform platform);
 
@@ -53,6 +54,22 @@ interface NativeGameDescriptor {
 
     /** 檢查使用者選的資料能不能啟動（不連網、不改檔，可在事件緒呼叫）。 */
     DataCheck checkData(Path data);
+
+    /** 自動判斷版本時用的代號（{@link #variantChoices()} 的第一個選項）。 */
+    String VARIANT_AUTO = "auto";
+
+    /**
+     * 使用者可以手動指定的版本（#1700，例如《重裝武力》第一次／第二次遭遇），每個元素是 {@code {代號, 顯示文字}}，
+     * 第一個固定是 {@link #VARIANT_AUTO}。空清單代表不需要選，畫面上不顯示版本選單。
+     */
+    default List<String[]> variantChoices() {
+        return Collections.emptyList();
+    }
+
+    /** 依使用者指定的版本檢查資料（{@code preferredVariant} 為 {@link #VARIANT_AUTO} 或空字串時自動判斷）。 */
+    default DataCheck checkData(Path data, String preferredVariant) {
+        return checkData(data);
+    }
 
     /** 可合法免費下載的資料（例如試玩版）；沒有回傳 null。 */
     default FreeData freeData() {
@@ -77,9 +94,27 @@ interface NativeGameDescriptor {
     /** 存檔資料夾（雲端存檔只同步這裡面 {@link #isSaveFile} 認得的檔案）。 */
     Path saveDir(Path gameHome);
 
+    /** 依版本決定存檔資料夾；版本不同存檔位置不同的遊戲覆寫這個。 */
+    default Path saveDir(Path gameHome, String variant) {
+        return saveDir(gameHome);
+    }
+
     /** 存檔資料夾內的相對路徑（{@code /} 分隔）是不是要同步的存檔。 */
     boolean isSaveFile(String relativePath);
 
     /** 雲端存檔用的代號（純英數 . _ -）。 */
     String cloudSlot();
+
+    /** 依版本決定雲端代號；還不知道版本、無法決定時回傳 null（畫面提示先選好遊戲資料）。 */
+    default String cloudSlot(String variant) {
+        return cloudSlot();
+    }
+
+    /**
+     * 重新下載／匯入引擎時要從舊引擎搬到新引擎的東西（引擎資料夾內的相對路徑，{@code /} 分隔），
+     * 例如存檔就放在引擎資料夾裡的遊戲。預設沒有。
+     */
+    default List<String> preservedPaths(Path engineDir) {
+        return Collections.emptyList();
+    }
 }

@@ -108,6 +108,23 @@ final class GithubReleases {
         if (fallback == null) {
             throw apiError;
         }
+        if (fallback.startsWith("https://")) {
+            // 固定版本的完整網址（檔名含版本號、latest/download 對不到時用，#1700）
+            String name = fallback.substring(fallback.lastIndexOf('/') + 1);
+            return new Pick(tagOf(fallback), new ReleaseAsset(name, fallback, -1));
+        }
         return new Pick("latest", new ReleaseAsset(fallback, latestDownloadUrl(game.releaseRepo(), fallback), -1));
+    }
+
+    /** {@code .../releases/download/<tag>/<檔名>} 裡的 tag；對不到回傳 latest。 */
+    static String tagOf(String url) {
+        String marker = "/releases/download/";
+        int i = url.indexOf(marker);
+        if (i < 0) {
+            return "latest";
+        }
+        String rest = url.substring(i + marker.length());
+        int slash = rest.indexOf('/');
+        return slash <= 0 ? "latest" : rest.substring(0, slash);
     }
 }

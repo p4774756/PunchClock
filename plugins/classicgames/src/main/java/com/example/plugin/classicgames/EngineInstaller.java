@@ -125,6 +125,7 @@ final class EngineInstaller {
             }
             writeMarker(staging, version, sourceName);
             Path engine = engineDir(game);
+            carryOver(game, engine, staging);
             Archives.deleteTree(engine);
             Archives.moveTree(staging, engine);
             Path installed = game.findExecutable(engine, platform);
@@ -141,6 +142,8 @@ final class EngineInstaller {
         String n = archive.getFileName().toString().toLowerCase(Locale.ROOT);
         if (n.endsWith(".zip")) {
             Archives.unzip(archive, dest);
+        } else if (n.endsWith(".7z")) {
+            Archives.un7z(archive, dest);
         } else if (n.endsWith(".dmg")) {
             if (!platform.isMac()) {
                 throw new IOException("DMG 只能在 macOS 上安裝");
@@ -148,12 +151,41 @@ final class EngineInstaller {
             installDmg(archive, dest);
         } else if (n.endsWith(".tar.xz") || n.endsWith(".txz") || n.endsWith(".tar.gz") || n.endsWith(".tgz")
                 || n.endsWith(".tar")) {
-            CommandRunner.Result r = runner.run(List.of("tar", "-xf", archive.toString(), "-C", dest.toString()), 300);
+            CommandRunner.Result r;
+            try {
+                r = runner.run(List.of("tar", "-xf", archive.toString(), "-C", dest.toString()), 300);
+            } catch (IOException e) {
+                r = new CommandRunner.Result(-1, e.getMessage());
+            }
             if (!r.ok()) {
-                throw new IOException("解壓失敗：" + firstLine(r.output));
+                // 系統 tar 不在或不支援 xz（#1700）：改用外掛內建的解壓，先清掉解到一半的檔案
+                Archives.deleteTree(dest);
+                Files.createDirectories(dest);
+                try {
+                    Archives.untar(archive, dest);
+                } catch (IOException e) {
+                    throw new IOException("解壓失敗：" + firstLine(r.output) + "；" + e.getMessage(), e);
+                }
             }
         } else {
             throw new IOException("不支援的檔案格式：" + archive.getFileName());
+        }
+    }
+
+    /** 把舊引擎裡要保留的東西（例如存檔）搬進新引擎，新檔案裡同名的預設內容會被取代（#1700）。 */
+    static void carryOver(NativeGameDescriptor game, Path oldEngine, Path staging) throws IOException {
+        if (!Files.isDirectory(oldEngine)) {
+            return;
+        }
+        for (String rel : game.preservedPaths(oldEngine)) {
+            Path from = Archives.safeResolve(oldEngine, rel);
+            if (!Files.exists(from, LinkOption.NOFOLLOW_LINKS)) {
+                continue;
+            }
+            Path to = Archives.safeResolve(staging, rel);
+            Archives.deleteTree(to);
+            Files.createDirectories(to.getParent());
+            Archives.moveTree(from, to);
         }
     }
 

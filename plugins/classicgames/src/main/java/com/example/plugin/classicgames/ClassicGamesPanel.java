@@ -58,6 +58,7 @@ final class ClassicGamesPanel extends JPanel {
     /** 「存檔一」用預設槽，其他用 slot-2～slot-4（與 DOS 模擬器相同的對應）。 */
     static final String[] SLOT_KEYS = {SaveRemote.DEFAULT_PROFILE, "slot-2", "slot-3", "slot-4"};
     static final String TIP_CLOUD_OFF = "開啟「設定 → 連線」的雲端連線後，就能把存檔同步到其他電腦";
+    static final String NEED_VARIANT_TEXT = "請先選好遊戲資料（或在「版本」指定要玩哪一代），才知道要同步哪一代的存檔";
     static final String IDLE_TEXT = "選好遊戲資料後按「啟動」，遊戲會開在獨立視窗";
     /** 寬度小於這個值時，遊戲清單改放上方。 */
     static final int NARROW_WIDTH = 640;
@@ -82,6 +83,10 @@ final class ClassicGamesPanel extends JPanel {
     final CandyButton importButton = new CandyButton("匯入引擎檔…", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
     final JLabel dataLabel = new JLabel(" ");
     final CandyButton dataButton = new CandyButton("選擇資料…", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+    final JLabel variantLabel = new JLabel("版本");
+    final JComboBox<String> variantBox = new JComboBox<>();
+    /** 版本選單正在依遊戲重填，不要當成使用者改選。 */
+    private boolean fillingVariants;
     final CandyButton freeButton = new CandyButton("下載免費試玩版資料", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
     final JCheckBox windowedBox = new JCheckBox("視窗化");
     final JCheckBox muteBox = new JCheckBox("靜音");
@@ -167,7 +172,7 @@ final class ClassicGamesPanel extends JPanel {
         titleLabel.setForeground(CandyTheme.INK);
         summaryLabel.setFont(UiFonts.chinesePlain(12));
         summaryLabel.setForeground(CandyTheme.MUTED);
-        for (JLabel l : new JLabel[] {engineLabel, dataLabel, runLabel, cloudHint, profileLabel}) {
+        for (JLabel l : new JLabel[] {engineLabel, dataLabel, runLabel, cloudHint, profileLabel, variantLabel}) {
             l.setFont(UiFonts.chinesePlain(12));
             l.setForeground(CandyTheme.INK);
         }
@@ -184,6 +189,10 @@ final class ClassicGamesPanel extends JPanel {
         profileBox.setPrototypeDisplayValue("存檔一");
         profileBox.setToolTipText("選一個存檔槽：同事各選不同的槽就不會互相覆蓋；在另一台電腦選同一個槽就能接著玩");
         profileLabel.setLabelFor(profileBox);
+        variantBox.setFont(UiFonts.chinesePlain(12));
+        variantBox.setFocusable(false);
+        variantBox.setToolTipText("資料夾裡同時有兩代的檔案，或想指定要玩哪一代時選這裡");
+        variantLabel.setLabelFor(variantBox);
         statusLabel.setFont(UiFonts.chinesePlain(12));
         statusLabel.setForeground(CandyTheme.INK);
         engineButton.setToolTipText("從引擎官方 GitHub Release 下載這台電腦適用的版本");
@@ -195,7 +204,7 @@ final class ClassicGamesPanel extends JPanel {
         detailHead.add(summaryLabel, BorderLayout.CENTER);
 
         JPanel engineSec = section("引擎", engineLabel, buttonRow(engineButton, importButton));
-        JPanel dataSec = section("遊戲資料", dataLabel, buttonRow(dataButton, freeButton));
+        JPanel dataSec = section("遊戲資料", dataLabel, buttonRow(dataButton, variantLabel, variantBox, freeButton));
         JPanel runSec = section("啟動", runLabel, buttonRow(windowedBox, muteBox, startButton, stopButton));
         JPanel cloudSec = section("雲端存檔", cloudHint, buttonRow(profileLabel, profileBox, uploadButton, pullButton));
 
@@ -251,6 +260,7 @@ final class ClassicGamesPanel extends JPanel {
         pullButton.addActionListener(e -> pull());
         windowedBox.addActionListener(e -> putBool(game.id() + ".windowed", windowedBox.isSelected()));
         muteBox.addActionListener(e -> putBool(game.id() + ".muted", muteBox.isSelected()));
+        variantBox.addActionListener(e -> variantChanged());
         String saved = settings == null ? "" : settings.getString(KEY_PROFILE, "");
         profileBox.setSelectedIndex(slotIndex(saved));
         savedProfile = profileName();
@@ -463,9 +473,71 @@ final class ClassicGamesPanel extends JPanel {
         if (free != null) {
             freeButton.setToolTipText("下載官方提供的" + free.label);
         }
+        fillVariants(d);
         windowedBox.setSelected(settings == null || settings.getBoolean(d.id() + ".windowed", true));
         muteBox.setSelected(settings == null || settings.getBoolean(d.id() + ".muted", true));
         refresh();
+    }
+
+    private void fillVariants(NativeGameDescriptor d) {
+        fillingVariants = true;
+        try {
+            variantBox.removeAllItems();
+            List<String[]> choices = d.variantChoices();
+            String saved = setting(d.id() + ".variant");
+            int sel = 0;
+            for (int i = 0; i < choices.size(); i++) {
+                variantBox.addItem(choices.get(i)[1]);
+                if (choices.get(i)[0].equals(saved)) {
+                    sel = i;
+                }
+            }
+            if (!choices.isEmpty()) {
+                variantBox.setSelectedIndex(sel);
+            }
+            variantLabel.setVisible(!choices.isEmpty());
+            variantBox.setVisible(!choices.isEmpty());
+        } finally {
+            fillingVariants = false;
+        }
+    }
+
+    /** 使用者在版本選單指定的版本代號；沒有選單時回傳 {@link NativeGameDescriptor#VARIANT_AUTO}。 */
+    String preferredVariant() {
+        if (game == null) {
+            return NativeGameDescriptor.VARIANT_AUTO;
+        }
+        List<String[]> choices = game.variantChoices();
+        int i = variantBox.getSelectedIndex();
+        return i < 0 || i >= choices.size() ? NativeGameDescriptor.VARIANT_AUTO : choices.get(i)[0];
+    }
+
+    private void variantChanged() {
+        if (fillingVariants || game == null) {
+            return;
+        }
+        putString(game.id() + ".variant", preferredVariant());
+        Path data = dataPath();
+        if (data != null) {
+            DataCheck c = check(game, data);
+            status(c.ok ? "已改用" + c.message : c.message);
+        }
+        refresh();
+    }
+
+    /** 依目前的版本選擇檢查資料。 */
+    DataCheck check(NativeGameDescriptor g, Path data) {
+        return g.checkData(data, g == game ? preferredVariant() : setting(g.id() + ".variant"));
+    }
+
+    /** 目前玩的版本：資料檢查通過時用檢查結果，否則用使用者指定的版本（自動判斷時為空字串）。 */
+    String currentVariant(NativeGameDescriptor g) {
+        DataCheck c = check(g, g == game ? dataPath() : null);
+        if (c.ok) {
+            return c.variant;
+        }
+        String pref = g == game ? preferredVariant() : setting(g.id() + ".variant");
+        return NativeGameDescriptor.VARIANT_AUTO.equals(pref) ? "" : pref;
     }
 
     Path dataPath() {
@@ -495,7 +567,7 @@ final class ClassicGamesPanel extends JPanel {
         engineButton.setText(exe == null ? "下載引擎" : "重新下載");
 
         Path data = dataPath();
-        DataCheck check = game.checkData(data);
+        DataCheck check = check(game, data);
         if (data == null) {
             dataLabel.setText(game.dataEmptyText());
             dataLabel.setToolTipText(null);
@@ -522,6 +594,7 @@ final class ClassicGamesPanel extends JPanel {
         importButton.setEnabled(supported && !busy && running == null);
         dataButton.setEnabled(!busy && !thisRunning);
         freeButton.setEnabled(!busy && !thisRunning);
+        variantBox.setEnabled(!busy && !thisRunning);
         windowedBox.setEnabled(!thisRunning);
         muteBox.setEnabled(!thisRunning);
         startButton.setEnabled(supported && !busy && running == null && check.ok);
@@ -649,7 +722,7 @@ final class ClassicGamesPanel extends JPanel {
     /** 記住資料路徑（就算檢查沒過也記，狀態列說明哪裡不對）。 */
     void setData(Path data) {
         putString(game.id() + ".data", data.toAbsolutePath().toString());
-        DataCheck c = game.checkData(data);
+        DataCheck c = check(game, data);
         status(c.ok ? "已選擇" + c.message + "：" + data.getFileName() : c.message);
         refresh();
     }
@@ -669,7 +742,7 @@ final class ClassicGamesPanel extends JPanel {
                     log.accept("經典遊戲：已下載 " + path);
                     if (game == g) {
                         Path cur = dataPath();
-                        if (cur == null || !g.checkData(cur).ok
+                        if (cur == null || !check(g, cur).ok
                                 || cur.getFileName().toString().equalsIgnoreCase(free.fileName)) {
                             putString(g.id() + ".data", path.toAbsolutePath().toString());
                             status("已下載並選用" + free.label);
@@ -692,7 +765,7 @@ final class ClassicGamesPanel extends JPanel {
             return;
         }
         Path data = dataPath();
-        DataCheck check = g.checkData(data);
+        DataCheck check = check(g, data);
         if (!check.ok) {
             status(check.message);
             return;
@@ -720,8 +793,8 @@ final class ClassicGamesPanel extends JPanel {
             g.prepare(ctx);
             List<String> cmd = g.command(ctx);
             log.accept("經典遊戲：啟動 " + String.join(" ", cmd));
-            return GameProcess.start(launcher, cmd, exe.getParent(), logFile,
-                    (proc, code) -> SwingUtilities.invokeLater(() -> onExit(g, proc, code)));
+            return GameProcess.start(launcher, cmd, Paths.get(cmd.get(0)).getParent(), logFile,
+                    (proc, code) -> SwingUtilities.invokeLater(() -> onExit(g, proc, code, check.variant)));
         }, proc -> {
             busy = false;
             if (!proc.hasExited()) {
@@ -752,6 +825,10 @@ final class ClassicGamesPanel extends JPanel {
 
     /** 遊戲結束（事件緒）：更新狀態，存檔有變就自動上傳。 */
     void onExit(NativeGameDescriptor g, GameProcess p, int code) {
+        onExit(g, p, code, currentVariant(g));
+    }
+
+    void onExit(NativeGameDescriptor g, GameProcess p, int code, String variant) {
         boolean stopped = p.stopRequested();
         if (running == p) {
             running = null;
@@ -765,7 +842,7 @@ final class ClassicGamesPanel extends JPanel {
                 : "遊戲異常結束（代碼 " + code + "），詳細記錄在 " + dataDir.resolve("logs").resolve(g.id() + ".log"));
         refresh();
         if (game == g) {
-            upload(true);
+            upload(true, variant);
         }
     }
 
@@ -805,8 +882,8 @@ final class ClassicGamesPanel extends JPanel {
     }
 
     /** 本機同步紀錄的鍵：存檔槽＋遊戲的雲端代號。 */
-    String syncKey(NativeGameDescriptor g) {
-        return SaveRemote.profileKey(profileName()) + "/" + g.cloudSlot();
+    String syncKey(NativeGameDescriptor g, String slot) {
+        return SaveRemote.profileKey(profileName()) + "/" + slot;
     }
 
     private void rememberSync(String key, String localSha, String remoteSha) {
@@ -827,6 +904,11 @@ final class ClassicGamesPanel extends JPanel {
      * 上傳存檔。{@code auto}（遊戲結束時）：沒變就不傳；雲端在上次同步後被別台電腦改過就不覆蓋；沒開雲端時完全不出聲。
      */
     void upload(boolean auto) {
+        upload(auto, game == null ? "" : currentVariant(game));
+    }
+
+    /** {@code variant}：要上傳哪個版本的存檔（遊戲結束時用剛剛玩的版本）。 */
+    void upload(boolean auto, String variant) {
         NativeGameDescriptor g = game;
         if (busy || !remote.available()) {
             if (!auto) {
@@ -834,11 +916,17 @@ final class ClassicGamesPanel extends JPanel {
             }
             return;
         }
-        String key = syncKey(g);
-        String slot = g.cloudSlot();
+        String slot = g.cloudSlot(variant);
+        if (slot == null) {
+            if (!auto) {
+                status(NEED_VARIANT_TEXT);
+            }
+            return;
+        }
+        String key = syncKey(g, slot);
         SaveRemote r = remote.forProfile(profileName());
         String label = profileLabelText();
-        Path saves = g.saveDir(installer.gameHome(g));
+        Path saves = g.saveDir(installer.gameHome(g), variant);
         String lastLocal = setting(KEY_CLOUD_LOCAL + key);
         String lastRemote = setting(KEY_CLOUD_REMOTE + key);
         if (!auto) {
@@ -882,11 +970,16 @@ final class ClassicGamesPanel extends JPanel {
             status(running != null ? "請先停止遊戲再下載存檔" : busy ? "正在處理其他工作…" : TIP_CLOUD_OFF);
             return;
         }
-        String key = syncKey(g);
-        String slot = g.cloudSlot();
+        String variant = currentVariant(g);
+        String slot = g.cloudSlot(variant);
+        if (slot == null) {
+            status(NEED_VARIANT_TEXT);
+            return;
+        }
+        String key = syncKey(g, slot);
         SaveRemote r = remote.forProfile(profileName());
         String label = profileLabelText();
-        Path saves = g.saveDir(installer.gameHome(g));
+        Path saves = g.saveDir(installer.gameHome(g), variant);
         Path backups = dataDir.resolve("save-backups").resolve(g.id());
         setBusy(true);
         status("正在下載存檔…");

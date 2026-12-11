@@ -253,4 +253,67 @@ final class TestSupport {
                 "devilutionx/LICENSE/", "devilutionx/README.txt"},
                 new byte[][] {"MZexe".getBytes(), "mpq".getBytes(), "dll".getBytes(), null, "readme".getBytes()});
     }
+
+    /** 假的 .gro（其實是 ZIP，開頭 PK）。 */
+    static Path gro(Path file) throws IOException {
+        Files.createDirectories(file.toAbsolutePath().getParent());
+        Files.write(file, zip(new String[] {"Levels/x.wld"}, new byte[][] {"w".getBytes()}));
+        return file;
+    }
+
+    /** 假的原版資料夾：{@code tfe}／{@code tse} 的必要與選用 .gro。 */
+    static Path samData(Path dir, String variant) throws IOException {
+        List<String> names = new ArrayList<>(SeriousSamGame.TSE.equals(variant) ? SeriousSamGame.TSE_REQUIRED
+                : SeriousSamGame.TFE_REQUIRED);
+        names.addAll(SeriousSamGame.TSE.equals(variant) ? SeriousSamGame.TSE_OPTIONAL : SeriousSamGame.TFE_OPTIONAL);
+        for (String n : names) {
+            gro(dir.resolve(n));
+        }
+        return dir;
+    }
+
+    /** 跟官方 7z 一樣的結構：{@code x64/SamTFE}、{@code x64/SamTSE}（Bin 執行檔、SE1_10b.gro、預設 SaveGame）。 */
+    static Path samEngine7z(Path file, String exe) throws IOException {
+        Files.createDirectories(file.toAbsolutePath().getParent());
+        try (org.apache.commons.compress.archivers.sevenz.SevenZOutputFile out =
+                     new org.apache.commons.compress.archivers.sevenz.SevenZOutputFile(file.toFile())) {
+            for (String root : new String[] {"x64/SamTFE/", "x64/SamTSE/"}) {
+                put7z(out, root + "Bin/" + exe, "exe");
+                put7z(out, root + "Bin/" + (exe.endsWith(".exe") ? "Engine.dll" : "libEngine.dylib"), "lib");
+                put7z(out, root + "SE1_10b.gro", "PK\003\004");
+                put7z(out, root + "Players/Player0.plr", "default");
+                put7z(out, root + "Controls/Controls0.ctl", "default");
+                org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry d =
+                        new org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry();
+                d.setName(root + "SaveGame/Player0");
+                d.setDirectory(true);
+                out.putArchiveEntry(d);
+                out.closeArchiveEntry();
+            }
+        }
+        return file;
+    }
+
+    private static void put7z(org.apache.commons.compress.archivers.sevenz.SevenZOutputFile out, String name,
+                              String content) throws IOException {
+        org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry e =
+                new org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry();
+        e.setName(name);
+        out.putArchiveEntry(e);
+        out.write(content.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        out.closeArchiveEntry();
+    }
+
+    /** 直接在資料夾裡做出已安裝的引擎（{@code x64/SamTFE}、{@code x64/SamTSE}）。 */
+    static Path samEngineDir(Path engineDir, String exe) throws IOException {
+        for (String root : new String[] {"SamTFE", "SamTSE"}) {
+            Path r = engineDir.resolve("x64").resolve(root);
+            Files.createDirectories(r.resolve("Bin"));
+            Files.write(r.resolve("Bin").resolve(exe), "exe".getBytes());
+            Files.write(r.resolve("Bin").resolve(exe.endsWith(".exe") ? "Engine.dll" : "libEngine.dylib"),
+                    "lib".getBytes());
+            Files.createDirectories(r.resolve("SaveGame").resolve("Player0"));
+        }
+        return engineDir;
+    }
 }

@@ -88,6 +88,98 @@ final class Archives {
         }
     }
 
+    /**
+     * 解開 7z 到 {@code dest}（#1700，《重裝武力》Windows 版引擎只提供 7z）。用打包進外掛的 Commons Compress＋XZ for Java，
+     * 不需要使用者另外裝 7-Zip；保留原本的資料夾結構，一樣擋掉 ../ 與超大檔。
+     */
+    static void un7z(Path archive, Path dest) throws IOException {
+        Files.createDirectories(dest);
+        try (org.apache.commons.compress.archivers.sevenz.SevenZFile f =
+                     org.apache.commons.compress.archivers.sevenz.SevenZFile.builder().setPath(archive).get()) {
+            org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry e;
+            long total = 0;
+            byte[] buf = new byte[64 * 1024];
+            while ((e = f.getNextEntry()) != null) {
+                String name = e.getName() == null ? "" : e.getName().replace('\\', '/');
+                if (name.isEmpty() || name.equals("/") || e.isAntiItem()) {
+                    continue;
+                }
+                Path out = safeResolve(dest, name);
+                if (e.isDirectory()) {
+                    Files.createDirectories(out);
+                    continue;
+                }
+                Files.createDirectories(out.getParent());
+                try (InputStream in = f.getInputStream(e); java.io.OutputStream os = Files.newOutputStream(out)) {
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        total += n;
+                        if (total > MAX_UNPACKED) {
+                            throw new IOException("壓縮檔解開後太大，已停止");
+                        }
+                        os.write(buf, 0, n);
+                    }
+                }
+            }
+        } catch (IOException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new IOException("7z 檔案損毀或格式不支援：" + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * 用外掛內建的 Commons Compress 解開 tar／tar.xz／tar.gz（系統 tar 不能用時的備援，#1700）。保留執行權限，
+     * 不建立捷徑（捷徑與硬連結一律略過），一樣擋掉 ../ 與超大檔。
+     */
+    static void untar(Path archive, Path dest) throws IOException {
+        Files.createDirectories(dest);
+        String n = archive.getFileName().toString().toLowerCase(Locale.ROOT);
+        try (InputStream raw = new java.io.BufferedInputStream(Files.newInputStream(archive));
+             InputStream in = n.endsWith(".xz") || n.endsWith(".txz")
+                     ? new org.apache.commons.compress.compressors.xz.XZCompressorInputStream(raw)
+                     : n.endsWith(".gz") || n.endsWith(".tgz")
+                     ? new java.util.zip.GZIPInputStream(raw) : raw;
+             org.apache.commons.compress.archivers.tar.TarArchiveInputStream tar =
+                     new org.apache.commons.compress.archivers.tar.TarArchiveInputStream(in)) {
+            org.apache.commons.compress.archivers.tar.TarArchiveEntry e;
+            long total = 0;
+            byte[] buf = new byte[64 * 1024];
+            while ((e = tar.getNextEntry()) != null) {
+                String name = e.getName().replace('\\', '/');
+                if (name.isEmpty() || name.equals("./") || name.equals("/")) {
+                    continue;
+                }
+                if (e.isSymbolicLink() || e.isLink() || !(e.isDirectory() || e.isFile())) {
+                    continue;
+                }
+                Path out = safeResolve(dest, name);
+                if (e.isDirectory()) {
+                    Files.createDirectories(out);
+                    continue;
+                }
+                Files.createDirectories(out.getParent());
+                try (java.io.OutputStream os = Files.newOutputStream(out)) {
+                    int k;
+                    while ((k = tar.read(buf)) > 0) {
+                        total += k;
+                        if (total > MAX_UNPACKED) {
+                            throw new IOException("壓縮檔解開後太大，已停止");
+                        }
+                        os.write(buf, 0, k);
+                    }
+                }
+                if ((e.getMode() & 0100) != 0) {
+                    makeExecutable(out);
+                }
+            }
+        } catch (IOException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new IOException("壓縮檔損毀或格式不支援：" + e.getMessage(), e);
+        }
+    }
+
     /** 所有項目共用的最上層資料夾（含結尾 /）；沒有或只有一個項目時回傳 null。 */
     static String commonRoot(List<ZipEntry> entries) {
         String root = null;
