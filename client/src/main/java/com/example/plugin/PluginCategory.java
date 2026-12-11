@@ -21,7 +21,6 @@ public enum PluginCategory {
             Map.entry("friend", SOCIAL),
             Map.entry("bbs", SOCIAL),
             Map.entry("classicgames", GAMES),
-            Map.entry("dosbox", GAMES),
             Map.entry("gzdoom", GAMES));
 
     private final String key;

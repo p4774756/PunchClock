@@ -29,7 +29,6 @@
         <module>peer-transfer</module>
         <module>acupoints</module>
         <module>quote</module>
-        <module>dosbox</module>
         <module>bbs</module>
         <module>classicgames</module>
     </modules>
