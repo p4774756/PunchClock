@@ -90,7 +90,7 @@ public final class NightTheme {
         UIManager.put("Table.foreground", INK);
         UIManager.put("Table.selectionBackground", SELECT);
         UIManager.put("Table.selectionForeground", PINK_INK);
-        UIManager.put("Table.gridColor", EDGE);
+        UIManager.put("Table.gridColor", CandyTheme.GRID);
         UIManager.put("TableHeader.background", HEADER);
         UIManager.put("TableHeader.foreground", INK);
         UIManager.put("ScrollPane.background", PANEL);
@@ -346,7 +346,13 @@ public final class NightTheme {
             table.setSelectionForeground(CandyTheme.PINK_INK);
         }
         if (isStockColor(table.getGridColor(), "Table.gridColor")) {
-            table.setGridColor(CandyTheme.EDGE);
+            table.setGridColor(CandyTheme.GRID);
+        }
+        // #1693：所有表格都有直向欄線（外掛為了斑馬紋常把整個格線關掉）；橫線維持外掛自己的設定。
+        // 格線畫在儲存格之間的間距裡，間距寬度為 0 時會被儲存格蓋住，所以至少留 1px。
+        table.setShowVerticalLines(true);
+        if (table.getIntercellSpacing().width < 1) {
+            table.setIntercellSpacing(new java.awt.Dimension(1, table.getIntercellSpacing().height));
         }
         table.setRowHeight(Math.max(table.getRowHeight(), 30));
         if (!(table.getDefaultRenderer(Object.class) instanceof ThemedTableRenderer)
@@ -362,11 +368,11 @@ public final class NightTheme {
             if (isStockColor(header.getForeground(), "TableHeader.foreground")) {
                 header.setForeground(CandyTheme.INK);
             }
+            if (!(header.getUI() instanceof ClassicTableHeaderUI)) {
+                header.setUI(new ClassicTableHeaderUI());
+            }
             if (!(header.getDefaultRenderer() instanceof ThemedHeaderRenderer)
                     && isStockTableRenderer(header.getDefaultRenderer())) {
-                if (header.getUI() == null || header.getUI().getClass() != javax.swing.plaf.basic.BasicTableHeaderUI.class) {
-                    header.setUI(new javax.swing.plaf.basic.BasicTableHeaderUI());
-                }
                 header.setDefaultRenderer(new ThemedHeaderRenderer());
             }
         }
