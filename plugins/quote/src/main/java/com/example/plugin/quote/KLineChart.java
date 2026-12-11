@@ -4,8 +4,10 @@ import com.example.ui.CandyTheme;
 import com.example.ui.UiFonts;
 
 import javax.swing.JComponent;
+import javax.swing.SwingUtilities;
 import java.awt.BasicStroke;
 import java.awt.Color;
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -14,6 +16,7 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.event.MouseWheelEvent;
 import java.text.DecimalFormat;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -26,8 +29,6 @@ public final class KLineChart extends JComponent {
     static final Color DOWN = new Color(0, 128, 0);
     static final Color FLAT = new Color(96, 96, 96);
     private static final Color GRID = new Color(224, 224, 224);
-    private static final int MIN_BAR = 3;
-    private static final int MAX_BAR = 14;
 
     private List<Candle> candles = new ArrayList<>();
     private int gmtOffset;
@@ -35,7 +36,18 @@ public final class KLineChart extends JComponent {
     private String message = "點一檔股票查看 K 線";
     private int hover = -1;
     private int first;
-    private int barW = 8;
+    /** 目前每根 K 棒佔的寬度（可為小數）。 */
+    private double slot = 8;
+    /** 使用者要求的可視根數；0＝預設（沿用 #1546 的自動寬度）。 */
+    private int visibleReq;
+    /** 右側被藏起來的根數；0＝貼著最新一根（#1699）。 */
+    private int end;
+    private int curVisible;
+    private int rightAxis = 64;
+    private int dragStartX = Integer.MIN_VALUE;
+    private int dragStartEnd;
+    private Runnable viewListener;
+    private int notifiedState = -1;
     /** 均線（#1690）：MA5／MA20／MA60，顏色在白底上對比都 ≥ 4.5。 */
     static final Color[] MA_COLORS = {new Color(176, 84, 0), new Color(0, 90, 190), new Color(130, 0, 150)};
     private final boolean[] maOn = {true, true, true};
@@ -57,14 +69,150 @@ public final class KLineChart extends JComponent {
 
             @Override
             public void mouseExited(MouseEvent e) {
-                if (hover >= 0) {
+                if (hover >= 0 && dragStartX == Integer.MIN_VALUE) {
                     hover = -1;
                     repaint();
                 }
             }
+
+            @Override
+            public void mousePressed(MouseEvent e) {
+                if (e.getButton() == MouseEvent.BUTTON1 && isZoomed()) {
+                    dragStartX = e.getX();
+                    dragStartEnd = end;
+                    setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
+                }
+            }
+
+            @Override
+            public void mouseDragged(MouseEvent e) {
+                if (dragStartX != Integer.MIN_VALUE && slot > 0) {
+                    int dx = (int) Math.round((e.getX() - dragStartX) / slot);
+                    setEnd(KLineView.panEnd(dragStartEnd, dx, curVisible, candles.size()));
+                }
+                hover = indexAt(e.getX());
+                repaint();
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                if (dragStartX != Integer.MIN_VALUE) {
+                    dragStartX = Integer.MIN_VALUE;
+                    setCursor(Cursor.getDefaultCursor());
+                }
+            }
+
+            @Override
+            public void mouseWheelMoved(MouseWheelEvent e) {
+                int rot = e.getWheelRotation();
+                if (rot == 0 || candles.isEmpty()) {
+                    return;
+                }
+                double w = Math.max(1, plotRight() - LEFT);
+                double anchor = Math.max(0, Math.min(1, (e.getX() - LEFT) / w));
+                for (int k = 0; k < Math.abs(rot); k++) {
+                    zoom(rot < 0, anchor);
+                }
+                hover = indexAt(e.getX());
+            }
         };
         addMouseListener(m);
         addMouseMotionListener(m);
+        addMouseWheelListener(m);
+    }
+
+    // ---- 縮放／平移（#1699） ----
+
+    /** 縮放狀態改變（按鈕要更新可按狀態）時通知。 */
+    void setViewListener(Runnable r) {
+        this.viewListener = r;
+    }
+
+    private void fireView() {
+        repaint();
+        if (viewListener != null) {
+            viewListener.run();
+        }
+    }
+
+    /** 目前實際可視根數。 */
+    int visibleCount() {
+        int n = candles.size();
+        if (n == 0) {
+            return 0;
+        }
+        if (visibleReq <= 0) {
+            return KLineView.defaultVisible(plotRight() - LEFT, n);
+        }
+        return KLineView.clampVisible(visibleReq, n);
+    }
+
+    int endOffset() {
+        return end;
+    }
+
+    boolean isZoomed() {
+        return !candles.isEmpty() && visibleCount() < candles.size();
+    }
+
+    boolean canZoomIn() {
+        int n = candles.size();
+        return n > 0 && visibleCount() > KLineView.clampVisible(0, n);
+    }
+
+    boolean canZoomOut() {
+        return isZoomed();
+    }
+
+    /** 縮放一格；anchor 為游標在圖內的 0..1 位置。 */
+    private void zoom(boolean in, double anchor) {
+        int n = candles.size();
+        if (n == 0) {
+            return;
+        }
+        int oldV = visibleCount();
+        int newV = KLineView.zoomVisible(oldV, n, in);
+        if (newV == oldV) {
+            return;
+        }
+        int newEnd = KLineView.zoomEnd(oldV, end, newV, n, anchor);
+        visibleReq = newV;
+        end = newEnd;
+        curVisible = newV;
+        fireView();
+    }
+
+    /** 按鈕縮放：貼最新端時以右緣為錨點，否則以視窗中央。 */
+    void zoomIn() {
+        zoom(true, end == 0 ? 1.0 : 0.5);
+    }
+
+    void zoomOut() {
+        zoom(false, end == 0 ? 1.0 : 0.5);
+    }
+
+    /** 「全部」：一次看完整段歷史。 */
+    void zoomAll() {
+        if (candles.isEmpty()) {
+            return;
+        }
+        visibleReq = candles.size();
+        end = 0;
+        curVisible = visibleReq;
+        fireView();
+    }
+
+    private void setEnd(int e) {
+        if (e != end) {
+            end = e;
+            fireView();
+        }
+    }
+
+    private void resetView() {
+        visibleReq = 0;
+        end = 0;
+        curVisible = 0;
     }
 
     void setData(List<Candle> candles, int gmtOffset, Candles.Period period) {
@@ -76,7 +224,8 @@ public final class KLineChart extends JComponent {
         this.period = period;
         this.message = candles.isEmpty() ? "沒有資料" : null;
         this.hover = -1;
-        repaint();
+        resetView();
+        fireView();
     }
 
     /** 勾選／取消疊加第 i 條均線（0＝MA5、1＝MA20、2＝MA60）。 */
@@ -103,7 +252,8 @@ public final class KLineChart extends JComponent {
             ma[i] = new double[0];
         }
         this.hover = -1;
-        repaint();
+        resetView();
+        fireView();
     }
 
     String messageForTest() {
@@ -119,20 +269,43 @@ public final class KLineChart extends JComponent {
         repaint();
     }
 
+    /** 測試用：目前可視區間的第一根索引（需先繪製過）。 */
+    int firstForTest() {
+        return first;
+    }
+
+    int rightAxisForTest() {
+        return rightAxis;
+    }
+
+    /** 測試用：設定可視根數與右側偏移（會鉗制）。 */
+    void setViewForTest(int visible, int endOffset) {
+        int n = candles.size();
+        visibleReq = KLineView.clampVisible(visible, n);
+        end = KLineView.clampEnd(endOffset, visibleReq, n);
+        curVisible = visibleReq;
+        fireView();
+    }
+
+    /** 測試用：x 座標對應到的那根 K 棒索引（需先繪製過）。 */
+    int indexAtForTest(int x) {
+        return indexAt(x);
+    }
+
     private static final int LEFT = 8;
-    private static final int RIGHT_AXIS = 64;
     private static final int LINE_H = 15;
 
     private int plotRight() {
-        return getWidth() - RIGHT_AXIS;
+        return getWidth() - rightAxis;
     }
 
     private int indexAt(int x) {
         if (candles.isEmpty() || x < LEFT || x > plotRight()) {
             return -1;
         }
-        int i = first + (x - LEFT) / barW;
-        return i >= 0 && i < candles.size() ? i : -1;
+        int i = first + (int) ((x - LEFT) / slot);
+        int last = candles.size() - end - 1;
+        return i >= first && i <= last ? i : -1;
     }
 
     @Override
@@ -152,14 +325,48 @@ public final class KLineChart extends JComponent {
             g.dispose();
             return;
         }
-        int w = plotRight() - LEFT;
         int h = getHeight();
         int n = candles.size();
-        barW = Math.max(MIN_BAR, Math.min(MAX_BAR, w / Math.max(1, Math.min(n, 120))));
-        int visible = Math.max(1, Math.min(n, w / barW));
-        first = n - visible;
+        g.setFont(small);
+        FontMetrics sm = g.getFontMetrics();
+        int border = getInsets().right;
+        // 右側價格刻度寬度：先以全部歷史的價格範圍估，再依可視區間實際標籤校正，確保不壓到邊框（#1699）
+        double[] all = KLineView.priceRange(candles, ma, maOn, 0, n - 1);
+        rightAxis = KLineView.rightAxisWidth(sm, all[0], all[1], border);
+        int w = 0;
+        int visible = 1;
+        int last = n - 1;
+        double[] range = all;
+        for (int pass = 0; pass < 4; pass++) {
+            w = Math.max(1, getWidth() - rightAxis - LEFT);
+            if (visibleReq <= 0) {
+                int bw0 = Math.max(3, Math.min(14, w / Math.max(1, Math.min(n, 120))));
+                visible = Math.max(1, Math.min(n, w / bw0));
+                slot = bw0;
+            } else {
+                visible = KLineView.clampVisible(visibleReq, n);
+                slot = (double) w / visible;
+            }
+            end = KLineView.clampEnd(end, visible, n);
+            curVisible = visible;
+            first = n - end - visible;
+            last = first + visible - 1;
+            range = KLineView.priceRange(candles, ma, maOn, first, last);
+            int need = KLineView.rightAxisWidth(sm, range[0], range[1], border);
+            if (need <= rightAxis) {
+                break;
+            }
+            rightAxis = need;
+        }
+        int state = (visible > Math.min(KLineView.MIN_VISIBLE, n) ? 1 : 0) | (visible < n ? 2 : 0);
+        if (state != notifiedState) {
+            notifiedState = state;
+            if (viewListener != null) {
+                SwingUtilities.invokeLater(viewListener);
+            }
+        }
         // 頂部說明：當根開高低收量＋均線值；寬度不夠就換行，不截字
-        int show = hover >= first && hover < n ? hover : n - 1;
+        int show = hover >= first && hover <= last ? hover : last;
         Candle sc = candles.get(show);
         DecimalFormat f = priceFormat(sc.high);
         Color tone = sc.up() ? UP : (sc.down() ? DOWN : CandyTheme.INK);
@@ -186,33 +393,15 @@ public final class KLineChart extends JComponent {
         int headerH = 8 + lines.size() * LINE_H;
         int volH = Math.max(30, (h - headerH) / 4);
         int priceTop = headerH;
-        int priceBottom = h - volH - 22;
+        int priceBottom = h - volH - 26;
         int volTop = priceBottom + 8;
-        int volBottom = h - 16;
-        double hi = -Double.MAX_VALUE;
-        double lo = Double.MAX_VALUE;
-        long vmax = 1;
-        for (int i = first; i < n; i++) {
-            Candle c = candles.get(i);
-            hi = Math.max(hi, c.high);
-            lo = Math.min(lo, c.low);
-            vmax = Math.max(vmax, c.volume);
-            for (int k = 0; k < ma.length; k++) {
-                if (maOn[k] && i < ma[k].length && !Double.isNaN(ma[k][i])) {
-                    hi = Math.max(hi, ma[k][i]);
-                    lo = Math.min(lo, ma[k][i]);
-                }
-            }
-        }
-        if (hi <= lo) {
-            hi = lo + 1;
-        }
-        double pad = (hi - lo) * 0.05;
-        hi += pad;
-        lo -= pad;
+        int volBottom = h - 20;
+        // Y 軸只看可視區間（含顯示中的均線），放大近期不會被多年前的極值壓扁
+        double lo = range[0];
+        double hi = range[1];
+        long vmax = KLineView.volumeMax(candles, first, last);
         // 格線與右側價格刻度
         g.setFont(small);
-        FontMetrics sm = g.getFontMetrics();
         DecimalFormat pf = priceFormat(hi);
         for (int k = 0; k <= 4; k++) {
             int y = priceTop + (priceBottom - priceTop) * k / 4;
@@ -220,7 +409,9 @@ public final class KLineChart extends JComponent {
             g.drawLine(LEFT, y, plotRight(), y);
             double val = hi - (hi - lo) * k / 4;
             g.setColor(CandyTheme.MUTED);
-            g.drawString(pf.format(val), plotRight() + 4, y + sm.getAscent() / 2 - 1);
+            String lab = pf.format(val);
+            int lx = Math.min(plotRight() + KLineView.LABEL_GAP, getWidth() - border - KLineView.RIGHT_MARGIN - sm.stringWidth(lab));
+            g.drawString(lab, lx, y + sm.getAscent() / 2 - 1);
         }
         g.setColor(GRID);
         g.drawLine(LEFT, volBottom, plotRight(), volBottom);
@@ -231,22 +422,22 @@ public final class KLineChart extends JComponent {
                 : DateTimeFormatter.ofPattern("yyyy/MM");
         int lastLabelX = -1000;
         g.setColor(CandyTheme.MUTED);
-        for (int i = first; i < n; i++) {
-            int x = LEFT + (i - first) * barW;
+        for (int i = first; i <= last; i++) {
+            int x = LEFT + (int) Math.round((i - first) * slot);
             if (x - lastLabelX >= 80) {
                 String s = Candles.localDate(candles.get(i).time, gmtOffset).format(df);
                 if (x + sm.stringWidth(s) <= plotRight()) {
-                    g.drawString(s, x, h - 3);
+                    g.drawString(s, x, h - 8);
                     lastLabelX = x;
                 }
             }
         }
         // 蠟燭與量
         g.setStroke(new BasicStroke(1f));
-        for (int i = first; i < n; i++) {
+        int bw = slot >= 6 ? (int) Math.round(slot * 0.72) : Math.max(1, (int) slot - 1);
+        for (int i = first; i <= last; i++) {
             Candle c = candles.get(i);
-            int x = LEFT + (i - first) * barW;
-            int cx = x + barW / 2;
+            int cx = LEFT + (int) Math.round((i - first + 0.5) * slot);
             Color col = c.up() ? UP : (c.down() ? DOWN : FLAT);
             int yH = y(c.high, hi, lo, priceTop, priceBottom);
             int yL = y(c.low, hi, lo, priceTop, priceBottom);
@@ -254,7 +445,6 @@ public final class KLineChart extends JComponent {
             int yC = y(c.close, hi, lo, priceTop, priceBottom);
             g.setColor(col);
             g.drawLine(cx, yH, cx, yL);
-            int bw = Math.max(1, barW - 2);
             int top = Math.min(yO, yC);
             int bh = Math.max(1, Math.abs(yO - yC));
             g.fillRect(cx - bw / 2, top, bw, bh);
@@ -272,13 +462,13 @@ public final class KLineChart extends JComponent {
             g.setColor(MA_COLORS[k]);
             int px = Integer.MIN_VALUE;
             int py = 0;
-            for (int i = first; i < n && i < ma[k].length; i++) {
+            for (int i = first; i <= last && i < ma[k].length; i++) {
                 double v = ma[k][i];
                 if (Double.isNaN(v)) {
                     px = Integer.MIN_VALUE;
                     continue;
                 }
-                int x = LEFT + (i - first) * barW + barW / 2;
+                int x = LEFT + (int) Math.round((i - first + 0.5) * slot);
                 int yy = y(v, hi, lo, priceTop, priceBottom);
                 if (px != Integer.MIN_VALUE) {
                     g.drawLine(px, py, x, yy);
@@ -290,10 +480,19 @@ public final class KLineChart extends JComponent {
         g.setStroke(new BasicStroke(1f));
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
         // 滑鼠所在那根
-        if (hover >= first && hover < n) {
-            int cx = LEFT + (hover - first) * barW + barW / 2;
+        if (hover >= first && hover <= last) {
+            int cx = LEFT + (int) Math.round((hover - first + 0.5) * slot);
             g.setColor(new Color(0, 0, 128, 90));
             g.drawLine(cx, priceTop, cx, volBottom);
+        }
+        // 放大時的位置指示條
+        if (visible < n) {
+            int tx = LEFT + (int) ((long) w * first / n);
+            int tw = Math.max(10, (int) ((long) w * visible / n));
+            g.setColor(GRID);
+            g.fillRect(LEFT, h - 6, w, 3);
+            g.setColor(CandyTheme.MUTED);
+            g.fillRect(Math.min(tx, LEFT + w - tw), h - 6, tw, 3);
         }
         g.setFont(info);
         int ly = 4 + im.getAscent();

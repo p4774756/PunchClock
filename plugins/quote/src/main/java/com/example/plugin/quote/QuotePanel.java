@@ -105,6 +105,9 @@ public final class QuotePanel extends JPanel {
     private final Map<String, Long> infoAt = new HashMap<>();
     private final java.util.Set<String> infoLoading = new java.util.HashSet<>();
     static final long INFO_REFRESH_SEC = 30 * 60L;
+    private CandyButton zoomInBtn;
+    private CandyButton zoomOutBtn;
+    private CandyButton zoomAllBtn;
     private final CandyButton[] periodButtons = new CandyButton[Candles.Period.values().length];
     private final Timer timer;
     private final NameSearch names;
@@ -227,11 +230,24 @@ public final class QuotePanel extends JPanel {
         chartBox.setOpaque(true);
         chartBox.setBackground(com.example.ui.ClassicBevel.FACE);
         chartBox.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
-        JPanel chartBar = new JPanel(new BorderLayout(6, 0));
+        // 標題、縮放按鈕、週期按鈕放在會換行的一列：窄視窗時往下換行，不會被擠掉或截斷
+        JPanel chartBar = new JPanel(new WrapLayout(FlowLayout.LEFT, 6, 2));
         chartBar.setOpaque(false);
         chartTitle.setFont(bold);
-        chartBar.add(chartTitle, BorderLayout.CENTER);
-        JPanel periods = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        chartBar.add(chartTitle);
+        // 縮放 K 線 X 軸間距（#1699）：滾輪也可以縮放，放大後按住左右拖曳平移
+        zoomOutBtn = zoomButton("−", "縮小：看更多根 K 棒（滾輪往下）", chart::zoomOut);
+        zoomInBtn = zoomButton("+", "放大：看更少根、K 棒更寬（滾輪往上）", chart::zoomIn);
+        zoomAllBtn = zoomButton("全部", "一次看完整段歷史", chart::zoomAll);
+        JPanel zoomGroup = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        zoomGroup.setOpaque(false);
+        zoomGroup.add(zoomOutBtn);
+        zoomGroup.add(zoomInBtn);
+        zoomGroup.add(zoomAllBtn);
+        chartBar.add(zoomGroup);
+        chart.setViewListener(this::updateZoomButtons);
+        updateZoomButtons();
+        JPanel periods = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
         periods.setOpaque(false);
         for (Candles.Period p : Candles.Period.values()) {
             CandyButton b = new CandyButton(p.label, CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
@@ -242,7 +258,7 @@ public final class QuotePanel extends JPanel {
             periodButtons[p.ordinal()] = b;
             periods.add(b);
         }
-        chartBar.add(periods, BorderLayout.EAST);
+        chartBar.add(periods);
         // 均線勾選＋精簡數值條（今高／今低、52 週高低、成交量），窄視窗自動換行
         stats.setOpaque(false);
         String[] maTips = {"在 K 線上疊加 5 日均線（約一週）", "在 K 線上疊加 20 日均線（約一個月）", "在 K 線上疊加 60 日均線（約一季）"};
@@ -801,6 +817,24 @@ public final class QuotePanel extends JPanel {
         loadChart();
     }
 
+    private CandyButton zoomButton(String text, String tip, Runnable action) {
+        CandyButton b = new CandyButton(text, CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
+        b.setFont(UiFonts.chineseBold(12));
+        b.setFocusable(false);
+        b.setToolTipText(tip);
+        b.addActionListener(e -> action.run());
+        return b;
+    }
+
+    private void updateZoomButtons() {
+        if (zoomInBtn == null) {
+            return;
+        }
+        zoomInBtn.setEnabled(chart.canZoomIn());
+        zoomOutBtn.setEnabled(chart.canZoomOut());
+        zoomAllBtn.setEnabled(chart.canZoomOut());
+    }
+
     private void updatePeriodButtons() {
         for (Candles.Period p : Candles.Period.values()) {
             CandyButton b = periodButtons[p.ordinal()];
@@ -1084,6 +1118,10 @@ public final class QuotePanel extends JPanel {
 
     void setPeriodForTest(Candles.Period p) {
         setPeriod(p);
+    }
+
+    CandyButton[] zoomButtonsForTest() {
+        return new CandyButton[] {zoomOutBtn, zoomInBtn, zoomAllBtn};
     }
 
     KLineChart chartForTest() {
