@@ -36,6 +36,10 @@ public final class KLineChart extends JComponent {
     private int hover = -1;
     private int first;
     private int barW = 8;
+    /** 均線（#1690）：MA5／MA20／MA60，顏色在白底上對比都 ≥ 4.5。 */
+    static final Color[] MA_COLORS = {new Color(176, 84, 0), new Color(0, 90, 190), new Color(130, 0, 150)};
+    private final boolean[] maOn = {true, true, true};
+    private double[][] ma = new double[Indicators.MA_DAYS.length][0];
 
     public KLineChart() {
         setOpaque(true);
@@ -65,6 +69,9 @@ public final class KLineChart extends JComponent {
 
     void setData(List<Candle> candles, int gmtOffset, Candles.Period period) {
         this.candles = new ArrayList<>(candles);
+        for (int i = 0; i < ma.length; i++) {
+            ma[i] = Indicators.movingAverage(this.candles, Indicators.MA_DAYS[i]);
+        }
         this.gmtOffset = gmtOffset;
         this.period = period;
         this.message = candles.isEmpty() ? "沒有資料" : null;
@@ -72,9 +79,29 @@ public final class KLineChart extends JComponent {
         repaint();
     }
 
+    /** 勾選／取消疊加第 i 條均線（0＝MA5、1＝MA20、2＝MA60）。 */
+    void setMaVisible(int i, boolean on) {
+        if (i >= 0 && i < maOn.length && maOn[i] != on) {
+            maOn[i] = on;
+            repaint();
+        }
+    }
+
+    boolean maVisible(int i) {
+        return i >= 0 && i < maOn.length && maOn[i];
+    }
+
+    /** 最後一根的均線值（測試用）。 */
+    double lastMaForTest(int i) {
+        return ma[i].length == 0 ? Double.NaN : ma[i][ma[i].length - 1];
+    }
+
     void setMessage(String message) {
         this.message = message;
         this.candles = new ArrayList<>();
+        for (int i = 0; i < ma.length; i++) {
+            ma[i] = new double[0];
+        }
         this.hover = -1;
         repaint();
     }
@@ -94,7 +121,7 @@ public final class KLineChart extends JComponent {
 
     private static final int LEFT = 8;
     private static final int RIGHT_AXIS = 64;
-    private static final int TOP = 24;
+    private static final int LINE_H = 15;
 
     private int plotRight() {
         return getWidth() - RIGHT_AXIS;
@@ -127,15 +154,41 @@ public final class KLineChart extends JComponent {
         }
         int w = plotRight() - LEFT;
         int h = getHeight();
-        int volH = Math.max(30, (h - TOP) / 4);
-        int priceTop = TOP;
-        int priceBottom = h - volH - 22;
-        int volTop = priceBottom + 8;
-        int volBottom = h - 16;
         int n = candles.size();
         barW = Math.max(MIN_BAR, Math.min(MAX_BAR, w / Math.max(1, Math.min(n, 120))));
         int visible = Math.max(1, Math.min(n, w / barW));
         first = n - visible;
+        // 頂部說明：當根開高低收量＋均線值；寬度不夠就換行，不截字
+        int show = hover >= first && hover < n ? hover : n - 1;
+        Candle sc = candles.get(show);
+        DecimalFormat f = priceFormat(sc.high);
+        Color tone = sc.up() ? UP : (sc.down() ? DOWN : CandyTheme.INK);
+        List<Object[]> tokens = new ArrayList<>();
+        tokens.add(new Object[] {Candles.localDate(sc.time, gmtOffset).format(DateTimeFormatter.ofPattern("yyyy/MM/dd")), tone});
+        tokens.add(new Object[] {"開 " + f.format(sc.open), tone});
+        tokens.add(new Object[] {"高 " + f.format(sc.high), tone});
+        tokens.add(new Object[] {"低 " + f.format(sc.low), tone});
+        tokens.add(new Object[] {"收 " + f.format(sc.close), tone});
+        tokens.add(new Object[] {"量 " + volumeText(sc.volume), tone});
+        List<Object[]> maTokens = new ArrayList<>();
+        for (int i = 0; i < ma.length; i++) {
+            if (maOn[i] && show < ma[i].length) {
+                double v = ma[i][show];
+                maTokens.add(new Object[] {"MA" + Indicators.MA_DAYS[i] + " " + (Double.isNaN(v) ? "—" : f.format(v)), MA_COLORS[i]});
+            }
+        }
+        g.setFont(info);
+        FontMetrics im = g.getFontMetrics();
+        List<List<Object[]>> lines = wrap(tokens, im, getWidth() - LEFT - 4);
+        if (!maTokens.isEmpty()) {
+            lines.addAll(wrap(maTokens, im, getWidth() - LEFT - 4));
+        }
+        int headerH = 8 + lines.size() * LINE_H;
+        int volH = Math.max(30, (h - headerH) / 4);
+        int priceTop = headerH;
+        int priceBottom = h - volH - 22;
+        int volTop = priceBottom + 8;
+        int volBottom = h - 16;
         double hi = -Double.MAX_VALUE;
         double lo = Double.MAX_VALUE;
         long vmax = 1;
@@ -144,6 +197,12 @@ public final class KLineChart extends JComponent {
             hi = Math.max(hi, c.high);
             lo = Math.min(lo, c.low);
             vmax = Math.max(vmax, c.volume);
+            for (int k = 0; k < ma.length; k++) {
+                if (maOn[k] && i < ma[k].length && !Double.isNaN(ma[k][i])) {
+                    hi = Math.max(hi, ma[k][i]);
+                    lo = Math.min(lo, ma[k][i]);
+                }
+            }
         }
         if (hi <= lo) {
             hi = lo + 1;
@@ -203,22 +262,74 @@ public final class KLineChart extends JComponent {
             g.setColor(new Color(col.getRed(), col.getGreen(), col.getBlue(), 150));
             g.fillRect(cx - bw / 2, volBottom - vh, bw, vh);
         }
+        // 均線
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setStroke(new BasicStroke(1.6f));
+        for (int k = 0; k < ma.length; k++) {
+            if (!maOn[k]) {
+                continue;
+            }
+            g.setColor(MA_COLORS[k]);
+            int px = Integer.MIN_VALUE;
+            int py = 0;
+            for (int i = first; i < n && i < ma[k].length; i++) {
+                double v = ma[k][i];
+                if (Double.isNaN(v)) {
+                    px = Integer.MIN_VALUE;
+                    continue;
+                }
+                int x = LEFT + (i - first) * barW + barW / 2;
+                int yy = y(v, hi, lo, priceTop, priceBottom);
+                if (px != Integer.MIN_VALUE) {
+                    g.drawLine(px, py, x, yy);
+                }
+                px = x;
+                py = yy;
+            }
+        }
+        g.setStroke(new BasicStroke(1f));
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
         // 滑鼠所在那根
-        int show = hover >= first && hover < n ? hover : n - 1;
         if (hover >= first && hover < n) {
             int cx = LEFT + (hover - first) * barW + barW / 2;
             g.setColor(new Color(0, 0, 128, 90));
             g.drawLine(cx, priceTop, cx, volBottom);
         }
-        Candle c = candles.get(show);
-        String date = Candles.localDate(c.time, gmtOffset).format(DateTimeFormatter.ofPattern("yyyy/MM/dd"));
-        DecimalFormat f = priceFormat(c.high);
-        String text = date + "  開 " + f.format(c.open) + "  高 " + f.format(c.high) + "  低 " + f.format(c.low)
-                + "  收 " + f.format(c.close) + "  量 " + volumeText(c.volume);
         g.setFont(info);
-        g.setColor(c.up() ? UP : (c.down() ? DOWN : CandyTheme.INK));
-        g.drawString(text, LEFT, 16);
+        int ly = 4 + im.getAscent();
+        for (List<Object[]> line : lines) {
+            int x = LEFT;
+            for (Object[] t : line) {
+                g.setColor((Color) t[1]);
+                g.drawString((String) t[0], x, ly);
+                x += im.stringWidth((String) t[0]) + GAP_TOKEN;
+            }
+            ly += LINE_H;
+        }
         g.dispose();
+    }
+
+    private static final int GAP_TOKEN = 10;
+
+    /** 依寬度把字串段落換行。 */
+    static List<List<Object[]>> wrap(List<Object[]> tokens, FontMetrics fm, int width) {
+        List<List<Object[]>> lines = new ArrayList<>();
+        List<Object[]> cur = new ArrayList<>();
+        int x = 0;
+        for (Object[] t : tokens) {
+            int tw = fm.stringWidth((String) t[0]);
+            if (!cur.isEmpty() && x + tw > width) {
+                lines.add(cur);
+                cur = new ArrayList<>();
+                x = 0;
+            }
+            cur.add(t);
+            x += tw + GAP_TOKEN;
+        }
+        if (!cur.isEmpty()) {
+            lines.add(cur);
+        }
+        return lines;
     }
 
     private static int y(double v, double hi, double lo, int top, int bottom) {

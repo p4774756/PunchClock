@@ -150,6 +150,8 @@ public final class RealtimeQuoteSource implements QuoteSource {
         }
         double prev = Double.isNaN(q.previousClose) ? base.previousClose : q.previousClose;
         return new ChartData(base.symbol, base.name, base.currency, q.price, prev, q.time, base.gmtOffset,
-                base.regularStart, base.regularEnd, candles);
+                base.regularStart, base.regularEnd, candles, today.high, today.low, today.volume,
+                Double.isNaN(base.high52) ? Double.NaN : Math.max(base.high52, today.high),
+                Double.isNaN(base.low52) ? Double.NaN : Math.min(base.low52, today.low));
     }
 }

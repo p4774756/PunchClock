@@ -33,9 +33,23 @@ public final class ChartData {
     public final long regularStart;
     public final long regularEnd;
     public final List<Candle> candles;
+    /** 今日最高／最低、成交量（#1690，Yahoo meta）；讀不到時為 NaN／-1。 */
+    public final double dayHigh;
+    public final double dayLow;
+    public final long dayVolume;
+    /** 52 週最高／最低（#1690，Yahoo meta）；讀不到時為 NaN。 */
+    public final double high52;
+    public final double low52;
 
     ChartData(String symbol, String name, String currency, double price, double previousClose, long marketTime,
               int gmtOffset, long regularStart, long regularEnd, List<Candle> candles) {
+        this(symbol, name, currency, price, previousClose, marketTime, gmtOffset, regularStart, regularEnd, candles,
+                Double.NaN, Double.NaN, -1, Double.NaN, Double.NaN);
+    }
+
+    ChartData(String symbol, String name, String currency, double price, double previousClose, long marketTime,
+              int gmtOffset, long regularStart, long regularEnd, List<Candle> candles,
+              double dayHigh, double dayLow, long dayVolume, double high52, double low52) {
         this.symbol = symbol;
         this.name = name;
         this.currency = currency;
@@ -46,6 +60,11 @@ public final class ChartData {
         this.regularStart = regularStart;
         this.regularEnd = regularEnd;
         this.candles = Collections.unmodifiableList(candles);
+        this.dayHigh = dayHigh;
+        this.dayLow = dayLow;
+        this.dayVolume = dayVolume;
+        this.high52 = high52;
+        this.low52 = low52;
     }
 
     public double change() {
@@ -144,7 +163,15 @@ public final class ChartData {
         if (Double.isNaN(prev)) {
             prev = num(meta, "chartPreviousClose", Double.NaN);
         }
-        return new ChartData(symbol, name, str(meta, "currency"), price, prev, marketTime, gmt, start, end, candles);
+        double vol = num(meta, "regularMarketVolume", Double.NaN);
+        return new ChartData(symbol, name, str(meta, "currency"), price, prev, marketTime, gmt, start, end, candles,
+                positive(num(meta, "regularMarketDayHigh", Double.NaN)), positive(num(meta, "regularMarketDayLow", Double.NaN)),
+                Double.isNaN(vol) || vol < 0 ? -1 : (long) vol,
+                positive(num(meta, "fiftyTwoWeekHigh", Double.NaN)), positive(num(meta, "fiftyTwoWeekLow", Double.NaN)));
+    }
+
+    private static double positive(double v) {
+        return Double.isNaN(v) || v <= 0 || Double.isInfinite(v) ? Double.NaN : v;
     }
 
     /** 前一交易日收盤：日期早於最近成交日的最後一根日 K。 */

@@ -11,7 +11,7 @@ public final class QuotePlugin implements SysHelperPlugin {
     public static final String ID = "quote";
     public static final String TITLE = "行情";
     public static final String NAV_LABEL = "行情";
-    public static final String TOOLTIP = "自選股票漲跌與日／週／月 K 線（台股、美股、日股、韓股）";
+    public static final String TOOLTIP = "自選股票漲跌、日／週／月 K 線與指標說明（台股、美股、日股、韓股、大盤指數）";
     /** 排在穴位查找（1050）之後、第三方外掛（2000）之前；用常數值，不必改核心的 TabOrder。 */
     static final int TAB_ORDER = 1060;
 
@@ -57,7 +57,7 @@ public final class QuotePlugin implements SysHelperPlugin {
     public JComponent createPanel(PluginContext context) {
         java.nio.file.Path cache = DefaultNameSearch.adoptCache(context.dataDir(), DefaultNameSearch.legacyCacheFile());
         panel = new QuotePanel(new Watchlist(context.settings()), new RealtimeQuoteSource(new YahooQuoteSource()),
-                new DefaultNameSearch(cache), () -> System.currentTimeMillis() / 1000L);
+                new DefaultNameSearch(cache), new DefaultFundamentals(), () -> System.currentTimeMillis() / 1000L);
         return panel;
     }
 
