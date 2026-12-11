@@ -65,6 +65,8 @@ public final class CandyButton extends JButton {
 
     private final Variant variant;
     private final Size buttonSize;
+    private boolean sunken;
+    private String widthTextHint = "";
 
     public CandyButton(String text) {
         this(text, Variant.PRIMARY, Size.MEDIUM);
@@ -89,6 +91,28 @@ public final class CandyButton extends JButton {
         setUI(new CandyButtonUI(this.variant, this.buttonSize));
     }
 
+    /** #1706 切換鈕用：true 時畫成凹下去（已按下）的 Win95 樣子，文字也跟著下移一格。 */
+    public void setSunken(boolean sunken) {
+        if (this.sunken != sunken) {
+            this.sunken = sunken;
+            repaint();
+        }
+    }
+
+    public boolean isSunken() {
+        return sunken;
+    }
+
+    /** 另一個狀態下會出現的字樣；寬度取兩者較寬，切換文字時按鈕不會變寬變窄。 */
+    public void setWidthTextHint(String text) {
+        this.widthTextHint = text == null ? "" : text;
+        revalidate();
+    }
+
+    String widthTextHint() {
+        return widthTextHint;
+    }
+
     public CandyButton onClick(ActionListener listener) {
         addActionListener(listener);
         return this;
@@ -103,6 +127,7 @@ public final class CandyButton extends JButton {
     }
 
     private static final class CandyButtonUI extends BasicButtonUI {
+        private static final Color LATCHED_FACE = new Color(0xE2, 0xE2, 0xE2);
         private static final int TOP = 2;
         private static final int PRESS = 3;
         private static final int SHADOW = 3;
@@ -162,6 +187,9 @@ public final class CandyButton extends JButton {
             AbstractButton b = (AbstractButton) c;
             FontMetrics metrics = c.getFontMetrics(b.getFont());
             int text = metrics.stringWidth(b.getText() == null ? "" : b.getText());
+            if (b instanceof CandyButton) {
+                text = Math.max(text, metrics.stringWidth(((CandyButton) b).widthTextHint()));
+            }
             int icon = 0;
             if (b.getIcon() != null) {
                 icon = b.getIcon().getIconWidth() + 6;
@@ -196,17 +224,20 @@ public final class CandyButton extends JButton {
             Graphics2D g = (Graphics2D) graphics.create();
             boolean enabled = b.isEnabled();
             Color ink = enabled ? variant.ink : CandyTheme.MUTED;
-            boolean pressed = enabled && b.getModel().isPressed() && b.getModel().isArmed();
+            boolean held = enabled && b.getModel().isPressed() && b.getModel().isArmed();
+            boolean latched = b instanceof CandyButton && ((CandyButton) b).isSunken();
+            boolean pressed = held || latched;
             int x = 2;
             int w = Math.max(12, c.getWidth() - 4);
             int face = faceHeight(c);
             int y = 2 + Math.round(offset);
             if (pressed) {
-                ClassicBevel.fillSunken(g, x, y, w, face + 2, ClassicBevel.FACE);
+                // 已釘選（切換鈕按下）：凹下去且底色比一般按鈕亮，一眼分得出來；暫按時維持一般底色
+                ClassicBevel.fillSunken(g, x, y, w, face + 2, latched && !held ? LATCHED_FACE : ClassicBevel.FACE);
             } else {
                 ClassicBevel.fillRaised(g, x, y, w, face + 2, enabled ? ClassicBevel.FACE : CandyTheme.fade(ClassicBevel.FACE));
             }
-            paintContent(g, b, x, y, w, face, ink);
+            paintContent(g, b, x, latched && !held ? y + 1 : y, w, face, ink);
             if (enabled && b.isFocusOwner()) {
                 g.setColor(Color.BLACK);
                 g.drawRect(0, 0, c.getWidth() - 1, c.getHeight() - 1);
@@ -242,10 +273,11 @@ public final class CandyButton extends JButton {
         private void follow(AbstractButton b) {
             float nextOffset = 0;
             float nextLip = buttonSize.depth;
+            boolean latched = b instanceof CandyButton && ((CandyButton) b).isSunken();
             if (b.isEnabled() && b.getModel().isPressed() && b.getModel().isArmed()) {
                 nextOffset = PRESS;
                 nextLip = 1;
-            } else if (b.isEnabled() && b.getModel().isRollover()) {
+            } else if (b.isEnabled() && b.getModel().isRollover() && !latched) {
                 nextOffset = -TOP;
             }
             if (nextOffset == toOffset && nextLip == toLip) {
