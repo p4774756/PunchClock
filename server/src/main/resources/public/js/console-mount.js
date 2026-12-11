@@ -13,7 +13,9 @@ export const CONSOLE_STYLES = [
   '/css/maple-base.css',
   '/css/dev-guest-ui.css',
   '/css/login.css',
-  '/css/gallery-admin.css'
+  '/css/gallery-admin.css',
+  '/css/bbs.css',
+  '/css/bbs-console.css'
 ];
 
 let started = null;

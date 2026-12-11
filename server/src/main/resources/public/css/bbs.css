@@ -1,0 +1,295 @@
+/* #1712 下載／主控台彈窗與 /download 頁：經典 BBS 終端機風格。
+ * 放在 site-modal.css、download.css 之後載入，只覆寫配色、框線與字體；版面與行為不變。 */
+
+.site-modal,
+.site-card,
+body.download-page {
+  --bbs-bg: #000;
+  --bbs-fg: #c8c8c8;
+  --bbs-dim: #8c8c8c;
+  --bbs-white: #fff;
+  --bbs-yellow: #ffff55;
+  --bbs-cyan: #55ffff;
+  --bbs-green: #55ff55;
+  --bbs-magenta: #ff55ff;
+  --bbs-red: #ff5555;
+  --bbs-blue: #0000aa;
+  --bbs-teal: #00aaaa;
+  --bbs-border: #7c7c7c;
+  --bbs-font: "Noto Sans Mono CJK TC", "Sarasa Mono TC", "MingLiU", "細明體", "PMingLiU", "Menlo", "Consolas",
+    "PingFang TC", "Microsoft JhengHei", monospace;
+  --site-navy: #0000aa;
+  --site-blue: #00aaaa;
+  --site-blue-deep: #55ffff;
+  --site-ice: #000;
+  --site-line: #7c7c7c;
+  --site-ink: #c8c8c8;
+  --site-muted: #8c8c8c;
+}
+
+.site-modal {
+  background: rgba(0, 0, 0, 0.84);
+}
+
+body.download-page {
+  background: #000;
+}
+
+.site-card {
+  background: var(--bbs-bg);
+  color: var(--bbs-fg);
+  font-family: var(--bbs-font);
+  font-size: 15px;
+  border: 4px double var(--bbs-border);
+  outline: 0;
+  border-radius: 0;
+  box-shadow: 8px 8px 0 rgba(0, 0, 0, 0.7), 0 0 0 1px #000;
+  scrollbar-color: #7c7c7c #000;
+}
+
+.site-modal .site-card {
+  transform: none;
+}
+
+/* ── 標題列：藍底、黃字，右側 [×] 關閉 ── */
+.site-card-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  gap: 0.75rem;
+  padding: 0.35rem 0.5rem 0.35rem 0.9rem;
+  background: var(--bbs-blue);
+  color: var(--bbs-white);
+}
+
+.site-card-head > div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.8rem;
+  min-width: 0;
+}
+
+.site-card-kicker {
+  margin: 0;
+  color: var(--bbs-cyan);
+  font-size: 0.9rem;
+  letter-spacing: 0;
+}
+
+.site-card-head h1,
+.site-card-head h2 {
+  margin: 0;
+  color: var(--bbs-yellow);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.site-card-head h1::before,
+.site-card-head h2::before {
+  content: "【";
+}
+
+.site-card-head h1::after,
+.site-card-head h2::after {
+  content: "】";
+}
+
+.site-close {
+  width: auto;
+  height: auto;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 0.7rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--bbs-bar, #c0c0c0);
+  color: #000;
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.site-close::before {
+  content: "[";
+}
+
+.site-close::after {
+  content: "] 關閉";
+}
+
+.site-close:hover,
+.site-close:focus-visible {
+  background: var(--bbs-yellow);
+  color: #000;
+}
+
+.site-close:focus-visible,
+.site-btn:focus-visible,
+.download-btn:focus-visible {
+  outline: 2px dashed var(--bbs-yellow);
+  outline-offset: 2px;
+}
+
+.site-loading {
+  color: var(--bbs-dim);
+}
+
+.site-loading::before {
+  content: "> ";
+  color: var(--bbs-green);
+}
+
+/* ── 按鈕：方括號按鈕，反白即游標 ── */
+.site-btn,
+.download-btn {
+  min-height: 40px;
+  padding: 0.45rem 1rem;
+  border: 2px solid var(--bbs-cyan);
+  border-radius: 0;
+  background: #000;
+  color: var(--bbs-cyan);
+  font-family: inherit;
+  font-weight: 700;
+}
+
+.site-btn-primary,
+.download-btn {
+  border-color: var(--bbs-yellow);
+  color: var(--bbs-yellow);
+}
+
+.site-btn:hover:not(:disabled),
+.site-btn:focus-visible,
+.download-btn:hover,
+.download-btn:focus-visible {
+  background: var(--bbs-teal);
+  border-color: var(--bbs-teal);
+  color: #000;
+}
+
+.download-btn-win {
+  border-color: var(--bbs-green);
+  color: var(--bbs-green);
+  background: #000;
+}
+
+.download-btn-win:hover,
+.download-btn-win:focus-visible {
+  background: var(--bbs-green);
+  border-color: var(--bbs-green);
+  color: #000;
+}
+
+/* ── 下載內容 ── */
+.download-card .download-body,
+.download-body {
+  color: var(--bbs-fg);
+  font-family: var(--bbs-font);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.download-body strong {
+  color: var(--bbs-white);
+}
+
+.download-body a,
+.download-alt a,
+.download-foot a {
+  color: var(--bbs-cyan);
+  font-weight: 700;
+}
+
+.download-body a:hover {
+  background: var(--bbs-teal);
+  color: #000;
+}
+
+.download-body a.download-btn:hover {
+  color: #000;
+}
+
+.download-body h2 {
+  margin: 1.2rem 0 0.45rem;
+  color: var(--bbs-yellow);
+  font-size: 1rem;
+}
+
+.download-body h2::before {
+  content: "■ ";
+  color: var(--bbs-magenta);
+}
+
+.download-steps li {
+  border: 1px dashed var(--bbs-border);
+  border-radius: 0;
+  background: #0b0b0b;
+}
+
+.download-steps li::marker {
+  color: var(--bbs-yellow);
+}
+
+.download-card .download-steps li {
+  border-color: var(--bbs-border);
+}
+
+.download-cmd {
+  border: 1px solid #555;
+  border-radius: 0;
+  background: #111;
+  color: var(--bbs-green);
+}
+
+code.download-cmd::before {
+  content: "$ ";
+  color: var(--bbs-dim);
+}
+
+.download-version,
+.download-size,
+.download-body > .download-win-note,
+.download-body > .download-core-note,
+.download-body > .download-alt {
+  color: var(--bbs-dim);
+}
+
+.download-unavailable {
+  color: var(--bbs-red);
+}
+
+.download-root {
+  border: 4px double var(--bbs-border);
+  outline: 0;
+  border-radius: 0;
+  background: #000;
+  box-shadow: none;
+}
+
+@media (max-width: 720px) {
+  .site-modal .site-card,
+  .site-modal .site-card.console-card {
+    border-width: 4px;
+    border-style: double;
+  }
+
+  .site-card-head {
+    padding: 0.3rem 0.4rem 0.3rem 0.7rem;
+  }
+
+  .site-card-head > div {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .site-card-head h1,
+  .site-card-head h2 {
+    font-size: 0.95rem;
+  }
+
+  .site-close {
+    min-height: 44px;
+  }
+}

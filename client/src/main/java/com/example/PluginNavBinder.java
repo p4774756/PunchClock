@@ -32,7 +32,7 @@ public final class PluginNavBinder {
     }
 
     /**
-     * #1676 可以在「設定 → 外掛」勾「放底部列」的外掛 id：已載入、有分頁畫面的外掛（含定時、好友傳檔），
+     * #1676 可以在「設定 → 外掛」按「釘選」的外掛 id：已載入、有分頁畫面的外掛（含定時、好友傳檔），
      * 不含設定與日誌，也不含沒有分頁的背景外掛。
      */
     public static Set<String> pinnableIds(PluginTabs tabs, PluginManager manager) {
