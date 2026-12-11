@@ -23,7 +23,7 @@ public class SaveBundleTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
 
-    private final Predicate<String> sv = new DevilutionXGame()::isSaveFile;
+    private final Predicate<String> sv = new TestSupport.TestGame()::isSaveFile;
 
     @Test
     public void bundlesOnlySaveFilesDeterministically() throws Exception {
@@ -95,55 +95,5 @@ public class SaveBundleTest {
         new java.util.Random(1).nextBytes(big);
         Files.write(saves.resolve("single_0.sv"), big);
         SaveBundle.bundle(saves, sv);
-    }
-
-    @Test
-    public void iniEditKeepsUnknownLines() {
-        IniFile f = IniFile.parse("; comment\n[Graphics]\nFullscreen = 1\nWidth=800\n\n[Network]\nBind Address = 0.0.0.0\n");
-        f.set("graphics", "fullscreen", "0");
-        f.set("Audio", "Sound Volume", "-1600");
-        f.set("Network", "Port", "6112");
-        String t = f.text().replace("\r\n", "\n");
-        assertTrue(t, t.startsWith("; comment\n[Graphics]\nfullscreen = 0\nWidth=800\n"));
-        assertTrue(t, t.contains("[Network]\nBind Address = 0.0.0.0\nPort = 6112\n"));
-        assertTrue(t, t.endsWith("[Audio]\nSound Volume = -1600\n"));
-        assertEquals("800", f.get("GRAPHICS", "width"));
-        assertNull(f.get("Audio", "Music Volume"));
-    }
-
-    @Test
-    public void freeDataIsVerifiedAndFallsBackToNextMirror() throws Exception {
-        byte[] good = "spawn-data".getBytes();
-        FreeData d = new FreeData("試玩版", "spawn.mpq", List.of("https://a/spawn.mpq", "https://b/spawn.mpq"),
-                good.length, SaveBundle.sha256(good));
-        TestSupport.FakeNet net = new TestSupport.FakeNet();
-        net.files.put("https://a/spawn.mpq", "tampered!!".getBytes());
-        net.files.put("https://b/spawn.mpq", good);
-        Path home = tmp.newFolder("home").toPath();
-        Path p = FreeDataDownloader.download(home, d, net, Net.NO_PROGRESS);
-        assertEquals(home.resolve("data/spawn.mpq"), p);
-        assertArrayEquals(good, Files.readAllBytes(p));
-        assertEquals(List.of("https://a/spawn.mpq", "https://b/spawn.mpq"), net.requested);
-        net.requested.clear();
-        FreeDataDownloader.download(home, d, net, Net.NO_PROGRESS);
-        assertTrue("已經下載過就不重抓", net.requested.isEmpty());
-
-        TestSupport.FakeNet bad = new TestSupport.FakeNet();
-        bad.files.put("https://a/spawn.mpq", "tampered!!".getBytes());
-        try {
-            FreeDataDownloader.download(tmp.newFolder("h2").toPath(), d, bad, Net.NO_PROGRESS);
-            fail();
-        } catch (IOException e) {
-            assertFalse(Files.exists(tmp.getRoot().toPath().resolve("h2/data/spawn.mpq")));
-        }
-    }
-
-    @Test
-    public void officialSpawnMirrorIsPinned() {
-        FreeData s = DevilutionXGame.SPAWN;
-        assertEquals("spawn.mpq", s.fileName);
-        assertEquals(25448219L, s.size);
-        assertEquals(64, s.sha256.length());
-        assertTrue(s.urls.get(0).startsWith("https://github.com/diasurgical/devilutionx-assets/releases/download/"));
     }
 }

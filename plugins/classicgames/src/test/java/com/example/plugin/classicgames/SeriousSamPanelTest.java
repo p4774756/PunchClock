@@ -26,7 +26,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * #1700 經典遊戲分頁的《重裝武力》：版本選單、選資料夾、第一次啟動自動下載 7z 引擎、macOS 缺函式庫提示、
+ * #1700／#1726《重裝武力》外掛分頁：版本選單、選資料夾、第一次啟動自動下載 7z 引擎、macOS 缺函式庫提示、
  * 結束後只上傳 SaveGame，以及正常／窄視窗截圖（target/shots-1700；有 /workspace/screenshots-1700 時也寫一份）。
  */
 public class SeriousSamPanelTest {
@@ -92,13 +92,8 @@ public class SeriousSamPanelTest {
             }
             settings = PluginSettings.inDir(dataDir);
             installer = new EngineInstaller(root, platform, net, runner);
-            List<NativeGameDescriptor> games = List.of(new DevilutionXGame(), new SeriousSamGame(List.of(libDir)));
-            panel = onEdt(() -> {
-                ClassicGamesPanel p = new ClassicGamesPanel(dataDir, settings, s -> { }, TestSupport.SYNC, remote,
-                        installer, net, runner, launcher, games);
-                p.gameList.setSelectedIndex(1);
-                return p;
-            });
+            panel = onEdt(() -> new ClassicGamesPanel(dataDir, settings, s -> { }, TestSupport.SYNC, remote,
+                    installer, runner, launcher, new SeriousSamGame(List.of(libDir))));
         }
 
         Path engine() {
@@ -124,9 +119,8 @@ public class SeriousSamPanelTest {
         onEdt(() -> {
             ClassicGamesPanel p = r.panel;
             assertEquals(SeriousSamGame.ID, p.game().id());
-            assertEquals("《重裝武力》 SeriousSamClassic", p.titleLabel.getText());
+            assertTrue(p.summaryLabel.getText(), p.summaryLabel.getText().startsWith("SeriousSamClassic："));
             assertEquals("選擇遊戲資料夾…", p.dataButton.getText());
-            assertFalse("沒有免費資料", p.freeButton.isVisible());
             assertTrue(p.variantBox.isVisible());
             assertEquals(3, p.variantBox.getItemCount());
             assertEquals("自動判斷", p.variantBox.getSelectedItem());
@@ -139,10 +133,6 @@ public class SeriousSamPanelTest {
 
             p.upload(false);
             assertEquals("還不知道是哪一代", ClassicGamesPanel.NEED_VARIANT_TEXT, p.statusText());
-
-            p.gameList.setSelectedIndex(0);
-            assertFalse("暗黑破壞神沒有版本選單", p.variantBox.isVisible());
-            assertTrue(p.freeButton.isVisible());
             return null;
         });
     }
@@ -249,5 +239,44 @@ public class SeriousSamPanelTest {
             return null;
         });
         assertTrue(r.launcher.started.isEmpty());
+    }
+
+    /** #1724：下載 7z 引擎中途按「取消下載」（截圖確認按鈕在狀態列右邊），取消後不啟動、不留暫存。 */
+    @Test
+    public void cancelEngineDownloadScreenshotsAndCleansUp() throws Exception {
+        Rig r = new Rig(Platform.WINDOWS_X64, false);
+        r.net.texts.put(GithubReleases.latestApiUrl(SeriousSamGame.REPO), TestSupport.fixture("serioussamclassic-1.10.7.json"));
+        r.net.files.put(BASE + SeriousSamGame.WIN64_ASSET,
+                Files.readAllBytes(TestSupport.samEngine7z(tmp.getRoot().toPath().resolve("e.7z"), "SeriousSam.exe")));
+        Path data = TestSupport.samData(tmp.newFolder("tfe").toPath(), "tfe");
+        r.net.duringDownload = () -> {
+            ClassicGamesPanel p = r.panel;
+            assertTrue(p.cancelButton.isVisible());
+            p.status("正在下載 SeriousSamClassic… " + ClassicGamesPanel.sizeText(14_680_064L, 26_633_830L));
+            try {
+                save(ClassicGamesPanelTest.render(p, 960, 600), "serioussam-downloading.png");
+                BufferedImage narrow = ClassicGamesPanelTest.render(p, 520, 680);
+                ClassicGamesPanelTest.assertInside(p, p);
+                save(narrow, "serioussam-downloading-narrow.png");
+            } catch (IOException e) {
+                throw new AssertionError(e);
+            }
+            p.cancelButton.doClick();
+            assertEquals(ClassicGamesPanel.CANCELLING_TEXT, p.cancelButton.getText());
+            assertFalse(p.cancelButton.isEnabled());
+        };
+        onEdt(() -> {
+            r.panel.setData(data);
+            r.panel.start();
+            assertEquals(ClassicGamesPanel.CANCELLED_TEXT, r.panel.statusText());
+            assertFalse(r.panel.cancelButton.isVisible());
+            assertTrue(r.panel.engineButton.isEnabled());
+            assertTrue(r.panel.startButton.isEnabled());
+            save(ClassicGamesPanelTest.render(r.panel, 960, 600), "serioussam-cancelled.png");
+            return null;
+        });
+        assertTrue("取消後不啟動", r.launcher.started.isEmpty());
+        assertFalse(Files.exists(r.root.resolve("serioussam/.downloads")));
+        assertFalse(Files.exists(r.engine()));
     }
 }

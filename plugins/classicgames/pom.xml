@@ -11,21 +11,21 @@
     </parent>
 
     <!--
-      #1701 經典遊戲：早期經典遊戲開源原生引擎的統一啟動器（獨立原生視窗，不嵌分頁）。
-      外掛本身不帶任何引擎或遊戲資料：引擎第一次使用時才從各引擎官方 GitHub Release 下載到
-      ~/.punchclock/classic-games/<引擎>/，遊戲資料由使用者指定本機檔案。
-      新增遊戲只要多寫一個 NativeGameDescriptor 並登記到 GameRegistry。
-      #1700 加入《重裝武力》SeriousSamClassic：Windows 版引擎只提供 7z，所以把 Commons Compress＋XZ for Java
+      #1701 起的遊戲外掛；#1726 精簡為《重裝武力》（SeriousSamClassic）專屬，外掛 ID 維持 classicgames 以便線上更新。
+      外掛本身不帶任何引擎或遊戲資料：引擎第一次使用時才從官方 GitHub Release 下載到
+      ~/.punchclock/classic-games/serioussam/，遊戲資料由使用者指定本機資料夾。下載可隨時取消（#1724）。
+      #1700 Windows 版引擎只提供 7z，所以把 Commons Compress＋XZ for Java
       打進外掛（改套件名、只留用到的類別），使用者不必另外安裝 7-Zip。
     -->
     <artifactId>syshelper-plugin-classicgames</artifactId>
 
     <properties>
         <syshelper.plugin.id>classicgames</syshelper.plugin.id>
-        <syshelper.plugin.name>經典遊戲</syshelper.plugin.name>
+        <syshelper.plugin.name>重裝武力</syshelper.plugin.name>
+        <syshelper.plugin.category>games</syshelper.plugin.category>
         <syshelper.plugin.class>com.example.plugin.classicgames.ClassicGamesPlugin</syshelper.plugin.class>
-        <syshelper.plugin.version>1.3.0</syshelper.plugin.version>
-        <!-- 用到外掛 API v5（外掛資料夾、設定、背景工作、雲端存檔），與 DOS 模擬器相同的主程式門檻。 -->
+        <syshelper.plugin.version>1.4.0</syshelper.plugin.version>
+        <!-- 用到外掛 API v5（外掛資料夾、設定、背景工作、雲端存檔）。 -->
         <syshelper.plugin.apiVersion>5</syshelper.plugin.apiVersion>
         <syshelper.plugin.minCoreVersion>4.4.36</syshelper.plugin.minCoreVersion>
     </properties>

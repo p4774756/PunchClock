@@ -9,15 +9,16 @@ import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 
 /**
- * 選用外掛「經典遊戲」（#1701）：早期經典遊戲開源原生引擎的統一啟動器，遊戲開在獨立原生視窗。
- * 外掛不帶任何引擎或遊戲資料；預設靜音、視窗化，不跳窗、不搶焦點。移除外掛不影響主程式。
+ * 選用外掛「重裝武力」（#1701 起，#1726 精簡為單一遊戲）：用 SeriousSamClassic 開源原生引擎玩《重裝武力》
+ * 第一次／第二次遭遇，遊戲開在獨立原生視窗。外掛不帶引擎或遊戲資料；預設靜音、視窗化，不跳窗、不搶焦點。
+ * 外掛 ID 維持 {@code classicgames}，既有安裝可直接線上更新。移除外掛不影響主程式。
  */
 public final class ClassicGamesPlugin implements SysHelperPlugin {
 
     public static final String ID = "classicgames";
-    public static final String TITLE = "經典遊戲";
-    public static final String TOOLTIP = "用開源引擎啟動經典遊戲（獨立視窗，需自備遊戲資料）";
-    /** 排在 DOS 模擬器（1080）、BBS（1090）之後、第三方外掛（2000）之前。 */
+    public static final String TITLE = "重裝武力";
+    public static final String TOOLTIP = "下載 SeriousSamClassic 開源引擎玩《重裝武力》，存檔可同步到雲端（獨立視窗，需自備遊戲資料）";
+    /** 排在 BBS（1090）之後、第三方外掛（2000）之前。 */
     static final int TAB_ORDER = 1095;
 
     private ClassicGamesPanel panel;
@@ -59,9 +60,7 @@ public final class ClassicGamesPlugin implements SysHelperPlugin {
         EngineInstaller installer = new EngineInstaller(EngineInstaller.defaultRoot(dataDir), Platform.current(),
                 Net.SYSTEM, CommandRunner.SYSTEM);
         panel = new ClassicGamesPanel(dataDir, context.settings(), context::log, background(context),
-                SaveRemote.from(context), installer, Net.SYSTEM, CommandRunner.SYSTEM, GameProcess.SYSTEM,
-                GameRegistry.all());
-        panel.relayServer(context::cloudServerUrl);
+                SaveRemote.from(context), installer, CommandRunner.SYSTEM, GameProcess.SYSTEM, new SeriousSamGame());
         return panel;
     }
 

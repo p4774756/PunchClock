@@ -89,21 +89,33 @@ final class GithubReleases {
      * {@code releases/latest/download/} 網址。平台不支援時丟出說明。
      */
     static Pick resolve(NativeGameDescriptor game, Platform platform, Net net) throws IOException {
+        return resolve(game, platform, net, CancelToken.NONE);
+    }
+
+    /** 同上，可取消（#1724）：取消後不再改試備援網址，直接丟 {@link CancelToken.Cancelled}。 */
+    static Pick resolve(NativeGameDescriptor game, Platform platform, Net net, CancelToken cancel) throws IOException {
+        cancel.throwIfCancelled();
         List<String> patterns = game.assetPatterns(platform);
         if (patterns.isEmpty()) {
             throw new IOException(game.engineName() + " 沒有 " + platform.label + " 版本");
         }
         IOException apiError;
         try {
-            Release r = parse(net.text(latestApiUrl(game.releaseRepo())));
+            Release r = parse(net.text(latestApiUrl(game.releaseRepo()), cancel));
             ReleaseAsset a = pickAsset(r.assets, patterns);
             if (a != null && !a.url.isEmpty()) {
                 return new Pick(r.tag, a);
             }
             apiError = new IOException("最新版 " + r.tag + " 沒有 " + platform.label + " 的檔案");
+        } catch (CancelToken.Cancelled e) {
+            throw e;
         } catch (IOException e) {
+            if (cancel.isCancelled()) {
+                throw cancel.translate(e);
+            }
             apiError = e;
         }
+        cancel.throwIfCancelled();
         String fallback = game.fallbackAssetName(platform);
         if (fallback == null) {
             throw apiError;

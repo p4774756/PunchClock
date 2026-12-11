@@ -179,9 +179,9 @@ final class TabNavIcon {
         // #1641 穴位查找：針灸針扎在穴點上；行情：K 線圖
         putBoth(map, "acupoint", acupoint());
         putBoth(map, "candlestick", candlestick());
-        putBoth(map, "dos-prompt", dosPrompt());
         putBoth(map, "terminal", terminal());
         putBoth(map, "gamepad", gamepad());
+        putBoth(map, "skull", skull());
         return Map.copyOf(map);
     }
 
@@ -206,12 +206,12 @@ final class TabNavIcon {
                 return "acupoint";
             case "quote":
                 return "candlestick";
-            case "dosbox":
-                return "dos-prompt";
             case "bbs":
                 return "terminal";
             case "classicgames":
                 return "gamepad";
+            case "gzdoom":
+                return "skull";
             default:
                 return "plugin";
         }
@@ -318,7 +318,7 @@ final class TabNavIcon {
                 "................");
     }
 
-    /** #1701 經典遊戲：遊戲手把（左邊十字鍵、右邊四顆按鈕）。 */
+    /** #1701 遊戲外掛（#1726 起為重裝武力）：遊戲手把（左邊十字鍵、右邊四顆按鈕）。 */
     private static String[] gamepad() {
         return rows(
                 "................",
@@ -339,24 +339,24 @@ final class TabNavIcon {
                 "................");
     }
 
-    /** #1649 DOS 模擬器：小螢幕上的 C:\> 提示字元與游標。 */
-    private static String[] dosPrompt() {
+    /** #1727 毀滅戰士（GZDoom）：像素骷髏頭。 */
+    private static String[] skull() {
         return rows(
                 "................",
-                ".kkkkkkkkkkkkkk.",
-                ".kddddddddddddk.",
-                ".kdkkkkkkkkkkdk.",
-                ".kdkwwkkkkkkkdk.",
-                ".kdkwkkwkkwkkdk.",
-                ".kdkwkkkwkkwkdk.",
-                ".kdkwwkwkkwkkdk.",
-                ".kdkkkkkkkkkkdk.",
-                ".kdkwwwkkkkkkdk.",
-                ".kdkkkkkkkkkkdk.",
-                ".kddddddddddddk.",
-                ".kkkkkkkkkkkkkk.",
-                "......kmmk......",
                 "....kkkkkkkk....",
+                "...kllllllllk...",
+                "..kllllllllllk..",
+                "..kllllllllllk..",
+                "..klkkkllkkklk..",
+                "..klkmkllkmklk..",
+                "..klkkkllkkklk..",
+                "..kllllkkllllk..",
+                "...kllllllllk...",
+                "....kllllllk....",
+                "....klkllklk....",
+                "....kkkkkkkk....",
+                "................",
+                "................",
                 "................");
     }
 

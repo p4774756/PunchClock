@@ -92,7 +92,9 @@ public class VisualShotsTest {
                 + "\"sourceDigest\":\"" + digest + "\"},\"plugins\":["
                 + entry("quote", "行情", "1.2.0", "- 行情：新增自選清單排序", sha) + ","
                 + entry("pdf-tagger", "PDF 標籤", "1.2.0", null, sha) + ","
-                + entry("git-tools", "Git 快捷與 Patch", "1.6.2", null, sha) + "]}");
+                + entry("git-tools", "Git 快捷與 Patch", "1.6.2", null, sha) + ","
+                + entry("bbs", "BBS 終端機", "1.0.1", null, sha) + ","
+                + entry("classicgames", "經典遊戲", "1.3.0", null, sha) + "]}");
         SysHelperPlugin q = Issue1368SettingsShotsTest.plugin("quote", "行情", "股票行情");
         SysHelperPlugin p = Issue1368SettingsShotsTest.plugin("pdf-tagger", "PDF 標籤", "PDF 表單欄位標籤");
         SysHelperPlugin g = Issue1368SettingsShotsTest.plugin("git-tools", "Git 快捷與 Patch", "Git 常用指令與 Patch");
@@ -111,6 +113,13 @@ public class VisualShotsTest {
             write(out, "core-plugin-settings.png",
                     WindowChrome.renderOffscreen(shot.tabs, ShellDimensions.DEFAULT_WIDTH, 600, ClassicBevel.FACE));
         });
+    }
+
+    @Test
+    public void tools() throws Exception {
+        Path out = outDir();
+        Assume.assumeNotNull(out);
+        write(out, "core-tools.png", HudVisualShots.tools(560, 500));
     }
 
     @Test

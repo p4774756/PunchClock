@@ -32,6 +32,7 @@ public final class PluginManager {
     /** 已建立的分頁：執行中載入外掛後重排分頁時沿用，不重複呼叫 createPanel。 */
     private final Map<String, JComponent> createdPanels = new LinkedHashMap<>();
     private final Set<String> disabled = new TreeSet<>();
+    private final Map<String, PluginCategory> categories = new java.util.HashMap<>();
     private List<SysHelperPlugin> ordered = Collections.emptyList();
     /** #1581 外掛 API v5 的共用服務；沒設定（測試）時外掛直接拿到主程式給的 context。 */
     private PluginHostServices services;
@@ -112,6 +113,19 @@ public final class PluginManager {
     /** 依 {@link SysHelperPlugin#tabOrder()} 排序的外掛（相同值保留註冊順序）。 */
     public List<SysHelperPlugin> plugins() {
         return ordered;
+    }
+
+    /** #1728 外掛清單宣告的分類（載入 jar 時記下）；沒記錄的外掛走 id 預設。 */
+    public void setCategory(String id, PluginCategory category) {
+        if (id != null && category != null) {
+            categories.put(id, category);
+        }
+    }
+
+    /** #1728 外掛所屬分類：jar 清單宣告的，否則依已知外掛 id 的預設，其餘歸「工具」。 */
+    public PluginCategory categoryOf(String id) {
+        PluginCategory known = id == null ? null : categories.get(id);
+        return known != null ? known : PluginCategory.fallbackForId(id);
     }
 
     public SysHelperPlugin find(String id) {
