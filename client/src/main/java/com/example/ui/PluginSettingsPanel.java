@@ -36,13 +36,14 @@ public final class PluginSettingsPanel extends JPanel {
     private final Font mainFont;
     private final Font boldFont;
     private final Map<String, CandyCheckBox> switches = new LinkedHashMap<>();
-    /** #1676 每個有分頁的外掛列上的「放底部列」勾選框（預設不勾：外掛收在「工具」頁）。 */
-    private final Map<String, CandyCheckBox> pinBoxes = new LinkedHashMap<>();
-    private final Map<String, JComponent> pinRows = new LinkedHashMap<>();
+    /** #1676／#1706 每個有分頁的外掛列上、「移除」旁的「釘選」切換鈕（預設不釘選：外掛收在「工具」頁）。 */
+    private final Map<String, CandyButton> pinButtons = new LinkedHashMap<>();
     private final java.util.Set<String> pinnedIds = new java.util.LinkedHashSet<>();
     private BiConsumer<String, Boolean> onPin = (id, pinned) -> { };
-    static final String PIN_LABEL = "放底部列";
-    static final String PIN_TIP = "勾選後這個外掛直接出現在底部導覽列；不勾則收在「工具」頁";
+    static final String PIN_LABEL = "釘選";
+    static final String PINNED_LABEL = "已釘選";
+    static final String PIN_TIP = "釘選到底部導覽列（不釘選則收在「工具」頁）";
+    static final String UNPIN_TIP = "取消釘選底部導覽列（改收在「工具」頁）";
     private final Map<String, JLabel> versionLabels = new LinkedHashMap<>();
     private final Map<String, String> externalVersions = new LinkedHashMap<>();
     private final Map<String, Long> externalSizes = new LinkedHashMap<>();
@@ -253,8 +254,7 @@ public final class PluginSettingsPanel extends JPanel {
     private void rebuildCatalog(List<PluginCatalog.Row> catalog, BiConsumer<String, Boolean> onToggle) {
         this.onToggle = onToggle == null ? (id, enabled) -> { } : onToggle;
         switches.clear();
-        pinBoxes.clear();
-        pinRows.clear();
+        pinButtons.clear();
         versionLabels.clear();
         removeButtons.clear();
         relaunchButtons.clear();
@@ -578,7 +578,7 @@ public final class PluginSettingsPanel extends JPanel {
         if (toggle != null && toggle.isSelected() != enabled) {
             toggle.setSelected(enabled);
         }
-        setPinRowVisible(id, enabled);
+        setPinEnabled(id, enabled);
     }
 
     /**
@@ -626,7 +626,12 @@ public final class PluginSettingsPanel extends JPanel {
 
     private void refreshVersionLabels() {
         for (Map.Entry<String, JLabel> e : versionLabels.entrySet()) {
-            setStatusText(e.getValue(), versionText(e.getKey()));
+            String text = versionText(e.getKey());
+            setStatusText(e.getValue(), text);
+            JComponent cell = statusCells.get(e.getKey());
+            if (cell != null) {
+                cell.setVisible(text != null && !text.isBlank());
+            }
         }
         for (Map.Entry<String, CandyButton> e : removeButtons.entrySet()) {
             boolean external = externalVersions.containsKey(e.getKey());
@@ -836,7 +841,7 @@ public final class PluginSettingsPanel extends JPanel {
             box.getAccessibleContext().setAccessibleName("啟用外掛 " + name);
             box.setToolTipText(description == null || description.isBlank() ? name : description);
             box.addActionListener(e -> {
-                setPinRowVisible(id, box.isSelected());
+                setPinEnabled(id, box.isSelected());
                 onToggle.accept(id, box.isSelected());
             });
             switches.put(id, box);
@@ -852,75 +857,81 @@ public final class PluginSettingsPanel extends JPanel {
         remove.addActionListener(e -> toggleRemoval(id));
         remove.setVisible(externalVersions.containsKey(id));
         removeButtons.put(id, remove);
-        JPanel buttonCell = buildButtonCell(id, updateButton(id), remove, relaunchButton(id));
+        CandyButton pin = background ? null : pinButton(id, name, toggle == null || toggle.isSelected());
+        JPanel buttonCell = buildButtonCell(id, updateButton(id), pin, remove, relaunchButton(id));
 
-        return finishRow(id, nameCell, versionText(id), buttonCell, description, background ? null : pinRow(id, name));
+        return finishRow(id, nameCell, versionText(id), buttonCell, description);
     }
 
-    /** #1676 「放底部列」那一行：縮排對齊名稱，獨立一行，窄視窗也不會擠壓名稱欄。 */
-    private JComponent pinRow(String id, String name) {
-        CandyCheckBox box = new CandyCheckBox(PIN_LABEL, pinnedIds.contains(id));
-        box.setFont(UiFonts.chinesePlain(12));
-        box.setFocusable(false);
-        box.setName("pluginPin-" + id);
-        box.setToolTipText(PIN_TIP);
-        box.getAccessibleContext().setAccessibleName(PIN_LABEL + " " + name);
-        box.addActionListener(e -> {
-            if (box.isSelected()) {
+    /**
+     * #1706 「釘選」切換鈕：在「移除」旁邊，未釘選是一般凸起、已釘選是凹下去的「已釘選」。
+     * 外掛本身被取消勾選（停用）時跟著灰掉。
+     */
+    private CandyButton pinButton(String id, String name, boolean pluginEnabled) {
+        CandyButton button = new CandyButton(PIN_LABEL, CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
+        button.setFont(UiFonts.chinesePlain(11));
+        button.setFocusable(false);
+        button.setName("pluginPin-" + id);
+        // 兩種字樣寬度不同，按下後按鈕不跳寬
+        button.setWidthTextHint(PINNED_LABEL);
+        button.addActionListener(e -> {
+            boolean pinned = !pinnedIds.contains(id);
+            if (pinned) {
                 pinnedIds.add(id);
             } else {
                 pinnedIds.remove(id);
             }
-            onPin.accept(id, box.isSelected());
+            applyPinState(button, name, pinned);
+            onPin.accept(id, pinned);
         });
-        pinBoxes.put(id, box);
-        JPanel wrap = new JPanel(new BorderLayout());
-        wrap.setOpaque(false);
-        wrap.setName("pluginPinRow-" + id);
-        wrap.setAlignmentX(LEFT_ALIGNMENT);
-        wrap.setBorder(new javax.swing.border.EmptyBorder(0, checkboxSlotWidth() + 4 - 2, 0, 0));
-        wrap.add(box, BorderLayout.WEST);
-        wrap.setMaximumSize(new Dimension(Integer.MAX_VALUE, Math.max(20, wrap.getPreferredSize().height)));
-        pinRows.put(id, wrap);
-        return wrap;
+        applyPinState(button, name, pinnedIds.contains(id));
+        button.setEnabled(pluginEnabled);
+        pinButtons.put(id, button);
+        return button;
     }
 
-    private void setPinRowVisible(String id, boolean visible) {
-        JComponent row = pinRows.get(id);
-        if (row != null && row.isVisible() != visible) {
-            row.setVisible(visible);
-            rows.revalidate();
-            rows.repaint();
+    private static void applyPinState(CandyButton button, String name, boolean pinned) {
+        button.setText(pinned ? PINNED_LABEL : PIN_LABEL);
+        button.setSunken(pinned);
+        button.setToolTipText(pinned ? UNPIN_TIP : PIN_TIP);
+        button.getAccessibleContext().setAccessibleName((pinned ? PINNED_LABEL : PIN_LABEL) + " " + name);
+    }
+
+    private void setPinEnabled(String id, boolean enabled) {
+        CandyButton button = pinButtons.get(id);
+        if (button != null && button.isEnabled() != enabled) {
+            button.setEnabled(enabled);
+            button.repaint();
         }
     }
 
-    /** #1676 同步「放底部列」勾選（不觸發回呼）；重建清單後仍會套用。 */
+    /** #1676 同步「釘選」狀態（不觸發回呼）；重建清單後仍會套用。 */
     public void setPinnedPluginIds(java.util.Collection<String> ids) {
         pinnedIds.clear();
         if (ids != null) {
             pinnedIds.addAll(ids);
         }
-        for (Map.Entry<String, CandyCheckBox> entry : pinBoxes.entrySet()) {
+        for (Map.Entry<String, CandyButton> entry : pinButtons.entrySet()) {
             boolean pinned = pinnedIds.contains(entry.getKey());
-            if (entry.getValue().isSelected() != pinned) {
-                entry.getValue().setSelected(pinned);
+            if (entry.getValue().isSunken() != pinned) {
+                applyPinState(entry.getValue(), entry.getKey(), pinned);
             }
         }
     }
 
-    /** 勾選或取消「放底部列」時呼叫（外掛 id、是否放底部列）。 */
+    /** 按下「釘選」或「已釘選」時呼叫（外掛 id、是否釘選到底部列）。 */
     public void setPinHandler(BiConsumer<String, Boolean> handler) {
         this.onPin = handler == null ? (id, pinned) -> { } : handler;
     }
 
-    public CandyCheckBox pinBoxFor(String id) {
-        return pinBoxes.get(id);
+    public CandyButton pinButtonFor(String id) {
+        return pinButtons.get(id);
     }
 
-    /** 「放底部列」那一行目前是否顯示（只有已啟用的外掛才顯示）。 */
-    public boolean isPinRowVisible(String id) {
-        JComponent row = pinRows.get(id);
-        return row != null && row.isVisible();
+    /** 這個外掛目前是否釘選到底部列（沒有釘選鈕的外掛一律 false）。 */
+    public boolean isPinned(String id) {
+        CandyButton button = pinButtons.get(id);
+        return button != null && button.isSunken();
     }
 
     private JPanel buildCatalogRow(PluginCatalog.Row row) {
@@ -1027,11 +1038,6 @@ public final class PluginSettingsPanel extends JPanel {
     }
 
     private JPanel finishRow(String id, JComponent nameCell, String status, JPanel buttonCell, String description) {
-        return finishRow(id, nameCell, status, buttonCell, description, null);
-    }
-
-    private JPanel finishRow(String id, JComponent nameCell, String status, JPanel buttonCell, String description,
-                             JComponent pinRow) {
         Font statusFont = mainFont.deriveFont(Math.max(10f, mainFont.getSize2D() - 1f));
         TruncatingLabel versionLabel = new TruncatingLabel(status == null ? "" : status, statusFont);
         versionLabel.setForeground(NightTheme.MUTED);
@@ -1043,17 +1049,15 @@ public final class PluginSettingsPanel extends JPanel {
         statusCell.add(versionLabel, BorderLayout.CENTER);
         statusCells.put(id, statusCell);
 
-        JPanel left = new JPanel();
-        left.setLayout(new BoxLayout(left, BoxLayout.X_AXIS));
-        left.setOpaque(false);
-        left.add(nameCell);
-        left.add(Box.createHorizontalStrut(COL_GAP));
-        left.add(statusCell);
+        // #1706 版本／大小移到名稱下方的小字行，右側留給按鈕，長名稱不再被擠到截斷。
+        statusCell.setBorder(new javax.swing.border.EmptyBorder(0, checkboxSlotWidth() + 4, 0, 0));
+        statusCell.setAlignmentX(LEFT_ALIGNMENT);
+        statusCell.setVisible(status != null && !status.isBlank());
         JPanel titleRow = new JPanel(new BorderLayout(COL_GAP, 0));
         titleRow.setOpaque(false);
         titleRow.setAlignmentX(LEFT_ALIGNMENT);
         titleRow.setName("pluginTitleRow-" + id);
-        titleRow.add(left, BorderLayout.WEST);
+        titleRow.add(nameCell, BorderLayout.WEST);
         titleRow.add(buttonCell, BorderLayout.EAST);
         titleRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, Math.max(24, titleRow.getPreferredSize().height)));
 
@@ -1063,6 +1067,7 @@ public final class PluginSettingsPanel extends JPanel {
         row.setAlignmentX(LEFT_ALIGNMENT);
         row.setMaximumSize(new Dimension(Integer.MAX_VALUE, Short.MAX_VALUE));
         row.add(titleRow);
+        row.add(statusCell);
         if (description != null && !description.isBlank()) {
             JLabel hint = new CompactShellPanels.WrappingLabel(description).trackWidth();
             hint.setFont(UiFonts.chinesePlain(12));
@@ -1070,9 +1075,6 @@ public final class PluginSettingsPanel extends JPanel {
             hint.setAlignmentX(LEFT_ALIGNMENT);
             hint.setBorder(new javax.swing.border.EmptyBorder(0, checkboxSlotWidth() + 4, 0, 0));
             row.add(hint);
-        }
-        if (pinRow != null) {
-            row.add(pinRow);
         }
         // #1602 有新版時，在這一列下方顯示該外掛自己的更新說明（平常隱藏）。
         JLabel updateNote = new CompactShellPanels.WrappingLabel("").trackWidth();
@@ -1154,35 +1156,22 @@ public final class PluginSettingsPanel extends JPanel {
         }
 
         int namePref = 0;
-        int statusPref = 0;
         int buttonPref = 0;
         for (String id : nameCells.keySet()) {
             namePref = Math.max(namePref, nameCells.get(id).getPreferredSize().width);
-            statusPref = Math.max(statusPref, statusCells.get(id).getPreferredSize().width);
             buttonPref = Math.max(buttonPref, buttonCells.get(id).getPreferredSize().width);
         }
 
-        int nameW = namePref;
-        int statusW = statusPref;
+        // #1706 版本／大小已移到名稱下方，標題列只剩「名稱 | 按鈕」兩欄。
+        int statusW = 0;
         int buttonW = buttonPref;
         int available = getWidth() > 0 ? getWidth() : rows.getWidth();
         if (available <= 0) {
             return false;
         }
-        int budget = Math.max(0, available - buttonW - COL_GAP * 2);
-        if (nameW + statusW > budget) {
-            int minName = checkboxSlotWidth() + MIN_NAME_TEXT;
-            if (budget >= minName + statusPref) {
-                nameW = budget - statusPref;
-                statusW = statusPref;
-            } else if (budget >= minName + 24) {
-                nameW = minName;
-                statusW = budget - minName;
-            } else {
-                nameW = Math.max(checkboxSlotWidth() + 8, budget / 2);
-                statusW = Math.max(0, budget - nameW);
-            }
-        }
+        int budget = Math.max(0, available - buttonW - COL_GAP);
+        int minName = checkboxSlotWidth() + MIN_NAME_TEXT;
+        int nameW = Math.min(namePref, Math.max(budget, minName));
         applyForcedWidths(nameW, statusW, buttonW);
         if (nameW == lastNameCol && statusW == lastStatusCol && buttonW == lastButtonCol) {
             return false;
@@ -1201,7 +1190,6 @@ public final class PluginSettingsPanel extends JPanel {
         int titleH = 0;
         for (String id : nameCells.keySet()) {
             forceWidth(nameCells.get(id), nameW);
-            forceWidth(statusCells.get(id), statusW);
             forceWidth(buttonCells.get(id), buttonW);
             titleH = Math.max(titleH, nameCells.get(id).getPreferredSize().height);
         }

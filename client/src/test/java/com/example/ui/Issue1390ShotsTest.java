@@ -176,6 +176,14 @@ public class Issue1390ShotsTest {
             JComponent status = panel.statusCellFor(id);
             JComponent actions = panel.buttonCellFor(id);
             assertTrue(where + " missing cells " + id, status != null && actions != null);
+            if (!status.isVisible()) {
+                // #1706 沒有版本／大小的內建外掛不佔版本小字行
+                Rectangle b0 = SwingUtilities.convertRectangle(actions.getParent(), actions.getBounds(), panel);
+                if (buttonRight != null) {
+                    assertEquals(where + " 按鈕右緣 " + id, buttonRight.intValue(), b0.x + b0.width);
+                }
+                continue;
+            }
             Rectangle s = SwingUtilities.convertRectangle(status.getParent(), status.getBounds(), panel);
             Rectangle b = SwingUtilities.convertRectangle(actions.getParent(), actions.getBounds(), panel);
             if (statusX == null) {
