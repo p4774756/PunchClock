@@ -157,6 +157,7 @@ public class CloudSlotInfoTest {
                         runner, launcher, games);
                 p.zone = TAIPEI;
                 p.clock = () -> NOW;
+                p.refresh(); // 建構時用的是系統時區，換成固定時區後重畫摘要
                 if (serious) {
                     p.gameList.setSelectedIndex(1);
                 }
