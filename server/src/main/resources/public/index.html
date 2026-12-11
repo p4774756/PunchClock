@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0a1628">
+  <meta name="theme-color" content="#0000aa">
   <title>Oki Reef</title>
   <meta name="application-name" content="Oki Reef">
   <meta name="apple-mobile-web-app-title" content="Oki Reef">
@@ -20,29 +20,88 @@
   <link rel="stylesheet" href="/css/confirm-edit.css?v={{SERVER_ASSET_QUERY}}">
   <link rel="stylesheet" href="/css/site-modal.css?v={{SERVER_ASSET_QUERY}}">
   <link rel="stylesheet" href="/css/download.css?v={{SERVER_ASSET_QUERY}}">
+  <link rel="stylesheet" href="/css/bbs.css?v={{SERVER_ASSET_QUERY}}">
 </head>
-<body class="home-page">
-  <main class="home-shell">
-    <article class="home-card" aria-label="個人介紹">
-      <div class="home-photo">
-        <img src="/api/home-photo" alt="Oki" width="512" height="512" decoding="async" fetchpriority="high">
-      </div>
-      <div class="home-copy">
-        <p class="home-brand">Oki Reef</p>
-        <h1>關於我</h1>
-        <p class="home-handle">— p4774756</p>
-        <p class="home-body home-about-text" data-home-about><!--HOME_ABOUT_START-->東海資工系畢業，軟韌體工程師，擅長推拿拔罐。<!--HOME_ABOUT_END--></p>
-        <button type="button" class="home-mail" data-home-mail aria-label="寫信給作者">
-          <span class="home-mail-ico" aria-hidden="true">📮</span>
-          <span data-home-mail-text></span>
-        </button>
-        <nav class="home-actions" aria-label="網站入口">
-          <a class="home-btn home-btn-primary" data-open-download aria-haspopup="dialog" href="/download">App 下載</a>
-          <a class="home-btn home-btn-secondary" data-open-console aria-haspopup="dialog" href="/console.html">裝置主控台</a>
+<body class="home-page bbs-page">
+  <main class="home-shell bbs-screen">
+    <header class="bbs-topbar">
+      <span class="bbs-top-left">【主功能表】</span>
+      <strong class="bbs-top-mid">Oki Reef 個人站台</strong>
+      <span class="bbs-top-right">使用者：<em>guest</em></span>
+    </header>
+    <div class="bbs-body">
+      <section class="bbs-banner" aria-label="站台橫幅">
+        <pre class="bbs-logo" aria-hidden="true">  ___  _    _   ____            __
+ / _ \| | _(_) |  _ \ ___  ___ / _|
+| | | | |/ / | | |_) / _ \/ _ \ |_
+| |_| |   &lt;| | |  _ &lt;  __/  __/  _|
+ \___/|_|\_\_| |_| \_\___|\___|_|</pre>
+        <div class="bbs-welcome">
+          <p class="home-brand">歡迎光臨 <em>Oki Reef</em> 個人站台</p>
+          <p class="bbs-welcome-sub">站長：p4774756</p>
+          <p class="bbs-welcome-hint">支援鍵盤 ↑ / ↓ 與 Enter 操作，也可用滑鼠或觸控直接點擊</p>
+        </div>
+      </section>
+      <div class="bbs-panels">
+        <nav class="bbs-menu" aria-label="網站入口">
+          <h2 class="bbs-legend">功能選單</h2>
+          <ul class="bbs-menu-list home-actions" data-bbs-menu>
+            <li class="bbs-item is-active" data-bbs-key="a">
+              <span class="bbs-cursor" aria-hidden="true">▶</span>
+              <span class="bbs-key">(A)</span>
+              <a class="bbs-link" href="#bbs-card" data-bbs-about>關於站長</a>
+              <span class="bbs-desc">【 站長與個人簡介 】</span>
+            </li>
+            <li class="bbs-item" data-bbs-key="d">
+              <span class="bbs-cursor" aria-hidden="true">▶</span>
+              <span class="bbs-key">(D)</span>
+              <a class="bbs-link home-btn home-btn-primary" data-open-download aria-haspopup="dialog" href="/download">App 下載</a>
+              <span class="bbs-desc">【 下載 SysHelper 桌面工具 】</span>
+            </li>
+            <li class="bbs-item" data-bbs-key="c">
+              <span class="bbs-cursor" aria-hidden="true">▶</span>
+              <span class="bbs-key">(C)</span>
+              <a class="bbs-link home-btn home-btn-secondary" data-open-console aria-haspopup="dialog" href="/console.html">裝置主控台</a>
+              <span class="bbs-desc">【 連線裝置與狀態管理 】</span>
+            </li>
+            <li class="bbs-item" data-bbs-key="m">
+              <span class="bbs-cursor" aria-hidden="true">▶</span>
+              <span class="bbs-key">(M)</span>
+              <button type="button" class="bbs-link home-mail" data-home-mail aria-label="寫信給作者">寫信給站長</button>
+              <span class="bbs-desc">【 <span class="bbs-mail-addr" data-home-mail-text></span> 】</span>
+            </li>
+          </ul>
         </nav>
-        {{DONATE_HOME_LINK}}
+        <article class="home-card" id="bbs-card" aria-label="個人介紹" tabindex="-1">
+          <h1 class="bbs-legend">關於我</h1>
+          <div class="bbs-card-main">
+            <div class="home-photo">
+              <img src="/api/home-photo" alt="Oki" width="512" height="512" decoding="async" fetchpriority="high">
+            </div>
+            <div class="home-copy">
+              <p class="bbs-line bbs-line-id"><span class="home-handle">— p4774756</span></p>
+              <p class="bbs-line home-body home-about-text" data-home-about><!--HOME_ABOUT_START-->東海資工系畢業，軟韌體工程師，擅長推拿拔罐。<!--HOME_ABOUT_END--></p>
+            </div>
+          </div>
+          <div class="bbs-card-notes">
+            <p class="bbs-note"><span class="bbs-tag">[狀態]</span> 站台連線正常 <span class="bbs-online">● ONLINE</span></p>
+            <p class="bbs-note"><span class="bbs-tag">[提示]</span> 按 <kbd>D</kbd> 開下載視窗，按 <kbd>C</kbd> 進裝置主控台</p>
+            {{DONATE_HOME_LINK}}
+          </div>
+        </article>
       </div>
-    </article>
+      <p class="bbs-help" aria-hidden="true">
+        <span><b>[↑/↓]</b> 移動游標</span>
+        <span><b>[Enter / →]</b> 進入項目</span>
+        <span><b>[A/D/C/M]</b> 快速鍵</span>
+        <span><b>[Esc]</b> 關閉視窗</span>
+      </p>
+    </div>
+    <footer class="bbs-statusbar">
+      <span class="bbs-status-name">Oki Reef BBS</span>
+      <span class="bbs-status-clock" data-bbs-clock></span>
+      <span class="bbs-status-end">[Esc] 關閉視窗</span>
+    </footer>
   </main>
   <div id="downloadModal" class="site-modal" hidden aria-hidden="true">
     <section class="site-card download-card" role="dialog" aria-modal="true" aria-labelledby="downloadModalTitle">
@@ -63,5 +122,6 @@
   </div>
   <script type="module" src="{{SERVER_JS_BASE}}/home.js"></script>
   <script type="module" src="{{SERVER_JS_BASE}}/home-nav.js"></script>
+  <script type="module" src="{{SERVER_JS_BASE}}/bbs-nav.js"></script>
 </body>
 </html>
