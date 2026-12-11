@@ -24,7 +24,7 @@
         <syshelper.plugin.id>classicgames</syshelper.plugin.id>
         <syshelper.plugin.name>經典遊戲</syshelper.plugin.name>
         <syshelper.plugin.class>com.example.plugin.classicgames.ClassicGamesPlugin</syshelper.plugin.class>
-        <syshelper.plugin.version>1.1.1</syshelper.plugin.version>
+        <syshelper.plugin.version>1.2.0</syshelper.plugin.version>
         <!-- 用到外掛 API v5（外掛資料夾、設定、背景工作、雲端存檔），與 DOS 模擬器相同的主程式門檻。 -->
         <syshelper.plugin.apiVersion>5</syshelper.plugin.apiVersion>
         <syshelper.plugin.minCoreVersion>4.4.36</syshelper.plugin.minCoreVersion>

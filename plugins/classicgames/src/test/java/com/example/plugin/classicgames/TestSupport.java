@@ -185,6 +185,11 @@ final class TestSupport {
         final String profile;
         final FakeRemote root;
         int uploads;
+        /** 雲端槽位的更新時間（鍵同 store；沒設定時為 1）。 */
+        final Map<String, Long> times = new HashMap<>();
+        /** 設成 true 就模擬離線：info／download 丟 IOException。 */
+        boolean offline;
+        int downloads;
 
         FakeRemote() {
             this(null, null);
@@ -205,13 +210,20 @@ final class TestSupport {
         }
 
         @Override
-        public Meta info(String slot) {
+        public Meta info(String slot) throws IOException {
+            if (root.offline) {
+                throw new IOException("連不上伺服器");
+            }
             byte[] b = root.store.get(k(slot));
-            return b == null ? null : new Meta(b.length, 1, SaveBundle.sha256(b));
+            return b == null ? null : new Meta(b.length, root.times.getOrDefault(k(slot), 1L), SaveBundle.sha256(b));
         }
 
         @Override
-        public byte[] download(String slot) {
+        public byte[] download(String slot) throws IOException {
+            if (root.offline) {
+                throw new IOException("連不上伺服器");
+            }
+            root.downloads++;
             return root.store.get(k(slot));
         }
 
@@ -219,7 +231,9 @@ final class TestSupport {
         public Meta upload(String slot, byte[] zip) {
             root.store.put(k(slot), zip);
             root.uploads++;
-            return new Meta(zip.length, 1, SaveBundle.sha256(zip));
+            long t = root.times.getOrDefault("upload", 1L);
+            root.times.put(k(slot), t);
+            return new Meta(zip.length, t, SaveBundle.sha256(zip));
         }
 
         @Override

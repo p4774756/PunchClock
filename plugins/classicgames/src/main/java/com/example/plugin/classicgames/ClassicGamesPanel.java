@@ -28,12 +28,16 @@ import java.awt.Insets;
 import java.awt.LayoutManager;
 import java.io.File;
 import java.io.IOException;
+import java.time.ZoneId;
+import java.util.ArrayList;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.LongSupplier;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 
@@ -54,9 +58,14 @@ final class ClassicGamesPanel extends JPanel {
     static final String KEY_PROFILE = "cloud.profile";
     static final String KEY_CLOUD_LOCAL = "cloud.local.";
     static final String KEY_CLOUD_REMOTE = "cloud.remote.";
+    /** 各存檔槽目前雲端存檔的檔名快取（#1709）：值為 {@code sha256\t檔名\t檔名…}，雲端內容換了（sha 不同）就作廢。 */
+    static final String KEY_CLOUD_NAMES = "cloud.names.";
     static final String[] SLOT_LABELS = {"存檔一", "存檔二", "存檔三", "存檔四"};
     /** 「存檔一」用預設槽，其他用 slot-2～slot-4（與 DOS 模擬器相同的對應）。 */
     static final String[] SLOT_KEYS = {SaveRemote.DEFAULT_PROFILE, "slot-2", "slot-3", "slot-4"};
+    static final String PROFILE_TIP = "選一個存檔槽：同事各選不同的槽就不會互相覆蓋；在另一台電腦選同一個槽就能接著玩";
+    static final String SLOT_LOADING_TEXT = "正在讀取雲端存檔資訊…";
+    static final String SLOT_FAILED_TEXT = "暫時讀不到雲端存檔資訊";
     static final String TIP_CLOUD_OFF = "開啟「設定 → 連線」的雲端連線後，就能把存檔同步到其他電腦";
     static final String NEED_VARIANT_TEXT = "請先選好遊戲資料（或在「版本」指定要玩哪一代），才知道要同步哪一代的存檔";
     static final String IDLE_TEXT = "選好遊戲資料後按「啟動」，遊戲會開在獨立視窗";
@@ -98,6 +107,8 @@ final class ClassicGamesPanel extends JPanel {
     final CandyButton uploadButton = new CandyButton("上傳存檔", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
     final CandyButton pullButton = new CandyButton("下載存檔", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
     final JLabel cloudHint = new JLabel(" ");
+    /** 選中存檔槽的雲端存檔摘要（#1709）：最後更新時間、大小、主要檔名。 */
+    final WrapLabel slotSummary = new WrapLabel();
     final JLabel statusLabel = new JLabel(" ");
 
     private NativeGameDescriptor game;
@@ -107,6 +118,16 @@ final class ClassicGamesPanel extends JPanel {
     private boolean busy;
     private boolean disposed;
     private String savedProfile;
+    /** 目前顯示的存檔槽資訊屬於哪個雲端存檔代號（換遊戲或版本就要重讀）；null 表示不顯示。 */
+    private String infoSlot;
+    /** 四個存檔槽的雲端資訊；null 表示還不知道（未連線、讀取中或讀取失敗）。 */
+    private final SlotInfo[] infos = new SlotInfo[SLOT_KEYS.length];
+    private int infoGen;
+    private boolean infoLoading;
+    private boolean infoFailed;
+    /** 顯示用的時區與時鐘（測試可換）。 */
+    ZoneId zone = ZoneId.systemDefault();
+    LongSupplier clock = System::currentTimeMillis;
 
     ClassicGamesPanel(Path dataDir, PluginSettings settings, Consumer<String> log, Background background,
                       SaveRemote remote, EngineInstaller installer, Net net, CommandRunner runner,
@@ -186,8 +207,22 @@ final class ClassicGamesPanel extends JPanel {
         muteBox.setToolTipText("把遊戲的音效與音樂調到最小");
         profileBox.setFont(UiFonts.chinesePlain(12));
         profileBox.setFocusable(false);
-        profileBox.setPrototypeDisplayValue("存檔一");
-        profileBox.setToolTipText("選一個存檔槽：同事各選不同的槽就不會互相覆蓋；在另一台電腦選同一個槽就能接著玩");
+        profileBox.setPrototypeDisplayValue("存檔一（12/31 23:59 · 888 KB）");
+        profileBox.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected,
+                                                          boolean focus) {
+                int i = index >= 0 ? index : profileBox.getSelectedIndex();
+                // 沒有項目編號且不是存檔槽名稱的值是量寬度用的樣板字串，原樣顯示
+                boolean sample = index < 0 && !java.util.Arrays.asList(SLOT_LABELS).contains(value);
+                String text = !sample && i >= 0 && i < SLOT_LABELS.length ? slotLabel(i) : String.valueOf(value);
+                JLabel l = (JLabel) super.getListCellRendererComponent(list, text, index, selected, false);
+                l.setFont(profileBox.getFont()); // 量寬度與實際畫出來用同一個字型，才不會被截掉尾巴
+                l.setToolTipText(!sample && i >= 0 && i < SLOT_LABELS.length ? slotTip(i) : null);
+                return l;
+            }
+        });
+        profileBox.setToolTipText(PROFILE_TIP);
         profileLabel.setLabelFor(profileBox);
         variantBox.setFont(UiFonts.chinesePlain(12));
         variantBox.setFocusable(false);
@@ -206,7 +241,13 @@ final class ClassicGamesPanel extends JPanel {
         JPanel engineSec = section("引擎", engineLabel, buttonRow(engineButton, importButton));
         JPanel dataSec = section("遊戲資料", dataLabel, buttonRow(dataButton, variantLabel, variantBox, freeButton));
         JPanel runSec = section("啟動", runLabel, buttonRow(windowedBox, muteBox, startButton, stopButton));
-        JPanel cloudSec = section("雲端存檔", cloudHint, buttonRow(profileLabel, profileBox, uploadButton, pullButton));
+        slotSummary.setFont(UiFonts.chinesePlain(12));
+        slotSummary.setForeground(CandyTheme.MUTED);
+        JPanel cloudBody = new JPanel(new BorderLayout(0, 2));
+        cloudBody.setOpaque(false);
+        cloudBody.add(buttonRow(profileLabel, profileBox, uploadButton, pullButton), BorderLayout.NORTH);
+        cloudBody.add(slotSummary, BorderLayout.CENTER);
+        JPanel cloudSec = section("雲端存檔", cloudHint, cloudBody);
 
         JPanel column = new JPanel();
         column.setOpaque(false);
@@ -355,6 +396,62 @@ final class ClassicGamesPanel extends JPanel {
                 int lh = Math.min(h / 3, 92);
                 list.setBounds(in.left, in.top, w, lh);
                 detail.setBounds(in.left, in.top + lh + 6, w, Math.max(0, h - lh - 6));
+            }
+        }
+    }
+
+    /**
+     * 會依可用寬度自動折行的文字（#1709）：存檔摘要在窄視窗放不下時折成兩行，不截斷、不橫向溢出。
+     * 內部用 HTML 標籤指定寬度；文字一律跳脫，檔名裡的特殊字元不會被當成標籤。
+     */
+    static final class WrapLabel extends JLabel {
+        private String plain = " ";
+        private int appliedWidth = -1;
+
+        WrapLabel() {
+            super(" ");
+        }
+
+        void setPlain(String text) {
+            plain = text == null || text.isEmpty() ? " " : text;
+            apply(appliedWidth > 0 ? appliedWidth : 320);
+            setToolTipText(plain.trim().isEmpty() ? null : plain);
+        }
+
+        String plain() {
+            return plain;
+        }
+
+        private void apply(int width) {
+            appliedWidth = Math.max(60, width);
+            setText("<html><body width=" + appliedWidth + ">" + escape(plain) + "</body></html>");
+        }
+
+        private static String escape(String t) {
+            return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            // 高度依「可用寬度」折行後決定：先用目前的寬度，還沒排版過就用最近一個有寬度的上層
+            int w = getWidth();
+            Container c = getParent();
+            while (w <= 0 && c != null) {
+                w = c.getWidth();
+                c = c.getParent();
+            }
+            if (w > 0 && w != appliedWidth) {
+                apply(w);
+            }
+            return super.getPreferredSize();
+        }
+
+        @Override
+        public void setBounds(int x, int y, int w, int h) {
+            super.setBounds(x, y, w, h);
+            if (w > 0 && w != appliedWidth) {
+                apply(w);
+                revalidate();
             }
         }
     }
@@ -602,6 +699,7 @@ final class ClassicGamesPanel extends JPanel {
         profileBox.setEnabled(!busy);
         uploadButton.setEnabled(cloud && !busy);
         pullButton.setEnabled(cloud && !busy && !thisRunning);
+        syncSlotInfo();
         revalidate();
         repaint();
     }
@@ -879,7 +977,197 @@ final class ClassicGamesPanel extends JPanel {
         savedProfile = name;
         putString(KEY_PROFILE, name);
         status("存檔槽：" + profileLabelText());
+        if (infoFailed) {
+            loadSlotInfo(); // 上次沒讀到（離線）時，換槽順便再試一次
+        }
         refresh();
+        updateSlotText();
+    }
+
+    // ---- 存檔槽資訊（#1709） ----
+
+    /** 選單裡第 i 個存檔槽的文字：還不知道時就是「存檔一」，知道了顯示時間與檔數（或大小），空槽顯示「（空）」。 */
+    String slotLabel(int i) {
+        return SlotInfo.label(SLOT_LABELS[i], infos[i], zone, clock.getAsLong());
+    }
+
+    /** 第 i 個存檔槽的摘要（也當選單項目的提示）；還不知道時為 null。 */
+    String slotTip(int i) {
+        return infos[i] == null ? null : SLOT_LABELS[i] + "：" + SlotInfo.summary(infos[i], zone, clock.getAsLong());
+    }
+
+    /** 目前選中存檔槽下方那一行摘要。 */
+    String slotSummaryText() {
+        return slotSummary.plain();
+    }
+
+    /** 這一代遊戲的雲端存檔代號；版本還不確定或沒開雲端時為 null。 */
+    private String currentCloudSlot() {
+        if (game == null || !remote.available()) {
+            return null;
+        }
+        return game.cloudSlot(currentVariant(game));
+    }
+
+    /** 換遊戲、換版本或雲端連線改變時，重新讀四個存檔槽的資訊。 */
+    private void syncSlotInfo() {
+        String slot = currentCloudSlot();
+        if (java.util.Objects.equals(slot, infoSlot)) {
+            updateSlotText();
+            return;
+        }
+        infoSlot = slot;
+        infoGen++; // 作廢還在跑的舊讀取
+        java.util.Arrays.fill(infos, null);
+        infoLoading = false;
+        infoFailed = false;
+        if (slot != null) {
+            loadSlotInfo();
+        }
+        updateSlotText();
+    }
+
+    private void updateSlotText() {
+        int i = profileBox.getSelectedIndex();
+        boolean show = infoSlot != null && i >= 0 && i < infos.length;
+        slotSummary.setVisible(show);
+        if (show) {
+            slotSummary.setPlain(infos[i] != null ? SlotInfo.summary(infos[i], zone, clock.getAsLong())
+                    : infoFailed ? SLOT_FAILED_TEXT : SLOT_LOADING_TEXT);
+        }
+        profileBox.setToolTipText(infoSlot == null ? PROFILE_TIP : PROFILE_TIP + "（選單會顯示各槽的最後更新時間與檔數）");
+        profileBox.revalidate();
+        profileBox.repaint();
+        slotSummary.revalidate();
+    }
+
+    private static String nameKey(int i, String slot) {
+        return KEY_CLOUD_NAMES + SaveRemote.profileKey(SLOT_KEYS[i]) + "/" + slot;
+    }
+
+    /** 快取的檔名；雲端內容已經換過（sha 不同）或沒有快取時為 null（舊存檔就只顯示時間與大小）。 */
+    private static List<String> cachedNames(String cached, String sha) {
+        if (cached == null || cached.isEmpty() || sha == null || sha.isEmpty()) {
+            return null;
+        }
+        String[] parts = cached.split("\t");
+        if (parts.length < 2 || !parts[0].equals(sha)) {
+            return null;
+        }
+        List<String> out = new ArrayList<>();
+        for (int k = 1; k < parts.length; k++) {
+            if (!parts[k].isEmpty()) {
+                out.add(parts[k]);
+            }
+        }
+        return out.isEmpty() ? null : out;
+    }
+
+    private void rememberNames(int i, String slot, String sha, List<String> names) {
+        if (settings == null || sha == null || sha.isEmpty() || names == null || names.isEmpty()) {
+            return;
+        }
+        putString(nameKey(i, slot), sha + "\t" + String.join("\t", names));
+    }
+
+    /** 背景讀四個存檔槽的摘要（不卡畫面、不擋操作）；讀完更新選單與摘要，缺檔名的槽再背景補讀。 */
+    private void loadSlotInfo() {
+        String slot = infoSlot;
+        NativeGameDescriptor g = game;
+        if (slot == null || g == null || !remote.available()) {
+            return;
+        }
+        int gen = ++infoGen;
+        infoLoading = true;
+        infoFailed = false;
+        SaveRemote base = remote;
+        String[] cached = new String[SLOT_KEYS.length];
+        for (int i = 0; i < cached.length; i++) {
+            cached[i] = setting(nameKey(i, slot));
+        }
+        background.run(() -> {
+            SlotInfo[] out = new SlotInfo[SLOT_KEYS.length];
+            String[] shas = new String[SLOT_KEYS.length];
+            IOException first = null;
+            boolean any = false;
+            for (int i = 0; i < out.length; i++) {
+                try {
+                    SaveRemote.Meta m = base.forProfile(SLOT_KEYS[i]).info(slot);
+                    out[i] = m == null ? SlotInfo.EMPTY : SlotInfo.of(m, cachedNames(cached[i], m.sha256));
+                    shas[i] = m == null ? null : m.sha256;
+                    any = true;
+                } catch (IOException | RuntimeException e) {
+                    if (first == null) {
+                        first = e instanceof IOException ? (IOException) e : new IOException(message(e), e);
+                    }
+                }
+            }
+            if (!any && first != null) {
+                throw first;
+            }
+            return out;
+        }, loaded -> {
+            if (disposed || gen != infoGen) {
+                return;
+            }
+            infoLoading = false;
+            System.arraycopy(loaded, 0, infos, 0, infos.length);
+            updateSlotText();
+            loadSlotNames(gen, slot, g);
+        }, err -> {
+            if (disposed || gen != infoGen) {
+                return;
+            }
+            infoLoading = false;
+            infoFailed = true;
+            log.accept("經典遊戲：讀不到雲端存檔資訊：" + message(err));
+            updateSlotText();
+        });
+    }
+
+    /** 有存檔但還不知道檔名的槽（別台電腦上傳的舊存檔）：下載 ZIP 讀檔名並快取，之後同一份存檔不再下載。 */
+    private void loadSlotNames(int gen, String slot, NativeGameDescriptor g) {
+        boolean[] need = new boolean[infos.length];
+        boolean anyNeed = false;
+        for (int i = 0; i < infos.length; i++) {
+            need[i] = infos[i] != null && infos[i].present && infos[i].names == null;
+            anyNeed |= need[i];
+        }
+        if (!anyNeed) {
+            return;
+        }
+        SaveRemote base = remote;
+        background.run(() -> {
+            @SuppressWarnings("unchecked")
+            List<String>[] out = new List[infos.length];
+            String[] shas = new String[infos.length];
+            for (int i = 0; i < out.length; i++) {
+                if (!need[i]) {
+                    continue;
+                }
+                try {
+                    byte[] zip = base.forProfile(SLOT_KEYS[i]).download(slot);
+                    List<String> names = SlotInfo.zipNames(zip, g::isSaveFile);
+                    if (!names.isEmpty()) {
+                        out[i] = names;
+                        rememberNames(i, slot, SaveBundle.sha256(zip), names);
+                    }
+                } catch (IOException | RuntimeException e) {
+                    log.accept("經典遊戲：讀不到" + SLOT_LABELS[i] + "的檔名：" + message(e));
+                }
+            }
+            return out;
+        }, names -> {
+            if (disposed || gen != infoGen) {
+                return;
+            }
+            for (int i = 0; i < names.length; i++) {
+                if (names[i] != null && infos[i] != null) {
+                    infos[i] = infos[i].withNames(names[i]);
+                }
+            }
+            updateSlotText();
+        }, err -> { });
     }
 
     /** 本機同步紀錄的鍵：存檔槽＋遊戲的雲端代號。 */
@@ -930,6 +1218,8 @@ final class ClassicGamesPanel extends JPanel {
         Path saves = g.saveDir(installer.gameHome(g), variant);
         String lastLocal = setting(KEY_CLOUD_LOCAL + key);
         String lastRemote = setting(KEY_CLOUD_REMOTE + key);
+        int slotIdx = profileBox.getSelectedIndex();
+        AtomicReference<SlotInfo> uploaded = new AtomicReference<>();
         if (!auto) {
             status("正在整理存檔…");
         }
@@ -951,12 +1241,23 @@ final class ClassicGamesPanel extends JPanel {
             }
             SaveRemote.Meta m = r.upload(slot, zip);
             rememberSync(key, localSha, m.sha256);
+            List<String> names = SlotInfo.zipNames(zip, g::isSaveFile);
+            rememberNames(slotIdx, slot, m.sha256, names);
+            uploaded.set(SlotInfo.of(m, names));
             log.accept("經典遊戲：已上傳 " + g.engineName() + " 存檔到 " + label + "（" + zip.length + " bytes）");
             return "存檔已上傳到「" + label + "」";
         }, msg -> {
+            SlotInfo now = uploaded.get();
+            if (now != null && slot.equals(infoSlot) && slotIdx >= 0 && slotIdx < infos.length) {
+                infos[slotIdx] = now; // 先立刻更新選單與摘要，再背景跟雲端對一次
+            }
             setBusy(false);
             if (msg != null) {
                 status(msg);
+            }
+            if (now != null) {
+                loadSlotInfo();
+                updateSlotText();
             }
         }, err -> {
             setBusy(false);
@@ -980,6 +1281,8 @@ final class ClassicGamesPanel extends JPanel {
         String key = syncKey(g, slot);
         SaveRemote r = remote.forProfile(profileName());
         String label = profileLabelText();
+        int slotIdx = profileBox.getSelectedIndex();
+        AtomicReference<Boolean> pulled = new AtomicReference<>(false);
         Path saves = g.saveDir(installer.gameHome(g), variant);
         Path backups = dataDir.resolve("save-backups").resolve(g.id());
         setBusy(true);
@@ -992,11 +1295,17 @@ final class ClassicGamesPanel extends JPanel {
             List<String> names = SaveBundle.restore(zip, saves, g::isSaveFile, backups);
             byte[] now = SaveBundle.bundle(saves, g::isSaveFile);
             rememberSync(key, now == null ? "" : SaveBundle.sha256(now), SaveBundle.sha256(zip));
+            rememberNames(slotIdx, slot, SaveBundle.sha256(zip), SlotInfo.zipNames(zip, g::isSaveFile));
+            pulled.set(true);
             log.accept("經典遊戲：已從 " + label + " 還原 " + names.size() + " 個存檔");
             return "已從「" + label + "」還原 " + names.size() + " 個存檔";
         }, msg -> {
             setBusy(false);
             status(msg);
+            if (pulled.get()) {
+                loadSlotInfo(); // 下載後檔名與時間以雲端為準，立刻重讀
+                updateSlotText();
+            }
         }, err -> {
             setBusy(false);
             status("雲端同步失敗：" + message(err));
