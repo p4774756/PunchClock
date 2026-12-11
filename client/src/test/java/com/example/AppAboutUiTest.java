@@ -182,4 +182,90 @@ public class AppAboutUiTest {
             assertTrue(panel.aboutText().contains("&lt;b&gt;x&lt;/b&gt;"));
         });
     }
+
+    private static void waitFor(java.util.function.BooleanSupplier cond) throws Exception {
+        long deadline = System.currentTimeMillis() + 5000;
+        while (!cond.getAsBoolean() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20);
+        }
+        SwingUtilities.invokeAndWait(() -> { });
+    }
+
+    @Test
+    public void everyTimeTabBecomesVisibleItResyncsAfterThrottleWindow() throws Exception {
+        // #1723：每次由隱藏變顯示都重新抓照片與自我介紹；3 秒內連續切換不重複送
+        AboutPanel panel = panel();
+        List<URI> asked = java.util.Collections.synchronizedList(new ArrayList<>());
+        String[] about = {"第一版介紹"};
+        long[] now = {100_000L};
+        AppAboutUi ui = new AppAboutUi(() -> "https://example.test", () -> false, s -> { });
+        ui.clock = () -> now[0];
+        ui.fetcherOverride = uri -> {
+            asked.add(uri);
+            if (uri.getPath().equals(AppAboutUi.ABOUT_TEXT_PATH)) {
+                return jsonResponse("{\"text\":\"" + about[0] + "\"}");
+            }
+            return new AppAboutUi.PhotoResponse("image/png", png(0x0000ff));
+        };
+        ui.bindPanel(panel);
+        assertTrue("還沒顯示就不抓", asked.isEmpty());
+
+        ui.onShowingChanged(true);
+        waitFor(() -> asked.size() >= 2 && panel.aboutText().contains("第一版介紹"));
+        assertEquals(2, asked.size());
+        assertTrue(panel.aboutText().contains("第一版介紹"));
+
+        // 已經在顯示中：其他階層事件不再觸發
+        ui.onShowingChanged(true);
+        // 1 秒內切出再切回：節流略過
+        ui.onShowingChanged(false);
+        now[0] += 1000;
+        ui.onShowingChanged(true);
+        Thread.sleep(100);
+        assertEquals(2, asked.size());
+
+        // 過了節流間隔再切回：重新同步，網站上改的文字反映到 UI
+        about[0] = "第二版介紹";
+        ui.onShowingChanged(false);
+        now[0] += AppAboutUi.RESYNC_INTERVAL_MS;
+        ui.onShowingChanged(true);
+        waitFor(() -> panel.aboutText().contains("第二版介紹"));
+        assertEquals(4, asked.size());
+        assertTrue(panel.aboutText().contains("第二版介紹"));
+        assertTrue(asked.contains(URI.create("https://example.test/api/home-photo")));
+        assertTrue(asked.contains(URI.create("https://example.test/api/home-about")));
+    }
+
+    @Test
+    public void resyncDoesNotStackWhilePreviousStillRunningAndFailureKeepsContent() throws Exception {
+        AboutPanel panel = panel();
+        CountDownLatch release = new CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        long[] now = {0L};
+        AppAboutUi ui = new AppAboutUi(() -> "https://example.test", () -> false, s -> { });
+        ui.clock = () -> now[0];
+        ui.fetcherOverride = uri -> {
+            calls.incrementAndGet();
+            try {
+                release.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            throw new IOException("offline");
+        };
+        ui.bindPanel(panel);
+        String before = panel.aboutText();
+        BufferedImage photoBefore = panel.photo();
+        assertTrue(ui.resyncIfDue());
+        now[0] += AppAboutUi.RESYNC_INTERVAL_MS * 10;
+        assertTrue("上一輪還在跑就不堆疊", !ui.resyncIfDue());
+        release.countDown();
+        waitFor(() -> calls.get() >= 2);
+        Thread.sleep(150);
+        SwingUtilities.invokeAndWait(() -> { });
+        assertEquals(2, calls.get());
+        assertEquals("抓不到維持原本文字", before, panel.aboutText());
+        assertSame("抓不到維持原本照片", photoBefore, panel.photo());
+        assertTrue("上一輪結束、過了間隔就能再同步", ui.resyncIfDue());
+    }
 }

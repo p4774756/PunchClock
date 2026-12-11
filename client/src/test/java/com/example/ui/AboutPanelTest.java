@@ -68,6 +68,9 @@ public class AboutPanelTest {
             assertTrue(joined, joined.contains("SysHelper，辦公室工具箱：需要什麼功能就裝什麼外掛，不用就移除"));
             assertTrue(joined, joined.contains("p4774756@gmail.com"));
             assertTrue(joined, joined.contains("作者：p4774756"));
+            // #1723：中間那段架構說明拿掉了
+            assertFalse(joined, joined.contains("主程式只帶連線"));
+            assertFalse(joined, joined.contains("移除任何外掛都不影響主程式"));
             for (String banned : new String[] {"打卡", "出勤", "新光", "小寶貝"}) {
                 assertFalse(banned, joined.contains(banned));
             }

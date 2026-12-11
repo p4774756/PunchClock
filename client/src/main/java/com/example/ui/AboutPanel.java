@@ -23,7 +23,7 @@ import java.io.InputStream;
 import java.util.function.Consumer;
 
 /**
- * 「設定 → 關於」（#1494）：SysHelper 是辦公室工具箱、核心加可抽換外掛的簡單說明，
+ * 「設定 → 關於」（#1494）：SysHelper 名稱與一句話介紹、站長自我介紹（#1723 拿掉中間的架構說明段落），
  * 作者資訊與網站／GitHub 連結（交給系統瀏覽器開）。照片跟網站首頁同一張：先顯示內建的那張，
  * 之後由 {@code AppAboutUi} 在背景向伺服器讀站長設定的照片，讀到就換上。
  *
@@ -33,9 +33,6 @@ public final class AboutPanel extends JPanel {
 
     public static final String PRODUCT_NAME = "SysHelper";
     public static final String TAGLINE = "SysHelper，辦公室工具箱：需要什麼功能就裝什麼外掛，不用就移除";
-    public static final String ARCHITECTURE =
-            "主程式只帶連線、設定與更新；其他功能都是外掛，在「外掛」分頁自由安裝或移除，"
-                    + "移除任何外掛都不影響主程式。";
     public static final String AUTHOR = "p4774756";
     /** 「關於我」介紹文字的內建預設，跟網站首頁的預設同一句；站長在主控台改了，連得上伺服器時會換成站長設定的。 */
     public static final String DEFAULT_ABOUT_TEXT = "東海資工系畢業，軟韌體工程師，擅長推拿拔罐。";
@@ -86,11 +83,6 @@ public final class AboutPanel extends JPanel {
         top.add(photoLabel, BorderLayout.WEST);
         top.add(intro, BorderLayout.CENTER);
 
-        CompactShellPanels.WrappingLabel arch = new CompactShellPanels.WrappingLabel(ARCHITECTURE).trackWidth();
-        arch.setFont(mainFont);
-        arch.setForeground(NightTheme.MUTED);
-        arch.setAlignmentX(LEFT_ALIGNMENT);
-
         JLabel author = new JLabel("作者：" + AUTHOR);
         author.setFont(boldFont);
         author.setAlignmentX(LEFT_ALIGNMENT);
@@ -116,8 +108,6 @@ public final class AboutPanel extends JPanel {
         JPanel info = new JPanel();
         info.setOpaque(false);
         info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
-        info.add(arch);
-        info.add(Box.createVerticalStrut(10));
         aboutText = new CompactShellPanels.WrappingLabel(DEFAULT_ABOUT_TEXT).trackWidth();
         aboutText.setFont(mainFont);
         aboutText.setAlignmentX(LEFT_ALIGNMENT);
