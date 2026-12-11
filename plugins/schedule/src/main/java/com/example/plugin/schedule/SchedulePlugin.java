@@ -14,6 +14,7 @@ import javax.swing.JPanel;
 import javax.swing.border.EmptyBorder;
 import java.awt.BorderLayout;
 import java.awt.Font;
+import java.nio.file.Path;
 
 /**
  * 定時工作外掛（#1420 合併網頁操作）：槽位設定、略過日期、執行紀錄與 Playwright 網頁自動化。
@@ -95,13 +96,28 @@ public final class SchedulePlugin implements SysHelperPlugin {
                 host.owner(), slotRefs, historyRefs,
                 host.scheduler(), host.heartbeat(),
                 host.taskPersistence(), host.checkInHistory(), host.configPersistence(),
-                host::log, host::onSlotStateChanged);
+                host::log, host::onSlotStateChanged,
+                onceFile(context, host), java.time.Clock.systemDefaultZone());
         controller.bindUi();
         CoreServices.registerScheduleFeature(controller);
         if (automation == null) {
             automation = new AutomationService();
         }
         CoreServices.registerCheckInEngine(automation);
+    }
+
+    /** #1717 單次模式設定檔：放外掛專屬資料夾；舊主程式沒有資料夾功能時退回設定檔旁邊。 */
+    private static Path onceFile(PluginContext context, ScheduleHost host) {
+        try {
+            if (context != null) {
+                return context.dataDir().resolve(SlotOnce.FILE_NAME);
+            }
+        } catch (UnsupportedOperationException | LinkageError ignored) {
+            // 主程式沒有外掛資料夾（API v5 之前）
+        }
+        Path config = host.configPersistence() == null ? null : host.configPersistence().getSavePath();
+        Path parent = config == null ? null : config.getParent();
+        return parent == null ? null : parent.resolve(SlotOnce.FILE_NAME);
     }
 
     @Override
