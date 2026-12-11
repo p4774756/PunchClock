@@ -61,6 +61,7 @@ public final class PluginSettingsCoordinator {
 
     /** 掃描外掛資料夾、讀清單與種子 jar：磁碟 I/O，不要在 EDT 呼叫（#1658）。 */
     public Snapshot scan() {
+        pruneRetiredOfficial();
         Map<String, SysHelperPlugin> loaded = new LinkedHashMap<>();
         for (SysHelperPlugin plugin : pluginManager.plugins()) {
             loaded.putIfAbsent(plugin.id(), plugin);
@@ -76,6 +77,46 @@ public final class PluginSettingsCoordinator {
         List<PluginCatalog.Row> rows = PluginCatalog.scan(new PluginCatalog.ScanInput(
                 effective, jars, folder.state(), loaded, bundled.keySet(), bundled));
         return new Snapshot(rows, effective);
+    }
+
+    /**
+     * #1695 清理已下架官方外掛的殘留紀錄（removedOfficial／known）：固定已下架的 id（gb、doom…），
+     * 以及已知官方目錄（清單或內建種子）時不在目錄裡的「已移除」官方外掛。會寫磁碟，不要在 EDT 呼叫。
+     */
+    public Set<String> pruneRetiredOfficial() {
+        PluginFolderState state = folder.state();
+        Set<String> candidates = new java.util.LinkedHashSet<>(state.removedOfficialIds());
+        candidates.addAll(state.knownIds());
+        if (candidates.isEmpty()) {
+            return Set.of();
+        }
+        PluginsManifest effective = effectiveManifest();
+        // 只有拿到清單（線上或快取）才依官方目錄清理；內建種子可能不完整，不能拿來判定下架
+        boolean catalogKnown = effective != null;
+        Set<String> official = new java.util.LinkedHashSet<>(PluginCatalog.officialIds(effective));
+        official.addAll(bundledSeeds().keySet());
+        Set<String> stale = new java.util.LinkedHashSet<>();
+        Map<String, Path> installed = null;
+        for (String id : candidates) {
+            if (PluginJarNames.RETIRED_OFFICIAL_IDS.contains(id)) {
+                stale.add(id);
+                continue;
+            }
+            if (!catalogKnown || official.contains(id)) {
+                continue;
+            }
+            // 只清「使用者移除過的官方外掛」紀錄；自製外掛的 known 紀錄不動
+            if (!state.removedOfficialIds().contains(id)) {
+                continue;
+            }
+            if (installed == null) {
+                installed = folder.installedById();
+            }
+            if (!installed.containsKey(id)) {
+                stale.add(id);
+            }
+        }
+        return state.forgetRetiredOfficial(stale);
     }
 
     public Set<String> officialIds() {
