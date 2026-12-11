@@ -207,7 +207,7 @@ public class ClassicGamesPanelTest {
         r.net.files.put(real.urls.get(0), data);
         onEdt(() -> {
             r.panel.downloadFreeData();
-            assertTrue(r.panel.statusText(), r.panel.statusText().contains("下載試玩版資料失敗"));
+            assertTrue(r.panel.statusText(), r.panel.statusText().startsWith("下載" + real.label + "失敗"));
             assertEquals("", r.settings.getString("diablo1.data", ""));
             return null;
         });

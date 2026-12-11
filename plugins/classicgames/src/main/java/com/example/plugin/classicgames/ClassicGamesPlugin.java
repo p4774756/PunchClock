@@ -61,6 +61,7 @@ public final class ClassicGamesPlugin implements SysHelperPlugin {
         panel = new ClassicGamesPanel(dataDir, context.settings(), context::log, background(context),
                 SaveRemote.from(context), installer, Net.SYSTEM, CommandRunner.SYSTEM, GameProcess.SYSTEM,
                 GameRegistry.all());
+        panel.relayServer(context::cloudServerUrl);
         return panel;
     }
 

@@ -22,6 +22,7 @@ Worker 走 HTTP 心跳。主控台以 REST 下指令，WebSocket `/ws/dashboard`
 | `GET /api/status` | 已登入 | 裝置、資源摘要 |
 | `WS /ws/dashboard` | 已登入 | 只推 `STATUS_UPDATE` |
 | `WS /ws/bbs` | 免登入（暱稱 `admin` 需管理密碼） | 迷你 BBS：80×24 ANSI 文字畫面，資料存 `/var/data/bbs`（`BBS_STORAGE_DIR` 可改） |
+| `WS /ws/game-relay` | 免登入（房號制） | 遊戲 TCP 房間中繼（#1713）：經典遊戲外掛好友開房，`?role=host&game=lf2` 開房拿房號、`?role=guest&room=LF2-XXXX` 加入；只轉發位元組、不落盤，房間數／人數／頻寬／frame 大小都有上限，閒置自動清理 |
 | `POST /api/heartbeat` | Bearer | 桌面端心跳 |
 | `GET /api/client/events?deviceId=` | Bearer | SSE 即時提示（`peer-message`／`peer-file`／`device-action`／`friend-presence`，每 25 秒 `: ping`）；桌面端收到後立刻跑一次心跳同步，連不上自動退回輪詢 |
 | `POST /api/peer/message` | Bearer | 同事訊息 |

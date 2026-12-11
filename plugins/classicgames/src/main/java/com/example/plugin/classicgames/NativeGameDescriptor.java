@@ -126,4 +126,22 @@ interface NativeGameDescriptor {
     default List<String> preservedPaths(Path engineDir) {
         return Collections.emptyList();
     }
+
+    /** 有沒有「視窗化／靜音」選項（引擎沒有對應設定的遊戲回傳 false，畫面上就不顯示）。 */
+    default boolean hasWindowOptions() {
+        return true;
+    }
+
+    /** 支援好友連線（TCP 中繼）時回傳引擎預設的 TCP 埠；0 = 不支援，畫面上不顯示「好友連線」區。 */
+    default int networkPort() {
+        return 0;
+    }
+
+    /**
+     * 這台電腦雖然有對應的發行檔但跑不動時的說明（例如作業系統版本太舊）；null = 沒問題。
+     * 有說明時不自動下載引擎（已匯入的引擎仍可啟動）。{@code osVersion} 是 {@code os.version}。
+     */
+    default String platformNote(Platform platform, String osVersion) {
+        return null;
+    }
 }
