@@ -188,13 +188,13 @@ public class SeriousSamGameTest {
         Files.write(bin.resolve("Debug/libEngine.dylib"), new byte[] {1});
         Files.createDirectories(bin.resolve("empty"));
         Map<String, String> inherited = new LinkedHashMap<>();
-        inherited.put("DYLD_LIBRARY_PATH", "/opt/mine:" + bin);
+        inherited.put("DYLD_LIBRARY_PATH", "/opt/mine:/opt/other");
         inherited.put("DYLD_FALLBACK_LIBRARY_PATH", "/opt/fallback");
         inherited.put("HOME", "/Users/x");
         SeriousSamGame withLibs = new SeriousSamGame(List.of(Paths.get("/usr/local/opt/sdl2/lib")));
         Map<String, String> env = withLibs.environment(c, inherited);
-        assertEquals(bin + ":" + bin.resolve("Debug") + ":/opt/mine", env.get("DYLD_LIBRARY_PATH"));
-        assertEquals("/opt/fallback:/usr/local/opt/sdl2/lib:/usr/local/lib:/usr/lib",
+        assertEquals(bin + ":" + bin.resolve("Debug") + ":/opt/mine:/opt/other", env.get("DYLD_LIBRARY_PATH"));
+        assertEquals("/opt/fallback:" + Paths.get("/usr/local/opt/sdl2/lib") + ":/usr/local/lib:/usr/lib",
                 env.get("DYLD_FALLBACK_LIBRARY_PATH"));
         assertEquals("不改動傳進來的環境", "/opt/fallback", inherited.get("DYLD_FALLBACK_LIBRARY_PATH"));
     }

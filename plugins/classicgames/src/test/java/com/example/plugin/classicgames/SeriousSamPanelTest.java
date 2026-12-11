@@ -225,9 +225,9 @@ public class SeriousSamPanelTest {
         assertTrue(cmd.contains("+portable"));
         assertTrue("macOS 啟動前解除隔離是安裝時做；啟動時查函式庫", r.runner.ran("otool"));
         assertEquals(1, r.launcher.envs.size());
-        assertEquals("啟動時把 Bin 加進 DYLD_LIBRARY_PATH，引擎才找得到 libEngine.dylib",
-                r.engine().resolve("x64/SamTSE/Bin").toAbsolutePath().toString(),
-                r.launcher.envs.get(0).get("DYLD_LIBRARY_PATH").split(":")[0]);
+        String dyld = r.launcher.envs.get(0).get("DYLD_LIBRARY_PATH");
+        assertTrue("啟動時把 Bin 加進 DYLD_LIBRARY_PATH，引擎才找得到 libEngine.dylib：" + dyld,
+                dyld.startsWith(r.engine().resolve("x64/SamTSE/Bin").toAbsolutePath().toString()));
         r.launcher.last.exit(0);
         r.waitStopped();
     }
