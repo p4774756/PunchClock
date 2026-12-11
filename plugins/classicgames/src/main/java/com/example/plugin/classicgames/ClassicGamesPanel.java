@@ -793,7 +793,8 @@ final class ClassicGamesPanel extends JPanel {
             g.prepare(ctx);
             List<String> cmd = g.command(ctx);
             log.accept("經典遊戲：啟動 " + String.join(" ", cmd));
-            return GameProcess.start(launcher, cmd, Paths.get(cmd.get(0)).getParent(), logFile,
+            Map<String, String> env = g.environment(ctx, System.getenv());
+            return GameProcess.start(launcher, cmd, Paths.get(cmd.get(0)).getParent(), logFile, env,
                     (proc, code) -> SwingUtilities.invokeLater(() -> onExit(g, proc, code, check.variant)));
         }, proc -> {
             busy = false;

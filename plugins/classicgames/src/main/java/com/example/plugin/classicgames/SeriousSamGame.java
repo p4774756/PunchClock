@@ -446,6 +446,94 @@ final class SeriousSamGame implements NativeGameDescriptor {
         return cmd;
     }
 
+    /**
+     * macOS：官方打包的 {@code SeriousSam} 執行檔，{@code LC_RPATH} 寫死作者 CI 的編譯路徑
+     * （{@code /Users/runner/work/.../build-x64/Debug}），而 {@code libEngine.dylib}（TSE 為 {@code libEngineMP.dylib}）、
+     * libGame、libEntities、libShaders、libamp11lib 都直接放在 {@code Bin/}，所以 dyld 會找不到而結束（#1707）。
+     * 這裡不改引擎執行檔，改在啟動時設 {@code DYLD_LIBRARY_PATH}（{@code Bin/} 與底下有 .dylib 的子資料夾，原本的值保留在後面）
+     * 和 {@code DYLD_FALLBACK_LIBRARY_PATH}（原本的預設值加上 Homebrew 位置）。引擎不是 hardened runtime，環境變數不會被 dyld 清掉。
+     */
+    @Override
+    public Map<String, String> environment(LaunchContext ctx, Map<String, String> inherited) {
+        if (!ctx.platform.isMac()) {
+            return Collections.emptyMap();
+        }
+        Path exe = executableFor(ctx);
+        if (exe == null) {
+            exe = ctx.executable;
+        }
+        Path bin = exe == null ? null : exe.toAbsolutePath().getParent();
+        if (bin == null) {
+            return Collections.emptyMap();
+        }
+        Map<String, String> env = inherited == null ? Collections.emptyMap() : inherited;
+
+        Set<String> primary = new LinkedHashSet<>();
+        primary.add(bin.toString());
+        for (Path d : dylibSubdirs(bin)) {
+            primary.add(d.toString());
+        }
+        addPathList(primary, env.get("DYLD_LIBRARY_PATH"));
+
+        Set<String> fallback = new LinkedHashSet<>();
+        String inheritedFallback = env.get("DYLD_FALLBACK_LIBRARY_PATH");
+        if (inheritedFallback != null && !inheritedFallback.trim().isEmpty()) {
+            addPathList(fallback, inheritedFallback);
+        } else {
+            String home = env.get("HOME");
+            if (home == null || home.isEmpty()) {
+                home = System.getProperty("user.home");
+            }
+            if (home != null && !home.isEmpty()) {
+                fallback.add(home + "/lib"); // dyld 沒設這個變數時的預設值，設了就會被取代，所以要自己補回去
+            }
+        }
+        for (Path d : libDirs) {
+            fallback.add(d.toString());
+        }
+        fallback.add("/usr/local/lib");
+        fallback.add("/usr/lib");
+
+        Map<String, String> out = new LinkedHashMap<>();
+        out.put("DYLD_LIBRARY_PATH", String.join(":", primary));
+        out.put("DYLD_FALLBACK_LIBRARY_PATH", String.join(":", fallback));
+        return out;
+    }
+
+    private static void addPathList(Set<String> into, String list) {
+        if (list == null) {
+            return;
+        }
+        for (String part : list.split(":")) {
+            if (!part.trim().isEmpty()) {
+                into.add(part);
+            }
+        }
+    }
+
+    /** {@code Bin/} 底下（最多兩層）含 .dylib 的子資料夾，排序固定。 */
+    private static List<Path> dylibSubdirs(Path bin) {
+        List<Path> found = new ArrayList<>();
+        if (!Files.isDirectory(bin)) {
+            return found;
+        }
+        try (java.util.stream.Stream<Path> walk = Files.walk(bin, 2)) {
+            walk.filter(Files::isDirectory).filter(d -> !d.equals(bin)).filter(SeriousSamGame::hasDylib).sorted()
+                    .forEach(found::add);
+        } catch (IOException | RuntimeException e) {
+            // 找不到就只用 Bin 本身
+        }
+        return found;
+    }
+
+    private static boolean hasDylib(Path dir) {
+        try (DirectoryStream<Path> ds = Files.newDirectoryStream(dir, "*.dylib")) {
+            return ds.iterator().hasNext();
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
     @Override
     public Path saveDir(Path gameHome) {
         return saveDir(gameHome, TFE);

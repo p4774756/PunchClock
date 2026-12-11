@@ -166,6 +166,7 @@ public class SeriousSamPanelTest {
         assertEquals(r.engine().resolve("x64/SamTFE/Bin/SeriousSam.exe").toString(), cmd.get(0));
         assertTrue(cmd.contains("+cdpath"));
         assertFalse("Windows 不用 +portable", cmd.contains("+portable"));
+        assertTrue("Windows 不設 DYLD 環境變數", r.launcher.envs.get(0).isEmpty());
         assertFalse("沒碰 .gro：引擎資料夾裡沒有使用者的檔案",
                 Files.exists(r.engine().resolve("x64/SamTFE/1_00c.gro")));
         String script = new String(Files.readAllBytes(
@@ -223,6 +224,10 @@ public class SeriousSamPanelTest {
         assertEquals(r.engine().resolve("x64/SamTSE/Bin/SeriousSam").toString(), cmd.get(0));
         assertTrue(cmd.contains("+portable"));
         assertTrue("macOS 啟動前解除隔離是安裝時做；啟動時查函式庫", r.runner.ran("otool"));
+        assertEquals(1, r.launcher.envs.size());
+        String dyld = r.launcher.envs.get(0).get("DYLD_LIBRARY_PATH");
+        assertTrue("啟動時把 Bin 加進 DYLD_LIBRARY_PATH，引擎才找得到 libEngine.dylib：" + dyld,
+                dyld.startsWith(r.engine().resolve("x64/SamTSE/Bin").toAbsolutePath().toString()));
         r.launcher.last.exit(0);
         r.waitStopped();
     }
