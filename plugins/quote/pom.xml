@@ -10,7 +10,7 @@
         <version>4.0.0</version>
     </parent>
 
-    <!-- #1546 行情（1.1.1：實機選取列顏色、過期價不標盤中、盤中補即時價 #1565）：自選股票（台股、美股）漲跌與日／週／月 K 線；只在分頁看得到時抓資料。 -->
+    <!-- #1546 行情（1.1.1：實機選取列顏色、過期價不標盤中、盤中補即時價 #1565）：自選股票（台股、美股、日股、韓股）漲跌與日／週／月 K 線；只在分頁看得到時抓資料。 -->
     <artifactId>syshelper-plugin-quote</artifactId>
 
     <properties>
@@ -18,7 +18,8 @@
         <syshelper.plugin.name>行情</syshelper.plugin.name>
         <syshelper.plugin.class>com.example.plugin.quote.QuotePlugin</syshelper.plugin.class>
         <!-- 1.2.0：改用外掛 API v5（#1581）：自選清單與台股名單快取存在外掛自己的資料夾（舊資料自動複製過來、舊檔保留）；需要主程式 4.4.36 以上。 -->
-        <syshelper.plugin.version>1.2.0</syshelper.plugin.version>
+        <!-- 1.3.0：支援日股（.T）與韓股（.KS／.KQ）查詢與 K 線，日圓韓元整數不顯示 .00（#1677）。 -->
+        <syshelper.plugin.version>1.3.0</syshelper.plugin.version>
         <syshelper.plugin.apiVersion>5</syshelper.plugin.apiVersion>
         <syshelper.plugin.minCoreVersion>4.4.36</syshelper.plugin.minCoreVersion>
     </properties>

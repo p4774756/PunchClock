@@ -132,7 +132,7 @@ public final class QuotePanel extends JPanel {
         searchTimer = new Timer(SEARCH_DEBOUNCE_MS, e -> runSearch());
         searchTimer.setRepeats(false);
         setupCandidates();
-        CandyButton add = button(ADD_LABEL, CandyButton.Variant.PRIMARY, bold, "加入自選（可輸入代號或公司名稱；台股輸入代號會自動判斷上市或上櫃）");
+        CandyButton add = button(ADD_LABEL, CandyButton.Variant.PRIMARY, bold, "加入自選（可輸入代號或公司名稱；台股輸入代號會自動判斷上市或上櫃；日股加 .T、韓股加 .KS／.KQ）");
         CandyButton remove = button(REMOVE_LABEL, CandyButton.Variant.SECONDARY, bold, "從自選移除選取的那一檔");
         CandyButton up = button(UP_LABEL, CandyButton.Variant.SECONDARY, bold, "往上移一格");
         CandyButton down = button(DOWN_LABEL, CandyButton.Variant.SECONDARY, bold, "往下移一格");
@@ -257,7 +257,7 @@ public final class QuotePanel extends JPanel {
             }
         });
         model.reload();
-        status.setText(watchlist.list().isEmpty() ? "輸入代號或名稱加入自選，例如 2330、國巨、AAPL" : " ");
+        status.setText(watchlist.list().isEmpty() ? "輸入代號或名稱加入自選，例如 2330、國巨、AAPL、7203.T、005930.KS" : " ");
     }
 
     private static CandyButton button(String text, CandyButton.Variant v, Font f, String tip) {
@@ -931,11 +931,35 @@ public final class QuotePanel extends JPanel {
         return change > 0 ? 1 : -1;
     }
 
+    static final DecimalFormat PRICE_WHOLE = new DecimalFormat("#,##0");
+    static final DecimalFormat CHANGE_WHOLE = new DecimalFormat("+#,##0;-#,##0");
+
     static String changeText(double change) {
+        return changeText(change, "");
+    }
+
+    /** 日圓、韓元（#1677）：整數就不顯示 .00，韓股動輒 6 位數，才不會被截斷。 */
+    static boolean wholeCurrency(String currency, double v) {
+        return ("JPY".equals(currency) || "KRW".equals(currency)) && !Double.isNaN(v)
+                && Math.abs(v - Math.rint(v)) < 1e-6;
+    }
+
+    static String priceText(double price, String currency) {
+        if (Double.isNaN(price)) {
+            return "—";
+        }
+        return wholeCurrency(currency, price) ? PRICE_WHOLE.format(price) : PRICE.format(price);
+    }
+
+    static String changeText(double change, String currency) {
         if (Double.isNaN(change)) {
             return "—";
         }
-        return direction(change) == 0 ? "0.00" : CHANGE.format(change);
+        boolean whole = wholeCurrency(currency, change);
+        if (direction(change) == 0) {
+            return whole ? "0" : "0.00";
+        }
+        return whole ? CHANGE_WHOLE.format(change) : CHANGE.format(change);
     }
 
     static String percentText(double pct) {
@@ -1004,8 +1028,8 @@ public final class QuotePanel extends JPanel {
                         return errors.containsKey(s) ? errors.get(s) : (zh != null ? zh : "讀取中…");
                     }
                     return displayName(s, d.name);
-                case 2: return d == null || Double.isNaN(d.price) ? "—" : PRICE.format(d.price);
-                case 3: return d == null ? "—" : changeText(d.change());
+                case 2: return d == null ? "—" : priceText(d.price, d.currency);
+                case 3: return d == null ? "—" : changeText(d.change(), d.currency);
                 case 4: return d == null ? "—" : percentText(d.changePercent());
                 default: return timeText(d, clock.getAsLong());
             }
