@@ -86,6 +86,10 @@ public class AnimeShellNavTest {
                     shell, MouseEvent.MOUSE_MOVED, 0, 0,
                     box.x + box.width / 2, box.y + box.height / 2,
                     0, false);
+            if (navId == shell.toolsNavIdForTests()) {
+                assertTrue("工具格的提示列出工具頁的外掛", shell.getToolTipText(event).startsWith("工具："));
+                continue;
+            }
             assertEquals(AnimeShell.navTooltip(navId), shell.getToolTipText(event));
         }
     }
@@ -149,12 +153,12 @@ public class AnimeShellNavTest {
         }
         AnimeShell shell = pinCore(new AnimeShell(null, tabs));
         shell.setCheckInUiVisible(false);
-        assertEquals(4, shell.visibleNavSlotCountForTests());
+        assertEquals(5, shell.visibleNavSlotCountForTests());
         assertEquals("好友傳檔", AnimeShell.navLabel(shell.navIdForSlotForTests(1)));
         shell.openTab(0);
         assertTrue(shell.isHoldingHome());
         shell.setCheckInUiVisible(true);
-        assertEquals(5, shell.visibleNavSlotCountForTests());
+        assertEquals(6, shell.visibleNavSlotCountForTests());
     }
 
     @Test
@@ -164,12 +168,12 @@ public class AnimeShellNavTest {
             tabs.addTab("", new javax.swing.JPanel());
         }
         AnimeShell shell = pinCore(new AnimeShell(null, tabs));
-        assertEquals(5, shell.visibleNavSlotCountForTests());
-        assertEquals("日誌", AnimeShell.navLabel(shell.navIdForSlotForTests(3)));
-        assertEquals("設定", AnimeShell.navLabel(shell.navIdForSlotForTests(4)));
+        assertEquals(6, shell.visibleNavSlotCountForTests());
+        assertEquals("日誌", shell.navLabelForSlotForTests(4));
+        assertEquals("設定", shell.navLabelForSlotForTests(5));
         for (int slot = 0; slot < shell.visibleNavSlotCountForTests(); slot++) {
             assertFalse("album must not appear as a bottom nav tab",
-                    "相簿".equals(AnimeShell.navLabel(shell.navIdForSlotForTests(slot))));
+                    "相簿".equals(shell.navLabelForSlotForTests(slot)));
         }
     }
 
@@ -184,8 +188,7 @@ public class AnimeShellNavTest {
             int slots = shell.visibleNavSlotCountForTests();
             int slotW = Math.max(36, ShellDimensions.MIN_WIDTH / slots);
             for (int slot = 0; slot < slots; slot++) {
-                int navId = shell.navIdForSlotForTests(slot);
-                assertTrue(fm.stringWidth(AnimeShell.navLabel(navId)) <= slotW);
+                assertTrue(fm.stringWidth(shell.navLabelForSlotForTests(slot)) <= slotW);
             }
         } finally {
             g.dispose();

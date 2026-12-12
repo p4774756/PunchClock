@@ -25,7 +25,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
-/** #1676 所有外掛預設收在「工具」頁；在「設定 → 外掛」勾「放底部列」才直接出現在底部列。 */
+/** #1676／#1785 所有外掛一律列在「工具」頁；在卡片上按小釘選鈕才多一個底部列入口（工具頁仍保留）。 */
 public class AnimeShellPinnedNavTest {
 
     private static final String TW_ID = "taiwan-id";
@@ -84,8 +84,8 @@ public class AnimeShellPinnedNavTest {
 
             shell.setPinnedPluginIds(Set.of(QUOTE));
             assertEquals("首頁,行情,工具,日誌,設定", shell.navLabelsForTests());
-            assertFalse("不重複顯示在工具頁", shell.launcherItemIdsForTests().contains(QUOTE));
-            assertEquals(4, shell.toolsPanelForTests().cardCountForTests());
+            assertTrue("釘選後仍留在工具頁（#1785）", shell.launcherItemIdsForTests().contains(QUOTE));
+            assertEquals(5, shell.toolsPanelForTests().cardCountForTests());
 
             click(shell, 1);
             assertFalse(shell.isHoldingHome());
@@ -147,24 +147,27 @@ public class AnimeShellPinnedNavTest {
     }
 
     @Test
-    public void toolsTabHidesWhenEveryEnabledPluginIsPinned() throws Exception {
+    public void toolsTabStaysWhenEveryEnabledPluginIsPinnedAndHidesOnlyWhenNoneEnabled() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             JTabbedPane tabs = new JTabbedPane();
             AnimeShell shell = newShell(tabs);
             int withTools = tabs.getTabCount();
             shell.setPinnedPluginIds(Set.of(PluginIds.SCHEDULE, PluginIds.PEER_TRANSFER, TW_ID, QUOTE, GIT));
-            assertEquals("首頁,定時,好友傳檔,身分證,行情,Git,日誌,設定", shell.navLabelsForTests());
-            assertEquals(withTools - 1, tabs.getTabCount());
-            assertEquals(-1, shell.toolsTabIndexForTests());
+            assertEquals("全部釘上去，工具頁仍是完整總覽", "首頁,定時,好友傳檔,身分證,行情,Git,工具,日誌,設定",
+                    shell.navLabelsForTests());
+            assertEquals(withTools, tabs.getTabCount());
+            assertEquals(5, shell.toolsPanelForTests().cardCountForTests());
 
-            // 取消其中一個 → 工具回來
+            // 取消其中一個 → 底部列少一格，工具頁卡片數不變
             shell.setPinnedPluginIds(Set.of(PluginIds.SCHEDULE, PluginIds.PEER_TRANSFER, TW_ID, QUOTE));
             assertEquals("首頁,定時,好友傳檔,身分證,行情,工具,日誌,設定", shell.navLabelsForTests());
             assertEquals(withTools, tabs.getTabCount());
+            assertEquals(5, shell.toolsPanelForTests().cardCountForTests());
 
-            // 沒被釘的外掛被停用，也算「全部都釘了」
-            shell.setHiddenPluginIds(Set.of(GIT));
-            assertEquals("首頁,定時,好友傳檔,身分證,行情,日誌,設定", shell.navLabelsForTests());
+            // 全部外掛都停用 → 工具頁才消失
+            shell.setHiddenPluginIds(Set.of(PluginIds.SCHEDULE, PluginIds.PEER_TRANSFER, TW_ID, QUOTE, GIT));
+            assertEquals("首頁,日誌,設定", shell.navLabelsForTests());
+            assertEquals(-1, shell.toolsTabIndexForTests());
         });
     }
 
@@ -265,7 +268,7 @@ public class AnimeShellPinnedNavTest {
                 shell.setSize(width, ShellDimensions.DEFAULT_HEIGHT);
                 shell.doLayout();
                 int slots = shell.visibleNavSlotCountForTests();
-                assertEquals("首頁+8 個外掛+日誌+設定", 11, slots);
+                assertEquals("首頁+8 個外掛+工具+日誌+設定", 12, slots);
                 int covered = 0;
                 Rectangle previous = null;
                 for (int slot = 0; slot < slots; slot++) {

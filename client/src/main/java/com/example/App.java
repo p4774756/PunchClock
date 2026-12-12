@@ -120,7 +120,7 @@ public class App extends JFrame {
     /** #1676 使用者釘選了的外掛 id（預設空：全部收在「工具」頁）。 */
     private final Set<String> pinnedNavPluginIds = new LinkedHashSet<>();
     private PluginContext pluginContext;
-    /** #1748 「設定 → 外掛」的掃描、更新、安裝、移除、釘選與重啟提示。 */
+    /** #1748 「設定 → 外掛」的掃描、更新、安裝、移除與重啟提示（釘選改在「工具」頁卡片，#1785）。 */
     private PluginLifecycleController pluginLifecycle;
     private boolean serverHistoryMenuBound;
     private boolean clientIdHistoryMenuBound;
@@ -649,6 +649,7 @@ public class App extends JFrame {
         shell.setHiddenPluginIds(hiddenNavIds());
         shell.setPinnedPluginIds(pinnedNavPluginIds);
         shell.setManagePluginsHandler(this::showPluginSettings);
+        shell.setPinToggleHandler(pluginLifecycle::onPinToggled);
         shell.setHomeActions(new AnimeShell.HomeActions() {
             @Override
             public HomeBrief read() {
@@ -970,9 +971,6 @@ public class App extends JFrame {
         pinnedNavPluginIds.clear();
         if (config != null && config.pinnedNavPluginIds != null) {
             pinnedNavPluginIds.addAll(config.pinnedNavPluginIds);
-        }
-        if (serverRefs.pluginSettingsPanel != null) {
-            serverRefs.pluginSettingsPanel.setPinnedPluginIds(pinnedNavPluginIds);
         }
         pluginPreferencesApplied = true;
         if (serverRefs.pluginSettingsPanel != null) {
@@ -1488,7 +1486,7 @@ public class App extends JFrame {
     }
 
     /**
-     * #1751 外掛設定頁的勾選／釘選：在 EDT 擷取設定（讀畫面元件），寫檔丟到外掛背景執行緒。
+     * #1751 外掛設定頁的勾選與「工具」頁的釘選：在 EDT 擷取設定（讀畫面元件），寫檔丟到外掛背景執行緒。
      * 寫入有序號，比較舊的快照不會蓋掉之後在 EDT 同步寫的新設定。
      */
     void saveCloudConfigInBackground() {

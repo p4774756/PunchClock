@@ -101,9 +101,9 @@ public class Issue1728PluginCategoryFilterTest {
         PluginSettingsPanel p = panel();
         SwingUtilities.invokeAndWait(() -> {
             p.filterButtonFor(PluginCategory.GAMES).doClick();
-            // 被收合的外掛仍可查到開關與釘選鈕，狀態不受影響
+            // 被收合的外掛仍可查到開關，狀態不受影響
             assertNotNull(p.switchFor("quote"));
-            assertNotNull(p.pinButtonFor("bbs"));
+            assertNotNull(p.switchFor("bbs"));
             p.setPluginEnabled("quote", false);
             assertFalse(p.switchFor("quote").isSelected());
             p.filterButtonFor(null).doClick();

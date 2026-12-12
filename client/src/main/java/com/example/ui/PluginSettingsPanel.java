@@ -37,14 +37,6 @@ public final class PluginSettingsPanel extends JPanel {
     private final Font mainFont;
     private final Font boldFont;
     private final Map<String, CandyCheckBox> switches = new LinkedHashMap<>();
-    /** #1676／#1706 每個有分頁的外掛列上、「移除」旁的「釘選」切換鈕（預設不釘選：外掛收在「工具」頁）。 */
-    private final Map<String, CandyButton> pinButtons = new LinkedHashMap<>();
-    private final java.util.Set<String> pinnedIds = new java.util.LinkedHashSet<>();
-    private BiConsumer<String, Boolean> onPin = (id, pinned) -> { };
-    static final String PIN_LABEL = "釘選";
-    static final String PINNED_LABEL = "已釘選";
-    static final String PIN_TIP = "釘選到底部導覽列（不釘選則收在「工具」頁）";
-    static final String UNPIN_TIP = "取消釘選底部導覽列（改收在「工具」頁）";
     private final Map<String, JLabel> versionLabels = new LinkedHashMap<>();
     private final Map<String, String> externalVersions = new LinkedHashMap<>();
     private final Map<String, Long> externalSizes = new LinkedHashMap<>();
@@ -286,7 +278,6 @@ public final class PluginSettingsPanel extends JPanel {
     private void rebuildCatalog(List<PluginCatalog.Row> catalog, BiConsumer<String, Boolean> onToggle) {
         this.onToggle = onToggle == null ? (id, enabled) -> { } : onToggle;
         switches.clear();
-        pinButtons.clear();
         versionLabels.clear();
         removeButtons.clear();
         relaunchButtons.clear();
@@ -714,7 +705,6 @@ public final class PluginSettingsPanel extends JPanel {
         if (toggle != null && toggle.isSelected() != enabled) {
             toggle.setSelected(enabled);
         }
-        setPinEnabled(id, enabled);
     }
 
     /**
@@ -997,7 +987,6 @@ public final class PluginSettingsPanel extends JPanel {
             box.setToolTipText((description == null || description.isBlank() ? name : description)
                     + "（" + TOGGLE_TIP + "）");
             box.addActionListener(e -> {
-                setPinEnabled(id, box.isSelected());
                 onToggle.accept(id, box.isSelected());
             });
             switches.put(id, box);
@@ -1013,82 +1002,10 @@ public final class PluginSettingsPanel extends JPanel {
         remove.addActionListener(e -> toggleRemoval(id));
         remove.setVisible(externalVersions.containsKey(id));
         removeButtons.put(id, remove);
-        CandyButton pin = background ? null : pinButton(id, name, toggle == null || toggle.isSelected());
         relaunchButton(id);
-        JPanel buttonCell = buildButtonCell(id, updateButton(id), pin, moreButton(id, name));
+        JPanel buttonCell = buildButtonCell(id, updateButton(id), moreButton(id, name));
 
         return finishRow(id, nameCell, versionText(id), buttonCell, description);
-    }
-
-    /**
-     * #1706 「釘選」切換鈕：在「移除」旁邊，未釘選是一般凸起、已釘選是凹下去的「已釘選」。
-     * 外掛本身被取消勾選（停用）時跟著灰掉。
-     */
-    private CandyButton pinButton(String id, String name, boolean pluginEnabled) {
-        CandyButton button = new CandyButton(PIN_LABEL, CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
-        button.setFont(UiFonts.chinesePlain(11));
-        button.setFocusable(false);
-        button.setName("pluginPin-" + id);
-        // 兩種字樣寬度不同，按下後按鈕不跳寬
-        button.setWidthTextHint(PINNED_LABEL);
-        button.addActionListener(e -> {
-            boolean pinned = !pinnedIds.contains(id);
-            if (pinned) {
-                pinnedIds.add(id);
-            } else {
-                pinnedIds.remove(id);
-            }
-            applyPinState(button, name, pinned);
-            onPin.accept(id, pinned);
-        });
-        applyPinState(button, name, pinnedIds.contains(id));
-        button.setEnabled(pluginEnabled);
-        pinButtons.put(id, button);
-        return button;
-    }
-
-    private static void applyPinState(CandyButton button, String name, boolean pinned) {
-        button.setText(pinned ? PINNED_LABEL : PIN_LABEL);
-        button.setSunken(pinned);
-        button.setToolTipText(pinned ? UNPIN_TIP : PIN_TIP);
-        button.getAccessibleContext().setAccessibleName((pinned ? PINNED_LABEL : PIN_LABEL) + " " + name);
-    }
-
-    private void setPinEnabled(String id, boolean enabled) {
-        CandyButton button = pinButtons.get(id);
-        if (button != null && button.isEnabled() != enabled) {
-            button.setEnabled(enabled);
-            button.repaint();
-        }
-    }
-
-    /** #1676 同步「釘選」狀態（不觸發回呼）；重建清單後仍會套用。 */
-    public void setPinnedPluginIds(java.util.Collection<String> ids) {
-        pinnedIds.clear();
-        if (ids != null) {
-            pinnedIds.addAll(ids);
-        }
-        for (Map.Entry<String, CandyButton> entry : pinButtons.entrySet()) {
-            boolean pinned = pinnedIds.contains(entry.getKey());
-            if (entry.getValue().isSunken() != pinned) {
-                applyPinState(entry.getValue(), entry.getKey(), pinned);
-            }
-        }
-    }
-
-    /** 按下「釘選」或「已釘選」時呼叫（外掛 id、是否釘選到底部列）。 */
-    public void setPinHandler(BiConsumer<String, Boolean> handler) {
-        this.onPin = handler == null ? (id, pinned) -> { } : handler;
-    }
-
-    public CandyButton pinButtonFor(String id) {
-        return pinButtons.get(id);
-    }
-
-    /** 這個外掛目前是否釘選到底部列（沒有釘選鈕的外掛一律 false）。 */
-    public boolean isPinned(String id) {
-        CandyButton button = pinButtons.get(id);
-        return button != null && button.isSunken();
     }
 
     private JPanel buildCatalogRow(PluginCatalog.Row row) {
