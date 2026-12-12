@@ -11,8 +11,19 @@ final class Site {
     final String url;
     final AnsiParser.Encoding encoding;
     final boolean builtIn;
+    /** 自動登入帳號（代號）；空字串代表不自動登入（#1780）。 */
+    final String loginUser;
+    /** 自動登入密碼（選填，只存在本機設定檔，絕不寫入日誌）。 */
+    final String loginPass;
 
     Site(String id, String name, String url, AnsiParser.Encoding encoding, boolean builtIn) {
+        this(id, name, url, encoding, builtIn, "", "");
+    }
+
+    Site(String id, String name, String url, AnsiParser.Encoding encoding, boolean builtIn,
+            String loginUser, String loginPass) {
+        this.loginUser = loginUser == null ? "" : loginUser.trim();
+        this.loginPass = loginPass == null ? "" : loginPass;
         this.id = id;
         this.name = name;
         this.url = url;
@@ -22,6 +33,10 @@ final class Site {
 
     boolean isTelnet() {
         return url.toLowerCase(Locale.ROOT).startsWith("telnet://");
+    }
+
+    boolean hasAutoLogin() {
+        return !loginUser.isEmpty();
     }
 
     @Override
@@ -34,6 +49,25 @@ final class Site {
      *
      * @return 錯誤訊息；沒問題回傳 {@code null}
      */
+    static final int MAX_LOGIN_LEN = 64;
+
+    /** 檢查自動登入欄位：長度上限、不可含換行（避免一次送出多行）。 */
+    static String validateLogin(String user, String pass) {
+        String u = user == null ? "" : user.trim();
+        String p = pass == null ? "" : pass;
+        if (u.length() > MAX_LOGIN_LEN || p.length() > MAX_LOGIN_LEN) {
+            return "自動登入帳號與密碼最多 " + MAX_LOGIN_LEN + " 個字";
+        }
+        if (hasLineBreak(u) || hasLineBreak(p)) {
+            return "自動登入帳號與密碼不能換行";
+        }
+        return null;
+    }
+
+    private static boolean hasLineBreak(String s) {
+        return s.indexOf('\n') >= 0 || s.indexOf('\r') >= 0;
+    }
+
     static String validate(String name, String url) {
         if (name == null || name.trim().isEmpty()) {
             return "請輸入站台名稱";
