@@ -28,6 +28,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -44,6 +45,8 @@ public class PeerMessageReliabilityTest {
 
     private static final String TOKEN = "punchclock-dev-secret";
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(5);
+    /** burst 測試同時在途的請求上限（遠大於一般同時連線數，仍會與收件端 drain 交錯，但不會灌爆連線佇列）。 */
+    private static final int BURST_MAX_IN_FLIGHT = 24;
 
     enum SendStatus { OK, NON_200, TIMEOUT, ERROR }
 
@@ -108,10 +111,18 @@ public class PeerMessageReliabilityTest {
         heartbeat("bob", null);
         Inbox bob = new Inbox("bob", null).start();
         Ledger ledger = new Ledger();
+        // 同時在途的請求數有上限：300 則一次全開會同時建 300 條連線，Windows 的 listen backlog 滿了就直接
+        // 連線失敗（例外），那是測試端的連線風暴，不是伺服器掉訊息。用 Semaphore 明確限制，其餘照樣彼此交錯。
+        Semaphore inFlight = new Semaphore(BURST_MAX_IN_FLIGHT);
         List<CompletableFuture<Void>> jobs = new ArrayList<>();
         for (int i = 0; i < 300; i++) {
             String text = "burst-" + i;
-            jobs.add(sendAsync("alice", "bob", text).thenAccept(status -> ledger.record("alice", text, status)));
+            if (!inFlight.tryAcquire(30, TimeUnit.SECONDS)) {
+                fail("等不到空位送第 " + i + " 則，伺服器沒有回應");
+            }
+            jobs.add(sendAsync("alice", "bob", text)
+                    .whenComplete((status, ex) -> inFlight.release())
+                    .thenAccept(status -> ledger.record("alice", text, status)));
         }
         CompletableFuture.allOf(jobs.toArray(new CompletableFuture[0])).get(40, TimeUnit.SECONDS);
         // 300 則同時發出，彼此沒有先後關係，只驗不遺失、不重複

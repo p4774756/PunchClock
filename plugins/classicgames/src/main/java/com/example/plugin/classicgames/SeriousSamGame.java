@@ -66,6 +66,7 @@ final class SeriousSamGame implements NativeGameDescriptor {
         Map<String, String> m = new LinkedHashMap<>();
         m.put("libSDL2-2.0.0.dylib", "SDL2");
         m.put("libogg.0.dylib", "libogg");
+        m.put("libvorbis.0.dylib", "libvorbis");
         m.put("libvorbisfile.3.dylib", "libvorbis");
         MAC_LIBS = Collections.unmodifiableMap(m);
     }
@@ -76,6 +77,15 @@ final class SeriousSamGame implements NativeGameDescriptor {
     static final List<Path> DEFAULT_LIB_DIRS = List.of(Paths.get("/usr/local/lib"),
             Paths.get("/usr/local/opt/sdl2/lib"), Paths.get("/usr/local/opt/libogg/lib"),
             Paths.get("/usr/local/opt/libvorbis/lib"), Paths.get("/opt/homebrew/lib"));
+
+    /** 引擎找 OGG 音樂用的名字（沒有它音樂載入失敗）；macOS 啟動前若 Bin/ 裡沒有就連到 Homebrew 的 libvorbisfile。 */
+    static final String VORBISFILE_LINK = "libvorbisfile.dylib";
+    /** 連結來源，依序找：無版本號的 libvorbisfile.dylib、libvorbisfile.3.dylib。 */
+    static final List<String> VORBISFILE_SOURCES = List.of("libvorbisfile.dylib", "libvorbisfile.3.dylib");
+
+    /** 遊戲資料裡一定要有的關卡資料夾；只有 .gro 沒有它，進關卡才會出現 Cannot open file。 */
+    static final String LEVELS_DIR = "Levels";
+    static final String LEVELS_SAMPLE = "01_Hatshepsut.wld";
 
     private final List<Path> libDirs;
 
@@ -104,7 +114,7 @@ final class SeriousSamGame implements NativeGameDescriptor {
 
     @Override
     public String summary() {
-        return "開源引擎，支援第一次與第二次遭遇，需要原版遊戲資料夾（.gro）";
+        return "開源引擎，支援第一次與第二次遭遇，需要完整的原版遊戲資料夾（.gro 與 Levels 等）";
     }
 
     @Override
@@ -266,6 +276,10 @@ final class SeriousSamGame implements NativeGameDescriptor {
             return DataCheck.fail("缺少" + variantLabel(variant) + "的 " + String.join("、", missing)
                     + (TFE.equals(pref) || TSE.equals(pref) ? "（或把「版本」改回自動判斷）" : ""));
         }
+        String levelsProblem = checkLevels(data, variant);
+        if (levelsProblem != null) {
+            return DataCheck.fail(levelsProblem);
+        }
         int extra = 0;
         for (String o : optional) {
             if (files.containsKey(o.toLowerCase(Locale.ROOT))) {
@@ -274,6 +288,46 @@ final class SeriousSamGame implements NativeGameDescriptor {
         }
         String msg = variantLabel(variant) + "資料（" + (required.size() + extra) + " 個 .gro）";
         return DataCheck.ok(variant, msg);
+    }
+
+    /**
+     * 引擎進關卡時直接讀資料夾裡的 {@code Levels/*.wld}（{@code +cdpath} 指到的那層），只放 .gro 會在進關卡時才
+     * 報 Cannot open file。有 {@code Levels/01_Hatshepsut.wld}，或 {@code Levels/} 底下有任何 .wld 就算過；
+     * 資料夾名稱不分大小寫。缺的話回傳要顯示給使用者的說明，沒問題回傳 null。
+     */
+    static String checkLevels(Path data, String variant) {
+        Path levels = findDirIgnoreCase(data, LEVELS_DIR);
+        if (levels != null && hasWld(levels)) {
+            return null;
+        }
+        String what = variantLabel(variant);
+        return levels == null
+                ? "有 " + what + "的 .gro，但缺少 Levels 資料夾（要有 " + LEVELS_SAMPLE + " 這類 .wld 關卡檔）。"
+                        + "請從 GOG 安裝檔完整解壓，把 Levels、Scripts、Data 等資料夾連同 .gro 放在同一個資料夾，再重新選擇"
+                : "Levels 資料夾裡沒有 .wld 關卡檔（應有 " + LEVELS_SAMPLE + " 這類檔案）。"
+                        + "請從 GOG 安裝檔完整解壓，把 Levels、Scripts、Data 等資料夾連同 .gro 放在同一個資料夾，再重新選擇";
+    }
+
+    private static Path findDirIgnoreCase(Path dir, String name) {
+        try (DirectoryStream<Path> ds = Files.newDirectoryStream(dir)) {
+            for (Path p : ds) {
+                if (Files.isDirectory(p) && p.getFileName().toString().equalsIgnoreCase(name)) {
+                    return p;
+                }
+            }
+        } catch (IOException ignored) {
+            // 讀不到就當作沒有
+        }
+        return null;
+    }
+
+    private static boolean hasWld(Path levels) {
+        try (java.util.stream.Stream<Path> walk = Files.walk(levels, 3)) {
+            return walk.anyMatch(p -> Files.isRegularFile(p)
+                    && p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".wld"));
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
     }
 
     /** 資料夾第一層的檔案：小寫檔名 → 路徑。 */
@@ -302,8 +356,10 @@ final class SeriousSamGame implements NativeGameDescriptor {
     }
 
     /**
-     * macOS：引擎連結 Homebrew 的 SDL2，音樂要 libogg／libvorbis。先用 {@code otool -L} 看執行檔與 libEngine 實際要哪些
-     * 非系統函式庫，再到常見位置找；otool 不在（沒裝 Xcode 指令列工具）時直接檢查這三個。缺的話擋下並提示 brew 指令。
+     * macOS：引擎連結 Homebrew 的 SDL2，音樂要 libogg／libvorbis／libvorbisfile。先用 {@code otool -L} 看執行檔與 libEngine
+     * 實際要哪些非系統函式庫，再依序到外掛資料夾、引擎 {@code Bin/}、{@code /usr/local/lib}、{@code /opt/homebrew/lib}
+     * 等位置找；otool 不在（沒裝 Xcode 指令列工具）時直接檢查 {@link #MAC_LIBS} 這幾個。缺的話在啟動前擋下，
+     * 列出缺的檔案、找過的位置和 brew 指令，不讓遊戲無聲閃退。
      */
     @Override
     public List<String> preflight(LaunchContext ctx, CommandRunner runner) {
@@ -311,6 +367,7 @@ final class SeriousSamGame implements NativeGameDescriptor {
             return Collections.emptyList();
         }
         Path exe = executableFor(ctx);
+        List<Path> dirs = libSearchDirs(ctx);
         Set<String> missing = new LinkedHashSet<>();
         if (exe != null) {
             for (Path bin : new Path[] {exe, exe.resolveSibling("libEngine.dylib")}) {
@@ -318,21 +375,31 @@ final class SeriousSamGame implements NativeGameDescriptor {
                     continue;
                 }
                 for (String dep : linkedLibraries(bin, runner)) {
-                    if (!libraryPresent(dep)) {
+                    String name = Paths.get(dep).getFileName().toString();
+                    if (!MAC_LIBS.containsKey(name) && !Files.isRegularFile(Paths.get(dep))
+                            && findLibrary(name, dirs) == null) {
                         missing.add(libName(dep));
                     }
                 }
             }
         }
         for (Map.Entry<String, String> e : MAC_LIBS.entrySet()) {
-            if (findLibrary(e.getKey()) == null) {
-                missing.add(e.getValue());
+            if (findLibrary(e.getKey(), dirs) == null) {
+                missing.add(e.getKey() + "（" + e.getValue() + "）");
             }
         }
         if (missing.isEmpty()) {
             return Collections.emptyList();
         }
-        return List.of("缺少 macOS 函式庫 " + String.join("、", missing) + "，請先在「終端機」執行：" + BREW_HINT);
+        StringBuilder searched = new StringBuilder();
+        for (Path d : dirs) {
+            if (searched.length() > 0) {
+                searched.append("、");
+            }
+            searched.append(d);
+        }
+        return List.of("缺少 macOS 函式庫：" + String.join("、", missing) + "。已找過：" + searched
+                + "。請先在「終端機」執行：" + BREW_HINT + "，裝好後再按啟動");
     }
 
     /** {@code otool -L} 列出的非系統、非 @rpath 函式庫（絕對路徑）；otool 不能用時回傳空清單。 */
@@ -358,18 +425,98 @@ final class SeriousSamGame implements NativeGameDescriptor {
         return out;
     }
 
-    private boolean libraryPresent(String path) {
-        return Files.isRegularFile(Paths.get(path)) || findLibrary(Paths.get(path).getFileName().toString()) != null;
+    /**
+     * 找函式庫的位置，依序：外掛資料夾（遊戲資料夾與它的 lib/）、引擎 {@code Bin/}、{@code /usr/local/lib}、
+     * {@code /opt/homebrew/lib}（含各套件的 opt 資料夾）。
+     */
+    List<Path> libSearchDirs(LaunchContext ctx) {
+        Set<Path> out = new LinkedHashSet<>();
+        if (ctx.gameHome != null) {
+            out.add(ctx.gameHome.toAbsolutePath());
+            out.add(ctx.gameHome.toAbsolutePath().resolve("lib"));
+        }
+        Path bin = binDirOf(ctx);
+        if (bin != null) {
+            out.add(bin);
+        }
+        out.addAll(libDirs);
+        return new ArrayList<>(out);
     }
 
-    Path findLibrary(String fileName) {
-        for (Path d : libDirs) {
+    private static Path binDirOf(LaunchContext ctx) {
+        Path exe = executableFor(ctx);
+        if (exe == null) {
+            exe = ctx.executable;
+        }
+        return exe == null ? null : exe.toAbsolutePath().getParent();
+    }
+
+    static Path findLibrary(String fileName, List<Path> dirs) {
+        for (Path d : dirs) {
             Path p = d.resolve(fileName);
             if (Files.isRegularFile(p)) {
                 return p;
             }
         }
         return null;
+    }
+
+    /** 這些位置裡「有任何一個引擎要的函式庫」的資料夾（不含引擎自己的 Bin/，那個本來就會加進去）。 */
+    private List<Path> libraryHomes(LaunchContext ctx) {
+        Path bin = binDirOf(ctx);
+        List<Path> out = new ArrayList<>();
+        for (Path d : libSearchDirs(ctx)) {
+            if (d.equals(bin) || !Files.isDirectory(d)) {
+                continue;
+            }
+            boolean has = false;
+            for (String n : MAC_LIBS.keySet()) {
+                has |= Files.isRegularFile(d.resolve(n));
+            }
+            for (String n : VORBISFILE_SOURCES) {
+                has |= Files.isRegularFile(d.resolve(n));
+            }
+            if (has) {
+                out.add(d);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * macOS：引擎載入 OGG 音樂時找的是無版本號的 {@code libvorbisfile.dylib}。{@code Bin/} 裡沒有的話，連到找到的
+     * libvorbisfile（先找 {@code libvorbisfile.dylib}，再找 {@code libvorbisfile.3.dylib}）。連不起來不擋啟動，只是沒音樂。
+     */
+    private void linkVorbisfile(LaunchContext ctx, Path root) {
+        Path bin = root.resolve("Bin");
+        Path link = bin.resolve(VORBISFILE_LINK);
+        if (Files.exists(link)) {
+            return;
+        }
+        Path target = null;
+        for (Path d : libSearchDirs(ctx)) {
+            for (String n : VORBISFILE_SOURCES) {
+                Path c = d.resolve(n);
+                if (Files.isRegularFile(c) && !c.toAbsolutePath().equals(link.toAbsolutePath())) {
+                    target = c;
+                    break;
+                }
+            }
+            if (target != null) {
+                break;
+            }
+        }
+        if (target == null) {
+            return;
+        }
+        try {
+            if (Files.isSymbolicLink(link)) {
+                Files.delete(link); // 之前連到已經不在的檔案
+            }
+            Files.createSymbolicLink(link, target.toAbsolutePath());
+        } catch (IOException | UnsupportedOperationException | SecurityException e) {
+            // 連不起來就算了，遊戲照樣啟動
+        }
     }
 
     private static String libName(String path) {
@@ -413,7 +560,7 @@ final class SeriousSamGame implements NativeGameDescriptor {
         Files.createDirectories(root.resolve("SaveGame"));
         Path marker = root.resolve(MUTED_MARKER);
         StringBuilder sb = new StringBuilder();
-        sb.append("// SysHelper 經典遊戲：每次啟動前自動產生\n");
+        sb.append("// SysHelper 重裝武力：每次啟動前自動產生\n");
         sb.append("sam_bFullScreen = ").append(ctx.windowed ? "0" : "1").append(";\n");
         if (ctx.muted) {
             sb.append("snd_fSoundVolume = 0.0;\n");
@@ -428,6 +575,9 @@ final class SeriousSamGame implements NativeGameDescriptor {
         Path scripts = root.resolve("Scripts");
         Files.createDirectories(scripts);
         Files.write(scripts.resolve(LAUNCH_SCRIPT), sb.toString().getBytes(StandardCharsets.UTF_8));
+        if (ctx.platform.isMac()) {
+            linkVorbisfile(ctx, root);
+        }
     }
 
     @Override
@@ -472,6 +622,9 @@ final class SeriousSamGame implements NativeGameDescriptor {
         primary.add(bin.toString());
         for (Path d : dylibSubdirs(bin)) {
             primary.add(d.toString());
+        }
+        for (Path d : libraryHomes(ctx)) {
+            primary.add(d.toString()); // 外掛資料夾或 Homebrew 位置有引擎要的函式庫就一起帶上
         }
         addPathList(primary, env.get("DYLD_LIBRARY_PATH"));
 

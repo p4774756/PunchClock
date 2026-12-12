@@ -117,9 +117,46 @@ public class SeriousSamGameTest {
         Path dir = tmp.newFolder("upper").toPath();
         TestSupport.gro(dir.resolve("SE1_00.GRO"));
         TestSupport.gro(dir.resolve("se1_00_levels.gro"));
+        Files.createDirectories(dir.resolve("LEVELS"));
+        Files.write(dir.resolve("LEVELS/Some.WLD"), new byte[] {1});
         DataCheck c = g.checkData(dir, "auto");
         assertTrue(c.toString(), c.ok);
         assertEquals("tse", c.variant);
+    }
+
+    @Test
+    public void groWithoutLevelsFolderTellsUserToExtractFully() throws Exception {
+        for (String variant : new String[] {"tfe", "tse"}) {
+            Path dir = TestSupport.samData(tmp.newFolder("nolevels-" + variant).toPath(), variant);
+            TestSupport.deleteTree(dir.resolve("Levels"));
+            DataCheck c = g.checkData(dir, "auto");
+            assertFalse(c.toString(), c.ok);
+            assertTrue(c.message, c.message.contains("缺少 Levels 資料夾") && c.message.contains("01_Hatshepsut.wld")
+                    && c.message.contains("GOG") && c.message.contains("Scripts") && c.message.contains("Data"));
+            assertFalse("不能用到打卡字樣", c.message.contains("打卡"));
+        }
+    }
+
+    @Test
+    public void emptyLevelsFolderIsRejectedButAnyWldPasses() throws Exception {
+        Path dir = TestSupport.samData(tmp.newFolder("emptylevels").toPath(), "tfe");
+        Files.delete(dir.resolve("Levels/01_Hatshepsut.wld"));
+        DataCheck empty = g.checkData(dir, "auto");
+        assertFalse(empty.ok);
+        assertTrue(empty.message, empty.message.contains("Levels 資料夾裡沒有 .wld"));
+        Files.write(dir.resolve("Levels/Sub.txt"), new byte[] {1});
+        assertFalse("非 .wld 不算", g.checkData(dir, "auto").ok);
+        Files.write(dir.resolve("Levels/Other_Level.wld"), new byte[] {1});
+        assertTrue("Levels 下有別的 .wld 就算過", g.checkData(dir, "auto").ok);
+    }
+
+    @Test
+    public void levelsFolderIsCheckedForSelectedVariantToo() throws Exception {
+        Path dir = TestSupport.samData(tmp.newFolder("tseonly").toPath(), "tse");
+        TestSupport.deleteTree(dir.resolve("Levels"));
+        DataCheck c = g.checkData(dir, "tse");
+        assertFalse(c.ok);
+        assertTrue(c.message, c.message.contains("第二次遭遇") && c.message.contains("Levels"));
     }
 
     // ---- 啟動 ----
@@ -308,6 +345,134 @@ public class SeriousSamGameTest {
         List<String> problems = new SeriousSamGame(List.of(lib)).preflight(c, runner);
         assertEquals(1, problems.size());
         assertTrue(problems.get(0), problems.get(0).contains("libz-ng.2.dylib"));
+    }
+
+    /** Windows 一般帳號建不了符號連結，那邊略過連結測試。 */
+    private void assumeSymlinks() throws IOException {
+        Path probe = tmp.newFolder("symlink-probe").toPath();
+        Path target = probe.resolve("t");
+        Files.write(target, new byte[] {1});
+        try {
+            Files.createSymbolicLink(probe.resolve("l"), target);
+        } catch (IOException | UnsupportedOperationException | SecurityException e) {
+            org.junit.Assume.assumeNoException(e);
+        }
+    }
+
+    private static void touch(Path p) throws IOException {
+        Files.createDirectories(p.getParent());
+        Files.write(p, new byte[] {1});
+    }
+
+    @Test
+    public void macPreflightListsEveryMissingFileAndWhereItLooked() throws Exception {
+        Path home = tmp.newFolder("home").toPath();
+        LaunchContext c = ctx(Platform.MAC_X64, home, tmp.getRoot().toPath(), "tfe", true, true);
+        Path lib = tmp.newFolder("only-sdl").toPath();
+        touch(lib.resolve("libSDL2-2.0.0.dylib"));
+        List<String> problems = new SeriousSamGame(List.of(lib)).preflight(c, new TestSupport.FakeRunner());
+        assertEquals(1, problems.size());
+        String p = problems.get(0);
+        assertFalse(p, p.contains("libSDL2-2.0.0.dylib"));
+        assertTrue(p, p.contains("libogg.0.dylib") && p.contains("libvorbis.0.dylib")
+                && p.contains("libvorbisfile.3.dylib"));
+        assertTrue("列出找過的位置", p.contains(lib.toString()) && p.contains(home.toString())
+                && p.contains("Bin"));
+        assertTrue(p, p.contains("brew install sdl2 libogg libvorbis"));
+
+        Path none = tmp.newFolder("none").toPath();
+        String all = new SeriousSamGame(List.of(none)).preflight(c, new TestSupport.FakeRunner()).get(0);
+        assertTrue(all, all.contains("libSDL2-2.0.0.dylib（SDL2）"));
+    }
+
+    @Test
+    public void macPreflightFindsLibrariesInPluginFolderOrBin() throws Exception {
+        Path home = tmp.newFolder("home").toPath();
+        LaunchContext c = ctx(Platform.MAC_X64, home, tmp.getRoot().toPath(), "tfe", true, true);
+        Path bin = home.resolve("engine/x64/SamTFE/Bin");
+        touch(home.resolve("libSDL2-2.0.0.dylib"));
+        touch(home.resolve("lib/libogg.0.dylib"));
+        touch(bin.resolve("libvorbis.0.dylib"));
+        touch(bin.resolve("libvorbisfile.3.dylib"));
+        assertEquals(List.of(), new SeriousSamGame(List.of()).preflight(c, new TestSupport.FakeRunner()));
+    }
+
+    @Test
+    public void macEnvironmentAddsFoundLibraryDirsAfterBinAndBeforeInherited() throws Exception {
+        Path home = tmp.newFolder("home").toPath();
+        LaunchContext c = ctx(Platform.MAC_X64, home, tmp.getRoot().toPath(), "tfe", true, true);
+        Path bin = home.resolve("engine/x64/SamTFE/Bin").toAbsolutePath();
+        Path brew = tmp.newFolder("brew-lib").toPath();
+        Path empty = tmp.newFolder("empty-lib").toPath();
+        touch(brew.resolve("libvorbisfile.3.dylib"));
+        Map<String, String> inherited = new LinkedHashMap<>();
+        inherited.put("DYLD_LIBRARY_PATH", "/opt/mine");
+        Map<String, String> env = new SeriousSamGame(List.of(empty, brew)).environment(c, inherited);
+        assertEquals(bin + ":" + brew + ":/opt/mine", env.get("DYLD_LIBRARY_PATH"));
+        assertEquals("原值不被改", "/opt/mine", inherited.get("DYLD_LIBRARY_PATH"));
+    }
+
+    @Test
+    public void prepareLinksVorbisfileIntoBinForBothVariants() throws Exception {
+        assumeSymlinks();
+        Path home = tmp.newFolder("home").toPath();
+        Path data = tmp.newFolder("data").toPath();
+        Path lib = tmp.newFolder("brew").toPath();
+        touch(lib.resolve("libvorbisfile.3.dylib"));
+        SeriousSamGame game = new SeriousSamGame(List.of(lib));
+        for (String variant : new String[] {"tfe", "tse"}) {
+            game.prepare(ctx(Platform.MAC_X64, home, data, variant, true, true));
+            Path link = home.resolve("engine/x64/" + ("tse".equals(variant) ? "SamTSE" : "SamTFE")
+                    + "/Bin/libvorbisfile.dylib");
+            assertTrue(variant, Files.isSymbolicLink(link));
+            assertEquals(variant, lib.resolve("libvorbisfile.3.dylib").toAbsolutePath(), Files.readSymbolicLink(link));
+            assertTrue("連結指到存在的檔案", Files.exists(link));
+        }
+    }
+
+    @Test
+    public void prepareKeepsExistingVorbisfileAndPrefersUnversionedName() throws Exception {
+        assumeSymlinks();
+        Path home = tmp.newFolder("home").toPath();
+        Path data = tmp.newFolder("data").toPath();
+        Path lib = tmp.newFolder("brew").toPath();
+        touch(lib.resolve("libvorbisfile.3.dylib"));
+        touch(lib.resolve("libvorbisfile.dylib"));
+        SeriousSamGame game = new SeriousSamGame(List.of(lib));
+        LaunchContext c = ctx(Platform.MAC_X64, home, data, "tfe", true, true);
+        Path link = home.resolve("engine/x64/SamTFE/Bin/libvorbisfile.dylib");
+        game.prepare(c);
+        assertEquals(lib.resolve("libvorbisfile.dylib").toAbsolutePath(), Files.readSymbolicLink(link));
+
+        // 已經有的（例如使用者自己放的真檔）不能被蓋掉
+        Files.delete(link);
+        Files.write(link, new byte[] {7});
+        game.prepare(c);
+        assertFalse(Files.isSymbolicLink(link));
+        assertEquals(1, Files.readAllBytes(link).length);
+
+        // 壞掉的連結（指到已不存在的檔）會被換成新的
+        Files.delete(link);
+        Files.createSymbolicLink(link, home.resolve("gone.dylib"));
+        game.prepare(c);
+        assertTrue(Files.exists(link));
+    }
+
+    @Test
+    public void prepareDoesNotLinkWhenNoVorbisfileOrNotMac() throws Exception {
+        Path home = tmp.newFolder("home").toPath();
+        Path data = tmp.newFolder("data").toPath();
+        new SeriousSamGame(List.of(tmp.newFolder("empty").toPath()))
+                .prepare(ctx(Platform.MAC_X64, home, data, "tfe", true, true));
+        Path link = home.resolve("engine/x64/SamTFE/Bin/libvorbisfile.dylib");
+        assertFalse(Files.exists(link, java.nio.file.LinkOption.NOFOLLOW_LINKS));
+
+        Path lib = tmp.newFolder("brew").toPath();
+        touch(lib.resolve("libvorbisfile.3.dylib"));
+        Path home2 = tmp.newFolder("home2").toPath();
+        new SeriousSamGame(List.of(lib)).prepare(ctx(Platform.WINDOWS_X64, home2, data, "tfe", true, true));
+        assertFalse(Files.exists(home2.resolve("engine/x64/SamTFE/Bin/libvorbisfile.dylib"),
+                java.nio.file.LinkOption.NOFOLLOW_LINKS));
     }
 
     @Test

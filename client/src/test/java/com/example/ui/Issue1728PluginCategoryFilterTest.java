@@ -34,7 +34,7 @@ public class Issue1728PluginCategoryFilterTest {
                     row("quote", "行情", PluginCategory.TOOLS),
                     row("bbs", "BBS 終端機", PluginCategory.SOCIAL),
                     row("pdf-tagger", "PDF 標籤", PluginCategory.TOOLS),
-                    row("classicgames", "經典遊戲", PluginCategory.GAMES)), (id, on) -> { });
+                    row("classicgames", "重裝武力", PluginCategory.GAMES)), (id, on) -> { });
             p.setSize(640, 700);
             layoutAll(p);
             holder[0] = p;

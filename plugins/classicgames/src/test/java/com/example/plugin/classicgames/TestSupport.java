@@ -421,6 +421,15 @@ final class TestSupport {
     }
 
     /** 假的原版資料夾：{@code tfe}／{@code tse} 的必要與選用 .gro。 */
+    /** 遞迴刪掉資料夾（測試用）。 */
+    static void deleteTree(Path dir) throws IOException {
+        try (java.util.stream.Stream<Path> walk = Files.walk(dir)) {
+            for (Path p : (Iterable<Path>) walk.sorted(java.util.Comparator.reverseOrder())::iterator) {
+                Files.delete(p);
+            }
+        }
+    }
+
     static Path samData(Path dir, String variant) throws IOException {
         List<String> names = new ArrayList<>(SeriousSamGame.TSE.equals(variant) ? SeriousSamGame.TSE_REQUIRED
                 : SeriousSamGame.TFE_REQUIRED);
@@ -428,6 +437,11 @@ final class TestSupport {
         for (String n : names) {
             gro(dir.resolve(n));
         }
+        // 引擎進關卡時讀的散裝關卡檔（GOG 安裝檔解壓出來的 Levels/）
+        Path levels = dir.resolve("Levels");
+        Files.createDirectories(levels);
+        Files.write(levels.resolve(SeriousSamGame.TSE.equals(variant) ? "01_BelialGate.wld" : "01_Hatshepsut.wld"),
+                new byte[] {'W', 'L', 'D'});
         return dir;
     }
 
