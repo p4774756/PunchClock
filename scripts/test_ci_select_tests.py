@@ -94,6 +94,15 @@ class SelectTests(unittest.TestCase):
         mode, _, _, _, out = run(["scripts/plugin-auto-release.py"])
         self.assertEqual((mode, out["run_plugin_release"], out["run_maven"]), ("none", "true", "false"))
 
+    def test_core_release_notes_only_runs_its_selftest(self):
+        # #1746 只改主程式發版說明：不跑 Maven，只跑格式自測
+        mode, _, _, _, out = run(["client/RELEASE_NOTES.md"])
+        self.assertEqual((mode, out["run_core_notes"], out["run_maven"]), ("none", "true", "false"))
+        mode, _, _, _, out = run(["scripts/core-release-notes.py"])
+        self.assertEqual((mode, out["run_core_notes"], out["run_maven"]), ("none", "true", "false"))
+        self.assertEqual(sel.windows_decision(["client/RELEASE_NOTES.md"], "pull_request")[0], False)
+        self.assertEqual(sel.windows_decision(["client/src/A.java"], "pull_request")[0], True)
+
     def test_release_merge_script_needs_no_maven(self):
         self.assertEqual(run(["scripts/plugins-release-merge.sh"])[0], "none")
 

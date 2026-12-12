@@ -15,6 +15,7 @@
   run_ci_select    true/false  本腳本自測
   run_verify_deploy true/false  verify-render-deploy.sh 自測
   run_plugin_release true/false  plugin-auto-release.py 自測
+  run_core_notes true/false  core-release-notes.py 自測（#1746；只改 client/RELEASE_NOTES.md 也只跑這個）
 
 判斷原則：不認得的路徑一律當成「要完整測試」，寧可慢也不漏測。
 """
@@ -32,11 +33,14 @@ FULL_PREFIXES = (
 # 不影響任何測試（文件、設定檔）
 IGNORED_PREFIXES = ("docs/",)
 IGNORED_EXACT = {"README.md", "AGENTS.md", ".gitignore", "LICENSE", "render.yaml"}
+CORE_NOTES_FILE = "client/RELEASE_NOTES.md"
 # scripts/ 底下有自己專屬自測的檔案
 SCRIPT_SELFTESTS = [
     ("scripts/plugins-release-notes", "run_notes"),
     ("scripts/plugins-release-check", "run_notes"),
     ("scripts/plugins-release-prune", "run_notes"),
+    ("scripts/core-release-notes", "run_core_notes"),
+    ("scripts/test_core_release_notes", "run_core_notes"),
     ("scripts/plugin-auto-release", "run_plugin_release"),
     ("scripts/test_plugin_auto_release", "run_plugin_release"),
     ("scripts/check-dockerfile-modules", "run_docker_check"),
@@ -56,7 +60,7 @@ NODE_SERVER_PATTERNS = (
     "server/src/main/resources/*",
     "server/*.js", "server/*.mjs",
 )
-FLAGS = ["run_node", "run_notes", "run_docker_check", "run_ci_select", "run_verify_deploy", "run_plugin_release"]
+FLAGS = ["run_node", "run_notes", "run_docker_check", "run_ci_select", "run_verify_deploy", "run_plugin_release", "run_core_notes"]
 
 
 def select(files, event, root="."):
@@ -82,6 +86,10 @@ def select(files, event, root="."):
     full_reason = None
     for f in files:
         if f in IGNORED_EXACT or f.startswith(IGNORED_PREFIXES) or (f.endswith(".md") and "/" not in f):
+            continue
+        if f == CORE_NOTES_FILE:
+            # #1746 主程式發版說明只是文件：只跑它的格式自測，不跑 Maven／Windows。
+            flags["run_core_notes"] = True
             continue
         if f in FULL_EXACT or f.startswith(FULL_PREFIXES):
             full_reason = full_reason or f"{f} 屬於核心／建置檔，影響全部模組"
@@ -202,7 +210,7 @@ def windows_decision(files, event):
     files = [f.strip() for f in files if f.strip()]
     if not files:
         return True, "沒有取得變更檔案清單：保守跑 Windows 測試"
-    hits = [f for f in files if f.startswith(WINDOWS_PREFIXES) or f in WINDOWS_EXACT]
+    hits = [f for f in files if (f.startswith(WINDOWS_PREFIXES) and f != CORE_NOTES_FILE) or f in WINDOWS_EXACT]
     if hits:
         return True, f"改到 {hits[0]} 等 {len(hits)} 個 client／plugin-api／plugins 檔案"
     return False, "沒有改到 client／plugin-api／plugins：不跑 Windows 測試"
