@@ -439,7 +439,7 @@ public class BbsSessionTest {
         assertTrue(sink.lastText().contains("Re: 哈囉大家"));
         s.onText("\r");
         assertTrue(sink.lastText(), sink.lastText().contains("※ 引述《Ming》之銘言："));
-        assertTrue(sink.lastText(), sink.lastText().contains(": 第一行"));
+        assertTrue(sink.lastText(), sink.lastText().contains("> 第一行"));
         s.onText("同意" + CTRL_X);
         assertTrue("冷卻中不能回文", sink.lastText().contains("發文太頻繁"));
         clock.advance(BbsStore.POST_GAP_MS);

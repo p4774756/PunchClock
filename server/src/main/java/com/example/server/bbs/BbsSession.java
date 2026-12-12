@@ -145,6 +145,8 @@ public final class BbsSession {
     private int pickCat;
     private int pickSel;
     private State composeReturn = State.POSTS;
+    /** 修改中的文章編號（#1774），0 表示新文章。 */
+    private int editingId;
     private String newBoardName;
     private String newBoardTitle;
     private boolean editingBoard;
@@ -906,8 +908,12 @@ public final class BbsSession {
             enterBoards();
         } else if (k.isCtrl('p')) {
             startCompose(null);
-        } else if (k.isChar('r') && n > 0) {
+        } else if ((k.isChar('r') || k.isChar('y')) && n > 0) {
             startCompose(postList.get(postSel));
+        } else if (k.isChar('e') && n > 0) {
+            startEdit(postList.get(postSel));
+        } else if ((k.isChar('[') || k.isChar(']')) && n > 0) {
+            threadJump(k.isChar(']') ? 1 : -1, false);
         } else if (k.isChar('x') && n > 0) {
             reading = postList.get(postSel);
             startPush(State.POSTS);
@@ -978,8 +984,12 @@ public final class BbsSession {
             reloadPosts(reading.id);
         } else if (k.isChar('x')) {
             startPush(State.READ);
-        } else if (k.isChar('r')) {
+        } else if (k.isChar('r') || k.isChar('y')) {
             startCompose(reading);
+        } else if (k.isChar('e')) {
+            startEdit(reading);
+        } else if (k.isChar('[') || k.isChar(']')) {
+            threadJump(k.isChar(']') ? 1 : -1, true);
         } else if (k.isCtrl('p')) {
             startCompose(null);
         } else if (admin && k.isChar('p')) {
@@ -1084,29 +1094,98 @@ public final class BbsSession {
             return;
         }
         composeReturn = state == State.READ ? State.READ : State.POSTS;
+        editingId = 0;
         editor = newBodyEditor();
         List<String> draft = new ArrayList<>();
         input.setLength(0);
         if (replyTo != null) {
-            String t = replyTo.title.startsWith("Re: ") ? replyTo.title : "Re: " + replyTo.title;
-            input.append(BbsText.truncate(t, BbsStore.TITLE_MAX_WIDTH));
-            draft.add("※ 引述《" + replyTo.author + "》之銘言：");
-            int n = 0;
-            for (String line : replyTo.body.split("\n", -1)) {
-                if (line.startsWith(": ") || line.startsWith("※ 引述")) {
-                    continue;
-                }
-                if (n++ >= 6) {
-                    draft.add(": ...");
-                    break;
-                }
-                draft.add(BbsText.truncate(": " + line, BODY_WIDTH));
-            }
-            draft.add("");
+            input.append(BbsStore.replyTitle(replyTo.title));
+            draft.addAll(quoteLines(replyTo));
         }
         draft.add("");
         editor.load(String.join("\n", draft));
         state = State.TITLE;
+    }
+
+    static final int QUOTE_LINES = 6;
+
+    /** 回文引言（#1774）：{@code ※ 引述} 加原文前幾行，每行以 {@code > } 標示；略過原文的引言與簽名檔。 */
+    static List<String> quoteLines(Post p) {
+        List<String> out = new ArrayList<>();
+        out.add("※ 引述《" + p.author + "》之銘言：");
+        int n = 0;
+        for (String raw : (p.body == null ? "" : p.body).split("\n", -1)) {
+            String line = BbsText.stripAnsi(raw);
+            if (line.equals("--")) {
+                break;
+            }
+            if (isQuote(line) || line.startsWith(">")) {
+                continue;
+            }
+            if (n++ >= QUOTE_LINES) {
+                out.add("> ...");
+                break;
+            }
+            out.add(BbsText.truncate("> " + line, BODY_WIDTH));
+        }
+        while (out.size() > 1 && out.get(out.size() - 1).equals("> ")) {
+            out.remove(out.size() - 1);
+        }
+        out.add("");
+        return out;
+    }
+
+    /** 修改文章（#1774）：作者本人或站長，載入原標題與內文。 */
+    private void startEdit(Post p) {
+        if (guest) {
+            error(GUEST_READONLY_HINT);
+            return;
+        }
+        if (accountBlocked()) {
+            return;
+        }
+        Post cur = store.post(board.name, p.id);
+        if (cur == null) {
+            reloadPosts(-1);
+            error("文章已被刪除");
+            return;
+        }
+        if (!admin && !BbsStore.canonical(cur.author).equals(BbsStore.canonical(nickname))) {
+            error("只能修改自己的文章");
+            return;
+        }
+        composeReturn = state == State.READ ? State.READ : State.POSTS;
+        editingId = cur.id;
+        editor = newBodyEditor();
+        editor.load(cur.body);
+        input.setLength(0);
+        input.append(cur.title);
+        state = State.TITLE;
+    }
+
+    /** 同標題（忽略 Re:）的上一篇（-1）／下一篇（+1）（#1774）。 */
+    private void threadJump(int dir, boolean open) {
+        Post cur = open ? reading : postList.get(postSel);
+        String base = BbsStore.baseTitle(cur.title);
+        int from = -1;
+        for (int i = 0; i < postList.size(); i++) {
+            if (postList.get(i).id == cur.id) {
+                from = i;
+            }
+        }
+        if (from < 0) {
+            from = postSel;
+        }
+        for (int i = from + dir; i >= 0 && i < postList.size(); i += dir) {
+            if (BbsStore.baseTitle(postList.get(i).title).equalsIgnoreCase(base)) {
+                postSel = i;
+                if (open) {
+                    openPost(postList.get(i).id);
+                }
+                return;
+            }
+        }
+        error(dir < 0 ? "沒有上一篇同標題文章" : "沒有下一篇同標題文章");
     }
 
     private void titleKey(Key k) {
@@ -1132,7 +1211,8 @@ public final class BbsSession {
         input.setLength(0);
         editor = newBodyEditor();
         state = composeReturn;
-        info("已取消發文");
+        info(editingId > 0 ? "已取消修改" : "已取消發文");
+        editingId = 0;
     }
 
     static BbsEditor newBodyEditor() {
@@ -1324,6 +1404,31 @@ public final class BbsSession {
 
     private void submitPost() {
         StringBuilder body = new StringBuilder(editor.text());
+        if (editingId > 0) {
+            if (accountBlocked()) {
+                return;
+            }
+            try {
+                Post p = store.editPost(board.name, editingId, nickname, draftTitle, body.toString(), admin);
+                editor = newBodyEditor();
+                editingId = 0;
+                reloadPosts(p.id);
+                if (composeReturn == State.READ) {
+                    reading = p;
+                    readTop = 0;
+                    state = State.READ;
+                } else {
+                    state = State.POSTS;
+                }
+                info("已修改文章：" + p.title);
+            } catch (BbsException e) {
+                error(e.getMessage());
+            }
+            return;
+        }
+        if (accountBlocked()) {
+            return;
+        }
         try {
             Post p = store.addPost(board.name, nickname, draftTitle, body.toString(), rateKey(), admin);
             editor = newBodyEditor();
@@ -2008,11 +2113,11 @@ public final class BbsSession {
     private int[] renderPosts(String[] l) {
         l[0] = header("【板主：站長】", board.name + " 看板 《" + board.title + "》");
         if (admin) {
-            l[1] = " [^P]發文 [R]回文 [X]推文  " + sgr("1;33") + "站長：(d)刪文 (t)置頂 (l)鎖推 (m)搬移" + RESET
+            l[1] = " [^P]發 [y]回 [E]改 [X]推 " + sgr("1;33") + "站長：(d)刪文 (t)置頂 (l)鎖推 (m)搬移" + RESET
                     + (board.readonly ? sgr("1;31") + " [唯讀]" + RESET : "")
                     + (board.hidden ? sgr("1;31") + " [隱藏]" + RESET : "");
         } else {
-            l[1] = " [←]離開 [→]閱讀 [Ctrl+P]發文 [R]回文 [X]推文"
+            l[1] = " [←]離開 [^P]發文 [y]回文 [E]修改 [X]推文 [[ ]]同串"
                     + (board.readonly ? "  " + sgr("1;31") + "[唯讀] 只有站長可以發文" + RESET : "");
         }
         l[2] = sgr("30;47") + BbsText.pad("   編號  推 日 期 作  者        文  章  標  題", COLS) + RESET;
@@ -2078,6 +2183,10 @@ public final class BbsSession {
         out.add("");
         out.add("--");
         out.add(sgr("32") + "※ 發信站: " + siteName() + "，文章網址：bbs://" + reading.board + "/" + reading.id + RESET);
+        if (reading.editedAt > 0) {
+            out.add(sgr("32") + "※ 編輯: " + (reading.editedBy == null ? "" : reading.editedBy) + " ("
+                    + MDHM.format(Instant.ofEpochMilli(reading.editedAt)) + ")" + RESET);
+        }
         if (reading.locked) {
             out.add(sgr("1;31") + "※ [鎖定] 本文已被站長鎖定，不開放推文" + RESET);
         }
@@ -2169,8 +2278,8 @@ public final class BbsSession {
             l[23] = " " + m;
         } else {
             String left = " 瀏覽 第 " + page + "/" + pages + " 頁 (" + pct + "%) ";
-            String help = admin ? " [X]推文 [←]返回  站長：(p)刪推文 (l)鎖推 (m)搬移 "
-                    : " [↑↓]捲動 [X]推文 [R]回文 [Ctrl+P]發文 [←]返回 ";
+            String help = admin ? " [X]推文 [y]回 [E]改  站長：(p)刪推文 (l)鎖推 (m)搬移 "
+                    : " [X]推文 [y]回文 [E]修改 [[ ]]同串 [^P]發文 [←]返回";
             l[23] = sgr("0;37;44") + left + sgr("0;34;47")
                     + BbsText.pad(help, COLS - 1 - BbsText.width(left)) + RESET;
         }
@@ -2308,7 +2417,7 @@ public final class BbsSession {
     }
 
     private int[] renderCompose(String[] l) {
-        l[0] = header("【發表文章】", board.name + " 看板 《" + board.title + "》");
+        l[0] = header(editingId > 0 ? "【修改文章】" : "【發表文章】", board.name + " 看板 《" + board.title + "》");
         String label = " 標題：";
         int[] cursor;
         if (state == State.TITLE) {

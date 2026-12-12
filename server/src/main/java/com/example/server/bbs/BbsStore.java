@@ -147,6 +147,9 @@ public final class BbsStore {
         /** 站長鎖定推文（#1771）：一般使用者不能再推文。 */
         public boolean locked;
         public List<Push> pushes = new ArrayList<>();
+        /** 最後編輯時間與編輯者（#1774），沒編輯過為 0／null。 */
+        public long editedAt;
+        public String editedBy;
 
         /** 推減噓（→ 不算）。 */
         public int score() {
@@ -171,6 +174,8 @@ public final class BbsStore {
             p.createdAt = createdAt;
             p.pinned = pinned;
             p.locked = locked;
+            p.editedAt = editedAt;
+            p.editedBy = editedBy;
             p.pushes = new ArrayList<>(pushes);
             return p;
         }
@@ -525,6 +530,70 @@ public final class BbsStore {
         saveBoard(b.name);
         saveBoards();
         record(postLog, source, now);
+        return p.copy();
+    }
+
+    /** 去掉開頭的 {@code Re:}（可重複、不分大小寫），同串比對與回文標題用（#1774）。 */
+    public static String baseTitle(String title) {
+        String t = title == null ? "" : title.trim();
+        while (t.regionMatches(true, 0, "Re:", 0, 3)) {
+            t = t.substring(3).trim();
+        }
+        return t;
+    }
+
+    /** 回文標題：{@code Re: <原標題>}，不重複疊加（#1774）。 */
+    public static String replyTitle(String title) {
+        return BbsText.truncate("Re: " + baseTitle(title), TITLE_MAX_WIDTH);
+    }
+
+    /**
+     * 修改文章（#1774）：作者本人或站長（{@code admin}）可改標題與內文，記錄最後編輯時間與編輯者。
+     */
+    public synchronized Post editPost(String board, int id, String editor, String title, String body, boolean admin)
+            throws BbsException {
+        Board b = find(board);
+        if (b == null || (b.hidden && !admin)) {
+            throw new BbsException("看板不存在");
+        }
+        Post p = findPost(board, id);
+        if (p == null) {
+            throw new BbsException("文章已被刪除");
+        }
+        if (!admin && (editor == null || p.author == null || !canonical(editor).equals(canonical(p.author)))) {
+            throw new BbsException("只能修改自己的文章");
+        }
+        String t = BbsText.clean(title, false).trim();
+        String text = normalizeBody(body);
+        if (t.isEmpty()) {
+            throw new BbsException("標題不可空白");
+        }
+        if (BbsText.width(t) > TITLE_MAX_WIDTH) {
+            throw new BbsException("標題太長（最多 " + TITLE_MAX_WIDTH / 2 + " 個中文字）");
+        }
+        if (text.trim().isEmpty()) {
+            throw new BbsException("內文不可空白");
+        }
+        if (text.length() > BODY_MAX_CHARS || text.split("\n", -1).length > BODY_MAX_LINES) {
+            throw new BbsException("內文太長（最多 " + BODY_MAX_CHARS + " 字、" + BODY_MAX_LINES + " 行）");
+        }
+        String oldT = p.title;
+        String oldB = p.body;
+        long oldAt = p.editedAt;
+        String oldBy = p.editedBy;
+        p.title = t;
+        p.body = text;
+        p.editedAt = clock.getAsLong();
+        p.editedBy = editor;
+        try {
+            saveBoard(p.board);
+        } catch (BbsException e) {
+            p.title = oldT;
+            p.body = oldB;
+            p.editedAt = oldAt;
+            p.editedBy = oldBy;
+            throw e;
+        }
         return p.copy();
     }
 
