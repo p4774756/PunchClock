@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.example</groupId>
+        <artifactId>punchclock-plugins</artifactId>
+        <version>4.0.0</version>
+    </parent>
+
+    <!--
+      #1792 獨立工具外掛「計算機」：標準（BigDecimal 高精度、括號、記憶鍵、歷史紀錄）與程式進位（64 位元、DEC/HEX/BIN/OCT、位元運算）。
+      完全離線，不連網、不寫檔（歷史只留在記憶體），不跳窗、不出聲。
+    -->
+    <artifactId>syshelper-plugin-calculator</artifactId>
+
+    <properties>
+        <syshelper.plugin.id>calculator</syshelper.plugin.id>
+        <syshelper.plugin.name>計算機</syshelper.plugin.name>
+        <syshelper.plugin.category>tools</syshelper.plugin.category>
+        <syshelper.plugin.class>com.example.plugin.calculator.CalculatorPlugin</syshelper.plugin.class>
+        <syshelper.plugin.version>1.0.0</syshelper.plugin.version>
+    </properties>
+
+</project>
