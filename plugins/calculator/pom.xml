@@ -11,8 +11,8 @@
     </parent>
 
     <!--
-      #1792 獨立工具外掛「計算機」：標準（BigDecimal 高精度、括號、記憶鍵、歷史紀錄）與程式進位（64 位元、DEC/HEX/BIN/OCT、位元運算）。
-      完全離線，不連網、不寫檔（歷史只留在記憶體），不跳窗、不出聲。
+      #1792 獨立工具外掛「計算機」：純四則運算（+ − × ÷，BigDecimal 高精度）。1.1.0 起移除程式進位模式與歷史紀錄。
+      完全離線，不連網、不寫檔，不跳窗、不出聲。
     -->
     <artifactId>syshelper-plugin-calculator</artifactId>
 
@@ -21,7 +21,7 @@
         <syshelper.plugin.name>計算機</syshelper.plugin.name>
         <syshelper.plugin.category>tools</syshelper.plugin.category>
         <syshelper.plugin.class>com.example.plugin.calculator.CalculatorPlugin</syshelper.plugin.class>
-        <syshelper.plugin.version>1.0.0</syshelper.plugin.version>
+        <syshelper.plugin.version>1.1.0</syshelper.plugin.version>
         <!-- 切換鈕用到 CandyButton.setSunken／setWidthTextHint（#1706，主程式 4.4.44 起才有）；更舊的主程式會明確略過，不會載入失敗。 -->
         <syshelper.plugin.minCoreVersion>4.4.44</syshelper.plugin.minCoreVersion>
     </properties>

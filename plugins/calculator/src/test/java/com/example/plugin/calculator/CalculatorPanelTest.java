@@ -1,11 +1,10 @@
 package com.example.plugin.calculator;
 
-import com.example.plugin.ui.StateColors;
 import org.junit.Test;
 
 import javax.swing.Action;
+import javax.swing.JButton;
 import javax.swing.JComponent;
-import javax.swing.JList;
 import javax.swing.KeyStroke;
 import java.awt.Component;
 import java.awt.Container;
@@ -17,9 +16,10 @@ import java.util.List;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-/** #1792 計算機分頁（headless，不開視窗）：按鍵、鍵盤綁定、複製、歷史紀錄、模式切換。 */
+/** 計算機分頁（headless，不開視窗）：5×4 按鍵、鍵盤綁定、複製、移除的功能確實不在。 */
 public class CalculatorPanelTest {
 
     static {
@@ -68,45 +68,84 @@ public class CalculatorPanelTest {
         a.actionPerformed(null);
     }
 
+    private static int countButtons(Container root) {
+        int n = 0;
+        for (Component c : root.getComponents()) {
+            if (c instanceof JButton) {
+                n++;
+            } else if (c instanceof Container) {
+                n += countButtons((Container) c);
+            }
+        }
+        return n;
+    }
+
+    @Test
+    public void keypadIsCleanFiveByFour() {
+        CalculatorPanel p = panel();
+        String[][] expect = {{"C", "CE", "⌫", "÷"}, {"7", "8", "9", "×"}, {"4", "5", "6", "−"},
+                {"1", "2", "3", "+"}, {"±", "0", ".", "="}};
+        for (String[] row : expect) {
+            for (String k : row) {
+                JButton b = find(p, "key-" + k, JButton.class);
+                assertNotNull("缺少按鍵 " + k, b);
+                assertEquals(k, b.getText());
+            }
+        }
+        for (String gone : new String[]{"MC", "MR", "M+", "M-", "√", "x²", "1/x", "(", ")", "%", "標準", "程式",
+                "歷史紀錄 ▸", "AND"}) {
+            assertNull("應該移除 " + gone, find(p, "key-" + gone, JButton.class));
+        }
+        assertEquals("20 個計算鍵 + 千分位 + 複製", 22, countButtons(p));
+    }
+
     @Test
     public void buttonsAndDisplays() {
         CalculatorPanel p = panel();
-        assertEquals(CalculatorPanel.Mode.STANDARD, p.mode());
         assertEquals("0", p.resultText());
         press(p, "0", ".", "1", "+", "0", ".", "2");
-        assertEquals("0.1+0.2", p.expressionText());
+        assertEquals("0.1 +", p.expressionText());
         press(p, "=");
         assertEquals("0.3", p.resultText());
-        assertEquals("0.1+0.2 =", p.expressionText());
+        assertEquals("0.1 + 0.2 =", p.expressionText());
     }
 
     @Test
     public void keyboardTypingMapsToKeys() {
         CalculatorPanel p = panel();
         type(p, "(1+2)*3-4/2=");
-        assertEquals("7", p.resultText());
-        assertEquals("(1+2)×3−4÷2 =", p.expressionText());
+        // 括號已移除，會被忽略：1 + 2 × 3 − 4 ÷ 2 = ((1+2)×3−4)÷2
+        assertEquals("2.5", p.resultText());
         press(p, "C");
-        type(p, "1,5+2.5%");
-        assertEquals("1.5+2.5%", p.expressionText());
+        type(p, "1,5+2.5=");
+        assertEquals("4", p.resultText());
     }
 
     @Test
-    public void keyBindingsCoverDigitsOperatorsEnterBackspaceEscapeAndCopy() {
+    public void keyBindingsCoverDigitsOperatorsEnterBackspaceDeleteEscapeAndCopy() {
         CalculatorPanel p = panel();
-        for (char c : "0123456789.+-*/()=%".toCharArray()) {
+        for (char c : "0123456789.+-*/=".toCharArray()) {
             assertNotNull("缺少按鍵 " + c, p.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).get(KeyStroke.getKeyStroke(Character.valueOf(c))));
+        }
+        for (char c : "()%".toCharArray()) {
+            assertNull("不該再綁定 " + c, p.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).get(KeyStroke.getKeyStroke(Character.valueOf(c))));
         }
         fire(p, KeyStroke.getKeyStroke(Character.valueOf('7')));
         fire(p, KeyStroke.getKeyStroke(Character.valueOf('*')));
         fire(p, KeyStroke.getKeyStroke(Character.valueOf('6')));
         fire(p, KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
         assertEquals("42", p.resultText());
+        fire(p, KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0));
+        assertEquals("252", p.resultText());
+        press(p, "C", "1", "2", "3", "+", "4", "5");
         fire(p, KeyStroke.getKeyStroke(KeyEvent.VK_BACK_SPACE, 0));
         assertEquals("4", p.resultText());
+        fire(p, KeyStroke.getKeyStroke(KeyEvent.VK_DELETE, 0));
+        assertEquals("0", p.resultText());
+        assertEquals("123 +", p.expressionText());
         boolean mac = System.getProperty("os.name", "").toLowerCase().contains("mac");
         fire(p, KeyStroke.getKeyStroke(KeyEvent.VK_C, mac ? InputEvent.META_DOWN_MASK : InputEvent.CTRL_DOWN_MASK));
-        assertEquals(List.of("4"), clipboard);
+        assertEquals(List.of("0"), clipboard);
         fire(p, KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0));
         assertEquals("0", p.resultText());
         assertEquals("", p.expressionText());
@@ -132,124 +171,5 @@ public class CalculatorPanelTest {
         p.copyResult();
         assertTrue(clipboard.isEmpty());
         assertEquals("錯誤時狀態列仍顯示原因", "除數不可為零", p.statusText());
-    }
-
-    @Test
-    public void memoryIndicator() {
-        CalculatorPanel p = panel();
-        assertFalse(p.memoryActive());
-        press(p, "5", "M+");
-        assertTrue(p.memoryActive());
-        press(p, "MC");
-        assertFalse(p.memoryActive());
-    }
-
-    @Test
-    public void historyListLoadsAndCopies() {
-        CalculatorPanel p = panel();
-        press(p, "1", "+", "2", "=", "C", "3", "×", "4", "=", "C", "9", "√", "=");
-        assertEquals(3, p.historyCount());
-        assertFalse(p.historyVisible());
-        p.setHistoryVisible(true);
-        assertTrue(p.historyVisible());
-
-        @SuppressWarnings("unchecked")
-        JList<CalcSession.Entry> list = find(p, "calc-history", JList.class);
-        assertNotNull(list);
-        assertEquals(3, list.getModel().getSize());
-        assertEquals("√9 = 3", list.getModel().getElementAt(0).toString());
-
-        p.selectHistory(2);
-        assertEquals(2, list.getSelectedIndex());
-        assertEquals("3", p.resultText());
-        assertEquals("1+2 =", p.expressionText());
-        p.copySelectedHistory();
-        assertEquals(List.of("3"), clipboard);
-
-        press(p, "+", "1", "=");
-        assertEquals("4", p.resultText());
-        assertEquals(4, p.historyCount());
-        p.clearHistory();
-        assertEquals(0, p.historyCount());
-    }
-
-    @Test
-    public void selectedHistoryRowKeepsReadableContrast() {
-        CalculatorPanel p = panel();
-        press(p, "1", "+", "2", "=");
-        p.setHistoryVisible(true);
-        p.selectHistory(0);
-        @SuppressWarnings("unchecked")
-        JList<CalcSession.Entry> list = find(p, "calc-history", JList.class);
-        Component c = list.getCellRenderer().getListCellRendererComponent(list, list.getModel().getElementAt(0), 0, true, false);
-        java.awt.Color selFg = c.getForeground();
-        java.awt.Color selBg = c.getBackground();
-        c = list.getCellRenderer().getListCellRendererComponent(list, list.getModel().getElementAt(0), 0, false, false);
-        java.awt.Color fg = c.getForeground();
-        java.awt.Color bg = c.getBackground();
-        assertTrue("選取列對比 " + StateColors.contrast(selFg, selBg), StateColors.contrast(selFg, selBg) >= StateColors.MIN_CONTRAST);
-        assertTrue(StateColors.contrast(fg, bg) >= StateColors.MIN_CONTRAST);
-        assertFalse("選取與未選取要看得出差別", selBg.equals(bg));
-    }
-
-    @Test
-    public void programmerModeConvertsAndAppliesBitwiseOps() {
-        CalculatorPanel p = panel();
-        p.setMode(CalculatorPanel.Mode.PROGRAMMER);
-        assertEquals(CalculatorPanel.Mode.PROGRAMMER, p.mode());
-        press(p, "2", "5", "5");
-        assertEquals("255", p.resultText());
-        assertEquals("FF", p.baseText(16));
-        assertEquals("1111 1111", p.baseText(2));
-        assertEquals("377", p.baseText(8));
-        p.setProgrammerBase(16);
-        assertEquals("FF", p.resultText());
-        type(p, "&");
-        type(p, "f");
-        assertEquals("FF AND", p.expressionText());
-        type(p, "0=");
-        assertEquals("F0", p.resultText()); // FF AND F0
-        press(p, "AC");
-        type(p, "ff&f0=");
-        assertEquals("F0", p.resultText());
-        assertEquals("FF AND F0 =", p.expressionText());
-        type(p, "~");
-        assertEquals("FFFF FFFF FFFF FF0F", p.resultText());
-        assertEquals("-241", p.baseText(10));
-        p.copyResult();
-        assertEquals(List.of("FFFFFFFFFFFFFF0F"), clipboard);
-        p.setMode(CalculatorPanel.Mode.STANDARD);
-        assertEquals("0", p.resultText());
-    }
-
-    @Test
-    public void programmerDigitButtonsFollowBase() {
-        CalculatorPanel p = panel();
-        p.setMode(CalculatorPanel.Mode.PROGRAMMER);
-        javax.swing.JButton a = find(p, "pkey-A", javax.swing.JButton.class);
-        javax.swing.JButton nine = find(p, "pkey-9", javax.swing.JButton.class);
-        javax.swing.JButton two = find(p, "pkey-2", javax.swing.JButton.class);
-        assertNotNull(a);
-        assertFalse("十進位不能打 A", a.isEnabled());
-        assertTrue(nine.isEnabled());
-        p.setProgrammerBase(16);
-        assertTrue(a.isEnabled());
-        p.setProgrammerBase(8);
-        assertFalse(nine.isEnabled());
-        assertTrue(two.isEnabled());
-        p.setProgrammerBase(2);
-        assertFalse(two.isEnabled());
-    }
-
-    @Test
-    public void programmerOverflowShowsError() {
-        CalculatorPanel p = panel();
-        p.setMode(CalculatorPanel.Mode.PROGRAMMER);
-        type(p, "9223372036854775807+1=");
-        assertEquals("錯誤", p.resultText());
-        assertTrue(p.statusText().contains("溢位"));
-        clipboard.clear();
-        p.copyResult();
-        assertTrue(clipboard.isEmpty());
     }
 }
