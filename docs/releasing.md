@@ -26,7 +26,8 @@ SysHelper 分成**主程式**和**外掛**兩種發版。外掛可以自己發�
    - 用 `RELEASE_NOTES.md` 最上面一段當訊息打 annotated tag、推上去，再執行下面的 `Release plugin`；
    - 一次合併多個外掛升版時依序處理，等上一個 `Release plugin` 跑完才發下一個，不會互相覆蓋 `plugins.json`。
 3. 不會發的情況（workflow 摘要與 log 會寫原因）：
-   - **tag 已存在**：跳過，避免重複發版。若 tag 已推但 `Release plugin` 失敗，修好後到 Actions 手動執行 `Release plugin`（Run workflow 時 ref 選這個 tag、`plugin` 填外掛 id）。
+   - **tag 已存在、但 `plugins.json` 還沒有這個版本**（#1745，代表上次 `Release plugin` 失敗或沒跑完）：不重打 tag，下一次自動發版（任何一次 main 的 `Java` CI 通過）會對既有 tag 重跑 `Release plugin`；那個 tag 已有執行中或排隊中的發版就先跳過。要立刻補發也可以到 Actions 手動執行 `Release plugin`（Run workflow 時 ref 選這個 tag、`plugin` 填外掛 id）。
+   - **`plugins.json` 已有這個版本**：什麼都不做（`released`）。
    - **`minCoreVersion` 比最新已發佈的主程式新**：留一則 notice 就結束（外掛會需要新主程式才能裝）。主程式發版完成後，同一個 workflow 會自動再跑一次並補發。
    - **升版沒寫說明**：workflow 失敗並標出是哪個外掛。
 4. 想先看會發哪些、不真的發：Actions → `Auto release plugins` → Run workflow → 勾 `dry_run`（可再填 `plugin` 只看一個外掛）。
@@ -49,12 +50,16 @@ SysHelper 分成**主程式**和**外掛**兩種發版。外掛可以自己發�
 
 `Release plugin` workflow（`.github/workflows/release-plugin.yml`）會：
    - 確認 tag 版號等於 pom 版號，只建那一個外掛；
+   - Build 不用 `mvn -q`，失敗時有完整的 Maven log，並自動重試一次；
    - 把 jar 以帶版號的檔名（例如 `syshelper-plugin-pdf-tagger-1.2.0.jar`）上傳到固定的 [`plugins` Release](https://github.com/p4774756/PunchClock/releases/tag/plugins)；
    - 合併更新那裡的 `plugins.json`：其他外掛保留，`core` 區段照抄最新主程式 Release 的清單；
    - tag 訊息寫進 `plugins.json` 這個外掛項目的 `notes` 欄位（#1602）：每個外掛各自保留自己最新版的說明，不會被別的外掛發版蓋掉；
      `plugins` Release 頁面依外掛分段顯示，App 的「設定 → 外掛」按「檢查更新」後，有新版的外掛列下方會顯示該外掛自己的說明。
      主程式發版不動任何外掛說明；舊清單沒有 `notes` 的項目，合併時會依 `plugin-<id>-v<版號>` tag 訊息自動補上；舊版 App 不認得 `notes` 欄位，行為不變；
    - 不會建立或改動 latest Release。
+
+發版後會跑 `scripts/plugins-release-prune.sh assets --keep 3`（#1745）：每個活躍外掛只保留最近 3 版 jar，`plugins.json` 目前引用的檔案絕不刪；檔名的外掛名稱不在清單裡（已退役或舊命名，例如 `timer`）的 jar 只留清單引用的那幾個。
+外掛下架後，可手動執行 `scripts/plugins-release-prune.sh tags`（先加 `--dry-run` 看）刪掉遠端上外掛 id 已不在 `plugins/*/pom.xml` 的 `plugin-<id>-v<版號>` tag；`scripts/plugins-release-prune.sh assets --dry-run <plugins.json>` 可預覽附件清理。
 
 檢查：<https://github.com/p4774756/PunchClock/releases/download/plugins/plugins.json> 出現新版號；開連線的 App 透過網站 `/api/client-update/plugins.json`，約 3 分鐘內就看得到。
 
