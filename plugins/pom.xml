@@ -31,6 +31,7 @@
         <module>quote</module>
         <module>bbs</module>
         <module>classicgames</module>
+        <module>openra</module>
     </modules>
 
     <properties>

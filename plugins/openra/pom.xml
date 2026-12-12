@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.example</groupId>
+        <artifactId>punchclock-plugins</artifactId>
+        <version>4.0.0</version>
+    </parent>
+
+    <!--
+      #1759 獨立遊戲外掛「紅色警戒」：OpenRA 官方開源引擎（紅色警戒／終極動員令／沙丘魔堡 2000）。
+      外掛不帶引擎或遊戲素材：引擎第一次使用時才從 OpenRA 官方 GitHub Release 下載到
+      ~/.punchclock/classic-games/openra/engine/，遊戲素材由 OpenRA 第一次進遊戲時從官方免費來源下載。
+      不需要第三方函式庫（macOS 用系統 hdiutil 掛載 dmg，Windows 是 zip）。
+    -->
+    <artifactId>syshelper-plugin-openra</artifactId>
+
+    <properties>
+        <syshelper.plugin.id>openra</syshelper.plugin.id>
+        <syshelper.plugin.name>紅色警戒</syshelper.plugin.name>
+        <syshelper.plugin.category>games</syshelper.plugin.category>
+        <syshelper.plugin.class>com.example.plugin.openra.OpenRaPlugin</syshelper.plugin.class>
+        <syshelper.plugin.version>1.0.0</syshelper.plugin.version>
+        <!-- 用到外掛 API v5（外掛資料夾、設定、背景工作、雲端存檔）。 -->
+        <syshelper.plugin.apiVersion>5</syshelper.plugin.apiVersion>
+        <syshelper.plugin.minCoreVersion>4.4.36</syshelper.plugin.minCoreVersion>
+    </properties>
+
+</project>
