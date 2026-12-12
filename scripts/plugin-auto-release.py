@@ -9,7 +9,8 @@
 
 判斷（plan）以「狀態」為準，不只看這次合併改了什麼，所以重跑、補發都安全：
   pom 版號 <= plugins.json 裡的版號         → released（已發過，什麼都不做）
-  tag plugin-<id>-v<版號> 已存在            → tag-exists（避免重複發版；tag 已推但 workflow 沒跑完時請手動重跑 Release plugin）
+  tag plugin-<id>-v<版號> 已存在            → rerun（#1745：tag 已推但 plugins.json 還沒有這版，代表上次發版沒跑完或失敗；
+                                              對既有 tag 重新執行 Release plugin，不重打 tag）
   minCoreVersion 比最新已發佈主程式新       → wait-core（等主程式發版後再補發，留 notice）
   沒有 RELEASE_NOTES.md 對應段落            → missing-notes（錯誤）
   其他                                      → release
@@ -111,7 +112,9 @@ def plan(plugins, manifest_versions, tags, latest_core, root="."):
         elif released and SEMVER.match(released) and semver_key(p["version"]) <= semver_key(released):
             d.update(action="released", reason=f"plugins.json 已有 {released}")
         elif tag in tagset:
-            d.update(action="tag-exists", reason=f"tag {tag} 已存在，不重複發版")
+            # #1745 tag 已推、清單卻還沒有這版（上次 build／上傳失敗或沒跑完）：不重打 tag，只重跑 Release plugin。
+            d.update(action="rerun",
+                     reason=f"tag {tag} 已存在，但 plugins.json 還沒有這版（{released or '清單沒有此外掛'}）；對既有 tag 重跑 Release plugin")
         elif latest_core and SEMVER.match(p["min_core"]) and semver_key(p["min_core"]) > semver_key(latest_core):
             d.update(action="wait-core",
                      reason=f"需要主程式 {p['min_core']} 以上，最新已發佈的是 {latest_core}；等主程式發版後再補發")

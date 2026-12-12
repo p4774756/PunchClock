@@ -86,10 +86,25 @@ class PlanDecisions(unittest.TestCase):
         d = self.decide({"quote": "1.2.0", "taiwan-id": "1.0.0", "demo-widget": "1.11.0"})
         self.assertEqual({x["action"] for x in d.values()}, {"released"})
 
-    def test_existing_tag_is_skipped(self):
+    def test_existing_tag_without_manifest_version_is_rerun(self):
+        # #1745 tag 已存在、plugins.json 還沒有這版：重跑 Release plugin（不重打 tag）
         d = self.decide({"quote": "1.1.0", "taiwan-id": "1.0.0", "demo-widget": "1.11.0"},
                         tags=["plugin-quote-v1.2.0"])
-        self.assertEqual(d["quote"]["action"], "tag-exists")
+        self.assertEqual(d["quote"]["action"], "rerun")
+        self.assertIn("plugin-quote-v1.2.0", d["quote"]["reason"])
+
+    def test_existing_tag_with_manifest_version_is_not_rerun(self):
+        # 清單已有這版 → released，什麼都不做（tag 存在是正常的）
+        d = self.decide({"quote": "1.2.0", "taiwan-id": "1.0.0", "demo-widget": "1.11.0"},
+                        tags=["plugin-quote-v1.2.0"])
+        self.assertEqual(d["quote"]["action"], "released")
+
+    def test_rerun_needs_no_release_notes(self):
+        # 說明已經在 tag 訊息裡，重跑不需要再讀 RELEASE_NOTES.md
+        os.remove(os.path.join(self.root, "plugins/quote/RELEASE_NOTES.md"))
+        d = self.decide({"quote": "1.1.0", "taiwan-id": "1.0.0", "demo-widget": "1.11.0"},
+                        tags=["plugin-quote-v1.2.0"])
+        self.assertEqual(d["quote"]["action"], "rerun")
 
     def test_min_core_newer_than_latest_waits(self):
         d = self.decide({"quote": "1.1.0", "taiwan-id": "1.0.0", "demo-widget": "1.11.0"}, core="4.4.35")
@@ -118,7 +133,7 @@ class PlanDecisions(unittest.TestCase):
         d = self.decide({"quote": "1.2.0", "taiwan-id": "1.0.0"})
         self.assertEqual(d["demo-widget"]["action"], "release")
         d = self.decide({"quote": "1.2.0", "taiwan-id": "1.0.0"}, tags=["plugin-demo-widget-v1.11.0"])
-        self.assertEqual(d["demo-widget"]["action"], "tag-exists")
+        self.assertEqual(d["demo-widget"]["action"], "rerun")
 
     def test_manifest_newer_than_pom_is_not_a_release(self):
         d = self.decide({"quote": "1.3.0", "taiwan-id": "1.0.0", "demo-widget": "1.11.0"})

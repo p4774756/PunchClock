@@ -7,6 +7,7 @@
 #   plugins Release 說明依各外掛的 notes 分段顯示；其他外掛的說明原樣保留。
 # - workflow_dispatch：plugin 填外掛 id（用所選分支的 pom 版號發版）；
 #   填 all 則把最新主程式 Release 附的外掛全部同步到 plugins Release（第一次建立或修復用）。
+# - Build 不用 mvn -q（失敗要有完整 log），失敗自動重試一次；發版後依保留策略清舊 jar（#1745，scripts/plugins-release-prune.sh）。
 # - 絕不建立或改動 latest Release；主程式照舊用 v* tag（package-desktop.yml）。
 # 詳見 docs/releasing.md。
 
@@ -81,9 +82,17 @@ jobs:
 
       - name: Build
         run: |
+          # #1745 不再用 -q：失敗時要看得到完整的 Maven 錯誤；-ntp 只關掉下載進度雜訊。
+          # 偶發的網路／依賴下載失敗自動重試一次（兩次都失敗才讓這步失敗）。
+          mvn_retry() {
+            if "$@"; then return 0; fi
+            echo "::warning title=Build 失敗，重試一次::$*" >&2
+            sleep 10
+            "$@"
+          }
           if [[ "$PLUGIN_ID" == "all" ]]; then
             # 同步模式：直接用最新主程式 Release 附的外掛 jar（內容與 sha256 完全相同）。
-            mvn -B -q -pl client -am package -DskipTests -P '!git-commit-time'
+            mvn_retry mvn -B -ntp -pl client -am package -DskipTests -P '!git-commit-time'
             gh release download "$LATEST_CORE" -p 'syshelper-plugin-*.jar' -D work/src
             SRC=(work/src/syshelper-plugin-*.jar)
             echo "MERGE_MODE=keep" >> "$GITHUB_ENV"
@@ -94,7 +103,7 @@ jobs:
               echo "tag 版號 $TAG_VERSION 跟 ${PLUGIN_MODULE}/pom.xml 的 syshelper.plugin.version $POM_VERSION 不同" >&2
               exit 1
             fi
-            mvn -B -q -pl "$PLUGIN_MODULE" -am package -DskipTests -P '!git-commit-time'
+            mvn_retry mvn -B -ntp -pl "$PLUGIN_MODULE" -am package -DskipTests -P '!git-commit-time'
             SRC=()
             for jar in "$PLUGIN_MODULE"/target/syshelper-plugin-*.jar; do
               case "$jar" in */original-*) continue ;; esac
@@ -135,6 +144,12 @@ jobs:
             echo "沒有要上傳的 jar（清單已是這些版本）"
           fi
           bash scripts/plugins-release-merge.sh "$TOOL" work/core.json "$FIXED_BASE" "$MERGE_MODE" work/out/*.jar
+
+      # #1745 舊 jar 保留策略：每個活躍外掛只留最近 3 版，plugins.json 引用的檔案絕不刪。
+      # 清理失敗不影響這次發版（只是舊檔晚點再清）。
+      - name: Prune old jars
+        continue-on-error: true
+        run: bash scripts/plugins-release-prune.sh assets --keep 3 --base "$FIXED_BASE" "${FIXED_BASE}plugins.json"
 
       - name: Verify
         # #1642 逐一下載清單裡每個外掛 jar，實測 sha256 與 size 跟 plugins.json 完全一致，任一不符就失敗。

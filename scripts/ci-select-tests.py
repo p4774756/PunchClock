@@ -36,6 +36,7 @@ IGNORED_EXACT = {"README.md", "AGENTS.md", ".gitignore", "LICENSE", "render.yaml
 SCRIPT_SELFTESTS = [
     ("scripts/plugins-release-notes", "run_notes"),
     ("scripts/plugins-release-check", "run_notes"),
+    ("scripts/plugins-release-prune", "run_notes"),
     ("scripts/plugin-auto-release", "run_plugin_release"),
     ("scripts/test_plugin_auto_release", "run_plugin_release"),
     ("scripts/check-dockerfile-modules", "run_docker_check"),

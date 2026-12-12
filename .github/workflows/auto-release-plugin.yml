@@ -4,7 +4,8 @@
 # 做法（scripts/plugin-auto-release.py plan 依「狀態」判斷，所以重跑、補發都安全）：
 #   - pom 的 syshelper.plugin.version 比 plugins Release 的 plugins.json 新，而且 tag plugin-<id>-v<版號> 還不存在 → 發版
 #   - minCoreVersion 比最新已發佈的主程式新 → 不發，留 notice，等主程式發版後的下一次執行再補
-#   - tag 已存在 → 跳過（不重複發版）
+#   - tag 已存在、但 plugins.json 還沒有這個版本 → rerun：上次 Release plugin 失敗或沒跑完（#1745），
+#     不重打 tag，直接對既有 tag 重跑 Release plugin；那個 tag 已經有執行中或排隊中的發版就先跳過
 # 發版 = 用 plugins/<模組>/RELEASE_NOTES.md 最上面一段當 tag 訊息打 annotated tag，推上去，
 # 再 dispatch 既有的 release-plugin workflow 在這個 tag 上執行（GITHUB_TOKEN 推的 tag 不會觸發別的 workflow，
 # 所以要明確 dispatch）。一次合併多個外掛升版時依序處理：等上一個 release-plugin 跑完才發下一個，
@@ -103,6 +104,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           while IFS= read -r line; do
             case "$line" in
+              rerun*) echo "::notice title=補發外掛::${line#rerun}" ;;
               wait-core*) echo "::notice title=等主程式發版::${line#wait-core}" ;;
               missing-notes*|error*) echo "::error title=外掛發版說明::$line" ;;
             esac
@@ -115,22 +117,36 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          mapfile -t TODO < <(jq -r '.[] | select(.action == "release") | .id + " " + .module + " " + .version' work/plan.json)
+          mapfile -t TODO < <(jq -r '.[] | select(.action == "release" or .action == "rerun") | .action + " " + .id + " " + .module + " " + .version' work/plan.json)
           if [[ ${#TODO[@]} -eq 0 ]]; then
             echo "沒有需要發版的外掛"
           fi
           for item in "${TODO[@]}"; do
-            read -r ID MODULE VERSION <<< "$item"
+            read -r ACTION ID MODULE VERSION <<< "$item"
             TAG="plugin-${ID}-v${VERSION}"
-            python3 "$RUNNER_TEMP/plugin-auto-release.py" notes "$MODULE" "$VERSION" > "work/${ID}.notes.txt"
-            echo "=== $TAG"
-            cat "work/${ID}.notes.txt"
-            if [[ "$DRY_RUN" == "true" ]]; then
-              echo "[dry-run] 不打 tag、不發版"
-              continue
+            echo "=== $TAG（$ACTION）"
+            if [[ "$ACTION" == "rerun" ]]; then
+              # #1745 tag 已經在、plugins.json 還沒有這版：不重打 tag，只重跑 Release plugin。
+              if [[ "$DRY_RUN" == "true" ]]; then
+                echo "[dry-run] 會對既有 tag $TAG 重跑 Release plugin"
+                continue
+              fi
+              BUSY="$(gh run list --workflow release-plugin.yml --limit 30 --json headBranch,status \
+                | jq -r --arg tag "$TAG" '[.[] | select(.headBranch == $tag and (.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending"))] | length')"
+              if [[ "$BUSY" != "0" ]]; then
+                echo "$TAG 已有執行中或排隊中的 Release plugin（$BUSY 個），這次先跳過"
+                continue
+              fi
+            else
+              python3 "$RUNNER_TEMP/plugin-auto-release.py" notes "$MODULE" "$VERSION" > "work/${ID}.notes.txt"
+              cat "work/${ID}.notes.txt"
+              if [[ "$DRY_RUN" == "true" ]]; then
+                echo "[dry-run] 不打 tag、不發版"
+                continue
+              fi
+              git tag -a "$TAG" -F "work/${ID}.notes.txt" "$SHA"
+              git push origin "refs/tags/$TAG"
             fi
-            git tag -a "$TAG" -F "work/${ID}.notes.txt" "$SHA"
-            git push origin "refs/tags/$TAG"
             START="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
             gh workflow run release-plugin.yml --ref "$TAG" -f plugin="$ID"
             # 找到剛剛 dispatch 的那次執行，等它跑完才發下一個外掛（release-plugin 同時只會留一個排隊）
