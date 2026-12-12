@@ -39,8 +39,7 @@ public final class HudVisualShots {
                     new AnimeShell.ExtraNavItem("pdf-tagger", "PDF 標籤", "幫 PDF 表單標 AcroForm 欄位", "plugin", 2),
                     new AnimeShell.ExtraNavItem("quote", "行情", "查看自選股與匯率報價", "plugin", 3),
                     new AnimeShell.ExtraNavItem("peer-transfer", "好友與傳檔", "查看在線裝置、傳訊息、傳檔案", "plugin", 4),
-                    new AnimeShell.ExtraNavItem("bbs", "BBS 終端機", "連線到 BBS 站台", "plugin", 5),
-                    new AnimeShell.ExtraNavItem("classicgames", "重裝武力", "經典第一人稱射擊", "plugin", 6)),
+                    new AnimeShell.ExtraNavItem("bbs", "BBS 終端機", "連線到 BBS 站台", "plugin", 5)),
                     item -> { });
             panel.setSize(w, h);
             layoutAll(panel);

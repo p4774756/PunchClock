@@ -207,8 +207,6 @@ final class TabNavIcon {
                 return "candlestick";
             case "bbs":
                 return "terminal";
-            case "classicgames":
-                return "gamepad";
             default:
                 return "plugin";
         }

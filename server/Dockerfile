@@ -20,9 +20,6 @@ COPY plugins/peer-transfer/pom.xml plugins/peer-transfer/pom.xml
 COPY plugins/acupoints/pom.xml plugins/acupoints/pom.xml
 COPY plugins/quote/pom.xml plugins/quote/pom.xml
 COPY plugins/bbs/pom.xml plugins/bbs/pom.xml
-COPY plugins/classicgames/pom.xml plugins/classicgames/pom.xml
-COPY plugins/openra/pom.xml plugins/openra/pom.xml
-COPY plugins/shatteredpd/pom.xml plugins/shatteredpd/pom.xml
 COPY plugins/calculator/pom.xml plugins/calculator/pom.xml
 COPY client-dist/pom.xml client-dist/pom.xml
 COPY server/pom.xml server/pom.xml

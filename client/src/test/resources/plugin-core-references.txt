@@ -9,8 +9,6 @@ bbs com.example.ui.CandyButton
 bbs com.example.ui.UiFonts
 calculator com.example.ui.CandyButton
 calculator com.example.ui.UiFonts
-classicgames com.example.ui.CandyButton
-classicgames com.example.ui.UiFonts
 formatter com.example.ui.CandyButton
 formatter com.example.ui.CandyCheckBox
 formatter com.example.ui.CandyComboBox
@@ -20,10 +18,6 @@ git-tools com.example.ui.CandyButton
 git-tools com.example.ui.CandyTextField
 git-tools com.example.ui.PanelFactory
 git-tools com.example.ui.UiFonts
-openra com.example.ui.CandyButton
-openra com.example.ui.UiFonts
-shatteredpd com.example.ui.CandyButton
-shatteredpd com.example.ui.UiFonts
 pdf-tagger com.example.ui.CandyButton
 pdf-tagger com.example.ui.PanelFactory
 pdf-tagger com.example.ui.UiFonts
