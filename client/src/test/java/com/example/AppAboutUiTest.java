@@ -21,7 +21,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
-/** #1494：關於頁照片從伺服器讀，失敗或讀到 WebP 都留內建那張。 */
+/** #1494：關於頁照片從伺服器讀；讀到之前不放預設圖，失敗或讀到 WebP 都維持目前狀態。 */
 public class AppAboutUiTest {
 
     private static byte[] png(int rgb) throws IOException {
@@ -39,7 +39,7 @@ public class AppAboutUiTest {
     @Test
     public void decodeAcceptsJpegAndPngOnly() throws Exception {
         assertNotNull(AppAboutUi.decode(new AppAboutUi.PhotoResponse("image/png", png(0xff0000))));
-        assertNull("伺服器預設是 WebP，Java 讀不了，用內建那張",
+        assertNull("伺服器預設是 WebP，Java 讀不了，不換圖",
                 AppAboutUi.decode(new AppAboutUi.PhotoResponse("image/webp", png(0xff0000))));
         assertNull(AppAboutUi.decode(new AppAboutUi.PhotoResponse("image/png", new byte[0])));
         assertNull(AppAboutUi.decode(new AppAboutUi.PhotoResponse("image/png", new byte[] {1, 2, 3})));
@@ -54,7 +54,7 @@ public class AppAboutUiTest {
     }
 
     @Test
-    public void customPhotoFromServerReplacesBundledOne() throws Exception {
+    public void customPhotoFromServerAppearsInEmptyFrame() throws Exception {
         AboutPanel panel = panel();
         BufferedImage bundled = panel.photo();
         List<URI> asked = new ArrayList<>();
@@ -74,6 +74,7 @@ public class AppAboutUiTest {
         assertTrue(latch.await(1, TimeUnit.SECONDS));
         assertEquals(List.of(URI.create("https://example.test/api/home-photo")), asked);
         assertTrue("換成伺服器的圖", panel.photo() != bundled);
+        assertTrue("讀到伺服器照片後照片框才顯示", panel.photoVisible());
         assertEquals(40, panel.photo().getWidth());
     }
 
@@ -90,7 +91,6 @@ public class AppAboutUiTest {
         ImageIO.write(checker, "png", bytes);
         AboutPanel panel = panel();
         BufferedImage bundled = panel.photo();
-        assertTrue("內建原圖仍要抖色", !panel.photoPreDithered());
         AppAboutUi ui = new AppAboutUi(() -> "https://example.test/", () -> false, s -> { });
         ui.fetcherOverride = uri -> new AppAboutUi.PhotoResponse("image/png", bytes.toByteArray(), "lowfi16");
         ui.bindPanel(panel);
@@ -115,7 +115,7 @@ public class AppAboutUiTest {
     }
 
     @Test
-    public void webpOrFailureKeepsBundledPhoto() throws Exception {
+    public void webpOrFailureShowsNoPhoto() throws Exception {
         for (boolean fail : new boolean[] {false, true}) {
             AboutPanel panel = panel();
             BufferedImage bundled = panel.photo();
@@ -137,6 +137,8 @@ public class AppAboutUiTest {
             Thread.sleep(150);
             SwingUtilities.invokeAndWait(() -> { });
             assertSame(bundled, panel.photo());
+            assertNull("離線或 WebP 時不顯示照片框", panel.photoLabel().getIcon());
+            assertTrue(!panel.photoVisible());
             assertEquals("沒設定伺服器就走官方網址",
                     URI.create(com.example.service.HomeIllustrationLibrary.OFFICIAL_SERVER + "/api/home-photo"),
                     asked.get(0));

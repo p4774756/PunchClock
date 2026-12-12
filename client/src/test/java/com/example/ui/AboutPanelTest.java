@@ -20,6 +20,7 @@ import java.util.List;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /** #1494：設定 → 關於。 */
@@ -83,16 +84,74 @@ public class AboutPanelTest {
     }
 
     @Test
-    public void showsBundledPhotoWithoutAnyNetworkOrPlugin() throws Exception {
+    public void noDefaultPhotoUntilServerPhotoArrives() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             PanelFactory.ServerConfigRefs refs = new PanelFactory.ServerConfigRefs();
             PanelFactory.createServerConfigBody(
                     refs, UiFonts.chinesePlain(13), UiFonts.chineseBold(13), UiFonts.latinPlain(13));
-            // 沒有安裝任何外掛（pluginSettingsPanel 空的）關於頁仍完整
-            assertNotNull(refs.aboutPanel.photo());
-            assertNotNull(refs.aboutPanel.photoLabel().getIcon());
+            AboutPanel about = refs.aboutPanel;
+            // 還沒讀到伺服器照片：不放預設圖，照片框收起來
+            assertNull(about.photo());
+            assertNull(about.photoLabel().getIcon());
+            assertFalse(about.photoVisible());
+
+            // 讀到伺服器照片才顯示照片框
+            about.setPhoto(new BufferedImage(40, 50, BufferedImage.TYPE_INT_RGB));
+            assertNotNull(about.photoLabel().getIcon());
+            assertTrue(about.photoVisible());
+            // 傳 null 不會把照片拿掉
+            about.setPhoto(null);
+            assertTrue(about.photoVisible());
         });
-        assertNotNull(AboutPanel.loadBundledPhoto());
+        // 內建預設照片資源已移除
+        assertNull(AboutPanel.class.getResource("/about/author.jpg"));
+    }
+
+    @Test
+    public void photoFrameCollapsesCleanlyBeforeServerPhoto() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            AboutPanel about = new AboutPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13), s -> { });
+            int w = 520;
+            about.setSize(w, about.getPreferredSize().height);
+            layout(about);
+            JLabel name = findLabel(about, "SysHelper  v");
+            assertNotNull(name);
+            int beforeX = SwingUtilities.convertPoint(name.getParent(), name.getLocation(), about).x;
+            int beforeH = about.getPreferredSize().height;
+
+            about.setPhoto(new BufferedImage(300, 400, BufferedImage.TYPE_INT_RGB));
+            about.setSize(w, about.getPreferredSize().height);
+            layout(about);
+            int afterX = SwingUtilities.convertPoint(name.getParent(), name.getLocation(), about).x;
+            // 沒照片時文字靠左，不會留下空白照片框；有照片後文字往右讓出照片寬度
+            assertTrue("before=" + beforeX, beforeX < AboutPanel.PHOTO_W / 2);
+            assertTrue("before=" + beforeX + " after=" + afterX, afterX >= beforeX + AboutPanel.PHOTO_W);
+            assertTrue("有照片時上排至少要有照片高度", about.getPreferredSize().height >= beforeH);
+        });
+    }
+
+    private static void layout(java.awt.Container c) {
+        c.doLayout();
+        for (Component k : c.getComponents()) {
+            if (k instanceof java.awt.Container) {
+                layout((java.awt.Container) k);
+            }
+        }
+    }
+
+    private static JLabel findLabel(Component c, String prefix) {
+        if (c instanceof JLabel && ((JLabel) c).getText() != null && ((JLabel) c).getText().startsWith(prefix)) {
+            return (JLabel) c;
+        }
+        if (c instanceof Container) {
+            for (Component k : ((Container) c).getComponents()) {
+                JLabel f = findLabel(k, prefix);
+                if (f != null) {
+                    return f;
+                }
+            }
+        }
+        return null;
     }
 
     @Test
