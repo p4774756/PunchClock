@@ -110,7 +110,9 @@ public class Issue1690PanelTest {
             assertTrue(ind.valueForTest(MetricText.INSTITUTIONAL.name).startsWith("賣超 "));
             assertTrue(ind.valueForTest(MetricText.REVENUE.name).endsWith("%"));
             assertTrue(ind.briefForTest(MetricText.REVENUE.name).startsWith("資料月份 2026/10。"));
-            assertTrue(ind.briefForTest(MetricText.PE.name).contains("越低通常越便宜"));
+            // 白話說明不再畫在格子上，改在滑鼠提示裡（見 CompactIndicatorCardsTest）
+            assertTrue(ind.tooltipForTest(MetricText.PE.name).contains("越低通常越便宜"));
+            assertFalse(ind.allTextForTest().contains("越低通常越便宜"));
             assertTrue(ind.valueForTest(MetricText.POSITION_52.name).endsWith("%"));
             assertNotNull(ind.valueForTest(MetricText.MA60.name));
             assertFalse(ind.valueForTest(MetricText.MA60.name).equals(MetricText.DASH));
@@ -206,7 +208,8 @@ public class Issue1690PanelTest {
         assertFalse(cards.isEmpty());
         for (int i = 0; i < cards.size(); i++) {
             JComponent c = cards.get(i);
-            assertTrue("格子有排版", c.getWidth() > 50 && c.getHeight() > 20);
+            // 精簡後格子只有一行（名稱＋「?」＋數值），高度約 26～28
+            assertTrue("格子有排版", c.getWidth() > 50 && c.getHeight() > 16);
             assertTrue("格子不超出頁面寬度", c.getX() + c.getWidth() <= ind.getWidth());
             for (Component k : c.getComponents()) {
                 Rectangle b = k.getBounds();
