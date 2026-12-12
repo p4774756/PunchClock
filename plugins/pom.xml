@@ -30,9 +30,6 @@
         <module>acupoints</module>
         <module>quote</module>
         <module>bbs</module>
-        <module>classicgames</module>
-        <module>openra</module>
-        <module>shatteredpd</module>
         <module>calculator</module>
     </modules>
 

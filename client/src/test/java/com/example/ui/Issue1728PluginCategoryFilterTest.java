@@ -34,7 +34,7 @@ public class Issue1728PluginCategoryFilterTest {
                     row("quote", "行情", PluginCategory.TOOLS),
                     row("bbs", "BBS 終端機", PluginCategory.SOCIAL),
                     row("pdf-tagger", "PDF 標籤", PluginCategory.TOOLS),
-                    row("classicgames", "重裝武力", PluginCategory.GAMES)), (id, on) -> { });
+                    row("demo-game", "示範遊戲", PluginCategory.GAMES)), (id, on) -> { });
             p.setSize(640, 700);
             layoutAll(p);
             holder[0] = p;
@@ -72,7 +72,7 @@ public class Issue1728PluginCategoryFilterTest {
         assertEquals("遊戲", p.filterButtonFor(PluginCategory.GAMES).getText());
         assertTrue("預設選中「全部」", p.filterButtonFor(null).isSunken());
         assertFalse(p.filterButtonFor(PluginCategory.GAMES).isSunken());
-        assertEquals(List.of("quote", "bbs", "pdf-tagger", "classicgames"), p.visibleCatalogIds());
+        assertEquals(List.of("quote", "bbs", "pdf-tagger", "demo-game"), p.visibleCatalogIds());
     }
 
     @Test
@@ -88,11 +88,11 @@ public class Issue1728PluginCategoryFilterTest {
             p.filterButtonFor(PluginCategory.SOCIAL).doClick();
             assertEquals(List.of("bbs"), p.visibleCatalogIds());
             p.filterButtonFor(PluginCategory.GAMES).doClick();
-            assertEquals(List.of("classicgames"), p.visibleCatalogIds());
+            assertEquals(List.of("demo-game"), p.visibleCatalogIds());
 
             p.filterButtonFor(null).doClick();
             assertNull(p.categoryFilter());
-            assertEquals(List.of("quote", "bbs", "pdf-tagger", "classicgames"), p.visibleCatalogIds());
+            assertEquals(List.of("quote", "bbs", "pdf-tagger", "demo-game"), p.visibleCatalogIds());
         });
     }
 

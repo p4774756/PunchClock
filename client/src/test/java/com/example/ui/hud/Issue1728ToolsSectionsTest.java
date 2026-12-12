@@ -15,6 +15,9 @@ import static org.junit.Assert.assertTrue;
 public class Issue1728ToolsSectionsTest {
 
     private static AnimeShell.ExtraNavItem item(String id, int tab) {
+        if ("demo-game".equals(id)) {
+            return new AnimeShell.ExtraNavItem(id, id, "說明 " + id, "plugin", tab, PluginCategory.GAMES);
+        }
         return new AnimeShell.ExtraNavItem(id, id, "說明 " + id, "plugin", tab);
     }
 
@@ -43,9 +46,9 @@ public class Issue1728ToolsSectionsTest {
     @Test
     public void groupsByCategoryKeepingOrderWithinSection() throws Exception {
         ToolsLauncherPanel p = panel(640, List.of(
-                item("quote", 1), item("bbs", 2), item("classicgames", 3), item("pdf-tagger", 4),
+                item("quote", 1), item("bbs", 2), item("demo-game", 3), item("pdf-tagger", 4),
                 item("peer-transfer", 5)));
-        assertEquals(List.of("#工具", "quote", "pdf-tagger", "#社群", "bbs", "peer-transfer", "#遊戲", "classicgames"),
+        assertEquals(List.of("#工具", "quote", "pdf-tagger", "#社群", "bbs", "peer-transfer", "#遊戲", "demo-game"),
                 p.orderForTests());
         assertEquals(List.of("工具", "社群", "遊戲"), p.sectionTitlesForTests());
     }
@@ -54,7 +57,7 @@ public class Issue1728ToolsSectionsTest {
     public void emptyCategoriesTakeNoSpace() throws Exception {
         ToolsLauncherPanel toolsOnly = panel(640, List.of(item("quote", 1), item("pdf-tagger", 2)));
         assertEquals(List.of("工具"), toolsOnly.sectionTitlesForTests());
-        ToolsLauncherPanel gamesOnly = panel(640, List.of(item("classicgames", 1)));
+        ToolsLauncherPanel gamesOnly = panel(640, List.of(item("demo-game", 1)));
         assertEquals(List.of("遊戲"), gamesOnly.sectionTitlesForTests());
         ToolsLauncherPanel none = panel(640, List.of());
         assertEquals(List.of(), none.sectionTitlesForTests());
@@ -75,7 +78,7 @@ public class Issue1728ToolsSectionsTest {
         for (int width : new int[] {300, 640, 980}) {
             ToolsLauncherPanel p = panel(width, List.of(
                     item("quote", 1), item("pdf-tagger", 2), item("git-tools", 3), item("bbs", 4),
-                    item("classicgames", 5)));
+                    item("demo-game", 5)));
             Component last = null;
             int prevBottom = -1;
             // 依元件順序：每個標題與卡片都不能跟前面已擺好的重疊

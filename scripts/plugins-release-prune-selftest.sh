@@ -17,7 +17,7 @@ cat > "$T/m.json" <<EOT
  {"id":"schedule","version":"1.2.0","url":"${B}syshelper-plugin-timer-1.2.0.jar"},
  {"id":"pdf-tagger","version":"1.3.0","url":"https://example.test/releases/download/v4.5.0/syshelper-plugin-pdf-tagger.jar"},
  {"id":"git-tools","version":"1.6.5","url":"${B}syshelper-plugin-git-tools-1.6.5.jar"},
- {"id":"classicgames","version":"1.4.0","url":"${B}syshelper-plugin-classicgames-1.4.0.jar"}
+ {"id":"bbs","version":"1.4.0","url":"${B}syshelper-plugin-bbs-1.4.0.jar"}
 ]}
 EOT
 
@@ -28,7 +28,7 @@ ASSETS=(plugins.json
   syshelper-plugin-pdf-tagger-1.2.0.jar
   syshelper-plugin-git-tools-1.6.3.jar syshelper-plugin-git-tools-1.6.4.jar syshelper-plugin-git-tools-1.6.5.jar
   syshelper-plugin-git-tools-1.10.0.jar
-  syshelper-plugin-classicgames-1.4.0.jar
+  syshelper-plugin-bbs-1.4.0.jar
   syshelper-plugin-gzdoom-1.0.0.jar)
 
 got="$(prune_candidates "$T/m.json" 3 "$B" "${ASSETS[@]}")"

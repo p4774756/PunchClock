@@ -41,7 +41,6 @@ public class PluginCategoryTest {
         assertEquals(PluginCategory.SOCIAL, PluginCategory.fallbackForId("friend"));
         assertEquals(PluginCategory.SOCIAL, PluginCategory.fallbackForId("peer-transfer"));
         assertEquals(PluginCategory.SOCIAL, PluginCategory.fallbackForId("bbs"));
-        assertEquals(PluginCategory.GAMES, PluginCategory.fallbackForId("classicgames"));
         for (String id : new String[] {"schedule", "pdf-tagger", "quote", "taiwan-id", "git-tools", "acupoints",
                 "json-sql-formatter", "someone-else", null}) {
             assertEquals(String.valueOf(id), PluginCategory.TOOLS, PluginCategory.fallbackForId(id));
@@ -70,8 +69,8 @@ public class PluginCategoryTest {
         assertEquals(PluginCategory.TOOLS, unknownId.category());
 
         // 建置沒帶到值（資源過濾沒替換）或寫錯，都不能讓外掛載入失敗
-        PluginDescriptor unresolved = parse(String.format(base, "classicgames") + "category=${syshelper.plugin.category}\n");
-        assertEquals(PluginCategory.GAMES, unresolved.category());
+        PluginDescriptor unresolved = parse(String.format(base, "bbs") + "category=${syshelper.plugin.category}\n");
+        assertEquals(PluginCategory.SOCIAL, unresolved.category());
         assertEquals("", unresolved.declaredCategory());
         PluginDescriptor wrong = parse(String.format(base, "demo") + "category=zzz\n");
         assertEquals(PluginCategory.TOOLS, wrong.category());
@@ -144,7 +143,7 @@ public class PluginCategoryTest {
         folder.ensureApprovalBaseline();
         String sha = "b".repeat(64);
         PluginsManifest manifest = PluginsManifest.parse("{\"schema\":1,\"core\":{\"version\":\"4.5.0\"},\"plugins\":["
-                + entry("classicgames", null, sha) + "," + entry("demo-arcade", "games", sha) + ","
+                + entry("demo-arcade", "games", sha) + ","
                 + entry("quote", "tools", sha) + "]}");
         List<PluginCatalog.Row> rows = PluginCatalog.scan(new PluginCatalog.ScanInput(manifest,
                 Map.of("bbs", folder.jarFor("bbs"), "demo-game", folder.jarFor("demo-game"),
@@ -156,7 +155,6 @@ public class PluginCategoryTest {
         assertEquals(PluginCategory.SOCIAL, byId.get("bbs"));
         assertEquals(PluginCategory.GAMES, byId.get("demo-game"));
         assertEquals(PluginCategory.TOOLS, byId.get("plain"));
-        assertEquals(PluginCategory.GAMES, byId.get("classicgames"));
         assertEquals(PluginCategory.GAMES, byId.get("demo-arcade"));
         assertEquals(PluginCategory.TOOLS, byId.get("quote"));
     }

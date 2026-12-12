@@ -117,8 +117,7 @@ public class PluginCoreReferencesTest {
         assertTrue("白名單項目超過上限 " + MAX_ENTRIES + "：" + allowList().size(), allowList().size() <= MAX_ENTRIES);
     }
 
-    // #1759 新增獨立遊戲外掛「紅色警戒」（openra）：只多了每個外掛都有的 CandyButton、UiFonts 兩項。
-    // #1781 新增獨立遊戲外掛「破碎的像素地牢」（shatteredpd）：同樣只多了 CandyButton、UiFonts 兩項。
+    // #1801 移除遊戲外掛 classicgames、openra、shatteredpd（各 2 項）後調降。
     // #1792 新增獨立工具外掛「計算機」（calculator）：同樣只多了 CandyButton、UiFonts 兩項。
-    static final int MAX_ENTRIES = 115;
+    static final int MAX_ENTRIES = 109;
 }

@@ -19,8 +19,7 @@ public enum PluginCategory {
     private static final Map<String, PluginCategory> KNOWN_IDS = Map.ofEntries(
             Map.entry("peer-transfer", SOCIAL),
             Map.entry("friend", SOCIAL),
-            Map.entry("bbs", SOCIAL),
-            Map.entry("classicgames", GAMES));
+            Map.entry("bbs", SOCIAL));
 
     private final String key;
     private final String label;
