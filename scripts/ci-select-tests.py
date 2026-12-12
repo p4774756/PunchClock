@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""#1580 依變更檔案決定 CI 要跑哪些測試（PR 才精簡；push、手動、不確定時一律完整）。
+"""#1580 依變更檔案決定 CI 要跑哪些測試（PR 才精簡；手動、不確定時一律完整）。
+#1778 push 到 main 只改發版說明／純文件時也略過完整 Maven（清單不可用或改到其他檔案時仍完整）。
 
 用法：
   python3 scripts/ci-select-tests.py --event pull_request --files-from changed.txt [--github-output $GITHUB_OUTPUT] [--summary $GITHUB_STEP_SUMMARY]
@@ -63,6 +64,31 @@ NODE_SERVER_PATTERNS = (
 FLAGS = ["run_node", "run_notes", "run_docker_check", "run_ci_select", "run_verify_deploy", "run_plugin_release", "run_core_notes"]
 
 
+def is_docs_only(f):
+    """#1778 push 到 main 時可以略過完整測試的純文件／發版說明。"""
+    if f in IGNORED_EXACT or f.startswith(IGNORED_PREFIXES):
+        return True
+    if f == CORE_NOTES_FILE:
+        return True
+    # 任何 .md：根目錄 README／AGENTS、plugins/<外掛>/RELEASE_NOTES.md、server/README.md 等
+    return f.endswith(".md")
+
+
+def select_push(files):
+    """#1778 push 到 main：只有全部都是純文件／發版說明才略過 Maven；其他（含沒有清單）一律完整測試。"""
+    files = [f.strip() for f in files if f.strip()]
+    if not files:
+        return "full", [], {f: True for f in FLAGS}, ["push 沒有可用的變更檔案清單（before 不可用、tag 或手動）：完整測試"]
+    non_docs = [f for f in files if not is_docs_only(f)]
+    if non_docs:
+        return "full", [], {f: True for f in FLAGS}, [f"push 改到 {non_docs[0]} 等非文件檔：完整測試"]
+    flags = {f: False for f in FLAGS}
+    if CORE_NOTES_FILE in files:
+        # 主程式發版說明：只跑它的格式自測（輕量，不需要版號或 tag）
+        flags["run_core_notes"] = True
+    return "none", [], flags, ["push 只改發版說明／純文件：略過完整 Maven 測試"]
+
+
 def select(files, event, root="."):
     """回傳 (mode, modules, flags, reasons)。"""
     flags = {f: False for f in FLAGS}
@@ -73,6 +99,10 @@ def select(files, event, root="."):
         if m not in modules:
             modules.append(m)
             reasons.append(f"模組 {m}：{why}")
+
+    if event == "push":
+        # #1778 只改發版說明／文件的 push 略過完整 Maven；清單由 workflow 在 before 可用時才提供。
+        return select_push(files)
 
     if event != "pull_request":
         for f in flags:

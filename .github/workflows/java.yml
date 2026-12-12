@@ -20,7 +20,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      # #1580 PR 只跑有改到的模組；push 到 main、手動觸發、或改到核心／建置檔時一律完整測試。
+      # #1580 PR 只跑有改到的模組；手動觸發、或改到核心／建置檔時一律完整測試。
+      # #1778 push 到 main 若只改發版說明／純文件，也略過完整 Maven；before 不可用、tag push、
+      # 或改到任何其他檔案時仍完整測試。不用 paths-ignore，workflow 與 job 名稱維持不變，
+      # 分支保護與 workflow_run（Auto release plugins、Deploy verify）照常。
       # 規則與測試在 scripts/ci-select-tests.py；選了什麼、為什麼會寫在 job 摘要。
       - name: Select tests
         id: select
@@ -28,11 +31,28 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REF: ${{ github.ref }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
         run: |
           : > "$RUNNER_TEMP/changed.txt"
           if [ "$EVENT" = "pull_request" ]; then
             git diff --name-only "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/changed.txt" || : > "$RUNNER_TEMP/changed.txt"
+          elif [ "$EVENT" = "push" ]; then
+            case "$REF" in
+              refs/tags/*) echo "tag push：完整測試" ;;
+              *)
+                if [ -n "$BEFORE" ] && ! printf '%s' "$BEFORE" | grep -Eq '^0+$' \
+                   && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+                  # --no-renames：改名時新舊路徑都列出，避免程式碼改名成 .md 被當成純文件
+                  git diff --no-renames --name-only "$BEFORE..$AFTER" > "$RUNNER_TEMP/changed.txt" || : > "$RUNNER_TEMP/changed.txt"
+                else
+                  echo "push 的 before 不可用：完整測試"
+                fi
+                ;;
+            esac
           fi
+          echo "變更檔案："; cat "$RUNNER_TEMP/changed.txt"
           python3 scripts/ci-select-tests.py --event "$EVENT" --files-from "$RUNNER_TEMP/changed.txt" \
             --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
 
@@ -96,6 +116,11 @@ jobs:
       - name: Core release notes selftest
         if: steps.select.outputs.run_core_notes == 'true'
         run: python3 scripts/test_core_release_notes.py
+
+      # #1778 push 到 main 只改了主程式發版說明時，順便檢查最上面一段格式（top 不需要版號）。
+      - name: Core release notes format check
+        if: github.event_name == 'push' && steps.select.outputs.mode == 'none' && steps.select.outputs.run_core_notes == 'true'
+        run: python3 scripts/core-release-notes.py top
 
       - name: CI test selection selftest
         if: steps.select.outputs.run_ci_select == 'true'
