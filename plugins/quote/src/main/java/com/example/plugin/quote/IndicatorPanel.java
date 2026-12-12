@@ -8,23 +8,33 @@ import javax.swing.BorderFactory;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.JTextArea;
 import javax.swing.JViewport;
 import javax.swing.Scrollable;
+import javax.swing.SwingUtilities;
+import javax.swing.ToolTipManager;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.Cursor;
+import java.awt.GraphicsEnvironment;
 import java.awt.Insets;
 import java.awt.LayoutManager;
+import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.util.ArrayList;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.List;
 
 /**
- * 「指標與說明」子分頁（#1690）：可捲動、分區的資訊格，每格有名稱、數值與一行白話說明，
- * 滑鼠移上去看完整說明。寬度夠時兩欄，窄時自動改一欄；文字自動換行，不截字。
+ * 「指標與說明」子分頁（#1690）：可捲動、分區的資訊格。每格只放名稱（旁邊一個淡淡的「?」）與數值，
+ * 白話說明與資料日／均線位置等補充改成滑鼠移上去就出現的提示；點「?」或格子會用不搶焦點的小提示框顯示同一段說明。
+ * 寬度夠時兩欄，窄時自動改一欄；文字自動換行，不截字。
  */
 final class IndicatorPanel extends JPanel implements Scrollable {
 
@@ -41,12 +51,18 @@ final class IndicatorPanel extends JPanel implements Scrollable {
     static final int TWO_COLUMN_WIDTH = 520;
     static final int GAP = 6;
     static final int PAD = 8;
+    /** 滑鼠移到格子上多久後出現說明（毫秒）；只在指標格上縮短，離開就還原。 */
+    static final int TIP_DELAY_MS = 150;
+    static final String HELP_MARK = "?";
 
     private final Font nameFont = UiFonts.chineseBold(13);
     private final Font valueFont = UiFonts.chineseBold(13);
     private final Font briefFont = UiFonts.chinesePlain(12);
     private final Font headerFont = UiFonts.chineseBold(14);
-    private final List<Card> cards = new ArrayList<>();
+    /** 測試讀取可能不在 EDT 上，背景更新會同時重建，所以用寫入時複製的清單。 */
+    private final List<Card> cards = new CopyOnWriteArrayList<>();
+    private final Font helpFont = UiFonts.chineseBold(11);
+    private JPopupMenu explainPopup;
 
     IndicatorPanel() {
         setLayout(new GridFlow());
@@ -156,13 +172,71 @@ final class IndicatorPanel extends JPanel implements Scrollable {
         return null;
     }
 
+    /** 某個指標格的補充資料（資料日、均線位置等）；已不直接畫在格子上，改放在提示裡。找不到回 null。 */
     String briefForTest(String metricName) {
         for (Card c : cards) {
             if (c.metric.name.equals(metricName)) {
-                return c.brief.getText();
+                return c.hint;
             }
         }
         return null;
+    }
+
+    /** 某個指標格（含子元件）滑鼠移上去的說明；找不到回 null。 */
+    String tooltipForTest(String metricName) {
+        for (Card c : cards) {
+            if (c.metric.name.equals(metricName)) {
+                return c.getToolTipText();
+            }
+        }
+        return null;
+    }
+
+    JComponent cardForTest(String metricName) {
+        for (Card c : cards) {
+            if (c.metric.name.equals(metricName)) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    JComponent helpForTest(String metricName) {
+        for (Card c : cards) {
+            if (c.metric.name.equals(metricName)) {
+                return c.help;
+            }
+        }
+        return null;
+    }
+
+    /** 測試用：模擬點「?」，回傳說明提示框裡的文字。 */
+    String clickHelpForTest(String metricName) {
+        for (Card c : cards) {
+            if (c.metric.name.equals(metricName)) {
+                c.showExplanation(c.help, c.help.getWidth() / 2, c.help.getHeight());
+                return explainTextForTest();
+            }
+        }
+        return null;
+    }
+
+    String explainTextForTest() {
+        if (explainPopup == null || explainPopup.getComponentCount() == 0) {
+            return null;
+        }
+        Component c = explainPopup.getComponent(0);
+        return c instanceof JTextArea ? ((JTextArea) c).getText() : null;
+    }
+
+    boolean explainVisibleForTest() {
+        return explainPopup != null && explainPopup.isVisible();
+    }
+
+    void hideExplanationForTest() {
+        if (explainPopup != null) {
+            explainPopup.setVisible(false);
+        }
     }
 
     List<JComponent> cardsForTest() {
@@ -175,7 +249,7 @@ final class IndicatorPanel extends JPanel implements Scrollable {
         for (Component c : getComponents()) {
             if (c instanceof Card) {
                 Card k = (Card) c;
-                sb.append(k.name.getText()).append('|').append(k.value.getText()).append('|').append(k.brief.getText()).append('\n');
+                sb.append(k.name.getText()).append('|').append(k.value.getText()).append('|').append(k.hint).append('\n');
             } else if (c instanceof Header) {
                 sb.append(((Header) c).getText()).append('\n');
             } else if (c instanceof Note) {
@@ -303,36 +377,105 @@ final class IndicatorPanel extends JPanel implements Scrollable {
         }
     }
 
-    /** 一個指標格：上排名稱（左）與數值（右，太窄就換到下一行），下面一行白話說明。 */
+    /**
+     * 一個指標格：名稱（左）、「?」、數值（右）；太窄就讓數值換到下一行。
+     * 白話說明不直接畫出來，滑鼠移上去或點「?」才顯示。
+     */
     private final class Card extends JPanel implements Flow {
         final MetricText.Metric metric;
+        final String hint;
+        final String plain;
         final JLabel name;
+        final JLabel help;
         final JLabel value;
-        final JTextArea brief;
 
-        Card(MetricText.Metric m, String v, String hint) {
+        Card(MetricText.Metric m, String v, String h) {
             super(null);
             this.metric = m;
+            this.hint = h == null ? "" : h.trim();
             setOpaque(true);
             setBackground(Color.WHITE);
             setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(CandyTheme.EDGE),
-                    BorderFactory.createEmptyBorder(5, 8, 6, 8)));
+                    BorderFactory.createEmptyBorder(4, 8, 4, 8)));
             name = new JLabel(m.name);
             name.setFont(nameFont);
             name.setForeground(CandyTheme.INK);
+            help = new JLabel(HELP_MARK);
+            help.setFont(helpFont);
+            help.setForeground(new Color(0x8A, 0x8A, 0x8A));
+            help.setHorizontalAlignment(JLabel.CENTER);
+            help.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            help.getAccessibleContext().setAccessibleName(m.name + " 說明");
             value = new JLabel(v);
             value.setFont(valueFont);
             value.setForeground(MetricText.DASH.equals(v) || LOADING.equals(v) ? CandyTheme.MUTED : CandyTheme.INK);
-            String b = (hint == null || hint.isEmpty() ? "" : hint) + m.brief;
-            brief = wrapText(b, briefFont, CandyTheme.MUTED);
-            String tip = "<html><div style='width:300px'><b>" + m.name + "</b><br>" + m.brief + "<br><br>" + m.detail + "</div></html>";
-            setToolTipText(tip);
-            name.setToolTipText(tip);
-            value.setToolTipText(tip);
-            brief.setToolTipText(tip);
+            plain = explanationText(m, hint);
+            String tip = tooltipHtml(m, hint);
+            for (JComponent c : new JComponent[] {this, name, help, value}) {
+                c.setToolTipText(tip);
+                installHover(c);
+            }
+            installClick(this);
+            installClick(name);
+            installClick(value);
+            installClick(help);
             add(name);
+            add(help);
             add(value);
-            add(brief);
+        }
+
+        /** 游標在這格（含子元件）上時縮短提示延遲，離開整格才還原。 */
+        private void installHover(JComponent c) {
+            c.addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseEntered(MouseEvent e) {
+                    speedUpTips();
+                }
+
+                @Override
+                public void mouseExited(MouseEvent e) {
+                    Point p = SwingUtilities.convertPoint(e.getComponent(), e.getPoint(), Card.this);
+                    if (!Card.this.contains(p)) {
+                        restoreTips();
+                    }
+                }
+            });
+        }
+
+        private void installClick(JComponent c) {
+            c.addMouseListener(new MouseAdapter() {
+                @Override
+                public void mousePressed(MouseEvent e) {
+                    if (SwingUtilities.isLeftMouseButton(e)) {
+                        showExplanation(c, e.getX(), e.getY());
+                    }
+                }
+            });
+        }
+
+        /** 在點擊處下方顯示說明；用輕量彈出提示框，不搶焦點、不開對話框。再點一次或點別處就收起。 */
+        void showExplanation(Component src, int x, int y) {
+            if (explainPopup != null && explainPopup.isVisible() && explainPopup.getInvoker() != null
+                    && SwingUtilities.isDescendingFrom(explainPopup.getInvoker(), this)) {
+                explainPopup.setVisible(false);
+                return;
+            }
+            JPopupMenu menu = new JPopupMenu();
+            menu.setFocusable(false);
+            menu.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(CandyTheme.EDGE),
+                    BorderFactory.createEmptyBorder(6, 8, 6, 8)));
+            menu.setBackground(new Color(0xFF, 0xFF, 0xE1));
+            JTextArea t = wrapText(plain, briefFont, CandyTheme.INK);
+            t.setBackground(menu.getBackground());
+            int w = 300;
+            t.setSize(w, Short.MAX_VALUE);
+            t.setPreferredSize(new Dimension(w, t.getPreferredSize().height));
+            menu.add(t);
+            explainPopup = menu;
+            if (!GraphicsEnvironment.isHeadless() && src.isShowing()) {
+                Point p = SwingUtilities.convertPoint(src, x, y, this);
+                menu.show(this, Math.max(0, Math.min(p.x, getWidth() - 40)), getHeight() - 2);
+            }
         }
 
         @Override
@@ -340,17 +483,21 @@ final class IndicatorPanel extends JPanel implements Scrollable {
             return false;
         }
 
+        private int helpWidth() {
+            return Math.max(12, help.getPreferredSize().width + 4);
+        }
+
         private boolean stacked(int inner) {
-            return name.getPreferredSize().width + 12 + value.getPreferredSize().width > inner;
+            return name.getPreferredSize().width + 4 + helpWidth() + 12 + value.getPreferredSize().width > inner;
         }
 
         @Override
         public int heightFor(int width) {
             Insets in = getInsets();
             int inner = Math.max(1, width - in.left - in.right);
-            int top = stacked(inner) ? name.getPreferredSize().height + value.getPreferredSize().height
-                    : Math.max(name.getPreferredSize().height, value.getPreferredSize().height);
-            return in.top + top + 3 + textHeight(brief, inner) + in.bottom;
+            int line = Math.max(name.getPreferredSize().height, value.getPreferredSize().height);
+            int top = stacked(inner) ? line + value.getPreferredSize().height : line;
+            return in.top + top + in.bottom;
         }
 
         @Override
@@ -359,23 +506,60 @@ final class IndicatorPanel extends JPanel implements Scrollable {
             int inner = Math.max(1, getWidth() - in.left - in.right);
             Dimension np = name.getPreferredSize();
             Dimension vp = value.getPreferredSize();
+            int hw = helpWidth();
             int y = in.top;
+            int line = Math.max(np.height, vp.height);
+            name.setBounds(in.left, y, np.width, line);
+            help.setBounds(in.left + np.width + 4, y, hw, line);
             if (stacked(inner)) {
-                name.setBounds(in.left, y, inner, np.height);
-                y += np.height;
+                y += line;
                 value.setBounds(in.left, y, inner, vp.height);
                 value.setHorizontalAlignment(JLabel.LEFT);
-                y += vp.height;
             } else {
-                int h = Math.max(np.height, vp.height);
-                name.setBounds(in.left, y, np.width, h);
-                value.setBounds(in.left + inner - vp.width, y, vp.width, h);
+                value.setBounds(in.left + inner - vp.width, y, vp.width, line);
                 value.setHorizontalAlignment(JLabel.RIGHT);
-                y += h;
             }
-            y += 3;
-            brief.setBounds(in.left, y, inner, textHeight(brief, inner));
         }
+    }
+
+    private int savedTipDelay = -1;
+
+    private void speedUpTips() {
+        ToolTipManager tm = ToolTipManager.sharedInstance();
+        if (savedTipDelay < 0) {
+            savedTipDelay = tm.getInitialDelay();
+        }
+        tm.setInitialDelay(TIP_DELAY_MS);
+    }
+
+    private void restoreTips() {
+        if (savedTipDelay >= 0) {
+            ToolTipManager.sharedInstance().setInitialDelay(savedTipDelay);
+            savedTipDelay = -1;
+        }
+    }
+
+    /** 純文字說明（點「?」的提示框用）。 */
+    static String explanationText(MetricText.Metric m, String hint) {
+        StringBuilder sb = new StringBuilder(m.name);
+        if (hint != null && !hint.trim().isEmpty()) {
+            sb.append('\n').append(hint.trim());
+        }
+        sb.append('\n').append(m.brief).append('\n').append(m.detail);
+        return sb.toString();
+    }
+
+    static String tooltipHtml(MetricText.Metric m, String hint) {
+        StringBuilder sb = new StringBuilder("<html><div style='width:300px'><b>").append(escape(m.name)).append("</b>");
+        if (hint != null && !hint.trim().isEmpty()) {
+            sb.append("<br>").append(escape(hint.trim()));
+        }
+        sb.append("<br>").append(escape(m.brief)).append("<br><br>").append(escape(m.detail)).append("</div></html>");
+        return sb.toString();
+    }
+
+    private static String escape(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     /** 標題／說明佔整列，格子依寬度排成一或兩欄；同一列的格子等高。 */
