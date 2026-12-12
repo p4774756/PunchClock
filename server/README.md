@@ -21,6 +21,7 @@ Worker 走 HTTP 心跳。主控台以 REST 下指令，WebSocket `/ws/dashboard`
 | `GET /ping` | 任何人；版號僅已登入 | 存活（Render 健康檢查） |
 | `GET /api/status` | 已登入 | 裝置、資源摘要 |
 | `WS /ws/dashboard` | 已登入 | 只推 `STATUS_UPDATE` |
+| `GET /bbs` | 任何人 | 網頁版茶水間 BBS（#1791）：瀏覽器終端機，直接連同站 `/ws/bbs`（電腦鍵盤、手機快捷鍵列與中文輸入列）；只連本站，不中繼外部站台；該頁 CSP 的 `connect-src` 另列本站 ws／wss（供舊版 Safari） |
 | `WS /ws/bbs` | 免登入（暱稱 `admin` 需管理密碼） | 迷你 BBS：80×24 ANSI 文字畫面，資料存 `/var/data/bbs`（`BBS_STORAGE_DIR` 可改） |
 | `POST /api/heartbeat` | Bearer | 桌面端心跳 |
 | `GET /api/client/events?deviceId=` | Bearer | SSE 即時提示（`peer-message`／`peer-file`／`device-action`／`friend-presence`，每 25 秒 `: ping`）；桌面端收到後立刻跑一次心跳同步，連不上自動退回輪詢 |

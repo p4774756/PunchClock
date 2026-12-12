@@ -24,6 +24,20 @@ public final class HttpSecurity {
             + "frame-ancestors 'self'; "
             + "base-uri 'self'";
 
+    private static final java.util.regex.Pattern SAFE_HOST = java.util.regex.Pattern.compile("[A-Za-z0-9.\\-]+(:[0-9]{1,5})?");
+
+    /**
+     * #1791 網頁版 BBS（{@code /bbs}）要連同站 {@code /ws/bbs}：新瀏覽器的 {@code 'self'} 已涵蓋同站 ws／wss，
+     * 但舊版 Safari 不涵蓋，所以這一頁另外明列本站主機的 ws／wss（只有 {@code connect-src} 多這兩項，其餘照舊）。
+     * 主機名稱格式不合法時（理論上不會發生）退回原本的 CSP。
+     */
+    public static String cspForWebSocketPage(String host) {
+        if (host == null || !SAFE_HOST.matcher(host).matches()) {
+            return CSP;
+        }
+        return CSP.replace("connect-src 'self'; ", "connect-src 'self' ws://" + host + " wss://" + host + "; ");
+    }
+
     private final AuthService authService;
     private final Map<String, String> env;
 

@@ -257,6 +257,9 @@ public final class ServerApp {
         app.post("/api/clients/{clientId}/cancel-task/{taskId}", this::cancelTask);
         app.delete("/api/clients/{clientId}", this::deleteClient);
         app.get("/", this::publicHome);
+        // #1791 網頁版茶水間 BBS：同站 /ws/bbs 的瀏覽器終端機（電腦與手機）
+        app.get("/bbs", this::publicBbs);
+        app.get("/bbs.html", ctx -> ctx.redirect("/bbs"));
         app.get("/meridian", ctx -> ctx.redirect("/"));
         app.get("/meridian/", ctx -> ctx.redirect("/"));
         app.get("/console", this::adminConsole);
@@ -616,6 +619,13 @@ public final class ServerApp {
                 com.example.server.web.HomeAboutRoutes.escapeHtml(aboutText()));
         ctx.header("Cache-Control", PAGE_CACHE);
         ctx.html(html);
+    }
+
+    /** #1791 網頁版茶水間 BBS：自成一頁的終端機畫面，連同站 {@code /ws/bbs}。 */
+    private void publicBbs(Context ctx) {
+        ctx.header("Cache-Control", PAGE_CACHE);
+        ctx.header("Content-Security-Policy", com.example.server.web.HttpSecurity.cspForWebSocketPage(ctx.host()));
+        ctx.html(applyServerBuildTokens(readResource("/public/bbs.html")));
     }
 
     /** 裝置管理頁：未登入顯示登入提示，登入後才看得到裝置與操作（寫入另有 CSRF 檢查）。 */

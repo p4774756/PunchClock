@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#0000aa">
+  <title>茶水間 BBS｜Oki Reef</title>
+  <meta name="application-name" content="Oki Reef">
+  <meta name="description" content="Oki Reef 站內茶水間 BBS 網頁版：電腦與手機瀏覽器都能逛看板、推文與發文。">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+  <link rel="stylesheet" href="/css/bbs-web.css?v={{SERVER_ASSET_QUERY}}">
+</head>
+<body class="bbs-web-page">
+  <div class="bbs-web-shell">
+    <header class="bbs-web-top">
+      <a class="bbs-web-home" href="/" title="回首頁">◀ 首頁</a>
+      <strong class="bbs-web-title">茶水間 BBS</strong>
+      <span class="bbs-web-status" data-bbs-status data-state="connecting" role="status" aria-live="polite">連線中…</span>
+    </header>
+    <main class="bbs-web-stage" data-bbs-stage aria-label="BBS 終端機畫面">
+      <canvas class="bbs-web-canvas" data-bbs-canvas width="640" height="384" aria-label="80×24 BBS 畫面"></canvas>
+      <textarea class="bbs-web-keys" data-bbs-keys aria-label="鍵盤輸入（電腦）" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" rows="1"></textarea>
+      <noscript><p class="bbs-web-noscript">需要開啟 JavaScript 才能使用網頁版 BBS。</p></noscript>
+    </main>
+    <section class="bbs-web-controls" aria-label="手機操作">
+      <form class="bbs-web-ime" data-bbs-ime autocomplete="off">
+        <label class="bbs-web-ime-label" for="bbsImeInput">中文輸入</label>
+        <input id="bbsImeInput" class="bbs-web-ime-input" data-bbs-ime-input type="text" inputmode="text" enterkeyhint="send"
+               autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+               placeholder="用注音打好整句再送出">
+        <button type="button" class="bbs-web-ime-btn" data-ime-send="text">送出</button>
+        <button type="button" class="bbs-web-ime-btn bbs-web-ime-btn-main" data-ime-send="enter">送出+Enter</button>
+      </form>
+      <nav class="bbs-web-keybar" data-bbs-keybar aria-label="快捷鍵"></nav>
+    </section>
+    <footer class="bbs-web-foot">
+      <span>Oki Reef BBS</span>
+      <span class="bbs-web-foot-hint">電腦可直接用鍵盤；手機用下方按鈕與輸入列</span>
+    </footer>
+  </div>
+  <script type="module" src="{{SERVER_JS_BASE}}/bbs-web.js"></script>
+</body>
+</html>

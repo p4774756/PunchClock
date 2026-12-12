@@ -14,7 +14,7 @@ test('#1712 首頁是 BBS 版面：藍底標題列、功能選單、站長名片
   assert.match(html, /class="bbs-topbar"/);
   assert.match(html, /class="bbs-statusbar"/);
   assert.match(html, /data-bbs-menu/);
-  for (const key of ['a', 'd', 'c', 'm']) {
+  for (const key of ['a', 'd', 'c', 'b', 'm']) {
     assert.match(html, new RegExp('data-bbs-key="' + key + '"'), '快速鍵 ' + key);
   }
   assert.match(html, /data-bbs-clock/);
