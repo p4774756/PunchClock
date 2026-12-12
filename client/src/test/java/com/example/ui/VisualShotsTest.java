@@ -94,7 +94,7 @@ public class VisualShotsTest {
                 + entry("pdf-tagger", "PDF 標籤", "1.2.0", null, sha) + ","
                 + entry("git-tools", "Git 快捷與 Patch", "1.6.2", null, sha) + ","
                 + entry("bbs", "BBS 終端機", "1.0.1", null, sha) + ","
-                + entry("classicgames", "重裝武力", "1.3.0", null, sha) + "]}");
+                + entry("classicgames", "經典遊戲", "1.3.0", null, sha) + "]}");
         SysHelperPlugin q = Issue1368SettingsShotsTest.plugin("quote", "行情", "股票行情");
         SysHelperPlugin p = Issue1368SettingsShotsTest.plugin("pdf-tagger", "PDF 標籤", "PDF 表單欄位標籤");
         SysHelperPlugin g = Issue1368SettingsShotsTest.plugin("git-tools", "Git 快捷與 Patch", "Git 常用指令與 Patch");
