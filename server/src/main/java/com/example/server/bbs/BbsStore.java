@@ -43,6 +43,10 @@ public final class BbsStore {
     private static final Pattern BOARD_NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_-]{1,11}");
 
     public static final int TITLE_MAX_WIDTH = 44;
+    public static final int SIGNATURE_MAX_LINES = 4;
+    public static final int SIGNATURE_MAX_WIDTH = 78;
+    public static final int SIGNATURE_MAX_CHARS = 400;
+    public static final int NICKNAME_MAX_WIDTH = 12;
     public static final int BODY_MAX_CHARS = 4000;
     public static final int BODY_MAX_LINES = 200;
     public static final int PUSH_MAX_WIDTH = 48;
@@ -113,6 +117,8 @@ public final class BbsStore {
         public int loginCount;
         /** 站長停權（#1771）：不能登入、發文、推文。舊資料沒有這欄時為 false。 */
         public boolean banned;
+        /** 簽名檔（#1776），最多 {@link #SIGNATURE_MAX_LINES} 行；舊資料沒有這欄時為 null。 */
+        public String signature;
 
         Account copy() {
             Account a = new Account();
@@ -123,6 +129,7 @@ public final class BbsStore {
             a.lastLoginAt = lastLoginAt;
             a.loginCount = loginCount;
             a.banned = banned;
+            a.signature = signature;
             return a;
         }
     }
@@ -147,6 +154,9 @@ public final class BbsStore {
         /** 站長鎖定推文（#1771）：一般使用者不能再推文。 */
         public boolean locked;
         public List<Push> pushes = new ArrayList<>();
+        /** 最後編輯時間與編輯者（#1774），沒編輯過為 0／null。 */
+        public long editedAt;
+        public String editedBy;
 
         /** 推減噓（→ 不算）。 */
         public int score() {
@@ -171,6 +181,8 @@ public final class BbsStore {
             p.createdAt = createdAt;
             p.pinned = pinned;
             p.locked = locked;
+            p.editedAt = editedAt;
+            p.editedBy = editedBy;
             p.pushes = new ArrayList<>(pushes);
             return p;
         }
@@ -200,6 +212,8 @@ public final class BbsStore {
     private final Map<String, Deque<Long>> registerLog = new HashMap<>();
     private final Map<String, Account> accounts = new LinkedHashMap<>();
     private final Site site = new Site();
+    /** 已讀紀錄（#1775）：讀者（帳號 canonical 代號，站長為 {@code @sysop}）→ 看板 → 已讀文章編號。 */
+    private final Map<String, Map<String, List<Integer>>> reads = new HashMap<>();
 
     public BbsStore() {
         this(defaultDirectory(), System::currentTimeMillis);
@@ -253,7 +267,7 @@ public final class BbsStore {
         return b == null ? null : b.copy();
     }
 
-    /** 置頂文章排最前面，其他依編號由舊到新（跟 BBS 一樣新文在下面）。 */
+    /** 一般文章依編號由舊到新（跟 BBS 一樣新文在下面），置底文章固定排在最下面（#1776）。 */
     public synchronized List<Post> posts(String board) {
         List<Post> list = posts.get(key(board));
         List<Post> out = new ArrayList<>();
@@ -261,12 +275,12 @@ public final class BbsStore {
             return out;
         }
         for (Post p : list) {
-            if (p.pinned) {
+            if (!p.pinned) {
                 out.add(p.copy());
             }
         }
         for (Post p : list) {
-            if (!p.pinned) {
+            if (p.pinned) {
                 out.add(p.copy());
             }
         }
@@ -445,6 +459,49 @@ public final class BbsStore {
         return m;
     }
 
+    /** 修改自己的暱稱與簽名檔（#1776）；簽名檔可留空，最多 4 行，色碼只留安全 SGR。 */
+    public synchronized Account updateProfile(String id, String nickname, String signature) throws BbsException {
+        Account a = accounts.get(canonical(id));
+        if (a == null) {
+            throw new BbsException("帳號不存在");
+        }
+        if (a.banned) {
+            throw new BbsException("此帳號已被站長停權");
+        }
+        String nick = BbsText.clean(nickname == null ? "" : nickname, false).trim();
+        if (nick.isEmpty()) {
+            throw new BbsException("請輸入暱稱");
+        }
+        if (BbsText.width(nick) > NICKNAME_MAX_WIDTH) {
+            throw new BbsException("暱稱最多 12 格（6 個中文字）");
+        }
+        String sig = normalizeBody(signature);
+        String[] lines = sig.split("\n", -1);
+        if (lines.length > SIGNATURE_MAX_LINES) {
+            throw new BbsException("簽名檔最多 " + SIGNATURE_MAX_LINES + " 行");
+        }
+        for (String l : lines) {
+            if (BbsText.visibleWidth(l) > SIGNATURE_MAX_WIDTH) {
+                throw new BbsException("簽名檔每行最多 " + SIGNATURE_MAX_WIDTH + " 格");
+            }
+        }
+        if (sig.length() > SIGNATURE_MAX_CHARS) {
+            throw new BbsException("簽名檔太長");
+        }
+        String oldN = a.nickname;
+        String oldS = a.signature;
+        a.nickname = nick;
+        a.signature = BbsText.stripAnsi(sig).trim().isEmpty() ? null : sig;
+        try {
+            saveAccounts();
+        } catch (BbsException e) {
+            a.nickname = oldN;
+            a.signature = oldS;
+            throw e;
+        }
+        return a.copy();
+    }
+
     /** 站長停權／解封（#1771）。 */
     public synchronized void setBanned(String id, boolean banned) throws BbsException {
         Account a = accounts.get(canonical(id));
@@ -476,6 +533,9 @@ public final class BbsStore {
             accounts.clear();
             accounts.putAll(backup);
             throw e;
+        }
+        if (reads.remove(c) != null) {
+            saveReads();
         }
     }
 
@@ -525,6 +585,70 @@ public final class BbsStore {
         saveBoard(b.name);
         saveBoards();
         record(postLog, source, now);
+        return p.copy();
+    }
+
+    /** 去掉開頭的 {@code Re:}（可重複、不分大小寫），同串比對與回文標題用（#1774）。 */
+    public static String baseTitle(String title) {
+        String t = title == null ? "" : title.trim();
+        while (t.regionMatches(true, 0, "Re:", 0, 3)) {
+            t = t.substring(3).trim();
+        }
+        return t;
+    }
+
+    /** 回文標題：{@code Re: <原標題>}，不重複疊加（#1774）。 */
+    public static String replyTitle(String title) {
+        return BbsText.truncate("Re: " + baseTitle(title), TITLE_MAX_WIDTH);
+    }
+
+    /**
+     * 修改文章（#1774）：作者本人或站長（{@code admin}）可改標題與內文，記錄最後編輯時間與編輯者。
+     */
+    public synchronized Post editPost(String board, int id, String editor, String title, String body, boolean admin)
+            throws BbsException {
+        Board b = find(board);
+        if (b == null || (b.hidden && !admin)) {
+            throw new BbsException("看板不存在");
+        }
+        Post p = findPost(board, id);
+        if (p == null) {
+            throw new BbsException("文章已被刪除");
+        }
+        if (!admin && (editor == null || p.author == null || !canonical(editor).equals(canonical(p.author)))) {
+            throw new BbsException("只能修改自己的文章");
+        }
+        String t = BbsText.clean(title, false).trim();
+        String text = normalizeBody(body);
+        if (t.isEmpty()) {
+            throw new BbsException("標題不可空白");
+        }
+        if (BbsText.width(t) > TITLE_MAX_WIDTH) {
+            throw new BbsException("標題太長（最多 " + TITLE_MAX_WIDTH / 2 + " 個中文字）");
+        }
+        if (text.trim().isEmpty()) {
+            throw new BbsException("內文不可空白");
+        }
+        if (text.length() > BODY_MAX_CHARS || text.split("\n", -1).length > BODY_MAX_LINES) {
+            throw new BbsException("內文太長（最多 " + BODY_MAX_CHARS + " 字、" + BODY_MAX_LINES + " 行）");
+        }
+        String oldT = p.title;
+        String oldB = p.body;
+        long oldAt = p.editedAt;
+        String oldBy = p.editedBy;
+        p.title = t;
+        p.body = text;
+        p.editedAt = clock.getAsLong();
+        p.editedBy = editor;
+        try {
+            saveBoard(p.board);
+        } catch (BbsException e) {
+            p.title = oldT;
+            p.body = oldB;
+            p.editedAt = oldAt;
+            p.editedBy = oldBy;
+            throw e;
+        }
         return p.copy();
     }
 
@@ -749,6 +873,13 @@ public final class BbsStore {
             throw e;
         }
         posts.remove(key(b.name));
+        boolean changed = false;
+        for (Map<String, List<Integer>> m : reads.values()) {
+            changed |= m.remove(key(b.name)) != null;
+        }
+        if (changed) {
+            saveReads();
+        }
         try {
             Files.deleteIfExists(boardFile(b.name));
         } catch (IOException e) {
@@ -818,7 +949,7 @@ public final class BbsStore {
 
     static String normalizeBody(String body) {
         String b = body == null ? "" : body.replace("\r\n", "\n").replace('\r', '\n');
-        b = BbsText.clean(b, true);
+        b = BbsText.sanitizeAnsi(b, true);
         // 去掉結尾多餘空行
         int end = b.length();
         while (end > 0 && (b.charAt(end - 1) == '\n' || b.charAt(end - 1) == ' ')) {
@@ -908,6 +1039,7 @@ public final class BbsStore {
         }
         loadAccounts();
         loadSite();
+        loadReads();
         for (Board b : boards) {
             List<Post> list = new ArrayList<>();
             Path pf = boardFile(b.name);
@@ -959,6 +1091,98 @@ public final class BbsStore {
         } catch (IOException | RuntimeException e) {
             LOG.warning("BBS 帳號清單讀取失敗：" + e);
         }
+    }
+
+    /** 沒有 read.json（舊版資料）就當全部未讀。 */
+    private void loadReads() {
+        reads.clear();
+        Path file = directory.resolve("read.json");
+        if (!Files.isRegularFile(file)) {
+            return;
+        }
+        try (Reader r = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            Map<String, Map<String, List<Integer>>> m = GSON.fromJson(r,
+                    new TypeToken<Map<String, Map<String, List<Integer>>>>() { }.getType());
+            if (m != null) {
+                for (Map.Entry<String, Map<String, List<Integer>>> e : m.entrySet()) {
+                    if (e.getKey() != null && e.getValue() != null) {
+                        Map<String, List<Integer>> boardsRead = new HashMap<>();
+                        for (Map.Entry<String, List<Integer>> b : e.getValue().entrySet()) {
+                            if (b.getKey() != null && b.getValue() != null) {
+                                List<Integer> ids = new ArrayList<>();
+                                for (Integer i : b.getValue()) {
+                                    if (i != null) {
+                                        ids.add(i);
+                                    }
+                                }
+                                boardsRead.put(key(b.getKey()), ids);
+                            }
+                        }
+                        reads.put(canonical(e.getKey()), boardsRead);
+                    }
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            LOG.warning("BBS 已讀紀錄讀取失敗：" + e);
+        }
+    }
+
+    private void saveReads() {
+        try {
+            write(directory.resolve("read.json"), GSON.toJson(reads));
+        } catch (BbsException e) {
+            LOG.warning("BBS 已讀紀錄儲存失敗：" + e.getMessage());
+        }
+    }
+
+    // ---- 已讀紀錄（#1775） ----
+
+    /** 把文章標成已讀；{@code reader} 為 null 時不記錄。只保留還存在的文章編號。 */
+    public synchronized void markRead(String reader, String board, int id) {
+        if (reader == null || reader.isBlank() || findPost(board, id) == null) {
+            return;
+        }
+        Map<String, List<Integer>> m = reads.computeIfAbsent(canonical(reader), k -> new HashMap<>());
+        List<Integer> ids = m.computeIfAbsent(key(board), k -> new ArrayList<>());
+        if (ids.contains(id)) {
+            return;
+        }
+        ids.add(id);
+        List<Post> list = posts.get(key(board));
+        if (list != null && ids.size() > list.size()) {
+            java.util.Set<Integer> alive = new java.util.HashSet<>();
+            for (Post p : list) {
+                alive.add(p.id);
+            }
+            ids.retainAll(alive);
+        }
+        Collections.sort(ids);
+        saveReads();
+    }
+
+    public synchronized boolean isRead(String reader, String board, int id) {
+        if (reader == null) {
+            return false;
+        }
+        Map<String, List<Integer>> m = reads.get(canonical(reader));
+        List<Integer> ids = m == null ? null : m.get(key(board));
+        return ids != null && ids.contains(id);
+    }
+
+    /** 看板裡有沒有這位讀者還沒讀過的文章。 */
+    public synchronized boolean hasUnread(String reader, String board) {
+        List<Post> list = posts.get(key(board));
+        if (list == null || list.isEmpty()) {
+            return false;
+        }
+        Map<String, List<Integer>> m = reader == null ? null : reads.get(canonical(reader));
+        List<Integer> ids = m == null ? null : m.get(key(board));
+        for (Post p : list) {
+            if (ids == null || !ids.contains(p.id)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** 沒有 site.json（舊版資料）就用預設站名、無公告。 */

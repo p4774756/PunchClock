@@ -439,7 +439,7 @@ public class BbsSessionTest {
         assertTrue(sink.lastText().contains("Re: 哈囉大家"));
         s.onText("\r");
         assertTrue(sink.lastText(), sink.lastText().contains("※ 引述《Ming》之銘言："));
-        assertTrue(sink.lastText(), sink.lastText().contains(": 第一行"));
+        assertTrue(sink.lastText(), sink.lastText().contains("> 第一行"));
         s.onText("同意" + CTRL_X);
         assertTrue("冷卻中不能回文", sink.lastText().contains("發文太頻繁"));
         clock.advance(BbsStore.POST_GAP_MS);
@@ -480,11 +480,11 @@ public class BbsSessionTest {
         FakeSink sink = new FakeSink();
         BbsSession s = session(sink, "a");
         s.onText("admin\rs3cret\r" + DOWN + "\r");
-        assertTrue(sink.lastText().contains("(d)刪文 (t)置頂"));
+        assertTrue(sink.lastText().contains("(d)刪文 (t)置底"));
         s.onText(UP + "t");
         assertTrue(store.post("Dev", 1).pinned);
         assertTrue(sink.lastText(), sink.lastText().contains("★"));
-        s.onText(DOWN + "d");
+        s.onText(UP + "d");
         assertTrue(sink.lastText().contains("確定要刪除這篇文章嗎"));
         s.onText("n");
         assertEquals(2, store.posts("Dev").size());
