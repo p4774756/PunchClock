@@ -1438,6 +1438,8 @@ public final class BbsSession {
             {"亮白", "1;37"}, {"還原", ""},
     };
     static final int PICK_PAGE = 10;
+    /** 快選表選中項配色（#1789）：深藍底亮白字，對比約 16:1。 */
+    static final String PICK_SELECTED = "1;37;44";
 
     private BbsEditor pickEditor() {
         return pickReturn == State.BODY ? editor : profileEditor();
@@ -1496,7 +1498,8 @@ public final class BbsSession {
             for (int i = 0; i < PICK_COLORS.length; i++) {
                 String key = i == PICK_COLORS.length - 1 ? "0" : String.valueOf(i + 1);
                 String code = PICK_COLORS[i][1].isEmpty() ? "0;37" : PICK_COLORS[i][1];
-                sb.append(i == pickSel ? sgr(code + ";7") : sgr(code)).append(key).append('.')
+                // 選中項不用反白：藍色 1;34;7 反白後是黑字配亮藍底（約 2.4:1），改用深藍底亮白字（#1789）
+                sb.append(i == pickSel ? sgr(PICK_SELECTED) : sgr(code)).append(key).append('.')
                         .append(PICK_COLORS[i][0]).append(RESET).append(' ');
             }
             l[21] = sgr("1;37;45") + BbsText.pad(" ★ 文字上色　←→／數字選擇　Enter 插入　Esc 取消", COLS - 1) + RESET;
@@ -1519,7 +1522,8 @@ public final class BbsSession {
             if (w + cw > COLS - 8) {
                 break;
             }
-            sb.append(i == pickSel ? sgr("1;30;43") : sgr("1;37")).append(cell).append(RESET).append(' ');
+            // 選中項原本 1;30;43 粗體黑字會被畫成灰字配暗黃底（約 1.06:1），改用深藍底亮白字（#1789）
+            sb.append(i == pickSel ? sgr(PICK_SELECTED) : sgr("1;37")).append(cell).append(RESET).append(' ');
             w += cw;
         }
         int pages = (items.length + PICK_PAGE - 1) / PICK_PAGE;
