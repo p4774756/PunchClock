@@ -12,6 +12,7 @@ import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
+import javax.swing.JPasswordField;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
@@ -91,6 +92,8 @@ final class BbsPanel extends JPanel {
 
     private volatile Transport transport;
     private volatile long lastSend;
+    /** 這次連線的自動登入狀態（#1780）；沒設定、斷線或換站就是 null。 */
+    private volatile AutoLogin autoLogin;
     private Site connectedSite;
     private int generation;
     private boolean connecting;
@@ -115,7 +118,7 @@ final class BbsPanel extends JPanel {
             return t;
         });
         this.parser = new AnsiParser(buffer, this::sendRaw);
-        this.canvas = new TerminalCanvas(buffer, this::sendRaw, this::sendText);
+        this.canvas = new TerminalCanvas(buffer, this::userRaw, this::userText);
         canvas.setUrlOpener(url -> urlOpener.accept(url));
         canvas.setPlaceholder(IDLE_TEXT);
         setOpaque(true);
@@ -329,6 +332,8 @@ final class BbsPanel extends JPanel {
         disconnect(null);
         showManager(false);
         int gen = ++generation;
+        AutoLogin al = AutoLogin.forSite(site);
+        autoLogin = al;
         connecting = true;
         connectButton.setText("中斷");
         status("連線中：" + site.name + "…");
@@ -343,6 +348,7 @@ final class BbsPanel extends JPanel {
                 if (gen == generation) {
                     parser.feed(data);
                     canvas.repaint();
+                    autoLoginCheck(gen, al);
                 }
             }
 
@@ -351,6 +357,7 @@ final class BbsPanel extends JPanel {
                 if (gen == generation) {
                     parser.feedText(text);
                     canvas.repaint();
+                    autoLoginCheck(gen, al);
                 }
             }
 
@@ -378,6 +385,8 @@ final class BbsPanel extends JPanel {
             if (hidden) {
                 hiddenTimer.restart();
             }
+            // 提示可能在連線物件交回來之前就到了，補檢查一次
+            autoLoginCheck(gen, al);
         }, err -> {
             if (gen != generation) {
                 return;
@@ -397,6 +406,7 @@ final class BbsPanel extends JPanel {
         }
         Transport t = transport;
         transport = null;
+        autoLogin = null;
         connecting = false;
         connectButton.setText("連線");
         canvas.setConnected(false);
@@ -410,6 +420,7 @@ final class BbsPanel extends JPanel {
     /** 主動斷線；{@code reason} 為 {@code null} 時不改狀態列。 */
     void disconnect(String reason) {
         generation++;
+        autoLogin = null;
         connecting = false;
         Transport t = transport;
         transport = null;
@@ -446,6 +457,48 @@ final class BbsPanel extends JPanel {
 
     void sendText(String text) {
         sendRaw(KeyEncoder.encode(text, parser.encoding()));
+    }
+
+    /** 使用者在終端機畫面上的按鍵／貼上：這次連線起不再自動輸入，免得搶輸入（#1780）。 */
+    private void userRaw(byte[] data) {
+        markUserInput();
+        sendRaw(data);
+    }
+
+    private void userText(String text) {
+        markUserInput();
+        sendText(text);
+    }
+
+    /** 給測試：模擬使用者在畫面上打字。 */
+    void userInput(String text) {
+        userText(text);
+    }
+
+    private void markUserInput() {
+        AutoLogin al = autoLogin;
+        if (al != null) {
+            al.userInput();
+        }
+    }
+
+    /** 看游標所在那一列是不是帳號／密碼提示，是就自動送出（每次連線各一次）。密碼不寫入日誌。 */
+    private void autoLoginCheck(int gen, AutoLogin al) {
+        if (al == null || gen != generation || transport == null) {
+            return;
+        }
+        String row;
+        synchronized (buffer) {
+            row = buffer.rowText(buffer.cursorY());
+        }
+        AutoLogin.Prompt kind = AutoLogin.detect(row);
+        String payload = al.next(row);
+        if (payload == null) {
+            return;
+        }
+        sendRaw(KeyEncoder.encode(payload, parser.encoding()));
+        String what = kind == AutoLogin.Prompt.PASSWORD ? "密碼" : "帳號";
+        SwingUtilities.invokeLater(() -> log.accept("BBS：已自動輸入登入" + what));
     }
 
     private void keepAliveTick() {
@@ -509,6 +562,8 @@ final class BbsPanel extends JPanel {
         private final JTextField nameField = new JTextField(24);
         private final JTextField urlField = new JTextField(32);
         private final JComboBox<String> encField = new JComboBox<>(new String[] {"UTF-8", "Big5"});
+        private final JTextField loginUserField = new JTextField(16);
+        private final JPasswordField loginPassField = new JPasswordField(16);
         private final JLabel note = new JLabel(" ");
         private final CandyButton addButton = new CandyButton("新增站台", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
         private final CandyButton saveButton = new CandyButton("儲存", CandyButton.Variant.PRIMARY, CandyButton.Size.SMALL);
@@ -549,13 +604,25 @@ final class BbsPanel extends JPanel {
             addRow(form, c, 0, "名稱", nameField);
             addRow(form, c, 1, "網址", urlField);
             addRow(form, c, 2, "編碼", encField);
+            loginUserField.setFont(UiFonts.latinPlain(13));
+            loginUserField.setToolTipText("連上站台出現帳號提示時自動輸入；留空代表不自動登入");
+            loginPassField.setFont(UiFonts.latinPlain(13));
+            loginPassField.setToolTipText("選填：出現密碼提示時自動輸入；只存在這台電腦");
+            addRow(form, c, 3, "帳號", loginUserField);
+            addRow(form, c, 4, "密碼", loginPassField);
+            JLabel loginHint = new JLabel("自動登入：帳號留空＝不啟用，密碼選填");
+            loginHint.setFont(UiFonts.chinesePlain(12));
+            loginHint.setForeground(CandyTheme.MUTED);
+            c.gridx = 1;
+            c.gridy = 5;
+            form.add(loginHint, c);
             JLabel example = new JLabel("例：wss://ws.ptt.cc/bbs、telnet://bbs.example.org:23");
             example.setFont(UiFonts.chinesePlain(12));
             example.setForeground(CandyTheme.MUTED);
             c.gridx = 1;
-            c.gridy = 3;
+            c.gridy = 6;
             form.add(example, c);
-            c.gridy = 4;
+            c.gridy = 7;
             form.add(note, c);
             // 返回終端機改由上方工具列原本「站台管理」的位置負責，這裡只留書籤的新增／儲存／刪除
             JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
@@ -563,7 +630,7 @@ final class BbsPanel extends JPanel {
             buttons.add(addButton);
             buttons.add(saveButton);
             buttons.add(deleteButton);
-            c.gridy = 5;
+            c.gridy = 8;
             form.add(buttons, c);
             JPanel formWrap = new JPanel(new BorderLayout());
             formWrap.setOpaque(false);
@@ -576,6 +643,8 @@ final class BbsPanel extends JPanel {
                 nameField.setText("");
                 urlField.setText("wss://");
                 encField.setSelectedItem("UTF-8");
+                loginUserField.setText("");
+                loginPassField.setText("");
                 setEditable(true);
                 note("輸入名稱與網址後按「儲存」");
             });
@@ -618,6 +687,8 @@ final class BbsPanel extends JPanel {
                 editingId = null;
                 nameField.setText("");
                 urlField.setText("");
+                loginUserField.setText("");
+                loginPassField.setText("");
                 setEditable(true);
                 deleteButton.setEnabled(false);
                 return;
@@ -626,16 +697,19 @@ final class BbsPanel extends JPanel {
             nameField.setText(s.name);
             urlField.setText(s.url);
             encField.setSelectedItem(s.encoding.label);
+            loginUserField.setText(s.loginUser);
+            loginPassField.setText(s.loginPass);
             setEditable(!s.builtIn);
             deleteButton.setEnabled(!s.builtIn);
-            note(s.builtIn ? "內建站台不能修改或刪除；連線時可在上方切換編碼" : " ");
+            note(s.builtIn ? "內建站台只能改自動登入的帳號與密碼" : " ");
         }
 
         private void setEditable(boolean on) {
             nameField.setEditable(on);
             urlField.setEditable(on);
             encField.setEnabled(on);
-            saveButton.setEnabled(on);
+            // 自動登入欄位與儲存鈕內建站台也能用
+            saveButton.setEnabled(true);
         }
 
         private void note(String s) {
@@ -644,10 +718,18 @@ final class BbsPanel extends JPanel {
 
         void save() {
             AnsiParser.Encoding enc = AnsiParser.Encoding.parse((String) encField.getSelectedItem());
+            String user = loginUserField.getText();
+            String pass = new String(loginPassField.getPassword());
             try {
-                Site s = editingId == null
-                        ? sites.add(nameField.getText(), urlField.getText(), enc)
-                        : sites.update(editingId, nameField.getText(), urlField.getText(), enc);
+                Site selected = list.getSelectedValue();
+                Site s;
+                if (selected != null && selected.builtIn) {
+                    s = sites.setBuiltInLogin(selected.id, user, pass);
+                } else if (editingId == null) {
+                    s = sites.add(nameField.getText(), urlField.getText(), enc, user, pass);
+                } else {
+                    s = sites.update(editingId, nameField.getText(), urlField.getText(), enc, user, pass);
+                }
                 reloadSites(s.id);
                 refresh(s.id);
                 note("已儲存「" + s.name + "」");
@@ -683,6 +765,14 @@ final class BbsPanel extends JPanel {
 
         JComboBox<String> encField() {
             return encField;
+        }
+
+        JTextField loginUserField() {
+            return loginUserField;
+        }
+
+        JPasswordField loginPassField() {
+            return loginPassField;
         }
 
         JList<Site> siteList() {

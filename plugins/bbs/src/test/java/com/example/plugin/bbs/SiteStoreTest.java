@@ -96,4 +96,60 @@ public class SiteStoreTest {
         s.rememberLast(SiteStore.PTT_ID);
         assertEquals(SiteStore.PTT_ID, new SiteStore(settings, null).lastSiteId());
     }
+
+    @Test
+    public void autoLoginPersistsForCustomAndBuiltInSites() throws Exception {
+        PluginSettings settings = PluginSettings.inDir(tmp.newFolder().toPath());
+        SiteStore s = new SiteStore(settings, null);
+        Site a = s.add("老站", "telnet://bbs.example.org", AnsiParser.Encoding.BIG5, " bob ", "pw1");
+        assertEquals("bob", a.loginUser);
+        s.setBuiltInLogin(SiteStore.SELF_ID, "小明", "");
+        s.setBuiltInLogin(SiteStore.PTT_ID, "pttuser", "pttpw");
+
+        SiteStore again = new SiteStore(PluginSettings.inDir(settings.file().getParent()), null);
+        assertEquals("bob", again.find(a.id).loginUser);
+        assertEquals("pw1", again.find(a.id).loginPass);
+        assertEquals("小明", again.find(SiteStore.SELF_ID).loginUser);
+        assertEquals("", again.find(SiteStore.SELF_ID).loginPass);
+        assertEquals("pttpw", again.find(SiteStore.PTT_ID).loginPass);
+        assertTrue(again.find(SiteStore.SELF_ID).builtIn);
+
+        // 舊版 update（沒帶帳密）不會清掉已設的帳密
+        again.update(a.id, "老站2", "telnet://bbs.example.org", AnsiParser.Encoding.BIG5);
+        assertEquals("bob", again.find(a.id).loginUser);
+        // 清空帳密
+        again.setBuiltInLogin(SiteStore.SELF_ID, "", "");
+        assertEquals("", new SiteStore(PluginSettings.inDir(settings.file().getParent()), null)
+                .find(SiteStore.SELF_ID).loginUser);
+    }
+
+    @Test
+    public void oldJsonWithoutLoginFieldsStillLoads() throws Exception {
+        PluginSettings settings = PluginSettings.inDir(tmp.newFolder().toPath());
+        settings.putString(SiteStore.KEY_SITES,
+                "[{\"id\":\"x1\",\"name\":\"舊站\",\"url\":\"wss://old.example.com/ws\",\"encoding\":\"UTF-8\"}]");
+        SiteStore s = new SiteStore(settings, null);
+        Site old = s.find("x1");
+        assertNotNull(old);
+        assertEquals("", old.loginUser);
+        assertEquals("", old.loginPass);
+        assertFalse(old.hasAutoLogin());
+    }
+
+    @Test
+    public void loginValidation() throws Exception {
+        SiteStore s = new SiteStore(PluginSettings.inDir(tmp.newFolder().toPath()), null);
+        try {
+            s.add("x", "wss://a.b", AnsiParser.Encoding.UTF8, "a\nb", "");
+            fail("換行不行");
+        } catch (IllegalArgumentException expected) {
+            assertNotNull(expected.getMessage());
+        }
+        try {
+            s.setBuiltInLogin("nope", "a", "b");
+            fail("非內建");
+        } catch (IllegalArgumentException expected) {
+            assertNotNull(expected.getMessage());
+        }
+    }
 }
