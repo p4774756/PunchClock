@@ -43,6 +43,7 @@ public final class BbsSession {
     static final String GUEST_LOGIN = "guest";
     static final String GUEST_READONLY_HINT = "guest 為唯讀參觀模式，請註冊帳號後再發文／推文";
     static final int MAX_INPUT_CHARS = 8192;
+    static final String BANNED_HINT = "此帳號已被站長停權，無法登入；如有疑問請洽站長";
 
     /** 輸出：送畫面、關連線。 */
     public interface Sink {
@@ -61,22 +62,27 @@ public final class BbsSession {
 
     enum State {
         NICK, REG_ID, REG_NICK, REG_CONFIRM, PASSWORD, BOARDS, POSTS, READ, TITLE, BODY, PUSH_TYPE, PUSH_TEXT,
-        CONFIRM_DELETE, CONFIRM_BOARD_DELETE, CONFIRM_LEAVE, BOARD_NAME, BOARD_TITLE, BOARD_DESC, BYE
+        CONFIRM_DELETE, CONFIRM_BOARD_DELETE, CONFIRM_LEAVE, BOARD_NAME, BOARD_TITLE, BOARD_DESC,
+        // 站長管理（#1771）
+        ACCOUNTS, CONFIRM_BAN, CONFIRM_ACCOUNT_DELETE, ONLINE, CONFIRM_KICK, PUSH_SELECT, CONFIRM_PUSH_DELETE,
+        MOVE_TARGET, SITE_NAME, SITE_ANNOUNCE, BYE
     }
 
     private static final ZoneId ZONE = ZoneId.of("Asia/Taipei");
+    private static final DateTimeFormatter YMD = DateTimeFormatter.ofPattern("yyyy/MM/dd", Locale.ROOT).withZone(ZONE);
+    private static final DateTimeFormatter HM = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT).withZone(ZONE);
     private static final DateTimeFormatter MD = DateTimeFormatter.ofPattern("MM/dd", Locale.ROOT).withZone(ZONE);
     private static final DateTimeFormatter MDHM = DateTimeFormatter.ofPattern("MM/dd HH:mm", Locale.ROOT).withZone(ZONE);
     private static final DateTimeFormatter FULL =
             DateTimeFormatter.ofPattern("EEE MMM d HH:mm:ss yyyy", Locale.ENGLISH).withZone(ZONE);
 
-    static final String SITE_NAME = "像素小站";
+    /** 站名可由站長修改（#1771），預設見 {@link BbsStore#DEFAULT_SITE_NAME}。 */
     static final String[] LOGO = {
-            " ____  _          _   ____  ____  ____  ",
-            "|  _ \\(_)_  _____| | | __ )| __ )/ ___| ",
-            "| |_) | \\ \\/ / _ \\ | |  _ \\|  _ \\\\___ \\ ",
-            "|  __/| |>  <  __/ | | |_) | |_) |___) |",
-            "|_|   |_/_/\\_\\___|_| |____/|____/|____/ ",
+            "           ____  ____  ____  ",
+            "          | __ )| __ )/ ___| ",
+            "          |  _ \\|  _ \\\\___ \\ ",
+            "          | |_) | |_) |___) |",
+            "          |____/|____/|____/ ",
     };
 
     private final BbsStore store;
@@ -91,11 +97,29 @@ public final class BbsSession {
             .onUnmappableCharacter(CodingErrorAction.REPLACE);
     private ByteBuffer pendingBytes = ByteBuffer.allocate(0);
 
-    private State state = State.NICK;
-    private String nickname;
-    private boolean admin;
+    private volatile State state = State.NICK;
+    private volatile String nickname;
+    private volatile boolean admin;
     /** guest 唯讀參觀（#1721）：可瀏覽，不能發文、推文。 */
-    private boolean guest;
+    private volatile boolean guest;
+    /** 線上名單（#1771），可為 null（只有自己）。 */
+    private final BbsOnline registry;
+    private final long connectedAt;
+    private volatile long lastActive;
+    private volatile String place = "登入中";
+    private volatile boolean placeHidden;
+    private volatile String displayNick;
+    private List<BbsStore.Account> accountList = new ArrayList<>();
+    private int accountSel;
+    private String accountTarget;
+    private List<BbsSession> onlineList = new ArrayList<>();
+    private int onlineSel;
+    private BbsSession kickTarget;
+    private int pushSel;
+    private long pushSelAt;
+    private State moveReturn = State.POSTS;
+    private int moveId;
+    private String siteNameDraft;
     private String regId;
     private String regNick;
     private final StringBuilder input = new StringBuilder();
@@ -122,21 +146,85 @@ public final class BbsSession {
     private String boardToDelete;
 
     public BbsSession(BbsStore store, IntSupplier online, AdminAuth auth, String source, Sink sink) {
-        this(store, online, auth, source, sink, System::currentTimeMillis);
+        this(store, online, auth, source, sink, System::currentTimeMillis, null);
+    }
+
+    public BbsSession(BbsStore store, BbsOnline registry, AdminAuth auth, String source, Sink sink) {
+        this(store, registry::count, auth, source, sink, System::currentTimeMillis, registry);
     }
 
     BbsSession(BbsStore store, IntSupplier online, AdminAuth auth, String source, Sink sink,
                java.util.function.LongSupplier clock) {
+        this(store, online, auth, source, sink, clock, null);
+    }
+
+    BbsSession(BbsStore store, IntSupplier online, AdminAuth auth, String source, Sink sink,
+               java.util.function.LongSupplier clock, BbsOnline registry) {
         this.store = store;
         this.online = online;
         this.auth = auth;
         this.source = source;
         this.sink = sink;
         this.clock = clock;
+        this.registry = registry;
+        this.connectedAt = clock.getAsLong();
+        this.lastActive = connectedAt;
     }
 
     public void start() {
+        if (registry != null) {
+            registry.add(this);
+        }
         render();
+    }
+
+    /** 連線結束（傳輸層關閉時呼叫），從線上名單移除。 */
+    public void closed() {
+        if (registry != null) {
+            registry.remove(this);
+        }
+    }
+
+    /**
+     * 被站長踢下線或帳號被停權／刪除（#1771）：送出告知畫面並關閉連線。
+     * 可能由別條連線的執行緒呼叫，所以不拿這條連線的鎖（避免兩位站長互踢時死結）。
+     */
+    void kick(String reason) {
+        if (state == State.BYE) {
+            return;
+        }
+        state = State.BYE;
+        closed();
+        StringBuilder sb = new StringBuilder();
+        sb.append("\u001b[?25l\u001b[m\u001b[H\u001b[2J");
+        sb.append("\u001b[10;6H\u001b[1;31m").append(BbsText.truncate(reason, 70)).append("\u001b[m");
+        sb.append("\u001b[12;6H\u001b[37m（連線已結束）\u001b[m");
+        sink.send(sb.toString());
+        sink.close();
+    }
+
+    // ---- 線上名單用的狀態（別條連線讀取，全部是 volatile） ----
+
+    /** 線上名單顯示的代號；還沒登入回傳 null。 */
+    String presenceId() {
+        return nickname;
+    }
+
+    String presenceNick() {
+        return displayNick == null ? "" : displayNick;
+    }
+
+    /** 目前動態；{@code viewerAdmin} 為 false 時隱藏板的位置不透露。 */
+    String presencePlace(boolean viewerAdmin) {
+        return placeHidden && !viewerAdmin ? "看板列表" : place;
+    }
+
+    long connectedAt() {
+        return connectedAt;
+    }
+
+    long lastActive() {
+        return lastActive;
     }
 
     State state() {
@@ -202,6 +290,7 @@ public final class BbsSession {
     }
 
     private void handle(Key k) {
+        lastActive = clock.getAsLong();
         if (k.isCtrl('l')) {
             return; // 重畫
         }
@@ -210,7 +299,7 @@ public final class BbsSession {
         }
         if (!(state == State.PUSH_TEXT || state == State.PUSH_TYPE)) {
             // 提示訊息顯示到下一個按鍵為止（推文流程自己管）
-            if (state != State.CONFIRM_DELETE && state != State.CONFIRM_LEAVE && state != State.CONFIRM_BOARD_DELETE) {
+            if (!isConfirm(state)) {
                 clearMessage();
             }
         }
@@ -265,9 +354,54 @@ public final class BbsSession {
             case BOARD_DESC:
                 boardFormKey(k);
                 break;
+            case ACCOUNTS:
+                accountsKey(k);
+                break;
+            case CONFIRM_BAN:
+            case CONFIRM_ACCOUNT_DELETE:
+                confirmAccountKey(k);
+                break;
+            case ONLINE:
+                onlineKey(k);
+                break;
+            case CONFIRM_KICK:
+                confirmKickKey(k);
+                break;
+            case PUSH_SELECT:
+                pushSelectKey(k);
+                break;
+            case CONFIRM_PUSH_DELETE:
+                confirmPushDeleteKey(k);
+                break;
+            case MOVE_TARGET:
+                moveTargetKey(k);
+                break;
+            case SITE_NAME:
+            case SITE_ANNOUNCE:
+                siteFormKey(k);
+                break;
             default:
                 break;
         }
+    }
+
+    private static boolean isConfirm(State st) {
+        switch (st) {
+            case CONFIRM_DELETE:
+            case CONFIRM_LEAVE:
+            case CONFIRM_BOARD_DELETE:
+            case CONFIRM_BAN:
+            case CONFIRM_ACCOUNT_DELETE:
+            case CONFIRM_KICK:
+            case CONFIRM_PUSH_DELETE:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private String siteName() {
+        return store.siteName();
     }
 
     // ---- 進站 ----
@@ -298,6 +432,7 @@ public final class BbsSession {
             if (id.equalsIgnoreCase(GUEST_LOGIN)) {
                 guest = true;
                 nickname = GUEST_LOGIN;
+                displayNick = "參觀";
                 enterBoards();
                 info("guest 唯讀參觀模式：可瀏覽看板與文章；要發文／推文請先以 new 註冊帳號");
                 return;
@@ -307,6 +442,11 @@ public final class BbsSession {
                 error("查無此帳號，請輸入 new 註冊新帳號或以 guest 參觀");
                 return;
             }
+            if (acc.banned) {
+                error(BANNED_HINT);
+                return;
+            }
+            displayNick = acc.nickname;
             nickname = acc.id;
             enterBoards();
             info("歡迎回來，" + acc.id + "（第 " + acc.loginCount + " 次上站）");
@@ -381,6 +521,7 @@ public final class BbsSession {
         }
         try {
             BbsStore.Account acc = store.registerAccount(regId, regNick, source);
+            displayNick = acc.nickname;
             nickname = acc.id;
             regId = null;
             regNick = null;
@@ -432,8 +573,9 @@ public final class BbsSession {
             if (ok) {
                 admin = true;
                 nickname = ADMIN_NAME;
+                displayNick = ADMIN_NAME;
                 enterBoards();
-                info("站長登入成功（a 新增 e 編輯 d 刪除 u/j 排序看板；文章列表 d 刪文、t 置頂）");
+                info("站長登入成功（站長功能見第 2 列；w 線上名單、l 帳號名單、s 進站設定）");
             } else {
                 int locked = auth == null ? 0 : auth.lockedSeconds(source);
                 state = State.PASSWORD;
@@ -458,7 +600,7 @@ public final class BbsSession {
 
     private void enterBoards() {
         state = State.BOARDS;
-        boardList = store.boards();
+        boardList = store.boards(admin);
         boardSel = clamp(boardSel, boardList.size());
     }
 
@@ -498,6 +640,16 @@ public final class BbsSession {
             state = State.CONFIRM_BOARD_DELETE;
         } else if (admin && (k.isChar('u') || k.isChar('j')) && n > 0) {
             moveSelectedBoard(k.isChar('u') ? -1 : 1);
+        } else if (admin && (k.isChar('o') || k.isChar('h')) && n > 0) {
+            toggleBoardFlag(k.isChar('o'));
+        } else if (admin && k.isChar('l')) {
+            enterAccounts();
+        } else if (admin && k.isChar('s')) {
+            input.setLength(0);
+            input.append(store.siteName());
+            state = State.SITE_NAME;
+        } else if (k.isChar('w')) {
+            enterOnline();
         } else if (k.kind == Kind.CHAR && Character.isDigit(k.cp)) {
             int idx = k.cp - '1';
             if (idx >= 0 && idx < n) {
@@ -506,10 +658,27 @@ public final class BbsSession {
         }
     }
 
+    /** 站長切換選中看板的唯讀（o）或隱藏（h）旗標（#1771）。 */
+    private void toggleBoardFlag(boolean readonlyFlag) {
+        String name = boardList.get(boardSel).name;
+        try {
+            boolean on = readonlyFlag ? store.toggleReadonly(name) : store.toggleHidden(name);
+            refreshBoards();
+            if (readonlyFlag) {
+                info(on ? name + " 已設為唯讀板（只有站長能發文）" : name + " 已取消唯讀");
+            } else {
+                info(on ? name + " 已設為隱藏板（只有站長看得到）" : name + " 已取消隱藏");
+            }
+        } catch (BbsException e) {
+            refreshBoards();
+            error(e.getMessage());
+        }
+    }
+
     /** 重新讀取看板清單（別的連線可能剛新增、刪除或調整順序），選取位置跟著看板名走。 */
     private void refreshBoards() {
         String keep = boardSel >= 0 && boardSel < boardList.size() ? boardList.get(boardSel).name : null;
-        boardList = store.boards();
+        boardList = store.boards(admin);
         boardSel = clamp(boardSel, boardList.size());
         if (keep != null) {
             for (int i = 0; i < boardList.size(); i++) {
@@ -526,7 +695,7 @@ public final class BbsSession {
         try {
             int before = boardSel;
             int pos = store.moveBoard(name, delta);
-            boardList = store.boards();
+            boardList = store.boards(admin);
             boardSel = clamp(pos, boardList.size());
             for (int i = 0; i < boardList.size(); i++) {
                 if (boardList.get(i).name.equalsIgnoreCase(name)) {
@@ -568,7 +737,8 @@ public final class BbsSession {
             return false;
         }
         Board now = store.board(board.name);
-        if (now != null && now.createdAt == board.createdAt) {
+        boolean deleted = now == null || now.createdAt != board.createdAt;
+        if (!deleted && (admin || !now.hidden)) {
             return false;
         }
         board = null;
@@ -578,7 +748,7 @@ public final class BbsSession {
         draftTitle = "";
         input.setLength(0);
         enterBoards();
-        error("這個看板已被站長刪除，已回到看板列表");
+        error(deleted ? "這個看板已被站長刪除，已回到看板列表" : "這個看板目前不開放，已回到看板列表");
         return true;
     }
 
@@ -591,6 +761,9 @@ public final class BbsSession {
             case PUSH_TYPE:
             case PUSH_TEXT:
             case CONFIRM_DELETE:
+            case PUSH_SELECT:
+            case CONFIRM_PUSH_DELETE:
+            case MOVE_TARGET:
                 return true;
             default:
                 return false;
@@ -607,10 +780,11 @@ public final class BbsSession {
 
     private void bye() {
         state = State.BYE;
+        closed();
         StringBuilder sb = new StringBuilder();
         sb.append("\u001b[?25l\u001b[m\u001b[H\u001b[2J");
         sb.append("\u001b[10;20H\u001b[1;33m").append(nickname == null ? "" : nickname)
-                .append("\u001b[m，謝謝光臨 \u001b[1;36m").append(SITE_NAME).append(" BBS\u001b[m，下次見！");
+                .append("\u001b[m，謝謝光臨 \u001b[1;36m").append(siteName()).append("\u001b[m，下次見！");
         sb.append("\u001b[12;20H\u001b[37m（連線已結束）\u001b[m");
         sink.send(sb.toString());
         sink.close();
@@ -674,6 +848,9 @@ public final class BbsSession {
 
     private void openBoard(String name) {
         board = store.board(name);
+        if (board != null && board.hidden && !admin) {
+            board = null;
+        }
         if (board == null) {
             enterBoards();
             error("看板不存在");
@@ -723,6 +900,10 @@ public final class BbsSession {
             startPush(State.POSTS);
         } else if (admin && k.isChar('d') && n > 0) {
             state = State.CONFIRM_DELETE;
+        } else if (admin && k.isChar('l') && n > 0) {
+            toggleLock(postList.get(postSel).id);
+        } else if (admin && k.isChar('m') && n > 0) {
+            startMove(postList.get(postSel).id);
         } else if (admin && k.isChar('t') && n > 0) {
             Post p = postList.get(postSel);
             try {
@@ -788,6 +969,17 @@ public final class BbsSession {
             startCompose(reading);
         } else if (k.isCtrl('p')) {
             startCompose(null);
+        } else if (admin && k.isChar('p')) {
+            if (reading.pushes.isEmpty()) {
+                error("這篇文章沒有推文");
+            } else {
+                pushSel = reading.pushes.size() - 1;
+                state = State.PUSH_SELECT;
+            }
+        } else if (admin && k.isChar('l')) {
+            toggleLock(reading.id);
+        } else if (admin && k.isChar('m')) {
+            startMove(reading.id);
         }
     }
 
@@ -796,6 +988,14 @@ public final class BbsSession {
     private void startPush(State back) {
         if (guest) {
             error(GUEST_READONLY_HINT);
+            return;
+        }
+        if (accountBlocked()) {
+            return;
+        }
+        Post cur = store.post(board.name, reading.id);
+        if (cur != null && cur.locked && !admin) {
+            error(BbsStore.LOCKED_HINT);
             return;
         }
         pushReturn = back;
@@ -835,7 +1035,7 @@ public final class BbsSession {
                 return;
             }
             try {
-                Post p = store.addPush(board.name, reading.id, pushType, nickname, text, rateKey());
+                Post p = store.addPush(board.name, reading.id, pushType, nickname, text, rateKey(), admin);
                 input.setLength(0);
                 state = pushReturn;
                 if (pushReturn == State.READ) {
@@ -860,6 +1060,14 @@ public final class BbsSession {
     private void startCompose(Post replyTo) {
         if (guest) {
             error(GUEST_READONLY_HINT);
+            return;
+        }
+        if (accountBlocked()) {
+            return;
+        }
+        Board cur = store.board(board.name);
+        if (cur != null && cur.readonly && !admin) {
+            error(BbsStore.READONLY_HINT);
             return;
         }
         composeReturn = state == State.READ ? State.READ : State.POSTS;
@@ -973,7 +1181,7 @@ public final class BbsSession {
             body.append(draftBody.get(i));
         }
         try {
-            Post p = store.addPost(board.name, nickname, draftTitle, body.toString(), rateKey());
+            Post p = store.addPost(board.name, nickname, draftTitle, body.toString(), rateKey(), admin);
             draftBody.clear();
             reloadPosts(p.id);
             state = State.POSTS;
@@ -981,6 +1189,320 @@ public final class BbsSession {
         } catch (BbsException e) {
             error(e.getMessage());
         }
+    }
+
+
+    /** 一般帳號在連線期間被停權或刪除時，擋下發文／推文並斷線。 */
+    private boolean accountBlocked() {
+        if (admin || guest) {
+            return false;
+        }
+        BbsStore.Account acc = store.account(nickname);
+        if (acc == null || acc.banned) {
+            error(acc == null ? "此帳號已被站長刪除" : BANNED_HINT);
+            return true;
+        }
+        return false;
+    }
+
+    // ---- 站長：推文與文章管理（#1771） ----
+
+    private void toggleLock(int id) {
+        try {
+            boolean locked = store.toggleLock(board.name, id);
+            if (state == State.READ && reading != null && reading.id == id) {
+                reading = store.post(board.name, id);
+                if (reading == null) {
+                    state = State.POSTS;
+                    reloadPosts(-1);
+                }
+            } else {
+                reloadPosts(id);
+            }
+            info(locked ? "已鎖定推文（一般使用者不能再推文）" : "已解除推文鎖定");
+        } catch (BbsException e) {
+            error(e.getMessage());
+        }
+    }
+
+    private void pushSelectKey(Key k) {
+        int n = reading.pushes.size();
+        if (k.kind == Kind.ESC || k.kind == Kind.LEFT || k.isChar('q')) {
+            state = State.READ;
+            return;
+        }
+        if (n == 0) {
+            state = State.READ;
+            return;
+        }
+        if (k.kind == Kind.UP) {
+            pushSel = Math.max(0, pushSel - 1);
+        } else if (k.kind == Kind.DOWN) {
+            pushSel = Math.min(n - 1, pushSel + 1);
+        } else if (k.kind == Kind.HOME) {
+            pushSel = 0;
+        } else if (k.kind == Kind.END) {
+            pushSel = n - 1;
+        } else if (k.kind == Kind.ENTER || k.isChar('d')) {
+            pushSelAt = reading.pushes.get(pushSel).at;
+            state = State.CONFIRM_PUSH_DELETE;
+        }
+    }
+
+    private void confirmPushDeleteKey(Key k) {
+        state = State.READ;
+        if (!k.isChar('y')) {
+            clearMessage();
+            return;
+        }
+        try {
+            reading = store.deletePush(board.name, reading.id, pushSel, pushSelAt);
+            info("已刪除推文");
+        } catch (BbsException e) {
+            Post fresh = store.post(board.name, reading.id);
+            if (fresh != null) {
+                reading = fresh;
+            }
+            error(e.getMessage());
+        }
+    }
+
+    private void startMove(int id) {
+        moveReturn = state == State.READ ? State.READ : State.POSTS;
+        moveId = id;
+        input.setLength(0);
+        state = State.MOVE_TARGET;
+    }
+
+    /** 可以搬過去的看板（排除目前看板，含隱藏板）。 */
+    private List<Board> moveTargets() {
+        List<Board> out = new ArrayList<>();
+        for (Board b : store.boards(true)) {
+            if (!b.name.equalsIgnoreCase(board.name)) {
+                out.add(b);
+            }
+        }
+        return out;
+    }
+
+    private void moveTargetKey(Key k) {
+        if (k.kind == Kind.ESC) {
+            input.setLength(0);
+            state = moveReturn;
+            return;
+        }
+        if (k.kind == Kind.UP || k.kind == Kind.DOWN) {
+            List<Board> targets = moveTargets();
+            if (targets.isEmpty()) {
+                return;
+            }
+            int cur = -1;
+            for (int i = 0; i < targets.size(); i++) {
+                if (targets.get(i).name.equalsIgnoreCase(input.toString().trim())) {
+                    cur = i;
+                }
+            }
+            int n = targets.size();
+            int next = cur < 0 ? (k.kind == Kind.DOWN ? 0 : n - 1) : (cur + (k.kind == Kind.DOWN ? 1 : n - 1)) % n;
+            input.setLength(0);
+            input.append(targets.get(next).name);
+            return;
+        }
+        if (k.kind == Kind.ENTER) {
+            String target = input.toString().trim();
+            input.setLength(0);
+            if (target.isEmpty()) {
+                state = moveReturn;
+                return;
+            }
+            try {
+                Post moved = store.movePost(board.name, moveId, target);
+                state = State.POSTS;
+                reading = null;
+                reloadPosts(-1);
+                info("已搬移到 " + moved.board + " 看板（新編號 " + moved.id + "）");
+            } catch (BbsException e) {
+                state = moveReturn;
+                error(e.getMessage());
+            }
+            return;
+        }
+        lineEdit(k, 12);
+    }
+
+    // ---- 站長：帳號名單（#1771） ----
+
+    private void enterAccounts() {
+        accountList = store.accounts();
+        accountSel = clamp(accountSel, accountList.size());
+        state = State.ACCOUNTS;
+    }
+
+    private void refreshAccounts() {
+        String keep = accountSel < accountList.size() ? accountList.get(accountSel).canonicalId : null;
+        accountList = store.accounts();
+        accountSel = clamp(accountSel, accountList.size());
+        for (int i = 0; keep != null && i < accountList.size(); i++) {
+            if (accountList.get(i).canonicalId.equals(keep)) {
+                accountSel = i;
+            }
+        }
+    }
+
+    private void accountsKey(Key k) {
+        if (!admin) {
+            enterBoards();
+            return;
+        }
+        refreshAccounts();
+        int n = accountList.size();
+        if (k.kind == Kind.UP) {
+            accountSel = Math.max(0, accountSel - 1);
+        } else if (k.kind == Kind.DOWN) {
+            accountSel = Math.max(0, Math.min(n - 1, accountSel + 1));
+        } else if (k.kind == Kind.PGUP) {
+            accountSel = Math.max(0, accountSel - LIST_ROWS);
+        } else if (k.kind == Kind.PGDN) {
+            accountSel = Math.max(0, Math.min(n - 1, accountSel + LIST_ROWS));
+        } else if (k.kind == Kind.HOME) {
+            accountSel = 0;
+        } else if (k.kind == Kind.END) {
+            accountSel = Math.max(0, n - 1);
+        } else if (k.kind == Kind.LEFT || k.kind == Kind.ESC || k.isChar('q')) {
+            enterBoards();
+        } else if (k.isChar('b') && n > 0) {
+            accountTarget = accountList.get(accountSel).id;
+            state = State.CONFIRM_BAN;
+        } else if (k.isChar('d') && n > 0) {
+            accountTarget = accountList.get(accountSel).id;
+            state = State.CONFIRM_ACCOUNT_DELETE;
+        }
+    }
+
+    private void confirmAccountKey(Key k) {
+        State was = state;
+        String id = accountTarget;
+        accountTarget = null;
+        state = State.ACCOUNTS;
+        if (!admin || !k.isChar('y') || id == null) {
+            clearMessage();
+            return;
+        }
+        try {
+            if (was == State.CONFIRM_BAN) {
+                BbsStore.Account a = store.account(id);
+                if (a == null) {
+                    throw new BbsException("帳號不存在");
+                }
+                boolean ban = !a.banned;
+                store.setBanned(id, ban);
+                int kicked = ban && registry != null
+                        ? registry.kickAccount(id, "此帳號已被站長停權，連線已中斷；如有疑問請洽站長") : 0;
+                info(ban ? "已停權 " + a.id + (kicked > 0 ? "（已讓 " + kicked + " 條連線下線）" : "") : "已解除 " + a.id + " 的停權");
+            } else {
+                store.deleteAccount(id);
+                int kicked = registry != null ? registry.kickAccount(id, "此帳號已被站長刪除，連線已中斷") : 0;
+                info("已刪除帳號 " + id + (kicked > 0 ? "（已讓 " + kicked + " 條連線下線）" : ""));
+            }
+        } catch (BbsException e) {
+            error(e.getMessage());
+        }
+        refreshAccounts();
+    }
+
+    // ---- 線上名單（#1771） ----
+
+    private void enterOnline() {
+        onlineList = registry == null ? new ArrayList<>(List.of(this)) : registry.list();
+        onlineSel = clamp(onlineSel, onlineList.size());
+        state = State.ONLINE;
+    }
+
+    private void refreshOnline() {
+        BbsSession keep = onlineSel < onlineList.size() ? onlineList.get(onlineSel) : null;
+        onlineList = registry == null ? new ArrayList<>(List.of(this)) : registry.list();
+        onlineSel = clamp(onlineSel, onlineList.size());
+        int idx = keep == null ? -1 : onlineList.indexOf(keep);
+        if (idx >= 0) {
+            onlineSel = idx;
+        }
+    }
+
+    private void onlineKey(Key k) {
+        refreshOnline();
+        int n = onlineList.size();
+        if (k.kind == Kind.UP) {
+            onlineSel = Math.max(0, onlineSel - 1);
+        } else if (k.kind == Kind.DOWN) {
+            onlineSel = Math.max(0, Math.min(n - 1, onlineSel + 1));
+        } else if (k.kind == Kind.PGUP) {
+            onlineSel = Math.max(0, onlineSel - LIST_ROWS);
+        } else if (k.kind == Kind.PGDN) {
+            onlineSel = Math.max(0, Math.min(n - 1, onlineSel + LIST_ROWS));
+        } else if (k.kind == Kind.LEFT || k.kind == Kind.ESC || k.isChar('q')) {
+            enterBoards();
+        } else if (admin && k.isChar('k') && n > 0) {
+            BbsSession target = onlineList.get(onlineSel);
+            if (target == this) {
+                error("不能把自己踢下線");
+                return;
+            }
+            kickTarget = target;
+            state = State.CONFIRM_KICK;
+        }
+    }
+
+    private void confirmKickKey(Key k) {
+        BbsSession target = kickTarget;
+        kickTarget = null;
+        state = State.ONLINE;
+        if (!admin || !k.isChar('y') || target == null || target == this) {
+            clearMessage();
+            refreshOnline();
+            return;
+        }
+        String who = target.presenceId() == null ? "（登入中）" : target.presenceId();
+        target.kick("您已被站長請出 " + siteName() + "，如有疑問請洽站長。");
+        refreshOnline();
+        info("已將 " + who + " 踢下線");
+    }
+
+    // ---- 站長：進站設定（#1771） ----
+
+    private void siteFormKey(Key k) {
+        if (k.kind == Kind.ESC) {
+            input.setLength(0);
+            state = State.BOARDS;
+            return;
+        }
+        if (k.kind != Kind.ENTER) {
+            lineEdit(k, state == State.SITE_NAME ? BbsStore.SITE_NAME_MAX_WIDTH : BbsStore.ANNOUNCEMENT_MAX_WIDTH);
+            return;
+        }
+        String v = BbsText.clean(input.toString(), false).trim();
+        input.setLength(0);
+        if (!admin) {
+            enterBoards();
+            return;
+        }
+        if (state == State.SITE_NAME) {
+            if (v.isEmpty()) {
+                error("站名不可空白");
+                state = State.BOARDS;
+                return;
+            }
+            siteNameDraft = v;
+            input.append(store.announcement());
+            state = State.SITE_ANNOUNCE;
+            return;
+        }
+        try {
+            store.setSite(siteNameDraft, v);
+            info("已更新進站設定：站名「" + store.siteName() + "」");
+        } catch (BbsException e) {
+            error(e.getMessage());
+        }
+        enterBoards();
     }
 
     // ---- 共用 ----
@@ -1047,6 +1569,8 @@ public final class BbsSession {
             case BOARD_NAME:
             case BOARD_TITLE:
             case BOARD_DESC:
+            case SITE_NAME:
+            case SITE_ANNOUNCE:
                 cursor = renderBoards(lines);
                 break;
             case POSTS:
@@ -1054,7 +1578,21 @@ public final class BbsSession {
                 cursor = renderPosts(lines);
                 break;
             case READ:
+            case PUSH_SELECT:
+            case CONFIRM_PUSH_DELETE:
                 cursor = renderRead(lines);
+                break;
+            case MOVE_TARGET:
+                cursor = moveReturn == State.READ ? renderRead(lines) : renderPosts(lines);
+                break;
+            case ACCOUNTS:
+            case CONFIRM_BAN:
+            case CONFIRM_ACCOUNT_DELETE:
+                cursor = renderAccounts(lines);
+                break;
+            case ONLINE:
+            case CONFIRM_KICK:
+                cursor = renderOnline(lines);
                 break;
             case PUSH_TYPE:
             case PUSH_TEXT:
@@ -1067,6 +1605,7 @@ public final class BbsSession {
             default:
                 return;
         }
+        updatePlace();
         StringBuilder sb = new StringBuilder(4096);
         sb.append("\u001b[?25l").append(RESET).append("\u001b[H\u001b[2J");
         for (int r = 0; r < ROWS; r++) {
@@ -1081,6 +1620,50 @@ public final class BbsSession {
             sb.append("\u001b[").append(ROWS).append(';').append(COLS).append('H');
         }
         sink.send(sb.toString());
+    }
+
+    /** 給線上名單看的目前動態（#1771）。 */
+    private void updatePlace() {
+        String b = board == null ? "" : board.name;
+        boolean scoped = board != null && boardScoped();
+        switch (state) {
+            case NICK:
+            case REG_ID:
+            case REG_NICK:
+            case REG_CONFIRM:
+            case PASSWORD:
+                place = "登入中";
+                break;
+            case POSTS:
+            case CONFIRM_DELETE:
+            case MOVE_TARGET:
+                place = b + " 看板";
+                break;
+            case READ:
+            case PUSH_TYPE:
+            case PUSH_TEXT:
+            case PUSH_SELECT:
+            case CONFIRM_PUSH_DELETE:
+                place = "閱讀 " + b;
+                break;
+            case TITLE:
+            case BODY:
+                place = "發文 " + b;
+                break;
+            case ACCOUNTS:
+            case CONFIRM_BAN:
+            case CONFIRM_ACCOUNT_DELETE:
+                place = "帳號名單";
+                break;
+            case ONLINE:
+            case CONFIRM_KICK:
+                place = "線上名單";
+                break;
+            default:
+                place = "看板列表";
+                break;
+        }
+        placeHidden = scoped && board.hidden;
     }
 
     private String statusBar(String left) {
@@ -1103,9 +1686,14 @@ public final class BbsSession {
         for (int i = 0; i < LOGO.length; i++) {
             l[1 + i] = "        " + sgr(colors[i]) + LOGO[i] + RESET;
         }
-        l[7] = "                    " + sgr("1;33") + "★ 歡迎光臨 " + SITE_NAME + " BBS ★" + RESET;
+        l[7] = "                    " + sgr("1;33") + "★ 歡迎光臨 " + siteName() + " ★" + RESET;
+        String ann = store.announcement();
+        if (!ann.isEmpty()) {
+            l[8] = "   " + sgr("1;35") + "【公告】" + RESET + sgr("1;37") + BbsText.truncate(ann, 66) + RESET;
+        }
         l[9] = "   " + sgr("37") + "目前線上 " + sgr("1;32") + online.getAsInt() + sgr("0;37") + " 人　看板 "
-                + sgr("1;33") + store.boards().size() + sgr("0;37") + " 個　文章 " + sgr("1;33") + store.totalPosts()
+                + sgr("1;33") + store.boards(false).size() + sgr("0;37") + " 個　文章 " + sgr("1;33")
+                + store.totalPosts(false)
                 + sgr("0;37") + " 篇" + RESET;
         l[11] = "   " + sgr("36") + "◆ " + RESET + "免密碼帳號：輸入代號登入；首次請輸入 " + sgr("1;37") + NEW_LOGIN + RESET
                 + " 註冊，或以 " + sgr("1;37") + GUEST_LOGIN + RESET + " 唯讀參觀";
@@ -1158,7 +1746,7 @@ public final class BbsSession {
         } else if (state == State.REG_CONFIRM) {
             bar = " 【註冊新帳號】 Enter/Y 確認　N/Esc 取消";
         } else {
-            bar = " 【" + SITE_NAME + " BBS】 歡迎光臨";
+            bar = " 【" + siteName() + "】 歡迎光臨";
         }
         l[23] = statusBar(bar);
         return cursor;
@@ -1185,8 +1773,10 @@ public final class BbsSession {
     }
 
     private int[] renderBoards(String[] l) {
-        l[0] = header("【看板列表】", SITE_NAME + " BBS");
-        l[1] = " [←]離站 [→]進入 [↑↓]選擇" + (admin ? "  " + sgr("1;33") + "站長：(a)新增 (e)編輯 (d)刪除 (u/j)排序" + RESET : "");
+        l[0] = header("【看板列表】", siteName());
+        l[1] = admin
+                ? " " + sgr("1;33") + "站長：(a)新增 (e)編輯 (d)刪除 (u/j)排序 (o)唯讀 (h)隱藏 (l)帳號 (s)進站" + RESET
+                : " [←]離站 [→]進入 [↑↓]選擇 [w]線上名單";
         l[2] = sgr("30;47") + BbsText.pad("   編號  看 板          類別      中 文 敘 述                         文章", COLS)
                 + RESET;
         int top = Math.max(0, boardSel - LIST_ROWS + 1);
@@ -1199,14 +1789,24 @@ public final class BbsSession {
             sb.append(BbsText.padLeft(String.valueOf(idx + 1), 4)).append("  ");
             sb.append(sel ? sgr("1;37") : sgr("37")).append(BbsText.pad(b.name, 14)).append(RESET);
             sb.append(sgr("32")).append(BbsText.pad(b.title, 10)).append(RESET);
-            sb.append(sgr("36")).append(BbsText.pad(b.description == null ? "" : b.description, 36)).append(RESET);
+            String tags = (b.readonly ? "[唯讀]" : "") + (b.hidden ? "[隱藏]" : "");
+            String desc = b.description == null ? "" : b.description;
+            if (!tags.isEmpty()) {
+                sb.append(sgr("1;31")).append(tags).append(RESET);
+            }
+            sb.append(sgr("36")).append(BbsText.pad(desc, 36 - BbsText.width(tags))).append(RESET);
             sb.append(sgr("33")).append(BbsText.padLeft(String.valueOf(store.postCount(b.name)), 5)).append(RESET);
             l[LIST_TOP + i] = sb.toString();
         }
         int[] cursor = null;
         if (state == State.CONFIRM_LEAVE) {
-            l[22] = sgr("1;33") + " 確定要離開 " + SITE_NAME + " 嗎？(y/N) " + RESET;
-            cursor = new int[] {22, BbsText.width(" 確定要離開 " + SITE_NAME + " 嗎？(y/N) ")};
+            l[22] = sgr("1;33") + " 確定要離開 " + siteName() + " 嗎？(y/N) " + RESET;
+            cursor = new int[] {22, BbsText.width(" 確定要離開 " + siteName() + " 嗎？(y/N) ")};
+        } else if (state == State.SITE_NAME || state == State.SITE_ANNOUNCE) {
+            String label = state == State.SITE_NAME ? " 站名（最多 10 個中文字）：" : " 進站公告（可留空）：";
+            l[21] = sgr("1;37;45") + BbsText.pad(" ★ 進站設定（站長）　Enter 下一步／儲存　Esc 取消", COLS - 1) + RESET;
+            l[22] = sgr("1;37") + label + RESET + sgr("1;37;44") + input + RESET;
+            cursor = new int[] {22, BbsText.width(label) + BbsText.width(input.toString())};
         } else if (state == State.CONFIRM_BOARD_DELETE) {
             String q = " 確定刪除看板 " + boardToDelete + "（含全部 " + store.postCount(boardToDelete)
                     + " 篇文章）？按 y 確認，其他鍵取消 ";
@@ -1224,7 +1824,7 @@ public final class BbsSession {
                 l[22] = " " + m;
             }
         }
-        l[23] = statusBar(" 選擇看板");
+        l[23] = statusBar(admin ? " [←]離站 [→]進入 [w]線上名單" : " 選擇看板");
         return cursor;
     }
 
@@ -1249,8 +1849,14 @@ public final class BbsSession {
 
     private int[] renderPosts(String[] l) {
         l[0] = header("【板主：站長】", board.name + " 看板 《" + board.title + "》");
-        l[1] = " [←]離開 [→]閱讀 [Ctrl+P]發文 [R]回文 [X]推文"
-                + (admin ? "  " + sgr("1;33") + "站長：(d)刪文 (t)置頂" + RESET : "");
+        if (admin) {
+            l[1] = " [^P]發文 [R]回文 [X]推文  " + sgr("1;33") + "站長：(d)刪文 (t)置頂 (l)鎖推 (m)搬移" + RESET
+                    + (board.readonly ? sgr("1;31") + " [唯讀]" + RESET : "")
+                    + (board.hidden ? sgr("1;31") + " [隱藏]" + RESET : "");
+        } else {
+            l[1] = " [←]離開 [→]閱讀 [Ctrl+P]發文 [R]回文 [X]推文"
+                    + (board.readonly ? "  " + sgr("1;31") + "[唯讀] 只有站長可以發文" + RESET : "");
+        }
         l[2] = sgr("30;47") + BbsText.pad("   編號  推 日 期 作  者        文  章  標  題", COLS) + RESET;
         int n = postList.size();
         int top = n <= LIST_ROWS ? 0 : Math.max(0, Math.min(n - LIST_ROWS, postSel - LIST_ROWS / 2));
@@ -1268,11 +1874,13 @@ public final class BbsSession {
             sb.append(MD.format(Instant.ofEpochMilli(p.createdAt))).append(' ');
             sb.append(BbsText.pad(p.author, 13));
             String title = p.title;
-            if (title.startsWith("Re: ")) {
-                sb.append("R: ").append(sel ? sgr("1;37") : "").append(BbsText.truncate(title.substring(4), 46));
-            } else {
-                sb.append("□ ").append(sel ? sgr("1;37") : "").append(BbsText.truncate(title, 46));
+            String lock = p.locked ? "[鎖定]" : "";
+            boolean re = title.startsWith("Re: ");
+            sb.append(re ? "R: " : "□ ");
+            if (p.locked) {
+                sb.append(sgr("1;31")).append(lock).append(RESET);
             }
+            sb.append(sel ? sgr("1;37") : "").append(BbsText.truncate(re ? title.substring(4) : title, 46 - BbsText.width(lock)));
             sb.append(RESET);
             l[LIST_TOP + i] = sb.toString();
         }
@@ -1282,6 +1890,10 @@ public final class BbsSession {
             String q = " 確定要刪除這篇文章嗎？(y/N) ";
             l[22] = sgr("1;31") + q + RESET;
             cursor = new int[] {22, BbsText.width(q)};
+        } else if (state == State.MOVE_TARGET) {
+            cursor = renderMovePrompt(l, 22);
+            l[23] = statusBar(" 搬移文章　↑↓ 選看板　Enter 確定　Esc 取消");
+            return cursor;
         } else if (state == State.PUSH_TYPE || state == State.PUSH_TEXT) {
             cursor = renderPushPrompt(l);
             l[23] = statusBar(" 推文中");
@@ -1307,7 +1919,10 @@ public final class BbsSession {
         }
         out.add("");
         out.add("--");
-        out.add(sgr("32") + "※ 發信站: " + SITE_NAME + " BBS，文章網址：bbs://" + reading.board + "/" + reading.id + RESET);
+        out.add(sgr("32") + "※ 發信站: " + siteName() + "，文章網址：bbs://" + reading.board + "/" + reading.id + RESET);
+        if (reading.locked) {
+            out.add(sgr("1;31") + "※ [鎖定] 本文已被站長鎖定，不開放推文" + RESET);
+        }
         for (Push p : reading.pushes) {
             out.add(pushLine(p));
         }
@@ -1341,7 +1956,9 @@ public final class BbsSession {
         int restWidth = COLS - 6 - BbsText.width(boardTag) - BbsText.width(boardName);
         l[0] = label + " 作者 " + value + BbsText.pad(" " + reading.author, restWidth) + label + boardTag + value
                 + boardName + RESET;
-        l[1] = label + " 標題 " + value + BbsText.pad(" " + reading.title, COLS - 6) + RESET;
+        String lockTag = reading.locked ? " [鎖定]" : "";
+        l[1] = label + " 標題 " + value + BbsText.pad(" " + BbsText.truncate(reading.title, COLS - 8 - BbsText.width(lockTag)),
+                COLS - 6 - BbsText.width(lockTag)) + (reading.locked ? sgr("1;31;44") + lockTag : "") + RESET;
         l[2] = label + " 時間 " + value + BbsText.pad(" " + FULL.format(Instant.ofEpochMilli(reading.createdAt)),
                 COLS - 6) + RESET;
         StringBuilder sep = new StringBuilder(sgr("36"));
@@ -1351,12 +1968,40 @@ public final class BbsSession {
         l[3] = sep.append(RESET).toString();
         List<String> lines = readLines();
         int maxTop = Math.max(0, lines.size() - READ_ROWS);
+        boolean selecting = state == State.PUSH_SELECT || state == State.CONFIRM_PUSH_DELETE;
+        int selLine = -1;
+        if (selecting && !reading.pushes.isEmpty()) {
+            pushSel = clamp(pushSel, reading.pushes.size());
+            selLine = lines.size() - reading.pushes.size() + pushSel;
+            if (selLine < readTop) {
+                readTop = selLine;
+            } else if (selLine >= readTop + READ_ROWS) {
+                readTop = selLine - READ_ROWS + 1;
+            }
+        }
         readTop = Math.max(0, Math.min(readTop, maxTop));
         for (int i = 0; i < READ_ROWS && readTop + i < lines.size(); i++) {
-            l[READ_TOP + i] = lines.get(readTop + i);
+            String line = lines.get(readTop + i);
+            if (readTop + i == selLine) {
+                line = sgr("1;37;45") + BbsText.pad(stripAnsi(line), COLS - 1) + RESET;
+            }
+            l[READ_TOP + i] = line;
         }
         if (state == State.PUSH_TYPE || state == State.PUSH_TEXT) {
             return renderPushPrompt(l);
+        }
+        if (state == State.PUSH_SELECT) {
+            l[23] = sgr("1;37;45") + BbsText.pad(" 【刪除推文】第 " + (pushSel + 1) + "/" + reading.pushes.size()
+                    + " 則　↑↓ 選擇　Enter 刪除　Esc 取消", COLS - 1) + RESET;
+            return null;
+        }
+        if (state == State.CONFIRM_PUSH_DELETE) {
+            String q = " 確定刪除第 " + (pushSel + 1) + " 則推文？(y/N) ";
+            l[23] = sgr("1;31") + q + RESET;
+            return new int[] {23, BbsText.width(q)};
+        }
+        if (state == State.MOVE_TARGET) {
+            return renderMovePrompt(l, 23);
         }
         String m = messageLine();
         int pages = Math.max(1, (lines.size() + READ_ROWS - 1) / READ_ROWS);
@@ -1366,12 +2011,114 @@ public final class BbsSession {
             l[23] = " " + m;
         } else {
             String left = " 瀏覽 第 " + page + "/" + pages + " 頁 (" + pct + "%) ";
-            String help = " [↑↓]捲動 [X]推文 [R]回文 [Ctrl+P]發文 [←]返回 ";
+            String help = admin ? " [X]推文 [←]返回  站長：(p)刪推文 (l)鎖推 (m)搬移 "
+                    : " [↑↓]捲動 [X]推文 [R]回文 [Ctrl+P]發文 [←]返回 ";
             l[23] = sgr("0;37;44") + left + sgr("0;34;47")
                     + BbsText.pad(help, COLS - 1 - BbsText.width(left)) + RESET;
         }
         return null;
     }
+
+    static String stripAnsi(String s) {
+        return s.replaceAll("\u001b\\[[0-9;]*m", "");
+    }
+
+    private int[] renderMovePrompt(String[] l, int row) {
+        String label = " 搬移到看板（↑↓ 選擇，Esc 取消）：";
+        l[row] = sgr("1;33") + label + RESET + sgr("1;37;44") + BbsText.pad(input.toString(), 12) + RESET;
+        return new int[] {row, BbsText.width(label) + BbsText.width(input.toString())};
+    }
+
+    private int[] renderAccounts(String[] l) {
+        l[0] = header("【帳號名單】", siteName());
+        l[1] = " [←]返回 [↑↓]選擇  " + sgr("1;33") + "站長：(b)停權／解封 (d)刪除帳號" + RESET;
+        l[2] = sgr("30;47") + BbsText.pad("   編號  帳 號         暱 稱         註冊日      最後上站     發文  狀態", COLS)
+                + RESET;
+        java.util.Map<String, Integer> counts = store.postCountsByAuthor();
+        int n = accountList.size();
+        int top = Math.max(0, accountSel - LIST_ROWS + 1);
+        if (n == 0) {
+            l[5] = "        " + sgr("1;33") + "目前還沒有註冊帳號" + RESET;
+        }
+        for (int i = 0; i < LIST_ROWS && top + i < n; i++) {
+            int idx = top + i;
+            BbsStore.Account a = accountList.get(idx);
+            boolean sel = idx == accountSel;
+            StringBuilder sb = new StringBuilder();
+            sb.append(sel ? sgr("1;33") + "  >" + RESET : "   ");
+            sb.append(BbsText.padLeft(String.valueOf(idx + 1), 4)).append("  ");
+            sb.append(sel ? sgr("1;37") : sgr("37")).append(BbsText.pad(a.id, 14)).append(RESET);
+            sb.append(sgr("32")).append(BbsText.pad(BbsText.truncate(a.nickname, 12), 14)).append(RESET);
+            sb.append(BbsText.pad(a.createdAt > 0 ? YMD.format(Instant.ofEpochMilli(a.createdAt)) : "-", 12));
+            sb.append(BbsText.pad(a.lastLoginAt > 0 ? MDHM.format(Instant.ofEpochMilli(a.lastLoginAt)) : "-", 13));
+            sb.append(sgr("33")).append(BbsText.padLeft(String.valueOf(counts.getOrDefault(a.canonicalId, 0)), 4))
+                    .append(RESET).append("  ");
+            sb.append(a.banned ? sgr("1;31") + "停權" : sgr("1;32") + "正常").append(RESET);
+            l[LIST_TOP + i] = sb.toString();
+        }
+        int[] cursor = null;
+        if (state == State.CONFIRM_BAN || state == State.CONFIRM_ACCOUNT_DELETE) {
+            BbsStore.Account a = store.account(accountTarget);
+            String q;
+            if (state == State.CONFIRM_ACCOUNT_DELETE) {
+                q = " 確定刪除帳號 " + accountTarget + "？無法復原（文章保留）按 y 確認，其他鍵取消 ";
+            } else if (a != null && a.banned) {
+                q = " 確定解除 " + accountTarget + " 的停權？(y/N) ";
+            } else {
+                q = " 確定停權 " + accountTarget + "？停權後無法登入並立即斷線 (y/N) ";
+            }
+            l[22] = sgr("1;31") + BbsText.truncate(q, 78) + RESET;
+            cursor = new int[] {22, Math.min(78, BbsText.width(q))};
+        } else {
+            String m = messageLine();
+            if (m != null) {
+                l[22] = " " + m;
+            }
+        }
+        l[23] = statusBar(" 帳號名單　共 " + n + " 個");
+        return cursor;
+    }
+
+    private int[] renderOnline(String[] l) {
+        l[0] = header("【線上名單】", siteName());
+        l[1] = " [←]返回 [↑↓]選擇" + (admin ? "  " + sgr("1;33") + "站長：(k)踢下線" + RESET : "");
+        l[2] = sgr("30;47") + BbsText.pad("   編號  代 號         暱 稱         動 態               上站   閒置", COLS)
+                + RESET;
+        long now = clock.getAsLong();
+        int n = onlineList.size();
+        int top = Math.max(0, onlineSel - LIST_ROWS + 1);
+        for (int i = 0; i < LIST_ROWS && top + i < n; i++) {
+            int idx = top + i;
+            BbsSession o = onlineList.get(idx);
+            boolean sel = idx == onlineSel;
+            String id = o.presenceId() == null ? "（登入中）" : o.presenceId();
+            long idleMin = Math.max(0, (now - o.lastActive()) / 60_000L);
+            StringBuilder sb = new StringBuilder();
+            sb.append(sel ? sgr("1;33") + "  >" + RESET : "   ");
+            sb.append(BbsText.padLeft(String.valueOf(idx + 1), 4)).append("  ");
+            sb.append(sel ? sgr("1;37") : sgr("37")).append(BbsText.pad(id + (o == this ? "*" : ""), 14)).append(RESET);
+            sb.append(sgr("32")).append(BbsText.pad(BbsText.truncate(o.presenceNick(), 12), 14)).append(RESET);
+            sb.append(sgr("36")).append(BbsText.pad(BbsText.truncate(o.presencePlace(admin), 18), 20)).append(RESET);
+            sb.append(BbsText.pad(HM.format(Instant.ofEpochMilli(o.connectedAt())), 7));
+            sb.append(BbsText.padLeft(idleMin > 0 ? idleMin + "分" : "", 5));
+            l[LIST_TOP + i] = sb.toString();
+        }
+        int[] cursor = null;
+        if (state == State.CONFIRM_KICK && kickTarget != null) {
+            String who = kickTarget.presenceId() == null ? "（登入中）" : kickTarget.presenceId();
+            String q = " 確定將 " + who + " 踢下線？(y/N) ";
+            l[22] = sgr("1;31") + q + RESET;
+            cursor = new int[] {22, BbsText.width(q)};
+        } else {
+            String m = messageLine();
+            if (m != null) {
+                l[22] = " " + m;
+            }
+        }
+        l[23] = statusBar(" 線上名單　共 " + n + " 人（* 為自己）");
+        return cursor;
+    }
+
 
     private int[] renderPushPrompt(String[] l) {
         if (state == State.PUSH_TYPE) {

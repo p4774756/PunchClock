@@ -58,6 +58,14 @@ public final class BbsStore {
     public static final int PUSH_DAILY_MAX = 200;
     static final long DAY_MS = 24L * 60L * 60L * 1000L;
 
+    /** 預設站名（#1771，站長可在「進站設定」修改）。 */
+    public static final String DEFAULT_SITE_NAME = "茶水間 BBS";
+    public static final int SITE_NAME_MAX_WIDTH = 20;
+    public static final int ANNOUNCEMENT_MAX_WIDTH = 60;
+
+    public static final String READONLY_HINT = "本看板為唯讀板，只有站長可以發文";
+    public static final String LOCKED_HINT = "本文已被站長鎖定，無法推文";
+
     public static final String PUSH_UP = "推";
     public static final String PUSH_DOWN = "噓";
     public static final String PUSH_NOTE = "→";
@@ -77,6 +85,10 @@ public final class BbsStore {
         public String description;
         public long createdAt;
         public int nextId = 1;
+        /** 唯讀板：只有站長能發文（#1771）。 */
+        public boolean readonly;
+        /** 隱藏板：只有站長看得到、進得去（#1771）。 */
+        public boolean hidden;
 
         Board copy() {
             Board b = new Board();
@@ -85,6 +97,8 @@ public final class BbsStore {
             b.description = description;
             b.createdAt = createdAt;
             b.nextId = nextId;
+            b.readonly = readonly;
+            b.hidden = hidden;
             return b;
         }
     }
@@ -97,6 +111,8 @@ public final class BbsStore {
         public long createdAt;
         public long lastLoginAt;
         public int loginCount;
+        /** 站長停權（#1771）：不能登入、發文、推文。舊資料沒有這欄時為 false。 */
+        public boolean banned;
 
         Account copy() {
             Account a = new Account();
@@ -106,6 +122,7 @@ public final class BbsStore {
             a.createdAt = createdAt;
             a.lastLoginAt = lastLoginAt;
             a.loginCount = loginCount;
+            a.banned = banned;
             return a;
         }
     }
@@ -127,6 +144,8 @@ public final class BbsStore {
         public String body;
         public long createdAt;
         public boolean pinned;
+        /** 站長鎖定推文（#1771）：一般使用者不能再推文。 */
+        public boolean locked;
         public List<Push> pushes = new ArrayList<>();
 
         /** 推減噓（→ 不算）。 */
@@ -151,9 +170,16 @@ public final class BbsStore {
             p.body = body;
             p.createdAt = createdAt;
             p.pinned = pinned;
+            p.locked = locked;
             p.pushes = new ArrayList<>(pushes);
             return p;
         }
+    }
+
+    /** 站台設定（#1771）：站名與進站公告，存在 {@code site.json}。 */
+    public static final class Site {
+        public String name;
+        public String announcement;
     }
 
     /** 寫入失敗或不允許時丟出，訊息直接顯示給使用者。 */
@@ -173,6 +199,7 @@ public final class BbsStore {
     private final Map<String, Deque<Long>> pushLog = new HashMap<>();
     private final Map<String, Deque<Long>> registerLog = new HashMap<>();
     private final Map<String, Account> accounts = new LinkedHashMap<>();
+    private final Site site = new Site();
 
     public BbsStore() {
         this(defaultDirectory(), System::currentTimeMillis);
@@ -206,6 +233,17 @@ public final class BbsStore {
         List<Board> out = new ArrayList<>();
         for (Board b : boards) {
             out.add(b.copy());
+        }
+        return out;
+    }
+
+    /** 看板清單；{@code includeHidden} 為 false 時排除隱藏板（一般使用者看到的清單）。 */
+    public synchronized List<Board> boards(boolean includeHidden) {
+        List<Board> out = new ArrayList<>();
+        for (Board b : boards) {
+            if (includeHidden || !b.hidden) {
+                out.add(b.copy());
+            }
         }
         return out;
     }
@@ -251,6 +289,51 @@ public final class BbsStore {
             n += l.size();
         }
         return n;
+    }
+
+    /** 文章總數；{@code includeHidden} 為 false 時不算隱藏板的文章。 */
+    public synchronized int totalPosts(boolean includeHidden) {
+        int n = 0;
+        for (Board b : boards) {
+            if (includeHidden || !b.hidden) {
+                n += postCount(b.name);
+            }
+        }
+        return n;
+    }
+
+    // ---- 站台設定（#1771） ----
+
+    public synchronized String siteName() {
+        return site.name == null || site.name.isBlank() ? DEFAULT_SITE_NAME : site.name;
+    }
+
+    public synchronized String announcement() {
+        return site.announcement == null ? "" : site.announcement;
+    }
+
+    /** 站長修改站名與進站公告；公告可留空。 */
+    public synchronized void setSite(String name, String announcement) throws BbsException {
+        String n = BbsText.clean(name == null ? "" : name, false).trim();
+        if (n.isEmpty()) {
+            throw new BbsException("站名不可空白");
+        }
+        if (BbsText.width(n) > SITE_NAME_MAX_WIDTH) {
+            throw new BbsException("站名最多 " + SITE_NAME_MAX_WIDTH + " 格（" + SITE_NAME_MAX_WIDTH / 2 + " 個中文字）");
+        }
+        String a = BbsText.truncate(BbsText.clean(announcement == null ? "" : announcement, false).trim(),
+                ANNOUNCEMENT_MAX_WIDTH);
+        String oldName = site.name;
+        String oldAnn = site.announcement;
+        site.name = n;
+        site.announcement = a;
+        try {
+            write(directory.resolve("site.json"), GSON.toJson(site));
+        } catch (BbsException e) {
+            site.name = oldName;
+            site.announcement = oldAnn;
+            throw e;
+        }
     }
 
     // ---- 帳號（#1721） ----
@@ -321,11 +404,14 @@ public final class BbsStore {
         return a.copy();
     }
 
-    /** 免密碼登入：帳號存在就累計上站次數並回傳最新資料，不存在回傳 null。 */
+    /** 免密碼登入：帳號存在就累計上站次數並回傳最新資料，不存在回傳 null；被停權的帳號不記錄、原樣回傳。 */
     public synchronized Account recordLogin(String id) {
         Account a = accounts.get(canonical(id));
         if (a == null) {
             return null;
+        }
+        if (a.banned) {
+            return a.copy();
         }
         a.loginCount++;
         a.lastLoginAt = clock.getAsLong();
@@ -337,13 +423,78 @@ public final class BbsStore {
         return a.copy();
     }
 
+    /** 全部帳號（依註冊順序）。 */
+    public synchronized List<Account> accounts() {
+        List<Account> out = new ArrayList<>();
+        for (Account a : accounts.values()) {
+            out.add(a.copy());
+        }
+        return out;
+    }
+
+    /** 各帳號（canonical 代號）在所有看板的發文數。 */
+    public synchronized Map<String, Integer> postCountsByAuthor() {
+        Map<String, Integer> m = new HashMap<>();
+        for (List<Post> list : posts.values()) {
+            for (Post p : list) {
+                if (p.author != null) {
+                    m.merge(canonical(p.author), 1, Integer::sum);
+                }
+            }
+        }
+        return m;
+    }
+
+    /** 站長停權／解封（#1771）。 */
+    public synchronized void setBanned(String id, boolean banned) throws BbsException {
+        Account a = accounts.get(canonical(id));
+        if (a == null) {
+            throw new BbsException("帳號不存在");
+        }
+        boolean old = a.banned;
+        a.banned = banned;
+        try {
+            saveAccounts();
+        } catch (BbsException e) {
+            a.banned = old;
+            throw e;
+        }
+    }
+
+    /** 站長刪除帳號（#1771）：文章與推文保留，代號之後可重新註冊。 */
+    public synchronized void deleteAccount(String id) throws BbsException {
+        String c = canonical(id);
+        Account a = accounts.get(c);
+        if (a == null) {
+            throw new BbsException("帳號不存在");
+        }
+        Map<String, Account> backup = new LinkedHashMap<>(accounts);
+        accounts.remove(c);
+        try {
+            saveAccounts();
+        } catch (BbsException e) {
+            accounts.clear();
+            accounts.putAll(backup);
+            throw e;
+        }
+    }
+
     // ---- 寫入 ----
 
     public synchronized Post addPost(String board, String author, String title, String body, String source)
             throws BbsException {
+        return addPost(board, author, title, body, source, false);
+    }
+
+    /** {@code admin} 為 true 時可在唯讀板發文（#1771）。 */
+    public synchronized Post addPost(String board, String author, String title, String body, String source,
+                                     boolean admin) throws BbsException {
         Board b = find(board);
-        if (b == null) {
+        if (b == null || (b.hidden && !admin)) {
             throw new BbsException("看板不存在");
+        }
+        if (b.readonly && !admin) {
+            throw new BbsException(READONLY_HINT);
         }
         String t = BbsText.clean(title, false).trim();
         String text = normalizeBody(body);
@@ -379,9 +530,18 @@ public final class BbsStore {
 
     public synchronized Post addPush(String board, int id, String type, String author, String text, String source)
             throws BbsException {
+        return addPush(board, id, type, author, text, source, false);
+    }
+
+    /** {@code admin} 為 true 時可在已鎖定的文章推文（#1771）。 */
+    public synchronized Post addPush(String board, int id, String type, String author, String text, String source,
+                                     boolean admin) throws BbsException {
         Post p = findPost(board, id);
         if (p == null) {
             throw new BbsException("文章已被刪除");
+        }
+        if (p.locked && !admin) {
+            throw new BbsException(LOCKED_HINT);
         }
         if (!PUSH_UP.equals(type) && !PUSH_DOWN.equals(type) && !PUSH_NOTE.equals(type)) {
             throw new BbsException("推文類型錯誤");
@@ -424,6 +584,103 @@ public final class BbsStore {
         p.pinned = !p.pinned;
         saveBoard(p.board);
         return p.pinned;
+    }
+
+    /** 站長鎖定／解鎖推文（#1771），回傳鎖定後狀態。 */
+    public synchronized boolean toggleLock(String board, int id) throws BbsException {
+        Post p = findPost(board, id);
+        if (p == null) {
+            throw new BbsException("文章不存在");
+        }
+        p.locked = !p.locked;
+        try {
+            saveBoard(p.board);
+        } catch (BbsException e) {
+            p.locked = !p.locked;
+            throw e;
+        }
+        return p.locked;
+    }
+
+    /**
+     * 站長刪除單則推文（#1771）。{@code expectedAt} 是畫面上選到那則推文的時間，
+     * 用來確認期間沒有別人改動推文順序；對不上就丟出例外請站長重選。
+     */
+    public synchronized Post deletePush(String board, int id, int index, long expectedAt) throws BbsException {
+        Post p = findPost(board, id);
+        if (p == null) {
+            throw new BbsException("文章已被刪除");
+        }
+        if (index < 0 || index >= p.pushes.size() || p.pushes.get(index).at != expectedAt) {
+            throw new BbsException("推文已變動，請重新選擇");
+        }
+        Push removed = p.pushes.remove(index);
+        try {
+            saveBoard(p.board);
+        } catch (BbsException e) {
+            p.pushes.add(index, removed);
+            throw e;
+        }
+        return p.copy();
+    }
+
+    /** 站長把文章（連同推文）搬到別的看板（#1771），在新看板重新編號，回傳搬移後的文章。 */
+    public synchronized Post movePost(String board, int id, String target) throws BbsException {
+        Post p = findPost(board, id);
+        if (p == null) {
+            throw new BbsException("文章不存在");
+        }
+        Board to = find(target);
+        if (to == null) {
+            throw new BbsException("目標看板不存在");
+        }
+        if (to.name.equalsIgnoreCase(p.board)) {
+            throw new BbsException("文章已經在 " + to.name + " 看板");
+        }
+        String from = p.board;
+        posts.get(key(from)).remove(p);
+        p.id = to.nextId++;
+        p.board = to.name;
+        p.pinned = false;
+        List<Post> list = posts.computeIfAbsent(key(to.name), k -> new ArrayList<>());
+        list.add(p);
+        trim(list);
+        saveBoard(to.name);
+        saveBoard(from);
+        saveBoards();
+        return p.copy();
+    }
+
+    /** 站長切換唯讀板（#1771），回傳切換後狀態。 */
+    public synchronized boolean toggleReadonly(String name) throws BbsException {
+        Board b = find(name);
+        if (b == null) {
+            throw new BbsException("看板不存在");
+        }
+        b.readonly = !b.readonly;
+        try {
+            saveBoards();
+        } catch (BbsException e) {
+            b.readonly = !b.readonly;
+            throw e;
+        }
+        return b.readonly;
+    }
+
+    /** 站長切換隱藏板（#1771），回傳切換後狀態。 */
+    public synchronized boolean toggleHidden(String name) throws BbsException {
+        Board b = find(name);
+        if (b == null) {
+            throw new BbsException("看板不存在");
+        }
+        b.hidden = !b.hidden;
+        try {
+            saveBoards();
+        } catch (BbsException e) {
+            b.hidden = !b.hidden;
+            throw e;
+        }
+        return b.hidden;
     }
 
     public synchronized Board addBoard(String name, String title, String description) throws BbsException {
@@ -650,6 +907,7 @@ public final class BbsStore {
             }
         }
         loadAccounts();
+        loadSite();
         for (Board b : boards) {
             List<Post> list = new ArrayList<>();
             Path pf = boardFile(b.name);
@@ -700,6 +958,25 @@ public final class BbsStore {
             }
         } catch (IOException | RuntimeException e) {
             LOG.warning("BBS 帳號清單讀取失敗：" + e);
+        }
+    }
+
+    /** 沒有 site.json（舊版資料）就用預設站名、無公告。 */
+    private void loadSite() {
+        site.name = null;
+        site.announcement = null;
+        Path file = directory.resolve("site.json");
+        if (!Files.isRegularFile(file)) {
+            return;
+        }
+        try (Reader r = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            Site s = GSON.fromJson(r, Site.class);
+            if (s != null) {
+                site.name = s.name;
+                site.announcement = s.announcement;
+            }
+        } catch (IOException | RuntimeException e) {
+            LOG.warning("BBS 站台設定讀取失敗：" + e);
         }
     }
 

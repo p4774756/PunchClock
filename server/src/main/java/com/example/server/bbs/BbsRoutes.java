@@ -27,6 +27,8 @@ public final class BbsRoutes {
     private final BbsStore store;
     private final AuthService authService;
     private final Map<String, BbsSession> sessions = new ConcurrentHashMap<>();
+    /** 線上名單／踢人用（#1771）。 */
+    private final BbsOnline registry = new BbsOnline();
 
     public BbsRoutes(AuthService authService, BbsStore store) {
         this.authService = authService;
@@ -35,6 +37,10 @@ public final class BbsRoutes {
 
     public BbsStore store() {
         return store;
+    }
+
+    BbsOnline registry() {
+        return registry;
     }
 
     public int online() {
@@ -50,7 +56,8 @@ public final class BbsRoutes {
                     ctx.closeSession(1013, "busy");
                     return;
                 }
-                BbsSession session = new BbsSession(store, this::online, adminAuth(), clientIp(ctx), sink(ctx));
+                BbsSession session = new BbsSession(store, this::online, adminAuth(), clientIp(ctx), sink(ctx),
+                        System::currentTimeMillis, registry);
                 sessions.put(ctx.sessionId(), session);
                 session.start();
             });
@@ -68,9 +75,16 @@ public final class BbsRoutes {
                     s.onBytes(data);
                 }
             });
-            ws.onClose(ctx -> sessions.remove(ctx.sessionId()));
-            ws.onError(ctx -> sessions.remove(ctx.sessionId()));
+            ws.onClose(ctx -> drop(ctx.sessionId()));
+            ws.onError(ctx -> drop(ctx.sessionId()));
         });
+    }
+
+    private void drop(String id) {
+        BbsSession s = sessions.remove(id);
+        if (s != null) {
+            s.closed();
+        }
     }
 
     private BbsSession.AdminAuth adminAuth() {

@@ -54,11 +54,11 @@ public class BbsSessionTest {
         FakeSink sink = new FakeSink();
         session(sink, "ip");
         String text = sink.lastText();
-        assertTrue(text, text.contains("歡迎光臨 像素小站 BBS"));
+        assertTrue(text, text.contains("歡迎光臨 茶水間 BBS"));
         assertTrue(text, text.contains("目前線上 3 人"));
         assertTrue(text, text.contains("看板 4 個"));
         assertTrue(text, text.contains("請輸入代號，或以 guest 參觀，或以 new 註冊："));
-        assertTrue(text, text.contains("|_|   |_/_/\\_\\___|_|"));
+        assertTrue(text, text.contains("|____/|____/|____/"));
         assertTrue("有 ANSI 色碼", sink.last().contains("\u001b[1;36m"));
         assertTrue("輸入時顯示游標", sink.last().endsWith("\u001b[?25h"));
     }
@@ -411,7 +411,7 @@ public class BbsSessionTest {
         assertTrue(read, read.contains("作者  Ming"));
         assertTrue(read, read.contains("標題  哈囉大家"));
         assertTrue(read, read.contains("第二行 https://example.com/a"));
-        assertTrue(read, read.contains("※ 發信站: 像素小站 BBS"));
+        assertTrue(read, read.contains("※ 發信站: 茶水間 BBS"));
 
         s.onText("X");
         assertEquals(BbsSession.State.PUSH_TYPE, s.state());
