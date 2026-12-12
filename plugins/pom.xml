@@ -33,6 +33,7 @@
         <module>classicgames</module>
         <module>openra</module>
         <module>shatteredpd</module>
+        <module>calculator</module>
     </modules>
 
     <properties>

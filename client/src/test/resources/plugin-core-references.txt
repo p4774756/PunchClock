@@ -8,6 +8,8 @@ acupoints com.example.ui.CandyTextField
 acupoints com.example.ui.UiFonts
 bbs com.example.ui.CandyButton
 bbs com.example.ui.UiFonts
+calculator com.example.ui.CandyButton
+calculator com.example.ui.UiFonts
 classicgames com.example.ui.CandyButton
 classicgames com.example.ui.UiFonts
 formatter com.example.ui.CandyButton
