@@ -22,7 +22,7 @@
         <syshelper.plugin.category>social</syshelper.plugin.category>
         <syshelper.plugin.class>com.example.plugin.bbs.BbsPlugin</syshelper.plugin.class>
         <!-- 1.0.1：中文輸入法組字與選字（#1678）。 -->
-        <syshelper.plugin.version>1.0.1</syshelper.plugin.version>
+        <syshelper.plugin.version>1.0.2</syshelper.plugin.version>
         <syshelper.plugin.apiVersion>5</syshelper.plugin.apiVersion>
         <syshelper.plugin.minCoreVersion>4.4.36</syshelper.plugin.minCoreVersion>
     </properties>

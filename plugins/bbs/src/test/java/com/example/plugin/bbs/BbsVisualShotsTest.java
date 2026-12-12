@@ -37,6 +37,18 @@ public class BbsVisualShotsTest {
         });
     }
 
+    @Test
+    public void siteManager() throws Exception {
+        Path out = outDir();
+        SiteStore sites = new SiteStore(PluginSettings.inDir(freshDir("bbs-sites")), null);
+        BbsPanel.Connector connector = (site, listener) -> new BbsPanelLifecycleTest.FakeTransport(listener);
+        edt(() -> {
+            BbsPanel panel = new BbsPanel(sites, s -> { }, BbsPanelLifecycleTest.SYNC, connector);
+            panel.showManager(true);
+            write(out, "bbs-site-manager.png", panel, 640, 420);
+        });
+    }
+
     static Path outDir() {
         String out = System.getProperty("visual.out");
         Assume.assumeTrue(out != null && !out.isBlank());

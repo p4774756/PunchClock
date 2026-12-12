@@ -51,6 +51,9 @@ final class BbsPanel extends JPanel {
     static final long HIDDEN_DISCONNECT_MS = 5L * 60L * 1000L;
     static final long KEEPALIVE_CHECK_MS = 30_000L;
     static final long KEEPALIVE_IDLE_MS = 60_000L;
+    /** 上方工具列「站台管理」鈕的兩種字樣：在站台管理畫面時原地變成返回鈕。 */
+    static final String MANAGE_TEXT = "站台管理";
+    static final String BACK_TEXT = "← 回到終端機";
 
     /** 背景工作（外掛裡用核心的 runInBackground，測試裡可換掉）。 */
     interface Background {
@@ -94,6 +97,7 @@ final class BbsPanel extends JPanel {
     private boolean hidden = true;
     private boolean disposed;
     private Consumer<String> urlOpener = BbsPanel::openInBrowser;
+    private boolean managerShown;
 
     BbsPanel(PluginSettings settings, String cloudServerUrl, Consumer<String> log, Background background) {
         this(new SiteStore(settings, cloudServerUrl), log, background, DEFAULT_CONNECTOR);
@@ -169,11 +173,17 @@ final class BbsPanel extends JPanel {
         connectButton.addActionListener(e -> {
             if (transport != null || connecting) {
                 disconnect("已中斷連線");
+                showManager(false);
+            } else if (managerShown) {
+                // 在站台管理畫面按「連線」：先回終端機，再連線
+                showManager(false);
+                connect();
             } else {
                 connect();
             }
         });
-        manageButton.addActionListener(e -> showManager(true));
+        manageButton.setToolTipText("新增、編輯或刪除自訂站台");
+        manageButton.addActionListener(e -> showManager(!managerShown));
 
         hiddenTimer = new Timer((int) HIDDEN_DISCONNECT_MS, e -> {
             if (hidden && transport != null) {
@@ -236,6 +246,18 @@ final class BbsPanel extends JPanel {
         return encodingBox;
     }
 
+    CandyButton manageButton() {
+        return manageButton;
+    }
+
+    CandyButton connectButton() {
+        return connectButton;
+    }
+
+    boolean isManagerShown() {
+        return managerShown;
+    }
+
     // ---- 站台 ----
 
     private void reloadSites(String selectId) {
@@ -282,6 +304,16 @@ final class BbsPanel extends JPanel {
             manager.refresh(selectedSite() == null ? null : selectedSite().id);
         }
         cards.show(center, show ? "sites" : "term");
+        managerShown = show;
+        manageButton.setText(show ? BACK_TEXT : MANAGE_TEXT);
+        manageButton.setToolTipText(show ? "回到 BBS 終端機畫面" : "新增、編輯或刪除自訂站台");
+        // 字樣變長／變短時重新量寬度，避免文字被截掉
+        manageButton.revalidate();
+        manageButton.repaint();
+        if (manageButton.getParent() != null) {
+            manageButton.getParent().revalidate();
+            manageButton.getParent().repaint();
+        }
     }
 
     // ---- 連線 ----
@@ -481,7 +513,6 @@ final class BbsPanel extends JPanel {
         private final CandyButton addButton = new CandyButton("新增站台", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
         private final CandyButton saveButton = new CandyButton("儲存", CandyButton.Variant.PRIMARY, CandyButton.Size.SMALL);
         private final CandyButton deleteButton = new CandyButton("刪除", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
-        private final CandyButton backButton = new CandyButton("回到終端機", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
         private String editingId;
 
         SiteManager() {
@@ -526,12 +557,12 @@ final class BbsPanel extends JPanel {
             form.add(example, c);
             c.gridy = 4;
             form.add(note, c);
+            // 返回終端機改由上方工具列原本「站台管理」的位置負責，這裡只留書籤的新增／儲存／刪除
             JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
             buttons.setOpaque(false);
             buttons.add(addButton);
             buttons.add(saveButton);
             buttons.add(deleteButton);
-            buttons.add(backButton);
             c.gridy = 5;
             form.add(buttons, c);
             JPanel formWrap = new JPanel(new BorderLayout());
@@ -550,7 +581,6 @@ final class BbsPanel extends JPanel {
             });
             saveButton.addActionListener(e -> save());
             deleteButton.addActionListener(e -> delete());
-            backButton.addActionListener(e -> showManager(false));
         }
 
         private void addRow(JPanel form, GridBagConstraints c, int row, String label, java.awt.Component field) {
