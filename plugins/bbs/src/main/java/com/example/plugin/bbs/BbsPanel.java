@@ -16,9 +16,11 @@ import javax.swing.JPasswordField;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
+import javax.swing.UIManager;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.CardLayout;
 import java.awt.Desktop;
 import java.awt.Dimension;
@@ -570,6 +572,10 @@ final class BbsPanel extends JPanel {
         private final CandyButton deleteButton = new CandyButton("刪除", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
         private String editingId;
 
+        /** #1788 唯讀欄位樣式：淺灰底、偏灰字。 */
+        final Color READ_ONLY_BACKGROUND = new Color(0xE4, 0xE4, 0xE4);
+        final Color READ_ONLY_FOREGROUND = new Color(0x5A, 0x5A, 0x5A);
+
         SiteManager() {
             super(new BorderLayout(8, 8));
             setOpaque(false);
@@ -707,9 +713,27 @@ final class BbsPanel extends JPanel {
         private void setEditable(boolean on) {
             nameField.setEditable(on);
             urlField.setEditable(on);
+            applyReadOnlyStyle(nameField, on);
+            applyReadOnlyStyle(urlField, on);
             encField.setEnabled(on);
             // 自動登入欄位與儲存鈕內建站台也能用
             saveButton.setEnabled(true);
+        }
+
+        /**
+         * #1788 內建站台的名稱／網址維持可選取複製（不 setEnabled(false)），
+         * 但改成淺灰底＋灰字，讓人一眼看出不能修改；恢復可編輯時回到主題原本的底色與文字色。
+         */
+        private void applyReadOnlyStyle(JTextField field, boolean editable) {
+            if (editable) {
+                Color bg = UIManager.getColor("TextField.background");
+                Color fg = UIManager.getColor("TextField.foreground");
+                field.setBackground(bg != null ? bg : Color.WHITE);
+                field.setForeground(fg != null ? fg : Color.BLACK);
+            } else {
+                field.setBackground(READ_ONLY_BACKGROUND);
+                field.setForeground(READ_ONLY_FOREGROUND);
+            }
         }
 
         private void note(String s) {
