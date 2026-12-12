@@ -38,7 +38,7 @@ public class CalculatorPluginPackagingTest {
         assertEquals("計算機", d.name());
         assertEquals(plugin.displayName(), d.name());
         assertEquals("tools", d.category().toString().toLowerCase());
-        assertEquals("1.0.0", d.version());
+        assertEquals("1.1.0", d.version());
         assertEquals("切換鈕用到 4.4.44 才有的 CandyButton.setSunken", "4.4.44", d.minCoreVersion());
         assertTrue(d.apiVersion() >= 2 && d.apiVersion() <= PluginApi.VERSION);
         assertTrue(PluginDescriptor.isValidVersion(d.version()));
@@ -54,7 +54,7 @@ public class CalculatorPluginPackagingTest {
         assertTrue(p.hasTab());
         assertFalse(p.essential());
         for (String text : new String[]{p.displayName(), p.navLabel(), p.tooltip(), CalculatorPanel.COPY_LABEL,
-                CalculatorPanel.HISTORY_OPEN, CalculatorPanel.HISTORY_CLEAR}) {
+                CalculatorPanel.GROUP_LABEL, CalculatorPanel.COPIED}) {
             assertFalse(text, text.contains("打卡"));
         }
     }

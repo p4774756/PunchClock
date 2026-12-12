@@ -12,7 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
-/** #1792 截圖：標準（展開歷史並選一列）與程式模式。只有帶 {@code -Dvisual.out=資料夾} 時才輸出，給人工檢查用。 */
+/** 截圖：純四則運算計算機。只有帶 {@code -Dvisual.out=資料夾} 時才輸出，給人工檢查用。 */
 public class CalculatorVisualShotsTest {
 
     static {
@@ -27,40 +27,25 @@ public class CalculatorVisualShotsTest {
     }
 
     @Test
-    public void standardWithHistoryAndProgrammer() throws Exception {
+    public void simpleCalculator() throws Exception {
         String o = System.getProperty("visual.out");
         Assume.assumeTrue(o != null && !o.isBlank());
         Path out = Paths.get(o);
         SwingUtilities.invokeAndWait(() -> {
             CalculatorPanel p = new CalculatorPanel(s -> { });
-            for (String k : new String[]{"0", ".", "1", "+", "0", ".", "2", "=", "C",
-                    "(", "1", "2", "+", "3", ".", "5", ")", "×", "2", "=", "C",
-                    "1", "÷", "3", "=", "C", "9", "√", "=", "C", "1", "2", "3", "4", "5", "6", "×", "7", "8", "9", "=", "M+",
-                    "C", "1", "2", "0", "0", "+", "1", "5", "%"}) {
+            for (String k : new String[]{"1", "2", "3", "4", "5", "6", ".", "7", "8", "+", "9", "8", "7", "6", "="}) {
                 p.press(k);
             }
-            p.setHistoryVisible(true);
-            p.selectHistory(2);
-            p.press("+");
-            p.selectHistory(2);
             try {
-                shot(p, 380, 680, out.resolve("standard-history.png"));
-            } catch (Exception e) {
-                throw new RuntimeException(e);
-            }
-        });
-        SwingUtilities.invokeAndWait(() -> {
-            CalculatorPanel p = new CalculatorPanel(s -> { });
-            p.setMode(CalculatorPanel.Mode.PROGRAMMER);
-            for (String k : new String[]{"2", "5", "5", "XOR", "1", "7", "0", "="}) {
-                p.press(k);
-            }
-            p.setProgrammerBase(16);
-            p.press("NOT");
-            try {
-                shot(p, 380, 520, out.resolve("programmer.png"));
-            } catch (Exception e) {
-                throw new RuntimeException(e);
+                shot(p, 720, 560, out.resolve("calculator-simple.png"));
+                shot(p, 360, 520, out.resolve("calculator-simple-narrow.png"));
+                CalculatorPanel e = new CalculatorPanel(s -> { });
+                for (String k : new String[]{"5", "÷", "0", "="}) {
+                    e.press(k);
+                }
+                shot(e, 360, 520, out.resolve("calculator-simple-error.png"));
+            } catch (Exception ex) {
+                throw new RuntimeException(ex);
             }
         });
     }
