@@ -21,6 +21,8 @@ git-tools com.example.ui.PanelFactory
 git-tools com.example.ui.UiFonts
 openra com.example.ui.CandyButton
 openra com.example.ui.UiFonts
+shatteredpd com.example.ui.CandyButton
+shatteredpd com.example.ui.UiFonts
 pdf-tagger com.example.ui.CandyButton
 pdf-tagger com.example.ui.PanelFactory
 pdf-tagger com.example.ui.UiFonts
