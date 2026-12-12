@@ -136,6 +136,62 @@ class SelectTests(unittest.TestCase):
         self.assertFalse(sel.windows_decision(["plugins/git-tools/pom.xml"], "push")[0])
         self.assertTrue(sel.windows_decision([], "workflow_dispatch")[0])
 
+    # ---- #1778 push 到 main ----
+    def test_push_only_core_release_notes_skips_maven(self):
+        mode, _, _, _, out = run(["client/RELEASE_NOTES.md"], "push")
+        self.assertEqual((mode, out["run_maven"], out["run_core_notes"]), ("none", "false", "true"))
+        self.assertEqual(out["run_node"], "false")
+        self.assertEqual(sel.windows_decision(["client/RELEASE_NOTES.md"], "push")[0], False)
+
+    def test_push_only_docs_skips_maven(self):
+        for files in (["plugins/quote/RELEASE_NOTES.md"], ["docs/releasing.md"], ["README.md", "AGENTS.md"],
+                      ["client/RELEASE_NOTES.md", "plugins/bbs/RELEASE_NOTES.md", "docs/a.png", "server/README.md"]):
+            with self.subTest(files=files):
+                mode, _, _, _, out = run(files, "push")
+                self.assertEqual((mode, out["run_maven"]), ("none", "false"))
+        # 沒改主程式發版說明就不需要它的自測
+        self.assertEqual(run(["docs/a.md"], "push")[4]["run_core_notes"], "false")
+
+    def test_push_mixed_code_and_docs_is_full(self):
+        for code in ["client/src/main/java/A.java", "pom.xml", "server/Dockerfile", ".github/workflows/java.yml",
+                     "scripts/core-release-notes.py", "plugins/quote/src/A.java", "plugins/quote/pom.xml",
+                     "server/src/main/resources/static/app.js", "unknown/file.txt"]:
+            with self.subTest(code=code):
+                mode, _, flags, _, out = run([code, "client/RELEASE_NOTES.md", "docs/a.md"], "push")
+                self.assertEqual((mode, out["run_maven"]), ("full", "true"))
+                self.assertTrue(all(flags.values()))
+        self.assertEqual(run(["client/src/main/java/A.java"], "push")[0], "full")
+
+    def test_push_zero_before_or_missing_list_is_full(self):
+        # workflow 在 before 全 0 或找不到 commit 時不給清單
+        for files in ([], [""], ["  "]):
+            with self.subTest(files=files):
+                mode, _, flags, _, out = run(files, "push")
+                self.assertEqual((mode, out["run_maven"]), ("full", "true"))
+                self.assertTrue(all(flags.values()))
+
+    def test_push_tag_is_full(self):
+        # tag push：workflow 不給清單，維持完整測試
+        self.assertEqual(run([], "push")[0], "full")
+        self.assertEqual(run(["plugins/git-tools/x"], "push")[0], "full")
+
+    def test_other_events_still_full_even_for_docs(self):
+        for ev in ["workflow_dispatch", "schedule"]:
+            with self.subTest(ev=ev):
+                self.assertEqual(run(["client/RELEASE_NOTES.md"], ev)[0], "full")
+                self.assertEqual(run([], ev)[0], "full")
+
+    def test_push_cli_outputs_mode(self):
+        with tempfile.TemporaryDirectory() as d:
+            files = Path(d) / "files.txt"
+            files.write_text("client/RELEASE_NOTES.md\n")
+            out = Path(d) / "out"
+            sel.main(["--event", "push", "--files-from", str(files), "--github-output", str(out)])
+            text = out.read_text()
+            self.assertIn("mode=none\n", text)
+            self.assertIn("run_maven=false\n", text)
+            self.assertIn("run_core_notes=true\n", text)
+
 
 if __name__ == "__main__":
     unittest.main()
