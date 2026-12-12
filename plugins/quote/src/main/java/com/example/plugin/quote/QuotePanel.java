@@ -306,6 +306,20 @@ public final class QuotePanel extends JPanel {
         });
 
         JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, list, detailTabs);
+        // Swing 預設（Metal）的分隔線會在最上緣畫一條白色高光線，緊貼在「自選」框底邊下方，
+        // 看起來像有一條白色細縫、內容被遮住；改用基本樣式的分隔線並拿掉邊框，
+        // 分隔區只留與面板相同的灰底，上下拖曳調整比例不受影響（使用者回報）。
+        split.setUI(new javax.swing.plaf.basic.BasicSplitPaneUI() {
+            @Override
+            public javax.swing.plaf.basic.BasicSplitPaneDivider createDefaultDivider() {
+                return new javax.swing.plaf.basic.BasicSplitPaneDivider(this) {
+                    @Override
+                    public void setBorder(javax.swing.border.Border b) {
+                        super.setBorder(null);
+                    }
+                };
+            }
+        });
         split.setResizeWeight(0.42);
         split.setBorder(BorderFactory.createEmptyBorder());
         split.setOpaque(false);
