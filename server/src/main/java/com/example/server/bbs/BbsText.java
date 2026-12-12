@@ -164,4 +164,129 @@ public final class BbsText {
         }
         return cp != 0xfeff;
     }
+    // ---- 色碼（#1773） ----
+
+    /** 是否為允許的 SGR 參數（只限粗體與前景／背景色）。 */
+    static boolean safeSgr(String params) {
+        if (params.length() > 16) {
+            return false;
+        }
+        if (params.isEmpty()) {
+            return true;
+        }
+        for (String p : params.split(";", -1)) {
+            if (p.isEmpty() || p.length() > 3 || !p.chars().allMatch(Character::isDigit)) {
+                return false;
+            }
+            int v = Integer.parseInt(p);
+            boolean ok = v == 0 || v == 1 || v == 22 || (v >= 30 && v <= 37) || v == 39 || (v >= 40 && v <= 47)
+                    || v == 49;
+            if (!ok) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * 跟 {@link #clean} 一樣只留可見字元，但保留安全的 SGR 色碼 {@code ESC[...m}；
+     * 清畫面、移游標等其他控制序列整段去掉。
+     */
+    public static String sanitizeAnsi(String s, boolean keepNewline) {
+        if (s == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(s.length());
+        int n = s.length();
+        for (int i = 0; i < n; ) {
+            int cp = s.codePointAt(i);
+            if (cp == 0x1b) {
+                if (i + 1 < n && s.charAt(i + 1) == '[') {
+                    int j = i + 2;
+                    while (j < n && !(s.charAt(j) >= 0x40 && s.charAt(j) <= 0x7e)) {
+                        j++;
+                    }
+                    if (j < n && s.charAt(j) == 'm' && safeSgr(s.substring(i + 2, j))) {
+                        sb.append(s, i, j + 1);
+                    }
+                    i = Math.min(n, j + 1);
+                } else {
+                    i += 2;
+                }
+                continue;
+            }
+            i += Character.charCount(cp);
+            if (cp == '\n' && keepNewline) {
+                sb.append('\n');
+            } else if (allowed(cp)) {
+                sb.appendCodePoint(cp);
+            }
+        }
+        return sb.toString();
+    }
+
+    /** 去掉所有 CSI 控制序列。 */
+    public static String stripAnsi(String s) {
+        return s == null ? "" : s.replaceAll("\u001b\\[[0-?]*[ -/]*[@-~]", "");
+    }
+
+    /** 顯示寬度（不算色碼）。 */
+    public static int visibleWidth(String s) {
+        return width(stripAnsi(s));
+    }
+
+    /** 截到最多 {@code max} 格，色碼保留且不算寬度。 */
+    public static String truncateAnsi(String s, int max) {
+        if (s == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        int w = 0;
+        for (int i = 0; i < s.length(); ) {
+            int e = BbsEditor.tokenEnd(s, i);
+            if (s.charAt(i) == 0x1b) {
+                sb.append(s, i, e);
+            } else {
+                int cw = width(s.codePointAt(i));
+                if (w + cw > max) {
+                    break;
+                }
+                sb.append(s, i, e);
+                w += cw;
+            }
+            i = e;
+        }
+        return sb.toString();
+    }
+
+    /** 依格數折行，色碼不算寬度，折到下一行時延續目前顏色。 */
+    public static java.util.List<String> wrapAnsi(String text, int max) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String line : (text == null ? "" : text).split("\n", -1)) {
+            StringBuilder sb = new StringBuilder();
+            int w = 0;
+            String active = "";
+            for (int i = 0; i < line.length(); ) {
+                int e = BbsEditor.tokenEnd(line, i);
+                if (line.charAt(i) == 0x1b) {
+                    String t = line.substring(i, e);
+                    active = t.equals("\u001b[m") || t.equals("\u001b[0m") ? "" : t;
+                    sb.append(t);
+                } else {
+                    int cw = width(line.codePointAt(i));
+                    if (w + cw > max) {
+                        out.add(sb.toString());
+                        sb.setLength(0);
+                        sb.append(active);
+                        w = 0;
+                    }
+                    sb.append(line, i, e);
+                    w += cw;
+                }
+                i = e;
+            }
+            out.add(sb.toString());
+        }
+        return out;
+    }
 }

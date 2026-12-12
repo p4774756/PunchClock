@@ -65,7 +65,9 @@ public final class BbsSession {
         CONFIRM_DELETE, CONFIRM_BOARD_DELETE, CONFIRM_LEAVE, BOARD_NAME, BOARD_TITLE, BOARD_DESC,
         // 站長管理（#1771）
         ACCOUNTS, CONFIRM_BAN, CONFIRM_ACCOUNT_DELETE, ONLINE, CONFIRM_KICK, PUSH_SELECT, CONFIRM_PUSH_DELETE,
-        MOVE_TARGET, SITE_NAME, SITE_ANNOUNCE, BYE
+        MOVE_TARGET, SITE_NAME, SITE_ANNOUNCE,
+        // 編輯器快選（#1773）
+        PICK_SYMBOL, PICK_COLOR, BYE
     }
 
     private static final ZoneId ZONE = ZoneId.of("Asia/Taipei");
@@ -137,7 +139,11 @@ public final class BbsSession {
     private String pushType = BbsStore.PUSH_UP;
 
     private String draftTitle = "";
-    private final List<StringBuilder> draftBody = new ArrayList<>();
+    private BbsEditor editor = newBodyEditor();
+    /** 快選表關掉後回到哪個編輯狀態（#1773）。 */
+    private State pickReturn = State.BODY;
+    private int pickCat;
+    private int pickSel;
     private State composeReturn = State.POSTS;
     private String newBoardName;
     private String newBoardTitle;
@@ -379,6 +385,10 @@ public final class BbsSession {
             case SITE_NAME:
             case SITE_ANNOUNCE:
                 siteFormKey(k);
+                break;
+            case PICK_SYMBOL:
+            case PICK_COLOR:
+                pickKey(k);
                 break;
             default:
                 break;
@@ -744,7 +754,7 @@ public final class BbsSession {
         board = null;
         reading = null;
         postList = new ArrayList<>();
-        draftBody.clear();
+        editor = newBodyEditor();
         draftTitle = "";
         input.setLength(0);
         enterBoards();
@@ -753,6 +763,9 @@ public final class BbsSession {
     }
 
     private boolean boardScoped() {
+        if (state == State.PICK_SYMBOL || state == State.PICK_COLOR) {
+            return pickReturn == State.BODY;
+        }
         switch (state) {
             case POSTS:
             case READ:
@@ -1071,31 +1084,33 @@ public final class BbsSession {
             return;
         }
         composeReturn = state == State.READ ? State.READ : State.POSTS;
-        draftBody.clear();
+        editor = newBodyEditor();
+        List<String> draft = new ArrayList<>();
         input.setLength(0);
         if (replyTo != null) {
             String t = replyTo.title.startsWith("Re: ") ? replyTo.title : "Re: " + replyTo.title;
             input.append(BbsText.truncate(t, BbsStore.TITLE_MAX_WIDTH));
-            draftBody.add(new StringBuilder("※ 引述《" + replyTo.author + "》之銘言："));
+            draft.add("※ 引述《" + replyTo.author + "》之銘言：");
             int n = 0;
             for (String line : replyTo.body.split("\n", -1)) {
                 if (line.startsWith(": ") || line.startsWith("※ 引述")) {
                     continue;
                 }
                 if (n++ >= 6) {
-                    draftBody.add(new StringBuilder(": ..."));
+                    draft.add(": ...");
                     break;
                 }
-                draftBody.add(new StringBuilder(BbsText.truncate(": " + line, BODY_WIDTH)));
+                draft.add(BbsText.truncate(": " + line, BODY_WIDTH));
             }
-            draftBody.add(new StringBuilder());
+            draft.add("");
         }
-        draftBody.add(new StringBuilder());
+        draft.add("");
+        editor.load(String.join("\n", draft));
         state = State.TITLE;
     }
 
     private void titleKey(Key k) {
-        if (k.kind == Kind.ESC || k.isCtrl('c')) {
+        if (k.kind == Kind.ESC) {
             cancelCompose();
             return;
         }
@@ -1115,74 +1130,203 @@ public final class BbsSession {
 
     private void cancelCompose() {
         input.setLength(0);
-        draftBody.clear();
+        editor = newBodyEditor();
         state = composeReturn;
         info("已取消發文");
     }
 
+    static BbsEditor newBodyEditor() {
+        return new BbsEditor(BODY_WIDTH, BbsStore.BODY_MAX_LINES, BbsStore.BODY_MAX_CHARS);
+    }
+
     private void bodyKey(Key k) {
-        if (k.kind == Kind.ESC || k.isCtrl('c')) {
+        if (k.kind == Kind.ESC) {
             cancelCompose();
             return;
         }
-        StringBuilder cur = draftBody.get(draftBody.size() - 1);
         if (k.isCtrl('x')) {
             submitPost();
             return;
         }
-        if (k.kind == Kind.ENTER) {
-            if (draftBody.size() < BbsStore.BODY_MAX_LINES) {
-                draftBody.add(new StringBuilder());
-            }
+        editorKey(editor, k, State.BODY);
+    }
+
+    /** 編輯器共用按鍵（#1773）：游標移動、行內編輯、Ctrl+E 符號、Ctrl+C 上色、Ctrl+Y 刪行。 */
+    private void editorKey(BbsEditor ed, Key k, State back) {
+        String err = null;
+        if (k.isCtrl('e')) {
+            pickReturn = back;
+            pickSel = 0;
+            state = State.PICK_SYMBOL;
             return;
         }
-        if (k.kind == Kind.BACKSPACE) {
-            if (cur.length() > 0) {
-                int cp = cur.codePointBefore(cur.length());
-                cur.setLength(cur.length() - Character.charCount(cp));
-            } else if (draftBody.size() > 1) {
-                draftBody.remove(draftBody.size() - 1);
-            }
+        if (k.isCtrl('c')) {
+            pickReturn = back;
+            pickSel = 0;
+            state = State.PICK_COLOR;
             return;
         }
-        if (k.kind == Kind.TAB) {
-            k = new Key(Kind.CHAR, ' ');
-        }
-        if (k.kind == Kind.CHAR && BbsText.allowed(k.cp)) {
-            if (bodyChars() >= BbsStore.BODY_MAX_CHARS) {
-                error("內文已達上限");
-                return;
-            }
-            if (BbsText.width(cur.toString()) + BbsText.width(k.cp) > BODY_WIDTH) {
-                if (draftBody.size() >= BbsStore.BODY_MAX_LINES) {
-                    return;
+        switch (k.kind) {
+            case ENTER:
+                err = ed.newline();
+                break;
+            case BACKSPACE:
+                ed.backspace();
+                break;
+            case DELETE:
+                ed.delete();
+                break;
+            case LEFT:
+                ed.left();
+                break;
+            case RIGHT:
+                ed.right();
+                break;
+            case UP:
+                ed.up();
+                break;
+            case DOWN:
+                ed.down();
+                break;
+            case HOME:
+                ed.home();
+                break;
+            case END:
+                ed.end();
+                break;
+            case TAB:
+                err = ed.insert(" ");
+                break;
+            case CTRL:
+                if (k.isCtrl('y')) {
+                    ed.deleteLine();
                 }
-                cur = new StringBuilder();
-                draftBody.add(cur);
-            }
-            cur.appendCodePoint(k.cp);
+                break;
+            case CHAR:
+                if (BbsText.allowed(k.cp)) {
+                    err = ed.insert(new String(Character.toChars(k.cp)));
+                }
+                break;
+            default:
+                break;
+        }
+        if (err != null) {
+            error(err);
         }
     }
 
-    private int bodyChars() {
-        int n = 0;
-        for (StringBuilder sb : draftBody) {
-            n += sb.length() + 1;
+    // ---- 快選表（#1773） ----
+
+    static final String[] PICK_CATEGORIES = {"顏文字", "符號", "表情"};
+    static final String[][] PICK_ITEMS = {
+            {"XD", "QAQ", "Orz", "(´・ω・｀)", "ˊ_>ˋ", "ヽ(●´∀`●)ﾉ", "╮(╯_╰)╭", "m(_ _)m", "(*´∀`)~♥", "T_T",
+                    "^_^", ">_<", "(｡ŏ_ŏ)", "(ﾟ∀ﾟ)", "XDDD", "(￣▽￣)"},
+            {"★", "☆", "→", "←", "↑", "↓", "─", "│", "【】", "「」", "※", "◆", "○", "●", "□", "■", "♥", "♪",
+                    "┌", "┐", "└", "┘", "✔", "✖"},
+            {"😀", "😂", "😅", "😭", "😍", "🤔", "😴", "🙏", "👍", "💪", "🎉", "🔥", "☕", "🍺", "🍜", "💤"},
+    };
+    /** 上色選單：名稱與 SGR 參數（空字串為還原預設色）。 */
+    static final String[][] PICK_COLORS = {
+            {"紅", "1;31"}, {"黃", "1;33"}, {"綠", "1;32"}, {"青", "1;36"}, {"藍", "1;34"}, {"紫", "1;35"},
+            {"亮白", "1;37"}, {"還原", ""},
+    };
+    static final int PICK_PAGE = 10;
+
+    private BbsEditor pickEditor() {
+        return pickReturn == State.BODY ? editor : profileEditor();
+    }
+
+    private void pickKey(Key k) {
+        boolean color = state == State.PICK_COLOR;
+        int n = color ? PICK_COLORS.length : PICK_ITEMS[pickCat].length;
+        if (k.kind == Kind.ESC || k.isCtrl('c') && color || k.isCtrl('e') && !color) {
+            state = pickReturn;
+            return;
         }
-        return n;
+        int choose = -1;
+        if (k.kind == Kind.LEFT) {
+            pickSel = (pickSel - 1 + n) % n;
+        } else if (k.kind == Kind.RIGHT) {
+            pickSel = (pickSel + 1) % n;
+        } else if (!color && (k.kind == Kind.UP || k.kind == Kind.DOWN || k.kind == Kind.TAB)) {
+            int c = PICK_CATEGORIES.length;
+            pickCat = (pickCat + (k.kind == Kind.UP ? c - 1 : 1)) % c;
+            pickSel = 0;
+        } else if (!color && k.kind == Kind.PGDN) {
+            pickSel = Math.min(n - 1, (pickSel / PICK_PAGE + 1) * PICK_PAGE);
+        } else if (!color && k.kind == Kind.PGUP) {
+            pickSel = Math.max(0, (pickSel / PICK_PAGE - 1) * PICK_PAGE);
+        } else if (k.kind == Kind.ENTER) {
+            choose = pickSel;
+        } else if (k.kind == Kind.CHAR && k.cp >= '0' && k.cp <= '9') {
+            int d = k.cp - '0';
+            if (color) {
+                choose = d == 0 ? PICK_COLORS.length - 1 : d - 1;
+            } else {
+                choose = pickSel / PICK_PAGE * PICK_PAGE + (d == 0 ? 9 : d - 1);
+            }
+            if (choose >= n) {
+                choose = -1;
+            }
+        }
+        if (choose < 0) {
+            return;
+        }
+        state = pickReturn;
+        String text = color ? sgr(PICK_COLORS[choose][1]) : PICK_ITEMS[pickCat][choose];
+        String err = pickEditor().insert(text);
+        if (err != null) {
+            error(err);
+        } else {
+            info(color ? "已插入色碼：" + PICK_COLORS[choose][0] + "（之後輸入的字會套用）" : "已插入 " + text);
+        }
+    }
+
+    /** 快選表畫在第 21、22 列。 */
+    private void renderPicker(String[] l) {
+        if (state == State.PICK_COLOR) {
+            StringBuilder sb = new StringBuilder(" 文字顏色：");
+            for (int i = 0; i < PICK_COLORS.length; i++) {
+                String key = i == PICK_COLORS.length - 1 ? "0" : String.valueOf(i + 1);
+                String code = PICK_COLORS[i][1].isEmpty() ? "0;37" : PICK_COLORS[i][1];
+                sb.append(i == pickSel ? sgr(code + ";7") : sgr(code)).append(key).append('.')
+                        .append(PICK_COLORS[i][0]).append(RESET).append(' ');
+            }
+            l[21] = sgr("1;37;45") + BbsText.pad(" ★ 文字上色　←→／數字選擇　Enter 插入　Esc 取消", COLS - 1) + RESET;
+            l[22] = sb.toString();
+            return;
+        }
+        StringBuilder tabs = new StringBuilder(" ★ 符號快選 ");
+        for (int i = 0; i < PICK_CATEGORIES.length; i++) {
+            tabs.append(i == pickCat ? "【" + PICK_CATEGORIES[i] + "】" : " " + PICK_CATEGORIES[i] + " ");
+        }
+        tabs.append(" ↑↓類別 ←→選擇 數字/Enter插入 Esc取消");
+        l[21] = sgr("1;37;45") + BbsText.pad(tabs.toString(), COLS - 1) + RESET;
+        String[] items = PICK_ITEMS[pickCat];
+        int start = pickSel / PICK_PAGE * PICK_PAGE;
+        StringBuilder sb = new StringBuilder();
+        int w = 0;
+        for (int i = start; i < Math.min(items.length, start + PICK_PAGE); i++) {
+            String cell = ((i - start + 1) % 10) + "." + items[i];
+            int cw = BbsText.width(cell) + 1;
+            if (w + cw > COLS - 8) {
+                break;
+            }
+            sb.append(i == pickSel ? sgr("1;30;43") : sgr("1;37")).append(cell).append(RESET).append(' ');
+            w += cw;
+        }
+        int pages = (items.length + PICK_PAGE - 1) / PICK_PAGE;
+        if (pages > 1) {
+            sb.append(sgr("36")).append(start / PICK_PAGE + 1).append('/').append(pages).append(RESET);
+        }
+        l[22] = " " + sb;
     }
 
     private void submitPost() {
-        StringBuilder body = new StringBuilder();
-        for (int i = 0; i < draftBody.size(); i++) {
-            if (i > 0) {
-                body.append('\n');
-            }
-            body.append(draftBody.get(i));
-        }
+        StringBuilder body = new StringBuilder(editor.text());
         try {
             Post p = store.addPost(board.name, nickname, draftTitle, body.toString(), rateKey(), admin);
-            draftBody.clear();
+            editor = newBodyEditor();
             reloadPosts(p.id);
             state = State.POSTS;
             info("發文成功：" + p.title);
@@ -1525,6 +1669,14 @@ public final class BbsSession {
         }
     }
 
+    private BbsEditor profileEditor() {
+        return editor;
+    }
+
+    private int[] renderProfile(String[] l) {
+        return renderCompose(l);
+    }
+
     private void info(String m) {
         message = m;
         messageError = false;
@@ -1602,6 +1754,10 @@ public final class BbsSession {
             case BODY:
                 cursor = renderCompose(lines);
                 break;
+            case PICK_SYMBOL:
+            case PICK_COLOR:
+                cursor = pickReturn == State.BODY ? renderCompose(lines) : renderProfile(lines);
+                break;
             default:
                 return;
         }
@@ -1648,6 +1804,8 @@ public final class BbsSession {
                 break;
             case TITLE:
             case BODY:
+            case PICK_SYMBOL:
+            case PICK_COLOR:
                 place = "發文 " + b;
                 break;
             case ACCOUNTS:
@@ -1910,9 +2068,9 @@ public final class BbsSession {
 
     private List<String> readLines() {
         List<String> out = new ArrayList<>();
-        for (String line : BbsText.wrap(reading.body, COLS - 1)) {
-            if (line.startsWith(": ") || line.startsWith("※ 引述")) {
-                out.add(sgr("36") + line + RESET);
+        for (String line : BbsText.wrapAnsi(reading.body, COLS - 1)) {
+            if (isQuote(BbsText.stripAnsi(line))) {
+                out.add(sgr("36") + BbsText.stripAnsi(line) + RESET);
             } else {
                 out.add(line);
             }
@@ -2019,8 +2177,18 @@ public final class BbsSession {
         return null;
     }
 
+    static boolean isQuote(String plain) {
+        return plain.startsWith("> ") || plain.startsWith(": ") || plain.startsWith("※ 引述");
+    }
+
+    /** 編輯器的一列：引言整列青色，其他照色碼顯示。 */
+    static String editorLine(String line) {
+        String plain = BbsText.stripAnsi(line);
+        return isQuote(plain) ? sgr("36") + plain + RESET : line + RESET;
+    }
+
     static String stripAnsi(String s) {
-        return s.replaceAll("\u001b\\[[0-9;]*m", "");
+        return BbsText.stripAnsi(s);
     }
 
     private int[] renderMovePrompt(String[] l, int row) {
@@ -2151,24 +2319,21 @@ public final class BbsSession {
             l[1] = sgr("1;37") + label + RESET + sgr("1;33") + draftTitle + RESET;
             cursor = null;
         }
-        StringBuilder sep = new StringBuilder(sgr("36"));
-        for (int i = 0; i < COLS / 2 - 1; i++) {
-            sep.append('─');
-        }
-        l[2] = sep.append(RESET).toString();
-        int n = draftBody.size();
-        int top = Math.max(0, n - BODY_ROWS);
-        for (int i = 0; i < BODY_ROWS && top + i < n; i++) {
-            String line = draftBody.get(top + i).toString();
-            l[BODY_TOP + i] = line.startsWith(": ") || line.startsWith("※ 引述") ? sgr("36") + line + RESET : line;
+        l[2] = sgr("36") + BbsText.truncate(" ↑↓←→ 移動 Home/End 行首尾 Del 刪字 ^Y 刪行 ^E 符號 ^C 上色", COLS - 1) + RESET;
+        int top = editor.scroll(BODY_ROWS);
+        for (int i = 0; i < BODY_ROWS && top + i < editor.lines.size(); i++) {
+            l[BODY_TOP + i] = editorLine(editor.lines.get(top + i).toString());
         }
         if (state == State.BODY) {
-            String cur = draftBody.get(n - 1).toString();
-            cursor = new int[] {BODY_TOP + (n - 1 - top), BbsText.width(cur)};
+            cursor = new int[] {BODY_TOP + (editor.row - top), editor.cursorColumn()};
         }
         String m = messageLine();
         if (m != null) {
             l[22] = " " + m;
+        }
+        if (state == State.PICK_SYMBOL || state == State.PICK_COLOR) {
+            renderPicker(l);
+            cursor = null;
         }
         l[23] = statusBar(state == State.TITLE ? " 輸入標題　[Esc]取消" : " [Ctrl+X]送出 [Enter]換行 [Esc]取消");
         return cursor;

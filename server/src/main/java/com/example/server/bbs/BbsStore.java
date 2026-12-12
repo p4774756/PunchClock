@@ -818,7 +818,7 @@ public final class BbsStore {
 
     static String normalizeBody(String body) {
         String b = body == null ? "" : body.replace("\r\n", "\n").replace('\r', '\n');
-        b = BbsText.clean(b, true);
+        b = BbsText.sanitizeAnsi(b, true);
         // 去掉結尾多餘空行
         int end = b.length();
         while (end > 0 && (b.charAt(end - 1) == '\n' || b.charAt(end - 1) == ' ')) {
