@@ -22,6 +22,8 @@ final class SiteStore {
 
     static final String KEY_SITES = "sites";
     static final String KEY_LAST = "lastSite";
+    /** 內建站台（自家站、PTT）的自動登入設定：{@code {"self":{"user":"..","pass":".."}}}（#1780）。 */
+    static final String KEY_BUILTIN_LOGINS = "builtinLogins";
     static final String SELF_ID = "self";
     static final String PTT_ID = "ptt";
     static final String OFFICIAL_SERVER = "https://ping-pong-server-jbot.onrender.com";
@@ -31,6 +33,7 @@ final class SiteStore {
     private final PluginSettings settings;
     private final String selfUrl;
     private final List<Site> custom = new ArrayList<>();
+    private final java.util.Map<String, String[]> builtinLogins = new java.util.HashMap<>();
 
     SiteStore(PluginSettings settings, String cloudServerUrl) {
         this.settings = settings;
@@ -67,10 +70,15 @@ final class SiteStore {
 
     synchronized List<Site> all() {
         List<Site> out = new ArrayList<>();
-        out.add(new Site(SELF_ID, "自家 BBS 站", selfUrl, AnsiParser.Encoding.UTF8, true));
-        out.add(new Site(PTT_ID, "PTT", PTT_URL, AnsiParser.Encoding.BIG5, true));
+        out.add(builtIn(SELF_ID, "自家 BBS 站", selfUrl, AnsiParser.Encoding.UTF8));
+        out.add(builtIn(PTT_ID, "PTT", PTT_URL, AnsiParser.Encoding.BIG5));
         out.addAll(custom);
         return Collections.unmodifiableList(out);
+    }
+
+    private Site builtIn(String id, String name, String url, AnsiParser.Encoding enc) {
+        String[] login = builtinLogins.get(id);
+        return new Site(id, name, url, enc, true, login == null ? "" : login[0], login == null ? "" : login[1]);
     }
 
     synchronized Site find(String id) {
@@ -83,14 +91,22 @@ final class SiteStore {
     }
 
     synchronized Site add(String name, String url, AnsiParser.Encoding enc) throws IOException {
+        return add(name, url, enc, "", "");
+    }
+
+    synchronized Site add(String name, String url, AnsiParser.Encoding enc, String user, String pass)
+            throws IOException {
         String err = Site.validate(name, url);
+        if (err == null) {
+            err = Site.validateLogin(user, pass);
+        }
         if (err != null) {
             throw new IllegalArgumentException(err);
         }
         if (custom.size() >= MAX_SITES) {
             throw new IllegalArgumentException("自訂站台最多 " + MAX_SITES + " 個");
         }
-        Site s = new Site(UUID.randomUUID().toString(), name.trim(), url.trim(), enc, false);
+        Site s = new Site(UUID.randomUUID().toString(), name.trim(), url.trim(), enc, false, user, pass);
         custom.add(s);
         try {
             save();
@@ -102,14 +118,27 @@ final class SiteStore {
     }
 
     synchronized Site update(String id, String name, String url, AnsiParser.Encoding enc) throws IOException {
+        for (Site s : custom) {
+            if (s.id.equals(id)) {
+                return update(id, name, url, enc, s.loginUser, s.loginPass);
+            }
+        }
+        return update(id, name, url, enc, "", "");
+    }
+
+    synchronized Site update(String id, String name, String url, AnsiParser.Encoding enc, String user, String pass)
+            throws IOException {
         String err = Site.validate(name, url);
+        if (err == null) {
+            err = Site.validateLogin(user, pass);
+        }
         if (err != null) {
             throw new IllegalArgumentException(err);
         }
         for (int i = 0; i < custom.size(); i++) {
             if (custom.get(i).id.equals(id)) {
                 Site before = custom.get(i);
-                Site s = new Site(id, name.trim(), url.trim(), enc, false);
+                Site s = new Site(id, name.trim(), url.trim(), enc, false, user, pass);
                 custom.set(i, s);
                 try {
                     save();
@@ -121,6 +150,79 @@ final class SiteStore {
             }
         }
         throw new IllegalArgumentException("內建站台不能修改");
+    }
+
+    /** 內建站台（自家站、PTT）只能改自動登入帳密，存在外掛設定的另一個欄位。 */
+    synchronized Site setBuiltInLogin(String id, String user, String pass) throws IOException {
+        if (!SELF_ID.equals(id) && !PTT_ID.equals(id)) {
+            throw new IllegalArgumentException("不是內建站台");
+        }
+        String err = Site.validateLogin(user, pass);
+        if (err != null) {
+            throw new IllegalArgumentException(err);
+        }
+        String[] before = builtinLogins.get(id);
+        String u = user == null ? "" : user.trim();
+        String p = pass == null ? "" : pass;
+        if (u.isEmpty() && p.isEmpty()) {
+            builtinLogins.remove(id);
+        } else {
+            builtinLogins.put(id, new String[] {u, p});
+        }
+        try {
+            saveBuiltinLogins();
+        } catch (IOException e) {
+            if (before == null) {
+                builtinLogins.remove(id);
+            } else {
+                builtinLogins.put(id, before);
+            }
+            throw e;
+        }
+        return find(id);
+    }
+
+    private void saveBuiltinLogins() throws IOException {
+        if (settings == null) {
+            return;
+        }
+        JsonObject root = new JsonObject();
+        for (java.util.Map.Entry<String, String[]> en : builtinLogins.entrySet()) {
+            JsonObject o = new JsonObject();
+            o.addProperty("user", en.getValue()[0]);
+            o.addProperty("pass", en.getValue()[1]);
+            root.add(en.getKey(), o);
+        }
+        settings.putString(KEY_BUILTIN_LOGINS, new Gson().toJson(root));
+    }
+
+    private void loadBuiltinLogins() {
+        builtinLogins.clear();
+        if (settings == null) {
+            return;
+        }
+        String json = settings.getString(KEY_BUILTIN_LOGINS, null);
+        if (json == null || json.isEmpty()) {
+            return;
+        }
+        try {
+            JsonElement root = JsonParser.parseString(json);
+            if (!root.isJsonObject()) {
+                return;
+            }
+            for (String id : new String[] {SELF_ID, PTT_ID}) {
+                JsonElement el = root.getAsJsonObject().get(id);
+                if (el != null && el.isJsonObject()) {
+                    String u = str(el.getAsJsonObject(), "user");
+                    String p = str(el.getAsJsonObject(), "pass");
+                    if (Site.validateLogin(u, p) == null && ((u != null && !u.trim().isEmpty()) || (p != null && !p.isEmpty()))) {
+                        builtinLogins.put(id, new String[] {u == null ? "" : u.trim(), p == null ? "" : p});
+                    }
+                }
+            }
+        } catch (RuntimeException e) {
+            builtinLogins.clear();
+        }
     }
 
     synchronized boolean remove(String id) throws IOException {
@@ -156,6 +258,7 @@ final class SiteStore {
 
     private void load() {
         custom.clear();
+        loadBuiltinLogins();
         if (settings == null) {
             return;
         }
@@ -179,7 +282,14 @@ final class SiteStore {
                 if (id == null || Site.validate(name, url) != null || SELF_ID.equals(id) || PTT_ID.equals(id)) {
                     continue;
                 }
-                custom.add(new Site(id, name.trim(), url.trim(), AnsiParser.Encoding.parse(str(o, "encoding")), false));
+                String user = str(o, "loginUser");
+                String pass = str(o, "loginPass");
+                if (Site.validateLogin(user, pass) != null) {
+                    user = null;
+                    pass = null;
+                }
+                custom.add(new Site(id, name.trim(), url.trim(), AnsiParser.Encoding.parse(str(o, "encoding")), false,
+                        user, pass));
             }
         } catch (RuntimeException e) {
             custom.clear();
@@ -202,6 +312,12 @@ final class SiteStore {
             o.addProperty("name", s.name);
             o.addProperty("url", s.url);
             o.addProperty("encoding", s.encoding.label);
+            if (!s.loginUser.isEmpty()) {
+                o.addProperty("loginUser", s.loginUser);
+            }
+            if (!s.loginPass.isEmpty()) {
+                o.addProperty("loginPass", s.loginPass);
+            }
             arr.add(o);
         }
         settings.putString(KEY_SITES, new Gson().toJson(arr));
