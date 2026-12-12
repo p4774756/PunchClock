@@ -59,7 +59,7 @@ public class AnimeShellHiddenPluginTest {
             assertEquals("首頁,定時,好友傳檔,工具,日誌,設定", labels(shell));
 
             shell.setHiddenPluginIds(Set.of(TaiwanIdPlugin.ID));
-            assertEquals("首頁,定時,好友傳檔,日誌,設定", labels(shell));
+            assertEquals("定時、好友傳檔仍在工具頁（#1785）", "首頁,定時,好友傳檔,工具,日誌,設定", labels(shell));
 
             shell.setHiddenPluginIds(Set.of());
             assertEquals("首頁,定時,好友傳檔,工具,日誌,設定", labels(shell));
@@ -114,7 +114,7 @@ public class AnimeShellHiddenPluginTest {
                     TaiwanIdPlugin.ID, TaiwanIdPlugin.NAV_LABEL, "", TaiwanIdPlugin.NAV_ICON, 4)));
             shell.setSize(ShellDimensions.DEFAULT_WIDTH, ShellDimensions.DEFAULT_HEIGHT);
             shell.doLayout();
-            assertEquals("首頁,好友傳檔,日誌,設定", labels(shell));
+            assertEquals("首頁,好友傳檔,工具,日誌,設定", labels(shell));
             // 日誌、設定仍開到原本的分頁
             shell.openTab(3);
             assertEquals(3, tabs.getSelectedIndex());
@@ -183,9 +183,9 @@ public class AnimeShellHiddenPluginTest {
             AnimeShell shell = newShell(new JTabbedPane());
             shell.setCheckInUiVisible(false);
             shell.setHiddenPluginIds(Set.of(TaiwanIdPlugin.ID));
-            assertEquals("首頁,好友傳檔,日誌,設定", labels(shell));
+            assertEquals("首頁,好友傳檔,工具,日誌,設定", labels(shell));
             shell.setCheckInUiVisible(true);
-            assertEquals("首頁,定時,好友傳檔,日誌,設定", labels(shell));
+            assertEquals("首頁,定時,好友傳檔,工具,日誌,設定", labels(shell));
             shell.setHiddenPluginIds(Set.of(PluginIds.SCHEDULE));
             shell.setCheckInUiVisible(true);
             assertEquals("首頁,好友傳檔,工具,日誌,設定", labels(shell));

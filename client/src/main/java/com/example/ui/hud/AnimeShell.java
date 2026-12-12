@@ -98,7 +98,7 @@ public final class AnimeShell extends JPanel {
     private boolean checkInUiVisible = true;
     /** 使用者在「設定 → 外掛」關閉的外掛 id；只影響底部分頁列入口，分頁本身仍在 {@link #tabs} 裡。 */
     private Set<String> hiddenPluginIds = Set.of();
-    /** #1676 使用者在「設定 → 外掛」按「釘選」的外掛 id；預設空，所有外掛都收在「工具」頁。 */
+    /** #1676 使用者在「工具」頁卡片按小釘選鈕的外掛 id（#1785）；預設空，釘選的才多一個底部列入口，所有外掛一律列在「工具」頁。 */
     private Set<String> pinnedPluginIds = Set.of();
     private final JButton swapIllustrationButton;
     private Runnable swapIllustrationHandler;
@@ -380,6 +380,11 @@ public final class AnimeShell extends JPanel {
         refreshChrome();
     }
 
+    /** #1785 「工具」頁卡片上的小釘選鈕被按下（外掛 id、是否釘選到底部列）；由 App 存設定並套用。 */
+    public void setPinToggleHandler(java.util.function.BiConsumer<String, Boolean> handler) {
+        toolsPanel.setOnPinToggled(handler);
+    }
+
     public Set<String> pinnedPluginIds() {
         return pinnedPluginIds;
     }
@@ -405,20 +410,16 @@ public final class AnimeShell extends JPanel {
         return pluginId != null && pinnedPluginIds.contains(pluginId);
     }
 
-    /** 「工具」頁裡的卡片：沒被關掉、也沒被按「釘選」的外掛（含定時、好友傳檔）。 */
+    /** 「工具」頁裡的卡片：所有沒被關掉的外掛（含定時、好友傳檔），不論有沒有釘到底部列（#1785）。 */
     private List<ExtraNavItem> launcherItems() {
         List<ExtraNavItem> out = new ArrayList<>();
         for (int id : new int[]{SCHEDULE_NAV_ID, PEER_NAV_ID}) {
-            if (navIdEnabled(id) && !isPinnedNavId(id)) {
+            if (navIdEnabled(id)) {
                 out.add(new ExtraNavItem(pluginIdForNavId(id), NAV[id], NAV_TIPS[id],
                         TabNavIcon.navIconId(id), NAV_TO_TAB[id]));
             }
         }
-        for (ExtraNavItem item : enabledExtras()) {
-            if (!pinnedPluginIds.contains(item.id())) {
-                out.add(item);
-            }
-        }
+        out.addAll(enabledExtras());
         return out;
     }
 
@@ -457,6 +458,7 @@ public final class AnimeShell extends JPanel {
             toolsTabIndex = -1;
         }
         toolsPanel.setItems(launcher, item -> openTab(item.tabIndex()));
+        toolsPanel.setPinnedIds(pinnedPluginIds);
         toolsPanel.setUnreadFor(PluginIds.PEER_TRANSFER, friendNavUnread);
     }
 
@@ -744,7 +746,7 @@ public final class AnimeShell extends JPanel {
 
     /**
      * 是否畫在底部列：首頁、日誌、設定固定在列上；外掛預設收進「工具」，
-     * 只有在「設定 → 外掛」釘選了的外掛才直接出現（#1676）。
+     * 只有在「工具」頁卡片釘選了的外掛才直接出現（#1676／#1785）。
      */
     private boolean navIdVisible(int id) {
         if (id < 0 || id >= navIdCount()) {

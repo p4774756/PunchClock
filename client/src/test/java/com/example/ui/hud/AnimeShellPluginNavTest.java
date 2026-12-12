@@ -43,13 +43,14 @@ public class AnimeShellPluginNavTest {
             shell.setSize(ShellDimensions.DEFAULT_WIDTH, ShellDimensions.DEFAULT_HEIGHT);
             shell.doLayout();
             assertEquals(5, AnimeShell.navCount());
-            assertEquals(5, shell.visibleNavSlotCountForTests());
+            assertEquals("定時、好友傳檔也在工具頁（#1785）：首頁、定時、好友傳檔、工具、日誌、設定", 6,
+                    shell.visibleNavSlotCountForTests());
             assertEquals(-1, AnimeShell.tabForNav(0));
             assertEquals(0, AnimeShell.tabForNav(1));
             assertEquals(2, AnimeShell.tabForNav(2));
             assertEquals(3, AnimeShell.tabForNav(3));
             assertEquals(1, AnimeShell.tabForNav(4));
-            assertEquals("沒有外掛時不出現工具頁籤", 5, tabs.getTabCount());
+            assertEquals("內建定時、好友傳檔也算工具頁卡片", 6, tabs.getTabCount());
 
             shell.setExtraNavItems(List.of(new AnimeShell.ExtraNavItem(
                     TaiwanIdPlugin.ID, TaiwanIdPlugin.NAV_LABEL, TaiwanIdPlugin.TOOLTIP,
@@ -69,7 +70,7 @@ public class AnimeShellPluginNavTest {
             assertEquals(4, shell.navIdForSlotForTests(5));
             assertEquals("工具頁籤接在最後面", 6, tabs.getTabCount());
             assertEquals(5, shell.toolsTabIndexForTests());
-            assertEquals(1, shell.toolsPanelForTests().cardCountForTests());
+            assertEquals(3, shell.toolsPanelForTests().cardCountForTests());
 
             Rectangle toolsBox = shell.tabHitBox(3);
             assertTrue(toolsBox.width > 20);
@@ -84,7 +85,7 @@ public class AnimeShellPluginNavTest {
                     shell, MouseEvent.MOUSE_MOVED, 0, 0,
                     toolsBox.x + toolsBox.width / 2, toolsBox.y + toolsBox.height / 2,
                     0, false);
-            assertEquals("工具：" + TaiwanIdPlugin.NAV_LABEL, shell.getToolTipText(hover));
+            assertEquals("工具：定時、好友傳檔、" + TaiwanIdPlugin.NAV_LABEL, shell.getToolTipText(hover));
 
             // 點「工具」→ 開啟工具清單
             click(shell, toolsBox.x + toolsBox.width / 2, toolsBox.y + toolsBox.height / 2);
@@ -92,7 +93,7 @@ public class AnimeShellPluginNavTest {
             assertEquals(5, tabs.getSelectedIndex());
 
             // 點卡片 → 直接切進外掛畫面，內容上方出現返回列
-            javax.swing.JComponent card = shell.toolsPanelForTests().cardForTests(0);
+            javax.swing.JComponent card = shell.toolsPanelForTests().cardForPluginIdForTests(TaiwanIdPlugin.ID);
             pressRelease(card, 5, 5, 5, 5);
             assertEquals(4, tabs.getSelectedIndex());
             shell.doLayout();
@@ -134,7 +135,7 @@ public class AnimeShellPluginNavTest {
             click(shell, toolsBox.x + toolsBox.width / 2, toolsBox.y + toolsBox.height / 2);
             assertEquals(5, tabs.getSelectedIndex());
 
-            javax.swing.JComponent card = shell.toolsPanelForTests().cardForTests(0);
+            javax.swing.JComponent card = shell.toolsPanelForTests().cardForPluginIdForTests(TaiwanIdPlugin.ID);
             assertFalse("卡片不搶焦點，第一次點擊才不會被拿去要焦點", card.isFocusable());
             card.setSize(card.getPreferredSize());
 
@@ -183,7 +184,11 @@ public class AnimeShellPluginNavTest {
                     TaiwanIdPlugin.ID, TaiwanIdPlugin.NAV_LABEL, "", TaiwanIdPlugin.NAV_ICON, 4)));
             assertEquals(6, shell.visibleNavSlotCountForTests());
             shell.setHiddenPluginIds(java.util.Set.of(TaiwanIdPlugin.ID));
-            assertEquals(5, shell.visibleNavSlotCountForTests());
+            assertEquals("內建定時、好友傳檔仍在工具頁", 6, shell.visibleNavSlotCountForTests());
+            assertEquals(2, shell.toolsPanelForTests().cardCountForTests());
+            shell.setHiddenPluginIds(java.util.Set.of(TaiwanIdPlugin.ID,
+                    com.example.plugin.host.PluginIds.SCHEDULE, com.example.plugin.host.PluginIds.PEER_TRANSFER));
+            assertEquals(3, shell.visibleNavSlotCountForTests());
             assertEquals(0, shell.toolsPanelForTests().cardCountForTests());
             shell.setExtraNavItems(List.of());
             assertEquals(5, tabs.getTabCount());

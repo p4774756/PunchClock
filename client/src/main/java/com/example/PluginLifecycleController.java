@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 /**
- * #1748 「設定 → 外掛」的生命週期：掃描、檢查更新、下載安裝、熱載入、移除、釘選與重啟提示。
+ * #1748 「設定 → 外掛」的生命週期：掃描、檢查更新、下載安裝、熱載入、移除與重啟提示。
  * 從 {@link App} 抽出，App 只負責組裝與分頁版面。
  *
  * <p>#1751 會碰磁碟的動作（排定／取消移除、核准／略過自製外掛、勾選與釘選後存設定檔）一律丟到
@@ -138,8 +138,6 @@ final class PluginLifecycleController {
         if (panel == null) {
             return;
         }
-        panel.setPinnedPluginIds(pinnedNavPluginIds);
-        panel.setPinHandler(this::onPinToggled);
         panel.setCheckUpdateHandler(() -> checkUpdates(panel, external));
         panel.setUpdateHandler(id -> updatePlugins(panel, List.of(id)));
         panel.setUpdateAllHandler(() -> updatePlugins(panel, panel.pluginUpdateIds()));
@@ -480,7 +478,7 @@ final class PluginLifecycleController {
         host.saveConfigInBackground();
     }
 
-    /** #1676 「設定 → 外掛」按「釘選」或「已釘選」：立刻重排底部列與「工具」頁，設定檔在背景寫（#1751）。 */
+    /** #1785 「工具」頁卡片上的小釘選鈕：立刻重排底部列與「工具」頁，設定檔在背景寫（#1751）。 */
     void onPinToggled(String pluginId, boolean pinned) {
         if (pinned) {
             pinnedNavPluginIds.add(pluginId);

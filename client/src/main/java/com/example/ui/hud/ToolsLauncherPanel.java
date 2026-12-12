@@ -38,7 +38,12 @@ final class ToolsLauncherPanel extends JPanel {
     /** #1728 分區標題高度與上一區之間的額外間距。 */
     static final int HEADER_H = 20;
     static final int SECTION_GAP = 6;
-    static final String HINT = "點一下開啟；外掛上方「← 工具」可回來";
+    static final String HINT = "點一下開啟；右上角小圖釘可釘選到底部列";
+    /** #1785 卡片右上角小釘選鈕的大小、離卡片邊緣的距離與提示文字。 */
+    static final int PIN_SIZE = 18;
+    static final int PIN_MARGIN = 5;
+    static final String PIN_TIP = "釘選到底部列";
+    static final String UNPIN_TIP = "取消釘選";
 
     private final CardGrid grid = new CardGrid();
     private final JLabel empty = new JLabel("目前沒有啟用的外掛（可到「設定 → 外掛」開啟）");
@@ -49,6 +54,9 @@ final class ToolsLauncherPanel extends JPanel {
     private Runnable onManagePlugins;
     /** #1676 卡片右上角的未讀小圓點（例如好友傳檔未讀）：外掛 id → 未讀數。 */
     private final java.util.Map<String, Integer> unread = new java.util.HashMap<>();
+    /** #1785 已釘選到底部列的外掛 id（卡片右上角小釘選鈕呈按下狀態）與切換回呼。 */
+    private final java.util.Set<String> pinned = new java.util.HashSet<>();
+    private java.util.function.BiConsumer<String, Boolean> onPinToggled = (id, on) -> { };
 
     ToolsLauncherPanel() {
         super(new BorderLayout(0, 8));
@@ -92,6 +100,30 @@ final class ToolsLauncherPanel extends JPanel {
         this.onManagePlugins = handler;
     }
 
+    /** #1785 同步哪些外掛已釘選到底部列（不觸發回呼）；就地更新卡片上的小釘選鈕。 */
+    void setPinnedIds(java.util.Collection<String> ids) {
+        pinned.clear();
+        if (ids != null) {
+            pinned.addAll(ids);
+        }
+        for (java.awt.Component c : grid.getComponents()) {
+            if (c instanceof Card) {
+                ((Card) c).pin.refresh();
+            }
+        }
+    }
+
+    /** #1785 按下卡片上的小釘選鈕時呼叫（外掛 id、是否釘選到底部列）。 */
+    void setOnPinToggled(java.util.function.BiConsumer<String, Boolean> handler) {
+        this.onPinToggled = handler == null ? (id, on) -> { } : handler;
+    }
+
+    /** 測試用：卡片上的小釘選鈕。 */
+    PinToggle pinToggleForTests(String pluginId) {
+        JComponent card = cardForPluginIdForTests(pluginId);
+        return card == null ? null : ((Card) card).pin;
+    }
+
     CandyButton manageButtonForTests() {
         return manageButton;
     }
@@ -125,7 +157,7 @@ final class ToolsLauncherPanel extends JPanel {
                     grid.add(new SectionHeader(category));
                     header = true;
                 }
-                grid.add(new Card(item, open, id -> unread.getOrDefault(id, 0)));
+                grid.add(new Card(item, open, id -> unread.getOrDefault(id, 0), this));
             }
         }
         grid.revalidate();
@@ -388,12 +420,15 @@ final class ToolsLauncherPanel extends JPanel {
         private final AnimeShell.ExtraNavItem item;
         private final String icon;
         private final java.util.function.ToIntFunction<String> unreadOf;
+        private final PinToggle pin;
         private boolean hover;
 
         Card(AnimeShell.ExtraNavItem item, Consumer<AnimeShell.ExtraNavItem> open,
-             java.util.function.ToIntFunction<String> unreadOf) {
+             java.util.function.ToIntFunction<String> unreadOf, ToolsLauncherPanel owner) {
             this.item = item;
             this.unreadOf = unreadOf;
+            this.pin = new PinToggle(item, owner);
+            add(pin);
             this.icon = TabNavIcon.iconForPlugin(item.id(), item.iconId());
             setPreferredSize(new Dimension(CARD_W, CARD_H));
             setFocusable(false);
@@ -427,6 +462,11 @@ final class ToolsLauncherPanel extends JPanel {
         }
 
         @Override
+        public void doLayout() {
+            pin.setBounds(getWidth() - PIN_SIZE - PIN_MARGIN, PIN_MARGIN, PIN_SIZE, PIN_SIZE);
+        }
+
+        @Override
         protected void paintComponent(Graphics graphics) {
             Graphics2D g = (Graphics2D) graphics.create();
             try {
@@ -437,7 +477,8 @@ final class ToolsLauncherPanel extends JPanel {
                 TabNavIcon.draw(g, icon, 8, iy, size, hover);
                 int count = unreadOf.applyAsInt(item.id());
                 int tx = 8 + size + 8;
-                int tw = Math.max(0, getWidth() - tx - 6 - (count > 0 ? 14 : 0));
+                // 右上角留給小釘選鈕（與未讀紅點），文字不會壓到
+                int tw = Math.max(0, getWidth() - tx - PIN_SIZE - PIN_MARGIN - 4 - (count > 0 ? 14 : 0));
                 String sub = item.tooltip();
                 g.setFont(UiFonts.chineseBold(12));
                 FontMetrics nm = g.getFontMetrics();
@@ -469,8 +510,9 @@ final class ToolsLauncherPanel extends JPanel {
         /** 右上角安靜的紅點（>1 時帶數字），跟底部列徽章同款；不彈窗、不出聲。 */
         private void paintUnreadBadge(Graphics2D g, int count) {
             int badge = 10;
-            int x = getWidth() - badge - 6;
-            int y = 6;
+            // 紅點放在小釘選鈕左邊
+            int x = getWidth() - PIN_SIZE - PIN_MARGIN - 4 - badge;
+            int y = PIN_MARGIN + (PIN_SIZE - badge) / 2;
             g.setColor(new Color(180, 40, 40));
             g.fillOval(x, y, badge, badge);
             if (count > 1) {
@@ -480,6 +522,82 @@ final class ToolsLauncherPanel extends JPanel {
                 FontMetrics fm = g.getFontMetrics();
                 g.drawString(label, x + (badge - fm.stringWidth(label)) / 2,
                         y + (badge + fm.getAscent() - fm.getDescent()) / 2);
+            }
+        }
+    }
+
+    /**
+     * #1785 卡片右上角的小釘選切換鈕：未釘選是凸起的灰色圖釘，已釘選是凹下去、底色偏亮的紅色圖釘。
+     * 只吃自己的點擊，不會連帶開啟外掛。
+     */
+    static final class PinToggle extends JComponent {
+        private final AnimeShell.ExtraNavItem item;
+        private final ToolsLauncherPanel owner;
+
+        PinToggle(AnimeShell.ExtraNavItem item, ToolsLauncherPanel owner) {
+            this.item = item;
+            this.owner = owner;
+            setName("toolsPin-" + item.id());
+            setFocusable(false);
+            setOpaque(false);
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            setPreferredSize(new Dimension(PIN_SIZE, PIN_SIZE));
+            addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseReleased(MouseEvent e) {
+                    if (e.getButton() == MouseEvent.BUTTON1
+                            && e.getX() >= 0 && e.getY() >= 0 && e.getX() < getWidth() && e.getY() < getHeight()) {
+                        toggle();
+                    }
+                }
+            });
+            refresh();
+        }
+
+        boolean isPinned() {
+            return owner.pinned.contains(item.id());
+        }
+
+        /** 切換釘選並通知（等同使用者點一下）。 */
+        void toggle() {
+            boolean next = !isPinned();
+            if (next) {
+                owner.pinned.add(item.id());
+            } else {
+                owner.pinned.remove(item.id());
+            }
+            refresh();
+            owner.onPinToggled.accept(item.id(), next);
+        }
+
+        void refresh() {
+            boolean on = isPinned();
+            setToolTipText(on ? UNPIN_TIP : PIN_TIP);
+            repaint();
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            Graphics2D g = (Graphics2D) graphics.create();
+            try {
+                boolean on = isPinned();
+                int w = getWidth();
+                int h = getHeight();
+                if (on) {
+                    ClassicBevel.fillSunken(g, 0, 0, w, h, new Color(255, 255, 225));
+                } else {
+                    ClassicBevel.fillRaised(g, 0, 0, w, h, CandyTheme.PANEL);
+                }
+                int o = on ? 1 : 0;
+                int cx = w / 2 + o;
+                g.setColor(on ? new Color(160, 0, 0) : CandyTheme.MUTED);
+                // 小圖釘：釘帽、釘身、底座與針尖
+                g.fillRect(cx - 3, 3 + o, 7, 2);
+                g.fillRect(cx - 1, 5 + o, 3, 4);
+                g.fillRect(cx - 4, 9 + o, 9, 2);
+                g.fillRect(cx, 11 + o, 1, 4);
+            } finally {
+                g.dispose();
             }
         }
     }
