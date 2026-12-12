@@ -1,0 +1,290 @@
+/* #1791 網頁版茶水間 BBS（/bbs）：沿用首頁經典 BBS 配色（黑底、藍底標題列、灰底狀態列）。
+ * 終端機本體是 80x24 的 canvas，由 bbs-web.js 依可用空間等比縮放，不會橫向溢出。 */
+
+:root {
+  --bbs-bg: #000;
+  --bbs-fg: #c8c8c8;
+  --bbs-dim: #8c8c8c;
+  --bbs-white: #fff;
+  --bbs-yellow: #ffff55;
+  --bbs-cyan: #55ffff;
+  --bbs-green: #55ff55;
+  --bbs-red: #ff5555;
+  --bbs-blue: #0000aa;
+  --bbs-teal: #00aaaa;
+  --bbs-border: #7c7c7c;
+  --bbs-bar: #c0c0c0;
+  --bbs-font: "Noto Sans Mono CJK TC", "Sarasa Mono TC", "MingLiU", "細明體", "PMingLiU", "Menlo", "Consolas",
+    "PingFang TC", "Microsoft JhengHei", monospace;
+}
+
+html,
+body.bbs-web-page {
+  margin: 0;
+  height: 100%;
+  background: var(--bbs-bg);
+  color: var(--bbs-fg);
+  font-family: var(--bbs-font);
+  font-size: 15px;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+}
+
+.bbs-web-shell {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.bbs-web-top {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.75rem;
+  background: var(--bbs-blue);
+  color: var(--bbs-white);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.bbs-web-home {
+  justify-self: start;
+  color: var(--bbs-yellow);
+  text-decoration: none;
+}
+
+.bbs-web-home:hover,
+.bbs-web-home:focus-visible {
+  background: var(--bbs-bar);
+  color: #000;
+  outline: 0;
+}
+
+.bbs-web-title {
+  color: var(--bbs-cyan);
+}
+
+.bbs-web-status {
+  justify-self: end;
+  font-weight: 400;
+  font-size: 0.9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.bbs-web-status[data-state="open"] { color: var(--bbs-green); }
+.bbs-web-status[data-state="connecting"] { color: var(--bbs-yellow); }
+.bbs-web-status[data-state="closed"] { color: var(--bbs-red); }
+
+.bbs-web-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  overflow: hidden;
+  background: var(--bbs-bg);
+  cursor: text;
+}
+
+.bbs-web-canvas {
+  display: block;
+  max-width: 100%;
+  background: #000;
+  border: 0;
+  outline: 1px solid var(--bbs-border);
+  outline-offset: 2px;
+  touch-action: manipulation;
+}
+
+/* 電腦鍵盤與輸入法的接收點：看不見但真的有焦點（字級 16px 避免 iOS 放大畫面） */
+.bbs-web-keys {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  font-size: 16px;
+  resize: none;
+  pointer-events: none;
+}
+
+.bbs-web-noscript {
+  color: var(--bbs-red);
+}
+
+/* ── 手機操作區 ── */
+.bbs-web-controls {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 6px;
+  border-top: 2px solid var(--bbs-border);
+  background: #111;
+}
+
+.bbs-web-ime {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bbs-web-ime-label {
+  flex: none;
+  color: var(--bbs-cyan);
+  font-size: 0.85em;
+}
+
+.bbs-web-ime-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 0 8px;
+  border: 1px solid var(--bbs-border);
+  border-radius: 0;
+  background: #000;
+  color: var(--bbs-white);
+  font: inherit;
+  font-size: 16px; /* 小於 16px 時 iOS 會自動放大 */
+}
+
+.bbs-web-ime-input:focus {
+  outline: 2px solid var(--bbs-teal);
+  outline-offset: 0;
+}
+
+.bbs-key-btn,
+.bbs-web-ime-btn {
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 0 6px;
+  border: 1px solid var(--bbs-border);
+  border-radius: 0;
+  background: #1c1c1c;
+  color: var(--bbs-fg);
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bbs-web-ime-btn {
+  flex: none;
+  padding: 0 10px;
+}
+
+.bbs-web-ime-btn-main {
+  background: var(--bbs-blue);
+  color: var(--bbs-white);
+}
+
+.bbs-key-btn:hover,
+.bbs-web-ime-btn:hover {
+  border-color: var(--bbs-white);
+}
+
+.bbs-key-btn[data-down],
+.bbs-key-btn:active,
+.bbs-web-ime-btn:active {
+  background: var(--bbs-bar);
+  color: #000;
+}
+
+.bbs-key-btn:focus-visible,
+.bbs-web-ime-btn:focus-visible {
+  outline: 2px solid var(--bbs-yellow);
+  outline-offset: 1px;
+}
+
+.bbs-key-btn.bbs-key-reconnect {
+  color: var(--bbs-yellow);
+}
+
+.bbs-web-keybar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+  gap: 4px;
+}
+
+.bbs-web-foot {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.15rem 0.75rem;
+  background: var(--bbs-bar);
+  color: #000;
+  font-size: 0.85em;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+@media (max-width: 640px) {
+  .bbs-web-top {
+    grid-template-columns: auto 1fr auto;
+    padding: 0.25rem 0.5rem;
+    font-size: 14px;
+  }
+  .bbs-web-title {
+    justify-self: center;
+  }
+  .bbs-web-stage {
+    padding: 2px 0;
+    align-items: flex-start;
+  }
+  .bbs-web-ime-label,
+  .bbs-web-foot-hint {
+    display: none;
+  }
+  .bbs-web-keybar {
+    grid-template-columns: repeat(5, 1fr);
+  }
+  .bbs-key-btn {
+    min-height: 44px;
+    padding: 0 2px;
+  }
+}
+
+@media (max-height: 460px) and (orientation: landscape) {
+  .bbs-web-foot {
+    display: none;
+  }
+  .bbs-web-controls {
+    flex-direction: row;
+    align-items: center;
+  }
+  .bbs-web-ime {
+    flex: 1 1 40%;
+  }
+  .bbs-web-keybar {
+    flex: 1 1 60%;
+    grid-template-columns: repeat(8, 1fr);
+  }
+  .bbs-key-btn,
+  .bbs-web-ime-btn,
+  .bbs-web-ime-input {
+    min-height: 32px;
+  }
+}
