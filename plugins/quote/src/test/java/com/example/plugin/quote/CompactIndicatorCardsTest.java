@@ -39,7 +39,7 @@ public class CompactIndicatorCardsTest {
         QuotePanel p = Issue1690PanelTest.panel("2330.TW\nAAPL");
         try {
             Issue1690PanelTest.selectAndWait(p, 0);
-            SwingUtilities.invokeAndWait(() -> p.detailTabsForTest().setSelectedIndex(1));
+            SwingUtilities.invokeAndWait(() -> p.detailTabsForTest().setSelectedIndex(2));
             SwingUtilities.invokeAndWait(() -> {
                 WindowChrome.renderOffscreen(p, 860, 640, ClassicBevel.FACE);
                 WindowChrome.renderOffscreen(p, 860, 640, ClassicBevel.FACE);

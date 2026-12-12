@@ -19,7 +19,6 @@ import javax.swing.event.DocumentListener;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.JSplitPane;
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
@@ -30,6 +29,9 @@ import javax.swing.table.DefaultTableCellRenderer;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
+import javax.swing.AbstractAction;
+import javax.swing.JComponent;
+import javax.swing.KeyStroke;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.event.FocusAdapter;
@@ -91,7 +93,14 @@ public final class QuotePanel extends JPanel {
     /** 下半部子分頁（#1690）：K 線／指標與說明。 */
     static final String TAB_CHART = "K 線";
     static final String TAB_INDICATORS = "指標與說明";
-    private final javax.swing.JTabbedPane detailTabs = new javax.swing.JTabbedPane();
+    static final String TAB_LIST = "自選";
+    static final int TAB_CHART_INDEX = 1;
+    static final int TAB_INDICATORS_INDEX = 2;
+    private final javax.swing.JTabbedPane mainTabs = new javax.swing.JTabbedPane();
+    /** K 線、指標分頁上方的自選標的下拉選單（與自選表格的選取雙向同步）。 */
+    private final javax.swing.JComboBox<String> chartPicker = new javax.swing.JComboBox<>();
+    private final javax.swing.JComboBox<String> indicatorPicker = new javax.swing.JComboBox<>();
+    private boolean syncingPickers;
     private final IndicatorPanel indicators = new IndicatorPanel();
     private final JScrollPane indicatorScroll = new JScrollPane(indicators);
     private final JPanel stats = new JPanel(new WrapLayout(FlowLayout.LEFT, 8, 2));
@@ -293,39 +302,49 @@ public final class QuotePanel extends JPanel {
         indicatorScroll.setHorizontalScrollBarPolicy(javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         indicatorScroll.getVerticalScrollBar().setUnitIncrement(18);
 
-        detailTabs.setFont(bold);
-        detailTabs.addTab(TAB_CHART, chartBox);
-        detailTabs.setToolTipTextAt(0, "日／週／月 K 線、均線與成交量");
-        detailTabs.addTab(TAB_INDICATORS, indicatorScroll);
-        detailTabs.setToolTipTextAt(1, "基本面、股息、均線與籌碼，每項附白話說明");
-        detailTabs.setMinimumSize(new Dimension(100, 160));
-        detailTabs.addChangeListener(e -> {
-            if (detailTabs.getSelectedIndex() == 1) {
+        // 三個分頁各自吃滿整個主區域高度（自選｜K 線｜指標與說明），不再上下擠壓
+        mainTabs.setFont(bold);
+        mainTabs.addTab(TAB_LIST, list);
+        mainTabs.setToolTipTextAt(0, "自選清單；雙擊一檔（或按 Enter）直接看它的 K 線");
+        mainTabs.addTab(TAB_CHART, withPicker(chartPicker, chartBox, main));
+        mainTabs.setToolTipTextAt(1, "日／週／月 K 線、均線與成交量");
+        mainTabs.addTab(TAB_INDICATORS, withPicker(indicatorPicker, indicatorScroll, main));
+        mainTabs.setToolTipTextAt(2, "基本面、股息、均線與籌碼，每項附白話說明");
+        mainTabs.addChangeListener(e -> {
+            if (mainTabs.getSelectedIndex() == TAB_INDICATORS_INDEX) {
                 refreshIndicators();
             }
         });
-
-        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, list, detailTabs);
-        // Swing 預設（Metal）的分隔線會在最上緣畫一條白色高光線，緊貼在「自選」框底邊下方，
-        // 看起來像有一條白色細縫、內容被遮住；改用基本樣式的分隔線並拿掉邊框，
-        // 分隔區只留與面板相同的灰底，上下拖曳調整比例不受影響（使用者回報）。
-        split.setUI(new javax.swing.plaf.basic.BasicSplitPaneUI() {
+        setupPicker(chartPicker, main);
+        setupPicker(indicatorPicker, main);
+        // 自選：雙擊一檔切到 K 線看大圖；Enter 也一樣（單擊仍只是選取，方便上移、下移、移除）
+        table.addMouseListener(new MouseAdapter() {
             @Override
-            public javax.swing.plaf.basic.BasicSplitPaneDivider createDefaultDivider() {
-                return new javax.swing.plaf.basic.BasicSplitPaneDivider(this) {
-                    @Override
-                    public void setBorder(javax.swing.border.Border b) {
-                        super.setBorder(null);
+            public void mouseClicked(MouseEvent e) {
+                if (e.getButton() == MouseEvent.BUTTON1 && e.getClickCount() == 2) {
+                    int row = table.rowAtPoint(e.getPoint());
+                    if (row >= 0) {
+                        table.setRowSelectionInterval(row, row);
+                        openChartTab();
                     }
-                };
+                }
             }
         });
-        split.setResizeWeight(0.42);
-        split.setBorder(BorderFactory.createEmptyBorder());
-        split.setOpaque(false);
-        split.setContinuousLayout(true);
-        split.setDividerSize(6);
-        add(split, BorderLayout.CENTER);
+        table.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "openChart");
+        table.getActionMap().put("openChart", new AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                if (table.getSelectedRow() >= 0) {
+                    openChartTab();
+                }
+            }
+        });
+        table.getSelectionModel().addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                syncPickerSelection();
+            }
+        });
+        add(mainTabs, BorderLayout.CENTER);
         setPreferredSize(new Dimension(640, 480));
 
         timer = new Timer(POLL_MS, e -> {
@@ -367,6 +386,102 @@ public final class QuotePanel extends JPanel {
     }
 
     // ---- 自選清單 ----
+
+    /** 分頁內容：上方一列「標的」下拉選單，下方是原本的內容。 */
+    private JPanel withPicker(javax.swing.JComboBox<String> picker, Component body, Font f) {
+        JPanel p = new JPanel(new BorderLayout(0, 4));
+        p.setOpaque(true);
+        p.setBackground(com.example.ui.ClassicBevel.FACE);
+        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+        row.setOpaque(false);
+        JLabel l = new JLabel("標的");
+        l.setFont(f);
+        row.add(l);
+        row.add(picker);
+        p.add(row, BorderLayout.NORTH);
+        p.add(body, BorderLayout.CENTER);
+        return p;
+    }
+
+    private void setupPicker(javax.swing.JComboBox<String> picker, Font f) {
+        picker.setFont(f);
+        picker.setMaximumRowCount(12);
+        picker.setToolTipText("切換自選裡的標的（和「自選」分頁的選取同步）");
+        picker.setRenderer(new javax.swing.DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(javax.swing.JList<?> l, Object v, int i, boolean sel, boolean focus) {
+                Component c = super.getListCellRendererComponent(l, v, i, sel, focus);
+                if (v instanceof String) {
+                    ((JLabel) c).setText(pickerText((String) v));
+                }
+                return c;
+            }
+        });
+        picker.setPrototypeDisplayValue("0000000.TW  的的的的的的的的");
+        picker.addActionListener(e -> {
+            if (syncingPickers) {
+                return;
+            }
+            Object s = picker.getSelectedItem();
+            if (s instanceof String && !s.equals(selectedSymbol())) {
+                selectSymbol((String) s);
+            }
+        });
+    }
+
+    /** 下拉選單顯示：代號＋名稱。 */
+    private String pickerText(String symbol) {
+        ChartData q = quotes.get(symbol);
+        String name = displayName(symbol, q == null ? "" : q.name);
+        return name == null || name.isEmpty() ? Symbols.display(symbol) : Symbols.display(symbol) + "  " + name;
+    }
+
+    /** 自選清單變動後重建兩個下拉選單的項目。 */
+    private void rebuildPickers() {
+        List<String> now = watchlist.list();
+        boolean same = chartPicker.getItemCount() == now.size();
+        for (int i = 0; same && i < now.size(); i++) {
+            same = now.get(i).equals(chartPicker.getItemAt(i));
+        }
+        if (same) {
+            // 清單沒變（例如只是報價更新）：不重建，免得展開中的下拉被收掉；名稱可能剛載入，重畫即可
+            chartPicker.repaint();
+            indicatorPicker.repaint();
+            syncPickerSelection();
+            return;
+        }
+        syncingPickers = true;
+        try {
+            for (javax.swing.JComboBox<String> pk : java.util.Arrays.asList(chartPicker, indicatorPicker)) {
+                pk.removeAllItems();
+                for (String s : watchlist.list()) {
+                    pk.addItem(s);
+                }
+            }
+        } finally {
+            syncingPickers = false;
+        }
+        syncPickerSelection();
+    }
+
+    private void syncPickerSelection() {
+        String s = selectedSymbol();
+        syncingPickers = true;
+        try {
+            chartPicker.setSelectedItem(s);
+            indicatorPicker.setSelectedItem(s);
+            if (s == null) {
+                chartPicker.setSelectedIndex(-1);
+                indicatorPicker.setSelectedIndex(-1);
+            }
+        } finally {
+            syncingPickers = false;
+        }
+    }
+
+    private void openChartTab() {
+        mainTabs.setSelectedIndex(TAB_CHART_INDEX);
+    }
 
     private String selectedSymbol() {
         int i = table.getSelectedRow();
@@ -1082,7 +1197,21 @@ public final class QuotePanel extends JPanel {
     }
 
     javax.swing.JTabbedPane detailTabsForTest() {
-        return detailTabs;
+        return mainTabs;
+    }
+
+    javax.swing.JComboBox<String> chartPickerForTest() {
+        return chartPicker;
+    }
+
+    javax.swing.JComboBox<String> indicatorPickerForTest() {
+        return indicatorPicker;
+    }
+
+    /** 模擬自選表格雙擊（或 Enter）該列。 */
+    void openChartForTest(int row) {
+        table.setRowSelectionInterval(row, row);
+        openChartTab();
     }
 
     IndicatorPanel indicatorsForTest() {
@@ -1235,6 +1364,7 @@ public final class QuotePanel extends JPanel {
                     table.getSelectionModel().setValueIsAdjusting(false);
                 }
             }
+            rebuildPickers();
         }
 
         @Override

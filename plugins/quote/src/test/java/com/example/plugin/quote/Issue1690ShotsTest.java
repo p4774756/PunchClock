@@ -53,7 +53,7 @@ public class Issue1690ShotsTest {
             QuotePanelTest.waitUntil(() -> p.chartForTest().candleCountForTest() > 0);
             Thread.sleep(200);
 
-            SwingUtilities.invokeAndWait(() -> p.detailTabsForTest().setSelectedIndex(1));
+            SwingUtilities.invokeAndWait(() -> p.detailTabsForTest().setSelectedIndex(2));
             shootIndicators(p, 860, "05-indicators-normal");
             shootIndicators(p, 340, "06-indicators-narrow");
             Issue1690PanelTest.selectAndWait(p, 0);

@@ -47,6 +47,10 @@ public class QuoteVisualShotsTest {
             // #1654：K 線是背景載入的，等它畫出來再截圖，避免有時停在「讀取中…」造成基準比對時好時壞。
             QuotePanelTest.waitUntil(() -> panel.chartForTest().candleCountForTest() > 0);
             SwingUtilities.invokeAndWait(() -> write(dir, "quote-table-selected-up.png", render(panel)));
+            // #1782：雙擊後的「K 線」分頁（上方標的下拉選單＋滿版 K 線）
+            SwingUtilities.invokeAndWait(() -> panel.openChartForTest(0));
+            QuotePanelTest.waitUntil(() -> panel.chartForTest().candleCountForTest() > 0);
+            SwingUtilities.invokeAndWait(() -> write(dir, "quote-chart-tab.png", render(panel)));
         } finally {
             panel.stop();
         }
