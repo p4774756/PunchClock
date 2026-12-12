@@ -1,5 +1,7 @@
 package com.example.ui;
 
+import com.example.plugin.ui.WrapLayout;
+
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.ComponentAdapter;

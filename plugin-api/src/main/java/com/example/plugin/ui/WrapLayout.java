@@ -1,4 +1,4 @@
-package com.example.ui;
+package com.example.plugin.ui;
 
 import java.awt.BorderLayout;
 import java.awt.Component;
@@ -10,9 +10,9 @@ import java.awt.LayoutManager;
 import javax.swing.BoxLayout;
 
 /**
- * FlowLayout that wraps and reports the correct preferred height after wrapping.
- * Standard Swing FlowLayout preferred size is always a single row, which clips
- * trailing buttons when the parent is narrower than that row.
+ * 會自動換行的 FlowLayout：換行後回報正確的偏好高度（標準 FlowLayout 永遠只算一行，
+ * 父層變窄時尾端按鈕會被截掉）。主程式與外掛共用同一份（#1747，外掛 API v5 追加；
+ * 用到的外掛把 minCoreVersion 設成含此類別的主程式版本）。
  */
 public class WrapLayout extends FlowLayout {
 

@@ -1,5 +1,7 @@
 package com.example.plugin.gittools;
 
+import com.example.plugin.ui.StateColors;
+
 import com.example.ui.CandyButton;
 import com.example.ui.CandyTextField;
 import com.example.ui.CandyTheme;
@@ -272,7 +274,7 @@ final class MavenPanel extends JPanel {
         dirLabel.setText("執行目錄：" + (rel.isEmpty() ? s.root.getFileName() + "（專案根目錄）" : s.root.getFileName() + "/" + rel.replace('\\', '/')));
         dirLabel.setToolTipText(s.workDir.toString());
         status.setText(s.statusText);
-        status.setForeground(Contrast.ensure(s.statusColor, CandyTheme.PANEL));
+        status.setForeground(StateColors.ensureContrast(s.statusColor, CandyTheme.PANEL, StateColors.MIN_CONTRAST));
         updateButtons();
     }
 
@@ -385,7 +387,7 @@ final class MavenPanel extends JPanel {
         s.statusColor = color;
         if (s == session()) {
             status.setText(text);
-            status.setForeground(Contrast.ensure(color, CandyTheme.PANEL));
+            status.setForeground(StateColors.ensureContrast(color, CandyTheme.PANEL, StateColors.MIN_CONTRAST));
         }
     }
 
@@ -444,7 +446,7 @@ final class MavenPanel extends JPanel {
     private void appendStyled(Session s, String text, Color color, boolean bold) {
         SimpleAttributeSet a = new SimpleAttributeSet();
         if (color != null) {
-            StyleConstants.setForeground(a, Contrast.ensure(color, CandyTheme.FIELD));
+            StyleConstants.setForeground(a, StateColors.ensureContrast(color, CandyTheme.FIELD, StateColors.MIN_CONTRAST));
         }
         StyleConstants.setBold(a, bold);
         try {

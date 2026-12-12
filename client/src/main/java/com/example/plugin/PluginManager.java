@@ -156,7 +156,7 @@ public final class PluginManager {
                 }
                 tabs.add(new PluginTabs.Entry(plugin.id(), plugin.displayName(), plugin.tooltip(),
                         plugin.tabOrder(), plugin.fillsHeight(), panel));
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | LinkageError e) {
                 if (plugin.essential()) {
                     throw e;
                 }
@@ -241,7 +241,7 @@ public final class PluginManager {
         try {
             plugin.onStart(contextFor(context, plugin));
             started.add(plugin);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError e) {
             if (plugin.essential()) {
                 throw e;
             }
@@ -258,7 +258,7 @@ public final class PluginManager {
             try {
                 plugin.onStart(contextFor(context, plugin));
                 started.add(plugin);
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | LinkageError e) {
                 if (plugin.essential()) {
                     throw e;
                 }
@@ -275,7 +275,7 @@ public final class PluginManager {
         for (SysHelperPlugin plugin : toStop) {
             try {
                 plugin.onStop();
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | LinkageError e) {
                 log.accept("[錯誤] [外掛] " + plugin.id() + " 停止失敗：" + e);
             }
             ScopedPluginContext c = scoped.get(plugin.id());

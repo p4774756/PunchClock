@@ -36,9 +36,9 @@ public class QuotePluginPackagingTest {
         assertEquals("quote", descriptor.id());
         assertEquals(plugin.id(), descriptor.id());
         assertEquals(plugin.displayName(), descriptor.name());
-        assertEquals("1.5.0", descriptor.version());
+        assertEquals("1.5.1", descriptor.version());
         assertEquals(5, descriptor.apiVersion());
-        assertEquals("4.4.36", descriptor.minCoreVersion());
+        assertEquals("4.4.46", descriptor.minCoreVersion());
         assertEquals(5, plugin.apiVersion());
         assertTrue(descriptor.apiVersion() >= 2 && descriptor.apiVersion() <= PluginApi.VERSION);
         assertTrue(plugin.tabOrder() > 1050 && plugin.tabOrder() < 2000);

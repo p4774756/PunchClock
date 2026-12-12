@@ -1,5 +1,6 @@
 package com.example.plugin.quote;
 
+import com.example.plugin.ui.StateColors;
 import org.junit.Test;
 
 import java.awt.Color;
@@ -17,21 +18,21 @@ public class ContrastTest {
 
     @Test
     public void ratioMatchesWcag() {
-        assertEquals(21.0, Contrast.ratio(Color.BLACK, Color.WHITE), 0.01);
-        assertEquals(1.0, Contrast.ratio(Color.RED, Color.RED), 0.0001);
+        assertEquals(21.0, StateColors.contrast(Color.BLACK, Color.WHITE), 0.01);
+        assertEquals(1.0, StateColors.contrast(Color.RED, Color.RED), 0.0001);
     }
 
     @Test
     public void ensureDarkensOnLightBackgroundAndKeepsHue() {
         Color bg = QuotePanel.SELECT_BG;
-        Color fixed = Contrast.ensure(new Color(0, 160, 0), bg, Contrast.AA);
-        assertTrue(Contrast.ratio(fixed, bg) >= Contrast.AA);
+        Color fixed = StateColors.ensureContrast(new Color(0, 160, 0), bg, StateColors.MIN_CONTRAST);
+        assertTrue(StateColors.contrast(fixed, bg) >= StateColors.MIN_CONTRAST);
         assertTrue(fixed.getGreen() > fixed.getRed() && fixed.getGreen() > fixed.getBlue());
         Color ok = new Color(10, 10, 10);
-        assertEquals(ok, Contrast.ensure(ok, bg, Contrast.AA));
+        assertEquals(ok, StateColors.ensureContrast(ok, bg, StateColors.MIN_CONTRAST));
         // 深色背景改往白色調
-        Color onDark = Contrast.ensure(new Color(60, 60, 200), new Color(0, 0, 128), Contrast.AA);
-        assertTrue(Contrast.ratio(onDark, new Color(0, 0, 128)) >= Contrast.AA);
+        Color onDark = StateColors.ensureContrast(new Color(60, 60, 200), new Color(0, 0, 128), StateColors.MIN_CONTRAST);
+        assertTrue(StateColors.contrast(onDark, new Color(0, 0, 128)) >= StateColors.MIN_CONTRAST);
     }
 
     @Test
@@ -48,8 +49,8 @@ public class ContrastTest {
                     for (int col = 0; col < 6; col++) {
                         for (boolean sel : new boolean[] {false, true}) {
                             Component c = panel.rendererForTest(row, col, sel);
-                            double r = Contrast.ratio(c.getForeground(), c.getBackground());
-                            assertTrue("row " + row + " col " + col + " sel=" + sel + " ratio=" + r, r >= Contrast.AA);
+                            double r = StateColors.contrast(c.getForeground(), c.getBackground());
+                            assertTrue("row " + row + " col " + col + " sel=" + sel + " ratio=" + r, r >= StateColors.MIN_CONTRAST);
                         }
                     }
                 }
@@ -94,8 +95,8 @@ public class ContrastTest {
                     for (int col = 0; col < 6; col++) {
                         for (int other = 0; other < 3; other++) {
                             Component c = panel.preparedCellForTest(other, col);
-                            double r = Contrast.ratio(c.getForeground(), c.getBackground());
-                            assertTrue("sel=" + row + " row " + other + " col " + col + " ratio=" + r, r >= Contrast.AA);
+                            double r = StateColors.contrast(c.getForeground(), c.getBackground());
+                            assertTrue("sel=" + row + " row " + other + " col " + col + " ratio=" + r, r >= StateColors.MIN_CONTRAST);
                         }
                     }
                     // 選取列不是深藍，漲跌欄仍是紅或綠

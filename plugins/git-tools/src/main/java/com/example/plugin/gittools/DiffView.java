@@ -1,5 +1,7 @@
 package com.example.plugin.gittools;
 
+import com.example.plugin.ui.StateColors;
+
 import com.example.ui.CandyTheme;
 import com.example.ui.UiFonts;
 
@@ -210,9 +212,9 @@ final class DiffView extends JPanel {
             int h = getHeight();
             int gutter = gutterWidth(fm);
             Color bg = selected ? selBg : background(line.kind, fieldBg);
-            Color fg = Contrast.ensure(selected ? selFg : foreground(line.kind), bg);
+            Color fg = StateColors.ensureContrast(selected ? selFg : foreground(line.kind), bg, StateColors.MIN_CONTRAST);
             Color gbg = selected ? selBg : GUTTER_BG;
-            Color gfg = Contrast.ensure(selected ? selFg : GUTTER_FG, gbg);
+            Color gfg = StateColors.ensureContrast(selected ? selFg : GUTTER_FG, gbg, StateColors.MIN_CONTRAST);
             g.setColor(bg);
             g.fillRect(0, 0, w, h);
             g.setColor(gbg);

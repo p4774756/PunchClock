@@ -1,5 +1,8 @@
 package com.example.plugin.quote;
 
+import com.example.plugin.ui.StateColors;
+import com.example.plugin.ui.WrapLayout;
+
 import com.example.ui.CandyButton;
 import com.example.ui.CandyTextField;
 import com.example.ui.CandyTheme;
@@ -268,7 +271,7 @@ public final class QuotePanel extends JPanel {
             cb.setOpaque(false);
             cb.setFocusable(false);
             cb.setFont(UiFonts.latinBold(12));
-            cb.setForeground(Contrast.ensure(KLineChart.MA_COLORS[i], com.example.ui.ClassicBevel.FACE, Contrast.AA));
+            cb.setForeground(StateColors.ensureContrast(KLineChart.MA_COLORS[i], com.example.ui.ClassicBevel.FACE, StateColors.MIN_CONTRAST));
             cb.setToolTipText(maTips[i]);
             cb.addActionListener(e -> chart.setMaVisible(k, cb.isSelected()));
             maBoxes[i] = cb;
@@ -1306,7 +1309,7 @@ public final class QuotePanel extends JPanel {
             ((javax.swing.JComponent) cell).setOpaque(true);
         }
         cell.setBackground(bg);
-        cell.setForeground(Contrast.ensure(fg, bg, Contrast.AA));
+        cell.setForeground(StateColors.ensureContrast(fg, bg, StateColors.MIN_CONTRAST));
     }
 
     private final class CellRenderer extends DefaultTableCellRenderer {
