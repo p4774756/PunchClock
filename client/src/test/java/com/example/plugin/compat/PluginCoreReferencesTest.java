@@ -118,5 +118,6 @@ public class PluginCoreReferencesTest {
     }
 
     // #1759 新增獨立遊戲外掛「紅色警戒」（openra）：只多了每個外掛都有的 CandyButton、UiFonts 兩項。
-    static final int MAX_ENTRIES = 111;
+    // #1781 新增獨立遊戲外掛「破碎的像素地牢」（shatteredpd）：同樣只多了 CandyButton、UiFonts 兩項。
+    static final int MAX_ENTRIES = 113;
 }

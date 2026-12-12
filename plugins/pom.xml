@@ -32,6 +32,7 @@
         <module>bbs</module>
         <module>classicgames</module>
         <module>openra</module>
+        <module>shatteredpd</module>
     </modules>
 
     <properties>

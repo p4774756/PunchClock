@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.example</groupId>
+        <artifactId>punchclock-plugins</artifactId>
+        <version>4.0.0</version>
+    </parent>
+
+    <!--
+      #1781 獨立遊戲外掛「破碎的像素地牢」：Shattered Pixel Dungeon 官方開源版（GPLv3）。
+      外掛不帶遊戲本體或素材：第一次使用時才從官方 GitHub Release（00-Evan/shattered-pixel-dungeon）下載跨平台
+      ShatteredPD-v*-Java.jar 到 ~/.punchclock/classic-games/shatteredpd/engine/，用 SysHelper 自己的 Java 執行。
+    -->
+    <artifactId>syshelper-plugin-shatteredpd</artifactId>
+
+    <properties>
+        <syshelper.plugin.id>shatteredpd</syshelper.plugin.id>
+        <syshelper.plugin.name>破碎的像素地牢</syshelper.plugin.name>
+        <syshelper.plugin.category>games</syshelper.plugin.category>
+        <syshelper.plugin.class>com.example.plugin.shatteredpd.ShatteredPdPlugin</syshelper.plugin.class>
+        <syshelper.plugin.version>1.0.0</syshelper.plugin.version>
+        <!-- 用到外掛 API v5（外掛資料夾、設定、背景工作、雲端存檔）。 -->
+        <syshelper.plugin.apiVersion>5</syshelper.plugin.apiVersion>
+        <syshelper.plugin.minCoreVersion>4.4.36</syshelper.plugin.minCoreVersion>
+    </properties>
+
+</project>
