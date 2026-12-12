@@ -233,18 +233,6 @@ public final class PdfSession implements AutoCloseable {
         return fieldsJson();
     }
 
-    /** 分析版面產生草稿欄位（不寫入 PDF）；可依 DTO 與學習字典推薦 key。 */
-    public JSONArray detectDraftFields(JSONArray dtoFields, JSONObject dictionary) throws IOException {
-        JSONArray drafts = PdfFieldDetector.detect(document, fieldsJson());
-        if (dtoFields == null) {
-            dtoFields = new JSONArray();
-        }
-        if (dictionary == null) {
-            dictionary = new JSONObject();
-        }
-        return FieldKeyMatcher.matchDrafts(drafts, dtoFields, dictionary);
-    }
-
     public byte[] pdfBytes() throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         document.save(out);

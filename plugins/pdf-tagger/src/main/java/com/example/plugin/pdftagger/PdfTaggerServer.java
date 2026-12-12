@@ -252,8 +252,6 @@ public final class PdfTaggerServer implements AutoCloseable {
                 }
             }
             sendJson(ex, 200, new JSONObject().put("closed", true));
-        } else if ("detect".equals(op) && post) {
-            sendJson(ex, 200, detect(jsonBody(ex, MAX_DTO_JSON_BYTES)));
         } else if ("parse-dto".equals(op) && post) {
             sendJson(ex, 200, parseDto(jsonBody(ex, MAX_DTO_JSON_BYTES)));
         } else {
@@ -361,17 +359,6 @@ public final class PdfTaggerServer implements AutoCloseable {
             json.put("version", versionOf(held));
             return json;
         }
-    }
-
-    JSONObject detect(JSONObject body) throws IOException {
-        String token = body.optString("token", "");
-        JSONArray dtoFields = body.optJSONArray("dtoFields");
-        JSONObject dictionary = body.optJSONObject("dictionary");
-        JSONArray drafts;
-        synchronized (lock) {
-            drafts = require(token).detectDraftFields(dtoFields, dictionary);
-        }
-        return new JSONObject().put("drafts", drafts);
     }
 
     static JSONObject parseDto(JSONObject body) {

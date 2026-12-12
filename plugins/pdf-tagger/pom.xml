@@ -17,10 +17,11 @@
         <syshelper.plugin.name>PDF 標籤</syshelper.plugin.name>
         <syshelper.plugin.category>tools</syshelper.plugin.category>
         <syshelper.plugin.class>com.example.plugin.pdftagger.PdfTaggerPlugin</syshelper.plugin.class>
-        <!-- 1.3.0：改用外掛 API v5（#1581）：設定存在外掛自己的資料夾（舊設定自動帶過來）、開啟編輯器改在背景做、文字色跟著主題；需要主程式 4.4.36 以上。
+        <!-- 1.4.0：移除自動偵測欄位，改純手動繪製；保留匯入 DTO 當手動選 key 參考（#1790）。
+             1.3.0：改用外掛 API v5（#1581）：設定存在外掛自己的資料夾（舊設定自動帶過來）、開啟編輯器改在背景做、文字色跟著主題；需要主程式 4.4.36 以上。
              1.2.0：欄位可多選並一次刪除，刪除前頁內確認、可復原（#1541）。
              1.1.0：自動偵測欄位與 DTO 配 key（#1535）、圖例凸顯／縮放置中／快取（#1536）、左右側欄拖拉調寬（#1539） -->
-        <syshelper.plugin.version>1.3.0</syshelper.plugin.version>
+        <syshelper.plugin.version>1.4.0</syshelper.plugin.version>
         <syshelper.plugin.apiVersion>5</syshelper.plugin.apiVersion>
         <syshelper.plugin.minCoreVersion>4.4.36</syshelper.plugin.minCoreVersion>
     </properties>
