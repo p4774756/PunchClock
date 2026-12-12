@@ -193,6 +193,82 @@ public class BbsPanelLifecycleTest {
     }
 
     @Test
+    public void manageButtonTogglesBackToTerminalInPlace() throws Exception {
+        AtomicReference<FakeTransport> holder = new AtomicReference<>();
+        BbsPanel p = panel(holder, new ArrayList<>());
+        edt(() -> {
+            p.setSize(640, 420);
+            p.doLayout();
+            assertEquals(BbsPanel.MANAGE_TEXT, p.manageButton().getText());
+            assertFalse(p.isManagerShown());
+            int manageWidth = p.manageButton().getPreferredSize().width;
+
+            p.manageButton().doClick();
+            assertTrue("進入站台管理", p.isManagerShown());
+            assertTrue(p.manager().isVisible());
+            assertEquals("上方原本的「站台管理」原地變成返回鈕", BbsPanel.BACK_TEXT, p.manageButton().getText());
+            layoutTree(p);
+            assertTrue("返回鈕要夠寬，文字不會被截掉",
+                    p.manageButton().getWidth() >= p.manageButton().getPreferredSize().width);
+            assertTrue(p.manageButton().getPreferredSize().width > manageWidth);
+
+            // 表單按鈕列不再有「回到終端機」，只剩新增站台／儲存／刪除
+            assertFalse(hasButtonText(p.manager(), "回到終端機"));
+            assertFalse(hasButtonText(p.manager(), BbsPanel.BACK_TEXT));
+            assertTrue(hasButtonText(p.manager(), "新增站台"));
+            assertTrue(hasButtonText(p.manager(), "儲存"));
+            assertTrue(hasButtonText(p.manager(), "刪除"));
+
+            p.manageButton().doClick();
+            assertFalse("再按一次回到終端機", p.isManagerShown());
+            assertFalse(p.manager().isVisible());
+            assertEquals(BbsPanel.MANAGE_TEXT, p.manageButton().getText());
+            p.doLayout();
+            assertEquals("回到原本寬度", manageWidth, p.manageButton().getPreferredSize().width);
+
+            // 在站台管理畫面按「連線」：自動回終端機並連線
+            p.manageButton().doClick();
+            assertTrue(p.isManagerShown());
+            p.connectButton().doClick();
+            assertFalse(p.isManagerShown());
+            assertFalse(p.manager().isVisible());
+            assertEquals(BbsPanel.MANAGE_TEXT, p.manageButton().getText());
+            assertTrue(p.isConnected());
+
+            // 已連線時在站台管理按「中斷」：斷線並回終端機
+            p.manageButton().doClick();
+            assertTrue(p.isManagerShown());
+            p.connectButton().doClick();
+            assertFalse(p.isManagerShown());
+            assertFalse(p.isConnected());
+            assertEquals(BbsPanel.MANAGE_TEXT, p.manageButton().getText());
+        });
+        edt(p::dispose);
+    }
+
+    private static void layoutTree(java.awt.Container c) {
+        c.doLayout();
+        for (java.awt.Component child : c.getComponents()) {
+            if (child instanceof java.awt.Container) {
+                layoutTree((java.awt.Container) child);
+            }
+        }
+    }
+
+    private static boolean hasButtonText(java.awt.Container c, String text) {
+        for (java.awt.Component child : c.getComponents()) {
+            if (child instanceof javax.swing.AbstractButton
+                    && text.equals(((javax.swing.AbstractButton) child).getText())) {
+                return true;
+            }
+            if (child instanceof java.awt.Container && hasButtonText((java.awt.Container) child, text)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Test
     public void telnetTransportNegotiatesAndCloseEndsReaderThread() throws Exception {
         try (ServerSocket server = new ServerSocket(0)) {
             CountDownLatch got = new CountDownLatch(1);
