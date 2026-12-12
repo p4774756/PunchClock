@@ -2,7 +2,6 @@ package com.example.ui;
 
 import com.example.AppVersion;
 
-import javax.imageio.ImageIO;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.ImageIcon;
@@ -18,14 +17,12 @@ import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
-import java.io.IOException;
-import java.io.InputStream;
 import java.util.function.Consumer;
 
 /**
  * 「設定 → 關於」（#1494）：SysHelper 是辦公室工具箱、核心加可抽換外掛的簡單說明，
- * 作者資訊與網站／GitHub 連結（交給系統瀏覽器開）。照片跟網站首頁同一張：先顯示內建的那張，
- * 之後由 {@code AppAboutUi} 在背景向伺服器讀站長設定的照片，讀到就換上。
+ * 作者資訊與網站／GitHub 連結（交給系統瀏覽器開）。照片跟網站首頁同一張：一開始不放照片，
+ * 由 {@code AppAboutUi} 在背景向伺服器讀站長設定的照片，讀到才顯示照片框；讀不到（離線等）就只有文字。
  *
  * <p>屬於核心，不依賴任何外掛；沒有網路也能完整顯示。文案維持辦公室低調：不提打卡或出勤。
  */
@@ -39,7 +36,6 @@ public final class AboutPanel extends JPanel {
     public static final String EMAIL = "p4774756@gmail.com";
     public static final String WEBSITE_URL = "https://ping-pong-server-jbot.onrender.com";
     public static final String GITHUB_URL = "https://github.com/p4774756/PunchClock";
-    public static final String BUNDLED_PHOTO = "/about/author.jpg";
 
     static final int PHOTO_W = 132;
     static final int PHOTO_H = 165;
@@ -61,7 +57,8 @@ public final class AboutPanel extends JPanel {
         photoLabel.setMaximumSize(new Dimension(PHOTO_W, PHOTO_H));
         photoLabel.setBorder(new LineBorder(NightTheme.MUTED, 1));
         photoLabel.setToolTipText("跟網站首頁同一張照片");
-        setPhoto(loadBundledPhoto());
+        // 還沒讀到伺服器的照片前不放任何預設圖，照片框整個收起來，文字直接靠左
+        photoLabel.setVisible(false);
 
         JLabel name = new JLabel(PRODUCT_NAME + "  v" + AppVersion.VERSION);
         name.setFont(UiFonts.chineseBold(16));
@@ -123,15 +120,6 @@ public final class AboutPanel extends JPanel {
         add(info, BorderLayout.CENTER);
     }
 
-    /** 內建的那張（跟網站預設照片同一張）；讀不到回傳 {@code null}，畫面就只有文字。 */
-    public static BufferedImage loadBundledPhoto() {
-        try (InputStream in = AboutPanel.class.getResourceAsStream(BUNDLED_PHOTO)) {
-            return in == null ? null : ImageIO.read(in);
-        } catch (IOException | RuntimeException e) {
-            return null;
-        }
-    }
-
     /** 換「關於我」介紹文字（需在 EDT）。純文字顯示，換行保留；空白就不換，維持原本那段。 */
     public void setAboutText(String text) {
         if (text == null || text.isBlank()) {
@@ -171,6 +159,16 @@ public final class AboutPanel extends JPanel {
                 ? cover(image, PHOTO_W - 2, PHOTO_H - 2, true)
                 : LowFiDither.apply(cover(image, PHOTO_W - 2, PHOTO_H - 2));
         photoLabel.setIcon(new ImageIcon(shown));
+        if (!photoLabel.isVisible()) {
+            photoLabel.setVisible(true);
+            revalidate();
+            repaint();
+        }
+    }
+
+    /** 照片框目前是否顯示（讀到伺服器照片後才顯示）。 */
+    public boolean photoVisible() {
+        return photoLabel.isVisible();
     }
 
     /** 目前這張是不是伺服器已抖色過的版本（測試用）。 */

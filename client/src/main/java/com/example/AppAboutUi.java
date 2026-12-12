@@ -27,7 +27,7 @@ import java.util.function.Supplier;
  * 「設定 → 關於」（#1494）的接線：每次從看不到變成看得到這個分頁時（#1723），才在背景向伺服器讀首頁照片
  * （{@code /api/home-photo}，跟網站首頁同一張）與自我介紹（{@code /api/home-about}）；3 秒內不重複發送、
  * 上一次還沒跑完也不堆疊；讀到站長自訂的 JPG／PNG 就換上，
- * 伺服器回預設的 WebP（Java 讀不了）、沒網路、逾時，都繼續用 App 內建的同一張。
+ * 伺服器回預設的 WebP（Java 讀不了）、沒網路、逾時，都維持目前畫面上的狀態（原本就沒有照片就不顯示照片框）。
  * 伺服器回的是已抖色的 PNG（帶 {@code X-Photo-Style: lowfi16}，#1647）時直接顯示、不再套第二次抖色。
  * 完全不彈窗、不出聲；連結交給系統瀏覽器開。
  */
@@ -150,7 +150,7 @@ final class AppAboutUi {
         worker.submit(this::fetchPhoto);
     }
 
-    /** 同步讀照片（在背景執行緒）；任何失敗都維持畫面上現有的那張。 */
+    /** 同步讀照片（在背景執行緒）；任何失敗都維持畫面上目前的狀態。 */
     private void fetchPhoto() {
         URI uri = URI.create(base() + PHOTO_PATH);
         BufferedImage image;
@@ -219,7 +219,7 @@ final class AppAboutUi {
         }
     }
 
-    /** 只收 JPG／PNG；WebP（伺服器的預設圖）或壞圖回傳 {@code null}，維持內建那張。 */
+    /** 只收 JPG／PNG；WebP（伺服器的預設圖）或壞圖回傳 {@code null}，維持目前畫面上的狀態。 */
     static BufferedImage decode(PhotoResponse res) throws IOException {
         if (res == null || res.body == null || res.body.length == 0 || res.body.length > MAX_PHOTO_BYTES) {
             return null;
