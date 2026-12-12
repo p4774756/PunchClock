@@ -121,6 +121,8 @@ public final class AcupointsPanel extends JPanel {
     private final JPanel figuresBox = new JPanel(new BorderLayout(0, 4));
     private final List<CandyButton> viewButtons = new ArrayList<>();
     private javax.swing.JSplitPane leftSplit;
+    /** #1798 左欄（上下兩欄清單）。 */
+    private JPanel leftColumn;
     private boolean splitAdjusting;
     private boolean restoring;
     /** 換組時自動選第一個穴：目前這組圖看得到就不換圖，保留這一區／這條經的總覽。 */
@@ -140,13 +142,12 @@ public final class AcupointsPanel extends JPanel {
      * 保留常數只為相容舊測試呼叫 arrange(w >= WIDE_MIN)。
      */
     static final int WIDE_MIN = 640;
-    /** #1798 左欄寬度：寬版原本 200，穴位清單可視寬約 198，放得下最長的「穴名＋注音」（約 167＋內距）。 */
+    /** #1798 左欄最小寬度：維持原本寬版的 200，穴位清單可視寬約 198。 */
     static final int LEFT_WIDTH = 200;
     /**
-     * #1798 左欄最小寬度：視窗再窄也不縮到這個寬度以下，注音右側不會被切掉。
-     * 內含清單內距、框線與直向捲軸。
+     * #1798 左欄在「最長穴名＋注音」之外多留的寬度：清單內距、框線，以及萬一出現直向捲軸時的空間。
      */
-    static final int LEFT_MIN_WIDTH = 196;
+    static final int LEFT_TEXT_PAD = 10;
 
     private Mode mode = Mode.REGION;
     private AcupointData.Group group;
@@ -337,6 +338,7 @@ public final class AcupointsPanel extends JPanel {
         arrange(true);
 
         restore();
+        fitLeftColumnWidth();
     }
 
     /** 擺放元件。#1798 起參數不再影響配置：寬窄都維持左欄上下兩欄（上：分類清單，下：穴位清單）。 */
@@ -370,7 +372,8 @@ public final class AcupointsPanel extends JPanel {
         left.setOpaque(false);
         left.setPreferredSize(new Dimension(LEFT_WIDTH, 400));
         // #1798 BorderLayout 空間不夠時會把 WEST 縮到最小寬度；鎖住最小寬度，窄視窗下注音才不會被切掉
-        left.setMinimumSize(new Dimension(LEFT_MIN_WIDTH, 0));
+        left.setMinimumSize(new Dimension(LEFT_WIDTH, 0));
+        leftColumn = left;
         left.add(leftSplit, BorderLayout.CENTER);
         JPanel right = new JPanel(new BorderLayout(0, 6));
         right.setOpaque(false);
@@ -385,6 +388,42 @@ public final class AcupointsPanel extends JPanel {
         add(right, BorderLayout.CENTER);
         revalidate();
         repaint();
+    }
+
+    /**
+     * #1798 左欄寬度依字型實際寬度決定：至少 200；若最長的「穴名＋注音」（含 renderer 內距）加上框線、捲軸空間
+     * 超過 200（例如 Windows 字型較寬），就加寬到放得下，注音右側不會被切掉。
+     */
+    private void fitLeftColumnWidth() {
+        if (leftColumn == null) {
+            return;
+        }
+        int widest = 0;
+        for (int i = 0; i < rowModel.size(); i++) {
+            widest = Math.max(widest, rowWidth(i));
+        }
+        // 目前清單不一定包含最長的穴位，直接量全部穴位
+        javax.swing.JLabel probe = new javax.swing.JLabel();
+        probe.setFont(pointList.getFont());
+        for (AcupointData.Point pt : data.points()) {
+            probe.setText("<html>" + pt.name() + "&nbsp;&nbsp;" + pt.zhuyin() + "</html>");
+            probe.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 6));
+            widest = Math.max(widest, probe.getPreferredSize().width);
+        }
+        int width = Math.max(LEFT_WIDTH, widest + LEFT_TEXT_PAD);
+        leftColumn.setPreferredSize(new Dimension(width, 400));
+        leftColumn.setMinimumSize(new Dimension(width, 0));
+        revalidate();
+    }
+
+    private int rowWidth(int i) {
+        Component c = pointList.getCellRenderer().getListCellRendererComponent(pointList, rowModel.get(i), i, false,
+                false);
+        return c.getPreferredSize().width;
+    }
+
+    int leftColumnWidth() {
+        return leftColumn == null ? 0 : leftColumn.getWidth();
     }
 
     boolean wideLayout() {

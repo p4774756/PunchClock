@@ -142,7 +142,7 @@ public class Issue1798NarrowLayoutTest {
                 assertTrue(w + "：肺經清單寬度要放得下穴名＋注音 need=" + need + " have=" + have, have >= need);
                 assertTrue(w + "：左欄不小於最小寬度 " + list.getWidth(),
                         SwingUtilities.getAncestorOfClass(javax.swing.JSplitPane.class, list).getWidth()
-                                >= AcupointsPanel.LEFT_MIN_WIDTH);
+                                >= AcupointsPanel.LEFT_WIDTH);
                 // 全部經絡／部位裡最長的一列（陽陵泉）也要放得下
                 int longest = 0;
                 for (AcupointsPanel.Mode m : AcupointsPanel.Mode.values()) {
