@@ -17,7 +17,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
-/** #1701 經典遊戲外掛在工具頁有自己的像素圖示（遊戲手把），不跟其他外掛撞圖；沒裝外掛時主程式照常。 */
+/** #1701 重裝武力外掛在工具頁有自己的像素圖示（遊戲手把），不跟其他外掛撞圖；沒裝外掛時主程式照常。 */
 public class Issue1701ClassicGamesIconTest {
 
     @Test
@@ -42,8 +42,8 @@ public class Issue1701ClassicGamesIconTest {
                 panel.setItems(List.of(
                         new AnimeShell.ExtraNavItem("bbs", "BBS 終端機",
                                 "80×24 彩色文字終端機，連自家 BBS 站或 PTT（預設靜音）", "plugin", 9),
-                        new AnimeShell.ExtraNavItem("classicgames", "經典遊戲",
-                                "用開源引擎啟動經典遊戲（獨立視窗，需自備遊戲資料）", "plugin", 10)), i -> { });
+                        new AnimeShell.ExtraNavItem("classicgames", "重裝武力",
+                                "下載開源引擎玩《重裝武力》（獨立視窗，需自備遊戲資料）", "plugin", 10)), i -> { });
                 panel.setSize(640, 300);
                 layoutAll(panel);
                 layoutAll(panel);

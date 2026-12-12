@@ -39,7 +39,7 @@ public class ClassicGamesPackagingTest {
         assertEquals(plugin.id(), descriptor.id());
         assertEquals("重裝武力", descriptor.name());
         assertEquals(plugin.displayName(), descriptor.name());
-        assertEquals("1.4.0", descriptor.version());
+        assertEquals("1.4.1", descriptor.version());
         assertEquals(5, descriptor.apiVersion());
         assertEquals("4.4.36", descriptor.minCoreVersion());
         assertEquals(5, plugin.apiVersion());

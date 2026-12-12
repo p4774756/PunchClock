@@ -1,3 +1,10 @@
+## 1.4.1
+
+- 選資料夾時多檢查 Levels：只有 .gro、缺少 Levels 資料夾（或裡面沒有 .wld 關卡檔）時，狀態列直接提示要從 GOG 安裝檔完整解壓 Levels、Scripts、Data 等資料夾，不會等到進關卡才出現 Cannot open file
+- macOS 啟動前檢查 libSDL2、libogg、libvorbis、libvorbisfile，依序找外掛資料夾、引擎 Bin、/usr/local/lib、/opt/homebrew/lib；找到的位置自動加進 DYLD_LIBRARY_PATH（保留原本的值），缺哪幾個檔案會逐一列出並提示安裝指令，不再無聲閃退
+- macOS 若引擎 Bin 裡沒有 libvorbisfile.dylib，啟動時自動連到找到的 libvorbisfile，避免 OGG 音樂載入失敗
+- 文案與註解全面收斂為《重裝武力》專屬
+
 ## 1.4.0
 
 - 外掛精簡為單一遊戲《重裝武力》（第一次遭遇／第二次遭遇），外掛名稱改為「重裝武力」；《暗黑破壞神 1》改為獨立外掛，《小朋友齊打交 2》與好友連線房間功能移除
