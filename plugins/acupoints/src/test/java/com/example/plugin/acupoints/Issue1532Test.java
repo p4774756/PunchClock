@@ -275,7 +275,7 @@ public class Issue1532Test {
                     s.getDividerLocation() >= s.getTopComponent().getMinimumSize().height);
         });
         AcupointsPanel narrow = panel(freshPrefs(), 380, 560);
-        SwingUtilities.invokeAndWait(() -> assertNull("窄版沒有左欄分隔線", narrow.leftSplit()));
+        SwingUtilities.invokeAndWait(() -> assertNotNull("#1798 窄版也保留左欄分隔線", narrow.leftSplit()));
     }
 
     /** -Dacu.shots=目錄 時輸出 #1532 截圖（CI 不寫）。 */

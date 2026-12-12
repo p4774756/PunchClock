@@ -2,7 +2,6 @@
 # 不在這裡的引用會失敗；不再引用的項目也要刪掉。新功能請優先放進 plugin-api，不要擴大這份清單。
 acupoints com.example.ui.CandyButton
 acupoints com.example.ui.CandyCheckBox
-acupoints com.example.ui.CandyComboBox
 acupoints com.example.ui.CandyScrollBar
 acupoints com.example.ui.CandyTextField
 acupoints com.example.ui.UiFonts
