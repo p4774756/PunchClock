@@ -24,12 +24,9 @@
         <!-- 1.5.0：切換分支加篩選框、新增「暫存」分頁（stash 清單、差異、套用、套用並刪除、刪除）（#1585） -->
         <!-- 1.6.0：狀態頁版面整理：同步按鈕移頂列、Patch 獨立分頁、輸出區可收合、commit 訊息框加高（#1596） -->
         <syshelper.plugin.version>1.6.7</syshelper.plugin.version>
-<<<<<<< HEAD
-=======
         <!-- #1747 改用 plugin-api 的 StateColors（API v4）。 -->
         <syshelper.plugin.apiVersion>4</syshelper.plugin.apiVersion>
         <syshelper.plugin.minCoreVersion>4.4.36</syshelper.plugin.minCoreVersion>
->>>>>>> 8a84133a (外掛隔離補攔 LinkageError、Contrast/WrapLayout 收斂到 plugin-api，並加外掛核心引用白名單（#1747 #1749）)
     </properties>
         <!-- 1.6.1：停止 Maven 時等整個程序樹結束（#1600） -->
 
