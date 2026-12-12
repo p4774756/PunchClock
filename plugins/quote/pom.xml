@@ -22,7 +22,7 @@
         <!-- 1.3.0：支援日股（.T）與韓股（.KS／.KQ）查詢與 K 線，日圓韓元整數不顯示 .00（#1677）。 -->
         <!-- 1.4.0：常用大盤指數中文搜尋與名稱（#1688）；新增「K 線／指標與說明」子分頁、均線、基本面／股息／籌碼與白話說明（#1690）。 -->
         <!-- 1.5.0：K 線圖可縮放 X 軸間距（滾輪與 −／+／全部）、放大後左右拖曳平移、Y 軸依可視區間重算，右側價格標籤不再壓到邊框（#1699）。 -->
-        <syshelper.plugin.version>1.5.1</syshelper.plugin.version>
+        <syshelper.plugin.version>1.6.0</syshelper.plugin.version>
         <syshelper.plugin.apiVersion>5</syshelper.plugin.apiVersion>
         <!-- #1747 WrapLayout 改用 plugin-api 共用版（主程式 4.4.46 起才有）。 -->
         <syshelper.plugin.minCoreVersion>4.4.46</syshelper.plugin.minCoreVersion>

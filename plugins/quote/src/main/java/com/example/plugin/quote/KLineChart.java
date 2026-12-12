@@ -46,6 +46,9 @@ public final class KLineChart extends JComponent {
     private int rightAxis = 64;
     private int dragStartX = Integer.MIN_VALUE;
     private int dragStartEnd;
+    /** 拖曳底部捲動條滑塊（標準捲動條方向）的起點。 */
+    private int barDragStartX = Integer.MIN_VALUE;
+    private int barDragStartEnd;
     private Runnable viewListener;
     private int notifiedState = -1;
     /** 均線（#1690）：MA5／MA20／MA60，顏色在白底上對比都 ≥ 4.5。 */
@@ -77,15 +80,24 @@ public final class KLineChart extends JComponent {
 
             @Override
             public void mousePressed(MouseEvent e) {
-                if (e.getButton() == MouseEvent.BUTTON1 && isZoomed()) {
-                    dragStartX = e.getX();
-                    dragStartEnd = end;
-                    setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
+                if (e.getButton() != MouseEvent.BUTTON1 || !isZoomed()) {
+                    return;
                 }
+                if (onScrollBar(e.getY())) {
+                    pressScrollBar(e.getX());
+                    return;
+                }
+                dragStartX = e.getX();
+                dragStartEnd = end;
+                setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
             }
 
             @Override
             public void mouseDragged(MouseEvent e) {
+                if (barDragStartX != Integer.MIN_VALUE) {
+                    dragScrollBar(e.getX());
+                    return;
+                }
                 if (dragStartX != Integer.MIN_VALUE && slot > 0) {
                     int dx = (int) Math.round((e.getX() - dragStartX) / slot);
                     setEnd(KLineView.panEnd(dragStartEnd, dx, curVisible, candles.size()));
@@ -96,6 +108,7 @@ public final class KLineChart extends JComponent {
 
             @Override
             public void mouseReleased(MouseEvent e) {
+                barDragStartX = Integer.MIN_VALUE;
                 if (dragStartX != Integer.MIN_VALUE) {
                     dragStartX = Integer.MIN_VALUE;
                     setCursor(Cursor.getDefaultCursor());
@@ -122,6 +135,60 @@ public final class KLineChart extends JComponent {
     }
 
     // ---- 縮放／平移（#1699） ----
+
+    /** 底部捲動條的軌道寬度（與位置指示條同寬）。 */
+    private int barTrackWidth() {
+        return Math.max(1, plotRight() - LEFT);
+    }
+
+    /** y 座標是否落在底部捲動條的可點擊區。 */
+    private boolean onScrollBar(int y) {
+        return y >= getHeight() - KLineView.BAR_HIT;
+    }
+
+    /** 滑塊目前的 {x 偏移, 寬度}（相對軌道左緣）。 */
+    private int[] currentThumb() {
+        int n = candles.size();
+        int v = visibleCount();
+        return KLineView.thumb(barTrackWidth(), n - end - v, v, n);
+    }
+
+    /** 按下捲動條：點在滑塊上開始拖曳；點在滑塊左／右側的軌道則往較早／較新翻一頁。 */
+    void pressScrollBar(int x) {
+        int[] t = currentThumb();
+        int rel = x - LEFT;
+        if (rel >= t[0] && rel <= t[0] + t[1]) {
+            barDragStartX = x;
+            barDragStartEnd = end;
+            return;
+        }
+        setEnd(KLineView.pageEnd(end, visibleCount(), candles.size(), rel < t[0]));
+    }
+
+    /** 拖曳滑塊：往右拖看較新、往左拖看較早（與一般捲動條相同）。 */
+    void dragScrollBar(int x) {
+        if (barDragStartX == Integer.MIN_VALUE) {
+            return;
+        }
+        setEnd(KLineView.scrollEndByThumb(barDragStartEnd, x - barDragStartX, barTrackWidth(), visibleCount(), candles.size()));
+    }
+
+    void releaseScrollBar() {
+        barDragStartX = Integer.MIN_VALUE;
+    }
+
+    /** 測試用：按下捲動條（模擬點擊位置 x）。 */
+    void pressScrollBarForTest(int x) {
+        pressScrollBar(x);
+    }
+
+    void dragScrollBarForTest(int x) {
+        dragScrollBar(x);
+    }
+
+    int[] thumbForTest() {
+        return currentThumb();
+    }
 
     /** 縮放狀態改變（按鈕要更新可按狀態）時通知。 */
     void setViewListener(Runnable r) {
@@ -487,12 +554,11 @@ public final class KLineChart extends JComponent {
         }
         // 放大時的位置指示條
         if (visible < n) {
-            int tx = LEFT + (int) ((long) w * first / n);
-            int tw = Math.max(10, (int) ((long) w * visible / n));
+            int[] th = KLineView.thumb(w, first, visible, n);
             g.setColor(GRID);
-            g.fillRect(LEFT, h - 6, w, 3);
+            g.fillRect(LEFT, h - 6, w, KLineView.BAR_HEIGHT);
             g.setColor(CandyTheme.MUTED);
-            g.fillRect(Math.min(tx, LEFT + w - tw), h - 6, tw, 3);
+            g.fillRect(LEFT + th[0], h - 6, th[1], KLineView.BAR_HEIGHT);
         }
         g.setFont(info);
         int ly = 4 + im.getAscent();
