@@ -59,6 +59,37 @@ final class KLineView {
         return clampEnd(startEnd + dxBars, visible, total);
     }
 
+    /** 位置指示條（捲動條）的高度與可點擊區（從圖底往上算）。 */
+    static final int BAR_HEIGHT = 4;
+    static final int BAR_HIT = 14;
+
+    /** 捲動條滑塊：回傳 {x 偏移, 寬度}（相對軌道左緣）；first 為可視區第一根的索引。 */
+    static int[] thumb(int trackW, int first, int visible, int total) {
+        if (total <= 0 || visible >= total) {
+            return new int[] {0, Math.max(1, trackW)};
+        }
+        int tw = Math.max(10, (int) ((long) trackW * visible / total));
+        int tx = (int) ((long) trackW * first / total);
+        return new int[] {Math.max(0, Math.min(tx, trackW - tw)), tw};
+    }
+
+    /**
+     * 拖曳捲動條滑塊（標準捲動條方向）：滑塊往右拖 dxPx 像素 → 看較新的資料（end 變小）；往左拖 → 較早的歷史（end 變大）。
+     * 滑塊可移動的距離為 軌道寬 － 滑塊寬，對應 [0, 總數－可視] 根。
+     */
+    static int scrollEndByThumb(int startEnd, int dxPx, int trackW, int visible, int total) {
+        int travel = Math.max(1, trackW - thumb(trackW, 0, visible, total)[1]);
+        int span = Math.max(0, total - visible);
+        long bars = Math.round((double) dxPx * span / travel);
+        return clampEnd((int) (startEnd - bars), visible, total);
+    }
+
+    /** 點軌道滑塊左側＝往較早的歷史翻一頁（end 變大）；點右側＝往較新的翻一頁（end 變小）。 */
+    static int pageEnd(int end, int visible, int total, boolean older) {
+        int step = Math.max(1, visible - Math.max(1, visible / 10));
+        return clampEnd(older ? end + step : end - step, visible, total);
+    }
+
     /** 預設可視根數（沿用 #1546 的規則：每根 3～14 px，最多約 120 根的寬度）。 */
     static int defaultVisible(int plotWidth, int total) {
         if (total <= 0) {

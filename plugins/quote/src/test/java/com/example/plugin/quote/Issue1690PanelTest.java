@@ -83,9 +83,10 @@ public class Issue1690PanelTest {
     public void subTabsAndMovingAverageToggles() throws Exception {
         QuotePanel p = panel("2330.TW\nAAPL");
         try {
-            assertEquals(2, p.detailTabsForTest().getTabCount());
-            assertEquals("K 線", p.detailTabsForTest().getTitleAt(0));
-            assertEquals("指標與說明", p.detailTabsForTest().getTitleAt(1));
+            assertEquals(3, p.detailTabsForTest().getTabCount());
+            assertEquals("自選", p.detailTabsForTest().getTitleAt(0));
+            assertEquals("K 線", p.detailTabsForTest().getTitleAt(1));
+            assertEquals("指標與說明", p.detailTabsForTest().getTitleAt(2));
             assertEquals(IndicatorPanel.EMPTY_MESSAGE, p.indicatorsForTest().allTextForTest().trim());
             selectAndWait(p, 0);
             String stats = p.statsTextForTest();
@@ -100,7 +101,7 @@ public class Issue1690PanelTest {
             assertFalse(p.chartForTest().maVisible(2));
             SwingUtilities.invokeAndWait(() -> p.maBoxForTest(2).doClick());
             assertTrue(p.chartForTest().maVisible(2));
-            SwingUtilities.invokeAndWait(() -> p.detailTabsForTest().setSelectedIndex(1));
+            SwingUtilities.invokeAndWait(() -> p.detailTabsForTest().setSelectedIndex(2));
             IndicatorPanel ind = p.indicatorsForTest();
             assertEquals("21.48 倍", ind.valueForTest(MetricText.PE.name));
             assertEquals("7.82 倍", ind.valueForTest(MetricText.PB.name));
@@ -177,7 +178,7 @@ public class Issue1690PanelTest {
         try {
             selectAndWait(p, 0);
             for (int w : new int[] {860, 340}) {
-                SwingUtilities.invokeAndWait(() -> p.detailTabsForTest().setSelectedIndex(1));
+                SwingUtilities.invokeAndWait(() -> p.detailTabsForTest().setSelectedIndex(2));
                 SwingUtilities.invokeAndWait(() -> {
                     WindowChrome.renderOffscreen(p, w, 640, ClassicBevel.FACE);
                     WindowChrome.renderOffscreen(p, w, 640, ClassicBevel.FACE);
@@ -185,7 +186,7 @@ public class Issue1690PanelTest {
                 IndicatorPanel ind = p.indicatorsForTest();
                 assertEquals(w >= 600 ? 2 : 1, ind.columnsForTest());
                 checkCards(ind);
-                SwingUtilities.invokeAndWait(() -> p.detailTabsForTest().setSelectedIndex(0));
+                SwingUtilities.invokeAndWait(() -> p.detailTabsForTest().setSelectedIndex(1));
                 SwingUtilities.invokeAndWait(() -> {
                     WindowChrome.renderOffscreen(p, w, 640, ClassicBevel.FACE);
                     WindowChrome.renderOffscreen(p, w, 640, ClassicBevel.FACE);
@@ -209,7 +210,7 @@ public class Issue1690PanelTest {
         for (int i = 0; i < cards.size(); i++) {
             JComponent c = cards.get(i);
             // 精簡後格子只有一行（名稱＋「?」＋數值），高度約 26～28
-            assertTrue("格子有排版", c.getWidth() > 50 && c.getHeight() > 16);
+            assertTrue("格子有排版 " + c.getBounds() + " ind=" + ind.getBounds(), c.getWidth() > 50 && c.getHeight() > 16);
             assertTrue("格子不超出頁面寬度", c.getX() + c.getWidth() <= ind.getWidth());
             for (Component k : c.getComponents()) {
                 Rectangle b = k.getBounds();
