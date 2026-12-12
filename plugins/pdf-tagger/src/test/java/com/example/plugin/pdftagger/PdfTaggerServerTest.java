@@ -208,14 +208,9 @@ public class PdfTaggerServerTest {
     }
 
     @Test
-    public void detectDraftsAndParseDto() throws Exception {
+    public void parseDtoKeepsKeyReferenceAndDetectEndpointIsGone() throws Exception {
         login();
-        Files.write(folder.resolve("detect.pdf"), DetectSamplePdf.bytes());
         String key = server.key();
-        JSONObject opened = new JSONObject(call("POST", PdfTaggerServer.API + "/open",
-                "{\"name\":\"detect.pdf\"}", cookie, key).body);
-        String token = opened.getString("token");
-
         JSONArray files = new JSONArray();
         files.put(new JSONObject().put("name", "Demo.java").put("text",
                 "package demo;\nclass Demo {\n  /** 姓名 */\n  private String fullName;\n}\n"));
@@ -223,15 +218,10 @@ public class PdfTaggerServerTest {
                 new JSONObject().put("files", files).toString(), cookie, key).body);
         JSONArray dtoFields = parsed.getJSONArray("fields");
         assertEquals(1, dtoFields.length());
+        assertEquals("#data.fullName", dtoFields.getJSONObject(0).getString("path"));
 
-        JSONObject detectBody = new JSONObject()
-                .put("token", token)
-                .put("dtoFields", dtoFields)
-                .put("dictionary", new JSONObject());
-        JSONObject detected = new JSONObject(call("POST", PdfTaggerServer.API + "/detect",
-                detectBody.toString(), cookie, key).body);
-        JSONArray drafts = detected.getJSONArray("drafts");
-        assertTrue(drafts.length() >= 4);
+        // #1790 移除自動偵測：/detect 端點不再存在
+        assertEquals(404, call("POST", PdfTaggerServer.API + "/detect", "{}", cookie, key).status);
     }
 
     @Test

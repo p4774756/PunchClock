@@ -224,7 +224,8 @@ public class PdfTaggerMultiSelectTest {
         int key = html.indexOf("document.addEventListener(\"keydown\", (e) => {\n  if (typingTarget(e.target)) return;");
         assertTrue("輸入框內按鍵不觸發刪除", key >= 0);
         assertTrue(html.contains("tag === \"INPUT\" || tag === \"TEXTAREA\" || tag === \"SELECT\" || el.isContentEditable"));
-        assertTrue(html.contains("function selectedDraftIds()"));
+        assertFalse("#1790 已移除自動偵測草稿", html.contains("btnDetect") || html.contains("自動偵測"));
+        assertTrue("#1790 保留匯入 DTO 供手動選 key", html.contains("id=\"btnDtoImport\""));
         assertFalse("文案中性", html.contains("打卡"));
     }
 }
