@@ -480,11 +480,11 @@ public class BbsSessionTest {
         FakeSink sink = new FakeSink();
         BbsSession s = session(sink, "a");
         s.onText("admin\rs3cret\r" + DOWN + "\r");
-        assertTrue(sink.lastText().contains("(d)刪文 (t)置頂"));
+        assertTrue(sink.lastText().contains("(d)刪文 (t)置底"));
         s.onText(UP + "t");
         assertTrue(store.post("Dev", 1).pinned);
         assertTrue(sink.lastText(), sink.lastText().contains("★"));
-        s.onText(DOWN + "d");
+        s.onText(UP + "d");
         assertTrue(sink.lastText().contains("確定要刪除這篇文章嗎"));
         s.onText("n");
         assertEquals(2, store.posts("Dev").size());

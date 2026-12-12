@@ -61,14 +61,15 @@ public class BbsStoreTest {
         s.addPush("Talk", 1, BbsStore.PUSH_NOTE, "小白", "補充", "ip4");
         assertEquals(1, s.post("Talk", 1).score());
         assertEquals(4, s.post("Talk", 1).pushes.size());
-        assertTrue(s.togglePin("Talk", 2));
-        assertEquals("置頂排第一", 2, s.posts("Talk").get(0).id);
+        assertTrue(s.togglePin("Talk", 1));
+        assertEquals("置底排最後", 1, s.posts("Talk").get(1).id);
 
         BbsStore again = store(dir);
         List<Post> posts = again.posts("Talk");
         assertEquals(2, posts.size());
-        assertEquals(2, posts.get(0).id);
-        assertTrue(posts.get(0).pinned);
+        assertEquals(1, posts.get(1).id);
+        assertTrue(posts.get(1).pinned);
+        assertFalse(posts.get(0).pinned);
         Post first = again.post("Talk", 1);
         assertEquals(4, first.pushes.size());
         assertEquals("噓", first.pushes.get(2).text);

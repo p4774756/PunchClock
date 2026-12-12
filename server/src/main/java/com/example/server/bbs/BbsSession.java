@@ -62,7 +62,7 @@ public final class BbsSession {
 
     enum State {
         NICK, REG_ID, REG_NICK, REG_CONFIRM, PASSWORD, BOARDS, POSTS, READ, TITLE, BODY, PUSH_TYPE, PUSH_TEXT,
-        CONFIRM_DELETE, CONFIRM_BOARD_DELETE, CONFIRM_LEAVE, SEARCH_TITLE, SEARCH_AUTHOR, BOARD_NAME, BOARD_TITLE, BOARD_DESC,
+        CONFIRM_DELETE, CONFIRM_BOARD_DELETE, CONFIRM_LEAVE, SEARCH_TITLE, SEARCH_AUTHOR, PROFILE_NICK, PROFILE_SIG, BOARD_NAME, BOARD_TITLE, BOARD_DESC,
         // 站長管理（#1771）
         ACCOUNTS, CONFIRM_BAN, CONFIRM_ACCOUNT_DELETE, ONLINE, CONFIRM_KICK, PUSH_SELECT, CONFIRM_PUSH_DELETE,
         MOVE_TARGET, SITE_NAME, SITE_ANNOUNCE,
@@ -147,6 +147,9 @@ public final class BbsSession {
     private State composeReturn = State.POSTS;
     /** 修改中的文章編號（#1774），0 表示新文章。 */
     private int editingId;
+    /** 個人設定（#1776）：暱稱草稿與簽名檔編輯器。 */
+    private String profileNick;
+    private BbsEditor sigEditor = newSigEditor();
     /** 文章列表篩選（#1775）：標題關鍵字或作者代號，null 表示沒有篩選。 */
     private String filterTitle;
     private String filterAuthor;
@@ -341,6 +344,10 @@ public final class BbsSession {
             case SEARCH_TITLE:
             case SEARCH_AUTHOR:
                 searchKey(k);
+                break;
+            case PROFILE_NICK:
+            case PROFILE_SIG:
+                profileKey(k);
                 break;
             case READ:
                 readKey(k);
@@ -671,6 +678,8 @@ public final class BbsSession {
             state = State.SITE_NAME;
         } else if (k.isChar('w')) {
             enterOnline();
+        } else if (!admin && k.isChar('u')) {
+            startProfile();
         } else if (k.kind == Kind.CHAR && Character.isDigit(k.cp)) {
             int idx = k.cp - '1';
             if (idx >= 0 && idx < n) {
@@ -887,6 +896,9 @@ public final class BbsSession {
         filterAuthor = null;
         postList = store.posts(board.name);
         postSel = Math.max(0, postList.size() - 1);
+        while (postSel > 0 && postList.get(postSel).pinned) {
+            postSel--;
+        }
     }
 
     /** 套用目前的標題／作者篩選（#1775）。 */
@@ -1043,14 +1055,7 @@ public final class BbsSession {
         } else if (admin && k.isChar('m') && n > 0) {
             startMove(postList.get(postSel).id);
         } else if (admin && k.isChar('t') && n > 0) {
-            Post p = postList.get(postSel);
-            try {
-                boolean pinned = store.togglePin(board.name, p.id);
-                reloadPosts(p.id);
-                info(pinned ? "已置頂" : "已取消置頂");
-            } catch (BbsException e) {
-                error(e.getMessage());
-            }
+            togglePin(postList.get(postSel).id);
         }
     }
 
@@ -1123,6 +1128,8 @@ public final class BbsSession {
             toggleLock(reading.id);
         } else if (admin && k.isChar('m')) {
             startMove(reading.id);
+        } else if (admin && k.isChar('t')) {
+            togglePin(reading.id);
         }
     }
 
@@ -1549,6 +1556,12 @@ public final class BbsSession {
         if (accountBlocked()) {
             return;
         }
+        BbsStore.Account me = admin || guest ? null : store.account(nickname);
+        if (me != null && me.signature != null && !me.signature.isBlank()) {
+            String b = BbsStore.normalizeBody(body.toString());
+            body.setLength(0);
+            body.append(b).append("\n\n--\n").append(me.signature);
+        }
         try {
             Post p = store.addPost(board.name, nickname, draftTitle, body.toString(), rateKey(), admin);
             markRead(p);
@@ -1578,6 +1591,121 @@ public final class BbsSession {
     }
 
     // ---- 站長：推文與文章管理（#1771） ----
+
+    /** 站長切換文章置底（#1776）：置底文章顯示 ★，固定排在列表最下面。 */
+    private void togglePin(int id) {
+        try {
+            boolean pinned = store.togglePin(board.name, id);
+            if (state == State.READ && reading != null && reading.id == id) {
+                reading = store.post(board.name, id);
+            }
+            reloadPosts(id);
+            info(pinned ? "已置底（★ 固定在列表最下面）" : "已取消置底");
+        } catch (BbsException e) {
+            error(e.getMessage());
+        }
+    }
+
+    // ---- 個人設定（#1776） ----
+
+    static BbsEditor newSigEditor() {
+        return new BbsEditor(BbsStore.SIGNATURE_MAX_WIDTH, BbsStore.SIGNATURE_MAX_LINES, BbsStore.SIGNATURE_MAX_CHARS);
+    }
+
+    private void startProfile() {
+        if (guest) {
+            error(GUEST_READONLY_HINT);
+            return;
+        }
+        if (accountBlocked()) {
+            return;
+        }
+        BbsStore.Account acc = store.account(nickname);
+        input.setLength(0);
+        input.append(acc.nickname == null ? "" : acc.nickname);
+        sigEditor = newSigEditor();
+        sigEditor.load(acc.signature == null ? "" : acc.signature);
+        state = State.PROFILE_NICK;
+    }
+
+    private void profileKey(Key k) {
+        if (k.kind == Kind.ESC) {
+            input.setLength(0);
+            enterBoards();
+            info("已取消個人設定");
+            return;
+        }
+        if (state == State.PROFILE_NICK) {
+            if (k.kind == Kind.ENTER || k.kind == Kind.DOWN) {
+                String nick = BbsText.clean(input.toString(), false).trim();
+                String bad = checkNickname(nick);
+                if (bad != null) {
+                    error(bad);
+                    return;
+                }
+                profileNick = nick;
+                state = State.PROFILE_SIG;
+                return;
+            }
+            lineEdit(k, NICK_MAX_WIDTH);
+            return;
+        }
+        if (k.isCtrl('x')) {
+            if (accountBlocked()) {
+                return;
+            }
+            try {
+                BbsStore.Account acc = store.updateProfile(nickname, profileNick, sigEditor.text());
+                displayNick = acc.nickname;
+                input.setLength(0);
+                enterBoards();
+                info("已更新個人設定：暱稱「" + acc.nickname + "」" + (acc.signature == null ? "，無簽名檔" : "，已設定簽名檔"));
+            } catch (BbsException e) {
+                error(e.getMessage());
+            }
+            return;
+        }
+        editorKey(sigEditor, k, State.PROFILE_SIG);
+    }
+
+    private int[] renderProfile(String[] l) {
+        l[0] = header("【個人設定】", siteName());
+        l[2] = sgr("1;37") + " 帳號代號：" + RESET + sgr("1;33") + nickname + RESET;
+        String label = " 顯示暱稱：";
+        int[] cursor = null;
+        if (state == State.PROFILE_NICK) {
+            l[4] = sgr("1;37") + label + RESET + sgr("1;37;44") + BbsText.pad(input.toString(), 14) + RESET
+                    + sgr("37") + " (Enter 下一步，最多 6 個中文字)" + RESET;
+            cursor = new int[] {4, BbsText.width(label) + BbsText.width(input.toString())};
+        } else {
+            l[4] = sgr("1;37") + label + RESET + sgr("1;33") + profileNick + RESET;
+        }
+        l[6] = sgr("1;37") + " 簽名檔（最多 " + BbsStore.SIGNATURE_MAX_LINES + " 行，發文／回文時自動附在文末 -- 之後）：" + RESET;
+        StringBuilder sep = new StringBuilder(sgr("36"));
+        for (int i = 0; i < COLS / 2 - 1; i++) {
+            sep.append('─');
+        }
+        l[7] = sep.append(RESET).toString();
+        for (int i = 0; i < sigEditor.lines.size(); i++) {
+            l[8 + i] = editorLine(sigEditor.lines.get(i).toString());
+        }
+        l[8 + BbsStore.SIGNATURE_MAX_LINES] = sep.toString();
+        if (state == State.PROFILE_SIG) {
+            cursor = new int[] {8 + sigEditor.row, sigEditor.cursorColumn()};
+            l[14] = sgr("36") + " ↑↓←→ 移動 Del 刪字 ^Y 刪行 ^E 符號 ^C 上色　清空即取消簽名檔" + RESET;
+        }
+        String m = messageLine();
+        if (m != null) {
+            l[22] = " " + m;
+        }
+        if (state == State.PICK_SYMBOL || state == State.PICK_COLOR) {
+            renderPicker(l);
+            cursor = null;
+        }
+        l[23] = statusBar(state == State.PROFILE_NICK ? " 個人設定　[Enter]下一步 [Esc]取消"
+                : " 個人設定　[Ctrl+X]儲存 [Esc]取消");
+        return cursor;
+    }
 
     private void toggleLock(int id) {
         try {
@@ -1898,11 +2026,7 @@ public final class BbsSession {
     }
 
     private BbsEditor profileEditor() {
-        return editor;
-    }
-
-    private int[] renderProfile(String[] l) {
-        return renderCompose(l);
+        return sigEditor;
     }
 
     private void info(String m) {
@@ -1952,6 +2076,10 @@ public final class BbsSession {
             case SITE_NAME:
             case SITE_ANNOUNCE:
                 cursor = renderBoards(lines);
+                break;
+            case PROFILE_NICK:
+            case PROFILE_SIG:
+                cursor = renderProfile(lines);
                 break;
             case POSTS:
             case CONFIRM_DELETE:
@@ -2166,7 +2294,7 @@ public final class BbsSession {
         l[0] = header("【看板列表】", siteName());
         l[1] = admin
                 ? " " + sgr("1;33") + "站長：(a)新增 (e)編輯 (d)刪除 (u/j)排序 (o)唯讀 (h)隱藏 (l)帳號 (s)進站" + RESET
-                : " [←]離站 [→]進入 [↑↓]選擇 [w]線上名單";
+                : " [←]離站 [→]進入 [↑↓]選擇 [w]線上名單 [u]個人設定（暱稱／簽名檔）";
         l[2] = sgr("30;47") + BbsText.pad("   編號  看 板          類別      中 文 敘 述                         文章", COLS)
                 + RESET;
         int top = Math.max(0, boardSel - LIST_ROWS + 1);
@@ -2248,7 +2376,7 @@ public final class BbsSession {
     private int[] renderPosts(String[] l) {
         l[0] = header("【板主：站長】", board.name + " 看板 《" + board.title + "》");
         if (admin) {
-            l[1] = " [^P]發 [y]回 [E]改 [X]推 " + sgr("1;33") + "站長：(d)刪文 (t)置頂 (l)鎖推 (m)搬移" + RESET
+            l[1] = " [^P]發 [y]回 [E]改 [X]推 " + sgr("1;33") + "站長：(d)刪文 (t)置底 (l)鎖推 (m)搬移" + RESET
                     + (board.readonly ? sgr("1;31") + " [唯讀]" + RESET : "")
                     + (board.hidden ? sgr("1;31") + " [隱藏]" + RESET : "");
         } else {
@@ -2325,8 +2453,10 @@ public final class BbsSession {
                 out.add(line);
             }
         }
-        out.add("");
-        out.add("--");
+        if (!java.util.Arrays.asList(BbsText.stripAnsi(reading.body).split("\n", -1)).contains("--")) {
+            out.add("");
+            out.add("--");
+        }
         out.add(sgr("32") + "※ 發信站: " + siteName() + "，文章網址：bbs://" + reading.board + "/" + reading.id + RESET);
         if (reading.editedAt > 0) {
             out.add(sgr("32") + "※ 編輯: " + (reading.editedBy == null ? "" : reading.editedBy) + " ("
@@ -2423,7 +2553,7 @@ public final class BbsSession {
             l[23] = " " + m;
         } else {
             String left = " 瀏覽 第 " + page + "/" + pages + " 頁 (" + pct + "%) ";
-            String help = admin ? " [X]推文 [y]回 [E]改  站長：(p)刪推文 (l)鎖推 (m)搬移 "
+            String help = admin ?  " [y]回 [E]改 站長：(p)刪推文 (l)鎖推 (m)搬移 (t)置底"
                     : " [X]推文 [y]回文 [E]修改 [[ ]]同串 [^P]發文 [←]返回";
             l[23] = sgr("0;37;44") + left + sgr("0;34;47")
                     + BbsText.pad(help, COLS - 1 - BbsText.width(left)) + RESET;

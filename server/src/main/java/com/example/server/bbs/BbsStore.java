@@ -43,6 +43,10 @@ public final class BbsStore {
     private static final Pattern BOARD_NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_-]{1,11}");
 
     public static final int TITLE_MAX_WIDTH = 44;
+    public static final int SIGNATURE_MAX_LINES = 4;
+    public static final int SIGNATURE_MAX_WIDTH = 78;
+    public static final int SIGNATURE_MAX_CHARS = 400;
+    public static final int NICKNAME_MAX_WIDTH = 12;
     public static final int BODY_MAX_CHARS = 4000;
     public static final int BODY_MAX_LINES = 200;
     public static final int PUSH_MAX_WIDTH = 48;
@@ -113,6 +117,8 @@ public final class BbsStore {
         public int loginCount;
         /** 站長停權（#1771）：不能登入、發文、推文。舊資料沒有這欄時為 false。 */
         public boolean banned;
+        /** 簽名檔（#1776），最多 {@link #SIGNATURE_MAX_LINES} 行；舊資料沒有這欄時為 null。 */
+        public String signature;
 
         Account copy() {
             Account a = new Account();
@@ -123,6 +129,7 @@ public final class BbsStore {
             a.lastLoginAt = lastLoginAt;
             a.loginCount = loginCount;
             a.banned = banned;
+            a.signature = signature;
             return a;
         }
     }
@@ -260,7 +267,7 @@ public final class BbsStore {
         return b == null ? null : b.copy();
     }
 
-    /** 置頂文章排最前面，其他依編號由舊到新（跟 BBS 一樣新文在下面）。 */
+    /** 一般文章依編號由舊到新（跟 BBS 一樣新文在下面），置底文章固定排在最下面（#1776）。 */
     public synchronized List<Post> posts(String board) {
         List<Post> list = posts.get(key(board));
         List<Post> out = new ArrayList<>();
@@ -268,12 +275,12 @@ public final class BbsStore {
             return out;
         }
         for (Post p : list) {
-            if (p.pinned) {
+            if (!p.pinned) {
                 out.add(p.copy());
             }
         }
         for (Post p : list) {
-            if (!p.pinned) {
+            if (p.pinned) {
                 out.add(p.copy());
             }
         }
@@ -450,6 +457,49 @@ public final class BbsStore {
             }
         }
         return m;
+    }
+
+    /** 修改自己的暱稱與簽名檔（#1776）；簽名檔可留空，最多 4 行，色碼只留安全 SGR。 */
+    public synchronized Account updateProfile(String id, String nickname, String signature) throws BbsException {
+        Account a = accounts.get(canonical(id));
+        if (a == null) {
+            throw new BbsException("帳號不存在");
+        }
+        if (a.banned) {
+            throw new BbsException("此帳號已被站長停權");
+        }
+        String nick = BbsText.clean(nickname == null ? "" : nickname, false).trim();
+        if (nick.isEmpty()) {
+            throw new BbsException("請輸入暱稱");
+        }
+        if (BbsText.width(nick) > NICKNAME_MAX_WIDTH) {
+            throw new BbsException("暱稱最多 12 格（6 個中文字）");
+        }
+        String sig = normalizeBody(signature);
+        String[] lines = sig.split("\n", -1);
+        if (lines.length > SIGNATURE_MAX_LINES) {
+            throw new BbsException("簽名檔最多 " + SIGNATURE_MAX_LINES + " 行");
+        }
+        for (String l : lines) {
+            if (BbsText.visibleWidth(l) > SIGNATURE_MAX_WIDTH) {
+                throw new BbsException("簽名檔每行最多 " + SIGNATURE_MAX_WIDTH + " 格");
+            }
+        }
+        if (sig.length() > SIGNATURE_MAX_CHARS) {
+            throw new BbsException("簽名檔太長");
+        }
+        String oldN = a.nickname;
+        String oldS = a.signature;
+        a.nickname = nick;
+        a.signature = BbsText.stripAnsi(sig).trim().isEmpty() ? null : sig;
+        try {
+            saveAccounts();
+        } catch (BbsException e) {
+            a.nickname = oldN;
+            a.signature = oldS;
+            throw e;
+        }
+        return a.copy();
     }
 
     /** 站長停權／解封（#1771）。 */
