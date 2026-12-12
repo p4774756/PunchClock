@@ -39,6 +39,7 @@ public class CalculatorPluginPackagingTest {
         assertEquals(plugin.displayName(), d.name());
         assertEquals("tools", d.category().toString().toLowerCase());
         assertEquals("1.0.0", d.version());
+        assertEquals("切換鈕用到 4.4.44 才有的 CandyButton.setSunken", "4.4.44", d.minCoreVersion());
         assertTrue(d.apiVersion() >= 2 && d.apiVersion() <= PluginApi.VERSION);
         assertTrue(PluginDescriptor.isValidVersion(d.version()));
         assertTrue(PluginDescriptor.isValidVersion(d.minCoreVersion()));

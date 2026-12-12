@@ -22,6 +22,8 @@
         <syshelper.plugin.category>tools</syshelper.plugin.category>
         <syshelper.plugin.class>com.example.plugin.calculator.CalculatorPlugin</syshelper.plugin.class>
         <syshelper.plugin.version>1.0.0</syshelper.plugin.version>
+        <!-- 切換鈕用到 CandyButton.setSunken／setWidthTextHint（#1706，主程式 4.4.44 起才有）；更舊的主程式會明確略過，不會載入失敗。 -->
+        <syshelper.plugin.minCoreVersion>4.4.44</syshelper.plugin.minCoreVersion>
     </properties>
 
 </project>
