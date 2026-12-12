@@ -2,7 +2,6 @@ package com.example.plugin.acupoints;
 
 import com.example.ui.CandyButton;
 import com.example.ui.CandyCheckBox;
-import com.example.ui.CandyComboBox;
 import com.example.ui.CandyScrollBar;
 import com.example.ui.CandyTextField;
 import com.example.ui.CandyTheme;
@@ -11,7 +10,6 @@ import com.example.ui.UiFonts;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
-import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
@@ -114,7 +112,6 @@ public final class AcupointsPanel extends JPanel {
     private final JLabel meridianLabel = new JLabel(" ");
     private final JLabel fxLabel = new JLabel(" ");
 
-    private final JComboBox<AcupointData.Group> groupCombo = new JComboBox<>();
     private final JPanel tabs;
     private final JScrollPane groupScroll;
     private final JScrollPane pointScroll;
@@ -138,8 +135,18 @@ public final class AcupointsPanel extends JPanel {
     private final JPanel bottom = new JPanel(new BorderLayout(0, 6));
     private Boolean wideLayout;
 
-    /** 寬度夠時左欄放分類清單；預設視窗（380 寬）改成上方下拉選單＋左側窄清單。 */
+    /**
+     * #1798 不論視窗寬窄，左欄一律是上下兩欄（上：部位／經絡清單，下：穴位清單），不再把分類清單收成上方下拉選單。
+     * 保留常數只為相容舊測試呼叫 arrange(w >= WIDE_MIN)。
+     */
     static final int WIDE_MIN = 640;
+    /** #1798 左欄寬度：寬版原本 200，穴位清單可視寬約 198，放得下最長的「穴名＋注音」（約 167＋內距）。 */
+    static final int LEFT_WIDTH = 200;
+    /**
+     * #1798 左欄最小寬度：視窗再窄也不縮到這個寬度以下，注音右側不會被切掉。
+     * 內含清單內距、框線與直向捲軸。
+     */
+    static final int LEFT_MIN_WIDTH = 196;
 
     private Mode mode = Mode.REGION;
     private AcupointData.Group group;
@@ -266,28 +273,6 @@ public final class AcupointsPanel extends JPanel {
         frontView = views.get("front");
         backView = views.get("back");
 
-        groupCombo.setFont(main);
-        groupCombo.setBackground(CandyTheme.FIELD);
-        groupCombo.setForeground(CandyTheme.INK);
-        groupCombo.setFocusable(false);
-        groupCombo.setMaximumRowCount(15);
-        CandyComboBox.install(groupCombo);
-        groupCombo.setRenderer(new DefaultListCellRenderer() {
-            @Override
-            public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean sel,
-                                                          boolean focus) {
-                AcupointData.Group g = (AcupointData.Group) value;
-                String text = g == null ? "" : g.name() + "（" + g.allCodes().size() + "）";
-                return super.getListCellRendererComponent(list, text, index, sel, false);
-            }
-        });
-        groupCombo.addActionListener(e -> {
-            Object v = groupCombo.getSelectedItem();
-            if (!adjusting && v instanceof AcupointData.Group) {
-                selectGroup((AcupointData.Group) v);
-            }
-        });
-
         tabs = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
         tabs.setOpaque(false);
         tabs.add(regionTab);
@@ -348,76 +333,56 @@ public final class AcupointsPanel extends JPanel {
         bottom.add(flowPanel, BorderLayout.NORTH);
         bottom.add(detail, BorderLayout.CENTER);
 
-        addComponentListener(new java.awt.event.ComponentAdapter() {
-            @Override
-            public void componentResized(java.awt.event.ComponentEvent e) {
-                arrange(getWidth() >= WIDE_MIN);
-            }
-        });
+        // #1798 寬窄都用同一種左欄上下兩欄配置
         arrange(true);
 
         restore();
     }
 
-    /** 依寬度重新擺放元件（同一組元件，只換容器）。 */
+    /** 擺放元件。#1798 起參數不再影響配置：寬窄都維持左欄上下兩欄（上：分類清單，下：穴位清單）。 */
     void arrange(boolean wide) {
-        if (wideLayout != null && wideLayout == wide) {
+        if (wideLayout != null) {
             return;
         }
-        wideLayout = wide;
+        wideLayout = true;
         removeAll();
-        if (wide) {
-            JPanel leftTop = new JPanel(new BorderLayout(0, 6));
-            leftTop.setOpaque(false);
-            JPanel head = new JPanel(new BorderLayout(0, 6));
-            head.setOpaque(false);
-            head.add(tabs, BorderLayout.NORTH);
-            head.add(search, BorderLayout.CENTER);
-            leftTop.add(head, BorderLayout.NORTH);
-            int rowH = groupList.getFixedCellHeight();
-            groupScroll.setPreferredSize(new Dimension(190, groupList.getPreferredScrollableViewportSize().height + 4));
-            groupScroll.setMinimumSize(new Dimension(60, rowH * SPLIT_MIN_ROWS + 4));
-            leftTop.add(groupScroll, BorderLayout.CENTER);
-            leftTop.setMinimumSize(new Dimension(60, head.getPreferredSize().height + 6 + rowH * SPLIT_MIN_ROWS + 4));
-            JPanel leftBottom = new JPanel(new BorderLayout(0, 0));
-            leftBottom.setOpaque(false);
-            leftBottom.add(listTitle, BorderLayout.NORTH);
-            leftBottom.add(pointScroll, BorderLayout.CENTER);
-            pointScroll.setPreferredSize(null);
-            pointScroll.setMinimumSize(new Dimension(60, 22 * SPLIT_MIN_ROWS + 4));
-            leftBottom.setMinimumSize(new Dimension(60, listTitle.getPreferredSize().height + 22 * SPLIT_MIN_ROWS + 4));
-            leftSplit = buildLeftSplit(leftTop, leftBottom);
-            JPanel left = new JPanel(new BorderLayout(0, 0));
-            left.setOpaque(false);
-            left.setPreferredSize(new Dimension(200, 400));
-            left.add(leftSplit, BorderLayout.CENTER);
-            JPanel right = new JPanel(new BorderLayout(0, 6));
-            right.setOpaque(false);
-            right.add(figuresBox, BorderLayout.CENTER);
-            right.add(bottom, BorderLayout.SOUTH);
-            setLayout(new BorderLayout(8, 0));
-            add(left, BorderLayout.WEST);
-            add(right, BorderLayout.CENTER);
-        } else {
-            leftSplit = null;
-            JPanel row1 = new JPanel(new BorderLayout(4, 0));
-            row1.setOpaque(false);
-            row1.add(tabs, BorderLayout.WEST);
-            row1.add(groupCombo, BorderLayout.CENTER);
-            JPanel top = new JPanel(new BorderLayout(0, 4));
-            top.setOpaque(false);
-            top.add(row1, BorderLayout.NORTH);
-            top.add(search, BorderLayout.CENTER);
-            pointScroll.setPreferredSize(new Dimension(112, 200));
-            JPanel middle = new JPanel(new BorderLayout(4, 0));
-            middle.setOpaque(false);
-            middle.add(pointScroll, BorderLayout.WEST);
-            middle.add(figuresBox, BorderLayout.CENTER);
-            setLayout(new BorderLayout(0, 6));
-            add(top, BorderLayout.NORTH);
-            add(middle, BorderLayout.CENTER);
-            add(bottom, BorderLayout.SOUTH);
-        }
+        JPanel leftTop = new JPanel(new BorderLayout(0, 6));
+        leftTop.setOpaque(false);
+        JPanel head = new JPanel(new BorderLayout(0, 6));
+        head.setOpaque(false);
+        head.add(tabs, BorderLayout.NORTH);
+        head.add(search, BorderLayout.CENTER);
+        leftTop.add(head, BorderLayout.NORTH);
+        int rowH = groupList.getFixedCellHeight();
+        groupScroll.setPreferredSize(new Dimension(190, groupList.getPreferredScrollableViewportSize().height + 4));
+        groupScroll.setMinimumSize(new Dimension(60, rowH * SPLIT_MIN_ROWS + 4));
+        leftTop.add(groupScroll, BorderLayout.CENTER);
+        leftTop.setMinimumSize(new Dimension(60, head.getPreferredSize().height + 6 + rowH * SPLIT_MIN_ROWS + 4));
+        JPanel leftBottom = new JPanel(new BorderLayout(0, 0));
+        leftBottom.setOpaque(false);
+        leftBottom.add(listTitle, BorderLayout.NORTH);
+        leftBottom.add(pointScroll, BorderLayout.CENTER);
+        pointScroll.setPreferredSize(null);
+        pointScroll.setMinimumSize(new Dimension(60, 22 * SPLIT_MIN_ROWS + 4));
+        leftBottom.setMinimumSize(new Dimension(60, listTitle.getPreferredSize().height + 22 * SPLIT_MIN_ROWS + 4));
+        leftSplit = buildLeftSplit(leftTop, leftBottom);
+        JPanel left = new JPanel(new BorderLayout(0, 0));
+        left.setOpaque(false);
+        left.setPreferredSize(new Dimension(LEFT_WIDTH, 400));
+        // #1798 BorderLayout 空間不夠時會把 WEST 縮到最小寬度；鎖住最小寬度，窄視窗下注音才不會被切掉
+        left.setMinimumSize(new Dimension(LEFT_MIN_WIDTH, 0));
+        left.add(leftSplit, BorderLayout.CENTER);
+        JPanel right = new JPanel(new BorderLayout(0, 6));
+        right.setOpaque(false);
+        right.add(figuresBox, BorderLayout.CENTER);
+        right.add(bottom, BorderLayout.SOUTH);
+        // 右側最小寬度放寬，窄視窗時讓人體圖自己縮小，不去擠左欄
+        figuresBox.setMinimumSize(new Dimension(0, 0));
+        figures.setMinimumSize(new Dimension(0, 0));
+        right.setMinimumSize(new Dimension(0, 0));
+        setLayout(new BorderLayout(8, 0));
+        add(left, BorderLayout.WEST);
+        add(right, BorderLayout.CENTER);
         revalidate();
         repaint();
     }
@@ -590,10 +555,8 @@ public final class AcupointsPanel extends JPanel {
         adjusting = true;
         try {
             groupModel.clear();
-            groupCombo.removeAllItems();
             for (AcupointData.Group g : region ? data.regions() : data.meridians()) {
                 groupModel.addElement(g);
-                groupCombo.addItem(g);
             }
             if (!search.getText().trim().isEmpty()) {
                 search.setText("");
@@ -624,7 +587,6 @@ public final class AcupointsPanel extends JPanel {
                 search.setText("");
             }
             groupList.setSelectedValue(g, true);
-            groupCombo.setSelectedItem(g);
             rowModel.clear();
             for (String code : g.codes()) {
                 rowModel.addElement(new Row(data.find(code)));
@@ -679,7 +641,6 @@ public final class AcupointsPanel extends JPanel {
         adjusting = true;
         try {
             groupList.clearSelection();
-            groupCombo.setSelectedIndex(-1);
             rowModel.clear();
             for (AcupointData.Point p : hits) {
                 rowModel.addElement(new Row(p));

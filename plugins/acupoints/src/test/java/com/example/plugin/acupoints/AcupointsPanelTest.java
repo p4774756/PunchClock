@@ -194,18 +194,20 @@ public class AcupointsPanelTest {
     }
 
     @Test
-    public void narrowDefaultWindowUsesComboAndStillShowsBothFigures() throws Exception {
+    public void narrowDefaultWindowKeepsLeftTwoListsAndStillShowsBothFigures() throws Exception {
         File dir = new File("target/acupoints-shots");
         dir.mkdirs();
         AcupointsPanel p = panel(freshPrefs(), 364, 430);
         SwingUtilities.invokeAndWait(() -> {
             try {
-                assertFalse(p.wideLayout());
+                assertTrue("#1798 窄視窗也維持左欄上下兩欄", p.wideLayout());
+                assertTrue("#1798 分類清單仍在左邊", p.groupList().isShowing() || p.groupList().getWidth() > 0);
                 p.selectGroup("knee");
                 p.selectPoint(p.data().find("BL40"), false);
                 resize(p, 364, 430);
-                assertTrue("正面圖要看得到", p.frontView().imageBounds().height > 150);
-                assertTrue("背面圖要看得到", p.backView().imageBounds().height > 150);
+                // #1798 窄視窗左欄保留寬度，圖依剩下空間縮小，只要仍清楚看得到即可
+                assertTrue("正面圖要看得到 " + p.frontView().imageBounds(), p.frontView().imageBounds().height > 60);
+                assertTrue("背面圖要看得到 " + p.backView().imageBounds(), p.backView().imageBounds().height > 60);
                 shot(p, new File(dir, "4-narrow-knee.png"));
                 resize(p, 900, 640);
                 assertTrue(p.wideLayout());
