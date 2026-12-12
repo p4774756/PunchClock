@@ -92,11 +92,13 @@ public class PluginSettingsPanelTest {
             assertTrue(text, text.contains("臺灣身分證產生器"));
             assertTrue(text, text.contains("設定時間"));
             assertTrue(text, text.contains("產生字號"));
-            assertTrue("有一行底部說明", text.contains("只隱藏分頁"));
+            // #1750 底部常駐說明改成勾選框的 tooltip
+            assertFalse("不再常駐底部說明", text.contains("只隱藏分頁"));
+            assertTrue(panel.switchFor("a").getToolTipText().contains("只隱藏分頁"));
         });
     }
 
-    /** #1368 PR2：外部外掛有「移除」，按了變成「重開後移除」可以復原；內建的沒有移除鈕。 */
+    /** #1368 PR2：外部外掛有「移除」，按了變成「重啟後移除」可以復原；內建的沒有移除鈕。 */
     @Test
     public void pendingRemovalShowsRelaunchButton() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
@@ -110,7 +112,7 @@ public class PluginSettingsPanelTest {
             panel.removeButtonFor("pdf-tagger").doClick();
             String text = String.join("|", allText(panel));
             assertTrue(text, text.contains(PluginSettingsPanel.RELAUNCH_LABEL));
-            assertTrue(text.contains("重開後移除"));
+            assertTrue(text.contains("重啟後移除"));
         });
     }
 
@@ -128,7 +130,7 @@ public class PluginSettingsPanelTest {
 
             panel.removeButtonFor("pdf-tagger").doClick();
             assertTrue(panel.isRemovalPending("pdf-tagger"));
-            assertTrue(panel.versionTextFor("pdf-tagger").contains("重開後移除"));
+            assertTrue(panel.versionTextFor("pdf-tagger").contains("重啟後移除"));
             assertEquals("復原", panel.removeButtonFor("pdf-tagger").getText());
 
             panel.removeButtonFor("pdf-tagger").doClick();
@@ -157,7 +159,7 @@ public class PluginSettingsPanelTest {
                             null, "", plugin("pdf-tagger", "PDF 標籤", "")));
             panel.setCatalog(rows, (id, on) -> { });
             assertEquals("", panel.versionTextFor("schedule"));
-            assertEquals("官方 v1.0.0", panel.versionTextFor("pdf-tagger"));
+            assertEquals("官方 v1.0.0 · 已安裝", panel.versionTextFor("pdf-tagger"));
             assertEquals("", panel.noteText());
 
             panel.setLoadNotes(List.of("bad.jar：缺少外掛清單"));
@@ -166,7 +168,7 @@ public class PluginSettingsPanelTest {
             assertEquals("", panel.noteText());
 
             panel.setCatalog(List.of(rows.get(1)), (id, on) -> { });
-            assertEquals("官方 v1.0.0", panel.versionTextFor("pdf-tagger"));
+            assertEquals("官方 v1.0.0 · 已安裝", panel.versionTextFor("pdf-tagger"));
         });
     }
 
@@ -497,5 +499,33 @@ public class PluginSettingsPanelTest {
                 layoutDeep((Container) child);
             }
         }
+    }
+
+    /** #1750 統一狀態標籤、「移除」收進「⋯」選單、列上不再各自有「立即重啟」。 */
+    @Test
+    public void unifiedStatusTagsAndOverflowMenu() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            PluginSettingsPanel panel = new PluginSettingsPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
+            panel.setPlugins(Arrays.asList(plugin("pdf-tagger", "PDF 標籤", ""), plugin("quote", "行情", "")),
+                    (id, on) -> { });
+            panel.setExternalVersions(java.util.Map.of("pdf-tagger", "v1.0.0", "quote", "v1.2.0"));
+            panel.setRemoveHandler((id, remove) -> true);
+            assertTrue(panel.versionTextFor("pdf-tagger").endsWith("已安裝"));
+            assertTrue("「⋯」可見", panel.moreButtonFor("pdf-tagger").isVisible());
+            assertEquals("移除", panel.moreMenuFor("pdf-tagger").getComponent(0) instanceof javax.swing.JMenuItem
+                    ? ((javax.swing.JMenuItem) panel.moreMenuFor("pdf-tagger").getComponent(0)).getText() : "");
+            ((javax.swing.JMenuItem) panel.moreMenuFor("pdf-tagger").getComponent(0)).doClick();
+            assertTrue(panel.isRemovalPending("pdf-tagger"));
+            assertTrue(panel.versionTextFor("pdf-tagger").endsWith("重啟後移除"));
+            assertEquals("復原", ((javax.swing.JMenuItem) panel.moreMenuFor("pdf-tagger").getComponent(0)).getText());
+            java.util.Map<String, String> staged = new java.util.LinkedHashMap<>();
+            staged.put("quote", "v1.2.0 → v1.3.0，重啟後套用");
+            panel.setPendingRestart(staged, "1 個外掛更新已下載");
+            assertTrue(panel.versionTextFor("quote").endsWith("已下載，重啟後生效"));
+            for (java.awt.Component c : panel.buttonCellFor("pdf-tagger").getComponents()) {
+                assertFalse("列上不再有立即重啟", c.isVisible() && c instanceof CandyButton
+                        && "立即重啟".equals(((CandyButton) c).getText()));
+            }
+        });
     }
 }
