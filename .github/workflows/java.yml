@@ -93,6 +93,10 @@ jobs:
         if: steps.select.outputs.run_plugin_release == 'true'
         run: python3 scripts/test_plugin_auto_release.py
 
+      - name: Core release notes selftest
+        if: steps.select.outputs.run_core_notes == 'true'
+        run: python3 scripts/test_core_release_notes.py
+
       - name: CI test selection selftest
         if: steps.select.outputs.run_ci_select == 'true'
         run: python3 scripts/test_ci_select_tests.py

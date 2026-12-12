@@ -67,13 +67,22 @@ SysHelper 分成**主程式**和**外掛**兩種發版。外掛可以自己發�
 
 ## 主程式發版（主程式有改）
 
-1. 推 `v<版號>` tag（例如 `v4.4.32`），`Package desktop installers` workflow 會建 Release（標成 latest），上傳 `SysHelper.jar`、`SysHelper-core.jar`、外掛 jar、`plugins.json` 和 `SysHelper-win.exe`。
-2. 接著它會同步 `plugins` Release 的 `plugins.json`：`core` 區段換成這版，外掛只有版號比 `plugins` Release 上的新才換成這版附的 jar，其餘保留。
-3. 用繁體中文條列這次的改動，寫進 Release 說明（App 內更新會顯示）：
+1. **先寫發版說明（#1746）**：在 `client/RELEASE_NOTES.md` **最上面**加這個版本的繁體中文條列（比照外掛的 `RELEASE_NOTES.md`），一行一條、以 `- ` 開頭，只寫**主程式核心**的變動，**不要**寫外掛專屬變動（外掛在「設定 → 外掛」獨立更新）。用詞保持中性，不能出現「打卡」：
 
-   ```sh
-   gh release edit v4.4.32 --notes-file notes.md
+   ```markdown
+   ## 4.4.46
+
+   - 「設定 → 外掛」新增某某功能（#1234）
+   - 修正某某情況下的當機（#1235）
    ```
+
+   這份說明隨功能 PR 一起寫最順；PR 的 `Java` CI 會檢查檔案最上面一段格式正確（`scripts/core-release-notes.py top`）。
+   推 tag 之前可以先自己確認：`python3 scripts/core-release-notes.py check v4.4.46`，並用 `notes v4.4.46` 預覽 Release 會長什麼樣。
+2. 推 `v<版號>` tag（例如 `v4.4.46`），`Package desktop installers` workflow 會建 Release（標成 latest），上傳 `SysHelper.jar`、`SysHelper-core.jar`、外掛 jar、`plugins.json` 和 `SysHelper-win.exe`。
+   - Release 說明**自動**取自 `client/RELEASE_NOTES.md` 這個版本的段落（App 內更新器顯示的就是它），不再用固定樣板。
+   - **找不到該版本段落（或沒有條列、用詞不合規）時，workflow 在建置前就失敗**並提示怎麼補，不會發出樣板說明。補法：在 main 補上段落，再刪掉並重推 tag（`git push origin :refs/tags/v4.4.46`、`git tag -f v4.4.46 <新的 commit>`、`git push origin v4.4.46`）。
+   - 如果 Release 已經存在（例如手動先建好），workflow 不會動它的說明；要改就用 `gh release edit v4.4.46 --notes-file notes.md`。
+3. 接著它會同步 `plugins` Release 的 `plugins.json`：`core` 區段換成這版，外掛只有版號比 `plugins` Release 上的新才換成這版附的 jar，其餘保留。
 
 ## App 從哪裡讀外掛清單
 

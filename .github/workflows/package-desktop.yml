@@ -9,6 +9,7 @@
 # workflow_dispatch 乾跑：Actions →「Package desktop installers」→ Run workflow，只產 jar／exe artifact、
 # 不建正式 Release。不要用 workflow_dispatch 取代正式發版。
 # 不建 dmg（Mac 用 jar 即可）。
+# #1746 Release 說明取自 client/RELEASE_NOTES.md 該版本的繁中條列（不再用固定樣板）；缺該版本段落就在建置前失敗。
 # #1543 發完主程式後也同步固定的 plugins Release（plugins.json 的 core 區段＋這次建出且版號較新的外掛）；
 # 外掛單獨發版用 release-plugin.yml（tag plugin-<id>-v<版號>），不必跳主程式版號。見 docs/releasing.md。
 
@@ -30,18 +31,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # #1746 Release 說明來自 client/RELEASE_NOTES.md 這個 tag 版號的繁中條列（取代固定樣板）。
+      # 找不到該版本段落就在建置前直接失敗，不會發出樣板說明。Release 已經存在（手動先建好）就不動它。
       - name: Create GitHub Release if missing
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
             echo "Release ${GITHUB_REF_NAME} already exists"
-          else
-            gh release create "${GITHUB_REF_NAME}" \
-              --title "SysHelper ${GITHUB_REF_NAME#v}" \
-              --notes "SysHelper.jar（需先安裝 Java 11 或以上，內含所有外掛）；SysHelper-core.jar、syshelper-plugin-*.jar 與 plugins.json 供更新器逐一更新。SysHelper-win.exe 為 Windows 安裝檔（內附 Java，不需管理員權限）。" \
-              --latest
+            exit 0
           fi
+          if ! python3 scripts/core-release-notes.py check "${GITHUB_REF_NAME}"; then
+            echo "::error title=缺少主程式發版說明::client/RELEASE_NOTES.md 沒有 ${GITHUB_REF_NAME#v} 的繁中條列，不建立 Release。請在 main 補上該版本段落（見 docs/releasing.md），再刪掉並重推 tag：git push origin :refs/tags/${GITHUB_REF_NAME}，git tag -f ${GITHUB_REF_NAME} <新的 commit>，git push origin ${GITHUB_REF_NAME}" >&2
+            exit 1
+          fi
+          python3 scripts/core-release-notes.py notes "${GITHUB_REF_NAME}" > "$RUNNER_TEMP/release-notes.md"
+          cat "$RUNNER_TEMP/release-notes.md"
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "SysHelper ${GITHUB_REF_NAME#v}" \
+            --notes-file "$RUNNER_TEMP/release-notes.md" \
+            --latest
 
   package-jar:
     needs: create-release
