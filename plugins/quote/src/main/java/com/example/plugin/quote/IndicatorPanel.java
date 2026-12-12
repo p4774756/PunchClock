@@ -63,6 +63,7 @@ final class IndicatorPanel extends JPanel implements Scrollable {
     private final List<Card> cards = new CopyOnWriteArrayList<>();
     private final Font helpFont = UiFonts.chineseBold(11);
     private JPopupMenu explainPopup;
+    private long explainHiddenAt;
 
     IndicatorPanel() {
         setLayout(new GridFlow());
@@ -455,8 +456,10 @@ final class IndicatorPanel extends JPanel implements Scrollable {
 
         /** 在點擊處下方顯示說明；用輕量彈出提示框，不搶焦點、不開對話框。再點一次或點別處就收起。 */
         void showExplanation(Component src, int x, int y) {
-            if (explainPopup != null && explainPopup.isVisible() && explainPopup.getInvoker() != null
-                    && SwingUtilities.isDescendingFrom(explainPopup.getInvoker(), this)) {
+            boolean sameCard = explainPopup != null && explainPopup.getInvoker() != null
+                    && SwingUtilities.isDescendingFrom(explainPopup.getInvoker(), this);
+            // 再點同一格：說明框已在按下時被收起，這一下就不再打開
+            if (sameCard && (explainPopup.isVisible() || System.currentTimeMillis() - explainHiddenAt < 300)) {
                 explainPopup.setVisible(false);
                 return;
             }
@@ -472,6 +475,20 @@ final class IndicatorPanel extends JPanel implements Scrollable {
             t.setPreferredSize(new Dimension(w, t.getPreferredSize().height));
             menu.add(t);
             explainPopup = menu;
+            menu.addPopupMenuListener(new javax.swing.event.PopupMenuListener() {
+                @Override
+                public void popupMenuWillBecomeVisible(javax.swing.event.PopupMenuEvent e) {
+                }
+
+                @Override
+                public void popupMenuWillBecomeInvisible(javax.swing.event.PopupMenuEvent e) {
+                    explainHiddenAt = System.currentTimeMillis();
+                }
+
+                @Override
+                public void popupMenuCanceled(javax.swing.event.PopupMenuEvent e) {
+                }
+            });
             if (!GraphicsEnvironment.isHeadless() && src.isShowing()) {
                 Point p = SwingUtilities.convertPoint(src, x, y, this);
                 menu.show(this, Math.max(0, Math.min(p.x, getWidth() - 40)), getHeight() - 2);
