@@ -181,14 +181,41 @@ public class ConfigPersistenceService {
 
     public void saveConfig(CloudConfig config, Consumer<String> logger) {
         if (config == null) return;
+        write(snapshot(config), logger);
+    }
+
+    /** #1751 要寫入設定檔的內容（已序列化）與先後序號；可在 EDT 取得、交給背景執行緒寫。 */
+    public static final class Snapshot {
+        final String json;
+        final long seq;
+
+        Snapshot(String json, long seq) {
+            this.json = json;
+            this.seq = seq;
+        }
+    }
+
+    private final java.util.concurrent.atomic.AtomicLong snapshotSeq = new java.util.concurrent.atomic.AtomicLong();
+    private long writtenSeq;
+
+    /** 把設定序列化成要寫的內容（不碰磁碟）；config 為 null 時回 null。 */
+    public Snapshot snapshot(CloudConfig config) {
+        if (config == null) return null;
+        com.google.gson.JsonObject json = com.google.gson.JsonParser.parseString(gson.toJson(config))
+                .getAsJsonObject();
+        json.remove("characterTheme");
+        // #1368 私房相簿與「選一張內建插圖」已移除；舊欄位讀進來就忽略，下次存檔即清掉
+        // （只是不再讀 ~/.sklbaby/album，那個資料夾裡的檔案不會被動到）。
+        // 視窗透明度與自訂背景（#1303）已移除；舊設定檔的這些欄位讀進來就忽略，下次存檔即清掉。
+        return new Snapshot(gson.toJson(json), snapshotSeq.incrementAndGet());
+    }
+
+    /** 寫入設定檔；比已寫入的更舊的快照直接略過（背景寫不會蓋掉之後同步寫的新內容）。可在任何執行緒呼叫。 */
+    public synchronized void write(Snapshot snapshot, Consumer<String> logger) {
+        if (snapshot == null || snapshot.seq <= writtenSeq) return;
         try {
-            com.google.gson.JsonObject json = com.google.gson.JsonParser.parseString(gson.toJson(config))
-                    .getAsJsonObject();
-            json.remove("characterTheme");
-            // #1368 私房相簿與「選一張內建插圖」已移除；舊欄位讀進來就忽略，下次存檔即清掉
-            // （只是不再讀 ~/.sklbaby/album，那個資料夾裡的檔案不會被動到）。
-            // 視窗透明度與自訂背景（#1303）已移除；舊設定檔的這些欄位讀進來就忽略，下次存檔即清掉。
-            Files.writeString(savePath, gson.toJson(json));
+            Files.writeString(savePath, snapshot.json);
+            writtenSeq = snapshot.seq;
         } catch (IOException e) {
             if (logger != null) {
                 logger.accept("[警告] 儲存設定失敗: " + e.getMessage());
