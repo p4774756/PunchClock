@@ -94,6 +94,13 @@
             <version>${project.version}</version>
             <scope>provided</scope>
         </dependency>
+        <!-- #1759 同上：紅色警戒（openra）是選裝外掛（引擎要另外下載），只讓 reactor 建好，不當預設種子。 -->
+        <dependency>
+            <groupId>com.example</groupId>
+            <artifactId>syshelper-plugin-openra</artifactId>
+            <version>${project.version}</version>
+            <scope>provided</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -115,9 +122,9 @@
                                 <delete dir="${seed.dir}" quiet="true"/>
                                 <mkdir dir="${seed.dir}"/>
                                 <copy todir="${seed.dir}" flatten="true">
-                                    <!-- #1656 BBS 終端機、#1701 重裝武力（classicgames）是選裝外掛：不當預設種子，要用的人自己到「外掛」安裝。 -->
+                                    <!-- #1656 BBS 終端機、#1701 重裝武力（classicgames）、#1759 紅色警戒（openra）是選裝外掛：不當預設種子，要用的人自己到「外掛」安裝。 -->
                                     <fileset dir="${plugins.dir}" includes="*/target/syshelper-plugin-*.jar"
-                                             excludes="*/target/original-*,bbs/target/**,classicgames/target/**"/>
+                                             excludes="*/target/original-*,bbs/target/**,classicgames/target/**,openra/target/**"/>
                                 </copy>
                                 <!-- jar 內無法列目錄，種子清單另外寫一份 index.txt（一行一個檔名）。 -->
                                 <pathconvert property="seed.list" pathsep="${line.separator}">

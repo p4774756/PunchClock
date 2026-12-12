@@ -117,5 +117,6 @@ public class PluginCoreReferencesTest {
         assertTrue("白名單項目超過上限 " + MAX_ENTRIES + "：" + allowList().size(), allowList().size() <= MAX_ENTRIES);
     }
 
-    static final int MAX_ENTRIES = 109;
+    // #1759 新增獨立遊戲外掛「紅色警戒」（openra）：只多了每個外掛都有的 CandyButton、UiFonts 兩項。
+    static final int MAX_ENTRIES = 111;
 }
