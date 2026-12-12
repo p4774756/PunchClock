@@ -205,6 +205,8 @@ public final class BbsStore {
     private final Map<String, Deque<Long>> registerLog = new HashMap<>();
     private final Map<String, Account> accounts = new LinkedHashMap<>();
     private final Site site = new Site();
+    /** 已讀紀錄（#1775）：讀者（帳號 canonical 代號，站長為 {@code @sysop}）→ 看板 → 已讀文章編號。 */
+    private final Map<String, Map<String, List<Integer>>> reads = new HashMap<>();
 
     public BbsStore() {
         this(defaultDirectory(), System::currentTimeMillis);
@@ -481,6 +483,9 @@ public final class BbsStore {
             accounts.clear();
             accounts.putAll(backup);
             throw e;
+        }
+        if (reads.remove(c) != null) {
+            saveReads();
         }
     }
 
@@ -818,6 +823,13 @@ public final class BbsStore {
             throw e;
         }
         posts.remove(key(b.name));
+        boolean changed = false;
+        for (Map<String, List<Integer>> m : reads.values()) {
+            changed |= m.remove(key(b.name)) != null;
+        }
+        if (changed) {
+            saveReads();
+        }
         try {
             Files.deleteIfExists(boardFile(b.name));
         } catch (IOException e) {
@@ -977,6 +989,7 @@ public final class BbsStore {
         }
         loadAccounts();
         loadSite();
+        loadReads();
         for (Board b : boards) {
             List<Post> list = new ArrayList<>();
             Path pf = boardFile(b.name);
@@ -1028,6 +1041,98 @@ public final class BbsStore {
         } catch (IOException | RuntimeException e) {
             LOG.warning("BBS 帳號清單讀取失敗：" + e);
         }
+    }
+
+    /** 沒有 read.json（舊版資料）就當全部未讀。 */
+    private void loadReads() {
+        reads.clear();
+        Path file = directory.resolve("read.json");
+        if (!Files.isRegularFile(file)) {
+            return;
+        }
+        try (Reader r = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            Map<String, Map<String, List<Integer>>> m = GSON.fromJson(r,
+                    new TypeToken<Map<String, Map<String, List<Integer>>>>() { }.getType());
+            if (m != null) {
+                for (Map.Entry<String, Map<String, List<Integer>>> e : m.entrySet()) {
+                    if (e.getKey() != null && e.getValue() != null) {
+                        Map<String, List<Integer>> boardsRead = new HashMap<>();
+                        for (Map.Entry<String, List<Integer>> b : e.getValue().entrySet()) {
+                            if (b.getKey() != null && b.getValue() != null) {
+                                List<Integer> ids = new ArrayList<>();
+                                for (Integer i : b.getValue()) {
+                                    if (i != null) {
+                                        ids.add(i);
+                                    }
+                                }
+                                boardsRead.put(key(b.getKey()), ids);
+                            }
+                        }
+                        reads.put(canonical(e.getKey()), boardsRead);
+                    }
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            LOG.warning("BBS 已讀紀錄讀取失敗：" + e);
+        }
+    }
+
+    private void saveReads() {
+        try {
+            write(directory.resolve("read.json"), GSON.toJson(reads));
+        } catch (BbsException e) {
+            LOG.warning("BBS 已讀紀錄儲存失敗：" + e.getMessage());
+        }
+    }
+
+    // ---- 已讀紀錄（#1775） ----
+
+    /** 把文章標成已讀；{@code reader} 為 null 時不記錄。只保留還存在的文章編號。 */
+    public synchronized void markRead(String reader, String board, int id) {
+        if (reader == null || reader.isBlank() || findPost(board, id) == null) {
+            return;
+        }
+        Map<String, List<Integer>> m = reads.computeIfAbsent(canonical(reader), k -> new HashMap<>());
+        List<Integer> ids = m.computeIfAbsent(key(board), k -> new ArrayList<>());
+        if (ids.contains(id)) {
+            return;
+        }
+        ids.add(id);
+        List<Post> list = posts.get(key(board));
+        if (list != null && ids.size() > list.size()) {
+            java.util.Set<Integer> alive = new java.util.HashSet<>();
+            for (Post p : list) {
+                alive.add(p.id);
+            }
+            ids.retainAll(alive);
+        }
+        Collections.sort(ids);
+        saveReads();
+    }
+
+    public synchronized boolean isRead(String reader, String board, int id) {
+        if (reader == null) {
+            return false;
+        }
+        Map<String, List<Integer>> m = reads.get(canonical(reader));
+        List<Integer> ids = m == null ? null : m.get(key(board));
+        return ids != null && ids.contains(id);
+    }
+
+    /** 看板裡有沒有這位讀者還沒讀過的文章。 */
+    public synchronized boolean hasUnread(String reader, String board) {
+        List<Post> list = posts.get(key(board));
+        if (list == null || list.isEmpty()) {
+            return false;
+        }
+        Map<String, List<Integer>> m = reader == null ? null : reads.get(canonical(reader));
+        List<Integer> ids = m == null ? null : m.get(key(board));
+        for (Post p : list) {
+            if (ids == null || !ids.contains(p.id)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** 沒有 site.json（舊版資料）就用預設站名、無公告。 */

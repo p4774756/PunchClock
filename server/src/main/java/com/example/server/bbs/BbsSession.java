@@ -62,7 +62,7 @@ public final class BbsSession {
 
     enum State {
         NICK, REG_ID, REG_NICK, REG_CONFIRM, PASSWORD, BOARDS, POSTS, READ, TITLE, BODY, PUSH_TYPE, PUSH_TEXT,
-        CONFIRM_DELETE, CONFIRM_BOARD_DELETE, CONFIRM_LEAVE, BOARD_NAME, BOARD_TITLE, BOARD_DESC,
+        CONFIRM_DELETE, CONFIRM_BOARD_DELETE, CONFIRM_LEAVE, SEARCH_TITLE, SEARCH_AUTHOR, BOARD_NAME, BOARD_TITLE, BOARD_DESC,
         // 站長管理（#1771）
         ACCOUNTS, CONFIRM_BAN, CONFIRM_ACCOUNT_DELETE, ONLINE, CONFIRM_KICK, PUSH_SELECT, CONFIRM_PUSH_DELETE,
         MOVE_TARGET, SITE_NAME, SITE_ANNOUNCE,
@@ -147,6 +147,11 @@ public final class BbsSession {
     private State composeReturn = State.POSTS;
     /** 修改中的文章編號（#1774），0 表示新文章。 */
     private int editingId;
+    /** 文章列表篩選（#1775）：標題關鍵字或作者代號，null 表示沒有篩選。 */
+    private String filterTitle;
+    private String filterAuthor;
+    /** guest 不寫檔，已讀只記在這條連線（#1775）。 */
+    private final java.util.Set<String> guestRead = new java.util.HashSet<>();
     private String newBoardName;
     private String newBoardTitle;
     private boolean editingBoard;
@@ -332,6 +337,10 @@ public final class BbsSession {
                 break;
             case POSTS:
                 postsKey(k);
+                break;
+            case SEARCH_TITLE:
+            case SEARCH_AUTHOR:
+                searchKey(k);
                 break;
             case READ:
                 readKey(k);
@@ -770,6 +779,8 @@ public final class BbsSession {
         }
         switch (state) {
             case POSTS:
+            case SEARCH_TITLE:
+            case SEARCH_AUTHOR:
             case READ:
             case TITLE:
             case BODY:
@@ -872,12 +883,109 @@ public final class BbsSession {
             return;
         }
         state = State.POSTS;
+        filterTitle = null;
+        filterAuthor = null;
         postList = store.posts(board.name);
         postSel = Math.max(0, postList.size() - 1);
     }
 
+    /** 套用目前的標題／作者篩選（#1775）。 */
+    private List<Post> filtered(List<Post> all) {
+        if (filterTitle == null && filterAuthor == null) {
+            return all;
+        }
+        List<Post> out = new ArrayList<>();
+        for (Post p : all) {
+            if (filterTitle != null && !p.title.toLowerCase(Locale.ROOT).contains(filterTitle.toLowerCase(Locale.ROOT))) {
+                continue;
+            }
+            if (filterAuthor != null && !BbsStore.canonical(p.author).equals(BbsStore.canonical(filterAuthor))) {
+                continue;
+            }
+            out.add(p);
+        }
+        return out;
+    }
+
+    private void searchKey(Key k) {
+        if (k.kind == Kind.ESC) {
+            input.setLength(0);
+            state = State.POSTS;
+            return;
+        }
+        if (k.kind != Kind.ENTER) {
+            lineEdit(k, state == State.SEARCH_TITLE ? 20 : NICK_MAX_WIDTH);
+            return;
+        }
+        String v = BbsText.clean(input.toString(), false).trim();
+        input.setLength(0);
+        boolean byTitle = state == State.SEARCH_TITLE;
+        state = State.POSTS;
+        if (v.isEmpty()) {
+            return;
+        }
+        String oldT = filterTitle;
+        String oldA = filterAuthor;
+        if (byTitle) {
+            filterTitle = v;
+        } else {
+            filterAuthor = v;
+        }
+        List<Post> list = filtered(store.posts(board.name));
+        if (list.isEmpty()) {
+            filterTitle = oldT;
+            filterAuthor = oldA;
+            error(byTitle ? "找不到標題含「" + v + "」的文章" : "找不到作者 " + v + " 的文章");
+            return;
+        }
+        postList = list;
+        postSel = Math.max(0, list.size() - 1);
+        info("篩選出 " + list.size() + " 篇，按 Esc 回到完整列表");
+    }
+
+    private void clearFilter() {
+        filterTitle = null;
+        filterAuthor = null;
+        reloadPosts(postList.isEmpty() ? -1 : postList.get(postSel).id);
+    }
+
+    /** 已讀紀錄的讀者代號：一般帳號用代號、站長用 @sysop，guest 為 null（只記在連線裡）。 */
+    private String readerKey() {
+        if (guest) {
+            return null;
+        }
+        return admin ? "@sysop" : nickname;
+    }
+
+    private void markRead(Post p) {
+        if (guest) {
+            guestRead.add(p.board.toLowerCase(Locale.ROOT) + "/" + p.id);
+        } else {
+            store.markRead(readerKey(), p.board, p.id);
+        }
+    }
+
+    private boolean isUnread(Post p) {
+        if (guest) {
+            return !guestRead.contains(p.board.toLowerCase(Locale.ROOT) + "/" + p.id);
+        }
+        return !store.isRead(readerKey(), p.board, p.id);
+    }
+
+    private boolean boardUnread(Board b) {
+        if (guest) {
+            for (Post p : store.posts(b.name)) {
+                if (isUnread(p)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        return store.hasUnread(readerKey(), b.name);
+    }
+
     private void reloadPosts(int keepId) {
-        postList = store.posts(board.name);
+        postList = filtered(store.posts(board.name));
         postSel = clamp(postSel, postList.size());
         for (int i = 0; i < postList.size(); i++) {
             if (postList.get(i).id == keepId) {
@@ -906,6 +1014,17 @@ public final class BbsSession {
             }
         } else if (k.kind == Kind.LEFT || k.isChar('q')) {
             enterBoards();
+        } else if (k.kind == Kind.ESC) {
+            if (filterTitle != null || filterAuthor != null) {
+                clearFilter();
+                info("已清除篩選");
+            }
+        } else if (k.isChar('/')) {
+            input.setLength(0);
+            state = State.SEARCH_TITLE;
+        } else if (k.isChar('a')) {
+            input.setLength(0);
+            state = State.SEARCH_AUTHOR;
         } else if (k.isCtrl('p')) {
             startCompose(null);
         } else if ((k.isChar('r') || k.isChar('y')) && n > 0) {
@@ -962,6 +1081,7 @@ public final class BbsSession {
         }
         state = State.READ;
         readTop = 0;
+        markRead(reading);
     }
 
     private void readKey(Key k) {
@@ -1431,6 +1551,9 @@ public final class BbsSession {
         }
         try {
             Post p = store.addPost(board.name, nickname, draftTitle, body.toString(), rateKey(), admin);
+            markRead(p);
+            filterTitle = null;
+            filterAuthor = null;
             editor = newBodyEditor();
             reloadPosts(p.id);
             state = State.POSTS;
@@ -1832,6 +1955,8 @@ public final class BbsSession {
                 break;
             case POSTS:
             case CONFIRM_DELETE:
+            case SEARCH_TITLE:
+            case SEARCH_AUTHOR:
                 cursor = renderPosts(lines);
                 break;
             case READ:
@@ -1897,6 +2022,8 @@ public final class BbsSession {
                 break;
             case POSTS:
             case CONFIRM_DELETE:
+            case SEARCH_TITLE:
+            case SEARCH_AUTHOR:
             case MOVE_TARGET:
                 place = b + " 看板";
                 break;
@@ -2049,7 +2176,8 @@ public final class BbsSession {
             boolean sel = idx == boardSel;
             StringBuilder sb = new StringBuilder();
             sb.append(sel ? sgr("1;33") + "  >" + RESET : "   ");
-            sb.append(BbsText.padLeft(String.valueOf(idx + 1), 4)).append("  ");
+            sb.append(BbsText.padLeft(String.valueOf(idx + 1), 4)).append(' ');
+            sb.append(boardUnread(b) ? sgr("1;33") + "+" + RESET : " ");
             sb.append(sel ? sgr("1;37") : sgr("37")).append(BbsText.pad(b.name, 14)).append(RESET);
             sb.append(sgr("32")).append(BbsText.pad(b.title, 10)).append(RESET);
             String tags = (b.readonly ? "[唯讀]" : "") + (b.hidden ? "[隱藏]" : "");
@@ -2091,12 +2219,16 @@ public final class BbsSession {
         return cursor;
     }
 
+    /**
+     * 推文淨數（#1775）：1～9 亮綠、10～99 亮紅、100 以上亮紅「爆」；
+     * 負數暗灰（-1～-9 顯示 -N、-10 以下 X1～X9、-100 以下 XX）；0 留白。固定 2 格。
+     */
     static String badge(int score) {
         if (score >= 100) {
             return sgr("1;31") + "爆" + RESET;
         }
         if (score >= 10) {
-            return sgr("1;33") + score + RESET;
+            return sgr("1;31") + score + RESET;
         }
         if (score > 0) {
             return sgr("1;32") + " " + score + RESET;
@@ -2106,6 +2238,9 @@ public final class BbsSession {
         }
         if (score <= -10) {
             return sgr("1;30") + "X" + (-score / 10) + RESET;
+        }
+        if (score < 0) {
+            return sgr("1;30") + score + RESET;
         }
         return "  ";
     }
@@ -2133,7 +2268,7 @@ public final class BbsSession {
             StringBuilder sb = new StringBuilder();
             sb.append(sel ? sgr("1;33") + "  >" + RESET : "   ");
             sb.append(p.pinned ? sgr("1;33") + "  ★" + RESET : BbsText.padLeft(String.valueOf(p.id), 5).substring(1));
-            sb.append(' ').append(badge(p.score())).append(' ');
+            sb.append(isUnread(p) ? sgr("1;33") + "+" + RESET : " ").append(badge(p.score())).append(' ');
             sb.append(MD.format(Instant.ofEpochMilli(p.createdAt))).append(' ');
             sb.append(BbsText.pad(p.author, 13));
             String title = p.title;
@@ -2149,7 +2284,12 @@ public final class BbsSession {
         }
         // 列表用「>」標示目前項目，不顯示游標（只有輸入時才顯示）
         int[] cursor = null;
-        if (state == State.CONFIRM_DELETE) {
+        if (state == State.SEARCH_TITLE || state == State.SEARCH_AUTHOR) {
+            String label = state == State.SEARCH_TITLE ? " 搜尋標題關鍵字（Esc 取消）：" : " 搜尋作者代號（Esc 取消）：";
+            l[22] = sgr("1;33") + label + RESET + sgr("1;37;44")
+                    + BbsText.pad(input.toString(), state == State.SEARCH_TITLE ? 20 : NICK_MAX_WIDTH) + RESET;
+            cursor = new int[] {22, BbsText.width(label) + BbsText.width(input.toString())};
+        } else if (state == State.CONFIRM_DELETE) {
             String q = " 確定要刪除這篇文章嗎？(y/N) ";
             l[22] = sgr("1;31") + q + RESET;
             cursor = new int[] {22, BbsText.width(q)};
@@ -2167,7 +2307,12 @@ public final class BbsSession {
                 l[22] = " " + m;
             }
         }
-        l[23] = statusBar(" 文章列表　共 " + n + " 篇");
+        String filter = filterTitle != null ? "標題含「" + filterTitle + "」" : "";
+        if (filterAuthor != null) {
+            filter += (filter.isEmpty() ? "" : "、") + "作者 " + filterAuthor;
+        }
+        l[23] = statusBar(filter.isEmpty() ? " 共 " + n + " 篇 [/]搜標題 [a]搜作者 [+]未讀"
+                : " 篩選：" + BbsText.truncate(filter, 24) + " " + n + " 篇 [Esc]清除");
         return cursor;
     }
 
