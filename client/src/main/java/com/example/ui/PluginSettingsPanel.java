@@ -50,6 +50,7 @@ public final class PluginSettingsPanel extends JPanel {
     private final Map<String, Long> externalSizes = new LinkedHashMap<>();
     private final Map<String, CandyButton> removeButtons = new LinkedHashMap<>();
     private final Map<String, CandyButton> relaunchButtons = new LinkedHashMap<>();
+    private final Map<String, CandyButton> moreButtons = new LinkedHashMap<>();
     private final CandyButton noteRelaunch = new CandyButton(RELAUNCH_LABEL, CandyButton.Variant.SECONDARY,
             CandyButton.Size.COMPACT);
     private Runnable onRelaunch = () -> { };
@@ -60,12 +61,22 @@ public final class PluginSettingsPanel extends JPanel {
     private final java.util.Set<String> pendingRemoval = new java.util.HashSet<>();
     /** 回傳 true 代表成功排定（或取消）移除。 */
     private java.util.function.BiPredicate<String, Boolean> onRemove = (id, remove) -> false;
-    /** 頁尾說明：取消勾選的實際效果（#1368 改寫）。 */
+    /** 原頁尾說明（#1368）；#1750 起拆成下面三段，放在對應控制項的 tooltip，頁面不再常駐整段文字。 */
     static final String FOOTER = "取消勾選只隱藏分頁，背景功能照常；官方外掛按「移除」只刪 jar，可「下載安裝」裝回；自製外掛需先「安裝」後才會載入。";
+    static final String TOGGLE_TIP = "取消勾選只隱藏分頁，背景功能照常";
+    static final String REMOVE_TIP = "重新啟動後刪掉這個外掛；官方外掛之後可再「下載安裝」裝回";
+    static final String INSTALL_TIP = "自製外掛需先「安裝」後才會載入";
+    static final String DOWNLOAD_TIP = "下載官方外掛並立即載入";
+    /** #1750 每列較少用的動作（移除／復原）收進這個「⋯」選單。 */
+    static final String MORE_LABEL = "⋯";
+    static final String MORE_TIP = "更多動作";
+    /** #1750 每列統一的狀態標籤。 */
+    static final String STATUS_INSTALLED = "已安裝";
+    static final String STATUS_STAGED = "已下載，重啟後生效";
     static final String RELAUNCH_LABEL = "立即重啟";
     static final String REMOVE_LABEL = "移除";
     static final String UNDO_REMOVE_LABEL = "復原";
-    static final String REMOVE_PENDING = "重開後移除";
+    static final String REMOVE_PENDING = "重啟後移除";
     static final String STATUS_REMOVED = "已移除";
     static final String STATUS_DISCOVERED = "發現新外掛";
     static final String DOWNLOAD_LABEL = "下載安裝";
@@ -204,9 +215,6 @@ public final class PluginSettingsPanel extends JPanel {
         center.add(rows, BorderLayout.CENTER);
         add(center, BorderLayout.CENTER);
 
-        JLabel footer = new CompactShellPanels.WrappingLabel(FOOTER).trackWidth();
-        footer.setFont(mainFont);
-        footer.setForeground(NightTheme.MUTED);
         // #1361 外掛載入略過、外掛更新已下載等安靜提示；沒有時整列隱藏。
         notes.setFont(mainFont);
         notes.setForeground(NightTheme.MUTED);
@@ -215,6 +223,7 @@ public final class PluginSettingsPanel extends JPanel {
         noteRelaunch.setFocusable(false);
         noteRelaunch.setVisible(false);
         noteRelaunch.setName("pluginRelaunchNote");
+        noteRelaunch.setToolTipText("有待套用的外掛更新或移除，重新啟動 SysHelper 後生效");
         noteRelaunch.addActionListener(e -> onRelaunch.run());
         JPanel noteRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
         noteRow.setOpaque(false);
@@ -224,9 +233,7 @@ public final class PluginSettingsPanel extends JPanel {
         south.setOpaque(false);
         south.setLayout(new BoxLayout(south, BoxLayout.Y_AXIS));
         noteRow.setAlignmentX(LEFT_ALIGNMENT);
-        footer.setAlignmentX(LEFT_ALIGNMENT);
         south.add(noteRow);
-        south.add(footer);
         add(south, BorderLayout.SOUTH);
         showEmpty();
     }
@@ -283,6 +290,7 @@ public final class PluginSettingsPanel extends JPanel {
         versionLabels.clear();
         removeButtons.clear();
         relaunchButtons.clear();
+        moreButtons.clear();
         updateButtons.clear();
         downloadButtons.clear();
         updateNoteLabels.clear();
@@ -765,9 +773,14 @@ public final class PluginSettingsPanel extends JPanel {
             boolean external = externalVersions.containsKey(e.getKey());
             e.getValue().setVisible(external);
             e.getValue().setText(pendingRemoval.contains(e.getKey()) ? UNDO_REMOVE_LABEL : REMOVE_LABEL);
+            CandyButton more = moreButtons.get(e.getKey());
+            if (more != null) {
+                more.setVisible(external);
+            }
         }
+        // #1750 「立即重啟」只在頁面上方固定一顆（noteRelaunch），列上不再各自出現
         for (Map.Entry<String, CandyButton> e : relaunchButtons.entrySet()) {
-            e.getValue().setVisible(pendingRemoval.contains(e.getKey()));
+            e.getValue().setVisible(false);
         }
         lastNameCol = lastStatusCol = lastButtonCol = -1;
         alignColumnSizes(true);
@@ -801,10 +814,19 @@ public final class PluginSettingsPanel extends JPanel {
         if (backgroundIds.contains(id)) {
             text.append(" · 背景執行");
         }
-        if (pendingRemoval.contains(id)) {
-            text.append(" · ").append(REMOVE_PENDING);
-        }
+        text.append(" · ").append(stateTag(id));
         return text.toString();
+    }
+
+    /** #1750 每列統一的狀態：重啟後移除 ＞ 已下載，重啟後生效 ＞ 已安裝。 */
+    String stateTag(String id) {
+        if (pendingRemoval.contains(id)) {
+            return REMOVE_PENDING;
+        }
+        if (pendingRestartRows.containsKey(id)) {
+            return STATUS_STAGED;
+        }
+        return STATUS_INSTALLED;
     }
 
     private void toggleRemoval(String id) {
@@ -851,6 +873,7 @@ public final class PluginSettingsPanel extends JPanel {
         pendingNote = summary == null ? "" : summary.trim();
         showNote();
         refreshPendingRows();
+        refreshVersionLabels();
         revalidate();
         repaint();
     }
@@ -971,7 +994,8 @@ public final class PluginSettingsPanel extends JPanel {
             box.setFont(boldFont);
             box.setOpaque(false);
             box.getAccessibleContext().setAccessibleName("啟用外掛 " + name);
-            box.setToolTipText(description == null || description.isBlank() ? name : description);
+            box.setToolTipText((description == null || description.isBlank() ? name : description)
+                    + "（" + TOGGLE_TIP + "）");
             box.addActionListener(e -> {
                 setPinEnabled(id, box.isSelected());
                 onToggle.accept(id, box.isSelected());
@@ -985,12 +1009,13 @@ public final class PluginSettingsPanel extends JPanel {
         remove.setFont(UiFonts.chinesePlain(11));
         remove.setFocusable(false);
         remove.setName("pluginRemove-" + id);
-        remove.setToolTipText("重新開啟後刪掉這個外掛（不會再自動裝回）；再按一次可復原");
+        remove.setToolTipText(REMOVE_TIP);
         remove.addActionListener(e -> toggleRemoval(id));
         remove.setVisible(externalVersions.containsKey(id));
         removeButtons.put(id, remove);
         CandyButton pin = background ? null : pinButton(id, name, toggle == null || toggle.isSelected());
-        JPanel buttonCell = buildButtonCell(id, updateButton(id), pin, remove, relaunchButton(id));
+        relaunchButton(id);
+        JPanel buttonCell = buildButtonCell(id, updateButton(id), pin, moreButton(id, name));
 
         return finishRow(id, nameCell, versionText(id), buttonCell, description);
     }
@@ -1081,24 +1106,27 @@ public final class PluginSettingsPanel extends JPanel {
                 || row.kind == PluginCatalog.RowKind.OFFICIAL_AVAILABLE) {
             CandyButton download = actionButton(DOWNLOAD_LABEL, () -> beginDownload(id));
             download.setName("pluginDownload-" + id);
+            download.setToolTipText(DOWNLOAD_TIP);
             downloadButtons.put(id, download);
             applyDownloadState(id);
             buttonCell = buildButtonCell(id, download);
         } else if (row.kind == PluginCatalog.RowKind.DISCOVERED_NEW
                 || row.kind == PluginCatalog.RowKind.DISCOVERED_SKIPPED) {
-            buttonCell = buildButtonCell(id,
-                    actionButton(INSTALL_LABEL, () -> onInstall.accept(id)),
-                    actionButton(SKIP_LABEL, () -> onSkip.accept(id)));
+            CandyButton install = actionButton(INSTALL_LABEL, () -> onInstall.accept(id));
+            install.setToolTipText(INSTALL_TIP);
+            buttonCell = buildButtonCell(id, install, actionButton(SKIP_LABEL, () -> onSkip.accept(id)));
         } else if (row.kind == PluginCatalog.RowKind.ACTIVE && plugin == null && row.jarSize != null) {
             CandyButton remove = new CandyButton(REMOVE_LABEL, CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
             remove.setFont(UiFonts.chinesePlain(11));
             remove.setFocusable(false);
             remove.setName("pluginRemove-" + id);
+            remove.setToolTipText(REMOVE_TIP);
             remove.addActionListener(e -> toggleRemoval(id));
             removeButtons.put(id, remove);
             externalVersions.put(id, row.version);
             externalSizes.put(id, row.jarSize);
-            buttonCell = buildButtonCell(id, updateButton(id), remove, relaunchButton(id));
+            relaunchButton(id);
+            buttonCell = buildButtonCell(id, updateButton(id), moreButton(id, name));
         } else {
             buttonCell = buildButtonCell(id);
         }
@@ -1357,6 +1385,52 @@ public final class PluginSettingsPanel extends JPanel {
             }
         }
         return out;
+    }
+
+    /**
+     * #1750 列上的「⋯」：點開小選單放「移除」或「復原」。真正的動作仍由 {@link #removeButtonFor} 那顆按鈕執行
+     * （不放進版面，只當動作與狀態的來源），選單項目文字跟它同步。
+     */
+    private CandyButton moreButton(String id, String name) {
+        CandyButton more = new CandyButton(MORE_LABEL, CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
+        more.setFont(UiFonts.chinesePlain(11));
+        more.setFocusable(false);
+        more.setName("pluginMore-" + id);
+        more.setToolTipText(MORE_TIP);
+        more.getAccessibleContext().setAccessibleName(MORE_TIP + " " + name);
+        more.setVisible(externalVersions.containsKey(id));
+        more.addActionListener(e -> {
+            if (java.awt.GraphicsEnvironment.isHeadless() || !more.isShowing()) {
+                return;
+            }
+            moreMenuFor(id).show(more, 0, more.getHeight());
+        });
+        moreButtons.put(id, more);
+        return more;
+    }
+
+    /** 這一列「⋯」選單的內容（測試也用它驗證文字）。 */
+    javax.swing.JPopupMenu moreMenuFor(String id) {
+        javax.swing.JPopupMenu menu = new javax.swing.JPopupMenu();
+        boolean pending = pendingRemoval.contains(id);
+        javax.swing.JMenuItem item = new javax.swing.JMenuItem(pending ? UNDO_REMOVE_LABEL : REMOVE_LABEL);
+        item.setFont(UiFonts.chinesePlain(12));
+        item.setName("pluginMoreRemove-" + id);
+        item.setToolTipText(pending ? "取消排定的移除" : REMOVE_TIP);
+        item.addActionListener(e -> {
+            CandyButton remove = removeButtons.get(id);
+            if (remove != null) {
+                remove.doClick();
+            } else {
+                toggleRemoval(id);
+            }
+        });
+        menu.add(item);
+        return menu;
+    }
+
+    public CandyButton moreButtonFor(String id) {
+        return moreButtons.get(id);
     }
 
     private CandyButton relaunchButton(String id) {

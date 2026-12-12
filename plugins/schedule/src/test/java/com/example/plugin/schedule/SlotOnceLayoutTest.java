@@ -49,14 +49,14 @@ public class SlotOnceLayoutTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
 
-    private static final class Built {
+    static final class Built {
         JPanel tab;
         PanelFactory.SlotPanelRefs refs;
         SlotController controller;
         SchedulerService scheduler;
     }
 
-    private Built build(boolean once) throws Exception {
+    Built build(boolean once) throws Exception {
         Built b = new Built();
         Path dir = tmp.newFolder().toPath();
         b.refs = new PanelFactory.SlotPanelRefs();
