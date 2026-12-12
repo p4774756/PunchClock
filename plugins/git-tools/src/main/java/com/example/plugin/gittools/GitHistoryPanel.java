@@ -1,5 +1,7 @@
 package com.example.plugin.gittools;
 
+import com.example.plugin.ui.StateColors;
+
 import com.example.ui.CandyButton;
 import com.example.ui.CandyTheme;
 import com.example.ui.UiFonts;
@@ -409,9 +411,9 @@ public final class GitHistoryPanel extends JPanel {
             setOpaque(true);
             setBackground(bg);
             tag.setText(value[0]);
-            tag.setForeground(Contrast.ensure(tagColor(value[0]), bg));
+            tag.setForeground(StateColors.ensureContrast(tagColor(value[0]), bg, StateColors.MIN_CONTRAST));
             path.setText(value[1]);
-            path.setForeground(Contrast.ensure(fg, bg));
+            path.setForeground(StateColors.ensureContrast(fg, bg, StateColors.MIN_CONTRAST));
             return this;
         }
 

@@ -1,5 +1,7 @@
 package com.example.plugin.gittools;
 
+import com.example.plugin.ui.StateColors;
+
 import com.example.ui.CandyTheme;
 
 import javax.swing.BorderFactory;
@@ -138,7 +140,7 @@ final class OutputPane extends JPanel {
         lastLine.setToolTipText(line.isEmpty() ? null : "<html>" + GitPanel.escapeHtml(line) + "</html>");
         boolean failed = looksFailed(line);
         Color bg = header.getBackground();
-        lastLine.setForeground(Contrast.ensure(failed ? new Color(0xA0, 0x10, 0x10) : CandyTheme.INK, bg));
+        lastLine.setForeground(StateColors.ensureContrast(failed ? new Color(0xA0, 0x10, 0x10) : CandyTheme.INK, bg, StateColors.MIN_CONTRAST));
         if (expanded) {
             log.setCaretPosition(log.getDocument().getLength());
         }

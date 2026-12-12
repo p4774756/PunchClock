@@ -118,7 +118,7 @@ public class Issue1571Test {
         assertNull(MavenPanel.colorOf("[INFO] Building demo 1.0"));
         java.awt.Color white = java.awt.Color.WHITE;
         for (java.awt.Color c : new java.awt.Color[] {MavenPanel.ERROR_FG, MavenPanel.WARN_FG, MavenPanel.SUCCESS_FG}) {
-            assertTrue(Contrast.ratio(c, white) >= Contrast.MIN);
+            assertTrue(com.example.plugin.ui.StateColors.contrast(c, white) >= com.example.plugin.ui.StateColors.MIN_CONTRAST);
         }
         DefaultStyledDocument doc = new DefaultStyledDocument();
         for (int i = 0; i < MavenPanel.MAX_LINES + 300; i++) {

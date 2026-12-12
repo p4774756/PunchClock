@@ -141,6 +141,58 @@ public class PluginManagerTest {
     }
 
     @Test
+    public void linkageErrorsFromNonEssentialPluginsAreIsolated() {
+        FakePlugin badPanel = new FakePlugin("link-panel", 100);
+        badPanel.failPanel = true;
+        badPanel.linkage = true;
+        FakePlugin badStart = new FakePlugin("link-start", 200);
+        badStart.failStart = true;
+        badStart.linkage = true;
+        FakePlugin badStop = new FakePlugin("link-stop", 300);
+        badStop.failStop = true;
+        badStop.linkage = true;
+        FakePlugin good = new FakePlugin("good", 400);
+        for (FakePlugin p : Arrays.asList(badPanel, badStart, badStop, good)) {
+            manager.register(p);
+        }
+
+        List<PluginTabs.Entry> tabs = manager.createTabs(context);
+        manager.startAll(context);
+        events.clear();
+        manager.stopAll();
+
+        assertEquals(Arrays.asList("link-start", "link-stop", "good"),
+                tabs.stream().map(PluginTabs.Entry::id).collect(Collectors.toList()));
+        assertEquals(Arrays.asList("good:stop", "link-stop:stop"), events);
+        assertEquals(3, logs.size());
+        assertTrue(logs.stream().allMatch(l -> l.contains("NoSuchMethodError")));
+
+        // 執行中安裝後啟動（startIfNeeded）同樣隔離
+        PluginManager hot = new PluginManager(logs::add);
+        FakePlugin hotBad = new FakePlugin("link-hot", 100);
+        hotBad.failStart = true;
+        hotBad.linkage = true;
+        hot.register(hotBad);
+        hot.startIfNeeded(context, "link-hot");
+        assertTrue(logs.get(logs.size() - 1).contains("link-hot"));
+    }
+
+    @Test
+    public void essentialLinkageErrorsPropagate() {
+        FakePlugin core = new FakePlugin("core-link", 100);
+        core.essential = true;
+        core.failStart = true;
+        core.linkage = true;
+        manager.register(core);
+        try {
+            manager.startAll(context);
+            fail("essential plugin LinkageError must propagate");
+        } catch (NoSuchMethodError expected) {
+            assertTrue(expected.getMessage().contains("core-link"));
+        }
+    }
+
+    @Test
     public void essentialFailuresPropagate() {
         FakePlugin core = new FakePlugin("core", 100);
         core.essential = true;
@@ -190,6 +242,8 @@ public class PluginManagerTest {
         boolean failPanel;
         boolean failStart;
         boolean failStop;
+        /** #1747 失敗時改丟 LinkageError（模擬外掛用到主程式沒有的方法或類別）。 */
+        boolean linkage;
 
         FakePlugin(String id, int order) {
             this.id = id;
@@ -234,6 +288,9 @@ public class PluginManagerTest {
         @Override
         public JComponent createPanel(PluginContext ctx) {
             if (failPanel) {
+                if (linkage) {
+                    throw new NoSuchMethodError("panel " + id);
+                }
                 throw new IllegalStateException("panel " + id);
             }
             events.add(id + ":panel");
@@ -243,6 +300,9 @@ public class PluginManagerTest {
         @Override
         public void onStart(PluginContext ctx) {
             if (failStart) {
+                if (linkage) {
+                    throw new NoSuchMethodError("start " + id);
+                }
                 throw new IllegalStateException("start " + id);
             }
             events.add(id + ":start");
@@ -252,6 +312,9 @@ public class PluginManagerTest {
         public void onStop() {
             events.add(id + ":stop");
             if (failStop) {
+                if (linkage) {
+                    throw new NoSuchMethodError("stop " + id);
+                }
                 throw new IllegalStateException("stop " + id);
             }
         }

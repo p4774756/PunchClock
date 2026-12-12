@@ -1,5 +1,7 @@
 package com.example.plugin.gittools;
 
+import com.example.plugin.ui.StateColors;
+
 import com.example.ui.CandyButton;
 import com.example.ui.CandyTheme;
 import com.example.ui.UiFonts;
@@ -345,9 +347,9 @@ final class StashPanel extends JPanel {
             msg.setText(v.message);
             String when = v.time <= 0 ? "" : new SimpleDateFormat("yyyy-MM-dd  HH:mm").format(new Date(v.time * 1000L));
             meta.setText((v.branch.isEmpty() ? "" : "〔" + v.branch + "〕　") + when);
-            ref.setForeground(Contrast.ensure(fg, bg));
-            msg.setForeground(Contrast.ensure(fg, bg));
-            meta.setForeground(Contrast.ensure(selected ? fg : CandyTheme.MUTED, bg));
+            ref.setForeground(StateColors.ensureContrast(fg, bg, StateColors.MIN_CONTRAST));
+            msg.setForeground(StateColors.ensureContrast(fg, bg, StateColors.MIN_CONTRAST));
+            meta.setForeground(StateColors.ensureContrast(selected ? fg : CandyTheme.MUTED, bg, StateColors.MIN_CONTRAST));
             setToolTipText(v.ref + "　" + v.message + (v.branch.isEmpty() ? "" : "　（" + v.branch + "）"));
             return this;
         }

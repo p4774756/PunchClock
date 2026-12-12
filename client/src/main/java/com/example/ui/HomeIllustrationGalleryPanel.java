@@ -1,5 +1,7 @@
 package com.example.ui;
 
+import com.example.plugin.ui.WrapLayout;
+
 import com.example.service.HomeIllustrationLibrary;
 
 import javax.swing.BorderFactory;

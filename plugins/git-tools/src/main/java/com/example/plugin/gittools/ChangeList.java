@@ -1,5 +1,7 @@
 package com.example.plugin.gittools;
 
+import com.example.plugin.ui.StateColors;
+
 import com.example.ui.CandyTheme;
 import com.example.ui.UiFonts;
 
@@ -203,9 +205,9 @@ final class ChangeList extends JList<GitStatus.Change> {
             box.setSelected(cl.isChecked(value));
             box.setBackground(bg);
             tag.setText(value.label());
-            tag.setForeground(Contrast.ensure(stateColor(value), bg));
+            tag.setForeground(StateColors.ensureContrast(stateColor(value), bg, StateColors.MIN_CONTRAST));
             path.setText(value.renamed() ? value.oldPath() + " → " + value.newPath() : value.newPath());
-            path.setForeground(Contrast.ensure(fg, bg));
+            path.setForeground(StateColors.ensureContrast(fg, bg, StateColors.MIN_CONTRAST));
             setToolTipText(value.label() + "：" + path.getText());
             Font f = list.getFont();
             if (f != null) {
