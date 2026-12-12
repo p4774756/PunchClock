@@ -36,6 +36,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
 
 /**
@@ -65,6 +66,7 @@ public final class GitHistoryPanel extends JPanel {
         return t;
     });
     private final JCheckBox onlyCurrent = new JCheckBox(ONLY_CURRENT_LABEL);
+    private volatile boolean stopped;
     private final CandyButton reload;
     private final JLabel status = new JLabel(" ");
     private final HistoryModel model = new HistoryModel();
@@ -253,6 +255,9 @@ public final class GitHistoryPanel extends JPanel {
     }
 
     private void loadPage() {
+        if (stopped) {
+            return;
+        }
         final int gen = generation;
         final Path d = dir;
         final boolean all = !onlyCurrent.isSelected();
@@ -260,7 +265,7 @@ public final class GitHistoryPanel extends JPanel {
         final GitGraph g = graph;
         loading = true;
         status.setText(LOADING_TEXT);
-        worker.submit(() -> {
+        runBackground(() -> {
             try {
                 List<GitCommit> page = git.log(d, all, skip, PAGE);
                 List<GitGraph.Row> rows = g.addAll(page);
@@ -304,7 +309,7 @@ public final class GitHistoryPanel extends JPanel {
     private void showDetail() {
         GitCommit c = selected();
         fill.setEnabled(c != null);
-        if (c == null || dir == null) {
+        if (c == null || dir == null || stopped) {
             return;
         }
         final int dg = ++detailGeneration;
@@ -313,7 +318,7 @@ public final class GitHistoryPanel extends JPanel {
         fileModel.clear();
         detailHash = null;
         diffView.setMessage(LOADING_TEXT);
-        worker.submit(() -> {
+        runBackground(() -> {
             String text;
             GitService.CommitDetail det = null;
             try {
@@ -352,13 +357,13 @@ public final class GitHistoryPanel extends JPanel {
         final int gen = ++fileDiffGeneration;
         final String hash = detailHash;
         final Path d = dir;
-        if (f == null || hash == null || d == null) {
+        if (f == null || hash == null || d == null || stopped) {
             return;
         }
         String oldPath = f.length >= 4 ? f[2] : f[1];
         String newPath = f.length >= 4 ? f[3] : f[1];
         diffView.setMessage(newPath + "　" + LOADING_TEXT);
-        worker.submit(() -> {
+        runBackground(() -> {
             GitDiff diff = null;
             String err = null;
             try {
@@ -451,8 +456,25 @@ public final class GitHistoryPanel extends JPanel {
         return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date(sec * 1000L));
     }
 
+    /**
+     * 關閉背景執行緒。之後才被觸發的載入（UI 事件、背景任務尾端排的後續工作）一律安靜略過，
+     * 不會因為 executor 已關而拋 RejectedExecutionException。
+     */
     public void stop() {
+        stopped = true;
         worker.shutdownNow();
+    }
+
+    /** 提交背景工作；已 stop() 或 executor 已關閉就略過（關閉競態不該丟例外）。 */
+    private void runBackground(Runnable task) {
+        if (stopped) {
+            return;
+        }
+        try {
+            worker.submit(task);
+        } catch (RejectedExecutionException closed) {
+            // stop() 剛好在檢查之後執行：視同已關閉，什麼都不做
+        }
     }
 
     // ---- 測試用 ----
