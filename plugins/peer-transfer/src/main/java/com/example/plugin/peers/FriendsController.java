@@ -1115,16 +1115,13 @@ final class FriendsController {
     }
 
     private void choosePeerAvatar() {
-        JFileChooser chooser = UiFonts.fileChooser();
-        chooser.setDialogTitle("選擇大頭照");
-        chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
-                "圖片檔 (JPG / PNG / GIF)", "jpg", "jpeg", "png", "gif"));
-        int result = UiFonts.showOpenDialog(chooser, host.window());
-        if (result != JFileChooser.APPROVE_OPTION || chooser.getSelectedFile() == null) {
+        // 系統原生選檔視窗：Finder／檔案總管自帶縮圖預覽，也沒有 Swing 選檔面板的表頭 key 問題
+        java.io.File picked = NativeImagePicker.pick(host.window(), "選擇大頭照", null);
+        if (picked == null) {
             return;
         }
         try {
-            String encoded = PeerAvatar.importImage(chooser.getSelectedFile().toPath(), avatarFile());
+            String encoded = PeerAvatar.importImage(picked.toPath(), avatarFile());
             heartbeatService.setAvatarEncoded(encoded);
             if (config() != null) {
                 config().customAvatar = true;

@@ -20,7 +20,7 @@
         <syshelper.plugin.category>tools</syshelper.plugin.category>
         <syshelper.plugin.class>com.example.plugin.schedule.SchedulePlugin</syshelper.plugin.class>
         <syshelper.plugin.apiVersion>3</syshelper.plugin.apiVersion>
-        <syshelper.plugin.version>1.2.0</syshelper.plugin.version>
+        <syshelper.plugin.version>1.2.1</syshelper.plugin.version>
     </properties>
 
     <dependencies>

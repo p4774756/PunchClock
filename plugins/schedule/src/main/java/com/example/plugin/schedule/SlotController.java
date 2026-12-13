@@ -68,6 +68,9 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
     private JComboBox<String> modeCombo;
     private JLabel dateLabel;
     private JTextField dateField;
+    /** 單次日期旁的小日曆鈕與目前開著的月曆浮層（沒開就是 null）。 */
+    private JButton calendarButton;
+    private MiniCalendarPopup calendarPopup;
     private CompactShellPanels.WrappingLabel onceHint;
     private boolean suppressOnceUi;
 
@@ -121,6 +124,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
 
     public void bindUi() {
         bindSlotCard(slotRefs.workIn, WorkSlot.Kind.WORK_IN);
+        installCompactSharedRow();
         installOnceControls(slotRefs.workIn);
         bindSharedSettingsListeners();
         slotRefs.executeNowButton.addActionListener(e -> executeNowShared());
@@ -433,6 +437,10 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         if (modeCombo != null) {
             modeCombo.setEnabled(editable);
             dateField.setEnabled(editable);
+            calendarButton.setEnabled(editable);
+            if (!editable) {
+                closeCalendar();
+            }
         }
     }
 
@@ -1231,6 +1239,14 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         return onceHint;
     }
 
+    JButton calendarButtonForTests() {
+        return calendarButton;
+    }
+
+    MiniCalendarPopup calendarPopupForTests() {
+        return calendarPopup;
+    }
+
     // ==================== #1717 單次模式 ====================
 
     private LocalDateTime now() {
@@ -1289,6 +1305,9 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         dateGroup.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 12, 0, 0));
         dateGroup.add(dateLabel);
         dateGroup.add(dateField);
+        calendarButton = createCalendarButton();
+        dateGroup.add(javax.swing.Box.createHorizontalStrut(4));
+        dateGroup.add(calendarButton);
         // 隱藏日期欄位時整組一起收起來，所以顯示開關綁在整組上
         dateLabel.putClientProperty("once.group", dateGroup);
         JPanel onceRow = PanelFactory.wrapFlowRow(0, 2, modeGroup, dateGroup);
@@ -1326,6 +1345,17 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
                 onDateEdited(false);
             }
         });
+        calendarButton.addActionListener(e -> toggleCalendar());
+        // 點日期欄也會彈出月曆；仍可直接打字（月曆不搶鍵盤焦點）
+        dateField.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mousePressed(java.awt.event.MouseEvent e) {
+                if (dateField.isEnabled() && SwingUtilities.isLeftMouseButton(e)
+                        && (calendarPopup == null || !calendarPopup.isVisible())) {
+                    openCalendar();
+                }
+            }
+        });
         dateField.addFocusListener(new FocusAdapter() {
             @Override
             public void focusLost(FocusEvent e) {
@@ -1336,6 +1366,166 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         });
         applyOnceToUi();
         syncSlotEditorsEnabled(refs);
+    }
+
+    private JButton createCalendarButton() {
+        CandyButton b = new CandyButton("", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
+        b.setIcon(new CalendarIcon());
+        b.setToolTipText("用小月曆選日期");
+        b.setFocusable(false);
+        java.awt.Dimension size = new java.awt.Dimension(32, dateField.getPreferredSize().height);
+        b.setPreferredSize(size);
+        b.setMinimumSize(size);
+        b.setMaximumSize(size);
+        return b;
+    }
+
+    private void toggleCalendar() {
+        if (calendarPopup != null && calendarPopup.isVisible()) {
+            closeCalendar();
+        } else {
+            openCalendar();
+        }
+    }
+
+    /** 開月曆：目前欄位的日期當選中；格式不對就以今天為準。 */
+    void openCalendar() {
+        if (dateField == null || !dateField.isEnabled()) {
+            return;
+        }
+        closeCalendar();
+        LocalDate selected = SlotOnce.parseDate(dateField.getText());
+        calendarPopup = new MiniCalendarPopup(selected, now().toLocalDate(), this::onCalendarPicked);
+        if (dateField.isShowing()) {
+            calendarPopup.showBelow(dateField);
+        }
+    }
+
+    private void closeCalendar() {
+        if (calendarPopup != null) {
+            calendarPopup.setVisible(false);
+        }
+    }
+
+    /** 月曆點選：填入 YYYY-MM-DD，並當成手動輸入處理（跟打字同一條路）。 */
+    void onCalendarPicked(LocalDate date) {
+        if (dateField == null || date == null) {
+            return;
+        }
+        dateField.setText(date.toString());
+        onDateEdited(true);
+    }
+
+    /** 日曆小圖示：用按鈕前景色畫，跟著主題與停用狀態變色。 */
+    private static final class CalendarIcon implements javax.swing.Icon {
+        @Override
+        public void paintIcon(Component c, java.awt.Graphics g, int x, int y) {
+            java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
+            g2.setColor(c.isEnabled() ? c.getForeground() : NightTheme.MUTED);
+            g2.drawRect(x, y + 2, 13, 11);
+            g2.fillRect(x, y + 2, 14, 3);
+            g2.fillRect(x + 3, y, 2, 3);
+            g2.fillRect(x + 9, y, 2, 3);
+            for (int row = 0; row < 2; row++) {
+                for (int col = 0; col < 3; col++) {
+                    g2.fillRect(x + 2 + col * 4, y + 7 + row * 3, 2, 2);
+                }
+            }
+            g2.dispose();
+        }
+
+        @Override
+        public int getIconWidth() {
+            return 14;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return 14;
+        }
+    }
+
+    /**
+     * 「共用設定」裡 ID、瀏覽器、立即執行原本各佔一列（右邊大片空白）；
+     * 改成排在「目標網址」下面的同一橫列，窄視窗放不下才自動折行。
+     * 版面由核心的 PanelFactory 建好，這裡只在外掛端重新排，不動核心。
+     */
+    private void installCompactSharedRow() {
+        JComponent id = slotRefs.buttonIdCombo;
+        JComboBox<?> browser = slotRefs.browserCombo;
+        JButton execute = slotRefs.executeNowButton;
+        if (id == null || browser == null || execute == null || slotRefs.urlCombo == null
+                || slotRefs.urlCombo.getParent() == null) {
+            return;
+        }
+        Container shared = slotRefs.urlCombo.getParent().getParent();
+        if (shared == null || !shared.isAncestorOf(id)) {
+            return;
+        }
+        Component old = id;
+        while (old.getParent() != shared) {
+            old = old.getParent();
+        }
+        int at = indexOf(shared, old);
+        java.awt.Font labelFont = slotRefs.workIn != null && slotRefs.workIn.hourCombo != null
+                ? slotRefs.workIn.hourCombo.getFont() : id.getFont();
+
+        java.awt.Dimension idSize = new java.awt.Dimension(92, Math.max(28, id.getPreferredSize().height));
+        id.setPreferredSize(idSize);
+        id.setMinimumSize(idSize);
+        id.setMaximumSize(idSize);
+        java.awt.Dimension browserSize = new java.awt.Dimension(
+                Math.min(browser.getPreferredSize().width, 144),
+                Math.max(28, browser.getPreferredSize().height));
+        browser.setPreferredSize(browserSize);
+        browser.setMinimumSize(browserSize);
+        browser.setMaximumSize(browserSize);
+
+        // 立即執行縮到剛好放得下四個字，三個控制項在 520px 寬的視窗也排得進同一列
+        java.awt.Dimension runSize = new java.awt.Dimension(84, execute.getPreferredSize().height);
+        execute.setPreferredSize(runSize);
+        execute.setMinimumSize(runSize);
+        execute.setMaximumSize(runSize);
+        JPanel idGroup = labeledGroup(PanelFactory.labeled(labelFont, "ID："), id, 10);
+        JPanel browserGroup = labeledGroup(PanelFactory.labeled(labelFont, "瀏覽器："), browser, 10);
+        JPanel buttonGroup = new JPanel();
+        buttonGroup.setOpaque(false);
+        buttonGroup.setLayout(new javax.swing.BoxLayout(buttonGroup, javax.swing.BoxLayout.X_AXIS));
+        buttonGroup.add(execute);
+        JPanel row = PanelFactory.wrapFlowRow(0, 4, idGroup, browserGroup, buttonGroup);
+        row.setName("shared-id-browser-run-row");
+        row.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        shared.remove(old);
+        // 網址與這一列中間原本隔 14px，縮成 8px
+        if (at > 0 && shared.getComponent(at - 1) instanceof javax.swing.Box.Filler) {
+            java.awt.Dimension gap = new java.awt.Dimension(0, 8);
+            ((javax.swing.Box.Filler) shared.getComponent(at - 1)).changeShape(gap, gap, gap);
+        }
+        shared.add(row, at);
+        shared.revalidate();
+        shared.repaint();
+    }
+
+    private static JPanel labeledGroup(JLabel label, JComponent field, int rightGap) {
+        JPanel group = new JPanel();
+        group.setOpaque(false);
+        group.setLayout(new javax.swing.BoxLayout(group, javax.swing.BoxLayout.X_AXIS));
+        label.setAlignmentY(Component.CENTER_ALIGNMENT);
+        field.setAlignmentY(Component.CENTER_ALIGNMENT);
+        group.add(label);
+        group.add(field);
+        group.add(javax.swing.Box.createHorizontalStrut(rightGap));
+        return group;
+    }
+
+    private static int indexOf(Container parent, Component child) {
+        for (int i = 0; i < parent.getComponentCount(); i++) {
+            if (parent.getComponent(i) == child) {
+                return i;
+            }
+        }
+        return parent.getComponentCount();
     }
 
     /** 把目前的單次設定反映到畫面（模式、日期欄位、跳過日期按鈕）。 */
@@ -1354,6 +1544,9 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
                 dateField.setText(shown.toString());
             }
             dateInvalid = false;
+            if (!on) {
+                closeCalendar();
+            }
             Object group = dateLabel.getClientProperty("once.group");
             if (group instanceof Component) {
                 ((Component) group).setVisible(on);
