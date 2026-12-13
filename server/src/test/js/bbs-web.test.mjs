@@ -142,8 +142,12 @@ test('#1791 連線位址跟著頁面協定：http → ws、https → wss，永�
   assert.ok(wide.ch * 24 <= 700 && wide.cw * 80 <= 1600);
 });
 
-test('#1791 首頁有「茶水間 BBS」入口連到 /bbs，並有快速鍵 B', () => {
+test('#1811 首頁的 BBS 入口換成「經絡穴位」（/meridian，快速鍵 J）；/bbs 頁本身仍保留', () => {
   const html = read('index.html');
-  assert.match(html, /<a class="bbs-link" href="\/bbs">茶水間 BBS<\/a>/);
-  assert.match(html, /data-bbs-key="b"/);
+  assert.doesNotMatch(html, /href="\/bbs"/);
+  assert.doesNotMatch(html, /茶水間 BBS/);
+  assert.doesNotMatch(html, /data-bbs-key="b"/);
+  assert.match(html, /<a class="bbs-link" href="\/meridian">經絡穴位<\/a>/);
+  assert.match(html, /data-bbs-key="j"/);
+  assert.match(read('bbs.html'), /data-bbs-keybar/);
 });

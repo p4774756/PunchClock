@@ -126,10 +126,13 @@ public class BbsWebPageTest {
     }
 
     @Test
-    public void homepageLinksToBbs() throws Exception {
+    public void homepageNoLongerLinksToBbsButPageStays() throws Exception {
+        // #1811 首頁入口換成經絡；/bbs 頁與 /ws/bbs（桌面 BBS 外掛也用）照舊
         String home = get("/").body();
-        assertTrue(home.contains("<a class=\"bbs-link\" href=\"/bbs\">茶水間 BBS</a>"));
-        assertTrue(home.contains("data-bbs-key=\"b\""));
+        assertFalse(home.contains("href=\"/bbs\""));
+        assertFalse(home.contains("data-bbs-key=\"b\""));
+        assertTrue(home.contains("<a class=\"bbs-link\" href=\"/meridian\">經絡穴位</a>"));
+        assertEquals(200, get("/bbs").statusCode());
     }
 
     @Test

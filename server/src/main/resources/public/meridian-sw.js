@@ -1,0 +1,65 @@
+/* #1811 經絡穴位 PWA 的 Service Worker：第一次開啟後把頁面、程式、穴位資料與人體圖存起來，離線也能查。
+ * 頁面與穴位資料走「先連網、失敗用快取」，其餘（帶版本的 CSS／JS、人體圖、圖示）走「先快取」。 */
+const VERSION = '{{SERVER_ASSET_QUERY}}';
+const CACHE = 'meridian-' + VERSION;
+const JS_BASE = '{{SERVER_JS_BASE}}';
+const FIGURES = ['front', 'back', 'side', 'head-front', 'head-side', 'hand-palm', 'hand-back',
+  'foot-inner', 'foot-top', 'foot-outer', 'foot-sole', 'low-back'];
+const PRECACHE = [
+  '/meridian',
+  '/css/meridian-pwa.css?v=' + VERSION,
+  JS_BASE + '/meridian-pwa.js',
+  '/meridian-data/acupoints.json',
+  '/meridian.webmanifest',
+  '/meridian-icon-192.png',
+  '/meridian-icon-512.png'
+].concat(FIGURES.map((f) => '/meridian-data/figure-' + f + '.jpg'));
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(caches.keys()
+    .then((keys) => Promise.all(keys.filter((k) => k.startsWith('meridian-') && k !== CACHE).map((k) => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+
+function networkFirst(request, key) {
+  return fetch(request).then((res) => {
+    if (res && res.ok) {
+      const copy = res.clone();
+      caches.open(CACHE).then((c) => c.put(key || request, copy));
+    }
+    return res;
+  }).catch(() => caches.match(key || request, { ignoreSearch: !key }).then((hit) => hit || Response.error()));
+}
+
+function cacheFirst(request) {
+  return caches.match(request).then((hit) => hit || fetch(request).then((res) => {
+    if (res && res.ok) {
+      const copy = res.clone();
+      caches.open(CACHE).then((c) => c.put(request, copy));
+    }
+    return res;
+  }));
+}
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  if (req.mode === 'navigate') {
+    if (url.pathname === '/meridian') event.respondWith(networkFirst(req, '/meridian'));
+    return;
+  }
+  if (url.pathname === '/meridian-data/acupoints.json') {
+    event.respondWith(networkFirst(req, '/meridian-data/acupoints.json'));
+    return;
+  }
+  if (url.pathname.startsWith('/meridian') || url.pathname.startsWith('/css/meridian-pwa')
+      || url.pathname === JS_BASE + '/meridian-pwa.js') {
+    event.respondWith(cacheFirst(req));
+  }
+});
