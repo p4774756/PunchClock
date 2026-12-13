@@ -317,10 +317,17 @@ function mount(doc, win) {
     if (showRoute) {
       for (const chain of route.chains) {
         const pts = chain.map((c) => X(c.x) + ',' + Y(c.y)).join(' ');
+        const d = 'M' + chain.map((c) => X(c.x) + ' ' + Y(c.y)).join(' L');
         out += '<polyline class="mer-line-bg" points="' + pts + '" style="stroke-width:' + (3.4 * u).toFixed(2) + '"/>'
           + '<polyline class="mer-line" points="' + pts + '" style="stroke-width:' + (1.8 * u).toFixed(2) + '"/>';
-        // 箭頭稀疏：依累計距離每條路線最多 4 個，間隔約 65 螢幕像素
+        // 流動光點：沿循行方向（路徑起點 → 終點）緩慢滑過；pathLength=100 讓 dash 以路徑百分比計
         const chainPx = chain.map((c) => ({ x: c.x * W, y: c.y * H }));
+        let chainLen = 0;
+        for (let i = 0; i < chainPx.length - 1; i++) chainLen += Math.sqrt(dist2(chainPx[i], chainPx[i + 1]));
+        const single = chainLen < 90 * u; // 很短的路線只放 1 顆光點
+        out += '<path class="mer-flow mer-flow-glow' + (single ? ' is-single' : '') + '" d="' + d + '" pathLength="100" style="stroke-width:' + (6.5 * u).toFixed(2) + '"/>'
+          + '<path class="mer-flow mer-flow-core' + (single ? ' is-single' : '') + '" d="' + d + '" pathLength="100" style="stroke-width:' + (3.4 * u).toFixed(2) + '"/>';
+        // 無障礙退回：系統要求減少動態時，改顯示少量靜態箭頭
         for (const ar of planArrows(chainPx, 65 * u, 4, 14 * u)) {
           out += '<polygon class="mer-arrow" points="' + chevronPoints(ar.x, ar.y, ar.angle, 7 * u)
             + '" style="stroke-width:' + (0.9 * u).toFixed(2) + '"/>';

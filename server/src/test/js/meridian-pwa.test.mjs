@@ -117,7 +117,7 @@ test('#1813 版面：整頁固定高度、狀態列與上一個／下一個常�
   assert.match(js, /getAttribute\('data-file'\) === file/, '同一張圖不碰 img.src');
   assert.match(js, /history\.replaceState/, '上一個／下一個不新增瀏覽紀錄');
   assert.doesNotMatch(js, /scrollTo\(/, '換穴位不強制捲動');
-  assert.match(read('meridian-sw.js'), /meridian-v3-/);
+  assert.match(read('meridian-sw.js'), /meridian-v4-/);
 });
 
 test('#1815 方向箭頭稀疏：依累計距離分配，每條最多 4 個，短線段不放', async () => {
@@ -139,5 +139,27 @@ test('#1815 路線變細、其他穴位圓點縮小', () => {
   const js = read('js/meridian-pwa.js');
   assert.match(js, /class="mer-line" points="' \+ pts \+ '" style="stroke-width:' \+ \(1\.8 \* u\)/);
   assert.match(js, /class="mer-pt-dot"[^]*?r="' \+ \(3\.2 \* u\)/);
-  assert.match(js, /planArrows\(chainPx/);
+  assert.match(js, /planArrows\(chainPx/); // 只剩減少動態時的靜態箭頭
+});
+
+test('#1817 流動光點：取代靜態箭頭，pathLength=100，沿循行起點到終點，短路線 1 顆，減少動態退回靜態箭頭', () => {
+  const js = read('js/meridian-pwa.js');
+  assert.match(js, /class="mer-flow mer-flow-glow/);
+  assert.match(js, /class="mer-flow mer-flow-core/);
+  assert.equal((js.match(/pathLength="100"/g) || []).length, 2);
+  const css = read('css/meridian-pwa.css');
+  assert.match(css, /@keyframes mer-flow \{\s*from \{ stroke-dashoffset: 100; \}\s*to \{ stroke-dashoffset: 0; \}/, 'offset 遞減，光點往路徑終點移動');
+  assert.match(css, /\.mer-arrow \{ display: none;/);
+  assert.match(css, /prefers-reduced-motion: reduce\)[^]*\.mer-flow \{ display: none;[^]*\.mer-arrow \{ display: inline; \}/);
+  assert.match(css, /\.mer-flow \{[^}]*stroke-linecap: round/);
+  assert.match(css, /is-single/);
+  assert.match(read('meridian-sw.js'), /meridian-v4-/);
+});
+
+test('#1817 流動光點只畫在有路線的地方：奇穴不連線、不畫光點；循行順序由起點到終點', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  assert.equal(mod.buildRoute(data, 'EX', 'front').chains.length, 0);
+  const lu = mod.buildRoute(data, 'LU', 'front');
+  assert.equal(lu.chains[0][0].code, 'LU1');
+  assert.equal(lu.chains[0][lu.chains[0].length - 1].code, 'LU11');
 });
