@@ -181,6 +181,8 @@ final class TabNavIcon {
         putBoth(map, "candlestick", candlestick());
         putBoth(map, "terminal", terminal());
         putBoth(map, "gamepad", gamepad());
+        // #1803 計算機：上方深色螢幕、下方白色按鍵格
+        putBoth(map, "calculator", calculator());
         return Map.copyOf(map);
     }
 
@@ -207,6 +209,8 @@ final class TabNavIcon {
                 return "candlestick";
             case "bbs":
                 return "terminal";
+            case "calculator":
+                return "calculator";
             default:
                 return "plugin";
         }
@@ -653,6 +657,27 @@ final class TabNavIcon {
                 ".k.kwk..........",
                 ".k.kkk..........",
                 ".kkkkkkkkkkkkkk.",
+                "................");
+    }
+
+    /** #1803 計算機：直式計算機外框，上方深色液晶螢幕，下方 3×3 白色按鍵。 */
+    private static String[] calculator() {
+        return rows(
+                "................",
+                "..kkkkkkkkkkkk..",
+                "..kllllllllllk..",
+                "..klkkkkkkkklk..",
+                "..klkddddddklk..",
+                "..klkddddddklk..",
+                "..klkkkkkkkklk..",
+                "..kllllllllllk..",
+                "..klwwlwwlwwlk..",
+                "..kllllllllllk..",
+                "..klwwlwwlwwlk..",
+                "..kllllllllllk..",
+                "..klwwlwwlwwlk..",
+                "..kllllllllllk..",
+                "..kkkkkkkkkkkk..",
                 "................");
     }
 
