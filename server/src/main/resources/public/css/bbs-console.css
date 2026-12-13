@@ -620,6 +620,25 @@ body.console-page {
   cursor: pointer;
 }
 
+.console-root .gallery-picked-thumb {
+  border: 1px solid var(--bbs-border);
+  border-radius: 0;
+  background: #111;
+}
+
+.console-root .gallery-picked-name {
+  color: var(--bbs-dim);
+}
+
+.console-root .gallery-picked-count {
+  color: var(--bbs-cyan);
+}
+
+.console-root .gallery-picked-more {
+  border: 1px dashed var(--bbs-border);
+  border-radius: 0;
+  color: var(--bbs-fg);
+}
 .console-root .gallery-lead,
 .console-root .gallery-info,
 .console-root .gallery-empty {

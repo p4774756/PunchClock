@@ -26,6 +26,35 @@ export function moveId(ids, id, delta) {
   return list;
 }
 
+/** 多選預覽最多顯示幾張縮圖，其餘以「+N」表示，避免撐爆版面。 */
+export const PREVIEW_MAX = 5;
+export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
+const TITLE_MAX = 40;
+export const TITLE_PLACEHOLDER_SINGLE = '名稱（選填）';
+export const TITLE_PLACEHOLDER_MULTI = '名稱前綴（選填，留空用各檔原名）';
+
+/**
+ * 這張要送出的名稱。
+ * 單張：照舊把名稱框內容當這張名稱（空白就交給伺服器用原檔名）。
+ * 多張：名稱框留空時各張送空白（伺服器沿用各檔原檔名）；有填時當前綴自動編號「前綴 1」「前綴 2」。
+ */
+export function titleForUpload(prefix, index, total) {
+  const p = String(prefix == null ? '' : prefix).trim();
+  if (total <= 1) return String(prefix == null ? '' : prefix);
+  if (!p) return '';
+  const suffix = ' ' + (index + 1);
+  return p.slice(0, Math.max(0, TITLE_MAX - suffix.length)) + suffix;
+}
+
+/** 多張上傳結束後的結果文字與是否為錯誤。 */
+export function batchResultText(okCount, failures) {
+  failures = failures || [];
+  if (!failures.length) return { text: '已上傳 ' + okCount + ' 張', error: false };
+  const reasons = failures.map((f) => '「' + f.name + '」' + f.reason).join('；');
+  if (!okCount) return { text: '上傳失敗：' + failures.length + ' 張都沒有上傳成功（' + reasons + '）', error: true };
+  return { text: '已上傳 ' + okCount + ' 張，' + failures.length + ' 張失敗：' + reasons, error: true };
+}
+
 export function createGalleryController(opts) {
   opts = opts || {};
   const doc = (opts && opts.document) || document;
@@ -37,8 +66,87 @@ export function createGalleryController(opts) {
   const form = root.querySelector('[data-gallery-form]');
   const fileInput = root.querySelector('[data-gallery-file]');
   const titleInput = root.querySelector('[data-gallery-title]');
+  const pickedEl = root.querySelector('[data-gallery-picked]');
+  const submitBtn = form ? form.querySelector('button[type="submit"]') : null;
   let items = [];
   let busy = false;
+  let uploading = false;
+  let previewUrls = [];
+
+  function selectedFiles() {
+    return fileInput && fileInput.files ? Array.from(fileInput.files) : [];
+  }
+
+  function urlApi() {
+    if (win && win.URL) return win.URL;
+    return typeof URL !== 'undefined' ? URL : null;
+  }
+
+  function clearPreviewUrls() {
+    const U = urlApi();
+    if (U && typeof U.revokeObjectURL === 'function') previewUrls.forEach((u) => { try { U.revokeObjectURL(u); } catch (_e) { /* ignore */ } });
+    previewUrls = [];
+  }
+
+  function previewUrl(file) {
+    const U = urlApi();
+    if (!U || typeof U.createObjectURL !== 'function') return '';
+    try {
+      const u = U.createObjectURL(file);
+      previewUrls.push(u);
+      return u;
+    } catch (_e) {
+      return '';
+    }
+  }
+
+  /** 選檔預覽：單張顯示小縮圖＋檔名；多張顯示前幾張縮圖＋「+N」與「已選 N 張」。 */
+  function renderPicked() {
+    const files = selectedFiles();
+    clearPreviewUrls();
+    if (titleInput) titleInput.placeholder = files.length > 1 ? TITLE_PLACEHOLDER_MULTI : TITLE_PLACEHOLDER_SINGLE;
+    if (!pickedEl) return;
+    pickedEl.textContent = '';
+    pickedEl.classList.toggle('is-multi', files.length > 1);
+    if (!files.length) {
+      pickedEl.hidden = true;
+      return;
+    }
+    pickedEl.hidden = false;
+    const shown = files.length > 1 ? files.slice(0, PREVIEW_MAX) : files;
+    shown.forEach((file) => {
+      const img = doc.createElement('img');
+      img.className = 'gallery-picked-thumb';
+      const u = previewUrl(file);
+      if (u) img.src = u;
+      img.alt = file.name || '';
+      pickedEl.appendChild(img);
+    });
+    if (files.length > 1) {
+      if (files.length > PREVIEW_MAX) {
+        const more = doc.createElement('span');
+        more.className = 'gallery-picked-more';
+        more.textContent = '+' + (files.length - PREVIEW_MAX);
+        pickedEl.appendChild(more);
+      }
+      const count = doc.createElement('span');
+      count.className = 'gallery-picked-count';
+      count.textContent = '已選 ' + files.length + ' 張';
+      pickedEl.appendChild(count);
+    } else {
+      const name = doc.createElement('span');
+      name.className = 'gallery-picked-name';
+      name.textContent = files[0].name || '';
+      pickedEl.appendChild(name);
+    }
+  }
+
+  function setUploading(on) {
+    uploading = on;
+    if (submitBtn) submitBtn.disabled = on;
+    if (fileInput) fileInput.disabled = on;
+    if (titleInput) titleInput.disabled = on;
+  }
 
   function status(text, isError) {
     if (!statusEl) return;
@@ -182,31 +290,82 @@ export function createGalleryController(opts) {
     } finally { busy = false; }
   }
 
+  if (fileInput) {
+    fileInput.addEventListener('change', renderPicked);
+  }
+
   if (form) {
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const file = fileInput && fileInput.files && fileInput.files[0];
-      if (!file) {
+      if (uploading) return;
+      const files = selectedFiles();
+      if (!files.length) {
         status('請先選一張圖片', true);
         return;
       }
-      if (file.size > 15 * 1024 * 1024) {
-        status('圖片太大，上限 15 MB', true);
+      const prefix = titleInput ? titleInput.value : '';
+      if (files.length === 1) {
+        const file = files[0];
+        if (file.size > MAX_UPLOAD_BYTES) {
+          status('圖片太大，上限 15 MB', true);
+          return;
+        }
+        const body = new FormData();
+        body.append('image', file);
+        body.append('title', prefix);
+        status('上傳中…');
+        busy = true;
+        setUploading(true);
+        try {
+          const ok = await handle(await adminFetch(win, ADMIN, { method: 'POST', body }));
+          if (ok) {
+            form.reset();
+            renderPicked();
+          }
+        } catch (_e) {
+          status('上傳失敗，請再試一次', true);
+        } finally { busy = false; setUploading(false); }
         return;
       }
-      const body = new FormData();
-      body.append('image', file);
-      body.append('title', titleInput ? titleInput.value : '');
-      status('上傳中…');
+
+      // 多張：由上往下依序逐張上傳，顯示進度；部分失敗也繼續，最後一起回報。
       busy = true;
+      setUploading(true);
+      let okCount = 0;
+      const failures = [];
       try {
-        const ok = await handle(await adminFetch(win, ADMIN, { method: 'POST', body }));
-        if (ok) {
-          form.reset();
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          status('上傳中 (' + (i + 1) + '/' + files.length + ')…');
+          if (file.size > MAX_UPLOAD_BYTES) {
+            failures.push({ name: file.name, reason: '圖片太大，上限 15 MB' });
+            continue;
+          }
+          const body = new FormData();
+          body.append('image', file);
+          body.append('title', titleForUpload(prefix, i, files.length));
+          try {
+            const res = await adminFetch(win, ADMIN, { method: 'POST', body });
+            let data = null;
+            try { data = await res.json(); } catch (_e) { data = null; }
+            if (!res.ok || !data || data.success === false) {
+              failures.push({ name: file.name, reason: (data && data.message) || ('操作失敗（' + res.status + '）') });
+            } else {
+              okCount++;
+            }
+          } catch (_e) {
+            failures.push({ name: file.name, reason: '上傳失敗，請再試一次' });
+          }
         }
-      } catch (_e) {
-        status('上傳失敗，請再試一次', true);
-      } finally { busy = false; }
+        form.reset();
+        renderPicked();
+        await refresh();
+        const result = batchResultText(okCount, failures);
+        status(result.text, result.error);
+      } finally {
+        busy = false;
+        setUploading(false);
+      }
     });
   }
 

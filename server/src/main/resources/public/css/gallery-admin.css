@@ -39,3 +39,12 @@
 .home-about-input { box-sizing: border-box; width: 100%; min-height: 84px; resize: vertical; padding: 8px 10px;
   font: inherit; font-size: 0.95rem; line-height: 1.6; color: #163a70; background: #fff; border: 2px solid #163a70; border-radius: 4px; }
 .home-about-input:focus { outline: 3px solid #f8dc6e; outline-offset: 1px; }
+/* 選檔預覽（多選批次上傳） */
+.gallery-picked { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.gallery-picked[hidden] { display: none; }
+.gallery-picked-thumb { width: 36px; height: 48px; object-fit: cover; border: 1px solid #c4d5ea; border-radius: 3px; background: #dde6f2; display: block; }
+.gallery-picked-name { font-size: 0.85rem; color: #3b4a63; overflow-wrap: anywhere; min-width: 0; }
+.gallery-picked-count { font-size: 0.85rem; font-weight: 700; color: #163a70; }
+.gallery-picked-more { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; height: 48px;
+  padding: 0 4px; border: 1px dashed #a9bfdc; border-radius: 3px; font-size: 0.85rem; font-weight: 700; color: #3b4a63; }
+.gallery-upload button:disabled { opacity: 0.6; cursor: progress; }

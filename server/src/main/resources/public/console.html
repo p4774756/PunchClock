@@ -114,10 +114,11 @@
           <section class="gallery-admin" data-gallery aria-label="SysHelper 首頁插圖圖庫">
             <p class="gallery-lead">SysHelper 首頁插圖。上傳後會自動縮圖、壓縮；同事在 App「設定 → 首頁插圖」勾選才會下載。</p>
             <form class="gallery-upload" data-gallery-form>
-              <input type="file" accept="image/jpeg,image/png,image/gif,image/bmp" data-gallery-file aria-label="選擇圖片">
+              <input type="file" accept="image/jpeg,image/png,image/gif,image/bmp" multiple data-gallery-file aria-label="選擇圖片（可多選）">
               <input type="text" maxlength="40" placeholder="名稱（選填）" data-gallery-title aria-label="插圖名稱">
               <button type="submit" class="btn btn-primary">上傳</button>
             </form>
+            <div class="gallery-picked" data-gallery-picked hidden></div>
             <p class="gallery-status" data-gallery-status role="status"></p>
             <div class="gallery-list" data-gallery-list></div>
           </section>
