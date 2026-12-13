@@ -587,7 +587,7 @@ public final class QuotePanel extends JPanel {
 
     private void setupCandidates() {
         popup.setFocusable(false);
-        popup.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
+        applyCandidateTheme();
         popup.setLayout(new BorderLayout());
         candList.setFocusable(false);
         candList.setFont(UiFonts.chinesePlain(13));
@@ -789,6 +789,7 @@ public final class QuotePanel extends JPanel {
         if (!input.isShowing()) {
             return;
         }
+        applyCandidateTheme();
         int w = Math.max(input.getWidth(), 340);
         popup.setPopupSize(w, candModel.size() * 22 + 2);
         try {
@@ -804,7 +805,59 @@ public final class QuotePanel extends JPanel {
         }
     }
 
-    private static final class CandidateRenderer extends javax.swing.JLabel implements ListCellRenderer<Object> {
+    /**
+     * 自選搜尋下拉清單跟著目前主題（BBS 深黑／經典灰底）：原本底色寫死白色，BBS 深黑下亮字壓白底幾乎看不見。
+     * 名稱用主文字色，代號用亮青（經典：深藍），市場用次要文字色；選取列整列換成選取底＋亮白字。
+     */
+    private void applyCandidateTheme() {
+        QuotePalette pal = QuotePalette.current();
+        popup.setOpaque(true);
+        popup.setBackground(pal.acBg);
+        popup.setBorder(BorderFactory.createLineBorder(pal.acBorder));
+        candList.setOpaque(true);
+        candList.setBackground(pal.acBg);
+        candList.setForeground(pal.acName);
+        candList.setSelectionBackground(pal.acSelBg);
+        candList.setSelectionForeground(pal.acSelFg);
+    }
+
+    @Override
+    public void updateUI() {
+        super.updateUI();
+        // 外觀（主題）重新套用時，彈出清單不在元件樹裡，要自己再跟著目前主題上色
+        if (popup != null && candList != null) {
+            applyCandidateTheme();
+        }
+    }
+
+    static String candidateHtml(Object v, boolean sel, QuotePalette pal) {
+        if (!(v instanceof StockEntry)) {
+            return "<html><font color=\"" + hex(pal.acMuted) + "\">" + escapeHtml(String.valueOf(v)) + "</font></html>";
+        }
+        StockEntry e = (StockEntry) v;
+        String name = sel ? hex(pal.acSelFg) : hex(pal.acName);
+        String code = sel ? hex(pal.acSelFg) : hex(pal.acCode);
+        String market = sel ? hex(pal.acSelFg) : hex(pal.acMarket);
+        StringBuilder sb = new StringBuilder("<html>");
+        if (!e.name.isEmpty()) {
+            sb.append("<font color=\"").append(name).append("\">").append(escapeHtml(e.name)).append("</font>&nbsp;&nbsp;");
+        }
+        sb.append("<font color=\"").append(code).append("\">").append(escapeHtml(e.code())).append("</font>");
+        if (!e.market.isEmpty()) {
+            sb.append("&nbsp;&nbsp;<font color=\"").append(market).append("\">").append(escapeHtml(e.market)).append("</font>");
+        }
+        return sb.append("</html>").toString();
+    }
+
+    private static String hex(Color c) {
+        return String.format("#%02x%02x%02x", c.getRed(), c.getGreen(), c.getBlue());
+    }
+
+    private static String escapeHtml(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
+    static final class CandidateRenderer extends javax.swing.JLabel implements ListCellRenderer<Object> {
         CandidateRenderer() {
             setOpaque(true);
             setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 6));
@@ -812,12 +865,13 @@ public final class QuotePanel extends JPanel {
 
         @Override
         public Component getListCellRendererComponent(JList<?> list, Object v, int index, boolean sel, boolean focus) {
+            QuotePalette pal = QuotePalette.current();
             boolean entry = v instanceof StockEntry;
-            setText(entry ? ((StockEntry) v).label() : String.valueOf(v));
-            setFont(list.getFont());
             boolean hot = sel && entry;
-            setBackground(hot ? CandyTheme.ROW_SELECT : Color.WHITE);
-            setForeground(hot ? CandyTheme.PINK_INK : (entry ? CandyTheme.INK : CandyTheme.MUTED));
+            setText(candidateHtml(v, hot, pal));
+            setFont(list.getFont());
+            setBackground(hot ? pal.acSelBg : pal.acBg);
+            setForeground(hot ? pal.acSelFg : (entry ? pal.acName : pal.acMuted));
             return this;
         }
     }
@@ -1177,13 +1231,9 @@ public final class QuotePanel extends JPanel {
         candList.setSize(w - 2, h - 2);
         java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB);
         java.awt.Graphics2D g = img.createGraphics();
-        g.setColor(Color.WHITE);
-        g.fillRect(0, 0, w, h);
-        g.translate(1, 1);
-        candList.paint(g);
-        g.translate(-1, -1);
-        g.setColor(CandyTheme.EDGE);
-        g.drawRect(0, 0, w - 1, h - 1);
+        // 直接畫整個彈出選單（含底色與邊框），截圖才會反映真正的下拉外觀
+        applyCandidateTheme();
+        popup.paint(g);
         g.dispose();
         java.awt.Point p = SwingUtilities.convertPoint(input.getParent(), input.getX(), input.getY() + input.getHeight(), this);
         where.setLocation(p);
