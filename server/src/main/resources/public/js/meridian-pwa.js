@@ -363,7 +363,11 @@ function mount(doc, win) {
     const Y = (y) => (y * H).toFixed(1);
     let out = '';
     const route = buildRoute(state.data, p.meridianId, state.view);
-    {
+    // 依部位（選了特定部位且目前穴位在該部位清單裡）：只標該部位清單的穴位，不畫經絡線與流光
+    const grp = siblingGroup(state.data, { mode: state.mode, key: state.key, query: state.query, code: p.code, shown: state.shown });
+    const regionOnly = grp.kind === 'region';
+    if (routeBtn) routeBtn.hidden = regionOnly;
+    if (!regionOnly) {
       for (const chain of route.chains) {
         const pts = chain.map((c) => X(c.x) + ',' + Y(c.y)).join(' ');
         const d = 'M' + chain.map((c) => X(c.x) + ' ' + Y(c.y)).join(' L');
@@ -384,6 +388,8 @@ function mount(doc, win) {
         }
         }
       }
+    }
+    {
       const seen = new Set();
       const dot = (d, region) => {
         if (d.code === state.code) return '';
@@ -396,14 +402,14 @@ function mount(doc, win) {
           + '<circle class="mer-pt-dot" cx="' + X(d.x) + '" cy="' + Y(d.y) + '" r="' + (3.2 * u).toFixed(2)
           + '" style="stroke-width:' + (1 * u).toFixed(2) + '"/></g>';
       };
-      // 依部位：先畫該部位清單（＝左欄快捷清單）在這張圖上的穴位，用不同顏色的點，看得出是同一個部位
-      const grp = siblingGroup(state.data, { mode: state.mode, key: state.key, query: state.query, code: p.code, shown: state.shown });
-      if (grp.kind === 'region') {
+      if (regionOnly) {
+        // 依部位：只畫該部位清單（＝左欄快捷清單）在這張圖上的穴位
         for (const s of grp.points) {
           for (const k of s.marks || []) if (k.view === state.view) out += dot({ code: s.code, x: k.x, y: k.y }, true);
         }
+      } else {
+        for (const d of route.dots) out += dot(d, false);
       }
-      for (const d of route.dots) out += dot(d, false);
     }
     const curMarks = p.marks.filter((k) => k.view === state.view);
     const pair = curMarks.length >= 2 && BILATERAL_VIEWS.indexOf(state.view) !== -1;

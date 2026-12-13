@@ -309,3 +309,6 @@ button { font: inherit; }
   .mer-jump { min-height: 44px; }
 }
 
+
+/* hidden 屬性優先：依部位時隱藏「經絡流光」按鈕 */
+.mer-route-btn[hidden] { display: none; }

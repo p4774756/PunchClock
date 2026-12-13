@@ -117,7 +117,7 @@ test('#1813 版面：整頁固定高度、狀態列與上一個／下一個常�
   assert.match(js, /getAttribute\('data-file'\) === file/, '同一張圖不碰 img.src');
   assert.match(js, /history\.replaceState/, '上一個／下一個不新增瀏覽紀錄');
   assert.doesNotMatch(js, /scrollTo\(/, '換穴位不強制捲動');
-  assert.match(read('meridian-sw.js'), /meridian-v5-/);
+  assert.match(read('meridian-sw.js'), /meridian-v6-/);
 });
 
 test('#1815 方向箭頭稀疏：依累計距離分配，每條最多 4 個，短線段不放', async () => {
@@ -153,7 +153,7 @@ test('#1817 流動光點：取代靜態箭頭，pathLength=100，沿循行起點
   assert.match(css, /prefers-reduced-motion: reduce\)[^]*\.mer-flow \{ display: none;[^]*\.mer-arrow \{ display: inline; \}/);
   assert.match(css, /\.mer-flow \{[^}]*stroke-linecap: round/);
   assert.match(css, /is-single/);
-  assert.match(read('meridian-sw.js'), /meridian-v5-/);
+  assert.match(read('meridian-sw.js'), /meridian-v6-/);
 });
 
 test('#1817 流動光點只畫在有路線的地方：奇穴不連線、不畫光點；循行順序由起點到終點', async () => {
@@ -199,7 +199,7 @@ test('依部位點進穴位詳情：左欄快捷清單列該部位（胸部（5 
   assert.deepEqual(g3.points.map((p) => p.code), q.map((p) => p.code));
   // 程式確實改用 siblingGroup
   assert.match(read('js/meridian-pwa.js'), /siblingGroup\(state\.data, \{ mode: state\.mode, key: state\.key/);
-  assert.match(read('meridian-sw.js'), /meridian-v5-/);
+  assert.match(read('meridian-sw.js'), /meridian-v6-/);
 });
 
 test('詳情頁下拉選單：經絡／部位兩組選項，預設對齊目前的經絡或部位，全部／深連結對齊目前穴位所屬經絡', async () => {
@@ -239,4 +239,14 @@ test('經絡線與穴位點常駐：開關只控制流光，按鈕改叫「經�
   assert.match(read('css/meridian-pwa.css'), /\.mer-pt\.is-region \.mer-pt-dot/);
   // 減少動態：流光隱藏、改靜態箭頭（只在流光開啟時才畫）
   assert.match(read('css/meridian-pwa.css'), /prefers-reduced-motion: reduce\)[^]*\.mer-flow \{ display: none;/);
+});
+
+test('依部位只顯示該部位穴位：不畫經絡線與流光、隱藏「經絡流光」按鈕；依經絡／全部／深連結維持經絡線', () => {
+  const js = read('js/meridian-pwa.js');
+  assert.match(js, /const regionOnly = grp\.kind === 'region';/);
+  assert.match(js, /if \(routeBtn\) routeBtn\.hidden = regionOnly;/);
+  assert.match(js, /if \(!regionOnly\) \{\s*for \(const chain of route\.chains\)/, '依部位不畫經絡線與流光');
+  assert.match(js, /if \(regionOnly\) \{[^]*?grp\.points[^]*?\} else \{\s*for \(const d of route\.dots\)/, '依部位只畫部位清單穴位，其他情況畫經絡穴位');
+  assert.match(read('css/meridian-pwa.css'), /\.mer-route-btn\[hidden\] \{ display: none; \}/);
+  assert.match(read('meridian-sw.js'), /meridian-v6-/);
 });
