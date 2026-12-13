@@ -75,7 +75,7 @@ test('#1813 兩側對稱圖：左連左、右連右，不跨中線；單側圖�
   const mod = await loadPublicModule('meridian-pwa.js');
   for (const [mid, view] of [['LU', 'front'], ['ST', 'front'], ['LI', 'back'], ['BL', 'back']]) {
     const r = mod.buildRoute(data, mid, view);
-    assert.equal(r.chains.length, 2, mid);
+    assert.equal(r.chains.length, mid === 'BL' ? 4 : 2, mid + '（膀胱經內線＋外線各兩側）');
     for (const chain of r.chains) {
       const sides = new Set(chain.filter((p) => Math.abs(p.x - 0.5) > 0.06).map((p) => (p.x < 0.5 ? 'L' : 'R')));
       assert.ok(sides.size <= 1, mid + ' 一條線只能在同一側');
@@ -117,7 +117,7 @@ test('#1813 版面：整頁固定高度、狀態列與上一個／下一個常�
   assert.match(js, /getAttribute\('data-file'\) === file/, '同一張圖不碰 img.src');
   assert.match(js, /history\.replaceState/, '上一個／下一個不新增瀏覽紀錄');
   assert.doesNotMatch(js, /scrollTo\(/, '換穴位不強制捲動');
-  assert.match(read('meridian-sw.js'), /meridian-v8-/);
+  assert.match(read('meridian-sw.js'), /meridian-v9-/);
 });
 
 test('#1815 方向箭頭稀疏：依累計距離分配，每條最多 4 個，短線段不放', async () => {
@@ -137,7 +137,7 @@ test('#1815 方向箭頭稀疏：依累計距離分配，每條最多 4 個，�
 
 test('#1815 路線變細、其他穴位圓點縮小', () => {
   const js = read('js/meridian-pwa.js');
-  assert.match(js, /class="mer-line" points="' \+ pts \+ '" style="stroke-width:' \+ \(1\.8 \* u\)/);
+  assert.match(js, /class="mer-line" d="' \+ d \+ '" style="stroke-width:' \+ \(1\.8 \* u\)/);
   assert.match(js, /class="mer-pt-dot"[^]*?r="' \+ \(3\.2 \* u\)/);
   assert.match(js, /planArrows\(chainPx/); // 只剩減少動態時的靜態箭頭
 });
@@ -153,7 +153,7 @@ test('#1817 流動光點：取代靜態箭頭，pathLength=100，沿循行起點
   assert.match(css, /prefers-reduced-motion: reduce\)[^]*\.mer-flow \{ display: none;[^]*\.mer-arrow \{ display: inline; \}/);
   assert.match(css, /\.mer-flow \{[^}]*stroke-linecap: round/);
   assert.match(css, /is-single/);
-  assert.match(read('meridian-sw.js'), /meridian-v8-/);
+  assert.match(read('meridian-sw.js'), /meridian-v9-/);
 });
 
 test('#1817 流動光點只畫在有路線的地方：奇穴不連線、不畫光點；循行順序由起點到終點', async () => {
@@ -199,7 +199,7 @@ test('依部位點進穴位詳情：左欄快捷清單列該部位（胸部（5 
   assert.deepEqual(g3.points.map((p) => p.code), q.map((p) => p.code));
   // 程式確實改用 siblingGroup
   assert.match(read('js/meridian-pwa.js'), /siblingGroup\(state\.data, \{ mode: state\.mode, key: state\.key/);
-  assert.match(read('meridian-sw.js'), /meridian-v8-/);
+  assert.match(read('meridian-sw.js'), /meridian-v9-/);
 });
 
 test('詳情頁下拉選單：經絡／部位兩組選項，預設對齊目前的經絡或部位，全部／深連結對齊目前穴位所屬經絡', async () => {
@@ -234,7 +234,7 @@ test('經絡線與穴位點常駐：開關只控制流光，按鈕改叫「經�
   assert.match(js, /routeBtn\.textContent = '經絡流光 ' \+ \(showFlow \? '開' : '關'\)/);
   assert.doesNotMatch(js, /if \(showRoute\)/, '路線不再被開關整段隱藏');
   assert.match(js, /if \(showFlow\) \{\s*out \+= '<path class="mer-flow mer-flow-glow'/, '只有流光受開關控制');
-  assert.match(js, /class="mer-line" points=/);
+  assert.match(js, /class="mer-line" d=/);
   assert.match(js, /grp\.kind === 'region'/);
   assert.match(read('css/meridian-pwa.css'), /\.mer-pt\.is-region \.mer-pt-dot/);
   // 減少動態：流光隱藏、改靜態箭頭（只在流光開啟時才畫）
@@ -245,10 +245,10 @@ test('依部位只顯示該部位穴位：不畫經絡線與流光、隱藏「�
   const js = read('js/meridian-pwa.js');
   assert.match(js, /const regionOnly = grp\.kind === 'region';/);
   assert.match(js, /if \(routeBtn\) routeBtn\.hidden = regionOnly;/);
-  assert.match(js, /if \(!regionOnly\) \{\s*for \(const chain of route\.chains\)/, '依部位不畫經絡線與流光');
+  assert.match(js, /if \(!regionOnly\) \{\s*for \(const chain of route\.paths\)/, '依部位不畫經絡線與流光');
   assert.match(js, /if \(regionOnly\) \{[^]*?grp\.points[^]*?\} else \{\s*for \(const d of route\.dots\)/, '依部位只畫部位清單穴位，其他情況畫經絡穴位');
   assert.match(read('css/meridian-pwa.css'), /\.mer-route-btn\[hidden\] \{ display: none; \}/);
-  assert.match(read('meridian-sw.js'), /meridian-v8-/);
+  assert.match(read('meridian-sw.js'), /meridian-v9-/);
 });
 
 test('#1837 肘關節與頭頸背面特寫：依部位時預設用該部位特寫，仍保留全身圖標點', async () => {
@@ -293,7 +293,7 @@ test('#1839 依部位順序照講義、背部由上而下、新特寫與預設�
   assert.equal(names('knee'), '犢鼻 陽陵泉 委中 陰陵泉 曲泉 陰谷');
   assert.equal(names('ankle'), '解谿 丘墟 崑崙 中封 商丘 太谿');
   const sw = read('meridian-sw.js');
-  assert.match(sw, /meridian-v8-/);
+  assert.match(sw, /meridian-v9-/);
   for (const v of ['chest-front', 'abdomen-front', 'upper-back', 'shoulder-side', 'knee-front', 'knee-back']) {
     assert.ok(data.views.some((x) => x.id === v && x.file === 'figure-' + v + '.jpg'), v);
     assert.ok(sw.includes("'" + v + "'"), 'SW 預存 ' + v);
@@ -318,4 +318,136 @@ test('#1839 依部位順序照講義、背部由上而下、新特寫與預設�
   assert.ok(y('CV23') < 0.67 && y('ST9') < 0.7, '人迎／廉泉上調到脖子中上段');
   // 依經絡的全身圖標點保留
   for (const c of ['CV17', 'BL23', 'LI15', 'BL40']) assert.ok(byCode.get(c).marks.some((m) => m.view === 'front' || m.view === 'back'), c);
+});
+
+test('#1841 經絡線是平滑曲線：貝茲曲線通過每個點、不過衝，path 沿同一條曲線畫線與流光', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  const pts = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 10 }, { x: 300, y: 60 }];
+  const segs = mod.bezierSegments(pts);
+  assert.equal(segs.length, 3);
+  segs.forEach((s, i) => {
+    assert.deepEqual([s[0].x, s[0].y], [pts[i].x, pts[i].y]);
+    assert.deepEqual([s[3].x, s[3].y], [pts[i + 1].x, pts[i + 1].y]);
+  });
+  // 控制點不會超出相鄰兩點弦長（長短段相接也不會甩出去）
+  for (const s of segs) {
+    const chord = Math.hypot(s[3].x - s[0].x, s[3].y - s[0].y);
+    assert.ok(Math.hypot(s[1].x - s[0].x, s[1].y - s[0].y) <= chord / 3 + 1e-6);
+    assert.ok(Math.hypot(s[3].x - s[2].x, s[3].y - s[2].y) <= chord / 3 + 1e-6);
+  }
+  const d = mod.smoothPath(pts, 1);
+  assert.match(d, /^M0\.0 0\.0 (C[-\d. ]+){3}$/);
+  assert.equal((d.match(/C/g) || []).length, 3);
+  assert.equal(mod.smoothPath([{ x: 1, y: 1 }]), '');
+  const sm = mod.sampleSmooth(pts, 8);
+  assert.deepEqual([sm[0].x, sm[0].y], [0, 0]);
+  assert.deepEqual([sm[sm.length - 1].x, sm[sm.length - 1].y], [300, 60]);
+  assert.equal(sm.length, 3 * 8 + 1);
+  const js = read('js/meridian-pwa.js');
+  assert.match(js, /smoothPath\(chainPx, 1\)/);
+  assert.doesNotMatch(js, /<polyline/, '不再用折線硬連');
+  assert.match(js, /for \(const chain of route\.paths\)/);
+  // 流光與經絡線共用同一個 d，依部位仍不畫線也不畫流光
+  assert.match(js, /class="mer-flow mer-flow-glow' \+ \(single \? ' is-single' : ''\) \+ '" d="' \+ d \+ '" pathLength="100"/);
+  assert.match(js, /if \(!regionOnly\) \{\s*for \(const chain of route\.paths\)/);
+  assert.match(js, /if \(routeBtn\) routeBtn\.hidden = regionOnly/);
+});
+
+test('#1841 經絡線轉折點與斷點：paths 比 chains 多出身體輪廓轉折點，繞去別面的段落斷開', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  assert.ok(data.routes && Object.keys(data.routes).length > 0);
+  // 轉折點座標都在圖內；斷點指的兩穴真的相鄰
+  const byCode = new Map(data.points.map((p) => [p.code, p]));
+  for (const [view, mers] of Object.entries(data.routes)) {
+    assert.ok(data.views.some((v) => v.id === view), view);
+    for (const [mid, hint] of Object.entries(mers)) {
+      const codes = new Set(data.meridians.find((m) => m.id === mid).codes);
+      for (const [key, vias] of Object.entries(hint.vias || {})) {
+        const [a, b] = key.replace(/@[LR]$/, '').split('>');
+        assert.ok(codes.has(a) && codes.has(b), view + ' ' + mid + ' ' + key);
+        for (const [x, y] of vias) assert.ok(x > 0 && x < 1 && y > 0 && y < 1, key);
+      }
+      for (const key of hint.breaks || []) {
+        const [a, b] = key.replace(/@[LR]$/, '').split('>');
+        assert.ok(byCode.has(a) && byCode.has(b), key);
+      }
+    }
+  }
+  // 每條路線的 paths 與 chains 一一對應，穴位順序不變，只在中間多轉折點
+  for (const m of data.meridians) {
+    for (const v of data.views) {
+      const r = mod.buildRoute(data, m.id, v.id);
+      assert.equal(r.paths.length, r.chains.length, m.id + ' ' + v.id);
+      assert.equal(r.sides.length, r.chains.length);
+      r.chains.forEach((c, i) => {
+        assert.deepEqual(r.paths[i].filter((p) => p.code).map((p) => p.code), c.map((p) => p.code));
+        assert.ok(r.paths[i].length >= c.length);
+      });
+    }
+  }
+  // 使用者回報的 4 個位置
+  const te = mod.buildRoute(data, 'TE', 'back');
+  for (const i of [0, 1]) {
+    const codes = te.paths[i].map((p) => p.code);
+    const a = codes.indexOf('TE14');
+    assert.equal(codes[a + 1], '', '肩髎 → 翳風 之間補了沿肩頸輪廓的轉折點');
+    assert.equal(codes[codes.indexOf('TE17') - 1], '');
+  }
+  const gbHead = mod.buildRoute(data, 'GB', 'head-front');
+  assert.ok(gbHead.chains.every((c) => !c.some((p) => p.code === 'GB21')), '頭臉正面 GB14 → GB21 繞去後腦，斷開不連');
+  assert.ok(gbHead.dots.some((d) => d.code === 'GB21'), '但 GB21 的點還在');
+  const gbBack = mod.buildRoute(data, 'GB', 'head-back');
+  assert.equal(gbBack.chains.length, 2);
+  for (const p of gbBack.paths) assert.ok(p.length >= 3, '風池 → 肩井 補了後頸外側轉折點');
+  const gbFront = mod.buildRoute(data, 'GB', 'front');
+  assert.equal(gbFront.paths.length, 2);
+  for (const p of gbFront.paths) {
+    const codes = p.map((q) => q.code);
+    const a = codes.indexOf('GB14');
+    const b = codes.indexOf('GB26');
+    assert.ok(b - a >= 5, '頭側→頸側→肩→脅肋→腰側至少 5 個轉折點');
+  }
+  // 兩側對稱：左右轉折點關於中線鏡射（誤差一個像素內）
+  const [l, r] = gbFront.paths;
+  const lv = l.slice(l.map((q) => q.code).indexOf('GB14') + 1, l.map((q) => q.code).indexOf('GB26'));
+  const rv = r.slice(r.map((q) => q.code).indexOf('GB14') + 1, r.map((q) => q.code).indexOf('GB26'));
+  assert.equal(lv.length, rv.length);
+  const axis = (lv[0].x + rv[0].x) / 2;
+  lv.forEach((q, i) => {
+    assert.ok(Math.abs((q.x + rv[i].x) / 2 - axis) < 2 / 540, '左右對稱');
+    assert.ok(Math.abs(q.y - rv[i].y) < 1e-9);
+  });
+});
+
+test('#1841 膀胱經內外兩條線各自連續，不再從膝後直接拉回肩胛', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  const bl = data.meridians.find((m) => m.id === 'BL');
+  assert.equal(bl.branches.length, 2);
+  assert.ok(bl.branches[0].includes('BL40') && !bl.branches[0].includes('BL43'));
+  assert.deepEqual(bl.branches[1].slice(-1), ['BL36'], '外線下到臀部併入承扶');
+  const back = mod.buildRoute(data, 'BL', 'back');
+  for (const c of back.chains) {
+    for (let i = 1; i < c.length; i++) {
+      assert.ok(c[i].y >= c[i - 1].y - 0.05 || c[i].code === 'BL36', c[i - 1].code + ' → ' + c[i].code + ' 由上往下');
+    }
+  }
+});
+
+test('#1841 背部特寫補齊小腸經肩胛骨穴位：臑俞、肩貞、天宗、曲垣、肩外俞、肩中俞左右對稱', () => {
+  const byCode = new Map(data.points.map((p) => [p.code, p]));
+  const ub = (code) => byCode.get(code).marks.filter((m) => m.view === 'upper-back');
+  for (const c of ['SI9', 'SI10', 'SI11', 'SI13', 'SI14', 'SI15']) {
+    const ms = ub(c);
+    assert.equal(ms.length, 2, c + ' 左右各一點');
+    assert.ok(Math.abs((ms[0].x + ms[1].x) / 2 - 0.516) < 0.02, c + ' 對稱於後正中線');
+    assert.ok(Math.abs(ms[0].y - ms[1].y) < 1e-9);
+  }
+  // 解剖位置：肩外俞平 T1（與大杼同高）、肩中俞在其上、曲垣在肩外俞下方的岡上窩、臑俞在肩貞正上方
+  assert.ok(Math.abs(ub('SI14')[0].y - ub('BL11')[0].y) < 0.01);
+  assert.ok(ub('SI15')[0].y < ub('SI14')[0].y);
+  assert.ok(ub('SI13')[0].y > ub('SI14')[0].y && ub('SI13')[0].y < ub('SI9')[0].y);
+  assert.ok(ub('SI10')[0].y < ub('SI9')[0].y && Math.abs(ub('SI10')[0].x - ub('SI9')[0].x) < 0.01);
+  assert.ok(ub('SI14')[0].x < ub('BL11')[0].x, '旁開 3 寸比膀胱經第一線更外');
+  const sw = read('meridian-sw.js');
+  assert.match(sw, /meridian-v9-/);
 });
