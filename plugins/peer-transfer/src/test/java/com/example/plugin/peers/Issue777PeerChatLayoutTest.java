@@ -27,7 +27,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-/** 聊天視窗「附加／塗鴉／傳送」按鈕排版離屏預覽。 */
+/** 聊天視窗「附加／傳送」按鈕排版離屏預覽。 */
 public class Issue777PeerChatLayoutTest {
 
     private static final Path OUT_DIR = Paths.get("target", "issue-777-verify");
@@ -69,7 +69,7 @@ public class Issue777PeerChatLayoutTest {
                 List<JButton> buttons = composeActionButtons(root);
                 int y = buttons.get(0).getY();
                 for (JButton button : buttons) {
-                    assertEquals("附加／塗鴉／傳送應排在同一列：" + button.getText(),
+                    assertEquals("附加／傳送應排在同一列：" + button.getText(),
                             y, button.getY());
                 }
             } finally {
@@ -102,12 +102,11 @@ public class Issue777PeerChatLayoutTest {
 
     private static void assertComposeButtons(JPanel root) {
         List<JButton> buttons = composeActionButtons(root);
-        assertEquals(3, buttons.size());
+        assertEquals(2, buttons.size());
         assertEquals("附加", buttons.get(0).getText());
-        assertEquals("塗鴉", buttons.get(1).getText());
-        assertEquals("傳送", buttons.get(2).getText());
-        assertTrue(buttons.get(2) instanceof CandyButton);
-        assertEquals(CandyButton.Variant.PRIMARY, ((CandyButton) buttons.get(2)).variant());
+        assertEquals("傳送", buttons.get(1).getText());
+        assertTrue(buttons.get(1) instanceof CandyButton);
+        assertEquals(CandyButton.Variant.PRIMARY, ((CandyButton) buttons.get(1)).variant());
 
         Component common = buttons.get(0).getParent();
         List<Rectangle> rects = new ArrayList<>();
@@ -172,7 +171,7 @@ public class Issue777PeerChatLayoutTest {
         for (Component component : flatten(root)) {
             if (component instanceof JButton) {
                 String text = ((JButton) component).getText();
-                if ("附加".equals(text) || "塗鴉".equals(text) || "傳送".equals(text)) {
+                if ("附加".equals(text) || "傳送".equals(text)) {
                     found.add((JButton) component);
                 }
             }
