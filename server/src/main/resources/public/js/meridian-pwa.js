@@ -75,12 +75,104 @@ export function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ESC[c]);
 }
 
+/** 兩側對稱的人體圖：左右各一個標點，路線要左連左、右連右。 */
+export const BILATERAL_VIEWS = ['front', 'back', 'low-back', 'head-front'];
+
+/** 依循行方向排序：十二經與任督脈的穴位編號由小到大就是氣血流向（資料裡任脈是倒著列的）。 */
+export function orderedCodes(codes) {
+  const num = (c) => {
+    const m = /(\d+)/.exec(c);
+    return m ? parseInt(m[1], 10) : 0;
+  };
+  return (codes || []).map((c, i) => ({ c, i })).sort((a, b) => num(a.c) - num(b.c) || a.i - b.i).map((o) => o.c);
+}
+
+function dist2(a, b) {
+  return (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y);
+}
+
+/**
+ * 某條經絡在某張人體圖上的路線。回傳 { chains, dots }：
+ * chains 是一到多條折線（每個點 {code,x,y}，依流向排好；奇穴不連線，所以是空陣列），
+ * dots 是這張圖上這條經絡所有的標點（可點擊切換）。
+ */
+export function buildRoute(data, meridianId, viewId) {
+  const mer = (data.meridians || []).find((m) => m.id === meridianId);
+  const out = { chains: [], dots: [] };
+  if (!mer) return out;
+  const byCode = new Map((data.points || []).map((p) => [p.code, p]));
+  const seq = [];
+  for (const code of orderedCodes(mer.codes)) {
+    const p = byCode.get(code);
+    if (!p) continue;
+    const marks = (p.marks || []).filter((m) => m.view === viewId);
+    if (!marks.length) continue;
+    seq.push({ code, marks });
+    for (const m of marks) out.dots.push({ code, x: m.x, y: m.y });
+  }
+  if (meridianId === 'EX' || seq.length < 2) return out;
+  const bilateral = BILATERAL_VIEWS.indexOf(viewId) !== -1 && seq.some((s) => s.marks.length >= 2);
+  if (bilateral) {
+    const left = [];
+    const right = [];
+    for (const s of seq) {
+      if (s.marks.length === 1) {
+        const m = s.marks[0];
+        const pt = { code: s.code, x: m.x, y: m.y };
+        if (Math.abs(m.x - 0.5) <= 0.06) {
+          left.push(pt);
+          right.push(pt);
+        } else (m.x < 0.5 ? left : right).push(pt);
+      } else {
+        for (const m of s.marks) (m.x < 0.5 ? left : right).push({ code: s.code, x: m.x, y: m.y });
+      }
+    }
+    out.chains = [left, right];
+  } else {
+    const chain = [];
+    for (const s of seq) {
+      let best = s.marks[0];
+      if (chain.length) {
+        const prev = chain[chain.length - 1];
+        best = s.marks.reduce((a, b) => (dist2(a, prev) <= dist2(b, prev) ? a : b));
+      }
+      chain.push({ code: s.code, x: best.x, y: best.y });
+    }
+    out.chains = [chain];
+  }
+  out.chains = out.chains.filter((c) => c.length >= 2);
+  return out;
+}
+
+/** 換穴位時要看哪張圖：使用者偏好的視角有標點就留在原視角，沒有才用這個穴位的第一張。 */
+export function pickView(groups, preferred) {
+  if (!groups || !groups.length) return null;
+  return groups.find((g) => g.view === preferred) || groups[0];
+}
+
+/** 圖的顯示大小：在可用範圍內等比例縮放（不變形）。 */
+export function fitSize(boxW, boxH, imgW, imgH) {
+  if (!(boxW > 0 && boxH > 0 && imgW > 0 && imgH > 0)) return { w: 0, h: 0 };
+  const s = Math.min(boxW / imgW, boxH / imgH);
+  return { w: Math.floor(imgW * s), h: Math.floor(imgH * s) };
+}
+
+/** 箭頭（V 形）在 (x,y) 朝 angle 方向，size 是箭頭長度。 */
+export function chevronPoints(x, y, angle, size) {
+  const f = (a, d) => (x + Math.cos(a) * d).toFixed(1) + ',' + (y + Math.sin(a) * d).toFixed(1);
+  const back = angle + Math.PI;
+  const wing = 0.5;
+  return f(angle, size * 0.6) + ' ' + f(back + wing, size) + ' ' + f(back, size * 0.35) + ' ' + f(back - wing, size);
+}
+
 /* ───────────── 以下是畫面（瀏覽器才跑） ───────────── */
 
 function mount(doc, win) {
   const $ = (sel) => doc.querySelector(sel);
+  const shell = $('[data-mer-shell]');
   const listView = $('[data-mer-list-view]');
   const detailView = $('[data-mer-detail-view]');
+  const listScroll = $('[data-mer-list-scroll]');
   const listEl = $('[data-mer-list]');
   const emptyEl = $('[data-mer-empty]');
   const loadingEl = $('[data-mer-loading]');
@@ -90,9 +182,32 @@ function mount(doc, win) {
   const chipsEl = $('[data-mer-chips]');
   const offlineEl = $('[data-mer-offline]');
   const installEl = $('[data-mer-install]');
+  const posEl = $('[data-mer-pos]');
+  const viewsEl = $('[data-mer-views]');
+  const routeBtn = $('[data-mer-route]');
+  const stage = $('[data-mer-stage]');
+  const fig = $('[data-mer-fig]');
+  const img = $('[data-mer-img]');
+  const svg = $('[data-mer-svg]');
+  const sibTitle = $('[data-mer-sib-title]');
+  const sibList = $('[data-mer-sib-list]');
+  const prevBtn = $('[data-mer-prev]');
+  const nextBtn = $('[data-mer-next]');
+  const field = (n) => doc.querySelector('[data-d="' + n + '"]');
 
-  const state = { data: null, mode: 'meridian', key: '', query: '', shown: [], byCode: new Map(), viewByPoint: new Map(), scrollY: 0 };
+  let showRoute = true;
+  try { showRoute = win.localStorage.getItem('meridian-route') !== 'off'; } catch (e) { /* 無痕模式 */ }
 
+  const state = {
+    data: null, mode: 'meridian', key: '', query: '', shown: [], byCode: new Map(),
+    preferredView: null, // 使用者最後點選的人體圖視角；換穴位時盡量留在這個視角
+    code: null, view: null, fromList: false, listTop: 0, chipsMer: null,
+    dims: new Map(), swapToken: 0, figW: 540, figH: 960
+  };
+
+  const viewInfo = (id) => (state.data.views || []).find((v) => v.id === id);
+
+  /* ── 清單 ── */
   function renderChips() {
     const d = state.data;
     const items = state.mode === 'region'
@@ -124,76 +239,230 @@ function mount(doc, win) {
     clearEl.hidden = !state.query;
   }
 
-  function figureHtml(p, group) {
-    const view = (state.data.views || []).find((v) => v.id === group.view);
-    const file = (view && view.file) || (state.data.figures || {})[group.view];
-    if (!file) return '';
-    const dots = group.marks.map((m) => '<span class="mer-dot" style="left:' + (m.x * 100).toFixed(2) + '%;top:'
-      + (m.y * 100).toFixed(2) + '%"></span>').join('');
-    return '<div class="mer-fig"><img src="' + esc(FIGURE_BASE + file) + '" alt="' + esc(p.name + '位置（' + (view ? view.name : group.view) + '）')
-      + '" loading="lazy" decoding="async">' + dots + '</div>';
+  /* ── 詳細頁：DOM 與 <img> 常駐，只改文字、標點與路線 ── */
+  function loadImage(file) {
+    const url = FIGURE_BASE + file;
+    return new Promise((resolve) => {
+      const im = new win.Image();
+      im.decoding = 'async';
+      im.onload = () => {
+        const done = () => { state.dims.set(file, { w: im.naturalWidth, h: im.naturalHeight }); resolve(true); };
+        if (im.decode) im.decode().then(done, done); else done();
+      };
+      im.onerror = () => resolve(false);
+      im.src = url;
+    });
+  }
+
+  function layoutFigure() {
+    const cs = win.getComputedStyle(stage);
+    const bw = stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const bh = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    const s = fitSize(bw, bh, state.figW, state.figH);
+    if (!s.w) return;
+    fig.style.width = s.w + 'px';
+    fig.style.height = s.h + 'px';
+    drawOverlay();
+  }
+
+  function drawOverlay() {
+    const p = state.byCode.get(state.code);
+    if (!p || !state.view) { svg.innerHTML = ''; return; }
+    const W = state.figW;
+    const H = state.figH;
+    const shownW = parseFloat(fig.style.width) || W;
+    const u = W / shownW; // 1 螢幕像素 = u 個圖座標，線寬與圓點才不會隨圖放大縮小
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    const X = (x) => (x * W).toFixed(1);
+    const Y = (y) => (y * H).toFixed(1);
+    let out = '';
+    const route = buildRoute(state.data, p.meridianId, state.view);
+    if (showRoute) {
+      for (const chain of route.chains) {
+        const pts = chain.map((c) => X(c.x) + ',' + Y(c.y)).join(' ');
+        out += '<polyline class="mer-line-bg" points="' + pts + '" style="stroke-width:' + (6 * u).toFixed(2) + '"/>'
+          + '<polyline class="mer-line" points="' + pts + '" style="stroke-width:' + (3 * u).toFixed(2) + '"/>';
+        for (let i = 0; i < chain.length - 1; i++) {
+          const a = { x: chain[i].x * W, y: chain[i].y * H };
+          const b = { x: chain[i + 1].x * W, y: chain[i + 1].y * H };
+          if (Math.sqrt(dist2(a, b)) < 22 * u) continue;
+          const ang = Math.atan2(b.y - a.y, b.x - a.x);
+          out += '<polygon class="mer-arrow" points="' + chevronPoints((a.x + b.x) / 2, (a.y + b.y) / 2, ang, 12 * u)
+            + '" style="stroke-width:' + (1.5 * u).toFixed(2) + '"/>';
+        }
+      }
+      const seen = new Set();
+      for (const d of route.dots) {
+        if (d.code === state.code) continue;
+        const key = d.code + '@' + d.x + ',' + d.y;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const q = state.byCode.get(d.code);
+        out += '<g class="mer-pt" data-code="' + esc(d.code) + '"><title>' + esc(d.code + ' ' + (q ? q.name : '')) + '</title>'
+          + '<circle class="mer-pt-hit" cx="' + X(d.x) + '" cy="' + Y(d.y) + '" r="' + (15 * u).toFixed(2) + '"/>'
+          + '<circle class="mer-pt-dot" cx="' + X(d.x) + '" cy="' + Y(d.y) + '" r="' + (5 * u).toFixed(2)
+          + '" style="stroke-width:' + (1.5 * u).toFixed(2) + '"/></g>';
+      }
+    }
+    const curMarks = p.marks.filter((k) => k.view === state.view);
+    const pair = curMarks.length >= 2 && BILATERAL_VIEWS.indexOf(state.view) !== -1;
+    const labelMark = pair ? curMarks.reduce((a, b) => (b.x > a.x ? b : a)) : null;
+    for (const m of curMarks) {
+      const cx = X(m.x);
+      const cy = Y(m.y);
+      const right = pair ? true : m.x < 0.62;
+      const label = !pair || m === labelMark;
+      out += '<g class="mer-cur"><circle class="mer-cur-ring" cx="' + cx + '" cy="' + cy + '" r="' + (11 * u).toFixed(2)
+        + '" style="stroke-width:' + (2 * u).toFixed(2) + '"/>'
+        + '<circle class="mer-cur-dot" cx="' + cx + '" cy="' + cy + '" r="' + (6 * u).toFixed(2)
+        + '" style="stroke-width:' + (2 * u).toFixed(2) + '"/>'
+        + (label ? '<text class="mer-cur-label" x="' + (m.x * W + (right ? 15 : -15) * u).toFixed(1) + '" y="' + (m.y * H + 4 * u).toFixed(1)
+        + '" text-anchor="' + (right ? 'start' : 'end') + '" style="font-size:' + (13 * u).toFixed(2) + 'px;stroke-width:' + (3.5 * u).toFixed(2) + '">'
+        + esc(p.name) + '</text>' : '') + '</g>';
+    }
+    svg.innerHTML = out;
+  }
+
+  /** 顯示某張圖：同一張不碰 img.src；不同張先預載、解碼完才一次換圖與路線。 */
+  async function showView(viewId) {
+    state.view = viewId;
+    const v = viewInfo(viewId);
+    const file = v && v.file;
+    if (!file) return;
+    const token = ++state.swapToken;
+    if (img.getAttribute('data-file') === file) {
+      layoutFigure();
+      return;
+    }
+    if (!state.dims.has(file)) await loadImage(file);
+    if (token !== state.swapToken) return; // 又換了別的，丟掉這次
+    const dm = state.dims.get(file);
+    if (dm) { state.figW = dm.w; state.figH = dm.h; }
+    img.setAttribute('data-file', file);
+    img.src = FIGURE_BASE + file;
+    layoutFigure();
+  }
+
+  function setText(name, text) {
+    const el = field(name);
+    if (el && el.textContent !== text) el.textContent = text;
+  }
+
+  function renderViewTabs(groups, cur) {
+    viewsEl.innerHTML = groups.map((g) => {
+      const v = viewInfo(g.view);
+      return '<button type="button" role="tab" class="mer-view-btn' + (g.view === cur ? ' is-on' : '') + '" aria-selected="' + (g.view === cur)
+        + '" data-view="' + esc(g.view) + '">' + esc(v ? v.name : g.view) + '</button>';
+    }).join('');
+  }
+
+  function renderSiblings(p) {
+    const mer = (state.data.meridians || []).find((m) => m.id === p.meridianId);
+    const sibs = mer ? orderedCodes(mer.codes).map((c) => state.byCode.get(c)).filter(Boolean) : [];
+    if (state.chipsMer !== p.meridianId) {
+      state.chipsMer = p.meridianId;
+      sibTitle.textContent = mer ? mer.full + '（' + sibs.length + ' 穴）' : '';
+      sibList.innerHTML = sibs.map((s) => '<button type="button" class="mer-sib-chip" data-code="' + esc(s.code) + '"><b>'
+        + esc(s.code) + '</b> ' + esc(s.name) + '</button>').join('');
+    }
+    let on = null;
+    sibList.querySelectorAll('.mer-sib-chip').forEach((c) => {
+      const is = c.getAttribute('data-code') === p.code;
+      c.classList.toggle('is-on', is);
+      if (is) on = c;
+    });
+    if (on && sibList.scrollWidth > sibList.clientWidth) {
+      sibList.scrollLeft = on.offsetLeft - (sibList.clientWidth - on.offsetWidth) / 2;
+    }
+  }
+
+  function sequence(code) {
+    return state.shown.some((x) => x.code === code) ? state.shown : state.data.points;
   }
 
   function renderDetail(code) {
     const p = state.byCode.get(code);
     if (!p) {
-      detailView.innerHTML = '<p class="mer-empty">找不到穴位「' + esc(code) + '」。</p><p><a class="mer-back" href="#">◀ 回清單</a></p>';
+      setText('name', '找不到'); setText('code', code); setText('zhuyin', ''); setText('meridian', ''); setText('handout', '');
+      setText('loc', '沒有這個穴位。'); setText('fx', '');
+      viewsEl.innerHTML = '';
       return;
     }
+    state.code = code;
     const groups = groupMarks(p.marks);
-    const want = state.viewByPoint.get(code);
-    const cur = groups.find((g) => g.view === want) || groups[0];
-    const viewName = (id) => { const v = (state.data.views || []).find((x) => x.id === id); return v ? v.name : id; };
-    const seq = state.shown.length && state.shown.some((x) => x.code === code) ? state.shown : state.data.points;
-    const idx = seq.findIndex((x) => x.code === code);
-    const prev = idx > 0 ? seq[idx - 1] : null;
-    const next = idx >= 0 && idx < seq.length - 1 ? seq[idx + 1] : null;
-    const mer = (state.data.meridians || []).find((m) => m.id === p.meridianId);
-    const siblings = mer ? mer.codes.map((c) => state.byCode.get(c)).filter(Boolean) : [];
-    detailView.innerHTML = ''
-      + '<div class="mer-detail-bar"><button type="button" class="mer-back" data-mer-back>◀ 回清單</button>'
-      + '<span class="mer-pos">' + (idx >= 0 ? (idx + 1) + ' / ' + seq.length : '') + '</span></div>'
-      + '<article class="mer-card">'
-      + '<h1 class="mer-d-title"><span class="mer-d-name">' + esc(p.name) + '</span><span class="mer-d-code">' + esc(p.code) + '</span></h1>'
-      + '<p class="mer-d-sub"><span class="mer-zhuyin">' + esc(p.zhuyin) + '</span><span class="mer-d-mer">' + esc(p.meridian) + '</span>'
-      + (p.handout ? '<span class="mer-tag">[' + esc(p.handout) + ']</span>' : '') + '</p>'
-      + '<dl class="mer-d-list"><dt>定位</dt><dd>' + esc(p.loc) + '</dd><dt>主治</dt><dd>' + esc(p.fx) + '</dd></dl>'
-      + (groups.length ? '<div class="mer-figs">'
-        + (groups.length > 1 ? '<div class="mer-views" role="tablist" aria-label="人體圖">' + groups.map((g) => '<button type="button" role="tab" class="mer-view-btn'
-          + (g === cur ? ' is-on' : '') + '" aria-selected="' + (g === cur) + '" data-view="' + esc(g.view) + '">' + esc(viewName(g.view)) + '</button>').join('') + '</div>' : '')
-        + figureHtml(p, cur) + '</div>' : '')
-      + '</article>'
-      + '<nav class="mer-pager" aria-label="上一個／下一個">'
-      + (prev ? '<a class="mer-page-btn" href="#/' + encodeURIComponent(prev.code) + '">◀ ' + esc(prev.name) + '</a>' : '<span class="mer-page-btn is-off">◀ 已是第一個</span>')
-      + (next ? '<a class="mer-page-btn" href="#/' + encodeURIComponent(next.code) + '">' + esc(next.name) + ' ▶</a>' : '<span class="mer-page-btn is-off">已是最後一個 ▶</span>')
-      + '</nav>'
-      + (siblings.length ? '<section class="mer-sib"><h2 class="mer-sib-title">' + esc(mer.full) + '（' + siblings.length + ' 穴）</h2><div class="mer-sib-list">'
-        + siblings.map((s) => '<a class="mer-sib-chip' + (s.code === code ? ' is-on' : '') + '" href="#/' + encodeURIComponent(s.code) + '">'
-          + '<b>' + esc(s.code) + '</b> ' + esc(s.name) + '</a>').join('') + '</div></section>' : '');
+    const g = pickView(groups, state.preferredView);
+    setText('name', p.name);
+    setText('code', p.code);
+    setText('zhuyin', p.zhuyin || '');
+    setText('meridian', p.meridian || '');
+    setText('handout', p.handout ? '[' + p.handout + ']' : '');
+    setText('loc', p.loc || '');
+    setText('fx', p.fx || '');
+    renderViewTabs(groups, g ? g.view : null);
+    renderSiblings(p);
+    const seq = sequence(code);
+    const i = seq.findIndex((x) => x.code === code);
+    const prev = i > 0 ? seq[i - 1] : null;
+    const next = i >= 0 && i < seq.length - 1 ? seq[i + 1] : null;
+    posEl.textContent = i >= 0 ? (i + 1) + ' / ' + seq.length : '';
+    prevBtn.disabled = !prev;
+    nextBtn.disabled = !next;
+    prevBtn.setAttribute('data-code', prev ? prev.code : '');
+    nextBtn.setAttribute('data-code', next ? next.code : '');
+    prevBtn.textContent = prev ? '◀ ' + prev.name : '◀ 已是第一個';
+    nextBtn.textContent = next ? next.name + ' ▶' : '已是最後一個 ▶';
+    img.alt = p.name + '位置';
+    doc.title = p.name + ' ' + p.code + '｜經絡穴位';
+    if (g) {
+      if (state.view === g.view && img.getAttribute('data-file')) drawOverlay();
+      showView(g.view);
+    }
+  }
+
+  function setMode(mode) {
+    shell.setAttribute('data-mode', mode);
   }
 
   function route() {
     if (!state.data) return;
     const code = parseHash(win.location.hash);
     if (code) {
-      if (!listView.hidden) state.scrollY = win.scrollY || 0;
+      if (listView.hidden === false) state.listTop = listScroll.scrollTop;
       listView.hidden = true;
       detailView.hidden = false;
+      setMode('detail');
       renderDetail(code);
-      win.scrollTo(0, 0);
-      const p = state.byCode.get(code);
-      doc.title = (p ? p.name + ' ' + p.code + '｜' : '') + '經絡穴位';
     } else {
       detailView.hidden = true;
       listView.hidden = false;
+      setMode('list');
+      state.code = null;
       doc.title = '經絡穴位｜Oki Reef';
-      win.scrollTo(0, state.scrollY || 0);
+      listScroll.scrollTop = state.listTop || 0;
+    }
+  }
+
+  /** 詳細頁內換穴位：不新增瀏覽紀錄、不捲動、不重建畫面。 */
+  function goTo(code) {
+    if (!code || code === state.code) return;
+    win.history.replaceState(null, '', win.location.pathname + win.location.search + '#/' + encodeURIComponent(code));
+    renderDetail(code);
+  }
+
+  function leaveDetail() {
+    if (state.fromList && win.history.length > 1) {
+      win.history.back();
+    } else {
+      win.history.replaceState(null, '', win.location.pathname + win.location.search);
+      route();
     }
   }
 
   listEl.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-code]');
-    if (btn) win.location.hash = '#/' + encodeURIComponent(btn.getAttribute('data-code'));
+    if (!btn) return;
+    state.fromList = true;
+    win.location.hash = '#/' + encodeURIComponent(btn.getAttribute('data-code'));
   });
   chipsEl.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-key]');
@@ -201,6 +470,7 @@ function mount(doc, win) {
     state.key = btn.getAttribute('data-key');
     renderChips();
     renderList();
+    listScroll.scrollTop = 0;
   });
   doc.querySelectorAll('[data-mer-mode]').forEach((b) => b.addEventListener('click', () => {
     const mode = b.getAttribute('data-mer-mode');
@@ -217,20 +487,47 @@ function mount(doc, win) {
   });
   searchEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') searchEl.blur(); });
   clearEl.addEventListener('click', () => { searchEl.value = ''; state.query = ''; renderList(); searchEl.focus(); });
-  detailView.addEventListener('click', (e) => {
-    if (e.target.closest('[data-mer-back]')) {
-      win.history.pushState(null, '', win.location.pathname + win.location.search);
-      route();
-      return;
-    }
+
+  $('[data-mer-back]').addEventListener('click', leaveDetail);
+  prevBtn.addEventListener('click', () => goTo(prevBtn.getAttribute('data-code')));
+  nextBtn.addEventListener('click', () => goTo(nextBtn.getAttribute('data-code')));
+  sibList.addEventListener('click', (e) => {
+    const c = e.target.closest('[data-code]');
+    if (c) goTo(c.getAttribute('data-code'));
+  });
+  svg.addEventListener('click', (e) => {
+    const c = e.target.closest('[data-code]');
+    if (c) goTo(c.getAttribute('data-code'));
+  });
+  viewsEl.addEventListener('click', (e) => {
     const v = e.target.closest('[data-view]');
-    if (v) {
-      const code = parseHash(win.location.hash);
-      state.viewByPoint.set(code, v.getAttribute('data-view'));
-      renderDetail(code);
-    }
+    if (!v) return;
+    state.preferredView = v.getAttribute('data-view'); // 之後換穴位都盡量留在這個視角
+    renderDetail(state.code);
+  });
+  const syncRouteBtn = () => {
+    routeBtn.classList.toggle('is-on', showRoute);
+    routeBtn.setAttribute('aria-pressed', String(showRoute));
+    routeBtn.textContent = '經絡路線 ' + (showRoute ? '開' : '關');
+  };
+  routeBtn.addEventListener('click', () => {
+    showRoute = !showRoute;
+    try { win.localStorage.setItem('meridian-route', showRoute ? 'on' : 'off'); } catch (e) { /* 略過 */ }
+    syncRouteBtn();
+    drawOverlay();
+  });
+  syncRouteBtn();
+  doc.addEventListener('keydown', (e) => {
+    if (detailView.hidden || e.altKey || e.ctrlKey || e.metaKey) return;
+    const tag = e.target && e.target.tagName ? String(e.target.tagName).toLowerCase() : '';
+    if (tag === 'input' || tag === 'textarea') return;
+    if (e.key === 'ArrowRight') goTo(nextBtn.getAttribute('data-code'));
+    else if (e.key === 'ArrowLeft') goTo(prevBtn.getAttribute('data-code'));
+    else if (e.key === 'Escape') leaveDetail();
   });
   win.addEventListener('hashchange', route);
+  if (typeof win.ResizeObserver === 'function') new win.ResizeObserver(() => { if (!detailView.hidden) layoutFigure(); }).observe(stage);
+  else win.addEventListener('resize', () => { if (!detailView.hidden) layoutFigure(); });
 
   let deferred = null;
   win.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; installEl.hidden = false; });

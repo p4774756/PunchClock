@@ -11,40 +11,77 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="description" content="經絡穴位速查：依穴名、代碼、經絡或主治搜尋，附定位說明與人體圖標點，加到手機主畫面後離線也能查。">
+  <meta name="description" content="經絡穴位速查：依穴名、代碼、經絡或主治搜尋，附定位說明、人體圖標點與整條經絡路線，加到手機主畫面後離線也能查。">
   <link rel="manifest" href="/meridian.webmanifest">
   <link rel="icon" href="/meridian-icon-192.png" type="image/png" sizes="192x192">
   <link rel="apple-touch-icon" href="/meridian-apple-touch-icon.png" sizes="180x180">
   <link rel="stylesheet" href="/css/meridian-pwa.css?v={{SERVER_ASSET_QUERY}}">
 </head>
 <body class="mer-page">
-  <div class="mer-shell">
+  <div class="mer-shell" data-mer-shell data-mode="list">
     <header class="mer-top">
       <a class="mer-home" href="/" data-mer-home title="回首頁">◀ 首頁</a>
       <strong class="mer-title">經絡穴位</strong>
       <span class="mer-count" data-mer-count aria-live="polite"></span>
     </header>
 
-    <section class="mer-list-view" data-mer-list-view>
-      <div class="mer-tools">
-        <label class="mer-search">
-          <span class="mer-search-label">搜尋</span>
-          <input type="search" data-mer-search enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false"
-                 placeholder="穴名、代碼、經絡、症狀，如：合谷、LI4、頭痛">
-          <button type="button" class="mer-clear" data-mer-clear aria-label="清除搜尋" hidden>×</button>
-        </label>
-        <div class="mer-mode" role="tablist" aria-label="篩選方式">
-          <button type="button" role="tab" class="mer-mode-btn is-on" data-mer-mode="meridian" aria-selected="true">依經絡</button>
-          <button type="button" role="tab" class="mer-mode-btn" data-mer-mode="region" aria-selected="false">依部位</button>
+    <main class="mer-main">
+      <section class="mer-list-view" data-mer-list-view>
+        <div class="mer-tools">
+          <label class="mer-search">
+            <span class="mer-search-label">搜尋</span>
+            <input type="search" data-mer-search enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false"
+                   placeholder="穴名、代碼、經絡、症狀，如：合谷、LI4、頭痛">
+            <button type="button" class="mer-clear" data-mer-clear aria-label="清除搜尋" hidden>×</button>
+          </label>
+          <div class="mer-mode" role="tablist" aria-label="篩選方式">
+            <button type="button" role="tab" class="mer-mode-btn is-on" data-mer-mode="meridian" aria-selected="true">依經絡</button>
+            <button type="button" role="tab" class="mer-mode-btn" data-mer-mode="region" aria-selected="false">依部位</button>
+          </div>
+          <nav class="mer-chips" data-mer-chips aria-label="篩選"></nav>
         </div>
-        <nav class="mer-chips" data-mer-chips aria-label="篩選"></nav>
-      </div>
-      <p class="mer-loading" data-mer-loading>載入穴位資料中…</p>
-      <ul class="mer-list" data-mer-list aria-label="穴位清單"></ul>
-      <p class="mer-empty" data-mer-empty hidden>找不到符合的穴位，換個關鍵字試試。</p>
-    </section>
+        <div class="mer-list-scroll" data-mer-list-scroll>
+          <p class="mer-loading" data-mer-loading>載入穴位資料中…</p>
+          <ul class="mer-list" data-mer-list aria-label="穴位清單"></ul>
+          <p class="mer-empty" data-mer-empty hidden>找不到符合的穴位，換個關鍵字試試。</p>
+        </div>
+      </section>
 
-    <section class="mer-detail-view" data-mer-detail-view hidden aria-live="polite"></section>
+      <section class="mer-detail-view" data-mer-detail-view hidden>
+        <div class="mer-detail-bar">
+          <button type="button" class="mer-back" data-mer-back>◀ 回清單</button>
+          <span class="mer-pos" data-mer-pos></span>
+        </div>
+        <div class="mer-d-body">
+          <article class="mer-d-info">
+            <h1 class="mer-d-title"><span class="mer-d-name" data-d="name"></span><span class="mer-d-code" data-d="code"></span></h1>
+            <p class="mer-d-sub"><span class="mer-zhuyin" data-d="zhuyin"></span><span class="mer-d-mer" data-d="meridian"></span><span class="mer-tag" data-d="handout"></span></p>
+            <dl class="mer-d-list"><dt>定位</dt><dd data-d="loc"></dd><dt>主治</dt><dd data-d="fx"></dd></dl>
+          </article>
+          <div class="mer-fig-col">
+            <div class="mer-fig-bar">
+              <div class="mer-views" data-mer-views role="tablist" aria-label="人體圖"></div>
+              <button type="button" class="mer-route-btn is-on" data-mer-route aria-pressed="true">經絡路線 開</button>
+            </div>
+            <div class="mer-stage" data-mer-stage>
+              <div class="mer-fig" data-mer-fig>
+                <img data-mer-img alt="" decoding="async" draggable="false">
+                <svg class="mer-svg" data-mer-svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="經絡路線與穴位位置"></svg>
+              </div>
+            </div>
+          </div>
+          <section class="mer-sib">
+            <h2 class="mer-sib-title" data-mer-sib-title></h2>
+            <div class="mer-sib-list" data-mer-sib-list></div>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <nav class="mer-pager" data-mer-pager aria-label="上一個／下一個">
+      <button type="button" class="mer-page-btn" data-mer-prev>◀ 上一個</button>
+      <button type="button" class="mer-page-btn" data-mer-next>下一個 ▶</button>
+    </nav>
 
     <footer class="mer-foot">
       <span class="mer-offline" data-mer-offline></span>

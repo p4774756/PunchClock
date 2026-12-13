@@ -91,6 +91,8 @@ public class HomeRoutesTest {
         assertTrue(html, html.matches("(?s).*src=\"/js/v-[^\"/]+/meridian-pwa\\.js\".*"));
         assertFalse(html.contains("{{"));
         assertFalse(html.contains("打卡"));
+        assertTrue("#1813 固定的上一個／下一個與狀態列", html.contains("data-mer-pager") && html.contains("class=\"mer-foot\""));
+        assertTrue("#1813 常駐的人體圖與路線層", html.contains("data-mer-img") && html.contains("data-mer-svg"));
         for (String alias : new String[] {"/meridians", "/acupoints", "/meridian.html"}) {
             HttpResponse<String> r = get(alias);
             assertEquals(alias, 302, r.statusCode());
@@ -112,6 +114,7 @@ public class HomeRoutesTest {
         assertTrue(sw.headers().firstValue("content-type").orElse("").contains("javascript"));
         assertFalse(sw.body().contains("{{"));
         assertTrue(sw.body().contains("/meridian-data/acupoints.json"));
+        assertTrue("#1813 快取升版", sw.body().contains("meridian-v2-"));
 
         for (String icon : new String[] {"/meridian-icon-192.png", "/meridian-icon-512.png",
                 "/meridian-icon-maskable-512.png", "/meridian-apple-touch-icon.png"}) {

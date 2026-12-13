@@ -57,3 +57,65 @@ test('#1811 篩選：依經絡／依部位，代碼都對得到資料', async ()
   assert.equal(mod.parseHash(''), null);
   assert.equal(mod.esc('<a "x">'), '&lt;a &quot;x&quot;&gt;');
 });
+
+test('#1813 經絡路線：依編號（循行）排序，任脈由下往上，奇穴不連線', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  assert.deepEqual(mod.orderedCodes(['CV24', 'CV3', 'CV12']), ['CV3', 'CV12', 'CV24']);
+  const cv = mod.buildRoute(data, 'CV', 'front');
+  assert.equal(cv.chains.length, 1);
+  const ys = cv.chains[0].map((p) => p.y);
+  assert.ok(ys[0] > ys[ys.length - 1], '任脈從下腹連到喉嚨（y 由大到小）');
+  const ex = mod.buildRoute(data, 'EX', 'front');
+  assert.equal(ex.chains.length, 0);
+  assert.ok(ex.dots.length > 0);
+  assert.equal(mod.buildRoute(data, 'NOPE', 'front').dots.length, 0);
+});
+
+test('#1813 兩側對稱圖：左連左、右連右，不跨中線；單側圖依序連', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  for (const [mid, view] of [['LU', 'front'], ['ST', 'front'], ['LI', 'back'], ['BL', 'back']]) {
+    const r = mod.buildRoute(data, mid, view);
+    assert.equal(r.chains.length, 2, mid);
+    for (const chain of r.chains) {
+      const sides = new Set(chain.filter((p) => Math.abs(p.x - 0.5) > 0.06).map((p) => (p.x < 0.5 ? 'L' : 'R')));
+      assert.ok(sides.size <= 1, mid + ' 一條線只能在同一側');
+    }
+  }
+  const palm = mod.buildRoute(data, 'LU', 'hand-palm');
+  assert.equal(palm.chains.length, 1);
+  const order = mod.orderedCodes(data.meridians.find((m) => m.id === 'LU').codes);
+  assert.deepEqual(palm.chains[0].map((p) => p.code), order.filter((c) => palm.chains[0].some((p) => p.code === c)));
+  assert.equal(mod.chevronPoints(100, 100, 0, 12).split(' ').length, 4);
+});
+
+test('#1813 換穴位時盡量留在使用者選的視角；沒有才用第一張；圖等比例縮放', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  const P = (c) => data.points.find((p) => p.code === c);
+  const lu9 = mod.groupMarks(P('LU9').marks);
+  const lu10 = mod.groupMarks(P('LU10').marks);
+  assert.equal(mod.pickView(lu9, 'hand-palm').view, 'hand-palm');
+  assert.equal(mod.pickView(lu10, 'hand-palm').view, 'hand-palm', '太淵 → 魚際仍是手掌');
+  assert.equal(mod.pickView(lu10, 'foot-sole').view, lu10[0].view, '沒有偏好視角的標點就用第一張');
+  assert.equal(mod.pickView(lu10, null).view, lu10[0].view);
+  assert.equal(mod.pickView([], 'front'), null);
+  assert.deepEqual(mod.fitSize(400, 400, 540, 960), { w: 225, h: 400 });
+  assert.deepEqual(mod.fitSize(0, 400, 540, 960), { w: 0, h: 0 });
+});
+
+test('#1813 版面：整頁固定高度、狀態列與上一個／下一個常駐、圖片與路線層常駐、記住視角、同圖不換 src', () => {
+  const html = read('meridian.html');
+  for (const hook of ['data-mer-shell', 'data-mer-pager', 'data-mer-prev', 'data-mer-next', 'data-mer-img', 'data-mer-svg', 'data-mer-route', 'class="mer-foot"']) {
+    assert.ok(html.includes(hook), hook);
+  }
+  assert.match(html, /經絡路線/);
+  const css = read('css/meridian-pwa.css');
+  assert.match(css, /height: 100dvh/);
+  assert.match(css, /overflow: hidden/);
+  assert.match(css, /@media \(min-width: 760px\)/);
+  const js = read('js/meridian-pwa.js');
+  assert.match(js, /preferredView/);
+  assert.match(js, /getAttribute\('data-file'\) === file/, '同一張圖不碰 img.src');
+  assert.match(js, /history\.replaceState/, '上一個／下一個不新增瀏覽紀錄');
+  assert.doesNotMatch(js, /scrollTo\(/, '換穴位不強制捲動');
+  assert.match(read('meridian-sw.js'), /meridian-v2-/);
+});
