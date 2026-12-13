@@ -156,15 +156,25 @@ button { font: inherit; }
 
 /* ── 詳細頁：手機 = 上方文字、中間人體圖（吃剩下的高度）、下方同經穴位；上一個／下一個固定在狀態列上方 ── */
 .mer-detail-bar {
-  flex: none; display: flex; align-items: center; justify-content: space-between;
+  flex: none; display: flex; align-items: stretch; justify-content: space-between;
   padding: 0.2rem 0.6rem; background: var(--m-panel); border-bottom: 1px solid var(--m-line);
 }
 
 .mer-back {
+  flex: none; white-space: nowrap;
   display: inline-flex; align-items: center; min-height: 40px; padding: 0 0.9rem; border: 1px solid var(--m-cyan);
   background: #000; color: var(--m-cyan); font-weight: 700; text-decoration: none; cursor: pointer;
 }
-.mer-pos { color: var(--m-dim); font-size: 0.85rem; }
+/* 詳情頁直接切換經絡／部位：BBS 黑底青框亮字，高度同「◀ 回清單」，窄螢幕可縮小不爆版 */
+.mer-jump {
+  flex: 0 1 auto; align-self: stretch; min-width: 0; max-width: min(60vw, 22rem); min-height: 40px; margin: 0 0.4rem 0 auto;
+  padding: 0 0.5rem; border: 1px solid var(--m-cyan); border-radius: 0; background: #000; color: var(--m-white);
+  font: inherit; font-weight: 700; text-overflow: ellipsis; cursor: pointer;
+}
+.mer-jump:focus-visible { outline: 2px solid var(--m-yellow); outline-offset: 1px; }
+.mer-jump optgroup { background: #000; color: var(--m-yellow); font-weight: 700; }
+.mer-jump option { background: #000; color: var(--m-white); font-weight: 400; }
+.mer-pos { flex: none; color: var(--m-dim); font-size: 0.85rem; white-space: nowrap; }
 
 .mer-d-body {
   flex: 1; min-height: 0; display: grid; gap: 0.4rem; padding: 0.4rem 0.6rem 0.3rem;
@@ -232,6 +242,8 @@ button { font: inherit; }
 .mer-pt-hit { fill: transparent; }
 .mer-pt-dot { fill: #55ffff; stroke: #000; }
 .mer-pt:hover .mer-pt-dot { fill: #fff; }
+/* 依部位時，該部位清單的穴位：綠色點，與經絡上其他穴位（青色）區分 */
+.mer-pt.is-region .mer-pt-dot { fill: #55ff55; stroke: #003300; }
 .mer-cur-ring { fill: none; stroke: #ff5555; animation: mer-pulse 1.6s ease-in-out infinite; }
 .mer-cur-dot { fill: #ff5555; stroke: #fff; }
 .mer-cur-label { fill: #fff; stroke: #000; paint-order: stroke; stroke-linejoin: round; font-family: var(--m-font); font-weight: 700; }
@@ -291,3 +303,9 @@ button { font: inherit; }
   .mer-pager { padding: 0.5rem 0.8rem; }
   .mer-page-btn { min-height: 44px; }
 }
+
+/* 觸控裝置按鈕最小 44px，「◀ 回清單」會變高，下拉選單跟著同高 */
+@media (pointer: coarse) {
+  .mer-jump { min-height: 44px; }
+}
+
