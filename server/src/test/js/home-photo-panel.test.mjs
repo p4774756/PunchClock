@@ -47,3 +47,26 @@ test('首頁讀 /api/home-photo；主控台關於我分頁有預覽、上傳、�
   const gallery = readFileSync(join(publicRoot, 'js/gallery-panel.js'), 'utf8');
   assert.match(gallery, /設為首頁照片/);
 });
+
+test('管理後台「關於我」預覽讀站長原圖，不用公開抖色版，也不套像素顆粒（公開首頁不變）', () => {
+  const panel = readFileSync(join(publicRoot, 'js/home-photo-panel.js'), 'utf8');
+  assert.match(panel, /const PREVIEW = '\/api\/admin\/home-photo\/image'/);
+  assert.match(panel, /preview\.src = PREVIEW/);
+  assert.doesNotMatch(panel, /'\/api\/home-photo'/);
+  const home = readFileSync(join(publicRoot, 'index.html'), 'utf8');
+  assert.match(home, /<img src="\/api\/home-photo"/);
+  for (const f of ['css/gallery-admin.css', 'css/bbs-console.css']) {
+    const css = readFileSync(join(publicRoot, f), 'utf8');
+    const blocks = css.match(/[^{}]*home-photo-preview[^{}]*\{[^}]*\}/g) || [];
+    assert.ok(blocks.length > 0, f + ' 有預覽樣式');
+    for (const b of blocks) assert.doesNotMatch(b, /image-rendering:\s*pixelated/, f);
+  }
+  const admin = readFileSync(join(publicRoot, 'css/gallery-admin.css'), 'utf8');
+  const rule = (admin.match(/\.home-photo-preview \{[^}]*\}/) || [''])[0];
+  assert.match(rule, /object-fit:\s*contain/, '依原圖比例完整顯示');
+  assert.match(rule, /height:\s*auto/);
+  const html = readFileSync(join(publicRoot, 'console.html'), 'utf8');
+  assert.doesNotMatch(html, /data-home-photo-preview[^>]*height="200"/, '不再固定成直式 150×200');
+  // 公開首頁仍保留像素顆粒效果
+  assert.match(readFileSync(join(publicRoot, 'css/home.css'), 'utf8'), /image-rendering:\s*pixelated/);
+});

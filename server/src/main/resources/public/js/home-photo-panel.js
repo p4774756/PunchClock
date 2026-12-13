@@ -4,7 +4,8 @@
  */
 import { adminFetch } from './admin-session.js';
 
-const PUBLIC = '/api/home-photo';
+// 管理後台預覽用原圖（登入的站長才讀得到），不用公開首頁的 16 色抖色版。
+const PREVIEW = '/api/admin/home-photo/image';
 const ADMIN = '/api/admin/home-photo';
 export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 const MAX_EDGE = 2000;
@@ -59,7 +60,7 @@ export function createHomePhotoController(opts) {
   }
 
   function showPreview() {
-    if (preview) preview.src = PUBLIC + '?t=' + Date.now();
+    if (preview) preview.src = PREVIEW + '?t=' + Date.now();
   }
 
   function showInfo(data) {

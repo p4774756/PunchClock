@@ -277,4 +277,37 @@ public class HomePhotoRoutesTest {
         assertArrayEquals("恢復預設後回到預設圖的抖色版", first.body(), reset.body());
         assertEquals(etag, reset.headers().firstValue("etag").orElse(""));
     }
+
+    @Test
+    public void adminPreviewGetsTheOriginalImageButGuestsDoNot() throws Exception {
+        // 沒登入讀不到原圖
+        assertEquals(401, get(HomePhotoRoutes.ADMIN_IMAGE_PATH).statusCode());
+
+        // 預設照片：站長預覽拿到內建原圖，公開網址仍是抖色版
+        HttpResponse<byte[]> def = get(HomePhotoRoutes.ADMIN_IMAGE_PATH, "Cookie", adminCookie);
+        assertEquals(200, def.statusCode());
+        assertArrayEquals(HomePhotoStore.defaultPhoto(), def.body());
+        assertEquals("private, no-store", def.headers().firstValue("cache-control").orElse(""));
+        assertTrue(def.headers().firstValue("x-photo-style").isEmpty());
+        assertLowFi(get(HomePhotoRoutes.PUBLIC_PATH).body());
+
+        // 上傳 16:9 橫圖後：站長預覽是保存的原檔（尺寸不變、不是抖色 PNG），公開網址仍是抖色版
+        assertEquals(200, upload(png(1792, 1008), "wide.png", true, true).statusCode());
+        HttpResponse<byte[]> orig = get(HomePhotoRoutes.ADMIN_IMAGE_PATH, "Cookie", adminCookie);
+        assertEquals(200, orig.statusCode());
+        HomePhotoStore.Photo stored = new HomePhotoStore(photoDir).current();
+        assertNotNull(stored);
+        assertArrayEquals(stored.bytes, orig.body());
+        BufferedImage img = ImageIO.read(new ByteArrayInputStream(orig.body()));
+        assertEquals(stored.width, img.getWidth());
+        assertEquals(stored.height, img.getHeight());
+        assertTrue("保持 16:9 比例", Math.abs(img.getWidth() / (double) img.getHeight() - 1792.0 / 1008.0) < 0.02);
+        assertFalse(Arrays.equals(orig.body(), get(HomePhotoRoutes.PUBLIC_PATH).body()));
+        assertLowFi(get(HomePhotoRoutes.PUBLIC_PATH).body());
+        assertEquals(401, get(HomePhotoRoutes.ADMIN_IMAGE_PATH).statusCode());
+
+        // 恢復預設後預覽回到預設原圖
+        assertEquals(200, send("DELETE", HomePhotoRoutes.ADMIN_PATH, null, true, true).statusCode());
+        assertArrayEquals(HomePhotoStore.defaultPhoto(), get(HomePhotoRoutes.ADMIN_IMAGE_PATH, "Cookie", adminCookie).body());
+    }
 }
