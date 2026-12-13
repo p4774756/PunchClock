@@ -117,7 +117,7 @@ test('#1813 版面：整頁固定高度、狀態列與上一個／下一個常�
   assert.match(js, /getAttribute\('data-file'\) === file/, '同一張圖不碰 img.src');
   assert.match(js, /history\.replaceState/, '上一個／下一個不新增瀏覽紀錄');
   assert.doesNotMatch(js, /scrollTo\(/, '換穴位不強制捲動');
-  assert.match(read('meridian-sw.js'), /meridian-v6-/);
+  assert.match(read('meridian-sw.js'), /meridian-v7-/);
 });
 
 test('#1815 方向箭頭稀疏：依累計距離分配，每條最多 4 個，短線段不放', async () => {
@@ -153,7 +153,7 @@ test('#1817 流動光點：取代靜態箭頭，pathLength=100，沿循行起點
   assert.match(css, /prefers-reduced-motion: reduce\)[^]*\.mer-flow \{ display: none;[^]*\.mer-arrow \{ display: inline; \}/);
   assert.match(css, /\.mer-flow \{[^}]*stroke-linecap: round/);
   assert.match(css, /is-single/);
-  assert.match(read('meridian-sw.js'), /meridian-v6-/);
+  assert.match(read('meridian-sw.js'), /meridian-v7-/);
 });
 
 test('#1817 流動光點只畫在有路線的地方：奇穴不連線、不畫光點；循行順序由起點到終點', async () => {
@@ -199,7 +199,7 @@ test('依部位點進穴位詳情：左欄快捷清單列該部位（胸部（5 
   assert.deepEqual(g3.points.map((p) => p.code), q.map((p) => p.code));
   // 程式確實改用 siblingGroup
   assert.match(read('js/meridian-pwa.js'), /siblingGroup\(state\.data, \{ mode: state\.mode, key: state\.key/);
-  assert.match(read('meridian-sw.js'), /meridian-v6-/);
+  assert.match(read('meridian-sw.js'), /meridian-v7-/);
 });
 
 test('詳情頁下拉選單：經絡／部位兩組選項，預設對齊目前的經絡或部位，全部／深連結對齊目前穴位所屬經絡', async () => {
@@ -248,5 +248,30 @@ test('依部位只顯示該部位穴位：不畫經絡線與流光、隱藏「�
   assert.match(js, /if \(!regionOnly\) \{\s*for \(const chain of route\.chains\)/, '依部位不畫經絡線與流光');
   assert.match(js, /if \(regionOnly\) \{[^]*?grp\.points[^]*?\} else \{\s*for \(const d of route\.dots\)/, '依部位只畫部位清單穴位，其他情況畫經絡穴位');
   assert.match(read('css/meridian-pwa.css'), /\.mer-route-btn\[hidden\] \{ display: none; \}/);
-  assert.match(read('meridian-sw.js'), /meridian-v6-/);
+  assert.match(read('meridian-sw.js'), /meridian-v7-/);
+});
+
+test('#1837 肘關節與頭頸背面特寫：依部位時預設用該部位特寫，仍保留全身圖標點', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  const P = (c) => data.points.find((p) => p.code === c);
+  for (const v of ['elbow-front', 'elbow-back', 'head-back']) {
+    assert.ok(data.views.some((x) => x.id === v), v);
+    assert.match(read('meridian-sw.js'), new RegExp("'" + v + "'"));
+  }
+  assert.ok(mod.BILATERAL_VIEWS.includes('head-back'));
+  assert.deepEqual(mod.regionCloseupViews(data, 'elbow'), ['elbow-front', 'elbow-back']);
+  assert.deepEqual(mod.regionCloseupViews(data, 'chest'), []);
+  const elbow = mod.regionCloseupViews(data, 'elbow');
+  const head = mod.regionCloseupViews(data, 'head-neck');
+  for (const c of ['LU5', 'PC3', 'HT3', 'LI11']) {
+    const g = mod.groupMarks(P(c).marks);
+    assert.equal(mod.pickView(g, null, elbow).view, 'elbow-front', c);
+    assert.ok(g.some((x) => x.view === 'front' || x.view === 'back'), c + ' 保留全身圖');
+  }
+  for (const c of ['SI8', 'TE10']) assert.equal(mod.pickView(mod.groupMarks(P(c).marks), null, elbow).view, 'elbow-back', c);
+  for (const c of ['BL10', 'GB20', 'GV16', 'GV15']) assert.equal(mod.pickView(mod.groupMarks(P(c).marks), null, head).view, 'head-back', c);
+  assert.equal(P('BL10').marks.filter((m) => m.view === 'head-back').length, 2, '天柱左右各一');
+  assert.equal(P('GV16').marks.filter((m) => m.view === 'head-back').length, 1, '風府在正中線');
+  assert.equal(mod.pickView(mod.groupMarks(P('LU5').marks), 'front', elbow).view, 'front', '使用者選的視角優先');
+  assert.equal(mod.pickView(mod.groupMarks(P('LU5').marks), null, null).view, 'front', '依經絡維持全身圖');
 });
