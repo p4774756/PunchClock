@@ -280,20 +280,26 @@ public final class PluginSettingsPanel extends JPanel {
     public void setCatalog(List<PluginCatalog.Row> catalog, BiConsumer<String, Boolean> onToggle) {
         javax.swing.JScrollPane scroll = (javax.swing.JScrollPane) SwingUtilities.getAncestorOfClass(
                 javax.swing.JScrollPane.class, this);
-        java.awt.Point keep = scroll == null ? null : scroll.getViewport().getViewPosition();
+        int keepY = scroll == null ? 0 : scroll.getVerticalScrollBar().getValue();
+        int keepX = scroll == null ? 0 : scroll.getHorizontalScrollBar().getValue();
+        long now = System.currentTimeMillis();
+        // 下載安裝後常連續重建好幾次（安裝中 → 載入完成 → 背景重掃）；前一次重建的版面還沒排好時，
+        // 捲軸可能暫時被夾回最上面，這時不能把那個暫時的 0 當成使用者的位置，沿用上一次要還原的位置。
+        if (keepY <= 0 && pendingScrollY > 0 && now - pendingScrollAt < SCROLL_RESTORE_WINDOW_MS) {
+            keepY = pendingScrollY;
+        }
         rebuildCatalog(catalog, onToggle);
-        if (scroll != null && keep != null && keep.y > 0) {
-            SwingUtilities.invokeLater(() -> {
-                javax.swing.JViewport viewport = scroll.getViewport();
-                java.awt.Component view = viewport.getView();
-                if (view == null) {
-                    return;
-                }
-                int max = Math.max(0, view.getPreferredSize().height - viewport.getExtentSize().height);
-                viewport.setViewPosition(new java.awt.Point(keep.x, Math.min(keep.y, max)));
-            });
+        if (scroll != null && keepY > 0) {
+            pendingScrollY = keepY;
+            pendingScrollAt = now;
+            CompactShellPanels.restoreVerticalScroll(scroll, keepX, keepY);
         }
     }
+
+    /** 最近一次重建清單時要還原的垂直捲動位置與時間（見 {@link #setCatalog}）。 */
+    private int pendingScrollY;
+    private long pendingScrollAt;
+    private static final long SCROLL_RESTORE_WINDOW_MS = 3000;
 
     private void rebuildCatalog(List<PluginCatalog.Row> catalog, BiConsumer<String, Boolean> onToggle) {
         this.onToggle = onToggle == null ? (id, enabled) -> { } : onToggle;

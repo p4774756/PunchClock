@@ -2,6 +2,7 @@ package com.example.ui.hud;
 
 import com.example.ui.CandyTheme;
 import com.example.ui.UiFonts;
+import com.example.ui.UiTheme;
 
 import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
@@ -23,9 +24,9 @@ final class HomeBoard {
 
     static final int BUBBLE = 40;
 
-    private static final Color INK = CandyTheme.INK;
-    private static final Color PANEL = new Color(248, 248, 244, 240);
-    private static final Color PANEL_EDGE = CandyTheme.EDGE;
+    private static final Color INK = inkColor(UiTheme.bbs());
+    private static final Color PANEL = panelColor(UiTheme.bbs());
+    private static final Color PANEL_EDGE = edgeColor(UiTheme.bbs());
     private static final int CHAR_MS = 84;
     private static final int HOLD_MS = 4200;
     private static final int FADE_OUT_MS = 680;
@@ -239,7 +240,7 @@ final class HomeBoard {
         }
         bubbleBox.setBounds(x, y, boxW, boxH);
         if (hover) {
-            g.setColor(new Color(0, 0, 0, 16));
+            g.setColor(UiTheme.bbs() ? new Color(0x00, 0xD7, 0xD7, 48) : new Color(0, 0, 0, 16));
             g.fillRoundRect(x - 2, y - 2, boxW + 4, boxH + 4, 20, 20);
         }
         paintBubbleShape(g, new Rectangle(x, y, boxW, boxH));
@@ -415,6 +416,24 @@ final class HomeBoard {
         return text.substring(0, end);
     }
 
+    /**
+     * 泡泡底色：BBS 深黑用近黑底（配亮字、青色細框），經典灰底用淡米白底（配黑字）。
+     * 之前不分主題都用淺白底，BBS 深黑的亮字疊上去就幾乎看不見。
+     */
+    static Color panelColor(boolean bbs) {
+        return bbs ? new Color(0x0A, 0x0D, 0x12, 244) : new Color(248, 248, 244, 240);
+    }
+
+    /** 泡泡文字色：與 {@link #panelColor} 高對比（BBS：亮白；經典：黑）。 */
+    static Color inkColor(boolean bbs) {
+        return bbs ? UiTheme.BBS_TEXT : Color.BLACK;
+    }
+
+    /** 泡泡邊框色（BBS：細青色框）。 */
+    static Color edgeColor(boolean bbs) {
+        return bbs ? UiTheme.BBS_CYAN : CandyTheme.EDGE;
+    }
+
     /** 純圓角泡泡，沒有漫畫尖角或尾巴。 */
     static void paintBubbleShape(Graphics2D g, Rectangle box) {
         if (g == null || box == null) {
@@ -424,7 +443,7 @@ final class HomeBoard {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         try {
             int radius = 18;
-            g.setColor(new Color(0, 0, 0, 28));
+            g.setColor(new Color(0, 0, 0, UiTheme.bbs() ? 90 : 28));
             g.fillRoundRect(box.x + 1, box.y + 2, box.width, box.height, radius, radius);
             g.setColor(PANEL);
             g.fillRoundRect(box.x, box.y, box.width, box.height, radius, radius);
