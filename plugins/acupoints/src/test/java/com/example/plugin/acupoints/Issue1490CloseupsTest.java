@@ -47,7 +47,7 @@ public class Issue1490CloseupsTest {
     @Test
     public void closeupViewsAndSetsExistWithImages() throws Exception {
         for (String v : new String[] {"front", "back", "side", "head-front", "head-side", "hand-palm", "hand-back",
-            "foot-inner", "foot-top", "foot-outer", "foot-sole"}) {
+            "foot-inner", "foot-top", "foot-outer", "foot-sole", "head-back", "elbow-front", "elbow-back"}) {
             AcupointData.View view = DATA.view(v);
             assertNotNull(v, view);
             try (InputStream in = AcupointData.class.getResourceAsStream(view.file())) {
@@ -59,6 +59,7 @@ public class Issue1490CloseupsTest {
         assertEquals(List.of("front", "back"), DATA.set(AcupointData.BODY_SET).views());
         assertEquals("head", DATA.setForRegion("head-neck").id());
         assertEquals("hand", DATA.setForRegion("wrist").id());
+        assertEquals("elbow", DATA.setForRegion("elbow").id());
         assertEquals("foot", DATA.setForRegion("ankle").id());
         assertEquals("side", DATA.setForRegion("hip").id());
         assertEquals("沒有特寫的部位維持正背面", AcupointData.BODY_SET, DATA.setForRegion("chest").id());
@@ -70,14 +71,21 @@ public class Issue1490CloseupsTest {
     public void regionPointsLiveOnTheirCloseups() {
         for (String code : DATA.region("head-neck").allCodes()) {
             if ("GV14".equals(code)) {
-                // #1532 大椎在第七頸椎下，改在全身背面標示，不放頭頸側面角落
-                assertTrue(onAny(code, "back"));
+                // #1532 大椎在第七頸椎下，不放頭頸側面角落；#1837 頭頸背面看得到頸根，也標在那裡
+                assertTrue(onAny(code, "back", "head-back"));
                 assertTrue(!onAny(code, "head-front", "head-side"));
                 continue;
             }
-            assertTrue("頭頸 " + code, onAny(code, "head-front", "head-side"));
+            assertTrue("頭頸 " + code, onAny(code, "head-front", "head-side", "head-back"));
         }
         assertEquals(33, DATA.region("head-neck").allCodes().size());
+        for (String code : DATA.region("elbow").allCodes()) {
+            assertTrue("肘 " + code, onAny(code, "elbow-front", "elbow-back"));
+            assertTrue("肘 " + code + " 保留全身圖", onAny(code, "front", "back"));
+        }
+        for (String code : new String[] {"BL10", "GB20", "GV16", "GV15"}) {
+            assertTrue("後頸 " + code, onAny(code, "head-back"));
+        }
         for (String code : DATA.region("wrist").allCodes()) {
             assertTrue("腕 " + code, onAny(code, "hand-palm", "hand-back"));
         }
@@ -102,7 +110,7 @@ public class Issue1490CloseupsTest {
     @Test
     public void headNeckPointsDoNotOverlapOnCloseups() throws Exception {
         for (String view : new String[] {"head-front", "head-side", "hand-palm", "hand-back", "foot-inner",
-            "foot-outer", "foot-top", "side"}) {
+            "foot-outer", "foot-top", "side", "head-back", "elbow-front", "elbow-back"}) {
             BufferedImage img;
             try (InputStream in = AcupointData.class.getResourceAsStream(DATA.view(view).file())) {
                 img = ImageIO.read(in);
@@ -134,7 +142,7 @@ public class Issue1490CloseupsTest {
             AcupointsPanel p = new AcupointsPanel(AcupointData.load(), prefs);
             p.setSize(900, 640);
             p.selectGroup("head-neck");
-            assertEquals(List.of("head-front", "head-side"), ids(p));
+            assertEquals(List.of("head-front", "head-side", "head-back"), ids(p));
             p.selectPoint("TE21");
             assertEquals("耳門在頭頸組裡就不換", "head", p.viewSet().id());
             assertTrue(p.view("head-side").flashing());

@@ -29,7 +29,7 @@ public class Issue1532Test {
 
     private static final AcupointData DATA = AcupointData.load();
     /** 兩側都畫的圖（左右各一點）。 */
-    private static final List<String> BILATERAL_VIEWS = List.of("front", "back", "head-front", "low-back");
+    private static final List<String> BILATERAL_VIEWS = List.of("front", "back", "head-front", "low-back", "head-back");
 
     private static Preferences freshPrefs() {
         return Preferences.userRoot().node("island-test/acupoints-1532/" + UUID.randomUUID());
@@ -101,19 +101,18 @@ public class Issue1532Test {
         AcupointData.Point gv14 = DATA.find("GV14");
         assertFalse(gv14.hasMark("head-side"));
         assertTrue(gv14.hasMark("back"));
-        assertEquals(AcupointData.BODY_SET, DATA.bestSetFor(gv14).id());
+        assertTrue("#1837 頭頸背面看得到頸根", gv14.hasMark("head-back"));
+        assertEquals("head", DATA.bestSetFor(gv14).id());
         AcupointsPanel p = panel(freshPrefs(), 900, 640);
         SwingUtilities.invokeAndWait(() -> {
             p.selectGroup("head-neck");
             assertEquals("head", p.viewSet().id());
             p.selectPoint("GV14");
-            assertEquals("大椎用全身背面", AcupointData.BODY_SET, p.viewSet().id());
-            assertEquals(List.of("● 全身", "頭頸特寫"), p.viewBarLabels());
-            p.clickViewChoice("頭頸特寫");
-            assertEquals("可手動切回頭頸特寫", "head", p.viewSet().id());
+            assertEquals("大椎留在頭頸特寫（背面）", "head", p.viewSet().id());
             assertEquals(List.of("全身", "● 頭頸特寫"), p.viewBarLabels());
             p.clickViewChoice("全身");
-            assertEquals(AcupointData.BODY_SET, p.viewSet().id());
+            assertEquals("可手動切到全身背面", AcupointData.BODY_SET, p.viewSet().id());
+            assertEquals(List.of("● 全身", "頭頸特寫"), p.viewBarLabels());
         });
     }
 

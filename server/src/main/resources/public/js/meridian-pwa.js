@@ -76,7 +76,7 @@ export function esc(s) {
 }
 
 /** 兩側對稱的人體圖：左右各一個標點，路線要左連左、右連右。 */
-export const BILATERAL_VIEWS = ['front', 'back', 'low-back', 'head-front'];
+export const BILATERAL_VIEWS = ['front', 'back', 'low-back', 'head-front', 'head-back'];
 
 /** 依循行方向排序：十二經與任督脈的穴位編號由小到大就是氣血流向（資料裡任脈是倒著列的）。 */
 export function orderedCodes(codes) {
@@ -191,10 +191,22 @@ export function jumpValue(data, opts) {
   return p && p.meridianId ? 'meridian:' + p.meridianId : '';
 }
 
-/** 換穴位時要看哪張圖：使用者偏好的視角有標點就留在原視角，沒有才用這個穴位的第一張。 */
-export function pickView(groups, preferred) {
+/**
+ * 換穴位時要看哪張圖：使用者偏好的視角有標點就留在原視角；
+ * 其次（#1837 依部位時）用這個部位預設特寫組裡、這個穴位有標點的第一張；都沒有才用這個穴位的第一張。
+ */
+export function pickView(groups, preferred, preferViews) {
   if (!groups || !groups.length) return null;
-  return groups.find((g) => g.view === preferred) || groups[0];
+  return groups.find((g) => g.view === preferred)
+    || (preferViews && preferViews.length ? groups.find((g) => preferViews.indexOf(g.view) !== -1) : null)
+    || groups[0];
+}
+
+/** #1837 依部位瀏覽時這個部位的預設特寫組（acupoints.json 的 regionSets → sets）；沒有就空陣列。 */
+export function regionCloseupViews(data, regionId) {
+  const setId = data && data.regionSets ? data.regionSets[regionId] : null;
+  const set = setId ? (data.sets || []).find((s) => s.id === setId) : null;
+  return set ? set.views.filter((v) => v !== 'front' && v !== 'back') : [];
 }
 
 /** 圖的顯示大小：在可用範圍內等比例縮放（不變形）。 */
@@ -535,7 +547,8 @@ function mount(doc, win) {
     }
     state.code = code;
     const groups = groupMarks(p.marks);
-    const g = pickView(groups, state.preferredView);
+    const regionId = state.mode === 'region' && state.key ? String(state.key).replace(/^region:/, '') : '';
+    const g = pickView(groups, state.preferredView, regionId ? regionCloseupViews(state.data, regionId) : null);
     setText('name', p.name);
     setText('code', p.code);
     setText('zhuyin', p.zhuyin || '');
