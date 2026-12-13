@@ -68,12 +68,6 @@
             <version>${project.version}</version>
             <scope>provided</scope>
         </dependency>
-        <dependency>
-            <groupId>com.example</groupId>
-            <artifactId>syshelper-plugin-acupoints</artifactId>
-            <version>${project.version}</version>
-            <scope>provided</scope>
-        </dependency>
         <!-- #1792 計算機（calculator）：離線小工具，跟其他工具外掛一樣打進預設種子。 -->
         <dependency>
             <groupId>com.example</groupId>

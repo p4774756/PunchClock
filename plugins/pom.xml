@@ -27,7 +27,6 @@
         <module>git-tools</module>
         <module>schedule</module>
         <module>peer-transfer</module>
-        <module>acupoints</module>
         <module>quote</module>
         <module>bbs</module>
         <module>calculator</module>

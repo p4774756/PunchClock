@@ -8,7 +8,7 @@ import { loadPublicModule } from './load-public-module.mjs';
 const here = dirname(fileURLToPath(import.meta.url));
 const publicRoot = join(here, '../../main/resources/public');
 const read = (p) => readFileSync(join(publicRoot, p), 'utf8');
-const data = JSON.parse(readFileSync(join(here, '../../../../plugins/acupoints/src/main/resources/com/example/plugin/acupoints/acupoints.json'), 'utf8'));
+const data = JSON.parse(readFileSync(join(here, '../../main/resources/public/meridian-data/acupoints.json'), 'utf8'));
 
 test('#1811 經絡頁：手機 viewport、manifest、Service Worker 註冊、全中文且不提打卡', () => {
   const html = read('meridian.html');
@@ -117,7 +117,7 @@ test('#1813 版面：整頁固定高度、狀態列與上一個／下一個常�
   assert.match(js, /getAttribute\('data-file'\) === file/, '同一張圖不碰 img.src');
   assert.match(js, /history\.replaceState/, '上一個／下一個不新增瀏覽紀錄');
   assert.doesNotMatch(js, /scrollTo\(/, '換穴位不強制捲動');
-  assert.match(read('meridian-sw.js'), /meridian-v7-/);
+  assert.match(read('meridian-sw.js'), /meridian-v8-/);
 });
 
 test('#1815 方向箭頭稀疏：依累計距離分配，每條最多 4 個，短線段不放', async () => {
@@ -153,7 +153,7 @@ test('#1817 流動光點：取代靜態箭頭，pathLength=100，沿循行起點
   assert.match(css, /prefers-reduced-motion: reduce\)[^]*\.mer-flow \{ display: none;[^]*\.mer-arrow \{ display: inline; \}/);
   assert.match(css, /\.mer-flow \{[^}]*stroke-linecap: round/);
   assert.match(css, /is-single/);
-  assert.match(read('meridian-sw.js'), /meridian-v7-/);
+  assert.match(read('meridian-sw.js'), /meridian-v8-/);
 });
 
 test('#1817 流動光點只畫在有路線的地方：奇穴不連線、不畫光點；循行順序由起點到終點', async () => {
@@ -167,7 +167,7 @@ test('#1817 流動光點只畫在有路線的地方：奇穴不連線、不畫�
 test('依部位點進穴位詳情：左欄快捷清單列該部位（胸部（5 穴）），依經絡／全部／深連結仍列所屬經絡', async () => {
   const mod = await loadPublicModule('meridian-pwa.js');
   const chest = mod.filterPoints(data, { mode: 'region', key: 'chest' });
-  assert.deepEqual(chest.map((p) => p.code + ' ' + p.name), ['ST17 乳中', 'SP18 天谿', 'KI23 神封', 'PC1 天池', 'CV17 膻中']);
+  assert.deepEqual(chest.map((p) => p.code + ' ' + p.name), ['CV17 膻中', 'KI23 神封', 'ST17 乳中', 'PC1 天池', 'SP18 天谿']);
   // 依部位 → 胸部 → 乳中
   const g1 = mod.siblingGroup(data, { mode: 'region', key: 'chest', code: 'ST17', shown: chest });
   assert.equal(g1.kind, 'region');
@@ -199,7 +199,7 @@ test('依部位點進穴位詳情：左欄快捷清單列該部位（胸部（5 
   assert.deepEqual(g3.points.map((p) => p.code), q.map((p) => p.code));
   // 程式確實改用 siblingGroup
   assert.match(read('js/meridian-pwa.js'), /siblingGroup\(state\.data, \{ mode: state\.mode, key: state\.key/);
-  assert.match(read('meridian-sw.js'), /meridian-v7-/);
+  assert.match(read('meridian-sw.js'), /meridian-v8-/);
 });
 
 test('詳情頁下拉選單：經絡／部位兩組選項，預設對齊目前的經絡或部位，全部／深連結對齊目前穴位所屬經絡', async () => {
@@ -248,7 +248,7 @@ test('依部位只顯示該部位穴位：不畫經絡線與流光、隱藏「�
   assert.match(js, /if \(!regionOnly\) \{\s*for \(const chain of route\.chains\)/, '依部位不畫經絡線與流光');
   assert.match(js, /if \(regionOnly\) \{[^]*?grp\.points[^]*?\} else \{\s*for \(const d of route\.dots\)/, '依部位只畫部位清單穴位，其他情況畫經絡穴位');
   assert.match(read('css/meridian-pwa.css'), /\.mer-route-btn\[hidden\] \{ display: none; \}/);
-  assert.match(read('meridian-sw.js'), /meridian-v7-/);
+  assert.match(read('meridian-sw.js'), /meridian-v8-/);
 });
 
 test('#1837 肘關節與頭頸背面特寫：依部位時預設用該部位特寫，仍保留全身圖標點', async () => {
@@ -260,7 +260,7 @@ test('#1837 肘關節與頭頸背面特寫：依部位時預設用該部位特�
   }
   assert.ok(mod.BILATERAL_VIEWS.includes('head-back'));
   assert.deepEqual(mod.regionCloseupViews(data, 'elbow'), ['elbow-front', 'elbow-back']);
-  assert.deepEqual(mod.regionCloseupViews(data, 'chest'), []);
+  assert.deepEqual(mod.regionCloseupViews(data, 'chest'), ['chest-front']);
   const elbow = mod.regionCloseupViews(data, 'elbow');
   const head = mod.regionCloseupViews(data, 'head-neck');
   for (const c of ['LU5', 'PC3', 'HT3', 'LI11']) {
@@ -272,6 +272,50 @@ test('#1837 肘關節與頭頸背面特寫：依部位時預設用該部位特�
   for (const c of ['BL10', 'GB20', 'GV16', 'GV15']) assert.equal(mod.pickView(mod.groupMarks(P(c).marks), null, head).view, 'head-back', c);
   assert.equal(P('BL10').marks.filter((m) => m.view === 'head-back').length, 2, '天柱左右各一');
   assert.equal(P('GV16').marks.filter((m) => m.view === 'head-back').length, 1, '風府在正中線');
-  assert.equal(mod.pickView(mod.groupMarks(P('LU5').marks), 'front', elbow).view, 'front', '使用者選的視角優先');
+  assert.equal(mod.pickView(mod.groupMarks(P('LU5').marks), 'front', elbow).view, 'elbow-front', '#1839 依部位時特寫優先於全身視角');
+  assert.equal(mod.pickView(mod.groupMarks(P('LU5').marks), 'front', null).view, 'front', '依經絡時沿用使用者選的視角');
   assert.equal(mod.pickView(mod.groupMarks(P('LU5').marks), null, null).view, 'front', '依經絡維持全身圖');
+});
+
+test('#1839 依部位順序照講義、背部由上而下、新特寫與預設特寫', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  const names = (key) => mod.filterPoints(data, { mode: 'region', key }).map((p) => p.name).join(' ');
+  assert.equal(names('head-neck'), '百會 上星 印堂 水溝 承漿 廉泉 天突 攢竹 睛明 迎香 陽白 魚腰 承泣 四白 巨髎 地倉 人迎 絲竹空 太陽 瞳子髎 顴髎 耳門 聽宮 聽會 頰車 翳風 肩井 缺盆 風府 風池 瘂門 天柱 大椎');
+  assert.equal(names('chest'), '膻中 神封 乳中 天池 天谿');
+  assert.equal(names('abdomen'), '巨闕 神闕 肓俞 天樞 大橫 帶脈');
+  assert.equal(names('back'), '大杼 風門 肺俞 厥陰俞 膏肓 天宗 肩貞 心俞 督俞 膈俞 肝俞 膽俞 脾俞 胃俞 三焦俞 腎俞');
+  assert.equal(names('waist'), '命門 腎俞 志室');
+  assert.equal(names('buttock'), '腰俞 下髎 白環俞 秩邊');
+  assert.equal(names('shoulder'), '肩髃 肩髎 臑俞');
+  assert.equal(names('elbow'), '尺澤 曲澤 少海 曲池 天井 小海');
+  assert.equal(names('wrist'), '太淵 大陵 神門 陽谿 陽池 陽谷');
+  assert.equal(names('hip'), '環跳 衝門');
+  assert.equal(names('knee'), '犢鼻 陽陵泉 委中 陰陵泉 曲泉 陰谷');
+  assert.equal(names('ankle'), '解谿 丘墟 崑崙 中封 商丘 太谿');
+  const sw = read('meridian-sw.js');
+  assert.match(sw, /meridian-v8-/);
+  for (const v of ['chest-front', 'abdomen-front', 'upper-back', 'shoulder-side', 'knee-front', 'knee-back']) {
+    assert.ok(data.views.some((x) => x.id === v && x.file === 'figure-' + v + '.jpg'), v);
+    assert.ok(sw.includes("'" + v + "'"), 'SW 預存 ' + v);
+  }
+  for (const v of ['chest-front', 'abdomen-front', 'upper-back']) assert.ok(mod.BILATERAL_VIEWS.includes(v), v);
+  // 每個部位每個穴位，依部位點進去預設都落在該部位的特寫（有特寫標點時）
+  const expect = { chest: 'chest-front', abdomen: 'abdomen-front', back: 'upper-back', shoulder: 'shoulder-side',
+    waist: 'low-back', buttock: 'low-back', elbow: null, knee: null, 'head-neck': null, wrist: null, ankle: null };
+  const byCode = new Map(data.points.map((p) => [p.code, p]));
+  for (const [rid, view] of Object.entries(expect)) {
+    const cv = mod.regionCloseupViews(data, rid);
+    assert.ok(cv.length, rid + ' 有特寫');
+    for (const c of mod.regionOrder(data, rid)) {
+      const g = mod.pickView(mod.groupMarks(byCode.get(c).marks), 'front', cv);
+      assert.ok(cv.includes(g.view), rid + ' ' + c + ' → ' + g.view);
+      if (view) assert.equal(g.view, view, rid + ' ' + c);
+    }
+  }
+  for (const c of ['ST35', 'GB34', 'SP9', 'LR8']) assert.ok(byCode.get(c).marks.some((m) => m.view === 'knee-front'), c);
+  for (const c of ['BL40', 'KI10']) assert.ok(byCode.get(c).marks.some((m) => m.view === 'knee-back'), c);
+  const y = (c) => byCode.get(c).marks.find((m) => m.view === 'head-front').y;
+  assert.ok(y('CV23') < 0.67 && y('ST9') < 0.7, '人迎／廉泉上調到脖子中上段');
+  // 依經絡的全身圖標點保留
+  for (const c of ['CV17', 'BL23', 'LI15', 'BL40']) assert.ok(byCode.get(c).marks.some((m) => m.view === 'front' || m.view === 'back'), c);
 });

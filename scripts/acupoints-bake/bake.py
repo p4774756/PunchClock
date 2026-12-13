@@ -11,7 +11,7 @@
       ff4faf32^:server/src/main/resources/public/assets/private-team/2f/meridian-mh-v1.glb
   - 人形圖原檔：scripts/acupoints-bake/figures/front.jpg、back.jpg（AI 產圖，白底，掌心朝前）
 
-輸出（plugins/acupoints/src/main/resources/com/example/plugin/acupoints/）
+輸出（server/src/main/resources/public/meridian-data/）
   - acupoints.json：穴位、12 區、經絡分類與每個點在圖上的位置（0～1 的比例座標）
   - figure-front.jpg、figure-back.jpg：壓縮後的人形圖
 
@@ -43,7 +43,7 @@ from regions import BACK_SHU, BACK_SHU_TITLE, MERIDIANS, REGIONS  # noqa: E402
 OLD_REV = "ff4faf32^"
 OLD_JS = "server/src/main/resources/public/js/private-team-2f-acupoints.js"
 OLD_GLB = "server/src/main/resources/public/assets/private-team/2f/meridian-mh-v1.glb"
-OUT_DIR = os.path.join(ROOT, "plugins/acupoints/src/main/resources/com/example/plugin/acupoints")
+OUT_DIR = os.path.join(ROOT, "server/src/main/resources/public/meridian-data")
 OUT_W, OUT_H, JPEG_Q = 540, 960, 80
 
 # 高度地標：模特 y（公尺）→ 原圖 y（720×1280 像素）。

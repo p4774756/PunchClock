@@ -17,9 +17,6 @@ COPY plugins/formatter/pom.xml plugins/formatter/pom.xml
 COPY plugins/git-tools/pom.xml plugins/git-tools/pom.xml
 COPY plugins/schedule/pom.xml plugins/schedule/pom.xml
 COPY plugins/peer-transfer/pom.xml plugins/peer-transfer/pom.xml
-COPY plugins/acupoints/pom.xml plugins/acupoints/pom.xml
-# #1811 經絡手機版（/meridian）的穴位資料與人體圖直接取自穴位外掛的 resources（server/pom.xml 會打包進伺服器 jar）。
-COPY plugins/acupoints/src/main/resources plugins/acupoints/src/main/resources
 COPY plugins/quote/pom.xml plugins/quote/pom.xml
 COPY plugins/bbs/pom.xml plugins/bbs/pom.xml
 COPY plugins/calculator/pom.xml plugins/calculator/pom.xml

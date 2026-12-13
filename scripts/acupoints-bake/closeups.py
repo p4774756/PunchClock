@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""#1490 穴位查找：頭臉（正面＋側面）、身體側面、手、腳特寫圖與點位；#1532 加腰臀背面近照；#1837 加肘關節正面／背面與頭頸背面。
+"""#1490 穴位查找：頭臉（正面＋側面）、身體側面、手、腳特寫圖與點位；#1532 加腰臀背面近照；#1837 加肘關節正面／背面與頭頸背面；
+#1839 加胸部、腹部、背部、肩關節側面、膝關節正面／背面特寫，背部改由上而下排序，人迎／廉泉上調。
 
 可重跑（在 bake.py 之後執行；只改特寫相關欄位，正面／背面的點不動）：
     python3 scripts/acupoints-bake/closeups.py [--debug-dir DIR]
@@ -8,7 +9,7 @@
 輸入
   - scripts/acupoints-bake/figures/<view>.jpg：特寫原圖（AI 產圖定稿，同一位真人風女生、白底）
   - 本檔 MARKS：在原圖像素座標上逐點手動校正的位置（對照標準取穴位置與講義取穴文字）
-輸出（plugins/acupoints/src/main/resources/com/example/plugin/acupoints/）
+輸出（server/src/main/resources/public/meridian-data/）
   - figure-<view>.jpg：壓縮後的特寫圖
   - acupoints.json：加上 views（每張圖）、sets（右邊一次顯示哪幾張）、regionSets（部位 → 預設特寫）
     與每個穴位在特寫圖上的 marks（0～1 比例座標）
@@ -23,7 +24,7 @@ from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
-OUT_DIR = os.path.join(ROOT, "plugins/acupoints/src/main/resources/com/example/plugin/acupoints")
+OUT_DIR = os.path.join(ROOT, "server/src/main/resources/public/meridian-data")
 JPEG_Q = 80
 MIN_GAP = 0.028
 
@@ -44,6 +45,12 @@ VIEWS = [
     ("low-back", "腰臀背面", 480, 640),
     ("elbow-front", "肘關節正面", 480, 640),
     ("elbow-back", "肘關節背面", 480, 640),
+    ("chest-front", "胸部正面", 480, 640),
+    ("abdomen-front", "腹部正面", 480, 640),
+    ("upper-back", "背部", 480, 640),
+    ("shoulder-side", "肩關節側面", 480, 640),
+    ("knee-front", "膝關節正面", 480, 640),
+    ("knee-back", "膝關節背面", 480, 640),
 ]
 
 # 右邊一次顯示的一組圖；選穴時依序找第一組有這個穴位的特寫（body 是最後的退路）。
@@ -52,6 +59,11 @@ SETS = [
     ("hand", "手部特寫", ["hand-palm", "hand-back"]),
     ("elbow", "肘部特寫", ["elbow-front", "elbow-back"]),
     ("foot", "足部特寫", ["foot-inner", "foot-top", "foot-outer", "foot-sole"]),
+    ("chest", "胸部特寫", ["chest-front"]),
+    ("abdomen", "腹部特寫", ["abdomen-front"]),
+    ("upper-back", "背部特寫", ["upper-back"]),
+    ("shoulder", "肩關節特寫", ["shoulder-side"]),
+    ("knee", "膝關節特寫", ["knee-front", "knee-back"]),
     ("side", "側面", ["front", "side", "back"]),
     ("lumbar", "腰臀特寫", ["low-back", "back"]),
     ("body", "全身", ["front", "back"]),
@@ -66,6 +78,19 @@ REGION_SETS = {
     "hip": "side",
     "waist": "lumbar",
     "buttock": "lumbar",
+    "chest": "chest",
+    "abdomen": "abdomen",
+    "back": "upper-back",
+    "shoulder": "shoulder",
+    "knee": "knee",
+}
+
+# #1839 部位內穴位順序（依部位清單、詳情快捷列與上一穴／下一穴都照這個走）。
+# 其他部位的 codes 已照講義「陸、基準穴」排好；背部把講義的「厥陰俞→膏肓→天宗→肩貞」
+# 與背俞穴（大風肺厥心督膈；肝膽脾胃三焦腎）合成一串由上而下：同一節段（T4）的厥陰俞、膏肓、天宗、肩貞相鄰。
+REGION_ORDER = {
+    "back": ["BL11", "BL12", "BL13", "BL14", "BL43", "SI11", "SI9", "BL15", "BL16", "BL17",
+             "BL18", "BL19", "BL20", "BL21", "BL22", "BL23"],
 }
 
 # 原圖像素座標。頭臉正面左右各一點（畫面左邊是本人的右側）；其他特寫只畫看得到的那一側。
@@ -81,7 +106,7 @@ MARKS = {
         "LI20": [(386, 566), (484, 566)], "GV26": [(435, 597)],
         "ST4": [(360, 637), (512, 637)], "CV24": [(435, 690)],
         "ST6": [(312, 628), (560, 626)],
-        "CV23": [(435, 785)], "ST9": [(384, 815), (486, 815)],
+        "CV23": [(435, 765)], "ST9": [(385, 792), (485, 792)],
         "LI18": [(332, 820), (540, 820)], "ST10": [(392, 860), (478, 860)],
         "LI17": [(340, 862), (530, 862)], "CV22": [(440, 912)],
         "ST11": [(405, 905), (475, 905)], "ST12": [(268, 890), (608, 890)],
@@ -150,6 +175,41 @@ MARKS = {
     "elbow-back": {
         "TE10": [(446, 500)], "SI8": [(508, 550)],
     },
+    # #1839 胸部正面：前正中線 x≈432，第 4 肋間（乳頭高）y≈500；乳中旁開 4 寸≈170px，1 寸約 42px。
+    "chest-front": {
+        "CV17": [(432, 500)], "KI23": [(348, 500), (516, 500)], "ST17": [(262, 500), (602, 500)],
+        "PC1": [(220, 500), (644, 500)], "SP18": [(178, 500), (686, 500)],
+    },
+    # #1839 腹部正面：肚臍 (448, 328)，1 寸約 33px；巨闕臍上 6 寸（劍突下）；肓俞稍外推避免和神闕黏在一起。
+    "abdomen-front": {
+        "CV14": [(448, 135)], "CV8": [(448, 328)], "KI16": [(420, 328), (476, 328)],
+        "ST25": [(382, 328), (514, 328)], "SP15": [(316, 328), (580, 328)],
+        "GB26": [(243, 340), (653, 340)],
+    },
+    # #1839 背部（真人露背，只有一條細細的無肩帶抹胸，不遮肩胛骨與背俞穴）：後正中線 x≈446，
+    # 第 1 胸椎約 y≈400、每節約 35px；肩胛骨內緣旁開 3 寸≈108px，旁開 1.5 寸≈54px。
+    "upper-back": {
+        "BL11": [(392, 417), (500, 417)], "BL12": [(392, 452), (500, 452)],
+        "BL13": [(392, 487), (500, 487)], "BL14": [(392, 522), (500, 522)],
+        "BL43": [(338, 522), (554, 522)], "SI11": [(296, 555), (598, 555)],
+        "SI9": [(250, 515), (640, 515)], "BL15": [(392, 557), (500, 557)],
+        "BL16": [(392, 592), (500, 592)], "BL17": [(392, 627), (500, 627)],
+        "BL18": [(392, 697), (500, 697)], "BL19": [(392, 732), (500, 732)],
+        "BL20": [(392, 767), (500, 767)], "BL21": [(392, 802), (500, 802)],
+        "BL22": [(392, 837), (500, 837)], "BL23": [(392, 872), (500, 872)],
+    },
+    # #1839 肩關節側面＝左肩（面朝畫面右邊）：肩峰約 (410, 150)；肩髃在肩峰前下、肩髎在肩峰後下、臑俞在腋後紋直上。
+    "shoulder-side": {
+        "LI15": [(472, 242)], "TE14": [(330, 250)], "SI10": [(238, 362)],
+    },
+    # #1839 膝關節正面＝左膝（畫面右邊是外側），髕骨中心約 (450, 585)。
+    "knee-front": {
+        "ST35": [(523, 686)], "GB34": [(585, 790)], "SP9": [(385, 780)], "LR8": [(345, 640)],
+    },
+    # #1839 膝關節背面＝左膝後面（畫面右邊是內側），膕窩橫紋 y≈641。
+    "knee-back": {
+        "BL40": [(470, 641)], "KI10": [(548, 641)],
+    },
     # #1532 腰臀背面：正中線 x≈452；腰帶上緣 y≈428 約當髂嵴（L4），臀溝 y≈790。
     # 旁開 1.5 寸約 62px、3 寸約 116px，依背面全身圖的相對位置換算。
     "low-back": {
@@ -209,6 +269,15 @@ def main():
     data["views"] = [{"id": vid, "name": cap, "file": "figure-%s.jpg" % vid} for vid, cap, _w, _h in VIEWS]
     data["sets"] = [{"id": sid, "name": name, "views": views} for sid, name, views in SETS]
     data["regionSets"] = REGION_SETS
+    for r in data["regions"]:
+        order = REGION_ORDER.get(r["id"])
+        if order:
+            have = set(r["codes"]) | set(r.get("extraCodes", []))
+            if set(order) != have:
+                raise SystemExit("%s 排序與穴位不符：%s" % (r["id"], sorted(have ^ set(order))))
+            r["codes"] = order
+            r.pop("extraCodes", None)
+            r.pop("extraTitle", None)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
         f.write("\n")
