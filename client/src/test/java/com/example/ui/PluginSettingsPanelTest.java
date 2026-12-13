@@ -19,6 +19,7 @@ import java.util.List;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class PluginSettingsPanelTest {
@@ -489,6 +490,144 @@ public class PluginSettingsPanelTest {
             rebuilt.setUpdatesBusy(false);
             assertTrue(rebuilt.updateButtonFor("a").isEnabled());
             assertEquals("檢查更新", rebuilt.checkUpdateButton().getText());
+        });
+    }
+
+    private static PluginCatalog.Row installedRow(String id, String name, com.example.plugin.PluginCategory category) {
+        return new PluginCatalog.Row(id, name, name + " 說明", PluginCatalog.RowKind.ACTIVE, true, "v1.0.0", 100L,
+                "syshelper-plugin-" + id + ".jar", plugin(id, name, name + " 說明"), category);
+    }
+
+    private static java.awt.Rectangle boundsIn(Component c, Container root) {
+        return SwingUtilities.convertRectangle(c.getParent(), c.getBounds(), root);
+    }
+
+    /** #1804 表格表頭「啟用｜外掛｜操作」，且每一列的勾選欄／操作欄跟表頭同 x、同寬（欄線連成直線）。 */
+    @Test
+    public void tableHeaderLabelsAndColumnsAlignWithRows() throws Exception {
+        for (int width : new int[] {300, 420, 700}) {
+            SwingUtilities.invokeAndWait(() -> {
+                PluginSettingsPanel panel = new PluginSettingsPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
+                panel.setCatalog(Arrays.asList(
+                        installedRow("a", "外掛甲", com.example.plugin.PluginCategory.TOOLS),
+                        installedRow("b", "外掛乙", com.example.plugin.PluginCategory.TOOLS),
+                        availableRow("c", "尚未安裝的外掛丙")), (id, on) -> { });
+                panel.setPluginUpdates(java.util.Map.of("a", "1.2.0"));
+                panel.setSize(width, 600);
+                layoutDeep(panel);
+                layoutDeep(panel);
+                assertEquals("啟用", ((JLabel) find(panel, "pluginHeader-enable")).getText());
+                assertEquals("外掛", ((JLabel) find(panel, "pluginHeader-plugin")).getText());
+                assertEquals("操作", ((JLabel) find(panel, "pluginHeader-actions")).getText());
+                assertTrue(find(panel, "pluginTableHeader").isVisible());
+                java.awt.Rectangle enable = boundsIn(find(panel, "pluginHeader-enable"), panel);
+                java.awt.Rectangle actions = boundsIn(find(panel, "pluginHeader-actions"), panel);
+                java.awt.Rectangle plugin = boundsIn(find(panel, "pluginHeader-plugin"), panel);
+                assertTrue("三欄由左到右 w=" + width, enable.x + enable.width <= plugin.x
+                        && plugin.x + plugin.width <= actions.x);
+                for (String id : Arrays.asList("a", "b", "c")) {
+                    java.awt.Rectangle check = boundsIn(panel.checkCellFor(id), panel);
+                    java.awt.Rectangle buttons = boundsIn(panel.buttonCellFor(id), panel);
+                    assertEquals(id + " 勾選欄 x 跟表頭對齊 w=" + width, enable.x, check.x);
+                    assertEquals(id + " 勾選欄寬跟表頭一致 w=" + width, enable.width, check.width);
+                    assertEquals(id + " 操作欄 x 跟表頭對齊 w=" + width, actions.x, buttons.x);
+                    assertEquals(id + " 操作欄寬跟表頭一致 w=" + width, actions.width, buttons.width);
+                    assertTrue("勾選框置中於啟用欄", id.equals("c") || panel.switchFor(id).getParent() == check0(panel, id));
+                }
+                // 勾選框水平置中於「啟用」欄
+                java.awt.Rectangle box = boundsIn(panel.switchFor("a"), panel);
+                int boxCenter = box.x + box.width / 2;
+                int colCenter = enable.x + enable.width / 2;
+                assertTrue("勾選框要在欄中央 w=" + width + " box=" + boxCenter + " col=" + colCenter,
+                        Math.abs(boxCenter - colCenter) <= 2);
+                // 尚未安裝的列沒有勾選框
+                assertEquals(0, panel.checkCellFor("c").getComponentCount());
+                // 中間欄不會被擠到負寬
+                assertTrue(plugin.width > 40);
+            });
+        }
+    }
+
+    private static Container check0(PluginSettingsPanel panel, String id) {
+        return panel.checkCellFor(id);
+    }
+
+    /** #1804 取消勾選：狀態行標「已停用」、名稱淡化，跟「重啟後移除」分開；重新勾選就還原。 */
+    @Test
+    public void uncheckedPluginShowsDisabledStateDistinctFromPendingRemoval() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            PluginSettingsPanel panel = new PluginSettingsPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
+            panel.setCatalog(Arrays.asList(
+                    installedRow("a", "外掛甲", com.example.plugin.PluginCategory.TOOLS),
+                    new PluginCatalog.Row("builtin", "內建外掛", "", PluginCatalog.RowKind.ACTIVE, false, "", null, "",
+                            plugin("builtin", "內建外掛", "")),
+                    availableRow("c", "尚未安裝的外掛丙")), (id, on) -> { });
+            java.awt.Color enabledColor = panel.nameLabelFor("a").getForeground();
+            assertEquals("官方 v1.0.0 · 100 B · 已安裝", panel.versionTextFor("a"));
+
+            panel.switchFor("a").doClick(); // 使用者取消勾選
+            assertEquals("官方 v1.0.0 · 100 B · 已停用", panel.versionTextFor("a"));
+            assertFalse(panel.versionTextFor("a").contains("重啟後移除"));
+            assertTrue("名稱淡化", !enabledColor.equals(panel.nameLabelFor("a").getForeground()));
+
+            // 內建（沒有 jar 版本）的外掛也要有標示，狀態行跟著出現
+            panel.setPluginEnabled("builtin", false);
+            assertEquals("已停用", panel.versionTextFor("builtin"));
+            assertTrue(panel.statusCellFor("builtin").isVisible());
+            panel.setPluginEnabled("builtin", true);
+            assertEquals("", panel.versionTextFor("builtin"));
+            assertFalse(panel.statusCellFor("builtin").isVisible());
+
+            // 排定移除優先於已停用，兩種標籤不會混在一起
+            panel.setRemoveHandler((id, remove) -> true);
+            panel.setPendingRemoval(List.of("a"));
+            assertTrue(panel.versionTextFor("a").endsWith("重啟後移除"));
+            assertFalse(panel.versionTextFor("a").contains("已停用"));
+            panel.setPendingRemoval(List.of());
+
+            panel.switchFor("a").doClick(); // 重新勾選
+            assertEquals("官方 v1.0.0 · 100 B · 已安裝", panel.versionTextFor("a"));
+            assertEquals(enabledColor, panel.nameLabelFor("a").getForeground());
+            // 尚未安裝的列沒有勾選框，不會有「已停用」
+            assertFalse(panel.versionTextFor("c").contains("已停用"));
+        });
+    }
+
+    /** #1804 沒有任何外掛（已安裝＋可下載）的分類按鈕自動隱藏；有外掛了就出現；停在空分類時切回「全部」。 */
+    @Test
+    public void emptyCategoryButtonsAreHiddenAndActiveEmptyCategoryFallsBackToAll() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            com.example.plugin.PluginCategory tools = com.example.plugin.PluginCategory.TOOLS;
+            com.example.plugin.PluginCategory social = com.example.plugin.PluginCategory.SOCIAL;
+            com.example.plugin.PluginCategory games = com.example.plugin.PluginCategory.GAMES;
+            PluginSettingsPanel panel = new PluginSettingsPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
+            panel.setCatalog(List.of(installedRow("a", "甲", tools), installedRow("b", "乙", social)), (id, on) -> { });
+            assertTrue(panel.isFilterButtonVisible(null));
+            assertTrue(panel.isFilterButtonVisible(tools));
+            assertTrue(panel.isFilterButtonVisible(social));
+            assertFalse("沒有遊戲外掛就不顯示「遊戲」", panel.isFilterButtonVisible(games));
+
+            // 只有「可下載」的官方外掛也算有外掛
+            PluginCatalog.Row availableGame = new PluginCatalog.Row("g", "遊戲甲", "遊戲甲", PluginCatalog.RowKind.OFFICIAL_AVAILABLE,
+                    true, "v1.0.0", null, "syshelper-plugin-g.jar", null, games);
+            panel.setCatalog(List.of(installedRow("a", "甲", tools), availableGame), (id, on) -> { });
+            assertTrue(panel.isFilterButtonVisible(games));
+            assertFalse("社群已空，隱藏", panel.isFilterButtonVisible(social));
+
+            // 選到遊戲後，遊戲外掛消失 → 自動回到「全部」
+            panel.setCategoryFilter(games);
+            assertEquals(games, panel.categoryFilter());
+            panel.setCatalog(List.of(installedRow("a", "甲", tools), installedRow("b", "乙", social)), (id, on) -> { });
+            assertNull(panel.categoryFilter());
+            assertTrue(panel.filterButtonFor(null).isSunken());
+            assertFalse(panel.isFilterButtonVisible(games));
+            assertEquals(List.of("a", "b"), panel.visibleCatalogIds());
+
+            // 仍有外掛的分類維持篩選
+            panel.setCategoryFilter(social);
+            panel.setCatalog(List.of(installedRow("a", "甲", tools), installedRow("b", "乙", social)), (id, on) -> { });
+            assertEquals(social, panel.categoryFilter());
+            assertEquals(List.of("b"), panel.visibleCatalogIds());
         });
     }
 
