@@ -60,9 +60,10 @@ public final class CandyHistoryColumns {
     /** 成功／失敗的狀態色：沿用外掛 API 的共用語意色（#1557），選取列上會自動調到看得清楚。 */
     static final Color STATUS_OK = StateColors.base(StateColor.SUCCESS);
     static final Color STATUS_FAIL = StateColors.base(StateColor.FAIL);
-    static final Color ROW_ODD = new Color(0xF0, 0xF0, 0xF0);
-    static final Color ROW_HOVER = new Color(0xD6, 0xE0, 0xF5);
-    static final Color GRID = new Color(0xD8, 0xD8, 0xD8);
+    static final Color ROW_ODD = UiTheme.pick(CandyTheme.ROW_ALT, new Color(0xF0, 0xF0, 0xF0));
+    static final Color ROW_HOVER = UiTheme.pick(new Color(0x1A, 0x22, 0x30), new Color(0xD6, 0xE0, 0xF5));
+    static final Color GRID = UiTheme.pick(CandyTheme.GRID, new Color(0xD8, 0xD8, 0xD8));
+    private static final Color BASE = UiTheme.pick(CandyTheme.ROW, Color.WHITE);
 
     private static final Pattern SPLIT = Pattern.compile(Pattern.quote(CheckInHistoryEntry.DISPLAY_SEPARATOR));
     private static final DateTimeFormatter FULL = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
@@ -198,7 +199,7 @@ public final class CandyHistoryColumns {
         public View(ListModel<String> model) {
             super(model);
             setOpaque(true);
-            setBackground(Color.WHITE);
+            setBackground(BASE);
             setForeground(CandyTheme.INK);
             setSelectionBackground(CandyTheme.ROW_SELECT);
             setSelectionForeground(Color.WHITE);
@@ -372,7 +373,7 @@ public final class CandyHistoryColumns {
             setLineWrap(true);
             setWrapStyleWord(true);
             setOpaque(true);
-            setBackground(Color.WHITE);
+            setBackground(BASE);
             setForeground(CandyTheme.INK);
             setBorder(ClassicBevel.sunkenBorder(4));
             setVisible(false);
@@ -428,7 +429,7 @@ public final class CandyHistoryColumns {
     public static JPanel wrapWithDetail(View list, Font headerFont) {
         JPanel table = new JPanel(new BorderLayout());
         table.setOpaque(true);
-        table.setBackground(Color.WHITE);
+        table.setBackground(BASE);
         table.setBorder(ClassicBevel.sunkenBorder(0));
         Header header = new Header();
         header.setFont(headerFont);
@@ -499,7 +500,7 @@ public final class CandyHistoryColumns {
         @Override
         protected void paintComponent(Graphics graphics) {
             Graphics2D g = CandyDraw.quality((Graphics2D) graphics);
-            Color fill = index % 2 == 1 ? ROW_ODD : Color.WHITE;
+            Color fill = index % 2 == 1 ? ROW_ODD : BASE;
             if (selected) {
                 fill = CandyTheme.ROW_SELECT;
             } else if (hover) {

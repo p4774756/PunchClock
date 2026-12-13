@@ -94,10 +94,11 @@ public class CandyHistoryColumnsTest {
             view.setSize(320, CandyHistoryColumns.ROW_HEIGHT * 2);
             view.setSelectedIndex(0);
             assertEquals(java.awt.Color.WHITE, view.getSelectionForeground());
-            assertTrue(contrast(CandyHistoryColumns.STATUS_OK, java.awt.Color.WHITE) >= 4.5);
-            assertTrue(contrast(CandyHistoryColumns.STATUS_FAIL, java.awt.Color.WHITE) >= 4.5);
-            assertTrue(contrast(CandyHistoryColumns.STATUS_OK, CandyHistoryColumns.ROW_ODD) >= 4.5);
-            assertTrue(contrast(CandyHistoryColumns.STATUS_FAIL, CandyHistoryColumns.ROW_ODD) >= 4.5);
+            // #1809 狀態色對實際列底色（BBS 深黑或經典白底）調到可讀
+            for (java.awt.Color fill : new java.awt.Color[] {CandyTheme.ROW, CandyHistoryColumns.ROW_ODD}) {
+                assertTrue(contrast(CandyHistoryColumns.statusTextColor("成功", fill), fill) >= 4.5);
+                assertTrue(contrast(CandyHistoryColumns.statusTextColor("失敗", fill), fill) >= 4.5);
+            }
             assertTrue(contrast(java.awt.Color.WHITE, CandyTheme.ROW_SELECT) >= 7);
             // 實際畫一次不會丟例外，且選取列底色是深藍
             BufferedImage image = new BufferedImage(320, CandyHistoryColumns.ROW_HEIGHT * 2, BufferedImage.TYPE_INT_RGB);

@@ -65,7 +65,7 @@ final class ToolsLauncherPanel extends JPanel {
         setBorder(new EmptyBorder(10, 10, 10, 10));
         JLabel title = new JLabel("工具");
         title.setFont(UiFonts.chineseBold(14));
-        title.setForeground(CandyTheme.INK);
+        title.setForeground(com.example.ui.UiTheme.pick(com.example.ui.UiTheme.BBS_YELLOW, CandyTheme.INK));
         JLabel hint = new JLabel(HINT);
         hint.setFont(UiFonts.chinesePlain(11));
         hint.setForeground(CandyTheme.MUTED);
@@ -344,14 +344,14 @@ final class ToolsLauncherPanel extends JPanel {
                 FontMetrics fm = g.getFontMetrics();
                 String text = category.label();
                 int baseline = (getHeight() + fm.getAscent() - fm.getDescent()) / 2;
-                g.setColor(CandyTheme.INK);
+                g.setColor(com.example.ui.UiTheme.pick(com.example.ui.UiTheme.BBS_CYAN, CandyTheme.INK));
                 g.drawString(text, 2, baseline);
                 int lineX = 2 + fm.stringWidth(text) + 8;
                 int lineY = getHeight() / 2;
                 if (lineX < getWidth() - 2) {
                     g.setColor(CandyTheme.MUTED);
                     g.drawLine(lineX, lineY, getWidth() - 2, lineY);
-                    g.setColor(Color.WHITE);
+                    g.setColor(com.example.ui.UiTheme.pick(CandyTheme.EDGE, Color.WHITE));
                     g.drawLine(lineX, lineY + 1, getWidth() - 2, lineY + 1);
                 }
             } finally {
@@ -471,7 +471,7 @@ final class ToolsLauncherPanel extends JPanel {
             Graphics2D g = (Graphics2D) graphics.create();
             try {
                 g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                ClassicBevel.fillRaised(g, 0, 0, getWidth(), getHeight(), hover ? new Color(212, 212, 212) : CandyTheme.PANEL);
+                ClassicBevel.fillRaised(g, 0, 0, getWidth(), getHeight(), hover ? com.example.ui.UiTheme.pick(new Color(0x1A, 0x22, 0x30), new Color(212, 212, 212)) : com.example.ui.UiTheme.pick(ClassicBevel.FACE, CandyTheme.PANEL));
                 int size = TabNavIcon.ICON_SIZE * 2;
                 int iy = (getHeight() - size) / 2;
                 TabNavIcon.draw(g, icon, 8, iy, size, hover);
@@ -584,13 +584,13 @@ final class ToolsLauncherPanel extends JPanel {
                 int w = getWidth();
                 int h = getHeight();
                 if (on) {
-                    ClassicBevel.fillSunken(g, 0, 0, w, h, new Color(255, 255, 225));
+                    ClassicBevel.fillSunken(g, 0, 0, w, h, com.example.ui.UiTheme.pick(new Color(0x3A, 0x33, 0x0A), new Color(255, 255, 225)));
                 } else {
                     ClassicBevel.fillRaised(g, 0, 0, w, h, CandyTheme.PANEL);
                 }
                 int o = on ? 1 : 0;
                 int cx = w / 2 + o;
-                g.setColor(on ? new Color(160, 0, 0) : CandyTheme.MUTED);
+                g.setColor(on ? com.example.ui.UiTheme.pick(com.example.ui.UiTheme.BBS_YELLOW, new Color(160, 0, 0)) : CandyTheme.MUTED);
                 // 小圖釘：釘帽、釘身、底座與針尖
                 g.fillRect(cx - 3, 3 + o, 7, 2);
                 g.fillRect(cx - 1, 5 + o, 3, 4);

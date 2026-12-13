@@ -248,6 +248,7 @@ public class PanelFactory {
         tabs.setOpaque(false);
         tabs.setBackground(new Color(0, 0, 0, 0));
         tabs.addTab("外觀", settingsPage(
+                settingsSection("外觀主題", boldFont, uiThemeRow(refs, mainFont, boldFont)),
                 settingsSection("首頁插圖", boldFont,
                         refs.homeIllustrationGallery = new HomeIllustrationGalleryPanel(mainFont, boldFont)),
                 settingsSection("進階", boldFont, advancedRow(refs, mainFont, boldFont))));
@@ -574,6 +575,62 @@ public class PanelFactory {
         return column;
     }
 
+    static final String UI_THEME_HINT = "預設為 BBS 深黑。切換後重新啟動才會套用。";
+    static final String UI_THEME_PENDING_HINT = "已儲存，重新啟動後套用新的外觀。";
+
+    /** #1809 外觀 → 外觀主題：BBS 深黑（預設）／經典灰底。 */
+    static JPanel uiThemeRow(ServerConfigRefs refs, Font mainFont, Font boldFont) {
+        JPanel column = new JPanel();
+        column.setOpaque(false);
+        column.setLayout(new BoxLayout(column, BoxLayout.Y_AXIS));
+        column.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel title = new JLabel("主題");
+        title.setFont(boldFont);
+        refs.uiThemeCombo = new JComboBox<>(new String[] {UiTheme.Mode.BBS.label(), UiTheme.Mode.CLASSIC.label()});
+        refs.uiThemeCombo.setFont(mainFont);
+        refs.uiThemeCombo.setToolTipText("BBS 深黑：深色底＋ANSI 青／黃強調色；經典灰底：Win95 灰色立體外觀");
+        refs.uiThemeCombo.setPrototypeDisplayValue("經典灰底　");
+        refs.uiThemeCombo.setSelectedItem(UiTheme.current().label());
+        CandyComboBox.install(refs.uiThemeCombo);
+        lockComboSize(refs.uiThemeCombo, 150);
+        refs.uiThemeRestartButton = new CandyButton("立即重啟");
+        refs.uiThemeRestartButton.setFont(mainFont);
+        refs.uiThemeRestartButton.setVisible(false);
+        JPanel line = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        line.setOpaque(false);
+        line.add(title);
+        line.add(refs.uiThemeCombo);
+        line.add(refs.uiThemeRestartButton);
+        line.setAlignmentX(Component.LEFT_ALIGNMENT);
+        refs.uiThemeHint = new CompactShellPanels.WrappingLabel(UI_THEME_HINT);
+        refs.uiThemeHint.setFont(mainFont);
+        refs.uiThemeHint.setForeground(NightTheme.MUTED);
+        refs.uiThemeHint.setAlignmentX(Component.LEFT_ALIGNMENT);
+        column.add(line);
+        column.add(Box.createVerticalStrut(4));
+        column.add(refs.uiThemeHint);
+        return column;
+    }
+
+    /** 選的主題和目前畫面不同時，提示重新啟動並顯示「立即重啟」。 */
+    public static void showUiThemeRestart(ServerConfigRefs refs, boolean pending) {
+        if (refs == null) {
+            return;
+        }
+        if (refs.uiThemeHint != null) {
+            refs.uiThemeHint.setText(pending ? UI_THEME_PENDING_HINT : UI_THEME_HINT);
+            refs.uiThemeHint.setForeground(pending ? UiTheme.accentWarn() : NightTheme.MUTED);
+        }
+        if (refs.uiThemeRestartButton != null) {
+            refs.uiThemeRestartButton.setVisible(pending);
+            java.awt.Container parent = refs.uiThemeRestartButton.getParent();
+            if (parent != null) {
+                parent.revalidate();
+                parent.repaint();
+            }
+        }
+    }
+
     /** 外觀 → 進階：按 ✕ 的行為。 */
     private static JPanel advancedRow(ServerConfigRefs refs, Font mainFont, Font boldFont) {
         JPanel column = new JPanel();
@@ -793,6 +850,10 @@ public class PanelFactory {
         public java.util.function.Consumer<String> aboutLinkOpener = url -> { };
         public JToggleButton checkInUiVisibleSwitch;
         public JComboBox<String> closeActionCombo;
+        /** #1809 外觀主題（BBS 深黑／經典灰底）。 */
+        public JComboBox<String> uiThemeCombo;
+        public JLabel uiThemeHint;
+        public JButton uiThemeRestartButton;
         public PluginSettingsPanel pluginSettingsPanel;
         // 中繼 Proxy
         public JCheckBox relayEnabledCheckBox;

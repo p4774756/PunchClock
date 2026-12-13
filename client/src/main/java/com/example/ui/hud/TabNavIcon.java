@@ -134,18 +134,26 @@ final class TabNavIcon {
         return active ? id + "-active" : id;
     }
 
-    private static int colorAt(char ch) {
+    // #1809 BBS 深黑底上黑色輪廓會消失：輪廓改青、細節改黃、灰色填色改深石板，亮部維持亮白。
+    private static final boolean BBS = com.example.ui.UiTheme.bbs();
+    static final int BBS_K = 0xFF00D7D7;
+    static final int BBS_D = 0xFFF5E050;
+    static final int BBS_M = 0xFF94A3B8;
+    static final int BBS_L = 0xFF1E293B;
+    static final int BBS_W = 0xFFF1F5F9;
+
+    static int colorAt(char ch) {
         switch (ch) {
             case 'k':
-                return K;
+                return BBS ? BBS_K : K;
             case 'd':
-                return D;
+                return BBS ? BBS_D : D;
             case 'm':
-                return M;
+                return BBS ? BBS_M : M;
             case 'l':
-                return L;
+                return BBS ? BBS_L : L;
             case 'w':
-                return W;
+                return BBS ? BBS_W : W;
             case '.':
             case ' ':
             default:

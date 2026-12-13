@@ -10,33 +10,36 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 
 /**
- * 桌面端 Win95 復古元件共用色與邊框半徑（0＝直角斜角）。
+ * 桌面端復古元件共用色與邊框半徑（0＝直角斜角）。顏色跟著 {@link UiTheme}（預設 BBS 深黑，#1809）。
  */
 public final class CandyTheme {
 
-    public static final Color NIGHT = ClassicBevel.FACE;
-    public static final Color PANEL = ClassicBevel.FACE;
-    public static final Color FIELD = Color.WHITE;
-    public static final Color FIELD_TOP = Color.WHITE;
-    public static final Color HEADER = ClassicBevel.FACE;
-    public static final Color HEADER_HOT = new Color(0xD4, 0xD4, 0xD4);
-    public static final Color EDGE = ClassicBevel.LO;
+    // #1809 預設 BBS 深黑；經典灰底的值與以前相同。主題在類別載入時決定（見 UiTheme）。
+    private static final boolean BBS = UiTheme.bbs();
+
+    public static final Color NIGHT = BBS ? UiTheme.BBS_CANVAS : ClassicBevel.FACE;
+    public static final Color PANEL = BBS ? UiTheme.BBS_CANVAS : ClassicBevel.FACE;
+    public static final Color FIELD = BBS ? UiTheme.BBS_FIELD : Color.WHITE;
+    public static final Color FIELD_TOP = BBS ? UiTheme.BBS_FIELD : Color.WHITE;
+    public static final Color HEADER = BBS ? UiTheme.BBS_SURFACE : ClassicBevel.FACE;
+    public static final Color HEADER_HOT = BBS ? new Color(0x1A, 0x22, 0x30) : new Color(0xD4, 0xD4, 0xD4);
+    public static final Color EDGE = BBS ? UiTheme.BBS_EDGE : ClassicBevel.LO;
     /** 表格內容的欄線：比 EDGE 淺，白底與斑馬紋上柔和、深藍選取底上仍看得到（#1693）。 */
-    public static final Color GRID = new Color(0xB8, 0xB8, 0xB8);
-    public static final Color EDGE_HOT = ClassicBevel.DARK;
-    public static final Color PINK = new Color(0, 0, 128);
-    public static final Color PINK_DEEP = new Color(0, 0, 104);
-    public static final Color PINK_HI = new Color(0, 0, 160);
-    public static final Color LAVENDER = new Color(0, 0, 128);
-    public static final Color INK = Color.BLACK;
+    public static final Color GRID = BBS ? UiTheme.BBS_GRID : new Color(0xB8, 0xB8, 0xB8);
+    public static final Color EDGE_HOT = BBS ? UiTheme.BBS_CYAN : ClassicBevel.DARK;
+    public static final Color PINK = BBS ? UiTheme.BBS_BLUE : new Color(0, 0, 128);
+    public static final Color PINK_DEEP = BBS ? new Color(0x00, 0x2B, 0x80) : new Color(0, 0, 104);
+    public static final Color PINK_HI = BBS ? new Color(0x0A, 0x4B, 0xD0) : new Color(0, 0, 160);
+    public static final Color LAVENDER = BBS ? UiTheme.BBS_BLUE : new Color(0, 0, 128);
+    public static final Color INK = BBS ? UiTheme.BBS_TEXT : Color.BLACK;
     public static final Color PINK_INK = Color.WHITE;
-    public static final Color MUTED = new Color(64, 64, 64);
-    public static final Color DISABLED = ClassicBevel.LO;
-    public static final Color ROW = Color.WHITE;
-    public static final Color ROW_ALT = new Color(248, 248, 248);
-    public static final Color ROW_HOT = new Color(0, 0, 128);
-    public static final Color ROW_SELECT = new Color(0, 0, 128);
-    public static final Color ROW_LATEST = new Color(248, 248, 248);
+    public static final Color MUTED = BBS ? UiTheme.BBS_MUTED : new Color(64, 64, 64);
+    public static final Color DISABLED = BBS ? new Color(0x47, 0x55, 0x69) : ClassicBevel.LO;
+    public static final Color ROW = BBS ? UiTheme.BBS_FIELD : Color.WHITE;
+    public static final Color ROW_ALT = BBS ? new Color(0x12, 0x18, 0x22) : new Color(248, 248, 248);
+    public static final Color ROW_HOT = BBS ? UiTheme.BBS_BLUE : new Color(0, 0, 128);
+    public static final Color ROW_SELECT = BBS ? UiTheme.BBS_BLUE : new Color(0, 0, 128);
+    public static final Color ROW_LATEST = BBS ? new Color(0x12, 0x18, 0x22) : new Color(248, 248, 248);
 
     public static final int RADIUS_FIELD = 0;
     public static final int RADIUS_CHECK = 0;
