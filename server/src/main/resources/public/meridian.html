@@ -37,6 +37,7 @@
           <div class="mer-mode" role="tablist" aria-label="篩選方式">
             <button type="button" role="tab" class="mer-mode-btn is-on" data-mer-mode="meridian" aria-selected="true">依經絡</button>
             <button type="button" role="tab" class="mer-mode-btn" data-mer-mode="region" aria-selected="false">依部位</button>
+            <button type="button" role="tab" class="mer-mode-btn" data-mer-ziwu-open aria-selected="false" title="十二時辰、十二經脈氣血循行，在全身圖上走一圈">子午流注</button>
           </div>
           <nav class="mer-chips" data-mer-chips aria-label="篩選"></nav>
         </div>
@@ -75,6 +76,42 @@
             <h2 class="mer-sib-title" data-mer-sib-title></h2>
             <div class="mer-sib-list" data-mer-sib-list></div>
           </section>
+        </div>
+      </section>
+
+      <section class="mer-ziwu-view" data-mer-ziwu-view hidden>
+        <div class="mer-detail-bar">
+          <button type="button" class="mer-back" data-z-back>◀ 回清單</button>
+          <strong class="mer-z-title">子午流注・走一圈</strong>
+        </div>
+        <div class="mer-z-body">
+          <article class="mer-z-card" aria-live="polite">
+            <p class="mer-z-l1"><span class="mer-z-time" data-z="time"></span><span class="mer-z-nowtag" data-z="nowtag" hidden>● 現在</span><span class="mer-z-dir" data-z="dir"></span></p>
+            <p class="mer-z-l2"><span class="mer-z-name" data-z="name"></span><span class="mer-z-code" data-z="code"></span></p>
+            <p class="mer-z-l3"><span class="mer-z-next" data-z="next"></span><button type="button" class="mer-z-go" data-z-go>看此經穴位</button></p>
+          </article>
+          <div class="mer-z-figcol">
+            <div class="mer-fig-bar"><div class="mer-views" data-z-views role="tablist" aria-label="全身圖視角"></div></div>
+            <div class="mer-stage" data-z-stage>
+              <div class="mer-fig" data-z-fig>
+                <img data-z-img alt="" decoding="async" draggable="false">
+                <svg class="mer-svg" data-z-svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="目前時辰的經絡循行流光"></svg>
+              </div>
+            </div>
+          </div>
+          <div class="mer-z-ctl">
+            <div class="mer-z-row">
+              <button type="button" class="mer-z-btn" data-z-prev>◀ 上一時辰</button>
+              <button type="button" class="mer-z-btn mer-z-play" data-z-play aria-pressed="false">▶ 走一圈</button>
+              <button type="button" class="mer-z-btn" data-z-next>下一時辰 ▶</button>
+            </div>
+            <div class="mer-z-row mer-z-row2">
+              <button type="button" class="mer-z-btn" data-z-speed="1" aria-pressed="true">1×</button>
+              <button type="button" class="mer-z-btn" data-z-speed="2" aria-pressed="false">2×</button>
+              <button type="button" class="mer-z-btn" data-z-now>回到現在</button>
+            </div>
+          </div>
+          <div class="mer-z-grid" data-z-grid role="group" aria-label="十二時辰"></div>
         </div>
       </section>
     </main>

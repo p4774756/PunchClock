@@ -3,6 +3,7 @@
  * #1839 起資料與人體圖由 server 單獨維護（public/meridian-data），桌面穴位外掛已移除。
  * 清單：搜尋（穴名／代碼／注音／經絡／主治／定位）＋依經絡或部位篩選；
  * 詳細：網址 #/代碼，含定位、主治、人體圖標點、同經穴位、上一個／下一個。
+ * #1843 子午流注：網址 #/ziwu（或 #/ziwu/GB），十二時辰照氣血循行順序在全身圖上走一圈。
  */
 
 export const DATA_URL = '/meridian-data/acupoints.json';
@@ -407,6 +408,178 @@ export function planArrows(pts, spacing, maxCount, minSeg) {
   return out;
 }
 
+/* ───────────── 子午流注：十二經脈氣血循行（一天十二時辰走一圈） ───────────── */
+
+/**
+ * 十二經脈氣血循行順序：寅時從手太陰肺經開始，一條接一條，丑時肝經再接回肺經。
+ * 十二經與任督脈的穴位編號由小到大就是氣血流向（見 orderedCodes），所以「起 → 終」就是這個方向。
+ */
+export const ZIWU = [
+  { idx: 0, branch: '寅', start: 3, id: 'LU', full: '手太陰肺經', short: '肺', from: '胸', to: '手' },
+  { idx: 1, branch: '卯', start: 5, id: 'LI', full: '手陽明大腸經', short: '大腸', from: '手', to: '頭' },
+  { idx: 2, branch: '辰', start: 7, id: 'ST', full: '足陽明胃經', short: '胃', from: '頭', to: '足' },
+  { idx: 3, branch: '巳', start: 9, id: 'SP', full: '足太陰脾經', short: '脾', from: '足', to: '胸' },
+  { idx: 4, branch: '午', start: 11, id: 'HT', full: '手少陰心經', short: '心', from: '胸', to: '手' },
+  { idx: 5, branch: '未', start: 13, id: 'SI', full: '手太陽小腸經', short: '小腸', from: '手', to: '頭' },
+  { idx: 6, branch: '申', start: 15, id: 'BL', full: '足太陽膀胱經', short: '膀胱', from: '頭', to: '足' },
+  { idx: 7, branch: '酉', start: 17, id: 'KI', full: '足少陰腎經', short: '腎', from: '足', to: '胸' },
+  { idx: 8, branch: '戌', start: 19, id: 'PC', full: '手厥陰心包經', short: '心包', from: '胸', to: '手' },
+  { idx: 9, branch: '亥', start: 21, id: 'TE', full: '手少陽三焦經', short: '三焦', from: '手', to: '頭' },
+  { idx: 10, branch: '子', start: 23, id: 'GB', full: '足少陽膽經', short: '膽', from: '頭', to: '足' },
+  { idx: 11, branch: '丑', start: 1, id: 'LR', full: '足厥陰肝經', short: '肝', from: '足', to: '胸' }
+];
+
+/** 每一條經在全身圖上最清楚的主要視角（流光預設用這張；其他視角有線的也能手動切換）。 */
+export const ZIWU_PRIMARY_VIEW = { LU: 'front', LI: 'front', ST: 'front', SP: 'front', HT: 'front', SI: 'back',
+  BL: 'back', KI: 'front', PC: 'front', TE: 'back', GB: 'front', LR: 'front' };
+
+/** 全身視角（子午流注只在這三張全身圖上走流光）。 */
+export const ZIWU_VIEWS = ['front', 'back', 'side'];
+
+/** 一個時辰（兩小時）的時段文字：start 到 start + 2，跨午夜的子時是 23:00–01:00。 */
+export function ziwuRange(e) {
+  const p = (h) => String(h % 24).padStart(2, '0') + ':00';
+  return p(e.start) + '–' + p(e.start + 2);
+}
+
+/** 短時段（格陣用）：03-05。 */
+export function ziwuRangeShort(e) {
+  const p = (h) => String(h % 24).padStart(2, '0');
+  return p(e.start) + '-' + p(e.start + 2);
+}
+
+/** 幾點（0–23）落在哪個時辰（ZIWU 的索引）：23 與 0 點是子時，1–2 點是丑時，3–4 點是寅時……。 */
+export function ziwuIndexForHour(hour) {
+  const h = ((Math.floor(Number(hour)) % 24) + 24) % 24;
+  const zhi = Math.floor(((h + 1) % 24) / 2); // 子 = 0、丑 = 1、寅 = 2 …
+  return (zhi + 10) % 12; // ZIWU 從寅開始
+}
+
+/** 依一個 Date（用裝置本機時間）找目前時辰。 */
+export function ziwuForDate(date) {
+  const d = date || new Date();
+  return ZIWU[ziwuIndexForHour(d.getHours())];
+}
+
+/** 下一個／上一個時辰（循環，丑時下一個回到寅時）。 */
+export function ziwuStep(idx, delta) {
+  return (((idx + (delta || 0)) % 12) + 12) % 12;
+}
+
+/** 交接：這條經走完接到哪一條（氣血交給下一個時辰的經）。 */
+export function ziwuHandover(idx) {
+  return ZIWU[ziwuStep(idx, 1)];
+}
+
+/** 「胸 → 手」這種循行方向文字。 */
+export function ziwuDirection(e) {
+  return e.from + ' → ' + e.to;
+}
+
+/** 網址 #/ziwu 或 #/ziwu/GB：回傳 { id }（id 可為空）；不是子午流注網址回傳 null。 */
+export function parseZiwuHash(hash) {
+  const h = parseHash(hash);
+  if (!h) return null;
+  const m = /^ziwu(?:\/([A-Za-z]+))?$/.exec(h);
+  if (!m) return null;
+  const id = m[1] ? m[1].toUpperCase() : '';
+  return { id: ZIWU.some((e) => e.id === id) ? id : '' };
+}
+
+/** 這條經在哪幾張全身圖上有線（主要視角排第一）；沒有資料時回傳空陣列。 */
+export function ziwuViewsFor(data, id) {
+  const primary = ZIWU_PRIMARY_VIEW[id] || 'front';
+  const has = ZIWU_VIEWS.filter((v) => buildRoute(data, id, v).chains.length > 0);
+  if (!has.length) return [];
+  const first = has.indexOf(primary) !== -1 ? primary : has[0];
+  return [first].concat(has.filter((v) => v !== first));
+}
+
+/** 在取樣好的曲線點（[{x,y}]）上，依比例 t（0–1）取沿線距離對應的位置，流光亮頭用。 */
+export function pointAlong(pts, t) {
+  if (!pts || !pts.length) return null;
+  if (pts.length === 1) return { x: pts[0].x, y: pts[0].y };
+  const f = Math.max(0, Math.min(1, Number(t) || 0));
+  let total = 0;
+  const seg = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const l = Math.sqrt(dist2(pts[i], pts[i + 1]));
+    seg.push(l);
+    total += l;
+  }
+  if (total <= 0) return { x: pts[0].x, y: pts[0].y };
+  let target = total * f;
+  for (let i = 0; i < seg.length; i++) {
+    if (target <= seg[i] || i === seg.length - 1) {
+      const k = seg[i] ? Math.min(1, target / seg[i]) : 0;
+      return { x: pts[i].x + (pts[i + 1].x - pts[i].x) * k, y: pts[i].y + (pts[i + 1].y - pts[i].y) * k };
+    }
+    target -= seg[i];
+  }
+  return { x: pts[pts.length - 1].x, y: pts[pts.length - 1].y };
+}
+
+/** 一條經絡在 1× 速度下流完的毫秒數（十二條約 84 秒走完一圈）。 */
+export const ZIWU_MS_PER_MERIDIAN = 7000;
+
+/**
+ * 子午流注走一圈的播放器（不碰 DOM，方便測試）：
+ * env = { now(), setInterval(fn, ms), clearInterval(id), onChange(state, kind) }，kind 為 'frame'（流光前進）或 'step'（換了時辰、播放狀態或速度）。
+ * state = { index, progress（0–1，目前這條流到哪）, playing, speed }。播放時一條流完就自動銜接下一個時辰，十二條繞完再回到寅時（循環）。
+ * stop() 一定會清掉計時器；離開子午流注或換頁時呼叫，不會殘留計時器。
+ */
+export function createZiwuPlayer(env, startIndex) {
+  const st = { index: ziwuStep(startIndex || 0, 0), progress: 0, playing: false, speed: 1 };
+  let timer = null;
+  let last = 0;
+  const emit = (kind) => { if (env.onChange) env.onChange(Object.assign({}, st), kind); };
+  const clear = () => {
+    if (timer !== null) { env.clearInterval(timer); timer = null; }
+  };
+  const tick = () => {
+    const t = env.now();
+    const dt = Math.max(0, Math.min(t - last, 500)); // 分頁被凍結後回來不要一次跳好幾條
+    last = t;
+    st.progress += dt * st.speed / ZIWU_MS_PER_MERIDIAN;
+    let stepped = false;
+    while (st.progress >= 1) {
+      st.progress -= 1;
+      st.index = ziwuStep(st.index, 1);
+      stepped = true;
+    }
+    emit(stepped ? 'step' : 'frame');
+  };
+  const api = {
+    state: () => Object.assign({}, st),
+    isTimerActive: () => timer !== null,
+    play() {
+      if (st.playing) return;
+      st.playing = true;
+      last = env.now();
+      timer = env.setInterval(tick, 40);
+      emit('step');
+    },
+    pause() {
+      if (!st.playing) return;
+      st.playing = false;
+      clear();
+      emit('step');
+    },
+    toggle() { if (st.playing) api.pause(); else api.play(); },
+    goto(i) { st.index = ziwuStep(i, 0); st.progress = 0; if (st.playing) last = env.now(); emit('step'); },
+    next() { api.goto(st.index + 1); },
+    prev() { api.goto(st.index - 1); },
+    setSpeed(s) { st.speed = s === 2 ? 2 : 1; emit('step'); },
+    stop() {
+      const was = st.playing;
+      st.playing = false;
+      clear();
+      if (was) emit('step');
+    }
+  };
+  return api;
+}
+
 /* ───────────── 以下是畫面（瀏覽器才跑） ───────────── */
 
 function mount(doc, win) {
@@ -437,6 +610,14 @@ function mount(doc, win) {
   const prevBtn = $('[data-mer-prev]');
   const nextBtn = $('[data-mer-next]');
   const field = (n) => doc.querySelector('[data-d="' + n + '"]');
+  const zView = $('[data-mer-ziwu-view]');
+  const zStage = $('[data-z-stage]');
+  const zFig = $('[data-z-fig]');
+  const zImg = $('[data-z-img]');
+  const zSvg = $('[data-z-svg]');
+  const zViewsEl = $('[data-z-views]');
+  const zGrid = $('[data-z-grid]');
+  const zPlayBtn = $('[data-z-play]');
 
   // 經絡線與穴位點常駐；這個開關只控制沿經絡流動的光點（舊的 meridian-route 設定沿用）
   let showFlow = true;
@@ -478,9 +659,14 @@ function mount(doc, win) {
       + '<span class="mer-row-l2">' + esc(p.fxLine || p.fx) + '</span>'
       + '</button></li>').join('');
     emptyEl.hidden = pts.length > 0;
-    const total = state.data.points.length;
-    countEl.textContent = pts.length === total ? '共 ' + total + ' 穴' : pts.length + ' / ' + total + ' 穴';
+    updateCount();
     clearEl.hidden = !state.query;
+  }
+
+  function updateCount() {
+    const total = state.data.points.length;
+    const n = state.shown.length;
+    countEl.textContent = n === total ? '共 ' + total + ' 穴' : n + ' / ' + total + ' 穴';
   }
 
   /* ── 詳細頁：DOM 與 <img> 常駐，只改文字、標點與路線 ── */
@@ -724,12 +910,263 @@ function mount(doc, win) {
     }
   }
 
+
+  /* ── #1843 子午流注：十二時辰走一圈 ── */
+  const z = { active: false, idx: -1, nowIdx: -1, view: null, manual: null, avail: [], chains: [], dims: state.dims, swap: 0, figW: 540, figH: 960 };
+  const zField = (n) => doc.querySelector('[data-z="' + n + '"]');
+  const zSet = (n, text) => { const el = zField(n); if (el && el.textContent !== text) el.textContent = text; };
+
+  const player = createZiwuPlayer({
+    now: () => win.performance.now(),
+    setInterval: (f, ms) => win.setInterval(f, ms),
+    clearInterval: (id) => win.clearInterval(id),
+    onChange: (s, kind) => zOnChange(s, kind)
+  }, 0);
+
+  function zRefreshNow() {
+    const i = ziwuIndexForHour(new win.Date().getHours());
+    if (i === z.nowIdx) return false;
+    z.nowIdx = i;
+    zMarkGrid(player.state());
+    return true;
+  }
+
+  function zRenderGrid() {
+    zGrid.innerHTML = ZIWU.map((e) => '<button type="button" class="mer-z-cell" data-zi="' + e.idx + '" aria-label="' + e.branch + '時 ' + ziwuRange(e) + ' ' + esc(e.short) + '經">'
+      + '<span class="mer-z-c1"><b>' + e.branch + '</b> ' + esc(e.short) + '</span><span class="mer-z-c2">' + ziwuRangeShort(e) + '</span></button>').join('');
+  }
+
+  function zMarkGrid(s) {
+    zGrid.querySelectorAll('.mer-z-cell').forEach((c) => {
+      const i = Number(c.getAttribute('data-zi'));
+      c.classList.toggle('is-on', i === s.index);
+      c.classList.toggle('is-now', i === z.nowIdx);
+      c.setAttribute('aria-pressed', String(i === s.index));
+    });
+    const isNow = s.index === z.nowIdx;
+    const tag = zField('nowtag');
+    if (tag) tag.hidden = !isNow;
+    const nowBtn = $('[data-z-now]');
+    if (nowBtn) nowBtn.disabled = isNow;
+  }
+
+  function zRenderViews() {
+    zViewsEl.innerHTML = z.avail.map((v) => {
+      const info = viewInfo(v);
+      return '<button type="button" role="tab" class="mer-view-btn' + (v === z.view ? ' is-on' : '') + '" aria-selected="' + (v === z.view)
+        + '" data-view="' + esc(v) + '">' + esc(info ? info.name : v) + '</button>';
+    }).join('');
+  }
+
+  function zLayout() {
+    const cs = win.getComputedStyle(zStage);
+    const bw = zStage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const bh = zStage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    const sz = fitSize(bw, bh, z.figW, z.figH);
+    if (!sz.w) return;
+    zFig.style.width = sz.w + 'px';
+    zFig.style.height = sz.h + 'px';
+    zDraw();
+  }
+
+  /** 畫目前這條經的平滑曲線（暗底線）、亮起的流光線、流光亮頭與淡顯的穴位點；之後每一格只改亮起的長度。 */
+  function zDraw() {
+    z.chains = [];
+    const e = ZIWU[z.idx];
+    if (!e || !z.view || !state.data) { zSvg.innerHTML = ''; return; }
+    const W = z.figW;
+    const H = z.figH;
+    const shownW = parseFloat(zFig.style.width) || W;
+    const u = W / shownW;
+    zSvg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    const route = buildRoute(state.data, e.id, z.view);
+    let out = '';
+    const ds = [];
+    for (const chain of route.paths) {
+      const px = chain.map((c) => ({ x: c.x * W, y: c.y * H }));
+      const d = smoothPath(px, 1);
+      ds.push(d);
+      z.chains.push({ samples: sampleSmooth(px, 10) });
+      out += '<path class="mer-line-bg" d="' + d + '" style="stroke-width:' + (3.6 * u).toFixed(2) + '"/>'
+        + '<path class="mer-z-base" d="' + d + '" style="stroke-width:' + (1.8 * u).toFixed(2) + '"/>';
+    }
+    const seen = new Set();
+    for (const dt of route.dots) {
+      const key = dt.code + '@' + dt.x + ',' + dt.y;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out += '<circle class="mer-z-dot" cx="' + (dt.x * W).toFixed(1) + '" cy="' + (dt.y * H).toFixed(1) + '" r="' + (2.8 * u).toFixed(2)
+        + '" style="stroke-width:' + (0.9 * u).toFixed(2) + '"/>';
+    }
+    ds.forEach((d, i) => {
+      out += '<path class="mer-z-lit" data-z-lit="' + i + '" d="' + d + '" pathLength="100" stroke-dasharray="0 100" style="stroke-width:' + (3.2 * u).toFixed(2) + '"/>';
+    });
+    ds.forEach((d, i) => {
+      out += '<g class="mer-z-head" data-z-head="' + i + '" visibility="hidden"><circle class="mer-z-halo" r="' + (9 * u).toFixed(2) + '"/>'
+        + '<circle class="mer-z-core" r="' + (4.2 * u).toFixed(2) + '" style="stroke-width:' + (1.2 * u).toFixed(2) + '"/></g>';
+    });
+    zSvg.innerHTML = out;
+    zUpdateFrame(player.state());
+  }
+
+  /** 每一格：亮起的長度與亮頭位置（閒置時整條經直接亮著，開始播放才從起點流）。 */
+  function zUpdateFrame(s) {
+    const p = !s.playing && s.progress === 0 ? 1 : s.progress;
+    zSvg.querySelectorAll('[data-z-lit]').forEach((el) => {
+      el.setAttribute('stroke-dasharray', (p * 100).toFixed(2) + ' 100');
+      el.setAttribute('visibility', p > 0.002 ? 'visible' : 'hidden');
+    });
+    zSvg.querySelectorAll('[data-z-head]').forEach((el) => {
+      const c = z.chains[Number(el.getAttribute('data-z-head'))];
+      const pt = c ? pointAlong(c.samples, p) : null;
+      const show = pt && (s.playing || (p < 1 && p > 0));
+      el.setAttribute('visibility', show ? 'visible' : 'hidden');
+      if (pt) el.setAttribute('transform', 'translate(' + pt.x.toFixed(1) + ' ' + pt.y.toFixed(1) + ')');
+    });
+  }
+
+  async function zShowView(viewId) {
+    z.view = viewId;
+    const v = viewInfo(viewId);
+    const file = v && v.file;
+    if (!file) return;
+    const token = ++z.swap;
+    if (zImg.getAttribute('data-file') === file) { zLayout(); return; }
+    if (!z.dims.has(file)) await loadImage(file);
+    if (token !== z.swap) return;
+    const dm = z.dims.get(file);
+    if (dm) { z.figW = dm.w; z.figH = dm.h; }
+    zImg.setAttribute('data-file', file);
+    zImg.src = FIGURE_BASE + file;
+    zLayout();
+  }
+
+  function zRenderCard(s) {
+    const e = ZIWU[s.index];
+    const nx = ziwuHandover(s.index);
+    zSet('time', e.branch + '時 ' + ziwuRange(e));
+    zSet('name', e.full);
+    zSet('code', e.id);
+    zSet('dir', ziwuDirection(e));
+    zSet('next', '交接 → ' + nx.branch + '時 ' + nx.short + '經');
+    zImg.alt = e.full + '循行路線';
+    doc.title = e.branch + '時 ' + e.full + '｜子午流注';
+  }
+
+  function zRenderControls(s) {
+    zPlayBtn.textContent = s.playing ? '⏸ 暫停' : '▶ 走一圈';
+    zPlayBtn.setAttribute('aria-pressed', String(s.playing));
+    zPlayBtn.classList.toggle('is-on', s.playing);
+    doc.querySelectorAll('[data-z-speed]').forEach((b) => {
+      const on = Number(b.getAttribute('data-z-speed')) === s.speed;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+  }
+
+  function zOnChange(s, kind) {
+    if (!z.active || !state.data) return;
+    zRefreshNow();
+    if (kind === 'frame' && s.index === z.idx) { zUpdateFrame(s); return; }
+    const changed = s.index !== z.idx;
+    z.idx = s.index;
+    zRenderCard(s);
+    zRenderControls(s);
+    zMarkGrid(s);
+    if (changed) {
+      z.manual = null;
+      z.avail = ziwuViewsFor(state.data, ZIWU[s.index].id);
+      z.view = z.avail[0] || null;
+      zRenderViews();
+      if (z.view) zShowView(z.view); else { zSvg.innerHTML = ''; z.chains = []; }
+    } else {
+      zUpdateFrame(s);
+    }
+  }
+
+  function enterZiwu(zh) {
+    z.active = true;
+    zRefreshNow();
+    zRenderGrid();
+    countEl.textContent = '十二時辰';
+    const want = zh.id ? ZIWU.findIndex((e) => e.id === zh.id) : z.nowIdx;
+    z.idx = -1; // 強制整張重畫
+    player.stop();
+    player.goto(want);
+    zMarkGrid(player.state());
+  }
+
+  function leaveZiwu() {
+    player.stop();
+    z.active = false;
+    zView.hidden = true;
+    if (state.data) updateCount();
+    doc.title = '經絡穴位｜Oki Reef';
+  }
+
+  function zOpenMeridian() {
+    const e = ZIWU[z.idx];
+    const mer = (state.data.meridians || []).find((m) => m.id === e.id);
+    const first = mer ? orderedCodes(mer.codes)[0] : null;
+    if (!first) return;
+    win.history.replaceState(null, '', win.location.pathname + win.location.search + '#/ziwu/' + e.id); // 從詳情按上一頁回到這一條
+    state.mode = 'meridian';
+    state.key = e.id;
+    state.query = '';
+    searchEl.value = '';
+    renderChips();
+    renderList();
+    state.fromList = true;
+    win.location.hash = '#/' + encodeURIComponent(first);
+  }
+
+  zGrid.addEventListener('click', (e) => {
+    const c = e.target.closest('[data-zi]');
+    if (c) player.goto(Number(c.getAttribute('data-zi')));
+  });
+  zViewsEl.addEventListener('click', (e) => {
+    const v = e.target.closest('[data-view]');
+    if (!v) return;
+    z.manual = v.getAttribute('data-view');
+    z.view = z.manual;
+    zRenderViews();
+    zShowView(z.manual);
+  });
+  zPlayBtn.addEventListener('click', () => player.toggle());
+  $('[data-z-prev]').addEventListener('click', () => player.prev());
+  $('[data-z-next]').addEventListener('click', () => player.next());
+  $('[data-z-now]').addEventListener('click', () => { zRefreshNow(); player.goto(z.nowIdx); });
+  doc.querySelectorAll('[data-z-speed]').forEach((b) => b.addEventListener('click', () => player.setSpeed(Number(b.getAttribute('data-z-speed')))));
+  $('[data-z-go]').addEventListener('click', zOpenMeridian);
+  $('[data-z-back]').addEventListener('click', leaveDetail);
+  $('[data-mer-ziwu-open]').addEventListener('click', () => {
+    state.fromList = true;
+    win.location.hash = '#/ziwu';
+  });
+  win.addEventListener('pagehide', () => player.stop());
+  doc.addEventListener('visibilitychange', () => {
+    if (!z.active) return;
+    if (doc.hidden) player.pause();
+    else { zRefreshNow(); zMarkGrid(player.state()); }
+  });
+
   function setMode(mode) {
     shell.setAttribute('data-mode', mode);
   }
 
   function route() {
     if (!state.data) return;
+    const zh = parseZiwuHash(win.location.hash);
+    if (zh) {
+      if (listView.hidden === false) state.listTop = listScroll.scrollTop;
+      listView.hidden = true;
+      detailView.hidden = true;
+      zView.hidden = false;
+      setMode('ziwu');
+      enterZiwu(zh);
+      return;
+    }
+    if (!zView.hidden) leaveZiwu();
     const code = parseHash(win.location.hash);
     if (code) {
       if (listView.hidden === false) state.listTop = listScroll.scrollTop;
@@ -824,16 +1261,29 @@ function mount(doc, win) {
   });
   syncRouteBtn();
   doc.addEventListener('keydown', (e) => {
-    if (detailView.hidden || e.altKey || e.ctrlKey || e.metaKey) return;
+    if ((detailView.hidden && zView.hidden) || e.altKey || e.ctrlKey || e.metaKey) return;
     const tag = e.target && e.target.tagName ? String(e.target.tagName).toLowerCase() : '';
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if (!zView.hidden) {
+      if (e.key === 'ArrowRight') player.next();
+      else if (e.key === 'ArrowLeft') player.prev();
+      else if (e.key === 'Escape') leaveDetail();
+      return;
+    }
     if (e.key === 'ArrowRight') goTo(nextBtn.getAttribute('data-code'));
     else if (e.key === 'ArrowLeft') goTo(prevBtn.getAttribute('data-code'));
     else if (e.key === 'Escape') leaveDetail();
   });
   win.addEventListener('hashchange', route);
-  if (typeof win.ResizeObserver === 'function') new win.ResizeObserver(() => { if (!detailView.hidden) layoutFigure(); }).observe(stage);
-  else win.addEventListener('resize', () => { if (!detailView.hidden) layoutFigure(); });
+  const relayout = () => {
+    if (!detailView.hidden) layoutFigure();
+    if (!zView.hidden) zLayout();
+  };
+  if (typeof win.ResizeObserver === 'function') {
+    const ro = new win.ResizeObserver(relayout);
+    ro.observe(stage);
+    ro.observe(zStage);
+  } else win.addEventListener('resize', relayout);
 
   let deferred = null;
   win.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; installEl.hidden = false; });
