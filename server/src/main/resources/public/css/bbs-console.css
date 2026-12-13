@@ -645,10 +645,11 @@ body.console-page {
   background: #111;
 }
 
+/* 管理後台預覽顯示原圖，不用首頁的像素顆粒效果。 */
 .console-root .home-photo-preview {
   border: 3px solid var(--bbs-cyan);
   border-radius: 0;
-  image-rendering: pixelated;
+  image-rendering: auto;
 }
 
 .console-root .gallery-name {

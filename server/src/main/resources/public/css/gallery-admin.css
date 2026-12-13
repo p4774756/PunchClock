@@ -27,8 +27,10 @@
 /* #1623 首頁照片與關於我文字獨立成「關於我」分頁，底下不再接圖庫，不需要分隔線。 */
 .home-photo-title { margin: 0; font-size: 1.05rem; color: #163a70; }
 .home-photo-row { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
-.home-photo-preview { width: 150px; height: 200px; object-fit: cover; object-position: 50% 18%; border: 3px solid #163a70;
-  border-radius: 4px; background: #dde6f2; flex: 0 0 auto; }
+/* 管理後台預覽：依原圖比例完整顯示（不裁成直式、不拉伸），清楚呈現原圖。 */
+.home-photo-preview { display: block; width: auto; height: auto; max-width: min(100%, 320px); max-height: 240px;
+  object-fit: contain; border: 3px solid #163a70;
+  border-radius: 4px; background: #dde6f2; flex: 0 0 auto; image-rendering: auto; }
 .home-photo-controls { display: flex; flex-direction: column; gap: 8px; flex: 1 1 260px; min-width: 0; }
 .home-photo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .gallery-pick { align-self: flex-start; margin: 2px 0 4px; }

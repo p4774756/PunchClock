@@ -24,12 +24,16 @@ import java.util.Map;
  *       SysHelper「關於」分頁都讀這個網址。</li>
  *   <li>站長（登入＋CSRF）：{@code GET/POST/DELETE /api/admin/home-photo}、
  *       {@code POST /api/admin/home-photo/from-gallery}，主控台「圖庫」分頁使用。</li>
+ *   <li>站長（登入）：{@code GET /api/admin/home-photo/image}，回伺服器保存的原圖（不套抖色），
+ *       主控台「關於我」分頁的預覽用；訪客一律 401，原圖仍然不公開。</li>
  * </ul>
  */
 public final class HomePhotoRoutes {
 
     public static final String PUBLIC_PATH = "/api/home-photo";
     public static final String ADMIN_PATH = "/api/admin/home-photo";
+    /** 主控台預覽用的原圖（只給登入的站長）。 */
+    public static final String ADMIN_IMAGE_PATH = ADMIN_PATH + "/image";
 
     private final AuthService authService;
     private final HomePhotoStore store;
@@ -54,6 +58,7 @@ public final class HomePhotoRoutes {
     public void register(Javalin app) {
         app.get(PUBLIC_PATH, this::photo);
         app.get(ADMIN_PATH, this::status);
+        app.get(ADMIN_IMAGE_PATH, this::adminImage);
         app.post(ADMIN_PATH, this::upload);
         app.post(ADMIN_PATH + "/from-gallery", this::fromGallery);
         app.delete(ADMIN_PATH, this::reset);
@@ -109,6 +114,27 @@ public final class HomePhotoRoutes {
             return false;
         }
         return true;
+    }
+
+    /**
+     * 主控台「關於我」分頁預覽（管理後台不用抖色／模糊）：登入的站長拿到保存的原圖，
+     * 沒有自訂照片時回內建預設原圖。公開的 {@link #PUBLIC_PATH} 不受影響，仍只回抖色版。
+     */
+    private void adminImage(Context ctx) {
+        if (!authService.isAuth(ctx)) {
+            ctx.status(HttpStatus.UNAUTHORIZED).json(Map.of("success", false, "message", "未登入或權限不足"));
+            return;
+        }
+        HomePhotoStore.Photo current = store.current();
+        byte[] body = current != null ? current.bytes : defaultPhoto;
+        if (body == null) {
+            ctx.status(HttpStatus.NOT_FOUND);
+            return;
+        }
+        ctx.header("Cache-Control", "private, no-store");
+        ctx.header("X-Content-Type-Options", "nosniff");
+        ctx.contentType(imageType(body));
+        ctx.result(body);
     }
 
     private void status(Context ctx) {
