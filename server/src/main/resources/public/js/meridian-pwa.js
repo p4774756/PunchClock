@@ -107,56 +107,182 @@ function dist2(a, b) {
   return (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y);
 }
 
+/** 某條經絡的循行順序：有 branches（BL 內外兩條線等分支）就各自一串，否則依穴位編號排。 */
+export function meridianSequences(mer) {
+  if (mer && Array.isArray(mer.branches) && mer.branches.length) return mer.branches.map((b) => b.slice());
+  return [orderedCodes(mer ? mer.codes : [])];
+}
+
 /**
- * 某條經絡在某張人體圖上的路線。回傳 { chains, dots }：
+ * #1841 經絡線的轉折點與斷點（資料在 acupoints.json 的 routes[view][經絡]，由 scripts/acupoints-bake/routes.py 產生）：
+ * vias["A>B"]（兩側對稱圖用 "A>B@L"／"A>B@R"）是 A 到 B 之間貼著身體輪廓的中繼轉折點（圖片比例座標）；
+ * breaks 列出 "A>B"，表示經絡在這裡繞到別的視角（例如繞去後腦），這兩穴之間不連線。
+ */
+function routeHint(data, viewId, meridianId) {
+  const r = data && data.routes && data.routes[viewId];
+  return (r && r[meridianId]) || null;
+}
+
+function pairKey(a, b, side) {
+  return a.code + '>' + b.code + (side ? '@' + side : '');
+}
+
+/** 把錨點串依斷點切成幾段，並在相鄰兩穴之間補上轉折點；回傳 { chains（只含穴位）, paths（含轉折點，code 為空字串）}。 */
+function applyHints(chain, hint, side) {
+  const chains = [];
+  const paths = [];
+  let cur = [];
+  let curPath = [];
+  const flush = () => {
+    if (cur.length >= 2) {
+      chains.push(cur);
+      paths.push(curPath);
+    }
+    cur = [];
+    curPath = [];
+  };
+  for (let i = 0; i < chain.length; i++) {
+    const pt = chain[i];
+    if (i > 0) {
+      const prev = chain[i - 1];
+      const k = pairKey(prev, pt, side);
+      const k2 = pairKey(prev, pt, '');
+      const breaks = (hint && hint.breaks) || [];
+      if (breaks.indexOf(k) !== -1 || breaks.indexOf(k2) !== -1) flush();
+      else {
+        const vias = (hint && hint.vias) || {};
+        const v = vias[k] || vias[k2];
+        if (v) for (const q of v) curPath.push({ code: '', x: q[0], y: q[1] });
+      }
+    }
+    cur.push(pt);
+    curPath.push(pt);
+  }
+  flush();
+  return { chains, paths };
+}
+
+/**
+ * 某條經絡在某張人體圖上的路線。回傳 { chains, paths, dots }：
  * chains 是一到多條折線（每個點 {code,x,y}，依流向排好；奇穴不連線，所以是空陣列），
+ * paths 與 chains 一一對應，但在穴位之間補了貼合身體輪廓的轉折點（code 為空字串），畫圖時用 smoothPath 轉成平滑曲線；
+ * 經絡繞到另一面、這張圖上接不起來的地方（routes 的 breaks）會自然斷開，不硬拉直線。
  * dots 是這張圖上這條經絡所有的標點（可點擊切換）。
  */
 export function buildRoute(data, meridianId, viewId) {
   const mer = (data.meridians || []).find((m) => m.id === meridianId);
-  const out = { chains: [], dots: [] };
+  const out = { chains: [], paths: [], sides: [], dots: [] };
   if (!mer) return out;
   const byCode = new Map((data.points || []).map((p) => [p.code, p]));
-  const seq = [];
-  for (const code of orderedCodes(mer.codes)) {
-    const p = byCode.get(code);
-    if (!p) continue;
-    const marks = (p.marks || []).filter((m) => m.view === viewId);
-    if (!marks.length) continue;
-    seq.push({ code, marks });
-    for (const m of marks) out.dots.push({ code, x: m.x, y: m.y });
-  }
-  if (meridianId === 'EX' || seq.length < 2) return out;
-  const bilateral = BILATERAL_VIEWS.indexOf(viewId) !== -1 && seq.some((s) => s.marks.length >= 2);
-  if (bilateral) {
-    const left = [];
-    const right = [];
-    for (const s of seq) {
-      if (s.marks.length === 1) {
-        const m = s.marks[0];
-        const pt = { code: s.code, x: m.x, y: m.y };
-        if (Math.abs(m.x - 0.5) <= 0.06) {
-          left.push(pt);
-          right.push(pt);
-        } else (m.x < 0.5 ? left : right).push(pt);
-      } else {
-        for (const m of s.marks) (m.x < 0.5 ? left : right).push({ code: s.code, x: m.x, y: m.y });
-      }
+  const hint = routeHint(data, viewId, meridianId);
+  const seqs = [];
+  const seenDots = new Set();
+  for (const codes of meridianSequences(mer)) {
+    const seq = [];
+    for (const code of codes) {
+      const p = byCode.get(code);
+      if (!p) continue;
+      const marks = (p.marks || []).filter((m) => m.view === viewId);
+      if (!marks.length) continue;
+      seq.push({ code, marks });
+      if (!seenDots.has(code)) for (const m of marks) out.dots.push({ code, x: m.x, y: m.y });
+      seenDots.add(code);
     }
-    out.chains = [left, right];
-  } else {
-    const chain = [];
-    for (const s of seq) {
-      let best = s.marks[0];
-      if (chain.length) {
-        const prev = chain[chain.length - 1];
-        best = s.marks.reduce((a, b) => (dist2(a, prev) <= dist2(b, prev) ? a : b));
-      }
-      chain.push({ code: s.code, x: best.x, y: best.y });
-    }
-    out.chains = [chain];
+    seqs.push(seq);
   }
-  out.chains = out.chains.filter((c) => c.length >= 2);
+  if (meridianId === 'EX') return out;
+  const bilateral = BILATERAL_VIEWS.indexOf(viewId) !== -1 && seqs.some((seq) => seq.some((s) => s.marks.length >= 2));
+  const add = (chain, side) => {
+    const r = applyHints(chain, hint, side);
+    out.chains.push(...r.chains);
+    out.paths.push(...r.paths);
+    for (let i = 0; i < r.chains.length; i++) out.sides.push(bilateral ? side : '');
+  };
+  for (const seq of seqs) {
+    if (seq.length < 2) continue;
+    if (bilateral) {
+      const left = [];
+      const right = [];
+      for (const s of seq) {
+        if (s.marks.length === 1) {
+          const m = s.marks[0];
+          const pt = { code: s.code, x: m.x, y: m.y };
+          if (Math.abs(m.x - 0.5) <= 0.06) {
+            left.push(pt);
+            right.push(pt);
+          } else (m.x < 0.5 ? left : right).push(pt);
+        } else {
+          for (const m of s.marks) (m.x < 0.5 ? left : right).push({ code: s.code, x: m.x, y: m.y });
+        }
+      }
+      add(left, 'L');
+      add(right, 'R');
+    } else {
+      const chain = [];
+      for (const s of seq) {
+        let best = s.marks[0];
+        if (chain.length) {
+          const prev = chain[chain.length - 1];
+          best = s.marks.reduce((a, b) => (dist2(a, prev) <= dist2(b, prev) ? a : b));
+        }
+        chain.push({ code: s.code, x: best.x, y: best.y });
+      }
+      add(chain, '');
+    }
+  }
+  return out;
+}
+
+/**
+ * #1841 把一串點（[{x,y}]）轉成通過每個點的平滑三次貝茲曲線（各段切線取相鄰兩點方向、長度取該段弦長的 1/3，
+ * 不會在長短段相接處過衝）。回傳 [[p0, c1, c2, p1], ...]；少於 2 點回傳空陣列。
+ */
+export function bezierSegments(pts) {
+  const n = pts ? pts.length : 0;
+  if (n < 2) return [];
+  const unit = (a, b) => {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.sqrt(dx * dx + dy * dy) || 1;
+    return { x: dx / len, y: dy / len };
+  };
+  const tan = [];
+  for (let i = 0; i < n; i++) {
+    tan.push(i === 0 ? unit(pts[0], pts[1]) : i === n - 1 ? unit(pts[n - 2], pts[n - 1]) : unit(pts[i - 1], pts[i + 1]));
+  }
+  const segs = [];
+  for (let i = 0; i < n - 1; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    const k = Math.sqrt(dist2(a, b)) / 3;
+    segs.push([a, { x: a.x + tan[i].x * k, y: a.y + tan[i].y * k }, { x: b.x - tan[i + 1].x * k, y: b.y - tan[i + 1].y * k }, b]);
+  }
+  return segs;
+}
+
+/** 平滑曲線的 SVG path d 字串（座標可為任何單位，dec 為小數位數）。 */
+export function smoothPath(pts, dec) {
+  const segs = bezierSegments(pts);
+  if (!segs.length) return '';
+  const f = (v) => v.toFixed(dec == null ? 1 : dec);
+  let d = 'M' + f(segs[0][0].x) + ' ' + f(segs[0][0].y);
+  for (const s of segs) d += ' C' + f(s[1].x) + ' ' + f(s[1].y) + ' ' + f(s[2].x) + ' ' + f(s[2].y) + ' ' + f(s[3].x) + ' ' + f(s[3].y);
+  return d;
+}
+
+/** 平滑曲線上每段取 steps 個取樣點（檢查工具與測試用），含起點與終點。 */
+export function sampleSmooth(pts, steps) {
+  const segs = bezierSegments(pts);
+  const out = [];
+  const n = steps || 12;
+  segs.forEach((s, i) => {
+    for (let j = i === 0 ? 0 : 1; j <= n; j++) {
+      const t = j / n;
+      const u = 1 - t;
+      const w = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
+      out.push({ x: w[0] * s[0].x + w[1] * s[1].x + w[2] * s[2].x + w[3] * s[3].x, y: w[0] * s[0].y + w[1] * s[1].y + w[2] * s[2].y + w[3] * s[3].y });
+    }
+  });
   return out;
 }
 
@@ -400,24 +526,24 @@ function mount(doc, win) {
     const regionOnly = grp.kind === 'region';
     if (routeBtn) routeBtn.hidden = regionOnly;
     if (!regionOnly) {
-      for (const chain of route.chains) {
-        const pts = chain.map((c) => X(c.x) + ',' + Y(c.y)).join(' ');
-        const d = 'M' + chain.map((c) => X(c.x) + ' ' + Y(c.y)).join(' L');
-        out += '<polyline class="mer-line-bg" points="' + pts + '" style="stroke-width:' + (3.4 * u).toFixed(2) + '"/>'
-          + '<polyline class="mer-line" points="' + pts + '" style="stroke-width:' + (1.8 * u).toFixed(2) + '"/>';
-        // 流動光點：沿循行方向（路徑起點 → 終點）緩慢滑過；pathLength=100 讓 dash 以路徑百分比計
+      for (const chain of route.paths) {
+        // #1841 經絡線是穿過各穴位與身體輪廓轉折點的平滑曲線（不是兩點一直線）；流光沿同一條 path 走
         const chainPx = chain.map((c) => ({ x: c.x * W, y: c.y * H }));
+        const d = smoothPath(chainPx, 1);
+        out += '<path class="mer-line-bg" d="' + d + '" style="stroke-width:' + (3.4 * u).toFixed(2) + '"/>'
+          + '<path class="mer-line" d="' + d + '" style="stroke-width:' + (1.8 * u).toFixed(2) + '"/>';
+        // 流動光點：沿循行方向（路徑起點 → 終點）緩慢滑過；pathLength=100 讓 dash 以路徑百分比計
         let chainLen = 0;
         for (let i = 0; i < chainPx.length - 1; i++) chainLen += Math.sqrt(dist2(chainPx[i], chainPx[i + 1]));
         const single = chainLen < 90 * u; // 很短的路線只放 1 顆光點
         if (showFlow) {
-        out += '<path class="mer-flow mer-flow-glow' + (single ? ' is-single' : '') + '" d="' + d + '" pathLength="100" style="stroke-width:' + (6.5 * u).toFixed(2) + '"/>'
-          + '<path class="mer-flow mer-flow-core' + (single ? ' is-single' : '') + '" d="' + d + '" pathLength="100" style="stroke-width:' + (3.4 * u).toFixed(2) + '"/>';
-        // 無障礙退回：系統要求減少動態時，改顯示少量靜態箭頭
-        for (const ar of planArrows(chainPx, 65 * u, 4, 14 * u)) {
-          out += '<polygon class="mer-arrow" points="' + chevronPoints(ar.x, ar.y, ar.angle, 7 * u)
-            + '" style="stroke-width:' + (0.9 * u).toFixed(2) + '"/>';
-        }
+          out += '<path class="mer-flow mer-flow-glow' + (single ? ' is-single' : '') + '" d="' + d + '" pathLength="100" style="stroke-width:' + (6.5 * u).toFixed(2) + '"/>'
+            + '<path class="mer-flow mer-flow-core' + (single ? ' is-single' : '') + '" d="' + d + '" pathLength="100" style="stroke-width:' + (3.4 * u).toFixed(2) + '"/>';
+          // 無障礙退回：系統要求減少動態時，改顯示少量靜態箭頭
+          for (const ar of planArrows(chainPx, 65 * u, 4, 14 * u)) {
+            out += '<polygon class="mer-arrow" points="' + chevronPoints(ar.x, ar.y, ar.angle, 7 * u)
+              + '" style="stroke-width:' + (0.9 * u).toFixed(2) + '"/>';
+          }
         }
       }
     }
@@ -756,3 +882,4 @@ function mount(doc, win) {
 if (typeof document !== 'undefined' && typeof window !== 'undefined' && document.querySelector('[data-mer-list]')) {
   mount(document, window);
 }
+
