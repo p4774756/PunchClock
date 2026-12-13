@@ -153,9 +153,10 @@ public final class HomeIllustrationGalleryPanel extends JPanel {
     private JPanel card(HomeIllustrationLibrary.Entry entry, boolean checked) {
         JPanel card = new JPanel(new BorderLayout(0, 4));
         card.setOpaque(true);
-        card.setBackground(new Color(236, 236, 236));
+        // v4.4.51：卡片跟著主題配色；BBS 深黑下勾選框文字是亮字，淺灰底會看不見。
+        card.setBackground(cardBackground());
         card.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(176, 176, 176)),
+                BorderFactory.createLineBorder(cardBorder()),
                 BorderFactory.createEmptyBorder(4, 4, 4, 4)));
 
         JLabel thumb = new JLabel("…", SwingConstants.CENTER);
@@ -163,7 +164,7 @@ public final class HomeIllustrationGalleryPanel extends JPanel {
         thumb.setForeground(NightTheme.MUTED);
         thumb.setPreferredSize(new Dimension(THUMB_W, THUMB_H));
         thumb.setOpaque(true);
-        thumb.setBackground(new Color(208, 208, 208));
+        thumb.setBackground(thumbBackground());
         thumbs.put(entry.id, thumb);
 
         JCheckBox box = new CandyCheckBox(shortTitle(entry.title), checked);
@@ -183,6 +184,38 @@ public final class HomeIllustrationGalleryPanel extends JPanel {
         Dimension pref = card.getPreferredSize();
         card.setPreferredSize(new Dimension(THUMB_W + 10, pref.height));
         return card;
+    }
+
+    /** 插圖卡片底色（BBS 深黑：深灰黑；經典灰底：原本的淺灰）。 */
+    public static Color cardBackground(boolean bbs) {
+        return bbs ? UiTheme.BBS_SURFACE : new Color(236, 236, 236);
+    }
+
+    public static Color cardBackground() {
+        return cardBackground(UiTheme.bbs());
+    }
+
+    /** 插圖卡片細邊框。 */
+    public static Color cardBorder(boolean bbs) {
+        return bbs ? UiTheme.BBS_EDGE : new Color(176, 176, 176);
+    }
+
+    public static Color cardBorder() {
+        return cardBorder(UiTheme.bbs());
+    }
+
+    /** 縮圖還沒載入時的底色。 */
+    public static Color thumbBackground(boolean bbs) {
+        return bbs ? UiTheme.BBS_FIELD : new Color(208, 208, 208);
+    }
+
+    public static Color thumbBackground() {
+        return thumbBackground(UiTheme.bbs());
+    }
+
+    /** 卡片上勾選框名稱的文字色（CandyCheckBox 畫的是主題文字色）。 */
+    public static Color cardTextColor(boolean bbs) {
+        return bbs ? UiTheme.BBS_TEXT : Color.BLACK;
     }
 
     static String shortTitle(String title) {
