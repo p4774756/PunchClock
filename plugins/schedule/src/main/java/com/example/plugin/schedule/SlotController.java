@@ -1421,7 +1421,8 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         @Override
         public void paintIcon(Component c, java.awt.Graphics g, int x, int y) {
             java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
-            g2.setColor(c.isEnabled() ? c.getForeground() : NightTheme.MUTED);
+            java.awt.Color ink = c.getForeground();
+            g2.setColor(c.isEnabled() ? ink : new java.awt.Color(ink.getRed(), ink.getGreen(), ink.getBlue(), 110));
             g2.drawRect(x, y + 2, 13, 11);
             g2.fillRect(x, y + 2, 14, 3);
             g2.fillRect(x + 3, y, 2, 3);

@@ -5,6 +5,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import com.example.ui.ClassicBevel;
+import com.example.ui.NightTheme;
 
 import javax.imageio.ImageIO;
 import javax.swing.JFrame;
@@ -41,6 +42,7 @@ public class ScheduleVerifyShotsTest {
         SlotOnceLayoutTest.Built[] built = new SlotOnceLayoutTest.Built[1];
         SwingUtilities.invokeAndWait(() -> {
             try {
+                NightTheme.installLook(); // 跟真的 App 一樣先裝主題，月曆才會吃到深色
                 built[0] = layout.build(false);
             } catch (Exception e) {
                 throw new RuntimeException(e);

@@ -1,6 +1,6 @@
 package com.example.plugin.schedule;
 
-import com.example.ui.NightTheme;
+import com.example.plugin.PluginTheme;
 import com.example.ui.UiFonts;
 
 import javax.swing.BorderFactory;
@@ -10,6 +10,7 @@ import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.SwingConstants;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Dimension;
@@ -34,6 +35,7 @@ final class MiniCalendarPopup extends JPopupMenu {
     static final int CELL_W = 32;
     static final int CELL_H = 26;
 
+    private final Palette palette;
     private final LocalDate today;
     private final Consumer<LocalDate> onPick;
     private LocalDate selected;
@@ -41,10 +43,47 @@ final class MiniCalendarPopup extends JPopupMenu {
     private final JLabel title = new JLabel("", SwingConstants.CENTER);
     private final JPanel grid = new JPanel(new GridLayout(0, 7, 1, 1));
     private final Map<LocalDate, DayButton> dayButtons = new LinkedHashMap<>();
-    private final JButton prevButton = navButton("\u25C0", "上個月");
-    private final JButton nextButton = navButton("\u25B6", "下個月");
+    private final JButton prevButton;
+    private final JButton nextButton;
+
+    /** 顏色全從目前主題（plugin-api 的 {@link PluginTheme}）推出來，不碰核心內部類別。 */
+    private static final class Palette {
+        final Color background;
+        final Color field;
+        final Color ink;
+        final Color muted;
+        final Color edge;
+        final Color hover;
+        final Color selectedFill;
+        final Color selectedInk;
+
+        Palette(PluginTheme t) {
+            background = t.background();
+            field = t.fieldBackground();
+            ink = t.foreground();
+            muted = t.secondaryForeground();
+            edge = mix(t.foreground(), t.background(), 0.35f);
+            hover = mix(t.selectionBackground(), t.fieldBackground(), 0.45f);
+            selectedFill = t.selectionBackground();
+            selectedInk = t.selectionForeground();
+        }
+
+        static Color mix(Color a, Color b, float t) {
+            return new Color(
+                    Math.round(a.getRed() + (b.getRed() - a.getRed()) * t),
+                    Math.round(a.getGreen() + (b.getGreen() - a.getGreen()) * t),
+                    Math.round(a.getBlue() + (b.getBlue() - a.getBlue()) * t));
+        }
+    }
 
     MiniCalendarPopup(LocalDate selected, LocalDate today, Consumer<LocalDate> onPick) {
+        this(selected, today, onPick, PluginTheme.fromUIManager());
+    }
+
+    MiniCalendarPopup(LocalDate selected, LocalDate today, Consumer<LocalDate> onPick, PluginTheme theme) {
+        this.palette = new Palette(theme);
+        this.prevButton = navButton("\u25C0", "上個月", palette);
+        this.nextButton = navButton("\u25B6", "下個月", palette);
         this.today = today == null ? LocalDate.now() : today;
         this.selected = selected;
         this.onPick = onPick;
@@ -52,13 +91,13 @@ final class MiniCalendarPopup extends JPopupMenu {
         setName("mini-calendar");
         setLayout(new BorderLayout(0, 4));
         setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(NightTheme.EDGE, 1),
+                BorderFactory.createLineBorder(palette.edge, 1),
                 BorderFactory.createEmptyBorder(6, 6, 6, 6)));
-        setBackground(NightTheme.PANEL);
+        setBackground(palette.background);
         setOpaque(true);
 
         title.setFont(UiFonts.chineseBold(13));
-        title.setForeground(NightTheme.INK);
+        title.setForeground(palette.ink);
         title.setName("mini-calendar-title");
         JPanel header = new JPanel(new BorderLayout(4, 0));
         header.setOpaque(false);
@@ -157,7 +196,7 @@ final class MiniCalendarPopup extends JPopupMenu {
         for (int i = 0; i < WEEKDAYS.length; i++) {
             JLabel head = new JLabel(WEEKDAYS[i], SwingConstants.CENTER);
             head.setFont(UiFonts.chineseBold(12));
-            head.setForeground(i == 0 || i == 6 ? NightTheme.ACCENT_INFO : NightTheme.MUTED);
+            head.setForeground(i == 0 || i == 6 ? palette.ink : palette.muted);
             head.setPreferredSize(new Dimension(CELL_W, CELL_H - 4));
             grid.add(head);
         }
@@ -168,7 +207,7 @@ final class MiniCalendarPopup extends JPopupMenu {
         }
         for (int d = 1; d <= shown.lengthOfMonth(); d++) {
             LocalDate date = shown.atDay(d);
-            DayButton b = new DayButton(date, date.equals(today), date.equals(selected), date.isBefore(today));
+            DayButton b = new DayButton(date, date.equals(today), date.equals(selected), date.isBefore(today), palette);
             b.addActionListener(e -> pick(date));
             dayButtons.put(date, b);
             grid.add(b);
@@ -187,16 +226,16 @@ final class MiniCalendarPopup extends JPopupMenu {
         repaint();
     }
 
-    private static JButton navButton(String text, String tip) {
+    private static JButton navButton(String text, String tip, Palette palette) {
         JButton b = new JButton(text) {
             @Override
             protected void paintComponent(Graphics g) {
                 Graphics2D g2 = (Graphics2D) g.create();
                 if (getModel().isRollover() || getModel().isPressed()) {
-                    g2.setColor(NightTheme.SELECT);
+                    g2.setColor(palette.hover);
                     g2.fillRect(0, 0, getWidth(), getHeight());
                 }
-                g2.setColor(NightTheme.PINK);
+                g2.setColor(palette.ink);
                 g2.setFont(getFont());
                 FontMetrics fm = g2.getFontMetrics();
                 int x = (getWidth() - fm.stringWidth(getText())) / 2;
@@ -222,9 +261,11 @@ final class MiniCalendarPopup extends JPopupMenu {
         final boolean isToday;
         final boolean isSelected;
         private final boolean past;
+        private final Palette palette;
 
-        DayButton(LocalDate date, boolean isToday, boolean isSelected, boolean past) {
+        DayButton(LocalDate date, boolean isToday, boolean isSelected, boolean past, Palette palette) {
             super(String.valueOf(date.getDayOfMonth()));
+            this.palette = palette;
             this.isToday = isToday;
             this.isSelected = isSelected;
             this.past = past;
@@ -246,21 +287,21 @@ final class MiniCalendarPopup extends JPopupMenu {
             int w = getWidth();
             int h = getHeight();
             if (isSelected) {
-                g2.setColor(NightTheme.PINK);
+                g2.setColor(palette.selectedFill);
                 g2.fillRect(0, 0, w, h);
             } else if (getModel().isRollover() || getModel().isPressed()) {
-                g2.setColor(NightTheme.SELECT);
+                g2.setColor(palette.hover);
                 g2.fillRect(0, 0, w, h);
             } else {
-                g2.setColor(NightTheme.FIELD);
+                g2.setColor(palette.field);
                 g2.fillRect(0, 0, w, h);
             }
             if (isToday) {
-                g2.setColor(NightTheme.ACCENT_TITLE);
+                g2.setColor(palette.ink);
                 g2.drawRect(0, 0, w - 1, h - 1);
                 g2.drawRect(1, 1, w - 3, h - 3);
             }
-            g2.setColor(isSelected ? NightTheme.PINK_INK : past ? NightTheme.MUTED : NightTheme.INK);
+            g2.setColor(isSelected ? palette.selectedInk : past ? palette.muted : palette.ink);
             Font font = isToday || isSelected ? UiFonts.latinPlain(13).deriveFont(Font.BOLD) : getFont();
             g2.setFont(font);
             FontMetrics fm = g2.getFontMetrics();
