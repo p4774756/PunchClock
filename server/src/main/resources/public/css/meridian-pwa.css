@@ -223,21 +223,21 @@ button { font: inherit; }
 
 .mer-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 
-.mer-line-bg { fill: none; stroke: #000; stroke-opacity: 0.5; stroke-linejoin: round; stroke-linecap: round; }
-.mer-line { fill: none; stroke: #ffe000; stroke-opacity: 0.92; stroke-linejoin: round; stroke-linecap: round; }
+.mer-line-bg { fill: none; stroke: #000; stroke-opacity: 0.22; stroke-linejoin: round; stroke-linecap: round; }
+.mer-line { fill: none; stroke: #ffe000; stroke-opacity: 0.55; stroke-linejoin: round; stroke-linecap: round; }
 .mer-arrow { display: none; fill: #55ffff; stroke: #000; stroke-linejoin: round; }
 
-/* 流動光點：圓頭短 dash 形成圓點，stroke-dashoffset 100 → 0 讓光點從循行起點往終點滑 */
-.mer-flow { fill: none; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; animation: mer-flow 5.5s linear infinite; }
-.mer-flow-glow { stroke: #ffd23a; stroke-opacity: 0.45; stroke-dasharray: 2.2 47.8; }
-.mer-flow-core { stroke: #fffbe0; stroke-dasharray: 0.8 49.2; }
-.mer-flow-glow.is-single { stroke-dasharray: 2.2 97.8; }
-.mer-flow-core.is-single { stroke-dasharray: 0.8 99.2; }
+/* #1845 流光：不畫粗黃線，只有光點（柔和光暈）沿平滑曲線走；經過的穴位亮起、單側跳出穴名膠囊標籤 */
+.mer-fh { pointer-events: none; }
+.mer-fh-halo { fill: #fff3a0; fill-opacity: 0.45; filter: blur(1.5px); }
+.mer-fh-core { fill: #fffef0; stroke: #ff9a00; }
+.mer-fl { pointer-events: none; opacity: 0; transition: opacity 0.35s ease-out; }
+.mer-fl.is-on { opacity: 1; transition-duration: 0.12s; }
+.mer-fl-bg { fill: #000; fill-opacity: 0.82; stroke: #ffe000; }
+.mer-fl-text { fill: #ffe000; font-weight: 700; letter-spacing: 0.02em; }
+.mer-pt-dot, .mer-z-dot { transform-box: fill-box; transform-origin: center; transition: transform 0.4s ease-out, fill 0.4s ease-out; }
+.mer-pt.is-hit .mer-pt-dot, .mer-z-dot.is-hit { transform: scale(1.9); fill: #fffbe0; fill-opacity: 1; stroke: #ff9a00; stroke-opacity: 1; transition-duration: 0.1s; }
 
-@keyframes mer-flow {
-  from { stroke-dashoffset: 100; }
-  to { stroke-dashoffset: 0; }
-}
 .mer-pt { pointer-events: auto; cursor: pointer; }
 .mer-pt-hit { fill: transparent; }
 .mer-pt-dot { fill: #55ffff; stroke: #000; }
@@ -251,7 +251,7 @@ button { font: inherit; }
 @keyframes mer-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
 @media (prefers-reduced-motion: reduce) {
   .mer-cur-ring { animation: none; }
-  .mer-flow { display: none; animation: none; }
+  .mer-fh, .mer-fl { display: none; }
   .mer-arrow { display: inline; }
 }
 
@@ -366,11 +366,8 @@ button { font: inherit; }
 .mer-z-cell.is-now::after { content: "●"; position: absolute; top: 0; right: 3px; font-size: 0.6rem; line-height: 1.2; color: var(--m-green); }
 .mer-z-cell.is-on.is-now::after { color: #006400; }
 
-.mer-z-base { fill: none; stroke: #ffe000; stroke-opacity: 0.4; stroke-linejoin: round; stroke-linecap: round; }
-.mer-z-lit { fill: none; stroke: #ffe000; stroke-linejoin: round; stroke-linecap: round; filter: drop-shadow(0 0 2px #ff9a00); }
-.mer-z-dot { fill: #55ffff; fill-opacity: 0.6; stroke: #000; stroke-opacity: 0.6; }
-.mer-z-halo { fill: #fffbe0; fill-opacity: 0.55; }
-.mer-z-core { fill: #fff; stroke: #ff5555; }
+.mer-z-base { fill: none; stroke: #ffe000; stroke-opacity: 0.55; stroke-linejoin: round; stroke-linecap: round; }
+.mer-z-dot { fill: #55ffff; fill-opacity: 0.75; stroke: #000; stroke-opacity: 0.6; }
 
 @media (min-width: 760px) {
   .mer-z-body {

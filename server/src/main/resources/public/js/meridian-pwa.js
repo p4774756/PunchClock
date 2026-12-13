@@ -172,7 +172,7 @@ function applyHints(chain, hint, side) {
  */
 export function buildRoute(data, meridianId, viewId) {
   const mer = (data.meridians || []).find((m) => m.id === meridianId);
-  const out = { chains: [], paths: [], sides: [], dots: [] };
+  const out = { chains: [], paths: [], sides: [], seqs: [], dots: [] };
   if (!mer) return out;
   const byCode = new Map((data.points || []).map((p) => [p.code, p]));
   const hint = routeHint(data, viewId, meridianId);
@@ -193,13 +193,19 @@ export function buildRoute(data, meridianId, viewId) {
   }
   if (meridianId === 'EX') return out;
   const bilateral = BILATERAL_VIEWS.indexOf(viewId) !== -1 && seqs.some((seq) => seq.some((s) => s.marks.length >= 2));
+  let seqIdx = 0;
   const add = (chain, side) => {
     const r = applyHints(chain, hint, side);
     out.chains.push(...r.chains);
     out.paths.push(...r.paths);
-    for (let i = 0; i < r.chains.length; i++) out.sides.push(bilateral ? side : '');
+    for (let i = 0; i < r.chains.length; i++) {
+      out.sides.push(bilateral ? side : '');
+      out.seqs.push(seqIdx); // #1845 第幾條循行（0 是主線，其他是 branches 的分支，例如膀胱經外側線）
+    }
   };
-  for (const seq of seqs) {
+  for (let si = 0; si < seqs.length; si++) {
+    const seq = seqs[si];
+    seqIdx = si;
     if (seq.length < 2) continue;
     if (bilateral) {
       const left = [];
@@ -519,6 +525,116 @@ export function pointAlong(pts, t) {
   return { x: pts[pts.length - 1].x, y: pts[pts.length - 1].y };
 }
 
+/* ───────────── #1845 流光：純光點沿平滑曲線走、分支同步匯合、經過穴位標注 ───────────── */
+
+/** 一條路徑（含轉折點，像素座標）的平滑曲線取樣，at[k] 是第 k 個點在曲線上的累計長度比例（0–1）。 */
+export function pathTimeline(pathPx, steps) {
+  const n = steps || 10;
+  const samples = sampleSmooth(pathPx, n);
+  const cum = [0];
+  for (let i = 1; i < samples.length; i++) cum.push(cum[i - 1] + Math.sqrt(dist2(samples[i - 1], samples[i])));
+  const total = cum.length ? cum[cum.length - 1] : 0;
+  const at = (pathPx || []).map((_, i) => (total ? cum[Math.min(i * n, cum.length - 1)] / total : 0));
+  return { samples, total, at };
+}
+
+/**
+ * 一條經絡在一張圖上的流光時間表（不碰 DOM）。route 是 buildRoute 的結果，W／H 是圖的像素寬高。
+ * - 同一側的主線（seqs 為 0）各段依曲線長度接續，整體進度 p 從 0 走到 1。
+ * - 分支（例如膀胱經外側線）若終點落在主線上（委中），就在「主線走到與分支起點同高的穴位」時出發、
+ *   與主線「同時」抵達會合點，之後只剩主線一顆光點往下走；接不回主線的分支整段與主線同步。
+ * - 左右兩側各自一份、用同一個 p，所以雙側同步。
+ * 回傳 { chains: [{ side, seq, samples, a, b, merge, anchors: [{code,x,y,t}] }], labelSide }，
+ * labelSide 是要標穴名的那一側（雙側只標畫面右側 R，避免左右各跳一個相同的字）。
+ */
+export function planFlow(route, W, H) {
+  const chains = (route.paths || []).map((path, i) => {
+    const px = path.map((c) => ({ x: c.x * W, y: c.y * H, code: c.code }));
+    const tl = pathTimeline(px, 10);
+    return { side: (route.sides && route.sides[i]) || '', seq: (route.seqs && route.seqs[i]) || 0, px, samples: tl.samples,
+      total: tl.total, at: tl.at, a: 0, b: 1, merge: '', anchors: [] };
+  });
+  const sides = [];
+  for (const c of chains) if (sides.indexOf(c.side) === -1) sides.push(c.side);
+  for (const side of sides) {
+    const mine = chains.filter((c) => c.side === side);
+    const prim = mine.filter((c) => c.seq === 0);
+    const sum = prim.reduce((acc, c) => acc + c.total, 0) || 1;
+    let acc = 0;
+    const times = new Map();
+    for (const c of prim) {
+      c.a = acc / sum;
+      acc += c.total;
+      c.b = acc / sum;
+      c.px.forEach((q, k) => { if (q.code && !times.has(q.code)) times.set(q.code, { t: c.a + (c.b - c.a) * c.at[k], y: q.y }); });
+    }
+    for (const c of mine) {
+      if (c.seq === 0) continue;
+      const last = c.px[c.px.length - 1];
+      const m = last && times.get(last.code);
+      if (!m) { c.a = 0; c.b = 1; continue; }
+      const first = c.px[0];
+      let best = null;
+      for (const v of times.values()) {
+        if (v.t < m.t && (!best || Math.abs(v.y - first.y) < Math.abs(best.y - first.y))) best = v;
+      }
+      c.a = best ? best.t : 0;
+      c.b = m.t;
+      c.merge = last.code;
+      if (c.b - c.a < 0.02) { c.a = 0; c.b = 1; c.merge = ''; }
+    }
+  }
+  for (const c of chains) {
+    c.anchors = [];
+    c.px.forEach((q, k) => {
+      if (!q.code || (c.merge && k === c.px.length - 1)) return; // 會合點交給主線標
+      c.anchors.push({ code: q.code, x: q.x, y: q.y, t: c.a + (c.b - c.a) * c.at[k] });
+    });
+  }
+  return { chains, labelSide: sides.indexOf('R') !== -1 ? 'R' : sides.indexOf('') !== -1 ? '' : (sides[0] || '') };
+}
+
+/** 穴位點的比對鍵（像素座標取整），流光經過時用來把那顆點亮起來。 */
+export function flowHitKey(code, x, y) {
+  return code + '@' + Math.round(x) + ',' + Math.round(y);
+}
+
+/**
+ * 進度 p（0–1；大於 1 表示這一輪已走完、什麼都不顯示）時的畫面：
+ * heads[i] 是第 i 條的光點位置（不在它的時間窗內為 null；匯合的分支到會合點就交棒消失），
+ * hits 是剛被光點經過、要亮起的穴位鍵，label 是要標名字的那一穴（labelSide 那一側、最近剛經過的一穴；hold 內有效）。
+ */
+export function flowFrame(plan, p, hold) {
+  const h = hold == null ? 0.08 : hold;
+  const heads = plan.chains.map((c) => {
+    if (!(c.b > c.a) || p < c.a || p > c.b) return null;
+    if (c.merge && p >= c.b) return null;
+    return pointAlong(c.samples, (p - c.a) / (c.b - c.a));
+  });
+  const hits = new Set();
+  let label = null;
+  for (const c of plan.chains) {
+    for (const an of c.anchors) {
+      if (p >= an.t && p - an.t <= h) {
+        hits.add(flowHitKey(an.code, an.x, an.y));
+        if (c.side === plan.labelSide && (!label || an.t > label.t)) label = an;
+      }
+    }
+  }
+  return { heads, hits, label };
+}
+
+/** 穴名小標籤的位置：放在點的右邊（太靠右就放左邊），整個膠囊框不超出圖框。回傳 { x, y, w, h, tx, ty, fs }。 */
+export function flowLabelBox(an, text, u, W, H) {
+  const fs = 12 * u;
+  const w = String(text).length * fs + 10 * u;
+  const h = fs + 8 * u;
+  let x = an.x < W * 0.62 ? an.x + 10 * u : an.x - 10 * u - w;
+  x = Math.max(2 * u, Math.min(W - w - 2 * u, x));
+  const y = Math.max(2 * u, Math.min(H - h - 2 * u, an.y - h / 2));
+  return { x, y, w, h, tx: x + 5 * u, ty: y + h / 2 + fs * 0.36, fs };
+}
+
 /** 一條經絡在 1× 速度下流完的毫秒數（十二條約 84 秒走完一圈）。 */
 export const ZIWU_MS_PER_MERIDIAN = 7000;
 
@@ -631,6 +747,60 @@ function mount(doc, win) {
   };
 
   const viewInfo = (id) => (state.data.views || []).find((v) => v.id === id);
+  const reduceMotion = () => !!(win.matchMedia && win.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  /* ── #1845 流光共用：純光點（柔和光暈）＋經過穴位亮起＋單側穴名標籤 ── */
+  function flowMarkup(plan, u) {
+    let out = '';
+    plan.chains.forEach((c, i) => {
+      out += '<g class="mer-fh" data-fh="' + i + '" visibility="hidden"><circle class="mer-fh-halo" r="' + (8 * u).toFixed(2) + '"/>'
+        + '<circle class="mer-fh-core" r="' + (3.6 * u).toFixed(2) + '" style="stroke-width:' + (1 * u).toFixed(2) + '"/></g>';
+    });
+    return out + '<g class="mer-fl" data-fl=""><rect class="mer-fl-bg" style="stroke-width:' + (1 * u).toFixed(2) + '"/><text class="mer-fl-text"></text></g>';
+  }
+
+  function applyFlowFrame(root, plan, fr, u, W, H) {
+    root.querySelectorAll('[data-fh]').forEach((el) => {
+      const pt = fr.heads[Number(el.getAttribute('data-fh'))];
+      el.setAttribute('visibility', pt ? 'visible' : 'hidden');
+      if (pt) el.setAttribute('transform', 'translate(' + pt.x.toFixed(1) + ' ' + pt.y.toFixed(1) + ')');
+    });
+    root.querySelectorAll('[data-hk]').forEach((el) => el.classList.toggle('is-hit', fr.hits.has(el.getAttribute('data-hk'))));
+    const lab = root.querySelector('[data-fl]');
+    if (!lab) return;
+    const an = fr.label;
+    const key = an ? flowHitKey(an.code, an.x, an.y) : '';
+    if (an && lab.getAttribute('data-fl') !== key) {
+      const q = state.byCode.get(an.code);
+      const text = q ? q.name : an.code;
+      const b = flowLabelBox(an, text, u, W, H);
+      const rect = lab.querySelector('rect');
+      rect.setAttribute('x', b.x.toFixed(1)); rect.setAttribute('y', b.y.toFixed(1));
+      rect.setAttribute('width', b.w.toFixed(1)); rect.setAttribute('height', b.h.toFixed(1));
+      rect.setAttribute('rx', (b.h / 2).toFixed(1));
+      const tx = lab.querySelector('text');
+      tx.setAttribute('x', b.tx.toFixed(1)); tx.setAttribute('y', b.ty.toFixed(1));
+      tx.setAttribute('style', 'font-size:' + b.fs.toFixed(2) + 'px');
+      tx.textContent = text;
+      lab.setAttribute('data-fl', key);
+    }
+    lab.classList.toggle('is-on', !!an);
+  }
+
+  // 依經絡詳情頁的流光計時器：只在詳情頁顯示、流光開著且沒要求減少動態時跑；離開詳情就停
+  let dFlow = null;
+  let dTimer = null;
+  function stopDetailFlow() {
+    if (dTimer !== null) { win.clearInterval(dTimer); dTimer = null; }
+  }
+  function tickDetailFlow() {
+    if (!dFlow || detailView.hidden) { stopDetailFlow(); dFlow = null; return; }
+    if (doc.hidden) return;
+    const el = win.performance.now() - dFlow.t0;
+    const cycle = dFlow.dur * 1.15; // 走完停一下再從頭
+    const p = (el % cycle) / dFlow.dur;
+    applyFlowFrame(svg, dFlow.plan, flowFrame(dFlow.plan, p > 1 ? 2 : p, 600 / dFlow.dur), dFlow.u, dFlow.W, dFlow.H);
+  }
 
   /* ── 清單 ── */
   function renderChips() {
@@ -707,6 +877,7 @@ function mount(doc, win) {
     const Y = (y) => (y * H).toFixed(1);
     let out = '';
     const route = buildRoute(state.data, p.meridianId, state.view);
+    let plan = null;
     // 依部位（選了特定部位且目前穴位在該部位清單裡）：只標該部位清單的穴位，不畫經絡線與流光
     const grp = siblingGroup(state.data, { mode: state.mode, key: state.key, query: state.query, code: p.code, shown: state.shown });
     const regionOnly = grp.kind === 'region';
@@ -716,15 +887,10 @@ function mount(doc, win) {
         // #1841 經絡線是穿過各穴位與身體輪廓轉折點的平滑曲線（不是兩點一直線）；流光沿同一條 path 走
         const chainPx = chain.map((c) => ({ x: c.x * W, y: c.y * H }));
         const d = smoothPath(chainPx, 1);
-        out += '<path class="mer-line-bg" d="' + d + '" style="stroke-width:' + (3.4 * u).toFixed(2) + '"/>'
-          + '<path class="mer-line" d="' + d + '" style="stroke-width:' + (1.8 * u).toFixed(2) + '"/>';
-        // 流動光點：沿循行方向（路徑起點 → 終點）緩慢滑過；pathLength=100 讓 dash 以路徑百分比計
-        let chainLen = 0;
-        for (let i = 0; i < chainPx.length - 1; i++) chainLen += Math.sqrt(dist2(chainPx[i], chainPx[i + 1]));
-        const single = chainLen < 90 * u; // 很短的路線只放 1 顆光點
+        // #1845 只留極細半透明的參考線，不再畫粗黃線；流光改由光點本身沿曲線走（見 flowMarkup）
+        out += '<path class="mer-line-bg" d="' + d + '" style="stroke-width:' + (2.2 * u).toFixed(2) + '"/>'
+          + '<path class="mer-line" d="' + d + '" style="stroke-width:' + (1 * u).toFixed(2) + '"/>';
         if (showFlow) {
-          out += '<path class="mer-flow mer-flow-glow' + (single ? ' is-single' : '') + '" d="' + d + '" pathLength="100" style="stroke-width:' + (6.5 * u).toFixed(2) + '"/>'
-            + '<path class="mer-flow mer-flow-core' + (single ? ' is-single' : '') + '" d="' + d + '" pathLength="100" style="stroke-width:' + (3.4 * u).toFixed(2) + '"/>';
           // 無障礙退回：系統要求減少動態時，改顯示少量靜態箭頭
           for (const ar of planArrows(chainPx, 65 * u, 4, 14 * u)) {
             out += '<polygon class="mer-arrow" points="' + chevronPoints(ar.x, ar.y, ar.angle, 7 * u)
@@ -732,6 +898,7 @@ function mount(doc, win) {
           }
         }
       }
+      if (showFlow && route.paths.length && !reduceMotion()) plan = planFlow(route, W, H);
     }
     {
       const seen = new Set();
@@ -741,7 +908,7 @@ function mount(doc, win) {
         if (seen.has(key)) return '';
         seen.add(key);
         const q = state.byCode.get(d.code);
-        return '<g class="mer-pt' + (region ? ' is-region' : '') + '" data-code="' + esc(d.code) + '"><title>' + esc(d.code + ' ' + (q ? q.name : '')) + '</title>'
+        return '<g class="mer-pt' + (region ? ' is-region' : '') + '" data-code="' + esc(d.code) + '" data-hk="' + esc(flowHitKey(d.code, d.x * W, d.y * H)) + '"><title>' + esc(d.code + ' ' + (q ? q.name : '')) + '</title>'
           + '<circle class="mer-pt-hit" cx="' + X(d.x) + '" cy="' + Y(d.y) + '" r="' + (15 * u).toFixed(2) + '"/>'
           + '<circle class="mer-pt-dot" cx="' + X(d.x) + '" cy="' + Y(d.y) + '" r="' + (3.2 * u).toFixed(2)
           + '" style="stroke-width:' + (1 * u).toFixed(2) + '"/></g>';
@@ -771,7 +938,19 @@ function mount(doc, win) {
         + '" text-anchor="' + (right ? 'start' : 'end') + '" style="font-size:' + (13 * u).toFixed(2) + 'px;stroke-width:' + (3.5 * u).toFixed(2) + '">'
         + esc(p.name) + '</text>' : '') + '</g>';
     }
+    if (plan) out += flowMarkup(plan, u);
     svg.innerHTML = out;
+    if (plan) {
+      const len = plan.chains.filter((c) => c.seq === 0 && c.side === plan.labelSide).reduce((a, c) => a + c.total, 0) / u;
+      const dur = Math.max(3000, Math.min(9000, len * 22));
+      const keep = dFlow && dFlow.code === p.code && dFlow.view === state.view;
+      dFlow = { plan, u, W, H, dur, code: p.code, view: state.view, t0: keep ? dFlow.t0 : win.performance.now() };
+      if (dTimer === null) dTimer = win.setInterval(tickDetailFlow, 40);
+      tickDetailFlow();
+    } else {
+      dFlow = null;
+      stopDetailFlow();
+    }
   }
 
   /** 顯示某張圖：同一張不碰 img.src；不同張先預載、解碼完才一次換圖與路線。 */
@@ -912,7 +1091,7 @@ function mount(doc, win) {
 
 
   /* ── #1843 子午流注：十二時辰走一圈 ── */
-  const z = { active: false, idx: -1, nowIdx: -1, view: null, manual: null, avail: [], chains: [], dims: state.dims, swap: 0, figW: 540, figH: 960 };
+  const z = { active: false, idx: -1, nowIdx: -1, view: null, manual: null, avail: [], plan: null, u: 1, W: 540, H: 960, dims: state.dims, swap: 0, figW: 540, figH: 960 };
   const zField = (n) => doc.querySelector('[data-z="' + n + '"]');
   const zSet = (n, text) => { const el = zField(n); if (el && el.textContent !== text) el.textContent = text; };
 
@@ -971,7 +1150,7 @@ function mount(doc, win) {
 
   /** 畫目前這條經的平滑曲線（暗底線）、亮起的流光線、流光亮頭與淡顯的穴位點；之後每一格只改亮起的長度。 */
   function zDraw() {
-    z.chains = [];
+    z.plan = null;
     const e = ZIWU[z.idx];
     if (!e || !z.view || !state.data) { zSvg.innerHTML = ''; return; }
     const W = z.figW;
@@ -981,48 +1160,35 @@ function mount(doc, win) {
     zSvg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
     const route = buildRoute(state.data, e.id, z.view);
     let out = '';
-    const ds = [];
     for (const chain of route.paths) {
       const px = chain.map((c) => ({ x: c.x * W, y: c.y * H }));
       const d = smoothPath(px, 1);
-      ds.push(d);
-      z.chains.push({ samples: sampleSmooth(px, 10) });
-      out += '<path class="mer-line-bg" d="' + d + '" style="stroke-width:' + (3.6 * u).toFixed(2) + '"/>'
-        + '<path class="mer-z-base" d="' + d + '" style="stroke-width:' + (1.8 * u).toFixed(2) + '"/>';
+      // #1845 只留極細半透明參考線；不畫隨進度填滿的粗黃線
+      out += '<path class="mer-line-bg" d="' + d + '" style="stroke-width:' + (2.2 * u).toFixed(2) + '"/>'
+        + '<path class="mer-z-base" d="' + d + '" style="stroke-width:' + (1 * u).toFixed(2) + '"/>';
     }
     const seen = new Set();
     for (const dt of route.dots) {
       const key = dt.code + '@' + dt.x + ',' + dt.y;
       if (seen.has(key)) continue;
       seen.add(key);
-      out += '<circle class="mer-z-dot" cx="' + (dt.x * W).toFixed(1) + '" cy="' + (dt.y * H).toFixed(1) + '" r="' + (2.8 * u).toFixed(2)
+      out += '<circle class="mer-z-dot" data-hk="' + esc(flowHitKey(dt.code, dt.x * W, dt.y * H)) + '" cx="' + (dt.x * W).toFixed(1) + '" cy="' + (dt.y * H).toFixed(1) + '" r="' + (2.8 * u).toFixed(2)
         + '" style="stroke-width:' + (0.9 * u).toFixed(2) + '"/>';
     }
-    ds.forEach((d, i) => {
-      out += '<path class="mer-z-lit" data-z-lit="' + i + '" d="' + d + '" pathLength="100" stroke-dasharray="0 100" style="stroke-width:' + (3.2 * u).toFixed(2) + '"/>';
-    });
-    ds.forEach((d, i) => {
-      out += '<g class="mer-z-head" data-z-head="' + i + '" visibility="hidden"><circle class="mer-z-halo" r="' + (9 * u).toFixed(2) + '"/>'
-        + '<circle class="mer-z-core" r="' + (4.2 * u).toFixed(2) + '" style="stroke-width:' + (1.2 * u).toFixed(2) + '"/></g>';
-    });
+    z.plan = planFlow(route, W, H);
+    z.u = u;
+    z.W = W;
+    z.H = H;
+    out += flowMarkup(z.plan, u);
     zSvg.innerHTML = out;
     zUpdateFrame(player.state());
   }
 
-  /** 每一格：亮起的長度與亮頭位置（閒置時整條經直接亮著，開始播放才從起點流）。 */
+  /** 每一格：光點位置、經過的穴位亮起與穴名標籤（閒置時只顯示整條細參考線與穴位點，開始播放才從起點流）。 */
   function zUpdateFrame(s) {
-    const p = !s.playing && s.progress === 0 ? 1 : s.progress;
-    zSvg.querySelectorAll('[data-z-lit]').forEach((el) => {
-      el.setAttribute('stroke-dasharray', (p * 100).toFixed(2) + ' 100');
-      el.setAttribute('visibility', p > 0.002 ? 'visible' : 'hidden');
-    });
-    zSvg.querySelectorAll('[data-z-head]').forEach((el) => {
-      const c = z.chains[Number(el.getAttribute('data-z-head'))];
-      const pt = c ? pointAlong(c.samples, p) : null;
-      const show = pt && (s.playing || (p < 1 && p > 0));
-      el.setAttribute('visibility', show ? 'visible' : 'hidden');
-      if (pt) el.setAttribute('transform', 'translate(' + pt.x.toFixed(1) + ' ' + pt.y.toFixed(1) + ')');
-    });
+    if (!z.plan) return;
+    const active = s.playing || (s.progress > 0 && s.progress < 1);
+    applyFlowFrame(zSvg, z.plan, flowFrame(z.plan, active ? s.progress : 2, 0.1), z.u, z.W, z.H);
   }
 
   async function zShowView(viewId) {
@@ -1078,7 +1244,7 @@ function mount(doc, win) {
       z.avail = ziwuViewsFor(state.data, ZIWU[s.index].id);
       z.view = z.avail[0] || null;
       zRenderViews();
-      if (z.view) zShowView(z.view); else { zSvg.innerHTML = ''; z.chains = []; }
+      if (z.view) zShowView(z.view); else { zSvg.innerHTML = ''; z.plan = null; }
     } else {
       zUpdateFrame(s);
     }

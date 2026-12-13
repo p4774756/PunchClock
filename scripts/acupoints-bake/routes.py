@@ -41,7 +41,8 @@ STEP = 2         # 規劃用的縮小倍率
 # 兩側對稱的圖：vias 左右各存一份
 BILATERAL = ["front", "back", "low-back", "head-front", "head-back", "chest-front", "abdomen-front", "upper-back"]
 
-# 全身經絡 BL 的內外兩條線：內線（BL11～BL35）下到臀溝接大腿後側，外線（BL41～BL54）下到臀部再併入 BL36。
+# 全身經絡 BL 的內外兩條線：內線（BL11～BL35）下到臀溝接大腿後側正中到委中；
+# #1845 外線（BL41～BL54）繞過臀外側、沿大腿後外側（委陽方向）下到委中 BL40 與內線會合，之後合成一條到至陰。
 def branches_for(mer):
     if mer["id"] != "BL":
         return None
@@ -49,7 +50,7 @@ def branches_for(mer):
         return int("".join(ch for ch in c if ch.isdigit()))
     codes = sorted(mer["codes"], key=num)
     main = [c for c in codes if not (41 <= num(c) <= 54)]
-    outer = [c for c in codes if 41 <= num(c) <= 54] + ["BL36"]
+    outer = [c for c in codes if 41 <= num(c) <= 54] + ["BL40"]
     return [main, outer]
 
 # 手動：(view, 經絡, "A>B") → {"via": [(x, y), ...], "mirror": bool} 或 {"break": True}
@@ -61,6 +62,8 @@ MANUAL = {
     ("front", "GB", "GB14>GB26"): {"via": [(231, 100), (246, 126), (255, 150), (240, 175), (215, 198), (203, 240), (220, 290), (223, 335)]},
     ("front", "GB", "GB26>GB31"): {"via": [(201, 422), (193, 480), (194, 540)]},
     # 三焦經背面：肩髎 → 翳風沿肩頸內側（斜方肌）輪廓往上彎到耳後，不再直線切出肩頸外。
+    # #1845 膀胱經外線：秩邊 → 臀外側 → 大腿後外側 → 委陽 → 委中（在承扶／殷門那條內線的外側，不交叉）。
+    ("back", "BL", "BL54>BL40"): {"via": [(218, 495), (206, 535), (207, 580), (212, 625), (219, 645)]},
     ("back", "TE", "TE14>TE17"): {"via": [(205, 197), (236, 181), (252, 160), (254, 140), (246, 122)]},
 }
 
