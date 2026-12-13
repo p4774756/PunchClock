@@ -144,6 +144,53 @@ export function buildRoute(data, meridianId, viewId) {
   return out;
 }
 
+/**
+ * 詳細頁左欄「同組快捷穴位」清單要列哪一組：
+ * - 從「依部位」選了特定部位進來、而且目前穴位在目前篩選結果（shown）裡：列該部位的篩選結果，
+ *   與右上計數、上一頁／下一頁完全一致，標題為「<部位名>（N 穴）」。
+ * - 其他情況（依經絡、全部、直接深連結，或目前穴位不在篩選結果裡）：列該穴所屬經絡，標題為「<經絡全名>（N 穴）」。
+ * 回傳 { kind, key, title, points }。
+ */
+export function siblingGroup(data, opts) {
+  const o = opts || {};
+  const points = data.points || [];
+  const byCode = new Map(points.map((p) => [p.code, p]));
+  const shown = o.shown || [];
+  if (o.mode === 'region' && o.key && shown.some((x) => x.code === o.code)) {
+    const r = (data.regions || []).find((x) => x.id === o.key);
+    if (r) {
+      const list = shown.slice();
+      return { kind: 'region', key: 'region:' + r.id + ':' + (o.query || '') + ':' + list.map((x) => x.code).join(','),
+        title: r.name + '（' + list.length + ' 穴）', points: list };
+    }
+  }
+  const p = byCode.get(o.code);
+  const mer = p ? (data.meridians || []).find((m) => m.id === p.meridianId) : null;
+  const sibs = mer ? orderedCodes(mer.codes).map((c) => byCode.get(c)).filter(Boolean) : [];
+  return { kind: 'meridian', key: mer ? 'meridian:' + mer.id : '', title: mer ? mer.full + '（' + sibs.length + ' 穴）' : '', points: sibs };
+}
+
+/**
+ * 詳情頁「切換經絡／部位」下拉選單的選項：經絡、部位兩組，value 為「meridian:ID」／「region:ID」。
+ */
+export function jumpOptions(data) {
+  return {
+    meridians: (data.meridians || []).map((m) => ({ value: 'meridian:' + m.id, label: (m.full || m.name) + '（' + (m.codes || []).length + ' 穴）' })),
+    regions: (data.regions || []).map((r) => ({ value: 'region:' + r.id, label: r.name + '（' + new Set([].concat(r.codes || [], r.extraCodes || [])).size + ' 穴）' }))
+  };
+}
+
+/**
+ * 下拉選單目前應對齊哪一項：依部位且選了特定部位 → 該部位；依經絡且選了特定經絡 → 該經絡；
+ * 其他（全部、直接深連結）→ 目前穴位所屬經絡。
+ */
+export function jumpValue(data, opts) {
+  const o = opts || {};
+  if (o.key && (o.mode === 'region' || o.mode === 'meridian')) return o.mode + ':' + o.key;
+  const p = (data.points || []).find((x) => x.code === o.code);
+  return p && p.meridianId ? 'meridian:' + p.meridianId : '';
+}
+
 /** 換穴位時要看哪張圖：使用者偏好的視角有標點就留在原視角，沒有才用這個穴位的第一張。 */
 export function pickView(groups, preferred) {
   if (!groups || !groups.length) return null;
@@ -226,19 +273,21 @@ function mount(doc, win) {
   const fig = $('[data-mer-fig]');
   const img = $('[data-mer-img]');
   const svg = $('[data-mer-svg]');
+  const jumpSel = $('[data-mer-jump]');
   const sibTitle = $('[data-mer-sib-title]');
   const sibList = $('[data-mer-sib-list]');
   const prevBtn = $('[data-mer-prev]');
   const nextBtn = $('[data-mer-next]');
   const field = (n) => doc.querySelector('[data-d="' + n + '"]');
 
-  let showRoute = true;
-  try { showRoute = win.localStorage.getItem('meridian-route') !== 'off'; } catch (e) { /* 無痕模式 */ }
+  // 經絡線與穴位點常駐；這個開關只控制沿經絡流動的光點（舊的 meridian-route 設定沿用）
+  let showFlow = true;
+  try { showFlow = win.localStorage.getItem('meridian-route') !== 'off'; } catch (e) { /* 無痕模式 */ }
 
   const state = {
     data: null, mode: 'meridian', key: '', query: '', shown: [], byCode: new Map(),
     preferredView: null, // 使用者最後點選的人體圖視角；換穴位時盡量留在這個視角
-    code: null, view: null, fromList: false, listTop: 0, chipsMer: null,
+    code: null, view: null, fromList: false, listTop: 0, chipsMer: null, // chipsMer：目前左欄快捷清單的群組 key
     dims: new Map(), swapToken: 0, figW: 540, figH: 960
   };
 
@@ -314,7 +363,7 @@ function mount(doc, win) {
     const Y = (y) => (y * H).toFixed(1);
     let out = '';
     const route = buildRoute(state.data, p.meridianId, state.view);
-    if (showRoute) {
+    {
       for (const chain of route.chains) {
         const pts = chain.map((c) => X(c.x) + ',' + Y(c.y)).join(' ');
         const d = 'M' + chain.map((c) => X(c.x) + ' ' + Y(c.y)).join(' L');
@@ -325,6 +374,7 @@ function mount(doc, win) {
         let chainLen = 0;
         for (let i = 0; i < chainPx.length - 1; i++) chainLen += Math.sqrt(dist2(chainPx[i], chainPx[i + 1]));
         const single = chainLen < 90 * u; // 很短的路線只放 1 顆光點
+        if (showFlow) {
         out += '<path class="mer-flow mer-flow-glow' + (single ? ' is-single' : '') + '" d="' + d + '" pathLength="100" style="stroke-width:' + (6.5 * u).toFixed(2) + '"/>'
           + '<path class="mer-flow mer-flow-core' + (single ? ' is-single' : '') + '" d="' + d + '" pathLength="100" style="stroke-width:' + (3.4 * u).toFixed(2) + '"/>';
         // 無障礙退回：系統要求減少動態時，改顯示少量靜態箭頭
@@ -332,19 +382,28 @@ function mount(doc, win) {
           out += '<polygon class="mer-arrow" points="' + chevronPoints(ar.x, ar.y, ar.angle, 7 * u)
             + '" style="stroke-width:' + (0.9 * u).toFixed(2) + '"/>';
         }
+        }
       }
       const seen = new Set();
-      for (const d of route.dots) {
-        if (d.code === state.code) continue;
+      const dot = (d, region) => {
+        if (d.code === state.code) return '';
         const key = d.code + '@' + d.x + ',' + d.y;
-        if (seen.has(key)) continue;
+        if (seen.has(key)) return '';
         seen.add(key);
         const q = state.byCode.get(d.code);
-        out += '<g class="mer-pt" data-code="' + esc(d.code) + '"><title>' + esc(d.code + ' ' + (q ? q.name : '')) + '</title>'
+        return '<g class="mer-pt' + (region ? ' is-region' : '') + '" data-code="' + esc(d.code) + '"><title>' + esc(d.code + ' ' + (q ? q.name : '')) + '</title>'
           + '<circle class="mer-pt-hit" cx="' + X(d.x) + '" cy="' + Y(d.y) + '" r="' + (15 * u).toFixed(2) + '"/>'
           + '<circle class="mer-pt-dot" cx="' + X(d.x) + '" cy="' + Y(d.y) + '" r="' + (3.2 * u).toFixed(2)
           + '" style="stroke-width:' + (1 * u).toFixed(2) + '"/></g>';
+      };
+      // 依部位：先畫該部位清單（＝左欄快捷清單）在這張圖上的穴位，用不同顏色的點，看得出是同一個部位
+      const grp = siblingGroup(state.data, { mode: state.mode, key: state.key, query: state.query, code: p.code, shown: state.shown });
+      if (grp.kind === 'region') {
+        for (const s of grp.points) {
+          for (const k of s.marks || []) if (k.view === state.view) out += dot({ code: s.code, x: k.x, y: k.y }, true);
+        }
       }
+      for (const d of route.dots) out += dot(d, false);
     }
     const curMarks = p.marks.filter((k) => k.view === state.view);
     const pair = curMarks.length >= 2 && BILATERAL_VIEWS.indexOf(state.view) !== -1;
@@ -399,12 +458,11 @@ function mount(doc, win) {
   }
 
   function renderSiblings(p) {
-    const mer = (state.data.meridians || []).find((m) => m.id === p.meridianId);
-    const sibs = mer ? orderedCodes(mer.codes).map((c) => state.byCode.get(c)).filter(Boolean) : [];
-    if (state.chipsMer !== p.meridianId) {
-      state.chipsMer = p.meridianId;
-      sibTitle.textContent = mer ? mer.full + '（' + sibs.length + ' 穴）' : '';
-      sibList.innerHTML = sibs.map((s) => '<button type="button" class="mer-sib-chip" data-code="' + esc(s.code) + '"><b>'
+    const grp = siblingGroup(state.data, { mode: state.mode, key: state.key, query: state.query, code: p.code, shown: state.shown });
+    if (state.chipsMer !== grp.key) {
+      state.chipsMer = grp.key;
+      sibTitle.textContent = grp.title;
+      sibList.innerHTML = grp.points.map((s) => '<button type="button" class="mer-sib-chip" data-code="' + esc(s.code) + '"><b>'
         + esc(s.code) + '</b> ' + esc(s.name) + '</button>').join('');
     }
     let on = null;
@@ -416,6 +474,45 @@ function mount(doc, win) {
     if (on && sibList.scrollWidth > sibList.clientWidth) {
       sibList.scrollLeft = on.offsetLeft - (sibList.clientWidth - on.offsetWidth) / 2;
     }
+  }
+
+  function renderJump(code) {
+    if (!jumpSel) return;
+    if (!jumpSel.options.length) {
+      const o = jumpOptions(state.data);
+      const grp = (label, items) => '<optgroup label="' + label + '">' + items.map((it) => '<option value="' + esc(it.value)
+        + '">' + esc(it.label) + '</option>').join('') + '</optgroup>';
+      jumpSel.innerHTML = grp('經絡', o.meridians) + grp('部位', o.regions);
+    }
+    const v = jumpValue(state.data, { mode: state.mode, key: state.key, code });
+    if (jumpSel.value !== v) jumpSel.value = v;
+  }
+
+  /** 詳情頁切換經絡／部位：更新篩選（同步清單頁），直接跳到該組第 1 個穴位。 */
+  function jumpTo(value) {
+    const i = String(value || '').indexOf(':');
+    if (i < 0) return;
+    const mode = value.slice(0, i);
+    const key = value.slice(i + 1);
+    if (mode !== 'meridian' && mode !== 'region') return;
+    state.mode = mode;
+    state.key = key;
+    let pts = filterPoints(state.data, state);
+    if (!pts.length && state.query) { // 搜尋字讓這組沒有穴位時清掉搜尋，才跳得到這組
+      state.query = '';
+      searchEl.value = '';
+      pts = filterPoints(state.data, state);
+    }
+    renderChips();
+    renderList();
+    listScroll.scrollTop = 0;
+    state.listTop = 0;
+    if (!pts.length) { renderDetail(state.code); return; }
+    const first = pts[0].code;
+    if (first !== state.code) {
+      win.history.replaceState(null, '', win.location.pathname + win.location.search + '#/' + encodeURIComponent(first));
+    }
+    renderDetail(first);
   }
 
   function sequence(code) {
@@ -442,6 +539,7 @@ function mount(doc, win) {
     setText('fx', p.fx || '');
     renderViewTabs(groups, g ? g.view : null);
     renderSiblings(p);
+    renderJump(code);
     const seq = sequence(code);
     const i = seq.findIndex((x) => x.code === code);
     const prev = i > 0 ? seq[i - 1] : null;
@@ -533,6 +631,7 @@ function mount(doc, win) {
   $('[data-mer-back]').addEventListener('click', leaveDetail);
   prevBtn.addEventListener('click', () => goTo(prevBtn.getAttribute('data-code')));
   nextBtn.addEventListener('click', () => goTo(nextBtn.getAttribute('data-code')));
+  if (jumpSel) jumpSel.addEventListener('change', () => jumpTo(jumpSel.value));
   sibList.addEventListener('click', (e) => {
     const c = e.target.closest('[data-code]');
     if (c) goTo(c.getAttribute('data-code'));
@@ -548,13 +647,13 @@ function mount(doc, win) {
     renderDetail(state.code);
   });
   const syncRouteBtn = () => {
-    routeBtn.classList.toggle('is-on', showRoute);
-    routeBtn.setAttribute('aria-pressed', String(showRoute));
-    routeBtn.textContent = '經絡路線 ' + (showRoute ? '開' : '關');
+    routeBtn.classList.toggle('is-on', showFlow);
+    routeBtn.setAttribute('aria-pressed', String(showFlow));
+    routeBtn.textContent = '經絡流光 ' + (showFlow ? '開' : '關');
   };
   routeBtn.addEventListener('click', () => {
-    showRoute = !showRoute;
-    try { win.localStorage.setItem('meridian-route', showRoute ? 'on' : 'off'); } catch (e) { /* 略過 */ }
+    showFlow = !showFlow;
+    try { win.localStorage.setItem('meridian-route', showFlow ? 'on' : 'off'); } catch (e) { /* 略過 */ }
     syncRouteBtn();
     drawOverlay();
   });
@@ -562,7 +661,7 @@ function mount(doc, win) {
   doc.addEventListener('keydown', (e) => {
     if (detailView.hidden || e.altKey || e.ctrlKey || e.metaKey) return;
     const tag = e.target && e.target.tagName ? String(e.target.tagName).toLowerCase() : '';
-    if (tag === 'input' || tag === 'textarea') return;
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
     if (e.key === 'ArrowRight') goTo(nextBtn.getAttribute('data-code'));
     else if (e.key === 'ArrowLeft') goTo(prevBtn.getAttribute('data-code'));
     else if (e.key === 'Escape') leaveDetail();

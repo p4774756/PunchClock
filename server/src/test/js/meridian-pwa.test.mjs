@@ -107,7 +107,7 @@ test('#1813 版面：整頁固定高度、狀態列與上一個／下一個常�
   for (const hook of ['data-mer-shell', 'data-mer-pager', 'data-mer-prev', 'data-mer-next', 'data-mer-img', 'data-mer-svg', 'data-mer-route', 'class="mer-foot"']) {
     assert.ok(html.includes(hook), hook);
   }
-  assert.match(html, /經絡路線/);
+  assert.match(html, /經絡流光/);
   const css = read('css/meridian-pwa.css');
   assert.match(css, /height: 100dvh/);
   assert.match(css, /overflow: hidden/);
@@ -117,7 +117,7 @@ test('#1813 版面：整頁固定高度、狀態列與上一個／下一個常�
   assert.match(js, /getAttribute\('data-file'\) === file/, '同一張圖不碰 img.src');
   assert.match(js, /history\.replaceState/, '上一個／下一個不新增瀏覽紀錄');
   assert.doesNotMatch(js, /scrollTo\(/, '換穴位不強制捲動');
-  assert.match(read('meridian-sw.js'), /meridian-v4-/);
+  assert.match(read('meridian-sw.js'), /meridian-v5-/);
 });
 
 test('#1815 方向箭頭稀疏：依累計距離分配，每條最多 4 個，短線段不放', async () => {
@@ -153,7 +153,7 @@ test('#1817 流動光點：取代靜態箭頭，pathLength=100，沿循行起點
   assert.match(css, /prefers-reduced-motion: reduce\)[^]*\.mer-flow \{ display: none;[^]*\.mer-arrow \{ display: inline; \}/);
   assert.match(css, /\.mer-flow \{[^}]*stroke-linecap: round/);
   assert.match(css, /is-single/);
-  assert.match(read('meridian-sw.js'), /meridian-v4-/);
+  assert.match(read('meridian-sw.js'), /meridian-v5-/);
 });
 
 test('#1817 流動光點只畫在有路線的地方：奇穴不連線、不畫光點；循行順序由起點到終點', async () => {
@@ -162,4 +162,81 @@ test('#1817 流動光點只畫在有路線的地方：奇穴不連線、不畫�
   const lu = mod.buildRoute(data, 'LU', 'front');
   assert.equal(lu.chains[0][0].code, 'LU1');
   assert.equal(lu.chains[0][lu.chains[0].length - 1].code, 'LU11');
+});
+
+test('依部位點進穴位詳情：左欄快捷清單列該部位（胸部（5 穴）），依經絡／全部／深連結仍列所屬經絡', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  const chest = mod.filterPoints(data, { mode: 'region', key: 'chest' });
+  assert.deepEqual(chest.map((p) => p.code + ' ' + p.name), ['ST17 乳中', 'SP18 天谿', 'KI23 神封', 'PC1 天池', 'CV17 膻中']);
+  // 依部位 → 胸部 → 乳中
+  const g1 = mod.siblingGroup(data, { mode: 'region', key: 'chest', code: 'ST17', shown: chest });
+  assert.equal(g1.kind, 'region');
+  assert.equal(g1.title, '胸部（5 穴）');
+  assert.deepEqual(g1.points.map((p) => p.code), chest.map((p) => p.code));
+  // 在清單裡點另一個胸部穴位，仍維持胸部
+  for (const c of ['SP18', 'KI23', 'PC1', 'CV17']) {
+    const g = mod.siblingGroup(data, { mode: 'region', key: 'chest', code: c, shown: chest });
+    assert.equal(g.title, '胸部（5 穴）', c);
+    assert.equal(g.key, g1.key, '同一部位不重建清單 ' + c);
+  }
+  // 依經絡 → 胃經 → 乳中
+  const st = mod.filterPoints(data, { mode: 'meridian', key: 'ST' });
+  const g2 = mod.siblingGroup(data, { mode: 'meridian', key: 'ST', code: 'ST17', shown: st });
+  assert.equal(g2.kind, 'meridian');
+  assert.equal(g2.title, '足陽明胃經（20 穴）');
+  assert.equal(g2.points.length, 20);
+  // 全部、深連結（預設依經絡、沒選）、依部位但選「全部」
+  const all = mod.filterPoints(data, {});
+  assert.match(mod.siblingGroup(data, { mode: 'meridian', key: '', code: 'ST17', shown: all }).title, /^足陽明胃經（20 穴）$/);
+  assert.equal(mod.siblingGroup(data, { code: 'ST17' }).title, '足陽明胃經（20 穴）');
+  assert.equal(mod.siblingGroup(data, { mode: 'region', key: '', code: 'ST17', shown: all }).title, '足陽明胃經（20 穴）');
+  // 依部位但目前穴位不在篩選結果裡（例如從圖上路線點到別的穴位）：退回所屬經絡
+  assert.equal(mod.siblingGroup(data, { mode: 'region', key: 'chest', code: 'ST36', shown: chest }).title, '足陽明胃經（20 穴）');
+  // 部位內再搜尋：清單與篩選結果一致
+  const q = mod.filterPoints(data, { mode: 'region', key: 'chest', query: '乳' });
+  const g3 = mod.siblingGroup(data, { mode: 'region', key: 'chest', query: '乳', code: 'ST17', shown: q });
+  assert.equal(g3.title, '胸部（' + q.length + ' 穴）');
+  assert.deepEqual(g3.points.map((p) => p.code), q.map((p) => p.code));
+  // 程式確實改用 siblingGroup
+  assert.match(read('js/meridian-pwa.js'), /siblingGroup\(state\.data, \{ mode: state\.mode, key: state\.key/);
+  assert.match(read('meridian-sw.js'), /meridian-v5-/);
+});
+
+test('詳情頁下拉選單：經絡／部位兩組選項，預設對齊目前的經絡或部位，全部／深連結對齊目前穴位所屬經絡', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  const o = mod.jumpOptions(data);
+  assert.equal(o.meridians.length, data.meridians.length);
+  assert.equal(o.regions.length, data.regions.length);
+  assert.ok(o.meridians.some((x) => x.value === 'meridian:ST' && x.label === '足陽明胃經（20 穴）'));
+  assert.ok(o.meridians.some((x) => x.value === 'meridian:LI' && x.label === '手陽明大腸經（10 穴）'));
+  assert.ok(o.regions.some((x) => x.value === 'region:chest' && x.label === '胸部（5 穴）'));
+  // 背部資料有重複代碼，穴數要與清單一致
+  const back = mod.filterPoints(data, { mode: 'region', key: 'back' });
+  assert.ok(o.regions.some((x) => x.value === 'region:back' && x.label === '背部（' + back.length + ' 穴）'));
+  assert.equal(mod.jumpValue(data, { mode: 'region', key: 'chest', code: 'ST17' }), 'region:chest');
+  assert.equal(mod.jumpValue(data, { mode: 'meridian', key: 'LI', code: 'LI4' }), 'meridian:LI');
+  assert.equal(mod.jumpValue(data, { mode: 'meridian', key: '', code: 'ST17' }), 'meridian:ST');
+  assert.equal(mod.jumpValue(data, { mode: 'region', key: '', code: 'ST17' }), 'meridian:ST');
+  assert.equal(mod.jumpValue(data, { code: 'LI4' }), 'meridian:LI');
+  const html = read('meridian.html');
+  assert.match(html, /<select class="mer-jump" data-mer-jump/);
+  const js = read('js/meridian-pwa.js');
+  assert.match(js, /<optgroup label="' \+ label/);  
+  assert.match(js, /grp\('經絡', o\.meridians\) \+ grp\('部位', o\.regions\)/);
+  assert.match(js, /jumpSel\.addEventListener\('change', \(\) => jumpTo\(jumpSel\.value\)\)/);
+});
+
+test('經絡線與穴位點常駐：開關只控制流光，按鈕改叫「經絡流光」；依部位時部位穴位另外標色', () => {
+  const js = read('js/meridian-pwa.js');
+  const html = read('meridian.html');
+  assert.match(html, /經絡流光 開/);
+  assert.doesNotMatch(html, />經絡路線 [開關]</);
+  assert.match(js, /routeBtn\.textContent = '經絡流光 ' \+ \(showFlow \? '開' : '關'\)/);
+  assert.doesNotMatch(js, /if \(showRoute\)/, '路線不再被開關整段隱藏');
+  assert.match(js, /if \(showFlow\) \{\s*out \+= '<path class="mer-flow mer-flow-glow'/, '只有流光受開關控制');
+  assert.match(js, /class="mer-line" points=/);
+  assert.match(js, /grp\.kind === 'region'/);
+  assert.match(read('css/meridian-pwa.css'), /\.mer-pt\.is-region \.mer-pt-dot/);
+  // 減少動態：流光隱藏、改靜態箭頭（只在流光開啟時才畫）
+  assert.match(read('css/meridian-pwa.css'), /prefers-reduced-motion: reduce\)[^]*\.mer-flow \{ display: none;/);
 });
