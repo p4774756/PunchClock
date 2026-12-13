@@ -35,6 +35,15 @@ final class QuotePalette {
     final Color tabSelBg;
     final Color tabSelFg;
     final Color tabSelBorder;
+    /** 自選搜尋自動補全下拉清單：底色、細邊框、名稱、代號、市場、訊息列、選取底、選取字。 */
+    final Color acBg;
+    final Color acBorder;
+    final Color acName;
+    final Color acCode;
+    final Color acMarket;
+    final Color acMuted;
+    final Color acSelBg;
+    final Color acSelFg;
 
     private QuotePalette(boolean dark, Color page) {
         this.dark = dark;
@@ -57,6 +66,14 @@ final class QuotePalette {
             tabSelBg = BBS_BLUE;
             tabSelFg = BBS_YELLOW;
             tabSelBorder = BBS_CYAN;
+            acBg = new Color(0x11, 0x18, 0x24);
+            acBorder = BBS_CYAN;
+            acName = new Color(0xF8, 0xFA, 0xFC);
+            acCode = BBS_CYAN;
+            acMarket = new Color(0xCB, 0xD5, 0xE1);
+            acMuted = new Color(0xCB, 0xD5, 0xE1);
+            acSelBg = BBS_BLUE;
+            acSelFg = Color.WHITE;
         } else {
             cardBg = Color.WHITE;
             cardBorder = new Color(128, 128, 128);
@@ -75,6 +92,14 @@ final class QuotePalette {
             tabSelBg = new Color(0, 0, 128);
             tabSelFg = Color.WHITE;
             tabSelBorder = Color.BLACK;
+            acBg = Color.WHITE;
+            acBorder = new Color(128, 128, 128);
+            acName = Color.BLACK;
+            acCode = new Color(0, 0, 128);
+            acMarket = new Color(0x40, 0x40, 0x40);
+            acMuted = new Color(0x40, 0x40, 0x40);
+            acSelBg = new Color(0, 0, 128);
+            acSelFg = Color.WHITE;
         }
     }
 
