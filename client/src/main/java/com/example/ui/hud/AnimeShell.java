@@ -53,8 +53,11 @@ import java.util.concurrent.TimeUnit;
  */
 public final class AnimeShell extends JPanel {
 
-    private static final Color NAV_INK = new Color(32, 32, 32);
-    private static final Color NAV_INK_MUTED = new Color(64, 64, 64);
+    private static final Color NAV_INK = com.example.ui.UiTheme.pick(com.example.ui.UiTheme.BBS_TEXT, new Color(32, 32, 32));
+    /** #1809 作用中分頁：BBS 深黑為深藍底亮黃字。 */
+    private static final Color NAV_ACTIVE_INK = com.example.ui.UiTheme.pick(com.example.ui.UiTheme.BBS_BRIGHT_YELLOW, new Color(32, 32, 32));
+    private static final Color NAV_HOVER = com.example.ui.UiTheme.pick(new Color(0x1A, 0x22, 0x30), new Color(208, 208, 208));
+    private static final Color NAV_INK_MUTED = com.example.ui.UiTheme.pick(com.example.ui.UiTheme.BBS_MUTED, new Color(64, 64, 64));
     private static final String[] NAV = {"首頁", "定時", "好友傳檔", "日誌", "設定"};
     private static final String[] NAV_TIPS = {
             "首頁：狀態與今日概況",
@@ -1194,7 +1197,7 @@ public final class AnimeShell extends JPanel {
     private void paintToolsBack(Graphics2D g) {
         java.awt.Rectangle box = toolsBackBounds();
         ClassicBevel.fillRaised(g, box.x, box.y, box.width, box.height,
-                hot == TOOLS_BACK ? new Color(208, 208, 208) : CandyTheme.PANEL);
+                hot == TOOLS_BACK ? NAV_HOVER : CandyTheme.PANEL);
         g.setFont(UiFonts.chinesePlain(12));
         g.setColor(NAV_INK);
         java.awt.FontMetrics fm = g.getFontMetrics();
@@ -1265,12 +1268,17 @@ public final class AnimeShell extends JPanel {
         int slotW = box.width - 4;
         int slotH = box.height - 8;
         if (active) {
-            ClassicBevel.fillRaised(g, slotX, slotY, slotW, slotH, CandyTheme.PANEL);
+            ClassicBevel.fillRaised(g, slotX, slotY, slotW, slotH,
+                    com.example.ui.UiTheme.pick(com.example.ui.UiTheme.BBS_BLUE, CandyTheme.PANEL));
+            if (com.example.ui.UiTheme.bbs()) {
+                g.setColor(com.example.ui.UiTheme.BBS_CYAN);
+                g.fillRect(slotX, slotY, slotW + 1, 2);
+            }
         } else if (hover) {
-            g.setColor(new Color(208, 208, 208));
+            g.setColor(NAV_HOVER);
             g.fillRect(slotX, slotY, slotW, slotH);
         }
-        Color labelInk = active ? NAV_INK : navLabelColor(iconId);
+        Color labelInk = active ? NAV_ACTIVE_INK : navLabelColor(iconId);
         int labelRoom = Math.max(8, box.width - 2);
         g.setFont(UiFonts.chinesePlain(11));
         java.awt.FontMetrics labelMetrics = g.getFontMetrics();

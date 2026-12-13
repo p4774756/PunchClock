@@ -41,19 +41,22 @@ public final class NightTheme {
     public static final Color INK = CandyTheme.INK;
     public static final Color MUTED = CandyTheme.MUTED;
     public static final Color PINK = CandyTheme.PINK;
+    /** BBS 深黑的強調色（經典灰底下為可讀的深色）。 */
+    public static final Color ACCENT_TITLE = UiTheme.pick(UiTheme.BBS_YELLOW, Color.BLACK);
+    public static final Color ACCENT_INFO = UiTheme.accentInfo();
     public static final Color PINK_INK = CandyTheme.PINK_INK;
     public static final Color PANEL = CandyTheme.PANEL;
     public static final Color FIELD = CandyTheme.FIELD;
     public static final Color HEADER = CandyTheme.HEADER;
     public static final Color EDGE = CandyTheme.EDGE;
-    public static final Color SELECT = new Color(0, 0, 128);
+    public static final Color SELECT = CandyTheme.ROW_SELECT;
 
     private NightTheme() {
     }
 
     /**
      * 給外掛 API v5 的目前主題（#1581）：直接用本類別的顏色常數，不另外定義一套。
-     * 目前核心只有這一套 Win95 灰底（亮色），{@code dark()} 為 {@code false}。
+     * 預設 BBS 深黑（{@code dark()} 為 {@code true}），也可切回經典灰底（#1809）。
      */
     public static com.example.plugin.PluginTheme pluginTheme() {
         return new com.example.plugin.PluginTheme(PANEL, INK, FIELD, SELECT, PINK_INK, MUTED);
@@ -67,7 +70,8 @@ public final class NightTheme {
         UIManager.put("RadioButton.foreground", INK);
         UIManager.put("Button.background", PINK);
         // Aqua JOptionPane 非預設按鈕用原生白底，白字會看不見。CandyButton 自繪前景不受影響。
-        UIManager.put("Button.foreground", INK);
+        // #1809 BBS 深黑也維持黑字：原生按鈕（Aqua 等）是白底，NightTheme／CandyButton 自繪的按鈕另外設前景。
+        UIManager.put("Button.foreground", Color.BLACK);
         UIManager.put("TextField.background", FIELD);
         UIManager.put("TextField.foreground", INK);
         UIManager.put("TextField.caretForeground", INK);
@@ -112,6 +116,35 @@ public final class NightTheme {
         UIManager.put("Separator.foreground", EDGE);
         UIManager.put("OptionPane.background", PANEL);
         UIManager.put("OptionPane.messageForeground", INK);
+        UIManager.put("ToolTip.background", UiTheme.pick(UiTheme.BBS_SURFACE, new Color(255, 255, 225)));
+        UIManager.put("ToolTip.foreground", INK);
+        UIManager.put("ToolTip.border", BorderFactory.createLineBorder(UiTheme.pick(UiTheme.BBS_CYAN, Color.BLACK)));
+        UIManager.put("PopupMenu.background", FIELD);
+        UIManager.put("PopupMenu.border", BorderFactory.createLineBorder(EDGE));
+        UIManager.put("MenuItem.background", FIELD);
+        UIManager.put("MenuItem.foreground", INK);
+        UIManager.put("MenuItem.selectionBackground", SELECT);
+        UIManager.put("MenuItem.selectionForeground", PINK_INK);
+        UIManager.put("CheckBoxMenuItem.background", FIELD);
+        UIManager.put("CheckBoxMenuItem.foreground", INK);
+        UIManager.put("CheckBoxMenuItem.selectionBackground", SELECT);
+        UIManager.put("CheckBoxMenuItem.selectionForeground", PINK_INK);
+        UIManager.put("Menu.background", FIELD);
+        UIManager.put("Menu.foreground", INK);
+        UIManager.put("Menu.selectionBackground", SELECT);
+        UIManager.put("Menu.selectionForeground", PINK_INK);
+        UIManager.put("Spinner.background", FIELD);
+        UIManager.put("Spinner.foreground", INK);
+        UIManager.put("FormattedTextField.background", FIELD);
+        UIManager.put("FormattedTextField.foreground", INK);
+        UIManager.put("FormattedTextField.caretForeground", INK);
+        UIManager.put("EditorPane.background", FIELD);
+        UIManager.put("EditorPane.foreground", INK);
+        UIManager.put("TextPane.background", FIELD);
+        UIManager.put("TextPane.foreground", INK);
+        UIManager.put("ToggleButton.foreground", INK);
+        UIManager.put("RadioButton.background", PANEL);
+        UIManager.put("CheckBox.background", PANEL);
     }
 
     public static void apply(Component root) {
@@ -558,9 +591,9 @@ public final class NightTheme {
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             boolean hover = Boolean.TRUE.equals(button.getClientProperty("night.hover"));
             if (!button.isEnabled()) {
-                g2.setColor(new Color(72, 58, 108));
+                g2.setColor(CandyTheme.DISABLED);
             } else if (hover) {
-                g2.setColor(new Color(255, 154, 190));
+                g2.setColor(CandyTheme.PINK_HI);
             } else {
                 g2.setColor(PINK);
             }

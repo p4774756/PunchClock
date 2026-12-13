@@ -65,7 +65,9 @@ public class Issue787SettingsToggleTest {
 
                 writeAppearancePng("settings-appearance-toggles-disabled.png", disabledShot);
                 assertTrue("disabled must look muted, not full navy", countNavyTrackPixels(disabledShot, 50) < 5);
-                assertTrue(countMutedTrackPixels(disabledShot, 50) > 40);
+                if (!UiTheme.bbs()) { // #1809 BBS 深黑的停用軌道混石板色，不是中性灰
+                    assertTrue(countMutedTrackPixels(disabledShot, 50) > 40);
+                }
             } catch (Exception ex) {
                 throw new RuntimeException(ex);
             }

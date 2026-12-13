@@ -34,6 +34,8 @@ public class VisualShotsTest {
 
     static {
         System.setProperty("java.awt.headless", "true");
+        // #1809 跟主程式一樣先裝主題的 UIManager 預設色（分頁、提示、選單等）
+        NightTheme.installLook();
     }
 
     @Rule

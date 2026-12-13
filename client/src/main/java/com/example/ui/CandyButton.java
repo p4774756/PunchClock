@@ -24,9 +24,9 @@ import java.awt.geom.RoundRectangle2D;
 public final class CandyButton extends JButton {
 
     public enum Variant {
-        PRIMARY(ClassicBevel.FACE, ClassicBevel.FACE, ClassicBevel.DARK, Color.BLACK),
-        SECONDARY(ClassicBevel.FACE, ClassicBevel.FACE, ClassicBevel.DARK, Color.BLACK),
-        DANGER(ClassicBevel.FACE, ClassicBevel.FACE, ClassicBevel.DARK, Color.BLACK);
+        PRIMARY(ClassicBevel.FACE, ClassicBevel.FACE, ClassicBevel.DARK, UiTheme.pick(UiTheme.BBS_CYAN, Color.BLACK)),
+        SECONDARY(ClassicBevel.FACE, ClassicBevel.FACE, ClassicBevel.DARK, UiTheme.pick(UiTheme.BBS_TEXT, Color.BLACK)),
+        DANGER(ClassicBevel.FACE, ClassicBevel.FACE, ClassicBevel.DARK, UiTheme.pick(new Color(0xF8, 0x71, 0x71), Color.BLACK));
 
         final Color top;
         final Color bottom;
@@ -127,7 +127,7 @@ public final class CandyButton extends JButton {
     }
 
     private static final class CandyButtonUI extends BasicButtonUI {
-        private static final Color LATCHED_FACE = new Color(0xE2, 0xE2, 0xE2);
+        private static final Color LATCHED_FACE = UiTheme.pick(new Color(0x3A, 0x33, 0x0A), new Color(0xE2, 0xE2, 0xE2));
         private static final int TOP = 2;
         private static final int PRESS = 3;
         private static final int SHADOW = 3;
@@ -239,7 +239,7 @@ public final class CandyButton extends JButton {
             }
             paintContent(g, b, x, latched && !held ? y + 1 : y, w, face, ink);
             if (enabled && b.isFocusOwner()) {
-                g.setColor(Color.BLACK);
+                g.setColor(UiTheme.pick(UiTheme.BBS_CYAN, Color.BLACK));
                 g.drawRect(0, 0, c.getWidth() - 1, c.getHeight() - 1);
             }
             g.dispose();

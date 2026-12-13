@@ -1278,7 +1278,12 @@ public final class PluginSettingsPanel extends JPanel {
                 new javax.swing.border.EmptyBorder(3, 0, 3, 0)));
         tableHeader.setName("pluginTableHeader");
         tableHeader.setOpaque(true);
-        tableHeader.setBackground(NightTheme.HEADER);
+        tableHeader.setBackground(UiTheme.pick(UiTheme.BBS_BLUE, NightTheme.HEADER));
+        if (UiTheme.bbs()) {
+            for (JLabel h : new JLabel[] {headerEnable, headerPlugin, headerActions}) {
+                h.setForeground(UiTheme.BBS_BRIGHT_YELLOW);
+            }
+        }
         tableHeader.setBorder(new javax.swing.border.MatteBorder(0, 0, 1, 0, NightTheme.EDGE));
         tableHeader.add(headerEnable, BorderLayout.WEST);
         tableHeader.add(headerPlugin, BorderLayout.CENTER);

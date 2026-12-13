@@ -103,9 +103,8 @@ public class AnimeShellNavTest {
     public void nonHomeShellFillsPanelGray() {
         BufferedImage tab = AnimeShell.renderShellPreview(380, 520, 1);
         Color sample = new Color(tab.getRGB(4, 4), true);
-        assertEquals(192, sample.getRed());
-        assertEquals(192, sample.getGreen());
-        assertEquals(192, sample.getBlue());
+        // #1809 跟著主題的面板底色（BBS 深黑或經典灰）
+        assertEquals(com.example.ui.CandyTheme.PANEL.getRGB() | 0xFF000000, sample.getRGB() | 0xFF000000);
     }
 
     @Test
@@ -126,7 +125,7 @@ public class AnimeShellNavTest {
 
     @Test
     public void navInactiveLabelColors() {
-        Color muted = new Color(64, 64, 64);
+        Color muted = com.example.ui.UiTheme.pick(com.example.ui.UiTheme.BBS_MUTED, new Color(64, 64, 64));
         assertEquals(muted, AnimeShell.navLabelColor("home"));
         assertEquals(muted, AnimeShell.navLabelColor("calendar-clock"));
         assertEquals(muted, AnimeShell.navLabelColor("folder-up"));

@@ -68,8 +68,10 @@ public class TransferProgressBarStyleTest {
                     image.getRGB(innerRight, midY) == TRACK_RGB);
             assertTrue("fill should cover roughly the left 60%",
                     fillEnd > bar.getWidth() * 0.45 && fillEnd < bar.getWidth() * 0.75);
-            assertTrue("sunken bevel should use a dark top edge",
-                    isDarkBevel(image.getRGB(0, 0)) || isDarkBevel(image.getRGB(1, 1)));
+            if (com.example.ui.CandyTheme.PANEL.getRed() > 100) { // #1809 BBS 深黑畫平面細框，不畫立體斜角
+                assertTrue("sunken bevel should use a dark top edge",
+                        isDarkBevel(image.getRGB(0, 0)) || isDarkBevel(image.getRGB(1, 1)));
+            }
         });
     }
 

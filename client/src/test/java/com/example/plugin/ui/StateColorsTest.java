@@ -97,9 +97,13 @@ public class StateColorsTest {
                     }
                 }
             }
-            // 未選取的上漲格就是基準紅
-            assertEquals(StateColors.base(StateColor.UP),
-                    r.getTableCellRendererComponent(table, "+1", false, false, 0, 0).getForeground());
+            // 未選取的上漲格：亮底就是基準紅；BBS 深黑底（#1809）調亮到可讀
+            Component up = r.getTableCellRendererComponent(table, "+1", false, false, 0, 0);
+            if (StateColors.luminance(up.getBackground()) > 0.179) {
+                assertEquals(StateColors.base(StateColor.UP), up.getForeground());
+            } else {
+                assertTrue(StateColors.contrast(up.getForeground(), up.getBackground()) >= StateColors.MIN_CONTRAST);
+            }
             // 選取時仍是紅系，沒有被洗成白或黑
             Color sel = r.getTableCellRendererComponent(table, "+1", true, false, 0, 0).getForeground();
             assertTrue(sel.getRed() > sel.getGreen());

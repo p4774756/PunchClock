@@ -116,6 +116,8 @@ public class ConfigPersistenceService {
 
         /** 按視窗 ✕ 的行為：ask（每次詢問，預設）、exit、minimize（最小化；舊版的 mini 讀取時轉成 minimize）。 */
         public String closeAction = "ask";
+        /** #1809 外觀主題：bbs（BBS 深黑，預設）或 classic（經典灰底）；舊設定檔沒有這欄就是預設。 */
+        public String uiTheme = com.example.ui.UiTheme.Mode.defaultMode().id();
 
         /**
          * 已停用（#1621）：以前是首頁插圖自動輪播間隔（秒）。現在只有按「換圖」才換，

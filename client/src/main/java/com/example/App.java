@@ -559,6 +559,7 @@ public class App extends JFrame {
         this.settingsTabsRef = settingsTabs;
         bindCheckInUiSwitch();
         bindCloseActionCombo();
+        bindUiThemeCombo();
         homeIllustrationUi.bindPanel(serverRefs.homeIllustrationGallery);
         aboutUi.bindPanel(serverRefs.aboutPanel);
         settingsTabPanel = new JPanel(new BorderLayout());
@@ -1285,6 +1286,44 @@ public class App extends JFrame {
         System.exit(0);
     }
 
+    /** #1809 「設定 → 外觀」主題選單：存設定檔，下次啟動套用；和目前不同時提示可立即重啟。 */
+    private void bindUiThemeCombo() {
+        if (serverRefs.uiThemeCombo == null) {
+            return;
+        }
+        serverRefs.uiThemeCombo.addActionListener(e -> {
+            if (suppressConfigSave) {
+                return;
+            }
+            Object selected = serverRefs.uiThemeCombo.getSelectedItem();
+            com.example.ui.UiTheme.Mode mode = com.example.ui.UiTheme.Mode.fromId(
+                    selected == null ? null : selected.toString());
+            if (appConfig != null) {
+                appConfig.uiTheme = mode.id();
+            }
+            PanelFactory.showUiThemeRestart(serverRefs, mode != com.example.ui.UiTheme.current());
+            saveCloudConfig();
+        });
+        if (serverRefs.uiThemeRestartButton != null) {
+            serverRefs.uiThemeRestartButton.addActionListener(e -> requestPluginRelaunch());
+        }
+    }
+
+    private void applyUiThemeSelection(ConfigPersistenceService.CloudConfig config) {
+        if (serverRefs.uiThemeCombo == null) {
+            return;
+        }
+        boolean previous = suppressConfigSave;
+        suppressConfigSave = true;
+        try {
+            com.example.ui.UiTheme.Mode mode = com.example.ui.UiTheme.Mode.fromId(config == null ? null : config.uiTheme);
+            serverRefs.uiThemeCombo.setSelectedItem(mode.label());
+            PanelFactory.showUiThemeRestart(serverRefs, mode != com.example.ui.UiTheme.current());
+        } finally {
+            suppressConfigSave = previous;
+        }
+    }
+
     private void bindCloseActionCombo() {
         if (serverRefs.closeActionCombo == null) {
             return;
@@ -1330,6 +1369,7 @@ public class App extends JFrame {
             applyCheckInUiSelection(config);
             applyPluginSelection(config);
             applyCloseActionSelection(config);
+            applyUiThemeSelection(config);
             applyHomeIllustrationRotation(config);
             UiFonts.setRememberedOpenDirectory(config.lastOpenDirectory);
         } finally {
@@ -1733,6 +1773,9 @@ public class App extends JFrame {
     }
 
     public static void main(String[] args) {
+        // #1809 外觀主題要在任何視窗／元件類別載入前選好（顏色常數在載入時決定）。
+        com.example.ui.UiTheme.select(com.example.ui.UiThemePreference.read(
+                com.example.ui.UiThemePreference.defaultConfigPath()));
         // 必須在 Taskbar／第一個視窗建立工具箱之前，選單列與 Dock 才吃得到名稱。
         AppBranding.installPlatformName();
         // macOS：改走 Metal 繪圖管線，避免預設 OpenGL 下字零星消失（必須在 AWT 初始化前）

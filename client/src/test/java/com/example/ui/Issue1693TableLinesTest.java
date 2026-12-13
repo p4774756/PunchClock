@@ -84,6 +84,6 @@ public class Issue1693TableLinesTest {
         int edge = t.getColumnModel().getColumn(0).getWidth();
         assertEquals("欄右緣深色線", ClassicBevel.DARK.getRGB(), img.getRGB(edge - 1, y));
         assertEquals("深色線內側灰線", ClassicBevel.LO.getRGB(), img.getRGB(edge - 2, y));
-        assertEquals("下一欄左緣高光", Color.WHITE.getRGB(), img.getRGB(edge, y));
+        assertEquals("下一欄左緣高光", ClassicBevel.HI.getRGB(), img.getRGB(edge, y));
     }
 }

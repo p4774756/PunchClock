@@ -58,7 +58,7 @@ public final class WindowChrome {
     private static final Color BAR_BORDER = ClassicBevel.DARK;
     private static final Color TITLE_FG = Color.WHITE;
     private static final Color MUTED_FG = CandyTheme.MUTED;
-    private static final Color STATUS_ALERT_FG = new Color(0xB0, 0x00, 0x20);
+    private static final Color STATUS_ALERT_FG = UiTheme.pick(new Color(0xF8, 0x71, 0x71), new Color(0xB0, 0x00, 0x20));
     private static final String STATUS_MARK = "punchclock.statusLabel";
     private static final int GRIP = 6;
     /** 標題列左側圖示槽高度（與 {@link TitleBarLayout} 共用）。 */
@@ -860,7 +860,7 @@ public final class WindowChrome {
                 } else {
                     ClassicBevel.fillRaised(g2, 0, 0, getWidth(), getHeight(), ClassicBevel.FACE);
                 }
-                g2.setColor(Color.BLACK);
+                g2.setColor(UiTheme.pick(Color.WHITE, Color.BLACK));
                 g2.setStroke(new BasicStroke(1f));
                 int cx = getWidth() / 2;
                 int cy = getHeight() / 2;
@@ -903,7 +903,7 @@ public final class WindowChrome {
         button.setBorderPainted(false);
         button.setContentAreaFilled(false);
         button.setOpaque(false);
-        button.setForeground(Color.BLACK);
+        button.setForeground(UiTheme.pick(Color.WHITE, Color.BLACK));
         button.setBorder(BorderFactory.createEmptyBorder());
         button.setMargin(new Insets(0, 0, 0, 0));
         button.addMouseListener(new MouseAdapter() {

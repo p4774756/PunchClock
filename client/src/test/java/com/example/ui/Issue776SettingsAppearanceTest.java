@@ -33,10 +33,11 @@ public class Issue776SettingsAppearanceTest {
             tabs.setSelectedIndex(PanelFactory.SETTINGS_APPEARANCE_TAB);
 
             List<CandyPanel> sections = appearanceSections(tabs);
-            assertEquals(2, sections.size());
-            assertFalse("進階區不再有泳裝角色 Dock 圖示開關（#1715）", hasCandySwitch(sections.get(1)));
-            assertTrue(containsDescendant(sections.get(1), refs.closeActionCombo));
-            assertTrue(containsDescendant(sections.get(0), refs.homeIllustrationGallery));
+            assertEquals(3, sections.size());
+            assertTrue("#1809 外觀主題在最上方", containsDescendant(sections.get(0), refs.uiThemeCombo));
+            assertFalse("進階區不再有泳裝角色 Dock 圖示開關（#1715）", hasCandySwitch(sections.get(2)));
+            assertTrue(containsDescendant(sections.get(2), refs.closeActionCombo));
+            assertTrue(containsDescendant(sections.get(1), refs.homeIllustrationGallery));
 
             assertNull(refs.checkInUiVisibleSwitch);
             assertEquals("首頁插圖與進階選項", tabs.getToolTipTextAt(PanelFactory.SETTINGS_APPEARANCE_TAB));
