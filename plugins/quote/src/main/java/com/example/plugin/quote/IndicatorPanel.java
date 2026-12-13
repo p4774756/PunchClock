@@ -1,6 +1,5 @@
 package com.example.plugin.quote;
 
-import com.example.ui.CandyTheme;
 import com.example.ui.ClassicBevel;
 import com.example.ui.UiFonts;
 
@@ -55,6 +54,8 @@ final class IndicatorPanel extends JPanel implements Scrollable {
     static final int TIP_DELAY_MS = 150;
     static final String HELP_MARK = "?";
 
+    /** 依主題深淺取的高對比配色（#1817）。 */
+    final QuotePalette palette = QuotePalette.current();
     private final Font nameFont = UiFonts.chineseBold(13);
     private final Font valueFont = UiFonts.chineseBold(13);
     private final Font briefFont = UiFonts.chinesePlain(12);
@@ -68,7 +69,7 @@ final class IndicatorPanel extends JPanel implements Scrollable {
     IndicatorPanel() {
         setLayout(new GridFlow());
         setOpaque(true);
-        setBackground(ClassicBevel.FACE);
+        setBackground(palette.pageBg);
         setBorder(BorderFactory.createEmptyBorder(PAD, PAD, PAD, PAD));
         showMessage(EMPTY_MESSAGE);
     }
@@ -96,7 +97,7 @@ final class IndicatorPanel extends JPanel implements Scrollable {
         Fundamentals fu = f == null ? Fundamentals.EMPTY : f;
         boolean waitInfo = loading && f == null && !index;
 
-        add(new Note(title == null ? "" : title, UiFonts.chineseBold(15), CandyTheme.INK));
+        add(new Note(title == null ? "" : title, UiFonts.chineseBold(15), palette.value));
 
         add(new Header(SECTION_MARKET));
         String chartWait = d == null ? LOADING : null;
@@ -327,9 +328,9 @@ final class IndicatorPanel extends JPanel implements Scrollable {
         Header(String text) {
             super(text);
             setFont(headerFont);
-            setForeground(CandyTheme.PINK);
+            setForeground(palette.header);
             setBorder(BorderFactory.createCompoundBorder(BorderFactory.createEmptyBorder(6, 0, 0, 0),
-                    BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, CandyTheme.EDGE),
+                    BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, palette.headerRule),
                             BorderFactory.createEmptyBorder(0, 2, 3, 2))));
         }
 
@@ -348,7 +349,7 @@ final class IndicatorPanel extends JPanel implements Scrollable {
         private final JTextArea text;
 
         Note(String s, boolean big) {
-            this(s, big ? UiFonts.chinesePlain(13) : UiFonts.chinesePlain(12), CandyTheme.MUTED);
+            this(s, big ? UiFonts.chinesePlain(13) : UiFonts.chinesePlain(12), palette.muted);
         }
 
         Note(String s, Font font, Color fg) {
@@ -395,21 +396,21 @@ final class IndicatorPanel extends JPanel implements Scrollable {
             this.metric = m;
             this.hint = h == null ? "" : h.trim();
             setOpaque(true);
-            setBackground(Color.WHITE);
-            setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(CandyTheme.EDGE),
+            setBackground(palette.cardBg);
+            setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(palette.cardBorder),
                     BorderFactory.createEmptyBorder(4, 8, 4, 8)));
             name = new JLabel(m.name);
             name.setFont(nameFont);
-            name.setForeground(CandyTheme.INK);
+            name.setForeground(palette.name);
             help = new JLabel(HELP_MARK);
             help.setFont(helpFont);
-            help.setForeground(new Color(0x8A, 0x8A, 0x8A));
+            help.setForeground(palette.help);
             help.setHorizontalAlignment(JLabel.CENTER);
             help.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             help.getAccessibleContext().setAccessibleName(m.name + " 說明");
             value = new JLabel(v);
             value.setFont(valueFont);
-            value.setForeground(MetricText.DASH.equals(v) || LOADING.equals(v) ? CandyTheme.MUTED : CandyTheme.INK);
+            value.setForeground(MetricText.DASH.equals(v) || LOADING.equals(v) ? palette.muted : palette.value);
             plain = explanationText(m, hint);
             String tip = tooltipHtml(m, hint);
             for (JComponent c : new JComponent[] {this, name, help, value}) {
@@ -465,10 +466,10 @@ final class IndicatorPanel extends JPanel implements Scrollable {
             }
             JPopupMenu menu = new JPopupMenu();
             menu.setFocusable(false);
-            menu.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(CandyTheme.EDGE),
+            menu.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(palette.popupBorder),
                     BorderFactory.createEmptyBorder(6, 8, 6, 8)));
-            menu.setBackground(new Color(0xFF, 0xFF, 0xE1));
-            JTextArea t = wrapText(plain, briefFont, CandyTheme.INK);
+            menu.setBackground(palette.popupBg);
+            JTextArea t = wrapText(plain, briefFont, palette.popupFg);
             t.setBackground(menu.getBackground());
             int w = 300;
             t.setSize(w, Short.MAX_VALUE);

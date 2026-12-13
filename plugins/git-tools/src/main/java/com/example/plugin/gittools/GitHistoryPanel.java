@@ -589,6 +589,27 @@ public final class GitHistoryPanel extends JPanel {
         return LANE_COLORS[Math.floorMod(i, LANE_COLORS.length)];
     }
 
+    /** 線圖顏色對目前底色至少 3:1（圖形元素的 WCAG 門檻），深色主題下深藍、深灰線條才看得到（#1817）。 */
+    static Color laneColor(int i, Color bg) {
+        return StateColors.ensureContrast(laneColor(i), bg, 3.0);
+    }
+
+    /** hash 欄淺色主題的深藍字、深色主題的亮青字（#1817）。 */
+    static final Color HASH_LIGHT = new Color(0, 0, 160);
+    static final Color HASH_DARK = new Color(0x22, 0xD3, 0xEE);
+
+    /** hash 欄字色：未選取列依底色深淺用亮青／深藍，選取列用選取字色；一律確保對比 ≥ 4.5。 */
+    static Color hashForeground(boolean selected, Color bg) {
+        Color want = selected ? CandyTheme.PINK_INK
+                : (StateColors.luminance(bg) < 0.179 ? HASH_DARK : HASH_LIGHT);
+        return StateColors.ensureContrast(want, bg, StateColors.MIN_CONTRAST);
+    }
+
+    /** 其他文字欄字色（確保對比 ≥ 4.5）。 */
+    static Color textForeground(boolean selected, Color bg) {
+        return StateColors.ensureContrast(selected ? CandyTheme.PINK_INK : CandyTheme.INK, bg, StateColors.MIN_CONTRAST);
+    }
+
     /** 線圖欄。 */
     private static final class GraphRenderer extends JComponent implements TableCellRenderer {
         private GitGraph.Row row;
@@ -597,7 +618,8 @@ public final class GitHistoryPanel extends JPanel {
         @Override
         public Component getTableCellRendererComponent(JTable t, Object v, boolean sel, boolean focus, int r, int c) {
             row = (GitGraph.Row) v;
-            bg = sel ? new Color(200, 208, 236) : (r % 2 == 0 ? CandyTheme.ROW : CandyTheme.ROW_ALT);
+            // #1817：選取列與其他欄同一個深藍選取底（原本固定淡紫，深色主題下和旁邊欄位不搭）
+            bg = sel ? CandyTheme.ROW_SELECT : (r % 2 == 0 ? CandyTheme.ROW : CandyTheme.ROW_ALT);
             setToolTipText(null);
             return this;
         }
@@ -615,7 +637,7 @@ public final class GitHistoryPanel extends JPanel {
             g.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             int h = getHeight();
             for (GitGraph.Segment s : row.segments) {
-                g.setColor(laneColor(s.color));
+                g.setColor(laneColor(s.color, bg));
                 int x1 = x(s.fromCol);
                 int y1 = y(s.fromY, h);
                 int x2 = x(s.toCol);
@@ -632,7 +654,7 @@ public final class GitHistoryPanel extends JPanel {
             int cx = x(row.col);
             int cy = h / 2;
             int rad = row.commit.isMerge() ? 4 : 5;
-            g.setColor(laneColor(row.color));
+            g.setColor(laneColor(row.color, bg));
             if (row.commit.isMerge()) {
                 g.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
                 g.setColor(Color.WHITE);
@@ -670,8 +692,9 @@ public final class GitHistoryPanel extends JPanel {
             super.getTableCellRendererComponent(t, v, sel, false, r, c);
             setFont(font);
             setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 4));
-            setBackground(sel ? CandyTheme.ROW_SELECT : (r % 2 == 0 ? CandyTheme.ROW : CandyTheme.ROW_ALT));
-            setForeground(sel ? CandyTheme.PINK_INK : (c == 1 ? new Color(0, 0, 160) : CandyTheme.INK));
+            Color bg = sel ? CandyTheme.ROW_SELECT : (r % 2 == 0 ? CandyTheme.ROW : CandyTheme.ROW_ALT);
+            setBackground(bg);
+            setForeground(c == 1 ? hashForeground(sel, bg) : textForeground(sel, bg));
             if (c == 4 && t.getModel() instanceof HistoryModel) {
                 setToolTipText(fullTime(((HistoryModel) t.getModel()).rows.get(r).commit.time));
             } else if (c == 3) {
@@ -737,7 +760,7 @@ public final class GitHistoryPanel extends JPanel {
             }
             g.setFont(font);
             FontMetrics fm = g.getFontMetrics();
-            g.setColor(sel ? CandyTheme.PINK_INK : CandyTheme.INK);
+            g.setColor(textForeground(sel, bg));
             String s = commit.subject;
             int avail = getWidth() - x - 4;
             if (fm.stringWidth(s) > avail) {
