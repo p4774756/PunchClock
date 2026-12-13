@@ -18,6 +18,11 @@ public final class PublicFaviconRoutes {
         app.get("/apple-touch-icon.png", ctx -> send(ctx, "/public/apple-touch-icon.png", "image/png"));
         app.get("/icon-192.png", ctx -> send(ctx, "/public/icon-192.png", "image/png"));
         app.get("/icon-512.png", ctx -> send(ctx, "/public/icon-512.png", "image/png"));
+        // #1811 經絡穴位 PWA 圖示
+        app.get("/meridian-icon-192.png", ctx -> send(ctx, "/public/meridian-icon-192.png", "image/png"));
+        app.get("/meridian-icon-512.png", ctx -> send(ctx, "/public/meridian-icon-512.png", "image/png"));
+        app.get("/meridian-icon-maskable-512.png", ctx -> send(ctx, "/public/meridian-icon-maskable-512.png", "image/png"));
+        app.get("/meridian-apple-touch-icon.png", ctx -> send(ctx, "/public/meridian-apple-touch-icon.png", "image/png"));
     }
 
     private static void send(Context ctx, String path, String contentType) {

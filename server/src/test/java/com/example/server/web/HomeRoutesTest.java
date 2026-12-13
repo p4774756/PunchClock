@@ -72,10 +72,65 @@ public class HomeRoutesTest {
         assertFalse(body.contains("data-aquarium-canvas"));
         assertFalse(body.contains("pixel-aquarium"));
         assertFalse(body.contains("aquarium-canvas"));
-        for (String gone : new String[] {"three", "private-team", "office-page", "meridian", "經絡", "lab-office",
+        for (String gone : new String[] {"three", "private-team", "office-page", "meridian-page", "lab-office",
                 "downloadBoard", "SKLbaby.jar", "{{"}) {
             assertFalse("首頁不該再有：" + gone, body.contains(gone));
         }
+        // #1811 首頁 BBS 入口換成經絡穴位
+        assertTrue(body.contains("href=\"/meridian\">經絡穴位</a>"));
+    }
+
+    @Test
+    public void meridianPwaPageManifestWorkerAndSharedData() throws Exception {
+        HttpResponse<String> page = get("/meridian");
+        assertEquals(200, page.statusCode());
+        String html = page.body();
+        assertTrue(html.contains("<title>經絡穴位｜Oki Reef</title>"));
+        assertTrue(html.contains("rel=\"manifest\" href=\"/meridian.webmanifest\""));
+        assertTrue(html.contains("name=\"viewport\""));
+        assertTrue(html, html.matches("(?s).*src=\"/js/v-[^\"/]+/meridian-pwa\\.js\".*"));
+        assertFalse(html.contains("{{"));
+        assertFalse(html.contains("打卡"));
+        for (String alias : new String[] {"/meridians", "/acupoints", "/meridian.html"}) {
+            HttpResponse<String> r = get(alias);
+            assertEquals(alias, 302, r.statusCode());
+            assertTrue(alias, r.headers().firstValue("Location").orElse("").endsWith("/meridian"));
+        }
+
+        HttpResponse<String> manifest = get("/meridian.webmanifest");
+        assertEquals(200, manifest.statusCode());
+        assertTrue(manifest.headers().firstValue("content-type").orElse("").contains("application/manifest+json"));
+        String m = manifest.body();
+        assertTrue(m.contains("\"name\": \"經絡穴位\""));
+        assertTrue(m.contains("\"short_name\": \"經絡\""));
+        assertTrue(m.contains("\"display\": \"standalone\""));
+        assertTrue(m.contains("\"start_url\": \"/meridian\""));
+        assertTrue(m.contains("maskable"));
+
+        HttpResponse<String> sw = get("/meridian-sw.js");
+        assertEquals(200, sw.statusCode());
+        assertTrue(sw.headers().firstValue("content-type").orElse("").contains("javascript"));
+        assertFalse(sw.body().contains("{{"));
+        assertTrue(sw.body().contains("/meridian-data/acupoints.json"));
+
+        for (String icon : new String[] {"/meridian-icon-192.png", "/meridian-icon-512.png",
+                "/meridian-icon-maskable-512.png", "/meridian-apple-touch-icon.png"}) {
+            assertEquals(icon, 200, get(icon).statusCode());
+        }
+
+        // 資料就是 plugins/acupoints 那一份（server/pom.xml 共用），不是另抄
+        HttpResponse<String> data = get("/meridian-data/acupoints.json");
+        assertEquals(200, data.statusCode());
+        java.nio.file.Path src = java.nio.file.Paths.get("..", "plugins", "acupoints", "src", "main", "resources",
+                "com", "example", "plugin", "acupoints", "acupoints.json");
+        if (java.nio.file.Files.exists(src)) {
+            assertEquals(new String(java.nio.file.Files.readAllBytes(src), java.nio.charset.StandardCharsets.UTF_8), data.body());
+        }
+        assertTrue(data.body().contains("\"code\":\"LI4\""));
+        HttpResponse<byte[]> fig = http.send(HttpRequest.newBuilder(URI.create(base + "/meridian-data/figure-front.jpg"))
+                .GET().timeout(Duration.ofSeconds(5)).build(), HttpResponse.BodyHandlers.ofByteArray());
+        assertEquals(200, fig.statusCode());
+        assertTrue(fig.body().length > 1000);
     }
 
     @Test
@@ -123,9 +178,7 @@ public class HomeRoutesTest {
     }
 
     @Test
-    public void officeFrontEndIsGoneAndMeridianRedirectsHome() throws Exception {
-        assertEquals(302, get("/meridian").statusCode());
-        assertEquals(302, get("/meridian/").statusCode());
+    public void officeFrontEndIsGone() throws Exception {
         assertEquals(404, get("/js/meridian-page.js").statusCode());
         assertEquals(404, get("/css/meridian.css").statusCode());
         assertEquals(404, get("/js/private-team-scene.js").statusCode());

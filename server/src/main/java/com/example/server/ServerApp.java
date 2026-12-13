@@ -158,6 +158,13 @@ public final class ServerApp {
                 sf.location = Location.CLASSPATH;
                 applyStaticCache(sf, STATIC_JS_CSS_REVALIDATE);
             });
+            /* #1811 經絡手機版：穴位資料與人體圖，建置時直接取自 plugins/acupoints（server/pom.xml）。 */
+            config.staticFiles.add(sf -> {
+                sf.hostedPath = "/meridian-data";
+                sf.directory = "/public/meridian-data";
+                sf.location = Location.CLASSPATH;
+                applyStaticCache(sf, STATIC_JS_CSS_REVALIDATE);
+            });
             config.staticFiles.add(sf -> {
                 sf.hostedPath = "/img";
                 sf.directory = "/public/img";
@@ -260,8 +267,13 @@ public final class ServerApp {
         // #1791 網頁版茶水間 BBS：同站 /ws/bbs 的瀏覽器終端機（電腦與手機）
         app.get("/bbs", this::publicBbs);
         app.get("/bbs.html", ctx -> ctx.redirect("/bbs"));
-        app.get("/meridian", ctx -> ctx.redirect("/"));
-        app.get("/meridian/", ctx -> ctx.redirect("/"));
+        // #1811 經絡穴位手機版（PWA）：取代首頁原本的 BBS 入口；資料共用 plugins/acupoints（見 server/pom.xml）
+        app.get("/meridian", this::publicMeridian);
+        app.get("/meridian.html", ctx -> ctx.redirect("/meridian"));
+        app.get("/meridians", ctx -> ctx.redirect("/meridian"));
+        app.get("/acupoints", ctx -> ctx.redirect("/meridian"));
+        app.get("/meridian.webmanifest", ctx -> sendPwaText(ctx, "/public/meridian.webmanifest", "application/manifest+json"));
+        app.get("/meridian-sw.js", ctx -> sendPwaText(ctx, "/public/meridian-sw.js", "text/javascript"));
         app.get("/console", this::adminConsole);
         app.get("/console.html", this::adminConsole);
         app.get("/index.html", ctx -> ctx.redirect("/"));
@@ -626,6 +638,19 @@ public final class ServerApp {
         ctx.header("Cache-Control", PAGE_CACHE);
         ctx.header("Content-Security-Policy", com.example.server.web.HttpSecurity.cspForWebSocketPage(ctx.host()));
         ctx.html(applyServerBuildTokens(readResource("/public/bbs.html")));
+    }
+
+    /** #1811 經絡穴位手機版：清單／搜尋／詳細都在前端，資料讀 {@code /meridian-data/acupoints.json}。 */
+    private void publicMeridian(Context ctx) {
+        ctx.header("Cache-Control", PAGE_CACHE);
+        ctx.html(applyServerBuildTokens(readResource("/public/meridian.html")));
+    }
+
+    /** #1811 manifest 與 Service Worker：帶建置戳記（快取名稱跟著換版），不可被長快取。 */
+    private static void sendPwaText(Context ctx, String resource, String contentType) {
+        ctx.header("Cache-Control", "no-cache");
+        ctx.contentType(contentType + "; charset=utf-8");
+        ctx.result(applyServerBuildTokens(readResource(resource)));
     }
 
     /** 裝置管理頁：未登入顯示登入提示，登入後才看得到裝置與操作（寫入另有 CSRF 檢查）。 */

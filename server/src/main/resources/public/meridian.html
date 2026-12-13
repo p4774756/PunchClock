@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="dark">
+  <title>經絡穴位｜Oki Reef</title>
+  <meta name="application-name" content="經絡">
+  <meta name="apple-mobile-web-app-title" content="經絡">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="description" content="經絡穴位速查：依穴名、代碼、經絡或主治搜尋，附定位說明與人體圖標點，加到手機主畫面後離線也能查。">
+  <link rel="manifest" href="/meridian.webmanifest">
+  <link rel="icon" href="/meridian-icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="/meridian-apple-touch-icon.png" sizes="180x180">
+  <link rel="stylesheet" href="/css/meridian-pwa.css?v={{SERVER_ASSET_QUERY}}">
+</head>
+<body class="mer-page">
+  <div class="mer-shell">
+    <header class="mer-top">
+      <a class="mer-home" href="/" data-mer-home title="回首頁">◀ 首頁</a>
+      <strong class="mer-title">經絡穴位</strong>
+      <span class="mer-count" data-mer-count aria-live="polite"></span>
+    </header>
+
+    <section class="mer-list-view" data-mer-list-view>
+      <div class="mer-tools">
+        <label class="mer-search">
+          <span class="mer-search-label">搜尋</span>
+          <input type="search" data-mer-search enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false"
+                 placeholder="穴名、代碼、經絡、症狀，如：合谷、LI4、頭痛">
+          <button type="button" class="mer-clear" data-mer-clear aria-label="清除搜尋" hidden>×</button>
+        </label>
+        <div class="mer-mode" role="tablist" aria-label="篩選方式">
+          <button type="button" role="tab" class="mer-mode-btn is-on" data-mer-mode="meridian" aria-selected="true">依經絡</button>
+          <button type="button" role="tab" class="mer-mode-btn" data-mer-mode="region" aria-selected="false">依部位</button>
+        </div>
+        <nav class="mer-chips" data-mer-chips aria-label="篩選"></nav>
+      </div>
+      <p class="mer-loading" data-mer-loading>載入穴位資料中…</p>
+      <ul class="mer-list" data-mer-list aria-label="穴位清單"></ul>
+      <p class="mer-empty" data-mer-empty hidden>找不到符合的穴位，換個關鍵字試試。</p>
+    </section>
+
+    <section class="mer-detail-view" data-mer-detail-view hidden aria-live="polite"></section>
+
+    <footer class="mer-foot">
+      <span class="mer-offline" data-mer-offline></span>
+      <button type="button" class="mer-install" data-mer-install hidden>[加到主畫面]</button>
+      <span class="mer-note">僅供學習參考，身體不適請就醫</span>
+    </footer>
+  </div>
+  <noscript><p class="mer-noscript">需要開啟 JavaScript 才能使用經絡穴位查詢。</p></noscript>
+  <script type="module" src="{{SERVER_JS_BASE}}/meridian-pwa.js"></script>
+</body>
+</html>
