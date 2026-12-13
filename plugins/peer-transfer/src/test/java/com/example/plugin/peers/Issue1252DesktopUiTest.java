@@ -70,8 +70,8 @@ public class Issue1252DesktopUiTest {
         SwingUtilities.invokeAndWait(() -> {
             NightTheme.installLook();
             Color fg = UIManager.getColor("Button.foreground");
-            assertEquals(NightTheme.INK, fg);
-            assertEquals(Color.BLACK, NightTheme.INK);
+            // #1809 主題文字色可能是 BBS 深黑的亮字，但原生按鈕預設前景維持黑字
+            assertEquals(Color.BLACK, fg);
             int luma = fg.getRed() + fg.getGreen() + fg.getBlue();
             assertTrue("dialog button text must be dark, not white", luma < 80);
             assertNotEquals(NightTheme.PINK_INK, fg);

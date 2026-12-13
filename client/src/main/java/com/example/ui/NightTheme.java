@@ -70,7 +70,8 @@ public final class NightTheme {
         UIManager.put("RadioButton.foreground", INK);
         UIManager.put("Button.background", PINK);
         // Aqua JOptionPane 非預設按鈕用原生白底，白字會看不見。CandyButton 自繪前景不受影響。
-        UIManager.put("Button.foreground", INK);
+        // #1809 BBS 深黑也維持黑字：原生按鈕（Aqua 等）是白底，NightTheme／CandyButton 自繪的按鈕另外設前景。
+        UIManager.put("Button.foreground", Color.BLACK);
         UIManager.put("TextField.background", FIELD);
         UIManager.put("TextField.foreground", INK);
         UIManager.put("TextField.caretForeground", INK);
