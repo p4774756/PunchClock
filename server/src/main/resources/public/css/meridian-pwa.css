@@ -215,7 +215,19 @@ button { font: inherit; }
 
 .mer-line-bg { fill: none; stroke: #000; stroke-opacity: 0.5; stroke-linejoin: round; stroke-linecap: round; }
 .mer-line { fill: none; stroke: #ffe000; stroke-opacity: 0.92; stroke-linejoin: round; stroke-linecap: round; }
-.mer-arrow { fill: #55ffff; stroke: #000; stroke-linejoin: round; }
+.mer-arrow { display: none; fill: #55ffff; stroke: #000; stroke-linejoin: round; }
+
+/* 流動光點：圓頭短 dash 形成圓點，stroke-dashoffset 100 → 0 讓光點從循行起點往終點滑 */
+.mer-flow { fill: none; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; animation: mer-flow 5.5s linear infinite; }
+.mer-flow-glow { stroke: #ffd23a; stroke-opacity: 0.45; stroke-dasharray: 2.2 47.8; }
+.mer-flow-core { stroke: #fffbe0; stroke-dasharray: 0.8 49.2; }
+.mer-flow-glow.is-single { stroke-dasharray: 2.2 97.8; }
+.mer-flow-core.is-single { stroke-dasharray: 0.8 99.2; }
+
+@keyframes mer-flow {
+  from { stroke-dashoffset: 100; }
+  to { stroke-dashoffset: 0; }
+}
 .mer-pt { pointer-events: auto; cursor: pointer; }
 .mer-pt-hit { fill: transparent; }
 .mer-pt-dot { fill: #55ffff; stroke: #000; }
@@ -225,7 +237,11 @@ button { font: inherit; }
 .mer-cur-label { fill: #fff; stroke: #000; paint-order: stroke; stroke-linejoin: round; font-family: var(--m-font); font-weight: 700; }
 
 @keyframes mer-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
-@media (prefers-reduced-motion: reduce) { .mer-cur-ring { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .mer-cur-ring { animation: none; }
+  .mer-flow { display: none; animation: none; }
+  .mer-arrow { display: inline; }
+}
 
 .mer-sib { min-height: 0; }
 .mer-sib-title { margin: 0 0 0.25rem; color: var(--m-yellow); font-size: 0.9rem; }
