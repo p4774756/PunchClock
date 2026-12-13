@@ -97,7 +97,15 @@ public final class PluginSettingsPanel extends JPanel {
     private PluginCategory categoryFilter;
     private final Map<String, PluginCategory> rowCategories = new LinkedHashMap<>();
     private final Map<String, JComponent> rowPanels = new LinkedHashMap<>();
-    private final Map<String, java.awt.Component> rowStruts = new LinkedHashMap<>();
+    private final Map<PluginCategory, java.awt.Component> filterStruts = new LinkedHashMap<>();
+    /** #1804 表格：欄位表頭（啟用｜外掛｜操作）與外框；各列左欄（勾選）／右欄（操作）寬度與表頭對齊。 */
+    private final JPanel tableFrame = new JPanel(new BorderLayout());
+    private final JPanel tableHeader = new JPanel(new BorderLayout());
+    private final JLabel headerEnable = new JLabel(HEADER_ENABLE, JLabel.CENTER);
+    private final JLabel headerPlugin = new JLabel(HEADER_PLUGIN, JLabel.LEFT);
+    private final JLabel headerActions = new JLabel(HEADER_ACTIONS, JLabel.CENTER);
+    private final JPanel hintSlot = new JPanel(new BorderLayout());
+    private final Map<String, JComponent> checkCells = new LinkedHashMap<>();
     private final JLabel filterEmpty = new JLabel(FILTER_EMPTY_TEXT);
     private final CandyButton checkUpdateButton = new CandyButton(CHECK_UPDATE_LABEL, CandyButton.Variant.SECONDARY,
             CandyButton.Size.COMPACT);
@@ -125,7 +133,7 @@ public final class PluginSettingsPanel extends JPanel {
     private final Map<String, JComponent> buttonCells = new LinkedHashMap<>();
     private final Map<String, JLabel> nameLabels = new LinkedHashMap<>();
     private static final int COL_GAP = 8;
-    private static final int MIN_NAME_TEXT = 48;
+    private static final int COL_PAD = 8;
     private int lastNameCol = -1;
     private int lastStatusCol = -1;
     private int lastButtonCol = -1;
@@ -140,6 +148,13 @@ public final class PluginSettingsPanel extends JPanel {
     private final Map<String, CandyButton> downloadButtons = new LinkedHashMap<>();
     private final Map<String, String> downloadBusy = new LinkedHashMap<>();
 
+    /** #1804 表格表頭。 */
+    static final String HEADER_ENABLE = "啟用";
+    static final String HEADER_PLUGIN = "外掛";
+    static final String HEADER_ACTIONS = "操作";
+    /** #1804 取消勾選（停用）時，狀態行的標籤；跟「重啟後移除」分開。 */
+    static final String STATUS_DISABLED = "已停用";
+
     /** #1728 分類篩選列。 */
     public static final String FILTER_ALL_LABEL = "全部";
     static final String FILTER_EMPTY_TEXT = "這個分類目前沒有外掛";
@@ -152,6 +167,7 @@ public final class PluginSettingsPanel extends JPanel {
         setAlignmentX(LEFT_ALIGNMENT);
 
         rows.setOpaque(false);
+        rows.setBackground(NightTheme.FIELD);
         rows.setLayout(new BoxLayout(rows, BoxLayout.Y_AXIS));
         rows.setAlignmentX(LEFT_ALIGNMENT);
         rows.addComponentListener(new ComponentAdapter() {
@@ -203,8 +219,12 @@ public final class PluginSettingsPanel extends JPanel {
         north.add(tools);
         north.add(Box.createVerticalStrut(6));
         north.add(filterBar);
+        hintSlot.setOpaque(false);
+        hintSlot.setAlignmentX(LEFT_ALIGNMENT);
+        north.add(hintSlot);
         center.add(north, BorderLayout.NORTH);
-        center.add(rows, BorderLayout.CENTER);
+        buildTableFrame();
+        center.add(tableFrame, BorderLayout.CENTER);
         add(center, BorderLayout.CENTER);
 
         // #1361 外掛載入略過、外掛更新已下載等安靜提示；沒有時整列隱藏。
@@ -293,12 +313,13 @@ public final class PluginSettingsPanel extends JPanel {
         nameCells.clear();
         statusCells.clear();
         buttonCells.clear();
+        checkCells.clear();
         nameLabels.clear();
         lastNameCol = lastStatusCol = lastButtonCol = -1;
         rowCategories.clear();
         rowPanels.clear();
-        rowStruts.clear();
         rows.removeAll();
+        hintSlot.removeAll();
         availableIds.clear();
         if (catalog == null || catalog.isEmpty()) {
             showEmpty();
@@ -306,7 +327,6 @@ public final class PluginSettingsPanel extends JPanel {
             refreshInstallAll();
             return;
         }
-        boolean first = true;
         boolean anyInstalled = false;
         for (PluginCatalog.Row row : catalog) {
             if (row.kind == PluginCatalog.RowKind.ACTIVE) {
@@ -319,9 +339,12 @@ public final class PluginSettingsPanel extends JPanel {
             hint.setForeground(NightTheme.MUTED);
             hint.setName("pluginEmptyHint");
             hint.setAlignmentX(LEFT_ALIGNMENT);
-            rows.add(hint);
-            rows.add(Box.createVerticalStrut(8));
+            hintSlot.add(hint, BorderLayout.CENTER);
+            hintSlot.setBorder(new javax.swing.border.EmptyBorder(0, 0, 6, 0));
+        } else {
+            hintSlot.setBorder(null);
         }
+        setTableChrome(true);
         for (PluginCatalog.Row row : catalog) {
             catalogRowIds.add(row.id);
             if (row.kind == PluginCatalog.RowKind.OFFICIAL_AVAILABLE) {
@@ -345,19 +368,19 @@ public final class PluginSettingsPanel extends JPanel {
             } else {
                 statusTexts.put(row.id, catalogVersionText(row));
             }
-            if (!first) {
-                java.awt.Component strut = Box.createVerticalStrut(6);
-                rowStruts.put(row.id, strut);
-                rows.add(strut);
-            }
-            first = false;
             JPanel built = buildCatalogRow(row);
             rowCategories.put(row.id, row.category);
             rowPanels.put(row.id, built);
             rows.add(built);
         }
         rows.add(filterEmpty);
+        // #1804 目前篩選的分類已經沒有外掛（例如遊戲外掛都移除了）：切回「全部」，不要停在看不到按鈕的空分類。
+        if (categoryFilter != null && !rowCategories.containsValue(categoryFilter)) {
+            categoryFilter = null;
+        }
+        refreshFilterButtons();
         applyCategoryFilter();
+        refreshVersionLabels();
         // 已經不是「下載安裝」列的（裝好了）就不再算忙碌
         downloadBusy.keySet().retainAll(downloadButtons.keySet());
         refreshInstallAll();
@@ -380,7 +403,9 @@ public final class PluginSettingsPanel extends JPanel {
             styleFilterButton(button);
             button.addActionListener(e -> setCategoryFilter(category));
             filterButtons.put(category, button);
-            filterBar.add(Box.createHorizontalStrut(4));
+            java.awt.Component gap = Box.createHorizontalStrut(4);
+            filterStruts.put(category, gap);
+            filterBar.add(gap);
             filterBar.add(button);
         }
         filterEmpty.setFont(mainFont);
@@ -395,6 +420,12 @@ public final class PluginSettingsPanel extends JPanel {
     private static void styleFilterButton(CandyButton button) {
         button.setFont(UiFonts.chinesePlain(11));
         button.setFocusable(false);
+    }
+
+    /** 測試用：分類按鈕目前是否看得到（{@code null} 為「全部」，永遠看得到）。 */
+    public boolean isFilterButtonVisible(PluginCategory category) {
+        CandyButton button = filterButtonFor(category);
+        return button != null && button.isVisible();
     }
 
     private void refreshFilterButtons() {
@@ -447,12 +478,16 @@ public final class PluginSettingsPanel extends JPanel {
             String id = e.getKey();
             boolean show = categoryFilter == null || rowCategories.get(id) == categoryFilter;
             e.getValue().setVisible(show);
-            java.awt.Component strut = rowStruts.get(id);
-            if (strut != null) {
-                // 第一個看得到的列上面不留間距
-                strut.setVisible(show && anyVisible);
-            }
             anyVisible |= show;
+        }
+        // #1804 沒有任何外掛（已安裝＋可下載）的分類按鈕直接隱藏；「全部」永遠在。
+        for (Map.Entry<PluginCategory, CandyButton> e : filterButtons.entrySet()) {
+            boolean has = rowCategories.containsValue(e.getKey());
+            e.getValue().setVisible(has);
+            java.awt.Component gap = filterStruts.get(e.getKey());
+            if (gap != null) {
+                gap.setVisible(has);
+            }
         }
         filterEmpty.setVisible(!anyVisible);
         rows.revalidate();
@@ -703,7 +738,7 @@ public final class PluginSettingsPanel extends JPanel {
     public void setPluginEnabled(String id, boolean enabled) {
         CandyCheckBox toggle = switches.get(id);
         if (toggle != null && toggle.isSelected() != enabled) {
-            toggle.setSelected(enabled);
+            toggle.setSelected(enabled); // ItemListener 會更新「已停用」標示
         }
     }
 
@@ -759,6 +794,10 @@ public final class PluginSettingsPanel extends JPanel {
                 cell.setVisible(text != null && !text.isBlank());
             }
         }
+        // #1804 停用的外掛名稱淡化（跟「重啟後移除」的狀態標籤分開）
+        for (Map.Entry<String, JLabel> e : nameLabels.entrySet()) {
+            e.getValue().setForeground(isDisabled(e.getKey()) ? CandyTheme.DISABLED : NightTheme.INK);
+        }
         for (Map.Entry<String, CandyButton> e : removeButtons.entrySet()) {
             boolean external = externalVersions.containsKey(e.getKey());
             e.getValue().setVisible(external);
@@ -788,7 +827,8 @@ public final class PluginSettingsPanel extends JPanel {
         }
         String version = externalVersions.get(id);
         if (version == null) {
-            return "";
+            // 內建（沒有 jar 版本）的外掛：取消勾選時仍要有「已停用」標示
+            return isDisabled(id) ? STATUS_DISABLED : "";
         }
         Long size = externalSizes.get(id);
         String prefix = officialPluginIds.contains(id) ? "官方" : "自製";
@@ -813,10 +853,19 @@ public final class PluginSettingsPanel extends JPanel {
         if (pendingRemoval.contains(id)) {
             return REMOVE_PENDING;
         }
+        if (isDisabled(id)) {
+            return STATUS_DISABLED;
+        }
         if (pendingRestartRows.containsKey(id)) {
             return STATUS_STAGED;
         }
         return STATUS_INSTALLED;
+    }
+
+    /** #1804 已安裝、但勾選框被取消（停用）。尚未安裝的列沒有勾選框，一律不算。 */
+    boolean isDisabled(String id) {
+        CandyCheckBox box = switches.get(id);
+        return box != null && !box.isSelected();
     }
 
     private void toggleRemoval(String id) {
@@ -954,12 +1003,15 @@ public final class PluginSettingsPanel extends JPanel {
         nameCells.clear();
         statusCells.clear();
         buttonCells.clear();
+        checkCells.clear();
         nameLabels.clear();
         lastNameCol = lastStatusCol = lastButtonCol = -1;
         rowCategories.clear();
         rowPanels.clear();
-        rowStruts.clear();
         rows.removeAll();
+        hintSlot.removeAll();
+        hintSlot.setBorder(null);
+        setTableChrome(false);
         filterBar.setVisible(false);
         JLabel empty = new JLabel(EMPTY_NONE);
         empty.setFont(mainFont);
@@ -989,6 +1041,8 @@ public final class PluginSettingsPanel extends JPanel {
             box.addActionListener(e -> {
                 onToggle.accept(id, box.isSelected());
             });
+            // #1804 勾選狀態一變（使用者或程式同步）就更新「已停用」標示與名稱的淡化
+            box.addItemListener(e -> refreshVersionLabels());
             switches.put(id, box);
             toggle = box;
         }
@@ -1051,21 +1105,22 @@ public final class PluginSettingsPanel extends JPanel {
     }
 
     private JComponent buildNameCell(String id, String name, String description, CandyCheckBox toggle) {
-        JPanel cell = new JPanel(new BorderLayout(4, 0));
+        JPanel cell = new JPanel(new BorderLayout());
         cell.setOpaque(false);
         cell.setName("pluginName-" + id);
-        // #1430 有勾選框與沒有勾選框的列，名稱起點一定在同一個 x：左邊固定寬度的「勾選框欄」。
-        JPanel slot = new JPanel(new BorderLayout());
+        // #1804 第 1 欄「啟用」：勾選框置中；沒有勾選框的列（尚未安裝等）留空格，欄線照樣畫。
+        JPanel slot = new JPanel(new java.awt.GridBagLayout());
         slot.setOpaque(false);
         slot.setName("pluginCheckSlot-" + id);
-        Dimension slotSize = new Dimension(checkboxSlotWidth(), 1);
-        slot.setPreferredSize(slotSize);
-        slot.setMinimumSize(slotSize);
-        slot.setMaximumSize(new Dimension(slotSize.width, Short.MAX_VALUE));
+        slot.setBorder(new javax.swing.border.MatteBorder(0, 0, 0, 1, NightTheme.EDGE));
         if (toggle != null) {
-            slot.add(toggle, BorderLayout.WEST);
+            java.awt.GridBagConstraints gc = new java.awt.GridBagConstraints();
+            gc.anchor = java.awt.GridBagConstraints.NORTH;
+            gc.insets = new java.awt.Insets(3, 0, 0, 0);
+            gc.weightx = 1;
+            slot.add(toggle, gc);
         }
-        cell.add(slot, BorderLayout.WEST);
+        checkCells.put(id, slot);
         TruncatingLabel title = new TruncatingLabel(name, boldFont);
         title.setName("pluginNameLabel-" + id);
         String tip = description == null || description.isBlank() ? name : name;
@@ -1102,8 +1157,10 @@ public final class PluginSettingsPanel extends JPanel {
     }
 
     private JPanel buildButtonCell(String id, CandyButton... buttons) {
-        JPanel cell = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 4, 0));
+        // #1804 第 3 欄「操作」：按鈕置中，左側欄線。
+        JPanel cell = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.CENTER, 4, 3));
         cell.setOpaque(false);
+        cell.setBorder(new javax.swing.border.MatteBorder(0, 1, 0, 0, NightTheme.EDGE));
         cell.setName("pluginActions-" + id);
         for (CandyButton button : buttons) {
             if (button != null) {
@@ -1126,32 +1183,24 @@ public final class PluginSettingsPanel extends JPanel {
         statusCell.add(versionLabel, BorderLayout.CENTER);
         statusCells.put(id, statusCell);
 
-        // #1706 版本／大小移到名稱下方的小字行，右側留給按鈕，長名稱不再被擠到截斷。
-        statusCell.setBorder(new javax.swing.border.EmptyBorder(0, checkboxSlotWidth() + 4, 0, 0));
+        // #1706 版本／大小在名稱下方的小字行；#1804 都放在中間的「外掛」欄。
         statusCell.setAlignmentX(LEFT_ALIGNMENT);
         statusCell.setVisible(status != null && !status.isBlank());
-        JPanel titleRow = new JPanel(new BorderLayout(COL_GAP, 0));
-        titleRow.setOpaque(false);
-        titleRow.setAlignmentX(LEFT_ALIGNMENT);
-        titleRow.setName("pluginTitleRow-" + id);
-        titleRow.add(nameCell, BorderLayout.WEST);
-        titleRow.add(buttonCell, BorderLayout.EAST);
-        titleRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, Math.max(24, titleRow.getPreferredSize().height)));
+        nameCell.setAlignmentX(LEFT_ALIGNMENT);
 
-        JPanel row = new JPanel();
-        row.setOpaque(false);
-        row.setLayout(new BoxLayout(row, BoxLayout.Y_AXIS));
-        row.setAlignmentX(LEFT_ALIGNMENT);
-        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, Short.MAX_VALUE));
-        row.add(titleRow);
-        row.add(statusCell);
+        JPanel text = new JPanel();
+        text.setOpaque(false);
+        text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
+        text.setName("pluginTextCell-" + id);
+        text.setBorder(new javax.swing.border.EmptyBorder(3, COL_PAD, 4, COL_PAD));
+        text.add(nameCell);
+        text.add(statusCell);
         if (description != null && !description.isBlank()) {
             JLabel hint = new CompactShellPanels.WrappingLabel(description).trackWidth();
             hint.setFont(UiFonts.chinesePlain(12));
             hint.setForeground(NightTheme.MUTED);
             hint.setAlignmentX(LEFT_ALIGNMENT);
-            hint.setBorder(new javax.swing.border.EmptyBorder(0, checkboxSlotWidth() + 4, 0, 0));
-            row.add(hint);
+            text.add(hint);
         }
         // #1602 有新版時，在這一列下方顯示該外掛自己的更新說明（平常隱藏）。
         JLabel updateNote = new CompactShellPanels.WrappingLabel("").trackWidth();
@@ -1159,10 +1208,10 @@ public final class PluginSettingsPanel extends JPanel {
         updateNote.setFont(UiFonts.chinesePlain(12));
         updateNote.setForeground(NightTheme.MUTED);
         updateNote.setAlignmentX(LEFT_ALIGNMENT);
-        updateNote.setBorder(new javax.swing.border.EmptyBorder(2, checkboxSlotWidth() + 4, 2, 0));
+        updateNote.setBorder(new javax.swing.border.EmptyBorder(2, 0, 2, 0));
         updateNote.setVisible(false);
         updateNoteLabels.put(id, updateNote);
-        row.add(updateNote);
+        text.add(updateNote);
         String pendingNotes = pluginUpdates.containsKey(id) ? pluginUpdateNotes.get(id) : null;
         if (pendingNotes != null) {
             updateNote.setText(updateNotesHtml(pluginUpdates.get(id), pendingNotes));
@@ -1174,13 +1223,96 @@ public final class PluginSettingsPanel extends JPanel {
         pendingRow.setFont(UiFonts.chinesePlain(12));
         pendingRow.setForeground(NightTheme.MUTED);
         pendingRow.setAlignmentX(LEFT_ALIGNMENT);
-        pendingRow.setBorder(new javax.swing.border.EmptyBorder(0, checkboxSlotWidth() + 4, 0, 0));
         pendingRowLabels.put(id, pendingRow);
         String pendingText = pendingRestartRows.get(id);
         pendingRow.setText(pendingText == null ? "" : pendingText);
         pendingRow.setVisible(pendingText != null);
-        row.add(pendingRow);
+        text.add(pendingRow);
+
+        TableRow row = new TableRow();
+        row.setName("pluginRow-" + id);
+        row.setAlignmentX(LEFT_ALIGNMENT);
+        JComponent checkSlot = checkCells.get(id);
+        if (checkSlot != null) {
+            row.add(checkSlot, BorderLayout.WEST);
+        }
+        row.add(text, BorderLayout.CENTER);
+        row.add(buttonCell, BorderLayout.EAST);
         return row;
+    }
+
+    /** #1804 表格的一列：白底、底線；三欄（啟用｜外掛｜操作）的欄線由各欄自己的邊線畫，貫穿整列高度。 */
+    private static final class TableRow extends JPanel {
+        TableRow() {
+            super(new BorderLayout());
+            setOpaque(true);
+            setBackground(NightTheme.FIELD);
+            setBorder(new javax.swing.border.MatteBorder(0, 0, 1, 0, CandyTheme.GRID));
+        }
+
+        @Override
+        public Dimension getMaximumSize() {
+            return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
+        }
+    }
+
+    /** #1804 表格外框＋表頭（啟用｜外掛｜操作）。外框在有列表時才畫。 */
+    private void buildTableFrame() {
+        tableFrame.setOpaque(false);
+        tableFrame.setName("pluginTable");
+        Font headFont = UiFonts.chineseBold(12);
+        for (JLabel label : new JLabel[] {headerEnable, headerPlugin, headerActions}) {
+            label.setFont(headFont);
+            label.setForeground(NightTheme.INK);
+            label.setOpaque(false);
+        }
+        headerEnable.setName("pluginHeader-enable");
+        headerPlugin.setName("pluginHeader-plugin");
+        headerActions.setName("pluginHeader-actions");
+        headerEnable.setBorder(new javax.swing.border.CompoundBorder(
+                new javax.swing.border.MatteBorder(0, 0, 0, 1, NightTheme.EDGE),
+                new javax.swing.border.EmptyBorder(3, 0, 3, 0)));
+        headerPlugin.setBorder(new javax.swing.border.EmptyBorder(3, COL_PAD, 3, COL_PAD));
+        headerActions.setBorder(new javax.swing.border.CompoundBorder(
+                new javax.swing.border.MatteBorder(0, 1, 0, 0, NightTheme.EDGE),
+                new javax.swing.border.EmptyBorder(3, 0, 3, 0)));
+        tableHeader.setName("pluginTableHeader");
+        tableHeader.setOpaque(true);
+        tableHeader.setBackground(NightTheme.HEADER);
+        tableHeader.setBorder(new javax.swing.border.MatteBorder(0, 0, 1, 0, NightTheme.EDGE));
+        tableHeader.add(headerEnable, BorderLayout.WEST);
+        tableHeader.add(headerPlugin, BorderLayout.CENTER);
+        tableHeader.add(headerActions, BorderLayout.EAST);
+        tableFrame.add(tableHeader, BorderLayout.NORTH);
+        tableFrame.add(rows, BorderLayout.CENTER);
+        setTableChrome(false);
+    }
+
+    private void setTableChrome(boolean on) {
+        tableHeader.setVisible(on);
+        rows.setOpaque(on);
+        tableFrame.setOpaque(on);
+        tableFrame.setBackground(NightTheme.FIELD);
+        tableFrame.setBorder(on ? ClassicBevel.sunkenBorder(0) : null);
+    }
+
+    JComponent checkCellFor(String id) {
+        return checkCells.get(id);
+    }
+
+    JComponent tableHeaderCell(String which) {
+        switch (which) {
+            case "enable":
+                return headerEnable;
+            case "plugin":
+                return headerPlugin;
+            default:
+                return headerActions;
+        }
+    }
+
+    JComponent tableHeaderPanel() {
+        return tableHeader;
     }
 
     private int checkboxSlotWidth() {
@@ -1197,14 +1329,15 @@ public final class PluginSettingsPanel extends JPanel {
         }
     }
 
+    /**
+     * #1804 三欄寬度：左欄「啟用」與右欄「操作」固定寬（表頭與每一列同寬，欄線才會連成直線），
+     * 中間「外掛」欄吃掉剩下的寬度。名稱／狀態過長由各自的 {@link TruncatingLabel} 截斷，不會把欄線擠歪。
+     */
     private boolean alignColumnSizes(boolean revalidateIfChanged) {
         if (nameCells.isEmpty()) {
             return false;
         }
-        for (JComponent cell : nameCells.values()) {
-            clearForcedSize(cell);
-        }
-        for (JComponent cell : statusCells.values()) {
+        for (JComponent cell : checkCells.values()) {
             clearForcedSize(cell);
         }
         for (JComponent cell : buttonCells.values()) {
@@ -1213,6 +1346,8 @@ public final class PluginSettingsPanel extends JPanel {
                 clearForcedSize(button);
             }
         }
+        clearForcedSize(headerEnable);
+        clearForcedSize(headerActions);
 
         int singleWidth = 0;
         java.util.List<CandyButton> singles = new ArrayList<>();
@@ -1232,29 +1367,17 @@ public final class PluginSettingsPanel extends JPanel {
             button.setMaximumSize(fixed);
         }
 
-        int namePref = 0;
-        int buttonPref = 0;
-        for (String id : nameCells.keySet()) {
-            namePref = Math.max(namePref, nameCells.get(id).getPreferredSize().width);
-            buttonPref = Math.max(buttonPref, buttonCells.get(id).getPreferredSize().width);
+        int buttonW = headerActions.getPreferredSize().width;
+        for (JComponent cell : buttonCells.values()) {
+            buttonW = Math.max(buttonW, cell.getPreferredSize().width);
         }
-
-        // #1706 版本／大小已移到名稱下方，標題列只剩「名稱 | 按鈕」兩欄。
-        int statusW = 0;
-        int buttonW = buttonPref;
-        int available = getWidth() > 0 ? getWidth() : rows.getWidth();
-        if (available <= 0) {
+        int checkW = Math.max(headerEnable.getPreferredSize().width, checkboxSlotWidth() + 2 * COL_PAD);
+        applyForcedWidths(checkW, buttonW);
+        if (checkW == lastNameCol && buttonW == lastButtonCol) {
             return false;
         }
-        int budget = Math.max(0, available - buttonW - COL_GAP);
-        int minName = checkboxSlotWidth() + MIN_NAME_TEXT;
-        int nameW = Math.min(namePref, Math.max(budget, minName));
-        applyForcedWidths(nameW, statusW, buttonW);
-        if (nameW == lastNameCol && statusW == lastStatusCol && buttonW == lastButtonCol) {
-            return false;
-        }
-        lastNameCol = nameW;
-        lastStatusCol = statusW;
+        lastNameCol = checkW;
+        lastStatusCol = 0;
         lastButtonCol = buttonW;
         if (revalidateIfChanged) {
             revalidate();
@@ -1263,21 +1386,17 @@ public final class PluginSettingsPanel extends JPanel {
         return true;
     }
 
-    private void applyForcedWidths(int nameW, int statusW, int buttonW) {
-        int titleH = 0;
+    private void applyForcedWidths(int checkW, int buttonW) {
         for (String id : nameCells.keySet()) {
-            forceWidth(nameCells.get(id), nameW);
-            forceWidth(buttonCells.get(id), buttonW);
-            titleH = Math.max(titleH, nameCells.get(id).getPreferredSize().height);
-        }
-        for (String id : nameCells.keySet()) {
-            java.awt.Container titleRow = nameCells.get(id).getParent();
-            if (titleRow instanceof JComponent) {
-                JComponent row = (JComponent) titleRow;
-                int h = Math.max(titleH, row.getPreferredSize().height);
-                row.setMaximumSize(new Dimension(Integer.MAX_VALUE, h));
+            JComponent check = checkCells.get(id);
+            if (check != null) {
+                forceWidth(check, checkW);
+                // 勾選欄固定寬度，高度跟著整列（BorderLayout 的 WEST 會撐滿列高）
             }
+            forceWidth(buttonCells.get(id), buttonW);
         }
+        forceWidth(headerEnable, checkW);
+        forceWidth(headerActions, buttonW);
     }
 
     private static void clearForcedSize(javax.swing.JComponent c) {
