@@ -117,7 +117,7 @@ test('#1813 版面：整頁固定高度、狀態列與上一個／下一個常�
   assert.match(js, /getAttribute\('data-file'\) === file/, '同一張圖不碰 img.src');
   assert.match(js, /history\.replaceState/, '上一個／下一個不新增瀏覽紀錄');
   assert.doesNotMatch(js, /scrollTo\(/, '換穴位不強制捲動');
-  assert.match(read('meridian-sw.js'), /meridian-v9-/);
+  assert.match(read('meridian-sw.js'), /meridian-v10-/);
 });
 
 test('#1815 方向箭頭稀疏：依累計距離分配，每條最多 4 個，短線段不放', async () => {
@@ -146,14 +146,14 @@ test('#1817 流動光點：取代靜態箭頭，pathLength=100，沿循行起點
   const js = read('js/meridian-pwa.js');
   assert.match(js, /class="mer-flow mer-flow-glow/);
   assert.match(js, /class="mer-flow mer-flow-core/);
-  assert.equal((js.match(/pathLength="100"/g) || []).length, 2);
+  assert.equal((js.match(/pathLength="100"/g) || []).length, 3); // 詳情頁 glow／core 各 1 + 子午流注亮起線 1
   const css = read('css/meridian-pwa.css');
   assert.match(css, /@keyframes mer-flow \{\s*from \{ stroke-dashoffset: 100; \}\s*to \{ stroke-dashoffset: 0; \}/, 'offset 遞減，光點往路徑終點移動');
   assert.match(css, /\.mer-arrow \{ display: none;/);
   assert.match(css, /prefers-reduced-motion: reduce\)[^]*\.mer-flow \{ display: none;[^]*\.mer-arrow \{ display: inline; \}/);
   assert.match(css, /\.mer-flow \{[^}]*stroke-linecap: round/);
   assert.match(css, /is-single/);
-  assert.match(read('meridian-sw.js'), /meridian-v9-/);
+  assert.match(read('meridian-sw.js'), /meridian-v10-/);
 });
 
 test('#1817 流動光點只畫在有路線的地方：奇穴不連線、不畫光點；循行順序由起點到終點', async () => {
@@ -199,7 +199,7 @@ test('依部位點進穴位詳情：左欄快捷清單列該部位（胸部（5 
   assert.deepEqual(g3.points.map((p) => p.code), q.map((p) => p.code));
   // 程式確實改用 siblingGroup
   assert.match(read('js/meridian-pwa.js'), /siblingGroup\(state\.data, \{ mode: state\.mode, key: state\.key/);
-  assert.match(read('meridian-sw.js'), /meridian-v9-/);
+  assert.match(read('meridian-sw.js'), /meridian-v10-/);
 });
 
 test('詳情頁下拉選單：經絡／部位兩組選項，預設對齊目前的經絡或部位，全部／深連結對齊目前穴位所屬經絡', async () => {
@@ -248,7 +248,7 @@ test('依部位只顯示該部位穴位：不畫經絡線與流光、隱藏「�
   assert.match(js, /if \(!regionOnly\) \{\s*for \(const chain of route\.paths\)/, '依部位不畫經絡線與流光');
   assert.match(js, /if \(regionOnly\) \{[^]*?grp\.points[^]*?\} else \{\s*for \(const d of route\.dots\)/, '依部位只畫部位清單穴位，其他情況畫經絡穴位');
   assert.match(read('css/meridian-pwa.css'), /\.mer-route-btn\[hidden\] \{ display: none; \}/);
-  assert.match(read('meridian-sw.js'), /meridian-v9-/);
+  assert.match(read('meridian-sw.js'), /meridian-v10-/);
 });
 
 test('#1837 肘關節與頭頸背面特寫：依部位時預設用該部位特寫，仍保留全身圖標點', async () => {
@@ -293,7 +293,7 @@ test('#1839 依部位順序照講義、背部由上而下、新特寫與預設�
   assert.equal(names('knee'), '犢鼻 陽陵泉 委中 陰陵泉 曲泉 陰谷');
   assert.equal(names('ankle'), '解谿 丘墟 崑崙 中封 商丘 太谿');
   const sw = read('meridian-sw.js');
-  assert.match(sw, /meridian-v9-/);
+  assert.match(sw, /meridian-v10-/);
   for (const v of ['chest-front', 'abdomen-front', 'upper-back', 'shoulder-side', 'knee-front', 'knee-back']) {
     assert.ok(data.views.some((x) => x.id === v && x.file === 'figure-' + v + '.jpg'), v);
     assert.ok(sw.includes("'" + v + "'"), 'SW 預存 ' + v);
@@ -449,5 +449,194 @@ test('#1841 背部特寫補齊小腸經肩胛骨穴位：臑俞、肩貞、天�
   assert.ok(ub('SI10')[0].y < ub('SI9')[0].y && Math.abs(ub('SI10')[0].x - ub('SI9')[0].x) < 0.01);
   assert.ok(ub('SI14')[0].x < ub('BL11')[0].x, '旁開 3 寸比膀胱經第一線更外');
   const sw = read('meridian-sw.js');
-  assert.match(sw, /meridian-v9-/);
+  assert.match(sw, /meridian-v10-/);
+});
+
+
+/* ───────────── #1843 子午流注 ───────────── */
+
+test('#1843 子午流注：0–23 點對應時辰與經絡（23 與 0 點是子時膽經，1–2 丑時肝經，3–4 寅時肺經）', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  const want = { 0: 'GB', 1: 'LR', 2: 'LR', 3: 'LU', 4: 'LU', 5: 'LI', 6: 'LI', 7: 'ST', 8: 'ST', 9: 'SP', 10: 'SP', 11: 'HT', 12: 'HT',
+    13: 'SI', 14: 'SI', 15: 'BL', 16: 'BL', 17: 'KI', 18: 'KI', 19: 'PC', 20: 'PC', 21: 'TE', 22: 'TE', 23: 'GB' };
+  for (let h = 0; h < 24; h++) {
+    assert.equal(mod.ZIWU[mod.ziwuIndexForHour(h)].id, want[h], h + ' 點');
+  }
+  assert.equal(mod.ZIWU[mod.ziwuIndexForHour(23)].branch, '子');
+  assert.equal(mod.ziwuForDate(new Date(2026, 11, 13, 23, 15)).full, '足少陽膽經');
+  assert.equal(mod.ziwuForDate(new Date(2026, 11, 14, 0, 59)).full, '足少陽膽經');
+  assert.equal(mod.ziwuForDate(new Date(2026, 11, 14, 1, 0)).full, '足厥陰肝經');
+  assert.equal(mod.ziwuForDate(new Date(2026, 11, 14, 3, 0)).full, '手太陰肺經');
+});
+
+test('#1843 子午流注：十二時辰順序、時段銜接與循行方向（肺→大腸→胃→脾→心→小腸→膀胱→腎→心包→三焦→膽→肝→肺）', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  const Z = mod.ZIWU;
+  assert.equal(Z.length, 12);
+  assert.deepEqual(Z.map((e) => e.id), ['LU', 'LI', 'ST', 'SP', 'HT', 'SI', 'BL', 'KI', 'PC', 'TE', 'GB', 'LR']);
+  assert.deepEqual(Z.map((e) => e.branch).join(''), '寅卯辰巳午未申酉戌亥子丑');
+  assert.deepEqual(Z.map((e) => mod.ziwuRange(e)), ['03:00–05:00', '05:00–07:00', '07:00–09:00', '09:00–11:00', '11:00–13:00', '13:00–15:00',
+    '15:00–17:00', '17:00–19:00', '19:00–21:00', '21:00–23:00', '23:00–01:00', '01:00–03:00']);
+  assert.equal(mod.ziwuRangeShort(Z[10]), '23-01');
+  assert.deepEqual(Z.map((e) => mod.ziwuDirection(e)), ['胸 → 手', '手 → 頭', '頭 → 足', '足 → 胸', '胸 → 手', '手 → 頭', '頭 → 足', '足 → 胸', '胸 → 手', '手 → 頭', '頭 → 足', '足 → 胸']);
+  // 時段首尾相接、一天剛好繞一圈
+  Z.forEach((e, i) => assert.equal((e.start + 2) % 24, Z[(i + 1) % 12].start, e.branch + '時接下一個'));
+  // 經絡名稱與資料一致，且手足、陰陽排列符合規律
+  for (const e of Z) assert.equal(data.meridians.find((m) => m.id === e.id).full, e.full, e.id);
+  assert.deepEqual(Z.map((e) => mod.ziwuHandover(e.idx).short), ['大腸', '胃', '脾', '心', '小腸', '膀胱', '腎', '心包', '三焦', '膽', '肝', '肺']);
+  // 上一條的終點部位 = 下一條的起點部位（胸→手、手→頭、頭→足、足→胸）
+  Z.forEach((e, i) => assert.equal(e.to, Z[(i + 1) % 12].from, e.id));
+});
+
+test('#1843 子午流注：上一個／下一個時辰循環邊界', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  assert.equal(mod.ziwuStep(0, -1), 11);
+  assert.equal(mod.ziwuStep(11, 1), 0);
+  assert.equal(mod.ziwuStep(5, 0), 5);
+  assert.equal(mod.ziwuStep(3, 12), 3);
+  assert.equal(mod.ziwuStep(3, -13), 2);
+  assert.equal(mod.ZIWU[mod.ziwuStep(11, 1)].id, 'LU', '丑時肝經交接回寅時肺經');
+  assert.equal(mod.ziwuHandover(11).id, 'LU');
+});
+
+test('#1843 子午流注：網址 #/ziwu、#/ziwu/GB，一般穴位網址不受影響', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  assert.deepEqual(mod.parseZiwuHash('#/ziwu'), { id: '' });
+  assert.deepEqual(mod.parseZiwuHash('#/ziwu/GB'), { id: 'GB' });
+  assert.deepEqual(mod.parseZiwuHash('#/ziwu/gb'), { id: 'GB' });
+  assert.deepEqual(mod.parseZiwuHash('#/ziwu/XX'), { id: '' });
+  assert.equal(mod.parseZiwuHash('#/LI4'), null);
+  assert.equal(mod.parseZiwuHash(''), null);
+});
+
+test('#1843 子午流注：十二條經都有全身圖路線，主要視角有線；pointAlong 沿線取位置', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  for (const e of mod.ZIWU) {
+    const views = mod.ziwuViewsFor(data, e.id);
+    assert.ok(views.length >= 1, e.id + ' 至少有一張全身圖路線');
+    assert.equal(views[0], mod.ZIWU_PRIMARY_VIEW[e.id], e.id + ' 主要視角排第一');
+    assert.ok(views.every((v) => mod.ZIWU_VIEWS.includes(v)));
+    assert.ok(mod.buildRoute(data, e.id, views[0]).paths.every((p) => p.length >= 2));
+  }
+  assert.deepEqual(mod.ziwuViewsFor(data, 'GB').slice(0, 2), ['front', 'back']);
+  assert.equal(mod.ZIWU_PRIMARY_VIEW.BL, 'back');
+  const pts = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }];
+  assert.deepEqual(mod.pointAlong(pts, 0), { x: 0, y: 0 });
+  assert.deepEqual(mod.pointAlong(pts, 0.5), { x: 10, y: 0 });
+  assert.deepEqual(mod.pointAlong(pts, 0.75), { x: 10, y: 5 });
+  assert.deepEqual(mod.pointAlong(pts, 1), { x: 10, y: 10 });
+  assert.equal(mod.pointAlong([], 0.5), null);
+});
+
+function fakeEnv() {
+  const env = { t: 0, timers: new Map(), nextId: 1, log: [], created: 0, cleared: 0 };
+  env.now = () => env.t;
+  env.setInterval = (fn, ms) => { const id = env.nextId++; env.timers.set(id, { fn, ms }); env.created++; return id; };
+  env.clearInterval = (id) => { if (env.timers.delete(id)) env.cleared++; };
+  env.onChange = (s, kind) => env.log.push({ s, kind });
+  env.advance = (ms) => { for (let left = ms; left > 0; left -= 40) { env.t += Math.min(40, left); for (const t of [...env.timers.values()]) t.fn(); } };
+  return env;
+}
+
+test('#1843 子午流注播放器：播放自動銜接下一時辰、十二條繞完回到寅時、暫停與停止清掉計時器', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  const env = fakeEnv();
+  const p = mod.createZiwuPlayer(env, 10);
+  assert.deepEqual(p.state(), { index: 10, progress: 0, playing: false, speed: 1 });
+  assert.equal(p.isTimerActive(), false);
+  p.play();
+  assert.equal(p.isTimerActive(), true);
+  assert.equal(env.timers.size, 1);
+  p.play(); // 重複按播放不會多開計時器
+  assert.equal(env.timers.size, 1);
+  env.advance(mod.ZIWU_MS_PER_MERIDIAN / 2);
+  assert.equal(p.state().index, 10);
+  assert.ok(Math.abs(p.state().progress - 0.5) < 0.02);
+  env.advance(mod.ZIWU_MS_PER_MERIDIAN / 2 + 80);
+  assert.equal(p.state().index, 11, '子時膽經流完接丑時肝經');
+  env.advance(mod.ZIWU_MS_PER_MERIDIAN);
+  assert.equal(p.state().index, 0, '丑時肝經流完接回寅時肺經（循環）');
+  assert.ok(env.log.some((l) => l.kind === 'step') && env.log.some((l) => l.kind === 'frame'));
+  // 繞完整整一圈（12 條）
+  const seen = new Set();
+  const unsub = env.onChange;
+  env.onChange = (s, k) => { seen.add(s.index); unsub(s, k); };
+  const q = mod.createZiwuPlayer(Object.assign({}, env, { onChange: env.onChange }), 0);
+  q.play();
+  env.advance(mod.ZIWU_MS_PER_MERIDIAN * 12 + 400);
+  assert.equal(seen.size, 12);
+  q.stop();
+  p.pause();
+  assert.equal(p.isTimerActive(), false);
+  const idx = p.state().index;
+  env.advance(mod.ZIWU_MS_PER_MERIDIAN * 3);
+  assert.equal(p.state().index, idx, '暫停後不再前進');
+  assert.equal(env.timers.size, 0);
+});
+
+test('#1843 子午流注播放器：上一時辰／下一時辰／跳到某時辰（含播放中、循環邊界）、速度、stop 不留計時器', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  const env = fakeEnv();
+  const p = mod.createZiwuPlayer(env, 0);
+  p.prev();
+  assert.equal(p.state().index, 11, '寅時上一個回到丑時');
+  p.next();
+  assert.equal(p.state().index, 0);
+  p.goto(7);
+  assert.equal(p.state().index, 7);
+  assert.equal(p.state().progress, 0);
+  p.goto(23);
+  assert.equal(p.state().index, 11);
+  p.play();
+  env.advance(mod.ZIWU_MS_PER_MERIDIAN / 2);
+  p.next();
+  assert.equal(p.state().index, 0);
+  assert.equal(p.state().progress, 0, '換時辰從頭流');
+  assert.equal(p.state().playing, true);
+  p.setSpeed(2);
+  assert.equal(p.state().speed, 2);
+  env.advance(mod.ZIWU_MS_PER_MERIDIAN / 2 + 80);
+  assert.equal(p.state().index, 1, '2× 速度減半時間就流完');
+  p.setSpeed(3);
+  assert.equal(p.state().speed, 1, '只有 1× 與 2×');
+  // 離開子午流注：stop 一定清掉計時器
+
+  p.stop();
+  assert.equal(p.state().playing, false);
+  assert.equal(p.isTimerActive(), false);
+  assert.equal(env.timers.size, 0);
+  assert.equal(env.created, env.cleared, '建立的計時器都已清掉');
+  p.stop(); // 重複 stop 沒事
+  // 播放→暫停→再播放：每次都只有一個計時器
+  p.play(); p.pause(); p.play(); p.stop();
+  assert.equal(env.timers.size, 0);
+  assert.equal(env.created, env.cleared);
+  // 分頁被凍結後回來，一次最多只前進一小段，不會跳好幾條
+  p.goto(0); p.play();
+  env.t += 60000; env.timers.forEach((t) => t.fn());
+  assert.ok(p.state().index <= 1);
+  p.stop();
+});
+
+test('#1843 子午流注：頁面有第三個分頁、時間條、控制列，離開／換頁會停止播放，且離線快取版本升級', () => {
+  const html = read('meridian.html');
+  assert.match(html, /data-mer-ziwu-open[^>]*>子午流注</);
+  assert.match(html, /data-mer-mode="meridian"[^>]*>依經絡</);
+  assert.match(html, /data-mer-mode="region"[^>]*>依部位</);
+  for (const k of ['data-z-grid', 'data-z-play', 'data-z-prev', 'data-z-next', 'data-z-now', 'data-z-go', 'data-z-stage', 'data-z-views']) assert.ok(html.includes(k), k);
+  assert.match(html, /data-z-speed="1"/);
+  assert.match(html, /data-z-speed="2"/);
+  assert.match(html, /▶ 走一圈/);
+  assert.match(html, /◀ 上一時辰/);
+  assert.match(html, /下一時辰 ▶/);
+  assert.match(html, /回到現在/);
+  assert.doesNotMatch(html, /打卡/);
+  const js = read('js/meridian-pwa.js');
+  assert.match(js, /function leaveZiwu\(\) \{\s*player\.stop\(\);/);
+  assert.match(js, /if \(!zView\.hidden\) leaveZiwu\(\);/);
+  assert.match(js, /addEventListener\('pagehide', \(\) => player\.stop\(\)\)/);
+  assert.match(js, /new win\.Date\(\)\.getHours\(\)/);
+  assert.match(read('meridian-sw.js'), /meridian-v10-/);
+  assert.doesNotMatch(read('meridian-sw.js'), /meridian-v9-/);
+  assert.match(read('css/meridian-pwa.css'), /\.mer-mode \{[^}]*grid-template-columns: 1fr 1fr 1fr/);
 });
