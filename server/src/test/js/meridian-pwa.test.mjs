@@ -117,5 +117,27 @@ test('#1813 版面：整頁固定高度、狀態列與上一個／下一個常�
   assert.match(js, /getAttribute\('data-file'\) === file/, '同一張圖不碰 img.src');
   assert.match(js, /history\.replaceState/, '上一個／下一個不新增瀏覽紀錄');
   assert.doesNotMatch(js, /scrollTo\(/, '換穴位不強制捲動');
-  assert.match(read('meridian-sw.js'), /meridian-v2-/);
+  assert.match(read('meridian-sw.js'), /meridian-v3-/);
+});
+
+test('#1815 方向箭頭稀疏：依累計距離分配，每條最多 4 個，短線段不放', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  const line = (len) => [{ x: 0, y: 0 }, { x: len, y: 0 }];
+  assert.equal(mod.planArrows(line(20), 65, 4, 14).length, 0, '太短路徑不放');
+  assert.equal(mod.planArrows(line(50), 65, 4, 14).length, 1);
+  assert.equal(mod.planArrows(line(200), 65, 4, 14).length, 3);
+  assert.equal(mod.planArrows(line(2000), 65, 4, 14).length, 4, '最多 4 個');
+  const dense = [];
+  for (let i = 0; i <= 30; i++) dense.push({ x: 0, y: i * 8 }); // 30 小段、每段 8px
+  assert.ok(mod.planArrows(dense, 65, 4, 14).length <= 1, '密集短線段幾乎不放');
+  const a = mod.planArrows(line(200), 65, 4, 14);
+  assert.ok(a.every((p) => Math.abs(p.angle) < 1e-9), '箭頭朝路線方向');
+  assert.equal(mod.planArrows([], 65, 4, 14).length, 0);
+});
+
+test('#1815 路線變細、其他穴位圓點縮小', () => {
+  const js = read('js/meridian-pwa.js');
+  assert.match(js, /class="mer-line" points="' \+ pts \+ '" style="stroke-width:' \+ \(1\.8 \* u\)/);
+  assert.match(js, /class="mer-pt-dot"[^]*?r="' \+ \(3\.2 \* u\)/);
+  assert.match(js, /planArrows\(chainPx/);
 });

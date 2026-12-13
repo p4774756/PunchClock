@@ -165,6 +165,43 @@ export function chevronPoints(x, y, angle, size) {
   return f(angle, size * 0.6) + ' ' + f(back + wing, size) + ' ' + f(back, size * 0.35) + ' ' + f(back - wing, size);
 }
 
+/**
+ * 沿一條路線稀疏地放方向箭頭：依累計距離平均分配，每條路線最多 maxCount 個、
+ * 間隔至少 spacing（座標與 spacing 同一單位），落在比 minSeg 短的線段上就不放。
+ * pts 為 [{x,y}]，回傳 [{x,y,angle}]。
+ */
+export function planArrows(pts, spacing, maxCount, minSeg) {
+  const out = [];
+  if (!pts || pts.length < 2) return out;
+  const segLen = [];
+  let total = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const len = Math.sqrt(dist2(pts[i], pts[i + 1]));
+    segLen.push(len);
+    total += len;
+  }
+  if (total <= 0) return out;
+  let n = Math.min(maxCount, Math.floor(total / spacing));
+  if (n < 1 && total >= spacing * 0.6) n = 1;
+  for (let k = 0; k < n; k++) {
+    const target = total * (k + 0.5) / n;
+    let acc = 0;
+    for (let i = 0; i < segLen.length; i++) {
+      if (target <= acc + segLen[i] || i === segLen.length - 1) {
+        if (segLen[i] >= minSeg) {
+          const t = segLen[i] ? (target - acc) / segLen[i] : 0.5;
+          const a = pts[i];
+          const b = pts[i + 1];
+          out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, angle: Math.atan2(b.y - a.y, b.x - a.x) });
+        }
+        break;
+      }
+      acc += segLen[i];
+    }
+  }
+  return out;
+}
+
 /* ───────────── 以下是畫面（瀏覽器才跑） ───────────── */
 
 function mount(doc, win) {
@@ -280,15 +317,13 @@ function mount(doc, win) {
     if (showRoute) {
       for (const chain of route.chains) {
         const pts = chain.map((c) => X(c.x) + ',' + Y(c.y)).join(' ');
-        out += '<polyline class="mer-line-bg" points="' + pts + '" style="stroke-width:' + (6 * u).toFixed(2) + '"/>'
-          + '<polyline class="mer-line" points="' + pts + '" style="stroke-width:' + (3 * u).toFixed(2) + '"/>';
-        for (let i = 0; i < chain.length - 1; i++) {
-          const a = { x: chain[i].x * W, y: chain[i].y * H };
-          const b = { x: chain[i + 1].x * W, y: chain[i + 1].y * H };
-          if (Math.sqrt(dist2(a, b)) < 22 * u) continue;
-          const ang = Math.atan2(b.y - a.y, b.x - a.x);
-          out += '<polygon class="mer-arrow" points="' + chevronPoints((a.x + b.x) / 2, (a.y + b.y) / 2, ang, 12 * u)
-            + '" style="stroke-width:' + (1.5 * u).toFixed(2) + '"/>';
+        out += '<polyline class="mer-line-bg" points="' + pts + '" style="stroke-width:' + (3.4 * u).toFixed(2) + '"/>'
+          + '<polyline class="mer-line" points="' + pts + '" style="stroke-width:' + (1.8 * u).toFixed(2) + '"/>';
+        // 箭頭稀疏：依累計距離每條路線最多 4 個，間隔約 65 螢幕像素
+        const chainPx = chain.map((c) => ({ x: c.x * W, y: c.y * H }));
+        for (const ar of planArrows(chainPx, 65 * u, 4, 14 * u)) {
+          out += '<polygon class="mer-arrow" points="' + chevronPoints(ar.x, ar.y, ar.angle, 7 * u)
+            + '" style="stroke-width:' + (0.9 * u).toFixed(2) + '"/>';
         }
       }
       const seen = new Set();
@@ -300,8 +335,8 @@ function mount(doc, win) {
         const q = state.byCode.get(d.code);
         out += '<g class="mer-pt" data-code="' + esc(d.code) + '"><title>' + esc(d.code + ' ' + (q ? q.name : '')) + '</title>'
           + '<circle class="mer-pt-hit" cx="' + X(d.x) + '" cy="' + Y(d.y) + '" r="' + (15 * u).toFixed(2) + '"/>'
-          + '<circle class="mer-pt-dot" cx="' + X(d.x) + '" cy="' + Y(d.y) + '" r="' + (5 * u).toFixed(2)
-          + '" style="stroke-width:' + (1.5 * u).toFixed(2) + '"/></g>';
+          + '<circle class="mer-pt-dot" cx="' + X(d.x) + '" cy="' + Y(d.y) + '" r="' + (3.2 * u).toFixed(2)
+          + '" style="stroke-width:' + (1 * u).toFixed(2) + '"/></g>';
       }
     }
     const curMarks = p.marks.filter((k) => k.view === state.view);
