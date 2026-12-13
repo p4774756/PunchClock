@@ -273,6 +273,8 @@ public final class QuotePanel extends JPanel {
         chartBar.add(periods);
         // 均線勾選＋精簡數值條（今高／今低、52 週高低、成交量），窄視窗自動換行
         stats.setOpaque(false);
+        // #1817：右側留白，最後一項（52週低）在 macOS 字型下不會被切到尾巴
+        stats.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 10));
         String[] maTips = {"在 K 線上疊加 5 日均線（約一週）", "在 K 線上疊加 20 日均線（約一個月）", "在 K 線上疊加 60 日均線（約一季）"};
         for (int i = 0; i < maBoxes.length; i++) {
             final int k = i;
@@ -304,6 +306,8 @@ public final class QuotePanel extends JPanel {
 
         // 三個分頁各自吃滿整個主區域高度（自選｜K 線｜指標與說明），不再上下擠壓
         mainTabs.setFont(bold);
+        // #1817：分頁鈕自己畫（深色主題下選中分頁深藍底＋青框＋亮黃字），不吃系統外觀的白底分頁
+        mainTabs.setUI(new QuoteTabsUI(QuotePalette.current()));
         mainTabs.addTab(TAB_LIST, list);
         mainTabs.setToolTipTextAt(0, "自選清單；雙擊一檔（或按 Enter）直接看它的 K 線");
         mainTabs.addTab(TAB_CHART, withPicker(chartPicker, chartBox, main));
@@ -1083,6 +1087,8 @@ public final class QuotePanel extends JPanel {
             JLabel l = new JLabel(it[0] + " " + it[1]);
             l.setFont(UiFonts.chinesePlain(12));
             l.setForeground(CandyTheme.INK);
+            // 標籤自己也多留 2px，字寬估算略小的平台不會把尾端（例如「1,415.00」的最後一個 0）裁掉
+            l.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 2));
             l.setToolTipText(it[2]);
             stats.add(l);
         }

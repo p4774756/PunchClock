@@ -124,6 +124,78 @@ final class KLineView {
         return new double[] {lo - pad, hi + pad};
     }
 
+    /** Y 軸刻度間距的候選倍數（1、2、2.5、5 × 10^k）。 */
+    private static final double[] NICE = {1, 2, 2.5, 5, 10};
+    /** Y 軸大約分幾格（實際格數依整齊刻度而定，3～6 格）。 */
+    static final int Y_TICKS = 4;
+
+    /** 把原始間距取成整齊的刻度間距（1、2、2.5、5 × 10^k，取不小於原值的最小者）。 */
+    static double niceStep(double raw) {
+        if (!(raw > 0) || Double.isInfinite(raw)) {
+            return 1;
+        }
+        double mag = Math.pow(10, Math.floor(Math.log10(raw)));
+        for (double m : NICE) {
+            if (m * mag >= raw * (1 - 1e-9)) {
+                return m * mag;
+            }
+        }
+        return 10 * mag;
+    }
+
+    /** 把 {lo, hi} 往外取到整齊刻度：回傳 {lo', hi', step}，lo'、hi' 都是 step 的整數倍且涵蓋原區間。 */
+    static double[] niceRange(double lo, double hi) {
+        if (hi <= lo) {
+            hi = lo + Math.max(1e-6, Math.abs(lo) * 0.01);
+        }
+        double step = niceStep((hi - lo) / Y_TICKS);
+        double nlo = Math.floor(lo / step + 1e-9) * step;
+        double nhi = Math.ceil(hi / step - 1e-9) * step;
+        if (nhi <= nlo) {
+            nhi = nlo + step;
+        }
+        return new double[] {nlo, nhi, step};
+    }
+
+    /**
+     * 左右平移時固定 Y 軸（#1817）：已鎖定的區間能涵蓋目前可視區就原封不動；
+     * 只有平移到超出區間的價位時，才把「已鎖定 ∪ 目前需要」重新取整齊刻度（只會變大、不縮回）。
+     * locked 為 null（剛載入、換週期、縮放、切換均線）時依目前可視區重算。
+     *
+     * @param locked 目前鎖定的 {lo, hi, step}，可為 null
+     * @param need 目前可視區需要的 {lo, hi}
+     * @return 新的 {lo, hi, step}
+     */
+    static double[] lockRange(double[] locked, double[] need) {
+        if (locked != null && need[0] >= locked[0] && need[1] <= locked[1]) {
+            return locked;
+        }
+        double lo = locked == null ? need[0] : Math.min(locked[0], need[0]);
+        double hi = locked == null ? need[1] : Math.max(locked[1], need[1]);
+        return niceRange(lo, hi);
+    }
+
+    /** 整齊刻度上的每個價位（由高到低）。 */
+    static double[] ticks(double[] range) {
+        int n = (int) Math.round((range[1] - range[0]) / range[2]);
+        n = Math.max(1, Math.min(20, n));
+        double[] out = new double[n + 1];
+        for (int k = 0; k <= n; k++) {
+            out[k] = range[1] - range[2] * k;
+        }
+        return out;
+    }
+
+    /** 右側刻度需要的寬度（整齊刻度版）：最寬的刻度標籤＋空隙＋右邊空白＋邊框。 */
+    static int rightAxisWidth(FontMetrics fm, double[] range, int border) {
+        DecimalFormat pf = KLineChart.axisFormat(range);
+        int widest = 0;
+        for (double v : ticks(range)) {
+            widest = Math.max(widest, fm.stringWidth(pf.format(v)));
+        }
+        return widest + LABEL_GAP + RIGHT_MARGIN + Math.max(0, border);
+    }
+
     /** 可視區間的最大成交量（至少 1）。 */
     static long volumeMax(List<Candle> candles, int first, int last) {
         long vmax = 1;

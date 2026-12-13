@@ -1,5 +1,6 @@
 package com.example.plugin.quote;
 
+import com.example.plugin.ui.StateColors;
 import com.example.ui.CandyTheme;
 import com.example.ui.UiFonts;
 
@@ -50,6 +51,8 @@ public final class KLineChart extends JComponent {
     private int barDragStartX = Integer.MIN_VALUE;
     private int barDragStartEnd;
     private Runnable viewListener;
+    /** 鎖定的 Y 軸 {lo, hi, step}（#1817）：左右平移時不變；載入、換週期、縮放、切均線時清掉重算。 */
+    private double[] yLock;
     private int notifiedState = -1;
     /** 均線（#1690）：MA5／MA20／MA60，顏色在白底上對比都 ≥ 4.5。 */
     static final Color[] MA_COLORS = {new Color(176, 84, 0), new Color(0, 90, 190), new Color(130, 0, 150)};
@@ -246,6 +249,7 @@ public final class KLineChart extends JComponent {
         visibleReq = newV;
         end = newEnd;
         curVisible = newV;
+        yLock = null;
         fireView();
     }
 
@@ -266,6 +270,7 @@ public final class KLineChart extends JComponent {
         visibleReq = candles.size();
         end = 0;
         curVisible = visibleReq;
+        yLock = null;
         fireView();
     }
 
@@ -277,6 +282,7 @@ public final class KLineChart extends JComponent {
     }
 
     private void resetView() {
+        yLock = null;
         visibleReq = 0;
         end = 0;
         curVisible = 0;
@@ -299,6 +305,7 @@ public final class KLineChart extends JComponent {
     void setMaVisible(int i, boolean on) {
         if (i >= 0 && i < maOn.length && maOn[i] != on) {
             maOn[i] = on;
+            yLock = null;
             repaint();
         }
     }
@@ -351,7 +358,18 @@ public final class KLineChart extends JComponent {
         visibleReq = KLineView.clampVisible(visible, n);
         end = KLineView.clampEnd(endOffset, visibleReq, n);
         curVisible = visibleReq;
+        yLock = null;
         fireView();
+    }
+
+    /** 測試用：模擬左右拖曳平移到指定的右側偏移（不重算 Y 軸）。 */
+    void panToForTest(int endOffset) {
+        setEnd(KLineView.clampEnd(endOffset, visibleCount(), candles.size()));
+    }
+
+    /** 測試用：目前 Y 軸 {lo, hi, step}（需先繪製過）。 */
+    double[] yRangeForTest() {
+        return yLock == null ? null : yLock.clone();
     }
 
     /** 測試用：x 座標對應到的那根 K 棒索引（需先繪製過）。 */
@@ -418,13 +436,15 @@ public final class KLineChart extends JComponent {
             curVisible = visible;
             first = n - end - visible;
             last = first + visible - 1;
-            range = KLineView.priceRange(candles, ma, maOn, first, last);
-            int need = KLineView.rightAxisWidth(sm, range[0], range[1], border);
+            // #1817：Y 軸鎖定成整齊刻度，左右平移只要價位還在區間內就完全不動
+            range = KLineView.lockRange(yLock, KLineView.priceRange(candles, ma, maOn, first, last));
+            int need = KLineView.rightAxisWidth(sm, range, border);
             if (need <= rightAxis) {
                 break;
             }
             rightAxis = need;
         }
+        yLock = range;
         int state = (visible > Math.min(KLineView.MIN_VISIBLE, n) ? 1 : 0) | (visible < n ? 2 : 0);
         if (state != notifiedState) {
             notifiedState = state;
@@ -463,24 +483,26 @@ public final class KLineChart extends JComponent {
         int priceBottom = h - volH - 26;
         int volTop = priceBottom + 8;
         int volBottom = h - 20;
-        // Y 軸只看可視區間（含顯示中的均線），放大近期不會被多年前的極值壓扁
+        // Y 軸：縮放時依可視區間（含顯示中的均線）取整齊刻度，放大近期不會被多年前的極值壓扁；平移時固定（#1817）
         double lo = range[0];
         double hi = range[1];
         long vmax = KLineView.volumeMax(candles, first, last);
         // 格線與右側價格刻度
         g.setFont(small);
-        DecimalFormat pf = priceFormat(hi);
-        for (int k = 0; k <= 4; k++) {
-            int y = priceTop + (priceBottom - priceTop) * k / 4;
-            g.setColor(GRID);
+        DecimalFormat pf = axisFormat(range);
+        Color axisInk = StateColors.ensureContrast(CandyTheme.MUTED, getBackground(), StateColors.MIN_CONTRAST);
+        // 深色底用核心的深灰格線，白色格線在黑底上太刺眼（#1817）
+        Color grid = gridColor(getBackground());
+        for (double val : KLineView.ticks(range)) {
+            int y = y(val, hi, lo, priceTop, priceBottom);
+            g.setColor(grid);
             g.drawLine(LEFT, y, plotRight(), y);
-            double val = hi - (hi - lo) * k / 4;
-            g.setColor(CandyTheme.MUTED);
+            g.setColor(axisInk);
             String lab = pf.format(val);
             int lx = Math.min(plotRight() + KLineView.LABEL_GAP, getWidth() - border - KLineView.RIGHT_MARGIN - sm.stringWidth(lab));
             g.drawString(lab, lx, y + sm.getAscent() / 2 - 1);
         }
-        g.setColor(GRID);
+        g.setColor(grid);
         g.drawLine(LEFT, volBottom, plotRight(), volBottom);
         g.setColor(CandyTheme.EDGE);
         g.drawRect(LEFT - 1, priceTop - 1, w + 1, priceBottom - priceTop + 2);
@@ -488,7 +510,7 @@ public final class KLineChart extends JComponent {
         DateTimeFormatter df = period == Candles.Period.DAY ? DateTimeFormatter.ofPattern("MM/dd")
                 : DateTimeFormatter.ofPattern("yyyy/MM");
         int lastLabelX = -1000;
-        g.setColor(CandyTheme.MUTED);
+        g.setColor(axisInk);
         for (int i = first; i <= last; i++) {
             int x = LEFT + (int) Math.round((i - first) * slot);
             if (x - lastLabelX >= 80) {
@@ -555,7 +577,7 @@ public final class KLineChart extends JComponent {
         // 放大時的位置指示條
         if (visible < n) {
             int[] th = KLineView.thumb(w, first, visible, n);
-            g.setColor(GRID);
+            g.setColor(grid);
             g.fillRect(LEFT, h - 6, w, KLineView.BAR_HEIGHT);
             g.setColor(CandyTheme.MUTED);
             g.fillRect(LEFT + th[0], h - 6, th[1], KLineView.BAR_HEIGHT);
@@ -599,6 +621,28 @@ public final class KLineChart extends JComponent {
 
     private static int y(double v, double hi, double lo, int top, int bottom) {
         return top + (int) Math.round((hi - v) / (hi - lo) * (bottom - top));
+    }
+
+    /** 格線顏色：深色底用核心深灰格線，淺色底沿用淡灰。 */
+    static Color gridColor(Color bg) {
+        return bg != null && StateColors.luminance(bg) < 0.179 ? new Color(0x2D, 0x37, 0x48) : GRID;
+    }
+
+    /** 整齊刻度的標籤格式：小數位數剛好表達刻度間距（例如間距 2.5 顯示一位、50 不顯示小數）。 */
+    static DecimalFormat axisFormat(double[] range) {
+        double step = range.length > 2 ? range[2] : 1;
+        int d = 0;
+        while (d < 4 && Math.abs(step * Math.pow(10, d) - Math.rint(step * Math.pow(10, d))) > 1e-6) {
+            d++;
+        }
+        StringBuilder p = new StringBuilder("#,##0");
+        if (d > 0) {
+            p.append('.');
+            for (int i = 0; i < d; i++) {
+                p.append('0');
+            }
+        }
+        return new DecimalFormat(p.toString());
     }
 
     static DecimalFormat priceFormat(double magnitude) {

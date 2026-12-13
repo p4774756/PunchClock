@@ -31,16 +31,70 @@ import java.awt.RenderingHints;
 final class DiffView extends JPanel {
 
     static final String EMPTY_TEXT = "點選檔案查看差異";
-    static final Color ADD_BG = new Color(0xDD, 0xF7, 0xDD);
-    static final Color DEL_BG = new Color(0xFC, 0xDE, 0xDE);
-    static final Color HUNK_BG = new Color(0xEC, 0xEE, 0xF6);
-    static final Color HUNK_FG = new Color(0x55, 0x5E, 0x80);
-    static final Color META_FG = new Color(0x60, 0x60, 0x60);
-    static final Color NOTE_FG = new Color(0x70, 0x50, 0x00);
-    static final Color GUTTER_BG = new Color(0xF2, 0xF2, 0xF2);
-    static final Color GUTTER_FG = new Color(0x70, 0x70, 0x70);
-    static final Color ADD_MARK = new Color(0x2E, 0x8B, 0x2E);
-    static final Color DEL_MARK = new Color(0xC0, 0x30, 0x30);
+
+    /**
+     * 差異檢視配色（#1817）：淺色主題沿用原本的淡紅／淡綠；BBS 深黑改成深底＋柔和深紅／深綠底＋亮字，
+     * 行號槽也是深灰底（原本白底黑字在黑色主題裡很刺眼）。
+     */
+    static final class Palette {
+        final Color addBg;
+        final Color delBg;
+        final Color hunkBg;
+        final Color hunkFg;
+        final Color metaFg;
+        final Color noteFg;
+        final Color gutterBg;
+        final Color gutterFg;
+        final Color addMark;
+        final Color delMark;
+        final Color text;
+
+        private Palette(boolean dark) {
+            if (dark) {
+                addBg = new Color(0x12, 0x33, 0x1E);
+                delBg = new Color(0x3D, 0x16, 0x1A);
+                hunkBg = new Color(0x14, 0x24, 0x3B);
+                hunkFg = new Color(0x7D, 0xD3, 0xFC);
+                metaFg = new Color(0xA8, 0xB4, 0xC4);
+                noteFg = new Color(0xF5, 0xE0, 0x50);
+                gutterBg = new Color(0x16, 0x1D, 0x29);
+                gutterFg = new Color(0x8F, 0x9E, 0xB3);
+                addMark = new Color(0x4A, 0xDE, 0x80);
+                delMark = new Color(0xF8, 0x71, 0x71);
+                text = new Color(0xF1, 0xF5, 0xF9);
+            } else {
+                addBg = new Color(0xDD, 0xF7, 0xDD);
+                delBg = new Color(0xFC, 0xDE, 0xDE);
+                hunkBg = new Color(0xEC, 0xEE, 0xF6);
+                hunkFg = new Color(0x55, 0x5E, 0x80);
+                metaFg = new Color(0x60, 0x60, 0x60);
+                noteFg = new Color(0x70, 0x50, 0x00);
+                gutterBg = new Color(0xF2, 0xF2, 0xF2);
+                gutterFg = new Color(0x66, 0x66, 0x66);
+                addMark = new Color(0x2E, 0x8B, 0x2E);
+                delMark = new Color(0xC0, 0x30, 0x30);
+                text = Color.BLACK;
+            }
+        }
+
+        static Palette of(boolean dark) {
+            return new Palette(dark);
+        }
+    }
+
+    /** 目前主題是否深色（看核心的輸入框底色，與外掛 API PluginTheme 的分界一致）。 */
+    static final boolean DARK = StateColors.luminance(CandyTheme.FIELD) < 0.179;
+    static final Palette COLORS = Palette.of(DARK);
+    static final Color ADD_BG = COLORS.addBg;
+    static final Color DEL_BG = COLORS.delBg;
+    static final Color HUNK_BG = COLORS.hunkBg;
+    static final Color HUNK_FG = COLORS.hunkFg;
+    static final Color META_FG = COLORS.metaFg;
+    static final Color NOTE_FG = COLORS.noteFg;
+    static final Color GUTTER_BG = COLORS.gutterBg;
+    static final Color GUTTER_FG = COLORS.gutterFg;
+    static final Color ADD_MARK = COLORS.addMark;
+    static final Color DEL_MARK = COLORS.delMark;
 
     private final JLabel title = new JLabel(EMPTY_TEXT);
     private final DefaultListModel<GitDiff.Line> model = new DefaultListModel<>();
@@ -196,7 +250,7 @@ final class DiffView extends JPanel {
                 case NOTE:
                     return NOTE_FG;
                 default:
-                    return CandyTheme.INK;
+                    return COLORS.text;
             }
         }
 
