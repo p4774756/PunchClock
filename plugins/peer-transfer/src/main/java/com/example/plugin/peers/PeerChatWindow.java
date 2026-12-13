@@ -14,7 +14,6 @@ import com.example.ui.WindowShake;
 
 import com.example.ChatProtocol;
 import com.example.PeerFileRules;
-import com.example.PeerGraffiti;
 
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
@@ -119,7 +118,6 @@ public class PeerChatWindow extends JFrame {
     private final JPopupMenu inputPopup;
     private final JButton sendButton;
     private final JButton attachButton;
-    private final JButton graffitiButton;
     private final JButton clearImageButton;
     private final JButton clearFilesButton;
     private final JPanel imageThumbs;
@@ -261,7 +259,6 @@ public class PeerChatWindow extends JFrame {
         this.input = composeParts.input;
         this.inputPopup = createInputPopup();
         this.attachButton = composeParts.attachButton;
-        this.graffitiButton = composeParts.graffitiButton;
         this.sendButton = composeParts.sendButton;
         composeParts.wire(this);
         JPanel compose = composeParts.compose;
@@ -417,7 +414,6 @@ public class PeerChatWindow extends JFrame {
         boolean extras = canType && !textOnly;
         boolean canClear = interactionEnabled && !readOnly && !textOnly;
         attachButton.setEnabled(extras && !fileBusy);
-        graffitiButton.setEnabled(extras && !sending);
         clearImageButton.setEnabled(canClear && !attachedImages.isEmpty());
         clearFilesButton.setEnabled(canClear && !pendingFiles.isEmpty());
     }
@@ -635,26 +631,6 @@ public class PeerChatWindow extends JFrame {
         } catch (UnsupportedFlavorException | IOException | RuntimeException ignored) {
             return null;
         }
-    }
-
-    private void openGraffitiBoard() {
-        if (!canCompose() || sending || !host.canSend(peerId)) {
-            return;
-        }
-        PeerGraffitiDialog.showModal(this, (mode, imageEncoded) -> {
-            if (imageEncoded == null || imageEncoded.isBlank()) {
-                return;
-            }
-            String text = PeerGraffiti.messageText(mode);
-            sending = true;
-            refreshEnabled();
-            host.chatFocused(this);
-            host.sendMessage(peerId, text, imageEncoded, ok -> SwingUtilities.invokeLater(() -> {
-                sending = false;
-                refreshEnabled();
-                input.requestFocusInWindow();
-            }));
-        });
     }
 
     /** #1334 在收到的圖片上標註後，直接把標好的圖傳回去（不動輸入框裡的草稿）。 */
@@ -1220,16 +1196,13 @@ public class PeerChatWindow extends JFrame {
     private static final class ComposeAreaParts {
         final JTextArea input;
         final CandyButton attachButton;
-        final CandyButton graffitiButton;
         final CandyButton sendButton;
         final JPanel compose;
         final JLabel composeHint;
 
-        ComposeAreaParts(JTextArea input, CandyButton attachButton, CandyButton graffitiButton,
-                         CandyButton sendButton, JPanel compose, JLabel composeHint) {
+        ComposeAreaParts(JTextArea input, CandyButton attachButton, CandyButton sendButton, JPanel compose, JLabel composeHint) {
             this.input = input;
             this.attachButton = attachButton;
-            this.graffitiButton = graffitiButton;
             this.sendButton = sendButton;
             this.compose = compose;
             this.composeHint = composeHint;
@@ -1237,7 +1210,6 @@ public class PeerChatWindow extends JFrame {
 
         void wire(PeerChatWindow window) {
             attachButton.addActionListener(e -> window.chooseAttach());
-            graffitiButton.addActionListener(e -> window.openGraffitiBoard());
             sendButton.addActionListener(e -> window.send());
             window.bindInputKeys();
         }
@@ -1306,16 +1278,12 @@ public class PeerChatWindow extends JFrame {
             CandyButton attachButton = new CandyButton("附加", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
             attachButton.setFont(plain);
             attachButton.setToolTipText("選檔案、資料夾或圖片（可多選）。純圖片會跟文字一起送出；其餘先列在這裡，按傳送才送出");
-            CandyButton graffitiButton = new CandyButton("塗鴉", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
-            graffitiButton.setFont(plain);
-            graffitiButton.setToolTipText("開啟迷你畫板，手繪塗鴉送出");
             CandyButton sendButton = new CandyButton("傳送", CandyButton.Variant.PRIMARY, CandyButton.Size.SMALL);
             sendButton.setFont(bold);
             JPanel composeActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
             composeActions.setOpaque(false);
             if (!textOnly) {
                 composeActions.add(attachButton);
-                composeActions.add(graffitiButton);
             }
             composeActions.add(sendButton);
 
@@ -1344,7 +1312,7 @@ public class PeerChatWindow extends JFrame {
             composeHint.setBorder(new EmptyBorder(2, 12, 6, 12));
             composeHint.setToolTipText(hintText);
             composeHint.putClientProperty("punchclock.composeHint", Boolean.TRUE);
-            return new ComposeAreaParts(input, attachButton, graffitiButton, sendButton, compose, composeHint);
+            return new ComposeAreaParts(input, attachButton, sendButton, compose, composeHint);
         }
     }
 
