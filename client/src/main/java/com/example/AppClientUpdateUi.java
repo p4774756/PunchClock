@@ -14,6 +14,7 @@ import com.example.service.UpdateNotice;
 import com.example.service.TransferCancel;
 import com.example.service.TransferIo;
 import com.example.ui.NightTheme;
+import com.example.ui.UiTheme;
 import com.example.ui.TransferProgressDialog;
 import com.example.ui.UiFonts;
 
@@ -486,7 +487,7 @@ final class AppClientUpdateUi {
         showOfferedUpdate();
         if (app.serverRefs.updateStatusTitle != null) {
           app.serverRefs.updateStatusTitle.setText("檢查失敗");
-          app.serverRefs.updateStatusTitle.setForeground(NightTheme.PINK);
+          app.serverRefs.updateStatusTitle.setForeground(updateErrorColor());
         }
         refreshUpdateButtons();
         return;
@@ -535,10 +536,10 @@ final class AppClientUpdateUi {
         showOfferedUpdate();
         if (app.serverRefs.updateStatusTitle != null) {
           app.serverRefs.updateStatusTitle.setText("檢查失敗");
-          app.serverRefs.updateStatusTitle.setForeground(NightTheme.PINK);
+          app.serverRefs.updateStatusTitle.setForeground(updateErrorColor());
         }
       } else {
-        showUpdateText("檢查失敗", error, NightTheme.PINK);
+        showUpdateText("檢查失敗", error, updateErrorColor());
       }
       refreshUpdateButtons();
       return;
@@ -571,6 +572,37 @@ final class AppClientUpdateUi {
     refreshUpdateButtons();
   }
 
+
+  /**
+   * 「設定 → 版本」狀態文字顏色（v4.4.51）：BBS 深黑主題下 NightTheme.PINK 是深藍 #0038A8，配近黑底只有約 2:1 看不清，
+   * 改用主題的高對比亮色；經典灰底維持原本深色。兩種主題對比都 ≥ 4.5。
+   */
+  static Color updateAvailableColor(boolean bbs) {
+    return bbs ? UiTheme.BBS_CYAN : new Color(0, 0, 128);
+  }
+
+  static Color updateAvailableColor() {
+    return updateAvailableColor(UiTheme.bbs());
+  }
+
+  /** 「已是最新版本」：BBS 亮綠；經典灰底原本的亮綠 #22C55E 配灰底只有約 1.3:1，改深綠。 */
+  static Color updateOkColor(boolean bbs) {
+    return bbs ? UiTheme.BBS_GREEN : new Color(0x14, 0x52, 0x1F);
+  }
+
+  static Color updateOkColor() {
+    return updateOkColor(UiTheme.bbs());
+  }
+
+  /** 「檢查失敗」：BBS 亮紅；經典灰底維持深藍。 */
+  static Color updateErrorColor(boolean bbs) {
+    return bbs ? new Color(0xFF, 0x6B, 0x6B) : new Color(0, 0, 128);
+  }
+
+  static Color updateErrorColor() {
+    return updateErrorColor(UiTheme.bbs());
+  }
+
   void showUpdateUnchecked() {
     // 版本號已在卡片第一行；沒東西可說就不顯示說明框（#1368）。
     showUpdateText("尚未檢查更新", "", NightTheme.MUTED);
@@ -579,7 +611,7 @@ final class AppClientUpdateUi {
 
   void showUpToDate(boolean announce) {
     String pluginNote = pluginUpdateNote();
-    showUpdateText("已是最新版本", pluginNote, new Color(34, 197, 94));
+    showUpdateText("已是最新版本", pluginNote, updateOkColor());
     refreshLastCheckLabel();
     if (announce) {
       app.appendLog("[更新] 已是最新版本，目前 " + AppVersion.displayLabel());
@@ -602,7 +634,7 @@ final class AppClientUpdateUi {
     if (ClientUpdateInstaller.runningJar() == null) {
       detail.append("\n\n目前不是以 jar 啟動，更新後會改執行下載的程式。");
     }
-    showUpdateText("有可用的更新", detail.toString(), NightTheme.PINK);
+    showUpdateText("有可用的更新", detail.toString(), updateAvailableColor());
   }
 
   /** 接在「上次檢查」後面的短來源：「 · 透過 GitHub」「 · 透過雲端」。 */
@@ -687,7 +719,7 @@ final class AppClientUpdateUi {
         return;
       }
       app.serverRefs.updateStatusTitle.setText(title);
-      app.serverRefs.updateStatusTitle.setForeground(NightTheme.PINK);
+      app.serverRefs.updateStatusTitle.setForeground(updateAvailableColor());
     };
     if (SwingUtilities.isEventDispatchThread()) {
       show.run();
