@@ -1,6 +1,5 @@
 package com.example.plugin.schedule;
 
-import com.example.plugin.PluginTheme;
 import com.example.ui.UiFonts;
 
 import javax.swing.BorderFactory;
@@ -9,6 +8,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.SwingConstants;
+import javax.swing.UIManager;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -46,7 +46,10 @@ final class MiniCalendarPopup extends JPopupMenu {
     private final JButton prevButton;
     private final JButton nextButton;
 
-    /** 顏色全從目前主題（plugin-api 的 {@link PluginTheme}）推出來，不碰核心內部類別。 */
+    /**
+     * 顏色全從目前的 Swing 主題（核心裝好主題後 UIManager 就是核心配色）推出來，
+     * 不引用核心內部類別，也不需要較新的 plugin-api，舊版主程式照樣能載入。
+     */
     private static final class Palette {
         final Color background;
         final Color field;
@@ -57,15 +60,20 @@ final class MiniCalendarPopup extends JPopupMenu {
         final Color selectedFill;
         final Color selectedInk;
 
-        Palette(PluginTheme t) {
-            background = t.background();
-            field = t.fieldBackground();
-            ink = t.foreground();
-            muted = t.secondaryForeground();
-            edge = mix(t.foreground(), t.background(), 0.35f);
-            hover = mix(t.selectionBackground(), t.fieldBackground(), 0.45f);
-            selectedFill = t.selectionBackground();
-            selectedInk = t.selectionForeground();
+        Palette() {
+            background = color("Panel.background", Color.LIGHT_GRAY);
+            field = color("TextField.background", Color.WHITE);
+            ink = color("Label.foreground", Color.BLACK);
+            muted = mix(ink, background, 0.35f);
+            edge = mix(ink, background, 0.35f);
+            selectedFill = color("Table.selectionBackground", new Color(0, 0, 128));
+            selectedInk = color("Table.selectionForeground", Color.WHITE);
+            hover = mix(selectedFill, field, 0.45f);
+        }
+
+        private static Color color(String key, Color fallback) {
+            Color c = UIManager.getColor(key);
+            return c == null ? fallback : new Color(c.getRGB(), true);
         }
 
         static Color mix(Color a, Color b, float t) {
@@ -77,11 +85,7 @@ final class MiniCalendarPopup extends JPopupMenu {
     }
 
     MiniCalendarPopup(LocalDate selected, LocalDate today, Consumer<LocalDate> onPick) {
-        this(selected, today, onPick, PluginTheme.fromUIManager());
-    }
-
-    MiniCalendarPopup(LocalDate selected, LocalDate today, Consumer<LocalDate> onPick, PluginTheme theme) {
-        this.palette = new Palette(theme);
+        this.palette = new Palette();
         this.prevButton = navButton("\u25C0", "上個月", palette);
         this.nextButton = navButton("\u25B6", "下個月", palette);
         this.today = today == null ? LocalDate.now() : today;
