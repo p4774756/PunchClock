@@ -84,7 +84,7 @@ public class Issue894AlbumBubbleTest {
         } finally {
             g.dispose();
         }
-        Color panel = new Color(248, 248, 244);
+        Color panel = HomeBoard.panelColor(com.example.ui.UiTheme.bbs());
         int outside = 0;
         // 影子會往右下偏 1–2px，其餘面板色不該跑出圓角矩形（沒有尖角尾巴）。
         for (int y = 0; y < img.getHeight(); y++) {

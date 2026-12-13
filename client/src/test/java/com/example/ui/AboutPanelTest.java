@@ -66,7 +66,11 @@ public class AboutPanelTest {
             List<String> all = new ArrayList<>();
             texts(refs.aboutPanel, all);
             String joined = String.join("\n", all);
-            assertTrue(joined, joined.contains("SysHelper，辦公室工具箱：需要什麼功能就裝什麼外掛，不用就移除"));
+            // 「關於開發者」：不再放 App 名稱、版本與工具箱說明
+            assertFalse(joined, joined.contains("辦公室工具箱"));
+            assertFalse(joined, joined.contains("SysHelper"));
+            assertFalse(joined, joined.matches("(?s).*v\\d+\\.\\d+\\.\\d+.*"));
+            assertTrue(joined, joined.contains(AboutPanel.DEFAULT_ABOUT_TEXT));
             assertTrue(joined, joined.contains("p4774756@gmail.com"));
             assertTrue(joined, joined.contains("作者：p4774756"));
             assertFalse("#1723 已移除中間說明段落", joined.contains("主程式只帶連線"));
@@ -108,25 +112,60 @@ public class AboutPanelTest {
     }
 
     @Test
-    public void photoFrameCollapsesCleanlyBeforeServerPhoto() throws Exception {
+    public void photoOnLeftTextOnRightWithoutBigEmptyArea() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             AboutPanel about = new AboutPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13), s -> { });
             int w = 520;
             about.setSize(w, about.getPreferredSize().height);
             layout(about);
-            JLabel name = findLabel(about, "SysHelper  v");
-            assertNotNull(name);
-            int beforeX = SwingUtilities.convertPoint(name.getParent(), name.getLocation(), about).x;
+            JLabel author = findLabel(about, "作者：");
+            assertNotNull(author);
+            int beforeX = SwingUtilities.convertPoint(author.getParent(), author.getLocation(), about).x;
             int beforeH = about.getPreferredSize().height;
 
             about.setPhoto(new BufferedImage(300, 400, BufferedImage.TYPE_INT_RGB));
             about.setSize(w, about.getPreferredSize().height);
             layout(about);
-            int afterX = SwingUtilities.convertPoint(name.getParent(), name.getLocation(), about).x;
-            // 沒照片時文字靠左，不會留下空白照片框；有照片後文字往右讓出照片寬度
+            int afterX = SwingUtilities.convertPoint(author.getParent(), author.getLocation(), about).x;
+            // 沒照片時文字靠左，不會留下空白照片框；有照片後文字在照片右側
             assertTrue("before=" + beforeX, beforeX < AboutPanel.PHOTO_W / 2);
             assertTrue("before=" + beforeX + " after=" + afterX, afterX >= beforeX + AboutPanel.PHOTO_W);
             assertTrue("有照片時上排至少要有照片高度", about.getPreferredSize().height >= beforeH);
+            // 左圖右文：整塊高度就是照片高度（文字比照片矮），照片下方沒有額外的大片空白
+            assertTrue("height=" + about.getPreferredSize().height,
+                    about.getPreferredSize().height <= AboutPanel.PHOTO_H + 4);
+            // 照片、作者、信箱、按鈕都在照片右側的同一排高度範圍內
+            java.awt.Rectangle photo = SwingUtilities.convertRectangle(
+                    about.photoLabel().getParent(), about.photoLabel().getBounds(), about);
+            for (AbstractButton b : buttons(about, new ArrayList<>())) {
+                java.awt.Rectangle r = SwingUtilities.convertRectangle(b.getParent(), b.getBounds(), about);
+                assertTrue("button right of photo " + r + " vs " + photo, r.x >= photo.x + photo.width);
+                assertTrue("button within photo height " + r + " vs " + photo, r.y + r.height <= photo.y + photo.height);
+            }
+        });
+    }
+
+    /** 截圖：設定 → 關於（左圖右文）。只在設定 -Dpc.about.shot=檔名 時輸出。 */
+    @Test
+    public void aboutShot() throws Exception {
+        String out = System.getProperty("pc.about.shot");
+        org.junit.Assume.assumeTrue(out != null && !out.isBlank());
+        BufferedImage photo = ImageIO.read(Paths.get("../server/src/main/resources/home-photo/oki-portrait-me.jpg").toFile());
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                int w = ShellDimensions.DEFAULT_WIDTH;
+                Issue1368SettingsShotsTest.Shot s = Issue1368SettingsShotsTest.settings(w, 460);
+                s.refs.aboutPanel.setPhoto(photo, false);
+                s.refs.aboutPanel.setAboutText("喜歡研究跟修復人體 (:3[___]=");
+                s.tabs.setSelectedIndex(PanelFactory.SETTINGS_ABOUT_TAB);
+                // 跟 App 一樣套夜間主題（文字色、按鈕），截圖才是使用者實際看到的樣子
+                NightTheme.apply(s.tabs);
+                Issue1368SettingsShotsTest.settle(s.tabs);
+                BufferedImage img = WindowChrome.renderOffscreen(s.tabs, w, 460, ClassicBevel.FACE);
+                ImageIO.write(img, "png", new java.io.File(out));
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
         });
     }
 

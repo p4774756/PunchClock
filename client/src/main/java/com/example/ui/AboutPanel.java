@@ -1,7 +1,5 @@
 package com.example.ui;
 
-import com.example.AppVersion;
-
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.ImageIcon;
@@ -20,16 +18,14 @@ import java.awt.image.BufferedImage;
 import java.util.function.Consumer;
 
 /**
- * 「設定 → 關於」（#1494）：SysHelper 是辦公室工具箱、核心加可抽換外掛的簡單說明，
- * 作者資訊與網站／GitHub 連結（交給系統瀏覽器開）。照片跟網站首頁同一張：一開始不放照片，
- * 由 {@code AppAboutUi} 在背景向伺服器讀站長設定的照片，讀到才顯示照片框；讀不到（離線等）就只有文字。
+ * 「設定 → 關於」：「關於開發者」左圖右文排版（照片在左，自介、作者、信箱與網站／GitHub 按鈕在右）。
+ * 不再放 App 名稱、版本與工具箱說明（版本在「設定 → 版本」看）。照片跟網站首頁同一張：一開始不放照片，
+ * 由 {@code AppAboutUi} 在背景向伺服器讀站長設定的照片，讀到才顯示照片框；讀不到（離線等）就只有文字靠左。
  *
  * <p>屬於核心，不依賴任何外掛；沒有網路也能完整顯示。文案維持辦公室低調：不提打卡或出勤。
  */
 public final class AboutPanel extends JPanel {
 
-    public static final String PRODUCT_NAME = "SysHelper";
-    public static final String TAGLINE = "SysHelper，辦公室工具箱：需要什麼功能就裝什麼外掛，不用就移除";
     public static final String AUTHOR = "p4774756";
     /** 「關於我」介紹文字的內建預設，跟網站首頁的預設同一句；站長在主控台改了，連得上伺服器時會換成站長設定的。 */
     public static final String DEFAULT_ABOUT_TEXT = "東海資工系畢業，軟韌體工程師，擅長推拿拔罐。";
@@ -47,7 +43,7 @@ public final class AboutPanel extends JPanel {
     private final CompactShellPanels.WrappingLabel aboutText;
 
     public AboutPanel(Font mainFont, Font boldFont, Consumer<String> openLink) {
-        super(new BorderLayout(0, 10));
+        super(new BorderLayout(14, 0));
         this.openLink = openLink == null ? url -> { } : openLink;
         setOpaque(false);
         setAlignmentX(LEFT_ALIGNMENT);
@@ -59,26 +55,6 @@ public final class AboutPanel extends JPanel {
         photoLabel.setToolTipText("跟網站首頁同一張照片");
         // 還沒讀到伺服器的照片前不放任何預設圖，照片框整個收起來，文字直接靠左
         photoLabel.setVisible(false);
-
-        JLabel name = new JLabel(PRODUCT_NAME + "  v" + AppVersion.VERSION);
-        name.setFont(UiFonts.chineseBold(16));
-        name.setAlignmentX(LEFT_ALIGNMENT);
-
-        CompactShellPanels.WrappingLabel tagline = new CompactShellPanels.WrappingLabel(TAGLINE).trackWidth();
-        tagline.setFont(mainFont);
-        tagline.setAlignmentX(LEFT_ALIGNMENT);
-
-        JPanel intro = new JPanel();
-        intro.setOpaque(false);
-        intro.setLayout(new BoxLayout(intro, BoxLayout.Y_AXIS));
-        intro.add(name);
-        intro.add(Box.createVerticalStrut(6));
-        intro.add(tagline);
-
-        JPanel top = new JPanel(new BorderLayout(12, 0));
-        top.setOpaque(false);
-        top.add(photoLabel, BorderLayout.WEST);
-        top.add(intro, BorderLayout.CENTER);
 
         JLabel author = new JLabel("作者：" + AUTHOR);
         author.setFont(boldFont);
@@ -113,11 +89,18 @@ public final class AboutPanel extends JPanel {
         info.add(author);
         info.add(Box.createVerticalStrut(2));
         info.add(email);
-        info.add(Box.createVerticalStrut(8));
+        info.add(Box.createVerticalStrut(10));
         info.add(links);
 
-        add(top, BorderLayout.NORTH);
-        add(info, BorderLayout.CENTER);
+        // 照片在左（有照片才佔位），右邊文字貼著上緣，不再把自介丟到照片下方留一大片空白
+        JPanel photoHolder = new JPanel(new BorderLayout());
+        photoHolder.setOpaque(false);
+        photoHolder.add(photoLabel, BorderLayout.NORTH);
+        JPanel infoHolder = new JPanel(new BorderLayout());
+        infoHolder.setOpaque(false);
+        infoHolder.add(info, BorderLayout.NORTH);
+        add(photoHolder, BorderLayout.WEST);
+        add(infoHolder, BorderLayout.CENTER);
     }
 
     /** 換「關於我」介紹文字（需在 EDT）。純文字顯示，換行保留；空白就不換，維持原本那段。 */

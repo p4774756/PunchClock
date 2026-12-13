@@ -17,7 +17,7 @@ import static org.junit.Assert.assertTrue;
 /** 首頁泡泡是純圓角矩形，沒有漫畫尖角；PNG 僅在 SHOTS_BUBBLE_TAIL_DIR / shots.bubbleTail.dir 時寫檔。 */
 public class HomeBubbleShapeReviewTest {
 
-    private static final Color PANEL = new Color(248, 248, 244, 240);
+    private static final Color PANEL = HomeBoard.panelColor(com.example.ui.UiTheme.bbs());
     private static final Color BG = new Color(36, 52, 96);
     private static final String SAMPLE = "需要幫忙就叫我吧";
 
@@ -85,7 +85,7 @@ public class HomeBubbleShapeReviewTest {
                 && Math.abs(c.getBlue() - PANEL.getBlue()) <= 24) {
             return true;
         }
-        return c.getRed() >= 215 && c.getGreen() >= 215 && c.getBlue() >= 205;
+        return !com.example.ui.UiTheme.bbs() && c.getRed() >= 215 && c.getGreen() >= 215 && c.getBlue() >= 205;
     }
 
     private static void maybeWritePng(BufferedImage buf) throws Exception {

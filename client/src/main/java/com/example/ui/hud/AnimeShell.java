@@ -286,10 +286,28 @@ public final class AnimeShell extends JPanel {
             return;
         }
         int contentCountBefore = contentTabCount();
+        // 重排會把每個分頁重新包進新的捲動窗格；先記下各分頁（用標題）的捲動位置，重排後還原，
+        // 不然在「設定 → 外掛」下載安裝完成、外掛熱載入後，清單會自動跳回最上面。
+        java.util.Map<String, Integer> scrollByTitle = new java.util.HashMap<>();
+        for (int i = 0; i < contentCountBefore; i++) {
+            java.awt.Component page = tabs.getComponentAt(i);
+            if (page instanceof javax.swing.JScrollPane) {
+                int value = ((javax.swing.JScrollPane) page).getVerticalScrollBar().getValue();
+                if (value > 0) {
+                    scrollByTitle.put(tabs.getTitleAt(i), value);
+                }
+            }
+        }
         for (int i = contentCountBefore - 1; i >= 0; i--) {
             tabs.remove(i);
         }
         pluginTabs.installInto(tabs, 0);
+        for (int i = 0; i < tabs.getTabCount(); i++) {
+            Integer saved = scrollByTitle.get(tabs.getTitleAt(i));
+            if (saved != null && tabs.getComponentAt(i) instanceof javax.swing.JScrollPane) {
+                CompactShellPanels.restoreVerticalScroll((javax.swing.JScrollPane) tabs.getComponentAt(i), 0, saved);
+            }
+        }
         if (toolsTabIndex >= 0) {
             toolsTabIndex = tabs.getTabCount() - 1;
         }

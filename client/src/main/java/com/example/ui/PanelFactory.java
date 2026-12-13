@@ -42,7 +42,7 @@ public class PanelFactory {
     /** 設定分頁的「版本」子分頁（以前叫「關於」）；版本、主程式大小與程式更新。 */
     public static final int SETTINGS_VERSION_TAB = 3;
     public static final String SETTINGS_VERSION_TITLE = "版本";
-    /** 設定分頁的「關於」子分頁（#1494）：辦公室工具箱簡介、作者與連結；屬於核心，不依賴外掛。 */
+    /** 設定分頁的「關於」子分頁（#1494）：關於開發者（作者與連結）；屬於核心，不依賴外掛。 */
     public static final int SETTINGS_ABOUT_TAB = 4;
     public static final String SETTINGS_ABOUT_TITLE = "關於";
 
@@ -263,12 +263,12 @@ public class PanelFactory {
                 settingsSection("版本與更新", boldFont, updates)));
         refs.aboutPanel = new AboutPanel(mainFont, boldFont, url -> refs.aboutLinkOpener.accept(url));
         tabs.addTab(SETTINGS_ABOUT_TITLE, settingsPage(
-                settingsSection("辦公室工具箱", boldFont, refs.aboutPanel)));
+                settingsSection("關於開發者", boldFont, refs.aboutPanel)));
         tabs.setToolTipTextAt(SETTINGS_CONNECTION_TAB, "選用：雲端連線（含分享給同事的中繼 Proxy），不設定也能用本機工具與更新");
         tabs.setToolTipTextAt(SETTINGS_APPEARANCE_TAB, "首頁插圖與進階選項");
         tabs.setToolTipTextAt(SETTINGS_PLUGINS_TAB, "開啟或隱藏各個外掛分頁");
         tabs.setToolTipTextAt(SETTINGS_VERSION_TAB, "版本、主程式大小與程式更新");
-        tabs.setToolTipTextAt(SETTINGS_ABOUT_TAB, "工具箱簡介、作者與連結");
+        tabs.setToolTipTextAt(SETTINGS_ABOUT_TAB, "關於開發者：作者與連結");
         tabs.setSelectedIndex(SETTINGS_PLUGINS_TAB);
         return tabs;
     }

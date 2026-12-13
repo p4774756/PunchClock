@@ -53,6 +53,35 @@ public final class CompactShellPanels {
         return scroll;
     }
 
+    /**
+     * 重建內容後還原垂直捲動位置（#1658 起設定頁的外掛清單、外掛熱載入後重排分頁都用）。
+     * 新版面要等 EDT 排完才有正確高度，所以分幾輪在 {@code invokeLater} 裡還原；
+     * 只用 {@code setViewPosition}，不呼叫 {@code scrollRectToVisible}，不會被拉回頂端。
+     */
+    public static void restoreVerticalScroll(JScrollPane scroll, int x, int y) {
+        restoreVerticalScroll(scroll, x, y, 3);
+    }
+
+    private static void restoreVerticalScroll(JScrollPane scroll, int x, int y, int passes) {
+        if (scroll == null || y <= 0) {
+            return;
+        }
+        javax.swing.SwingUtilities.invokeLater(() -> {
+            javax.swing.JViewport viewport = scroll.getViewport();
+            java.awt.Component view = viewport.getView();
+            if (view != null) {
+                int max = Math.max(0, view.getPreferredSize().height - viewport.getExtentSize().height);
+                int target = Math.min(y, max);
+                if (viewport.getViewPosition().y != target) {
+                    viewport.setViewPosition(new java.awt.Point(x, target));
+                }
+            }
+            if (passes > 1) {
+                restoreVerticalScroll(scroll, x, y, passes - 1);
+            }
+        });
+    }
+
     /** 內容應隨視窗高度拉長的分頁（例如系統日誌）。 */
     public static JScrollPane wrapFill(JComponent body, boolean candyBars) {
         tighten(body);
