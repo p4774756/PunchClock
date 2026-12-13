@@ -1,6 +1,6 @@
 /**
  * #1811 經絡穴位手機版（PWA）。資料直接讀 /meridian-data/acupoints.json，
- * 這份檔案就是 SysHelper 穴位外掛（plugins/acupoints）用的同一份，建置時共用、不另抄。
+ * #1839 起資料與人體圖由 server 單獨維護（public/meridian-data），桌面穴位外掛已移除。
  * 清單：搜尋（穴名／代碼／注音／經絡／主治／定位）＋依經絡或部位篩選；
  * 詳細：網址 #/代碼，含定位、主治、人體圖標點、同經穴位、上一個／下一個。
  */
@@ -42,7 +42,23 @@ export function codesForFilter(data, mode, key) {
 export function filterPoints(data, opts) {
   const o = opts || {};
   const codes = codesForFilter(data, o.mode, o.key);
-  return (data.points || []).filter((p) => (!codes || codes.has(p.code)) && matchesQuery(p, o.query));
+  const pts = (data.points || []).filter((p) => (!codes || codes.has(p.code)) && matchesQuery(p, o.query));
+  if (o.mode === 'region' && o.key) {
+    // #1839 依部位：照講義「陸、基準穴」的部位內順序（acupoints.json regions[].codes），不照經絡順序
+    const order = regionOrder(data, o.key);
+    const rank = new Map(order.map((c, i) => [c, i]));
+    pts.sort((a, b) => rank.get(a.code) - rank.get(b.code));
+  }
+  return pts;
+}
+
+/** #1839 某部位的穴位代碼，依講義順序（codes 再接 extraCodes，去重）。 */
+export function regionOrder(data, regionId) {
+  const r = (data.regions || []).find((x) => x.id === regionId);
+  if (!r) return [];
+  const out = [];
+  for (const c of [].concat(r.codes || [], r.extraCodes || [])) if (out.indexOf(c) === -1) out.push(c);
+  return out;
 }
 
 /** 把標點依人體圖分組，保持資料裡的順序。 */
@@ -76,7 +92,7 @@ export function esc(s) {
 }
 
 /** 兩側對稱的人體圖：左右各一個標點，路線要左連左、右連右。 */
-export const BILATERAL_VIEWS = ['front', 'back', 'low-back', 'head-front', 'head-back'];
+export const BILATERAL_VIEWS = ['front', 'back', 'low-back', 'head-front', 'head-back', 'chest-front', 'abdomen-front', 'upper-back'];
 
 /** 依循行方向排序：十二經與任督脈的穴位編號由小到大就是氣血流向（資料裡任脈是倒著列的）。 */
 export function orderedCodes(codes) {
@@ -194,12 +210,16 @@ export function jumpValue(data, opts) {
 /**
  * 換穴位時要看哪張圖：使用者偏好的視角有標點就留在原視角；
  * 其次（#1837 依部位時）用這個部位預設特寫組裡、這個穴位有標點的第一張；都沒有才用這個穴位的第一張。
+ * #1839 依部位時特寫優先：偏好視角只有在它本身就是這個部位的特寫之一時才沿用，否則一律先開特寫。
  */
 export function pickView(groups, preferred, preferViews) {
   if (!groups || !groups.length) return null;
-  return groups.find((g) => g.view === preferred)
-    || (preferViews && preferViews.length ? groups.find((g) => preferViews.indexOf(g.view) !== -1) : null)
-    || groups[0];
+  const has = (v) => groups.find((g) => g.view === v);
+  if (preferViews && preferViews.length) {
+    const close = groups.filter((g) => preferViews.indexOf(g.view) !== -1);
+    if (close.length) return close.find((g) => g.view === preferred) || close[0];
+  }
+  return has(preferred) || groups[0];
 }
 
 /** #1837 依部位瀏覽時這個部位的預設特寫組（acupoints.json 的 regionSets → sets）；沒有就空陣列。 */

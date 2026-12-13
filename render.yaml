@@ -12,8 +12,6 @@ services:
         - server/**
         - shared/**
         - pom.xml
-        # #1811 經絡手機版共用穴位外掛的資料（Render 後台 Build Filters 也要加這條，資料改了才會重新部署）
-        - plugins/acupoints/src/main/resources/**
     plan: free
     healthCheckPath: /ping
     envVars:

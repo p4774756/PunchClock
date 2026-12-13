@@ -117,17 +117,6 @@
                     <include>server-build.properties</include>
                 </includes>
             </resource>
-            <!-- #1811 經絡手機版直接共用 SysHelper 穴位外掛的資料與人體圖（同一份檔案，不另抄）；
-                 server/Dockerfile 也要 COPY 這個資料夾。 -->
-            <resource>
-                <directory>${project.basedir}/../plugins/acupoints/src/main/resources/com/example/plugin/acupoints</directory>
-                <targetPath>public/meridian-data</targetPath>
-                <filtering>false</filtering>
-                <includes>
-                    <include>acupoints.json</include>
-                    <include>figure-*.jpg</include>
-                </includes>
-            </resource>
         </resources>
         <plugins>
             <plugin>

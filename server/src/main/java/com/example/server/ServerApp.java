@@ -158,7 +158,7 @@ public final class ServerApp {
                 sf.location = Location.CLASSPATH;
                 applyStaticCache(sf, STATIC_JS_CSS_REVALIDATE);
             });
-            /* #1811 經絡手機版：穴位資料與人體圖，建置時直接取自 plugins/acupoints（server/pom.xml）。 */
+            /* #1811 經絡手機版：穴位資料與人體圖，#1839 起直接放在 server/src/main/resources/public/meridian-data（桌面穴位外掛已移除）。 */
             config.staticFiles.add(sf -> {
                 sf.hostedPath = "/meridian-data";
                 sf.directory = "/public/meridian-data";
@@ -267,7 +267,7 @@ public final class ServerApp {
         // #1791 網頁版茶水間 BBS：同站 /ws/bbs 的瀏覽器終端機（電腦與手機）
         app.get("/bbs", this::publicBbs);
         app.get("/bbs.html", ctx -> ctx.redirect("/bbs"));
-        // #1811 經絡穴位手機版（PWA）：取代首頁原本的 BBS 入口；資料共用 plugins/acupoints（見 server/pom.xml）
+        // #1811 經絡穴位手機版（PWA）：取代首頁原本的 BBS 入口；資料在 public/meridian-data（#1839 起由 server 單獨維護）
         app.get("/meridian", this::publicMeridian);
         app.get("/meridian.html", ctx -> ctx.redirect("/meridian"));
         app.get("/meridians", ctx -> ctx.redirect("/meridian"));

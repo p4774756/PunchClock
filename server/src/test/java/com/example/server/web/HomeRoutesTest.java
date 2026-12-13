@@ -114,18 +114,17 @@ public class HomeRoutesTest {
         assertTrue(sw.headers().firstValue("content-type").orElse("").contains("javascript"));
         assertFalse(sw.body().contains("{{"));
         assertTrue(sw.body().contains("/meridian-data/acupoints.json"));
-        assertTrue("#1817 快取升版", sw.body().contains("meridian-v7-"));
+        assertTrue("#1839 快取升版", sw.body().contains("meridian-v8-"));
 
         for (String icon : new String[] {"/meridian-icon-192.png", "/meridian-icon-512.png",
                 "/meridian-icon-maskable-512.png", "/meridian-apple-touch-icon.png"}) {
             assertEquals(icon, 200, get(icon).statusCode());
         }
 
-        // 資料就是 plugins/acupoints 那一份（server/pom.xml 共用），不是另抄
+        // #1839 資料由 server 單獨維護：public/meridian-data/acupoints.json
         HttpResponse<String> data = get("/meridian-data/acupoints.json");
         assertEquals(200, data.statusCode());
-        java.nio.file.Path src = java.nio.file.Paths.get("..", "plugins", "acupoints", "src", "main", "resources",
-                "com", "example", "plugin", "acupoints", "acupoints.json");
+        java.nio.file.Path src = java.nio.file.Paths.get("src", "main", "resources", "public", "meridian-data", "acupoints.json");
         if (java.nio.file.Files.exists(src)) {
             assertEquals(new String(java.nio.file.Files.readAllBytes(src), java.nio.charset.StandardCharsets.UTF_8), data.body());
         }
