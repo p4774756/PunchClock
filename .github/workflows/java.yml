@@ -276,7 +276,7 @@ jobs:
           OLD_CORES: ${{ steps.cores.outputs.spec }}
         run: |
           xvfb-run -a mvn -B -Dsurefire.headless=false -pl client -am test \
-            -Dtest='PluginApiReferencesTest,PluginCompatMatrixTest,PluginlessCoreTest' -Dsurefire.failIfNoSpecifiedTests=false \
+            -Dtest='PluginApiReferencesTest,PluginCompatMatrixTest,PluginlessCoreTest,PluginRestartButtonTest' -Dsurefire.failIfNoSpecifiedTests=false \
             "-Dcompat.plugins.dir=$RUNNER_TEMP/compat/plugins" "-Dcompat.oldCores=$OLD_CORES"
 
   # #1603 SysHelper 在公司 Windows 使用：PR 改到 client／plugin-api／plugins（或這個 workflow）時，在 Windows 再跑一次 Maven 測試。
