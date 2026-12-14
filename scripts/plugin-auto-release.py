@@ -6,6 +6,7 @@
   check-notes  CI 用：PR 把外掛的 syshelper.plugin.version 往上加時，plugins/<模組>/RELEASE_NOTES.md
                最上面一段必須是這個版號的繁中條列，否則失敗並提示怎麼補。
   notes        印出某個外掛這一版的 tag 訊息（RELEASE_NOTES.md 最上面一段，不含標題）。
+  prune-retired 把 plugins.json 裡列在 scripts/plugins-retired.txt 的外掛移除；有移除時 exit 3，沒變動 exit 0。
 
 判斷（plan）以「狀態」為準，不只看這次合併改了什麼，所以重跑、補發都安全：
   列在 scripts/plugins-retired.txt（已下架）  → retired（不發版，不算錯誤）
@@ -220,6 +221,10 @@ def main(argv=None):
     p_check.add_argument("--root", default=".")
     p_check.add_argument("--base", required=True, help="PR 的 base commit（通常是 merge-base）")
     p_check.add_argument("--head", help="PR 的 head commit；省略時讀工作樹")
+    p_prune = sub.add_parser("prune-retired")
+    p_prune.add_argument("--root", default=".")
+    p_prune.add_argument("--manifest", required=True, help="plugins.json 檔案")
+    p_prune.add_argument("--out", required=True, help="移除已下架外掛後寫到這裡")
     p_notes = sub.add_parser("notes")
     p_notes.add_argument("--root", default=".")
     p_notes.add_argument("module")
@@ -246,6 +251,24 @@ def main(argv=None):
                 json.dump(decisions, f, ensure_ascii=False, indent=2)
         bad = [d for d in decisions if d["action"] in ("error", "missing-notes")]
         return 1 if bad else 0
+
+    if args.cmd == "prune-retired":
+        # 已下架外掛若還留在線上清單（例如舊 tag 上的 Release plugin 用的是下架前的腳本，補發時把它加回來），
+        # 由預設分支上的自動發版流程把它移除。有移除時 exit 3，沒有變動時 exit 0。
+        data = json.loads(_read(args.manifest))
+        retired = read_retired(args.root)
+        plugins = data.get("plugins", [])
+        kept = [e for e in plugins if e.get("id") not in retired]
+        removed = [e.get("id") for e in plugins if e.get("id") in retired]
+        data["plugins"] = kept
+        with open(args.out, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+            f.write("\n")
+        if removed:
+            print("移除已下架外掛：" + "、".join(removed))
+            return 3
+        print("清單沒有已下架外掛")
+        return 0
 
     if args.cmd == "check-notes":
         errors = check_notes(args.root, args.base, args.head)
