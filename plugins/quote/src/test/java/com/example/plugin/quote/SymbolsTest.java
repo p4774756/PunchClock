@@ -23,7 +23,7 @@ public class SymbolsTest {
 
     @Test
     public void usTickersAndIndexes() {
-        assertEquals(Collections.singletonList("AAPL"), Symbols.candidates("aapl"));
+        assertEquals(java.util.Arrays.asList("AAPL", "AAPL-USD"), Symbols.candidates("aapl"));
         assertEquals(Collections.singletonList("BRK-B"), Symbols.candidates("BRK.B"));
         assertEquals(Collections.singletonList("BRK-B"), Symbols.candidates("brk-b"));
         assertEquals(Collections.singletonList("^GSPC"), Symbols.candidates("^gspc"));
