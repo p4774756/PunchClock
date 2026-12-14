@@ -4,6 +4,7 @@
 #1839 加胸部、腹部、背部、肩關節側面、膝關節正面／背面特寫，背部改由上而下排序，人迎／廉泉上調；
 #1841 背部加小腸經肩胛骨一帶的臑俞、曲垣、肩外俞、肩中俞；
 #1845 廉泉貼近下巴下緣、人迎上移外開（頭臉正面與正面全身圖），肘關節正面換新圖重對 4 穴。
+#1861 補秉風（SI12）；背面全身圖頸根到肩胛一帶（大椎、大杼、風門、肺俞、小腸經、肩井、風池、天柱）上移校正，背部特寫小腸經肩胛一帶重排。
 
 可重跑（在 bake.py 之後執行；只改特寫相關欄位，正面／背面的點不動）：
     python3 scripts/acupoints-bake/closeups.py [--debug-dir DIR]
@@ -196,10 +197,12 @@ MARKS = {
         "BL13": [(392, 487), (500, 487)], "BL14": [(392, 522), (500, 522)],
         "BL43": [(338, 522), (554, 522)], "SI11": [(296, 555), (598, 555)],
         "SI9": [(250, 515), (640, 515)],
-        # #1841 肩胛骨一帶的小腸經：臑俞在肩貞正上方、腋後紋上方肩胛岡下緣；曲垣在岡上窩內側端（臑俞與第 2 胸椎棘突連線中點）；
-        # 肩外俞平第 1 胸椎棘突下、旁開 3 寸；肩中俞平第 7 頸椎棘突下、旁開 2 寸（中線 x≈446，1 寸約 36px）。
-        "SI10": [(250, 472), (642, 472)], "SI13": [(336, 462), (556, 462)],
-        "SI14": [(338, 417), (554, 417)], "SI15": [(372, 396), (520, 396)],
+        # #1841／#1861 肩胛骨一帶的小腸經：臑俞在肩貞正上方、腋後紋上方肩胛岡下緣；秉風在天宗正上方、岡上窩中央；
+        # 曲垣在岡上窩內側端（平第 2 胸椎棘突下）；肩外俞平第 1 胸椎棘突下、旁開 3 寸；肩中俞平第 7 頸椎棘突下、旁開 2 寸
+        # （中線 x≈446，1 寸約 36px，每節脊椎約 35px）。曲垣、肩外俞、肩中俞剛好落在同一條由頸根往外下的斜線上（每節外移 1 寸）。
+        "SI10": [(250, 472), (642, 472)], "SI12": [(294, 500), (598, 500)],
+        "SI13": [(302, 452), (590, 452)],
+        "SI14": [(338, 417), (554, 417)], "SI15": [(374, 382), (518, 382)],
         "BL15": [(392, 557), (500, 557)],
         "BL16": [(392, 592), (500, 592)], "BL17": [(392, 627), (500, 627)],
         "BL18": [(392, 697), (500, 697)], "BL19": [(392, 732), (500, 732)],
@@ -243,6 +246,50 @@ BODY_FIX = {
 }
 
 
+# #1861 背面全身圖（720×1280）頸根到肩胛一帶整體校正：第 7 頸椎（大椎）約 y≈224，之後每節約 20px（T1 y≈241、T4 y≈301），
+# 中線 x≈360.8，旁開 1 寸約 20px。原本這一帶（大椎、大杼、風門、肺俞與小腸經）偏下一至兩節，且風池、天柱疊在中線上。
+# 左右對稱的點寫成「旁開 px、y px」，輸出時先右後左（與其他背面的點相同）。
+BACK_W, BACK_H, BACK_CX = 720, 1280, 360.8
+
+
+def back_pair(off, y):
+    return [(round((BACK_CX + off) / BACK_W, 4), round(y / BACK_H, 4)),
+            (round((BACK_CX - off) / BACK_W, 4), round(y / BACK_H, 4))]
+
+
+BODY_FIX["back"] = {
+    "GV14": [(0.501, round(226 / BACK_H, 4))],
+    "BL11": back_pair(31, 241), "BL12": back_pair(28, 260), "BL13": back_pair(25, 280),
+    # 肩中俞（C7、旁開 2 寸）→ 肩外俞（T1、3 寸）→ 曲垣（T2、約 4 寸）在同一條斜線上
+    "SI15": back_pair(40, 224), "SI14": back_pair(60, 241), "SI13": back_pair(80, 259),
+    "SI12": back_pair(84, 283), "SI11": back_pair(83, 310), "SI10": back_pair(107, 262),
+    # 肩井在肩上、大椎與肩峰連線中點偏外；風池、天柱原本疊在中線，改回兩側
+    "GB21": back_pair(81, 239), "GB20": back_pair(40, 158), "BL10": back_pair(25, 176),
+}
+
+# #1861 舊資料沒有的穴位：補在 after 指定的穴位後面（也補進該經絡的穴位清單）。
+EXTRA_POINTS = [
+    {"after": "SI11", "code": "SI12", "name": "秉風", "zhuyin": "ㄅㄧㄥˇ ㄈㄥ", "meridianId": "SI",
+     "handout": "講義外", "loc": "天宗直上，肩胛岡上窩中央，舉臂有凹陷處",
+     "fx": "肩胛痠痛、五十肩、肩臂不舉、頸肩僵硬、上肢痠麻"},
+]
+
+
+def add_extra_points(data):
+    for ep in EXTRA_POINTS:
+        if any(p["code"] == ep["code"] for p in data["points"]):
+            continue
+        ref = next(p for p in data["points"] if p["code"] == ep["after"])
+        fx = ep["fx"]
+        pt = {"code": ep["code"], "name": ep["name"], "zhuyin": ep["zhuyin"], "meridianId": ep["meridianId"],
+              "meridian": ref["meridian"], "meridianShort": ref["meridianShort"], "handout": ep["handout"],
+              "loc": ep["loc"], "fx": fx, "fxLine": fx if len(fx) <= 30 else fx[:29] + "…", "marks": []}
+        data["points"].insert(data["points"].index(ref) + 1, pt)
+        for m in data["meridians"]:
+            if m["id"] == ep["meridianId"] and ep["code"] not in m["codes"]:
+                m["codes"].insert(m["codes"].index(ep["after"]) + 1, ep["code"])
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--debug-dir")
@@ -250,6 +297,7 @@ def main():
     path = os.path.join(OUT_DIR, "acupoints.json")
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
+    add_extra_points(data)
     by_code = {p["code"]: p for p in data["points"]}
     sizes = {}
     for vid, _cap, ow, oh in VIEWS:

@@ -156,8 +156,24 @@ button { font: inherit; }
 
 /* ── 詳細頁：手機 = 上方文字、中間人體圖（吃剩下的高度）、下方同經穴位；上一個／下一個固定在狀態列上方 ── */
 .mer-detail-bar {
-  flex: none; display: flex; align-items: stretch; justify-content: space-between;
+  flex: none; display: flex; flex-wrap: wrap; align-items: stretch; justify-content: space-between; gap: 0.25rem 0.4rem;
   padding: 0.2rem 0.6rem; background: var(--m-panel); border-bottom: 1px solid var(--m-line);
+}
+/* #1861 回清單（從子午流注進來時再多一顆回十二時辰）一組；上一經／經絡下拉／下一經一組，手機窄時獨佔第二行 */
+.mer-bar-back { flex: none; display: flex; gap: 0.4rem; order: 1; }
+.mer-back[hidden] { display: none; }
+.mer-detail-bar .mer-pos { order: 2; align-self: center; margin-left: auto; }
+.mer-jump-group { order: 3; flex: 1 1 100%; min-width: 0; display: flex; align-items: stretch; gap: 0.4rem; }
+.mer-jump-step {
+  flex: none; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center;
+  min-height: 40px; min-width: 5.2rem; padding: 0 0.7rem; border: 1px solid var(--m-cyan);
+  background: #000; color: var(--m-cyan); font: inherit; font-weight: 700; cursor: pointer;
+}
+.mer-jump-step:disabled { opacity: 0.35; cursor: default; }
+.mer-jump-step:focus-visible { outline: 2px dashed var(--m-yellow); outline-offset: -2px; }
+@media (min-width: 700px) {
+  .mer-jump-group { flex: 1 1 auto; max-width: 34rem; margin-left: auto; order: 2; }
+  .mer-detail-bar .mer-pos { order: 3; margin-left: 0; }
 }
 
 .mer-back {
@@ -167,7 +183,7 @@ button { font: inherit; }
 }
 /* 詳情頁直接切換經絡／部位：BBS 黑底青框亮字，高度同「◀ 回清單」，窄螢幕可縮小不爆版 */
 .mer-jump {
-  flex: 0 1 auto; align-self: stretch; min-width: 0; max-width: min(60vw, 22rem); min-height: 40px; margin: 0 0.4rem 0 auto;
+  flex: 1 1 auto; align-self: stretch; min-width: 0; min-height: 40px; margin: 0;
   padding: 0 0.5rem; border: 1px solid var(--m-cyan); border-radius: 0; background: #000; color: var(--m-white);
   font: inherit; font-weight: 700; text-overflow: ellipsis; cursor: pointer;
 }
@@ -309,7 +325,7 @@ button { font: inherit; }
 
 /* 觸控裝置按鈕最小 44px，「◀ 回清單」會變高，下拉選單跟著同高 */
 @media (pointer: coarse) {
-  .mer-jump { min-height: 44px; }
+  .mer-jump, .mer-jump-step { min-height: 44px; }
 }
 
 
