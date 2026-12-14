@@ -510,11 +510,6 @@ export function isRulesHash(hash) {
   return parseHash(hash) === 'rules';
 }
 
-/** #1863 經絡規則頁「五、流注順序」用的十二經（照氣血流注順序），每項附時辰與走向。 */
-export function rulesFlow() {
-  return ZIWU.map((e) => ({ id: e.id, branch: e.branch, full: e.full, dir: ziwuDirection(e) }));
-}
-
 /** 網址 #/ziwu 或 #/ziwu/GB：回傳 { id }（id 可為空）；不是子午流注網址回傳 null。 */
 export function parseZiwuHash(hash) {
   const h = parseHash(hash);
@@ -1519,18 +1514,7 @@ function mount(doc, win) {
   }
 
   /* ── #1863 經絡規則頁 ── */
-  function renderRules() {
-    const flow = $('[data-r-flow]');
-    if (!flow || flow.children.length) return;
-    const items = rulesFlow();
-    flow.innerHTML = items.map((e, i) => '<li><span class="mer-r-no">' + (i + 1) + '</span>'
-      + '<button type="button" class="mer-mlink" data-mer-link="' + esc(e.id) + '">' + esc(e.full) + '</button>'
-      + '<span class="mer-r-br">' + esc(e.branch) + '時</span><span class="mer-dir-tag">' + esc(e.dir) + '</span></li>').join('')
-      + '<li class="mer-r-loop">↺ 回到<button type="button" class="mer-mlink" data-mer-link="LU">手太陰肺經</button></li>';
-  }
-
   function enterRules() {
-    renderRules();
     countEl.textContent = '經絡規則';
     doc.title = '經絡規則｜經絡穴位';
     if (rScroll) rScroll.scrollTop = state.rulesTop || 0;
@@ -1717,8 +1701,6 @@ function mount(doc, win) {
   });
   const rBack = $('[data-r-back]');
   if (rBack) rBack.addEventListener('click', leaveRulesToList);
-  const rZiwu = $('[data-r-ziwu]');
-  if (rZiwu) rZiwu.addEventListener('click', () => { win.location.hash = '#/ziwu'; });
   if (rView) rView.addEventListener('click', (e) => {
     const b = e.target.closest('[data-mer-link]');
     if (b) openMeridianList(b.getAttribute('data-mer-link'));

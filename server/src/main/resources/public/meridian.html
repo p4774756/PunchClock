@@ -38,7 +38,7 @@
             <button type="button" role="tab" class="mer-mode-btn is-on" data-mer-mode="meridian" aria-selected="true">依經絡</button>
             <button type="button" role="tab" class="mer-mode-btn" data-mer-mode="region" aria-selected="false">依部位</button>
             <button type="button" role="tab" class="mer-mode-btn" data-mer-ziwu-open aria-selected="false" title="十二時辰、十二經脈氣血循行，在全身圖上走一圈">子午流注</button>
-            <button type="button" role="tab" class="mer-mode-btn" data-mer-rules-open aria-selected="false" title="十二經絡的名稱規則、表裡配對與循行順序">經絡規則</button>
+            <button type="button" role="tab" class="mer-mode-btn" data-mer-rules-open aria-selected="false" title="十二經絡的名稱規則、表裡配對、走向口訣與手指量寸法">經絡規則</button>
           </div>
           <nav class="mer-chips" data-mer-chips aria-label="篩選"></nav>
         </div>
@@ -193,10 +193,65 @@
           </article>
 
           <article class="mer-r-sec">
-            <h2 class="mer-r-h">五、流注順序</h2>
-            <p>氣血依序流過十二經，一天走一圈：</p>
-            <ol class="mer-r-flow" data-r-flow></ol>
-            <p><button type="button" class="mer-back" data-r-ziwu>▶ 看子午流注（十二時辰）</button></p>
+            <h2 class="mer-r-h">五、手指量寸法（同身寸）</h2>
+            <p>「寸」不是固定的長度，而是用<b>自己的手指</b>量自己的身體：手指粗細和身體大小成比例，所以叫「同身寸」。穴位定位裡寫的「幾寸」，就是用下面的方法量出來的。</p>
+            <div class="mer-cun">
+              <div class="mer-cun-item" data-cun="thumb">
+                <h3 class="mer-cun-h">拇指同身寸</h3>
+                <svg class="mer-cun-svg" viewBox="0 0 220 250" role="img" aria-label="拇指同身寸：大拇指指間關節最寬處的寬度算 1 寸">
+<path d="M40 236C30 214 30 190 44 176C70 184 150 184 178 176C192 190 192 214 182 236Z" stroke="#d8d8d8" stroke-width="2.2" fill="#141414" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M72 184C64 150 64 112 70 86C74 52 84 26 104 26C124 26 132 50 134 84C140 112 142 150 136 184Z" stroke="#d8d8d8" stroke-width="2.2" fill="#141414" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M92 46C98 42 110 42 116 46" stroke="#9a9a9a" stroke-width="1.4" fill="none"/>
+<path d="M68 110C90 104 116 104 138 110M68 122C90 116 116 116 138 122" stroke="#9a9a9a" stroke-width="1.6" fill="none"/>
+<path d="M66 139V153M66 146H140M140 139V153" stroke="#ffff55" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M72 142L66 146L72 150M134 142L140 146L134 150" stroke="#ffff55" stroke-width="2.4" fill="none" stroke-linecap="round"/><text x="103.0" y="140" fill="#ffff55" font-size="15" font-weight="700" text-anchor="middle">1 寸</text>
+<path d="M66 124V150M140 124V150" stroke="#ffff55" stroke-width="1" stroke-dasharray="3 3"/>
+<path d="M176 86C160 96 146 104 140 114" stroke="#55ffff" stroke-width="2" fill="none"/>
+<path d="M146 106L140 114L150 114" stroke="#55ffff" stroke-width="2" fill="none"/>
+<text x="180" y="66" fill="#55ffff" font-size="13" text-anchor="middle">指間關節</text>
+<text x="180" y="80" fill="#55ffff" font-size="13" text-anchor="middle">最寬處</text>
+</svg>
+                <p>大拇指<b>指間關節最寬處</b>的寬度 ＝ <b class="mer-cun-n">1 寸</b>。</p>
+              </div>
+              <div class="mer-cun-item" data-cun="middle">
+                <h3 class="mer-cun-h">中指同身寸</h3>
+                <svg class="mer-cun-svg" viewBox="0 0 240 210" role="img" aria-label="中指同身寸：中指彎曲時，中節內側兩端橫紋頭之間算 1 寸">
+<path d="M150 204V150C150 118 128 104 96 104H70C44 104 30 118 32 138C34 156 48 164 66 162L96 158C108 158 112 166 112 176V204Z" stroke="#d8d8d8" stroke-width="2.2" fill="#141414" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M44 126C42 134 42 142 44 150" stroke="#9a9a9a" stroke-width="1.4" fill="none"/>
+<path d="M72 106C66 122 66 144 70 160" stroke="#9a9a9a" stroke-width="1.6" fill="none"/>
+<path d="M118 112C128 118 138 128 142 140" stroke="#9a9a9a" stroke-width="1.6" fill="none"/>
+<path d="M112 178C124 176 138 176 150 178" stroke="#9a9a9a" stroke-width="1.3" fill="none"/>
+<circle cx="71" cy="105" r="3.2" fill="#ffff55"/><circle cx="127" cy="107" r="3.2" fill="#ffff55"/>
+<path d="M71 77V91M71 84H127M127 77V91" stroke="#ffff55" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M77 80L71 84L77 88M121 80L127 84L121 88" stroke="#ffff55" stroke-width="2.4" fill="none" stroke-linecap="round"/><text x="99.0" y="76" fill="#ffff55" font-size="15" font-weight="700" text-anchor="middle">1 寸</text>
+<path d="M71 86V102M127 86V104" stroke="#ffff55" stroke-width="1" stroke-dasharray="3 3"/>
+<text x="98" y="40" fill="#9a9a9a" font-size="13" text-anchor="middle">中節內側兩端橫紋頭</text>
+<path d="M98 44V62" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="2 3"/>
+<text x="186" y="150" fill="#55ffff" font-size="13" text-anchor="middle">中指</text>
+<text x="186" y="168" fill="#55ffff" font-size="13" text-anchor="middle">彎曲</text>
+<path d="M170 156H154" stroke="#55ffff" stroke-width="1.6"/>
+</svg>
+                <p>中指彎曲時，<b>中節內側兩端橫紋頭之間</b>的長度 ＝ <b class="mer-cun-n">1 寸</b>。</p>
+              </div>
+              <div class="mer-cun-item" data-cun="two">
+                <h3 class="mer-cun-h">二指寸</h3>
+                <svg class="mer-cun-svg" viewBox="0 0 220 240" role="img" aria-label="二指寸：食指、中指併攏，以中指中節處的寬度算 1.5 寸">
+<path d="M60 196V97.0C60 69.0 102 69.0 102 97.0V196Z" stroke="#d8d8d8" stroke-width="2.2" fill="#141414" stroke-linejoin="round" stroke-linecap="round"/><path d="M64 104H98M64 108H98" stroke="#8a8a8a" stroke-width="1.2"/><path d="M64 150H98M64 154H98" stroke="#8a8a8a" stroke-width="1.2"/><path d="M104 196V68.0C104 38.666666666666664 148 38.666666666666664 148 68.0V196Z" stroke="#d8d8d8" stroke-width="2.2" fill="#141414" stroke-linejoin="round" stroke-linecap="round"/><path d="M108 76H144M108 80H144" stroke="#8a8a8a" stroke-width="1.2"/><path d="M108 150H144M108 154H144" stroke="#8a8a8a" stroke-width="1.2"/>
+<text x="81" y="222" fill="#9a9a9a" font-size="13" text-anchor="middle">食指</text>
+<text x="126" y="222" fill="#9a9a9a" font-size="13" text-anchor="middle">中指</text>
+<path d="M60 121V135M60 128H148M148 121V135" stroke="#ffff55" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M66 124L60 128L66 132M142 124L148 128L142 132" stroke="#ffff55" stroke-width="2.4" fill="none" stroke-linecap="round"/><text x="104.0" y="36" fill="#ffff55" font-size="15" font-weight="700" text-anchor="middle">1.5 寸</text>
+</svg>
+                <p><b>食指、中指併攏</b>，以中指中節處量的寬度 ＝ <b class="mer-cun-n">1.5 寸</b>。</p>
+              </div>
+              <div class="mer-cun-item" data-cun="four">
+                <h3 class="mer-cun-h">一夫法（橫指同身寸）</h3>
+                <svg class="mer-cun-svg" viewBox="0 0 220 240" role="img" aria-label="一夫法：食指到小指四指併攏，以中指中節橫紋處量寬度算 3 寸">
+<path d="M36 196V114.0C36 90.0 72 90.0 72 114.0V196Z" stroke="#d8d8d8" stroke-width="2.2" fill="#141414" stroke-linejoin="round" stroke-linecap="round"/><path d="M40 126H68M40 130H68" stroke="#8a8a8a" stroke-width="1.2"/><path d="M40 164H68M40 168H68" stroke="#8a8a8a" stroke-width="1.2"/><path d="M74 196V76.0C74 49.333333333333336 114 49.333333333333336 114 76.0V196Z" stroke="#d8d8d8" stroke-width="2.2" fill="#141414" stroke-linejoin="round" stroke-linecap="round"/><path d="M78 92H110M78 96H110" stroke="#8a8a8a" stroke-width="1.2"/><path d="M78 164H110M78 168H110" stroke="#8a8a8a" stroke-width="1.2"/><path d="M116 196V94.0C116 70.0 152 70.0 152 94.0V196Z" stroke="#d8d8d8" stroke-width="2.2" fill="#141414" stroke-linejoin="round" stroke-linecap="round"/><path d="M120 108H148M120 112H148" stroke="#8a8a8a" stroke-width="1.2"/><path d="M120 164H148M120 168H148" stroke="#8a8a8a" stroke-width="1.2"/><path d="M154 196V120.0C154 98.66666666666667 186 98.66666666666667 186 120.0V196Z" stroke="#d8d8d8" stroke-width="2.2" fill="#141414" stroke-linejoin="round" stroke-linecap="round"/><path d="M158 132H182M158 136H182" stroke="#8a8a8a" stroke-width="1.2"/><path d="M158 164H182M158 168H182" stroke="#8a8a8a" stroke-width="1.2"/>
+<text x="54.0" y="222" fill="#9a9a9a" font-size="13" text-anchor="middle">食指</text><text x="94.0" y="222" fill="#9a9a9a" font-size="13" text-anchor="middle">中指</text><text x="134.0" y="222" fill="#9a9a9a" font-size="13" text-anchor="middle">無名指</text><text x="170.0" y="222" fill="#9a9a9a" font-size="13" text-anchor="middle">小指</text>
+<path d="M36 139V153M36 146H186M186 139V153" stroke="#ffff55" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M42 142L36 146L42 150M180 142L186 146L180 150" stroke="#ffff55" stroke-width="2.4" fill="none" stroke-linecap="round"/><text x="111.0" y="46" fill="#ffff55" font-size="15" font-weight="700" text-anchor="middle">3 寸</text>
+</svg>
+                <p><b>食指到小指四指併攏</b>，以中指中節橫紋處量的寬度 ＝ <b class="mer-cun-n">3 寸</b>。例如三陰交「內踝尖上 3 寸」，就是從內踝尖往上量一個一夫。</p>
+              </div>
+            </div>
+            <p class="mer-r-hint">量別人時，要用對方自己的手指比例，不是用自己的手指。</p>
           </article>
           <p class="mer-r-note">僅供學習參考，身體不適請就醫</p>
         </div>
