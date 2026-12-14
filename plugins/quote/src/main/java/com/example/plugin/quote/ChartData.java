@@ -77,6 +77,9 @@ public final class ChartData {
 
     /** 現在（nowSec）是否在正常交易時段內。 */
     public boolean isOpen(long nowSec) {
+        if (Symbols.isCrypto(symbol)) {
+            return true; // 加密貨幣 24 小時交易，沒有收盤；Yahoo 給的時段結束時間會停在抓資料的當下
+        }
         return regularEnd > regularStart && nowSec >= regularStart && nowSec < regularEnd;
     }
 

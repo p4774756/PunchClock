@@ -57,7 +57,7 @@ public final class YahooSearch {
         return parse(res.body());
     }
 
-    /** 只留股票（EQUITY）與 ETF；其他（期貨、選擇權、基金、指數）不要。 */
+    /** 只留股票（EQUITY）、ETF 與加密貨幣（CRYPTOCURRENCY）；其他（期貨、選擇權、基金、指數）不要。 */
     static List<StockEntry> parse(String json) throws IOException {
         List<StockEntry> out = new ArrayList<>();
         JsonArray quotes;
@@ -77,7 +77,8 @@ public final class YahooSearch {
             JsonObject o = el.getAsJsonObject();
             String type = str(o, "quoteType");
             String symbol = str(o, "symbol");
-            if (symbol.isEmpty() || !(type.equals("EQUITY") || type.equals("ETF"))) {
+            boolean crypto = type.equals("CRYPTOCURRENCY");
+            if (symbol.isEmpty() || !(type.equals("EQUITY") || type.equals("ETF") || crypto)) {
                 continue;
             }
             String name = str(o, "longname");
@@ -87,6 +88,9 @@ public final class YahooSearch {
             String market = str(o, "exchDisp");
             if (market.isEmpty()) {
                 market = str(o, "exchange");
+            }
+            if (crypto) {
+                market = "加密貨幣"; // Yahoo 給的是 CCC，改成看得懂的名稱
             }
             StockEntry e = new StockEntry(symbol, name, market);
             if (!out.contains(e)) {

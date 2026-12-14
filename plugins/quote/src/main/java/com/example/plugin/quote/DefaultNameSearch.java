@@ -130,6 +130,8 @@ public final class DefaultNameSearch implements NameSearch {
                 if (zh != null) {
                     out.add(new StockEntry(e.symbol, zh, sym.endsWith(".TWO") ? TwStockDirectory.OTC : TwStockDirectory.LISTED));
                 }
+            } else if (Symbols.isCrypto(sym)) {
+                out.add(e); // 加密貨幣 BTC-USD 等（帶減號，但不是其他國家的掛牌）
             } else if (Symbols.isJapanOrKorea(sym) || (sym.indexOf('.') < 0 && sym.indexOf('=') < 0)) {
                 out.add(e);
             }

@@ -22,6 +22,13 @@ public final class Symbols {
     static final String JAPAN = "^[0-9][0-9A-Z][0-9][0-9A-Z]\\.T$";
     /** 韓股：6 碼數字加 .KS（KOSPI）或 .KQ（KOSDAQ）。 */
     static final String KOREA = "^[0-9]{6}\\.(KS|KQ)$";
+    /**
+     * 加密貨幣（對美元）：Yahoo 代號是「幣別-USD」，例如 BTC-USD、ETH-USD、USDT-USD；幣別 2～10 碼英數，
+     * 可以數字開頭（1INCH-USD）。-USDT、-TWD 這類 Yahoo 沒有資料，不接受。
+     */
+    static final String CRYPTO = "^[A-Z0-9]{2,10}-USD$";
+    /** 不帶後綴的英文代號（可能是美股，也可能是幣別簡稱，例如 BTC）。 */
+    static final String BARE = "^[A-Z][A-Z0-9]{0,5}$";
 
     private Symbols() {
     }
@@ -53,11 +60,25 @@ public final class Symbols {
             out.add(s);
             return out;
         }
+        if (s.matches(CRYPTO)) {
+            out.add(s);
+            return out;
+        }
         if (s.matches("^[A-Z][A-Z0-9]{0,5}([.\\-][A-Z]{1,2})?$")) {
             out.add(s.replace('.', '-'));
+            if (s.matches(BARE) && s.length() >= 2) {
+                // 直接輸入幣別簡稱（BTC、ETH、DOGE…）：先照原本當成美股代號查，查不到才改查對美元的加密貨幣（BTC-USD）。
+                // 同名的美股或 ETF（BTC 是 ETF、BTCS 是股票）照舊優先，兩者都會出現在搜尋下拉清單裡讓使用者挑。
+                out.add(s + "-USD");
+            }
             return out;
         }
         return out;
+    }
+
+    /** 是否為加密貨幣代號（XXX-USD）。 */
+    public static boolean isCrypto(String yahooSymbol) {
+        return yahooSymbol != null && yahooSymbol.toUpperCase(Locale.ROOT).matches(CRYPTO);
     }
 
     /** 是否為台股代號（決定市場說明文字）。 */
@@ -84,7 +105,7 @@ public final class Symbols {
         return yahooSymbol;
     }
 
-    /** 市場說明：上市／上櫃／日股／韓股／指數／美股。 */
+    /** 市場說明：上市／上櫃／日股／韓股／指數／加密貨幣／美股。 */
     public static String market(String yahooSymbol) {
         if (yahooSymbol == null) {
             return "";
@@ -100,6 +121,9 @@ public final class Symbols {
         }
         if (yahooSymbol.endsWith(".KS") || yahooSymbol.endsWith(".KQ")) {
             return "韓股";
+        }
+        if (isCrypto(yahooSymbol)) {
+            return "加密貨幣";
         }
         return yahooSymbol.startsWith("^") ? "指數" : "美股";
     }
