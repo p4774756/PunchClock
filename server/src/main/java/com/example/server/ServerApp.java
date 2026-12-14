@@ -163,6 +163,8 @@ public final class ServerApp {
                 sf.hostedPath = "/meridian-data";
                 sf.directory = "/public/meridian-data";
                 sf.location = Location.CLASSPATH;
+                /* 規則頁手指量寸法的真人手照片（cun-*.webp）。 */
+                sf.mimeTypes.add("image/webp", "webp");
                 applyStaticCache(sf, STATIC_JS_CSS_REVALIDATE);
             });
             config.staticFiles.add(sf -> {

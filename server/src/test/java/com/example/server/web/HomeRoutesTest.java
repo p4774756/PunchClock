@@ -114,7 +114,7 @@ public class HomeRoutesTest {
         assertTrue(sw.headers().firstValue("content-type").orElse("").contains("javascript"));
         assertFalse(sw.body().contains("{{"));
         assertTrue(sw.body().contains("/meridian-data/acupoints.json"));
-        assertTrue("#1845 快取升版", sw.body().contains("meridian-v18-"));
+        assertTrue("#1845 快取升版", sw.body().contains("meridian-v19-"));
 
         for (String icon : new String[] {"/meridian-icon-192.png", "/meridian-icon-512.png",
                 "/meridian-icon-maskable-512.png", "/meridian-apple-touch-icon.png"}) {
@@ -133,6 +133,13 @@ public class HomeRoutesTest {
                 .GET().timeout(Duration.ofSeconds(5)).build(), HttpResponse.BodyHandlers.ofByteArray());
         assertEquals(200, fig.statusCode());
         assertTrue(fig.body().length > 1000);
+        for (String k : new String[]{"thumb", "middle", "two", "four"}) {
+            HttpResponse<byte[]> cun = http.send(HttpRequest.newBuilder(URI.create(base + "/meridian-data/cun-" + k + ".webp"))
+                    .GET().timeout(Duration.ofSeconds(5)).build(), HttpResponse.BodyHandlers.ofByteArray());
+            assertEquals("手指量寸法照片 " + k, 200, cun.statusCode());
+            assertTrue(cun.headers().firstValue("content-type").orElse("").contains("image/webp"));
+            assertTrue(cun.body().length > 3000 && cun.body().length <= 80 * 1024);
+        }
     }
 
     @Test
