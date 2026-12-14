@@ -8,6 +8,7 @@
   notes        印出某個外掛這一版的 tag 訊息（RELEASE_NOTES.md 最上面一段，不含標題）。
 
 判斷（plan）以「狀態」為準，不只看這次合併改了什麼，所以重跑、補發都安全：
+  列在 scripts/plugins-retired.txt（已下架）  → retired（不發版，不算錯誤）
   pom 版號 <= plugins.json 裡的版號         → released（已發過，什麼都不做）
   tag plugin-<id>-v<版號> 已存在            → rerun（#1745：tag 已推但 plugins.json 還沒有這版，代表上次發版沒跑完或失敗；
                                               對既有 tag 重新執行 Release plugin，不重打 tag）
@@ -65,6 +66,19 @@ def read_plugins(root="."):
     return out
 
 
+def read_retired(root="."):
+    """scripts/plugins-retired.txt 裡的已下架外掛 id（一行一個，# 之後是註解）。檔案不存在時當作沒有。"""
+    path = os.path.join(root, "scripts", "plugins-retired.txt")
+    if not os.path.isfile(path):
+        return set()
+    out = set()
+    for line in _read(path).splitlines():
+        line = line.split("#", 1)[0].strip()
+        if line:
+            out.add(line.split()[0])
+    return out
+
+
 def release_notes_section(text, version):
     """RELEASE_NOTES.md 最上面一段（第一個 `## <版號>` 標題下）。版號不符或沒有條列回傳 None。"""
     lines = text.splitlines()
@@ -99,12 +113,18 @@ def notes_for(root, module, version):
     return release_notes_section(_read(path), version)
 
 
-def plan(plugins, manifest_versions, tags, latest_core, root="."):
-    """每個外掛一筆決定：{id, module, version, action, reason, notes}。"""
+def plan(plugins, manifest_versions, tags, latest_core, root=".", retired=None):
+    """每個外掛一筆決定：{id, module, version, action, reason, notes}。
+    retired 是已下架外掛 id 的集合（scripts/plugins-retired.txt），這些外掛一律 retired、不發版。"""
     tagset = set(tags)
+    retired = set(retired or ())
     decisions = []
     for p in plugins:
         d = dict(p, action="", reason="", notes="")
+        if p["id"] in retired:
+            d.update(action="retired", reason="已下架（scripts/plugins-retired.txt），不自動發版")
+            decisions.append(d)
+            continue
         released = manifest_versions.get(p["id"])
         tag = f"plugin-{p['id']}-v{p['version']}"
         if not SEMVER.match(p["version"]):
@@ -218,7 +238,7 @@ def main(argv=None):
         plugins = read_plugins(args.root)
         if args.only:
             plugins = [p for p in plugins if p["id"] == args.only]
-        decisions = plan(plugins, manifest, tags, args.latest_core.lstrip("v"), args.root)
+        decisions = plan(plugins, manifest, tags, args.latest_core.lstrip("v"), args.root, read_retired(args.root))
         for d in decisions:
             print(f"{d['action']:<14} {d['id']} {d['version']}  {d['reason']}")
         if args.json_out:

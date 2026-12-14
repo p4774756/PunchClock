@@ -140,6 +140,71 @@ class PlanDecisions(unittest.TestCase):
         self.assertEqual(d["quote"]["action"], "released")
 
 
+class RetiredPlugins(unittest.TestCase):
+    """已下架外掛（scripts/plugins-retired.txt）不自動發版，也不因缺 RELEASE_NOTES.md 而失敗。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = self.tmp.name
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        write(self.root, "plugins/pom.xml", PARENT_POM)
+        write(self.root, "plugins/quote/pom.xml", pom("quote", "1.2.0"))
+        write(self.root, "plugins/quote/RELEASE_NOTES.md", notes("1.2.0", "行情新功能"))
+        # 目錄名與外掛 id 不同（plugins/formatter 的 id 是 json-sql-formatter），而且沒有 RELEASE_NOTES.md
+        write(self.root, "plugins/formatter/pom.xml", pom("json-sql-formatter", "1.1.0"))
+        write(self.root, "plugins/calculator/pom.xml", pom("calculator", "1.1.0"))
+        write(self.root, "plugins/calculator/RELEASE_NOTES.md", notes("1.1.0", "計算機"))
+        write(self.root, "scripts/plugins-retired.txt", Path(HERE.parent, "scripts/plugins-retired.txt").read_text(encoding="utf-8"))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_plan(self, manifest, *extra):
+        m = Path(self.root, "m.json")
+        m.write_text(json.dumps({"plugins": [{"id": k, "version": v} for k, v in manifest.items()]}))
+        out = Path(self.root, "plan.json")
+        run = subprocess.run(["python3", str(HERE / "plugin-auto-release.py"), "plan", "--root", self.root,
+                              "--manifest", str(m), "--latest-core", "v4.4.53", "--json-out", str(out), *extra],
+                             capture_output=True, text=True)
+        return run, {d["id"]: d for d in json.loads(out.read_text())}
+
+    def test_reads_retired_ids_ignoring_comments(self):
+        self.assertEqual(par.read_retired(self.root), {"acupoints", "calculator", "json-sql-formatter"})
+        self.assertEqual(par.read_retired(Path(self.root, "nowhere")), set())
+
+    def test_retired_plugin_without_notes_is_skipped_not_an_error(self):
+        # json-sql-formatter 不在 plugins.json，以前會變成 missing-notes 讓 Auto release plugins 失敗
+        run, d = self.run_plan({"quote": "1.2.0", "calculator": "1.1.0"})
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertEqual(d["json-sql-formatter"]["action"], "retired")
+        self.assertEqual(d["calculator"]["action"], "retired")
+        self.assertNotIn("missing-notes", run.stdout)
+
+    def test_retired_plugin_is_never_released_even_if_bumped_or_tagged(self):
+        write(self.root, "plugins/formatter/pom.xml", pom("json-sql-formatter", "1.2.0"))
+        write(self.root, "plugins/formatter/RELEASE_NOTES.md", notes("1.2.0", "不該發"))
+        plugins = par.read_plugins(self.root)
+        retired = par.read_retired(self.root)
+        for tags in ([], ["plugin-json-sql-formatter-v1.2.0"]):
+            d = {x["id"]: x for x in par.plan(plugins, {"quote": "1.1.0"}, tags, "4.4.53", self.root, retired)}
+            self.assertEqual(d["json-sql-formatter"]["action"], "retired")
+            self.assertEqual(d["quote"]["action"], "release")
+        run, d = self.run_plan({"quote": "1.2.0"}, "--only", "json-sql-formatter")
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertEqual(d["json-sql-formatter"]["action"], "retired")
+
+    def test_repo_retired_plugins_are_skipped_by_plan(self):
+        root = str(HERE.parent)
+        retired = par.read_retired(root)
+        self.assertTrue(retired)
+        d = par.plan(par.read_plugins(root), {}, [], "99.0.0", root, retired)
+        for x in d:
+            if x["id"] in retired:
+                self.assertEqual(x["action"], "retired", x)
+            else:
+                self.assertNotEqual(x["action"], "retired", x)
+
+
 class CheckNotesInGit(unittest.TestCase):
     def git(self, *args):
         subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
