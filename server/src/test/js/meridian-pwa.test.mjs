@@ -911,3 +911,36 @@ test('#1861 從子午流注「看此經穴位」進詳情頁：多一顆「回�
   assert.match(read('css/meridian-pwa.css'), /\.mer-back\[hidden\] \{ display: none; \}/);
   assert.match(read('meridian-sw.js'), /meridian-v14-/);
 });
+
+
+test('#1861 腎經正面：由湧泉沿小腿內側、大腿內側往上，貼中線旁開進腹部（不繞去大腿外側）', () => {
+  const ki = data.routes.front.KI.vias;
+  const L = ki['KI1>KI16@L'];
+  const R = ki['KI1>KI16@R'];
+  assert.ok(L && R && L.length >= 8);
+  const byCode = new Map(data.points.map((p) => [p.code, p]));
+  const front = (c) => byCode.get(c).marks.filter((m) => m.view === 'front');
+  const xl = Math.min(...front('KI1').map((m) => m.x));
+  const xr = Math.max(...front('KI1').map((m) => m.x));
+  for (let i = 1; i < L.length; i++) assert.ok(L[i][1] < L[i - 1][1], '由下往上');
+  // 畫面左腿：內側輪廓在 x≈0.46（0.43 在腿中央、更小就是外側），路線一路在 0.43～0.5 之間、由下往上逐漸往中線收
+  for (const [x] of L) assert.ok(x > 0.43 && x < 0.5, '左側靠內：' + x);
+  for (const [x] of R) assert.ok(x < 0.58 && x > 0.5, '右側靠內：' + x);
+  assert.ok(L[L.length - 1][0] > L[0][0] + 0.015, '往上逐漸靠向中線');
+  assert.ok(L[0][0] > xl + 0.01 && R[0][0] < xr - 0.01, '腳踝處比湧泉更靠內側');
+  // 腹部：肓俞貼中線（臍旁 0.5 寸），神封在其上方外側 2 寸
+  const k16 = front('KI16'); const k23 = front('KI23');
+  assert.ok(Math.abs(k16[0].x - 0.5) < 0.03 && k23[0].y < k16[0].y);
+  assert.ok(Math.abs(k23[0].x - 0.5) > Math.abs(k16[0].x - 0.5));
+});
+
+test('#1861 勞宮 PC8 手掌特寫：在遠端掌紋上、第 3、4 掌骨之間偏無名指（不在掌心偏腕處），文字不變', () => {
+  const byCode = new Map(data.points.map((p) => [p.code, p]));
+  const pc8 = byCode.get('PC8');
+  const m = pc8.marks.find((k) => k.view === 'hand-palm');
+  const pc9 = byCode.get('PC9').marks.find((k) => k.view === 'hand-palm');
+  assert.equal(pc8.loc, '中指無名指屈指間掌紋上');
+  assert.ok(m.y > 0.34 && m.y < 0.42, '在遠端掌紋高度：' + m.y);
+  assert.ok(m.x > pc9.x && m.x < pc9.x + 0.12, '在中指軸線與無名指之間，偏無名指：' + m.x);
+  assert.ok(m.y < byCode.get('PC7').marks.find((k) => k.view === 'hand-palm').y - 0.15, '遠離腕橫紋');
+});
