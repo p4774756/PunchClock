@@ -4,7 +4,9 @@ import com.example.plugin.ui.StateColors;
 import com.example.ui.CandyTheme;
 import com.example.ui.UiFonts;
 
+import javax.swing.AbstractAction;
 import javax.swing.JComponent;
+import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -15,6 +17,7 @@ import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
@@ -51,6 +54,16 @@ public final class KLineChart extends JComponent {
     private int barDragStartX = Integer.MIN_VALUE;
     private int barDragStartEnd;
     private Runnable viewListener;
+    /** 區間選取（#1855）：兩端的 K 棒索引（-1＝沒有）；selecting＝正在按住 Shift 拖曳。 */
+    private int selA = -1;
+    private int selB = -1;
+    private boolean selecting;
+    private final AbstractAction clearSelectionAction = new AbstractAction() {
+        @Override
+        public void actionPerformed(java.awt.event.ActionEvent e) {
+            clearSelection();
+        }
+    };
     /** 鎖定的 Y 軸 {lo, hi, step}（#1817）：左右平移時不變；載入、換週期、縮放、切均線時清掉重算。 */
     private double[] yLock;
     private int notifiedState = -1;
@@ -63,6 +76,10 @@ public final class KLineChart extends JComponent {
         setOpaque(true);
         setBackground(Color.WHITE);
         setPreferredSize(new Dimension(400, 220));
+        // Esc 清除區間；沒有區間時動作停用，不吃掉別處的 Esc
+        getInputMap(WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "clearRange");
+        getActionMap().put("clearRange", clearSelectionAction);
+        clearSelectionAction.setEnabled(false);
         MouseAdapter m = new MouseAdapter() {
             @Override
             public void mouseMoved(MouseEvent e) {
@@ -83,6 +100,11 @@ public final class KLineChart extends JComponent {
 
             @Override
             public void mousePressed(MouseEvent e) {
+                if (e.getButton() == MouseEvent.BUTTON1 && e.isShiftDown() && !candles.isEmpty()
+                        && !(isZoomed() && onScrollBar(e.getY()))) {
+                    beginSelection(indexClamped(e.getX()));
+                    return;
+                }
                 if (e.getButton() != MouseEvent.BUTTON1 || !isZoomed()) {
                     return;
                 }
@@ -97,6 +119,15 @@ public final class KLineChart extends JComponent {
 
             @Override
             public void mouseDragged(MouseEvent e) {
+                if (selecting) {
+                    int i = indexClamped(e.getX());
+                    if (i != selB) {
+                        selB = i;
+                    }
+                    hover = i;
+                    repaint();
+                    return;
+                }
                 if (barDragStartX != Integer.MIN_VALUE) {
                     dragScrollBar(e.getX());
                     return;
@@ -112,9 +143,21 @@ public final class KLineChart extends JComponent {
             @Override
             public void mouseReleased(MouseEvent e) {
                 barDragStartX = Integer.MIN_VALUE;
+                if (selecting) {
+                    endSelection();
+                    return;
+                }
                 if (dragStartX != Integer.MIN_VALUE) {
                     dragStartX = Integer.MIN_VALUE;
                     setCursor(Cursor.getDefaultCursor());
+                }
+            }
+
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                // 點一下圖清除區間（Shift 拖曳放開時不算）
+                if (selA >= 0 && !selecting && !e.isShiftDown()) {
+                    clearSelection();
                 }
             }
 
@@ -135,6 +178,127 @@ public final class KLineChart extends JComponent {
         addMouseListener(m);
         addMouseMotionListener(m);
         addMouseWheelListener(m);
+    }
+
+    // ---- 區間漲跌（#1855） ----
+
+    /** x 座標對應的 K 棒索引，超出圖的左右就取可視區間的第一／最後一根。 */
+    private int indexClamped(int x) {
+        int lastVisible = candles.size() - end - 1;
+        int i = first + (int) Math.floor((x - LEFT) / Math.max(1.0, slot));
+        return Math.max(first, Math.min(lastVisible, i));
+    }
+
+    private void beginSelection(int i) {
+        selA = i;
+        selB = i;
+        selecting = true;
+        clearSelectionAction.setEnabled(true);
+        requestFocusInWindow();
+        setCursor(Cursor.getPredefinedCursor(Cursor.CROSSHAIR_CURSOR));
+        fireView();
+    }
+
+    private void endSelection() {
+        selecting = false;
+        setCursor(Cursor.getDefaultCursor());
+        if (selA == selB) {
+            clearSelection();
+        } else {
+            fireView();
+        }
+    }
+
+    /** 清除區間（點一下圖、Esc、換股票或週期時）。 */
+    void clearSelection() {
+        boolean had = selA >= 0 || selecting;
+        selA = -1;
+        selB = -1;
+        selecting = false;
+        clearSelectionAction.setEnabled(false);
+        if (had) {
+            setCursor(Cursor.getDefaultCursor());
+            fireView();
+        }
+    }
+
+    boolean hasSelection() {
+        return selA >= 0 && selB >= 0 && selA != selB;
+    }
+
+    /** 目前選取的區間漲跌（沒有選取回傳 null）。 */
+    KLineView.RangeChange selection() {
+        return hasSelection() ? KLineView.rangeChange(candles, selA, selB) : null;
+    }
+
+    /** 測試用：直接選取兩根 K 棒之間的區間。 */
+    void selectRangeForTest(int a, int b) {
+        selA = a;
+        selB = b;
+        selecting = false;
+        clearSelectionAction.setEnabled(true);
+        fireView();
+    }
+
+    /** 區間說明的四行文字：起訖日期、兩端收盤價、漲跌與漲跌幅、相隔根數。 */
+    static String[] rangeLines(List<Candle> candles, KLineView.RangeChange r, int gmtOffset, Candles.Period period) {
+        DateTimeFormatter df = DateTimeFormatter.ofPattern(period == Candles.Period.MONTH ? "yyyy/MM" : "yyyy/MM/dd");
+        DecimalFormat pf = priceFormat(Math.max(Math.abs(r.fromClose), Math.abs(r.toClose)));
+        double mag = Math.max(Math.abs(r.fromClose), Math.abs(r.toClose));
+        return new String[] {
+            "區間 " + Candles.localDate(candles.get(r.from).time, gmtOffset).format(df) + " → "
+                    + Candles.localDate(candles.get(r.to).time, gmtOffset).format(df),
+            "收盤 " + pf.format(r.fromClose) + " → " + pf.format(r.toClose),
+            "漲跌 " + KLineView.signedChange(r.change, mag) + "　" + QuotePanel.percentText(r.percent),
+            "相隔 " + KLineView.barsText(period, r.bars)};
+    }
+
+    /** 測試用：目前區間說明的四行文字（沒有區間回傳 null）。 */
+    String[] rangeLinesForTest() {
+        KLineView.RangeChange r = selection();
+        return r == null ? null : rangeLines(candles, r, gmtOffset, period);
+    }
+
+    private MouseEvent mouse(int id, long when, int mods, int x, int y, int clicks, boolean popup, int button) {
+        return new MouseEvent(this, id, when, mods, x, y, x, y, clicks, popup, button);
+    }
+
+    /** 測試用：模擬在 x 座標按住 Shift 拖曳到另一個 x 座標再放開（需先繪製過）。 */
+    void shiftDragForTest(int x0, int x1) {
+        long now = System.currentTimeMillis();
+        int mods = MouseEvent.SHIFT_DOWN_MASK | MouseEvent.BUTTON1_DOWN_MASK;
+        dispatchEvent(mouse(MouseEvent.MOUSE_PRESSED, now, mods, x0, 40, 1, false, MouseEvent.BUTTON1));
+        dispatchEvent(mouse(MouseEvent.MOUSE_DRAGGED, now, mods, (x0 + x1) / 2, 40, 0, false, MouseEvent.NOBUTTON));
+        dispatchEvent(mouse(MouseEvent.MOUSE_DRAGGED, now, mods, x1, 40, 0, false, MouseEvent.NOBUTTON));
+        dispatchEvent(mouse(MouseEvent.MOUSE_RELEASED, now, mods & ~MouseEvent.BUTTON1_DOWN_MASK, x1, 40, 1, false, MouseEvent.BUTTON1));
+    }
+
+    /** 測試用：一般（不按 Shift）按下→拖曳→放開，模擬平移。 */
+    void plainDragForTest(int x0, int x1) {
+        long now = System.currentTimeMillis();
+        int mods = MouseEvent.BUTTON1_DOWN_MASK;
+        dispatchEvent(mouse(MouseEvent.MOUSE_PRESSED, now, mods, x0, 40, 1, false, MouseEvent.BUTTON1));
+        dispatchEvent(mouse(MouseEvent.MOUSE_DRAGGED, now, mods, x1, 40, 0, false, MouseEvent.NOBUTTON));
+        dispatchEvent(mouse(MouseEvent.MOUSE_RELEASED, now, 0, x1, 40, 1, false, MouseEvent.BUTTON1));
+    }
+
+    /** 測試用：模擬點一下圖。 */
+    void clickForTest(int x) {
+        long now = System.currentTimeMillis();
+        dispatchEvent(mouse(MouseEvent.MOUSE_PRESSED, now, MouseEvent.BUTTON1_DOWN_MASK, x, 40, 1, false, MouseEvent.BUTTON1));
+        dispatchEvent(mouse(MouseEvent.MOUSE_RELEASED, now, 0, x, 40, 1, false, MouseEvent.BUTTON1));
+        dispatchEvent(mouse(MouseEvent.MOUSE_CLICKED, now, 0, x, 40, 1, false, MouseEvent.BUTTON1));
+    }
+
+    /** 測試用：按下 Esc（走實際的按鍵綁定）。 */
+    boolean pressEscapeForTest() {
+        KeyEvent ke = new KeyEvent(this, KeyEvent.KEY_PRESSED, System.currentTimeMillis(), 0, KeyEvent.VK_ESCAPE, KeyEvent.CHAR_UNDEFINED);
+        return SwingUtilities.notifyAction(clearSelectionAction, KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), ke, this, 0);
+    }
+
+    /** 測試用：Esc 動作目前是否啟用（沒有區間時要停用，不吃掉別處的 Esc）。 */
+    boolean escapeEnabledForTest() {
+        return clearSelectionAction.isEnabled();
     }
 
     // ---- 縮放／平移（#1699） ----
@@ -282,6 +446,10 @@ public final class KLineChart extends JComponent {
     }
 
     private void resetView() {
+        selA = -1;
+        selB = -1;
+        selecting = false;
+        clearSelectionAction.setEnabled(false);
         yLock = null;
         visibleReq = 0;
         end = 0;
@@ -568,6 +736,27 @@ public final class KLineChart extends JComponent {
         }
         g.setStroke(new BasicStroke(1f));
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+        // 區間選取：半透明底色＋兩端線
+        if (selA >= 0 && selB >= 0 && selA != selB) {
+            boolean dark = StateColors.luminance(getBackground()) < 0.179;
+            int sLo = Math.min(selA, selB);
+            int sHi = Math.max(selA, selB);
+            int vl = Math.max(sLo, first);
+            int vr = Math.min(sHi, last);
+            if (vl <= vr) {
+                int x0 = LEFT + (int) Math.round((vl - first) * slot);
+                int x1 = LEFT + (int) Math.round((vr - first + 1) * slot);
+                g.setColor(dark ? new Color(90, 160, 255, 56) : new Color(0, 70, 170, 40));
+                g.fillRect(x0, priceTop, Math.max(1, x1 - x0), volBottom - priceTop);
+                g.setColor(dark ? new Color(140, 190, 255) : new Color(0, 70, 170));
+                for (int idx : new int[] {sLo, sHi}) {
+                    if (idx >= first && idx <= last) {
+                        int lx = LEFT + (int) Math.round((idx - first + 0.5) * slot);
+                        g.drawLine(lx, priceTop, lx, volBottom);
+                    }
+                }
+            }
+        }
         // 滑鼠所在那根
         if (hover >= first && hover <= last) {
             int cx = LEFT + (int) Math.round((hover - first + 0.5) * slot);
@@ -593,7 +782,45 @@ public final class KLineChart extends JComponent {
             }
             ly += LINE_H;
         }
+        if (selA >= 0 && selB >= 0 && selA != selB) {
+            paintRangeBox(g, im, priceTop, w);
+        }
         g.dispose();
+    }
+
+    /** 區間說明框：放在選取區間的另一側，底色與框線跟著主題，漲跌色對框底調到對比 ≥ 4.5。 */
+    private void paintRangeBox(Graphics2D g, FontMetrics im, int priceTop, int plotW) {
+        KLineView.RangeChange r = KLineView.rangeChange(candles, selA, selB);
+        if (r == null) {
+            return;
+        }
+        String[] lines = rangeLines(candles, r, gmtOffset, period);
+        int textW = 0;
+        for (String s : lines) {
+            textW = Math.max(textW, im.stringWidth(s));
+        }
+        int boxW = textW + 14;
+        int boxH = lines.length * LINE_H + 8;
+        int center = (Math.min(selA, selB) + Math.max(selA, selB)) / 2;
+        boolean selOnRight = center - first > curVisible / 2;
+        int bx = selOnRight ? LEFT + 6 : plotRight() - boxW - 6;
+        bx = Math.max(LEFT, Math.min(bx, plotRight() - boxW));
+        int by = priceTop + 6;
+        Color bg = getBackground();
+        g.setColor(new Color(bg.getRed(), bg.getGreen(), bg.getBlue(), 240));
+        g.fillRect(bx, by, boxW, boxH);
+        g.setColor(CandyTheme.EDGE);
+        g.drawRect(bx, by, boxW - 1, boxH - 1);
+        Color ink = StateColors.ensureContrast(CandyTheme.INK, bg, StateColors.MIN_CONTRAST);
+        Color base = r.change > 1e-9 ? UP : (r.change < -1e-9 ? DOWN : FLAT);
+        Color tone = StateColors.ensureContrast(base, bg, StateColors.MIN_CONTRAST);
+        g.setFont(im.getFont());
+        int ty = by + 4 + im.getAscent();
+        for (int i = 0; i < lines.length; i++) {
+            g.setColor(i == 2 ? tone : ink);
+            g.drawString(lines[i], bx + 7, ty);
+            ty += LINE_H;
+        }
     }
 
     private static final int GAP_TOKEN = 10;

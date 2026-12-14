@@ -214,4 +214,63 @@ final class KLineView {
         }
         return widest + LABEL_GAP + RIGHT_MARGIN + Math.max(0, border);
     }
+
+    /** 區間漲跌（#1855）：from／to 為較早／較晚那根的索引（與拖曳方向無關）。 */
+    static final class RangeChange {
+        final int from;
+        final int to;
+        final int bars;
+        final double fromClose;
+        final double toClose;
+        final double change;
+        /** 漲跌幅（%）；起點收盤價為 0 時為 NaN。 */
+        final double percent;
+
+        RangeChange(int from, int to, double fromClose, double toClose) {
+            this.from = from;
+            this.to = to;
+            this.bars = to - from;
+            this.fromClose = fromClose;
+            this.toClose = toClose;
+            this.change = toClose - fromClose;
+            this.percent = fromClose == 0 ? Double.NaN : change / fromClose * 100;
+        }
+    }
+
+    /** 兩根 K 棒收盤價之間的漲跌；索引不分先後、超出範圍會鉗制，沒有資料回傳 null。 */
+    static RangeChange rangeChange(List<Candle> candles, int a, int b) {
+        if (candles == null || candles.isEmpty()) {
+            return null;
+        }
+        int max = candles.size() - 1;
+        int x = Math.max(0, Math.min(max, a));
+        int y = Math.max(0, Math.min(max, b));
+        int from = Math.min(x, y);
+        int to = Math.max(x, y);
+        return new RangeChange(from, to, candles.get(from).close, candles.get(to).close);
+    }
+
+    /** 相隔根數的說明：日 K「N 個交易日」、週 K「N 週」、月 K「N 個月」。 */
+    static String barsText(Candles.Period period, int bars) {
+        switch (period) {
+            case WEEK:
+                return bars + " 週";
+            case MONTH:
+                return bars + " 個月";
+            default:
+                return bars + " 個交易日";
+        }
+    }
+
+    /** 帶正負號的價格差（0 不帶號），小數位數跟著價格大小。 */
+    static String signedChange(double change, double magnitude) {
+        if (Double.isNaN(change)) {
+            return "—";
+        }
+        String s = KLineChart.priceFormat(magnitude).format(Math.abs(change));
+        if (QuotePanel.direction(change) == 0) {
+            return KLineChart.priceFormat(magnitude).format(0);
+        }
+        return (change > 0 ? "+" : "-") + s;
+    }
 }

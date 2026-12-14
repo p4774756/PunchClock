@@ -89,6 +89,10 @@ public final class QuotePanel extends JPanel {
     private final HintField input = new HintField(INPUT_HINT, 12);
     private final JLabel status = new JLabel(" ");
     private final JLabel chartTitle = new JLabel(" ");
+    /** K 線上方、股票名稱旁的現價／漲跌／漲跌幅（#1855），顏色跟自選清單一致（紅漲綠跌）。 */
+    private final JLabel chartQuote = new JLabel(" ");
+    /** K 線下方的淡色操作提示（#1855）。 */
+    private final JLabel chartHint = new JLabel(" ");
     private final KLineChart chart = new KLineChart();
     /** 下半部子分頁（#1690）：K 線／指標與說明。 */
     static final String TAB_CHART = "K 線";
@@ -247,6 +251,8 @@ public final class QuotePanel extends JPanel {
         chartBar.setOpaque(false);
         chartTitle.setFont(bold);
         chartBar.add(chartTitle);
+        chartQuote.setFont(UiFonts.chineseBold(12));
+        chartBar.add(chartQuote);
         // 縮放 K 線 X 軸間距（#1699）：滾輪也可以縮放，放大後按住左右拖曳平移
         zoomOutBtn = zoomButton("−", "縮小：看更多根 K 棒（滾輪往下）", chart::zoomOut);
         zoomInBtn = zoomButton("+", "放大：看更少根、K 棒更寬（滾輪往上）", chart::zoomIn);
@@ -257,7 +263,10 @@ public final class QuotePanel extends JPanel {
         zoomGroup.add(zoomInBtn);
         zoomGroup.add(zoomAllBtn);
         chartBar.add(zoomGroup);
-        chart.setViewListener(this::updateZoomButtons);
+        chart.setViewListener(() -> {
+            updateZoomButtons();
+            updateChartHint();
+        });
         updateZoomButtons();
         JPanel periods = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
         periods.setOpaque(false);
@@ -294,6 +303,10 @@ public final class QuotePanel extends JPanel {
         chartBox.add(north, BorderLayout.NORTH);
         chart.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
         chartBox.add(chart, BorderLayout.CENTER);
+        chartHint.setFont(UiFonts.chinesePlain(11));
+        chartHint.setForeground(StateColors.ensureContrast(CandyTheme.MUTED, com.example.ui.ClassicBevel.FACE, StateColors.MIN_CONTRAST));
+        chartBox.add(chartHint, BorderLayout.SOUTH);
+        updateChartHint();
         updatePeriodButtons();
         updateStats(null, null);
 
@@ -894,6 +907,7 @@ public final class QuotePanel extends JPanel {
         model.reload();
         chart.setMessage("點一檔股票查看 K 線");
         chartTitle.setText(" ");
+        chartQuote.setText(" ");
         dailyBySymbol.remove(s);
         updateStats(null, null);
         indicators.showMessage(IndicatorPanel.EMPTY_MESSAGE);
@@ -1160,6 +1174,28 @@ public final class QuotePanel extends JPanel {
     private void setChartTitle(String s) {
         ChartData q = quotes.get(s);
         chartTitle.setText(Symbols.display(s) + "  " + displayName(s, q == null ? "" : q.name) + "  " + period.label);
+        chartQuote.setText(chartQuoteText(q));
+        chartQuote.setForeground(chartQuoteColor(q, com.example.ui.ClassicBevel.FACE));
+    }
+
+    /** K 線上方的報價文字：現價、漲跌、漲跌幅；讀不到的欄位顯示「—」。 */
+    static String chartQuoteText(ChartData d) {
+        if (d == null) {
+            return "現價 —　漲跌 —　漲跌幅 —";
+        }
+        return "現價 " + priceText(d.price, d.currency) + "　漲跌 " + changeText(d.change(), d.currency)
+                + "　漲跌幅 " + percentText(d.changePercent());
+    }
+
+    /** 跟自選清單同一套漲跌色，再對實際底色調到對比 ≥ 4.5。 */
+    static Color chartQuoteColor(ChartData d, Color bg) {
+        int dir = d == null ? 0 : direction(d.change());
+        Color base = d == null ? CandyTheme.MUTED : (dir > 0 ? KLineChart.UP : (dir < 0 ? KLineChart.DOWN : KLineChart.FLAT));
+        return StateColors.ensureContrast(base, bg, StateColors.MIN_CONTRAST);
+    }
+
+    private void updateChartHint() {
+        chartHint.setText(chart.hasSelection() ? "點一下圖或按 Esc 清除區間" : "Shift＋拖曳：看區間漲跌");
     }
 
     /** 背景工作；外掛已停止（onStop）後的晚到事件直接略過。 */
@@ -1326,6 +1362,18 @@ public final class QuotePanel extends JPanel {
         return new CandyButton[] {zoomOutBtn, zoomInBtn, zoomAllBtn};
     }
 
+    String chartQuoteTextForTest() {
+        return chartQuote.getText();
+    }
+
+    Color chartQuoteColorForTest() {
+        return chartQuote.getForeground();
+    }
+
+    String chartHintTextForTest() {
+        return chartHint.getText();
+    }
+
     KLineChart chartForTest() {
         return chart;
     }
@@ -1421,6 +1469,7 @@ public final class QuotePanel extends JPanel {
                 }
             }
             rebuildPickers();
+            loadChartTitle();
         }
 
         @Override

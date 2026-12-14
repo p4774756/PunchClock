@@ -24,7 +24,8 @@
         <!-- 1.5.0：K 線圖可縮放 X 軸間距（滾輪與 −／+／全部）、放大後左右拖曳平移、Y 軸依可視區間重算，右側價格標籤不再壓到邊框（#1699）。 -->
         <!-- 1.6.1：深色主題「指標與說明」高對比、K 線左右平移時 Y 軸固定、52週低不再裁切（#1817）。 -->
                 <!-- 1.6.2：BBS 深黑主題下自選搜尋自動補全下拉清單改深底亮字、選取列高對比（原本底色寫死白色，亮字幾乎看不見）。 -->
-        <syshelper.plugin.version>1.6.2</syshelper.plugin.version>
+        <!-- 1.6.3：K 線上方顯示現價／漲跌／漲跌幅；Shift 拖曳看兩個時間點之間的漲跌（#1855）。 -->
+        <syshelper.plugin.version>1.6.3</syshelper.plugin.version>
         <syshelper.plugin.apiVersion>5</syshelper.plugin.apiVersion>
         <!-- #1747 WrapLayout 改用 plugin-api 共用版（主程式 4.4.46 起才有）。 -->
         <syshelper.plugin.minCoreVersion>4.4.46</syshelper.plugin.minCoreVersion>
