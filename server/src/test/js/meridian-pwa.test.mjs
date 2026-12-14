@@ -1058,3 +1058,25 @@ test('#1871 講義文字錯字：光明「除踝」、眼框、嘔心都已改�
     }
   }
 });
+
+test('#1871 天谿 SP18 胸部正面：從軀幹側緣往內移到乳中與側緣之間，仍在天池外側並保持間距；正面全身圖不動', () => {
+  const byCode = new Map(data.points.map((p) => [p.code, p]));
+  const chest = (c) => byCode.get(c).marks.filter((k) => k.view === 'chest-front').sort((a, b) => a.x - b.x);
+  const sp18 = chest('SP18');
+  const pc1 = chest('PC1');
+  const st17 = chest('ST17');
+  assert.equal(sp18.length, 2);
+  // 軀幹側緣約 x=0.1875（左）
+  const edge = 90 / 480;
+  for (const [i, side] of [[0, -1], [1, 1]]) {
+    const e = side < 0 ? edge : 1 - edge;
+    assert.ok(Math.abs(sp18[i].x - e) > 0.025, '天谿離開軀幹側緣：' + sp18[i].x);
+    const mid = (st17[i].x + e) / 2;
+    assert.ok(Math.abs(sp18[i].x - mid) < 0.03, '天谿約在乳中與側緣中間：' + sp18[i].x + ' vs ' + mid);
+    assert.ok(Math.abs(sp18[i].y - st17[i].y) < 0.005, '與乳中同高');
+    assert.ok(Math.hypot(sp18[i].x - pc1[i].x, sp18[i].y - pc1[i].y) >= 0.028, '與天池保持間距');
+  }
+  assert.ok(sp18[0].x < pc1[0].x && sp18[1].x > pc1[1].x, '天谿在天池外側');
+  const front = byCode.get('SP18').marks.filter((k) => k.view === 'front').map((k) => k.x).sort();
+  assert.deepEqual(front, [0.4248, 0.5771]);
+});
