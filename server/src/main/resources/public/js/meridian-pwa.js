@@ -505,6 +505,16 @@ export function meridianDirection(id) {
   return e ? ziwuDirection(e) : '';
 }
 
+/** #1863 經絡規則頁的網址 #/rules。 */
+export function isRulesHash(hash) {
+  return parseHash(hash) === 'rules';
+}
+
+/** #1863 經絡規則頁「五、流注順序」用的十二經（照氣血流注順序），每項附時辰與走向。 */
+export function rulesFlow() {
+  return ZIWU.map((e) => ({ id: e.id, branch: e.branch, full: e.full, dir: ziwuDirection(e) }));
+}
+
 /** 網址 #/ziwu 或 #/ziwu/GB：回傳 { id }（id 可為空）；不是子午流注網址回傳 null。 */
 export function parseZiwuHash(hash) {
   const h = parseHash(hash);
@@ -852,6 +862,8 @@ function mount(doc, win) {
   const nextBtn = $('[data-mer-next]');
   const field = (n) => doc.querySelector('[data-d="' + n + '"]');
   const zView = $('[data-mer-ziwu-view]');
+  const rView = $('[data-mer-rules-view]');
+  const rScroll = $('[data-r-scroll]');
   const zStage = $('[data-z-stage]');
   const zFig = $('[data-z-fig]');
   const zImg = $('[data-z-img]');
@@ -1506,8 +1518,57 @@ function mount(doc, win) {
     shell.setAttribute('data-mode', mode);
   }
 
+  /* ── #1863 經絡規則頁 ── */
+  function renderRules() {
+    const flow = $('[data-r-flow]');
+    if (!flow || flow.children.length) return;
+    const items = rulesFlow();
+    flow.innerHTML = items.map((e, i) => '<li><span class="mer-r-no">' + (i + 1) + '</span>'
+      + '<button type="button" class="mer-mlink" data-mer-link="' + esc(e.id) + '">' + esc(e.full) + '</button>'
+      + '<span class="mer-r-br">' + esc(e.branch) + '時</span><span class="mer-dir-tag">' + esc(e.dir) + '</span></li>').join('')
+      + '<li class="mer-r-loop">↺ 回到<button type="button" class="mer-mlink" data-mer-link="LU">手太陰肺經</button></li>';
+  }
+
+  function enterRules() {
+    renderRules();
+    countEl.textContent = '經絡規則';
+    doc.title = '經絡規則｜經絡穴位';
+    if (rScroll) rScroll.scrollTop = state.rulesTop || 0;
+  }
+
+  function leaveRules() {
+    if (rScroll) state.rulesTop = rScroll.scrollTop;
+    rView.hidden = true;
+  }
+
+  /** 點經絡名稱：切到依經絡，顯示那條經絡的穴位清單。 */
+  function openMeridianList(id) {
+    if (!(state.data.meridians || []).some((m) => m.id === id)) return;
+    state.mode = 'meridian';
+    state.key = id;
+    state.query = '';
+    searchEl.value = '';
+    state.listTop = 0;
+    renderChips();
+    renderList();
+    state.fromList = true;
+    win.location.hash = '';
+  }
+
   function route() {
     if (!state.data) return;
+    if (isRulesHash(win.location.hash)) {
+      if (listView.hidden === false) state.listTop = listScroll.scrollTop;
+      if (!zView.hidden) leaveZiwu();
+      listView.hidden = true;
+      detailView.hidden = true;
+      rView.hidden = false;
+      setMode('rules');
+      state.fromZiwu = false;
+      enterRules();
+      return;
+    }
+    if (!rView.hidden) leaveRules();
     const zh = parseZiwuHash(win.location.hash);
     if (zh) {
       if (listView.hidden === false) state.listTop = listScroll.scrollTop;
@@ -1551,6 +1612,16 @@ function mount(doc, win) {
     state.fromZiwu = false;
     win.history.replaceState(null, '', win.location.pathname + win.location.search);
     route();
+  }
+
+  /** #1863 經絡規則頁的「回清單」：回到原本的穴位清單（有上一頁紀錄就退回去，否則直接切回清單）。 */
+  function leaveRulesToList() {
+    if (state.rulesFromList && win.history.length > 1) {
+      win.history.back();
+    } else {
+      win.history.replaceState(null, '', win.location.pathname + win.location.search);
+      route();
+    }
   }
 
   function leaveDetail() {
@@ -1638,6 +1709,19 @@ function mount(doc, win) {
     if (e.key === 'ArrowRight') goTo(nextBtn.getAttribute('data-code'));
     else if (e.key === 'ArrowLeft') goTo(prevBtn.getAttribute('data-code'));
     else if (e.key === 'Escape') leaveDetail();
+  });
+  const rulesOpen = $('[data-mer-rules-open]');
+  if (rulesOpen) rulesOpen.addEventListener('click', () => {
+    state.rulesFromList = true;
+    win.location.hash = '#/rules';
+  });
+  const rBack = $('[data-r-back]');
+  if (rBack) rBack.addEventListener('click', leaveRulesToList);
+  const rZiwu = $('[data-r-ziwu]');
+  if (rZiwu) rZiwu.addEventListener('click', () => { win.location.hash = '#/ziwu'; });
+  if (rView) rView.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-mer-link]');
+    if (b) openMeridianList(b.getAttribute('data-mer-link'));
   });
   win.addEventListener('hashchange', route);
   const relayout = () => {

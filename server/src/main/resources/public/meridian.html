@@ -38,6 +38,7 @@
             <button type="button" role="tab" class="mer-mode-btn is-on" data-mer-mode="meridian" aria-selected="true">依經絡</button>
             <button type="button" role="tab" class="mer-mode-btn" data-mer-mode="region" aria-selected="false">依部位</button>
             <button type="button" role="tab" class="mer-mode-btn" data-mer-ziwu-open aria-selected="false" title="十二時辰、十二經脈氣血循行，在全身圖上走一圈">子午流注</button>
+            <button type="button" role="tab" class="mer-mode-btn" data-mer-rules-open aria-selected="false" title="十二經絡的名稱規則、表裡配對與循行順序">經絡規則</button>
           </div>
           <nav class="mer-chips" data-mer-chips aria-label="篩選"></nav>
         </div>
@@ -119,6 +120,85 @@
             </div>
           </div>
           <div class="mer-z-grid" data-z-grid role="group" aria-label="十二時辰"></div>
+        </div>
+      </section>
+
+      <section class="mer-rules-view" data-mer-rules-view hidden>
+        <div class="mer-detail-bar">
+          <button type="button" class="mer-back" data-r-back>◀ 回清單</button>
+          <strong class="mer-z-title">經絡規則</strong>
+        </div>
+        <div class="mer-r-scroll" data-r-scroll>
+          <article class="mer-r-sec">
+            <h2 class="mer-r-h">一、名稱拆解</h2>
+            <p>每條十二經絡的名稱由三部分組成：</p>
+            <p class="mer-r-formula"><span class="mer-r-k k1">手／足</span><span class="mer-r-plus">＋</span><span class="mer-r-k k2">陰陽</span><span class="mer-r-plus">＋</span><span class="mer-r-k k3">臟腑</span></p>
+            <ul class="mer-r-ul">
+              <li><b class="k1">手／足</b>：經絡從手開始或經過手，叫「手」；從腳開始或經過腳，叫「足」。</li>
+              <li><b class="k2">陰陽</b>：陰經分太陰、厥陰、少陰；陽經分陽明、少陽、太陽。表示陰陽氣的多少與所在位置。</li>
+              <li><b class="k3">臟腑</b>：這條經絡所屬的臟或腑，例如肺、大腸、胃。</li>
+            </ul>
+            <p class="mer-r-ex-title">例：<button type="button" class="mer-mlink" data-mer-link="LU">手太陰肺經</button></p>
+            <p class="mer-r-formula mer-r-example"><span class="mer-r-k k1">手</span><span class="mer-r-k k2">太陰</span><span class="mer-r-k k3">肺</span><span class="mer-r-plus">經</span></p>
+            <ul class="mer-r-ul">
+              <li><b class="k1">手</b>：起於胸中，最後走到手的拇指。</li>
+              <li><b class="k2">太陰</b>：屬陰經，走在上肢內側的前緣。</li>
+              <li><b class="k3">肺</b>：屬於肺。</li>
+            </ul>
+            <p class="mer-r-hint">點經絡名稱可直接看那條經絡的穴位清單。</p>
+          </article>
+
+          <article class="mer-r-sec">
+            <h2 class="mer-r-h">二、陰陽與位置</h2>
+            <ul class="mer-r-ul">
+              <li><b class="mer-r-yin">三陰經</b>（太陰、厥陰、少陰）走四肢<b>內側</b>；<b class="mer-r-yang">三陽經</b>（陽明、少陽、太陽）走四肢<b>外側</b>。</li>
+              <li>以解剖位置（站直、掌心朝前）來看手臂：<b>前緣、中線、後緣</b>各有一條陰經與一條陽經相對。</li>
+            </ul>
+            <table class="mer-r-table">
+              <thead><tr><th>手臂位置</th><th class="mer-r-yin">陰經（內側）</th><th class="mer-r-yang">陽經（外側）</th></tr></thead>
+              <tbody>
+                <tr><td>前緣</td><td><button type="button" class="mer-mlink" data-mer-link="LU">手太陰肺經</button></td><td><button type="button" class="mer-mlink" data-mer-link="LI">手陽明大腸經</button></td></tr>
+                <tr><td>中線</td><td><button type="button" class="mer-mlink" data-mer-link="PC">手厥陰心包經</button></td><td><button type="button" class="mer-mlink" data-mer-link="TE">手少陽三焦經</button></td></tr>
+                <tr><td>後緣</td><td><button type="button" class="mer-mlink" data-mer-link="HT">手少陰心經</button></td><td><button type="button" class="mer-mlink" data-mer-link="SI">手太陽小腸經</button></td></tr>
+              </tbody>
+            </table>
+            <p class="mer-r-hint">腳也一樣分前、中、後：太陰配陽明、厥陰配少陽、少陰配太陽。</p>
+          </article>
+
+          <article class="mer-r-sec">
+            <h2 class="mer-r-h">三、表裡配對</h2>
+            <p><b class="mer-r-yin">陰經屬臟</b>（肺、心包、心、脾、肝、腎），<b class="mer-r-yang">陽經屬腑</b>（大腸、三焦、小腸、胃、膽、膀胱）。一臟一腑、一陰一陽，互為表裡，共六組。</p>
+            <table class="mer-r-table">
+              <thead><tr><th class="mer-r-yin">陰經（臟）</th><th class="mer-r-yang">陽經（腑）</th><th>部位</th></tr></thead>
+              <tbody>
+                <tr><td><button type="button" class="mer-mlink" data-mer-link="LU">手太陰肺經</button></td><td><button type="button" class="mer-mlink" data-mer-link="LI">手陽明大腸經</button></td><td>手</td></tr>
+                <tr><td><button type="button" class="mer-mlink" data-mer-link="PC">手厥陰心包經</button></td><td><button type="button" class="mer-mlink" data-mer-link="TE">手少陽三焦經</button></td><td>手</td></tr>
+                <tr><td><button type="button" class="mer-mlink" data-mer-link="HT">手少陰心經</button></td><td><button type="button" class="mer-mlink" data-mer-link="SI">手太陽小腸經</button></td><td>手</td></tr>
+                <tr><td><button type="button" class="mer-mlink" data-mer-link="SP">足太陰脾經</button></td><td><button type="button" class="mer-mlink" data-mer-link="ST">足陽明胃經</button></td><td>足</td></tr>
+                <tr><td><button type="button" class="mer-mlink" data-mer-link="LR">足厥陰肝經</button></td><td><button type="button" class="mer-mlink" data-mer-link="GB">足少陽膽經</button></td><td>足</td></tr>
+                <tr><td><button type="button" class="mer-mlink" data-mer-link="KI">足少陰腎經</button></td><td><button type="button" class="mer-mlink" data-mer-link="BL">足太陽膀胱經</button></td><td>足</td></tr>
+              </tbody>
+            </table>
+          </article>
+
+          <article class="mer-r-sec">
+            <h2 class="mer-r-h">四、走向口訣</h2>
+            <ul class="mer-r-dir">
+              <li><span class="mer-r-dk">手三陰</span><span class="mer-dir-tag">胸走手</span></li>
+              <li><span class="mer-r-dk">手三陽</span><span class="mer-dir-tag">手走頭</span></li>
+              <li><span class="mer-r-dk">足三陽</span><span class="mer-dir-tag">頭走足</span></li>
+              <li><span class="mer-r-dk">足三陰</span><span class="mer-dir-tag">足走胸</span></li>
+            </ul>
+            <p class="mer-r-hint">穴位詳情與子午流注卡片上經絡名旁的「X走Y」標籤，就是這條口訣。</p>
+          </article>
+
+          <article class="mer-r-sec">
+            <h2 class="mer-r-h">五、流注順序</h2>
+            <p>氣血依序流過十二經，一天走一圈：</p>
+            <ol class="mer-r-flow" data-r-flow></ol>
+            <p><button type="button" class="mer-back" data-r-ziwu>▶ 看子午流注（十二時辰）</button></p>
+          </article>
+          <p class="mer-r-note">僅供學習參考，身體不適請就醫</p>
         </div>
       </section>
     </main>
