@@ -46,7 +46,8 @@ macOS 若要在 Dock 顯示名稱「SysHelper」，可用 `java -Xdock:name=SysH
 
 ### 伺服器（選用）
 
-- 公開網站首頁為 Oki Reef 個人介紹（關於我）；下載頁在 `/download`
+- 公開網站首頁為 BBS 風格的 Oki Reef 個人站台：功能選單加「關於我」卡片；下載頁在 `/download`
+- 經絡穴位頁 `/meridian`：十二經絡、任督脈與經外奇穴共 164 穴，可依經絡、依部位瀏覽，另有「子午流注」模式；做成 PWA，加到手機主畫面後可離線查詢
 - 裝置狀態顯示、遠端取消全部或單一任務（排程仍須在桌面端本機建立）
 - 傳檔暫存約 6 小時
 - 5 分鐘無心跳視為離線（SSE 連線正常時桌面端保底心跳為 3 分鐘；SSE 不通則仍為 30 秒輪詢）
@@ -62,7 +63,8 @@ macOS 若要在 Dock 顯示名稱「SysHelper」，可用 `java -Xdock:name=SysH
 └─────────────────┘                        └──────────────────┘                   └─────────────┘
          │                                           │
          │                                           ├── GET /         Oki Reef 首頁
-         │                                           └── /download     SysHelper.jar
+         │                                           ├── /download     SysHelper.jar
+         │                                           └── /meridian     經絡穴位頁
 ```
 
 心跳與雲端功能是選用的；未勾選「啟用雲端單向狀態回報」時，桌面端可完全單機使用。
@@ -89,15 +91,31 @@ macOS 若要在 Dock 顯示名稱「SysHelper」，可用 `java -Xdock:name=SysH
 
 ### 網站
 
-目前首頁是 Oki Reef 個人介紹（關於我），下載頁在 `/download`。下列截圖可能尚未更新到現況，僅供參考。
+目前首頁是 BBS 風格的 Oki Reef 個人站台：左邊是功能選單（關於站長、App 下載、裝置主控台、經絡穴位、寫信給站長），右邊是「關於我」卡片（原本的水族箱與簽到本已移除）；下載頁在 `/download`。
 
-| 網站（舊畫面） | 下載頁 |
+經絡穴位頁 <https://ping-pong-server-jbot.onrender.com/meridian> 收錄十二經絡、任督脈與經外奇穴共 164 穴：
+
+- **依經絡**：選一條經絡看穴位詳情（定位、主治、注音），人體圖上標出該經穴位並畫出平滑的經絡曲線；「經絡流光」讓光點沿曲線移動，經過穴位時該穴亮起並標出穴名。
+- **依部位**：分頭頸、胸、腹、背、腰、臀、肩、肘、腕、髖、膝、踝 12 個部位，照講義「基準穴」的部位內順序列出，並搭配各部位特寫圖。
+- **子午流注**：十二時辰對應十二經（寅時肺經 → … → 丑時肝經），進入時依裝置時間自動對準目前時辰並標「現在」；按「▶ 走一圈」會照氣血循行順序在全身圖上逐經播放流光。
+- **走向標註**：十二經的經絡名旁以講義寫法標出循行方向（胸走手、手走頭、頭走足、足走胸）。
+- **離線使用**：做成 PWA，第一次開啟後會快取頁面、穴位資料與人體圖，加到手機主畫面後離線也能查。
+
+| 網站首頁（桌機） | 網站首頁（手機） |
 | ------ | ------ |
-| ![網站桌機](docs/screenshots/web/office-desktop.jpg) | ![下載桌機](docs/screenshots/web/download-desktop.jpg) |
-| 登入 | 主控台 |
-| ![登入桌機](docs/screenshots/web/login-desktop.jpg) | ![主控台](docs/screenshots/web/console-tasks-desktop.jpg) |
+| ![網站首頁桌機](docs/screenshots/web/home-desktop.jpg) | ![網站首頁手機](docs/screenshots/web/home-mobile.jpg) |
 
-手機版範例：![網站手機](docs/screenshots/web/office-mobile.jpg)
+| 下載頁 | 登入 |
+| ------ | ------ |
+| ![下載桌機](docs/screenshots/web/download-desktop.jpg) | ![登入桌機](docs/screenshots/web/login-desktop.jpg) |
+| 主控台 | |
+| ![主控台](docs/screenshots/web/console-tasks-desktop.jpg) | |
+
+經絡穴位頁（手機）：
+
+| 依經絡 | 依部位特寫 | 子午流注 |
+| ------ | ------ | ------ |
+| ![經絡穴位：依經絡](docs/screenshots/web/meridian-detail-mobile.jpg) | ![經絡穴位：依部位特寫](docs/screenshots/web/meridian-region-mobile.jpg) | ![經絡穴位：子午流注](docs/screenshots/web/meridian-ziwu-mobile.jpg) |
 
 ## 自架伺服器／開發者
 
@@ -110,7 +128,7 @@ mvn -pl server -am package -DskipTests
 java -jar server/target/punchclock-server.jar
 ```
 
-預設 `http://localhost:3000`。首頁 `/` 是 Oki Reef 個人介紹；下載頁在 `/download`；管理主控台在 `/console`（或先開 `/login`）。
+預設 `http://localhost:3000`。首頁 `/` 是 Oki Reef 個人站台；下載頁在 `/download`；經絡穴位頁在 `/meridian`；管理主控台在 `/console`（或先開 `/login`）。
 
 網站下載頁與 `/download/SysHelper.jar`、`/download/SysHelper-core.jar`、`/download/SysHelper-win.exe` 會導向 GitHub 最新 Release。正式發版不再附 `SKLbaby.jar`（#1457）；很舊、只會找 `SKLbaby.jar` 的版本需手動下載一次新版。
 
@@ -123,7 +141,7 @@ java -jar client/target/SysHelper.jar
 
 ### 外掛（#1361）
 
-身分證、PDF 標籤、JSON/SQL 格式化、Git、穴位、行情、BBS 終端機 這些分頁都是獨立的外掛 jar，放在 `~/.punchclock/plugins/`。排程和好友傳檔是主程式本體，不是外掛 jar。
+身分證產生器、PDF 標籤、JSON/SQL 格式化、Git 快捷與 Patch、定時工作、好友與傳檔、行情、BBS 終端機、計算機 這些分頁都是獨立的外掛 jar，放在 `~/.punchclock/plugins/`。經絡穴位不在桌面端，改由網站的 `/meridian` 提供。
 
 | 模組 | 產出 |
 | --- | --- |
