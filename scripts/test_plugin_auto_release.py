@@ -305,6 +305,49 @@ class CheckNotesInGit(unittest.TestCase):
         self.assertEqual(json.loads(out.read_text())[0]["action"], "release")
 
 
+class PruneRetired(unittest.TestCase):
+    """prune-retired：線上清單裡殘留的已下架外掛要被移除，其他外掛與 core 區段原樣保留。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = self.tmp.name
+        write(self.root, "scripts/plugins-retired.txt", Path(HERE.parent, "scripts/plugins-retired.txt").read_text(encoding="utf-8"))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_prune(self, manifest):
+        m = Path(self.root, "live.json")
+        m.write_text(json.dumps(manifest, ensure_ascii=False))
+        out = Path(self.root, "pruned.json")
+        run = subprocess.run(["python3", str(HERE / "plugin-auto-release.py"), "prune-retired", "--root", self.root,
+                              "--manifest", str(m), "--out", str(out)], capture_output=True, text=True)
+        return run, json.loads(out.read_text(encoding="utf-8"))
+
+    def test_removes_retired_entries_and_keeps_the_rest(self):
+        manifest = {"schema": 1, "core": {"version": "4.4.53"}, "plugins": [
+            {"id": "git-tools", "version": "1.6.8", "notes": "說明"},
+            {"id": "calculator", "version": "1.1.0"},
+            {"id": "quote", "version": "1.7.0"},
+            {"id": "json-sql-formatter", "version": "1.1.0"},
+            {"id": "acupoints", "version": "1.0.0"},
+            {"id": "bbs", "version": "1.1.1"},
+        ]}
+        run, out = self.run_prune(manifest)
+        self.assertEqual(run.returncode, 3, run.stdout + run.stderr)
+        self.assertIn("calculator", run.stdout)
+        self.assertEqual([p["id"] for p in out["plugins"]], ["git-tools", "quote", "bbs"])
+        self.assertEqual(out["plugins"][0]["notes"], "說明")
+        self.assertEqual(out["core"], {"version": "4.4.53"})
+        self.assertEqual(out["schema"], 1)
+
+    def test_clean_manifest_is_unchanged(self):
+        manifest = {"core": {"version": "4.4.53"}, "plugins": [{"id": "quote", "version": "1.7.0"}]}
+        run, out = self.run_prune(manifest)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertEqual(out, manifest)
+
+
 class RealRepoState(unittest.TestCase):
     def test_every_plugin_with_notes_file_has_current_version_on_top(self):
         root = HERE.parent
