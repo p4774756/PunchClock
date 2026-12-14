@@ -15,9 +15,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
 
@@ -77,8 +79,12 @@ public final class PluginsManifestTool {
             plugins.add(Path.of(args[i]));
         }
         String notesDir = System.getProperty("syshelper.notes.dir", "");
+        // 已下架外掛清單（scripts/plugins-retired.txt）：合併時從線上清單移除，之後的發版不會再把它們加回來。
+        String retiredFile = System.getProperty("syshelper.retired.file", "");
+        Set<String> retired = retiredFile.isBlank() ? Set.of()
+                : parseRetired(Files.readString(Path.of(retiredFile), StandardCharsets.UTF_8));
         String json = merge(baseJson, coreJson, args[4], "strict".equals(args[5]), plugins,
-                notesDir.isBlank() ? null : Path.of(notesDir));
+                notesDir.isBlank() ? null : Path.of(notesDir), retired);
         Files.writeString(Path.of(args[1]), json, StandardCharsets.UTF_8);
         System.out.println(json);
     }
@@ -105,6 +111,33 @@ public final class PluginsManifestTool {
      */
     static String merge(String baseJson, String coreJson, String baseUrl, boolean strict, List<Path> pluginJars,
                         Path notesDir) throws IOException {
+        return merge(baseJson, coreJson, baseUrl, strict, pluginJars, notesDir, Set.of());
+    }
+
+    /**
+     * 解析已下架外掛清單：一行一個外掛 id，空行與 {@code #} 開頭的註解忽略（行內 {@code #} 之後也是註解）。
+     */
+    static Set<String> parseRetired(String text) {
+        Set<String> ids = new LinkedHashSet<>();
+        if (text == null) {
+            return ids;
+        }
+        for (String line : text.replace("\r\n", "\n").split("\n")) {
+            int hash = line.indexOf('#');
+            String id = (hash >= 0 ? line.substring(0, hash) : line).trim();
+            if (!id.isEmpty()) {
+                ids.add(id);
+            }
+        }
+        return ids;
+    }
+
+    /**
+     * 同上，另外把 {@code retiredIds} 列的外掛從清單移除（外掛已下架，例如桌面穴位外掛改由網站提供）。
+     * 只移除清單裡原本的項目；已安裝這個外掛的使用者不受影響（更新流程只看清單裡有的外掛，只是不再有更新）。
+     */
+    static String merge(String baseJson, String coreJson, String baseUrl, boolean strict, List<Path> pluginJars,
+                        Path notesDir, Set<String> retiredIds) throws IOException {
         String base = checkedBase(baseUrl);
         JsonObject coreRoot = object(coreJson, "core 清單");
         if (!coreRoot.has("core") || !coreRoot.get("core").isJsonObject()
@@ -124,6 +157,9 @@ public final class PluginsManifestTool {
                     }
                 }
             }
+        }
+        if (retiredIds != null) {
+            entries.keySet().removeAll(retiredIds);
         }
         List<String> seen = new ArrayList<>();
         for (Path jar : pluginJars) {

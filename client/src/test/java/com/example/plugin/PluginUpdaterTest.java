@@ -263,4 +263,16 @@ public class PluginUpdaterTest {
                 new PluginUpdater.TransferInterruptedException(new IOException("eof"))));
         assertEquals("發生錯誤", PluginUpdater.shortReason(new IllegalStateException("x")));
     }
+
+    @Test
+    public void installedPluginMissingFromManifestIsIgnoredNotRemoved() {
+        // 外掛已下架、從線上清單移除：已安裝的使用者不會因此出錯，只是不再有更新、也不會被刪或重新下載
+        PluginsManifest m = manifest(entry("quote", "1.0.0", "4.0.0", 2, SHA_A, 10));
+        Map<String, PluginUpdater.Installed> installed = new HashMap<>();
+        installed.put("acupoints", new PluginUpdater.Installed("1.3.2", SHA_B));
+        installed.put("quote", new PluginUpdater.Installed("1.0.0", SHA_A));
+        assertTrue(PluginUpdater.plan(m, installed, Set.of("acupoints", "quote"), Set.of(), "4.5.0", PluginApi.VERSION)
+                .isEmpty());
+        assertTrue(PluginUpdater.needsNewerCore(m, installed, "4.5.0", PluginApi.VERSION).isEmpty());
+    }
 }

@@ -466,6 +466,11 @@ final class AppClientUpdateUi {
     if (log && !note.isEmpty()) {
       app.appendLog("[外掛] " + note);
     }
+    // 版本卡片正顯示「已是最新版本」時，待重啟的外掛更新提示與按鈕也跟著更新
+    if (app.serverRefs.updateStatusTitle != null && app.offeredUpdate == null
+        && "已是最新版本".equals(app.serverRefs.updateStatusTitle.getText())) {
+      showUpToDate(false);
+    }
     if (app.serverRefs.pluginSettingsPanel != null) {
       app.serverRefs.pluginSettingsPanel.setPendingRestart(PendingPluginUpdates.rowTexts(pending), note);
       app.refreshPluginRestartPrompt();
@@ -612,6 +617,7 @@ final class AppClientUpdateUi {
   void showUpToDate(boolean announce) {
     String pluginNote = pluginUpdateNote();
     showUpdateText("已是最新版本", pluginNote, updateOkColor());
+    showPluginRestartButton(app.offeredUpdate == null && !pluginNote.isBlank());
     refreshLastCheckLabel();
     if (announce) {
       app.appendLog("[更新] 已是最新版本，目前 " + AppVersion.displayLabel());
@@ -728,7 +734,23 @@ final class AppClientUpdateUi {
     }
   }
 
+  /** 版本卡片的「立即重新啟動」：只在「已是最新版本」且有外掛更新待重啟套用時顯示，其他狀態一律收起。 */
+  void showPluginRestartButton(boolean visible) {
+    javax.swing.JButton button = app.serverRefs.restartForPluginButton;
+    if (button == null || button.isVisible() == visible) {
+      return;
+    }
+    button.setVisible(visible);
+    if (button.getParent() != null) {
+      button.getParent().revalidate();
+      button.getParent().repaint();
+    }
+  }
+
   void showUpdateText(String title, String detail, Color titleColor) {
+    if (!"已是最新版本".equals(title)) {
+      showPluginRestartButton(false);
+    }
     if (app.serverRefs.updateStatusTitle != null) {
       app.serverRefs.updateStatusTitle.setText(title == null ? "" : title);
       app.serverRefs.updateStatusTitle.setForeground(titleColor == null ? NightTheme.MUTED : titleColor);

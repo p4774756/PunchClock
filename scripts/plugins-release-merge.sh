@@ -52,8 +52,11 @@ mkdir -p "$NOTES_DIR"
 git fetch --tags --force --quiet origin >/dev/null 2>&1 || true
 bash "$(dirname "${BASH_SOURCE[0]}")/plugins-release-notes-from-tags.sh" "$NOTES_DIR"
 
+# 已下架外掛（scripts/plugins-retired.txt）：合併時從清單移除，不會被後來的發版加回來。
+RETIRED_FILE="$(dirname "${BASH_SOURCE[0]}")/plugins-retired.txt"
+
 OUT="$WORK/plugins.json"
-java -Dsyshelper.notes.dir="$NOTES_DIR" -cp "$TOOL" com.example.plugin.PluginsManifestTool merge "$OUT" "$BASE_JSON" \
+java -Dsyshelper.notes.dir="$NOTES_DIR" -Dsyshelper.retired.file="$RETIRED_FILE" -cp "$TOOL" com.example.plugin.PluginsManifestTool merge "$OUT" "$BASE_JSON" \
   "$CORE_JSON" "$BASE_URL" "$MODE" "$@" >/dev/null
 jq -e '.core.version and (.plugins | type == "array")' "$OUT" >/dev/null
 cat "$OUT"

@@ -1201,6 +1201,9 @@ public class App extends JFrame {
         if (serverRefs.applyUpdateButton != null) {
             serverRefs.applyUpdateButton.addActionListener(e -> clientUpdateUi.applyOfferedUpdate());
         }
+        if (serverRefs.restartForPluginButton != null) {
+            serverRefs.restartForPluginButton.addActionListener(e -> requestPluginRelaunch());
+        }
         clientUpdateUi.showUpdateUnchecked();
         if (serverRefs.serverUrlCombo != null) {
             RecentValuesHelper.attachTextChangeListener(serverRefs.serverUrlCombo, this::saveCloudConfig);

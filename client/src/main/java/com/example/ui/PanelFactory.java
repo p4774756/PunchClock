@@ -188,7 +188,14 @@ public class PanelFactory {
         refs.applyUpdateButton.setEnabled(false);
         refs.applyUpdateButton.setVisible(false);
 
-        JPanel updateActions = wrappingButtonRow(refs.checkUpdateButton, refs.applyUpdateButton);
+        // 外掛更新已下載、要重開才套用時才出現；只有使用者按下才重啟（不自動跳窗、不搶焦點）。
+        refs.restartForPluginButton = candyButton("立即重新啟動", CandyButton.Variant.SECONDARY, mainFont,
+                "重新啟動 SysHelper，套用已下載的外掛更新。設定會保留。");
+        refs.restartForPluginButton.setName("restartForPluginUpdate");
+        refs.restartForPluginButton.setVisible(false);
+
+        JPanel updateActions = wrappingButtonRow(refs.checkUpdateButton, refs.applyUpdateButton,
+                refs.restartForPluginButton);
 
         // 「版本」卡片（#1368）：版本號一次、灰色的建置／大小一行、更新狀態＋上次檢查、更新說明（有內容才顯示）、按鈕。
         JLabel appVersionLabel = new JLabel("v" + AppVersion.VERSION);
@@ -841,6 +848,8 @@ public class PanelFactory {
         public JScrollPane updateStatusDetailScroll;
         public JButton checkUpdateButton;
         public JButton applyUpdateButton;
+        /** 版本卡片：外掛更新已下載、待重啟套用時才顯示的「立即重新啟動」。 */
+        public JButton restartForPluginButton;
         public JLabel heartbeatStatusLabel;
         public JLabel cloudOptionalNote;
         /** #1368 首頁插圖圖庫（伺服器清單，勾選下載）。 */

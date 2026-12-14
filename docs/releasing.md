@@ -61,6 +61,13 @@ SysHelper 分成**主程式**和**外掛**兩種發版。外掛可以自己發�
 發版後會跑 `scripts/plugins-release-prune.sh assets --keep 3`（#1745）：每個活躍外掛只保留最近 3 版 jar，`plugins.json` 目前引用的檔案絕不刪；檔名的外掛名稱不在清單裡（已退役或舊命名，例如 `timer`）的 jar 只留清單引用的那幾個。
 外掛下架後，可手動執行 `scripts/plugins-release-prune.sh tags`（先加 `--dry-run` 看）刪掉遠端上外掛 id 已不在 `plugins/*/pom.xml` 的 `plugin-<id>-v<版號>` tag；`scripts/plugins-release-prune.sh assets --dry-run <plugins.json>` 可預覽附件清理。
 
+### 下架外掛
+
+外掛從 repo 拿掉模組後，線上 `plugins.json` 不會自己少一項（合併只會保留舊項目）。要把它從清單移除，在 `scripts/plugins-retired.txt` 加一行外掛 id：
+`Release plugin` 與主程式發版的 `plugins-release-merge.sh` 合併時都會把這些 id 從清單拿掉，之後的發版也不會再加回來。
+已安裝的使用者不受影響：更新流程只看清單裡有的外掛，所以只是不再有更新，已裝的 jar 原樣保留（不會被刪、也不報錯）。
+清單少掉的外掛 jar 會在下一次外掛發版的清理步驟（`plugins-release-prune.sh assets`）被刪掉。
+
 檢查：<https://github.com/p4774756/PunchClock/releases/download/plugins/plugins.json> 出現新版號；開連線的 App 透過網站 `/api/client-update/plugins.json`，約 3 分鐘內就看得到。
 
 也可以在 GitHub Actions 手動執行 `Release plugin`，`plugin` 填外掛 id（用所選分支的 pom 版號發版），或填 `all`：把最新主程式 Release 附的外掛全部同步到 `plugins` Release（第一次建立或修復用）。

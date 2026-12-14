@@ -226,4 +226,50 @@ public class PluginsManifestToolTest {
         assertTrue(plugin.has("sha256") && plugin.has("url") && plugin.has("version"));
         assertEquals("", PluginsManifest.parse(baseWith(entry("quote", "1.0.0", "b".repeat(64)))).plugins().get(0).notes);
     }
+
+    @Test
+    public void retiredPluginsAreDroppedFromListAndNotReAddedByLaterReleases() throws Exception {
+        Path jar = tmp.getRoot().toPath().resolve("syshelper-plugin-pdf-tagger-1.2.0.jar");
+        PluginJars.write(jar, "pdf-tagger", "PDF 標籤", "1.2.0", "4.4.0", PluginApi.VERSION);
+        String base = baseWith(entry("acupoints", "1.3.2", "c".repeat(64)), entry("taiwan-id", "1.0.0", "a".repeat(64)));
+        java.util.Set<String> retired = PluginsManifestTool.parseRetired("# 說明\n\nacupoints  # 桌面穴位外掛\r\n");
+        assertEquals(java.util.Set.of("acupoints"), retired);
+        // 外掛發版（strict）與主程式發版（keep）都一樣：下架的不在清單裡，其他外掛保留
+        for (boolean strict : new boolean[] {true, false}) {
+            String json = PluginsManifestTool.merge(base, CORE_JSON, FIXED_BASE, strict, List.of(jar), null, retired);
+            assertFalse(json.contains("acupoints"));
+            PluginsManifest m = PluginsManifest.parse(json);
+            assertEquals(2, m.plugins().size());
+            assertEquals("taiwan-id", m.plugins().get(0).descriptor.id());
+            assertEquals("pdf-tagger", m.plugins().get(1).descriptor.id());
+            // 已經乾淨的清單再合併一次：維持不含
+            assertFalse(PluginsManifestTool.merge(json, CORE_JSON, FIXED_BASE, strict, List.of(), null, retired)
+                    .contains("acupoints"));
+        }
+        // 沒給下架清單時照舊保留（舊行為不變）
+        assertTrue(PluginsManifestTool.merge(base, CORE_JSON, FIXED_BASE, true, List.of(jar)).contains("acupoints"));
+    }
+
+    @Test
+    public void repoRetiredFileListsAcupointsAndNoLiveModule() throws Exception {
+        Path file = java.nio.file.Paths.get("..", "scripts", "plugins-retired.txt");
+        if (!Files.isRegularFile(file)) {
+            file = java.nio.file.Paths.get("scripts", "plugins-retired.txt");
+        }
+        java.util.Set<String> retired = PluginsManifestTool.parseRetired(Files.readString(file));
+        assertTrue(retired.contains("acupoints"));
+        Path plugins = file.getParent().getParent().resolve("plugins");
+        try (java.util.stream.Stream<Path> dirs = Files.list(plugins)) {
+            for (Path dir : (Iterable<Path>) dirs::iterator) {
+                Path pom = dir.resolve("pom.xml");
+                if (Files.isRegularFile(pom)) {
+                    String xml = Files.readString(pom);
+                    for (String id : retired) {
+                        assertFalse("下架的外掛 " + id + " 不該還有模組 " + dir.getFileName(),
+                                xml.contains("<syshelper.plugin.id>" + id + "</syshelper.plugin.id>"));
+                    }
+                }
+            }
+        }
+    }
 }
