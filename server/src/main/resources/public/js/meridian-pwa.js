@@ -342,6 +342,20 @@ export function jumpValue(data, opts) {
 }
 
 /**
+ * #1861 詳情頁「上一經／下一經」：依下拉選單的順序，在同一組（經絡或部位）裡前後移一格，頭尾接起來繞一圈。
+ * value 是「meridian:ID」／「region:ID」；對不到、或那一組只有一項時回傳 null。
+ */
+export function jumpStep(data, value, dir) {
+  const o = jumpOptions(data);
+  const i = String(value || '').indexOf(':');
+  if (i < 0) return null;
+  const list = value.slice(0, i) === 'region' ? o.regions : o.meridians;
+  const at = list.findIndex((it) => it.value === value);
+  if (at < 0 || list.length < 2) return null;
+  return list[(at + (dir < 0 ? -1 : 1) + list.length) % list.length].value;
+}
+
+/**
  * 換穴位時要看哪張圖：使用者偏好的視角有標點就留在原視角；
  * 其次（#1837 依部位時）用這個部位預設特寫組裡、這個穴位有標點的第一張；都沒有才用這個穴位的第一張。
  * #1839 依部位時特寫優先：偏好視角只有在它本身就是這個部位的特寫之一時才沿用，否則一律先開特寫。
@@ -829,6 +843,9 @@ function mount(doc, win) {
   const img = $('[data-mer-img]');
   const svg = $('[data-mer-svg]');
   const jumpSel = $('[data-mer-jump]');
+  const jumpPrev = $('[data-mer-jump-prev]');
+  const jumpNext = $('[data-mer-jump-next]');
+  const backZiBtn = $('[data-mer-back-ziwu]');
   const sibTitle = $('[data-mer-sib-title]');
   const sibList = $('[data-mer-sib-list]');
   const prevBtn = $('[data-mer-prev]');
@@ -850,7 +867,7 @@ function mount(doc, win) {
   const state = {
     data: null, mode: 'meridian', key: '', query: '', shown: [], byCode: new Map(),
     preferredView: null, // 使用者最後點選的人體圖視角；換穴位時盡量留在這個視角
-    code: null, view: null, fromList: false, listTop: 0, chipsMer: null, // chipsMer：目前左欄快捷清單的群組 key
+    code: null, view: null, fromList: false, fromZiwu: false, listTop: 0, chipsMer: null, // chipsMer：目前左欄快捷清單的群組 key
     dims: new Map(), swapToken: 0, figW: 540, figH: 960
   };
 
@@ -1132,6 +1149,16 @@ function mount(doc, win) {
     }
     const v = jumpValue(state.data, { mode: state.mode, key: state.key, code });
     if (jumpSel.value !== v) jumpSel.value = v;
+    // #1861 上一經／下一經：依下拉選單順序前後切換（頭尾接起來）；選到部位時字樣改成部位
+    const unit = v.startsWith('region:') ? '部位' : '經';
+    const off = !jumpStep(state.data, v, 1);
+    if (jumpPrev) { jumpPrev.textContent = '◀ 上一' + unit; jumpPrev.disabled = off; }
+    if (jumpNext) { jumpNext.textContent = '下一' + unit + ' ▶'; jumpNext.disabled = off; }
+  }
+
+  function stepJump(dir) {
+    const next = jumpStep(state.data, jumpSel ? jumpSel.value : '', dir);
+    if (next) jumpTo(next);
   }
 
   /** 詳情頁切換經絡／部位：更新篩選（同步清單頁），直接跳到該組第 1 個穴位。 */
@@ -1440,6 +1467,7 @@ function mount(doc, win) {
     renderChips();
     renderList();
     state.fromList = true;
+    state.fromZiwu = true; // #1861 詳情頁多一顆「回十二時辰」
     win.location.hash = '#/' + encodeURIComponent(first);
   }
 
@@ -1487,6 +1515,7 @@ function mount(doc, win) {
       detailView.hidden = true;
       zView.hidden = false;
       setMode('ziwu');
+      state.fromZiwu = false;
       enterZiwu(zh);
       return;
     }
@@ -1497,6 +1526,7 @@ function mount(doc, win) {
       listView.hidden = true;
       detailView.hidden = false;
       setMode('detail');
+      if (backZiBtn) backZiBtn.hidden = !state.fromZiwu;
       renderDetail(code);
     } else {
       detailView.hidden = true;
@@ -1513,6 +1543,14 @@ function mount(doc, win) {
     if (!code || code === state.code) return;
     win.history.replaceState(null, '', win.location.pathname + win.location.search + '#/' + encodeURIComponent(code));
     renderDetail(code);
+  }
+
+  /** #1861 從子午流注進來的詳情頁按「回清單」：直接回該經絡的穴位清單（不是回十二時辰）。 */
+  function leaveToList() {
+    if (!state.fromZiwu) { leaveDetail(); return; }
+    state.fromZiwu = false;
+    win.history.replaceState(null, '', win.location.pathname + win.location.search);
+    route();
   }
 
   function leaveDetail() {
@@ -1554,7 +1592,10 @@ function mount(doc, win) {
   searchEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') searchEl.blur(); });
   clearEl.addEventListener('click', () => { searchEl.value = ''; state.query = ''; renderList(); searchEl.focus(); });
 
-  $('[data-mer-back]').addEventListener('click', leaveDetail);
+  $('[data-mer-back]').addEventListener('click', leaveToList);
+  if (backZiBtn) backZiBtn.addEventListener('click', leaveDetail); // history.back() 回到 #/ziwu/經絡
+  if (jumpPrev) jumpPrev.addEventListener('click', () => stepJump(-1));
+  if (jumpNext) jumpNext.addEventListener('click', () => stepJump(1));
   prevBtn.addEventListener('click', () => goTo(prevBtn.getAttribute('data-code')));
   nextBtn.addEventListener('click', () => goTo(nextBtn.getAttribute('data-code')));
   if (jumpSel) jumpSel.addEventListener('change', () => jumpTo(jumpSel.value));

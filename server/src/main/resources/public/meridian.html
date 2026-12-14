@@ -50,8 +50,15 @@
 
       <section class="mer-detail-view" data-mer-detail-view hidden>
         <div class="mer-detail-bar">
-          <button type="button" class="mer-back" data-mer-back>◀ 回清單</button>
-          <select class="mer-jump" data-mer-jump aria-label="切換經絡或部位" title="切換經絡或部位"></select>
+          <div class="mer-bar-back">
+            <button type="button" class="mer-back" data-mer-back>◀ 回清單</button>
+            <button type="button" class="mer-back" data-mer-back-ziwu hidden>◀ 回十二時辰</button>
+          </div>
+          <div class="mer-jump-group">
+            <button type="button" class="mer-jump-step" data-mer-jump-prev aria-label="上一條經絡">◀ 上一經</button>
+            <select class="mer-jump" data-mer-jump aria-label="切換經絡或部位" title="切換經絡或部位"></select>
+            <button type="button" class="mer-jump-step" data-mer-jump-next aria-label="下一條經絡">下一經 ▶</button>
+          </div>
           <span class="mer-pos" data-mer-pos></span>
         </div>
         <div class="mer-d-body">
