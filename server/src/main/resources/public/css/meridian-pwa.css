@@ -49,7 +49,7 @@ button { font: inherit; }
   background: var(--m-panel);
 }
 
-.mer-shell[data-mode="list"] .mer-pager, .mer-shell[data-mode="ziwu"] .mer-pager { display: none; }
+.mer-shell[data-mode="list"] .mer-pager, .mer-shell[data-mode="ziwu"] .mer-pager, .mer-shell[data-mode="rules"] .mer-pager { display: none; }
 
 /* ── 標題列：藍底黃字（常駐） ── */
 .mer-top {
@@ -107,7 +107,7 @@ button { font: inherit; }
   color: var(--m-yellow); font-size: 1.4rem; cursor: pointer;
 }
 
-.mer-mode { display: grid; grid-template-columns: 1fr 1fr 1fr; margin-top: 0.45rem; border: 1px solid var(--m-line); }
+.mer-mode { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 0.45rem; border: 1px solid var(--m-line); }
 .mer-mode-btn { min-height: 38px; border: 0; background: #000; color: var(--m-fg); cursor: pointer; }
 .mer-mode-btn + .mer-mode-btn { border-left: 1px solid var(--m-line); }
 .mer-mode-btn.is-on { background: var(--m-yellow); color: #000; font-weight: 700; }
@@ -408,3 +408,43 @@ button { font: inherit; }
 @media (pointer: coarse) {
   .mer-z-btn { min-height: 44px; }
 }
+
+/* ── #1863 經絡規則頁 ── */
+.mer-mode-btn { font: inherit; padding: 0 0.2rem; white-space: nowrap; }
+.mer-rules-view { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+.mer-r-scroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 0.5rem 0.6rem 0.8rem; scrollbar-color: #666 #000; }
+.mer-r-sec { border: 1px solid var(--m-line); background: #000; padding: 0.5rem 0.7rem 0.6rem; margin-bottom: 0.6rem; }
+.mer-r-sec p { margin: 0.35rem 0; line-height: 1.6; }
+.mer-r-h { margin: 0 0 0.3rem; color: var(--m-yellow); font-size: 1.05rem; letter-spacing: 0.05em; border-bottom: 1px dashed var(--m-line); padding-bottom: 0.25rem; }
+.mer-r-ul { margin: 0.3rem 0; padding-left: 1.2rem; line-height: 1.6; }
+.mer-r-ul li { margin: 0.15rem 0; }
+.mer-r-formula { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; font-size: 1.15rem; font-weight: 700; }
+.mer-r-k { border: 1px solid currentColor; padding: 0.05rem 0.5rem; }
+.k1 { color: var(--m-green); }
+.k2 { color: var(--m-yellow); }
+.k3 { color: var(--m-cyan); }
+.mer-r-plus { color: var(--m-dim); font-weight: 400; }
+.mer-r-ex-title { font-weight: 700; }
+.mer-r-hint { color: var(--m-dim); font-size: 0.85rem; }
+.mer-r-yin { color: #ff9ad5; }
+.mer-r-yang { color: var(--m-cyan); }
+.mer-mlink {
+  display: inline-block; min-height: 36px; padding: 0.15rem 0.55rem; border: 1px solid var(--m-cyan); background: #000;
+  color: var(--m-cyan); font: inherit; font-weight: 700; cursor: pointer; text-align: left;
+}
+.mer-mlink:active { background: #102040; }
+.mer-mlink:focus-visible { outline: 2px dashed var(--m-yellow); outline-offset: -2px; }
+.mer-r-table { width: 100%; border-collapse: collapse; margin: 0.4rem 0; font-size: 0.92rem; }
+.mer-r-table th, .mer-r-table td { border: 1px solid var(--m-line); padding: 0.3rem 0.35rem; text-align: center; }
+.mer-r-table th { background: #101010; }
+.mer-r-table td .mer-mlink { width: 100%; box-sizing: border-box; }
+.mer-r-dir { list-style: none; margin: 0.3rem 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem; }
+.mer-r-dir li { display: flex; align-items: center; gap: 0.5rem; border: 1px solid var(--m-line); padding: 0.35rem 0.6rem; }
+.mer-r-dk { color: var(--m-white); font-weight: 700; }
+.mer-r-flow { list-style: none; margin: 0.3rem 0; padding: 0; display: grid; gap: 0.3rem; }
+.mer-r-flow li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.mer-r-no { flex: none; width: 1.6em; text-align: right; color: var(--m-yellow); font-weight: 700; }
+.mer-r-br { color: var(--m-dim); font-size: 0.85rem; }
+.mer-r-loop { color: var(--m-dim); padding-left: 2em; }
+.mer-r-note { text-align: center; color: var(--m-dim); font-size: 0.8rem; }
+@media (pointer: coarse) { .mer-mlink { min-height: 44px; } }
