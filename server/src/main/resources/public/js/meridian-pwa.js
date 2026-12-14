@@ -170,7 +170,8 @@ function applyHints(chain, hint, side) {
  * 經絡繞到另一面、這張圖上接不起來的地方（routes 的 breaks）會自然斷開，不硬拉直線。
  * dots 是這張圖上這條經絡所有的標點（可點擊切換）。
  */
-export function buildRoute(data, meridianId, viewId) {
+export function buildRoute(data, meridianId, viewId, opts) {
+  const only = opts && opts.codes ? new Set(opts.codes) : null; // #1858 只取這幾穴（走一圈分段用）
   const mer = (data.meridians || []).find((m) => m.id === meridianId);
   const out = { chains: [], paths: [], sides: [], seqs: [], dots: [] };
   if (!mer) return out;
@@ -182,7 +183,7 @@ export function buildRoute(data, meridianId, viewId) {
     const seq = [];
     for (const code of codes) {
       const p = byCode.get(code);
-      if (!p) continue;
+      if (!p || (only && !only.has(code))) continue;
       const marks = (p.marks || []).filter((m) => m.view === viewId);
       if (!marks.length) continue;
       seq.push({ code, marks });
@@ -500,12 +501,111 @@ export function parseZiwuHash(hash) {
   return { id: ZIWU.some((e) => e.id === id) ? id : '' };
 }
 
-/** 這條經在哪幾張全身圖上有線（主要視角排第一）；沒有資料時回傳空陣列。 */
-export function ziwuViewsFor(data, id) {
+/**
+ * #1858 走一圈的「視圖路線」：一條經的穴位依循行順序，分成幾段，每段在同一張全身圖（正面／背面／側面）上看得到。
+ * - 每個穴位優先留在目前視圖；目前視圖沒有這個穴位才換，換到「從這個穴位起能連續涵蓋最多穴位」的視圖（同長時主要視角優先），所以切換次數最少。
+ * - 不在主線上的穴位（例如膀胱經外側線）併入第一個有這個穴位的視圖那一段。
+ * 回傳 { id, segs: [{ view, codes, a, b }], missing }：a、b 是這一段在整條經 0–1 進度上的區間（依線長分配，短段至少佔約 12%），
+ * missing 是全身三張圖都沒有標點的穴位（資料正常時為空，測試會檢查）。
+ */
+export function ziwuWalk(data, id) {
+  const out = { id, segs: [], missing: [] };
+  const mer = (data.meridians || []).find((m) => m.id === id);
+  if (!mer) return out;
+  const byCode = new Map((data.points || []).map((p) => [p.code, p]));
+  const viewsOf = (code) => {
+    const s = new Set();
+    const p = byCode.get(code);
+    if (p) for (const m of p.marks || []) if (ZIWU_VIEWS.indexOf(m.view) !== -1) s.add(m.view);
+    return s;
+  };
+  const seqs = meridianSequences(mer);
+  const main = seqs[0] || [];
+  const mainSet = new Set(main);
+  const extras = [];
+  for (const seq of seqs.slice(1)) for (const c of seq) if (!mainSet.has(c) && extras.indexOf(c) === -1) extras.push(c);
+  const list = [];
+  for (const c of main) (viewsOf(c).size ? list : out.missing).push(c);
   const primary = ZIWU_PRIMARY_VIEW[id] || 'front';
-  const has = ZIWU_VIEWS.filter((v) => buildRoute(data, id, v).chains.length > 0);
+  const order = [primary].concat(ZIWU_VIEWS.filter((v) => v !== primary));
+  const runLen = (i, v) => {
+    let n = 0;
+    while (i + n < list.length && viewsOf(list[i + n]).has(v)) n++;
+    return n;
+  };
+  for (let i = 0; i < list.length;) {
+    let best = null;
+    let bn = 0;
+    for (const v of order) {
+      const n = runLen(i, v);
+      if (n > bn) { best = v; bn = n; }
+    }
+    out.segs.push({ view: best, codes: list.slice(i, i + bn), a: 0, b: 1 });
+    i += bn;
+  }
+  for (const c of extras) {
+    const vs = viewsOf(c);
+    if (!vs.size) { out.missing.push(c); continue; }
+    const seg = out.segs.find((s) => vs.has(s.view));
+    if (seg) seg.codes.push(c);
+    else out.segs.push({ view: order.find((v) => vs.has(v)), codes: [c], a: 0, b: 1 });
+  }
+  const W = (data.figureSize && data.figureSize[0]) || 540;
+  const H = (data.figureSize && data.figureSize[1]) || 960;
+  const lens = out.segs.map((s) => {
+    const plan = planFlow(ziwuSegmentRoute(data, id, s), W, H);
+    return plan.chains.filter((c) => c.side === plan.labelSide && c.seq === 0).reduce((acc, c) => acc + c.total, 0);
+  });
+  const sum = lens.reduce((acc, l) => acc + l, 0);
+  const floor = Math.max(sum * 0.12, 1);
+  const ws = lens.map((l) => Math.max(l, floor));
+  const tot = ws.reduce((acc, l) => acc + l, 0) || 1;
+  let acc = 0;
+  out.segs.forEach((s, k) => {
+    s.a = acc / tot;
+    acc += ws[k];
+    s.b = k === out.segs.length - 1 ? 1 : acc / tot;
+  });
+  return out;
+}
+
+/**
+ * #1858 走一圈某一段的路線（buildRoute 只取這一段的穴位）。連不成線的穴位（單點，或被斷點隔開）補一條幾乎零長度的
+ * 小路線，光點照樣在那一穴出現、亮起並標名字。
+ */
+export function ziwuSegmentRoute(data, id, seg) {
+  const r = buildRoute(data, id, seg.view, { codes: seg.codes });
+  const covered = new Set();
+  for (const p of r.paths) for (const q of p) if (q.code) covered.add(q.code);
+  const bilateral = BILATERAL_VIEWS.indexOf(seg.view) !== -1 && r.dots.some((d, i) => r.dots.some((e, j) => j !== i && e.code === d.code));
+  const seen = new Set();
+  for (const d of r.dots) {
+    const key = d.code + '@' + d.x + ',' + d.y;
+    if (covered.has(d.code) || seen.has(key)) continue;
+    seen.add(key);
+    const a = { code: d.code, x: d.x, y: d.y };
+    r.chains.push([a]);
+    r.paths.push([a, { code: '', x: d.x + 0.0005, y: d.y }]);
+    r.sides.push(bilateral ? (d.x < 0.5 ? 'L' : 'R') : '');
+    r.seqs.push(0);
+  }
+  return r;
+}
+
+/** 這一輪在哪一段：進度 p（0–1）落在第幾段。 */
+export function ziwuSegmentAt(walk, p) {
+  const segs = walk.segs;
+  for (let i = 0; i < segs.length; i++) if (p < segs[i].b) return i;
+  return Math.max(0, segs.length - 1);
+}
+
+/** 這條經在哪幾張全身圖上有穴位／路線；走一圈起點所在的視圖排第一，其餘依 正面、背面、側面。沒有資料時回傳空陣列。 */
+export function ziwuViewsFor(data, id) {
+  const walk = ziwuWalk(data, id);
+  const used = new Set(walk.segs.map((s) => s.view));
+  const has = ZIWU_VIEWS.filter((v) => used.has(v) || buildRoute(data, id, v).chains.length > 0);
   if (!has.length) return [];
-  const first = has.indexOf(primary) !== -1 ? primary : has[0];
+  const first = walk.segs.length ? walk.segs[0].view : has[0];
   return [first].concat(has.filter((v) => v !== first));
 }
 
@@ -1109,7 +1209,7 @@ function mount(doc, win) {
 
 
   /* ── #1843 子午流注：十二時辰走一圈 ── */
-  const z = { active: false, idx: -1, nowIdx: -1, view: null, manual: null, avail: [], plan: null, u: 1, W: 540, H: 960, dims: state.dims, swap: 0, figW: 540, figH: 960 };
+  const z = { active: false, idx: -1, nowIdx: -1, view: null, manual: null, avail: [], walk: null, seg: 0, plan: null, u: 1, W: 540, H: 960, dims: state.dims, swap: 0, figW: 540, figH: 960 };
   const zField = (n) => doc.querySelector('[data-z="' + n + '"]');
   const zSet = (n, text) => { const el = zField(n); if (el && el.textContent !== text) el.textContent = text; };
 
@@ -1177,6 +1277,7 @@ function mount(doc, win) {
     const u = W / shownW;
     zSvg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
     const route = buildRoute(state.data, e.id, z.view);
+    const seg = !z.manual && z.walk ? z.walk.segs[z.seg] : null; // #1858 自動換視圖時，流光只走這一段；手動選視圖就走這張圖上整條線
     let out = '';
     for (const chain of route.paths) {
       const px = chain.map((c) => ({ x: c.x * W, y: c.y * H }));
@@ -1193,7 +1294,7 @@ function mount(doc, win) {
       out += '<circle class="mer-z-dot" data-hk="' + esc(flowHitKey(dt.code, dt.x * W, dt.y * H)) + '" cx="' + (dt.x * W).toFixed(1) + '" cy="' + (dt.y * H).toFixed(1) + '" r="' + (2.8 * u).toFixed(2)
         + '" style="stroke-width:' + (0.9 * u).toFixed(2) + '"/>';
     }
-    z.plan = planFlow(route, W, H);
+    z.plan = planFlow(seg && seg.view === z.view ? ziwuSegmentRoute(state.data, e.id, seg) : route, W, H);
     z.u = u;
     z.W = W;
     z.H = H;
@@ -1204,25 +1305,57 @@ function mount(doc, win) {
 
   /** 每一格：光點位置、經過的穴位亮起與穴名標籤（閒置時只顯示整條細參考線與穴位點，開始播放才從起點流）。 */
   function zUpdateFrame(s) {
-    if (!z.plan) return;
     const active = s.playing || (s.progress > 0 && s.progress < 1);
+    // #1858 光點走到哪一段，就切到有這一段穴位的視圖；閒置時顯示起點所在的視圖
+    if (!z.manual && z.walk && z.walk.segs.length) {
+      const k = active ? ziwuSegmentAt(z.walk, s.progress) : 0;
+      if (k !== z.seg) { zSwitchSeg(k); return; }
+    }
+    if (!z.plan) return;
+    const seg = !z.manual && z.walk ? z.walk.segs[z.seg] : null;
+    if (seg && seg.view === z.view) {
+      const span = Math.max(seg.b - seg.a, 0.001);
+      const q = active ? Math.max(0, Math.min(1, (s.progress - seg.a) / span)) : 10;
+      applyFlowFrame(zSvg, z.plan, flowFrame(z.plan, q, Math.min(1, 0.1 / span)), z.u, z.W, z.H);
+      return;
+    }
     applyFlowFrame(zSvg, z.plan, flowFrame(z.plan, active ? s.progress : 2, 0.1), z.u, z.W, z.H);
   }
 
-  async function zShowView(viewId) {
+  /** 換到走一圈的第 k 段：視圖分頁同步高亮，圖淡出再淡入。 */
+  function zSwitchSeg(k) {
+    const seg = z.walk.segs[k];
+    z.seg = k;
+    z.plan = null; // 換圖期間先不更新，換好再畫
+    if (seg.view !== z.view || !zImg.getAttribute('data-file')) {
+      z.view = seg.view;
+      zRenderViews();
+      zShowView(seg.view, true);
+    } else {
+      zDraw();
+    }
+  }
+
+  async function zShowView(viewId, fade) {
     z.view = viewId;
     const v = viewInfo(viewId);
     const file = v && v.file;
     if (!file) return;
     const token = ++z.swap;
-    if (zImg.getAttribute('data-file') === file) { zLayout(); return; }
+    if (zImg.getAttribute('data-file') === file) { zFig.classList.remove('is-swap'); zLayout(); return; }
+    // #1858 自動換視圖：舊圖淡出、換好新圖與路線再淡入（圖已預載，幾乎不卡）
+    const wait = fade && zImg.getAttribute('data-file') ? new Promise((res) => win.setTimeout(res, 100)) : null;
+    if (wait) zFig.classList.add('is-swap');
     if (!z.dims.has(file)) await loadImage(file);
+    if (wait) await wait;
     if (token !== z.swap) return;
     const dm = z.dims.get(file);
     if (dm) { z.figW = dm.w; z.figH = dm.h; }
     zImg.setAttribute('data-file', file);
     zImg.src = FIGURE_BASE + file;
     zLayout();
+    if (zImg.decode) { try { await zImg.decode(); } catch (err) { /* 解不開就直接顯示 */ } }
+    if (token === z.swap) zFig.classList.remove('is-swap');
   }
 
   function zRenderCard(s) {
@@ -1259,9 +1392,15 @@ function mount(doc, win) {
     zMarkGrid(s);
     if (changed) {
       z.manual = null;
-      z.avail = ziwuViewsFor(state.data, ZIWU[s.index].id);
+      z.walk = ziwuWalk(state.data, ZIWU[s.index].id);
+      z.seg = 0;
+      z.avail = ziwuViewsFor(state.data, ZIWU[s.index].id); // #1858 起點所在的視圖排第一，剛選到這個時辰就先顯示它
       z.view = z.avail[0] || null;
       zRenderViews();
+      for (const sg of z.walk.segs) { // 預載這條經會經過的圖，走一圈換圖時不會卡
+        const vi = viewInfo(sg.view);
+        if (vi && vi.file && !z.dims.has(vi.file)) loadImage(vi.file);
+      }
       if (z.view) zShowView(z.view); else { zSvg.innerHTML = ''; z.plan = null; }
     } else {
       zUpdateFrame(s);
@@ -1311,6 +1450,7 @@ function mount(doc, win) {
   zViewsEl.addEventListener('click', (e) => {
     const v = e.target.closest('[data-view]');
     if (!v) return;
+    // #1858 播放中手動點視圖：停止自動換視圖，這個時辰剩下的時間都在使用者選的視圖走整條線；下一個時辰再從起點的視圖開始
     z.manual = v.getAttribute('data-view');
     z.view = z.manual;
     zRenderViews();

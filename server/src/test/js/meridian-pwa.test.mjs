@@ -117,7 +117,7 @@ test('#1813 版面：整頁固定高度、狀態列與上一個／下一個常�
   assert.match(js, /getAttribute\('data-file'\) === file/, '同一張圖不碰 img.src');
   assert.match(js, /history\.replaceState/, '上一個／下一個不新增瀏覽紀錄');
   assert.doesNotMatch(js, /scrollTo\(/, '換穴位不強制捲動');
-  assert.match(read('meridian-sw.js'), /meridian-v12-/);
+  assert.match(read('meridian-sw.js'), /meridian-v13-/);
 });
 
 test('#1815 方向箭頭稀疏：依累計距離分配，每條最多 4 個，短線段不放', async () => {
@@ -152,7 +152,7 @@ test('#1845 流光改純光點：不畫粗黃線／dash 流光線，光點帶光
   assert.match(css, /\.mer-line \{[^}]*stroke-opacity: 0\.55/, '參考線半透明');
   assert.match(css, /\.mer-arrow \{ display: none;/);
   assert.match(css, /prefers-reduced-motion: reduce\)[\s\S]*?\.mer-fh, \.mer-fl \{ display: none; \}[\s\S]*?\.mer-arrow \{ display: inline; \}/);
-  assert.match(read('meridian-sw.js'), /meridian-v12-/);
+  assert.match(read('meridian-sw.js'), /meridian-v13-/);
 });
 
 test('#1817 流動光點只畫在有路線的地方：奇穴不連線、不畫光點；循行順序由起點到終點', async () => {
@@ -198,7 +198,7 @@ test('依部位點進穴位詳情：左欄快捷清單列該部位（胸部（5 
   assert.deepEqual(g3.points.map((p) => p.code), q.map((p) => p.code));
   // 程式確實改用 siblingGroup
   assert.match(read('js/meridian-pwa.js'), /siblingGroup\(state\.data, \{ mode: state\.mode, key: state\.key/);
-  assert.match(read('meridian-sw.js'), /meridian-v12-/);
+  assert.match(read('meridian-sw.js'), /meridian-v13-/);
 });
 
 test('詳情頁下拉選單：經絡／部位兩組選項，預設對齊目前的經絡或部位，全部／深連結對齊目前穴位所屬經絡', async () => {
@@ -247,7 +247,7 @@ test('依部位只顯示該部位穴位：不畫經絡線與流光、隱藏「�
   assert.match(js, /if \(!regionOnly\) \{\s*for \(const chain of route\.paths\)/, '依部位不畫經絡線與流光');
   assert.match(js, /if \(regionOnly\) \{[^]*?grp\.points[^]*?\} else \{\s*for \(const d of route\.dots\)/, '依部位只畫部位清單穴位，其他情況畫經絡穴位');
   assert.match(read('css/meridian-pwa.css'), /\.mer-route-btn\[hidden\] \{ display: none; \}/);
-  assert.match(read('meridian-sw.js'), /meridian-v12-/);
+  assert.match(read('meridian-sw.js'), /meridian-v13-/);
 });
 
 test('#1837 肘關節與頭頸背面特寫：依部位時預設用該部位特寫，仍保留全身圖標點', async () => {
@@ -292,7 +292,7 @@ test('#1839 依部位順序照講義、背部由上而下、新特寫與預設�
   assert.equal(names('knee'), '犢鼻 陽陵泉 委中 陰陵泉 曲泉 陰谷');
   assert.equal(names('ankle'), '解谿 丘墟 崑崙 中封 商丘 太谿');
   const sw = read('meridian-sw.js');
-  assert.match(sw, /meridian-v12-/);
+  assert.match(sw, /meridian-v13-/);
   for (const v of ['chest-front', 'abdomen-front', 'upper-back', 'shoulder-side', 'knee-front', 'knee-back']) {
     assert.ok(data.views.some((x) => x.id === v && x.file === 'figure-' + v + '.jpg'), v);
     assert.ok(sw.includes("'" + v + "'"), 'SW 預存 ' + v);
@@ -447,7 +447,7 @@ test('#1841 背部特寫補齊小腸經肩胛骨穴位：臑俞、肩貞、天�
   assert.ok(ub('SI10')[0].y < ub('SI9')[0].y && Math.abs(ub('SI10')[0].x - ub('SI9')[0].x) < 0.01);
   assert.ok(ub('SI14')[0].x < ub('BL11')[0].x, '旁開 3 寸比膀胱經第一線更外');
   const sw = read('meridian-sw.js');
-  assert.match(sw, /meridian-v12-/);
+  assert.match(sw, /meridian-v13-/);
 });
 
 
@@ -512,12 +512,13 @@ test('#1843 子午流注：十二條經都有全身圖路線，主要視角有�
   for (const e of mod.ZIWU) {
     const views = mod.ziwuViewsFor(data, e.id);
     assert.ok(views.length >= 1, e.id + ' 至少有一張全身圖路線');
-    assert.equal(views[0], mod.ZIWU_PRIMARY_VIEW[e.id], e.id + ' 主要視角排第一');
+    assert.equal(views[0], mod.ziwuWalk(data, e.id).segs[0].view, e.id + ' 走一圈起點所在的視圖排第一');
     assert.ok(views.every((v) => mod.ZIWU_VIEWS.includes(v)));
     assert.ok(mod.buildRoute(data, e.id, views[0]).paths.every((p) => p.length >= 2));
   }
   assert.deepEqual(mod.ziwuViewsFor(data, 'GB').slice(0, 2), ['front', 'back']);
   assert.equal(mod.ZIWU_PRIMARY_VIEW.BL, 'back');
+  assert.equal(mod.ziwuViewsFor(data, 'BL')[0], 'front', '膀胱經剛選到時先看起點睛明所在的正面');
   const pts = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }];
   assert.deepEqual(mod.pointAlong(pts, 0), { x: 0, y: 0 });
   assert.deepEqual(mod.pointAlong(pts, 0.5), { x: 10, y: 0 });
@@ -634,8 +635,8 @@ test('#1843 子午流注：頁面有第三個分頁、時間條、控制列，�
   assert.match(js, /if \(!zView\.hidden\) leaveZiwu\(\);/);
   assert.match(js, /addEventListener\('pagehide', \(\) => player\.stop\(\)\)/);
   assert.match(js, /new win\.Date\(\)\.getHours\(\)/);
-  assert.match(read('meridian-sw.js'), /meridian-v12-/);
-  assert.doesNotMatch(read('meridian-sw.js'), /meridian-v11-/);
+  assert.match(read('meridian-sw.js'), /meridian-v13-/);
+  assert.doesNotMatch(read('meridian-sw.js'), /meridian-v12-/);
   assert.match(read('css/meridian-pwa.css'), /\.mer-mode \{[^}]*grid-template-columns: 1fr 1fr 1fr/);
 });
 
@@ -725,5 +726,85 @@ test('走向改講義寫法「X走Y」：十二經對應正確，詳情頁與子
   assert.match(html, /data-d="meridian"><\/span><span class="mer-dir-tag" data-d="direction" hidden>/);
   const css = read('css/meridian-pwa.css');
   assert.match(css, /\.mer-z-dir, \.mer-dir-tag \{[^}]*border: 2px solid var\(--m-yellow\)/);
-  assert.match(read('meridian-sw.js'), /meridian-v12-/);
+  assert.match(read('meridian-sw.js'), /meridian-v13-/);
+});
+
+test('#1858 走一圈自動換視圖：每條經依穴位順序經過哪些視圖，沒有任何穴位在走一圈時看不到', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  const byCode = new Map(data.points.map((p) => [p.code, p]));
+  const report = [];
+  for (const id of [...mod.ZIWU.map((e) => e.id), 'CV', 'GV']) {
+    const walk = mod.ziwuWalk(data, id);
+    const mer = data.meridians.find((m) => m.id === id);
+    assert.deepEqual(walk.missing, [], id + ' 沒有穴位是全身三張圖都看不到的');
+    assert.ok(walk.segs.length >= 1, id);
+    // 進度 0–1 被各段完整、依序切開
+    assert.equal(walk.segs[0].a, 0);
+    assert.equal(walk.segs[walk.segs.length - 1].b, 1);
+    walk.segs.forEach((s, k) => {
+      assert.ok(s.b > s.a, id + ' 第 ' + k + ' 段有時間');
+      if (k) assert.equal(s.a, walk.segs[k - 1].b);
+      assert.ok(mod.ZIWU_VIEWS.includes(s.view), id + ' 只用全身圖');
+      // 這一段的每個穴位在這張圖上都有標點，而且流光路線真的會經過它（光點會停在那一穴、亮起、標名字）
+      const route = mod.ziwuSegmentRoute(data, id, s);
+      const onPath = new Set();
+      for (const p of route.paths) for (const q of p) if (q.code) onPath.add(q.code);
+      for (const c of s.codes) {
+        assert.ok(byCode.get(c).marks.some((m) => m.view === s.view), id + ' ' + c + ' 在 ' + s.view + ' 有標點');
+        assert.ok(onPath.has(c), id + ' ' + c + ' 在第 ' + k + ' 段路線上');
+      }
+    });
+    // 整條經的每個穴位都被某一段涵蓋
+    const covered = new Set(walk.segs.flatMap((s) => s.codes));
+    for (const c of mer.codes) assert.ok(covered.has(c), id + ' ' + c + ' 被走一圈涵蓋');
+    // 相鄰兩段一定換了視圖（同一張圖不重複切）
+    for (let k = 1; k < walk.segs.length; k++) assert.notEqual(walk.segs[k].view, walk.segs[k - 1].view, id);
+    report.push(id + ' ' + walk.segs.map((s) => s.view + '(' + s.codes[0] + '→' + s.codes[s.codes.length - 1] + ')').join(' → '));
+  }
+  if (process.env.MERIDIAN_WALK_REPORT) console.log(report.join('\n'));
+  const views = (id) => mod.ziwuWalk(data, id).segs.map((s) => s.view);
+  assert.deepEqual(views('LI'), ['back', 'front'], '大腸經：商陽到曲池的手臂在背面圖，肩髃以上到臉在正面圖');
+  assert.equal(mod.ziwuWalk(data, 'LI').segs[0].codes[0], 'LI1');
+  assert.equal(mod.ziwuWalk(data, 'LI').segs[1].codes[0], 'LI14');
+  assert.deepEqual(views('BL'), ['front', 'back'], '膀胱經：睛明、攢竹在正面，其餘在背面');
+  const bl = mod.ziwuWalk(data, 'BL');
+  assert.deepEqual(bl.segs[0].codes, ['BL1', 'BL2']);
+  assert.ok(bl.segs[1].codes.includes('BL67'), '至陰在背面那一段');
+  assert.ok(bl.segs[1].codes.includes('BL52') && bl.segs[1].codes.includes('BL40'), '外側線併入背面那一段');
+  for (const id of ['LU', 'ST', 'HT', 'PC', 'LR']) assert.deepEqual(views(id), ['front'], id + ' 全程同一張圖，不切換');
+  assert.equal(mod.ziwuSegmentAt(bl, 0), 0);
+  assert.equal(mod.ziwuSegmentAt(bl, bl.segs[0].b - 0.001), 0);
+  assert.equal(mod.ziwuSegmentAt(bl, bl.segs[0].b), 1);
+  assert.equal(mod.ziwuSegmentAt(bl, 1), 1);
+});
+
+test('#1858 走一圈每段的光點：單點段落也有光點與穴名；膀胱經背面那一段內外線仍在委中會合', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  const walk = mod.ziwuWalk(data, 'KI');
+  const first = walk.segs[0]; // 湧泉單獨在正面
+  assert.deepEqual(first.codes, ['KI1']);
+  const plan = mod.planFlow(mod.ziwuSegmentRoute(data, 'KI', first), 540, 960);
+  const fr = mod.flowFrame(plan, 0.3, 0.5);
+  assert.ok(fr.heads.some((h) => h), '單點段落有光點');
+  assert.equal(fr.label && fr.label.code, 'KI1', '標出湧泉');
+  const bl = mod.ziwuWalk(data, 'BL');
+  const bp = mod.planFlow(mod.ziwuSegmentRoute(data, 'BL', bl.segs[1]), 540, 960);
+  const branch = bp.chains.find((c) => c.seq === 1);
+  assert.ok(branch && branch.merge === 'BL40', '外側線在委中會合');
+  // 只有一側標穴名
+  const labels = new Set();
+  for (let k = 0; k <= 200; k++) { const f = mod.flowFrame(bp, k / 200, 0.05); if (f.label) labels.add(f.label.code); }
+  assert.ok(labels.has('BL67') && labels.has('BL40') && labels.has('BL11'), '背面那一段的穴名都標得到');
+});
+
+test('#1858 走一圈畫面：自動切視圖（淡入淡出、分頁同步）、手動點視圖停止自動切換，快取升到 v13', () => {
+  const js = read('js/meridian-pwa.js');
+  assert.match(js, /ziwuSegmentAt\(z\.walk, s\.progress\)/);
+  assert.match(js, /function zSwitchSeg\(k\)/);
+  assert.match(js, /zShowView\(seg\.view, true\)/);
+  assert.match(js, /classList\.add\('is-swap'\)/);
+  assert.match(js, /if \(!z\.manual && z\.walk && z\.walk\.segs\.length\)/);
+  assert.match(read('css/meridian-pwa.css'), /\.mer-fig\.is-swap \{ opacity: 0; \}/);
+  assert.match(read('meridian-sw.js'), /meridian-v13-/);
+  assert.doesNotMatch(read('meridian-sw.js'), /meridian-v12-/);
 });
