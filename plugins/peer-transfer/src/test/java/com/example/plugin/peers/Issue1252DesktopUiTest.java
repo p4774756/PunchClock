@@ -48,7 +48,7 @@ public class Issue1252DesktopUiTest {
             assertTrue(content.isVisible());
             JPanel header = headerPanel(group);
             JLabel title = findLabel(header, "共用排程設定");
-            JLabel toggle = findLabel(header, "▼ 點擊折疊收起");
+            JLabel toggle = findLabel(header, "點擊折疊收起");
             assertNotNull(title);
             assertNotNull(toggle);
 
@@ -57,11 +57,11 @@ public class Issue1252DesktopUiTest {
 
             title.dispatchEvent(pressed(title, MouseEvent.BUTTON1));
             assertFalse("left press on title should collapse", content.isVisible());
-            assertEquals("► 點擊展開設定", toggle.getText());
+            assertEquals("點擊展開設定", toggle.getText());
 
             toggle.dispatchEvent(pressed(toggle, MouseEvent.BUTTON1));
             assertTrue(content.isVisible());
-            assertEquals("▼ 點擊折疊收起", toggle.getText());
+            assertEquals("點擊折疊收起", toggle.getText());
         });
     }
 

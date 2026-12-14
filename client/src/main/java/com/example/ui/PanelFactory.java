@@ -645,7 +645,7 @@ public class PanelFactory {
         column.setLayout(new BoxLayout(column, BoxLayout.Y_AXIS));
         column.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JLabel closeTitle = new JLabel("按視窗關閉鈕時");
+        JLabel closeTitle = new JLabel("關閉視窗時");
         closeTitle.setFont(boldFont);
         refs.closeActionCombo = new JComboBox<>(new String[] {
                 CloseAction.ASK.label(), CloseAction.EXIT.label(), CloseAction.MINIMIZE.label()});
@@ -1336,7 +1336,7 @@ public class PanelFactory {
                 }
             }
         };
-        // 點在標題或「▼ 點擊折疊收起」文字上也要觸發；Swing 不會把子元件事件冒泡到標題列。
+        // 點在標題或「點擊折疊收起」文字上也要觸發；Swing 不會把子元件事件冒泡到標題列。
         titleLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         toggleLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         headerPanel.addMouseListener(toggle);
