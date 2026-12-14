@@ -477,9 +477,17 @@ export function ziwuHandover(idx) {
   return ZIWU[ziwuStep(idx, 1)];
 }
 
-/** 「胸 → 手」這種循行方向文字。 */
+/** 講義寫法的循行方向文字：「胸走手」「手走頭」「頭走足」「足走胸」。 */
 export function ziwuDirection(e) {
-  return e.from + ' → ' + e.to;
+  return e.from + '走' + e.to;
+}
+
+/**
+ * 依經絡 id 取講義寫法的循行方向；任脈、督脈、經外奇穴不在十二經循行裡，回傳空字串（不顯示標籤）。
+ */
+export function meridianDirection(id) {
+  const e = ZIWU.find((x) => x.id === id);
+  return e ? ziwuDirection(e) : '';
 }
 
 /** 網址 #/ziwu 或 #/ziwu/GB：回傳 { id }（id 可為空）；不是子午流注網址回傳 null。 */
@@ -973,6 +981,15 @@ function mount(doc, win) {
     layoutFigure();
   }
 
+  /** 依經絡詳情：在經絡名旁邊加上講義寫法的走向標籤（任督脈等沒有就隱藏）。 */
+  function renderDetailDirection(meridianId) {
+    const el = field('direction');
+    if (!el) return;
+    const dir = meridianDirection(meridianId);
+    el.textContent = dir;
+    el.hidden = !dir;
+  }
+
   function setText(name, text) {
     const el = field(name);
     if (el && el.textContent !== text) el.textContent = text;
@@ -1051,7 +1068,7 @@ function mount(doc, win) {
   function renderDetail(code) {
     const p = state.byCode.get(code);
     if (!p) {
-      setText('name', '找不到'); setText('code', code); setText('zhuyin', ''); setText('meridian', ''); setText('handout', '');
+      setText('name', '找不到'); setText('code', code); setText('zhuyin', ''); setText('meridian', ''); setText('handout', ''); renderDetailDirection('');
       setText('loc', '沒有這個穴位。'); setText('fx', '');
       viewsEl.innerHTML = '';
       return;
@@ -1064,6 +1081,7 @@ function mount(doc, win) {
     setText('code', p.code);
     setText('zhuyin', p.zhuyin || '');
     setText('meridian', p.meridian || '');
+    renderDetailDirection(p.meridianId);
     setText('handout', p.handout ? '[' + p.handout + ']' : '');
     setText('loc', p.loc || '');
     setText('fx', p.fx || '');
