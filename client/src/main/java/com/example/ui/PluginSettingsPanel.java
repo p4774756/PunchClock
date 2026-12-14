@@ -60,7 +60,8 @@ public final class PluginSettingsPanel extends JPanel {
     static final String INSTALL_TIP = "自製外掛需先「安裝」後才會載入";
     static final String DOWNLOAD_TIP = "下載官方外掛並立即載入";
     /** #1750 每列較少用的動作（移除／復原）收進這個「⋯」選單。 */
-    static final String MORE_LABEL = "⋯";
+    /** 「更多」：用文字不用符號。以前的 U+22EF（⋯）不在 Windows 的「微軟正黑體」裡，Swing 不會替實體字型補字，顯示成豆腐。 */
+    static final String MORE_LABEL = "更多";
     static final String MORE_TIP = "更多動作";
     /** #1750 每列統一的狀態標籤。 */
     static final String STATUS_INSTALLED = "已安裝";
@@ -107,6 +108,13 @@ public final class PluginSettingsPanel extends JPanel {
     private final JPanel hintSlot = new JPanel(new BorderLayout());
     private final Map<String, JComponent> checkCells = new LinkedHashMap<>();
     private final JLabel filterEmpty = new JLabel(FILTER_EMPTY_TEXT);
+    /** 狀態過濾（全部／已安裝／未安裝／有更新）；跟分類篩選一起生效（兩者都符合才顯示）。 */
+    private final javax.swing.JComboBox<String> stateFilterCombo = new javax.swing.JComboBox<>();
+    private final JLabel stateFilterLabel = new JLabel(STATE_FILTER_TITLE);
+    private PluginStateFilter stateFilter = PluginStateFilter.ALL;
+    private boolean stateFilterSilent;
+    private Runnable onStateFilterChanged = () -> { };
+    private final Map<String, PluginCatalog.RowKind> rowKinds = new LinkedHashMap<>();
     private final CandyButton checkUpdateButton = new CandyButton(CHECK_UPDATE_LABEL, CandyButton.Variant.SECONDARY,
             CandyButton.Size.COMPACT);
     private final CandyButton updateAllButton = new CandyButton(UPDATE_ALL_LABEL, CandyButton.Variant.SECONDARY,
@@ -158,6 +166,8 @@ public final class PluginSettingsPanel extends JPanel {
     /** #1728 分類篩選列。 */
     public static final String FILTER_ALL_LABEL = "全部";
     static final String FILTER_EMPTY_TEXT = "這個分類目前沒有外掛";
+    static final String STATE_FILTER_TITLE = "顯示";
+    static final String STATE_FILTER_EMPTY_TEXT = "目前沒有符合條件的外掛";
 
     public PluginSettingsPanel(Font mainFont, Font boldFont) {
         super(new BorderLayout(0, 8));
@@ -323,6 +333,7 @@ public final class PluginSettingsPanel extends JPanel {
         nameLabels.clear();
         lastNameCol = lastStatusCol = lastButtonCol = -1;
         rowCategories.clear();
+        rowKinds.clear();
         rowPanels.clear();
         rows.removeAll();
         hintSlot.removeAll();
@@ -376,6 +387,7 @@ public final class PluginSettingsPanel extends JPanel {
             }
             JPanel built = buildCatalogRow(row);
             rowCategories.put(row.id, row.category);
+            rowKinds.put(row.id, row.kind);
             rowPanels.put(row.id, built);
             rows.add(built);
         }
@@ -398,6 +410,7 @@ public final class PluginSettingsPanel extends JPanel {
     private void buildFilterBar() {
         filterBar.setOpaque(false);
         filterBar.setName("pluginCategoryFilter");
+        buildStateFilter();
         filterAllButton.setName("pluginFilter-all");
         styleFilterButton(filterAllButton);
         filterAllButton.addActionListener(e -> setCategoryFilter(null));
@@ -421,6 +434,73 @@ public final class PluginSettingsPanel extends JPanel {
         filterEmpty.setVisible(false);
         filterBar.setVisible(false);
         refreshFilterButtons();
+    }
+
+    private void buildStateFilter() {
+        for (PluginStateFilter f : PluginStateFilter.values()) {
+            stateFilterCombo.addItem(f.label());
+        }
+        stateFilterCombo.setSelectedItem(stateFilter.label());
+        stateFilterCombo.setFont(UiFonts.chinesePlain(12));
+        stateFilterCombo.setName("pluginStateFilter");
+        stateFilterCombo.setToolTipText("依狀態過濾外掛列表");
+        stateFilterCombo.getAccessibleContext().setAccessibleName(STATE_FILTER_TITLE);
+        stateFilterCombo.setPrototypeDisplayValue("未安裝");
+        CandyComboBox.install(stateFilterCombo);
+        Dimension size = new Dimension(104, 26);
+        stateFilterCombo.setPreferredSize(size);
+        stateFilterCombo.setMinimumSize(size);
+        stateFilterCombo.setMaximumSize(size);
+        stateFilterCombo.addActionListener(e -> {
+            if (stateFilterSilent) {
+                return;
+            }
+            PluginStateFilter next = PluginStateFilter.fromId(String.valueOf(stateFilterCombo.getSelectedItem()));
+            if (next == stateFilter) {
+                return;
+            }
+            stateFilter = next;
+            applyCategoryFilter();
+            onStateFilterChanged.run();
+        });
+        stateFilterLabel.setFont(UiFonts.chinesePlain(12));
+        stateFilterLabel.setForeground(NightTheme.INK);
+        stateFilterLabel.setBorder(new javax.swing.border.EmptyBorder(0, 0, 0, 6));
+        filterBar.add(stateFilterLabel);
+        filterBar.add(stateFilterCombo);
+        filterBar.add(Box.createHorizontalStrut(12));
+    }
+
+    /** 目前的狀態過濾（預設「全部」）。 */
+    public PluginStateFilter stateFilter() {
+        return stateFilter;
+    }
+
+    /** 套用已存的選擇（啟動時；不觸發存檔回呼）。 */
+    public void setStateFilter(PluginStateFilter filter) {
+        PluginStateFilter next = filter == null ? PluginStateFilter.ALL : filter;
+        stateFilter = next;
+        stateFilterSilent = true;
+        try {
+            stateFilterCombo.setSelectedItem(next.label());
+        } finally {
+            stateFilterSilent = false;
+        }
+        applyCategoryFilter();
+    }
+
+    /** 使用者改選過濾後要做的事（App 用它把選擇存進設定檔）。 */
+    public void setStateFilterChangedHandler(Runnable handler) {
+        this.onStateFilterChanged = handler == null ? () -> { } : handler;
+    }
+
+    public javax.swing.JComboBox<String> stateFilterCombo() {
+        return stateFilterCombo;
+    }
+
+    /** 測試用：目前顯示的空狀態文字（有列顯示時為空字串）。 */
+    public String filterEmptyText() {
+        return filterEmpty.isVisible() ? filterEmpty.getText() : "";
     }
 
     private static void styleFilterButton(CandyButton button) {
@@ -482,7 +562,8 @@ public final class PluginSettingsPanel extends JPanel {
         boolean anyVisible = false;
         for (Map.Entry<String, JComponent> e : rowPanels.entrySet()) {
             String id = e.getKey();
-            boolean show = categoryFilter == null || rowCategories.get(id) == categoryFilter;
+            boolean show = (categoryFilter == null || rowCategories.get(id) == categoryFilter)
+                    && stateFilter.matches(rowKinds.get(id), pluginUpdates.containsKey(id));
             e.getValue().setVisible(show);
             anyVisible |= show;
         }
@@ -495,6 +576,7 @@ public final class PluginSettingsPanel extends JPanel {
                 gap.setVisible(has);
             }
         }
+        filterEmpty.setText(stateFilter == PluginStateFilter.ALL ? FILTER_EMPTY_TEXT : STATE_FILTER_EMPTY_TEXT);
         filterEmpty.setVisible(!anyVisible);
         rows.revalidate();
         rows.repaint();
@@ -608,6 +690,9 @@ public final class PluginSettingsPanel extends JPanel {
         }
         refreshUpdateNotes();
         refreshVersionLabels();
+        if (stateFilter == PluginStateFilter.UPDATABLE) {
+            applyCategoryFilter();
+        }
     }
 
     private void refreshUpdateNotes() {
@@ -1013,6 +1098,7 @@ public final class PluginSettingsPanel extends JPanel {
         nameLabels.clear();
         lastNameCol = lastStatusCol = lastButtonCol = -1;
         rowCategories.clear();
+        rowKinds.clear();
         rowPanels.clear();
         rows.removeAll();
         hintSlot.removeAll();
@@ -1458,9 +1544,9 @@ public final class PluginSettingsPanel extends JPanel {
 
     /** 這一列「⋯」選單的內容（測試也用它驗證文字）。 */
     javax.swing.JPopupMenu moreMenuFor(String id) {
-        javax.swing.JPopupMenu menu = new javax.swing.JPopupMenu();
+        javax.swing.JPopupMenu menu = PluginMenuStyle.popup();
         boolean pending = pendingRemoval.contains(id);
-        javax.swing.JMenuItem item = new javax.swing.JMenuItem(pending ? UNDO_REMOVE_LABEL : REMOVE_LABEL);
+        javax.swing.JMenuItem item = PluginMenuStyle.item(pending ? UNDO_REMOVE_LABEL : REMOVE_LABEL);
         item.setFont(UiFonts.chinesePlain(12));
         item.setName("pluginMoreRemove-" + id);
         item.setToolTipText(pending ? "取消排定的移除" : REMOVE_TIP);

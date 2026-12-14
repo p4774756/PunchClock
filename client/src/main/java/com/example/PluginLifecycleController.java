@@ -142,6 +142,7 @@ final class PluginLifecycleController {
         panel.setUpdateHandler(id -> updatePlugins(panel, List.of(id)));
         panel.setUpdateAllHandler(() -> updatePlugins(panel, panel.pluginUpdateIds()));
         panel.setRelaunchHandler(host::requestRelaunch);
+        panel.setStateFilterChangedHandler(host::saveConfigInBackground);
         rewireHandlers(panel, external);
         long seq = wireSeq.incrementAndGet();
         io.execute(() -> {

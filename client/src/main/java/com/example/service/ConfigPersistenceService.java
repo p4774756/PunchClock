@@ -132,6 +132,8 @@ public class ConfigPersistenceService {
         public List<String> disabledPlugins = new ArrayList<>();
         /** #1676 使用者在「設定 → 外掛」按「釘選」的外掛 id；空清單（舊設定檔也一樣）表示全部收在「工具」頁。 */
         public List<String> pinnedNavPluginIds = new ArrayList<>();
+        /** 「設定 → 外掛」列表的顯示過濾：all（預設）、installed、not-installed、updates；舊設定檔沒有這欄就是全部。 */
+        public String pluginListFilter = com.example.ui.PluginStateFilter.ALL.id();
     }
 
     private static SlotSettings defaultWorkIn() {
@@ -340,6 +342,7 @@ public class ConfigPersistenceService {
         config.homeAlbumLastId = config.homeAlbumLastId == null ? "" : config.homeAlbumLastId.trim();
         config.disabledPlugins = normalizePluginIds(config.disabledPlugins);
         config.pinnedNavPluginIds = normalizePluginIds(config.pinnedNavPluginIds);
+        config.pluginListFilter = com.example.ui.PluginStateFilter.fromId(config.pluginListFilter).id();
     }
 
     /** 去掉 null、空白與重複，排序後回傳新清單，讓設定檔內容穩定。 */
