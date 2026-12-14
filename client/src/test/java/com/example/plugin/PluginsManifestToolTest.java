@@ -258,18 +258,19 @@ public class PluginsManifestToolTest {
         }
         java.util.Set<String> retired = PluginsManifestTool.parseRetired(Files.readString(file));
         assertTrue(retired.contains("acupoints"));
-        Path plugins = file.getParent().getParent().resolve("plugins");
-        try (java.util.stream.Stream<Path> dirs = Files.list(plugins)) {
-            for (Path dir : (Iterable<Path>) dirs::iterator) {
-                Path pom = dir.resolve("pom.xml");
-                if (Files.isRegularFile(pom)) {
-                    String xml = Files.readString(pom);
-                    for (String id : retired) {
-                        assertFalse("下架的外掛 " + id + " 不該還有模組 " + dir.getFileName(),
-                                xml.contains("<syshelper.plugin.id>" + id + "</syshelper.plugin.id>"));
-                    }
-                }
-            }
+        assertTrue(retired.contains("calculator"));
+        assertTrue(retired.contains("json-sql-formatter"));
+        // 下架的外掛可以留著模組（原始碼保留），但不能再被打進預設種子，否則新安裝還是會帶著它。
+        Path dist = file.getParent().getParent().resolve("client-dist").resolve("pom.xml");
+        String pom = Files.readString(dist);
+        int copy = pom.indexOf("<copy todir=" + (char) 34 + "$" + "{seed.dir}" + (char) 34);
+        assertTrue("找不到種子複製設定", copy >= 0);
+        String seedCopy = pom.substring(copy, pom.indexOf("</copy>", copy));
+        Path pluginsDir = dist.getParent().getParent().resolve("plugins");
+        for (String id : retired) {
+            String dir = id.equals("json-sql-formatter") ? "formatter" : id;
+            assertTrue("下架的外掛 " + id + " 不該再打進預設種子",
+                    seedCopy.contains(dir + "/target/**") || !java.nio.file.Files.isDirectory(pluginsDir.resolve(dir)));
         }
     }
 }
