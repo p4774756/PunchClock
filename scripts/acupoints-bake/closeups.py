@@ -156,7 +156,8 @@ MARKS = {
     # 內踝尖約在 (810, 360)、外踝尖約在 (385, 470)；1 寸約 70px。腿太短放不下的高處穴（築賓、光明、飛揚）貼上緣依序排。
     "foot-inner": {
         "KI3": [(865, 365)], "KI7": [(890, 225)], "KI9": [(905, 40)],
-        "SP6": [(800, 150)], "SP5": [(745, 405)], "LR4": [(715, 335)],
+        # #1871 三陰交：原本 (800, 150) 偏前、靠近脛骨前緣，往後移到脛骨內側面後緣（脛骨內側緣後方）；高度仍為內踝尖 (810, 360) 上 3 寸（1 寸約 70px）
+        "SP6": [(838, 150)], "SP5": [(745, 405)], "LR4": [(715, 335)],
         "SP4": [(600, 590)], "SP1": [(240, 672)],
     },
     "foot-outer": {
@@ -279,6 +280,28 @@ EXTRA_POINTS = [
 ]
 
 
+# #1871 講義文字的明顯錯字（重跑時也套用，避免被舊資料蓋回）：
+# 三陰交「內踝除踝上3寸」、光明「外踝除踝上5寸」的「除」應為「尖」；承泣、四白「眼框」應為「眼眶」；
+# 氣舍、築賓主治「嘔心」應為「噁心」。
+TEXT_FIX = {
+    "SP6": {"loc": "內踝尖上3寸，脛骨內側緣後方"},
+    "GB37": {"loc": "外踝尖上5寸"},
+    "ST1": {"loc": "下眼眶骨中央"},
+    "ST2": {"loc": "眼眶骨下緣下1寸"},
+}
+TEXT_REPLACE = [("嘔心", "噁心")]
+
+
+def apply_text_fix(data):
+    for p in data["points"]:
+        for k, v in TEXT_FIX.get(p["code"], {}).items():
+            p[k] = v
+        for a, b in TEXT_REPLACE:
+            for k in ("loc", "fx", "fxLine"):
+                if a in p.get(k, ""):
+                    p[k] = p[k].replace(a, b)
+
+
 def add_extra_points(data):
     for ep in EXTRA_POINTS:
         if any(p["code"] == ep["code"] for p in data["points"]):
@@ -302,6 +325,7 @@ def main():
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
     add_extra_points(data)
+    apply_text_fix(data)
     by_code = {p["code"]: p for p in data["points"]}
     sizes = {}
     for vid, _cap, ow, oh in VIEWS:
