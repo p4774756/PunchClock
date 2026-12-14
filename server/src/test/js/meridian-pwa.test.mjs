@@ -948,24 +948,22 @@ test('#1861 勞宮 PC8 手掌特寫：在遠端掌紋上、第 3、4 掌骨之�
 
 /* ───────────── #1863 經絡規則頁 ───────────── */
 
-test('#1863 經絡規則：網址 #/rules 與子午流注、穴位網址互不干擾；流注順序照十二經氣血循行', async () => {
+test('#1863 經絡規則：網址 #/rules 與子午流注、穴位網址互不干擾', async () => {
   const mod = await loadPublicModule('meridian-pwa.js');
   assert.equal(mod.isRulesHash('#/rules'), true);
   assert.equal(mod.isRulesHash('#/ziwu'), false);
   assert.equal(mod.isRulesHash('#/LU1'), false);
   assert.equal(mod.isRulesHash(''), false);
   assert.equal(mod.parseZiwuHash('#/rules'), null);
-  const flow = mod.rulesFlow();
-  assert.deepEqual(flow.map((e) => e.id), ['LU', 'LI', 'ST', 'SP', 'HT', 'SI', 'BL', 'KI', 'PC', 'TE', 'GB', 'LR']);
-  assert.deepEqual(flow.map((e) => e.dir), ['胸走手', '手走頭', '頭走足', '足走胸', '胸走手', '手走頭', '頭走足', '足走胸', '胸走手', '手走頭', '頭走足', '足走胸']);
-  assert.equal(flow[0].branch, '寅');
+  assert.equal(mod.rulesFlow, undefined, '流注順序段落已移除');
 });
 
 test('#1863 經絡規則頁：清單上方有入口按鈕，五個段落齊全，頁面上每個經絡名稱都能點進該經絡的穴位清單', () => {
   const html = read('meridian.html');
   assert.match(html, /data-mer-rules-open[^>]*>經絡規則<\/button>/);
   assert.match(html, /<section class="mer-rules-view" data-mer-rules-view hidden>/);
-  for (const t of ['一、名稱拆解', '二、陰陽與位置', '三、表裡配對', '四、走向口訣', '五、流注順序']) assert.ok(html.includes(t), t);
+  for (const t of ['一、名稱拆解', '二、陰陽與位置', '三、表裡配對', '四、走向口訣', '五、手指量寸法（同身寸）']) assert.ok(html.includes(t), t);
+  assert.ok(!html.includes('五、流注順序') && !html.includes('data-r-flow') && !html.includes('data-r-ziwu'), '「五、流注順序」整段拿掉');
   // 名稱拆解：手／足＋陰陽＋臟腑，例 手太陰肺經
   assert.match(html, /手／足<\/span>[\s\S]*?陰陽<\/span>[\s\S]*?臟腑<\/span>/);
   for (const t of ['太陰', '少陰', '厥陰', '太陽', '陽明', '少陽']) assert.ok(html.includes(t), t);
@@ -976,13 +974,12 @@ test('#1863 經絡規則頁：清單上方有入口按鈕，五個段落齊全�
   for (const [yin, yang] of pairs) assert.ok(sec.includes('data-mer-link="' + yin + '"') && sec.includes('data-mer-link="' + yang + '"'), yin + '-' + yang);
   assert.match(sec, /陰經<\/b>（臟）|mer-r-yin">陰經（臟）/);
   // 走向口訣用 App 的 X走Y 標籤樣式
-  const dir = html.slice(html.indexOf('四、走向口訣'), html.indexOf('五、流注順序'));
+  const dir = html.slice(html.indexOf('四、走向口訣'), html.indexOf('五、手指量寸法'));
   for (const t of ['胸走手', '手走頭', '頭走足', '足走胸']) assert.ok(dir.includes('<span class="mer-dir-tag">' + t + '</span>'), t);
   // 每個十二經都至少有一個可點的名稱；任督、奇穴不在規則頁
   const links = [...html.matchAll(/data-mer-link="([A-Z]+)"/g)].map((m) => m[1]);
   for (const id of ['LU', 'LI', 'ST', 'SP', 'HT', 'SI', 'BL', 'KI', 'PC', 'TE', 'GB', 'LR']) assert.ok(links.includes(id), id);
   assert.ok(!links.some((id) => ['CV', 'GV', 'EX'].includes(id)));
-  assert.match(html, /data-r-ziwu[^>]*>▶ 看子午流注（十二時辰）<\/button>/);
   assert.doesNotMatch(html, /打卡/);
   const js = read('js/meridian-pwa.js');
   assert.match(js, /if \(isRulesHash\(win\.location\.hash\)\)/);
@@ -991,6 +988,29 @@ test('#1863 經絡規則頁：清單上方有入口按鈕，五個段落齊全�
   const css = read('css/meridian-pwa.css');
   assert.match(css, /\.mer-mode \{ display: grid; grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
   assert.match(css, /\.mer-shell\[data-mode="rules"\] \.mer-pager \{ display: none; \}/);
+});
+
+test('經絡規則頁：第五段改為「手指量寸法（同身寸）」，四種量法各有內嵌 SVG 示意圖，不需外部圖片', () => {
+  const html = read('meridian.html');
+  const sec = html.slice(html.indexOf('五、手指量寸法（同身寸）'), html.indexOf('<p class="mer-r-note">'));
+  assert.ok(sec.length > 0);
+  for (const t of ['拇指同身寸', '中指同身寸', '二指寸', '一夫法（橫指同身寸）']) assert.ok(sec.includes('<h3 class="mer-cun-h">' + t + '</h3>'), t);
+  for (const t of ['指間關節最寬處', '中節內側兩端橫紋頭之間', '食指、中指併攏', '食指到小指四指併攏', '內踝尖上 3 寸', '對方自己的手指比例']) assert.ok(sec.includes(t), t);
+  for (const k of ['thumb', 'middle', 'two', 'four']) {
+    const i = sec.indexOf('data-cun="' + k + '"');
+    assert.ok(i >= 0, k);
+    const item = sec.slice(i, sec.indexOf('</div>', sec.indexOf('</svg>', i)));
+    assert.match(item, /<svg class="mer-cun-svg" viewBox="[^"]+" role="img" aria-label="[^"]+"/, k + ' 有示意圖');
+  }
+  assert.equal((sec.match(/<svg /g) || []).length, 4);
+  assert.match(sec, />1 寸</); assert.match(sec, />1\.5 寸</); assert.match(sec, />3 寸</);
+  assert.doesNotMatch(sec, /<img|https?:\/\//, '示意圖內嵌，離線可用');
+  assert.doesNotMatch(html, /data-r-ziwu|data-r-flow/);
+  const js = read('js/meridian-pwa.js');
+  assert.doesNotMatch(js, /rulesFlow|data-r-ziwu|renderRules/);
+  const css = read('css/meridian-pwa.css');
+  assert.match(css, /\.mer-cun-svg \{ display: block; width: 100%; max-width: 240px;/);
+  assert.doesNotMatch(css, /\.mer-r-flow|\.mer-r-no\b/);
 });
 
 test('#1863 經絡規則頁離線可用：規則頁就在 /meridian 裡（Service Worker 已預先快取 /meridian），快取升到 v15', () => {

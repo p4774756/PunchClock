@@ -441,10 +441,13 @@ button { font: inherit; }
 .mer-r-dir { list-style: none; margin: 0.3rem 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem; }
 .mer-r-dir li { display: flex; align-items: center; gap: 0.5rem; border: 1px solid var(--m-line); padding: 0.35rem 0.6rem; }
 .mer-r-dk { color: var(--m-white); font-weight: 700; }
-.mer-r-flow { list-style: none; margin: 0.3rem 0; padding: 0; display: grid; gap: 0.3rem; }
-.mer-r-flow li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
-.mer-r-no { flex: none; width: 1.6em; text-align: right; color: var(--m-yellow); font-weight: 700; }
-.mer-r-br { color: var(--m-dim); font-size: 0.85rem; }
-.mer-r-loop { color: var(--m-dim); padding-left: 2em; }
+/* 手指量寸法：手機一欄，寬螢幕兩欄 */
+.mer-cun { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; margin: 0.4rem 0; }
+@media (min-width: 640px) { .mer-cun { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.mer-cun-item { border: 1px solid var(--m-line); background: #050505; padding: 0.4rem 0.5rem 0.3rem; display: flex; flex-direction: column; align-items: center; }
+.mer-cun-h { margin: 0 0 0.2rem; color: var(--m-green); font-size: 1rem; align-self: flex-start; }
+.mer-cun-svg { display: block; width: 100%; max-width: 240px; height: auto; font-family: var(--m-font); }
+.mer-cun-item p { margin: 0.25rem 0 0.2rem; align-self: stretch; }
+.mer-cun-n { color: var(--m-yellow); }
 .mer-r-note { text-align: center; color: var(--m-dim); font-size: 0.8rem; }
 @media (pointer: coarse) { .mer-mlink { min-height: 44px; } }
