@@ -152,6 +152,7 @@ public class Issue1728PluginCategoryFilterTest {
             assertEquals(List.of("custom-widget"), p.visibleCatalogIds());
             List<String> buttons = new ArrayList<>();
             labelsOf(findByName(p, "pluginCategoryFilter"), buttons);
+            buttons.removeIf(String::isEmpty); // 狀態下拉的箭頭鈕沒有文字
             assertEquals(List.of("全部", "工具", "社群", "遊戲"), buttons);
         });
     }

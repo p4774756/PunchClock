@@ -11,7 +11,7 @@ import java.util.function.Function;
 /** 「贊助」：已設定則開瀏覽器，否則提示準備中。 */
 public final class DonateAction {
 
-    static final String PREPARING_MESSAGE = "贊助頁準備中，謝謝你的心意 ♥";
+    static final String PREPARING_MESSAGE = "贊助頁準備中，謝謝你的心意";
 
     private final Function<String, String> resolveUrl;
     private final Function<String, Boolean> isConfigured;

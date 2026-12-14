@@ -23,6 +23,21 @@ import java.awt.geom.RoundRectangle2D;
 /** Win95 灰斜角按鈕；主畫面按鈕皆用此類。 */
 public final class CandyButton extends JButton {
 
+    /**
+     * 停用按鈕的底色與字色。兩個主題的字色對底色對比都 ≥ 4.5
+     * （經典灰底以前的淡化底色太深，灰字只有約 3.8，所以停用時底色淡化得少一點）。
+     */
+    static Color disabledFace(boolean bbs) {
+        return bbs
+                ? CandyTheme.mix(UiTheme.BBS_SURFACE, new Color(0x47, 0x55, 0x69), 0.55f)
+                : CandyTheme.mix(new Color(192, 192, 192), new Color(128, 128, 128), 0.30f);
+    }
+
+    static Color disabledInk(boolean bbs) {
+        return bbs ? UiTheme.BBS_MUTED : new Color(64, 64, 64);
+    }
+
+
     public enum Variant {
         PRIMARY(ClassicBevel.FACE, ClassicBevel.FACE, ClassicBevel.DARK, UiTheme.pick(UiTheme.BBS_CYAN, Color.BLACK)),
         SECONDARY(ClassicBevel.FACE, ClassicBevel.FACE, ClassicBevel.DARK, UiTheme.pick(UiTheme.BBS_TEXT, Color.BLACK)),
@@ -223,7 +238,7 @@ public final class CandyButton extends JButton {
             follow(b);
             Graphics2D g = (Graphics2D) graphics.create();
             boolean enabled = b.isEnabled();
-            Color ink = enabled ? variant.ink : CandyTheme.MUTED;
+            Color ink = enabled ? variant.ink : CandyButton.disabledInk(UiTheme.bbs());
             boolean held = enabled && b.getModel().isPressed() && b.getModel().isArmed();
             boolean latched = b instanceof CandyButton && ((CandyButton) b).isSunken();
             boolean pressed = held || latched;
@@ -235,7 +250,7 @@ public final class CandyButton extends JButton {
                 // 已釘選（切換鈕按下）：凹下去且底色比一般按鈕亮，一眼分得出來；暫按時維持一般底色
                 ClassicBevel.fillSunken(g, x, y, w, face + 2, latched && !held ? LATCHED_FACE : ClassicBevel.FACE);
             } else {
-                ClassicBevel.fillRaised(g, x, y, w, face + 2, enabled ? ClassicBevel.FACE : CandyTheme.fade(ClassicBevel.FACE));
+                ClassicBevel.fillRaised(g, x, y, w, face + 2, enabled ? ClassicBevel.FACE : CandyButton.disabledFace(UiTheme.bbs()));
             }
             paintContent(g, b, x, latched && !held ? y + 1 : y, w, face, ink);
             if (enabled && b.isFocusOwner()) {

@@ -640,7 +640,7 @@ public class PluginSettingsPanelTest {
         }
     }
 
-    /** #1750 統一狀態標籤、「移除」收進「⋯」選單、列上不再各自有「立即重啟」。 */
+    /** #1750 統一狀態標籤、「移除」收進「更多」選單、列上不再各自有「立即重啟」。 */
     @Test
     public void unifiedStatusTagsAndOverflowMenu() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
@@ -650,7 +650,7 @@ public class PluginSettingsPanelTest {
             panel.setExternalVersions(java.util.Map.of("pdf-tagger", "v1.0.0", "quote", "v1.2.0"));
             panel.setRemoveHandler((id, remove) -> true);
             assertTrue(panel.versionTextFor("pdf-tagger").endsWith("已安裝"));
-            assertTrue("「⋯」可見", panel.moreButtonFor("pdf-tagger").isVisible());
+            assertTrue("「更多」可見", panel.moreButtonFor("pdf-tagger").isVisible());
             assertEquals("移除", panel.moreMenuFor("pdf-tagger").getComponent(0) instanceof javax.swing.JMenuItem
                     ? ((javax.swing.JMenuItem) panel.moreMenuFor("pdf-tagger").getComponent(0)).getText() : "");
             ((javax.swing.JMenuItem) panel.moreMenuFor("pdf-tagger").getComponent(0)).doClick();

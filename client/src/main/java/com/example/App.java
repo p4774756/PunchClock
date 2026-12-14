@@ -975,6 +975,8 @@ public class App extends JFrame {
         }
         pluginPreferencesApplied = true;
         if (serverRefs.pluginSettingsPanel != null) {
+            serverRefs.pluginSettingsPanel.setStateFilter(com.example.ui.PluginStateFilter.fromId(
+                    config == null ? null : config.pluginListFilter));
             for (String id : serverRefs.pluginSettingsPanel.pluginIds()) {
                 serverRefs.pluginSettingsPanel.setPluginEnabled(id, pluginManager.isEnabled(id));
             }
@@ -1583,6 +1585,9 @@ public class App extends JFrame {
         if (pluginPreferencesApplied) {
             config.disabledPlugins = new ArrayList<>(pluginManager.disabledIds());
             config.pinnedNavPluginIds = new ArrayList<>(pinnedNavPluginIds);
+            if (serverRefs.pluginSettingsPanel != null) {
+                config.pluginListFilter = serverRefs.pluginSettingsPanel.stateFilter().id();
+            }
         }
         return configPersistenceService.snapshot(config);
     }

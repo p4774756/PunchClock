@@ -645,12 +645,12 @@ public class PanelFactory {
         column.setLayout(new BoxLayout(column, BoxLayout.Y_AXIS));
         column.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JLabel closeTitle = new JLabel("按視窗 ✕ 時");
+        JLabel closeTitle = new JLabel("按視窗關閉鈕時");
         closeTitle.setFont(boldFont);
         refs.closeActionCombo = new JComboBox<>(new String[] {
                 CloseAction.ASK.label(), CloseAction.EXIT.label(), CloseAction.MINIMIZE.label()});
         refs.closeActionCombo.setFont(mainFont);
-        refs.closeActionCombo.setToolTipText("選「每次詢問」會在按 ✕ 時問你要結束程式還是最小化");
+        refs.closeActionCombo.setToolTipText("選「每次詢問」會在按關閉鈕時問你要結束程式還是最小化");
         refs.closeActionCombo.setPrototypeDisplayValue("每次詢問");
         CandyComboBox.install(refs.closeActionCombo);
         lockComboSize(refs.closeActionCombo, 150);
@@ -1286,7 +1286,7 @@ public class PanelFactory {
         titleLabel.setForeground(NightTheme.INK);
         headerPanel.add(titleLabel, BorderLayout.WEST);
 
-        JLabel toggleLabel = new JLabel(startCollapsed ? "► 點擊展開設定" : "▼ 點擊折疊收起");
+        JLabel toggleLabel = new JLabel(startCollapsed ? "點擊展開設定" : "點擊折疊收起");
         toggleLabel.setFont(UiFonts.chineseBold(12));
         toggleLabel.setForeground(NightTheme.PINK);
         headerPanel.add(toggleLabel, BorderLayout.EAST);
@@ -1306,7 +1306,7 @@ public class PanelFactory {
                 }
                 boolean visible = !contentPanel.isVisible();
                 contentPanel.setVisible(visible);
-                toggleLabel.setText(visible ? "▼ 點擊折疊收起" : "► 點擊展開設定");
+                toggleLabel.setText(visible ? "點擊折疊收起" : "點擊展開設定");
                 SwingUtilities.invokeLater(() -> {
                     outerPanel.revalidate();
                     outerPanel.repaint();
