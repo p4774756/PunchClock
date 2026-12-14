@@ -111,7 +111,7 @@
                                 <copy todir="${seed.dir}" flatten="true">
                                     <!-- #1656 BBS 終端機是選裝外掛：不當預設種子，要用的人自己到「外掛」安裝。 -->
                                     <fileset dir="${plugins.dir}" includes="*/target/syshelper-plugin-*.jar"
-                                             excludes="*/target/original-*,bbs/target/**"/>
+                                             excludes="*/target/original-*,bbs/target/**,calculator/target/**,formatter/target/**"/>
                                 </copy>
                                 <!-- jar 內無法列目錄，種子清單另外寫一份 index.txt（一行一個檔名）。 -->
                                 <pathconvert property="seed.list" pathsep="${line.separator}">

@@ -2,3 +2,5 @@
 # plugins-release-merge.sh 合併 plugins.json 時會把這些外掛從清單移除，之後的主程式或外掛發版也不會再加回來。
 # 已安裝的使用者不受影響：更新流程只看清單裡有的外掛，所以只是不再有更新，已裝的 jar 原樣保留。
 acupoints  # 桌面穴位外掛（#1840 移除，經絡穴位改由網站 /meridian 提供）
+calculator  # 計算機（下架）
+json-sql-formatter  # JSON/SQL 格式化（下架）
