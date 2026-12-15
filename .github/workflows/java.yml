@@ -88,6 +88,23 @@ jobs:
         # 完整模式 MVN_ARGS 為空；精簡模式例如 "-pl plugins/git-tools -am"（-am 會連它依賴的模組一起測）。
         run: mvn -B -Djava.awt.headless=true test $MVN_ARGS
 
+      # Windows 工作列圖示測試需要視窗環境；上面的 Maven 測試是 headless，會把它跳過。
+      # 只在 xvfb 下另外跑這一個測試，其他測試維持 headless，不受影響。
+      - name: Install xvfb (window icon test)
+        if: steps.select.outputs.run_maven == 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb
+
+      - name: Window icon test (xvfb)
+        if: steps.select.outputs.run_maven == 'true'
+        run: |
+          xvfb-run -a mvn -B -pl client -am -Dsurefire.headless=false test -Dtest='WindowsTaskbarIconAfterShowTest' -Dsurefire.failIfNoSpecifiedTests=false
+          report=client/target/surefire-reports/com.example.WindowsTaskbarIconAfterShowTest.txt
+          cat "$report"
+          # 測試若被跳過或沒跑到，這一步要失敗，避免又悄悄略過。
+          grep -Eq 'Tests run: 2, Failures: 0, Errors: 0, Skipped: 0' "$report"
+
       - name: Office layout node tests
         if: steps.select.outputs.run_node == 'true'
         # 場景測試會載入 three.js；限制平行數避免跟立繪檢查搶 CPU。
