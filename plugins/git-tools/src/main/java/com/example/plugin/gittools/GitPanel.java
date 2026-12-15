@@ -55,6 +55,7 @@ public final class GitPanel extends JPanel {
     static final String SWITCH_LABEL = "切換分支…";
     static final String CREATE_LABEL = "建立分支…";
     static final String DELETE_LABEL = "刪除分支…";
+    static final String CLEANUP_LABEL = "清理瘦身…";
     static final String RUNNING_TEXT = "執行中…";
     static final String STATUS_TAB = "狀態與操作";
     static final String HISTORY_TAB = "歷史";
@@ -263,6 +264,10 @@ public final class GitPanel extends JPanel {
                 "刪除本機分支（目前所在的分支不能刪）；可選擇一併刪除遠端分支，沒合併的分支會再確認一次");
         deleteBranch.addActionListener(e -> startDeleteBranch());
 
+        CandyButton cleanup = button(CLEANUP_LABEL, CandyButton.Variant.SECONDARY, bold,
+                "清掉遠端已刪除的追蹤分支與 reflog，再回收沒用的物件，讓 .git 變小；清完刪掉的分支和舊 commit 就救不回來");
+        cleanup.addActionListener(e -> startCleanup());
+
         CandyButton exportWork = button(EXPORT_WORK_LABEL, CandyButton.Variant.SECONDARY, bold, "把目前未提交的變更（含已暫存）存成 .patch");
         CandyButton exportCommit = button(EXPORT_COMMIT_LABEL, CandyButton.Variant.SECONDARY, bold, "把右邊輸入的 commit 存成 .patch（format-patch）；留空＝HEAD");
         CandyButton apply = button(APPLY_LABEL, CandyButton.Variant.PRIMARY, bold, "選 .patch，先檢查有無衝突，確認後才套用");
@@ -273,7 +278,7 @@ public final class GitPanel extends JPanel {
         commitField.setToolTipText("要匯出的 commit：HEAD、HEAD~1、分支名或 hash；留空＝HEAD");
 
         repoButtons = new CandyButton[] {refresh, fetch, fetchCurrentButton, pull, open, exportWork, exportCommit, apply, switchBranch,
-                createBranch, deleteBranch};
+                createBranch, deleteBranch, cleanup};
         setRepoActionsEnabled(false);
 
         // #1596：同步按鈕移到頂列；Patch 搬移搬到獨立分頁
@@ -302,7 +307,7 @@ public final class GitPanel extends JPanel {
             topButtons.add(b);
         }
         topButtons.add(javax.swing.Box.createHorizontalStrut(4));
-        for (CandyButton b : new CandyButton[] {createBranch, switchBranch, deleteBranch}) {
+        for (CandyButton b : new CandyButton[] {createBranch, switchBranch, deleteBranch, cleanup}) {
             Dimension d = b.getPreferredSize();
             b.setMinimumSize(d);
             b.setMaximumSize(d);
@@ -1217,6 +1222,30 @@ public final class GitPanel extends JPanel {
         String title = (req.switchAfter ? "switch -c " : "branch ") + req.name
                 + (req.start == null ? "" : " " + req.start);
         runAction(title, d -> git.createBranch(d, req.name, req.start, req.switchAfter), true);
+    }
+
+    /** 「清理瘦身…」（#1893）：先確認，再在背景依序 fetch --prune、reflog expire、gc；跑的時候所有按鈕（含這顆）停用。 */
+    private void startCleanup() {
+        Path dir = projectList.getSelectedValue();
+        if (dir == null) {
+            return;
+        }
+        CleanupRequest req = asker.askCleanup(this);
+        if (req == null) {
+            appendLog("已取消清理瘦身");
+            return;
+        }
+        appendLog("$ 清理瘦身" + (req.aggressive ? "（深度壓縮）" : ""));
+        remoteCache.clear();
+        submit(() -> git.cleanup(dir, req.aggressive, line -> SwingUtilities.invokeLater(() -> appendLog(line))),
+                (r, streamed) -> {
+                    String t = r.text();
+                    appendLog(t.isEmpty() ? (r.ok() ? "完成" : "失敗（代碼 " + r.exit + "）") : t);
+                    if (!r.ok()) {
+                        appendLog("失敗（代碼 " + r.exit + "）");
+                    }
+                    refresh();
+                }, true, true, false);
     }
 
     /** 「刪除分支…」（#1893）：對話框先開、清單背景載入；刪除也在背景執行，結果與錯誤都寫進輸出區。 */

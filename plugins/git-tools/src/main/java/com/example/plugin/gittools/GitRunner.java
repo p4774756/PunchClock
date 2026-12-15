@@ -48,7 +48,8 @@ public final class GitRunner {
 
     private static final Set<String> ALLOWED = new HashSet<>(Arrays.asList(
             "status", "rev-parse", "fetch", "pull", "stash", "diff", "format-patch", "apply", "log", "branch",
-            "version", "switch", "checkout", "check-ref-format", "add", "commit", "push", "config", "rev-list"));
+            "version", "switch", "checkout", "check-ref-format", "add", "commit", "push", "config", "rev-list",
+            "remote", "reflog", "gc"));
     /** 作者設定只允許讀寫這兩個鍵（#1570）。 */
     static final Set<String> AUTHOR_KEYS = new HashSet<>(Arrays.asList("user.name", "user.email"));
     private static final Set<String> FORBIDDEN_FLAGS = new HashSet<>(Arrays.asList(
@@ -120,6 +121,24 @@ public final class GitRunner {
                 break;
             case "config":
                 checkConfigArgs(args);
+                break;
+            case "remote":
+                // 只列出遠端名稱（清理瘦身要知道有沒有遠端，#1893）
+                if (args.size() != 1) {
+                    throw new IllegalArgumentException("不允許的 remote 參數");
+                }
+                break;
+            case "reflog":
+                // 清理瘦身只允許這一種固定寫法（#1893）
+                if (!args.equals(Arrays.asList("reflog", "expire", "--expire=now", "--all"))) {
+                    throw new IllegalArgumentException("不允許的 reflog 參數");
+                }
+                break;
+            case "gc":
+                if (!args.equals(Arrays.asList("gc", "--prune=now"))
+                        && !args.equals(Arrays.asList("gc", "--prune=now", "--aggressive"))) {
+                    throw new IllegalArgumentException("不允許的 gc 參數");
+                }
                 break;
             case "rev-list":
                 if (!args.equals(Arrays.asList("rev-list", "--count", "HEAD", "--not", "--remotes"))) {
@@ -313,6 +332,12 @@ public final class GitRunner {
 
     /** 執行 {@code git <args>}，工作目錄為 dir。 */
     public Result run(Path dir, String... args) {
+        return runWithTimeout(dir, timeoutSeconds, args);
+    }
+
+    /** 跟 {@link #run} 一樣，但逾時改成 seconds 秒（gc 這類可能很久的指令用，#1893）。 */
+    public Result runWithTimeout(Path dir, long seconds, String... args) {
+        final long timeoutSeconds = Math.max(1, seconds);
         List<String> list = new ArrayList<>(Arrays.asList(args));
         check(list);
         List<String> cmd = new ArrayList<>();

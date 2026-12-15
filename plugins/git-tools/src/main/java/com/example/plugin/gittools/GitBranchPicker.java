@@ -411,6 +411,11 @@ final class GitBranchPicker {
         }
 
         @Override
+        public CleanupRequest askCleanup(Component parent) {
+            return GitCleanupDialog.show(parent);
+        }
+
+        @Override
         public boolean confirmForceDelete(Component parent, String branch) {
             return GitBranchDeleter.confirmForce(parent, branch);
         }

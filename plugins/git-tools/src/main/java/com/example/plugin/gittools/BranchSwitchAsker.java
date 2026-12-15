@@ -41,6 +41,11 @@ interface BranchSwitchAsker {
         return false;
     }
 
+    /** 「清理瘦身」確認對話框（#1893）；取消或關閉時回 {@code null}。 */
+    default CleanupRequest askCleanup(Component parent) {
+        return null;
+    }
+
     /** 工作區有未提交變更時的選擇。 */
     DirtyChoice confirmDirty(Component parent, String current, String target, int changeCount);
 }
