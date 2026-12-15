@@ -271,6 +271,10 @@ public final class GitRunner {
      * 分支名稱必須符合 {@link #isSafeRef(String)}。
      */
     private static void checkSwitchArgs(List<String> args) {
+        // 「切到這個 commit」與「回到上一個位置」只有這兩種固定寫法；其他 --detach 照舊禁止
+        if (isDetachCheckout(args) || isPreviousCheckout(args)) {
+            return;
+        }
         int names = 0;
         for (int i = 1; i < args.size(); i++) {
             String a = args.get(i);
@@ -291,6 +295,23 @@ public final class GitRunner {
         if (names < 1) {
             throw new IllegalArgumentException("請指定要切換的分支");
         }
+    }
+
+    private static final java.util.regex.Pattern COMMIT_HASH = java.util.regex.Pattern.compile("^[0-9a-f]{7,64}$");
+
+    /** {@code checkout --detach <完整或短 hash>}：切到某個 commit（分離 HEAD），不帶其他參數。 */
+    static boolean isDetachCheckout(List<String> args) {
+        return args.size() == 3 && args.get(0).equals("checkout") && args.get(1).equals("--detach")
+                && COMMIT_HASH.matcher(args.get(2)).matches();
+    }
+
+    /** {@code checkout -}：回到上一個分支／commit。 */
+    static boolean isPreviousCheckout(List<String> args) {
+        return args.size() == 2 && args.get(0).equals("checkout") && args.get(1).equals("-");
+    }
+
+    static boolean isCommitHash(String s) {
+        return s != null && COMMIT_HASH.matcher(s).matches();
     }
 
     /**

@@ -1369,4 +1369,164 @@ public final class GitService {
         }
         return raw.isEmpty() ? head : head + "\n" + raw;
     }
+
+    // ---- 切到某個 commit（分離 HEAD）與回到分支 ----
+
+    /** 目前 HEAD 的位置。 */
+    public static final class HeadInfo {
+        /** 在分支上時是分支名；分離 HEAD 時為 null。 */
+        public final String branch;
+        public final boolean detached;
+        /** 短 hash（7 碼左右）。 */
+        public final String shortHash;
+        /** 完整 hash。 */
+        public final String hash;
+        /** HEAD commit 的訊息首行。 */
+        public final String subject;
+
+        HeadInfo(String branch, boolean detached, String shortHash, String hash, String subject) {
+            this.branch = branch;
+            this.detached = detached;
+            this.shortHash = shortHash;
+            this.hash = hash;
+            this.subject = subject;
+        }
+    }
+
+    public HeadInfo headInfo(Path dir) throws IOException {
+        // 只多一次 git：%D 在分支上是「HEAD -> refs/heads/<分支>」，分離 HEAD 時只有「HEAD」
+        GitRunner.Result r = git.run(dir, "log", "-1", "--no-color", "--decorate=full",
+                "--format=%h%x1f%H%x1f%D%x1f%s", "HEAD", "--");
+        if (!r.ok()) {
+            // 還沒有任何 commit 的新分支
+            return new HeadInfo(null, false, "", "", "");
+        }
+        String[] f = r.out.replace("\r\n", "\n").trim().split("\u001f", 4);
+        String branch = null;
+        for (String part : (f.length > 2 ? f[2] : "").split(",")) {
+            String t = part.trim();
+            if (t.startsWith("HEAD -> refs/heads/")) {
+                branch = t.substring("HEAD -> refs/heads/".length());
+            }
+        }
+        return new HeadInfo(branch, branch == null, f[0], f.length > 1 ? f[1] : "", f.length > 3 ? f[3] : "");
+    }
+
+    /** 有沒有已追蹤檔案的未提交變更（已暫存或未暫存）；未追蹤的新檔案不算。 */
+    public static boolean hasTrackedChanges(GitStatus st) {
+        if (st == null) {
+            return false;
+        }
+        for (GitStatus.Change c : st.changes) {
+            if (!c.untracked()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static int trackedChangeCount(GitStatus st) {
+        int n = 0;
+        if (st != null) {
+            for (GitStatus.Change c : st.changes) {
+                if (!c.untracked()) {
+                    n++;
+                }
+            }
+        }
+        return n;
+    }
+
+    /** 切換結果：blocked＝因為有未提交變更而沒有執行。 */
+    public static final class CheckoutResult {
+        public final boolean ok;
+        public final boolean blocked;
+        public final String message;
+
+        CheckoutResult(boolean ok, boolean blocked, String message) {
+            this.ok = ok;
+            this.blocked = blocked;
+            this.message = message;
+        }
+    }
+
+    static final String DIRTY_SUFFIX = "請先提交變更，或到「暫存」分頁暫存起來，再試一次。";
+
+    /**
+     * 切到某個 commit（{@code git checkout --detach <hash>}）。
+     * 有已追蹤檔案的未提交變更時不執行（blocked）；未追蹤檔案不擋，但若會被覆蓋 git 會拒絕，照樣不切。
+     * @return {@code previousBranch} 不在這裡處理；呼叫端在切之前先用 {@link #headInfo} 記下分支
+     */
+    public CheckoutResult checkoutCommit(Path dir, String hash, String shortHash) {
+        if (!GitRunner.isCommitHash(hash)) {
+            return new CheckoutResult(false, false, "commit hash 不正確：" + hash);
+        }
+        GitStatus st;
+        try {
+            st = parsedStatus(dir);
+        } catch (IOException e) {
+            return new CheckoutResult(false, false, "無法讀取狀態：" + e.getMessage());
+        }
+        String label = shortHash == null || shortHash.isEmpty() ? hash.substring(0, Math.min(7, hash.length())) : shortHash;
+        if (hasTrackedChanges(st)) {
+            return new CheckoutResult(false, true, "工作區有 " + trackedChangeCount(st)
+                    + " 個未提交的變更，不能切到 commit " + label + "。\n" + DIRTY_SUFFIX);
+        }
+        GitRunner.Result r = git.run(dir, "checkout", "--detach", hash);
+        if (!r.ok()) {
+            return new CheckoutResult(false, false, "切到 commit " + label + " 失敗：\n" + explainCheckoutFailure(r));
+        }
+        return new CheckoutResult(true, false, "已切到 commit " + label + "（不在分支上）");
+    }
+
+    /**
+     * 回到分支：branch 不為空就切到那個分支；為空就用 {@code git checkout -} 回到上一個位置。
+     * 一樣先擋已追蹤檔案的未提交變更。
+     */
+    public CheckoutResult returnToBranch(Path dir, String branch) {
+        GitStatus st;
+        try {
+            st = parsedStatus(dir);
+        } catch (IOException e) {
+            return new CheckoutResult(false, false, "無法讀取狀態：" + e.getMessage());
+        }
+        boolean known = branch != null && !branch.isEmpty();
+        if (known && !GitRunner.isSafeRef(branch)) {
+            known = false;
+        }
+        if (known && !localBranchExists(dir, branch)) {
+            known = false;
+        }
+        String what = known ? "分支 " + branch : "原本的分支";
+        if (hasTrackedChanges(st)) {
+            return new CheckoutResult(false, true, "工作區有 " + trackedChangeCount(st)
+                    + " 個未提交的變更，不能回到" + what + "。\n" + DIRTY_SUFFIX);
+        }
+        GitRunner.Result r = known ? git.run(dir, "checkout", branch) : git.run(dir, "checkout", "-");
+        if (!r.ok()) {
+            return new CheckoutResult(false, false, "回到" + what + "失敗：\n" + explainCheckoutFailure(r));
+        }
+        try {
+            HeadInfo h = headInfo(dir);
+            if (!h.detached && h.branch != null) {
+                return new CheckoutResult(true, false, "已回到分支 " + h.branch);
+            }
+            return new CheckoutResult(true, false, "已切回上一個位置，但仍不在分支上（commit " + h.shortHash + "）");
+        } catch (IOException e) {
+            return new CheckoutResult(true, false, "已回到" + what);
+        }
+    }
+
+    /** 把 git 的 checkout 錯誤翻成比較好懂的中文，並附上原文。 */
+    static String explainCheckoutFailure(GitRunner.Result r) {
+        String raw = r.text();
+        String low = raw.toLowerCase(Locale.ROOT);
+        String hint = null;
+        if (low.contains("would be overwritten by checkout") || low.contains("would be overwritten by switch")) {
+            hint = "有未提交的修改或未追蹤的檔案會被覆蓋，git 沒有切換。請先提交、暫存或移走這些檔案。";
+        } else if (low.contains("did not match any file") || low.contains("invalid reference")) {
+            hint = "找不到這個 commit 或分支。";
+        }
+        return hint == null ? raw : (raw.isEmpty() ? hint : hint + "\n" + raw);
+    }
 }

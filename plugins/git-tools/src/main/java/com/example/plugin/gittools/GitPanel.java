@@ -58,6 +58,7 @@ public final class GitPanel extends JPanel {
     static final String SWITCH_LABEL = "切換分支…";
     static final String CREATE_LABEL = "建立分支…";
     static final String DELETE_LABEL = "刪除分支…";
+    static final String BACK_TO_BRANCH_LABEL = "回到分支";
     static final String CLEANUP_LABEL = "清理瘦身…";
     static final String RUNNING_TEXT = "執行中…";
     static final String STATUS_TAB = "狀態與操作";
@@ -105,6 +106,9 @@ public final class GitPanel extends JPanel {
         t.setDaemon(true);
         return t;
     });
+    private CandyButton backToBranchButton;
+    /** 最近一次讀到的 HEAD 位置（含分離狀態、短 hash、摘要）。 */
+    private GitService.HeadInfo lastHead;
     private final JLabel branchLabel = new JLabel("請先新增一個本機 Git 專案資料夾");
     private final JTextArea log = new JTextArea();
     private final CandyTextField commitField = new HintField(COMMIT_HINT, 14);
@@ -325,7 +329,11 @@ public final class GitPanel extends JPanel {
                 "指定 git 執行檔的位置；留空＝自動尋找（PATH 與常見安裝位置）");
         gitPath.addActionListener(e -> editGitPath());
         gitPathButton = gitPath;
-        for (CandyButton b : new CandyButton[] {createBranch, switchBranch, deleteBranch, cleanup, gitPath}) {
+        backToBranchButton = button(BACK_TO_BRANCH_LABEL, CandyButton.Variant.PRIMARY, bold,
+                "從目前的 commit 切回切過來之前所在的分支");
+        backToBranchButton.addActionListener(e -> startReturnToBranch());
+        backToBranchButton.setVisible(false);
+        for (CandyButton b : new CandyButton[] {createBranch, switchBranch, deleteBranch, cleanup, gitPath, backToBranchButton}) {
             Dimension d = b.getPreferredSize();
             b.setMinimumSize(d);
             b.setMaximumSize(d);
@@ -417,6 +425,7 @@ public final class GitPanel extends JPanel {
         center.add(outputPane, BorderLayout.SOUTH);
 
         history = new GitHistoryPanel(git, this::fillExportCommit);
+        history.setCheckoutHandler(this::startCheckoutCommit);
         history.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
         tabs.setFont(bold);
         tabs.setUI(new javax.swing.plaf.basic.BasicTabbedPaneUI());
@@ -435,7 +444,7 @@ public final class GitPanel extends JPanel {
         tabs.addTab(PATCH_TAB, patchPanel);
         tabs.setToolTipTextAt(4, "匯出未提交變更、套用 patch、匯出 commit");
         tabs.setToolTipTextAt(0, "目前分支、未提交變更、提交與同步");
-        tabs.setToolTipTextAt(1, "提交歷史與分支線圖（只讀）");
+        tabs.setToolTipTextAt(1, "提交歷史與分支線圖；可選一個 commit 切過去看看當時的樣子");
         tabs.addChangeListener(e -> {
             if (tabs.getSelectedIndex() == 1) {
                 reloadHistoryIfStale();
@@ -913,7 +922,13 @@ public final class GitPanel extends JPanel {
             GitStatus st = git.parsedStatus(dir);
             GitService.Author a = git.author(dir);
             int n = git.unpushedCount(dir, st);
-            return new Snapshot(dir, st, a, n);
+            GitService.HeadInfo head = null;
+            try {
+                head = git.headInfo(dir);
+            } catch (IOException ignore) {
+                // 讀不到 HEAD 資訊時照舊顯示分支
+            }
+            return new Snapshot(dir, st, a, n, head);
         }, (snap, streamed) -> {
             if (!java.util.Objects.equals(snap.dir, projectList.getSelectedValue())) {
                 return; // 已換專案，丟掉舊結果
@@ -922,9 +937,11 @@ public final class GitPanel extends JPanel {
             lastStatus = status;
             author = snap.author;
             unpushed = Math.max(0, snap.unpushed);
-            String summary = "目前分支：" + status.summary();
+            lastHead = snap.head;
+            String summary = branchSummary(status, snap.head);
             branchLabel.setText(summary);
             branchLabel.setToolTipText(summary);
+            updateBackToBranch(dir, status, snap.head);
             showAuthor(author);
             pushButton.setToolTipText(snap.unpushed < 0 ? "這個專案沒有 origin 遠端，無法 push"
                     : status.detached ? "分離 HEAD，請先切換到分支再 push"
@@ -949,13 +966,211 @@ public final class GitPanel extends JPanel {
         final GitStatus status;
         final GitService.Author author;
         final int unpushed;
+        final GitService.HeadInfo head;
 
-        Snapshot(Path dir, GitStatus status, GitService.Author author, int unpushed) {
+        Snapshot(Path dir, GitStatus status, GitService.Author author, int unpushed, GitService.HeadInfo head) {
             this.dir = dir;
             this.status = status;
             this.author = author;
             this.unpushed = unpushed;
+            this.head = head;
         }
+    }
+
+    // ---- 切到某個 commit／回到分支 ----
+
+    /** 切到 commit／回到分支時的確認與提示對話框；測試可換成自動回答。 */
+    interface CheckoutAsker {
+        boolean confirmCheckout(java.awt.Component parent, String message);
+
+        void showProblem(java.awt.Component parent, String title, String message);
+    }
+
+    private CheckoutAsker checkoutAsker = new CheckoutAsker() {
+        @Override
+        public boolean confirmCheckout(java.awt.Component parent, String message) {
+            Object[] options = {GitHistoryPanel.CHECKOUT_LABEL, "取消"};
+            int r = JOptionPane.showOptionDialog(parent, message, GitHistoryPanel.CHECKOUT_LABEL,
+                    JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, options, options[1]);
+            return r == 0;
+        }
+
+        @Override
+        public void showProblem(java.awt.Component parent, String title, String message) {
+            JOptionPane.showMessageDialog(parent, message, title, JOptionPane.WARNING_MESSAGE);
+        }
+    };
+
+    void setCheckoutAskerForTest(CheckoutAsker a) {
+        checkoutAsker = a;
+    }
+
+    CandyButton backToBranchButtonForTest() {
+        return backToBranchButton;
+    }
+
+    static final String DETACH_RETURN_PREFIX = "detachReturn.";
+
+    /** 每個專案各自記住切走前的分支；prefs 鍵長度有限，用路徑的雜湊。 */
+    static String detachReturnKey(Path dir) {
+        String p = dir.toAbsolutePath().normalize().toString();
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-1");
+            StringBuilder sb = new StringBuilder();
+            for (byte b : md.digest(p.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
+                sb.append(String.format("%02x", b));
+            }
+            return DETACH_RETURN_PREFIX + sb.substring(0, 24);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            return DETACH_RETURN_PREFIX + Integer.toHexString(p.hashCode());
+        }
+    }
+
+    /** 頂部分支列文字：分離 HEAD 時不寫「目前分支」，改寫目前在哪個 commit。 */
+    static String branchSummary(GitStatus status, GitService.HeadInfo head) {
+        if (status.detached) {
+            if (head == null || head.shortHash.isEmpty()) {
+                return "目前不在分支上（分離 HEAD）";
+            }
+            String s = "目前在 commit " + head.shortHash + "（不在分支上）";
+            return head.subject.isEmpty() ? s : s + "　" + head.subject;
+        }
+        return "目前分支：" + status.summary();
+    }
+
+    private void updateBackToBranch(Path dir, GitStatus status, GitService.HeadInfo head) {
+        if (backToBranchButton == null) {
+            return;
+        }
+        boolean detached = status.detached;
+        backToBranchButton.setVisible(detached);
+        String saved = prefs.get(detachReturnKey(dir), "");
+        if (detached) {
+            backToBranchButton.setText(saved.isEmpty() ? BACK_TO_BRANCH_LABEL : BACK_TO_BRANCH_LABEL + "（" + saved + "）");
+            backToBranchButton.setToolTipText(saved.isEmpty()
+                    ? "回到切過來之前的位置（git checkout -）；找不到時可以改用「切換分支…」"
+                    : "切回分支 " + saved);
+        }
+        boolean on = hasProject && busy == 0;
+        backToBranchButton.setEnabled(on && detached);
+        history.setCheckoutBusy(busy != 0);
+        java.awt.Container parent = backToBranchButton.getParent();
+        if (parent != null) {
+            parent.revalidate();
+            parent.repaint();
+        }
+    }
+
+    private void setCheckoutBusy(boolean busy) {
+        history.setCheckoutBusy(busy);
+    }
+
+    /** 「歷史」分頁的「切到這個 commit」（按鈕或右鍵選單）。 */
+    void startCheckoutCommit(GitCommit c) {
+        Path dir = projectList.getSelectedValue();
+        if (dir == null || c == null) {
+            return;
+        }
+        final String hash = c.hash;
+        final String shortHash = c.shortHash();
+        final String subject = c.subject;
+        setCheckoutBusy(true);
+        submit(() -> {
+            GitStatus st = git.parsedStatus(dir);
+            GitService.HeadInfo head = git.headInfo(dir);
+            return new Object[] {st, head};
+        }, (o, streamed) -> {
+            setCheckoutBusy(false);
+            if (!java.util.Objects.equals(dir, projectList.getSelectedValue())) {
+                return;
+            }
+            GitStatus st = (GitStatus) o[0];
+            GitService.HeadInfo head = (GitService.HeadInfo) o[1];
+            if (head.hash.equals(hash)) {
+                appendLog("目前已經在 commit " + shortHash);
+                return;
+            }
+            if (GitService.hasTrackedChanges(st)) {
+                String msg = "工作區有 " + GitService.trackedChangeCount(st) + " 個未提交的變更，不能切到 commit "
+                        + shortHash + "。\n" + GitService.DIRTY_SUFFIX;
+                appendLog(msg.replace('\n', ' '));
+                checkoutAsker.showProblem(this, GitHistoryPanel.CHECKOUT_LABEL, msg);
+                return;
+            }
+            String from = head.detached ? "commit " + head.shortHash + "（不在分支上）" : "分支 " + head.branch;
+            String msg = "要切到 commit " + shortHash + "「" + subject + "」嗎？\n\n"
+                    + "工作區的檔案會變成這個 commit 當時的樣子。\n"
+                    + "分支不會移動，之後可以按「" + BACK_TO_BRANCH_LABEL + "」切回" 
+                    + (head.detached ? "原本的分支" : "「" + head.branch + "」") + "。\n"
+                    + "目前位置：" + from;
+            if (!checkoutAsker.confirmCheckout(this, msg)) {
+                appendLog("已取消切到 commit " + shortHash);
+                return;
+            }
+            // 從分支切走才記住分支；已經在分離狀態再切到別的 commit 時，保留原本記住的分支
+            if (!head.detached && head.branch != null) {
+                prefs.put(detachReturnKey(dir), head.branch);
+            }
+            appendLog("$ git checkout --detach " + shortHash);
+            setCheckoutBusy(true);
+            submit(() -> git.checkoutCommit(dir, hash, shortHash), (res, n) -> {
+                setCheckoutBusy(false);
+                appendLog(res.message);
+                if (res.blocked || !res.ok) {
+                    checkoutAsker.showProblem(this, GitHistoryPanel.CHECKOUT_LABEL, res.message);
+                }
+                refresh();
+            }, true, false, false);
+        }, true, false, false);
+    }
+
+    /** 「回到分支」。 */
+    void startReturnToBranch() {
+        Path dir = projectList.getSelectedValue();
+        if (dir == null) {
+            return;
+        }
+        final String saved = prefs.get(detachReturnKey(dir), "");
+        submit(() -> git.parsedStatus(dir), (st, streamed) -> {
+            if (!st.detached) {
+                refresh();
+                return;
+            }
+            if (GitService.hasTrackedChanges(st)) {
+                String msg = "工作區有 " + GitService.trackedChangeCount(st) + " 個未提交的變更，不能回到分支。\n"
+                        + GitService.DIRTY_SUFFIX;
+                appendLog(msg.replace('\n', ' '));
+                checkoutAsker.showProblem(this, BACK_TO_BRANCH_LABEL, msg);
+                return;
+            }
+            if (!saved.isEmpty()) {
+                doReturnToBranch(dir, saved, false);
+                return;
+            }
+            // 不知道原本在哪個分支：先試 git checkout -，不行再讓使用者挑分支
+            doReturnToBranch(dir, null, true);
+        }, true, false, false);
+    }
+
+    private void doReturnToBranch(Path dir, String branch, boolean fallbackToPicker) {
+        appendLog(branch == null ? "$ git checkout -" : "$ git checkout " + branch);
+        submit(() -> git.returnToBranch(dir, branch), (res, n) -> {
+            if (!res.ok && fallbackToPicker && !res.blocked) {
+                appendLog(res.message);
+                appendLog("找不到原本的分支，請選一個要切換過去的分支");
+                refresh();
+                startSwitchBranch();
+                return;
+            }
+            appendLog(res.message);
+            if (res.blocked || !res.ok) {
+                checkoutAsker.showProblem(this, BACK_TO_BRANCH_LABEL, res.message);
+            }
+            if (res.ok) {
+                prefs.put(detachReturnKey(dir), null);
+            }
+            refresh();
+        }, true, false, false);
     }
 
     // ---- 差異、commit、push、作者（#1570） ----
