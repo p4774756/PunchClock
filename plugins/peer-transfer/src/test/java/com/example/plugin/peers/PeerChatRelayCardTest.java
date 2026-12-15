@@ -15,6 +15,7 @@ import java.util.List;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class PeerChatRelayCardTest {
@@ -42,6 +43,20 @@ public class PeerChatRelayCardTest {
             assertOfferButtonsVisible(card, transcript);
 
             card.setOfferClosed("已關閉");
+        });
+    }
+
+    @Test
+    public void inboundOfferClosedBySenderCancelRemovesButtonsAndStopsCountdown() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            PeerChatRelayCard card = new PeerChatRelayCard(new Font("SansSerif", Font.PLAIN, 13));
+            card.showInboundOffer("alice", "notes.pdf", "12 KB", false, 60_000L, () -> {
+            }, () -> {
+            });
+            card.setOfferClosed(RelayTransfer.SENDER_CANCELLED_USER_MESSAGE);
+            assertNull("接收按鈕應移除", findButton(card, "接收"));
+            assertNull("拒收按鈕應移除", findButton(card, "拒收"));
+            assertFalse("倒數執行緒應停止", card.countdownActiveForTest());
         });
     }
 

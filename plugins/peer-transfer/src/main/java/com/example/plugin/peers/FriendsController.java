@@ -61,6 +61,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -100,6 +101,11 @@ final class FriendsController {
     private final Set<String> unreadPeerIds = new LinkedHashSet<>();
     /** 待使用者打開聊天再決定的直傳邀請。 */
     private final Map<String, PendingRelayOffer> pendingRelayOffers = new LinkedHashMap<>();
+    /** 已呈現的直傳邀請卡（尚未開始下載）。 */
+    private final Map<String, PeerChatRelayCard> inboundOfferCards = new LinkedHashMap<>();
+    /** 傳送端已取消、待擋下後續接收的直傳。 */
+    private final Set<String> relayCancelledBySender = new LinkedHashSet<>();
+    private final Map<String, InboundRelayWatch> inboundRelayWatches = new LinkedHashMap<>();
     /** 最近一次從該同事收到訊息時附帶的大頭照。 */
     final Map<String, String> peerAvatars = new HashMap<>();
     boolean peerInteractionEnabled = true;
@@ -123,6 +129,7 @@ final class FriendsController {
         this.heartbeatService = host.heartbeatService();
         this.peerFiles = new PeerFileClient(heartbeatService);
         this.peerTableUi = new PeerTableUi(this);
+        TaskbarPeerUnread.installAppForegroundHandler(foregroundHandler);
     }
 
     // ---- 主程式提供的小工具（名稱沿用原本 App 的寫法） ----
@@ -380,6 +387,18 @@ final class FriendsController {
             return;
         }
         refreshPeerUnreadMarkers();
+    }
+
+    private final Runnable foregroundHandler = this::clearUnreadForFocusedChatIfAny;
+
+    /** App 回到前景時：若焦點落在某個聊天視窗，清掉該同事未讀。 */
+    private void clearUnreadForFocusedChatIfAny() {
+        SwingUtilities.invokeLater(() -> {
+            Window focused = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusedWindow();
+            if (focused instanceof PeerChatWindow) {
+                clearPeerUnread(((PeerChatWindow) focused).peerId());
+            }
+        });
     }
 
     private void refreshPeerUnreadMarkers() {
@@ -795,9 +814,7 @@ final class FriendsController {
                             break;
                         case FAILED:
                             String detail = failDetail.toString().trim();
-                            card.finishFailure(detail.isEmpty()
-                                    ? "直傳沒有完成。對方可能拒收、逾時未接收，或連線中斷。"
-                                    : detail);
+                            card.finishFailure(outboundRelayFailureLabel(detail));
                             if (!quiet) {
                                 UiFonts.showWarning(
                                         owner,
@@ -887,11 +904,14 @@ final class FriendsController {
         appendLog("[檔案] （" + timeLabel + "）【" + fromId + "】要直傳「" + safeName + "」（" + sizeLabel + "）");
         chatNote(fromId, "對方要直傳「" + safeName + "」（" + sizeLabel + "）");
         pendingRelayOffers.put(relayId, new PendingRelayOffer(fromId, relayId, safeName, size, folder, sentAtMs));
+        startInboundRelayWatch(relayId, fromId, safeName);
         PeerChatWindow openWindow = InboundPeerRelayOffer.openChatWindow(chatWindows, fromId);
+        Window focused = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusedWindow();
+        if (TaskbarPeerUnread.shouldMarkPeerUnread(openWindow, focused)) {
+            markPeerUnread(fromId);
+        }
         if (openWindow != null) {
             presentPendingRelayOffer(fromId, openWindow);
-        } else {
-            markPeerUnread(fromId);
         }
     }
 
@@ -913,6 +933,7 @@ final class FriendsController {
             pendingRelayOffers.remove(offer.relayId);
             String sizeLabel = PeerFileRules.formatSize(Math.max(0, offer.size));
             PeerChatRelayCard card = window.addRelayCard();
+            inboundOfferCards.put(offer.relayId, card);
             card.showInboundOffer(
                     offer.fromId,
                     offer.safeName,
@@ -920,12 +941,80 @@ final class FriendsController {
                     offer.folder,
                     PeerFileRules.RELAY_ACCEPT_TIMEOUT_MS,
                     () -> pickRelaySavePath(offer.fromId, offer.relayId, offer.safeName, window, card),
-                    () -> {
-                        declineRelay(offer.relayId);
-                        card.setOfferClosed("已拒收");
-                        appendLog("[檔案] 已拒收「" + offer.safeName + "」");
-                    });
+                    () -> stopInboundRelayOfferWatch(offer.relayId, offer.safeName, card));
         }
+    }
+
+    private void stopInboundRelayOfferWatch(String relayId, String safeName, PeerChatRelayCard card) {
+        stopInboundRelayWatch(relayId);
+        inboundOfferCards.remove(relayId);
+        declineRelay(relayId);
+        if (card != null) {
+            card.setOfferClosed("已拒收");
+        }
+        appendLog("[檔案] 已拒收「" + safeName + "」");
+    }
+
+    private void startInboundRelayWatch(String relayId, String fromId, String safeName) {
+        stopInboundRelayWatch(relayId);
+        AtomicBoolean active = new AtomicBoolean(true);
+        RelayTransfer.RelayWatchHandle handle = peerFiles.watchInboundRelayState(
+                relayId,
+                active::get,
+                () -> SwingUtilities.invokeLater(() ->
+                        onInboundRelaySenderCancelled(relayId, fromId, safeName)));
+        inboundRelayWatches.put(relayId, new InboundRelayWatch(active, handle));
+    }
+
+    private void onInboundRelaySenderCancelled(String relayId, String fromId, String safeName) {
+        stopInboundRelayWatch(relayId);
+        relayCancelledBySender.add(relayId);
+        pendingRelayOffers.remove(relayId);
+        PeerChatRelayCard card = inboundOfferCards.remove(relayId);
+        if (card != null) {
+            card.setOfferClosed(RelayTransfer.SENDER_CANCELLED_USER_MESSAGE);
+        } else {
+            chatNote(fromId, RelayTransfer.SENDER_CANCELLED_USER_MESSAGE + "「" + safeName + "」");
+        }
+        appendLog("[檔案] " + RelayTransfer.SENDER_CANCELLED_USER_MESSAGE + "「" + safeName + "」");
+    }
+
+    private void stopInboundRelayWatch(String relayId) {
+        InboundRelayWatch watch = inboundRelayWatches.remove(relayId);
+        if (watch != null) {
+            watch.active.set(false);
+            watch.handle.stop();
+        }
+    }
+
+    private static final class InboundRelayWatch {
+        final AtomicBoolean active;
+        final RelayTransfer.RelayWatchHandle handle;
+
+        InboundRelayWatch(AtomicBoolean active, RelayTransfer.RelayWatchHandle handle) {
+            this.active = active;
+            this.handle = handle;
+        }
+    }
+
+    static String outboundRelayFailureLabel(String failLog) {
+        if (failLog == null || failLog.isBlank()) {
+            return "直傳沒有完成。對方可能拒收、逾時未接收，或連線中斷。";
+        }
+        if (failLog.contains("對方拒絕接收")) {
+            return "對方拒絕接收";
+        }
+        if (failLog.contains("對方已取消接收")) {
+            return "對方已取消接收";
+        }
+        int marker = failLog.indexOf("失敗：");
+        if (marker >= 0) {
+            String tail = failLog.substring(marker + "失敗：".length()).trim();
+            if (!tail.isEmpty()) {
+                return tail;
+            }
+        }
+        return failLog;
     }
 
     private static final class PendingRelayOffer {
@@ -947,6 +1036,10 @@ final class FriendsController {
     }
 
     private void declineRelay(String relayId) {
+        // 自己拒收／取消後就不必再監看這筆直傳
+        stopInboundRelayWatch(relayId);
+        inboundOfferCards.remove(relayId);
+        relayCancelledBySender.remove(relayId);
         peerFiles.declinePeerRelay(relayId, host::log);
     }
 
@@ -959,6 +1052,10 @@ final class FriendsController {
         chooser.setCurrentDirectory(downloadDir.toFile());
         chooser.setSelectedFile(downloadDir.resolve(safeName).toFile());
         UiFonts.showModelessSave(dialogParent, chooser, file -> {
+            if (relayCancelledBySender.remove(relayId)) {
+                offerCard.setOfferClosed(RelayTransfer.SENDER_CANCELLED_USER_MESSAGE);
+                return;
+            }
             if (file == null) {
                 declineRelay(relayId);
                 appendLog("[檔案] 已取消儲存「" + safeName + "」");
@@ -983,6 +1080,10 @@ final class FriendsController {
             }
             startRelayReceive(fromId, relayId, safeName, dest, dialogParent, offerCard);
         }, () -> {
+            if (relayCancelledBySender.remove(relayId)) {
+                offerCard.setOfferClosed(RelayTransfer.SENDER_CANCELLED_USER_MESSAGE);
+                return;
+            }
             declineRelay(relayId);
             appendLog("[檔案] 已取消儲存「" + safeName + "」");
             offerCard.setOfferClosed("已取消（未選儲存位置）");
@@ -992,6 +1093,12 @@ final class FriendsController {
     private void startRelayReceive(
             String fromId, String relayId, String safeName, Path dest, Component dialogParent,
             PeerChatRelayCard offerCard) {
+        if (relayCancelledBySender.remove(relayId)) {
+            offerCard.setOfferClosed(RelayTransfer.SENDER_CANCELLED_USER_MESSAGE);
+            return;
+        }
+        stopInboundRelayWatch(relayId);
+        inboundOfferCards.remove(relayId);
         StringBuilder failDetail = new StringBuilder();
         PeerChatWindow chat = dialogParent instanceof PeerChatWindow
                 ? (PeerChatWindow) dialogParent
@@ -1016,9 +1123,14 @@ final class FriendsController {
                         card.showSaved(dest);
                     } else if (!cancel.isCancelled()) {
                         String detail = failDetail.toString().trim();
-                        card.finishFailure(detail.isEmpty()
-                                ? "直傳沒有完成。對方可能已取消或離線。"
-                                : detail);
+                        if (detail.contains(RelayTransfer.SENDER_CANCELLED_USER_MESSAGE)
+                                || RelayTransfer.isSenderCancelledFailure(detail)) {
+                            card.finishFailure(RelayTransfer.SENDER_CANCELLED_USER_MESSAGE);
+                        } else {
+                            card.finishFailure(detail.isEmpty()
+                                    ? "直傳沒有完成。對方可能已取消或離線。"
+                                    : detail);
+                        }
                     } else {
                         card.finishCancelled();
                     }
@@ -1301,6 +1413,7 @@ final class FriendsController {
     }
 
     void shutdown() {
+        TaskbarPeerUnread.clearAppForegroundHandler(foregroundHandler);
         // 心跳由主程式停；這裡只清好友自己的狀態。
     }
 
