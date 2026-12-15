@@ -81,11 +81,11 @@ macOS 若要在 Dock 顯示名稱「SysHelper」，可用 `java -Xdock:name=SysH
 
 ### 桌面端
 
-| 首頁 | 排程 |
+| 首頁 | 工具：定時 |
 | ------ | ------ |
-| ![首頁](docs/screenshots/home.jpg) | ![排程](docs/screenshots/schedule.jpg) |
-| 好友傳檔 | 設定（外觀） |
-| ![好友傳檔](docs/screenshots/friends.jpg) | ![設定](docs/screenshots/settings.jpg) |
+| ![首頁](docs/screenshots/home.jpg) | ![工具：定時](docs/screenshots/schedule.jpg) |
+| 工具：好友傳檔 | 設定（外觀） |
+| ![工具：好友傳檔](docs/screenshots/friends.jpg) | ![設定](docs/screenshots/settings.jpg) |
 | 日誌 | |
 | ![日誌](docs/screenshots/log.jpg) | |
 
