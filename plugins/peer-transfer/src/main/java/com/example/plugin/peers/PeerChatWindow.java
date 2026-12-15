@@ -492,11 +492,11 @@ public class PeerChatWindow extends JFrame {
     }
 
     private JPopupMenu createInputPopup() {
-        JPopupMenu menu = new JPopupMenu();
-        JMenuItem cut = new JMenuItem("剪下");
-        JMenuItem copy = new JMenuItem("複製");
-        JMenuItem paste = new JMenuItem("貼上");
-        JMenuItem selectAll = new JMenuItem("全選");
+        JPopupMenu menu = ChatMenuStyle.popup();
+        JMenuItem cut = ChatMenuStyle.item("剪下");
+        JMenuItem copy = ChatMenuStyle.item("複製");
+        JMenuItem paste = ChatMenuStyle.item("貼上");
+        JMenuItem selectAll = ChatMenuStyle.item("全選");
         cut.addActionListener(e -> input.cut());
         copy.addActionListener(e -> input.copy());
         paste.addActionListener(e -> pasteFromClipboard());

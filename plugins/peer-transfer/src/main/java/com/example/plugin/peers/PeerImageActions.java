@@ -76,10 +76,10 @@ final class PeerImageActions {
     }
 
     static JPopupMenu createMenu(String encoded, Component parent) {
-        JPopupMenu menu = new JPopupMenu();
-        JMenuItem copy = new JMenuItem("複製圖片");
+        JPopupMenu menu = ChatMenuStyle.popup();
+        JMenuItem copy = ChatMenuStyle.item("複製圖片");
         copy.addActionListener(e -> copyImage(PeerImage.decode(encoded)));
-        JMenuItem save = new JMenuItem("另存圖片…");
+        JMenuItem save = ChatMenuStyle.item("另存圖片…");
         save.addActionListener(e -> saveImage(PeerImage.decode(encoded), parent));
         menu.add(copy);
         menu.add(save);

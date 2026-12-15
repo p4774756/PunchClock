@@ -501,9 +501,9 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
         }
 
         private JPopupMenu createCopyMenu() {
-            JPopupMenu menu = new JPopupMenu();
-            JMenuItem copySel = new JMenuItem("複製選取文字");
-            JMenuItem copyAll = new JMenuItem("複製整則訊息");
+            JPopupMenu menu = ChatMenuStyle.popup();
+            JMenuItem copySel = ChatMenuStyle.item("複製選取文字");
+            JMenuItem copyAll = ChatMenuStyle.item("複製整則訊息");
             copySel.addActionListener(e -> {
                 String selected = body == null ? null : body.getSelectedText();
                 writeClipboard(selected == null ? "" : selected);

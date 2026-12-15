@@ -19,7 +19,8 @@
         <syshelper.plugin.category>social</syshelper.plugin.category>
         <syshelper.plugin.class>com.example.plugin.peers.PeerTransferPlugin</syshelper.plugin.class>
         <syshelper.plugin.apiVersion>3</syshelper.plugin.apiVersion>
-        <syshelper.plugin.version>1.1.1</syshelper.plugin.version>
+        <!-- 1.2.0：對方取消傳檔時收件端即時反映（#1897）、聊天視窗非焦點時未讀徽章（#1898）、右鍵選單深色高對比（#1899） -->
+        <syshelper.plugin.version>1.2.0</syshelper.plugin.version>
     </properties>
 
 </project>
