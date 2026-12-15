@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -36,7 +37,11 @@ public final class GitService {
     public GitStatus parsedStatus(Path dir) throws IOException {
         GitRunner.Result r = status(dir);
         if (!r.ok()) {
-            throw new IOException(r.text());
+            throw new IOException(r.text().isEmpty() ? "無法讀取狀態" : r.text());
+        }
+        // 成功的 git status --branch 一定有「## 」開頭的分支列；沒有就代表狀態沒讀成功（#1903）
+        if (!r.out.startsWith("## ")) {
+            throw new IOException("無法讀取狀態" + (r.text().isEmpty() ? "" : "：" + r.text()));
         }
         return GitStatus.parse(r.out);
     }
@@ -358,6 +363,94 @@ public final class GitService {
             throw new IOException(r.text());
         }
         return r.out.isEmpty() ? null : r.out;
+    }
+
+    /** 匯出工作區的結果（#1903）。 */
+    public static final class WorkingPatch {
+        /** patch 內容；沒有任何可匯出的變更時為 null。 */
+        public final String patch;
+        /** 包含的未追蹤檔數量。 */
+        public final int untracked;
+
+        WorkingPatch(String patch, int untracked) {
+            this.patch = patch;
+            this.untracked = untracked;
+        }
+    }
+
+    /**
+     * 匯出未提交變更；includeUntracked 為 true 時也包含未追蹤檔（遵守 .gitignore）（#1903）。
+     * 做法：把索引檔複製到暫存檔，對暫存副本 {@code git add -N}，再用暫存副本 {@code git diff HEAD}，
+     * 所以不會動到使用者真正的索引或工作區。
+     */
+    public WorkingPatch exportWorkingTree(Path dir, boolean includeUntracked) throws IOException {
+        String base = diffOfWorkingTree(dir);
+        if (!includeUntracked) {
+            return new WorkingPatch(base, 0);
+        }
+        GitRunner.Result ls = git.run(dir, "ls-files", "--others", "--exclude-standard", "-z");
+        if (!ls.ok()) {
+            throw new IOException(ls.text());
+        }
+        List<String> files = new ArrayList<>();
+        for (String f : ls.out.split("\u0000")) {
+            if (!f.isEmpty() && (Files.isRegularFile(dir.resolve(f), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                    || Files.isSymbolicLink(dir.resolve(f)))) {
+                files.add(f);
+            }
+        }
+        if (files.isEmpty()) {
+            return new WorkingPatch(base, 0);
+        }
+        GitRunner.Result gp = git.run(dir, "rev-parse", "--git-path", "index");
+        if (!gp.ok()) {
+            throw new IOException(gp.text());
+        }
+        Path index = dir.resolve(gp.out.trim());
+        Path tmpDir = Files.createTempDirectory("gittools-index");
+        Path tmpIndex = tmpDir.resolve("index");
+        try {
+            if (Files.isRegularFile(index)) {
+                Files.copy(index, tmpIndex);
+            }
+            java.util.Map<String, String> env = new java.util.HashMap<>();
+            env.put("GIT_INDEX_FILE", tmpIndex.toAbsolutePath().toString());
+            List<String> add = new ArrayList<>(Arrays.asList("add", "-N", "--"));
+            add.addAll(files);
+            GitRunner.Result a = git.runEnv(dir, GitRunner.DEFAULT_TIMEOUT_SECONDS, env, add.toArray(new String[0]));
+            if (!a.ok()) {
+                throw new IOException(a.text());
+            }
+            GitRunner.Result head = git.run(dir, "rev-parse", "--verify", "HEAD");
+            String out;
+            if (head.ok()) {
+                GitRunner.Result d = git.runEnv(dir, GitRunner.DEFAULT_TIMEOUT_SECONDS, env,
+                        "diff", "--binary", "--no-ext-diff", "--no-textconv", "HEAD");
+                if (!d.ok()) {
+                    throw new IOException(d.text());
+                }
+                out = d.out;
+            } else {
+                // 還沒有 commit：已暫存的在 --cached，intent-to-add 的新檔在未暫存 diff，兩段接起來
+                GitRunner.Result c = git.runEnv(dir, GitRunner.DEFAULT_TIMEOUT_SECONDS, env,
+                        "diff", "--binary", "--no-ext-diff", "--no-textconv", "--cached");
+                GitRunner.Result u = git.runEnv(dir, GitRunner.DEFAULT_TIMEOUT_SECONDS, env,
+                        "diff", "--binary", "--no-ext-diff", "--no-textconv");
+                if (!c.ok() || !u.ok()) {
+                    throw new IOException(c.ok() ? u.text() : c.text());
+                }
+                out = c.out + (c.out.isEmpty() || c.out.endsWith("\n") || u.out.isEmpty() ? "" : "\n") + u.out;
+            }
+            String patch = out.isEmpty() ? null : out;
+            return new WorkingPatch(patch, files.size());
+        } finally {
+            try {
+                Files.deleteIfExists(tmpIndex);
+                Files.deleteIfExists(tmpDir);
+            } catch (IOException ignored) {
+                // 暫存檔清不掉不影響結果
+            }
+        }
     }
 
     /** 匯出指定 commit（含 format-patch 信頭）；rev 不合法或不存在丟 IOException。 */
