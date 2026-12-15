@@ -99,8 +99,7 @@ jobs:
       - name: Window icon test (xvfb)
         if: steps.select.outputs.run_maven == 'true'
         run: |
-          xvfb-run -a mvn -B -pl client -am -Dsurefire.headless=false test \\
-            -Dtest='WindowsTaskbarIconAfterShowTest' -Dsurefire.failIfNoSpecifiedTests=false
+          xvfb-run -a mvn -B -pl client -am -Dsurefire.headless=false test -Dtest='WindowsTaskbarIconAfterShowTest' -Dsurefire.failIfNoSpecifiedTests=false
           report=client/target/surefire-reports/com.example.WindowsTaskbarIconAfterShowTest.txt
           cat "$report"
           # 測試若被跳過或沒跑到，這一步要失敗，避免又悄悄略過。
