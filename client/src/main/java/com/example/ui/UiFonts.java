@@ -726,6 +726,20 @@ public final class UiFonts {
         };
     }
 
+    /**
+     * 外觀（例如 macOS Aqua）本身沒有的 {@code FileChooser.*} 字串，永久補進 UIManager。
+     * 詳細資料表頭在換資料夾、欄位重建時會重新讀 UIManager，只在建立當下暫時放入會在之後變回原始 key。
+     * 外觀已有自己的翻譯（Metal、Windows 等）就不覆蓋。
+     */
+    public static void installMissingFileChooserTexts() {
+        for (String[] pair : fileChooserTexts()) {
+            Object current = UIManager.get(pair[0]);
+            if (current == null || (current instanceof String && ((String) current).isBlank())) {
+                UIManager.put(pair[0], pair[1]);
+            }
+        }
+    }
+
     /** 把選檔面板的右鍵選單（含「檢視」子選單）先建出來並固定成淺底深字。 */
     static void prepareFileChooserPopupMenus(JFileChooser chooser) {
         for (Component component : flattenComponents(chooser)) {
@@ -914,6 +928,7 @@ public final class UiFonts {
                 }
             }
         }
+        installMissingFileChooserTexts();
         String[][] texts = fileChooserTexts();
         Object[] savedTexts = new Object[texts.length];
         for (int i = 0; i < texts.length; i++) {
