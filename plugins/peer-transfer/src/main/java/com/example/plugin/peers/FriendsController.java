@@ -129,6 +129,7 @@ final class FriendsController {
         this.heartbeatService = host.heartbeatService();
         this.peerFiles = new PeerFileClient(heartbeatService);
         this.peerTableUi = new PeerTableUi(this);
+        TaskbarPeerUnread.installAppForegroundHandler(foregroundHandler);
     }
 
     // ---- 主程式提供的小工具（名稱沿用原本 App 的寫法） ----
@@ -386,6 +387,18 @@ final class FriendsController {
             return;
         }
         refreshPeerUnreadMarkers();
+    }
+
+    private final Runnable foregroundHandler = this::clearUnreadForFocusedChatIfAny;
+
+    /** App 回到前景時：若焦點落在某個聊天視窗，清掉該同事未讀。 */
+    private void clearUnreadForFocusedChatIfAny() {
+        SwingUtilities.invokeLater(() -> {
+            Window focused = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusedWindow();
+            if (focused instanceof PeerChatWindow) {
+                clearPeerUnread(((PeerChatWindow) focused).peerId());
+            }
+        });
     }
 
     private void refreshPeerUnreadMarkers() {
@@ -893,10 +906,12 @@ final class FriendsController {
         pendingRelayOffers.put(relayId, new PendingRelayOffer(fromId, relayId, safeName, size, folder, sentAtMs));
         startInboundRelayWatch(relayId, fromId, safeName);
         PeerChatWindow openWindow = InboundPeerRelayOffer.openChatWindow(chatWindows, fromId);
+        Window focused = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusedWindow();
+        if (TaskbarPeerUnread.shouldMarkPeerUnread(openWindow, focused)) {
+            markPeerUnread(fromId);
+        }
         if (openWindow != null) {
             presentPendingRelayOffer(fromId, openWindow);
-        } else {
-            markPeerUnread(fromId);
         }
     }
 
@@ -1398,6 +1413,7 @@ final class FriendsController {
     }
 
     void shutdown() {
+        TaskbarPeerUnread.clearAppForegroundHandler(foregroundHandler);
         // 心跳由主程式停；這裡只清好友自己的狀態。
     }
 

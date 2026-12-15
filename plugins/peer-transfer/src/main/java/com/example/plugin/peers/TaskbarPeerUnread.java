@@ -1,9 +1,12 @@
 package com.example.plugin.peers;
 
+import java.awt.Desktop;
+import java.awt.Frame;
 import java.awt.Image;
 import java.awt.Taskbar;
 import java.awt.Window;
-import java.util.Collection;
+import java.awt.desktop.AppForegroundEvent;
+import java.awt.desktop.AppForegroundListener;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -12,6 +15,12 @@ import java.util.function.Consumer;
  * macOS Dock／工作列：好友未讀徽章（只更新圖示角標，不跳動、不閃爍）；不支援時靜默略過。
  */
 public final class TaskbarPeerUnread {
+
+    private static volatile boolean appForegroundTracking;
+    private static volatile boolean appInForeground = true;
+    private static volatile boolean foregroundListenerInstalled;
+    /** 回到前景時要做的事；外掛重新載入時會換成新的，不會呼叫到舊的控制器。 */
+    private static volatile Runnable foregroundCallback;
 
     private TaskbarPeerUnread() {}
 
@@ -28,25 +37,111 @@ public final class TaskbarPeerUnread {
     }
 
     /**
-     * 收到同事訊息時，是否要標成未讀。
-     * 該同事的聊天視窗已顯示，且視窗作用中或本身就是目前焦點時，回傳 {@code false}。
+     * 安裝 App 前景監聽（支援時）：回到前景時呼叫 {@code onForeground}，不支援或失敗則靜默略過。
+     */
+    public static void installAppForegroundHandler(Runnable onForeground) {
+        foregroundCallback = onForeground;
+        if (foregroundListenerInstalled) {
+            return;
+        }
+        synchronized (TaskbarPeerUnread.class) {
+            if (foregroundListenerInstalled) {
+                return;
+            }
+            try {
+                if (!Desktop.isDesktopSupported()) {
+                    return;
+                }
+                Desktop desktop = Desktop.getDesktop();
+                if (!desktop.isSupported(Desktop.Action.APP_EVENT_FOREGROUND)) {
+                    return;
+                }
+                appForegroundTracking = true;
+                desktop.addAppEventListener(new AppForegroundListener() {
+                    @Override
+                    public void appRaisedToForeground(AppForegroundEvent e) {
+                        appInForeground = true;
+                        Runnable callback = foregroundCallback;
+                        if (callback != null) {
+                            callback.run();
+                        }
+                    }
+
+                    @Override
+                    public void appMovedToBackground(AppForegroundEvent e) {
+                        appInForeground = false;
+                    }
+                });
+                foregroundListenerInstalled = true;
+            } catch (Exception ignored) {
+                appForegroundTracking = false;
+            }
+        }
+    }
+
+    /** 控制器關閉時呼叫，避免常駐的前景監聽握著舊的控制器。 */
+    public static void clearAppForegroundHandler(Runnable onForeground) {
+        if (foregroundCallback == onForeground) {
+            foregroundCallback = null;
+        }
+    }
+
+    static Runnable appForegroundCallbackForTest() {
+        return foregroundCallback;
+    }
+
+    static void resetAppForegroundStateForTest() {
+        foregroundCallback = null;
+        appForegroundTracking = false;
+        appInForeground = true;
+        foregroundListenerInstalled = false;
+    }
+
+    static void setAppForegroundStateForTest(boolean tracking, boolean inForeground) {
+        appForegroundTracking = tracking;
+        appInForeground = inForeground;
+    }
+
+    /**
+     * 收到同事訊息或傳檔邀請時，是否要標成未讀。
      */
     public static boolean shouldMarkPeerUnread(PeerChatWindow peerWindow, Window focusedWindow) {
         if (peerWindow == null) {
             return true;
         }
-        return shouldMarkPeerUnread(peerWindow.isShowing(), peerWindow.isActive(), peerWindow, focusedWindow);
+        boolean iconified = (peerWindow.getExtendedState() & Frame.ICONIFIED) != 0;
+        return shouldMarkPeerUnread(peerWindow.isShowing(), iconified, peerWindow, focusedWindow);
     }
 
     /**
-     * 可單測的未讀決策：視窗已顯示且（作用中或就是目前焦點）時不要標未讀。
+     * 可單測的未讀決策：只有視窗顯示中、未縮小，且就是目前鍵盤焦點視窗（App 在背景時焦點常為 null）才算正在看。
      */
     public static boolean shouldMarkPeerUnread(
-            boolean showing, boolean active, Object peerWindow, Object focusedWindow) {
+            boolean showing, boolean iconified, Object peerWindow, Object focusedWindow) {
+        return !isPeerChatCurrentlyViewed(showing, iconified, peerWindow, focusedWindow);
+    }
+
+    /**
+     * 可單測：使用者是否正在看這個聊天視窗（含 App 是否在前景）。
+     */
+    public static boolean isPeerChatCurrentlyViewed(
+            boolean showing, boolean iconified, Object peerWindow, Object focusedWindow, boolean appInForeground) {
         if (peerWindow == null) {
-            return true;
+            return false;
         }
-        return !(showing && (active || peerWindow == focusedWindow));
+        if (!showing || iconified) {
+            return false;
+        }
+        if (appForegroundTracking && !appInForeground) {
+            return false;
+        }
+        return peerWindow == focusedWindow;
+    }
+
+    static boolean isPeerChatCurrentlyViewed(
+            boolean showing, boolean iconified, Object peerWindow, Object focusedWindow) {
+        boolean foregroundOk = appForegroundTracking ? appInForeground : true;
+        return isPeerChatCurrentlyViewed(showing, iconified, peerWindow, focusedWindow, foregroundOk);
     }
 
     /**
