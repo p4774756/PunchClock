@@ -139,6 +139,10 @@ public class App extends JFrame {
     private static final Color ALERT_RED = new Color(0xB0, 0x00, 0x20);
     private Image appIconImage;
     private java.util.List<Image> baseAppIconImages = java.util.Collections.emptyList();
+    /** 目前套在主視窗上的圖示（平常是基本圖示；好友外掛有未讀時可能是疊了徽章的圖示）。 */
+    private java.util.List<Image> currentFrameIconImages = java.util.Collections.emptyList();
+    /** 視窗第一次顯示後是否已重設過圖示。 */
+    private boolean frameIconsReappliedAfterShow;
     ClientUpdateCoordinator updateCoordinator;
     /** 舊版按「否」會寫入。現在不再拿來擋更新，只跟著設定檔留著。 */
     private String ignoredUpdateDigest = "";
@@ -360,7 +364,7 @@ public class App extends JFrame {
                 if (icons == null || icons.isEmpty()) {
                     return;
                 }
-                setIconImages(icons);
+                applyFrameIconImages(icons);
                 appIconImage = icons.get(icons.size() - 1);
             }
         });
@@ -494,10 +498,47 @@ public class App extends JFrame {
         }
         baseAppIconImages = icons;
         appIconImage = icons.get(icons.size() - 1);
+        // 主程式自己就把圖示套到主視窗，不再只靠好友外掛更新未讀徽章時才套用。
+        applyFrameIconImages(icons);
         com.example.plugin.host.PeerFeature peers = peerFeature();
         if (peers != null) {
             peers.refreshUnreadBadge();
         }
+    }
+
+    /** 套用主視窗圖示；傳新的清單，確保一定重新送到原生視窗。 */
+    private void applyFrameIconImages(java.util.List<Image> icons) {
+        if (icons == null || icons.isEmpty()) {
+            return;
+        }
+        currentFrameIconImages = icons;
+        setIconImages(new java.util.ArrayList<>(icons));
+    }
+
+    /**
+     * Windows 用 {@code java -jar} 啟動時，工作列按鈕在視窗顯示前就以 java.exe 的圖示建立，
+     * 顯示前設定的視窗圖示不會反映到工作列。視窗顯示後再重設一次目前的圖示，
+     * 工作列才會從一開始就顯示 App 圖示。不搶焦點、不彈窗、不發聲；macOS／Linux 只是重設相同圖示，沒有影響。
+     */
+    void reapplyFrameIconsAfterShown() {
+        if (frameIconsReappliedAfterShow) {
+            return;
+        }
+        java.util.List<Image> icons = currentFrameIconImages;
+        if (icons == null || icons.isEmpty()) {
+            icons = baseAppIconImages;
+        }
+        if (icons == null || icons.isEmpty() || !isDisplayable()) {
+            return;
+        }
+        frameIconsReappliedAfterShow = true;
+        setIconImages(java.util.Collections.emptyList());
+        applyFrameIconImages(icons);
+    }
+
+    /** 測試用：視窗顯示後是否已重設過圖示。 */
+    boolean frameIconsReappliedAfterShowForTests() {
+        return frameIconsReappliedAfterShow;
     }
 
     private static Image loadAppIcon() {
@@ -1222,6 +1263,12 @@ public class App extends JFrame {
         clientIdUi.bindListeners();
         addWindowListener(new WindowAdapter() {
             @Override
+            public void windowOpened(WindowEvent e) {
+                // 排到事件佇列後面，等原生視窗與工作列按鈕都建立好再重設圖示。
+                SwingUtilities.invokeLater(() -> SwingUtilities.invokeLater(App.this::reapplyFrameIconsAfterShown));
+            }
+
+            @Override
             public void windowClosing(WindowEvent e) {
                 handleCloseRequest();
             }
@@ -1806,6 +1853,7 @@ public class App extends JFrame {
             } catch (Exception ignored) {}
             App app = new App();
             app.setVisible(true);
+            SwingUtilities.invokeLater(app::reapplyFrameIconsAfterShown);
         });
     }
 }
