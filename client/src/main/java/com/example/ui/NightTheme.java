@@ -90,6 +90,8 @@ public final class NightTheme {
 
     /** 新建元件時採用的顏色。不要動字型。 */
     public static void installLook() {
+        // 選檔面板：外觀缺的 FileChooser.* 字串補上繁中，整個程式期間保留（換資料夾後表頭才不會變回原始 key）。
+        UiFonts.installMissingFileChooserTexts();
         UIManager.put("Panel.background", PANEL);
         UIManager.put("Label.foreground", INK);
         UIManager.put("CheckBox.foreground", INK);
