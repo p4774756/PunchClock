@@ -27,6 +27,7 @@ import java.util.Random;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertArrayEquals;
@@ -205,6 +206,147 @@ public class RelayTransferTest {
     }
 
     @Test
+    public void senderCancelDuringReceiveDeletesPartAndReportsCancelled() throws Exception {
+        byte[] payload = new byte[8192];
+        new Random(7).nextBytes(payload);
+        Path source = tempDir.resolve("big.bin");
+        Files.write(source, payload);
+        relay.holdPushes = true;
+        CompletableFuture.runAsync(() -> {
+            try {
+                transfer("worker-a").send("worker-b", source, payload.length, "big.bin", "file",
+                        null, new TransferCancel());
+            } catch (IOException ignored) {
+            }
+        });
+        relay.awaitBegun();
+
+        Path dest = tempDir.resolve("got.bin");
+        CompletableFuture<RelayTransfer.ReceiveResult> receiving = CompletableFuture.supplyAsync(() -> {
+            try {
+                return transfer("worker-b").receive(relay.id, dest, null, new TransferCancel());
+            } catch (IOException ex) {
+                throw new RuntimeException(ex);
+            }
+        });
+        relay.awaitFirstTake();
+        transfer("worker-a").cancelQuietly(relay.id);
+        RelayTransfer.ReceiveResult received = receiving.get(15, TimeUnit.SECONDS);
+        assertFalse(received.ok);
+        assertTrue(RelayTransfer.isSenderCancelledFailure(received.message));
+        assertFalse(Files.exists(dest));
+        assertFalse(Files.exists(dest.resolveSibling("got.bin.part")));
+    }
+
+    @Test
+    public void senderCancelNotifiesInboundWatchOnce() throws Exception {
+        Path source = tempDir.resolve("a.txt");
+        Files.writeString(source, "hello");
+        CompletableFuture.runAsync(() -> {
+            try {
+                transfer("worker-a").send("worker-b", source, 5, "a.txt", "file", null, new TransferCancel());
+            } catch (IOException ex) {
+                throw new RuntimeException(ex);
+            }
+        });
+        relay.awaitBegun();
+
+        AtomicBoolean active = new AtomicBoolean(true);
+        AtomicInteger cancelled = new AtomicInteger();
+        RelayTransfer.RelayWatchHandle watch = transfer("worker-b").watchInboundState(
+                relay.id, active::get, cancelled::incrementAndGet);
+        Thread.sleep(50);
+        transfer("worker-a").cancelQuietly(relay.id);
+        long deadline = System.currentTimeMillis() + 5_000;
+        while (cancelled.get() == 0 && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20);
+        }
+        watch.stop();
+        assertEquals(1, cancelled.get());
+    }
+
+    @Test
+    public void inboundWatchStopsWhenPollingDisabled() throws Exception {
+        Path source = tempDir.resolve("a.txt");
+        Files.writeString(source, "hello");
+        CompletableFuture.runAsync(() -> {
+            try {
+                transfer("worker-a").send("worker-b", source, 5, "a.txt", "file", null, new TransferCancel());
+            } catch (IOException ex) {
+                throw new RuntimeException(ex);
+            }
+        });
+        relay.awaitBegun();
+
+        AtomicBoolean active = new AtomicBoolean(true);
+        AtomicInteger cancelled = new AtomicInteger();
+        RelayTransfer.RelayWatchHandle watch = transfer("worker-b").watchInboundState(
+                relay.id, active::get, cancelled::incrementAndGet);
+        active.set(false);
+        watch.stop();
+        transfer("worker-a").cancelQuietly(relay.id);
+        Thread.sleep(400);
+        assertEquals(0, cancelled.get());
+    }
+
+    @Test
+    public void inboundWatchRetriesTransientErrorsBeforeTerminal() throws Exception {
+        relay.failNextStatusPollWith502.set(2);
+        Path source = tempDir.resolve("a.txt");
+        Files.writeString(source, "hello");
+        CompletableFuture.runAsync(() -> {
+            try {
+                transfer("worker-a").send("worker-b", source, 5, "a.txt", "file", null, new TransferCancel());
+            } catch (IOException ex) {
+                throw new RuntimeException(ex);
+            }
+        });
+        relay.awaitBegun();
+
+        AtomicBoolean active = new AtomicBoolean(true);
+        AtomicInteger cancelled = new AtomicInteger();
+        RelayTransfer.RelayWatchHandle watch = transfer("worker-b").watchInboundState(
+                relay.id, active::get, cancelled::incrementAndGet);
+        transfer("worker-a").cancelQuietly(relay.id);
+        long deadline = System.currentTimeMillis() + 8_000;
+        while (cancelled.get() == 0 && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20);
+        }
+        watch.stop();
+        assertEquals(1, cancelled.get());
+        assertTrue(relay.statusPolls.get() >= 2);
+    }
+
+    @Test
+    public void recipientCancelDuringTransferReportsToSender() throws Exception {
+        byte[] payload = new byte[2048];
+        Path source = tempDir.resolve("x.bin");
+        Files.write(source, payload);
+        relay.holdPushes = true;
+        CompletableFuture<RelayTransfer.SendResult> sending = CompletableFuture.supplyAsync(() -> {
+            try {
+                return transfer("worker-a").send("worker-b", source, payload.length, "x.bin", "file",
+                        null, new TransferCancel());
+            } catch (IOException ex) {
+                throw new RuntimeException(ex);
+            }
+        });
+        relay.awaitBegun();
+        TransferCancel cancel = new TransferCancel();
+        CompletableFuture.runAsync(() -> {
+            try {
+                transfer("worker-b").receive(relay.id, tempDir.resolve("x-out.bin"), null, cancel);
+            } catch (Exception ignored) {
+            }
+        });
+        relay.awaitFirstTake();
+        cancel.cancel();
+        RelayTransfer.SendResult sent = sending.get(15, TimeUnit.SECONDS);
+        assertEquals(RelayTransfer.SendStatus.FAILED, sent.status);
+        assertEquals("對方已取消接收", sent.message);
+    }
+
+    @Test
     public void receiverCancelDuringAcceptNotifiesServer() throws Exception {
         Path source = tempDir.resolve("a.bin");
         Files.write(source, new byte[] {1, 2, 3, 4, 5});
@@ -242,7 +384,7 @@ public class RelayTransferTest {
             assertEquals(1, relay.deletes.get());
             RelayTransfer.SendResult sent = sending.get(10, TimeUnit.SECONDS);
             assertEquals(RelayTransfer.SendStatus.FAILED, sent.status);
-            assertEquals("直傳已結束（CANCELLED）", sent.message);
+            assertEquals("對方已取消接收", sent.message);
             assertFalse(Files.exists(dest));
             assertFalse(Files.exists(dest.resolveSibling("during-accept.bin.part")));
         } finally {
@@ -259,6 +401,8 @@ public class RelayTransferTest {
     private static final class FakeRelay {
         final Gson gson = new Gson();
         final AtomicInteger failNextTakeWith502 = new AtomicInteger();
+        final AtomicInteger failNextStatusPollWith502 = new AtomicInteger();
+        final AtomicInteger statusPolls = new AtomicInteger();
         final AtomicInteger deletes = new AtomicInteger();
         final CountDownLatch firstTake = new CountDownLatch(1);
         final CountDownLatch acceptStarted = new CountDownLatch(1);
@@ -270,6 +414,7 @@ public class RelayTransferTest {
         volatile String id;
         int maxBuffered;
         String state = "";
+        String terminalMessage = "";
         long size;
         long pushed;
         long acked;
@@ -389,7 +534,16 @@ public class RelayTransferTest {
                         deletes.incrementAndGet();
                         if (!isTerminal()) {
                             boolean recipient = "worker-b".equals(q.get("clientId"));
-                            state = recipient && "WAITING".equals(state) ? "DECLINED" : "CANCELLED";
+                            if (recipient && "WAITING".equals(state)) {
+                                state = "DECLINED";
+                                terminalMessage = "對方拒絕接收";
+                            } else if (recipient) {
+                                state = "CANCELLED";
+                                terminalMessage = "對方已取消接收";
+                            } else {
+                                state = "CANCELLED";
+                                terminalMessage = "傳送端已取消";
+                            }
                             chunks.clear();
                             offsets.clear();
                             changed();
@@ -398,6 +552,11 @@ public class RelayTransferTest {
                     cancelNotified.countDown();
                     replyView(ex, 200, q);
                 } else {
+                    statusPolls.incrementAndGet();
+                    if (failNextStatusPollWith502.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
+                        reply(ex, 502, "{\"message\":\"bad gateway\"}");
+                        return;
+                    }
                     long since = Long.parseLong(q.getOrDefault("since", "0"));
                     long wait = Long.parseLong(q.getOrDefault("wait", "0"));
                     synchronized (this) {
@@ -475,8 +634,8 @@ public class RelayTransferTest {
                 view.put("pushed", pushed);
                 view.put("acked", acked);
                 view.put("version", version);
-                if ("DECLINED".equals(state)) {
-                    view.put("message", "對方拒絕接收");
+                if (("DECLINED".equals(state) || "CANCELLED".equals(state)) && !terminalMessage.isEmpty()) {
+                    view.put("message", terminalMessage);
                 }
                 if ("worker-a".equals(q.get("clientId"))) {
                     view.put("canPush", "ACCEPTED".equals(state) && pushed < size && chunks.size() < 2);
