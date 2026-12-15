@@ -62,6 +62,32 @@ public final class NightTheme {
         return new com.example.plugin.PluginTheme(PANEL, INK, FIELD, SELECT, PINK_INK, MUTED);
     }
 
+    /**
+     * 選單（右鍵、彈出）的外觀（#1899）。Windows 的 Look and Feel 會用系統淺色畫選單項目，
+     * 跟主題的白字撞在一起（反白項目淺藍底白字、其他項目淺字淺底）。
+     * 這裡把選單元件換成 Basic UI，並把一般、滑過、停用三種狀態的前景與背景都寫進 UIManager。
+     */
+    static void installMenuLook() {
+        String basic = "javax.swing.plaf.basic.";
+        UIManager.put("PopupMenuUI", basic + "BasicPopupMenuUI");
+        UIManager.put("PopupMenuSeparatorUI", basic + "BasicPopupMenuSeparatorUI");
+        UIManager.put("MenuUI", basic + "BasicMenuUI");
+        UIManager.put("MenuItemUI", basic + "BasicMenuItemUI");
+        UIManager.put("CheckBoxMenuItemUI", basic + "BasicCheckBoxMenuItemUI");
+        UIManager.put("RadioButtonMenuItemUI", basic + "BasicRadioButtonMenuItemUI");
+        UIManager.put("PopupMenu.foreground", INK);
+        UIManager.put("Separator.background", FIELD);
+        for (String key : new String[] {"MenuItem", "CheckBoxMenuItem", "RadioButtonMenuItem", "Menu"}) {
+            UIManager.put(key + ".background", FIELD);
+            UIManager.put(key + ".foreground", INK);
+            UIManager.put(key + ".selectionBackground", SELECT);
+            UIManager.put(key + ".selectionForeground", PINK_INK);
+            UIManager.put(key + ".disabledForeground", MUTED);
+            UIManager.put(key + ".acceleratorForeground", INK);
+            UIManager.put(key + ".acceleratorSelectionForeground", PINK_INK);
+        }
+    }
+
     /** 新建元件時採用的顏色。不要動字型。 */
     public static void installLook() {
         UIManager.put("Panel.background", PANEL);
@@ -133,6 +159,7 @@ public final class NightTheme {
         UIManager.put("Menu.foreground", INK);
         UIManager.put("Menu.selectionBackground", SELECT);
         UIManager.put("Menu.selectionForeground", PINK_INK);
+        installMenuLook();
         UIManager.put("Spinner.background", FIELD);
         UIManager.put("Spinner.foreground", INK);
         UIManager.put("FormattedTextField.background", FIELD);
