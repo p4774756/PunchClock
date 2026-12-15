@@ -97,6 +97,9 @@ public final class GitRunner {
         if (args.isEmpty() || !ALLOWED.contains(args.get(0))) {
             throw new IllegalArgumentException("不允許的 git 指令：" + (args.isEmpty() ? "" : args.get(0)));
         }
+        if (isBranchDelete(args)) {
+            return; // 刪除分支只有這兩種固定寫法（#1893），其餘 -D／--delete 一律照舊禁止
+        }
         for (String a : args) {
             if (a.equals("--") && !args.get(0).equals("switch") && !args.get(0).equals("checkout")) {
                 break; // 「--」之後都是檔名（例如檔名剛好叫 clean），不當成參數檢查
@@ -256,6 +259,40 @@ public final class GitRunner {
         if (names < 1) {
             throw new IllegalArgumentException("請指定要切換的分支");
         }
+    }
+
+    /**
+     * 刪除分支（#1893）只允許兩種固定寫法：
+     * {@code branch -d|-D <分支>}（刪本機分支），以及 {@code push <遠端> --delete <分支>}（刪遠端分支）。
+     * 其他地方的 -D／--delete 照舊禁止。
+     */
+    static boolean isBranchDelete(List<String> args) {
+        if (args.size() == 3 && args.get(0).equals("branch")
+                && (args.get(1).equals("-d") || args.get(1).equals("-D"))) {
+            return isSafeDeleteName(args.get(2));
+        }
+        if (args.size() == 4 && args.get(0).equals("push") && args.get(2).equals("--delete")) {
+            return isSafeRef(args.get(1)) && isSafeDeleteName(args.get(3));
+        }
+        return false;
+    }
+
+    /** 要刪除的分支名稱：不是選項、沒有空白／控制字元／git 保留符號，也不含 ..。 */
+    static boolean isSafeDeleteName(String name) {
+        if (name == null || name.isEmpty() || name.length() > 200 || name.startsWith("-")
+                || name.startsWith("/") || name.endsWith("/") || name.endsWith(".") || name.endsWith(".lock")) {
+            return false;
+        }
+        if (name.contains("..") || name.contains("//") || name.contains("@{") || name.equals("@")) {
+            return false;
+        }
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c <= ' ' || c == 0x7f || "~^:?*[\\".indexOf(c) >= 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** 本機或遠端分支名稱（含斜線），不含路徑還原或選項。 */

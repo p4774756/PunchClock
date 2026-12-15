@@ -31,6 +31,16 @@ interface BranchSwitchAsker {
         return null;
     }
 
+    /** 「刪除分支」對話框（#1893）；取消或關閉時回 {@code null}。 */
+    default DeleteBranchRequest askDeleteBranch(Component parent, BranchLoad load) {
+        return null;
+    }
+
+    /** 分支還有沒合併的 commit 時，再確認一次要不要強制刪除（#1893）。 */
+    default boolean confirmForceDelete(Component parent, String branch) {
+        return false;
+    }
+
     /** 工作區有未提交變更時的選擇。 */
     DirtyChoice confirmDirty(Component parent, String current, String target, int changeCount);
 }

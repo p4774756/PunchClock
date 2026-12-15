@@ -406,6 +406,16 @@ final class GitBranchPicker {
         }
 
         @Override
+        public DeleteBranchRequest askDeleteBranch(Component parent, BranchLoad load) {
+            return GitBranchDeleter.show(parent, load);
+        }
+
+        @Override
+        public boolean confirmForceDelete(Component parent, String branch) {
+            return GitBranchDeleter.confirmForce(parent, branch);
+        }
+
+        @Override
         public DirtyChoice confirmDirty(Component parent, String current, String target, int changeCount) {
             return showDirty(parent, current, target, changeCount);
         }

@@ -611,6 +611,116 @@ public final class GitService {
         return new GitRunner.Result(0, out.toString(), "");
     }
 
+    // ---- 刪除分支（#1893） ----
+
+    /** 可以刪的本機分支：排除目前所在的分支（分離 HEAD 時全部都能刪）。 */
+    public static List<GitBranch> deletableBranches(List<GitBranch> local, String current) {
+        List<GitBranch> out = new ArrayList<>();
+        if (local == null) {
+            return out;
+        }
+        for (GitBranch b : local) {
+            if (b.remote || b.name.equals(current)) {
+                continue;
+            }
+            out.add(b);
+        }
+        return out;
+    }
+
+    /**
+     * 這個本機分支在遠端有沒有同名的分支（例如 feature/x ↔ origin/feature/x）。
+     * 多個遠端都有時優先 origin，其次依清單順序第一個；沒有回 null。
+     */
+    public static GitBranch remoteCounterpart(List<GitBranch> remote, String branch) {
+        if (remote == null || branch == null) {
+            return null;
+        }
+        GitBranch first = null;
+        for (GitBranch b : remote) {
+            if (!b.remote || !b.localName.equals(branch) || b.name.indexOf('/') < 0) {
+                continue;
+            }
+            if (b.name.startsWith("origin/")) {
+                return b;
+            }
+            if (first == null) {
+                first = b;
+            }
+        }
+        return first;
+    }
+
+    /** {@code git branch -d} 因為分支還有沒合併的 commit 而拒絕。 */
+    static boolean isNotFullyMerged(GitRunner.Result r) {
+        return r != null && !r.ok() && r.text().toLowerCase(Locale.ROOT).contains("not fully merged");
+    }
+
+    /**
+     * 刪除本機分支；可再一併刪遠端分支。
+     * @param remoteRef 要一併刪除的遠端分支（例如 {@code origin/feature/x}）；null＝只刪本機
+     * @param force false＝{@code branch -d}（沒合併會失敗，用 {@link #isNotFullyMerged} 判斷）；true＝{@code branch -D}
+     * 遠端只在本機刪成功之後才刪，而且該遠端分支必須還在 {@code git branch -r} 的清單裡。
+     */
+    public GitRunner.Result deleteBranch(Path dir, String name, String remoteRef, boolean force) {
+        String n = name == null ? "" : name.trim();
+        if (!GitRunner.isSafeDeleteName(n)) {
+            return new GitRunner.Result(-1, "", n.isEmpty() ? "請選擇要刪除的分支" : "分支名稱不正確：" + n);
+        }
+        GitRunner.Result head = git.run(dir, "rev-parse", "--abbrev-ref", "HEAD");
+        if (head.ok() && head.out.trim().equals(n)) {
+            return new GitRunner.Result(-1, "", "不能刪除目前所在的分支「" + n + "」，請先切換到別的分支");
+        }
+        if (!localBranchExists(dir, n)) {
+            return new GitRunner.Result(-1, "", "找不到本機分支「" + n + "」");
+        }
+        String remote = null;
+        String remoteBranch = null;
+        if (remoteRef != null && !remoteRef.isBlank()) {
+            int slash = remoteRef.indexOf('/');
+            if (slash <= 0 || slash == remoteRef.length() - 1) {
+                return new GitRunner.Result(-1, "", "遠端分支名稱不正確：" + remoteRef);
+            }
+            remote = remoteRef.substring(0, slash);
+            remoteBranch = remoteRef.substring(slash + 1);
+        }
+        GitRunner.Result r = git.run(dir, "branch", force ? "-D" : "-d", n);
+        if (!r.ok()) {
+            return r;
+        }
+        StringBuilder out = new StringBuilder("已刪除本機分支 " + n);
+        String raw = r.text();
+        if (!raw.isEmpty()) {
+            out.append("\n").append(raw);
+        }
+        if (remote == null) {
+            return new GitRunner.Result(0, out.toString(), "");
+        }
+        boolean stillThere = false;
+        try {
+            for (GitBranch b : listRemoteBranches(dir)) {
+                if (b.name.equals(remoteRef)) {
+                    stillThere = true;
+                    break;
+                }
+            }
+        } catch (IOException ignored) {
+            // 讀不到遠端清單就當作不存在，不硬刪
+        }
+        if (!stillThere) {
+            out.append("\n找不到遠端分支 ").append(remoteRef).append("，沒有刪除遠端");
+            return new GitRunner.Result(0, out.toString(), "");
+        }
+        GitRunner.Result p = git.run(dir, "push", remote, "--delete", remoteBranch);
+        if (!p.ok()) {
+            String why = p.text().isEmpty() ? "代碼 " + p.exit : p.text();
+            return new GitRunner.Result(p.exit, out.toString(),
+                    "本機分支已刪除，但刪除遠端分支 " + remoteRef + " 失敗：" + why);
+        }
+        out.append("\n已刪除遠端分支 ").append(remoteRef);
+        return new GitRunner.Result(0, out.toString(), "");
+    }
+
     private GitRunner.Result runCreateSwitch(Path dir, String name, String startSha) {
         GitRunner.Result r = startSha == null
                 ? git.run(dir, "switch", "-c", name)
