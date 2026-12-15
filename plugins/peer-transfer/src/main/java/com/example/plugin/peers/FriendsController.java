@@ -1021,6 +1021,10 @@ final class FriendsController {
     }
 
     private void declineRelay(String relayId) {
+        // 自己拒收／取消後就不必再監看這筆直傳
+        stopInboundRelayWatch(relayId);
+        inboundOfferCards.remove(relayId);
+        relayCancelledBySender.remove(relayId);
         peerFiles.declinePeerRelay(relayId, host::log);
     }
 
