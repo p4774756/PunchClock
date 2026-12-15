@@ -21,6 +21,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /** 同事直傳，以及下載桌面端更新檔。走與心跳相同的 HttpClient。 */
@@ -247,6 +248,9 @@ final class PeerFileClient {
                     endpoint.log(logger, "[成功] [檔案] 已直傳儲存：" + dest.toAbsolutePath()
                             + "（" + PeerFileRules.formatSize(Files.size(dest)) + "）");
                     ok = true;
+                } else if (RelayTransfer.isSenderCancelledFailure(result.message)) {
+                    endpoint.log(logger, "[失敗] [檔案] " + RelayTransfer.SENDER_CANCELLED_USER_MESSAGE
+                            + "「" + savedName + "」");
                 } else {
                     endpoint.log(logger, "[失敗] [檔案] 接收直傳「" + savedName + "」失敗：" + result.message);
                 }
@@ -259,6 +263,21 @@ final class PeerFileClient {
         }, "peer-relay-receive");
         worker.setDaemon(true);
         worker.start();
+    }
+
+    /**
+     * 監看直傳是否遭傳送端取消（長輪詢）；{@link RelayTransfer.RelayWatchHandle#stop()} 或
+     * {@code continuePolling} 回傳 false 時結束。
+     */
+    RelayTransfer.RelayWatchHandle watchInboundRelayState(String relayId, BooleanSupplier continuePolling,
+                                                          Runnable onSenderCancelled) {
+        if (!workerIdConfigured() || !endpoint.active() || endpoint.url().isBlank()
+                || relayId == null || relayId.isBlank()) {
+            return new RelayTransfer.RelayWatchHandle(new TransferCancel(), null);
+        }
+        return new RelayTransfer(() -> endpoint.client(), endpoint.url(), endpoint.token(), endpoint.workerId(),
+                null, null)
+                .watchInboundState(relayId.trim(), continuePolling, onSenderCancelled);
     }
 
     /** 拒收同事的直傳（傳送端會立刻收到「對方拒絕接收」）。 */

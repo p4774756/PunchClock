@@ -29,6 +29,8 @@ import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -118,6 +120,10 @@ final class RelayTransfer {
             return status == 404 || status == 410
                     || "COMPLETED".equals(state) || "DECLINED".equals(state) || "CANCELLED".equals(state)
                     || "EXPIRED".equals(state) || "FAILED".equals(state);
+        }
+
+        boolean senderCancelled() {
+            return "CANCELLED".equals(state()) && "傳送端已取消".equals(string("message"));
         }
 
         String describe() {
@@ -413,6 +419,73 @@ final class RelayTransfer {
             sleepCancellable(delayMs, cancel);
         }
         return null;
+    }
+
+    /** 使用者介面：傳送端在伺服器上中止直傳。 */
+    static final String SENDER_CANCELLED_SERVER_MESSAGE = "傳送端已取消";
+
+    /** 使用者介面：收件人看到傳送端取消直傳。 */
+    static final String SENDER_CANCELLED_USER_MESSAGE = "對方已取消傳送";
+
+    static boolean isSenderCancelledFailure(String message) {
+        return message != null && message.contains(SENDER_CANCELLED_SERVER_MESSAGE);
+    }
+
+    /** 背景監看直傳狀態；傳送端取消時呼叫 {@code onSenderCancelled} 一次。 */
+    RelayWatchHandle watchInboundState(String relayId, BooleanSupplier continuePolling,
+                                       Runnable onSenderCancelled) {
+        TransferCancel cancel = new TransferCancel();
+        AtomicBoolean senderCancelNotified = new AtomicBoolean();
+        Thread thread = new Thread(() -> {
+            long since = 0L;
+            try {
+                while (continuePolling.getAsBoolean() && !cancel.isCancelled()) {
+                    Reply reply;
+                    try {
+                        reply = awaitChange(relayId, since, cancel);
+                    } catch (TransferIo.CancelledException ex) {
+                        break;
+                    } catch (IOException ex) {
+                        log("[重試] [檔案] 監看直傳狀態失敗（" + CloudHttp.describeTransferFailure(ex) + "）");
+                        sleepCancellableQuiet(retryDelay(1), cancel);
+                        continue;
+                    }
+                    if (!continuePolling.getAsBoolean() || cancel.isCancelled()) {
+                        break;
+                    }
+                    if (reply.senderCancelled() && senderCancelNotified.compareAndSet(false, true)) {
+                        if (onSenderCancelled != null) {
+                            onSenderCancelled.run();
+                        }
+                    }
+                    if (reply.terminal() || reply.status == 404 || reply.status == 410) {
+                        break;
+                    }
+                    since = reply.number("version", since);
+                }
+            } catch (TransferIo.CancelledException ignored) {
+                // watch stopped
+            }
+        }, "peer-relay-watch");
+        thread.setDaemon(true);
+        thread.start();
+        return new RelayWatchHandle(cancel, thread);
+    }
+
+    static final class RelayWatchHandle {
+        private final TransferCancel cancel;
+
+        RelayWatchHandle(TransferCancel cancel, Thread thread) {
+            this.cancel = cancel;
+        }
+
+        void stop() {
+            cancel.cancel();
+        }
+    }
+
+    private static void sleepCancellableQuiet(long delayMs, TransferCancel cancel) throws TransferIo.CancelledException {
+        sleepCancellable(delayMs, cancel);
     }
 
     /** 收件人拒收（或任一方中止）；不等結果。 */

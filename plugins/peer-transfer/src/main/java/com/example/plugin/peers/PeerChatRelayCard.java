@@ -311,6 +311,11 @@ public final class PeerChatRelayCard extends JPanel {
         });
     }
 
+    /** 測試用：邀請倒數是否仍在跑。 */
+    boolean countdownActiveForTest() {
+        return countdownTimer != null && countdownTimer.isRunning();
+    }
+
     public void setOfferClosed(String message) {
         runLater(() -> {
             finished.set(true);
