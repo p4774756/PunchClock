@@ -611,6 +611,225 @@ public final class GitService {
         return new GitRunner.Result(0, out.toString(), "");
     }
 
+    // ---- 清理瘦身（#1893） ----
+
+    static final long GC_TIMEOUT_SECONDS = 1800;
+
+    /** 檔案大小的白話寫法：500 MB、1.5 MB、820 KB、0 B。 */
+    public static String formatSize(long bytes) {
+        if (bytes < 1024) {
+            return Math.max(0, bytes) + " B";
+        }
+        String[] unit = {"KB", "MB", "GB", "TB"};
+        double v = bytes;
+        int i = -1;
+        while (v >= 1024 && i < unit.length - 1) {
+            v /= 1024;
+            i++;
+        }
+        String num = v >= 10 ? String.valueOf(Math.round(v)) : String.format(Locale.ROOT, "%.1f", v);
+        if (num.endsWith(".0")) {
+            num = num.substring(0, num.length() - 2);
+        }
+        return num + " " + unit[i];
+    }
+
+    /** 這個專案 .git 資料夾的大小（所有檔案加總）；找不到回 0。 */
+    public long gitDirSize(Path dir) {
+        Path gitDir = null;
+        GitRunner.Result r = git.run(dir, "rev-parse", "--git-dir");
+        if (r.ok() && !r.out.trim().isEmpty()) {
+            gitDir = dir.resolve(r.out.trim()).normalize();
+        }
+        if (gitDir == null || !Files.isDirectory(gitDir)) {
+            gitDir = dir.resolve(".git");
+        }
+        if (!Files.isDirectory(gitDir)) {
+            return 0;
+        }
+        final long[] total = {0};
+        try {
+            Files.walkFileTree(gitDir, new java.nio.file.SimpleFileVisitor<Path>() {
+                @Override
+                public java.nio.file.FileVisitResult visitFile(Path f, java.nio.file.attribute.BasicFileAttributes a) {
+                    if (a.isRegularFile()) {
+                        total[0] += a.size();
+                    }
+                    return java.nio.file.FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public java.nio.file.FileVisitResult visitFileFailed(Path f, IOException e) {
+                    return java.nio.file.FileVisitResult.CONTINUE;
+                }
+            });
+        } catch (IOException ignored) {
+            // 算多少是多少
+        }
+        return total[0];
+    }
+
+    /** 「.git：500 MB → 250 MB」。 */
+    public static String sizeSummary(long before, long after) {
+        return ".git：" + formatSize(before) + " → " + formatSize(after);
+    }
+
+    /**
+     * 清理瘦身：fetch --prune（沒有遠端就略過）→ reflog expire → gc --prune=now（可加 --aggressive）。
+     * 每一步的標題與輸出都交給 log；任何一步失敗就停下來回傳失敗。成功時回傳的輸出是「.git：清理前 → 清理後」。
+     * 本機分支、commit 與工作區的修改都不會被動到。
+     */
+    public GitRunner.Result cleanup(Path dir, boolean aggressive, java.util.function.Consumer<String> log) {
+        long before = gitDirSize(dir);
+        log.accept(".git 目前大小：" + formatSize(before));
+        GitRunner.Result remotes = git.run(dir, "remote");
+        if (!remotes.ok()) {
+            return new GitRunner.Result(remotes.exit, "", "讀取遠端失敗：" + remotes.text());
+        }
+        if (remotes.out.trim().isEmpty()) {
+            log.accept("沒有設定遠端（remote），略過 fetch --prune");
+        } else {
+            log.accept("$ git fetch --prune");
+            GitRunner.Result f = git.runWithTimeout(dir, GC_TIMEOUT_SECONDS, "fetch", "--prune");
+            if (!f.text().isEmpty()) {
+                log.accept(f.text());
+            }
+            if (!f.ok()) {
+                return new GitRunner.Result(f.exit, "", "fetch --prune 失敗，已停止，後面的步驟沒有執行（代碼 " + f.exit + "）");
+            }
+        }
+        log.accept("$ git reflog expire --expire=now --all");
+        GitRunner.Result e = git.runWithTimeout(dir, GC_TIMEOUT_SECONDS, "reflog", "expire", "--expire=now", "--all");
+        if (!e.text().isEmpty()) {
+            log.accept(e.text());
+        }
+        if (!e.ok()) {
+            return new GitRunner.Result(e.exit, "", "reflog expire 失敗，已停止（代碼 " + e.exit + "）");
+        }
+        log.accept(aggressive ? "$ git gc --prune=now --aggressive（深度壓縮，較慢）" : "$ git gc --prune=now");
+        GitRunner.Result g = aggressive
+                ? git.runWithTimeout(dir, GC_TIMEOUT_SECONDS, "gc", "--prune=now", "--aggressive")
+                : git.runWithTimeout(dir, GC_TIMEOUT_SECONDS, "gc", "--prune=now");
+        if (!g.text().isEmpty()) {
+            log.accept(g.text());
+        }
+        if (!g.ok()) {
+            return new GitRunner.Result(g.exit, "", "gc 失敗（代碼 " + g.exit + "）");
+        }
+        long after = gitDirSize(dir);
+        return new GitRunner.Result(0, "清理完成。" + sizeSummary(before, after), "");
+    }
+
+    // ---- 刪除分支（#1893） ----
+
+    /** 可以刪的本機分支：排除目前所在的分支（分離 HEAD 時全部都能刪）。 */
+    public static List<GitBranch> deletableBranches(List<GitBranch> local, String current) {
+        List<GitBranch> out = new ArrayList<>();
+        if (local == null) {
+            return out;
+        }
+        for (GitBranch b : local) {
+            if (b.remote || b.name.equals(current)) {
+                continue;
+            }
+            out.add(b);
+        }
+        return out;
+    }
+
+    /**
+     * 這個本機分支在遠端有沒有同名的分支（例如 feature/x ↔ origin/feature/x）。
+     * 多個遠端都有時優先 origin，其次依清單順序第一個；沒有回 null。
+     */
+    public static GitBranch remoteCounterpart(List<GitBranch> remote, String branch) {
+        if (remote == null || branch == null) {
+            return null;
+        }
+        GitBranch first = null;
+        for (GitBranch b : remote) {
+            if (!b.remote || !b.localName.equals(branch) || b.name.indexOf('/') < 0) {
+                continue;
+            }
+            if (b.name.startsWith("origin/")) {
+                return b;
+            }
+            if (first == null) {
+                first = b;
+            }
+        }
+        return first;
+    }
+
+    /** {@code git branch -d} 因為分支還有沒合併的 commit 而拒絕。 */
+    static boolean isNotFullyMerged(GitRunner.Result r) {
+        return r != null && !r.ok() && r.text().toLowerCase(Locale.ROOT).contains("not fully merged");
+    }
+
+    /**
+     * 刪除本機分支；可再一併刪遠端分支。
+     * @param remoteRef 要一併刪除的遠端分支（例如 {@code origin/feature/x}）；null＝只刪本機
+     * @param force false＝{@code branch -d}（沒合併會失敗，用 {@link #isNotFullyMerged} 判斷）；true＝{@code branch -D}
+     * 遠端只在本機刪成功之後才刪，而且該遠端分支必須還在 {@code git branch -r} 的清單裡。
+     */
+    public GitRunner.Result deleteBranch(Path dir, String name, String remoteRef, boolean force) {
+        String n = name == null ? "" : name.trim();
+        if (!GitRunner.isSafeDeleteName(n)) {
+            return new GitRunner.Result(-1, "", n.isEmpty() ? "請選擇要刪除的分支" : "分支名稱不正確：" + n);
+        }
+        GitRunner.Result head = git.run(dir, "rev-parse", "--abbrev-ref", "HEAD");
+        if (head.ok() && head.out.trim().equals(n)) {
+            return new GitRunner.Result(-1, "", "不能刪除目前所在的分支「" + n + "」，請先切換到別的分支");
+        }
+        if (!localBranchExists(dir, n)) {
+            return new GitRunner.Result(-1, "", "找不到本機分支「" + n + "」");
+        }
+        String remote = null;
+        String remoteBranch = null;
+        if (remoteRef != null && !remoteRef.isBlank()) {
+            int slash = remoteRef.indexOf('/');
+            if (slash <= 0 || slash == remoteRef.length() - 1) {
+                return new GitRunner.Result(-1, "", "遠端分支名稱不正確：" + remoteRef);
+            }
+            remote = remoteRef.substring(0, slash);
+            remoteBranch = remoteRef.substring(slash + 1);
+        }
+        GitRunner.Result r = git.run(dir, "branch", force ? "-D" : "-d", n);
+        if (!r.ok()) {
+            return r;
+        }
+        StringBuilder out = new StringBuilder("已刪除本機分支 " + n);
+        String raw = r.text();
+        if (!raw.isEmpty()) {
+            out.append("\n").append(raw);
+        }
+        if (remote == null) {
+            return new GitRunner.Result(0, out.toString(), "");
+        }
+        boolean stillThere = false;
+        try {
+            for (GitBranch b : listRemoteBranches(dir)) {
+                if (b.name.equals(remoteRef)) {
+                    stillThere = true;
+                    break;
+                }
+            }
+        } catch (IOException ignored) {
+            // 讀不到遠端清單就當作不存在，不硬刪
+        }
+        if (!stillThere) {
+            out.append("\n找不到遠端分支 ").append(remoteRef).append("，沒有刪除遠端");
+            return new GitRunner.Result(0, out.toString(), "");
+        }
+        GitRunner.Result p = git.run(dir, "push", remote, "--delete", remoteBranch);
+        if (!p.ok()) {
+            String why = p.text().isEmpty() ? "代碼 " + p.exit : p.text();
+            return new GitRunner.Result(p.exit, out.toString(),
+                    "本機分支已刪除，但刪除遠端分支 " + remoteRef + " 失敗：" + why);
+        }
+        out.append("\n已刪除遠端分支 ").append(remoteRef);
+        return new GitRunner.Result(0, out.toString(), "");
+    }
+
     private GitRunner.Result runCreateSwitch(Path dir, String name, String startSha) {
         GitRunner.Result r = startSha == null
                 ? git.run(dir, "switch", "-c", name)

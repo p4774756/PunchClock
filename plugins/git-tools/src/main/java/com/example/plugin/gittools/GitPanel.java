@@ -54,6 +54,8 @@ public final class GitPanel extends JPanel {
     static final String APPLY_LABEL = "套用 patch…";
     static final String SWITCH_LABEL = "切換分支…";
     static final String CREATE_LABEL = "建立分支…";
+    static final String DELETE_LABEL = "刪除分支…";
+    static final String CLEANUP_LABEL = "清理瘦身…";
     static final String RUNNING_TEXT = "執行中…";
     static final String STATUS_TAB = "狀態與操作";
     static final String HISTORY_TAB = "歷史";
@@ -258,6 +260,14 @@ public final class GitPanel extends JPanel {
                 "建立新分支：可從目前位置、指定分支或 commit 建立，並可選擇建立後切換過去");
         createBranch.addActionListener(e -> startCreateBranch());
 
+        CandyButton deleteBranch = button(DELETE_LABEL, CandyButton.Variant.SECONDARY, bold,
+                "刪除本機分支（目前所在的分支不能刪）；可選擇一併刪除遠端分支，沒合併的分支會再確認一次");
+        deleteBranch.addActionListener(e -> startDeleteBranch());
+
+        CandyButton cleanup = button(CLEANUP_LABEL, CandyButton.Variant.SECONDARY, bold,
+                "清掉遠端已刪除的追蹤分支與 reflog，再回收沒用的物件，讓 .git 變小；清完刪掉的分支和舊 commit 就救不回來");
+        cleanup.addActionListener(e -> startCleanup());
+
         CandyButton exportWork = button(EXPORT_WORK_LABEL, CandyButton.Variant.SECONDARY, bold, "把目前未提交的變更（含已暫存）存成 .patch");
         CandyButton exportCommit = button(EXPORT_COMMIT_LABEL, CandyButton.Variant.SECONDARY, bold, "把右邊輸入的 commit 存成 .patch（format-patch）；留空＝HEAD");
         CandyButton apply = button(APPLY_LABEL, CandyButton.Variant.PRIMARY, bold, "選 .patch，先檢查有無衝突，確認後才套用");
@@ -268,7 +278,7 @@ public final class GitPanel extends JPanel {
         commitField.setToolTipText("要匯出的 commit：HEAD、HEAD~1、分支名或 hash；留空＝HEAD");
 
         repoButtons = new CandyButton[] {refresh, fetch, fetchCurrentButton, pull, open, exportWork, exportCommit, apply, switchBranch,
-                createBranch};
+                createBranch, deleteBranch, cleanup};
         setRepoActionsEnabled(false);
 
         // #1596：同步按鈕移到頂列；Patch 搬移搬到獨立分頁
@@ -297,7 +307,7 @@ public final class GitPanel extends JPanel {
             topButtons.add(b);
         }
         topButtons.add(javax.swing.Box.createHorizontalStrut(4));
-        for (CandyButton b : new CandyButton[] {createBranch, switchBranch}) {
+        for (CandyButton b : new CandyButton[] {createBranch, switchBranch, deleteBranch, cleanup}) {
             Dimension d = b.getPreferredSize();
             b.setMinimumSize(d);
             b.setMaximumSize(d);
@@ -325,6 +335,7 @@ public final class GitPanel extends JPanel {
         JScrollPane msgScroll = new JScrollPane(messageArea);
         msgScroll.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
         msgScroll.setPreferredSize(new Dimension(200, 84));
+        msgScroll.setMinimumSize(new Dimension(100, MIN_MESSAGE_HEIGHT));
         messageArea.setRows(4);
         JPanel commitButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         commitButtons.setOpaque(false);
@@ -342,8 +353,13 @@ public final class GitPanel extends JPanel {
         actionRow.add(commitButtons, BorderLayout.EAST);
         commitFoot.add(authorRow, BorderLayout.NORTH);
         commitFoot.add(actionRow, BorderLayout.SOUTH);
+        // #1893：群組標題畫在上緣的留白裡，內容（作者兩行＋按鈕列）一旦比提交區高，BorderLayout 會把它往上擠，
+        // 蓋住「提交」標題，看起來像「作提交」。所以最小高度要跟著內容算，不能寫死。
+        // （最小高度由 refreshCommitMin() 在每次排版前依內容更新）
         JPanel commitBox = PanelFactory.createGroupPanel(COMMIT_GROUP, bold);
         commitBox.setLayout(new BorderLayout(0, 4));
+        this.commitBox = commitBox;
+        this.commitFoot = commitFoot;
         commitBox.add(msgScroll, BorderLayout.CENTER);
         commitBox.add(commitFoot, BorderLayout.SOUTH);
         JPanel filesTop = new JPanel(new BorderLayout(0, 4));
@@ -351,11 +367,12 @@ public final class GitPanel extends JPanel {
         filesTop.add(checkRow, BorderLayout.NORTH);
         filesTop.add(cscroll, BorderLayout.CENTER);
         filesTop.setMinimumSize(new Dimension(160, MIN_FILES_HEIGHT));
-        commitBox.setMinimumSize(new Dimension(160, MIN_COMMIT_HEIGHT));
         // #1630：變更清單與提交區之間可上下拖曳；視窗變高時多出來的高度給清單，提交區維持記住的高度
         int savedCommit = this.prefs.getInt(GitToolsPrefs.COMMIT_HEIGHT, -1);
         if (savedCommit > 0) {
-            commitBox.setPreferredSize(new Dimension(commitBox.getPreferredSize().width, clampCommitHeight(savedCommit)));
+            refreshCommitMin();
+            commitBox.setPreferredSize(new Dimension(commitBox.getPreferredSize().width,
+                    Math.max(commitBox.getMinimumSize().height, clampCommitHeight(savedCommit))));
         }
         filesVSplit = gripSplit(javax.swing.JSplitPane.VERTICAL_SPLIT, filesTop, commitBox, 1.0);
         ((GripSplitPaneUI) filesVSplit.getUI()).getDivider().addMouseListener(new java.awt.event.MouseAdapter() {
@@ -441,10 +458,35 @@ public final class GitPanel extends JPanel {
 
     static final int MIN_FILES_HEIGHT = 60;
     static final int MIN_COMMIT_HEIGHT = 96;
+    /** commit 訊息框縮到最小時至少留的高度（#1893）。 */
+    static final int MIN_MESSAGE_HEIGHT = 40;
     static final int MAX_COMMIT_HEIGHT = 800;
 
     static int clampCommitHeight(int h) {
         return Math.max(MIN_COMMIT_HEIGHT, Math.min(MAX_COMMIT_HEIGHT, h));
+    }
+
+    /** 提交區（群組框）與它底部的作者／按鈕區，最小高度要跟著內容算（#1893）。 */
+    private JPanel commitBox;
+    private JPanel commitFoot;
+
+    /** 最小高度＝群組框上下留白（含標題）＋訊息框最小高度＋底部內容的實際高度。 */
+    void refreshCommitMin() {
+        if (commitBox == null || commitFoot == null) {
+            return;
+        }
+        java.awt.Insets in = commitBox.getInsets();
+        int h = in.top + in.bottom + MIN_MESSAGE_HEIGHT + 4 + commitFoot.getPreferredSize().height;
+        Dimension want = new Dimension(160, Math.max(MIN_COMMIT_HEIGHT, h));
+        if (!want.equals(commitBox.getMinimumSize()) || !commitBox.isMinimumSizeSet()) {
+            commitBox.setMinimumSize(want);
+        }
+    }
+
+    @Override
+    public void doLayout() {
+        refreshCommitMin();
+        super.doLayout();
     }
 
     /** 提交區目前高度（分隔線以下）。 */
@@ -1182,6 +1224,73 @@ public final class GitPanel extends JPanel {
         runAction(title, d -> git.createBranch(d, req.name, req.start, req.switchAfter), true);
     }
 
+    /** 「清理瘦身…」（#1893）：先確認，再在背景依序 fetch --prune、reflog expire、gc；跑的時候所有按鈕（含這顆）停用。 */
+    private void startCleanup() {
+        Path dir = projectList.getSelectedValue();
+        if (dir == null) {
+            return;
+        }
+        CleanupRequest req = asker.askCleanup(this);
+        if (req == null) {
+            appendLog("已取消清理瘦身");
+            return;
+        }
+        appendLog("$ 清理瘦身" + (req.aggressive ? "（深度壓縮）" : ""));
+        remoteCache.clear();
+        submit(() -> git.cleanup(dir, req.aggressive, line -> SwingUtilities.invokeLater(() -> appendLog(line))),
+                (r, streamed) -> {
+                    String t = r.text();
+                    appendLog(t.isEmpty() ? (r.ok() ? "完成" : "失敗（代碼 " + r.exit + "）") : t);
+                    if (!r.ok()) {
+                        appendLog("失敗（代碼 " + r.exit + "）");
+                    }
+                    refresh();
+                }, true, true, false);
+    }
+
+    /** 「刪除分支…」（#1893）：對話框先開、清單背景載入；刪除也在背景執行，結果與錯誤都寫進輸出區。 */
+    private void startDeleteBranch() {
+        Path dir = projectList.getSelectedValue();
+        if (dir == null) {
+            return;
+        }
+        BranchLoad load = startLoading(dir);
+        DeleteBranchRequest req = asker.askDeleteBranch(this, load);
+        if (req == null) {
+            if (load.error() != null) {
+                appendLog("失敗：" + load.error());
+            }
+            appendLog("已取消刪除分支");
+            return;
+        }
+        runDelete(dir, req, false);
+    }
+
+    /** force＝false 先用 branch -d；因為沒合併而失敗時，再確認一次才用 -D 重來（不會自動強制）。 */
+    private void runDelete(Path dir, DeleteBranchRequest req, boolean force) {
+        appendLog("$ git branch " + (force ? "-D " : "-d ") + req.name
+                + (req.remoteRef == null ? "" : "（成功後再刪遠端 " + req.remoteRef + "）"));
+        remoteCache.clear();
+        submit(() -> git.deleteBranch(dir, req.name, req.remoteRef, force), (r, streamed) -> {
+            if (!force && GitService.isNotFullyMerged(r)) {
+                appendLog("分支 " + req.name + " 有尚未合併的 commit，還沒有刪除");
+                if (asker.confirmForceDelete(this, req.name)) {
+                    runDelete(dir, req, true);
+                } else {
+                    appendLog("已取消刪除分支，保留 " + req.name);
+                    refresh();
+                }
+                return;
+            }
+            String t = r.text();
+            appendLog(t.isEmpty() ? (r.ok() ? "完成" : "失敗（代碼 " + r.exit + "）") : t);
+            if (!r.ok()) {
+                appendLog("失敗（代碼 " + r.exit + "）");
+            }
+            refresh();
+        }, true, true, false);
+    }
+
     private static boolean localNameExists(java.util.List<GitBranch> local, String name) {
         for (GitBranch b : local) {
             if (b.localName.equals(name)) {
@@ -1400,6 +1509,10 @@ public final class GitPanel extends JPanel {
 
     JLabel authorLabelForTest() {
         return authorLabel;
+    }
+
+    JPanel commitBoxForTest() {
+        return commitBox;
     }
 
     CandyButton commitButtonForTest() {
