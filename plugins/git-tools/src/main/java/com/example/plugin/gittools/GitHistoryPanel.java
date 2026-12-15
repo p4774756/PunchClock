@@ -10,7 +10,9 @@ import javax.swing.BorderFactory;
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JMenuItem;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTable;
@@ -43,7 +45,8 @@ import java.util.function.Consumer;
 
 /**
  * 「歷史」分頁（#1545）：分支線圖（類似 {@code git log --graph}），一次 200 筆、捲到底再載更多，
- * 點 commit 看完整訊息與變更檔案，可把 hash 填到「匯出 commit」。只讀，不做 checkout／reset 等改動。
+ * 點 commit 看完整訊息與變更檔案，可把 hash 填到「匯出 commit」。
+ * 「切到這個 commit」可切到選取的 commit（分離 HEAD，由 GitPanel 確認與檢查）。
  */
 public final class GitHistoryPanel extends JPanel {
 
@@ -81,6 +84,16 @@ public final class GitHistoryPanel extends JPanel {
     private final javax.swing.DefaultListModel<String[]> fileModel = new javax.swing.DefaultListModel<>();
     private final javax.swing.JList<String[]> fileList = new javax.swing.JList<>(fileModel);
     private final DiffView diffView = new DiffView();
+    /** 「切到這個 commit」：由 GitPanel 處理確認、檢查與切換。 */
+    interface CheckoutHandler {
+        void checkoutCommit(GitCommit commit);
+    }
+
+    static final String CHECKOUT_LABEL = "切到這個 commit";
+    private CheckoutHandler checkoutHandler;
+    private CandyButton checkoutButton;
+    private JPopupMenu popup;
+    private JMenuItem checkoutItem;
     private String detailHash;
     private int fileDiffGeneration;
 
@@ -191,9 +204,31 @@ public final class GitHistoryPanel extends JPanel {
         JPanel detailPane = new JPanel(new BorderLayout(0, 4));
         detailPane.setOpaque(false);
         detailPane.add(detailSplit, BorderLayout.CENTER);
-        JPanel fillRow = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        JPanel fillRow = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         fillRow.setOpaque(false);
+        checkoutButton = new CandyButton(CHECKOUT_LABEL, CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
+        checkoutButton.setFont(bold);
+        checkoutButton.setToolTipText("把工作區切到選取的 commit 當時的樣子（不在分支上）；分支不會移動，之後可用「回到分支」切回");
+        checkoutButton.setEnabled(false);
+        checkoutButton.addActionListener(e -> requestCheckout());
+        fillRow.add(checkoutButton);
         fillRow.add(fill);
+        popup = new JPopupMenu();
+        checkoutItem = new JMenuItem(CHECKOUT_LABEL);
+        checkoutItem.setFont(main);
+        checkoutItem.addActionListener(e -> requestCheckout());
+        popup.add(checkoutItem);
+        table.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mousePressed(java.awt.event.MouseEvent e) {
+                maybePopup(e);
+            }
+
+            @Override
+            public void mouseReleased(java.awt.event.MouseEvent e) {
+                maybePopup(e);
+            }
+        });
         detailPane.add(fillRow, BorderLayout.SOUTH);
 
         split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, tableScroll, detailPane);
@@ -207,6 +242,65 @@ public final class GitHistoryPanel extends JPanel {
 
         add(bar, BorderLayout.NORTH);
         add(split, BorderLayout.CENTER);
+    }
+
+    void setCheckoutHandler(CheckoutHandler h) {
+        this.checkoutHandler = h;
+    }
+
+    private void maybePopup(java.awt.event.MouseEvent e) {
+        if (!e.isPopupTrigger()) {
+            return;
+        }
+        int row = table.rowAtPoint(e.getPoint());
+        if (row < 0) {
+            return;
+        }
+        table.setRowSelectionInterval(row, row);
+        checkoutItem.setEnabled(checkoutButton.isEnabled());
+        popup.show(table, e.getX(), e.getY());
+    }
+
+    private void requestCheckout() {
+        GitCommit c = selected();
+        if (c != null && checkoutHandler != null) {
+            checkoutHandler.checkoutCommit(c);
+        }
+    }
+
+    /** 切換進行中時停用「切到這個 commit」。 */
+    void setCheckoutBusy(boolean busy) {
+        checkoutBusy = busy;
+        updateCheckoutEnabled();
+    }
+
+    private boolean checkoutBusy;
+
+    private void updateCheckoutEnabled() {
+        if (checkoutButton != null) {
+            checkoutButton.setEnabled(!checkoutBusy && selected() != null && dir != null);
+        }
+    }
+
+    /** 目前 HEAD 的完整 hash（依 commit 上的 HEAD 標籤判斷）；沒有就 null。 */
+    String headHash() {
+        for (GitGraph.Row r : model.rows) {
+            for (GitCommit.Ref ref : r.commit.refs) {
+                if (ref.kind == GitCommit.RefKind.HEAD) {
+                    return r.commit.hash;
+                }
+            }
+        }
+        return null;
+    }
+
+    static boolean isHead(GitCommit c) {
+        for (GitCommit.Ref ref : c.refs) {
+            if (ref.kind == GitCommit.RefKind.HEAD) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void setColumnWidth(int col, int w) {
@@ -236,6 +330,7 @@ public final class GitHistoryPanel extends JPanel {
         detailHash = null;
         diffView.setMessage(DiffView.EMPTY_TEXT);
         fill.setEnabled(false);
+        updateCheckoutEnabled();
         hasMore = false;
         loading = false;
         setColumnWidth(0, LANE_W * 2 + 8);
@@ -311,6 +406,7 @@ public final class GitHistoryPanel extends JPanel {
     private void showDetail() {
         GitCommit c = selected();
         fill.setEnabled(c != null);
+        updateCheckoutEnabled();
         if (c == null || dir == null || stopped) {
             return;
         }
@@ -513,6 +609,18 @@ public final class GitHistoryPanel extends JPanel {
         return detail.getText();
     }
 
+    CandyButton checkoutButtonForTest() {
+        return checkoutButton;
+    }
+
+    JPopupMenu popupForTest() {
+        return popup;
+    }
+
+    JTable tableForTest() {
+        return table;
+    }
+
     CandyButton fillButtonForTest() {
         return fill;
     }
@@ -690,7 +798,8 @@ public final class GitHistoryPanel extends JPanel {
         @Override
         public Component getTableCellRendererComponent(JTable t, Object v, boolean sel, boolean focus, int r, int c) {
             super.getTableCellRendererComponent(t, v, sel, false, r, c);
-            setFont(font);
+            boolean head = t.getModel() instanceof HistoryModel && isHead(((HistoryModel) t.getModel()).rows.get(r).commit);
+            setFont(head ? font.deriveFont(Font.BOLD) : font);
             setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 4));
             Color bg = sel ? CandyTheme.ROW_SELECT : (r % 2 == 0 ? CandyTheme.ROW : CandyTheme.ROW_ALT);
             setBackground(bg);
@@ -758,7 +867,7 @@ public final class GitHistoryPanel extends JPanel {
                 g.drawString(label, x + 4, by + (bh + bm.getAscent() - bm.getDescent()) / 2);
                 x += w + 3;
             }
-            g.setFont(font);
+            g.setFont(isHead(commit) ? font.deriveFont(Font.BOLD) : font);
             FontMetrics fm = g.getFontMetrics();
             g.setColor(textForeground(sel, bg));
             String s = commit.subject;
