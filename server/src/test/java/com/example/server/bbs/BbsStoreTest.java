@@ -258,7 +258,7 @@ public class BbsStoreTest {
         assertEquals(0, s.accountCount());
         assertEquals(1, s.posts("Talk").size());
         assertNull(s.account("小明"));
-        s.registerAccount("Zed", "", "ip");
+        s.registerAccount("Zed", "", BbsTestSupport.PW, "ip");
         assertTrue(Files.isRegularFile(dir.resolve("accounts.json")));
         assertEquals(1, store(dir).accountCount());
     }
@@ -274,21 +274,22 @@ public class BbsStoreTest {
     @Test
     public void accountRegistrationValidatesAndIsCaseInsensitive() throws Exception {
         BbsStore s = store(tmp.newFolder("bbs").toPath());
-        BbsStore.Account a = s.registerAccount("MiXed_Case1", "  ", "ip");
+        BbsStore.Account a = s.registerAccount("MiXed_Case1", "  ", BbsTestSupport.PW, "ip");
         assertEquals("MiXed_Case1", a.id);
         assertEquals("mixed_case1", a.canonicalId);
         assertEquals("nickname 空白時同代號", "MiXed_Case1", a.nickname);
-        assertEquals(1, a.loginCount);
+        assertEquals("新帳號還沒上過站", 0, a.loginCount);
+        assertTrue("新帳號待審核", a.isPending());
         assertEquals("MiXed_Case1", s.account("MIXED_CASE1").id);
         try {
-            s.registerAccount("mixed_case1", "", "ip");
+            s.registerAccount("mixed_case1", "", BbsTestSupport.PW, "ip");
             fail();
         } catch (BbsException e) {
             assertTrue(e.getMessage(), e.getMessage().contains("已被使用"));
         }
         for (String bad : new String[] {"new", "Guest", "ADMIN", "sysop", "站長", "x", "9ab", "a b", "abcdefghijklm"}) {
             try {
-                s.registerAccount(bad, "", "ip");
+                s.registerAccount(bad, "", BbsTestSupport.PW, "ip");
                 fail(bad);
             } catch (BbsException e) {
                 // 預期
@@ -296,23 +297,23 @@ public class BbsStoreTest {
         }
         assertEquals(1, s.accountCount());
         assertNull(s.recordLogin("nobody"));
-        assertEquals(2, s.recordLogin("mixed_CASE1").loginCount);
+        assertEquals(1, s.recordLogin("mixed_CASE1").loginCount);
     }
 
     @Test
     public void registrationIsRateLimitedPerSource() throws Exception {
         BbsStore s = store(tmp.newFolder("bbs").toPath());
         for (int i = 0; i < BbsStore.REGISTER_DAILY_MAX; i++) {
-            s.registerAccount("user" + i, "", "same-ip");
+            s.registerAccount("user" + i, "", BbsTestSupport.PW, "same-ip");
         }
         try {
-            s.registerAccount("onemore", "", "same-ip");
+            s.registerAccount("onemore", "", BbsTestSupport.PW, "same-ip");
             fail();
         } catch (BbsException e) {
             assertTrue(e.getMessage(), e.getMessage().contains("註冊"));
         }
-        s.registerAccount("onemore", "", "other-ip");
+        s.registerAccount("onemore", "", BbsTestSupport.PW, "other-ip");
         clock.advance(BbsStore.DAY_MS + 1);
-        s.registerAccount("nextday", "", "same-ip");
+        s.registerAccount("nextday", "", BbsTestSupport.PW, "same-ip");
     }
 }

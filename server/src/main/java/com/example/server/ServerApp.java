@@ -296,7 +296,7 @@ public final class ServerApp {
             });
             ws.onClose(broadcaster::remove);
         });
-        // #1656 公開迷你 BBS（免密碼帳號：new 註冊、guest 唯讀參觀，站長用同一組管理密碼）
+        // #1656 公開迷你 BBS（帳號需設密碼並經站長核准：new 註冊、guest 唯讀參觀，站長用同一組管理密碼）
         new com.example.server.bbs.BbsRoutes(authService, new com.example.server.bbs.BbsStore()).register(app);
     }
 
