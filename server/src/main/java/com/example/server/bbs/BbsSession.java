@@ -43,6 +43,8 @@ public final class BbsSession {
     static final String GUEST_LOGIN = "guest";
     static final String GUEST_READONLY_HINT = "guest 為唯讀參觀模式，請註冊帳號後再發文／推文";
     static final int MAX_INPUT_CHARS = 8192;
+    static final String PENDING_HINT = "帳號審核中，請等候管理員核准";
+    static final String NO_PASSWORD_HINT = "此帳號尚未設定密碼，無法登入；請洽站長";
     static final String BANNED_HINT = "此帳號已被站長停權，無法登入；如有疑問請洽站長";
 
     /** 輸出：送畫面、關連線。 */
@@ -61,10 +63,10 @@ public final class BbsSession {
     }
 
     enum State {
-        NICK, REG_ID, REG_NICK, REG_CONFIRM, PASSWORD, BOARDS, POSTS, READ, TITLE, BODY, PUSH_TYPE, PUSH_TEXT,
+        NICK, REG_ID, REG_NICK, REG_PASSWORD, REG_PASSWORD2, REG_CONFIRM, LOGIN_PASSWORD, PASSWORD, BOARDS, POSTS, READ, TITLE, BODY, PUSH_TYPE, PUSH_TEXT,
         CONFIRM_DELETE, CONFIRM_BOARD_DELETE, CONFIRM_LEAVE, SEARCH_TITLE, SEARCH_AUTHOR, PROFILE_NICK, PROFILE_SIG, BOARD_NAME, BOARD_TITLE, BOARD_DESC,
         // 站長管理（#1771）
-        ACCOUNTS, CONFIRM_BAN, CONFIRM_ACCOUNT_DELETE, ONLINE, CONFIRM_KICK, PUSH_SELECT, CONFIRM_PUSH_DELETE,
+        ACCOUNTS, CONFIRM_BAN, CONFIRM_ACCOUNT_DELETE, CONFIRM_REJECT, ONLINE, CONFIRM_KICK, PUSH_SELECT, CONFIRM_PUSH_DELETE,
         MOVE_TARGET, SITE_NAME, SITE_ANNOUNCE,
         // 編輯器快選（#1773）
         PICK_SYMBOL, PICK_COLOR, BYE
@@ -124,6 +126,10 @@ public final class BbsSession {
     private String siteNameDraft;
     private String regId;
     private String regNick;
+    /** 註冊流程暫存的密碼（只在這條連線的記憶體，註冊完成或取消就清掉）。 */
+    private String regPassword;
+    /** 密碼登入中的帳號代號。 */
+    private String loginId;
     private final StringBuilder input = new StringBuilder();
     private String message = "";
     private boolean messageError;
@@ -329,8 +335,15 @@ public final class BbsSession {
             case REG_NICK:
                 regNickKey(k);
                 break;
+            case REG_PASSWORD:
+            case REG_PASSWORD2:
+                regPasswordKey(k);
+                break;
             case REG_CONFIRM:
                 regConfirmKey(k);
+                break;
+            case LOGIN_PASSWORD:
+                loginPasswordKey(k);
                 break;
             case PASSWORD:
                 passwordKey(k);
@@ -383,6 +396,7 @@ public final class BbsSession {
                 break;
             case CONFIRM_BAN:
             case CONFIRM_ACCOUNT_DELETE:
+            case CONFIRM_REJECT:
                 confirmAccountKey(k);
                 break;
             case ONLINE:
@@ -420,6 +434,7 @@ public final class BbsSession {
             case CONFIRM_BOARD_DELETE:
             case CONFIRM_BAN:
             case CONFIRM_ACCOUNT_DELETE:
+            case CONFIRM_REJECT:
             case CONFIRM_KICK:
             case CONFIRM_PUSH_DELETE:
                 return true;
@@ -465,19 +480,18 @@ public final class BbsSession {
                 info("guest 唯讀參觀模式：可瀏覽看板與文章；要發文／推文請先以 new 註冊帳號");
                 return;
             }
-            BbsStore.Account acc = store.recordLogin(id);
+            BbsStore.Account acc = store.account(id);
             if (acc == null) {
                 error("查無此帳號，請輸入 new 註冊新帳號或以 guest 參觀");
                 return;
             }
-            if (acc.banned) {
-                error(BANNED_HINT);
+            int wait = store.loginLockedSeconds(source);
+            if (wait > 0) {
+                error("登入失敗次數過多，請 " + wait + " 秒後再試");
                 return;
             }
-            displayNick = acc.nickname;
-            nickname = acc.id;
-            enterBoards();
-            info("歡迎回來，" + acc.id + "（第 " + acc.loginCount + " 次上站）");
+            loginId = acc.id;
+            state = State.LOGIN_PASSWORD;
             return;
         }
         lineEdit(k, NICK_MAX_WIDTH);
@@ -489,6 +503,7 @@ public final class BbsSession {
         input.setLength(0);
         regId = null;
         regNick = null;
+        regPassword = null;
         state = State.NICK;
     }
 
@@ -532,10 +547,106 @@ public final class BbsSession {
             }
             regNick = nick.isEmpty() ? regId : nick;
             input.setLength(0);
-            state = State.REG_CONFIRM;
+            state = State.REG_PASSWORD;
             return;
         }
         lineEdit(k, NICK_MAX_WIDTH);
+    }
+
+    /** 密碼類輸入共用：只吃退格與一般字元，畫面只顯示星號。 */
+    private void secretEdit(Key k) {
+        if (k.kind == Kind.BACKSPACE) {
+            if (input.length() > 0) {
+                input.setLength(input.length() - 1);
+            }
+        } else if (k.kind == Kind.CHAR && input.length() < BbsStore.PASSWORD_MAX) {
+            input.appendCodePoint(k.cp);
+        }
+    }
+
+    /** 註冊：設定密碼（REG_PASSWORD）與再輸入一次確認（REG_PASSWORD2）。 */
+    private void regPasswordKey(Key k) {
+        if (k.kind == Kind.ESC) {
+            cancelRegistration();
+            clearMessage();
+            return;
+        }
+        if (k.kind != Kind.ENTER) {
+            secretEdit(k);
+            return;
+        }
+        String pw = input.toString();
+        input.setLength(0);
+        if (state == State.REG_PASSWORD) {
+            String bad = BbsStore.checkPassword(regId, pw, null);
+            if (bad != null) {
+                error(bad);
+                return;
+            }
+            regPassword = pw;
+            state = State.REG_PASSWORD2;
+            return;
+        }
+        if (!pw.equals(regPassword)) {
+            regPassword = null;
+            state = State.REG_PASSWORD;
+            error("兩次輸入的密碼不一致，請重新設定密碼");
+            return;
+        }
+        state = State.REG_CONFIRM;
+    }
+
+    /** 已註冊帳號的密碼登入；密碼正確後才會告知「審核中」或「停權」。 */
+    private void loginPasswordKey(Key k) {
+        if (k.kind == Kind.ESC) {
+            input.setLength(0);
+            loginId = null;
+            clearMessage();
+            state = State.NICK;
+            return;
+        }
+        if (k.kind != Kind.ENTER) {
+            secretEdit(k);
+            return;
+        }
+        String pw = input.toString();
+        input.setLength(0);
+        BbsStore.LoginResult res = store.login(loginId, pw, source);
+        switch (res.status) {
+            case OK:
+                BbsStore.Account acc = res.account;
+                loginId = null;
+                displayNick = acc.nickname;
+                nickname = acc.id;
+                enterBoards();
+                info("歡迎回來，" + acc.id + "（第 " + acc.loginCount + " 次上站）");
+                return;
+            case PENDING:
+                loginId = null;
+                state = State.NICK;
+                info(PENDING_HINT);
+                return;
+            case BANNED:
+                loginId = null;
+                state = State.NICK;
+                error(BANNED_HINT);
+                return;
+            case NO_PASSWORD:
+                loginId = null;
+                state = State.NICK;
+                error(NO_PASSWORD_HINT);
+                return;
+            case LOCKED:
+                error("登入失敗次數過多，請 " + res.lockedSeconds + " 秒後再試（Esc 返回）");
+                return;
+            default:
+                if (res.lockedSeconds > 0) {
+                    error("帳號或密碼錯誤，登入失敗次數過多，請 " + res.lockedSeconds + " 秒後再試（Esc 返回）");
+                } else {
+                    error("帳號或密碼錯誤，請重試（Esc 返回）");
+                }
+                return;
+        }
     }
 
     private void regConfirmKey(Key k) {
@@ -548,16 +659,17 @@ public final class BbsSession {
             return;
         }
         try {
-            BbsStore.Account acc = store.registerAccount(regId, regNick, source);
-            displayNick = acc.nickname;
-            nickname = acc.id;
+            BbsStore.Account acc = store.registerAccount(regId, regNick, regPassword, source);
             regId = null;
             regNick = null;
-            enterBoards();
-            info("註冊完成，歡迎 " + acc.id + "！（第 " + acc.loginCount + " 次上站）");
+            regPassword = null;
+            input.setLength(0);
+            state = State.NICK;
+            info("註冊完成：帳號 " + acc.id + " 審核中，請等候管理員核准後再登入");
         } catch (BbsException e) {
             // 例如剛好被別人搶先註冊：回到步驟一重填
             input.setLength(0);
+            regPassword = null;
             state = State.REG_ID;
             error(e.getMessage());
         }
@@ -603,7 +715,9 @@ public final class BbsSession {
                 nickname = ADMIN_NAME;
                 displayNick = ADMIN_NAME;
                 enterBoards();
-                info("站長登入成功（站長功能見第 2 列；w 線上名單、l 帳號名單、s 進站設定）");
+                int pending = store.pendingCount();
+                info(pending > 0 ? "站長登入成功，有 " + pending + " 個帳號待審核（按 l 進入帳號名單處理）"
+                        : "站長登入成功（站長功能見第 2 列；w 線上名單、l 帳號名單、s 進站設定）");
             } else {
                 int locked = auth == null ? 0 : auth.lockedSeconds(source);
                 state = State.PASSWORD;
@@ -1836,15 +1950,32 @@ public final class BbsSession {
 
     // ---- 站長：帳號名單（#1771） ----
 
+    /** 帳號名單：待審核的排最前面，其餘維持註冊順序。 */
+    private List<BbsStore.Account> sortedAccounts() {
+        List<BbsStore.Account> all = store.accounts();
+        List<BbsStore.Account> out = new ArrayList<>();
+        for (BbsStore.Account a : all) {
+            if (a.isPending()) {
+                out.add(a);
+            }
+        }
+        for (BbsStore.Account a : all) {
+            if (!a.isPending()) {
+                out.add(a);
+            }
+        }
+        return out;
+    }
+
     private void enterAccounts() {
-        accountList = store.accounts();
+        accountList = sortedAccounts();
         accountSel = clamp(accountSel, accountList.size());
         state = State.ACCOUNTS;
     }
 
     private void refreshAccounts() {
         String keep = accountSel < accountList.size() ? accountList.get(accountSel).canonicalId : null;
-        accountList = store.accounts();
+        accountList = sortedAccounts();
         accountSel = clamp(accountSel, accountList.size());
         for (int i = 0; keep != null && i < accountList.size(); i++) {
             if (accountList.get(i).canonicalId.equals(keep)) {
@@ -1880,7 +2011,33 @@ public final class BbsSession {
         } else if (k.isChar('d') && n > 0) {
             accountTarget = accountList.get(accountSel).id;
             state = State.CONFIRM_ACCOUNT_DELETE;
+        } else if (k.isChar('a') && n > 0) {
+            approveSelected();
+        } else if (k.isChar('r') && n > 0) {
+            BbsStore.Account a = accountList.get(accountSel);
+            if (!a.isPending()) {
+                error("只有待審核的帳號可以拒絕");
+                return;
+            }
+            accountTarget = a.id;
+            state = State.CONFIRM_REJECT;
         }
+    }
+
+    /** 站長核准選中的待審核帳號（不需再確認，核准可隨時用 b 停權收回）。 */
+    private void approveSelected() {
+        BbsStore.Account a = accountList.get(accountSel);
+        if (!a.isPending()) {
+            error("此帳號不是待審核狀態");
+            return;
+        }
+        try {
+            store.approveAccount(a.id);
+            info("已核准 " + a.id + "，對方現在可以登入");
+        } catch (BbsException e) {
+            error(e.getMessage());
+        }
+        refreshAccounts();
     }
 
     private void confirmAccountKey(Key k) {
@@ -1903,6 +2060,9 @@ public final class BbsSession {
                 int kicked = ban && registry != null
                         ? registry.kickAccount(id, "此帳號已被站長停權，連線已中斷；如有疑問請洽站長") : 0;
                 info(ban ? "已停權 " + a.id + (kicked > 0 ? "（已讓 " + kicked + " 條連線下線）" : "") : "已解除 " + a.id + " 的停權");
+            } else if (was == State.CONFIRM_REJECT) {
+                store.rejectAccount(id);
+                info("已拒絕並移除待審核帳號 " + id);
             } else {
                 store.deleteAccount(id);
                 int kicked = registry != null ? registry.kickAccount(id, "此帳號已被站長刪除，連線已中斷") : 0;
@@ -2067,7 +2227,10 @@ public final class BbsSession {
             case NICK:
             case REG_ID:
             case REG_NICK:
+            case REG_PASSWORD:
+            case REG_PASSWORD2:
             case REG_CONFIRM:
+            case LOGIN_PASSWORD:
             case PASSWORD:
                 cursor = renderWelcome(lines);
                 break;
@@ -2102,6 +2265,7 @@ public final class BbsSession {
             case ACCOUNTS:
             case CONFIRM_BAN:
             case CONFIRM_ACCOUNT_DELETE:
+            case CONFIRM_REJECT:
                 cursor = renderAccounts(lines);
                 break;
             case ONLINE:
@@ -2148,7 +2312,10 @@ public final class BbsSession {
             case NICK:
             case REG_ID:
             case REG_NICK:
+            case REG_PASSWORD:
+            case REG_PASSWORD2:
             case REG_CONFIRM:
+            case LOGIN_PASSWORD:
             case PASSWORD:
                 place = "登入中";
                 break;
@@ -2175,6 +2342,7 @@ public final class BbsSession {
             case ACCOUNTS:
             case CONFIRM_BAN:
             case CONFIRM_ACCOUNT_DELETE:
+            case CONFIRM_REJECT:
                 place = "帳號名單";
                 break;
             case ONLINE:
@@ -2217,8 +2385,8 @@ public final class BbsSession {
                 + sgr("1;33") + store.boards(false).size() + sgr("0;37") + " 個　文章 " + sgr("1;33")
                 + store.totalPosts(false)
                 + sgr("0;37") + " 篇" + RESET;
-        l[11] = "   " + sgr("36") + "◆ " + RESET + "免密碼帳號：輸入代號登入；首次請輸入 " + sgr("1;37") + NEW_LOGIN + RESET
-                + " 註冊，或以 " + sgr("1;37") + GUEST_LOGIN + RESET + " 唯讀參觀";
+        l[11] = "   " + sgr("36") + "◆ " + RESET + "輸入代號再輸入密碼登入；首次請輸入 " + sgr("1;37") + NEW_LOGIN + RESET
+                + " 註冊（需站長核准），或以 " + sgr("1;37") + GUEST_LOGIN + RESET + " 參觀";
         l[12] = "   " + sgr("36") + "◆ " + RESET + "操作：↑↓ 選擇　Enter/→ 進入　←/q 返回　Ctrl+P 發文　X 推文";
         l[13] = "   " + sgr("36") + "◆ " + RESET + "站長請輸入 " + sgr("1;37") + ADMIN_LOGIN + RESET + " 再輸入管理密碼";
         int[] cursor;
@@ -2231,6 +2399,22 @@ public final class BbsSession {
             }
             l[16] = sgr("1;33") + label + RESET + sgr("1;37;41") + BbsText.pad(stars.toString(), 22) + RESET;
             cursor = new int[] {16, BbsText.width(label) + stars.length()};
+        } else if (state == State.LOGIN_PASSWORD) {
+            l[14] = sgr("1;37;44") + BbsText.pad("   ★ 帳號登入（Esc 返回代號輸入）★", 56) + RESET;
+            l[15] = sgr("1;37") + "   帳號代號：" + RESET + sgr("1;33") + loginId + RESET;
+            String label = "   密碼：";
+            l[16] = sgr("1;33") + label + RESET + sgr("1;37;44") + BbsText.pad(stars(), 22) + RESET;
+            cursor = new int[] {16, BbsText.width(label) + stars().length()};
+        } else if (state == State.REG_PASSWORD || state == State.REG_PASSWORD2) {
+            l[14] = sgr("1;37;42") + BbsText.pad("   ★ 註冊新帳號（Esc 取消）★", 56) + RESET;
+            l[15] = sgr("1;37") + "   帳號代號：" + RESET + sgr("1;33") + regId + RESET
+                    + "   " + sgr("1;37") + "暱稱：" + RESET + sgr("1;33") + regNick + RESET;
+            String label = state == State.REG_PASSWORD ? "   設定密碼：" : "   確認密碼：";
+            l[16] = sgr("1;37") + label + RESET + sgr("1;37;44") + BbsText.pad(stars(), 22) + RESET;
+            l[17] = "   " + sgr("36") + (state == State.REG_PASSWORD
+                    ? "至少 " + BbsStore.PASSWORD_MIN + " 個字元（最多 " + BbsStore.PASSWORD_MAX + "），輸入時只顯示 *"
+                    : "請再輸入一次相同的密碼") + RESET;
+            cursor = new int[] {16, BbsText.width(label) + stars().length()};
         } else if (state == State.REG_ID) {
             l[14] = sgr("1;37;42") + BbsText.pad("   ★ 註冊新帳號（Esc 取消）★", 56) + RESET;
             String label = "   帳號代號：";
@@ -2247,10 +2431,12 @@ public final class BbsSession {
         } else if (state == State.REG_CONFIRM) {
             l[14] = sgr("1;37;42") + BbsText.pad("   ★ 註冊新帳號（Esc 取消）★", 56) + RESET;
             l[15] = sgr("1;37") + "   帳號代號：" + RESET + sgr("1;33") + regId + RESET;
-            l[16] = sgr("1;37") + "   暱稱：" + RESET + sgr("1;33") + regNick + RESET;
+            l[16] = sgr("1;37") + "   暱稱：" + RESET + sgr("1;33") + regNick + RESET
+                    + "   " + sgr("1;37") + "密碼：" + RESET + sgr("1;33") + "已設定" + RESET;
+            l[17] = "   " + sgr("36") + "註冊後帳號為「審核中」，要等管理員核准才能登入" + RESET;
             String label = "   確認建立帳號？[Y/n] ";
-            l[17] = sgr("1;37") + label + RESET;
-            cursor = new int[] {17, BbsText.width(label)};
+            l[18] = sgr("1;37") + label + RESET;
+            cursor = new int[] {18, BbsText.width(label)};
         } else {
             String label = "   請輸入代號，或以 guest 參觀，或以 new 註冊：";
             l[16] = sgr("1;37") + label + RESET + sgr("1;37;44") + BbsText.pad(input.toString(), 14) + RESET;
@@ -2258,10 +2444,14 @@ public final class BbsSession {
         }
         String m = messageLine();
         if (m != null) {
-            l[18] = "   " + m;
+            l[state == State.REG_CONFIRM ? 20 : 18] = "   " + m;
         }
         String bar;
-        if (state == State.PASSWORD) {
+        if (state == State.LOGIN_PASSWORD) {
+            bar = " 【帳號登入】 Enter 送出　Esc 返回代號輸入";
+        } else if (state == State.REG_PASSWORD || state == State.REG_PASSWORD2) {
+            bar = " 【註冊新帳號】 Enter 下一步　Esc 取消";
+        } else if (state == State.PASSWORD) {
             bar = " 【站長密碼驗證】 Enter 送出　Esc 返回暱稱輸入";
         } else if (state == State.REG_ID || state == State.REG_NICK) {
             bar = " 【註冊新帳號】 Enter 下一步　Esc 取消";
@@ -2272,6 +2462,15 @@ public final class BbsSession {
         }
         l[23] = statusBar(bar);
         return cursor;
+    }
+
+    /** 目前輸入的密碼以星號顯示（最多 22 個）。 */
+    private String stars() {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < Math.min(input.length(), 22); i++) {
+            sb.append('*');
+        }
+        return sb.toString();
     }
 
     private String header(String left, String center) {
@@ -2345,6 +2544,8 @@ public final class BbsSession {
             String m = messageLine();
             if (m != null) {
                 l[22] = " " + m;
+            } else if (admin && store.pendingCount() > 0) {
+                l[22] = " " + sgr("1;33") + "◆ 有 " + store.pendingCount() + " 個帳號待審核，按 l 進入帳號名單核准或拒絕" + RESET;
             }
         }
         l[23] = statusBar(admin ? " [←]離站 [→]進入 [w]線上名單" : " 選擇看板");
@@ -2587,7 +2788,7 @@ public final class BbsSession {
 
     private int[] renderAccounts(String[] l) {
         l[0] = header("【帳號名單】", siteName());
-        l[1] = " [←]返回 [↑↓]選擇  " + sgr("1;33") + "站長：(b)停權／解封 (d)刪除帳號" + RESET;
+        l[1] = " [←]返回 [↑↓]選擇  " + sgr("1;33") + "站長：(a)核准 (r)拒絕待審 (b)停權／解封 (d)刪除" + RESET;
         l[2] = sgr("30;47") + BbsText.pad("   編號  帳 號         暱 稱         註冊日      最後上站     發文  狀態", COLS)
                 + RESET;
         java.util.Map<String, Integer> counts = store.postCountsByAuthor();
@@ -2609,14 +2810,17 @@ public final class BbsSession {
             sb.append(BbsText.pad(a.lastLoginAt > 0 ? MDHM.format(Instant.ofEpochMilli(a.lastLoginAt)) : "-", 13));
             sb.append(sgr("33")).append(BbsText.padLeft(String.valueOf(counts.getOrDefault(a.canonicalId, 0)), 4))
                     .append(RESET).append("  ");
-            sb.append(a.banned ? sgr("1;31") + "停權" : sgr("1;32") + "正常").append(RESET);
+            sb.append(a.isPending() ? sgr("1;33") + "待審"
+                    : a.banned ? sgr("1;31") + "停權" : sgr("1;32") + "正常").append(RESET);
             l[LIST_TOP + i] = sb.toString();
         }
         int[] cursor = null;
-        if (state == State.CONFIRM_BAN || state == State.CONFIRM_ACCOUNT_DELETE) {
+        if (state == State.CONFIRM_BAN || state == State.CONFIRM_ACCOUNT_DELETE || state == State.CONFIRM_REJECT) {
             BbsStore.Account a = store.account(accountTarget);
             String q;
-            if (state == State.CONFIRM_ACCOUNT_DELETE) {
+            if (state == State.CONFIRM_REJECT) {
+                q = " 確定拒絕並移除待審核帳號 " + accountTarget + "？(y/N) ";
+            } else if (state == State.CONFIRM_ACCOUNT_DELETE) {
                 q = " 確定刪除帳號 " + accountTarget + "？無法復原（文章保留）按 y 確認，其他鍵取消 ";
             } else if (a != null && a.banned) {
                 q = " 確定解除 " + accountTarget + " 的停權？(y/N) ";
@@ -2631,7 +2835,8 @@ public final class BbsSession {
                 l[22] = " " + m;
             }
         }
-        l[23] = statusBar(" 帳號名單　共 " + n + " 個");
+        int pending = store.pendingCount();
+        l[23] = statusBar(" 帳號名單　共 " + n + " 個" + (pending > 0 ? "，待審核 " + pending + " 個" : ""));
         return cursor;
     }
 

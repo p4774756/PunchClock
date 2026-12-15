@@ -36,13 +36,13 @@ public class BbsEditorTest {
     @Before
     public void setUp() throws Exception {
         store = new BbsStore(tmp.newFolder("bbs").toPath(), clock::get);
-        store.registerAccount("Ming", "小明", "setup");
+        BbsTestSupport.seed(store, "Ming", "小明");
     }
 
     private BbsSession compose(FakeSink sink) {
         BbsSession s = new BbsSession(store, () -> 1, new FakeAuth("pw"), "ip", sink, clock::get);
         s.start();
-        s.onText("Ming\r\r" + CTRL_P + "標題\r");
+        s.onText(BbsTestSupport.loginKeys("Ming") + "\r" + CTRL_P + "標題\r");
         assertEquals(BbsSession.State.BODY, s.state());
         return s;
     }

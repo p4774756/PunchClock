@@ -10,6 +10,20 @@ final class BbsTestSupport {
     private BbsTestSupport() {
     }
 
+    /** 測試帳號統一用的密碼。 */
+    static final String PW = "Passw0rd-test";
+
+    /** 建立「已核准」的測試帳號（密碼為 {@link #PW}）。 */
+    static void seed(BbsStore store, String id, String nick) throws BbsStore.BbsException {
+        store.registerAccount(id, nick, PW, "setup");
+        store.approveAccount(id);
+    }
+
+    /** 以帳號代號登入要打的按鍵（guest 不用密碼）。 */
+    static String loginKeys(String id) {
+        return id + "\r" + (id.equalsIgnoreCase("guest") ? "" : PW + "\r");
+    }
+
     static final class FakeSink implements BbsSession.Sink {
         final List<String> frames = new ArrayList<>();
         boolean closed;

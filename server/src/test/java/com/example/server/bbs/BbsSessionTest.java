@@ -14,6 +14,7 @@ import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -37,10 +38,10 @@ public class BbsSessionTest {
     public void setUp() throws Exception {
         store = new BbsStore(tmp.newFolder("bbs").toPath(), clock::get);
         auth = new FakeAuth("s3cret");
-        store.registerAccount("Ming", "小明", "setup");
-        store.registerAccount("Visitor", "", "setup");
-        store.registerAccount("Author", "", "setup");
-        store.registerAccount("Tester", "", "setup");
+        BbsTestSupport.seed(store, "Ming", "小明");
+        BbsTestSupport.seed(store, "Visitor", "");
+        BbsTestSupport.seed(store, "Author", "");
+        BbsTestSupport.seed(store, "Tester", "");
     }
 
     private BbsSession session(FakeSink sink, String source) {
@@ -70,13 +71,13 @@ public class BbsSessionTest {
         s.onText("\r");
         assertEquals(BbsSession.State.NICK, s.state());
         assertTrue(sink.lastText().contains("請輸入代號"));
-        s.onText("ming\r"); // 不分大小寫，顯示保留註冊時的大小寫
+        s.onText(BbsTestSupport.loginKeys("ming")); // 不分大小寫，顯示保留註冊時的大小寫
         assertEquals(BbsSession.State.BOARDS, s.state());
         assertEquals("Ming", s.nickname());
         assertFalse(s.isAdmin());
         assertFalse(s.isGuest());
         String text = sink.lastText();
-        assertTrue(text, text.contains("歡迎回來，Ming（第 2 次上站）"));
+        assertTrue(text, text.contains("歡迎回來，Ming（第 1 次上站）"));
         assertTrue(text, text.contains("【看板列表】"));
         assertTrue(text, text.contains("Talk"));
         assertTrue(text, text.contains("閒聊"));
@@ -115,24 +116,26 @@ public class BbsSessionTest {
             clock.advance(60_000L);
             FakeSink sink = new FakeSink();
             BbsSession s = session(sink, "ip");
-            s.onText("MING\r");
-            assertTrue(sink.lastText(), sink.lastText().contains("歡迎回來，Ming（第 " + (i + 2) + " 次上站）"));
+            s.onText(BbsTestSupport.loginKeys("MING"));
+            assertTrue(sink.lastText(), sink.lastText().contains("歡迎回來，Ming（第 " + (i + 1) + " 次上站）"));
         }
         BbsStore.Account a = store.account("ming");
-        assertEquals(3, a.loginCount);
+        assertEquals(2, a.loginCount);
         assertEquals(clock.get(), a.lastLoginAt);
         BbsStore reloaded = new BbsStore(store.directory(), clock::get);
         BbsStore.Account b = reloaded.account("MiNg");
         assertEquals("Ming", b.id);
         assertEquals("ming", b.canonicalId);
         assertEquals("小明", b.nickname);
-        assertEquals(3, b.loginCount);
+        assertEquals(2, b.loginCount);
         assertEquals(a.lastLoginAt, b.lastLoginAt);
         assertTrue(b.createdAt > 0 && b.createdAt < b.lastLoginAt);
     }
 
+    private static final String PWK = BbsTestSupport.PW + "\r";
+
     @Test
-    public void registrationFlowCreatesAccountAndLogsIn() {
+    public void registrationFlowCreatesPendingAccountThatCannotLoginUntilApproved() throws Exception {
         FakeSink sink = new FakeSink();
         BbsSession s = session(sink, "ip");
         s.onText("NEW\r");
@@ -142,43 +145,145 @@ public class BbsSessionTest {
         assertEquals(BbsSession.State.REG_NICK, s.state());
         assertTrue(sink.lastText(), sink.lastText().contains("帳號代號：Alice_9"));
         s.onText("小愛\r");
+        assertEquals(BbsSession.State.REG_PASSWORD, s.state());
+        assertTrue(sink.lastText(), sink.lastText().contains("設定密碼："));
+        s.onText(PWK);
+        assertEquals(BbsSession.State.REG_PASSWORD2, s.state());
+        assertTrue(sink.lastText(), sink.lastText().contains("確認密碼："));
+        s.onText(PWK);
         assertEquals(BbsSession.State.REG_CONFIRM, s.state());
         String text = sink.lastText();
         assertTrue(text, text.contains("帳號代號：Alice_9"));
         assertTrue(text, text.contains("暱稱：小愛"));
+        assertTrue(text, text.contains("密碼：已設定"));
+        assertTrue(text, text.contains("審核中"));
         assertTrue(text, text.contains("[Y/n]"));
+        assertFalse("畫面不顯示密碼", sink.last().contains(BbsTestSupport.PW));
         assertNull("確認前不建立帳號", store.account("alice_9"));
         s.onText("\r");
-        assertEquals(BbsSession.State.BOARDS, s.state());
-        assertEquals("Alice_9", s.nickname());
-        assertTrue(sink.lastText(), sink.lastText().contains("第 1 次上站"));
+        assertEquals("註冊後不會自動登入", BbsSession.State.NICK, s.state());
+        assertTrue(sink.lastText(), sink.lastText().contains("帳號 Alice_9 審核中，請等候管理員核准"));
         BbsStore.Account a = store.account("ALICE_9");
         assertEquals("Alice_9", a.id);
         assertEquals("alice_9", a.canonicalId);
         assertEquals("小愛", a.nickname);
-        assertEquals(1, a.loginCount);
+        assertEquals(0, a.loginCount);
+        assertTrue(a.isPending());
+        assertNotNull(a.passwordHash);
+        assertFalse("不存明碼", a.passwordHash.contains(BbsTestSupport.PW));
+        assertTrue(a.passwordHash.startsWith("pbkdf2-sha256$"));
         assertEquals(clock.get(), a.createdAt);
-        assertEquals(clock.get(), a.lastLoginAt);
-        // 重新連線後可免密碼登入並累計
-        FakeSink sink2 = new FakeSink();
-        BbsSession s2 = session(sink2, "ip2");
-        s2.onText("alice_9\r");
-        assertTrue(sink2.lastText(), sink2.lastText().contains("歡迎回來，Alice_9（第 2 次上站）"));
+
+        // 密碼正確但還在審核：只看到審核中訊息，進不了看板
+        FakeSink ps = new FakeSink();
+        BbsSession p = session(ps, "ip2");
+        p.onText(BbsTestSupport.loginKeys("alice_9"));
+        assertEquals(BbsSession.State.NICK, p.state());
+        assertTrue(ps.lastText(), ps.lastText().contains("帳號審核中，請等候管理員核准"));
+        assertNull(p.nickname());
+        assertEquals(0, store.account("alice_9").loginCount);
+
+        // 站長核准後才能登入
+        store.approveAccount("alice_9");
+        BbsSession q = session(new FakeSink(), "ip3");
+        q.onText(BbsTestSupport.loginKeys("ALICE_9"));
+        assertEquals(BbsSession.State.BOARDS, q.state());
+        assertEquals("Alice_9", q.nickname());
+        assertEquals(1, store.account("alice_9").loginCount);
     }
 
     @Test
-    public void registrationConfirmWithYAndBlankNicknameDefaultsToId() {
+    public void registrationPasswordIsValidatedAndMustBeConfirmed() {
         FakeSink sink = new FakeSink();
         BbsSession s = session(sink, "ip");
-        s.onText("new\rBob\r\r");
+        s.onText("new\rFrank\r\r");
+        assertEquals(BbsSession.State.REG_PASSWORD, s.state());
+        s.onText("\r");
+        assertEquals(BbsSession.State.REG_PASSWORD, s.state());
+        assertTrue(sink.lastText(), sink.lastText().contains("密碼至少 8 個字元"));
+        s.onText("short7!\r");
+        assertEquals(BbsSession.State.REG_PASSWORD, s.state());
+        assertTrue(sink.lastText(), sink.lastText().contains("密碼至少 8 個字元"));
+        s.onText("        \r");
+        assertEquals(BbsSession.State.REG_PASSWORD, s.state());
+        assertTrue(sink.lastText(), sink.lastText().contains("✖"));
+        s.onText("FRANK\r");
+        s.onText("frankfrank\r");
+        assertEquals(BbsSession.State.REG_PASSWORD2, s.state());
+        s.onText("frankfranX\r"); // 兩次不一致 → 回到設定密碼
+        assertEquals(BbsSession.State.REG_PASSWORD, s.state());
+        assertTrue(sink.lastText(), sink.lastText().contains("兩次輸入的密碼不一致"));
+        assertNull(store.account("frank"));
+        s.onText("abcdefgh\rabcdefgh\r");
         assertEquals(BbsSession.State.REG_CONFIRM, s.state());
-        assertTrue(sink.lastText(), sink.lastText().contains("暱稱：Bob"));
-        s.onText("x"); // 其他鍵不動作
-        assertEquals(BbsSession.State.REG_CONFIRM, s.state());
-        s.onText("Y");
+    }
+
+    @Test
+    public void passwordIsMaskedWhileTyping() {
+        FakeSink sink = new FakeSink();
+        BbsSession s = session(sink, "ip");
+        s.onText("new\rGina\r\rsecretpw");
+        String text = sink.lastText();
+        assertTrue(text, text.contains("********"));
+        assertFalse(text, text.contains("secretpw"));
+        assertFalse(sink.last().contains("secretpw"));
+        s.onText("\r");
+        s.onText("secretpw");
+        assertFalse(sink.lastText().contains("secretpw"));
+        BbsSession l = session(sink, "ip9");
+        l.onText("Ming\rsecretpw");
+        assertFalse(sink.last().contains("secretpw"));
+        assertTrue(sink.lastText(), sink.lastText().contains("密碼：********"));
+    }
+
+    @Test
+    public void wrongPasswordIsRejectedAndRepeatedFailuresLockOutTheSource() {
+        FakeSink sink = new FakeSink();
+        BbsSession s = session(sink, "ip");
+        s.onText("ming\r");
+        assertEquals(BbsSession.State.LOGIN_PASSWORD, s.state());
+        for (int i = 0; i < BbsStore.LOGIN_FAIL_MAX; i++) {
+            s.onText("wrong-password\r");
+            assertEquals(BbsSession.State.LOGIN_PASSWORD, s.state());
+            assertTrue(sink.lastText(), sink.lastText().contains("帳號或密碼錯誤"));
+        }
+        assertNull(s.nickname());
+        // 鎖定中連正確密碼也不接受
+        s.onText(PWK);
+        assertEquals(BbsSession.State.LOGIN_PASSWORD, s.state());
+        assertTrue(sink.lastText(), sink.lastText().contains("登入失敗次數過多"));
+        s.onText("\u001b");
+        s.onText("ming\r");
+        assertEquals(BbsSession.State.NICK, s.state());
+        assertTrue(sink.lastText(), sink.lastText().contains("登入失敗次數過多"));
+        clock.advance(BbsStore.LOGIN_FAIL_WINDOW_MS + 1000);
+        s.onText(BbsTestSupport.loginKeys("ming"));
         assertEquals(BbsSession.State.BOARDS, s.state());
-        assertEquals("Bob", store.account("bob").nickname);
-        assertEquals("Bob", s.nickname());
+    }
+
+    @Test
+    public void legacyAccountWithoutPasswordCannotLogin() throws Exception {
+        java.nio.file.Path dir = tmp.newFolder("legacy").toPath();
+        java.nio.file.Files.write(dir.resolve("accounts.json"),
+                "[{\"id\":\"Old\",\"nickname\":\"老朋友\",\"createdAt\":1,\"loginCount\":3}]"
+                        .getBytes(StandardCharsets.UTF_8));
+        BbsStore legacy = new BbsStore(dir, clock::get);
+        FakeSink sink = new FakeSink();
+        BbsSession s = new BbsSession(legacy, () -> 1, auth, "ip", sink, clock::get);
+        s.start();
+        s.onText(BbsTestSupport.loginKeys("old"));
+        assertEquals(BbsSession.State.NICK, s.state());
+        assertTrue(sink.lastText(), sink.lastText().contains("尚未設定密碼"));
+        assertEquals(3, legacy.account("old").loginCount);
+    }
+
+    @Test
+    public void adminLoginStillUsesOnlyTheAdminPasswordWithoutApproval() {
+        FakeSink sink = new FakeSink();
+        BbsSession s = session(sink, "ip");
+        s.onText("admin\rs3cret\r");
+        assertEquals(BbsSession.State.BOARDS, s.state());
+        assertTrue(sink.lastText(), sink.lastText().contains("站長登入成功"));
     }
 
     @Test
@@ -217,7 +322,9 @@ public class BbsSessionTest {
         assertEquals(BbsSession.State.NICK, s.state());
         s.onText("new\rCarol\r\r\u001b");
         assertEquals(BbsSession.State.NICK, s.state());
-        s.onText("new\rCarol\r\rn");
+        s.onText("new\rCarol\r\r" + PWK + "\u001b");
+        assertEquals(BbsSession.State.NICK, s.state());
+        s.onText("new\rCarol\r\r" + PWK + PWK + "n");
         assertEquals(BbsSession.State.NICK, s.state());
         assertNull(store.account("carol"));
         assertEquals(4, store.accountCount());
@@ -237,6 +344,8 @@ public class BbsSessionTest {
         assertEquals(BbsSession.State.REG_NICK, s.state());
         assertTrue(sink.lastText(), sink.lastText().contains("保留給站方"));
         s.onText("一二三四五六七八\r"); // 超過 12 格的字會被輸入框擋掉
+        assertEquals(BbsSession.State.REG_PASSWORD, s.state());
+        s.onText(PWK + PWK);
         assertEquals(BbsSession.State.REG_CONFIRM, s.state());
         s.onText("y");
         assertEquals("一二三四五六", store.account("dave").nickname);
@@ -246,7 +355,10 @@ public class BbsSessionTest {
     public void accountsRegisteredAreAuthorsOfPostsAndPushes() throws Exception {
         FakeSink sink = new FakeSink();
         BbsSession s = session(sink, "ip");
-        s.onText("new\rErin\r\r\r\r"); // 註冊 → 進 Talk
+        s.onText("new\rErin\r\r" + PWK + PWK + "\r"); // 註冊（待審核）
+        assertEquals(BbsSession.State.NICK, s.state());
+        store.approveAccount("Erin");
+        s.onText(BbsTestSupport.loginKeys("Erin") + "\r\r"); // 登入 → 進 Talk
         assertEquals(BbsSession.State.POSTS, s.state());
         s.onText(CTRL_P + "標題\r內容" + CTRL_X);
         assertEquals("Erin", store.posts("Talk").get(0).author);
@@ -380,7 +492,7 @@ public class BbsSessionTest {
         assertTrue(sink.lastText().contains("請輸入代號，或以 guest 參觀，或以 new 註冊："));
         assertFalse(sink.lastText().contains("站長密碼驗證"));
         // 回到暱稱畫面後輸入的是暱稱，不是上次未送出的密碼
-        s.onText("Visitor\r");
+        s.onText(BbsTestSupport.loginKeys("Visitor"));
         assertEquals("Visitor", s.nickname());
         assertFalse(s.isAdmin());
     }
@@ -389,7 +501,7 @@ public class BbsSessionTest {
     public void postReadPushBooArrowAndReply() {
         FakeSink sink = new FakeSink();
         BbsSession s = session(sink, "ip");
-        s.onText("Ming\r");
+        s.onText(BbsTestSupport.loginKeys("Ming"));
         s.onText("\r"); // 進 Talk
         assertEquals(BbsSession.State.POSTS, s.state());
         assertTrue(sink.lastText().contains("本看板目前還沒有文章"));
@@ -469,7 +581,7 @@ public class BbsSessionTest {
         store.addPost("Dev", "b", "第二篇", "內容", "x2");
         FakeSink guestSink = new FakeSink();
         BbsSession guest = session(guestSink, "g");
-        guest.onText("Visitor\r" + DOWN + "\r");
+        guest.onText(BbsTestSupport.loginKeys("Visitor") + DOWN + "\r");
         assertEquals(BbsSession.State.POSTS, guest.state());
         guest.onText("d");
         guest.onText("t");
@@ -594,7 +706,7 @@ public class BbsSessionTest {
     public void guestCannotDeleteOrMoveBoards() throws Exception {
         FakeSink sink = new FakeSink();
         BbsSession s = session(sink, "g");
-        s.onText("Visitor\r");
+        s.onText(BbsTestSupport.loginKeys("Visitor"));
         s.onText(DOWN);
         s.onText("d");
         assertEquals(BbsSession.State.BOARDS, s.state());
@@ -610,15 +722,15 @@ public class BbsSessionTest {
         store.addPost("Dev", "a", "第一篇", "內容", "x1");
         FakeSink guestSink = new FakeSink();
         BbsSession guest = session(guestSink, "g");
-        guest.onText("Visitor\r" + DOWN + "\r");
+        guest.onText(BbsTestSupport.loginKeys("Visitor") + DOWN + "\r");
         assertEquals(BbsSession.State.POSTS, guest.state());
         FakeSink readerSink = new FakeSink();
         BbsSession reader = session(readerSink, "r");
-        reader.onText("Tester\r" + DOWN + "\r\r");
+        reader.onText(BbsTestSupport.loginKeys("Tester") + DOWN + "\r\r");
         assertEquals(BbsSession.State.READ, reader.state());
         FakeSink writerSink = new FakeSink();
         BbsSession writer = session(writerSink, "w");
-        writer.onText("Author\r" + DOWN + "\r");
+        writer.onText(BbsTestSupport.loginKeys("Author") + DOWN + "\r");
         writer.onText(CTRL_P + "標題\r內容");
         assertEquals(BbsSession.State.BODY, writer.state());
 
@@ -649,7 +761,7 @@ public class BbsSessionTest {
         BbsSession a = adminSession(sink, "a");
         FakeSink guestSink = new FakeSink();
         BbsSession guest = session(guestSink, "g");
-        guest.onText("Visitor\r" + DOWN);
+        guest.onText(BbsTestSupport.loginKeys("Visitor") + DOWN);
         a.onText(DOWN + "dy");
         assertEquals(Arrays.asList("Talk", "Body", "Test"), names(store));
         guest.onText(DOWN);
@@ -669,7 +781,7 @@ public class BbsSessionTest {
     public void leavingClosesConnectionWithGoodbye() {
         FakeSink sink = new FakeSink();
         BbsSession s = session(sink, "ip");
-        s.onText("Ming\r" + LEFT);
+        s.onText(BbsTestSupport.loginKeys("Ming") + LEFT);
         assertTrue(sink.lastText().contains("確定要離開"));
         s.onText("n");
         assertEquals(BbsSession.State.BOARDS, s.state());
@@ -685,7 +797,7 @@ public class BbsSessionTest {
     public void binaryFramesSplitInsideUtf8CharsAreJoined() {
         FakeSink sink = new FakeSink();
         BbsSession s = session(sink, "ip");
-        byte[] all = "Tester\r".getBytes(StandardCharsets.UTF_8);
+        byte[] all = BbsTestSupport.loginKeys("Tester").getBytes(StandardCharsets.UTF_8);
         s.onBytes(Arrays.copyOfRange(all, 0, 4));
         s.onBytes(Arrays.copyOfRange(all, 4, all.length));
         assertEquals("Tester", s.nickname());
@@ -714,7 +826,7 @@ public class BbsSessionTest {
         }
         FakeSink sink = new FakeSink();
         BbsSession s = session(sink, "ip");
-        s.onText("Ming\r\r\r");
+        s.onText(BbsTestSupport.loginKeys("Ming") + "\r\r");
         // rows() 遇到超過 80 格會丟 AssertionError；每個畫面都還原一次
         for (String frame : sink.frames) {
             BbsTestSupport.rows(frame);

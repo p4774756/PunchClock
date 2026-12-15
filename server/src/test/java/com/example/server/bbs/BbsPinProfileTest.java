@@ -33,7 +33,7 @@ public class BbsPinProfileTest {
     @Before
     public void setUp() throws Exception {
         store = new BbsStore(tmp.newFolder("bbs").toPath(), clock::get);
-        store.registerAccount("Ming", "小明", "setup");
+        BbsTestSupport.seed(store, "Ming", "小明");
     }
 
     private BbsSession session(FakeSink sink, String login) {
@@ -91,7 +91,7 @@ public class BbsPinProfileTest {
     public void normalUserCannotPin() throws Exception {
         store.addPost("Talk", "Ming", "文", "a", "1");
         FakeSink sink = new FakeSink();
-        BbsSession s = session(sink, "Ming\r\r");
+        BbsSession s = session(sink, BbsTestSupport.loginKeys("Ming") + "\r");
         s.onText("t\r");
         s.onText("t");
         assertFalse(store.post("Talk", 1).pinned);
@@ -115,7 +115,7 @@ public class BbsPinProfileTest {
     @Test
     public void profileUpdatesNicknameAndSignatureAppendedToPosts() throws Exception {
         FakeSink sink = new FakeSink();
-        BbsSession s = session(sink, "Ming\r");
+        BbsSession s = session(sink, BbsTestSupport.loginKeys("Ming"));
         assertTrue(sink.lastText(), sink.lastText().contains("[u]個人設定"));
         s.onText("u");
         assertEquals(BbsSession.State.PROFILE_NICK, s.state());
@@ -159,7 +159,7 @@ public class BbsPinProfileTest {
     @Test
     public void profileRejectsReservedNicknameAndEscCancels() throws Exception {
         FakeSink sink = new FakeSink();
-        BbsSession s = session(sink, "Ming\r");
+        BbsSession s = session(sink, BbsTestSupport.loginKeys("Ming"));
         s.onText("u\u0008\u0008站長\r");
         assertEquals(BbsSession.State.PROFILE_NICK, s.state());
         assertTrue(sink.lastText().contains("保留給站方"));

@@ -39,8 +39,8 @@ public class BbsSysopTest {
         store = new BbsStore(tmp.newFolder("bbs").toPath(), clock::get);
         auth = new FakeAuth("s3cret");
         registry = new BbsOnline();
-        store.registerAccount("Ming", "小明", "setup");
-        store.registerAccount("Visitor", "", "setup");
+        BbsTestSupport.seed(store, "Ming", "小明");
+        BbsTestSupport.seed(store, "Visitor", "");
     }
 
     private BbsSession session(FakeSink sink, String source) {
@@ -58,7 +58,7 @@ public class BbsSysopTest {
 
     private BbsSession user(FakeSink sink, String id) {
         BbsSession s = session(sink, "ip-" + id);
-        s.onText(id + "\r");
+        s.onText(BbsTestSupport.loginKeys(id));
         assertEquals(BbsSession.State.BOARDS, s.state());
         return s;
     }
@@ -81,7 +81,7 @@ public class BbsSysopTest {
         BbsSession s = session(sink, "ip");
         assertTrue(sink.lastText(), sink.lastText().contains("★ 歡迎光臨 茶水間 BBS ★"));
         assertFalse(sink.lastText().contains("像素小站"));
-        s.onText("ming\r");
+        s.onText(BbsTestSupport.loginKeys("ming"));
         assertTrue(sink.lastText(), sink.lastRows()[0].contains("茶水間 BBS"));
     }
 
@@ -99,7 +99,7 @@ public class BbsSysopTest {
         String text = String.join("\n", rows);
         assertTrue(text, rows[0].contains("【帳號名單】"));
         assertTrue(text, text.contains("帳 號") && text.contains("最後上站") && text.contains("狀態"));
-        assertTrue(text, text.contains("(b)停權／解封") && text.contains("(d)刪除帳號"));
+        assertTrue(text, text.contains("(b)停權／解封") && text.contains("(d)刪除"));
         String mingRow = null;
         for (String r : rows) {
             if (r.contains("Ming")) {
@@ -157,7 +157,7 @@ public class BbsSysopTest {
         int before = store.account("ming").loginCount;
         FakeSink again = new FakeSink();
         BbsSession retry = session(again, "ip");
-        retry.onText("ming\r");
+        retry.onText(BbsTestSupport.loginKeys("ming"));
         assertEquals(BbsSession.State.NICK, retry.state());
         assertTrue(again.lastText(), again.lastText().contains(BbsSession.BANNED_HINT));
         assertEquals("停權登入不累計", before, store.account("ming").loginCount);
@@ -473,7 +473,7 @@ public class BbsSysopTest {
         FakeSink welcome = new FakeSink();
         BbsSession m = session(welcome, "ip-m");
         assertTrue(welcome.lastText(), welcome.lastText().contains("看板 3 個　文章 0 篇"));
-        m.onText("Ming\r");
+        m.onText(BbsTestSupport.loginKeys("Ming"));
         String text = welcome.lastText();
         assertFalse(text, text.contains("Dev"));
         assertFalse(text, text.contains("工程師"));

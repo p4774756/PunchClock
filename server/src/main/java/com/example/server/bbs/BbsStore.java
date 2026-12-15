@@ -14,6 +14,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.Base64;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -55,6 +61,15 @@ public final class BbsStore {
     public static final int BOARDS_MAX = 40;
     public static final int ACCOUNTS_MAX = 5000;
     public static final int REGISTER_DAILY_MAX = 10;
+    /** 帳號密碼長度（註冊時要設定密碼、再輸入一次確認）。 */
+    public static final int PASSWORD_MIN = 8;
+    public static final int PASSWORD_MAX = 64;
+    /** 密碼登入失敗：同一連線來源在 {@link #LOGIN_FAIL_WINDOW_MS} 內失敗 {@link #LOGIN_FAIL_MAX} 次就暫時鎖定。 */
+    public static final int LOGIN_FAIL_MAX = 5;
+    public static final long LOGIN_FAIL_WINDOW_MS = 10L * 60L * 1000L;
+    static final int PBKDF2_ITERATIONS = 120_000;
+    static final String STATUS_PENDING = "pending";
+    private static final SecureRandom RANDOM = new SecureRandom();
     static final String[] RESERVED_IDS = {"new", "guest", "admin", "sysop", "站長"};
     public static final long POST_GAP_MS = 30_000L;
     public static final long PUSH_GAP_MS = 5_000L;
@@ -107,7 +122,7 @@ public final class BbsStore {
         }
     }
 
-    /** 免密碼帳號（#1721）。 */
+    /** BBS 帳號（#1721；新帳號要設密碼並等站長核准）。 */
     public static final class Account {
         public String id;
         public String canonicalId;
@@ -119,6 +134,15 @@ public final class BbsStore {
         public boolean banned;
         /** 簽名檔（#1776），最多 {@link #SIGNATURE_MAX_LINES} 行；舊資料沒有這欄時為 null。 */
         public String signature;
+        /** 密碼雜湊（PBKDF2，格式 {@code pbkdf2-sha256$次數$salt$hash}）；舊的免密碼帳號為 null，無法登入。 */
+        public String passwordHash;
+        /** 審核狀態：{@code "pending"} 待站長核准、不能登入；null 表示已核准（站長與舊資料都視為已核准）。 */
+        public String status;
+
+        /** 還在等站長核准。 */
+        public boolean isPending() {
+            return STATUS_PENDING.equals(status);
+        }
 
         Account copy() {
             Account a = new Account();
@@ -130,6 +154,8 @@ public final class BbsStore {
             a.loginCount = loginCount;
             a.banned = banned;
             a.signature = signature;
+            a.passwordHash = passwordHash;
+            a.status = status;
             return a;
         }
     }
@@ -210,6 +236,7 @@ public final class BbsStore {
     private final Map<String, Deque<Long>> postLog = new HashMap<>();
     private final Map<String, Deque<Long>> pushLog = new HashMap<>();
     private final Map<String, Deque<Long>> registerLog = new HashMap<>();
+    private final Map<String, Deque<Long>> loginFailLog = new HashMap<>();
     private final Map<String, Account> accounts = new LinkedHashMap<>();
     private final Site site = new Site();
     /** 已讀紀錄（#1775）：讀者（帳號 canonical 代號，站長為 {@code @sysop}）→ 看板 → 已讀文章編號。 */
@@ -387,11 +414,40 @@ public final class BbsStore {
         return accounts.size();
     }
 
-    /** 註冊並視為第 1 次上站。暱稱空白時同帳號代號。 */
-    public synchronized Account registerAccount(String id, String nickname, String source) throws BbsException {
+    /** 檢查密碼與確認欄；可用回傳 null，否則回傳要顯示的錯誤訊息。 */
+    public static String checkPassword(String id, String password, String confirm) {
+        String pw = password == null ? "" : password;
+        if (pw.length() < PASSWORD_MIN) {
+            return "密碼至少 " + PASSWORD_MIN + " 個字元";
+        }
+        if (pw.length() > PASSWORD_MAX) {
+            return "密碼最多 " + PASSWORD_MAX + " 個字元";
+        }
+        if (pw.trim().isEmpty()) {
+            return "密碼不可全是空白";
+        }
+        if (id != null && pw.equalsIgnoreCase(id.trim())) {
+            return "密碼不可與帳號代號相同";
+        }
+        if (confirm != null && !pw.equals(confirm)) {
+            return "兩次輸入的密碼不一致";
+        }
+        return null;
+    }
+
+    /**
+     * 註冊新帳號：密碼以 PBKDF2 雜湊存檔，帳號為「待審核」狀態，站長核准前不能登入、發文或推文。
+     * 暱稱空白時同帳號代號。
+     */
+    public synchronized Account registerAccount(String id, String nickname, String password, String source)
+            throws BbsException {
         String bad = checkAccountId(id);
         if (bad != null) {
             throw new BbsException(bad);
+        }
+        String badPw = checkPassword(id, password, null);
+        if (badPw != null) {
+            throw new BbsException(badPw);
         }
         if (accounts.size() >= ACCOUNTS_MAX) {
             throw new BbsException("帳號數已達上限，暫時無法註冊");
@@ -405,8 +461,10 @@ public final class BbsStore {
         a.canonicalId = canonical(t);
         a.nickname = nick.isEmpty() ? t : nick;
         a.createdAt = now;
-        a.lastLoginAt = now;
-        a.loginCount = 1;
+        a.lastLoginAt = 0L;
+        a.loginCount = 0;
+        a.passwordHash = hashPassword(password);
+        a.status = STATUS_PENDING;
         accounts.put(a.canonicalId, a);
         try {
             saveAccounts();
@@ -418,7 +476,158 @@ public final class BbsStore {
         return a.copy();
     }
 
-    /** 免密碼登入：帳號存在就累計上站次數並回傳最新資料，不存在回傳 null；被停權的帳號不記錄、原樣回傳。 */
+    /** 站長核准待審核帳號。 */
+    public synchronized Account approveAccount(String id) throws BbsException {
+        Account a = accounts.get(canonical(id));
+        if (a == null) {
+            throw new BbsException("帳號不存在");
+        }
+        if (!a.isPending()) {
+            throw new BbsException("此帳號不是待審核狀態");
+        }
+        a.status = null;
+        try {
+            saveAccounts();
+        } catch (BbsException e) {
+            a.status = STATUS_PENDING;
+            throw e;
+        }
+        return a.copy();
+    }
+
+    /** 站長拒絕待審核帳號：直接刪除該帳號（代號之後可重新註冊）。 */
+    public synchronized void rejectAccount(String id) throws BbsException {
+        Account a = accounts.get(canonical(id));
+        if (a == null) {
+            throw new BbsException("帳號不存在");
+        }
+        if (!a.isPending()) {
+            throw new BbsException("此帳號不是待審核狀態");
+        }
+        deleteAccount(id);
+    }
+
+    /** 待審核帳號數。 */
+    public synchronized int pendingCount() {
+        int n = 0;
+        for (Account a : accounts.values()) {
+            if (a.isPending()) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** 密碼登入的結果。 */
+    public enum LoginStatus { OK, BAD_CREDENTIALS, NO_PASSWORD, PENDING, BANNED, LOCKED }
+
+    /** 密碼登入結果；{@code OK} 時帶最新帳號資料，{@code LOCKED} 時帶還要等幾秒。 */
+    public static final class LoginResult {
+        public final LoginStatus status;
+        public final Account account;
+        public final int lockedSeconds;
+
+        LoginResult(LoginStatus status, Account account, int lockedSeconds) {
+            this.status = status;
+            this.account = account;
+            this.lockedSeconds = lockedSeconds;
+        }
+    }
+
+    /** 同一連線來源因密碼失敗被鎖定時，還要等幾秒；沒鎖定回傳 0。 */
+    public synchronized int loginLockedSeconds(String source) {
+        Deque<Long> log = loginFailLog.get(source == null ? "" : source);
+        if (log == null) {
+            return 0;
+        }
+        long now = clock.getAsLong();
+        while (!log.isEmpty() && now - log.peekFirst() >= LOGIN_FAIL_WINDOW_MS) {
+            log.pollFirst();
+        }
+        if (log.size() < LOGIN_FAIL_MAX) {
+            return 0;
+        }
+        long waitMs = LOGIN_FAIL_WINDOW_MS - (now - log.peekFirst());
+        return (int) Math.max(1L, (waitMs + 999L) / 1000L);
+    }
+
+    /**
+     * 帳號＋密碼登入。密碼正確才會揭露「審核中」「停權」狀態；密碼錯誤累計失敗次數，太多次暫時鎖定。
+     * 只有核准、未停權的帳號才累計上站次數。舊的免密碼帳號（沒有密碼雜湊）一律不能登入。
+     */
+    public synchronized LoginResult login(String id, String password, String source) {
+        int wait = loginLockedSeconds(source);
+        if (wait > 0) {
+            return new LoginResult(LoginStatus.LOCKED, null, wait);
+        }
+        Account a = accounts.get(canonical(id));
+        if (a == null) {
+            recordLoginFailure(source);
+            return new LoginResult(LoginStatus.BAD_CREDENTIALS, null, 0);
+        }
+        if (a.passwordHash == null || a.passwordHash.isEmpty()) {
+            return new LoginResult(LoginStatus.NO_PASSWORD, null, 0);
+        }
+        if (!verifyPassword(password, a.passwordHash)) {
+            recordLoginFailure(source);
+            return new LoginResult(LoginStatus.BAD_CREDENTIALS, null, loginLockedSeconds(source));
+        }
+        clearLoginFailures(source);
+        if (a.isPending()) {
+            return new LoginResult(LoginStatus.PENDING, a.copy(), 0);
+        }
+        if (a.banned) {
+            return new LoginResult(LoginStatus.BANNED, a.copy(), 0);
+        }
+        return new LoginResult(LoginStatus.OK, recordLogin(id), 0);
+    }
+
+    private void recordLoginFailure(String source) {
+        loginFailLog.computeIfAbsent(source == null ? "" : source, k -> new ArrayDeque<>()).addLast(clock.getAsLong());
+    }
+
+    private void clearLoginFailures(String source) {
+        loginFailLog.remove(source == null ? "" : source);
+    }
+
+    static String hashPassword(String password) {
+        byte[] salt = new byte[16];
+        RANDOM.nextBytes(salt);
+        byte[] hash = pbkdf2(password, salt, PBKDF2_ITERATIONS);
+        return "pbkdf2-sha256$" + PBKDF2_ITERATIONS + "$" + Base64.getEncoder().encodeToString(salt) + "$"
+                + Base64.getEncoder().encodeToString(hash);
+    }
+
+    static boolean verifyPassword(String password, String stored) {
+        if (password == null || stored == null) {
+            return false;
+        }
+        String[] parts = stored.split("\\$");
+        if (parts.length != 4 || !"pbkdf2-sha256".equals(parts[0])) {
+            return false;
+        }
+        try {
+            int iterations = Integer.parseInt(parts[1]);
+            byte[] salt = Base64.getDecoder().decode(parts[2]);
+            byte[] expected = Base64.getDecoder().decode(parts[3]);
+            return MessageDigest.isEqual(expected, pbkdf2(password, salt, iterations));
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static byte[] pbkdf2(String password, byte[] salt, int iterations) {
+        PBEKeySpec spec = new PBEKeySpec(password.toCharArray(), salt, iterations, 256);
+        try {
+            return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("PBKDF2 不可用", e);
+        } finally {
+            spec.clearPassword();
+        }
+    }
+
+    /** 累計上站次數並回傳最新資料（密碼驗證由 {@link #login} 負責），不存在回傳 null；被停權的帳號不記錄、原樣回傳。 */
     public synchronized Account recordLogin(String id) {
         Account a = accounts.get(canonical(id));
         if (a == null) {

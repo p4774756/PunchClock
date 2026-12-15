@@ -29,14 +29,14 @@ public class BbsReplyEditTest {
     @Before
     public void setUp() throws Exception {
         store = new BbsStore(tmp.newFolder("bbs").toPath(), clock::get);
-        store.registerAccount("Ming", "小明", "setup");
-        store.registerAccount("Hua", "小華", "setup");
+        BbsTestSupport.seed(store, "Ming", "小明");
+        BbsTestSupport.seed(store, "Hua", "小華");
     }
 
     private BbsSession login(FakeSink sink, String id) {
         BbsSession s = new BbsSession(store, () -> 1, new FakeAuth("pw"), "ip-" + id, sink, clock::get);
         s.start();
-        s.onText(id + "\r");
+        s.onText(BbsTestSupport.loginKeys(id));
         return s;
     }
 
