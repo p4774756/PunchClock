@@ -112,9 +112,9 @@ public class Issue1903Test {
         assertTrue(chk.text(), chk.ok());
         assertTrue(svc.applyPatch(c, patch).ok());
         assertArrayEquals(bin, Files.readAllBytes(c.resolve("bin.dat")));
-        assertEquals("n\n", new String(Files.readAllBytes(c.resolve("new file.txt")), StandardCharsets.UTF_8));
-        assertEquals("s", new String(Files.readAllBytes(c.resolve("sub/s.txt")), StandardCharsets.UTF_8));
-        assertEquals("hi2\n", new String(Files.readAllBytes(c.resolve("t.txt")), StandardCharsets.UTF_8));
+        assertEquals("n\n", text(c.resolve("new file.txt")));
+        assertEquals("s", text(c.resolve("sub/s.txt")));
+        assertEquals("hi2\n", text(c.resolve("t.txt")));
     }
 
     @Test
@@ -303,6 +303,11 @@ public class Issue1903Test {
         } catch (java.io.IOException expected) {
             // ok
         }
+    }
+
+    /** 讀文字檔，Windows 上 autocrlf 可能把換行變成 CRLF，統一成 LF 再比。 */
+    static String text(Path p) throws Exception {
+        return new String(Files.readAllBytes(p), StandardCharsets.UTF_8).replace("\r\n", "\n");
     }
 
     static String which(String name) {
