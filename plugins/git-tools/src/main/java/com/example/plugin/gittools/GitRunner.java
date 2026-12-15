@@ -49,7 +49,7 @@ public final class GitRunner {
     private static final Set<String> ALLOWED = new HashSet<>(Arrays.asList(
             "status", "rev-parse", "fetch", "pull", "stash", "diff", "format-patch", "apply", "log", "branch",
             "version", "switch", "checkout", "check-ref-format", "add", "commit", "push", "config", "rev-list",
-            "remote", "reflog", "gc"));
+            "remote", "reflog", "gc", "ls-files"));
     /** 作者設定只允許讀寫這兩個鍵（#1570）。 */
     static final Set<String> AUTHOR_KEYS = new HashSet<>(Arrays.asList("user.name", "user.email"));
     private static final Set<String> FORBIDDEN_FLAGS = new HashSet<>(Arrays.asList(
@@ -78,6 +78,8 @@ public final class GitRunner {
 
     private final String gitExecutable;
     private final long timeoutSeconds;
+    /** 只有預設的 "git" 會自動尋找其他位置；測試指定的替代程式不會。 */
+    private final boolean autoLocate;
 
     public GitRunner() {
         this("git");
@@ -90,6 +92,7 @@ public final class GitRunner {
     /** 測試用：可縮短逾時（秒）。 */
     GitRunner(String gitExecutable, long timeoutSeconds) {
         this.gitExecutable = gitExecutable;
+        this.autoLocate = "git".equals(gitExecutable);
         this.timeoutSeconds = Math.max(1, timeoutSeconds);
     }
 
@@ -138,6 +141,12 @@ public final class GitRunner {
                 if (!args.equals(Arrays.asList("gc", "--prune=now"))
                         && !args.equals(Arrays.asList("gc", "--prune=now", "--aggressive"))) {
                     throw new IllegalArgumentException("不允許的 gc 參數");
+                }
+                break;
+            case "ls-files":
+                // 匯出未追蹤檔時列出未追蹤檔（只讀，#1903）
+                if (!args.equals(Arrays.asList("ls-files", "--others", "--exclude-standard", "-z"))) {
+                    throw new IllegalArgumentException("不允許的 ls-files 參數");
                 }
                 break;
             case "rev-list":
@@ -195,6 +204,10 @@ public final class GitRunner {
 
     /** add 只允許 {@code add -- <檔案…>}（#1570：只加勾選的檔案）。 */
     private static void checkAddArgs(List<String> args) {
+        // add -N -- <檔案>：只在暫存索引副本上使用（匯出未追蹤檔，#1903）
+        if (args.size() >= 4 && args.get(1).equals("-N") && args.get(2).equals("--")) {
+            return;
+        }
         if (args.size() < 3 || !args.get(1).equals("--")) {
             throw new IllegalArgumentException("add 只能指定檔案：git add -- <檔案>");
         }
@@ -337,11 +350,53 @@ public final class GitRunner {
 
     /** 跟 {@link #run} 一樣，但逾時改成 seconds 秒（gc 這類可能很久的指令用，#1893）。 */
     public Result runWithTimeout(Path dir, long seconds, String... args) {
+        return runEnv(dir, seconds, null, args);
+    }
+
+    /**
+     * 跟 {@link #runWithTimeout} 一樣，但額外套用 env（例如 GIT_INDEX_FILE 指向暫存的索引副本，#1903）。
+     * 找不到 git 執行檔時，自動改用找到的 git（#1903）。
+     */
+    Result runEnv(Path dir, long seconds, java.util.Map<String, String> env, String... args) {
         final long timeoutSeconds = Math.max(1, seconds);
         List<String> list = new ArrayList<>(Arrays.asList(args));
         check(list);
+        String exe = autoLocate ? GitLocator.current() : gitExecutable;
+        try {
+            return start(exe, dir, timeoutSeconds, env, list);
+        } catch (IOException first) {
+            if (autoLocate) {
+                String alt = GitLocator.fallbackAfterFailure(exe);
+                if (alt != null) {
+                    try {
+                        return start(alt, dir, timeoutSeconds, env, list);
+                    } catch (IOException second) {
+                        return notFound(second);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        return new Result(-1, "", "已中斷");
+                    }
+                }
+                return notFound(first);
+            }
+            return new Result(-1, "", "找不到或無法執行 git：" + first.getMessage());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new Result(-1, "", "已中斷");
+        }
+    }
+
+    private static Result notFound(IOException e) {
+        return new Result(NOT_FOUND_EXIT, "", GitLocator.NOT_FOUND_MESSAGE + "（" + e.getMessage() + "）");
+    }
+
+    /** 找不到 git 執行檔時的結束代碼。 */
+    public static final int NOT_FOUND_EXIT = -2;
+
+    private static Result start(String exe, Path dir, long timeoutSeconds, java.util.Map<String, String> env,
+                                List<String> list) throws IOException, InterruptedException {
         List<String> cmd = new ArrayList<>();
-        cmd.add(gitExecutable);
+        cmd.add(exe);
         cmd.add("-c");
         cmd.add("core.quotepath=false");
         cmd.addAll(list);
@@ -352,28 +407,24 @@ public final class GitRunner {
         pb.environment().put("GIT_TERMINAL_PROMPT", "0");
         pb.environment().put("LC_ALL", "C.UTF-8");
         pb.environment().put("GIT_PAGER", "cat");
-        try {
-            Process p = pb.start();
-            p.getOutputStream().close();
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            ByteArrayOutputStream err = new ByteArrayOutputStream();
-            java.util.function.Consumer<String> progress = PROGRESS.get();
-            Thread t1 = pump(p.getInputStream(), out, progress);
-            Thread t2 = pump(p.getErrorStream(), err, progress);
-            if (!p.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
-                p.destroyForcibly();
-                return new Result(-1, "", "git 執行逾時（" + timeoutSeconds + " 秒），已中止");
-            }
-            t1.join(2000);
-            t2.join(2000);
-            return new Result(p.exitValue(), new String(out.toByteArray(), StandardCharsets.UTF_8),
-                    new String(err.toByteArray(), StandardCharsets.UTF_8));
-        } catch (IOException e) {
-            return new Result(-1, "", "找不到或無法執行 git：" + e.getMessage());
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return new Result(-1, "", "已中斷");
+        if (env != null) {
+            pb.environment().putAll(env);
         }
+        Process p = pb.start();
+        p.getOutputStream().close();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        java.util.function.Consumer<String> progress = PROGRESS.get();
+        Thread t1 = pump(p.getInputStream(), out, progress);
+        Thread t2 = pump(p.getErrorStream(), err, progress);
+        if (!p.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
+            p.destroyForcibly();
+            return new Result(-1, "", "git 執行逾時（" + timeoutSeconds + " 秒），已中止");
+        }
+        t1.join(2000);
+        t2.join(2000);
+        return new Result(p.exitValue(), new String(out.toByteArray(), StandardCharsets.UTF_8),
+                new String(err.toByteArray(), StandardCharsets.UTF_8));
     }
 
     private static Thread pump(InputStream in, ByteArrayOutputStream sink,

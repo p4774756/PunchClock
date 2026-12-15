@@ -50,6 +50,9 @@ public final class GitPanel extends JPanel {
     static final String PULL_LABEL = "pull";
     static final String OPEN_LABEL = "開啟資料夾";
     static final String EXPORT_WORK_LABEL = "匯出未提交變更";
+    static final String INCLUDE_UNTRACKED_LABEL = "包含未追蹤檔";
+    static final String GIT_PATH_LABEL = "Git 路徑…";
+    static final String INCLUDE_UNTRACKED_KEY = "patchIncludeUntracked";
     static final String EXPORT_COMMIT_LABEL = "匯出 commit";
     static final String APPLY_LABEL = "套用 patch…";
     static final String SWITCH_LABEL = "切換分支…";
@@ -124,6 +127,16 @@ public final class GitPanel extends JPanel {
     /** 每個專案的遠端分支清單快取；fetch／pull 之後清掉，重複打開「切換分支」不必再跑 git branch -r。 */
     private final java.util.Map<Path, java.util.List<GitBranch>> remoteCache = new java.util.concurrent.ConcurrentHashMap<>();
     private final GitToolsPrefs prefs;
+    private javax.swing.JCheckBox includeUntracked;
+    private CandyButton gitPathButton;
+
+    javax.swing.JCheckBox includeUntrackedForTest() {
+        return includeUntracked;
+    }
+
+    CandyButton gitPathButtonForTest() {
+        return gitPathButton;
+    }
     /** 左側專案清單與右側之間的可拖曳分隔線（#1569）。 */
     private final javax.swing.JSplitPane split;
     /** #1630 變更清單（上）與提交區（下）之間的上下分隔。 */
@@ -147,6 +160,7 @@ public final class GitPanel extends JPanel {
         this.git = git;
         this.asker = asker == null ? new GitBranchPicker.SwingAsker() : asker;
         this.prefs = prefs == null ? GitToolsPrefs.memory() : prefs;
+        GitLocator.setConfiguredPath(this.prefs.get(GitLocator.GIT_PATH_KEY, ""));
         Font main = UiFonts.chinesePlain(13);
         Font bold = UiFonts.chineseBold(13);
         setOpaque(false);
@@ -307,7 +321,11 @@ public final class GitPanel extends JPanel {
             topButtons.add(b);
         }
         topButtons.add(javax.swing.Box.createHorizontalStrut(4));
-        for (CandyButton b : new CandyButton[] {createBranch, switchBranch, deleteBranch, cleanup}) {
+        CandyButton gitPath = button(GIT_PATH_LABEL, CandyButton.Variant.SECONDARY, bold,
+                "指定 git 執行檔的位置；留空＝自動尋找（PATH 與常見安裝位置）");
+        gitPath.addActionListener(e -> editGitPath());
+        gitPathButton = gitPath;
+        for (CandyButton b : new CandyButton[] {createBranch, switchBranch, deleteBranch, cleanup, gitPath}) {
             Dimension d = b.getPreferredSize();
             b.setMinimumSize(d);
             b.setMaximumSize(d);
@@ -687,6 +705,15 @@ public final class GitPanel extends JPanel {
         JPanel row1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
         row1.setOpaque(false);
         row1.add(exportWork);
+        includeUntracked = new javax.swing.JCheckBox(INCLUDE_UNTRACKED_LABEL,
+                Boolean.parseBoolean(prefs.get(INCLUDE_UNTRACKED_KEY, "false")));
+        includeUntracked.setFont(main);
+        includeUntracked.setOpaque(false);
+        includeUntracked.setForeground(CandyTheme.INK);
+        includeUntracked.setToolTipText("勾選時，匯出的 patch 也包含未追蹤的新檔案（遵守 .gitignore）；不會動到暫存區");
+        includeUntracked.addActionListener(e -> prefs.put(INCLUDE_UNTRACKED_KEY,
+                Boolean.toString(includeUntracked.isSelected())));
+        row1.add(includeUntracked);
         row1.add(apply);
         JPanel row2 = new JPanel(new BorderLayout(4, 0));
         row2.setOpaque(false);
@@ -1335,13 +1362,59 @@ public final class GitPanel extends JPanel {
         if (dir == null) {
             return;
         }
-        backgroundBusy(() -> git.diffOfWorkingTree(dir), patch -> {
-            if (patch == null) {
-                appendLog("沒有未提交的變更可匯出（未追蹤的新檔案請先 git add -N 或加入暫存）");
+        final boolean withUntracked = includeUntracked != null && includeUntracked.isSelected();
+        backgroundBusy(() -> git.exportWorkingTree(dir, withUntracked), wp -> {
+            if (wp.patch == null) {
+                appendLog(withUntracked ? "沒有未提交的變更可匯出（也沒有未追蹤的新檔案）"
+                        : "沒有未提交的變更可匯出（未追蹤的新檔案可勾選「包含未追蹤檔」一起匯出）");
                 return;
             }
-            savePatch(dir, patch, "changes.patch");
+            if (withUntracked) {
+                appendLog("包含 " + wp.untracked + " 個未追蹤檔");
+            }
+            savePatch(dir, wp.patch, "changes.patch");
         });
+    }
+
+    /** 「Git 路徑…」：指定 git 執行檔，存在外掛設定（#1903）。 */
+    private void editGitPath() {
+        CandyTextField field = new CandyTextField(prefs.get(GitLocator.GIT_PATH_KEY, ""), 30);
+        JPanel form = gitPathForm(field);
+        Object[] options = {"確定", "取消"};
+        int r = JOptionPane.showOptionDialog(this, form, "Git 路徑", JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.PLAIN_MESSAGE, null, options, options[0]);
+        if (r != JOptionPane.OK_OPTION) {
+            return;
+        }
+        String v = field.getText().trim();
+        String err = GitLocator.validateConfigured(v);
+        if (err != null) {
+            appendLog("Git 路徑沒有變更：" + err + "（" + v + "）");
+            return;
+        }
+        prefs.put(GitLocator.GIT_PATH_KEY, v);
+        GitLocator.setConfiguredPath(v);
+        appendLog(v.isEmpty() ? "Git 路徑：自動尋找" : "Git 路徑：" + v);
+        if (projectList.getSelectedValue() != null) {
+            refresh();
+        }
+    }
+
+    static JPanel gitPathForm(CandyTextField field) {
+        JPanel p = new JPanel(new BorderLayout(4, 6));
+        JLabel hint = new JLabel("<html>指定 git 執行檔的完整路徑。<br>留空＝自動尋找：先用系統 PATH，再找常見安裝位置<br>"
+                + "（例如 /usr/bin/git、/opt/homebrew/bin/git、/opt/local/bin/git）。</html>");
+        hint.setFont(UiFonts.chinesePlain(12));
+        hint.setForeground(CandyTheme.MUTED);
+        p.add(hint, BorderLayout.NORTH);
+        JPanel row = new JPanel(new BorderLayout(6, 0));
+        JLabel l = new JLabel("git 路徑");
+        l.setFont(UiFonts.chineseBold(13));
+        l.setLabelFor(field);
+        row.add(l, BorderLayout.WEST);
+        row.add(field, BorderLayout.CENTER);
+        p.add(row, BorderLayout.CENTER);
+        return p;
     }
 
     private void exportCommit() {
