@@ -350,17 +350,11 @@ public final class GitPanel extends JPanel {
         commitFoot.add(actionRow, BorderLayout.SOUTH);
         // #1893：群組標題畫在上緣的留白裡，內容（作者兩行＋按鈕列）一旦比提交區高，BorderLayout 會把它往上擠，
         // 蓋住「提交」標題，看起來像「作提交」。所以最小高度要跟著內容算，不能寫死。
-        final JPanel commitFootRef = commitFoot;
-        JPanel commitBox = new com.example.ui.CandyPanel(COMMIT_GROUP, bold) {
-            @Override
-            public Dimension getMinimumSize() {
-                java.awt.Insets in = getInsets();
-                int h = in.top + in.bottom + MIN_MESSAGE_HEIGHT + 4 + commitFootRef.getPreferredSize().height;
-                return new Dimension(160, Math.max(MIN_COMMIT_HEIGHT, h));
-            }
-        };
-        commitBox.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
+        // （最小高度由 refreshCommitMin() 在每次排版前依內容更新）
+        JPanel commitBox = PanelFactory.createGroupPanel(COMMIT_GROUP, bold);
         commitBox.setLayout(new BorderLayout(0, 4));
+        this.commitBox = commitBox;
+        this.commitFoot = commitFoot;
         commitBox.add(msgScroll, BorderLayout.CENTER);
         commitBox.add(commitFoot, BorderLayout.SOUTH);
         JPanel filesTop = new JPanel(new BorderLayout(0, 4));
@@ -371,6 +365,7 @@ public final class GitPanel extends JPanel {
         // #1630：變更清單與提交區之間可上下拖曳；視窗變高時多出來的高度給清單，提交區維持記住的高度
         int savedCommit = this.prefs.getInt(GitToolsPrefs.COMMIT_HEIGHT, -1);
         if (savedCommit > 0) {
+            refreshCommitMin();
             commitBox.setPreferredSize(new Dimension(commitBox.getPreferredSize().width,
                     Math.max(commitBox.getMinimumSize().height, clampCommitHeight(savedCommit))));
         }
@@ -464,6 +459,29 @@ public final class GitPanel extends JPanel {
 
     static int clampCommitHeight(int h) {
         return Math.max(MIN_COMMIT_HEIGHT, Math.min(MAX_COMMIT_HEIGHT, h));
+    }
+
+    /** 提交區（群組框）與它底部的作者／按鈕區，最小高度要跟著內容算（#1893）。 */
+    private JPanel commitBox;
+    private JPanel commitFoot;
+
+    /** 最小高度＝群組框上下留白（含標題）＋訊息框最小高度＋底部內容的實際高度。 */
+    void refreshCommitMin() {
+        if (commitBox == null || commitFoot == null) {
+            return;
+        }
+        java.awt.Insets in = commitBox.getInsets();
+        int h = in.top + in.bottom + MIN_MESSAGE_HEIGHT + 4 + commitFoot.getPreferredSize().height;
+        Dimension want = new Dimension(160, Math.max(MIN_COMMIT_HEIGHT, h));
+        if (!want.equals(commitBox.getMinimumSize()) || !commitBox.isMinimumSizeSet()) {
+            commitBox.setMinimumSize(want);
+        }
+    }
+
+    @Override
+    public void doLayout() {
+        refreshCommitMin();
+        super.doLayout();
     }
 
     /** 提交區目前高度（分隔線以下）。 */
@@ -1462,6 +1480,10 @@ public final class GitPanel extends JPanel {
 
     JLabel authorLabelForTest() {
         return authorLabel;
+    }
+
+    JPanel commitBoxForTest() {
+        return commitBox;
     }
 
     CandyButton commitButtonForTest() {

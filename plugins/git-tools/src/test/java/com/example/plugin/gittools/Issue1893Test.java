@@ -407,10 +407,7 @@ public class Issue1893Test {
                     p.setSize(size[0], size[1]);
                     Shots.layoutAll(p);
                     Shots.layoutAll(p);
-                    java.awt.Container box = p.authorLabelForTest().getParent();
-                    while (box != null && !(box instanceof com.example.ui.CandyPanel)) {
-                        box = box.getParent();
-                    }
+                    java.awt.Container box = p.commitBoxForTest();
                     assertNotNull(box);
                     Insets in = ((javax.swing.JComponent) box).getInsets();
                     int labelTop = SwingUtilities.convertPoint(p.authorLabelForTest().getParent(),
