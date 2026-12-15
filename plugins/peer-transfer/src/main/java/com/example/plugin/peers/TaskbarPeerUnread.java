@@ -19,6 +19,8 @@ public final class TaskbarPeerUnread {
     private static volatile boolean appForegroundTracking;
     private static volatile boolean appInForeground = true;
     private static volatile boolean foregroundListenerInstalled;
+    /** 回到前景時要做的事；外掛重新載入時會換成新的，不會呼叫到舊的控制器。 */
+    private static volatile Runnable foregroundCallback;
 
     private TaskbarPeerUnread() {}
 
@@ -38,6 +40,7 @@ public final class TaskbarPeerUnread {
      * 安裝 App 前景監聽（支援時）：回到前景時呼叫 {@code onForeground}，不支援或失敗則靜默略過。
      */
     public static void installAppForegroundHandler(Runnable onForeground) {
+        foregroundCallback = onForeground;
         if (foregroundListenerInstalled) {
             return;
         }
@@ -58,8 +61,9 @@ public final class TaskbarPeerUnread {
                     @Override
                     public void appRaisedToForeground(AppForegroundEvent e) {
                         appInForeground = true;
-                        if (onForeground != null) {
-                            onForeground.run();
+                        Runnable callback = foregroundCallback;
+                        if (callback != null) {
+                            callback.run();
                         }
                     }
 
@@ -75,7 +79,19 @@ public final class TaskbarPeerUnread {
         }
     }
 
+    /** 控制器關閉時呼叫，避免常駐的前景監聽握著舊的控制器。 */
+    public static void clearAppForegroundHandler(Runnable onForeground) {
+        if (foregroundCallback == onForeground) {
+            foregroundCallback = null;
+        }
+    }
+
+    static Runnable appForegroundCallbackForTest() {
+        return foregroundCallback;
+    }
+
     static void resetAppForegroundStateForTest() {
+        foregroundCallback = null;
         appForegroundTracking = false;
         appInForeground = true;
         foregroundListenerInstalled = false;

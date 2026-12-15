@@ -131,4 +131,18 @@ public class TaskbarPeerUnreadTest {
         assertTrue(unread.isEmpty());
         assertEquals("", TaskbarPeerUnread.badgeTextForPeerUnreadCount(unread.size()));
     }
+
+    @Test
+    public void foregroundHandler_isReplacedOnReinstallAndClearedOnlyByItsOwner() {
+        Runnable first = () -> { };
+        Runnable second = () -> { };
+        TaskbarPeerUnread.installAppForegroundHandler(first);
+        assertEquals(first, TaskbarPeerUnread.appForegroundCallbackForTest());
+        TaskbarPeerUnread.installAppForegroundHandler(second);
+        assertEquals(second, TaskbarPeerUnread.appForegroundCallbackForTest());
+        TaskbarPeerUnread.clearAppForegroundHandler(first);
+        assertEquals(second, TaskbarPeerUnread.appForegroundCallbackForTest());
+        TaskbarPeerUnread.clearAppForegroundHandler(second);
+        org.junit.Assert.assertNull(TaskbarPeerUnread.appForegroundCallbackForTest());
+    }
 }

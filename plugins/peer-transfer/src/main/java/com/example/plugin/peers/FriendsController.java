@@ -123,7 +123,7 @@ final class FriendsController {
         this.heartbeatService = host.heartbeatService();
         this.peerFiles = new PeerFileClient(heartbeatService);
         this.peerTableUi = new PeerTableUi(this);
-        TaskbarPeerUnread.installAppForegroundHandler(this::clearUnreadForFocusedChatIfAny);
+        TaskbarPeerUnread.installAppForegroundHandler(foregroundHandler);
     }
 
     // ---- 主程式提供的小工具（名稱沿用原本 App 的寫法） ----
@@ -382,6 +382,8 @@ final class FriendsController {
         }
         refreshPeerUnreadMarkers();
     }
+
+    private final Runnable foregroundHandler = this::clearUnreadForFocusedChatIfAny;
 
     /** App 回到前景時：若焦點落在某個聊天視窗，清掉該同事未讀。 */
     private void clearUnreadForFocusedChatIfAny() {
@@ -1314,6 +1316,7 @@ final class FriendsController {
     }
 
     void shutdown() {
+        TaskbarPeerUnread.clearAppForegroundHandler(foregroundHandler);
         // 心跳由主程式停；這裡只清好友自己的狀態。
     }
 
