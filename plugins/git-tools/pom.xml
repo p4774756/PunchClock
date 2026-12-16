@@ -27,7 +27,8 @@
         <!-- 1.8.0：Patch 可勾選「包含未追蹤檔」；找不到 git 時自動尋找常見位置、可指定 git 路徑；狀態讀取失敗不再顯示工作區乾淨（#1903） -->
         <!-- 1.6.8：深色主題歷史 hash 欄與差異檢視高對比（#1817） -->
         <!-- 1.9.0：「歷史」可切到選取的 commit（分離 HEAD），「狀態與操作」顯示目前所在 commit 並可「回到分支」 -->
-        <syshelper.plugin.version>1.9.0</syshelper.plugin.version>
+        <!-- 1.10.0：「狀態與操作」顯示目前專案的目錄路徑（可複製）；新增「合併分支…」（衝突時只提供放棄合併）（#1915、#1916） -->
+        <syshelper.plugin.version>1.10.0</syshelper.plugin.version>
         <!-- #1747 改用 plugin-api 的 StateColors（API v4）。 -->
         <syshelper.plugin.apiVersion>4</syshelper.plugin.apiVersion>
         <syshelper.plugin.minCoreVersion>4.4.36</syshelper.plugin.minCoreVersion>
