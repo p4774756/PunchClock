@@ -17,6 +17,10 @@ public final class GitService {
 
     private final GitRunner git;
 
+    GitRunner runner() {
+        return git;
+    }
+
     public GitService() {
         this(new GitRunner());
     }

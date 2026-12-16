@@ -56,6 +56,9 @@ public final class GitHistoryPanel extends JPanel {
     static final String FILL_LABEL = "填入匯出 commit";
     static final String LOADING_TEXT = "讀取中…";
     static final int ROW_H = 22;
+    /** #1921：右鍵選單的複製項目。 */
+    static final String COPY_MESSAGE_LABEL = "複製訊息";
+    static final String COPY_HASH_LABEL = "複製 hash";
     static final int LANE_W = 14;
 
     /** 線圖顏色（Win95 調色盤裡較好分辨的幾色）。 */
@@ -94,6 +97,13 @@ public final class GitHistoryPanel extends JPanel {
     private CandyButton checkoutButton;
     private JPopupMenu popup;
     private JMenuItem checkoutItem;
+    private JMenuItem copyMessageItem;
+    private JMenuItem copyHashItem;
+    /** 測試可換掉剪貼簿寫入（無頭環境沒有系統剪貼簿）。 */
+    private java.util.function.Consumer<String> clipboard = GitHistoryPanel::systemClipboard;
+    /** 最近一次讀到的完整訊息（hash → 訊息），複製時可直接用，不必再跑 git。只在 EDT 讀寫。 */
+    private String cachedMessageHash;
+    private String cachedMessage;
     private String detailHash;
     private int fileDiffGeneration;
 
@@ -217,7 +227,29 @@ public final class GitHistoryPanel extends JPanel {
         checkoutItem = new JMenuItem(CHECKOUT_LABEL);
         checkoutItem.setFont(main);
         checkoutItem.addActionListener(e -> requestCheckout());
+        copyMessageItem = new JMenuItem(COPY_MESSAGE_LABEL);
+        copyMessageItem.setFont(main);
+        copyMessageItem.setToolTipText("複製這個 commit 的完整訊息（標題與內文）");
+        copyMessageItem.addActionListener(e -> copySelectedMessage());
+        copyHashItem = new JMenuItem(COPY_HASH_LABEL);
+        copyHashItem.setFont(main);
+        copyHashItem.setToolTipText("複製這個 commit 的完整 hash");
+        copyHashItem.addActionListener(e -> copySelectedHash());
+        popup.add(copyMessageItem);
+        popup.add(copyHashItem);
+        popup.addSeparator();
         popup.add(checkoutItem);
+        // 選取列後按 Ctrl+C（macOS 為 Cmd+C）＝複製訊息
+        int menuMask = menuShortcutMask();
+        table.getInputMap(JComponent.WHEN_FOCUSED).put(
+                javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_C, menuMask), "gitHistoryCopyMessage");
+        table.getActionMap().put("gitHistoryCopyMessage", new javax.swing.AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                copySelectedMessage();
+            }
+        });
+        detail.setToolTipText("可反白選取文字後複製");
         table.addMouseListener(new java.awt.event.MouseAdapter() {
             @Override
             public void mousePressed(java.awt.event.MouseEvent e) {
@@ -258,7 +290,72 @@ public final class GitHistoryPanel extends JPanel {
         }
         table.setRowSelectionInterval(row, row);
         checkoutItem.setEnabled(checkoutButton.isEnabled());
+        copyMessageItem.setEnabled(true);
+        copyHashItem.setEnabled(true);
         popup.show(table, e.getX(), e.getY());
+    }
+
+    /** 選單快捷鍵修飾鍵：macOS 為 Cmd，其他為 Ctrl。不用 Toolkit.getMenuShortcutKeyMaskEx()，無頭環境會丟 HeadlessException。 */
+    static int menuShortcutMask() {
+        String os = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
+        return os.contains("mac") ? java.awt.event.InputEvent.META_DOWN_MASK : java.awt.event.InputEvent.CTRL_DOWN_MASK;
+    }
+
+    private static void systemClipboard(String text) {
+        java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
+                .setContents(new java.awt.datatransfer.StringSelection(text), null);
+    }
+
+    private void putClipboard(String text, String okText) {
+        try {
+            clipboard.accept(text);
+            status.setText(okText);
+        } catch (RuntimeException ex) {
+            status.setText("複製失敗：" + ex.getMessage());
+        }
+    }
+
+    /** 複製選取 commit 的完整 hash。 */
+    void copySelectedHash() {
+        GitCommit c = selected();
+        if (c != null) {
+            putClipboard(c.hash, "已複製 hash：" + c.shortHash());
+        }
+    }
+
+    /**
+     * 複製選取 commit 的完整訊息（標題＋內文，不含分支／tag 標籤）。
+     * 詳細資訊已讀過就直接用；否則背景讀一次再寫入剪貼簿，讀不到時退回標題。
+     */
+    void copySelectedMessage() {
+        GitCommit c = selected();
+        final Path d = dir;
+        if (c == null || d == null) {
+            return;
+        }
+        if (c.hash.equals(cachedMessageHash) && cachedMessage != null) {
+            putClipboard(cachedMessage, "已複製訊息：" + c.shortHash());
+            return;
+        }
+        runBackground(() -> {
+            String msg;
+            boolean full = true;
+            try {
+                msg = git.commitDetail(d, c.hash).message;
+            } catch (Exception ex) {
+                msg = c.subject;
+                full = false;
+            }
+            final String m = msg == null ? "" : msg;
+            final boolean ok = full;
+            SwingUtilities.invokeLater(() -> {
+                if (ok) {
+                    cachedMessageHash = c.hash;
+                    cachedMessage = m;
+                }
+                putClipboard(m, "已複製訊息：" + c.shortHash());
+            });
+        });
     }
 
     private void requestCheckout() {
@@ -328,6 +425,8 @@ public final class GitHistoryPanel extends JPanel {
         detail.setText("點一個 commit 查看完整訊息與變更檔案");
         fileModel.clear();
         detailHash = null;
+        cachedMessageHash = null;
+        cachedMessage = null;
         diffView.setMessage(DiffView.EMPTY_TEXT);
         fill.setEnabled(false);
         updateCheckoutEnabled();
@@ -432,6 +531,8 @@ public final class GitHistoryPanel extends JPanel {
                     detail.setText(t);
                     detail.setCaretPosition(0);
                     if (fdet != null) {
+                        cachedMessageHash = c.hash;
+                        cachedMessage = fdet.message;
                         detailHash = fdet.hash;
                         for (String[] f : fdet.files) {
                             fileModel.addElement(f);
@@ -611,6 +712,18 @@ public final class GitHistoryPanel extends JPanel {
 
     CandyButton checkoutButtonForTest() {
         return checkoutButton;
+    }
+
+    void setClipboardForTest(java.util.function.Consumer<String> sink) {
+        clipboard = sink;
+    }
+
+    String statusForTest() {
+        return status.getText();
+    }
+
+    javax.swing.text.JTextComponent detailAreaForTest() {
+        return detail;
     }
 
     JPopupMenu popupForTest() {

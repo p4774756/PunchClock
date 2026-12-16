@@ -49,7 +49,7 @@ public final class GitRunner {
     private static final Set<String> ALLOWED = new HashSet<>(Arrays.asList(
             "status", "rev-parse", "fetch", "pull", "stash", "diff", "format-patch", "apply", "log", "branch",
             "version", "switch", "checkout", "check-ref-format", "add", "commit", "push", "config", "rev-list",
-            "remote", "reflog", "gc", "ls-files", "merge"));
+            "remote", "reflog", "gc", "ls-files", "merge", "restore"));
     /** 作者設定只允許讀寫這兩個鍵（#1570）。 */
     static final Set<String> AUTHOR_KEYS = new HashSet<>(Arrays.asList("user.name", "user.email"));
     private static final Set<String> FORBIDDEN_FLAGS = new HashSet<>(Arrays.asList(
@@ -146,6 +146,9 @@ public final class GitRunner {
             case "merge":
                 checkMergeArgs(args);
                 break;
+            case "restore":
+                checkRestoreArgs(args);
+                break;
             case "ls-files":
                 // 匯出未追蹤檔時列出未追蹤檔（只讀，#1903）
                 if (!args.equals(Arrays.asList("ls-files", "--others", "--exclude-standard", "-z"))) {
@@ -166,6 +169,25 @@ public final class GitRunner {
         }
         if (args.get(0).equals("switch") || args.get(0).equals("checkout")) {
             checkSwitchArgs(args);
+        }
+    }
+
+    /**
+     * 捨棄所選變更（#1922）只允許兩種固定寫法，路徑一定在 {@code --} 之後、至少一個：
+     * {@code restore --source=HEAD --staged --worktree -- <路徑…>}（已追蹤檔案回到 HEAD）、
+     * {@code restore --staged -- <路徑…>}（已暫存的新增檔案取消暫存）。不開放 --source 其他值、--ours／--theirs、--patch 等。
+     */
+    static void checkRestoreArgs(List<String> args) {
+        boolean full = args.size() >= 6 && args.subList(0, 5).equals(
+                Arrays.asList("restore", "--source=HEAD", "--staged", "--worktree", "--"));
+        boolean unstage = args.size() >= 4 && args.subList(0, 3).equals(Arrays.asList("restore", "--staged", "--"));
+        if (!full && !unstage) {
+            throw new IllegalArgumentException("不允許的 restore 參數：" + String.join(" ", args.subList(1, args.size())));
+        }
+        for (String p : args.subList(full ? 5 : 3, args.size())) {
+            if (p.isEmpty()) {
+                throw new IllegalArgumentException("restore 的路徑不可空白");
+            }
         }
     }
 

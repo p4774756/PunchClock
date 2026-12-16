@@ -114,6 +114,19 @@ public final class GitPanel extends JPanel {
     private final JTextArea messageArea = new HintArea(MESSAGE_HINT);
     private final CandyButton checkAll;
     private final CandyButton checkNone;
+    /** #1922：捨棄勾選檔案的變更。 */
+    private final CandyButton discardSelected;
+    static final String DISCARD_LABEL = "捨棄所選變更";
+    private GitDiscard.Trash trash = GitDiscard.SYSTEM_TRASH;
+    interface DiscardAsker {
+        boolean confirmDiscard(java.awt.Component parent, java.util.List<GitStatus.Change> selected);
+    }
+    private DiscardAsker discardAsker = (parent, selected) -> {
+        Object[] options = {DISCARD_LABEL, "取消"};
+        int r = JOptionPane.showOptionDialog(parent, discardConfirmView(selected), DISCARD_LABEL,
+                JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[1]);
+        return r == 0;
+    };
     private final CandyButton authorButton;
     private final CandyButton commitButton;
     private final CandyButton commitPushButton;
@@ -260,6 +273,10 @@ public final class GitPanel extends JPanel {
         checkNone = button(CHECK_NONE_LABEL, CandyButton.Variant.SECONDARY, bold, "取消全部勾選");
         checkAll.addActionListener(e -> changes.setAllChecked(true));
         checkNone.addActionListener(e -> changes.setAllChecked(false));
+        discardSelected = button(DISCARD_LABEL, CandyButton.Variant.SECONDARY, bold,
+                "捨棄勾選檔案的變更：已追蹤的檔案還原成最後一次 commit 的樣子，新增或未追蹤的檔案移到垃圾桶；會先確認");
+        discardSelected.setEnabled(false);
+        discardSelected.addActionListener(e -> discardChecked());
         checkedLabel.setFont(main);
         checkedLabel.setForeground(CandyTheme.MUTED);
         authorLabel.setFont(main);
@@ -409,6 +426,7 @@ public final class GitPanel extends JPanel {
         checkButtons.setOpaque(false);
         checkButtons.add(checkAll);
         checkButtons.add(checkNone);
+        checkButtons.add(discardSelected);
         checkRow.add(checkButtons, BorderLayout.WEST);
         checkRow.add(checkedLabel, BorderLayout.EAST);
         // #1630：作者獨占一列（名字／來源一行、信箱一行），「設定…」移到下一列左邊
@@ -870,6 +888,9 @@ public final class GitPanel extends JPanel {
         boolean msgOk = !messageArea.getText().trim().isEmpty();
         checkAll.setEnabled(on && total > 0);
         checkNone.setEnabled(on && checkedN > 0);
+        if (discardSelected != null) {
+            discardSelected.setEnabled(on && checkedN > 0 && !merging());
+        }
         authorButton.setEnabled(on);
         commitButton.setEnabled(on && checkedN > 0 && msgOk);
         commitPushButton.setEnabled(on && checkedN > 0 && msgOk);
@@ -1396,6 +1417,65 @@ public final class GitPanel extends JPanel {
                     }
                     logPush(o.push);
                 }
+            }
+            refresh();
+        }, true, true, false);
+    }
+
+    // ---- 捨棄所選變更（#1922） ----
+
+    void setDiscardAskerForTest(DiscardAsker a) {
+        discardAsker = a;
+    }
+
+    void setTrashForTest(GitDiscard.Trash t) {
+        trash = t;
+    }
+
+    CandyButton discardButtonForTest() {
+        return discardSelected;
+    }
+
+    /** 確認對話框內容：數量、檔名清單（太多時捲動）與說明。 */
+    static javax.swing.JComponent discardConfirmView(java.util.List<GitStatus.Change> selected) {
+        JPanel box = new JPanel(new BorderLayout(0, 6));
+        JLabel head = new JLabel("要捨棄這 " + selected.size() + " 個檔案的變更嗎？");
+        head.setFont(UiFonts.chineseBold(13));
+        box.add(head, BorderLayout.NORTH);
+        javax.swing.DefaultListModel<String> m = new javax.swing.DefaultListModel<>();
+        for (GitStatus.Change c : selected) {
+            m.addElement(c.label() + "　" + GitDiscard.displayName(c));
+        }
+        javax.swing.JList<String> list = new javax.swing.JList<>(m);
+        list.setFont(UiFonts.chinesePlain(12));
+        list.setFocusable(false);
+        JScrollPane sp = new JScrollPane(list);
+        sp.setPreferredSize(new Dimension(380, Math.min(220, Math.max(60, selected.size() * 20 + 6))));
+        box.add(sp, BorderLayout.CENTER);
+        JLabel note = new JLabel("<html>已追蹤的檔案會還原成最後一次 commit 的樣子；<br>新增或未追蹤的檔案會移到垃圾桶（系統不支援垃圾桶時會保留並在輸出說明）。</html>");
+        note.setFont(UiFonts.chinesePlain(12));
+        box.add(note, BorderLayout.SOUTH);
+        return box;
+    }
+
+    void discardChecked() {
+        Path dir = projectList.getSelectedValue();
+        java.util.List<GitStatus.Change> sel = changes.checkedChanges();
+        if (dir == null || sel.isEmpty() || busy > 0) {
+            return;
+        }
+        if (merging()) {
+            appendLog("合併中不能捨棄所選變更");
+            return;
+        }
+        if (!discardAsker.confirmDiscard(this, sel)) {
+            appendLog("已取消捨棄所選變更");
+            return;
+        }
+        final GitDiscard.Trash t = trash;
+        submit(() -> GitDiscard.discard(git, dir, sel, t), (o, streamed) -> {
+            for (String line : o.log) {
+                appendLog(line);
             }
             refresh();
         }, true, true, false);
