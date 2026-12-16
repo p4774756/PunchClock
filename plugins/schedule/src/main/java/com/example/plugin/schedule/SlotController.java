@@ -71,6 +71,8 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
     /** 單次日期旁的小日曆鈕與目前開著的月曆浮層（沒開就是 null）。 */
     private JButton calendarButton;
     private MiniCalendarPopup calendarPopup;
+    /** #1917 單次日期旁的「今天」鈕：一鍵把日期設成今天。 */
+    private JButton todayButton;
     private CompactShellPanels.WrappingLabel onceHint;
     private boolean suppressOnceUi;
 
@@ -438,6 +440,9 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
             modeCombo.setEnabled(editable);
             dateField.setEnabled(editable);
             calendarButton.setEnabled(editable);
+            if (todayButton != null) {
+                todayButton.setEnabled(editable);
+            }
             if (!editable) {
                 closeCalendar();
             }
@@ -1308,6 +1313,9 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         calendarButton = createCalendarButton();
         dateGroup.add(javax.swing.Box.createHorizontalStrut(4));
         dateGroup.add(calendarButton);
+        todayButton = createTodayButton();
+        dateGroup.add(javax.swing.Box.createHorizontalStrut(4));
+        dateGroup.add(todayButton);
         // 隱藏日期欄位時整組一起收起來，所以顯示開關綁在整組上
         dateLabel.putClientProperty("once.group", dateGroup);
         JPanel onceRow = PanelFactory.wrapFlowRow(0, 2, modeGroup, dateGroup);
@@ -1346,6 +1354,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
             }
         });
         calendarButton.addActionListener(e -> toggleCalendar());
+        todayButton.addActionListener(e -> setDateToToday());
         // 點日期欄也會彈出月曆；仍可直接打字（月曆不搶鍵盤焦點）
         dateField.addMouseListener(new java.awt.event.MouseAdapter() {
             @Override
@@ -1378,6 +1387,33 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         b.setMinimumSize(size);
         b.setMaximumSize(size);
         return b;
+    }
+
+    private JButton createTodayButton() {
+        CandyButton b = new CandyButton("今天", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
+        b.setFont(dateField.getFont().deriveFont(java.awt.Font.PLAIN, 12f));
+        b.setToolTipText("把單次日期設成今天");
+        b.setFocusable(false);
+        b.setMargin(new java.awt.Insets(0, 6, 0, 6));
+        java.awt.Dimension size = new java.awt.Dimension(
+                Math.max(48, b.getPreferredSize().width), dateField.getPreferredSize().height);
+        b.setPreferredSize(size);
+        b.setMinimumSize(size);
+        b.setMaximumSize(size);
+        return b;
+    }
+
+    /** #1917 把單次日期設成今天；跟月曆點選、手動輸入走同一條路（存成手動指定的日期）。 */
+    void setDateToToday() {
+        if (dateField == null || !dateField.isEnabled() || !once.isOnce()) {
+            return;
+        }
+        closeCalendar();
+        onCalendarPicked(now().toLocalDate());
+    }
+
+    JButton todayButtonForTests() {
+        return todayButton;
     }
 
     private void toggleCalendar() {
