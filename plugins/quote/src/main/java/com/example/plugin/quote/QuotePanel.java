@@ -144,6 +144,10 @@ public final class QuotePanel extends JPanel {
     private int failures;
     private boolean refreshing;
     private int chartGeneration;
+    /** 目前 K 線顯示（或正在讀取）的代號與週期；null＝沒有。 */
+    private String chartSymbol;
+    private Candles.Period chartPeriod;
+    private boolean chartLoading;
     private long lastRefreshSec = -1;
     private boolean lastAnyOpen;
 
@@ -226,6 +230,13 @@ public final class QuotePanel extends JPanel {
         }
         table.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
+                // 報價更新或名稱載入會 model.reload()，重設同一列的選取也會發出事件；
+                // 同一檔已顯示（或讀取中）就不要重讀 K 線，否則會清掉 Shift 拖曳的區間與縮放
+                String s = selectedSymbol();
+                if (s != null && s.equals(chartSymbol) && period == chartPeriod
+                        && (chartLoading || chart.candleCountForTest() > 0)) {
+                    return;
+                }
                 loadChart();
             }
         });
@@ -1053,6 +1064,9 @@ public final class QuotePanel extends JPanel {
             return;
         }
         setChartTitle(s);
+        chartSymbol = s;
+        chartPeriod = period;
+        chartLoading = true;
         chart.setMessage("讀取中…");
         updateStats(s, dailyBySymbol.get(s));
         loadInfo(s);
@@ -1065,6 +1079,7 @@ public final class QuotePanel extends JPanel {
                 List<Candle> c = Candles.aggregate(d.candles, p, d.gmtOffset);
                 SwingUtilities.invokeLater(() -> {
                     if (gen == chartGeneration) {
+                        chartLoading = false;
                         chart.setData(c, d.gmtOffset, p);
                         dailyBySymbol.put(s, d);
                         updateStats(s, d);
@@ -1075,6 +1090,7 @@ public final class QuotePanel extends JPanel {
                 String msg = quietError(ex);
                 SwingUtilities.invokeLater(() -> {
                     if (gen == chartGeneration) {
+                        chartLoading = false;
                         chart.setMessage(msg);
                     }
                 });

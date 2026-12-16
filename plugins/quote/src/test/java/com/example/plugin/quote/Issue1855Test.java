@@ -293,6 +293,16 @@ public class Issue1855Test {
                 ch.selectRangeForTest(ch.firstForTest() + 3, ch.firstForTest() + 30);
             });
             assertEquals("點一下圖或按 Esc 清除區間", p.chartHintTextForTest());
+            // 報價更新會重載自選表格並重設同一列的選取，不應重讀 K 線而清掉區間（以前偶爾讓這條測試失敗）
+            for (int i = 0; i < 3; i++) {
+                SwingUtilities.invokeAndWait(() -> p.refreshQuotes(true));
+                QuotePanelTest.waitUntil(() -> !p.refreshingForTest());
+                SwingUtilities.invokeAndWait(() -> { });
+                SwingUtilities.invokeAndWait(() -> { });
+                assertTrue("報價更新後區間應保留", ch.hasSelection());
+                assertTrue("報價更新後 K 線不應被清掉重讀", ch.candleCountForTest() > 0);
+                assertEquals("點一下圖或按 Esc 清除區間", p.chartHintTextForTest());
+            }
             // 切換日／週／月與切換股票都清除
             SwingUtilities.invokeAndWait(() -> p.setPeriodForTest(Candles.Period.WEEK));
             assertFalse(ch.hasSelection());
