@@ -77,7 +77,8 @@ public class Issue1922DiscardTest {
     }
 
     private static String read(Path p) throws Exception {
-        return new String(Files.readAllBytes(p), StandardCharsets.UTF_8);
+        // Windows 上 autocrlf 可能把換行變成 CRLF，統一成 LF 再比（同 Issue1903Test）
+        return new String(Files.readAllBytes(p), StandardCharsets.UTF_8).replace("\r\n", "\n");
     }
 
     private Path repo() throws Exception {
