@@ -49,7 +49,7 @@ public final class GitRunner {
     private static final Set<String> ALLOWED = new HashSet<>(Arrays.asList(
             "status", "rev-parse", "fetch", "pull", "stash", "diff", "format-patch", "apply", "log", "branch",
             "version", "switch", "checkout", "check-ref-format", "add", "commit", "push", "config", "rev-list",
-            "remote", "reflog", "gc", "ls-files"));
+            "remote", "reflog", "gc", "ls-files", "merge"));
     /** 作者設定只允許讀寫這兩個鍵（#1570）。 */
     static final Set<String> AUTHOR_KEYS = new HashSet<>(Arrays.asList("user.name", "user.email"));
     private static final Set<String> FORBIDDEN_FLAGS = new HashSet<>(Arrays.asList(
@@ -143,6 +143,9 @@ public final class GitRunner {
                     throw new IllegalArgumentException("不允許的 gc 參數");
                 }
                 break;
+            case "merge":
+                checkMergeArgs(args);
+                break;
             case "ls-files":
                 // 匯出未追蹤檔時列出未追蹤檔（只讀，#1903）
                 if (!args.equals(Arrays.asList("ls-files", "--others", "--exclude-standard", "-z"))) {
@@ -150,7 +153,8 @@ public final class GitRunner {
                 }
                 break;
             case "rev-list":
-                if (!args.equals(Arrays.asList("rev-list", "--count", "HEAD", "--not", "--remotes"))) {
+                if (!args.equals(Arrays.asList("rev-list", "--count", "HEAD", "--not", "--remotes"))
+                        && !isIncomingCount(args)) {
                     throw new IllegalArgumentException("不允許的 rev-list 參數");
                 }
                 break;
@@ -202,6 +206,34 @@ public final class GitRunner {
         }
     }
 
+    /**
+     * 合併分支（#1916）只允許三種固定寫法：
+     * {@code merge --no-ff --no-edit <分支>}、{@code merge --no-edit <分支>}（允許快轉）、{@code merge --abort}。
+     * 不開放 -s／--strategy、-X／--strategy-option、--squash、--continue 等。
+     */
+    static void checkMergeArgs(List<String> args) {
+        if (args.equals(Arrays.asList("merge", "--abort"))) {
+            return;
+        }
+        String ref = null;
+        if (args.size() == 4 && args.get(1).equals("--no-ff") && args.get(2).equals("--no-edit")) {
+            ref = args.get(3);
+        } else if (args.size() == 3 && args.get(1).equals("--no-edit")) {
+            ref = args.get(2);
+        }
+        if (ref == null || !isSafeRef(ref)) {
+            throw new IllegalArgumentException("不允許的 merge 參數：" + String.join(" ", args.subList(1, args.size())));
+        }
+    }
+
+    /** {@code rev-list --count HEAD..<分支>}：合併前看會帶進來幾個 commit（只讀，#1916）。 */
+    static boolean isIncomingCount(List<String> args) {
+        if (args.size() != 3 || !args.get(1).equals("--count") || !args.get(2).startsWith("HEAD..")) {
+            return false;
+        }
+        return isSafeRef(args.get(2).substring("HEAD..".length()));
+    }
+
     /** add 只允許 {@code add -- <檔案…>}（#1570：只加勾選的檔案）。 */
     private static void checkAddArgs(List<String> args) {
         // add -N -- <檔案>：只在暫存索引副本上使用（匯出未追蹤檔，#1903）
@@ -215,6 +247,10 @@ public final class GitRunner {
 
     /** commit 只允許 {@code commit -F <訊息檔> -- <檔案…>}；不允許 --amend、--no-verify 等。 */
     private static void checkCommitArgs(List<String> args) {
+        // 合併中完成合併提交：commit -F <訊息檔>（不帶路徑，#1916）。部分提交在合併中本來就會被 git 拒絕
+        if (args.size() == 3 && args.get(1).equals("-F") && !args.get(2).isEmpty() && !args.get(2).startsWith("-")) {
+            return;
+        }
         if (args.size() < 5 || !args.get(1).equals("-F") || !args.get(3).equals("--")) {
             throw new IllegalArgumentException("commit 只能提交指定檔案：git commit -F <訊息檔> -- <檔案>");
         }

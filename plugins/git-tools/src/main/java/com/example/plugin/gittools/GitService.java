@@ -1529,4 +1529,310 @@ public final class GitService {
         }
         return hint == null ? raw : (raw.isEmpty() ? hint : hint + "\n" + raw);
     }
+
+    // ---- 合併分支（#1916） ----
+
+    /** 合併結果。 */
+    public static final class MergeResult {
+        public enum Kind { MERGED, FAST_FORWARD, UP_TO_DATE, CONFLICT, BLOCKED, FAILED }
+
+        public final Kind kind;
+        public final String message;
+        /** 衝突的檔案（只有 CONFLICT 時有）。 */
+        public final List<String> conflicts;
+
+        MergeResult(Kind kind, String message, List<String> conflicts) {
+            this.kind = kind;
+            this.message = message;
+            this.conflicts = conflicts == null ? List.of() : List.copyOf(conflicts);
+        }
+
+        public boolean ok() {
+            return kind == Kind.MERGED || kind == Kind.FAST_FORWARD || kind == Kind.UP_TO_DATE;
+        }
+    }
+
+    /** 合併中的狀態：MERGE_HEAD 存在。 */
+    public static final class MergeState {
+        public final boolean inProgress;
+        /** 被合併進來的分支名稱（從 MERGE_MSG 讀；讀不到為空字串）。 */
+        public final String from;
+        /** 還沒解決的衝突檔案。 */
+        public final List<String> conflicts;
+
+        MergeState(boolean inProgress, String from, List<String> conflicts) {
+            this.inProgress = inProgress;
+            this.from = from == null ? "" : from;
+            this.conflicts = conflicts == null ? List.of() : List.copyOf(conflicts);
+        }
+    }
+
+    static boolean conflicted(GitStatus.Change c) {
+        return "衝突".equals(c.label());
+    }
+
+    static List<String> conflictedFiles(GitStatus st) {
+        return conflictedFiles(null, st);
+    }
+
+    /**
+     * 還沒解決的衝突檔案。git 在使用者於編輯器改好衝突檔、但還沒 git add 之前，狀態仍是「衝突」；
+     * 所以 dir 不為 null 時，若檔案內容已經沒有衝突標記（或已被刪除），就當作已解決（commit 時會自動加入暫存區）。
+     */
+    static List<String> conflictedFiles(Path dir, GitStatus st) {
+        List<String> out = new ArrayList<>();
+        if (st != null) {
+            for (GitStatus.Change c : st.changes) {
+                if (conflicted(c) && !out.contains(c.newPath())) {
+                    if (dir != null && resolvedInWorkingTree(dir.resolve(c.newPath()))) {
+                        continue;
+                    }
+                    out.add(c.newPath());
+                }
+            }
+        }
+        return out;
+    }
+
+    static boolean resolvedInWorkingTree(Path file) {
+        try {
+            if (!Files.exists(file)) {
+                return true; // 已刪除：視為選擇刪除
+            }
+            if (!Files.isRegularFile(file)) {
+                return false;
+            }
+            byte[] bytes = Files.readAllBytes(file);
+            for (byte b : bytes) {
+                if (b == 0) {
+                    return false; // 二進位：無法判斷，仍當作未解決
+                }
+            }
+            for (String line : new String(bytes, StandardCharsets.UTF_8).replace("\r\n", "\n").split("\n")) {
+                if (line.startsWith("<<<<<<< ") || line.equals("<<<<<<<") || line.startsWith(">>>>>>> ")
+                        || line.equals(">>>>>>>")) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    private Path gitPath(Path dir, String name) throws IOException {
+        // 一般情況直接看 .git 目錄／gitdir 檔，不必多跑一次 git（每次重新整理都會檢查 MERGE_HEAD，#1916）
+        Path dotGit = dir.resolve(".git");
+        try {
+            if (Files.isDirectory(dotGit)) {
+                return dotGit.resolve(name);
+            }
+            if (Files.isRegularFile(dotGit)) {
+                String text = new String(Files.readAllBytes(dotGit), StandardCharsets.UTF_8).trim();
+                if (text.startsWith("gitdir:")) {
+                    Path gd = dir.resolve(text.substring("gitdir:".length()).trim()).normalize();
+                    if (Files.isDirectory(gd)) {
+                        return gd.resolve(name);
+                    }
+                }
+            }
+        } catch (IOException | RuntimeException ignore) {
+            // 讀不到就改問 git
+        }
+        if (!Files.exists(dotGit)) {
+            // 子目錄：往上層找 .git（找到工作目錄根目錄為止）
+            for (Path up = dir.getParent(); up != null; up = up.getParent()) {
+                Path g = up.resolve(".git");
+                if (Files.isDirectory(g)) {
+                    return g.resolve(name);
+                }
+                if (Files.exists(g)) {
+                    break;
+                }
+            }
+            // 找不到 .git：當作沒有這個檔案，不再多跑 git
+            return dotGit.resolve(name);
+        }
+        GitRunner.Result gp = git.run(dir, "rev-parse", "--git-path", name);
+        if (!gp.ok()) {
+            throw new IOException(gp.text());
+        }
+        return dir.resolve(gp.out.trim()).normalize();
+    }
+
+    /** 讀合併中狀態（MERGE_HEAD）。 */
+    public MergeState mergeState(Path dir) {
+        try {
+            if (!Files.exists(gitPath(dir, "MERGE_HEAD"))) {
+                return new MergeState(false, "", List.of());
+            }
+            String from = "";
+            Path msg = gitPath(dir, "MERGE_MSG");
+            if (Files.isRegularFile(msg)) {
+                String first = new String(Files.readAllBytes(msg), StandardCharsets.UTF_8).replace("\r\n", "\n");
+                int nl = first.indexOf('\n');
+                first = (nl >= 0 ? first.substring(0, nl) : first).trim();
+                // 「Merge branch 'x'」「Merge remote-tracking branch 'origin/x'」「Merge tag 'x'」…
+                java.util.regex.Matcher m = Pattern.compile("^Merge (?:remote-tracking )?\\S+ '(.+)'").matcher(first);
+                from = m.find() ? m.group(1) : first;
+            }
+            List<String> conflicts;
+            try {
+                conflicts = conflictedFiles(dir, parsedStatus(dir));
+            } catch (IOException e) {
+                conflicts = List.of();
+            }
+            return new MergeState(true, from, conflicts);
+        } catch (IOException e) {
+            return new MergeState(false, "", List.of());
+        }
+    }
+
+    /** 合併 branch 會帶進目前分支幾個 commit；讀不到回 -1。 */
+    public int incomingCount(Path dir, String branch) {
+        if (!GitRunner.isSafeRef(branch)) {
+            return -1;
+        }
+        GitRunner.Result r = git.run(dir, "rev-list", "--count", "HEAD.." + branch);
+        if (!r.ok()) {
+            return -1;
+        }
+        try {
+            return Integer.parseInt(r.out.trim());
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    /**
+     * 把 branch 合併進目前分支。allowFastForward＝false 時用 --no-ff（一定產生合併提交）。
+     * 工作區有未提交變更（含未追蹤檔）時不執行；分離 HEAD、已在合併中也不執行。
+     */
+    public MergeResult merge(Path dir, String branch, boolean allowFastForward) {
+        if (!GitRunner.isSafeRef(branch)) {
+            return new MergeResult(MergeResult.Kind.FAILED, "分支名稱不正確：" + branch, null);
+        }
+        GitStatus st;
+        try {
+            st = parsedStatus(dir);
+        } catch (IOException e) {
+            return new MergeResult(MergeResult.Kind.FAILED, "無法讀取狀態：" + e.getMessage(), null);
+        }
+        if (mergeState(dir).inProgress) {
+            return new MergeResult(MergeResult.Kind.BLOCKED,
+                    "目前已經在合併中，請先完成合併（commit）或放棄合併。", null);
+        }
+        if (st.detached) {
+            return new MergeResult(MergeResult.Kind.BLOCKED, "目前不在分支上（分離 HEAD），請先切換到分支再合併。", null);
+        }
+        if (!st.clean()) {
+            return new MergeResult(MergeResult.Kind.BLOCKED, "工作區有 " + st.changes.size()
+                    + " 個未提交的變更，不能合併。\n" + DIRTY_SUFFIX, null);
+        }
+        if (branch.equals(st.branch)) {
+            return new MergeResult(MergeResult.Kind.BLOCKED, "不能把目前分支合併進自己。", null);
+        }
+        GitRunner.Result r = allowFastForward
+                ? git.run(dir, "merge", "--no-edit", branch)
+                : git.run(dir, "merge", "--no-ff", "--no-edit", branch);
+        String text = r.text();
+        if (r.ok()) {
+            String low = text.toLowerCase(Locale.ROOT);
+            if (low.contains("already up to date")) {
+                return new MergeResult(MergeResult.Kind.UP_TO_DATE, "已經是最新：" + branch + " 沒有目前分支沒有的 commit。\n" + text, null);
+            }
+            if (low.contains("fast-forward")) {
+                return new MergeResult(MergeResult.Kind.FAST_FORWARD, "已快轉到 " + branch + "：\n" + text, null);
+            }
+            return new MergeResult(MergeResult.Kind.MERGED, "已把 " + branch + " 合併進 " + st.branch + "：\n" + text, null);
+        }
+        MergeState ms = mergeState(dir);
+        List<String> conflicts = conflictedFiles(dir, safeStatus(dir));
+        if (ms.inProgress && !conflicts.isEmpty()) {
+            return new MergeResult(MergeResult.Kind.CONFLICT, "合併 " + branch + " 發生衝突，已停在合併中。\n" + text, conflicts);
+        }
+        if (ms.inProgress) {
+            // 其他原因停在合併中（例如合併提交訊息無法建立），一樣讓使用者可以放棄
+            return new MergeResult(MergeResult.Kind.CONFLICT, "合併 " + branch + " 沒有完成，已停在合併中。\n" + text, conflicts);
+        }
+        return new MergeResult(MergeResult.Kind.FAILED, "合併 " + branch + " 失敗：\n" + text, null);
+    }
+
+    private GitStatus safeStatus(Path dir) {
+        try {
+            return parsedStatus(dir);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /** 放棄合併（git merge --abort），回到合併前的狀態。 */
+    public GitRunner.Result abortMerge(Path dir) {
+        return git.run(dir, "merge", "--abort");
+    }
+
+    /** git 預先準備的合併提交訊息（MERGE_MSG，去掉註解行）；沒有回空字串。 */
+    public String mergeMessage(Path dir) {
+        try {
+            Path msg = gitPath(dir, "MERGE_MSG");
+            if (!Files.isRegularFile(msg)) {
+                return "";
+            }
+            StringBuilder sb = new StringBuilder();
+            for (String line : new String(Files.readAllBytes(msg), StandardCharsets.UTF_8).replace("\r\n", "\n").split("\n")) {
+                if (!line.startsWith("#")) {
+                    sb.append(line).append('\n');
+                }
+            }
+            return sb.toString().trim();
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
+    /**
+     * 合併中完成合併提交：先把已解決的衝突檔案與其他已追蹤的變更加進暫存區，再 {@code git commit -F 訊息}（不帶路徑，
+     * 因為合併中不能部分提交）。還有沒解決的衝突時不提交。訊息留空時用 git 準備的 MERGE_MSG。
+     */
+    public GitRunner.Result commitMerge(Path dir, String message) throws IOException {
+        GitStatus st = parsedStatus(dir);
+        List<String> conflicts = conflictedFiles(dir, st);
+        if (!conflicts.isEmpty()) {
+            throw new IOException("還有 " + conflicts.size() + " 個衝突檔案沒解決：\n" + String.join("\n", conflicts)
+                    + "\n請在編輯器解決衝突並儲存後，再回來 commit。");
+        }
+        List<String> add = new ArrayList<>();
+        for (GitStatus.Change c : st.changes) {
+            if (!c.untracked() && (c.unstaged() || conflicted(c)) && !add.contains(c.newPath())) {
+                add.add(c.newPath());
+            }
+            if (!c.untracked() && c.renamed() && !add.contains(c.oldPath())) {
+                add.add(c.oldPath());
+            }
+        }
+        if (!add.isEmpty()) {
+            List<String> args = new ArrayList<>();
+            args.add("add");
+            args.add("--");
+            args.addAll(add);
+            GitRunner.Result r = git.run(dir, args.toArray(new String[0]));
+            if (!r.ok()) {
+                return r;
+            }
+        }
+        String m = message == null ? "" : message.trim();
+        if (m.isEmpty()) {
+            m = mergeMessage(dir);
+        }
+        if (m.isEmpty()) {
+            m = "Merge";
+        }
+        Path msg = Files.createTempFile("syshelper-merge-", ".txt");
+        try {
+            Files.write(msg, m.concat("\n").getBytes(StandardCharsets.UTF_8));
+            return git.run(dir, "commit", "-F", msg.toString());
+        } finally {
+            Files.deleteIfExists(msg);
+        }
+    }
 }

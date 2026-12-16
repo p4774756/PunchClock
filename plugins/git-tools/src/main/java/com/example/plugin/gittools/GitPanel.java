@@ -60,6 +60,11 @@ public final class GitPanel extends JPanel {
     static final String DELETE_LABEL = "刪除分支…";
     static final String BACK_TO_BRANCH_LABEL = "回到分支";
     static final String CLEANUP_LABEL = "清理瘦身…";
+    static final String MERGE_LABEL = "合併分支…";
+    static final String ABORT_MERGE_LABEL = "放棄合併";
+    static final String COPY_PATH_LABEL = "複製";
+    static final String COPY_PATH_MENU = "複製路徑";
+    static final String PATH_PREFIX = "目錄：";
     static final String RUNNING_TEXT = "執行中…";
     static final String STATUS_TAB = "狀態與操作";
     static final String HISTORY_TAB = "歷史";
@@ -78,7 +83,27 @@ public final class GitPanel extends JPanel {
         return t;
     });
     private final DefaultListModel<Path> projectModel = new DefaultListModel<>();
-    private final JList<Path> projectList = new JList<>(projectModel);
+    private final JList<Path> projectList = new JList<>(projectModel) {
+        @Override
+        public String getToolTipText(java.awt.event.MouseEvent e) {
+            // 清單本身要轉交每一列的 tooltip，滑鼠移到專案上才看得到完整路徑（#1915）
+            int i = locationToIndex(e.getPoint());
+            if (i >= 0) {
+                java.awt.Rectangle cell = getCellBounds(i, i);
+                if (cell != null && cell.contains(e.getPoint())) {
+                    return projectTooltip(getModel().getElementAt(i));
+                }
+            }
+            return null;
+        }
+    };
+    /** 目前專案的實際目錄（#1915），在「目前分支」上方；唯讀，可複製。 */
+    private final MiddleEllipsisLabel pathLabel = new MiddleEllipsisLabel();
+    private CandyButton copyPathButton;
+    private CandyButton mergeButton;
+    private CandyButton abortMergeButton;
+    /** 最近一次讀到的合併中狀態（#1916）。 */
+    private GitService.MergeState lastMerge;
     /** 變更檔案清單（含勾選框，#1570）。 */
     private final ChangeList changes = new ChangeList();
     private final DiffView diffView = new DiffView();
@@ -209,6 +234,17 @@ public final class GitPanel extends JPanel {
 
         branchLabel.setFont(bold);
         branchLabel.setForeground(CandyTheme.INK);
+        pathLabel.setFont(main);
+        pathLabel.setForeground(CandyTheme.MUTED);
+        copyPathButton = button(COPY_PATH_LABEL, CandyButton.Variant.SECONDARY, main, "複製目前專案的完整目錄路徑");
+        copyPathButton.addActionListener(e -> copyProjectPath());
+        copyPathButton.setVisible(false);
+        javax.swing.JPopupMenu pathMenu = new javax.swing.JPopupMenu();
+        javax.swing.JMenuItem copyItem = new javax.swing.JMenuItem(COPY_PATH_MENU);
+        copyItem.addActionListener(e -> copyProjectPath());
+        pathMenu.add(copyItem);
+        pathLabel.setComponentPopupMenu(pathMenu);
+        javax.swing.ToolTipManager.sharedInstance().registerComponent(projectList);
         changes.setFont(main);
         JScrollPane cscroll = new JScrollPane(changes);
         cscroll.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
@@ -286,6 +322,10 @@ public final class GitPanel extends JPanel {
                 "清掉遠端已刪除的追蹤分支與 reflog，再回收沒用的物件，讓 .git 變小；清完刪掉的分支和舊 commit 就救不回來");
         cleanup.addActionListener(e -> startCleanup());
 
+        mergeButton = button(MERGE_LABEL, CandyButton.Variant.SECONDARY, bold,
+                "把選取的本機或遠端分支合併進目前分支；工作區有未提交變更時不會合併，遇到衝突會停下來，只提供放棄合併");
+        mergeButton.addActionListener(e -> startMergeBranch());
+
         CandyButton exportWork = button(EXPORT_WORK_LABEL, CandyButton.Variant.SECONDARY, bold, "把目前未提交的變更（含已暫存）存成 .patch");
         CandyButton exportCommit = button(EXPORT_COMMIT_LABEL, CandyButton.Variant.SECONDARY, bold, "把右邊輸入的 commit 存成 .patch（format-patch）；留空＝HEAD");
         CandyButton apply = button(APPLY_LABEL, CandyButton.Variant.PRIMARY, bold, "選 .patch，先檢查有無衝突，確認後才套用");
@@ -296,7 +336,7 @@ public final class GitPanel extends JPanel {
         commitField.setToolTipText("要匯出的 commit：HEAD、HEAD~1、分支名或 hash；留空＝HEAD");
 
         repoButtons = new CandyButton[] {refresh, fetch, fetchCurrentButton, pull, open, exportWork, exportCommit, apply, switchBranch,
-                createBranch, deleteBranch, cleanup};
+                createBranch, deleteBranch, cleanup, mergeButton};
         setRepoActionsEnabled(false);
 
         // #1596：同步按鈕移到頂列；Patch 搬移搬到獨立分頁
@@ -313,7 +353,6 @@ public final class GitPanel extends JPanel {
         JPanel branchRow = new JPanel(new BorderLayout(0, 4));
         branchRow.setOpaque(false);
         branchLabel.setMinimumSize(new Dimension(24, 20));
-        branchRow.add(branchLabel, BorderLayout.NORTH);
         pushButton.setText(PUSH_LABEL);
         // 按鈕列窄的時候自動換行，不會把「切換分支…」擠出畫面
         JPanel topButtons = new JPanel(new WrapFlowLayout(FlowLayout.LEFT, 4, 0));
@@ -333,13 +372,36 @@ public final class GitPanel extends JPanel {
                 "從目前的 commit 切回切過來之前所在的分支");
         backToBranchButton.addActionListener(e -> startReturnToBranch());
         backToBranchButton.setVisible(false);
-        for (CandyButton b : new CandyButton[] {createBranch, switchBranch, deleteBranch, cleanup, gitPath, backToBranchButton}) {
+        for (CandyButton b : new CandyButton[] {createBranch, switchBranch, mergeButton, deleteBranch, cleanup, gitPath, backToBranchButton}) {
             Dimension d = b.getPreferredSize();
             b.setMinimumSize(d);
             b.setMaximumSize(d);
             topButtons.add(b);
         }
+        abortMergeButton = button(ABORT_MERGE_LABEL, CandyButton.Variant.SECONDARY, bold,
+                "放棄進行中的合併，回到合併前的狀態（git merge --abort）");
+        abortMergeButton.addActionListener(e -> abortMerge());
+        abortMergeButton.setVisible(false);
+        {
+            Dimension d = abortMergeButton.getPreferredSize();
+            abortMergeButton.setMinimumSize(d);
+            abortMergeButton.setMaximumSize(d);
+            topButtons.add(abortMergeButton);
+        }
         branchRow.add(topButtons, BorderLayout.CENTER);
+        // #1915：目錄列在「目前分支」上方，右邊一個小「複製」
+        JPanel pathRow = new JPanel(new BorderLayout(6, 0));
+        pathRow.setOpaque(false);
+        pathRow.add(pathLabel, BorderLayout.CENTER);
+        JPanel copyWrap = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        copyWrap.setOpaque(false);
+        copyWrap.add(copyPathButton);
+        pathRow.add(copyWrap, BorderLayout.EAST);
+        JPanel headRows = new JPanel(new BorderLayout(0, 2));
+        headRows.setOpaque(false);
+        headRows.add(pathRow, BorderLayout.NORTH);
+        headRows.add(branchLabel, BorderLayout.CENTER);
+        branchRow.add(headRows, BorderLayout.NORTH);
         // #1570：中間＝左邊變更檔案（勾選＋commit），右邊差異檢視；下面＝同步／Patch 與輸出
         JPanel checkRow = new JPanel(new BorderLayout(4, 0));
         checkRow.setOpaque(false);
@@ -811,6 +873,19 @@ public final class GitPanel extends JPanel {
         authorButton.setEnabled(on);
         commitButton.setEnabled(on && checkedN > 0 && msgOk);
         commitPushButton.setEnabled(on && checkedN > 0 && msgOk);
+        if (merging()) {
+            // 合併中：沒有衝突就能 commit 完成合併（訊息留空時用 git 準備的合併訊息）
+            boolean canFinish = on && lastMerge.conflicts.isEmpty();
+            commitButton.setEnabled(canFinish);
+            commitPushButton.setEnabled(canFinish);
+            commitButton.setToolTipText("完成進行中的合併：提交合併結果；訊息留空時使用 git 準備的合併訊息");
+        }
+        if (abortMergeButton != null) {
+            abortMergeButton.setEnabled(on && merging());
+        }
+        if (mergeButton != null && merging()) {
+            mergeButton.setEnabled(false);
+        }
         pushButton.setEnabled(on && unpushed > 0);
         if (fetchCurrentButton != null) {
             String blocker = GitService.currentFetchBlocker(lastStatus);
@@ -873,6 +948,7 @@ public final class GitPanel extends JPanel {
         changes.clearChanges();
         diffView.setMessage(DiffView.EMPTY_TEXT);
         branchLabel.setText("請先新增一個本機 Git 專案資料夾");
+        setPathText(null);
         reloadProjects();
         if (projectModel.isEmpty()) {
             setRepoActionsEnabled(false);
@@ -915,11 +991,14 @@ public final class GitPanel extends JPanel {
         }
         if (dir == null) {
             setRepoActionsEnabled(false);
+            setPathText(null);
             return;
         }
+        setPathText(dir);
         setRepoActionsEnabled(true);
         submit(() -> {
             GitStatus st = git.parsedStatus(dir);
+            GitService.MergeState merge = git.mergeState(dir);
             GitService.Author a = git.author(dir);
             int n = git.unpushedCount(dir, st);
             GitService.HeadInfo head = null;
@@ -928,7 +1007,7 @@ public final class GitPanel extends JPanel {
             } catch (IOException ignore) {
                 // 讀不到 HEAD 資訊時照舊顯示分支
             }
-            return new Snapshot(dir, st, a, n, head);
+            return new Snapshot(dir, st, a, n, head, merge);
         }, (snap, streamed) -> {
             if (!java.util.Objects.equals(snap.dir, projectList.getSelectedValue())) {
                 return; // 已換專案，丟掉舊結果
@@ -938,9 +1017,11 @@ public final class GitPanel extends JPanel {
             author = snap.author;
             unpushed = Math.max(0, snap.unpushed);
             lastHead = snap.head;
-            String summary = branchSummary(status, snap.head);
+            lastMerge = snap.merge;
+            String summary = branchSummary(status, snap.head, snap.merge);
             branchLabel.setText(summary);
             branchLabel.setToolTipText(summary);
+            updateMergeControls(snap.merge);
             updateBackToBranch(dir, status, snap.head);
             showAuthor(author);
             pushButton.setToolTipText(snap.unpushed < 0 ? "這個專案沒有 origin 遠端，無法 push"
@@ -967,13 +1048,16 @@ public final class GitPanel extends JPanel {
         final GitService.Author author;
         final int unpushed;
         final GitService.HeadInfo head;
+        final GitService.MergeState merge;
 
-        Snapshot(Path dir, GitStatus status, GitService.Author author, int unpushed, GitService.HeadInfo head) {
+        Snapshot(Path dir, GitStatus status, GitService.Author author, int unpushed, GitService.HeadInfo head,
+                 GitService.MergeState merge) {
             this.dir = dir;
             this.status = status;
             this.author = author;
             this.unpushed = unpushed;
             this.head = head;
+            this.merge = merge;
         }
     }
 
@@ -1028,6 +1112,25 @@ public final class GitPanel extends JPanel {
 
     /** 頂部分支列文字：分離 HEAD 時不寫「目前分支」，改寫目前在哪個 commit。 */
     static String branchSummary(GitStatus status, GitService.HeadInfo head) {
+        return branchSummary(status, head, null);
+    }
+
+    /** 合併中（MERGE_HEAD 存在）時在分支列後面加上「合併中」（#1916）。 */
+    static String branchSummary(GitStatus status, GitService.HeadInfo head, GitService.MergeState merge) {
+        String base = plainBranchSummary(status, head);
+        if (merge == null || !merge.inProgress) {
+            return base;
+        }
+        String m = merge.from.isEmpty() ? "合併中" : "合併中（合併 " + merge.from + "）";
+        if (!merge.conflicts.isEmpty()) {
+            m += "，還有 " + merge.conflicts.size() + " 個衝突未解決";
+        } else {
+            m += "，可 commit 完成或放棄";
+        }
+        return base + "　【" + m + "】";
+    }
+
+    private static String plainBranchSummary(GitStatus status, GitService.HeadInfo head) {
         if (status.detached) {
             if (head == null || head.shortHash.isEmpty()) {
                 return "目前不在分支上（分離 HEAD）";
@@ -1236,9 +1339,13 @@ public final class GitPanel extends JPanel {
         }
     }
 
-    /** 只提交勾選的檔案；作者兩邊都沒設時先開設定框。pushAfter＝成功後接著 push。 */
+    /** 只提交勾選的檔案；作者兩邊都沒設時先開設定框。pushAfter＝成功後接著 push。合併中則完成合併提交（#1916）。 */
     void doCommit(boolean pushAfter) {
         Path dir = projectList.getSelectedValue();
+        if (dir != null && lastMerge != null && lastMerge.inProgress) {
+            doMergeCommit(dir, pushAfter);
+            return;
+        }
         java.util.List<GitStatus.Change> sel = changes.checkedChanges();
         String msg = messageArea.getText();
         if (dir == null || sel.isEmpty() || msg.trim().isEmpty() || busy > 0) {
@@ -1281,6 +1388,225 @@ public final class GitPanel extends JPanel {
                     messageArea.setText("");
                 } else {
                     appendLog("commit 失敗（代碼 " + o.commit.exit + "）");
+                }
+                if (o.push != null) {
+                    String pt = o.push.text();
+                    if (!pt.isEmpty()) {
+                        appendLog(pt);
+                    }
+                    logPush(o.push);
+                }
+            }
+            refresh();
+        }, true, true, false);
+    }
+
+    // ---- 目錄路徑（#1915） ----
+
+    private void setPathText(Path dir) {
+        if (dir == null) {
+            pathLabel.setFullText("");
+            pathLabel.setToolTipText(null);
+            copyPathButton.setVisible(false);
+            return;
+        }
+        String full = dir.toAbsolutePath().normalize().toString();
+        pathLabel.setFullText(PATH_PREFIX + full);
+        pathLabel.setToolTipText("<html>" + escapeHtml(full) + "</html>");
+        copyPathButton.setVisible(true);
+    }
+
+    void copyProjectPath() {
+        Path dir = projectList.getSelectedValue();
+        if (dir == null) {
+            return;
+        }
+        String full = dir.toAbsolutePath().normalize().toString();
+        try {
+            java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
+                    .setContents(new java.awt.datatransfer.StringSelection(full), null);
+            appendLog("已複製目錄路徑：" + full);
+        } catch (RuntimeException ex) {
+            appendLog("複製目錄路徑失敗：" + ex.getMessage());
+        }
+    }
+
+    // ---- 合併分支（#1916） ----
+
+    /** 合併相關的詢問；測試可換成自動回答。 */
+    interface MergeAsker {
+        /** 選要合併進來的分支；取消回 null。 */
+        MergeBranchRequest askMerge(java.awt.Component parent, BranchLoad load, GitMergeDialog.IncomingCounter counter);
+
+        /** 工作區不乾淨等原因不能合併時的提示。 */
+        void showBlocked(java.awt.Component parent, String message);
+
+        /** 衝突提示；回 true＝放棄合併。 */
+        boolean showConflict(java.awt.Component parent, String branch, java.util.List<String> conflicts);
+    }
+
+    private MergeAsker mergeAsker = new MergeAsker() {
+        @Override
+        public MergeBranchRequest askMerge(java.awt.Component parent, BranchLoad load, GitMergeDialog.IncomingCounter counter) {
+            return GitMergeDialog.show(parent, load, counter);
+        }
+
+        @Override
+        public void showBlocked(java.awt.Component parent, String message) {
+            JOptionPane.showMessageDialog(parent, message, GitMergeDialog.TITLE, JOptionPane.WARNING_MESSAGE);
+        }
+
+        @Override
+        public boolean showConflict(java.awt.Component parent, String branch, java.util.List<String> conflicts) {
+            return GitMergeDialog.showConflict(parent, branch, conflicts);
+        }
+    };
+
+    void setMergeAskerForTest(MergeAsker a) {
+        mergeAsker = a;
+    }
+
+    private boolean merging() {
+        return lastMerge != null && lastMerge.inProgress;
+    }
+
+    private void updateMergeControls(GitService.MergeState merge) {
+        if (abortMergeButton == null) {
+            return;
+        }
+        boolean in = merge != null && merge.inProgress;
+        abortMergeButton.setVisible(in);
+        abortMergeButton.setEnabled(in && hasProject && busy == 0);
+        if (mergeButton != null && in) {
+            mergeButton.setEnabled(false);
+            mergeButton.setToolTipText("目前在合併中，請先 commit 完成合併或放棄合併");
+        } else if (mergeButton != null) {
+            mergeButton.setToolTipText("把選取的本機或遠端分支合併進目前分支；工作區有未提交變更時不會合併，遇到衝突會停下來，只提供放棄合併");
+        }
+        java.awt.Container parent = abortMergeButton.getParent();
+        if (parent != null) {
+            parent.revalidate();
+            parent.repaint();
+        }
+    }
+
+    void startMergeBranch() {
+        Path dir = projectList.getSelectedValue();
+        if (dir == null || busy > 0) {
+            return;
+        }
+        if (merging()) {
+            mergeAsker.showBlocked(this, "目前已經在合併中，請先完成合併（commit）或放棄合併。");
+            return;
+        }
+        if (lastStatus != null && lastStatus.detached) {
+            mergeAsker.showBlocked(this, "目前不在分支上（分離 HEAD），請先切換到分支再合併。");
+            return;
+        }
+        if (lastStatus != null && !lastStatus.clean()) {
+            mergeAsker.showBlocked(this, "工作區有 " + lastStatus.changes.size()
+                    + " 個未提交的變更，不能合併。\n" + GitService.DIRTY_SUFFIX);
+            return;
+        }
+        BranchLoad load = startLoading(dir);
+        MergeBranchRequest req = mergeAsker.askMerge(this, load, b -> git.incomingCount(dir, b));
+        if (req == null) {
+            if (load.error() != null) {
+                appendLog("失敗：" + load.error());
+            }
+            appendLog("已取消合併分支");
+            return;
+        }
+        String cmd = req.allowFastForward ? "merge --no-edit " + req.branch : "merge --no-ff --no-edit " + req.branch;
+        appendLog("$ git " + cmd);
+        remoteCache.clear();
+        submit(() -> git.merge(dir, req.branch, req.allowFastForward), (res, streamed) -> {
+            appendLog(res.message);
+            if (res.kind == GitService.MergeResult.Kind.CONFLICT) {
+                boolean abort = mergeAsker.showConflict(this, req.branch, res.conflicts);
+                if (abort) {
+                    // 這裡還在 EDT 事件裡、busy 尚未歸零，排到下一輪再放棄；abortMerge 結束後會重新整理
+                    SwingUtilities.invokeLater(() -> abortMerge(dir));
+                } else {
+                    refresh();
+                }
+                return;
+            }
+            if (res.kind == GitService.MergeResult.Kind.BLOCKED) {
+                mergeAsker.showBlocked(this, res.message);
+            }
+            refresh();
+        }, true, true, false);
+    }
+
+    void abortMerge() {
+        Path dir = projectList.getSelectedValue();
+        if (dir != null) {
+            abortMerge(dir);
+        }
+    }
+
+    private void abortMerge(Path dir) {
+        if (busy > 0) {
+            return;
+        }
+        appendLog("$ git merge --abort");
+        remoteCache.clear();
+        submit(() -> git.abortMerge(dir), (r, streamed) -> {
+            String t = r.text();
+            if (!t.isEmpty()) {
+                appendLog(t);
+            }
+            appendLog(r.ok() ? "已放棄合併，回到合併前的狀態" : "放棄合併失敗（代碼 " + r.exit + "）");
+            refresh();
+        }, true, true, false);
+    }
+
+    /** 合併中的 commit：完成合併提交。還有衝突未解決時不提交。 */
+    private void doMergeCommit(Path dir, boolean pushAfter) {
+        if (busy > 0) {
+            return;
+        }
+        if (!lastMerge.conflicts.isEmpty()) {
+            mergeAsker.showBlocked(this, "還有 " + lastMerge.conflicts.size() + " 個衝突檔案沒解決：\n"
+                    + String.join("\n", lastMerge.conflicts) + "\n請在編輯器解決衝突並儲存後，再回來 commit。");
+            return;
+        }
+        String[] newAuthor = null;
+        if (author == null || !author.complete()) {
+            newAuthor = authorAsker.ask(this, author, true);
+            if (newAuthor == null) {
+                appendLog("已取消 commit（尚未設定作者）");
+                return;
+            }
+        }
+        final String[] na = newAuthor;
+        final String msg = messageArea.getText();
+        appendLog("$ git commit（完成合併）");
+        if (pushAfter) {
+            remoteCache.clear();
+        }
+        submit(() -> {
+            if (na != null) {
+                GitRunner.Result r = git.setLocalAuthor(dir, na[0], na[1]);
+                if (!r.ok()) {
+                    return new CommitOutcome(r, null, null);
+                }
+            }
+            GitRunner.Result c = git.commitMerge(dir, msg);
+            GitRunner.Result p = c.ok() && pushAfter ? git.push(dir) : null;
+            return new CommitOutcome(null, c, p);
+        }, (o, streamed) -> {
+            if (o.author != null) {
+                appendLog("設定作者失敗：" + o.author.text());
+            } else {
+                String t = o.commit.text();
+                if (!t.isEmpty()) {
+                    appendLog(t);
+                }
+                appendLog(o.commit.ok() ? "合併完成" : "合併提交失敗（代碼 " + o.commit.exit + "）");
+                if (o.commit.ok()) {
+                    messageArea.setText("");
                 }
                 if (o.push != null) {
                     String pt = o.push.text();
@@ -1766,6 +2092,26 @@ public final class GitPanel extends JPanel {
     }
 
     // ---- 測試用 ----
+
+    MiddleEllipsisLabel pathLabelForTest() {
+        return pathLabel;
+    }
+
+    CandyButton copyPathButtonForTest() {
+        return copyPathButton;
+    }
+
+    CandyButton mergeButtonForTest() {
+        return mergeButton;
+    }
+
+    CandyButton abortMergeButtonForTest() {
+        return abortMergeButton;
+    }
+
+    JList<Path> projectListForTest() {
+        return projectList;
+    }
 
     String branchTextForTest() {
         return branchLabel.getText();
