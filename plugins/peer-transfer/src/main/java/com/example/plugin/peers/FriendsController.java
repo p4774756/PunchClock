@@ -903,7 +903,10 @@ final class FriendsController {
         String sizeLabel = PeerFileRules.formatSize(Math.max(0, size));
         appendLog("[檔案] （" + timeLabel + "）【" + fromId + "】要直傳「" + safeName + "」（" + sizeLabel + "）");
         chatNote(fromId, "對方要直傳「" + safeName + "」（" + sizeLabel + "）");
-        pendingRelayOffers.put(relayId, new PendingRelayOffer(fromId, relayId, safeName, size, folder, sentAtMs));
+        // 以「本機收到邀請」的時間起算 3 分鐘：邀請內容裡的 sentAtMs 是伺服器時鐘，和本機時鐘可能有偏差，
+        // 直接相減會讓倒數忽長忽短；本機收到時間與卡片倒數用的是同一個時鐘，扣掉的經過時間一定正確。
+        pendingRelayOffers.put(relayId, new PendingRelayOffer(fromId, relayId, safeName, size, folder, sentAtMs,
+                System.currentTimeMillis()));
         startInboundRelayWatch(relayId, fromId, safeName);
         PeerChatWindow openWindow = InboundPeerRelayOffer.openChatWindow(chatWindows, fromId);
         Window focused = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusedWindow();
@@ -934,12 +937,21 @@ final class FriendsController {
             String sizeLabel = PeerFileRules.formatSize(Math.max(0, offer.size));
             PeerChatRelayCard card = window.addRelayCard();
             inboundOfferCards.put(offer.relayId, card);
+            // 開窗才呈現暫存邀請：扣掉收到邀請到開窗之間已經過的時間，倒數從真正剩下的時間開始
+            long remainingMs = remainingRelayAcceptMs(offer.receivedAtMs, System.currentTimeMillis());
+            if (remainingMs <= 0L) {
+                // 等待期間已超過 3 分鐘：不再給接收／拒收，只顯示已逾時，並停止監看
+                stopInboundRelayWatch(offer.relayId);
+                card.showInboundOfferExpired(offer.fromId, offer.safeName, sizeLabel, offer.folder);
+                appendLog("[檔案] 「" + offer.safeName + "」的直傳邀請已逾時（視為拒收）");
+                continue;
+            }
             card.showInboundOffer(
                     offer.fromId,
                     offer.safeName,
                     sizeLabel,
                     offer.folder,
-                    PeerFileRules.RELAY_ACCEPT_TIMEOUT_MS,
+                    remainingMs,
                     () -> pickRelaySavePath(offer.fromId, offer.relayId, offer.safeName, window, card),
                     () -> stopInboundRelayOfferWatch(offer.relayId, offer.safeName, card));
         }
@@ -1017,6 +1029,11 @@ final class FriendsController {
         return failLog;
     }
 
+    /** 直傳邀請從 {@code receivedAtMs}（本機收到的時間）起算，到 {@code nowMs} 還剩多少毫秒；已過期為 0 或負數。 */
+    static long remainingRelayAcceptMs(long receivedAtMs, long nowMs) {
+        return receivedAtMs + PeerFileRules.RELAY_ACCEPT_TIMEOUT_MS - nowMs;
+    }
+
     private static final class PendingRelayOffer {
         final String fromId;
         final String relayId;
@@ -1024,14 +1041,18 @@ final class FriendsController {
         final long size;
         final boolean folder;
         final Long sentAtMs;
+        /** 本機收到這筆邀請的時間（{@link System#currentTimeMillis()}）。 */
+        final long receivedAtMs;
 
-        PendingRelayOffer(String fromId, String relayId, String safeName, long size, boolean folder, Long sentAtMs) {
+        PendingRelayOffer(String fromId, String relayId, String safeName, long size, boolean folder, Long sentAtMs,
+                          long receivedAtMs) {
             this.fromId = fromId;
             this.relayId = relayId;
             this.safeName = safeName;
             this.size = size;
             this.folder = folder;
             this.sentAtMs = sentAtMs;
+            this.receivedAtMs = receivedAtMs;
         }
     }
 

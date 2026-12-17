@@ -130,8 +130,16 @@ public final class PeerChatRelayCard extends JPanel {
         relayout();
     }
 
+    /**
+     * 顯示收件確認卡。{@code timeoutMs} 是「現在還剩多少毫秒」可以決定：邀請剛到就是完整的 3 分鐘，
+     * 若邀請在聊天視窗關閉期間先到，呼叫端會傳入扣掉等待時間後的剩餘時間。
+     */
     public void showInboundOffer(String fromId, String filename, String sizeLabel, boolean folder,
                                  long timeoutMs, Runnable onAccept, Runnable onDecline) {
+        if (timeoutMs <= 0L) {
+            showInboundOfferExpired(fromId, filename, sizeLabel, folder);
+            return;
+        }
         titleLabel.setText("同事直傳  " + filename);
         detailLabel.setText("來自【" + fromId + "】" + (sizeLabel.isEmpty() ? "" : " · " + sizeLabel)
                 + (folder ? "（資料夾 ZIP）" : ""));
@@ -153,7 +161,8 @@ public final class PeerChatRelayCard extends JPanel {
         decline.addActionListener(finishOnce(onDecline));
         actionRow.add(accept);
         actionRow.add(decline);
-        JLabel countdown = label(PeerFileRules.RELAY_ACCEPT_TIMEOUT_LABEL, small, CandyTheme.LAVENDER);
+        // 一開始就顯示剩餘時間（例如 1:30），不等第一個 500ms tick 才從「3 分鐘」換成數字
+        JLabel countdown = label(formatCountdown(timeoutMs), small, CandyTheme.LAVENDER);
         actionRow.add(countdown);
         stopCountdown();
         countdownTimer = new Timer(500, e -> {
@@ -168,13 +177,40 @@ public final class PeerChatRelayCard extends JPanel {
                 }
                 return;
             }
-            int sec = (int) ((left + 999) / 1000);
-            int min = sec / 60;
-            int rem = sec % 60;
-            countdown.setText(min + ":" + String.format("%02d", rem));
+            countdown.setText(formatCountdown(left));
         });
         countdownTimer.start();
         relayout();
+    }
+
+    /** 邀請在聊天視窗開啟前就已超過接收期限：只顯示內容與「已逾時」，不放接收／拒收，也不倒數。 */
+    public void showInboundOfferExpired(String fromId, String filename, String sizeLabel, boolean folder) {
+        titleLabel.setText("同事直傳  " + filename);
+        detailLabel.setText("來自【" + fromId + "】" + (sizeLabel.isEmpty() ? "" : " · " + sizeLabel)
+                + (folder ? "（資料夾 ZIP）" : ""));
+        finished.set(true);
+        stopCountdown();
+        bar.setVisible(false);
+        bar.setIndeterminate(false);
+        actionRow.removeAll();
+        statusLabel.setText("已逾時（視為拒收）");
+        relayout();
+    }
+
+    /** 剩餘毫秒 → 「分:秒」（無條件進位到秒）。 */
+    static String formatCountdown(long leftMs) {
+        int sec = (int) ((Math.max(0L, leftMs) + 999) / 1000);
+        return (sec / 60) + ":" + String.format("%02d", sec % 60);
+    }
+
+    /** 測試用：倒數標籤目前的文字；沒有倒數標籤時回傳 null。 */
+    String countdownTextForTest() {
+        for (Component child : actionRow.getComponents()) {
+            if (child instanceof JLabel) {
+                return ((JLabel) child).getText();
+            }
+        }
+        return null;
     }
 
     public void setOnCancel(Runnable action) {
