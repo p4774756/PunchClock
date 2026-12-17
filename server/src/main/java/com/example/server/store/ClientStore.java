@@ -461,7 +461,9 @@ public final class ClientStore {
             if (prev == null) {
                 String when = firstNonEmpty(t.get("actualTime"), t.get("targetTime"));
                 appendClientEvent(existing, formatTaskReported(name, taskStatusLabel(t.get("status")), when));
-                logLastResultIfChanged(existing, null, t, name);
+                // 第一次看到這筆任務（伺服器重啟後第一個心跳、新裝置第一次連上）時，
+                // 心跳帶來的 lastResult 可能是稍早完成的舊結果；只把它當基準記下來，
+                // 不當成剛回報的新結果。之後 lastResult 有變動才記「回報執行結果」。
                 continue;
             }
             String prevStatus = String.valueOf(prev.get("status"));
