@@ -334,6 +334,75 @@ public class ClientStoreTest {
         assertEquals(1, ((List<?>) existing.get("eventLog")).size());
     }
 
+    private static Map<String, Object> taskWithLastResult(String status, String lastStatus, String lastMessage) {
+        Map<String, Object> t = new LinkedHashMap<>();
+        t.put("id", "launch");
+        t.put("name", "發射!");
+        t.put("status", status);
+        t.put("message", "");
+        if (lastStatus != null) {
+            t.put("lastResultStatus", lastStatus);
+            t.put("lastResultMessage", lastMessage);
+        }
+        return t;
+    }
+
+    private static List<String> eventTexts(Map<String, Object> client) {
+        List<String> out = new ArrayList<>();
+        Object log = client.get("eventLog");
+        if (log instanceof List) {
+            for (Object e : (List<?>) log) {
+                out.add(String.valueOf(((Map<?, ?>) e).get("text")));
+            }
+        }
+        return out;
+    }
+
+    private static long countResultReports(Map<String, Object> client) {
+        return eventTexts(client).stream().filter(t -> t.contains("回報執行結果")).count();
+    }
+
+    /** 模擬一次心跳：先比對紀錄，再把這次任務存成下次的基準。 */
+    private void heartbeat(Map<String, Object> client, Map<String, Object> task) {
+        List<Map<String, Object>> next = new ArrayList<>(List.of(task));
+        store.logTaskTransitions(client, next);
+        client.put("tasks", next);
+    }
+
+    @Test
+    public void firstSightOfTaskWithOldLastResultDoesNotLogResult() {
+        // 伺服器重啟後記憶體是空的，第一個心跳就帶著早上留下的 lastResult
+        Map<String, Object> existing = store.getOrCreateClient("worker-restart");
+        heartbeat(existing, taskWithLastResult("SCHEDULED", "SUCCESS",
+                "[成功] 執行成功！(觸發: 2026-12-17 09:26:15, 完成: 2026-12-17 09:26:36, 耗時: 21.5秒)"));
+        assertEquals(eventTexts(existing).toString(), 0, countResultReports(existing));
+        assertTrue(eventTexts(existing).toString(), eventTexts(existing).get(0).contains("上報狀態"));
+    }
+
+    @Test
+    public void lastResultChangeAfterBaselineIsLoggedOnce() {
+        Map<String, Object> existing = store.getOrCreateClient("worker-restart");
+        heartbeat(existing, taskWithLastResult("SCHEDULED", "SUCCESS", "[成功] 早上的結果"));
+        // 同樣的舊結果再送一次：不重複
+        heartbeat(existing, taskWithLastResult("SCHEDULED", "SUCCESS", "[成功] 早上的結果"));
+        assertEquals(0, countResultReports(existing));
+        // 新的一次執行完成、槽位重排回等待中：要記一次
+        heartbeat(existing, taskWithLastResult("SCHEDULED", "SUCCESS", "[成功] 晚上的結果"));
+        assertEquals(eventTexts(existing).toString(), 1, countResultReports(existing));
+        assertTrue(eventTexts(existing).toString().contains("晚上的結果"));
+        // 之後沒變動：不再重複
+        heartbeat(existing, taskWithLastResult("SCHEDULED", "SUCCESS", "[成功] 晚上的結果"));
+        assertEquals(1, countResultReports(existing));
+    }
+
+    @Test
+    public void firstSightWithoutLastResultThenNewResultIsLogged() {
+        Map<String, Object> existing = store.getOrCreateClient("worker-new");
+        heartbeat(existing, taskWithLastResult("SCHEDULED", null, null));
+        heartbeat(existing, taskWithLastResult("SCHEDULED", "FAILED", "[失敗] 逾時"));
+        assertEquals(eventTexts(existing).toString(), 1, countResultReports(existing));
+    }
+
     @Test
     public void lastResultIsNotLoggedAgainWhenCurrentStatusAlreadyShowsIt() {
         Map<String, Object> existing = store.getOrCreateClient("worker-a");
