@@ -28,6 +28,7 @@ import java.util.Map;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -361,5 +362,42 @@ public class MultiAccountConsoleTest {
         assertTrue(fifth.body().contains("locked"));
         assertEquals("鎖定中連正確密碼也不行", 403, loginRaw("amy", "amy-password").statusCode());
         assertEquals(403, loginRaw("admin", ADMIN_PASSWORD).statusCode());
+    }
+
+    @Test
+    public void deletingDeviceReleasesOwnershipSoAnotherAccountCanUseSameId() throws Exception {
+        Session admin = login("admin", ADMIN_PASSWORD);
+        String amyToken = createAccount(admin, "amy", "amy-password");
+        String bobToken = createAccount(admin, "bob", "bob-password");
+
+        assertEquals(200, heartbeat(GLOBAL_SECRET, "company-worker").statusCode());
+        assertEquals("admin", accounts.ownerOf("company-worker"));
+
+        // 同事改貼自己的新 Token，但裝置 ID 還是舊的 → 403 DEVICE_OWNED
+        HttpResponse<String> owned = heartbeat(amyToken, "company-worker");
+        assertEquals(403, owned.statusCode());
+        assertTrue(owned.body().contains("DEVICE_OWNED"));
+
+        // 別的一般帳號不能移除不屬於自己的裝置，歸屬也不會被釋放
+        Session bob = login("bob", "bob-password");
+        assertEquals(403, send("DELETE", "/api/clients/company-worker", bob, null).statusCode());
+        assertEquals("admin", accounts.ownerOf("company-worker"));
+
+        // admin 在裝置管理移除舊裝置 → 一併釋放歸屬
+        assertEquals(200, send("DELETE", "/api/clients/company-worker", admin, null).statusCode());
+        assertNull(accounts.ownerOf("company-worker"));
+        assertEquals("新帳號用原本的裝置 ID 就能連上", 200, heartbeat(amyToken, "company-worker").statusCode());
+        assertEquals("amy", accounts.ownerOf("company-worker"));
+        assertEquals(403, heartbeat(bobToken, "company-worker").statusCode());
+
+        // 一般帳號移除自己的裝置後，也能讓別的帳號接手
+        Session amy = login("amy", "amy-password");
+        assertEquals(200, send("DELETE", "/api/clients/company-worker", amy, null).statusCode());
+        assertNull(accounts.ownerOf("company-worker"));
+        assertEquals(200, heartbeat(bobToken, "company-worker").statusCode());
+        assertEquals("bob", accounts.ownerOf("company-worker"));
+
+        // 移除沒登記過的裝置 ID 也不會出錯
+        assertEquals(200, send("DELETE", "/api/clients/never-seen", admin, null).statusCode());
     }
 }

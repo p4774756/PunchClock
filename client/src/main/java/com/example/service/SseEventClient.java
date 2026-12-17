@@ -93,6 +93,8 @@ final class SseEventClient {
     private volatile long lastActivityNanos;
     private volatile boolean helloSeen;
     private volatile String abortReason;
+    /** 最近一次 401／403 被拒的說明（401 與 403 原因不同，分開寫）。 */
+    private volatile String rejectedDetail = ServerRejectionText.sseRejectedDetail(401, null);
     private boolean restartRequested;
 
     private final Map<String, Event> pending = new LinkedHashMap<>();
@@ -200,7 +202,7 @@ final class SseEventClient {
                 next = State.UNSUPPORTED;
                 detail = outcome == Outcome.UNSUPPORTED
                         ? "伺服器或中繼不支援 SSE，改用輪詢"
-                        : "伺服器拒絕 SSE 連線（密鑰不符？），改用輪詢";
+                        : rejectedDetail;
             } else {
                 failures++;
                 if (failures >= timing.blockedAfterFailures) {
@@ -278,6 +280,8 @@ final class SseEventClient {
                 return Outcome.STOPPED;
             }
             if (status == 401 || status == 403) {
+                // 401 是密鑰／Token 不符；403 多半是裝置 ID 已屬於其他帳號，讀出伺服器說明分開寫
+                rejectedDetail = ServerRejectionText.sseRejectedDetail(status, readBodyQuietly(body));
                 return Outcome.REJECTED;
             }
             if (status == 404 || status == 405 || status == 406 || status == 501) {
@@ -324,6 +328,19 @@ final class SseEventClient {
                     // ignore
                 }
             }
+        }
+    }
+
+    /** 讀錯誤回應內容（最多 4 KB）；讀不到回空字串。 */
+    private static String readBodyQuietly(InputStream body) {
+        if (body == null) {
+            return "";
+        }
+        try {
+            byte[] bytes = body.readNBytes(4096);
+            return new String(bytes, StandardCharsets.UTF_8);
+        } catch (IOException | RuntimeException ex) {
+            return "";
         }
     }
 
