@@ -823,6 +823,24 @@ export function createZiwuPlayer(env, startIndex) {
   return api;
 }
 
+/** #1936 清單鍵盤游標：上下循環（同首頁 BBS wrapIndex）。 */
+export function wrapCursor(current, delta, length) {
+  if (!length) return -1;
+  const base = current < 0 ? (delta > 0 ? -1 : 0) : current;
+  return (((base + delta) % length) + length) % length;
+}
+
+/** #1936 分類標籤 [ ／ ]：在「全部」＋各經絡／部位之間循環。 */
+export function cycleChipKey(keys, current, delta) {
+  const list = keys || [];
+  if (!list.length) return current;
+  const i = list.indexOf(current);
+  return list[wrapCursor(i < 0 ? 0 : i, delta, list.length)];
+}
+
+/** #1936 1–4 對應上方四個分頁。 */
+export const TAB_KEYS = { 1: 'meridian', 2: 'region', 3: 'ziwu', 4: 'rules' };
+
 /* ───────────── 以下是畫面（瀏覽器才跑） ───────────── */
 
 function mount(doc, win) {
@@ -875,7 +893,8 @@ function mount(doc, win) {
     data: null, mode: 'meridian', key: '', query: '', shown: [], byCode: new Map(),
     preferredView: null, // 使用者最後點選的人體圖視角；換穴位時盡量留在這個視角
     code: null, view: null, fromList: false, fromZiwu: false, listTop: 0, chipsMer: null, // chipsMer：目前左欄快捷清單的群組 key
-    dims: new Map(), swapToken: 0, figW: 540, figH: 960
+    dims: new Map(), swapToken: 0, figW: 540, figH: 960,
+    cursor: 0, cursorOn: false // #1936 清單鍵盤反白游標（用過鍵盤才顯示，觸控／滑鼠點選不受影響）
   };
 
   const viewInfo = (id) => (state.data.views || []).find((v) => v.id === id);
@@ -963,6 +982,94 @@ function mount(doc, win) {
     emptyEl.hidden = pts.length > 0;
     updateCount();
     clearEl.hidden = !state.query;
+    state.cursor = 0; // #1936 重新篩選後游標回到第 1 筆
+    paintCursor(false);
+  }
+
+  function rows() {
+    return Array.from(listEl.querySelectorAll('.mer-row'));
+  }
+
+  /** #1936 畫清單反白游標。 */
+  function paintCursor(scroll) {
+    const rs = rows();
+    if (state.cursor >= rs.length) state.cursor = Math.max(0, rs.length - 1);
+    rs.forEach((b, i) => {
+      const on = state.cursorOn && i === state.cursor;
+      b.classList.toggle('is-kbd', on);
+      if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    });
+    if (scroll && state.cursorOn && rs[state.cursor] && typeof rs[state.cursor].scrollIntoView === 'function') {
+      rs[state.cursor].scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  function moveCursor(delta) {
+    const n = rows().length;
+    if (!n) return;
+    state.cursor = state.cursorOn ? wrapCursor(state.cursor, delta, n) : (delta > 0 ? 0 : n - 1);
+    state.cursorOn = true;
+    paintCursor(true);
+  }
+
+  function openCursor() {
+    const rs = rows();
+    if (!rs.length) return;
+    const b = rs[Math.min(state.cursor, rs.length - 1)];
+    state.cursorOn = true;
+    if (doc.activeElement && doc.activeElement !== doc.body && typeof doc.activeElement.blur === 'function') doc.activeElement.blur();
+    b.click();
+  }
+
+  function showCursorOn(btn) {
+    const i = rows().indexOf(btn);
+    if (i < 0) return;
+    state.cursor = i;
+  }
+
+  /** #1936 切換上方分頁：meridian／region 回清單，ziwu／rules 開對應頁。 */
+  function switchTab(tab) {
+    if (tab === 'ziwu') {
+      if (!zView.hidden) return;
+      state.fromList = true;
+      win.location.hash = '#/ziwu';
+      return;
+    }
+    if (tab === 'rules') {
+      if (rView && !rView.hidden) return;
+      state.rulesFromList = !detailView.hidden ? state.fromList : true;
+      win.location.hash = '#/rules';
+      return;
+    }
+    const onList = !listView.hidden;
+    if (!onList || state.mode !== tab) {
+      if (state.mode !== tab) {
+        state.mode = tab;
+        state.key = '';
+        state.listTop = 0;
+      }
+      renderChips();
+      renderList();
+    }
+    if (!onList) {
+      state.fromZiwu = false;
+      win.history.replaceState(null, '', win.location.pathname + win.location.search);
+      route();
+      listScroll.scrollTop = state.listTop || 0;
+      paintCursor(state.cursorOn);
+    }
+  }
+
+  function cycleChip(delta) {
+    const chips = Array.from(chipsEl.querySelectorAll('[data-key]'));
+    if (!chips.length) return;
+    const keys = chips.map((c) => c.getAttribute('data-key'));
+    state.key = cycleChipKey(keys, state.key, delta);
+    renderChips();
+    renderList();
+    listScroll.scrollTop = 0;
+    const on = chipsEl.querySelector('.mer-chip.is-on');
+    if (on && typeof on.scrollIntoView === 'function') on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   function updateCount() {
@@ -1621,7 +1728,18 @@ function mount(doc, win) {
     const btn = e.target.closest('[data-code]');
     if (!btn) return;
     state.fromList = true;
+    showCursorOn(btn); // #1936 點選的穴位就是游標位置，回清單時停在同一穴
     win.location.hash = '#/' + encodeURIComponent(btn.getAttribute('data-code'));
+  });
+  listEl.addEventListener('focusin', (e) => {
+    const btn = e.target.closest && e.target.closest('.mer-row');
+    if (btn) showCursorOn(btn);
+  });
+  listEl.addEventListener('mouseover', (e) => {
+    const btn = e.target.closest && e.target.closest('.mer-row');
+    if (!btn || !state.cursorOn) return;
+    showCursorOn(btn);
+    paintCursor(false);
   });
   chipsEl.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-key]');
@@ -1644,7 +1762,15 @@ function mount(doc, win) {
     win.clearTimeout(t);
     t = win.setTimeout(() => { state.query = searchEl.value; renderList(); }, 80);
   });
-  searchEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') searchEl.blur(); });
+  searchEl.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== 'Escape' && e.key !== 'Esc') return;
+    // #1936 Enter／Esc 離開搜尋框回到清單鍵盤操作；Esc 不清掉已輸入的關鍵字
+    e.preventDefault();
+    e.stopPropagation();
+    win.clearTimeout(t);
+    if (state.query !== searchEl.value) { state.query = searchEl.value; renderList(); }
+    searchEl.blur();
+  });
   clearEl.addEventListener('click', () => { searchEl.value = ''; state.query = ''; renderList(); searchEl.focus(); });
 
   $('[data-mer-back]').addEventListener('click', leaveToList);
@@ -1688,18 +1814,49 @@ function mount(doc, win) {
   };
   const overlayOpen = () => !!doc.querySelector('dialog[open], [aria-modal="true"]:not([hidden])');
   doc.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented) return;
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (detailView.hidden && zView.hidden) {
+      const onRules = !!(rView && !rView.hidden);
+      const onList = !onRules && !!listView && !listView.hidden;
+      if (isTyping(e.target) || isTyping(doc.activeElement) || overlayOpen()) return;
+      const k = e.key;
+      if (onRules && (k === 'ArrowLeft' || k === 'Left' || k === 'Escape' || k === 'Esc')) {
+        // #1936 規則頁按 ←／Esc 回穴位清單（不離開 /meridian）
+        if (e.shiftKey) return;
+        e.preventDefault();
+        leaveRulesToList();
+        return;
+      }
+      if (TAB_KEYS[k] && !e.shiftKey && (onList || onRules)) {
+        e.preventDefault();
+        switchTab(TAB_KEYS[k]);
+        return;
+      }
+      if (!onList) return;
+      if (k === 'ArrowDown' || k === 'Down') { e.preventDefault(); moveCursor(1); return; }
+      if (k === 'ArrowUp' || k === 'Up') { e.preventDefault(); moveCursor(-1); return; }
+      if (k === 'ArrowRight' || k === 'Right') { e.preventDefault(); openCursor(); return; }
+      if (k === 'Enter') {
+        const tag = e.target && e.target.tagName ? String(e.target.tagName).toLowerCase() : '';
+        if (tag === 'a' || tag === 'summary') return;
+        if (tag === 'button' && !(e.target.classList && e.target.classList.contains('mer-row'))) return;
+        e.preventDefault();
+        openCursor();
+        return;
+      }
+      if (k === '[' || k === ']') { e.preventDefault(); cycleChip(k === ']' ? 1 : -1); return; }
+      if (k === '/') { e.preventDefault(); searchEl.focus(); return; }
       // #1932 穴位清單頁按 ← 回首頁；規則頁、輸入框裡與浮層開著時不動作
-      if (e.key !== 'ArrowLeft' && e.key !== 'Left') return;
-      if (!listView || listView.hidden || (rView && !rView.hidden)) return;
-      if (e.shiftKey || isTyping(e.target) || isTyping(doc.activeElement) || overlayOpen()) return;
+      if (k !== 'ArrowLeft' && k !== 'Left') return;
+      if (e.shiftKey) return;
       e.preventDefault();
       win.location.href = '/';
       return;
     }
     if (isTyping(e.target)) return;
     if (!zView.hidden) {
+      if (TAB_KEYS[e.key] && e.key !== '3') { e.preventDefault(); switchTab(TAB_KEYS[e.key]); return; }
       if (e.key === 'ArrowRight') player.next();
       else if (e.key === 'ArrowLeft') player.prev();
       else if (e.key === 'Escape') leaveDetail();
