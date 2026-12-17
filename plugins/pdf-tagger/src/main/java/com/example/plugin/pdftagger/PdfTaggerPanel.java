@@ -208,15 +208,27 @@ public final class PdfTaggerPanel extends JPanel {
     }
 
     private void chooseFolder() {
-        JFileChooser chooser = new JFileChooser(folder == null ? null : folder.toFile());
-        chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
-        chooser.setDialogTitle("選擇放 PDF 的資料夾");
-        if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+        JFileChooser chooser = createFolderChooser();
+        if (UiFonts.showOpenDialog(chooser, this) == JFileChooser.APPROVE_OPTION) {
             File f = chooser.getSelectedFile();
             if (f != null) {
                 setFolder(f.toPath(), true);
             }
         }
+    }
+
+    /**
+     * #1934 走共用的 {@link UiFonts#fileChooser()}，避免直接建立 JFileChooser 吃到主程式深色主題文字色，
+     * 在 Windows／macOS 變成白底白字。已選過資料夾時從該資料夾開始。
+     */
+    JFileChooser createFolderChooser() {
+        JFileChooser chooser = UiFonts.fileChooser();
+        chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+        chooser.setDialogTitle("選擇放 PDF 的資料夾");
+        if (folder != null) {
+            chooser.setCurrentDirectory(folder.toFile());
+        }
+        return chooser;
     }
 
     /** 換資料夾：正在跑的編輯器會先停掉（舊分頁失效），避免讀寫到上一個資料夾。 */
