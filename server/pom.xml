@@ -128,6 +128,7 @@
                     <systemPropertyVariables>
                         <punchclock.illustrations.dir>${project.build.directory}/test-illustrations</punchclock.illustrations.dir>
                         <punchclock.bbs.dir>${project.build.directory}/test-bbs</punchclock.bbs.dir>
+                        <punchclock.accounts.dir>${project.build.directory}/test-accounts</punchclock.accounts.dir>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>

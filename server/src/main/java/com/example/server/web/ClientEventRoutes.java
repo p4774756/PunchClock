@@ -36,13 +36,20 @@ public final class ClientEventRoutes {
 
     private void subscribe(Context ctx) {
         // 必須在串流開始前驗證：SSE 開始後就送出 200，沒辦法再改狀態碼。
-        if (!authService.isHeartbeatAuthorized(ctx)) {
+        String owner = authService.heartbeatOwner(ctx);
+        if (owner == null) {
             ctx.status(HttpStatus.UNAUTHORIZED).json(RouteSupport.unauthorized());
             return;
         }
         String deviceId = PeerFileRules.normalizeClientId(ctx.queryParam("deviceId"));
         if (deviceId.isEmpty()) {
             ctx.status(HttpStatus.BAD_REQUEST).json(Map.of("success", false, "message", "缺少 deviceId"));
+            return;
+        }
+        // #1926 不能訂閱別的帳號的裝置（會收到別人的訊息與指令）
+        if (!authService.canUseDevice(owner, deviceId)) {
+            ctx.status(HttpStatus.FORBIDDEN).json(Map.of("success", false, "code", "DEVICE_OWNED",
+                    "message", "這個裝置 ID 已經屬於其他帳號"));
             return;
         }
         String accept = ctx.header("Accept");

@@ -460,17 +460,15 @@ public final class ClientStore {
             Map<String, Object> prev = prevById.get(String.valueOf(t.get("id")));
             if (prev == null) {
                 String when = firstNonEmpty(t.get("actualTime"), t.get("targetTime"));
-                appendClientEvent(existing, "任務【" + name + "】上報狀態：" + taskStatusLabel(t.get("status"))
-                        + (when.isEmpty() ? "" : "（" + when + "）"));
+                appendClientEvent(existing, formatTaskReported(name, taskStatusLabel(t.get("status")), when));
                 logLastResultIfChanged(existing, null, t, name);
                 continue;
             }
             String prevStatus = String.valueOf(prev.get("status"));
             String nextStatus = String.valueOf(t.get("status"));
             if (!prevStatus.equals(nextStatus)) {
-                String detail = t.get("message") != null ? "；原因：" + t.get("message") : "";
-                appendClientEvent(existing, "任務【" + name + "】" + taskStatusLabel(prev.get("status"))
-                        + " → " + taskStatusLabel(t.get("status")) + detail);
+                appendClientEvent(existing, formatTaskTransition(name, taskStatusLabel(prev.get("status")),
+                        taskStatusLabel(t.get("status")), t.get("message")));
             }
             logLastResultIfChanged(existing, prev, t, name);
         }
@@ -503,10 +501,33 @@ public final class ClientStore {
         if (lastStatus.equals(String.valueOf(next.get("status")))) {
             return;
         }
-        String detail = lastMessage.isEmpty() ? "" : "；原因：" + lastMessage;
-        appendClientEvent(existing, "任務【" + name + "】回報執行結果：" + taskStatusLabel(lastStatus) + detail);
+        appendClientEvent(existing, formatTaskResult(name, taskStatusLabel(lastStatus), lastMessage));
         String clientId = String.valueOf(existing.getOrDefault("clientId", ""));
         System.out.println("[Task Report] 設備 " + clientId + " 上報執行結果 (" + lastStatus + "): " + lastMessage);
+    }
+
+    /**
+     * #1925 設備紀錄的任務狀態變化：新狀態放最前面（【成功】任務【x】（原：等待中）｜原因），
+     * 沒有原因就不帶「｜」，網頁主控台依開頭的【狀態】上色。
+     */
+    static String formatTaskTransition(String name, String fromLabel, String toLabel, Object reason) {
+        return "【" + toLabel + "】任務【" + name + "】（原：" + fromLabel + "）" + reasonSuffix(reason);
+    }
+
+    /** #1925 槽位重排後補記的執行結果，同樣結果放最前面。 */
+    static String formatTaskResult(String name, String resultLabel, Object reason) {
+        return "【" + resultLabel + "】任務【" + name + "】回報執行結果" + reasonSuffix(reason);
+    }
+
+    /** #1925 第一次看到這筆任務。 */
+    static String formatTaskReported(String name, String statusLabel, String when) {
+        return "【" + statusLabel + "】任務【" + name + "】上報狀態"
+                + (when == null || when.isEmpty() ? "" : "（" + when + "）");
+    }
+
+    private static String reasonSuffix(Object reason) {
+        String text = reason == null ? "" : String.valueOf(reason).trim();
+        return text.isEmpty() ? "" : "｜" + text;
     }
 
     public List<Map<String, Object>> getTasks(Map<String, Object> client) {

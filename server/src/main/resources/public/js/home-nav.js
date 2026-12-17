@@ -98,7 +98,7 @@ export function wireConsolePanel(opts) {
     }
     await mounting;
     if (modal.classList.contains('is-open') || !modal.hidden) {
-      const focus = mountEl && mountEl.querySelector('#consoleLoginPassword');
+      const focus = mountEl && (mountEl.querySelector('#consoleLoginUsername') || mountEl.querySelector('#consoleLoginPassword'));
       if (focus && focus.offsetParent !== null && typeof focus.focus === 'function') focus.focus();
     }
   });

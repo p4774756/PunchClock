@@ -261,3 +261,34 @@ test('postLogin 錯誤回應不當成成功', { concurrency: false }, async () =
   assert.equal(result.status, 401);
   assert.equal(result.data.message, '[警告] 密碼錯誤');
 });
+
+test('#1926 postLogin 帶帳號時送 username＋password', { concurrency: false }, async () => {
+  let seen = null;
+  const win = {
+    fetch: async (url, init) => {
+      seen = init;
+      return { ok: true, status: 200, json: async () => ({ success: true, username: 'amy', admin: false }) };
+    }
+  };
+  const result = await postLogin(win, 'p&w', ' amy ');
+  assert.equal(seen.body, 'username=amy&password=' + encodeURIComponent('p&w'));
+  assert.equal(result.data.admin, false);
+});
+
+test('#1926 applySignedInSession 依 admin 欄位切換 is-admin／is-member', { concurrency: false }, async () => {
+  const classes = new Set(['is-guest']);
+  const body = { classList: {
+    add: (c) => classes.add(c), remove: (c) => classes.delete(c),
+    toggle: (c, on) => { if (on) classes.add(c); else classes.delete(c); },
+    contains: (c) => classes.has(c)
+  } };
+  const win = { document: { body, querySelectorAll: () => [] } };
+  applySignedInSession(win, win.document, { csrfToken: 't', username: 'amy', admin: false });
+  assert.equal(win.PUNCHCLOCK_IS_ADMIN, false);
+  assert.ok(classes.has('is-member') && !classes.has('is-admin'));
+  applySignedInSession(win, win.document, { csrfToken: 't', username: 'admin', admin: true });
+  assert.equal(win.PUNCHCLOCK_IS_ADMIN, true);
+  assert.ok(classes.has('is-admin') && !classes.has('is-member'));
+  applySignedInSession(win, win.document, { csrfToken: 't' });
+  assert.equal(win.PUNCHCLOCK_IS_ADMIN, true, '舊版伺服器沒有 admin 欄位時當成 admin');
+});

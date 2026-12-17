@@ -4,6 +4,7 @@ import { wireEmbedClose } from './embed-close.js';
 import { createGalleryController } from './gallery-panel.js';
 import { createHomePhotoController } from './home-photo-panel.js';
 import { createHomeAboutController } from './home-about-panel.js';
+import { createAccountsController } from './accounts-panel.js';
 
 let booted = false;
 
@@ -21,8 +22,12 @@ export function bootConsole(opts) {
     onPickHomePhoto: (item) => homePhoto.setFromGallery(item.id)
   });
   window.PunchclockConsoleGallery = { refresh: () => { homePhoto.refresh(); homeAbout.refresh(); gallery.refresh(); } };
+  // #1926 帳號管理（只有 admin 看得到這個分頁；後端也會擋）
+  const accounts = createAccountsController({});
+  window.PunchclockConsoleAccounts = { refresh: () => accounts.refresh() };
   const tab = window.PunchclockConsoleChrome && window.PunchclockConsoleChrome.currentTab();
   if (tab === 'about' || tab === 'gallery') window.PunchclockConsoleGallery.refresh();
+  if (tab === 'accounts') window.PunchclockConsoleAccounts.refresh();
   return true;
 }
 
@@ -34,7 +39,7 @@ if (typeof document !== 'undefined' && document.body && document.body.classList.
     onCancel: () => { window.location.href = '/'; }
   });
   if (!window.PUNCHCLOCK_AUTHENTICATED) {
-    const input = document.getElementById('consoleLoginPassword');
+    const input = document.getElementById('consoleLoginUsername') || document.getElementById('consoleLoginPassword');
     if (input && typeof input.focus === 'function') input.focus();
   }
 }

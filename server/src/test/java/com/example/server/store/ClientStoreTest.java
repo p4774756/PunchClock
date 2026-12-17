@@ -326,7 +326,8 @@ public class ClientStoreTest {
         store.logTaskTransitions(existing, List.of(next));
         List<?> events = (List<?>) existing.get("eventLog");
         assertEquals(1, events.size());
-        assertTrue(String.valueOf(((Map<?, ?>) events.get(0)).get("text")).contains("回報執行結果：成功"));
+        assertTrue(String.valueOf(((Map<?, ?>) events.get(0)).get("text")).startsWith("【成功】任務【"));
+        assertTrue(String.valueOf(((Map<?, ?>) events.get(0)).get("text")).contains("回報執行結果｜"));
 
         existing.put("tasks", new ArrayList<>(List.of(next)));
         store.logTaskTransitions(existing, List.of(next));
@@ -353,7 +354,8 @@ public class ClientStoreTest {
         store.logTaskTransitions(existing, List.of(success));
         List<?> events = (List<?>) existing.get("eventLog");
         assertEquals(1, events.size());
-        assertTrue(String.valueOf(((Map<?, ?>) events.get(0)).get("text")).contains("→ 成功"));
+        assertTrue(String.valueOf(((Map<?, ?>) events.get(0)).get("text")).startsWith("【成功】任務【"));
+        assertTrue(String.valueOf(((Map<?, ?>) events.get(0)).get("text")).contains("（原：執行中）"));
         assertFalse(String.valueOf(((Map<?, ?>) events.get(0)).get("text")).contains("回報執行結果"));
     }
 

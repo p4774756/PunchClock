@@ -75,7 +75,7 @@ test('訪客兩個分頁都不能開：不開任何分頁，只標示登入提�
 });
 
 test('分頁順序為裝置、關於我、圖庫（#1623）', () => {
-  assert.deepEqual(globalThis.PunchclockDashTab.zones, ['devices', 'about', 'gallery']);
+  assert.deepEqual(globalThis.PunchclockDashTab.zones, ['devices', 'about', 'gallery', 'accounts']);
 });
 
 test('登入 next 預設為 /console，僅 auth 分頁 hash 才帶回', () => {
@@ -86,4 +86,10 @@ test('登入 next 預設為 /console，僅 auth 分頁 hash 才帶回', () => {
   assert.equal(buildConsoleLoginNextPath('#about'), '/console#about');
   assert.equal(buildConsoleLoginHref(''), '/login?next=%2Fconsole');
   assert.equal(buildConsoleLoginHref('#devices'), '/login?next=%2Fconsole%23devices');
+});
+
+test('#1926 帳號分頁可用 hash 開啟且需要登入', () => {
+  assert.equal(resolveInitialDashTab(null, '#accounts'), 'accounts');
+  assert.equal(isAuthOnlyDashTab('accounts'), true);
+  assert.equal(buildConsoleLoginNextPath('#accounts'), '/console#accounts');
 });

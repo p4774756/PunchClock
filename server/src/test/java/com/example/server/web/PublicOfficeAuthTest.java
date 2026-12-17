@@ -166,7 +166,7 @@ public class PublicOfficeAuthTest {
             assertTrue(guest.body().contains("data-console-login-form"));
             assertFalse(guest.body().contains("施工進度"));
             assertTrue(guest.body().contains("data-tab=\"devices\" data-auth-only>裝置</button>"));
-            assertTrue(guest.body().contains("data-tab=\"gallery\" data-auth-only>圖庫</button>"));
+            assertTrue(guest.body().contains("data-tab=\"gallery\" data-auth-only data-admin-only>圖庫</button>"));
             assertFalse(guest.body().contains("{{"));
 
             HttpResponse<String> admin = send("GET", path, adminCookie);
@@ -182,9 +182,9 @@ public class PublicOfficeAuthTest {
             assertTrue(body.contains("data-tab=\"devices\" data-auth-only>裝置</button>"));
             assertFalse(body.contains("施工進度"));
             assertFalse(body.contains("panel-roadmap"));
-            assertTrue(body.contains("data-tab=\"gallery\" data-auth-only>圖庫</button>"));
+            assertTrue(body.contains("data-tab=\"gallery\" data-auth-only data-admin-only>圖庫</button>"));
             int devicesTab = body.indexOf("data-tab=\"devices\" data-auth-only>裝置</button>");
-            int galleryTab = body.indexOf("data-tab=\"gallery\" data-auth-only>圖庫</button>");
+            int galleryTab = body.indexOf("data-tab=\"gallery\" data-auth-only data-admin-only>圖庫</button>");
             assertTrue(devicesTab >= 0 && galleryTab > devicesTab);
             assertTrue(body.contains("<h2 id=\"consoleSheetTitle\">裝置</h2>"));
             assertTrue(body.contains("data-label=\"裝置\""));
@@ -253,7 +253,7 @@ public class PublicOfficeAuthTest {
         HttpResponse<String> page = send("GET", "/login", null);
         assertEquals(200, page.statusCode());
         String body = page.body();
-        assertTrue(body.contains("[警告] 密碼錯誤"));
+        assertTrue(body.contains("[警告] 帳號或密碼錯誤"));
         assertFalse(body.contains("id=\"countdown\""));
         assertFalse(body.contains("冷卻鎖定中"));
         assertTrue(body.contains("id=\"password\""));
@@ -276,7 +276,7 @@ public class PublicOfficeAuthTest {
         HttpResponse<String> page = send("GET", "/login?error=1", null);
         assertEquals(200, page.statusCode());
         String body = page.body();
-        assertTrue(body.contains("[警告] 密碼錯誤"));
+        assertTrue(body.contains("[警告] 帳號或密碼錯誤"));
         assertFalse(body.contains("剩餘嘗試次數"));
         assertTrue(body.contains(">登入</button>"));
         assertTrue(body.contains("aria-label=\"回首頁\""));
@@ -454,7 +454,7 @@ public class PublicOfficeAuthTest {
         assertEquals(200, response.statusCode());
         String expectedCsrf = server.csrfHeaderFromCookie(adminCookie);
         assertTrue(response.body().contains("\"authenticated\":true"));
-        assertTrue(response.body().contains("\"username\":\"root\""));
+        assertTrue(response.body().contains("\"username\":\"admin\""));
         assertTrue(response.body().contains("\"csrfToken\":\"" + expectedCsrf + "\""));
     }
 

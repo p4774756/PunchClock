@@ -180,6 +180,20 @@ public final class ClientEventHub {
         publish(deviceId, event, data);
     }
 
+    /** #1926 關掉這台裝置所有即時連線（帳號被停用或刪除）。 */
+    public int disconnect(String deviceId) {
+        Set<Connection> set = byDevice.get(PeerFileRules.normalizeClientId(deviceId));
+        if (set == null) {
+            return 0;
+        }
+        int closed = 0;
+        for (Connection conn : new ArrayList<>(set)) {
+            conn.close();
+            closed++;
+        }
+        return closed;
+    }
+
     /** 有人上線／離線／換狀態。{@code deviceId} 為空表示不特定（例如逾時監控標記離線）。 */
     public void friendPresenceChanged(String deviceId, String reason) {
         Map<String, Object> data = new LinkedHashMap<>();

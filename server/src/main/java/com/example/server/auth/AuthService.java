@@ -1,5 +1,6 @@
 package com.example.server.auth;
 
+import com.example.server.store.AccountStore;
 import io.javalin.http.Context;
 import org.mindrot.jbcrypt.BCrypt;
 
@@ -27,6 +28,9 @@ public final class AuthService {
     private final Map<String, LoginAttempt> loginAttempts = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, SessionRecord> sessionsByTokenHash = new ConcurrentHashMap<>();
 
+    /** #1926 一般帳號與裝置歸屬；沒接上時只有 admin（舊行為）。 */
+    private volatile AccountStore accounts;
+
     private final Object globalLock = new Object();
     private int globalAttempts;
     private long globalLockUntil;
@@ -45,29 +49,104 @@ public final class AuthService {
         this.clock = clock == null ? Clock.systemUTC() : clock;
     }
 
+    public static final String ADMIN = AccountStore.ADMIN;
+
+    /** #1926 接上一般帳號資料。 */
+    public void attachAccountStore(AccountStore store) {
+        this.accounts = store;
+    }
+
+    public AccountStore accounts() {
+        return accounts;
+    }
+
     /** 登入成功後發行的 session 票（明文僅出現在 Set-Cookie，伺服器只存雜湊）。 */
     public String createSessionToken() {
+        return createSessionToken(ADMIN);
+    }
+
+    /** #1926 發給指定帳號的 session。 */
+    public String createSessionToken(String username) {
         byte[] tokenBytes = new byte[32];
         secureRandom.nextBytes(tokenBytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);
         String tokenHash = sha256Hex(token);
         long expiresAt = clock.millis() + SESSION_MS;
-        sessionsByTokenHash.put(tokenHash, new SessionRecord(expiresAt));
+        String user = AccountStore.normalizeUsername(username);
+        sessionsByTokenHash.put(tokenHash, new SessionRecord(expiresAt, user.isEmpty() ? ADMIN : user));
         purgeExpiredSessions();
         return token;
     }
 
+    /**
+     * 站長（admin）已登入。#1926 起一般帳號也能登入，但所有站長功能（關於我、圖庫、帳號、日誌…）
+     * 仍以這個判斷為準，所以一般帳號的 session 在這裡一律回 false。
+     */
     public boolean isAuth(Context ctx) {
-        String cookie = ctx.cookie("auth");
-        if (isValidSessionToken(cookie)) {
-            return true;
-        }
-        return isAuthFromCookieHeader(ctx.header("Cookie"));
+        return ADMIN.equals(sessionUser(ctx));
     }
 
     public boolean isAuthFromCookieHeader(String cookieHeader) {
-        String token = parseCookieHeader(cookieHeader).get("auth");
-        return isValidSessionToken(token);
+        return ADMIN.equals(sessionUserFromCookieHeader(cookieHeader));
+    }
+
+    /** #1926 目前登入的帳號（admin 或啟用中的一般帳號）；沒登入回 null。 */
+    public String sessionUser(Context ctx) {
+        String user = sessionUserForToken(ctx.cookie("auth"));
+        if (user != null) {
+            return user;
+        }
+        return sessionUserFromCookieHeader(ctx.header("Cookie"));
+    }
+
+    public String sessionUserFromCookieHeader(String cookieHeader) {
+        return sessionUserForToken(parseCookieHeader(cookieHeader).get("auth"));
+    }
+
+    /** session 票對應的帳號；過期、被撤銷或帳號已停用回 null。 */
+    public String sessionUserForToken(String token) {
+        SessionRecord record = validSession(token);
+        if (record == null) {
+            return null;
+        }
+        if (ADMIN.equals(record.username)) {
+            return ADMIN;
+        }
+        AccountStore store = accounts;
+        if (store == null || !store.isActive(record.username)) {
+            return null;
+        }
+        return record.username;
+    }
+
+    /** #1926 停用／刪除帳號時立刻踢掉它所有網頁登入。 */
+    public int revokeSessionsFor(String username) {
+        String user = AccountStore.normalizeUsername(username);
+        int removed = 0;
+        Iterator<Map.Entry<String, SessionRecord>> it = sessionsByTokenHash.entrySet().iterator();
+        while (it.hasNext()) {
+            if (it.next().getValue().username.equals(user)) {
+                it.remove();
+                removed++;
+            }
+        }
+        return removed;
+    }
+
+    /**
+     * #1926 帳號＋密碼登入：{@code admin}（或沒填帳號，相容舊的只有密碼表單）比對 ADMIN_PASSWORD，
+     * 其他帳號比對一般帳號的 bcrypt 雜湊。成功回正規化後的帳號，失敗回 null。
+     */
+    public String authenticate(String username, String password) {
+        String user = AccountStore.normalizeUsername(username);
+        if (user.isEmpty() || ADMIN.equals(user)) {
+            return checkAdminPassword(password) ? ADMIN : null;
+        }
+        AccountStore store = accounts;
+        if (store == null) {
+            return null;
+        }
+        return store.checkPassword(user, password) ? user : null;
     }
 
     public void revokeSession(String token) {
@@ -86,11 +165,36 @@ public final class AuthService {
     }
 
     public boolean isHeartbeatAuthorized(Context ctx) {
+        return heartbeatOwner(ctx) != null;
+    }
+
+    /**
+     * #1926 心跳 Token 的擁有者：全域 {@code HEARTBEAT_SECRET} 是 {@code admin}，
+     * 啟用中一般帳號的專屬 Token 是該帳號；都不是回 null。舊版 App 只要把專屬 Token 貼進原本的欄位就能用。
+     */
+    public String heartbeatOwner(Context ctx) {
         String authHeader = ctx.header("Authorization");
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            return false;
+            return null;
         }
-        return constantTimeEquals(heartbeatSecret, authHeader.substring(7));
+        String token = authHeader.substring(7);
+        if (constantTimeEquals(heartbeatSecret, token)) {
+            return ADMIN;
+        }
+        AccountStore store = accounts;
+        return store == null ? null : store.ownerForToken(token);
+    }
+
+    /** #1926 這個帳號能不能用這個裝置 ID（沒歸屬或本來就是它的）。 */
+    public boolean canUseDevice(String owner, String deviceId) {
+        AccountStore store = accounts;
+        return store == null || store.canUseDevice(deviceId, owner);
+    }
+
+    /** #1926 裝置屬於已停用的帳號。 */
+    public boolean isDeviceSuspended(String deviceId) {
+        AccountStore store = accounts;
+        return store != null && store.isDeviceSuspended(deviceId);
     }
 
     static boolean constantTimeEquals(String expected, String provided) {
@@ -196,21 +300,21 @@ public final class AuthService {
         }
     }
 
-    private boolean isValidSessionToken(String token) {
+    private SessionRecord validSession(String token) {
         if (token == null || token.isEmpty()) {
-            return false;
+            return null;
         }
         String tokenHash = sha256Hex(token);
         SessionRecord record = sessionsByTokenHash.get(tokenHash);
         if (record == null) {
-            return false;
+            return null;
         }
         long now = clock.millis();
         if (record.expiresAt <= now) {
             sessionsByTokenHash.remove(tokenHash);
-            return false;
+            return null;
         }
-        return true;
+        return record;
     }
 
     private void purgeExpiredSessions() {
@@ -222,6 +326,11 @@ public final class AuthService {
                 it.remove();
             }
         }
+    }
+
+    /** #1926 從 Cookie 標頭取出 session 票（WebSocket 連線記住它，推送前重新驗證）。 */
+    public static String sessionTokenFromCookieHeader(String cookieHeader) {
+        return parseCookieHeader(cookieHeader).get("auth");
     }
 
     private static Map<String, String> parseCookieHeader(String cookieHeader) {
@@ -266,9 +375,11 @@ public final class AuthService {
 
     private static final class SessionRecord {
         final long expiresAt;
+        final String username;
 
-        SessionRecord(long expiresAt) {
+        SessionRecord(long expiresAt, String username) {
             this.expiresAt = expiresAt;
+            this.username = username;
         }
     }
 
