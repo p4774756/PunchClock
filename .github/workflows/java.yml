@@ -442,7 +442,7 @@ jobs:
         shell: bash
         run: |
           mvn -B -q -DskipTests test-compile
-          mvn -B -pl plugins/pdf-tagger -am surefire:test -Djava.awt.headless=true -Dsurefire.failIfNoSpecifiedTests=false \
+          mvn -B -pl plugins/pdf-tagger -am -Djava.awt.headless=true test -Dsurefire.failIfNoSpecifiedTests=false \
             -Dtest='PdfTagger*Test' || true
 
       - name: Maven test (Windows)
