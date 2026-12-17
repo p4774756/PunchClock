@@ -51,6 +51,11 @@ jobs:
         run: |
           SHA="${RUN_SHA:-${INPUT_SHA:-$(git rev-parse HEAD)}}"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          # Deploy Hook 後備只看 commit 有沒有改到 server 相關檔案，不依賴 RENDER_API_KEY.
+          echo "hook=true" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = "workflow_run" ] && ! git diff --name-only "$SHA^1" "$SHA" | grep -Eq '^(server/|shared/|pom\.xml$)'; then
+            echo "hook=false" >> "$GITHUB_OUTPUT"
+          fi
           if [ -z "$RENDER_API_KEY" ]; then
             msg="沒有設定 repo secret RENDER_API_KEY，略過 Render 部署確認（設定方式見 docs/deploy-verify.md）"
             echo "::notice::$msg"
@@ -74,12 +79,17 @@ jobs:
       # 後備：網站在一段時間內還沒變成這個 commit 時，若有設定 secret RENDER_DEPLOY_HOOK_URL 就呼叫 Deploy Hook 觸發部署。
       # 沒設定只印提示並成功結束。
       - name: Render deploy hook fallback
-        if: steps.decide.outputs.run == 'true'
+        if: steps.decide.outputs.hook == 'true'
         continue-on-error: true
         env:
           SHA: ${{ steps.decide.outputs.sha }}
           RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
-        run: bash scripts/render-deploy-hook-fallback.sh "$SHA"
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "::notice::沒有設定 secret RENDER_DEPLOY_HOOK_URL，不啟用 Render 部署後備"
+            exit 0
+          fi
+          bash scripts/render-deploy-hook-fallback.sh "$SHA"
 
       - name: Verify Render deploy
         if: steps.decide.outputs.run == 'true'
