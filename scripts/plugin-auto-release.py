@@ -207,6 +207,61 @@ def check_notes(root, base, head=None):
     return errors
 
 
+def changed_files(root, base, head=None):
+    """base..head 變更的檔案（--no-renames：改名時新舊路徑都列出）。失敗回傳 None。"""
+    args = ["diff", "--no-renames", "--name-only", base, head] if head else ["diff", "--no-renames", "--name-only", base]
+    try:
+        return [f.strip() for f in git(*args, cwd=root).splitlines() if f.strip()]
+    except subprocess.CalledProcessError:
+        return None
+
+
+def check_src_bumped(root, base, head=None):
+    """PR 檢查：外掛 plugins/<模組>/src/main/ 有改，syshelper.plugin.version 就必須比 base 高，
+    而且 RELEASE_NOTES.md 最上面一段要是新版號。只改 src/test/ 不要求升版。回傳錯誤訊息清單。"""
+    files = changed_files(root, base, head)
+    if files is None:
+        return [f"無法比較 {base} 與 PR 的變更檔案，外掛升版檢查沒辦法進行"]
+    touched = []
+    for f in files:
+        parts = f.split("/")
+        if len(parts) >= 4 and parts[0] == "plugins" and parts[2] == "src" and parts[3] == "main":
+            if parts[1] not in touched:
+                touched.append(parts[1])
+    if not touched:
+        return []
+    before = versions_at(root, base)
+    after = versions_at(root, head)
+    by_module_before = {v["module"]: v for v in before.values()}
+    by_module_after = {v["module"]: v for v in after.values()}
+    errors = []
+    for d in sorted(touched):
+        module = f"plugins/{d}"
+        p = by_module_after.get(module)
+        if p is None:
+            continue  # 外掛被移除或改名
+        old = by_module_before.get(module)
+        ver = p["version"]
+        pid = p["id"]
+        if not SEMVER.match(ver):
+            errors.append(f"外掛 {pid} 的 {module}/pom.xml 版號「{ver}」不是 x.y.z 格式")
+            continue
+        if old is not None:
+            if not SEMVER.match(old["version"]):
+                continue
+            if semver_key(ver) <= semver_key(old["version"]):
+                errors.append(
+                    f"外掛 {pid} 改了 {module}/src/main/，但版號沒有往上加（base 是 {old['version']}，現在是 {ver}）。"
+                    f"請把 {module}/pom.xml 的 <syshelper.plugin.version> 升版，並在 {module}/RELEASE_NOTES.md 最上方加上新版號的繁中條列")
+                continue
+        text = _show(root, head, f"{module}/RELEASE_NOTES.md")
+        if text is None or release_notes_section(text, ver) is None:
+            errors.append(
+                f"外掛 {pid} 改了 {module}/src/main/，版號 {ver}，但 {module}/RELEASE_NOTES.md 最上面沒有 `## {ver}` 的繁中條列。"
+                f"請在檔案最上方加：\n    ## {ver}\n    - 這一版的繁中重點（一行一條，以 - 開頭）")
+    return errors
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -272,6 +327,9 @@ def main(argv=None):
 
     if args.cmd == "check-notes":
         errors = check_notes(args.root, args.base, args.head)
+        for e in check_src_bumped(args.root, args.base, args.head):
+            if e not in errors:
+                errors.append(e)
         for e in errors:
             print("::error::" + e.replace("\n", "%0A"))
             print(e, file=sys.stderr)

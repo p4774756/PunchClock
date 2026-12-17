@@ -10,6 +10,54 @@ on:
   workflow_dispatch:
 
 jobs:
+  # 輕量的變更分類：輸出 scope（plugin_only／server_only／full）與 plugin_only，寫在 job 摘要方便查看。
+  # 其他 job 不 needs 它（避免多等一段排隊時間），各自用同一支 scripts/ci-select-tests.py 判斷，結果一致。
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      scope: ${{ steps.select.outputs.scope }}
+      plugin_only: ${{ steps.select.outputs.plugin_only }}
+      server_only: ${{ steps.select.outputs.server_only }}
+      plugins: ${{ steps.select.outputs.plugins }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Classify changes
+        id: select
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REF: ${{ github.ref }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          : > "$RUNNER_TEMP/changed.txt"
+          if [ "$EVENT" = "pull_request" ]; then
+            git diff --name-only "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/changed.txt" || : > "$RUNNER_TEMP/changed.txt"
+          elif [ "$EVENT" = "push" ]; then
+            case "$REF" in
+              refs/tags/*) echo "tag push：完整測試" ;;
+              *)
+                if [ -n "$BEFORE" ] && ! printf '%s' "$BEFORE" | grep -Eq '^0+$' \
+                   && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+                  # --no-renames：改名時新舊路徑都列出，避免程式碼改名成 .md 被當成純文件
+                  git diff --no-renames --name-only "$BEFORE..$AFTER" > "$RUNNER_TEMP/changed.txt" || : > "$RUNNER_TEMP/changed.txt"
+                else
+                  echo "push 的 before 不可用：完整測試"
+                fi
+                ;;
+            esac
+          fi
+          echo "變更檔案："; cat "$RUNNER_TEMP/changed.txt"
+          python3 scripts/ci-select-tests.py --event "$EVENT" --files-from "$RUNNER_TEMP/changed.txt" \
+            --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
+          echo "plugin_only=$(sed -n 's/^plugin_only=//p' "$GITHUB_OUTPUT" | tail -1) scope=$(sed -n 's/^scope=//p' "$GITHUB_OUTPUT" | tail -1)"
+
   test:
     # job 名稱不能改（分支保護的必要檢查）；精簡模式下沒要跑的步驟會略過，job 仍回報成功。
     name: mvn test
@@ -157,6 +205,38 @@ jobs:
       - name: Check Dockerfile lists every Maven module
         run: python3 scripts/check-dockerfile-modules.py
 
+      # 只改外掛模組（plugins/<模組>/）時不建 server 映像：外掛不在 server 映像裡。
+      # 「Check Dockerfile lists every Maven module」仍每次都跑。判斷失敗或清單為空時 plugin_only=false，照常建置。
+      - name: Classify changes
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REF: ${{ github.ref }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          : > "$RUNNER_TEMP/changed.txt"
+          if [ "$EVENT" = "pull_request" ]; then
+            git diff --name-only "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/changed.txt" || : > "$RUNNER_TEMP/changed.txt"
+          elif [ "$EVENT" = "push" ]; then
+            case "$REF" in
+              refs/tags/*) echo "tag push：完整測試" ;;
+              *)
+                if [ -n "$BEFORE" ] && ! printf '%s' "$BEFORE" | grep -Eq '^0+$' \
+                   && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+                  # --no-renames：改名時新舊路徑都列出，避免程式碼改名成 .md 被當成純文件
+                  git diff --no-renames --name-only "$BEFORE..$AFTER" > "$RUNNER_TEMP/changed.txt" || : > "$RUNNER_TEMP/changed.txt"
+                else
+                  echo "push 的 before 不可用：完整測試"
+                fi
+                ;;
+            esac
+          fi
+          python3 scripts/ci-select-tests.py --event "$EVENT" --files-from "$RUNNER_TEMP/changed.txt" \
+            --github-output "$GITHUB_OUTPUT"
+
       - uses: dorny/paths-filter@v3
         id: changes
         with:
@@ -177,10 +257,10 @@ jobs:
               - '.github/workflows/java.yml'
 
       - uses: docker/setup-buildx-action@v3
-        if: steps.changes.outputs.docker == 'true'
+        if: steps.changes.outputs.docker == 'true' && steps.scope.outputs.plugin_only != 'true'
 
       - name: Build server image
-        if: steps.changes.outputs.docker == 'true'
+        if: steps.changes.outputs.docker == 'true' && steps.scope.outputs.plugin_only != 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -322,17 +402,48 @@ jobs:
           python3 scripts/ci-select-tests.py --event "$EVENT" --files-from "$RUNNER_TEMP/changed.txt" \
             --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
 
+      # Windows 的 Maven 快取：setup-java 的 cache 只認 pom 完全相同的 key，外掛一升版 pom 就變、常常沒命中；
+      # 而且 Windows job 只在 PR 跑，PR 存的快取其他 PR 讀不到。改用 actions/cache 加 restore-keys，
+      # 並在 push 到 main 時順便暖快取（下面），讓之後的 PR 可以從 main 的快取還原。
+      - name: Maven cache (Windows)
+        if: steps.select.outputs.run_windows == 'true' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: m2-windows-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            m2-windows-
+
+      # PDFBox 在 Windows 第一次掃描系統字型要近 1 分鐘；快取 ~/.pdfbox.cache 省掉這段。
+      - name: PDFBox font cache (Windows)
+        if: steps.select.outputs.run_windows == 'true' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        uses: actions/cache@v4
+        with:
+          path: ~/.pdfbox.cache
+          key: pdfbox-font-windows-v1
+          restore-keys: |
+            pdfbox-font-windows-
+
       - uses: actions/setup-java@v4
-        if: steps.select.outputs.run_windows == 'true'
+        if: steps.select.outputs.run_windows == 'true' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         with:
           distribution: temurin
           java-version: '11'
-          cache: maven
 
       - uses: actions/setup-node@v4
         if: steps.select.outputs.run_windows == 'true'
         with:
           node-version: '22'
+
+      # push 到 main：不跑 Windows 測試，只把相依套件與 PDFBox 字型快取存到 main，給之後的 PR 用。失敗不影響 CI。
+      - name: Warm Windows caches (main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.select.outputs.run_windows != 'true'
+        continue-on-error: true
+        shell: bash
+        run: |
+          mvn -B -q -DskipTests test-compile
+          mvn -B -pl plugins/pdf-tagger surefire:test -Djava.awt.headless=true -Dsurefire.failIfNoSpecifiedTests=false \
+            -Dtest='PdfTagger*Test' || true
 
       - name: Maven test (Windows)
         if: steps.select.outputs.run_windows == 'true'

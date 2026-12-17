@@ -358,5 +358,83 @@ class RealRepoState(unittest.TestCase):
                                      f"{path} 最上面應是 {p['version']}")
 
 
+class SrcMainBumpGuard(unittest.TestCase):
+    """PR 改了 plugins/<模組>/src/main/ 就必須升版並寫 RELEASE_NOTES.md。"""
+
+    def git(self, *args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                       cwd=self.root, check=True, capture_output=True)
+
+    def commit(self, msg):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", msg)
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.root, capture_output=True,
+                              text=True).stdout.strip()
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = self.tmp.name
+        self.git("init", "-q")
+        write(self.root, "plugins/pom.xml", "<project><properties></properties></project>")
+        write(self.root, "plugins/quote/pom.xml", pom("quote", "1.1.0"))
+        write(self.root, "plugins/quote/RELEASE_NOTES.md", notes("1.1.0", "舊的"))
+        write(self.root, "plugins/quote/src/main/java/A.java", "class A {}")
+        self.base = self.commit("base")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def errors(self):
+        head = self.commit("pr")
+        return par.check_src_bumped(self.root, self.base, head)
+
+    def test_src_main_without_bump_fails(self):
+        write(self.root, "plugins/quote/src/main/java/A.java", "class A { int x; }")
+        errs = self.errors()
+        self.assertEqual(len(errs), 1)
+        self.assertIn("版號沒有往上加", errs[0])
+        self.assertIn("quote", errs[0])
+
+    def test_src_main_bump_without_notes_fails(self):
+        write(self.root, "plugins/quote/src/main/java/A.java", "class A { int x; }")
+        write(self.root, "plugins/quote/pom.xml", pom("quote", "1.2.0"))
+        errs = self.errors()
+        self.assertEqual(len(errs), 1)
+        self.assertIn("## 1.2.0", errs[0])
+
+    def test_src_main_bump_with_notes_passes(self):
+        write(self.root, "plugins/quote/src/main/resources/a.html", "<p>")
+        write(self.root, "plugins/quote/pom.xml", pom("quote", "1.2.0"))
+        write(self.root, "plugins/quote/RELEASE_NOTES.md", notes("1.2.0", "新的") + "\n" + notes("1.1.0", "舊的"))
+        self.assertEqual(self.errors(), [])
+
+    def test_src_main_bump_with_stale_notes_fails(self):
+        write(self.root, "plugins/quote/src/main/java/A.java", "class B {}")
+        write(self.root, "plugins/quote/pom.xml", pom("quote", "1.2.0"))
+        # 說明還停在 1.1.0
+        self.assertEqual(len(self.errors()), 1)
+
+    def test_test_only_change_needs_no_bump(self):
+        write(self.root, "plugins/quote/src/test/java/ATest.java", "class ATest {}")
+        self.assertEqual(self.errors(), [])
+
+    def test_notes_only_change_needs_no_bump(self):
+        write(self.root, "plugins/quote/README.md", "readme")
+        self.assertEqual(self.errors(), [])
+
+    def test_downgrade_with_src_change_fails(self):
+        write(self.root, "plugins/quote/src/main/java/A.java", "class C {}")
+        write(self.root, "plugins/quote/pom.xml", pom("quote", "1.0.0"))
+        self.assertEqual(len(self.errors()), 1)
+
+    def test_cli_fails_when_src_main_changed_without_bump(self):
+        write(self.root, "plugins/quote/src/main/java/A.java", "class D {}")
+        head = self.commit("pr")
+        run = subprocess.run(["python3", str(HERE / "plugin-auto-release.py"), "check-notes", "--root", self.root,
+                              "--base", self.base, "--head", head], capture_output=True, text=True)
+        self.assertEqual(run.returncode, 1)
+        self.assertIn("版號沒有往上加", run.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
