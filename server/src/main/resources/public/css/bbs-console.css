@@ -734,3 +734,75 @@ body.console-page {
     line-height: 44px;
   }
 }
+
+/* 手機版頂欄：原本 ≤520px 把帳號／登出／關閉絕對定位在右上，會疊在標題與版本字上；
+ * 分頁也會擠成直排或讓「帳號」單獨掉到第二行。改成三列格線：
+ * 第 1 列 標題＋關閉、第 2 列 版本＋帳號＋登出、第 3 列 四個等寬分頁同一排。桌機（>720px）不變。 */
+@media (max-width: 720px) {
+  .console-root .console-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "brand close"
+      "version auth"
+      "tabs tabs";
+    align-items: center;
+    gap: 4px 8px;
+    padding: 6px 8px 8px 10px;
+  }
+
+  .console-root .console-brand,
+  .console-root .console-head-end {
+    display: contents;
+  }
+
+  .console-root .console-brand {
+    padding-right: 0;
+  }
+
+  .console-root .console-brand strong {
+    grid-area: brand;
+    min-width: 0;
+    white-space: nowrap;
+  }
+
+  .console-root .console-brand small {
+    grid-area: version;
+    min-width: 0;
+    font-size: 12px;
+  }
+
+  .console-root .console-auth {
+    grid-area: auth;
+    justify-self: end;
+    min-width: 0;
+  }
+
+  .console-root .console-close-x {
+    grid-area: close;
+    position: static;
+    justify-self: end;
+  }
+
+  .console-root .console-nav {
+    grid-area: tabs;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px;
+    width: 100%;
+    margin-top: 2px;
+  }
+
+  .console-root .console-nav .console-tab {
+    min-width: 0;
+    padding: 0 2px;
+    white-space: nowrap;
+    text-align: center;
+  }
+}
+
+@media (max-width: 359px) {
+  .console-root .console-nav .console-tab {
+    font-size: 13px;
+  }
+}
