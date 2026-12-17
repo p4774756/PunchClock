@@ -63,7 +63,7 @@ public class TodayButtonShotsTest {
             BufferedImage full = WindowChrome.renderOffscreen(b.tab, w, 800, ClassicBevel.FACE);
             full = WindowChrome.renderOffscreen(b.tab, w, 800, ClassicBevel.FACE);
             if (crop) {
-                Component mode = b.controller.modeComboForTests();
+                Component mode = b.controller.oncePanelForTests().hourCombo;
                 Rectangle m = SwingUtilities.convertRectangle(mode.getParent(), mode.getBounds(), b.tab);
                 Component today = b.controller.todayButtonForTests();
                 Rectangle t = SwingUtilities.convertRectangle(today.getParent(), today.getBounds(), b.tab);

@@ -60,7 +60,7 @@ public class ScheduleVerifyShotsTest {
         capture(robot, frame[0], new File(out, "verify-schedule-layout.png"));
 
         SwingUtilities.invokeAndWait(() -> {
-            built[0].controller.modeComboForTests().setSelectedIndex(1);
+            
             built[0].controller.dateFieldForTests().setText("2090-01-03");
         });
         Thread.sleep(500);

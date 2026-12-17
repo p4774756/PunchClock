@@ -65,7 +65,13 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
     private final Clock clock;
     private final Path onceFile;
     private SlotOnce once = new SlotOnce();
-    private JComboBox<String> modeCombo;
+    /** #1924 獨立的單次排程卡片與任務。 */
+    static final String ONCE_TASK_ID = "schedule-once";
+    static final String ONCE_TASK_NAME = "單次排程";
+    private OnceSchedulePanel oncePanel;
+    private CheckInTask onceTask;
+    private final Object executionLock = new Object();
+    private JLabel dailyTitle;
     private JLabel dateLabel;
     private JTextField dateField;
     /** 單次日期旁的小日曆鈕與目前開著的月曆浮層（沒開就是 null）。 */
@@ -145,6 +151,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         try {
             config = loaded;
             once = SlotOnce.load(onceFile);
+            migrateLegacyOnce();
             applySlotToUi(slotRefs.workIn, config.workIn);
             applyOnceToUi();
             RecentValuesHelper.applyHistory(slotRefs.urlCombo, config.recentTargetUrls, config.targetUrl);
@@ -207,6 +214,13 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         schedulerService.addTaskRecord(workIn);
 
         readConfigFromUi();
+        restoreOnceTask(loaded);
+        if (!isSharedSettingsReady() && once.isEnabled()) {
+            once.setEnabled(false);
+            persistOnce();
+            applyOnceToUi();
+            appendLog.accept("[警告] 【" + ONCE_TASK_NAME + "】目標網址或 ID 未設定，已取消「啟用」");
+        }
         if (!isSharedSettingsReady() && config.workIn.enabled) {
             config.workIn.enabled = false;
             applySlotToUi(slotRefs.workIn, config.workIn);
@@ -218,17 +232,6 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         // 槽位仍啟用就排到下一個時間，否則整個槽位會從此不再排程。錯過的那次不補打。
         SlotSettings slot = config.workIn;
         CheckInTask expired = schedulerService.getTask(WorkSlot.Kind.WORK_IN.id);
-        if (slot.enabled && once.isOnce()) {
-            // #1717 單次：原定時間已過（關機、休眠錯過）就標已過期並取消「啟用」，不補執行
-            LocalDateTime nowTime = now();
-            LocalDateTime trigger = onceEffectiveTrigger(expired, slot, nowTime);
-            if (SlotScheduleHelper.isExpiredOnRestart(expired) || !trigger.isAfter(nowTime)) {
-                expireOnce(WorkSlot.Kind.WORK_IN, trigger);
-                refreshSlotCards();
-                persistTasks();
-                return;
-            }
-        }
         if (slot.enabled && SlotScheduleHelper.isExpiredOnRestart(expired)) {
             String missed = expired.getActualTriggerTime() != null
                     ? expired.getActualTriggerTime().format(
@@ -241,7 +244,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         }
 
         if (scheduleSlot(WorkSlot.Kind.WORK_IN, false)) {
-            appendLog.accept(once.isOnce() ? "[成功] 已設定單次工作" : "[成功] 已設定每日工作");
+            appendLog.accept("[成功] 已設定每日工作");
         }
         CheckInTask scheduledTask = schedulerService.getTask(WorkSlot.Kind.WORK_IN.id);
         if (scheduledTask != null) {
@@ -255,6 +258,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
                         scheduledTask.getStatus().getDisplayName(), WorkSlot.screenText(extra)));
             }
         }
+        restoreOnceSchedule();
         refreshSlotCards();
         persistTasks();
     }
@@ -265,6 +269,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
             pruneExpiredSkipDates();
             refreshSkipDatesButton();
             refreshCard(slotRefs.workIn, WorkSlot.Kind.WORK_IN);
+            refreshOnceCard();
             updateShopStrip();
             remindDueTasks();
         });
@@ -280,6 +285,12 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
      */
     @Override
     public void handleRemoteCancelTask(String taskId) {
+        if (ONCE_TASK_ID.equals(taskId)) {
+            disableOnceFromRemote("網頁後台遠端取消");
+            onSlotStateChanged.run();
+            heartbeatService.sendHeartbeat(appendLog, null);
+            return;
+        }
         WorkSlot.Kind kind = WorkSlot.Kind.fromId(taskId);
         CheckInTask task = schedulerService.getTask(taskId);
         String name = task != null && task.getName() != null ? task.getName() : taskId;
@@ -315,6 +326,9 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
     public void handleRemoteCancelAll() {
         schedulerService.cancelAllTasks("網頁後台遠端取消全部任務");
         disableSlotInUi(WorkSlot.Kind.WORK_IN);
+        if (once.isEnabled()) {
+            setOnceEnabledProgrammatically(false);
+        }
         onSlotStateChanged.run();
         appendLog.accept("[取消] 【遠端指令】收到網頁後台【取消全部任務】，已停止所有等待中的工作，並取消「啟用」。");
         heartbeatService.sendHeartbeat(appendLog, null);
@@ -436,17 +450,6 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         refs.hourCombo.setEnabled(editable);
         refs.minuteCombo.setEnabled(editable);
         refs.randomOffsetCheckBox.setEnabled(editable);
-        if (modeCombo != null) {
-            modeCombo.setEnabled(editable);
-            dateField.setEnabled(editable);
-            calendarButton.setEnabled(editable);
-            if (todayButton != null) {
-                todayButton.setEnabled(editable);
-            }
-            if (!editable) {
-                closeCalendar();
-            }
-        }
     }
 
     private void bindSharedSettingsListeners() {
@@ -470,11 +473,6 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         if (slot.enabled && !isSharedSettingsReady()) {
             revertSlotEnable(kind);
             showSharedSettingsRequiredMessage();
-            refreshSharedSettingsActions();
-            return;
-        }
-        if (slot.enabled && once.isOnce() && !lockOnceTargetForEnable(slot)) {
-            revertSlotEnable(kind);
             refreshSharedSettingsActions();
             return;
         }
@@ -566,12 +564,6 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
             return;
         }
         snapshotSharedSettingsToTask(kind);
-        if (once.isOnce()) {
-            if (scheduleOnce(kind, slot, task, true)) {
-                appendLog.accept(String.format("[定時] 【%s】已重新啟用（單次）", slotLabel(kind)));
-            }
-            return;
-        }
         LocalDateTime nextTime = nextSlotTime(slot.hour, slot.minute, LocalDateTime.now());
         resetTaskForSchedule(task, kind, slot, nextTime);
         boolean ok = schedulerService.scheduleTask(
@@ -629,14 +621,6 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
 
         if (task.getStatus() == TaskStatus.CHECKING_IN) {
             return false;
-        }
-
-        if (once.isOnce()) {
-            // #1717 單次：已取消的任務（過期、遠端取消）在重新勾選「啟用」時才會重排
-            if (task.getStatus() == TaskStatus.CANCELLED) {
-                return false;
-            }
-            return scheduleOnce(kind, slot, task, logChanges);
         }
 
         if (task.getStatus() == TaskStatus.CANCELLED) {
@@ -893,11 +877,19 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
     private void executeCheckInForTask(
             CheckInTask task, String targetUrl, String buttonId, String browserType,
             Runnable onComplete, boolean fromScheduler) {
-        if (fromScheduler && once.isOnce() && WorkSlot.Kind.WORK_IN.id.equals(task.getId())
-                && SlotOnce.isLate(task.getActualTriggerTime(), now())) {
-            skipLateOnce(task, onComplete);
-            return;
+        synchronized (executionLock) {
+            // #1924 兩個排程同時觸發時排隊執行；排隊等到超過寬限才輪到的單次排程視為過期
+            if (fromScheduler && isOnceTask(task) && SlotOnce.isLate(task.getActualTriggerTime(), now())) {
+                skipLateOnce(task, onComplete);
+                return;
+            }
+            runCheckIn(task, targetUrl, buttonId, browserType, onComplete, fromScheduler);
         }
+    }
+
+    private void runCheckIn(
+            CheckInTask task, String targetUrl, String buttonId, String browserType,
+            Runnable onComplete, boolean fromScheduler) {
         LocalDateTime triggerTime = LocalDateTime.now();
         String triggerTimeStr = triggerTime.format(FMT);
         long startTimeMs = System.currentTimeMillis();
@@ -958,8 +950,10 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
             historyService.record(task, fromScheduler);
         }
         WorkSlot.Kind kind = WorkSlot.Kind.fromId(task.getId());
-        if (kind == WorkSlot.Kind.WORK_IN && fromScheduler && once.isOnce()) {
-            completeOnce(kind, task);
+        if (isOnceTask(task)) {
+            if (fromScheduler) {
+                completeOnce(task);
+            }
         }
         if (kind != null && !fromScheduler) {
             SlotSettings slot = SlotScheduleHelper.settingsFor(kind, config);
@@ -1028,7 +1022,10 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
             return;
         }
         SlotSettings slot = SlotScheduleHelper.settingsFor(kind, config);
-        if (!slot.enabled || once.isOnce()) {
+        if (isOnceTask(task)) {
+            return;
+        }
+        if (!slot.enabled) {
             return;
         }
         TaskStatus status = task.getStatus();
@@ -1042,6 +1039,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
     @Override
     public void persistTasks() {
         persistenceService.saveTasks(schedulerService.getAllTasks(), null);
+        persistOnce();
     }
 
     private void updateShopStrip() {
@@ -1098,18 +1096,9 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
             setWrappedMetricLabel(refs.lockedSettingsLabel, null);
             return;
         }
-        if (once.isOnce() && expireOnceIfMissed(kind, task, slot)) {
-            refreshCard(refs, kind);
-            return;
-        }
         setWrappedMetricLabel(refs.statusLabel, task.getStatus().getBadge());
         setWrappedMetricLabel(refs.countdownLabel, task.getCountdownLabel());
-        refreshOnceDate(slot);
-        if (once.isOnce() && task.getStatus() != TaskStatus.SCHEDULED) {
-            LocalDateTime target = once.target(slot.hour, slot.minute, now());
-            setWrappedMetricLabel(refs.triggerLabel, target.isAfter(now())
-                    ? target.format(FMT) + " (單次)" : null);
-        } else if (task.getStatus() == TaskStatus.SCHEDULED && task.hasComputedSchedule()) {
+        if (task.getStatus() == TaskStatus.SCHEDULED && task.hasComputedSchedule()) {
             String offset = task.isUseRandomOffset()
                     ? String.format(" (%s%ds)", task.getRandomOffsetSeconds() >= 0 ? "+" : "", task.getRandomOffsetSeconds())
                     : " (精準)";
@@ -1232,10 +1221,6 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         slotNameSavedTimer.start();
     }
 
-    JComboBox<String> modeComboForTests() {
-        return modeCombo;
-    }
-
     JTextField dateFieldForTests() {
         return dateField;
     }
@@ -1252,7 +1237,19 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         return calendarPopup;
     }
 
-    // ==================== #1717 單次模式 ====================
+    JButton todayButtonForTests() {
+        return todayButton;
+    }
+
+    OnceSchedulePanel oncePanelForTests() {
+        return oncePanel;
+    }
+
+    CheckInTask onceTaskForTests() {
+        return schedulerService.getTask(ONCE_TASK_ID);
+    }
+
+    // ==================== #1924 獨立單次排程 ====================
 
     private LocalDateTime now() {
         return LocalDateTime.now(clock);
@@ -1266,77 +1263,61 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         }
     }
 
-    /** 在槽位卡的「啟用／時／分」那一列下面補一列「模式／日期」，並接上事件。 */
+    private static boolean isOnceTask(CheckInTask task) {
+        return task != null && ONCE_TASK_ID.equals(task.getId());
+    }
+
+    private boolean dateInvalid;
+
+    /**
+     * 每日排程卡片頂端加上「每日排程」標題，並在它下面插入獨立的「單次排程」卡片。
+     * 版面由核心的 PanelFactory 建好，這裡只在外掛端補上，不動核心。
+     */
     private void installOnceControls(PanelFactory.SlotCardRefs refs) {
-        if (modeCombo != null || refs == null || refs.enabledCheckBox == null) {
-            return;
-        }
-        Container scheduleRow = refs.enabledCheckBox.getParent();
-        Container settings = scheduleRow == null ? null : scheduleRow.getParent();
-        if (settings == null) {
+        if (oncePanel != null || refs == null || refs.enabledCheckBox == null || refs.panel == null) {
             return;
         }
         java.awt.Font mainFont = refs.hourCombo.getFont();
+        java.awt.Font boldFont = refs.enabledCheckBox.getFont();
         once = SlotOnce.load(onceFile);
 
-        modeCombo = new JComboBox<>(new String[] {"每日", "單次"});
-        modeCombo.setFont(mainFont);
-        modeCombo.setPrototypeDisplayValue("每日");
-        modeCombo.setToolTipText("每日：每天同一時間重複執行；單次：只在指定日期執行一次，跑完自動取消啟用");
-        CandyComboBox.install(modeCombo);
-        PanelFactory.lockComboSize(modeCombo, 72);
-
-        dateField = new CandyTextField("", 9);
-        dateField.setFont(UiFonts.latinPlain(13));
-        dateField.setToolTipText("單次執行的日期（YYYY-MM-DD）。預設今天，若今天這個時間已過就是明天");
-        java.awt.Dimension fieldSize = new java.awt.Dimension(
-                Math.max(104, dateField.getPreferredSize().width),
-                Math.max(28, dateField.getPreferredSize().height));
-        dateField.setPreferredSize(fieldSize);
-        dateField.setMinimumSize(fieldSize);
-        dateField.setMaximumSize(fieldSize);
-
-        JLabel modeLabel = PanelFactory.labeled(mainFont, "模式");
-        modeLabel.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 0, 0, 6));
-        dateLabel = PanelFactory.labeled(mainFont, "日期");
-        dateLabel.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 0, 0, 6));
-        // 不用 inlinePair：它會在建立當下把寬度釘死，之後加邊距就會在群組內折行
-        JPanel modeGroup = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
-        modeGroup.setOpaque(false);
-        modeGroup.add(modeLabel);
-        modeGroup.add(modeCombo);
-        JPanel dateGroup = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
-        dateGroup.setOpaque(false);
-        dateGroup.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 12, 0, 0));
-        dateGroup.add(dateLabel);
-        dateGroup.add(dateField);
-        calendarButton = createCalendarButton();
-        dateGroup.add(javax.swing.Box.createHorizontalStrut(4));
-        dateGroup.add(calendarButton);
-        todayButton = createTodayButton();
-        dateGroup.add(javax.swing.Box.createHorizontalStrut(4));
-        dateGroup.add(todayButton);
-        // 隱藏日期欄位時整組一起收起來，所以顯示開關綁在整組上
-        dateLabel.putClientProperty("once.group", dateGroup);
-        JPanel onceRow = PanelFactory.wrapFlowRow(0, 2, modeGroup, dateGroup);
-
-        onceHint = new CompactShellPanels.WrappingLabel("").trackWidth();
-        onceHint.setFont(mainFont);
-        onceHint.setForeground(NightTheme.MUTED);
-        onceHint.setAlignmentX(Component.LEFT_ALIGNMENT);
-        onceHint.setVisible(false);
-
-        int at = settings.getComponentCount();
-        for (int i = 0; i < settings.getComponentCount(); i++) {
-            if (settings.getComponent(i) == scheduleRow) {
-                at = i + 1;
-                break;
-            }
+        Container scheduleRow = refs.enabledCheckBox.getParent();
+        Container settings = scheduleRow == null ? null : scheduleRow.getParent();
+        if (settings != null) {
+            dailyTitle = new JLabel("每日排程");
+            dailyTitle.setFont(boldFont);
+            dailyTitle.setForeground(NightTheme.INK);
+            dailyTitle.setAlignmentX(Component.LEFT_ALIGNMENT);
+            int at = indexOf(settings, scheduleRow);
+            settings.add(dailyTitle, at);
+            settings.add(javax.swing.Box.createVerticalStrut(6), at + 1);
         }
-        settings.add(onceRow, at);
-        settings.add(onceHint, at + 1);
 
-        modeCombo.addActionListener(e -> onModeChanged());
+        oncePanel = new OnceSchedulePanel(mainFont, boldFont);
+        dateField = oncePanel.dateField;
+        dateLabel = oncePanel.dateLabel;
+        calendarButton = oncePanel.calendarButton;
+        todayButton = oncePanel.todayButton;
+        onceHint = oncePanel.hint;
+
+        Container root = refs.panel.getParent();
+        if (root != null && root.getLayout() instanceof java.awt.GridBagLayout) {
+            java.awt.GridBagConstraints gbc = new java.awt.GridBagConstraints();
+            gbc.gridx = 0;
+            gbc.gridy = 2;
+            gbc.weightx = 1.0;
+            gbc.fill = java.awt.GridBagConstraints.HORIZONTAL;
+            gbc.insets = new java.awt.Insets(4, 0, 12, 0);
+            root.add(oncePanel.panel, gbc);
+        } else if (root != null) {
+            root.add(oncePanel.panel);
+        }
+
+        OnceSchedulePanel p = oncePanel;
+        p.enabledCheckBox.addActionListener(e -> onOnceEnableChanged());
+        p.hourCombo.addActionListener(e -> onOnceTimingChanged());
+        p.minuteCombo.addActionListener(e -> onOnceTimingChanged());
+        p.randomOffsetCheckBox.addActionListener(e -> onOnceTimingChanged());
         dateField.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
             @Override
             public void insertUpdate(javax.swing.event.DocumentEvent e) {
@@ -1374,46 +1355,15 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
             }
         });
         applyOnceToUi();
-        syncSlotEditorsEnabled(refs);
-    }
-
-    private JButton createCalendarButton() {
-        CandyButton b = new CandyButton("", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
-        b.setIcon(new CalendarIcon());
-        b.setToolTipText("用小月曆選日期");
-        b.setFocusable(false);
-        java.awt.Dimension size = new java.awt.Dimension(32, dateField.getPreferredSize().height);
-        b.setPreferredSize(size);
-        b.setMinimumSize(size);
-        b.setMaximumSize(size);
-        return b;
-    }
-
-    private JButton createTodayButton() {
-        CandyButton b = new CandyButton("今天", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
-        b.setFont(dateField.getFont().deriveFont(java.awt.Font.PLAIN, 12f));
-        b.setToolTipText("把單次日期設成今天");
-        b.setFocusable(false);
-        b.setMargin(new java.awt.Insets(0, 6, 0, 6));
-        java.awt.Dimension size = new java.awt.Dimension(
-                Math.max(48, b.getPreferredSize().width), dateField.getPreferredSize().height);
-        b.setPreferredSize(size);
-        b.setMinimumSize(size);
-        b.setMaximumSize(size);
-        return b;
     }
 
     /** #1917 把單次日期設成今天；跟月曆點選、手動輸入走同一條路（存成手動指定的日期）。 */
     void setDateToToday() {
-        if (dateField == null || !dateField.isEnabled() || !once.isOnce()) {
+        if (dateField == null || !dateField.isEnabled()) {
             return;
         }
         closeCalendar();
         onCalendarPicked(now().toLocalDate());
-    }
-
-    JButton todayButtonForTests() {
-        return todayButton;
     }
 
     private void toggleCalendar() {
@@ -1453,7 +1403,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
     }
 
     /** 日曆小圖示：用按鈕前景色畫，跟著主題與停用狀態變色。 */
-    private static final class CalendarIcon implements javax.swing.Icon {
+    static final class CalendarIcon implements javax.swing.Icon {
         @Override
         public void paintIcon(Component c, java.awt.Graphics g, int x, int y) {
             java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
@@ -1565,70 +1515,96 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         return parent.getComponentCount();
     }
 
-    /** 把目前的單次設定反映到畫面（模式、日期欄位、跳過日期按鈕）。 */
-    private void applyOnceToUi() {
-        if (modeCombo == null) {
+
+    // ---------- 舊檔轉移 ----------
+
+    /**
+     * #1717～1.2.x 的舊檔若是「單次」模式：當時共用槽位跑的是單次，把槽位的啟用、時、分、隨機搬到
+     * 獨立的單次排程，每日排程改為停用（舊版兩者互斥）。舊檔是「每日」就只是讓單次排程維持停用。
+     */
+    private void migrateLegacyOnce() {
+        if (!once.isLegacyPending()) {
+            if (!onceFileHasNewFormat() && onceFile != null && java.nio.file.Files.isRegularFile(onceFile)) {
+                // 舊檔是每日：寫成新格式，單次排程停用，時分沿用每日
+                once.setEnabled(false);
+                once.setTime(config.workIn.hour, config.workIn.minute);
+                once.setUseRandomOffset(config.workIn.useRandomOffset);
+                persistOnce();
+            }
             return;
         }
-        PanelFactory.SlotCardRefs refs = slotRefs.workIn;
-        boolean on = once.isOnce();
+        once.clearLegacyPending();
+        once.setEnabled(config.workIn.enabled);
+        once.setTime(config.workIn.hour, config.workIn.minute);
+        once.setUseRandomOffset(config.workIn.useRandomOffset);
+        if (config.workIn.enabled) {
+            config.workIn.enabled = false;
+            appendLog.accept("[定時] 舊版「單次」模式設定已轉成獨立的單次排程；每日排程維持停用");
+        }
+        persistOnce();
+    }
+
+    private boolean onceFileHasNewFormat() {
+        if (onceFile == null || !java.nio.file.Files.isRegularFile(onceFile)) {
+            return true;
+        }
+        try {
+            return java.nio.file.Files.readString(onceFile).contains("\"enabled\"");
+        } catch (java.io.IOException | RuntimeException e) {
+            return true;
+        }
+    }
+
+    // ---------- 畫面 ----------
+
+    /** 把單次排程設定反映到畫面。 */
+    private void applyOnceToUi() {
+        if (oncePanel == null) {
+            return;
+        }
+        OnceSchedulePanel p = oncePanel;
         suppressOnceUi = true;
         try {
-            modeCombo.setSelectedIndex(on ? 1 : 0);
+            p.enabledCheckBox.setSelected(once.isEnabled());
+            p.hourCombo.setSelectedIndex(clamp(once.hour(), 0, 23));
+            p.minuteCombo.setSelectedIndex(clamp(once.minute(), 0, 59));
+            p.randomOffsetCheckBox.setSelected(once.isUseRandomOffset());
             LocalDate shown = once.date() != null ? once.date()
-                    : SlotOnce.defaultDate(refs.hourCombo.getSelectedIndex(), refs.minuteCombo.getSelectedIndex(), now());
+                    : SlotOnce.defaultDate(once.hour(), once.minute(), now());
             if (!shown.toString().equals(dateField.getText())) {
                 dateField.setText(shown.toString());
             }
             dateInvalid = false;
-            if (!on) {
-                closeCalendar();
-            }
-            Object group = dateLabel.getClientProperty("once.group");
-            if (group instanceof Component) {
-                ((Component) group).setVisible(on);
-            }
-            // 單次沒有「跳過日期」的意義，隱藏避免混淆
-            if (slotRefs.skipDatesButton != null) {
-                slotRefs.skipDatesButton.setVisible(!on);
-            }
         } finally {
             suppressOnceUi = false;
         }
-        updateOnceHint(refs.enabledCheckBox.isSelected());
-        Container parent = modeCombo.getParent();
-        while (parent != null && !(parent.getLayout() instanceof javax.swing.BoxLayout)) {
-            parent = parent.getParent();
+        syncOnceEditorsEnabled();
+        updateOnceHint();
+    }
+
+    /** 單次排程啟用中鎖定日期、時分與隨機，避免誤改正在排程的設定。 */
+    private void syncOnceEditorsEnabled() {
+        if (oncePanel == null) {
+            return;
         }
-        if (parent != null) {
-            parent.revalidate();
-            parent.repaint();
+        boolean editable = !oncePanel.enabledCheckBox.isSelected();
+        oncePanel.hourCombo.setEnabled(editable);
+        oncePanel.minuteCombo.setEnabled(editable);
+        oncePanel.randomOffsetCheckBox.setEnabled(editable);
+        dateField.setEnabled(editable);
+        calendarButton.setEnabled(editable);
+        todayButton.setEnabled(editable);
+        if (!editable) {
+            closeCalendar();
         }
     }
 
-    private boolean dateInvalid;
-
-    private void onModeChanged() {
-        if (suppressUiSave || suppressOnceUi || modeCombo == null) {
+    private void readOnceFromUi() {
+        if (oncePanel == null) {
             return;
         }
-        boolean on = modeCombo.getSelectedIndex() == 1;
-        once.setOnce(on);
-        if (on) {
-            PanelFactory.SlotCardRefs refs = slotRefs.workIn;
-            LocalDateTime nowTime = now();
-            int hour = refs.hourCombo.getSelectedIndex();
-            int minute = refs.minuteCombo.getSelectedIndex();
-            boolean keep = once.isDateManual() && once.date() != null
-                    && once.date().atTime(hour, minute).isAfter(nowTime);
-            if (!keep) {
-                once.setDate(SlotOnce.defaultDate(hour, minute, nowTime));
-                once.setDateManual(false);
-            }
-        }
-        persistOnce();
-        applyOnceToUi();
-        refreshSlotCards();
+        once.setTime(oncePanel.hourCombo.getSelectedIndex(), oncePanel.minuteCombo.getSelectedIndex());
+        once.setUseRandomOffset(oncePanel.randomOffsetCheckBox.isSelected());
     }
 
     private void onDateEdited(boolean committed) {
@@ -1639,7 +1615,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         LocalDate parsed = SlotOnce.parseDate(text);
         if (parsed == null) {
             dateInvalid = committed || text.trim().length() >= 10;
-            updateOnceHint(slotRefs.workIn.enabledCheckBox.isSelected());
+            updateOnceHint();
             return;
         }
         dateInvalid = false;
@@ -1648,18 +1624,16 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
             once.setDateManual(true);
             persistOnce();
         }
-        updateOnceHint(slotRefs.workIn.enabledCheckBox.isSelected());
+        updateOnceHint();
         refreshSlotCards();
     }
 
     /** 時分改了而日期是自動預設的，日期跟著「今天／明天」重算。 */
     private void syncOnceDefaultDate() {
-        if (modeCombo == null || !once.isOnce() || once.isDateManual()) {
+        if (oncePanel == null || once.isDateManual()) {
             return;
         }
-        PanelFactory.SlotCardRefs refs = slotRefs.workIn;
-        setOnceAutoDate(SlotOnce.defaultDate(
-                refs.hourCombo.getSelectedIndex(), refs.minuteCombo.getSelectedIndex(), now()));
+        setOnceAutoDate(SlotOnce.defaultDate(once.hour(), once.minute(), now()));
     }
 
     private void setOnceAutoDate(LocalDate date) {
@@ -1681,32 +1655,17 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         once.save(onceFile);
     }
 
-    /** 每秒刷新時呼叫：沒啟用而且日期是自動預設的，時間過了就把預設日期滾到下一天；更新提示。 */
-    private void refreshOnceDate(SlotSettings slot) {
-        if (modeCombo == null) {
-            return;
-        }
-        if (once.isOnce() && !slot.enabled && !once.isDateManual() && !dateField.isFocusOwner()) {
-            setOnceAutoDate(SlotOnce.defaultDate(slot.hour, slot.minute, now()));
-        }
-        updateOnceHint(slot.enabled);
-    }
-
-    private void updateOnceHint(boolean enabled) {
+    private void updateOnceHint() {
         if (onceHint == null) {
             return;
         }
         String text = null;
-        if (once.isOnce()) {
-            if (dateInvalid) {
-                text = "日期格式請寫成 YYYY-MM-DD，例如 2026-12-31";
-            } else if (!enabled) {
-                LocalDate date = SlotOnce.parseDate(dateField.getText());
-                PanelFactory.SlotCardRefs refs = slotRefs.workIn;
-                if (date != null && !date.atTime(
-                        refs.hourCombo.getSelectedIndex(), refs.minuteCombo.getSelectedIndex()).isAfter(now())) {
-                    text = "這個單次日期時間已過，請改日期或時間後再勾選「啟用」";
-                }
+        if (dateInvalid) {
+            text = "日期格式請寫成 YYYY-MM-DD，例如 2026-12-31";
+        } else if (!once.isEnabled()) {
+            LocalDate date = SlotOnce.parseDate(dateField.getText());
+            if (date != null && !date.atTime(once.hour(), once.minute()).isAfter(now())) {
+                text = "這個單次日期時間已過，請改日期或時間後再勾選「啟用」";
             }
         }
         boolean visible = text != null;
@@ -1723,17 +1682,81 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         }
     }
 
+    // ---------- 啟用與時間 ----------
+
+    private void onOnceEnableChanged() {
+        if (suppressUiSave || suppressOnceUi || oncePanel == null) {
+            return;
+        }
+        readConfigFromUi();
+        readOnceFromUi();
+        boolean enable = oncePanel.enabledCheckBox.isSelected();
+        if (enable && !isSharedSettingsReady()) {
+            revertOnceEnable();
+            showSharedSettingsRequiredMessage();
+            return;
+        }
+        if (enable && !lockOnceTargetForEnable()) {
+            revertOnceEnable();
+            return;
+        }
+        once.setEnabled(enable);
+        persistOnce();
+        syncOnceEditorsEnabled();
+        CheckInTask task = ensureOnceTask();
+        if (!enable) {
+            if (task.getStatus() == TaskStatus.SCHEDULED || task.getStatus() == TaskStatus.CHECKING_IN) {
+                schedulerService.cancelTask(ONCE_TASK_ID, "單次排程已停用");
+                task.setResultMessage("單次排程已停用");
+            }
+            appendLog.accept("[停用] 【" + ONCE_TASK_NAME + "】已停用");
+        } else {
+            snapshotSharedSettingsToOnce(task);
+            if (task.getStatus() == TaskStatus.CANCELLED) {
+                task.setStatus(TaskStatus.PENDING);
+                task.setResultMessage("");
+            }
+            scheduleOnce(true);
+        }
+        persistTasks();
+        onSlotStateChanged.run();
+        heartbeatService.sendHeartbeat(appendLog, null);
+        refreshSlotCards();
+    }
+
+    private void revertOnceEnable() {
+        suppressOnceUi = true;
+        try {
+            oncePanel.enabledCheckBox.setSelected(false);
+        } finally {
+            suppressOnceUi = false;
+        }
+        syncOnceEditorsEnabled();
+        updateOnceHint();
+    }
+
+    private void onOnceTimingChanged() {
+        if (suppressUiSave || suppressOnceUi || oncePanel == null) {
+            return;
+        }
+        readOnceFromUi();
+        syncOnceDefaultDate();
+        persistOnce();
+        updateOnceHint();
+        refreshSlotCards();
+    }
+
     /** 勾選「啟用」時鎖定單次日期；日期格式錯或已過就不啟用，只在卡片上提示，不彈窗。 */
-    private boolean lockOnceTargetForEnable(SlotSettings slot) {
+    private boolean lockOnceTargetForEnable() {
         LocalDate parsed = SlotOnce.parseDate(dateField.getText());
         if (parsed == null) {
             dateInvalid = true;
-            updateOnceHint(false);
+            updateOnceHint();
             appendLog.accept("[定時] 單次日期格式不正確，未啟用（請寫成 YYYY-MM-DD）");
             return false;
         }
-        if (!parsed.atTime(slot.hour, slot.minute).isAfter(now())) {
-            updateOnceHint(false);
+        if (!parsed.atTime(once.hour(), once.minute()).isAfter(now())) {
+            updateOnceHint();
             appendLog.accept("[定時] 單次日期時間已過，未啟用");
             return false;
         }
@@ -1745,32 +1768,145 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         return true;
     }
 
+    private void snapshotSharedSettingsToOnce(CheckInTask task) {
+        SlotScheduleHelper.applySharedSettings(task, config);
+        once.setLocked(task.getTargetUrl(), task.getButtonId(), task.getBrowserType());
+        persistOnce();
+        appendLog.accept(String.format("[鎖定] 【%s】已鎖定網址：%s，ID：%s",
+                ONCE_TASK_NAME, task.getTargetUrl(), task.getButtonId()));
+    }
+
+    // ---------- 任務 ----------
+
+    private CheckInTask ensureOnceTask() {
+        CheckInTask task = schedulerService.getTask(ONCE_TASK_ID);
+        if (task == null) {
+            task = onceTask != null ? onceTask : new CheckInTask();
+            task.setId(ONCE_TASK_ID);
+            if (task.getName() == null || task.getName().isBlank()) {
+                task.setName(ONCE_TASK_NAME);
+            }
+            schedulerService.addTaskRecord(task);
+        }
+        onceTask = task;
+        return task;
+    }
+
+    /** 啟動時從 tasks.json 找回上次的單次排程任務（保留結果與已排定的觸發時間）。 */
+    private void restoreOnceTask(List<CheckInTask> loaded) {
+        migrateLegacyOnce();
+        CheckInTask found = null;
+        for (CheckInTask task : loaded) {
+            if (isOnceTask(task)) {
+                found = task;
+                break;
+            }
+        }
+        if (found == null) {
+            found = new CheckInTask();
+            found.setId(ONCE_TASK_ID);
+            found.setName(ONCE_TASK_NAME);
+            restoreOnceLastResult(found);
+        }
+        if (found.getName() == null || found.getName().isBlank()) {
+            found.setName(ONCE_TASK_NAME);
+        }
+        if (!once.lockedUrl().isBlank() || !once.lockedButtonId().isBlank()) {
+            found.setTargetUrl(once.lockedUrl());
+            found.setButtonId(once.lockedButtonId());
+            if (!once.lockedBrowser().isBlank()) {
+                found.setBrowserType(once.lockedBrowser());
+            }
+        }
+        onceTask = found;
+        schedulerService.addTaskRecord(found);
+    }
+
+    /** tasks.json 沒有單次任務時，用 schedule-once.json 記住的上次結果補回來。 */
+    private void restoreOnceLastResult(CheckInTask task) {
+        String status = once.lastStatus();
+        if (status == null || status.isBlank()) {
+            return;
+        }
+        try {
+            TaskStatus s = TaskStatus.valueOf(status);
+            task.setStatus(s);
+            task.setResultMessage(once.lastMessage());
+            task.rememberLastResult();
+        } catch (IllegalArgumentException ignored) {
+            // 壞值就當作沒有上次結果
+        }
+    }
+
+    /** 啟動時排單次排程：啟用中但原定時間已過就標過期並停用，不補執行。 */
+    private void restoreOnceSchedule() {
+        CheckInTask task = ensureOnceTask();
+        if (!once.isEnabled()) {
+            if (task.getStatus() == TaskStatus.SCHEDULED || task.getStatus() == TaskStatus.CHECKING_IN) {
+                schedulerService.stopTimer(ONCE_TASK_ID);
+                task.setStatus(TaskStatus.PENDING);
+            }
+            return;
+        }
+        LocalDateTime nowTime = now();
+        LocalDateTime trigger = onceEffectiveTrigger(task, nowTime);
+        if (SlotScheduleHelper.isExpiredOnRestart(task) || SlotOnce.isLate(trigger, nowTime)
+                || (task.getStatus() != TaskStatus.SCHEDULED && !trigger.isAfter(nowTime))) {
+            expireOnce(trigger);
+            return;
+        }
+        if (!isSharedSettingsReady() && (task.getTargetUrl() == null || task.getTargetUrl().isBlank())) {
+            once.setEnabled(false);
+            persistOnce();
+            applyOnceToUi();
+            appendLog.accept("[警告] 【" + ONCE_TASK_NAME + "】目標網址或 ID 未設定，已取消「啟用」");
+            return;
+        }
+        if (scheduleOnce(false)) {
+            appendLog.accept("[成功] 已設定單次排程");
+            if (task.getStatus() == TaskStatus.SCHEDULED) {
+                appendLog.accept(String.format("[定時] 【%s】下次觸發：%s", ONCE_TASK_NAME, task.getFormattedActualTime()));
+            }
+        }
+    }
+
     /** 單次目前生效的觸發時間：已排程就用實際觸發（含隨機偏移），否則用原定日期時間。 */
-    private LocalDateTime onceEffectiveTrigger(CheckInTask task, SlotSettings slot, LocalDateTime nowTime) {
+    private LocalDateTime onceEffectiveTrigger(CheckInTask task, LocalDateTime nowTime) {
         if (task != null && task.getStatus() == TaskStatus.SCHEDULED && task.hasComputedSchedule()) {
             return task.getActualTriggerTime();
         }
         if (task != null && SlotScheduleHelper.isExpiredOnRestart(task) && task.getActualTriggerTime() != null) {
             return task.getActualTriggerTime();
         }
-        return once.target(slot.hour, slot.minute, nowTime);
+        return once.target(once.hour(), once.minute(), nowTime);
     }
 
-    private boolean scheduleOnce(WorkSlot.Kind kind, SlotSettings slot, CheckInTask task, boolean logChanges) {
+    private boolean scheduleOnce(boolean logChanges) {
+        CheckInTask task = ensureOnceTask();
         LocalDateTime nowTime = now();
-        LocalDateTime target = once.target(slot.hour, slot.minute, nowTime);
+        LocalDateTime target = once.target(once.hour(), once.minute(), nowTime);
         LocalDateTime persisted = task.getActualTriggerTime();
         boolean preserve = task.getStatus() == TaskStatus.SCHEDULED && task.hasComputedSchedule()
                 && persisted.isAfter(nowTime)
-                && SlotScheduleHelper.isTriggerValidForSlot(persisted, target, slot.useRandomOffset);
+                && SlotScheduleHelper.isTriggerValidForSlot(persisted, target, once.isUseRandomOffset());
         if (!preserve && !target.isAfter(nowTime)) {
-            expireOnce(kind, target);
+            expireOnce(target);
             return false;
         }
-        resetTaskForSchedule(task, kind, slot, target, preserve);
+        schedulerService.stopTimer(ONCE_TASK_ID);
+        task.setTargetTime(target);
+        task.setUseRandomOffset(once.isUseRandomOffset());
+        if (preserve) {
+            task.setRandomOffsetSeconds(SlotScheduleHelper.offsetSeconds(target, persisted));
+        } else {
+            task.setActualTriggerTime(null);
+            task.setRandomOffsetSeconds(0);
+        }
+        task.setResultMessage("");
+        task.setStatus(TaskStatus.PENDING);
         if (!preserve) {
             int offset = 0;
-            if (slot.useRandomOffset) {
+            if (once.isUseRandomOffset()) {
                 long max = SlotScheduleHelper.RANDOM_OFFSET_MAX_SECONDS;
                 // 隨機提前也不能讓實際觸發落到「現在」之前
                 long min = Math.max(-max, java.time.Duration.between(target, nowTime.plusSeconds(5)).getSeconds());
@@ -1784,31 +1920,52 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
                 t -> SwingUtilities.invokeLater(onSlotStateChanged),
                 logChanges ? appendLog : null,
                 this::executeCheckInForTask,
-                t -> SwingUtilities.invokeLater(() -> rescheduleSlotAfterRun(t)));
+                null);
         onSlotStateChanged.run();
         return ok;
     }
 
-    /** 單次錯過了：標「單次已過期」、取消「啟用」，不執行。要在 Swing 事件緒呼叫。 */
-    private void expireOnce(WorkSlot.Kind kind, LocalDateTime missed) {
-        SlotSettings slot = SlotScheduleHelper.settingsFor(kind, config);
-        slot.enabled = false;
-        CheckInTask task = schedulerService.getTask(kind.id);
-        if (task != null) {
-            schedulerService.cancelTask(kind.id, ONCE_EXPIRED_MESSAGE);
-            task.setStatus(TaskStatus.CANCELLED);
-            task.setResultMessage(ONCE_EXPIRED_MESSAGE);
-        }
-        setSlotEnabledProgrammatically(kind, false);
+    private void rememberOnceResult(CheckInTask task) {
+        once.setLast(task.getStatus() == null ? "" : task.getStatus().name(),
+                task.getResultMessage(), task.getFormattedActualTime());
+        persistOnce();
+    }
+
+    /** 單次錯過了：標「單次已過期」、只取消單次排程的「啟用」，不執行；每日排程不受影響。 */
+    private void expireOnce(LocalDateTime missed) {
+        once.setEnabled(false);
+        CheckInTask task = ensureOnceTask();
+        schedulerService.cancelTask(ONCE_TASK_ID, ONCE_EXPIRED_MESSAGE);
+        task.setStatus(TaskStatus.CANCELLED);
+        task.setResultMessage(ONCE_EXPIRED_MESSAGE);
+        rememberOnceResult(task);
+        setOnceEnabledProgrammatically(false);
         persistTasks();
-        appendLog.accept(String.format("[定時] 【%s】單次排程已過期（原定 %s），未執行，已取消「啟用」",
-                slotLabel(kind), missed == null ? "未知時間" : missed.format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))));
+        appendLog.accept(String.format("[定時] 【%s】單次排程已過期（原定 %s），未執行，已取消單次排程的「啟用」",
+                ONCE_TASK_NAME, missed == null ? "未知時間" : missed.format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))));
         onSlotStateChanged.run();
     }
 
+    /** 程式變更單次排程「啟用」時不觸發事件。 */
+    private void setOnceEnabledProgrammatically(boolean enabled) {
+        once.setEnabled(enabled);
+        persistOnce();
+        if (oncePanel == null) {
+            return;
+        }
+        suppressOnceUi = true;
+        try {
+            oncePanel.enabledCheckBox.setSelected(enabled);
+        } finally {
+            suppressOnceUi = false;
+        }
+        syncOnceEditorsEnabled();
+    }
+
     /** 每秒刷新時檢查：單次啟用中卻已錯過（電腦休眠、排程沒跑成）就過期處理。 */
-    private boolean expireOnceIfMissed(WorkSlot.Kind kind, CheckInTask task, SlotSettings slot) {
-        if (!slot.enabled || task.getStatus() == TaskStatus.CHECKING_IN) {
+    private boolean expireOnceIfMissed() {
+        CheckInTask task = schedulerService.getTask(ONCE_TASK_ID);
+        if (!once.isEnabled() || task == null || task.getStatus() == TaskStatus.CHECKING_IN) {
             return false;
         }
         LocalDateTime nowTime = now();
@@ -1818,30 +1975,31 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
             trigger = task.getActualTriggerTime();
             missed = SlotOnce.isLate(trigger, nowTime);
         } else {
-            trigger = once.target(slot.hour, slot.minute, nowTime);
+            trigger = once.target(once.hour(), once.minute(), nowTime);
             missed = !trigger.isAfter(nowTime);
         }
         if (!missed) {
             return false;
         }
-        expireOnce(kind, trigger);
+        expireOnce(trigger);
         return true;
     }
 
-    /** 排程計時器醒來時已經晚太多（例如電腦休眠）：不補執行，標過期並取消「啟用」。 */
+    /** 排程計時器醒來時已經晚太多（例如電腦休眠或排隊太久）：不補執行，標過期並取消單次的「啟用」。 */
     private void skipLateOnce(CheckInTask task, Runnable onComplete) {
         LocalDateTime missed = task.getActualTriggerTime();
         task.setStatus(TaskStatus.CANCELLED);
         task.setResultMessage(ONCE_EXPIRED_MESSAGE);
-        config.workIn.enabled = false;
-        appendLog.accept(String.format("[定時] 【%s】單次排程已過期（原定 %s），醒來時已超過時限，未執行，已取消「啟用」",
-                slotLabel(WorkSlot.Kind.WORK_IN),
+        once.setEnabled(false);
+        rememberOnceResult(task);
+        appendLog.accept(String.format("[定時] 【%s】單次排程已過期（原定 %s），醒來時已超過時限，未執行，已取消單次排程的「啟用」",
+                ONCE_TASK_NAME,
                 missed == null ? "未知時間" : missed.format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))));
         if (onComplete != null) {
             onComplete.run();
         }
         onEdt(() -> {
-            setSlotEnabledProgrammatically(WorkSlot.Kind.WORK_IN, false);
+            setOnceEnabledProgrammatically(false);
             persistTasks();
             refreshSlotCards();
             onSlotStateChanged.run();
@@ -1849,17 +2007,78 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         heartbeatService.sendHeartbeat(appendLog, null);
     }
 
-    /** 單次跑完（成功或失敗都算跑過）：結果欄標「單次已完成」並自動取消「啟用」，不再排下一次。 */
-    private void completeOnce(WorkSlot.Kind kind, CheckInTask task) {
-        SlotSettings slot = SlotScheduleHelper.settingsFor(kind, config);
-        slot.enabled = false;
+    /** 單次跑完（成功或失敗都算跑過）：結果欄標「單次已完成」並自動取消單次的「啟用」；每日排程照常。 */
+    private void completeOnce(CheckInTask task) {
+        once.setEnabled(false);
         boolean ok = task.getStatus() == TaskStatus.SUCCESS;
         String raw = task.getResultMessage() == null ? "" : task.getResultMessage();
         task.setResultMessage((ok ? "單次已完成" : "單次已執行（失敗）") + (raw.isBlank() ? "" : "｜" + raw));
         task.rememberLastResult();
-        appendLog.accept(String.format("[定時] 【%s】單次工作%s，已自動取消「啟用」，不會再排程",
-                slotLabel(kind), ok ? "已完成" : "已執行但失敗"));
-        onEdt(() -> setSlotEnabledProgrammatically(kind, false));
+        rememberOnceResult(task);
+        appendLog.accept(String.format("[定時] 【%s】單次工作%s，已自動取消單次排程的「啟用」，每日排程不受影響",
+                ONCE_TASK_NAME, ok ? "已完成" : "已執行但失敗"));
+        onEdt(() -> setOnceEnabledProgrammatically(false));
+    }
+
+    /** 每秒刷新：單次排程卡片的狀態、倒數、預計觸發、結果與鎖定設定。 */
+    private void refreshOnceCard() {
+        if (oncePanel == null) {
+            return;
+        }
+        OnceSchedulePanel p = oncePanel;
+        CheckInTask task = schedulerService.getTask(ONCE_TASK_ID);
+        if (expireOnceIfMissed()) {
+            task = schedulerService.getTask(ONCE_TASK_ID);
+        }
+        if (!once.isEnabled() && !once.isDateManual() && !dateInvalid && !dateField.isFocusOwner()) {
+            setOnceAutoDate(SlotOnce.defaultDate(once.hour(), once.minute(), now()));
+        }
+        updateOnceHint();
+        if (task == null) {
+            setWrappedMetricLabel(p.statusLabel, once.isEnabled() ? null : TaskStatus.PENDING.getBadge());
+            setWrappedMetricLabel(p.countdownLabel, null);
+            setWrappedMetricLabel(p.triggerLabel, null);
+            setWrappedMetricLabel(p.resultLabel, null);
+            setWrappedMetricLabel(p.lockedSettingsLabel, null);
+            return;
+        }
+        setWrappedMetricLabel(p.statusLabel, task.getStatus() == null ? null : task.getStatus().getBadge());
+        setWrappedMetricLabel(p.countdownLabel, task.getCountdownLabel());
+        if (task.getStatus() == TaskStatus.SCHEDULED && task.hasComputedSchedule()) {
+            String offset = task.isUseRandomOffset()
+                    ? String.format(" (%s%ds)", task.getRandomOffsetSeconds() >= 0 ? "+" : "", task.getRandomOffsetSeconds())
+                    : " (精準)";
+            setWrappedMetricLabel(p.triggerLabel, task.getFormattedActualTime() + offset);
+        } else {
+            LocalDateTime target = once.target(once.hour(), once.minute(), now());
+            setWrappedMetricLabel(p.triggerLabel, !once.isEnabled() && target.isAfter(now())
+                    ? target.format(FMT) + " (單次)" : null);
+        }
+        setWrappedMetricLabel(p.resultLabel, WorkSlot.screenText(task.getDisplayResultMessage()));
+        if (!once.isEnabled()) {
+            p.lockedSettingsLabel.setText("—");
+            p.lockedSettingsLabel.setToolTipText("未啟用；下次勾選「啟用」時會鎖定上方共用設定");
+        } else {
+            String url = nullToDash(task.getTargetUrl());
+            String selector = nullToDash(task.getButtonId());
+            if ("—".equals(url) && "—".equals(selector)) {
+                setWrappedMetricLabel(p.lockedSettingsLabel, null);
+            } else {
+                String summary = formatLockedSummary(url, selector);
+                setMetricLabelWithTooltip(p.lockedSettingsLabel, summary, "網址：" + url + "\nID：" + selector
+                        + "\n瀏覽器：" + nullToDash(task.getBrowserType()));
+            }
+        }
+    }
+
+    /** 網頁後台取消單次排程任務：只停用單次排程。 */
+    private void disableOnceFromRemote(String reason) {
+        CheckInTask task = ensureOnceTask();
+        String prev = task.getStatus() != null ? task.getStatus().getDisplayName() : "未知";
+        boolean timerStopped = schedulerService.cancelTask(ONCE_TASK_ID, reason);
+        setOnceEnabledProgrammatically(false);
+        appendLog.accept(String.format("[取消] 【遠端指令】取消【%s】(%s)，取消前狀態：%s，計時器：%s，已取消單次排程的「啟用」",
+                ONCE_TASK_NAME, ONCE_TASK_ID, prev, timerStopped ? "已停止" : "當時沒有在跑"));
     }
 
     private String slotLabel(WorkSlot.Kind kind) {

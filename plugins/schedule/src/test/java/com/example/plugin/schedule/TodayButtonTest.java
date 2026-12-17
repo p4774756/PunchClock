@@ -43,23 +43,15 @@ public class TodayButtonTest {
     }
 
     @Test
-    public void todayButtonOnlyShowsInOnceMode() throws Exception {
+    public void todayButtonShowsInIndependentOnceSection() throws Exception {
         edt(() -> {
             SlotOnceLayoutTest.Built daily = build(false);
             JButton today = daily.controller.todayButtonForTests();
             assertNotNull(today);
             assertEquals("今天", today.getText());
-            assertFalse("每日模式不顯示日期那一組", today.getParent().isVisible());
-            daily.controller.modeComboForTests().setSelectedIndex(1);
-            assertTrue("切到單次後顯示", today.getParent().isVisible());
-            daily.controller.modeComboForTests().setSelectedIndex(0);
-            assertFalse("切回每日又隱藏", today.getParent().isVisible());
-
-            SlotOnceLayoutTest.Built once = build(true);
-            assertTrue(once.controller.todayButtonForTests().getParent().isVisible());
-            assertTrue(once.controller.todayButtonForTests().isEnabled());
+            assertTrue("單次排程獨立一區，「今天」一直顯示", today.getParent().isVisible());
+            assertTrue(today.isEnabled());
             daily.scheduler.shutdown();
-            once.scheduler.shutdown();
         });
     }
 
@@ -73,9 +65,7 @@ public class TodayButtonTest {
             assertEquals("2090-01-01", b.controller.dateFieldForTests().getText());
             assertFalse("按今天後月曆關掉",
                     b.controller.calendarPopupForTests() != null && b.controller.calendarPopupForTests().isVisible());
-            // 存成手動指定的日期，切回每日再切回單次仍保留今天
-            b.controller.modeComboForTests().setSelectedIndex(0);
-            b.controller.modeComboForTests().setSelectedIndex(1);
+            // 存成手動指定的日期
             assertEquals("2090-01-01", b.controller.dateFieldForTests().getText());
             b.scheduler.shutdown();
         });
@@ -85,10 +75,12 @@ public class TodayButtonTest {
     public void todayButtonIsDisabledWhileEnabled() throws Exception {
         edt(() -> {
             SlotOnceLayoutTest.Built b = build(true);
-            b.refs.workIn.enabledCheckBox.doClick();
+            b.controller.oncePanelForTests().enabledCheckBox.doClick();
+            assertTrue(b.controller.oncePanelForTests().enabledCheckBox.isSelected());
             assertFalse(b.controller.dateFieldForTests().isEnabled());
             assertFalse(b.controller.todayButtonForTests().isEnabled());
-            b.refs.workIn.enabledCheckBox.doClick();
+            assertFalse("每日排程的啟用不被單次影響", b.refs.workIn.enabledCheckBox.isSelected());
+            b.controller.oncePanelForTests().enabledCheckBox.doClick();
             b.scheduler.shutdown();
         });
     }
