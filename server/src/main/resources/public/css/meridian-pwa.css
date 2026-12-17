@@ -468,4 +468,8 @@ button { font: inherit; }
 .mer-keys b { color: #0000aa; }
 @media (min-width: 760px) and (pointer: fine) {
   .mer-shell[data-mode="list"] .mer-keys { display: inline; }
+  /* 詳情、子午流注、經絡規則也顯示各自的按鍵導覽（手機／窄螢幕仍隱藏） */
+  .mer-shell[data-mode="detail"] [data-mer-keys-detail],
+  .mer-shell[data-mode="ziwu"] [data-mer-keys-ziwu],
+  .mer-shell[data-mode="rules"] [data-mer-keys-rules] { display: inline; }
 }

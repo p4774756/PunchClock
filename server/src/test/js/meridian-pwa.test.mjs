@@ -994,19 +994,19 @@ test('經絡規則頁：第五段改為「手指量寸法（同身寸）」，�
   const html = read('meridian.html');
   const sec = html.slice(html.indexOf('五、手指量寸法（同身寸）'), html.indexOf('<p class="mer-r-note">'));
   assert.ok(sec.length > 0);
-  for (const t of ['拇指同身寸', '中指同身寸', '二指寸', '一夫法（橫指同身寸）']) assert.ok(sec.includes('<h3 class="mer-cun-h">' + t + '</h3>'), t);
+  for (const t of ['拇指同身寸', '中指同身寸', '二指寸', '三指寸（橫指同身寸）', '食指前兩節（輔助量法）', '一夫法（橫指同身寸）']) assert.ok(sec.includes('<h3 class="mer-cun-h">' + t + '</h3>'), t);
   for (const t of ['指間關節最寬處', '中節內側兩端橫紋頭之間', '食指、中指併攏', '食指到小指四指併攏', '內踝尖上 3 寸', '對方自己的手指比例']) assert.ok(sec.includes(t), t);
-  for (const k of ['thumb', 'middle', 'two', 'four']) {
+  for (const k of ['thumb', 'middle', 'two', 'three', 'index2', 'four']) {
     const i = sec.indexOf('data-cun="' + k + '"');
     assert.ok(i >= 0, k);
     const item = sec.slice(i, sec.indexOf('</div>', sec.indexOf('</svg>', i)));
     assert.match(item, /<svg class="mer-cun-svg" viewBox="[^"]+" role="img" aria-label="[^"]+"/, k + ' 有示意圖');
   }
-  assert.equal((sec.match(/<svg /g) || []).length, 4);
+  assert.equal((sec.match(/<svg /g) || []).length, 6);
   assert.match(sec, />1 寸</); assert.match(sec, />1\.5 寸</); assert.match(sec, />3 寸</);
   assert.doesNotMatch(sec, /<img|https?:\/\//, '不引用外部圖片');
   const sw = read('meridian-sw.js');
-  for (const k of ['thumb', 'middle', 'two', 'four']) {
+  for (const k of ['thumb', 'middle', 'two', 'three', 'index2', 'four']) {
     assert.ok(sec.includes('<image href="/meridian-data/cun-' + k + '.webp"'), k + ' 照片');
     const size = statSync(join(publicRoot, 'meridian-data', 'cun-' + k + '.webp')).size;
     assert.ok(size > 3000 && size <= 80 * 1024, k + ' 照片大小 ' + size);
@@ -1155,4 +1155,37 @@ test('#1936 經絡頁鍵盤操作：↑↓ 反白、→/Enter 開啟、[/] 分�
   const css = read('css/meridian-pwa.css');
   assert.match(css, /\.mer-row\.is-kbd/);
   assert.match(css, /\.mer-keys \{ display: none;/);
+});
+
+test('經絡規則頁：1.5 寸與 3 寸之間補上 2 寸兩種量法（三指併攏＝2 寸、食指前兩節 ≈ 2 寸），照片預先快取', () => {
+  const html = read('meridian.html');
+  const sec = html.slice(html.indexOf('五、手指量寸法（同身寸）'), html.indexOf('<p class="mer-r-note">'));
+  const order = ['two', 'three', 'index2', 'four'].map((k) => sec.indexOf('data-cun="' + k + '"'));
+  assert.ok(order.every((v) => v >= 0));
+  assert.deepEqual([...order].sort((a, b) => a - b), order, '順序：1.5 寸 → 三指 2 寸 → 食指前兩節 → 3 寸');
+  for (const s of ['食指、中指、無名指三指併攏', '主流標準量法', '腕橫紋上 2 寸', '食指前兩節', '輔助量法', '三指橫寬為主']) assert.ok(sec.includes(s), s);
+  assert.match(sec, />2 寸</);
+  assert.match(sec, />約 2 寸</);
+  const sw = read('meridian-sw.js');
+  assert.match(sw, /CUN_PHOTOS = \[\'thumb\', \'middle\', \'two\', \'three\', \'index2\', \'four\'\]/);
+});
+
+test('子午流注／經絡規則／穴位詳情：桌面底部各有按鍵導覽列，手機隱藏；子午流注 Space 走一圈／暫停、Enter 看此經穴位', () => {
+  const html = read('meridian.html');
+  assert.match(html, /data-mer-keys-detail[^>]*><b>\[← \/ →\]<\/b> 上／下一個穴位 <b>\[Esc\]<\/b> 回清單/);
+  assert.match(html, /data-mer-keys-ziwu[^>]*><b>\[← \/ →\]<\/b> 切換時辰 <b>\[Space\]<\/b> 走一圈／暫停 <b>\[Enter\]<\/b> 看此經穴位 <b>\[1-4\]<\/b> 切分頁 <b>\[Esc\]<\/b> 回清單/);
+  assert.match(html, /data-mer-keys-rules[^>]*><b>\[← \/ Esc\]<\/b> 回清單 <b>\[1-4\]<\/b> 切分頁/);
+  const css = read('css/meridian-pwa.css');
+  const desktop = css.slice(css.indexOf('@media (min-width: 760px) and (pointer: fine)'));
+  assert.match(desktop, /\.mer-shell\[data-mode="ziwu"\] \[data-mer-keys-ziwu\]/);
+  assert.match(desktop, /\.mer-shell\[data-mode="rules"\] \[data-mer-keys-rules\]/);
+  assert.match(desktop, /\.mer-shell\[data-mode="detail"\] \[data-mer-keys-detail\]/);
+  assert.match(css, /\.mer-keys \{ display: none;/);
+  const js = read('js/meridian-pwa.js');
+  const z = js.slice(js.indexOf('if (!zView.hidden) {', js.indexOf("doc.addEventListener('keydown'")));
+  assert.match(z, /e\.key === ' ' \|\| e\.key === 'Spacebar'/);
+  assert.match(z, /player\.toggle\(\);/);
+  assert.match(z, /zOpenMeridian\(\);/);
+  assert.match(z, /if \(e\.shiftKey \|\| focusedControl\(e\.target\)\) return;/);
+  assert.match(js, /const focusedControl = /);
 });
