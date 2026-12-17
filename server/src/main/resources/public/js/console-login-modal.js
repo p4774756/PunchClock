@@ -149,7 +149,7 @@ export function loginErrorMessage(payload, fallback) {
   return msg || fallback || '登入失敗，請再試一次。';
 }
 
-export async function submitConsoleLogin(win, doc, password) {
+export async function submitConsoleLogin(win, doc, password, username) {
   const w = win || (typeof globalThis !== 'undefined' ? globalThis : undefined);
   const d = docOf(w, doc);
   const submit = submitButton(d);
@@ -158,7 +158,7 @@ export async function submitConsoleLogin(win, doc, password) {
   if (input) input.disabled = true;
   setLoginModalError(d, '');
   try {
-    const result = await postLogin(w, password);
+    const result = await postLogin(w, password, username);
     const data = result && result.data;
     if (result && result.ok && data && data.success) {
       applySignedInSession(w, d, data);

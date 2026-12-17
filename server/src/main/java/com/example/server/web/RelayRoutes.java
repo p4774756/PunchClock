@@ -60,7 +60,8 @@ public final class RelayRoutes {
     }
 
     private void relayBegin(Context ctx) {
-        if (!authService.isHeartbeatAuthorized(ctx)) {
+        String owner = authService.heartbeatOwner(ctx);
+        if (owner == null) {
             ctx.status(HttpStatus.UNAUTHORIZED).json(RouteSupport.unauthorized());
             return;
         }
@@ -74,7 +75,18 @@ public final class RelayRoutes {
             ctx.status(HttpStatus.BAD_REQUEST).json(Map.of("success", false, "message", "請求格式錯誤"));
             return;
         }
+        String fromId = RouteSupport.stringOrNull(body.get("fromClientId"));
+        if (fromId != null && !authService.canUseDevice(owner, fromId)) {
+            ctx.status(HttpStatus.FORBIDDEN).json(Map.of("success", false, "code", "DEVICE_OWNED",
+                    "message", "這個裝置 ID 已經屬於其他帳號"));
+            return;
+        }
         String to = PeerFileRules.normalizeClientId(RouteSupport.stringOrNull(body.get("toClientId")));
+        if (!to.isEmpty() && authService.isDeviceSuspended(to)) {
+            ctx.status(HttpStatus.FORBIDDEN).json(Map.of("success", false, "code", "RECIPIENT_DISABLED",
+                    "message", "對方的帳號已停用"));
+            return;
+        }
         boolean recipientOnline = !to.isEmpty()
                 && (clientStore.isRecentlySeen(to, RELAY_RECIPIENT_FRESH_MS)
                 || (eventHub != null && eventHub.isConnected(to)

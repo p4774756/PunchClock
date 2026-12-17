@@ -121,6 +121,18 @@ export function fetchCsrfFromSession(win) {
     });
 }
 
+/** #1926 依登入帳號切換 is-admin／is-member（一般帳號隱藏 data-admin-only）。 */
+export function applyRoleClasses(el, isAdmin, authed) {
+  if (!el || !el.classList) return;
+  const set = (name, on) => {
+    if (on && typeof el.classList.add === 'function') el.classList.add(name);
+    const has = typeof el.classList.contains === 'function' ? el.classList.contains(name) : false;
+    if (!on && has && typeof el.classList.remove === 'function') el.classList.remove(name);
+  };
+  set('is-admin', !!authed && !!isAdmin);
+  set('is-member', !!authed && !isAdmin);
+}
+
 export function applySignedInSession(win, doc, data) {
   const w = win || globalThis;
   const d = doc || w.document;
@@ -132,21 +144,29 @@ export function applySignedInSession(win, doc, data) {
   if (data && typeof data.username === 'string' && data.username) {
     w.PUNCHCLOCK_USERNAME = data.username;
   }
+  // 舊版伺服器回應沒有 admin 欄位：當成 admin（當時只有一組管理密碼）
+  w.PUNCHCLOCK_IS_ADMIN = !(data && data.admin === false);
   if (d && d.body && d.body.classList) {
     d.body.classList.remove('is-guest');
     d.body.classList.add('is-authenticated');
+    if (data && typeof data.admin === 'boolean') applyRoleClasses(d.body, data.admin, true);
+  }
+  if (d && typeof d.querySelectorAll === 'function') {
+    d.querySelectorAll('[data-console-user]').forEach((el) => { el.textContent = w.PUNCHCLOCK_USERNAME || ''; });
   }
   notifyAuthChanged(w);
 }
 
-export function postLogin(win, password) {
+export function postLogin(win, password, username) {
   const w = win || globalThis;
   const fetchFn = w.fetch ? w.fetch.bind(w) : null;
   if (!fetchFn) {
     return Promise.reject(new Error('fetch unavailable'));
   }
   const value = password == null ? '' : String(password);
-  const body = 'password=' + encodeURIComponent(value);
+  const user = username == null ? '' : String(username).trim();
+  // #1926 帳號＋密碼；沒填帳號時伺服器當成 admin（相容舊的只有密碼表單）
+  const body = (user ? 'username=' + encodeURIComponent(user) + '&' : '') + 'password=' + encodeURIComponent(value);
   return fetchFn('/login', {
     method: 'POST',
     credentials: 'same-origin',
@@ -171,10 +191,12 @@ export function clearClientAuth(win, doc) {
   const d = doc || w.document;
   w.PUNCHCLOCK_AUTHENTICATED = false;
   w.PUNCHCLOCK_USERNAME = '';
+  w.PUNCHCLOCK_IS_ADMIN = false;
   clearCsrf(w);
   if (d && d.body && d.body.classList) {
     d.body.classList.remove('is-authenticated');
     d.body.classList.add('is-guest');
+    applyRoleClasses(d.body, false, false);
   }
   notifyAuthChanged(w);
 }

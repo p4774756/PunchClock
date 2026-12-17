@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="/css/bbs-console.css">
 </head>
 <body class="console-page {{AUTH_BODY_CLASS}}">
-  <script>window.PUNCHCLOCK_AUTHENTICATED = {{AUTH_JS_BOOL}}; window.PUNCHCLOCK_CSRF = "{{CSRF_TOKEN}}";</script>
+  <script>window.PUNCHCLOCK_AUTHENTICATED = {{AUTH_JS_BOOL}}; window.PUNCHCLOCK_CSRF = "{{CSRF_TOKEN}}"; window.PUNCHCLOCK_USERNAME = "{{AUTH_USERNAME}}"; window.PUNCHCLOCK_IS_ADMIN = {{AUTH_ADMIN_JS_BOOL}};</script>
   <script>window.PUNCHCLOCK_DONATE = {{DONATE_SCRIPT}};</script>
   <main class="console-shell">
   <div id="consoleRoot" class="site-card console-card console-root">
@@ -29,11 +29,13 @@
     </div>
     <nav class="console-nav" aria-label="分頁">
       <button type="button" class="console-tab" data-tab="devices" data-auth-only>裝置</button>
-      <button type="button" class="console-tab" data-tab="about" data-auth-only>關於我</button>
-      <button type="button" class="console-tab" data-tab="gallery" data-auth-only>圖庫</button>
+      <button type="button" class="console-tab" data-tab="about" data-auth-only data-admin-only>關於我</button>
+      <button type="button" class="console-tab" data-tab="gallery" data-auth-only data-admin-only>圖庫</button>
+      <button type="button" class="console-tab" data-tab="accounts" data-auth-only data-admin-only>帳號</button>
     </nav>
     <div class="console-head-end">
       <div class="console-auth">
+        <span class="console-user" data-auth-only data-console-user title="目前登入的帳號">{{AUTH_USERNAME}}</span>
         <a href="/logout" data-auth-only>登出</a>
       </div>
       <a class="maple-close-x console-close-x" href="/" aria-label="關閉並回到首頁" title="回到首頁">×</a>
@@ -41,13 +43,17 @@
   </header>
   <section class="console-login-view" id="consoleLoginView" data-guest-only aria-labelledby="consoleLoginTitle">
     <h2 id="consoleLoginTitle">登入裝置主控台</h2>
-    <p class="login-lead">這是管理員功能，請先登入。</p>
+    <p class="login-lead">請輸入帳號和密碼登入。</p>
     <div class="error-alert" data-console-login-error hidden></div>
     <form action="/login" method="POST" class="form-signin" data-console-login-form>
       <div class="form-group">
+        <label for="consoleLoginUsername">帳號</label>
+        <input type="text" id="consoleLoginUsername" name="username" class="form-input" required autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" data-site-modal-focus />
+      </div>
+      <div class="form-group">
         <label for="consoleLoginPassword">密碼</label>
         <div class="pwd-row">
-          <input type="password" id="consoleLoginPassword" name="password" class="form-input" required autocomplete="current-password" data-site-modal-focus />
+          <input type="password" id="consoleLoginPassword" name="password" class="form-input" required autocomplete="current-password" />
           <button type="button" class="site-btn site-btn-secondary btn-toggle-pwd" data-console-login-toggle title="顯示/隱藏密碼">顯示</button>
         </div>
       </div>
@@ -68,6 +74,13 @@
     <div class="console-sheet-body">
       <div class="shell dash-panel" id="panel-devices" data-label="裝置" role="tabpanel" hidden>
         <div class="content-panel content-panel-full">
+          <div class="device-toolbar" data-admin-only>
+            <label class="device-show-all">
+              <input type="checkbox" data-show-all-devices>
+              <span>顯示全部裝置</span>
+            </label>
+            <small class="device-show-all-hint" data-show-all-hint></small>
+          </div>
           <main id="clientContainer">
             <div class="empty-state"><p>還沒有設備連上來</p><p>等桌面端連上並回報狀態後，任務會出現在這裡</p></div>
           </main>
@@ -121,6 +134,32 @@
             <div class="gallery-picked" data-gallery-picked hidden></div>
             <p class="gallery-status" data-gallery-status role="status"></p>
             <div class="gallery-list" data-gallery-list></div>
+          </section>
+        </div>
+      </div>
+
+      <div class="shell dash-panel" id="panel-accounts" data-label="帳號" role="tabpanel" hidden>
+        <div class="content-panel content-panel-full">
+          <section class="accounts-admin" data-accounts aria-label="帳號管理">
+            <p class="gallery-lead">一般帳號登入後只看得到自己的裝置。建立帳號會產生一組專屬心跳 Token，貼到 SysHelper「心跳 Token」欄位，那台電腦就會歸到這個帳號。</p>
+            <form class="accounts-create" data-accounts-form autocomplete="off">
+              <input type="text" maxlength="32" placeholder="帳號（英數字）" data-accounts-username aria-label="新帳號" autocapitalize="none" spellcheck="false" required>
+              <input type="password" maxlength="128" placeholder="初始密碼（至少 8 個字）" data-accounts-password aria-label="初始密碼" autocomplete="new-password" required>
+              <button type="submit" class="btn btn-primary">新增帳號</button>
+            </form>
+            <p class="gallery-status" data-accounts-status role="status"></p>
+            <div class="accounts-secret" data-accounts-secret hidden>
+              <div class="accounts-secret-head">
+                <strong data-accounts-secret-title>心跳 Token</strong>
+                <small>只會顯示這一次，請現在複製。</small>
+              </div>
+              <div class="accounts-secret-row">
+                <code class="accounts-secret-value" data-accounts-secret-value></code>
+                <button type="button" class="btn btn-primary" data-accounts-secret-copy>複製</button>
+                <button type="button" class="btn btn-ghost" data-accounts-secret-close>關閉</button>
+              </div>
+            </div>
+            <div class="accounts-list" data-accounts-list></div>
           </section>
         </div>
       </div>

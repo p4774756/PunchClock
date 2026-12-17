@@ -2,6 +2,8 @@
  * 裝置主控台儀表板（ES module）。/console 直接載入；首頁面板按下「裝置主控台」後才用動態 import() 載入（#1528）。
  * 依賴先載入的 dash-tab.js（window.PunchclockDashTab）與 device-* 模組，畫面元素需先在文件裡。
  */
+import { formatDeviceLogHtml } from './device-log-format.js';
+import { visibleDevices, otherAccountDeviceCount, ownerBadgeText } from './device-visibility.js';
     function punchclockAdminHeaders() {
       var token = window.PUNCHCLOCK_CSRF;
       return token ? { 'X-Csrf-Token': token } : {};
@@ -9,6 +11,9 @@
 
     let ws;
     let clientData = [];
+    /** #1926 伺服器給的完整清單（admin 含其他帳號的裝置）；clientData 是套用「顯示全部裝置」後要畫的。 */
+    let allClientData = [];
+    let showAllDevices = false;
     let clientLogs = {};
     let lastClientState = {};
     let logSkipCount = {};
@@ -458,8 +463,34 @@
       }
     }
 
+    function isConsoleAdmin() {
+      return window.PUNCHCLOCK_IS_ADMIN === true;
+    }
+
+    function syncShowAllToggle() {
+      const box = document.querySelector('[data-show-all-devices]');
+      if (box) box.checked = showAllDevices;
+      const hint = document.querySelector('[data-show-all-hint]');
+      if (hint) {
+        const others = otherAccountDeviceCount(allClientData);
+        hint.textContent = others > 0 ? '其他帳號 ' + others + ' 台' : '';
+      }
+    }
+
+    function bindShowAllToggle() {
+      const box = document.querySelector('[data-show-all-devices]');
+      if (!box || box.getAttribute('data-bound') === 'yes') return;
+      box.setAttribute('data-bound', 'yes');
+      box.addEventListener('change', () => {
+        showAllDevices = !!box.checked;
+        applyClientSnapshot(allClientData, true);
+      });
+    }
+
     function applyClientSnapshot(clients, forceRender) {
-      clientData = clients || [];
+      allClientData = clients || [];
+      clientData = visibleDevices(allClientData, { isAdmin: isConsoleAdmin(), showAll: showAllDevices });
+      syncShowAllToggle();
       for (let i = 0; i < clientData.length; i++) {
         reconcileCancelAllClientState(clientData[i]);
         syncPendingFromEventLog(clientData[i]);
@@ -545,7 +576,7 @@
 
       const lines = visibleLogLines(c);
       const html = lines.length > 0
-        ? lines.map(escapeHtml).join('<br>')
+        ? formatDeviceLogHtml(lines)
         : ('[' + new Date().toLocaleTimeString('zh-TW') + '] 系統連線就緒');
       const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 32;
       box.innerHTML = html;
@@ -679,7 +710,9 @@
         }
       };
 
-      ws.onclose = () => setTimeout(connectWebSocket, 3000);
+      ws.onclose = () => {
+        checkSessionStillValid().then((ok) => { if (ok) setTimeout(connectWebSocket, 3000); });
+      };
     }
 
     function formatChartTime(ms) {
@@ -705,6 +738,26 @@
       if (!c.lastSeen) return '';
       return '<span class="last-seen-hint heartbeat-value" data-client-id="' + escapeHtml(c.clientId) + '" title="'
         + escapeHtml(heartbeatTitle(c.lastSeen)) + '">最後連線 ' + escapeHtml(formatHeartbeat(c.lastSeen)) + '</span>';
+    }
+
+    /** #1926 admin 打開「顯示全部裝置」時，其他帳號的裝置標所屬帳號。 */
+    function buildOwnerBadgeHtml(c) {
+      const owner = ownerBadgeText(c, { isAdmin: isConsoleAdmin() });
+      if (!owner) return '';
+      return '<span class="device-owner-badge" title="所屬帳號">' + escapeHtml(owner) + '</span>';
+    }
+
+    /** #1926 WebSocket 斷線或 API 回 401 時確認登入是否還有效；帳號被停用就回到登入畫面。 */
+    async function checkSessionStillValid() {
+      try {
+        const res = await fetch('/api/auth/session', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+        const data = res.ok ? await res.json() : null;
+        if (data && data.authenticated === false && isConsoleAuthenticated()) {
+          window.location.reload();
+          return false;
+        }
+      } catch (e) {}
+      return true;
     }
 
     async function fetchStatus() {
@@ -872,7 +925,7 @@
 
         const logLines = visibleLogLines(c);
         const logContent = logLines.length > 0
-          ? logLines.map(escapeHtml).join('<br>')
+          ? formatDeviceLogHtml(logLines)
           : ('[' + new Date().toLocaleTimeString('zh-TW') + '] 系統連線就緒');
 
         const tasksInnerHtml = buildTaskListInnerHtml(c, isConnected);
@@ -907,6 +960,7 @@
               '<span class="device-chevron-slot" aria-hidden="true">' + chevronHtml + '</span>' +
               '<div class="device-id-text">' +
                 '<strong>' + escapeHtml(c.clientId) + '</strong>' +
+                buildOwnerBadgeHtml(c) +
                 subMeta +
               '</div>' +
             '</div>' +
@@ -1029,12 +1083,14 @@
       }
       const box = document.getElementById('log-' + clientId);
       if (box) {
-        box.innerHTML = clientLogs[clientId].map(escapeHtml).join('<br>');
+        box.innerHTML = formatDeviceLogHtml(clientLogs[clientId]);
         box.scrollTop = box.scrollHeight;
       }
     }
 
-    const CONSOLE_ZONES = ['devices', 'about', 'gallery'];
+    const CONSOLE_ZONES = ['devices', 'about', 'gallery', 'accounts'];
+    /** #1926 一般帳號只看得到「裝置」。 */
+    const ADMIN_ONLY_ZONES = { about: true, gallery: true, accounts: true };
     const DEFAULT_CONSOLE_TAB = 'devices';
     function isConsoleAuthenticated() {
       return document.body.classList.contains('is-authenticated')
@@ -1115,6 +1171,7 @@
       if (!panels.length) return;
       const authed = isConsoleAuthenticated();
       let next = CONSOLE_ZONES.indexOf(tabId) >= 0 ? tabId : '';
+      if (next && ADMIN_ONLY_ZONES[next] && !isConsoleAdmin()) next = DEFAULT_CONSOLE_TAB;
       if (!authed) {
         // 兩個分頁都要登入：訪客只看到登入提示，不開任何分頁。
         showGuestLoginHint(next || DEFAULT_CONSOLE_TAB);
@@ -1153,6 +1210,10 @@
       if ((next === 'about' || next === 'gallery') && window.PunchclockConsoleGallery
           && typeof window.PunchclockConsoleGallery.refresh === 'function') {
         window.PunchclockConsoleGallery.refresh();
+      }
+      if (next === 'accounts' && window.PunchclockConsoleAccounts
+          && typeof window.PunchclockConsoleAccounts.refresh === 'function') {
+        window.PunchclockConsoleAccounts.refresh();
       }
     }
 
@@ -1330,6 +1391,7 @@
     window.addEventListener('punchclock:auth-changed', onConsoleAuthChanged);
 
     bindDashTabs();
+    bindShowAllToggle();
     bindClientContainerFold();
     bindConsoleHashNav();
     if (isConsoleAuthenticated()) {

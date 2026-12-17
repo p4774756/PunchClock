@@ -8,6 +8,7 @@ import com.example.server.auth.AuthCookies;
 import com.example.server.auth.AuthService;
 import com.example.server.ClientRelease;
 import com.example.server.store.ClientReleaseService;
+import com.example.server.store.AccountStore;
 import com.example.server.store.ClientStore;
 import com.example.server.store.JournalStore;
 import com.example.RelayStore;
@@ -38,6 +39,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -75,11 +77,13 @@ public final class ServerApp {
     private static final String STATIC_JS_CSS_REVALIDATE = "no-cache, must-revalidate";
     private static final String PAGE_CACHE = "no-cache, must-revalidate";
     private static final long MAX_HTTP_REQUEST_BYTES = 64L * 1024L * 1024L;
-    private static final String LOGIN_FAILURE_MESSAGE = "[警告] 密碼錯誤";
+    private static final String LOGIN_FAILURE_MESSAGE = "[警告] 帳號或密碼錯誤";
 
     private final AuthService authService;
     private HttpSecurity httpSecurity;
     private final ClientStore clientStore;
+    /** #1926 一般帳號與裝置歸屬（永久磁碟）。 */
+    private final AccountStore accountStore;
     private final RelayStore relayStore;
     private final Gson gson;
     private final DashboardBroadcaster broadcaster;
@@ -106,14 +110,22 @@ public final class ServerApp {
     }
 
     ServerApp(ClientReleaseService clientReleaseService, AuthService authService) {
+        this(clientReleaseService, authService, null);
+    }
+
+    /** 測試可注入獨立目錄的 {@link AccountStore}。 */
+    ServerApp(ClientReleaseService clientReleaseService, AuthService authService, AccountStore accountStore) {
         this.clientReleaseService = clientReleaseService != null
                 ? clientReleaseService
                 : ClientReleaseService.fixed(ClientRelease.NONE);
         this.authService = authService != null ? authService : new AuthService();
+        this.accountStore = accountStore != null ? accountStore : new AccountStore(AccountStore.defaultDirectory());
+        this.authService.attachAccountStore(this.accountStore);
         this.clientStore = new ClientStore();
         this.relayStore = new RelayStore();
         this.gson = new GsonBuilder().disableHtmlEscaping().create();
         this.broadcaster = new DashboardBroadcaster(gson);
+        this.broadcaster.configureViewers(this.authService::sessionUserForToken, this::visibleClientsFor);
         this.clientEventHub = new ClientEventHub(gson);
         this.clientEventRoutes = new ClientEventRoutes(this.authService, clientEventHub);
         this.clientStore.setActionQueuedListener(clientEventHub::onActionQueued);
@@ -261,6 +273,10 @@ public final class ServerApp {
                 new com.example.server.web.HomeAboutRoutes(authService, homeAboutStore);
         homeAboutRoutes.bindHttpSecurity(httpSecurity);
         homeAboutRoutes.register(app);
+        // #1926 帳號管理（只有 admin）
+        com.example.server.web.AccountRoutes accountRoutes = new com.example.server.web.AccountRoutes(
+                authService, accountStore, httpSecurity, this::onAccountLockedOut);
+        accountRoutes.register(app);
         app.get("/api/status", this::status);
         app.post("/api/clients/{clientId}/cancel-schedule", this::cancelSchedule);
         app.post("/api/clients/{clientId}/cancel-task/{taskId}", this::cancelTask);
@@ -286,11 +302,13 @@ public final class ServerApp {
     private void registerWebSocket(Javalin app) {
         app.ws("/ws/dashboard", ws -> {
             ws.onConnect(ctx -> {
-                if (!authService.isAuthFromCookieHeader(ctx.header("Cookie"))) {
+                String cookieHeader = ctx.header("Cookie");
+                String viewer = authService.sessionUserFromCookieHeader(cookieHeader);
+                if (viewer == null) {
                     ctx.session.close();
                     return;
                 }
-                broadcaster.add(ctx);
+                broadcaster.add(ctx, viewer, AuthService.sessionTokenFromCookieHeader(cookieHeader));
                 System.out.println("[WebSocket Dashboard] Dashboard 畫面已連線");
                 broadcaster.sendInitialSnapshot(ctx, this::statusUpdatePayload);
             });
@@ -302,7 +320,7 @@ public final class ServerApp {
 
     private void loginGet(Context ctx) {
         String nextSafe = LoginNextPath.sanitize(ctx.queryParam("next"));
-        if (authService.isAuth(ctx)) {
+        if (authService.sessionUser(ctx) != null) {
             ctx.redirect(nextSafe != null ? nextSafe : "/");
             return;
         }
@@ -329,13 +347,17 @@ public final class ServerApp {
             return;
         }
         String password = ctx.formParam("password");
-        if (authService.checkAdminPassword(password)) {
+        // #1926 帳號＋密碼；沒填帳號視為 admin（相容舊的只有密碼表單）
+        String user = authService.authenticate(ctx.formParam("username"), password);
+        if (user != null) {
             authService.clearLoginAttempt(ip);
-            String session = authService.createSessionToken();
+            String session = authService.createSessionToken(user);
             setAuthCookie(ctx, session);
             if (json) {
                 ctx.status(HttpStatus.OK).json(Map.of(
                         "success", true,
+                        "username", user,
+                        "admin", AuthService.ADMIN.equals(user),
                         "csrfToken", authService.csrfTokenForSession(session)));
                 return;
             }
@@ -403,7 +425,8 @@ public final class ServerApp {
 
     /** 已登入時回傳 CSRF，供重整後或記憶體遺失時補拿；未登入不發 token。 */
     private void authSessionGet(Context ctx) {
-        if (!authService.isAuth(ctx)) {
+        String user = authService.sessionUser(ctx);
+        if (user == null) {
             ctx.status(HttpStatus.OK).json(Map.of("authenticated", false));
             return;
         }
@@ -411,7 +434,8 @@ public final class ServerApp {
         String csrf = session != null ? authService.csrfTokenForSession(session) : "";
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("authenticated", true);
-        body.put("username", "root");
+        body.put("username", user);
+        body.put("admin", AuthService.ADMIN.equals(user));
         body.put("csrfToken", csrf);
         ctx.status(HttpStatus.OK).json(body);
     }
@@ -437,7 +461,8 @@ public final class ServerApp {
     }
 
     private void heartbeat(Context ctx) {
-        if (!authService.isHeartbeatAuthorized(ctx)) {
+        String owner = authService.heartbeatOwner(ctx);
+        if (owner == null) {
             ctx.status(HttpStatus.UNAUTHORIZED).json(Map.of(
                     "success", false,
                     "message", "Unauthorized: invalid or missing heartbeat token"
@@ -450,6 +475,15 @@ public final class ServerApp {
             body = new LinkedHashMap<>();
         }
         String clientId = RouteSupport.stringOrDefault(body.get("clientId"), "company-worker");
+        // #1926 裝置第一次連上就歸給這個 Token 的帳號；已經屬於別的帳號就拒絕，不能用同一個裝置 ID 蓋掉別人的裝置
+        if (!accountStore.claim(clientId, owner)) {
+            ctx.status(HttpStatus.FORBIDDEN).json(Map.of(
+                    "success", false,
+                    "code", "DEVICE_OWNED",
+                    "message", "這個裝置 ID 已經屬於其他帳號，請在設定裡換一個裝置 ID"
+            ));
+            return;
+        }
         String status = RouteSupport.stringOrDefault(body.get("status"), "ONLINE");
         String message = RouteSupport.stringOrDefault(body.get("message"), "");
         String appVersion = RouteSupport.stringOrDefault(body.get("appVersion"), "");
@@ -580,34 +614,81 @@ public final class ServerApp {
 
 
     private void status(Context ctx) {
-        if (!authService.isAuth(ctx)) {
+        String viewer = authService.sessionUser(ctx);
+        if (viewer == null) {
             ctx.status(HttpStatus.UNAUTHORIZED).json(Map.of("success", false, "message", "未登入或權限不足"));
             return;
         }
+        List<Map<String, Object>> visible = visibleClientsFor(viewer, clientStore.publicClientsSnapshot());
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("serverTimestamp", Instant.now().toString());
         payload.put("serverVersion", SERVER_VERSION);
         payload.put("serverBuildTime", BUILD_INFO.buildTimeIso());
-        payload.put("totalClients", clientStore.clients().size());
-        payload.put("clients", clientStore.publicClientsSnapshot());
+        payload.put("totalClients", visible.size());
+        payload.put("clients", visible);
         ctx.json(payload);
     }
 
+    /**
+     * #1926 依登入帳號過濾裝置清單並標上所屬帳號（owner）：admin 收到全部（前端預設只顯示自己的，
+     * 打開「顯示全部裝置」才看到其他帳號的），一般帳號只收到自己名下的裝置。
+     */
+    List<Map<String, Object>> visibleClientsFor(String viewer, List<Map<String, Object>> clients) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (clients == null || viewer == null) {
+            return out;
+        }
+        boolean admin = AuthService.ADMIN.equals(viewer);
+        for (Map<String, Object> c : clients) {
+            if (c == null) {
+                continue;
+            }
+            String owner = accountStore.effectiveOwnerOf(String.valueOf(c.get("clientId")));
+            if (!admin && !owner.equals(viewer)) {
+                continue;
+            }
+            Map<String, Object> copy = new LinkedHashMap<>(c);
+            copy.put("owner", owner);
+            out.add(copy);
+        }
+        return out;
+    }
+
+    /** #1926 admin 可以操作所有裝置；一般帳號只能操作自己名下的（沒登記的舊裝置算 admin 的）。 */
+    private boolean canManageDevice(String viewer, String clientId) {
+        if (AuthService.ADMIN.equals(viewer)) {
+            return true;
+        }
+        return viewer != null && viewer.equals(accountStore.ownerOf(clientId));
+    }
+
+    private String requireDeviceWrite(Context ctx, String clientId) {
+        String viewer = httpSecurity.requireSignedInWrite(ctx);
+        if (viewer == null) {
+            return null;
+        }
+        if (!canManageDevice(viewer, clientId)) {
+            ctx.status(HttpStatus.FORBIDDEN).json(Map.of("success", false, "message", "這台裝置不屬於你的帳號"));
+            return null;
+        }
+        return viewer;
+    }
+
     private void cancelSchedule(Context ctx) {
-        if (!httpSecurity.requireAdminWrite(ctx)) {
+        String clientId = ctx.pathParam("clientId");
+        if (requireDeviceWrite(ctx, clientId) == null) {
             return;
         }
-        String clientId = ctx.pathParam("clientId");
         clientStore.queueClientAction(clientId, "CANCEL_SCHEDULE");
         broadcaster.broadcast(statusUpdatePayload());
         ctx.json(Map.of("success", true, "message", "已成功將【取消所有排程】指令派送至 " + clientId + " 佇列"));
     }
 
     private void cancelTask(Context ctx) {
-        if (!httpSecurity.requireAdminWrite(ctx)) {
+        String clientId = ctx.pathParam("clientId");
+        if (requireDeviceWrite(ctx, clientId) == null) {
             return;
         }
-        String clientId = ctx.pathParam("clientId");
         String taskId = ctx.pathParam("taskId");
         clientStore.queueClientAction(clientId, "CANCEL_TASK:" + taskId);
         broadcaster.broadcast(statusUpdatePayload());
@@ -615,10 +696,10 @@ public final class ServerApp {
     }
 
     private void deleteClient(Context ctx) {
-        if (!httpSecurity.requireAdminWrite(ctx)) {
+        String clientId = ctx.pathParam("clientId");
+        if (requireDeviceWrite(ctx, clientId) == null) {
             return;
         }
-        String clientId = ctx.pathParam("clientId");
         clientStore.deleteClient(clientId);
         broadcaster.broadcast(statusUpdatePayload());
         clientEventHub.friendPresenceChanged(PeerFileRules.normalizeClientId(clientId), "removed");
@@ -657,7 +738,8 @@ public final class ServerApp {
 
     /** 裝置管理頁：未登入顯示登入提示，登入後才看得到裝置與操作（寫入另有 CSRF 檢查）。 */
     private void adminConsole(Context ctx) {
-        boolean authenticated = authService.isAuth(ctx);
+        String viewer = authService.sessionUser(ctx);
+        boolean authenticated = viewer != null;
         String csrf = "";
         if (authenticated) {
             String session = ctx.cookie("auth");
@@ -667,7 +749,7 @@ public final class ServerApp {
         }
         String html = applyAuthPageTokens(applyServerBuildTokens(
                 DonatePageTokens.apply(readResource("/public/console.html"))),
-                authenticated, csrf);
+                viewer, csrf);
         ctx.header("Cache-Control", PAGE_CACHE);
         ctx.html(html);
     }
@@ -722,12 +804,18 @@ public final class ServerApp {
         return trimmed.replaceAll("[^0-9A-Za-z]+", "");
     }
 
-    private static String applyAuthPageTokens(String html, boolean authenticated, String csrfToken) {
+    static String applyAuthPageTokens(String html, String viewer, String csrfToken) {
+        boolean authenticated = viewer != null;
+        boolean admin = AuthService.ADMIN.equals(viewer);
         String safeCsrf = csrfToken == null ? "" : HtmlEscape.escape(csrfToken);
+        // 帳號只允許英數字與 _.-，仍跳脫一次（同時放在 HTML 與 JS 字串裡）
+        String safeUser = authenticated ? HtmlEscape.escape(viewer) : "";
+        String bodyClass = !authenticated ? "is-guest" : (admin ? "is-authenticated is-admin" : "is-authenticated is-member");
         return html
-                .replace("{{AUTH_BODY_CLASS}}", authenticated ? "is-authenticated" : "is-guest")
+                .replace("{{AUTH_BODY_CLASS}}", bodyClass)
                 .replace("{{AUTH_JS_BOOL}}", authenticated ? "true" : "false")
-                .replace("{{AUTH_USERNAME}}", authenticated ? "root" : "")
+                .replace("{{AUTH_ADMIN_JS_BOOL}}", admin ? "true" : "false")
+                .replace("{{AUTH_USERNAME}}", safeUser)
                 .replace("{{CSRF_TOKEN}}", safeCsrf);
     }
 
@@ -742,6 +830,23 @@ public final class ServerApp {
     private static String serverBuildLabel() {
         String label = BUILD_INFO.buildTimeLabel(BuildInfo.TAIPEI);
         return label.isEmpty() ? "開發版" : label;
+    }
+
+    /**
+     * #1926 帳號被停用（或刪除）時：踢掉網頁登入、關掉主控台連線與它名下裝置的即時連線，
+     * 裝置從清單移除（好友清單立刻看不到）；重新啟用後下次心跳會再出現。
+     */
+    private void onAccountLockedOut(String username, List<String> devices) {
+        authService.revokeSessionsFor(username);
+        broadcaster.closeViewer(username);
+        for (String deviceId : devices) {
+            String id = PeerFileRules.normalizeClientId(deviceId);
+            clientEventHub.disconnect(id);
+            if (clientStore.deleteClient(id)) {
+                clientEventHub.friendPresenceChanged(id, "removed");
+            }
+        }
+        broadcaster.broadcast(statusUpdatePayload());
     }
 
     private Map<String, Object> statusUpdatePayload() {

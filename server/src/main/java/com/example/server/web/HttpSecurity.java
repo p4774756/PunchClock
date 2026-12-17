@@ -50,6 +50,7 @@ public final class HttpSecurity {
         app.before(this::maybeRedirectToHttps);
         app.before(this::maybeRejectOversizedUnauthenticatedBody);
         app.before(this::applySecurityHeaders);
+        app.before(this::rejectMembersOnAdminApi);
     }
 
     /**
@@ -136,6 +137,23 @@ public final class HttpSecurity {
         return false;
     }
 
+    /**
+     * #1926 一般帳號只能用「裝置」：所有站長 API（{@code /api/admin/...}：關於我、首頁照片、圖庫、帳號）一律 403。
+     * 各路由本來就只認 admin session，這裡統一回 403 讓前端分得出「權限不足」與「沒登入」。
+     */
+    private void rejectMembersOnAdminApi(Context ctx) {
+        if (!ctx.path().startsWith("/api/admin/")) {
+            return;
+        }
+        String user = authService.sessionUser(ctx);
+        if (user != null && !com.example.server.auth.AuthService.ADMIN.equals(user)) {
+            ctx.status(HttpStatus.FORBIDDEN).json(Map.of(
+                    "success", false,
+                    "message", "只有管理員可以使用這個功能"));
+            ctx.skipRemainingHandlers();
+        }
+    }
+
     private void applySecurityHeaders(Context ctx) {
         ctx.header("X-Content-Type-Options", "nosniff");
         ctx.header("X-Frame-Options", "SAMEORIGIN");
@@ -161,6 +179,27 @@ public final class HttpSecurity {
             return false;
         }
         return true;
+    }
+
+    /**
+     * #1926 裝置操作的寫入：admin 或一般帳號都可以（各自只能動自己看得到的裝置，由呼叫端再檢查歸屬），
+     * 須帶有效 CSRF。成功回目前登入的帳號，失敗已寫好回應並回 null。
+     */
+    public String requireSignedInWrite(Context ctx) {
+        String user = authService.sessionUser(ctx);
+        if (user == null) {
+            ctx.status(HttpStatus.UNAUTHORIZED).json(Map.of(
+                    "success", false,
+                    "message", "未登入或權限不足"));
+            return null;
+        }
+        if (!validateCsrf(ctx)) {
+            ctx.status(HttpStatus.FORBIDDEN).json(Map.of(
+                    "success", false,
+                    "message", "CSRF 驗證失敗"));
+            return null;
+        }
+        return user;
     }
 
     public boolean validateCsrf(Context ctx) {

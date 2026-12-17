@@ -377,3 +377,109 @@ body.console-page {
     margin-top: 1.6rem;
   }
 }
+
+/* #1926 一般帳號只看得到「裝置」：關於我、圖庫、帳號與「顯示全部裝置」開關都藏起來（後端另外擋） */
+.is-guest [data-admin-only],
+.is-member [data-admin-only] {
+  display: none !important;
+}
+
+.console-user {
+  font-size: 13px;
+  color: #c8d6ff;
+  max-width: 10em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.device-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+}
+
+.device-show-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.92rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.device-show-all-hint {
+  color: #9aa8b6;
+}
+
+/* #1926 admin 打開「顯示全部裝置」時，其他帳號的裝置標所屬帳號 */
+.device-owner-badge {
+  display: inline-block;
+  margin: 2px 0 0;
+  padding: 0 6px;
+  border: 1px solid #ffd45c;
+  color: #ffd45c;
+  background: transparent;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.device-owner-badge::before {
+  content: "帳號 ";
+  font-weight: 400;
+  color: #c9b27a;
+}
+
+/* #1925 設備紀錄：開頭的新狀態標籤上色 */
+.log-box .log-status { font-weight: 700; }
+.log-box .log-status-success { color: #5cf28a; }
+.log-box .log-status-failed { color: #ff7b7b; }
+.log-box .log-status-scheduled { color: #5fd8f0; }
+.log-box .log-status-running { color: #ffd45c; }
+.log-box .log-status-cancelled { color: #9aa8b6; }
+.log-box .log-status-pending { color: #c9b8ff; }
+
+/* #1926 帳號管理（跟主控台一樣的深色 BBS 風） */
+.accounts-admin { display: flex; flex-direction: column; gap: 12px; }
+.accounts-create { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.accounts-create input { min-width: 12em; padding: 6px 8px; font-size: 0.95rem; }
+.accounts-secret {
+  border: 2px solid #5cf28a;
+  background: #061806;
+  padding: 10px 12px;
+  color: #d8ffd8;
+}
+.accounts-secret-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 6px; }
+.accounts-secret-head strong { color: #5cf28a; }
+.accounts-secret-head small { color: #ffd45c; }
+.accounts-secret-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.accounts-secret-value {
+  font-family: var(--mono, monospace);
+  font-size: 0.9rem;
+  background: #000;
+  color: #5cf28a;
+  border: 1px solid #5cf28a;
+  padding: 4px 8px;
+  word-break: break-all;
+  user-select: all;
+}
+.accounts-list { display: flex; flex-direction: column; gap: 8px; }
+.account-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px dashed #5b6b82;
+  padding: 8px 12px;
+  background: #0b0b0b;
+  color: #e6e6e6;
+}
+.account-row.is-disabled { opacity: 0.65; }
+.account-main { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.account-name { font-size: 1rem; color: #5fd8f0; }
+.account-meta { color: #9aa8b6; font-size: 0.82rem; }
+.account-devices { flex: 1 1 14em; font-size: 0.88rem; color: #c8f7c5; }
+.account-actions { display: flex; gap: 6px; flex-wrap: wrap; }

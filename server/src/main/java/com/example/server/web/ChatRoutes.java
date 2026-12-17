@@ -35,13 +35,27 @@ public final class ChatRoutes {
     }
 
     private void peerMessage(Context ctx) {
-        if (!authService.isHeartbeatAuthorized(ctx)) {
+        String owner = authService.heartbeatOwner(ctx);
+        if (owner == null) {
             ctx.status(HttpStatus.UNAUTHORIZED).json(RouteSupport.unauthorized());
             return;
         }
         Map<String, Object> body = gson.fromJson(ctx.body(), RouteSupport.MAP_TYPE);
         if (body == null) {
             body = Map.of();
+        }
+        // #1926 不能冒用別的帳號的裝置發訊息；對方帳號停用就不再送
+        String from = RouteSupport.stringOrNull(body.get("fromClientId"));
+        if (from != null && !authService.canUseDevice(owner, from)) {
+            ctx.status(HttpStatus.FORBIDDEN).json(Map.of("success", false, "code", "DEVICE_OWNED",
+                    "message", "這個裝置 ID 已經屬於其他帳號"));
+            return;
+        }
+        String to = RouteSupport.stringOrNull(body.get("toClientId"));
+        if (to != null && authService.isDeviceSuspended(to)) {
+            ctx.status(HttpStatus.FORBIDDEN).json(Map.of("success", false, "code", "RECIPIENT_DISABLED",
+                    "message", "對方的帳號已停用"));
+            return;
         }
         PeerResult result = clientStore.queuePeerMessage(
                 RouteSupport.stringOrNull(body.get("toClientId")),

@@ -57,10 +57,16 @@ export function extractConsoleRoot(html, doc) {
   return root ? root.innerHTML : null;
 }
 
-export function setRootAuth(root, authed) {
+export function setRootAuth(root, authed, isAdmin) {
   if (!root || !root.classList) return;
   root.classList.toggle('is-authenticated', !!authed);
   root.classList.toggle('is-guest', !authed);
+  // #1926 沒傳 isAdmin 時沿用頁面上的身分（window.PUNCHCLOCK_IS_ADMIN）
+  const admin = isAdmin === undefined
+    ? (typeof window !== 'undefined' && window.PUNCHCLOCK_IS_ADMIN !== false)
+    : !!isAdmin;
+  root.classList.toggle('is-admin', !!authed && admin);
+  root.classList.toggle('is-member', !!authed && !admin);
 }
 
 /** 載入並啟動儀表板程式（只做一次）。 */
@@ -93,9 +99,10 @@ export function wireInlineLogin(root, opts) {
     if (!form || !form.hasAttribute || !form.hasAttribute('data-console-login-form')) return;
     ev.preventDefault();
     const input = d.getElementById('consoleLoginPassword');
-    const result = await submitConsoleLogin(w, d, input ? input.value : '');
+    const userInput = d.getElementById('consoleLoginUsername');
+    const result = await submitConsoleLogin(w, d, input ? input.value : '', userInput ? userInput.value : '');
     if (result && result.ok) {
-      setRootAuth(root, true);
+      setRootAuth(root, true, !(result.data && result.data.admin === false));
       if (typeof o.onSignedIn === 'function') await o.onSignedIn(result.data);
     }
   });
@@ -154,7 +161,7 @@ export async function mountConsole(el, opts) {
       w.PUNCHCLOCK_AUTHENTICATED = false;
       if (session && session.csrfToken) persistCsrf(w, session.csrfToken);
     }
-    setRootAuth(el, authed);
+    setRootAuth(el, authed, !(session && session.admin === false));
     el.addEventListener('click', (ev) => {
       const x = ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('.console-close-x') : null;
       if (x && el.contains(x)) {
