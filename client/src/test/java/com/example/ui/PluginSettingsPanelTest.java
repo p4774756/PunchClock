@@ -640,7 +640,7 @@ public class PluginSettingsPanelTest {
         }
     }
 
-    /** #1750 統一狀態標籤、「移除」收進「更多」選單、列上不再各自有「立即重啟」。 */
+    /** #1750 統一狀態標籤、「移除」收進「更多」選單；列上改顯示「重啟生效」（B 版）。 */
     @Test
     public void unifiedStatusTagsAndOverflowMenu() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
@@ -661,10 +661,115 @@ public class PluginSettingsPanelTest {
             staged.put("quote", "v1.2.0 → v1.3.0，重啟後套用");
             panel.setPendingRestart(staged, "1 個外掛更新已下載");
             assertTrue(panel.versionTextFor("quote").endsWith("已下載，重啟後生效"));
-            for (java.awt.Component c : panel.buttonCellFor("pdf-tagger").getComponents()) {
-                assertFalse("列上不再有立即重啟", c.isVisible() && c instanceof CandyButton
-                        && "立即重啟".equals(((CandyButton) c).getText()));
+            // 外掛頁重啟操作 B 版：待重啟的列就地出現「重啟生效」（不再是 #1750 的全部隱藏）
+            assertTrue("待移除列顯示重啟生效", panel.rowRelaunchButtonFor("pdf-tagger").isVisible());
+            assertTrue("已下載更新列顯示重啟生效", panel.rowRelaunchButtonFor("quote").isVisible());
+            assertEquals("重啟生效", panel.rowRelaunchButtonFor("quote").getText());
+            for (String id : Arrays.asList("pdf-tagger", "quote")) {
+                for (java.awt.Component c : panel.buttonCellFor(id).getComponents()) {
+                    assertFalse("列上不放「立即重啟」（那是上方總入口）", c.isVisible() && c instanceof CandyButton
+                            && "立即重啟".equals(((CandyButton) c).getText()));
+                }
             }
+        });
+    }
+
+    private static boolean shown(CandyButton b) {
+        return b != null && b.isVisible();
+    }
+
+    /** B 版：單一外掛下載完更新 → 該列「重啟生效」，上方總「立即重啟」也顯示；按列上按鈕呼叫 onRelaunch。 */
+    @Test
+    public void singleDownloadedUpdateShowsRowRelaunchAndTopRelaunch() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            PluginSettingsPanel panel = new PluginSettingsPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
+            List<String> calls = new ArrayList<>();
+            panel.setPlugins(Arrays.asList(plugin("pdf-tagger", "PDF 標籤", ""), plugin("quote", "行情", "")),
+                    (id, on) -> { });
+            panel.setExternalVersions(java.util.Map.of("pdf-tagger", "v1.0.0", "quote", "v1.2.0"));
+            panel.setRelaunchHandler(() -> calls.add("go"));
+            panel.setPluginUpdates(java.util.Map.of("pdf-tagger", "1.1.0"));
+            assertTrue("有新版時列上是「更新」", shown(panel.updateButtonFor("pdf-tagger")));
+            assertFalse(shown(panel.rowRelaunchButtonFor("pdf-tagger")));
+            assertFalse(panel.noteRelaunchButton().isVisible());
+
+            // 下載完成：清掉新版標示、標成已下載待重啟（同 controller 的順序）
+            panel.clearPluginUpdates(java.util.List.of("pdf-tagger"));
+            panel.setPendingRestart(java.util.Map.of("pdf-tagger", "v1.0.0 → v1.1.0，重啟後套用"),
+                    "已下載 1 個外掛更新，重新啟動後套用");
+            panel.setNoteRelaunchVisible(true);
+            assertTrue(shown(panel.rowRelaunchButtonFor("pdf-tagger")));
+            assertEquals("重啟生效", panel.rowRelaunchButtonFor("pdf-tagger").getText());
+            assertFalse("待重啟時同一列不再顯示「更新」", shown(panel.updateButtonFor("pdf-tagger")));
+            assertTrue(panel.versionTextFor("pdf-tagger").endsWith("已下載，重啟後生效"));
+            assertFalse("沒動到的列不顯示", shown(panel.rowRelaunchButtonFor("quote")));
+            assertTrue("上方總「立即重啟」保留", panel.noteRelaunchButton().isVisible());
+            assertEquals("立即重啟", panel.noteRelaunchButton().getText());
+            assertTrue("列上按鈕在該列操作欄", panel.buttonCellFor("pdf-tagger").isAncestorOf(
+                    panel.rowRelaunchButtonFor("pdf-tagger")));
+
+            panel.rowRelaunchButtonFor("pdf-tagger").doClick();
+            assertEquals(java.util.List.of("go"), calls);
+            panel.noteRelaunchButton().doClick();
+            assertEquals(java.util.List.of("go", "go"), calls);
+        });
+    }
+
+    /** B 版：「全部更新」下載完 → 每個受影響的列都有「重啟生效」，上方總「立即重啟」顯示。 */
+    @Test
+    public void updateAllShowsRowRelaunchOnEachAffectedRow() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            PluginSettingsPanel panel = new PluginSettingsPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
+            panel.setPlugins(Arrays.asList(plugin("pdf-tagger", "PDF 標籤", ""), plugin("quote", "行情", ""),
+                    plugin("git-tools", "Git 快捷", "")), (id, on) -> { });
+            panel.setExternalVersions(java.util.Map.of("pdf-tagger", "v1.0.0", "quote", "v1.2.0", "git-tools", "v2.0.0"));
+            panel.setPluginUpdates(java.util.Map.of("pdf-tagger", "1.1.0", "quote", "1.3.0"));
+            panel.clearPluginUpdates(java.util.List.of("pdf-tagger", "quote"));
+            java.util.Map<String, String> staged = new java.util.LinkedHashMap<>();
+            staged.put("pdf-tagger", "v1.0.0 → v1.1.0，重啟後套用");
+            staged.put("quote", "v1.2.0 → v1.3.0，重啟後套用");
+            panel.setPendingRestart(staged, "已下載 2 個外掛更新，重新啟動後套用");
+            panel.setNoteRelaunchVisible(true);
+            assertTrue(shown(panel.rowRelaunchButtonFor("pdf-tagger")));
+            assertTrue(shown(panel.rowRelaunchButtonFor("quote")));
+            assertFalse(shown(panel.rowRelaunchButtonFor("git-tools")));
+            assertTrue(panel.noteRelaunchButton().isVisible());
+        });
+    }
+
+    /** B 版：排定移除 → 該列「重啟生效」；復原後若沒有其他待重啟項目就收起；同列仍有已下載更新則保留。 */
+    @Test
+    public void pendingRemovalRowRelaunchAndUndo() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            PluginSettingsPanel panel = new PluginSettingsPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
+            panel.setPlugins(Arrays.asList(plugin("pdf-tagger", "PDF 標籤", ""), plugin("quote", "行情", "")),
+                    (id, on) -> { });
+            panel.setExternalVersions(java.util.Map.of("pdf-tagger", "v1.0.0", "quote", "v1.2.0"));
+            panel.setRemoveHandler((id, remove) -> true);
+            assertFalse(shown(panel.rowRelaunchButtonFor("pdf-tagger")));
+
+            panel.removeButtonFor("pdf-tagger").doClick();
+            assertTrue(panel.isRemovalPending("pdf-tagger"));
+            assertTrue(panel.versionTextFor("pdf-tagger").endsWith("重啟後移除"));
+            assertTrue(shown(panel.rowRelaunchButtonFor("pdf-tagger")));
+            assertFalse(shown(panel.rowRelaunchButtonFor("quote")));
+
+            panel.removeButtonFor("pdf-tagger").doClick();
+            assertFalse(panel.isRemovalPending("pdf-tagger"));
+            assertFalse("復原後該列沒有待重啟 → 收起", shown(panel.rowRelaunchButtonFor("pdf-tagger")));
+
+            // 同列已下載更新又排定移除：復原移除後仍保留「重啟生效」
+            panel.setPendingRestart(java.util.Map.of("quote", "v1.2.0 → v1.3.0，重啟後套用"), "已下載 1 個外掛更新");
+            panel.removeButtonFor("quote").doClick();
+            assertTrue(shown(panel.rowRelaunchButtonFor("quote")));
+            panel.removeButtonFor("quote").doClick();
+            assertFalse(panel.isRemovalPending("quote"));
+            assertTrue("同列仍有已下載更新 → 保留重啟生效", shown(panel.rowRelaunchButtonFor("quote")));
+
+            // 待重啟的列後來又檢查到新版：只顯示「重啟生效」，不和「更新」並排
+            panel.setPluginUpdates(java.util.Map.of("quote", "1.4.0"));
+            assertTrue(shown(panel.rowRelaunchButtonFor("quote")));
+            assertFalse(shown(panel.updateButtonFor("quote")));
         });
     }
 }
