@@ -359,9 +359,11 @@
     pointer-events: none;
     z-index: 3;
   }
+  /* 1.4.3：欄位名稱小標籤改在框框正中央顯示；不攔截滑鼠，縮放手把仍可操作 */
   .box span {
     position: absolute;
-    left: 0; top: 0;
+    left: 50%; top: 50%;
+    transform: translate(-50%, -50%);
     max-width: 100%;
     padding: 0 3px;
     font-size: 10px;
@@ -369,6 +371,8 @@
     background: rgba(20, 16, 12, 0.72);
     white-space: nowrap;
     overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
   }
   .handle {
     position: absolute;
@@ -376,6 +380,7 @@
     width: 9px; height: 9px;
     background: #111;
     cursor: nwse-resize;
+    z-index: 1;
   }
   #rubber {
     display: none;
@@ -385,6 +390,12 @@
   }
   label { display: block; margin: 10px 0 4px; color: var(--muted); font-size: 12px; }
   .row { display: flex; gap: 8px; }
+  /* 1.4.3：位置欄改 Acrobat 風格 左／右／上／下／寬／高，並可切換單位 */
+  .pos-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 0; }
+  .pos-head label { margin: 0; }
+  .pos-head select { width: auto; padding: 2px 4px; font-size: 12px; }
+  .pos-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; }
+  .pos-grid label { margin-top: 6px; }
   .warn { color: var(--bad); font-size: 12px; min-height: 1.2em; }
   #status { margin-left: auto; font-size: 12px; color: var(--muted); }
   .pager { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
@@ -578,13 +589,22 @@
         <label>匯出值</label>
         <input id="onValue" placeholder="Y、1、TW">
       </div>
-      <div class="row">
-        <div style="flex:1"><label>X</label><input id="x" type="number" step="0.5"></div>
-        <div style="flex:1"><label>Y</label><input id="y" type="number" step="0.5"></div>
+      <div class="pos-head">
+        <label>位置</label>
+        <select id="posUnit" aria-label="位置單位" title="位置單位">
+          <option value="pt">pt（點）</option>
+          <option value="mm">mm（公釐）</option>
+          <option value="cm">cm（公分）</option>
+          <option value="in">in（英吋）</option>
+        </select>
       </div>
-      <div class="row">
-        <div style="flex:1"><label>寬</label><input id="w" type="number" step="0.5"></div>
-        <div style="flex:1"><label>高</label><input id="h" type="number" step="0.5"></div>
+      <div class="pos-grid">
+        <div><label for="posLeft">左</label><input id="posLeft" type="number" step="0.5" title="框框左邊離頁面左邊緣的距離"></div>
+        <div><label for="posRight">右</label><input id="posRight" type="number" step="0.5" title="框框右邊離頁面左邊緣的距離"></div>
+        <div><label for="posTop">上</label><input id="posTop" type="number" step="0.5" title="框框上邊離頁面頂端的距離"></div>
+        <div><label for="posBottom">下</label><input id="posBottom" type="number" step="0.5" title="框框底邊離頁面頂端的距離"></div>
+        <div><label for="posWidth">寬</label><input id="posWidth" type="number" step="0.5"></div>
+        <div><label for="posHeight">高</label><input id="posHeight" type="number" step="0.5"></div>
       </div>
       <p class="warn" id="warn"></p>
       <div class="row">
@@ -1188,6 +1208,122 @@ function renderList() {
   });
 }
 
+// ---- 1.4.3 位置欄：Acrobat 風格 左／右／上／下／寬／高＋單位切換 ----
+// 內部一律以 PDF 原生座標（pt，原點在頁面左下角）保存；顯示時換算成所選單位。
+// 「上」「下」以頁面頂端為基準往下量，與 Acrobat「位置」相同。
+const POS_UNIT_STORE = "pdf-tagger-pos-unit";
+const POS_UNITS = { pt: 1, mm: 72 / 25.4, cm: 72 / 2.54, in: 72 };
+const POS_MIN = 6;
+const POS_IDS = { left: "posLeft", right: "posRight", top: "posTop", bottom: "posBottom", width: "posWidth", height: "posHeight" };
+let posUnit = "pt";
+let posRect = null; // { x, y, w, h, pageH }，pt
+
+function posUnitFactor(unit) { return POS_UNITS[unit] || 1; }
+function ptToUnit(v, unit) { return v / posUnitFactor(unit); }
+function unitToPt(v, unit) { return v * posUnitFactor(unit); }
+function fmtPos(v) {
+  if (!Number.isFinite(v)) return "";
+  const r = Math.round(v * 100) / 100;
+  return String(Object.is(r, -0) ? 0 : r);
+}
+
+/** PDF 原生 {x,y,w,h} → Acrobat 六邊（pt）。 */
+function acrobatFromPdf(rect) {
+  return {
+    left: rect.x,
+    right: rect.x + rect.w,
+    top: rect.pageH - (rect.y + rect.h),
+    bottom: rect.pageH - rect.y,
+    width: rect.w,
+    height: rect.h
+  };
+}
+
+/** Acrobat 六邊（pt）→ PDF 原生 {x,y,w,h}。 */
+function pdfFromAcrobat(a, pageH) {
+  return { x: a.left, y: pageH - (a.top + a.height), w: a.width, h: a.height };
+}
+
+/**
+ * 編輯其中一格後的連動（同 Acrobat）：
+ * 左：寬不變，右＝左＋寬；右：寬＝max(最小, 右－左)；上：高不變，下＝上＋高；
+ * 下：高＝max(最小, 下－上)；寬：右＝左＋寬；高：下＝上＋高。輸入值為所選單位。
+ */
+function syncPosEdit(rect, which, valueInUnit, unit) {
+  if (!Number.isFinite(valueInUnit)) return { ...rect };
+  const v = unitToPt(valueInUnit, unit);
+  const a = acrobatFromPdf(rect);
+  if (which === "left") {
+    a.left = v; a.right = a.left + a.width;
+  } else if (which === "right") {
+    a.width = Math.max(POS_MIN, v - a.left); a.right = a.left + a.width;
+  } else if (which === "top") {
+    a.top = v; a.bottom = a.top + a.height;
+  } else if (which === "bottom") {
+    a.height = Math.max(POS_MIN, v - a.top); a.bottom = a.top + a.height;
+  } else if (which === "width") {
+    a.width = Math.max(POS_MIN, v); a.right = a.left + a.width;
+  } else if (which === "height") {
+    a.height = Math.max(POS_MIN, v); a.bottom = a.top + a.height;
+  }
+  const n = pdfFromAcrobat(a, rect.pageH);
+  return { ...rect, x: n.x, y: n.y, w: n.w, h: n.h };
+}
+
+function pageHeightOf(p) {
+  const size = doc && doc.pages ? doc.pages[p >= 0 ? p : page] : null;
+  return size ? size.height : 0;
+}
+
+function renderPosInputs(exceptId) {
+  if (!posRect) return;
+  const a = acrobatFromPdf(posRect);
+  for (const key of Object.keys(POS_IDS)) {
+    const id = POS_IDS[key];
+    if (id === exceptId) continue;
+    $(id).value = fmtPos(ptToUnit(a[key], posUnit));
+  }
+}
+
+function setPosRect(field) {
+  posRect = field ? { x: field.x, y: field.y, w: field.w, h: field.h, pageH: pageHeightOf(field.page) } : null;
+  renderPosInputs();
+}
+
+/** 套用時的原生 pt 座標：直接用內部 pt 值，切換單位或只改名稱不會產生誤差。 */
+function posApplyRect(field) {
+  const r = posRect || { x: field.x, y: field.y, w: field.w, h: field.h };
+  return { x: r.x, y: r.y, w: r.w, h: r.h };
+}
+
+function loadPosUnit() {
+  let saved = null;
+  try { saved = localStorage.getItem(POS_UNIT_STORE); } catch (e) {}
+  posUnit = saved && POS_UNITS[saved] ? saved : "pt";
+  $("posUnit").value = posUnit;
+}
+
+function setPosUnit(unit) {
+  posUnit = POS_UNITS[unit] ? unit : "pt";
+  $("posUnit").value = posUnit;
+  try { localStorage.setItem(POS_UNIT_STORE, posUnit); } catch (e) {}
+  renderPosInputs();
+}
+
+for (const key of Object.keys(POS_IDS)) {
+  const id = POS_IDS[key];
+  $(id).addEventListener("input", () => {
+    if (!posRect) return;
+    const raw = $(id).value;
+    if (raw === "" || raw === "-") return;
+    posRect = syncPosEdit(posRect, key, Number(raw), posUnit);
+    renderPosInputs(id);
+  });
+  $(id).addEventListener("change", () => renderPosInputs());
+}
+$("posUnit").onchange = () => setPosUnit($("posUnit").value);
+loadPosUnit();
+
 function select(id) {
   selected = id;
   selection = new Set(id ? [id] : []);
@@ -1202,10 +1338,7 @@ function select(id) {
   $("type").disabled = true;
   showExport("onValueRow", $("type").value);
   $("onValue").value = field.onValue || "";
-  $("x").value = field.x;
-  $("y").value = field.y;
-  $("w").value = field.w;
-  $("h").value = field.h;
+  setPosRect(field);
   $("warn").textContent = warning({ ...field, name: $("name").value, onValue: $("onValue").value });
   updateSelectionUi();
   drawBoxes();
@@ -1248,6 +1381,14 @@ $("boxes").onmousedown = (e) => {
 };
 
 window.onmousemove = (e) => {
+  // 1.4.3：拖拉／縮放欄位時，位置欄即時跟著更新
+  if (drag && (drag.mode === "move" || drag.mode === "resize")) {
+    if (selected === drag.id && Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) >= 3) {
+      const live = movedRect(drag.field, e.clientX - drag.x, e.clientY - drag.y, drag.mode);
+      setPosRect({ ...live, page: drag.field.page });
+    }
+    return;
+  }
   if (!drag || (drag.mode !== "new" && drag.mode !== "marquee")) return;
   $("rubber").classList.toggle("marquee", drag.mode === "marquee");
   const stage = $("stage").getBoundingClientRect();
@@ -1297,7 +1438,10 @@ window.onmouseup = async (e) => {
       return;
     }
     const box = movedRect(current.field, e.clientX - current.x, e.clientY - current.y, current.mode);
-    if (Math.abs(e.clientX - current.x) + Math.abs(e.clientY - current.y) < 3) return;
+    if (Math.abs(e.clientX - current.x) + Math.abs(e.clientY - current.y) < 3) {
+      if (selected === current.id) setPosRect(current.field);
+      return;
+    }
     const result = await api("/fields", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1323,10 +1467,7 @@ async function applyEditor() {
       id: field.id,
       name: $("name").value.trim(),
       page: field.page,
-      x: Number($("x").value),
-      y: Number($("y").value),
-      w: Number($("w").value),
-      h: Number($("h").value),
+      ...posApplyRect(field),
       onValue: $("onValue").value.trim()
     })
   });
