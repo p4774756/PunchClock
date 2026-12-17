@@ -6,7 +6,7 @@ const JS_BASE = '{{SERVER_JS_BASE}}';
 const FIGURES = ['front', 'back', 'side', 'head-front', 'head-side', 'hand-palm', 'hand-back',
   'foot-inner', 'foot-top', 'foot-outer', 'foot-sole', 'low-back', 'head-back', 'elbow-front', 'elbow-back',
   'chest-front', 'abdomen-front', 'upper-back', 'shoulder-side', 'knee-front', 'knee-back'];
-const CUN_PHOTOS = ['thumb', 'middle', 'two', 'four'];
+const CUN_PHOTOS = ['thumb', 'middle', 'two', 'three', 'index2', 'four'];
 const PRECACHE = [
   '/meridian',
   '/css/meridian-pwa.css?v=' + VERSION,

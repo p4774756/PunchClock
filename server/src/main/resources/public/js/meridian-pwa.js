@@ -1812,6 +1812,11 @@ function mount(doc, win) {
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return true;
     return !!el.isContentEditable;
   };
+  const focusedControl = (target) => [target, doc.activeElement].some((el) => {
+    if (!el || !el.tagName) return false;
+    const tag = String(el.tagName).toLowerCase();
+    return tag === 'button' || tag === 'a' || tag === 'summary' || tag === 'select' || isTyping(el);
+  });
   const overlayOpen = () => !!doc.querySelector('dialog[open], [aria-modal="true"]:not([hidden])');
   doc.addEventListener('keydown', (e) => {
     if (e.defaultPrevented) return;
@@ -1857,6 +1862,19 @@ function mount(doc, win) {
     if (isTyping(e.target)) return;
     if (!zView.hidden) {
       if (TAB_KEYS[e.key] && e.key !== '3') { e.preventDefault(); switchTab(TAB_KEYS[e.key]); return; }
+      // 子午流注：Space 走一圈／暫停、Enter 看此經穴位；焦點在按鈕／連結上時保留原本行為，避免重複觸發
+      if (e.key === ' ' || e.key === 'Spacebar' || e.key === 'Space') {
+        if (e.shiftKey || focusedControl(e.target)) return;
+        e.preventDefault();
+        player.toggle();
+        return;
+      }
+      if (e.key === 'Enter') {
+        if (focusedControl(e.target)) return;
+        e.preventDefault();
+        zOpenMeridian();
+        return;
+      }
       if (e.key === 'ArrowRight') player.next();
       else if (e.key === 'ArrowLeft') player.prev();
       else if (e.key === 'Escape') leaveDetail();
