@@ -1,5 +1,6 @@
 /**
- * #1712 首頁 BBS 選單：游標列（↑／↓ 移動）、Enter／→ 進入、A/D/C/M 快速鍵、底部狀態列時鐘。
+ * #1712 首頁 BBS 選單：游標列（↑／↓ 移動）、Enter／→ 進入、D/C/J/M 快速鍵、底部狀態列時鐘。
+ * #1932 左側重複的 (A) 關於站長已移除，第一項是 (D)。
  * 彈窗（下載、主控台）開著或焦點在輸入框時不攔截按鍵；Esc 由 site-modal.js 處理。
  * 滑鼠與觸控本來就能直接點整列（連結撐滿該列），這裡只負責游標列反白與鍵盤。
  */
@@ -112,26 +113,10 @@ export function mountBbsMenu(opts) {
     }
   }
 
-  function showCard() {
-    const card = doc.getElementById('bbs-card');
-    if (!card) return;
-    if (typeof card.scrollIntoView === 'function') card.scrollIntoView({ block: 'nearest' });
-    if (typeof card.focus === 'function') card.focus({ preventScroll: true });
-    card.classList.add('is-flash');
-    if (win && typeof win.setTimeout === 'function') win.setTimeout(() => card.classList.remove('is-flash'), 900);
-  }
-
   items.forEach((li, i) => {
     li.addEventListener('mouseenter', () => setActive(i, false));
     const ctl = controlOf(li);
     if (ctl) ctl.addEventListener('focus', () => setActive(i, false));
-    if (ctl && ctl.hasAttribute('data-bbs-about')) {
-      ctl.addEventListener('click', (ev) => {
-        ev.preventDefault();
-        setActive(i, false);
-        showCard();
-      });
-    }
   });
   setActive(active, false);
   doc.addEventListener('keydown', onKey);

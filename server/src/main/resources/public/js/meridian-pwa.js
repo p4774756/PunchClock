@@ -1680,10 +1680,25 @@ function mount(doc, win) {
     drawOverlay();
   });
   syncRouteBtn();
+  const isTyping = (el) => {
+    if (!el || !el.tagName) return false;
+    const tag = String(el.tagName).toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return true;
+    return !!el.isContentEditable;
+  };
+  const overlayOpen = () => !!doc.querySelector('dialog[open], [aria-modal="true"]:not([hidden])');
   doc.addEventListener('keydown', (e) => {
-    if ((detailView.hidden && zView.hidden) || e.altKey || e.ctrlKey || e.metaKey) return;
-    const tag = e.target && e.target.tagName ? String(e.target.tagName).toLowerCase() : '';
-    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (detailView.hidden && zView.hidden) {
+      // #1932 穴位清單頁按 ← 回首頁；規則頁、輸入框裡與浮層開著時不動作
+      if (e.key !== 'ArrowLeft' && e.key !== 'Left') return;
+      if (!listView || listView.hidden || (rView && !rView.hidden)) return;
+      if (e.shiftKey || isTyping(e.target) || isTyping(doc.activeElement) || overlayOpen()) return;
+      e.preventDefault();
+      win.location.href = '/';
+      return;
+    }
+    if (isTyping(e.target)) return;
     if (!zView.hidden) {
       if (e.key === 'ArrowRight') player.next();
       else if (e.key === 'ArrowLeft') player.prev();

@@ -46,13 +46,7 @@
         <nav class="bbs-menu" aria-label="網站入口">
           <h2 class="bbs-legend">功能選單</h2>
           <ul class="bbs-menu-list home-actions" data-bbs-menu>
-            <li class="bbs-item is-active" data-bbs-key="a">
-              <span class="bbs-cursor" aria-hidden="true">▶</span>
-              <span class="bbs-key">(A)</span>
-              <a class="bbs-link" href="#bbs-card" data-bbs-about>關於站長</a>
-              <span class="bbs-desc">【 站長與個人簡介 】</span>
-            </li>
-            <li class="bbs-item" data-bbs-key="d">
+            <li class="bbs-item is-active" data-bbs-key="d">
               <span class="bbs-cursor" aria-hidden="true">▶</span>
               <span class="bbs-key">(D)</span>
               <a class="bbs-link home-btn home-btn-primary" data-open-download aria-haspopup="dialog" href="/download">App 下載</a>
@@ -99,14 +93,12 @@
       <p class="bbs-help" aria-hidden="true">
         <span><b>[↑/↓]</b> 移動游標</span>
         <span><b>[Enter / →]</b> 進入項目</span>
-        <span><b>[A/D/C/J/M]</b> 快速鍵</span>
-        <span><b>[Esc]</b> 關閉視窗</span>
+        <span><b>[D/C/J/M]</b> 快速鍵</span>
       </p>
     </div>
     <footer class="bbs-statusbar">
       <span class="bbs-status-name">Oki Reef BBS</span>
       <span class="bbs-status-clock" data-bbs-clock></span>
-      <span class="bbs-status-end">[Esc] 關閉視窗</span>
     </footer>
   </main>
   <div id="downloadModal" class="site-modal" hidden aria-hidden="true">
@@ -120,11 +112,13 @@
       </header>
       <div data-download-slot><p class="site-loading">載入中…</p></div>
     </section>
+    <p class="site-modal-hint bbs-modal-hint"><b>[← / Esc]</b> 關閉視窗</p>
   </div>
   <div id="consoleModal" class="site-modal" hidden aria-hidden="true">
     <div class="site-card console-card console-root" data-console-mount role="dialog" aria-modal="true" aria-label="裝置主控台">
       <p class="site-loading">載入中…</p>
     </div>
+    <p class="site-modal-hint bbs-modal-hint"><b>[← / Esc]</b> 關閉視窗</p>
   </div>
   <script type="module" src="{{SERVER_JS_BASE}}/home.js"></script>
   <script type="module" src="{{SERVER_JS_BASE}}/home-nav.js"></script>

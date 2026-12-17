@@ -51,3 +51,17 @@ test('#1528 主控台 CSS 重設只作用在主控台容器，不影響首頁', 
   assert.doesNotMatch(css, /^\s*a\s*\{/m);
   assert.match(css, /:where\(body\.console-page, body\.console-page \*, \.console-root, \.console-root \*\)/);
 });
+
+test('#1932 首頁彈窗按 ← 關閉：焦點在輸入框時不觸發；彈窗內顯示 [← / Esc] 關閉視窗', () => {
+  const js = read('js/site-modal.js');
+  assert.match(js, /ArrowLeft/);
+  assert.match(js, /isTypingTarget/);
+  assert.match(js, /isContentEditable/);
+  const html = read('index.html');
+  for (const id of ['downloadModal', 'consoleModal']) {
+    const start = html.indexOf('id="' + id + '"');
+    const hint = html.indexOf('site-modal-hint', start);
+    assert.ok(start >= 0 && hint > start, id + ' 內有關閉提示');
+  }
+  assert.ok(read('css/bbs.css').includes('.site-modal-hint {'));
+});
