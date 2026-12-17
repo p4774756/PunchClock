@@ -272,6 +272,32 @@ public final class AccountStore {
         return true;
     }
 
+    /**
+     * 網頁移除裝置時放掉它的帳號歸屬，同一個裝置 ID 之後可以改由別的帳號連上。
+     * 沒登記過的裝置 ID 是安全的 no-op。
+     *
+     * @return 原本有歸屬、而且已移除並存檔時 true；沒登記過或存檔失敗回 false
+     */
+    public synchronized boolean releaseDevice(String deviceId) {
+        String id = PeerFileRules.normalizeClientId(deviceId);
+        if (id.isEmpty()) {
+            return false;
+        }
+        String previous = owners.remove(id);
+        if (previous == null) {
+            return false;
+        }
+        Result saved = saveOr("");
+        if (!saved.ok) {
+            // 存不進磁碟就恢復原本歸屬，避免重啟後又變回舊帳號、行為前後不一致
+            owners.put(id, previous);
+            LOG.warning("裝置歸屬釋放存檔失敗（" + id + "）：" + saved.message);
+            return false;
+        }
+        LOG.info("已釋放裝置歸屬：" + id + "（原屬 " + previous + "）");
+        return true;
+    }
+
     /** 沒登記或屬於同一個帳號時可以用這個裝置 ID（聊天、傳檔、SSE 等的寄件裝置）。 */
     public synchronized boolean canUseDevice(String deviceId, String owner) {
         String current = owners.get(PeerFileRules.normalizeClientId(deviceId));

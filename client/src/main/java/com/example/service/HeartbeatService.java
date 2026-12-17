@@ -479,7 +479,7 @@ public class HeartbeatService implements HeartbeatEvents, HeartbeatPort {
                                 if (statusCallback != null) statusCallback.accept(true);
                             } else {
                                 int statusCode = response.statusCode();
-                                failurePolicy.onHttpError(statusCode).ifPresent(line -> log(logger, line));
+                                failurePolicy.onHttpError(statusCode, response.body()).ifPresent(line -> log(logger, line));
                                 if (HeartbeatFailurePolicy.shouldLog401Hint(statusCode, false)) {
                                     log(logger, HeartbeatFailurePolicy.unauthorizedHintLine());
                                 }

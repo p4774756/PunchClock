@@ -25,6 +25,7 @@ public class SseEventClientTest {
     private SseEventClient client;
     private final BlockingQueue<List<SseEventClient.Event>> batches = new LinkedBlockingQueue<>();
     private final List<SseEventClient.State> states = new CopyOnWriteArrayList<>();
+    private final List<String> details = new CopyOnWriteArrayList<>();
 
     @Before
     public void setUp() throws Exception {
@@ -100,6 +101,7 @@ public class SseEventClientTest {
             @Override
             public void onStateChanged(SseEventClient.State state, String detail) {
                 states.add(state);
+                details.add(detail);
             }
         }, timing);
         return client;
@@ -334,5 +336,46 @@ public class SseEventClientTest {
         return Thread.getAllStackTraces().keySet().stream()
                 .filter(t -> t.isAlive() && (t.getName().equals("sse-events") || t.getName().equals("sse-events-timer")))
                 .count();
+    }
+
+    private static void reject(com.sun.net.httpserver.HttpExchange ex, int status, String body) throws Exception {
+        if (body == null) {
+            ex.sendResponseHeaders(status, -1L);
+            return;
+        }
+        byte[] bytes = body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        ex.getResponseHeaders().set("Content-Type", "application/json");
+        ex.sendResponseHeaders(status, bytes.length);
+        ex.getResponseBody().write(bytes);
+    }
+
+    @Test
+    public void forbiddenDeviceOwnedDetailExplainsDeviceIdNotSecret() throws Exception {
+        server.handler = (ex, n) -> reject(ex, 403,
+                "{\"success\":false,\"code\":\"DEVICE_OWNED\",\"message\":\"這個裝置 ID 已經屬於其他帳號\"}");
+        newClient(fastTiming()).start();
+        assertTrue(waitFor(() -> details.stream().anyMatch(d -> d.contains("403")), 5000));
+        String detail = details.stream().filter(d -> d.contains("403")).findFirst().orElse("");
+        assertEquals("伺服器拒絕 SSE 連線（403）：這個裝置 ID 已經屬於其他帳號，改用輪詢", detail);
+        assertFalse(detail.contains("密鑰"));
+    }
+
+    @Test
+    public void forbiddenWithoutBodyFallsBackToDeviceIdHint() throws Exception {
+        server.handler = (ex, n) -> reject(ex, 403, null);
+        newClient(fastTiming()).start();
+        assertTrue(waitFor(() -> details.stream().anyMatch(d -> d.contains("403")), 5000));
+        String detail = details.stream().filter(d -> d.contains("403")).findFirst().orElse("");
+        assertEquals("伺服器拒絕 SSE 連線（403）：此裝置 ID 可能已屬於其他帳號，請在設定裡換一個裝置 ID，改用輪詢", detail);
+    }
+
+    @Test
+    public void unauthorizedDetailKeepsSecretMismatchWording() throws Exception {
+        server.handler = (ex, n) -> reject(ex, 401, null);
+        newClient(fastTiming()).start();
+        assertTrue(waitFor(() -> details.stream().anyMatch(d -> d.contains("401")), 5000));
+        String detail = details.stream().filter(d -> d.contains("401")).findFirst().orElse("");
+        assertTrue(detail, detail.contains("密鑰／Token 不符"));
+        assertFalse(detail.contains("裝置 ID"));
     }
 }

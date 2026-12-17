@@ -145,4 +145,30 @@ public class AccountStoreTest {
         assertEquals("bob", list.get(0).get("username"));
         assertEquals(List.of("bob-pc"), list.get(0).get("devices"));
     }
+
+    @Test
+    public void releaseDeviceFreesOwnershipAcrossReloadAndLetsAnotherAccountClaim() throws Exception {
+        AccountStore s = store();
+        s.create("amy", "password123");
+        s.create("bob", "password123");
+        s.claim("shared-pc", "amy");
+        s.claim("amy-laptop", "amy");
+        assertFalse("別的帳號原本不能用", s.claim("shared-pc", "bob"));
+
+        assertFalse("沒登記過的裝置 ID 是 no-op", s.releaseDevice("never-seen"));
+        assertFalse(s.releaseDevice(null));
+        assertFalse(s.releaseDevice("  "));
+
+        assertTrue("正規化後一樣找得到", s.releaseDevice("  shared-pc "));
+        assertNull(s.ownerOf("shared-pc"));
+        assertFalse("釋放後再釋放一次是 no-op", s.releaseDevice("shared-pc"));
+        assertEquals("其他裝置不受影響", "amy", s.ownerOf("amy-laptop"));
+
+        AccountStore reloaded = store();
+        assertNull("釋放有存檔，重啟後仍是未歸屬", reloaded.ownerOf("shared-pc"));
+        assertEquals("amy", reloaded.ownerOf("amy-laptop"));
+        assertTrue("釋放後 bob 可以接手", reloaded.claim("shared-pc", "bob"));
+        assertEquals("bob", reloaded.ownerOf("shared-pc"));
+        assertFalse("換人後原本的 amy 不能再蓋回去", reloaded.claim("shared-pc", "amy"));
+    }
 }

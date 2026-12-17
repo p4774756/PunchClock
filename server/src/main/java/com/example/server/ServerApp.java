@@ -701,6 +701,8 @@ public final class ServerApp {
             return;
         }
         clientStore.deleteClient(clientId);
+        // 一併釋放帳號歸屬：移除後同一個裝置 ID 可以改由別的帳號（或新 Token）連上，不再回 403 DEVICE_OWNED
+        accountStore.releaseDevice(clientId);
         broadcaster.broadcast(statusUpdatePayload());
         clientEventHub.friendPresenceChanged(PeerFileRules.normalizeClientId(clientId), "removed");
         ctx.json(Map.of("success", true, "message", "已移除設備紀錄：" + clientId));

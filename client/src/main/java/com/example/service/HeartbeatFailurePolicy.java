@@ -155,6 +155,13 @@ class HeartbeatFailurePolicy {
      * 已連上伺服器但 HTTP 狀態非 200；同樣計入失敗退避，日誌去重策略與連線失敗一致（摘要不同）。
      */
     Optional<String> onHttpError(int statusCode) {
+        return onHttpError(statusCode, null);
+    }
+
+    /**
+     * 同上，並帶入伺服器回應內容：401／403 會寫出比較明確的原因（403 多半是裝置 ID 已屬於其他帳號）。
+     */
+    Optional<String> onHttpError(int statusCode, String responseBody) {
         registerFailureAttempt();
         advanceBackoff();
         currentCause = Cause.SERVER;
@@ -164,7 +171,7 @@ class HeartbeatFailurePolicy {
             firstFailureDetail = null;
             loggedCause = Cause.SERVER;
             lastPeriodicOfflineLogAt = clock.instant();
-            return Optional.of("[警告] [HTTP POST 心跳] 伺服器回應異常，狀態碼：" + statusCode);
+            return Optional.of(ServerRejectionText.heartbeatErrorLine(statusCode, responseBody));
         }
         return periodicStillOfflineLine();
     }
