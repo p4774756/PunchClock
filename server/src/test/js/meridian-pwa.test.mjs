@@ -1157,6 +1157,18 @@ test('#1936 經絡頁鍵盤操作：↑↓ 反白、→/Enter 開啟、[/] 分�
   assert.match(css, /\.mer-keys \{ display: none;/);
 });
 
+test('清單模式底部按鍵導覽只顯示清單自己那一行，不把詳情／子午流注／經絡規則的提示一起顯示出來', () => {
+  const css = read('css/meridian-pwa.css');
+  const desktop = css.slice(css.indexOf('@media (min-width: 760px) and (pointer: fine)'));
+  assert.match(desktop, /\.mer-shell\[data-mode="list"\] \[data-mer-keys\] \{ display: inline;/);
+  // 四組提示共用 class="mer-keys"，清單模式不可用 .mer-keys 一次全部顯示
+  assert.doesNotMatch(css, /\.mer-shell\[data-mode="list"\]\s+\.mer-keys\b/);
+  const html = read('meridian.html');
+  for (const a of ['data-mer-keys-detail', 'data-mer-keys-ziwu', 'data-mer-keys-rules']) {
+    assert.match(html, new RegExp('class="mer-keys" ' + a));
+  }
+});
+
 test('經絡規則頁：1.5 寸與 3 寸之間補上 2 寸兩種量法（三指併攏＝2 寸、食指前兩節 ≈ 2 寸），照片預先快取', () => {
   const html = read('meridian.html');
   const sec = html.slice(html.indexOf('五、手指量寸法（同身寸）'), html.indexOf('<p class="mer-r-note">'));
