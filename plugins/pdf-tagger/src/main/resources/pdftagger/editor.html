@@ -500,6 +500,7 @@
         <div class="row" style="flex-wrap:wrap;margin-top:4px">
           <button id="btnDtoImport" type="button">匯入 DTO</button>
           <button id="btnDtoFolder" type="button">匯入 DTO 資料夾</button>
+          <button id="btnDtoClear" type="button" disabled title="清除已匯入的 DTO 欄位（不影響屬性名稱清單）">清除 DTO</button>
           <input id="dtoFiles" type="file" accept=".java,text/x-java-source" multiple hidden>
           <input id="dtoFolder" type="file" webkitdirectory multiple hidden>
         </div>
@@ -1975,12 +1976,32 @@ function loadAssistStores() {
   } catch (e) { dtoFields = []; }
   applyProps($("propText").value);
   renderUnusedDto();
+  updateDtoClearButton();
+}
+
+function updateDtoClearButton() {
+  const btn = $("btnDtoClear");
+  if (btn) btn.disabled = !dtoFields.length;
+}
+
+function clearDtoFields() {
+  // 只清已匯入的 DTO，不動手動輸入的屬性名稱清單（propText）
+  dtoFields = [];
+  try { localStorage.removeItem(DTO_STORE); } catch (e) {}
+  applyProps($("propText").value);
+  renderUnusedDto();
+  updateDtoClearButton();
 }
 
 function saveDtoStore() {
-  try { localStorage.setItem(DTO_STORE, JSON.stringify(dtoFields)); } catch (e) {}
+  try {
+    // 沒有 DTO 欄位時直接移除，重新整理後仍保持已清除
+    if (dtoFields.length) localStorage.setItem(DTO_STORE, JSON.stringify(dtoFields));
+    else localStorage.removeItem(DTO_STORE);
+  } catch (e) {}
   applyProps($("propText").value);
   renderUnusedDto();
+  updateDtoClearButton();
 }
 
 function updateDupKeys() {
@@ -2058,6 +2079,13 @@ async function importDtoFrom(input) {
     clearBusy(e.message);
   }
 }
+
+$("btnDtoClear").onclick = () => {
+  if (!dtoFields.length) return;
+  clearDtoFields();
+  $("saveMsg").textContent = "";
+  clearBusy("已清除已匯入的 DTO 欄位");
+};
 
 const _renderList = renderList;
 renderList = function() {
