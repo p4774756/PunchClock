@@ -67,6 +67,9 @@ public final class PluginSettingsPanel extends JPanel {
     static final String STATUS_INSTALLED = "已安裝";
     static final String STATUS_STAGED = "已下載，重啟後生效";
     static final String RELAUNCH_LABEL = "立即重啟";
+    /** 列上「重啟生效」：這一列已下載更新或排定移除時，原本「更新」的位置就地出現（外掛頁重啟操作 B 版）。 */
+    static final String ROW_RELAUNCH_LABEL = "重啟生效";
+    static final String ROW_RELAUNCH_TIP = "重新啟動 SysHelper，套用待生效的外掛變更。設定會保留。";
     static final String REMOVE_LABEL = "移除";
     static final String UNDO_REMOVE_LABEL = "復原";
     static final String REMOVE_PENDING = "重啟後移除";
@@ -689,6 +692,7 @@ public final class PluginSettingsPanel extends JPanel {
             e.getValue().setEnabled(!updatesBusy);
         }
         refreshUpdateNotes();
+        refreshRowRelaunchButtons();
         refreshVersionLabels();
         if (stateFilter == PluginStateFilter.UPDATABLE) {
             applyCategoryFilter();
@@ -876,6 +880,29 @@ public final class PluginSettingsPanel extends JPanel {
         return removeButtons.get(id);
     }
 
+    /**
+     * 列上「重啟生效」：這一列已下載更新（{@link #pendingRestartRows}）或排定移除（{@link #pendingRemoval}）時顯示；
+     * 同一列若還標著「更新」，先收起「更新」，避免兩顆並排擠在一起。上方總「立即重啟」（noteRelaunch）照舊保留。
+     */
+    private void refreshRowRelaunchButtons() {
+        for (Map.Entry<String, CandyButton> e : relaunchButtons.entrySet()) {
+            String id = e.getKey();
+            boolean pending = pendingRemoval.contains(id) || pendingRestartRows.containsKey(id);
+            e.getValue().setVisible(pending);
+            CandyButton update = updateButtons.get(id);
+            if (pending && update != null) {
+                update.setVisible(false);
+            } else if (!pending && update != null) {
+                update.setVisible(pluginUpdates.containsKey(id));
+            }
+        }
+    }
+
+    /** 測試用：這一列的「重啟生效」按鈕（沒有這顆回 null）。 */
+    public CandyButton rowRelaunchButtonFor(String id) {
+        return relaunchButtons.get(id);
+    }
+
     private void refreshVersionLabels() {
         for (Map.Entry<String, JLabel> e : versionLabels.entrySet()) {
             String text = versionText(e.getKey());
@@ -898,10 +925,7 @@ public final class PluginSettingsPanel extends JPanel {
                 more.setVisible(external);
             }
         }
-        // #1750 「立即重啟」只在頁面上方固定一顆（noteRelaunch），列上不再各自出現
-        for (Map.Entry<String, CandyButton> e : relaunchButtons.entrySet()) {
-            e.getValue().setVisible(false);
-        }
+        refreshRowRelaunchButtons();
         lastNameCol = lastStatusCol = lastButtonCol = -1;
         alignColumnSizes(true);
         revalidate();
@@ -1148,8 +1172,7 @@ public final class PluginSettingsPanel extends JPanel {
         remove.addActionListener(e -> toggleRemoval(id));
         remove.setVisible(externalVersions.containsKey(id));
         removeButtons.put(id, remove);
-        relaunchButton(id);
-        JPanel buttonCell = buildButtonCell(id, updateButton(id), moreButton(id, name));
+        JPanel buttonCell = buildButtonCell(id, updateButton(id), relaunchButton(id), moreButton(id, name));
 
         return finishRow(id, nameCell, versionText(id), buttonCell, description);
     }
@@ -1188,8 +1211,7 @@ public final class PluginSettingsPanel extends JPanel {
             removeButtons.put(id, remove);
             externalVersions.put(id, row.version);
             externalSizes.put(id, row.jarSize);
-            relaunchButton(id);
-            buttonCell = buildButtonCell(id, updateButton(id), moreButton(id, name));
+            buttonCell = buildButtonCell(id, updateButton(id), relaunchButton(id), moreButton(id, name));
         } else {
             buttonCell = buildButtonCell(id);
         }
@@ -1567,11 +1589,12 @@ public final class PluginSettingsPanel extends JPanel {
     }
 
     private CandyButton relaunchButton(String id) {
-        CandyButton relaunch = new CandyButton(RELAUNCH_LABEL, CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
+        CandyButton relaunch = new CandyButton(ROW_RELAUNCH_LABEL, CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
         relaunch.setFont(UiFonts.chinesePlain(11));
         relaunch.setFocusable(false);
         relaunch.setName("pluginRelaunch-" + id);
-        relaunch.setVisible(false);
+        relaunch.setToolTipText(ROW_RELAUNCH_TIP);
+        relaunch.setVisible(pendingRemoval.contains(id) || pendingRestartRows.containsKey(id));
         relaunch.addActionListener(e -> onRelaunch.run());
         relaunchButtons.put(id, relaunch);
         return relaunch;
