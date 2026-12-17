@@ -73,15 +73,19 @@ public class SlotOnceTest {
         once.setDate(LocalDate.of(2027, 3, 4));
         once.setDateManual(true);
         assertTrue(once.save(file));
-        assertTrue(Files.readString(file).contains("\"mode\": \"once\""));
+        assertTrue(Files.readString(file).contains("\"enabled\": false"));
         SlotOnce back = SlotOnce.load(file);
-        assertTrue(back.isOnce());
+        assertFalse("新格式以 enabled 為準，setOnce 只是舊欄位", back.isEnabled());
         assertEquals(LocalDate.of(2027, 3, 4), back.date());
         assertTrue(back.isDateManual());
 
-        back.setOnce(false);
+        back.setEnabled(true);
         assertTrue(back.save(file));
-        assertFalse(SlotOnce.load(file).isOnce());
+        assertTrue(SlotOnce.load(file).isEnabled());
+        assertTrue("單次啟用中時舊欄位 mode 寫 once，舊版外掛讀得懂", Files.readString(file).contains("\"mode\": \"once\""));
+        back.setEnabled(false);
+        assertTrue(back.save(file));
+        assertFalse(SlotOnce.load(file).isEnabled());
     }
 
     @Test

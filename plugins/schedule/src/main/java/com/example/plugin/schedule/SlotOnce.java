@@ -13,10 +13,12 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 
 /**
- * #1717 定時槽位的「每日／單次」模式與單次日期。
+ * #1924 獨立的「單次排程」設定（啟用、時、分、±5 分隨機、日期）。
  *
- * <p>主程式的槽位設定（{@code SlotSettings}）沒有這些欄位，外掛自己存在主程式設定檔旁的
- * {@value #FILE_NAME}。檔案不存在、讀不出來或沒有 mode 欄位時一律當成「每日」，舊設定完全相容。
+ * <p>主程式的槽位設定（{@code SlotSettings}）只放每日排程，單次排程由外掛自己存在主程式設定檔旁的
+ * {@value #FILE_NAME}。#1717～1.2.x 的舊檔只有 {@code mode}／{@code date}／{@code dateManual}：
+ * 舊檔 mode 為 once 時記成「待轉移」，由控制器把當時共用槽位的啟用、時、分、隨機搬到單次排程，
+ * 並把每日排程停用（舊版兩者互斥，原本跑的是單次）。
  */
 final class SlotOnce {
 
@@ -34,18 +36,115 @@ final class SlotOnce {
         String mode;
         String date;
         boolean dateManual;
+        // #1924 之後的新欄位；舊檔沒有 enabled，用 Boolean 分辨新舊格式
+        Boolean enabled;
+        Integer hour;
+        Integer minute;
+        Boolean useRandomOffset;
+        String lastStatus;
+        String lastMessage;
+        String lastTrigger;
+        String lockedUrl;
+        String lockedButtonId;
+        String lockedBrowser;
     }
 
-    private boolean once;
+    private boolean legacyOnce;
+    private boolean legacyPending;
+    private boolean enabled;
+    private int hour = 18;
+    private int minute = 0;
+    private boolean useRandomOffset = true;
+    private String lastStatus = "";
+    private String lastMessage = "";
+    private String lastTrigger = "";
+    private String lockedUrl = "";
+    private String lockedButtonId = "";
+    private String lockedBrowser = "";
     private LocalDate date;
     private boolean dateManual;
 
+    /** 舊格式相容：舊檔的 mode 是否為 once。 */
     boolean isOnce() {
-        return once;
+        return legacyOnce;
+    }
+
+    /** 舊格式檔、而且 mode 是 once、還沒轉移到獨立單次排程。 */
+    boolean isLegacyPending() {
+        return legacyPending;
+    }
+
+    void clearLegacyPending() {
+        legacyPending = false;
+    }
+
+    boolean isEnabled() {
+        return enabled;
+    }
+
+    void setEnabled(boolean enabled) {
+        this.enabled = enabled;
+    }
+
+    int hour() {
+        return hour;
+    }
+
+    int minute() {
+        return minute;
+    }
+
+    void setTime(int hour, int minute) {
+        this.hour = Math.max(0, Math.min(23, hour));
+        this.minute = Math.max(0, Math.min(59, minute));
+    }
+
+    boolean isUseRandomOffset() {
+        return useRandomOffset;
+    }
+
+    void setUseRandomOffset(boolean useRandomOffset) {
+        this.useRandomOffset = useRandomOffset;
+    }
+
+    String lastStatus() {
+        return lastStatus;
+    }
+
+    String lastMessage() {
+        return lastMessage;
+    }
+
+    String lastTrigger() {
+        return lastTrigger;
+    }
+
+    void setLast(String status, String message, String trigger) {
+        lastStatus = status == null ? "" : status;
+        lastMessage = message == null ? "" : message;
+        lastTrigger = trigger == null ? "" : trigger;
+    }
+
+    String lockedUrl() {
+        return lockedUrl;
+    }
+
+    String lockedButtonId() {
+        return lockedButtonId;
+    }
+
+    String lockedBrowser() {
+        return lockedBrowser;
+    }
+
+    void setLocked(String url, String buttonId, String browser) {
+        lockedUrl = url == null ? "" : url;
+        lockedButtonId = buttonId == null ? "" : buttonId;
+        lockedBrowser = browser == null ? "" : browser;
     }
 
     void setOnce(boolean once) {
-        this.once = once;
+        this.legacyOnce = once;
     }
 
     /** 使用者選的單次日期；還沒選過為 null。 */
@@ -109,9 +208,26 @@ final class SlotOnce {
             if (disk == null) {
                 return result;
             }
-            result.once = MODE_ONCE.equals(disk.mode);
+            result.legacyOnce = MODE_ONCE.equals(disk.mode);
             result.date = parseDate(disk.date);
             result.dateManual = disk.dateManual && result.date != null;
+            if (disk.enabled == null) {
+                // 舊格式：mode once 的要等控制器拿到共用槽位設定後再轉移
+                result.legacyPending = result.legacyOnce;
+            } else {
+                result.enabled = disk.enabled;
+                if (disk.hour != null) {
+                    result.hour = Math.max(0, Math.min(23, disk.hour));
+                }
+                if (disk.minute != null) {
+                    result.minute = Math.max(0, Math.min(59, disk.minute));
+                }
+                if (disk.useRandomOffset != null) {
+                    result.useRandomOffset = disk.useRandomOffset;
+                }
+                result.setLast(disk.lastStatus, disk.lastMessage, disk.lastTrigger);
+                result.setLocked(disk.lockedUrl, disk.lockedButtonId, disk.lockedBrowser);
+            }
         } catch (IOException | RuntimeException e) {
             return new SlotOnce();
         }
@@ -124,7 +240,18 @@ final class SlotOnce {
             return false;
         }
         Disk disk = new Disk();
-        disk.mode = once ? MODE_ONCE : MODE_DAILY;
+        // 舊版外掛讀這個檔時：單次排程啟用中就當成舊的「單次」模式
+        disk.mode = enabled ? MODE_ONCE : MODE_DAILY;
+        disk.enabled = enabled;
+        disk.hour = hour;
+        disk.minute = minute;
+        disk.useRandomOffset = useRandomOffset;
+        disk.lastStatus = lastStatus;
+        disk.lastMessage = lastMessage;
+        disk.lastTrigger = lastTrigger;
+        disk.lockedUrl = lockedUrl;
+        disk.lockedButtonId = lockedButtonId;
+        disk.lockedBrowser = lockedBrowser;
         disk.date = date == null ? "" : date.toString();
         disk.dateManual = dateManual;
         try {

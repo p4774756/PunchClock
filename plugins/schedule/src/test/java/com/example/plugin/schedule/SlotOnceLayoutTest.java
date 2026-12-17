@@ -89,7 +89,8 @@ public class SlotOnceLayoutTest {
         config.workIn.enabled = false;
         b.controller.loadConfigToUi(config);
         if (once) {
-            b.controller.modeComboForTests().setSelectedIndex(1);
+            b.controller.oncePanelForTests().hourCombo.setSelectedIndex(9);
+            b.controller.oncePanelForTests().minuteCombo.setSelectedIndex(30);
             b.controller.dateFieldForTests().setText("2090-01-03");
         }
         return b;
@@ -110,7 +111,7 @@ public class SlotOnceLayoutTest {
                         Built b = build(once);
                         BufferedImage img = render(b, size[0], size[1]);
                         render(b, size[0], size[1]); // 第二輪：排版穩定後再量
-                        String where = (once ? "單次 " : "每日 ") + size[0] + "x" + size[1];
+                        String where = (once ? "單次日期 " : "預設 ") + size[0] + "x" + size[1];
                         assertCardLaidOutCleanly(b, where);
                         Path out = Paths.get("target", "shots-1717");
                         Files.createDirectories(out);
@@ -161,7 +162,8 @@ public class SlotOnceLayoutTest {
             try {
                 holder[0] = build(true);
                 holder[0].tab.setSize(520, 800);
-                holder[0].refs.workIn.enabledCheckBox.doClick(); // 啟用：鎖定並排程
+                holder[0].controller.oncePanelForTests().randomOffsetCheckBox.setSelected(false);
+                holder[0].controller.oncePanelForTests().enabledCheckBox.doClick(); // 啟用：鎖定並排程
                 holder[0].controller.refreshSlotCards();
             } catch (Throwable t) {
                 failures.add(t);
@@ -171,10 +173,10 @@ public class SlotOnceLayoutTest {
         SwingUtilities.invokeAndWait(() -> {
             try {
                 Built b = holder[0];
-                assertTrue(b.refs.workIn.enabledCheckBox.isSelected());
-                String trigger = b.refs.workIn.triggerLabel.getText();
+                assertTrue(b.controller.oncePanelForTests().enabledCheckBox.isSelected());
+                String trigger = b.controller.oncePanelForTests().triggerLabel.getText();
                 assertTrue(trigger, trigger.startsWith("2090-01-03 09:"));
-                assertTrue(b.refs.workIn.countdownLabel.getText(), b.refs.workIn.countdownLabel.getText().contains("天"));
+                assertTrue(b.controller.oncePanelForTests().countdownLabel.getText(), b.controller.oncePanelForTests().countdownLabel.getText().contains("天"));
                 for (int[] size : SIZES) {
                     BufferedImage img = render(b, size[0], size[1]);
                     render(b, size[0], size[1]);
@@ -195,11 +197,11 @@ public class SlotOnceLayoutTest {
 
     /** 卡片內每個可見元件都在卡片範圍內、沒被壓縮到比自己需要的還窄、彼此不重疊。 */
     private static void assertCardLaidOutCleanly(Built b, String where) {
-        JPanel card = b.refs.workIn.panel;
+        JPanel card = b.controller.oncePanelForTests().panel;
         Rectangle cardBounds = new Rectangle(0, 0, card.getWidth(), card.getHeight());
         List<Component> leaves = new ArrayList<>();
         collectLeaves(card, leaves);
-        assertTrue(where + " 找不到模式下拉", leaves.contains(b.controller.modeComboForTests()));
+        assertTrue(where + " 找不到單次日期欄", leaves.contains(b.controller.dateFieldForTests()));
         List<Rectangle> rects = new ArrayList<>();
         for (Component c : leaves) {
             Rectangle r = SwingUtilities.convertRectangle(c.getParent(), c.getBounds(), card);
@@ -209,7 +211,10 @@ public class SlotOnceLayoutTest {
                     && ((JLabel) c).getText() != null && !((JLabel) c).getText().isBlank()
                     && c != b.refs.workIn.statusLabel && c != b.refs.workIn.countdownLabel
                     && c != b.refs.workIn.triggerLabel && c != b.refs.workIn.resultLabel
-                    && c != b.refs.workIn.lockedSettingsLabel) {
+                    && c != b.refs.workIn.lockedSettingsLabel
+                    && c != b.controller.oncePanelForTests().statusLabel && c != b.controller.oncePanelForTests().countdownLabel
+                    && c != b.controller.oncePanelForTests().triggerLabel && c != b.controller.oncePanelForTests().resultLabel
+                    && c != b.controller.oncePanelForTests().lockedSettingsLabel) {
                 assertTrue(where + " 文字被擠窄：" + describe(c) + " w=" + c.getWidth() + " pref=" + c.getPreferredSize().width,
                         c.getWidth() >= c.getPreferredSize().width - 1);
             }
@@ -217,7 +222,7 @@ public class SlotOnceLayoutTest {
                 assertTrue(where + " 提示折行後高度不夠：" + describe(c) + " h=" + c.getHeight() + " pref=" + c.getPreferredSize().height,
                         c.getHeight() >= c.getPreferredSize().height - 1);
             }
-            if (c == b.controller.dateFieldForTests() || c == b.controller.modeComboForTests()) {
+            if (c == b.controller.dateFieldForTests()) {
                 assertTrue(where + " 欄位被壓扁：" + describe(c) + " " + r, c.getWidth() >= 56 && c.getHeight() >= 20);
             }
         }

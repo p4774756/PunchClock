@@ -94,16 +94,14 @@ public class SharedRowAndCalendarTest {
     }
 
     @Test
-    public void calendarButtonOnlyShowsInOnceMode() throws Exception {
+    public void calendarButtonAlwaysShowsInIndependentOnceSection() throws Exception {
         edt(() -> {
             SlotOnceLayoutTest.Built daily = build(false);
             assertNotNull(daily.controller.calendarButtonForTests());
-            assertFalse(daily.controller.calendarButtonForTests().getParent().isVisible());
-            SlotOnceLayoutTest.Built once = build(true);
-            assertTrue(once.controller.calendarButtonForTests().getParent().isVisible());
-            assertTrue(once.controller.calendarButtonForTests().isEnabled());
+            assertTrue("單次排程獨立一區，日期與月曆鈕一直顯示", daily.controller.calendarButtonForTests().isVisible()
+                    || daily.controller.calendarButtonForTests().getParent().isVisible());
+            assertTrue(daily.controller.calendarButtonForTests().isEnabled());
             daily.scheduler.shutdown();
-            once.scheduler.shutdown();
         });
     }
 
