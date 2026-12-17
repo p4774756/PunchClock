@@ -451,3 +451,21 @@ button { font: inherit; }
 .mer-cun-n { color: var(--m-yellow); }
 .mer-r-note { text-align: center; color: var(--m-dim); font-size: 0.8rem; }
 @media (pointer: coarse) { .mer-mlink { min-height: 44px; } }
+
+/* ── #1936 清單鍵盤反白游標（BBS 青色底黑字，高對比）與桌面快捷鍵提示 ── */
+.mer-row.is-kbd,
+.mer-row.is-kbd:hover {
+  background: #00aaaa;
+  color: #000;
+}
+.mer-row.is-kbd .mer-code,
+.mer-row.is-kbd .mer-name,
+.mer-row.is-kbd .mer-zhuyin,
+.mer-row.is-kbd .mer-row-mer,
+.mer-row.is-kbd .mer-row-l2 { color: #000; }
+.mer-row.is-kbd .mer-name { text-decoration: underline; }
+.mer-keys { display: none; color: #000; white-space: nowrap; }
+.mer-keys b { color: #0000aa; }
+@media (min-width: 760px) and (pointer: fine) {
+  .mer-shell[data-mode="list"] .mer-keys { display: inline; }
+}

@@ -1118,3 +1118,41 @@ test('#1932 經絡清單頁按 ← 回首頁；詳情與子午流注的 ←／�
   assert.ok(js.includes("else if (e.key === 'ArrowLeft') goTo(prevBtn.getAttribute('data-code'));"));
   assert.ok(js.includes("e.key === 'Escape') leaveDetail();"));
 });
+
+test('#1936 經絡清單鍵盤：游標上下循環、分類 [/] 循環、1–4 對應四個分頁', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  assert.equal(mod.wrapCursor(0, 1, 5), 1);
+  assert.equal(mod.wrapCursor(4, 1, 5), 0);
+  assert.equal(mod.wrapCursor(0, -1, 5), 4);
+  assert.equal(mod.wrapCursor(-1, 1, 5), 0);
+  assert.equal(mod.wrapCursor(-1, -1, 5), 4);
+  assert.equal(mod.wrapCursor(0, 1, 0), -1);
+  const keys = ['', 'LU', 'LI', 'ST'];
+  assert.equal(mod.cycleChipKey(keys, '', 1), 'LU');
+  assert.equal(mod.cycleChipKey(keys, 'ST', 1), '');
+  assert.equal(mod.cycleChipKey(keys, '', -1), 'ST');
+  assert.equal(mod.cycleChipKey(keys, 'LU', -1), '');
+  assert.equal(mod.cycleChipKey(keys, 'nope', 1), 'LU');
+  assert.deepEqual(mod.TAB_KEYS, { 1: 'meridian', 2: 'region', 3: 'ziwu', 4: 'rules' });
+});
+
+test('#1936 經絡頁鍵盤操作：↑↓ 反白、→/Enter 開啟、[/] 分類、/ 搜尋、規則頁 ←／Esc 回清單，並有桌面快捷鍵提示', () => {
+  const js = read('js/meridian-pwa.js');
+  assert.ok(js.includes("scrollIntoView({ block: 'nearest' })"));
+  assert.ok(js.includes("if (k === '/') { e.preventDefault(); searchEl.focus(); return; }"));
+  assert.ok(js.includes("if (k === '[' || k === ']')"));
+  assert.ok(js.includes('leaveRulesToList();'));
+  assert.ok(js.includes("e.key !== 'Enter' && e.key !== 'Escape' && e.key !== 'Esc'"));
+  assert.ok(js.includes('if (isTyping(e.target) || isTyping(doc.activeElement) || overlayOpen()) return;'));
+  // 既有行為保留
+  assert.ok(js.includes("win.location.href = '/';"));
+  assert.ok(js.includes("else if (e.key === 'ArrowLeft') player.prev();"));
+  assert.ok(js.includes("else if (e.key === 'ArrowLeft') goTo(prevBtn.getAttribute('data-code'));"));
+  const html = read('meridian.html');
+  assert.match(html, /data-mer-keys/);
+  assert.match(html, /\[↑↓\]<\/b> 選穴/);
+  assert.doesNotMatch(html, /打卡/);
+  const css = read('css/meridian-pwa.css');
+  assert.match(css, /\.mer-row\.is-kbd/);
+  assert.match(css, /\.mer-keys \{ display: none;/);
+});
