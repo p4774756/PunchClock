@@ -205,8 +205,12 @@ import { visibleDevices, otherAccountDeviceCount, ownerBadgeText } from './devic
         }
       }
       if (connChip) {
-        connChip.className = 'chip ' + connClass;
-        connChip.innerHTML = liveDot + connText;
+        connChip.className = 'chip chip-conn-dot ' + connClass;
+        connChip.innerHTML = liveDot;
+        connChip.setAttribute('role', 'img');
+        connChip.setAttribute('title', connText);
+        connChip.setAttribute('aria-label', connText);
+        connChip.setAttribute('data-status', connText);
       }
 
       const legacyDot = root.querySelector('[data-role="head-schedule-dot"]');
@@ -236,7 +240,18 @@ import { visibleDevices, otherAccountDeviceCount, ownerBadgeText } from './devic
       const liveDot = isConnected ? '<span class="dot dot-live"></span>' : '<span class="dot"></span>';
       const connClass = buildDeviceHeadConnectionChipClass(isConnected);
       const connText = buildDeviceHeadConnectionText(isConnected);
-      let html = '<span class="chip ' + connClass + '" data-role="head-connection-chip">' + liveDot + connText + '</span>';
+      let html =
+        '<span class="chip chip-conn-dot ' +
+        connClass +
+        '" data-role="head-connection-chip" role="img" data-status="' +
+        escapeHtml(connText) +
+        '" title="' +
+        escapeHtml(connText) +
+        '" aria-label="' +
+        escapeHtml(connText) +
+        '">' +
+        liveDot +
+        '</span>';
       const taskText = buildDeviceHeadTaskLabelText(isConnected, tasks);
       if (taskText) {
         const taskClass = buildDeviceHeadTaskChipClass(isConnected, tasks) || 'chip-task-idle';

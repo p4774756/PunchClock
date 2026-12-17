@@ -49,3 +49,20 @@ test('在線未啟動：未啟動標籤與 idle 層級', () => {
   assert.equal(M.resolveDeviceCardTier(true, []), 'idle');
   assert.equal(M.buildDeviceCardTierClass(true, [{ status: 'SUCCESS' }]), 'device-tier-idle');
 });
+test('裝置列連線狀態只顯示燈號圓點，完整狀態文字保留在 title／aria-label', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const dash = await readFile(new URL('../../main/resources/public/js/dashboard.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../../main/resources/public/css/bbs-console.css', import.meta.url), 'utf8');
+  // 初始渲染：圓點晶片帶 role=img、title、aria-label，內文不再串接狀態文字
+  assert.match(dash, /chip chip-conn-dot ' \+\s*connClass/);
+  assert.match(dash, /'" aria-label="' \+\s*escapeHtml\(connText\)/);
+  assert.doesNotMatch(dash, /liveDot \+ connText/);
+  // 即時更新：同步 title／aria-label
+  assert.match(dash, /connChip\.setAttribute\('aria-label', connText\)/);
+  assert.match(dash, /connChip\.setAttribute\('title', connText\)/);
+  // 樣式：拿掉 [ ] 括號、在線亮綠、離線灰、反白時變黑
+  assert.match(css, /\.chip-conn-dot::before,[\s\S]*?content: none;/);
+  assert.match(css, /\.chip-conn-dot\.chip-online \.dot \{\s*background: #33ff33;/);
+  assert.match(css, /\.chip-conn-dot\.chip-idle \.dot \{/);
+  assert.match(css, /device-head:hover \.chip-conn-dot \.dot/);
+});
