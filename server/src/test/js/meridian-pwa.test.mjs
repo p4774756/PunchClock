@@ -1109,3 +1109,12 @@ test('#1871 天谿 SP18 胸部正面：從軀幹側緣往內移到乳中與側�
   const front = byCode.get('SP18').marks.filter((k) => k.view === 'front').map((k) => k.x).sort();
   assert.deepEqual(front, [0.4248, 0.5771]);
 });
+
+test('#1932 經絡清單頁按 ← 回首頁；詳情與子午流注的 ←／→／Esc 不變', () => {
+  const js = read('js/meridian-pwa.js');
+  assert.ok(js.includes('if (detailView.hidden && zView.hidden) {'));
+  assert.ok(js.includes("win.location.href = '/';"));
+  assert.ok(js.includes("else if (e.key === 'ArrowLeft') player.prev();"));
+  assert.ok(js.includes("else if (e.key === 'ArrowLeft') goTo(prevBtn.getAttribute('data-code'));"));
+  assert.ok(js.includes("e.key === 'Escape') leaveDetail();"));
+});

@@ -14,7 +14,7 @@ test('#1712 首頁是 BBS 版面：藍底標題列、功能選單、站長名片
   assert.match(html, /class="bbs-topbar"/);
   assert.match(html, /class="bbs-statusbar"/);
   assert.match(html, /data-bbs-menu/);
-  for (const key of ['a', 'd', 'c', 'j', 'm']) {
+  for (const key of ['d', 'c', 'j', 'm']) {
     assert.match(html, new RegExp('data-bbs-key="' + key + '"'), '快速鍵 ' + key);
   }
   assert.match(html, /data-bbs-clock/);
@@ -28,6 +28,13 @@ test('#1712 首頁是 BBS 版面：藍底標題列、功能選單、站長名片
   assert.match(html, /\{\{SERVER_JS_BASE\}\}\/bbs-nav\.js/);
   assert.match(html, /\/css\/bbs\.css\?v=\{\{SERVER_ASSET_QUERY\}\}/);
   assert.doesNotMatch(html, /簽到本|打卡/);
+  // #1932 左側不再重複 (A) 關於站長，快速鍵提示改成 [D/C/J/M]，首頁不顯示 Esc 提示
+  assert.doesNotMatch(html, /data-bbs-key="a"|data-bbs-about|關於站長<\/a>/);
+  assert.match(html, /<li class="bbs-item is-active" data-bbs-key="d">/);
+  assert.match(html, /<b>\[D\/C\/J\/M\]<\/b> 快速鍵/);
+  assert.doesNotMatch(html, /A\/D\/C\/J\/M/);
+  assert.doesNotMatch(html, /<b>\[Esc\]<\/b> 關閉視窗|bbs-status-end/);
+  assert.equal((html.match(/<b>\[← \/ Esc\]<\/b> 關閉視窗/g) || []).length, 2, '兩個彈窗各有關閉提示');
   assert.doesNotMatch(read('css/home.css') + read('css/bbs.css') + read('css/bbs-console.css'), /打卡/);
 });
 
@@ -53,8 +60,9 @@ test('wrapIndex／findKeyIndex／formatClock', async () => {
   assert.equal(wrapIndex(-1, 1, 4), 0);
   assert.equal(wrapIndex(-1, -1, 4), 3);
   assert.equal(wrapIndex(0, 1, 0), -1);
-  const keys = ['a', 'd', 'c', 'm'];
-  assert.equal(findKeyIndex(keys, 'D'), 1);
+  const keys = ['d', 'c', 'j', 'm'];
+  assert.equal(findKeyIndex(keys, 'D'), 0);
+  assert.equal(findKeyIndex(keys, 'A'), -1);
   assert.equal(findKeyIndex(keys, 'm'), 3);
   assert.equal(findKeyIndex(keys, 'x'), -1);
   assert.equal(findKeyIndex(keys, 'Enter'), -1);
@@ -90,9 +98,9 @@ function fakeEl(attrs) {
 }
 
 function fakeMenu(extra) {
-  const items = ['a', 'd', 'c', 'm'].map((k, i) => {
+  const items = ['d', 'c', 'j', 'm'].map((k, i) => {
     const li = fakeEl({ classes: ['bbs-item'].concat(i === 0 ? ['is-active'] : []), attrs: { 'data-bbs-key': k } });
-    const ctl = fakeEl({ tag: k === 'm' ? 'BUTTON' : 'A', classes: ['bbs-link'], attrs: k === 'a' ? { 'data-bbs-about': '' } : {} });
+    const ctl = fakeEl({ tag: k === 'm' ? 'BUTTON' : 'A', classes: ['bbs-link'], attrs: {} });
     li.children.push(ctl);
     li.ctl = ctl;
     return li;
@@ -138,23 +146,26 @@ test('#1712 ↑／↓ 移動游標、Enter／→ 進入、字母快速鍵', asyn
   m.press('ArrowUp');
   assert.equal(api.getActive(), 3, '往上循環到最後一列');
 
+  // #1932 選單是 D／C／J／M，索引 0=D、1=C、2=J、3=M
   m.press('ArrowUp');
-  m.press('ArrowUp');
-  assert.equal(api.getActive(), 1);
+  assert.equal(api.getActive(), 2);
   m.press('Enter');
-  assert.equal(m.items[1].ctl.clicked, 1, 'Enter 進入目前列');
+  assert.equal(m.items[2].ctl.clicked, 1, 'Enter 進入目前列');
   m.press('ArrowRight');
-  assert.equal(m.items[1].ctl.clicked, 2, '→ 進入目前列');
+  assert.equal(m.items[2].ctl.clicked, 2, '→ 進入目前列');
 
   m.press('c');
-  assert.equal(m.items[2].ctl.clicked, 1);
-  assert.equal(api.getActive(), 2);
+  assert.equal(m.items[1].ctl.clicked, 1);
+  assert.equal(api.getActive(), 1);
   m.press('M');
   assert.equal(m.items[3].ctl.clicked, 1);
   m.press('d');
-  assert.equal(m.items[1].ctl.clicked, 3);
-  m.press('a');
-  assert.equal(m.items[0].ctl.clicked, 1);
+  assert.equal(m.items[0].ctl.clicked, 1, 'D 進入第一項');
+  assert.equal(api.getActive(), 0);
+  m.press('j');
+  assert.equal(m.items[2].ctl.clicked, 3);
+  const gone = m.press('a');
+  assert.equal(gone.prevented, false, 'A 不再是快速鍵');
   const unknown = m.press('z');
   assert.equal(unknown.prevented, false);
   api.destroy();

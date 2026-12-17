@@ -1,4 +1,5 @@
-/** #1528 首頁彈窗共用開關：淡入淡出、✕／Esc／點背景關閉，關閉後焦點回到原本的按鈕。 */
+/** #1528 首頁彈窗共用開關：淡入淡出、✕／Esc／點背景關閉，關閉後焦點回到原本的按鈕。
+ *  #1932 彈窗開著時按 ← 也關閉（焦點在輸入框時除外，左鍵仍移動文字游標）。 */
 
 export const FADE_MS = 180;
 
@@ -30,8 +31,23 @@ export function topModal() {
   return stack.length ? stack[stack.length - 1] : null;
 }
 
+function isTypingTarget(el) {
+  if (!el || !el.tagName) return false;
+  const tag = String(el.tagName).toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return true;
+  return !!el.isContentEditable;
+}
+
 function onKey(ev) {
-  if (!ev || (ev.key !== 'Escape' && ev.key !== 'Esc')) return;
+  if (!ev) return;
+  const esc = ev.key === 'Escape' || ev.key === 'Esc';
+  const left = ev.key === 'ArrowLeft' || ev.key === 'Left';
+  if (!esc && !left) return;
+  if (left) {
+    if (ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return;
+    const doc = typeof document !== 'undefined' ? document : null;
+    if (isTypingTarget(ev.target) || isTypingTarget(doc && doc.activeElement)) return;
+  }
   const top = topModal();
   if (!top) return;
   // 其他浮層自己處理 Esc；只有最上層是我們的彈窗才關
