@@ -82,6 +82,17 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
     private CompactShellPanels.WrappingLabel onceHint;
     private boolean suppressOnceUi;
 
+    // ---- #1929 每日排程的星期勾選 ----
+    private Weekdays weekdays = new Weekdays();
+    private final javax.swing.JCheckBox[] weekdayBoxes = new javax.swing.JCheckBox[7];
+    private JPanel weekdayRow;
+    private JLabel weekdayHint;
+    private boolean suppressWeekdayUi;
+    /** #1930 畫面是否已經套用過主程式的設定；外掛在執行中載入時主程式不會再呼叫 loadConfigToUi。 */
+    private boolean configAppliedToUi;
+    static final String NO_WEEKDAY_MESSAGE = "沒有勾選任何星期，不會觸發";
+    static final String SLOT_DISABLED_MESSAGE = "槽位已停用";
+
     public SlotController(
             JFrame owner,
             PanelFactory.SlotPanelRefs slotRefs,
@@ -134,6 +145,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         bindSlotCard(slotRefs.workIn, WorkSlot.Kind.WORK_IN);
         installCompactSharedRow();
         installOnceControls(slotRefs.workIn);
+        installWeekdayControls(slotRefs.workIn);
         bindSharedSettingsListeners();
         slotRefs.executeNowButton.addActionListener(e -> executeNowShared());
         slotRefs.skipDatesButton.addActionListener(e -> editSkipDates());
@@ -150,6 +162,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
         suppressUiSave = true;
         try {
             config = loaded;
+            configAppliedToUi = true;
             once = SlotOnce.load(onceFile);
             migrateLegacyOnce();
             applySlotToUi(slotRefs.workIn, config.workIn);
@@ -162,6 +175,80 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
             refreshSkipDatesButton();
         } finally {
             suppressUiSave = false;
+        }
+    }
+
+    /**
+     * #1930 外掛在主程式執行中才載入（例如剛安裝）時，主程式只呼叫 initializeFromPersistence，
+     * 不會呼叫 loadConfigToUi。新畫面的「啟用」預設打勾、時分預設 00，若直接讀畫面就會把
+     * 原本停用的每日排程當成啟用、時間變成 00:00，還會存回設定檔。這裡先從設定檔套回畫面。
+     */
+    private void applySavedConfigIfMissing() {
+        if (configAppliedToUi || configPersistenceService == null) {
+            return;
+        }
+        CloudConfig saved;
+        try {
+            saved = configPersistenceService.loadConfig(null);
+        } catch (RuntimeException e) {
+            saved = null;
+        }
+        if (saved != null) {
+            loadConfigToUi(saved);
+        }
+    }
+
+    /**
+     * #1930 讓每日排程的「啟用」與任務狀態一致：
+     * <ul>
+     *   <li>任務是停用時取消的（結果「槽位已停用」），但設定卻是啟用：這是舊版在執行中載入外掛時
+     *       被預設勾選寫壞的設定，使用者並沒有重新啟用（重新勾選「啟用」會立刻重排並清掉這個結果），
+     *       所以改回停用，不讓原本停用的排程自己跑起來。</li>
+     *   <li>設定是啟用，任務卻停在其他原因的「取消」（例如舊版留下的不一致）：重新排下一次。</li>
+     * </ul>
+     */
+    private void reconcileDailyEnabledState() {
+        SlotSettings slot = config.workIn;
+        CheckInTask task = schedulerService.getTask(WorkSlot.Kind.WORK_IN.id);
+        if (task == null || task.getStatus() != TaskStatus.CANCELLED) {
+            applyDailyEnabledToUi();
+            return;
+        }
+        if (SLOT_DISABLED_MESSAGE.equals(task.getResultMessage())) {
+            if (slot.enabled) {
+                slot.enabled = false;
+                appendLog.accept("[定時] 【" + slotLabel(WorkSlot.Kind.WORK_IN)
+                        + "】上次是停用狀態，維持停用（「啟用」未勾選）");
+            }
+        } else if (slot.enabled) {
+            rescheduleEnabledSlot(WorkSlot.Kind.WORK_IN);
+        }
+        applyDailyEnabledToUi();
+    }
+
+    private void applyDailyEnabledToUi() {
+        PanelFactory.SlotCardRefs refs = slotRefs.workIn;
+        if (refs == null || refs.enabledCheckBox == null) {
+            return;
+        }
+        if (refs.enabledCheckBox.isSelected() == config.workIn.enabled) {
+            syncSlotEditorsEnabled(refs);
+            return;
+        }
+        java.awt.event.ActionListener[] listeners = refs.enabledCheckBox.getActionListeners();
+        for (java.awt.event.ActionListener listener : listeners) {
+            refs.enabledCheckBox.removeActionListener(listener);
+        }
+        boolean previous = suppressUiSave;
+        suppressUiSave = true;
+        try {
+            refs.enabledCheckBox.setSelected(config.workIn.enabled);
+            syncSlotEditorsEnabled(refs);
+        } finally {
+            suppressUiSave = previous;
+            for (java.awt.event.ActionListener listener : listeners) {
+                refs.enabledCheckBox.addActionListener(listener);
+            }
         }
     }
 
@@ -207,6 +294,7 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
 
     @Override
     public void initializeFromPersistence() {
+        applySavedConfigIfMissing();
         List<CheckInTask> loaded = persistenceService.loadTasks(appendLog);
         schedulerService.removeAllTasks();
 
@@ -243,6 +331,11 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
                     "[定時] 【" + slotLabel(WorkSlot.Kind.WORK_IN) + "】程式重啟時錯過了原定的 %s，不補執行，改排下一次", missed));
         }
 
+        boolean enabledBeforeReconcile = config.workIn.enabled;
+        reconcileDailyEnabledState();
+        if (enabledBeforeReconcile != config.workIn.enabled) {
+            configPersistenceService.saveConfig(config, null);
+        }
         if (scheduleSlot(WorkSlot.Kind.WORK_IN, false)) {
             appendLog.accept("[成功] 已設定每日工作");
         }
@@ -563,6 +656,11 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
             scheduleSlot(kind, true);
             return;
         }
+        if (weekdays.noneSelected()) {
+            task.setStatus(TaskStatus.PENDING);
+            scheduleSlot(kind, true);
+            return;
+        }
         snapshotSharedSettingsToTask(kind);
         LocalDateTime nextTime = nextSlotTime(slot.hour, slot.minute, LocalDateTime.now());
         resetTaskForSchedule(task, kind, slot, nextTime);
@@ -572,6 +670,14 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
                 appendLog,
                 this::executeCheckInForTask,
                 t -> SwingUtilities.invokeLater(() -> rescheduleSlotAfterRun(t)));
+        if (ok && fixCrossMidnightTrigger(task, kind)) {
+            ok = schedulerService.scheduleTask(
+                    task,
+                    t -> SwingUtilities.invokeLater(onSlotStateChanged),
+                    null,
+                    this::executeCheckInForTask,
+                    t -> SwingUtilities.invokeLater(() -> rescheduleSlotAfterRun(t)));
+        }
         onSlotStateChanged.run();
         if (ok) {
             appendLog.accept(String.format("[定時] 【%s】已重新啟用", slotLabel(kind)));
@@ -627,13 +733,25 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
             return false;
         }
 
+        if (weekdays.noneSelected()) {
+            // #1929 七天都沒勾：不排程，也不會卡住；勾回任何一天再排
+            schedulerService.stopTimer(kind.id);
+            task.setStatus(TaskStatus.PENDING);
+            task.setActualTriggerTime(null);
+            task.setRandomOffsetSeconds(0);
+            task.setResultMessage(NO_WEEKDAY_MESSAGE);
+            onSlotStateChanged.run();
+            return false;
+        }
+
+        Collection<LocalDate> blocked = blockedDailyDates(slot.hour, slot.minute);
         SlotScheduleHelper.RestoreDecision decision = SlotScheduleHelper.resolveRestore(
                 task,
                 slot.hour,
                 slot.minute,
                 slot.useRandomOffset,
-                config.weekdaysOnly,
-                activeSkipDates(),
+                false,
+                blocked,
                 LocalDateTime.now(),
                 skipRemainingTodayWindow,
                 forceRecompute);
@@ -645,13 +763,69 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
                 logChanges ? appendLog : null,
                 this::executeCheckInForTask,
                 t -> SwingUtilities.invokeLater(() -> rescheduleSlotAfterRun(t)));
+        if (ok && fixCrossMidnightTrigger(task, kind)) {
+            ok = schedulerService.scheduleTask(
+                    task,
+                    t -> SwingUtilities.invokeLater(onSlotStateChanged),
+                    null,
+                    this::executeCheckInForTask,
+                    t -> SwingUtilities.invokeLater(() -> rescheduleSlotAfterRun(t)));
+        }
         onSlotStateChanged.run();
         return ok;
     }
 
     private LocalDateTime nextSlotTime(int hour, int minute, LocalDateTime after) {
+        if (weekdays.noneSelected()) {
+            return null;
+        }
         return SlotScheduleHelper.nextTriggerTime(
-                hour, minute, config.weekdaysOnly, after, activeSkipDates());
+                hour, minute, false, after, blockedDailyDates(hour, minute));
+    }
+
+    /**
+     * 隨機偏移最多 ±5 分，可能跨過午夜落到沒勾選的星期（例如週五 23:58 往後偏到週六）。
+     * 這種情況把觸發時間固定在設定時分，確保不會在沒勾選的星期執行。回傳是否有修正。
+     */
+    private boolean fixCrossMidnightTrigger(CheckInTask task, WorkSlot.Kind kind) {
+        LocalDateTime natural = task.getTargetTime();
+        LocalDateTime actual = task.getActualTriggerTime();
+        if (natural == null || actual == null || actual.toLocalDate().equals(natural.toLocalDate())) {
+            return false;
+        }
+        if (!weekdays.blocks(actual.toLocalDate())) {
+            return false;
+        }
+        schedulerService.stopTimer(kind.id);
+        task.setActualTriggerTime(natural);
+        task.setRandomOffsetSeconds(0);
+        task.setStatus(TaskStatus.PENDING);
+        return true;
+    }
+
+    /**
+     * #1929 每日排程要跳過的日期：原本的跳過日期，加上沒勾選的星期。
+     * 沒勾選的星期換成接下來約三年內的日期交給核心計算，核心仍會跳過週末的邏輯就不再生效，
+     * 勾了週六、週日也能排。隨機偏移最多 ±5 分，跨到隔天或前一天的情況也把那天的相鄰日算進去。
+     */
+    private Collection<LocalDate> blockedDailyDates(int hour, int minute) {
+        Collection<LocalDate> skip = activeSkipDates();
+        java.util.Set<LocalDate> blocked = new java.util.HashSet<>();
+        if (skip != null) {
+            blocked.addAll(skip);
+        }
+        // 排程計算用的是系統時間；測試時注入的時鐘可能不同，兩邊都涵蓋
+        LocalDate today = LocalDate.now();
+        LocalDate clockToday = now().toLocalDate();
+        LocalDate start = (today.isBefore(clockToday) ? today : clockToday).minusDays(2);
+        LocalDate end = (today.isAfter(clockToday) ? today : clockToday).plusDays(366 * 3);
+        for (int i = 0; start.plusDays(i).isBefore(end); i++) {
+            LocalDate d = start.plusDays(i);
+            if (weekdays.blocks(d)) {
+                blocked.add(d);
+            }
+        }
+        return blocked;
     }
 
     private Collection<LocalDate> activeSkipDates() {
@@ -1355,6 +1529,121 @@ public class SlotController implements com.example.plugin.host.ScheduleFeature {
             }
         });
         applyOnceToUi();
+    }
+
+    private Path weekdaysFile() {
+        Path parent = onceFile == null ? null : onceFile.getParent();
+        return parent == null ? null : parent.resolve(Weekdays.FILE_NAME);
+    }
+
+    /**
+     * #1929 每日排程的星期勾選：在「啟用／時分／±5 分隨機」那一列下面加一列
+     * 「星期 一 二 三 四 五 六 日」與原本的「跳過日期」。勾選在每日排程啟用中也能改，改了立即重排。
+     */
+    private void installWeekdayControls(PanelFactory.SlotCardRefs refs) {
+        if (weekdayRow != null || refs == null || refs.enabledCheckBox == null) {
+            return;
+        }
+        Container scheduleRow = refs.enabledCheckBox.getParent();
+        Container settings = scheduleRow == null ? null : scheduleRow.getParent();
+        if (settings == null) {
+            return;
+        }
+        java.awt.Font mainFont = refs.hourCombo.getFont();
+        weekdays = Weekdays.load(weekdaysFile());
+
+        weekdayRow = PanelFactory.wrapFlowRow(0, 2);
+        weekdayRow.setOpaque(false);
+        weekdayRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel label = new JLabel("星期");
+        label.setFont(mainFont);
+        label.setForeground(NightTheme.MUTED);
+        weekdayRow.add(label);
+        for (int i = 0; i < 7; i++) {
+            java.time.DayOfWeek day = java.time.DayOfWeek.of(i + 1);
+            javax.swing.JCheckBox box = new CandyCheckBox(Weekdays.LABELS[i], weekdays.isSelected(day));
+            box.setFont(mainFont);
+            box.setToolTipText("勾選的星期才會執行每日排程；沒勾選的星期會跳過");
+            box.getAccessibleContext().setAccessibleName("星期" + Weekdays.LABELS[i]);
+            box.addActionListener(e -> onWeekdayChanged(day, box.isSelected()));
+            weekdayBoxes[i] = box;
+            weekdayRow.add(box);
+        }
+        weekdayHint = new JLabel(NO_WEEKDAY_MESSAGE);
+        weekdayHint.setFont(mainFont);
+        weekdayHint.setForeground(NightTheme.MUTED);
+        weekdayHint.setVisible(weekdays.noneSelected());
+        weekdayRow.add(weekdayHint);
+
+        // 「跳過日期」原本由核心依寬度放在排程列或名稱列；改放到星期列，維持在每日排程裡
+        if (slotRefs.skipDatesButton != null) {
+            Container old = slotRefs.skipDatesButton.getParent();
+            if (old != null) {
+                old.remove(slotRefs.skipDatesButton);
+            }
+            weekdayRow.add(slotRefs.skipDatesButton);
+            // 核心在排程列改變寬度時會把「跳過日期」搬回排程列或名稱列；搬動後再放回星期列
+            slotRefs.skipDatesButton.addHierarchyListener(e -> {
+                if ((e.getChangeFlags() & java.awt.event.HierarchyEvent.PARENT_CHANGED) != 0
+                        && slotRefs.skipDatesButton.getParent() != weekdayRow) {
+                    SwingUtilities.invokeLater(() -> {
+                        Container parent = slotRefs.skipDatesButton.getParent();
+                        if (parent != null && parent != weekdayRow) {
+                            parent.remove(slotRefs.skipDatesButton);
+                            weekdayRow.add(slotRefs.skipDatesButton);
+                            parent.revalidate();
+                            weekdayRow.revalidate();
+                            weekdayRow.repaint();
+                        }
+                    });
+                }
+            });
+        }
+        int at = indexOf(settings, scheduleRow);
+        settings.add(weekdayRow, at + 1);
+        settings.revalidate();
+    }
+
+    private void onWeekdayChanged(java.time.DayOfWeek day, boolean selected) {
+        if (suppressWeekdayUi) {
+            return;
+        }
+        weekdays.setSelected(day, selected);
+        weekdays.save(weekdaysFile());
+        if (weekdayHint != null) {
+            weekdayHint.setVisible(weekdays.noneSelected());
+        }
+        readConfigFromUi();
+        SlotSettings slot = config.workIn;
+        WorkSlot.Kind kind = WorkSlot.Kind.WORK_IN;
+        CheckInTask task = schedulerService.getTask(kind.id);
+        if (slot.enabled && task != null && task.getStatus() != TaskStatus.CANCELLED
+                && task.getStatus() != TaskStatus.CHECKING_IN) {
+            if (weekdays.noneSelected()) {
+                scheduleSlot(kind, false);
+            } else if (task.getStatus() == TaskStatus.PENDING
+                    && NO_WEEKDAY_MESSAGE.equals(task.getResultMessage())) {
+                // 之前因為沒勾任何星期而沒排：勾回一天就重新排
+                scheduleSlot(kind, true);
+            } else {
+                scheduleSlot(kind, true, false, true);
+            }
+            persistTasks();
+            heartbeatService.sendHeartbeat(appendLog, null);
+        }
+        refreshSlotCards();
+        if (weekdayRow != null) {
+            weekdayRow.revalidate();
+            weekdayRow.repaint();
+        }
+    }
+
+    javax.swing.JCheckBox weekdayBoxForTests(int index) {
+        return weekdayBoxes[index];
+    }
+
+    Weekdays weekdaysForTests() {
+        return weekdays;
     }
 
     /** #1917 把單次日期設成今天；跟月曆點選、手動輸入走同一條路（存成手動指定的日期）。 */
