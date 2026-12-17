@@ -71,6 +71,16 @@ jobs:
           fi
           echo "run=true" >> "$GITHUB_OUTPUT"
 
+      # 後備：網站在一段時間內還沒變成這個 commit 時，若有設定 secret RENDER_DEPLOY_HOOK_URL 就呼叫 Deploy Hook 觸發部署。
+      # 沒設定只印提示並成功結束。
+      - name: Render deploy hook fallback
+        if: steps.decide.outputs.run == 'true'
+        continue-on-error: true
+        env:
+          SHA: ${{ steps.decide.outputs.sha }}
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: bash scripts/render-deploy-hook-fallback.sh "$SHA"
+
       - name: Verify Render deploy
         if: steps.decide.outputs.run == 'true'
         env:

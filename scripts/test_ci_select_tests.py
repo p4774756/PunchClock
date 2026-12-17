@@ -51,11 +51,14 @@ class SelectTests(unittest.TestCase):
         self.assertEqual(run(["plugins/git-tools/x", "client/src/A.java"])[0], "full")
 
     def test_push_and_other_events_are_full(self):
-        for ev in ["push", "workflow_dispatch", "schedule"]:
+        for ev in ["workflow_dispatch", "schedule"]:
             with self.subTest(ev=ev):
                 mode, _, flags, _, out = run(["plugins/git-tools/x"], ev)
                 self.assertEqual(mode, "full")
                 self.assertTrue(all(flags.values()))
+        # push 到 main 只改外掛：跟 PR 一樣只測該外掛
+        mode, _, _, _, out = run(["plugins/git-tools/x"], "push")
+        self.assertEqual((mode, out["mvn_args"]), ("selective", "-pl plugins/git-tools -am"))
 
     def test_empty_file_list_is_full(self):
         self.assertEqual(run([])[0], "full")
@@ -173,7 +176,7 @@ class SelectTests(unittest.TestCase):
     def test_push_tag_is_full(self):
         # tag push：workflow 不給清單，維持完整測試
         self.assertEqual(run([], "push")[0], "full")
-        self.assertEqual(run(["plugins/git-tools/x"], "push")[0], "full")
+        self.assertEqual(run(["plugins/git-tools/x"], "push")[0], "selective")
 
     def test_other_events_still_full_even_for_docs(self):
         for ev in ["workflow_dispatch", "schedule"]:
@@ -191,6 +194,55 @@ class SelectTests(unittest.TestCase):
             self.assertIn("mode=none\n", text)
             self.assertIn("run_maven=false\n", text)
             self.assertIn("run_core_notes=true\n", text)
+
+
+class ScopeClassifierTests(unittest.TestCase):
+    def scope(self, files):
+        return sel.classify_scope(files, str(ROOT))
+
+    def test_single_plugin(self):
+        self.assertEqual(self.scope(["plugins/pdf-tagger/pom.xml", "plugins/pdf-tagger/src/main/java/A.java"]),
+                         ("plugin_only", ["plugins/pdf-tagger"]))
+
+    def test_multi_plugin(self):
+        scope, plugins = self.scope(["plugins/pdf-tagger/a", "plugins/schedule/b", "plugins/pdf-tagger/c"])
+        self.assertEqual(scope, "plugin_only")
+        self.assertEqual(plugins, ["plugins/pdf-tagger", "plugins/schedule"])
+
+    def test_plugin_plus_root_pom_is_full(self):
+        self.assertEqual(self.scope(["plugins/pdf-tagger/a", "pom.xml"])[0], "full")
+
+    def test_plugin_plus_client_is_full(self):
+        self.assertEqual(self.scope(["plugins/pdf-tagger/a", "client/src/A.java"])[0], "full")
+
+    def test_plugin_plus_workflow_is_full(self):
+        self.assertEqual(self.scope(["plugins/pdf-tagger/a", ".github/workflows/java.yml"])[0], "full")
+
+    def test_plugins_pom_and_manifest_and_unknown_plugin_are_full(self):
+        for f in ["plugins/pom.xml", "plugins/plugin-manifest/x.properties", "plugins/no-such-plugin/a"]:
+            with self.subTest(f=f):
+                self.assertEqual(self.scope([f])[0], "full")
+
+    def test_server_only(self):
+        self.assertEqual(self.scope(["server/src/main/java/A.java", "server/pom.xml"])[0], "server_only")
+        self.assertEqual(self.scope(["server/a", "plugins/quote/b"])[0], "full")
+
+    def test_empty_is_full(self):
+        for files in ([], [""], ["  "]):
+            with self.subTest(files=files):
+                self.assertEqual(self.scope(files)[0], "full")
+
+    def test_push_server_only_is_selective(self):
+        mode, _, flags, _, out = run(["server/src/main/resources/public/js/dashboard.js"], "push")
+        self.assertEqual((mode, out["mvn_args"], out["run_node"]), ("selective", "-pl server -am", "true"))
+
+    def test_push_plugin_plus_server_is_full(self):
+        self.assertEqual(run(["server/a.java", "plugins/quote/b"], "push")[0], "full")
+
+    def test_push_client_or_workflow_is_full(self):
+        for f in ["client/src/A.java", ".github/workflows/java.yml", "plugin-api/src/A.java", "pom.xml"]:
+            with self.subTest(f=f):
+                self.assertEqual(run([f], "push")[0], "full")
 
 
 if __name__ == "__main__":

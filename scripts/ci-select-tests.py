@@ -74,13 +74,45 @@ def is_docs_only(f):
     return f.endswith(".md")
 
 
-def select_push(files):
-    """#1778 push 到 main：只有全部都是純文件／發版說明才略過 Maven；其他（含沒有清單）一律完整測試。"""
+def classify_scope(files, root="."):
+    """回傳 (scope, plugins)。
+    plugin_only：至少一個變更檔，且每個檔都在 plugins/<模組>/ 底下，而 plugins/<模組>/pom.xml 存在。
+    server_only：至少一個變更檔，且每個檔都在 server/ 底下。
+    其他（含空清單、plugins/pom.xml、根 pom、client、plugin-api、workflow、混合）一律 full。"""
+    files = [f.strip() for f in files if f.strip()]
+    if not files:
+        return "full", []
+    plugins = []
+    plugin_ok = True
+    for f in files:
+        parts = f.split("/")
+        if (len(parts) >= 3 and parts[0] == "plugins"
+                and os.path.isfile(os.path.join(root, "plugins", parts[1], "pom.xml"))):
+            m = f"plugins/{parts[1]}"
+            if m not in plugins:
+                plugins.append(m)
+        else:
+            plugin_ok = False
+    if plugin_ok:
+        return "plugin_only", plugins
+    if all(f.startswith("server/") for f in files):
+        return "server_only", []
+    return "full", []
+
+
+def select_push(files, root="."):
+    """#1778 push 到 main：只有全部都是純文件／發版說明才略過 Maven；其他（含沒有清單）一律完整測試。
+    例外：合併後的 push 若只改外掛模組（plugins/<模組>/）或只改 server/，跟 PR 一樣只測相關模組。"""
     files = [f.strip() for f in files if f.strip()]
     if not files:
         return "full", [], {f: True for f in FLAGS}, ["push 沒有可用的變更檔案清單（before 不可用、tag 或手動）：完整測試"]
     non_docs = [f for f in files if not is_docs_only(f)]
     if non_docs:
+        scope, _plugins = classify_scope(files, root)
+        if scope in ("plugin_only", "server_only"):
+            mode, modules, flags, reasons = select(files, "pull_request", root)
+            if mode == "selective":
+                return mode, modules, flags, [f"push 到 main：{scope}，跟 PR 一樣只測相關模組"] + reasons
         return "full", [], {f: True for f in FLAGS}, [f"push 改到 {non_docs[0]} 等非文件檔：完整測試"]
     flags = {f: False for f in FLAGS}
     if CORE_NOTES_FILE in files:
@@ -102,7 +134,7 @@ def select(files, event, root="."):
 
     if event == "push":
         # #1778 只改發版說明／文件的 push 略過完整 Maven；清單由 workflow 在 before 可用時才提供。
-        return select_push(files)
+        return select_push(files, root)
 
     if event != "pull_request":
         for f in flags:
@@ -213,6 +245,11 @@ def main(argv=None):
     out = render(mode, modules, flags)
     run_windows, win_reason = windows_decision(files, a.event)
     out["run_windows"] = "true" if run_windows else "false"
+    scope, scope_plugins = classify_scope(files)
+    out["scope"] = scope
+    out["plugin_only"] = "true" if scope == "plugin_only" else "false"
+    out["server_only"] = "true" if scope == "server_only" else "false"
+    out["plugins"] = ",".join(scope_plugins)
     text = "".join(f"{k}={v}\n" for k, v in out.items())
     sys.stdout.write(text)
     if a.github_output:
