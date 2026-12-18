@@ -27,6 +27,7 @@
         <module>schedule</module>
         <module>peer-transfer</module>
         <module>doom</module>
+        <module>dosbox</module>
     </modules>
 
     <properties>
