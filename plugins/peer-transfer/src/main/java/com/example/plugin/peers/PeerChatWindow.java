@@ -110,6 +110,9 @@ public class PeerChatWindow extends JFrame {
 
     static final int MAX_TEXT_CHARS = 10_000;
 
+    /** 「在線」狀態字：BBS 深黑用亮綠，經典灰底維持原本的深綠。 */
+    static final Color ONLINE_STATUS_INK = PeerThemeColors.pick(PeerThemeColors.BBS_GREEN, new Color(0x1B, 0x7F, 0x3A));
+
     private final String peerId;
     private final Host host;
     private final Image appIcon;
@@ -394,7 +397,7 @@ public class PeerChatWindow extends JFrame {
             statusLabel.setForeground(new Color(255, 150, 150));
         } else if (peerOnline) {
             statusLabel.setText("在線");
-            statusLabel.setForeground(new Color(0x1B, 0x7F, 0x3A));
+            statusLabel.setForeground(ONLINE_STATUS_INK);
         } else {
             statusLabel.setText("離線，上線後才能傳");
             statusLabel.setForeground(new Color(255, 150, 150));

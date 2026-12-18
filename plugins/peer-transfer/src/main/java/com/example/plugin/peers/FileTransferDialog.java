@@ -98,6 +98,9 @@ import javax.imageio.ImageIO;
  */
 public final class FileTransferDialog extends JDialog {
 
+    /** 提示文字（搜尋框、訊息欄的淡字、未選好友提示）：BBS 深黑用亮灰藍，經典灰底維持原本的停用灰。 */
+    static final Color HINT_INK = PeerThemeColors.pick(CandyTheme.MUTED, CandyTheme.DISABLED);
+
     private static final int PREFERRED_WIDTH = 900;
     private static final int PREFERRED_HEIGHT = 650;
     private static final int GRIP = 6;
@@ -113,7 +116,7 @@ public final class FileTransferDialog extends JDialog {
     private final FriendListItem.FitLabel nameLabel =
             new FriendListItem.FitLabel(UiFonts.chineseBold(15), CandyTheme.MUTED);
     private final FriendListItem.FitLabel statusLabel =
-            new FriendListItem.FitLabel(UiFonts.chinesePlain(12), CandyTheme.DISABLED);
+            new FriendListItem.FitLabel(UiFonts.chinesePlain(12), HINT_INK);
     private final JPanel avatarSlot = new JPanel(new GridBagLayout());
     private final CandyButton switchButton =
             new CandyButton("全選", CandyButton.Variant.SECONDARY, CandyButton.Size.SMALL);
@@ -663,21 +666,21 @@ public final class FileTransferDialog extends JDialog {
         if (selectedIds.isEmpty()) {
             nameLabel.setForeground(CandyTheme.MUTED);
             nameLabel.setFullText("尚未選擇好友");
-            statusLabel.setForeground(CandyTheme.DISABLED);
+            statusLabel.setForeground(HINT_INK);
             statusLabel.setFullText("請從左側選擇在線好友（可多選）");
             avatarSlot.add(FriendListItem.badge("", false, "", 44));
         } else if (selectedIds.size() == 1) {
             TransferPick.Friend friend = find(selectedIds.iterator().next());
             nameLabel.setForeground(CandyTheme.INK);
             nameLabel.setFullText(friend.clientId);
-            statusLabel.setForeground(friend.online ? new Color(0x1E, 0x6E, 0x3A) : CandyTheme.DISABLED);
+            statusLabel.setForeground(friend.online ? FriendListItem.STATUS_ONLINE : HINT_INK);
             statusLabel.setFullText(FriendListItem.statusLine(friend.online, friend.appVersion));
             avatarSlot.add(FriendListItem.badge(
                     friend.clientId, friend.online, friend.avatarEncoded, 44));
         } else {
             nameLabel.setForeground(CandyTheme.INK);
             nameLabel.setFullText("已選 " + selectedIds.size() + " 位好友");
-            statusLabel.setForeground(new Color(0x1E, 0x6E, 0x3A));
+            statusLabel.setForeground(FriendListItem.STATUS_ONLINE);
             statusLabel.setFullText(String.join("、", selectedIds));
             avatarSlot.add(FriendListItem.badge(String.valueOf(selectedIds.size()), true, "", 44));
         }
@@ -1717,7 +1720,7 @@ public final class FileTransferDialog extends JDialog {
             }
             g2.setColor(glyphFill(kind));
             g2.fillRoundRect(0, 0, 36, 36, 10, 10);
-            g2.setColor("圖片".equals(kind) ? CandyTheme.PINK_INK : CandyTheme.NIGHT);
+            g2.setColor(glyphInk(kind));
             String mark = glyphMark(kind);
             g2.setFont("</>".equals(mark) ? UiFonts.latinBold(11) : UiFonts.chineseBold(12));
             java.awt.FontMetrics metrics = g2.getFontMetrics();
@@ -1739,6 +1742,17 @@ public final class FileTransferDialog extends JDialog {
                 default:
                     return CandyTheme.EDGE;
             }
+        }
+
+        /** 圖示上的字：圖片底是亮色配白字；原始碼（深藍底）與其他（深灰底）在 BBS 深黑主題改用亮字，不然深字看不見。 */
+        private static Color glyphInk(String kind) {
+            if ("圖片".equals(kind)) {
+                return CandyTheme.PINK_INK;
+            }
+            if ("資料夾".equals(kind) || "文字檔".equals(kind)) {
+                return CandyTheme.NIGHT;
+            }
+            return PeerThemeColors.pick(PeerThemeColors.BBS_TEXT, CandyTheme.NIGHT);
         }
 
         private static String glyphMark(String kind) {
@@ -1872,7 +1886,7 @@ public final class FileTransferDialog extends JDialog {
             }
             Graphics2D g2 = CandyDraw.quality((Graphics2D) g);
             g2.setFont(getFont());
-            g2.setColor(CandyTheme.DISABLED);
+            g2.setColor(HINT_INK);
             java.awt.FontMetrics metrics = g2.getFontMetrics();
             Insets insets = getInsets();
             int y = (getHeight() - metrics.getHeight()) / 2 + metrics.getAscent();
