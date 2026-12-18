@@ -17,6 +17,8 @@
         <syshelper.plugin.name>身分證產生器</syshelper.plugin.name>
         <syshelper.plugin.category>tools</syshelper.plugin.category>
         <syshelper.plugin.class>com.example.plugin.taiwanid.TaiwanIdPlugin</syshelper.plugin.class>
+        <!-- 1.1.0：移除「數量」，每次產生 1 組；結果改為單行欄位＋「複製」（#1988） -->
+        <syshelper.plugin.version>1.1.0</syshelper.plugin.version>
     </properties>
 
 </project>
