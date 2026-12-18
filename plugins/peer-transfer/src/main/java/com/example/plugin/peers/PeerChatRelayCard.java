@@ -4,6 +4,7 @@ import com.example.ui.CandyButton;
 import com.example.ui.CandyPanel;
 import com.example.ui.CandyTheme;
 import com.example.ui.ClassicBevel;
+import com.example.ui.UiTheme;
 import com.example.ui.TransferProgressDialog;
 
 import com.example.PeerFileRules;
@@ -40,6 +41,12 @@ public final class PeerChatRelayCard extends JPanel {
 
     private static final Color CARD_FACE = ClassicBevel.FACE;
     private static final Color CARD_EDGE = ClassicBevel.DARK;
+    /** 接收倒數剩這麼久（含）以內改用警示色。 */
+    static final long COUNTDOWN_LOW_MS = 30_000L;
+    /** 倒數平常的顏色：BBS 深黑用亮青，經典灰底維持原本的深藍。 */
+    static final Color COUNTDOWN_INK = UiTheme.accentInfo();
+    /** 倒數快到時的顏色：BBS 深黑用亮黃，經典灰底用深棕橘。 */
+    static final Color COUNTDOWN_LOW_INK = UiTheme.pick(UiTheme.BBS_YELLOW, new Color(0x7A, 0x2E, 0x00));
 
     private final JLabel titleLabel;
     private final JLabel detailLabel;
@@ -162,7 +169,7 @@ public final class PeerChatRelayCard extends JPanel {
         actionRow.add(accept);
         actionRow.add(decline);
         // 一開始就顯示剩餘時間（例如 1:30），不等第一個 500ms tick 才從「3 分鐘」換成數字
-        JLabel countdown = label(formatCountdown(timeoutMs), small, CandyTheme.LAVENDER);
+        JLabel countdown = label(formatCountdown(timeoutMs), small, countdownColor(timeoutMs));
         actionRow.add(countdown);
         stopCountdown();
         countdownTimer = new Timer(500, e -> {
@@ -178,6 +185,7 @@ public final class PeerChatRelayCard extends JPanel {
                 return;
             }
             countdown.setText(formatCountdown(left));
+            countdown.setForeground(countdownColor(left));
         });
         countdownTimer.start();
         relayout();
@@ -195,6 +203,21 @@ public final class PeerChatRelayCard extends JPanel {
         actionRow.removeAll();
         statusLabel.setText("已逾時（視為拒收）");
         relayout();
+    }
+
+    /** 倒數文字顏色：剩 30 秒以內用警示色，其餘用平常色。 */
+    static Color countdownColor(long leftMs) {
+        return leftMs <= COUNTDOWN_LOW_MS ? COUNTDOWN_LOW_INK : COUNTDOWN_INK;
+    }
+
+    /** 測試用：倒數標籤目前的前景色；沒有倒數標籤時回傳 null。 */
+    Color countdownForegroundForTest() {
+        for (Component child : actionRow.getComponents()) {
+            if (child instanceof JLabel) {
+                return ((JLabel) child).getForeground();
+            }
+        }
+        return null;
     }
 
     /** 剩餘毫秒 → 「分:秒」（無條件進位到秒）。 */

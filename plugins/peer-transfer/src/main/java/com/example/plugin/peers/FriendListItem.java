@@ -3,6 +3,7 @@ package com.example.plugin.peers;
 import com.example.ui.CandyDraw;
 import com.example.ui.CandyTheme;
 import com.example.ui.UiFonts;
+import com.example.ui.UiTheme;
 
 
 import javax.swing.Icon;
@@ -28,13 +29,15 @@ public final class FriendListItem extends JComponent {
     private static final int AVATAR = 28;
     private static final int CHECK = 16;
     private static final Color ONLINE_DOT = new Color(0x3D, 0xDC, 0x84);
-    private static final Color SELECTED_FILL = new Color(0xD6, 0xE2, 0xF3);
-    private static final Color SELECTED_EDGE = new Color(0x31, 0x6A, 0xC5);
-    private static final Color IDLE = new Color(0xE4, 0xE4, 0xE4);
-    private static final Color IDLE_HOT = new Color(0xF2, 0xF2, 0xF2);
-    private static final Color OFFLINE_FILL = new Color(0xCC, 0xCC, 0xCC);
-    private static final Color ROW_EDGE = new Color(0xA8, 0xA8, 0xA8);
-    private static final Color STATUS_ONLINE = new Color(0x1E, 0x6E, 0x3A);
+    // #1809 之後預設 BBS 深黑、文字是亮色；列底色若仍是經典的淺灰，亮字會看不見，所以 BBS 改用深色列。
+    static final Color SELECTED_FILL = UiTheme.pick(UiTheme.BBS_BLUE, new Color(0xD6, 0xE2, 0xF3));
+    static final Color IDLE = UiTheme.pick(UiTheme.BBS_FIELD, new Color(0xE4, 0xE4, 0xE4));
+    static final Color OFFLINE_FILL = UiTheme.pick(new Color(0x12, 0x18, 0x22), new Color(0xCC, 0xCC, 0xCC));
+    private static final Color SELECTED_EDGE = UiTheme.pick(UiTheme.BBS_CYAN, new Color(0x31, 0x6A, 0xC5));
+    private static final Color IDLE_HOT = UiTheme.pick(new Color(0x1A, 0x22, 0x30), new Color(0xF2, 0xF2, 0xF2));
+    private static final Color ROW_EDGE = UiTheme.pick(UiTheme.BBS_EDGE, new Color(0xA8, 0xA8, 0xA8));
+    static final Color STATUS_ONLINE = UiTheme.pick(UiTheme.BBS_GREEN, new Color(0x1E, 0x6E, 0x3A));
+    private static final Color OFFLINE_INITIAL = UiTheme.pick(UiTheme.BBS_TEXT, new Color(0x2A, 0x20, 0x48));
 
     private static final Color[] FACES = {
             new Color(0xFF, 0x78, 0xB5),
@@ -238,7 +241,7 @@ public final class FriendListItem extends JComponent {
         } else {
             g.setColor(online ? face : CandyTheme.DISABLED);
             g.fillOval(x, y, size, size);
-            g.setColor(online ? CandyTheme.PINK_INK : new Color(0x2A, 0x20, 0x48));
+            g.setColor(online ? CandyTheme.PINK_INK : OFFLINE_INITIAL);
             g.setFont(UiFonts.chineseBold(Math.max(12, size / 2 - 2)));
             String letter = initial(clientId);
             FontMetrics metrics = g.getFontMetrics();
