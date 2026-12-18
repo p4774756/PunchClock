@@ -1254,6 +1254,14 @@ function mount(doc, win) {
     }
   }
 
+  /** 全身圖（正／背／側）是深炭灰底，舞台與底框加 is-dark-fig 換成同色深灰；局部特寫白底圖則移除。 */
+  const DARK_FIGURES = new Set(['figure-front.jpg', 'figure-back.jpg', 'figure-side.jpg']);
+  function markDarkFigure(figEl, stageEl, file) {
+    const dark = DARK_FIGURES.has(file);
+    if (figEl) figEl.classList.toggle('is-dark-fig', dark);
+    if (stageEl) stageEl.classList.toggle('is-dark-fig', dark);
+  }
+
   /** 顯示某張圖：同一張不碰 img.src；不同張先預載、解碼完才一次換圖與路線。 */
   async function showView(viewId) {
     state.view = viewId;
@@ -1262,6 +1270,7 @@ function mount(doc, win) {
     if (!file) return;
     const token = ++state.swapToken;
     if (img.getAttribute('data-file') === file) {
+      markDarkFigure(fig, stage, file);
       layoutFigure();
       return;
     }
@@ -1271,6 +1280,7 @@ function mount(doc, win) {
     if (dm) { state.figW = dm.w; state.figH = dm.h; }
     img.setAttribute('data-file', file);
     img.src = FIGURE_BASE + file;
+    markDarkFigure(fig, stage, file);
     layoutFigure();
   }
 
@@ -1545,7 +1555,7 @@ function mount(doc, win) {
     const file = v && v.file;
     if (!file) return;
     const token = ++z.swap;
-    if (zImg.getAttribute('data-file') === file) { zFig.classList.remove('is-swap'); zLayout(); return; }
+    if (zImg.getAttribute('data-file') === file) { markDarkFigure(zFig, zStage, file); zFig.classList.remove('is-swap'); zLayout(); return; }
     // #1858 自動換視圖：舊圖淡出、換好新圖與路線再淡入（圖已預載，幾乎不卡）
     const wait = fade && zImg.getAttribute('data-file') ? new Promise((res) => win.setTimeout(res, 100)) : null;
     if (wait) zFig.classList.add('is-swap');
@@ -1556,6 +1566,7 @@ function mount(doc, win) {
     if (dm) { z.figW = dm.w; z.figH = dm.h; }
     zImg.setAttribute('data-file', file);
     zImg.src = FIGURE_BASE + file;
+    markDarkFigure(zFig, zStage, file);
     zLayout();
     if (zImg.decode) { try { await zImg.decode(); } catch (err) { /* 解不開就直接顯示 */ } }
     if (token === z.swap) zFig.classList.remove('is-swap');

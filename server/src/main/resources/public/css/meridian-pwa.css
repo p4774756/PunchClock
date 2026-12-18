@@ -244,6 +244,15 @@ button { font: inherit; }
   border: 1px solid var(--m-line); background: #000; overflow: hidden;
 }
 
+/* 全身圖（正／背／側）換成深炭灰棚拍底：底框與 .mer-fig 跟著用同色深灰，不再露出黑框或白底；
+   局部特寫仍是白底圖，維持原本黑底舞台與白底 .mer-fig */
+.mer-stage.is-dark-fig { background: #23242a; }
+.mer-fig.is-dark-fig { background: #23242a; }
+/* 手機／窄螢幕：全身圖時縮小舞台留白，人物顯示得更大 */
+@media (max-width: 759px) {
+  .mer-stage.is-dark-fig { padding: 1px; margin-top: 0.2rem; }
+}
+
 .mer-fig { position: relative; flex: none; width: 56%; aspect-ratio: 9 / 16; background: #fff; line-height: 0; }
 .mer-fig.is-swap { opacity: 0; }
 .mer-fig[data-z-fig] { transition: opacity 0.1s ease; }
