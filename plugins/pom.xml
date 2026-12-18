@@ -30,6 +30,7 @@
         <module>quote</module>
         <module>bbs</module>
         <module>calculator</module>
+        <module>openrct2</module>
     </modules>
 
     <properties>
