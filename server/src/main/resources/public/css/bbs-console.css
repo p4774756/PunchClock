@@ -360,19 +360,29 @@ body.console-page {
   background: #000;
 }
 
-.console-root .device-tier-active .device-head:hover,
 .console-root .device-tier-active .device-head:focus-visible,
-.console-root .device-tier-idle .device-head:hover,
 .console-root .device-tier-idle .device-head:focus-visible,
-.console-root .device-tier-offline .device-head:hover,
 .console-root .device-tier-offline .device-head:focus-visible {
   background: var(--bbs-teal);
   outline: 0;
 }
+/* 觸控裝置點過後 :hover 會黏住，手機上點了裝置不會整列變青綠；滑鼠移過反白只在有滑鼠的裝置生效 */
+@media (hover: hover) {
+  .console-root .device-tier-active .device-head:hover,
+  .console-root .device-tier-idle .device-head:hover,
+  .console-root .device-tier-offline .device-head:hover {
+    background: var(--bbs-teal);
+    outline: 0;
+  }
+}
 
-.console-root .device-head:hover *,
 .console-root .device-head:focus-visible * {
   color: #000;
+}
+@media (hover: hover) {
+  .console-root .device-head:hover * {
+    color: #000;
+  }
 }
 
 .console-root .device-body {
@@ -848,11 +858,17 @@ body.console-page {
 }
 
 /* 反白（青綠底）時其他文字變黑，圓點也跟著變黑以維持對比 */
-.console-root .device-head:hover .chip-conn-dot .dot,
 .console-root .device-head:focus-visible .chip-conn-dot .dot {
   background: #000;
   border-color: #000;
   box-shadow: none;
+}
+@media (hover: hover) {
+  .console-root .device-head:hover .chip-conn-dot .dot {
+    background: #000;
+    border-color: #000;
+    box-shadow: none;
+  }
 }
 
 /* #1964 鍵盤游標選到的裝置：標題列用 BBS 反白（青綠底黑字），與 hover／focus 相同以維持狀態文字對比 */
@@ -932,23 +948,36 @@ body.console-page {
 }
 /* 青綠反白（hover／focus／鍵盤游標）時，標題列所有文字被改成黑字；移除按鈕保留黑底，
    若跟著變黑字會看不見，所以改成黑框黑字、透明底，疊在青綠底上仍清楚 */
-.console-root .device-head:hover .device-head-right .btn,
 .console-root .device-head:focus-visible .device-head-right .btn,
 .console-root .device.is-key-cursor .device-head .device-head-right .btn {
   background: transparent;
   color: #000;
   border-color: #000;
 }
-.console-root .device-head:hover .device-head-right .btn:hover:not(:disabled),
-.console-root .device.is-key-cursor .device-head .device-head-right .btn:hover:not(:disabled) {
-  background: #000;
-  color: var(--bbs-yellow);
+@media (hover: hover) {
+  .console-root .device-head:hover .device-head-right .btn {
+    background: transparent;
+    color: #000;
+    border-color: #000;
+  }
 }
-.console-root .device-head:hover .device-remove-ask,
+@media (hover: hover) {
+  .console-root .device-head:hover .device-head-right .btn:hover:not(:disabled),
+  .console-root .device.is-key-cursor .device-head .device-head-right .btn:hover:not(:disabled) {
+    background: #000;
+    color: var(--bbs-yellow);
+  }
+}
 .console-root .device-head:focus-visible .device-remove-ask,
 .console-root .device.is-key-cursor .device-head .device-remove-ask {
   color: #000;
   font-weight: bold;
+}
+@media (hover: hover) {
+  .console-root .device-head:hover .device-remove-ask {
+    color: #000;
+    font-weight: bold;
+  }
 }
 
 /* ── 一般帳號自助改密碼 ── */
