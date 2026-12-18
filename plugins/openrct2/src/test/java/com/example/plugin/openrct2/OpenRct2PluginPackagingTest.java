@@ -52,7 +52,7 @@ public class OpenRct2PluginPackagingTest {
         assertEquals("OpenRCT2 管理器", d.name());
         assertEquals(plugin.displayName(), d.name());
         assertEquals("games", d.category().toString().toLowerCase());
-        assertEquals("1.0.0", d.version());
+        assertEquals("1.0.1", d.version());
         assertEquals("4.4.36", d.minCoreVersion());
         assertEquals(5, d.apiVersion());
         assertEquals("gamepad", plugin.navIconId());
