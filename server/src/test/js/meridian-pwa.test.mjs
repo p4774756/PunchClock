@@ -1141,7 +1141,7 @@ test('#1936 經絡頁鍵盤操作：↑↓ 反白、→/Enter 開啟、[/] 分�
   assert.ok(js.includes("scrollIntoView({ block: 'nearest' })"));
   assert.ok(js.includes("if (k === '/') { e.preventDefault(); searchEl.focus(); return; }"));
   assert.ok(js.includes("if (k === '[' || k === ']')"));
-  assert.ok(js.includes('leaveRulesToList();'));
+  assert.ok(js.includes('goHome();'), '規則頁是第 4 個分頁，←／Esc 回首頁');
   assert.ok(js.includes("e.key !== 'Enter' && e.key !== 'Escape' && e.key !== 'Esc'"));
   assert.ok(js.includes('if (isTyping(e.target) || isTyping(doc.activeElement) || overlayOpen()) return;'));
   // 既有行為保留
@@ -1184,9 +1184,9 @@ test('經絡規則頁：1.5 寸與 3 寸之間補上 2 寸兩種量法（三指�
 
 test('子午流注／經絡規則／穴位詳情：桌面底部各有按鍵導覽列，手機隱藏；子午流注 Space 走一圈／暫停、Enter 看此經穴位', () => {
   const html = read('meridian.html');
-  assert.match(html, /data-mer-keys-detail[^>]*><b>\[← \/ →\]<\/b> 上／下一個穴位 <b>\[Esc\]<\/b> 回清單/);
-  assert.match(html, /data-mer-keys-ziwu[^>]*><b>\[← \/ →\]<\/b> 切換時辰 <b>\[Space\]<\/b> 走一圈／暫停 <b>\[Enter\]<\/b> 看此經穴位 <b>\[1-4\]<\/b> 切分頁 <b>\[Esc\]<\/b> 回清單/);
-  assert.match(html, /data-mer-keys-rules[^>]*><b>\[← \/ Esc\]<\/b> 回清單 <b>\[1-4\]<\/b> 切分頁/);
+  assert.match(html, /data-mer-keys-detail[^>]*><b>\[← \/ →\]<\/b> 上／下一個穴位 .*?<b>\[Esc\]<\/b> 回清單/);
+  assert.match(html, /data-mer-keys-ziwu[^>]*><b>\[← \/ →\]<\/b> 切換時辰 <b>\[Space\]<\/b> 走一圈／暫停 <b>\[Enter\]<\/b> 看此經穴位 <b>\[1-4\]<\/b> 分頁 <b>\[Esc\]<\/b> 回清單/);
+  assert.match(html, /data-mer-keys-rules[^>]*><b>\[↑↓ \/ PgUp PgDn\]<\/b> 捲動 .*?<b>\[1-4\]<\/b> 分頁 <b>\[← \/ Esc\]<\/b> 回首頁/);
   const css = read('css/meridian-pwa.css');
   const desktop = css.slice(css.indexOf('@media (min-width: 760px) and (pointer: fine)'));
   assert.match(desktop, /\.mer-shell\[data-mode="ziwu"\] \[data-mer-keys-ziwu\]/);
@@ -1200,4 +1200,111 @@ test('子午流注／經絡規則／穴位詳情：桌面底部各有按鍵導�
   assert.match(z, /zOpenMeridian\(\);/);
   assert.match(z, /if \(e\.shiftKey \|\| focusedControl\(e\.target\)\) return;/);
   assert.match(js, /const focusedControl = /);
+});
+
+/* ───────── 經絡穴位頁統一分頁與快捷鍵（回首頁游標、1–4 共用分頁列、搜尋提示、詳情快捷鍵、規則頁捲動） ───────── */
+
+function sectionOf(html, startMark, endMark) {
+  const a = html.indexOf(startMark);
+  assert.ok(a >= 0, startMark);
+  const b = html.indexOf(endMark, a);
+  assert.ok(b > a, endMark);
+  return html.slice(a, b);
+}
+
+test('回首頁游標：從 /meridian 按 ← 或點「◀ 首頁」會記住 (J)，首頁 bbs-nav 讀一次就清掉', async () => {
+  const mer = await loadPublicModule('meridian-pwa.js');
+  const bbs = await loadPublicModule('bbs-nav.js');
+  assert.equal(mer.HOME_CURSOR_KEY, bbs.HOME_CURSOR_KEY);
+  const store = new Map();
+  const storage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+  const keys = ['d', 'c', 'j', 'm'];
+  assert.equal(bbs.takeHomeCursor(storage, keys), -1, '一般造訪首頁：沒有紀錄，維持預設 (D)');
+  mer.rememberHomeCursor(storage, 'j');
+  assert.equal(store.get(bbs.HOME_CURSOR_KEY), 'j');
+  assert.equal(bbs.takeHomeCursor(storage, keys), 2, '回到首頁停在 (J) 經絡穴位');
+  assert.equal(bbs.takeHomeCursor(storage, keys), -1, '只套用一次，之後重新整理回 (D)');
+  store.set(bbs.HOME_CURSOR_KEY, 'zz');
+  assert.equal(bbs.takeHomeCursor(storage, keys), -1);
+  assert.equal(bbs.takeHomeCursor(null, keys), -1);
+  mer.rememberHomeCursor(null, 'j');
+  const throwing = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() {} };
+  mer.rememberHomeCursor(throwing, 'j');
+  assert.equal(bbs.takeHomeCursor(throwing, keys), -1);
+
+  const js = read('js/meridian-pwa.js');
+  assert.ok(js.includes("rememberHomeCursor(store, 'j');"));
+  assert.match(js, /function goHome\(\) \{[\s\S]*?win\.location\.href = '\/';/);
+  assert.match(js, /homeLink\.addEventListener\('click', \(\) => \{[\s\S]*?rememberHomeCursor\(store, 'j'\);/);
+  assert.match(read('meridian.html'), /<a class="mer-home" href="\/" data-mer-home/);
+  assert.match(read('js/bbs-nav.js'), /const returned = takeHomeCursor\(/);
+  assert.match(read('index.html'), /<li class="bbs-item is-active" data-bbs-key="d">/, '首頁預設仍是 (D)');
+});
+
+test('1–4 共用頂部四分頁列：分頁列移到 main 最上方、在四個畫面之外，3／4 不再有「◀ 回清單」', () => {
+  const html = read('meridian.html');
+  const main = html.indexOf('<main class="mer-main">');
+  const tabs = html.indexOf('class="mer-mode" role="tablist"');
+  const list = html.indexOf('data-mer-list-view');
+  assert.ok(main < tabs && tabs < list, '分頁列在清單畫面之前、main 直屬');
+  const listSec = sectionOf(html, 'data-mer-list-view', '</section>');
+  assert.ok(!listSec.includes('role="tablist" aria-label="篩選方式"'), '分頁列不在清單畫面裡');
+  assert.equal((html.match(/role="tablist" aria-label="篩選方式"/g) || []).length, 1);
+  assert.doesNotMatch(html, /data-z-back|data-r-back/);
+  const ziwu = sectionOf(html, 'data-mer-ziwu-view', 'data-mer-rules-view');
+  const rules = html.slice(html.indexOf('data-mer-rules-view'), html.indexOf('</main>'));
+  assert.ok(!ziwu.includes('◀ 回清單') && !rules.includes('◀ 回清單'), '子午流注／經絡規則不再是「回清單」子頁');
+  assert.match(html, /data-mer-back>◀ 回清單</, '只有穴位詳情保留回清單');
+  const js = read('js/meridian-pwa.js');
+  assert.doesNotMatch(js, /data-z-back|data-r-back/);
+  assert.match(js, /function syncTabs\(\)/);
+  assert.match(js, /tabsEl\.hidden = mode === 'detail'/, '只有穴位詳情隱藏分頁列');
+  assert.match(js, /if \(listView\.hidden\) \{ switchTab\(mode\); return; \}/, '從 3／4 點 1、2 會切回清單');
+  assert.match(read('css/meridian-pwa.css'), /\.mer-main > \.mer-mode \{/);
+  // 底部 [1-4] 用詞統一為「分頁」
+  assert.doesNotMatch(html, /切分頁/);
+  for (const a of ['data-mer-keys ', 'data-mer-keys-ziwu', 'data-mer-keys-rules']) {
+    const i = html.indexOf(a === 'data-mer-keys ' ? 'data-mer-keys aria' : a);
+    assert.match(html.slice(i, html.indexOf('</span>', i)), /<b>\[1-4\]<\/b> 分頁/, a);
+  }
+  // 3 的 ← 仍切換時辰；4 的 ← 回首頁
+  assert.match(html, /data-mer-keys-ziwu[^>]*><b>\[← \/ →\]<\/b> 切換時辰/);
+  assert.match(js, /else if \(e\.key === 'ArrowLeft'\) player\.prev\(\);/);
+});
+
+test('搜尋框取得焦點時底部提示換成搜尋模式，離開後還原', () => {
+  const html = read('meridian.html');
+  assert.match(html, /<span class="mer-keys" data-mer-keys-search aria-hidden="true"><b>\[Enter \/ Esc\]<\/b> 離開搜尋<\/span>/);
+  const js = read('js/meridian-pwa.js');
+  assert.ok(js.includes("searchEl.addEventListener('focus', () => shell.setAttribute('data-search', 'on'));"));
+  assert.ok(js.includes("searchEl.addEventListener('blur', () => shell.removeAttribute('data-search'));"));
+  const css = read('css/meridian-pwa.css');
+  const desktop = css.slice(css.indexOf('@media (min-width: 760px) and (pointer: fine)'));
+  assert.match(desktop, /\.mer-shell\[data-mode="list"\]\[data-search="on"\] \[data-mer-keys\] \{ display: none; \}/);
+  assert.match(desktop, /\.mer-shell\[data-mode="list"\]\[data-search="on"\] \[data-mer-keys-search\] \{ display: inline; \}/);
+});
+
+test('穴位詳情快捷鍵：[ / ] 上一經／下一經、V 切換視角、F 開關經絡流光，輸入框／下拉選單中不觸發', () => {
+  const js = read('js/meridian-pwa.js');
+  const kd = js.slice(js.indexOf("doc.addEventListener('keydown'"));
+  const detail = kd.slice(kd.indexOf("if (e.key === 'ArrowRight') goTo(nextBtn"));
+  assert.match(detail, /e\.key === '\[' \|\| e\.key === '\]'\) \{ e\.preventDefault\(\); stepJump\(e\.key === '\]' \? 1 : -1\); \}/);
+  assert.match(detail, /e\.key === 'v' \|\| e\.key === 'V'\) \{ e\.preventDefault\(\); cycleDetailView\(\); \}/);
+  assert.match(detail, /\(e\.key === 'f' \|\| e\.key === 'F'\) && routeBtn && !routeBtn\.hidden\) \{ e\.preventDefault\(\); routeBtn\.click\(\); \}/);
+  // 詳情分支之前已擋掉輸入框
+  assert.ok(kd.indexOf('if (isTyping(e.target)) return;') < kd.indexOf("if (e.key === 'ArrowRight') goTo(nextBtn"));
+  assert.match(js, /function cycleDetailView\(\) \{[\s\S]*?viewsEl\.querySelectorAll\('\[data-view\]'\)/);
+  const html = read('meridian.html');
+  assert.ok(html.includes('<b>[[ / ]]</b> 上一經／下一經 <b>[V]</b> 切換視角 <b>[F]</b> 經絡流光 <b>[Esc]</b> 回清單'));
+});
+
+test('經絡規則頁捲動快捷鍵：↑↓、PgUp／PgDn、Space／Shift+Space、Home／End，且底部有捲動提示', () => {
+  const js = read('js/meridian-pwa.js');
+  const kd = js.slice(js.indexOf("doc.addEventListener('keydown'"));
+  const rules = kd.slice(kd.indexOf('if (onRules && rScroll)'), kd.indexOf('if (TAB_KEYS[k]'));
+  for (const k of ["'ArrowDown'", "'ArrowUp'", "'PageDown'", "'PageUp'", "'Home'", "'End'", "' '"]) assert.ok(rules.includes(k), k);
+  assert.match(rules, /e\.shiftKey/);
+  assert.match(rules, /rScroll\.scrollBy/);
+  assert.ok(rules.includes('rScroll.scrollTop = 0;') && rules.includes('rScroll.scrollTop = rScroll.scrollHeight;'));
+  assert.match(read('meridian.html'), /data-mer-keys-rules[^>]*><b>\[↑↓ \/ PgUp PgDn\]<\/b> 捲動/);
 });

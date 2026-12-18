@@ -17,6 +17,25 @@ export function findKeyIndex(keys, key) {
   return keys.indexOf(String(key).toLowerCase());
 }
 
+/** 與 meridian-pwa.js 的 HOME_CURSOR_KEY 相同。 */
+export const HOME_CURSOR_KEY = 'bbs-home-cursor';
+
+function safeSession(win) {
+  try { return win && win.sessionStorage; } catch (_e) { return null; }
+}
+
+/** 讀出並清除「回首頁後游標停在哪一項」；沒有或對不到就回 -1。 */
+export function takeHomeCursor(storage, keys) {
+  if (!storage) return -1;
+  let v = null;
+  try {
+    v = storage.getItem(HOME_CURSOR_KEY);
+    if (v != null) storage.removeItem(HOME_CURSOR_KEY);
+  } catch (_e) { return -1; }
+  if (!v) return -1;
+  return (keys || []).indexOf(String(v).toLowerCase());
+}
+
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 
 export function formatClock(date) {
@@ -44,6 +63,9 @@ export function mountBbsMenu(opts) {
   const keys = items.map((li) => String(li.getAttribute('data-bbs-key') || '').toLowerCase());
   const isModalOpen = o.isModalOpen || (() => !!topModal());
   let active = Math.max(0, items.findIndex((li) => li.classList.contains('is-active')));
+  // 從經絡穴位（← 或「◀ 首頁」）回到首頁時，游標停在 (J) 經絡穴位；一般造訪首頁仍停在 (D)
+  const returned = takeHomeCursor(o.storage !== undefined ? o.storage : safeSession(win), keys);
+  if (returned >= 0) active = returned;
 
   function controlOf(li) {
     return li.querySelector('.bbs-link');
