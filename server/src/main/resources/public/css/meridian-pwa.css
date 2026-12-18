@@ -107,6 +107,7 @@ button { font: inherit; }
   color: var(--m-yellow); font-size: 1.4rem; cursor: pointer;
 }
 
+.mer-main > .mer-mode { flex: none; margin: 0.45rem 0.6rem 0.35rem; }
 .mer-mode { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 0.45rem; border: 1px solid var(--m-line); }
 .mer-mode-btn { min-height: 38px; border: 0; background: #000; color: var(--m-fg); cursor: pointer; }
 .mer-mode-btn + .mer-mode-btn { border-left: 1px solid var(--m-line); }
@@ -468,6 +469,9 @@ button { font: inherit; }
 .mer-keys b { color: #0000aa; }
 @media (min-width: 760px) and (pointer: fine) {
   .mer-shell[data-mode="list"] [data-mer-keys] { display: inline; }
+  /* 搜尋框有焦點時，清單提示換成搜尋模式提示 */
+  .mer-shell[data-mode="list"][data-search="on"] [data-mer-keys] { display: none; }
+  .mer-shell[data-mode="list"][data-search="on"] [data-mer-keys-search] { display: inline; }
   /* 詳情、子午流注、經絡規則也顯示各自的按鍵導覽（手機／窄螢幕仍隱藏） */
   .mer-shell[data-mode="detail"] [data-mer-keys-detail],
   .mer-shell[data-mode="ziwu"] [data-mer-keys-ziwu],

@@ -841,6 +841,12 @@ export function cycleChipKey(keys, current, delta) {
 /** #1936 1–4 對應上方四個分頁。 */
 export const TAB_KEYS = { 1: 'meridian', 2: 'region', 3: 'ziwu', 4: 'rules' };
 
+/** 回首頁時讓首頁 BBS 選單游標停在 (J) 經絡穴位：離開 /meridian 前寫入，首頁 bbs-nav.js 讀一次就清掉。 */
+export const HOME_CURSOR_KEY = 'bbs-home-cursor';
+export function rememberHomeCursor(storage, key) {
+  try { if (storage) storage.setItem(HOME_CURSOR_KEY, key); } catch (e) { /* 無痕模式或被封鎖 */ }
+}
+
 /* ───────────── 以下是畫面（瀏覽器才跑） ───────────── */
 
 function mount(doc, win) {
@@ -962,11 +968,7 @@ function mount(doc, win) {
     const all = [{ id: '', label: '全部' }].concat(items);
     chipsEl.innerHTML = all.map((c) => '<button type="button" class="mer-chip' + (c.id === state.key ? ' is-on' : '')
       + '" data-key="' + esc(c.id) + '" aria-pressed="' + (c.id === state.key) + '">' + esc(c.label) + '</button>').join('');
-    doc.querySelectorAll('[data-mer-mode]').forEach((b) => {
-      const on = b.getAttribute('data-mer-mode') === state.mode;
-      b.classList.toggle('is-on', on);
-      b.setAttribute('aria-selected', String(on));
-    });
+    syncTabs();
   }
 
   function renderList() {
@@ -1604,7 +1606,6 @@ function mount(doc, win) {
   $('[data-z-now]').addEventListener('click', () => { zRefreshNow(); player.goto(z.nowIdx); });
   doc.querySelectorAll('[data-z-speed]').forEach((b) => b.addEventListener('click', () => player.setSpeed(Number(b.getAttribute('data-z-speed')))));
   $('[data-z-go]').addEventListener('click', zOpenMeridian);
-  $('[data-z-back]').addEventListener('click', leaveDetail);
   $('[data-mer-ziwu-open]').addEventListener('click', () => {
     state.fromList = true;
     win.location.hash = '#/ziwu';
@@ -1618,6 +1619,29 @@ function mount(doc, win) {
 
   function setMode(mode) {
     shell.setAttribute('data-mode', mode);
+    syncTabs();
+  }
+
+  /** 1–4 共用頂部四分頁列：依目前畫面（清單依經絡／依部位、子午流注、經絡規則）移動黃色亮條；穴位詳情是子頁，分頁列隱藏。 */
+  const tabsEl = $('[data-mer-tabs]') || $('.mer-mode');
+  function syncTabs() {
+    const mode = shell.getAttribute('data-mode');
+    const cur = mode === 'ziwu' ? 'ziwu' : mode === 'rules' ? 'rules' : state.mode;
+    if (tabsEl) tabsEl.hidden = mode === 'detail';
+    doc.querySelectorAll('.mer-mode [role="tab"]').forEach((b) => {
+      const id = b.hasAttribute('data-mer-ziwu-open') ? 'ziwu' : b.hasAttribute('data-mer-rules-open') ? 'rules' : b.getAttribute('data-mer-mode');
+      const on = mode !== 'detail' && id === cur;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+  }
+
+  /** 回首頁前記下首頁游標要停在 (J)。 */
+  function goHome() {
+    let store = null;
+    try { store = win.sessionStorage; } catch (e) { /* 略過 */ }
+    rememberHomeCursor(store, 'j');
+    win.location.href = '/';
   }
 
   /* ── #1863 經絡規則頁 ── */
@@ -1705,16 +1729,6 @@ function mount(doc, win) {
     route();
   }
 
-  /** #1863 經絡規則頁的「回清單」：回到原本的穴位清單（有上一頁紀錄就退回去，否則直接切回清單）。 */
-  function leaveRulesToList() {
-    if (state.rulesFromList && win.history.length > 1) {
-      win.history.back();
-    } else {
-      win.history.replaceState(null, '', win.location.pathname + win.location.search);
-      route();
-    }
-  }
-
   function leaveDetail() {
     if (state.fromList && win.history.length > 1) {
       win.history.back();
@@ -1751,6 +1765,7 @@ function mount(doc, win) {
   });
   doc.querySelectorAll('[data-mer-mode]').forEach((b) => b.addEventListener('click', () => {
     const mode = b.getAttribute('data-mer-mode');
+    if (listView.hidden) { switchTab(mode); return; } // 從子午流注／經絡規則點回 1、2
     if (mode === state.mode) return;
     state.mode = mode;
     state.key = '';
@@ -1772,6 +1787,17 @@ function mount(doc, win) {
     searchEl.blur();
   });
   clearEl.addEventListener('click', () => { searchEl.value = ''; state.query = ''; renderList(); searchEl.focus(); });
+  // 搜尋框取得焦點時，底部按鍵提示改成搜尋模式；離開後還原
+  searchEl.addEventListener('focus', () => shell.setAttribute('data-search', 'on'));
+  searchEl.addEventListener('blur', () => shell.removeAttribute('data-search'));
+
+  // 「◀ 首頁」連結回首頁時也記住游標
+  const homeLink = $('[data-mer-home]');
+  if (homeLink) homeLink.addEventListener('click', () => {
+    let store = null;
+    try { store = win.sessionStorage; } catch (e) { /* 略過 */ }
+    rememberHomeCursor(store, 'j');
+  });
 
   $('[data-mer-back]').addEventListener('click', leaveToList);
   if (backZiBtn) backZiBtn.addEventListener('click', leaveDetail); // history.back() 回到 #/ziwu/經絡
@@ -1827,11 +1853,27 @@ function mount(doc, win) {
       if (isTyping(e.target) || isTyping(doc.activeElement) || overlayOpen()) return;
       const k = e.key;
       if (onRules && (k === 'ArrowLeft' || k === 'Left' || k === 'Escape' || k === 'Esc')) {
-        // #1936 規則頁按 ←／Esc 回穴位清單（不離開 /meridian）
+        // 經絡規則是第 4 個分頁：←／Esc 與清單一樣回首頁
         if (e.shiftKey) return;
         e.preventDefault();
-        leaveRulesToList();
+        goHome();
         return;
+      }
+      if (onRules && rScroll) {
+        const page = Math.max(40, Math.round(rScroll.clientHeight * 0.9));
+        const behavior = reduceMotion() ? 'auto' : 'smooth';
+        let handled = true;
+        if (k === 'ArrowDown' || k === 'Down') rScroll.scrollBy({ top: 48, behavior });
+        else if (k === 'ArrowUp' || k === 'Up') rScroll.scrollBy({ top: -48, behavior });
+        else if (k === 'PageDown' || ((k === ' ' || k === 'Spacebar' || k === 'Space') && !e.shiftKey)) {
+          if ((k === ' ' || k === 'Spacebar' || k === 'Space') && focusedControl(e.target)) return;
+          rScroll.scrollBy({ top: page, behavior });
+        } else if (k === 'PageUp' || ((k === ' ' || k === 'Spacebar' || k === 'Space') && e.shiftKey)) {
+          rScroll.scrollBy({ top: -page, behavior });
+        } else if (k === 'Home') rScroll.scrollTop = 0;
+        else if (k === 'End') rScroll.scrollTop = rScroll.scrollHeight;
+        else handled = false;
+        if (handled) { e.preventDefault(); return; }
       }
       if (TAB_KEYS[k] && !e.shiftKey && (onList || onRules)) {
         e.preventDefault();
@@ -1856,7 +1898,7 @@ function mount(doc, win) {
       if (k !== 'ArrowLeft' && k !== 'Left') return;
       if (e.shiftKey) return;
       e.preventDefault();
-      win.location.href = '/';
+      goHome();
       return;
     }
     if (isTyping(e.target)) return;
@@ -1883,14 +1925,23 @@ function mount(doc, win) {
     if (e.key === 'ArrowRight') goTo(nextBtn.getAttribute('data-code'));
     else if (e.key === 'ArrowLeft') goTo(prevBtn.getAttribute('data-code'));
     else if (e.key === 'Escape') leaveDetail();
+    else if (e.key === '[' || e.key === ']') { e.preventDefault(); stepJump(e.key === ']' ? 1 : -1); }
+    else if (e.key === 'v' || e.key === 'V') { e.preventDefault(); cycleDetailView(); }
+    else if ((e.key === 'f' || e.key === 'F') && routeBtn && !routeBtn.hidden) { e.preventDefault(); routeBtn.click(); }
   });
+
+  /** 穴位詳情按 V：輪流切換目前可選的人體圖視角。 */
+  function cycleDetailView() {
+    const btns = Array.from(viewsEl.querySelectorAll('[data-view]'));
+    if (btns.length < 2) return;
+    const i = btns.findIndex((b) => b.classList.contains('is-on'));
+    btns[(i + 1) % btns.length].click();
+  }
   const rulesOpen = $('[data-mer-rules-open]');
   if (rulesOpen) rulesOpen.addEventListener('click', () => {
     state.rulesFromList = true;
     win.location.hash = '#/rules';
   });
-  const rBack = $('[data-r-back]');
-  if (rBack) rBack.addEventListener('click', leaveRulesToList);
   if (rView) rView.addEventListener('click', (e) => {
     const b = e.target.closest('[data-mer-link]');
     if (b) openMeridianList(b.getAttribute('data-mer-link'));

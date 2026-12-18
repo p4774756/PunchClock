@@ -26,6 +26,12 @@
     </header>
 
     <main class="mer-main">
+      <div class="mer-mode" role="tablist" aria-label="篩選方式">
+        <button type="button" role="tab" class="mer-mode-btn is-on" data-mer-mode="meridian" aria-selected="true">依經絡</button>
+        <button type="button" role="tab" class="mer-mode-btn" data-mer-mode="region" aria-selected="false">依部位</button>
+        <button type="button" role="tab" class="mer-mode-btn" data-mer-ziwu-open aria-selected="false" title="十二時辰、十二經脈氣血循行，在全身圖上走一圈">子午流注</button>
+        <button type="button" role="tab" class="mer-mode-btn" data-mer-rules-open aria-selected="false" title="十二經絡的名稱規則、表裡配對、走向口訣與手指量寸法">經絡規則</button>
+      </div>
       <section class="mer-list-view" data-mer-list-view>
         <div class="mer-tools">
           <label class="mer-search">
@@ -34,12 +40,6 @@
                    placeholder="穴名、代碼、經絡、症狀，如：合谷、LI4、頭痛">
             <button type="button" class="mer-clear" data-mer-clear aria-label="清除搜尋" hidden>×</button>
           </label>
-          <div class="mer-mode" role="tablist" aria-label="篩選方式">
-            <button type="button" role="tab" class="mer-mode-btn is-on" data-mer-mode="meridian" aria-selected="true">依經絡</button>
-            <button type="button" role="tab" class="mer-mode-btn" data-mer-mode="region" aria-selected="false">依部位</button>
-            <button type="button" role="tab" class="mer-mode-btn" data-mer-ziwu-open aria-selected="false" title="十二時辰、十二經脈氣血循行，在全身圖上走一圈">子午流注</button>
-            <button type="button" role="tab" class="mer-mode-btn" data-mer-rules-open aria-selected="false" title="十二經絡的名稱規則、表裡配對、走向口訣與手指量寸法">經絡規則</button>
-          </div>
           <nav class="mer-chips" data-mer-chips aria-label="篩選"></nav>
         </div>
         <div class="mer-list-scroll" data-mer-list-scroll>
@@ -88,10 +88,6 @@
       </section>
 
       <section class="mer-ziwu-view" data-mer-ziwu-view hidden>
-        <div class="mer-detail-bar">
-          <button type="button" class="mer-back" data-z-back>◀ 回清單</button>
-          <strong class="mer-z-title">子午流注・走一圈</strong>
-        </div>
         <div class="mer-z-body">
           <article class="mer-z-card" aria-live="polite">
             <p class="mer-z-l1"><span class="mer-z-time" data-z="time"></span><span class="mer-z-nowtag" data-z="nowtag" hidden>● 現在</span></p>
@@ -124,10 +120,6 @@
       </section>
 
       <section class="mer-rules-view" data-mer-rules-view hidden>
-        <div class="mer-detail-bar">
-          <button type="button" class="mer-back" data-r-back>◀ 回清單</button>
-          <strong class="mer-z-title">經絡規則</strong>
-        </div>
         <div class="mer-r-scroll" data-r-scroll>
           <article class="mer-r-sec">
             <h2 class="mer-r-h">一、名稱拆解</h2>
@@ -269,9 +261,10 @@
       <span class="mer-offline" data-mer-offline></span>
       <button type="button" class="mer-install" data-mer-install hidden>[加到主畫面]</button>
       <span class="mer-keys" data-mer-keys aria-hidden="true"><b>[↑↓]</b> 選穴 <b>[→/Enter]</b> 檢視 <b>[1-4]</b> 分頁 <b>[[/]]</b> 分類 <b>[/]</b> 搜尋 <b>[←]</b> 回首頁</span>
-      <span class="mer-keys" data-mer-keys-detail aria-hidden="true"><b>[← / →]</b> 上／下一個穴位 <b>[Esc]</b> 回清單</span>
-      <span class="mer-keys" data-mer-keys-ziwu aria-hidden="true"><b>[← / →]</b> 切換時辰 <b>[Space]</b> 走一圈／暫停 <b>[Enter]</b> 看此經穴位 <b>[1-4]</b> 切分頁 <b>[Esc]</b> 回清單</span>
-      <span class="mer-keys" data-mer-keys-rules aria-hidden="true"><b>[← / Esc]</b> 回清單 <b>[1-4]</b> 切分頁</span>
+      <span class="mer-keys" data-mer-keys-search aria-hidden="true"><b>[Enter / Esc]</b> 離開搜尋</span>
+      <span class="mer-keys" data-mer-keys-detail aria-hidden="true"><b>[← / →]</b> 上／下一個穴位 <b>[[ / ]]</b> 上一經／下一經 <b>[V]</b> 切換視角 <b>[F]</b> 經絡流光 <b>[Esc]</b> 回清單</span>
+      <span class="mer-keys" data-mer-keys-ziwu aria-hidden="true"><b>[← / →]</b> 切換時辰 <b>[Space]</b> 走一圈／暫停 <b>[Enter]</b> 看此經穴位 <b>[1-4]</b> 分頁 <b>[Esc]</b> 回清單</span>
+      <span class="mer-keys" data-mer-keys-rules aria-hidden="true"><b>[↑↓ / PgUp PgDn]</b> 捲動 <b>[Home / End]</b> 最上／最下 <b>[1-4]</b> 分頁 <b>[← / Esc]</b> 回首頁</span>
       <span class="mer-note">僅供學習參考，身體不適請就醫</span>
     </footer>
   </div>
