@@ -838,8 +838,45 @@ export function cycleChipKey(keys, current, delta) {
   return list[wrapCursor(i < 0 ? 0 : i, delta, list.length)];
 }
 
-/** #1936 1–4 對應上方四個分頁。 */
-export const TAB_KEYS = { 1: 'meridian', 2: 'region', 3: 'ziwu', 4: 'rules' };
+/** 1–3 對應上方三個分頁：穴位、子午流注、經絡規則（原本的「依經絡」「依部位」合併成「穴位」）。 */
+export const TAB_KEYS = { 1: 'points', 2: 'ziwu', 3: 'rules' };
+
+/** 穴位分頁的篩選方式：依經絡／依部位。 */
+export const FILTER_MODES = ['meridian', 'region'];
+export const FILTER_MODE_LABEL = { meridian: '依經絡', region: '依部位' };
+
+/** 切換篩選方式：依經絡 ↔ 依部位。 */
+export function otherFilterMode(mode) {
+  return mode === 'region' ? 'meridian' : 'region';
+}
+
+/**
+ * 舊網址相容：合併前「依經絡」「依部位」各自是一個分頁，舊書籤可能帶 #/region、#/parts、#/body、#/meridian，
+ * 或 ?tab=／?mode=／?view= 參數。回傳 'meridian'／'region'（要落在穴位分頁的哪種篩選），不是舊分頁網址回傳 null。
+ */
+export function legacyTabMode(hash, search) {
+  const alias = (v) => {
+    const k = String(v || '').trim().toLowerCase().replace(/^[?#/]+/, '');
+    if (['region', 'regions', 'parts', 'part', 'body', '依部位'].indexOf(k) !== -1) return 'region';
+    if (['meridian', 'meridians', 'points', 'point', '穴位', '依經絡'].indexOf(k) !== -1) return 'meridian';
+    return null;
+  };
+  const h = parseHash(hash);
+  const byHash = h ? alias(h) : null;
+  if (byHash) return byHash;
+  const q = String(search || '').replace(/^\?/, '');
+  for (const pair of q.split('&')) {
+    if (!pair) continue;
+    const i = pair.indexOf('=');
+    const name = (i < 0 ? pair : pair.slice(0, i)).toLowerCase();
+    if (['tab', 'mode', 'view'].indexOf(name) === -1) continue;
+    let val = i < 0 ? '' : pair.slice(i + 1);
+    try { val = decodeURIComponent(val); } catch (e) { /* 保持原樣 */ }
+    const m = alias(val);
+    if (m) return m;
+  }
+  return null;
+}
 
 /** 回首頁時讓首頁 BBS 選單游標停在 (J) 經絡穴位：離開 /meridian 前寫入，首頁 bbs-nav.js 讀一次就清掉。 */
 export const HOME_CURSOR_KEY = 'bbs-home-cursor';
@@ -862,6 +899,8 @@ function mount(doc, win) {
   const searchEl = $('[data-mer-search]');
   const clearEl = $('[data-mer-clear]');
   const chipsEl = $('[data-mer-chips]');
+  const filterToggle = $('[data-mer-filter-toggle]');
+  const filterLabel = $('[data-mer-filter-label]');
   const offlineEl = $('[data-mer-offline]');
   const installEl = $('[data-mer-install]');
   const posEl = $('[data-mer-pos]');
@@ -966,6 +1005,8 @@ function mount(doc, win) {
       ? (d.regions || []).map((r) => ({ id: r.id, label: r.name }))
       : (d.meridians || []).map((m) => ({ id: m.id, label: m.name }));
     const all = [{ id: '', label: '全部' }].concat(items);
+    if (filterLabel) filterLabel.textContent = FILTER_MODE_LABEL[state.mode] || FILTER_MODE_LABEL.meridian;
+    if (filterToggle) filterToggle.setAttribute('data-filter-mode', state.mode);
     chipsEl.innerHTML = all.map((c) => '<button type="button" class="mer-chip' + (c.id === state.key ? ' is-on' : '')
       + '" data-key="' + esc(c.id) + '" aria-pressed="' + (c.id === state.key) + '">' + esc(c.label) + '</button>').join('');
     syncTabs();
@@ -1029,7 +1070,7 @@ function mount(doc, win) {
     state.cursor = i;
   }
 
-  /** #1936 切換上方分頁：meridian／region 回清單，ziwu／rules 開對應頁。 */
+  /** 切換上方分頁：points（穴位）回清單並保留目前的依經絡／依部位篩選，ziwu／rules 開對應頁。 */
   function switchTab(tab) {
     if (tab === 'ziwu') {
       if (!zView.hidden) return;
@@ -1044,12 +1085,8 @@ function mount(doc, win) {
       return;
     }
     const onList = !listView.hidden;
-    if (!onList || state.mode !== tab) {
-      if (state.mode !== tab) {
-        state.mode = tab;
-        state.key = '';
-        state.listTop = 0;
-      }
+    if (!onList) {
+      // 從子午流注／經絡規則回到穴位清單：重畫分類與清單，右上計數從「經絡規則」等字樣還原成穴數
       renderChips();
       renderList();
     }
@@ -1060,6 +1097,29 @@ function mount(doc, win) {
       listScroll.scrollTop = state.listTop || 0;
       paintCursor(state.cursorOn);
     }
+  }
+
+  /** 單排篩選列左邊的切換鍵／M：依經絡 ↔ 依部位，切換後回到「全部」並從清單頂端顯示。 */
+  function toggleFilterMode() {
+    state.mode = otherFilterMode(state.mode);
+    state.key = '';
+    state.listTop = 0;
+    renderChips();
+    renderList();
+    listScroll.scrollTop = 0;
+    if (chipsEl) chipsEl.scrollLeft = 0;
+  }
+
+  /** 舊分頁網址：改成穴位分頁的對應篩選方式，並把網址整理成 /meridian。 */
+  function applyLegacyTab() {
+    const legacy = legacyTabMode(win.location.hash, win.location.search);
+    if (!legacy) return;
+    state.mode = legacy;
+    state.key = '';
+    state.listTop = 0;
+    renderChips();
+    renderList();
+    win.history.replaceState(null, '', win.location.pathname);
   }
 
   function cycleChip(delta) {
@@ -1622,14 +1682,14 @@ function mount(doc, win) {
     syncTabs();
   }
 
-  /** 1–4 共用頂部四分頁列：依目前畫面（清單依經絡／依部位、子午流注、經絡規則）移動黃色亮條；穴位詳情是子頁，分頁列隱藏。 */
+  /** 1–3 共用頂部三分頁列：依目前畫面（穴位清單、子午流注、經絡規則）移動黃色亮條；穴位詳情是子頁，分頁列隱藏。 */
   const tabsEl = $('[data-mer-tabs]') || $('.mer-mode');
   function syncTabs() {
     const mode = shell.getAttribute('data-mode');
-    const cur = mode === 'ziwu' ? 'ziwu' : mode === 'rules' ? 'rules' : state.mode;
+    const cur = mode === 'ziwu' ? 'ziwu' : mode === 'rules' ? 'rules' : 'points';
     if (tabsEl) tabsEl.hidden = mode === 'detail';
     doc.querySelectorAll('.mer-mode [role="tab"]').forEach((b) => {
-      const id = b.hasAttribute('data-mer-ziwu-open') ? 'ziwu' : b.hasAttribute('data-mer-rules-open') ? 'rules' : b.getAttribute('data-mer-mode');
+      const id = b.hasAttribute('data-mer-ziwu-open') ? 'ziwu' : b.hasAttribute('data-mer-rules-open') ? 'rules' : 'points';
       const on = mode !== 'detail' && id === cur;
       b.classList.toggle('is-on', on);
       b.setAttribute('aria-selected', String(on));
@@ -1672,6 +1732,7 @@ function mount(doc, win) {
 
   function route() {
     if (!state.data) return;
+    applyLegacyTab();
     if (isRulesHash(win.location.hash)) {
       if (listView.hidden === false) state.listTop = listScroll.scrollTop;
       if (!zView.hidden) leaveZiwu();
@@ -1764,14 +1825,9 @@ function mount(doc, win) {
     listScroll.scrollTop = 0;
   });
   doc.querySelectorAll('[data-mer-mode]').forEach((b) => b.addEventListener('click', () => {
-    const mode = b.getAttribute('data-mer-mode');
-    if (listView.hidden) { switchTab(mode); return; } // 從子午流注／經絡規則點回 1、2
-    if (mode === state.mode) return;
-    state.mode = mode;
-    state.key = '';
-    renderChips();
-    renderList();
+    if (listView.hidden) switchTab('points'); // 從子午流注／經絡規則點回 1 穴位
   }));
+  if (filterToggle) filterToggle.addEventListener('click', toggleFilterMode);
   let t = 0;
   searchEl.addEventListener('input', () => {
     win.clearTimeout(t);
@@ -1853,7 +1909,7 @@ function mount(doc, win) {
       if (isTyping(e.target) || isTyping(doc.activeElement) || overlayOpen()) return;
       const k = e.key;
       if (onRules && (k === 'ArrowLeft' || k === 'Left' || k === 'Escape' || k === 'Esc')) {
-        // 經絡規則是第 4 個分頁：←／Esc 與清單一樣回首頁
+        // 經絡規則是第 3 個分頁：←／Esc 與清單一樣回首頁
         if (e.shiftKey) return;
         e.preventDefault();
         goHome();
@@ -1893,6 +1949,7 @@ function mount(doc, win) {
         return;
       }
       if (k === '[' || k === ']') { e.preventDefault(); cycleChip(k === ']' ? 1 : -1); return; }
+      if ((k === 'm' || k === 'M') && !e.shiftKey) { e.preventDefault(); toggleFilterMode(); return; }
       if (k === '/') { e.preventDefault(); searchEl.focus(); return; }
       // #1932 穴位清單頁按 ← 回首頁；規則頁、輸入框裡與浮層開著時不動作
       if (k !== 'ArrowLeft' && k !== 'Left') return;
@@ -1903,7 +1960,7 @@ function mount(doc, win) {
     }
     if (isTyping(e.target)) return;
     if (!zView.hidden) {
-      if (TAB_KEYS[e.key] && e.key !== '3') { e.preventDefault(); switchTab(TAB_KEYS[e.key]); return; }
+      if (TAB_KEYS[e.key] && e.key !== '2') { e.preventDefault(); switchTab(TAB_KEYS[e.key]); return; }
       // 子午流注：Space 走一圈／暫停、Enter 看此經穴位；焦點在按鈕／連結上時保留原本行為，避免重複觸發
       if (e.key === ' ' || e.key === 'Spacebar' || e.key === 'Space') {
         if (e.shiftKey || focusedControl(e.target)) return;

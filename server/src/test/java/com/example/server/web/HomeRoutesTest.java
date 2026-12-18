@@ -93,6 +93,12 @@ public class HomeRoutesTest {
         assertFalse(html.contains("打卡"));
         assertTrue("#1813 固定的上一個／下一個與狀態列", html.contains("data-mer-pager") && html.contains("class=\"mer-foot\""));
         assertTrue("#1813 常駐的人體圖與路線層", html.contains("data-mer-img") && html.contains("data-mer-svg"));
+        // 「依經絡」「依部位」合併成單一「穴位」分頁：上方三分頁，篩選列左邊放依經絡／依部位切換鍵
+        assertTrue("穴位分頁", html.contains("data-mer-mode=\"points\" aria-selected=\"true\">穴位</button>"));
+        assertFalse(html.contains("data-mer-mode=\"region\""));
+        assertTrue("單排篩選列的切換鍵", html.contains("data-mer-filter-toggle"));
+        assertTrue(html.contains("<b>[1-3]</b> 分頁"));
+        assertFalse(html.contains("[1-4]"));
         for (String alias : new String[] {"/meridians", "/acupoints", "/meridian.html"}) {
             HttpResponse<String> r = get(alias);
             assertEquals(alias, 302, r.statusCode());
@@ -114,7 +120,7 @@ public class HomeRoutesTest {
         assertTrue(sw.headers().firstValue("content-type").orElse("").contains("javascript"));
         assertFalse(sw.body().contains("{{"));
         assertTrue(sw.body().contains("/meridian-data/acupoints.json"));
-        assertTrue("#1845 快取升版", sw.body().contains("meridian-v25-"));
+        assertTrue("#1845 快取升版", sw.body().contains("meridian-v26-"));
 
         for (String icon : new String[] {"/meridian-icon-192.png", "/meridian-icon-512.png",
                 "/meridian-icon-maskable-512.png", "/meridian-apple-touch-icon.png"}) {
