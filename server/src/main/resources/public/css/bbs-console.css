@@ -877,3 +877,44 @@ body.console-page {
   border-color: #000;
   box-shadow: none;
 }
+
+/* #1970 管理員「移除裝置」與行內兩段確認；第二欄原本固定 3rem 只夠「移除」，改成依內容寬度 */
+.console-root .device-head-right {
+  grid-template-columns: auto auto;
+}
+.console-root .device-remove-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  justify-content: flex-end;
+}
+.console-root .device-remove-ask {
+  color: var(--bbs-yellow);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.console-root .device-remove-btn {
+  white-space: nowrap;
+}
+/* 青綠反白（hover／focus／鍵盤游標）時，標題列所有文字被改成黑字；移除按鈕保留黑底，
+   若跟著變黑字會看不見，所以改成黑框黑字、透明底，疊在青綠底上仍清楚 */
+.console-root .device-head:hover .device-head-right .btn,
+.console-root .device-head:focus-visible .device-head-right .btn,
+.console-root .device.is-key-cursor .device-head .device-head-right .btn {
+  background: transparent;
+  color: #000;
+  border-color: #000;
+}
+.console-root .device-head:hover .device-head-right .btn:hover:not(:disabled),
+.console-root .device.is-key-cursor .device-head .device-head-right .btn:hover:not(:disabled) {
+  background: #000;
+  color: var(--bbs-yellow);
+}
+.console-root .device-head:hover .device-remove-ask,
+.console-root .device-head:focus-visible .device-remove-ask,
+.console-root .device.is-key-cursor .device-head .device-remove-ask {
+  color: #000;
+  font-weight: bold;
+}
