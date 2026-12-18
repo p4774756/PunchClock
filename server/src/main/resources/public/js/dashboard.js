@@ -5,6 +5,7 @@
 import { formatDeviceLogHtml } from './device-log-format.js';
 import { visibleDevices, otherAccountDeviceCount, ownerBadgeText } from './device-visibility.js';
 import { wireConsoleKeys } from './console-keys.js';
+import { buildDeviceRemoveHtml } from './device-remove.js';
     function punchclockAdminHeaders() {
       var token = window.PUNCHCLOCK_CSRF;
       return token ? { 'X-Csrf-Token': token } : {};
@@ -946,9 +947,13 @@ import { wireConsoleKeys } from './console-keys.js';
 
         const tasksInnerHtml = buildTaskListInnerHtml(c, isConnected);
 
-        const deleteBtnHtml = isConnected ? '' : (
-          '<button class="btn btn-ghost-danger" onclick="deleteClient(\'' + c.clientId + '\')" title="移除離線設備紀錄">移除</button>'
-        );
+        // #1970 管理員：任何裝置（含仍在線）都能直接移除；一般帳號維持只在離線時顯示「移除」
+        const deleteBtnHtml = buildDeviceRemoveHtml({
+          clientId: c.clientId,
+          isConnected,
+          isAdmin: isConsoleAdmin(),
+          confirming: removeConfirmClientId === c.clientId
+        });
         const cancelAllBtnHtml = buildCancelAllButtonHtml(c.clientId, isConnected, tasks);
         const expanded = !isCollapsed;
         const bodyClass = isCollapsed ? 'collapsed' : '';
@@ -1026,6 +1031,64 @@ import { wireConsoleKeys } from './console-keys.js';
       const box = document.getElementById('log-' + clientId);
       if (box) {
         box.innerHTML = escapeHtml(lastLogFingerprints[clientId]);
+      }
+    }
+
+    /** #1970 管理員行內兩段確認中的裝置 ID。 */
+    let removeConfirmClientId = null;
+
+    function setRemoveConfirm(clientId) {
+      removeConfirmClientId = clientId;
+      renderClients();
+    }
+
+    function bindDeviceRemoveButtons() {
+      const container = document.getElementById('clientContainer');
+      if (!container || container.getAttribute('data-remove-bound') === 'yes') return;
+      container.setAttribute('data-remove-bound', 'yes');
+      container.addEventListener('click', (ev) => {
+        const btn = ev.target.closest('[data-device-remove]');
+        if (!btn || !container.contains(btn)) return;
+        ev.stopPropagation();
+        const action = btn.getAttribute('data-device-remove');
+        const clientId = btn.getAttribute('data-client-id');
+        if (!clientId) return;
+        if (action === 'ask') {
+          setRemoveConfirm(clientId);
+          const next = container.querySelector('[data-device-remove="confirm"]');
+          if (next) next.focus();
+        } else if (action === 'cancel') {
+          setRemoveConfirm(null);
+        } else if (action === 'confirm') {
+          removeConfirmClientId = null;
+          removeDeviceNow(clientId);
+        } else if (action === 'offline') {
+          deleteClient(clientId);
+        }
+      });
+      // 按鈕上按 Enter／空白只觸發按鈕本身，不要讓標題列跟著展開／收合
+      container.addEventListener('keydown', (ev) => {
+        if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.closest('[data-device-remove]')) {
+          ev.stopPropagation();
+        }
+      });
+    }
+
+    async function removeDeviceNow(clientId) {
+      try {
+        const res = await fetch('/api/clients/' + encodeURIComponent(clientId), { method: 'DELETE', headers: punchclockAdminHeaders() });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+          alert(data.message || '移除失敗');
+          return;
+        }
+        // 先從畫面上拿掉，再立刻重新抓清單，不必等下一次推播
+        applyClientSnapshot(allClientData.filter((c) => c && c.clientId !== clientId), true);
+        expandedClients.delete(clientId);
+        await fetchStatus();
+      } catch (err) {
+        console.error(err);
+        alert('移除失敗');
       }
     }
 
@@ -1306,6 +1369,8 @@ import { wireConsoleKeys } from './console-keys.js';
         toggleCollapse(clientId);
       });
       container.addEventListener('keydown', (ev) => {
+        // #1970 標題列上的移除按鈕自己處理 Enter／空白
+        if (ev.target.closest && ev.target.closest('.device-head-right button')) return;
         const head = ev.target.closest('.device-head');
         if (!head || !shouldToggleKey(ev.key)) return;
         ev.preventDefault();
@@ -1409,6 +1474,7 @@ import { wireConsoleKeys } from './console-keys.js';
     bindDashTabs();
     bindShowAllToggle();
     bindClientContainerFold();
+    bindDeviceRemoveButtons();
     // #1964 BBS 鍵盤操控：↑↓ 選裝置、Enter/→ 展開收合、1–4 切分頁
     wireConsoleKeys({
       isAuthenticated: isConsoleAuthenticated,
