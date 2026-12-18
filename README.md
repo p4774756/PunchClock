@@ -141,7 +141,7 @@ java -jar client/target/SysHelper.jar
 
 ### 外掛（#1361）
 
-身分證產生器、PDF 標籤、JSON/SQL 格式化、Git 快捷與 Patch、定時工作、好友與傳檔、行情、BBS 終端機、計算機 這些分頁都是獨立的外掛 jar，放在 `~/.punchclock/plugins/`。經絡穴位不在桌面端，改由網站的 `/meridian` 提供。
+身分證產生器、PDF 標籤、Git 快捷與 Patch、定時工作、好友與傳檔、行情、OpenRCT2 管理器 這些分頁都是獨立的外掛 jar，放在 `~/.punchclock/plugins/`。經絡穴位不在桌面端，改由網站的 `/meridian` 提供。
 
 | 模組 | 產出 |
 | --- | --- |

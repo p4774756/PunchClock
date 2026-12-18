@@ -13,13 +13,10 @@ COPY plugin-api/pom.xml plugin-api/pom.xml
 COPY plugins/pom.xml plugins/pom.xml
 COPY plugins/taiwan-id/pom.xml plugins/taiwan-id/pom.xml
 COPY plugins/pdf-tagger/pom.xml plugins/pdf-tagger/pom.xml
-COPY plugins/formatter/pom.xml plugins/formatter/pom.xml
 COPY plugins/git-tools/pom.xml plugins/git-tools/pom.xml
 COPY plugins/schedule/pom.xml plugins/schedule/pom.xml
 COPY plugins/peer-transfer/pom.xml plugins/peer-transfer/pom.xml
 COPY plugins/quote/pom.xml plugins/quote/pom.xml
-COPY plugins/bbs/pom.xml plugins/bbs/pom.xml
-COPY plugins/calculator/pom.xml plugins/calculator/pom.xml
 COPY plugins/openrct2/pom.xml plugins/openrct2/pom.xml
 COPY client-dist/pom.xml client-dist/pom.xml
 COPY server/pom.xml server/pom.xml

@@ -169,7 +169,7 @@ class RetiredPlugins(unittest.TestCase):
         return run, {d["id"]: d for d in json.loads(out.read_text())}
 
     def test_reads_retired_ids_ignoring_comments(self):
-        self.assertEqual(par.read_retired(self.root), {"acupoints", "calculator", "json-sql-formatter"})
+        self.assertEqual(par.read_retired(self.root), {"acupoints", "calculator", "json-sql-formatter", "bbs"})
         self.assertEqual(par.read_retired(Path(self.root, "nowhere")), set())
 
     def test_retired_plugin_without_notes_is_skipped_not_an_error(self):
@@ -336,7 +336,7 @@ class PruneRetired(unittest.TestCase):
         run, out = self.run_prune(manifest)
         self.assertEqual(run.returncode, 3, run.stdout + run.stderr)
         self.assertIn("calculator", run.stdout)
-        self.assertEqual([p["id"] for p in out["plugins"]], ["git-tools", "quote", "bbs"])
+        self.assertEqual([p["id"] for p in out["plugins"]], ["git-tools", "quote"])
         self.assertEqual(out["plugins"][0]["notes"], "說明")
         self.assertEqual(out["core"], {"version": "4.4.53"})
         self.assertEqual(out["schema"], 1)
