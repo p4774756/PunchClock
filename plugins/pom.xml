@@ -23,13 +23,10 @@
     <modules>
         <module>taiwan-id</module>
         <module>pdf-tagger</module>
-        <module>formatter</module>
         <module>git-tools</module>
         <module>schedule</module>
         <module>peer-transfer</module>
         <module>quote</module>
-        <module>bbs</module>
-        <module>calculator</module>
         <module>openrct2</module>
     </modules>
 

@@ -46,12 +46,6 @@
         </dependency>
         <dependency>
             <groupId>com.example</groupId>
-            <artifactId>syshelper-plugin-json-sql-formatter</artifactId>
-            <version>${project.version}</version>
-            <scope>provided</scope>
-        </dependency>
-        <dependency>
-            <groupId>com.example</groupId>
             <artifactId>syshelper-plugin-git-tools</artifactId>
             <version>${project.version}</version>
             <scope>provided</scope>
@@ -68,23 +62,9 @@
             <version>${project.version}</version>
             <scope>provided</scope>
         </dependency>
-        <!-- #1792 計算機（calculator）：離線小工具，跟其他工具外掛一樣打進預設種子。 -->
-        <dependency>
-            <groupId>com.example</groupId>
-            <artifactId>syshelper-plugin-calculator</artifactId>
-            <version>${project.version}</version>
-            <scope>provided</scope>
-        </dependency>
         <dependency>
             <groupId>com.example</groupId>
             <artifactId>syshelper-plugin-quote</artifactId>
-            <version>${project.version}</version>
-            <scope>provided</scope>
-        </dependency>
-        <!-- #1656 同上：BBS 終端機是選裝外掛，只讓 reactor 建好，不當預設種子。 -->
-        <dependency>
-            <groupId>com.example</groupId>
-            <artifactId>syshelper-plugin-bbs</artifactId>
             <version>${project.version}</version>
             <scope>provided</scope>
         </dependency>
@@ -116,9 +96,9 @@
                                 <delete dir="${seed.dir}" quiet="true"/>
                                 <mkdir dir="${seed.dir}"/>
                                 <copy todir="${seed.dir}" flatten="true">
-                                    <!-- #1656 BBS 終端機是選裝外掛：不當預設種子，要用的人自己到「外掛」安裝。 -->
+                                    <!-- #1965 OpenRCT2 管理器是選裝外掛：不當預設種子，要用的人自己到「外掛」安裝。 -->
                                     <fileset dir="${plugins.dir}" includes="*/target/syshelper-plugin-*.jar"
-                                             excludes="*/target/original-*,bbs/target/**,calculator/target/**,formatter/target/**,openrct2/target/**"/>
+                                             excludes="*/target/original-*,openrct2/target/**"/>
                                 </copy>
                                 <!-- jar 內無法列目錄，種子清單另外寫一份 index.txt（一行一個檔名）。 -->
                                 <pathconvert property="seed.list" pathsep="${line.separator}">
