@@ -381,8 +381,11 @@ public final class OpenRct2Panel extends JPanel {
 
     private void updateEnvIndicators() {
         Path exec = parsePath(execField.getText());
-        boolean execReady = exec != null && Files.isRegularFile(exec);
-        execBadge.setText(execReady ? "已就緒" : "未找到");
+        OpenRct2Paths.ExecutableCheck execCheck = OpenRct2Paths.checkExecutable(exec, os);
+        boolean execReady = execCheck.ready();
+        boolean execMissing = exec == null || !Files.exists(exec);
+        execBadge.setText(execReady ? "已就緒" : (execMissing ? "未找到" : "不可用"));
+        execBadge.setToolTipText(execReady || exec == null ? null : execCheck.message());
         execBadge.setForeground(StateColors.resolve(
                 execReady ? StateColor.SUCCESS : StateColor.WARNING, theme.background()));
 
@@ -429,6 +432,13 @@ public final class OpenRct2Panel extends JPanel {
     private void saveExecutablePath() {
         persistSetting(KEY_EXECUTABLE, execField.getText().trim());
         updateEnvIndicators();
+        Path exec = parsePath(execField.getText());
+        if (exec != null) {
+            OpenRct2Paths.ExecutableCheck check = OpenRct2Paths.checkExecutable(exec, os);
+            if (!check.ready()) {
+                setStatus(check.message(), StateColor.WARNING);
+            }
+        }
     }
 
     private void saveUserDataPath() {
@@ -538,6 +548,10 @@ public final class OpenRct2Panel extends JPanel {
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle(title);
         chooser.setFileSelectionMode(selectionMode);
+        if (targetField == execField && os == OpenRct2Paths.OsKind.MAC) {
+            // macOS 的 OpenRCT2.app 是資料夾，只列檔案會選不到，所以連資料夾一起列出。
+            chooser.setFileSelectionMode(JFileChooser.FILES_AND_DIRECTORIES);
+        }
         if (filter != null) {
             chooser.setFileFilter(filter);
         }
@@ -595,10 +609,15 @@ public final class OpenRct2Panel extends JPanel {
 
     private void launchSelectedOrMainMenu() {
         Path exec = parsePath(execField.getText());
-        if (exec == null || !Files.isRegularFile(exec)) {
-            setStatus("找不到 OpenRCT2 執行檔，請先至「環境與路徑」分頁設定", StateColor.WARNING);
+        OpenRct2Paths.ExecutableCheck execCheck = OpenRct2Paths.checkExecutable(exec, os);
+        if (!execCheck.ready()) {
+            String reason = exec == null
+                    ? "找不到 OpenRCT2 執行檔，請先至「環境與路徑」分頁設定"
+                    : execCheck.message();
+            setStatus(reason, StateColor.WARNING);
             return;
         }
+        exec = execCheck.launchPath();
         int row = saveTable.getSelectedRow();
         Path saveFile = row >= 0 ? saveModel.entryAt(row).path() : null;
         Path userData = parsePath(userDataField.getText());
