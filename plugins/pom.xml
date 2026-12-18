@@ -26,6 +26,7 @@
         <module>git-tools</module>
         <module>schedule</module>
         <module>peer-transfer</module>
+        <module>doom</module>
     </modules>
 
     <properties>
