@@ -1,6 +1,7 @@
 /**
  * #1964 裝置管理（首頁「裝置主控台」彈窗、/console）的 BBS 鍵盤操控：
  * ↑ / ↓ 選裝置、Enter / → 展開或收合選取的裝置、1–4 切換頂部分頁。
+ * 鍵盤游標反白只在按過 ↑／↓ 後出現；觸控／滑鼠點擊、切分頁或關閉彈窗後收起。
  * ← / Esc 關閉彈窗由 site-modal.js（首頁彈窗）與 embed-close.js（iframe／?embed=1 內嵌）處理。
  * 在輸入框打字、或有子視窗（登入／確認）開著時不搶按鍵。
  */
@@ -122,6 +123,9 @@ export function wireConsoleKeys(opts) {
   if (root.setAttribute) root.setAttribute('data-console-keys', 'yes');
 
   let cursorId = null;
+  // 鍵盤游標只在真的按了 ↑／↓ 之後才顯示反白；剛載入、切分頁、重新打開或用觸控／滑鼠點過都不顯示，
+  // 手機上只有一台裝置時才不會整張變青綠。
+  let cursorActive = false;
 
   const isAuthenticated = () => (typeof o.isAuthenticated === 'function'
     ? !!o.isAuthenticated()
@@ -140,11 +144,11 @@ export function wireConsoleKeys(opts) {
       cursorId = null;
       return;
     }
-    if (cursorId != null && !list.some((d) => d.getAttribute('data-client-id') === cursorId)) {
+    if (cursorActive && cursorId != null && !list.some((d) => d.getAttribute('data-client-id') === cursorId)) {
       cursorId = list[0].getAttribute('data-client-id');
     }
     for (const d of list) {
-      const on = cursorId != null && d.getAttribute('data-client-id') === cursorId;
+      const on = cursorActive && cursorId != null && d.getAttribute('data-client-id') === cursorId;
       d.classList.toggle(DEVICE_CURSOR_CLASS, on);
       const head = d.querySelector('.device-head');
       if (head) {
@@ -163,7 +167,7 @@ export function wireConsoleKeys(opts) {
   function move(delta) {
     const list = devices();
     if (!list.length) return false;
-    const idx = cursorId == null ? -1 : list.findIndex((d) => d.getAttribute('data-client-id') === cursorId);
+    const idx = !cursorActive || cursorId == null ? -1 : list.findIndex((d) => d.getAttribute('data-client-id') === cursorId);
     let next;
     if (idx < 0) {
       // 還沒有游標：↓ 從第一台、↑ 從最後一台開始
@@ -172,11 +176,14 @@ export function wireConsoleKeys(opts) {
       next = nextCursorIndex(list.length, idx, delta);
     }
     cursorId = list[next].getAttribute('data-client-id');
+    cursorActive = true;
     paint(true);
     return true;
   }
 
   function toggle() {
+    // 還沒用 ↑／↓ 選過裝置時，Enter／→ 不動作，也不會憑空亮起第一台
+    if (!cursorActive) return false;
     if (cursorId == null) {
       const list = devices();
       if (!list.length) return false;
@@ -210,7 +217,8 @@ export function wireConsoleKeys(opts) {
     if (!action) return;
     if (action.type === 'tab') {
       if (typeof o.switchTab === 'function') o.switchTab(action.tab);
-      if (action.tab === 'devices') paint(false);
+      // 切分頁後回到裝置分頁時不保留反白
+      clearCursor();
     } else if (action.type === 'move') {
       move(action.delta);
     } else if (action.type === 'toggle') {
@@ -219,25 +227,40 @@ export function wireConsoleKeys(opts) {
     if (typeof ev.preventDefault === 'function') ev.preventDefault();
   }
 
-  // 用滑鼠點裝置時，鍵盤游標跟著移到那台
-  function onClick(ev) {
-    const t = ev && ev.target;
-    const device = t && typeof t.closest === 'function' ? t.closest('.device[data-client-id]') : null;
-    if (!device) return;
-    cursorId = device.getAttribute('data-client-id');
+  function clearCursor() {
+    if (!cursorActive && cursorId == null) return;
+    cursorActive = false;
+    cursorId = null;
     paint(false);
   }
 
+  // 用觸控或滑鼠點任何地方（點裝置、切分頁、關視窗）就收起鍵盤游標，回到觸控／滑鼠操作
+  function onPointerDown() {
+    clearCursor();
+  }
+
   win.addEventListener('keydown', onKey);
-  const container = doc.getElementById('clientContainer');
-  if (container) {
-    container.addEventListener('click', onClick);
-    // 裝置清單重新繪製（WebSocket 更新）後補回游標樣式
-    const MO = win.MutationObserver;
-    if (typeof MO === 'function') {
-      const mo = new MO(() => { if (cursorId != null) paint(false); });
-      mo.observe(container, { childList: true });
+  const pointerTarget = typeof doc.addEventListener === 'function' ? doc : win;
+  if (typeof pointerTarget.addEventListener === 'function') {
+    pointerTarget.addEventListener('pointerdown', onPointerDown, true);
+    // 不支援 pointer 事件的舊瀏覽器才退回 mousedown／touchstart
+    if (!('PointerEvent' in win)) {
+      pointerTarget.addEventListener('mousedown', onPointerDown, true);
+      pointerTarget.addEventListener('touchstart', onPointerDown, true);
     }
   }
-  return { onKey, move, toggle, paint, cursor: () => cursorId };
+  const MO = win.MutationObserver;
+  const container = doc.getElementById('clientContainer');
+  if (container && typeof MO === 'function') {
+    // 裝置清單重新繪製（WebSocket 更新）後補回游標樣式；用鍵盤選取中才會補
+    const mo = new MO(() => { if (cursorActive) paint(false); });
+    mo.observe(container, { childList: true });
+  }
+  // 首頁「裝置主控台」彈窗關閉後重新打開，不保留上一次的鍵盤反白
+  const modal = doc.getElementById('consoleModal');
+  if (modal && typeof MO === 'function') {
+    const modalMo = new MO(() => { if (modal.hidden) clearCursor(); });
+    modalMo.observe(modal, { attributes: true, attributeFilter: ['hidden'] });
+  }
+  return { onKey, move, toggle, paint, clearCursor, cursor: () => (cursorActive ? cursorId : null) };
 }
