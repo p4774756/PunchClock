@@ -121,6 +121,18 @@ export function rewriteLoginLinksForEmbed(doc, win) {
   }
 }
 
+export function isEmbedTypingTarget(el) {
+  if (!el || !el.tagName) return false;
+  const tag = String(el.tagName).toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return true;
+  if (el.isContentEditable) return true;
+  if (typeof el.getAttribute === 'function') {
+    const ce = el.getAttribute('contenteditable');
+    if (ce != null && ce !== 'false') return true;
+  }
+  return false;
+}
+
 function isEmbedCloseLink(el) {
   if (!el || typeof el.closest !== 'function') return null;
   return el.closest('a.maple-close-x, a.console-close-x, [data-embed-close]');
@@ -161,7 +173,16 @@ export function wireEmbedClose(opts) {
 
   function onKey(ev) {
     if (!ev) return;
-    if (ev.key !== 'Escape' && ev.key !== 'Esc') return;
+    const esc = ev.key === 'Escape' || ev.key === 'Esc';
+    // #1964 底下提示寫 [← / Esc]：← 也關閉內嵌視窗（打字中、或有子視窗開著時除外）
+    const left = ev.key === 'ArrowLeft' || ev.key === 'Left';
+    if (!esc && !left) return;
+    if (left) {
+      if (ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return;
+      if (isEmbedTypingTarget(ev.target) || isEmbedTypingTarget(d.activeElement)) return;
+      if (d.body && d.body.classList && typeof d.body.classList.contains === 'function'
+          && d.body.classList.contains('console-login-open')) return;
+    }
     const loginModal = d.getElementById && d.getElementById('consoleLoginModal');
     if (loginModal && loginModal.hidden !== true && !(typeof loginModal.hasAttribute === 'function' && loginModal.hasAttribute('hidden'))) {
       return;

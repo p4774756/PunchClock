@@ -4,6 +4,7 @@
  */
 import { formatDeviceLogHtml } from './device-log-format.js';
 import { visibleDevices, otherAccountDeviceCount, ownerBadgeText } from './device-visibility.js';
+import { wireConsoleKeys } from './console-keys.js';
     function punchclockAdminHeaders() {
       var token = window.PUNCHCLOCK_CSRF;
       return token ? { 'X-Csrf-Token': token } : {};
@@ -1408,6 +1409,13 @@ import { visibleDevices, otherAccountDeviceCount, ownerBadgeText } from './devic
     bindDashTabs();
     bindShowAllToggle();
     bindClientContainerFold();
+    // #1964 BBS 鍵盤操控：↑↓ 選裝置、Enter/→ 展開收合、1–4 切分頁
+    wireConsoleKeys({
+      isAuthenticated: isConsoleAuthenticated,
+      currentTab: () => currentConsoleTab,
+      switchTab: (tabId) => switchDashTab(tabId),
+      toggleCollapse: (clientId) => toggleCollapse(clientId)
+    });
     bindConsoleHashNav();
     if (isConsoleAuthenticated()) {
       startHomeDashboardLive();
