@@ -26,8 +26,6 @@
         <module>git-tools</module>
         <module>schedule</module>
         <module>peer-transfer</module>
-        <module>quote</module>
-        <module>openrct2</module>
     </modules>
 
     <properties>

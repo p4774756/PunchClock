@@ -5,3 +5,5 @@ acupoints  # 桌面穴位外掛（#1840 移除，經絡穴位改由網站 /merid
 calculator  # 計算機（下架）
 json-sql-formatter  # JSON/SQL 格式化（下架）
 bbs  # BBS 終端機（#1972 移除）
+quote  # 行情（#1976 移除）
+openrct2  # OpenRCT2 管理器（#1976 移除）

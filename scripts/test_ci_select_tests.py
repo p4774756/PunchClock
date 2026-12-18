@@ -29,8 +29,8 @@ class SelectTests(unittest.TestCase):
         self.assertEqual(out["run_notes"], "false")
 
     def test_two_plugins(self):
-        _, mods, _, _, out = run(["plugins/git-tools/a", "plugins/quote/b"])
-        self.assertEqual(out["mvn_args"], "-pl plugins/git-tools,plugins/quote -am")
+        _, mods, _, _, out = run(["plugins/git-tools/a", "plugins/schedule/b"])
+        self.assertEqual(out["mvn_args"], "-pl plugins/git-tools,plugins/schedule -am")
 
     def test_plugin_api_runs_full(self):
         mode, _, _, _, out = run(["plugin-api/src/test/java/X.java"])
@@ -114,8 +114,8 @@ class SelectTests(unittest.TestCase):
         self.assertEqual(mode, "full")
 
     def test_plugin_plus_script_selftest(self):
-        mode, mods, _, _, out = run(["plugins/quote/x", "scripts/plugins-release-notes-selftest.sh"])
-        self.assertEqual((mode, mods, out["run_notes"]), ("selective", ["plugins/quote"], "true"))
+        mode, mods, _, _, out = run(["plugins/schedule/x", "scripts/plugins-release-notes-selftest.sh"])
+        self.assertEqual((mode, mods, out["run_notes"]), ("selective", ["plugins/schedule"], "true"))
 
     def test_summary_and_cli(self):
         with tempfile.TemporaryDirectory() as d:
@@ -147,7 +147,7 @@ class SelectTests(unittest.TestCase):
         self.assertEqual(sel.windows_decision(["client/RELEASE_NOTES.md"], "push")[0], False)
 
     def test_push_only_docs_skips_maven(self):
-        for files in (["plugins/quote/RELEASE_NOTES.md"], ["docs/releasing.md"], ["README.md", "AGENTS.md"],
+        for files in (["plugins/schedule/RELEASE_NOTES.md"], ["docs/releasing.md"], ["README.md", "AGENTS.md"],
                       ["client/RELEASE_NOTES.md", "plugins/bbs/RELEASE_NOTES.md", "docs/a.png", "server/README.md"]):
             with self.subTest(files=files):
                 mode, _, _, _, out = run(files, "push")
@@ -157,7 +157,7 @@ class SelectTests(unittest.TestCase):
 
     def test_push_mixed_code_and_docs_is_full(self):
         for code in ["client/src/main/java/A.java", "pom.xml", "server/Dockerfile", ".github/workflows/java.yml",
-                     "scripts/core-release-notes.py", "plugins/quote/src/A.java", "plugins/quote/pom.xml",
+                     "scripts/core-release-notes.py", "plugins/schedule/src/A.java", "plugins/schedule/pom.xml",
                      "server/src/main/resources/static/app.js", "unknown/file.txt"]:
             with self.subTest(code=code):
                 mode, _, flags, _, out = run([code, "client/RELEASE_NOTES.md", "docs/a.md"], "push")
@@ -225,7 +225,7 @@ class ScopeClassifierTests(unittest.TestCase):
 
     def test_server_only(self):
         self.assertEqual(self.scope(["server/src/main/java/A.java", "server/pom.xml"])[0], "server_only")
-        self.assertEqual(self.scope(["server/a", "plugins/quote/b"])[0], "full")
+        self.assertEqual(self.scope(["server/a", "plugins/schedule/b"])[0], "full")
 
     def test_empty_is_full(self):
         for files in ([], [""], ["  "]):
@@ -237,7 +237,7 @@ class ScopeClassifierTests(unittest.TestCase):
         self.assertEqual((mode, out["mvn_args"], out["run_node"]), ("selective", "-pl server -am", "true"))
 
     def test_push_plugin_plus_server_is_full(self):
-        self.assertEqual(run(["server/a.java", "plugins/quote/b"], "push")[0], "full")
+        self.assertEqual(run(["server/a.java", "plugins/schedule/b"], "push")[0], "full")
 
     def test_push_client_or_workflow_is_full(self):
         for f in ["client/src/A.java", ".github/workflows/java.yml", "plugin-api/src/A.java", "pom.xml"]:

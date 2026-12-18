@@ -154,6 +154,8 @@ class RetiredPlugins(unittest.TestCase):
         write(self.root, "plugins/formatter/pom.xml", pom("json-sql-formatter", "1.1.0"))
         write(self.root, "plugins/calculator/pom.xml", pom("calculator", "1.1.0"))
         write(self.root, "plugins/calculator/RELEASE_NOTES.md", notes("1.1.0", "計算機"))
+        write(self.root, "plugins/git-tools/pom.xml", pom("git-tools", "1.2.0"))
+        write(self.root, "plugins/git-tools/RELEASE_NOTES.md", notes("1.2.0", "Git 工具新功能"))
         write(self.root, "scripts/plugins-retired.txt", Path(HERE.parent, "scripts/plugins-retired.txt").read_text(encoding="utf-8"))
 
     def tearDown(self):
@@ -169,7 +171,7 @@ class RetiredPlugins(unittest.TestCase):
         return run, {d["id"]: d for d in json.loads(out.read_text())}
 
     def test_reads_retired_ids_ignoring_comments(self):
-        self.assertEqual(par.read_retired(self.root), {"acupoints", "calculator", "json-sql-formatter", "bbs"})
+        self.assertEqual(par.read_retired(self.root), {"acupoints", "calculator", "json-sql-formatter", "bbs", "quote", "openrct2"})
         self.assertEqual(par.read_retired(Path(self.root, "nowhere")), set())
 
     def test_retired_plugin_without_notes_is_skipped_not_an_error(self):
@@ -186,9 +188,10 @@ class RetiredPlugins(unittest.TestCase):
         plugins = par.read_plugins(self.root)
         retired = par.read_retired(self.root)
         for tags in ([], ["plugin-json-sql-formatter-v1.2.0"]):
-            d = {x["id"]: x for x in par.plan(plugins, {"quote": "1.1.0"}, tags, "4.4.53", self.root, retired)}
+            d = {x["id"]: x for x in par.plan(plugins, {"git-tools": "1.1.0"}, tags, "4.4.53", self.root, retired)}
             self.assertEqual(d["json-sql-formatter"]["action"], "retired")
-            self.assertEqual(d["quote"]["action"], "release")
+            self.assertEqual(d["quote"]["action"], "retired")
+            self.assertEqual(d["git-tools"]["action"], "release")
         run, d = self.run_plan({"quote": "1.2.0"}, "--only", "json-sql-formatter")
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertEqual(d["json-sql-formatter"]["action"], "retired")
@@ -336,13 +339,13 @@ class PruneRetired(unittest.TestCase):
         run, out = self.run_prune(manifest)
         self.assertEqual(run.returncode, 3, run.stdout + run.stderr)
         self.assertIn("calculator", run.stdout)
-        self.assertEqual([p["id"] for p in out["plugins"]], ["git-tools", "quote"])
+        self.assertEqual([p["id"] for p in out["plugins"]], ["git-tools"])
         self.assertEqual(out["plugins"][0]["notes"], "說明")
         self.assertEqual(out["core"], {"version": "4.4.53"})
         self.assertEqual(out["schema"], 1)
 
     def test_clean_manifest_is_unchanged(self):
-        manifest = {"core": {"version": "4.4.53"}, "plugins": [{"id": "quote", "version": "1.7.0"}]}
+        manifest = {"core": {"version": "4.4.53"}, "plugins": [{"id": "git-tools", "version": "1.7.0"}]}
         run, out = self.run_prune(manifest)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertEqual(out, manifest)

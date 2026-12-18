@@ -313,7 +313,7 @@ jobs:
       - name: Visual screenshots
         if: steps.select.outputs.run_windows == 'true'
         run: |
-          mvn -B -Djava.awt.headless=true -pl client,plugins/git-tools,plugins/quote,plugins/schedule,plugins/peer-transfer,plugins/pdf-tagger -am test \
+          mvn -B -Djava.awt.headless=true -pl client,plugins/git-tools,plugins/schedule,plugins/peer-transfer,plugins/pdf-tagger -am test \
             -Dtest='VisualShotsTest,*VisualShotsTest' -Dsurefire.failIfNoSpecifiedTests=false \
             "-Dvisual.out=$RUNNER_TEMP/visual/actual"
 
@@ -453,14 +453,14 @@ jobs:
           MVN_ARGS: ${{ steps.select.outputs.mvn_args }}
         run: mvn -B -fae -Djava.awt.headless=true test $MVN_ARGS
 
-      # #1617 Windows 截圖：首頁、外掛設定、Git 工具、關於、行情（離屏 BufferedImage，不需要真的開視窗）。
+      # #1617 Windows 截圖：首頁、外掛設定、Git 工具、關於（離屏 BufferedImage，不需要真的開視窗）。
       # 只當成品下載回來人工看（中文字有沒有變方塊），不 commit、不比對；失敗不擋 PR。
       - name: Windows screenshots
         if: always() && steps.select.outputs.run_windows == 'true'
         continue-on-error: true
         shell: bash
         run: |
-          mvn -B -Djava.awt.headless=true -pl client,plugins/git-tools,plugins/quote,plugins/schedule,plugins/peer-transfer,plugins/pdf-tagger -am test \
+          mvn -B -Djava.awt.headless=true -pl client,plugins/git-tools,plugins/schedule,plugins/peer-transfer,plugins/pdf-tagger -am test \
             -Dtest='VisualShotsTest,*VisualShotsTest' -Dsurefire.failIfNoSpecifiedTests=false \
             "-Dvisual.out=$RUNNER_TEMP/windows-shots"
 

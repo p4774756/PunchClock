@@ -67,10 +67,6 @@ peer-transfer com.example.ui.hud.HomeBrief
 peer-transfer com.example.ui.hud.HomeMoodPool
 peer-transfer com.example.ui.hud.HomePortrait
 peer-transfer com.example.ui.hud.ShellDimensions
-quote com.example.ui.CandyButton
-quote com.example.ui.CandyTextField
-quote com.example.ui.PanelFactory
-quote com.example.ui.UiFonts
 schedule com.example.model.CheckInHistoryEntry
 schedule com.example.model.CheckInTask
 schedule com.example.model.TaskStatus
