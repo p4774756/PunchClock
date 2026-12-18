@@ -17,6 +17,7 @@ COPY plugins/git-tools/pom.xml plugins/git-tools/pom.xml
 COPY plugins/schedule/pom.xml plugins/schedule/pom.xml
 COPY plugins/peer-transfer/pom.xml plugins/peer-transfer/pom.xml
 COPY plugins/doom/pom.xml plugins/doom/pom.xml
+COPY plugins/dosbox/pom.xml plugins/dosbox/pom.xml
 COPY client-dist/pom.xml client-dist/pom.xml
 COPY server/pom.xml server/pom.xml
 COPY server/src server/src
