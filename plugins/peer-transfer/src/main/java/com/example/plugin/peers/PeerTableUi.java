@@ -37,11 +37,34 @@ final class PeerTableUi {
         List<PeerInfo> seenPeers = new ArrayList<>();
         Map<String, String> statusById = new LinkedHashMap<>();
 
-        List<PeerInfo> ordered = PeerOrdering.orderPeers(peers, app.favoritePeerIds);
+        List<PeerInfo> visible = new ArrayList<>();
+        if (peers != null) {
+            for (PeerInfo peer : peers) {
+                if (peer != null && !myClientId.equals(peer.clientId)) {
+                    visible.add(peer);
+                }
+            }
+        }
+        int starredCount = 0;
+        for (PeerInfo peer : visible) {
+            if (app.favoritePeerIds.contains(peer.clientId)) {
+                starredCount++;
+            }
+        }
+        boolean grouped = starredCount > 0;
+        List<PeerInfo> ordered = grouped
+                ? PeerOrdering.orderPeersGrouped(visible, app.favoritePeerIds)
+                : PeerOrdering.orderPeers(visible, app.favoritePeerIds);
+        if (grouped) {
+            app.peerRefs.peerTableModel.addRow(new Object[]{new PeerSectionHeader(true, starredCount), ""});
+        }
+        boolean othersHeaderAdded = false;
 
         for (PeerInfo peer : ordered) {
-            if (myClientId.equals(peer.clientId)) {
-                continue;
+            if (grouped && !othersHeaderAdded && !app.favoritePeerIds.contains(peer.clientId)) {
+                othersHeaderAdded = true;
+                app.peerRefs.peerTableModel.addRow(
+                        new Object[]{new PeerSectionHeader(false, visible.size() - starredCount), ""});
             }
             seenPeers.add(peer);
             boolean online = "ONLINE".equalsIgnoreCase(peer.status);
@@ -101,6 +124,10 @@ final class PeerTableUi {
         }
         PeerPanelFactory.applyPeerListHintTooltip(app.peerRefs, true);
 
+        if (app.peerRefs.peerTable != null && app.peerRefs.peerTable.getSelectedRow() >= 0
+                && PeerSections.isHeaderRow(app.peerRefs.peerTable, app.peerRefs.peerTable.getSelectedRow())) {
+            app.peerRefs.peerTable.clearSelection();
+        }
         if (selectedId != null && app.peerRefs.peerTable != null) {
             for (int i = 0; i < app.peerRefs.peerTableModel.getRowCount(); i++) {
                 String rowId = app.parsePeerRowId(String.valueOf(app.peerRefs.peerTableModel.getValueAt(i, 0)));

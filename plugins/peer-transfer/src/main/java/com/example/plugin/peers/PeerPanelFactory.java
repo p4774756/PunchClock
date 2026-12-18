@@ -105,6 +105,64 @@ public final class PeerPanelFactory {
         };
         refs.peerTable = new JTable(refs.peerTableModel) {
             private boolean layingOutPeerColumns;
+            private boolean peerMouseSelecting;
+            private int peerLastNavKey = -1;
+
+            @Override
+            protected void processMouseEvent(java.awt.event.MouseEvent e) {
+                boolean previous = peerMouseSelecting;
+                peerMouseSelecting = true;
+                try {
+                    super.processMouseEvent(e);
+                } finally {
+                    peerMouseSelecting = previous;
+                }
+            }
+
+            @Override
+            protected void processMouseMotionEvent(java.awt.event.MouseEvent e) {
+                boolean previous = peerMouseSelecting;
+                peerMouseSelecting = true;
+                try {
+                    super.processMouseMotionEvent(e);
+                } finally {
+                    peerMouseSelecting = previous;
+                }
+            }
+
+            @Override
+            protected boolean processKeyBinding(javax.swing.KeyStroke ks, java.awt.event.KeyEvent e,
+                                                int condition, boolean pressed) {
+                int previous = peerLastNavKey;
+                peerLastNavKey = e == null ? -1 : e.getKeyCode();
+                try {
+                    return super.processKeyBinding(ks, e, condition, pressed);
+                } finally {
+                    peerLastNavKey = previous;
+                }
+            }
+
+            /** 分組標題列不能選取：滑鼠點到就不動原本的選取，鍵盤移動則跳到下一位好友。 */
+            @Override
+            public void changeSelection(int rowIndex, int columnIndex, boolean toggle, boolean extend) {
+                if (PeerSections.isHeaderRow(this, rowIndex)) {
+                    if (peerMouseSelecting) {
+                        return;
+                    }
+                    int current = getSelectedRow();
+                    int next = PeerSections.keyboardTarget(this, current, rowIndex, peerLastNavKey);
+                    if (next < 0 || next == current || PeerSections.isHeaderRow(this, next)) {
+                        return;
+                    }
+                    super.changeSelection(next, columnIndex, false, false);
+                    java.awt.Rectangle rect = getCellRect(next, 0, true);
+                    if (rect != null) {
+                        scrollRectToVisible(rect);
+                    }
+                    return;
+                }
+                super.changeSelection(rowIndex, columnIndex, toggle, extend);
+            }
 
             @Override
             public String getToolTipText(MouseEvent event) {
@@ -399,6 +457,10 @@ public final class PeerPanelFactory {
             @Override
             public Component getTableCellRendererComponent(
                     JTable tbl, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
+                PeerSectionHeader section = PeerSections.headerAt(tbl, row);
+                if (section != null) {
+                    return sectionHeaderCell(tbl, section, column, boldFont);
+                }
                 boolean self = isSelfPeerRow(tbl, row);
                 boolean hover = !isSelected && row == hoverRow(tbl);
                 boolean favoriteColumn = column == PEER_FAVORITE_COLUMN;
@@ -489,6 +551,50 @@ public final class PeerPanelFactory {
             table.addMouseMotionListener(hover);
             table.addMouseListener(hover);
         }
+    }
+
+    /** 分組標題列的底色元件；「其他好友」上方畫一條清楚的分隔線。 */
+    private static final class PeerSectionHeaderCell extends JComponent {
+        private String text = "";
+        private Color ink = Color.WHITE;
+        private boolean divider;
+        private Font font;
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            try {
+                g2.setColor(PeerSections.headerBackground());
+                g2.fillRect(0, 0, getWidth(), getHeight());
+                if (divider) {
+                    g2.setColor(PeerSections.dividerColor());
+                    g2.fillRect(0, 0, getWidth(), 2);
+                }
+                if (!text.isEmpty() && font != null) {
+                    g2.setFont(font);
+                    g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
+                            RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                    FontMetrics fm = g2.getFontMetrics();
+                    int y = (getHeight() - fm.getHeight()) / 2 + fm.getAscent() + (divider ? 1 : 0);
+                    g2.setColor(ink);
+                    g2.drawString(text, 8, y);
+                }
+            } finally {
+                g2.dispose();
+            }
+        }
+    }
+
+    private static final PeerSectionHeaderCell SECTION_CELL = new PeerSectionHeaderCell();
+
+    private static Component sectionHeaderCell(JTable table, PeerSectionHeader section, int column, Font boldFont) {
+        PeerSectionHeaderCell cell = SECTION_CELL;
+        cell.text = column == 0 ? section.label() : "";
+        cell.ink = section.starred ? PeerSections.starredHeaderInk() : PeerSections.otherHeaderInk();
+        cell.divider = !section.starred;
+        cell.font = boldFont != null ? boldFont : table.getFont();
+        cell.setToolTipText(section.starred ? "加了星號的好友" : "其他好友");
+        return cell;
     }
 
     private static void setHover(JTable table, int row) {
