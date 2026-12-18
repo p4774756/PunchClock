@@ -34,29 +34,33 @@ public class OpenRct2PathsTest {
 
     @Test
     public void detectsExecutableFromExtraCandidateAndPathEnv() throws Exception {
+        OpenRct2Paths.OsKind hostOs = OpenRct2Paths.currentOs();
+        String binName = hostOs == OpenRct2Paths.OsKind.WINDOWS ? "openrct2.exe" : "openrct2";
         Path binDir = temp.newFolder("bin").toPath();
-        Path fakeBin = binDir.resolve("openrct2");
+        Path fakeBin = binDir.resolve(binName);
         Files.writeString(fakeBin, "#!/bin/sh\n", StandardCharsets.UTF_8);
 
         Optional<Path> viaExtra = OpenRct2Paths.detectExecutable(
-                OpenRct2Paths.OsKind.LINUX, temp.getRoot().toPath(), Map.of(), fakeBin);
+                hostOs, temp.getRoot().toPath(), Map.of(), fakeBin);
         assertTrue(viaExtra.isPresent());
         assertEquals(fakeBin, viaExtra.get());
 
         Optional<Path> viaPath = OpenRct2Paths.detectExecutable(
-                OpenRct2Paths.OsKind.LINUX, temp.getRoot().toPath(), Map.of("PATH", binDir.toString()));
+                hostOs, temp.getRoot().toPath(), Map.of("PATH", binDir.toString()));
         assertTrue(viaPath.isPresent());
         assertEquals(fakeBin, viaPath.get());
     }
 
     @Test
     public void detectsInnoextractFromPathEnv() throws Exception {
+        OpenRct2Paths.OsKind hostOs = OpenRct2Paths.currentOs();
+        String binName = hostOs == OpenRct2Paths.OsKind.WINDOWS ? "innoextract.exe" : "innoextract";
         Path binDir = temp.newFolder("tools").toPath();
-        Path fakeInno = binDir.resolve("innoextract");
+        Path fakeInno = binDir.resolve(binName);
         Files.writeString(fakeInno, "#!/bin/sh\n", StandardCharsets.UTF_8);
 
         Optional<Path> found = OpenRct2Paths.detectInnoextract(
-                OpenRct2Paths.OsKind.LINUX, Map.of("PATH", binDir.toString()));
+                hostOs, Map.of("PATH", binDir.toString()));
         assertTrue(found.isPresent());
         assertEquals(fakeInno, found.get());
     }
@@ -85,9 +89,10 @@ public class OpenRct2PathsTest {
         Path assets1 = temp.newFolder("rct2-v1").toPath();
         OpenRct2Paths.applyRct2DataPathToConfigIni(ini, assets1);
 
+        String expected1 = assets1.toAbsolutePath().normalize().toString().replace("\\", "\\\\");
         String content1 = Files.readString(ini, StandardCharsets.UTF_8);
         assertTrue(content1.contains("[general]"));
-        assertTrue(content1.contains("game_path = \"" + assets1.toAbsolutePath().normalize() + "\""));
+        assertTrue(content1.contains("game_path = \"" + expected1 + "\""));
 
         // 保留其他區段與設定並只更新 game_path
         Files.writeString(ini, "[general]\nlanguage = zh-TW\ngame_path = \"/old\"\n[sound]\nmaster_volume = 50\n",
@@ -95,10 +100,11 @@ public class OpenRct2PathsTest {
         Path assets2 = temp.newFolder("rct2-v2").toPath();
         OpenRct2Paths.applyRct2DataPathToConfigIni(ini, assets2);
 
+        String expected2 = assets2.toAbsolutePath().normalize().toString().replace("\\", "\\\\");
         String content2 = Files.readString(ini, StandardCharsets.UTF_8);
         assertTrue(content2.contains("language = zh-TW"));
         assertTrue(content2.contains("master_volume = 50"));
-        assertTrue(content2.contains("game_path = \"" + assets2.toAbsolutePath().normalize() + "\""));
+        assertTrue(content2.contains("game_path = \"" + expected2 + "\""));
         assertFalse(content2.contains("/old"));
     }
 }

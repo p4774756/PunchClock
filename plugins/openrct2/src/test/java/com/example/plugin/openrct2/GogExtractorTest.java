@@ -19,11 +19,11 @@ public class GogExtractorTest {
 
     @Test
     public void buildsInnoextractCommand() {
-        List<String> cmd = GogExtractor.buildCommand(
-                Paths.get("/usr/bin/innoextract"),
-                Paths.get("/tmp/setup_rct2.exe"),
-                Paths.get("/tmp/out"));
-        assertEquals(List.of("/usr/bin/innoextract", "--silent", "--output-dir", "/tmp/out", "/tmp/setup_rct2.exe"), cmd);
+        Path bin = Paths.get("/usr/bin/innoextract");
+        Path installer = Paths.get("/tmp/setup_rct2.exe");
+        Path outDir = Paths.get("/tmp/out");
+        List<String> cmd = GogExtractor.buildCommand(bin, installer, outDir);
+        assertEquals(List.of(bin.toString(), "--silent", "--output-dir", outDir.toString(), installer.toString()), cmd);
     }
 
     @Test
