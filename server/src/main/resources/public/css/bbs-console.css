@@ -854,3 +854,26 @@ body.console-page {
   border-color: #000;
   box-shadow: none;
 }
+
+/* #1964 鍵盤游標選到的裝置：標題列用 BBS 反白（青綠底黑字），與 hover／focus 相同以維持狀態文字對比 */
+.console-root .device.is-key-cursor {
+  border-color: var(--bbs-cyan);
+}
+.console-root .device.is-key-cursor .device-head,
+.console-root .device.device-tier-active.is-key-cursor .device-head,
+.console-root .device.device-tier-idle.is-key-cursor .device-head,
+.console-root .device.device-tier-offline.is-key-cursor .device-head {
+  background: var(--bbs-teal);
+  outline: 0;
+}
+.console-root .device.is-key-cursor .device-head *,
+.console-root .device.is-key-cursor .device-head .device-id-sub,
+.console-root .device.is-key-cursor .device-head .app-version-hint,
+.console-root .device.is-key-cursor .device-head .last-seen-hint {
+  color: #000;
+}
+.console-root .device.is-key-cursor .device-head .chip-conn-dot .dot {
+  background: #000;
+  border-color: #000;
+  box-shadow: none;
+}

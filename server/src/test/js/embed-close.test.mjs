@@ -227,3 +227,61 @@ test('isDownloadBackdropClick：下載頁內嵌時，卡片以外的點擊算點
   assert.equal(isDownloadBackdropClick(other, outside), false);
   assert.equal(isDownloadBackdropClick({}, outside), false);
 });
+
+test('#1964 內嵌時 ← 也關閉浮層，但在輸入框打字時不關', () => {
+  const posted = [];
+  const parent = { postMessage(data, target) { posted.push({ data, target }); } };
+  const listeners = { click: [], keydown: [] };
+  const doc = {
+    readyState: 'complete',
+    documentElement: { classList: { add() {} } },
+    body: { classList: { add() {}, contains() { return false; } } },
+    activeElement: null,
+    addEventListener(type, fn) { if (listeners[type]) listeners[type].push(fn); },
+    removeEventListener() {},
+    querySelectorAll() { return []; }
+  };
+  const win = {
+    parent,
+    location: { origin: 'https://office.test', search: '?embed=1' },
+    document: doc,
+    addEventListener(type, fn) { if (listeners[type]) listeners[type].push(fn); },
+    removeEventListener() {}
+  };
+  wireEmbedClose({ win, doc });
+  const key = listeners.keydown[0];
+  key({ key: 'ArrowLeft', target: { tagName: 'INPUT' }, preventDefault() {} });
+  assert.equal(posted.length, 0, '輸入框中按 ← 不關閉');
+  doc.activeElement = { tagName: 'TEXTAREA' };
+  key({ key: 'ArrowLeft', target: { tagName: 'BODY' }, preventDefault() {} });
+  assert.equal(posted.length, 0, '焦點在文字區時 ← 不關閉');
+  doc.activeElement = null;
+  key({ key: 'ArrowLeft', target: { tagName: 'DIV', isContentEditable: true }, preventDefault() {} });
+  assert.equal(posted.length, 0);
+  key({ key: 'ArrowLeft', target: { tagName: 'BODY' }, preventDefault() {} });
+  assert.equal(posted.length, 1, '← 關閉內嵌浮層');
+  key({ key: 'Escape', target: { tagName: 'BODY' }, preventDefault() {} });
+  assert.equal(posted.length, 2);
+});
+
+test('#1964 未內嵌時 ← 不送出關閉訊息', () => {
+  const listeners = { click: [], keydown: [] };
+  const doc = {
+    readyState: 'complete',
+    addEventListener(type, fn) { if (listeners[type]) listeners[type].push(fn); },
+    removeEventListener() {},
+    querySelectorAll() { return []; }
+  };
+  const win = {
+    location: { origin: 'https://office.test', search: '' },
+    document: doc,
+    addEventListener(type, fn) { if (listeners[type]) listeners[type].push(fn); },
+    removeEventListener() {}
+  };
+  win.parent = win;
+  const wired = wireEmbedClose({ win, doc });
+  let prevented = false;
+  listeners.keydown[0]({ key: 'ArrowLeft', target: { tagName: 'BODY' }, preventDefault() { prevented = true; } });
+  assert.equal(prevented, false);
+  if (wired && wired.destroy) wired.destroy();
+});
