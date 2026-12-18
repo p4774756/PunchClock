@@ -386,7 +386,8 @@ public class FileChooserColumnsTest {
         int vp = FileChooserColumns.viewportWidth(after);
         int[] expected = FileChooserColumns.restoreWidths(saved, FileChooserColumns.headers(after), vp);
         assertArrayEquals("after directory change", expected, widths(after));
-        assertEquals(vp, sum(widths(after)));
+        // 記住的總寬小於可視寬度時要放大填滿；大於時保持原樣（可橫向捲動）。
+        assertEquals(Math.max(vp, sum(saved)), sum(widths(after)));
     }
 
     @Test
