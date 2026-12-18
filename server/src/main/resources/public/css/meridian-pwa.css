@@ -108,13 +108,22 @@ button { font: inherit; }
 }
 
 .mer-main > .mer-mode { flex: none; margin: 0.45rem 0.6rem 0.35rem; }
-.mer-mode { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 0.45rem; border: 1px solid var(--m-line); }
+.mer-mode { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 0.45rem; border: 1px solid var(--m-line); }
 .mer-mode-btn { min-height: 38px; border: 0; background: #000; color: var(--m-fg); cursor: pointer; }
 .mer-mode-btn + .mer-mode-btn { border-left: 1px solid var(--m-line); }
 .mer-mode-btn.is-on { background: var(--m-yellow); color: #000; font-weight: 700; }
 
+/* 穴位分頁：單排篩選列，最左邊是「依經絡 ⇄／依部位 ⇄」切換鍵，右邊的分類標籤可左右捲動 */
+.mer-filter-row { display: flex; align-items: flex-start; gap: 0.4rem; margin: 0.45rem -0.6rem 0; padding: 0 0.6rem; }
+.mer-filter-toggle {
+  flex: none; min-height: 38px; padding: 0 0.7rem; border: 1px solid var(--m-yellow); background: #000;
+  color: var(--m-yellow); font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer;
+}
+.mer-filter-toggle:active { background: #2a2400; }
+.mer-filter-swap { font-weight: 400; }
+
 .mer-chips {
-  display: flex; gap: 0.4rem; margin: 0.45rem -0.6rem 0; padding: 0 0.6rem 0.2rem; overflow-x: auto;
+  flex: 1; min-width: 0; display: flex; gap: 0.4rem; margin: 0 -0.6rem 0 0; padding: 0 0.6rem 0.2rem; overflow-x: auto;
   scrollbar-width: thin; scrollbar-color: #555 #000; -webkit-overflow-scrolling: touch;
 }
 
@@ -124,7 +133,7 @@ button { font: inherit; }
 }
 .mer-chip.is-on { background: var(--m-cyan); border-color: var(--m-cyan); color: #000; font-weight: 700; }
 
-.mer-mode-btn:focus-visible, .mer-chip:focus-visible, .mer-row:focus-visible, .mer-back:focus-visible,
+.mer-mode-btn:focus-visible, .mer-chip:focus-visible, .mer-filter-toggle:focus-visible, .mer-row:focus-visible, .mer-back:focus-visible,
 .mer-page-btn:focus-visible, .mer-sib-chip:focus-visible, .mer-view-btn:focus-visible, .mer-home:focus-visible,
 .mer-install:focus-visible, .mer-route-btn:focus-visible {
   outline: 2px dashed var(--m-yellow);
