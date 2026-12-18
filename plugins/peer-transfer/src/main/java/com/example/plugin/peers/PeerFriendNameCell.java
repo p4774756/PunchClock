@@ -3,7 +3,6 @@ package com.example.plugin.peers;
 import com.example.ui.CandyTheme;
 import com.example.ui.PanelFactory;
 import com.example.ui.UiFonts;
-import com.example.ui.UiTheme;
 
 import javax.swing.Icon;
 import javax.swing.JPanel;
@@ -31,7 +30,7 @@ final class PeerFriendNameCell extends JPanel {
     /** 有狀態時名稱最多佔文字區的比例，留空間給狀態。 */
     static final double NAME_MAX_SHARE = 0.6;
     /** 未選取列的狀態文字：經典灰底是深灰；BBS 深黑底改用亮灰藍，不然幾乎看不見。 */
-    static final Color STATUS_MUTED = UiTheme.pick(UiTheme.BBS_MUTED, new Color(0x20, 0x20, 0x20));
+    static final Color STATUS_MUTED = PeerThemeColors.pick(PeerThemeColors.BBS_MUTED, new Color(0x20, 0x20, 0x20));
     static final Color STATUS_HIGH = Color.WHITE;
     private static final String ELLIPSIS = "…";
 

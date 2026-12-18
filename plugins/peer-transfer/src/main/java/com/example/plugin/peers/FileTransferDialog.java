@@ -99,7 +99,7 @@ import javax.imageio.ImageIO;
 public final class FileTransferDialog extends JDialog {
 
     /** 提示文字（搜尋框、訊息欄的淡字、未選好友提示）：BBS 深黑用亮灰藍，經典灰底維持原本的停用灰。 */
-    static final Color HINT_INK = UiTheme.pick(CandyTheme.MUTED, CandyTheme.DISABLED);
+    static final Color HINT_INK = PeerThemeColors.pick(CandyTheme.MUTED, CandyTheme.DISABLED);
 
     private static final int PREFERRED_WIDTH = 900;
     private static final int PREFERRED_HEIGHT = 650;
@@ -1752,7 +1752,7 @@ public final class FileTransferDialog extends JDialog {
             if ("資料夾".equals(kind) || "文字檔".equals(kind)) {
                 return CandyTheme.NIGHT;
             }
-            return UiTheme.pick(UiTheme.BBS_TEXT, CandyTheme.NIGHT);
+            return PeerThemeColors.pick(PeerThemeColors.BBS_TEXT, CandyTheme.NIGHT);
         }
 
         private static String glyphMark(String kind) {

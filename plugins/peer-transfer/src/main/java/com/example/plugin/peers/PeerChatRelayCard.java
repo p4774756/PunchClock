@@ -4,7 +4,6 @@ import com.example.ui.CandyButton;
 import com.example.ui.CandyPanel;
 import com.example.ui.CandyTheme;
 import com.example.ui.ClassicBevel;
-import com.example.ui.UiTheme;
 import com.example.ui.TransferProgressDialog;
 
 import com.example.PeerFileRules;
@@ -44,9 +43,9 @@ public final class PeerChatRelayCard extends JPanel {
     /** 接收倒數剩這麼久（含）以內改用警示色。 */
     static final long COUNTDOWN_LOW_MS = 30_000L;
     /** 倒數平常的顏色：BBS 深黑用亮青，經典灰底維持原本的深藍。 */
-    static final Color COUNTDOWN_INK = UiTheme.accentInfo();
+    static final Color COUNTDOWN_INK = PeerThemeColors.pick(PeerThemeColors.BBS_CYAN, new Color(0, 0, 128));
     /** 倒數快到時的顏色：BBS 深黑用亮黃，經典灰底用深棕橘。 */
-    static final Color COUNTDOWN_LOW_INK = UiTheme.pick(UiTheme.BBS_YELLOW, new Color(0x7A, 0x2E, 0x00));
+    static final Color COUNTDOWN_LOW_INK = PeerThemeColors.pick(PeerThemeColors.BBS_YELLOW, new Color(0x7A, 0x2E, 0x00));
 
     private final JLabel titleLabel;
     private final JLabel detailLabel;

@@ -9,7 +9,6 @@ import com.example.ui.CandyTheme;
 import com.example.ui.NightTheme;
 import com.example.ui.UiFonts;
 import com.example.ui.UiScrollSpeed;
-import com.example.ui.UiTheme;
 import com.example.ui.WindowChrome;
 import com.example.ui.WindowShake;
 
@@ -112,7 +111,7 @@ public class PeerChatWindow extends JFrame {
     static final int MAX_TEXT_CHARS = 10_000;
 
     /** 「在線」狀態字：BBS 深黑用亮綠，經典灰底維持原本的深綠。 */
-    static final Color ONLINE_STATUS_INK = UiTheme.pick(UiTheme.BBS_GREEN, new Color(0x1B, 0x7F, 0x3A));
+    static final Color ONLINE_STATUS_INK = PeerThemeColors.pick(PeerThemeColors.BBS_GREEN, new Color(0x1B, 0x7F, 0x3A));
 
     private final String peerId;
     private final Host host;
