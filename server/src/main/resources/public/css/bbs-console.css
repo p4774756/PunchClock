@@ -898,6 +898,38 @@ body.console-page {
 .console-root .device-remove-btn {
   white-space: nowrap;
 }
+/* 縮小裝置列的移除按鈕：原本沿用通用 .btn 的 0.45rem 1rem 內距與 2px 粗紅框，
+   在手機上又大又醒目、容易誤觸。改成小字、薄框、低高度，並靠右對齊。 */
+.console-root .device-head-right .btn {
+  padding: 0 0.4rem;
+  min-height: 0;
+  height: auto;
+  font-size: 0.72rem;
+  font-weight: 400;
+  line-height: 1.5;
+  border-width: 1px;
+}
+.console-root .device-head-right > .btn,
+.console-root .device-head-right > .device-remove-confirm {
+  margin-left: auto;
+  justify-self: end;
+}
+.console-root .device-remove-confirm {
+  gap: 4px;
+}
+@media (max-width: 700px) {
+  .console-root .device-head-right {
+    grid-template-columns: auto minmax(0, 1fr);
+    width: 100%;
+  }
+  .console-root .device-head-right .btn {
+    font-size: 0.7rem;
+    padding: 0 0.35rem;
+  }
+  .console-root .device-head-right .device-remove-ask {
+    font-size: 0.72rem;
+  }
+}
 /* 青綠反白（hover／focus／鍵盤游標）時，標題列所有文字被改成黑字；移除按鈕保留黑底，
    若跟著變黑字會看不見，所以改成黑框黑字、透明底，疊在青綠底上仍清楚 */
 .console-root .device-head:hover .device-head-right .btn,

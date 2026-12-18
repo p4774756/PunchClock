@@ -48,3 +48,10 @@ test('#1970 dashboard 接上行內確認、不觸發展開收合、移除後立�
   const css = await readFile(new URL('../../main/resources/public/css/bbs-console.css', import.meta.url), 'utf8');
   assert.match(css, /is-key-cursor \.device-head \.device-head-right \.btn/);
 });
+
+test('裝置列「移除裝置」按鈕縮小並靠右（手機上原本又大又靠左）', async () => {
+  const css = await readFile(new URL('../../main/resources/public/css/bbs-console.css', import.meta.url), 'utf8');
+  assert.match(css, /\.console-root \.device-head-right \.btn \{[^}]*border-width: 1px;[^}]*\}/);
+  assert.match(css, /\.console-root \.device-head-right > \.btn,[\s\S]*?margin-left: auto;/);
+  assert.match(css, /@media \(max-width: 700px\) \{\s*\.console-root \.device-head-right \{\s*grid-template-columns: auto minmax\(0, 1fr\);/);
+});
