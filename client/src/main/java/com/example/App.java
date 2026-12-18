@@ -585,6 +585,7 @@ public class App extends JFrame {
         Font fieldFont = UiFonts.latinPlain(13);
         NightTheme.installLook();
         com.example.ui.MacSwingContrast.install();
+        com.example.ui.FileChooserColumns.install();
         initPluginHostServices();
 
         WindowChrome.install(this, getTitle(), titleBarIconImage(), boldFont, mainFont);

@@ -630,6 +630,9 @@ public final class UiFonts {
      */
     public static JFileChooser fileChooser() {
         JFileChooser chooser = createWithLightDefaults();
+        // 詳細資料欄寬填滿與記住欄寬／視窗大小；同時開啟全域監看，外掛直接 new 的選檔面板也會套用。
+        FileChooserColumns.install();
+        FileChooserColumns.enhance(chooser);
         if (isMac()) {
             applyFontTree(chooser, latinPlain(13));
         }
