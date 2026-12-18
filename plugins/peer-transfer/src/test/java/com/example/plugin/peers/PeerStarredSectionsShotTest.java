@@ -49,8 +49,15 @@ public class PeerStarredSectionsShotTest {
             try {
                 BufferedImage img = WindowChrome.renderOffscreen(panel, 760, 520, null);
                 String theme = UiTheme.bbs() ? "bbs" : "classic";
-                Path out = Paths.get("/workspace/peer-starred-sections-" + theme + ".png");
-                ImageIO.write(img, "png", out.toFile());
+                // CI 上沒有 /workspace；一律寫到 target，另外只在本機有 /workspace 時多存一份。
+                Path target = Paths.get("target", "shots-peer-starred-sections");
+                java.nio.file.Files.createDirectories(target);
+                ImageIO.write(img, "png", target.resolve("peer-starred-sections-" + theme + ".png").toFile());
+                Path workspace = Paths.get("/workspace");
+                if (java.nio.file.Files.isDirectory(workspace) && java.nio.file.Files.isWritable(workspace)) {
+                    ImageIO.write(img, "png",
+                            workspace.resolve("peer-starred-sections-" + theme + ".png").toFile());
+                }
             } catch (java.io.IOException e) {
                 throw new RuntimeException(e);
             }
