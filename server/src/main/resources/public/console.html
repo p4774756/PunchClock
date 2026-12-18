@@ -36,11 +36,38 @@
     <div class="console-head-end">
       <div class="console-auth">
         <span class="console-user" data-auth-only data-console-user title="目前登入的帳號">{{AUTH_USERNAME}}</span>
+        <button type="button" class="console-auth-btn" data-auth-only data-member-only data-change-password hidden>改密碼</button>
         <a href="/logout" data-auth-only>登出</a>
       </div>
       <a class="maple-close-x console-close-x" href="/" aria-label="關閉並回到首頁" title="回到首頁">×</a>
     </div>
   </header>
+
+<div id="changePasswordModal" class="change-password-modal" role="dialog" aria-modal="true" aria-labelledby="changePasswordTitle" hidden>
+  <div class="change-password-backdrop" data-change-password-cancel></div>
+  <form class="change-password-card" data-change-password-form autocomplete="off" novalidate>
+    <h2 id="changePasswordTitle">更改密碼</h2>
+    <p class="change-password-lead">輸入目前密碼，再設定新的密碼。</p>
+    <div class="error-alert" data-change-password-error role="alert" hidden></div>
+    <p class="change-password-success" data-change-password-success role="status" hidden></p>
+    <div class="form-group">
+      <label for="changePasswordCurrent">目前密碼</label>
+      <input type="password" id="changePasswordCurrent" class="form-input" autocomplete="current-password" maxlength="128" data-change-password-current />
+    </div>
+    <div class="form-group">
+      <label for="changePasswordNew">新密碼（至少 8 個字）</label>
+      <input type="password" id="changePasswordNew" class="form-input" autocomplete="new-password" maxlength="128" data-change-password-new />
+    </div>
+    <div class="form-group">
+      <label for="changePasswordConfirm">確認新密碼</label>
+      <input type="password" id="changePasswordConfirm" class="form-input" autocomplete="new-password" maxlength="128" data-change-password-confirm />
+    </div>
+    <div class="change-password-actions">
+      <button type="submit" class="btn btn-primary" data-change-password-submit>儲存新密碼</button>
+      <button type="button" class="btn btn-ghost" data-change-password-cancel>取消</button>
+    </div>
+  </form>
+</div>
   <section class="console-login-view" id="consoleLoginView" data-guest-only aria-labelledby="consoleLoginTitle">
     <h2 id="consoleLoginTitle">登入裝置主控台</h2>
     <p class="login-lead">請輸入帳號和密碼登入。</p>

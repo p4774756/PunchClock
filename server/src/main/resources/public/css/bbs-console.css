@@ -918,3 +918,140 @@ body.console-page {
   color: #000;
   font-weight: bold;
 }
+
+/* ── 一般帳號自助改密碼 ── */
+/* 只有登入中的一般帳號看得到 [改密碼]；admin 與未登入都藏起來 */
+.console-auth [data-member-only] {
+  display: none !important;
+}
+
+.is-member .console-auth [data-member-only],
+body.is-member .console-auth [data-member-only] {
+  display: inline-flex !important;
+}
+
+.console-root .console-auth button.console-auth-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 0.7rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--bbs-cyan);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.console-root .console-auth button.console-auth-btn::before {
+  content: "[ ";
+}
+
+.console-root .console-auth button.console-auth-btn::after {
+  content: " ]";
+}
+
+.console-root .console-auth button.console-auth-btn:hover,
+.console-root .console-auth button.console-auth-btn:focus-visible {
+  background: var(--bbs-teal);
+  color: #000;
+  outline: 0;
+}
+
+.change-password-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.change-password-modal[hidden] {
+  display: none !important;
+}
+
+.change-password-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.72);
+}
+
+.change-password-card {
+  position: relative;
+  box-sizing: border-box;
+  width: min(420px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 18px 20px 20px;
+  border: 2px solid var(--bbs-border, #7c7c7c);
+  background: #000;
+  color: var(--bbs-fg, #c8c8c8);
+  font-family: var(--bbs-font, monospace);
+  text-align: left;
+}
+
+.change-password-card h2 {
+  margin: 0 0 6px;
+  color: var(--bbs-yellow, #ffff55);
+  font-size: 1.1rem;
+}
+
+.change-password-card h2::before {
+  content: "■ ";
+  color: var(--bbs-magenta, #ff55ff);
+}
+
+.change-password-lead {
+  margin: 0 0 12px;
+  color: var(--bbs-dim, #8c8c8c);
+}
+
+.change-password-card .form-group {
+  margin: 0 0 10px;
+}
+
+.change-password-card label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--bbs-green, #55ff55);
+}
+
+.change-password-card label::before {
+  content: "《";
+}
+
+.change-password-card label::after {
+  content: "》";
+}
+
+.change-password-card .form-input {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.change-password-card .error-alert {
+  margin: 0 0 10px;
+  padding: 6px 8px;
+}
+
+.change-password-success {
+  margin: 0 0 10px;
+  padding: 6px 8px;
+  border: 2px solid var(--bbs-green, #55ff55);
+  color: var(--bbs-green, #55ff55);
+}
+
+.change-password-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.change-password-actions .btn {
+  flex: 1;
+}
