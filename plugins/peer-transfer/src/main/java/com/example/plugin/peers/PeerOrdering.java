@@ -47,4 +47,22 @@ final class PeerOrdering {
         ordered.addAll(offline);
         return ordered;
     }
+
+    /**
+     * 有星號好友時的分組排序：所有星號好友在前（在線先、離線後），其餘好友在後（在線先、離線後）。
+     * 組內維持原本順序。
+     */
+    static List<PeerInfo> orderPeersGrouped(List<PeerInfo> peers, Set<String> favorites) {
+        List<PeerInfo> starred = new ArrayList<>();
+        List<PeerInfo> others = new ArrayList<>();
+        for (PeerInfo peer : orderPeers(peers, favorites)) {
+            if (favorites != null && favorites.contains(peer.clientId)) {
+                starred.add(peer);
+            } else {
+                others.add(peer);
+            }
+        }
+        starred.addAll(others);
+        return starred;
+    }
 }

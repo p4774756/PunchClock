@@ -20,7 +20,7 @@
         <syshelper.plugin.class>com.example.plugin.peers.PeerTransferPlugin</syshelper.plugin.class>
         <syshelper.plugin.apiVersion>3</syshelper.plugin.apiVersion>
         <!-- 1.2.2：好友聊天、直傳卡片與傳檔視窗的深色主題文字對比修正；1.2.1：同事直傳接收倒數從收到邀請起算（#1935）；1.2.0：對方取消傳檔時收件端即時反映（#1897）、聊天視窗非焦點時未讀徽章（#1898）、右鍵選單深色高對比（#1899） -->
-        <syshelper.plugin.version>1.2.2</syshelper.plugin.version>
+        <syshelper.plugin.version>1.2.3</syshelper.plugin.version>
     </properties>
 
 </project>

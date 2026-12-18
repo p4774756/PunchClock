@@ -178,7 +178,7 @@ final class FriendsController {
                 @Override
                 public void mouseClicked(java.awt.event.MouseEvent e) {
                     int row = peerRefs.peerTable.rowAtPoint(e.getPoint());
-                    if (row < 0) {
+                    if (row < 0 || PeerSections.isHeaderRow(peerRefs.peerTable, row)) {
                         return;
                     }
                     int viewColumn = peerRefs.peerTable.columnAtPoint(e.getPoint());
@@ -256,6 +256,9 @@ final class FriendsController {
         int row = peerRefs.peerTable.getSelectedRow();
         if (row < 0) return null;
         Object value = peerRefs.peerTableModel.getValueAt(row, 0);
+        if (PeerSections.isHeaderValue(value)) {
+            return null;
+        }
         return parsePeerRowId(value != null ? value.toString() : null);
     }
 
