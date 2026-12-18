@@ -161,6 +161,43 @@ public final class AccountStore {
         return saveOr("已重設 " + a.username + " 的密碼");
     }
 
+    /**
+     * 一般帳號自己改密碼：先用 {@link #checkPassword} 驗證目前密碼，再套用和建立／重設相同的密碼規則。
+     * 只換密碼雜湊，不動心跳 Token 與裝置歸屬；呼叫端不撤銷登入，使用者目前的登入維持不變。
+     */
+    public Result changeOwnPassword(String username, String currentPassword, String newPassword) {
+        String u = normalizeUsername(username);
+        if (ADMIN.equals(u)) {
+            return Result.fail(403, "管理員密碼由伺服器設定管理，不能在這裡修改");
+        }
+        if (!exists(u)) {
+            return Result.fail(404, "找不到這個帳號");
+        }
+        if (currentPassword == null || currentPassword.isEmpty() || !checkPassword(u, currentPassword)) {
+            return Result.fail(400, "目前密碼不正確");
+        }
+        String pwdError = validatePassword(newPassword);
+        if (pwdError != null) {
+            return Result.fail(400, "新" + pwdError);
+        }
+        if (currentPassword.equals(newPassword)) {
+            return Result.fail(400, "新密碼不能和目前密碼相同");
+        }
+        synchronized (this) {
+            Account a = accounts.get(u);
+            if (a == null) {
+                return Result.fail(404, "找不到這個帳號");
+            }
+            String previous = a.passwordHash;
+            a.passwordHash = BCrypt.hashpw(newPassword, BCrypt.gensalt(BCRYPT_ROUNDS));
+            Result saved = saveOr("密碼已更新");
+            if (!saved.ok) {
+                a.passwordHash = previous;
+            }
+            return saved;
+        }
+    }
+
     public synchronized Result resetToken(String username) {
         Account a = accounts.get(normalizeUsername(username));
         if (a == null) {

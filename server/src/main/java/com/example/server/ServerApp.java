@@ -277,6 +277,8 @@ public final class ServerApp {
         com.example.server.web.AccountRoutes accountRoutes = new com.example.server.web.AccountRoutes(
                 authService, accountStore, httpSecurity, this::onAccountLockedOut);
         accountRoutes.register(app);
+        // 一般帳號自助改密碼（admin 不行）
+        new com.example.server.web.SelfPasswordRoutes(authService, accountStore, httpSecurity).register(app);
         app.get("/api/status", this::status);
         app.post("/api/clients/{clientId}/cancel-schedule", this::cancelSchedule);
         app.post("/api/clients/{clientId}/cancel-task/{taskId}", this::cancelTask);

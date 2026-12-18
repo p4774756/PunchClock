@@ -5,6 +5,7 @@ import { createGalleryController } from './gallery-panel.js';
 import { createHomePhotoController } from './home-photo-panel.js';
 import { createHomeAboutController } from './home-about-panel.js';
 import { createAccountsController } from './accounts-panel.js';
+import { wireChangePassword } from './change-password.js';
 
 let booted = false;
 
@@ -14,6 +15,8 @@ export function bootConsole(opts) {
   booted = true;
   const o = opts || {};
   wireLogoutLinks();
+  // 一般帳號自助改密碼
+  wireChangePassword();
   if (!o.embedded) wireEmbedClose();
   const homePhoto = createHomePhotoController({});
   const homeAbout = createHomeAboutController({});
