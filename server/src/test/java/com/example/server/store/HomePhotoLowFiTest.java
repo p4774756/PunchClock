@@ -52,11 +52,11 @@ public class HomePhotoLowFiTest {
     }
 
     @Test
-    public void smallImagesAreNotUpscaledAndDefaultPhotoWorks() throws Exception {
+    public void smallImagesAreNotUpscaledAndLargePhotoWorks() throws Exception {
         HomePhotoLowFi.Rendered small = HomePhotoLowFi.render(gradient(120, 90));
         assertEquals(120, ImageIO.read(new ByteArrayInputStream(small.png)).getWidth());
-        HomePhotoLowFi.Rendered def = HomePhotoLowFi.render(HomePhotoStore.defaultPhoto());
-        assertNotNull("內建預設圖要能處理", def);
+        HomePhotoLowFi.Rendered def = HomePhotoLowFi.render(gradient(864, 1152));
+        assertNotNull("大圖要能處理", def);
         assertTrue(colors(ImageIO.read(new ByteArrayInputStream(def.png))) <= 16);
     }
 

@@ -150,7 +150,7 @@ public class AboutPanelTest {
     public void aboutShot() throws Exception {
         String out = System.getProperty("pc.about.shot");
         org.junit.Assume.assumeTrue(out != null && !out.isBlank());
-        BufferedImage photo = ImageIO.read(Paths.get("../server/src/main/resources/home-photo/oki-portrait-me.jpg").toFile());
+        BufferedImage photo = ImageIO.read(Paths.get("../server/src/main/resources/public/img/oki-portrait-blue-shirt.jpg").toFile());
         SwingUtilities.invokeAndWait(() -> {
             try {
                 int w = ShellDimensions.DEFAULT_WIDTH;

@@ -1,6 +1,8 @@
 /**
  * 主控台「圖庫」分頁的「網站首頁照片」區塊（#1493）：預覽目前的首頁照片、上傳新圖、
- * 從圖庫挑一張、恢復預設。寫入都要登入＋CSRF（adminFetch）。
+ * 從圖庫挑一張、清除照片。寫入都要登入＋CSRF（adminFetch）。
+ * 沒有設定照片時不放預設圖：預覽收起，顯示「目前未設定首頁照片」。
+ * 預覽網址帶照片的 sha256 當版本：同一張照片切回分頁不會重新指定 src（不會重抓）。
  */
 import { adminFetch } from './admin-session.js';
 
@@ -51,7 +53,10 @@ export function createHomePhotoController(opts) {
   const resetBtn = root.querySelector('[data-home-photo-reset]');
   const statusEl = root.querySelector('[data-home-photo-status]');
   const infoEl = root.querySelector('[data-home-photo-info]');
+  const emptyEl = root.querySelector('[data-home-photo-empty]');
   let busy = false;
+  // 目前預覽的網址（含版本）；null 表示目前沒有顯示照片
+  let currentPreviewUrl = null;
 
   function status(text, isError) {
     if (!statusEl) return;
@@ -59,18 +64,30 @@ export function createHomePhotoController(opts) {
     statusEl.classList.toggle('is-error', !!isError);
   }
 
-  function showPreview() {
-    if (preview) preview.src = PREVIEW + '?t=' + Date.now();
-  }
-
-  function showInfo(data) {
-    if (!infoEl) return;
-    if (data && data.custom) {
-      infoEl.textContent = `目前：自訂照片 · ${data.width}×${data.height} · ${formatSize(data.size)}`;
-    } else {
-      infoEl.textContent = '目前：預設照片';
+  /** 依 /api/admin/home-photo 的資料更新預覽：有照片才顯示，版本相同就不重設 src。 */
+  function applyState(data) {
+    const has = !!(data && data.custom);
+    if (infoEl) {
+      infoEl.textContent = has
+        ? `目前：自訂照片 · ${data.width}×${data.height} · ${formatSize(data.size)}`
+        : '目前：未設定照片';
     }
-    if (resetBtn) resetBtn.disabled = !(data && data.custom);
+    if (resetBtn) resetBtn.disabled = !has;
+    if (emptyEl) emptyEl.hidden = has;
+    if (!preview) return;
+    if (!has) {
+      if (currentPreviewUrl !== null || preview.getAttribute('src')) preview.removeAttribute('src');
+      currentPreviewUrl = null;
+      preview.hidden = true;
+      return;
+    }
+    const version = data.sha256 || String(data.updatedAt || '') || String(data.size || '');
+    const nextUrl = PREVIEW + '?v=' + encodeURIComponent(version);
+    if (nextUrl !== currentPreviewUrl) {
+      preview.src = nextUrl;
+      currentPreviewUrl = nextUrl;
+    }
+    preview.hidden = false;
   }
 
   async function readJson(res) {
@@ -80,11 +97,10 @@ export function createHomePhotoController(opts) {
   }
 
   async function refresh() {
-    showPreview();
     try {
       const res = await win.fetch(ADMIN, { credentials: 'same-origin', cache: 'no-store' });
-      if (res.ok) showInfo(await readJson(res));
-    } catch (_e) { /* 預覽照樣顯示 */ }
+      if (res.ok) applyState(await readJson(res));
+    } catch (_e) { /* 讀不到就維持目前畫面 */ }
   }
 
   async function handle(res, okText) {
@@ -93,8 +109,7 @@ export function createHomePhotoController(opts) {
       status((data && data.message) || ('操作失敗（' + res.status + '）'), true);
       return false;
     }
-    showInfo(data);
-    showPreview();
+    applyState(data);
     status(data.message || okText || '已更新');
     return true;
   }
@@ -150,12 +165,12 @@ export function createHomePhotoController(opts) {
   if (resetBtn) {
     resetBtn.addEventListener('click', async () => {
       if (busy) return;
-      if (typeof win.confirm === 'function' && !win.confirm('恢復成預設的首頁照片？目前自訂的這張會被移除。')) return;
+      if (typeof win.confirm === 'function' && !win.confirm('清除首頁照片？清除後首頁與 SysHelper「關於」都不會顯示照片。')) return;
       busy = true;
       try {
         await handle(await adminFetch(win, ADMIN, { method: 'DELETE' }));
       } catch (_e) {
-        status('恢復預設失敗，請再試一次', true);
+        status('清除照片失敗，請再試一次', true);
       } finally { busy = false; }
     });
   }

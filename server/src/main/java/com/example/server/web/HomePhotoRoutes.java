@@ -20,12 +20,12 @@ import java.util.Map;
 /**
  * 首頁照片（#1493）。
  * <ul>
- *   <li>公開：{@code GET /api/home-photo}，永遠回一張 16 色抖色 PNG（站長設定的，沒有就回內建預設；#1647 原圖不外流）。網站首頁和
- *       SysHelper「關於」分頁都讀這個網址。</li>
+ *   <li>公開：{@code GET /api/home-photo}，回站長設定的照片（16 色抖色 PNG，#1647 原圖不外流）；
+ *       站長沒設定（或已清除）時回 404，不放內建預設圖。網站首頁和 SysHelper「關於」分頁都讀這個網址。</li>
  *   <li>站長（登入＋CSRF）：{@code GET/POST/DELETE /api/admin/home-photo}、
  *       {@code POST /api/admin/home-photo/from-gallery}，主控台「圖庫」分頁使用。</li>
  *   <li>站長（登入）：{@code GET /api/admin/home-photo/image}，回伺服器保存的原圖（不套抖色），
- *       主控台「關於我」分頁的預覽用；訪客一律 401，原圖仍然不公開。</li>
+ *       主控台「關於我」分頁的預覽用；訪客一律 401，原圖仍然不公開；沒有照片時 404。</li>
  * </ul>
  */
 public final class HomePhotoRoutes {
@@ -38,8 +38,6 @@ public final class HomePhotoRoutes {
     private final AuthService authService;
     private final HomePhotoStore store;
     private final HomeIllustrationStore gallery;
-    private final byte[] defaultPhoto;
-    private final String defaultEtag;
     private final HomePhotoLowFi lowFi = new HomePhotoLowFi();
     private HttpSecurity httpSecurity;
 
@@ -47,8 +45,6 @@ public final class HomePhotoRoutes {
         this.authService = authService;
         this.store = store;
         this.gallery = gallery;
-        this.defaultPhoto = HomePhotoStore.defaultPhoto();
-        this.defaultEtag = defaultPhoto == null ? null : "\"" + HomeIllustrationStore.sha256(defaultPhoto) + "\"";
     }
 
     public void bindHttpSecurity(HttpSecurity httpSecurity) {
@@ -66,7 +62,7 @@ public final class HomePhotoRoutes {
 
     /**
      * 公開照片（#1647）：一律回 16 色抖色的低解析 PNG（跟 App 插圖同一套效果），原圖不對外。
-     * 結果依來源快取；站長換圖或恢復預設時重建。
+     * 結果依來源快取；站長換圖或清除照片時重建。
      */
     private void photo(Context ctx) {
         HomePhotoStore.Photo current = store.current();
@@ -75,10 +71,9 @@ public final class HomePhotoRoutes {
         if (current != null) {
             source = current.bytes;
             key = current.sha256;
-        } else if (defaultPhoto != null) {
-            source = defaultPhoto;
-            key = defaultEtag;
         } else {
+            // 沒有自訂照片：不放預設圖，回 404 讓首頁／App 收起照片框
+            ctx.header("Cache-Control", "no-store");
             ctx.status(HttpStatus.NOT_FOUND);
             return;
         }
@@ -118,7 +113,7 @@ public final class HomePhotoRoutes {
 
     /**
      * 主控台「關於我」分頁預覽（管理後台不用抖色／模糊）：登入的站長拿到保存的原圖，
-     * 沒有自訂照片時回內建預設原圖。公開的 {@link #PUBLIC_PATH} 不受影響，仍只回抖色版。
+     * 沒有照片時回 404。公開的 {@link #PUBLIC_PATH} 不受影響，仍只回抖色版。
      */
     private void adminImage(Context ctx) {
         if (!authService.isAuth(ctx)) {
@@ -126,14 +121,14 @@ public final class HomePhotoRoutes {
             return;
         }
         HomePhotoStore.Photo current = store.current();
-        byte[] body = current != null ? current.bytes : defaultPhoto;
-        if (body == null) {
+        if (current == null) {
             ctx.status(HttpStatus.NOT_FOUND);
             return;
         }
         ctx.header("Cache-Control", "private, no-store");
         ctx.header("X-Content-Type-Options", "nosniff");
-        ctx.contentType(imageType(body));
+        byte[] body = current.bytes;
+        ctx.contentType(isPng(body) ? "image/png" : "image/jpeg");
         ctx.result(body);
     }
 
@@ -227,7 +222,7 @@ public final class HomePhotoRoutes {
     }
 
     private void finish(Context ctx, HomePhotoStore.Result result) {
-        // 上傳、從圖庫挑、恢復預設：舊的抖色版作廢，下一次讀取重建
+        // 上傳、從圖庫挑、清除照片：舊的抖色版作廢，下一次讀取重建
         lowFi.invalidate();
         if (!result.ok) {
             fail(ctx, result.status, result.message);
@@ -241,6 +236,10 @@ public final class HomePhotoRoutes {
         body.put("success", false);
         body.put("message", message);
         ctx.status(status).json(body);
+    }
+
+    private static boolean isPng(byte[] raw) {
+        return raw != null && raw.length >= 8 && (raw[0] & 0xff) == 0x89 && raw[1] == 'P' && raw[2] == 'N' && raw[3] == 'G';
     }
 
     private static byte[] readLimited(InputStream in, long max) throws IOException {
@@ -258,14 +257,4 @@ public final class HomePhotoRoutes {
         return out.toByteArray();
     }
 
-    /** 依檔頭判斷預設圖的 Content-Type；JPG 桌面端「關於」讀得到，WebP 只有瀏覽器讀得到。 */
-    static String imageType(byte[] raw) {
-        if (raw != null && raw.length >= 3 && (raw[0] & 0xff) == 0xFF && (raw[1] & 0xff) == 0xD8) {
-            return "image/jpeg";
-        }
-        if (raw != null && raw.length >= 8 && (raw[0] & 0xff) == 0x89 && raw[1] == 'P' && raw[2] == 'N' && raw[3] == 'G') {
-            return "image/png";
-        }
-        return "image/webp";
-    }
 }

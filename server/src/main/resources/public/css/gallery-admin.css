@@ -31,6 +31,10 @@
 .home-photo-preview { display: block; width: auto; height: auto; max-width: min(100%, 320px); max-height: 240px;
   object-fit: contain; border: 3px solid #163a70;
   border-radius: 4px; background: #dde6f2; flex: 0 0 auto; image-rendering: auto; }
+.home-photo-preview[hidden] { display: none; }
+.home-photo-empty { margin: 0; padding: 28px 18px; border: 2px dashed #8aa4c8; color: #4a6388; font-size: 0.9rem;
+  flex: 0 0 auto; align-self: flex-start; }
+.home-photo-empty[hidden] { display: none; }
 .home-photo-controls { display: flex; flex-direction: column; gap: 8px; flex: 1 1 260px; min-width: 0; }
 .home-photo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .gallery-pick { align-self: flex-start; margin: 2px 0 4px; }
