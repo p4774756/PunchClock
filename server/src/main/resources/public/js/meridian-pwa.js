@@ -566,6 +566,93 @@ export function isRulesHash(hash) {
   return parseHash(hash) === 'rules';
 }
 
+/** 神經速查分頁的網址 #/nerves。 */
+export function isNervesHash(hash) {
+  return parseHash(hash) === 'nerves';
+}
+
+/**
+ * 神經速查：分組 → 神經 → 走向、常見狀況、常用對應穴位（代碼必須存在於 acupoints.json，測試會逐一核對）。
+ * 對應穴位是按摩／針灸學習上常用來放鬆該區域的穴位，不代表醫療處置。
+ */
+export const NERVE_INTRO = '全身神經大致分三大類：12 對腦神經（頭面部的感覺、表情與吞嚥，迷走神經是第 10 對，一路往胸腹走）、31 對脊神經（從脊椎左右分出，管頸部以下的肌肉與皮膚感覺），以及自律神經（交感負責緊繃衝刺、副交感負責放鬆修復）。';
+export const NERVE_GROUPS = [
+  { title: '自律與腦神經', nerves: [
+    { name: '迷走神經', sub: '第 10 對腦神經，副交感主力',
+      path: '腦幹 → 耳周、頸側 → 心肺 → 胃、肝、腸道',
+      sym: '壓力緊繃、心悸、失眠、胃脹與消化不良',
+      pts: ['PC6', 'ST36', 'HT7', 'GV20', 'CV17'] },
+    { name: '自律神經', sub: '交感／副交感',
+      path: '自動調節心跳、血壓、出汗與腸胃蠕動；交感讓身體進入備戰，副交感讓身體休息修復',
+      sym: '失眠、焦慮、手腳冰冷或容易流汗、腸胃敏感',
+      pts: ['PC6', 'HT7', 'SP6', 'LR3', 'GV20'] },
+    { name: '三叉神經', sub: '第 5 對腦神經',
+      path: '分成三支，管額頭、臉頰與下巴的感覺，以及咀嚼肌',
+      sym: '臉部抽痛、偏頭痛、牙痛、眼眶痠痛',
+      pts: ['LI4', 'ST7', 'ST6', 'ST2', 'BL2', 'EX-HN5'] },
+    { name: '顏面神經', sub: '第 7 對腦神經',
+      path: '從耳後翳風附近出顱，分支到臉部的表情肌',
+      sym: '口眼歪斜、眼皮跳、臉部緊繃僵硬',
+      pts: ['TE17', 'ST4', 'ST6', 'GB14', 'LI20', 'LI4'] },
+  ] },
+  { title: '頭頸與上肢', nerves: [
+    { name: '枕大神經', sub: '頸脊神經的分支',
+      path: '後頸枕骨下方穿出 → 後腦勺與頭頂',
+      sym: '後腦抽痛、緊縮性頭痛、低頭族肩頸僵硬',
+      pts: ['GB20', 'BL10', 'GV20'] },
+    { name: '正中神經', sub: '臂神經叢',
+      path: '臂神經叢 → 前臂內側正中 → 腕隧道 → 拇指、食指、中指',
+      sym: '腕隧道症候群、手掌前三指麻木、滑鼠手',
+      pts: ['PC6', 'PC7', 'PC8', 'PC3'] },
+    { name: '尺神經', sub: '臂神經叢',
+      path: '上臂內側 → 手肘內側的肘隧道（麻筋）→ 小指與無名指',
+      sym: '手肘撞到麻筋、小指與無名指發麻、肘隧道症候群',
+      pts: ['SI8', 'HT3', 'HT7', 'SI6'] },
+    { name: '橈神經', sub: '臂神經叢',
+      path: '上臂外側 → 手肘外側 → 前臂背面與手背',
+      sym: '網球肘周圍痠麻、手腕無力垂手、前臂外側緊繃',
+      pts: ['LI11', 'LI10', 'LI4', 'TE5'] },
+  ] },
+  { title: '軀幹與下肢', nerves: [
+    { name: '肋間神經', sub: '胸脊神經的分支',
+      path: '胸椎兩側沿肋骨之間的縫隙，繞向胸腹前側',
+      sym: '胸脅刺痛、側胸緊繃、深呼吸時拉扯痛',
+      pts: ['LR14', 'PC1', 'CV17', 'ST18', 'TE5'] },
+    { name: '坐骨神經', sub: '人體最粗的神經',
+      path: '腰薦椎 → 臀部梨狀肌下方 → 大腿後側 → 小腿與足底',
+      sym: '下背痛、臀部與腿部放射痠麻、梨狀肌症候群',
+      pts: ['GB30', 'BL54', 'BL36', 'BL40', 'BL57', 'BL60'] },
+    { name: '腓總神經／脛神經', sub: '坐骨神經往下的分支',
+      path: '腓總神經：膝外側腓骨頭 → 小腿前外側與足背；脛神經：膝後 → 小腿後側與足底',
+      sym: '小腿外側痠麻、足背無力、足底緊繃抽筋',
+      pts: ['GB34', 'ST36', 'GB39', 'SP6', 'KI3', 'KI1'] },
+  ] },
+];
+
+/** 神經速查頁的 HTML：每張神經卡列出走向、常見狀況，對應穴位做成可點的按鈕（data-nerve-point＝穴位代碼）。 */
+export function nervesHtml(data, groups) {
+  const byCode = new Map(((data && data.points) || []).map((p) => [p.code, p]));
+  const list = groups || NERVE_GROUPS;
+  let out = '<article class="mer-r-sec mer-n-intro"><h2 class="mer-r-h">神經速查</h2><p>' + esc(NERVE_INTRO)
+    + '</p><p class="mer-r-hint">點穴位名稱可直接看那個穴位的位置圖；按「◀ 回清單」或上一頁會回到這裡。</p></article>';
+  for (const g of list) {
+    out += '<h2 class="mer-n-group">' + esc(g.title) + '</h2>';
+    for (const n of g.nerves) {
+      const chips = n.pts.map((code) => {
+        const p = byCode.get(code);
+        if (!p) return '';
+        return '<button type="button" class="mer-n-pt" data-nerve-point="' + esc(code) + '" title="' + esc(p.name) + '">' + esc(p.name) + '</button>';
+      }).join('');
+      out += '<article class="mer-r-sec mer-n-card" data-nerve="' + esc(n.name) + '"><h3 class="mer-r-h">' + esc(n.name)
+        + (n.sub ? '<small>' + esc(n.sub) + '</small>' : '') + '</h3>'
+        + '<dl class="mer-n-dl"><dt>走向</dt><dd>' + esc(n.path) + '</dd>'
+        + '<dt>常見狀況</dt><dd>' + esc(n.sym) + '</dd>'
+        + '<dt>對應穴位</dt><dd class="mer-n-pts">' + chips + '</dd></dl></article>';
+    }
+  }
+  return out;
+}
+
 /** 網址 #/ziwu 或 #/ziwu/GB：回傳 { id }（id 可為空）；不是子午流注網址回傳 null。 */
 export function parseZiwuHash(hash) {
   const h = parseHash(hash);
@@ -894,8 +981,8 @@ export function cycleChipKey(keys, current, delta) {
   return list[wrapCursor(i < 0 ? 0 : i, delta, list.length)];
 }
 
-/** 1–3 對應上方三個分頁：穴位、子午流注、經絡規則（原本的「依經絡」「依部位」合併成「穴位」）。 */
-export const TAB_KEYS = { 1: 'points', 2: 'ziwu', 3: 'rules' };
+/** 1–4 對應上方四個分頁：穴位、子午流注、經絡規則、神經（原本的「依經絡」「依部位」合併成「穴位」）。 */
+export const TAB_KEYS = { 1: 'points', 2: 'ziwu', 3: 'rules', 4: 'nerves' };
 
 /** 穴位分頁的篩選方式：依經絡／依部位。 */
 export const FILTER_MODES = ['meridian', 'region'];
@@ -985,6 +1072,9 @@ function mount(doc, win) {
   const zView = $('[data-mer-ziwu-view]');
   const rView = $('[data-mer-rules-view]');
   const rScroll = $('[data-r-scroll]');
+  const nView = $('[data-mer-nerves-view]');
+  const nScroll = $('[data-n-scroll]');
+  const nBody = $('[data-mer-nerves-body]');
   const zStage = $('[data-z-stage]');
   const zFig = $('[data-z-fig]');
   const zImg = $('[data-z-img]');
@@ -1163,6 +1253,12 @@ function mount(doc, win) {
       if (!zView.hidden) return;
       state.fromList = true;
       win.location.hash = '#/ziwu';
+      return;
+    }
+    if (tab === 'nerves') {
+      if (nView && !nView.hidden) return;
+      state.fromList = true;
+      win.location.hash = '#/nerves';
       return;
     }
     if (tab === 'rules') {
@@ -1816,10 +1912,10 @@ function mount(doc, win) {
   const tabsEl = $('[data-mer-tabs]') || $('.mer-mode');
   function syncTabs() {
     const mode = shell.getAttribute('data-mode');
-    const cur = mode === 'ziwu' ? 'ziwu' : mode === 'rules' ? 'rules' : 'points';
+    const cur = mode === 'ziwu' ? 'ziwu' : mode === 'rules' ? 'rules' : mode === 'nerves' ? 'nerves' : 'points';
     if (tabsEl) tabsEl.hidden = mode === 'detail';
     doc.querySelectorAll('.mer-mode [role="tab"]').forEach((b) => {
-      const id = b.hasAttribute('data-mer-ziwu-open') ? 'ziwu' : b.hasAttribute('data-mer-rules-open') ? 'rules' : 'points';
+      const id = b.hasAttribute('data-mer-ziwu-open') ? 'ziwu' : b.hasAttribute('data-mer-rules-open') ? 'rules' : b.hasAttribute('data-mer-nerves-open') ? 'nerves' : 'points';
       const on = mode !== 'detail' && id === cur;
       b.classList.toggle('is-on', on);
       b.setAttribute('aria-selected', String(on));
@@ -1846,6 +1942,27 @@ function mount(doc, win) {
     rView.hidden = true;
   }
 
+  /* ── 神經速查分頁 ── */
+  function enterNerves() {
+    if (nBody && !nBody.firstChild) nBody.innerHTML = nervesHtml(state.data);
+    countEl.textContent = '神經速查';
+    doc.title = '神經速查｜經絡穴位';
+    if (nScroll) nScroll.scrollTop = state.nervesTop || 0;
+  }
+
+  function leaveNerves() {
+    if (nScroll) state.nervesTop = nScroll.scrollTop;
+    nView.hidden = true;
+  }
+
+  /** 點神經卡上的穴位：進該穴位詳情，上一頁／「◀ 回清單」回到神經頁原本的捲動位置。 */
+  function openNervePoint(code) {
+    if (!state.byCode.has(code)) return;
+    state.fromList = true;
+    state.fromZiwu = false;
+    win.location.hash = '#/' + encodeURIComponent(code);
+  }
+
   /** 點經絡名稱：切到依經絡，顯示那條經絡的穴位清單。 */
   function openMeridianList(id) {
     if (!(state.data.meridians || []).some((m) => m.id === id)) return;
@@ -1863,6 +1980,19 @@ function mount(doc, win) {
   function route() {
     if (!state.data) return;
     applyLegacyTab();
+    if (isNervesHash(win.location.hash) && nView) {
+      if (listView.hidden === false) state.listTop = listScroll.scrollTop;
+      if (!zView.hidden) leaveZiwu();
+      if (!rView.hidden) leaveRules();
+      listView.hidden = true;
+      detailView.hidden = true;
+      nView.hidden = false;
+      setMode('nerves');
+      state.fromZiwu = false;
+      enterNerves();
+      return;
+    }
+    if (nView && !nView.hidden) leaveNerves();
     if (isRulesHash(win.location.hash)) {
       if (listView.hidden === false) state.listTop = listScroll.scrollTop;
       if (!zView.hidden) leaveZiwu();
@@ -2039,7 +2169,9 @@ function mount(doc, win) {
     if (e.defaultPrevented) return;
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (detailView.hidden && zView.hidden) {
-      const onRules = !!(rView && !rView.hidden);
+      const onNerves = !!(nView && !nView.hidden);
+      const onRules = !!(rView && !rView.hidden) || onNerves;
+      const docScroll = onNerves ? nScroll : rScroll;
       const onList = !onRules && !!listView && !listView.hidden;
       if (isTyping(e.target) || isTyping(doc.activeElement) || overlayOpen()) return;
       const k = e.key;
@@ -2050,7 +2182,8 @@ function mount(doc, win) {
         goHome();
         return;
       }
-      if (onRules && rScroll) {
+      if (onRules && docScroll) {
+        const rScroll = docScroll;
         const page = Math.max(40, Math.round(rScroll.clientHeight * 0.9));
         const behavior = reduceMotion() ? 'auto' : 'smooth';
         let handled = true;
@@ -2139,6 +2272,15 @@ function mount(doc, win) {
   if (rulesOpen) rulesOpen.addEventListener('click', () => {
     state.rulesFromList = true;
     win.location.hash = '#/rules';
+  });
+  const nervesOpen = $('[data-mer-nerves-open]');
+  if (nervesOpen) nervesOpen.addEventListener('click', () => {
+    state.fromList = true;
+    win.location.hash = '#/nerves';
+  });
+  if (nView) nView.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-nerve-point]');
+    if (b) openNervePoint(b.getAttribute('data-nerve-point'));
   });
   if (rView) rView.addEventListener('click', (e) => {
     const b = e.target.closest('[data-mer-link]');
