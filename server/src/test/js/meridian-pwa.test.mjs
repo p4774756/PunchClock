@@ -697,7 +697,7 @@ test('#1843 子午流注：頁面有第三個分頁、時間條、控制列，�
   assert.match(js, /new win\.Date\(\)\.getHours\(\)/);
   assert.match(read('meridian-sw.js'), /meridian-v36-/);
   assert.doesNotMatch(read('meridian-sw.js'), /meridian-v12-/);
-  assert.match(read('css/meridian-pwa.css'), /\.mer-mode \{[^}]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
+  assert.match(read('css/meridian-pwa.css'), /\.mer-mode \{[^}]*grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
 });
 
 test('#1845 膀胱經：內外兩線同步往下、在委中會合成單一光點，左右腿同步', async () => {
@@ -1049,8 +1049,8 @@ test('#1863 經絡規則頁：清單上方有入口按鈕，五個段落齊全�
   assert.match(js, /function openMeridianList\(id\)[\s\S]*?state\.mode = 'meridian';\s*state\.key = id;/);
   assert.match(js, /win\.location\.hash = '#\/rules'/);
   const css = read('css/meridian-pwa.css');
-  assert.match(css, /\.mer-mode \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
-  assert.match(css, /\.mer-shell\[data-mode="rules"\] \.mer-pager \{ display: none; \}/);
+  assert.match(css, /\.mer-mode \{ display: grid; grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
+  assert.match(css, /\.mer-shell\[data-mode="rules"\] \.mer-pager[^{]*\{ display: none; \}/);
 });
 
 test('經絡規則頁：第五段改為「手指量寸法（同身寸）」，四種量法各用真人手照片（webp）加黃色量尺線 SVG，照片放自家靜態資源並預先快取，離線可用', () => {
@@ -1215,7 +1215,7 @@ test('#1936 經絡清單鍵盤：游標上下循環、分類 [/] 循環、1–3 
   assert.equal(mod.cycleChipKey(keys, '', -1), 'ST');
   assert.equal(mod.cycleChipKey(keys, 'LU', -1), '');
   assert.equal(mod.cycleChipKey(keys, 'nope', 1), 'LU');
-  assert.deepEqual(mod.TAB_KEYS, { 1: 'points', 2: 'ziwu', 3: 'rules' });
+  assert.deepEqual(mod.TAB_KEYS, { 1: 'points', 2: 'ziwu', 3: 'rules', 4: 'nerves' });
 });
 
 test('#1936 經絡頁鍵盤操作：↑↓ 反白、→/Enter 開啟、[/] 分類、/ 搜尋、規則頁 ←／Esc 回清單，並有桌面快捷鍵提示', () => {
@@ -1267,8 +1267,8 @@ test('經絡規則頁：1.5 寸與 3 寸之間補上 2 寸兩種量法（三指�
 test('子午流注／經絡規則／穴位詳情：桌面底部各有按鍵導覽列，手機隱藏；子午流注 Space 走一圈／暫停、Enter 看此經穴位', () => {
   const html = read('meridian.html');
   assert.match(html, /data-mer-keys-detail[^>]*><b>\[← \/ →\]<\/b> 上／下一個穴位 .*?<b>\[Esc\]<\/b> 回清單/);
-  assert.match(html, /data-mer-keys-ziwu[^>]*><b>\[← \/ →\]<\/b> 切換時辰 <b>\[Space\]<\/b> 走一圈／暫停 <b>\[Enter\]<\/b> 看此經穴位 <b>\[1-3\]<\/b> 分頁 <b>\[Esc\]<\/b> 回清單/);
-  assert.match(html, /data-mer-keys-rules[^>]*><b>\[↑↓ \/ PgUp PgDn\]<\/b> 捲動 .*?<b>\[1-3\]<\/b> 分頁 <b>\[← \/ Esc\]<\/b> 回首頁/);
+  assert.match(html, /data-mer-keys-ziwu[^>]*><b>\[← \/ →\]<\/b> 切換時辰 <b>\[Space\]<\/b> 走一圈／暫停 <b>\[Enter\]<\/b> 看此經穴位 <b>\[1-4\]<\/b> 分頁 <b>\[Esc\]<\/b> 回清單/);
+  assert.match(html, /data-mer-keys-rules[^>]*><b>\[↑↓ \/ PgUp PgDn\]<\/b> 捲動 .*?<b>\[1-4\]<\/b> 分頁 <b>\[← \/ Esc\]<\/b> 回首頁/);
   const css = read('css/meridian-pwa.css');
   const desktop = css.slice(css.indexOf('@media (min-width: 760px) and (pointer: fine)'));
   assert.match(desktop, /\.mer-shell\[data-mode="ziwu"\] \[data-mer-keys-ziwu\]/);
@@ -1347,7 +1347,7 @@ test('1–3 共用頂部三分頁列：分頁列移到 main 最上方、在四�
   assert.doesNotMatch(html, /切分頁/);
   for (const a of ['data-mer-keys ', 'data-mer-keys-ziwu', 'data-mer-keys-rules']) {
     const i = html.indexOf(a === 'data-mer-keys ' ? 'data-mer-keys aria' : a);
-    assert.match(html.slice(i, html.indexOf('</span>', i)), /<b>\[1-3\]<\/b> 分頁/, a);
+    assert.match(html.slice(i, html.indexOf('</span>', i)), /<b>\[1-4\]<\/b> 分頁/, a);
   }
   // 3 的 ← 仍切換時辰；4 的 ← 回首頁
   assert.match(html, /data-mer-keys-ziwu[^>]*><b>\[← \/ →\]<\/b> 切換時辰/);
@@ -1383,7 +1383,7 @@ test('穴位詳情快捷鍵：[ / ] 上一經／下一經、V 切換視角、F �
 test('經絡規則頁捲動快捷鍵：↑↓、PgUp／PgDn、Space／Shift+Space、Home／End，且底部有捲動提示', () => {
   const js = read('js/meridian-pwa.js');
   const kd = js.slice(js.indexOf("doc.addEventListener('keydown'"));
-  const rules = kd.slice(kd.indexOf('if (onRules && rScroll)'), kd.indexOf('if (TAB_KEYS[k]'));
+  const rules = kd.slice(kd.indexOf('if (onRules && docScroll)'), kd.indexOf('if (TAB_KEYS[k]'));
   for (const k of ["'ArrowDown'", "'ArrowUp'", "'PageDown'", "'PageUp'", "'Home'", "'End'", "' '"]) assert.ok(rules.includes(k), k);
   assert.match(rules, /e\.shiftKey/);
   assert.match(rules, /rScroll\.scrollBy/);
@@ -1397,16 +1397,16 @@ test('穴位分頁合併：上方分頁精簡為穴位／子午流注／經絡�
   const mod = await loadPublicModule('meridian-pwa.js');
   const html = read('meridian.html');
   const tabs = html.slice(html.indexOf('<div class="mer-mode" role="tablist"'), html.indexOf('</div>', html.indexOf('<div class="mer-mode" role="tablist"')));
-  assert.equal((tabs.match(/role="tab"/g) || []).length, 3);
+  assert.equal((tabs.match(/role="tab"/g) || []).length, 4);
   const labels = [...tabs.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map((m) => m[1]);
-  assert.deepEqual(labels, ['穴位', '子午流注', '經絡規則']);
-  assert.deepEqual(mod.TAB_KEYS, { 1: 'points', 2: 'ziwu', 3: 'rules' });
-  assert.equal(mod.TAB_KEYS[4], undefined, '4 不再是分頁鍵');
-  assert.match(read('css/meridian-pwa.css'), /\.mer-mode \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
-  assert.doesNotMatch(html, /\[1-4\]/);
+  assert.deepEqual(labels, ['穴位', '子午流注', '經絡規則', '神經']);
+  assert.deepEqual(mod.TAB_KEYS, { 1: 'points', 2: 'ziwu', 3: 'rules', 4: 'nerves' });
+  assert.equal(mod.TAB_KEYS[4], 'nerves', '4 是神經分頁');
+  assert.match(read('css/meridian-pwa.css'), /\.mer-mode \{ display: grid; grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
+  assert.doesNotMatch(html, /\[1-5\]/);
   for (const a of ['data-mer-keys aria', 'data-mer-keys-ziwu', 'data-mer-keys-rules']) {
     const i = html.indexOf(a);
-    assert.match(html.slice(i, html.indexOf('</span>', i)), /<b>\[1-3\]<\/b> 分頁/, a);
+    assert.match(html.slice(i, html.indexOf('</span>', i)), /<b>\[1-4\]<\/b> 分頁/, a);
   }
 });
 
@@ -1453,7 +1453,7 @@ test('依經絡／依部位切換：兩種模式各自篩選穴位，切換後�
 
 test('共用三分頁列：清單、子午流注、經絡規則都用同一列，穴位清單不論依經絡或依部位都亮「穴位」', () => {
   const js = read('js/meridian-pwa.js');
-  assert.match(js, /const cur = mode === 'ziwu' \? 'ziwu' : mode === 'rules' \? 'rules' : 'points';/);
+  assert.match(js, /const cur = mode === 'ziwu' \? 'ziwu' : mode === 'rules' \? 'rules' : mode === 'nerves' \? 'nerves' : 'points';/);
   assert.match(js, /tabsEl\.hidden = mode === 'detail'/);
   // 從子午流注／經絡規則按 1 回穴位清單，保留原本的依經絡／依部位篩選
   const sw = js.slice(js.indexOf('function switchTab(tab)'), js.indexOf('function toggleFilterMode()'));
@@ -1749,4 +1749,60 @@ test('經絡主功能摘要：只有依經絡且選了特定經絡才顯示，�
   assert.match(js, /function renderList\(\) \{\s*renderMeridianSummary\(\);/);
   const css = read('css/meridian-pwa.css');
   assert.match(css, /\.mer-meridian-summary\[hidden\] \{ display: none; \}/);
+});
+
+/* ───────── 神經速查分頁 ───────── */
+
+test('神經速查：上方分頁列有第 4 個「神經」分頁（role=tab、aria-selected），網址 #/nerves，且不提打卡', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  const html = read('meridian.html');
+  const js = read('js/meridian-pwa.js');
+  assert.match(html, /<button type="button" role="tab" class="mer-mode-btn" data-mer-nerves-open aria-selected="false"[^>]*>神經<\/button>/);
+  assert.match(html, /<section class="mer-nerves-view mer-rules-view" data-mer-nerves-view hidden>/);
+  assert.match(html, /data-mer-nerves-body/);
+  assert.match(js, /win\.location\.hash = '#\/nerves'/);
+  assert.equal(mod.isNervesHash('#/nerves'), true);
+  assert.equal(mod.isNervesHash('#/nerves/x'), false);
+  for (const h of ['#/rules', '#/ziwu', '#/LU1', '']) assert.equal(mod.isNervesHash(h), false, h);
+  assert.equal(mod.isRulesHash('#/nerves'), false);
+  assert.equal(mod.parseZiwuHash('#/nerves'), null);
+  assert.equal(mod.legacyTabMode('#/nerves', ''), null);
+  assert.equal(mod.TAB_KEYS[4], 'nerves');
+  for (const t of [html, js, read('css/meridian-pwa.css')]) assert.doesNotMatch(t, /打卡/);
+  const css = read('css/meridian-pwa.css');
+  assert.match(css, /\.mer-mode \{ display: grid; grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
+  assert.match(css, /\.mer-shell\[data-mode="nerves"\] \.mer-pager/);
+});
+
+test('神經速查：三大類簡介與三組神經齊全，每個對應穴位代碼都存在於 acupoints.json', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  for (const t of ['12 對腦神經', '31 對脊神經', '自律神經']) assert.ok(mod.NERVE_INTRO.includes(t), t);
+  assert.deepEqual(mod.NERVE_GROUPS.map((g) => g.title), ['自律與腦神經', '頭頸與上肢', '軀幹與下肢']);
+  const names = mod.NERVE_GROUPS.flatMap((g) => g.nerves.map((n) => n.name));
+  for (const n of ['迷走神經', '自律神經', '三叉神經', '顏面神經', '枕大神經', '正中神經', '尺神經', '橈神經', '肋間神經', '坐骨神經', '腓總神經／脛神經']) assert.ok(names.includes(n), n);
+  const codes = new Set(data.points.map((p) => p.code));
+  let count = 0;
+  for (const g of mod.NERVE_GROUPS) for (const n of g.nerves) {
+    assert.ok(n.path && n.sym && n.pts.length >= 3, n.name);
+    assert.equal(new Set(n.pts).size, n.pts.length, n.name + ' 穴位重複');
+    for (const c of n.pts) { assert.ok(codes.has(c), n.name + ' 引用了不存在的穴位 ' + c); count++; }
+  }
+  assert.ok(count >= 50);
+  const htmlOut = mod.nervesHtml(data);
+  const chips = [...htmlOut.matchAll(/data-nerve-point="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(chips.length, count);
+  for (const c of chips) assert.ok(codes.has(c), c);
+  assert.match(htmlOut, /data-nerve="迷走神經"[\s\S]*?data-nerve-point="PC6"[^>]*>內關<\/button>/);
+  assert.doesNotMatch(htmlOut, /打卡/);
+  // 不存在的代碼不會畫成按鈕
+  const fake = mod.nervesHtml(data, [{ title: 'x', nerves: [{ name: 'y', path: 'p', sym: 's', pts: ['TE6', 'PC6'] }] }]);
+  assert.deepEqual([...fake.matchAll(/data-nerve-point="([^"]+)"/g)].map((m) => m[1]), ['PC6']);
+});
+
+test('神經速查：路由處理 #/nerves，點穴位按鈕進詳情並可用上一頁／回清單回到神經頁', () => {
+  const js = read('js/meridian-pwa.js');
+  assert.match(js, /if \(isNervesHash\(win\.location\.hash\) && nView\)/);
+  assert.match(js, /function openNervePoint\(code\)[\s\S]*?state\.fromList = true;[\s\S]*?win\.location\.hash = '#\/' \+ encodeURIComponent\(code\);/);
+  assert.match(js, /closest\('\[data-nerve-point\]'\)/);
+  assert.match(js, /if \(state\.fromList && win\.history\.length > 1\) \{\s*win\.history\.back\(\);/);
 });

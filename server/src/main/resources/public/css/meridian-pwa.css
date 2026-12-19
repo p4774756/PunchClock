@@ -49,7 +49,7 @@ button { font: inherit; }
   background: var(--m-panel);
 }
 
-.mer-shell[data-mode="list"] .mer-pager, .mer-shell[data-mode="ziwu"] .mer-pager, .mer-shell[data-mode="rules"] .mer-pager { display: none; }
+.mer-shell[data-mode="list"] .mer-pager, .mer-shell[data-mode="ziwu"] .mer-pager, .mer-shell[data-mode="rules"] .mer-pager, .mer-shell[data-mode="nerves"] .mer-pager { display: none; }
 
 /* ── 標題列：藍底黃字（常駐） ── */
 .mer-top {
@@ -108,7 +108,7 @@ button { font: inherit; }
 }
 
 .mer-main > .mer-mode { flex: none; margin: 0.45rem 0.6rem 0.35rem; }
-.mer-mode { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 0.45rem; border: 1px solid var(--m-line); }
+.mer-mode { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 0.45rem; border: 1px solid var(--m-line); }
 .mer-mode-btn { min-height: 38px; border: 0; background: #000; color: var(--m-fg); cursor: pointer; }
 .mer-mode-btn + .mer-mode-btn { border-left: 1px solid var(--m-line); }
 .mer-mode-btn.is-on { background: var(--m-yellow); color: #000; font-weight: 700; }
@@ -535,5 +535,22 @@ button { font: inherit; }
   /* 詳情、子午流注、經絡規則也顯示各自的按鍵導覽（手機／窄螢幕仍隱藏） */
   .mer-shell[data-mode="detail"] [data-mer-keys-detail],
   .mer-shell[data-mode="ziwu"] [data-mer-keys-ziwu],
-  .mer-shell[data-mode="rules"] [data-mer-keys-rules] { display: inline; }
+  .mer-shell[data-mode="rules"] [data-mer-keys-rules],
+  .mer-shell[data-mode="nerves"] [data-mer-keys-nerves] { display: inline; }
 }
+
+/* 神經速查分頁：沿用經絡規則頁的框線風格，手機 390px 四個分頁仍維持單排 */
+.mer-mode-btn { padding-left: 0.1rem; padding-right: 0.1rem; }
+.mer-n-intro { color: var(--m-fg); }
+.mer-n-group { margin: 0.7rem 0 0.4rem; color: var(--m-cyan); font-size: 1rem; letter-spacing: 0.08em; }
+.mer-n-group::before { content: "◆ "; color: var(--m-yellow); }
+.mer-n-card .mer-r-h small { color: var(--m-dim); font-size: 0.8rem; font-weight: 400; margin-left: 0.4rem; letter-spacing: 0; }
+.mer-n-dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.3rem 0.6rem; margin: 0.4rem 0 0; }
+.mer-n-dl dt { color: var(--m-green); white-space: nowrap; }
+.mer-n-dl dd { margin: 0; line-height: 1.55; }
+.mer-n-pts { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.mer-n-pt { min-height: 34px; padding: 0.1rem 0.6rem; border: 1px solid var(--m-cyan); background: #000; color: var(--m-cyan); font: inherit; font-weight: 700; cursor: pointer; }
+.mer-n-pt:active { background: #102040; }
+.mer-n-pt:focus-visible { outline: 2px dashed var(--m-yellow); outline-offset: -2px; }
+@media (pointer: coarse) { .mer-n-pt { min-height: 44px; } }
+@media (max-width: 420px) { .mer-mode-btn { font-size: 0.95rem; } }
