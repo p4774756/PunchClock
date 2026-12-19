@@ -1,9 +1,9 @@
 // 主控台的起始分頁。#1491 起只剩「裝置」「圖庫」，#1623 再拆出「關於我」；預設開「裝置」；網址 hash（#about、#gallery）仍可指定，
 // 不還原上次記住的分頁。施工進度、簡報牆等已移除的 hash 一律改開預設分頁。
 (function (root) {
-  const ZONES = ['devices', 'about', 'gallery', 'accounts'];
+  const ZONES = ['devices', 'about', 'gallery', 'private-gallery', 'accounts'];
   const DEFAULT_TAB = 'devices';
-  const AUTH_ONLY = { devices: true, about: true, gallery: true, accounts: true };
+  const AUTH_ONLY = { devices: true, about: true, gallery: true, 'private-gallery': true, accounts: true };
   const REMOVED = { photos: true, system: true, roadmap: true };
 
   function normalizeDashTabToken(raw) {

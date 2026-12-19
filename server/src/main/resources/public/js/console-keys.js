@@ -1,12 +1,12 @@
 /**
  * #1964 裝置管理（首頁「裝置主控台」彈窗、/console）的 BBS 鍵盤操控：
- * ↑ / ↓ 選裝置、Enter / → 展開或收合選取的裝置、1–4 切換頂部分頁。
+ * ↑ / ↓ 選裝置、Enter / → 展開或收合選取的裝置、1–5 切換頂部分頁。
  * 鍵盤游標反白只在按過 ↑／↓ 後出現；觸控／滑鼠點擊、切分頁或關閉彈窗後收起。
  * ← / Esc 關閉彈窗由 site-modal.js（首頁彈窗）與 embed-close.js（iframe／?embed=1 內嵌）處理。
  * 在輸入框打字、或有子視窗（登入／確認）開著時不搶按鍵。
  */
 
-export const CONSOLE_KEY_TABS = ['devices', 'about', 'gallery', 'accounts'];
+export const CONSOLE_KEY_TABS = ['devices', 'about', 'gallery', 'private-gallery', 'accounts'];
 export const DEVICE_CURSOR_CLASS = 'is-key-cursor';
 
 export function isTypingTarget(el) {
@@ -84,7 +84,7 @@ export function resolveConsoleKey(ev, state) {
   if (!s.authenticated) return null;
   if (s.typing || s.nestedModal) return null;
   const key = ev.key;
-  if (/^[1-4]$/.test(key) && !ev.shiftKey) {
+  if (/^[1-5]$/.test(key) && !ev.shiftKey) {
     const tab = CONSOLE_KEY_TABS[Number(key) - 1];
     if (Array.isArray(s.availableTabs) && s.availableTabs.indexOf(tab) < 0) return null;
     return { type: 'tab', tab };
