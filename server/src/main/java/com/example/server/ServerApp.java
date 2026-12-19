@@ -298,6 +298,9 @@ public final class ServerApp {
         // #1811 經絡穴位手機版（PWA）：取代首頁原本的 BBS 入口；資料在 public/meridian-data（#1839 起由 server 單獨維護）
         app.get("/meridian", this::publicMeridian);
         app.get("/meridian.html", ctx -> ctx.redirect("/meridian"));
+        // 東方古鎮：首頁「穿越異世界」進入的 Three.js 月夜水鄉 3D 場景（three 用站內 js/vendor 副本）
+        app.get("/world", this::publicWorld);
+        app.get("/world.html", ctx -> ctx.redirect("/world"));
         app.get("/meridians", ctx -> ctx.redirect("/meridian"));
         app.get("/acupoints", ctx -> ctx.redirect("/meridian"));
         app.get("/meridian.webmanifest", ctx -> sendPwaText(ctx, "/public/meridian.webmanifest", "application/manifest+json"));
@@ -733,6 +736,12 @@ public final class ServerApp {
         ctx.header("Cache-Control", PAGE_CACHE);
         ctx.header("Content-Security-Policy", com.example.server.web.HttpSecurity.cspForWebSocketPage(ctx.host()));
         ctx.html(applyServerBuildTokens(readResource("/public/bbs.html")));
+    }
+
+    /** 東方古鎮 3D 場景：全螢幕畫布，前端自行處理 WebGL 不支援的情況。 */
+    private void publicWorld(Context ctx) {
+        ctx.header("Cache-Control", PAGE_CACHE);
+        ctx.html(applyServerBuildTokens(readResource("/public/world.html")));
     }
 
     /** #1811 經絡穴位手機版：清單／搜尋／詳細都在前端，資料讀 {@code /meridian-data/acupoints.json}。 */
