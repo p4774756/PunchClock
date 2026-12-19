@@ -96,6 +96,17 @@ export function filterPoints(data, opts) {
   return pts;
 }
 
+/**
+ * 依經絡篩選某條經絡時，清單上方顯示的主功能摘要；「全部」或依部位時回傳 null（不顯示）。
+ * 回傳 { name: 經絡全名, summary: 一句話主功能 }。
+ */
+export function meridianSummaryFor(data, mode, key) {
+  if (mode !== 'meridian' || !key || !data) return null;
+  const m = (data.meridians || []).find((x) => x.id === key);
+  if (!m || !m.summary) return null;
+  return { name: m.full || m.name || '', summary: m.summary };
+}
+
 /** #1839 某部位的穴位代碼，依講義順序（codes 再接 extraCodes，去重）。 */
 export function regionOrder(data, regionId) {
   const r = (data.regions || []).find((x) => x.id === regionId);
@@ -938,6 +949,9 @@ function mount(doc, win) {
   const detailView = $('[data-mer-detail-view]');
   const listScroll = $('[data-mer-list-scroll]');
   const listEl = $('[data-mer-list]');
+  const summaryEl = $('[data-mer-meridian-summary]');
+  const summaryNameEl = $('[data-mer-summary-name]');
+  const summaryTextEl = $('[data-mer-summary-text]');
   const emptyEl = $('[data-mer-empty]');
   const loadingEl = $('[data-mer-loading]');
   const countEl = $('[data-mer-count]');
@@ -1062,7 +1076,21 @@ function mount(doc, win) {
     syncTabs();
   }
 
+  /** 依經絡選了某條經絡時，在清單上方顯示主功能摘要；其餘情況隱藏。 */
+  function renderMeridianSummary() {
+    if (!summaryEl) return;
+    const s = meridianSummaryFor(state.data, state.mode, state.key);
+    if (!s) {
+      summaryEl.hidden = true;
+      return;
+    }
+    summaryNameEl.textContent = s.name;
+    summaryTextEl.textContent = s.summary;
+    summaryEl.hidden = false;
+  }
+
   function renderList() {
+    renderMeridianSummary();
     const pts = filterPoints(state.data, state);
     state.shown = pts;
     const rowHtml = (p) => '<li><button type="button" class="mer-row" data-code="' + esc(p.code) + '">'

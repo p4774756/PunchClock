@@ -399,10 +399,21 @@ def main():
             r["extraTitle"] = BACK_SHU_TITLE
             r["extraCodes"] = codes(BACK_SHU)
         regions.append(r)
+    previous_meridians = {}
+    prev_path = os.path.join(OUT_DIR, "acupoints.json")
+    if os.path.exists(prev_path):
+        with open(prev_path, encoding="utf-8") as pf:
+            previous_meridians = {m["id"]: m for m in json.load(pf).get("meridians", [])}
+
     meridians = []
     for mid, short in MERIDIANS:
         items = [p for p in out_points if p["meridianId"] == mid]
-        meridians.append({"id": mid, "name": short, "full": items[0]["meridian"], "codes": [p["code"] for p in items]})
+        mer = {"id": mid, "name": short, "full": items[0]["meridian"], "codes": [p["code"] for p in items]}
+        # 重跑時保留既有的經絡主功能摘要（summary），避免被覆蓋掉
+        prev = previous_meridians.get(mid)
+        if prev and prev.get("summary"):
+            mer["summary"] = prev["summary"]
+        meridians.append(mer)
 
     data = {
         "version": 1,

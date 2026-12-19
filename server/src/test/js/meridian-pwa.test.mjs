@@ -1701,3 +1701,52 @@ test('解剖說明預設收合，點「▶ 解剖」展開，換穴位時自動�
   const css = read('css/meridian-pwa.css');
   assert.match(css, /\.mer-anat-toggle \{[^}]*background:\s*var\(--m-cyan\)/);
 });
+
+test('經絡主功能摘要：15 條經絡都有繁中 summary，且不提打卡', async () => {
+  const expected = {
+    LU: '呼吸、咳嗽、氣喘、胸悶、鼻咽與皮膚過敏',
+    LI: '排便、腸胃積熱、牙痛、喉嚨痛、肩臂外側痛',
+    ST: '消化吸收、胃痛腹脹、面癱牙痛、膝與小腿前側痛',
+    SP: '運化水濕、氣血生化、水腫、疲倦、腹瀉與婦科調理',
+    HT: '心悸、失眠、焦慮、胸痛、口舌生瘡',
+    SI: '消化吸收、肩頸與肩胛痠痛、耳鳴、落枕',
+    BL: '排毒與水液代謝、腰背痠痛、感冒風寒與背俞臟腑調節',
+    KI: '先天精力、腰膝痠軟、耳鳴、水腫與泌尿生殖機能',
+    PC: '保護心臟、情緒壓力、胸悶噁心、失眠與掌心發熱',
+    TE: '水液代謝與氣機通暢、偏頭痛、耳部問題、肩臂外側痛',
+    GB: '疏泄與決斷、偏頭痛、脅肋脹痛、口苦、大腿外側緊繃',
+    LR: '情緒疏泄與藏血、眼乾疲勞、抽筋、頭痛與婦科調理',
+    CV: '總管全身陰血、胸腹消化、泌尿與生殖保養',
+    GV: '總管全身陽氣、脊柱腰背、大腦與提神醒腦',
+    EX: '不歸屬十四經的常用特效穴，各具專長（如印堂、太陽、魚腰）',
+  };
+  assert.equal(data.meridians.length, 15);
+  for (const m of data.meridians) {
+    assert.equal(typeof m.summary, 'string', m.id + ' 缺少 summary');
+    assert.ok(m.summary.trim().length > 0, m.id + ' summary 不可空白');
+    assert.match(m.summary, /[\u4e00-\u9fff]/, m.id + ' summary 應為中文');
+    assert.doesNotMatch(m.summary, /打卡/);
+    assert.equal(m.summary, expected[m.id], m.id);
+  }
+});
+
+test('經絡主功能摘要：只有依經絡且選了特定經絡才顯示，全部與依部位隱藏', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  assert.deepEqual(mod.meridianSummaryFor(data, 'meridian', 'LU'), { name: '手太陰肺經', summary: '呼吸、咳嗽、氣喘、胸悶、鼻咽與皮膚過敏' });
+  assert.equal(mod.meridianSummaryFor(data, 'meridian', 'BL').name, '足太陽膀胱經');
+  assert.equal(mod.meridianSummaryFor(data, 'meridian', ''), null);
+  assert.equal(mod.meridianSummaryFor(data, 'meridian', null), null);
+  assert.equal(mod.meridianSummaryFor(data, 'region', 'head'), null);
+  assert.equal(mod.meridianSummaryFor(data, 'region', ''), null);
+  assert.equal(mod.meridianSummaryFor(data, 'meridian', 'NOPE'), null);
+  const html = read('meridian.html');
+  const scroll = html.indexOf('data-mer-list-scroll');
+  const banner = html.indexOf('data-mer-meridian-summary');
+  const list = html.indexOf('data-mer-list ');
+  assert.ok(scroll >= 0 && banner > scroll && list > banner, '摘要橫幅應在清單捲動區內、穴位清單上方');
+  assert.match(html, /data-mer-meridian-summary hidden/);
+  const js = read('js/meridian-pwa.js');
+  assert.match(js, /function renderList\(\) \{\s*renderMeridianSummary\(\);/);
+  const css = read('css/meridian-pwa.css');
+  assert.match(css, /\.mer-meridian-summary\[hidden\] \{ display: none; \}/);
+});
