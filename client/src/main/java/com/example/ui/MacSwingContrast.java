@@ -1,6 +1,9 @@
 package com.example.ui;
 
+import javax.swing.AbstractButton;
+import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JLabel;
 import javax.swing.JComponent;
 import javax.swing.JFileChooser;
 import javax.swing.JList;
@@ -20,13 +23,13 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Insets;
 import java.awt.Rectangle;
 import java.awt.Toolkit;
 import java.awt.Window;
 import java.awt.event.AWTEventListener;
 import java.awt.event.ContainerEvent;
 import java.awt.event.WindowEvent;
-import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -51,7 +54,7 @@ public final class MacSwingContrast {
     static final Color CHOOSER_BG = new Color(240, 240, 240);
     static final Color CHOOSER_FIELD = Color.WHITE;
     static final Color CHOOSER_INK = Color.BLACK;
-    static final Color CHOOSER_SELECT = new Color(51, 153, 255);
+    static final Color CHOOSER_SELECT = new Color(0, 90, 190);
 
     /** 分頁列：選中分頁的淺色膠囊與深色字。 */
     static final Color TAB_SELECTED_BG = new Color(232, 232, 232);
@@ -135,8 +138,12 @@ public final class MacSwingContrast {
         if (!(ui instanceof MetalFileChooserUI) && !RESTYLED.contains(chooser)) {
             switched = switchToLightMetal(chooser);
         }
+        if (switched) {
+            showDetailsView(chooser);
+        }
         RESTYLED.add(chooser);
         fixChooserCombos(chooser);
+        fixChooserButtons(chooser);
         return switched;
     }
 
@@ -174,14 +181,25 @@ public final class MacSwingContrast {
             savedTexts[i] = UIManager.get(texts[i][0]);
             UIManager.put(texts[i][0], texts[i][1]);
         }
+        // 不能用反射呼叫 protected 的 JComponent.setUI：Java 17+ 預設不開放 javax.swing 給未命名模組，
+        // setAccessible 會丟 InaccessibleObjectException，外掛直接 new 的選檔面板就一直停在 Aqua（深底）。
+        // 改成暫時把 FileChooserUI 指到 Metal，再用公開的 updateUI() 換掉。
+        Object savedUi = UIManager.get("FileChooserUI");
         try {
-            Method setUI = JComponent.class.getDeclaredMethod("setUI", ComponentUI.class);
-            setUI.setAccessible(true);
-            setUI.invoke(chooser, new MetalFileChooserUI(chooser));
+            UIManager.put("FileChooserUI", MetalFileChooserUI.class.getName());
+            chooser.updateUI();
             chooser.setBackground(CHOOSER_BG);
-        } catch (ReflectiveOperationException | RuntimeException ex) {
+            if (!(chooser.getUI() instanceof MetalFileChooserUI)) {
+                return false;
+            }
+        } catch (RuntimeException ex) {
             return false;
         } finally {
+            if (savedUi == null) {
+                UIManager.getDefaults().remove("FileChooserUI");
+            } else {
+                UIManager.put("FileChooserUI", savedUi);
+            }
             for (int i = 0; i < texts.length; i++) {
                 UIManager.put(texts[i][0], savedTexts[i]);
             }
@@ -215,16 +233,18 @@ public final class MacSwingContrast {
             return;
         }
         combo.putClientProperty(MARK, Boolean.TRUE);
-        String uiName = combo.getUI() == null ? "" : combo.getUI().getClass().getName();
-        if (uiName.contains("apple.laf") || uiName.contains("Aqua")) {
-            combo.setUI(new BasicComboBoxUI());
+        // 一律換成自繪的淺色下拉：BasicComboBoxUI 畫目前選取值的底色時讀的是 UIManager 的
+        // ComboBox.background（BBS 深黑主題是深色），不是元件自己的背景；Aqua 的 renderer 又不畫底，
+        // 於是變成深底配黑字。
+        if (!(combo.getUI() instanceof LightComboBoxUI)) {
+            combo.setUI(new LightComboBoxUI());
         }
         combo.setOpaque(true);
         combo.setBackground(CHOOSER_FIELD);
         combo.setForeground(CHOOSER_INK);
         ListCellRenderer<?> renderer = combo.getRenderer();
-        if (renderer instanceof JComponent) {
-            ((JComponent) renderer).setForeground(CHOOSER_INK);
+        if (!(renderer instanceof ReadableRenderer)) {
+            combo.setRenderer(new ReadableRenderer(renderer));
         }
         if (combo.getUI() != null && combo.getAccessibleContext() != null) {
             Object child = combo.getUI().getAccessibleChild(combo, 0);
@@ -234,6 +254,9 @@ public final class MacSwingContrast {
                 list.setForeground(CHOOSER_INK);
                 list.setSelectionBackground(CHOOSER_SELECT);
                 list.setSelectionForeground(Color.WHITE);
+                if (list.getParent() instanceof JComponent) {
+                    ((JComponent) list.getParent()).setBackground(CHOOSER_FIELD);
+                }
             }
         }
     }
@@ -337,6 +360,146 @@ public final class MacSwingContrast {
             g.setColor(fg);
             BasicGraphicsUtils.drawString(tabPane, (Graphics2D) g, title,
                     textRect.x, textRect.y + metrics.getAscent());
+        }
+    }
+
+    /** 換成 Metal 後預設是清單檢視；與主程式選檔面板一致改成詳細資料。 */
+    private static void showDetailsView(JFileChooser chooser) {
+        javax.swing.Action details = chooser.getActionMap().get("viewTypeDetails");
+        if (details != null && details.isEnabled()) {
+            details.actionPerformed(new java.awt.event.ActionEvent(chooser,
+                    java.awt.event.ActionEvent.ACTION_PERFORMED, "viewTypeDetails"));
+        }
+    }
+
+    /**
+     * 選檔面板的「選擇／開啟／取消」等按鈕：Aqua 原生按鈕停用時是灰底配深灰字，幾乎看不見。
+     * 換成 Metal 按鈕並固定淺底黑字，停用時改畫中灰字，與淺灰底仍有足夠對比。
+     */
+    static void fixChooserButtons(Component root) {
+        if (root instanceof JButton && !(root instanceof javax.swing.plaf.basic.BasicArrowButton)
+                && !(root.getParent() instanceof javax.swing.JToolBar)) {
+            JButton b = (JButton) root;
+            String label = b.getText() == null ? "" : b.getText().trim();
+            if (!label.isEmpty() && !(b.getUI() instanceof ReadableButtonUI)) {
+                b.setUI(new ReadableButtonUI());
+                b.setOpaque(true);
+                b.setBackground(new Color(225, 225, 225));
+                b.setForeground(CHOOSER_INK);
+            }
+        }
+        if (root instanceof Container) {
+            for (Component child : ((Container) root).getComponents()) {
+                fixChooserButtons(child);
+            }
+        }
+    }
+
+    /** 選檔面板下拉選單：目前選取值的底色固定淺色，箭頭按鈕也淺底深色箭頭。 */
+    public static final class LightComboBoxUI extends BasicComboBoxUI {
+        public static ComponentUI createUI(JComponent c) {
+            return new LightComboBoxUI();
+        }
+
+        @Override
+        public void paintCurrentValueBackground(Graphics g, Rectangle bounds, boolean hasFocus) {
+            Color old = g.getColor();
+            g.setColor(CHOOSER_FIELD);
+            g.fillRect(bounds.x, bounds.y, bounds.width, bounds.height);
+            g.setColor(old);
+        }
+
+        /**
+         * 目前選取值一律黑字：BasicComboBoxUI 在下拉有焦點時改用清單的選取前景（BBS 主題是白色），
+         * 配上淺底就變成白底白字。
+         */
+        @Override
+        public void paintCurrentValue(Graphics g, Rectangle bounds, boolean hasFocus) {
+            ListCellRenderer<Object> renderer = comboBox.getRenderer();
+            if (renderer == null) {
+                return;
+            }
+            @SuppressWarnings("unchecked")
+            JList<Object> list = (JList<Object>) listBox;
+            Component c = renderer.getListCellRendererComponent(list, comboBox.getSelectedItem(), -1, false, false);
+            c.setFont(comboBox.getFont());
+            if (comboBox.isEnabled()) {
+                c.setForeground(CHOOSER_INK);
+                c.setBackground(CHOOSER_FIELD);
+            } else {
+                c.setForeground(ReadableButtonUI.DISABLED_INK);
+                c.setBackground(CHOOSER_FIELD);
+            }
+            boolean shouldValidate = c instanceof java.awt.Panel || c instanceof javax.swing.JPanel;
+            int x = bounds.x;
+            int y = bounds.y;
+            int w = bounds.width;
+            int h = bounds.height;
+            Insets padding = getInsets();
+            if (padding != null) {
+                x += padding.left;
+                y += padding.top;
+                w -= padding.left + padding.right;
+                h -= padding.top + padding.bottom;
+            }
+            currentValuePane.paintComponent(g, c, comboBox, x, y, w, h, shouldValidate);
+        }
+
+        @Override
+        protected JButton createArrowButton() {
+            JButton b = new javax.swing.plaf.basic.BasicArrowButton(
+                    javax.swing.SwingConstants.SOUTH, new Color(225, 225, 225),
+                    new Color(180, 180, 180), CHOOSER_INK, new Color(200, 200, 200));
+            b.setBackground(new Color(225, 225, 225));
+            return b;
+        }
+    }
+
+    /** 下拉選單項目：清單裡未選中淺底黑字、選中藍底白字；目前選取值黑字。 */
+    static final class ReadableRenderer implements ListCellRenderer<Object> {
+        private final ListCellRenderer<Object> delegate;
+
+        @SuppressWarnings("unchecked")
+        ReadableRenderer(ListCellRenderer<?> delegate) {
+            this.delegate = (ListCellRenderer<Object>) delegate;
+        }
+
+        @Override
+        public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                      boolean isSelected, boolean cellHasFocus) {
+            Component c = delegate == null ? new JLabel(value == null ? "" : value.toString())
+                    : delegate.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+            if (index >= 0 && isSelected) {
+                c.setBackground(CHOOSER_SELECT);
+                c.setForeground(Color.WHITE);
+            } else {
+                c.setBackground(CHOOSER_FIELD);
+                c.setForeground(CHOOSER_INK);
+            }
+            return c;
+        }
+    }
+
+    /** 選檔面板按鈕：停用時用中灰字，淺灰底上仍看得清楚。 */
+    public static final class ReadableButtonUI extends javax.swing.plaf.metal.MetalButtonUI {
+        static final Color DISABLED_INK = new Color(90, 90, 90);
+
+        public static ComponentUI createUI(JComponent c) {
+            return new ReadableButtonUI();
+        }
+
+        @Override
+        protected void paintText(Graphics g, JComponent c, Rectangle textRect, String text) {
+            AbstractButton b = (AbstractButton) c;
+            if (b.isEnabled()) {
+                super.paintText(g, c, textRect, text);
+                return;
+            }
+            FontMetrics fm = c.getFontMetrics(c.getFont());
+            g.setColor(DISABLED_INK);
+            BasicGraphicsUtils.drawStringUnderlineCharAt(c, (Graphics2D) g, text,
+                    b.getDisplayedMnemonicIndex(), textRect.x + getTextShiftOffset(),
+                    textRect.y + fm.getAscent() + getTextShiftOffset());
         }
     }
 }
