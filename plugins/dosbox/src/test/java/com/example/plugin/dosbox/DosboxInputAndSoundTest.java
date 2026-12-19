@@ -113,12 +113,25 @@ public class DosboxInputAndSoundTest {
 
     @Test
     public void dukeConfigWithNoSoundDeviceIsEnabled() throws Exception {
+        // Duke3D：0 = Sound Blaster，13 = 無。1.1.3 誤把 0 改成 13，這裡確認會改回 0。
         Path dir = tmp.newFolder("duke").toPath();
-        Files.write(dir.resolve("DUKE3D.CFG"), "[Sound Setup]\r\nFXDevice = 0\r\nMusicDevice = 0\r\n".getBytes(StandardCharsets.ISO_8859_1));
+        Files.write(dir.resolve("DUKE3D.CFG"), "[Sound Setup]\r\nFXDevice = 13\r\nMusicDevice = 13\r\nMusicToggle = 0\r\n".getBytes(StandardCharsets.ISO_8859_1));
         assertTrue(DosGameSoundSetup.enableSoundIfDisabled(dir, DosGamePreset.DUKE3D));
         String text = new String(Files.readAllBytes(dir.resolve("DUKE3D.CFG")), StandardCharsets.ISO_8859_1);
-        assertTrue(text.contains("FXDevice = 13"));
-        assertTrue(text.contains("MusicDevice = 13"));
+        assertTrue(text.contains("FXDevice = 0"));
+        assertTrue(text.contains("MusicDevice = 0"));
+        assertTrue(text.contains("MusicToggle = 1"));
+        assertFalse(DosGameSoundSetup.enableSoundIfDisabled(dir, DosGamePreset.DUKE3D));
+    }
+
+    @Test
+    public void dukeConfigWithSoundBlasterIsKept() throws Exception {
+        Path dir = tmp.newFolder("duke-sb").toPath();
+        Files.write(dir.resolve("DUKE3D.CFG"), "[Sound Setup]\r\nFXDevice = 0\r\nMusicDevice = 0\r\n".getBytes(StandardCharsets.ISO_8859_1));
+        assertFalse(DosGameSoundSetup.enableSoundIfDisabled(dir, DosGamePreset.DUKE3D));
+        String text = new String(Files.readAllBytes(dir.resolve("DUKE3D.CFG")), StandardCharsets.ISO_8859_1);
+        assertTrue(text.contains("FXDevice = 0"));
+        assertTrue(text.contains("MusicDevice = 0"));
     }
 
 }

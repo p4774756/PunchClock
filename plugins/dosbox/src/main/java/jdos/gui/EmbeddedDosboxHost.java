@@ -106,6 +106,8 @@ public final class EmbeddedDosboxHost implements GUI {
             AudioLayer.hostMuted = startMuted;
             MainBase.hostPaused = false;
             MainBase.stopRequested = false;
+            MainBase.embeddedMouse = true;
+            MainBase.mouse_locked = false;
             MainBase.paused = false;
             MainBase.keyboardPaused = false;
             MainBase.events.clear();
