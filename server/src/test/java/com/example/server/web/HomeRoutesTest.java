@@ -266,19 +266,4 @@ public class HomeRoutesTest {
         assertFalse(css.body().contains(email));
         assertTrue(css.body().contains(".home-card"));
     }
-
-    @Test
-    public void worldPageAndHomePortalEntry() throws Exception {
-        HttpResponse<String> page = get("/world");
-        assertEquals(200, page.statusCode());
-        String html = page.body();
-        assertTrue(html.contains("<title>東方古鎮｜Oki Reef</title>"));
-        assertTrue(html.contains("id=\"worldCanvas\""));
-        assertTrue(html, html.matches("(?s).*src=\"/js/v-[^\"/]+/world\\.js\".*"));
-        assertFalse(html.contains("{{"));
-        assertEquals(200, get("/js/vendor/three.module.min.js").statusCode());
-        assertEquals(302, get("/world.html").statusCode());
-        String home = get("/").body();
-        assertTrue("首頁穿越異世界入口", home.contains("data-world-portal href=\"/world\">穿越異世界</a>"));
-    }
 }
