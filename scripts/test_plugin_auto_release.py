@@ -171,7 +171,7 @@ class RetiredPlugins(unittest.TestCase):
         return run, {d["id"]: d for d in json.loads(out.read_text())}
 
     def test_reads_retired_ids_ignoring_comments(self):
-        self.assertEqual(par.read_retired(self.root), {"acupoints", "calculator", "json-sql-formatter", "bbs", "quote", "openrct2"})
+        self.assertEqual(par.read_retired(self.root), {"acupoints", "calculator", "json-sql-formatter", "bbs", "quote", "openrct2", "doom"})
         self.assertEqual(par.read_retired(Path(self.root, "nowhere")), set())
 
     def test_retired_plugin_without_notes_is_skipped_not_an_error(self):

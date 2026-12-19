@@ -130,8 +130,9 @@ public class PluginCatalogTest {
     }
 
     @Test
-    public void relistedDoomAndDosboxAreListedAsAvailableGames() throws Exception {
-        // 毀滅戰士（doom）與經典 DOS（dosbox）重新上架後，清單有、本機沒裝時要列成可下載的官方外掛
+    public void relistedDosboxIsListedAsAvailableGameAndRemovedDoomIsHidden() throws Exception {
+        // 經典 DOS（dosbox）重新上架後，清單有、本機沒裝時要列成可下載的官方外掛；
+        // 獨立的毀滅戰士（doom）已移除：就算舊清單還列著，也不可再列成可下載
         Path dir = tmp.getRoot().toPath().resolve("plugins");
         PluginFolder folder = new PluginFolder(dir, s -> { });
         String entry = "{\"id\":\"%1$s\",\"name\":\"%2$s\",\"version\":\"1.0.0\",\"minCoreVersion\":\"4.4.36\","
@@ -142,13 +143,15 @@ public class PluginCatalogTest {
                 + String.format(entry, "doom", "毀滅戰士") + "," + String.format(entry, "dosbox", "經典 DOS") + "]}");
         List<PluginCatalog.Row> rows = PluginCatalog.scan(new PluginCatalog.ScanInput(manifest, Map.of(),
                 folder.state(), Map.of()));
-        for (String id : List.of("doom", "dosbox")) {
+        for (String id : List.of("dosbox")) {
             assertFalse(id + " 不應再被當成已下架", PluginJarNames.RETIRED_OFFICIAL_IDS.contains(id));
             PluginCatalog.Row row = rows.stream().filter(r -> id.equals(r.id)).findFirst().orElseThrow();
             assertEquals(id, PluginCatalog.RowKind.OFFICIAL_AVAILABLE, row.kind);
             assertTrue(id, row.official);
             assertEquals(id, PluginCategory.GAMES, row.category);
         }
+        assertTrue("doom 已移除，應視為已下架", PluginJarNames.RETIRED_OFFICIAL_IDS.contains("doom"));
+        assertFalse("已移除的 doom 不應再列在設定 → 外掛", rows.stream().anyMatch(r -> "doom".equals(r.id)));
         assertTrue(PluginJarNames.RETIRED_OFFICIAL_IDS.containsAll(Set.of("gb", "gbc", "gzdoom", "diablo1")));
     }
 
