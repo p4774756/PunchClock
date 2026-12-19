@@ -134,6 +134,8 @@ public class VisualShotsTest {
         Assume.assumeNotNull(out);
         edt(() -> {
             AboutPanel about = new AboutPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13), s -> { });
+            // 詼諧預設是隨機挑的，基準截圖固定用第一句，比對才穩定
+            about.setAboutText(AboutPanel.DEFAULT_ABOUT_TEXT);
             int w = 520;
             int h = Math.max(360, about.getPreferredSize().height + 20);
             write(out, "core-about.png", render(about, w, h));
