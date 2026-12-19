@@ -27,8 +27,28 @@ import java.util.function.Consumer;
 public final class AboutPanel extends JPanel {
 
     public static final String AUTHOR = "p4774756";
-    /** 「關於我」介紹文字的內建預設，跟網站首頁的預設同一句；站長在主控台改了，連得上伺服器時會換成站長設定的。 */
-    public static final String DEFAULT_ABOUT_TEXT = "東海資工系畢業，軟韌體工程師，擅長推拿拔罐。";
+    /**
+     * 還沒讀到網站「關於我」文字前（或離線時）顯示的詼諧預設，每次建立面板時隨機挑一句；
+     * 讀到網站資料（{@code /api/home-about}）後就換成站長設定的文字。短句，排版不會撐開。
+     */
+    public static final java.util.List<String> HUMOROUS_FALLBACKS = java.util.List.of(
+            "自我介紹還在雲端排隊，先讓這句冷笑話代班一下。",
+            "作者本人去泡茶了，回來前先假裝這裡很有深度。",
+            "關於我？等網站想好再說，目前請先欣賞這片留白。",
+            "程式會寫，冷笑話也會寫，只是介紹還沒下載完。",
+            "連線中……其實只是在等一句比較像樣的自我介紹。",
+            "介紹正在路上散步，牠說快到了，大概吧。");
+
+    /**
+     * 「關於我」介紹文字的內建預設（詼諧清單的第一句，測試與相容用）。
+     * 面板實際顯示的是 {@link #HUMOROUS_FALLBACKS} 隨機挑的一句。
+     */
+    public static final String DEFAULT_ABOUT_TEXT = HUMOROUS_FALLBACKS.get(0);
+
+    /** 從詼諧預設清單隨機挑一句。 */
+    public static String randomHumorousFallback() {
+        return HUMOROUS_FALLBACKS.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(HUMOROUS_FALLBACKS.size()));
+    }
     public static final String EMAIL = "p4774756@gmail.com";
     public static final String WEBSITE_URL = "https://ping-pong-server-jbot.onrender.com";
     public static final String GITHUB_URL = "https://github.com/p4774756/PunchClock";
@@ -81,7 +101,7 @@ public final class AboutPanel extends JPanel {
         JPanel info = new JPanel();
         info.setOpaque(false);
         info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
-        aboutText = new CompactShellPanels.WrappingLabel(DEFAULT_ABOUT_TEXT).trackWidth();
+        aboutText = new CompactShellPanels.WrappingLabel(randomHumorousFallback()).trackWidth();
         aboutText.setFont(mainFont);
         aboutText.setAlignmentX(LEFT_ALIGNMENT);
         info.add(aboutText);
