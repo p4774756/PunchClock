@@ -163,6 +163,89 @@ public final class WindowChrome {
         root.putClientProperty(STATUS_MARK, statusLabel);
     }
 
+    /**
+     * 對話框（如「程式更新」進度視窗）改用與主視窗相同的方形自訂標題列：
+     * 可拖曳的標題＋關閉 ×（等同按視窗關閉，送出 WINDOW_CLOSING），外框為 1px 方角細框。
+     * 必須在對話框可顯示之前、內容設好之後呼叫。
+     */
+    public static void installDialog(javax.swing.JDialog dialog, String title) {
+        if (dialog.isDisplayable()) {
+            throw new IllegalStateException("WindowChrome must be installed before the dialog is displayable");
+        }
+        dialog.setUndecorated(true);
+        String text = title != null ? title : dialog.getTitle();
+
+        JPanel bar = new JPanel(new BorderLayout(6, 0)) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                ClassicBevel.fillTitleBar((Graphics2D) g, getWidth(), getHeight());
+            }
+        };
+        bar.setOpaque(false);
+        bar.setBorder(new EmptyBorder(2, 8, 2, 2));
+        bar.setPreferredSize(new Dimension(320, 28));
+        bar.putClientProperty("punchclock.titleBar", Boolean.TRUE);
+        bar.setName("punchclock.dialogTitleBar");
+
+        JLabel titleLabel = new JLabel(text == null ? "" : text);
+        titleLabel.setFont(UiFonts.chineseBold(13));
+        titleLabel.setForeground(TITLE_FG);
+        titleLabel.setName("punchclock.dialogTitle");
+        bar.add(titleLabel, BorderLayout.CENTER);
+
+        JButton close = chromeButton(ChromeGlyph.CLOSE, "關閉", true);
+        close.setName("punchclock.dialogClose");
+        close.addActionListener(e -> dialog.dispatchEvent(new WindowEvent(dialog, WindowEvent.WINDOW_CLOSING)));
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 2, 0));
+        buttons.setOpaque(false);
+        buttons.add(close);
+        bar.add(buttons, BorderLayout.EAST);
+
+        final Point[] press = new Point[1];
+        final Point[] start = new Point[1];
+        MouseAdapter drag = new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                if (e.getButton() != MouseEvent.BUTTON1) {
+                    return;
+                }
+                press[0] = e.getLocationOnScreen();
+                start[0] = dialog.getLocation();
+            }
+
+            @Override
+            public void mouseDragged(MouseEvent e) {
+                if (press[0] == null || start[0] == null) {
+                    return;
+                }
+                Point now = e.getLocationOnScreen();
+                dialog.setLocation(start[0].x + now.x - press[0].x, start[0].y + now.y - press[0].y);
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                press[0] = null;
+                start[0] = null;
+            }
+        };
+        bar.addMouseListener(drag);
+        bar.addMouseMotionListener(drag);
+        titleLabel.addMouseListener(drag);
+        titleLabel.addMouseMotionListener(drag);
+
+        Container content = dialog.getContentPane();
+        JPanel stage = new JPanel(new BorderLayout());
+        stage.setOpaque(true);
+        stage.setBackground(BAR_BG);
+        stage.setBorder(new LineBorder(BAR_BORDER, 1));
+        stage.setName("punchclock.dialogStage");
+        stage.add(bar, BorderLayout.NORTH);
+        stage.add(content, BorderLayout.CENTER);
+        dialog.setBackground(BAR_BG);
+        dialog.setContentPane(stage);
+        dialog.getRootPane().putClientProperty("punchclock.dialogChrome", Boolean.TRUE);
+    }
+
     /** 子視窗（如聊天）可關閉底部狀態列；主視窗應維持可見。 */
     public static void setStatusStripVisible(JFrame frame, boolean visible) {
         if (frame == null || frame.getRootPane() == null) {

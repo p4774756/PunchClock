@@ -97,6 +97,7 @@ public final class CloseChoiceDialog {
         NightTheme.apply(body);
 
         dialog.setContentPane(body);
+        WindowChrome.installDialog(dialog, TITLE);
         dialog.getRootPane().setDefaultButton(mini);
         dialog.getRootPane().registerKeyboardAction(
                 e -> finish(dialog, result, null, false),

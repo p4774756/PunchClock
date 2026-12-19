@@ -73,6 +73,12 @@ public final class TransferProgressDialog {
         panel.add(bottom, BorderLayout.SOUTH);
         dialog.setContentPane(panel);
         NightTheme.apply(panel);
+        // 與主視窗相同的方形自訂標題列，不用系統圓角標題列。
+        WindowChrome.installDialog(dialog, title);
+        dialog.getRootPane().registerKeyboardAction(
+                e -> requestCancel(),
+                javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0),
+                javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
         dialog.pack();
         dialog.setResizable(false);
         dialog.setLocationRelativeTo(owner);
@@ -222,6 +228,14 @@ public final class TransferProgressDialog {
         } catch (java.lang.reflect.InvocationTargetException ex) {
             // 對齊失敗仍交給呼叫端關閉視窗
         }
+    }
+
+    JDialog dialogForTest() {
+        return dialog;
+    }
+
+    JButton cancelButtonForTest() {
+        return cancelButton;
     }
 
     JProgressBar barForTest() {
