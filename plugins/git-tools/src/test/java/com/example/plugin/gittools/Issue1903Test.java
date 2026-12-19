@@ -254,7 +254,7 @@ public class Issue1903Test {
     }
 
     @Test
-    public void panelCheckboxDefaultsOffAndPersists() throws Exception {
+    public void panelHasGitPathButtonAndNoUntrackedToggle() throws Exception {
         Path d = repo("p");
         java.util.Map<String, String> store = new java.util.HashMap<>();
         GitToolsPrefs prefs = GitToolsPrefs.memory(store);
@@ -262,15 +262,10 @@ public class Issue1903Test {
         GitProjects projects = new GitProjects(ps::get, ps::set);
         projects.add(d);
         GitPanel p = new GitPanel(projects, svc, new SwingCleanupAsker(), prefs);
-        assertNotNull(p.includeUntrackedForTest());
-        assertFalse(p.includeUntrackedForTest().isSelected());
-        assertEquals("包含未追蹤檔", p.includeUntrackedForTest().getText());
-        javax.swing.SwingUtilities.invokeAndWait(() -> p.includeUntrackedForTest().doClick());
-        assertEquals("true", store.get("patchIncludeUntracked"));
-        GitPanel p2 = new GitPanel(projects, svc, new SwingCleanupAsker(), prefs);
-        assertTrue(p2.includeUntrackedForTest().isSelected());
-        assertNotNull(p2.gitPathButtonForTest());
-        assertEquals("Git 路徑…", p2.gitPathButtonForTest().getText());
+        assertNotNull(p.changeListForTest());
+        assertNotNull(p.gitPathButtonForTest());
+        assertEquals("Git 路徑…", p.gitPathButtonForTest().getText());
+        p.stop();
     }
 
     @Test

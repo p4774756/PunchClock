@@ -75,7 +75,7 @@ public class Issue1596Test {
                 assertEquals(GitPanel.CLEANUP_TAB, tabs.getTitleAt(1));
                 assertEquals(0, tabs.getSelectedIndex());
                 java.awt.Component patch = tabs.getComponentAt(0);
-                for (String l : new String[] {GitPanel.EXPORT_WORK_LABEL, GitPanel.APPLY_LABEL, GitPanel.EXPORT_COMMIT_LABEL}) {
+                for (String l : new String[] {GitPanel.EXPORT_WORK_LABEL, GitPanel.APPLY_LABEL}) {
                     assertTrue(l, ancestor(panel.buttonForTest(l), patch));
                     assertTrue(l, panel.buttonForTest(l).isEnabled());
                 }

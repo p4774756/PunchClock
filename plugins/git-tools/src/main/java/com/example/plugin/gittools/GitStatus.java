@@ -218,4 +218,33 @@ public final class GitStatus {
             return 0;
         }
     }
+
+    /**
+     * 解析 {@code git status --porcelain=v1 -z}：每筆以 NUL 結尾，路徑不跳脫、不加引號，
+     * 含空白或中文的檔名也能正確讀出。更名／複製是「XY 新路徑 NUL 舊路徑 NUL」，這裡組成「舊 -> 新」。
+     */
+    public static List<Change> parseZ(String raw) {
+        List<Change> changes = new ArrayList<>();
+        if (raw == null || raw.isEmpty()) {
+            return changes;
+        }
+        String[] parts = raw.split("\u0000", -1);
+        for (int i = 0; i < parts.length; i++) {
+            String rec = parts[i];
+            if (rec.length() < 4 || rec.startsWith("## ") || rec.charAt(2) != ' ') {
+                continue;
+            }
+            String code = rec.substring(0, 2);
+            String path = rec.substring(3);
+            boolean rename = code.charAt(0) == 'R' || code.charAt(0) == 'C'
+                    || code.charAt(1) == 'R' || code.charAt(1) == 'C';
+            if (rename && i + 1 < parts.length) {
+                String old = parts[++i];
+                changes.add(new Change(code, old + " -> " + path));
+            } else {
+                changes.add(new Change(code, path));
+            }
+        }
+        return changes;
+    }
 }
