@@ -56,8 +56,16 @@ public final class DosboxConfigHelper {
             "SETUP.EXE", "INSTALL.EXE", "UNINST.EXE", "UNINSTALL.EXE",
             "DOS4GW.EXE", "DOS32A.EXE", "COMMIT.EXE", "SETMAIN.EXE",
             "SETSOUND.EXE", "SNDSETUP.EXE", "DN3DHELP.EXE", "README.EXE",
-            "CONFIG.EXE", "LOADFIX.COM"
+            "CONFIG.EXE", "LOADFIX.COM",
+            // 顯示卡／音效設定與 Windows 工具（例如魔獸爭霸 II 的 uvconfig.exe）
+            "UVCONFIG.EXE", "RUNGAME.EXE", "_SETUP.EXE", "INSTICON.EXE",
+            "WAR2EDIT.EXE", "WAR2ED95.EXE", "WAR2KALI.EXE",
+            "DM.EXE", "DWANGO.EXE", "IPXSETUP.EXE", "SERSETUP.EXE"
     ));
+
+    /** 檔名看起來像設定／安裝工具時，也排在遊戲主程式之後。 */
+    private static final java.util.regex.Pattern UTILITY_NAME_PATTERN = java.util.regex.Pattern.compile(
+            "^(SETUP|INSTALL|UNINST|CONFIG|UVCONFIG|SETSOUND|SNDSET|SOUNDSET).*|.*CONFIG\\.(EXE|COM|BAT)$");
 
     private DosboxConfigHelper() {}
 
@@ -190,7 +198,7 @@ public final class DosboxConfigHelper {
             return 0;
         }
         String upper = name.toUpperCase(Locale.ROOT);
-        if (LOW_PRIORITY_EXES.contains(upper)) {
+        if (LOW_PRIORITY_EXES.contains(upper) || UTILITY_NAME_PATTERN.matcher(upper).matches()) {
             return 90;
         }
         if (upper.endsWith(".EXE")) {

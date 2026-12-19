@@ -13,11 +13,21 @@ public final class DosGameEntry {
     private final String displayName;
     private final DosGamePreset preset;
     private final List<DosboxConfigHelper.LaunchOption> launchOptions;
+    private final DosDemoCatalog.Demo builtInDemo;
 
     public DosGameEntry(Path directory,
                         String displayName,
                         DosGamePreset preset,
                         List<DosboxConfigHelper.LaunchOption> launchOptions) {
+        this(directory, displayName, preset, launchOptions, null);
+    }
+
+    public DosGameEntry(Path directory,
+                        String displayName,
+                        DosGamePreset preset,
+                        List<DosboxConfigHelper.LaunchOption> launchOptions,
+                        DosDemoCatalog.Demo builtInDemo) {
+        this.builtInDemo = builtInDemo;
         this.directory = Objects.requireNonNull(directory, "directory").toAbsolutePath().normalize();
         this.preset = preset != null ? preset : DosGamePreset.GENERIC;
         this.displayName = (displayName != null && !displayName.trim().isEmpty())
@@ -41,6 +51,15 @@ public final class DosGameEntry {
         }
         Path fn = dir.getFileName();
         return fn != null ? fn.toString() : dir.toString();
+    }
+
+    /** 內建免費試玩項目；使用者自行加入的資料夾為 null。 */
+    public DosDemoCatalog.Demo builtInDemo() {
+        return builtInDemo;
+    }
+
+    public boolean isBuiltInDemo() {
+        return builtInDemo != null;
     }
 
     public Path directory() {
