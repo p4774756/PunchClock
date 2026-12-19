@@ -28,10 +28,10 @@ test('#1712 首頁是 BBS 版面：藍底標題列、功能選單、站長名片
   assert.match(html, /\{\{SERVER_JS_BASE\}\}\/bbs-nav\.js/);
   assert.match(html, /\/css\/bbs\.css\?v=\{\{SERVER_ASSET_QUERY\}\}/);
   assert.doesNotMatch(html, /簽到本|打卡/);
-  // #1932 左側不再重複 (A) 關於站長，快速鍵提示改成 [D/C/J/W/M]，首頁不顯示 Esc 提示
+  // #1932 左側不再重複 (A) 關於站長，快速鍵提示改成 [D/C/J/M]，首頁不顯示 Esc 提示
   assert.doesNotMatch(html, /data-bbs-key="a"|data-bbs-about|關於站長<\/a>/);
   assert.match(html, /<li class="bbs-item is-active" data-bbs-key="d">/);
-  assert.match(html, /<b>\[D\/C\/J\/W\/M\]<\/b> 快速鍵/);
+  assert.match(html, /<b>\[D\/C\/J\/M\]<\/b> 快速鍵/);
   assert.doesNotMatch(html, /A\/D\/C\/J\/M/);
   assert.doesNotMatch(html, /<b>\[Esc\]<\/b> 關閉視窗|bbs-status-end/);
   assert.equal((html.match(/<b>\[← \/ Esc\]<\/b> 關閉視窗/g) || []).length, 2, '兩個彈窗各有關閉提示');
