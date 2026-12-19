@@ -17,6 +17,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
+import javax.swing.SwingWorker;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.DefaultTableCellRenderer;
 import java.awt.BorderLayout;
@@ -42,6 +43,8 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Objects;
 import java.util.function.Consumer;
 
@@ -66,7 +69,7 @@ public final class DosboxPanel extends JPanel {
     // Picker UI
     private final JPanel pickerPanel = new JPanel(new BorderLayout(0, 10));
     private final JLabel titleLabel = new JLabel("經典 DOS（純 Java 內嵌模擬器）");
-    private final JLabel subtitleLabel = new JLabel("載入 GOG 或本機正版 DOS 遊戲資料夾即可直接遊玩，內建毀滅公爵 3D、模擬城市 2000、英雄無敵 2 等預設");
+    private final JLabel subtitleLabel = new JLabel("內建 4 款官方免費試玩遊戲，點「開始遊玩」即自動下載並啟動；也可加入 GOG 或本機 DOS 遊戲資料夾");
     private final JButton addDirButton = new JButton("新增遊戲資料夾");
     private final JButton scanButton = new JButton("自動掃描 GOG／本機");
     private final JButton removeDirButton = new JButton("移除所選");
@@ -89,6 +92,9 @@ public final class DosboxPanel extends JPanel {
     private final JButton stopButton = new JButton("停止 / 回選單");
     private final DosboxCanvasPanel canvasPanel = new DosboxCanvasPanel();
     private final JLabel shortcutBar = new JLabel(DosGamePreset.GENERIC.controlsHint());
+
+    private final DosDemoInstaller demoInstaller;
+    private final Set<String> downloadingDemos = ConcurrentHashMap.newKeySet();
 
     private PluginTheme currentTheme;
     private EmbeddedDosboxHost activeHost;
@@ -114,6 +120,7 @@ public final class DosboxPanel extends JPanel {
         this.dataDir = Objects.requireNonNull(dataDir, "dataDir");
         this.runtimeConfPath = dataDir.resolve("runtime").resolve("dosbox-launch.conf");
         this.logger = logger != null ? logger : msg -> {};
+        this.demoInstaller = new DosDemoInstaller(this.dataDir);
         this.currentTheme = theme != null ? theme : PluginTheme.fromUIManager();
 
         setLayout(new BorderLayout());
@@ -321,7 +328,8 @@ public final class DosboxPanel extends JPanel {
 
     private void restoreSavedGames() {
         String raw = settings.getString(DosboxSettingsKeys.SAVED_DIRS, "");
-        List<DosGameEntry> loaded = new ArrayList<>();
+        List<DosGameEntry> loaded = new ArrayList<>(DosDemoCatalog.entries(dataDir));
+        int custom = 0;
         if (raw != null && !raw.trim().isEmpty()) {
             for (String line : raw.split("\n")) {
                 String trimmed = line.trim();
@@ -329,23 +337,31 @@ public final class DosboxPanel extends JPanel {
                     continue;
                 }
                 Path dir = Paths.get(trimmed);
-                if (Files.isDirectory(dir)) {
+                if (Files.isDirectory(dir) && !isInsideDemoCache(dir)) {
                     loaded.add(DosGameEntry.fromDirectory(dir));
+                    custom++;
                 }
             }
         }
         gameTableModel.setEntries(loaded);
-        if (!loaded.isEmpty()) {
+        if (gameTableModel.getRowCount() > 0) {
             gameTable.setRowSelectionInterval(0, 0);
-            setStatus("已載入 " + loaded.size() + " 個遊戲資料夾", false);
-        } else {
-            setStatus("請點擊「新增遊戲資料夾」或「自動掃描 GOG／本機」加入 DOS 遊戲", false);
         }
+        setStatus("內建 " + DosDemoCatalog.demos().size() + " 款官方免費試玩"
+                + (custom > 0 ? "，已載入 " + custom + " 個自訂遊戲資料夾" : "；也可按「新增遊戲資料夾」加入自己的 DOS 遊戲"), false);
+    }
+
+    private boolean isInsideDemoCache(Path dir) {
+        Path cache = DosDemoCatalog.cacheRoot(dataDir).toAbsolutePath().normalize();
+        return dir.toAbsolutePath().normalize().startsWith(cache);
     }
 
     private void persistSavedGames() {
         StringBuilder sb = new StringBuilder();
         for (DosGameEntry entry : gameTableModel.getEntries()) {
+            if (entry.isBuiltInDemo()) {
+                continue;
+            }
             if (sb.length() > 0) {
                 sb.append('\n');
             }
@@ -361,6 +377,19 @@ public final class DosboxPanel extends JPanel {
         if (dir == null || !Files.isDirectory(dir)) {
             setStatus("找不到指定資料夾", true);
             return false;
+        }
+        if (isInsideDemoCache(dir)) {
+            for (DosDemoCatalog.Demo demo : DosDemoCatalog.demos()) {
+                if (DosDemoCatalog.cacheDir(dataDir, demo).toAbsolutePath().normalize()
+                        .equals(dir.toAbsolutePath().normalize())) {
+                    int row = gameTableModel.indexOfBuiltIn(demo.id());
+                    if (row >= 0) {
+                        gameTable.setRowSelectionInterval(row, row);
+                    }
+                    setStatus("「" + demo.title() + "」是內建免費試玩，已在清單中", false);
+                    return true;
+                }
+            }
         }
         DosGameEntry entry = DosGameEntry.fromDirectory(dir);
         int idx = gameTableModel.addOrReplace(entry);
@@ -398,7 +427,7 @@ public final class DosboxPanel extends JPanel {
         List<DosGameEntry> scanned = DosGameScanner.scanRoots(DosGameScanner.defaultSearchRoots());
         int added = 0;
         for (DosGameEntry entry : scanned) {
-            if (!gameTableModel.containsDirectory(entry.directory())) {
+            if (!gameTableModel.containsDirectory(entry.directory()) && !isInsideDemoCache(entry.directory())) {
                 gameTableModel.addOrReplace(entry);
                 added++;
             }
@@ -421,6 +450,11 @@ public final class DosboxPanel extends JPanel {
         if (row < 0) {
             return;
         }
+        DosGameEntry selected = gameTableModel.getAt(row);
+        if (selected != null && selected.isBuiltInDemo()) {
+            removeBuiltInDemoDownload(row, selected);
+            return;
+        }
         DosGameEntry removed = gameTableModel.removeAt(row);
         persistSavedGames();
         if (gameTableModel.getRowCount() > 0) {
@@ -431,6 +465,27 @@ public final class DosboxPanel extends JPanel {
         }
         if (removed != null) {
             setStatus("已移除「" + removed.displayName() + "」（不會刪除本機檔案）", false);
+        }
+    }
+
+    private void removeBuiltInDemoDownload(int row, DosGameEntry entry) {
+        DosDemoCatalog.Demo demo = entry.builtInDemo();
+        if (demoInstaller.isDownloading(demo)) {
+            setStatus("「" + demo.title() + "」正在下載中，請稍候再移除", true);
+            return;
+        }
+        if (!demoInstaller.isDownloaded(demo)) {
+            setStatus("「" + demo.title() + "」是內建免費試玩，不能從清單移除（尚未下載，沒有佔用空間）", false);
+            return;
+        }
+        try {
+            demoInstaller.deleteDownloaded(demo);
+            gameTableModel.replaceAt(row, DosDemoCatalog.entryFor(dataDir, demo));
+            gameTable.setRowSelectionInterval(row, row);
+            onGameSelectionChanged();
+            setStatus("已刪除「" + demo.title() + "」的下載檔案，釋放空間；下次點「開始遊玩」會重新下載", false);
+        } catch (IOException ex) {
+            setStatus("刪除「" + demo.title() + "」下載檔案失敗：" + ex.getMessage(), true);
         }
     }
 
@@ -449,7 +504,8 @@ public final class DosboxPanel extends JPanel {
             model.addElement(opt);
         }
         execCombo.setModel(model);
-        playButton.setEnabled(model.getSize() > 0);
+        boolean builtinPending = entry.isBuiltInDemo() && !demoInstaller.isDownloaded(entry.builtInDemo());
+        playButton.setEnabled(model.getSize() > 0 || builtinPending);
     }
 
     public void launchSelectedGame() {
@@ -458,12 +514,123 @@ public final class DosboxPanel extends JPanel {
             return;
         }
         DosGameEntry entry = gameTableModel.getAt(row);
+        if (entry.isBuiltInDemo() && !demoInstaller.isDownloaded(entry.builtInDemo())) {
+            downloadAndLaunchBuiltInDemo(entry.builtInDemo());
+            return;
+        }
         DosboxConfigHelper.LaunchOption opt = (DosboxConfigHelper.LaunchOption) execCombo.getSelectedItem();
         if (opt == null || opt.commands().isEmpty()) {
             setStatus("此資料夾沒有可執行的 DOS 程式", true);
             return;
         }
         launchGame(entry, opt);
+    }
+
+    private void downloadAndLaunchBuiltInDemo(DosDemoCatalog.Demo demo) {
+        if (!downloadingDemos.add(demo.id())) {
+            setStatus("「" + demo.title() + "」正在下載中，請稍候", false);
+            return;
+        }
+        setStatus("下載中... 0%（" + demo.title() + "，約 " + demo.sizeLabel() + "）", false);
+        playButton.setEnabled(false);
+        SwingWorker<Path, String> worker = new SwingWorker<Path, String>() {
+            @Override
+            protected Path doInBackground() throws Exception {
+                return demoInstaller.ensureInstalled(demo, new DosDemoInstaller.ProgressListener() {
+                    @Override
+                    public void onDownloadProgress(int percent, long downloaded, long total) {
+                        if (percent >= 0) {
+                            publish("下載中... " + percent + "%（" + demo.title() + "）");
+                        } else {
+                            publish("下載中... " + (downloaded / 1048576) + " MB（" + demo.title() + "）");
+                        }
+                    }
+
+                    @Override
+                    public void onExtracting() {
+                        publish("解壓中...（" + demo.title() + "）");
+                    }
+                });
+            }
+
+            @Override
+            protected void process(List<String> chunks) {
+                if (!chunks.isEmpty()) {
+                    setStatus(chunks.get(chunks.size() - 1), false);
+                }
+            }
+
+            @Override
+            protected void done() {
+                downloadingDemos.remove(demo.id());
+                int row = gameTableModel.indexOfBuiltIn(demo.id());
+                try {
+                    get();
+                } catch (Exception ex) {
+                    Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                    logger.accept("[dosbox] 下載內建試玩失敗 " + demo.id() + "：" + cause);
+                    setStatus("下載「" + demo.title() + "」失敗：" + friendlyDownloadError(cause) + "，請確認網路後再按「開始遊玩」重試", true);
+                    onGameSelectionChanged();
+                    return;
+                }
+                if (row >= 0) {
+                    gameTableModel.replaceAt(row, DosDemoCatalog.entryFor(dataDir, demo));
+                }
+                DosGameEntry refreshed = row >= 0 ? gameTableModel.getAt(row) : DosDemoCatalog.entryFor(dataDir, demo);
+                DosboxConfigHelper.LaunchOption opt = pickLaunchOption(refreshed, demo);
+                if (opt == null) {
+                    setStatus("「" + demo.title() + "」下載完成，但找不到主程式 " + demo.mainExecutable(), true);
+                    onGameSelectionChanged();
+                    return;
+                }
+                if (row >= 0) {
+                    gameTable.setRowSelectionInterval(row, row);
+                    onGameSelectionChanged();
+                }
+                launchGame(refreshed, opt);
+            }
+        };
+        worker.execute();
+    }
+
+    private static DosboxConfigHelper.LaunchOption pickLaunchOption(DosGameEntry entry, DosDemoCatalog.Demo demo) {
+        DosboxConfigHelper.LaunchOption first = null;
+        for (DosboxConfigHelper.LaunchOption opt : entry.launchOptions()) {
+            if (first == null) {
+                first = opt;
+            }
+            if (demo.mainExecutable().equalsIgnoreCase(opt.primaryCommand())) {
+                return opt;
+            }
+        }
+        return first;
+    }
+
+    static String friendlyDownloadError(Throwable cause) {
+        if (cause instanceof java.net.UnknownHostException) {
+            return "無法連線到下載伺服器";
+        }
+        if (cause instanceof java.net.SocketTimeoutException) {
+            return "連線逾時";
+        }
+        String msg = cause.getMessage();
+        return msg == null || msg.trim().isEmpty() ? cause.getClass().getSimpleName() : msg;
+    }
+
+    void removeSelectedForTest() {
+        removeSelectedDirectory();
+    }
+
+    DosDemoInstaller demoInstallerForTest() {
+        return demoInstaller;
+    }
+
+    JTable gameTableForTest() {
+        return gameTable;
+    }
+
+    String statusTextForTest() {
+        return statusLabel.getText();
     }
 
     public void launchGame(DosGameEntry entry, DosboxConfigHelper.LaunchOption option) {
@@ -627,7 +794,7 @@ public final class DosboxPanel extends JPanel {
     }
 
     private static final class GameTableModel extends AbstractTableModel {
-        private static final String[] COLUMNS = { "遊戲名稱", "內建預設", "預設啟動", "資料夾路徑" };
+        private static final String[] COLUMNS = { "遊戲名稱", "內建預設", "預設啟動", "狀態／資料夾路徑" };
         private final List<DosGameEntry> entries = new ArrayList<>();
 
         void setEntries(List<DosGameEntry> list) {
@@ -666,6 +833,24 @@ public final class DosboxPanel extends JPanel {
             int idx = entries.size() - 1;
             fireTableRowsInserted(idx, idx);
             return idx;
+        }
+
+        int indexOfBuiltIn(String demoId) {
+            for (int i = 0; i < entries.size(); i++) {
+                DosGameEntry e = entries.get(i);
+                if (e.isBuiltInDemo() && e.builtInDemo().id().equals(demoId)) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        void replaceAt(int row, DosGameEntry entry) {
+            if (row < 0 || row >= entries.size()) {
+                return;
+            }
+            entries.set(row, entry);
+            fireTableRowsUpdated(row, row);
         }
 
         DosGameEntry removeAt(int row) {
@@ -710,6 +895,13 @@ public final class DosboxPanel extends JPanel {
                 case 2:
                     return e.defaultLaunchSummary();
                 case 3:
+                    if (e.isBuiltInDemo()) {
+                        if (e.launchOptions().isEmpty() || !Files.isDirectory(e.directory())
+                                || DosDemoCatalog.findMainExecutable(e.directory(), e.builtInDemo()) == null) {
+                            return "免費試玩（點開始遊玩自動下載，約 " + e.builtInDemo().sizeLabel() + "）";
+                        }
+                        return "已下載：" + e.directory();
+                    }
                     return e.directory().toString();
                 default:
                     return "";
