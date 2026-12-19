@@ -22,6 +22,7 @@ import javax.swing.plaf.basic.BasicScrollBarUI;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.JTableHeader;
 import javax.swing.text.JTextComponent;
+import java.awt.AWTEvent;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
@@ -29,6 +30,7 @@ import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
+import java.awt.Insets;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
@@ -92,6 +94,7 @@ public final class NightTheme {
     public static void installLook() {
         // 選檔面板：外觀缺的 FileChooser.* 字串補上繁中，整個程式期間保留（換資料夾後表頭才不會變回原始 key）。
         UiFonts.installMissingFileChooserTexts();
+        installPillButtonWatcher();
         UIManager.put("Panel.background", PANEL);
         UIManager.put("Label.foreground", INK);
         UIManager.put("CheckBox.foreground", INK);
@@ -606,6 +609,10 @@ public final class NightTheme {
         return (color.getRed() * 299 + color.getGreen() * 587 + color.getBlue() * 114) / 1000;
     }
 
+    /**
+     * 主程式替一般 {@link JButton} 套上的按鈕外觀：與 {@link CandyButton} 相同的方角斜角按鈕，
+     * 不再畫圓角膠囊（橢圓）按鈕，讓各畫面與外掛的按鈕風格一致。
+     */
     private static final class PillButtonUI extends BasicButtonUI {
         @Override
         public void update(Graphics g, JComponent c) {
@@ -614,31 +621,140 @@ public final class NightTheme {
 
         @Override
         public void paint(Graphics g, JComponent c) {
-            AbstractButton button = (AbstractButton) c;
-            Graphics2D g2 = (Graphics2D) g.create();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            paintSquareButton(g, (AbstractButton) c);
+        }
+    }
+
+    /** 方角 Win95／BBS 斜角按鈕的畫法（NightTheme 自套與外掛膠囊按鈕改寫共用）。 */
+    static void paintSquareButton(Graphics g, AbstractButton button) {
+        Graphics2D g2 = (Graphics2D) g.create();
+        try {
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            boolean hover = Boolean.TRUE.equals(button.getClientProperty("night.hover"));
-            if (!button.isEnabled()) {
-                g2.setColor(CandyTheme.DISABLED);
-            } else if (hover) {
-                g2.setColor(CandyTheme.PINK_HI);
+            boolean enabled = button.isEnabled();
+            boolean pressed = enabled && button.getModel().isPressed() && button.getModel().isArmed();
+            int w = button.getWidth();
+            int h = button.getHeight();
+            Color face = enabled ? ClassicBevel.FACE : CandyButton.disabledFace(UiTheme.bbs());
+            if (pressed) {
+                ClassicBevel.fillSunken(g2, 0, 0, w, h, face);
             } else {
-                g2.setColor(PINK);
+                ClassicBevel.fillRaised(g2, 0, 0, Math.max(0, w - 1), Math.max(0, h - 1), face);
             }
-            g2.fillRoundRect(0, 0, Math.max(0, c.getWidth() - 1), Math.max(0, c.getHeight() - 1), 12, 12);
             String text = button.getText() == null ? "" : button.getText();
             g2.setFont(button.getFont());
             FontMetrics metrics = g2.getFontMetrics();
-            int x = Math.max(8, (c.getWidth() - metrics.stringWidth(text)) / 2);
-            int y = (c.getHeight() - metrics.getHeight()) / 2 + metrics.getAscent();
-            g2.setColor(button.isEnabled() ? PINK_INK : MUTED);
-            g2.drawString(text, x, y);
-            if (button.isEnabled() && button.isFocusOwner()) {
-                g2.setColor(Color.WHITE);
-                g2.drawRoundRect(3, 3, Math.max(0, c.getWidth() - 7), Math.max(0, c.getHeight() - 7), 10, 10);
+            int shift = pressed ? 1 : 0;
+            int iconW = 0;
+            if (button.getIcon() != null) {
+                iconW = button.getIcon().getIconWidth() + 4;
             }
+            int total = metrics.stringWidth(text) + iconW;
+            int x = Math.max(4, (w - total) / 2) + shift;
+            int y = (h - metrics.getHeight()) / 2 + metrics.getAscent() + shift;
+            if (button.getIcon() != null) {
+                button.getIcon().paintIcon(button, g2, x, (h - button.getIcon().getIconHeight()) / 2 + shift);
+                x += iconW;
+            }
+            g2.setColor(enabled ? UiTheme.pick(UiTheme.BBS_TEXT, Color.BLACK) : CandyButton.disabledInk(UiTheme.bbs()));
+            g2.drawString(text, x, y);
+            if (enabled && button.isFocusOwner()) {
+                g2.setColor(UiTheme.pick(UiTheme.BBS_CYAN, Color.BLACK));
+                g2.drawRect(2, 2, Math.max(0, w - 5), Math.max(0, h - 5));
+            }
+        } finally {
             g2.dispose();
+        }
+    }
+
+    static final String SQUARED_MARK = "punchclock.squareButton";
+
+    /**
+     * 外掛若自帶膠囊（橢圓）按鈕 UI（類名含 PillButton，例如經典 DOS 的 DosPillButtonUI），
+     * 主程式在它顯示時改套方角外觀；尺寸仍沿用原本 UI 的計算，文字不會被切掉。
+     */
+    static boolean squareForeignPillButton(Component component) {
+        if (!(component instanceof AbstractButton) || component instanceof CandyButton) {
+            return false;
+        }
+        AbstractButton button = (AbstractButton) component;
+        javax.swing.plaf.ComponentUI ui = button.getUI();
+        if (ui == null || Boolean.TRUE.equals(button.getClientProperty(SQUARED_MARK))) {
+            return false;
+        }
+        String name = ui.getClass().getName();
+        if (!name.contains("PillButton") || ui instanceof PillButtonUI) {
+            return false;
+        }
+        // 不換掉外掛的 UI（保留它的尺寸計算，外掛測試也檢查 UI 類別），
+        // 改用零內縮的邊框在 UI 畫完後蓋上方角外觀：邊框在 paintComponent 之後才畫。
+        if (!(button.getBorder() instanceof SquareOverlayBorder)) {
+            button.setBorder(new SquareOverlayBorder());
+        }
+        button.putClientProperty(SQUARED_MARK, Boolean.TRUE);
+        button.setBorderPainted(true);
+        return true;
+    }
+
+    static void squareForeignPillButtons(Component root) {
+        if (root == null) {
+            return;
+        }
+        squareForeignPillButton(root);
+        if (root instanceof Container) {
+            for (Component child : ((Container) root).getComponents()) {
+                squareForeignPillButtons(child);
+            }
+        }
+    }
+
+    private static boolean pillWatcherInstalled;
+
+    /** 監聽元件顯示／加入，將外掛自帶的膠囊按鈕改成方角。 */
+    static synchronized void installPillButtonWatcher() {
+        if (pillWatcherInstalled) {
+            return;
+        }
+        pillWatcherInstalled = true;
+        java.awt.Toolkit.getDefaultToolkit().addAWTEventListener(event -> {
+            if (!(event instanceof java.awt.event.HierarchyEvent)) {
+                return;
+            }
+            Component c = ((java.awt.event.HierarchyEvent) event).getComponent();
+            if (c instanceof AbstractButton) {
+                squareForeignPillButton(c);
+            } else if (c instanceof Container && ((java.awt.event.HierarchyEvent) event).getID()
+                    == java.awt.event.HierarchyEvent.HIERARCHY_CHANGED) {
+                squareForeignPillButtons(c);
+            }
+        }, AWTEvent.HIERARCHY_EVENT_MASK);
+        for (java.awt.Window window : java.awt.Window.getWindows()) {
+            squareForeignPillButtons(window);
+        }
+    }
+
+    /** 零內縮邊框：外掛膠囊按鈕的 UI 畫完後，再蓋上與主程式一致的方角斜角按鈕。 */
+    private static final class SquareOverlayBorder extends javax.swing.border.AbstractBorder {
+        @Override
+        public Insets getBorderInsets(Component c) {
+            return new Insets(0, 0, 0, 0);
+        }
+
+        @Override
+        public Insets getBorderInsets(Component c, Insets insets) {
+            insets.set(0, 0, 0, 0);
+            return insets;
+        }
+
+        @Override
+        public void paintBorder(Component c, Graphics g, int x, int y, int width, int height) {
+            if (c instanceof AbstractButton) {
+                Graphics2D g2 = (Graphics2D) g.create(x, y, width, height);
+                try {
+                    paintSquareButton(g2, (AbstractButton) c);
+                } finally {
+                    g2.dispose();
+                }
+            }
         }
     }
 
