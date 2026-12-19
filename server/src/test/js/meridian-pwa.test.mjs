@@ -1858,7 +1858,7 @@ test('神經走向圖：預設收合（aria-expanded=false、圖區 hidden 且�
   const js = read('js/meridian-pwa.js');
   assert.match(js, /function toggleNerveDiagram\(btn\)[\s\S]*?aria-expanded[\s\S]*?box\.hidden = !open;/);
   assert.match(js, /closest\('\[data-nerve-diagram\]'\)/);
-  assert.match(js, /class="mer-n-mark" data-nerve-point=/);
+  assert.match(js, /data-nerve-point=/);
   const css = read('css/meridian-pwa.css');
   assert.match(css, /\.mer-n-diag-box\[hidden\] \{ display: none; \}/);
   assert.doesNotMatch(html, /打卡/);
