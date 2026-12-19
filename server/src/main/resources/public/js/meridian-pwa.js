@@ -914,6 +914,7 @@ function mount(doc, win) {
   const jumpPrev = $('[data-mer-jump-prev]');
   const jumpNext = $('[data-mer-jump-next]');
   const backZiBtn = $('[data-mer-back-ziwu]');
+  const backZiKeyHint = $('[data-mer-keys-back-ziwu]');
   const sibTitle = $('[data-mer-sib-title]');
   const sibList = $('[data-mer-sib-list]');
   const prevBtn = $('[data-mer-prev]');
@@ -1774,6 +1775,7 @@ function mount(doc, win) {
       detailView.hidden = false;
       setMode('detail');
       if (backZiBtn) backZiBtn.hidden = !state.fromZiwu;
+      if (backZiKeyHint) backZiKeyHint.hidden = !state.fromZiwu; // 底部提示列只在「回十二時辰」出現時顯示 [T]
       renderDetail(code);
     } else {
       detailView.hidden = true;
@@ -1995,6 +1997,12 @@ function mount(doc, win) {
     else if (e.key === '[' || e.key === ']') { e.preventDefault(); stepJump(e.key === ']' ? 1 : -1); }
     else if (e.key === 'v' || e.key === 'V') { e.preventDefault(); cycleDetailView(); }
     else if ((e.key === 'f' || e.key === 'F') && routeBtn && !routeBtn.hidden) { e.preventDefault(); routeBtn.click(); }
+    else if ((e.key === 't' || e.key === 'T') && !e.shiftKey && backZiBtn && !backZiBtn.hidden
+        && !isTyping(doc.activeElement)) {
+      // 從十二時辰進來的詳情頁：T 等同按「◀ 回十二時辰」
+      e.preventDefault();
+      backZiBtn.click();
+    }
   });
 
   /** 穴位詳情按 V：輪流切換目前可選的人體圖視角。 */
