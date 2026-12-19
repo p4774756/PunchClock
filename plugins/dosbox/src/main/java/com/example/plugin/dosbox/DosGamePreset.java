@@ -86,6 +86,36 @@ public enum DosGamePreset {
             "UFO.EXE",
             "滑鼠操作為主 ｜ 1–5 戰術樓層 ｜ Esc 選單"
     ),
+    DOOM(
+            "doom",
+            "毀滅戰士 DOOM",
+            "max",
+            16,
+            false,
+            Arrays.asList("DOOM1.WAD", "DOOM.WAD", "DOOM2.WAD"),
+            "DOOM.EXE",
+            "方向鍵 移動轉向 ｜ Ctrl 開火 ｜ Space 開門／開關 ｜ Shift 跑步 ｜ 1–7 武器 ｜ Tab 地圖 ｜ Esc 選單"
+    ),
+    WARCRAFT2(
+            "warcraft2",
+            "魔獸爭霸 II",
+            "auto",
+            16,
+            false,
+            Arrays.asList("WAR2.EXE"),
+            "WAR2.EXE",
+            "滑鼠左鍵 選取／下令 ｜ 滑鼠右鍵 移動／攻擊 ｜ 方向鍵 捲動地圖 ｜ F10 選單"
+    ),
+    COMMAND_AND_CONQUER(
+            "command-and-conquer",
+            "終極動員令 C&C",
+            "auto",
+            16,
+            false,
+            Arrays.asList("C&C.EXE"),
+            "C&C.EXE",
+            "滑鼠左鍵 選取／下令 ｜ 滑鼠右鍵 取消 ｜ 方向鍵 捲動地圖 ｜ Esc 選單"
+    ),
     GENERIC(
             "generic",
             "一般 DOS 遊戲",
