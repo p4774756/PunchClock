@@ -1588,7 +1588,7 @@ test('穴位卡片「解剖」列：165 穴都有解剖說明，使用者確認�
   assert.equal(mod.anatomyText(null), '');
 
   const html = read('meridian.html');
-  assert.match(html, /<dt>主治<\/dt><dd data-d="fx"><\/dd><dt data-d="anatLabel" hidden>解剖<\/dt><dd data-d="anatomy" hidden><\/dd><\/dl>/);
+  assert.match(html, /<dt>主治<\/dt><dd data-d="fx"><\/dd><dt data-d="anatLabel" hidden><button type="button" class="mer-anat-toggle" data-mer-anat-toggle aria-expanded="false"[^>]*>.* 解剖<\/button><\/dt><dd data-d="anatomy" id="mer-anatomy" hidden><\/dd><\/dl>/);
   const js = read('js/meridian-pwa.js');
   assert.match(js, /const text = anatomyText\(p\);/);
   assert.match(js, /el\.hidden = !text;/);
@@ -1602,4 +1602,45 @@ test('下關 ST7 在頭頸側面的點位往前下方修正到耳屏前約一橫
   assert.ok(side[0].y > 0.35 && side[0].y < 0.36, '略往下（y 變大）：' + side[0].y);
   const si19 = data.points.find((p) => p.code === 'SI19').marks.find((m) => m.view === 'head-side');
   assert.ok(side[0].x - si19.x > 0.06, '與耳屏前的聽宮拉開距離');
+});
+
+test('穴位資訊卡在手機固定高度並在卡片內捲動，切換穴位時人體圖不會忽大忽小', () => {
+  const css = read('css/meridian-pwa.css');
+  const start = css.indexOf('@media (max-width: 759px) {\n  .mer-d-info {');
+  assert.ok(start >= 0, '手機版 .mer-d-info 固定高度規則');
+  const block = css.slice(start, css.indexOf('\n}', start));
+  assert.match(block, /height:\s*12\.5rem/);
+  assert.match(block, /max-height:\s*min\(12\.5rem,\s*34vh\)/);
+  assert.match(block, /max-height:\s*min\(12\.5rem,\s*34dvh\)/);
+  // 基本規則仍可在卡片內捲動
+  assert.match(css, /\.mer-d-info \{[^}]*overflow-y:\s*auto/);
+  // 桌機左右並排，資訊卡維持原本高度（不套固定高度）
+  const desktop = css.slice(css.indexOf('@media (min-width: 760px) {'));
+  const desktopInfo = desktop.slice(desktop.indexOf('.mer-d-info {'), desktop.indexOf('}', desktop.indexOf('.mer-d-info {')));
+  assert.doesNotMatch(desktopInfo, /(^|[^-])height:/);
+  // 切換穴位時資訊卡捲回頂端
+  const js = read('js/meridian-pwa.js');
+  assert.match(js, /const infoEl = \$\('\.mer-d-info'\);/);
+  assert.match(js, /if \(infoEl && infoEl\.scrollTop\) infoEl\.scrollTop = 0;/);
+});
+
+test('解剖說明預設收合，點「▶ 解剖」展開，換穴位時自動收回並捲回頂端', () => {
+  const html = read('meridian.html');
+  // 開關是按鈕，預設 aria-expanded=false，解剖文字預設 hidden
+  assert.match(html, /<button type="button" class="mer-anat-toggle" data-mer-anat-toggle aria-expanded="false" aria-controls="mer-anatomy"/);
+  assert.match(html, /<span aria-hidden="true" data-mer-anat-caret>▶<\/span> 解剖<\/button>/);
+  assert.match(html, /<dd data-d="anatomy" id="mer-anatomy" hidden><\/dd>/);
+  const js = read('js/meridian-pwa.js');
+  assert.match(js, /let anatomyOpen = false;/);
+  // 每次顯示穴位都先收合
+  const render = js.slice(js.indexOf('function renderAnatomy(p) {'), js.indexOf('function setText(name, text)'));
+  assert.match(render, /if \(code !== anatomyCode\) \{ anatomyOpen = false; anatomyCode = code; \}/);
+  assert.match(render, /applyAnatomyOpen\(!!text\);/);
+  // 點開關切換展開／收合，並更新 aria-expanded 與箭頭
+  assert.match(js, /anatToggle\.addEventListener\('click', \(\) => \{\s*anatomyOpen = !anatomyOpen;/);
+  assert.match(js, /const dd = field\('anatomy'\);\s*if \(dd\) dd\.hidden = !open;/);
+  assert.match(js, /anatToggle\.setAttribute\('aria-expanded', open \? 'true' : 'false'\)/);
+  assert.match(js, /anatCaret\.textContent = open \? '▼' : '▶';/);
+  const css = read('css/meridian-pwa.css');
+  assert.match(css, /\.mer-anat-toggle \{[^}]*background:\s*var\(--m-cyan\)/);
 });
