@@ -174,7 +174,7 @@ test('#1813 版面：整頁固定高度、狀態列與上一個／下一個常�
   assert.match(js, /getAttribute\('data-file'\) === file/, '同一張圖不碰 img.src');
   assert.match(js, /history\.replaceState/, '上一個／下一個不新增瀏覽紀錄');
   assert.doesNotMatch(js, /scrollTo\(/, '換穴位不強制捲動');
-  assert.match(read('meridian-sw.js'), /meridian-v36-/);
+  assert.match(read('meridian-sw.js'), /meridian-v37-/);
 });
 
 test('#1815 方向箭頭稀疏：依累計距離分配，每條最多 4 個，短線段不放', async () => {
@@ -209,7 +209,7 @@ test('#1845 流光改純光點：不畫粗黃線／dash 流光線，光點帶光
   assert.match(css, /\.mer-line \{[^}]*stroke-opacity: 0\.55/, '參考線半透明');
   assert.match(css, /\.mer-arrow \{ display: none;/);
   assert.match(css, /prefers-reduced-motion: reduce\)[\s\S]*?\.mer-fh, \.mer-fl \{ display: none; \}[\s\S]*?\.mer-arrow \{ display: inline; \}/);
-  assert.match(read('meridian-sw.js'), /meridian-v36-/);
+  assert.match(read('meridian-sw.js'), /meridian-v37-/);
 });
 
 test('#1817 流動光點只畫在有路線的地方：奇穴不連線、不畫光點；循行順序由起點到終點', async () => {
@@ -255,7 +255,7 @@ test('依部位點進穴位詳情：左欄快捷清單列該部位（胸部（5 
   assert.deepEqual(g3.points.map((p) => p.code), q.map((p) => p.code));
   // 程式確實改用 siblingGroup
   assert.match(read('js/meridian-pwa.js'), /siblingGroup\(state\.data, \{ mode: state\.mode, key: state\.key/);
-  assert.match(read('meridian-sw.js'), /meridian-v36-/);
+  assert.match(read('meridian-sw.js'), /meridian-v37-/);
 });
 
 test('詳情頁下拉選單：經絡／部位兩組選項，預設對齊目前的經絡或部位，全部／深連結對齊目前穴位所屬經絡', async () => {
@@ -304,7 +304,7 @@ test('依部位只顯示該部位穴位：不畫經絡線與流光、隱藏「�
   assert.match(js, /if \(!regionOnly\) \{\s*for \(const chain of route\.paths\)/, '依部位不畫經絡線與流光');
   assert.match(js, /if \(regionOnly\) \{[^]*?grp\.points[^]*?\} else \{\s*for \(const d of route\.dots\)/, '依部位只畫部位清單穴位，其他情況畫經絡穴位');
   assert.match(read('css/meridian-pwa.css'), /\.mer-route-btn\[hidden\] \{ display: none; \}/);
-  assert.match(read('meridian-sw.js'), /meridian-v36-/);
+  assert.match(read('meridian-sw.js'), /meridian-v37-/);
 });
 
 test('#1837 肘關節與頭頸背面特寫：依部位時預設用該部位特寫，仍保留全身圖標點', async () => {
@@ -349,7 +349,7 @@ test('#1839 依部位順序照講義、背部由上而下、新特寫與預設�
   assert.equal(names('knee'), '犢鼻 陽陵泉 委中 陰陵泉 曲泉 陰谷');
   assert.equal(names('ankle'), '解谿 丘墟 崑崙 中封 商丘 太谿');
   const sw = read('meridian-sw.js');
-  assert.match(sw, /meridian-v36-/);
+  assert.match(sw, /meridian-v37-/);
   for (const v of ['chest-front', 'abdomen-front', 'upper-back', 'shoulder-side', 'knee-front', 'knee-back']) {
     assert.ok(data.views.some((x) => x.id === v && x.file === 'figure-' + v + '.jpg'), v);
     assert.ok(sw.includes("'" + v + "'"), 'SW 預存 ' + v);
@@ -506,7 +506,7 @@ test('#1841 背部特寫補齊小腸經肩胛骨穴位：臑俞、肩貞、天�
   assert.ok(ub('SI10')[0].y < ub('SI9')[0].y && Math.abs(ub('SI10')[0].x - ub('SI9')[0].x) < 0.01);
   assert.ok(ub('SI14')[0].x < ub('BL11')[0].x, '旁開 3 寸比膀胱經第一線更外');
   const sw = read('meridian-sw.js');
-  assert.match(sw, /meridian-v36-/);
+  assert.match(sw, /meridian-v37-/);
 });
 
 
@@ -676,6 +676,129 @@ test('#1843 子午流注播放器：上一時辰／下一時辰／跳到某時�
   p.stop();
 });
 
+test('#2073 子午流注重播本經：從 progress 0 流過各段，流完停在同一條（index 不變、計時器清掉），之後走一圈照常銜接', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  const env = fakeEnv();
+  const p = mod.createZiwuPlayer(env, 4);
+  const M = mod.ZIWU_MS_PER_MERIDIAN;
+  p.replayCurrent();
+  assert.equal(p.state().index, 4);
+  assert.equal(p.state().progress, 0, '重播本經從起點開始');
+  assert.equal(p.state().playing, true);
+  assert.equal(p.isReplayOne(), true);
+  assert.equal(env.timers.size, 1);
+  // 經過跨視圖經絡的各段：progress 單調前進，index 不變
+  const walk = mod.ziwuWalk(data, mod.ZIWU[4].id);
+  const segsSeen = new Set();
+  let prev = 0;
+  for (let i = 0; i < 12; i++) {
+    env.advance(M / 14);
+    const st = p.state();
+    assert.equal(st.index, 4);
+    assert.ok(st.progress > prev, '流光持續前進');
+    prev = st.progress;
+    segsSeen.add(mod.ziwuSegmentAt(walk, st.progress));
+  }
+  assert.ok(segsSeen.size >= 1);
+  env.advance(M);
+  assert.deepEqual(p.state(), { index: 4, progress: 1, playing: false, speed: 1 }, '流完停在同一條的終點');
+  assert.equal(p.isTimerActive(), false);
+  assert.equal(env.timers.size, 0);
+  env.advance(M * 3);
+  assert.equal(p.state().index, 4, '停住後不會自己跳下一個時辰');
+  assert.equal(p.state().progress, 1);
+  // 停在終點後按 ▶ 走一圈：從這一條起點開始，之後照常銜接
+  p.play();
+  assert.equal(p.state().progress, 0);
+  assert.equal(p.isReplayOne(), false);
+  env.advance(M + 80);
+  assert.equal(p.state().index, 5, '走一圈流完接下一條');
+  p.stop();
+  // 2× 速度：一半時間流完本經
+  p.goto(7);
+  p.setSpeed(2);
+  p.replayCurrent();
+  env.advance(M / 2 + 80);
+  assert.deepEqual([p.state().index, p.state().progress, p.state().playing], [7, 1, false], '2× 重播本經也停在同一條');
+  assert.equal(env.timers.size, 0);
+  assert.equal(env.created, env.cleared, '建立的計時器都已清掉');
+});
+
+test('#2073 子午流注重播本經：跨視圖經絡會依序經過每一段；播放中重播、走一圈／上下時辰不會殘留只播本經狀態', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  const M = mod.ZIWU_MS_PER_MERIDIAN;
+  const multi = mod.ZIWU.find((e) => mod.ziwuWalk(data, e.id).segs.length > 1);
+  assert.ok(multi, '有跨視圖的經絡');
+  const env = fakeEnv();
+  const p = mod.createZiwuPlayer(env, multi.idx);
+  const walk = mod.ziwuWalk(data, multi.id);
+  p.replayCurrent();
+  const segs = new Set([0]);
+  for (let i = 0; i < 60 && p.state().playing; i++) { env.advance(M / 50); if (p.state().playing) segs.add(mod.ziwuSegmentAt(walk, p.state().progress)); }
+  assert.equal(segs.size, walk.segs.length, '重播本經經過這條經的每一段（自動換視圖）');
+  assert.equal(p.state().index, multi.idx);
+  assert.equal(p.state().progress, 1);
+  // 走一圈播放中按重播本經：目前這條從頭重流，之後流完停在同一條
+  p.goto(2);
+  p.play();
+  env.advance(M / 2);
+  p.next();
+  env.advance(M / 2);
+  assert.equal(p.state().index, 3);
+  p.replayCurrent();
+  assert.equal(p.state().progress, 0);
+  assert.equal(env.timers.size, 1, '播放中重播不會多開計時器');
+  env.advance(M * 0.75);
+  assert.equal(p.state().index, 3, '從頭重流，所以原本剩一半的時間還不會流完');
+  env.advance(M * 0.3);
+  assert.deepEqual([p.state().index, p.state().progress, p.state().playing], [3, 1, false]);
+  // 重播本經播放中再按重播本經：重新從 0 開始
+  p.replayCurrent();
+  env.advance(M / 2);
+  p.replayCurrent();
+  assert.equal(p.state().progress, 0);
+  env.advance(M * 0.75);
+  assert.equal(p.state().playing, true, '重來後還沒流完');
+  // 重播本經播放中按走一圈（暫停）再按走一圈：回到循環模式
+  p.toggle();
+  assert.equal(p.state().playing, false);
+  p.toggle();
+  assert.equal(p.isReplayOne(), false);
+  env.advance(M);
+  assert.equal(p.state().index, 4, '走一圈照常接下一個時辰');
+  // 重播本經播放中按上／下一時辰：清掉只播本經，繼續循環
+  p.replayCurrent();
+  p.next();
+  assert.equal(p.isReplayOne(), false);
+  assert.equal(p.state().index, 5);
+  env.advance(M + 80);
+  assert.equal(p.state().index, 6, '下一時辰後照常循環');
+  p.replayCurrent();
+  p.prev();
+  assert.equal(p.isReplayOne(), false);
+  env.advance(M + 80);
+  assert.equal(p.state().index, 6);
+  p.replayCurrent();
+  p.goto(9);
+  assert.equal(p.isReplayOne(), false);
+  env.advance(M + 80);
+  assert.equal(p.state().index, 10, '跳到某時辰後照常循環');
+  p.stop();
+  assert.equal(env.timers.size, 0);
+  assert.equal(env.created, env.cleared);
+});
+
+test('#2073 子午流注重播本經：控制列有「↻ 重播本經」、再點目前時辰重播、[R] 快捷鍵與提示列', () => {
+  const html = read('meridian.html');
+  assert.match(html, /<button type="button" class="mer-z-btn mer-z-replay" data-z-replay[^>]*>↻ 重播本經<\/button>/);
+  assert.match(html, /data-mer-keys-ziwu[^>]*>[\s\S]*?<b>\[R\]<\/b> 重播本經/);
+  const js = read('js/meridian-pwa.js');
+  assert.match(js, /if \(i === player\.state\(\)\.index\) zReplayCurrent\(\);/);
+  assert.match(js, /zReplayBtn\.addEventListener\('click', zReplayCurrent\)/);
+  assert.match(js, /if \(e\.key === 'r' \|\| e\.key === 'R'\) \{ e\.preventDefault\(\); zReplayCurrent\(\); return; \}/);
+  assert.match(read('css/meridian-pwa.css'), /\.mer-z-row3 \{ grid-template-columns: 1fr; \}/);
+});
+
 test('#1843 子午流注：頁面有第三個分頁、時間條、控制列，離開／換頁會停止播放，且離線快取版本升級', () => {
   const html = read('meridian.html');
   assert.match(html, /data-mer-ziwu-open[^>]*>子午流注</);
@@ -695,7 +818,7 @@ test('#1843 子午流注：頁面有第三個分頁、時間條、控制列，�
   assert.match(js, /if \(!zView\.hidden\) leaveZiwu\(\);/);
   assert.match(js, /addEventListener\('pagehide', \(\) => player\.stop\(\)\)/);
   assert.match(js, /new win\.Date\(\)\.getHours\(\)/);
-  assert.match(read('meridian-sw.js'), /meridian-v36-/);
+  assert.match(read('meridian-sw.js'), /meridian-v37-/);
   assert.doesNotMatch(read('meridian-sw.js'), /meridian-v12-/);
   assert.match(read('css/meridian-pwa.css'), /\.mer-mode \{[^}]*grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
 });
@@ -786,7 +909,7 @@ test('走向改講義寫法「X走Y」：十二經對應正確，詳情頁與子
   assert.match(html, /data-d="meridian"><\/span><span class="mer-dir-tag" data-d="direction" hidden>/);
   const css = read('css/meridian-pwa.css');
   assert.match(css, /\.mer-z-dir, \.mer-dir-tag \{[^}]*border: 2px solid var\(--m-yellow\)/);
-  assert.match(read('meridian-sw.js'), /meridian-v36-/);
+  assert.match(read('meridian-sw.js'), /meridian-v37-/);
 });
 
 test('#1858 走一圈自動換視圖：每條經依穴位順序經過哪些視圖，沒有任何穴位在走一圈時看不到', async () => {
@@ -865,7 +988,7 @@ test('#1858 走一圈畫面：自動切視圖（淡入淡出、分頁同步）�
   assert.match(js, /classList\.add\('is-swap'\)/);
   assert.match(js, /if \(!z\.manual && z\.walk && z\.walk\.segs\.length\)/);
   assert.match(read('css/meridian-pwa.css'), /\.mer-fig\.is-swap \{ opacity: 0; \}/);
-  assert.match(read('meridian-sw.js'), /meridian-v36-/);
+  assert.match(read('meridian-sw.js'), /meridian-v37-/);
   assert.doesNotMatch(read('meridian-sw.js'), /meridian-v12-/);
 });
 
@@ -972,7 +1095,7 @@ test('#1861 從子午流注「看此經穴位」進詳情頁：多一顆「回�
   assert.match(js, /backZiBtn\.addEventListener\('click', leaveDetail\)/);
   assert.match(js, /setMode\('ziwu'\);\s*state\.fromZiwu = false;/);
   assert.match(read('css/meridian-pwa.css'), /\.mer-back\[hidden\] \{ display: none; \}/);
-  assert.match(read('meridian-sw.js'), /meridian-v36-/);
+  assert.match(read('meridian-sw.js'), /meridian-v37-/);
 });
 
 
@@ -1101,12 +1224,12 @@ test('經絡規則頁：新增第六段「穴位方位：內外側與內外旋�
   assert.doesNotMatch(html, /打卡/);
   const css = read('css/meridian-pwa.css');
   assert.match(css, /\.mer-r-sub \{[^}]*color: var\(--m-green\)/);
-  assert.match(read('meridian-sw.js'), /meridian-v36-/);
+  assert.match(read('meridian-sw.js'), /meridian-v37-/);
 });
 
 test('#1863 經絡規則頁離線可用：規則頁就在 /meridian 裡（Service Worker 已預先快取 /meridian），快取升到 v15', () => {
   const sw = read('meridian-sw.js');
-  assert.match(sw, /meridian-v36-/);
+  assert.match(sw, /meridian-v37-/);
   assert.doesNotMatch(sw, /meridian-v17-/);
   assert.match(sw, /PRECACHE = \[\s*'\/meridian',/);
 });
@@ -1123,7 +1246,7 @@ test('少府 HT8 手掌特寫：上移到遠端掌紋上、第 4、5 掌骨之�
   assert.ok(Math.abs(ht8.y - pc8.y) < 0.03, '與勞宮高度相近：' + ht8.y + ' vs ' + pc8.y);
   assert.ok(ht8.y > 0.34 && ht8.y < 0.41, '在遠端掌紋高度，不在掌心偏腕處：' + ht8.y);
   assert.ok(ht8.y < ht7.y - 0.2, '遠離腕橫紋的神門');
-  assert.match(read('meridian-sw.js'), /meridian-v36-/);
+  assert.match(read('meridian-sw.js'), /meridian-v37-/);
 });
 
 test('#1871 三陰交 SP6：定位錯字改正，背面圖在內踝尖上約 3 寸（復溜 2 寸與築賓 5 寸之間），足內側在脛骨內側緣後方', () => {
@@ -1155,7 +1278,7 @@ test('#1871 三陰交 SP6：定位錯字改正，背面圖在內踝尖上約 3 �
   const cun = (f3.y - f7.y) / 2;
   const up = (f3.y - f6.y) / cun;
   assert.ok(up > 2.5 && up < 3.8, '足內側 SP6 約在內踝尖上 3 寸：' + up.toFixed(2));
-  assert.match(read('meridian-sw.js'), /meridian-v36-/);
+  assert.match(read('meridian-sw.js'), /meridian-v37-/);
 });
 
 test('#1871 講義文字錯字：光明「除踝」、眼框、嘔心都已改正，全部穴位不再出現', () => {
@@ -1267,7 +1390,7 @@ test('經絡規則頁：1.5 寸與 3 寸之間補上 2 寸兩種量法（三指�
 test('子午流注／經絡規則／穴位詳情：桌面底部各有按鍵導覽列，手機隱藏；子午流注 Space 走一圈／暫停、Enter 看此經穴位', () => {
   const html = read('meridian.html');
   assert.match(html, /data-mer-keys-detail[^>]*><b>\[← \/ →\]<\/b> 上／下一個穴位 .*?<b>\[Esc\]<\/b> 回清單/);
-  assert.match(html, /data-mer-keys-ziwu[^>]*><b>\[← \/ →\]<\/b> 切換時辰 <b>\[Space\]<\/b> 走一圈／暫停 <b>\[Enter\]<\/b> 看此經穴位 <b>\[1-4\]<\/b> 分頁 <b>\[Esc\]<\/b> 回清單/);
+  assert.match(html, /data-mer-keys-ziwu[^>]*><b>\[← \/ →\]<\/b> 切換時辰 <b>\[Space\]<\/b> 走一圈／暫停 <b>\[R\]<\/b> 重播本經 <b>\[Enter\]<\/b> 看此經穴位 <b>\[1-4\]<\/b> 分頁 <b>\[Esc\]<\/b> 回清單/);
   assert.match(html, /data-mer-keys-rules[^>]*><b>\[↑↓ \/ PgUp PgDn\]<\/b> 捲動 .*?<b>\[1-4\]<\/b> 分頁 <b>\[← \/ Esc\]<\/b> 回首頁/);
   const css = read('css/meridian-pwa.css');
   const desktop = css.slice(css.indexOf('@media (min-width: 760px) and (pointer: fine)'));
@@ -1476,7 +1599,7 @@ test('舊分頁網址相容：#/region、#/parts、#/body、?tab=parts 落在穴
   const js = read('js/meridian-pwa.js');
   assert.match(js, /function route\(\) \{\s*if \(!state\.data\) return;\s*applyLegacyTab\(\);/);
   assert.match(js, /win\.history\.replaceState\(null, '', win\.location\.pathname\);/);
-  assert.match(read('meridian-sw.js'), /meridian-v36-/);
+  assert.match(read('meridian-sw.js'), /meridian-v37-/);
 });
 
 test('全部 21 張人體圖（含 18 張局部特寫）皆使用深炭灰底 #23242a 並升級快取至 meridian-v30', () => {
@@ -1485,7 +1608,7 @@ test('全部 21 張人體圖（含 18 張局部特寫）皆使用深炭灰底 #2
   assert.match(css, /\.mer-stage\s*\{[^}]*background:\s*#23242a/);
   assert.match(css, /\.mer-fig\s*\{[^}]*background:\s*#23242a/);
   assert.match(js, /file\.startsWith\('figure-'\)/);
-  assert.match(read('meridian-sw.js'), /meridian-v36-/);
+  assert.match(read('meridian-sw.js'), /meridian-v37-/);
 });
 
 test('肘關節背面／正面改屈肘特寫：小海、天井與正面 4 穴重新對位，正面全身圖嘴部改平靜，快取升到 meridian-v30', () => {
@@ -1501,7 +1624,7 @@ test('肘關節背面／正面改屈肘特寫：小海、天井與正面 4 穴�
     const buf = readFileSync(join(publicRoot, 'meridian-data', 'figure-' + v + '.jpg'));
     assert.ok(buf.length > 5000, v);
   }
-  assert.match(read('meridian-sw.js'), /meridian-v36-/);
+  assert.match(read('meridian-sw.js'), /meridian-v37-/);
 });
 
 test('從十二時辰進來的詳情頁：底部提示列改為 [Esc / T] 回十二時辰，T 等同按「◀ 回十二時辰」', () => {
@@ -1530,7 +1653,7 @@ test('從十二時辰進來的詳情頁只留「◀ 回十二時辰」並藏起�
   // Esc：從十二時辰進來等同 T（leaveDetail 回到十二時辰），從清單進來回清單
   assert.match(js, /else if \(e\.key === 'Escape' \|\| e\.key === 'Esc'\) \{ if \(state\.fromZiwu\) leaveDetail\(\); else leaveToList\(\); \}/);
   assert.match(js, /function leaveToList\(\) \{\s*if \(!state\.fromZiwu\) \{ leaveDetail\(\); return; \}/);
-  assert.match(read('meridian-sw.js'), /meridian-v36-/);
+  assert.match(read('meridian-sw.js'), /meridian-v37-/);
 });
 
 test('全部 165 穴都有非空白的定位與主治', () => {
@@ -1563,7 +1686,7 @@ test('胸部第 4 肋間五穴在胸部正面與正面同高，膝關節背面�
   const kb = (c) => by.get(c).marks.find((m) => m.view === 'knee-back');
   assert.ok(kb('BL40').x < kb('KI10').x, '畫面左腳的陰谷在委中內側（畫面右邊）');
   assert.ok(kb('BL40').x < 0.45, '標在畫面左邊那一腳');
-  assert.match(read('meridian-sw.js'), /meridian-v36-/);
+  assert.match(read('meridian-sw.js'), /meridian-v37-/);
 });
 
 test('依部位模式：親手點視角（含 [V]）可切到全身正面／背面，未點時仍先開特寫', () => {
@@ -1595,7 +1718,7 @@ test('膝關節內側新視角：陰陵泉、曲泉改放內側，陰谷同時�
   assert.deepEqual(mod.regionCloseupViews(data, 'knee'), ['knee-front', 'knee-medial', 'knee-back']);
   const sw = read('meridian-sw.js');
   assert.ok(sw.includes("'knee-medial'"), 'SW 預存 knee-medial');
-  assert.match(sw, /meridian-v36-/);
+  assert.match(sw, /meridian-v37-/);
   const viewsOf = (c) => by.get(c).marks.map((m) => m.view);
   for (const c of ['SP9', 'LR8']) {
     assert.ok(viewsOf(c).includes('knee-medial'), c + ' 有膝關節內側');
