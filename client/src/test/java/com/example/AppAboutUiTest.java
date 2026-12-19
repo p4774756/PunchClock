@@ -175,7 +175,7 @@ public class AppAboutUiTest {
         AboutPanel about = panel();
         SwingUtilities.invokeAndWait(() -> {
             AboutPanel panel = about;
-            assertTrue(panel.aboutText().contains(AboutPanel.DEFAULT_ABOUT_TEXT));
+            assertTrue(AboutPanel.HUMOROUS_FALLBACKS.stream().anyMatch(panel.aboutText()::contains));
             panel.setAboutText("站長改的文字\n第二行");
             assertTrue(panel.aboutText().contains("站長改的文字<br>第二行"));
             panel.setAboutText("  ");
@@ -291,6 +291,6 @@ public class AppAboutUiTest {
         ui.onShowingMaybeChanged(true);
         waitUntil(() -> calls.get() >= 2);
         assertSame(bundled, panel.photo());
-        assertTrue(panel.aboutText().contains(AboutPanel.DEFAULT_ABOUT_TEXT));
+        assertTrue(AboutPanel.HUMOROUS_FALLBACKS.stream().anyMatch(panel.aboutText()::contains));
     }
 }

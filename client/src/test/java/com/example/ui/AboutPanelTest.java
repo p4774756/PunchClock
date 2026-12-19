@@ -70,7 +70,7 @@ public class AboutPanelTest {
             assertFalse(joined, joined.contains("辦公室工具箱"));
             assertFalse(joined, joined.contains("SysHelper"));
             assertFalse(joined, joined.matches("(?s).*v\\d+\\.\\d+\\.\\d+.*"));
-            assertTrue(joined, joined.contains(AboutPanel.DEFAULT_ABOUT_TEXT));
+            assertTrue(joined, AboutPanel.HUMOROUS_FALLBACKS.stream().anyMatch(joined::contains));
             assertTrue(joined, joined.contains("p4774756@gmail.com"));
             assertTrue(joined, joined.contains("作者：p4774756"));
             assertFalse("#1723 已移除中間說明段落", joined.contains("主程式只帶連線"));
@@ -142,6 +142,55 @@ public class AboutPanelTest {
                 assertTrue("button right of photo " + r + " vs " + photo, r.x >= photo.x + photo.width);
                 assertTrue("button within photo height " + r + " vs " + photo, r.y + r.height <= photo.y + photo.height);
             }
+        });
+    }
+
+    /** 還沒讀到網站資料前：預設是詼諧清單裡的一句，繁中、不含打卡字眼、夠短。 */
+    @Test
+    public void humorousFallbackListIsCleanShortTraditionalChinese() {
+        assertTrue(AboutPanel.HUMOROUS_FALLBACKS.size() >= 5);
+        assertEquals(AboutPanel.HUMOROUS_FALLBACKS.size(),
+                new java.util.HashSet<>(AboutPanel.HUMOROUS_FALLBACKS).size());
+        for (String line : AboutPanel.HUMOROUS_FALLBACKS) {
+            assertNotNull(line);
+            assertFalse(line.isBlank());
+            assertTrue(line, line.matches(".*[\\u4e00-\\u9fff].*"));
+            assertTrue("夠短不撐開版面：" + line, line.length() <= 30);
+            assertFalse(line, line.contains("東海資工系畢業"));
+            for (String banned : new String[] {"打卡", "出勤", "上班", "下班", "新光"}) {
+                assertFalse(banned + " in " + line, line.contains(banned));
+            }
+            for (String simp : new String[] {"这", "们", "说", "还", "没"}) {
+                assertFalse(simp, line.contains(simp));
+            }
+        }
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i < 500; i++) {
+            String pick = AboutPanel.randomHumorousFallback();
+            assertTrue(AboutPanel.HUMOROUS_FALLBACKS.contains(pick));
+            seen.add(pick);
+        }
+        assertTrue("隨機挑選應會出現多句", seen.size() > 1);
+    }
+
+    @Test
+    public void initialTextIsHumorousFallbackAndLiveWebsiteTextOverridesIt() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            for (int i = 0; i < 30; i++) {
+                AboutPanel about = new AboutPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13), s -> { });
+                assertTrue(about.aboutText(),
+                        AboutPanel.HUMOROUS_FALLBACKS.stream().anyMatch(about.aboutText()::contains));
+            }
+            AboutPanel about = new AboutPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13), s -> { });
+            // 讀到網站資料：換成網站文字，詼諧預設不再顯示
+            about.setAboutText("喜歡研究跟修復人體 (:3[___]=");
+            assertTrue(about.aboutText().contains("喜歡研究跟修復人體"));
+            for (String line : AboutPanel.HUMOROUS_FALLBACKS) {
+                assertFalse(line, about.aboutText().contains(line));
+            }
+            // 網站回空白：維持目前文字
+            about.setAboutText(" ");
+            assertTrue(about.aboutText().contains("喜歡研究跟修復人體"));
         });
     }
 
