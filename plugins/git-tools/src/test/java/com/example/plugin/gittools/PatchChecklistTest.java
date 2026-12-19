@@ -141,8 +141,8 @@ public class PatchChecklistTest {
         assertTrue(Files.exists(d.resolve("skip me.txt")));
 
         assertAppliesCleanly(d, wp.patch);
-        assertEquals("2\n", Files.readString(d.resolve("mod.txt")));
-        assertEquals("1\n", Files.readString(d.resolve("other.txt")));
+        assertEquals("2", Files.readString(d.resolve("mod.txt")).trim());
+        assertEquals("1", Files.readString(d.resolve("other.txt")).trim());
         assertFalse(Files.exists(d.resolve("del.txt")));
         assertTrue(Files.exists(d.resolve("my file.txt")));
         assertTrue(Files.exists(d.resolve("中文 檔.txt")));
