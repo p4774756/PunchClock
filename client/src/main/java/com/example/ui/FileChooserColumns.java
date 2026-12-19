@@ -160,6 +160,7 @@ public final class FileChooserColumns {
         }
         if (root instanceof JFileChooser) {
             enhance((JFileChooser) root);
+            installSquareChrome((JFileChooser) root);
         }
         if (root instanceof Container) {
             for (Component child : ((Container) root).getComponents()) {
@@ -177,6 +178,8 @@ public final class FileChooserColumns {
             return;
         }
         chooser.putClientProperty(CHOOSER_MARK, Boolean.TRUE);
+        // 所有選檔面板（含外掛直接 new 的）統一淺色，避免表頭與空白處留著深黑主題色。
+        MacSwingContrast.unifyChooserPalette(chooser);
         watchContainers(chooser);
         chooser.addPropertyChangeListener(evt -> {
             String name = evt.getPropertyName();
@@ -275,6 +278,7 @@ public final class FileChooserColumns {
 
     /** 詳細資料表格目前若存在（已切到詳細資料檢視）就接上。 */
     static void attachTables(JFileChooser chooser) {
+        MacSwingContrast.unifyChooserPalette(chooser);
         for (JTable table : findTables(chooser)) {
             attachTable(table);
         }
@@ -855,6 +859,37 @@ public final class FileChooserColumns {
         boolean restored;
         boolean programmatic;
         boolean userResized;
+    }
+
+    private static final String CHROME_MARK = "syshelper.chooserSquareChrome";
+
+    /**
+     * 選檔面板對話框改用與主視窗相同的方形自訂標題列。對話框由 JFileChooser 內部建立，
+     * 在面板被加進對話框、視窗尚未可顯示時換掉系統標題列；已經顯示過的不動。
+     */
+    static void installSquareChrome(JFileChooser chooser) {
+        Window w = SwingUtilities.getWindowAncestor(chooser);
+        if (!(w instanceof JDialog)) {
+            return;
+        }
+        JDialog dialog = (JDialog) w;
+        if (dialog.isDisplayable() || dialog.isUndecorated()
+                || Boolean.TRUE.equals(dialog.getRootPane().getClientProperty(CHROME_MARK))) {
+            return;
+        }
+        if (chooserDialog(chooser) == null) {
+            return;
+        }
+        try {
+            String title = dialog.getTitle();
+            if (title == null || title.isBlank()) {
+                title = chooser.getDialogTitle();
+            }
+            WindowChrome.installDialog(dialog, title);
+            dialog.getRootPane().putClientProperty(CHROME_MARK, Boolean.TRUE);
+        } catch (RuntimeException ex) {
+            // 無法換標題列時保留系統標題列，不影響選檔
+        }
     }
 
     /** 選檔面板所在的對話框；只處理內容就是選檔面板本身的對話框，不動主視窗。 */

@@ -528,6 +528,7 @@ public final class RecentValuesHelper {
         JPanel content = new JPanel(new BorderLayout(8, 8));
         content.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
         dialog.setContentPane(content);
+        WindowChrome.installDialog(dialog, "管理歷史紀錄");
 
         DefaultListModel<String> model = new DefaultListModel<>();
         if (history != null) {

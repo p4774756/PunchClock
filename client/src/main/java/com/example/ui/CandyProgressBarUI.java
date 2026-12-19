@@ -20,11 +20,21 @@ import java.awt.Shape;
 public final class CandyProgressBarUI extends BasicProgressBarUI {
 
     /** 凹陷井底，與輸入框同為白底。 */
-    public static final Color TRACK= Color.WHITE;
+    /** 凹陷井底，與輸入框同為白底；BBS 深黑主題改用深色輸入框底，避免整條變亮白。 */
+    public static final Color TRACK = UiTheme.pick(UiTheme.BBS_FIELD, Color.WHITE);
     /** 與視窗標題列同一抹寶藍，取代舊夜色主題的霓虹粉。 */
     public static final Color FILL= ClassicBevel.TITLE_TOP;
     private static final Color TEXT_ON_FILL = Color.WHITE;
-    private static final Color TEXT_ON_TRACK = CandyTheme.INK;
+
+    static Color trackForTest() {
+        return TRACK;
+    }
+
+    static Color textOnTrackForTest() {
+        return TEXT_ON_TRACK;
+    }
+    /** 軌道上的百分比：BBS 深色軌道用亮字，經典白軌道用黑字。 */
+    private static final Color TEXT_ON_TRACK = UiTheme.pick(UiTheme.BBS_TEXT, Color.BLACK);
     private static final int INDET_MS = 40;
     private static final int INDET_HALF_CYCLE = 40;
 

@@ -142,6 +142,7 @@ public final class MacSwingContrast {
             showDetailsView(chooser);
         }
         RESTYLED.add(chooser);
+        unifyChooserPalette(chooser);
         fixChooserCombos(chooser);
         fixChooserButtons(chooser);
         return switched;
@@ -214,6 +215,211 @@ public final class MacSwingContrast {
             parent.repaint();
         }
         return true;
+    }
+
+    static final Color CHOOSER_HEADER = new Color(228, 228, 228);
+    private static final String PALETTE_MARK = "syshelper.chooserLightPalette";
+
+    /**
+     * 選檔面板整體統一成淺色：詳細資料表頭與清單下方空白的 viewport 在建立時會沿用
+     * BBS 深黑主題的顏色，造成黑白拼裝。這裡把每個元件明確設成淺底深字，並在之後
+     * 換檢視、換資料夾時重新套用。
+     */
+    static void unifyChooserPalette(JFileChooser chooser) {
+        if (chooser == null) {
+            return;
+        }
+        // 選檔面板本身預設不透明為 false；放進深色方形外框後，區塊之間的空隙會露出深色底
+        chooser.setOpaque(true);
+        chooser.setBackground(CHOOSER_BG);
+        paintLight(chooser);
+        if (!Boolean.TRUE.equals(chooser.getClientProperty(PALETTE_MARK))) {
+            chooser.putClientProperty(PALETTE_MARK, Boolean.TRUE);
+            // 切換清單／詳細資料檢視時，FilePane 會在內層換掉捲動面板與捲軸，所以每一層都要監看
+            watchChooserContainers(chooser, chooser);
+            chooser.addHierarchyListener(e -> {
+                if ((e.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) != 0 && chooser.isShowing()) {
+                    SwingUtilities.invokeLater(() -> paintLight(chooser));
+                }
+            });
+            // 捲軸可能在版面配置時才換成深色軌道；每次重新配置後再補一次淺色
+            chooser.addComponentListener(new java.awt.event.ComponentAdapter() {
+                @Override
+                public void componentResized(java.awt.event.ComponentEvent e) {
+                    SwingUtilities.invokeLater(() -> lightenScrollBars(chooser));
+                }
+            });
+            chooser.addPropertyChangeListener(evt -> {
+                String name = evt.getPropertyName();
+                if (JFileChooser.DIRECTORY_CHANGED_PROPERTY.equals(name) || "UI".equals(name)
+                        || "ancestor".equals(name)) {
+                    SwingUtilities.invokeLater(() -> paintLight(chooser));
+                }
+            });
+        }
+        chooser.repaint();
+    }
+
+    private static final java.awt.event.ContainerListener[] WATCH = new java.awt.event.ContainerListener[1];
+
+    private static void watchChooserContainers(Container container, JFileChooser chooser) {
+        if (WATCH[0] == null) {
+            WATCH[0] = new java.awt.event.ContainerAdapter() {
+                @Override
+                public void componentAdded(java.awt.event.ContainerEvent e) {
+                    Component child = e.getChild();
+                    JFileChooser owner = enclosingChooser(child);
+                    if (child instanceof Container && owner != null) {
+                        watchChooserContainers((Container) child, owner);
+                    }
+                    if (owner != null) {
+                        SwingUtilities.invokeLater(() -> paintLight(owner));
+                    }
+                }
+            };
+        }
+        for (java.awt.event.ContainerListener l : container.getContainerListeners()) {
+            if (l == WATCH[0]) {
+                return;
+            }
+        }
+        container.addContainerListener(WATCH[0]);
+        for (Component child : container.getComponents()) {
+            if (child instanceof Container) {
+                watchChooserContainers((Container) child, chooser);
+            }
+        }
+    }
+
+    private static JFileChooser enclosingChooser(Component c) {
+        for (Component p = c; p != null; p = p.getParent()) {
+            if (p instanceof JFileChooser) {
+                return (JFileChooser) p;
+            }
+        }
+        return null;
+    }
+
+    private static void lightenScrollBars(Component c) {
+        if (c instanceof javax.swing.JScrollBar) {
+            javax.swing.JScrollBar sb = (javax.swing.JScrollBar) c;
+            if (!(sb.getUI() instanceof javax.swing.plaf.metal.MetalScrollBarUI)) {
+                sb.setUI(new javax.swing.plaf.metal.MetalScrollBarUI());
+            }
+            if (!CHOOSER_BG.equals(sb.getBackground())) {
+                sb.setBackground(CHOOSER_BG);
+            }
+            sb.setForeground(new Color(190, 190, 190));
+        }
+        if (c instanceof Container && !(c instanceof javax.swing.JComboBox)) {
+            for (Component child : ((Container) c).getComponents()) {
+                lightenScrollBars(child);
+            }
+        }
+    }
+
+    private static void paintLight(Component c) {
+        if (c == null) {
+            return;
+        }
+        if (c instanceof javax.swing.JTable) {
+            javax.swing.JTable table = (javax.swing.JTable) c;
+            table.setBackground(CHOOSER_FIELD);
+            table.setForeground(CHOOSER_INK);
+            table.setSelectionBackground(CHOOSER_SELECT);
+            table.setSelectionForeground(Color.WHITE);
+            table.setGridColor(new Color(220, 220, 220));
+            javax.swing.table.JTableHeader header = table.getTableHeader();
+            if (header != null) {
+                lightHeader(header);
+            }
+        } else if (c instanceof javax.swing.table.JTableHeader) {
+            lightHeader((javax.swing.table.JTableHeader) c);
+        } else if (c instanceof JList) {
+            JList<?> list = (JList<?>) c;
+            list.setBackground(CHOOSER_FIELD);
+            list.setForeground(CHOOSER_INK);
+            list.setSelectionBackground(CHOOSER_SELECT);
+            list.setSelectionForeground(Color.WHITE);
+        } else if (c instanceof javax.swing.JViewport) {
+            c.setBackground(CHOOSER_FIELD);
+            ((javax.swing.JViewport) c).setOpaque(true);
+        } else if (c instanceof javax.swing.JScrollBar) {
+            // 清單檢視的水平捲軸軌道在深黑主題下是黑色
+            javax.swing.JScrollBar sb = (javax.swing.JScrollBar) c;
+            if (!(sb.getUI() instanceof javax.swing.plaf.metal.MetalScrollBarUI)) {
+                sb.setUI(new javax.swing.plaf.metal.MetalScrollBarUI());
+            }
+            sb.setBackground(CHOOSER_BG);
+            sb.setForeground(new Color(190, 190, 190));
+        } else if (c instanceof javax.swing.JScrollPane) {
+            c.setBackground(CHOOSER_FIELD);
+            ((javax.swing.JScrollPane) c).getViewport().setBackground(CHOOSER_FIELD);
+        } else if (c instanceof javax.swing.text.JTextComponent) {
+            c.setBackground(CHOOSER_FIELD);
+            c.setForeground(CHOOSER_INK);
+            ((javax.swing.text.JTextComponent) c).setCaretColor(CHOOSER_INK);
+        } else if (c instanceof JLabel) {
+            c.setForeground(CHOOSER_INK);
+        } else if (c instanceof AbstractButton && !(c instanceof javax.swing.plaf.basic.BasicArrowButton)
+                && (c.getParent() instanceof javax.swing.JToolBar || c.getParent() instanceof javax.swing.JPanel)
+                && (((AbstractButton) c).getText() == null || ((AbstractButton) c).getText().isBlank())) {
+            // 上方工具列的資料夾／檢視按鈕：外掛面板在深黑主題下建立時會拿到寶藍底
+            c.setBackground(new Color(225, 225, 225));
+            c.setForeground(CHOOSER_INK);
+        } else if (c instanceof javax.swing.JToolBar) {
+            c.setBackground(CHOOSER_BG);
+        } else if (c instanceof javax.swing.JComboBox) {
+            // 下拉選單由 fixChooserCombos 處理
+        } else if (c instanceof JComponent && !(c instanceof AbstractButton)
+                && !(c instanceof javax.swing.JSeparator)) {
+            if (c.isOpaque() || c instanceof JFileChooser || c instanceof javax.swing.JPanel) {
+                c.setBackground(CHOOSER_BG);
+            }
+        }
+        if (c instanceof javax.swing.JScrollPane) {
+            javax.swing.JScrollPane sp = (javax.swing.JScrollPane) c;
+            if (sp.getColumnHeader() != null) {
+                paintLight(sp.getColumnHeader());
+            }
+        }
+        if (c instanceof Container && !(c instanceof javax.swing.JComboBox)) {
+            for (Component child : ((Container) c).getComponents()) {
+                paintLight(child);
+            }
+        }
+    }
+
+    private static void lightHeader(javax.swing.table.JTableHeader header) {
+        header.setOpaque(true);
+        header.setBackground(CHOOSER_HEADER);
+        header.setForeground(CHOOSER_INK);
+        javax.swing.table.TableCellRenderer renderer = header.getDefaultRenderer();
+        if (!(renderer instanceof LightHeaderRenderer)) {
+            header.setDefaultRenderer(new LightHeaderRenderer(renderer));
+        }
+    }
+
+    /** 表頭儲存格固定淺灰底黑字。 */
+    static final class LightHeaderRenderer implements javax.swing.table.TableCellRenderer {
+        private final javax.swing.table.TableCellRenderer delegate;
+
+        LightHeaderRenderer(javax.swing.table.TableCellRenderer delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public Component getTableCellRendererComponent(javax.swing.JTable table, Object value,
+                                                       boolean isSelected, boolean hasFocus, int row, int column) {
+            Component c = delegate == null ? new JLabel(value == null ? "" : value.toString())
+                    : delegate.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
+            c.setBackground(CHOOSER_HEADER);
+            c.setForeground(CHOOSER_INK);
+            if (c instanceof JComponent) {
+                ((JComponent) c).setOpaque(true);
+            }
+            return c;
+        }
     }
 
     /** 選檔面板裡的下拉選單（資料夾、檔案格式）一律淺底深字。 */

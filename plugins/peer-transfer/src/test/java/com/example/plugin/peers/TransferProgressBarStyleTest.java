@@ -41,11 +41,16 @@ public class TransferProgressBarStyleTest {
     public void progressColorsMatchClassicRetroTheme() {
         assertEquals("fill should match the title-bar royal blue",
                 ClassicBevel.TITLE_TOP, CandyProgressBarUI.FILL);
-        assertEquals("track should be a recessed white well", Color.WHITE, CandyProgressBarUI.TRACK);
+        assertEquals("track should be a recessed well: white in classic, dark field in BBS",
+                com.example.ui.UiTheme.pick(com.example.ui.UiTheme.BBS_FIELD, Color.WHITE), CandyProgressBarUI.TRACK);
         assertFalse("fill must not be the old neon pink", FILL_RGB == OLD_PINK);
         assertFalse("track must not be the old dark purple", TRACK_RGB == OLD_PURPLE_TRACK);
         assertTrue("fill should be a dark royal/navy blue", isRetroBlue(CandyProgressBarUI.FILL));
-        assertTrue("track should be light", luminance(CandyProgressBarUI.TRACK) > 200);
+        if (com.example.ui.UiTheme.bbs()) {
+            assertTrue("BBS track should be dark", luminance(CandyProgressBarUI.TRACK) < 60);
+        } else {
+            assertTrue("track should be light", luminance(CandyProgressBarUI.TRACK) > 200);
+        }
     }
 
     @Test
