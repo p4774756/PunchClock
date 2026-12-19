@@ -994,7 +994,8 @@ public final class PluginSettingsPanel extends JPanel {
             e.getValue().setText(pendingRemoval.contains(e.getKey()) ? UNDO_REMOVE_LABEL : REMOVE_LABEL);
             CandyButton more = moreButtons.get(e.getKey());
             if (more != null) {
-                more.setVisible(external);
+                // 「移除」直接放在操作欄，不再收進「更多」選單
+                more.setVisible(false);
             }
         }
         refreshRowRelaunchButtons();
@@ -1247,7 +1248,8 @@ public final class PluginSettingsPanel extends JPanel {
         remove.addActionListener(e -> toggleRemoval(id));
         remove.setVisible(externalVersions.containsKey(id));
         removeButtons.put(id, remove);
-        JPanel buttonCell = buildButtonCell(id, updateButton(id), relaunchButton(id), moreButton(id, name));
+        moreButton(id, name);
+        JPanel buttonCell = buildButtonCell(id, updateButton(id), relaunchButton(id), remove);
 
         return finishRow(id, nameCell, versionText(id), buttonCell, description);
     }
@@ -1286,7 +1288,8 @@ public final class PluginSettingsPanel extends JPanel {
             removeButtons.put(id, remove);
             externalVersions.put(id, row.version);
             externalSizes.put(id, row.jarSize);
-            buttonCell = buildButtonCell(id, updateButton(id), relaunchButton(id), moreButton(id, name));
+            moreButton(id, name);
+            buttonCell = buildButtonCell(id, updateButton(id), relaunchButton(id), remove);
         } else {
             buttonCell = buildButtonCell(id);
         }
@@ -1314,17 +1317,6 @@ public final class PluginSettingsPanel extends JPanel {
         title.setName("pluginNameLabel-" + id);
         String tip = description == null || description.isBlank() ? name : name;
         title.setToolTipText(tip);
-        if (toggle != null) {
-            CandyCheckBox box = toggle;
-            title.addMouseListener(new MouseAdapter() {
-                @Override
-                public void mouseClicked(MouseEvent e) {
-                    if (box.isEnabled() && SwingUtilities.isLeftMouseButton(e)) {
-                        box.doClick();
-                    }
-                }
-            });
-        }
         cell.add(title, BorderLayout.CENTER);
         nameCells.put(id, cell);
         nameLabels.put(id, title);
@@ -1421,10 +1413,7 @@ public final class PluginSettingsPanel extends JPanel {
         TableRow row = new TableRow();
         row.setName("pluginRow-" + id);
         row.setAlignmentX(LEFT_ALIGNMENT);
-        JComponent checkSlot = checkCells.get(id);
-        if (checkSlot != null) {
-            row.add(checkSlot, BorderLayout.WEST);
-        }
+        // 外掛管理不再有「啟用」欄：勾選框只保留在記憶體（舊的 setPluginEnabled／switchFor 仍可用），不放進版面。
         row.add(text, BorderLayout.CENTER);
         row.add(buttonCell, BorderLayout.EAST);
         return row;
@@ -1455,7 +1444,6 @@ public final class PluginSettingsPanel extends JPanel {
             label.setForeground(NightTheme.INK);
             label.setOpaque(false);
         }
-        headerEnable.setName("pluginHeader-enable");
         headerPlugin.setName("pluginHeader-plugin");
         headerActions.setName("pluginHeader-actions");
         headerEnable.setBorder(new javax.swing.border.CompoundBorder(
@@ -1474,7 +1462,6 @@ public final class PluginSettingsPanel extends JPanel {
             }
         }
         tableHeader.setBorder(new javax.swing.border.MatteBorder(0, 0, 1, 0, NightTheme.EDGE));
-        tableHeader.add(headerEnable, BorderLayout.WEST);
         tableHeader.add(headerPlugin, BorderLayout.CENTER);
         tableHeader.add(headerActions, BorderLayout.EAST);
         tableFrame.add(tableHeader, BorderLayout.NORTH);
@@ -1540,7 +1527,6 @@ public final class PluginSettingsPanel extends JPanel {
                 clearForcedSize(button);
             }
         }
-        clearForcedSize(headerEnable);
         clearForcedSize(headerActions);
 
         int singleWidth = 0;
@@ -1565,7 +1551,7 @@ public final class PluginSettingsPanel extends JPanel {
         for (JComponent cell : buttonCells.values()) {
             buttonW = Math.max(buttonW, cell.getPreferredSize().width);
         }
-        int checkW = Math.max(headerEnable.getPreferredSize().width, checkboxSlotWidth() + 2 * COL_PAD);
+        int checkW = 0;
         applyForcedWidths(checkW, buttonW);
         if (checkW == lastNameCol && buttonW == lastButtonCol) {
             return false;

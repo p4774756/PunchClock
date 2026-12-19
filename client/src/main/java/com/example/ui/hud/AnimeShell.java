@@ -95,6 +95,8 @@ public final class AnimeShell extends JPanel {
     private static final int TOOLS_BAR_H = 26;
     private static final int TOOLS_BACK = -5;
     private final ToolsLauncherPanel toolsPanel = new ToolsLauncherPanel();
+    /** 「工具」頁的兩個子分頁：「我的工具」與「外掛管理」。 */
+    private final ToolsHubPanel toolsHub = new ToolsHubPanel(toolsPanel);
     private Runnable managePluginsHandler;
     private javax.swing.JComponent toolsHolder;
     private int toolsTabIndex = -1;
@@ -469,7 +471,7 @@ public final class AnimeShell extends JPanel {
             if (toolsHolder == null || toolsTabIndex < 0 || toolsTabIndex >= tabs.getTabCount()
                     || tabs.getComponentAt(toolsTabIndex) != toolsHolder) {
                 if (toolsHolder == null) {
-                    toolsHolder = CompactShellPanels.wrap(toolsPanel, true);
+                    toolsHolder = toolsHub;
                 }
                 tabs.addTab("工具", toolsHolder);
                 toolsTabIndex = tabs.getTabCount() - 1;
@@ -599,9 +601,19 @@ public final class AnimeShell extends JPanel {
         }
     }
 
+    /** 切到底部「工具」頁，並停在「外掛管理」子分頁（首頁「還沒有安裝外掛」提示等入口）。 */
+    public void showPluginManagement() {
+        showTools();
+        toolsHub.showManage();
+    }
+
+    ToolsHubPanel toolsHubForTests() {
+        return toolsHub;
+    }
+
     /** 把外掛管理清單放進「工具」頁（卡片下方）。 */
     public void setToolsManagement(com.example.ui.PluginSettingsPanel panel) {
-        toolsPanel.setManagement(panel);
+        toolsHub.setManagement(panel);
         syncToolsTab();
     }
 

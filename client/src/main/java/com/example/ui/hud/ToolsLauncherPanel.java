@@ -48,13 +48,14 @@ final class ToolsLauncherPanel extends JPanel {
     static final String UNPIN_TIP = "取消釘選";
 
     private final CardGrid grid = new CardGrid();
-    private final JLabel empty = new JLabel("目前沒有啟用的外掛（可在下方清單啟用或下載安裝）");
-    /** 外掛管理清單（原本「設定 → 外掛」那一頁）：放在卡片下方，同一頁管理與開啟外掛。 */
-    private javax.swing.JComponent management;
+    static final String EMPTY_HINT = "目前沒有已安裝的工具";
+    static final String GO_MANAGE_LABEL = "前往外掛管理";
+    private final JPanel empty = new JPanel();
+    private final JLabel emptyText = new JLabel(EMPTY_HINT);
+    private final CandyButton goManage = new CandyButton(GO_MANAGE_LABEL, CandyButton.Variant.SECONDARY,
+            CandyButton.Size.COMPACT);
+    private Runnable onGoManage = () -> { };
     private final JPanel body = new JPanel();
-    private final JLabel inactiveHeader = new JLabel("未啟用或未安裝的外掛");
-    private com.example.ui.PluginSettingsPanel managementPanel;
-    private PluginCategory categoryFilter;
     private List<AnimeShell.ExtraNavItem> lastItems = List.of();
     private Consumer<AnimeShell.ExtraNavItem> lastOpen = item -> { };
     /** #1676 卡片右上角的未讀小圓點（例如好友傳檔未讀）：外掛 id → 未讀數。 */
@@ -68,89 +69,50 @@ final class ToolsLauncherPanel extends JPanel {
         setOpaque(true);
         setBackground(CandyTheme.PANEL);
         setBorder(new EmptyBorder(10, 10, 10, 10));
-        JLabel title = new JLabel("工具");
-        title.setFont(UiFonts.chineseBold(14));
-        title.setForeground(com.example.ui.UiTheme.pick(com.example.ui.UiTheme.BBS_YELLOW, CandyTheme.INK));
         JLabel hint = new JLabel(HINT);
-        hintRef = hint;
         hint.setFont(UiFonts.chinesePlain(11));
         hint.setForeground(CandyTheme.MUTED);
         JPanel head = new JPanel(new BorderLayout(0, 1));
         head.setOpaque(false);
-        head.add(hint, BorderLayout.SOUTH);
-        JPanel titleRow = new JPanel(new BorderLayout());
-        titleRowRef = titleRow;
-        titleRow.setOpaque(false);
-        titleRow.add(title, BorderLayout.WEST);
-        head.add(titleRow, BorderLayout.NORTH);
+        head.add(hint, BorderLayout.WEST);
         add(head, BorderLayout.NORTH);
         grid.setOpaque(false);
-        empty.setFont(UiFonts.chinesePlain(12));
-        empty.setForeground(CandyTheme.MUTED);
+        buildEmpty();
         body.setOpaque(false);
         body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
         grid.setAlignmentX(LEFT_ALIGNMENT);
         body.add(grid);
-        inactiveHeader.setFont(UiFonts.chineseBold(12));
-        inactiveHeader.setForeground(com.example.ui.UiTheme.pick(com.example.ui.UiTheme.BBS_CYAN, CandyTheme.MUTED));
-        inactiveHeader.setBorder(new EmptyBorder(12, 2, 4, 0));
-        inactiveHeader.setAlignmentX(LEFT_ALIGNMENT);
-        inactiveHeader.setName("toolsInactiveHeader");
-        inactiveHeader.setVisible(false);
-        body.add(inactiveHeader);
         add(body, BorderLayout.CENTER);
     }
 
-    /**
-     * 把外掛管理清單接到卡片下方，並把它的「檢查更新」、狀態文字與分類篩選列搬到「工具」標題下方。
-     * 已安裝且啟用的外掛以卡片呈現，清單裡只留下未啟用或未安裝的外掛。
-     */
-    void setManagement(com.example.ui.PluginSettingsPanel panel) {
-        if (panel == null || managementPanel == panel) {
-            return;
-        }
-        managementPanel = panel;
-        panel.setUnifiedToolsMode(true);
-        javax.swing.JComponent controls = panel.controlsForToolsHeader();
-        JPanel head = (JPanel) ((BorderLayout) getLayout()).getLayoutComponent(BorderLayout.NORTH);
-        head.removeAll();
-        head.setLayout(new BoxLayout(head, BoxLayout.Y_AXIS));
-        titleRowRef.setAlignmentX(LEFT_ALIGNMENT);
-        head.add(titleRowRef);
-        controls.setAlignmentX(LEFT_ALIGNMENT);
-        head.add(Box.createVerticalStrut(6));
-        head.add(controls);
-        management = panel;
-        panel.setAlignmentX(LEFT_ALIGNMENT);
-        body.add(panel);
-        panel.setUnifiedChangeListener(this::refreshSections);
-        refreshSections();
-        revalidate();
-        repaint();
+    private void buildEmpty() {
+        empty.setOpaque(false);
+        empty.setLayout(new BoxLayout(empty, BoxLayout.Y_AXIS));
+        empty.setName("toolsEmpty");
+        emptyText.setFont(UiFonts.chinesePlain(12));
+        emptyText.setForeground(CandyTheme.MUTED);
+        emptyText.setAlignmentX(LEFT_ALIGNMENT);
+        emptyText.setName("toolsEmptyHint");
+        goManage.setFont(UiFonts.chinesePlain(12));
+        goManage.setFocusable(false);
+        goManage.setAlignmentX(LEFT_ALIGNMENT);
+        goManage.setName("toolsGoManage");
+        goManage.addActionListener(e -> onGoManage.run());
+        empty.add(emptyText);
+        empty.add(Box.createVerticalStrut(8));
+        empty.add(goManage);
     }
 
-    void showCardMenu(String id, java.awt.Component anchor) {
-        if (managementPanel != null) {
-            managementPanel.showMoreMenuFor(id, anchor);
-        }
+    /** 「我的工具」沒有任何已安裝外掛時，「前往外掛管理」按鈕要做的事（切到「外掛管理」子分頁）。 */
+    void setOnGoManage(Runnable handler) {
+        onGoManage = handler == null ? () -> { } : handler;
     }
 
-    void updateCard(String id) {
-        if (managementPanel != null) {
-            managementPanel.triggerUpdateFor(id);
-        }
+    /** 測試用：空狀態的「前往外掛管理」按鈕。 */
+    CandyButton goManageForTests() {
+        return goManage;
     }
 
-    void refreshCardActions() {
-        for (java.awt.Component c : grid.getComponents()) {
-            if (c instanceof Card) {
-                ((Card) c).refreshActions();
-            }
-        }
-    }
-
-    private JPanel titleRowRef;
-    private JLabel hintRef;
 
     /** #1785 同步哪些外掛已釘選到底部列（不觸發回呼）；就地更新卡片上的小釘選鈕。 */
     void setPinnedIds(java.util.Collection<String> ids) {
@@ -196,25 +158,8 @@ final class ToolsLauncherPanel extends JPanel {
         rebuildCards();
     }
 
-    /** 整合模式下分類篩選改變、或清單狀態改變時，重新整理卡片與下方區塊標題。 */
-    private void refreshSections() {
-        if (managementPanel != null) {
-            categoryFilter = managementPanel.categoryFilter();
-        }
-        rebuildCards();
-        refreshCardActions();
-        if (managementPanel != null) {
-            inactiveHeader.setVisible(managementPanel.hasInactiveRowsForTools());
-        }
-    }
-
     private void rebuildCards() {
-        List<AnimeShell.ExtraNavItem> items = new ArrayList<>();
-        for (AnimeShell.ExtraNavItem item : lastItems) {
-            if (categoryFilter == null || item.category() == categoryFilter) {
-                items.add(item);
-            }
-        }
+        List<AnimeShell.ExtraNavItem> items = new ArrayList<>(lastItems);
         Consumer<AnimeShell.ExtraNavItem> open = lastOpen;
         grid.removeAll();
         if (items.isEmpty()) {
@@ -371,14 +316,19 @@ final class ToolsLauncherPanel extends JPanel {
                         y += CARD_H + CARD_GAP;
                     }
                 } else if (apply) {
-                    c.setBounds(0, 0, Math.max(0, width), 24);
+                    Dimension pref = c.getPreferredSize();
+                    c.setBounds(0, 2, pref.width, pref.height);
                 }
             }
             if (col > 0) {
                 y += CARD_H + CARD_GAP;
             }
             if (!any) {
-                return CARD_H;
+                int h = 0;
+                for (java.awt.Component c : getComponents()) {
+                    h = Math.max(h, c.getPreferredSize().height + 4);
+                }
+                return Math.max(CARD_H, h);
             }
             return Math.max(CARD_H, y - CARD_GAP);
         }
@@ -495,8 +445,6 @@ final class ToolsLauncherPanel extends JPanel {
         private final String icon;
         private final java.util.function.ToIntFunction<String> unreadOf;
         private final PinToggle pin;
-        private final CandyButton more;
-        private final CandyButton update;
         private final ToolsLauncherPanel owner;
         private boolean hover;
 
@@ -507,21 +455,6 @@ final class ToolsLauncherPanel extends JPanel {
             this.owner = owner;
             this.pin = new PinToggle(item, owner);
             add(pin);
-            more = new CandyButton("更多", CandyButton.Variant.SECONDARY, CandyButton.Size.COMPACT);
-            more.setFont(UiFonts.chinesePlain(11));
-            more.setFocusable(false);
-            more.setName("toolsMore-" + item.id());
-            more.setToolTipText("停用、移除或查看這個外掛");
-            more.addActionListener(e -> owner.showCardMenu(item.id(), more));
-            add(more);
-            update = new CandyButton("更新", CandyButton.Variant.PRIMARY, CandyButton.Size.COMPACT);
-            update.setFont(UiFonts.chinesePlain(11));
-            update.setFocusable(false);
-            update.setName("toolsUpdate-" + item.id());
-            update.setToolTipText("下載這個外掛的新版，重新啟動後套用");
-            update.addActionListener(e -> owner.updateCard(item.id()));
-            add(update);
-            refreshActions();
             this.icon = TabNavIcon.iconForPlugin(item.id(), item.iconId());
             setPreferredSize(new Dimension(CARD_W, CARD_H));
             setFocusable(false);
@@ -554,25 +487,9 @@ final class ToolsLauncherPanel extends JPanel {
             });
         }
 
-        void refreshActions() {
-            boolean managed = owner.managementPanel != null && owner.managementPanel.hasMoreMenuFor(item.id());
-            more.setVisible(managed);
-            update.setVisible(managed && owner.managementPanel.hasUpdateFor(item.id()));
-            revalidate();
-            repaint();
-        }
-
         @Override
         public void doLayout() {
             pin.setBounds(getWidth() - PIN_SIZE - PIN_MARGIN, PIN_MARGIN, PIN_SIZE, PIN_SIZE);
-            Dimension ms = more.getPreferredSize();
-            int mw = Math.max(40, ms.width);
-            int mh = Math.min(22, Math.max(18, ms.height));
-            int my = getHeight() - mh - 5;
-            more.setBounds(getWidth() - mw - 6, my, mw, mh);
-            Dimension us = update.getPreferredSize();
-            int uw = Math.max(40, us.width);
-            update.setBounds(getWidth() - mw - 6 - uw - 4, my, uw, mh);
         }
 
         @Override
@@ -588,14 +505,6 @@ final class ToolsLauncherPanel extends JPanel {
                 int tx = 8 + size + 8;
                 // 右上角留給小釘選鈕（與未讀紅點），文字不會壓到
                 int tw = Math.max(0, getWidth() - tx - PIN_SIZE - PIN_MARGIN - 4 - (count > 0 ? 14 : 0));
-                if (more.isVisible()) {
-                    // 右下角留給「更多」（與「更新」）
-                    int reserved = Math.max(more.getWidth(), more.getPreferredSize().width);
-                    if (update.isVisible()) {
-                        reserved += Math.max(update.getWidth(), update.getPreferredSize().width) + 4;
-                    }
-                    tw = Math.max(0, getWidth() - tx - reserved - 18);
-                }
                 String sub = item.tooltip();
                 g.setFont(UiFonts.chineseBold(12));
                 FontMetrics nm = g.getFontMetrics();

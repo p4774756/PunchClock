@@ -41,16 +41,30 @@ public final class HudVisualShots {
                     new AnimeShell.ExtraNavItem("peer-transfer", "好友與傳檔", "查看在線裝置、傳訊息、傳檔案", "plugin", 4),
                     new AnimeShell.ExtraNavItem("bbs", "BBS 終端機", "連線到 BBS 站台", "plugin", 5)),
                     item -> { });
-            panel.setSize(w, h);
-            layoutAll(panel);
-            layoutAll(panel);
+            // 「工具」頁拆成「我的工具」「外掛管理」兩個子分頁：基準圖畫整個子分頁容器
+            ToolsHubPanel hub = new ToolsHubPanel(panel);
+            hub.setSize(w, h);
+            layoutAll(hub);
+            layoutAll(hub);
             BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
             java.awt.Graphics2D g = img.createGraphics();
-            panel.paint(g);
+            hub.paint(g);
             g.dispose();
             out[0] = img;
         });
         return out[0];
+    }
+
+    /** 「工具 → 外掛管理」子分頁（含外框留白），給 VisualShotsTest 的 core-plugin-settings 基準圖。 */
+    public static javax.swing.JPanel pluginManagementHost(com.example.ui.PluginSettingsPanel panel) {
+        ToolsHubPanel hub = new ToolsHubPanel(new ToolsLauncherPanel());
+        hub.setManagement(panel);
+        hub.showManage();
+        javax.swing.JPanel host = new javax.swing.JPanel(new java.awt.BorderLayout());
+        host.setOpaque(false);
+        host.setBorder(new javax.swing.border.EmptyBorder(4, 4, 4, 4));
+        host.add(hub, java.awt.BorderLayout.CENTER);
+        return host;
     }
 
     private static void layoutAll(java.awt.Container c) {

@@ -249,8 +249,8 @@ public class Issue1857PluginStateFilterTest {
                     texts.add(item.getText());
                 }
             }
-            assertEquals("更多", p.moreButtonFor("quote").getText());
-            assertTrue(texts.contains("更多"));
+            assertEquals("復原", p.removeButtonFor("quote").getText());
+            assertTrue(texts.contains("移除"));
             assertTrue(texts.contains("移除") || texts.contains("復原"));
         });
         for (String t : texts) {

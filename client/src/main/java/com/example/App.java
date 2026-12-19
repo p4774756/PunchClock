@@ -956,10 +956,10 @@ public class App extends JFrame {
         pluginLifecycle.wire(external);
     }
 
-    /** 切到「設定 → 外掛」（只切分頁，不彈窗）。 */
+    /** 切到「工具 → 外掛管理」（只切分頁，不彈窗）。 */
     void showPluginSettings() {
         if (shell != null) {
-            shell.showTools();
+            shell.showPluginManagement();
         }
     }
 
@@ -1013,7 +1013,8 @@ public class App extends JFrame {
 
     /** 啟動時套用設定檔裡的停用與底部列清單（不觸發存檔）。 */
     private void applyPluginSelection(ConfigPersistenceService.CloudConfig config) {
-        pluginManager.setDisabledIds(config == null ? null : config.disabledPlugins);
+        // 「外掛管理」不再提供停用：舊設定裡被停用（隱藏）的外掛一律當作已安裝並顯示，免得裝了卻看不到。
+        pluginManager.setDisabledIds(null);
         pinnedNavPluginIds.clear();
         if (config != null && config.pinnedNavPluginIds != null) {
             pinnedNavPluginIds.addAll(config.pinnedNavPluginIds);
