@@ -148,6 +148,14 @@ button { font: inherit; }
 .mer-list { list-style: none; margin: 0; padding: 0; }
 .mer-list li { border-bottom: 1px solid #262626; }
 
+/* 搜尋結果分組標題：BBS 藍色橫條＋黃色字，區隔「穴名符合」與「主治符合」 */
+.mer-list li.mer-search-group {
+  padding: 0.3rem 0.8rem; background: var(--m-blue); color: var(--m-yellow); font-weight: 700;
+  font-size: 0.9rem; letter-spacing: 0.05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  border-top: 1px solid #5555ff; border-bottom: 1px solid #5555ff; position: sticky; top: 0; z-index: 1;
+}
+.mer-list li.mer-search-group::before { content: "── "; color: #aaaaff; }
+
 .mer-row {
   display: block; width: 100%; min-height: 60px; padding: 0.5rem 0.8rem; border: 0; background: transparent;
   color: var(--m-fg); text-align: left; cursor: pointer;

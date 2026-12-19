@@ -30,17 +30,74 @@ test('#1811 經絡頁：手機 viewport、manifest、Service Worker 註冊、全
   for (const v of data.views) assert.ok(sw.includes("'" + v.file.replace(/^figure-|\.jpg$/g, '') + "'"), '離線快取人體圖 ' + v.file);
 });
 
-test('#1811 搜尋：穴名、代碼（不分大小寫）、注音（免聲調）、經絡、症狀，多詞 AND', async () => {
+test('搜尋：只比對穴名與主治，多詞 AND', async () => {
   const mod = await loadPublicModule('meridian-pwa.js');
   const q = (query, extra) => mod.filterPoints(data, Object.assign({ query }, extra)).map((p) => p.code);
   assert.ok(q('合谷').includes('LI4'));
-  assert.ok(q('li4').includes('LI4'));
-  assert.ok(q('ㄏㄜ ㄍㄨ').includes('LI4'));
-  assert.ok(q('大腸經').includes('LI4'));
   assert.ok(q('頭痛').length > 3);
-  assert.ok(q('頭痛 大腸經').every((c) => c.startsWith('LI')));
+  // 代碼、注音、經絡名不再列入搜尋
+  assert.ok(!q('li4').includes('LI4'));
+  assert.ok(!q('ㄏㄜ ㄍㄨ').includes('LI4'));
+  assert.equal(q('大腸經').filter((c) => !data.points.find((p) => p.code === c).name.includes('大腸經')).length, 0);
+  // 多詞：每個詞都要出現在穴名或主治
+  for (const c of q('頭痛 失眠')) {
+    const p = data.points.find((x) => x.code === c);
+    const hay = mod.normalize(p.name + '|' + p.fx);
+    assert.ok(hay.includes('頭痛') && hay.includes('失眠'), c);
+  }
   assert.equal(q('').length, data.points.length);
   assert.equal(q('完全不存在的字串xyz').length, 0);
+  const html = read('meridian.html');
+  assert.match(html, /placeholder="輸入穴名或主治（如：合谷、頭痛）"/);
+  assert.doesNotMatch(html, /穴名、代碼、經絡/);
+});
+
+test('搜尋「中」：只列出穴名或主治含「中」的穴位，穴名符合排前面', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  const got = mod.filterPoints(data, { query: '中' });
+  const codes = got.map((p) => p.code);
+  for (const c of ['LU2', 'ST1', 'ST10', 'ST12', 'ST41', 'ST44']) assert.ok(!codes.includes(c), c + ' 不應出現');
+  for (const p of got) assert.ok(p.name.includes('中') || String(p.fx || '').includes('中'), p.code);
+  const expected = data.points.filter((p) => p.name.includes('中') || String(p.fx || '').includes('中')).length;
+  assert.equal(got.length, expected);
+  const nameIdx = got.map((p, i) => (p.name.includes('中') ? i : -1)).filter((i) => i >= 0);
+  const fxIdx = got.map((p, i) => (!p.name.includes('中') ? i : -1)).filter((i) => i >= 0);
+  assert.ok(nameIdx.length && fxIdx.length);
+  assert.ok(Math.max(...nameIdx) < Math.min(...fxIdx), '穴名符合應全部排在主治符合之前');
+  for (const c of ['LU1', 'ST17', 'CV17', 'BL40']) assert.ok(nameIdx.map((i) => got[i].code).includes(c), c);
+  assert.ok(fxIdx.map((i) => got[i].code).includes('LU11'), '少商（中暑）屬主治符合');
+  // 組內維持原本（資料）順序
+  const order = new Map(data.points.map((p, i) => [p.code, i]));
+  for (const grp of [nameIdx, fxIdx]) for (let k = 1; k < grp.length; k++) assert.ok(order.get(got[grp[k - 1]].code) < order.get(got[grp[k]].code));
+});
+
+test('搜尋分組：groupSearchResults 分成穴名符合與主治符合，數量正確', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  const pts = mod.filterPoints(data, { query: '中' });
+  const g = mod.groupSearchResults(pts, '中');
+  assert.equal(g.active, true);
+  assert.equal(g.name.length, data.points.filter((p) => p.name.includes('中')).length);
+  assert.equal(g.fx.length, data.points.filter((p) => !p.name.includes('中') && String(p.fx || '').includes('中')).length);
+  assert.deepEqual(g.name.concat(g.fx).map((p) => p.code), pts.map((p) => p.code));
+  assert.equal(mod.searchGroupOf(data.points.find((p) => p.code === 'LU1'), '中'), 'name');
+  assert.equal(mod.searchGroupOf(data.points.find((p) => p.code === 'LU11'), '中'), 'fx');
+  assert.equal(mod.searchGroupOf(data.points.find((p) => p.code === 'LU2'), '中'), '');
+  // 多詞：詞分散在穴名與主治時歸到主治符合
+  const mixed = data.points.find((p) => p.name.includes('中') && !p.name.includes('頭痛') && String(p.fx || '').includes('頭痛'));
+  if (mixed) assert.equal(mod.searchGroupOf(mixed, '中 頭痛'), 'fx');
+  // 沒搜尋：不分組
+  const none = mod.groupSearchResults(data.points, '');
+  assert.equal(none.active, false);
+  assert.equal(none.name.length, data.points.length);
+  assert.equal(none.fx.length, 0);
+  assert.deepEqual(mod.filterPoints(data, { query: '  ' }).map((p) => p.code), data.points.map((p) => p.code));
+  // 清單程式：搜尋時才畫分組標題，沒搜尋時維持原清單
+  const js = read('js/meridian-pwa.js');
+  assert.ok(js.includes('const groups = groupSearchResults(pts, state.query);'));
+  assert.ok(js.includes("if (groups.active) {"));
+  assert.ok(js.includes("head('穴名符合', groups.name.length, 'name')"));
+  assert.ok(js.includes("head('主治符合', groups.fx.length, 'fx')"));
+  assert.match(read('css/meridian-pwa.css'), /\.mer-list li\.mer-search-group \{/);
 });
 
 test('#1811 篩選：依經絡／依部位，代碼都對得到資料', async () => {

@@ -1,7 +1,7 @@
 /**
  * #1811 經絡穴位手機版（PWA）。資料直接讀 /meridian-data/acupoints.json，
  * #1839 起資料與人體圖由 server 單獨維護（public/meridian-data），桌面穴位外掛已移除。
- * 清單：搜尋（穴名／代碼／注音／經絡／主治／定位）＋依經絡或部位篩選；
+ * 清單：搜尋（只比對穴名與主治，穴名符合優先並分組標示）＋依經絡或部位篩選；
  * 詳細：網址 #/代碼，含定位、主治、人體圖標點、同經穴位、上一個／下一個。
  * #1843 子午流注：網址 #/ziwu（或 #/ziwu/GB），十二時辰照氣血循行順序在全身圖上走一圈。
  */
@@ -17,8 +17,13 @@ export function normalize(s) {
     .replace(/[\s　、，,。．·:：;；()（）]+/g, '');
 }
 
+/** 搜尋只比對穴名與主治（不比對代碼、注音、經絡、定位、解剖）。 */
 export function pointHaystack(p) {
-  return normalize([p.code, p.name, p.zhuyin, p.meridian, p.meridianShort, p.loc, p.fx, p.handout].join('|'));
+  return normalize([p.name, p.fx].join('|'));
+}
+
+function queryTerms(query) {
+  return String(query || '').trim().split(/\s+/).map(normalize).filter(Boolean);
 }
 
 // 穴位卡片「解剖」列：只有資料有 anatomy 文字的穴位才顯示
@@ -26,12 +31,40 @@ export function anatomyText(p) {
   return p && typeof p.anatomy === 'string' ? p.anatomy.trim() : '';
 }
 
-/** 關鍵字可用空白隔開多個，全部都要命中（AND）。 */
+/**
+ * 搜尋分組：'name' 穴名符合（每個關鍵字都出現在穴名）、'fx' 主治符合（每個關鍵字都出現在穴名或主治）、'' 不符合。
+ * 關鍵字可用空白隔開多個，全部都要命中（AND）。沒有關鍵字時回傳 ''。
+ */
+export function searchGroupOf(p, query) {
+  const terms = queryTerms(query);
+  if (!terms.length) return '';
+  const name = normalize(p.name);
+  if (terms.every((t) => name.indexOf(t) !== -1)) return 'name';
+  const hay = pointHaystack(p);
+  return terms.every((t) => hay.indexOf(t) !== -1) ? 'fx' : '';
+}
+
+/** 關鍵字可用空白隔開多個，全部都要命中（AND）；只比對穴名與主治。 */
 export function matchesQuery(p, query) {
-  const terms = String(query || '').trim().split(/\s+/).map(normalize).filter(Boolean);
-  if (!terms.length) return true;
-  const hay = p._hay || pointHaystack(p);
-  return terms.every((t) => hay.indexOf(t) !== -1);
+  if (!queryTerms(query).length) return true;
+  return searchGroupOf(p, query) !== '';
+}
+
+/**
+ * 搜尋結果分組：穴名符合在前、主治符合在後，各組內維持原本順序。
+ * 沒有關鍵字時回傳 { active: false, name: 全部, fx: [] }。
+ */
+export function groupSearchResults(points, query) {
+  const list = (points || []).slice();
+  if (!queryTerms(query).length) return { active: false, name: list, fx: [] };
+  const name = [];
+  const fx = [];
+  for (const p of list) {
+    const g = searchGroupOf(p, query);
+    if (g === 'name') name.push(p);
+    else if (g === 'fx') fx.push(p);
+  }
+  return { active: true, name, fx };
 }
 
 /** 篩選代碼集合：mode = 'meridian' | 'region'，key = 經絡 id／部位 id；空 key 表示全部。 */
@@ -54,6 +87,11 @@ export function filterPoints(data, opts) {
     const order = regionOrder(data, o.key);
     const rank = new Map(order.map((c, i) => [c, i]));
     pts.sort((a, b) => rank.get(a.code) - rank.get(b.code));
+  }
+  if (queryTerms(o.query).length) {
+    // 搜尋時穴名符合的排前面，主治符合的排後面
+    const g = groupSearchResults(pts, o.query);
+    return g.name.concat(g.fx);
   }
   return pts;
 }
@@ -1027,13 +1065,22 @@ function mount(doc, win) {
   function renderList() {
     const pts = filterPoints(state.data, state);
     state.shown = pts;
-    listEl.innerHTML = pts.map((p) => '<li><button type="button" class="mer-row" data-code="' + esc(p.code) + '">'
+    const rowHtml = (p) => '<li><button type="button" class="mer-row" data-code="' + esc(p.code) + '">'
       + '<span class="mer-row-l1"><span class="mer-code">' + esc(p.code) + '</span>'
       + '<span class="mer-name">' + esc(p.name) + '</span>'
       + '<span class="mer-zhuyin">' + esc(p.zhuyin) + '</span>'
       + '<span class="mer-row-mer">' + esc(p.meridianShort) + '</span></span>'
       + '<span class="mer-row-l2">' + esc(p.fxLine || p.fx) + '</span>'
-      + '</button></li>').join('');
+      + '</button></li>';
+    const groups = groupSearchResults(pts, state.query);
+    if (groups.active) {
+      // 搜尋時用分組標題區隔「穴名符合」與「主治符合」（只列有結果的組）
+      const head = (label, n, kind) => '<li class="mer-search-group" data-search-group="' + kind + '" role="presentation">' + label + '（' + n + ' 穴）</li>';
+      listEl.innerHTML = (groups.name.length ? head('穴名符合', groups.name.length, 'name') + groups.name.map(rowHtml).join('') : '')
+        + (groups.fx.length ? head('主治符合', groups.fx.length, 'fx') + groups.fx.map(rowHtml).join('') : '');
+    } else {
+      listEl.innerHTML = pts.map(rowHtml).join('');
+    }
     emptyEl.hidden = pts.length > 0;
     updateCount();
     clearEl.hidden = !state.query;
