@@ -120,7 +120,7 @@ public class HomeRoutesTest {
         assertTrue(sw.headers().firstValue("content-type").orElse("").contains("javascript"));
         assertFalse(sw.body().contains("{{"));
         assertTrue(sw.body().contains("/meridian-data/acupoints.json"));
-        assertTrue("#1845 快取升版", sw.body().contains("meridian-v35-"));
+        assertTrue("#1845 快取升版", sw.body().contains("meridian-v36-"));
 
         for (String icon : new String[] {"/meridian-icon-192.png", "/meridian-icon-512.png",
                 "/meridian-icon-maskable-512.png", "/meridian-apple-touch-icon.png"}) {
@@ -139,6 +139,15 @@ public class HomeRoutesTest {
                 .GET().timeout(Duration.ofSeconds(5)).build(), HttpResponse.BodyHandlers.ofByteArray());
         assertEquals(200, fig.statusCode());
         assertTrue(fig.body().length > 1000);
+        // 膝關節內側新視角與陰陵泉、曲泉、陰谷標點
+        HttpResponse<byte[]> km = http.send(HttpRequest.newBuilder(URI.create(base + "/meridian-data/figure-knee-medial.jpg"))
+                .GET().timeout(Duration.ofSeconds(5)).build(), HttpResponse.BodyHandlers.ofByteArray());
+        assertEquals(200, km.statusCode());
+        assertTrue(km.body().length > 1000);
+        assertTrue(sw.body().contains("'knee-medial'"));
+        String kneeData = get("/meridian-data/acupoints.json").body();
+        assertTrue(kneeData.contains("\"id\":\"knee-medial\",\"name\":\"膝關節內側\""));
+        assertTrue(kneeData.contains("\"views\":[\"knee-front\",\"knee-medial\",\"knee-back\"]"));
         for (String k : new String[]{"thumb", "middle", "two", "four"}) {
             HttpResponse<byte[]> cun = http.send(HttpRequest.newBuilder(URI.create(base + "/meridian-data/cun-" + k + ".webp"))
                     .GET().timeout(Duration.ofSeconds(5)).build(), HttpResponse.BodyHandlers.ofByteArray());
