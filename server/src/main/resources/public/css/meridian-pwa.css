@@ -145,6 +145,20 @@ button { font: inherit; }
 .mer-loading, .mer-empty { margin: 1.2rem 0.8rem; color: var(--m-dim); }
 .mer-loading.is-error { color: var(--m-red); }
 
+/* 依經絡選了某條經絡時，清單上方的主功能摘要（BBS 風：深底、細框、黃色經絡全名） */
+.mer-meridian-summary {
+  margin: 0.4rem 0.6rem 0.35rem; padding: 0.35rem 0.6rem; background: #0a0a1a;
+  border: 1px solid #5555ff; color: #e0e0e0; font-size: 0.88rem; line-height: 1.45;
+  overflow-wrap: anywhere; word-break: break-word;
+}
+.mer-meridian-summary[hidden] { display: none; }
+.mer-meridian-summary-name {
+  display: inline-block; margin-right: 0.5rem; padding: 0 0.35rem; background: var(--m-blue);
+  color: var(--m-yellow); font-weight: 700; white-space: nowrap;
+}
+.mer-meridian-summary-name::before { content: "【"; color: #aaaaff; }
+.mer-meridian-summary-name::after { content: "】"; color: #aaaaff; }
+
 .mer-list { list-style: none; margin: 0; padding: 0; }
 .mer-list li { border-bottom: 1px solid #262626; }
 
