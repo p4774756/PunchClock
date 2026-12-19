@@ -27,6 +27,7 @@ import java.awt.GridLayout;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -34,7 +35,7 @@ import java.util.function.Consumer;
 
 /**
  * 「Git 快捷與 Patch」外掛面板：左邊專案清單，右邊上方是目前專案目錄與「複製」「開啟資料夾」「Git 路徑…」，
- * 中間兩個分頁「Patch」（匯出未提交變更、套用 patch、匯出 commit）與「清理瘦身」，底部是可收合的輸出區。
+ * 中間兩個分頁「Patch」（變更檔案勾選清單、匯出已勾選變更、套用 patch）與「清理瘦身」，底部是可收合的輸出區。
  * 只呼叫本機 git CLI。
  */
 public final class GitPanel extends JPanel {
@@ -42,11 +43,12 @@ public final class GitPanel extends JPanel {
     static final String ADD_LABEL = "新增專案…";
     static final String REMOVE_LABEL = "移除";
     static final String OPEN_LABEL = "開啟資料夾";
-    static final String EXPORT_WORK_LABEL = "匯出未提交變更";
-    static final String INCLUDE_UNTRACKED_LABEL = "包含未追蹤檔";
+    static final String EXPORT_WORK_LABEL = "匯出已勾選變更";
+    static final String RENAME_LABEL = "重新命名…";
+    static final String REFRESH_FILES_LABEL = "重新整理";
+    static final String SELECT_ALL_LABEL = "全選";
+    static final String SELECT_NONE_LABEL = "全不選";
     static final String GIT_PATH_LABEL = "Git 路徑…";
-    static final String INCLUDE_UNTRACKED_KEY = "patchIncludeUntracked";
-    static final String EXPORT_COMMIT_LABEL = "匯出 commit";
     static final String APPLY_LABEL = "套用 patch…";
     static final String CLEANUP_LABEL = "清理瘦身…";
     static final String COPY_PATH_LABEL = "複製";
@@ -56,7 +58,6 @@ public final class GitPanel extends JPanel {
     static final String PATCH_GROUP = "Patch 搬移";
     static final String PATCH_TAB = "Patch";
     static final String CLEANUP_TAB = "清理瘦身";
-    static final String COMMIT_HINT = "HEAD、分支名或 hash";
 
     private final GitProjects projects;
     private final GitService git;
@@ -75,7 +76,8 @@ public final class GitPanel extends JPanel {
             if (i >= 0) {
                 java.awt.Rectangle cell = getCellBounds(i, i);
                 if (cell != null && cell.contains(e.getPoint())) {
-                    return projectTooltip(getModel().getElementAt(i));
+                    Path v = getModel().getElementAt(i);
+                    return projectTooltip(v, projects.nickname(v));
                 }
             }
             return null;
@@ -86,7 +88,6 @@ public final class GitPanel extends JPanel {
     private CandyButton copyPathButton;
     private CandyButton openButton;
     private final JTextArea log = new JTextArea();
-    private final CandyTextField commitField = new HintField(COMMIT_HINT, 14);
     /** 可收合的輸出區（#1596），Patch 與清理瘦身共用。 */
     private OutputPane outputPane;
     private final javax.swing.JTabbedPane tabs = new javax.swing.JTabbedPane();
@@ -95,13 +96,31 @@ public final class GitPanel extends JPanel {
     /** 進行中的背景工作數（只在 EDT 讀寫）；大於 0 時所有按鈕停用，避免重複觸發。 */
     private int busy;
     private final GitToolsPrefs prefs;
-    private javax.swing.JCheckBox includeUntracked;
+    private final ChangeList changeList = new ChangeList();
+    private final JLabel changeCount = new JLabel(" ");
+    private CandyButton[] fileButtons = new CandyButton[0];
+    private CandyButton renameButton;
+    /** 變更清單目前顯示的是哪個專案；換專案時勾選回到預設。 */
+    private Path changesDir;
+    private int changesSeq;
     private CandyButton gitPathButton;
     /** 左側專案清單與右側之間的可拖曳分隔線（#1569）。 */
     private final javax.swing.JSplitPane split;
 
-    javax.swing.JCheckBox includeUntrackedForTest() {
-        return includeUntracked;
+    ChangeList changeListForTest() {
+        return changeList;
+    }
+
+    JLabel changeCountForTest() {
+        return changeCount;
+    }
+
+    CandyButton renameButtonForTest() {
+        return renameButton;
+    }
+
+    GitProjects projectsForTest() {
+        return projects;
     }
 
     CandyButton gitPathButtonForTest() {
@@ -136,9 +155,8 @@ public final class GitPanel extends JPanel {
         projectList.setFont(main);
         projectList.setBackground(CandyTheme.FIELD);
         projectList.setCellRenderer((list, value, index, selected, focus) -> {
-            String name = value.getFileName() == null ? value.toString() : value.getFileName().toString();
-            JLabel l = new JLabel(name);
-            l.setToolTipText(projectTooltip(value));
+            JLabel l = new JLabel(projects.displayName(value));
+            l.setToolTipText(projectTooltip(value, projects.nickname(value)));
             l.setOpaque(true);
             l.setFont(main);
             l.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 6));
@@ -155,15 +173,45 @@ public final class GitPanel extends JPanel {
         CandyButton removeButton = button(REMOVE_LABEL, CandyButton.Variant.SECONDARY, bold, "只從清單移除，不會動磁碟上的檔案");
         addButton.addActionListener(e -> chooseProject());
         removeButton.addActionListener(e -> removeSelected());
+        renameButton = button(RENAME_LABEL, CandyButton.Variant.SECONDARY, bold,
+                "替選取的專案取一個暱稱，方便分辨放在不同地方的同名專案；留空＝恢復資料夾名稱");
+        renameButton.addActionListener(e -> renameSelected());
+        renameButton.setEnabled(false);
+        projectList.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mousePressed(java.awt.event.MouseEvent e) {
+                selectUnderMouse(e);
+            }
+
+            @Override
+            public void mouseClicked(java.awt.event.MouseEvent e) {
+                if (e.getClickCount() == 2 && javax.swing.SwingUtilities.isLeftMouseButton(e)
+                        && projectList.getSelectedValue() != null
+                        && projectList.locationToIndex(e.getPoint()) >= 0
+                        && projectList.getCellBounds(projectList.locationToIndex(e.getPoint()),
+                                projectList.locationToIndex(e.getPoint())).contains(e.getPoint())) {
+                    renameSelected();
+                }
+            }
+        });
+        javax.swing.JPopupMenu projectMenu = new javax.swing.JPopupMenu();
+        javax.swing.JMenuItem renameItem = new javax.swing.JMenuItem(RENAME_LABEL);
+        renameItem.addActionListener(e -> renameSelected());
+        projectMenu.add(renameItem);
+        javax.swing.JMenuItem removeItem = new javax.swing.JMenuItem(REMOVE_LABEL);
+        removeItem.addActionListener(e -> removeSelected());
+        projectMenu.add(removeItem);
+        projectList.setComponentPopupMenu(projectMenu);
 
         JPanel left = PanelFactory.createGroupPanel("專案", bold);
         left.setLayout(new BorderLayout(0, 6));
         JScrollPane lscroll = new JScrollPane(projectList);
         lscroll.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
         left.add(lscroll, BorderLayout.CENTER);
-        JPanel lbtn = new JPanel(new GridLayout(2, 1, 0, 4));
+        JPanel lbtn = new JPanel(new GridLayout(3, 1, 0, 4));
         lbtn.setOpaque(false);
         lbtn.add(addButton);
+        lbtn.add(renameButton);
         lbtn.add(removeButton);
         left.add(lbtn, BorderLayout.SOUTH);
         left.setPreferredSize(new Dimension(clampLeftWidth(this.prefs.getInt(GitToolsPrefs.LEFT_WIDTH, DEFAULT_LEFT_WIDTH)), 300));
@@ -199,22 +247,19 @@ public final class GitPanel extends JPanel {
         pathRow.add(headButtons, BorderLayout.EAST);
 
         // ---- Patch 分頁 ----
-        CandyButton exportWork = button(EXPORT_WORK_LABEL, CandyButton.Variant.SECONDARY, bold, "把目前未提交的變更（含已暫存）存成 .patch");
-        CandyButton exportCommit = button(EXPORT_COMMIT_LABEL, CandyButton.Variant.SECONDARY, bold, "把右邊輸入的 commit 存成 .patch（format-patch）；留空＝HEAD");
+        CandyButton exportWork = button(EXPORT_WORK_LABEL, CandyButton.Variant.SECONDARY, bold,
+                "把下方清單中勾選的變更檔案存成 .patch");
         CandyButton apply = button(APPLY_LABEL, CandyButton.Variant.PRIMARY, bold, "選 .patch，先檢查有無衝突，確認後才套用");
         exportWork.addActionListener(e -> exportWorkingTree());
-        exportCommit.addActionListener(e -> exportCommit());
         apply.addActionListener(e -> applyPatch());
-        commitField.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
-        commitField.setToolTipText("要匯出的 commit：HEAD、HEAD~1、分支名或 hash；留空＝HEAD");
-        sameSize(exportWork, apply, exportCommit);
+        sameSize(exportWork, apply);
 
         // ---- 清理瘦身分頁 ----
         cleanupButton = button(CLEANUP_LABEL, CandyButton.Variant.SECONDARY, bold,
                 "清掉遠端已刪除的追蹤分支與 reflog，再回收沒用的物件，讓 .git 變小；清完刪掉的分支和舊 commit 就救不回來");
         cleanupButton.addActionListener(e -> startCleanup());
 
-        repoButtons = new CandyButton[] {openButton, exportWork, exportCommit, apply, cleanupButton};
+        repoButtons = new CandyButton[] {openButton, exportWork, apply, cleanupButton};
         setRepoActionsEnabled(false);
 
         log.setEditable(false);
@@ -226,8 +271,8 @@ public final class GitPanel extends JPanel {
         tabs.setFont(bold);
         tabs.setUI(new javax.swing.plaf.basic.BasicTabbedPaneUI());
         tabs.setOpaque(false);
-        tabs.addTab(PATCH_TAB, buildPatchTab(exportWork, apply, exportCommit, main, bold));
-        tabs.setToolTipTextAt(0, "匯出未提交變更、套用 patch、匯出 commit");
+        tabs.addTab(PATCH_TAB, buildPatchTab(exportWork, apply, main, bold));
+        tabs.setToolTipTextAt(0, "查看目前變更的檔案，勾選要匯出的檔案存成 .patch，或套用 patch");
         tabs.addTab(CLEANUP_TAB, buildCleanupTab(main, bold));
         tabs.setToolTipTextAt(1, "清掉遠端已刪除的追蹤分支與 reflog，回收沒用的物件，讓 .git 變小");
         tabs.setSelectedIndex(0);
@@ -273,11 +318,53 @@ public final class GitPanel extends JPanel {
         return Math.max(MIN_LEFT_WIDTH, Math.min(MAX_LEFT_WIDTH, w));
     }
 
-    /** 清單 tooltip：完整名稱＋完整路徑（#1569）。 */
+    /** 清單 tooltip：完整名稱（有暱稱時加上資料夾名稱）＋完整路徑（#1569）。 */
     static String projectTooltip(Path p) {
+        return projectTooltip(p, null);
+    }
+
+    static String projectTooltip(Path p, String nickname) {
         String name = p.getFileName() == null ? p.toString() : p.getFileName().toString();
+        if (nickname != null && !nickname.isBlank()) {
+            return "<html><b>" + escapeHtml(nickname.trim()) + "</b>（" + escapeHtml(name) + "）<br>"
+                    + escapeHtml(p.toString()) + "</html>";
+        }
         return "<html><b>" + escapeHtml(name) + "</b><br>" + escapeHtml(p.toString()) + "</html>";
     }
+
+    private void selectUnderMouse(java.awt.event.MouseEvent e) {
+        int i = projectList.locationToIndex(e.getPoint());
+        if (i >= 0 && projectList.getCellBounds(i, i).contains(e.getPoint())) {
+            projectList.setSelectedIndex(i);
+        }
+    }
+
+    /** 「重新命名…」：輸入暱稱；留空＝恢復資料夾名稱。 */
+    private void renameSelected() {
+        Path p = projectList.getSelectedValue();
+        if (p == null) {
+            return;
+        }
+        String dirName = p.getFileName() == null ? p.toString() : p.getFileName().toString();
+        String cur = projects.nickname(p);
+        Object input = JOptionPane.showInputDialog(this,
+                "替這個專案取一個暱稱（只改清單上顯示的名稱，不會動資料夾）：\n" + p
+                        + "\n留空＝恢復資料夾名稱「" + dirName + "」",
+                "重新命名專案", JOptionPane.PLAIN_MESSAGE, null, null, cur == null ? dirName : cur);
+        if (input == null) {
+            return;
+        }
+        renameProject(p, input.toString());
+    }
+
+    /** 設定暱稱並更新清單（測試也用這個）。 */
+    void renameProject(Path p, String nickname) {
+        projects.setNickname(p, nickname);
+        projectList.repaint();
+        appendLog("專案「" + (p.getFileName() == null ? p.toString() : p.getFileName().toString()) + "」在清單上顯示為「"
+                + projects.displayName(p) + "」");
+    }
+
 
     static String escapeHtml(String s) {
         return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
@@ -368,46 +455,99 @@ public final class GitPanel extends JPanel {
         }
     }
 
-    /** 「Patch」分頁（#1596）：匯出未提交變更、套用 patch、匯出 commit。輸出寫在底部共用的輸出區。 */
-    private JPanel buildPatchTab(CandyButton exportWork, CandyButton apply, CandyButton exportCommit, Font main,
-                                 Font bold) {
+    /** 「Patch」分頁：變更檔案勾選清單、匯出已勾選變更、套用 patch。輸出寫在底部共用的輸出區。 */
+    private JPanel buildPatchTab(CandyButton exportWork, CandyButton apply, Font main, Font bold) {
+        CandyButton refreshFiles = button(REFRESH_FILES_LABEL, CandyButton.Variant.SECONDARY, main, "重新讀取目前變更的檔案");
+        CandyButton selectAll = button(SELECT_ALL_LABEL, CandyButton.Variant.SECONDARY, main, "勾選清單中所有檔案");
+        CandyButton selectNone = button(SELECT_NONE_LABEL, CandyButton.Variant.SECONDARY, main, "取消勾選清單中所有檔案");
+        refreshFiles.addActionListener(e -> loadChanges(false));
+        selectAll.addActionListener(e -> changeList.setAllChecked(true));
+        selectNone.addActionListener(e -> changeList.setAllChecked(false));
+        fileButtons = new CandyButton[] {refreshFiles, selectAll, selectNone};
+
         JPanel row1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
         row1.setOpaque(false);
         row1.add(exportWork);
-        includeUntracked = new javax.swing.JCheckBox(INCLUDE_UNTRACKED_LABEL,
-                Boolean.parseBoolean(prefs.get(INCLUDE_UNTRACKED_KEY, "false")));
-        includeUntracked.setFont(main);
-        includeUntracked.setOpaque(false);
-        includeUntracked.setForeground(CandyTheme.INK);
-        includeUntracked.setToolTipText("勾選時，匯出的 patch 也包含未追蹤的新檔案（遵守 .gitignore）；不會動到暫存區");
-        includeUntracked.addActionListener(e -> prefs.put(INCLUDE_UNTRACKED_KEY,
-                Boolean.toString(includeUntracked.isSelected())));
-        row1.add(includeUntracked);
         row1.add(apply);
-        JPanel row2 = new JPanel(new BorderLayout(4, 0));
-        row2.setOpaque(false);
-        row2.setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 4));
-        row2.add(exportCommit, BorderLayout.WEST);
-        row2.add(commitField, BorderLayout.CENTER);
         JPanel group = PanelFactory.createGroupPanel(PATCH_GROUP, bold);
-        group.setLayout(new GridLayout(2, 1, 0, 6));
-        group.add(row1);
-        group.add(row2);
-        JLabel hint = new JLabel("<html>匯出：把未提交的變更，或指定的 commit，存成 .patch 檔。<br>"
-                + "套用：選一個 .patch，先檢查有沒有衝突，確認後才套用。<br>"
-                + "執行結果會寫在下方的輸出裡。</html>");
+        group.setLayout(new BorderLayout());
+        group.add(row1, BorderLayout.CENTER);
+
+        JPanel listBar = new JPanel(new BorderLayout(4, 0));
+        listBar.setOpaque(false);
+        JLabel title = new JLabel("目前變更的檔案");
+        title.setFont(bold);
+        title.setForeground(CandyTheme.INK);
+        listBar.add(title, BorderLayout.WEST);
+        JPanel listButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        listButtons.setOpaque(false);
+        listButtons.add(refreshFiles);
+        listButtons.add(selectAll);
+        listButtons.add(selectNone);
+        listBar.add(listButtons, BorderLayout.EAST);
+
+        changeList.setFont(main);
+        changeList.setOnCheckChange(this::updateChangeCount);
+        JScrollPane cscroll = new JScrollPane(changeList);
+        cscroll.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
+        cscroll.getViewport().setBackground(CandyTheme.FIELD);
+
+        changeCount.setFont(main);
+        changeCount.setForeground(CandyTheme.MUTED);
+        JLabel hint = new JLabel("<html>勾選要匯出的檔案，按「" + EXPORT_WORK_LABEL + "」只把勾選的檔案存成 .patch。<br>"
+                + "已追蹤的變更預設勾選，未追蹤的新檔案預設不勾。<br>"
+                + "套用：選一個 .patch，先檢查有沒有衝突，確認後才套用。</html>");
         hint.setFont(main);
         hint.setForeground(CandyTheme.MUTED);
-        hint.setBorder(BorderFactory.createEmptyBorder(8, 6, 0, 6));
-        JPanel top = new JPanel(new BorderLayout(0, 4));
-        top.setOpaque(false);
-        top.add(group, BorderLayout.NORTH);
-        top.add(hint, BorderLayout.CENTER);
-        JPanel panel = new JPanel(new BorderLayout(0, 6));
+        JPanel bottom = new JPanel(new BorderLayout(0, 2));
+        bottom.setOpaque(false);
+        bottom.setBorder(BorderFactory.createEmptyBorder(4, 2, 0, 2));
+        bottom.add(changeCount, BorderLayout.NORTH);
+        bottom.add(hint, BorderLayout.CENTER);
+
+        JPanel files = new JPanel(new BorderLayout(0, 4));
+        files.setOpaque(false);
+        files.setBorder(BorderFactory.createEmptyBorder(6, 0, 0, 0));
+        files.add(listBar, BorderLayout.NORTH);
+        files.add(cscroll, BorderLayout.CENTER);
+        files.add(bottom, BorderLayout.SOUTH);
+
+        JPanel panel = new JPanel(new BorderLayout(0, 4));
         panel.setOpaque(false);
         panel.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
-        panel.add(top, BorderLayout.NORTH);
+        panel.add(group, BorderLayout.NORTH);
+        panel.add(files, BorderLayout.CENTER);
         return panel;
+    }
+
+    private void updateChangeCount() {
+        int total = changeList.changeCount();
+        if (projectList.getSelectedValue() == null) {
+            changeCount.setText("請先在左邊選擇專案");
+        } else if (total == 0) {
+            changeCount.setText("目前沒有未提交變更");
+        } else {
+            changeCount.setText("已勾選 " + changeList.checkedCount() + " / " + total + " 個變更檔案");
+        }
+    }
+
+    /** 讀取目前專案的變更檔案清單（背景）。reset＝換了專案，勾選回到預設。 */
+    void loadChanges(boolean reset) {
+        Path dir = projectList.getSelectedValue();
+        final int seq = ++changesSeq;
+        if (dir == null) {
+            changesDir = null;
+            changeList.clearChanges();
+            return;
+        }
+        final boolean doReset = reset || !dir.equals(changesDir);
+        changesDir = dir;
+        submit(() -> git.changedFiles(dir), (list, streamed) -> {
+            if (seq != changesSeq || !dir.equals(projectList.getSelectedValue())) {
+                return;
+            }
+            changeList.setChanges(list, doReset);
+        }, false, false, false);
     }
 
     /** 「清理瘦身」分頁：說明會做什麼、不會動什麼、救不回來的是什麼，加一顆「清理瘦身…」（按下仍先確認）。 */
@@ -474,6 +614,9 @@ public final class GitPanel extends JPanel {
         for (CandyButton b : repoButtons) {
             b.setEnabled(on);
         }
+        for (CandyButton b : fileButtons) {
+            b.setEnabled(on);
+        }
     }
 
     /** 結束一件背景工作（EDT）。 */
@@ -536,13 +679,19 @@ public final class GitPanel extends JPanel {
     /** 換專案時更新目錄列，並在背景確認 git 可用（找不到 git 時把原因寫進輸出）。 */
     void refresh() {
         Path dir = projectList.getSelectedValue();
+        if (renameButton != null) {
+            renameButton.setEnabled(dir != null);
+        }
         if (dir == null) {
             setRepoActionsEnabled(false);
             setPathText(null);
+            loadChanges(true);
+            updateChangeCount();
             return;
         }
         setPathText(dir);
         setRepoActionsEnabled(true);
+        loadChanges(false);
         submit(() -> {
             git.parsedStatus(dir);
             return Boolean.TRUE;
@@ -640,16 +789,18 @@ public final class GitPanel extends JPanel {
         if (dir == null) {
             return;
         }
-        final boolean withUntracked = includeUntracked != null && includeUntracked.isSelected();
-        backgroundBusy(() -> git.exportWorkingTree(dir, withUntracked), wp -> {
+        final List<GitStatus.Change> chosen = changeList.checkedChanges();
+        if (chosen.isEmpty()) {
+            appendLog(changeList.changeCount() == 0 ? "目前沒有未提交變更，沒有可匯出的內容"
+                    : "沒有勾選任何檔案，請先在變更檔案清單勾選要匯出的檔案");
+            return;
+        }
+        backgroundBusy(() -> git.exportSelected(dir, chosen), wp -> {
             if (wp.patch == null) {
-                appendLog(withUntracked ? "沒有未提交的變更可匯出（也沒有未追蹤的新檔案）"
-                        : "沒有未提交的變更可匯出（未追蹤的新檔案可勾選「包含未追蹤檔」一起匯出）");
+                appendLog("勾選的檔案沒有可匯出的變更");
                 return;
             }
-            if (withUntracked) {
-                appendLog("包含 " + wp.untracked + " 個未追蹤檔");
-            }
+            appendLog("匯出 " + chosen.size() + " 個勾選的檔案" + (wp.untracked > 0 ? "（含 " + wp.untracked + " 個未追蹤檔）" : ""));
             savePatch(dir, wp.patch, "changes.patch");
         });
     }
@@ -693,19 +844,6 @@ public final class GitPanel extends JPanel {
         row.add(field, BorderLayout.CENTER);
         p.add(row, BorderLayout.CENTER);
         return p;
-    }
-
-    private void exportCommit() {
-        Path dir = projectList.getSelectedValue();
-        if (dir == null) {
-            return;
-        }
-        String rev = GitService.normalizeRev(commitField.getText());
-        backgroundBusy(() -> {
-            String patch = git.formatPatch(dir, rev);
-            String[] sum = git.commitSummary(dir, rev);
-            return new String[] {patch, GitService.patchFileName(sum[0], sum[1])};
-        }, r -> savePatch(dir, r[0], r[1]));
     }
 
     private void savePatch(Path dir, String patch, String suggested) {
@@ -883,9 +1021,6 @@ public final class GitPanel extends JPanel {
         return split;
     }
 
-    CandyTextField commitFieldForTest() {
-        return commitField;
-    }
 
     CandyButton cleanupButtonForTest() {
         return cleanupButton;

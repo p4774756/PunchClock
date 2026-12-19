@@ -457,6 +457,113 @@ public final class GitService {
         }
     }
 
+    /** 目前變更的檔案（含未追蹤檔，遵守 .gitignore）；用 -z 讀，含空白／中文的檔名也不會被跳脫。 */
+    public List<GitStatus.Change> changedFiles(Path dir) throws IOException {
+        GitRunner.Result r = git.run(dir, "status", "--porcelain=v1", "-z", "--untracked-files=all");
+        if (!r.ok()) {
+            throw new IOException(r.text().isEmpty() ? "無法讀取狀態" : r.text());
+        }
+        return GitStatus.parseZ(r.out);
+    }
+
+    /**
+     * 只把勾選的變更檔案匯出成 patch。已追蹤檔用 {@code git diff HEAD -- <檔案>}（還沒有 commit 時用 --cached，
+     * 再加上未暫存的差異）；勾選的未追蹤檔先在「索引的暫存副本」上 {@code git add -N}，再用同一個暫存副本 diff，
+     * 所以使用者真正的索引與工作區都不會被動到。沒有可匯出的內容時 patch 為 null。
+     */
+    public WorkingPatch exportSelected(Path dir, List<GitStatus.Change> selected) throws IOException {
+        java.util.LinkedHashSet<String> tracked = new java.util.LinkedHashSet<>();
+        java.util.LinkedHashSet<String> untracked = new java.util.LinkedHashSet<>();
+        for (GitStatus.Change c : selected) {
+            if (c.untracked()) {
+                String f = c.newPath();
+                if (Files.isRegularFile(dir.resolve(f), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                        || Files.isSymbolicLink(dir.resolve(f))) {
+                    untracked.add(f);
+                }
+            } else {
+                tracked.add(c.newPath());
+                if (c.renamed()) {
+                    tracked.add(c.oldPath());
+                }
+            }
+        }
+        boolean head = git.run(dir, "rev-parse", "--verify", "--quiet", "HEAD").ok();
+        StringBuilder out = new StringBuilder();
+        if (!tracked.isEmpty()) {
+            if (head) {
+                out.append(diffPaths(dir, null, tracked, "HEAD"));
+            } else {
+                appendPart(out, diffPaths(dir, null, tracked, "--cached"));
+                appendPart(out, diffPaths(dir, null, tracked, null));
+            }
+        }
+        if (!untracked.isEmpty()) {
+            GitRunner.Result gp = git.run(dir, "rev-parse", "--git-path", "index");
+            if (!gp.ok()) {
+                throw new IOException(gp.text());
+            }
+            Path index = dir.resolve(gp.out.trim());
+            Path tmpDir = Files.createTempDirectory("gittools-index");
+            Path tmpIndex = tmpDir.resolve("index");
+            try {
+                if (Files.isRegularFile(index)) {
+                    Files.copy(index, tmpIndex);
+                }
+                java.util.Map<String, String> env = new java.util.HashMap<>();
+                env.put("GIT_INDEX_FILE", tmpIndex.toAbsolutePath().toString());
+                List<String> add = new ArrayList<>(Arrays.asList("add", "-N", "--"));
+                add.addAll(untracked);
+                GitRunner.Result a = git.runEnv(dir, GitRunner.DEFAULT_TIMEOUT_SECONDS, env, add.toArray(new String[0]));
+                if (!a.ok()) {
+                    throw new IOException(a.text());
+                }
+                if (head) {
+                    appendPart(out, diffPaths(dir, env, untracked, "HEAD"));
+                } else {
+                    appendPart(out, diffPaths(dir, env, untracked, null));
+                }
+            } finally {
+                try {
+                    Files.deleteIfExists(tmpIndex);
+                    Files.deleteIfExists(tmpDir);
+                } catch (IOException ignored) {
+                    // 暫存檔清不掉不影響結果
+                }
+            }
+        }
+        String patch = out.length() == 0 ? null : out.toString();
+        return new WorkingPatch(patch, untracked.size());
+    }
+
+    private static void appendPart(StringBuilder out, String part) {
+        if (part == null || part.isEmpty()) {
+            return;
+        }
+        if (out.length() > 0 && out.charAt(out.length() - 1) != '\n') {
+            out.append('\n');
+        }
+        out.append(part);
+    }
+
+    /** {@code git diff --binary [--cached|HEAD] -- <檔案…>}；路徑用 :(literal) 避免被當成萬用字元。 */
+    private String diffPaths(Path dir, java.util.Map<String, String> env, java.util.Collection<String> paths,
+                             String mode) throws IOException {
+        List<String> args = new ArrayList<>(Arrays.asList("diff", "--binary", "--no-ext-diff", "--no-textconv"));
+        if (mode != null) {
+            args.add(mode);
+        }
+        args.add("--");
+        for (String p : paths) {
+            args.add(":(literal)" + p);
+        }
+        GitRunner.Result r = git.runEnv(dir, GitRunner.DEFAULT_TIMEOUT_SECONDS, env, args.toArray(new String[0]));
+        if (!r.ok()) {
+            throw new IOException(r.text());
+        }
+        return r.out;
+    }
+
     /** 匯出指定 commit（含 format-patch 信頭）；rev 不合法或不存在丟 IOException。 */
     public String formatPatch(Path dir, String rev) throws IOException {
         String v = normalizeRev(rev);

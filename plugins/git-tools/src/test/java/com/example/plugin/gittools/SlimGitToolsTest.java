@@ -86,19 +86,18 @@ public class SlimGitToolsTest {
                 List<String> all = texts(panel);
                 for (String gone : new String[] {"狀態與操作", "歷史", "建置指令", "暫存", "fetch 全部", "fetch 本分支",
                         "pull", "push", "切換分支…", "建立分支…", "合併分支…", "刪除分支…", "commit", "commit 並 push",
-                        "全選", "捨棄所選變更"}) {
+                        "捨棄所選變更", "匯出 commit", "包含未追蹤檔", "匯出未提交變更"}) {
                     assertFalse("應該已移除：" + gone, all.contains(gone));
                 }
-                for (String kept : new String[] {"新增專案…", "移除", "複製", "開啟資料夾", "Git 路徑…", "匯出未提交變更",
-                        "包含未追蹤檔", "套用 patch…", "匯出 commit", "清理瘦身…"}) {
+                for (String kept : new String[] {"新增專案…", "移除", "複製", "開啟資料夾", "Git 路徑…", "匯出已勾選變更",
+                        "套用 patch…", "清理瘦身…", "重新命名…", "重新整理", "全選", "全不選"}) {
                     assertTrue("應該保留：" + kept, all.contains(kept));
                 }
                 Component patch = tabs.getComponentAt(0);
                 assertTrue(ancestor(panel.buttonForTest(GitPanel.EXPORT_WORK_LABEL), patch));
                 assertTrue(ancestor(panel.buttonForTest(GitPanel.APPLY_LABEL), patch));
-                assertTrue(ancestor(panel.buttonForTest(GitPanel.EXPORT_COMMIT_LABEL), patch));
-                assertTrue(ancestor(panel.includeUntrackedForTest(), patch));
-                assertTrue(ancestor(panel.commitFieldForTest(), patch));
+                assertTrue(ancestor(panel.changeListForTest(), patch));
+                assertTrue(ancestor(panel.renameButtonForTest(), panel));
                 assertTrue(ancestor(panel.cleanupButtonForTest(), tabs.getComponentAt(1)));
                 assertNotNull(panel.outputForTest());
                 assertTrue(ancestor(panel.outputForTest(), panel));
