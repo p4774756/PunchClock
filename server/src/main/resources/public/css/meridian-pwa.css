@@ -445,6 +445,11 @@ button { font: inherit; }
 .mer-r-plus { color: var(--m-dim); font-weight: 400; }
 .mer-r-ex-title { font-weight: 700; }
 .mer-r-hint { color: var(--m-dim); font-size: 0.85rem; }
+/* 穴位方位段落的小標與可換行表格 */
+.mer-r-sub { margin: 0.6rem 0 0.2rem; color: var(--m-green); font-size: 0.98rem; }
+.mer-r-sec[data-r-orient] > .mer-r-sub:first-of-type { margin-top: 0.2rem; }
+.mer-r-sec[data-r-orient] .mer-r-table td { line-height: 1.45; }
+.mer-r-sec[data-r-orient] .mer-r-table td:first-child { white-space: nowrap; color: var(--m-white); }
 .mer-r-yin { color: #ff9ad5; }
 .mer-r-yang { color: var(--m-cyan); }
 .mer-mlink {
