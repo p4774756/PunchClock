@@ -7,4 +7,5 @@ json-sql-formatter  # JSON/SQL 格式化（下架）
 bbs  # BBS 終端機（#1972 移除）
 quote  # 行情（#1976 移除）
 openrct2  # OpenRCT2 管理器（#1976 移除）
-doom  # 獨立毀滅戰士外掛（#2040 移除；DOS 版 DOOM 仍可由經典 DOS dosbox 外掛遊玩）
+doom  # 獨立毀滅戰士外掛（#2040 移除）
+dosbox  # 經典 DOS 遊戲外掛（移除）

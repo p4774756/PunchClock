@@ -67,12 +67,12 @@ public class PluginUpdateNotesCollapseTest {
     private static PluginSettingsPanel panelWithUpdates() {
         PluginSettingsPanel panel = new PluginSettingsPanel(UiFonts.chinesePlain(13), UiFonts.chineseBold(13));
         panel.setPlugins(Arrays.asList(
-                plugin("dosbox", "經典 DOS", "內嵌純 Java DOS 模擬器"),
+                plugin("git-tools", "Git 快捷與 Patch", "Git 常用操作"),
                 plugin("pdf-tagger", "PDF 標籤", "PDF 表單欄位標籤"),
                 plugin("quote", "行情", "股票行情")), (id, on) -> { });
         panel.setSize(520, 700);
-        panel.setPluginUpdates(Map.of("dosbox", "1.1.2", "pdf-tagger", "1.3.0"),
-                Map.of("dosbox", "- 遊戲進行中新增快捷鍵\n- 鍵盤焦點在遊戲畫面時快捷鍵一樣有效\n- 按鈕加上快捷鍵提示"));
+        panel.setPluginUpdates(Map.of("git-tools", "1.1.2", "pdf-tagger", "1.3.0"),
+                Map.of("git-tools", "- 遊戲進行中新增快捷鍵\n- 鍵盤焦點在遊戲畫面時快捷鍵一樣有效\n- 按鈕加上快捷鍵提示"));
         panel.doLayout();
         return panel;
     }
@@ -81,26 +81,26 @@ public class PluginUpdateNotesCollapseTest {
     public void notesAreCollapsedByDefaultAndToggleOnClick() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             PluginSettingsPanel panel = panelWithUpdates();
-            assertEquals("v1.1.2 更新內容", panel.updateNotesToggleTextFor("dosbox"));
-            assertFalse("預設收合", panel.updateNotesExpandedFor("dosbox"));
-            assertEquals("", panel.updateNoteTextFor("dosbox"));
-            Component row = find(panel, "pluginRow-dosbox");
+            assertEquals("v1.1.2 更新內容", panel.updateNotesToggleTextFor("git-tools"));
+            assertFalse("預設收合", panel.updateNotesExpandedFor("git-tools"));
+            assertEquals("", panel.updateNoteTextFor("git-tools"));
+            Component row = find(panel, "pluginRow-git-tools");
             int collapsed = row.getPreferredSize().height;
 
-            panel.clickUpdateNotesToggle("dosbox");
+            panel.clickUpdateNotesToggle("git-tools");
             panel.doLayout();
-            assertTrue("點一下展開", panel.updateNotesExpandedFor("dosbox"));
-            assertTrue(panel.updateNoteTextFor("dosbox").contains("新增快捷鍵"));
-            assertEquals("v1.1.2 更新內容", panel.updateNotesToggleTextFor("dosbox"));
+            assertTrue("點一下展開", panel.updateNotesExpandedFor("git-tools"));
+            assertTrue(panel.updateNoteTextFor("git-tools").contains("新增快捷鍵"));
+            assertEquals("v1.1.2 更新內容", panel.updateNotesToggleTextFor("git-tools"));
             int expanded = row.getPreferredSize().height;
-            Container tx0 = find(panel, "pluginUpdateNotesBlock-dosbox").getParent();
+            Container tx0 = find(panel, "pluginUpdateNotesBlock-git-tools").getParent();
             tx0.invalidate(); tx0.getParent().invalidate();
             assertTrue("展開後列變高 " + collapsed + " -> " + expanded, expanded > collapsed);
 
-            panel.clickUpdateNotesToggle("dosbox");
+            panel.clickUpdateNotesToggle("git-tools");
             panel.doLayout();
-            assertFalse("再點一下收合", panel.updateNotesExpandedFor("dosbox"));
-            assertEquals("", panel.updateNoteTextFor("dosbox"));
+            assertFalse("再點一下收合", panel.updateNotesExpandedFor("git-tools"));
+            assertEquals("", panel.updateNoteTextFor("git-tools"));
             assertEquals(collapsed, row.getPreferredSize().height);
         });
     }
@@ -122,19 +122,19 @@ public class PluginUpdateNotesCollapseTest {
     public void expandedStateSurvivesRebuildAndResetsWhenUpdated() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             PluginSettingsPanel panel = panelWithUpdates();
-            panel.clickUpdateNotesToggle("dosbox");
-            assertTrue(panel.updateNotesExpandedFor("dosbox"));
+            panel.clickUpdateNotesToggle("git-tools");
+            assertTrue(panel.updateNotesExpandedFor("git-tools"));
             List<SysHelperPlugin> plugins = Arrays.asList(
-                    plugin("dosbox", "經典 DOS", "內嵌純 Java DOS 模擬器"),
+                    plugin("git-tools", "Git 快捷與 Patch", "Git 常用操作"),
                     plugin("pdf-tagger", "PDF 標籤", "PDF 表單欄位標籤"));
             panel.setPlugins(plugins, (id, on) -> { });
-            assertTrue("清單重建後保留展開", panel.updateNotesExpandedFor("dosbox"));
+            assertTrue("清單重建後保留展開", panel.updateNotesExpandedFor("git-tools"));
 
-            panel.clearPluginUpdates(List.of("dosbox"));
-            assertEquals("", panel.updateNotesToggleTextFor("dosbox"));
-            panel.setPluginUpdates(Map.of("dosbox", "1.1.3"), Map.of("dosbox", "- 下一個新版"));
-            assertFalse("更新完成後再有新版，回到預設收合", panel.updateNotesExpandedFor("dosbox"));
-            assertEquals("v1.1.3 更新內容", panel.updateNotesToggleTextFor("dosbox"));
+            panel.clearPluginUpdates(List.of("git-tools"));
+            assertEquals("", panel.updateNotesToggleTextFor("git-tools"));
+            panel.setPluginUpdates(Map.of("git-tools", "1.1.3"), Map.of("git-tools", "- 下一個新版"));
+            assertFalse("更新完成後再有新版，回到預設收合", panel.updateNotesExpandedFor("git-tools"));
+            assertEquals("v1.1.3 更新內容", panel.updateNotesToggleTextFor("git-tools"));
         });
     }
 }

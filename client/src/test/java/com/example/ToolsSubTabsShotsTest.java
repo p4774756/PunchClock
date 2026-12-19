@@ -73,8 +73,7 @@ public class ToolsSubTabsShotsTest {
                 "plugins/peer-transfer/target/syshelper-plugin-peer-transfer.jar",
                 "plugins/taiwan-id/target/syshelper-plugin-taiwan-id.jar",
                 "plugins/pdf-tagger/target/syshelper-plugin-pdf-tagger.jar",
-                "plugins/git-tools/target/syshelper-plugin-git-tools.jar",
-                "plugins/dosbox/target/syshelper-plugin-dosbox.jar"}) {
+                "plugins/git-tools/target/syshelper-plugin-git-tools.jar"}) {
             Path src = root.resolve(rel);
             if (Files.isRegularFile(src)) {
                 // 本機建置的主程式版號是 4.0.0，放寬外掛的最低主程式版本，截圖才看得到全部外掛
