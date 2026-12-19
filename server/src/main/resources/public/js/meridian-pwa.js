@@ -360,11 +360,13 @@ export function jumpStep(data, value, dir) {
  * 其次（#1837 依部位時）用這個部位預設特寫組裡、這個穴位有標點的第一張；都沒有才用這個穴位的第一張。
  * #1839 依部位時特寫優先：偏好視角只有在它本身就是這個部位的特寫之一時才沿用，否則一律先開特寫。
  */
-export function pickView(groups, preferred, preferViews) {
+export function pickView(groups, preferred, preferViews, explicit) {
   if (!groups || !groups.length) return null;
   const has = (v) => groups.find((g) => g.view === v);
   if (preferViews && preferViews.length) {
     const close = groups.filter((g) => preferViews.indexOf(g.view) !== -1);
+    // 使用者在詳情頁親手點了「正面／背面」等視角（explicit）時照選的顯示；否則依部位仍先開特寫。
+    if (explicit && has(preferred)) return has(preferred);
     if (close.length) return close.find((g) => g.view === preferred) || close[0];
   }
   return has(preferred) || groups[0];
@@ -940,6 +942,7 @@ function mount(doc, win) {
   const state = {
     data: null, mode: 'meridian', key: '', query: '', shown: [], byCode: new Map(),
     preferredView: null, // 使用者最後點選的人體圖視角；換穴位時盡量留在這個視角
+    explicitView: false, // 詳情頁內親手點過視角（或按 [V]）；回清單後重設，依部位再進來仍先開特寫
     code: null, view: null, fromList: false, fromZiwu: false, listTop: 0, chipsMer: null, // chipsMer：目前左欄快捷清單的群組 key
     dims: new Map(), swapToken: 0, figW: 540, figH: 960,
     cursor: 0, cursorOn: false // #1936 清單鍵盤反白游標（用過鍵盤才顯示，觸控／滑鼠點選不受影響）
@@ -1391,7 +1394,7 @@ function mount(doc, win) {
     state.code = code;
     const groups = groupMarks(p.marks);
     const regionId = state.mode === 'region' && state.key ? String(state.key).replace(/^region:/, '') : '';
-    const g = pickView(groups, state.preferredView, regionId ? regionCloseupViews(state.data, regionId) : null);
+    const g = pickView(groups, state.preferredView, regionId ? regionCloseupViews(state.data, regionId) : null, state.explicitView);
     setText('name', p.name);
     setText('code', p.code);
     setText('zhuyin', p.zhuyin || '');
@@ -1785,6 +1788,7 @@ function mount(doc, win) {
       detailView.hidden = true;
       listView.hidden = false;
       setMode('list');
+      state.explicitView = false;
       state.code = null;
       doc.title = '經絡穴位｜Oki Reef';
       listScroll.scrollTop = state.listTop || 0;
@@ -1890,6 +1894,7 @@ function mount(doc, win) {
     const v = e.target.closest('[data-view]');
     if (!v) return;
     state.preferredView = v.getAttribute('data-view'); // 之後換穴位都盡量留在這個視角
+    state.explicitView = true; // 部位模式下也能切到全身「正面／背面」
     renderDetail(state.code);
   });
   const syncRouteBtn = () => {
