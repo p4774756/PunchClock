@@ -1254,10 +1254,9 @@ function mount(doc, win) {
     }
   }
 
-  /** 全身圖（正／背／側）是深炭灰底，舞台與底框加 is-dark-fig 換成同色深灰；局部特寫白底圖則移除。 */
-  const DARK_FIGURES = new Set(['figure-front.jpg', 'figure-back.jpg', 'figure-side.jpg']);
+  /** 全部 21 張人體圖（3 張全身＋18 張局部特寫）皆為深炭灰底，舞台與底框統一加上 is-dark-fig。 */
   function markDarkFigure(figEl, stageEl, file) {
-    const dark = DARK_FIGURES.has(file);
+    const dark = Boolean(file && file.startsWith('figure-'));
     if (figEl) figEl.classList.toggle('is-dark-fig', dark);
     if (stageEl) stageEl.classList.toggle('is-dark-fig', dark);
   }
