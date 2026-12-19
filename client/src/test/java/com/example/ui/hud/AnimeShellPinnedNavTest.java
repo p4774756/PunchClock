@@ -166,8 +166,9 @@ public class AnimeShellPinnedNavTest {
 
             // 全部外掛都停用 → 工具頁才消失
             shell.setHiddenPluginIds(Set.of(PluginIds.SCHEDULE, PluginIds.PEER_TRANSFER, TW_ID, QUOTE, GIT));
-            assertEquals("首頁,日誌,設定", shell.navLabelsForTests());
-            assertEquals(-1, shell.toolsTabIndexForTests());
+            // 外掛管理整合在「工具」頁：全部停用時「工具」仍留在底部列，方便重新啟用或下載安裝
+            assertEquals("首頁,工具,日誌,設定", shell.navLabelsForTests());
+            assertTrue(shell.toolsTabIndexForTests() >= 0);
         });
     }
 

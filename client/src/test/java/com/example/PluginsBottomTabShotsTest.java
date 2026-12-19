@@ -66,9 +66,13 @@ public class PluginsBottomTabShotsTest {
             app.setVisible(true);
         });
         Thread.sleep(6000);
-        for (String page : new String[] {"plugins", "settings"}) {
+        if (System.getProperty("pc.pluginstab.tall") != null) {
+            SwingUtilities.invokeAndWait(() -> app.setSize(app.getWidth(), 1100));
+            Thread.sleep(800);
+        }
+        for (String page : new String[] {"tools", "settings"}) {
             SwingUtilities.invokeAndWait(() -> {
-                if (page.equals("plugins")) {
+                if (page.equals("tools")) {
                     app.showPluginSettings();
                 } else {
                     app.shell.openTab(app.pluginTabsForTests().indexOf(com.example.plugin.PluginTabs.SETTINGS_ID));

@@ -226,8 +226,7 @@ public final class PluginManager {
     }
 
     private static boolean isCoreTabId(String id) {
-        return PluginTabs.SETTINGS_ID.equals(id) || PluginTabs.LOG_ID.equals(id)
-                || PluginTabs.PLUGINS_ID.equals(id);
+        return PluginTabs.SETTINGS_ID.equals(id) || PluginTabs.LOG_ID.equals(id);
     }
 
     /** 啟動單一外掛（執行中安裝後立即生效）；已啟動或分頁建立失敗過就略過。 */

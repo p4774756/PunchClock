@@ -26,7 +26,7 @@ public final class MissingFeaturePanel {
     }
 
     public static String hint(String id) {
-        return title(id) + "外掛沒有安裝或沒有載入（底部「外掛」分頁）";
+        return title(id) + "外掛沒有安裝或沒有載入（底部「工具」分頁）";
     }
 
     public static PluginTabs.Entry entry(String id) {

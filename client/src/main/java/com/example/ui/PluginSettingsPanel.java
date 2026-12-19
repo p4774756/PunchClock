@@ -109,6 +109,10 @@ public final class PluginSettingsPanel extends JPanel {
     private final JLabel headerPlugin = new JLabel(HEADER_PLUGIN, JLabel.LEFT);
     private final JLabel headerActions = new JLabel(HEADER_ACTIONS, JLabel.CENTER);
     private final JPanel hintSlot = new JPanel(new BorderLayout());
+    private JPanel north;
+    /** 整合進底部「工具」頁：已安裝且啟用的列改由上方卡片呈現，這裡只列未啟用或未安裝的外掛。 */
+    private boolean unifiedToolsMode;
+    private Runnable unifiedChangeListener = () -> { };
     private final Map<String, JComponent> checkCells = new LinkedHashMap<>();
     private final JLabel filterEmpty = new JLabel(FILTER_EMPTY_TEXT);
     /** 狀態過濾（全部／已安裝／未安裝／有更新）；跟分類篩選一起生效（兩者都符合才顯示）。 */
@@ -224,7 +228,7 @@ public final class PluginSettingsPanel extends JPanel {
         tools.add(Box.createHorizontalStrut(8));
         tools.add(noteRelaunch);
         buildFilterBar();
-        JPanel north = new JPanel();
+        north = new JPanel();
         north.setOpaque(false);
         north.setLayout(new BoxLayout(north, BoxLayout.Y_AXIS));
         tools.setAlignmentX(LEFT_ALIGNMENT);
@@ -268,6 +272,64 @@ public final class PluginSettingsPanel extends JPanel {
         super.doLayout();
         if (alignColumnSizes(false)) {
             super.doLayout();
+        }
+    }
+
+    public void setUnifiedToolsMode(boolean on) {
+        unifiedToolsMode = on;
+        applyCategoryFilter();
+    }
+
+    /** 把「檢查更新」、狀態文字與分類篩選列整塊交給「工具」頁標題下方。 */
+    public JComponent controlsForToolsHeader() {
+        return north;
+    }
+
+    public void setUnifiedChangeListener(Runnable listener) {
+        unifiedChangeListener = listener == null ? () -> { } : listener;
+    }
+
+    /** 整合模式下，下方清單是否還有未啟用或未安裝的外掛列（不含被分類篩選藏起來的）。 */
+    public boolean hasInactiveRowsForTools() {
+        for (Map.Entry<String, JComponent> e : rowPanels.entrySet()) {
+            if (!shownAsToolsCard(e.getKey()) && e.getValue().isVisible()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 已安裝、已啟用、而且有分頁可以從卡片開啟的外掛，在整合模式下由卡片代表。 */
+    private boolean shownAsToolsCard(String id) {
+        if (!unifiedToolsMode || rowKinds.get(id) != PluginCatalog.RowKind.ACTIVE) {
+            return false;
+        }
+        if (backgroundIds.contains(id) || isDisabled(id)) {
+            return false;
+        }
+        return switches.containsKey(id);
+    }
+
+    public boolean hasUpdateFor(String id) {
+        return pluginUpdates.containsKey(id);
+    }
+
+    public boolean hasMoreMenuFor(String id) {
+        CandyButton more = moreButtons.get(id);
+        return more != null && more.isVisible();
+    }
+
+    public void showMoreMenuFor(String id, java.awt.Component anchor) {
+        if (anchor == null || java.awt.GraphicsEnvironment.isHeadless() || !anchor.isShowing()) {
+            return;
+        }
+        moreMenuFor(id).show(anchor, 0, anchor.getHeight());
+    }
+
+    public void triggerUpdateFor(String id) {
+        CandyButton update = updateButtons.get(id);
+        if (update != null && update.isEnabled()) {
+            onUpdate.accept(id);
         }
     }
 
@@ -566,7 +628,8 @@ public final class PluginSettingsPanel extends JPanel {
         for (Map.Entry<String, JComponent> e : rowPanels.entrySet()) {
             String id = e.getKey();
             boolean show = (categoryFilter == null || rowCategories.get(id) == categoryFilter)
-                    && stateFilter.matches(rowKinds.get(id), pluginUpdates.containsKey(id));
+                    && stateFilter.matches(rowKinds.get(id), pluginUpdates.containsKey(id))
+                    && !shownAsToolsCard(id);
             e.getValue().setVisible(show);
             anyVisible |= show;
         }
@@ -581,8 +644,16 @@ public final class PluginSettingsPanel extends JPanel {
         }
         filterEmpty.setText(stateFilter == PluginStateFilter.ALL ? FILTER_EMPTY_TEXT : STATE_FILTER_EMPTY_TEXT);
         filterEmpty.setVisible(!anyVisible);
+        if (unifiedToolsMode) {
+            boolean anyRow = false;
+            for (JComponent row : rowPanels.values()) {
+                anyRow |= row.isVisible();
+            }
+            tableFrame.setVisible(anyRow || filterEmpty.isVisible());
+        }
         rows.revalidate();
         rows.repaint();
+        unifiedChangeListener.run();
     }
 
     private void refreshInstallAll() {
@@ -694,9 +765,10 @@ public final class PluginSettingsPanel extends JPanel {
         refreshUpdateNotes();
         refreshRowRelaunchButtons();
         refreshVersionLabels();
-        if (stateFilter == PluginStateFilter.UPDATABLE) {
+        if (stateFilter == PluginStateFilter.UPDATABLE || unifiedToolsMode) {
             applyCategoryFilter();
         }
+        unifiedChangeListener.run();
     }
 
     private void refreshUpdateNotes() {
@@ -926,6 +998,9 @@ public final class PluginSettingsPanel extends JPanel {
             }
         }
         refreshRowRelaunchButtons();
+        if (unifiedToolsMode) {
+            applyCategoryFilter();
+        }
         lastNameCol = lastStatusCol = lastButtonCol = -1;
         alignColumnSizes(true);
         revalidate();

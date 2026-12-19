@@ -179,8 +179,6 @@ final class TabNavIcon {
         map.put("id-card-active", idCard(true));
         map.put("plugin", plugin(false));
         map.put("plugin-active", plugin(true));
-        map.put("puzzle", puzzle(false));
-        map.put("puzzle-active", puzzle(true));
         // #1368 工具頁每個外掛各有自己的像素圖示（外掛本身沒指定圖示時用）
         putBoth(map, "fish", fish());
         putBoth(map, "git-branch", gitBranch());
@@ -729,29 +727,6 @@ final class TabNavIcon {
                 "................",
                 "................",
                 "................");
-    }
-
-    /** 底部列「外掛」：拼圖片（管理、安裝外掛）。 */
-    private static String[] puzzle(boolean active) {
-        String f = active ? "w" : "l";
-        String[] shape = {
-                "................",
-                "......kkkk......",
-                ".....k" + f + f + f + f + "k.....",
-                "..kkkk" + f + f + f + f + "kkkk..",
-                "..k" + f + f + f + f + f + f + f + f + f + "kkk.",
-                "..k" + f + f + f + f + f + f + f + f + f + f + f + "k.",
-                "..k" + f + f + f + f + f + f + f + f + f + f + f + "k.",
-                "..k" + f + f + f + f + f + f + f + f + f + "kkk.",
-                "..kkkk" + f + f + f + f + "kkkk..",
-                ".....k" + f + f + f + f + "k.....",
-                "......kkkk......",
-                "................",
-                "................",
-                "................",
-                "................",
-                "................"};
-        return rows(shape);
     }
 
     private static String[] rows(String... lines) {

@@ -64,7 +64,7 @@ public final class AnimeShell extends JPanel {
             "定時工作與執行紀錄",
             "好友、聊天與傳檔",
             "系統日誌",
-            "外觀、連線與版本"
+            "外觀、外掛、連線與版本"
     };
     /** 分頁：首頁、排程0、好友2、日誌3、設定1 */
     private static final int[] NAV_TO_TAB = {-1, 0, 2, 3, 1};
@@ -98,8 +98,6 @@ public final class AnimeShell extends JPanel {
     private Runnable managePluginsHandler;
     private javax.swing.JComponent toolsHolder;
     private int toolsTabIndex = -1;
-    /** 底部列「外掛」分頁（外掛管理頁）在 {@link #tabs} 的索引；沒有這一頁時為 -1。 */
-    private int pluginsTabIndex = -1;
     private boolean checkInUiVisible = true;
     /** 使用者在「設定 → 外掛」關閉的外掛 id；只影響底部分頁列入口，分頁本身仍在 {@link #tabs} 裡。 */
     private Set<String> hiddenPluginIds = Set.of();
@@ -313,7 +311,6 @@ public final class AnimeShell extends JPanel {
         if (toolsTabIndex >= 0) {
             toolsTabIndex = tabs.getTabCount() - 1;
         }
-        pluginsTabIndex = pluginTabs.indexOf(com.example.plugin.PluginTabs.PLUGINS_ID);
         this.hiddenPluginIds = hiddenPluginIds == null ? Set.of() : Set.copyOf(hiddenPluginIds);
         setExtraNavItems(PluginNavBinder.bind(pluginTabs, manager));
         if (keepSelectedTabId != null && !keepSelectedTabId.isBlank()) {
@@ -350,7 +347,7 @@ public final class AnimeShell extends JPanel {
     }
 
     private int navIdCount() {
-        return NAV.length + extraNav.size() + 2;
+        return NAV.length + extraNav.size() + 1;
     }
 
     /** 「工具」虛擬項目的 nav id（排在所有外掛 id 之後）。 */
@@ -358,23 +355,8 @@ public final class AnimeShell extends JPanel {
         return NAV.length + extraNav.size();
     }
 
-    /** 底部列「外掛」（外掛管理頁）虛擬項目的 nav id，排在「工具」之後。 */
-    private int pluginsNavId() {
-        return NAV.length + extraNav.size() + 1;
-    }
-
     int toolsNavIdForTests() {
         return toolsNavId();
-    }
-
-    /** 告訴底部列「外掛」管理頁在主分頁裡的索引（啟動時由 App 設定；執行中重排時自動更新）。 */
-    public void setPluginsTabIndex(int index) {
-        pluginsTabIndex = index;
-        repaint();
-    }
-
-    int pluginsTabIndexForTests() {
-        return pluginsTabIndex;
     }
 
     int toolsTabIndexForTests() {
@@ -384,7 +366,6 @@ public final class AnimeShell extends JPanel {
     /** #1298 「工具」頁籤右上角「管理外掛…」要做的事（由 App 切到設定 → 外掛）。 */
     public void setManagePluginsHandler(Runnable handler) {
         this.managePluginsHandler = handler;
-        toolsPanel.setOnManagePlugins(handler);
     }
 
     ToolsLauncherPanel toolsPanelForTests() {
@@ -483,7 +464,8 @@ public final class AnimeShell extends JPanel {
     /** 把「工具」清單頁裝進（或移出）分頁，並更新卡片。 */
     private void syncToolsTab() {
         List<ExtraNavItem> launcher = launcherItems();
-        if (!launcher.isEmpty()) {
+        // 外掛管理整合在「工具」頁：就算沒有啟用中的外掛，「工具」也一直在底部列，方便下載安裝。
+        if (true) {
             if (toolsHolder == null || toolsTabIndex < 0 || toolsTabIndex >= tabs.getTabCount()
                     || tabs.getComponentAt(toolsTabIndex) != toolsHolder) {
                 if (toolsHolder == null) {
@@ -516,9 +498,6 @@ public final class AnimeShell extends JPanel {
         if (id == toolsNavId()) {
             return "工具";
         }
-        if (id == pluginsNavId()) {
-            return "外掛";
-        }
         ExtraNavItem extra = extraByNavId(id);
         return extra == null ? "" : extra.label();
     }
@@ -526,9 +505,6 @@ public final class AnimeShell extends JPanel {
     private String navTooltipAt(int id) {
         if (id >= 0 && id < NAV.length) {
             return navTooltip(id);
-        }
-        if (id == pluginsNavId()) {
-            return "外掛：安裝、更新、開啟或隱藏各個外掛";
         }
         if (id == toolsNavId()) {
             StringBuilder sb = new StringBuilder("工具：");
@@ -549,9 +525,6 @@ public final class AnimeShell extends JPanel {
         if (id == toolsNavId()) {
             return toolsTabIndex;
         }
-        if (id == pluginsNavId()) {
-            return pluginsTabIndex;
-        }
         ExtraNavItem extra = extraByNavId(id);
         return extra == null ? -1 : extra.tabIndex();
     }
@@ -562,9 +535,6 @@ public final class AnimeShell extends JPanel {
         }
         if (id == toolsNavId()) {
             return "plugin";
-        }
-        if (id == pluginsNavId()) {
-            return "puzzle";
         }
         ExtraNavItem extra = extraByNavId(id);
         // 跟「工具」頁卡片同一套：外掛沒指定圖示時用內建的專屬像素圖示
@@ -619,6 +589,20 @@ public final class AnimeShell extends JPanel {
         revalidate();
         repaint();
         refreshChrome();
+    }
+
+    /** 切到底部「工具」頁（外掛的開啟與管理都在這一頁）。 */
+    public void showTools() {
+        syncToolsTab();
+        if (toolsTabIndex >= 0) {
+            openTab(toolsTabIndex);
+        }
+    }
+
+    /** 把外掛管理清單放進「工具」頁（卡片下方）。 */
+    public void setToolsManagement(com.example.ui.PluginSettingsPanel panel) {
+        toolsPanel.setManagement(panel);
+        syncToolsTab();
     }
 
     public void openTab(int index) {
@@ -790,10 +774,7 @@ public final class AnimeShell extends JPanel {
     /** 能不能被打開（含「工具」裡的外掛，即使它們不在底部列）。 */
     private boolean navIdAccessible(int id) {
         if (id == toolsNavId()) {
-            return !launcherItems().isEmpty();
-        }
-        if (id == pluginsNavId()) {
-            return pluginsTabIndex >= 0;
+            return true;
         }
         return navIdEnabled(id);
     }
@@ -807,10 +788,7 @@ public final class AnimeShell extends JPanel {
             return false;
         }
         if (id == toolsNavId()) {
-            return !launcherItems().isEmpty();
-        }
-        if (id == pluginsNavId()) {
-            return pluginsTabIndex >= 0;
+            return true;
         }
         if (isPluginNavId(id) && !isPinnedNavId(id)) {
             return false;
@@ -831,9 +809,6 @@ public final class AnimeShell extends JPanel {
         }
         if (navIdVisible(toolsNavId())) {
             out.add(toolsNavId());
-        }
-        if (navIdVisible(pluginsNavId())) {
-            out.add(pluginsNavId());
         }
         for (int id : new int[]{3, 4}) {
             if (navIdVisible(id)) {

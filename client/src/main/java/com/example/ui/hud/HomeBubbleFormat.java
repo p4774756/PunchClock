@@ -56,7 +56,7 @@ public final class HomeBubbleFormat {
     }
 
     /** #1430 沒有安裝任何外掛時，首頁泡泡的一行低調提示。 */
-    public static final String NO_PLUGINS_HINT = "還沒有安裝外掛。到底部「外掛」分頁下載需要的工具。";
+    public static final String NO_PLUGINS_HINT = "還沒有安裝外掛。到底部「工具」分頁下載需要的工具。";
 
     public static BubbleLine resolve(
             HomeBrief brief,

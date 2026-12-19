@@ -37,9 +37,9 @@ public class PluginTabsTest {
                 titles.add(tabs.getTitleAt(i));
             }
             assertEquals(EXPECTED_TITLES, titles);
-            assertEquals("定時工作外掛沒有安裝或沒有載入（底部「外掛」分頁）", tabs.getToolTipTextAt(0));
+            assertEquals("定時工作外掛沒有安裝或沒有載入（底部「工具」分頁）", tabs.getToolTipTextAt(0));
             assertEquals("雲端連線與中繼、外觀偏好、版本與程式更新", tabs.getToolTipTextAt(1));
-            assertEquals("好友與傳檔外掛沒有安裝或沒有載入（底部「外掛」分頁）", tabs.getToolTipTextAt(2));
+            assertEquals("好友與傳檔外掛沒有安裝或沒有載入（底部「工具」分頁）", tabs.getToolTipTextAt(2));
             assertEquals("查看與清除系統日誌", tabs.getToolTipTextAt(3));
 
             // AnimeShell 的導覽用固定索引（排程 0、設定 1、好友 2、日誌 3）。

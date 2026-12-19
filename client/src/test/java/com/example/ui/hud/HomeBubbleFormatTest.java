@@ -103,7 +103,7 @@ public class HomeBubbleFormatTest {
         HomeBubbleFormat.BubbleLine line = HomeBubbleFormat.resolve(
                 HomeBrief.empty(), List.of(), "", "我在這裡陪著你。", false, true);
         assertEquals(HomeBubbleFormat.NO_PLUGINS_HINT, line.text);
-        assertTrue(line.text.contains("底部「外掛」分頁"));
+        assertTrue(line.text.contains("底部「工具」分頁"));
         assertTrue(line.openPlugins);
         assertTrue(!line.openLog);
         assertTrue(!line.ambientMood);
