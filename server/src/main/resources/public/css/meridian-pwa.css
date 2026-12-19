@@ -554,3 +554,31 @@ button { font: inherit; }
 .mer-n-pt:focus-visible { outline: 2px dashed var(--m-yellow); outline-offset: -2px; }
 @media (pointer: coarse) { .mer-n-pt { min-height: 44px; } }
 @media (max-width: 420px) { .mer-mode-btn { font-size: 0.95rem; } }
+/* 神經走向示意圖：預設收合，點「▶ 看走向圖」才載入人體圖並畫出發光神經線與對應穴位 */
+.mer-n-diag { margin-top: 0.55rem; }
+.mer-n-diag-toggle { border: 1px solid var(--m-yellow); background: #000; color: var(--m-yellow); padding: 0.15rem 0.6rem; }
+.mer-n-diag-toggle[aria-expanded="true"] { background: var(--m-yellow); color: #000; }
+@media (pointer: coarse) { .mer-n-diag-toggle { min-height: 40px; } }
+.mer-n-diag-box { margin-top: 0.45rem; }
+.mer-n-diag-box[hidden] { display: none; }
+.mer-n-fig {
+  position: relative; display: block; width: 100%; max-width: 420px; margin: 0 auto; overflow: hidden;
+  border: 1px solid var(--m-cyan); background: #23242a;
+}
+.mer-n-fig img { position: absolute; height: auto; max-width: none; display: block; }
+.mer-n-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mer-n-nerve-glow { fill: none; stroke: #ffe14d; stroke-opacity: 0.75; stroke-linecap: round; stroke-linejoin: round; }
+.mer-n-nerve-bg { fill: none; stroke: #000; stroke-opacity: 0.55; stroke-linecap: round; stroke-linejoin: round; }
+.mer-n-nerve { fill: none; stroke: #fff27a; stroke-linecap: round; stroke-linejoin: round; }
+.mer-n-mark { cursor: pointer; }
+.mer-n-mark-hit { fill: transparent; }
+.mer-n-mark-ring { fill: #55ffff; fill-opacity: 0.18; stroke: #55ffff; stroke-opacity: 0.9; }
+.mer-n-mark-dot { fill: #55ffff; stroke: #001a1a; }
+.mer-n-mark:hover .mer-n-mark-dot, .mer-n-mark:focus .mer-n-mark-dot { fill: #fff; }
+.mer-n-mark:focus { outline: none; }
+.mer-n-mark:focus-visible .mer-n-mark-ring { stroke: #ffe000; }
+.mer-n-mark-label {
+  fill: #fff; stroke: #000; paint-order: stroke; stroke-linejoin: round; font-family: var(--m-font); font-weight: 700;
+  pointer-events: none;
+}
+.mer-n-diag-cap { margin: 0.3rem auto 0; max-width: 420px; color: var(--m-dim); font-size: 0.8rem; }
