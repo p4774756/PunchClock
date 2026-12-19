@@ -68,11 +68,17 @@ public class Issue1602PluginNotesShotTest {
                     panel.setCatalogStatus("3 個外掛有新版");
                     shot.tabs.setSelectedIndex(Issue1368SettingsShotsTest.PLUGINS_SHOT_TAB);
                     Issue1368SettingsShotsTest.settle(shot.tabs);
+                    assertEquals("v1.2.0 更新內容", panel.updateNotesToggleTextFor("quote"));
+                    assertEquals("v1.3.0 更新內容", panel.updateNotesToggleTextFor("pdf-tagger"));
+                    assertFalse("預設收合", panel.updateNotesExpandedFor("quote"));
+                    panel.clickUpdateNotesToggle("quote");
+                    panel.clickUpdateNotesToggle("pdf-tagger");
+                    Issue1368SettingsShotsTest.settle(shot.tabs);
                     String quote = panel.updateNoteTextFor("quote");
-                    assertTrue(quote, quote.contains("v1.2.0 更新內容") && quote.contains("自選清單排序"));
+                    assertTrue(quote, quote.contains("自選清單排序"));
                     assertFalse("行情的說明不含別人的", quote.contains("拖曳調整欄位"));
                     String pdf = panel.updateNoteTextFor("pdf-tagger");
-                    assertTrue(pdf, pdf.contains("v1.3.0 更新內容") && pdf.contains("拖曳調整欄位"));
+                    assertTrue(pdf, pdf.contains("拖曳調整欄位"));
                     assertFalse(pdf.contains("自選清單"));
                     assertEquals("沒有說明的外掛不顯示說明區", "", panel.updateNoteTextFor("acupoints"));
                     Issue1368SettingsShotsTest.assertNothingClipped(shot.tabs, "plugins w=" + w);
@@ -82,6 +88,7 @@ public class Issue1602PluginNotesShotTest {
                     panel.clearPluginUpdates(List.of("quote"));
                     Issue1368SettingsShotsTest.settle(shot.tabs);
                     assertEquals("", panel.updateNoteTextFor("quote"));
+                    assertEquals("", panel.updateNotesToggleTextFor("quote"));
                     assertTrue(panel.updateNoteTextFor("pdf-tagger").contains("拖曳調整欄位"));
                 }
             } catch (Exception e) {
