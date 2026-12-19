@@ -5,6 +5,7 @@ import { createGalleryController } from './gallery-panel.js';
 import { createHomePhotoController } from './home-photo-panel.js';
 import { createHomeAboutController } from './home-about-panel.js';
 import { createAccountsController } from './accounts-panel.js';
+import { createPrivateGalleryController } from './private-gallery-panel.js';
 import { wireChangePassword } from './change-password.js';
 
 let booted = false;
@@ -28,9 +29,13 @@ export function bootConsole(opts) {
   // #1926 帳號管理（只有 admin 看得到這個分頁；後端也會擋）
   const accounts = createAccountsController({});
   window.PunchclockConsoleAccounts = { refresh: () => accounts.refresh() };
+  // admin 專用「私人圖庫」（後端也只給 admin）
+  const privateGallery = createPrivateGalleryController({});
+  window.PunchclockConsolePrivateGallery = { refresh: () => privateGallery.refresh() };
   const tab = window.PunchclockConsoleChrome && window.PunchclockConsoleChrome.currentTab();
   if (tab === 'about' || tab === 'gallery') window.PunchclockConsoleGallery.refresh();
   if (tab === 'accounts') window.PunchclockConsoleAccounts.refresh();
+  if (tab === 'private-gallery') window.PunchclockConsolePrivateGallery.refresh();
   return true;
 }
 

@@ -52,3 +52,22 @@
 .gallery-picked-more { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; height: 48px;
   padding: 0 4px; border: 1px dashed #a9bfdc; border-radius: 3px; font-size: 0.85rem; font-weight: 700; color: #3b4a63; }
 .gallery-upload button:disabled { opacity: 0.6; cursor: progress; }
+
+/* admin 專用「私人圖庫」 */
+.private-gallery-open { display: block; width: 100%; padding: 0; margin: 0; border: 0; background: transparent;
+  cursor: zoom-in; border-radius: 0; }
+.private-gallery-open:focus-visible { outline: 3px solid #f8dc6e; outline-offset: -3px; }
+.private-gallery-thumb { aspect-ratio: 4 / 3; object-fit: contain; background: #1b2433; }
+.private-lightbox { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center;
+  background: rgba(5, 10, 20, 0.9); padding: 24px; box-sizing: border-box; }
+.private-lightbox[hidden] { display: none; }
+.private-lightbox-img { max-width: min(92vw, 1600px); max-height: 86vh; object-fit: contain; display: block;
+  border: 2px solid #c4d5ea; background: #000; }
+.private-lightbox .btn { position: absolute; min-width: 44px; min-height: 44px; font-size: 1.6rem; line-height: 1;
+  color: #fff; background: rgba(20, 36, 64, 0.85); border: 1px solid #c4d5ea; border-radius: 0; }
+.private-lightbox-prev { left: 12px; top: 50%; transform: translateY(-50%); }
+.private-lightbox-next { right: 12px; top: 50%; transform: translateY(-50%); }
+.private-lightbox-close { right: 12px; top: 12px; }
+.private-lightbox .btn[hidden] { display: none; }
+.private-lightbox-caption { position: absolute; left: 0; right: 0; bottom: 10px; margin: 0; text-align: center;
+  color: #e6eefb; font-size: 0.92rem; pointer-events: none; }

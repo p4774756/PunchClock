@@ -31,6 +31,7 @@
       <button type="button" class="console-tab" data-tab="devices" data-auth-only>裝置</button>
       <button type="button" class="console-tab" data-tab="about" data-auth-only data-admin-only>關於我</button>
       <button type="button" class="console-tab" data-tab="gallery" data-auth-only data-admin-only>圖庫</button>
+      <button type="button" class="console-tab" data-tab="private-gallery" data-auth-only data-admin-only>私人圖庫</button>
       <button type="button" class="console-tab" data-tab="accounts" data-auth-only data-admin-only>帳號</button>
     </nav>
     <div class="console-head-end">
@@ -162,6 +163,22 @@
             <div class="gallery-picked" data-gallery-picked hidden></div>
             <p class="gallery-status" data-gallery-status role="status"></p>
             <div class="gallery-list" data-gallery-list></div>
+          </section>
+        </div>
+      </div>
+
+      <div class="shell dash-panel" id="panel-private-gallery" data-label="私人圖庫" role="tabpanel" hidden>
+        <div class="content-panel content-panel-full">
+          <section class="gallery-admin private-gallery-admin" data-private-gallery aria-label="私人圖庫">
+            <p class="gallery-lead">私人圖庫：僅限站長（admin）登入可見，不會同步到 SysHelper 或公開給其他帳號。上傳後會自動轉正、縮到長邊 1920 以內並去除照片內的位置等資訊。</p>
+            <form class="gallery-upload" data-private-gallery-form>
+              <input type="file" accept="image/jpeg,image/png,image/gif,image/bmp" multiple data-private-gallery-file aria-label="選擇私人圖片（可多選）">
+              <input type="text" maxlength="60" placeholder="名稱（選填）" data-private-gallery-title aria-label="圖片名稱">
+              <button type="submit" class="btn btn-primary">上傳</button>
+            </form>
+            <div class="gallery-picked" data-private-gallery-picked hidden></div>
+            <p class="gallery-status" data-private-gallery-status role="status"></p>
+            <div class="gallery-list" data-private-gallery-list></div>
           </section>
         </div>
       </div>

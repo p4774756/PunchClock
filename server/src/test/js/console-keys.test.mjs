@@ -39,14 +39,16 @@ test('#1964 Enter / → 展開或收合選取的裝置', () => {
   assert.equal(resolveConsoleKey({ key: 'Enter' }, { ...base, currentTab: 'about' }), null);
 });
 
-test('#1964 1–4 切換四個頂部分頁', () => {
+test('#1964 1–5 切換五個頂部分頁', () => {
   assert.deepEqual(resolveConsoleKey({ key: '1' }, base), { type: 'tab', tab: 'devices' });
   assert.deepEqual(resolveConsoleKey({ key: '2' }, { ...base, currentTab: 'gallery' }), { type: 'tab', tab: 'about' });
   assert.deepEqual(resolveConsoleKey({ key: '3' }, base), { type: 'tab', tab: 'gallery' });
-  assert.deepEqual(resolveConsoleKey({ key: '4' }, base), { type: 'tab', tab: 'accounts' });
+  assert.deepEqual(resolveConsoleKey({ key: '4' }, base), { type: 'tab', tab: 'private-gallery' });
+  assert.deepEqual(resolveConsoleKey({ key: '5' }, base), { type: 'tab', tab: 'accounts' });
   // 一般帳號看不到的分頁不切換
   assert.equal(resolveConsoleKey({ key: '3' }, { ...base, availableTabs: ['devices'] }), null);
-  assert.equal(resolveConsoleKey({ key: '5' }, base), null);
+  assert.equal(resolveConsoleKey({ key: '6' }, base), null);
+  assert.equal(resolveConsoleKey({ key: '4' }, { ...base, availableTabs: ['devices'] }), null);
 });
 
 test('#1964 輸入框打字、子視窗開著、未登入或有修飾鍵時不搶按鍵', () => {

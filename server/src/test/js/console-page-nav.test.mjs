@@ -12,7 +12,7 @@ test('裝置頁頂欄為裝置管理、裝置、關於我、圖庫與右上角�
   const galleryIdx = html.indexOf('data-tab="gallery" data-auth-only data-admin-only>圖庫</button>');
   const aboutIdx = html.indexOf('data-tab="about" data-auth-only data-admin-only>關於我</button>');
   assert.ok(devicesIdx >= 0 && aboutIdx > devicesIdx && galleryIdx > aboutIdx, '頁籤順序：裝置 → 關於我 → 圖庫');
-  assert.equal((html.match(/data-tab="/g) || []).length, 4, '裝置、關於我、圖庫、帳號（#1926 只給 admin）四個分頁');
+  assert.equal((html.match(/data-tab="/g) || []).length, 5, '裝置、關於我、圖庫、私人圖庫、帳號（只給 admin）五個分頁');
   assert.match(html, /<title>Oki Reef · 裝置管理 · v\{\{SERVER_VERSION\}\}<\/title>/);
   assert.match(html, /<strong>Oki Reef · 裝置管理<\/strong>/);
   assert.doesNotMatch(html, /私人女秘書/);
@@ -81,7 +81,7 @@ test('儀表板認得 /console.html 路徑', () => {
   assert.match(js, /path === '\/console\.html'/);
   assert.match(js, /const DEFAULT_CONSOLE_TAB = 'devices'/);
   assert.match(js, /let currentConsoleTab = DEFAULT_CONSOLE_TAB/);
-  assert.match(js, /const CONSOLE_ZONES = \['devices', 'about', 'gallery', 'accounts'\]/);
+  assert.match(js, /const CONSOLE_ZONES = \['devices', 'about', 'gallery', 'private-gallery', 'accounts'\]/);
   assert.doesNotMatch(js, /roadmap/i);
 });
 
