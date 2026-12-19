@@ -914,7 +914,9 @@ function mount(doc, win) {
   const jumpPrev = $('[data-mer-jump-prev]');
   const jumpNext = $('[data-mer-jump-next]');
   const backZiBtn = $('[data-mer-back-ziwu]');
+  const backListBtn = $('[data-mer-back]');
   const backZiKeyHint = $('[data-mer-keys-back-ziwu]');
+  const escListKeyHint = $('[data-mer-keys-esc-list]');
   const sibTitle = $('[data-mer-sib-title]');
   const sibList = $('[data-mer-sib-list]');
   const prevBtn = $('[data-mer-prev]');
@@ -1775,7 +1777,9 @@ function mount(doc, win) {
       detailView.hidden = false;
       setMode('detail');
       if (backZiBtn) backZiBtn.hidden = !state.fromZiwu;
-      if (backZiKeyHint) backZiKeyHint.hidden = !state.fromZiwu; // 底部提示列只在「回十二時辰」出現時顯示 [T]
+      if (backListBtn) backListBtn.hidden = !!state.fromZiwu; // 從十二時辰進來只留「◀ 回十二時辰」
+      if (backZiKeyHint) backZiKeyHint.hidden = !state.fromZiwu; // 底部提示列改顯示 [Esc / T] 回十二時辰
+      if (escListKeyHint) escListKeyHint.hidden = !!state.fromZiwu;
       renderDetail(code);
     } else {
       detailView.hidden = true;
@@ -1867,7 +1871,7 @@ function mount(doc, win) {
     rememberHomeCursor(store, 'j');
   });
 
-  $('[data-mer-back]').addEventListener('click', leaveToList);
+  backListBtn.addEventListener('click', leaveToList);
   if (backZiBtn) backZiBtn.addEventListener('click', leaveDetail); // history.back() 回到 #/ziwu/經絡
   if (jumpPrev) jumpPrev.addEventListener('click', () => stepJump(-1));
   if (jumpNext) jumpNext.addEventListener('click', () => stepJump(1));
@@ -1993,7 +1997,7 @@ function mount(doc, win) {
     }
     if (e.key === 'ArrowRight') goTo(nextBtn.getAttribute('data-code'));
     else if (e.key === 'ArrowLeft') goTo(prevBtn.getAttribute('data-code'));
-    else if (e.key === 'Escape') leaveDetail();
+    else if (e.key === 'Escape' || e.key === 'Esc') { if (state.fromZiwu) leaveDetail(); else leaveToList(); } // 從十二時辰進來：Esc 等同 T 回十二時辰；從清單進來：回清單
     else if (e.key === '[' || e.key === ']') { e.preventDefault(); stepJump(e.key === ']' ? 1 : -1); }
     else if (e.key === 'v' || e.key === 'V') { e.preventDefault(); cycleDetailView(); }
     else if ((e.key === 'f' || e.key === 'F') && routeBtn && !routeBtn.hidden) { e.preventDefault(); routeBtn.click(); }
