@@ -98,9 +98,6 @@ public class Issue1570Test {
         GitService.Author n = new GitService.Author(null, null, GitService.Author.Source.NONE);
         assertFalse(n.complete());
         assertTrue(n.display(), n.display().contains("尚未設定"));
-        assertNull(AuthorDialog.validate("a", "a@b.c"));
-        assertEquals("請填名字", AuthorDialog.validate(" ", "a@b.c"));
-        assertEquals("email 格式不正確", AuthorDialog.validate("a", "abc"));
     }
 
     @Test

@@ -4,6 +4,11 @@ import com.example.ui.UiFonts;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JDialog;
+import javax.swing.KeyStroke;
+import javax.swing.SwingUtilities;
+import java.awt.FlowLayout;
+import java.awt.Window;
 import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -47,6 +52,48 @@ final class GitCleanupDialog {
 
     private GitCleanupDialog() {
     }
+
+    /** 簡單的 modal 對話框：回傳是否按下確定。只在使用者按鈕之後出現。 */
+    static boolean runDialog(Component parent, String title, JPanel body, JButton ok, JButton cancel) {
+        return runDialog(parent, title, body, ok, cancel, null);
+    }
+
+    /** initialFocus 不為 null 時，對話框一打開焦點就在它上面（這個對話框是使用者按鈕開的，不會憑空搶焦點）。 */
+    static boolean runDialog(Component parent, String title, JPanel body, JButton ok, JButton cancel,
+                             Component initialFocus) {
+        Window owner = parent == null ? null : SwingUtilities.getWindowAncestor(parent);
+        JDialog dialog = new JDialog(owner, title, java.awt.Dialog.ModalityType.APPLICATION_MODAL);
+        boolean[] accepted = {false};
+        ok.addActionListener(e -> {
+            accepted[0] = true;
+            dialog.dispose();
+        });
+        cancel.addActionListener(e -> dialog.dispose());
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        buttons.add(ok);
+        buttons.add(cancel);
+        JPanel content = new JPanel(new BorderLayout(0, 8));
+        content.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
+        content.add(body, BorderLayout.CENTER);
+        content.add(buttons, BorderLayout.SOUTH);
+        dialog.setContentPane(content);
+        dialog.getRootPane().setDefaultButton(ok);
+        dialog.getRootPane().registerKeyboardAction(e -> dialog.dispose(),
+                KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0), javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
+        if (initialFocus != null) {
+            dialog.addWindowListener(new java.awt.event.WindowAdapter() {
+                @Override
+                public void windowOpened(java.awt.event.WindowEvent e) {
+                    initialFocus.requestFocusInWindow();
+                }
+            });
+        }
+        dialog.pack();
+        dialog.setLocationRelativeTo(parent);
+        dialog.setVisible(true);
+        return accepted[0];
+    }
+
 
     /** 對話框內容；畫面、截圖與測試共用。 */
     static final class CleanupView {
@@ -104,7 +151,15 @@ final class GitCleanupDialog {
         CleanupView view = new CleanupView();
         JButton ok = new JButton(START_ACTION);
         JButton cancel = new JButton(CANCEL_ACTION);
-        boolean accepted = GitBranchPicker.runDialog(parent, TITLE, view.panel, ok, cancel, cancel);
+        boolean accepted = runDialog(parent, TITLE, view.panel, ok, cancel, cancel);
         return accepted ? view.request() : null;
+    }
+}
+
+/** 實際畫面用的確認：打開「清理瘦身」對話框。 */
+final class SwingCleanupAsker implements BranchSwitchAsker {
+    @Override
+    public CleanupRequest askCleanup(java.awt.Component parent) {
+        return GitCleanupDialog.show(parent);
     }
 }

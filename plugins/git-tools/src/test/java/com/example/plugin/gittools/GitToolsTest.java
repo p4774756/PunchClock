@@ -207,12 +207,12 @@ public class GitToolsTest {
         try {
             assertEquals(1, panel.projectCountForTest());
             long deadline = System.currentTimeMillis() + 15000;
-            while (panel.changeCountForTest() == 0 && System.currentTimeMillis() < deadline) {
+            while (!panel.pathLabelForTest().fullText().contains(dir.getFileName().toString()) && System.currentTimeMillis() < deadline) {
                 javax.swing.SwingUtilities.invokeAndWait(() -> { });
                 Thread.sleep(50);
             }
-            assertEquals(1, panel.changeCountForTest());
-            assertFalse(panel.branchTextForTest(), panel.branchTextForTest().contains("請先新增"));
+            assertTrue(panel.pathLabelForTest().fullText(), panel.pathLabelForTest().fullText().startsWith("目錄："));
+            assertEquals(2, panel.tabsForTest().getTabCount());
         } finally {
             panel.stop();
         }

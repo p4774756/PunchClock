@@ -129,8 +129,6 @@ public class Issue1916MergeTest {
         assertTrue(ms.inProgress);
         assertEquals("feature", ms.from);
         assertEquals(List.of("a.txt"), ms.conflicts);
-        assertTrue(GitPanel.branchSummary(svc.parsedStatus(d), null, ms).contains("合併中（合併 feature）"));
-        assertTrue(GitPanel.branchSummary(svc.parsedStatus(d), null, ms).contains("1 個衝突未解決"));
 
         // 衝突沒解決不能完成合併提交
         try {
