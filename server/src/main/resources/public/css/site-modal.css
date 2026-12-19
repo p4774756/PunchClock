@@ -172,13 +172,32 @@ body.site-modal-open {
   font-size: 15px;
 }
 
-/* 主控台面板尺寸：寬 1040px、高度隨內容、上限 760px（#1628） */
+/* 主控台面板尺寸：寬 1040px、上限 760px（#1628） */
 .site-modal .site-card.console-card {
   width: min(100%, 1040px);
   height: auto;
   max-height: min(100%, 760px);
   display: flex;
   flex-direction: column;
+}
+
+/* 登入後的主控台彈窗固定高度：切換分頁時外框、藍色標題列與下方紅色提示列都不會上下跳。
+   未登入的登入表單（.is-guest）維持原本的小視窗。 */
+.site-modal .site-card.console-card.is-authenticated {
+  height: min(100%, 760px);
+  overflow: hidden;
+}
+
+.site-modal .console-card.is-authenticated > .console-head {
+  flex: none;
+}
+
+.site-modal .console-card.is-authenticated > .console-sheet {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 @media (max-width: 720px) {
@@ -188,7 +207,8 @@ body.site-modal-open {
   }
 
   .site-modal .site-card,
-  .site-modal .site-card.console-card {
+  .site-modal .site-card.console-card,
+  .site-modal .site-card.console-card.is-authenticated {
     width: 100%;
     height: 100%;
     max-height: none;
