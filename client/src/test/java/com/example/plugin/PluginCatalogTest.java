@@ -130,6 +130,29 @@ public class PluginCatalogTest {
     }
 
     @Test
+    public void relistedDoomAndDosboxAreListedAsAvailableGames() throws Exception {
+        // 毀滅戰士（doom）與經典 DOS（dosbox）重新上架後，清單有、本機沒裝時要列成可下載的官方外掛
+        Path dir = tmp.getRoot().toPath().resolve("plugins");
+        PluginFolder folder = new PluginFolder(dir, s -> { });
+        String entry = "{\"id\":\"%1$s\",\"name\":\"%2$s\",\"version\":\"1.0.0\",\"minCoreVersion\":\"4.4.36\","
+                + "\"apiVersion\":5,\"category\":\"games\",\"file\":\"syshelper-plugin-%1$s-1.0.0.jar\","
+                + "\"url\":\"https://github.com/p4774756/PunchClock/releases/download/plugins/syshelper-plugin-%1$s-1.0.0.jar\","
+                + "\"sha256\":\"" + "c".repeat(64) + "\",\"size\":100}";
+        PluginsManifest manifest = PluginsManifest.parse("{\"schema\":1,\"plugins\":["
+                + String.format(entry, "doom", "毀滅戰士") + "," + String.format(entry, "dosbox", "經典 DOS") + "]}");
+        List<PluginCatalog.Row> rows = PluginCatalog.scan(new PluginCatalog.ScanInput(manifest, Map.of(),
+                folder.state(), Map.of()));
+        for (String id : List.of("doom", "dosbox")) {
+            assertFalse(id + " 不應再被當成已下架", PluginJarNames.RETIRED_OFFICIAL_IDS.contains(id));
+            PluginCatalog.Row row = rows.stream().filter(r -> id.equals(r.id)).findFirst().orElseThrow();
+            assertEquals(id, PluginCatalog.RowKind.OFFICIAL_AVAILABLE, row.kind);
+            assertTrue(id, row.official);
+            assertEquals(id, PluginCategory.GAMES, row.category);
+        }
+        assertTrue(PluginJarNames.RETIRED_OFFICIAL_IDS.containsAll(Set.of("gb", "gbc", "gzdoom", "diablo1")));
+    }
+
+    @Test
     public void installedOrRemovedOfficialPluginsAreNotListedAsAvailable() throws Exception {
         Path dir = tmp.getRoot().toPath().resolve("plugins");
         PluginFolder folder = new PluginFolder(dir, s -> { });

@@ -80,7 +80,7 @@ public final class PluginSettingsCoordinator {
     }
 
     /**
-     * #1695 清理已下架官方外掛的殘留紀錄（removedOfficial／known）：固定已下架的 id（gb、doom…），
+     * #1695 清理已下架官方外掛的殘留紀錄（removedOfficial／known）：固定已下架的 id（gb、gzdoom…），
      * 以及已知官方目錄（清單或內建種子）時不在目錄裡的「已移除」官方外掛。會寫磁碟，不要在 EDT 呼叫。
      */
     public Set<String> pruneRetiredOfficial() {
