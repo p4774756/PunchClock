@@ -1,7 +1,7 @@
 /* #1811 經絡穴位 PWA 的 Service Worker：第一次開啟後把頁面、程式、穴位資料與人體圖存起來，離線也能查。
  * 頁面與穴位資料走「先連網、失敗用快取」，其餘（帶版本的 CSS／JS、人體圖、圖示）走「先快取」。 */
 const VERSION = '{{SERVER_ASSET_QUERY}}';
-const CACHE = 'meridian-v36-' + VERSION;
+const CACHE = 'meridian-v37-' + VERSION;
 const JS_BASE = '{{SERVER_JS_BASE}}';
 const FIGURES = ['front', 'back', 'side', 'head-front', 'head-side', 'hand-palm', 'hand-back',
   'foot-inner', 'foot-top', 'foot-outer', 'foot-sole', 'low-back', 'head-back', 'elbow-front', 'elbow-back',

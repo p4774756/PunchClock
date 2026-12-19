@@ -1052,11 +1052,14 @@ export const ZIWU_MS_PER_MERIDIAN = 7000;
  * env = { now(), setInterval(fn, ms), clearInterval(id), onChange(state, kind) }，kind 為 'frame'（流光前進）或 'step'（換了時辰、播放狀態或速度）。
  * state = { index, progress（0–1，目前這條流到哪）, playing, speed }。播放時一條流完就自動銜接下一個時辰，十二條繞完再回到寅時（循環）。
  * stop() 一定會清掉計時器；離開子午流注或換頁時呼叫，不會殘留計時器。
+ * #2073 重播本經：replayCurrent() 只播目前這一條，從起點流到終點（progress = 1）就停在同一條、不接下一個時辰；
+ * 之後按 ▶ 走一圈會從這一條起點重新開始並照常往下銜接。走一圈／上一時辰／下一時辰／跳到某時辰都會清掉只播本經的狀態。
  */
 export function createZiwuPlayer(env, startIndex) {
   const st = { index: ziwuStep(startIndex || 0, 0), progress: 0, playing: false, speed: 1 };
   let timer = null;
   let last = 0;
+  let one = false; // #2073 重播本經：只播目前這一條，流完就停
   const emit = (kind) => { if (env.onChange) env.onChange(Object.assign({}, st), kind); };
   const clear = () => {
     if (timer !== null) { env.clearInterval(timer); timer = null; }
@@ -1066,6 +1069,14 @@ export function createZiwuPlayer(env, startIndex) {
     const dt = Math.max(0, Math.min(t - last, 500)); // 分頁被凍結後回來不要一次跳好幾條
     last = t;
     st.progress += dt * st.speed / ZIWU_MS_PER_MERIDIAN;
+    if (one && st.progress >= 1) { // #2073 本經流完：停在同一條的終點
+      st.progress = 1;
+      st.playing = false;
+      one = false;
+      clear();
+      emit('step');
+      return;
+    }
     let stepped = false;
     while (st.progress >= 1) {
       st.progress -= 1;
@@ -1079,6 +1090,8 @@ export function createZiwuPlayer(env, startIndex) {
     isTimerActive: () => timer !== null,
     play() {
       if (st.playing) return;
+      one = false;
+      if (st.progress >= 1) st.progress = 0; // #2073 重播本經停在終點後，走一圈從這一條起點重新開始
       st.playing = true;
       last = env.now();
       timer = env.setInterval(tick, 40);
@@ -1091,7 +1104,19 @@ export function createZiwuPlayer(env, startIndex) {
       emit('step');
     },
     toggle() { if (st.playing) api.pause(); else api.play(); },
-    goto(i) { st.index = ziwuStep(i, 0); st.progress = 0; if (st.playing) last = env.now(); emit('step'); },
+    /** #2073 重播本經：目前這一條從起點重流，流完停在同一條。播放中（走一圈或重播本經）按也一樣從頭重播本經。 */
+    replayCurrent() {
+      one = true;
+      st.progress = 0;
+      last = env.now();
+      if (!st.playing) {
+        st.playing = true;
+        timer = env.setInterval(tick, 40);
+      }
+      emit('step');
+    },
+    isReplayOne: () => one,
+    goto(i) { one = false; st.index = ziwuStep(i, 0); st.progress = 0; if (st.playing) last = env.now(); emit('step'); },
     next() { api.goto(st.index + 1); },
     prev() { api.goto(st.index - 1); },
     setSpeed(s) { st.speed = s === 2 ? 2 : 1; emit('step'); },
@@ -1807,6 +1832,8 @@ function mount(doc, win) {
       c.classList.toggle('is-now', i === z.nowIdx);
       c.setAttribute('aria-pressed', String(i === s.index));
     });
+    const rp = $('[data-z-replay]');
+    if (rp) rp.classList.toggle('is-on', !!s.playing && player.isReplayOne());
     const isNow = s.index === z.nowIdx;
     const tag = zField('nowtag');
     if (tag) tag.hidden = !isNow;
@@ -1872,7 +1899,7 @@ function mount(doc, win) {
 
   /** 每一格：光點位置、經過的穴位亮起與穴名標籤（閒置時只顯示整條細參考線與穴位點，開始播放才從起點流）。 */
   function zUpdateFrame(s) {
-    const active = s.playing || (s.progress > 0 && s.progress < 1);
+    const active = s.playing || s.progress > 0; // #2073 重播本經停在 progress = 1 時保留流完的畫面
     // #1858 光點走到哪一段，就切到有這一段穴位的視圖；閒置時顯示起點所在的視圖
     if (!z.manual && z.walk && z.walk.segs.length) {
       const k = active ? ziwuSegmentAt(z.walk, s.progress) : 0;
@@ -2014,7 +2041,10 @@ function mount(doc, win) {
 
   zGrid.addEventListener('click', (e) => {
     const c = e.target.closest('[data-zi]');
-    if (c) player.goto(Number(c.getAttribute('data-zi')));
+    if (!c) return;
+    const i = Number(c.getAttribute('data-zi'));
+    if (i === player.state().index) zReplayCurrent(); // #2073 再點一次目前的時辰：重播本經
+    else player.goto(i);
   });
   zViewsEl.addEventListener('click', (e) => {
     const v = e.target.closest('[data-view]');
@@ -2025,7 +2055,15 @@ function mount(doc, win) {
     zRenderViews();
     zShowView(z.manual);
   });
+  /** #2073 重播本經：回到這一條起點的視圖，自動換視圖重新開始。 */
+  function zReplayCurrent() {
+    z.manual = null;
+    player.replayCurrent();
+    if (z.walk && z.walk.segs.length && (z.seg !== 0 || z.view !== z.walk.segs[0].view)) zSwitchSeg(0); // 手動選過別的視圖時也回到起點視圖
+  }
   zPlayBtn.addEventListener('click', () => player.toggle());
+  const zReplayBtn = $('[data-z-replay]');
+  if (zReplayBtn) zReplayBtn.addEventListener('click', zReplayCurrent);
   $('[data-z-prev]').addEventListener('click', () => player.prev());
   $('[data-z-next]').addEventListener('click', () => player.next());
   $('[data-z-now]').addEventListener('click', () => { zRefreshNow(); player.goto(z.nowIdx); });
@@ -2473,6 +2511,7 @@ function mount(doc, win) {
         zOpenMeridian();
         return;
       }
+      if (e.key === 'r' || e.key === 'R') { e.preventDefault(); zReplayCurrent(); return; } // #2073 [R] 重播本經
       if (e.key === 'ArrowRight') player.next();
       else if (e.key === 'ArrowLeft') player.prev();
       else if (e.key === 'Escape') leaveDetail();

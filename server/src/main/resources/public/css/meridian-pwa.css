@@ -422,6 +422,9 @@ button { font: inherit; }
 .mer-z-ctl { grid-area: ctl; display: grid; gap: 0.3rem; }
 .mer-z-row { display: grid; grid-template-columns: 1fr 1.15fr 1fr; gap: 0.35rem; }
 .mer-z-row2 { grid-template-columns: 1fr 1fr 1.6fr; }
+.mer-z-row3 { grid-template-columns: 1fr; } /* #2073 重播本經：獨佔一列，桌機與手機都不會擠 */
+.mer-z-replay { border-color: var(--m-green); color: var(--m-green); }
+.mer-z-replay.is-on { background: var(--m-green); border-color: var(--m-green); color: #000; }
 .mer-z-btn {
   min-height: 40px; min-width: 0; padding: 0 0.3rem; border: 1px solid var(--m-cyan); background: #000; color: var(--m-white);
   font-weight: 700; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
