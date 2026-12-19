@@ -62,13 +62,6 @@
             <version>${project.version}</version>
             <scope>provided</scope>
         </dependency>
-        <!-- 經典 DOS 為選裝外掛，只讓 reactor 建好，不當預設種子。 -->
-        <dependency>
-            <groupId>com.example</groupId>
-            <artifactId>syshelper-plugin-dosbox</artifactId>
-            <version>${project.version}</version>
-            <scope>provided</scope>
-        </dependency>
     </dependencies>
 
     <build>

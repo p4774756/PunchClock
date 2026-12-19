@@ -34,9 +34,9 @@ public final class PluginJarNames {
 
     /**
      * #1695 已從官方目錄徹底下架的外掛 id（例如 GB 模擬器、GZDoom、暗黑破壞神）：殘留的移除紀錄不再顯示，並自動清理。
-     * 經典 DOS（dosbox）已重新上架為選用外掛，不在此名單；獨立的毀滅戰士（doom）再次移除，回到此名單。
+     * 獨立的毀滅戰士（doom）已移除，回到此名單；經典 DOS（dosbox）亦已移除，一併列入此名單。
      */
-    public static final Set<String> RETIRED_OFFICIAL_IDS = Set.of("gb", "gbc", "doom", "gzdoom", "diablo1");
+    public static final Set<String> RETIRED_OFFICIAL_IDS = Set.of("gb", "gbc", "doom", "dosbox", "gzdoom", "diablo1");
 
     static {
         Map<String, String> legacy = new LinkedHashMap<>();

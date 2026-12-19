@@ -26,7 +26,6 @@
         <module>git-tools</module>
         <module>schedule</module>
         <module>peer-transfer</module>
-        <module>dosbox</module>
     </modules>
 
     <properties>
