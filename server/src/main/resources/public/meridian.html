@@ -28,7 +28,6 @@
     <main class="mer-main">
       <div class="mer-mode" role="tablist" aria-label="篩選方式">
         <button type="button" role="tab" class="mer-mode-btn is-on" data-mer-mode="points" aria-selected="true">穴位</button>
-        <button type="button" role="tab" class="mer-mode-btn" data-mer-ziwu-open aria-selected="false" title="十二時辰、十二經脈氣血循行，在全身圖上走一圈">子午流注</button>
         <button type="button" role="tab" class="mer-mode-btn" data-mer-rules-open aria-selected="false" title="十二經絡的名稱規則、表裡配對、走向口訣與手指量寸法">經絡規則</button>
         <button type="button" role="tab" class="mer-mode-btn" data-mer-nerves-open aria-selected="false" title="常見神經的走向、常見狀況與對應穴位速查">神經</button>
       </div>
@@ -57,7 +56,6 @@
         <div class="mer-detail-bar">
           <div class="mer-bar-back">
             <button type="button" class="mer-back" data-mer-back>◀ 回清單</button>
-            <button type="button" class="mer-back" data-mer-back-ziwu hidden>◀ 回十二時辰</button>
           </div>
           <div class="mer-jump-group">
             <button type="button" class="mer-jump-step" data-mer-jump-prev aria-label="上一條經絡">◀ 上一經</button>
@@ -88,41 +86,6 @@
             <h2 class="mer-sib-title" data-mer-sib-title></h2>
             <div class="mer-sib-list" data-mer-sib-list></div>
           </section>
-        </div>
-      </section>
-
-      <section class="mer-ziwu-view" data-mer-ziwu-view hidden>
-        <div class="mer-z-body">
-          <article class="mer-z-card" aria-live="polite">
-            <p class="mer-z-l1"><span class="mer-z-time" data-z="time"></span><span class="mer-z-nowtag" data-z="nowtag" hidden>● 現在</span></p>
-            <p class="mer-z-l2"><span class="mer-z-name" data-z="name"></span><span class="mer-z-code" data-z="code"></span><span class="mer-z-dir" data-z="dir"></span></p>
-            <p class="mer-z-l3"><span class="mer-z-next" data-z="next"></span><button type="button" class="mer-z-go" data-z-go>看此經穴位</button></p>
-          </article>
-          <div class="mer-z-figcol">
-            <div class="mer-fig-bar"><div class="mer-views" data-z-views role="tablist" aria-label="全身圖視角"></div></div>
-            <div class="mer-stage" data-z-stage>
-              <div class="mer-fig" data-z-fig>
-                <img data-z-img alt="" decoding="async" draggable="false">
-                <svg class="mer-svg" data-z-svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="目前時辰的經絡循行流光"></svg>
-              </div>
-            </div>
-          </div>
-          <div class="mer-z-ctl">
-            <div class="mer-z-row">
-              <button type="button" class="mer-z-btn" data-z-prev>◀ 上一時辰</button>
-              <button type="button" class="mer-z-btn mer-z-play" data-z-play aria-pressed="false">▶ 走一圈</button>
-              <button type="button" class="mer-z-btn" data-z-next>下一時辰 ▶</button>
-            </div>
-            <div class="mer-z-row mer-z-row2">
-              <button type="button" class="mer-z-btn" data-z-speed="1" aria-pressed="true">1×</button>
-              <button type="button" class="mer-z-btn" data-z-speed="2" aria-pressed="false">2×</button>
-              <button type="button" class="mer-z-btn" data-z-now>回到現在</button>
-            </div>
-            <div class="mer-z-row mer-z-row3">
-              <button type="button" class="mer-z-btn mer-z-replay" data-z-replay title="從起點重播目前這一條經絡，流完停在這一條（快捷鍵 R）">↻ 重播本經</button>
-            </div>
-          </div>
-          <div class="mer-z-grid" data-z-grid role="group" aria-label="十二時辰"></div>
         </div>
       </section>
 
@@ -196,7 +159,7 @@
               <li><span class="mer-r-dk">足三陽</span><span class="mer-dir-tag">頭走足</span></li>
               <li><span class="mer-r-dk">足三陰</span><span class="mer-dir-tag">足走胸</span></li>
             </ul>
-            <p class="mer-r-hint">穴位詳情與子午流注卡片上經絡名旁的「X走Y」標籤，就是這條口訣。</p>
+            <p class="mer-r-hint">穴位詳情經絡名旁的「X走Y」標籤，就是這條口訣。</p>
           </article>
 
           <article class="mer-r-sec">
@@ -312,12 +275,11 @@
     <footer class="mer-foot">
       <span class="mer-offline" data-mer-offline></span>
       <button type="button" class="mer-install" data-mer-install hidden>[加到主畫面]</button>
-      <span class="mer-keys" data-mer-keys aria-hidden="true"><b>[↑↓]</b> 選穴 <b>[→/Enter]</b> 檢視 <b>[1-4]</b> 分頁 <b>[[/]]</b> 分類 <b>[M]</b> 依經絡／部位 <b>[/]</b> 搜尋 <b>[←]</b> 回首頁</span>
+      <span class="mer-keys" data-mer-keys aria-hidden="true"><b>[↑↓]</b> 選穴 <b>[→/Enter]</b> 檢視 <b>[1-3]</b> 分頁 <b>[[/]]</b> 分類 <b>[M]</b> 依經絡／部位 <b>[/]</b> 搜尋 <b>[←]</b> 回首頁</span>
       <span class="mer-keys" data-mer-keys-search aria-hidden="true"><b>[Enter / Esc]</b> 離開搜尋</span>
-      <span class="mer-keys" data-mer-keys-detail aria-hidden="true"><b>[← / →]</b> 上／下一個穴位 <b>[[ / ]]</b> 上一經／下一經 <b>[V]</b> 切換視角 <b>[F]</b> 經絡流光 <span data-mer-keys-esc-list><b>[Esc]</b> 回清單</span><span data-mer-keys-back-ziwu hidden><b>[Esc / T]</b> 回十二時辰</span></span>
-      <span class="mer-keys" data-mer-keys-ziwu aria-hidden="true"><b>[← / →]</b> 切換時辰 <b>[Space]</b> 走一圈／暫停 <b>[R]</b> 重播本經 <b>[Enter]</b> 看此經穴位 <b>[1-4]</b> 分頁 <b>[Esc]</b> 回清單</span>
-      <span class="mer-keys" data-mer-keys-nerves aria-hidden="true"><b>[↑↓ / PgUp PgDn]</b> 捲動 <b>[Home / End]</b> 最上／最下 <b>[1-4]</b> 分頁 <b>[← / Esc]</b> 回首頁</span>
-      <span class="mer-keys" data-mer-keys-rules aria-hidden="true"><b>[↑↓ / PgUp PgDn]</b> 捲動 <b>[Home / End]</b> 最上／最下 <b>[1-4]</b> 分頁 <b>[← / Esc]</b> 回首頁</span>
+      <span class="mer-keys" data-mer-keys-detail aria-hidden="true"><b>[← / →]</b> 上／下一個穴位 <b>[[ / ]]</b> 上一經／下一經 <b>[V]</b> 切換視角 <b>[F]</b> 經絡流光 <b>[Esc]</b> 回清單</span>
+      <span class="mer-keys" data-mer-keys-nerves aria-hidden="true"><b>[↑↓ / PgUp PgDn]</b> 捲動 <b>[Home / End]</b> 最上／最下 <b>[1-3]</b> 分頁 <b>[← / Esc]</b> 回首頁</span>
+      <span class="mer-keys" data-mer-keys-rules aria-hidden="true"><b>[↑↓ / PgUp PgDn]</b> 捲動 <b>[Home / End]</b> 最上／最下 <b>[1-3]</b> 分頁 <b>[← / Esc]</b> 回首頁</span>
       <span class="mer-note">僅供學習參考，身體不適請就醫</span>
     </footer>
   </div>
