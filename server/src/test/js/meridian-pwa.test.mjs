@@ -1806,3 +1806,82 @@ test('神經速查：路由處理 #/nerves，點穴位按鈕進詳情並可用�
   assert.match(js, /closest\('\[data-nerve-point\]'\)/);
   assert.match(js, /if \(state\.fromList && win\.history\.length > 1\) \{\s*win\.history\.back\(\);/);
 });
+
+test('神經走向圖：11 條神經都有走向圖定義，視角存在、路徑座標在 0..1，且該視角至少標出 2 個以上對應穴位', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  const nerves = mod.NERVE_GROUPS.flatMap((g) => g.nerves);
+  assert.equal(nerves.length, 11);
+  const views = new Set(data.views.map((v) => v.id));
+  const inUnit = (v) => typeof v === 'number' && v >= 0 && v <= 1;
+  for (const n of nerves) {
+    const dg = mod.NERVE_DIAGRAMS[n.name];
+    assert.ok(dg, n.name + ' 缺少走向圖');
+    assert.ok(views.has(dg.view), n.name + ' 視角不存在 ' + dg.view);
+    assert.ok(Array.isArray(dg.paths) && dg.paths.length >= 1, n.name + ' 沒有神經路徑');
+    for (const path of dg.paths) {
+      assert.ok(path.length >= 2, n.name + ' 路徑點太少');
+      for (const [x, y] of path) assert.ok(inUnit(x) && inUnit(y), n.name + ' 路徑座標超出 0..1');
+    }
+    if (dg.crop) {
+      const [x0, y0, x1, y1] = dg.crop;
+      assert.ok([x0, y0, x1, y1].every(inUnit) && x0 < x1 && y0 < y1, n.name + ' 裁切範圍不合法');
+      for (const path of dg.paths) for (const [x, y] of path) {
+        assert.ok(x >= x0 && x <= x1 && y >= y0 && y <= y1, n.name + ' 路徑超出裁切範圍');
+      }
+    }
+    const marks = mod.nerveDiagramMarks(data, n, dg);
+    const codes = new Set(marks.map((m) => m.code));
+    assert.ok(codes.size >= 2, n.name + ' 在 ' + dg.view + ' 只標到 ' + codes.size + ' 個對應穴位');
+    for (const m of marks) {
+      assert.ok(n.pts.includes(m.code));
+      if (dg.crop) assert.ok(m.x >= dg.crop[0] && m.x <= dg.crop[2] && m.y >= dg.crop[1] && m.y <= dg.crop[3], n.name + ' 穴位 ' + m.code + ' 超出裁切範圍');
+    }
+  }
+  assert.equal(Object.keys(mod.NERVE_DIAGRAMS).length, 11);
+  // 尺神經在任何單一視角最多只有 2 個對應穴位；其餘至少 3 個
+  for (const n of nerves) {
+    const codes = new Set(mod.nerveDiagramMarks(data, n, mod.NERVE_DIAGRAMS[n.name]).map((m) => m.code));
+    if (n.name !== '尺神經') assert.ok(codes.size >= 3, n.name + ' 對應穴位少於 3 個');
+  }
+});
+
+test('神經走向圖：預設收合（aria-expanded=false、圖區 hidden 且不載入圖片），按鈕文字為「▶ 看走向圖」', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  const html = mod.nervesHtml(data);
+  const toggles = [...html.matchAll(/<button type="button" class="[^"]*mer-n-diag-toggle" data-nerve-diagram="([^"]+)" aria-expanded="false">([^<]+)<\/button>/g)];
+  assert.equal(toggles.length, 11);
+  for (const t of toggles) assert.equal(t[2], '▶ 看走向圖');
+  assert.equal([...html.matchAll(/<div class="mer-n-diag-box" data-nerve-diagram-box hidden><\/div>/g)].length, 11);
+  assert.doesNotMatch(html, /<img/);
+  assert.equal(mod.nerveDiagramHtml('不存在的神經'), '');
+  assert.equal(mod.NERVE_DIAGRAM_CLOSE_LABEL, '▼ 收起圖');
+  const js = read('js/meridian-pwa.js');
+  assert.match(js, /function toggleNerveDiagram\(btn\)[\s\S]*?aria-expanded[\s\S]*?box\.hidden = !open;/);
+  assert.match(js, /closest\('\[data-nerve-diagram\]'\)/);
+  assert.match(js, /class="mer-n-mark" data-nerve-point=/);
+  const css = read('css/meridian-pwa.css');
+  assert.match(css, /\.mer-n-diag-box\[hidden\] \{ display: none; \}/);
+  assert.doesNotMatch(html, /打卡/);
+});
+
+test('神經走向圖：穴名標籤避讓後彼此不重疊，也不超出圖框', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  const marks = [
+    { code: 'GB20', name: '風池', x: 120, y: 200 }, { code: 'GB20', name: '風池', x: 200, y: 200 },
+    { code: 'BL10', name: '天柱', x: 140, y: 214 }, { code: 'BL10', name: '天柱', x: 180, y: 214 },
+    { code: 'GV20', name: '百會', x: 160, y: 40 },
+  ];
+  const W = 320; const H = 300; const fs = 14;
+  const L = mod.placeNerveLabels(marks, W, H, fs);
+  const rects = marks.map((m, i) => {
+    const w = m.name.length * fs * 1.02; const l = L[i];
+    const x0 = l.anchor === 'start' ? l.lx : l.anchor === 'end' ? l.lx - w : l.lx - w / 2;
+    return { x0, x1: x0 + w, y0: l.ly - fs * 0.85, y1: l.ly + fs * 0.25 };
+  });
+  for (const r of rects) assert.ok(r.x0 >= 0 && r.x1 <= W && r.y0 >= 0 && r.y1 <= H, JSON.stringify(r));
+  for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
+    const a = rects[i]; const b = rects[j];
+    const hit = a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+    assert.ok(!hit, '標籤重疊 ' + marks[i].name + '/' + marks[j].name);
+  }
+});

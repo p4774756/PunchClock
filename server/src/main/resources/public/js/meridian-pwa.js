@@ -629,6 +629,96 @@ export const NERVE_GROUPS = [
   ] },
 ];
 
+/**
+ * 神經走向示意圖：每條神經選一張站內人體圖（view），paths 是神經主幹與分支的轉折點（圖片寬高比例 0..1），
+ * crop 是圖上要顯示的範圍 [x0, y0, x1, y1]（省略＝整張圖）。對應穴位直接取該神經 pts 在這個視角上的座標。
+ */
+export const NERVE_DIAGRAMS = {"迷走神經":{"view":"front","crop":[0.25,0.03,0.78,0.8],"paths":[[[0.432,0.104],[0.462,0.15],[0.47,0.172],[0.484,0.196],[0.505,0.222],[0.515,0.25],[0.505,0.285],[0.5,0.32],[0.498,0.355]],[[0.432,0.104],[0.424,0.094]],[[0.515,0.25],[0.535,0.262],[0.552,0.278]],[[0.515,0.25],[0.49,0.262],[0.47,0.272]],[[0.5,0.32],[0.47,0.34],[0.452,0.362]],[[0.498,0.355],[0.52,0.378],[0.54,0.4]],[[0.498,0.355],[0.482,0.385],[0.47,0.415]]]},"自律神經":{"view":"front","crop":[0.18,0.02,0.82,0.97],"paths":[[[0.5,0.075],[0.5,0.15],[0.502,0.19],[0.502,0.26],[0.5,0.335],[0.5,0.42],[0.5,0.47]],[[0.502,0.215],[0.44,0.225],[0.4,0.24]],[[0.502,0.215],[0.565,0.225],[0.605,0.24]],[[0.502,0.235],[0.47,0.25],[0.445,0.265]],[[0.502,0.235],[0.535,0.25],[0.56,0.265]],[[0.502,0.225],[0.42,0.222],[0.36,0.27],[0.325,0.355],[0.3,0.44],[0.29,0.49],[0.285,0.53]],[[0.502,0.225],[0.585,0.222],[0.645,0.27],[0.678,0.355],[0.7,0.44],[0.712,0.49],[0.715,0.53]],[[0.5,0.33],[0.475,0.35],[0.46,0.372]],[[0.5,0.33],[0.525,0.35],[0.54,0.372]],[[0.5,0.47],[0.455,0.52],[0.435,0.62],[0.415,0.72],[0.42,0.82],[0.435,0.89],[0.45,0.925]],[[0.5,0.47],[0.545,0.52],[0.565,0.62],[0.585,0.72],[0.58,0.82],[0.565,0.89],[0.55,0.925]]]},"三叉神經":{"view":"head-side","paths":[[[0.505,0.34],[0.575,0.3],[0.657,0.286],[0.72,0.25],[0.76,0.215]],[[0.505,0.34],[0.61,0.355],[0.7,0.38],[0.78,0.4],[0.83,0.405]],[[0.505,0.34],[0.52,0.385],[0.544,0.408],[0.62,0.44],[0.7,0.44]]]},"顏面神經":{"view":"head-front","paths":[[[0.715,0.405],[0.69,0.44],[0.66,0.45]],[[0.66,0.45],[0.64,0.38],[0.598,0.316],[0.56,0.27]],[[0.66,0.45],[0.66,0.405],[0.64,0.395]],[[0.66,0.45],[0.62,0.47],[0.56,0.491]],[[0.66,0.45],[0.648,0.543],[0.593,0.553]],[[0.66,0.45],[0.64,0.58],[0.58,0.61]],[[0.285,0.405],[0.31,0.44],[0.34,0.45]],[[0.34,0.45],[0.36,0.38],[0.404,0.316],[0.44,0.27]],[[0.34,0.45],[0.34,0.405],[0.36,0.395]],[[0.34,0.45],[0.38,0.47],[0.447,0.491]],[[0.34,0.45],[0.361,0.545],[0.417,0.553]],[[0.34,0.45],[0.36,0.58],[0.42,0.61]]]},"枕大神經":{"view":"back","crop":[0.28,0.0,0.72,0.24],"paths":[[[0.535,0.15],[0.536,0.138],[0.54,0.11],[0.53,0.075],[0.512,0.045],[0.502,0.039]],[[0.466,0.15],[0.466,0.138],[0.462,0.11],[0.472,0.075],[0.49,0.045],[0.502,0.039]],[[0.536,0.138],[0.557,0.123],[0.565,0.095]]]},"正中神經":{"view":"front","crop":[0.55,0.18,0.86,0.62],"paths":[[[0.615,0.225],[0.65,0.29],[0.686,0.357],[0.698,0.415],[0.704,0.471],[0.725,0.49],[0.706,0.498]],[[0.706,0.498],[0.735,0.52],[0.748,0.535]],[[0.706,0.498],[0.725,0.535],[0.73,0.558]],[[0.706,0.498],[0.712,0.54],[0.712,0.562]]]},"尺神經":{"view":"back","crop":[0.56,0.18,0.82,0.61],"paths":[[[0.64,0.225],[0.655,0.29],[0.674,0.355],[0.69,0.415],[0.699,0.477],[0.705,0.52]],[[0.705,0.52],[0.7,0.545],[0.698,0.56]],[[0.705,0.52],[0.712,0.545],[0.715,0.555]]]},"橈神經":{"view":"back","crop":[0.56,0.18,0.84,0.61],"paths":[[[0.65,0.215],[0.67,0.28],[0.675,0.354],[0.697,0.376],[0.705,0.42],[0.709,0.466],[0.727,0.494],[0.735,0.53]],[[0.735,0.53],[0.745,0.55]],[[0.735,0.53],[0.73,0.552]]]},"肋間神經":{"view":"front","crop":[0.33,0.17,0.67,0.4],"paths":[[[0.505,0.222],[0.44,0.226],[0.405,0.24]],[[0.505,0.222],[0.565,0.226],[0.6,0.24]],[[0.503,0.24],[0.44,0.25],[0.4,0.262]],[[0.503,0.24],[0.565,0.25],[0.605,0.262]],[[0.502,0.26],[0.44,0.272],[0.398,0.284]],[[0.502,0.26],[0.562,0.272],[0.604,0.284]],[[0.502,0.282],[0.447,0.296],[0.4,0.306]],[[0.502,0.282],[0.555,0.296],[0.602,0.306]],[[0.501,0.305],[0.447,0.318],[0.405,0.326]],[[0.501,0.305],[0.555,0.318],[0.597,0.326]]]},"坐骨神經":{"view":"back","crop":[0.36,0.34,0.7,0.95],"paths":[[[0.535,0.42],[0.555,0.46],[0.59,0.49],[0.6,0.515],[0.589,0.544],[0.588,0.6],[0.576,0.677],[0.585,0.7]],[[0.585,0.7],[0.61,0.74],[0.612,0.8],[0.605,0.85],[0.6,0.895]],[[0.585,0.7],[0.579,0.78],[0.585,0.84],[0.59,0.89]]]},"腓總神經／脛神經":{"view":"front","crop":[0.34,0.64,0.68,0.98],"paths":[[[0.614,0.69],[0.616,0.722],[0.604,0.77],[0.604,0.815],[0.598,0.856],[0.592,0.905],[0.578,0.93]],[[0.58,0.69],[0.576,0.76],[0.57,0.82],[0.564,0.846],[0.566,0.89],[0.58,0.935]]]}};
+
+/** 走向圖預設收合時按鈕上的字；展開後改成「▼ 收起圖」。 */
+export const NERVE_DIAGRAM_OPEN_LABEL = '▶ 看走向圖';
+export const NERVE_DIAGRAM_CLOSE_LABEL = '▼ 收起圖';
+
+/** 神經卡走向圖區塊：預設收合（aria-expanded=false、圖區 hidden 且空白，展開時才載入人體圖與畫 SVG）。沒有定義走向圖的神經不輸出。 */
+export function nerveDiagramHtml(name, diagrams) {
+  const dg = (diagrams || NERVE_DIAGRAMS)[name];
+  if (!dg) return '';
+  return '<div class="mer-n-diag"><button type="button" class="mer-anat-toggle mer-n-diag-toggle" data-nerve-diagram="' + esc(name)
+    + '" aria-expanded="false">' + NERVE_DIAGRAM_OPEN_LABEL + '</button>'
+    + '<div class="mer-n-diag-box" data-nerve-diagram-box hidden></div></div>';
+}
+
+/** 這條神經的對應穴位中，在走向圖視角上看得到的穴位點（雙側穴位左右各一個點）。 */
+export function nerveDiagramMarks(data, nerve, diagram) {
+  const byCode = new Map(((data && data.points) || []).map((p) => [p.code, p]));
+  const out = [];
+  for (const code of (nerve && nerve.pts) || []) {
+    const p = byCode.get(code);
+    if (!p) continue;
+    const c = diagram.crop;
+    for (const m of p.marks || []) {
+      if (m.view !== diagram.view) continue;
+      if (c && (m.x < c[0] || m.x > c[2] || m.y < c[1] || m.y > c[3])) continue; // 裁掉的另一側不標
+      out.push({ code, name: p.name, x: m.x, y: m.y });
+    }
+  }
+  return out;
+}
+
+/**
+ * 穴位名稱標籤的簡易避讓：每個標籤依序試「右側、左側、右上、左上、右下、左下、上方、下方」等位置，
+ * 挑第一個不壓到已放好的標籤、其他穴位點、且不超出圖框的位置；都壓到時選重疊最少的。
+ * marks 的 x、y 與回傳的 lx、ly（文字基準線）都是螢幕像素；回傳另含 anchor。
+ */
+export function placeNerveLabels(marks, W, H, fontPx) {
+  const fs = fontPx;
+  const gap = fs * 0.65;
+  const placed = [];
+  const out = [];
+  const order = marks.map((m, i) => i).sort((a, b) => marks[a].y - marks[b].y || marks[a].x - marks[b].x);
+  const rectOf = (lx, ly, anchor, w) => {
+    const x0 = anchor === 'start' ? lx : anchor === 'end' ? lx - w : lx - w / 2;
+    return { x0, x1: x0 + w, y0: ly - fs * 0.85, y1: ly + fs * 0.25 };
+  };
+  const overlap = (a, b) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+  for (const i of order) {
+    const m = marks[i];
+    const w = String(m.name).length * fs * 1.02;
+    const cands = [
+      [m.x + gap, m.y + fs * 0.35, 'start'],
+      [m.x - gap, m.y + fs * 0.35, 'end'],
+      [m.x + gap, m.y - fs * 0.55, 'start'],
+      [m.x - gap, m.y - fs * 0.55, 'end'],
+      [m.x + gap, m.y + fs * 1.3, 'start'],
+      [m.x - gap, m.y + fs * 1.3, 'end'],
+      [m.x, m.y - gap - fs * 0.25, 'middle'],
+      [m.x, m.y + gap + fs * 0.95, 'middle'],
+      [m.x, m.y - gap - fs * 1.4, 'middle'],
+      [m.x, m.y + gap + fs * 2.1, 'middle'],
+    ];
+    // 靠圖框左半邊的點優先把字放左邊、右半邊優先放右邊，字比較不會擠在身體中間
+    const leftFirst = m.x < W / 2;
+    const ordered = leftFirst ? [cands[1], cands[0], cands[3], cands[2], cands[5], cands[4]].concat(cands.slice(6)) : cands;
+    let best = null;
+    for (const c of ordered) {
+      const r = rectOf(c[0], c[1], c[2], w);
+      let pen = 0;
+      if (r.x0 < 1 || r.x1 > W - 1 || r.y0 < 1 || r.y1 > H - 1) pen += 1e6;
+      for (const q of placed) pen += overlap(r, q) * 10;
+      for (let j = 0; j < marks.length; j++) {
+        const o = marks[j];
+        const dr = { x0: o.x - fs * 0.45, x1: o.x + fs * 0.45, y0: o.y - fs * 0.45, y1: o.y + fs * 0.45 };
+        pen += overlap(r, dr) * 10;
+      }
+      if (!best || pen < best.pen) best = { pen, c, r };
+      if (pen === 0) break;
+    }
+    placed.push(best.r);
+    out[i] = { lx: best.c[0], ly: best.c[1], anchor: best.c[2] };
+  }
+  return out;
+}
+
 /** 神經速查頁的 HTML：每張神經卡列出走向、常見狀況，對應穴位做成可點的按鈕（data-nerve-point＝穴位代碼）。 */
 export function nervesHtml(data, groups) {
   const byCode = new Map(((data && data.points) || []).map((p) => [p.code, p]));
@@ -647,7 +737,8 @@ export function nervesHtml(data, groups) {
         + (n.sub ? '<small>' + esc(n.sub) + '</small>' : '') + '</h3>'
         + '<dl class="mer-n-dl"><dt>走向</dt><dd>' + esc(n.path) + '</dd>'
         + '<dt>常見狀況</dt><dd>' + esc(n.sym) + '</dd>'
-        + '<dt>對應穴位</dt><dd class="mer-n-pts">' + chips + '</dd></dl></article>';
+        + '<dt>對應穴位</dt><dd class="mer-n-pts">' + chips + '</dd></dl>'
+        + nerveDiagramHtml(n.name) + '</article>';
     }
   }
   return out;
@@ -1955,6 +2046,97 @@ function mount(doc, win) {
     nView.hidden = true;
   }
 
+  /* ── 神經走向示意圖 ── */
+  const nerveByName = new Map(NERVE_GROUPS.flatMap((g) => g.nerves).map((n) => [n.name, n]));
+
+  function nerveViewInfo(viewId) {
+    return ((state.data && state.data.views) || []).find((v) => v.id === viewId) || null;
+  }
+
+  /** 展開時才建立：裁切框＋人體圖＋SVG（神經線與可點的穴位點、穴名）。 */
+  function buildNerveDiagram(box, name) {
+    const dg = NERVE_DIAGRAMS[name];
+    const nerve = nerveByName.get(name);
+    const view = dg && nerveViewInfo(dg.view);
+    if (!dg || !nerve || !view) return;
+    const crop = dg.crop || [0, 0, 1, 1];
+    const cw = crop[2] - crop[0];
+    const ch = crop[3] - crop[1];
+    box.innerHTML = '<figure class="mer-n-fig" style="aspect-ratio:' + cw.toFixed(4) + ' / ' + ch.toFixed(4) + '">'
+      + '<img alt="' + esc(name + '走向示意圖（' + view.name + '）') + '" decoding="async" src="' + FIGURE_BASE + esc(view.file) + '"'
+      + ' style="width:' + (100 / cw).toFixed(3) + '%;left:' + (-crop[0] / cw * 100).toFixed(3) + '%;top:' + (-crop[1] / ch * 100).toFixed(3) + '%">'
+      + '<svg class="mer-n-svg" role="group" aria-label="' + esc(name + '走向與對應穴位') + '"></svg></figure>'
+      + '<p class="mer-n-diag-cap">' + esc(view.name) + '｜發光線＝神經走向，圓點＝對應穴位（點穴位可看位置圖）</p>';
+    const fig = box.querySelector('.mer-n-fig');
+    const img = fig.querySelector('img');
+    fig.dataset.cropAspect = String(cw / ch);
+    const draw = () => drawNerveDiagram(fig, name);
+    if (img.complete && img.naturalWidth) draw();
+    img.addEventListener('load', draw);
+    if (typeof win.ResizeObserver === 'function') new win.ResizeObserver(draw).observe(fig);
+  }
+
+  function drawNerveDiagram(fig, name) {
+    const dg = NERVE_DIAGRAMS[name];
+    const nerve = nerveByName.get(name);
+    const img = fig.querySelector('img');
+    const svg = fig.querySelector('svg');
+    const W = img.naturalWidth;
+    const H = img.naturalHeight;
+    const shownW = fig.clientWidth;
+    if (!dg || !nerve || !W || !H || !shownW) return;
+    const crop = dg.crop || [0, 0, 1, 1];
+    const cw = crop[2] - crop[0];
+    const ch = crop[3] - crop[1];
+    fig.style.aspectRatio = (cw * W) + ' / ' + (ch * H);
+    const u = (cw * W) / shownW; // 1 螢幕像素 = u 個圖座標
+    svg.setAttribute('viewBox', [crop[0] * W, crop[1] * H, cw * W, ch * H].map((v) => v.toFixed(1)).join(' '));
+    const gid = 'mer-n-glow-' + dg.view;
+    let out = '<defs><filter id="' + gid + '" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="' + (2.2 * u).toFixed(2) + '"/></filter></defs>';
+    for (const path of dg.paths) {
+    const d = smoothPath(path.map((c) => ({ x: c[0] * W, y: c[1] * H })), 1);
+      out += '<path class="mer-n-nerve-glow" d="' + d + '" filter="url(#' + gid + ')" style="stroke-width:' + (6 * u).toFixed(2) + '"/>'
+        + '<path class="mer-n-nerve-bg" d="' + d + '" style="stroke-width:' + (4.2 * u).toFixed(2) + '"/>'
+        + '<path class="mer-n-nerve" d="' + d + '" style="stroke-width:' + (2 * u).toFixed(2) + '"/>';
+    }
+    const marks = nerveDiagramMarks(state.data, nerve, dg);
+    // 標籤避讓在「裁切框的螢幕像素」座標上計算
+    const scr = marks.map((m) => ({ code: m.code, name: m.name, x: (m.x - crop[0]) / cw * shownW, y: (m.y - crop[1]) / ch * (shownW * ch * H / (cw * W)) }));
+    const shownH = shownW * (ch * H) / (cw * W);
+    const fs = Math.max(12, Math.min(15, shownW / 24));
+    const labels = placeNerveLabels(scr, shownW, shownH, fs);
+    marks.forEach((m, i) => {
+      const cx = m.x * W;
+      const cy = m.y * H;
+      const L = labels[i];
+      const lx = crop[0] * W + L.lx * u;
+      const ly = crop[1] * H + L.ly * u;
+      out += '<g class="mer-n-mark" data-nerve-point="' + esc(m.code) + '" role="button" tabindex="0" aria-label="' + esc(m.name + '，看位置圖') + '">'
+        + '<title>' + esc(m.name) + '</title>'
+        + '<circle class="mer-n-mark-hit" cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + (13 * u).toFixed(2) + '"/>'
+        + '<circle class="mer-n-mark-ring" cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + (6.5 * u).toFixed(2) + '" style="stroke-width:' + (1.2 * u).toFixed(2) + '"/>'
+        + '<circle class="mer-n-mark-dot" cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + (3.6 * u).toFixed(2) + '" style="stroke-width:' + (1.2 * u).toFixed(2) + '"/>'
+        + '<text class="mer-n-mark-label" x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="' + L.anchor
+        + '" style="font-size:' + (fs * u).toFixed(2) + 'px;stroke-width:' + (3.2 * u).toFixed(2) + '">' + esc(m.name) + '</text></g>';
+    });
+    svg.innerHTML = out;
+  }
+
+  function toggleNerveDiagram(btn) {
+    const card = btn.closest('.mer-n-card');
+    const box = card && card.querySelector('[data-nerve-diagram-box]');
+    if (!box) return;
+    const open = btn.getAttribute('aria-expanded') !== 'true';
+    btn.setAttribute('aria-expanded', String(open));
+    btn.textContent = open ? NERVE_DIAGRAM_CLOSE_LABEL : NERVE_DIAGRAM_OPEN_LABEL;
+    if (open && !box.firstChild) buildNerveDiagram(box, btn.getAttribute('data-nerve-diagram'));
+    box.hidden = !open;
+    if (open) {
+      const fig = box.querySelector('.mer-n-fig');
+      if (fig) drawNerveDiagram(fig, btn.getAttribute('data-nerve-diagram'));
+    }
+  }
+
   /** 點神經卡上的穴位：進該穴位詳情，上一頁／「◀ 回清單」回到神經頁原本的捲動位置。 */
   function openNervePoint(code) {
     if (!state.byCode.has(code)) return;
@@ -2279,8 +2461,15 @@ function mount(doc, win) {
     win.location.hash = '#/nerves';
   });
   if (nView) nView.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-nerve-diagram]');
+    if (t) { toggleNerveDiagram(t); return; }
     const b = e.target.closest('[data-nerve-point]');
     if (b) openNervePoint(b.getAttribute('data-nerve-point'));
+  });
+  if (nView) nView.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const m = e.target.closest && e.target.closest('.mer-n-mark[data-nerve-point]');
+    if (m) { e.preventDefault(); openNervePoint(m.getAttribute('data-nerve-point')); }
   });
   if (rView) rView.addEventListener('click', (e) => {
     const b = e.target.closest('[data-mer-link]');
