@@ -8,6 +8,7 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
+import java.awt.Point;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
@@ -36,6 +37,7 @@ public final class DosboxCanvasPanel extends JPanel {
     private volatile EmbeddedDosboxHost host;
     private volatile boolean pausedOverlay;
     private Runnable onCanvasResumeRequest;
+    private boolean controlClickAsRight;
     private Rectangle lastDrawRect = new Rectangle(0, 0, 640, 480);
 
     public DosboxCanvasPanel() {
@@ -49,19 +51,12 @@ public final class DosboxCanvasPanel extends JPanel {
             @Override
             public void keyPressed(KeyEvent e) {
                 EmbeddedDosboxHost h = host;
-                if (h != null && h.isRunning() && !pausedOverlay) {
-                    h.sendKeyEvent(e);
-                    e.consume();
-                }
+                forwardKeyEvent(e);
             }
 
             @Override
             public void keyReleased(KeyEvent e) {
-                EmbeddedDosboxHost h = host;
-                if (h != null && h.isRunning() && !pausedOverlay) {
-                    h.sendKeyEvent(e);
-                    e.consume();
-                }
+                forwardKeyEvent(e);
             }
         });
 
@@ -116,6 +111,42 @@ public final class DosboxCanvasPanel extends JPanel {
         });
     }
 
+    /**
+     * 把按鍵（按下／放開）送進模擬器。畫布自己的 KeyListener 會呼叫；
+     * 鍵盤焦點不在畫布上時，由 {@link DosboxPanel} 的轉送器呼叫，確保方向鍵、Ctrl 等不會遺失。
+     */
+    void forwardKeyEvent(KeyEvent e) {
+        EmbeddedDosboxHost h = host;
+        if (h != null && h.isRunning() && !pausedOverlay
+                && (e.getID() == KeyEvent.KEY_PRESSED || e.getID() == KeyEvent.KEY_RELEASED)) {
+            h.sendKeyEvent(normalizeModifierLocation(e));
+            e.consume();
+        }
+    }
+
+    boolean isPausedOverlay() {
+        return pausedOverlay;
+    }
+
+    /**
+     * jDOSBox 的左右 Ctrl／Shift／Alt 是靠 {@link KeyEvent#getKeyLocation()} 區分的：
+     * 綁定寫成 left／right，若事件的位置是 STANDARD 或 UNKNOWN 就兩邊都不會命中，按鍵等於沒送進 DOS。
+     * 這裡把無法分辨左右的修飾鍵一律當成左鍵，確保 Ctrl 開火等操作有效。
+     */
+    static KeyEvent normalizeModifierLocation(KeyEvent e) {
+        int code = e.getKeyCode();
+        if (code != KeyEvent.VK_CONTROL && code != KeyEvent.VK_SHIFT && code != KeyEvent.VK_ALT
+                && code != KeyEvent.VK_ALT_GRAPH) {
+            return e;
+        }
+        int loc = e.getKeyLocation();
+        if (loc == KeyEvent.KEY_LOCATION_LEFT || loc == KeyEvent.KEY_LOCATION_RIGHT) {
+            return e;
+        }
+        return new KeyEvent(e.getComponent(), e.getID(), e.getWhen(), e.getModifiersEx(),
+                code, e.getKeyChar(), KeyEvent.KEY_LOCATION_LEFT);
+    }
+
     public void setHost(EmbeddedDosboxHost host) {
         this.host = host;
         repaint();
@@ -128,6 +159,35 @@ public final class DosboxCanvasPanel extends JPanel {
 
     public void setOnCanvasResumeRequest(Runnable callback) {
         this.onCanvasResumeRequest = callback;
+    }
+
+    private static boolean isMac() {
+        return System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("mac");
+    }
+
+    /**
+     * 把畫布座標換算成 DOS 畫面座標（左右／上下黑邊會先扣掉），並夾在畫面範圍內。
+     */
+    static Point mapToScreen(int x, int y, Rectangle viewport, int screenW, int screenH) {
+        if (viewport == null || viewport.width <= 0 || viewport.height <= 0 || screenW <= 0 || screenH <= 0) {
+            return new Point(0, 0);
+        }
+        int mx = (int) Math.round((x - viewport.x) * (double) screenW / viewport.width);
+        int my = (int) Math.round((y - viewport.y) * (double) screenH / viewport.height);
+        mx = Math.max(0, Math.min(screenW - 1, mx));
+        my = Math.max(0, Math.min(screenH - 1, my));
+        return new Point(mx, my);
+    }
+
+    /**
+     * macOS 上 Control＋左鍵點擊就是右鍵（觸控板／單鍵滑鼠常用），但 Swing 仍回報 BUTTON1 並帶 Ctrl。
+     * 轉成右鍵，讓 DOS 遊戲（例如魔獸爭霸 II 的右鍵移動／攻擊）收得到。
+     */
+    static int effectiveButton(int button, boolean controlDown, boolean mac) {
+        if (mac && button == MouseEvent.BUTTON1 && controlDown) {
+            return MouseEvent.BUTTON3;
+        }
+        return button;
     }
 
     /**
@@ -159,18 +219,27 @@ public final class DosboxCanvasPanel extends JPanel {
         }
         int sw = h.getScreenWidth();
         int sh = h.getScreenHeight();
-        int mappedX = Math.max(0, Math.min(sw - 1, (e.getX() - r.x) * sw / r.width));
-        int mappedY = Math.max(0, Math.min(sh - 1, (e.getY() - r.y) * sh / r.height));
+        Point mapped = mapToScreen(e.getX(), e.getY(), r, sw, sh);
+        int button = e.getButton();
+        if (e.getID() == MouseEvent.MOUSE_PRESSED) {
+            int mappedButton = effectiveButton(button, e.isControlDown(), isMac());
+            controlClickAsRight = mappedButton != button;
+            button = mappedButton;
+        } else if (e.getID() == MouseEvent.MOUSE_RELEASED && controlClickAsRight && button == MouseEvent.BUTTON1) {
+            // 放開時 Ctrl 可能已先放開，仍要對應按下時轉成的右鍵
+            button = MouseEvent.BUTTON3;
+            controlClickAsRight = false;
+        }
         MouseEvent remapped = new MouseEvent(
                 e.getComponent(),
                 e.getID(),
                 e.getWhen(),
                 e.getModifiersEx(),
-                mappedX,
-                mappedY,
+                mapped.x,
+                mapped.y,
                 e.getClickCount(),
-                e.isPopupTrigger(),
-                e.getButton()
+                e.isPopupTrigger() || button == MouseEvent.BUTTON3,
+                button
         );
         h.sendMouseEvent(remapped);
     }
