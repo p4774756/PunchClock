@@ -76,7 +76,8 @@
           <h1 class="bbs-legend">關於我</h1>
           <div class="bbs-card-main">
             <div class="home-photo">
-              <img src="/api/home-photo" alt="Oki" width="512" height="512" decoding="async" fetchpriority="high">
+              <!-- 沒有首頁照片（伺服器回 404）時收起整個照片框，只留「關於我」文字，不顯示破圖 -->
+              <img src="/api/home-photo" alt="Oki" width="512" height="512" decoding="async" fetchpriority="high" onerror="this.parentNode.hidden = true">
             </div>
             <div class="home-copy">
               <p class="bbs-line bbs-line-id"><span class="home-handle">— p4774756</span></p>

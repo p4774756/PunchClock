@@ -174,8 +174,8 @@ public class HomeRoutesTest {
         assertTrue(portrait.headers().firstValue("content-type").orElse("").toLowerCase().contains("image/webp"));
         assertFalse(portrait.body() == null || portrait.body().isEmpty());
         HttpResponse<String> homePhoto = get("/api/home-photo");
-        assertEquals(200, homePhoto.statusCode());
-        assertEquals("no-cache", homePhoto.headers().firstValue("cache-control").orElse(""));
+        assertEquals("沒有自訂首頁照片時不放預設圖", 404, homePhoto.statusCode());
+        assertEquals("no-store", homePhoto.headers().firstValue("cache-control").orElse(""));
         assertEquals(401, get("/api/admin/home-photo").statusCode());
         assertEquals("預設原圖不放在公開靜態目錄（#1647）", 404, get("/img/oki-portrait-me.jpg").statusCode());
         assertEquals(404, get("/img/oki-avatar.webp").statusCode());

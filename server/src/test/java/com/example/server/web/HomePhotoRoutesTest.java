@@ -38,7 +38,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
-/** #1493 首頁照片：公開讀取、站長上傳／從圖庫挑／恢復預設，重啟後仍在。 */
+/** #1493 首頁照片：公開讀取、站長上傳／從圖庫挑／清除照片，重啟後仍在；沒有照片時不放預設圖。 */
 public class HomePhotoRoutesTest {
 
     @Rule
@@ -145,13 +145,26 @@ public class HomePhotoRoutesTest {
     }
 
     @Test
-    public void guestsGetTheBundledDefaultAndConditionalRequestsReturn304() throws Exception {
+    public void noPhotoMeans404AndMetadataSaysNoPhoto() throws Exception {
+        assertFalse(Files.exists(photoDir.resolve("current.jpg")));
+        assertEquals("沒有自訂照片就不放預設圖", 404, get(HomePhotoRoutes.PUBLIC_PATH).statusCode());
+        HttpResponse<String> status = send("GET", HomePhotoRoutes.ADMIN_PATH, null, true, false);
+        assertEquals(200, status.statusCode());
+        assertFalse(json(status).get("custom").getAsBoolean());
+        assertEquals("站長預覽也沒有預設圖", 404,
+                get(HomePhotoRoutes.ADMIN_IMAGE_PATH, "Cookie", adminCookie).statusCode());
+        // 沒登入仍然先擋 401
+        assertEquals(401, get(HomePhotoRoutes.ADMIN_IMAGE_PATH).statusCode());
+    }
+
+    @Test
+    public void uploadedPhotoSupportsConditionalRequests304() throws Exception {
+        assertEquals(200, upload(png(900, 1200), "a.png", true, true).statusCode());
         HttpResponse<byte[]> res = get(HomePhotoRoutes.PUBLIC_PATH);
         assertEquals(200, res.statusCode());
         assertEquals("image/png", res.headers().firstValue("content-type").orElse(""));
         assertEquals("no-cache", res.headers().firstValue("cache-control").orElse(""));
         assertEquals("lowfi16", res.headers().firstValue("x-photo-style").orElse(""));
-        assertFalse("內建預設圖也不外流原檔", Arrays.equals(HomePhotoStore.defaultPhoto(), res.body()));
         assertLowFi(res.body());
         String etag = res.headers().firstValue("etag").orElse("");
         assertFalse(etag.isEmpty());
@@ -168,7 +181,7 @@ public class HomePhotoRoutesTest {
         // 登入了但沒帶 CSRF 也不行
         int noCsrf = upload(png(300, 400), "a.png", true, false).statusCode();
         assertTrue("沒有 CSRF 要被擋：" + noCsrf, noCsrf == 401 || noCsrf == 403);
-        assertEquals(200, get(HomePhotoRoutes.PUBLIC_PATH).statusCode());
+        assertEquals(404, get(HomePhotoRoutes.PUBLIC_PATH).statusCode());
         assertFalse(Files.exists(photoDir.resolve("current.jpg")));
     }
 
@@ -186,7 +199,6 @@ public class HomePhotoRoutesTest {
         assertEquals("image/png", photo.headers().firstValue("content-type").orElse(""));
         BufferedImage img = assertLowFi(photo.body());
         assertEquals(HomePhotoLowFi.MAX_WIDTH, img.getWidth());
-        assertFalse(Arrays.equals(HomePhotoStore.defaultPhoto(), photo.body()));
 
         // 重新部署（重新建立 store）後還是同一張；原圖只留在伺服器，對外的不是原檔
         HomePhotoStore reloaded = new HomePhotoStore(photoDir);
@@ -200,7 +212,7 @@ public class HomePhotoRoutesTest {
     }
 
     @Test
-    public void adminCanPickFromGalleryAndResetToDefault() throws Exception {
+    public void adminCanPickFromGalleryAndClearPhoto() throws Exception {
         String id = gallery.list().get(0).id;
         HttpResponse<String> pick = send("POST", HomePhotoRoutes.ADMIN_PATH + "/from-gallery",
                 "{\"id\":\"" + id + "\"}", true, true);
@@ -218,10 +230,10 @@ public class HomePhotoRoutesTest {
         HttpResponse<String> reset = send("DELETE", HomePhotoRoutes.ADMIN_PATH, null, true, true);
         assertEquals(200, reset.statusCode());
         assertFalse(json(reset).get("custom").getAsBoolean());
-        HttpResponse<byte[]> back = get(HomePhotoRoutes.PUBLIC_PATH);
-        assertEquals("image/png", back.headers().firstValue("content-type").orElse(""));
-        assertLowFi(back.body());
-        assertFalse(Arrays.equals(photo.body(), back.body()));
+        assertEquals("清除照片後不再顯示照片", "已清除首頁照片", json(reset).get("message").getAsString());
+        assertEquals("清除照片後不再顯示照片", 404, get(HomePhotoRoutes.PUBLIC_PATH).statusCode());
+        assertEquals(404, get(HomePhotoRoutes.ADMIN_IMAGE_PATH, "Cookie", adminCookie).statusCode());
+        assertFalse(json(send("GET", HomePhotoRoutes.ADMIN_PATH, null, true, false)).get("custom").getAsBoolean());
         assertFalse(Files.exists(photoDir.resolve("current.jpg")));
         assertFalse(new HomePhotoStore(photoDir).current() != null);
     }
@@ -258,13 +270,15 @@ public class HomePhotoRoutesTest {
 
     @Test
     public void lowFiCacheIsReusedAndRebuiltAfterUploadAndReset() throws Exception {
+        assertEquals(404, get(HomePhotoRoutes.PUBLIC_PATH).statusCode());
+        assertEquals(200, upload(png(900, 1200), "a.png", true, true).statusCode());
         HttpResponse<byte[]> first = get(HomePhotoRoutes.PUBLIC_PATH);
         String etag = first.headers().firstValue("etag").orElse("");
         HttpResponse<byte[]> second = get(HomePhotoRoutes.PUBLIC_PATH);
         assertArrayEquals("沒換圖就用快取（同一份結果）", first.body(), second.body());
         assertEquals(etag, second.headers().firstValue("etag").orElse(""));
 
-        assertEquals(200, upload(png(900, 1200), "a.png", true, true).statusCode());
+        assertEquals(200, upload(png(700, 500), "b.png", true, true).statusCode());
         HttpResponse<byte[]> uploaded = get(HomePhotoRoutes.PUBLIC_PATH, "If-None-Match", etag);
         assertEquals("換圖後舊 ETag 失效", 200, uploaded.statusCode());
         assertLowFi(uploaded.body());
@@ -273,9 +287,10 @@ public class HomePhotoRoutesTest {
         assertEquals(304, get(HomePhotoRoutes.PUBLIC_PATH, "If-None-Match", uploadedEtag).statusCode());
 
         assertEquals(200, send("DELETE", HomePhotoRoutes.ADMIN_PATH, null, true, true).statusCode());
-        HttpResponse<byte[]> reset = get(HomePhotoRoutes.PUBLIC_PATH);
-        assertArrayEquals("恢復預設後回到預設圖的抖色版", first.body(), reset.body());
-        assertEquals(etag, reset.headers().firstValue("etag").orElse(""));
+        assertEquals("清除照片後回 404", 404, get(HomePhotoRoutes.PUBLIC_PATH).statusCode());
+        // 再上傳同一張：抖色結果重建且內容一致
+        assertEquals(200, upload(png(900, 1200), "a.png", true, true).statusCode());
+        assertArrayEquals(first.body(), get(HomePhotoRoutes.PUBLIC_PATH).body());
     }
 
     @Test
@@ -283,13 +298,8 @@ public class HomePhotoRoutesTest {
         // 沒登入讀不到原圖
         assertEquals(401, get(HomePhotoRoutes.ADMIN_IMAGE_PATH).statusCode());
 
-        // 預設照片：站長預覽拿到內建原圖，公開網址仍是抖色版
-        HttpResponse<byte[]> def = get(HomePhotoRoutes.ADMIN_IMAGE_PATH, "Cookie", adminCookie);
-        assertEquals(200, def.statusCode());
-        assertArrayEquals(HomePhotoStore.defaultPhoto(), def.body());
-        assertEquals("private, no-store", def.headers().firstValue("cache-control").orElse(""));
-        assertTrue(def.headers().firstValue("x-photo-style").isEmpty());
-        assertLowFi(get(HomePhotoRoutes.PUBLIC_PATH).body());
+        // 沒有照片：站長預覽 404（不放預設圖）
+        assertEquals(404, get(HomePhotoRoutes.ADMIN_IMAGE_PATH, "Cookie", adminCookie).statusCode());
 
         // 上傳 16:9 橫圖後：站長預覽是保存的原檔（尺寸不變、不是抖色 PNG），公開網址仍是抖色版
         assertEquals(200, upload(png(1792, 1008), "wide.png", true, true).statusCode());
@@ -306,8 +316,8 @@ public class HomePhotoRoutesTest {
         assertLowFi(get(HomePhotoRoutes.PUBLIC_PATH).body());
         assertEquals(401, get(HomePhotoRoutes.ADMIN_IMAGE_PATH).statusCode());
 
-        // 恢復預設後預覽回到預設原圖
+        // 清除照片後預覽也 404
         assertEquals(200, send("DELETE", HomePhotoRoutes.ADMIN_PATH, null, true, true).statusCode());
-        assertArrayEquals(HomePhotoStore.defaultPhoto(), get(HomePhotoRoutes.ADMIN_IMAGE_PATH, "Cookie", adminCookie).body());
+        assertEquals(404, get(HomePhotoRoutes.ADMIN_IMAGE_PATH, "Cookie", adminCookie).statusCode());
     }
 }

@@ -6,14 +6,13 @@ import com.google.gson.JsonParser;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 
 /**
- * 網站首頁「關於我」上方的照片（#1493）。固定一張，站長可上傳或從圖庫挑一張，也能恢復預設。
+ * 網站首頁「關於我」上方的照片（#1493）。固定一張，站長可上傳或從圖庫挑一張，也能清除。
  *
  * <p>存放在圖庫目錄底下的 {@code home-photo/}（Render 永久磁碟 {@code /var/data/illustrations}，
  * 或 {@code ILLUSTRATION_STORAGE_DIR}），重新部署不會不見：
@@ -21,13 +20,11 @@ import java.nio.file.StandardCopyOption;
  *   <li>{@code current.jpg}：縮圖壓縮後的成品（只縮不放，蓋得滿 864×1152）</li>
  *   <li>{@code meta.json}：sha256、尺寸、更新時間</li>
  * </ul>
- * 沒有 {@code current.jpg} 時，由路由退回內建的 {@code /home-photo/oki-portrait-me.jpg}（不在公開靜態目錄，#1647）。
+ * 沒有 {@code current.jpg} 時沒有照片（不放內建預設圖）：公開與預覽網址回 404，首頁和 App 收起照片框。
  * 對外一律經 {@link HomePhotoLowFi} 轉成 16 色抖色 PNG，原圖不外流。
  */
 public final class HomePhotoStore {
 
-    /** 內建預設照片（2026-12-09 換成作者推背按摩照）；用 JPG，桌面端「關於」讀得到，不用等 App 更新。 */
-    public static final String DEFAULT_RESOURCE = "/home-photo/oki-portrait-me.jpg";
     private static final float QUALITY = 0.88f;
     private static final long KEEP_JPEG_MAX_BYTES = 600L * 1024;
 
@@ -80,7 +77,7 @@ public final class HomePhotoStore {
         return dir;
     }
 
-    /** 站長設定過的照片；沒設定（或檔案壞了）回傳 {@code null}，呼叫端要退回預設照片。 */
+    /** 站長設定過的照片；沒設定（或檔案壞了）回傳 {@code null}，表示目前沒有首頁照片。 */
     public synchronized Photo current() {
         return cached;
     }
@@ -115,10 +112,10 @@ public final class HomePhotoStore {
             Files.deleteIfExists(dir.resolve("current.jpg"));
             Files.deleteIfExists(dir.resolve("meta.json"));
         } catch (IOException e) {
-            return Result.fail(500, "恢復預設失敗：" + e.getMessage());
+            return Result.fail(500, "清除照片失敗：" + e.getMessage());
         }
         cached = null;
-        return Result.ok("已恢復預設照片");
+        return Result.ok("已清除首頁照片");
     }
 
     private Result store(byte[] raw, String ext) {
@@ -194,14 +191,6 @@ public final class HomePhotoStore {
         return raw != null && raw.length >= 12
                 && raw[0] == 'R' && raw[1] == 'I' && raw[2] == 'F' && raw[3] == 'F'
                 && raw[8] == 'W' && raw[9] == 'E' && raw[10] == 'B' && raw[11] == 'P';
-    }
-
-    public static byte[] defaultPhoto() {
-        try (InputStream in = HomePhotoStore.class.getResourceAsStream(DEFAULT_RESOURCE)) {
-            return in == null ? null : in.readAllBytes();
-        } catch (IOException e) {
-            return null;
-        }
     }
 
     private static void writeAtomic(Path target, byte[] data) throws IOException {
