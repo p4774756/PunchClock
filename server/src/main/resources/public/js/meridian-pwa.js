@@ -913,6 +913,7 @@ function mount(doc, win) {
   const posEl = $('[data-mer-pos]');
   const viewsEl = $('[data-mer-views]');
   const routeBtn = $('[data-mer-route]');
+  const infoEl = $('.mer-d-info');
   const stage = $('[data-mer-stage]');
   const fig = $('[data-mer-fig]');
   const img = $('[data-mer-img]');
@@ -1303,13 +1304,34 @@ function mount(doc, win) {
     el.hidden = !dir;
   }
 
+  /* 解剖說明預設收合，點「▶ 解剖」才展開；換到另一個穴位時自動收回（同一穴位只切換視角不算） */
+  let anatomyOpen = false;
+  let anatomyCode = null;
+  const anatToggle = $('[data-mer-anat-toggle]');
+  const anatCaret = $('[data-mer-anat-caret]');
+  function applyAnatomyOpen(hasText) {
+    const open = !!hasText && anatomyOpen;
+    const dd = field('anatomy');
+    if (dd) dd.hidden = !open;
+    if (anatToggle) anatToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (anatCaret) anatCaret.textContent = open ? '▼' : '▶';
+  }
+
   function renderAnatomy(p) {
     const text = anatomyText(p);
+    const code = p && p.code ? p.code : '';
+    if (code !== anatomyCode) { anatomyOpen = false; anatomyCode = code; }
     setText('anatomy', text);
-    for (const n of ['anatLabel', 'anatomy']) {
-      const el = field(n);
-      if (el) el.hidden = !text;
-    }
+    const label = field('anatLabel');
+    if (label) label.hidden = !text;
+    applyAnatomyOpen(!!text);
+  }
+
+  if (anatToggle) {
+    anatToggle.addEventListener('click', () => {
+      anatomyOpen = !anatomyOpen;
+      applyAnatomyOpen(!!anatomyText(state.byCode.get(state.code)));
+    });
   }
 
   function setText(name, text) {
@@ -1419,6 +1441,7 @@ function mount(doc, win) {
     setText('loc', p.loc || '');
     setText('fx', p.fx || '');
     renderAnatomy(p);
+    if (infoEl && infoEl.scrollTop) infoEl.scrollTop = 0;
     renderViewTabs(groups, g ? g.view : null);
     renderSiblings(p);
     renderJump(code);
