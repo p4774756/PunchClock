@@ -65,8 +65,8 @@ public class DosGamePresetAndConfigTest {
         String content = new String(Files.readAllBytes(cfg), StandardCharsets.US_ASCII);
         assertTrue(content.contains("ScreenWidth = 320"));
         assertTrue(content.contains("ScreenHeight = 200"));
-        assertTrue(content.contains("FXDevice = 13"));
-        assertTrue(content.contains("MusicDevice = 13"));
+        assertTrue(content.contains("FXDevice = 0"));
+        assertTrue(content.contains("MusicDevice = 0"));
 
         // 已有有效設定檔時不應覆寫
         assertFalse(DosboxConfigHelper.ensureDuke3dConfig(duke));

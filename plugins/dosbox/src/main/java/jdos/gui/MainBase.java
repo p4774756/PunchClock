@@ -97,6 +97,8 @@ public class MainBase {
     }
 
     static public boolean mouse_locked = false;
+    /** SysHelper 內嵌模式：沒有可鎖定的獨立視窗，滑鼠一律用絕對座標，右鍵不拿來切換鎖定。 */
+    static public volatile boolean embeddedMouse = false;
     static public float mouse_sensitivity = 100.0f;
     static protected boolean mouse_autoenable = false;
     static protected boolean mouse_autolock = false;

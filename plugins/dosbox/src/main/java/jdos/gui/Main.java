@@ -63,30 +63,31 @@ public class Main extends MainBase {
         static private void handle(MouseEvent event) {
             if (event.getID() == MouseEvent.MOUSE_MOVED || event.getID() == MouseEvent.MOUSE_DRAGGED) {
                 // :TODO: test relative mouse with lucas arts games (indy3, indy4)
-                if (mouse_locked || !mouse_autoenable) {
+                boolean locked = mouse_locked && !embeddedMouse;
+                if (locked || !mouse_autoenable || embeddedMouse) {
                     if (event instanceof MouseEvent2) {
                         MouseEvent2 event2 = (MouseEvent2)event;
                         Mouse.Mouse_CursorMoved((float) event2.rel_x * mouse_sensitivity / 100.0f,
                                 (float) (event2.rel_y) * mouse_sensitivity / 100.0f,
                                 event2.abs_x,
                                 event2.abs_y,
-                                mouse_locked);
+                                locked);
                     } else {
                         Mouse.Mouse_CursorMoved((float)(event.getPoint().x-lastMouse.x)*mouse_sensitivity/100.0f,
                                   (float)(event.getPoint().y-lastMouse.y)*mouse_sensitivity/100.0f,
                                   (float)event.getPoint().x/(screen_width-1)*mouse_sensitivity/100.0f,
                                   (float)event.getPoint().y/(screen_height-1)*mouse_sensitivity/100.0f,
-                                  mouse_locked);
+                                  locked);
                         lastMouse = event.getPoint();
                     }
                 }
             } else if (event.getID() == MouseEvent.MOUSE_PRESSED) {
-                if (mouse_requestlock && !mouse_locked) {
+                if (!embeddedMouse && mouse_requestlock && !mouse_locked) {
                     GFX_CaptureMouse();
                     // Dont pass klick to mouse handler
                     return;
                 }
-                if (!mouse_autoenable && mouse_autolock && event.getButton() == MouseEvent.BUTTON3) {
+                if (!embeddedMouse && !mouse_autoenable && mouse_autolock && event.getButton() == MouseEvent.BUTTON3) {
                     GFX_CaptureMouse();
                     return;
                 }

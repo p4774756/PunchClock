@@ -757,10 +757,17 @@ public final class DosboxPanel extends JPanel {
         }
         boolean inside = src == this || SwingUtilities.isDescendingFrom(src, this);
         if (!inside) {
-            Component owner = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+            // 事件來源不在本外掛內：只要是同一個視窗、且焦點不在文字輸入元件上，就轉送進遊戲。
+            // macOS 上焦點可能落在 RootPane／視窗本身或其他非輸入元件，舊判斷（只接受焦點為空）會讓
+            // 方向鍵、Space、數字鍵等全部沒反應。
             Window w = SwingUtilities.getWindowAncestor(this);
-            boolean noFocusInWindow = owner == null && w != null && (src == w || SwingUtilities.getWindowAncestor(src) == w);
-            if (!noFocusInWindow) {
+            boolean sameWindow = w != null && (src == w || SwingUtilities.getWindowAncestor(src) == w);
+            if (!sameWindow) {
+                return false;
+            }
+            Component owner = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+            if (owner != null && owner != canvasPanel && isTextInput(owner)
+                    && SwingUtilities.getWindowAncestor(owner) == w) {
                 return false;
             }
         }
@@ -771,6 +778,10 @@ public final class DosboxPanel extends JPanel {
         canvasPanel.forwardKeyEvent(e);
         return e.isConsumed();
     };
+
+    static boolean isTextInput(Component c) {
+        return c instanceof javax.swing.text.JTextComponent;
+    }
 
     private void installGameKeyForwarder() {
         if (!gameKeyForwarderInstalled) {

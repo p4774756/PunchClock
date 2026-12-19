@@ -16,7 +16,9 @@ import java.util.stream.Stream;
  * <ul>
  *   <li>魔獸爭霸 II {@code war2.ini}：{@code music=-1}、{@code sfx=-1} 代表關閉音樂／音效，
  *       即使 DOSBox 有模擬 Sound Blaster、工具列也切到「音效：開」，遊戲仍然完全沒聲音。</li>
- *   <li>毀滅公爵 3D {@code DUKE3D.CFG}：{@code FXDevice = 0}、{@code MusicDevice = 0} 代表無音效裝置。</li>
+ *   <li>毀滅公爵 3D {@code DUKE3D.CFG}：{@code FXDevice}、{@code MusicDevice} 的 {@code 0} 是 Sound Blaster，
+ *       {@code 13}（NumSoundCards）才是「無」。（1.1.3 誤把 0 當成關閉並改成 13，反而關掉了音效與音樂，
+ *       所以這裡把 13 改回 0，並確保 MusicToggle 沒被關掉。）</li>
  * </ul>
  * 只在偵測到「關閉」時改成 Sound Blaster 設定；使用者自己調過的其他值不動。
  */
@@ -72,8 +74,10 @@ final class DosGameSoundSetup {
             return false;
         }
         String text = new String(Files.readAllBytes(cfg), StandardCharsets.ISO_8859_1);
-        String updated = text.replaceAll("(?im)^(\\s*FXDevice\\s*=\\s*)0\\s*$", "$113");
-        updated = updated.replaceAll("(?im)^(\\s*MusicDevice\\s*=\\s*)0\\s*$", "$113");
+        String updated = text.replaceAll("(?im)^(\\s*FXDevice\\s*=\\s*)13\\s*$", "$10");
+        updated = updated.replaceAll("(?im)^(\\s*MusicDevice\\s*=\\s*)13\\s*$", "$10");
+        updated = updated.replaceAll("(?im)^(\\s*MusicToggle\\s*=\\s*)0\\s*$", "$11");
+        updated = updated.replaceAll("(?im)^(\\s*SoundToggle\\s*=\\s*)0\\s*$", "$11");
         if (updated.equals(text)) {
             return false;
         }
