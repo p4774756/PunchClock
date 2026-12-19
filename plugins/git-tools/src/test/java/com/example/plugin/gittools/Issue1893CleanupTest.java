@@ -238,19 +238,9 @@ public class Issue1893CleanupTest {
         int asked;
 
         @Override
-        public GitBranch chooseBranch(Component parent, List<GitBranch> local, List<GitBranch> remote, String current) {
-            return null;
-        }
-
-        @Override
         public CleanupRequest askCleanup(Component parent) {
             asked++;
             return request;
-        }
-
-        @Override
-        public DirtyChoice confirmDirty(Component parent, String current, String target, int changeCount) {
-            return DirtyChoice.CANCEL;
         }
     }
 
@@ -259,7 +249,7 @@ public class Issue1893CleanupTest {
         GitProjects projects = new GitProjects(store::get, store::set);
         projects.add(dir);
         GitPanel p = new GitPanel(projects, svc, asker);
-        waitUntil(() -> p.branchTextForTest().contains("目前分支") && !p.busyForTest());
+        waitUntil(() -> p.pathLabelForTest().fullText().startsWith("目錄：") && !p.busyForTest());
         return p;
     }
 

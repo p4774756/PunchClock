@@ -72,7 +72,7 @@ public class Issue1569SplitTest {
 
         GitPanel first = new GitPanel(projects, new GitService(), null, prefs);
         try {
-            GitHistoryTest.waitUntil(() -> first.branchTextForTest().startsWith("目前分支"));
+            GitHistoryTest.waitUntil(() -> first.pathLabelForTest().fullText().startsWith("目錄："));
             SwingUtilities.invokeAndWait(() -> {
                 try {
                     Shots.write(first, 820, 480, "1569", "1-default.png");
@@ -100,7 +100,7 @@ public class Issue1569SplitTest {
 
         GitPanel second = new GitPanel(projects, new GitService(), null, prefs);
         try {
-            GitHistoryTest.waitUntil(() -> second.branchTextForTest().startsWith("目前分支"));
+            GitHistoryTest.waitUntil(() -> second.pathLabelForTest().fullText().startsWith("目錄："));
             SwingUtilities.invokeAndWait(() -> {
                 try {
                     Shots.write(second, 820, 480, "1569", "3-reopened.png");
