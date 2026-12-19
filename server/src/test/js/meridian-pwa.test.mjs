@@ -1557,3 +1557,49 @@ test('膝關節內側新視角：陰陵泉、曲泉改放內側，陰谷同時�
   assert.equal(mod.pickView(mod.groupMarks(by.get('KI10').marks), 'front', cv).view, 'knee-back');
   assert.equal(mod.pickView(mod.groupMarks(by.get('KI10').marks), 'knee-back', cv, true).view, 'knee-back', '陰谷仍可切到膝關節背面');
 });
+
+test('穴位卡片「解剖」列：165 穴都有解剖說明，使用者確認過的 7 穴文字正確，沒有 anatomy 的穴位不顯示', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  const by = Object.fromEntries(data.points.map((p) => [p.code, p]));
+  const expect = {
+    LR8: ['曲泉', '大筋指中間寬厚的半膜肌腱，小筋指前方較細薄的縫匠肌／股薄肌肌腱；屈膝時跨過半膜肌腱往前，落在股骨內上髁後方的凹槽處。'],
+    KI10: ['陰谷', '大筋指中間寬厚的半膜肌腱，小筋指最靠膝後、屈膝勾腳跟時像琴弦般凸出的半腱肌腱；穴位即卡在這兩條膕旁肌腱中間的縫。'],
+    LI15: ['肩髃', '手臂外展約 90° 時肩峰前緣下方出現的前窩，位在三角肌前束與中束交界；深層正對肩峰下滑囊與棘上肌肌腱止點附近，進到肩峰下空間的前窗口。'],
+    TE14: ['肩髎', '手臂外展約 90° 時肩峰後角下方出現的後窩，位在三角肌中束與後束交界；深層對應肩關節囊後上方與棘下肌／小圓肌肌腱附著區（再深處有腋神經與旋肱後血管經過）。'],
+    LU5: ['尺澤', '大筋指肘窩正中央最粗硬的肱二頭肌腱；手掌朝上微屈肘用力即可摸到，穴位在肘橫紋上、緊貼肱二頭肌腱靠大拇指一側（橈側）的凹陷處。'],
+    PC3: ['曲澤', '肘橫紋上、緊貼肱二頭肌腱靠小指一側（尺側）的凹陷處，與尺澤一內一外夾著肱二頭肌腱，深層鄰近肱動脈與正中神經。'],
+    ST7: ['下關', '位在耳屏前約一橫指、顴骨弓（zygomatic arch）下緣正下方的下頷切跡（下頷骨髁突與冠狀突之間的凹槽）；閉口時髁突退後而摸起來呈凹陷，一張口髁突往前滑就會把凹槽頂起。'],
+  };
+  for (const [code, [name, text]] of Object.entries(expect)) {
+    assert.equal(by[code].name, name);
+    assert.equal(by[code].anatomy, text, code);
+    assert.equal(mod.anatomyText(by[code]), text, code);
+  }
+  assert.equal(data.points.length, 165);
+  for (const p of data.points) {
+    assert.equal(typeof p.anatomy, 'string', p.code + ' 應有解剖說明');
+    assert.ok(p.anatomy.trim().length >= 4 && p.anatomy.length <= 100, p.code + ' 解剖說明長度');
+    assert.doesNotMatch(p.anatomy, /打卡/);
+  }
+  // 沒有 anatomy（或空白）時不顯示「解剖」列
+  assert.equal(mod.anatomyText({ code: 'X' }), '');
+  assert.equal(mod.anatomyText({ anatomy: '   ' }), '');
+  assert.equal(mod.anatomyText({ anatomy: 1 }), '');
+  assert.equal(mod.anatomyText(null), '');
+
+  const html = read('meridian.html');
+  assert.match(html, /<dt>主治<\/dt><dd data-d="fx"><\/dd><dt data-d="anatLabel" hidden>解剖<\/dt><dd data-d="anatomy" hidden><\/dd><\/dl>/);
+  const js = read('js/meridian-pwa.js');
+  assert.match(js, /const text = anatomyText\(p\);/);
+  assert.match(js, /el\.hidden = !text;/);
+});
+
+test('下關 ST7 在頭頸側面的點位往前下方修正到耳屏前約一橫指', () => {
+  const st7 = data.points.find((p) => p.code === 'ST7');
+  const side = st7.marks.filter((m) => m.view === 'head-side');
+  assert.equal(side.length, 1);
+  assert.ok(side[0].x > 0.6 && side[0].x < 0.62, '往前（面向右，x 變大）：' + side[0].x);
+  assert.ok(side[0].y > 0.35 && side[0].y < 0.36, '略往下（y 變大）：' + side[0].y);
+  const si19 = data.points.find((p) => p.code === 'SI19').marks.find((m) => m.view === 'head-side');
+  assert.ok(side[0].x - si19.x > 0.06, '與耳屏前的聽宮拉開距離');
+});

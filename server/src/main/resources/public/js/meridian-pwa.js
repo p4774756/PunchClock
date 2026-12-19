@@ -21,6 +21,11 @@ export function pointHaystack(p) {
   return normalize([p.code, p.name, p.zhuyin, p.meridian, p.meridianShort, p.loc, p.fx, p.handout].join('|'));
 }
 
+// 穴位卡片「解剖」列：只有資料有 anatomy 文字的穴位才顯示
+export function anatomyText(p) {
+  return p && typeof p.anatomy === 'string' ? p.anatomy.trim() : '';
+}
+
 /** 關鍵字可用空白隔開多個，全部都要命中（AND）。 */
 export function matchesQuery(p, query) {
   const terms = String(query || '').trim().split(/\s+/).map(normalize).filter(Boolean);
@@ -1298,6 +1303,15 @@ function mount(doc, win) {
     el.hidden = !dir;
   }
 
+  function renderAnatomy(p) {
+    const text = anatomyText(p);
+    setText('anatomy', text);
+    for (const n of ['anatLabel', 'anatomy']) {
+      const el = field(n);
+      if (el) el.hidden = !text;
+    }
+  }
+
   function setText(name, text) {
     const el = field(name);
     if (el && el.textContent !== text) el.textContent = text;
@@ -1388,6 +1402,7 @@ function mount(doc, win) {
     if (!p) {
       setText('name', '找不到'); setText('code', code); setText('zhuyin', ''); setText('meridian', ''); setText('handout', ''); renderDetailDirection('');
       setText('loc', '沒有這個穴位。'); setText('fx', '');
+      renderAnatomy(null);
       viewsEl.innerHTML = '';
       return;
     }
@@ -1403,6 +1418,7 @@ function mount(doc, win) {
     setText('handout', p.handout ? '[' + p.handout + ']' : '');
     setText('loc', p.loc || '');
     setText('fx', p.fx || '');
+    renderAnatomy(p);
     renderViewTabs(groups, g ? g.view : null);
     renderSiblings(p);
     renderJump(code);
