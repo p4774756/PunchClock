@@ -600,9 +600,69 @@ public final class WindowChrome {
         if (maximized) {
             outer.setBorder(new LineBorder(BAR_BORDER, 1));
         } else {
-            outer.setBorder(new CompoundBorder(
-                    new LineBorder(BAR_BORDER, 1),
-                    new EmptyBorder(GRIP - 1, GRIP - 1, GRIP - 1, GRIP - 1)));
+            // 縮放握把仍保留同樣的內縮，但標題列兩側與上方的內縮改塗標題列底色，
+            // 讓藍色標題列貼齊外框，不再露出一圈深色空隙。
+            outer.setBorder(new ChromeFrameBorder());
+        }
+    }
+
+    /**
+     * 非最大化時的外框：1px 細框＋縮放握把內縮（與原本相同的 insets）。
+     * 內縮區預設塗底板色；與自訂標題列同高的上緣、左右兩側改塗標題列底色。
+     */
+    static final class ChromeFrameBorder extends javax.swing.border.AbstractBorder {
+        @Override
+        public Insets getBorderInsets(Component c) {
+            return new Insets(GRIP, GRIP, GRIP, GRIP);
+        }
+
+        @Override
+        public Insets getBorderInsets(Component c, Insets insets) {
+            insets.set(GRIP, GRIP, GRIP, GRIP);
+            return insets;
+        }
+
+        @Override
+        public boolean isBorderOpaque() {
+            return true;
+        }
+
+        @Override
+        public void paintBorder(Component c, Graphics g, int x, int y, int width, int height) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            try {
+                g2.setColor(BAR_BG);
+                g2.fillRect(x, y, width, GRIP);
+                g2.fillRect(x, y + height - GRIP, width, GRIP);
+                g2.fillRect(x, y, GRIP, height);
+                g2.fillRect(x + width - GRIP, y, GRIP, height);
+
+                int titleBottom = titleBandBottom(c);
+                if (titleBottom > GRIP) {
+                    int bandBottom = Math.min(y + height - GRIP, y + titleBottom);
+                    g2.setColor(ClassicBevel.TITLE_TOP);
+                    g2.fillRect(x + 1, y + 1, width - 2, Math.max(0, bandBottom - (y + 1)));
+                }
+                g2.setColor(BAR_BORDER);
+                g2.drawRect(x, y, width - 1, height - 1);
+            } finally {
+                g2.dispose();
+            }
+        }
+
+        /** 標題列底邊在外框元件座標中的位置；找不到標題列時回傳 0。 */
+        private static int titleBandBottom(Component c) {
+            if (!(c instanceof Container)) {
+                return 0;
+            }
+            for (Component child : ((Container) c).getComponents()) {
+                if (child instanceof JComponent
+                        && Boolean.TRUE.equals(((JComponent) child).getClientProperty("punchclock.titleBar"))
+                        && child.isVisible()) {
+                    return child.getY() + child.getHeight();
+                }
+            }
+            return 0;
         }
     }
 
