@@ -40,7 +40,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * #1695：「設定 → 外掛」自動過濾並清理已下架的殘留官方外掛（gb、doom…），
+ * #1695：「設定 → 外掛」自動過濾並清理已下架的殘留官方外掛（gb、gzdoom…），
  * 且尚未取得官方清單時點「下載安裝」會自動先拉 plugins.json 再安裝。
  */
 public class Issue1695RetiredPluginSettingsTest {
@@ -88,20 +88,20 @@ public class Issue1695RetiredPluginSettingsTest {
         PluginFolder folder = new PluginFolder(dir, s -> { });
         PluginFolderState state = folder.state();
         state.markOfficialRemoved("gb");
-        state.markOfficialRemoved("doom");
+        state.markOfficialRemoved("gzdoom");
         state.markOfficialRemoved(ID);
         PluginsManifest manifest = PluginsManifest.parse(
                 "{\"plugins\":[{\"id\":\"" + ID + "\",\"name\":\"未來工具\",\"version\":\"1.0.0\",\"minCoreVersion\":\"4.0.0\","
                         + "\"apiVersion\":2,\"url\":\"https://example.com/x.jar\",\"sha256\":\"" + "b".repeat(64) + "\",\"size\":1}]}");
         List<PluginCatalog.Row> rows = PluginCatalog.scan(new PluginCatalog.ScanInput(manifest, Map.of(), state, Map.of()));
         assertFalse(rows.stream().anyMatch(r -> "gb".equals(r.id)));
-        assertFalse(rows.stream().anyMatch(r -> "doom".equals(r.id)));
+        assertFalse(rows.stream().anyMatch(r -> "gzdoom".equals(r.id)));
         PluginCatalog.Row kept = rows.stream().filter(r -> ID.equals(r.id)).findFirst().orElseThrow();
         assertEquals(PluginCatalog.RowKind.OFFICIAL_REMOVED, kept.kind);
 
         // 沒有清單、沒有種子時，已下架 id 一樣不列
         List<PluginCatalog.Row> noManifest = PluginCatalog.scan(new PluginCatalog.ScanInput(null, Map.of(), state, Map.of()));
-        assertFalse(noManifest.stream().anyMatch(r -> "gb".equals(r.id) || "doom".equals(r.id)));
+        assertFalse(noManifest.stream().anyMatch(r -> "gb".equals(r.id) || "gzdoom".equals(r.id)));
     }
 
     @Test
@@ -123,7 +123,7 @@ public class Issue1695RetiredPluginSettingsTest {
         PluginFolder folder = new PluginFolder(dir, s -> { });
         PluginFolderState state = folder.state();
         state.markOfficialRemoved("gb");
-        state.markKnown(Set.of("doom"));
+        state.markKnown(Set.of("gzdoom"));
         state.markOfficialRemoved(ID);
         String raw = "{\"plugins\":[{\"id\":\"" + ID + "\",\"name\":\"未來工具\",\"version\":\"1.0.0\",\"minCoreVersion\":\"4.0.0\","
                 + "\"apiVersion\":2,\"url\":\"https://example.com/x.jar\",\"sha256\":\"" + "b".repeat(64) + "\",\"size\":1}]}";
@@ -132,13 +132,13 @@ public class Issue1695RetiredPluginSettingsTest {
         PluginSettingsCoordinator.Snapshot snapshot = coordinator.scan();
         assertFalse(state.removedOfficialIds().contains("gb"));
         assertFalse(state.knownIds().contains("gb"));
-        assertFalse(state.knownIds().contains("doom"));
+        assertFalse(state.knownIds().contains("gzdoom"));
         assertTrue("仍在官方目錄的已移除外掛紀錄保留", state.removedOfficialIds().contains(ID));
         assertTrue(snapshot.rows.stream().anyMatch(r -> ID.equals(r.id)));
-        assertFalse(snapshot.rows.stream().anyMatch(r -> "gb".equals(r.id) || "doom".equals(r.id)));
+        assertFalse(snapshot.rows.stream().anyMatch(r -> "gb".equals(r.id) || "gzdoom".equals(r.id)));
         String persisted = Files.readString(state.stateFile(), StandardCharsets.UTF_8);
         assertFalse(persisted.contains("gb"));
-        assertFalse(persisted.contains("doom"));
+        assertFalse(persisted.contains("gzdoom"));
     }
 
     // ---------- 端到端（需要視窗環境） ----------
