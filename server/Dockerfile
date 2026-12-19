@@ -4,7 +4,6 @@ WORKDIR /app
 
 COPY pom.xml .
 COPY shared/pom.xml shared/pom.xml
-COPY shared/src shared/src
 # 根 pom 仍列出 client 模組，必須留下 pom 讓 Maven 能讀 reactor。
 # 桌面端改從 GitHub Release 下載，所以不複製 client 原始碼、也不打進映像。
 COPY client/pom.xml client/pom.xml
@@ -19,6 +18,15 @@ COPY plugins/peer-transfer/pom.xml plugins/peer-transfer/pom.xml
 COPY plugins/dosbox/pom.xml plugins/dosbox/pom.xml
 COPY client-dist/pom.xml client-dist/pom.xml
 COPY server/pom.xml server/pom.xml
+# Maven 依賴快取：只用上面的 pom.xml 先抓依賴，改 shared/src 或 server/src 不會讓這一層失效，
+# 之後的 package 直接用 /root/.m2，不會每次重抓 Maven Central（避免 429）。
+# 不用 dependency:go-offline：實測它漏抓 shade 階段才解析的 org.jetbrains:annotations:13.0、slf4j-api 2.0.9 的 pom。
+# 改用空的 shared/server 原始碼跑一次跟下面完全相同的 package，抓齊依賴後清掉空的 target。
+RUN mkdir -p shared/src/main/java server/src/main/java \
+    && mvn -B -pl shared,server package -Dmaven.test.skip=true -P '!git-commit-time,!client-tests' \
+    && rm -rf shared/target server/target
+
+COPY shared/src shared/src
 COPY server/src server/src
 
 # -pl shared,server：不要 also-make client（沒有原始碼，且會把 Playwright 打進多餘的 shade jar）。
