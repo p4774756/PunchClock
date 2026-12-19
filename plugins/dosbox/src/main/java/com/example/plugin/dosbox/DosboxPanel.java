@@ -132,6 +132,10 @@ public final class DosboxPanel extends JPanel {
         add(cardContainer, BorderLayout.CENTER);
 
         installAutoPauseHooks();
+        for (JButton button : new JButton[] {addDirButton, scanButton, removeDirButton, playButton,
+                pauseButton, muteButton, stopButton}) {
+            DosPillButtonUI.install(button);
+        }
         applyTheme(this.currentTheme);
         restoreSavedGames();
     }
