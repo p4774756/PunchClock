@@ -515,32 +515,22 @@ public class PluginSettingsPanelTest {
                 panel.setSize(width, 600);
                 layoutDeep(panel);
                 layoutDeep(panel);
-                assertEquals("啟用", ((JLabel) find(panel, "pluginHeader-enable")).getText());
+                assertNull("不再有「啟用」欄", find(panel, "pluginHeader-enable"));
                 assertEquals("外掛", ((JLabel) find(panel, "pluginHeader-plugin")).getText());
                 assertEquals("操作", ((JLabel) find(panel, "pluginHeader-actions")).getText());
                 assertTrue(find(panel, "pluginTableHeader").isVisible());
-                java.awt.Rectangle enable = boundsIn(find(panel, "pluginHeader-enable"), panel);
                 java.awt.Rectangle actions = boundsIn(find(panel, "pluginHeader-actions"), panel);
                 java.awt.Rectangle plugin = boundsIn(find(panel, "pluginHeader-plugin"), panel);
-                assertTrue("三欄由左到右 w=" + width, enable.x + enable.width <= plugin.x
-                        && plugin.x + plugin.width <= actions.x);
+                assertTrue("兩欄由左到右 w=" + width, plugin.x + plugin.width <= actions.x);
                 for (String id : Arrays.asList("a", "b", "c")) {
-                    java.awt.Rectangle check = boundsIn(panel.checkCellFor(id), panel);
                     java.awt.Rectangle buttons = boundsIn(panel.buttonCellFor(id), panel);
-                    assertEquals(id + " 勾選欄 x 跟表頭對齊 w=" + width, enable.x, check.x);
-                    assertEquals(id + " 勾選欄寬跟表頭一致 w=" + width, enable.width, check.width);
                     assertEquals(id + " 操作欄 x 跟表頭對齊 w=" + width, actions.x, buttons.x);
                     assertEquals(id + " 操作欄寬跟表頭一致 w=" + width, actions.width, buttons.width);
-                    assertTrue("勾選框置中於啟用欄", id.equals("c") || panel.switchFor(id).getParent() == check0(panel, id));
+                    assertTrue(id + " 勾選框不再顯示", panel.switchFor(id) == null
+                            || !SwingUtilities.isDescendingFrom(panel.switchFor(id), panel));
+                    assertFalse(id + " 勾選欄不再顯示", panel.checkCellFor(id).isShowing()
+                            || panel.checkCellFor(id).getParent() != null);
                 }
-                // 勾選框水平置中於「啟用」欄
-                java.awt.Rectangle box = boundsIn(panel.switchFor("a"), panel);
-                int boxCenter = box.x + box.width / 2;
-                int colCenter = enable.x + enable.width / 2;
-                assertTrue("勾選框要在欄中央 w=" + width + " box=" + boxCenter + " col=" + colCenter,
-                        Math.abs(boxCenter - colCenter) <= 2);
-                // 尚未安裝的列沒有勾選框
-                assertEquals(0, panel.checkCellFor("c").getComponentCount());
                 // 中間欄不會被擠到負寬
                 assertTrue(plugin.width > 40);
             });
@@ -649,7 +639,9 @@ public class PluginSettingsPanelTest {
             panel.setExternalVersions(java.util.Map.of("pdf-tagger", "v1.0.0", "quote", "v1.2.0"));
             panel.setRemoveHandler((id, remove) -> true);
             assertTrue(panel.versionTextFor("pdf-tagger").endsWith("已安裝"));
-            assertTrue("「更多」可見", panel.moreButtonFor("pdf-tagger").isVisible());
+            assertFalse("「移除」直接顯示，不再收進「更多」", panel.moreButtonFor("pdf-tagger").isVisible());
+            assertTrue("「移除」直接顯示在操作欄", panel.removeButtonFor("pdf-tagger").isVisible());
+            assertEquals("移除", panel.removeButtonFor("pdf-tagger").getText());
             assertEquals("移除", panel.moreMenuFor("pdf-tagger").getComponent(0) instanceof javax.swing.JMenuItem
                     ? ((javax.swing.JMenuItem) panel.moreMenuFor("pdf-tagger").getComponent(0)).getText() : "");
             ((javax.swing.JMenuItem) panel.moreMenuFor("pdf-tagger").getComponent(0)).doClick();
