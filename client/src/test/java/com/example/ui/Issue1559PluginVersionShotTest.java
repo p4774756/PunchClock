@@ -52,7 +52,7 @@ public class Issue1559PluginVersionShotTest {
                     shot.refs.pluginSettingsPanel.setCatalog(rows, null);
                     shot.refs.pluginSettingsPanel.setPluginUpdates(Map.of("demo-widget", "1.8.0", "acupoints", "1.3.0"));
                     shot.refs.pluginSettingsPanel.setCatalogStatus("更新失敗：示範小工具（檔案校驗失敗）");
-                    shot.tabs.setSelectedIndex(PanelFactory.SETTINGS_PLUGINS_TAB);
+                    shot.tabs.setSelectedIndex(Issue1368SettingsShotsTest.PLUGINS_SHOT_TAB);
                     Issue1368SettingsShotsTest.settle(shot.tabs);
                     String text = shot.refs.pluginSettingsPanel.versionTextFor("demo-widget");
                     assertTrue(text, text.contains("v1.7.0 · 有新版 v1.8.0"));

@@ -104,7 +104,7 @@ public class Issue1390ShotsTest {
     }
 
     private static void write(Issue1368SettingsShotsTest.Shot shot, int w, int h, String name) throws Exception {
-        shot.tabs.setSelectedIndex(PanelFactory.SETTINGS_PLUGINS_TAB);
+        shot.tabs.setSelectedIndex(Issue1368SettingsShotsTest.PLUGINS_SHOT_TAB);
         shot.tabs.setSize(w, h);
         Issue1368SettingsShotsTest.settle(shot.tabs);
         BufferedImage img = WindowChrome.renderOffscreen(shot.tabs, w, h, ClassicBevel.FACE);
@@ -125,13 +125,13 @@ public class Issue1390ShotsTest {
                 int narrow = 300;
                 int height = 820;
                 Issue1368SettingsShotsTest.Shot wide = shot(normal, height);
-                wide.tabs.setSelectedIndex(PanelFactory.SETTINGS_PLUGINS_TAB);
+                wide.tabs.setSelectedIndex(Issue1368SettingsShotsTest.PLUGINS_SHOT_TAB);
                 Issue1368SettingsShotsTest.settle(wide.tabs);
                 assertAligned(wide, "wide");
                 assertButtonsVisible(wide.tabs, "wide");
 
                 Issue1368SettingsShotsTest.Shot thin = shot(narrow, height);
-                thin.tabs.setSelectedIndex(PanelFactory.SETTINGS_PLUGINS_TAB);
+                thin.tabs.setSelectedIndex(Issue1368SettingsShotsTest.PLUGINS_SHOT_TAB);
                 Issue1368SettingsShotsTest.settle(thin.tabs);
                 assertAligned(thin, "narrow");
                 assertButtonsVisible(thin.tabs, "narrow");
@@ -153,7 +153,7 @@ public class Issue1390ShotsTest {
                 for (int w : new int[] {520, 300}) {
                     Issue1368SettingsShotsTest.Shot s = shot(w, 820);
                     s.refs.pluginSettingsPanel.setPendingRemoval(java.util.List.of("demo-widget"));
-                    s.tabs.setSelectedIndex(PanelFactory.SETTINGS_PLUGINS_TAB);
+                    s.tabs.setSelectedIndex(Issue1368SettingsShotsTest.PLUGINS_SHOT_TAB);
                     Issue1368SettingsShotsTest.settle(s.tabs);
                     assertAligned(s, "relaunch w=" + w);
                     assertButtonsVisible(s.tabs, "relaunch w=" + w);

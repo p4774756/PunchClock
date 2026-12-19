@@ -46,7 +46,7 @@ final class ToolsLauncherPanel extends JPanel {
     static final String UNPIN_TIP = "取消釘選";
 
     private final CardGrid grid = new CardGrid();
-    private final JLabel empty = new JLabel("目前沒有啟用的外掛（可到「設定 → 外掛」開啟）");
+    private final JLabel empty = new JLabel("目前沒有啟用的外掛（可到底部「外掛」分頁開啟）");
     /** #1298 右上角「管理外掛…」：直接跳到「設定 → 外掛」；只切分頁，不彈窗。 */
     static final String MANAGE_PLUGINS_LABEL = "管理外掛…";
     private final CandyButton manageButton =
@@ -74,7 +74,7 @@ final class ToolsLauncherPanel extends JPanel {
         head.add(hint, BorderLayout.SOUTH);
         manageButton.setFont(UiFonts.chinesePlain(11));
         manageButton.setName("toolsManagePlugins");
-        manageButton.setToolTipText("前往「設定 → 外掛」開啟或隱藏各個工具");
+        manageButton.setToolTipText("前往底部「外掛」分頁開啟或隱藏各個工具");
         manageButton.setFocusable(false);
         manageButton.addActionListener(e -> {
             if (onManagePlugins != null) {

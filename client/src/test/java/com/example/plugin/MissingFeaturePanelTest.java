@@ -18,7 +18,7 @@ public class MissingFeaturePanelTest {
         assertEquals(TabOrder.PEER_TRANSFER, peers.order());
         assertEquals("定時工作", schedule.title());
         assertEquals("好友與傳檔", peers.title());
-        assertTrue(schedule.tooltip().contains("設定 → 外掛"));
+        assertTrue(schedule.tooltip().contains("外掛"));
         PluginTabs tabs = PluginTabs.of(java.util.List.of(peers,
                 new PluginTabs.Entry(PluginTabs.LOG_ID, "日誌", "", TabOrder.LOG, true, new javax.swing.JLabel()),
                 new PluginTabs.Entry(PluginTabs.SETTINGS_ID, "設定", "", TabOrder.SETTINGS, false, new javax.swing.JLabel()),

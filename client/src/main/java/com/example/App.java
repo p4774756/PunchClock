@@ -101,6 +101,7 @@ public class App extends JFrame {
     private JTabbedPane mainTabs;
     private JPanel settingsTabPanel;
     private JPanel logTabPanel;
+    private JPanel pluginsTabPanel;
     private final ExecutorService pluginLoadExecutor = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "plugin-load");
         t.setDaemon(true);
@@ -616,6 +617,13 @@ public class App extends JFrame {
         logTabPanel.setBorder(new EmptyBorder(8, 4, 8, 4));
         logTabPanel.add(logPanel, BorderLayout.CENTER);
 
+        pluginsTabPanel = new JPanel(new BorderLayout());
+        pluginsTabPanel.setOpaque(false);
+        pluginsTabPanel.setBorder(new EmptyBorder(4, 4, 4, 4));
+        if (serverRefs.pluginSettingsPage != null) {
+            pluginsTabPanel.add(serverRefs.pluginSettingsPage, BorderLayout.CENTER);
+        }
+
         pluginContext = new PluginContext() {
             @Override
             public Window owner() {
@@ -670,7 +678,7 @@ public class App extends JFrame {
         if (!external.skipped().isEmpty()) {
             int skipped = external.skipped().size();
             // 等視窗與連線狀態列第一次刷新完再顯示，免得一出現就被蓋掉。
-            Timer notice = new Timer(1500, e -> showQuietNotice("已略過 " + skipped + " 個外掛（詳見 設定 → 外掛）"));
+            Timer notice = new Timer(1500, e -> showQuietNotice("已略過 " + skipped + " 個外掛（詳見底部「外掛」分頁）"));
             notice.setRepeats(false);
             notice.start();
         }
@@ -682,7 +690,7 @@ public class App extends JFrame {
             }
         }
         pluginTabs = PluginTabAssembly.assemble(pluginManager, pluginContext, missingFeatureTabs,
-                settingsTabPanel, logTabPanel);
+                settingsTabPanel, logTabPanel, pluginsTabPanel);
         pluginTabs.installInto(tabs);
         tabs.setOpaque(false);
         tabs.setBackground(new Color(0, 0, 0, 0));
@@ -690,6 +698,7 @@ public class App extends JFrame {
         tabs.setBorder(new EmptyBorder(8, 8, 8, 8));
         shell = new AnimeShell(schedulerService, tabs);
         shell.setExtraNavItems(PluginNavBinder.bind(pluginTabs, pluginManager));
+        shell.setPluginsTabIndex(pluginTabs.indexOf(PluginTabs.PLUGINS_ID));
         shell.setHiddenPluginIds(hiddenNavIds());
         shell.setPinnedPluginIds(pinnedNavPluginIds);
         shell.setManagePluginsHandler(this::showPluginSettings);
@@ -957,8 +966,7 @@ public class App extends JFrame {
 
     /** 切到「設定 → 外掛」（只切分頁，不彈窗）。 */
     void showPluginSettings() {
-        settingsTabsRef.setSelectedIndex(PanelFactory.SETTINGS_PLUGINS_TAB);
-        pluginContext.showTab(PluginTabs.SETTINGS_ID);
+        pluginContext.showTab(PluginTabs.PLUGINS_ID);
     }
 
     private void onPluginHotLoaded(String id) {
@@ -977,7 +985,7 @@ public class App extends JFrame {
     private void refreshPluginTabLayout() {
         String keepSelected = shell == null || pluginTabs == null ? "" : shell.selectedContentTabId(pluginTabs);
         pluginTabs = PluginTabAssembly.assemble(pluginManager, pluginContext, missingFeatureTabs,
-                settingsTabPanel, logTabPanel);
+                settingsTabPanel, logTabPanel, pluginsTabPanel);
         if (shell != null) {
             shell.applyPluginTabLayout(pluginTabs, pluginManager, hiddenNavIds(), keepSelected);
         }

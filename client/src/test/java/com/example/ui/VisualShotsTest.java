@@ -109,7 +109,7 @@ public class VisualShotsTest {
             panel.setCatalog(rows, null);
             panel.setPluginUpdates(Map.of("quote", "1.2.0"), Map.of("quote", "- 行情：新增自選清單排序"));
             panel.setCatalogStatus("1 個外掛有新版");
-            shot.tabs.setSelectedIndex(PanelFactory.SETTINGS_PLUGINS_TAB);
+            shot.tabs.setSelectedIndex(Issue1368SettingsShotsTest.PLUGINS_SHOT_TAB);
             Issue1368SettingsShotsTest.settle(shot.tabs);
             write(out, "core-plugin-settings.png",
                     WindowChrome.renderOffscreen(shot.tabs, ShellDimensions.DEFAULT_WIDTH, 600, ClassicBevel.FACE));

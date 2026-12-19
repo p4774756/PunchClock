@@ -16,6 +16,8 @@ public final class PluginTabs {
     /** 核心（非外掛）分頁的識別碼。 */
     public static final String SETTINGS_ID = "settings";
     public static final String LOG_ID = "log";
+    /** 底部列「外掛」分頁（外掛管理頁，原本在「設定」裡）。 */
+    public static final String PLUGINS_ID = "plugins";
 
     /** 單一分頁的描述。 */
     public static final class Entry {

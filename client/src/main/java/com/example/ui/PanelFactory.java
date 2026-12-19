@@ -25,10 +25,8 @@ public class PanelFactory {
 
     /** 設定分頁的「外觀」子分頁。 */
     public static final int SETTINGS_APPEARANCE_TAB = 0;
-    /** 設定分頁的「外掛」子分頁；啟用或隱藏各個外掛分頁。打開設定時預設停在這裡（#1296）。 */
-    public static final int SETTINGS_PLUGINS_TAB = 1;
     /** 設定分頁的「進階連線」子分頁；雲端欄位在這一頁（選用功能，排在後面，#1296）。 */
-    public static final int SETTINGS_CONNECTION_TAB = 2;
+    public static final int SETTINGS_CONNECTION_TAB = 1;
     /** 設定分頁「連線」的顯示名稱。 */
     public static final String SETTINGS_CONNECTION_TITLE = "進階連線";
     /** 好友分頁未連線時的白話引導（#1298）。 */
@@ -40,10 +38,10 @@ public class PanelFactory {
     public static final String CLOUD_OPTIONAL_NOTE =
             "選用功能：僅用於同步狀態與好友傳檔／聊天；不啟用不影響本機工具與程式更新。";
     /** 設定分頁的「版本」子分頁（以前叫「關於」）；版本、主程式大小與程式更新。 */
-    public static final int SETTINGS_VERSION_TAB = 3;
+    public static final int SETTINGS_VERSION_TAB = 2;
     public static final String SETTINGS_VERSION_TITLE = "版本";
     /** 設定分頁的「關於」子分頁（#1494）：關於開發者（作者與連結）；屬於核心，不依賴外掛。 */
-    public static final int SETTINGS_ABOUT_TAB = 4;
+    public static final int SETTINGS_ABOUT_TAB = 3;
     public static final String SETTINGS_ABOUT_TITLE = "關於";
 
     /** 執行紀錄同時看得到的筆數。最近十筆裡先露出這幾列，其餘再捲。 */
@@ -260,8 +258,8 @@ public class PanelFactory {
                         refs.homeIllustrationGallery = new HomeIllustrationGalleryPanel(mainFont, boldFont)),
                 settingsSection("進階", boldFont, advancedRow(refs, mainFont, boldFont))));
         refs.pluginSettingsPanel = new PluginSettingsPanel(mainFont, boldFont);
-        tabs.addTab("外掛", settingsPage(
-                settingsSection("已安裝的外掛", boldFont, refs.pluginSettingsPanel)));
+        // 外掛管理搬到底部列獨立的「外掛」分頁，不再是設定的子分頁。
+        refs.pluginSettingsPage = createPluginSettingsPage(refs.pluginSettingsPanel, boldFont);
         tabs.addTab(SETTINGS_CONNECTION_TITLE, settingsPage(
                 settingsSection("雲端連線", boldFont, cloud)));
         // #1368 內網迷你伺服器不經雲端，設定搬到「好友與傳檔」分頁的「內網傳檔」區，跟雲端分開才不會搞混。
@@ -273,11 +271,15 @@ public class PanelFactory {
                 settingsSection("關於開發者", boldFont, refs.aboutPanel)));
         tabs.setToolTipTextAt(SETTINGS_CONNECTION_TAB, "選用：雲端連線（含分享給同事的中繼 Proxy），不設定也能用本機工具與更新");
         tabs.setToolTipTextAt(SETTINGS_APPEARANCE_TAB, "首頁插圖與進階選項");
-        tabs.setToolTipTextAt(SETTINGS_PLUGINS_TAB, "開啟或隱藏各個外掛分頁");
         tabs.setToolTipTextAt(SETTINGS_VERSION_TAB, "版本、主程式大小與程式更新");
         tabs.setToolTipTextAt(SETTINGS_ABOUT_TAB, "關於開發者：作者與連結");
-        tabs.setSelectedIndex(SETTINGS_PLUGINS_TAB);
+        tabs.setSelectedIndex(SETTINGS_APPEARANCE_TAB);
         return tabs;
+    }
+
+    /** 底部列「外掛」分頁的內容：原本「設定 → 外掛」那一頁。 */
+    static JPanel createPluginSettingsPage(PluginSettingsPanel panel, Font boldFont) {
+        return settingsPage(settingsSection("已安裝的外掛", boldFont, panel));
     }
 
     /** 版本卡片的灰色小字：「主程式 2.8 MB · 建置 a1b2c3d」；讀不到的部分省略。 */
@@ -864,6 +866,8 @@ public class PanelFactory {
         public JLabel uiThemeHint;
         public JButton uiThemeRestartButton;
         public PluginSettingsPanel pluginSettingsPanel;
+        /** 底部列「外掛」分頁的內容（原本設定裡的「外掛」子分頁）。 */
+        public JPanel pluginSettingsPage;
         // 中繼 Proxy
         public JCheckBox relayEnabledCheckBox;
         public JSpinner relayPortSpinner;

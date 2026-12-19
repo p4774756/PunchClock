@@ -22,7 +22,8 @@ public final class PluginNavBinder {
             PluginIds.SCHEDULE,
             PluginTabs.SETTINGS_ID,
             PluginIds.PEER_TRANSFER,
-            PluginTabs.LOG_ID
+            PluginTabs.LOG_ID,
+            PluginTabs.PLUGINS_ID
     );
 
     private PluginNavBinder() {
@@ -42,7 +43,8 @@ public final class PluginNavBinder {
             return ids;
         }
         for (PluginTabs.Entry entry : tabs.entries()) {
-            if (PluginTabs.SETTINGS_ID.equals(entry.id()) || PluginTabs.LOG_ID.equals(entry.id())) {
+            if (PluginTabs.SETTINGS_ID.equals(entry.id()) || PluginTabs.LOG_ID.equals(entry.id())
+                    || PluginTabs.PLUGINS_ID.equals(entry.id())) {
                 continue;
             }
             SysHelperPlugin plugin = manager == null ? null : manager.find(entry.id());
