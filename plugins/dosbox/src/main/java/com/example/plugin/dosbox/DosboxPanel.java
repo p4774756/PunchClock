@@ -24,6 +24,7 @@ import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.event.KeyEvent;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -92,6 +93,7 @@ public final class DosboxPanel extends JPanel {
     private final JButton stopButton = new JButton("停止 / 回選單");
     private final DosboxCanvasPanel canvasPanel = new DosboxCanvasPanel();
     private final JLabel shortcutBar = new JLabel(DosGamePreset.GENERIC.controlsHint());
+    private final JLabel shortcutKeysLabel = new JLabel(DosboxGameShortcuts.hintText(DosboxGameShortcuts.isMacOs()));
 
     private final DosDemoInstaller demoInstaller;
     private final Set<String> downloadingDemos = ConcurrentHashMap.newKeySet();
@@ -100,6 +102,24 @@ public final class DosboxPanel extends JPanel {
     private EmbeddedDosboxHost activeHost;
     private boolean muted = true;
     private Window trackedWindow;
+    private final DosboxGameShortcuts gameShortcuts = new DosboxGameShortcuts(new DosboxGameShortcuts.Host() {
+        @Override
+        public boolean shortcutsActive(KeyEvent event) {
+            return isGameShortcutScopeActive(event);
+        }
+
+        @Override
+        public void togglePause() {
+            if (activeHost != null && activeHost.isRunning()) {
+                setPaused(!activeHost.isPaused());
+            }
+        }
+
+        @Override
+        public void toggleMute() {
+            DosboxPanel.this.toggleMute();
+        }
+    }, DosboxGameShortcuts.isMacOs());
 
     private final WindowFocusListener windowFocusListener = new WindowFocusListener() {
         @Override
@@ -241,12 +261,21 @@ public final class DosboxPanel extends JPanel {
         toolbarPanel.add(leftInfo, BorderLayout.WEST);
         toolbarPanel.add(rightControls, BorderLayout.EAST);
 
-        shortcutBar.setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 10));
         shortcutBar.setFont(shortcutBar.getFont().deriveFont(Font.PLAIN, 11.5f));
+        shortcutKeysLabel.setFont(shortcutKeysLabel.getFont().deriveFont(Font.PLAIN, 11.5f));
+        JPanel hintRow = new JPanel(new DosHintBarLayout());
+        hintRow.setOpaque(false);
+        hintRow.setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 10));
+        hintRow.add(shortcutBar, DosHintBarLayout.CONTROLS);
+        hintRow.add(shortcutKeysLabel, DosHintBarLayout.SHORTCUTS);
 
         playPanel.add(toolbarPanel, BorderLayout.NORTH);
         playPanel.add(canvasPanel, BorderLayout.CENTER);
-        playPanel.add(shortcutBar, BorderLayout.SOUTH);
+        playPanel.add(hintRow, BorderLayout.SOUTH);
+
+        boolean mac = DosboxGameShortcuts.isMacOs();
+        pauseButton.setToolTipText(DosboxGameShortcuts.pauseTooltip(mac));
+        muteButton.setToolTipText(DosboxGameShortcuts.muteTooltip(mac));
 
         pauseButton.addActionListener(e -> {
             if (activeHost != null && activeHost.isRunning()) {
@@ -311,8 +340,7 @@ public final class DosboxPanel extends JPanel {
         footerHintLabel.setForeground(mutedFg);
         playingTitleLabel.setForeground(fg);
         shortcutBar.setForeground(mutedFg);
-        shortcutBar.setOpaque(true);
-        shortcutBar.setBackground(bg);
+        shortcutKeysLabel.setForeground(mutedFg);
 
         gameTable.setBackground(theme.fieldBackground());
         gameTable.setForeground(theme.foreground());
@@ -684,6 +712,7 @@ public final class DosboxPanel extends JPanel {
                 reason -> SwingUtilities.invokeLater(() -> {
                     if (activeHost == host) {
                         activeHost = null;
+                        gameShortcuts.uninstall();
                         canvasPanel.setHost(null);
                         canvasPanel.setPausedOverlay(false);
                         cardLayout.show(cardContainer, CARD_PICKER);
@@ -691,7 +720,35 @@ public final class DosboxPanel extends JPanel {
                     }
                 })
         );
+        gameShortcuts.install();
         logger.accept("[dosbox] 啟動 " + entry.displayName() + " (" + option.primaryCommand() + ")");
+    }
+
+    private boolean isGameShortcutScopeActive(KeyEvent event) {
+        if (activeHost == null || !activeHost.isRunning() || !playPanel.isVisible()) {
+            return false;
+        }
+        Component source = event == null ? null : event.getComponent();
+        if (source == null) {
+            return false;
+        }
+        return source == this || SwingUtilities.isDescendingFrom(source, this);
+    }
+
+    DosboxGameShortcuts getGameShortcutsForTest() {
+        return gameShortcuts;
+    }
+
+    JButton getPauseButtonForTest() {
+        return pauseButton;
+    }
+
+    JButton getMuteButtonForTest() {
+        return muteButton;
+    }
+
+    boolean isMutedForTest() {
+        return muted;
     }
 
     public void setPaused(boolean pause) {
@@ -728,6 +785,7 @@ public final class DosboxPanel extends JPanel {
 
     public void stopAndReturnToPicker(String statusMessage) {
         stopActiveHostOnly();
+        gameShortcuts.uninstall();
         canvasPanel.setHost(null);
         canvasPanel.setPausedOverlay(false);
         cardLayout.show(cardContainer, CARD_PICKER);
@@ -737,6 +795,7 @@ public final class DosboxPanel extends JPanel {
     }
 
     private void stopActiveHostOnly() {
+        gameShortcuts.uninstall();
         EmbeddedDosboxHost host = this.activeHost;
         this.activeHost = null;
         if (host != null) {
@@ -746,6 +805,7 @@ public final class DosboxPanel extends JPanel {
 
     public void shutdown() {
         stopActiveHostOnly();
+        gameShortcuts.uninstall();
         if (trackedWindow != null) {
             trackedWindow.removeWindowFocusListener(windowFocusListener);
             trackedWindow = null;
