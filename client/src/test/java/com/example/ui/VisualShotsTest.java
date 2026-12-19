@@ -109,10 +109,18 @@ public class VisualShotsTest {
             panel.setCatalog(rows, null);
             panel.setPluginUpdates(Map.of("quote", "1.2.0"), Map.of("quote", "- 行情：新增自選清單排序"));
             panel.setCatalogStatus("1 個外掛有新版");
-            shot.tabs.setSelectedIndex(PanelFactory.SETTINGS_PLUGINS_TAB);
-            Issue1368SettingsShotsTest.settle(shot.tabs);
+            // 外掛管理頁現在是底部列獨立的「外掛」分頁，不再包在設定子分頁裡。
+            javax.swing.JPanel host = new javax.swing.JPanel(new java.awt.BorderLayout());
+            host.setOpaque(false);
+            host.setBorder(new javax.swing.border.EmptyBorder(4, 4, 4, 4));
+            host.add(shot.refs.pluginSettingsPage, java.awt.BorderLayout.CENTER);
+            host.setSize(ShellDimensions.DEFAULT_WIDTH, 600);
+            host.addNotify();
+            for (int i = 0; i < 3; i++) {
+                host.validate();
+            }
             write(out, "core-plugin-settings.png",
-                    WindowChrome.renderOffscreen(shot.tabs, ShellDimensions.DEFAULT_WIDTH, 600, ClassicBevel.FACE));
+                    WindowChrome.renderOffscreen(host, ShellDimensions.DEFAULT_WIDTH, 600, ClassicBevel.FACE));
         });
     }
 

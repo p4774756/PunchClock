@@ -71,6 +71,9 @@ public class Issue1368SettingsShotsTest {
         }
     }
 
+    /** 截圖用：外掛管理頁附在設定子分頁最後一頁的索引。 */
+    static final int PLUGINS_SHOT_TAB = 4;
+
     static Shot settings(int w, int h) {
         PanelFactory.ServerConfigRefs refs = new PanelFactory.ServerConfigRefs();
         JTabbedPane tabs = PanelFactory.createServerConfigBody(
@@ -85,6 +88,8 @@ public class Issue1368SettingsShotsTest {
                 "pdf-tagger", "v1.0.0", "taiwan-id", "v1.0.0", "demo-widget", "v1.0.1"));
         refs.pluginSettingsPanel.setExternalSizes(Map.of(
                 "pdf-tagger", 3_480_000L, "taiwan-id", 18_400L, "demo-widget", 70_700L));
+        // 外掛管理頁已搬到底部列「外掛」分頁；截圖測試把它附在最後一個子分頁方便切過去。
+        tabs.addTab("外掛", refs.pluginSettingsPage);
         tabs.setSize(w, h);
         if (!tabs.isDisplayable()) {
             tabs.addNotify();
@@ -162,7 +167,7 @@ public class Issue1368SettingsShotsTest {
             try {
                 for (int w : new int[] {300, ShellDimensions.DEFAULT_WIDTH, 720}) {
                     Shot shot = settings(w, 760);
-                    shot.tabs.setSelectedIndex(PanelFactory.SETTINGS_PLUGINS_TAB);
+                    shot.tabs.setSelectedIndex(PanelFactory.SETTINGS_APPEARANCE_TAB);
                     settle(shot.tabs);
                     assertTrue(shot.refs.pluginSettingsPanel.switchFor("pdf-tagger") instanceof javax.swing.JCheckBox);
                     // 這裡用 setPlugins 建清單，沒有官方清單資訊，所以標「自製」；官方標示由 PluginSettingsPanelTest 驗證
@@ -171,8 +176,8 @@ public class Issue1368SettingsShotsTest {
                     assertEquals("", shot.refs.pluginSettingsPanel.versionTextFor("schedule"));
                     assertNothingClipped(shot.tabs, "plugins w=" + w);
                 }
-                write(settings(300, 760), PanelFactory.SETTINGS_PLUGINS_TAB, 300, 760, "plugins-narrow.png");
-                write(settings(ShellDimensions.DEFAULT_WIDTH, 700), PanelFactory.SETTINGS_PLUGINS_TAB,
+                write(settings(300, 760), PanelFactory.SETTINGS_APPEARANCE_TAB, 300, 760, "plugins-narrow.png");
+                write(settings(ShellDimensions.DEFAULT_WIDTH, 700), PanelFactory.SETTINGS_APPEARANCE_TAB,
                         ShellDimensions.DEFAULT_WIDTH, 700, "plugins-default.png");
             } catch (Exception e) {
                 throw new RuntimeException(e);

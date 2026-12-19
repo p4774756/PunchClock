@@ -119,7 +119,7 @@ public class Issue1368Pr4ShotsTest {
                 for (int w : new int[] {300, ShellDimensions.DEFAULT_WIDTH}) {
                     Issue1368SettingsShotsTest.Shot s = shot(w, 860);
                     PluginSettingsPanel panel = s.refs.pluginSettingsPanel;
-                    s.tabs.setSelectedIndex(PanelFactory.SETTINGS_PLUGINS_TAB);
+                    s.tabs.setSelectedIndex(Issue1368SettingsShotsTest.PLUGINS_SHOT_TAB);
                     Issue1368SettingsShotsTest.settle(s.tabs);
                     assertTrue(panel.versionTextFor("punch-in"), panel.versionTextFor("punch-in").contains("背景執行"));
                     assertTrue(panel.removeButtonFor("punch-in").isVisible());
@@ -127,14 +127,14 @@ public class Issue1368Pr4ShotsTest {
                     assertTrue("好友與傳檔也是外部外掛", panel.removeButtonFor("peers").isVisible());
                     Issue1368SettingsShotsTest.assertNothingClipped(s.tabs, "pr2 plugins w=" + w);
                 }
-                write(shot(ShellDimensions.DEFAULT_WIDTH, 760), PanelFactory.SETTINGS_PLUGINS_TAB,
+                write(shot(ShellDimensions.DEFAULT_WIDTH, 760), Issue1368SettingsShotsTest.PLUGINS_SHOT_TAB,
                         ShellDimensions.DEFAULT_WIDTH, 760, "pr4-plugins-default.png");
-                write(shot(300, 860), PanelFactory.SETTINGS_PLUGINS_TAB, 300, 860, "pr4-plugins-narrow.png");
+                write(shot(300, 860), Issue1368SettingsShotsTest.PLUGINS_SHOT_TAB, 300, 860, "pr4-plugins-narrow.png");
 
                 Issue1368SettingsShotsTest.Shot pending = shot(ShellDimensions.DEFAULT_WIDTH, 760);
                 pending.refs.pluginSettingsPanel.removeButtonFor("peers").doClick();
                 assertTrue(pending.refs.pluginSettingsPanel.isRemovalPending("peers"));
-                write(pending, PanelFactory.SETTINGS_PLUGINS_TAB, ShellDimensions.DEFAULT_WIDTH, 760,
+                write(pending, Issue1368SettingsShotsTest.PLUGINS_SHOT_TAB, ShellDimensions.DEFAULT_WIDTH, 760,
                         "pr4-plugins-remove-pending.png");
             } catch (Exception e) {
                 throw new RuntimeException(e);

@@ -133,7 +133,7 @@ public class Issue1387ShotsTest {
                 int w = ShellDimensions.DEFAULT_WIDTH;
                 Issue1368SettingsShotsTest.Shot s = pluginsShot(w, 820);
                 PluginSettingsPanel panel = s.refs.pluginSettingsPanel;
-                s.tabs.setSelectedIndex(PanelFactory.SETTINGS_PLUGINS_TAB);
+                s.tabs.setSelectedIndex(Issue1368SettingsShotsTest.PLUGINS_SHOT_TAB);
                 Issue1368SettingsShotsTest.settle(s.tabs);
                 assertNotNull("定時工作應出現在外掛清單", panel.switchFor("schedule"));
                 assertTrue("網頁操作應出現在外掛清單", panel.versionTextFor("punch-in").contains("背景執行"));

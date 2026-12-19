@@ -71,7 +71,7 @@ public class Issue1606PendingRestartShotTest {
                     panel.setPendingRestart(PendingPluginUpdates.rowTexts(pending), summary);
                     panel.setNoteRelaunchVisible(true);
                     panel.setCatalogStatus("已下載 2 個外掛更新，重新啟動後套用");
-                    shot.tabs.setSelectedIndex(PanelFactory.SETTINGS_PLUGINS_TAB);
+                    shot.tabs.setSelectedIndex(Issue1368SettingsShotsTest.PLUGINS_SHOT_TAB);
                     Issue1368SettingsShotsTest.settle(shot.tabs);
                     assertEquals(summary, plain(panel.noteText()));
                     assertTrue(panel.pendingRestartTextFor("git-tools"), "v1.5.0 → v1.6.0，重啟後套用".equals(panel.pendingRestartTextFor("git-tools")));

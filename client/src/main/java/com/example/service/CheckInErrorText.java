@@ -129,7 +129,7 @@ public final class CheckInErrorText {
             return "網頁操作逾時，請確認網路與網址正常後再試";
         }
         if (text.contains("外掛沒有載入")) {
-            return "網頁操作外掛沒有載入，無法自動執行（設定 → 外掛）";
+            return "網頁操作外掛沒有載入，無法自動執行（底部「工具」分頁）";
         }
         String shortText = cleanForSentence(text);
         if (shortText.isEmpty()) {

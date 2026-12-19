@@ -366,7 +366,6 @@ public final class AnimeShell extends JPanel {
     /** #1298 「工具」頁籤右上角「管理外掛…」要做的事（由 App 切到設定 → 外掛）。 */
     public void setManagePluginsHandler(Runnable handler) {
         this.managePluginsHandler = handler;
-        toolsPanel.setOnManagePlugins(handler);
     }
 
     ToolsLauncherPanel toolsPanelForTests() {
@@ -465,7 +464,8 @@ public final class AnimeShell extends JPanel {
     /** 把「工具」清單頁裝進（或移出）分頁，並更新卡片。 */
     private void syncToolsTab() {
         List<ExtraNavItem> launcher = launcherItems();
-        if (!launcher.isEmpty()) {
+        // 外掛管理整合在「工具」頁：就算沒有啟用中的外掛，「工具」也一直在底部列，方便下載安裝。
+        if (true) {
             if (toolsHolder == null || toolsTabIndex < 0 || toolsTabIndex >= tabs.getTabCount()
                     || tabs.getComponentAt(toolsTabIndex) != toolsHolder) {
                 if (toolsHolder == null) {
@@ -589,6 +589,20 @@ public final class AnimeShell extends JPanel {
         revalidate();
         repaint();
         refreshChrome();
+    }
+
+    /** 切到底部「工具」頁（外掛的開啟與管理都在這一頁）。 */
+    public void showTools() {
+        syncToolsTab();
+        if (toolsTabIndex >= 0) {
+            openTab(toolsTabIndex);
+        }
+    }
+
+    /** 把外掛管理清單放進「工具」頁（卡片下方）。 */
+    public void setToolsManagement(com.example.ui.PluginSettingsPanel panel) {
+        toolsPanel.setManagement(panel);
+        syncToolsTab();
     }
 
     public void openTab(int index) {
@@ -760,7 +774,7 @@ public final class AnimeShell extends JPanel {
     /** 能不能被打開（含「工具」裡的外掛，即使它們不在底部列）。 */
     private boolean navIdAccessible(int id) {
         if (id == toolsNavId()) {
-            return !launcherItems().isEmpty();
+            return true;
         }
         return navIdEnabled(id);
     }
@@ -774,7 +788,7 @@ public final class AnimeShell extends JPanel {
             return false;
         }
         if (id == toolsNavId()) {
-            return !launcherItems().isEmpty();
+            return true;
         }
         if (isPluginNavId(id) && !isPinnedNavId(id)) {
             return false;

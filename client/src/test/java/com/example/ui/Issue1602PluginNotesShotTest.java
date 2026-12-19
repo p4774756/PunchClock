@@ -66,7 +66,7 @@ public class Issue1602PluginNotesShotTest {
                             Map.of("quote", "1.2.0", "pdf-tagger", "1.3.0", "acupoints", "1.3.0"),
                             Map.of("quote", QUOTE_NOTES, "pdf-tagger", PDF_NOTES));
                     panel.setCatalogStatus("3 個外掛有新版");
-                    shot.tabs.setSelectedIndex(PanelFactory.SETTINGS_PLUGINS_TAB);
+                    shot.tabs.setSelectedIndex(Issue1368SettingsShotsTest.PLUGINS_SHOT_TAB);
                     Issue1368SettingsShotsTest.settle(shot.tabs);
                     String quote = panel.updateNoteTextFor("quote");
                     assertTrue(quote, quote.contains("v1.2.0 更新內容") && quote.contains("自選清單排序"));

@@ -16,6 +16,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /** 額外外掛分頁接入底部分頁列時，內建五個項目的索引與徽章行為必須維持不變。 */
@@ -188,15 +189,15 @@ public class AnimeShellPluginNavTest {
             assertEquals(2, shell.toolsPanelForTests().cardCountForTests());
             shell.setHiddenPluginIds(java.util.Set.of(TaiwanIdPlugin.ID,
                     com.example.plugin.host.PluginIds.SCHEDULE, com.example.plugin.host.PluginIds.PEER_TRANSFER));
-            assertEquals(3, shell.visibleNavSlotCountForTests());
+            assertEquals("全部停用時「工具」仍在（外掛管理在工具頁）", 4, shell.visibleNavSlotCountForTests());
             assertEquals(0, shell.toolsPanelForTests().cardCountForTests());
             shell.setExtraNavItems(List.of());
-            assertEquals(5, tabs.getTabCount());
+            assertEquals(6, tabs.getTabCount());
         });
     }
 
     @Test
-    public void toolsTabManagePluginsButtonRunsHandlerWithoutPopup() throws Exception {
+    public void showToolsOpensToolsPageWithoutManageButton() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             JTabbedPane tabs = new JTabbedPane();
             for (int i = 0; i < 5; i++) {
@@ -205,18 +206,26 @@ public class AnimeShellPluginNavTest {
             AnimeShell shell = new AnimeShell(null, tabs);
             shell.setExtraNavItems(List.of(new AnimeShell.ExtraNavItem(
                     TaiwanIdPlugin.ID, TaiwanIdPlugin.NAV_LABEL, "", TaiwanIdPlugin.NAV_ICON, 4)));
-            int[] calls = {0};
-            shell.setManagePluginsHandler(() -> calls[0]++);
-            javax.swing.AbstractButton button = shell.toolsPanelForTests().manageButtonForTests();
-            assertEquals("管理外掛…", button.getText());
-            assertTrue(button.getToolTipText().contains("設定"));
-            button.doClick();
-            assertEquals(1, calls[0]);
-            // 沒有掛 handler 時不得丟例外
-            shell.setManagePluginsHandler(null);
-            button.doClick();
-            assertEquals(1, calls[0]);
+            shell.showTools();
+            assertEquals(shell.toolsTabIndexForTests(), tabs.getSelectedIndex());
+            assertFalse(shell.isHoldingHome());
+            assertNull(findNamed(shell.toolsPanelForTests(), "toolsManagePlugins"));
         });
+    }
+
+    private static java.awt.Component findNamed(java.awt.Container root, String name) {
+        for (java.awt.Component c : root.getComponents()) {
+            if (name.equals(c.getName())) {
+                return c;
+            }
+            if (c instanceof java.awt.Container) {
+                java.awt.Component hit = findNamed((java.awt.Container) c, name);
+                if (hit != null) {
+                    return hit;
+                }
+            }
+        }
+        return null;
     }
 
     private static void click(AnimeShell shell, int x, int y) {

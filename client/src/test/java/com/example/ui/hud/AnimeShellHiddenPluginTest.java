@@ -130,7 +130,7 @@ public class AnimeShellHiddenPluginTest {
             shell.setHiddenPluginIds(Set.of(
                     PluginTabs.SETTINGS_ID, PluginTabs.LOG_ID, "home", "首頁", "日誌", "設定",
                     PluginIds.SCHEDULE, PluginIds.PEER_TRANSFER, TaiwanIdPlugin.ID));
-            assertEquals("首頁,日誌,設定", labels(shell));
+            assertEquals("首頁,工具,日誌,設定", labels(shell));
             shell.setHiddenPluginIds(Set.of("unknown-plugin"));
             assertEquals("首頁,定時,好友傳檔,工具,日誌,設定", labels(shell));
         });

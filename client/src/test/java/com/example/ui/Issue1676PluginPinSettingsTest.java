@@ -199,7 +199,7 @@ public class Issue1676PluginPinSettingsTest {
                     Issue1368SettingsShotsTest.Shot shot = Issue1368SettingsShotsTest.settings(w, 640);
                     PluginSettingsPanel panel = shot.refs.pluginSettingsPanel;
                     panel.setPluginEnabled("demo-widget", false);
-                    shot.tabs.setSelectedIndex(PanelFactory.SETTINGS_PLUGINS_TAB);
+                    shot.tabs.setSelectedIndex(Issue1368SettingsShotsTest.PLUGINS_SHOT_TAB);
                     Issue1368SettingsShotsTest.settle(shot.tabs);
                     assertNull(findByName(shot.tabs, "pluginPin-peers"));
                     Issue1368SettingsShotsTest.assertNothingClipped(shot.tabs, "nopin w=" + w);
