@@ -12,6 +12,8 @@ import javax.swing.JPanel;
 import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -132,6 +134,12 @@ public final class PluginSettingsPanel extends JPanel {
     /** #1602 有新版的外掛各自的更新說明（清單 notes 欄位，換行分隔的條列）。 */
     private final Map<String, String> pluginUpdateNotes = new LinkedHashMap<>();
     private final Map<String, JLabel> updateNoteLabels = new LinkedHashMap<>();
+    /** 更新說明預設收合：每列一個可點的「▸ vX.Y.Z 更新內容」切換列，點了才展開條列。 */
+    private static final int TRIANGLE_INDENT = 14;
+    private final Map<String, UpdateNotesToggle> updateNoteToggles = new LinkedHashMap<>();
+    private final Map<String, JPanel> updateNoteBlocks = new LinkedHashMap<>();
+    /** 使用者展開過的外掛 id；清單重建（重新掃描）後仍保留，更新完成或不再有新版時清掉。 */
+    private final java.util.Set<String> expandedUpdateNotes = new java.util.LinkedHashSet<>();
     /** #1606 已下載、重啟後套用的外掛：id → 列標示（例如 {@code v1.5.0 → v1.6.0，重啟後套用}）。 */
     private final Map<String, String> pendingRestartRows = new LinkedHashMap<>();
     private final Map<String, JLabel> pendingRowLabels = new LinkedHashMap<>();
@@ -386,6 +394,8 @@ public final class PluginSettingsPanel extends JPanel {
         updateButtons.clear();
         downloadButtons.clear();
         updateNoteLabels.clear();
+        updateNoteToggles.clear();
+        updateNoteBlocks.clear();
         pendingRowLabels.clear();
         statusTexts.clear();
         officialPluginIds.clear();
@@ -739,6 +749,7 @@ public final class PluginSettingsPanel extends JPanel {
         if (ids != null) {
             ids.forEach(pluginUpdates::remove);
             ids.forEach(pluginUpdateNotes::remove);
+            ids.forEach(expandedUpdateNotes::remove);
         }
         refreshUpdateControls();
     }
@@ -772,18 +783,79 @@ public final class PluginSettingsPanel extends JPanel {
     }
 
     private void refreshUpdateNotes() {
+        expandedUpdateNotes.retainAll(pluginUpdates.keySet());
+        expandedUpdateNotes.retainAll(pluginUpdateNotes.keySet());
         for (Map.Entry<String, JLabel> e : updateNoteLabels.entrySet()) {
             String id = e.getKey();
             String text = pluginUpdates.containsKey(id) ? pluginUpdateNotes.get(id) : null;
             JLabel label = e.getValue();
+            UpdateNotesToggle toggle = updateNoteToggles.get(id);
+            JPanel block = updateNoteBlocks.get(id);
+            boolean expanded = text != null && expandedUpdateNotes.contains(id);
             if (text == null) {
                 label.setText("");
                 label.setVisible(false);
+                if (toggle != null) {
+                    toggle.setVisible(false);
+                }
+                if (block != null) {
+                    block.setVisible(false);
+                }
             } else {
-                label.setText(updateNotesHtml(pluginUpdates.get(id), text));
-                label.setVisible(true);
+                label.setText(updateNotesBodyHtml(text));
+                label.setVisible(expanded);
+                if (toggle != null) {
+                    toggle.setNotes(pluginUpdates.get(id), expanded);
+                    toggle.setVisible(true);
+                }
+                if (block != null) {
+                    block.setVisible(true);
+                }
             }
         }
+        // 明確 invalidate：元件還沒掛上視窗（離線截圖）時 revalidate 不會讓 BoxLayout 丟掉快取的高度。
+        for (JPanel block : updateNoteBlocks.values()) {
+            block.invalidate();
+            if (block.getParent() != null) {
+                block.getParent().invalidate();
+            }
+        }
+        invalidate();
+        revalidate();
+        repaint();
+    }
+
+    private void toggleUpdateNotes(String id) {
+        if (!expandedUpdateNotes.remove(id)) {
+            expandedUpdateNotes.add(id);
+        }
+        refreshUpdateNotes();
+        Container parent = getParent();
+        if (parent != null) {
+            parent.revalidate();
+            parent.repaint();
+        }
+    }
+
+    /** 測試用：點這一列的「vX.Y.Z 更新內容」切換列。 */
+    public void clickUpdateNotesToggle(String id) {
+        UpdateNotesToggle toggle = updateNoteToggles.get(id);
+        if (toggle != null && toggle.isVisible()) {
+            toggleUpdateNotes(id);
+        }
+    }
+
+    /** 測試用：這一列的更新說明切換列目前顯示的文字（沒顯示回空字串）。 */
+    public String updateNotesToggleTextFor(String id) {
+        UpdateNotesToggle toggle = updateNoteToggles.get(id);
+        JPanel block = updateNoteBlocks.get(id);
+        return toggle != null && toggle.isVisible() && block != null && block.isVisible() ? toggle.label() : "";
+    }
+
+    /** 測試用：這一列的更新說明條列目前是否展開顯示。 */
+    public boolean updateNotesExpandedFor(String id) {
+        JLabel label = updateNoteLabels.get(id);
+        return label != null && label.isVisible();
     }
 
     /** 「vX.Y.Z 更新內容」加條列；條列前的 - 或 • 去掉改用統一的圓點縮排。 */
@@ -804,11 +876,160 @@ public final class PluginSettingsPanel extends JPanel {
         return html.append("</html>").toString();
     }
 
+    /** 展開後的條列（不含標題，標題在切換列上）；條列前的 - 或 • 去掉改用統一的圓點縮排。 */
+    static String updateNotesBodyHtml(String notes) {
+        StringBuilder html = new StringBuilder("<html>");
+        boolean first = true;
+        for (String line : notes.split("\\R")) {
+            String t = line.strip();
+            if (t.isEmpty()) {
+                continue;
+            }
+            if (t.startsWith("- ") || t.startsWith("* ") || t.startsWith("\u2022")) {
+                t = t.substring(t.startsWith("\u2022") ? 1 : 2).strip();
+            }
+            if (!first) {
+                html.append("<br>");
+            }
+            html.append("\u00b7 ").append(escapeHtml(t));
+            first = false;
+        }
+        return html.append("</html>").toString();
+    }
+
+    /**
+     * 可點的「▸ vX.Y.Z 更新內容」切換列。三角形自己畫，不用字型符號（Windows 的中文字型不一定有 ▸ ▾，
+     * 會變豆腐）。
+     */
+    private final class UpdateNotesToggle extends JComponent {
+        private static final int TRIANGLE = 9;
+        private static final int GAP = 5;
+        private String version = "";
+        private boolean expanded;
+        private boolean hover;
+
+        UpdateNotesToggle(String id) {
+            setName("pluginUpdateNotesToggle-" + id);
+            setFont(UiFonts.chinesePlain(12));
+            setAlignmentX(LEFT_ALIGNMENT);
+            setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+            setFocusable(true);
+            setToolTipText("點一下展開或收合這個新版的更新內容");
+            addMouseListener(new MouseAdapter() {
+                @Override
+                public void mousePressed(MouseEvent e) {
+                    if (SwingUtilities.isLeftMouseButton(e)) {
+                        requestFocusInWindow();
+                        toggleUpdateNotes(id);
+                    }
+                }
+
+                @Override
+                public void mouseEntered(MouseEvent e) {
+                    hover = true;
+                    repaint();
+                }
+
+                @Override
+                public void mouseExited(MouseEvent e) {
+                    hover = false;
+                    repaint();
+                }
+            });
+            addKeyListener(new java.awt.event.KeyAdapter() {
+                @Override
+                public void keyPressed(java.awt.event.KeyEvent e) {
+                    if (e.getKeyCode() == java.awt.event.KeyEvent.VK_ENTER
+                            || e.getKeyCode() == java.awt.event.KeyEvent.VK_SPACE) {
+                        toggleUpdateNotes(id);
+                    }
+                }
+            });
+        }
+
+        void setNotes(String version, boolean expanded) {
+            this.version = version == null || version.isBlank() ? "新版" : version.trim();
+            this.expanded = expanded;
+            revalidate();
+            repaint();
+        }
+
+        String label() {
+            return version + " 更新內容";
+        }
+
+        private Color ink() {
+            // 深黑主題用亮青、經典淺色主題用深藍，跟一般小字區隔，看得出可以點。
+            return UiTheme.pick(UiTheme.BBS_CYAN, new Color(0, 0, 128));
+        }
+
+        @Override
+        protected void paintComponent(java.awt.Graphics g) {
+            java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
+            try {
+                g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING,
+                        java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                java.awt.Insets in = getInsets();
+                FontMetrics fm = g2.getFontMetrics(getFont());
+                int textY = in.top + 2 + fm.getAscent();
+                int cy = in.top + 2 + (fm.getAscent() + fm.getDescent()) / 2;
+                int x = in.left;
+                g2.setColor(ink());
+                java.awt.Polygon tri = new java.awt.Polygon();
+                int t = TRIANGLE;
+                if (expanded) {
+                    tri.addPoint(x, cy - t / 3);
+                    tri.addPoint(x + t, cy - t / 3);
+                    tri.addPoint(x + t / 2, cy + t / 2);
+                } else {
+                    tri.addPoint(x + 1, cy - t / 2);
+                    tri.addPoint(x + 1, cy + t / 2);
+                    tri.addPoint(x + t, cy);
+                }
+                g2.fillPolygon(tri);
+                int tx = x + TRIANGLE + GAP;
+                g2.setFont(getFont());
+                String text = label();
+                g2.drawString(text, tx, textY);
+                int tw = fm.stringWidth(text);
+                // 平時加底線，滑過或取得焦點時再加淡底色，明確表示可以點。
+                if (hover || isFocusOwner()) {
+                    Color c = ink();
+                    g2.setColor(new Color(c.getRed(), c.getGreen(), c.getBlue(), 40));
+                    g2.fillRect(x - 2, in.top, TRIANGLE + GAP + tw + 6, getHeight() - in.top - in.bottom);
+                    g2.setColor(ink());
+                    g2.drawString(text, tx, textY);
+                }
+                g2.drawLine(tx, textY + 2, tx + tw - 1, textY + 2);
+            } finally {
+                g2.dispose();
+            }
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            FontMetrics fm = getFontMetrics(getFont());
+            java.awt.Insets in = getInsets();
+            return new Dimension(in.left + TRIANGLE + GAP + fm.stringWidth(label()) + 6 + in.right,
+                    in.top + fm.getHeight() + 4 + in.bottom);
+        }
+
+        @Override
+        public Dimension getMinimumSize() {
+            return getPreferredSize();
+        }
+
+        @Override
+        public Dimension getMaximumSize() {
+            return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
+        }
+    }
+
     private static String escapeHtml(String text) {
         return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
-    /** 測試用：這個外掛列目前顯示的更新說明（沒顯示回空字串）。 */
+    /** 測試用：這個外掛列目前展開顯示的更新說明條列（收合或沒有說明回空字串）。 */
     public String updateNoteTextFor(String id) {
         JLabel label = updateNoteLabels.get(id);
         return label != null && label.isVisible() ? label.getText() : "";
@@ -1383,20 +1604,37 @@ public final class PluginSettingsPanel extends JPanel {
             hint.setAlignmentX(LEFT_ALIGNMENT);
             text.add(hint);
         }
-        // #1602 有新版時，在這一列下方顯示該外掛自己的更新說明（平常隱藏）。
+        // #1602 有新版時，在這一列下方顯示該外掛自己的更新說明（平常隱藏）；預設只顯示可點的切換列，點了才展開條列。
+        JPanel noteBlock = new JPanel();
+        noteBlock.setOpaque(false);
+        noteBlock.setLayout(new BoxLayout(noteBlock, BoxLayout.Y_AXIS));
+        noteBlock.setAlignmentX(LEFT_ALIGNMENT);
+        noteBlock.setName("pluginUpdateNotesBlock-" + id);
+        UpdateNotesToggle toggle = new UpdateNotesToggle(id);
+        toggle.setBorder(new javax.swing.border.EmptyBorder(3, 0, 1, 0));
+        toggle.setVisible(false);
+        updateNoteToggles.put(id, toggle);
+        noteBlock.add(toggle);
         JLabel updateNote = new CompactShellPanels.WrappingLabel("").trackWidth();
         updateNote.setName("pluginUpdateNote-" + id);
         updateNote.setFont(UiFonts.chinesePlain(12));
         updateNote.setForeground(NightTheme.MUTED);
         updateNote.setAlignmentX(LEFT_ALIGNMENT);
-        updateNote.setBorder(new javax.swing.border.EmptyBorder(2, 0, 2, 0));
+        updateNote.setBorder(new javax.swing.border.EmptyBorder(1, TRIANGLE_INDENT, 2, 0));
         updateNote.setVisible(false);
         updateNoteLabels.put(id, updateNote);
-        text.add(updateNote);
+        noteBlock.add(updateNote);
+        noteBlock.setVisible(false);
+        updateNoteBlocks.put(id, noteBlock);
+        text.add(noteBlock);
         String pendingNotes = pluginUpdates.containsKey(id) ? pluginUpdateNotes.get(id) : null;
         if (pendingNotes != null) {
-            updateNote.setText(updateNotesHtml(pluginUpdates.get(id), pendingNotes));
-            updateNote.setVisible(true);
+            boolean expanded = expandedUpdateNotes.contains(id);
+            toggle.setNotes(pluginUpdates.get(id), expanded);
+            toggle.setVisible(true);
+            updateNote.setText(updateNotesBodyHtml(pendingNotes));
+            updateNote.setVisible(expanded);
+            noteBlock.setVisible(true);
         }
         // #1606 已下載、重啟後才套用的外掛：這一列下方標「v1.5.0 → v1.6.0，重啟後套用」（安靜小字，平常隱藏）。
         JLabel pendingRow = new JLabel("");
