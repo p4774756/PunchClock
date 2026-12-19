@@ -101,6 +101,7 @@ public final class DosboxPanel extends JPanel {
     private PluginTheme currentTheme;
     private EmbeddedDosboxHost activeHost;
     private boolean muted = true;
+    private boolean gameKeyForwarderInstalled;
     private Window trackedWindow;
     private final DosboxGameShortcuts gameShortcuts = new DosboxGameShortcuts(new DosboxGameShortcuts.Host() {
         @Override
@@ -155,6 +156,10 @@ public final class DosboxPanel extends JPanel {
         for (JButton button : new JButton[] {addDirButton, scanButton, removeDirButton, playButton,
                 pauseButton, muteButton, stopButton}) {
             DosPillButtonUI.install(button);
+        }
+        // 遊玩列按鈕不搶鍵盤焦點，點過「暫停」「音效」後方向鍵、Ctrl 仍直接進遊戲
+        for (JButton button : new JButton[] {pauseButton, muteButton, stopButton}) {
+            button.setFocusable(false);
         }
         applyTheme(this.currentTheme);
         restoreSavedGames();
@@ -673,6 +678,9 @@ public final class DosboxPanel extends JPanel {
                     logger.accept("[dosbox] 已為毀滅公爵 3D 自動建立無聲 320x200 DUKE3D.CFG");
                 }
             }
+            if (DosGameSoundSetup.enableSoundIfDisabled(entry.directory(), entry.preset())) {
+                logger.accept("[dosbox] 遊戲設定檔原本關閉音效，已改為 Sound Blaster 設定");
+            }
             // 啟動預設靜音（低調防雷）；nosound=false 搭配 AudioLayer.hostMuted=true 支援即時開關音效，
             // 無音訊裝置環境會自動退回 MIXER_Mix_NoSound。
             DosboxConfigHelper.writeLaunchConf(
@@ -713,6 +721,7 @@ public final class DosboxPanel extends JPanel {
                     if (activeHost == host) {
                         activeHost = null;
                         gameShortcuts.uninstall();
+                        uninstallGameKeyForwarder();
                         canvasPanel.setHost(null);
                         canvasPanel.setPausedOverlay(false);
                         cardLayout.show(cardContainer, CARD_PICKER);
@@ -721,7 +730,69 @@ public final class DosboxPanel extends JPanel {
                 })
         );
         gameShortcuts.install();
+        installGameKeyForwarder();
+        focusCanvasSoon();
         logger.accept("[dosbox] 啟動 " + entry.displayName() + " (" + option.primaryCommand() + ")");
+    }
+
+    /**
+     * 鍵盤焦點不在遊戲畫布時（例如剛按「開始遊玩」後焦點是空的、或點了工具列按鈕），
+     * 按鍵事件不會送到畫布的 KeyListener，方向鍵、Ctrl 等就沒反應。
+     * 這裡在遊玩中把落在本外掛（或焦點為空時落在本視窗）的按下／放開事件轉送進畫布。
+     */
+    private final java.awt.KeyEventDispatcher gameKeyForwarder = e -> {
+        if (e == null || !gameKeyForwarderInstalled) {
+            return false;
+        }
+        int id = e.getID();
+        if (id != KeyEvent.KEY_PRESSED && id != KeyEvent.KEY_RELEASED) {
+            return false;
+        }
+        if (activeHost == null || !activeHost.isRunning() || !playPanel.isVisible() || !isShowing()) {
+            return false;
+        }
+        Component src = e.getComponent();
+        if (src == null || src == canvasPanel) {
+            return false; // 畫布自己的 KeyListener 會處理
+        }
+        boolean inside = src == this || SwingUtilities.isDescendingFrom(src, this);
+        if (!inside) {
+            Component owner = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+            Window w = SwingUtilities.getWindowAncestor(this);
+            boolean noFocusInWindow = owner == null && w != null && (src == w || SwingUtilities.getWindowAncestor(src) == w);
+            if (!noFocusInWindow) {
+                return false;
+            }
+        }
+        // 暫停／音效快捷鍵已由 gameShortcuts 先處理並吃掉
+        if (e.isConsumed()) {
+            return false;
+        }
+        canvasPanel.forwardKeyEvent(e);
+        return e.isConsumed();
+    };
+
+    private void installGameKeyForwarder() {
+        if (!gameKeyForwarderInstalled) {
+            gameKeyForwarderInstalled = true;
+            java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(gameKeyForwarder);
+        }
+    }
+
+    private void uninstallGameKeyForwarder() {
+        if (gameKeyForwarderInstalled) {
+            gameKeyForwarderInstalled = false;
+            java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(gameKeyForwarder);
+        }
+    }
+
+    /** 啟動遊戲後把鍵盤焦點放到畫布，不必先點一下畫面才能操作。 */
+    private void focusCanvasSoon() {
+        SwingUtilities.invokeLater(() -> {
+            if (activeHost != null && canvasPanel.isShowing()) {
+                canvasPanel.requestFocusInWindow();
+            }
+        });
     }
 
     private boolean isGameShortcutScopeActive(KeyEvent event) {
@@ -786,6 +857,7 @@ public final class DosboxPanel extends JPanel {
     public void stopAndReturnToPicker(String statusMessage) {
         stopActiveHostOnly();
         gameShortcuts.uninstall();
+                        uninstallGameKeyForwarder();
         canvasPanel.setHost(null);
         canvasPanel.setPausedOverlay(false);
         cardLayout.show(cardContainer, CARD_PICKER);
@@ -796,6 +868,8 @@ public final class DosboxPanel extends JPanel {
 
     private void stopActiveHostOnly() {
         gameShortcuts.uninstall();
+                        uninstallGameKeyForwarder();
+        uninstallGameKeyForwarder();
         EmbeddedDosboxHost host = this.activeHost;
         this.activeHost = null;
         if (host != null) {
@@ -806,6 +880,7 @@ public final class DosboxPanel extends JPanel {
     public void shutdown() {
         stopActiveHostOnly();
         gameShortcuts.uninstall();
+                        uninstallGameKeyForwarder();
         if (trackedWindow != null) {
             trackedWindow.removeWindowFocusListener(windowFocusListener);
             trackedWindow = null;

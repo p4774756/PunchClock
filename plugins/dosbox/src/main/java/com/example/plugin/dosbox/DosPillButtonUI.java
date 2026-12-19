@@ -1,6 +1,7 @@
 package com.example.plugin.dosbox;
 
-import com.example.ui.CandyTheme;
+import com.example.ui.ClassicBevel;
+import com.example.ui.UiTheme;
 
 import javax.swing.AbstractButton;
 import javax.swing.JComponent;
@@ -16,7 +17,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 
 /**
- * 經典 DOS 外掛自己畫的圓角藍色按鈕。
+ * 經典 DOS 外掛自己畫的方角按鈕（與 SysHelper 的 ClassicBevel／BBS 風格一致）。
  *
  * <p>主程式的 {@code NightTheme} 會把一般 {@code JButton} 換成自繪的膠囊按鈕，並補上左右 12px 的
  * {@code EmptyBorder}。但外掛分頁每次重新包裝（{@code CompactShellPanels.wrap}）時，
@@ -102,28 +103,36 @@ final class DosPillButtonUI extends BasicButtonUI {
     public void paint(Graphics g, JComponent c) {
         AbstractButton button = (AbstractButton) c;
         Graphics2D g2 = (Graphics2D) g.create();
-        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        boolean hover = Boolean.TRUE.equals(button.getClientProperty(HOVER));
-        if (!button.isEnabled()) {
-            g2.setColor(CandyTheme.DISABLED);
-        } else if (hover) {
-            g2.setColor(CandyTheme.PINK_HI);
-        } else {
-            g2.setColor(CandyTheme.PINK);
+        try {
+            g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            // 與 SysHelper 其他按鈕（CandyButton）一致：方角、ClassicBevel 邊框，不用圓角膠囊
+            boolean pressed = button.isEnabled() && button.getModel().isPressed() && button.getModel().isArmed();
+            int w = Math.max(1, c.getWidth());
+            int h = Math.max(1, c.getHeight());
+            if (!button.isEnabled()) {
+                ClassicBevel.fillRaised(g2, 0, 0, w - 1, h - 2, ClassicBevel.FACE);
+            } else if (pressed) {
+                ClassicBevel.fillSunken(g2, 0, 0, w - 1, h - 1, ClassicBevel.FACE);
+            } else {
+                ClassicBevel.fillRaised(g2, 0, 0, w - 1, h - 2, ClassicBevel.FACE);
+            }
+            String text = button.getText() == null ? "" : button.getText();
+            g2.setFont(button.getFont());
+            FontMetrics metrics = g2.getFontMetrics();
+            int x = Math.max(PAD_X / 2, (c.getWidth() - metrics.stringWidth(text)) / 2);
+            int y = (c.getHeight() - metrics.getHeight()) / 2 + metrics.getAscent();
+            if (pressed) {
+                x += 1;
+                y += 1;
+            }
+            g2.setColor(button.isEnabled() ? UiTheme.pick(UiTheme.BBS_TEXT, Color.BLACK) : UiTheme.pick(UiTheme.BBS_MUTED, Color.DARK_GRAY));
+            g2.drawString(text, x, y);
+            if (button.isEnabled() && button.isFocusOwner()) {
+                g2.setColor(UiTheme.pick(UiTheme.BBS_CYAN, Color.BLACK));
+                g2.drawRect(2, 2, Math.max(0, c.getWidth() - 5), Math.max(0, c.getHeight() - 5));
+            }
+        } finally {
+            g2.dispose();
         }
-        g2.fillRoundRect(0, 0, Math.max(0, c.getWidth() - 1), Math.max(0, c.getHeight() - 1), 12, 12);
-        String text = button.getText() == null ? "" : button.getText();
-        g2.setFont(button.getFont());
-        FontMetrics metrics = g2.getFontMetrics();
-        int x = Math.max(PAD_X / 2, (c.getWidth() - metrics.stringWidth(text)) / 2);
-        int y = (c.getHeight() - metrics.getHeight()) / 2 + metrics.getAscent();
-        g2.setColor(button.isEnabled() ? Color.WHITE : CandyTheme.MUTED);
-        g2.drawString(text, x, y);
-        if (button.isEnabled() && button.isFocusOwner()) {
-            g2.setColor(Color.WHITE);
-            g2.drawRoundRect(3, 3, Math.max(0, c.getWidth() - 7), Math.max(0, c.getHeight() - 7), 10, 10);
-        }
-        g2.dispose();
     }
 }
