@@ -3,7 +3,6 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadPublicModule } from './load-public-module.mjs';
 
 const publicRoot = join(dirname(fileURLToPath(import.meta.url)), '../../main/resources/public');
 const EMAIL = ['p47', '747', '56'].join('') + String.fromCharCode(64) + ['gma', 'il.', 'com'].join('');
@@ -20,7 +19,7 @@ test('首頁是個人介紹，有作者文案、照片與兩個入口（App 下�
   assert.match(html, /href="\/download">App 下載<\/a>/);
   assert.match(html, /href="\/console.html">裝置主控台<\/a>/);
   assert.match(html, /\/css\/home\.css\?v=\{\{SERVER_ASSET_QUERY\}\}/);
-  assert.match(html, /\{\{SERVER_JS_BASE\}\}\/home\.js/);
+  assert.match(html, /\{\{SERVER_JS_BASE\}\}\/home-nav\.js/);
   assert.match(html, /\{\{DONATE_HOME_LINK\}\}/);
   assert.doesNotMatch(html, /施工進度/);
   assert.doesNotMatch(html, /寫程式快十年/);
@@ -44,32 +43,9 @@ test('下載頁與裝置頁關閉鍵回到首頁', () => {
   );
 });
 
-test('home.js 分段組出信箱，原始碼不含完整字串', async () => {
-  const src = readFileSync(join(publicRoot, 'js/home.js'), 'utf8');
-  assert.equal(src.includes(EMAIL), false);
-  const { authorEmail, authorMailto, authorHandle, mountHomeContact } = await loadPublicModule('home.js');
-  assert.equal(authorHandle(), 'p4774756');
-  assert.equal(authorEmail(), EMAIL);
-  assert.equal(authorMailto(), 'mailto:' + EMAIL);
-
-  const text = { textContent: '' };
-  const listeners = {};
-  const btn = {
-    addEventListener(type, fn) { listeners[type] = fn; },
-    removeEventListener(type, fn) { if (listeners[type] === fn) delete listeners[type]; }
-  };
-  const doc = {
-    querySelector(sel) {
-      if (sel === '[data-home-mail]') return btn;
-      if (sel === '[data-home-mail-text]') return text;
-      return null;
-    }
-  };
-  const opened = [];
-  const api = mountHomeContact({ doc, win: {}, openMail: (href) => opened.push(href) });
-  assert.equal(text.textContent, EMAIL);
-  listeners.click();
-  assert.deepEqual(opened, ['mailto:' + EMAIL]);
-  api.destroy();
-  assert.equal(listeners.click, undefined);
+test('首頁已移除 (M) 寫信給站長與 mailto 聯絡模組', () => {
+  const html = readFileSync(join(publicRoot, 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /寫信給站長|data-home-mail|data-bbs-key="m"|\(M\)|mailto:/);
+  assert.doesNotMatch(html, /\/home\.js/);
+  assert.equal(html.includes(EMAIL), false);
 });
