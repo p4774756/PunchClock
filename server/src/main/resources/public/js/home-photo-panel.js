@@ -4,7 +4,8 @@
  * 沒有設定照片時不放預設圖：預覽收起，顯示「目前未設定首頁照片」。
  * 預覽網址帶照片的 sha256 當版本：同一張照片切回分頁不會重新指定 src（不會重抓）。
  */
-import { adminFetch } from './admin-session.js';
+import { adminFetch, adminWriteHeaders } from './admin-session.js';
+import { createUploadProgressUi, postFormWithProgress } from './transfer-captions.js';
 
 // 管理後台預覽用原圖（登入的站長才讀得到），不用公開首頁的 16 色抖色版。
 const PREVIEW = '/api/admin/home-photo/image';
@@ -52,11 +53,27 @@ export function createHomePhotoController(opts) {
   const fileInput = root.querySelector('[data-home-photo-file]');
   const resetBtn = root.querySelector('[data-home-photo-reset]');
   const statusEl = root.querySelector('[data-home-photo-status]');
+  // 上傳進度列與「傳比較久」的小語（元素不存在時小幫手會安靜略過）。
+  const progressUi = createUploadProgressUi({
+    doc, win,
+    bar: root.querySelector('[data-home-photo-progress]'),
+    fill: root.querySelector('[data-home-photo-progress-fill]'),
+    text: root.querySelector('[data-home-photo-progress-text]'),
+    caption: root.querySelector('[data-home-photo-caption]')
+  });
   const infoEl = root.querySelector('[data-home-photo-info]');
   const emptyEl = root.querySelector('[data-home-photo-empty]');
   let busy = false;
   // 目前預覽的網址（含版本）；null 表示目前沒有顯示照片
   let currentPreviewUrl = null;
+
+
+  /** 上傳用 POST：有 XMLHttpRequest 時回報進度；否則照舊用 fetch。base 為整批先前已送出的位元組。 */
+  function uploadPost(url, body, base, batchTotal) {
+    return postFormWithProgress(win, url, body, adminWriteHeaders(win),
+      (loaded) => progressUi.update(base + loaded, batchTotal),
+      (u, b) => adminFetch(win, u, { method: 'POST', body: b }));
+  }
 
   function status(text, isError) {
     if (!statusEl) return;
@@ -154,11 +171,13 @@ export function createHomePhotoController(opts) {
         }
         const body = new win.FormData();
         body.append('image', blob, name);
-        const ok = await handle(await adminFetch(win, ADMIN, { method: 'POST', body }));
+        const blobSize = blob.size || file.size || 0;
+        progressUi.start(blobSize);
+        const ok = await handle(await uploadPost(ADMIN, body, 0, blobSize));
         if (ok) form.reset();
       } catch (_e) {
         status('上傳失敗，請再試一次', true);
-      } finally { busy = false; }
+      } finally { busy = false; progressUi.stop(); }
     });
   }
 

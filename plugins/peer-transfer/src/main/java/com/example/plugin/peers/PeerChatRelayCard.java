@@ -50,6 +50,8 @@ public final class PeerChatRelayCard extends JPanel {
     private final JLabel titleLabel;
     private final JLabel detailLabel;
     private final JLabel statusLabel;
+    /** 傳比較久（滿 5 秒）才出現的遊戲吐槽小語；平常隱藏，不佔版面。 */
+    private final JLabel captionLabel;
     private final JProgressBar bar;
     private final JPanel actionRow;
     private final JPanel stack;
@@ -60,6 +62,10 @@ public final class PeerChatRelayCard extends JPanel {
     private Runnable cancelAction;
     private volatile boolean cancelling;
     private final TransferStats stats = new TransferStats();
+    private final TransferCaptions.Rotation captionRotation = new TransferCaptions.Rotation();
+    private long transferStartedAt;
+    private int lastPercent = -1;
+    private Timer captionTimer;
 
     public PeerChatRelayCard(Font plainFont) {
         this.plain = plainFont;
@@ -85,6 +91,8 @@ public final class PeerChatRelayCard extends JPanel {
         bar.setMinimumSize(new Dimension(180, 36));
 
         statusLabel = label(" ", small, CandyTheme.MUTED);
+        captionLabel = label(" ", small, PeerThemeColors.pick(PeerThemeColors.BBS_MUTED, CandyTheme.MUTED));
+        captionLabel.setVisible(false);
 
         actionRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
         actionRow.setOpaque(false);
@@ -95,6 +103,7 @@ public final class PeerChatRelayCard extends JPanel {
         stack.add(north);
         stack.add(bar);
         stack.add(statusLabel);
+        stack.add(captionLabel);
         stack.add(actionRow);
         alignStack();
         add(stack, BorderLayout.CENTER);
@@ -111,6 +120,7 @@ public final class PeerChatRelayCard extends JPanel {
         detailLabel.setText(" ");
         statusLabel.setText("準備中…");
         stats.reset();
+        beginCaptionTracking();
         bar.setIndeterminate(true);
         bar.setStringPainted(false);
         actionRow.removeAll();
@@ -126,6 +136,7 @@ public final class PeerChatRelayCard extends JPanel {
         detailLabel.setText(" ");
         statusLabel.setText("準備中…");
         stats.reset();
+        beginCaptionTracking();
         bar.setIndeterminate(true);
         bar.setStringPainted(false);
         actionRow.removeAll();
@@ -146,6 +157,7 @@ public final class PeerChatRelayCard extends JPanel {
             showInboundOfferExpired(fromId, filename, sizeLabel, folder);
             return;
         }
+        stopCaptionTracking();
         titleLabel.setText("同事直傳  " + filename);
         detailLabel.setText("來自【" + fromId + "】" + (sizeLabel.isEmpty() ? "" : " · " + sizeLabel)
                 + (folder ? "（資料夾 ZIP）" : ""));
@@ -192,6 +204,7 @@ public final class PeerChatRelayCard extends JPanel {
 
     /** 邀請在聊天視窗開啟前就已超過接收期限：只顯示內容與「已逾時」，不放接收／拒收，也不倒數。 */
     public void showInboundOfferExpired(String fromId, String filename, String sizeLabel, boolean folder) {
+        stopCaptionTracking();
         titleLabel.setText("同事直傳  " + filename);
         detailLabel.setText("來自【" + fromId + "】" + (sizeLabel.isEmpty() ? "" : " · " + sizeLabel)
                 + (folder ? "（資料夾 ZIP）" : ""));
@@ -253,6 +266,8 @@ public final class PeerChatRelayCard extends JPanel {
         runLater(() -> {
             long done = Math.max(0L, transferred);
             if (total <= 0L) {
+                lastPercent = -1;
+                refreshCaption();
                 bar.setIndeterminate(true);
                 bar.setStringPainted(false);
                 statusLabel.setText(done > 0 ? (outbound ? "傳送中…" : "接收中…") : statusLabel.getText());
@@ -262,6 +277,8 @@ public final class PeerChatRelayCard extends JPanel {
             int value = (int) Math.min(1000L, (done * 1000L) / Math.max(1L, total));
             bar.setValue(value);
             int percent = (int) Math.min(100L, (done * 100L) / Math.max(1L, total));
+            lastPercent = percent;
+            refreshCaption();
             bar.setStringPainted(true);
             bar.setString(percent + "%");
             double rate = stats.record(done, System.currentTimeMillis());
@@ -295,6 +312,80 @@ public final class PeerChatRelayCard extends JPanel {
         });
     }
 
+    // ---- 傳比較久的小語 ----
+
+    private void beginCaptionTracking() {
+        transferStartedAt = System.currentTimeMillis();
+        lastPercent = -1;
+        captionRotation.reset();
+        hideCaption();
+        if (captionTimer != null) {
+            captionTimer.stop();
+        }
+        // 進度事件可能間隔很久（慢速或卡住時），用計時器確保滿 5 秒與每 9 秒換句都會更新。
+        captionTimer = new Timer(1000, e -> refreshCaption());
+        captionTimer.start();
+    }
+
+    private void stopCaptionTracking() {
+        if (captionTimer != null) {
+            captionTimer.stop();
+            captionTimer = null;
+        }
+        hideCaption();
+    }
+
+    private void hideCaption() {
+        captionLabel.setText(" ");
+        if (captionLabel.isVisible()) {
+            captionLabel.setVisible(false);
+            relayout();
+        }
+    }
+
+    private void refreshCaption() {
+        if (captionTimer == null || finished.get() || cancelling) {
+            return;
+        }
+        updateCaption(System.currentTimeMillis() - transferStartedAt);
+    }
+
+    /** 依已過時間更新小語；測試可直接指定已過時間。 */
+    void updateCaption(long elapsedMs) {
+        String text = TransferCaptions.next(captionRotation, lastPercent, elapsedMs);
+        if (text.isEmpty()) {
+            hideCaption();
+            return;
+        }
+        if (text.equals(captionLabel.getText()) && captionLabel.isVisible()) {
+            return;
+        }
+        int width = Math.max(160, getWidth() > 0 ? getWidth() - 24 : bar.getPreferredSize().width);
+        captionLabel.setText("<html><body style='width:" + width + "px'>" + escape(text) + "</body></html>");
+        captionLabel.setVisible(true);
+        relayout();
+    }
+
+    /** 測試用：小語目前是否顯示。 */
+    boolean captionVisibleForTest() {
+        return captionLabel.isVisible();
+    }
+
+    /** 測試用：小語目前文字（去掉 HTML 標記）。 */
+    String captionTextForTest() {
+        return captionLabel.getText().replaceAll("<[^>]+>", "").trim();
+    }
+
+    /** 測試用：把開始時間往前推，模擬已經傳了一段時間。 */
+    void setTransferStartedAtForTest(long startedAt) {
+        transferStartedAt = startedAt;
+    }
+
+    /** 測試用：小時計時器是否仍在跑。 */
+    boolean captionTimerRunningForTest() {
+        return captionTimer != null && captionTimer.isRunning();
+    }
+
     /** 測試用：目前的進度說明（去掉 HTML 標記）。 */
     public String statusTextForTest() {
         return statusLabel.getText().replaceAll("<[^>]+>", " ").replaceAll("\\s+", " ").trim();
@@ -312,6 +403,7 @@ public final class PeerChatRelayCard extends JPanel {
         runLater(() -> {
             finished.set(true);
             stopCountdown();
+            stopCaptionTracking();
             bar.setVisible(false);
             bar.setIndeterminate(false);
             actionRow.removeAll();
@@ -325,6 +417,7 @@ public final class PeerChatRelayCard extends JPanel {
         runLater(() -> {
             finished.set(true);
             stopCountdown();
+            stopCaptionTracking();
             bar.setVisible(false);
             bar.setIndeterminate(false);
             actionRow.removeAll();
@@ -337,6 +430,7 @@ public final class PeerChatRelayCard extends JPanel {
         runLater(() -> {
             finished.set(true);
             stopCountdown();
+            stopCaptionTracking();
             bar.setVisible(false);
             bar.setIndeterminate(false);
             actionRow.removeAll();
@@ -349,6 +443,7 @@ public final class PeerChatRelayCard extends JPanel {
         runLater(() -> {
             finished.set(true);
             stopCountdown();
+            stopCaptionTracking();
             bar.setVisible(false);
             bar.setIndeterminate(false);
             actionRow.removeAll();
@@ -378,6 +473,7 @@ public final class PeerChatRelayCard extends JPanel {
         runLater(() -> {
             finished.set(true);
             stopCountdown();
+            stopCaptionTracking();
             bar.setVisible(false);
             bar.setIndeterminate(false);
             actionRow.removeAll();
@@ -392,6 +488,7 @@ public final class PeerChatRelayCard extends JPanel {
             return;
         }
         cancelling = true;
+        stopCaptionTracking();
         statusLabel.setText("正在取消…");
         action.run();
     }

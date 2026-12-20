@@ -2,7 +2,8 @@
  * 主控台「圖庫」分頁（#1368）：SysHelper 首頁插圖。站長上傳、改名、排序、刪除；
  * 桌面端在「設定 → 首頁插圖」勾選後才下載。
  */
-import { adminFetch } from './admin-session.js';
+import { adminFetch, adminWriteHeaders } from './admin-session.js';
+import { createUploadProgressUi, postFormWithProgress } from './transfer-captions.js';
 
 const API = '/api/syshelper/illustrations';
 const ADMIN = '/api/admin/illustrations';
@@ -63,6 +64,14 @@ export function createGalleryController(opts) {
   if (!root) return { refresh() {} };
   const listEl = root.querySelector('[data-gallery-list]');
   const statusEl = root.querySelector('[data-gallery-status]');
+  // 上傳進度列與「傳比較久」的小語（元素不存在時小幫手會安靜略過）。
+  const progressUi = createUploadProgressUi({
+    doc, win,
+    bar: root.querySelector('[data-gallery-progress]'),
+    fill: root.querySelector('[data-gallery-progress-fill]'),
+    text: root.querySelector('[data-gallery-progress-text]'),
+    caption: root.querySelector('[data-gallery-caption]')
+  });
   const form = root.querySelector('[data-gallery-form]');
   const fileInput = root.querySelector('[data-gallery-file]');
   const titleInput = root.querySelector('[data-gallery-title]');
@@ -146,6 +155,14 @@ export function createGalleryController(opts) {
     if (submitBtn) submitBtn.disabled = on;
     if (fileInput) fileInput.disabled = on;
     if (titleInput) titleInput.disabled = on;
+  }
+
+
+  /** 上傳用 POST：有 XMLHttpRequest 時回報進度；否則照舊用 fetch。base 為整批先前已送出的位元組。 */
+  function uploadPost(url, body, base, batchTotal) {
+    return postFormWithProgress(win, url, body, adminWriteHeaders(win),
+      (loaded) => progressUi.update(base + loaded, batchTotal),
+      (u, b) => adminFetch(win, u, { method: 'POST', body: b }));
   }
 
   function status(text, isError) {
@@ -316,15 +333,16 @@ export function createGalleryController(opts) {
         status('上傳中…');
         busy = true;
         setUploading(true);
+        progressUi.start(file.size);
         try {
-          const ok = await handle(await adminFetch(win, ADMIN, { method: 'POST', body }));
+          const ok = await handle(await uploadPost(ADMIN, body, 0, file.size));
           if (ok) {
             form.reset();
             renderPicked();
           }
         } catch (_e) {
           status('上傳失敗，請再試一次', true);
-        } finally { busy = false; setUploading(false); }
+        } finally { busy = false; setUploading(false); progressUi.stop(); }
         return;
       }
 
@@ -332,6 +350,9 @@ export function createGalleryController(opts) {
       busy = true;
       setUploading(true);
       let okCount = 0;
+      const batchBytes = files.reduce((sum, f) => sum + (f.size || 0), 0);
+      let sentBytes = 0;
+      progressUi.start(batchBytes);
       const failures = [];
       try {
         for (let i = 0; i < files.length; i++) {
@@ -345,7 +366,7 @@ export function createGalleryController(opts) {
           body.append('image', file);
           body.append('title', titleForUpload(prefix, i, files.length));
           try {
-            const res = await adminFetch(win, ADMIN, { method: 'POST', body });
+            const res = await uploadPost(ADMIN, body, sentBytes, batchBytes);
             let data = null;
             try { data = await res.json(); } catch (_e) { data = null; }
             if (!res.ok || !data || data.success === false) {
@@ -356,6 +377,8 @@ export function createGalleryController(opts) {
           } catch (_e) {
             failures.push({ name: file.name, reason: '上傳失敗，請再試一次' });
           }
+          sentBytes += file.size || 0;
+          progressUi.update(sentBytes, batchBytes);
         }
         form.reset();
         renderPicked();
@@ -365,6 +388,7 @@ export function createGalleryController(opts) {
       } finally {
         busy = false;
         setUploading(false);
+        progressUi.stop();
       }
     });
   }
