@@ -57,7 +57,7 @@ public class PublicOfficeAuthTest {
         assertEquals(200, response.statusCode());
         String body = response.body();
         assertTrue(body.contains("class=\"home-card\""));
-        assertTrue(body.contains("/home.js"));
+        assertTrue(body.contains("/home-nav.js"));
         assertTrue(body.contains("/css/home.css?v="));
         assertTrue(body.contains("href=\"/console.html\">裝置主控台</a>"));
         assertFalse(body.contains("pixel-aquarium"));
@@ -106,7 +106,7 @@ public class PublicOfficeAuthTest {
 
     @Test
     public void unversionedJsAndCssMustRevalidate() throws Exception {
-        HttpResponse<String> js = send("GET", "/js/home.js", null);
+        HttpResponse<String> js = send("GET", "/js/home-nav.js", null);
         assertEquals(200, js.statusCode());
         String jsCache = js.headers().firstValue("cache-control").orElse("");
         assertTrue(jsCache.contains("no-cache") || jsCache.contains("must-revalidate"));
@@ -123,14 +123,14 @@ public class PublicOfficeAuthTest {
         HttpResponse<String> home = send("GET", "/", null);
         assertEquals(200, home.statusCode());
         java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("src=\"(/js/v-[^/]+/home\\.js)\"")
+                .compile("src=\"(/js/v-[^/]+/home-nav\\.js)\"")
                 .matcher(home.body());
         assertTrue(home.body(), m.find());
         String versioned = m.group(1);
         HttpResponse<String> entry = send("GET", versioned, null);
         assertEquals(200, entry.statusCode());
         assertTrue(entry.headers().firstValue("cache-control").orElse("").contains("max-age=86400"));
-        assertTrue(entry.body().contains("mountHomeContact"));
+        assertTrue(entry.body().contains("extractDownloadBody"));
     }
 
     @Test

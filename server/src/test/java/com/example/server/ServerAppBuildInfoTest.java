@@ -110,8 +110,8 @@ public class ServerAppBuildInfoTest {
         assertFalse(homeBody.contains("{{SERVER_JS_BASE}}"));
 
         assertTrue(homeBody.contains("/css/home.css?v="));
-        assertTrue(homeBody.contains(ServerApp.versionedJsHostedPath() + "/home.js"));
-        assertFalse(homeBody.contains("/js/home.js?v="));
+        assertTrue(homeBody.contains(ServerApp.versionedJsHostedPath() + "/home-nav.js"));
+        assertFalse(homeBody.contains("/js/home-nav.js?v="));
         assertTrue(homeBody.contains("/js/v-"));
         assertEquals("202611281231", ServerApp.compactAssetBuildStamp("2026-11-28 12:31"));
         assertEquals("4.0.0.202611281231", "4.0.0" + "." + ServerApp.compactAssetBuildStamp("2026-11-28 12:31"));

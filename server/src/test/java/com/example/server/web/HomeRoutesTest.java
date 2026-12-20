@@ -68,7 +68,7 @@ public class HomeRoutesTest {
         assertFalse(body.contains("簽到本"));
         assertFalse(body.contains("graffiti"));
         assertTrue(body.contains("/css/home.css?v="));
-        assertTrue(body, body.matches("(?s).*src=\"/js/v-[^\"/]+/home\\.js\".*"));
+        assertTrue(body, body.matches("(?s).*src=\"/js/v-[^\"/]+/home-nav\\.js\".*"));
         assertFalse(body.contains("data-aquarium-canvas"));
         assertFalse(body.contains("pixel-aquarium"));
         assertFalse(body.contains("aquarium-canvas"));
@@ -163,7 +163,7 @@ public class HomeRoutesTest {
     @Test
     public void homeAssetsAreServedAndLegacyAquariumFrontEndIsGone() throws Exception {
         assertEquals(200, get("/css/home.css").statusCode());
-        assertEquals(200, get("/js/home.js").statusCode());
+        assertEquals(404, get("/js/home.js").statusCode());
         assertEquals(404, get("/css/pixel-aquarium.css").statusCode());
         assertEquals(404, get("/js/pixel-aquarium.js").statusCode());
         assertEquals(404, get("/js/pixel-aquarium-sim.js").statusCode());
@@ -256,13 +256,14 @@ public class HomeRoutesTest {
         String body = home.body();
         assertFalse("首頁 HTML 不該出現完整信箱", body.contains(email));
         assertFalse(body.contains("謝沛蒼"));
-        assertTrue("首頁要載入聯絡模組", body.contains("/home.js"));
-        String jsBase = body.replaceAll("(?s).*src=\"(/js/v-[^\"]+)/home\\.js\".*", "$1");
+        assertFalse("首頁已移除寫信給站長", body.contains("寫信給站長") || body.contains("/home.js"));
+        String jsBase = body.replaceAll("(?s).*src=\"(/js/v-[^\"]+)/home-nav\\.js\".*", "$1");
         assertTrue("解析 JS 版本路徑失敗：" + jsBase, jsBase.startsWith("/js/v-"));
-        HttpResponse<String> boot = get(jsBase + "/home.js");
+        HttpResponse<String> boot = get(jsBase + "/home-nav.js");
         assertEquals(200, boot.statusCode());
-        assertFalse("home.js 不該出現完整信箱", boot.body().contains(email));
-        assertTrue(boot.body().contains("mountHomeContact"));
+        assertFalse("home-nav.js 不該出現完整信箱", boot.body().contains(email));
+        HttpResponse<String> oldMail = get("/js/home.js");
+        assertEquals(404, oldMail.statusCode());
         HttpResponse<String> css = get("/css/home.css");
         assertEquals(200, css.statusCode());
         assertFalse(css.body().contains(email));

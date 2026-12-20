@@ -91,7 +91,7 @@ macOS 若要在 Dock 顯示名稱「SysHelper」，可用 `java -Xdock:name=SysH
 
 ### 網站
 
-目前首頁是 BBS 風格的 Oki Reef 個人站台：左邊是功能選單（關於站長、App 下載、裝置主控台、經絡穴位、寫信給站長），右邊是「關於我」卡片（原本的水族箱與簽到本已移除）；下載頁在 `/download`。
+目前首頁是 BBS 風格的 Oki Reef 個人站台：左邊是功能選單（App 下載、裝置主控台、經絡穴位），右邊是「關於我」卡片（原本的水族箱與簽到本已移除）；下載頁在 `/download`。
 
 經絡穴位頁 <https://ping-pong-server-jbot.onrender.com/meridian> 收錄十二經絡、任督脈與經外奇穴共 165 穴：
 
