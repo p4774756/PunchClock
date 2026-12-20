@@ -2,7 +2,8 @@
  * 主控台「私人圖庫」分頁：只有 admin 看得到，也只有 admin 能從後端讀到。
  * 這裡的圖片不會出現在公開的 SysHelper 首頁插圖圖庫。
  */
-import { adminFetch } from './admin-session.js';
+import { adminFetch, adminWriteHeaders } from './admin-session.js';
+import { createUploadProgressUi, postFormWithProgress } from './transfer-captions.js';
 
 const API = '/api/admin/private-gallery';
 export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
@@ -57,6 +58,14 @@ export function createPrivateGalleryController(opts) {
   if (!root) return { refresh() {} };
   const listEl = root.querySelector('[data-private-gallery-list]');
   const statusEl = root.querySelector('[data-private-gallery-status]');
+  // 上傳進度列與「傳比較久」的小語（元素不存在時小幫手會安靜略過）。
+  const progressUi = createUploadProgressUi({
+    doc, win,
+    bar: root.querySelector('[data-private-gallery-progress]'),
+    fill: root.querySelector('[data-private-gallery-progress-fill]'),
+    text: root.querySelector('[data-private-gallery-progress-text]'),
+    caption: root.querySelector('[data-private-gallery-caption]')
+  });
   const form = root.querySelector('[data-private-gallery-form]');
   const fileInput = root.querySelector('[data-private-gallery-file]');
   const titleInput = root.querySelector('[data-private-gallery-title]');
@@ -68,6 +77,14 @@ export function createPrivateGalleryController(opts) {
   let lightbox = null;
   let lightboxIndex = -1;
   let lastFocus = null;
+
+
+  /** 上傳用 POST：有 XMLHttpRequest 時回報進度；否則照舊用 fetch。base 為整批先前已送出的位元組。 */
+  function uploadPost(url, body, base, batchTotal) {
+    return postFormWithProgress(win, url, body, adminWriteHeaders(win),
+      (loaded) => progressUi.update(base + loaded, batchTotal),
+      (u, b) => adminFetch(win, u, { method: 'POST', body: b }));
+  }
 
   function status(text, isError) {
     if (!statusEl) return;
@@ -334,6 +351,9 @@ export function createPrivateGalleryController(opts) {
       const prefix = titleInput ? titleInput.value : '';
       busy = true;
       setUploading(true);
+      const batchBytes = files.reduce((sum, f) => sum + (f.size || 0), 0);
+      let sentBytes = 0;
+      progressUi.start(batchBytes);
       let okCount = 0;
       const failures = [];
       try {
@@ -348,7 +368,7 @@ export function createPrivateGalleryController(opts) {
           body.append('image', file);
           body.append('title', titleForUpload(prefix, i, files.length));
           try {
-            const res = await adminFetch(win, API, { method: 'POST', body });
+            const res = await uploadPost(API, body, sentBytes, batchBytes);
             let data = null;
             try { data = await res.json(); } catch (_e) { data = null; }
             if (!res.ok || !data || data.success === false) {
@@ -359,6 +379,8 @@ export function createPrivateGalleryController(opts) {
           } catch (_e) {
             failures.push({ name: file.name, reason: '上傳失敗，請再試一次' });
           }
+          sentBytes += file.size || 0;
+          progressUi.update(sentBytes, batchBytes);
         }
         form.reset();
         renderPicked();
@@ -372,6 +394,7 @@ export function createPrivateGalleryController(opts) {
       } finally {
         busy = false;
         setUploading(false);
+        progressUi.stop();
       }
     });
   }

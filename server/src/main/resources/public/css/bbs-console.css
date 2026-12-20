@@ -1116,3 +1116,9 @@ body.is-member .console-auth [data-member-only] {
 .change-password-actions .btn {
   flex: 1;
 }
+
+/* 上傳進度列與小語：BBS 深色主控台配色 */
+.console-root .transfer-progress-track { background: #1e293b; }
+.console-root .transfer-progress-fill { background: var(--bbs-green, #4ade80); }
+.console-root .transfer-progress-text { color: var(--bbs-dim, #94a3b8); }
+.console-root .transfer-caption { color: var(--bbs-dim, #94a3b8); }
