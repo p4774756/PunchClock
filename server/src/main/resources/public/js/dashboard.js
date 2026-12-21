@@ -6,6 +6,7 @@ import { formatDeviceLogHtml } from './device-log-format.js';
 import { visibleDevices, otherAccountDeviceCount, ownerBadgeText } from './device-visibility.js';
 import { wireConsoleKeys } from './console-keys.js';
 import { buildDeviceRemoveHtml } from './device-remove.js';
+import { countPendingTasks } from './device-head-badge.js';
     function punchclockAdminHeaders() {
       var token = window.PUNCHCLOCK_CSRF;
       return token ? { 'X-Csrf-Token': token } : {};
@@ -573,7 +574,7 @@ import { buildDeviceRemoveHtml } from './device-remove.js';
       syncDeviceFoldChrome(root, c.clientId);
 
       const taskCountEl = root.querySelector('.metric-value[data-role="task-count"]');
-      if (taskCountEl) taskCountEl.textContent = tasks.length + ' 筆';
+      if (taskCountEl) taskCountEl.textContent = countPendingTasks(tasks) + ' 筆';
 
       const msgEl = root.querySelector('.metric-value[data-role="latest-message"]');
       if (msgEl) {
@@ -595,7 +596,7 @@ import { buildDeviceRemoveHtml } from './device-remove.js';
       } else {
         const cancelAllBtn = root.querySelector('[data-role="cancel-all"]');
         if (cancelAllBtn) {
-          cancelAllBtn.disabled = !isConnected || tasks.length === 0;
+          cancelAllBtn.disabled = !isConnected || !hasCancellableTasks(tasks);
         }
       }
 
@@ -1012,7 +1013,7 @@ import { buildDeviceRemoveHtml } from './device-remove.js';
           '<div class="device-body ' + bodyClass + '" id="' + bodyDomId + '">' +
             '<div class="metrics">' +
               '<div class="metric"><span class="metric-label">最後連線</span><span class="metric-value heartbeat-value" data-client-id="' + escapeHtml(c.clientId) + '" title="' + escapeHtml(heartbeatTitle(c.lastSeen)) + '">' + formatHeartbeat(c.lastSeen) + '</span></div>' +
-              '<div class="metric"><span class="metric-label">待辦</span><span class="metric-value" data-role="task-count">' + tasks.length + ' 筆</span></div>' +
+              '<div class="metric"><span class="metric-label">待辦</span><span class="metric-value" data-role="task-count">' + countPendingTasks(tasks) + ' 筆</span></div>' +
               '<div class="metric"><span class="metric-label">最新動態</span><span class="metric-value" data-role="latest-message" style="color:' + statusColor + ';font-size:0.88rem;">' + safeMsg + '</span></div>' +
             '</div>' +
             '<div>' +

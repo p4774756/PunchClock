@@ -6,6 +6,12 @@ export function resolveCheckInHeadStatus(tasks) {
   return 'idle';
 }
 
+/** 「待辦」筆數：只算還沒結束的任務（等待中 SCHEDULED、執行中 CHECKING_IN）；已取消／成功／失敗／待命中不算。 */
+export function countPendingTasks(tasks) {
+  const list = Array.isArray(tasks) ? tasks : [];
+  return list.filter((t) => t && (t.status === 'SCHEDULED' || t.status === 'CHECKING_IN')).length;
+}
+
 /** 卡片層級：active（任務啟動中）、idle（在線未啟動）、offline。 */
 export function resolveDeviceCardTier(isConnected, tasks) {
   if (!isConnected) return 'offline';
@@ -73,6 +79,7 @@ export function buildDeviceHeadChipClass(isConnected, tasks) {
 
 const deviceHeadBadgeApi = {
   resolveCheckInHeadStatus,
+  countPendingTasks,
   resolveDeviceCardTier,
   buildDeviceCardTierClass,
   buildDeviceHeadConnectionText,
