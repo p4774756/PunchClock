@@ -109,6 +109,6 @@ test('未登入裝置頁直接顯示同一套登入表單（#1528）', () => {
   assert.match(dash, /refreshAuth:\s*\(\) => refreshAfterLogin\(\)/);
   assert.match(dash, /punchclock:auth-changed/);
   assert.match(dash, /PUNCHCLOCK_CONSOLE_EMBEDDED/);
-  assert.match(dash, /window\.remoteCancelTask = remoteCancelTask/);
+  assert.doesNotMatch(dash, /onclick=/);
   assert.doesNotMatch(dash, /showGuestLoginGate/);
 });
