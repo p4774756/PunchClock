@@ -242,11 +242,21 @@ public final class PluginUpdateSync {
                 || remoteCoreVersion.trim().equals(manifest.coreVersion());
     }
 
-    private static HttpClient http() {
-        return HttpClient.newBuilder()
+    /** 共用同一個 HttpClient；每次檢查／下載都新建會留下等 GC 才回收的 selector 與執行緒。 */
+    private static final class SharedHttpClient {
+        static final HttpClient INSTANCE = HttpClient.newBuilder()
                 .connectTimeout(TIMEOUT)
                 .followRedirects(HttpClient.Redirect.NORMAL)
                 .build();
+    }
+
+    private static HttpClient http() {
+        return SharedHttpClient.INSTANCE;
+    }
+
+    /** 測試用：確認多次呼叫拿到同一個實例。 */
+    static HttpClient sharedHttpClientForTests() {
+        return http();
     }
 
     private static TextFetcher defaultFetcher() {

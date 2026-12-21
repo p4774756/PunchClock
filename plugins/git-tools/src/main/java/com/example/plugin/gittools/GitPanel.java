@@ -898,12 +898,43 @@ public final class GitPanel extends JPanel {
 
     // ---- 工具 ----
 
+    /** 輸出區最多保留的行數（與主程式系統日誌相同）。 */
+    static final int MAX_LOG_LINES = 500;
+
     private void appendLog(String text) {
         log.append(text + "\n");
+        trimLogToMaxLines();
         log.setCaretPosition(log.getDocument().getLength());
         if (outputPane != null) {
             outputPane.refreshLastLine();
         }
+    }
+
+    /** 超過 {@link #MAX_LOG_LINES} 行時，從最前面刪掉多出來的舊行。 */
+    private void trimLogToMaxLines() {
+        String text = log.getText();
+        int lineCount = 0;
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) == '\n') {
+                lineCount++;
+            }
+        }
+        if (lineCount <= MAX_LOG_LINES) {
+            return;
+        }
+        int toRemove = lineCount - MAX_LOG_LINES;
+        int cut = 0;
+        for (int removed = 0; removed < toRemove && cut < text.length(); cut++) {
+            if (text.charAt(cut) == '\n') {
+                removed++;
+            }
+        }
+        // 迴圈結束時 cut 已停在被刪掉的最後一個換行之後。
+        log.setText(text.substring(cut));
+    }
+
+    void appendLogForTest(String text) {
+        appendLog(text);
     }
 
     /** 鎖按鈕＋寫「執行中…」的背景工作（匯出、套用 patch 檢查等）。 */

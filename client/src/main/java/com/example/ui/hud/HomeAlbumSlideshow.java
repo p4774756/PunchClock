@@ -29,7 +29,7 @@ final class HomeAlbumSlideshow {
 
     private final Runnable repaint;
     private final IntSupplier tickMs;
-    private final boolean reducedMotion;
+    private boolean reducedMotion;
     private final Random random = new Random();
 
     private boolean enabled = true;
@@ -54,6 +54,10 @@ final class HomeAlbumSlideshow {
     HomeAlbumSlideshow(Runnable repaint, IntSupplier tickMs, boolean reducedMotion) {
         this.repaint = repaint == null ? () -> { } : repaint;
         this.tickMs = tickMs == null ? () -> 40 : tickMs;
+        this.reducedMotion = reducedMotion;
+    }
+
+    void setReducedMotion(boolean reducedMotion) {
         this.reducedMotion = reducedMotion;
     }
 

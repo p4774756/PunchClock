@@ -61,6 +61,12 @@ public class RelayProxyService {
     private static final int DRIVER_CONNECT_TIMEOUT_MS = 20_000;
     private static final int DRIVER_READ_TIMEOUT_MS = 600_000;
     private static final int DRIVER_BUFFER = 8192;
+    /**
+     * 轉發請求 body 的上限。雲端本身的單一請求上限是 64 MB（ServerApp），單款雲端遊戲上傳最多 50 MB，
+     * 所以取 64 MB：正常的中繼流量都放得過，又不會讓區網端用超大 body 把桌面端記憶體吃爆。
+     */
+    static final int MAX_BODY_BYTES = 64 * 1024 * 1024;
+    private volatile int maxBodyBytes = MAX_BODY_BYTES;
 
     // 測試用：handler 跑在 HttpServer 執行緒池，不可用 ThreadLocal。
     private static volatile boolean allowLoopbackHttpForTests = false;
@@ -201,6 +207,17 @@ public class RelayProxyService {
         log("[中繼] 已停止本機中繼 Proxy");
     }
 
+    /** 測試用：縮小 body 上限，不必真的送 64 MB。 */
+    void setMaxBodyBytesForTests(int bytes) {
+        this.maxBodyBytes = bytes;
+    }
+
+    private void rejectTooLarge(HttpExchange exchange, String clientIp, String method, String fullPath, int limit) {
+        log("[中繼] " + clientIp + " " + method + " " + fullPath + " ← 413（請求內容超過上限 " + limit + " bytes）");
+        new RelayHandler().sendError(exchange, 413, "請求內容過大");
+        exchange.close();
+    }
+
     private void log(String message) {
         if (logger != null) {
             logger.accept(message);
@@ -278,8 +295,20 @@ public class RelayProxyService {
             try {
                 byte[] requestBody = new byte[0];
                 if ("POST".equalsIgnoreCase(method) || "PUT".equalsIgnoreCase(method) || "PATCH".equalsIgnoreCase(method)) {
+                    int limit = maxBodyBytes;
+                    String declaredLength = exchange.getRequestHeaders().getFirst("Content-Length");
+                    if (declaredLength != null && declaredLength.trim().matches("\\d+")
+                            && Long.parseLong(declaredLength.trim()) > limit) {
+                        rejectTooLarge(exchange, clientIp, method, fullPath, limit);
+                        return;
+                    }
                     try (InputStream is = exchange.getRequestBody()) {
-                        requestBody = is.readAllBytes();
+                        // 最多讀到上限 +1 bytes，就能判斷是否超過；區網端塞超大 body 也不會把記憶體吃光。
+                        requestBody = is.readNBytes(limit + 1);
+                    }
+                    if (requestBody.length > limit) {
+                        rejectTooLarge(exchange, clientIp, method, fullPath, limit);
+                        return;
                     }
                 }
 

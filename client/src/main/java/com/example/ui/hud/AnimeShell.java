@@ -78,7 +78,7 @@ public final class AnimeShell extends JPanel {
     private final SchedulerService scheduler;
     private final HomeBoard board = new HomeBoard();
     private final Timer timer;
-    private final boolean reducedMotion = reducedMotion();
+    private volatile boolean reducedMotion;
     private final Map<String, TaskStatus> seenTasks = new HashMap<>();
     private HomeActions homeActions;
     private boolean holdingHome = true;
@@ -114,6 +114,8 @@ public final class AnimeShell extends JPanel {
         this.scheduler = scheduler;
         this.tabs = tabs;
         setOpaque(true);
+        Boolean cachedMotion = REDUCED_MOTION_CACHE.get();
+        reducedMotion = Boolean.TRUE.equals(cachedMotion);
         board.setReducedMotion(reducedMotion);
         tabs.setVisible(false);
         add(tabs);
@@ -130,6 +132,10 @@ public final class AnimeShell extends JPanel {
                 this::onHomeIllustrationsChanged,
                 () -> 40,
                 reducedMotion);
+        if (cachedMotion == null) {
+            // 尚未查到 macOS「減少動態效果」設定：背景查詢，查到前先當作沒開啟，不擋住 EDT 啟動。
+            queryReducedMotionAsync(value -> SwingUtilities.invokeLater(() -> applyReducedMotion(value)));
+        }
         MouseAdapter mouse = new MouseAdapter() {
             @Override
             public void mouseMoved(MouseEvent e) {
@@ -1443,6 +1449,35 @@ public final class AnimeShell extends JPanel {
         // 沒下載任何插圖：乾淨的灰色純色背景（#1368）。
         g.setColor(EMPTY_HOME_BACKGROUND);
         g.fillRect(0, 0, getWidth(), getHeight());
+    }
+
+    private void applyReducedMotion(boolean value) {
+        if (reducedMotion == value) {
+            return;
+        }
+        reducedMotion = value;
+        board.setReducedMotion(value);
+        homeAlbum.setReducedMotion(value);
+        repaint();
+    }
+
+    private static final java.util.concurrent.atomic.AtomicReference<Boolean> REDUCED_MOTION_CACHE =
+            new java.util.concurrent.atomic.AtomicReference<>();
+
+    /** 背景查一次 macOS 設定並快取；之後建立的首頁直接用快取。 */
+    private static void queryReducedMotionAsync(java.util.function.Consumer<Boolean> onResult) {
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        if (!os.contains("mac")) {
+            REDUCED_MOTION_CACHE.set(Boolean.FALSE);
+            return;
+        }
+        Thread thread = new Thread(() -> {
+            boolean value = reducedMotion();
+            REDUCED_MOTION_CACHE.set(value);
+            onResult.accept(value);
+        }, "macos-reduced-motion");
+        thread.setDaemon(true);
+        thread.start();
     }
 
     private static boolean reducedMotion() {
