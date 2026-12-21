@@ -206,8 +206,6 @@ public final class FileTransferDialog extends JDialog {
         switchButton.addActionListener(e -> toggleSelectAllVisible());
         clearButton.addActionListener(e -> clearChosen());
         sendButton.addActionListener(e -> confirmSelection());
-        installFileDrop(dropZone);
-        installFileDrop(fileColumn);
         installDrag(title);
         new EdgeResize().attach(outer);
 
@@ -450,14 +448,90 @@ public final class FileTransferDialog extends JDialog {
         showRecipient();
     }
 
+    /**
+     * 加入檔案。在介面主執行緒呼叫時，檔案檢查（含資料夾大小計算）改到背景執行緒，
+     * 完成後回到主執行緒套用並提示；此時回傳值是 0，實際加入數要等背景完成。
+     * 不在主執行緒呼叫時維持同步，直接回傳加入數。
+     */
     int addPaths(List<Path> paths, boolean notify) {
         if (paths == null || paths.isEmpty()) {
             return 0;
         }
-        List<String> problems = new ArrayList<>();
-        int added = 0;
+        List<Path> copy = new ArrayList<>(paths);
+        if (!SwingUtilities.isEventDispatchThread()) {
+            return applyChecked(checkAll(copy), notify);
+        }
+        pendingChecks++;
+        checkChain = checkChain.thenRunAsync(() -> {
+            List<CheckedPath> checked;
+            try {
+                checked = checkAll(copy);
+            } catch (RuntimeException ex) {
+                checked = null;
+            }
+            List<CheckedPath> result = checked;
+            try {
+                SwingUtilities.invokeAndWait(() -> {
+                    pendingChecks--;
+                    if (result != null) {
+                        applyChecked(result, notify);
+                    }
+                });
+            } catch (Exception ignored) {
+                pendingChecks--;
+            }
+        }, CHECK_EXECUTOR);
+        return 0;
+    }
+
+    private int pendingChecks;
+    /** 背景檢查依序執行，連續拖入或選檔時維持原本的加入順序與重複判斷。 */
+    private static final java.util.concurrent.ExecutorService CHECK_EXECUTOR =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "peer-transfer-file-check");
+                t.setDaemon(true);
+                return t;
+            });
+    private java.util.concurrent.CompletableFuture<Void> checkChain =
+            java.util.concurrent.CompletableFuture.completedFuture(null);
+
+    /** 測試用：是否還有背景檔案檢查尚未套用。 */
+    boolean checkingPaths() {
+        return pendingChecks > 0;
+    }
+
+    private static final class CheckedPath {
+        final Path path;
+        final String reason;
+        final boolean directory;
+        final String meta;
+
+        CheckedPath(Path path, String reason, boolean directory, String meta) {
+            this.path = path;
+            this.reason = reason;
+            this.directory = directory;
+            this.meta = meta;
+        }
+    }
+
+    private static List<CheckedPath> checkAll(List<Path> paths) {
+        List<CheckedPath> out = new ArrayList<>();
         for (Path path : paths) {
             String reason = rejection(path);
+            Path stored = canonical(path);
+            boolean directory = stored != null && Files.isDirectory(stored);
+            String meta = stored == null ? "檔案" : describe(stored);
+            out.add(new CheckedPath(path, reason, directory, meta));
+        }
+        return out;
+    }
+
+    private int applyChecked(List<CheckedPath> checked, boolean notify) {
+        List<String> problems = new ArrayList<>();
+        int added = 0;
+        for (CheckedPath item : checked) {
+            Path path = item.path;
+            String reason = item.reason;
             String label = path == null || path.getFileName() == null ? "檔案" : path.getFileName().toString();
             if (reason != null) {
                 problems.add(label + "：" + reason);
@@ -472,7 +546,7 @@ public final class FileTransferDialog extends JDialog {
                 problems.add(label + "：已經有同名項目");
                 continue;
             }
-            files.add(new Chosen(stored, false));
+            files.add(new Chosen(stored, false, item.directory, item.meta));
             added++;
         }
         if (added > 0) {
@@ -916,21 +990,28 @@ public final class FileTransferDialog extends JDialog {
             UiFonts.showWarning(this, itemName(stored) + "：已經有同名項目", "傳送檔案");
             return;
         }
-        files.add(new Chosen(stored, true));
+        files.add(new Chosen(stored, true, Files.isDirectory(stored), describe(stored)));
         rebuildFiles();
     }
 
+    /**
+     * 只在右側檔案區的外層 middle 掛一個 DropTarget。子元件沒有自己的 DropTarget 時，
+     * 拖放事件會交給最近的上層目標，不必遞迴掛每個子元件，也不必在每次重畫清單時再掛一輪。
+     * 文字欄位保留 Swing 原生的拖放處理。
+     */
     private void installFileDrop(JComponent target) {
-        if (target == null || Boolean.TRUE.equals(target.getClientProperty("transfer.fileDrop"))) {
-            return;
-        }
-        if (target instanceof javax.swing.text.JTextComponent) {
-            return;
-        }
-        target.putClientProperty("transfer.fileDrop", Boolean.TRUE);
         new DropTarget(target, DnDConstants.ACTION_COPY, new DropTargetAdapter() {
             @Override
             public void dragEnter(DropTargetDragEvent event) {
+                acceptOrRejectDrag(event);
+            }
+
+            @Override
+            public void dragOver(DropTargetDragEvent event) {
+                acceptOrRejectDrag(event);
+            }
+
+            private void acceptOrRejectDrag(DropTargetDragEvent event) {
                 if (event.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
                     event.acceptDrag(DnDConstants.ACTION_COPY);
                     setDropHot(true);
@@ -971,19 +1052,6 @@ public final class FileTransferDialog extends JDialog {
                 }
             }
         }, true);
-        target.addContainerListener(new ContainerAdapter() {
-            @Override
-            public void componentAdded(ContainerEvent event) {
-                if (event.getChild() instanceof JComponent) {
-                    installFileDrop((JComponent) event.getChild());
-                }
-            }
-        });
-        for (Component child : target.getComponents()) {
-            if (child instanceof JComponent) {
-                installFileDrop((JComponent) child);
-            }
-        }
     }
 
     private void setDropHot(boolean hot) {
@@ -1591,13 +1659,13 @@ public final class FileTransferDialog extends JDialog {
         final String name;
         final String meta;
 
-        Chosen(Path path, boolean temporary) {
+        Chosen(Path path, boolean temporary, boolean directory, String meta) {
             this.path = path;
             this.temporary = temporary;
-            this.directory = Files.isDirectory(path);
+            this.directory = directory;
             Path fileName = path.getFileName();
             this.name = fileName == null ? path.toString() : fileName.toString();
-            this.meta = describe(path);
+            this.meta = meta;
         }
     }
 

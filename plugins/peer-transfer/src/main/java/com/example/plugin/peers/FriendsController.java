@@ -1256,22 +1256,36 @@ final class FriendsController {
         if (picked == null) {
             return;
         }
-        try {
-            String encoded = PeerAvatar.importImage(picked.toPath(), avatarFile());
-            heartbeatService.setAvatarEncoded(encoded);
-            if (config() != null) {
-                config().customAvatar = true;
+        // 讀原圖、裁切與寫檔放到背景執行緒，選到手機大圖也不會卡住畫面
+        java.nio.file.Path source = picked.toPath();
+        java.nio.file.Path destination = avatarFile();
+        new javax.swing.SwingWorker<String, Void>() {
+            @Override
+            protected String doInBackground() throws Exception {
+                return PeerAvatar.importImage(source, destination);
             }
-            refreshAvatarPreview(encoded);
-            saveCloudConfig();
-            appendLog("[設定] 已更新訊息大頭照，對方下次收到訊息或圖片時會看到");
-        } catch (Exception ex) {
-            appendLog("[失敗] 無法使用這張大頭照：" + ex.getMessage());
-            UiFonts.showWarning(
-                    host.window(),
-                    "無法讀取這張圖片，請改選 JPG、PNG 或 GIF。",
-                    "大頭照");
-        }
+
+            @Override
+            protected void done() {
+                try {
+                    String encoded = get();
+                    heartbeatService.setAvatarEncoded(encoded);
+                    if (config() != null) {
+                        config().customAvatar = true;
+                    }
+                    refreshAvatarPreview(encoded);
+                    saveCloudConfig();
+                    appendLog("[設定] 已更新訊息大頭照，對方下次收到訊息或圖片時會看到");
+                } catch (Exception ex) {
+                    Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                    appendLog("[失敗] 無法使用這張大頭照：" + cause.getMessage());
+                    UiFonts.showWarning(
+                            host.window(),
+                            "無法讀取這張圖片，請改選 JPG、PNG 或 GIF。",
+                            "大頭照");
+                }
+            }
+        }.execute();
     }
 
     private void clearPeerAvatar() {

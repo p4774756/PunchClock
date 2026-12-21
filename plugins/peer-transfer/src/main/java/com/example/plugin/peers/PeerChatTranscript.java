@@ -42,6 +42,9 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -54,6 +57,8 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
     static final String IMAGE_UNIT = "peerChat.imageUnit";
 
     static final int THUMB_EDGE = 220;
+    /** 開著的對話區最多保留的列數（訊息＋直傳卡），與 PeerChatStore 的上限一致。 */
+    static final int MAX_VISIBLE_ROWS = PeerChatStore.MAX_ENTRIES;
     static final int CODE_COLLAPSE_LINES = 15;
     private static final Color CODE_BG = new Color(0x2A, 0x2E, 0x36);
     private static final Color CODE_INK = new Color(0xE8, 0xEA, 0xED);
@@ -112,6 +117,8 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
         PeerChatRelayCard card = new PeerChatRelayCard(bodyFont);
         JPanel line = wrapLeft(card);
         add(line);
+        relayLines.add(line);
+        pruneOldestRows();
         laidWidth = -1;
         refit(layoutWidth());
         revalidate();
@@ -132,12 +139,50 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
         MessageView view = new MessageView(entry);
         views.add(view);
         add(view.row);
+        pruneOldestRows();
         int width = layoutWidth();
         laidWidth = -1;
         refit(width);
         revalidate();
         repaint();
         SwingUtilities.invokeLater(this::scrollToEnd);
+    }
+
+    private final List<JComponent> relayLines = new ArrayList<>();
+
+    /**
+     * 對話視窗一直開著時，新訊息與直傳卡只會一直往上加；超過上限就把最舊的列拿掉，
+     * 讓畫面元件數量不會無限成長。
+     */
+    private void pruneOldestRows() {
+        boolean removed = false;
+        while (entries.size() + relayLines.size() > MAX_VISIBLE_ROWS && getComponentCount() > 0) {
+            Component oldest = getComponent(0);
+            remove(0);
+            int relayIndex = relayLines.indexOf(oldest);
+            if (relayIndex >= 0) {
+                relayLines.remove(relayIndex);
+            } else if (!views.isEmpty()) {
+                views.remove(0);
+                if (!entries.isEmpty()) {
+                    entries.remove(0);
+                }
+            }
+            removed = true;
+        }
+        if (removed) {
+            laidWidth = -1;
+        }
+    }
+
+    /** 測試用：目前保留的訊息筆數。 */
+    int entryCount() {
+        return entries.size();
+    }
+
+    /** 測試用：目前對話區的列數（訊息＋直傳卡）。 */
+    int rowCount() {
+        return getComponentCount();
     }
 
     public void clear() {
@@ -147,6 +192,7 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
         }
         entries.clear();
         views.clear();
+        relayLines.clear();
         removeAll();
         laidWidth = -1;
         revalidate();
@@ -382,6 +428,63 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
             }
         }
         return lines;
+    }
+
+    /** 縮圖快取（編碼字串 → 縮圖），避免同一張圖重複解碼。 */
+    private static final Map<String, BufferedImage> THUMB_CACHE =
+            Collections.synchronizedMap(new LinkedHashMap<String, BufferedImage>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, BufferedImage> eldest) {
+                    return size() > 200;
+                }
+            });
+    private static final Map<String, Boolean> THUMB_FAILED =
+            Collections.synchronizedMap(new LinkedHashMap<String, Boolean>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
+                    return size() > 200;
+                }
+            });
+
+    private static final String THUMB_STATE = "peerChat.thumbState";
+
+    static BufferedImage cachedThumbnail(String encoded) {
+        if (encoded == null) {
+            return null;
+        }
+        BufferedImage cached = THUMB_CACHE.get(encoded);
+        if (cached != null) {
+            return cached;
+        }
+        if (THUMB_FAILED.containsKey(encoded)) {
+            return null;
+        }
+        BufferedImage thumb = PeerImage.decodeThumbnail(encoded, THUMB_EDGE);
+        if (thumb == null) {
+            THUMB_FAILED.put(encoded, Boolean.TRUE);
+        } else {
+            THUMB_CACHE.put(encoded, thumb);
+        }
+        return thumb;
+    }
+
+    /**
+     * 聊天縮圖：用取樣解碼（PeerImage.decodeThumbnail）加上快取，
+     * 開啟有很多圖片的對話時不會逐張完整解碼原圖。解不出來時顯示提示文字。
+     */
+    private JLabel thumbnailLabel(String encoded) {
+        BufferedImage thumb = cachedThumbnail(encoded);
+        if (thumb == null) {
+            JLabel broken = plainLabel("（圖片無法顯示）", bodyFont, CandyTheme.MUTED);
+            broken.putClientProperty(THUMB_STATE, "failed");
+            return broken;
+        }
+        JLabel icon = new JLabel(new ImageIcon(thumb));
+        icon.putClientProperty(THUMB_STATE, "ready");
+        icon.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+        icon.setToolTipText("左鍵放大，右鍵複製／另存");
+        PeerImageActions.attach(icon, encoded, b -> { if (imageViewer != null) { imageViewer.accept(b); } });
+        return icon;
     }
 
     private JPanel wrapLeft(JComponent block) {
@@ -677,6 +780,9 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
             area.setLineWrap(true);
             area.setWrapStyleWord(false);
             area.setTabSize(4);
+            // 唯讀訊息框不接拖放（交給外層唯一的 DropTarget），也不需要輸入法
+            area.setDropTarget(null);
+            area.enableInputMethods(false);
             return area;
         }
 
@@ -727,16 +833,7 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
                 return row;
             }
             String encoded = images.get(0);
-            BufferedImage thumb = PeerImage.decodeThumbnail(encoded, THUMB_EDGE);
-            if (thumb == null) {
-                row.add(plainLabel("（圖片無法顯示）", bodyFont, CandyTheme.MUTED));
-                return row;
-            }
-            JLabel icon = new JLabel(new ImageIcon(thumb));
-            icon.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
-            icon.setToolTipText("左鍵放大，右鍵複製／另存");
-            PeerImageActions.attach(icon, encoded, b -> { if (imageViewer != null) { imageViewer.accept(b); } });
-            row.add(icon);
+            row.add(thumbnailLabel(encoded));
             return row;
         }
 
@@ -753,15 +850,7 @@ public class PeerChatTranscript extends JPanel implements Scrollable {
                 return row;
             }
             for (String encoded : images) {
-                BufferedImage thumb = PeerImage.decodeThumbnail(encoded, THUMB_EDGE);
-                if (thumb == null) {
-                    row.add(plainLabel("（圖片無法顯示）", bodyFont, CandyTheme.MUTED));
-                    continue;
-                }
-                JLabel icon = new JLabel(new ImageIcon(thumb));
-                icon.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
-                icon.setToolTipText("左鍵放大，右鍵複製／另存");
-                PeerImageActions.attach(icon, encoded, b -> { if (imageViewer != null) { imageViewer.accept(b); } });
+                JLabel icon = thumbnailLabel(encoded);
                 JPanel unit = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
                 unit.setOpaque(false);
                 unit.putClientProperty(CandyPanel.MARK, Boolean.TRUE);
