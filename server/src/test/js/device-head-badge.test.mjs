@@ -66,3 +66,22 @@ test('裝置列連線狀態只顯示燈號圓點，完整狀態文字保留在 t
   assert.match(css, /\.chip-conn-dot\.chip-idle \.dot \{/);
   assert.match(css, /device-head:hover \.chip-conn-dot \.dot/);
 });
+
+test('「待辦」筆數只算等待中與執行中，已取消／成功／失敗／待命中不算', async () => {
+  assert.equal(typeof M.countPendingTasks, 'function');
+  // 使用者回報情境：一筆已取消、一筆等待中 → 待辦 1 筆
+  assert.equal(M.countPendingTasks([{ status: 'CANCELLED' }, { status: 'SCHEDULED' }]), 1);
+  assert.equal(M.countPendingTasks([{ status: 'SCHEDULED' }, { status: 'CHECKING_IN' }]), 2);
+  assert.equal(M.countPendingTasks([{ status: 'CANCELLED' }, { status: 'SUCCESS' }, { status: 'FAILED' }]), 0);
+  assert.equal(M.countPendingTasks([{ status: 'PENDING' }]), 0);
+  assert.equal(M.countPendingTasks([]), 0);
+  assert.equal(M.countPendingTasks(null), 0);
+  assert.equal(M.countPendingTasks([null, { status: 'SCHEDULED' }]), 1);
+
+  const { readFile } = await import('node:fs/promises');
+  const dash = await readFile(new URL('../../main/resources/public/js/dashboard.js', import.meta.url), 'utf8');
+  assert.match(dash, /import \{ countPendingTasks \} from '\.\/device-head-badge\.js'/);
+  assert.equal((dash.match(/data-role="task-count"/g) || []).length, 2, '初始繪製與局部更新各一處');
+  assert.doesNotMatch(dash, /tasks\.length \+ ' 筆/);
+  assert.equal((dash.match(/countPendingTasks\(tasks\) \+ ' 筆/g) || []).length, 2);
+});
