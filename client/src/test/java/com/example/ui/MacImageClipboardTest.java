@@ -30,4 +30,21 @@ public class MacImageClipboardTest {
     public void nullImageIsRejected() {
         assertFalse(MacImageClipboard.copyPng(null));
     }
+
+    /** 在 EDT 上呼叫時只把 osascript 排到背景，不會在 EDT 上等外部指令（最多 5 秒）。 */
+    @Test
+    public void copyOnEventDispatchThreadDoesNotWaitForOsascript() throws Exception {
+        java.util.List<Runnable> queued = new java.util.ArrayList<>();
+        MacImageClipboard.setBackgroundExecutorForTests(queued::add);
+        try {
+            java.awt.image.BufferedImage image =
+                    new java.awt.image.BufferedImage(2, 2, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            boolean[] result = new boolean[1];
+            javax.swing.SwingUtilities.invokeAndWait(() -> result[0] = MacImageClipboard.copyPng(image));
+            assertTrue("EDT 呼叫應直接回 true（已排入背景）", result[0]);
+            assertEquals("osascript 應排到背景執行緒", 1, queued.size());
+        } finally {
+            MacImageClipboard.setBackgroundExecutorForTests(null);
+        }
+    }
 }

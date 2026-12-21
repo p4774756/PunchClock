@@ -152,6 +152,88 @@ public class RelayProxyServiceTest {
     }
 
 
+
+    /** 中繼請求 body 超過上限時回 413、不轉發；上限內的 body 照常轉發。 */
+    @Test
+    public void oversizedRequestBodyIsRejectedWith413AndNormalBodyPasses() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger upstreamHits = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger upstreamBytes = new java.util.concurrent.atomic.AtomicInteger();
+        com.sun.net.httpserver.HttpServer upstream =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        upstream.createContext("/", exchange -> {
+            upstreamHits.incrementAndGet();
+            upstreamBytes.set(exchange.getRequestBody().readAllBytes().length);
+            byte[] ok = "ok".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, ok.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(ok);
+            }
+        });
+        upstream.start();
+        RelayProxyService service = new RelayProxyService();
+        service.setMaxBodyBytesForTests(64 * 1024);
+        java.net.http.HttpClient client = java.net.http.HttpClient.newHttpClient();
+        try {
+            int relayPort = freePort();
+            assertTrue(service.start(relayPort,
+                    "http://127.0.0.1:" + upstream.getAddress().getPort(), "token", null));
+            java.net.URI uri = java.net.URI.create("http://127.0.0.1:" + relayPort + "/api/peer/relay/x/chunk");
+
+            // 有 Content-Length 且超過上限
+            java.net.http.HttpResponse<String> tooBig = client.send(
+                    java.net.http.HttpRequest.newBuilder().uri(uri)
+                            .timeout(java.time.Duration.ofSeconds(10))
+                            .PUT(java.net.http.HttpRequest.BodyPublishers.ofByteArray(new byte[64 * 1024 + 1]))
+                            .build(),
+                    java.net.http.HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            assertEquals(413, tooBig.statusCode());
+            assertTrue(tooBig.body(), tooBig.body().contains("請求內容過大"));
+
+            // chunked（沒有 Content-Length）超過上限
+            java.io.InputStream chunked = new java.io.InputStream() {
+                private int left = 200 * 1024;
+                @Override
+                public int read() {
+                    return left-- > 0 ? 0 : -1;
+                }
+                @Override
+                public int read(byte[] b, int off, int len) {
+                    if (left <= 0) {
+                        return -1;
+                    }
+                    int n = Math.min(len, left);
+                    java.util.Arrays.fill(b, off, off + n, (byte) 0);
+                    left -= n;
+                    return n;
+                }
+            };
+            java.net.http.HttpResponse<String> chunkedTooBig = client.send(
+                    java.net.http.HttpRequest.newBuilder().uri(uri)
+                            .timeout(java.time.Duration.ofSeconds(10))
+                            .POST(java.net.http.HttpRequest.BodyPublishers.ofInputStream(() -> chunked))
+                            .build(),
+                    java.net.http.HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            assertEquals(413, chunkedTooBig.statusCode());
+            assertEquals("超過上限的請求不應轉發到上游", 0, upstreamHits.get());
+
+            // 剛好等於上限：照常轉發
+            java.net.http.HttpResponse<String> ok = client.send(
+                    java.net.http.HttpRequest.newBuilder().uri(uri)
+                            .timeout(java.time.Duration.ofSeconds(10))
+                            .PUT(java.net.http.HttpRequest.BodyPublishers.ofByteArray(new byte[64 * 1024]))
+                            .build(),
+                    java.net.http.HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            assertEquals(200, ok.statusCode());
+            assertEquals("ok", ok.body());
+            assertEquals(1, upstreamHits.get());
+            assertEquals(64 * 1024, upstreamBytes.get());
+            assertEquals(64 * 1024 * 1024, RelayProxyService.MAX_BODY_BYTES);
+        } finally {
+            service.stop();
+            upstream.stop(0);
+        }
+    }
+
     private static void waitUntil(java.util.function.BooleanSupplier condition, long timeoutMs, String message) throws InterruptedException {
         long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(timeoutMs);
         while (System.nanoTime() < deadline) {
