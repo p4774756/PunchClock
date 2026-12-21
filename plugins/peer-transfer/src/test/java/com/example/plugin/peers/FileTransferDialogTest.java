@@ -25,6 +25,37 @@ import static org.junit.Assert.fail;
 
 public class FileTransferDialogTest {
 
+    /**
+     * 主執行緒呼叫 addPaths 會在背景檢查檔案。這裡在主執行緒用 SecondaryLoop 等待，
+     * 讓背景完成後排回主執行緒的套用動作可以執行。
+     */
+    static void awaitChecks(FileTransferDialog dialog) {
+        long end = System.currentTimeMillis() + 15_000;
+        if (!SwingUtilities.isEventDispatchThread()) {
+            while (dialog.checkingPaths() && System.currentTimeMillis() < end) {
+                try {
+                    Thread.sleep(20);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            }
+            return;
+        }
+        while (dialog.checkingPaths() && System.currentTimeMillis() < end) {
+            java.awt.SecondaryLoop loop = java.awt.Toolkit.getDefaultToolkit()
+                    .getSystemEventQueue().createSecondaryLoop();
+            javax.swing.Timer timer = new javax.swing.Timer(20, e -> {
+                if (!dialog.checkingPaths() || System.currentTimeMillis() >= end) {
+                    loop.exit();
+                }
+            });
+            timer.start();
+            loop.enter();
+            timer.stop();
+        }
+    }
+
     @Test
     public void showRequiresEdt() {
         try {
@@ -86,7 +117,8 @@ public class FileTransferDialogTest {
         Files.writeString(file, "hi");
         try {
             withDialog(sampleFriends(), dialog -> {
-                assertEquals(1, dialog.addPaths(List.of(file), false));
+                dialog.addPaths(List.of(file), false); // 背景檢查，等完成後看清單
+                awaitChecks(dialog);
                 assertTrue(dialog.toggleClient("beta"));
                 assertTrue(dialog.toggleClient("alpha"));
                 assertEquals(List.of("beta", "alpha"), dialog.selectedClientIds());
@@ -169,15 +201,19 @@ public class FileTransferDialogTest {
         Files.writeString(empty, "");
         try {
             withDialog(sampleFriends(), dialog -> {
-                assertEquals(0, dialog.addPaths(List.of(empty), false));
-                assertEquals(2, dialog.addPaths(List.of(file, dir), false));
+                dialog.addPaths(List.of(empty), false); // 背景檢查，等完成後看清單
+                awaitChecks(dialog);
+                dialog.addPaths(List.of(file, dir), false); // 背景檢查，等完成後看清單
+                awaitChecks(dialog);
                 assertEquals(2, dialog.chosenPaths().size());
-                assertEquals(0, dialog.addPaths(List.of(file), false));
+                dialog.addPaths(List.of(file), false); // 背景檢查，等完成後看清單
+                awaitChecks(dialog);
                 Path otherDir = Files.createTempDirectory("punchclock-transfer-dup");
                 Path sameName = otherDir.resolve("Main.java");
                 Files.writeString(sameName, "class Other {}\n");
                 try {
-                    assertEquals(0, dialog.addPaths(List.of(sameName), false));
+                    dialog.addPaths(List.of(sameName), false); // 背景檢查，等完成後看清單
+                    awaitChecks(dialog);
                     assertEquals(2, dialog.chosenPaths().size());
                 } finally {
                     Files.deleteIfExists(sameName);
@@ -252,7 +288,8 @@ public class FileTransferDialogTest {
                 assertTrue(Files.size(png) > 0);
                 BufferedImage read = ImageIO.read(png.toFile());
                 assertEquals(12, read.getWidth());
-                assertEquals(1, dialog.addPaths(List.of(png), false));
+                dialog.addPaths(List.of(png), false); // 背景檢查，等完成後看清單
+                awaitChecks(dialog);
                 assertTrue(dialog.chosenDescriptions().get(0).contains("圖片"));
             } finally {
                 dialog.clearChosen();

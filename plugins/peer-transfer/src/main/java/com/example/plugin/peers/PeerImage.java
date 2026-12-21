@@ -80,6 +80,38 @@ public final class PeerImage {
 
     /** 解碼後縮成縮圖（最長邊不超過 maxEdge）；解不出來回傳 null。 */
     public static BufferedImage decodeThumbnail(String encoded, int maxEdge) {
+        if (encoded == null || encoded.isBlank() || maxEdge < 1) {
+            return null;
+        }
+        try {
+            byte[] bytes = Base64.getUrlDecoder().decode(encoded.trim());
+            try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
+                if (in != null) {
+                    Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
+                    if (readers.hasNext()) {
+                        ImageReader reader = readers.next();
+                        try {
+                            reader.setInput(in, true, true);
+                            int width = reader.getWidth(0);
+                            int height = reader.getHeight(0);
+                            if (width > 0 && height > 0) {
+                                int sample = Math.max(1, Math.max(width, height) / maxEdge);
+                                ImageReadParam param = reader.getDefaultReadParam();
+                                param.setSourceSubsampling(sample, sample, 0, 0);
+                                BufferedImage image = reader.read(0, param);
+                                if (image != null) {
+                                    return scaleToFit(toRgb(image), maxEdge);
+                                }
+                            }
+                        } finally {
+                            reader.dispose();
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // 取樣讀取失敗時退回完整解碼
+        }
         BufferedImage full = decode(encoded);
         return full == null ? null : scaleToFit(full, Math.max(1, maxEdge));
     }

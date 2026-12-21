@@ -229,7 +229,7 @@ public final class PeerAvatar {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(jpeg);
     }
 
-    private static Icon circleIcon(BufferedImage image, int size) {
+    static Icon circleIcon(BufferedImage image, int size) {
         BufferedImage out = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = out.createGraphics();
         try {

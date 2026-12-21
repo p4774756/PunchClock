@@ -17,6 +17,7 @@ import java.awt.Graphics2D;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * 傳檔視窗左側的一位好友。沒有大頭照時畫名稱首字，離線時灰色且不能選。
@@ -261,11 +262,56 @@ public final class FriendListItem extends JComponent {
         }
     }
 
-    private static Icon avatarIcon(String encoded, int size) {
-        if (encoded == null || encoded.isBlank() || PeerAvatar.decode(encoded) == null) {
+    /**
+     * 已解碼的大頭照與圓形圖示快取。好友搜尋每打一個字就重建全部列，
+     * 不快取的話同一張大頭照每一列會解碼兩次、每次重建又再解一次。
+     */
+    private static final Map<String, java.awt.image.BufferedImage> DECODED_AVATARS = lruCache(64);
+    private static final Map<String, Boolean> BROKEN_AVATARS = lruCache(64);
+    private static final Map<String, Icon> AVATAR_ICONS = lruCache(256);
+
+    private static <V> Map<String, V> lruCache(int max) {
+        return java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<String, V>(16, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<String, V> eldest) {
+                return size() > max;
+            }
+        });
+    }
+
+    private static java.awt.image.BufferedImage decodedAvatar(String encoded) {
+        java.awt.image.BufferedImage cached = DECODED_AVATARS.get(encoded);
+        if (cached != null) {
+            return cached;
+        }
+        if (BROKEN_AVATARS.containsKey(encoded)) {
             return null;
         }
-        return PeerAvatar.previewIcon(encoded, null, size);
+        java.awt.image.BufferedImage image = PeerAvatar.decode(encoded);
+        if (image == null) {
+            BROKEN_AVATARS.put(encoded, Boolean.TRUE);
+        } else {
+            DECODED_AVATARS.put(encoded, image);
+        }
+        return image;
+    }
+
+    private static Icon avatarIcon(String encoded, int size) {
+        if (encoded == null || encoded.isBlank()) {
+            return null;
+        }
+        String key = size + "\u0000" + encoded;
+        Icon cached = AVATAR_ICONS.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        java.awt.image.BufferedImage image = decodedAvatar(encoded);
+        if (image == null) {
+            return null;
+        }
+        Icon icon = PeerAvatar.circleIcon(image, size);
+        AVATAR_ICONS.put(key, icon);
+        return icon;
     }
 
     /** 圓形大頭照，給右側「發送給」卡片用。 */

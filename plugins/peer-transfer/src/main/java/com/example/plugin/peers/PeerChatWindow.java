@@ -36,6 +36,7 @@ import javax.swing.ScrollPaneConstants;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
+import javax.swing.TransferHandler;
 import javax.swing.border.EmptyBorder;
 import javax.swing.text.DefaultEditorKit;
 import java.awt.BasicStroke;
@@ -58,7 +59,9 @@ import java.io.IOException;
 import java.awt.dnd.DnDConstants;
 import java.awt.dnd.DropTarget;
 import java.awt.dnd.DropTargetAdapter;
+import java.awt.dnd.DropTargetDragEvent;
 import java.awt.dnd.DropTargetDropEvent;
+import java.awt.dnd.DropTargetEvent;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
@@ -72,7 +75,10 @@ import java.text.Normalizer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.function.Consumer;
 
@@ -136,6 +142,13 @@ public class PeerChatWindow extends JFrame {
 
     private final List<String> attachedImages = new ArrayList<>();
     private final List<Path> pendingFiles = new ArrayList<>();
+    /** 整個聊天視窗唯一的外層拖放目標所在的面板。 */
+    private JPanel dropRoot;
+    /**
+     * 待傳項目的檔案資訊（是否為資料夾、顯示用大小），在背景執行緒讀好後快取，
+     * 清單重畫時不再於介面主執行緒碰檔案系統。
+     */
+    private final Map<Path, FileInfo> fileInfoCache = new HashMap<>();
     /** 清單重畫後，舊的縮圖工作就不該再貼上。 */
     private int filePreviewGeneration;
     private boolean interactionEnabled = true;
@@ -285,7 +298,9 @@ public class PeerChatWindow extends JFrame {
         root.add(transcriptScroll, BorderLayout.CENTER);
         root.add(south, BorderLayout.SOUTH);
         chromeBody.add(root, BorderLayout.CENTER);
+        dropRoot = root;
         installFileDrop(root);
+        installInputFileTransfer();
         WindowChrome.setStatusStripVisible(this, false);
 
         setMinimumSize(PREVIEW_MINIMUM_SIZE);
@@ -306,6 +321,11 @@ public class PeerChatWindow extends JFrame {
             @Override
             public void windowGainedFocus(WindowEvent e) {
                 host.chatFocused(PeerChatWindow.this);
+            }
+
+            @Override
+            public void windowDeactivated(WindowEvent e) {
+                releaseInputForExternalDrag();
             }
         };
         addWindowListener(closeAndFocus);
@@ -421,12 +441,36 @@ public class PeerChatWindow extends JFrame {
         clearFilesButton.setEnabled(canClear && !pendingFiles.isEmpty());
     }
 
+    /**
+     * 只在最外層 root 掛一個 DropTarget。子元件（含捲軸、按鈕）沒有自己的 DropTarget 時，
+     * 拖放事件會交給最近的上層目標，所以不必遞迴掛滿每個子元件；
+     * 以前遞迴寫法會隨聊天訊息變多而長出上百個 DropTarget。
+     */
     private void installFileDrop(JComponent target) {
-        if (target == null || Boolean.TRUE.equals(target.getClientProperty("chat.fileDrop"))) {
-            return;
-        }
-        target.putClientProperty("chat.fileDrop", Boolean.TRUE);
         new DropTarget(target, DnDConstants.ACTION_COPY, new DropTargetAdapter() {
+            @Override
+            public void dragEnter(DropTargetDragEvent event) {
+                acceptOrRejectDrag(event);
+            }
+
+            @Override
+            public void dragOver(DropTargetDragEvent event) {
+                acceptOrRejectDrag(event);
+            }
+
+            @Override
+            public void dragExit(DropTargetEvent event) {
+                // 沒有拖放中的視覺狀態要還原
+            }
+
+            private void acceptOrRejectDrag(DropTargetDragEvent event) {
+                if (canCompose() && event.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
+                    event.acceptDrag(DnDConstants.ACTION_COPY);
+                } else {
+                    event.rejectDrag();
+                }
+            }
+
             @Override
             public void drop(DropTargetDropEvent event) {
                 try {
@@ -436,15 +480,7 @@ public class PeerChatWindow extends JFrame {
                         return;
                     }
                     event.acceptDrop(DnDConstants.ACTION_COPY);
-                    Object data = event.getTransferable().getTransferData(DataFlavor.javaFileListFlavor);
-                    List<Path> paths = new ArrayList<>();
-                    if (data instanceof List) {
-                        for (Object item : (List<?>) data) {
-                            if (item instanceof File) {
-                                paths.add(((File) item).toPath());
-                            }
-                        }
-                    }
+                    List<Path> paths = clipboardFiles(event.getTransferable());
                     event.dropComplete(!paths.isEmpty());
                     if (!paths.isEmpty()) {
                         SwingUtilities.invokeLater(() -> routeIncomingPaths(paths));
@@ -454,19 +490,91 @@ public class PeerChatWindow extends JFrame {
                 }
             }
         }, true);
-        target.addContainerListener(new java.awt.event.ContainerAdapter() {
+    }
+
+    /**
+     * 輸入框保留 Swing 原生的 DropTarget，只換 TransferHandler：
+     * 拖進來的是檔案就交給 routeIncomingPaths，其他（文字拖放）照原本的處理。
+     */
+    private void installInputFileTransfer() {
+        if (textOnly) {
+            return;
+        }
+        TransferHandler delegate = input.getTransferHandler();
+        input.setTransferHandler(new TransferHandler() {
             @Override
-            public void componentAdded(java.awt.event.ContainerEvent event) {
-                if (event.getChild() instanceof JComponent) {
-                    installFileDrop((JComponent) event.getChild());
+            public boolean canImport(TransferSupport support) {
+                if (support.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
+                    return canCompose();
+                }
+                return delegate != null && delegate.canImport(support);
+            }
+
+            @Override
+            public boolean importData(TransferSupport support) {
+                if (support.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
+                    if (!canCompose()) {
+                        return false;
+                    }
+                    List<Path> paths = clipboardFiles(support.getTransferable());
+                    if (paths.isEmpty()) {
+                        return false;
+                    }
+                    routeIncomingPaths(paths);
+                    return true;
+                }
+                return delegate != null && delegate.importData(support);
+            }
+
+            @Override
+            public int getSourceActions(JComponent c) {
+                return delegate == null ? NONE : delegate.getSourceActions(c);
+            }
+
+            @Override
+            public void exportAsDrag(JComponent comp, java.awt.event.InputEvent e, int action) {
+                if (delegate != null) {
+                    delegate.exportAsDrag(comp, e, action);
                 }
             }
-        });
-        for (Component child : target.getComponents()) {
-            if (child instanceof JComponent) {
-                installFileDrop((JComponent) child);
+
+            @Override
+            public void exportToClipboard(JComponent comp, Clipboard clip, int action)
+                    throws IllegalStateException {
+                if (delegate != null) {
+                    delegate.exportToClipboard(comp, clip, action);
+                }
             }
+
+            @Override
+            public Icon getVisualRepresentation(java.awt.datatransfer.Transferable t) {
+                return delegate == null ? null : delegate.getVisualRepresentation(t);
+            }
+        });
+    }
+
+    /**
+     * 視窗失焦（例如切去檔案總管準備拖檔）時結束輸入框的輸入法組字，並把焦點移出輸入框，
+     * 降低 Windows 版 Java 拖放與中文輸入法死鎖（JDK-8305479）的機會。
+     */
+    private void releaseInputForExternalDrag() {
+        try {
+            java.awt.im.InputContext context = input.getInputContext();
+            if (context != null) {
+                context.endComposition();
+            }
+        } catch (RuntimeException ignored) {
+            // 輸入法狀態取不到時略過
         }
+        if (input.isFocusOwner() && dropRoot != null) {
+            dropRoot.setFocusable(true);
+            dropRoot.requestFocusInWindow();
+        }
+    }
+
+    /** 測試用：外層拖放面板。 */
+    JComponent dropRoot() {
+        return dropRoot;
     }
 
     private void bindInputKeys() {
@@ -726,12 +834,48 @@ public class PeerChatWindow extends JFrame {
 
     /**
      * 附加按鈕與拖曳共用：全部是圖片檔時走訊息附圖，否則全部進待傳清單。
+     * 在介面主執行緒呼叫時，檔案檢查改到背景執行緒做，結果再回到主執行緒套用。
      */
     void routeIncomingPaths(List<Path> incoming) {
         if (!canCompose() || incoming == null || incoming.isEmpty()) {
             return;
         }
-        if (allMessageImages(incoming)) {
+        List<Path> copy = new ArrayList<>(incoming);
+        if (!SwingUtilities.isEventDispatchThread()) {
+            routeIncomingPathsNow(copy, allMessageImages(copy));
+            return;
+        }
+        ioChain = ioChain.thenRunAsync(() -> {
+            boolean images;
+            try {
+                images = allMessageImages(copy);
+            } catch (RuntimeException ex) {
+                images = false;
+            }
+            boolean allImages = images;
+            try {
+                SwingUtilities.invokeAndWait(() -> routeIncomingPathsNow(copy, allImages));
+            } catch (Exception ignored) {
+                // 視窗已關閉時略過
+            }
+        }, IO_EXECUTOR);
+    }
+
+    /** 背景檔案檢查依序執行，連續拖入時維持原本的加入順序與重複判斷。 */
+    private static final java.util.concurrent.ExecutorService IO_EXECUTOR =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "peer-chat-file-check");
+                t.setDaemon(true);
+                return t;
+            });
+    private java.util.concurrent.CompletableFuture<Void> ioChain =
+            java.util.concurrent.CompletableFuture.completedFuture(null);
+
+    private void routeIncomingPathsNow(List<Path> incoming, boolean allImages) {
+        if (!canCompose()) {
+            return;
+        }
+        if (allImages) {
             attachImagesFromFiles(incoming);
         } else {
             addPendingFiles(incoming);
@@ -755,18 +899,91 @@ public class PeerChatWindow extends JFrame {
         return true;
     }
 
+    /** 背景執行緒讀好的單一項目檢查結果。 */
+    private static final class Checked {
+        final Path raw;
+        final Path path;
+        final String rejection;
+        final FileInfo info;
+
+        Checked(Path raw, Path path, String rejection, FileInfo info) {
+            this.raw = raw;
+            this.path = path;
+            this.rejection = rejection;
+            this.info = info;
+        }
+    }
+
+    /** 清單顯示用的檔案資訊。 */
+    private static final class FileInfo {
+        final boolean directory;
+        final String meta;
+
+        FileInfo(boolean directory, String meta) {
+            this.directory = directory;
+            this.meta = meta;
+        }
+    }
+
+    private static Checked checkIncoming(Path raw) {
+        Path path = raw == null ? null : raw.toAbsolutePath().normalize();
+        String reject = TransferPick.rejection(path);
+        return new Checked(raw, path, reject, reject == null ? readFileInfo(path) : null);
+    }
+
+    private static FileInfo readFileInfo(Path path) {
+        try {
+            if (Files.isDirectory(path)) {
+                return new FileInfo(true, "資料夾");
+            }
+            return new FileInfo(false, PeerFileRules.formatSize(Files.size(path)));
+        } catch (Exception ex) {
+            return new FileInfo(false, "檔案");
+        }
+    }
+
     /** 拖曳或多選進來的檔案先排進清單。不合規則的項目會跳過並說明原因。 */
     void addPendingFiles(List<Path> incoming) {
         if (!canCompose() || incoming == null || incoming.isEmpty()) {
             return;
         }
+        List<Path> copy = new ArrayList<>(incoming);
+        if (!SwingUtilities.isEventDispatchThread()) {
+            List<Checked> checked = new ArrayList<>();
+            for (Path raw : copy) {
+                checked.add(checkIncoming(raw));
+            }
+            addCheckedPendingFiles(checked);
+            return;
+        }
+        ioChain = ioChain.thenRunAsync(() -> {
+            List<Checked> checked = new ArrayList<>();
+            try {
+                for (Path raw : copy) {
+                    checked.add(checkIncoming(raw));
+                }
+            } catch (RuntimeException ex) {
+                return;
+            }
+            try {
+                SwingUtilities.invokeAndWait(() -> addCheckedPendingFiles(checked));
+            } catch (Exception ignored) {
+                // 視窗已關閉時略過
+            }
+        }, IO_EXECUTOR);
+    }
+
+    private void addCheckedPendingFiles(List<Checked> checked) {
+        if (!canCompose()) {
+            return;
+        }
         StringBuilder problems = new StringBuilder();
-        for (Path raw : incoming) {
-            Path path = raw == null ? null : raw.toAbsolutePath().normalize();
+        for (Checked item : checked) {
+            Path raw = item.raw;
+            Path path = item.path;
             String label = raw == null || raw.getFileName() == null ? "檔案" : raw.getFileName().toString();
-            String reject = TransferPick.rejection(path);
-            if (reject != null) {
-                problems.append(label).append("：").append(reject).append('\n');
+            if (item.rejection != null) {
+                problems.append(label).append("：").append(item.rejection).append('\n');
                 continue;
             }
             if (containsPending(path)) {
@@ -777,6 +994,9 @@ public class PeerChatWindow extends JFrame {
             if (clash != null) {
                 problems.append(label).append("：").append(clash).append('\n');
                 continue;
+            }
+            if (item.info != null) {
+                fileInfoCache.put(path, item.info);
             }
             pendingFiles.add(path);
         }
@@ -826,6 +1046,7 @@ public class PeerChatWindow extends JFrame {
 
     private void clearPendingFiles() {
         pendingFiles.clear();
+        fileInfoCache.clear();
         refreshPendingFiles();
         refreshEnabled();
     }
@@ -850,7 +1071,7 @@ public class PeerChatWindow extends JFrame {
             visible = 34;
         }
         fileScroll.setPreferredSize(new Dimension(280, Math.min(content, visible)));
-        boolean zipPack = needsZipPack();
+        boolean zipPack = needsZipPackCached();
         fileSummary.setText(zipPack
                 ? (pendingFiles.size() > 1
                 ? "這 " + pendingFiles.size() + " 個項目會打包成一個 ZIP 後傳送"
@@ -877,7 +1098,7 @@ public class PeerChatWindow extends JFrame {
         row.setPreferredSize(new Dimension(280, rowHeight));
         row.setMaximumSize(new Dimension(Integer.MAX_VALUE, rowHeight));
         row.setToolTipText(path.toString());
-        JLabel line = new JLabel(name + "    " + fileMeta(path));
+        JLabel line = new JLabel(name + "    " + fileMetaCached(path));
         line.setFont(UiFonts.chinesePlain(13));
         line.setForeground(NightTheme.INK);
         if (image) {
@@ -970,35 +1191,75 @@ public class PeerChatWindow extends JFrame {
         }.execute();
     }
 
-    private boolean needsZipPack() {
+    /** 只用背景讀好的快取判斷，不在介面主執行緒讀檔案系統。 */
+    private boolean needsZipPackCached() {
         if (pendingFiles.size() > 1) {
             return true;
         }
         if (pendingFiles.size() != 1) {
             return false;
         }
-        try {
-            return Files.isDirectory(pendingFiles.get(0));
-        } catch (Exception ex) {
-            return false;
+        FileInfo info = fileInfoCache.get(pendingFiles.get(0));
+        if (info != null) {
+            return info.directory;
         }
+        loadMissingFileInfo();
+        return false;
+    }
+
+    private String fileMetaCached(Path path) {
+        FileInfo info = fileInfoCache.get(path);
+        if (info != null) {
+            return info.meta;
+        }
+        loadMissingFileInfo();
+        return "";
+    }
+
+    private boolean fileInfoLoading;
+
+    /** 快取缺少時（例如舊資料）在背景補讀，讀完再重畫清單。 */
+    private void loadMissingFileInfo() {
+        if (fileInfoLoading) {
+            return;
+        }
+        List<Path> missing = new ArrayList<>();
+        for (Path path : pendingFiles) {
+            if (!fileInfoCache.containsKey(path)) {
+                missing.add(path);
+            }
+        }
+        if (missing.isEmpty()) {
+            return;
+        }
+        fileInfoLoading = true;
+        new SwingWorker<Map<Path, FileInfo>, Void>() {
+            @Override
+            protected Map<Path, FileInfo> doInBackground() {
+                Map<Path, FileInfo> out = new LinkedHashMap<>();
+                for (Path path : missing) {
+                    out.put(path, readFileInfo(path));
+                }
+                return out;
+            }
+
+            @Override
+            protected void done() {
+                fileInfoLoading = false;
+                try {
+                    fileInfoCache.putAll(get());
+                } catch (Exception ignored) {
+                    return;
+                }
+                refreshPendingFiles();
+            }
+        }.execute();
     }
 
     private static boolean isQueuedImage(Path path) {
         String name = itemName(path).toLowerCase(Locale.ROOT);
         return name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".jpeg")
                 || name.endsWith(".gif") || name.endsWith(".webp") || name.endsWith(".bmp");
-    }
-
-    private static String fileMeta(Path path) {
-        try {
-            if (Files.isDirectory(path)) {
-                return "資料夾";
-            }
-            return PeerFileRules.formatSize(Files.size(path));
-        } catch (Exception ex) {
-            return "檔案";
-        }
     }
 
     /** 測試用：目前排好、還沒送出的檔案。 */
