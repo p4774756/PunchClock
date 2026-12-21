@@ -128,7 +128,9 @@ import { buildDeviceRemoveHtml } from './device-remove.js';
     function buildCancelButtonHtml(clientId, taskId, isConnected, taskStatus) {
       if (!isConnected || taskStatus !== 'SCHEDULED') return '';
       if (isTaskCancelPending(clientId, taskId)) return '';
-      return '<button class="btn btn-ghost-danger" onclick="remoteCancelTask(\'' + clientId + '\', \'' + taskId + '\')">取消</button>';
+      // 不用 inline onclick：裝置 ID／任務 ID 由桌面端回報，放進 data-* 屬性並跳脫，點擊由事件委派處理。
+      return '<button type="button" class="btn btn-ghost-danger" data-action="cancel-task" data-client-id="'
+        + escapeHtml(clientId) + '" data-task-id="' + escapeHtml(taskId) + '">取消</button>';
     }
 
     function hasCancellableTasks(tasks) {
@@ -281,7 +283,8 @@ import { buildDeviceRemoveHtml } from './device-remove.js';
       const canCancel = isConnected && hasCancellableTasks(tasks);
       const disabled = canCancel ? '' : 'disabled';
       const title = canCancel ? '' : ' title="現在沒有在做的可以取消"';
-      return '<button class="btn btn-danger" data-role="cancel-all" onclick="remoteCancelSchedule(\'' + clientId + '\')"' + title + ' ' + disabled + '>全部取消</button>';
+      return '<button type="button" class="btn btn-danger" data-role="cancel-all" data-action="cancel-all" data-client-id="'
+        + escapeHtml(clientId) + '"' + title + ' ' + disabled + '>全部取消</button>';
     }
 
     function refreshTaskCancelUi(clientId, taskId) {
@@ -291,7 +294,7 @@ import { buildDeviceRemoveHtml } from './device-remove.js';
       if (!c) return;
       const t = (c.tasks || []).find((x) => x.id === taskId);
       if (!t) return;
-      const card = root.querySelector('.task-card[data-task-id="' + taskId + '"]');
+      const card = findByAttr(root, '.task-card[data-task-id]', 'data-task-id', taskId);
       if (card) patchTaskCard(card, c, t, c.status !== 'OFFLINE');
     }
 
@@ -384,7 +387,22 @@ import { buildDeviceRemoveHtml } from './device-remove.js';
     }
 
     function deviceEl(clientId) {
-      return document.querySelector('.device[data-client-id="' + clientId + '"]');
+      return findByAttr(document, '.device[data-client-id]', 'data-client-id', clientId);
+    }
+
+    /** 依屬性值找元素：直接比對屬性，ID 含引號等字元時不會弄壞選擇器。 */
+    function findByAttr(root, selector, attr, value) {
+      if (!root || value == null) return null;
+      const want = String(value);
+      const nodes = root.querySelectorAll(selector);
+      for (let i = 0; i < nodes.length; i++) {
+        if (nodes[i].getAttribute(attr) === want) return nodes[i];
+      }
+      return null;
+    }
+
+    function logBoxEl(clientId) {
+      return findByAttr(document, '.log-box[data-log-client]', 'data-log-client', clientId);
     }
 
     function relTime() {
@@ -585,7 +603,7 @@ import { buildDeviceRemoveHtml } from './device-remove.js';
     }
 
     function updateClientLogBox(c) {
-      const box = document.getElementById('log-' + c.clientId);
+      const box = logBoxEl(c.clientId);
       if (!box) return;
       const fp = visibleLogLines(c).join('\n');
       if (lastLogFingerprints[c.clientId] === fp) return;
@@ -820,7 +838,8 @@ import { buildDeviceRemoveHtml } from './device-remove.js';
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
 
     function formatActualTriggerTime(t) {
@@ -917,7 +936,7 @@ import { buildDeviceRemoveHtml } from './device-remove.js';
       const ids = tasks.map((t) => t.id).join('|');
       if (host.getAttribute('data-task-ids') === ids && host.querySelector('.task-card')) {
         for (let j = 0; j < tasks.length; j++) {
-          const card = host.querySelector('.task-card[data-task-id="' + tasks[j].id + '"]');
+          const card = findByAttr(host, '.task-card[data-task-id]', 'data-task-id', tasks[j].id);
           if (card) patchTaskCard(card, c, tasks[j], isConnected);
         }
         return;
@@ -1006,9 +1025,9 @@ import { buildDeviceRemoveHtml } from './device-remove.js';
             '<div>' +
               '<div class="log-head">' +
                 '<div class="section-label" style="margin:0">設備紀錄</div>' +
-                '<button class="btn btn-ghost" onclick="clearClientLog(\'' + c.clientId + '\')">清空</button>' +
+                '<button type="button" class="btn btn-ghost" data-action="clear-log" data-client-id="' + escapeHtml(c.clientId) + '">清空</button>' +
               '</div>' +
-              '<div class="log-box" id="log-' + c.clientId + '">' + logContent + '</div>' +
+              '<div class="log-box" data-log-client="' + escapeHtml(c.clientId) + '">' + logContent + '</div>' +
             '</div>' +
           '</div>' +
         '</section>';
@@ -1018,7 +1037,7 @@ import { buildDeviceRemoveHtml } from './device-remove.js';
 
       for (let i = 0; i < clientData.length; i++) {
         lastLogFingerprints[clientData[i].clientId] = visibleLogLines(clientData[i]).join('\n');
-        const box = document.getElementById('log-' + clientData[i].clientId);
+        const box = logBoxEl(clientData[i].clientId);
         if (box) box.scrollTop = box.scrollHeight;
       }
     }
@@ -1028,7 +1047,7 @@ import { buildDeviceRemoveHtml } from './device-remove.js';
       const c = clientData.find((x) => x.clientId === clientId);
       logSkipCount[clientId] = (c && Array.isArray(c.eventLog)) ? c.eventLog.length : 0;
       lastLogFingerprints[clientId] = '[' + new Date().toLocaleTimeString('zh-TW') + '] 紀錄已清空';
-      const box = document.getElementById('log-' + clientId);
+      const box = logBoxEl(clientId);
       if (box) {
         box.innerHTML = escapeHtml(lastLogFingerprints[clientId]);
       }
@@ -1040,6 +1059,33 @@ import { buildDeviceRemoveHtml } from './device-remove.js';
     function setRemoveConfirm(clientId) {
       removeConfirmClientId = clientId;
       renderClients();
+    }
+
+    /** 取消單筆／全部任務、清空紀錄：按鈕只帶 data-action 與跳脫過的 data-* ID，這裡統一委派點擊。 */
+    function bindClientActionButtons() {
+      const container = document.getElementById('clientContainer');
+      if (!container || container.getAttribute('data-actions-bound') === 'yes') return;
+      container.setAttribute('data-actions-bound', 'yes');
+      container.addEventListener('click', (ev) => {
+        const target = ev.target;
+        const btn = target && target.closest ? target.closest('button[data-action]') : null;
+        if (!btn || !container.contains(btn) || btn.disabled) return;
+        const action = btn.getAttribute('data-action');
+        const clientId = btn.getAttribute('data-client-id');
+        if (!clientId) return;
+        if (action === 'cancel-task') {
+          const taskId = btn.getAttribute('data-task-id');
+          if (taskId == null) return;
+          ev.stopPropagation();
+          remoteCancelTask(clientId, taskId);
+        } else if (action === 'cancel-all') {
+          ev.stopPropagation();
+          remoteCancelSchedule(clientId);
+        } else if (action === 'clear-log') {
+          ev.stopPropagation();
+          clearClientLog(clientId);
+        }
+      });
     }
 
     function bindDeviceRemoveButtons() {
@@ -1160,7 +1206,7 @@ import { buildDeviceRemoveHtml } from './device-remove.js';
         updateClientLogBox(c);
         return;
       }
-      const box = document.getElementById('log-' + clientId);
+      const box = logBoxEl(clientId);
       if (box) {
         box.innerHTML = formatDeviceLogHtml(clientLogs[clientId]);
         box.scrollTop = box.scrollHeight;
@@ -1479,6 +1525,7 @@ import { buildDeviceRemoveHtml } from './device-remove.js';
     bindShowAllToggle();
     bindClientContainerFold();
     bindDeviceRemoveButtons();
+    bindClientActionButtons();
     // #1964 BBS 鍵盤操控：↑↓ 選裝置、Enter/→ 展開收合、1–5 切分頁
     wireConsoleKeys({
       isAuthenticated: isConsoleAuthenticated,
@@ -1491,8 +1538,4 @@ import { buildDeviceRemoveHtml } from './device-remove.js';
       startHomeDashboardLive();
     }
 
-    // 產生的 HTML 用 inline onclick 呼叫這幾個函式；module 範圍要明確掛到 window。
-    window.remoteCancelTask = remoteCancelTask;
-    window.remoteCancelSchedule = remoteCancelSchedule;
-    window.deleteClient = deleteClient;
-    window.clearClientLog = clearClientLog;
+    // 舊版曾把這幾個函式掛到 window 供 inline onclick 呼叫；現在改由事件委派處理，不再外露。

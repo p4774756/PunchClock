@@ -20,6 +20,10 @@ public final class AuthService {
     private static final int GLOBAL_MAX_ATTEMPTS = 25;
     private static final long LOCK_MS = 15L * 60L * 1000L;
     private static final long SESSION_MS = 24L * 60L * 60L * 1000L;
+    /** 未達鎖定門檻的失敗紀錄，距離最後一次失敗超過這個時間就視為過期並清掉。 */
+    static final long FAILURE_WINDOW_MS = 15L * 60L * 1000L;
+    /** 登入失敗 IP 紀錄的上限；超過時先清過期，再淘汰最久沒動作的（優先未鎖定的）。 */
+    static final int MAX_TRACKED_LOGIN_IPS = 10_000;
 
     private final String adminPasswordHash;
     private final String heartbeatSecret;
@@ -215,34 +219,118 @@ public final class AuthService {
         if (global.locked) {
             return global;
         }
-        LoginAttempt record = loginAttempts.get(ip);
-        if (record == null) {
+        if (ip == null) {
             return new LoginLockStatus(false, 0, 0);
         }
-        long now = clock.millis();
-        if (record.lockUntil > 0 && record.lockUntil > now) {
-            int remainingSec = (int) Math.ceil((record.lockUntil - now) / 1000.0);
-            return new LoginLockStatus(true, remainingSec, record.attempts);
+        synchronized (loginAttempts) {
+            long now = clock.millis();
+            LoginAttempt record = loginAttempts.get(ip);
+            if (record == null) {
+                return new LoginLockStatus(false, 0, 0);
+            }
+            if (record.lockUntil > 0 && record.lockUntil > now) {
+                int remainingSec = (int) Math.ceil((record.lockUntil - now) / 1000.0);
+                return new LoginLockStatus(true, remainingSec, record.attempts);
+            }
+            if (isStale(record, now)) {
+                // 鎖定已到期，或未達門檻但已超過失敗計算期間：清掉，下次從 0 開始算。
+                loginAttempts.remove(ip);
+                return new LoginLockStatus(false, 0, 0);
+            }
+            return new LoginLockStatus(false, 0, record.attempts);
         }
-        if (record.lockUntil > 0 && record.lockUntil <= now) {
-            loginAttempts.remove(ip);
-            return new LoginLockStatus(false, 0, 0);
-        }
-        return new LoginLockStatus(false, 0, record.attempts);
     }
 
     public void recordLoginFailure(String ip) {
-        LoginAttempt record = loginAttempts.getOrDefault(ip, new LoginAttempt());
-        record.attempts += 1;
-        if (record.attempts >= MAX_ATTEMPTS) {
-            record.lockUntil = clock.millis() + LOCK_MS;
+        if (ip != null) {
+            synchronized (loginAttempts) {
+                long now = clock.millis();
+                pruneStaleLoginAttempts(now);
+                LoginAttempt record = loginAttempts.get(ip);
+                if (record != null && isStale(record, now)) {
+                    loginAttempts.remove(ip);
+                    record = null;
+                }
+                if (record == null) {
+                    record = new LoginAttempt();
+                }
+                record.attempts += 1;
+                record.lastFailureAt = now;
+                if (record.attempts >= MAX_ATTEMPTS) {
+                    record.lockUntil = now + LOCK_MS;
+                }
+                loginAttempts.put(ip, record);
+                enforceLoginAttemptCap(ip);
+            }
         }
-        loginAttempts.put(ip, record);
         recordGlobalFailure();
     }
 
+    /** 測試用：目前保留的登入失敗 IP 紀錄數。 */
+    int trackedLoginIpCount() {
+        return loginAttempts.size();
+    }
+
+    /** 紀錄已失效：鎖定到期，或從未鎖定且最後一次失敗已超過計算期間。 */
+    private static boolean isStale(LoginAttempt record, long now) {
+        if (record.lockUntil > 0) {
+            return record.lockUntil <= now;
+        }
+        return now - record.lastFailureAt >= FAILURE_WINDOW_MS;
+    }
+
+    private void pruneStaleLoginAttempts(long now) {
+        Iterator<Map.Entry<String, LoginAttempt>> it = loginAttempts.entrySet().iterator();
+        while (it.hasNext()) {
+            if (isStale(it.next().getValue(), now)) {
+                it.remove();
+            }
+        }
+    }
+
+    /**
+     * 超過上限時淘汰：先淘汰未鎖定、最久沒失敗的紀錄（不影響任何鎖定中的 IP），
+     * 若仍超過（全部都鎖定中）才淘汰最早解鎖的。不會淘汰剛寫入的 {@code keepIp}。
+     */
+    private void enforceLoginAttemptCap(String keepIp) {
+        while (loginAttempts.size() > MAX_TRACKED_LOGIN_IPS) {
+            String victim = null;
+            LoginAttempt victimRecord = null;
+            for (Map.Entry<String, LoginAttempt> e : loginAttempts.entrySet()) {
+                if (e.getKey().equals(keepIp)) {
+                    continue;
+                }
+                LoginAttempt r = e.getValue();
+                if (victimRecord == null || evictionBefore(r, victimRecord)) {
+                    victim = e.getKey();
+                    victimRecord = r;
+                }
+            }
+            if (victim == null) {
+                return;
+            }
+            loginAttempts.remove(victim);
+        }
+    }
+
+    private static boolean evictionBefore(LoginAttempt a, LoginAttempt b) {
+        boolean aLocked = a.lockUntil > 0;
+        boolean bLocked = b.lockUntil > 0;
+        if (aLocked != bLocked) {
+            return !aLocked;
+        }
+        if (aLocked) {
+            return a.lockUntil < b.lockUntil;
+        }
+        return a.lastFailureAt < b.lastFailureAt;
+    }
+
     public void clearLoginAttempt(String ip) {
-        loginAttempts.remove(ip);
+        if (ip != null) {
+            synchronized (loginAttempts) {
+                loginAttempts.remove(ip);
+            }
+        }
         synchronized (globalLock) {
             globalAttempts = 0;
             globalLockUntil = 0;
@@ -371,6 +459,7 @@ public final class AuthService {
     private static final class LoginAttempt {
         int attempts;
         long lockUntil;
+        long lastFailureAt;
     }
 
     private static final class SessionRecord {
