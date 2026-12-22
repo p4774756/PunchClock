@@ -220,6 +220,11 @@ public final class PluginUpdateSync {
         new PluginUpdater(folder, downloader, log).update(entry);
     }
 
+    /** 下載單一外掛到帶版號 jar 檔（免重啟熱更新用，避免覆蓋 Windows 鎖住的舊 jar）。 */
+    public java.nio.file.Path downloadForHotReload(PluginsManifest.Entry entry) throws IOException, InterruptedException {
+        return new PluginUpdater(folder, downloader, log).downloadForHotReload(entry);
+    }
+
     /** 設定頁「下載安裝」單一官方外掛。 */
     public void downloadOfficial(PluginsManifest.Entry entry) throws IOException, InterruptedException {
         new PluginUpdater(folder, downloader, log).downloadOfficial(entry);

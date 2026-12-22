@@ -154,8 +154,10 @@ public final class PluginUpdater {
         Map<String, Installed> map = new java.util.LinkedHashMap<>();
         for (Map.Entry<String, Path> e : folder.installedById().entrySet()) {
             Path jar = e.getValue();
-            Path staged = jar.resolveSibling(jar.getFileName() + PluginFolder.STAGED_SUFFIX);
-            Path effective = Files.isRegularFile(staged) ? staged : jar;
+            Path stagedCanonical = folder.dir().resolve(PluginFolder.jarFileName(e.getKey()) + PluginFolder.STAGED_SUFFIX);
+            Path stagedByJar = jar.resolveSibling(jar.getFileName() + PluginFolder.STAGED_SUFFIX);
+            Path effective = Files.isRegularFile(stagedCanonical) ? stagedCanonical
+                    : (Files.isRegularFile(stagedByJar) ? stagedByJar : jar);
             try {
                 PluginDescriptor d = PluginDescriptor.read(effective);
                 map.put(e.getKey(), new Installed(d.version(), ClientUpdatePolicy.sha256(effective)));
@@ -247,6 +249,52 @@ public final class PluginUpdater {
     /** #1512 使用者按「更新」：下載單一外掛成 {@code .new}（下次啟動套用），不動官方移除紀錄。 */
     public void update(PluginsManifest.Entry entry) throws IOException, InterruptedException {
         download(entry, false);
+    }
+
+    /**
+     * 下載單一外掛到獨立的帶版號 jar 檔（校驗大小、sha256 與 id），不覆蓋執行中（可能被 Windows 鎖住）的舊 jar。
+     * 若後續無法熱更新，可呼叫 {@link PluginFolder#stageJar(String, Path)} 改排重啟後套用。
+     */
+    public Path downloadForHotReload(PluginsManifest.Entry entry) throws IOException, InterruptedException {
+        if (!ClientUpdatePolicy.isAllowedClientUpdateUrl(entry.url)) {
+            throw new UpdateFailedException("下載位址不在允許清單");
+        }
+        try {
+            return downloadToVersionedJar(entry);
+        } catch (ChecksumFailedException | TransferInterruptedException first) {
+            log.accept("[警告] [外掛] " + entry.descriptor.name() + " " + first.reason() + "，重試一次");
+            return downloadToVersionedJar(entry);
+        }
+    }
+
+    private Path downloadToVersionedJar(PluginsManifest.Entry entry) throws IOException, InterruptedException {
+        Path dir = folder.dir();
+        Files.createDirectories(dir);
+        Path temp = Files.createTempFile(dir, ".download-", ".tmp");
+        try {
+            try (InputStream in = downloader.open(URI.create(entry.url))) {
+                try {
+                    Files.copy(in, temp, StandardCopyOption.REPLACE_EXISTING);
+                } catch (IOException e) {
+                    throw new TransferInterruptedException(e);
+                }
+            }
+            if (Files.size(temp) != entry.size || !ClientUpdatePolicy.sha256Matches(temp, entry.sha256)) {
+                throw new ChecksumFailedException();
+            }
+            PluginDescriptor got = PluginDescriptor.read(temp);
+            if (!got.id().equals(entry.descriptor.id())) {
+                throw new UpdateFailedException("下載的外掛 id 不符");
+            }
+            Path target = folder.nextJarPathFor(got.id(), got.version(), entry.sha256);
+            PluginFolder.move(temp, target);
+            temp = null;
+            return target;
+        } finally {
+            if (temp != null) {
+                Files.deleteIfExists(temp);
+            }
+        }
     }
 
     private Map<String, Installed> stagedAwareInstalled(PluginsManifest manifest) {

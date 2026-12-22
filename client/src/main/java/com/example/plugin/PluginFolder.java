@@ -82,6 +82,78 @@ public final class PluginFolder {
     }
 
     /**
+     * 帶版號的 jar 檔名（例如 {@code syshelper-plugin-git-tools-1.13.1.jar}），
+     * 用於免重啟熱更新時避開 Windows 鎖住舊 jar 檔。
+     */
+    public static String versionedJarFileName(String id, String version) {
+        String base = jarFileName(id);
+        String stem = base.endsWith(".jar") ? base.substring(0, base.length() - 4) : base;
+        String ver = sanitizeFileToken(version);
+        if (ver.startsWith("v") || ver.startsWith("V")) {
+            ver = ver.substring(1);
+        }
+        return ver.isEmpty() ? base : stem + "-" + ver + ".jar";
+    }
+
+    private static String sanitizeFileToken(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        return raw.trim().replaceAll("[^A-Za-z0-9._-]", "_");
+    }
+
+    /**
+     * 為熱更新挑選一個目前磁碟上不存在的新 jar 路徑，確保不會覆蓋執行中（可能被 Windows 鎖住）的舊檔。
+     */
+    public Path nextJarPathFor(String id, String version, String sha256) {
+        String preferred = versionedJarFileName(id, version);
+        Path candidate = dir.resolve(preferred);
+        if (!Files.exists(candidate)) {
+            return candidate;
+        }
+        String stem = preferred.endsWith(".jar") ? preferred.substring(0, preferred.length() - 4) : preferred;
+        String sha = sanitizeFileToken(sha256);
+        if (sha.length() > 8) {
+            sha = sha.substring(0, 8);
+        }
+        if (!sha.isEmpty()) {
+            candidate = dir.resolve(stem + "-" + sha + ".jar");
+            if (!Files.exists(candidate)) {
+                return candidate;
+            }
+            stem = stem + "-" + sha;
+        }
+        for (int i = 2; i < 1000; i++) {
+            candidate = dir.resolve(stem + "-" + i + ".jar");
+            if (!Files.exists(candidate)) {
+                return candidate;
+            }
+        }
+        return dir.resolve(stem + "-" + System.nanoTime() + ".jar");
+    }
+
+    /** 把已驗證下載好的 jar 改存成 {@code <正式檔名>.new}（無法熱更新時退回重啟套用）。 */
+    public Path stageJar(String id, Path downloadedJar) throws IOException {
+        Objects.requireNonNull(downloadedJar, "downloadedJar");
+        Files.createDirectories(dir);
+        Path staged = dir.resolve(jarFileName(id) + STAGED_SUFFIX);
+        move(downloadedJar, staged);
+        return staged;
+    }
+
+    /** 刪除指定外掛待套用的 {@code .new} 暫存檔（熱更新成功後呼叫）。 */
+    public void clearStaged(String id, Path activeJar) {
+        try {
+            Files.deleteIfExists(dir.resolve(jarFileName(id) + STAGED_SUFFIX));
+            if (activeJar != null) {
+                Files.deleteIfExists(dir.resolve(activeJar.getFileName().toString() + STAGED_SUFFIX));
+            }
+        } catch (IOException ignored) {
+            // 下次啟動會再處理
+        }
+    }
+
+    /**
      * 排定移除外掛：下次啟動時刪 jar。外掛 id 記在狀態檔裡，所以種子與更新器都不會再裝回來。
      *
      * @return 有沒有成功排定（沒裝這個外掛或寫不進資料夾時為 {@code false}）
@@ -178,7 +250,7 @@ public final class PluginFolder {
             return 0;
         }
         int count = 0;
-        Map<String, Path> installed = markers.isEmpty() ? Map.of() : installedById();
+        Map<String, List<Path>> allById = markers.isEmpty() ? Map.of() : jarsByIdAll(dir);
         for (Path marker : markers) {
             String name = marker.getFileName().toString();
             String id = name.substring(0, name.length() - REMOVE_SUFFIX.length());
@@ -193,11 +265,12 @@ public final class PluginFolder {
             }
             try {
                 if (PluginDescriptor.isValidId(id)) {
-                    Path jar = installed.get(id);
-                    if (jar != null) {
-                        Files.deleteIfExists(jar);
+                    List<Path> jars = allById.getOrDefault(id, List.of());
+                    for (Path jar : jars) {
+                        if (Files.deleteIfExists(jar)) {
+                            count++;
+                        }
                         Files.deleteIfExists(dir.resolve(jar.getFileName().toString() + STAGED_SUFFIX));
-                        count++;
                     }
                     Files.deleteIfExists(dir.resolve(jarFileName(id) + STAGED_SUFFIX));
                     if (official) {
@@ -413,6 +486,8 @@ public final class PluginFolder {
             try {
                 PluginDescriptor descriptor = PluginDescriptor.read(file);
                 move(file, target);
+                // 啟動前尚無外掛 jar 被載入，順手清掉同 id 的其他版本 jar，確保剛套用的這版生效（含同版號覆寫）
+                deleteOtherJarsForId(descriptor.id(), target);
                 markKnown(Set.of(descriptor.id()));
                 count++;
                 log.accept("[外掛] 已套用更新：" + descriptor.name() + " v" + descriptor.version());
@@ -560,18 +635,127 @@ public final class PluginFolder {
         }
     }
 
-    /** 目前資料夾裡各外掛 id → jar 路徑（讀不到清單的 jar 不列入）。 */
+    /** 目前資料夾裡各外掛 id → 最新／作用中的 jar 路徑（讀不到清單的 jar 不列入；同 id 依版號與修改時間去重）。 */
     public Map<String, Path> installedById() {
-        Map<String, Path> map = new LinkedHashMap<>();
+        return installedById(dir);
+    }
+
+    /** 指定資料夾裡各外掛 id → 最新／作用中的 jar 路徑（同 id 依版號與修改時間去重）。 */
+    public static Map<String, Path> installedById(Path dir) {
+        Map<String, Path> chosen = new LinkedHashMap<>();
+        Map<String, PluginDescriptor> chosenDesc = new LinkedHashMap<>();
         for (Path jar : ExternalPluginLoader.listJars(dir)) {
             try {
                 PluginDescriptor descriptor = PluginDescriptor.read(jar);
-                map.putIfAbsent(descriptor.id(), jar);
+                String id = descriptor.id();
+                Path existing = chosen.get(id);
+                if (existing == null || isBetterCandidate(descriptor, jar, chosenDesc.get(id), existing)) {
+                    chosen.put(id, jar);
+                    chosenDesc.put(id, descriptor);
+                }
             } catch (IOException ignored) {
                 // 壞掉的 jar 由載入器回報
             }
         }
-        return map;
+        return chosen;
+    }
+
+    static Map<String, List<Path>> jarsByIdAll(Path dir) {
+        Map<String, List<Path>> grouped = new LinkedHashMap<>();
+        for (Path jar : ExternalPluginLoader.listJars(dir)) {
+            try {
+                PluginDescriptor descriptor = PluginDescriptor.read(jar);
+                grouped.computeIfAbsent(descriptor.id(), k -> new ArrayList<>()).add(jar);
+            } catch (IOException ignored) {
+                // 壞掉的 jar 略過
+            }
+        }
+        return grouped;
+    }
+
+    /** 判斷 candidate 是否比 existing 更適合做為該外掛的作用中 jar（版號高者優先；同版號比修改時間）。 */
+    static boolean isBetterCandidate(PluginDescriptor candidate, Path candidatePath,
+                                     PluginDescriptor existing, Path existingPath) {
+        String cv = candidate.version() == null ? "" : candidate.version().trim();
+        String ev = existing.version() == null ? "" : existing.version().trim();
+        boolean cValid = PluginDescriptor.isValidVersion(cv);
+        boolean eValid = PluginDescriptor.isValidVersion(ev);
+        if (cValid && eValid) {
+            int cmp = ClientUpdatePolicy.compareSemver(cv, ev);
+            if (cmp != 0) {
+                return cmp > 0;
+            }
+        } else if (cValid != eValid) {
+            return cValid;
+        }
+        long cm = lastModifiedMillis(candidatePath);
+        long em = lastModifiedMillis(existingPath);
+        if (cm != em) {
+            return cm > em;
+        }
+        return candidatePath.compareTo(existingPath) > 0;
+    }
+
+    private static long lastModifiedMillis(Path path) {
+        try {
+            return Files.getLastModifiedTime(path).toMillis();
+        } catch (IOException e) {
+            return 0L;
+        }
+    }
+
+    private void deleteOtherJarsForId(String id, Path keep) {
+        Path keepNormalized = keep.toAbsolutePath().normalize();
+        for (Path jar : jarsByIdAll(dir).getOrDefault(id, List.of())) {
+            if (jar.toAbsolutePath().normalize().equals(keepNormalized)) {
+                continue;
+            }
+            try {
+                if (Files.deleteIfExists(jar)) {
+                    log.accept("[外掛] 已清理舊版 jar：" + jar.getFileName());
+                }
+            } catch (IOException e) {
+                log.accept("[警告] [外掛] 無法清理舊版 jar " + jar.getFileName() + "：" + e.getMessage());
+            }
+        }
+    }
+
+    /**
+     * 啟動時、載入外掛前呼叫：同 id 若殘留多個 jar（例如 Windows 熱更新時舊檔仍被鎖住），
+     * 保留最新的一份並刪除其餘舊檔。回傳刪除的數量。
+     */
+    public int cleanupSupersededJars() {
+        if (!Files.isDirectory(dir)) {
+            return 0;
+        }
+        Map<String, Path> winners = installedById();
+        Map<String, List<Path>> all = jarsByIdAll(dir);
+        int deleted = 0;
+        for (Map.Entry<String, List<Path>> entry : all.entrySet()) {
+            List<Path> jars = entry.getValue();
+            if (jars.size() <= 1) {
+                continue;
+            }
+            Path keep = winners.get(entry.getKey());
+            if (keep == null) {
+                continue;
+            }
+            Path keepNormalized = keep.toAbsolutePath().normalize();
+            for (Path jar : jars) {
+                if (jar.toAbsolutePath().normalize().equals(keepNormalized)) {
+                    continue;
+                }
+                try {
+                    if (Files.deleteIfExists(jar)) {
+                        deleted++;
+                        log.accept("[外掛] 已清理舊版 jar：" + jar.getFileName());
+                    }
+                } catch (IOException e) {
+                    log.accept("[警告] [外掛] 無法清理舊版 jar " + jar.getFileName() + "：" + e.getMessage());
+                }
+            }
+        }
+        return deleted;
     }
 
     /** 裝過的外掛 id（含之後被使用者刪掉的）。 */

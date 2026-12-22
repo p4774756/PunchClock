@@ -404,6 +404,12 @@ final class AppClientUpdateUi {
         });
     }
 
+    /** 背景執行緒：下載單一外掛到獨立的帶版號 jar（免重啟熱更新用）。 */
+    java.nio.file.Path downloadPluginForHotReload(PluginsManifest.Entry entry)
+            throws IOException, InterruptedException {
+        return pluginSync().downloadForHotReload(entry);
+    }
+
     /** 安靜下載並套用 {@code plugins.json}；須在背景執行緒呼叫。 */
     boolean refreshOfficialManifestQuietly() {
         return refreshOfficialManifestQuietly(pluginSync());

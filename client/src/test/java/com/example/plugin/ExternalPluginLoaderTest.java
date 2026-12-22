@@ -65,14 +65,15 @@ public class ExternalPluginLoaderTest {
 
         assertEquals(1, result.loaded().size());
         assertEquals("ok", result.loaded().get(0).descriptor().id());
+        assertEquals("1.0.1", result.loaded().get(0).descriptor().version());
         assertEquals(8, result.skipped().size());
         String all = String.join("\n", result.skipped());
+        assertTrue(all, all.contains("1-ok.jar：已有較新版 jar（7-dup.jar），略過舊檔"));
         assertTrue(all, all.contains("2-api.jar：需要外掛 API"));
         assertTrue(all, all.contains("3-core.jar：需要主程式 v9.0.0 以上"));
         assertTrue(all, all.contains("4-corrupt.jar：jar 檔損壞"));
         assertTrue(all, all.contains("5-nomanifest.jar：缺少外掛清單"));
         assertTrue(all, all.contains("6-noclass.jar：jar 內沒有登記外掛類別"));
-        assertTrue(all, all.contains("7-dup.jar：外掛 ok 已載入"));
         assertTrue(all, all.contains("8-boom.jar：外掛類別無法建立"));
         assertTrue(all, all.contains("9-badid.jar：外掛清單的 id 不合法"));
         assertEquals(1, manager.plugins().size());

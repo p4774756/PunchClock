@@ -892,6 +892,16 @@ public class App extends JFrame {
             }
 
             @Override
+            public boolean onPluginHotReloaded(String id) {
+                return App.this.onPluginHotReloaded(id);
+            }
+
+            @Override
+            public String pluginBusyReason(String id) {
+                return App.this.pluginBusyReason(id);
+            }
+
+            @Override
             public void requestRelaunch() {
                 requestPluginRelaunch();
             }
@@ -911,6 +921,12 @@ public class App extends JFrame {
             public void updatePlugins(java.util.Collection<PluginsManifest.Entry> entries,
                                       Consumer<AppClientUpdateUi.PluginUpdateResult> onEdt) {
                 clientUpdateUi.updatePlugins(entries, onEdt);
+            }
+
+            @Override
+            public java.nio.file.Path downloadPluginForHotReload(PluginsManifest.Entry entry)
+                    throws java.io.IOException, InterruptedException {
+                return clientUpdateUi.downloadPluginForHotReload(entry);
             }
 
             @Override
@@ -974,6 +990,37 @@ public class App extends JFrame {
         }
         onCoreServicesChanged();
         refreshPluginRestartPrompt();
+    }
+
+    private boolean onPluginHotReloaded(String id) {
+        missingFeatureTabs.remove(id);
+        // 與啟動時相同順序：先重建分頁（保留使用者目前停留在的分頁），再啟動新外掛
+        refreshPluginTabLayout();
+        pluginManager.startIfNeeded(pluginContext, id);
+        com.example.plugin.SysHelperPlugin loaded = pluginManager.find(id);
+        if (loaded == null || pluginManager.hasFailedPanel(id) || !pluginManager.isStarted(id)) {
+            return false;
+        }
+        com.example.plugin.host.ScheduleFeature schedule = scheduleFeature();
+        if (PluginIds.SCHEDULE.equals(id) && schedule != null && configLoaded) {
+            schedule.initializeFromPersistence();
+        }
+        onCoreServicesChanged();
+        refreshPluginRestartPrompt();
+        return true;
+    }
+
+    /** 判斷指定外掛目前是否忙碌、不適合立即熱更新；回 null 表示可安全熱更新。 */
+    private String pluginBusyReason(String id) {
+        if (PluginIds.SCHEDULE.equals(id)
+                && !com.example.service.UpdateIdlePolicy.isIdle(schedulerService.getAllTasks(), LocalDateTime.now())) {
+            return "目前有排程任務執行中或即將開始";
+        }
+        if (PluginIds.PEER_TRANSFER.equals(id)
+                && (TransferProgressDialog.isAnyActive() || peersTransferBusy())) {
+            return "目前有檔案傳輸進行中";
+        }
+        return null;
     }
 
     private void refreshPluginTabLayout() {
