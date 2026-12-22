@@ -5,10 +5,14 @@ import com.example.plugin.PluginCatalog;
 import com.example.plugin.PluginFolder;
 import com.example.plugin.PluginManager;
 import com.example.plugin.PluginSettingsCoordinator;
+import com.example.plugin.PluginUpdater;
 import com.example.plugin.PluginsManifest;
 import com.example.ui.PluginSettingsPanel;
 
 import javax.swing.SwingUtilities;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -49,6 +53,20 @@ final class PluginLifecycleController {
         /** 熱載入成功：建立分頁、啟動外掛。 */
         void onPluginHotLoaded(String id);
 
+        /**
+         * 免重啟熱更新切換新外掛：重建分頁（保留目前選中的分頁）、啟動新實例並回報是否成功。
+         * 失敗時呼叫端會自動卸載並退回重啟後套用。
+         */
+        default boolean onPluginHotReloaded(String id) {
+            onPluginHotLoaded(id);
+            return true;
+        }
+
+        /** 檢查指定外掛目前是否忙碌；回 null 表示可安全熱更新，否則回簡短原因。 */
+        default String pluginBusyReason(String id) {
+            return null;
+        }
+
         void requestRelaunch();
 
         void appendLog(String line);
@@ -60,6 +78,15 @@ final class PluginLifecycleController {
 
         void updatePlugins(Collection<PluginsManifest.Entry> entries,
                            Consumer<AppClientUpdateUi.PluginUpdateResult> onEdt);
+
+        /**
+         * 背景執行緒呼叫：下載單一外掛到獨立的帶版號 jar 檔（避免覆蓋 Windows 鎖住的舊檔）。
+         * 未實作時回 null，呼叫端會退回既有 {@link #updatePlugins} 下載成 {@code .new}。
+         */
+        default Path downloadPluginForHotReload(PluginsManifest.Entry entry)
+                throws IOException, InterruptedException {
+            return null;
+        }
 
         /** 背景執行緒呼叫。 */
         boolean refreshOfficialManifestQuietly();
@@ -88,6 +115,8 @@ final class PluginLifecycleController {
     private final AtomicLong wireSeq = new AtomicLong();
     /** 有外掛已下載但這次無法熱載入，要重新啟動才會生效（#1430）；重啟前一直保持提示。 */
     private boolean restartPending;
+    /** 最近一次接線傳入的啟動載入結果（熱更新後重掃時保留略過提示）。 */
+    private ExternalPluginLoader.Result lastExternal;
 
     PluginLifecycleController(PluginFolder pluginFolder, PluginManager pluginManager,
                               PluginSettingsCoordinator coordinator, ClassLoader parentLoader, String coreVersion,
@@ -121,6 +150,8 @@ final class PluginLifecycleController {
             folder.installSeeds(parentLoader);
             // 種子可能剛換上合併版定時工作；再跑一次以清掉舊 web-action jar
             folder.migrateMergedSchedulePlugin();
+            // 清理先前免重啟熱更新殘留的舊版 jar（Windows 執行中可能鎖檔，下次啟動載入前刪最乾淨）
+            folder.cleanupSupersededJars();
             folder.ensureApprovalBaseline();
         } catch (RuntimeException e) {
             host.appendLog("[警告] [外掛] 準備外掛資料夾失敗：" + e);
@@ -137,6 +168,9 @@ final class PluginLifecycleController {
         PluginSettingsPanel panel = host.panel();
         if (panel == null) {
             return;
+        }
+        if (external != null) {
+            this.lastExternal = external;
         }
         panel.setCheckUpdateHandler(() -> checkUpdates(panel, external));
         panel.setUpdateHandler(id -> updatePlugins(panel, List.of(id)));
@@ -216,8 +250,52 @@ final class PluginLifecycleController {
         });
     }
 
-    /** #1512 使用者按「更新」／「全部更新」才下載有新版的外掛，下次啟動套用，可按「立即重啟」。 */
-    private void updatePlugins(PluginSettingsPanel panel, Collection<String> ids) {
+    /** 一次「更新」／「全部更新」的累計結果（免重啟熱更新／退回重啟／失敗）。 */
+    static final class HotUpdateBatch {
+        final List<String> hotReloadedIds = new ArrayList<>();
+        final List<String> hotReloadedVersions = new ArrayList<>();
+        final List<String> stagedIds = new ArrayList<>();
+        final List<String> failedLabels = new ArrayList<>();
+
+        List<String> handledIds() {
+            List<String> all = new ArrayList<>(hotReloadedIds);
+            all.addAll(stagedIds);
+            return all;
+        }
+
+        String statusText(int pendingTotal) {
+            if (hotReloadedIds.isEmpty() && stagedIds.isEmpty()) {
+                return failedLabels.isEmpty() ? "沒有需要更新的外掛"
+                        : "更新失敗：" + String.join("、", failedLabels);
+            }
+            List<String> parts = new ArrayList<>();
+            if (!hotReloadedIds.isEmpty()) {
+                if (hotReloadedIds.size() == 1 && stagedIds.isEmpty() && failedLabels.isEmpty()) {
+                    parts.add("已更新至 v" + hotReloadedVersions.get(0) + "（免重啟生效）");
+                } else {
+                    parts.add("已更新 " + hotReloadedIds.size() + " 個外掛（免重啟生效）");
+                }
+            }
+            if (!stagedIds.isEmpty()) {
+                if (hotReloadedIds.isEmpty()) {
+                    parts.add("已下載 " + Math.max(pendingTotal, stagedIds.size()) + " 個外掛更新，重新啟動後套用");
+                } else {
+                    parts.add(stagedIds.size() + " 個需重啟後套用");
+                }
+            }
+            if (!failedLabels.isEmpty()) {
+                parts.add("失敗：" + String.join("、", failedLabels));
+            }
+            return String.join("；", parts);
+        }
+    }
+
+    /**
+     * #1512／免重啟熱更新：使用者按「更新」／「全部更新」時，先下載到獨立的帶版號 jar（避免 Windows 鎖檔），
+     * 再預先驗證相容性與載入類別；一切安全且外掛未忙碌時，卸載舊版、關閉舊 ClassLoader、即時載入新版並重建分頁。
+     * 若忙碌、不相容（需要較新 API／主程式）或切換失敗，則自動退回 {@code .new} 重啟套用流程並保持舊版運作。
+     */
+    void updatePlugins(PluginSettingsPanel panel, Collection<String> ids) {
         List<String> wanted = new ArrayList<>(ids);
         // 先停用按鈕、顯示狀態；找清單項目（可能讀磁碟快取）放到背景，EDT 不卡
         panel.setUpdatesBusy(true);
@@ -236,12 +314,172 @@ final class PluginLifecycleController {
                     panel.setCatalogStatus("找不到外掛清單，請先按「檢查更新」");
                     return;
                 }
-                updates.updatePlugins(entries, result -> {
-                    panel.setUpdatesBusy(false);
-                    panel.clearPluginUpdates(result.updatedIds);
-                    panel.setCatalogStatus(result.statusText(coordinator.pendingUpdates().size()));
-                    updates.refreshPendingPluginUpdates(!result.updatedIds.isEmpty());
+                HotUpdateBatch batch = new HotUpdateBatch();
+                processNextUpdate(panel, entries, 0, batch);
+            });
+        });
+    }
+
+    private void processNextUpdate(PluginSettingsPanel panel, List<PluginsManifest.Entry> entries,
+                                   int index, HotUpdateBatch batch) {
+        if (index >= entries.size()) {
+            finishHotUpdateBatch(panel, batch);
+            return;
+        }
+        PluginsManifest.Entry entry = entries.get(index);
+        String id = entry.descriptor.id();
+        String label = entry.descriptor.name() + " v" + entry.descriptor.version();
+        io.execute(() -> {
+            Path downloaded;
+            try {
+                downloaded = updates.downloadPluginForHotReload(entry);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                batch.failedLabels.add(entry.descriptor.name());
+                SwingUtilities.invokeLater(() -> finishHotUpdateBatch(panel, batch));
+                return;
+            } catch (IOException | RuntimeException e) {
+                batch.failedLabels.add(entry.descriptor.name() + "（" + PluginUpdater.shortReason(e) + "）");
+                host.appendLog("[警告] [外掛] 更新 " + label + " 失敗：" + e.getMessage());
+                SwingUtilities.invokeLater(() -> processNextUpdate(panel, entries, index + 1, batch));
+                return;
+            }
+            if (downloaded == null) {
+                // 舊測試 stub 或未啟用熱更新下載：退回既有 updatePlugins 路徑
+                SwingUtilities.invokeLater(() -> {
+                    List<PluginsManifest.Entry> rest = entries.subList(index, entries.size());
+                    updates.updatePlugins(rest, result -> {
+                        batch.stagedIds.addAll(result.updatedIds);
+                        batch.failedLabels.addAll(result.failedLabels);
+                        finishHotUpdateBatch(panel, batch);
+                    });
                 });
+                return;
+            }
+            ExternalPluginLoader loader = new ExternalPluginLoader(pluginFolder.dir(), coreVersion, parentLoader,
+                    host::appendLog);
+            ExternalPluginLoader.PrepareResult prep = loader.prepareJar(downloaded, coordinator.loadGate());
+            if (!prep.success()) {
+                // 新版無法立即載入（例如需要較新 API／主程式版本）：改存成 .new 退回重啟套用，舊版不動
+                stageAndLogFallback(entry, downloaded, prep.skipReason(), batch,
+                        () -> processNextUpdate(panel, entries, index + 1, batch));
+                return;
+            }
+            SwingUtilities.invokeLater(() -> swapPluginOnEdt(panel, entries, index, batch, entry, downloaded, loader,
+                    prep.prepared()));
+        });
+    }
+
+    private void swapPluginOnEdt(PluginSettingsPanel panel, List<PluginsManifest.Entry> entries, int index,
+                                 HotUpdateBatch batch, PluginsManifest.Entry entry, Path downloaded,
+                                 ExternalPluginLoader loader, ExternalPluginLoader.PreparedPlugin prepared) {
+        String id = entry.descriptor.id();
+        String label = entry.descriptor.name() + " v" + entry.descriptor.version();
+        boolean wasLoaded = pluginManager.find(id) != null;
+        if (wasLoaded) {
+            String busy = host.pluginBusyReason(id);
+            if (busy != null && !busy.isBlank()) {
+                prepared.close();
+                io.execute(() -> stageAndLogFallback(entry, downloaded, busy, batch,
+                        () -> processNextUpdate(panel, entries, index + 1, batch)));
+                return;
+            }
+        }
+        Path oldJar = pluginManager.loadedJarOf(id);
+        boolean ok;
+        try {
+            if (wasLoaded) {
+                pluginManager.unload(id);
+            }
+            ExternalPluginLoader.SingleLoadResult reg = loader.registerPrepared(prepared, pluginManager);
+            if (!reg.success()) {
+                ok = false;
+            } else if (wasLoaded) {
+                ok = host.onPluginHotReloaded(id);
+            } else {
+                host.onPluginHotLoaded(id);
+                ok = pluginManager.find(id) != null && !pluginManager.hasFailedPanel(id);
+            }
+        } catch (RuntimeException | LinkageError e) {
+            host.appendLog("[警告] [外掛] 熱更新 " + label + " 發生錯誤：" + e);
+            ok = false;
+        }
+        if (ok) {
+            batch.hotReloadedIds.add(id);
+            batch.hotReloadedVersions.add(entry.descriptor.version());
+            host.appendLog("[外掛] 已免重啟更新 " + label);
+            io.execute(() -> {
+                pluginFolder.clearStaged(id, downloaded);
+                if (oldJar != null && !oldJar.toAbsolutePath().normalize()
+                        .equals(downloaded.toAbsolutePath().normalize())) {
+                    try {
+                        Files.deleteIfExists(oldJar);
+                    } catch (IOException ignored) {
+                        // Windows 上舊 jar 若仍暫時鎖住，下次啟動 cleanupSupersededJars 會清掉
+                    }
+                }
+                SwingUtilities.invokeLater(() -> processNextUpdate(panel, entries, index + 1, batch));
+            });
+            return;
+        }
+        // 新版切換／啟動失敗：卸載半套狀態、嘗試恢復舊版，並把新版存成 .new 退回重啟套用
+        pluginManager.unload(id);
+        boolean rolledBack = false;
+        if (wasLoaded && oldJar != null && Files.isRegularFile(oldJar)) {
+            ExternalPluginLoader.PrepareResult back = loader.prepareJar(oldJar, coordinator.loadGate());
+            if (back.success()) {
+                ExternalPluginLoader.SingleLoadResult regBack = loader.registerPrepared(back.prepared(), pluginManager);
+                if (regBack.success()) {
+                    try {
+                        rolledBack = host.onPluginHotReloaded(id);
+                    } catch (RuntimeException | LinkageError ignored) {
+                        rolledBack = false;
+                    }
+                }
+            }
+        }
+        if (wasLoaded && !rolledBack) {
+            restartPending = true;
+        }
+        io.execute(() -> stageAndLogFallback(entry, downloaded, "熱更新切換失敗", batch,
+                () -> processNextUpdate(panel, entries, index + 1, batch)));
+    }
+
+    private void stageAndLogFallback(PluginsManifest.Entry entry, Path downloaded, String reason,
+                                     HotUpdateBatch batch, Runnable nextOnEdt) {
+        String id = entry.descriptor.id();
+        String label = entry.descriptor.name() + " v" + entry.descriptor.version();
+        try {
+            pluginFolder.stageJar(id, downloaded);
+            batch.stagedIds.add(id);
+            host.appendLog("[外掛] " + label + " 無法立即熱更新（" + reason + "），已排定重啟後套用");
+        } catch (IOException e) {
+            restartPending = true;
+            batch.failedLabels.add(entry.descriptor.name() + "（無法寫入暫存更新）");
+            host.appendLog("[警告] [外掛] 無法排定重啟套用 " + label + "：" + e.getMessage());
+        }
+        SwingUtilities.invokeLater(nextOnEdt);
+    }
+
+    private void finishHotUpdateBatch(PluginSettingsPanel panel, HotUpdateBatch batch) {
+        io.execute(() -> {
+            int pendingTotal = coordinator.pendingUpdates().size();
+            PluginSettingsCoordinator.Snapshot snapshot =
+                    batch.hotReloadedIds.isEmpty() ? null : coordinator.scan();
+            List<String> pending = snapshot == null ? List.of() : pendingRemovals(snapshot.rows);
+            SwingUtilities.invokeLater(() -> {
+                panel.setUpdatesBusy(false);
+                panel.clearPluginUpdates(batch.handledIds());
+                if (snapshot != null) {
+                    applySnapshot(panel, lastExternal, snapshot, pending);
+                    rewireHandlers(panel, lastExternal);
+                }
+                panel.setCatalogStatus(batch.statusText(pendingTotal));
+                updates.refreshPendingPluginUpdates(!batch.stagedIds.isEmpty());
+                if (!batch.stagedIds.isEmpty()) {
+                    host.showQuietNotice("部分外掛無法立即熱更新，重新啟動後套用");
+                }
+                refreshRestartPrompt();
             });
         });
     }
@@ -320,7 +558,7 @@ final class PluginLifecycleController {
         }
         List<String> notes = new ArrayList<>();
         for (String line : skipped) {
-            if (line != null && line.contains("尚未核准安裝")) {
+            if (line != null && (line.contains("尚未核准安裝") || line.contains("略過舊檔"))) {
                 continue;
             }
             notes.add(line);

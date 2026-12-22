@@ -10,7 +10,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.ServiceLoader;
 import java.util.function.Consumer;
@@ -155,42 +157,210 @@ public final class ExternalPluginLoader {
         }
     }
 
+    /** 已開啟類別載入器並建立實例、但尚未註冊到 {@link PluginManager} 的外掛（熱更新先驗證再停舊版用）。 */
+    public static final class PreparedPlugin {
+        private final PluginDescriptor descriptor;
+        private final SysHelperPlugin plugin;
+        private final Path jar;
+        private final URLClassLoader loader;
+
+        PreparedPlugin(PluginDescriptor descriptor, SysHelperPlugin plugin, Path jar, URLClassLoader loader) {
+            this.descriptor = descriptor;
+            this.plugin = plugin;
+            this.jar = jar;
+            this.loader = loader;
+        }
+
+        public PluginDescriptor descriptor() {
+            return descriptor;
+        }
+
+        public SysHelperPlugin plugin() {
+            return plugin;
+        }
+
+        public Path jar() {
+            return jar;
+        }
+
+        public URLClassLoader loader() {
+            return loader;
+        }
+
+        public void close() {
+            closeQuietly(loader);
+        }
+    }
+
+    /** 預先載入結果；失敗時 {@link #skipReason()} 有值，且不會留下開啟中的 {@link URLClassLoader}。 */
+    public static final class PrepareResult {
+        private final PreparedPlugin prepared;
+        private final String skipReason;
+
+        private PrepareResult(PreparedPlugin prepared, String skipReason) {
+            this.prepared = prepared;
+            this.skipReason = skipReason;
+        }
+
+        static PrepareResult ok(PreparedPlugin prepared) {
+            return new PrepareResult(prepared, null);
+        }
+
+        static PrepareResult skip(String reason) {
+            return new PrepareResult(null, reason == null ? "" : reason);
+        }
+
+        public boolean success() {
+            return prepared != null;
+        }
+
+        public PreparedPlugin prepared() {
+            return prepared;
+        }
+
+        public String skipReason() {
+            return skipReason;
+        }
+    }
+
+    /**
+     * 預先驗證 jar、建立獨立 {@link URLClassLoader} 並實例化外掛，但不碰 {@link PluginManager}。
+     * 熱更新時可先呼叫此方法確認新版可用，再停用並卸載舊版。
+     */
+    public PrepareResult prepareJar(Path jar, LoadGate gate) {
+        if (jar == null || !Files.isRegularFile(jar)) {
+            return PrepareResult.skip("找不到外掛 jar");
+        }
+        try {
+            PluginDescriptor descriptor;
+            try {
+                descriptor = PluginDescriptor.read(jar);
+            } catch (IOException e) {
+                return PrepareResult.skip(e.getMessage() == null ? "無法讀取外掛清單" : e.getMessage());
+            }
+            if (gate != null && !gate.allow(descriptor)) {
+                return PrepareResult.skip("尚未核准安裝");
+            }
+            String compat = incompatibility(descriptor);
+            if (compat != null) {
+                return PrepareResult.skip(compat);
+            }
+            URLClassLoader loader;
+            try {
+                loader = new URLClassLoader("plugin-" + descriptor.id(), new URL[]{jar.toUri().toURL()}, parent);
+            } catch (IOException e) {
+                return PrepareResult.skip("無法開啟 jar");
+            }
+            SysHelperPlugin plugin = null;
+            try {
+                Iterator<SysHelperPlugin> it = ServiceLoader.load(SysHelperPlugin.class, loader).iterator();
+                while (it.hasNext()) {
+                    SysHelperPlugin candidate = it.next();
+                    // 父載入器（主程式）登記的服務不算這顆 jar 的。
+                    if (candidate.getClass().getClassLoader() == loader) {
+                        plugin = candidate;
+                        break;
+                    }
+                }
+            } catch (java.util.ServiceConfigurationError | RuntimeException | LinkageError e) {
+                closeQuietly(loader);
+                return PrepareResult.skip("外掛類別無法建立（" + e.getClass().getSimpleName() + "）");
+            }
+            if (plugin == null) {
+                closeQuietly(loader);
+                return PrepareResult.skip("jar 內沒有登記外掛類別");
+            }
+            if (!descriptor.id().equals(plugin.id())) {
+                closeQuietly(loader);
+                return PrepareResult.skip("清單 id（" + descriptor.id() + "）與外掛 id（" + plugin.id() + "）不一致");
+            }
+            if (plugin.apiVersion() < 1 || plugin.apiVersion() > hostApiVersion) {
+                closeQuietly(loader);
+                return PrepareResult.skip("需要外掛 API v" + plugin.apiVersion() + "，主程式為 v" + hostApiVersion + "，請更新主程式");
+            }
+            return PrepareResult.ok(new PreparedPlugin(descriptor, plugin, jar, loader));
+        } catch (Throwable t) {
+            if (t instanceof VirtualMachineError && !(t instanceof StackOverflowError)) {
+                throw (VirtualMachineError) t;
+            }
+            return PrepareResult.skip("載入失敗（" + t.getClass().getSimpleName() + "）");
+        }
+    }
+
+    /** 把 {@link #prepareJar} 準備好的外掛註冊到 {@link PluginManager}，並記錄其類別載入器與 jar 路徑。 */
+    public SingleLoadResult registerPrepared(PreparedPlugin prepared, PluginManager manager) {
+        Objects.requireNonNull(prepared, "prepared");
+        Objects.requireNonNull(manager, "manager");
+        String id = prepared.descriptor().id();
+        if (manager.find(id) != null) {
+            prepared.close();
+            return SingleLoadResult.skip("外掛 " + id + " 已載入，略過重複的 jar");
+        }
+        if (!manager.register(prepared.plugin())) {
+            prepared.close();
+            return SingleLoadResult.skip("外掛 " + id + " 無法註冊");
+        }
+        manager.setCategory(id, prepared.descriptor().category());
+        manager.setClassLoader(id, prepared.loader());
+        manager.setLoadedJar(id, prepared.jar());
+        log.accept("[外掛] 已載入 " + prepared.descriptor().name() + " v" + prepared.descriptor().version());
+        return SingleLoadResult.ok(new Loaded(prepared.descriptor(), prepared.plugin(), prepared.jar()));
+    }
+
     /**
      * 載入單一 jar（安裝後立即生效用）。已載入同 id、閘門拒絕或載入失敗時不註冊；
      * 失敗時會關閉剛建立的 {@link URLClassLoader}。
      */
     public SingleLoadResult loadJar(Path jar, PluginManager manager, LoadGate gate) {
         Objects.requireNonNull(manager, "manager");
-        if (jar == null || !Files.isRegularFile(jar)) {
-            return SingleLoadResult.skip("找不到外掛 jar");
+        PrepareResult prep = prepareJar(jar, gate);
+        if (!prep.success()) {
+            String fileName = jar == null ? "(null)" : jar.getFileName().toString();
+            log.accept("[警告] [外掛] 略過 " + fileName + "：" + prep.skipReason());
+            return SingleLoadResult.skip(prep.skipReason());
         }
-        List<Loaded> loaded = new ArrayList<>();
-        try {
-            String reason = loadOne(jar, manager, loaded, gate);
-            if (reason != null) {
-                String fileName = jar.getFileName().toString();
-                String note = fileName + "：" + reason;
-                log.accept("[警告] [外掛] 略過 " + note);
-                return SingleLoadResult.skip(reason);
-            }
-        } catch (Throwable t) {
-            if (t instanceof VirtualMachineError && !(t instanceof StackOverflowError)) {
-                throw (VirtualMachineError) t;
-            }
-            String fileName = jar.getFileName().toString();
-            String reason = "載入失敗（" + t.getClass().getSimpleName() + "）";
-            log.accept("[警告] [外掛] 略過 " + fileName + "：" + reason);
-            return SingleLoadResult.skip(reason);
+        SingleLoadResult result = registerPrepared(prep.prepared(), manager);
+        if (!result.success()) {
+            log.accept("[警告] [外掛] 略過 " + jar.getFileName() + "：" + result.skipReason());
         }
-        return SingleLoadResult.ok(loaded.get(0));
+        return result;
     }
 
     public Result loadAll(PluginManager manager, LoadGate gate) {
         Objects.requireNonNull(manager, "manager");
         List<Loaded> loaded = new ArrayList<>();
         List<String> skipped = new ArrayList<>();
-        for (Path jar : listJars(dir)) {
+        // 同 id 若有多個 jar（例如舊版尚未清掉），依版號與修改時間先挑最新版，避免字母序載到舊版。
+        Map<String, Path> preferredById = new LinkedHashMap<>();
+        Map<String, PluginDescriptor> preferredDesc = new LinkedHashMap<>();
+        List<Path> allJars = listJars(dir);
+        for (Path jar : allJars) {
+            try {
+                PluginDescriptor d = PluginDescriptor.read(jar);
+                String id = d.id();
+                Path existing = preferredById.get(id);
+                if (existing == null || PluginFolder.isBetterCandidate(d, jar, preferredDesc.get(id), existing)) {
+                    preferredById.put(id, jar);
+                    preferredDesc.put(id, d);
+                }
+            } catch (IOException ignored) {
+                // 讀不到清單的 jar 留給 loadOne 產生略過訊息
+            }
+        }
+        for (Path jar : allJars) {
             String fileName = jar.getFileName().toString();
+            try {
+                PluginDescriptor d = PluginDescriptor.read(jar);
+                Path winner = preferredById.get(d.id());
+                if (winner != null && !winner.equals(jar)) {
+                    String note = fileName + "：已有較新版 jar（" + winner.getFileName() + "），略過舊檔";
+                    skipped.add(note);
+                    log.accept("[警告] [外掛] 略過 " + note);
+                    continue;
+                }
+            } catch (IOException ignored) {
+                // 交給 loadOne 回報
+            }
             String reason;
             try {
                 reason = loadOne(jar, manager, loaded, gate);
@@ -211,58 +381,15 @@ public final class ExternalPluginLoader {
 
     /** @return null 表示成功；否則是略過原因 */
     private String loadOne(Path jar, PluginManager manager, List<Loaded> loaded, LoadGate gate) {
-        PluginDescriptor descriptor;
-        try {
-            descriptor = PluginDescriptor.read(jar);
-        } catch (IOException e) {
-            return e.getMessage() == null ? "無法讀取外掛清單" : e.getMessage();
+        PrepareResult prep = prepareJar(jar, gate);
+        if (!prep.success()) {
+            return prep.skipReason();
         }
-        if (gate != null && !gate.allow(descriptor)) {
-            return "尚未核准安裝";
+        SingleLoadResult registered = registerPrepared(prep.prepared(), manager);
+        if (!registered.success()) {
+            return registered.skipReason();
         }
-        String compat = incompatibility(descriptor);
-        if (compat != null) {
-            return compat;
-        }
-        if (manager.find(descriptor.id()) != null) {
-            return "外掛 " + descriptor.id() + " 已載入，略過重複的 jar";
-        }
-        URLClassLoader loader;
-        try {
-            loader = new URLClassLoader("plugin-" + descriptor.id(), new URL[]{jar.toUri().toURL()}, parent);
-        } catch (IOException e) {
-            return "無法開啟 jar";
-        }
-        SysHelperPlugin plugin = null;
-        try {
-            Iterator<SysHelperPlugin> it = ServiceLoader.load(SysHelperPlugin.class, loader).iterator();
-            while (it.hasNext()) {
-                SysHelperPlugin candidate = it.next();
-                // 父載入器（主程式）登記的服務不算這顆 jar 的。
-                if (candidate.getClass().getClassLoader() == loader) {
-                    plugin = candidate;
-                    break;
-                }
-            }
-        } catch (java.util.ServiceConfigurationError | RuntimeException | LinkageError e) {
-            closeQuietly(loader);
-            return "外掛類別無法建立（" + e.getClass().getSimpleName() + "）";
-        }
-        if (plugin == null) {
-            closeQuietly(loader);
-            return "jar 內沒有登記外掛類別";
-        }
-        if (!descriptor.id().equals(plugin.id())) {
-            closeQuietly(loader);
-            return "清單 id（" + descriptor.id() + "）與外掛 id（" + plugin.id() + "）不一致";
-        }
-        if (!manager.register(plugin)) {
-            closeQuietly(loader);
-            return "外掛 " + descriptor.id() + " 無法註冊";
-        }
-        manager.setCategory(descriptor.id(), descriptor.category());
-        loaded.add(new Loaded(descriptor, plugin, jar));
-        log.accept("[外掛] 已載入 " + descriptor.name() + " v" + descriptor.version());
+        loaded.add(registered.loaded());
         return null;
     }
 

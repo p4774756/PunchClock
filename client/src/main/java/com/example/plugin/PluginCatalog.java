@@ -235,16 +235,7 @@ public final class PluginCatalog {
     }
 
     public static Map<String, Path> jarsOnDisk(Path dir) throws IOException {
-        Map<String, Path> map = new LinkedHashMap<>();
-        for (Path jar : ExternalPluginLoader.listJars(dir)) {
-            try {
-                PluginDescriptor descriptor = PluginDescriptor.read(jar);
-                map.putIfAbsent(descriptor.id(), jar);
-            } catch (IOException ignored) {
-                // 壞 jar 由載入器略過
-            }
-        }
-        return map;
+        return PluginFolder.installedById(dir);
     }
 
     private static Row activeRow(String id, SysHelperPlugin plugin, boolean official, Path jar,

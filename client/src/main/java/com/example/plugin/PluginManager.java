@@ -1,6 +1,9 @@
 package com.example.plugin;
 
 import javax.swing.JComponent;
+import java.io.IOException;
+import java.net.URLClassLoader;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -37,6 +40,8 @@ public final class PluginManager {
     /** #1581 外掛 API v5 的共用服務；沒設定（測試）時外掛直接拿到主程式給的 context。 */
     private PluginHostServices services;
     private final Map<String, ScopedPluginContext> scoped = new LinkedHashMap<>();
+    private final Map<String, URLClassLoader> classLoaders = new LinkedHashMap<>();
+    private final Map<String, Path> loadedJars = new LinkedHashMap<>();
 
     public PluginManager(Consumer<String> log) {
         this.log = Objects.requireNonNull(log, "log");
@@ -130,6 +135,88 @@ public final class PluginManager {
 
     public SysHelperPlugin find(String id) {
         return registered.get(id);
+    }
+
+    /** 記錄外部外掛的 {@link URLClassLoader}，卸載或熱更新時關閉以釋放 jar 鎖定。 */
+    public void setClassLoader(String id, URLClassLoader loader) {
+        if (id == null) {
+            return;
+        }
+        if (loader == null) {
+            classLoaders.remove(id);
+        } else {
+            classLoaders.put(id, loader);
+        }
+    }
+
+    public URLClassLoader classLoaderOf(String id) {
+        return id == null ? null : classLoaders.get(id);
+    }
+
+    /** 記錄外部外掛目前載入的 jar 路徑（熱更新失敗回退與清理舊檔用）。 */
+    public void setLoadedJar(String id, Path jar) {
+        if (id == null) {
+            return;
+        }
+        if (jar == null) {
+            loadedJars.remove(id);
+        } else {
+            loadedJars.put(id, jar);
+        }
+    }
+
+    public Path loadedJarOf(String id) {
+        return id == null ? null : loadedJars.get(id);
+    }
+
+    public boolean isStarted(String id) {
+        SysHelperPlugin plugin = find(id);
+        return plugin != null && started.contains(plugin);
+    }
+
+    public boolean hasFailedPanel(String id) {
+        return id != null && failedPanels.contains(id);
+    }
+
+    /**
+     * 卸載單一外掛（熱更新用）：呼叫 {@link SysHelperPlugin#onStop()}、關閉它的 {@link ScopedPluginContext}、
+     * 丟棄舊分頁快取、移出註冊表並關閉它的 {@link URLClassLoader}。保留使用者的停用（隱藏分頁）偏好。
+     *
+     * @return 有找到並卸載回 {@code true}
+     */
+    public boolean unload(String id) {
+        if (id == null) {
+            return false;
+        }
+        SysHelperPlugin plugin = registered.remove(id);
+        if (plugin == null) {
+            return false;
+        }
+        ordered = sortedByTabOrder();
+        if (started.remove(plugin)) {
+            try {
+                plugin.onStop();
+            } catch (RuntimeException | LinkageError e) {
+                log.accept("[錯誤] [外掛] " + id + " 停止失敗：" + e);
+            }
+        }
+        ScopedPluginContext c = scoped.remove(id);
+        if (c != null) {
+            c.close();
+        }
+        createdPanels.remove(id);
+        failedPanels.remove(id);
+        categories.remove(id);
+        loadedJars.remove(id);
+        URLClassLoader loader = classLoaders.remove(id);
+        if (loader != null) {
+            try {
+                loader.close();
+            } catch (IOException e) {
+                log.accept("[警告] [外掛] 無法關閉 " + id + " 的類別載入器：" + e.getMessage());
+            }
+        }
+        return true;
     }
 
     /**
