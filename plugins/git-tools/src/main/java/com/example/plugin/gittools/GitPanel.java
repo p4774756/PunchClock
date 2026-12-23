@@ -68,6 +68,7 @@ public final class GitPanel extends JPanel {
     static final String FETCH_REMOTE_LABEL = "Fetch 抓取";
     static final String PULL_LABEL = "Pull 拉取";
     static final String PUSH_LABEL = "Push 推送";
+    static final String SHOW_REMOTE_LABEL = "顯示遠端分支";
 
     private final GitProjects projects;
     private final GitService git;
@@ -126,6 +127,10 @@ public final class GitPanel extends JPanel {
     private CandyButton fetchRemoteButton;
     private CandyButton pullButton;
     private CandyButton pushButton;
+    /** 「顯示遠端分支」勾選框；預設不勾，設定會記住。 */
+    private javax.swing.JCheckBox showRemoteBox;
+    private List<GitBranch> loadedLocalBranches = new java.util.ArrayList<>();
+    private List<GitBranch> loadedRemoteBranches = new java.util.ArrayList<>();
     /** 目前所在的本機分支；分離 HEAD 時為 null。 */
     private String currentBranch;
     private boolean detachedHead;
@@ -608,9 +613,24 @@ public final class GitPanel extends JPanel {
         row.add(fetchRemoteButton);
         row.add(pullButton);
         row.add(pushButton);
+        showRemoteBox = new javax.swing.JCheckBox(SHOW_REMOTE_LABEL,
+                "true".equalsIgnoreCase(this.prefs.get(GitToolsPrefs.SHOW_REMOTE, "false")));
+        showRemoteBox.setFont(main);
+        showRemoteBox.setOpaque(true);
+        showRemoteBox.setBackground(CandyTheme.PANEL);
+        showRemoteBox.setForeground(CandyTheme.INK);
+        showRemoteBox.setToolTipText("勾選後在本機分支下面列出遠端分支（標「" + REMOTE_PREFIX + "」）；設定會記住");
+        showRemoteBox.addActionListener(e -> {
+            prefs.put(GitToolsPrefs.SHOW_REMOTE, Boolean.toString(showRemoteBox.isSelected()));
+            refillBranchList(branchList.getSelectedValue());
+        });
+        JPanel currentRow = new JPanel(new BorderLayout(6, 0));
+        currentRow.setOpaque(false);
+        currentRow.add(branchCurrent, BorderLayout.CENTER);
+        currentRow.add(showRemoteBox, BorderLayout.EAST);
         JPanel top = new JPanel(new BorderLayout(0, 4));
         top.setOpaque(false);
-        top.add(branchCurrent, BorderLayout.NORTH);
+        top.add(currentRow, BorderLayout.NORTH);
         top.add(row, BorderLayout.CENTER);
 
         branchList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -670,6 +690,31 @@ public final class GitPanel extends JPanel {
         return panel;
     }
 
+    /** 依「顯示遠端分支」重新填清單（不呼叫 git）。原本選取的項目還在就保留；不在（例如取消顯示的遠端分支）就改選目前分支。 */
+    private void refillBranchList(GitBranch keep) {
+        branchModel.clear();
+        for (GitBranch b : loadedLocalBranches) {
+            branchModel.addElement(b);
+        }
+        if (showRemoteBox != null && showRemoteBox.isSelected()) {
+            for (GitBranch b : loadedRemoteBranches) {
+                branchModel.addElement(b);
+            }
+        }
+        if (keep != null && branchModel.contains(keep)) {
+            branchList.setSelectedValue(keep, true);
+        } else {
+            branchList.clearSelection();
+            for (int i = 0; i < branchModel.size(); i++) {
+                if (isCurrentBranch(branchModel.get(i))) {
+                    branchList.setSelectedIndex(i);
+                    break;
+                }
+            }
+        }
+        updateButtons();
+    }
+
     /** 清單顯示文字：遠端分支加「［遠端］」，目前所在的本機分支加「（目前）」。 */
     static String branchLabel(GitBranch b, boolean current) {
         if (b.remote) {
@@ -688,6 +733,8 @@ public final class GitPanel extends JPanel {
         final int seq = ++branchesSeq;
         if (dir == null) {
             branchModel.clear();
+            loadedLocalBranches = new java.util.ArrayList<>();
+            loadedRemoteBranches = new java.util.ArrayList<>();
             currentBranch = null;
             detachedHead = false;
             branchesLoaded = false;
@@ -712,23 +759,9 @@ public final class GitPanel extends JPanel {
             currentBranch = snap.status.detached ? null : snap.status.branch;
             detachedHead = snap.status.detached;
             branchesLoaded = true;
-            branchModel.clear();
-            for (GitBranch b : snap.local) {
-                branchModel.addElement(b);
-            }
-            for (GitBranch b : snap.remote) {
-                branchModel.addElement(b);
-            }
-            if (keep != null && branchModel.contains(keep)) {
-                branchList.setSelectedValue(keep, true);
-            } else {
-                for (int i = 0; i < branchModel.size(); i++) {
-                    if (isCurrentBranch(branchModel.get(i))) {
-                        branchList.setSelectedIndex(i);
-                        break;
-                    }
-                }
-            }
+            loadedLocalBranches = new java.util.ArrayList<>(snap.local);
+            loadedRemoteBranches = new java.util.ArrayList<>(snap.remote);
+            refillBranchList(keep);
             if (snap.status.detached) {
                 branchCurrent.setText("目前不在分支上（分離 HEAD）");
             } else {
@@ -1420,6 +1453,10 @@ public final class GitPanel extends JPanel {
 
     CandyButton pullButtonForTest() {
         return pullButton;
+    }
+
+    javax.swing.JCheckBox showRemoteBoxForTest() {
+        return showRemoteBox;
     }
 
     CandyButton pushButtonForTest() {
