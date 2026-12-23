@@ -13,7 +13,7 @@ public final class GitToolsPlugin implements SysHelperPlugin {
     public static final String ID = "git-tools";
     public static final String TITLE = "Git 快捷與 Patch";
     public static final String NAV_LABEL = "Git";
-    public static final String TOOLTIP = "多個本機 Git 專案的 patch 匯出與套用，以及清理瘦身讓 .git 變小";
+    public static final String TOOLTIP = "多個本機 Git 專案的 patch 匯出與套用、切換與刪除本機分支，以及清理瘦身讓 .git 變小";
 
     private GitPanel panel;
 

@@ -35,7 +35,8 @@ import java.util.function.Consumer;
 
 /**
  * 「Git 快捷與 Patch」外掛面板：左邊專案清單，右邊上方是目前專案目錄與「複製」「開啟資料夾」「Git 路徑…」，
- * 中間兩個分頁「Patch」（變更檔案勾選清單、匯出已勾選變更、套用 patch）與「清理瘦身」，底部是可收合的輸出區。
+ * 中間三個分頁「Patch」（變更檔案勾選清單、匯出已勾選變更、套用 patch）、「分支」（本機分支清單、切換分支、刪除分支）
+ * 與「清理瘦身」，底部是可收合的輸出區。
  * 只呼叫本機 git CLI。
  */
 public final class GitPanel extends JPanel {
@@ -58,6 +59,11 @@ public final class GitPanel extends JPanel {
     static final String PATCH_GROUP = "Patch 搬移";
     static final String PATCH_TAB = "Patch";
     static final String CLEANUP_TAB = "清理瘦身";
+    static final String BRANCH_TAB = "分支";
+    static final String SWITCH_LABEL = "切換分支";
+    static final String DELETE_BRANCH_LABEL = "刪除分支";
+    static final String REFRESH_BRANCHES_LABEL = "重新整理";
+    static final String CURRENT_SUFFIX = "（目前）";
 
     private final GitProjects projects;
     private final GitService git;
@@ -106,6 +112,18 @@ public final class GitPanel extends JPanel {
     private CandyButton gitPathButton;
     /** 左側專案清單與右側之間的可拖曳分隔線（#1569）。 */
     private final javax.swing.JSplitPane split;
+    /** 「分支」分頁：本機分支清單（目前所在的分支標「（目前）」）。 */
+    private final DefaultListModel<GitBranch> branchModel = new DefaultListModel<>();
+    private final JList<GitBranch> branchList = new JList<>(branchModel);
+    private final JLabel branchCurrent = new JLabel("請先在左邊選擇專案");
+    private CandyButton switchBranchButton;
+    private CandyButton deleteBranchButton;
+    private CandyButton refreshBranchesButton;
+    /** 目前所在的本機分支；分離 HEAD 時為 null。 */
+    private String currentBranch;
+    private boolean detachedHead;
+    private boolean branchesLoaded;
+    private int branchesSeq;
 
     ChangeList changeListForTest() {
         return changeList;
@@ -273,8 +291,10 @@ public final class GitPanel extends JPanel {
         tabs.setOpaque(false);
         tabs.addTab(PATCH_TAB, buildPatchTab(exportWork, apply, main, bold));
         tabs.setToolTipTextAt(0, "查看目前變更的檔案，勾選要匯出的檔案存成 .patch，或套用 patch");
+        tabs.addTab(BRANCH_TAB, buildBranchTab(main, bold));
+        tabs.setToolTipTextAt(1, "列出本機分支，切換到選取的分支，或刪除選取的分支");
         tabs.addTab(CLEANUP_TAB, buildCleanupTab(main, bold));
-        tabs.setToolTipTextAt(1, "清掉遠端已刪除的追蹤分支與 reflog，回收沒用的物件，讓 .git 變小");
+        tabs.setToolTipTextAt(2, "清掉遠端已刪除的追蹤分支與 reflog，回收沒用的物件，讓 .git 變小");
         tabs.setSelectedIndex(0);
 
         JPanel right = new JPanel(new BorderLayout(0, 6));
@@ -550,6 +570,205 @@ public final class GitPanel extends JPanel {
         }, false, false, false);
     }
 
+    /** 「分支」分頁：目前分支、本機分支清單，以及「切換分支」「刪除分支」「重新整理」。 */
+    private JPanel buildBranchTab(Font main, Font bold) {
+        switchBranchButton = button(SWITCH_LABEL, CandyButton.Variant.PRIMARY, bold,
+                "切換到清單中選取的本機分支（git switch）；有未提交變更而且會被覆蓋時，git 會拒絕並說明原因");
+        deleteBranchButton = button(DELETE_BRANCH_LABEL, CandyButton.Variant.SECONDARY, bold,
+                "刪除清單中選取的本機分支（git branch -d）；會先確認，目前所在的分支不能刪，沒合併的分支會再確認一次才強制刪除");
+        refreshBranchesButton = button(REFRESH_BRANCHES_LABEL, CandyButton.Variant.SECONDARY, main, "重新讀取本機分支清單");
+        switchBranchButton.addActionListener(e -> startSwitchBranch());
+        deleteBranchButton.addActionListener(e -> startDeleteBranch());
+        refreshBranchesButton.addActionListener(e -> loadBranches(false));
+        sameSize(switchBranchButton, deleteBranchButton);
+
+        branchCurrent.setFont(bold);
+        branchCurrent.setForeground(CandyTheme.INK);
+        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        row.setOpaque(false);
+        row.add(switchBranchButton);
+        row.add(deleteBranchButton);
+        row.add(refreshBranchesButton);
+        JPanel top = new JPanel(new BorderLayout(0, 4));
+        top.setOpaque(false);
+        top.add(branchCurrent, BorderLayout.NORTH);
+        top.add(row, BorderLayout.CENTER);
+
+        branchList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        branchList.setFont(main);
+        branchList.setBackground(CandyTheme.FIELD);
+        branchList.setCellRenderer((list, value, index, selected, focus) -> {
+            boolean current = isCurrentBranch(value);
+            JLabel l = new JLabel(current ? value.name + CURRENT_SUFFIX : value.name);
+            l.setOpaque(true);
+            l.setFont(current ? bold : main);
+            l.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 6));
+            l.setBackground(selected ? CandyTheme.PINK : CandyTheme.FIELD);
+            l.setForeground(selected ? CandyTheme.PINK_INK : CandyTheme.INK);
+            l.setToolTipText(current ? value.name + "：目前所在的分支" : value.name);
+            return l;
+        });
+        branchList.addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                updateButtons();
+            }
+        });
+        branchList.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseClicked(java.awt.event.MouseEvent e) {
+                if (e.getClickCount() == 2 && javax.swing.SwingUtilities.isLeftMouseButton(e)
+                        && switchBranchButton.isEnabled()) {
+                    int i = branchList.locationToIndex(e.getPoint());
+                    if (i >= 0 && branchList.getCellBounds(i, i).contains(e.getPoint())) {
+                        startSwitchBranch();
+                    }
+                }
+            }
+        });
+        JScrollPane bscroll = new JScrollPane(branchList);
+        bscroll.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
+        bscroll.getViewport().setBackground(CandyTheme.FIELD);
+
+        JLabel hint = new JLabel("<html>選一個本機分支，按「" + SWITCH_LABEL + "」切換過去（也可以雙擊）。<br>"
+                + "「" + DELETE_BRANCH_LABEL + "」會先確認；目前所在的分支不能刪除。<br>"
+                + "分支有尚未合併的 commit 時，會再問一次要不要強制刪除。</html>");
+        hint.setFont(main);
+        hint.setForeground(CandyTheme.MUTED);
+        hint.setBorder(BorderFactory.createEmptyBorder(4, 2, 0, 2));
+
+        JPanel panel = new JPanel(new BorderLayout(0, 6));
+        panel.setOpaque(false);
+        panel.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
+        panel.add(top, BorderLayout.NORTH);
+        panel.add(bscroll, BorderLayout.CENTER);
+        panel.add(hint, BorderLayout.SOUTH);
+        updateButtons();
+        return panel;
+    }
+
+    private boolean isCurrentBranch(GitBranch b) {
+        return b != null && !detachedHead && currentBranch != null && b.name.equals(currentBranch);
+    }
+
+    /** 讀取目前專案的本機分支清單與目前分支（背景）。 */
+    void loadBranches(boolean reset) {
+        Path dir = projectList.getSelectedValue();
+        final int seq = ++branchesSeq;
+        if (dir == null) {
+            branchModel.clear();
+            currentBranch = null;
+            detachedHead = false;
+            branchesLoaded = false;
+            branchCurrent.setText("請先在左邊選擇專案");
+            updateButtons();
+            return;
+        }
+        submit(() -> new BranchSnapshot(git.listLocalBranches(dir), git.parsedStatus(dir)), (snap, streamed) -> {
+            if (seq != branchesSeq || !dir.equals(projectList.getSelectedValue())) {
+                return;
+            }
+            GitBranch keep = reset ? null : branchList.getSelectedValue();
+            currentBranch = snap.status.detached ? null : snap.status.branch;
+            detachedHead = snap.status.detached;
+            branchesLoaded = true;
+            branchModel.clear();
+            for (GitBranch b : snap.local) {
+                branchModel.addElement(b);
+            }
+            if (keep != null && branchModel.contains(keep)) {
+                branchList.setSelectedValue(keep, true);
+            } else {
+                for (int i = 0; i < branchModel.size(); i++) {
+                    if (isCurrentBranch(branchModel.get(i))) {
+                        branchList.setSelectedIndex(i);
+                        break;
+                    }
+                }
+            }
+            if (snap.status.detached) {
+                branchCurrent.setText("目前不在分支上（分離 HEAD）");
+            } else {
+                branchCurrent.setText("目前分支：" + snap.status.branch);
+            }
+            updateButtons();
+        }, true, false, false);
+    }
+
+    private static final class BranchSnapshot {
+        final List<GitBranch> local;
+        final GitStatus status;
+
+        BranchSnapshot(List<GitBranch> local, GitStatus status) {
+            this.local = local;
+            this.status = status;
+        }
+    }
+
+    // ---- 切換分支 ----
+
+    private void startSwitchBranch() {
+        Path dir = projectList.getSelectedValue();
+        GitBranch dest = branchList.getSelectedValue();
+        if (dir == null || dest == null) {
+            return;
+        }
+        if (isCurrentBranch(dest)) {
+            appendLog("目前已在 " + dest.name);
+            return;
+        }
+        appendLog("$ git switch " + dest.name);
+        submit(() -> git.switchTo(dir, dest, GitService.SwitchMode.DIRECT), (r, streamed) -> {
+            String t = r.text();
+            appendLog(t.isEmpty() ? (r.ok() ? "完成" : "失敗（代碼 " + r.exit + "）") : t);
+            if (!r.ok()) {
+                appendLog("切換分支失敗（代碼 " + r.exit + "），仍停在原本的分支");
+            }
+            refresh();
+        }, true, true, false);
+    }
+
+    // ---- 刪除分支 ----
+
+    private void startDeleteBranch() {
+        Path dir = projectList.getSelectedValue();
+        GitBranch sel = branchList.getSelectedValue();
+        if (dir == null || sel == null) {
+            return;
+        }
+        if (isCurrentBranch(sel)) {
+            appendLog("不能刪除目前所在的分支「" + sel.name + "」，請先切換到別的分支");
+            return;
+        }
+        if (!asker.confirmDeleteBranch(this, sel.name)) {
+            appendLog("已取消刪除分支，保留 " + sel.name);
+            return;
+        }
+        runDelete(dir, sel.name, false);
+    }
+
+    /** force＝false 先用 branch -d；因為沒合併而失敗時，再確認一次才用 -D 重來（不會自動強制）。 */
+    private void runDelete(Path dir, String name, boolean force) {
+        appendLog("$ git branch " + (force ? "-D " : "-d ") + name);
+        submit(() -> git.deleteBranch(dir, name, null, force), (r, streamed) -> {
+            if (!force && GitService.isNotFullyMerged(r)) {
+                appendLog("分支 " + name + " 有尚未合併的 commit，還沒有刪除");
+                if (asker.confirmForceDelete(this, name)) {
+                    runDelete(dir, name, true);
+                } else {
+                    appendLog("已取消強制刪除，保留 " + name);
+                    refresh();
+                }
+                return;
+            }
+            String t = r.text();
+            appendLog(t.isEmpty() ? (r.ok() ? "完成" : "失敗（代碼 " + r.exit + "）") : t);
+            if (!r.ok()) {
+                appendLog("刪除分支失敗（代碼 " + r.exit + "）");
+            }
+            refresh();
+        }, true, true, false);
+    }
+
     /** 「清理瘦身」分頁：說明會做什麼、不會動什麼、救不回來的是什麼，加一顆「清理瘦身…」（按下仍先確認）。 */
     private JPanel buildCleanupTab(Font main, Font bold) {
         JPanel group = PanelFactory.createGroupPanel(CLEANUP_TAB, bold);
@@ -616,6 +835,14 @@ public final class GitPanel extends JPanel {
         }
         for (CandyButton b : fileButtons) {
             b.setEnabled(on);
+        }
+        if (switchBranchButton != null) {
+            GitBranch sel = branchList.getSelectedValue();
+            boolean ready = on && branchesLoaded && sel != null;
+            switchBranchButton.setEnabled(ready && !isCurrentBranch(sel));
+            deleteBranchButton.setEnabled(ready && !isCurrentBranch(sel));
+            refreshBranchesButton.setEnabled(on);
+            branchList.setEnabled(on);
         }
     }
 
@@ -686,12 +913,14 @@ public final class GitPanel extends JPanel {
             setRepoActionsEnabled(false);
             setPathText(null);
             loadChanges(true);
+            loadBranches(true);
             updateChangeCount();
             return;
         }
         setPathText(dir);
         setRepoActionsEnabled(true);
         loadChanges(false);
+        loadBranches(false);
         submit(() -> {
             git.parsedStatus(dir);
             return Boolean.TRUE;
@@ -1055,5 +1284,33 @@ public final class GitPanel extends JPanel {
 
     CandyButton cleanupButtonForTest() {
         return cleanupButton;
+    }
+
+    JList<GitBranch> branchListForTest() {
+        return branchList;
+    }
+
+    JLabel branchCurrentForTest() {
+        return branchCurrent;
+    }
+
+    CandyButton switchBranchButtonForTest() {
+        return switchBranchButton;
+    }
+
+    CandyButton deleteBranchButtonForTest() {
+        return deleteBranchButton;
+    }
+
+    List<String> branchNamesForTest() {
+        List<String> out = new java.util.ArrayList<>();
+        for (int i = 0; i < branchModel.size(); i++) {
+            out.add(branchModel.get(i).name);
+        }
+        return out;
+    }
+
+    boolean isCurrentBranchForTest(String name) {
+        return isCurrentBranch(GitBranch.local(name));
     }
 }
