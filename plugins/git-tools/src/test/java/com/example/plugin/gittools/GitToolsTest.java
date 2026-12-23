@@ -212,7 +212,7 @@ public class GitToolsTest {
                 Thread.sleep(50);
             }
             assertTrue(panel.pathLabelForTest().fullText(), panel.pathLabelForTest().fullText().startsWith("目錄："));
-            assertEquals(2, panel.tabsForTest().getTabCount());
+            assertEquals(3, panel.tabsForTest().getTabCount());
         } finally {
             panel.stop();
         }

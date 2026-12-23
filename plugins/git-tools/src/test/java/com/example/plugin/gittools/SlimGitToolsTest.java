@@ -79,13 +79,14 @@ public class SlimGitToolsTest {
             GitHistoryTest.waitUntil(() -> panel.pathLabelForTest().fullText().startsWith("目錄：") && !panel.busyForTest());
             SwingUtilities.invokeAndWait(() -> {
                 JTabbedPane tabs = panel.tabsForTest();
-                assertEquals(2, tabs.getTabCount());
+                assertEquals(3, tabs.getTabCount());
                 assertEquals("Patch", tabs.getTitleAt(0));
-                assertEquals("清理瘦身", tabs.getTitleAt(1));
+                assertEquals("分支", tabs.getTitleAt(1));
+                assertEquals("清理瘦身", tabs.getTitleAt(2));
                 assertEquals("Patch 預設選取", 0, tabs.getSelectedIndex());
                 List<String> all = texts(panel);
                 for (String gone : new String[] {"狀態與操作", "歷史", "建置指令", "暫存", "fetch 全部", "fetch 本分支",
-                        "pull", "push", "切換分支…", "建立分支…", "合併分支…", "刪除分支…", "commit", "commit 並 push",
+                        "pull", "push", "建立分支…", "合併分支…", "commit", "commit 並 push",
                         "捨棄所選變更", "匯出 commit", "包含未追蹤檔", "匯出未提交變更"}) {
                     assertFalse("應該已移除：" + gone, all.contains(gone));
                 }
@@ -98,7 +99,7 @@ public class SlimGitToolsTest {
                 assertTrue(ancestor(panel.buttonForTest(GitPanel.APPLY_LABEL), patch));
                 assertTrue(ancestor(panel.changeListForTest(), patch));
                 assertTrue(ancestor(panel.renameButtonForTest(), panel));
-                assertTrue(ancestor(panel.cleanupButtonForTest(), tabs.getComponentAt(1)));
+                assertTrue(ancestor(panel.cleanupButtonForTest(), tabs.getComponentAt(2)));
                 assertNotNull(panel.outputForTest());
                 assertTrue(ancestor(panel.outputForTest(), panel));
                 assertTrue(panel.pathLabelForTest().fullText().contains(dir.toString()));

@@ -31,8 +31,9 @@
         <!-- 1.11.0：「歷史」右鍵可複製 commit 訊息與 hash（#1921） -->
         <!-- 1.13.0：Patch 分頁列出目前變更檔案並可勾選匯出，拿掉匯出 commit；左邊專案清單可設定暱稱 -->
         <!-- 1.12.0：精簡成「Patch」與「清理瘦身」兩個分頁 -->
+        <!-- 1.14.0：新增「分支」分頁：列出本機分支、切換分支、刪除分支（先確認，未合併再確認強制刪除） -->
         <!-- 1.13.1：輸出區最多保留 500 行，長時間使用不會一直累積 -->
-        <syshelper.plugin.version>1.13.1</syshelper.plugin.version>
+        <syshelper.plugin.version>1.14.0</syshelper.plugin.version>
         <!-- #1747 改用 plugin-api 的 StateColors（API v4）。 -->
         <syshelper.plugin.apiVersion>4</syshelper.plugin.apiVersion>
         <syshelper.plugin.minCoreVersion>4.4.36</syshelper.plugin.minCoreVersion>

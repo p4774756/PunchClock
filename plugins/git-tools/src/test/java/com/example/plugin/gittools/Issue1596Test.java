@@ -70,16 +70,17 @@ public class Issue1596Test {
             GitHistoryTest.waitUntil(() -> panel.pathLabelForTest().fullText().startsWith("目錄：") && !panel.busyForTest());
             SwingUtilities.invokeAndWait(() -> {
                 javax.swing.JTabbedPane tabs = panel.tabsForTest();
-                assertEquals(2, tabs.getTabCount());
+                assertEquals(3, tabs.getTabCount());
                 assertEquals(GitPanel.PATCH_TAB, tabs.getTitleAt(0));
-                assertEquals(GitPanel.CLEANUP_TAB, tabs.getTitleAt(1));
+                assertEquals(GitPanel.BRANCH_TAB, tabs.getTitleAt(1));
+                assertEquals(GitPanel.CLEANUP_TAB, tabs.getTitleAt(2));
                 assertEquals(0, tabs.getSelectedIndex());
                 java.awt.Component patch = tabs.getComponentAt(0);
                 for (String l : new String[] {GitPanel.EXPORT_WORK_LABEL, GitPanel.APPLY_LABEL}) {
                     assertTrue(l, ancestor(panel.buttonForTest(l), patch));
                     assertTrue(l, panel.buttonForTest(l).isEnabled());
                 }
-                assertTrue(ancestor(panel.cleanupButtonForTest(), tabs.getComponentAt(1)));
+                assertTrue(ancestor(panel.cleanupButtonForTest(), tabs.getComponentAt(2)));
                 OutputPane out = panel.outputForTest();
                 assertFalse(out.isExpanded());
                 assertFalse(out.logVisibleForTest());

@@ -162,4 +162,14 @@ final class SwingCleanupAsker implements BranchSwitchAsker {
     public CleanupRequest askCleanup(java.awt.Component parent) {
         return GitCleanupDialog.show(parent);
     }
+
+    @Override
+    public boolean confirmDeleteBranch(java.awt.Component parent, String branch) {
+        return GitBranchConfirm.confirmDelete(parent, branch);
+    }
+
+    @Override
+    public boolean confirmForceDelete(java.awt.Component parent, String branch) {
+        return GitBranchConfirm.confirmForce(parent, branch);
+    }
 }
