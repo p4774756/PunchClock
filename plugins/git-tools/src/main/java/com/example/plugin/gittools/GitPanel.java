@@ -69,6 +69,9 @@ public final class GitPanel extends JPanel {
     static final String PULL_LABEL = "Pull 拉取";
     static final String PUSH_LABEL = "Push 推送";
     static final String SHOW_REMOTE_LABEL = "顯示遠端分支";
+    static final String FILTER_LABEL = "過濾：";
+    static final String FILTER_HINT = "輸入關鍵字篩選分支…";
+    static final String CLEAR_FILTER_LABEL = "清除";
 
     private final GitProjects projects;
     private final GitService git;
@@ -119,7 +122,33 @@ public final class GitPanel extends JPanel {
     private final javax.swing.JSplitPane split;
     /** 「分支」分頁：本機分支清單（目前所在的分支標「（目前）」）。 */
     private final DefaultListModel<GitBranch> branchModel = new DefaultListModel<>();
-    private final JList<GitBranch> branchList = new JList<>(branchModel);
+    private final JList<GitBranch> branchList = new JList<>(branchModel) {
+        @Override
+        protected void paintComponent(java.awt.Graphics g) {
+            super.paintComponent(g);
+            // 沒有符合的分支時，在空白清單中間顯示提示（不是清單項目，不能選取）
+            String msg = branchFilterStatus == null ? null : branchFilterStatus.getText();
+            if (getModel().getSize() == 0 && msg != null && msg.startsWith("沒有符合")) {
+                java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
+                g2.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                g2.setFont(getFont());
+                g2.setColor(CandyTheme.MUTED);
+                java.awt.FontMetrics fm = g2.getFontMetrics();
+                String shown = msg;
+                int avail = getWidth() - 12;
+                if (fm.stringWidth(shown) > avail) {
+                    while (shown.length() > 1 && fm.stringWidth(shown + "…") > avail) {
+                        shown = shown.substring(0, shown.length() - 1);
+                    }
+                    shown = shown + "…";
+                }
+                int x = Math.max(6, (getWidth() - fm.stringWidth(shown)) / 2);
+                int y = Math.min(getHeight() - 6, fm.getAscent() + 10);
+                g2.drawString(shown, x, y);
+                g2.dispose();
+            }
+        }
+    };
     private final JLabel branchCurrent = new JLabel("請先在左邊選擇專案");
     private CandyButton switchBranchButton;
     private CandyButton deleteBranchButton;
@@ -130,6 +159,10 @@ public final class GitPanel extends JPanel {
     /** 「顯示遠端分支」勾選框；預設不勾，設定會記住。 */
     private javax.swing.JCheckBox showRemoteBox;
     private List<GitBranch> loadedLocalBranches = new java.util.ArrayList<>();
+    /** 分支過濾輸入框；只在記憶體中過濾，不保存，開啟時是空的。 */
+    private HintField branchFilter;
+    private CandyButton clearFilterButton;
+    private final JLabel branchFilterStatus = new JLabel(" ");
     private List<GitBranch> loadedRemoteBranches = new java.util.ArrayList<>();
     /** 目前所在的本機分支；分離 HEAD 時為 null。 */
     private String currentBranch;
@@ -303,7 +336,7 @@ public final class GitPanel extends JPanel {
         tabs.setOpaque(false);
         tabs.addTab(PATCH_TAB, buildPatchTab(exportWork, apply, main, bold));
         tabs.setToolTipTextAt(0, "查看目前變更的檔案，勾選要匯出的檔案存成 .patch，或套用 patch");
-        tabs.addTab(BRANCH_TAB, buildBranchTab(main, bold));
+        tabs.addTab(BRANCH_TAB, scrollWhenShort(buildBranchTab(main, bold)));
         tabs.setToolTipTextAt(1, "列出本機分支，切換到選取的分支，或刪除選取的分支");
         tabs.addTab(CLEANUP_TAB, buildCleanupTab(main, bold));
         tabs.setToolTipTextAt(2, "清掉遠端已刪除的追蹤分支與 reflog，回收沒用的物件，讓 .git 變小");
@@ -669,6 +702,51 @@ public final class GitPanel extends JPanel {
         JScrollPane bscroll = new JScrollPane(branchList);
         bscroll.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
         bscroll.getViewport().setBackground(CandyTheme.FIELD);
+        // 視窗很矮時外層可捲動，分支清單至少保留約 3 列高度
+        bscroll.setMinimumSize(new Dimension(60, 3 * branchList.getFontMetrics(branchList.getFont()).getHeight() + 8));
+
+        branchFilter = new HintField(FILTER_HINT, 16);
+        branchFilter.setFont(main);
+        branchFilter.setToolTipText("輸入分支名稱的一部分（不分大小寫）；按 Esc 清除");
+        clearFilterButton = button(CLEAR_FILTER_LABEL, CandyButton.Variant.SECONDARY, main, "清除過濾關鍵字，顯示全部分支");
+        clearFilterButton.addActionListener(e -> clearBranchFilter());
+        branchFilter.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            @Override
+            public void insertUpdate(javax.swing.event.DocumentEvent e) {
+                onBranchFilterChanged();
+            }
+
+            @Override
+            public void removeUpdate(javax.swing.event.DocumentEvent e) {
+                onBranchFilterChanged();
+            }
+
+            @Override
+            public void changedUpdate(javax.swing.event.DocumentEvent e) {
+                onBranchFilterChanged();
+            }
+        });
+        branchFilter.registerKeyboardAction(e -> clearBranchFilter(),
+                javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0),
+                javax.swing.JComponent.WHEN_FOCUSED);
+        JLabel filterLabel = new JLabel(FILTER_LABEL);
+        filterLabel.setFont(main);
+        filterLabel.setForeground(CandyTheme.INK);
+        filterLabel.setLabelFor(branchFilter);
+        branchFilterStatus.setFont(main);
+        branchFilterStatus.setForeground(CandyTheme.MUTED);
+        JPanel filterRow = new JPanel(new BorderLayout(4, 0));
+        filterRow.setOpaque(false);
+        JPanel filterLeft = new JPanel(new BorderLayout(4, 0));
+        filterLeft.setOpaque(false);
+        filterLeft.add(filterLabel, BorderLayout.WEST);
+        filterLeft.add(branchFilter, BorderLayout.CENTER);
+        filterLeft.add(clearFilterButton, BorderLayout.EAST);
+        filterRow.add(filterLeft, BorderLayout.CENTER);
+        JPanel listArea = new JPanel(new BorderLayout(0, 4));
+        listArea.setOpaque(false);
+        listArea.add(filterRow, BorderLayout.NORTH);
+        listArea.add(bscroll, BorderLayout.CENTER);
 
         JLabel hint = new JLabel("<html>選一個分支，按「" + SWITCH_LABEL + "」切換過去（也可以雙擊）。<br>"
                 + "「" + REMOTE_PREFIX + "」開頭的是遠端分支：本機已有同名分支就切到本機分支，沒有就建立追蹤遠端的本機分支。<br>"
@@ -684,22 +762,123 @@ public final class GitPanel extends JPanel {
         panel.setOpaque(false);
         panel.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
         panel.add(top, BorderLayout.NORTH);
-        panel.add(bscroll, BorderLayout.CENTER);
+        panel.add(listArea, BorderLayout.CENTER);
         panel.add(hint, BorderLayout.SOUTH);
         updateButtons();
         return panel;
     }
 
-    /** 依「顯示遠端分支」重新填清單（不呼叫 git）。原本選取的項目還在就保留；不在（例如取消顯示的遠端分支）就改選目前分支。 */
+    /** 可捲動的容器：空間足夠時填滿，太矮時維持最小高度。 */
+    private static final class ScrollHolder extends JPanel implements javax.swing.Scrollable {
+        private final JPanel content;
+
+        ScrollHolder(JPanel content) {
+            super(new BorderLayout());
+            this.content = content;
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            Dimension d = content.getPreferredSize();
+            Dimension m = content.getMinimumSize();
+            java.awt.Insets in = getInsets();
+            return new Dimension(Math.max(d.width, m.width) + in.left + in.right,
+                    Math.max(d.height, m.height) + in.top + in.bottom);
+        }
+
+        @Override
+        public Dimension getPreferredScrollableViewportSize() {
+            return getPreferredSize();
+        }
+
+        @Override
+        public int getScrollableUnitIncrement(java.awt.Rectangle r, int orientation, int direction) {
+            return 16;
+        }
+
+        @Override
+        public int getScrollableBlockIncrement(java.awt.Rectangle r, int orientation, int direction) {
+            return Math.max(16, r.height - 16);
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportWidth() {
+            return true;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportHeight() {
+            java.awt.Container vp = getParent();
+            return vp instanceof javax.swing.JViewport && vp.getHeight() >= content.getMinimumSize().height;
+        }
+    }
+
+    static javax.swing.JComponent scrollWhenShort(JPanel content) {
+        JPanel holder = new ScrollHolder(content);
+        holder.setOpaque(false);
+        holder.add(content, BorderLayout.CENTER);
+        JScrollPane outer = new JScrollPane(holder);
+        outer.setBorder(BorderFactory.createEmptyBorder());
+        outer.setOpaque(false);
+        outer.getViewport().setOpaque(false);
+        outer.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        outer.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
+        outer.getVerticalScrollBar().setUnitIncrement(16);
+        return outer;
+    }
+
+
+    /** 過濾關鍵字（去頭尾空白、轉小寫）；沒有輸入時空字串。 */
+    private String branchFilterText() {
+        if (branchFilter == null || branchFilter.getText() == null) {
+            return "";
+        }
+        return branchFilter.getText().trim().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private void onBranchFilterChanged() {
+        refillBranchList(branchList.getSelectedValue());
+    }
+
+    private void clearBranchFilter() {
+        if (branchFilter != null && !branchFilter.getText().isEmpty()) {
+            branchFilter.setText("");
+        }
+    }
+
+    /** 依「顯示遠端分支」與過濾關鍵字重新填清單（只在記憶體處理，不呼叫 git）。原本選取的項目還在就保留；不在（例如取消顯示的遠端分支）就改選目前分支。 */
     private void refillBranchList(GitBranch keep) {
+        String q = branchFilterText();
         branchModel.clear();
+        int allowed = 0;
         for (GitBranch b : loadedLocalBranches) {
-            branchModel.addElement(b);
+            allowed++;
+            if (q.isEmpty() || b.name.toLowerCase(java.util.Locale.ROOT).contains(q)) {
+                branchModel.addElement(b);
+            }
         }
         if (showRemoteBox != null && showRemoteBox.isSelected()) {
             for (GitBranch b : loadedRemoteBranches) {
-                branchModel.addElement(b);
+                allowed++;
+                if (q.isEmpty() || b.name.toLowerCase(java.util.Locale.ROOT).contains(q)) {
+                    branchModel.addElement(b);
+                }
             }
+        }
+        if (branchFilterStatus != null) {
+            if (!q.isEmpty() && branchModel.isEmpty() && allowed > 0) {
+                branchFilterStatus.setText("沒有符合「" + branchFilter.getText().trim() + "」的分支");
+            } else if (!q.isEmpty()) {
+                branchFilterStatus.setText("符合 " + branchModel.size() + " / " + allowed + " 個分支");
+            } else {
+                branchFilterStatus.setText(" ");
+            }
+        }
+        if (branchList != null) {
+            branchList.repaint();
+        }
+        if (clearFilterButton != null) {
+            clearFilterButton.setEnabled(!branchFilter.getText().isEmpty());
         }
         if (keep != null && branchModel.contains(keep)) {
             branchList.setSelectedValue(keep, true);
@@ -1453,6 +1632,18 @@ public final class GitPanel extends JPanel {
 
     CandyButton pullButtonForTest() {
         return pullButton;
+    }
+
+    HintField branchFilterForTest() {
+        return branchFilter;
+    }
+
+    JLabel branchFilterStatusForTest() {
+        return branchFilterStatus;
+    }
+
+    CandyButton clearFilterButtonForTest() {
+        return clearFilterButton;
     }
 
     javax.swing.JCheckBox showRemoteBoxForTest() {
