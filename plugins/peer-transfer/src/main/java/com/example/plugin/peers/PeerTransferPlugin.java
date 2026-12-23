@@ -100,6 +100,11 @@ public final class PeerTransferPlugin implements SysHelperPlugin {
                 controller.shutdown();
             }
             lanHubService.stop();
+            if (lan != null) {
+                // 停掉 15 秒狀態計時器，並拆掉掛在主程式設定元件上的監聽器（熱更新重載不會殘留）。
+                lan.stop();
+                lan.unbindListeners();
+            }
         } finally {
             if (current != null) {
                 CoreServices.unregisterPeerFeature(current);
@@ -109,6 +114,10 @@ public final class PeerTransferPlugin implements SysHelperPlugin {
 
     LanHubService lanHubServiceForTests() {
         return lanHubService;
+    }
+
+    LanHubController lanForTests() {
+        return lan;
     }
 
     String displayedClientIdForTests() {

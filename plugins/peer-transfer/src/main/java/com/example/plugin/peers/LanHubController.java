@@ -9,6 +9,10 @@ import com.example.ui.PanelFactory;
 import javax.swing.*;
 import java.awt.*;
 import java.awt.datatransfer.StringSelection;
+import java.awt.event.ActionListener;
+import java.util.ArrayList;
+import java.util.List;
+import javax.swing.event.ChangeListener;
 
 /**
  * #1297 內網迷你伺服器：啟停與安靜的狀態文字（#1368 起在好友與傳檔外掛裡）；可與中繼 Proxy 同時啟用。
@@ -23,6 +27,8 @@ final class LanHubController {
     private final LanHubService lanHubService;
     private String token = "";
     private Timer statusTimer;
+    /** bindListeners() 掛到主程式共用設定元件上的監聽器；外掛停止時全部拆掉，熱更新重載後才不會重複。 */
+    private final List<Runnable> unbinders = new ArrayList<>();
 
     LanHubController(PeerHost host, LanHubService lanHubService) {
         this.host = host;
@@ -34,7 +40,8 @@ final class LanHubController {
         if (refs.lanHubEnabledCheckBox == null) {
             return;
         }
-        refs.lanHubEnabledCheckBox.addActionListener(e -> {
+        unbindListeners();
+        bindAction(refs.lanHubEnabledCheckBox, e -> {
             if (refs.lanHubEnabledCheckBox.isSelected()) {
                 start();
             } else {
@@ -43,25 +50,50 @@ final class LanHubController {
             host.saveConfig();
         });
         if (refs.lanHubPortSpinner != null) {
-            refs.lanHubPortSpinner.addChangeListener(e -> {
+            ChangeListener listener = e -> {
                 if (lanHubService.isRunning()) {
                     start();
                 }
                 host.saveConfig();
-            });
+            };
+            refs.lanHubPortSpinner.addChangeListener(listener);
+            unbinders.add(() -> refs.lanHubPortSpinner.removeChangeListener(listener));
         }
-        if (refs.lanHubCopyButton != null) {
-            refs.lanHubCopyButton.addActionListener(e -> copyShareInfo());
+        bindAction(refs.lanHubCopyButton, e -> copyShareInfo());
+        bindAction(refs.lanHubRegenerateButton, e -> showRegenerateConfirm());
+        bindAction(refs.lanHubRegenerateConfirmButton, e -> confirmRegenerateToken());
+        bindAction(refs.lanHubRegenerateCancelButton, e -> hideRegenerateConfirm());
+    }
+
+    private void bindAction(AbstractButton button, ActionListener listener) {
+        if (button == null) {
+            return;
         }
-        if (refs.lanHubRegenerateButton != null) {
-            refs.lanHubRegenerateButton.addActionListener(e -> showRegenerateConfirm());
+        button.addActionListener(listener);
+        unbinders.add(() -> button.removeActionListener(listener));
+    }
+
+    /** 拆掉 bindListeners() 掛上的所有監聽器；可重複呼叫。 */
+    void unbindListeners() {
+        for (Runnable unbind : unbinders) {
+            unbind.run();
         }
-        if (refs.lanHubRegenerateConfirmButton != null) {
-            refs.lanHubRegenerateConfirmButton.addActionListener(e -> confirmRegenerateToken());
-        }
-        if (refs.lanHubRegenerateCancelButton != null) {
-            refs.lanHubRegenerateCancelButton.addActionListener(e -> hideRegenerateConfirm());
-        }
+        unbinders.clear();
+    }
+
+    /** 測試用：目前仍掛在主程式設定元件上的監聽器數量。 */
+    int boundListenerCountForTests() {
+        return unbinders.size();
+    }
+
+    /** 測試用：狀態更新計時器是否仍在跑。 */
+    boolean statusTimerRunningForTests() {
+        return statusTimer != null && statusTimer.isRunning();
+    }
+
+    /** 測試用：直接啟動狀態更新計時器。 */
+    void startStatusTimerForTests() {
+        ensureTimer().start();
     }
 
     void start() {
