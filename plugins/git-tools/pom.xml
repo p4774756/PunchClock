@@ -36,7 +36,8 @@
         <!-- 1.15.0：「分支」分頁列出遠端分支並可切換過去（本機沒有就建立追蹤分支），新增「抓取遠端」 -->
         <!-- 1.14.0：新增「分支」分頁：列出本機分支、切換分支、刪除分支（先確認，未合併再確認強制刪除） -->
         <!-- 1.13.1：輸出區最多保留 500 行，長時間使用不會一直累積 -->
-        <syshelper.plugin.version>1.15.2</syshelper.plugin.version>
+        <!-- 1.16.0：Patch 分頁可查看變更檔案的改動（「查看改動」按鈕或雙擊檔案） -->
+        <syshelper.plugin.version>1.16.0</syshelper.plugin.version>
         <!-- #1747 改用 plugin-api 的 StateColors（API v4）。 -->
         <syshelper.plugin.apiVersion>4</syshelper.plugin.apiVersion>
         <syshelper.plugin.minCoreVersion>4.4.36</syshelper.plugin.minCoreVersion>

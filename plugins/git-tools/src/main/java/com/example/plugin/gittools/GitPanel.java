@@ -72,6 +72,7 @@ public final class GitPanel extends JPanel {
     static final String FILTER_LABEL = "過濾：";
     static final String FILTER_HINT = "輸入關鍵字篩選分支…";
     static final String CLEAR_FILTER_LABEL = "清除";
+    static final String VIEW_DIFF_LABEL = "查看改動";
 
     private final GitProjects projects;
     private final GitService git;
@@ -111,6 +112,8 @@ public final class GitPanel extends JPanel {
     private int busy;
     private final GitToolsPrefs prefs;
     private final ChangeList changeList = new ChangeList();
+    private CandyButton viewDiffButton;
+    private FileDiffDialog diffDialog;
     private final JLabel changeCount = new JLabel(" ");
     private CandyButton[] fileButtons = new CandyButton[0];
     private CandyButton renameButton;
@@ -528,7 +531,33 @@ public final class GitPanel extends JPanel {
         refreshFiles.addActionListener(e -> loadChanges(false));
         selectAll.addActionListener(e -> changeList.setAllChecked(true));
         selectNone.addActionListener(e -> changeList.setAllChecked(false));
+        viewDiffButton = button(VIEW_DIFF_LABEL, CandyButton.Variant.SECONDARY, main,
+                "查看清單中選取檔案的改動（差異）；也可以直接雙擊該檔案。已暫存與未暫存的變更會分段一起顯示");
+        viewDiffButton.setEnabled(false);
+        viewDiffButton.addActionListener(e -> openDiff(changeList.getSelectedValue()));
         fileButtons = new CandyButton[] {refreshFiles, selectAll, selectNone};
+        changeList.addListSelectionListener(e -> {
+            viewDiffButton.setEnabled(hasProject && busy == 0 && changeList.getSelectedValue() != null);
+            // 改動視窗開著時，換選檔案就跟著換顯示的改動
+            if (!e.getValueIsAdjusting() && diffDialog != null && diffDialog.isVisible()
+                    && changeList.getSelectedValue() != null && projectList.getSelectedValue() != null) {
+                diffDialog.show(projectList.getSelectedValue(), changeList.getSelectedValue());
+            }
+        });
+        changeList.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseClicked(java.awt.event.MouseEvent e) {
+                if (e.getClickCount() != 2 || !SwingUtilities.isLeftMouseButton(e)) {
+                    return;
+                }
+                int i = changeList.locationToIndex(e.getPoint());
+                if (i < 0 || !changeList.getCellBounds(i, i).contains(e.getPoint())
+                        || e.getX() - changeList.getCellBounds(i, i).x < ChangeList.BOX_W) {
+                    return; // 點在勾選框上是切換勾選，不開改動視窗
+                }
+                openDiff(changeList.getModel().getElementAt(i));
+            }
+        });
 
         JPanel row1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
         row1.setOpaque(false);
@@ -546,6 +575,7 @@ public final class GitPanel extends JPanel {
         listBar.add(title, BorderLayout.WEST);
         JPanel listButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         listButtons.setOpaque(false);
+        listButtons.add(viewDiffButton);
         listButtons.add(refreshFiles);
         listButtons.add(selectAll);
         listButtons.add(selectNone);
@@ -585,6 +615,22 @@ public final class GitPanel extends JPanel {
         return panel;
     }
 
+    /** 開啟（或更新）「查看改動」視窗，顯示選取檔案的差異。 */
+    void openDiff(GitStatus.Change c) {
+        Path dir = projectList.getSelectedValue();
+        if (dir == null || c == null) {
+            return;
+        }
+        if (diffDialog == null) {
+            diffDialog = new FileDiffDialog(SwingUtilities.getWindowAncestor(this), git::workingDiff);
+        }
+        diffDialog.show(dir, c);
+        if (!diffDialog.isVisible()) {
+            diffDialog.setVisible(true);
+        }
+        diffDialog.toFront();
+    }
+
     private void updateChangeCount() {
         int total = changeList.changeCount();
         if (projectList.getSelectedValue() == null) {
@@ -603,6 +649,9 @@ public final class GitPanel extends JPanel {
         if (dir == null) {
             changesDir = null;
             changeList.clearChanges();
+            if (diffDialog != null) {
+                diffDialog.refreshIfShowing(null, null, null);
+            }
             return;
         }
         final boolean doReset = reset || !dir.equals(changesDir);
@@ -612,6 +661,9 @@ public final class GitPanel extends JPanel {
                 return;
             }
             changeList.setChanges(list, doReset);
+            if (diffDialog != null) {
+                diffDialog.refreshIfShowing(dir, list, changeList.getSelectedValue());
+            }
         }, false, false, false);
     }
 
@@ -1149,6 +1201,9 @@ public final class GitPanel extends JPanel {
         for (CandyButton b : fileButtons) {
             b.setEnabled(on);
         }
+        if (viewDiffButton != null) {
+            viewDiffButton.setEnabled(on && changeList.getSelectedValue() != null);
+        }
         if (switchBranchButton != null) {
             GitBranch sel = branchList.getSelectedValue();
             boolean ready = on && branchesLoaded && sel != null;
@@ -1587,6 +1642,18 @@ public final class GitPanel extends JPanel {
 
     public void stop() {
         worker.shutdownNow();
+        if (diffDialog != null) {
+            diffDialog.disposeWorker();
+            diffDialog = null;
+        }
+    }
+
+    FileDiffDialog diffDialogForTest() {
+        return diffDialog;
+    }
+
+    CandyButton viewDiffButtonForTest() {
+        return viewDiffButton;
     }
 
     javax.swing.JTabbedPane tabsForTest() {
