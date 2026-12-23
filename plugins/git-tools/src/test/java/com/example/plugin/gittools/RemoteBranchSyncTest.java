@@ -288,6 +288,13 @@ public class RemoteBranchSyncTest {
         projects.add(dir);
         GitPanel p = new GitPanel(projects, svc, null);
         waitUntil(() -> p.branchCurrentForTest().getText().startsWith("目前分支：") && !p.busyForTest());
+        // 這些測試檢查遠端分支，先勾選「顯示遠端分支」
+        SwingUtilities.invokeAndWait(() -> {
+            p.showRemoteBoxForTest().setSelected(true);
+            for (java.awt.event.ActionListener l : p.showRemoteBoxForTest().getActionListeners()) {
+                l.actionPerformed(null);
+            }
+        });
         return p;
     }
 

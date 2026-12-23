@@ -11,6 +11,8 @@ import java.util.prefs.Preferences;
 public abstract class GitToolsPrefs {
 
     static final String LEFT_WIDTH = "leftWidth";
+    /** 「分支」分頁是否顯示遠端分支（預設不顯示）。 */
+    static final String SHOW_REMOTE = "showRemoteBranches";
     /** #1630 狀態與操作分頁：提交區（上下分隔線以下）的高度。 */
     static final String COMMIT_HEIGHT = "commitHeight";
 
