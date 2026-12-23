@@ -35,7 +35,7 @@ import java.util.function.Consumer;
 
 /**
  * 「Git 快捷與 Patch」外掛面板：左邊專案清單，右邊上方是目前專案目錄與「複製」「開啟資料夾」「Git 路徑…」，
- * 中間三個分頁「Patch」（變更檔案勾選清單、匯出已勾選變更、套用 patch）、「分支」（本機分支清單、切換分支、刪除分支）
+ * 中間三個分頁「Patch」（變更檔案勾選清單、匯出已勾選變更、套用 patch）、「分支」（本機與遠端分支清單、切換分支、刪除分支）
  * 與「清理瘦身」，底部是可收合的輸出區。
  * 只呼叫本機 git CLI。
  */
@@ -64,6 +64,10 @@ public final class GitPanel extends JPanel {
     static final String DELETE_BRANCH_LABEL = "刪除分支";
     static final String REFRESH_BRANCHES_LABEL = "重新整理";
     static final String CURRENT_SUFFIX = "（目前）";
+    static final String REMOTE_PREFIX = "［遠端］";
+    static final String FETCH_REMOTE_LABEL = "Fetch 抓取";
+    static final String PULL_LABEL = "Pull 拉取";
+    static final String PUSH_LABEL = "Push 推送";
 
     private final GitProjects projects;
     private final GitService git;
@@ -119,6 +123,9 @@ public final class GitPanel extends JPanel {
     private CandyButton switchBranchButton;
     private CandyButton deleteBranchButton;
     private CandyButton refreshBranchesButton;
+    private CandyButton fetchRemoteButton;
+    private CandyButton pullButton;
+    private CandyButton pushButton;
     /** 目前所在的本機分支；分離 HEAD 時為 null。 */
     private String currentBranch;
     private boolean detachedHead;
@@ -570,16 +577,25 @@ public final class GitPanel extends JPanel {
         }, false, false, false);
     }
 
-    /** 「分支」分頁：目前分支、本機分支清單，以及「切換分支」「刪除分支」「重新整理」。 */
+    /** 「分支」分頁：目前分支、本機與遠端分支清單，以及「切換分支」「刪除分支」「重新整理」「抓取遠端」。 */
     private JPanel buildBranchTab(Font main, Font bold) {
         switchBranchButton = button(SWITCH_LABEL, CandyButton.Variant.PRIMARY, bold,
-                "切換到清單中選取的本機分支（git switch）；有未提交變更而且會被覆蓋時，git 會拒絕並說明原因");
+                "切換到清單中選取的分支（git switch）；選到遠端分支時，本機已有同名分支就切到本機分支，沒有就建立追蹤遠端的本機分支再切過去。有未提交變更而且會被覆蓋時，git 會拒絕並說明原因");
         deleteBranchButton = button(DELETE_BRANCH_LABEL, CandyButton.Variant.SECONDARY, bold,
-                "刪除清單中選取的本機分支（git branch -d）；會先確認，目前所在的分支不能刪，沒合併的分支會再確認一次才強制刪除");
-        refreshBranchesButton = button(REFRESH_BRANCHES_LABEL, CandyButton.Variant.SECONDARY, main, "重新讀取本機分支清單");
+                "刪除清單中選取的本機分支（git branch -d）；會先確認，目前所在的分支與遠端分支不能刪，沒合併的分支會再確認一次才強制刪除");
+        refreshBranchesButton = button(REFRESH_BRANCHES_LABEL, CandyButton.Variant.SECONDARY, main, "重新讀取本機與遠端分支清單（不連線）");
+        fetchRemoteButton = button(FETCH_REMOTE_LABEL, CandyButton.Variant.SECONDARY, main,
+                "Fetch：連到遠端抓取最新的分支資訊（git fetch --prune），並清掉遠端已刪除的追蹤分支；不會改動工作區檔案");
+        pullButton = button(PULL_LABEL, CandyButton.Variant.SECONDARY, bold,
+                "Pull：把目前分支上游的新 commit 拉下來（git pull --ff-only，只允許快轉）；有未提交變更會被覆蓋或無法快轉時不會更新並說明原因");
+        pushButton = button(PUSH_LABEL, CandyButton.Variant.SECONDARY, bold,
+                "Push：把目前分支推到遠端（git push）；還沒有上游的新分支會推到 origin 並設定上游（git push -u）。不提供強制推送");
         switchBranchButton.addActionListener(e -> startSwitchBranch());
         deleteBranchButton.addActionListener(e -> startDeleteBranch());
         refreshBranchesButton.addActionListener(e -> loadBranches(false));
+        fetchRemoteButton.addActionListener(e -> fetchRemote());
+        pullButton.addActionListener(e -> syncRemote("pull"));
+        pushButton.addActionListener(e -> syncRemote("push"));
         sameSize(switchBranchButton, deleteBranchButton);
 
         branchCurrent.setFont(bold);
@@ -589,6 +605,9 @@ public final class GitPanel extends JPanel {
         row.add(switchBranchButton);
         row.add(deleteBranchButton);
         row.add(refreshBranchesButton);
+        row.add(fetchRemoteButton);
+        row.add(pullButton);
+        row.add(pushButton);
         JPanel top = new JPanel(new BorderLayout(0, 4));
         top.setOpaque(false);
         top.add(branchCurrent, BorderLayout.NORTH);
@@ -599,13 +618,15 @@ public final class GitPanel extends JPanel {
         branchList.setBackground(CandyTheme.FIELD);
         branchList.setCellRenderer((list, value, index, selected, focus) -> {
             boolean current = isCurrentBranch(value);
-            JLabel l = new JLabel(current ? value.name + CURRENT_SUFFIX : value.name);
+            JLabel l = new JLabel(branchLabel(value, current));
             l.setOpaque(true);
             l.setFont(current ? bold : main);
             l.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 6));
             l.setBackground(selected ? CandyTheme.PINK : CandyTheme.FIELD);
             l.setForeground(selected ? CandyTheme.PINK_INK : CandyTheme.INK);
-            l.setToolTipText(current ? value.name + "：目前所在的分支" : value.name);
+            l.setToolTipText(value.remote
+                    ? value.name + "：遠端分支；切換時本機已有 " + value.localName + " 就切到本機分支，沒有就建立本機分支 " + value.localName + " 並追蹤它"
+                    : current ? value.name + "：目前所在的分支" : value.name);
             return l;
         });
         branchList.addListSelectionListener(e -> {
@@ -629,8 +650,11 @@ public final class GitPanel extends JPanel {
         bscroll.setBorder(BorderFactory.createLineBorder(CandyTheme.EDGE));
         bscroll.getViewport().setBackground(CandyTheme.FIELD);
 
-        JLabel hint = new JLabel("<html>選一個本機分支，按「" + SWITCH_LABEL + "」切換過去（也可以雙擊）。<br>"
-                + "「" + DELETE_BRANCH_LABEL + "」會先確認；目前所在的分支不能刪除。<br>"
+        JLabel hint = new JLabel("<html>選一個分支，按「" + SWITCH_LABEL + "」切換過去（也可以雙擊）。<br>"
+                + "「" + REMOTE_PREFIX + "」開頭的是遠端分支：本機已有同名分支就切到本機分支，沒有就建立追蹤遠端的本機分支。<br>"
+                + "「" + FETCH_REMOTE_LABEL + "」會連到遠端更新遠端分支清單；「" + REFRESH_BRANCHES_LABEL + "」只重讀本機已知的清單。<br>"
+                + "「" + PULL_LABEL + "」把目前分支的上游更新拉下來（只允許快轉）；「" + PUSH_LABEL + "」把目前分支推到遠端，新分支會自動設定上游。<br>"
+                + "「" + DELETE_BRANCH_LABEL + "」會先確認；目前所在的分支與遠端分支不能刪除。<br>"
                 + "分支有尚未合併的 commit 時，會再問一次要不要強制刪除。</html>");
         hint.setFont(main);
         hint.setForeground(CandyTheme.MUTED);
@@ -646,11 +670,19 @@ public final class GitPanel extends JPanel {
         return panel;
     }
 
+    /** 清單顯示文字：遠端分支加「［遠端］」，目前所在的本機分支加「（目前）」。 */
+    static String branchLabel(GitBranch b, boolean current) {
+        if (b.remote) {
+            return REMOTE_PREFIX + b.name;
+        }
+        return current ? b.name + CURRENT_SUFFIX : b.name;
+    }
+
     private boolean isCurrentBranch(GitBranch b) {
         return b != null && !detachedHead && currentBranch != null && b.name.equals(currentBranch);
     }
 
-    /** 讀取目前專案的本機分支清單與目前分支（背景）。 */
+    /** 讀取目前專案的本機與遠端分支清單與目前分支（背景，不連線）。 */
     void loadBranches(boolean reset) {
         Path dir = projectList.getSelectedValue();
         final int seq = ++branchesSeq;
@@ -663,7 +695,16 @@ public final class GitPanel extends JPanel {
             updateButtons();
             return;
         }
-        submit(() -> new BranchSnapshot(git.listLocalBranches(dir), git.parsedStatus(dir)), (snap, streamed) -> {
+        submit(() -> {
+            List<GitBranch> local = git.listLocalBranches(dir);
+            List<GitBranch> remote;
+            try {
+                remote = git.listRemoteBranches(dir);
+            } catch (java.io.IOException ex) {
+                remote = new java.util.ArrayList<>(); // 讀不到遠端清單時仍顯示本機分支
+            }
+            return new BranchSnapshot(local, remote, git.parsedStatus(dir));
+        }, (snap, streamed) -> {
             if (seq != branchesSeq || !dir.equals(projectList.getSelectedValue())) {
                 return;
             }
@@ -673,6 +714,9 @@ public final class GitPanel extends JPanel {
             branchesLoaded = true;
             branchModel.clear();
             for (GitBranch b : snap.local) {
+                branchModel.addElement(b);
+            }
+            for (GitBranch b : snap.remote) {
                 branchModel.addElement(b);
             }
             if (keep != null && branchModel.contains(keep)) {
@@ -696,10 +740,12 @@ public final class GitPanel extends JPanel {
 
     private static final class BranchSnapshot {
         final List<GitBranch> local;
+        final List<GitBranch> remote;
         final GitStatus status;
 
-        BranchSnapshot(List<GitBranch> local, GitStatus status) {
+        BranchSnapshot(List<GitBranch> local, List<GitBranch> remote, GitStatus status) {
             this.local = local;
+            this.remote = remote;
             this.status = status;
         }
     }
@@ -716,12 +762,63 @@ public final class GitPanel extends JPanel {
             appendLog("目前已在 " + dest.name);
             return;
         }
-        appendLog("$ git switch " + dest.name);
+        if (dest.remote) {
+            boolean hasLocal = false;
+            for (int i = 0; i < branchModel.size(); i++) {
+                GitBranch b = branchModel.get(i);
+                if (!b.remote && b.name.equals(dest.localName)) {
+                    hasLocal = true;
+                    break;
+                }
+            }
+            appendLog(hasLocal ? "$ git switch " + dest.localName + "（" + dest.name + " 在本機已有同名分支）"
+                    : "$ git switch --track " + dest.name);
+        } else {
+            appendLog("$ git switch " + dest.name);
+        }
         submit(() -> git.switchTo(dir, dest, GitService.SwitchMode.DIRECT), (r, streamed) -> {
             String t = r.text();
             appendLog(t.isEmpty() ? (r.ok() ? "完成" : "失敗（代碼 " + r.exit + "）") : t);
             if (!r.ok()) {
                 appendLog("切換分支失敗（代碼 " + r.exit + "），仍停在原本的分支");
+            }
+            refresh();
+        }, true, true, false);
+    }
+
+    /** 「抓取遠端」：背景執行 git fetch --prune，完成後重新整理分支清單。 */
+    private void fetchRemote() {
+        Path dir = projectList.getSelectedValue();
+        if (dir == null) {
+            return;
+        }
+        appendLog("$ git fetch --prune");
+        submit(() -> git.fetchPrune(dir), (r, streamed) -> {
+            String t = r.text();
+            appendLog(t.isEmpty() ? (r.ok() ? "完成" : "失敗（代碼 " + r.exit + "）") : t);
+            if (!r.ok()) {
+                appendLog("抓取遠端失敗（代碼 " + r.exit + "）");
+            }
+            refresh();
+        }, true, true, false);
+    }
+
+    /** 「Pull 拉取」／「Push 推送」：背景執行，結果寫進輸出區，完成後重新整理分支清單與 Patch 變更清單。 */
+    private void syncRemote(String kind) {
+        Path dir = projectList.getSelectedValue();
+        if (dir == null) {
+            return;
+        }
+        boolean pull = "pull".equals(kind);
+        submit(() -> {
+            String cmd = pull ? "pull --ff-only" : git.pushCommandLabel(dir);
+            SwingUtilities.invokeLater(() -> appendLog("$ git " + cmd));
+            return pull ? git.pullCurrent(dir) : git.pushCurrent(dir);
+        }, (r, streamed) -> {
+            String t = r.text();
+            appendLog(t.isEmpty() ? (r.ok() ? "完成" : "失敗（代碼 " + r.exit + "）") : t);
+            if (!r.ok()) {
+                appendLog((pull ? "Pull" : "Push") + " 沒有完成（代碼 " + r.exit + "）");
             }
             refresh();
         }, true, true, false);
@@ -733,6 +830,10 @@ public final class GitPanel extends JPanel {
         Path dir = projectList.getSelectedValue();
         GitBranch sel = branchList.getSelectedValue();
         if (dir == null || sel == null) {
+            return;
+        }
+        if (sel.remote) {
+            appendLog("「" + sel.name + "」是遠端分支，這裡只能刪除本機分支");
             return;
         }
         if (isCurrentBranch(sel)) {
@@ -840,8 +941,11 @@ public final class GitPanel extends JPanel {
             GitBranch sel = branchList.getSelectedValue();
             boolean ready = on && branchesLoaded && sel != null;
             switchBranchButton.setEnabled(ready && !isCurrentBranch(sel));
-            deleteBranchButton.setEnabled(ready && !isCurrentBranch(sel));
+            deleteBranchButton.setEnabled(ready && !sel.remote && !isCurrentBranch(sel));
             refreshBranchesButton.setEnabled(on);
+            fetchRemoteButton.setEnabled(on);
+            pullButton.setEnabled(on);
+            pushButton.setEnabled(on);
             branchList.setEnabled(on);
         }
     }
@@ -1308,6 +1412,22 @@ public final class GitPanel extends JPanel {
             out.add(branchModel.get(i).name);
         }
         return out;
+    }
+
+    CandyButton fetchRemoteButtonForTest() {
+        return fetchRemoteButton;
+    }
+
+    CandyButton pullButtonForTest() {
+        return pullButton;
+    }
+
+    CandyButton pushButtonForTest() {
+        return pushButton;
+    }
+
+    void deleteSelectedBranchForTest() {
+        startDeleteBranch();
     }
 
     boolean isCurrentBranchForTest(String name) {

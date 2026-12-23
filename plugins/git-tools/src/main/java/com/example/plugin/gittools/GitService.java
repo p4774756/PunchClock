@@ -55,6 +55,20 @@ public final class GitService {
         return git.run(dir, "fetch");
     }
 
+    /** 「分支」分頁的「抓取遠端」：{@code git fetch --prune}，順便清掉遠端已刪除的追蹤分支。沒有設定遠端時不連線。 */
+    public GitRunner.Result fetchPrune(Path dir) {
+        GitRunner.Result remotes = git.run(dir, "remote");
+        if (remotes.ok() && remotes.out.trim().isEmpty()) {
+            return new GitRunner.Result(-1, "", "這個專案沒有設定遠端（remote），沒有可抓取的遠端分支");
+        }
+        GitRunner.Result r = git.run(dir, "fetch", "--prune");
+        if (!r.ok()) {
+            return r;
+        }
+        String raw = r.text();
+        return new GitRunner.Result(0, raw.isEmpty() ? "已抓取遠端，遠端分支清單已更新" : "已抓取遠端\n" + raw, "");
+    }
+
     /**
      * 「只 fetch 目前分支」要用的遠端與遠端分支（#1636）。
      * {@link #ok()} 為 false 時 {@link #reason} 是給使用者看的中文原因（分離 HEAD、沒有上游…）。
@@ -175,6 +189,149 @@ public final class GitService {
     /** 切換分支「先暫存再切」內部用（#1432）；不再提供手動 stash／stash pop 按鈕（#1545）。 */
     GitRunner.Result stash(Path dir) {
         return git.run(dir, "stash", "push", "--include-untracked", "-m", "SysHelper stash");
+    }
+
+    // ---- 分支分頁的 Pull／Push ----
+
+    private static GitRunner.Result fail(String msg) {
+        return new GitRunner.Result(-1, "", msg);
+    }
+
+    /** 專案設定的遠端名稱（{@code git remote}）。 */
+    List<String> remoteNames(Path dir) {
+        List<String> out = new ArrayList<>();
+        GitRunner.Result r = git.run(dir, "remote");
+        if (r.ok()) {
+            for (String line : r.out.split("\r?\n")) {
+                if (!line.trim().isEmpty()) {
+                    out.add(line.trim());
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 「分支」分頁的 Pull：把目前分支的上游更新拉下來（{@code git pull --ff-only}，只允許快轉，不會產生合併衝突或合併提交）。
+     * 分離 HEAD、沒有上游、沒有遠端時不執行並回中文原因；失敗時附上看得懂的說明。
+     */
+    public GitRunner.Result pullCurrent(Path dir) {
+        GitStatus st;
+        try {
+            st = parsedStatus(dir);
+        } catch (IOException e) {
+            return fail("無法讀取目前狀態：" + e.getMessage());
+        }
+        if (st.detached) {
+            return fail("目前不在分支上（分離 HEAD），請先切換到分支再 Pull");
+        }
+        if (remoteNames(dir).isEmpty()) {
+            return fail("這個專案沒有設定遠端（remote），沒有可 Pull 的內容");
+        }
+        if (st.upstream == null || st.upstream.isEmpty()) {
+            return fail("目前分支「" + st.branch + "」沒有設定上游分支，無法 Pull；可以先 Push 建立上游，或改用 Fetch 後再處理");
+        }
+        if (st.upstream.contains("（遠端已不存在）")) {
+            return fail("目前分支「" + st.branch + "」的上游 " + st.upstream.replace("（遠端已不存在）", "")
+                    + " 在遠端已不存在，無法 Pull");
+        }
+        GitRunner.Result r = git.run(dir, "pull", "--ff-only");
+        if (r.ok()) {
+            String raw = r.text();
+            String note = raw.toLowerCase(Locale.ROOT).contains("already up to date") ? "已經是最新，沒有新的 commit" : "已 Pull 更新 " + st.branch;
+            return new GitRunner.Result(0, raw.isEmpty() ? note : note + "\n" + raw, "");
+        }
+        return new GitRunner.Result(r.exit, r.out, explainPullFailure(r));
+    }
+
+    static String explainPullFailure(GitRunner.Result r) {
+        String raw = r == null ? "" : r.text();
+        String low = raw.toLowerCase(Locale.ROOT);
+        String msg;
+        if (low.contains("not possible to fast-forward") || low.contains("diverging")) {
+            msg = "本機與遠端各自有對方沒有的 commit，無法直接快轉更新，沒有變更任何檔案；請自行合併或 rebase 後再 Pull";
+        } else if (low.contains("would be overwritten") || low.contains("commit your changes")
+                || low.contains("please commit") || low.contains("local changes")) {
+            msg = "有未提交的變更會被 Pull 覆蓋，沒有更新；請先提交或暫存這些變更";
+        } else if (low.contains("conflict")) {
+            msg = "Pull 發生衝突";
+        } else if (low.contains("no tracking information")) {
+            msg = "目前分支沒有設定上游分支，無法 Pull";
+        } else {
+            msg = "Pull 失敗";
+        }
+        return raw.isEmpty() || raw.equals(msg) ? msg : msg + "\n" + raw;
+    }
+
+    /**
+     * 「分支」分頁的 Push：推送目前分支。有上游就 {@code git push}；
+     * 沒有上游時選 origin（沒有 origin 而只有一個遠端就用那個遠端）執行 {@code git push -u <遠端> <分支>} 並設定上游。
+     * 永遠不使用強制推送。
+     */
+    public GitRunner.Result pushCurrent(Path dir) {
+        GitStatus st;
+        try {
+            st = parsedStatus(dir);
+        } catch (IOException e) {
+            return fail("無法讀取目前狀態：" + e.getMessage());
+        }
+        if (st.detached) {
+            return fail("目前不在分支上（分離 HEAD），請先切換到分支再 Push");
+        }
+        List<String> remotes = remoteNames(dir);
+        if (remotes.isEmpty()) {
+            return fail("這個專案沒有設定遠端（remote），無法 Push");
+        }
+        boolean hasUpstream = st.upstream != null && !st.upstream.isEmpty() && !st.upstream.contains("（遠端已不存在）");
+        GitRunner.Result r;
+        String target;
+        if (hasUpstream) {
+            r = git.run(dir, "push");
+            target = st.upstream;
+        } else {
+            String remote = remotes.contains("origin") ? "origin" : remotes.size() == 1 ? remotes.get(0) : null;
+            if (remote == null) {
+                return fail("目前分支「" + st.branch + "」沒有上游，而且有多個遠端（" + String.join("、", remotes)
+                        + "）但沒有 origin，不知道要推到哪一個");
+            }
+            if (!GitRunner.isSafeRef(remote) || !GitRunner.isSafeRef(st.branch)) {
+                return fail("遠端或分支名稱不正確，無法 Push");
+            }
+            r = git.run(dir, "push", "-u", remote, st.branch);
+            target = remote + "/" + st.branch;
+        }
+        if (r.ok()) {
+            String raw = r.text();
+            String note = raw.toLowerCase(Locale.ROOT).contains("everything up-to-date")
+                    ? "遠端已經是最新，沒有需要 Push 的 commit"
+                    : hasUpstream ? "已 Push " + st.branch + " 到 " + target
+                    : "已 Push " + st.branch + " 到 " + target + "，並設定為上游";
+            return new GitRunner.Result(0, raw.isEmpty() ? note : note + "\n" + raw, "");
+        }
+        if (isPushRejected(r)) {
+            return new GitRunner.Result(r.exit, r.out, PUSH_REJECTED_TEXT + "\n" + r.text());
+        }
+        String raw = r.text();
+        return new GitRunner.Result(r.exit, r.out, raw.isEmpty() ? "Push 失敗" : "Push 失敗\n" + raw);
+    }
+
+    /** 輸出區要顯示的 Push 指令（與 {@link #pushCurrent} 實際執行的一致）。 */
+    public String pushCommandLabel(Path dir) {
+        try {
+            GitStatus st = parsedStatus(dir);
+            if (st.detached) {
+                return "push";
+            }
+            boolean hasUpstream = st.upstream != null && !st.upstream.isEmpty() && !st.upstream.contains("（遠端已不存在）");
+            if (hasUpstream) {
+                return "push";
+            }
+            List<String> remotes = remoteNames(dir);
+            String remote = remotes.contains("origin") ? "origin" : remotes.size() == 1 ? remotes.get(0) : null;
+            return remote == null ? "push" : "push -u " + remote + " " + st.branch;
+        } catch (IOException e) {
+            return "push";
+        }
     }
 
     // ---- 歷史（#1545，只讀） ----
@@ -692,7 +849,9 @@ public final class GitService {
         } else if (mode == SwitchMode.STASH_FIRST) {
             note = "已暫存目前變更，並切換到 " + dest.localName + "\n要套回請到「暫存」分頁";
         } else if (createFromRemote) {
-            note = "已從 " + dest.name + " 建立本機分支 " + dest.localName + " 並切換";
+            note = "已從 " + dest.name + " 建立本機分支 " + dest.localName + "（追蹤 " + dest.name + "）並切換";
+        } else if (dest.remote) {
+            note = "本機已有 " + dest.localName + "，已切換到本機分支 " + dest.localName;
         } else {
             note = "已切換到 " + dest.localName;
         }
