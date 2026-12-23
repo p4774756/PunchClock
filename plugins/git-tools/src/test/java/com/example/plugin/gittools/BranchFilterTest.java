@@ -30,7 +30,7 @@ public class BranchFilterTest {
 
     private Path bare;
 
-    /** 本機：Feature/Login、feature/search、fix/login-typo、main；遠端另有 remote-login、origin/feature/search… */
+    /** 本機：FeatureLogin、feature/search、fix/login-typo、main；遠端另有 remote-login、origin/feature/search… */
     private Path setup(String name) throws Exception {
         Assume.assumeTrue(GitHistoryTest.gitAvailable());
         bare = tmp.newFolder(name + "-origin.git").toPath();
@@ -41,15 +41,15 @@ public class BranchFilterTest {
         GitHistoryTest.write(seed, "a.txt", "a\n");
         git(seed, "add", ".");
         git(seed, "commit", "-q", "-m", "init");
-        for (String b : new String[] {"Feature/Login", "feature/search", "fix/login-typo", "remote-login"}) {
+        for (String b : new String[] {"FeatureLogin", "feature/search", "fix/login-typo", "remote-login"}) {
             git(seed, "branch", b);
         }
         git(seed, "remote", "add", "origin", bare.toString());
-        git(seed, "push", "-q", "origin", "main", "Feature/Login", "feature/search", "fix/login-typo", "remote-login");
+        git(seed, "push", "-q", "origin", "main", "FeatureLogin", "feature/search", "fix/login-typo", "remote-login");
         Path local = tmp.getRoot().toPath().resolve(name + "-local");
         git(tmp.getRoot().toPath(), "clone", "-q", bare.toString(), local.toString());
         GitHistoryTest.config(local);
-        for (String b : new String[] {"Feature/Login", "feature/search", "fix/login-typo"}) {
+        for (String b : new String[] {"FeatureLogin", "feature/search", "fix/login-typo"}) {
             git(local, "branch", b, "origin/" + b);
         }
         git(local, "remote", "set-head", "origin", "main");
@@ -102,19 +102,19 @@ public class BranchFilterTest {
         try {
             SwingUtilities.invokeAndWait(() -> {
                 assertEquals("", p.branchFilterForTest().getText());
-                assertEquals(Arrays.asList("Feature/Login", "feature/search", "fix/login-typo", "main"), p.branchNamesForTest());
+                assertEquals(Arrays.asList("FeatureLogin", "feature/search", "fix/login-typo", "main"), p.branchNamesForTest());
                 assertFalse(p.clearFilterButtonForTest().isEnabled());
             });
             filter(p, "  LOGIN ");
             SwingUtilities.invokeAndWait(() -> {
-                assertEquals(Arrays.asList("Feature/Login", "fix/login-typo"), p.branchNamesForTest());
+                assertEquals(Arrays.asList("FeatureLogin", "fix/login-typo"), p.branchNamesForTest());
                 assertEquals("符合 2 / 4 個分支", p.branchFilterStatusForTest().getText());
                 assertTrue(p.clearFilterButtonForTest().isEnabled());
             });
             SwingUtilities.invokeAndWait(() -> p.clearFilterButtonForTest().doClick());
             SwingUtilities.invokeAndWait(() -> {
                 assertEquals("", p.branchFilterForTest().getText());
-                assertEquals(Arrays.asList("Feature/Login", "feature/search", "fix/login-typo", "main"), p.branchNamesForTest());
+                assertEquals(Arrays.asList("FeatureLogin", "feature/search", "fix/login-typo", "main"), p.branchNamesForTest());
                 assertEquals(" ", p.branchFilterStatusForTest().getText());
             });
         } finally {
@@ -135,10 +135,10 @@ public class BranchFilterTest {
             showRemote(p, true);
             SwingUtilities.invokeAndWait(() -> assertEquals(Arrays.asList("origin/remote-login"), p.branchNamesForTest()));
             filter(p, "FEATURE");
-            SwingUtilities.invokeAndWait(() -> assertEquals(Arrays.asList("Feature/Login", "feature/search",
-                    "origin/Feature/Login", "origin/feature/search"), p.branchNamesForTest()));
+            SwingUtilities.invokeAndWait(() -> assertEquals(Arrays.asList("FeatureLogin", "feature/search",
+                    "origin/FeatureLogin", "origin/feature/search"), p.branchNamesForTest()));
             showRemote(p, false);
-            SwingUtilities.invokeAndWait(() -> assertEquals(Arrays.asList("Feature/Login", "feature/search"),
+            SwingUtilities.invokeAndWait(() -> assertEquals(Arrays.asList("FeatureLogin", "feature/search"),
                     p.branchNamesForTest()));
             filter(p, "");
             showRemote(p, true);
@@ -203,8 +203,8 @@ public class BranchFilterTest {
         try {
             showRemote(p, true);
             filter(p, "login");
-            SwingUtilities.invokeAndWait(() -> assertEquals(Arrays.asList("Feature/Login", "fix/login-typo",
-                    "origin/Feature/Login", "origin/fix/login-typo", "origin/remote-login"), p.branchNamesForTest()));
+            SwingUtilities.invokeAndWait(() -> assertEquals(Arrays.asList("FeatureLogin", "fix/login-typo",
+                    "origin/FeatureLogin", "origin/fix/login-typo", "origin/remote-login"), p.branchNamesForTest()));
             // 遠端新增一個符合的分支
             git(bare, "branch", "hotfix-login", "main");
             SwingUtilities.invokeAndWait(() -> p.fetchRemoteButtonForTest().doClick());
@@ -212,13 +212,13 @@ public class BranchFilterTest {
             waitUntil(() -> p.branchNamesForTest().contains("origin/hotfix-login"));
             SwingUtilities.invokeAndWait(() -> {
                 assertEquals("login", p.branchFilterForTest().getText());
-                assertEquals(Arrays.asList("Feature/Login", "fix/login-typo", "origin/Feature/Login",
+                assertEquals(Arrays.asList("FeatureLogin", "fix/login-typo", "origin/FeatureLogin",
                         "origin/fix/login-typo", "origin/hotfix-login", "origin/remote-login"), p.branchNamesForTest());
             });
             // 切換分支後重新載入也保留過濾
-            select(p, "Feature/Login", false);
+            select(p, "FeatureLogin", false);
             SwingUtilities.invokeAndWait(() -> p.switchBranchButtonForTest().doClick());
-            waitUntil(() -> p.branchCurrentForTest().getText().equals("目前分支：Feature/Login") && !p.busyForTest());
+            waitUntil(() -> p.branchCurrentForTest().getText().equals("目前分支：FeatureLogin") && !p.busyForTest());
             SwingUtilities.invokeAndWait(() -> {
                 assertEquals("login", p.branchFilterForTest().getText());
                 assertFalse(p.branchNamesForTest().contains("main"));
