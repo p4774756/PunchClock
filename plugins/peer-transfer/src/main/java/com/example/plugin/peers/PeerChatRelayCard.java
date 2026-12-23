@@ -31,6 +31,7 @@ import java.awt.event.ActionListener;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -90,9 +91,13 @@ public final class PeerChatRelayCard extends JPanel {
         bar.setPreferredSize(new Dimension(280, 36));
         bar.setMinimumSize(new Dimension(180, 36));
 
-        statusLabel = label(" ", small, CandyTheme.MUTED);
-        captionLabel = label(" ", small, PeerThemeColors.pick(PeerThemeColors.BBS_MUTED, CandyTheme.MUTED));
-        captionLabel.setVisible(false);
+        // 進度說明固定保留兩行高度：進度更新是兩行（已傳／總大小＋速度／剩餘時間），
+        // 每段分段訊息（例如「正在接收直傳 第 30 / 67 段」）只有一行，兩者輪流覆寫同一個標籤時卡片才不會忽高忽低。
+        statusLabel = new ReservedLabel(2);
+        styleLabel(statusLabel, " ", small, CandyTheme.MUTED);
+        // 小語固定保留位置（未滿 5 秒、或結束前都留著空白），窄視窗換行時依最長句子保留足夠行數。
+        captionLabel = new ReservedLabel(1);
+        styleLabel(captionLabel, " ", small, PeerThemeColors.pick(PeerThemeColors.BBS_MUTED, CandyTheme.MUTED));
 
         actionRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
         actionRow.setOpaque(false);
@@ -120,6 +125,7 @@ public final class PeerChatRelayCard extends JPanel {
         detailLabel.setText(" ");
         statusLabel.setText("準備中…");
         stats.reset();
+        setProgressSpaceReserved(true);
         beginCaptionTracking();
         bar.setIndeterminate(true);
         bar.setStringPainted(false);
@@ -136,6 +142,7 @@ public final class PeerChatRelayCard extends JPanel {
         detailLabel.setText(" ");
         statusLabel.setText("準備中…");
         stats.reset();
+        setProgressSpaceReserved(true);
         beginCaptionTracking();
         bar.setIndeterminate(true);
         bar.setStringPainted(false);
@@ -158,6 +165,7 @@ public final class PeerChatRelayCard extends JPanel {
             return;
         }
         stopCaptionTracking();
+        setProgressSpaceReserved(false);
         titleLabel.setText("同事直傳  " + filename);
         detailLabel.setText("來自【" + fromId + "】" + (sizeLabel.isEmpty() ? "" : " · " + sizeLabel)
                 + (folder ? "（資料夾 ZIP）" : ""));
@@ -205,6 +213,7 @@ public final class PeerChatRelayCard extends JPanel {
     /** 邀請在聊天視窗開啟前就已超過接收期限：只顯示內容與「已逾時」，不放接收／拒收，也不倒數。 */
     public void showInboundOfferExpired(String fromId, String filename, String sizeLabel, boolean folder) {
         stopCaptionTracking();
+        setProgressSpaceReserved(false);
         titleLabel.setText("同事直傳  " + filename);
         detailLabel.setText("來自【" + fromId + "】" + (sizeLabel.isEmpty() ? "" : " · " + sizeLabel)
                 + (folder ? "（資料夾 ZIP）" : ""));
@@ -336,11 +345,13 @@ public final class PeerChatRelayCard extends JPanel {
     }
 
     private void hideCaption() {
+        // 只清掉文字，位置保留，卡片高度不變。
         captionLabel.setText(" ");
-        if (captionLabel.isVisible()) {
-            captionLabel.setVisible(false);
-            relayout();
-        }
+    }
+
+    private boolean captionShown() {
+        String t = captionLabel.getText();
+        return t != null && !t.replaceAll("<[^>]+>", "").trim().isEmpty();
     }
 
     private void refreshCaption() {
@@ -357,18 +368,22 @@ public final class PeerChatRelayCard extends JPanel {
             hideCaption();
             return;
         }
-        if (text.equals(captionLabel.getText()) && captionLabel.isVisible()) {
+        if (text.equals(captionLabel.getText()) && captionShown()) {
             return;
         }
         int width = Math.max(160, getWidth() > 0 ? getWidth() - 24 : bar.getPreferredSize().width);
+        int before = captionLabel.getPreferredSize().height;
         captionLabel.setText("<html><body style='width:" + width + "px'>" + escape(text) + "</body></html>");
-        captionLabel.setVisible(true);
-        relayout();
+        if (captionLabel.getPreferredSize().height != before) {
+            relayout();
+        } else {
+            captionLabel.repaint();
+        }
     }
 
     /** 測試用：小語目前是否顯示。 */
     boolean captionVisibleForTest() {
-        return captionLabel.isVisible();
+        return captionShown();
     }
 
     /** 測試用：小語目前文字（去掉 HTML 標記）。 */
@@ -394,7 +409,11 @@ public final class PeerChatRelayCard extends JPanel {
     public void setStatus(String status) {
         runLater(() -> {
             if (!cancelling && status != null && !status.isBlank()) {
+                int before = statusLabel.getPreferredSize().height;
                 statusLabel.setText(status);
+                if (statusLabel.getPreferredSize().height != before) {
+                    relayout();
+                }
             }
         });
     }
@@ -404,6 +423,7 @@ public final class PeerChatRelayCard extends JPanel {
             finished.set(true);
             stopCountdown();
             stopCaptionTracking();
+        setProgressSpaceReserved(false);
             bar.setVisible(false);
             bar.setIndeterminate(false);
             actionRow.removeAll();
@@ -418,6 +438,7 @@ public final class PeerChatRelayCard extends JPanel {
             finished.set(true);
             stopCountdown();
             stopCaptionTracking();
+        setProgressSpaceReserved(false);
             bar.setVisible(false);
             bar.setIndeterminate(false);
             actionRow.removeAll();
@@ -431,6 +452,7 @@ public final class PeerChatRelayCard extends JPanel {
             finished.set(true);
             stopCountdown();
             stopCaptionTracking();
+        setProgressSpaceReserved(false);
             bar.setVisible(false);
             bar.setIndeterminate(false);
             actionRow.removeAll();
@@ -444,6 +466,7 @@ public final class PeerChatRelayCard extends JPanel {
             finished.set(true);
             stopCountdown();
             stopCaptionTracking();
+        setProgressSpaceReserved(false);
             bar.setVisible(false);
             bar.setIndeterminate(false);
             actionRow.removeAll();
@@ -474,6 +497,7 @@ public final class PeerChatRelayCard extends JPanel {
             finished.set(true);
             stopCountdown();
             stopCaptionTracking();
+        setProgressSpaceReserved(false);
             bar.setVisible(false);
             bar.setIndeterminate(false);
             actionRow.removeAll();
@@ -539,13 +563,88 @@ public final class PeerChatRelayCard extends JPanel {
         }
     }
 
+    private void setProgressSpaceReserved(boolean reserved) {
+        ((ReservedLabel) statusLabel).reserved = reserved;
+        ((ReservedLabel) captionLabel).reserved = reserved;
+    }
+
+    /**
+     * 傳輸進行中固定高度的文字列：至少保留 {@code lines} 行；小語另外依目前寬度估算最長句子需要幾行。
+     * 結束後取消保留，恢復依內容高度。
+     */
+    private final class ReservedLabel extends JLabel {
+        private final int lines;
+        private boolean reserved;
+        private int reservedWidth = -1;
+        private int reservedCaptionLines = 1;
+
+        ReservedLabel(int lines) {
+            this.lines = lines;
+        }
+
+        private int reservedHeight() {
+            int lineHeight = getFontMetrics(getFont()).getHeight();
+            int count = lines;
+            if (lines == 1) {
+                int width = Math.max(120, captionWidth());
+                if (width != reservedWidth) {
+                    reservedWidth = width;
+                    reservedCaptionLines = 1;
+                    for (List<String> pool : List.of(TransferCaptions.EARLY, TransferCaptions.MID,
+                            TransferCaptions.LATE, TransferCaptions.LONG)) {
+                        for (String text : pool) {
+                            JLabel probe = new JLabel("<html><body style='width:" + width + "px'>"
+                                    + escape(text) + "</body></html>");
+                            probe.setFont(getFont());
+                            int h = probe.getPreferredSize().height;
+                            reservedCaptionLines = Math.max(reservedCaptionLines,
+                                    (int) Math.round(h / (double) Math.max(1, lineHeight)));
+                        }
+                    }
+                }
+                count = reservedCaptionLines;
+            }
+            // 兩行 HTML 會多一點行距，多留 2px 保險。
+            JLabel probe = new JLabel(count == 1 ? "Ag永" : "<html>Ag永" + "<br>Ag永".repeat(count - 1) + "</html>");
+            probe.setFont(getFont());
+            return probe.getPreferredSize().height + (count > 1 ? 2 : 0);
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            Dimension d = super.getPreferredSize();
+            if (reserved) {
+                d.height = Math.max(d.height, reservedHeight());
+            }
+            return d;
+        }
+
+        @Override
+        public Dimension getMinimumSize() {
+            Dimension d = super.getMinimumSize();
+            if (reserved) {
+                d.height = Math.max(d.height, getPreferredSize().height);
+            }
+            return d;
+        }
+    }
+
+    private int captionWidth() {
+        return Math.max(160, getWidth() > 0 ? getWidth() - 24 : bar.getPreferredSize().width);
+    }
+
     private static JLabel label(String text, Font font, Color color) {
         JLabel label = new JLabel(text);
+        styleLabel(label, text, font, color);
+        return label;
+    }
+
+    private static void styleLabel(JLabel label, String text, Font font, Color color) {
+        label.setText(text);
         label.setFont(font);
         label.setForeground(color);
         label.setHorizontalAlignment(SwingConstants.LEFT);
         label.setAlignmentX(Component.LEFT_ALIGNMENT);
-        return label;
     }
 
     private void alignStack() {

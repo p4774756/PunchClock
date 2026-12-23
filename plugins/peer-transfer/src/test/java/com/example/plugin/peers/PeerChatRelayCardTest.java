@@ -93,6 +93,74 @@ public class PeerChatRelayCardTest {
         });
     }
 
+
+    @Test
+    public void activeTransferCardKeepsSameHeightAcrossStatusAndCaptionChanges() throws Exception {
+        for (int width : new int[]{340, 420, 720}) {
+            final int w = width;
+            SwingUtilities.invokeAndWait(() -> {
+                for (boolean outbound : new boolean[]{true, false}) {
+                    PeerChatTranscript transcript = new PeerChatTranscript("言承旭", "SansSerif", 13);
+                    PeerChatRelayCard card = transcript.addRelayCard();
+                    if (outbound) {
+                        card.showOutboundTransfer("backend.git.zip", "267.7 MB");
+                    } else {
+                        card.showInboundTransfer("backend.git.zip", "267.7 MB");
+                    }
+                    card.setTransferStartedAtForTest(System.currentTimeMillis() - 8_000L);
+                    long total = 267L * 1024 * 1024;
+                    layoutAt(transcript, w, 560);
+                    int expected = card.getPreferredSize().height;
+                    assertStable(card, transcript, expected, "準備中 w=" + w);
+
+                    card.setProgress(total * 5 / 100, total, outbound);
+                    layoutAt(transcript, w, 560);
+                    assertStable(card, transcript, expected, "5% 兩行進度 w=" + w);
+
+                    card.updateCaption(6_000);
+                    layoutAt(transcript, w, 560);
+                    assertTrue(card.captionVisibleForTest());
+                    assertStable(card, transcript, expected, "5% 兩行進度＋小語 w=" + w);
+
+                    card.setStatus(outbound ? "直傳「backend.git.zip」第 30 / 67 段" : "正在接收直傳 第 30 / 67 段");
+                    layoutAt(transcript, w, 560);
+                    assertStable(card, transcript, expected, "分段訊息一行＋小語 w=" + w);
+
+                    for (long t = 30_000; t <= 120_000; t += 9_000) {
+                        card.updateCaption(t);
+                        layoutAt(transcript, w, 560);
+                        assertStable(card, transcript, expected, "長時間小語 @" + t + " w=" + w);
+                    }
+
+                    card.setProgress(total * 44 / 100, total, outbound);
+                    layoutAt(transcript, w, 560);
+                    assertStable(card, transcript, expected, "44% 兩行進度＋小語 w=" + w);
+
+                    card.setStatus("第 3 / 67 段中斷，5 秒後重送…");
+                    card.updateCaption(31_000);
+                    layoutAt(transcript, w, 560);
+                    assertStable(card, transcript, expected, "重送訊息 w=" + w);
+                    card.finishCancelled();
+                }
+            });
+            SwingUtilities.invokeAndWait(() -> { });
+        }
+    }
+
+    private static void assertStable(PeerChatRelayCard card, PeerChatTranscript transcript, int expected,
+                                     String state) {
+        assertEquals("卡片 preferred 高度應固定：" + state, expected, card.getPreferredSize().height);
+        assertEquals("卡片實際高度應固定：" + state, expected, card.getHeight());
+        assertTrue("對話列高度應等於卡片：" + state, card.getParent().getHeight() >= expected);
+        JButton cancel = findButton(card, "取消");
+        assertNotNull(cancel);
+        assertButtonFullyInside(card, cancel);
+        Rectangle inCard = SwingUtilities.convertRectangle(cancel.getParent(), cancel.getBounds(), card);
+        assertTrue("「取消」下方應留有邊距不裁切：" + state + " button=" + inCard + " card=" + card.getSize(),
+                inCard.y + inCard.height <= card.getHeight() - 6);
+        assertTrue(transcript.isAncestorOf(card));
+    }
+
     private static void assertOfferButtonsVisible(PeerChatRelayCard card, PeerChatTranscript transcript) {
         assertTrue("卡片高度應能容納按鈕列 preferred height=" + card.getPreferredSize()
                         + " actual=" + card.getSize()

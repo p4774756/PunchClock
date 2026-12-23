@@ -19,8 +19,8 @@
         <syshelper.plugin.category>social</syshelper.plugin.category>
         <syshelper.plugin.class>com.example.plugin.peers.PeerTransferPlugin</syshelper.plugin.class>
         <syshelper.plugin.apiVersion>3</syshelper.plugin.apiVersion>
-        <!-- 1.2.5：聊天視窗與傳檔視窗拖放只保留一個外層目標、檔案檢查移到背景、對話區最多保留 100 列；1.2.4：直傳進度卡傳超過 5 秒時顯示遊戲吐槽風小語；1.2.2：好友聊天、直傳卡片與傳檔視窗的深色主題文字對比修正；1.2.1：同事直傳接收倒數從收到邀請起算（#1935）；1.2.0：對方取消傳檔時收件端即時反映（#1897）、聊天視窗非焦點時未讀徽章（#1898）、右鍵選單深色高對比（#1899） -->
-        <syshelper.plugin.version>1.2.5</syshelper.plugin.version>
+        <!-- 1.2.6：直傳進度卡傳輸中高度固定、取消按鈕不再被裁切，外掛停止時清掉內網狀態計時器與設定元件監聽器；1.2.5：聊天視窗與傳檔視窗拖放只保留一個外層目標、檔案檢查移到背景、對話區最多保留 100 列；1.2.4：直傳進度卡傳超過 5 秒時顯示遊戲吐槽風小語；1.2.2：好友聊天、直傳卡片與傳檔視窗的深色主題文字對比修正；1.2.1：同事直傳接收倒數從收到邀請起算（#1935）；1.2.0：對方取消傳檔時收件端即時反映（#1897）、聊天視窗非焦點時未讀徽章（#1898）、右鍵選單深色高對比（#1899） -->
+        <syshelper.plugin.version>1.2.6</syshelper.plugin.version>
     </properties>
 
 </project>
