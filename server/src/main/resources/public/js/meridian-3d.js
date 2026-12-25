@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 
-const MODEL_URL = '/meridian-data/model/meridian-white-bikini-v14.glb';
+const MODEL_URL = '/meridian-data/model/meridian-white-bikini-v15.glb';
 const COORDS_URL = '/meridian-data/acupoints-3d.json';
 
 // 預設與快速視角（以 Blender Z-up -> Three.js Y-up 換算，模型面向 -Z）
@@ -57,6 +57,79 @@ function detectWebGL() {
   } catch (e) {
     return false;
   }
+}
+
+// v15 暖色棚拍環境光：與核准的實驗室渲染（方案 A）相同的柔光箱配置
+function createStudioSoftboxEnv(renderer) {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x1f2024);
+
+  const addPanel = (col, inten, pos, scale, rot) => {
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(inten), side: THREE.DoubleSide })
+    );
+    mesh.position.set(...pos); mesh.scale.set(...scale); mesh.rotation.set(...rot);
+    envScene.add(mesh);
+  };
+
+  addPanel(0xfff4e6, 1.55, [0, 6.5, -1.5], [7, 5.5, 1], [Math.PI / 2, 0, 0]);
+  addPanel(0xffefe0, 2.25, [4.5, 2.6, -5.0], [5.0, 6.0, 1], [0.22, -0.72, 0]);
+  addPanel(0xdbe8ff, 0.90, [-5.2, 1.8, -3.5], [5.5, 5.5, 1], [0.1, 0.92, 0]);
+  addPanel(0xffe9d4, 1.85, [-3.8, 2.5, 4.8], [2.2, 6.5, 1], [0, -2.5, 0]);
+  addPanel(0xe6eeff, 1.45, [3.6, 2.2, 4.8], [2.4, 6.2, 1], [0, 2.5, 0]);
+  addPanel(0xffe4d6, 0.65, [0, -2.4, -3.2], [6.5, 3.8, 1], [-0.9, 0, 0]);
+  addPanel(0xfff0e4, 0.85, [0, 1.4, 6.5], [6.5, 5.5, 1], [0, Math.PI, 0]);
+
+  const rt = pmrem.fromScene(envScene, 0.045);
+  pmrem.dispose();
+  envScene.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) o.material.dispose();
+  });
+  return rt.texture;
+}
+
+function createMicroSkinNoiseCanvas() {
+  const s = 256;
+  const c = document.createElement('canvas'); c.width = s; c.height = s;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(s, s);
+  let seed = 4219;
+  const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  for (let i = 0; i < img.data.length; i += 4) {
+    const n = (rand() - 0.5) * 16 + (rand() - 0.5) * 10;
+    const v = Math.max(138, Math.min(202, Math.round(170 + n)));
+    img.data[i] = v; img.data[i + 1] = v; img.data[i + 2] = v; img.data[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(8, 8);
+  tex.colorSpace = THREE.NoColorSpace;
+  return tex;
+}
+
+function createSubtleSkinTintCanvas(srcImage) {
+  const w = srcImage.width || 1024, h = srcImage.height || 1024;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(srcImage, 0, 0, w, h);
+  const id = ctx.getImageData(0, 0, w, h);
+  const d = id.data;
+  for (let i = 0; i < d.length; i += 4) {
+    let r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255;
+    // 輕微暖蜜桃／象牙白棚拍色調，不洗掉高光
+    r = Math.min(1, r * 1.015);
+    g = Math.min(1, g * 0.992);
+    b = Math.min(1, b * 0.968);
+    d[i] = Math.round(r * 255); d[i + 1] = Math.round(g * 255); d[i + 2] = Math.round(b * 255);
+  }
+  ctx.putImageData(id, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.needsUpdate = true;
+  return tex;
 }
 
 export function createMeridian3DViewer(opts) {
@@ -209,10 +282,21 @@ export function createMeridian3DViewer(opts) {
     renderOnce();
   }
 
-  function applyV13Materials(root) {
+  function applyV15Materials(root) {
     coverupMeshes = [];
     hairMeshes = [];
     bodyMeshes = [];
+    const skinRoughMap = createMicroSkinNoiseCanvas();
+    let enhancedSkinMap = null;
+
+    // 先從身體貼圖產生暖色調版本，確保嘴唇（與身體共用皮膚貼圖）也套用同一張
+    root.traverse((o) => {
+      if (!o.isMesh || !o.material || enhancedSkinMap) return;
+      const m = o.material;
+      if (/^human\.body$/.test((m.name || '').toLowerCase()) && m.map && m.map.image) {
+        try { enhancedSkinMap = createSubtleSkinTintCanvas(m.map.image); } catch (e) { enhancedSkinMap = null; }
+      }
+    });
 
     root.traverse((o) => {
       if (!o.isMesh) return;
@@ -236,100 +320,128 @@ export function createMeridian3DViewer(opts) {
         o.renderOrder = /skirt/.test(nl) ? 3 : 2;
         coverupMeshes.push(o);
       } else if (/human\.(body|ears|fingernails|toenails)$/.test(nl)) {
+        const isNail = /nail/.test(nl);
         o.material = new THREE.MeshPhysicalMaterial({
           name: m.name,
-          map: m.map,
-          color: 0xffffff,
-          roughness: /nail/.test(nl) ? 0.36 : 0.72,
+          map: enhancedSkinMap || m.map,
+          color: isNail ? 0xffffff : 0xfff8f3,
+          roughness: isNail ? 0.30 : 1.0,
+          roughnessMap: isNail ? null : skinRoughMap,
           metalness: 0.0,
-          sheen: /nail/.test(nl) ? 0.0 : 0.22,
-          sheenColor: new THREE.Color(0xffdfd2),
-          sheenRoughness: 0.72,
+          envMapIntensity: isNail ? 0.65 : 0.34,
+          sheen: isNail ? 0.0 : 0.38,
+          sheenColor: new THREE.Color(0xffc0aa),
+          sheenRoughness: 0.66,
+          clearcoat: isNail ? 0.50 : 0.05,
+          clearcoatRoughness: isNail ? 0.20 : 0.54,
         });
         if (/human\.body$/.test(nl)) bodyMeshes.push(o);
       } else if (/lips/.test(nl)) {
+        // 自然唇：柔霧玫瑰裸粉，低反光
         o.material = new THREE.MeshPhysicalMaterial({
           name: m.name,
-          map: m.map,
-          color: 0xffffff,
-          roughness: 0.88,
+          map: enhancedSkinMap || m.map,
+          color: 0xfff8f4,
+          roughness: 0.72,
           metalness: 0.0,
-          clearcoat: 0.0,
-          envMapIntensity: 0.05,
-          sheen: 0.10,
-          sheenColor: new THREE.Color(0xe8b4ac),
-          sheenRoughness: 0.88,
+          roughnessMap: skinRoughMap,
+          clearcoat: 0.09,
+          clearcoatRoughness: 0.44,
+          envMapIntensity: 0.28,
+          sheen: 0.32,
+          sheenColor: new THREE.Color(0xf2b4ae),
+          sheenRoughness: 0.62,
         });
       } else if (/bikini_gold/.test(nl)) {
         o.material = new THREE.MeshStandardMaterial({
           name: m.name,
-          color: new THREE.Color(0xe0bd70),
-          roughness: 0.22,
+          color: new THREE.Color(0xe0be7a),
           metalness: 0.90,
+          roughness: 0.22,
+          envMapIntensity: 1.0,
         });
       } else if (/bikini/.test(nl)) {
-        o.material = new THREE.MeshStandardMaterial({
-          name: m.name,
-          map: m.map,
-          normalMap: m.normalMap,
-          normalScale: new THREE.Vector2(0.55, 0.55),
-          color: 0xffffff,
-          roughness: 0.82,
-          metalness: 0.0,
-          side: THREE.DoubleSide,
-        });
-      } else if (/hazel_hair/.test(nl)) {
-        if (m.map) {
-          m.map.wrapS = THREE.ClampToEdgeWrapping;
-          m.map.wrapT = THREE.ClampToEdgeWrapping;
-          m.map.needsUpdate = true;
-        }
         o.material = new THREE.MeshPhysicalMaterial({
           name: m.name,
           map: m.map,
           normalMap: m.normalMap,
-          normalScale: new THREE.Vector2(0.26, 0.26),
-          roughnessMap: m.roughnessMap || null,
-          color: 0xffffff,
-          transparent: false,
-          opacity: 1.0,
-          alphaTest: 0.26,
-          depthWrite: true,
-          roughness: m.roughnessMap ? 1.0 : 0.52,
+          normalScale: new THREE.Vector2(0.32, 0.32),
+          color: 0xf5f0ed,
+          roughness: 0.86,
           metalness: 0.0,
-          specularIntensity: 0.26,
-          sheen: 0.17,
-          sheenColor: new THREE.Color(0x755945),
-          sheenRoughness: 0.65,
+          sheen: 0.26,
+          sheenColor: new THREE.Color(0xffffff),
+          sheenRoughness: 0.80,
+          envMapIntensity: 0.28,
           side: THREE.DoubleSide,
         });
-        o.renderOrder = 4;
+      } else if (/updo_hairpin|hairpin_wood/.test(nl)) {
+        o.material = new THREE.MeshPhysicalMaterial({
+          name: m.name,
+          map: m.map,
+          color: 0xffffff,
+          roughness: 0.34,
+          metalness: 0.0,
+          clearcoat: 0.42,
+          clearcoatRoughness: 0.24,
+          envMapIntensity: 0.80,
+        });
+        hairMeshes.push(o);
+      } else if (/updo_twist/.test(nl)) {
+        o.material = new THREE.MeshPhysicalMaterial({
+          name: m.name,
+          map: m.map,
+          normalMap: m.normalMap,
+          normalScale: new THREE.Vector2(0.40, 0.40),
+          color: 0xffffff,
+          roughness: 0.72,
+          metalness: 0.0,
+          sheen: 0.22,
+          sheenColor: new THREE.Color(0x7c5840),
+          sheenRoughness: 0.72,
+          envMapIntensity: 0.32,
+          side: THREE.DoubleSide,
+        });
+        hairMeshes.push(o);
+      } else if (/updo_|hazel_hair/.test(nl)) {
+        o.material = new THREE.MeshPhysicalMaterial({
+          name: m.name,
+          map: m.map,
+          normalMap: m.normalMap,
+          normalScale: new THREE.Vector2(0.38, 0.38),
+          color: 0xffffff,
+          roughness: 0.70,
+          metalness: 0.0,
+          alphaTest: 0.16,
+          side: THREE.DoubleSide,
+          sheen: 0.22,
+          sheenColor: new THREE.Color(0x7c5840),
+          sheenRoughness: 0.72,
+          envMapIntensity: 0.36,
+        });
+        o.renderOrder = 3;
         hairMeshes.push(o);
       } else if (/inner_scalp/.test(nl)) {
         o.material = new THREE.MeshStandardMaterial({
           name: m.name,
-          map: m.map,
-          color: 0xffffff,
-          roughness: 0.92,
+          map: m.map || null,
+          color: m.map ? 0xd8c8be : 0x261a14,
+          roughness: 0.94,
           metalness: 0.0,
-          side: THREE.FrontSide,
+          envMapIntensity: 0.15,
+          side: THREE.DoubleSide,
         });
-        o.renderOrder = 2;
+        o.renderOrder = 1;
         hairMeshes.push(o);
       } else if (/hair_parting/.test(nl)) {
-        if (m.map) {
-          m.map.wrapS = THREE.ClampToEdgeWrapping;
-          m.map.wrapT = THREE.ClampToEdgeWrapping;
-          m.map.needsUpdate = true;
-        }
         o.material = new THREE.MeshStandardMaterial({
           name: m.name,
           map: m.map,
           color: 0xffffff,
           transparent: true,
           depthWrite: false,
-          opacity: 0.72,
-          roughness: 0.90,
+          opacity: 0.65,
+          roughness: 0.85,
           metalness: 0.0,
           side: THREE.DoubleSide,
         });
@@ -339,13 +451,14 @@ export function createMeridian3DViewer(opts) {
         o.material = new THREE.MeshStandardMaterial({
           name: m.name,
           map: m.map,
-          color: 0xffffff,
+          color: 0xf2e8e2,
           transparent: true,
           opacity: 0.96,
           depthWrite: false,
           side: THREE.DoubleSide,
-          roughness: 0.78,
+          roughness: 0.72,
           metalness: 0.0,
+          envMapIntensity: 0.30,
         });
         o.renderOrder = 1;
       } else if (/high-poly|eye/.test(nl)) {
@@ -353,10 +466,11 @@ export function createMeridian3DViewer(opts) {
           name: m.name,
           map: m.map,
           color: 0xffffff,
-          roughness: 0.04,
+          roughness: 0.03,
           metalness: 0.0,
-          clearcoat: 0.65,
-          clearcoatRoughness: 0.03,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.02,
+          envMapIntensity: 1.35,
         });
       }
     });
@@ -772,25 +886,25 @@ export function createMeridian3DViewer(opts) {
 
       renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.04;
+      renderer.toneMappingExposure = 0.84;
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
       scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x161b23);
+      scene.background = new THREE.Color(0x28292c);
 
-      // v13 柔和棚拍燈光（完全對齊 preview-bikini-v13.html 比例）
-      scene.add(new THREE.AmbientLight(0xf4f6fb, 0.50));
-      scene.add(new THREE.HemisphereLight(0xffffff, 0x8d97a6, 0.52));
+      // v15 暖色棚拍燈光（方案 A，對齊核准的盤髮渲染）
+      scene.environment = createStudioSoftboxEnv(renderer);
+      scene.add(new THREE.HemisphereLight(0xfff1e4, 0x3b3532, 0.36));
       const lightTarget = new THREE.Object3D();
-      lightTarget.position.set(0, 0.92, 0);
+      lightTarget.position.set(0, 1.18, 0);
       scene.add(lightTarget);
       for (const [col, inten, pos] of [
-        [0xfffaf2, 1.38, [1.6, 2.5, -2.8]],
-        [0xeef3ff, 0.72, [-2.2, 1.4, -2.1]],
-        [0xfff7ec, 0.96, [-0.6, 2.2, 2.8]],
-        [0xf0f4fa, 0.62, [1.4, 1.2, 2.6]],
-        [0xffffff, 0.34, [0.0, 4.0, -0.5]],
+        [0xffeedd, 1.42, [1.75, 2.25, -2.55]],
+        [0xd9e6ff, 0.38, [-2.5, 1.4, -1.8]],
+        [0xffeede, 1.18, [1.55, 2.35, 2.45]],
+        [0xe4ecff, 0.64, [-2.1, 2.1, 2.15]],
+        [0xffdfd0, 0.22, [0.0, 0.25, -2.6]],
       ]) {
         const l = new THREE.DirectionalLight(col, inten);
         l.position.set(...pos);
@@ -844,7 +958,7 @@ export function createMeridian3DViewer(opts) {
       if (disposed) return;
       model = gltf.scene;
       scene.add(model);
-      applyV13Materials(model);
+      applyV15Materials(model);
       applyCoverupOpacity(coverupOpacity);
       setHairVisible(hairVisible);
       buildMarkers();
