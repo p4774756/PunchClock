@@ -169,19 +169,6 @@ body.download-page {
   color: #000;
 }
 
-.download-btn-win {
-  border-color: var(--bbs-green);
-  color: var(--bbs-green);
-  background: #000;
-}
-
-.download-btn-win:hover,
-.download-btn-win:focus-visible {
-  background: var(--bbs-green);
-  border-color: var(--bbs-green);
-  color: #000;
-}
-
 /* ── 下載內容 ── */
 .download-card .download-body,
 .download-body {
@@ -196,7 +183,6 @@ body.download-page {
 }
 
 .download-body a,
-.download-alt a,
 .download-foot a {
   color: var(--bbs-cyan);
   font-weight: 700;
@@ -250,9 +236,7 @@ code.download-cmd::before {
 
 .download-version,
 .download-size,
-.download-body > .download-win-note,
-.download-body > .download-core-note,
-.download-body > .download-alt {
+.download-body > .download-core-note {
   color: var(--bbs-dim);
 }
 
