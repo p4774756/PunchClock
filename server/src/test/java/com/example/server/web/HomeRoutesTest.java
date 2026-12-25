@@ -123,7 +123,7 @@ public class HomeRoutesTest {
         assertTrue(sw.headers().firstValue("content-type").orElse("").contains("javascript"));
         assertFalse(sw.body().contains("{{"));
         assertTrue(sw.body().contains("/meridian-data/acupoints.json"));
-        assertTrue("快取升版", sw.body().contains("meridian-v44-"));
+        assertTrue("快取升版", sw.body().contains("meridian-v45-"));
 
         for (String icon : new String[] {"/meridian-icon-192.png", "/meridian-icon-512.png",
                 "/meridian-icon-maskable-512.png", "/meridian-apple-touch-icon.png"}) {
@@ -159,19 +159,19 @@ public class HomeRoutesTest {
             assertTrue(cun.body().length > 3000 && cun.body().length <= 80 * 1024);
         }
 
-        // 公開 3D 經絡模型（v13）與 165/165 穴位座標
+        // 公開 3D 經絡模型（v14）與 165/165 穴位座標
         assertTrue("2D／3D 切換鈕", html.contains("data-mer-3d-toggle"));
         assertTrue("3D 檢視區", html.contains("data-mer-3d-view"));
         HttpResponse<String> coords3d = get("/meridian-data/acupoints-3d.json");
         assertEquals(200, coords3d.statusCode());
         assertTrue(coords3d.body().contains("\"pointCount\":165"));
         assertTrue(coords3d.body().contains("\"code\":\"SI12\""));
-        HttpResponse<byte[]> glb = http.send(HttpRequest.newBuilder(URI.create(base + "/meridian-data/model/meridian-white-bikini-v13.glb"))
+        HttpResponse<byte[]> glb = http.send(HttpRequest.newBuilder(URI.create(base + "/meridian-data/model/meridian-white-bikini-v14.glb"))
                 .GET().timeout(Duration.ofSeconds(5)).build(), HttpResponse.BodyHandlers.ofByteArray());
         assertEquals(200, glb.statusCode());
         assertTrue(glb.headers().firstValue("content-type").orElse("").contains("model/gltf-binary"));
         assertTrue(glb.body().length > 3_000_000);
-        HttpResponse<byte[]> tex = http.send(HttpRequest.newBuilder(URI.create(base + "/meridian-data/model/meridian-white-bikini-v13/t04.webp"))
+        HttpResponse<byte[]> tex = http.send(HttpRequest.newBuilder(URI.create(base + "/meridian-data/model/meridian-white-bikini-v14/t04.webp"))
                 .GET().timeout(Duration.ofSeconds(5)).build(), HttpResponse.BodyHandlers.ofByteArray());
         assertEquals(200, tex.statusCode());
         assertTrue(tex.headers().firstValue("content-type").orElse("").contains("image/webp"));

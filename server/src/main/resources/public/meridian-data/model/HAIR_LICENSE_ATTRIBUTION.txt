@@ -38,3 +38,5 @@ Other candidates previously evaluated (hair-candidates-v6.png / hair-candidates-
 - License: Creative Commons Attribution (CC-BY)
 - Source: http://www.makehumancommunity.org/node/2816
 - Modifications (v13 on locked v12): Completely removed Human.hair_wisps (baby_wisps_v12.png), baked subtle warm forehead hairline ambient occlusion directly onto skin_v13.png, tapered blunt rear edge of side front curtains diagonally along shoulder slope on both ±X sides, softened front card overlap & specular/normalScale (0.26 / 0.26 / sheen 0.17).
+
+v14: Built on approved v14B balanced oval jaw/cheek contour (0.000mm change to eyes/nose/lips/smile vs v11/v13) with smooth displacement-smoothed inward hair-to-face curtain refit (6.8mm ear-zone clearance, zero ear poke-through) and surgical smoothing/tucking of the viewer-right outer shoulder hair-strand kink (cid 3, 20, 21; zero z=1.400 BVH cliff step).
