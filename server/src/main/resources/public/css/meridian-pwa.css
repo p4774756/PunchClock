@@ -49,7 +49,7 @@ button { font: inherit; }
   background: var(--m-panel);
 }
 
-.mer-shell[data-mode="list"] .mer-pager, .mer-shell[data-mode="rules"] .mer-pager, .mer-shell[data-mode="nerves"] .mer-pager, .mer-shell[data-mode="3d"] .mer-pager { display: none; }
+.mer-shell[data-mode="list"] .mer-pager, .mer-shell[data-mode="rules"] .mer-pager, .mer-shell[data-mode="3d"] .mer-pager { display: none; }
 
 /* ── 標題列：藍底黃字（常駐） ── */
 .mer-top {
@@ -108,7 +108,7 @@ button { font: inherit; }
 }
 
 .mer-main > .mer-mode { flex: none; margin: 0.45rem 0.6rem 0.35rem; }
-.mer-mode { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 0.45rem; border: 1px solid var(--m-line); }
+.mer-mode { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 0.45rem; border: 1px solid var(--m-line); }
 .mer-mode-btn { min-height: 38px; border: 0; background: #000; color: var(--m-fg); cursor: pointer; }
 .mer-mode-btn + .mer-mode-btn { border-left: 1px solid var(--m-line); }
 .mer-mode-btn.is-on { background: var(--m-yellow); color: #000; font-weight: 700; }
@@ -460,79 +460,15 @@ button { font: inherit; }
   /* 搜尋框有焦點時，清單提示換成搜尋模式提示 */
   .mer-shell[data-mode="list"][data-search="on"] [data-mer-keys] { display: none; }
   .mer-shell[data-mode="list"][data-search="on"] [data-mer-keys-search] { display: inline; }
-  /* 詳情、經絡規則、神經也顯示各自的按鍵導覽（手機／窄螢幕仍隱藏） */
-  .mer-shell[data-mode="detail"] [data-mer-keys-detail],
+  /* 經絡規則、3D 也顯示各自的按鍵導覽（手機／窄螢幕仍隱藏） */
   .mer-shell[data-mode="rules"] [data-mer-keys-rules],
-  .mer-shell[data-mode="nerves"] [data-mer-keys-nerves],
   .mer-shell[data-mode="3d"] [data-mer-keys-3d] { display: inline; }
 }
 
-/* 神經速查分頁：沿用經絡規則頁的框線風格，手機 390px 三個分頁仍維持單排 */
 .mer-mode-btn { padding-left: 0.1rem; padding-right: 0.1rem; }
-.mer-n-intro { color: var(--m-fg); }
-.mer-n-group { margin: 0.7rem 0 0.4rem; color: var(--m-cyan); font-size: 1rem; letter-spacing: 0.08em; }
-.mer-n-group::before { content: "◆ "; color: var(--m-yellow); }
-.mer-n-card .mer-r-h small { color: var(--m-dim); font-size: 0.8rem; font-weight: 400; margin-left: 0.4rem; letter-spacing: 0; }
-.mer-n-dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.3rem 0.6rem; margin: 0.4rem 0 0; }
-.mer-n-dl dt { color: var(--m-green); white-space: nowrap; }
-.mer-n-dl dd { margin: 0; line-height: 1.55; }
-.mer-n-pts { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-.mer-n-pt { min-height: 34px; padding: 0.1rem 0.6rem; border: 1px solid var(--m-cyan); background: #000; color: var(--m-cyan); font: inherit; font-weight: 700; cursor: pointer; }
-.mer-n-pt:active { background: #102040; }
-.mer-n-pt:focus-visible { outline: 2px dashed var(--m-yellow); outline-offset: -2px; }
-@media (pointer: coarse) { .mer-n-pt { min-height: 44px; } }
 @media (max-width: 420px) { .mer-mode-btn { font-size: 0.95rem; } }
-/* 神經走向示意圖：預設收合，點「▶ 看走向圖」才載入人體圖並畫出發光神經線與對應穴位 */
-.mer-n-diag { margin-top: 0.55rem; }
-.mer-n-diag-toggle { border: 1px solid var(--m-yellow); background: #000; color: var(--m-yellow); padding: 0.15rem 0.6rem; }
-.mer-n-diag-toggle[aria-expanded="true"] { background: var(--m-yellow); color: #000; }
-@media (pointer: coarse) { .mer-n-diag-toggle { min-height: 40px; } }
-.mer-n-diag-box { margin-top: 0.45rem; }
-.mer-n-diag-box[hidden] { display: none; }
-.mer-n-fig {
-  position: relative; display: block; width: 100%; max-width: 420px; margin: 0 auto; overflow: hidden;
-  border: 1px solid var(--m-cyan); background: #23242a;
-}
-.mer-n-fig img { position: absolute; height: auto; max-width: none; display: block; }
-.mer-n-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.mer-n-nerve-glow { fill: none; stroke: #ffe14d; stroke-opacity: 0.75; stroke-linecap: round; stroke-linejoin: round; }
-.mer-n-nerve-bg { fill: none; stroke: #000; stroke-opacity: 0.55; stroke-linecap: round; stroke-linejoin: round; }
-.mer-n-nerve { fill: none; stroke: #fff27a; stroke-linecap: round; stroke-linejoin: round; }
-.mer-n-mark { cursor: pointer; }
-.mer-n-mark-hit { fill: transparent; }
-.mer-n-mark-ring { fill: #55ffff; fill-opacity: 0.18; stroke: #55ffff; stroke-opacity: 0.9; }
-.mer-n-mark-dot { fill: #55ffff; stroke: #001a1a; }
-.mer-n-mark:hover .mer-n-mark-dot, .mer-n-mark:focus .mer-n-mark-dot { fill: #fff; }
-.mer-n-mark:focus { outline: none; }
-.mer-n-mark:focus-visible .mer-n-mark-ring { stroke: #ffe000; }
-.mer-n-mark-label {
-  fill: #fff; stroke: #000; paint-order: stroke; stroke-linejoin: round; font-family: var(--m-font); font-weight: 700;
-  pointer-events: none;
-}
-.mer-n-mark-reflex .mer-n-mark-ring { fill: #ff9ad5; fill-opacity: 0.08; stroke: #ff9ad5; stroke-dasharray: 3 2; }
-.mer-n-mark-reflex .mer-n-mark-dot { fill: #1a0a14; stroke: #ff9ad5; }
-.mer-n-mark-reflex:hover .mer-n-mark-dot, .mer-n-mark-reflex:focus .mer-n-mark-dot { fill: #ff9ad5; }
-.mer-n-diag-cap { margin: 0.3rem auto 0; max-width: 420px; color: var(--m-dim); font-size: 0.8rem; }
-.mer-n-diag-keys, .mer-n-diag-miss { display: block; margin-top: 0.15rem; }
-.mer-n-diag-key { display: inline-flex; align-items: center; gap: 0.25rem; margin-right: 0.8rem; white-space: nowrap; }
-.mer-n-key-dot { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 50%; box-sizing: border-box; }
-.mer-n-key-direct { background: #55ffff; border: 1.5px solid #001a1a; box-shadow: 0 0 0 1.5px rgba(85,255,255,0.6); }
-.mer-n-key-reflex { background: #1a0a14; border: 2px solid #ff9ad5; }
-.mer-n-reflex-bg { fill: none; stroke: #000; stroke-opacity: 0.45; stroke-linecap: round; stroke-linejoin: round; }
-.mer-n-reflex-path { fill: none; stroke: #ff9ad5; stroke-opacity: 0.95; stroke-linecap: round; stroke-linejoin: round; }
-.mer-n-key-line { display: inline-block; width: 1.3rem; height: 0; }
-.mer-n-key-reflex-path { border-top: 2px dashed #ff9ad5; }
-.mer-n-views { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3rem; max-width: 420px; margin: 0 auto 0.35rem; }
-.mer-n-view-btn {
-  margin: 0; padding: 0.1rem 0.55rem; border: 1px solid var(--m-cyan); background: #000; color: var(--m-cyan);
-  font: inherit; font-size: 0.82rem; line-height: 1.5; white-space: nowrap; cursor: pointer;
-}
-.mer-n-view-btn[aria-selected="true"] { background: var(--m-cyan); color: #000; font-weight: 700; }
-.mer-n-view-btn:focus-visible { outline: 2px solid var(--m-yellow); outline-offset: 1px; }
-@media (pointer: coarse) { .mer-n-view-btn { min-height: 36px; } }
 
-
-/* ── 2D / 3D 切換與互動 3D 檢視 ── */
+/* ── 清單 / 3D 切換與互動 3D 檢視 ── */
 .mer-top-right {
   display: inline-flex;
   align-items: center;
@@ -550,12 +486,15 @@ button { font: inherit; }
   border: 0;
   background: transparent;
   color: var(--m-fg);
-  padding: 0.18rem 0.52rem;
-  min-height: 30px;
-  font-size: 0.85rem;
+  padding: 0.3rem 0.7rem;
+  min-height: 36px;
+  min-width: 3.2rem;
+  font-size: 0.9rem;
   font-weight: 700;
   cursor: pointer;
   line-height: 1.1;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 .mer-dim-btn + .mer-dim-btn {

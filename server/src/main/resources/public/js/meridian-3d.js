@@ -761,7 +761,7 @@ export function createMeridian3DViewer(opts) {
     if (loadingPromise) return loadingPromise;
     loadingPromise = (async () => {
       if (!detectWebGL()) {
-        throw new Error('此裝置或瀏覽器目前不支援 WebGL 3D 顯示，請改用 2D 人體圖檢視。');
+        throw new Error('此裝置或瀏覽器目前不支援 WebGL 3D 顯示，請改用清單查詢穴位。');
       }
 
       const canvas = document.createElement('canvas');
