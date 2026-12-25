@@ -622,9 +622,17 @@ button { font: inherit; }
   white-space: nowrap;
 }
 
-.mer-3d-chip:hover {
+@media (hover: hover) {
+  .mer-3d-chip:hover {
+    border-color: var(--m-cyan);
+    color: var(--m-white);
+  }
+}
+
+.mer-3d-chip:active:not(:disabled) {
   border-color: var(--m-cyan);
-  color: var(--m-white);
+  background: #1a2433;
+  color: var(--m-yellow);
 }
 
 .mer-3d-chip.is-on {

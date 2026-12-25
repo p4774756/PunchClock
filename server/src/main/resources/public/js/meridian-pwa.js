@@ -1607,17 +1607,45 @@ function mount(doc, win) {
     try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; }
   }
 
+  function get3dRegion(val) {
+    if (!state.data || typeof val !== 'string' || !val.startsWith('region:')) return null;
+    const id = val.slice('region:'.length);
+    return (state.data.regions || []).find((r) => r.id === id) || null;
+  }
+
+  function apply3dFilter(val, opts) {
+    if (!viewer3d || !viewer3d.isReady()) return;
+    const reg = get3dRegion(val);
+    if (reg) viewer3d.setRegion(reg.id, reg.codes, opts);
+    else viewer3d.setMeridian(val || 'all');
+  }
+
   function populate3dMeridians() {
     if (!merSel3d || !state.data || merSel3d.options.length > 0) return;
     const allOpt = doc.createElement('option');
     allOpt.value = 'all';
     allOpt.textContent = '全部經絡（' + (state.data.points ? state.data.points.length : 165) + ' 穴）';
     merSel3d.appendChild(allOpt);
+    const merGroup = doc.createElement('optgroup');
+    merGroup.label = '依經絡';
     for (const m of state.data.meridians || []) {
       const o = doc.createElement('option');
       o.value = m.id;
       o.textContent = m.full || m.name;
-      merSel3d.appendChild(o);
+      merGroup.appendChild(o);
+    }
+    merSel3d.appendChild(merGroup);
+    if ((state.data.regions || []).length) {
+      const regGroup = doc.createElement('optgroup');
+      regGroup.label = '依部位';
+      for (const r of state.data.regions) {
+        const o = doc.createElement('option');
+        o.value = 'region:' + r.id;
+        const n = new Set((r.codes || []).filter((c) => state.byCode.has(c))).size;
+        o.textContent = r.name + '（' + n + ' 穴）';
+        regGroup.appendChild(o);
+      }
+      merSel3d.appendChild(regGroup);
     }
   }
 
@@ -1657,10 +1685,13 @@ function mount(doc, win) {
     if (!state.data || !active3dCode) return;
     const p = state.byCode.get(active3dCode);
     if (!p) return;
+    const activeReg = get3dRegion(merSel3d && merSel3d.value);
     const mer = (state.data.meridians || []).find((m) => m.id === p.meridianId);
-    const list = (mer && mer.codes && mer.codes.length)
-      ? mer.codes
-      : (state.data.points || []).map((x) => x.code);
+    const list = activeReg
+      ? [...new Set((activeReg.codes || []).filter((c) => state.byCode.has(c)))]
+      : (mer && mer.codes && mer.codes.length)
+        ? mer.codes
+        : (state.data.points || []).map((x) => x.code);
     const idx = list.indexOf(p.code);
     if (idx === -1 || list.length < 2) return;
     const nextCode = list[(idx + dir + list.length) % list.length];
@@ -1683,7 +1714,7 @@ function mount(doc, win) {
           if (loading3d) loading3d.hidden = true;
           if (err3d) err3d.hidden = true;
           if (opSlider3d) viewer3d.setCoverupOpacity(Number(opSlider3d.value) / 100);
-          if (merSel3d && merSel3d.value) viewer3d.setMeridian(merSel3d.value);
+          if (merSel3d && merSel3d.value) apply3dFilter(merSel3d.value);
           viewer3d.setHairVisible(hairOn3d);
           const wanted = parse3dCode(win.location.hash) || active3dCode;
           if (wanted && state.byCode.has(wanted)) {
@@ -1741,7 +1772,7 @@ function mount(doc, win) {
         viewer3d.setMeridian(state.byCode.get(wanted).meridianId || 'all');
         viewer3d.focusCode(wanted, { syncMeridian: false });
       } else {
-        viewer3d.setMeridian(merSel3d ? merSel3d.value : 'all');
+        apply3dFilter(merSel3d ? merSel3d.value : 'all');
       }
     } else {
       if (loading3d) loading3d.hidden = false;
@@ -2250,7 +2281,14 @@ function mount(doc, win) {
     if (viewer3d && viewer3d.isReady()) viewer3d.setHairVisible(hairOn3d);
   });
   if (merSel3d) merSel3d.addEventListener('change', () => {
-    if (viewer3d && viewer3d.isReady()) viewer3d.setMeridian(merSel3d.value);
+    const val = merSel3d.value;
+    const reg = get3dRegion(val);
+    if (reg && active3dCode && !(reg.codes || []).includes(active3dCode)) {
+      show3dCard(null);
+      if (viewer3d && viewer3d.isReady()) viewer3d.focusCode(null, { moveCamera: false });
+      win.history.replaceState(null, '', win.location.pathname + win.location.search + '#/3d');
+    }
+    apply3dFilter(val);
   });
   if (view3d) view3d.addEventListener('click', (e) => {
     const pBtn = e.target.closest('[data-mer-3d-preset]');
