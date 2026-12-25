@@ -1,15 +1,13 @@
 /* #1811 經絡穴位 PWA 的 Service Worker：第一次開啟後把頁面、程式、穴位資料與人體圖存起來，離線也能查。
- * 頁面與穴位資料走「先連網、失敗用快取」，其餘（帶版本的 CSS／JS、人體圖、圖示）走「先快取」。
+ * 頁面與穴位資料走「先連網、失敗用快取」，其餘（帶版本的 CSS／JS、同身寸照片、圖示）走「先快取」。
+ * 2D 平面照片詳情頁與神經分頁已移除，原本只有它們使用的人體圖不再預先快取。
  * 3D 模型與貼圖採按需快取，不放進安裝時預載清單，避免拖慢初次開啟。
  * 帶版本號的 3D 模型與貼圖另存獨立的 MODEL_CACHE（跟著模型版本走），前端改版升 CACHE 時不會被清掉；
  * 只有換模型版本（例如 v14 → v15）才會刪除舊的模型快取。 */
 const VERSION = '{{SERVER_ASSET_QUERY}}';
-const CACHE = 'meridian-v50-' + VERSION;
+const CACHE = 'meridian-v51-' + VERSION;
 const MODEL_CACHE = 'meridian-model-v14';
 const JS_BASE = '{{SERVER_JS_BASE}}';
-const FIGURES = ['front', 'back', 'side', 'head-front', 'head-side', 'hand-palm', 'hand-back',
-  'foot-inner', 'foot-top', 'foot-outer', 'foot-sole', 'low-back', 'head-back', 'elbow-front', 'elbow-back',
-  'chest-front', 'abdomen-front', 'upper-back', 'shoulder-side', 'knee-front', 'knee-medial', 'knee-back'];
 const CUN_PHOTOS = ['thumb', 'middle', 'two', 'three', 'index2', 'four'];
 const PRECACHE = [
   '/meridian',
@@ -19,8 +17,7 @@ const PRECACHE = [
   '/meridian.webmanifest',
   '/meridian-icon-192.png',
   '/meridian-icon-512.png'
-].concat(FIGURES.map((f) => '/meridian-data/figure-' + f + '.jpg'),
-  CUN_PHOTOS.map((k) => '/meridian-data/cun-' + k + '.webp'));
+].concat(CUN_PHOTOS.map((k) => '/meridian-data/cun-' + k + '.webp'));
 
 /** 帶版本號的 3D 模型本體與它的外部貼圖（不含授權說明文字與穴位座標 JSON）。 */
 function isModelAsset(pathname) {

@@ -24,7 +24,7 @@
       <strong class="mer-title">經絡穴位</strong>
       <div class="mer-top-right">
         <div class="mer-dim-switch" role="group" aria-label="檢視模式">
-          <button type="button" class="mer-dim-btn is-on" data-mer-2d-toggle aria-pressed="true">2D</button>
+          <button type="button" class="mer-dim-btn is-on" data-mer-list-toggle aria-pressed="true">清單</button>
           <button type="button" class="mer-dim-btn" data-mer-3d-toggle aria-pressed="false">3D</button>
         </div>
         <span class="mer-count" data-mer-count aria-live="polite"></span>
@@ -35,7 +35,6 @@
       <div class="mer-mode" role="tablist" aria-label="篩選方式">
         <button type="button" role="tab" class="mer-mode-btn is-on" data-mer-mode="points" aria-selected="true">穴位</button>
         <button type="button" role="tab" class="mer-mode-btn" data-mer-rules-open aria-selected="false" title="十二經絡的名稱規則、表裡配對、走向口訣與手指量寸法">經絡規則</button>
-        <button type="button" role="tab" class="mer-mode-btn" data-mer-nerves-open aria-selected="false" title="常見神經的走向、常見狀況與對應穴位速查">神經</button>
       </div>
       <section class="mer-list-view" data-mer-list-view>
         <div class="mer-tools">
@@ -55,44 +54,6 @@
           <p class="mer-meridian-summary" data-mer-meridian-summary hidden><span class="mer-meridian-summary-name" data-mer-summary-name></span><span class="mer-meridian-summary-text" data-mer-summary-text></span></p>
           <ul class="mer-list" data-mer-list aria-label="穴位清單"></ul>
           <p class="mer-empty" data-mer-empty hidden>找不到符合的穴位，換個關鍵字試試。</p>
-        </div>
-      </section>
-
-      <section class="mer-detail-view" data-mer-detail-view hidden>
-        <div class="mer-detail-bar">
-          <div class="mer-bar-back">
-            <button type="button" class="mer-back" data-mer-back>◀ 回清單</button>
-          </div>
-          <div class="mer-jump-group">
-            <button type="button" class="mer-jump-step" data-mer-jump-prev aria-label="上一條經絡">◀ 上一經</button>
-            <select class="mer-jump" data-mer-jump aria-label="切換經絡或部位" title="切換經絡或部位"></select>
-            <button type="button" class="mer-jump-step" data-mer-jump-next aria-label="下一條經絡">下一經 ▶</button>
-          </div>
-          <span class="mer-pos" data-mer-pos></span>
-        </div>
-        <div class="mer-d-body">
-          <article class="mer-d-info">
-            <h1 class="mer-d-title"><span class="mer-d-name" data-d="name"></span><span class="mer-d-code" data-d="code"></span></h1>
-            <p class="mer-d-sub"><span class="mer-zhuyin" data-d="zhuyin"></span><span class="mer-d-mer" data-d="meridian"></span><span class="mer-dir-tag" data-d="direction" hidden></span><span class="mer-tag" data-d="handout"></span></p>
-            <dl class="mer-d-list"><dt>定位</dt><dd data-d="loc"></dd><dt>主治</dt><dd data-d="fx"></dd><dt data-d="anatLabel" hidden><button type="button" class="mer-anat-toggle" data-mer-anat-toggle aria-expanded="false" aria-controls="mer-anatomy" title="看中式定位找不到時，點開解剖說明"><span aria-hidden="true" data-mer-anat-caret>▶</span> 解剖</button></dt><dd data-d="anatomy" id="mer-anatomy" hidden></dd></dl>
-          </article>
-          <div class="mer-fig-col">
-            <div class="mer-fig-bar">
-              <div class="mer-views" data-mer-views role="tablist" aria-label="人體圖"></div>
-              <button type="button" class="mer-route-btn is-on" data-mer-route aria-pressed="true" title="開關沿經絡流動的光點（經絡線與穴位點一律顯示）">經絡流光 開</button>
-              <button type="button" class="mer-route-btn mer-3d-jump-btn" data-mer-3d-focus-current title="在 3D 人體模型定位此穴">3D 定位</button>
-            </div>
-            <div class="mer-stage" data-mer-stage>
-              <div class="mer-fig" data-mer-fig>
-                <img data-mer-img alt="" decoding="async" draggable="false">
-                <svg class="mer-svg" data-mer-svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="經絡路線與穴位位置"></svg>
-              </div>
-            </div>
-          </div>
-          <section class="mer-sib">
-            <h2 class="mer-sib-title" data-mer-sib-title></h2>
-            <div class="mer-sib-list" data-mer-sib-list></div>
-          </section>
         </div>
       </section>
 
@@ -266,12 +227,6 @@
           <p class="mer-r-note">僅供學習參考，身體不適請就醫</p>
         </div>
       </section>
-      <section class="mer-nerves-view mer-rules-view" data-mer-nerves-view hidden>
-        <div class="mer-r-scroll" data-n-scroll>
-          <div data-mer-nerves-body></div>
-          <p class="mer-r-note">僅供學習參考，身體不適請就醫</p>
-        </div>
-      </section>
 
       <section class="mer-3d-view" data-mer-3d-view hidden aria-label="3D 經絡穴位互動模型">
         <div class="mer-3d-bar">
@@ -294,7 +249,7 @@
           </div>
           <div class="mer-3d-overlay is-error" data-mer-3d-error hidden>
             <p data-mer-3d-error-msg>無法載入 3D 檢視。</p>
-            <button type="button" class="mer-3d-chip is-on" data-mer-3d-back2d>改回 2D 人體圖</button>
+            <button type="button" class="mer-3d-chip is-on" data-mer-3d-back-list>◀ 回清單</button>
           </div>
           <aside class="mer-3d-card" data-mer-3d-card hidden aria-live="polite">
             <div class="mer-3d-card-head">
@@ -307,6 +262,7 @@
             <p class="mer-3d-card-sub">
               <span class="mer-zhuyin" data-mer-3d-c="zhuyin"></span>
               <span class="mer-d-mer" data-mer-3d-c="meridian"></span>
+              <span class="mer-dir-tag" data-mer-3d-c="direction" hidden></span>
               <span class="mer-tag" data-mer-3d-c="handout"></span>
             </p>
             <dl class="mer-3d-card-dl">
@@ -317,7 +273,7 @@
             <div class="mer-3d-card-actions">
               <button type="button" class="mer-3d-chip" data-mer-3d-prev>◀ 上一穴</button>
               <button type="button" class="mer-3d-chip" data-mer-3d-next>下一穴 ▶</button>
-              <button type="button" class="mer-3d-chip is-on" data-mer-3d-open2d>看 2D 詳情</button>
+              <button type="button" class="mer-3d-chip" data-mer-3d-back-list>◀ 回清單</button>
             </div>
           </aside>
         </div>
@@ -337,20 +293,13 @@
       </section>
     </main>
 
-    <nav class="mer-pager" data-mer-pager aria-label="上一個／下一個">
-      <button type="button" class="mer-page-btn" data-mer-prev>◀ 上一個</button>
-      <button type="button" class="mer-page-btn" data-mer-next>下一個 ▶</button>
-    </nav>
-
     <footer class="mer-foot">
       <span class="mer-offline" data-mer-offline></span>
       <button type="button" class="mer-install" data-mer-install hidden>[加到主畫面]</button>
-      <span class="mer-keys" data-mer-keys aria-hidden="true"><b>[↑↓]</b> 選穴 <b>[→/Enter]</b> 檢視 <b>[1-3]</b> 分頁 <b>[[/]]</b> 分類 <b>[M]</b> 依經絡／部位 <b>[/]</b> 搜尋 <b>[←]</b> 回首頁</span>
+      <span class="mer-keys" data-mer-keys aria-hidden="true"><b>[↑↓]</b> 選穴 <b>[→/Enter]</b> 檢視 <b>[1-2]</b> 分頁 <b>[[/]]</b> 分類 <b>[M]</b> 依經絡／部位 <b>[/]</b> 搜尋 <b>[←]</b> 回首頁</span>
       <span class="mer-keys" data-mer-keys-search aria-hidden="true"><b>[Enter / Esc]</b> 離開搜尋</span>
-      <span class="mer-keys" data-mer-keys-detail aria-hidden="true"><b>[← / →]</b> 上／下一個穴位 <b>[[ / ]]</b> 上一經／下一經 <b>[V]</b> 切換視角 <b>[F]</b> 經絡流光 <b>[Esc]</b> 回清單</span>
-      <span class="mer-keys" data-mer-keys-nerves aria-hidden="true"><b>[↑↓ / PgUp PgDn]</b> 捲動 <b>[Home / End]</b> 最上／最下 <b>[1-3]</b> 分頁 <b>[← / Esc]</b> 回首頁</span>
-      <span class="mer-keys" data-mer-keys-rules aria-hidden="true"><b>[↑↓ / PgUp PgDn]</b> 捲動 <b>[Home / End]</b> 最上／最下 <b>[1-3]</b> 分頁 <b>[← / Esc]</b> 回首頁</span>
-      <span class="mer-keys" data-mer-keys-3d aria-hidden="true"><b>[拖曳]</b> 旋轉 <b>[滾輪／雙指]</b> 縮放 <b>[Shift+拖曳]</b> 平移 <b>[點選]</b> 穴位 <b>[Esc]</b> 回 2D</span>
+      <span class="mer-keys" data-mer-keys-rules aria-hidden="true"><b>[↑↓ / PgUp PgDn]</b> 捲動 <b>[Home / End]</b> 最上／最下 <b>[1-2]</b> 分頁 <b>[← / Esc]</b> 回首頁</span>
+      <span class="mer-keys" data-mer-keys-3d aria-hidden="true"><b>[拖曳]</b> 旋轉 <b>[滾輪／雙指]</b> 縮放 <b>[Shift+拖曳]</b> 平移 <b>[點選]</b> 穴位 <b>[← / →]</b> 上一穴／下一穴 <b>[Esc]</b> 回清單</span>
       <span class="mer-note">僅供學習參考，身體不適請就醫</span>
     </footer>
   </div>
