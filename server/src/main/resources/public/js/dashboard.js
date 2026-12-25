@@ -1214,9 +1214,9 @@ import { countPendingTasks } from './device-head-badge.js';
       }
     }
 
-    const CONSOLE_ZONES = ['devices', 'about', 'gallery', 'private-gallery', 'accounts'];
+    const CONSOLE_ZONES = ['devices', 'about', 'gallery', 'accounts'];
     /** #1926 一般帳號只看得到「裝置」。 */
-    const ADMIN_ONLY_ZONES = { about: true, gallery: true, 'private-gallery': true, accounts: true };
+    const ADMIN_ONLY_ZONES = { about: true, gallery: true, accounts: true };
     const DEFAULT_CONSOLE_TAB = 'devices';
     function isConsoleAuthenticated() {
       return document.body.classList.contains('is-authenticated')
@@ -1336,10 +1336,6 @@ import { countPendingTasks } from './device-head-badge.js';
       if ((next === 'about' || next === 'gallery') && window.PunchclockConsoleGallery
           && typeof window.PunchclockConsoleGallery.refresh === 'function') {
         window.PunchclockConsoleGallery.refresh();
-      }
-      if (next === 'private-gallery' && window.PunchclockConsolePrivateGallery
-          && typeof window.PunchclockConsolePrivateGallery.refresh === 'function') {
-        window.PunchclockConsolePrivateGallery.refresh();
       }
       if (next === 'accounts' && window.PunchclockConsoleAccounts
           && typeof window.PunchclockConsoleAccounts.refresh === 'function') {
@@ -1527,7 +1523,7 @@ import { countPendingTasks } from './device-head-badge.js';
     bindClientContainerFold();
     bindDeviceRemoveButtons();
     bindClientActionButtons();
-    // #1964 BBS 鍵盤操控：↑↓ 選裝置、Enter/→ 展開收合、1–5 切分頁
+    // #1964 BBS 鍵盤操控：↑↓ 選裝置、Enter/→ 展開收合、1–4 切分頁
     wireConsoleKeys({
       isAuthenticated: isConsoleAuthenticated,
       currentTab: () => currentConsoleTab,

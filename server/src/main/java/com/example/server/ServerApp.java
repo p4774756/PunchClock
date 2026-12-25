@@ -323,14 +323,6 @@ public final class ServerApp {
                 new com.example.server.web.HomeAboutRoutes(authService, homeAboutStore);
         homeAboutRoutes.bindHttpSecurity(httpSecurity);
         homeAboutRoutes.register(app);
-        // admin 專用「私人圖庫」：獨立存在 illustrations/private-gallery，只從 /api/admin/private-gallery 讀取
-        com.example.server.web.PrivateGalleryRoutes privateGalleryRoutes =
-                new com.example.server.web.PrivateGalleryRoutes(authService,
-                        new com.example.server.store.PrivateGalleryStore(
-                                illustrationStore.directory().resolve(
-                                        com.example.server.store.PrivateGalleryStore.DIR_NAME)));
-        privateGalleryRoutes.bindHttpSecurity(httpSecurity);
-        privateGalleryRoutes.register(app);
         // #1926 帳號管理（只有 admin）
         com.example.server.web.AccountRoutes accountRoutes = new com.example.server.web.AccountRoutes(
                 authService, accountStore, httpSecurity, this::onAccountLockedOut);

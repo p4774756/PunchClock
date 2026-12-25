@@ -77,9 +77,9 @@ test('使用核准過的句子（遊戲吐槽風）', () => {
   ]);
 });
 
-test('主控台三個上傳區都有進度列與小語元素，平常隱藏', () => {
+test('主控台兩個上傳區都有進度列與小語元素，平常隱藏', () => {
   const html = readFileSync(join(publicDir, 'console.html'), 'utf8');
-  for (const key of ['gallery', 'private-gallery', 'home-photo']) {
+  for (const key of ['gallery', 'home-photo']) {
     assert.match(html, new RegExp('class="transfer-progress" data-' + key + '-progress-wrap hidden'));
     assert.match(html, new RegExp('class="transfer-caption" data-' + key + '-caption[^>]* hidden'));
   }

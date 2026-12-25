@@ -75,7 +75,7 @@ test('訪客兩個分頁都不能開：不開任何分頁，只標示登入提�
 });
 
 test('分頁順序為裝置、關於我、圖庫（#1623）', () => {
-  assert.deepEqual(globalThis.PunchclockDashTab.zones, ['devices', 'about', 'gallery', 'private-gallery', 'accounts']);
+  assert.deepEqual(globalThis.PunchclockDashTab.zones, ['devices', 'about', 'gallery', 'accounts']);
 });
 
 test('登入 next 預設為 /console，僅 auth 分頁 hash 才帶回', () => {
