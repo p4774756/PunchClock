@@ -808,8 +808,17 @@ button { font: inherit; }
   gap: 0.25rem;
 }
 
+.mer-3d-op-chips .mer-3d-chip {
+  min-height: 32px;
+  padding-top: 0.3rem;
+  padding-bottom: 0.3rem;
+}
+
+/* 預設按鈕與下方素材連結拉開距離，並用細分隔線區隔，避免手機誤按到連結 */
 .mer-3d-credit {
-  margin: 0;
+  margin: 0.3rem 0 0;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--m-line);
   font-size: 0.74rem;
   color: var(--m-dim);
   line-height: 1.3;
@@ -817,6 +826,10 @@ button { font: inherit; }
 
 .mer-3d-credit a {
   color: var(--m-cyan);
+}
+
+.mer-3d-credit-nowrap {
+  white-space: nowrap;
 }
 
 @media (max-width: 640px) {
