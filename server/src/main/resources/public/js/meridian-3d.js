@@ -14,6 +14,22 @@ const PRESETS = {
   head:  { yaw: 0.22,        pitch: 0.04,  dist: 0.68, target: [0, 1.53, -0.02] },
 };
 
+// 12 身體部位的預設 3D 取景（模型面向 -Z，+X 位於 camera -sin(yaw) 負方向故取負 yaw 轉向該側肢體）
+const REGION_PRESETS = {
+  'head-neck': { yaw: 0.22,            pitch: 0.04, dist: 0.88, target: [0, 1.51, -0.02] },
+  chest:       { yaw: 0,               pitch: 0.05, dist: 0.88, target: [0, 1.204, -0.02] },
+  abdomen:     { yaw: 0,               pitch: 0.04, dist: 0.88, target: [0, 1.009, -0.02] },
+  back:        { yaw: Math.PI,         pitch: 0.08, dist: 1.18, target: [0, 1.18, 0.04] },
+  waist:       { yaw: Math.PI,         pitch: 0.06, dist: 0.88, target: [0, 0.999, 0.04] },
+  buttock:     { yaw: Math.PI,         pitch: 0.04, dist: 0.90, target: [0, 0.857, 0.06] },
+  shoulder:    { yaw: -Math.PI * 0.56, pitch: 0.08, dist: 0.78, target: [0.14, 1.33, 0] },
+  elbow:       { yaw: -Math.PI * 0.36, pitch: 0.05, dist: 0.75, target: [0.21, 1.077, -0.02] },
+  wrist:       { yaw: -Math.PI * 0.38, pitch: 0.06, dist: 0.70, target: [0.25, 0.85, -0.02] },
+  hip:         { yaw: -Math.PI * 0.50, pitch: 0.04, dist: 0.92, target: [0.10, 0.845, -0.02] },
+  knee:        { yaw: 0.24,            pitch: 0.04, dist: 0.95, target: [0, 0.447, -0.02] },
+  ankle:       { yaw: 0.38,            pitch: 0.16, dist: 0.82, target: [0, 0.07, -0.02] },
+};
+
 const DEFAULT_MERIDIAN_COLOR = '#f5d061';
 const DOT_SURFACE_OFFSET = 0.0036;
 const LINE_SURFACE_OFFSET = 0.0052;
@@ -75,10 +91,13 @@ export function createMeridian3DViewer(opts) {
   let markers = []; // { code, meridianId, side, pos, normal, mesh, hitMesh }
   let markerGroup = null;
   let lineGroup = null;
+  let meridianLineCache = new Map();
+  let renderedLineMeridian = null;
   let selectRing = null;
   let hitMeshes = [];
 
   let activeMeridian = 'all';
+  let activeRegionCodes = null;
   let activeCode = null;
   let coverupOpacity = 1.0;
   let hairVisible = true;
@@ -346,6 +365,7 @@ export function createMeridian3DViewer(opts) {
   function buildMarkers() {
     if (!coordsData || !scene) return;
     if (markerGroup) scene.remove(markerGroup);
+    disposeLineCache();
     if (lineGroup) scene.remove(lineGroup);
     markerGroup = new THREE.Group();
     lineGroup = new THREE.Group();
@@ -426,12 +446,17 @@ export function createMeridian3DViewer(opts) {
     refreshHighlights();
   }
 
-  function clearLines() {
-    if (!lineGroup) return;
-    while (lineGroup.children.length) {
-      const ch = lineGroup.children.pop();
-      if (ch.geometry) ch.geometry.dispose();
-      if (ch.material) ch.material.dispose();
+  function disposeLineCache() {
+    for (const grp of meridianLineCache.values()) {
+      grp.traverse((ch) => {
+        if (ch.geometry) ch.geometry.dispose();
+        if (ch.material) ch.material.dispose();
+      });
+    }
+    meridianLineCache.clear();
+    renderedLineMeridian = null;
+    if (lineGroup) {
+      while (lineGroup.children.length) lineGroup.children.pop();
     }
   }
 
@@ -464,11 +489,23 @@ export function createMeridian3DViewer(opts) {
   }
 
   function rebuildMeridianLines(meridianId) {
-    clearLines();
-    if (!meridianId || meridianId === 'all' || meridianId === 'EX') return;
-    const paths = merPathMap.get(meridianId);
+    if (!lineGroup) return;
+    const key = (!meridianId || meridianId === 'all' || meridianId === 'EX') ? '' : meridianId;
+    if (key === renderedLineMeridian) return;
+    if (renderedLineMeridian && meridianLineCache.has(renderedLineMeridian)) {
+      meridianLineCache.get(renderedLineMeridian).visible = false;
+    }
+    renderedLineMeridian = key;
+    if (!key) return;
+    const cached = meridianLineCache.get(key);
+    if (cached) {
+      cached.visible = true;
+      return;
+    }
+    const paths = merPathMap.get(key);
     if (!paths || !paths.length) return;
-    const col = hexColor(merColorMap.get(meridianId));
+    const col = hexColor(merColorMap.get(key));
+    const grp = new THREE.Group();
 
     for (const path of paths) {
       // Determine bilateral vs midline segment sides
@@ -504,17 +541,22 @@ export function createMeridian3DViewer(opts) {
         });
         const tube = new THREE.Mesh(tubeGeo, tubeMat);
         tube.renderOrder = 9;
-        lineGroup.add(tube);
+        grp.add(tube);
       }
     }
+    lineGroup.add(grp);
+    meridianLineCache.set(key, grp);
   }
 
-  function refreshHighlights() {
+  function refreshHighlights(opts = {}) {
     let selMarker = null;
-    const filterActive = activeMeridian && activeMeridian !== 'all';
+    const hasRegion = !!(activeRegionCodes && activeRegionCodes.size > 0);
+    const filterActive = hasRegion || (activeMeridian && activeMeridian !== 'all');
     for (const mk of markers) {
       const isSelected = mk.code === activeCode;
-      const inFilter = !filterActive || mk.meridianId === activeMeridian;
+      const inFilter = hasRegion
+        ? activeRegionCodes.has(mk.code)
+        : (!filterActive || mk.meridianId === activeMeridian);
       if (isSelected) {
         mk.mesh.scale.setScalar(1.65);
         mk.mesh.material.color.setHex(0xffff55);
@@ -544,8 +586,8 @@ export function createMeridian3DViewer(opts) {
         selectRing.visible = false;
       }
     }
-    rebuildMeridianLines(activeMeridian);
-    renderOnce();
+    rebuildMeridianLines(hasRegion ? '' : activeMeridian);
+    if (!opts.skipRender) renderOnce();
   }
 
   function setHairVisible(v) {
@@ -555,8 +597,20 @@ export function createMeridian3DViewer(opts) {
   }
 
   function setMeridian(id) {
+    activeRegionCodes = null;
     activeMeridian = id || 'all';
     refreshHighlights();
+  }
+
+  function setRegion(regionId, codes, optsFocus = {}) {
+    activeMeridian = 'all';
+    activeRegionCodes = new Set(Array.isArray(codes) ? codes : []);
+    const preset = REGION_PRESETS[regionId] || PRESETS.full;
+    const willAnimate = optsFocus.moveCamera !== false;
+    refreshHighlights({ skipRender: willAnimate });
+    if (willAnimate) {
+      startAnim(preset, optsFocus.instant ? 1 : 460);
+    }
   }
 
   function focusCode(code, optsFocus = {}) {
@@ -565,9 +619,10 @@ export function createMeridian3DViewer(opts) {
     if (pt && pt.pts.length) {
       // If user clicked a meridian filter isn't matching, highlight that meridian smoothly
       if (optsFocus.syncMeridian && pt.meridianId) {
+        activeRegionCodes = null;
         activeMeridian = pt.meridianId;
       }
-      refreshHighlights();
+      refreshHighlights({ skipRender: optsFocus.moveCamera !== false });
       if (optsFocus.moveCamera !== false) {
         const s = clamp(optsFocus.side || 0, 0, pt.pts.length - 1);
         const [x, y, z, nx, ny, nz] = pt.pts[s];
@@ -601,7 +656,10 @@ export function createMeridian3DViewer(opts) {
     const hits = raycaster.intersectObjects(hitMeshes, false);
     if (!hits.length) return null;
     // Prefer points in current meridian filter when overlapping
-    const inFilter = hits.find((h) => activeMeridian === 'all' || h.object.userData.meridianId === activeMeridian);
+    const hasRegion = !!(activeRegionCodes && activeRegionCodes.size > 0);
+    const inFilter = hits.find((h) => hasRegion
+      ? activeRegionCodes.has(h.object.userData.code)
+      : (activeMeridian === 'all' || h.object.userData.meridianId === activeMeridian));
     const best = inFilter || hits[0];
     return best.object.userData;
   }
@@ -674,8 +732,8 @@ export function createMeridian3DViewer(opts) {
         const now = performance.now();
         const picked = pickAt(ev.clientX, ev.clientY);
         if (picked) {
-          focusCode(picked.code, { side: picked.side, moveCamera: false });
           if (typeof onSelectPoint === 'function') onSelectPoint(picked.code, picked.side);
+          focusCode(picked.code, { side: picked.side, moveCamera: false });
         } else if (now - lastTapMs < 320) {
           setPreset('full');
         }
@@ -809,7 +867,7 @@ export function createMeridian3DViewer(opts) {
     if (rafId) cancelAnimationFrame(rafId);
     if (resizeObserver) resizeObserver.disconnect();
     else window.removeEventListener('resize', resize);
-    clearLines();
+    disposeLineCache();
     if (renderer) {
       renderer.dispose();
       renderer = null;
@@ -824,9 +882,10 @@ export function createMeridian3DViewer(opts) {
     setHairVisible,
     getCoverupOpacity: () => coverupOpacity,
     setMeridian,
+    setRegion,
     focusCode,
     setPreset,
-    getState: () => ({ meridian: activeMeridian, code: activeCode, coverupOpacity }),
+    getState: () => ({ meridian: activeMeridian, regionCount: activeRegionCodes ? activeRegionCodes.size : 0, code: activeCode, coverupOpacity }),
     dispose,
   };
 }
