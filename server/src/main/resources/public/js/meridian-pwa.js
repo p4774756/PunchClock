@@ -1658,11 +1658,28 @@ function mount(doc, win) {
     });
   }
 
+  /* 3D 底部穴位卡片的「解剖」預設收合，點「▶ 解剖」才展開；換到另一個穴位或關閉卡片後重新收合 */
+  let anatomy3dOpen = false;
+  let anatomy3dCode = null;
+  const anatToggle3d = $('[data-mer-3d-anat-toggle]');
+  const anatCaret3d = $('[data-mer-3d-anat-caret]');
+  const anatHint3d = $('[data-mer-3d-anat-hint]');
+  function apply3dAnatomyOpen(hasText) {
+    const open = !!hasText && anatomy3dOpen;
+    const dd = c3d('anatomy');
+    if (dd) dd.hidden = !open;
+    if (anatToggle3d) anatToggle3d.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (anatCaret3d) anatCaret3d.textContent = open ? '▼' : '▶';
+    if (anatHint3d) anatHint3d.textContent = open ? '收合' : '點擊展開';
+  }
+
   function show3dCard(code) {
     if (!card3d) return;
     const p = code ? state.byCode.get(code) : null;
     if (!p) {
       active3dCode = null;
+      anatomy3dOpen = false;
+      anatomy3dCode = null;
       card3d.hidden = true;
       return;
     }
@@ -1674,11 +1691,19 @@ function mount(doc, win) {
     c3d('handout').textContent = p.handout || '';
     c3d('loc').textContent = p.loc || '';
     c3d('fx').textContent = p.fxLine || p.fx || '';
-    const hasAnat = !!p.anatomy;
-    c3d('anatRow').hidden = !hasAnat;
-    c3d('anatomy').hidden = !hasAnat;
-    c3d('anatomy').textContent = p.anatomy || '';
+    const anat = anatomyText(p);
+    if (p.code !== anatomy3dCode) { anatomy3dOpen = false; anatomy3dCode = p.code; }
+    c3d('anatRow').hidden = !anat;
+    c3d('anatomy').textContent = anat;
+    apply3dAnatomyOpen(!!anat);
     card3d.hidden = false;
+  }
+
+  if (anatToggle3d) {
+    anatToggle3d.addEventListener('click', () => {
+      anatomy3dOpen = !anatomy3dOpen;
+      apply3dAnatomyOpen(!!anatomyText(active3dCode ? state.byCode.get(active3dCode) : null));
+    });
   }
 
   function step3dPoint(dir) {

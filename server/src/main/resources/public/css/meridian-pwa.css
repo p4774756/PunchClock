@@ -757,6 +757,22 @@ button { font: inherit; }
   color: var(--m-fg);
 }
 
+/* 3D 卡片「解剖」列：預設收合，整列是可點的開關（▶ 點擊展開／▼ 收合），沿用深色底與青色文字 */
+.mer-3d-card-dl dt[data-mer-3d-c="anatRow"] { grid-column: 1 / -1; }
+.mer-3d-anat-toggle {
+  display: flex; align-items: center; gap: 0.3rem; width: 100%; min-height: 36px;
+  margin: 0.1rem 0 0; padding: 0.25rem 0.55rem; border: 1px solid var(--m-line);
+  background: #10151d; color: var(--m-cyan); font: inherit; font-weight: 700;
+  text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.mer-3d-anat-hint { margin-left: auto; color: var(--m-dim); font-weight: 400; font-size: 0.76rem; }
+.mer-3d-anat-toggle:focus-visible { outline: 2px solid var(--m-yellow); outline-offset: 1px; }
+.mer-3d-anat-toggle[aria-expanded="true"] { border-color: var(--m-cyan); }
+@media (hover: hover) {
+  .mer-3d-anat-toggle:hover { border-color: var(--m-cyan); color: var(--m-white); }
+}
+.mer-3d-card-dl dd[data-mer-3d-c="anatomy"] { grid-column: 1 / -1; padding: 0.1rem 0.15rem 0.05rem; }
+
 .mer-3d-card-actions {
   display: flex;
   flex-wrap: wrap;
