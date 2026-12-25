@@ -233,8 +233,8 @@ public final class ServerApp {
     }
 
     /**
-     * 帶版本號的 3D 經絡模型與外部貼圖（例如 {@code model/meridian-white-bikini-v14.glb}、
-     * {@code model/meridian-white-bikini-v14/t04.webp}）：檔名含版本，內容不會原地修改，可長期快取。
+     * 帶版本號的 3D 經絡模型與外部貼圖（例如 {@code model/meridian-white-bikini-v15.glb}、
+     * {@code model/meridian-white-bikini-v15/t04.webp}）：檔名含版本，內容不會原地修改，可長期快取。
      * 授權說明文字、穴位座標 JSON 不在此列。
      */
     static final java.util.regex.Pattern VERSIONED_MERIDIAN_MODEL = java.util.regex.Pattern.compile(

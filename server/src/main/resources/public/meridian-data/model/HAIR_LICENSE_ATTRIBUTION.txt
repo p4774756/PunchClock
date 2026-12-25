@@ -1,42 +1,21 @@
-Active v8 showdown hair assets (both on body_v7_stage2.blend):
+Active v15 hair assets (meridian-white-bikini-v15.glb, updo with wooden hairpin):
 
-1) Variant A — meridian-white-bikini-v8a-daisy.glb
-- Name: elvs_daisy_hair ("Hair for makehuman female models in a layered long carefree style")
+1) Front / crown hair — Human.updo_50s
+- Name: elvs_50s_updo (MakeHuman asset "elv_50supdo1", "A 1950s stylized updo for makehuman female models")
 - Author: Elvaerwyn
 - Pack: MakeHuman Community hair02 (hair02_ccby.zip)
 - License: Creative Commons Attribution (CC-BY)
-- Source: http://www.makehumancommunity.org/node/1859
-- Modifications: Connected-component sculpted in Blender to compress puffy upper bob dome, organically feather/drop short back bob ribbons into the long back core (removing the horizontal shelf cutoff), sweep floating front chest curtains smoothly behind/along the shoulder line (exposing the white bikini & crop top cleanly), soften forehead arch, close -30° cheek sliver, de-glare & recolor to matte-satin warm Korean dark-espresso, paired with tucked inner parting scalp cap.
+- Source: http://www.makehumancommunity.org/clothes/elvs_50s_updo1.html
+- Modifications: Fitted onto the slender body, reduced crown puffiness, kept the side-swept fringe and the loose strands in front of the ears, recolored to a matte warm dark-espresso brown, paired with a tucked inner scalp cap (Human.inner_scalp).
 
-2) Variant B — meridian-white-bikini-v8b-hazel.glb
-- Name: elvs_hazel_hair ("Hair for makehuman female models in a long straight carefree style")
-- Author: Elvaerwyn
-- Pack: MakeHuman Community hair02 (hair02_ccby.zip)
-- License: Creative Commons Attribution (CC-BY)
-- Source: http://www.makehumancommunity.org/node/2816
-- Modifications: Fitted onto v7 slender body (37.97 cm shoulders), rounded/softened inverted-V forehead parting peak, closed tiny left-of-part hairline sliver, tucked outer shoulder flare & back flyaway locks closer to v7 shoulders, de-glared & recolored to matte-satin warm Korean dark-espresso, paired with tucked inner parting scalp cap.
+2) Back chignon — Human.updo_twist
+- Procedurally modeled in Blender: a five-strand French-twist chignon shaped to follow the back of the head, textured with a strand normal/diffuse map.
+- License: original procedural work (no third-party asset).
 
-Other candidates previously evaluated (hair-candidates-v6.png / hair-candidates-v6-top4.png):
-- elvs_katherine_hair (Elvaerwyn, CC-BY, http://www.makehumancommunity.org/node/1863)
-- elvs_lady_hippy_hair (Elvaerwyn, CC-BY, http://www.makehumancommunity.org/node/1812)
-- elvs_short_daisy_hair (Elvaerwyn, CC-BY, http://www.makehumancommunity.org/node/1860)
-- o4saken_long01 (o4saken / punkduck, CC0, http://www.makehumancommunity.org/node/1471)
-- o4saken_chinesebob01 (o4saken / punkduck, CC-BY, http://www.makehumancommunity.org/node/1474)
+3) Wooden hairpin — Human.updo_hairpin
+- Procedurally modeled in Blender: a walnut-wood hairpin inserted diagonally (about -27 degrees) through the chignon.
+- License: original procedural work (no third-party asset).
 
-3) Active v12 polish — meridian-white-bikini-v12.glb
-- Name: elvs_hazel_hair ("Hair for makehuman female models in a long straight carefree style")
-- Author: Elvaerwyn
-- Pack: MakeHuman Community hair02 (hair02_ccby.zip)
-- License: Creative Commons Attribution (CC-BY)
-- Source: http://www.makehumancommunity.org/node/2816
-- Modifications (v12 on locked v11): Catmull-Clark Subsurf level 1 + crown symmetry/airy lift + crown/side Laplacian smooth (3494v/4181p -> 15316v/12543p), closed side triangular wedge gap & tucked shoulder wing flares + thin front dangling strands, U-layer bottom hemline, recolored to cool-neutral Korean dark tea-brown (rgb ~[69,52,41]) with silky roughness map (0.38..0.78) + strand normal map, paired with feathered forehead/temple baby-hair wisp strip (Human.hair_wisps) & narrow natural scalp parting seam (Human.hair_parting), tucked COMP #0/#34 kept clear of right brow.
+v15 also refines the mouth: thinner, natural lip shape with a soft cupid's bow, softened mouth-corner shading, and a feathered rose nude lip color.
 
-4) Active v13 polish — meridian-white-bikini-v13.glb
-- Name: elvs_hazel_hair ("Hair for makehuman female models in a long straight carefree style")
-- Author: Elvaerwyn
-- Pack: MakeHuman Community hair02 (hair02_ccby.zip)
-- License: Creative Commons Attribution (CC-BY)
-- Source: http://www.makehumancommunity.org/node/2816
-- Modifications (v13 on locked v12): Completely removed Human.hair_wisps (baby_wisps_v12.png), baked subtle warm forehead hairline ambient occlusion directly onto skin_v13.png, tapered blunt rear edge of side front curtains diagonally along shoulder slope on both ±X sides, softened front card overlap & specular/normalScale (0.26 / 0.26 / sheen 0.17).
-
-v14: Built on approved v14B balanced oval jaw/cheek contour (0.000mm change to eyes/nose/lips/smile vs v11/v13) with smooth displacement-smoothed inward hair-to-face curtain refit (6.8mm ear-zone clearance, zero ear poke-through) and surgical smoothing/tucking of the viewer-right outer shoulder hair-strand kink (cid 3, 20, 21; zero z=1.400 BVH cliff step).
+Previous versions (v8–v14) used elvs_hazel_hair / elvs_daisy_hair by Elvaerwyn (CC-BY, MakeHuman Community hair02); those hair meshes are no longer included in v15.
