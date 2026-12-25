@@ -1,0 +1,832 @@
+import * as THREE from './vendor/three.module.min.js';
+import { GLTFLoader } from './vendor/GLTFLoader.js';
+
+const MODEL_URL = '/meridian-data/model/meridian-white-bikini-v13.glb';
+const COORDS_URL = '/meridian-data/acupoints-3d.json';
+
+// 預設與快速視角（以 Blender Z-up -> Three.js Y-up 換算，模型面向 -Z）
+const PRESETS = {
+  full:  { yaw: 0,           pitch: 0.05,  dist: 3.65, target: [0, 0.85, 0] },
+  front: { yaw: 0,           pitch: 0.04,  dist: 2.95, target: [0, 0.96, 0] },
+  back:  { yaw: Math.PI,     pitch: 0.05,  dist: 2.95, target: [0, 0.96, 0] },
+  left:  { yaw: Math.PI / 2, pitch: 0.04,  dist: 3.05, target: [0, 0.94, 0] },
+  right: { yaw: -Math.PI / 2,pitch: 0.04,  dist: 3.05, target: [0, 0.94, 0] },
+  head:  { yaw: 0.22,        pitch: 0.04,  dist: 0.68, target: [0, 1.53, -0.02] },
+};
+
+const DEFAULT_MERIDIAN_COLOR = '#f5d061';
+const DOT_SURFACE_OFFSET = 0.0036;
+const LINE_SURFACE_OFFSET = 0.0052;
+const HIT_RADIUS = 0.0155;
+
+function hexColor(s, fallback = DEFAULT_MERIDIAN_COLOR) {
+  try { return new THREE.Color(s || fallback); } catch (e) { return new THREE.Color(fallback); }
+}
+
+function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+
+function normalizeAngleDelta(from, to) {
+  let d = (to - from) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+function detectWebGL() {
+  try {
+    const c = document.createElement('canvas');
+    return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl')));
+  } catch (e) {
+    return false;
+  }
+}
+
+export function createMeridian3DViewer(opts) {
+  const {
+    container,
+    onSelectPoint,
+    onReady,
+    onError,
+    onProgress,
+    onOpacityChange,
+  } = opts;
+
+  let disposed = false;
+  let ready = false;
+  let loadingPromise = null;
+  let rafId = 0;
+
+  let renderer = null;
+  let scene = null;
+  let camera = null;
+  let model = null;
+  let bodyMeshes = [];
+  let coverupMeshes = [];
+  let hairMeshes = [];
+  let raycaster = null;
+  let bodyRaycaster = null;
+
+  let coordsData = null;
+  let byCode = new Map();
+  let merColorMap = new Map();
+  let merPathMap = new Map();
+  let markers = []; // { code, meridianId, side, pos, normal, mesh, hitMesh }
+  let markerGroup = null;
+  let lineGroup = null;
+  let selectRing = null;
+  let hitMeshes = [];
+
+  let activeMeridian = 'all';
+  let activeCode = null;
+  let coverupOpacity = 1.0;
+  let hairVisible = true;
+
+  // Orbit state (relative to target)
+  const orbit = {
+    yaw: PRESETS.full.yaw,
+    pitch: PRESETS.full.pitch,
+    dist: PRESETS.full.dist,
+    target: new THREE.Vector3(...PRESETS.full.target),
+  };
+  let anim = null; // { startMs, dur, from, to }
+
+  // Pointer & touch gesture state
+  const pointers = new Map();
+  let dragStart = null;
+  let pinchStartDist = 0;
+  let pinchStartCamDist = 0;
+  let lastTapMs = 0;
+
+  const resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(() => resize()) : null;
+
+  function applyCamera() {
+    if (!camera) return;
+    const cp = Math.cos(orbit.pitch);
+    const sp = Math.sin(orbit.pitch);
+    camera.position.set(
+      orbit.target.x - orbit.dist * Math.sin(orbit.yaw) * cp,
+      orbit.target.y + orbit.dist * sp,
+      orbit.target.z - orbit.dist * Math.cos(orbit.yaw) * cp
+    );
+    camera.lookAt(orbit.target);
+    camera.updateMatrixWorld();
+  }
+
+  function resize() {
+    if (!renderer || !camera || !container) return;
+    const rect = container.getBoundingClientRect();
+    const w = Math.max(10, Math.round(rect.width));
+    const h = Math.max(10, Math.round(rect.height));
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false);
+    renderOnce();
+  }
+
+  function renderOnce() {
+    if (!renderer || !scene || !camera || disposed) return;
+    if (selectRing && selectRing.visible) {
+      selectRing.lookAt(camera.position);
+    }
+    renderer.render(scene, camera);
+  }
+
+  function startAnim(to, dur = 420) {
+    anim = {
+      startMs: performance.now(),
+      dur,
+      from: {
+        yaw: orbit.yaw,
+        pitch: orbit.pitch,
+        dist: orbit.dist,
+        target: orbit.target.clone(),
+      },
+      to: {
+        yaw: orbit.yaw + normalizeAngleDelta(orbit.yaw, to.yaw),
+        pitch: clamp(to.pitch, -1.18, 1.32),
+        dist: clamp(to.dist, 0.36, 5.2),
+        target: to.target instanceof THREE.Vector3 ? to.target.clone() : new THREE.Vector3(...to.target),
+      },
+    };
+    tick();
+  }
+
+  function tick() {
+    if (rafId || disposed) return;
+    rafId = requestAnimationFrame(step);
+  }
+
+  function step(now) {
+    rafId = 0;
+    if (disposed) return;
+    if (anim) {
+      const t = clamp((now - anim.startMs) / anim.dur, 0, 1);
+      const e = easeOutCubic(t);
+      orbit.yaw = anim.from.yaw + (anim.to.yaw - anim.from.yaw) * e;
+      orbit.pitch = anim.from.pitch + (anim.to.pitch - anim.from.pitch) * e;
+      orbit.dist = anim.from.dist + (anim.to.dist - anim.from.dist) * e;
+      orbit.target.lerpVectors(anim.from.target, anim.to.target, e);
+      applyCamera();
+      renderOnce();
+      if (t >= 1) anim = null;
+      else tick();
+      return;
+    }
+    renderOnce();
+  }
+
+  function applyCoverupOpacity(op) {
+    coverupOpacity = clamp(Number(op), 0, 1);
+    for (const cm of coverupMeshes) {
+      cm.visible = coverupOpacity > 0.005;
+      cm.material.transparent = coverupOpacity < 0.995;
+      cm.material.opacity = coverupOpacity;
+      cm.material.depthWrite = coverupOpacity >= 0.98;
+      cm.material.needsUpdate = true;
+    }
+    if (typeof onOpacityChange === 'function') onOpacityChange(coverupOpacity);
+    renderOnce();
+  }
+
+  function applyV13Materials(root) {
+    coverupMeshes = [];
+    hairMeshes = [];
+    bodyMeshes = [];
+
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      if (o.isSkinnedMesh) o.frustumCulled = false;
+      const m = o.material;
+      if (!m) return;
+      const nl = (m.name || '').toLowerCase();
+
+      if (/coverup/.test(nl)) {
+        o.material = new THREE.MeshStandardMaterial({
+          name: m.name,
+          map: m.map,
+          color: 0xffffff,
+          roughness: 0.88,
+          metalness: 0.0,
+          transparent: true,
+          opacity: coverupOpacity,
+          depthWrite: coverupOpacity >= 0.98,
+          side: /skirt/.test(nl) ? THREE.DoubleSide : THREE.FrontSide,
+        });
+        o.renderOrder = /skirt/.test(nl) ? 3 : 2;
+        coverupMeshes.push(o);
+      } else if (/human\.(body|ears|fingernails|toenails)$/.test(nl)) {
+        o.material = new THREE.MeshPhysicalMaterial({
+          name: m.name,
+          map: m.map,
+          color: 0xffffff,
+          roughness: /nail/.test(nl) ? 0.36 : 0.72,
+          metalness: 0.0,
+          sheen: /nail/.test(nl) ? 0.0 : 0.22,
+          sheenColor: new THREE.Color(0xffdfd2),
+          sheenRoughness: 0.72,
+        });
+        if (/human\.body$/.test(nl)) bodyMeshes.push(o);
+      } else if (/lips/.test(nl)) {
+        o.material = new THREE.MeshPhysicalMaterial({
+          name: m.name,
+          map: m.map,
+          color: 0xffffff,
+          roughness: 0.88,
+          metalness: 0.0,
+          clearcoat: 0.0,
+          envMapIntensity: 0.05,
+          sheen: 0.10,
+          sheenColor: new THREE.Color(0xe8b4ac),
+          sheenRoughness: 0.88,
+        });
+      } else if (/bikini_gold/.test(nl)) {
+        o.material = new THREE.MeshStandardMaterial({
+          name: m.name,
+          color: new THREE.Color(0xe0bd70),
+          roughness: 0.22,
+          metalness: 0.90,
+        });
+      } else if (/bikini/.test(nl)) {
+        o.material = new THREE.MeshStandardMaterial({
+          name: m.name,
+          map: m.map,
+          normalMap: m.normalMap,
+          normalScale: new THREE.Vector2(0.55, 0.55),
+          color: 0xffffff,
+          roughness: 0.82,
+          metalness: 0.0,
+          side: THREE.DoubleSide,
+        });
+      } else if (/hazel_hair/.test(nl)) {
+        if (m.map) {
+          m.map.wrapS = THREE.ClampToEdgeWrapping;
+          m.map.wrapT = THREE.ClampToEdgeWrapping;
+          m.map.needsUpdate = true;
+        }
+        o.material = new THREE.MeshPhysicalMaterial({
+          name: m.name,
+          map: m.map,
+          normalMap: m.normalMap,
+          normalScale: new THREE.Vector2(0.26, 0.26),
+          roughnessMap: m.roughnessMap || null,
+          color: 0xffffff,
+          transparent: false,
+          opacity: 1.0,
+          alphaTest: 0.26,
+          depthWrite: true,
+          roughness: m.roughnessMap ? 1.0 : 0.52,
+          metalness: 0.0,
+          specularIntensity: 0.26,
+          sheen: 0.17,
+          sheenColor: new THREE.Color(0x755945),
+          sheenRoughness: 0.65,
+          side: THREE.DoubleSide,
+        });
+        o.renderOrder = 4;
+        hairMeshes.push(o);
+      } else if (/inner_scalp/.test(nl)) {
+        o.material = new THREE.MeshStandardMaterial({
+          name: m.name,
+          map: m.map,
+          color: 0xffffff,
+          roughness: 0.92,
+          metalness: 0.0,
+          side: THREE.FrontSide,
+        });
+        o.renderOrder = 2;
+        hairMeshes.push(o);
+      } else if (/hair_parting/.test(nl)) {
+        if (m.map) {
+          m.map.wrapS = THREE.ClampToEdgeWrapping;
+          m.map.wrapT = THREE.ClampToEdgeWrapping;
+          m.map.needsUpdate = true;
+        }
+        o.material = new THREE.MeshStandardMaterial({
+          name: m.name,
+          map: m.map,
+          color: 0xffffff,
+          transparent: true,
+          depthWrite: false,
+          opacity: 0.72,
+          roughness: 0.90,
+          metalness: 0.0,
+          side: THREE.DoubleSide,
+        });
+        o.renderOrder = 5;
+        hairMeshes.push(o);
+      } else if (/eyebrow|eyelash/.test(nl)) {
+        o.material = new THREE.MeshStandardMaterial({
+          name: m.name,
+          map: m.map,
+          color: 0xffffff,
+          transparent: true,
+          opacity: 0.96,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          roughness: 0.78,
+          metalness: 0.0,
+        });
+        o.renderOrder = 1;
+      } else if (/high-poly|eye/.test(nl)) {
+        o.material = new THREE.MeshPhysicalMaterial({
+          name: m.name,
+          map: m.map,
+          color: 0xffffff,
+          roughness: 0.04,
+          metalness: 0.0,
+          clearcoat: 0.65,
+          clearcoatRoughness: 0.03,
+        });
+      }
+    });
+  }
+
+  function buildMarkers() {
+    if (!coordsData || !scene) return;
+    if (markerGroup) scene.remove(markerGroup);
+    if (lineGroup) scene.remove(lineGroup);
+    markerGroup = new THREE.Group();
+    lineGroup = new THREE.Group();
+    scene.add(lineGroup);
+    scene.add(markerGroup);
+
+    markers = [];
+    hitMeshes = [];
+    byCode = new Map();
+    merColorMap = new Map();
+    merPathMap = new Map();
+
+    for (const m of coordsData.meridians || []) {
+      merColorMap.set(m.id, m.color || DEFAULT_MERIDIAN_COLOR);
+      merPathMap.set(m.id, m.paths || []);
+    }
+    merColorMap.set('EX', DEFAULT_MERIDIAN_COLOR);
+
+    const dotGeo = new THREE.SphereGeometry(0.0046, 12, 8);
+    const hitGeo = new THREE.SphereGeometry(HIT_RADIUS, 8, 6);
+    const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+
+    for (const pt of coordsData.points || []) {
+      byCode.set(pt.code, pt);
+      const col = hexColor(merColorMap.get(pt.meridianId));
+      const mat = new THREE.MeshBasicMaterial({
+        color: col,
+        transparent: true,
+        opacity: 0.95,
+        depthWrite: true,
+      });
+
+      for (let side = 0; side < pt.pts.length; side++) {
+        const [x, y, z, nx, ny, nz] = pt.pts[side];
+        const normal = new THREE.Vector3(nx, ny, nz).normalize();
+        const surface = new THREE.Vector3(x, y, z);
+        const pos = surface.clone().addScaledVector(normal, DOT_SURFACE_OFFSET);
+
+        const dot = new THREE.Mesh(dotGeo, mat.clone());
+        dot.position.copy(pos);
+        dot.renderOrder = 10;
+        markerGroup.add(dot);
+
+        const hit = new THREE.Mesh(hitGeo, hitMat);
+        hit.position.copy(pos);
+        hit.userData = { code: pt.code, meridianId: pt.meridianId, side };
+        markerGroup.add(hit);
+        hitMeshes.push(hit);
+
+        markers.push({
+          code: pt.code,
+          meridianId: pt.meridianId,
+          side,
+          surface,
+          pos,
+          normal,
+          baseColor: col,
+          mesh: dot,
+          hitMesh: hit,
+        });
+      }
+    }
+
+    // Selected point glow ring
+    const ringGeo = new THREE.RingGeometry(0.0085, 0.0135, 28);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xffff55,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.96,
+      depthTest: false,
+    });
+    selectRing = new THREE.Mesh(ringGeo, ringMat);
+    selectRing.renderOrder = 20;
+    selectRing.visible = false;
+    markerGroup.add(selectRing);
+
+    refreshHighlights();
+  }
+
+  function clearLines() {
+    if (!lineGroup) return;
+    while (lineGroup.children.length) {
+      const ch = lineGroup.children.pop();
+      if (ch.geometry) ch.geometry.dispose();
+      if (ch.material) ch.material.dispose();
+    }
+  }
+
+  // 把相鄰兩點之間的線段稍微向外推離皮膚表面，避免直線切進軀幹或四肢內部
+  function sampleSurfaceArc(a, na, b, nb, steps = 6) {
+    const out = [];
+    const dist = a.distanceTo(b);
+    const bulge = clamp(dist * 0.06, 0.002, 0.018);
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const p = new THREE.Vector3().lerpVectors(a, b, t);
+      const n = new THREE.Vector3().lerpVectors(na, nb, t).normalize();
+      let pushed = p.clone().addScaledVector(n, LINE_SURFACE_OFFSET + bulge * Math.sin(Math.PI * t));
+      // 對較長線段嘗試用裸身 raycast 吸附真實皮膚外緣
+      if (i > 0 && i < steps && dist > 0.045 && bodyMeshes.length && bodyRaycaster) {
+        const origin = p.clone().addScaledVector(n, 0.14);
+        bodyRaycaster.set(origin, n.clone().negate());
+        bodyRaycaster.far = 0.24;
+        const hits = bodyRaycaster.intersectObjects(bodyMeshes, false);
+        if (hits.length) {
+          const hit = hits[0];
+          if (hit.point.distanceTo(p) < 0.065) {
+            pushed = hit.point.clone().addScaledVector(n, LINE_SURFACE_OFFSET);
+          }
+        }
+      }
+      out.push(pushed);
+    }
+    return out;
+  }
+
+  function rebuildMeridianLines(meridianId) {
+    clearLines();
+    if (!meridianId || meridianId === 'all' || meridianId === 'EX') return;
+    const paths = merPathMap.get(meridianId);
+    if (!paths || !paths.length) return;
+    const col = hexColor(merColorMap.get(meridianId));
+
+    for (const path of paths) {
+      // Determine bilateral vs midline segment sides
+      const maxSides = path.reduce((mx, c) => {
+        const p = byCode.get(c);
+        return p ? Math.max(mx, p.pts.length) : mx;
+      }, 1);
+      for (let side = 0; side < maxSides; side++) {
+        const curvePts = [];
+        for (let k = 1; k < path.length; k++) {
+          const pa = byCode.get(path[k - 1]);
+          const pb = byCode.get(path[k]);
+          if (!pa || !pb) continue;
+          const aArr = pa.pts[Math.min(side, pa.pts.length - 1)];
+          const bArr = pb.pts[Math.min(side, pb.pts.length - 1)];
+          const a = new THREE.Vector3(aArr[0], aArr[1], aArr[2]);
+          const na = new THREE.Vector3(aArr[3], aArr[4], aArr[5]).normalize();
+          const b = new THREE.Vector3(bArr[0], bArr[1], bArr[2]);
+          const nb = new THREE.Vector3(bArr[3], bArr[4], bArr[5]).normalize();
+          // 不跨左右半身硬連
+          if (a.distanceTo(b) > 0.35 && a.x * b.x < -0.002) continue;
+          const seg = sampleSurfaceArc(a, na, b, nb, Math.max(4, Math.min(10, Math.round(a.distanceTo(b) / 0.025))));
+          for (let j = curvePts.length ? 1 : 0; j < seg.length; j++) curvePts.push(seg[j]);
+        }
+        if (curvePts.length < 2) continue;
+        const curve = new THREE.CatmullRomCurve3(curvePts, false, 'centripetal', 0.35);
+        const tubeGeo = new THREE.TubeGeometry(curve, Math.max(20, curvePts.length * 2), 0.0022, 6, false);
+        const tubeMat = new THREE.MeshBasicMaterial({
+          color: col,
+          transparent: true,
+          opacity: 0.92,
+          depthWrite: false,
+        });
+        const tube = new THREE.Mesh(tubeGeo, tubeMat);
+        tube.renderOrder = 9;
+        lineGroup.add(tube);
+      }
+    }
+  }
+
+  function refreshHighlights() {
+    let selMarker = null;
+    const filterActive = activeMeridian && activeMeridian !== 'all';
+    for (const mk of markers) {
+      const isSelected = mk.code === activeCode;
+      const inFilter = !filterActive || mk.meridianId === activeMeridian;
+      if (isSelected) {
+        mk.mesh.scale.setScalar(1.65);
+        mk.mesh.material.color.setHex(0xffff55);
+        mk.mesh.material.opacity = 1.0;
+        mk.mesh.material.depthTest = false;
+        mk.mesh.renderOrder = 19;
+        if (!selMarker) selMarker = mk;
+      } else if (inFilter) {
+        mk.mesh.scale.setScalar(filterActive ? 1.22 : 1.0);
+        mk.mesh.material.color.copy(mk.baseColor);
+        mk.mesh.material.opacity = 0.96;
+        mk.mesh.material.depthTest = true;
+        mk.mesh.renderOrder = 10;
+      } else {
+        mk.mesh.scale.setScalar(0.68);
+        mk.mesh.material.color.copy(mk.baseColor);
+        mk.mesh.material.opacity = 0.18;
+        mk.mesh.material.depthTest = true;
+        mk.mesh.renderOrder = 8;
+      }
+    }
+    if (selectRing) {
+      if (selMarker) {
+        selectRing.position.copy(selMarker.pos);
+        selectRing.visible = true;
+      } else {
+        selectRing.visible = false;
+      }
+    }
+    rebuildMeridianLines(activeMeridian);
+    renderOnce();
+  }
+
+  function setHairVisible(v) {
+    hairVisible = !!v;
+    for (const hm of hairMeshes) hm.visible = hairVisible;
+    renderOnce();
+  }
+
+  function setMeridian(id) {
+    activeMeridian = id || 'all';
+    refreshHighlights();
+  }
+
+  function focusCode(code, optsFocus = {}) {
+    activeCode = code || null;
+    const pt = activeCode ? byCode.get(activeCode) : null;
+    if (pt && pt.pts.length) {
+      // If user clicked a meridian filter isn't matching, highlight that meridian smoothly
+      if (optsFocus.syncMeridian && pt.meridianId) {
+        activeMeridian = pt.meridianId;
+      }
+      refreshHighlights();
+      if (optsFocus.moveCamera !== false) {
+        const s = clamp(optsFocus.side || 0, 0, pt.pts.length - 1);
+        const [x, y, z, nx, ny, nz] = pt.pts[s];
+        const pos = new THREE.Vector3(x, y, z);
+        // Compute camera yaw directly outside the point normal so front/back/side auto-orient!
+        let nYaw = Math.atan2(-nx, -nz);
+        // Special gently angled view for crown GV20
+        if (ny > 0.85) nYaw = 0.25;
+        const nPitch = clamp(Math.asin(clamp(ny, -0.75, 0.75)) * 0.45 + 0.08, -0.35, 0.68);
+        const dist = optsFocus.dist || (y > 1.44 ? 0.62 : 0.88);
+        startAnim({ yaw: nYaw, pitch: nPitch, dist, target: pos }, optsFocus.instant ? 1 : 480);
+      }
+    } else {
+      refreshHighlights();
+    }
+  }
+
+  function setPreset(name, instant = false) {
+    const p = PRESETS[name] || PRESETS.full;
+    startAnim(p, instant ? 1 : 420);
+  }
+
+  function pickAt(clientX, clientY) {
+    if (!raycaster || !camera || !renderer || !hitMeshes.length) return null;
+    const rect = renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1
+    );
+    raycaster.setFromCamera(ndc, camera);
+    const hits = raycaster.intersectObjects(hitMeshes, false);
+    if (!hits.length) return null;
+    // Prefer points in current meridian filter when overlapping
+    const inFilter = hits.find((h) => activeMeridian === 'all' || h.object.userData.meridianId === activeMeridian);
+    const best = inFilter || hits[0];
+    return best.object.userData;
+  }
+
+  function bindCanvasEvents(canvas) {
+    canvas.style.touchAction = 'none';
+
+    canvas.addEventListener('pointerdown', (ev) => {
+      anim = null;
+      pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      canvas.setPointerCapture(ev.pointerId);
+      if (pointers.size === 1) {
+        dragStart = {
+          x: ev.clientX,
+          y: ev.clientY,
+          yaw: orbit.yaw,
+          pitch: orbit.pitch,
+          moved: false,
+          button: ev.button,
+          shift: ev.shiftKey,
+          target: orbit.target.clone(),
+        };
+      } else if (pointers.size === 2) {
+        const pts = Array.from(pointers.values());
+        pinchStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        pinchStartCamDist = orbit.dist;
+        dragStart = null;
+      }
+    });
+
+    canvas.addEventListener('pointermove', (ev) => {
+      if (!pointers.has(ev.pointerId)) return;
+      pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      if (pointers.size === 2) {
+        const pts = Array.from(pointers.values());
+        const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        if (pinchStartDist > 8) {
+          orbit.dist = clamp(pinchStartCamDist * (pinchStartDist / d), 0.36, 5.2);
+          applyCamera();
+          renderOnce();
+        }
+        return;
+      }
+      if (!dragStart) return;
+      const dx = ev.clientX - dragStart.x;
+      const dy = ev.clientY - dragStart.y;
+      if (!dragStart.moved && Math.hypot(dx, dy) > 5) dragStart.moved = true;
+      if (!dragStart.moved) return;
+
+      if (dragStart.shift || dragStart.button === 2) {
+        // Vertical/horizontal pan
+        const panScale = orbit.dist * 0.0014;
+        const right = new THREE.Vector3(Math.cos(orbit.yaw), 0, -Math.sin(orbit.yaw));
+        orbit.target.copy(dragStart.target)
+          .addScaledVector(right, -dx * panScale)
+          .add(new THREE.Vector3(0, dy * panScale, 0));
+        orbit.target.y = clamp(orbit.target.y, 0.05, 1.72);
+      } else {
+        orbit.yaw = dragStart.yaw - dx * 0.0075;
+        orbit.pitch = clamp(dragStart.pitch + dy * 0.0065, -1.18, 1.32);
+      }
+      applyCamera();
+      renderOnce();
+    });
+
+    const endPointer = (ev) => {
+      if (!pointers.has(ev.pointerId)) return;
+      pointers.delete(ev.pointerId);
+      if (dragStart && !dragStart.moved && pointers.size === 0) {
+        const now = performance.now();
+        const picked = pickAt(ev.clientX, ev.clientY);
+        if (picked) {
+          focusCode(picked.code, { side: picked.side, moveCamera: false });
+          if (typeof onSelectPoint === 'function') onSelectPoint(picked.code, picked.side);
+        } else if (now - lastTapMs < 320) {
+          setPreset('full');
+        }
+        lastTapMs = now;
+      }
+      if (pointers.size < 2) pinchStartDist = 0;
+      if (pointers.size === 0) dragStart = null;
+    };
+    canvas.addEventListener('pointerup', endPointer);
+    canvas.addEventListener('pointercancel', endPointer);
+    canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
+
+    canvas.addEventListener('wheel', (ev) => {
+      ev.preventDefault();
+      anim = null;
+      const factor = ev.deltaY > 0 ? 1.12 : 0.89;
+      orbit.dist = clamp(orbit.dist * factor, 0.36, 5.2);
+      applyCamera();
+      renderOnce();
+    }, { passive: false });
+  }
+
+  async function init() {
+    if (ready) return;
+    if (loadingPromise) return loadingPromise;
+    loadingPromise = (async () => {
+      if (!detectWebGL()) {
+        throw new Error('此裝置或瀏覽器目前不支援 WebGL 3D 顯示，請改用 2D 人體圖檢視。');
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.className = 'mer-3d-canvas';
+      canvas.setAttribute('aria-label', '互動式 3D 經絡穴位人體模型');
+      container.innerHTML = '';
+      container.appendChild(canvas);
+
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.04;
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x161b23);
+
+      // v13 柔和棚拍燈光（完全對齊 preview-bikini-v13.html 比例）
+      scene.add(new THREE.AmbientLight(0xf4f6fb, 0.50));
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x8d97a6, 0.52));
+      const lightTarget = new THREE.Object3D();
+      lightTarget.position.set(0, 0.92, 0);
+      scene.add(lightTarget);
+      for (const [col, inten, pos] of [
+        [0xfffaf2, 1.38, [1.6, 2.5, -2.8]],
+        [0xeef3ff, 0.72, [-2.2, 1.4, -2.1]],
+        [0xfff7ec, 0.96, [-0.6, 2.2, 2.8]],
+        [0xf0f4fa, 0.62, [1.4, 1.2, 2.6]],
+        [0xffffff, 0.34, [0.0, 4.0, -0.5]],
+      ]) {
+        const l = new THREE.DirectionalLight(col, inten);
+        l.position.set(...pos);
+        l.target = lightTarget;
+        scene.add(l);
+      }
+
+      // 柔和地面圓環方便空間感
+      const floorGeo = new THREE.RingGeometry(0.18, 0.58, 48);
+      const floorMat = new THREE.MeshBasicMaterial({
+        color: 0x3b4b63,
+        transparent: true,
+        opacity: 0.22,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const floor = new THREE.Mesh(floorGeo, floorMat);
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.y = 0.001;
+      scene.add(floor);
+
+      camera = new THREE.PerspectiveCamera(28, 1, 0.04, 80);
+      raycaster = new THREE.Raycaster();
+      bodyRaycaster = new THREE.Raycaster();
+
+      bindCanvasEvents(canvas);
+      if (resizeObserver) resizeObserver.observe(container);
+      else window.addEventListener('resize', resize);
+
+      if (typeof onProgress === 'function') onProgress('載入 3D 穴位座標…');
+      const coordsResp = await fetch(COORDS_URL);
+      if (!coordsResp.ok) throw new Error('穴位 3D 座標載入失敗（HTTP ' + coordsResp.status + '）');
+      coordsData = await coordsResp.json();
+
+      if (typeof onProgress === 'function') onProgress('載入 3D 人體模型（約 3.8 MB）…');
+      const loader = new GLTFLoader();
+      const gltf = await new Promise((resolve, reject) => {
+        loader.load(
+          MODEL_URL,
+          resolve,
+          (xhr) => {
+            if (typeof onProgress === 'function' && xhr && xhr.total > 0) {
+              const pct = Math.min(99, Math.round((xhr.loaded / xhr.total) * 100));
+              onProgress('載入 3D 人體模型… ' + pct + '%');
+            }
+          },
+          reject
+        );
+      });
+
+      if (disposed) return;
+      model = gltf.scene;
+      scene.add(model);
+      applyV13Materials(model);
+      applyCoverupOpacity(coverupOpacity);
+      setHairVisible(hairVisible);
+      buildMarkers();
+      resize();
+      applyCamera();
+      renderOnce();
+
+      ready = true;
+      if (typeof onReady === 'function') onReady({ pointCount: coordsData.pointCount || markers.length });
+    })().catch((err) => {
+      loadingPromise = null;
+      if (typeof onError === 'function') onError(err);
+      throw err;
+    });
+    return loadingPromise;
+  }
+
+  function dispose() {
+    disposed = true;
+    if (rafId) cancelAnimationFrame(rafId);
+    if (resizeObserver) resizeObserver.disconnect();
+    else window.removeEventListener('resize', resize);
+    clearLines();
+    if (renderer) {
+      renderer.dispose();
+      renderer = null;
+    }
+  }
+
+  return {
+    init,
+    isReady: () => ready,
+    resize,
+    setCoverupOpacity: applyCoverupOpacity,
+    setHairVisible,
+    getCoverupOpacity: () => coverupOpacity,
+    setMeridian,
+    focusCode,
+    setPreset,
+    getState: () => ({ meridian: activeMeridian, code: activeCode, coverupOpacity }),
+    dispose,
+  };
+}

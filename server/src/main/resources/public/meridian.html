@@ -22,7 +22,13 @@
     <header class="mer-top">
       <a class="mer-home" href="/" data-mer-home title="回首頁">◀ 首頁</a>
       <strong class="mer-title">經絡穴位</strong>
-      <span class="mer-count" data-mer-count aria-live="polite"></span>
+      <div class="mer-top-right">
+        <div class="mer-dim-switch" role="group" aria-label="檢視模式">
+          <button type="button" class="mer-dim-btn is-on" data-mer-2d-toggle aria-pressed="true">2D</button>
+          <button type="button" class="mer-dim-btn" data-mer-3d-toggle aria-pressed="false">3D</button>
+        </div>
+        <span class="mer-count" data-mer-count aria-live="polite"></span>
+      </div>
     </header>
 
     <main class="mer-main">
@@ -74,6 +80,7 @@
             <div class="mer-fig-bar">
               <div class="mer-views" data-mer-views role="tablist" aria-label="人體圖"></div>
               <button type="button" class="mer-route-btn is-on" data-mer-route aria-pressed="true" title="開關沿經絡流動的光點（經絡線與穴位點一律顯示）">經絡流光 開</button>
+              <button type="button" class="mer-route-btn mer-3d-jump-btn" data-mer-3d-focus-current title="在 3D 人體模型定位此穴">3D 定位</button>
             </div>
             <div class="mer-stage" data-mer-stage>
               <div class="mer-fig" data-mer-fig>
@@ -265,6 +272,69 @@
           <p class="mer-r-note">僅供學習參考，身體不適請就醫</p>
         </div>
       </section>
+
+      <section class="mer-3d-view" data-mer-3d-view hidden aria-label="3D 經絡穴位互動模型">
+        <div class="mer-3d-bar">
+          <select class="mer-3d-select" data-mer-3d-meridian aria-label="篩選經絡"></select>
+          <div class="mer-3d-angles" role="group" aria-label="快速視角">
+            <button type="button" class="mer-3d-chip" data-mer-3d-preset="full">全身</button>
+            <button type="button" class="mer-3d-chip" data-mer-3d-preset="front">正面</button>
+            <button type="button" class="mer-3d-chip" data-mer-3d-preset="back">背面</button>
+            <button type="button" class="mer-3d-chip" data-mer-3d-preset="left">左側</button>
+            <button type="button" class="mer-3d-chip" data-mer-3d-preset="right">右側</button>
+            <button type="button" class="mer-3d-chip" data-mer-3d-preset="head">頭部</button>
+            <button type="button" class="mer-3d-chip is-on" data-mer-3d-hair aria-pressed="true" title="隱藏頭髮以檢視上背與頭皮穴位">頭髮 開</button>
+          </div>
+        </div>
+        <div class="mer-3d-stage" data-mer-3d-stage>
+          <div class="mer-3d-canvas-host" data-mer-3d-host></div>
+          <div class="mer-3d-overlay" data-mer-3d-loading>
+            <span class="mer-3d-spinner" aria-hidden="true"></span>
+            <span data-mer-3d-status>準備載入 3D 模型…</span>
+          </div>
+          <div class="mer-3d-overlay is-error" data-mer-3d-error hidden>
+            <p data-mer-3d-error-msg>無法載入 3D 檢視。</p>
+            <button type="button" class="mer-3d-chip is-on" data-mer-3d-back2d>改回 2D 人體圖</button>
+          </div>
+          <aside class="mer-3d-card" data-mer-3d-card hidden aria-live="polite">
+            <div class="mer-3d-card-head">
+              <div>
+                <strong class="mer-3d-card-name" data-mer-3d-c="name"></strong>
+                <span class="mer-3d-card-code" data-mer-3d-c="code"></span>
+              </div>
+              <button type="button" class="mer-3d-card-close" data-mer-3d-card-close aria-label="關閉穴位資訊">×</button>
+            </div>
+            <p class="mer-3d-card-sub">
+              <span class="mer-zhuyin" data-mer-3d-c="zhuyin"></span>
+              <span class="mer-d-mer" data-mer-3d-c="meridian"></span>
+              <span class="mer-tag" data-mer-3d-c="handout"></span>
+            </p>
+            <dl class="mer-3d-card-dl">
+              <dt>定位</dt><dd data-mer-3d-c="loc"></dd>
+              <dt>主治</dt><dd data-mer-3d-c="fx"></dd>
+              <dt data-mer-3d-c="anatRow" hidden>解剖</dt><dd data-mer-3d-c="anatomy" hidden></dd>
+            </dl>
+            <div class="mer-3d-card-actions">
+              <button type="button" class="mer-3d-chip" data-mer-3d-prev>◀ 上一穴</button>
+              <button type="button" class="mer-3d-chip" data-mer-3d-next>下一穴 ▶</button>
+              <button type="button" class="mer-3d-chip is-on" data-mer-3d-open2d>看 2D 詳情</button>
+            </div>
+          </aside>
+        </div>
+        <div class="mer-3d-controls">
+          <div class="mer-3d-opacity-row">
+            <label class="mer-3d-opacity-label" for="mer-3d-opacity">外罩透明度</label>
+            <input id="mer-3d-opacity" class="mer-3d-slider" type="range" min="0" max="100" step="1" value="100" data-mer-3d-opacity>
+            <span class="mer-3d-opacity-val" data-mer-3d-opacity-val>100%</span>
+            <div class="mer-3d-op-chips" role="group" aria-label="透明度快速切換">
+              <button type="button" class="mer-3d-chip is-on" data-mer-3d-op-preset="100">套裝 100%</button>
+              <button type="button" class="mer-3d-chip" data-mer-3d-op-preset="45">半透 45%</button>
+              <button type="button" class="mer-3d-chip" data-mer-3d-op-preset="0">比基尼 0%</button>
+            </div>
+          </div>
+          <p class="mer-3d-credit">髮型素材：<a href="http://www.makehumancommunity.org/node/2816" target="_blank" rel="noopener noreferrer">elvs_hazel_hair by Elvaerwyn</a>（CC-BY）｜共 165 穴（303 點位）</p>
+        </div>
+      </section>
     </main>
 
     <nav class="mer-pager" data-mer-pager aria-label="上一個／下一個">
@@ -280,6 +350,7 @@
       <span class="mer-keys" data-mer-keys-detail aria-hidden="true"><b>[← / →]</b> 上／下一個穴位 <b>[[ / ]]</b> 上一經／下一經 <b>[V]</b> 切換視角 <b>[F]</b> 經絡流光 <b>[Esc]</b> 回清單</span>
       <span class="mer-keys" data-mer-keys-nerves aria-hidden="true"><b>[↑↓ / PgUp PgDn]</b> 捲動 <b>[Home / End]</b> 最上／最下 <b>[1-3]</b> 分頁 <b>[← / Esc]</b> 回首頁</span>
       <span class="mer-keys" data-mer-keys-rules aria-hidden="true"><b>[↑↓ / PgUp PgDn]</b> 捲動 <b>[Home / End]</b> 最上／最下 <b>[1-3]</b> 分頁 <b>[← / Esc]</b> 回首頁</span>
+      <span class="mer-keys" data-mer-keys-3d aria-hidden="true"><b>[拖曳]</b> 旋轉 <b>[滾輪／雙指]</b> 縮放 <b>[Shift+拖曳]</b> 平移 <b>[點選]</b> 穴位 <b>[Esc]</b> 回 2D</span>
       <span class="mer-note">僅供學習參考，身體不適請就醫</span>
     </footer>
   </div>
