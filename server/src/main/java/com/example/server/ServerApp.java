@@ -175,8 +175,9 @@ public final class ServerApp {
                 sf.hostedPath = "/meridian-data";
                 sf.directory = "/public/meridian-data";
                 sf.location = Location.CLASSPATH;
-                /* 規則頁手指量寸法的真人手照片（cun-*.webp）。 */
+                /* 規則頁手指量寸法的真人手照片（cun-*.webp）與 3D 經絡模型（*.glb）。 */
                 sf.mimeTypes.add("image/webp", "webp");
+                sf.mimeTypes.add("model/gltf-binary", "glb");
                 applyStaticCache(sf, STATIC_JS_CSS_REVALIDATE);
             });
             config.staticFiles.add(sf -> {

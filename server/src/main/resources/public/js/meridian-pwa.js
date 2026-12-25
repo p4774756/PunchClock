@@ -997,6 +997,31 @@ function mount(doc, win) {
   const nView = $('[data-mer-nerves-view]');
   const nScroll = $('[data-n-scroll]');
   const nBody = $('[data-mer-nerves-body]');
+  const btn2d = $('[data-mer-2d-toggle]');
+  const btn3d = $('[data-mer-3d-toggle]');
+  const btn3dFocus = $('[data-mer-3d-focus-current]');
+  const view3d = $('[data-mer-3d-view]');
+  const host3d = $('[data-mer-3d-host]');
+  const loading3d = $('[data-mer-3d-loading]');
+  const status3d = $('[data-mer-3d-status]');
+  const err3d = $('[data-mer-3d-error]');
+  const errMsg3d = $('[data-mer-3d-error-msg]');
+  const back2dBtn = $('[data-mer-3d-back2d]');
+  const merSel3d = $('[data-mer-3d-meridian]');
+  const hairBtn3d = $('[data-mer-3d-hair]');
+  let hairOn3d = true;
+  const opSlider3d = $('[data-mer-3d-opacity]');
+  const opVal3d = $('[data-mer-3d-opacity-val]');
+  const card3d = $('[data-mer-3d-card]');
+  const cardClose3d = $('[data-mer-3d-card-close]');
+  const cardPrev3d = $('[data-mer-3d-prev]');
+  const cardNext3d = $('[data-mer-3d-next]');
+  const cardOpen2d = $('[data-mer-3d-open2d]');
+  const c3d = (n) => doc.querySelector('[data-mer-3d-c="' + n + '"]');
+  let viewer3d = null;
+  let viewer3dPromise = null;
+  let active3dCode = null;
+  let last2dHash = '';
 
   // 經絡線與穴位點常駐；這個開關只控制沿經絡流動的光點（舊的 meridian-route 設定沿用）
   let showFlow = true;
@@ -1553,14 +1578,166 @@ function mount(doc, win) {
   const tabsEl = $('[data-mer-tabs]') || $('.mer-mode');
   function syncTabs() {
     const mode = shell.getAttribute('data-mode');
+    const is3d = mode === '3d';
     const cur = mode === 'rules' ? 'rules' : mode === 'nerves' ? 'nerves' : 'points';
-    if (tabsEl) tabsEl.hidden = mode === 'detail';
+    if (tabsEl) tabsEl.hidden = mode === 'detail' || is3d;
     doc.querySelectorAll('.mer-mode [role="tab"]').forEach((b) => {
       const id = b.hasAttribute('data-mer-rules-open') ? 'rules' : b.hasAttribute('data-mer-nerves-open') ? 'nerves' : 'points';
-      const on = mode !== 'detail' && id === cur;
+      const on = mode !== 'detail' && !is3d && id === cur;
       b.classList.toggle('is-on', on);
       b.setAttribute('aria-selected', String(on));
     });
+    if (btn2d) {
+      btn2d.classList.toggle('is-on', !is3d);
+      btn2d.setAttribute('aria-pressed', String(!is3d));
+    }
+    if (btn3d) {
+      btn3d.classList.toggle('is-on', is3d);
+      btn3d.setAttribute('aria-pressed', String(is3d));
+    }
+  }
+
+  function is3dHash(hash) {
+    return /^#\/3d(?:\/|$)/i.test(String(hash || ''));
+  }
+
+  function parse3dCode(hash) {
+    const m = /^#\/3d\/([^?#]+)/i.exec(String(hash || ''));
+    if (!m) return null;
+    try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; }
+  }
+
+  function populate3dMeridians() {
+    if (!merSel3d || !state.data || merSel3d.options.length > 0) return;
+    const allOpt = doc.createElement('option');
+    allOpt.value = 'all';
+    allOpt.textContent = '全部經絡（' + (state.data.points ? state.data.points.length : 165) + ' 穴）';
+    merSel3d.appendChild(allOpt);
+    for (const m of state.data.meridians || []) {
+      const o = doc.createElement('option');
+      o.value = m.id;
+      o.textContent = m.full || m.name;
+      merSel3d.appendChild(o);
+    }
+  }
+
+  function updateOpacityUI(pct) {
+    const v = Math.max(0, Math.min(100, Math.round(pct)));
+    if (opSlider3d && String(opSlider3d.value) !== String(v)) opSlider3d.value = String(v);
+    if (opVal3d) opVal3d.textContent = v + '%';
+    doc.querySelectorAll('[data-mer-3d-op-preset]').forEach((b) => {
+      b.classList.toggle('is-on', Number(b.getAttribute('data-mer-3d-op-preset')) === v);
+    });
+  }
+
+  function show3dCard(code) {
+    if (!card3d) return;
+    const p = code ? state.byCode.get(code) : null;
+    if (!p) {
+      active3dCode = null;
+      card3d.hidden = true;
+      return;
+    }
+    active3dCode = p.code;
+    c3d('name').textContent = p.name || '';
+    c3d('code').textContent = p.code || '';
+    c3d('zhuyin').textContent = p.zhuyin || '';
+    c3d('meridian').textContent = p.meridian || '';
+    c3d('handout').textContent = p.handout || '';
+    c3d('loc').textContent = p.loc || '';
+    c3d('fx').textContent = p.fxLine || p.fx || '';
+    const hasAnat = !!p.anatomy;
+    c3d('anatRow').hidden = !hasAnat;
+    c3d('anatomy').hidden = !hasAnat;
+    c3d('anatomy').textContent = p.anatomy || '';
+    card3d.hidden = false;
+  }
+
+  function step3dPoint(dir) {
+    if (!state.data || !active3dCode) return;
+    const p = state.byCode.get(active3dCode);
+    if (!p) return;
+    const mer = (state.data.meridians || []).find((m) => m.id === p.meridianId);
+    const list = (mer && mer.codes && mer.codes.length)
+      ? mer.codes
+      : (state.data.points || []).map((x) => x.code);
+    const idx = list.indexOf(p.code);
+    if (idx === -1 || list.length < 2) return;
+    const nextCode = list[(idx + dir + list.length) % list.length];
+    win.history.replaceState(null, '', win.location.pathname + win.location.search + '#/3d/' + encodeURIComponent(nextCode));
+    show3dCard(nextCode);
+    if (viewer3d && viewer3d.isReady()) {
+      viewer3d.focusCode(nextCode, { syncMeridian: false });
+    }
+  }
+
+  function ensureViewer3d() {
+    if (viewer3dPromise) return viewer3dPromise;
+    viewer3dPromise = import('./meridian-3d.js').then((mod) => {
+      viewer3d = mod.createMeridian3DViewer({
+        container: host3d,
+        onProgress: (msg) => {
+          if (status3d) status3d.textContent = msg;
+        },
+        onReady: () => {
+          if (loading3d) loading3d.hidden = true;
+          if (err3d) err3d.hidden = true;
+          if (opSlider3d) viewer3d.setCoverupOpacity(Number(opSlider3d.value) / 100);
+          if (merSel3d && merSel3d.value) viewer3d.setMeridian(merSel3d.value);
+          viewer3d.setHairVisible(hairOn3d);
+          const wanted = parse3dCode(win.location.hash) || active3dCode;
+          if (wanted && state.byCode.has(wanted)) {
+            const p = state.byCode.get(wanted);
+            if (merSel3d) merSel3d.value = p.meridianId || 'all';
+            viewer3d.setMeridian(p.meridianId || 'all');
+            viewer3d.focusCode(wanted, { syncMeridian: false });
+            show3dCard(wanted);
+          }
+        },
+        onSelectPoint: (code) => {
+          win.history.replaceState(null, '', win.location.pathname + win.location.search + '#/3d/' + encodeURIComponent(code));
+          show3dCard(code);
+        },
+        onOpacityChange: (op) => updateOpacityUI(op * 100),
+        onError: (err) => {
+          if (loading3d) loading3d.hidden = true;
+          if (err3d) err3d.hidden = false;
+          if (errMsg3d) errMsg3d.textContent = (err && err.message) ? err.message : '3D 模型載入失敗，請確認網路後重試。';
+        },
+      });
+      return viewer3d.init();
+    }).catch((err) => {
+      viewer3dPromise = null;
+      if (loading3d) loading3d.hidden = true;
+      if (err3d) err3d.hidden = false;
+      if (errMsg3d) errMsg3d.textContent = (err && err.message) ? err.message : '3D 模型載入失敗，請改回 2D 人體圖。';
+    });
+    return viewer3dPromise;
+  }
+
+  function enter3d(code) {
+    populate3dMeridians();
+    if (err3d) err3d.hidden = true;
+    doc.title = '3D 經絡模型｜Oki Reef';
+    const wanted = code && state.byCode.has(code) ? code : null;
+    if (wanted) {
+      const p = state.byCode.get(wanted);
+      if (merSel3d) merSel3d.value = p.meridianId || 'all';
+      show3dCard(wanted);
+    }
+    if (viewer3d && viewer3d.isReady()) {
+      if (loading3d) loading3d.hidden = true;
+      viewer3d.resize();
+      if (wanted) {
+        viewer3d.setMeridian(state.byCode.get(wanted).meridianId || 'all');
+        viewer3d.focusCode(wanted, { syncMeridian: false });
+      } else {
+        viewer3d.setMeridian(merSel3d ? merSel3d.value : 'all');
+      }
+    } else {
+      if (loading3d) loading3d.hidden = false;
+      ensureViewer3d();
+    }
   }
 
   /** 回首頁前記下首頁游標要停在 (J)。 */
@@ -1758,6 +1935,21 @@ function mount(doc, win) {
   function route() {
     if (!state.data) return;
     applyLegacyTab();
+    if (is3dHash(win.location.hash) && view3d) {
+      if (listView.hidden === false) state.listTop = listScroll.scrollTop;
+      if (nView && !nView.hidden) leaveNerves();
+      if (!rView.hidden) leaveRules();
+      listView.hidden = true;
+      detailView.hidden = true;
+      rView.hidden = true;
+      if (nView) nView.hidden = true;
+      view3d.hidden = false;
+      setMode('3d');
+      enter3d(parse3dCode(win.location.hash));
+      return;
+    }
+    if (view3d && !view3d.hidden) view3d.hidden = true;
+    last2dHash = win.location.hash || '';
     if (isNervesHash(win.location.hash) && nView) {
       if (listView.hidden === false) state.listTop = listScroll.scrollTop;
       if (!rView.hidden) leaveRules();
@@ -1921,6 +2113,14 @@ function mount(doc, win) {
   doc.addEventListener('keydown', (e) => {
     if (e.defaultPrevented) return;
     if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (view3d && !view3d.hidden) {
+      if (isTyping(e.target)) return;
+      if (e.key === 'Escape' || e.key === 'Esc') {
+        e.preventDefault();
+        win.location.hash = last2dHash || '';
+      }
+      return;
+    }
     if (detailView.hidden) {
       const onNerves = !!(nView && !nView.hidden);
       const onRules = !!(rView && !rView.hidden) || onNerves;
@@ -2017,6 +2217,60 @@ function mount(doc, win) {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     const m = e.target.closest && e.target.closest('.mer-n-mark[data-nerve-point]');
     if (m) { e.preventDefault(); openNervePoint(m.getAttribute('data-nerve-point')); }
+  });
+  if (btn2d) btn2d.addEventListener('click', () => {
+    if (is3dHash(win.location.hash)) win.location.hash = last2dHash || '';
+  });
+  if (btn3d) btn3d.addEventListener('click', () => {
+    if (state.code && !detailView.hidden) {
+      win.location.hash = '#/3d/' + encodeURIComponent(state.code);
+    } else if (!is3dHash(win.location.hash)) {
+      win.location.hash = '#/3d';
+    }
+  });
+  if (btn3dFocus) btn3dFocus.addEventListener('click', () => {
+    win.location.hash = state.code ? ('#/3d/' + encodeURIComponent(state.code)) : '#/3d';
+  });
+  if (back2dBtn) back2dBtn.addEventListener('click', () => {
+    win.location.hash = last2dHash || '';
+  });
+  if (hairBtn3d) hairBtn3d.addEventListener('click', () => {
+    hairOn3d = !hairOn3d;
+    hairBtn3d.classList.toggle('is-on', hairOn3d);
+    hairBtn3d.setAttribute('aria-pressed', String(hairOn3d));
+    hairBtn3d.textContent = hairOn3d ? '頭髮 開' : '頭髮 關';
+    if (viewer3d && viewer3d.isReady()) viewer3d.setHairVisible(hairOn3d);
+  });
+  if (merSel3d) merSel3d.addEventListener('change', () => {
+    if (viewer3d && viewer3d.isReady()) viewer3d.setMeridian(merSel3d.value);
+  });
+  if (view3d) view3d.addEventListener('click', (e) => {
+    const pBtn = e.target.closest('[data-mer-3d-preset]');
+    if (pBtn && viewer3d && viewer3d.isReady()) {
+      viewer3d.setPreset(pBtn.getAttribute('data-mer-3d-preset'));
+      return;
+    }
+    const oBtn = e.target.closest('[data-mer-3d-op-preset]');
+    if (oBtn) {
+      const v = Number(oBtn.getAttribute('data-mer-3d-op-preset'));
+      updateOpacityUI(v);
+      if (viewer3d && viewer3d.isReady()) viewer3d.setCoverupOpacity(v / 100);
+    }
+  });
+  if (opSlider3d) opSlider3d.addEventListener('input', () => {
+    const v = Number(opSlider3d.value);
+    updateOpacityUI(v);
+    if (viewer3d && viewer3d.isReady()) viewer3d.setCoverupOpacity(v / 100);
+  });
+  if (cardClose3d) cardClose3d.addEventListener('click', () => {
+    show3dCard(null);
+    if (viewer3d && viewer3d.isReady()) viewer3d.focusCode(null, { moveCamera: false });
+    win.history.replaceState(null, '', win.location.pathname + win.location.search + '#/3d');
+  });
+  if (cardPrev3d) cardPrev3d.addEventListener('click', () => step3dPoint(-1));
+  if (cardNext3d) cardNext3d.addEventListener('click', () => step3dPoint(1));
+  if (cardOpen2d) cardOpen2d.addEventListener('click', () => {
+    if (active3dCode) win.location.hash = '#/' + encodeURIComponent(active3dCode);
   });
   if (rView) rView.addEventListener('click', (e) => {
     const b = e.target.closest('[data-mer-link]');
