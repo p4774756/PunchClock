@@ -2,7 +2,7 @@
  * 頁面與穴位資料走「先連網、失敗用快取」，其餘（帶版本的 CSS／JS、人體圖、圖示）走「先快取」。
  * 3D 模型與貼圖採按需快取，不放進安裝時預載清單，避免拖慢初次開啟。 */
 const VERSION = '{{SERVER_ASSET_QUERY}}';
-const CACHE = 'meridian-v46-' + VERSION;
+const CACHE = 'meridian-v47-' + VERSION;
 const JS_BASE = '{{SERVER_JS_BASE}}';
 const FIGURES = ['front', 'back', 'side', 'head-front', 'head-side', 'hand-palm', 'hand-back',
   'foot-inner', 'foot-top', 'foot-outer', 'foot-sole', 'low-back', 'head-back', 'elbow-front', 'elbow-back',
