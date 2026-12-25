@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 
-const MODEL_URL = '/meridian-data/model/meridian-white-bikini-v13.glb';
+const MODEL_URL = '/meridian-data/model/meridian-white-bikini-v14.glb';
 const COORDS_URL = '/meridian-data/acupoints-3d.json';
 
 // 預設與快速視角（以 Blender Z-up -> Three.js Y-up 換算，模型面向 -Z）
