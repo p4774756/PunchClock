@@ -825,7 +825,7 @@ export function createMeridian3DViewer(opts) {
       if (!coordsResp.ok) throw new Error('穴位 3D 座標載入失敗（HTTP ' + coordsResp.status + '）');
       coordsData = await coordsResp.json();
 
-      if (typeof onProgress === 'function') onProgress('載入 3D 人體模型（約 3.8 MB）…');
+      if (typeof onProgress === 'function') onProgress('載入 3D 人體模型…');
       const loader = new GLTFLoader();
       const gltf = await new Promise((resolve, reject) => {
         loader.load(

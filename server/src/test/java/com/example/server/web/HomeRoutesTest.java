@@ -123,7 +123,7 @@ public class HomeRoutesTest {
         assertTrue(sw.headers().firstValue("content-type").orElse("").contains("javascript"));
         assertFalse(sw.body().contains("{{"));
         assertTrue(sw.body().contains("/meridian-data/acupoints.json"));
-        assertTrue("快取升版", sw.body().contains("meridian-v48-"));
+        assertTrue("快取升版", sw.body().contains("meridian-v49-"));
 
         for (String icon : new String[] {"/meridian-icon-192.png", "/meridian-icon-512.png",
                 "/meridian-icon-maskable-512.png", "/meridian-apple-touch-icon.png"}) {
@@ -176,6 +176,38 @@ public class HomeRoutesTest {
         assertEquals(200, tex.statusCode());
         assertTrue(tex.headers().firstValue("content-type").orElse("").contains("image/webp"));
         assertTrue(tex.body().length > 10_000);
+    }
+
+    @Test
+    public void versionedMeridianModelAssetsAreImmutableButDataAndWorkerAreNot() throws Exception {
+        String immutable = "public, max-age=31536000, immutable";
+        for (String path : new String[] {"/meridian-data/model/meridian-white-bikini-v14.glb",
+                "/meridian-data/model/meridian-white-bikini-v14/t04.webp",
+                "/meridian-data/model/meridian-white-bikini-v14/t00.webp"}) {
+            HttpResponse<byte[]> r = http.send(HttpRequest.newBuilder(URI.create(base + path))
+                    .GET().timeout(Duration.ofSeconds(10)).build(), HttpResponse.BodyHandlers.ofByteArray());
+            assertEquals(path, 200, r.statusCode());
+            assertEquals(path, immutable, r.headers().firstValue("cache-control").orElse(""));
+        }
+        HttpResponse<byte[]> head = http.send(HttpRequest.newBuilder(
+                URI.create(base + "/meridian-data/model/meridian-white-bikini-v14.glb"))
+                .method("HEAD", HttpRequest.BodyPublishers.noBody()).timeout(Duration.ofSeconds(10)).build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+        assertEquals(200, head.statusCode());
+        assertEquals(immutable, head.headers().firstValue("cache-control").orElse(""));
+
+        for (String path : new String[] {"/meridian-data/acupoints-3d.json", "/meridian-data/acupoints.json",
+                "/meridian-sw.js", "/meridian", "/meridian-data/model/HAIR_LICENSE_ATTRIBUTION.txt",
+                "/meridian-data/figure-front.jpg", "/meridian-data/cun-thumb.webp"}) {
+            HttpResponse<byte[]> r = http.send(HttpRequest.newBuilder(URI.create(base + path))
+                    .GET().timeout(Duration.ofSeconds(10)).build(), HttpResponse.BodyHandlers.ofByteArray());
+            assertEquals(path, 200, r.statusCode());
+            String cc = r.headers().firstValue("cache-control").orElse("");
+            assertFalse(path + " 不應長期快取：" + cc, cc.contains("immutable"));
+        }
+        assertTrue(ServerApp.isVersionedMeridianModel("/meridian-data/model/meridian-white-bikini-v15.glb"));
+        assertFalse(ServerApp.isVersionedMeridianModel("/meridian-data/model/HAIR_LICENSE_ATTRIBUTION.txt"));
+        assertFalse(ServerApp.isVersionedMeridianModel("/meridian-data/acupoints-3d.json"));
     }
 
     @Test

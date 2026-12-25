@@ -232,7 +232,56 @@ public final class ServerApp {
         return app;
     }
 
+    /**
+     * 帶版本號的 3D 經絡模型與外部貼圖（例如 {@code model/meridian-white-bikini-v14.glb}、
+     * {@code model/meridian-white-bikini-v14/t04.webp}）：檔名含版本，內容不會原地修改，可長期快取。
+     * 授權說明文字、穴位座標 JSON 不在此列。
+     */
+    static final java.util.regex.Pattern VERSIONED_MERIDIAN_MODEL = java.util.regex.Pattern.compile(
+            "^/meridian-data/model/meridian-white-bikini-v\\d+(\\.glb|/[^/]+\\.(webp|png|jpe?g))$",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
+    static final String VERSIONED_MODEL_CACHE = "public, max-age=31536000, immutable";
+
+    public static boolean isVersionedMeridianModel(String path) {
+        return path != null && VERSIONED_MERIDIAN_MODEL.matcher(path).matches();
+    }
+
+    /**
+     * 帶版本號的 3D 模型本體與外部貼圖：內容不變，回 {@code public, max-age=31536000, immutable}。
+     * 其他路徑（授權說明文字等）照原本靜態檔的方式回 {@code no-cache, must-revalidate}。
+     */
+    private void versionedMeridianModel(Context ctx) throws IOException {
+        String path = ctx.path();
+        boolean versioned = isVersionedMeridianModel(path);
+        try (InputStream in = ServerApp.class.getResourceAsStream("/public" + path)) {
+            if (in == null || path.contains("..")) {
+                ctx.status(HttpStatus.NOT_FOUND);
+                return;
+            }
+            byte[] bytes = in.readAllBytes();
+            String lower = path.toLowerCase(java.util.Locale.ROOT);
+            if (lower.endsWith(".glb")) {
+                ctx.contentType("model/gltf-binary");
+            } else if (lower.endsWith(".webp")) {
+                ctx.contentType("image/webp");
+            } else if (lower.endsWith(".png")) {
+                ctx.contentType("image/png");
+            } else if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
+                ctx.contentType("image/jpeg");
+            } else if (lower.endsWith(".txt")) {
+                ctx.contentType("text/plain");
+            }
+            ctx.header("Cache-Control", versioned ? VERSIONED_MODEL_CACHE : STATIC_JS_CSS_REVALIDATE);
+            ctx.result(bytes);
+        }
+    }
+
     private void registerRoutes(Javalin app) {
+        // 帶版本號的 3D 模型與貼圖：明確路由優先於靜態檔，回長期快取標頭（靜態檔預設 no-cache）。
+        app.get("/meridian-data/model/{file}", this::versionedMeridianModel);
+        app.get("/meridian-data/model/{dir}/{file}", this::versionedMeridianModel);
+        app.head("/meridian-data/model/{file}", this::versionedMeridianModel);
+        app.head("/meridian-data/model/{dir}/{file}", this::versionedMeridianModel);
         app.get("/login", this::loginGet);
         app.post("/login", this::loginPost);
         app.get("/logout", this::logoutGet);
