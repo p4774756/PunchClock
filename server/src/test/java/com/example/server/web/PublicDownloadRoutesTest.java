@@ -131,10 +131,10 @@ public class PublicDownloadRoutesTest {
         assertTrue(body.contains("設定 → 外掛"));
         assertTrue("要明說精簡版不含任何外掛", body.contains("不含任何外掛工具"));
         assertTrue(body.contains("下載安裝"));
-        // 完整版是次要連結，大小各自標示
-        assertTrue(body.contains("<a href=\"" + SYSHELPER_DOWNLOAD + "\" target=\"_blank\" rel=\"noopener noreferrer\">完整版 SysHelper.jar</a>"));
-        assertTrue(body.contains("約 6.2 MB"));
-        assertFalse(body.contains("data-download-full hidden"));
+        // 下載視窗只留精簡版：不顯示完整版連結與 Windows 版
+        assertFalse(body.contains("完整版"));
+        assertFalse(body.contains("data-download-full"));
+        assertFalse(body.contains("Windows 版"));
         assertFalse(body.contains("打卡"));
     }
 
@@ -142,10 +142,9 @@ public class PublicDownloadRoutesTest {
     public void downloadPageGithubLinksOpenInNewTab() throws Exception {
         startWithCoreRelease();
         String body = get("/download").body();
-        // 精簡版、完整版，加上沒有 exe 時隱藏的 Windows 按鈕（#1492）
-        assertEquals(3, countOccurrences(body, "target=\"_blank\" rel=\"noopener noreferrer\""));
+        // 只剩精簡版一顆下載按鈕
+        assertEquals(1, countOccurrences(body, "target=\"_blank\" rel=\"noopener noreferrer\""));
         assertTrue(body.contains("href=\"" + CORE_DOWNLOAD + "\" target=\"_blank\" rel=\"noopener noreferrer\""));
-        assertTrue(body.contains("href=\"" + SYSHELPER_DOWNLOAD + "\" target=\"_blank\" rel=\"noopener noreferrer\""));
     }
 
     /** #1452：魚缸浮窗是 iframe，直接導向 github.com 會被擋；連結必須開新分頁。 */
@@ -171,18 +170,11 @@ public class PublicDownloadRoutesTest {
                     frame.locator("[data-download-jar]").waitFor();
                     assertEquals("_blank", frame.locator("[data-download-jar]").getAttribute("target"));
                     assertEquals("noopener noreferrer", frame.locator("[data-download-jar]").getAttribute("rel"));
-                    assertEquals("_blank", frame.locator("[data-download-full] a").getAttribute("target"));
-                    assertEquals("noopener noreferrer", frame.locator("[data-download-full] a").getAttribute("rel"));
 
                     Page corePopup = page.waitForPopup(() -> frame.locator("[data-download-jar]").click());
                     corePopup.waitForLoadState(LoadState.DOMCONTENTLOADED);
                     assertEquals(CORE_DOWNLOAD, corePopup.url());
                     corePopup.close();
-
-                    Page fullPopup = page.waitForPopup(() -> frame.locator("[data-download-full] a").click());
-                    fullPopup.waitForLoadState(LoadState.DOMCONTENTLOADED);
-                    assertEquals(SYSHELPER_DOWNLOAD, fullPopup.url());
-                    fullPopup.close();
                 } finally {
                     page.close();
                 }
@@ -199,7 +191,7 @@ public class PublicDownloadRoutesTest {
         String body = get("/download").body();
         assertTrue(body.contains(">下載 SysHelper.jar<"));
         assertTrue(body.contains("約 210 MB"));
-        assertTrue(body.contains("data-download-full hidden"));
+        assertFalse(body.contains("data-download-full"));
         assertTrue(body.contains("data-download-core-note hidden"));
         assertTrue(body.contains("class=\"download-core-step\" hidden"));
     }
@@ -342,24 +334,27 @@ public class PublicDownloadRoutesTest {
         base = "http://127.0.0.1:" + app.port();
     }
 
-    /** #1492 Release 有 Windows 安裝檔時，下載頁多一顆 Windows 按鈕並標大小、註明不用裝 Java。 */
+    /** 下載視窗簡化：即使 Release 有 Windows 安裝檔，下載頁也不再顯示 Windows 版與完整版。 */
     @Test
-    public void downloadPageShowsWindowsInstallerButtonWithSize() throws Exception {
+    public void downloadPageOmitsWindowsInstallerAndFullJar() throws Exception {
         startWithWindowsRelease();
         String body = get("/download").body();
-        assertTrue(body.contains("data-download-win href=\"" + WIN_DOWNLOAD + "\" target=\"_blank\" rel=\"noopener noreferrer\">Windows 版（exe）</a>"));
-        assertTrue(body.contains("約 41.6 MB・不用裝 Java"));
-        assertFalse(body.contains("data-download-win-note hidden"));
+        assertFalse(body.contains("Windows 版"));
+        assertFalse(body.contains("data-download-win"));
+        assertFalse(body.contains("不用裝 Java"));
+        assertFalse(body.contains("完整版"));
         assertFalse(body.contains("{{WIN_"));
+        assertFalse(body.contains("{{FULL_"));
+        assertTrue(body.contains(">下載 SysHelper-core.jar<"));
         assertFalse(body.contains("打卡"));
     }
 
     @Test
-    public void downloadPageHidesWindowsButtonWithoutInstaller() throws Exception {
+    public void downloadPageHasNoWindowsButtonWithoutInstaller() throws Exception {
         startWithCoreRelease();
         String body = get("/download").body();
-        assertTrue(body.contains("data-download-win href=\"\" target=\"_blank\" rel=\"noopener noreferrer\" hidden>"));
-        assertTrue(body.contains("data-download-win-note hidden"));
+        assertFalse(body.contains("data-download-win"));
+        assertFalse(body.contains("Windows 版"));
         assertFalse(body.contains("{{WIN_"));
     }
 
@@ -376,9 +371,9 @@ public class PublicDownloadRoutesTest {
         assertEquals("/download", none.headers().firstValue("Location").orElse(""));
     }
 
-    /** #1492 Windows 按鈕在真瀏覽器裡（桌面與窄螢幕）看得到、不橫向捲動。 */
+    /** Release 有 Windows 安裝檔時，下載頁在真瀏覽器裡（桌面與窄螢幕）只顯示精簡版按鈕、不橫向捲動。 */
     @Test
-    public void windowsButtonVisibleAndFitsNarrowScreens() throws Exception {
+    public void windowsReleasePageShowsOnlyCoreButtonAndFitsNarrowScreens() throws Exception {
         Assume.assumeTrue("Playwright headless browser not available", chromiumAvailable());
         startWithWindowsRelease();
         String dir = System.getProperty("syshelper.screenshot.dir", "");
@@ -390,11 +385,11 @@ public class PublicDownloadRoutesTest {
                     page.setViewportSize(width, 760);
                     try {
                         page.navigate(base + "/download", new Page.NavigateOptions().setWaitUntil(WaitUntilState.LOAD));
-                        assertTrue(page.locator("[data-download-win]").isVisible());
-                        assertEquals("Windows 版（exe）", page.locator("[data-download-win]").innerText().trim());
-                        assertTrue(page.locator("[data-download-win-size]").innerText().contains("41.6 MB"));
-                        assertTrue(page.locator("[data-download-win-note]").isVisible());
+                        assertEquals(0, page.locator("[data-download-win]").count());
+                        assertEquals(0, page.locator("[data-download-full]").count());
                         assertTrue(page.locator("[data-download-jar]").isVisible());
+                        assertEquals("下載 SysHelper-core.jar", page.locator("[data-download-jar]").innerText().trim());
+                        assertFalse(page.locator(".download-body").innerText().contains("Windows 版"));
                         Boolean overflow = (Boolean) page.evaluate(
                                 "() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1");
                         assertFalse("窄螢幕不該橫向捲動", overflow);
@@ -402,7 +397,7 @@ public class PublicDownloadRoutesTest {
                             Path outDir = Path.of(dir).toAbsolutePath();
                             Files.createDirectories(outDir);
                             page.screenshot(new Page.ScreenshotOptions()
-                                    .setPath(outDir.resolve("download-win-" + width + ".png")).setFullPage(true));
+                                    .setPath(outDir.resolve("download-win-release-" + width + ".png")).setFullPage(true));
                         }
                     } finally {
                         page.close();
@@ -431,9 +426,8 @@ public class PublicDownloadRoutesTest {
                         assertTrue(page.locator("[data-download-jar]").isVisible());
                         assertEquals("下載 SysHelper-core.jar", page.locator("[data-download-jar]").innerText().trim());
                         assertTrue(page.locator("[data-download-jar-size]").innerText().contains("1.5 MB"));
-                        assertFalse("沒有 exe 時不顯示 Windows 按鈕", page.locator("[data-download-win]").isVisible());
-                        assertTrue(page.locator("[data-download-full]").isVisible());
-                        assertTrue(page.locator("[data-download-full]").innerText().contains("6.2 MB"));
+                        assertEquals("不顯示 Windows 按鈕", 0, page.locator("[data-download-win]").count());
+                        assertEquals("不顯示完整版連結", 0, page.locator("[data-download-full]").count());
                         assertTrue(page.locator(".download-core-step").isVisible());
                         assertTrue(page.locator(".download-cmd").innerText().contains("-jar SysHelper-core.jar"));
                         Boolean overflow = (Boolean) page.evaluate(
