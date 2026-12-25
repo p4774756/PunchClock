@@ -1715,7 +1715,16 @@ function mount(doc, win) {
     return viewer3dPromise;
   }
 
+  /** 從 3D 切回 2D：用 replaceState 取代目前 #/3d 紀錄並重設 fromList，避免「◀ 回清單」或返回鍵又退回 3D。 */
+  function exit3dTo2d() {
+    const dest = (last2dHash && !is3dHash(last2dHash)) ? last2dHash : '';
+    state.fromList = false;
+    win.history.replaceState(null, '', win.location.pathname + win.location.search + dest);
+    route();
+  }
+
   function enter3d(code) {
+    state.fromList = false;
     populate3dMeridians();
     if (err3d) err3d.hidden = true;
     doc.title = '3D 經絡模型｜Oki Reef';
@@ -1987,6 +1996,7 @@ function mount(doc, win) {
       listView.hidden = false;
       setMode('list');
       state.explicitView = false;
+      state.fromList = false;
       state.code = null;
       doc.title = '經絡穴位｜Oki Reef';
       listScroll.scrollTop = state.listTop || 0;
@@ -2117,7 +2127,7 @@ function mount(doc, win) {
       if (isTyping(e.target)) return;
       if (e.key === 'Escape' || e.key === 'Esc') {
         e.preventDefault();
-        win.location.hash = last2dHash || '';
+        exit3dTo2d();
       }
       return;
     }
@@ -2219,7 +2229,7 @@ function mount(doc, win) {
     if (m) { e.preventDefault(); openNervePoint(m.getAttribute('data-nerve-point')); }
   });
   if (btn2d) btn2d.addEventListener('click', () => {
-    if (is3dHash(win.location.hash)) win.location.hash = last2dHash || '';
+    if (is3dHash(win.location.hash)) exit3dTo2d();
   });
   if (btn3d) btn3d.addEventListener('click', () => {
     if (state.code && !detailView.hidden) {
@@ -2231,9 +2241,7 @@ function mount(doc, win) {
   if (btn3dFocus) btn3dFocus.addEventListener('click', () => {
     win.location.hash = state.code ? ('#/3d/' + encodeURIComponent(state.code)) : '#/3d';
   });
-  if (back2dBtn) back2dBtn.addEventListener('click', () => {
-    win.location.hash = last2dHash || '';
-  });
+  if (back2dBtn) back2dBtn.addEventListener('click', exit3dTo2d);
   if (hairBtn3d) hairBtn3d.addEventListener('click', () => {
     hairOn3d = !hairOn3d;
     hairBtn3d.classList.toggle('is-on', hairOn3d);
@@ -2270,7 +2278,10 @@ function mount(doc, win) {
   if (cardPrev3d) cardPrev3d.addEventListener('click', () => step3dPoint(-1));
   if (cardNext3d) cardNext3d.addEventListener('click', () => step3dPoint(1));
   if (cardOpen2d) cardOpen2d.addEventListener('click', () => {
-    if (active3dCode) win.location.hash = '#/' + encodeURIComponent(active3dCode);
+    if (!active3dCode) return;
+    state.fromList = false;
+    win.history.replaceState(null, '', win.location.pathname + win.location.search + '#/' + encodeURIComponent(active3dCode));
+    route();
   });
   if (rView) rView.addEventListener('click', (e) => {
     const b = e.target.closest('[data-mer-link]');
