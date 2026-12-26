@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 
-const MODEL_URL = '/meridian-data/model/meridian-white-bikini-v17.glb';
+const MODEL_URL = '/meridian-data/model/meridian-white-bikini-v18.glb';
 const COORDS_URL = '/meridian-data/acupoints-3d.json';
 const SKIN_BIND_URL = '/meridian-data/acupoints-3d-skin-v16.json';
 
@@ -264,10 +264,27 @@ export const UNDERWEAR_FABRICS = Object.freeze([
 ]);
 export const DEFAULT_UNDERWEAR_FABRIC = 'cotton';
 
+// 內衣褲造型：四款剪裁不同的 3D 網格（經典款沿用原模型，其餘三款由身體表面外推產生）。
+export const UNDERWEAR_STYLES = Object.freeze([
+  Object.freeze({ id: 'classic',  label: '經典款',   straps: true }),
+  Object.freeze({ id: 'triangle', label: '細帶三角', straps: true }),
+  Object.freeze({ id: 'sport',    label: '運動款',   straps: false }),
+  Object.freeze({ id: 'bandeau',  label: '平口抹胸', straps: false }),
+]);
+export const DEFAULT_UNDERWEAR_STYLE = 'classic';
+const UNDERWEAR_STYLE_MESH = /bikini_(top|bottom)(?:_(triangle|sport|bandeau))?(?!\w)/;
+/** 由網格名稱判斷屬於哪一款內衣褲；不是內衣褲上下身則回傳 null。 */
+export function underwearStyleOfMesh(name) {
+  const m = UNDERWEAR_STYLE_MESH.exec(String(name || '').toLowerCase());
+  if (!m) return null;
+  return m[2] || 'classic';
+}
+
 export const OUTFIT_STYLE_STORAGE_KEYS = Object.freeze({
   coverupColor: 'meridian-coverup-color',
   underwearColor: 'meridian-underwear-color',
   underwearFabric: 'meridian-underwear-fabric',
+  underwearStyle: 'meridian-underwear-style',
 });
 
 function pickId(list, value, fallback) {
@@ -276,6 +293,7 @@ function pickId(list, value, fallback) {
 export function normalizeCoverupColor(v) { return pickId(COVERUP_COLORS, v, DEFAULT_COVERUP_COLOR); }
 export function normalizeUnderwearColor(v) { return pickId(UNDERWEAR_COLORS, v, DEFAULT_UNDERWEAR_COLOR); }
 export function normalizeUnderwearFabric(v) { return pickId(UNDERWEAR_FABRICS, v, DEFAULT_UNDERWEAR_FABRIC); }
+export function normalizeUnderwearStyle(v) { return pickId(UNDERWEAR_STYLES, v, DEFAULT_UNDERWEAR_STYLE); }
 
 /** 從 localStorage 讀回服裝選擇；沒存過、值無效或無法存取（無痕模式）時回到預設。 */
 export function readOutfitStylePrefs(storage) {
@@ -284,6 +302,7 @@ export function readOutfitStylePrefs(storage) {
     coverupColor: normalizeCoverupColor(get(OUTFIT_STYLE_STORAGE_KEYS.coverupColor)),
     underwearColor: normalizeUnderwearColor(get(OUTFIT_STYLE_STORAGE_KEYS.underwearColor)),
     underwearFabric: normalizeUnderwearFabric(get(OUTFIT_STYLE_STORAGE_KEYS.underwearFabric)),
+    underwearStyle: normalizeUnderwearStyle(get(OUTFIT_STYLE_STORAGE_KEYS.underwearStyle)),
   };
 }
 export function writeOutfitStylePref(storage, key, value) {
@@ -555,6 +574,8 @@ export function createMeridian3DViewer(opts) {
   let coverupColor = DEFAULT_COVERUP_COLOR;
   let underwearColor = DEFAULT_UNDERWEAR_COLOR;
   let underwearFabric = DEFAULT_UNDERWEAR_FABRIC;
+  let underwearStyle = DEFAULT_UNDERWEAR_STYLE;
+  let underwearStrapMeshes = [];
   let hairVisible = true;
   let poseState = clampPoseState(POSE_PRESETS.neutral);
   const _tv0 = new THREE.Vector3();
@@ -730,6 +751,7 @@ export function createMeridian3DViewer(opts) {
   function applyV16Materials(root) {
     coverupMeshes = [];
     underwearMeshes = [];
+    underwearStrapMeshes = [];
     underwearBase.clear();
     outfitMeshMap = new Map();
     hairMeshes = [];
@@ -828,6 +850,7 @@ export function createMeridian3DViewer(opts) {
           sheenRoughness: 0.62,
         });
       } else if (/bikini_clear_strap/.test(nl)) {
+        underwearStrapMeshes.push(o);
         // 透明 TPU 肩帶：低不透明度＋高光澤清漆層＋不寫深度，露出下方肩部穴位
         o.material = new THREE.MeshPhysicalMaterial({
           name: origMatName,
@@ -844,6 +867,7 @@ export function createMeridian3DViewer(opts) {
         });
         o.renderOrder = 4;
       } else if (/bikini_strap_ring/.test(nl)) {
+        underwearStrapMeshes.push(o);
         // 霧透銀白肩帶調節環：搭配透明肩帶不顯突兀
         o.material = new THREE.MeshPhysicalMaterial({
           name: origMatName,
@@ -860,6 +884,7 @@ export function createMeridian3DViewer(opts) {
         });
         o.renderOrder = 4;
       } else if (/bikini_gold/.test(nl)) {
+        underwearStrapMeshes.push(o);
         o.material = new THREE.MeshStandardMaterial({
           name: origMatName,
           color: new THREE.Color(0xe0be7a),
@@ -884,7 +909,9 @@ export function createMeridian3DViewer(opts) {
         });
         // 只替內衣褲上下身換色與換材質；透明肩帶、調節環與金屬件維持原樣
         const uwName = ((o.name || '') + ' ' + ((o.parent && o.parent.name) || '')).toLowerCase();
-        if (/bikini_(top|bottom)/.test(uwName)) {
+        const uwStyle = underwearStyleOfMesh(o.name) || underwearStyleOfMesh(o.parent && o.parent.name);
+        if (uwStyle) {
+          o.userData = Object.assign({}, o.userData, { underwearStyle: uwStyle });
           underwearMeshes.push(o);
           underwearBase.set(o, { map: m.map || null, normalMap: m.normalMap || null });
         }
@@ -2227,6 +2254,7 @@ export function createMeridian3DViewer(opts) {
       applyCoverupOpacity(coverupOpacity);
       applyCoverupColor(coverupColor);
       applyUnderwearStyle();
+      applyUnderwearVisibility();
       setHairVisible(hairVisible);
       buildMarkers();
       updateAcupointPositions();
@@ -2327,6 +2355,22 @@ export function createMeridian3DViewer(opts) {
     renderOnce();
   }
 
+  /** 只顯示目前選擇的內衣褲造型；運動款與平口抹胸不顯示透明肩帶與金屬扣。 */
+  function applyUnderwearVisibility() {
+    for (const um of underwearMeshes) {
+      um.visible = ((um.userData && um.userData.underwearStyle) || 'classic') === underwearStyle;
+    }
+    const def = UNDERWEAR_STYLES.find((s) => s.id === underwearStyle) || UNDERWEAR_STYLES[0];
+    for (const sm of underwearStrapMeshes) sm.visible = !!def.straps;
+  }
+
+  function setUnderwearStyle(id) {
+    underwearStyle = normalizeUnderwearStyle(id);
+    applyUnderwearVisibility();
+    renderOnce();
+    return underwearStyle;
+  }
+
   function setUnderwearColor(id) {
     underwearColor = normalizeUnderwearColor(id);
     applyUnderwearStyle();
@@ -2364,6 +2408,8 @@ export function createMeridian3DViewer(opts) {
     getUnderwearColor: () => underwearColor,
     setUnderwearFabric,
     getUnderwearFabric: () => underwearFabric,
+    setUnderwearStyle,
+    getUnderwearStyle: () => underwearStyle,
     setPose: applySkeletonPose,
     setPosePanelInset: (px) => {
       posePanelInset = Math.max(0, Number(px) || 0);
@@ -2399,7 +2445,10 @@ export function createMeridian3DViewer(opts) {
       coverupColor,
       underwearColor,
       underwearFabric,
+      underwearStyle,
       underwearMeshCount: underwearMeshes.length,
+      visibleUnderwearMeshes: underwearMeshes.filter((m) => m.visible).map((m) => m.name),
+      strapsVisible: underwearStrapMeshes.some((m) => m.visible),
       pose: Object.assign({}, poseState),
     }),
     dispose,

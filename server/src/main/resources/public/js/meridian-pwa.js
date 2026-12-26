@@ -845,8 +845,9 @@ function mount(doc, win) {
     coverupColor: 'meridian-coverup-color',
     underwearColor: 'meridian-underwear-color',
     underwearFabric: 'meridian-underwear-fabric',
+    underwearStyle: 'meridian-underwear-style',
   };
-  const outfitStyle3d = { coverupColor: 'ivory', underwearColor: 'white', underwearFabric: 'cotton' };
+  const outfitStyle3d = { coverupColor: 'ivory', underwearColor: 'white', underwearFabric: 'cotton', underwearStyle: 'classic' };
   function storedOutfitStyle3d(key, attr, fallback) {
     let v = null;
     try { v = win.localStorage.getItem(key); } catch (e) { v = null; }
@@ -856,6 +857,7 @@ function mount(doc, win) {
   outfitStyle3d.coverupColor = storedOutfitStyle3d(OUTFIT_STYLE_KEYS_3D.coverupColor, 'data-mer-3d-cover-color', 'ivory');
   outfitStyle3d.underwearColor = storedOutfitStyle3d(OUTFIT_STYLE_KEYS_3D.underwearColor, 'data-mer-3d-uw-color', 'white');
   outfitStyle3d.underwearFabric = storedOutfitStyle3d(OUTFIT_STYLE_KEYS_3D.underwearFabric, 'data-mer-3d-uw-fabric', 'cotton');
+  outfitStyle3d.underwearStyle = storedOutfitStyle3d(OUTFIT_STYLE_KEYS_3D.underwearStyle, 'data-mer-3d-uw-style', 'classic');
   function saveOutfitStyle3d(key, value) {
     try { win.localStorage.setItem(key, value); } catch (e) { /* 無痕模式略過 */ }
   }
@@ -877,15 +879,24 @@ function mount(doc, win) {
       b.setAttribute('aria-pressed', String(on));
     });
   }
+  function updateUwStyleUI3d(id) {
+    doc.querySelectorAll('[data-mer-3d-uw-style]').forEach((b) => {
+      const on = b.getAttribute('data-mer-3d-uw-style') === id;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+  }
   function applyOutfitStyleToViewer3d() {
     if (!viewer3d || !viewer3d.isReady()) return;
     if (typeof viewer3d.setCoverupColor === 'function') viewer3d.setCoverupColor(outfitStyle3d.coverupColor);
     if (typeof viewer3d.setUnderwearColor === 'function') viewer3d.setUnderwearColor(outfitStyle3d.underwearColor);
     if (typeof viewer3d.setUnderwearFabric === 'function') viewer3d.setUnderwearFabric(outfitStyle3d.underwearFabric);
+    if (typeof viewer3d.setUnderwearStyle === 'function') viewer3d.setUnderwearStyle(outfitStyle3d.underwearStyle);
   }
   updateSwatchUI3d('data-mer-3d-cover-color', 'data-mer-3d-cover-color-name', outfitStyle3d.coverupColor);
   updateSwatchUI3d('data-mer-3d-uw-color', 'data-mer-3d-uw-color-name', outfitStyle3d.underwearColor);
   updateFabricUI3d(outfitStyle3d.underwearFabric);
+  updateUwStyleUI3d(outfitStyle3d.underwearStyle);
   let poseState3d = { armRaise: 0, armForward: 0, legSpread: 0, kneeBend: 0, elbowFlex: 0, armRotate: 0 };
   const POSE_PRESETS_3D = {
     neutral: { armRaise: 0, armForward: 0, legSpread: 0, kneeBend: 0, elbowFlex: 0, armRotate: 0 },
@@ -2268,6 +2279,14 @@ function mount(doc, win) {
       updateSwatchUI3d('data-mer-3d-uw-color', 'data-mer-3d-uw-color-name', outfitStyle3d.underwearColor);
       saveOutfitStyle3d(OUTFIT_STYLE_KEYS_3D.underwearColor, outfitStyle3d.underwearColor);
       if (viewer3d && viewer3d.isReady() && typeof viewer3d.setUnderwearColor === 'function') viewer3d.setUnderwearColor(outfitStyle3d.underwearColor);
+      return;
+    }
+    const usBtn = e.target.closest('[data-mer-3d-uw-style]');
+    if (usBtn) {
+      outfitStyle3d.underwearStyle = usBtn.getAttribute('data-mer-3d-uw-style');
+      updateUwStyleUI3d(outfitStyle3d.underwearStyle);
+      saveOutfitStyle3d(OUTFIT_STYLE_KEYS_3D.underwearStyle, outfitStyle3d.underwearStyle);
+      if (viewer3d && viewer3d.isReady() && typeof viewer3d.setUnderwearStyle === 'function') viewer3d.setUnderwearStyle(outfitStyle3d.underwearStyle);
       return;
     }
     const ufBtn = e.target.closest('[data-mer-3d-uw-fabric]');
