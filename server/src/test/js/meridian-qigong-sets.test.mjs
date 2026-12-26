@@ -66,6 +66,6 @@ test('養生功法：3D 動作示範已移除，穴位 3D 模型與手動姿勢�
   // 舊的示範網址導回對應的養生功法子分頁
   assert.match(pwa, /#\\\/3d\\\/\(baduanjin\|yijinjing\|liuzijue\)/);
   assert.doesNotMatch(html, /打卡/);
-  assert.match(read('meridian-sw.js'), /meridian-v66-/);
+  assert.match(read('meridian-sw.js'), /meridian-v67-/);
   assert.match(read('meridian-sw.js'), /MODEL_CACHE = 'meridian-model-v17'/);
 });
