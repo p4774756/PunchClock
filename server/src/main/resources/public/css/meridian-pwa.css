@@ -1037,3 +1037,30 @@ button { font: inherit; }
   -webkit-tap-highlight-color: transparent;
 }
 .mer-to-top:active { background: #0000aa; }
+
+/* ── 3D：繪製經絡線時的低調提示（避免第一次選經絡時誤以為畫面當掉） ── */
+.mer-3d-drawing {
+  position: absolute; left: 50%; top: 0.5rem; transform: translateX(-50%); z-index: 15;
+  display: inline-flex; align-items: center; gap: 0.4rem; pointer-events: none;
+  padding: 0.2rem 0.7rem; border-radius: 999px; border: 1px solid #3a6f7a;
+  background: rgba(0, 12, 18, 0.82); color: #bfeff5; font-size: 0.82rem; line-height: 1.5; white-space: nowrap;
+}
+.mer-3d-drawing[hidden] { display: none; }
+.mer-3d-drawing-dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--m-yellow); animation: mer-3d-drawing-pulse 0.9s ease-in-out infinite; }
+@keyframes mer-3d-drawing-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .mer-3d-drawing-dot { animation: none; } }
+
+/* ── 八段錦口訣：每一條都是往下跳到該式說明的連結 ── */
+.mer-bdj-poem li:has(.mer-bdj-jump) { padding: 0; }
+.mer-bdj-jump {
+  flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 0.3rem; width: 100%;
+  margin: 0; padding: 0.3rem 0.4rem; border: 0; background: transparent; color: var(--m-white);
+  font: inherit; line-height: 1.45; text-align: left; cursor: pointer;
+}
+.mer-bdj-jump-text { flex: 1; min-width: 0; text-decoration: underline; text-decoration-style: dotted; text-decoration-color: var(--m-cyan); text-underline-offset: 0.2em; }
+.mer-bdj-jump-arrow { flex: none; color: var(--m-cyan); font-size: 0.85em; }
+.mer-bdj-jump:hover, .mer-bdj-jump:focus-visible { background: #001a33; }
+.mer-bdj-jump:active { background: #0000aa; color: #fff; }
+.mer-bdj-jump:focus-visible { outline: 2px dashed var(--m-cyan); outline-offset: -2px; }
+.mer-bdj-card[data-bdj-form] { scroll-margin-top: 0.5rem; }
+@media (pointer: coarse) { .mer-bdj-jump { min-height: 44px; align-items: center; } }

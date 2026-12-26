@@ -30,25 +30,13 @@ function cardTitles(html, attr, n) {
   return out;
 }
 
-test('養生功法：易筋經 12 勢與六字訣 6 訣的卡片名稱與順序維持不變', () => {
+test('八段錦：只保留八段錦，YouTube 示範影片連結在新分頁開啟', () => {
   const html = read('meridian.html');
-  cardTitles(html, 'yjj', 12).forEach((t, i) => assert.ok(t.endsWith(YJJ[i]), t));
-  cardTitles(html, 'lz', 6).forEach((t, i) => assert.ok(t.endsWith(LZ[i]), t));
-});
-
-test('養生功法：三套功法各有一個 YouTube 示範影片連結，並在新分頁開啟', () => {
-  const html = read('meridian.html');
-  for (const [set, url] of Object.entries(YT)) {
-    const re = new RegExp('<a class="[^"]*mer-qg-yt" href="' + url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '" target="_blank" rel="noopener noreferrer" data-qg-yt="' + set + '">▶ YouTube 示範影片（完整版）</a><span class="mer-qg-yt-meta">[^<]+｜[^<]+</span>');
-    assert.match(html, re, set);
-    const panel = html.indexOf('data-qg-panel="' + set + '"');
-    const at = html.indexOf('data-qg-yt="' + set + '"');
-    assert.ok(panel >= 0 && at > panel, set + ' 的連結應在該子分頁內');
-  }
-  assert.equal((html.match(/data-qg-yt="/g) || []).length, 3);
+  const re = /<a class="[^"]*mer-qg-yt" href="https:\/\/youtu\.be\/acgew9JEH1c" target="_blank" rel="noopener noreferrer" data-qg-yt="baduanjin">▶ YouTube 示範影片（完整版）<\/a><span class="mer-qg-yt-meta">[^<]+｜[^<]+<\/span>/;
+  assert.match(html, re);
+  assert.equal((html.match(/data-qg-yt="/g) || []).length, 1);
   const links = [...html.matchAll(/href="(https:\/\/(?:youtu\.be|(?:www\.)?youtube\.com)\/[^"]*)"/g)].map((m) => m[1]);
-  assert.deepEqual(links.sort(), Object.values(YT).sort());
-  for (const u of links) assert.doesNotMatch(u, /[?&]si=/, '不保留分享追蹤參數');
+  assert.deepEqual(links, ['https://youtu.be/acgew9JEH1c']);
   assert.match(read('css/meridian-pwa.css'), /\.mer-qg-yt-meta/);
 });
 
@@ -70,13 +58,14 @@ test('養生功法：3D 動作示範已移除，穴位 3D 模型與手動姿勢�
   assert.match(html, /data-mer-3d-pose-panel/);
   for (const p of ['neutral', 'arms', 'legs', 'open']) assert.ok(html.includes('data-mer-3d-pose-preset="' + p + '"'), p);
   assert.match(html, /data-mer-3d-pose-slider="kneeBend"/);
-  for (const k of ['baduanjin', 'yijinjing', 'liuzijue']) assert.ok(html.includes('data-qg-panel="' + k + '"'), k);
+  assert.ok(html.includes('data-qg-panel="baduanjin"'));
+  assert.ok(!html.includes('data-qg-panel="yijinjing"') && !html.includes('data-qg-panel="liuzijue"'));
   assert.match(html, /data-qg-meridian="CV"/);
   assert.match(html, /關聯經絡/);
   assert.doesNotMatch(html, /關聯穴位|data-qg-point=|data-bdj-point=/);
   // 舊的示範網址導回對應的養生功法子分頁
   assert.match(pwa, /#\\\/3d\\\/\(baduanjin\|yijinjing\|liuzijue\)/);
   assert.doesNotMatch(html, /打卡/);
-  assert.match(read('meridian-sw.js'), /meridian-v64-/);
+  assert.match(read('meridian-sw.js'), /meridian-v65-/);
   assert.match(read('meridian-sw.js'), /MODEL_CACHE = 'meridian-model-v17'/);
 });

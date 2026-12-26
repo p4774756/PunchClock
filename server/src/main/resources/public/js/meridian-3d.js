@@ -1169,6 +1169,330 @@ export function createMeridian3DViewer(opts) {
     }
   }
 
+  /* ── 裸身表面加速結構：把中立姿勢的身體三角形烘成世界座標，建立 BVH，
+     讓經絡線貼膚 raycast 不必每次都逐一對 9 萬多個帶骨架變形的三角形做測試。 ── */
+  let bodyAccel = null;
+  const _bvhHit = new THREE.Vector3();
+
+  let bodyAccelJob = null;
+  let bodyAccelFailed = false;
+  let bodyAccelPumping = false;
+  const bodyAccelWaiters = [];
+
+  function createBodyAccelJob() {
+    return {
+      phase: 'bake',
+      meshIndex: 0,
+      tri: 0,
+      chunks: [],
+      current: null,
+      total: 0,
+      a: new THREE.Vector3(),
+      b: new THREE.Vector3(),
+      c: new THREE.Vector3(),
+    };
+  }
+
+  function bakeBodyMeshChunk(job, mesh) {
+    mesh.updateWorldMatrix(true, false);
+    if (mesh.skeleton && typeof mesh.skeleton.update === 'function') mesh.skeleton.update();
+    const geo = mesh.geometry;
+    const index = geo.index;
+    const triCount = Math.floor((index ? index.count : geo.attributes.position.count) / 3);
+    return {
+      mesh, geo, index, triCount,
+      arr: new Float32Array(triCount * 9),
+      mw: mesh.matrixWorld,
+      hasSkin: !!mesh.isSkinnedMesh && typeof mesh.getVertexPosition === 'function',
+      side: mesh.material && !Array.isArray(mesh.material) ? mesh.material.side : THREE.FrontSide,
+    };
+  }
+
+  /** 進行一小段加速結構建置；回傳是否已完成。 */
+  function stepBodyAccelJob(deadline) {
+    const job = bodyAccelJob;
+    const a = job.a, b = job.b, c = job.c;
+    if (job.phase === 'bake') {
+      while (job.meshIndex < bodyMeshes.length) {
+        if (!job.current) {
+          job.current = bakeBodyMeshChunk(job, bodyMeshes[job.meshIndex]);
+          job.tri = 0;
+        }
+        const cur = job.current;
+        const { geo, index, arr, mw, hasSkin } = cur;
+        let t = job.tri;
+        while (t < cur.triCount) {
+          const end = Math.min(cur.triCount, t + 1500);
+          for (; t < end; t++) {
+            const i0 = index ? index.getX(t * 3) : t * 3;
+            const i1 = index ? index.getX(t * 3 + 1) : t * 3 + 1;
+            const i2 = index ? index.getX(t * 3 + 2) : t * 3 + 2;
+            if (hasSkin) {
+              cur.mesh.getVertexPosition(i0, a);
+              cur.mesh.getVertexPosition(i1, b);
+              cur.mesh.getVertexPosition(i2, c);
+            } else {
+              a.fromBufferAttribute(geo.attributes.position, i0);
+              b.fromBufferAttribute(geo.attributes.position, i1);
+              c.fromBufferAttribute(geo.attributes.position, i2);
+            }
+            a.applyMatrix4(mw);
+            b.applyMatrix4(mw);
+            c.applyMatrix4(mw);
+            const o = t * 9;
+            arr[o] = a.x; arr[o + 1] = a.y; arr[o + 2] = a.z;
+            arr[o + 3] = b.x; arr[o + 4] = b.y; arr[o + 5] = b.z;
+            arr[o + 6] = c.x; arr[o + 7] = c.y; arr[o + 8] = c.z;
+          }
+          if (performance.now() >= deadline && t < cur.triCount) { job.tri = t; return false; }
+        }
+        job.chunks.push({ arr, triCount: cur.triCount, side: cur.side });
+        job.total += cur.triCount;
+        job.current = null;
+        job.meshIndex++;
+        if (performance.now() >= deadline && job.meshIndex < bodyMeshes.length) return false;
+      }
+      job.phase = 'prep';
+      if (performance.now() >= deadline) return false;
+    }
+    if (job.phase === 'prep') {
+      const total = job.total;
+      const verts = new Float32Array(total * 9);
+      const sides = new Uint8Array(total); // 0 FrontSide, 1 BackSide, 2 DoubleSide
+      let off = 0;
+      for (const ch of job.chunks) {
+        verts.set(ch.arr, off * 9);
+        sides.fill(ch.side === THREE.DoubleSide ? 2 : ch.side === THREE.BackSide ? 1 : 0, off, off + ch.triCount);
+        off += ch.triCount;
+      }
+      job.chunks = null;
+      const order = new Uint32Array(total);
+      for (let i = 0; i < total; i++) order[i] = i;
+      const cx = new Float32Array(total);
+      const cy = new Float32Array(total);
+      const cz = new Float32Array(total);
+      for (let i = 0; i < total; i++) {
+        const o = i * 9;
+        cx[i] = (verts[o] + verts[o + 3] + verts[o + 6]) / 3;
+        cy[i] = (verts[o + 1] + verts[o + 4] + verts[o + 7]) / 3;
+        cz[i] = (verts[o + 2] + verts[o + 5] + verts[o + 8]) / 3;
+      }
+      Object.assign(job, {
+        verts, sides, order, cx, cy, cz,
+        nb: [], nl: [], nr: [], ns: [], nc: [],
+        stack: total > 0 ? [{ start: 0, end: total, parent: -1, side: 0 }] : [],
+        phase: 'tree',
+      });
+      if (performance.now() >= deadline) return false;
+    }
+    if (job.phase === 'tree') {
+      const { verts, sides, order, cx, cy, cz, nb, nl, nr, ns, nc, stack } = job;
+      const LEAF = 6;
+      let sinceCheck = 0;
+      while (stack.length) {
+        const task = stack.pop();
+        const { start, end } = task;
+        const id = nl.length;
+        let minx = Infinity, miny = Infinity, minz = Infinity, maxx = -Infinity, maxy = -Infinity, maxz = -Infinity;
+        for (let i = start; i < end; i++) {
+          const o = order[i] * 9;
+          for (let k = 0; k < 9; k += 3) {
+            const x = verts[o + k], y = verts[o + k + 1], z = verts[o + k + 2];
+            if (x < minx) minx = x; if (x > maxx) maxx = x;
+            if (y < miny) miny = y; if (y > maxy) maxy = y;
+            if (z < minz) minz = z; if (z > maxz) maxz = z;
+          }
+        }
+        nb.push(minx, miny, minz, maxx, maxy, maxz);
+        nl.push(-1); nr.push(-1); ns.push(start); nc.push(end - start);
+        if (task.parent >= 0) {
+          if (task.side === 0) nl[task.parent] = id; else nr[task.parent] = id;
+        }
+        if (end - start > LEAF) {
+          let cminx = Infinity, cminy = Infinity, cminz = Infinity, cmaxx = -Infinity, cmaxy = -Infinity, cmaxz = -Infinity;
+          for (let i = start; i < end; i++) {
+            const t = order[i];
+            if (cx[t] < cminx) cminx = cx[t]; if (cx[t] > cmaxx) cmaxx = cx[t];
+            if (cy[t] < cminy) cminy = cy[t]; if (cy[t] > cmaxy) cmaxy = cy[t];
+            if (cz[t] < cminz) cminz = cz[t]; if (cz[t] > cmaxz) cmaxz = cz[t];
+          }
+          const ex = cmaxx - cminx, ey = cmaxy - cminy, ez = cmaxz - cminz;
+          const axis = ex >= ey && ex >= ez ? cx : ey >= ez ? cy : cz;
+          const mid = (start + end) >> 1;
+          medianPartition(order, start, end, mid, axis);
+          nc[id] = 0;
+          // 先處理左子樹（堆疊後進先出）
+          stack.push({ start: mid, end, parent: id, side: 1 });
+          stack.push({ start, end: mid, parent: id, side: 0 });
+        }
+        if (++sinceCheck >= 1) {
+          sinceCheck = 0;
+          if (performance.now() >= deadline && stack.length) return false;
+        }
+      }
+      bodyAccel = {
+        verts, sides, order, triCount: job.total,
+        nb: Float32Array.from(nb), nl: Int32Array.from(nl), nr: Int32Array.from(nr),
+        ns: Int32Array.from(ns), nc: Int32Array.from(nc),
+      };
+      bodyAccelJob = null;
+      return true;
+    }
+    return !!bodyAccel;
+  }
+
+  /** 以重心座標把 order[start, end) 依第 k 個位置分割（quickselect，平均 O(n)），取代整段排序。 */
+  function medianPartition(order, start, end, k, axis) {
+    let lo = start, hi = end - 1;
+    while (lo < hi) {
+      const midIdx = (lo + hi) >> 1;
+      // 三點取中當基準
+      let a = axis[order[lo]], b = axis[order[midIdx]], c = axis[order[hi]];
+      let pivotIdx = midIdx;
+      if ((a < b) !== (a < c)) pivotIdx = lo;
+      else if ((c < a) !== (c < b)) pivotIdx = hi;
+      const pivot = axis[order[pivotIdx]];
+      let i = lo, j = hi;
+      while (i <= j) {
+        while (axis[order[i]] < pivot) i++;
+        while (axis[order[j]] > pivot) j--;
+        if (i <= j) {
+          const t = order[i]; order[i] = order[j]; order[j] = t;
+          i++; j--;
+        }
+      }
+      if (k <= j) hi = j;
+      else if (k >= i) lo = i;
+      else return;
+    }
+  }
+
+  function bodyAccelJobNeutralSafe() {
+    // 建置尚未開始烘三角形時可以保留，否則姿勢變動後要重來
+    return !bodyAccelJob || (bodyAccelJob.phase === 'bake' && bodyAccelJob.meshIndex === 0 && bodyAccelJob.tri === 0 && !bodyAccelJob.current);
+  }
+
+  function notifyBodyAccelWaiters() {
+    const list = bodyAccelWaiters.splice(0, bodyAccelWaiters.length);
+    for (const fn of list) {
+      try { fn(); } catch (e) { /* 忽略單一等待者錯誤 */ }
+    }
+  }
+
+  /** 在時間預算內推進加速結構建置；完成（或失敗、不需要）時回傳 true。 */
+  function stepBodyAccel(budgetMs) {
+    if (bodyAccel || bodyAccelFailed || !bodyMeshes.length) return true;
+    // 只有中立姿勢的皮膚才和烘好的三角形一致；非中立姿勢不需要 raycast
+    if (!isPoseNeutral()) {
+      if (!bodyAccelJobNeutralSafe()) bodyAccelJob = null;
+      return false;
+    }
+    if (!bodyAccelJob) bodyAccelJob = createBodyAccelJob();
+    let done = false;
+    try {
+      done = stepBodyAccelJob(performance.now() + Math.max(1, budgetMs || 8));
+    } catch (e) {
+      bodyAccelFailed = true;
+      bodyAccelJob = null;
+      done = true;
+    }
+    if (done) notifyBodyAccelWaiters();
+    return done;
+  }
+
+  /** 同步完成加速結構（保留給無法分段的呼叫端）。 */
+  function buildBodyAccel() {
+    if (bodyAccel || !bodyMeshes.length) return bodyAccel;
+    if (bodyAccelFailed) return null;
+    let guard = 0;
+    while (!stepBodyAccel(1e9) && guard++ < 10000) {
+      if (!isPoseNeutral()) break;
+    }
+    return bodyAccel;
+  }
+
+  /** 模型載入完成後，分段在背景先建好加速結構，每段之間讓出主執行緒，第一次選經絡時就不用等。 */
+  function scheduleBodyAccel() {
+    if (bodyAccelPumping || bodyAccel || bodyAccelFailed || !bodyMeshes.length) return;
+    bodyAccelPumping = true;
+    const pump = () => {
+      if (disposed || bodyAccel || bodyAccelFailed) { bodyAccelPumping = false; return; }
+      const done = stepBodyAccel(8);
+      if (done) { bodyAccelPumping = false; return; }
+      setTimeout(pump, isPoseNeutral() ? 0 : 800);
+    };
+    setTimeout(pump, 0);
+  }
+
+  function isBodyAccelReady() {
+    return !!bodyAccel || bodyAccelFailed || !bodyMeshes.length;
+  }
+
+  const _bvhStack = new Int32Array(128);
+
+  /** 以 BVH 找出射線最近的命中點；回傳距離，沒命中回傳 -1，命中點寫入 outPoint。 */
+  function raycastBodyAccel(origin, dir, near, far, outPoint) {
+    const acc = bodyAccel;
+    if (!acc || !acc.nl.length) return -1;
+    const ox = origin.x, oy = origin.y, oz = origin.z;
+    const dx = dir.x, dy = dir.y, dz = dir.z;
+    const ix = 1 / dx, iy = 1 / dy, iz = 1 / dz;
+    const { verts, sides, order, nb, nl, nr, ns, nc } = acc;
+    let best = far;
+    let hit = false;
+    let sp = 0;
+    _bvhStack[sp++] = 0;
+    while (sp > 0) {
+      const id = _bvhStack[--sp];
+      const bo = id * 6;
+      let t1 = (nb[bo] - ox) * ix, t2 = (nb[bo + 3] - ox) * ix;
+      let tn = Math.min(t1, t2), tf = Math.max(t1, t2);
+      t1 = (nb[bo + 1] - oy) * iy; t2 = (nb[bo + 4] - oy) * iy;
+      tn = Math.max(tn, Math.min(t1, t2)); tf = Math.min(tf, Math.max(t1, t2));
+      t1 = (nb[bo + 2] - oz) * iz; t2 = (nb[bo + 5] - oz) * iz;
+      tn = Math.max(tn, Math.min(t1, t2)); tf = Math.min(tf, Math.max(t1, t2));
+      if (!(tf >= Math.max(tn, near) && tn <= best)) continue;
+      if (nl[id] < 0) {
+        const start = ns[id], end = start + nc[id];
+        for (let i = start; i < end; i++) {
+          const tri = order[i];
+          const o = tri * 9;
+          const sd = sides[tri];
+          // 與 THREE.Ray.intersectTriangle 相同的 Möller–Trumbore 判定
+          let ax = verts[o], ay = verts[o + 1], az = verts[o + 2];
+          let bx, by, bz, cx2, cy2, cz2;
+          if (sd === 1) { bx = verts[o + 6]; by = verts[o + 7]; bz = verts[o + 8]; cx2 = verts[o + 3]; cy2 = verts[o + 4]; cz2 = verts[o + 5]; }
+          else { bx = verts[o + 3]; by = verts[o + 4]; bz = verts[o + 5]; cx2 = verts[o + 6]; cy2 = verts[o + 7]; cz2 = verts[o + 8]; }
+          const e1x = bx - ax, e1y = by - ay, e1z = bz - az;
+          const e2x = cx2 - ax, e2y = cy2 - ay, e2z = cz2 - az;
+          const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
+          let ddn = dx * nx + dy * ny + dz * nz;
+          let sign;
+          if (ddn > 0) { if (sd !== 2) continue; sign = 1; }
+          else if (ddn < 0) { sign = -1; ddn = -ddn; }
+          else continue;
+          const dfx = ox - ax, dfy = oy - ay, dfz = oz - az;
+          const u = sign * (dx * (dfy * e2z - dfz * e2y) + dy * (dfz * e2x - dfx * e2z) + dz * (dfx * e2y - dfy * e2x));
+          if (u < 0) continue;
+          const v = sign * (dx * (e1y * dfz - e1z * dfy) + dy * (e1z * dfx - e1x * dfz) + dz * (e1x * dfy - e1y * dfx));
+          if (v < 0 || u + v > ddn) continue;
+          const t = -sign * (dfx * nx + dfy * ny + dfz * nz) / ddn;
+          if (t < near || t > best) continue;
+          best = t;
+          hit = true;
+        }
+      } else {
+        if (sp + 2 <= _bvhStack.length) {
+          _bvhStack[sp++] = nl[id];
+          _bvhStack[sp++] = nr[id];
+        }
+      }
+    }
+    if (!hit) return -1;
+    outPoint.set(ox + dx * best, oy + dy * best, oz + dz * best);
+    return best;
+  }
+
   // 把相鄰兩點之間的線段稍微向外推離皮膚表面，避免直線切進軀幹或四肢內部
   function sampleSurfaceArc(a, na, b, nb, steps = 6) {
     const out = [];
@@ -1184,12 +1508,15 @@ export function createMeridian3DViewer(opts) {
         const origin = p.clone().addScaledVector(n, 0.14);
         bodyRaycaster.set(origin, n.clone().negate());
         bodyRaycaster.far = 0.24;
-        const hits = bodyRaycaster.intersectObjects(bodyMeshes, false);
-        if (hits.length) {
-          const hit = hits[0];
-          if (hit.point.distanceTo(p) < 0.065) {
-            pushed = hit.point.clone().addScaledVector(n, LINE_SURFACE_OFFSET);
+        if (!buildBodyAccel()) {
+          // 加速結構建立失敗時退回原本的逐三角形 raycast
+          const hits = bodyRaycaster.intersectObjects(bodyMeshes, false);
+          if (hits.length && hits[0].point.distanceTo(p) < 0.065) {
+            pushed = hits[0].point.clone().addScaledVector(n, LINE_SURFACE_OFFSET);
           }
+        } else if (raycastBodyAccel(origin, n.clone().negate(), bodyRaycaster.near, bodyRaycaster.far, _bvhHit) >= 0
+            && _bvhHit.distanceTo(p) < 0.065) {
+          pushed = _bvhHit.clone().addScaledVector(n, LINE_SURFACE_OFFSET);
         }
       }
       out.push(pushed);
@@ -1622,6 +1949,7 @@ export function createMeridian3DViewer(opts) {
       renderOnce();
 
       ready = true;
+      scheduleBodyAccel();
       if (typeof onReady === 'function') onReady({ pointCount: coordsData.pointCount || markers.length });
     })().catch((err) => {
       loadingPromise = null;
@@ -1664,6 +1992,15 @@ export function createMeridian3DViewer(opts) {
     setHairVisible,
     getCoverupOpacity: () => coverupOpacity,
     setMeridian,
+    /** 這次切換是否需要（尚未建好的）裸身表面加速結構：只有中立姿勢、且該經絡線尚未快取時才需要。 */
+    meridianBuildNeedsAccel: (id) => {
+      const key = (!id || id === 'all' || id === 'EX') ? '' : id;
+      if (!key || key === renderedLineMeridian || meridianLineCache.has(key)) return false;
+      if (!isPoseNeutral()) return false;
+      return !isBodyAccelReady();
+    },
+    isSurfaceAccelReady: () => isBodyAccelReady(),
+    stepSurfaceAccel: (budgetMs) => stepBodyAccel(budgetMs),
     setRegion,
     focusCode,
     setPreset,
