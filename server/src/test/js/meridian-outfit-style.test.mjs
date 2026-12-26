@@ -88,6 +88,6 @@ test('前端會記住並套用服裝顏色與內衣褲選擇，透明肩帶不�
   const js = read('js/meridian-3d.js');
   assert.match(js, /bikini_\(top\|bottom\)/);
   assert.match(js, /const MODEL_URL = '\/meridian-data\/model\/meridian-white-bikini-v17\.glb';/);
-  assert.match(read('meridian-sw.js'), /meridian-v66-/);
+  assert.match(read('meridian-sw.js'), /meridian-v67-/);
   assert.match(read('meridian-sw.js'), /const MODEL_CACHE = 'meridian-model-v17';/);
 });

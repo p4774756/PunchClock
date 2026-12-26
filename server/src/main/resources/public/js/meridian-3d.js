@@ -2319,6 +2319,9 @@ export function createMeridian3DViewer(opts) {
       }
       // 深色布料的光澤帶一點本身顏色，避免看起來泛灰
       if (mat.sheenColor) mat.sheenColor.set(isDefaultWhite ? 0xffffff : hex).lerp(new THREE.Color(0xffffff), 0.55);
+      // 內衣褲不寫入深度：被內褲蓋住的薦部穴位（如腰俞）與經過的經絡線仍畫在布料上；
+      // 身體本身仍寫入深度，從正面看時背面的點照樣被身體擋住，不會透出來。
+      mat.depthWrite = false;
       mat.needsUpdate = true;
     }
     renderOnce();
