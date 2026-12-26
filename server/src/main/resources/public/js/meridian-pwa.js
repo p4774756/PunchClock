@@ -5,7 +5,7 @@
  * 詳細：網址 #/代碼，含定位、主治、人體圖標點、同經穴位、上一個／下一個。
  */
 
-import { parseBaduanjinDemoHash, baduanjinDemoHash, createBaduanjinPlayer, getBaduanjinForm, quatSlerp } from './meridian-qigong-anim.js';
+import { parseQigongDemoHash, qigongDemoHash, createQigongPlayer, getQigongForm, quatSlerp } from './meridian-qigong-anim.js';
 import { decideStaleModuleRecovery, isStaleModuleError } from './meridian-stale-module.js';
 
 export const DATA_URL = '/meridian-data/acupoints.json';
@@ -2210,8 +2210,8 @@ function mount(doc, win) {
   function qgUpdateBar(sample) {
     if (!qgPlayer) return;
     const st = qgPlayer.state();
-    const form = getBaduanjinForm(st.form);
-    if (qgTitle && form && qgShownForm !== form.id) { qgTitle.textContent = form.title; qgShownForm = form.id; }
+    const form = getQigongForm(st.set, st.form);
+    if (qgTitle && form && qgShownForm !== st.set + ':' + form.id) { qgTitle.textContent = form.title; qgShownForm = st.set + ':' + form.id; }
     if (qgCue && sample && qgCue.textContent !== sample.cue) qgCue.textContent = sample.cue;
     if (qgToggle) {
       const icon = st.playing ? '⏸' : '▶';
@@ -2226,7 +2226,7 @@ function mount(doc, win) {
   }
 
   function qgApplyMeridian(formId) {
-    const form = getBaduanjinForm(formId);
+    const form = getQigongForm(qgPlayer ? qgPlayer.state().set : 'baduanjin', formId);
     if (!form || !viewer3d || !viewer3d.isReady()) return;
     if (qgAppliedMeridian === form.meridian) return;
     qgAppliedMeridian = form.meridian;
@@ -2282,15 +2282,16 @@ function mount(doc, win) {
     qgLastMs = 0;
   }
 
-  function startQigongDemo(form, all) {
+  function startQigongDemo(form, all, set = 'baduanjin') {
     if (!qgBar) return;
     qgReturn = null;
     if (!qgActive) {
       qgPrevMeridian = merSel3d ? merSel3d.value || 'all' : 'all';
       qgAppliedMeridian = null;
     }
-    if (!qgPlayer) qgPlayer = createBaduanjinPlayer({ form, all });
-    else qgPlayer.goto(form, all);
+    if (!qgPlayer) qgPlayer = createQigongPlayer({ set, form, all });
+    else qgPlayer.goto(form, all, set);
+    if (qgBar) qgBar.setAttribute('aria-label', (QIGONG_LABEL[set] || '八段錦') + ' 3D 示範播放控制');
     if (qgReduceMotion()) qgPlayer.pause();
     qgActive = true;
     qgShownForm = 0;
@@ -2337,11 +2338,11 @@ function mount(doc, win) {
   }
 
   function qgSyncRoute() {
-    const demo = parseBaduanjinDemoHash(win.location.hash);
+    const demo = parseQigongDemoHash(win.location.hash);
     if (demo && view3d && !view3d.hidden) {
       const st = qgPlayer && qgPlayer.state();
-      if (!qgActive || !st || (demo.all ? st.mode !== 'all' : (st.form !== demo.form || st.mode !== 'single'))) {
-        startQigongDemo(demo.form, demo.all);
+      if (!qgActive || !st || st.set !== demo.set || (demo.all ? st.mode !== 'all' : (st.form !== demo.form || st.mode !== 'single'))) {
+        startQigongDemo(demo.form, demo.all, demo.set);
       }
     } else if (qgActive) {
       stopQigongDemo({ immediate: !view3d || view3d.hidden });
@@ -2362,12 +2363,14 @@ function mount(doc, win) {
       else if (btn.hasAttribute('data-mer-qigong-speed')) qgPlayer.cycleSpeed();
       else if (btn.hasAttribute('data-mer-qigong-mode')) qgPlayer.toggleMode();
       else if (btn.hasAttribute('data-mer-qigong-close')) {
+        // 回到這套功法的養生功法子分頁（八段錦／易筋經／六字訣）
+        const back = qgPlayer.state().set || 'baduanjin';
         stopQigongDemo();
-        qgReplaceHash('#/3d');
+        win.location.hash = '#/' + back;
         return;
       }
       const st = qgPlayer.state();
-      if (parseBaduanjinDemoHash(win.location.hash)) qgReplaceHash(baduanjinDemoHash(st.form, st.mode === 'all'));
+      if (parseQigongDemoHash(win.location.hash)) qgReplaceHash(qigongDemoHash(st.set, st.form, st.mode === 'all'));
       if (viewer3d && viewer3d.isReady()) {
         const sample = qgPlayer.sample();
         qgLastPose = sample;
@@ -2381,7 +2384,7 @@ function mount(doc, win) {
   }
   if (qgStartBtn) qgStartBtn.addEventListener('click', () => {
     setPosePanelOpen(false);
-    win.location.hash = baduanjinDemoHash(1, false);
+    win.location.hash = qigongDemoHash('baduanjin', 1, false);
   });
   doc.addEventListener('visibilitychange', () => {
     if (doc.hidden) qgStopLoop();
