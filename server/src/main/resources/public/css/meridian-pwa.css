@@ -73,7 +73,7 @@ button { font: inherit; }
   font-weight: 700;
 }
 
-.mer-title { text-align: center; color: var(--m-yellow); font-size: 1.05rem; letter-spacing: 0.08em; }
+.mer-title { text-align: center; color: var(--m-yellow); font-size: 1.05rem; letter-spacing: 0.08em; white-space: nowrap; }
 .mer-title::before { content: "【"; }
 .mer-title::after { content: "】"; }
 .mer-count { color: var(--m-cyan); font-size: 0.85rem; white-space: nowrap; }

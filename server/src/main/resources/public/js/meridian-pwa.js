@@ -6,6 +6,7 @@
  */
 
 import { parseBaduanjinDemoHash, baduanjinDemoHash, createBaduanjinPlayer, getBaduanjinForm, quatSlerp } from './meridian-qigong-anim.js';
+import { decideStaleModuleRecovery, isStaleModuleError } from './meridian-stale-module.js';
 
 export const DATA_URL = '/meridian-data/acupoints.json';
 export const FIGURE_BASE = '/meridian-data/';
@@ -1471,6 +1472,19 @@ function mount(doc, win) {
     posePanel3d.hidden = !open;
     poseToggleBtn3d.classList.toggle('is-on', !!open);
     poseToggleBtn3d.setAttribute('aria-expanded', String(!!open));
+    syncPosePanelInset();
+  }
+
+  function syncPosePanelInset() {
+    if (!viewer3d || typeof viewer3d.setPosePanelInset !== 'function') return;
+    if (!posePanel3d || posePanel3d.hidden) {
+      viewer3d.setPosePanelInset(0);
+      return;
+    }
+    const panel = posePanel3d.getBoundingClientRect();
+    const host = host3d ? host3d.getBoundingClientRect() : panel;
+    const inset = Math.max(0, Math.round(panel.bottom - host.top + 8));
+    viewer3d.setPosePanelInset(inset);
   }
 
   function updateOpacityUI(pct) {
@@ -1568,6 +1582,7 @@ function mount(doc, win) {
         onReady: () => {
           if (loading3d) loading3d.hidden = true;
           if (err3d) err3d.hidden = true;
+          syncPosePanelInset();
           if (opSlider3d) viewer3d.setCoverupOpacity(Number(opSlider3d.value) / 100);
           if (typeof viewer3d.setOutfit === 'function') viewer3d.setOutfit(activeOutfit3d);
           if (typeof viewer3d.setPose === 'function') viewer3d.setPose(poseState3d);
@@ -1598,6 +1613,15 @@ function mount(doc, win) {
       return viewer3d.init();
     }).catch((err) => {
       viewer3dPromise = null;
+      if (isStaleModuleError(err)) {
+        let store = null;
+        try { store = win.sessionStorage; } catch (e) { store = null; }
+        if (decideStaleModuleRecovery(store) === 'reload') {
+          win.location.reload();
+          return;
+        }
+        showStaleReloadButton();
+      }
       if (loading3d) loading3d.hidden = true;
       if (err3d) err3d.hidden = false;
       if (errMsg3d) errMsg3d.textContent = (err && err.message) ? err.message : '3D 模型載入失敗，請按「◀ 回清單」改用清單查詢。';
@@ -1667,7 +1691,8 @@ function mount(doc, win) {
       }
     } else {
       if (loading3d) loading3d.hidden = false;
-      ensureViewer3d();
+      // 先讓 3D 畫面與載入提示畫出來，再開始載入模型。
+      win.requestAnimationFrame(() => { ensureViewer3d(); });
     }
   }
 
@@ -2076,6 +2101,10 @@ function mount(doc, win) {
   });
   if (merSel3d) merSel3d.addEventListener('change', () => {
     const val = merSel3d.value;
+    win.requestAnimationFrame(() => apply3dFilterLater(val));
+    return;
+  });
+  function apply3dFilterLater(val) {
     const reg = get3dRegion(val);
     if (reg && active3dCode && !(reg.codes || []).includes(active3dCode)) {
       show3dCard(null);
@@ -2083,7 +2112,7 @@ function mount(doc, win) {
       win.history.replaceState(null, '', win.location.pathname + win.location.search + '#/3d');
     }
     apply3dFilter(val);
-  });
+  }
   if (view3d) view3d.addEventListener('click', (e) => {
     const pBtn = e.target.closest('[data-mer-3d-preset]');
     if (pBtn && viewer3d && viewer3d.isReady()) {
@@ -2416,3 +2445,14 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined' && document
   mount(document, window);
 }
 
+
+function showStaleReloadButton() {
+  if (document.getElementById('mer-stale-reload')) return;
+  const b = document.createElement('button');
+  b.id = 'mer-stale-reload';
+  b.type = 'button';
+  b.textContent = '重新整理';
+  b.style.cssText = 'position:fixed;left:50%;bottom:18%;transform:translateX(-50%);z-index:80;min-height:44px;padding:0 1.1rem;border-radius:8px;border:1px solid #7fd;background:#123;color:#fff;font-size:1rem;';
+  b.addEventListener('click', () => location.reload());
+  document.body.appendChild(b);
+}
