@@ -5,6 +5,8 @@
  * 詳細：網址 #/代碼，含定位、主治、人體圖標點、同經穴位、上一個／下一個。
  */
 
+import { parseBaduanjinDemoHash, baduanjinDemoHash, createBaduanjinPlayer, getBaduanjinForm, quatSlerp } from './meridian-qigong-anim.js';
+
 export const DATA_URL = '/meridian-data/acupoints.json';
 export const FIGURE_BASE = '/meridian-data/';
 
@@ -1778,10 +1780,12 @@ function mount(doc, win) {
       view3d.hidden = false;
       setMode('3d');
       enter3d(parse3dCode(win.location.hash));
+      qgSyncRoute();
       return;
     }
     if (view3d && !view3d.hidden) view3d.hidden = true;
     const qgTab = qigongTabFromHash(win.location.hash);
+    if (qgActive) stopQigongDemo({ immediate: true });
     if (qgTab && bView) {
       if (listView.hidden === false) state.listTop = listScroll.scrollTop;
       if (!rView.hidden) leaveRules();
@@ -2144,6 +2148,217 @@ function mount(doc, win) {
     const b = e.target.closest('[data-mer-link]');
     if (b) openMeridianList(b.getAttribute('data-mer-link'));
   });
+
+  /* ── 八段錦 3D 示範（骨骼關鍵幀動畫） ── */
+  const qgBar = $('[data-mer-qigong-bar]');
+  const qgStage = $('[data-mer-3d-stage]');
+  const qgTitle = $('[data-mer-qigong-title]');
+  const qgCue = $('[data-mer-qigong-cue]');
+  const qgToggle = $('[data-mer-qigong-toggle]');
+  const qgSpeed = $('[data-mer-qigong-speed]');
+  const qgMode = $('[data-mer-qigong-mode]');
+  const qgStartBtn = $('[data-mer-3d-qigong-start]');
+  let qgPlayer = null;
+  let qgActive = false;
+  let qgRaf = 0;
+  let qgLastMs = 0;
+  let qgLastPose = null;
+  let qgReturn = null; // { ms, from }
+  let qgPrevMeridian = null;
+  let qgAppliedMeridian = null;
+  let qgShownForm = 0;
+
+  function qgReduceMotion() {
+    try { return !!(win.matchMedia && win.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
+  }
+
+  function qgSetManualLocked(locked) {
+    if (posePanel3d) posePanel3d.classList.toggle('is-locked', !!locked);
+    for (const sl of poseSliders3d) sl.disabled = !!locked;
+    for (const b of posePresetBtns3d) b.disabled = !!locked;
+  }
+
+  function qgUpdateBar(sample) {
+    if (!qgPlayer) return;
+    const st = qgPlayer.state();
+    const form = getBaduanjinForm(st.form);
+    if (qgTitle && form && qgShownForm !== form.id) { qgTitle.textContent = form.title; qgShownForm = form.id; }
+    if (qgCue && sample && qgCue.textContent !== sample.cue) qgCue.textContent = sample.cue;
+    if (qgToggle) {
+      const icon = st.playing ? '⏸' : '▶';
+      if (qgToggle.textContent !== icon) qgToggle.textContent = icon;
+      qgToggle.setAttribute('aria-label', st.playing ? '暫停' : '播放');
+    }
+    if (qgSpeed) qgSpeed.textContent = st.speed + 'x';
+    if (qgMode) {
+      qgMode.textContent = st.mode === 'all' ? '全套連播' : '單式循環';
+      qgMode.classList.toggle('is-on', st.mode === 'all');
+    }
+  }
+
+  function qgApplyMeridian(formId) {
+    const form = getBaduanjinForm(formId);
+    if (!form || !viewer3d || !viewer3d.isReady()) return;
+    if (qgAppliedMeridian === form.meridian) return;
+    qgAppliedMeridian = form.meridian;
+    if (merSel3d && [...merSel3d.options].some((o) => o.value === form.meridian)) merSel3d.value = form.meridian;
+    viewer3d.setMeridian(form.meridian);
+  }
+
+  function qgFrame(now) {
+    qgRaf = 0;
+    if (!qgActive && !qgReturn) return;
+    if (!viewer3d || !viewer3d.isReady() || !view3d || view3d.hidden || doc.hidden) { qgLastMs = 0; return; }
+    const dt = qgLastMs ? Math.min(0.5, (now - qgLastMs) / 1000) : 0;
+    qgLastMs = now;
+    if (qgReturn) {
+      qgReturn.ms += dt * 1000;
+      const t = Math.min(1, qgReturn.ms / 650);
+      const e = 0.5 - 0.5 * Math.cos(Math.PI * t);
+      const from = qgReturn.from;
+      const quats = {};
+      for (const b of Object.keys(from.quats)) quats[b] = quatSlerp(from.quats[b], [0, 0, 0, 1], e);
+      viewer3d.applyQigongPose({ quats, pelvisY: from.pelvisY * (1 - e) });
+      if (t >= 1) {
+        qgReturn = null;
+        viewer3d.clearQigongPose();
+        qgSetManualLocked(false);
+        if (qgPrevMeridian !== null) {
+          if (merSel3d) merSel3d.value = qgPrevMeridian;
+          apply3dFilter(qgPrevMeridian);
+          qgPrevMeridian = null;
+        }
+        return;
+      }
+    } else if (qgActive && qgPlayer) {
+      qgPlayer.advance(dt);
+      const sample = qgPlayer.sample();
+      qgLastPose = sample;
+      viewer3d.applyQigongPose(sample);
+      qgApplyMeridian(sample.form);
+      qgUpdateBar(sample);
+    }
+    qgSchedule();
+  }
+
+  function qgSchedule() {
+    if (qgRaf || (!qgActive && !qgReturn)) return;
+    if (!view3d || view3d.hidden || doc.hidden) return;
+    qgRaf = win.requestAnimationFrame(qgFrame);
+  }
+
+  function qgStopLoop() {
+    if (qgRaf) win.cancelAnimationFrame(qgRaf);
+    qgRaf = 0;
+    qgLastMs = 0;
+  }
+
+  function startQigongDemo(form, all) {
+    if (!qgBar) return;
+    qgReturn = null;
+    if (!qgActive) {
+      qgPrevMeridian = merSel3d ? merSel3d.value || 'all' : 'all';
+      qgAppliedMeridian = null;
+    }
+    if (!qgPlayer) qgPlayer = createBaduanjinPlayer({ form, all });
+    else qgPlayer.goto(form, all);
+    if (qgReduceMotion()) qgPlayer.pause();
+    qgActive = true;
+    qgShownForm = 0;
+    qgBar.hidden = false;
+    if (qgStage) qgStage.classList.add('mer-qigong-on');
+    setPosePanelOpen(false);
+    qgSetManualLocked(true);
+    show3dCard(null);
+    const kick = () => {
+      if (!qgActive) return;
+      if (viewer3d && viewer3d.isReady()) {
+        viewer3d.setPreset('full');
+        const sample = qgPlayer.sample();
+        qgLastPose = sample;
+        viewer3d.applyQigongPose(sample);
+        qgApplyMeridian(sample.form);
+        qgUpdateBar(sample);
+        qgSchedule();
+      }
+    };
+    if (viewer3d && viewer3d.isReady()) kick();
+    else ensureViewer3d().then(() => kick()).catch(() => {});
+  }
+
+  function stopQigongDemo(opts = {}) {
+    if (!qgActive) return;
+    qgActive = false;
+    qgStopLoop();
+    if (qgBar) qgBar.hidden = true;
+    if (qgStage) qgStage.classList.remove('mer-qigong-on');
+    if (opts.immediate || !viewer3d || !viewer3d.isReady() || !qgLastPose) {
+      qgReturn = null;
+      if (viewer3d && viewer3d.isReady() && typeof viewer3d.clearQigongPose === 'function') viewer3d.clearQigongPose();
+      qgSetManualLocked(false);
+      if (qgPrevMeridian !== null) {
+        if (merSel3d) merSel3d.value = qgPrevMeridian;
+        if (viewer3d && viewer3d.isReady()) apply3dFilter(qgPrevMeridian);
+        qgPrevMeridian = null;
+      }
+      return;
+    }
+    qgReturn = { ms: 0, from: qgLastPose };
+    qgSchedule();
+  }
+
+  function qgSyncRoute() {
+    const demo = parseBaduanjinDemoHash(win.location.hash);
+    if (demo && view3d && !view3d.hidden) {
+      const st = qgPlayer && qgPlayer.state();
+      if (!qgActive || !st || (demo.all ? st.mode !== 'all' : (st.form !== demo.form || st.mode !== 'single'))) {
+        startQigongDemo(demo.form, demo.all);
+      }
+    } else if (qgActive) {
+      stopQigongDemo({ immediate: !view3d || view3d.hidden });
+    }
+  }
+
+  function qgReplaceHash(hash) {
+    win.history.replaceState(null, '', win.location.pathname + win.location.search + hash);
+  }
+
+  if (qgBar) {
+    qgBar.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn || !qgPlayer || !qgActive) return;
+      if (btn.hasAttribute('data-mer-qigong-toggle')) qgPlayer.toggle();
+      else if (btn.hasAttribute('data-mer-qigong-prev')) qgPlayer.prev();
+      else if (btn.hasAttribute('data-mer-qigong-next')) qgPlayer.next();
+      else if (btn.hasAttribute('data-mer-qigong-speed')) qgPlayer.cycleSpeed();
+      else if (btn.hasAttribute('data-mer-qigong-mode')) qgPlayer.toggleMode();
+      else if (btn.hasAttribute('data-mer-qigong-close')) {
+        stopQigongDemo();
+        qgReplaceHash('#/3d');
+        return;
+      }
+      const st = qgPlayer.state();
+      if (parseBaduanjinDemoHash(win.location.hash)) qgReplaceHash(baduanjinDemoHash(st.form, st.mode === 'all'));
+      if (viewer3d && viewer3d.isReady()) {
+        const sample = qgPlayer.sample();
+        qgLastPose = sample;
+        viewer3d.applyQigongPose(sample);
+        qgApplyMeridian(sample.form);
+        qgUpdateBar(sample);
+      }
+      qgLastMs = 0;
+      qgSchedule();
+    });
+  }
+  if (qgStartBtn) qgStartBtn.addEventListener('click', () => {
+    setPosePanelOpen(false);
+    win.location.hash = baduanjinDemoHash(1, false);
+  });
+  doc.addEventListener('visibilitychange', () => {
+    if (doc.hidden) qgStopLoop();
+    else { qgLastMs = 0; qgSchedule(); }
+  });
+
   win.addEventListener('hashchange', route);
   const relayout = () => {
     if (!detailView.hidden) layoutFigure();

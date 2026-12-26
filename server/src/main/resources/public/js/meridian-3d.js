@@ -721,6 +721,7 @@ export function createMeridian3DViewer(opts) {
   }
 
   function isPoseNeutral() {
+    if (qigongActive) return false;
     return Math.abs(poseState.armRaise) < 0.05
       && Math.abs(poseState.armForward) < 0.05
       && Math.abs(poseState.legSpread) < 0.05
@@ -734,10 +735,8 @@ export function createMeridian3DViewer(opts) {
       return;
     }
 
-    for (const [name, qRest] of boneRestLocal.entries()) {
-      const b = boneMap.get(name);
-      if (b) b.quaternion.copy(qRest);
-    }
+    qigongActive = false;
+    resetBonesToRest();
     model.updateMatrixWorld(true);
 
     const deg = Math.PI / 180;
@@ -802,6 +801,119 @@ export function createMeridian3DViewer(opts) {
     if (prevKey) rebuildMeridianLines(prevKey);
 
     if (typeof onPoseChange === 'function') onPoseChange(Object.assign({}, poseState));
+    renderOnce();
+  }
+
+  // ── 八段錦 3D 示範：套用模型空間的骨骼旋轉（沿階層累積）與骨盆升降 ──
+  let qigongActive = false;
+  let pelvisRestPos = null;
+  const _qq = new THREE.Quaternion();
+  const _qp = new THREE.Quaternion();
+  const _qv = new THREE.Vector3();
+
+  function refreshSkinAndMarkers(forceLines) {
+    model.updateMatrixWorld(true);
+    const seenSkel = new Set();
+    for (const sm of skinnedMeshes) {
+      if (sm.skeleton && !seenSkel.has(sm.skeleton)) {
+        seenSkel.add(sm.skeleton);
+        sm.skeleton.update();
+      }
+    }
+    updateAcupointPositions();
+    const prevKey = renderedLineMeridian;
+    disposeLineCache();
+    if (prevKey) rebuildMeridianLines(prevKey);
+  }
+
+  function resetBonesToRest() {
+    for (const [name, qRest] of boneRestLocal.entries()) {
+      const b = boneMap.get(name);
+      if (b) b.quaternion.copy(qRest);
+    }
+    const pelvis = boneMap.get('pelvis');
+    if (pelvis && pelvisRestPos) pelvis.position.copy(pelvisRestPos);
+  }
+
+  function setBoneWorldFromModel(bone, desiredModelQ) {
+    model.getWorldQuaternion(_tqModelInv).invert();
+    if (bone.parent) {
+      bone.parent.getWorldQuaternion(_tqParent);
+      _tqParent.premultiply(_tqModelInv);
+      bone.quaternion.multiplyQuaternions(_tqParent.invert(), desiredModelQ);
+    } else {
+      bone.quaternion.copy(desiredModelQ);
+    }
+    bone.updateMatrixWorld(true);
+  }
+
+  /**
+   * pose: { quats: { boneName: [x,y,z,w] }（模型空間、相對綁定姿勢）, pelvisY }。
+   * 每根骨頭的模型空間旋轉 = 祖先累積旋轉 × 自身旋轉 × 綁定姿勢，因此子骨會自然跟著父骨動。
+   */
+  function applyQigongPose(pose) {
+    if (!model || boneMap.size === 0 || !pose || !pose.quats) return;
+    if (!pelvisRestPos && boneMap.get('pelvis')) pelvisRestPos = boneMap.get('pelvis').position.clone();
+    resetBonesToRest();
+    model.updateMatrixWorld(true);
+    const quats = pose.quats;
+    const accum = new Map();
+    const visit = (bone, parentAccum) => {
+      let own = null;
+      const arr = quats[bone.name];
+      if (Array.isArray(arr) && arr.length === 4 && arr.every((v) => Number.isFinite(v))) {
+        own = _qq.set(arr[0], arr[1], arr[2], arr[3]).normalize().clone();
+      }
+      const here = parentAccum.clone();
+      if (own) here.premultiply(own);
+      accum.set(bone, here);
+      for (const ch of bone.children) if (ch.isBone) visit(ch, here);
+      return here;
+    };
+    const roots = [];
+    for (const b of boneMap.values()) if (!b.parent || !b.parent.isBone) roots.push(b);
+    for (const r of roots) visit(r, new THREE.Quaternion());
+    // 由上而下設定：父骨先更新世界矩陣，子骨才能正確換算局部旋轉
+    const ordered = [];
+    const order = (b) => { ordered.push(b); for (const ch of b.children) if (ch.isBone) order(ch); };
+    for (const r of roots) order(r);
+    for (const b of ordered) {
+      const restModel = boneRestModel.get(b.name);
+      const a = accum.get(b);
+      if (!restModel || !a) continue;
+      _tqDesired.multiplyQuaternions(a, restModel);
+      setBoneWorldFromModel(b, _tqDesired);
+    }
+    const pelvis = boneMap.get('pelvis');
+    const dy = Number(pose.pelvisY);
+    if (pelvis && pelvisRestPos && Number.isFinite(dy) && Math.abs(dy) > 1e-5) {
+      const clamped = clamp(dy, -0.25, 0.08);
+      pelvis.position.copy(pelvisRestPos);
+      if (pelvis.parent) {
+        pelvis.parent.updateMatrixWorld(true);
+        const o = _qv.set(0, 0, 0);
+        const up = _tp.set(0, clamped, 0);
+        // 世界位移換算到父骨局部座標
+        const inv = new THREE.Matrix4().copy(pelvis.parent.matrixWorld).invert();
+        o.applyMatrix4(inv);
+        up.applyMatrix4(inv);
+        pelvis.position.add(up.sub(o));
+      } else {
+        pelvis.position.y += clamped;
+      }
+    }
+    qigongActive = true;
+    refreshSkinAndMarkers();
+    renderOnce();
+  }
+
+  function clearQigongPose() {
+    if (!model || boneMap.size === 0) { qigongActive = false; return; }
+    qigongActive = false;
+    resetBonesToRest();
+    model.updateMatrixWorld(true);
+    if (!isPoseNeutral()) { applySkeletonPose(poseState); return; }
+    refreshSkinAndMarkers();
     renderOnce();
   }
 
@@ -1424,6 +1536,9 @@ export function createMeridian3DViewer(opts) {
     setOutfit,
     getOutfit: () => activeOutfit,
     setPose: applySkeletonPose,
+    applyQigongPose,
+    clearQigongPose,
+    isQigongActive: () => qigongActive,
     setPosePreset: (presetId) => {
       const p = POSE_PRESETS[presetId] || POSE_PRESETS.neutral;
       applySkeletonPose(p);

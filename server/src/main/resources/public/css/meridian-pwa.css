@@ -959,3 +959,24 @@ button { font: inherit; }
 .mer-lz-pron { line-height: 1.6; margin: 0.35rem 0 0; }
 @media (pointer: coarse) { .mer-qg-pill { min-height: 44px; } }
 @media (max-width: 340px) { .mer-qg-pill { font-size: 0.92rem; } }
+/* 八段錦 3D 示範：功法卡片上的入口按鈕與 3D 畫面底部播放列 */
+.mer-bdj-demo-row { margin: 0.55rem 0 0.1rem; }
+.mer-bdj-demo { display: inline-flex; align-items: center; min-height: 36px; padding: 0.15rem 0.75rem; border: 1px solid var(--m-cyan); background: #001a1a; color: var(--m-cyan); font-weight: 700; text-decoration: none; }
+.mer-bdj-demo-all { border-color: var(--m-yellow); background: #1a1a00; color: var(--m-yellow); }
+.mer-bdj-demo:active { filter: brightness(1.4); }
+.mer-bdj-demo:focus-visible { outline: 2px dashed var(--m-yellow); outline-offset: -2px; }
+.mer-3d-qigong-bar { position: absolute; left: 0.4rem; right: 0.4rem; bottom: 0.4rem; z-index: 11; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 0.5rem; padding: 0.3rem 0.45rem; background: rgba(7, 10, 15, 0.86); border: 1px solid var(--m-line); border-radius: 8px; backdrop-filter: blur(6px); }
+.mer-3d-qigong-bar[hidden] { display: none; }
+.mer-qg-text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 9rem; line-height: 1.25; }
+.mer-qg-title { color: var(--m-yellow); font-size: 0.86rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mer-qg-cue { color: #cfd8e3; font-size: 0.76rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mer-qg-ctrls { display: flex; align-items: center; gap: 0.25rem; flex: none; }
+.mer-qg-btn { min-width: 34px; min-height: 32px; padding: 0 0.35rem; border: 1px solid var(--m-line); border-radius: 6px; background: #000; color: #fff; font-size: 0.9rem; line-height: 1; cursor: pointer; }
+.mer-qg-btn.mer-qg-wide { font-size: 0.76rem; padding: 0 0.4rem; }
+.mer-qg-btn.mer-qg-play { border-color: var(--m-cyan); color: var(--m-cyan); }
+.mer-qg-btn.is-on { border-color: var(--m-yellow); color: var(--m-yellow); }
+.mer-qg-btn:focus-visible { outline: 2px dashed var(--m-cyan); outline-offset: -2px; }
+.mer-3d-stage.mer-qigong-on .mer-3d-card { display: none; }
+.mer-3d-pose-panel.is-locked .mer-3d-pose-grid, .mer-3d-pose-panel.is-locked [data-mer-3d-pose-preset] { opacity: 0.45; pointer-events: none; }
+@media (pointer: coarse) { .mer-bdj-demo { min-height: 44px; } .mer-qg-btn { min-height: 38px; min-width: 38px; } }
+@media (max-width: 360px) { .mer-qg-title { font-size: 0.8rem; } .mer-qg-btn.mer-qg-wide { padding: 0 0.3rem; } }
