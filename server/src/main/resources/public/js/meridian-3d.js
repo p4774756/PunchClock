@@ -43,6 +43,51 @@ function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
 function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
 
+// 雙指手勢：單指旋轉、雙指同時縮放＋平移（概念同 OrbitControls 的 touches.TWO = DOLLY_PAN）。
+// screenSpacePanning：雙指上下移動時沿畫面上下平移，而不是沿著地面前後移動。
+export const TOUCH_GESTURE = Object.freeze({
+  enablePan: true,
+  screenSpacePanning: true,
+  panSpeed: 0.85,
+  touches: Object.freeze({ ONE: 'ROTATE', TWO: 'DOLLY_PAN' }),
+});
+
+// 平移範圍：上下可從腳看到頭，左右／前後不讓模型整個跑出畫面。
+export const PAN_BOUNDS = Object.freeze({ minX: -0.65, maxX: 0.65, minY: 0.0, maxY: 1.85, minZ: -0.65, maxZ: 0.65 });
+
+/** 把平移目標限制在 PAN_BOUNDS 內，回傳實際套用的位移量（呼叫端要把相機同步位移，避免縮放或傾斜跳動）。 */
+export function clampPanTarget(target) {
+  const ox = target.x;
+  const oy = target.y;
+  const oz = target.z;
+  target.x = clamp(ox, PAN_BOUNDS.minX, PAN_BOUNDS.maxX);
+  target.y = clamp(oy, PAN_BOUNDS.minY, PAN_BOUNDS.maxY);
+  target.z = clamp(oz, PAN_BOUNDS.minZ, PAN_BOUNDS.maxZ);
+  return { x: target.x - ox, y: target.y - oy, z: target.z - oz };
+}
+
+/**
+ * 依畫面位移（像素，dx 向右、dy 向下）算出「抓住模型拖曳」時觀察目標要移動的世界座標位移。
+ * 相機位於 target - dist*(sin yaw*cos pitch, -sin pitch, cos yaw*cos pitch)，
+ * 所以畫面右方 = (-cos yaw, 0, sin yaw)、畫面上方 = (sin yaw*sin pitch, cos pitch, cos yaw*sin pitch)。
+ * 手指往右拖，目標往畫面左方移（模型跟著手指往右）；手指往下拖，目標往畫面上方移。
+ */
+export function screenPanDelta(dxPx, dyPx, yaw, pitch, dist, viewportHeight, fovDeg = 28, panSpeed = TOUCH_GESTURE.panSpeed) {
+  const h = Math.max(1, viewportHeight || 1);
+  const worldPerPx = (2 * dist * Math.tan((fovDeg * Math.PI) / 360)) / h * panSpeed;
+  const cp = Math.cos(pitch);
+  const sp = Math.sin(pitch);
+  const right = [-Math.cos(yaw), 0, Math.sin(yaw)];
+  const up = TOUCH_GESTURE.screenSpacePanning
+    ? [Math.sin(yaw) * sp, cp, Math.cos(yaw) * sp]
+    : [0, 1, 0];
+  return {
+    x: (-dxPx * right[0] + dyPx * up[0]) * worldPerPx,
+    y: (-dxPx * right[1] + dyPx * up[1]) * worldPerPx,
+    z: (-dxPx * right[2] + dyPx * up[2]) * worldPerPx,
+  };
+}
+
 function normalizeAngleDelta(from, to) {
   let d = (to - from) % (Math.PI * 2);
   if (d > Math.PI) d -= Math.PI * 2;
@@ -189,6 +234,8 @@ export function createMeridian3DViewer(opts) {
   let dragStart = null;
   let pinchStartDist = 0;
   let pinchStartCamDist = 0;
+  let twoFingerMid = null; // 雙指中點（上一幀），用來算平移量
+  let multiTouchGesture = false; // 這輪手勢曾出現雙指：放開時不可當成點選穴位
   let lastTapMs = 0;
 
   const resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(() => resize()) : null;
@@ -778,14 +825,36 @@ export function createMeridian3DViewer(opts) {
     return best.object.userData;
   }
 
+  function viewportHeight() {
+    const el = renderer && renderer.domElement;
+    return (el && (el.clientHeight || el.getBoundingClientRect().height)) || (container && container.clientHeight) || 1;
+  }
+
+  /** 平移觀察目標並限制範圍；相機位置由 target 推算，限制後仍維持相同相對位置，不會突然縮放或傾斜。 */
+  function panTargetBy(delta) {
+    orbit.target.x += delta.x;
+    orbit.target.y += delta.y;
+    orbit.target.z += delta.z;
+    clampPanTarget(orbit.target);
+  }
+
+  function syncDebugState(canvas) {
+    canvas.dataset.merTarget = [orbit.target.x, orbit.target.y, orbit.target.z].map((v) => v.toFixed(4)).join(',');
+    canvas.dataset.merDist = orbit.dist.toFixed(4);
+  }
+
   function bindCanvasEvents(canvas) {
     canvas.style.touchAction = 'none';
+    canvas.dataset.merEnablePan = String(TOUCH_GESTURE.enablePan);
+    canvas.dataset.merScreenSpacePanning = String(TOUCH_GESTURE.screenSpacePanning);
+    canvas.dataset.merTwoFinger = TOUCH_GESTURE.touches.TWO;
 
     canvas.addEventListener('pointerdown', (ev) => {
       anim = null;
       pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
       canvas.setPointerCapture(ev.pointerId);
       if (pointers.size === 1) {
+        multiTouchGesture = false;
         dragStart = {
           x: ev.clientX,
           y: ev.clientY,
@@ -800,6 +869,11 @@ export function createMeridian3DViewer(opts) {
         const pts = Array.from(pointers.values());
         pinchStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
         pinchStartCamDist = orbit.dist;
+        twoFingerMid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+        multiTouchGesture = true;
+        dragStart = null;
+      } else if (pointers.size > 2) {
+        multiTouchGesture = true;
         dragStart = null;
       }
     });
@@ -807,14 +881,23 @@ export function createMeridian3DViewer(opts) {
     canvas.addEventListener('pointermove', (ev) => {
       if (!pointers.has(ev.pointerId)) return;
       pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
-      if (pointers.size === 2) {
+      if (pointers.size >= 2) {
+        if (pointers.size > 2) return;
         const pts = Array.from(pointers.values());
         const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-        if (pinchStartDist > 8) {
+        if (pinchStartDist > 8 && d > 0) {
           orbit.dist = clamp(pinchStartCamDist * (pinchStartDist / d), 0.36, 5.2);
-          applyCamera();
-          renderOnce();
         }
+        const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+        if (twoFingerMid && TOUCH_GESTURE.enablePan && TOUCH_GESTURE.touches.TWO === 'DOLLY_PAN') {
+          // 以平移前的距離換算，縮放與平移同時進行時手感一致
+          panTargetBy(screenPanDelta(mid.x - twoFingerMid.x, mid.y - twoFingerMid.y,
+            orbit.yaw, orbit.pitch, orbit.dist, viewportHeight(), camera ? camera.fov : 28));
+        }
+        twoFingerMid = mid;
+        applyCamera();
+        renderOnce();
+        syncDebugState(canvas);
         return;
       }
       if (!dragStart) return;
@@ -825,12 +908,8 @@ export function createMeridian3DViewer(opts) {
 
       if (dragStart.shift || dragStart.button === 2) {
         // Vertical/horizontal pan
-        const panScale = orbit.dist * 0.0014;
-        const right = new THREE.Vector3(Math.cos(orbit.yaw), 0, -Math.sin(orbit.yaw));
-        orbit.target.copy(dragStart.target)
-          .addScaledVector(right, -dx * panScale)
-          .add(new THREE.Vector3(0, dy * panScale, 0));
-        orbit.target.y = clamp(orbit.target.y, 0.05, 1.72);
+        orbit.target.copy(dragStart.target);
+        panTargetBy(screenPanDelta(dx, dy, orbit.yaw, orbit.pitch, orbit.dist, viewportHeight(), camera ? camera.fov : 28));
       } else {
         orbit.yaw = dragStart.yaw - dx * 0.0075;
         orbit.pitch = clamp(dragStart.pitch + dy * 0.0065, -1.18, 1.32);
@@ -842,7 +921,7 @@ export function createMeridian3DViewer(opts) {
     const endPointer = (ev) => {
       if (!pointers.has(ev.pointerId)) return;
       pointers.delete(ev.pointerId);
-      if (dragStart && !dragStart.moved && pointers.size === 0) {
+      if (dragStart && !dragStart.moved && !multiTouchGesture && pointers.size === 0) {
         const now = performance.now();
         const picked = pickAt(ev.clientX, ev.clientY);
         if (picked) {
@@ -853,8 +932,16 @@ export function createMeridian3DViewer(opts) {
         }
         lastTapMs = now;
       }
-      if (pointers.size < 2) pinchStartDist = 0;
-      if (pointers.size === 0) dragStart = null;
+      if (pointers.size < 2) {
+        pinchStartDist = 0;
+        twoFingerMid = null;
+      }
+      if (pointers.size === 1 && multiTouchGesture) dragStart = null;
+      if (pointers.size === 0) {
+        dragStart = null;
+        multiTouchGesture = false;
+      }
+      syncDebugState(canvas);
     };
     canvas.addEventListener('pointerup', endPointer);
     canvas.addEventListener('pointercancel', endPointer);
