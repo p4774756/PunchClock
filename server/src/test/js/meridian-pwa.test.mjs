@@ -1784,7 +1784,8 @@ test('八段錦：口訣總覽、練習要點、預備勢、八式與收勢齊�
     assert.ok(card.includes('調理重點'), '調理重點');
     assert.ok(card.includes('動作要領'), '動作要領');
     assert.ok(card.includes('呼吸配合'), '呼吸配合');
-    assert.ok(card.includes('關聯穴位'), '關聯穴位');
+    assert.ok(card.includes('關聯經絡'), '關聯經絡');
+    assert.ok(!card.includes('關聯穴位'), '不再列單點關聯穴位');
     const steps = card.slice(card.indexOf('mer-bdj-steps'), card.indexOf('</ol>', card.indexOf('mer-bdj-steps')));
     const n = (steps.match(/<li>/g) || []).length;
     assert.ok(n >= 2 && n <= 3, '動作要領 2～3 步，實際 ' + n);
@@ -1795,22 +1796,14 @@ test('八段錦：口訣總覽、練習要點、預備勢、八式與收勢齊�
   assert.match(read('meridian-sw.js'), /const MODEL_CACHE = 'meridian-model-v17';/);
 });
 
-test('八段錦：每個關聯穴位標籤都連到 #/3d/代碼，代碼與穴名和 acupoints.json 完全一致', () => {
+test('八段錦：每張卡片的關聯經絡都是 1～2 個經絡按鈕，連到 #/3d/m/經絡代碼並顯示經絡全名', () => {
   const html = read('meridian.html');
   const view = html.slice(html.indexOf('data-qg-panel="baduanjin"'), html.indexOf('data-qg-panel="yijinjing"'));
-  const chips = [...view.matchAll(/<a class="mer-bdj-chip" href="([^"]+)" data-bdj-point="([^"]+)">([^<]+)<\/a>/g)];
-  assert.ok(chips.length >= 30, '每個段落都有關聯穴位，共 ' + chips.length);
-  const byCode = new Map(data.points.map((p) => [p.code, p.name]));
-  for (const [, href, code, text] of chips) {
-    assert.ok(byCode.has(code), code + ' 不在 acupoints.json');
-    assert.equal(href, '#/3d/' + code);
-    assert.equal(text.trim(), code + ' ' + byCode.get(code));
-  }
-  const cards = view.split('<article class="mer-r-sec mer-bdj-card"').slice(1);
-  assert.equal(cards.length, 10);
-  for (const card of cards) assert.ok(card.includes('data-bdj-point='), '每張卡片都有可點的關聯穴位');
+  assertQgMeridians(view, 'data-bdj-form=', 10);
   const js = read('js/meridian-pwa.js');
-  assert.match(js, /closest\('\[data-bdj-point\], \[data-qg-point\]'\)[\s\S]*?if \(a\) state\.fromList = true;/);
+  assert.match(js, /closest\('\[data-qg-meridian\]'\)[\s\S]*?if \(a\) state\.fromList = true;/);
+  assert.ok(js.includes('#\\/3d\\/m\\/([A-Za-z]+)'), '解析 #/3d/m/經絡代碼');
+  assert.match(js, /const merWanted = parse3dMeridian\(win\.location\.hash\);/);
 });
 
 test('v16 外罩切換、透明肩帶、姿勢骨架與即時皮膚綁定穴位', async () => {
@@ -1944,24 +1937,26 @@ function qgPanel(html, id, next) {
   return html.slice(a, b);
 }
 
-function assertQgChips(panel, cardAttr, cardCount, minChips) {
-  const chips = [...panel.matchAll(/<a class="mer-bdj-chip" href="([^"]+)" data-qg-point="([^"]+)">([^<]+)<\/a>/g)];
-  assert.ok(chips.length >= minChips, '關聯穴位標籤數量 ' + chips.length);
-  const byCode = new Map(data.points.map((p) => [p.code, p.name]));
-  assert.equal(byCode.size, 165);
-  for (const [, href, code, text] of chips) {
-    assert.ok(byCode.has(code), code + ' 不在 acupoints.json');
-    assert.equal(href, '#/3d/' + code);
-    assert.equal(text.trim(), code + ' ' + byCode.get(code));
-  }
+function assertQgMeridians(panel, cardAttr, cardCount) {
+  const merName = new Map(data.meridians.map((m) => [m.id, m.full || m.name]));
   const cards = panel.split('<article class="mer-r-sec mer-bdj-card"').slice(1);
   assert.equal(cards.length, cardCount);
+  const out = [];
   for (const card of cards) {
     assert.ok(card.includes(cardAttr), cardAttr);
-    assert.ok(card.includes('data-qg-point='), '每張卡片都有可點的關聯穴位');
-    assert.ok(card.includes('動作要領'), '動作要領');
+    assert.ok(card.includes('關聯經絡'), '關聯經絡');
+    assert.ok(!card.includes('關聯穴位'), '不再列單點關聯穴位');
+    assert.ok(!card.includes('data-qg-point=') && !card.includes('data-bdj-point='), '不再有單點穴位標籤');
+    const chips = [...card.matchAll(/<a class="mer-bdj-chip mer-qg-mer" href="([^"]+)" data-qg-meridian="([^"]+)">([^<]+)<\/a>/g)];
+    assert.ok(chips.length >= 1 && chips.length <= 2, '每張卡片 1～2 條關聯經絡，實際 ' + chips.length);
+    for (const [, href, id, text] of chips) {
+      assert.ok(merName.has(id), id + ' 不是 acupoints.json 的經絡代碼');
+      assert.equal(href, '#/3d/m/' + id);
+      assert.equal(text.trim(), id + ' ' + merName.get(id));
+    }
+    out.push(chips.map((c) => c[2]));
   }
-  return chips.length;
+  return out;
 }
 
 test('易筋經：十二式一覽、練習要點、預備勢、十二勢與收勢齊全', () => {
@@ -1982,14 +1977,15 @@ test('易筋經：十二式一覽、練習要點、預備勢、十二勢與收�
   for (const card of cards) {
     assert.ok(card.includes('對應經絡／功效'), '對應經絡／功效');
     assert.ok(card.includes('呼吸配合'), '呼吸配合');
-    assert.ok(card.includes('關聯穴位'), '關聯穴位');
+    assert.ok(card.includes('關聯經絡'), '關聯經絡');
+    assert.ok(!card.includes('關聯穴位'), '不再列單點關聯穴位');
   }
 });
 
-test('易筋經：每個關聯穴位標籤都連到 #/3d/代碼，代碼與穴名和 acupoints.json 完全一致', () => {
+test('易筋經：每張卡片的關聯經絡都是 1～2 個經絡按鈕，對應各勢主要帶動的經絡', () => {
   const panel = qgPanel(read('meridian.html'), 'yijinjing', 'liuzijue');
-  const n = assertQgChips(panel, 'data-yjj-form=', 14, 42);
-  assert.equal(n, 42);
+  const got = assertQgMeridians(panel, 'data-yjj-form=', 14);
+  assert.deepEqual(got, [['CV', 'GV'], ['PC', 'CV'], ['LU', 'LI'], ['TE', 'BL'], ['GB', 'LR'], ['LU', 'BL'], ['LU', 'LI'], ['GB', 'SI'], ['KI', 'ST'], ['LR', 'GB'], ['ST', 'SP'], ['BL', 'GV'], ['BL', 'GV'], ['CV', 'GV']]);
 });
 
 test('六字訣：總覽速查表、練習要點、預備勢、六個字訣與收勢齊全', () => {
@@ -2018,12 +2014,13 @@ test('六字訣：總覽速查表、練習要點、預備勢、六個字訣與�
   for (const card of cards) {
     assert.ok(card.includes('對應臟腑經絡'), '對應臟腑經絡');
     assert.ok(card.includes('呼吸吐納'), '呼吸吐納');
-    assert.ok(card.includes('關聯穴位'), '關聯穴位');
+    assert.ok(card.includes('關聯經絡'), '關聯經絡');
+    assert.ok(!card.includes('關聯穴位'), '不再列單點關聯穴位');
   }
 });
 
-test('六字訣：每個關聯穴位標籤都連到 #/3d/代碼，代碼與穴名和 acupoints.json 完全一致', () => {
+test('六字訣：每張卡片的關聯經絡都是 1～2 個經絡按鈕，六個字訣對應各自的臟腑經絡', () => {
   const panel = qgPanel(read('meridian.html'), 'liuzijue', null);
-  const n = assertQgChips(panel, 'data-lz-form=', 8, 24);
-  assert.equal(n, 24);
+  const got = assertQgMeridians(panel, 'data-lz-form=', 8);
+  assert.deepEqual(got, [['CV', 'GV'], ['LR'], ['HT'], ['SP'], ['LU'], ['KI'], ['TE'], ['CV', 'GV']]);
 });

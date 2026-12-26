@@ -71,8 +71,9 @@ test('養生功法：3D 動作示範已移除，穴位 3D 模型與手動姿勢�
   for (const p of ['neutral', 'arms', 'legs', 'open']) assert.ok(html.includes('data-mer-3d-pose-preset="' + p + '"'), p);
   assert.match(html, /data-mer-3d-pose-slider="kneeBend"/);
   for (const k of ['baduanjin', 'yijinjing', 'liuzijue']) assert.ok(html.includes('data-qg-panel="' + k + '"'), k);
-  assert.match(html, /data-bdj-point="CV17"/);
-  assert.match(html, /data-qg-point="/);
+  assert.match(html, /data-qg-meridian="CV"/);
+  assert.match(html, /關聯經絡/);
+  assert.doesNotMatch(html, /關聯穴位|data-qg-point=|data-bdj-point=/);
   // 舊的示範網址導回對應的養生功法子分頁
   assert.match(pwa, /#\\\/3d\\\/\(baduanjin\|yijinjing\|liuzijue\)/);
   assert.doesNotMatch(html, /打卡/);

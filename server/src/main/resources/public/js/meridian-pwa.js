@@ -1668,9 +1668,34 @@ function mount(doc, win) {
     win.history.replaceState(null, '', win.location.pathname + win.location.search + '#/3d/' + encodeURIComponent(code));
   }
 
+  /** 養生功法關聯經絡的 3D 網址 #/3d/m/<經絡代碼>：回傳大寫經絡代碼，不是或代碼不存在時回傳 null。 */
+  function parse3dMeridian(hash) {
+    const m = /^#\/3d\/m\/([A-Za-z]+)\/?$/.exec(String(hash || ''));
+    if (!m) return null;
+    const id = m[1].toUpperCase();
+    if (state.data && !(state.data.meridians || []).some((x) => x.id === id)) return null;
+    return id;
+  }
+
   function enter3d(code) {
     // 不重設 fromList：從清單／經絡規則進來時保留，讓「◀ 回清單」能回到原頁
     populate3dMeridians();
+    // 養生功法的關聯經絡：#/3d/m/<經絡代碼> 直接在 3D 選取並顯示整條經絡
+    const merWanted = parse3dMeridian(win.location.hash);
+    if (merWanted) {
+      if (merSel3d) merSel3d.value = merWanted;
+      show3dCard(null);
+      if (viewer3d && viewer3d.isReady()) {
+        if (loading3d) loading3d.hidden = true;
+        viewer3d.resize();
+        viewer3d.focusCode(null, { moveCamera: false });
+        apply3dFilter(merWanted);
+      } else {
+        if (loading3d) loading3d.hidden = false;
+        win.requestAnimationFrame(() => { ensureViewer3d(); });
+      }
+      return;
+    }
     if (err3d) err3d.hidden = true;
     doc.title = '3D 經絡模型｜Oki Reef';
     const wanted = code && state.byCode.has(code) ? code : null;
@@ -2078,8 +2103,8 @@ function mount(doc, win) {
       if (QIGONG_TABS.includes(tab) && win.location.hash !== '#/' + tab) win.location.hash = '#/' + tab;
       return;
     }
-    const a = e.target.closest && e.target.closest('[data-bdj-point], [data-qg-point]');
-    // 從養生功法點關聯穴位進 3D：記下可以回到原頁，「◀ 回清單」與 Esc 會回到原本子分頁的捲動位置
+    const a = e.target.closest && e.target.closest('[data-qg-meridian]');
+    // 從養生功法點關聯經絡進 3D：記下可以回到原頁，「◀ 回清單」與 Esc 會回到原本子分頁的捲動位置
     if (a) state.fromList = true;
   });
   const rulesOpen = $('[data-mer-rules-open]');
