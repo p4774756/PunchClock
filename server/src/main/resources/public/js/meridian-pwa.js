@@ -547,23 +547,23 @@ export function isRulesHash(hash) {
   return parseHash(hash) === 'rules';
 }
 
-/** 養生功法的三個子分頁：八段錦、易筋經、六字訣；網址分別是 #/baduanjin、#/yijinjing、#/liuzijue。 */
-export const QIGONG_TABS = ['baduanjin', 'yijinjing', 'liuzijue'];
-export const QIGONG_LABEL = { baduanjin: '八段錦', yijinjing: '易筋經', liuzijue: '六字訣' };
+/** 八段錦分頁的網址 #/baduanjin；舊的養生功法網址 #/qigong、#/qigong/<功法>、#/yijinjing、#/liuzijue 也一律開八段錦。 */
+export const QIGONG_TABS = ['baduanjin'];
+export const QIGONG_LABEL = { baduanjin: '八段錦' };
+const LEGACY_QIGONG_HASH = /^(?:qigong(?:\/(?:baduanjin|yijinjing|liuzijue))?|baduanjin|yijinjing|liuzijue)\/?$/i;
 
-/** 養生功法子分頁網址：回傳 'baduanjin'／'yijinjing'／'liuzijue'，不是則回傳 null。 */
+/** 八段錦分頁網址：是八段錦（含舊養生功法網址）回傳 'baduanjin'，不是則回傳 null。 */
 export function qigongTabFromHash(hash) {
   const h = parseHash(hash);
-  if (h && /^qigong\/?$/i.test(h)) return 'baduanjin';
-  return h && QIGONG_TABS.includes(h) ? h : null;
+  return h && LEGACY_QIGONG_HASH.test(h) ? 'baduanjin' : null;
 }
 
-/** 八段錦分頁的網址 #/baduanjin（保留舊書籤相容，會開養生功法 → 八段錦）。 */
+/** 八段錦分頁的網址 #/baduanjin。 */
 export function isBaduanjinHash(hash) {
   return parseHash(hash) === 'baduanjin';
 }
 
-/** 養生功法分頁的網址：#/baduanjin、#/yijinjing 或 #/liuzijue。 */
+/** 八段錦分頁的網址（含舊的養生功法網址）。 */
 export function isQigongHash(hash) {
   return qigongTabFromHash(hash) !== null;
 }
@@ -723,7 +723,7 @@ export function cycleChipKey(keys, current, delta) {
   return list[wrapCursor(i < 0 ? 0 : i, delta, list.length)];
 }
 
-/** 1–3 對應上方三個分頁：穴位、經絡規則、養生功法。 */
+/** 1–3 對應上方三個分頁：3D、經絡規則、八段錦。 */
 export const TAB_KEYS = { 1: '3d', 2: 'rules', 3: 'qigong' };
 
 /** 穴位分頁的篩選方式：依經絡／依部位。 */
@@ -1020,11 +1020,11 @@ function mount(doc, win) {
     state.cursor = i;
   }
 
-  /** 切換上方分頁：points（穴位）回清單並保留目前的依經絡／依部位篩選，rules 開經絡規則頁，qigong 開養生功法（上次選的子分頁，預設八段錦）。 */
+  /** 切換上方分頁：points（穴位）回清單並保留目前的依經絡／依部位篩選，rules 開經絡規則頁，qigong 開八段錦。 */
   function switchTab(tab) {
     if (tab === 'qigong' || tab === 'baduanjin') {
       if (bView && !bView.hidden) return;
-      win.location.hash = '#/' + lastQigong();
+      win.location.hash = '#/baduanjin';
       return;
     }
     if (tab === 'rules') {
@@ -1397,7 +1397,7 @@ function mount(doc, win) {
     syncTabs();
   }
 
-  /** 共用頂部分頁列：3D／經絡規則／養生功法，依目前畫面標示目前分頁。 */
+  /** 共用頂部分頁列：3D／經絡規則／八段錦，依目前畫面標示目前分頁。 */
   const tabsEl = $('[data-mer-tabs]') || $('.mer-mode');
   function syncTabs() {
     const mode = shell.getAttribute('data-mode');
@@ -1784,65 +1784,42 @@ function mount(doc, win) {
     win.location.hash = '#/3d/m/' + encodeURIComponent(id);
   }
 
-  /* ── 養生功法分頁：八段錦／易筋經／六字訣 ── */
-  const qgPanels = {};
-  if (bView) bView.querySelectorAll('[data-qg-panel]').forEach((el) => { qgPanels[el.getAttribute('data-qg-panel')] = el; });
-  const qgTops = { baduanjin: 0, yijinjing: 0, liuzijue: 0 };
-  let qgCurrent = null;
+  /* ── 八段錦分頁 ── */
   let qgShown = false;
+  let qgTop = 0;
 
-  /** 上次選的養生功法子分頁（預設八段錦）；點上方「養生功法」時回到它。 */
-  function lastQigong() {
-    return QIGONG_TABS.includes(state.qigongTab) ? state.qigongTab : 'baduanjin';
+  function showQigongTab(reenter) {
+    countEl.textContent = '八段錦';
+    doc.title = '八段錦｜經絡穴位';
+    if (bScroll && reenter) bScroll.scrollTop = qgTop;
   }
 
-  function qgScrollOf(tab) {
-    return qgPanels[tab] || bScroll;
-  }
-
-  function showQigongTab(tab, reenter) {
-    if (!QIGONG_TABS.includes(tab)) tab = 'baduanjin';
-    if (qgCurrent && qgCurrent !== tab) {
-      const prev = qgScrollOf(qgCurrent);
-      if (prev) qgTops[qgCurrent] = prev.scrollTop;
-    }
-    for (const k of QIGONG_TABS) {
-      const panel = qgPanels[k];
-      if (panel) panel.hidden = k !== tab;
-    }
-    if (bView) bView.querySelectorAll('[data-qg-sub]').forEach((b) => {
-      const on = b.getAttribute('data-qg-sub') === tab;
-      b.classList.toggle('is-on', on);
-      b.setAttribute('aria-selected', String(on));
-    });
-    const changed = qgCurrent !== tab;
-    qgCurrent = tab;
-    state.qigongTab = tab;
-    const label = QIGONG_LABEL[tab];
-    countEl.textContent = label;
-    doc.title = label + '｜經絡穴位';
-    const sc = qgScrollOf(tab);
-    if (sc && (changed || reenter)) sc.scrollTop = qgTops[tab] || 0;
-  }
-
-  function enterBaduanjin(tab) {
+  function enterBaduanjin() {
     const reenter = !qgShown;
     qgShown = true;
-    showQigongTab(tab || 'baduanjin', reenter);
+    showQigongTab(reenter);
+  }
+
+  /** 八段錦口訣往下跳：把該式說明卡片捲到捲動區頂端（卡片本身留一點上緣空隙）。 */
+  function jumpToBaduanjinForm(form) {
+    if (!bScroll) return;
+    const card = bScroll.querySelector('[data-bdj-form="' + String(form).replace(/[^0-9]/g, '') + '"]');
+    if (!card) return;
+    const top = card.getBoundingClientRect().top - bScroll.getBoundingClientRect().top + bScroll.scrollTop - 6;
+    const target = Math.max(0, top);
+    if (typeof bScroll.scrollTo === 'function') bScroll.scrollTo({ top: target, behavior: reduceMotion() ? 'auto' : 'smooth' });
+    else bScroll.scrollTop = target;
   }
 
   function leaveBaduanjin() {
-    if (qgCurrent) {
-      const sc = qgScrollOf(qgCurrent);
-      if (sc) qgTops[qgCurrent] = sc.scrollTop;
-    }
+    if (bScroll) qgTop = bScroll.scrollTop;
     qgShown = false;
     bView.hidden = true;
   }
 
-  /** 目前顯示中的養生功法子分頁捲動區（鍵盤捲動用）。 */
+  /** 八段錦捲動區（鍵盤捲動用）。 */
   function activeQigongScroll() {
-    return qgCurrent ? qgScrollOf(qgCurrent) : bScroll;
+    return bScroll;
   }
 
   function route() {
@@ -1877,7 +1854,7 @@ function mount(doc, win) {
       rView.hidden = true;
       bView.hidden = false;
       setMode('qigong');
-      enterBaduanjin(qgTab);
+      enterBaduanjin();
       return;
     }
     if (bView && !bView.hidden) leaveBaduanjin();
@@ -2118,15 +2095,14 @@ function mount(doc, win) {
   }
   const bdjOpen = $('[data-mer-qigong-open]');
   if (bdjOpen) bdjOpen.addEventListener('click', () => {
-    // 點上方「養生功法」：開上次選的子分頁（預設八段錦）
+    // 點上方「八段錦」
     if (bView && !bView.hidden) return;
-    win.location.hash = '#/' + lastQigong();
+    win.location.hash = '#/baduanjin';
   });
   if (bView) bView.addEventListener('click', (e) => {
-    const sub = e.target.closest && e.target.closest('[data-qg-sub]');
-    if (sub) {
-      const tab = sub.getAttribute('data-qg-sub');
-      if (QIGONG_TABS.includes(tab) && win.location.hash !== '#/' + tab) win.location.hash = '#/' + tab;
+    const jump = e.target.closest && e.target.closest('[data-bdj-jump]');
+    if (jump) {
+      jumpToBaduanjinForm(jump.getAttribute('data-bdj-jump'));
       return;
     }
     const a = e.target.closest && e.target.closest('[data-qg-meridian]');
@@ -2155,9 +2131,49 @@ function mount(doc, win) {
   });
   if (merSel3d) merSel3d.addEventListener('change', () => {
     const val = merSel3d.value;
-    win.requestAnimationFrame(() => apply3dFilterLater(val));
-    return;
+    request3dFilter(val);
   });
+
+  /* ── 選經絡時避免卡住畫面：若裸身表面加速結構還沒在背景建好，
+     先讓下拉選單收起、顯示「繪製經絡中…」，再分段建置，完成後才畫經絡線。
+     連續快速切換時只保留最後一次選擇。 ── */
+  const drawing3d = $('[data-mer-3d-drawing]');
+  let filterSeq3d = 0;
+  function setDrawing3d(on) {
+    if (drawing3d) drawing3d.hidden = !on;
+  }
+  function request3dFilter(val) {
+    const seq = ++filterSeq3d;
+    const ready = viewer3d && viewer3d.isReady();
+    const isRegion = typeof val === 'string' && val.startsWith('region:');
+    const needsWait = ready && !isRegion && typeof viewer3d.meridianBuildNeedsAccel === 'function'
+      && viewer3d.meridianBuildNeedsAccel(val || 'all');
+    if (!needsWait) {
+      setDrawing3d(false);
+      win.requestAnimationFrame(() => {
+        if (seq !== filterSeq3d) return;
+        apply3dFilterLater(val);
+      });
+      return;
+    }
+    setDrawing3d(true);
+    const step = () => {
+      if (seq !== filterSeq3d) return;
+      let done = true;
+      try { done = viewer3d.stepSurfaceAccel(8); } catch (e) { done = true; }
+      if (!done) {
+        win.setTimeout(step, 0);
+        return;
+      }
+      if (seq !== filterSeq3d) return;
+      apply3dFilterLater(val);
+      setDrawing3d(false);
+    };
+    // 先讓一幀畫面更新（下拉選單收合、提示出現），再開始分段建置
+    win.requestAnimationFrame(() => win.requestAnimationFrame(() => {
+      if (seq === filterSeq3d) step();
+    }));
+  }
   function apply3dFilterLater(val) {
     const reg = get3dRegion(val);
     if (reg && active3dCode && !(reg.codes || []).includes(active3dCode)) {
