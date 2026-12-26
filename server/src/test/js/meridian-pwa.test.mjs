@@ -178,7 +178,7 @@ test('#1813 版面：整頁固定高度、狀態列與上一個／下一個常�
   assert.match(js, /getAttribute\('data-file'\) === file/, '同一張圖不碰 img.src');
   assert.match(js, /history\.replaceState/, '上一個／下一個不新增瀏覽紀錄');
   assert.doesNotMatch(js, /scrollTo\(/, '換穴位不強制捲動');
-  assert.match(read('meridian-sw.js'), /meridian-v55-/);
+  assert.match(read('meridian-sw.js'), /meridian-v56-/);
 });
 
 test('#1815 方向箭頭稀疏：依累計距離分配，每條最多 4 個，短線段不放', async () => {
@@ -213,7 +213,7 @@ test('#1845 流光改純光點：不畫粗黃線／dash 流光線，光點帶光
   assert.match(css, /\.mer-line \{[^}]*stroke-opacity: 0\.55/, '參考線半透明');
   assert.match(css, /\.mer-arrow \{ display: none;/);
   assert.match(css, /prefers-reduced-motion: reduce\)[\s\S]*?\.mer-fh, \.mer-fl \{ display: none; \}[\s\S]*?\.mer-arrow \{ display: inline; \}/);
-  assert.match(read('meridian-sw.js'), /meridian-v55-/);
+  assert.match(read('meridian-sw.js'), /meridian-v56-/);
 });
 
 test('#1817 流動光點只畫在有路線的地方：奇穴不連線、不畫光點；循行順序由起點到終點', async () => {
@@ -259,7 +259,7 @@ test('依部位點進穴位詳情：左欄快捷清單列該部位（胸部（5 
   assert.deepEqual(g3.points.map((p) => p.code), q.map((p) => p.code));
   // 程式確實改用 siblingGroup
   assert.match(read('js/meridian-pwa.js'), /siblingGroup\(state\.data, \{ mode: state\.mode, key: state\.key/);
-  assert.match(read('meridian-sw.js'), /meridian-v55-/);
+  assert.match(read('meridian-sw.js'), /meridian-v56-/);
 });
 
 test('詳情頁下拉選單：經絡／部位兩組選項，預設對齊目前的經絡或部位，全部／深連結對齊目前穴位所屬經絡', async () => {
@@ -308,7 +308,7 @@ test('依部位只顯示該部位穴位：不畫經絡線與流光、隱藏「�
   assert.match(js, /if \(!regionOnly\) \{\s*for \(const chain of route\.paths\)/, '依部位不畫經絡線與流光');
   assert.match(js, /if \(regionOnly\) \{[^]*?grp\.points[^]*?\} else \{\s*for \(const d of route\.dots\)/, '依部位只畫部位清單穴位，其他情況畫經絡穴位');
   assert.match(read('css/meridian-pwa.css'), /\.mer-route-btn\[hidden\] \{ display: none; \}/);
-  assert.match(read('meridian-sw.js'), /meridian-v55-/);
+  assert.match(read('meridian-sw.js'), /meridian-v56-/);
 });
 
 test('#1837 肘關節與頭頸背面特寫：依部位時預設用該部位特寫，仍保留全身圖標點', async () => {
@@ -353,7 +353,7 @@ test('#1839 依部位順序照講義、背部由上而下、新特寫與預設�
   assert.equal(names('knee'), '犢鼻 陽陵泉 委中 陰陵泉 曲泉 陰谷');
   assert.equal(names('ankle'), '解谿 丘墟 崑崙 中封 商丘 太谿');
   const sw = read('meridian-sw.js');
-  assert.match(sw, /meridian-v55-/);
+  assert.match(sw, /meridian-v56-/);
   for (const v of ['chest-front', 'abdomen-front', 'upper-back', 'shoulder-side', 'knee-front', 'knee-back']) {
     assert.ok(data.views.some((x) => x.id === v && x.file === 'figure-' + v + '.jpg'), v);
     assert.ok(!sw.includes("'" + v + "'"), 'SW 不再預存 ' + v);
@@ -510,7 +510,7 @@ test('#1841 背部特寫補齊小腸經肩胛骨穴位：臑俞、肩貞、天�
   assert.ok(ub('SI10')[0].y < ub('SI9')[0].y && Math.abs(ub('SI10')[0].x - ub('SI9')[0].x) < 0.01);
   assert.ok(ub('SI14')[0].x < ub('BL11')[0].x, '旁開 3 寸比膀胱經第一線更外');
   const sw = read('meridian-sw.js');
-  assert.match(sw, /meridian-v55-/);
+  assert.match(sw, /meridian-v56-/);
 });
 
 
@@ -526,7 +526,7 @@ test('舊分頁已移除：舊網址 #/ziwu、#/ziwu/GB 會改回穴位清單，
   for (const t of [read('meridian.html'), js, read('css/meridian-pwa.css')]) {
     assert.doesNotMatch(t, /子午流注|十二時辰|data-mer-ziwu|data-z-|mer-z-|fromZiwu/);
   }
-  assert.match(read('meridian-sw.js'), /meridian-v55-/);
+  assert.match(read('meridian-sw.js'), /meridian-v56-/);
 });
 
 test('流光：pointAlong 沿線取位置', async () => {
@@ -623,7 +623,7 @@ test('走向改講義寫法「X走Y」：十二經對應正確，詳情頁的走
   assert.match(read('js/meridian-pwa.js'), /dirEl\.textContent = dir;/);
   const css = read('css/meridian-pwa.css');
   assert.match(css, /\.mer-dir-tag \{[^}]*border: 2px solid var\(--m-yellow\)/);
-  assert.match(read('meridian-sw.js'), /meridian-v55-/);
+  assert.match(read('meridian-sw.js'), /meridian-v56-/);
 });
 
 
@@ -841,12 +841,12 @@ test('經絡規則頁：新增第六段「穴位方位：內外側與內外旋�
   assert.doesNotMatch(html, /打卡/);
   const css = read('css/meridian-pwa.css');
   assert.match(css, /\.mer-r-sub \{[^}]*color: var\(--m-green\)/);
-  assert.match(read('meridian-sw.js'), /meridian-v55-/);
+  assert.match(read('meridian-sw.js'), /meridian-v56-/);
 });
 
 test('#1863 經絡規則頁離線可用：規則頁就在 /meridian 裡（Service Worker 已預先快取 /meridian），快取升到 v15', () => {
   const sw = read('meridian-sw.js');
-  assert.match(sw, /meridian-v55-/);
+  assert.match(sw, /meridian-v56-/);
   assert.doesNotMatch(sw, /meridian-v17-/);
   assert.match(sw, /PRECACHE = \[\s*'\/meridian',/);
 });
@@ -863,7 +863,7 @@ test('少府 HT8 手掌特寫：上移到遠端掌紋上、第 4、5 掌骨之�
   assert.ok(Math.abs(ht8.y - pc8.y) < 0.03, '與勞宮高度相近：' + ht8.y + ' vs ' + pc8.y);
   assert.ok(ht8.y > 0.34 && ht8.y < 0.41, '在遠端掌紋高度，不在掌心偏腕處：' + ht8.y);
   assert.ok(ht8.y < ht7.y - 0.2, '遠離腕橫紋的神門');
-  assert.match(read('meridian-sw.js'), /meridian-v55-/);
+  assert.match(read('meridian-sw.js'), /meridian-v56-/);
 });
 
 test('#1871 三陰交 SP6：定位錯字改正，背面圖在內踝尖上約 3 寸（復溜 2 寸與築賓 5 寸之間），足內側在脛骨內側緣後方', () => {
@@ -895,7 +895,7 @@ test('#1871 三陰交 SP6：定位錯字改正，背面圖在內踝尖上約 3 �
   const cun = (f3.y - f7.y) / 2;
   const up = (f3.y - f6.y) / cun;
   assert.ok(up > 2.5 && up < 3.8, '足內側 SP6 約在內踝尖上 3 寸：' + up.toFixed(2));
-  assert.match(read('meridian-sw.js'), /meridian-v55-/);
+  assert.match(read('meridian-sw.js'), /meridian-v56-/);
 });
 
 test('#1871 講義文字錯字：光明「除踝」、眼框、嘔心都已改正，全部穴位不再出現', () => {
@@ -954,7 +954,7 @@ test('#1936 經絡清單鍵盤：游標上下循環、分類 [/] 循環、1–3 
   assert.equal(mod.cycleChipKey(keys, '', -1), 'ST');
   assert.equal(mod.cycleChipKey(keys, 'LU', -1), '');
   assert.equal(mod.cycleChipKey(keys, 'nope', 1), 'LU');
-  assert.deepEqual(mod.TAB_KEYS, { 1: 'points', 2: 'rules', 3: 'baduanjin' });
+  assert.deepEqual(mod.TAB_KEYS, { 1: 'points', 2: 'rules', 3: 'qigong' });
 });
 
 test('#1936 經絡頁鍵盤操作：↑↓ 反白、→/Enter 開啟、[/] 分類、/ 搜尋、規則頁 ←／Esc 回清單，並有桌面快捷鍵提示', () => {
@@ -1124,9 +1124,9 @@ test('分頁移除：上方分頁為穴位／經絡規則／神經三個，1–3
   const tabs = html.slice(html.indexOf('<div class="mer-mode" role="tablist"'), html.indexOf('</div>', html.indexOf('<div class="mer-mode" role="tablist"')));
   assert.equal((tabs.match(/role="tab"/g) || []).length, 3);
   const labels = [...tabs.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map((m) => m[1]);
-  assert.deepEqual(labels, ['穴位', '經絡規則', '八段錦']);
-  assert.deepEqual(mod.TAB_KEYS, { 1: 'points', 2: 'rules', 3: 'baduanjin' });
-  assert.equal(mod.TAB_KEYS[3], 'baduanjin', '第 3 個分頁是八段錦');
+  assert.deepEqual(labels, ['穴位', '經絡規則', '養生功法']);
+  assert.deepEqual(mod.TAB_KEYS, { 1: 'points', 2: 'rules', 3: 'qigong' });
+  assert.equal(mod.TAB_KEYS[3], 'qigong', '第 3 個分頁是養生功法');
   assert.equal(mod.TAB_KEYS[4], undefined, '沒有第 4 個分頁');
   assert.match(read('css/meridian-pwa.css'), /\.mer-mode \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
   assert.doesNotMatch(html, /\[1-5\]/);
@@ -1179,7 +1179,7 @@ test('依經絡／依部位切換：兩種模式各自篩選穴位，切換後�
 
 test('共用三分頁列：清單、經絡規則、神經都用同一列，穴位清單不論依經絡或依部位都亮「穴位」', () => {
   const js = read('js/meridian-pwa.js');
-  assert.match(js, /const cur = mode === 'rules' \? 'rules' : mode === 'baduanjin' \? 'baduanjin' : 'points';/);
+  assert.match(js, /const cur = mode === 'rules' \? 'rules' : mode === 'qigong' \? 'qigong' : 'points';/);
   assert.match(js, /tabsEl\.hidden = mode === 'detail'/);
   // 從經絡規則／神經按 1 回穴位清單，保留原本的依經絡／依部位篩選
   const sw = js.slice(js.indexOf('function switchTab(tab)'), js.indexOf('function toggleFilterMode()'));
@@ -1201,7 +1201,7 @@ test('舊分頁網址相容：#/region、#/parts、#/body、?tab=parts 落在穴
   const js = read('js/meridian-pwa.js');
   assert.match(js, /function route\(\) \{\s*if \(!state\.data\) return;\s*applyLegacyTab\(\);/);
   assert.match(js, /win\.history\.replaceState\(null, '', win\.location\.pathname\);/);
-  assert.match(read('meridian-sw.js'), /meridian-v55-/);
+  assert.match(read('meridian-sw.js'), /meridian-v56-/);
 });
 
 test('全部 21 張人體圖（含 18 張局部特寫）皆使用深炭灰底 #23242a 並升級快取至 meridian-v30', () => {
@@ -1210,7 +1210,7 @@ test('全部 21 張人體圖（含 18 張局部特寫）皆使用深炭灰底 #2
   assert.match(css, /\.mer-stage\s*\{[^}]*background:\s*#23242a/);
   assert.match(css, /\.mer-fig\s*\{[^}]*background:\s*#23242a/);
   assert.match(js, /file\.startsWith\('figure-'\)/);
-  assert.match(read('meridian-sw.js'), /meridian-v55-/);
+  assert.match(read('meridian-sw.js'), /meridian-v56-/);
 });
 
 test('肘關節背面／正面改屈肘特寫：小海、天井與正面 4 穴重新對位，正面全身圖嘴部改平靜，快取升到 meridian-v30', () => {
@@ -1226,7 +1226,7 @@ test('肘關節背面／正面改屈肘特寫：小海、天井與正面 4 穴�
     const buf = readFileSync(join(publicRoot, 'meridian-data', 'figure-' + v + '.jpg'));
     assert.ok(buf.length > 5000, v);
   }
-  assert.match(read('meridian-sw.js'), /meridian-v55-/);
+  assert.match(read('meridian-sw.js'), /meridian-v56-/);
 });
 
 test('全部 165 穴都有非空白的定位與主治', () => {
@@ -1259,7 +1259,7 @@ test('胸部第 4 肋間五穴在胸部正面與正面同高，膝關節背面�
   const kb = (c) => by.get(c).marks.find((m) => m.view === 'knee-back');
   assert.ok(kb('BL40').x < kb('KI10').x, '畫面左腳的陰谷在委中內側（畫面右邊）');
   assert.ok(kb('BL40').x < 0.45, '標在畫面左邊那一腳');
-  assert.match(read('meridian-sw.js'), /meridian-v55-/);
+  assert.match(read('meridian-sw.js'), /meridian-v56-/);
 });
 
 test('依部位模式：親手點視角（含 [V]）可切到全身正面／背面，未點時仍先開特寫', () => {
@@ -1291,7 +1291,7 @@ test('膝關節內側新視角：陰陵泉、曲泉改放內側，陰谷同時�
   assert.deepEqual(mod.regionCloseupViews(data, 'knee'), ['knee-front', 'knee-medial', 'knee-back']);
   const sw = read('meridian-sw.js');
   assert.ok(!sw.includes("'knee-medial'"), 'SW 不再預存 knee-medial');
-  assert.match(sw, /meridian-v55-/);
+  assert.match(sw, /meridian-v56-/);
   const viewsOf = (c) => by.get(c).marks.map((m) => m.view);
   for (const c of ['SP9', 'LR8']) {
     assert.ok(viewsOf(c).includes('knee-medial'), c + ' 有膝關節內側');
@@ -1469,7 +1469,7 @@ test('3D 回清單：◀ 回清單、Esc 與右上角「清單」都不會退回
   const js = read('js/meridian-pwa.js');
   const html = read('meridian.html');
   const sw = read('meridian-sw.js');
-  assert.match(sw, /meridian-v55-/);
+  assert.match(sw, /meridian-v56-/);
   assert.match(js, /function leave3dToList\(\) \{[\s\S]*?win\.history\.back\(\);[\s\S]*?win\.history\.replaceState\(null, '', win\.location\.pathname \+ win\.location\.search\);[\s\S]*?route\(\);/);
   assert.match(js, /if \(btnList\) btnList\.addEventListener\('click', showListFromToggle\);/);
   assert.match(js, /for \(const b of backListBtns3d\) b\.addEventListener\('click', leave3dToList\);/);
@@ -1487,7 +1487,7 @@ test('3D 手機按鈕不卡青色 hover 框，且同經絡切換穴位不重建�
   const css = read('css/meridian-pwa.css');
   const sw = read('meridian-sw.js');
   const js3d = read('js/meridian-3d.js');
-  assert.match(sw, /meridian-v55-/);
+  assert.match(sw, /meridian-v56-/);
   assert.match(css, /@media \(hover: hover\) \{\s*\.mer-3d-chip:hover \{/);
   assert.match(css, /\.mer-3d-chip:active:not\(:disabled\) \{/);
   assert.doesNotMatch(css, /^\.mer-3d-chip:hover \{/m);
@@ -1529,7 +1529,7 @@ test('3D 外罩滑桿標籤統一為「外罩不透明度」（保留 100%=套�
   assert.match(html, /data-mer-3d-op-preset="100">套裝 100%</);
   assert.match(html, /data-mer-3d-op-preset="45">半透 45%</);
   assert.match(html, /data-mer-3d-op-preset="0">比基尼 0%</);
-  assert.match(read('meridian-sw.js'), /meridian-v55-/);
+  assert.match(read('meridian-sw.js'), /meridian-v56-/);
 });
 
 test('3D 底部預設按鈕與素材連結之間拉開間距並加細分隔線，（303 點位）不拆行', () => {
@@ -1542,7 +1542,7 @@ test('3D 底部預設按鈕與素材連結之間拉開間距並加細分隔線�
   assert.match(css, /\.mer-3d-credit-nowrap \{[^}]*white-space: nowrap;/);
   const html = read('meridian.html');
   assert.match(html, /elvs_50s_updo by Elvaerwyn<\/a>（CC-BY）｜共 165 穴<span class="mer-3d-credit-nowrap">（303 點位）<\/span><\/p>/);
-  assert.match(read('meridian-sw.js'), /meridian-v55-/);
+  assert.match(read('meridian-sw.js'), /meridian-v56-/);
 });
 
 test('3D 底部穴位卡片「解剖」預設收合，點開關展開，換穴位或關閉卡片後重新收合', () => {
@@ -1562,7 +1562,7 @@ test('3D 底部穴位卡片「解剖」預設收合，點開關展開，換穴�
   const css = read('css/meridian-pwa.css');
   assert.match(css, /\.mer-3d-anat-toggle \{[^}]*min-height: 36px;/);
   assert.match(css, /@media \(hover: hover\) \{\s*\.mer-3d-anat-toggle:hover/);
-  assert.match(read('meridian-sw.js'), /meridian-v55-/);
+  assert.match(read('meridian-sw.js'), /meridian-v56-/);
 });
 
 // ---- 3D 模型獨立快取桶 ----
@@ -1625,9 +1625,9 @@ function makeSwEnv(initialKeys = []) {
 }
 
 test('3D 模型獨立快取：activate 保留 CACHE 與 meridian-model-v16，刪除舊版程式快取與舊模型快取', async () => {
-  const env = makeSwEnv(['meridian-v50-old', 'meridian-v55-test-build', 'meridian-model-v16', 'meridian-model-v14', 'other-cache']);
+  const env = makeSwEnv(['meridian-v50-old', 'meridian-v56-test-build', 'meridian-model-v16', 'meridian-model-v14', 'other-cache']);
   await env.dispatch('activate');
-  assert.deepEqual([...env.store.keys()].sort(), ['meridian-model-v16', 'meridian-v55-test-build', 'other-cache']);
+  assert.deepEqual([...env.store.keys()].sort(), ['meridian-model-v16', 'meridian-v56-test-build', 'other-cache']);
 
   const sw = read('meridian-sw.js');
   assert.match(sw, /const MODEL_CACHE = 'meridian-model-v16';/);
@@ -1638,7 +1638,7 @@ test('3D 模型獨立快取：glb 與 v16 貼圖存進 meridian-model-v16，不�
   const env = makeSwEnv();
   await env.dispatch('install');
   await env.dispatch('activate');
-  const app = 'meridian-v55-test-build';
+  const app = 'meridian-v56-test-build';
   assert.ok(env.entries(app).includes('/meridian'));
   assert.ok(!env.store.has('meridian-model-v16') || env.entries('meridian-model-v16').length === 0);
 
@@ -1667,7 +1667,7 @@ test('3D 模型獨立快取：glb 與 v16 貼圖存進 meridian-model-v16，不�
   assert.ok(env.entries(app).includes('/meridian-data/acupoints.json'));
 
   // 模擬下一次部署：新版 SW 啟用後模型快取仍在
-  const next = makeSwEnv([...env.store.keys(), 'meridian-v55-next']);
+  const next = makeSwEnv([...env.store.keys(), 'meridian-v56-next']);
   await next.dispatch('activate');
   assert.ok(next.store.has('meridian-model-v16'));
 });
@@ -1723,7 +1723,7 @@ test('3D 雙指手勢：雙指同時縮放＋平移、畫面座標平移、平�
   assert.match(js3d, /panTargetBy\(screenPanDelta\(mid\.x - twoFingerMid\.x, mid\.y - twoFingerMid\.y/);
   assert.match(js3d, /!dragStart\.moved && !multiTouchGesture && pointers\.size === 0/);
   assert.match(js3d, /canvas\.dataset\.merEnablePan = String\(TOUCH_GESTURE\.enablePan\)/);
-  assert.match(read('meridian-sw.js'), /meridian-v55-/);
+  assert.match(read('meridian-sw.js'), /meridian-v56-/);
 });
 
 /* ───────────── 八段錦分頁 ───────────── */
@@ -1738,35 +1738,35 @@ test('八段錦：網址 #/baduanjin 與經絡規則、穴位、3D 網址互不�
   assert.equal(mod.legacyTabMode('#/baduanjin', ''), null);
 });
 
-test('八段錦：上方分頁列為穴位／經絡規則／八段錦三欄，點八段錦切到 #/baduanjin，目前分頁亮黃色', () => {
+test('養生功法：上方分頁列為穴位／經絡規則／養生功法三欄，點養生功法開上次的子分頁，目前分頁亮黃色', () => {
   const html = read('meridian.html');
   const js = read('js/meridian-pwa.js');
   const css = read('css/meridian-pwa.css');
   const tabs = html.slice(html.indexOf('<div class="mer-mode" role="tablist"'), html.indexOf('</div>', html.indexOf('<div class="mer-mode" role="tablist"')));
   const labels = [...tabs.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map((m) => m[1]);
-  assert.deepEqual(labels, ['穴位', '經絡規則', '八段錦']);
-  assert.match(tabs, /data-mer-baduanjin-open aria-selected="false"[^>]*>八段錦<\/button>/);
+  assert.deepEqual(labels, ['穴位', '經絡規則', '養生功法']);
+  assert.match(tabs, /data-mer-qigong-open aria-selected="false"[^>]*>養生功法<\/button>/);
   assert.match(css, /\.mer-mode \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
   assert.match(css, /\.mer-mode-btn\.is-on \{ background: var\(--m-yellow\)/);
-  assert.match(js, /bdjOpen\.addEventListener\('click', \(\) => \{\s*win\.location\.hash = '#\/baduanjin';/);
-  assert.match(js, /if \(isBaduanjinHash\(win\.location\.hash\) && bView\)/);
-  assert.match(js, /setMode\('baduanjin'\)/);
-  assert.match(js, /b\.hasAttribute\('data-mer-baduanjin-open'\) \? 'baduanjin'/);
+  assert.match(js, /bdjOpen\.addEventListener\('click', \(\) => \{[\s\S]*?win\.location\.hash = '#\/' \+ lastQigong\(\);/);
+  assert.match(js, /const qgTab = qigongTabFromHash\(win\.location\.hash\);/);
+  assert.match(js, /setMode\('qigong'\)/);
+  assert.match(js, /b\.hasAttribute\('data-mer-qigong-open'\) \? 'qigong'/);
   // 右上角清單／3D 切換仍在；從八段錦點「清單」時清單是隱藏的，會切回穴位清單
   assert.match(html, /data-mer-list-toggle[^>]*>清單<\/button>/);
   assert.match(html, /data-mer-3d-toggle[^>]*>3D<\/button>/);
   assert.match(js, /if \(listView\.hidden\) switchTab\('points'\);/);
   assert.match(js, /if \(bView && !bView\.hidden\) leaveBaduanjin\(\);/);
   // 桌面底部提示
-  assert.match(html, /data-mer-keys-baduanjin[^>]*><b>\[↑↓ \/ PgUp PgDn\]<\/b> 捲動/);
-  assert.match(css, /\.mer-shell\[data-mode="baduanjin"\] \[data-mer-keys-baduanjin\]/);
+  assert.match(html, /data-mer-keys-qigong[^>]*><b>\[↑↓ \/ PgUp PgDn\]<\/b> 捲動/);
+  assert.match(css, /\.mer-shell\[data-mode="qigong"\] \[data-mer-keys-qigong\]/);
   assert.doesNotMatch(html, /打卡/);
 });
 
 test('八段錦：口訣總覽、練習要點、預備勢、八式與收勢齊全', () => {
   const html = read('meridian.html');
   assert.match(html, /<section class="mer-rules-view mer-bdj-view" data-mer-baduanjin-view hidden/);
-  const view = html.slice(html.indexOf('data-mer-baduanjin-view'), html.indexOf('data-mer-3d-view'));
+  const view = html.slice(html.indexOf('data-qg-panel="baduanjin"'), html.indexOf('data-qg-panel="yijinjing"'));
   const poem = ['兩手托天理三焦', '左右開弓似射雕', '調理脾胃須單舉', '五勞七傷往後瞧', '搖頭擺尾去心火', '兩手攀足固腎腰', '攢拳怒目增氣力', '背後七顛百病消'];
   const overview = view.slice(view.indexOf('mer-bdj-poem'), view.indexOf('</ol>', view.indexOf('mer-bdj-poem')));
   assert.deepEqual([...overview.matchAll(/<li>([^<]+)<\/li>/g)].map((m) => m[1]), poem);
@@ -1791,13 +1791,13 @@ test('八段錦：口訣總覽、練習要點、預備勢、八式與收勢齊�
   }
   // 內容就在 /meridian 裡，Service Worker 已預先快取 /meridian，離線可用
   assert.match(read('meridian-sw.js'), /'\/meridian',/);
-  assert.match(read('meridian-sw.js'), /meridian-v55-/);
+  assert.match(read('meridian-sw.js'), /meridian-v56-/);
   assert.match(read('meridian-sw.js'), /const MODEL_CACHE = 'meridian-model-v16';/);
 });
 
 test('八段錦：每個關聯穴位標籤都連到 #/3d/代碼，代碼與穴名和 acupoints.json 完全一致', () => {
   const html = read('meridian.html');
-  const view = html.slice(html.indexOf('data-mer-baduanjin-view'), html.indexOf('data-mer-3d-view'));
+  const view = html.slice(html.indexOf('data-qg-panel="baduanjin"'), html.indexOf('data-qg-panel="yijinjing"'));
   const chips = [...view.matchAll(/<a class="mer-bdj-chip" href="([^"]+)" data-bdj-point="([^"]+)">([^<]+)<\/a>/g)];
   assert.ok(chips.length >= 30, '每個段落都有關聯穴位，共 ' + chips.length);
   const byCode = new Map(data.points.map((p) => [p.code, p.name]));
@@ -1810,7 +1810,7 @@ test('八段錦：每個關聯穴位標籤都連到 #/3d/代碼，代碼與穴�
   assert.equal(cards.length, 10);
   for (const card of cards) assert.ok(card.includes('data-bdj-point='), '每張卡片都有可點的關聯穴位');
   const js = read('js/meridian-pwa.js');
-  assert.match(js, /closest\('\[data-bdj-point\]'\)[\s\S]*?if \(a\) state\.fromList = true;/);
+  assert.match(js, /closest\('\[data-bdj-point\], \[data-qg-point\]'\)[\s\S]*?if \(a\) state\.fromList = true;/);
 });
 
 test('v16 外罩切換、透明肩帶、姿勢骨架與即時皮膚綁定穴位', async () => {
@@ -1886,4 +1886,144 @@ test('v16 外罩切換、透明肩帶、姿勢骨架與即時皮膚綁定穴位'
     }
   }
 
+});
+
+/* ───────────── 養生功法：八段錦／易筋經／六字訣 ───────────── */
+
+test('養生功法：#/baduanjin、#/yijinjing、#/liuzijue 各自對應子分頁，與其他網址互不干擾', async () => {
+  const mod = await loadPublicModule('meridian-pwa.js');
+  assert.deepEqual(mod.QIGONG_TABS, ['baduanjin', 'yijinjing', 'liuzijue']);
+  assert.deepEqual(mod.QIGONG_LABEL, { baduanjin: '八段錦', yijinjing: '易筋經', liuzijue: '六字訣' });
+  assert.equal(mod.qigongTabFromHash('#/baduanjin'), 'baduanjin');
+  assert.equal(mod.qigongTabFromHash('#baduanjin'), 'baduanjin');
+  assert.equal(mod.qigongTabFromHash('#/yijinjing'), 'yijinjing');
+  assert.equal(mod.qigongTabFromHash('#/liuzijue'), 'liuzijue');
+  for (const h of ['', '#/', '#/rules', '#/LU1', '#/3d/LU1', '#/yijinjingx', '#/liuzijue/1', '#/qigong', '#/nerves']) {
+    assert.equal(mod.qigongTabFromHash(h), null, h);
+    assert.equal(mod.isQigongHash(h), false, h);
+  }
+  assert.equal(mod.isQigongHash('#/yijinjing'), true);
+  assert.equal(mod.isQigongHash('#/liuzijue'), true);
+  assert.equal(mod.isBaduanjinHash('#/yijinjing'), false);
+  assert.equal(mod.isRulesHash('#/liuzijue'), false);
+  assert.equal(mod.legacyTabMode('#/yijinjing', ''), null);
+  assert.equal(mod.legacyTabMode('#/liuzijue', ''), null);
+});
+
+test('養生功法：子分頁膠囊為八段錦／易筋經／六字訣，點上方養生功法回到上次選的子分頁', () => {
+  const html = read('meridian.html');
+  const js = read('js/meridian-pwa.js');
+  const css = read('css/meridian-pwa.css');
+  const sub = html.slice(html.indexOf('<div class="mer-qg-sub"'), html.indexOf('</div>', html.indexOf('<div class="mer-qg-sub"')));
+  const labels = [...sub.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map((m) => m[1]);
+  assert.deepEqual(labels, ['八段錦', '易筋經', '六字訣']);
+  assert.match(sub, /data-qg-sub="baduanjin" aria-selected="true">八段錦</);
+  assert.match(sub, /data-qg-sub="yijinjing" aria-selected="false">易筋經</);
+  assert.match(sub, /data-qg-sub="liuzijue" aria-selected="false">六字訣</);
+  assert.match(css, /\.mer-qg-sub \{[^}]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
+  assert.match(css, /\.mer-qg-pill\.is-on \{ background: var\(--m-yellow\)/);
+  // 三個內容面板
+  for (const k of ['baduanjin', 'yijinjing', 'liuzijue']) assert.match(html, new RegExp('data-qg-panel="' + k + '"'));
+  assert.match(html, /data-qg-panel="yijinjing" hidden/);
+  assert.match(html, /data-qg-panel="liuzijue" hidden/);
+  // 路由依網址決定子分頁；上方分頁與鍵盤 3 開上次的子分頁（預設八段錦）
+  assert.match(js, /enterBaduanjin\(qgTab\)/);
+  assert.match(js, /return QIGONG_TABS\.includes\(state\.qigongTab\) \? state\.qigongTab : 'baduanjin';/);
+  assert.match(js, /win\.location\.hash = '#\/' \+ lastQigong\(\);/);
+  assert.match(js, /closest\('\[data-qg-sub\]'\)/);
+  assert.match(js, /state\.qigongTab = tab;/);
+  assert.match(read('meridian-sw.js'), /meridian-v56-/);
+  assert.match(read('meridian-sw.js'), /const MODEL_CACHE = 'meridian-model-v16';/);
+  assert.doesNotMatch(html, /打卡/);
+});
+
+function qgPanel(html, id, next) {
+  const a = html.indexOf('data-qg-panel="' + id + '"');
+  const b = next ? html.indexOf('data-qg-panel="' + next + '"') : html.indexOf('data-mer-3d-view');
+  assert.ok(a >= 0 && b > a, id + ' 面板存在');
+  return html.slice(a, b);
+}
+
+function assertQgChips(panel, cardAttr, cardCount, minChips) {
+  const chips = [...panel.matchAll(/<a class="mer-bdj-chip" href="([^"]+)" data-qg-point="([^"]+)">([^<]+)<\/a>/g)];
+  assert.ok(chips.length >= minChips, '關聯穴位標籤數量 ' + chips.length);
+  const byCode = new Map(data.points.map((p) => [p.code, p.name]));
+  assert.equal(byCode.size, 165);
+  for (const [, href, code, text] of chips) {
+    assert.ok(byCode.has(code), code + ' 不在 acupoints.json');
+    assert.equal(href, '#/3d/' + code);
+    assert.equal(text.trim(), code + ' ' + byCode.get(code));
+  }
+  const cards = panel.split('<article class="mer-r-sec mer-bdj-card"').slice(1);
+  assert.equal(cards.length, cardCount);
+  for (const card of cards) {
+    assert.ok(card.includes(cardAttr), cardAttr);
+    assert.ok(card.includes('data-qg-point='), '每張卡片都有可點的關聯穴位');
+    assert.ok(card.includes('動作要領'), '動作要領');
+  }
+  return chips.length;
+}
+
+test('易筋經：十二式一覽、練習要點、預備勢、十二勢與收勢齊全', () => {
+  const panel = qgPanel(read('meridian.html'), 'yijinjing', 'liuzijue');
+  const names = ['韋馱獻杵第一勢', '韋馱獻杵第二勢', '韋馱獻杵第三勢', '摘星換斗勢', '倒拽九牛尾勢', '出爪亮翅勢', '九鬼拔馬刀勢', '三盤落地勢', '青龍探爪勢', '臥虎撲食勢', '打躬勢', '掉尾勢'];
+  const overview = panel.slice(panel.indexOf('mer-yjj-list'), panel.indexOf('</ol>', panel.indexOf('mer-yjj-list')));
+  assert.deepEqual([...overview.matchAll(/<li>([^<]+)<\/li>/g)].map((m) => m[1]), names);
+  for (const t of ['伸筋拔骨', '以意領氣', '鬆緊結合', '自然呼吸']) assert.ok(panel.includes(t), t);
+  const ids = [...panel.matchAll(/data-yjj-form="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(ids, ['prep', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', 'end']);
+  const titles = [...panel.matchAll(/<article class="mer-r-sec mer-bdj-card"[^>]*>\s*<h2 class="mer-r-h">([^<]+)<\/h2>/g)].map((m) => m[1]);
+  assert.equal(titles.length, 14);
+  assert.equal(titles[0], '預備勢');
+  assert.equal(titles[13], '收勢');
+  const nums = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'];
+  names.forEach((n, i) => assert.equal(titles[i + 1], '第' + nums[i] + '勢 · ' + n));
+  const cards = panel.split('<article class="mer-r-sec mer-bdj-card"').slice(1);
+  for (const card of cards) {
+    assert.ok(card.includes('對應經絡／功效'), '對應經絡／功效');
+    assert.ok(card.includes('呼吸配合'), '呼吸配合');
+    assert.ok(card.includes('關聯穴位'), '關聯穴位');
+  }
+});
+
+test('易筋經：每個關聯穴位標籤都連到 #/3d/代碼，代碼與穴名和 acupoints.json 完全一致', () => {
+  const panel = qgPanel(read('meridian.html'), 'yijinjing', 'liuzijue');
+  const n = assertQgChips(panel, 'data-yjj-form=', 14, 42);
+  assert.equal(n, 42);
+});
+
+test('六字訣：總覽速查表、練習要點、預備勢、六個字訣與收勢齊全', () => {
+  const panel = qgPanel(read('meridian.html'), 'liuzijue', null);
+  assert.match(panel, /<h2 class="mer-r-h">六字訣總覽速查<\/h2>/);
+  for (const h of ['字訣', '拼音 注音', '口型發音', '五行', '對應臟腑', '對應經絡', '主要調理']) assert.ok(panel.includes(h), h);
+  const rows = [...panel.matchAll(/<div class="mer-lz-qrow" data-lz-row="([^"]+)">\s*<dt class="mer-lz-qchar">([^<]+)<\/dt>\s*<dd class="mer-lz-qbody">\s*<span class="mer-lz-qpron"><b>([^<]+)<\/b> ([^｜<]+)｜([^<]+)<\/span>\s*<span class="mer-lz-qmap"><i>([^<]+)<\/i>｜([^<]+)｜([^<]+)<\/span>\s*<span class="mer-lz-qeff">([^<]+)<\/span>/g)]
+    .map((m) => m.slice(1));
+  assert.deepEqual(rows, [
+    ['噓', '噓', 'xū', 'ㄒㄩ', '平唇微啟、嘴角後拉', '木', '肝', '足厥陰肝經', '疏肝理氣，舒緩眼部疲勞'],
+    ['呵', '呵', 'hē', 'ㄏㄜ', '口半張、舌抵下齒', '火', '心', '手少陰心經', '清心降火，安定心神'],
+    ['呼', '呼', 'hū', 'ㄏㄨ', '撮口如管、唇圓前突', '土', '脾', '足太陰脾經', '健脾和胃，助消化'],
+    ['呬', '呬', 'sī', 'ㄙ', '上下齒微合、嘴角後咧', '金', '肺', '手太陰肺經', '宣肺理氣，舒緩胸悶'],
+    ['吹', '吹', 'chuī', 'ㄔㄨㄟ', '撮口微開、唇如吹氣', '水', '腎', '足少陰腎經', '補腎固本，強腰膝'],
+    ['嘻', '嘻', 'xī', 'ㄒㄧ', '唇微啟、上下齒輕叩有縫', '相火', '三焦', '手少陽三焦經', '通調三焦，調和全身氣機']
+  ]);
+  // 手機 390px 不需左右捲動：速查改成逐列堆疊，不用寬表格
+  assert.doesNotMatch(panel, /<table/);
+  for (const t of ['鼻吸口呼', '不發大聲', '腹式順呼吸', '每個字訣練 6 遍']) assert.ok(panel.includes(t), t);
+  const ids = [...panel.matchAll(/data-lz-form="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(ids, ['prep', '1', '2', '3', '4', '5', '6', 'end']);
+  const titles = [...panel.matchAll(/<article class="mer-r-sec mer-bdj-card"[^>]*>\s*<h2 class="mer-r-h">([^<]+)<\/h2>/g)].map((m) => m[1]);
+  assert.deepEqual(titles, ['預備勢', '第一訣 · 噓字訣', '第二訣 · 呵字訣', '第三訣 · 呼字訣', '第四訣 · 呬字訣', '第五訣 · 吹字訣', '第六訣 · 嘻字訣', '收勢']);
+  assert.equal((panel.match(/發音口型/g) || []).length, 6);
+  const cards = panel.split('<article class="mer-r-sec mer-bdj-card"').slice(1);
+  for (const card of cards) {
+    assert.ok(card.includes('對應臟腑經絡'), '對應臟腑經絡');
+    assert.ok(card.includes('呼吸吐納'), '呼吸吐納');
+    assert.ok(card.includes('關聯穴位'), '關聯穴位');
+  }
+});
+
+test('六字訣：每個關聯穴位標籤都連到 #/3d/代碼，代碼與穴名和 acupoints.json 完全一致', () => {
+  const panel = qgPanel(read('meridian.html'), 'liuzijue', null);
+  const n = assertQgChips(panel, 'data-lz-form=', 8, 24);
+  assert.equal(n, 24);
 });

@@ -511,9 +511,24 @@ export function isRulesHash(hash) {
   return parseHash(hash) === 'rules';
 }
 
-/** 八段錦分頁的網址 #/baduanjin。 */
+/** 養生功法的三個子分頁：八段錦、易筋經、六字訣；網址分別是 #/baduanjin、#/yijinjing、#/liuzijue。 */
+export const QIGONG_TABS = ['baduanjin', 'yijinjing', 'liuzijue'];
+export const QIGONG_LABEL = { baduanjin: '八段錦', yijinjing: '易筋經', liuzijue: '六字訣' };
+
+/** 養生功法子分頁網址：回傳 'baduanjin'／'yijinjing'／'liuzijue'，不是則回傳 null。 */
+export function qigongTabFromHash(hash) {
+  const h = parseHash(hash);
+  return h && QIGONG_TABS.includes(h) ? h : null;
+}
+
+/** 八段錦分頁的網址 #/baduanjin（保留舊書籤相容，會開養生功法 → 八段錦）。 */
 export function isBaduanjinHash(hash) {
   return parseHash(hash) === 'baduanjin';
+}
+
+/** 養生功法分頁的網址：#/baduanjin、#/yijinjing 或 #/liuzijue。 */
+export function isQigongHash(hash) {
+  return qigongTabFromHash(hash) !== null;
 }
 
 /** 已移除的神經速查分頁網址 #/nerves（含子路徑）：改回穴位清單。 */
@@ -671,8 +686,8 @@ export function cycleChipKey(keys, current, delta) {
   return list[wrapCursor(i < 0 ? 0 : i, delta, list.length)];
 }
 
-/** 1–3 對應上方三個分頁：穴位、經絡規則、八段錦。 */
-export const TAB_KEYS = { 1: 'points', 2: 'rules', 3: 'baduanjin' };
+/** 1–3 對應上方三個分頁：穴位、經絡規則、養生功法。 */
+export const TAB_KEYS = { 1: 'points', 2: 'rules', 3: 'qigong' };
 
 /** 穴位分頁的篩選方式：依經絡／依部位。 */
 export const FILTER_MODES = ['meridian', 'region'];
@@ -962,11 +977,11 @@ function mount(doc, win) {
     state.cursor = i;
   }
 
-  /** 切換上方分頁：points（穴位）回清單並保留目前的依經絡／依部位篩選，rules 開經絡規則頁，baduanjin 開八段錦頁。 */
+  /** 切換上方分頁：points（穴位）回清單並保留目前的依經絡／依部位篩選，rules 開經絡規則頁，qigong 開養生功法（上次選的子分頁，預設八段錦）。 */
   function switchTab(tab) {
-    if (tab === 'baduanjin') {
+    if (tab === 'qigong' || tab === 'baduanjin') {
       if (bView && !bView.hidden) return;
-      win.location.hash = '#/baduanjin';
+      win.location.hash = '#/' + lastQigong();
       return;
     }
     if (tab === 'rules') {
@@ -1353,10 +1368,10 @@ function mount(doc, win) {
   function syncTabs() {
     const mode = shell.getAttribute('data-mode');
     const is3d = mode === '3d';
-    const cur = mode === 'rules' ? 'rules' : mode === 'baduanjin' ? 'baduanjin' : 'points';
+    const cur = mode === 'rules' ? 'rules' : mode === 'qigong' ? 'qigong' : 'points';
     if (tabsEl) tabsEl.hidden = mode === 'detail' || is3d;
     doc.querySelectorAll('.mer-mode [role="tab"]').forEach((b) => {
-      const id = b.hasAttribute('data-mer-rules-open') ? 'rules' : b.hasAttribute('data-mer-baduanjin-open') ? 'baduanjin' : 'points';
+      const id = b.hasAttribute('data-mer-rules-open') ? 'rules' : b.hasAttribute('data-mer-qigong-open') ? 'qigong' : 'points';
       const on = mode !== 'detail' && !is3d && id === cur;
       b.classList.toggle('is-on', on);
       b.setAttribute('aria-selected', String(on));
@@ -1688,16 +1703,65 @@ function mount(doc, win) {
     win.location.hash = '';
   }
 
-  /* ── 八段錦分頁 ── */
-  function enterBaduanjin() {
-    countEl.textContent = '八段錦';
-    doc.title = '八段錦｜經絡穴位';
-    if (bScroll) bScroll.scrollTop = state.baduanjinTop || 0;
+  /* ── 養生功法分頁：八段錦／易筋經／六字訣 ── */
+  const qgPanels = {};
+  if (bView) bView.querySelectorAll('[data-qg-panel]').forEach((el) => { qgPanels[el.getAttribute('data-qg-panel')] = el; });
+  const qgTops = { baduanjin: 0, yijinjing: 0, liuzijue: 0 };
+  let qgCurrent = null;
+  let qgShown = false;
+
+  /** 上次選的養生功法子分頁（預設八段錦）；點上方「養生功法」時回到它。 */
+  function lastQigong() {
+    return QIGONG_TABS.includes(state.qigongTab) ? state.qigongTab : 'baduanjin';
+  }
+
+  function qgScrollOf(tab) {
+    return qgPanels[tab] || bScroll;
+  }
+
+  function showQigongTab(tab, reenter) {
+    if (!QIGONG_TABS.includes(tab)) tab = 'baduanjin';
+    if (qgCurrent && qgCurrent !== tab) {
+      const prev = qgScrollOf(qgCurrent);
+      if (prev) qgTops[qgCurrent] = prev.scrollTop;
+    }
+    for (const k of QIGONG_TABS) {
+      const panel = qgPanels[k];
+      if (panel) panel.hidden = k !== tab;
+    }
+    if (bView) bView.querySelectorAll('[data-qg-sub]').forEach((b) => {
+      const on = b.getAttribute('data-qg-sub') === tab;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+    const changed = qgCurrent !== tab;
+    qgCurrent = tab;
+    state.qigongTab = tab;
+    const label = QIGONG_LABEL[tab];
+    countEl.textContent = label;
+    doc.title = label + '｜經絡穴位';
+    const sc = qgScrollOf(tab);
+    if (sc && (changed || reenter)) sc.scrollTop = qgTops[tab] || 0;
+  }
+
+  function enterBaduanjin(tab) {
+    const reenter = !qgShown;
+    qgShown = true;
+    showQigongTab(tab || 'baduanjin', reenter);
   }
 
   function leaveBaduanjin() {
-    if (bScroll) state.baduanjinTop = bScroll.scrollTop;
+    if (qgCurrent) {
+      const sc = qgScrollOf(qgCurrent);
+      if (sc) qgTops[qgCurrent] = sc.scrollTop;
+    }
+    qgShown = false;
     bView.hidden = true;
+  }
+
+  /** 目前顯示中的養生功法子分頁捲動區（鍵盤捲動用）。 */
+  function activeQigongScroll() {
+    return qgCurrent ? qgScrollOf(qgCurrent) : bScroll;
   }
 
   function route() {
@@ -1717,15 +1781,16 @@ function mount(doc, win) {
       return;
     }
     if (view3d && !view3d.hidden) view3d.hidden = true;
-    if (isBaduanjinHash(win.location.hash) && bView) {
+    const qgTab = qigongTabFromHash(win.location.hash);
+    if (qgTab && bView) {
       if (listView.hidden === false) state.listTop = listScroll.scrollTop;
       if (!rView.hidden) leaveRules();
       listView.hidden = true;
       detailView.hidden = true;
       rView.hidden = true;
       bView.hidden = false;
-      setMode('baduanjin');
-      enterBaduanjin();
+      setMode('qigong');
+      enterBaduanjin(qgTab);
       return;
     }
     if (bView && !bView.hidden) leaveBaduanjin();
@@ -1897,7 +1962,7 @@ function mount(doc, win) {
       const onRules = !!(rView && !rView.hidden);
       const onBdj = !!(bView && !bView.hidden);
       const onDoc = onRules || onBdj;
-      const docScroll = onBdj ? bScroll : rScroll;
+      const docScroll = onBdj ? activeQigongScroll() : rScroll;
       const onList = !onDoc && !!listView && !listView.hidden;
       if (isTyping(e.target) || isTyping(doc.activeElement) || overlayOpen()) return;
       const k = e.key;
@@ -1968,13 +2033,21 @@ function mount(doc, win) {
     const i = btns.findIndex((b) => b.classList.contains('is-on'));
     btns[(i + 1) % btns.length].click();
   }
-  const bdjOpen = $('[data-mer-baduanjin-open]');
+  const bdjOpen = $('[data-mer-qigong-open]');
   if (bdjOpen) bdjOpen.addEventListener('click', () => {
-    win.location.hash = '#/baduanjin';
+    // 點上方「養生功法」：開上次選的子分頁（預設八段錦）
+    if (bView && !bView.hidden) return;
+    win.location.hash = '#/' + lastQigong();
   });
   if (bView) bView.addEventListener('click', (e) => {
-    const a = e.target.closest && e.target.closest('[data-bdj-point]');
-    // 從八段錦點關聯穴位進 3D：記下可以回到原頁，「◀ 回清單」與 Esc 會回到八段錦原本的捲動位置
+    const sub = e.target.closest && e.target.closest('[data-qg-sub]');
+    if (sub) {
+      const tab = sub.getAttribute('data-qg-sub');
+      if (QIGONG_TABS.includes(tab) && win.location.hash !== '#/' + tab) win.location.hash = '#/' + tab;
+      return;
+    }
+    const a = e.target.closest && e.target.closest('[data-bdj-point], [data-qg-point]');
+    // 從養生功法點關聯穴位進 3D：記下可以回到原頁，「◀ 回清單」與 Esc 會回到原本子分頁的捲動位置
     if (a) state.fromList = true;
   });
   const rulesOpen = $('[data-mer-rules-open]');
