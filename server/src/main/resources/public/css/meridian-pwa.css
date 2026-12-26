@@ -49,7 +49,7 @@ button { font: inherit; }
   background: var(--m-panel);
 }
 
-.mer-shell[data-mode="list"] .mer-pager, .mer-shell[data-mode="rules"] .mer-pager, .mer-shell[data-mode="baduanjin"] .mer-pager, .mer-shell[data-mode="3d"] .mer-pager { display: none; }
+.mer-shell[data-mode="list"] .mer-pager, .mer-shell[data-mode="rules"] .mer-pager, .mer-shell[data-mode="qigong"] .mer-pager, .mer-shell[data-mode="3d"] .mer-pager { display: none; }
 
 /* ── 標題列：藍底黃字（常駐） ── */
 .mer-top {
@@ -462,7 +462,7 @@ button { font: inherit; }
   .mer-shell[data-mode="list"][data-search="on"] [data-mer-keys-search] { display: inline; }
   /* 經絡規則、3D 也顯示各自的按鍵導覽（手機／窄螢幕仍隱藏） */
   .mer-shell[data-mode="rules"] [data-mer-keys-rules],
-  .mer-shell[data-mode="baduanjin"] [data-mer-keys-baduanjin],
+  .mer-shell[data-mode="qigong"] [data-mer-keys-qigong],
   .mer-shell[data-mode="3d"] [data-mer-keys-3d] { display: inline; }
 }
 
@@ -941,3 +941,21 @@ button { font: inherit; }
 .mer-bdj-chip:focus-visible { outline: 2px dashed var(--m-cyan); outline-offset: -2px; }
 @media (pointer: coarse) { .mer-bdj-chip { min-height: 44px; } }
 @media (max-width: 340px) { .mer-bdj-poem { grid-template-columns: minmax(0, 1fr); } }
+
+/* ── 養生功法：八段錦／易筋經／六字訣子分頁膠囊，與六字訣速查表 ── */
+.mer-qg-sub { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; padding: 0.45rem 0.6rem 0.1rem; }
+.mer-qg-pill { min-height: 36px; border: 1px solid var(--m-cyan); background: #000; color: var(--m-cyan); font: inherit; cursor: pointer; padding: 0 0.3rem; white-space: nowrap; }
+.mer-qg-pill.is-on { background: var(--m-yellow); border-color: var(--m-yellow); color: #000; font-weight: 700; }
+.mer-qg-pill:focus-visible { outline: 2px dashed var(--m-cyan); outline-offset: -2px; }
+.mer-qg-intro { margin: 0.25rem 0 0.35rem; line-height: 1.6; color: var(--m-fg); }
+.mer-lz-quick { margin: 0.3rem 0 0.2rem; }
+.mer-lz-qrow { display: grid; grid-template-columns: 2.2rem minmax(0, 1fr); gap: 0.2rem 0.5rem; border: 1px solid var(--m-line); padding: 0.35rem 0.45rem; margin-bottom: 0.35rem; }
+.mer-lz-qchar { color: var(--m-yellow); font-weight: 700; font-size: 1.25rem; line-height: 1.4; text-align: center; }
+.mer-lz-qbody { margin: 0; display: flex; flex-direction: column; gap: 0.1rem; line-height: 1.5; min-width: 0; }
+.mer-lz-qpron b { color: var(--m-cyan); }
+.mer-lz-qmap i { font-style: normal; color: var(--m-cyan); }
+.mer-lz-qeff { color: var(--m-green); }
+.mer-lz-qlegend { margin: 0.2rem 0 0; color: #aaa; font-size: 0.8rem; line-height: 1.5; }
+.mer-lz-pron { line-height: 1.6; margin: 0.35rem 0 0; }
+@media (pointer: coarse) { .mer-qg-pill { min-height: 44px; } }
+@media (max-width: 340px) { .mer-qg-pill { font-size: 0.92rem; } }
