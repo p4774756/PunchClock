@@ -779,8 +779,8 @@ export function createMeridian3DViewer(opts) {
       if (!elbow) continue;
       elbow.getWorldQuaternion(_boneQuat);
       _boneAxis.set(1, 0, 0).applyQuaternion(_boneQuat).normalize();
-      // 局部 X 軸左右臂同向，正角度把前臂帶往身體前方（已用截圖確認）
-      _tq1.setFromAxisAngle(_boneAxis, flexRad);
+      // 本模型前方為 -Z；局部 X 軸左右臂同向，正角度會把前臂帶往身體後方（反折），故取負號讓正值往身體前方彎
+      _tq1.setFromAxisAngle(_boneAxis, -flexRad);
       rotateBoneByWorldQuat('lowerarm_' + side, _tq1);
     }
   }
