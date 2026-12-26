@@ -729,6 +729,95 @@ button { font: inherit; }
   gap: 0.28rem;
 }
 
+.mer-3d-outfit-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.4rem;
+  overflow-x: auto;
+}
+
+.mer-3d-outfit-label {
+  color: var(--m-yellow);
+  font-size: 0.86rem;
+  white-space: nowrap;
+}
+
+.mer-3d-outfit-chips {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: 0.28rem;
+}
+
+.mer-3d-outfit-chips .mer-3d-chip {
+  min-height: 30px;
+  padding: 0.22rem 0.58rem;
+  white-space: nowrap;
+}
+
+.mer-3d-pose-panel {
+  position: absolute;
+  top: 0.45rem;
+  left: 0.45rem;
+  right: 0.45rem;
+  max-width: 340px;
+  z-index: 12;
+  background: rgba(7, 10, 15, 0.90);
+  border: 1px solid var(--m-line);
+  border-radius: 8px;
+  padding: 0.45rem 0.55rem;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(6px);
+}
+
+.mer-3d-pose-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  margin-bottom: 0.35rem;
+}
+
+.mer-3d-pose-presets {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.mer-3d-pose-presets .mer-3d-chip {
+  min-height: 28px;
+  padding: 0.18rem 0.5rem;
+  font-size: 0.78rem;
+}
+
+.mer-3d-pose-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.26rem;
+}
+
+.mer-3d-pose-row {
+  display: grid;
+  grid-template-columns: 4.5em 1fr 2.9em;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  color: var(--m-white);
+}
+
+.mer-3d-pose-row input[type="range"] {
+  width: 100%;
+  min-width: 0;
+  accent-color: var(--m-cyan);
+  cursor: pointer;
+}
+
+.mer-3d-pose-row output {
+  text-align: right;
+  color: var(--m-cyan);
+  font-variant-numeric: tabular-nums;
+}
+
 .mer-3d-opacity-row {
   display: flex;
   flex-wrap: wrap;
@@ -743,8 +832,8 @@ button { font: inherit; }
 }
 
 .mer-3d-slider {
-  flex: 1 1 130px;
-  min-width: 110px;
+  flex: 1 1 90px;
+  min-width: 72px;
   max-width: 280px;
   accent-color: var(--m-cyan);
   cursor: pointer;
@@ -800,7 +889,13 @@ button { font: inherit; }
     width: 100%;
     overflow-x: auto;
     flex-wrap: nowrap;
+    gap: 0.2rem;
     padding-bottom: 1px;
+  }
+  .mer-3d-angles .mer-3d-chip {
+    padding: 0.26rem 0.36rem;
+    font-size: 0.74rem;
+    white-space: nowrap;
   }
   .mer-3d-card {
     top: auto;
@@ -811,6 +906,12 @@ button { font: inherit; }
     max-height: 46%;
     font-size: 0.82rem;
     padding: 0.5rem 0.6rem;
+  }
+  .mer-3d-pose-panel {
+    max-width: none;
+  }
+  .mer-3d-outfit-row {
+    gap: 0.3rem;
   }
   .mer-3d-opacity-row {
     gap: 0.35rem;

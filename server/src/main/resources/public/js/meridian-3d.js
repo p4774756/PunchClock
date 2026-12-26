@@ -1,8 +1,56 @@
 import * as THREE from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 
-const MODEL_URL = '/meridian-data/model/meridian-white-bikini-v15.glb';
+const MODEL_URL = '/meridian-data/model/meridian-white-bikini-v16.glb';
 const COORDS_URL = '/meridian-data/acupoints-3d.json';
+const SKIN_BIND_URL = '/meridian-data/acupoints-3d-skin-v16.json';
+
+export const OUTFIT_DEFS = Object.freeze([
+  Object.freeze({ id: 'dress',    label: '洋裝',     meshes: Object.freeze(['Human.coverup_dress']) }),
+  Object.freeze({ id: 'shirt',    label: '襯衫',     meshes: Object.freeze(['Human.coverup_shirt']) }),
+  Object.freeze({ id: 'cardigan', label: '針織裙',   meshes: Object.freeze(['Human.coverup_cardigan_top', 'Human.coverup_cardigan_skirt']) }),
+  Object.freeze({ id: 'wrap',     label: '絲緞裹裙', meshes: Object.freeze(['Human.coverup_wrap_top', 'Human.coverup_wrap_skirt']) }),
+]);
+export const DEFAULT_OUTFIT = 'dress';
+const OUTFIT_IDS = new Set(OUTFIT_DEFS.map((o) => o.id));
+const MESH_TO_OUTFIT = new Map();
+for (const def of OUTFIT_DEFS) {
+  for (const m of def.meshes) MESH_TO_OUTFIT.set(m, def.id);
+}
+
+export const POSE_LIMITS = Object.freeze({
+  armRaise:   Object.freeze({ min: 0,   max: 150, default: 0, label: '雙手抬高' }),
+  armForward: Object.freeze({ min: -25, max: 95,  default: 0, label: '手臂前擺' }),
+  legSpread:  Object.freeze({ min: 0,   max: 40,  default: 0, label: '雙腿張開' }),
+  kneeBend:   Object.freeze({ min: 0,   max: 55,  default: 0, label: '膝蓋微彎' }),
+});
+
+export const POSE_PRESETS = Object.freeze({
+  neutral: Object.freeze({ id: 'neutral', label: '自然', armRaise: 0,   armForward: 0,  legSpread: 0,  kneeBend: 0 }),
+  arms:    Object.freeze({ id: 'arms',    label: '抬手', armRaise: 112, armForward: 10, legSpread: 0,  kneeBend: 0 }),
+  legs:    Object.freeze({ id: 'legs',    label: '分腿', armRaise: 0,   armForward: 0,  legSpread: 28, kneeBend: 8 }),
+  open:    Object.freeze({ id: 'open',    label: '全開', armRaise: 112, armForward: 10, legSpread: 28, kneeBend: 8 }),
+});
+
+export function clampPoseState(pose) {
+  const src = pose && typeof pose === 'object' ? pose : {};
+  return {
+    armRaise:   clamp(Number.isFinite(Number(src.armRaise))   ? Number(src.armRaise)   : 0, POSE_LIMITS.armRaise.min,   POSE_LIMITS.armRaise.max),
+    armForward: clamp(Number.isFinite(Number(src.armForward)) ? Number(src.armForward) : 0, POSE_LIMITS.armForward.min, POSE_LIMITS.armForward.max),
+    legSpread:  clamp(Number.isFinite(Number(src.legSpread))  ? Number(src.legSpread)  : 0, POSE_LIMITS.legSpread.min,  POSE_LIMITS.legSpread.max),
+    kneeBend:   clamp(Number.isFinite(Number(src.kneeBend))   ? Number(src.kneeBend)   : 0, POSE_LIMITS.kneeBend.min,   POSE_LIMITS.kneeBend.max),
+  };
+}
+
+export function computeClavicleRaiseDeg(armRaiseDeg) {
+  return clamp(Number(armRaiseDeg || 0) * 0.28, 0, 28);
+}
+
+/** 切換外罩款式時：目前若是比基尼 0%（全透明），自動拉回 100% 讓使用者立刻看到剛點的外罩；其他不透明度保持原值。 */
+export function nextOpacityOnOutfitSwitch(currentOpacity) {
+  const v = Number(currentOpacity);
+  return (!Number.isFinite(v) || v <= 0.005) ? 1.0 : clamp(v, 0, 1);
+}
 
 // 預設與快速視角（以 Blender Z-up -> Three.js Y-up 換算，模型面向 -Z）
 const PRESETS = {
@@ -185,6 +233,8 @@ export function createMeridian3DViewer(opts) {
     onError,
     onProgress,
     onOpacityChange,
+    onOutfitChange,
+    onPoseChange,
   } = opts;
 
   let disposed = false;
@@ -198,11 +248,18 @@ export function createMeridian3DViewer(opts) {
   let model = null;
   let bodyMeshes = [];
   let coverupMeshes = [];
+  let outfitMeshMap = new Map(); // outfitId -> Mesh[]
   let hairMeshes = [];
+  let skinnedMeshes = [];
+  let skinPrimByMat = new Map(); // origMatName -> SkinnedMesh
+  let boneMap = new Map(); // boneName -> Bone
+  let boneRestLocal = new Map(); // boneName -> Quaternion
+  let boneRestModel = new Map(); // boneName -> Quaternion (in model root space)
   let raycaster = null;
   let bodyRaycaster = null;
 
   let coordsData = null;
+  let skinBindData = null;
   let byCode = new Map();
   let merColorMap = new Map();
   let merPathMap = new Map();
@@ -218,7 +275,23 @@ export function createMeridian3DViewer(opts) {
   let activeRegionCodes = null;
   let activeCode = null;
   let coverupOpacity = 1.0;
+  let activeOutfit = DEFAULT_OUTFIT;
   let hairVisible = true;
+  let poseState = clampPoseState(POSE_PRESETS.neutral);
+  const _tv0 = new THREE.Vector3();
+  const _tv1 = new THREE.Vector3();
+  const _tv2 = new THREE.Vector3();
+  const _te1 = new THREE.Vector3();
+  const _te2 = new THREE.Vector3();
+  const _tn = new THREE.Vector3();
+  const _tp = new THREE.Vector3();
+  const _tq1 = new THREE.Quaternion();
+  const _tq2 = new THREE.Quaternion();
+  const _tqParent = new THREE.Quaternion();
+  const _tqModelInv = new THREE.Quaternion();
+  const _tqDesired = new THREE.Quaternion();
+  const _axisX = new THREE.Vector3(1, 0, 0);
+  const _axisZ = new THREE.Vector3(0, 0, 1);
 
   // Orbit state (relative to target)
   const orbit = {
@@ -316,23 +389,58 @@ export function createMeridian3DViewer(opts) {
     renderOnce();
   }
 
-  function applyCoverupOpacity(op) {
-    coverupOpacity = clamp(Number(op), 0, 1);
+  function syncCoverupVisibility() {
+    const show = coverupOpacity > 0.005;
     for (const cm of coverupMeshes) {
-      cm.visible = coverupOpacity > 0.005;
+      const oId = cm.userData && cm.userData.outfitId;
+      const isMatch = !oId || oId === activeOutfit;
+      cm.visible = show && isMatch;
       cm.material.transparent = coverupOpacity < 0.995;
       cm.material.opacity = coverupOpacity;
       cm.material.depthWrite = coverupOpacity >= 0.98;
       cm.material.needsUpdate = true;
     }
+  }
+
+  function applyCoverupOpacity(op) {
+    coverupOpacity = clamp(Number(op), 0, 1);
+    syncCoverupVisibility();
     if (typeof onOpacityChange === 'function') onOpacityChange(coverupOpacity);
     renderOnce();
   }
 
-  function applyV15Materials(root) {
+  function setOutfit(outfitId) {
+    const next = OUTFIT_IDS.has(outfitId) ? outfitId : DEFAULT_OUTFIT;
+    activeOutfit = next;
+    const nextOp = nextOpacityOnOutfitSwitch(coverupOpacity);
+    const opChanged = Math.abs(nextOp - coverupOpacity) > 1e-4;
+    coverupOpacity = nextOp;
+    syncCoverupVisibility();
+    if (opChanged && typeof onOpacityChange === 'function') onOpacityChange(coverupOpacity);
+    if (typeof onOutfitChange === 'function') onOutfitChange(activeOutfit);
+    renderOnce();
+  }
+
+  function resolveMeshOutfitId(obj) {
+    if (MESH_TO_OUTFIT.has(obj.name)) return MESH_TO_OUTFIT.get(obj.name);
+    if (obj.parent && MESH_TO_OUTFIT.has(obj.parent.name)) return MESH_TO_OUTFIT.get(obj.parent.name);
+    const n = (obj.name || '').toLowerCase();
+    const pn = ((obj.parent && obj.parent.name) || '').toLowerCase();
+    const combo = n + ' ' + pn;
+    if (combo.includes('coverup_dress')) return 'dress';
+    if (combo.includes('coverup_shirt')) return 'shirt';
+    if (combo.includes('coverup_cardigan')) return 'cardigan';
+    if (combo.includes('coverup_wrap')) return 'wrap';
+    return null;
+  }
+
+  function applyV16Materials(root) {
     coverupMeshes = [];
+    outfitMeshMap = new Map();
     hairMeshes = [];
     bodyMeshes = [];
+    skinnedMeshes = [];
+    skinPrimByMat = new Map();
     const skinRoughMap = createMicroSkinNoiseCanvas();
     let enhancedSkinMap = null;
 
@@ -347,25 +455,48 @@ export function createMeridian3DViewer(opts) {
 
     root.traverse((o) => {
       if (!o.isMesh) return;
-      if (o.isSkinnedMesh) o.frustumCulled = false;
+      if (o.isSkinnedMesh) {
+        o.frustumCulled = false;
+        skinnedMeshes.push(o);
+      }
       const m = o.material;
       if (!m) return;
-      const nl = (m.name || '').toLowerCase();
+      const origMatName = m.name || '';
+      const nl = origMatName.toLowerCase();
 
-      if (/coverup/.test(nl)) {
-        o.material = new THREE.MeshStandardMaterial({
-          name: m.name,
-          map: m.map,
-          color: 0xffffff,
-          roughness: 0.88,
+      const isHumanNode = o.name === 'Human' || (o.parent && o.parent.name === 'Human');
+      if (isHumanNode && o.isSkinnedMesh && origMatName) {
+        skinPrimByMat.set(origMatName, o);
+      }
+
+      const outfitId = resolveMeshOutfitId(o);
+      if (outfitId || /coverup/.test(nl)) {
+        const isWrapSatin = outfitId === 'wrap' || /wrap|satin/.test(nl);
+        const isSkirt = /skirt|dress/.test(nl) || /skirt|dress/.test((o.name || '').toLowerCase());
+        o.material = new THREE.MeshPhysicalMaterial({
+          name: origMatName,
+          map: m.map || null,
+          color: isWrapSatin ? 0xfbf8f5 : 0xfaf7f4,
+          roughness: isWrapSatin ? 0.56 : 0.86,
           metalness: 0.0,
-          transparent: true,
+          sheen: isWrapSatin ? 0.34 : 0.22,
+          sheenColor: new THREE.Color(0xffffff),
+          sheenRoughness: isWrapSatin ? 0.55 : 0.78,
+          clearcoat: isWrapSatin ? 0.12 : 0.0,
+          clearcoatRoughness: 0.42,
+          transparent: coverupOpacity < 0.995,
           opacity: coverupOpacity,
           depthWrite: coverupOpacity >= 0.98,
-          side: /skirt/.test(nl) ? THREE.DoubleSide : THREE.FrontSide,
+          side: THREE.DoubleSide,
+          envMapIntensity: isWrapSatin ? 0.42 : 0.26,
         });
-        o.renderOrder = /skirt/.test(nl) ? 3 : 2;
+        o.renderOrder = isSkirt ? 3 : 2;
+        o.userData = Object.assign({}, o.userData, { outfitId: outfitId || DEFAULT_OUTFIT });
         coverupMeshes.push(o);
+        if (outfitId) {
+          if (!outfitMeshMap.has(outfitId)) outfitMeshMap.set(outfitId, []);
+          outfitMeshMap.get(outfitId).push(o);
+        }
       } else if (/human\.(body|ears|fingernails|toenails)$/.test(nl)) {
         const isNail = /nail/.test(nl);
         o.material = new THREE.MeshPhysicalMaterial({
@@ -399,9 +530,41 @@ export function createMeridian3DViewer(opts) {
           sheenColor: new THREE.Color(0xf2b4ae),
           sheenRoughness: 0.62,
         });
+      } else if (/bikini_clear_strap/.test(nl)) {
+        // 透明 TPU 肩帶：低不透明度＋高光澤清漆層＋不寫深度，露出下方肩部穴位
+        o.material = new THREE.MeshPhysicalMaterial({
+          name: origMatName,
+          color: new THREE.Color(0xf4f8ff),
+          transparent: true,
+          opacity: 0.24,
+          roughness: 0.12,
+          metalness: 0.0,
+          clearcoat: 0.85,
+          clearcoatRoughness: 0.10,
+          envMapIntensity: 0.85,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        });
+        o.renderOrder = 4;
+      } else if (/bikini_strap_ring/.test(nl)) {
+        // 霧透銀白肩帶調節環：搭配透明肩帶不顯突兀
+        o.material = new THREE.MeshPhysicalMaterial({
+          name: origMatName,
+          color: new THREE.Color(0xdce3ec),
+          transparent: true,
+          opacity: 0.44,
+          roughness: 0.20,
+          metalness: 0.55,
+          clearcoat: 0.65,
+          clearcoatRoughness: 0.18,
+          envMapIntensity: 0.80,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        });
+        o.renderOrder = 4;
       } else if (/bikini_gold/.test(nl)) {
         o.material = new THREE.MeshStandardMaterial({
-          name: m.name,
+          name: origMatName,
           color: new THREE.Color(0xe0be7a),
           metalness: 0.90,
           roughness: 0.22,
@@ -523,6 +686,168 @@ export function createMeridian3DViewer(opts) {
     });
   }
 
+  function captureRestSkeleton(root) {
+    boneMap = new Map();
+    boneRestLocal = new Map();
+    boneRestModel = new Map();
+    if (!root) return;
+    root.updateMatrixWorld(true);
+    const rootWorldInv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+    root.traverse((o) => {
+      if (!o.isBone) return;
+      boneMap.set(o.name, o);
+      boneRestLocal.set(o.name, o.quaternion.clone());
+      const matInModel = new THREE.Matrix4().multiplyMatrices(rootWorldInv, o.matrixWorld);
+      const q = new THREE.Quaternion().setFromRotationMatrix(matInModel);
+      boneRestModel.set(o.name, q);
+    });
+  }
+
+  function applyWorldDeltaToBone(boneName, deltaQuat) {
+    const bone = boneMap.get(boneName);
+    const restModel = boneRestModel.get(boneName);
+    if (!bone || !restModel || !model) return;
+    model.updateMatrixWorld(true);
+    model.getWorldQuaternion(_tqModelInv).invert();
+    _tqDesired.multiplyQuaternions(deltaQuat, restModel);
+    if (bone.parent) {
+      bone.parent.getWorldQuaternion(_tqParent);
+      _tqParent.premultiply(_tqModelInv);
+      bone.quaternion.multiplyQuaternions(_tqParent.invert(), _tqDesired);
+    } else {
+      bone.quaternion.copy(_tqDesired);
+    }
+    bone.updateMatrixWorld(true);
+  }
+
+  function isPoseNeutral() {
+    return Math.abs(poseState.armRaise) < 0.05
+      && Math.abs(poseState.armForward) < 0.05
+      && Math.abs(poseState.legSpread) < 0.05
+      && Math.abs(poseState.kneeBend) < 0.05;
+  }
+
+  function applySkeletonPose(nextPose) {
+    poseState = clampPoseState(nextPose);
+    if (!model || boneMap.size === 0) {
+      if (typeof onPoseChange === 'function') onPoseChange(Object.assign({}, poseState));
+      return;
+    }
+
+    for (const [name, qRest] of boneRestLocal.entries()) {
+      const b = boneMap.get(name);
+      if (b) b.quaternion.copy(qRest);
+    }
+    model.updateMatrixWorld(true);
+
+    const deg = Math.PI / 180;
+    const armRaiseDeg = poseState.armRaise;
+    const clavDeg = computeClavicleRaiseDeg(armRaiseDeg);
+    const armFwdRad = poseState.armForward * deg;
+    const armRaiseRad = armRaiseDeg * deg;
+    const clavRad = clavDeg * deg;
+    const legSpreadRad = poseState.legSpread * deg;
+    const kneeBendRad = poseState.kneeBend * deg;
+
+    if (clavRad > 1e-4) {
+      _tq1.setFromAxisAngle(_axisZ, clavRad);
+      applyWorldDeltaToBone('clavicle_l', _tq1);
+      _tq1.setFromAxisAngle(_axisZ, -clavRad);
+      applyWorldDeltaToBone('clavicle_r', _tq1);
+    }
+
+    if (Math.abs(armRaiseRad) > 1e-4 || Math.abs(armFwdRad) > 1e-4) {
+      _tq1.setFromAxisAngle(_axisZ, armRaiseRad);
+      _tq2.setFromAxisAngle(_axisX, armFwdRad);
+      _tq1.multiply(_tq2);
+      applyWorldDeltaToBone('upperarm_l', _tq1);
+
+      _tq1.setFromAxisAngle(_axisZ, -armRaiseRad);
+      _tq2.setFromAxisAngle(_axisX, armFwdRad);
+      _tq1.multiply(_tq2);
+      applyWorldDeltaToBone('upperarm_r', _tq1);
+    }
+
+    if (legSpreadRad > 1e-4) {
+      _tq1.setFromAxisAngle(_axisZ, legSpreadRad);
+      applyWorldDeltaToBone('thigh_l', _tq1);
+      _tq1.setFromAxisAngle(_axisZ, -legSpreadRad);
+      applyWorldDeltaToBone('thigh_r', _tq1);
+
+      const footComp = legSpreadRad * 0.72;
+      _tq1.setFromAxisAngle(_axisZ, legSpreadRad - footComp);
+      applyWorldDeltaToBone('foot_l', _tq1);
+      _tq1.setFromAxisAngle(_axisZ, -(legSpreadRad - footComp));
+      applyWorldDeltaToBone('foot_r', _tq1);
+    }
+
+    if (kneeBendRad > 1e-4) {
+      _tq1.setFromAxisAngle(_axisX, -kneeBendRad);
+      applyWorldDeltaToBone('calf_l', _tq1);
+      applyWorldDeltaToBone('calf_r', _tq1);
+    }
+
+    model.updateMatrixWorld(true);
+    const seenSkel = new Set();
+    for (const sm of skinnedMeshes) {
+      if (sm.skeleton && !seenSkel.has(sm.skeleton)) {
+        seenSkel.add(sm.skeleton);
+        sm.skeleton.update();
+      }
+    }
+
+    updateAcupointPositions();
+    const prevKey = renderedLineMeridian;
+    disposeLineCache();
+    if (prevKey) rebuildMeridianLines(prevKey);
+
+    if (typeof onPoseChange === 'function') onPoseChange(Object.assign({}, poseState));
+    renderOnce();
+  }
+
+  function updateAcupointPositions() {
+    if (!markers.length || !skinBindData || !skinBindData.bindings || skinPrimByMat.size === 0) return;
+    const matList = skinBindData.mats || [];
+    let selMarker = null;
+
+    for (const mk of markers) {
+      const codeArr = skinBindData.bindings[mk.code];
+      const rec = codeArr && codeArr[mk.side];
+      if (!rec) continue;
+      const [matIdx, i0, i1, i2, u, v, w, signedN] = rec;
+      const primMesh = skinPrimByMat.get(matList[matIdx]);
+      if (!primMesh || typeof primMesh.getVertexPosition !== 'function') continue;
+
+      primMesh.getVertexPosition(i0, _tv0).applyMatrix4(primMesh.matrixWorld);
+      primMesh.getVertexPosition(i1, _tv1).applyMatrix4(primMesh.matrixWorld);
+      primMesh.getVertexPosition(i2, _tv2).applyMatrix4(primMesh.matrixWorld);
+
+      _tp.set(
+        _tv0.x * u + _tv1.x * v + _tv2.x * w,
+        _tv0.y * u + _tv1.y * v + _tv2.y * w,
+        _tv0.z * u + _tv1.z * v + _tv2.z * w
+      );
+
+      _te1.subVectors(_tv1, _tv0);
+      _te2.subVectors(_tv2, _tv0);
+      _tn.crossVectors(_te1, _te2);
+      if (_tn.lengthSq() > 1e-12) {
+        _tn.normalize();
+        mk.normal.copy(_tn);
+      }
+      mk.surface.copy(_tp).addScaledVector(mk.normal, signedN);
+      mk.pos.copy(mk.surface).addScaledVector(mk.normal, DOT_SURFACE_OFFSET);
+      mk.mesh.position.copy(mk.pos);
+      mk.hitMesh.position.copy(mk.pos);
+      if (mk.code === activeCode && !selMarker) selMarker = mk;
+    }
+
+    if (selectRing && selMarker) {
+      selectRing.position.copy(selMarker.pos);
+      selectRing.visible = true;
+    }
+  }
+
   function buildMarkers() {
     if (!coordsData || !scene) return;
     if (markerGroup) scene.remove(markerGroup);
@@ -631,8 +956,8 @@ export function createMeridian3DViewer(opts) {
       const p = new THREE.Vector3().lerpVectors(a, b, t);
       const n = new THREE.Vector3().lerpVectors(na, nb, t).normalize();
       let pushed = p.clone().addScaledVector(n, LINE_SURFACE_OFFSET + bulge * Math.sin(Math.PI * t));
-      // 對較長線段嘗試用裸身 raycast 吸附真實皮膚外緣
-      if (i > 0 && i < steps && dist > 0.045 && bodyMeshes.length && bodyRaycaster) {
+      // 中立姿勢下對較長線段嘗試用裸身 raycast 吸附真實皮膚外緣；動作姿勢直接沿即時皮膚點與法線推開
+      if (isPoseNeutral() && i > 0 && i < steps && dist > 0.045 && bodyMeshes.length && bodyRaycaster) {
         const origin = p.clone().addScaledVector(n, 0.14);
         bodyRaycaster.set(origin, n.clone().negate());
         bodyRaycaster.far = 0.24;
@@ -668,24 +993,31 @@ export function createMeridian3DViewer(opts) {
     const col = hexColor(merColorMap.get(key));
     const grp = new THREE.Group();
 
+    const liveByCode = new Map();
+    for (const mk of markers) {
+      let arr = liveByCode.get(mk.code);
+      if (!arr) { arr = []; liveByCode.set(mk.code, arr); }
+      arr[mk.side] = mk;
+    }
+
     for (const path of paths) {
-      // Determine bilateral vs midline segment sides
       const maxSides = path.reduce((mx, c) => {
-        const p = byCode.get(c);
-        return p ? Math.max(mx, p.pts.length) : mx;
+        const arr = liveByCode.get(c);
+        return arr ? Math.max(mx, arr.length) : mx;
       }, 1);
       for (let side = 0; side < maxSides; side++) {
         const curvePts = [];
         for (let k = 1; k < path.length; k++) {
-          const pa = byCode.get(path[k - 1]);
-          const pb = byCode.get(path[k]);
-          if (!pa || !pb) continue;
-          const aArr = pa.pts[Math.min(side, pa.pts.length - 1)];
-          const bArr = pb.pts[Math.min(side, pb.pts.length - 1)];
-          const a = new THREE.Vector3(aArr[0], aArr[1], aArr[2]);
-          const na = new THREE.Vector3(aArr[3], aArr[4], aArr[5]).normalize();
-          const b = new THREE.Vector3(bArr[0], bArr[1], bArr[2]);
-          const nb = new THREE.Vector3(bArr[3], bArr[4], bArr[5]).normalize();
+          const maArr = liveByCode.get(path[k - 1]);
+          const mbArr = liveByCode.get(path[k]);
+          if (!maArr || !mbArr) continue;
+          const ma = maArr[Math.min(side, maArr.length - 1)];
+          const mb = mbArr[Math.min(side, mbArr.length - 1)];
+          if (!ma || !mb) continue;
+          const a = ma.surface.clone();
+          const na = ma.normal.clone().normalize();
+          const b = mb.surface.clone();
+          const nb = mb.normal.clone().normalize();
           // 不跨左右半身硬連
           if (a.distanceTo(b) > 0.35 && a.x * b.x < -0.002) continue;
           const seg = sampleSurfaceArc(a, na, b, nb, Math.max(4, Math.min(10, Math.round(a.distanceTo(b) / 0.025))));
@@ -785,15 +1117,15 @@ export function createMeridian3DViewer(opts) {
       }
       refreshHighlights({ skipRender: optsFocus.moveCamera !== false });
       if (optsFocus.moveCamera !== false) {
-        const s = clamp(optsFocus.side || 0, 0, pt.pts.length - 1);
-        const [x, y, z, nx, ny, nz] = pt.pts[s];
-        const pos = new THREE.Vector3(x, y, z);
-        // Compute camera yaw directly outside the point normal so front/back/side auto-orient!
+        const sIdx = clamp(optsFocus.side || 0, 0, pt.pts.length - 1);
+        const liveMk = markers.find((m) => m.code === activeCode && m.side === sIdx) || markers.find((m) => m.code === activeCode);
+        const pos = liveMk ? liveMk.surface.clone() : new THREE.Vector3(pt.pts[sIdx][0], pt.pts[sIdx][1], pt.pts[sIdx][2]);
+        const nVec = liveMk ? liveMk.normal : new THREE.Vector3(pt.pts[sIdx][3], pt.pts[sIdx][4], pt.pts[sIdx][5]).normalize();
+        const nx = nVec.x, ny = nVec.y, nz = nVec.z;
         let nYaw = Math.atan2(-nx, -nz);
-        // Special gently angled view for crown GV20
         if (ny > 0.85) nYaw = 0.25;
         const nPitch = clamp(Math.asin(clamp(ny, -0.75, 0.75)) * 0.45 + 0.08, -0.35, 0.68);
-        const dist = optsFocus.dist || (y > 1.44 ? 0.62 : 0.88);
+        const dist = optsFocus.dist || (pos.y > 1.44 ? 0.62 : 0.88);
         startAnim({ yaw: nYaw, pitch: nPitch, dist, target: pos }, optsFocus.instant ? 1 : 480);
       }
     } else {
@@ -1022,9 +1354,15 @@ export function createMeridian3DViewer(opts) {
       else window.addEventListener('resize', resize);
 
       if (typeof onProgress === 'function') onProgress('載入 3D 穴位座標…');
-      const coordsResp = await fetch(COORDS_URL);
+      const [coordsResp, bindResp] = await Promise.all([
+        fetch(COORDS_URL),
+        fetch(SKIN_BIND_URL).catch(() => null),
+      ]);
       if (!coordsResp.ok) throw new Error('穴位 3D 座標載入失敗（HTTP ' + coordsResp.status + '）');
       coordsData = await coordsResp.json();
+      if (bindResp && bindResp.ok) {
+        try { skinBindData = await bindResp.json(); } catch (e) { skinBindData = null; }
+      }
 
       if (typeof onProgress === 'function') onProgress('載入 3D 人體模型…');
       const loader = new GLTFLoader();
@@ -1045,10 +1383,13 @@ export function createMeridian3DViewer(opts) {
       if (disposed) return;
       model = gltf.scene;
       scene.add(model);
-      applyV15Materials(model);
+      applyV16Materials(model);
+      captureRestSkeleton(model);
       applyCoverupOpacity(coverupOpacity);
       setHairVisible(hairVisible);
       buildMarkers();
+      updateAcupointPositions();
+      if (!isPoseNeutral()) applySkeletonPose(poseState);
       resize();
       applyCamera();
       renderOnce();
@@ -1080,13 +1421,28 @@ export function createMeridian3DViewer(opts) {
     isReady: () => ready,
     resize,
     setCoverupOpacity: applyCoverupOpacity,
+    setOutfit,
+    getOutfit: () => activeOutfit,
+    setPose: applySkeletonPose,
+    setPosePreset: (presetId) => {
+      const p = POSE_PRESETS[presetId] || POSE_PRESETS.neutral;
+      applySkeletonPose(p);
+    },
+    getPose: () => Object.assign({}, poseState),
     setHairVisible,
     getCoverupOpacity: () => coverupOpacity,
     setMeridian,
     setRegion,
     focusCode,
     setPreset,
-    getState: () => ({ meridian: activeMeridian, regionCount: activeRegionCodes ? activeRegionCodes.size : 0, code: activeCode, coverupOpacity }),
+    getState: () => ({
+      meridian: activeMeridian,
+      regionCount: activeRegionCodes ? activeRegionCodes.size : 0,
+      code: activeCode,
+      coverupOpacity,
+      outfit: activeOutfit,
+      pose: Object.assign({}, poseState),
+    }),
     dispose,
   };
 }

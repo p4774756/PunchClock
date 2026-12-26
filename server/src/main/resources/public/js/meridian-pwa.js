@@ -775,6 +775,20 @@ function mount(doc, win) {
   let hairOn3d = true;
   const opSlider3d = $('[data-mer-3d-opacity]');
   const opVal3d = $('[data-mer-3d-opacity-val]');
+  const outfitBtns3d = Array.from(doc.querySelectorAll('[data-mer-3d-outfit]'));
+  const poseToggleBtn3d = $('[data-mer-3d-pose-toggle]');
+  const posePanel3d = $('[data-mer-3d-pose-panel]');
+  const poseCloseBtn3d = $('[data-mer-3d-pose-close]');
+  const posePresetBtns3d = Array.from(doc.querySelectorAll('[data-mer-3d-pose-preset]'));
+  const poseSliders3d = Array.from(doc.querySelectorAll('[data-mer-3d-pose-slider]'));
+  let activeOutfit3d = 'dress';
+  let poseState3d = { armRaise: 0, armForward: 0, legSpread: 0, kneeBend: 0 };
+  const POSE_PRESETS_3D = {
+    neutral: { armRaise: 0, armForward: 0, legSpread: 0, kneeBend: 0 },
+    arms:    { armRaise: 112, armForward: 10, legSpread: 0, kneeBend: 0 },
+    legs:    { armRaise: 0, armForward: 0, legSpread: 28, kneeBend: 8 },
+    open:    { armRaise: 112, armForward: 10, legSpread: 28, kneeBend: 8 },
+  };
   const card3d = $('[data-mer-3d-card]');
   const cardClose3d = $('[data-mer-3d-card-close]');
   const cardPrev3d = $('[data-mer-3d-prev]');
@@ -1409,6 +1423,39 @@ function mount(doc, win) {
     }
   }
 
+  function updateOutfitUI(id) {
+    activeOutfit3d = id || 'dress';
+    for (const b of outfitBtns3d) {
+      const on = b.getAttribute('data-mer-3d-outfit') === activeOutfit3d;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', String(on));
+    }
+  }
+
+  function updatePoseUI(pose) {
+    if (pose) poseState3d = Object.assign({}, poseState3d, pose);
+    for (const sl of poseSliders3d) {
+      const k = sl.getAttribute('data-mer-3d-pose-slider');
+      const v = Math.round(Number(poseState3d[k] || 0));
+      if (String(sl.value) !== String(v)) sl.value = String(v);
+      const out = doc.querySelector('[data-mer-3d-pose-val="' + k + '"]');
+      if (out) out.textContent = v + '°';
+    }
+    for (const b of posePresetBtns3d) {
+      const pid = b.getAttribute('data-mer-3d-pose-preset');
+      const preset = POSE_PRESETS_3D[pid];
+      const match = !!preset && Object.keys(preset).every((k) => Math.round(Number(poseState3d[k] || 0)) === preset[k]);
+      b.classList.toggle('is-on', match);
+    }
+  }
+
+  function setPosePanelOpen(open) {
+    if (!posePanel3d || !poseToggleBtn3d) return;
+    posePanel3d.hidden = !open;
+    poseToggleBtn3d.classList.toggle('is-on', !!open);
+    poseToggleBtn3d.setAttribute('aria-expanded', String(!!open));
+  }
+
   function updateOpacityUI(pct) {
     const v = Math.max(0, Math.min(100, Math.round(pct)));
     if (opSlider3d && String(opSlider3d.value) !== String(v)) opSlider3d.value = String(v);
@@ -1505,6 +1552,8 @@ function mount(doc, win) {
           if (loading3d) loading3d.hidden = true;
           if (err3d) err3d.hidden = true;
           if (opSlider3d) viewer3d.setCoverupOpacity(Number(opSlider3d.value) / 100);
+          if (typeof viewer3d.setOutfit === 'function') viewer3d.setOutfit(activeOutfit3d);
+          if (typeof viewer3d.setPose === 'function') viewer3d.setPose(poseState3d);
           if (merSel3d && merSel3d.value) apply3dFilter(merSel3d.value);
           viewer3d.setHairVisible(hairOn3d);
           const wanted = parse3dCode(win.location.hash) || active3dCode;
@@ -1521,6 +1570,8 @@ function mount(doc, win) {
           show3dCard(code);
         },
         onOpacityChange: (op) => updateOpacityUI(op * 100),
+        onOutfitChange: (id) => updateOutfitUI(id),
+        onPoseChange: (p) => updatePoseUI(p),
         onError: (err) => {
           if (loading3d) loading3d.hidden = true;
           if (err3d) err3d.hidden = false;
@@ -1967,8 +2018,43 @@ function mount(doc, win) {
       const v = Number(oBtn.getAttribute('data-mer-3d-op-preset'));
       updateOpacityUI(v);
       if (viewer3d && viewer3d.isReady()) viewer3d.setCoverupOpacity(v / 100);
+      return;
+    }
+    const fitBtn = e.target.closest('[data-mer-3d-outfit]');
+    if (fitBtn) {
+      const id = fitBtn.getAttribute('data-mer-3d-outfit');
+      updateOutfitUI(id);
+      if (viewer3d && viewer3d.isReady() && typeof viewer3d.setOutfit === 'function') {
+        viewer3d.setOutfit(id);
+      } else if (opSlider3d && Number(opSlider3d.value) <= 0) {
+        updateOpacityUI(100);
+      }
+      return;
+    }
+    const ppBtn = e.target.closest('[data-mer-3d-pose-preset]');
+    if (ppBtn) {
+      const pid = ppBtn.getAttribute('data-mer-3d-pose-preset');
+      const preset = POSE_PRESETS_3D[pid] || POSE_PRESETS_3D.neutral;
+      updatePoseUI(preset);
+      if (viewer3d && viewer3d.isReady() && typeof viewer3d.setPosePreset === 'function') {
+        viewer3d.setPosePreset(pid);
+      }
     }
   });
+  if (poseToggleBtn3d) poseToggleBtn3d.addEventListener('click', () => {
+    setPosePanelOpen(!!(posePanel3d && posePanel3d.hidden));
+  });
+  if (poseCloseBtn3d) poseCloseBtn3d.addEventListener('click', () => setPosePanelOpen(false));
+  for (const sl of poseSliders3d) {
+    sl.addEventListener('input', () => {
+      const k = sl.getAttribute('data-mer-3d-pose-slider');
+      poseState3d = Object.assign({}, poseState3d, { [k]: Number(sl.value) });
+      updatePoseUI(poseState3d);
+      if (viewer3d && viewer3d.isReady() && typeof viewer3d.setPose === 'function') {
+        viewer3d.setPose(poseState3d);
+      }
+    });
+  }
   if (opSlider3d) opSlider3d.addEventListener('input', () => {
     const v = Number(opSlider3d.value);
     updateOpacityUI(v);
