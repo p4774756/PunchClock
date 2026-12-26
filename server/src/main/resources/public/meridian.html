@@ -18,26 +18,22 @@
   <link rel="stylesheet" href="/css/meridian-pwa.css?v={{SERVER_ASSET_QUERY}}">
 </head>
 <body class="mer-page">
-  <div class="mer-shell" data-mer-shell data-mode="list">
+  <div class="mer-shell" data-mer-shell data-mode="3d">
     <header class="mer-top">
       <a class="mer-home" href="/" data-mer-home title="回首頁">◀ 首頁</a>
       <strong class="mer-title">經絡穴位</strong>
       <div class="mer-top-right">
-        <div class="mer-dim-switch" role="group" aria-label="檢視模式">
-          <button type="button" class="mer-dim-btn is-on" data-mer-list-toggle aria-pressed="true">清單</button>
-          <button type="button" class="mer-dim-btn" data-mer-3d-toggle aria-pressed="false">3D</button>
-        </div>
         <span class="mer-count" data-mer-count aria-live="polite"></span>
       </div>
     </header>
 
     <main class="mer-main">
-      <div class="mer-mode" role="tablist" aria-label="篩選方式">
-        <button type="button" role="tab" class="mer-mode-btn is-on" data-mer-mode="points" aria-selected="true">穴位</button>
+      <div class="mer-mode" role="tablist" aria-label="分頁">
+        <button type="button" role="tab" class="mer-mode-btn is-on" data-mer-3d-open aria-selected="true">3D</button>
         <button type="button" role="tab" class="mer-mode-btn" data-mer-rules-open aria-selected="false" title="十二經絡的名稱規則、表裡配對、走向口訣與手指量寸法">經絡規則</button>
         <button type="button" role="tab" class="mer-mode-btn" data-mer-qigong-open aria-selected="false" title="養生功法：八段錦、易筋經、六字訣的動作要領與練習要點">養生功法</button>
       </div>
-      <section class="mer-list-view" data-mer-list-view>
+      <section class="mer-list-view" data-mer-list-view hidden>
         <div class="mer-tools">
           <label class="mer-search">
             <span class="mer-search-label">搜尋</span>
@@ -225,7 +221,6 @@
             </table>
             <p class="mer-r-hint">前臂翻掌以<b>掌心朝前</b>的基準姿勢來看。</p>
           </article>
-          <p class="mer-r-note">僅供學習參考，身體不適請就醫</p>
         </div>
       </section>
 
@@ -913,7 +908,16 @@
         </div>
       </section>
 
-      <section class="mer-3d-view" data-mer-3d-view hidden aria-label="3D 經絡穴位互動模型">
+      <section class="mer-3d-view" data-mer-3d-view aria-label="3D 經絡穴位互動模型">
+        <div class="mer-3d-search" data-mer-3d-search-box>
+          <label class="mer-search mer-3d-search-field">
+            <span class="mer-search-label">搜尋</span>
+            <input type="search" data-mer-3d-search enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false"
+                   placeholder="穴名、代碼或症狀（如：頭痛）" role="combobox" aria-expanded="false" aria-controls="mer-3d-search-results" aria-autocomplete="list">
+            <button type="button" class="mer-clear" data-mer-3d-search-clear aria-label="清除搜尋" hidden>×</button>
+          </label>
+          <ul class="mer-3d-search-results" id="mer-3d-search-results" data-mer-3d-search-results role="listbox" aria-label="搜尋結果" hidden></ul>
+        </div>
         <div class="mer-3d-bar">
           <select class="mer-3d-select" data-mer-3d-meridian aria-label="篩選經絡或部位"></select>
           <div class="mer-3d-angles" role="group" aria-label="快速視角">
@@ -925,6 +929,7 @@
             <button type="button" class="mer-3d-chip" data-mer-3d-preset="head">頭部</button>
             <button type="button" class="mer-3d-chip is-on" data-mer-3d-hair aria-pressed="true" title="隱藏頭髮以檢視上背與頭皮穴位">頭髮 開</button>
             <button type="button" class="mer-3d-chip" data-mer-3d-pose-toggle aria-expanded="false" aria-controls="mer-3d-pose-panel" title="調整手臂與雙腿姿勢以檢視內側穴位">姿勢</button>
+            <button type="button" class="mer-3d-chip" data-mer-3d-outfit-toggle aria-expanded="false" aria-controls="mer-3d-outfit-panel" title="更換外罩款式與不透明度">服裝</button>
           </div>
         </div>
         <div class="mer-3d-stage" data-mer-3d-stage>
@@ -949,13 +954,39 @@
               <div class="mer-3d-pose-hint" aria-hidden="true"><span></span><span>內旋 ← 0° → 外旋</span></div>
             </div>
           </div>
+          <div class="mer-3d-pose-panel mer-3d-outfit-panel" id="mer-3d-outfit-panel" data-mer-3d-outfit-panel hidden aria-label="服裝與外罩不透明度">
+            <div class="mer-3d-pose-head">
+              <strong class="mer-3d-outfit-title">服裝</strong>
+              <button type="button" class="mer-3d-card-close" data-mer-3d-outfit-close aria-label="收合服裝面板">×</button>
+            </div>
+    <div class="mer-3d-outfit-row" role="group" aria-label="外罩款式">
+                <span class="mer-3d-outfit-label">外罩</span>
+                <div class="mer-3d-outfit-chips">
+                  <button type="button" class="mer-3d-chip is-on" data-mer-3d-outfit="dress" aria-pressed="true">洋裝</button>
+                  <button type="button" class="mer-3d-chip" data-mer-3d-outfit="shirt" aria-pressed="false">襯衫</button>
+                  <button type="button" class="mer-3d-chip" data-mer-3d-outfit="cardigan" aria-pressed="false">針織裙</button>
+                  <button type="button" class="mer-3d-chip" data-mer-3d-outfit="wrap" aria-pressed="false">絲緞裹裙</button>
+                </div>
+              </div>
+              <div class="mer-3d-opacity-row">
+                <label class="mer-3d-opacity-label" for="mer-3d-opacity">外罩不透明度</label>
+                <input id="mer-3d-opacity" class="mer-3d-slider" type="range" min="0" max="100" step="1" value="100" data-mer-3d-opacity>
+                <span class="mer-3d-opacity-val" data-mer-3d-opacity-val>100%</span>
+                <div class="mer-3d-op-chips" role="group" aria-label="不透明度快速切換">
+                  <button type="button" class="mer-3d-chip is-on" data-mer-3d-op-preset="100">套裝 100%</button>
+                  <button type="button" class="mer-3d-chip" data-mer-3d-op-preset="45">半透 45%</button>
+                  <button type="button" class="mer-3d-chip" data-mer-3d-op-preset="0">比基尼 0%</button>
+                </div>
+              </div>
+              <p class="mer-3d-credit">髮型素材：<a href="https://static.makehumancommunity.org/assets/assetpacks/hair02.html" target="_blank" rel="noopener noreferrer">elvs_50s_updo by Elvaerwyn</a>（CC-BY）｜共 165 穴<span class="mer-3d-credit-nowrap">（303 點位）</span></p>
+          </div>
           <div class="mer-3d-overlay" data-mer-3d-loading>
             <span class="mer-3d-spinner" aria-hidden="true"></span>
             <span data-mer-3d-status>準備載入 3D 模型…</span>
           </div>
           <div class="mer-3d-overlay is-error" data-mer-3d-error hidden>
             <p data-mer-3d-error-msg>無法載入 3D 檢視。</p>
-            <button type="button" class="mer-3d-chip is-on" data-mer-3d-back-list>◀ 回清單</button>
+            <button type="button" class="mer-3d-chip is-on" data-mer-3d-retry>重新載入</button>
           </div>
           <aside class="mer-3d-card" data-mer-3d-card hidden aria-live="polite">
             <div class="mer-3d-card-head">
@@ -979,34 +1010,13 @@
             <div class="mer-3d-card-actions">
               <button type="button" class="mer-3d-chip" data-mer-3d-prev>◀ 上一穴</button>
               <button type="button" class="mer-3d-chip" data-mer-3d-next>下一穴 ▶</button>
-              <button type="button" class="mer-3d-chip" data-mer-3d-back-list>◀ 回清單</button>
             </div>
           </aside>
         </div>
-        <div class="mer-3d-controls">
-          <div class="mer-3d-outfit-row" role="group" aria-label="外罩款式">
-            <span class="mer-3d-outfit-label">外罩</span>
-            <div class="mer-3d-outfit-chips">
-              <button type="button" class="mer-3d-chip is-on" data-mer-3d-outfit="dress" aria-pressed="true">洋裝</button>
-              <button type="button" class="mer-3d-chip" data-mer-3d-outfit="shirt" aria-pressed="false">襯衫</button>
-              <button type="button" class="mer-3d-chip" data-mer-3d-outfit="cardigan" aria-pressed="false">針織裙</button>
-              <button type="button" class="mer-3d-chip" data-mer-3d-outfit="wrap" aria-pressed="false">絲緞裹裙</button>
-            </div>
-          </div>
-          <div class="mer-3d-opacity-row">
-            <label class="mer-3d-opacity-label" for="mer-3d-opacity">外罩不透明度</label>
-            <input id="mer-3d-opacity" class="mer-3d-slider" type="range" min="0" max="100" step="1" value="100" data-mer-3d-opacity>
-            <span class="mer-3d-opacity-val" data-mer-3d-opacity-val>100%</span>
-            <div class="mer-3d-op-chips" role="group" aria-label="不透明度快速切換">
-              <button type="button" class="mer-3d-chip is-on" data-mer-3d-op-preset="100">套裝 100%</button>
-              <button type="button" class="mer-3d-chip" data-mer-3d-op-preset="45">半透 45%</button>
-              <button type="button" class="mer-3d-chip" data-mer-3d-op-preset="0">比基尼 0%</button>
-            </div>
-          </div>
-          <p class="mer-3d-credit">髮型素材：<a href="https://static.makehumancommunity.org/assets/assetpacks/hair02.html" target="_blank" rel="noopener noreferrer">elvs_50s_updo by Elvaerwyn</a>（CC-BY）｜共 165 穴<span class="mer-3d-credit-nowrap">（303 點位）</span></p>
-        </div>
       </section>
     </main>
+
+    <button type="button" class="mer-to-top" data-mer-to-top aria-label="回到頂部" title="回到頂部" hidden>↑</button>
 
     <footer class="mer-foot">
       <span class="mer-offline" data-mer-offline></span>
@@ -1015,7 +1025,7 @@
       <span class="mer-keys" data-mer-keys-search aria-hidden="true"><b>[Enter / Esc]</b> 離開搜尋</span>
       <span class="mer-keys" data-mer-keys-rules aria-hidden="true"><b>[↑↓ / PgUp PgDn]</b> 捲動 <b>[Home / End]</b> 最上／最下 <b>[1-3]</b> 分頁 <b>[← / Esc]</b> 回首頁</span>
       <span class="mer-keys" data-mer-keys-qigong aria-hidden="true"><b>[↑↓ / PgUp PgDn]</b> 捲動 <b>[Home / End]</b> 最上／最下 <b>[1-3]</b> 分頁 <b>[← / Esc]</b> 回首頁</span>
-      <span class="mer-keys" data-mer-keys-3d aria-hidden="true"><b>[拖曳]</b> 旋轉 <b>[滾輪／雙指]</b> 縮放 <b>[Shift+拖曳]</b> 平移 <b>[點選]</b> 穴位 <b>[← / →]</b> 上一穴／下一穴 <b>[Esc]</b> 回清單</span>
+      <span class="mer-keys" data-mer-keys-3d aria-hidden="true"><b>[拖曳]</b> 旋轉 <b>[滾輪／雙指]</b> 縮放 <b>[Shift+拖曳]</b> 平移 <b>[點選]</b> 穴位 <b>[← / →]</b> 上一穴／下一穴 <b>[Esc]</b> 關閉穴位資訊</span>
       <span class="mer-note">僅供學習參考，身體不適請就醫</span>
     </footer>
   </div>

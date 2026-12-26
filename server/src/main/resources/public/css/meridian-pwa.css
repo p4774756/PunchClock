@@ -519,7 +519,7 @@ button { font: inherit; }
 
 .mer-3d-view {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr);
   height: 100%;
   min-height: 0;
   background: #0d1117;
@@ -873,17 +873,23 @@ button { font: inherit; }
 }
 
 /* 預設按鈕與下方素材連結拉開距離，並用細分隔線區隔，避免手機誤按到連結 */
+/* 髮型素材 CC-BY 標示：移進「服裝」面板底部，低調灰字、平常不底線 */
 .mer-3d-credit {
-  margin: 0.3rem 0 0;
-  padding-top: 0.55rem;
-  border-top: 1px solid var(--m-line);
-  font-size: 0.74rem;
-  color: var(--m-dim);
+  margin: 0.1rem 0 0;
+  padding-top: 0.35rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.68rem;
+  color: #6f7782;
   line-height: 1.3;
 }
 
 .mer-3d-credit a {
-  color: var(--m-cyan);
+  color: #8a929c;
+  text-decoration: none;
+}
+
+.mer-3d-credit a:hover, .mer-3d-credit a:focus-visible {
+  text-decoration: underline;
 }
 
 .mer-3d-credit-nowrap {
@@ -981,3 +987,53 @@ button { font: inherit; }
 @media (pointer: coarse) { .mer-bdj-demo { min-height: 44px; } }
 .mer-qg-yt-row { display: flex; flex-direction: column; align-items: flex-start; gap: 0.3rem; }
 .mer-qg-yt-meta { color: #cfd8e3; font-size: 0.78rem; line-height: 1.4; }
+
+/* ── 標題列：首頁連結不換行（手機 390px 也不會拆成「首／頁」） ── */
+.mer-home { white-space: nowrap; flex: none; }
+.mer-top-right:empty { display: none; }
+
+/* ── 3D 搜尋 ── */
+.mer-3d-search { position: relative; z-index: 20; padding: 0.35rem 0.55rem 0.3rem; background: #070a0f; }
+.mer-3d-search-field { min-height: 38px; }
+.mer-3d-search .mer-search-label { padding: 0 0.5rem; font-size: 0.86rem; }
+.mer-3d-search input { min-height: 38px; font-size: 16px; }
+.mer-3d-search-results {
+  position: absolute; left: 0.55rem; right: 0.55rem; top: calc(100% - 0.15rem);
+  margin: 0; padding: 0; list-style: none; max-height: min(52vh, 420px); overflow-y: auto;
+  background: rgba(6, 9, 14, 0.97); border: 1px solid var(--m-cyan); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6);
+  -webkit-overflow-scrolling: touch;
+}
+.mer-3d-search-results li + li { border-top: 1px solid var(--m-line); }
+.mer-3d-search-item {
+  display: grid; grid-template-columns: 3.2em minmax(3.2em, auto) auto; grid-template-areas: "code name mer" "fx fx fx";
+  align-items: baseline; gap: 0.1rem 0.5rem; width: 100%; padding: 0.42rem 0.6rem; border: 0; background: transparent;
+  color: var(--m-white); font: inherit; text-align: left; cursor: pointer;
+}
+.mer-3d-search-code { grid-area: code; color: var(--m-cyan); font-variant-numeric: tabular-nums; font-size: 0.86rem; }
+.mer-3d-search-name { grid-area: name; color: var(--m-yellow); font-weight: 700; }
+.mer-3d-search-mer { grid-area: mer; color: var(--m-dim); font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mer-3d-search-fx { grid-area: fx; color: var(--m-fg); font-size: 0.8rem; line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.mer-3d-search-item:focus-visible, .mer-3d-search-item:active { outline: none; background: #12203a; }
+@media (hover: hover) { .mer-3d-search-item:hover { background: #12203a; } }
+.mer-3d-search-empty { padding: 0.6rem; color: var(--m-dim); font-size: 0.86rem; }
+
+/* ── 服裝面板（與姿勢面板同樣的浮動樣式，預設收合） ── */
+.mer-3d-outfit-panel { display: flex; flex-direction: column; gap: 0.4rem; }
+.mer-3d-outfit-title { color: var(--m-yellow); font-size: 0.9rem; }
+.mer-3d-outfit-panel .mer-3d-outfit-chips { flex-wrap: wrap; }
+.mer-3d-outfit-panel .mer-3d-op-chips { width: 100%; }
+.mer-3d-outfit-panel .mer-3d-slider { max-width: none; }
+
+/* ── 回到頂部浮動按鈕：固定在右下角、底部狀態列上方 ── */
+.mer-to-top {
+  position: fixed; z-index: 45;
+  right: max(0.8rem, calc((100vw - 1100px) / 2 + 0.8rem));
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 3.1rem);
+  width: 44px; height: 44px; border-radius: 50%;
+  border: 1px solid var(--m-cyan); background: rgba(0, 0, 85, 0.92); color: var(--m-yellow);
+  font-size: 1.45rem; line-height: 1; font-weight: 700; cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+  display: flex; align-items: center; justify-content: center;
+  -webkit-tap-highlight-color: transparent;
+}
+.mer-to-top:active { background: #0000aa; }
