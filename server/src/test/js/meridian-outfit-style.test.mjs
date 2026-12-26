@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadPublicModule } from './load-public-module.mjs';
@@ -43,16 +43,16 @@ test('localStorage 讀寫：正常值保留，無效值與無法存取時回到�
     ['meridian-underwear-fabric', 'rib'],
   ]);
   const store = { getItem: (k) => (data.has(k) ? data.get(k) : null), setItem: (k, v) => data.set(k, v) };
-  assert.deepEqual(mod.readOutfitStylePrefs(store), { coverupColor: 'wine', underwearColor: 'green', underwearFabric: 'rib' });
+  assert.deepEqual(mod.readOutfitStylePrefs(store), { coverupColor: 'wine', underwearColor: 'green', underwearFabric: 'rib', underwearStyle: 'classic' });
   data.set('meridian-coverup-color', 'neon');
   data.set('meridian-underwear-fabric', 'latex');
-  assert.deepEqual(mod.readOutfitStylePrefs(store), { coverupColor: 'ivory', underwearColor: 'green', underwearFabric: 'cotton' });
+  assert.deepEqual(mod.readOutfitStylePrefs(store), { coverupColor: 'ivory', underwearColor: 'green', underwearFabric: 'cotton', underwearStyle: 'classic' });
   mod.writeOutfitStylePref(store, 'meridian-underwear-color', 'pink');
   assert.equal(data.get('meridian-underwear-color'), 'pink');
   const broken = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } };
-  assert.deepEqual(mod.readOutfitStylePrefs(broken), { coverupColor: 'ivory', underwearColor: 'white', underwearFabric: 'cotton' });
+  assert.deepEqual(mod.readOutfitStylePrefs(broken), { coverupColor: 'ivory', underwearColor: 'white', underwearFabric: 'cotton', underwearStyle: 'classic' });
   assert.doesNotThrow(() => mod.writeOutfitStylePref(broken, 'meridian-coverup-color', 'rose'));
-  assert.deepEqual(mod.readOutfitStylePrefs(null), { coverupColor: 'ivory', underwearColor: 'white', underwearFabric: 'cotton' });
+  assert.deepEqual(mod.readOutfitStylePrefs(null), { coverupColor: 'ivory', underwearColor: 'white', underwearFabric: 'cotton', underwearStyle: 'classic' });
 });
 
 test('服裝面板：外罩顏色、內衣褲材質與顏色都在面板內，色票有 title 與 aria-label', () => {
@@ -87,7 +87,106 @@ test('前端會記住並套用服裝顏色與內衣褲選擇，透明肩帶不�
   assert.match(pwa, /viewer3d\.setUnderwearFabric\(/);
   const js = read('js/meridian-3d.js');
   assert.match(js, /bikini_\(top\|bottom\)/);
-  assert.match(js, /const MODEL_URL = '\/meridian-data\/model\/meridian-white-bikini-v17\.glb';/);
-  assert.match(read('meridian-sw.js'), /meridian-v67-/);
-  assert.match(read('meridian-sw.js'), /const MODEL_CACHE = 'meridian-model-v17';/);
+  assert.match(js, /const MODEL_URL = '\/meridian-data\/model\/meridian-white-bikini-v18\.glb';/);
+  assert.match(read('meridian-sw.js'), /meridian-v68-/);
+  assert.match(read('meridian-sw.js'), /const MODEL_CACHE = 'meridian-model-v18';/);
+});
+
+function readGlbJson(p) {
+  const buf = readFileSync(join(publicRoot, p));
+  const len = buf.readUInt32LE(12);
+  return JSON.parse(buf.subarray(20, 20 + len).toString('utf8'));
+}
+
+test('內衣褲造型：經典款、細帶三角、運動款、平口抹胸，預設經典款', () => {
+  assert.deepEqual(mod.UNDERWEAR_STYLES.map((s) => s.id), ['classic', 'triangle', 'sport', 'bandeau']);
+  assert.deepEqual(mod.UNDERWEAR_STYLES.map((s) => s.label), ['經典款', '細帶三角', '運動款', '平口抹胸']);
+  assert.equal(mod.DEFAULT_UNDERWEAR_STYLE, 'classic');
+  assert.deepEqual(mod.UNDERWEAR_STYLES.map((s) => s.straps), [true, true, false, false]);
+  for (const bad of [null, undefined, '', 'Classic', 'bikini', 2, {}]) assert.equal(mod.normalizeUnderwearStyle(bad), 'classic');
+  assert.equal(mod.normalizeUnderwearStyle('bandeau'), 'bandeau');
+  assert.equal(mod.underwearStyleOfMesh('Human.bikini_top'), 'classic');
+  assert.equal(mod.underwearStyleOfMesh('Human.bikini_bottom'), 'classic');
+  assert.equal(mod.underwearStyleOfMesh('Human.bikini_top_triangle'), 'triangle');
+  assert.equal(mod.underwearStyleOfMesh('Human.bikini_bottom_sport'), 'sport');
+  assert.equal(mod.underwearStyleOfMesh('Human.bikini_top_bandeau'), 'bandeau');
+  assert.equal(mod.underwearStyleOfMesh('Human.bikini_straps'), null);
+  assert.equal(mod.underwearStyleOfMesh('Human.bikini_hardware'), null);
+});
+
+test('內衣褲造型記住在 localStorage，與顏色、材質分開保存', () => {
+  assert.equal(mod.OUTFIT_STYLE_STORAGE_KEYS.underwearStyle, 'meridian-underwear-style');
+  const data = new Map([['meridian-underwear-style', 'sport'], ['meridian-underwear-fabric', 'lace']]);
+  const store = { getItem: (k) => (data.has(k) ? data.get(k) : null), setItem: (k, v) => data.set(k, v) };
+  assert.deepEqual(mod.readOutfitStylePrefs(store), { coverupColor: 'ivory', underwearColor: 'white', underwearFabric: 'lace', underwearStyle: 'sport' });
+  data.set('meridian-underwear-style', 'thong');
+  assert.equal(mod.readOutfitStylePrefs(store).underwearStyle, 'classic');
+  const pwa = read('js/meridian-pwa.js');
+  assert.ok(pwa.includes("underwearStyle: 'meridian-underwear-style'"));
+  assert.match(pwa, /data-mer-3d-uw-style/);
+  assert.match(pwa, /viewer3d\.setUnderwearStyle\(/);
+});
+
+test('服裝面板：內衣褲造型選項排在內衣褲材質上方，四款都有按鈕', () => {
+  const html = read('meridian.html');
+  const panel = html.slice(html.indexOf('data-mer-3d-outfit-panel'), html.indexOf('data-mer-3d-loading'));
+  for (const s of mod.UNDERWEAR_STYLES) {
+    assert.ok(panel.includes('data-mer-3d-uw-style="' + s.id + '"'), s.id);
+    assert.ok(panel.includes('>' + s.label + '</button>'), s.label);
+  }
+  assert.equal((panel.match(/data-mer-3d-uw-style="/g) || []).length, 4);
+  assert.ok(panel.indexOf('內衣褲造型') < panel.indexOf('內衣褲材質'));
+  assert.ok(panel.indexOf('內衣褲材質') < panel.indexOf('內衣褲顏色'));
+  for (const f of mod.UNDERWEAR_FABRICS) assert.ok(panel.includes('data-mer-3d-uw-fabric="' + f.id + '"'), f.id);
+});
+
+test('v18 模型含三款新的內衣褲網格，沿用綁定與內衣褲材質，舊 v17 模型已移除', () => {
+  const g = readGlbJson('meridian-data/model/meridian-white-bikini-v18.glb');
+  const names = g.meshes.map((m) => m.name);
+  for (const n of ['Human.bikini_top', 'Human.bikini_bottom']) assert.ok(names.includes(n), n);
+  const classicMat = g.meshes[names.indexOf('Human.bikini_top')].primitives[0].material;
+  for (const st of ['triangle', 'sport', 'bandeau']) {
+    for (const part of ['top', 'bottom']) {
+      const n = 'Human.bikini_' + part + '_' + st;
+      assert.ok(names.includes(n), n);
+      const mesh = g.meshes[names.indexOf(n)];
+      const node = g.nodes.find((nd) => nd.name === n);
+      assert.ok(node && node.skin === 0, n + ' 綁定骨架');
+      for (const pr of mesh.primitives) {
+        assert.equal(pr.material, classicMat, n + ' 使用內衣褲材質');
+        for (const a of ['POSITION', 'NORMAL', 'TEXCOORD_0', 'JOINTS_0', 'WEIGHTS_0']) assert.ok(a in pr.attributes, n + ' ' + a);
+        const tris = g.accessors[pr.indices].count / 3;
+        assert.ok(tris > 500 && tris < 12000, n + ' 三角形數 ' + tris);
+      }
+    }
+  }
+  assert.ok(g.images.every((im) => !im.uri || im.uri.startsWith('meridian-white-bikini-v18/')));
+  assert.equal(existsSync(join(publicRoot, 'meridian-data/model/meridian-white-bikini-v17.glb')), false);
+  assert.match(read('js/meridian-3d.js'), /const MODEL_URL = '\/meridian-data\/model\/meridian-white-bikini-v18\.glb';/);
+  assert.match(read('meridian-sw.js'), /const MODEL_CACHE = 'meridian-model-v18';/);
+  assert.match(read('meridian-sw.js'), /meridian-v68-/);
+});
+
+test('切換造型時只顯示該款內衣褲，運動款與平口抹胸隱藏肩帶，且內衣褲仍不寫入深度', () => {
+  const js = read('js/meridian-3d.js');
+  assert.match(js, /um\.visible = \(\(um\.userData && um\.userData\.underwearStyle\) \|\| 'classic'\) === underwearStyle;/);
+  assert.match(js, /for \(const sm of underwearStrapMeshes\) sm\.visible = !!def\.straps;/);
+  assert.match(js, /applyUnderwearStyle\(\);\s*applyUnderwearVisibility\(\);/);
+  const styleFn = js.slice(js.indexOf('function applyUnderwearStyle()'), js.indexOf('function applyUnderwearVisibility()'));
+  assert.match(styleFn, /for \(const um of underwearMeshes\)/);
+  assert.equal((styleFn.match(/mat\.depthWrite = false;/g) || []).length, 2, '蕾絲分支與最後都關閉深度寫入');
+  assert.ok(styleFn.lastIndexOf('mat.depthWrite = false;') > styleFn.lastIndexOf('mat.depthWrite = true;'));
+});
+
+test('姿勢與服裝浮動面板改為半透明且不加模糊，文字加上陰影保持清楚', () => {
+  const css = read('css/meridian-pwa.css');
+  const rule = css.match(/\.mer-3d-pose-panel \{[^}]*\}/)[0];
+  const bg = rule.match(/background: rgba\(8, 12, 22, ([0-9.]+)\);/);
+  assert.ok(bg, '面板使用半透明深色底');
+  assert.ok(Number(bg[1]) >= 0.3 && Number(bg[1]) <= 0.45, '透明度 ' + bg[1]);
+  assert.match(rule, /backdrop-filter: none;/);
+  assert.doesNotMatch(rule, /backdrop-filter: blur/);
+  assert.match(rule, /text-shadow: 0 1px 3px rgba\(0, 0, 0, 0\.85\);/);
+  assert.match(css, /\.mer-3d-pose-panel \.mer-3d-chip \{\s*background: rgba\(10, 14, 24, 0\.58\);/);
+  assert.match(css, /\.mer-3d-pose-panel \.mer-3d-chip\.is-on \{/);
 });
