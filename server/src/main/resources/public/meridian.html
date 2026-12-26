@@ -1060,7 +1060,7 @@
               <button type="button" class="mer-3d-chip" data-mer-3d-op-preset="0">比基尼 0%</button>
             </div>
           </div>
-          <p class="mer-3d-credit">髮型素材：<a href="http://www.makehumancommunity.org/clothes/elvs_50s_updo1.html" target="_blank" rel="noopener noreferrer">elvs_50s_updo by Elvaerwyn</a>（CC-BY）｜共 165 穴<span class="mer-3d-credit-nowrap">（303 點位）</span></p>
+          <p class="mer-3d-credit">髮型素材：<a href="https://static.makehumancommunity.org/assets/assetpacks/hair02.html" target="_blank" rel="noopener noreferrer">elvs_50s_updo by Elvaerwyn</a>（CC-BY）｜共 165 穴<span class="mer-3d-credit-nowrap">（303 點位）</span></p>
         </div>
       </section>
     </main>
@@ -1077,6 +1077,43 @@
     </footer>
   </div>
   <noscript><p class="mer-noscript">需要開啟 JavaScript 才能使用經絡穴位查詢。</p></noscript>
+  <script>
+  (function () {
+    var key = 'meridian-stale-reload';
+    function stale(msg) {
+      return /meridian-3d|meridian-qigong-anim|meridian-pwa|dynamically imported module|Importing a module script failed|Failed to fetch/i.test(String(msg || ''));
+    }
+    function show() {
+      if (document.getElementById('mer-stale-reload')) return;
+      var b = document.createElement('button');
+      b.id = 'mer-stale-reload';
+      b.type = 'button';
+      b.textContent = '重新整理';
+      b.style.cssText = 'position:fixed;left:50%;bottom:18%;transform:translateX(-50%);z-index:80;min-height:44px;padding:0 1.1rem;border-radius:8px;border:1px solid #7fd;background:#123;color:#fff;font-size:1rem;';
+      b.onclick = function () { location.reload(); };
+      (document.body || document.documentElement).appendChild(b);
+    }
+    function recover() {
+      var last = 0;
+      try { last = Number(sessionStorage.getItem(key) || 0); } catch (e) {}
+      var now = Date.now();
+      if (!last || now - last > 20000) {
+        try { sessionStorage.setItem(key, String(now)); } catch (e) {}
+        location.reload();
+        return;
+      }
+      show();
+    }
+    window.addEventListener('error', function (e) {
+      var src = e && e.target && (e.target.src || '');
+      if (stale((e && e.message) || src)) recover();
+    }, true);
+    window.addEventListener('unhandledrejection', function (e) {
+      var r = e && e.reason;
+      if (stale(r && (r.message || r))) recover();
+    });
+  })();
+  </script>
   <script type="module" src="{{SERVER_JS_BASE}}/meridian-pwa.js"></script>
 </body>
 </html>

@@ -334,7 +334,21 @@ export function createMeridian3DViewer(opts) {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
+    applyPosePanelInset();
     renderOnce();
+  }
+
+  let posePanelInset = 0;
+  function applyPosePanelInset() {
+    if (!renderer || !camera) return;
+    const size = renderer.getSize(new THREE.Vector2());
+    const w = Math.max(1, size.x);
+    const h = Math.max(1, size.y);
+    if (posePanelInset > 1) {
+      camera.setViewOffset(w, h, 0, -posePanelInset, w, h);
+    } else {
+      camera.clearViewOffset();
+    }
   }
 
   function renderOnce() {
@@ -781,9 +795,25 @@ export function createMeridian3DViewer(opts) {
     }
 
     if (kneeBendRad > 1e-4) {
-      _tq1.setFromAxisAngle(_axisX, -kneeBendRad);
+      // 站姿屈膝：髖向前屈約一半、膝向後屈、踝背屈讓腳掌維持貼地，骨盆隨之下沉。
+      const hipRad = kneeBendRad * 0.5;
+      _tq1.setFromAxisAngle(_axisX, hipRad);
+      applyWorldDeltaToBone('thigh_l', _tq1);
+      applyWorldDeltaToBone('thigh_r', _tq1);
+
+      _tq1.setFromAxisAngle(_axisX, -hipRad);
       applyWorldDeltaToBone('calf_l', _tq1);
       applyWorldDeltaToBone('calf_r', _tq1);
+
+      // 腳掌回到接近水平；若同時分腿，保留原本的左右腳掌補償
+      const footSpread = legSpreadRad > 1e-4 ? legSpreadRad * 0.72 : 0;
+      _tq1.setFromAxisAngle(_axisZ, footSpread);
+      applyWorldDeltaToBone('foot_l', _tq1);
+      _tq1.setFromAxisAngle(_axisZ, -footSpread);
+      applyWorldDeltaToBone('foot_r', _tq1);
+
+      const drop = (0.4107 + 0.4057) * (1 - Math.cos(hipRad));
+      shiftPelvisY(-drop);
     }
 
     model.updateMatrixWorld(true);
@@ -810,6 +840,74 @@ export function createMeridian3DViewer(opts) {
   const _qq = new THREE.Quaternion();
   const _qp = new THREE.Quaternion();
   const _qv = new THREE.Vector3();
+
+
+  function shiftPelvisY(dy) {
+    const pelvis = boneMap.get('pelvis');
+    if (!pelvis || !Number.isFinite(dy) || Math.abs(dy) < 1e-5) return;
+    if (!pelvisRestPos) pelvisRestPos = pelvis.position.clone();
+    const clamped = clamp(dy, -0.25, 0.08);
+    pelvis.position.copy(pelvisRestPos);
+    if (pelvis.parent) {
+      pelvis.parent.updateMatrixWorld(true);
+      const o = _qv.set(0, 0, 0);
+      const up = _tp.set(0, clamped, 0);
+      const inv = new THREE.Matrix4().copy(pelvis.parent.matrixWorld).invert();
+      o.applyMatrix4(inv);
+      up.applyMatrix4(inv);
+      pelvis.position.add(up.sub(o));
+    } else {
+      pelvis.position.y += clamped;
+    }
+  }
+
+  /** 手肘只能往前屈：若前臂相對上臂往背後折（過度伸直），把彎曲方向翻到身體前方。 */
+  function correctElbowHyperextension() {
+    if (!model) return;
+    model.updateMatrixWorld(true);
+    const invModel = new THREE.Matrix4().copy(model.matrixWorld).invert();
+    const toModel = (bone) => new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld).applyMatrix4(invModel);
+    for (const side of ['l', 'r']) {
+      const shoulder = boneMap.get('upperarm_' + side);
+      const elbow = boneMap.get('lowerarm_' + side);
+      const wrist = boneMap.get('hand_' + side);
+      if (!shoulder || !elbow || !wrist) continue;
+      const sh = toModel(shoulder);
+      const el = toModel(elbow);
+      const wr = toModel(wrist);
+      const ua = el.clone().sub(sh);
+      const fa = wr.clone().sub(el);
+      if (ua.lengthSq() < 1e-8 || fa.lengthSq() < 1e-8) continue;
+      ua.normalize();
+      const bend = ua.angleTo(fa);
+      if (bend < 8 * Math.PI / 180) continue;
+      const dev = fa.clone().sub(ua.clone().multiplyScalar(fa.dot(ua)));
+      const forward = new THREE.Vector3(0, 0, -1);
+      let flex = forward.sub(ua.clone().multiplyScalar(forward.dot(ua)));
+      if (flex.lengthSq() < 1e-4) {
+        flex = new THREE.Vector3(0, 1, 0).sub(ua.clone().multiplyScalar(ua.y));
+      }
+      if (flex.lengthSq() < 1e-6 || dev.lengthSq() < 1e-8) continue;
+      flex.normalize();
+      const along = dev.dot(flex);
+      if (along >= -0.004) continue;
+      const devFixed = dev.clone().addScaledVector(flex, -2 * along);
+      const desired = ua.clone().multiplyScalar(fa.dot(ua)).add(devFixed).normalize();
+      const faDir = fa.clone().normalize();
+      const q = new THREE.Quaternion().setFromUnitVectors(faDir, desired);
+      const worldQ = new THREE.Quaternion();
+      elbow.getWorldQuaternion(worldQ);
+      const modelQ = new THREE.Quaternion();
+      model.getWorldQuaternion(modelQ);
+      // q is in model space; convert to world
+      const worldRot = modelQ.clone().multiply(q).multiply(modelQ.clone().invert());
+      const desiredWorld = worldRot.multiply(worldQ);
+      const parentQ = new THREE.Quaternion();
+      if (elbow.parent) elbow.parent.getWorldQuaternion(parentQ);
+      elbow.quaternion.copy(parentQ.invert().multiply(desiredWorld));
+      elbow.updateMatrixWorld(true);
+    }
+  }
 
   function refreshSkinAndMarkers(forceLines) {
     model.updateMatrixWorld(true);
@@ -902,9 +1000,35 @@ export function createMeridian3DViewer(opts) {
         pelvis.position.y += clamped;
       }
     }
+    correctElbowHyperextension();
+    curlFistsForForm7(pose);
     qigongActive = true;
     refreshSkinAndMarkers();
     renderOnce();
+  }
+
+  // 第七式握拳：手指繞各自骨頭的局部 X 軸往掌心收。
+  // 每個關節約 +70°，三節合起來才是握拳；角度過大（例如 ±175°）會把手指捲成扁片。
+  function curlFistsForForm7(pose) {
+    if (!pose || Number(pose.form) !== 7) return;
+    const u = Number(pose.u);
+    if (!Number.isFinite(u)) return;
+    let w = 0;
+    if (u <= 0) w = 0;
+    else if (u < 0.12) w = u / 0.12;
+    else if (u <= 0.90) w = 1;
+    else if (u < 1) w = (1 - u) / 0.10;
+    if (w <= 1e-3) return;
+    const q = new THREE.Quaternion().setFromAxisAngle(_axisX, THREE.MathUtils.degToRad(70 * w));
+    for (const side of ['l', 'r']) {
+      for (const f of ['index', 'middle', 'ring', 'pinky']) {
+        for (const j of ['01', '02', '03']) {
+          const b = boneMap.get(f + '_' + j + '_' + side);
+          if (b) b.quaternion.multiply(q);
+        }
+      }
+    }
+    model.updateMatrixWorld(true);
   }
 
   function clearQigongPose() {
@@ -1027,6 +1151,27 @@ export function createMeridian3DViewer(opts) {
       }
     }
 
+    // 心包經 PC1→PC3 的貼膚導引點（不顯示、不可點），讓舉手時經絡線沿腋前與上臂內側走，不橫跨空中。
+    for (const code of ['PCW1', 'PCW2']) {
+      for (let side = 0; side < 2; side++) {
+        const dot = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({ visible: false }));
+        dot.visible = false;
+        markerGroup.add(dot);
+        markers.push({
+          code,
+          meridianId: 'PC',
+          side,
+          surface: new THREE.Vector3(),
+          pos: new THREE.Vector3(),
+          normal: new THREE.Vector3(0, 0, -1),
+          baseColor: 0xffffff,
+          mesh: dot,
+          hitMesh: dot,
+          guide: true,
+        });
+      }
+    }
+
     // Selected point glow ring
     const ringGeo = new THREE.RingGeometry(0.0085, 0.0135, 28);
     const ringMat = new THREE.MeshBasicMaterial({
@@ -1034,7 +1179,7 @@ export function createMeridian3DViewer(opts) {
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 0.96,
-      depthTest: false,
+      depthTest: true,
     });
     selectRing = new THREE.Mesh(ringGeo, ringMat);
     selectRing.renderOrder = 20;
@@ -1162,11 +1307,15 @@ export function createMeridian3DViewer(opts) {
       const inFilter = hasRegion
         ? activeRegionCodes.has(mk.code)
         : (!filterActive || mk.meridianId === activeMeridian);
+      if (mk.guide) {
+        mk.mesh.visible = false;
+        continue;
+      }
       if (isSelected) {
         mk.mesh.scale.setScalar(1.65);
         mk.mesh.material.color.setHex(0xffff55);
         mk.mesh.material.opacity = 1.0;
-        mk.mesh.material.depthTest = false;
+        mk.mesh.material.depthTest = true;
         mk.mesh.renderOrder = 19;
         if (!selMarker) selMarker = mk;
       } else if (inFilter) {
@@ -1539,6 +1688,11 @@ export function createMeridian3DViewer(opts) {
     applyQigongPose,
     clearQigongPose,
     isQigongActive: () => qigongActive,
+    setPosePanelInset: (px) => {
+      posePanelInset = Math.max(0, Number(px) || 0);
+      applyPosePanelInset();
+      renderOnce();
+    },
     setPosePreset: (presetId) => {
       const p = POSE_PRESETS[presetId] || POSE_PRESETS.neutral;
       applySkeletonPose(p);

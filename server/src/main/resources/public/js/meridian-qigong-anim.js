@@ -16,6 +16,12 @@ export const QIGONG_BONES = Object.freeze([
   'clavicle_r', 'upperarm_r', 'lowerarm_r', 'hand_r',
   'thigh_l', 'calf_l', 'foot_l', 'ball_l',
   'thigh_r', 'calf_r', 'foot_r', 'ball_r',
+  'index_01_l', 'index_02_l', 'index_03_l', 'middle_01_l', 'middle_02_l', 'middle_03_l',
+  'ring_01_l', 'ring_02_l', 'ring_03_l', 'pinky_01_l', 'pinky_02_l', 'pinky_03_l',
+  'thumb_01_l', 'thumb_02_l', 'thumb_03_l',
+  'index_01_r', 'index_02_r', 'index_03_r', 'middle_01_r', 'middle_02_r', 'middle_03_r',
+  'ring_01_r', 'ring_02_r', 'ring_03_r', 'pinky_01_r', 'pinky_02_r', 'pinky_03_r',
+  'thumb_01_r', 'thumb_02_r', 'thumb_03_r',
 ]);
 
 const BONE_SET = new Set(QIGONG_BONES);
@@ -117,16 +123,22 @@ export function mirrorBones(bones) {
 
 // 第一式
 const F1_FRONT = {
-  clavicle_l: { x: -6 }, clavicle_r: { x: -6 },
-  upperarm_l: { x: 38, z: -14 }, upperarm_r: { x: 38, z: 14 },
-  lowerarm_l: { x: 62, z: -38 }, lowerarm_r: { x: 62, z: 38 },
-  hand_l: { x: -20 }, hand_r: { x: -20 },
+  clavicle_l: { x: -4 }, clavicle_r: { x: -4 },
+  upperarm_l: { x: 28, z: -18 }, upperarm_r: { x: 28, z: 18 },
+  lowerarm_l: { x: 78, z: -8 }, lowerarm_r: { x: 78, z: 8 },
+  hand_l: { x: -12 }, hand_r: { x: -12 },
+};
+const F1_LIFT = {
+  clavicle_l: { z: 6 }, clavicle_r: { z: -6 },
+  upperarm_l: { x: 36, z: 42 }, upperarm_r: { x: 36, z: -42 },
+  lowerarm_l: { x: 48 }, lowerarm_r: { x: 48 },
+  hand_l: { x: -10 }, hand_r: { x: -10 },
 };
 const F1_UP = {
-  clavicle_l: { z: 22 }, clavicle_r: { z: -22 },
-  upperarm_l: { z: 166, x: 6 }, upperarm_r: { z: -166, x: 6 },
-  lowerarm_l: { z: 6 }, lowerarm_r: { z: -6 },
-  hand_l: { z: -70 }, hand_r: { z: 70 },
+  clavicle_l: { z: 8 }, clavicle_r: { z: -8 },
+  upperarm_l: { z: 158, x: 4 }, upperarm_r: { z: -158, x: 4 },
+  lowerarm_l: { z: 2 }, lowerarm_r: { z: -2 },
+  hand_l: { x: -18 }, hand_r: { x: -18 },
   spine_02: { x: 4 }, spine_03: { x: 4 }, neck_01: { x: 8 }, head: { x: 10 },
 };
 const F1_SIDE_UP = {
@@ -145,8 +157,8 @@ const F2_READY = merge(HORSE, {
 const F2_LEFT = merge(HORSE, {
   clavicle_l: { y: 8 }, clavicle_r: { y: 22 },
   upperarm_l: { z: 86, x: 4 }, lowerarm_l: { z: 2 }, hand_l: { y: 0 },
-  upperarm_r: { x: 48, z: -38 }, lowerarm_r: { x: 118, z: 62 },
-  spine_03: { y: 10 }, neck_01: { y: 28 }, head: { y: 34 },
+  upperarm_r: { x: 36, z: -28 }, lowerarm_r: { x: 108, z: 18 },
+  spine_02: { y: 8 }, spine_03: { y: 12 }, neck_01: { y: 14 }, head: { y: 12 },
 });
 
 // 第三式：左手上舉、右手下按
@@ -168,7 +180,7 @@ const F4_OPEN = {
   spine_03: { x: 3 },
 };
 const F4_LEFT = merge(F4_OPEN, {
-  spine_02: { y: 12 }, spine_03: { y: 18 }, neck_01: { y: 32 }, head: { y: 38 },
+  spine_02: { y: 10 }, spine_03: { y: 14 }, neck_01: { y: 14 }, head: { y: 12 },
 });
 
 // 第五式：搖頭擺尾
@@ -197,9 +209,12 @@ const F6_CHEST = {
   spine_01: { x: -6 },
 };
 const F6_BEND = {
-  spine_01: { x: -32 }, spine_02: { x: -22 }, spine_03: { x: -12 }, neck_01: { x: 6 }, head: { x: 10 },
-  upperarm_l: { z: 8, x: 62 }, upperarm_r: { z: -8, x: 62 },
-  lowerarm_l: { x: 6 }, lowerarm_r: { x: 6 },
+  spine_01: { x: -66 }, spine_02: { x: -38 }, spine_03: { x: -16 }, neck_01: { x: 8 }, head: { x: 12 },
+  thigh_l: { x: 36 }, thigh_r: { x: 36 },
+  calf_l: { x: -72 }, calf_r: { x: -72 },
+  foot_l: { x: 36 }, foot_r: { x: 36 },
+  upperarm_l: { x: 96, z: -6 }, upperarm_r: { x: 96, z: 6 },
+  lowerarm_l: { x: 4 }, lowerarm_r: { x: 4 },
 };
 
 // 第七式：攢拳怒目
@@ -232,6 +247,7 @@ export const BADUANJIN_FORMS = Object.freeze([
     frames: [
       kf(0, '預備勢', NEUTRAL),
       kf(0.16, '兩手腹前交叉，掌心向上', F1_FRONT),
+      kf(0.28, '兩手由腹前向上托起', F1_LIFT),
       kf(0.40, '緩緩上托至頭頂，翻掌向上', F1_UP, 0.012),
       kf(0.56, '稍作停留，抬頭看手背', F1_UP, 0.012),
       kf(0.70, '兩手分開，由兩側下落', F1_SIDE_UP),
@@ -297,8 +313,8 @@ export const BADUANJIN_FORMS = Object.freeze([
       kf(0, '預備勢', NEUTRAL),
       kf(0.18, '兩手由兩側上舉至頭頂', F6_UP),
       kf(0.32, '兩手沿面前下落至胸前', F6_CHEST),
-      kf(0.52, '上身前屈，兩手沿腿下攀', F6_BEND),
-      kf(0.64, '攀足，稍作停留', F6_BEND),
+      kf(0.52, '上身前屈，兩手沿腿下攀', F6_BEND, -0.13),
+      kf(0.64, '攀足，稍作停留', F6_BEND, -0.13),
       kf(0.82, '慢慢直腰，兩手回到頭頂', F6_UP),
       kf(1, '兩手由兩側落下，回到預備勢', NEUTRAL),
     ],
