@@ -735,7 +735,6 @@ export function createMeridian3DViewer(opts) {
   }
 
   function isPoseNeutral() {
-    if (qigongActive) return false;
     return Math.abs(poseState.armRaise) < 0.05
       && Math.abs(poseState.armForward) < 0.05
       && Math.abs(poseState.legSpread) < 0.05
@@ -749,7 +748,6 @@ export function createMeridian3DViewer(opts) {
       return;
     }
 
-    qigongActive = false;
     resetBonesToRest();
     model.updateMatrixWorld(true);
 
@@ -834,10 +832,7 @@ export function createMeridian3DViewer(opts) {
     renderOnce();
   }
 
-  // ── 八段錦 3D 示範：套用模型空間的骨骼旋轉（沿階層累積）與骨盆升降 ──
-  let qigongActive = false;
   let pelvisRestPos = null;
-  const _qq = new THREE.Quaternion();
   const _qp = new THREE.Quaternion();
   const _qv = new THREE.Vector3();
 
@@ -943,109 +938,6 @@ export function createMeridian3DViewer(opts) {
       bone.quaternion.copy(desiredModelQ);
     }
     bone.updateMatrixWorld(true);
-  }
-
-  /**
-   * pose: { quats: { boneName: [x,y,z,w] }（模型空間、相對綁定姿勢）, pelvisY }。
-   * 每根骨頭的模型空間旋轉 = 祖先累積旋轉 × 自身旋轉 × 綁定姿勢，因此子骨會自然跟著父骨動。
-   */
-  function applyQigongPose(pose) {
-    if (!model || boneMap.size === 0 || !pose || !pose.quats) return;
-    if (!pelvisRestPos && boneMap.get('pelvis')) pelvisRestPos = boneMap.get('pelvis').position.clone();
-    resetBonesToRest();
-    model.updateMatrixWorld(true);
-    const quats = pose.quats;
-    const accum = new Map();
-    const visit = (bone, parentAccum) => {
-      let own = null;
-      const arr = quats[bone.name];
-      if (Array.isArray(arr) && arr.length === 4 && arr.every((v) => Number.isFinite(v))) {
-        own = _qq.set(arr[0], arr[1], arr[2], arr[3]).normalize().clone();
-      }
-      const here = parentAccum.clone();
-      if (own) here.premultiply(own);
-      accum.set(bone, here);
-      for (const ch of bone.children) if (ch.isBone) visit(ch, here);
-      return here;
-    };
-    const roots = [];
-    for (const b of boneMap.values()) if (!b.parent || !b.parent.isBone) roots.push(b);
-    for (const r of roots) visit(r, new THREE.Quaternion());
-    // 由上而下設定：父骨先更新世界矩陣，子骨才能正確換算局部旋轉
-    const ordered = [];
-    const order = (b) => { ordered.push(b); for (const ch of b.children) if (ch.isBone) order(ch); };
-    for (const r of roots) order(r);
-    for (const b of ordered) {
-      const restModel = boneRestModel.get(b.name);
-      const a = accum.get(b);
-      if (!restModel || !a) continue;
-      _tqDesired.multiplyQuaternions(a, restModel);
-      setBoneWorldFromModel(b, _tqDesired);
-    }
-    const pelvis = boneMap.get('pelvis');
-    const dy = Number(pose.pelvisY);
-    if (pelvis && pelvisRestPos && Number.isFinite(dy) && Math.abs(dy) > 1e-5) {
-      const clamped = clamp(dy, -0.25, 0.08);
-      pelvis.position.copy(pelvisRestPos);
-      if (pelvis.parent) {
-        pelvis.parent.updateMatrixWorld(true);
-        const o = _qv.set(0, 0, 0);
-        const up = _tp.set(0, clamped, 0);
-        // 世界位移換算到父骨局部座標
-        const inv = new THREE.Matrix4().copy(pelvis.parent.matrixWorld).invert();
-        o.applyMatrix4(inv);
-        up.applyMatrix4(inv);
-        pelvis.position.add(up.sub(o));
-      } else {
-        pelvis.position.y += clamped;
-      }
-    }
-    correctElbowHyperextension();
-    curlFistsForForm7(pose);
-    qigongActive = true;
-    refreshSkinAndMarkers();
-    renderOnce();
-  }
-
-  // 第七式握拳：手指繞各自骨頭的局部 X 軸往掌心收。
-  // 每個關節約 +70°，三節合起來才是握拳；角度過大（例如 ±175°）會把手指捲成扁片。
-  function curlFistsForForm7(pose) {
-    if (!pose) return;
-    let w = 0;
-    if (pose.set && pose.set !== 'baduanjin') {
-      // 易筋經、六字訣：由關鍵幀的握拳權重 fist（0～1）決定，任何勢都能握拳
-      const f = Number(pose.fist);
-      w = Number.isFinite(f) ? Math.max(0, Math.min(1, f)) : 0;
-    } else {
-      if (Number(pose.form) !== 7) return;
-      const u = Number(pose.u);
-      if (!Number.isFinite(u)) return;
-      if (u <= 0) w = 0;
-      else if (u < 0.12) w = u / 0.12;
-      else if (u <= 0.90) w = 1;
-      else if (u < 1) w = (1 - u) / 0.10;
-    }
-    if (w <= 1e-3) return;
-    const q = new THREE.Quaternion().setFromAxisAngle(_axisX, THREE.MathUtils.degToRad(70 * w));
-    for (const side of ['l', 'r']) {
-      for (const f of ['index', 'middle', 'ring', 'pinky']) {
-        for (const j of ['01', '02', '03']) {
-          const b = boneMap.get(f + '_' + j + '_' + side);
-          if (b) b.quaternion.multiply(q);
-        }
-      }
-    }
-    model.updateMatrixWorld(true);
-  }
-
-  function clearQigongPose() {
-    if (!model || boneMap.size === 0) { qigongActive = false; return; }
-    qigongActive = false;
-    resetBonesToRest();
-    model.updateMatrixWorld(true);
-    if (!isPoseNeutral()) { applySkeletonPose(poseState); return; }
-    refreshSkinAndMarkers();
-    renderOnce();
   }
 
   function updateAcupointPositions() {
@@ -1692,9 +1584,6 @@ export function createMeridian3DViewer(opts) {
     setOutfit,
     getOutfit: () => activeOutfit,
     setPose: applySkeletonPose,
-    applyQigongPose,
-    clearQigongPose,
-    isQigongActive: () => qigongActive,
     setPosePanelInset: (px) => {
       posePanelInset = Math.max(0, Number(px) || 0);
       applyPosePanelInset();
