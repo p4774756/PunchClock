@@ -229,6 +229,276 @@ function createSubtleSkinTintCanvas(srcImage) {
   return tex;
 }
 
+
+// ── 服裝顏色與內衣褲材質（程序貼圖，不改 GLB） ─────────────────────────────
+// 外罩顏色：參考台日韓近年常見的莫蘭迪／靜奢日常色，預設象牙白維持原本外觀。
+export const COVERUP_COLORS = Object.freeze([
+  Object.freeze({ id: 'ivory',    label: '象牙白',   hex: '#f6f1ea' }),
+  Object.freeze({ id: 'oatmeal',  label: '燕麥杏',   hex: '#dfd1be' }),
+  Object.freeze({ id: 'rose',     label: '乾燥玫瑰', hex: '#c88e96' }),
+  Object.freeze({ id: 'sage',     label: '鼠尾草綠', hex: '#8fa592' }),
+  Object.freeze({ id: 'mistblue', label: '霧霾藍',   hex: '#7c95ad' }),
+  Object.freeze({ id: 'mocha',    label: '焦糖摩卡', hex: '#8d654d' }),
+  Object.freeze({ id: 'wine',     label: '酒紅',     hex: '#7a2433' }),
+  Object.freeze({ id: 'charcoal', label: '炭黑',     hex: '#26282e' }),
+]);
+export const DEFAULT_COVERUP_COLOR = 'ivory';
+
+// 內衣褲顏色：參考常見內衣品牌與日常基本色。
+export const UNDERWEAR_COLORS = Object.freeze([
+  Object.freeze({ id: 'white',    label: '純白',   hex: '#f7f4f0' }),
+  Object.freeze({ id: 'nude',     label: '裸膚',   hex: '#d8b39c' }),
+  Object.freeze({ id: 'pink',     label: '柔霧粉', hex: '#d99ca6' }),
+  Object.freeze({ id: 'blue',     label: '霧藍',   hex: '#7a91aa' }),
+  Object.freeze({ id: 'wine',     label: '酒紅',   hex: '#761f2e' }),
+  Object.freeze({ id: 'green',    label: '墨綠',   hex: '#28463c' }),
+  Object.freeze({ id: 'black',    label: '曜石黑', hex: '#202228' }),
+]);
+export const DEFAULT_UNDERWEAR_COLOR = 'white';
+
+export const UNDERWEAR_FABRICS = Object.freeze([
+  Object.freeze({ id: 'cotton', label: '柔棉' }),
+  Object.freeze({ id: 'satin',  label: '絲緞' }),
+  Object.freeze({ id: 'lace',   label: '蕾絲' }),
+  Object.freeze({ id: 'rib',    label: '羅紋' }),
+]);
+export const DEFAULT_UNDERWEAR_FABRIC = 'cotton';
+
+export const OUTFIT_STYLE_STORAGE_KEYS = Object.freeze({
+  coverupColor: 'meridian-coverup-color',
+  underwearColor: 'meridian-underwear-color',
+  underwearFabric: 'meridian-underwear-fabric',
+});
+
+function pickId(list, value, fallback) {
+  return (typeof value === 'string' && list.some((o) => o.id === value)) ? value : fallback;
+}
+export function normalizeCoverupColor(v) { return pickId(COVERUP_COLORS, v, DEFAULT_COVERUP_COLOR); }
+export function normalizeUnderwearColor(v) { return pickId(UNDERWEAR_COLORS, v, DEFAULT_UNDERWEAR_COLOR); }
+export function normalizeUnderwearFabric(v) { return pickId(UNDERWEAR_FABRICS, v, DEFAULT_UNDERWEAR_FABRIC); }
+
+/** 從 localStorage 讀回服裝選擇；沒存過、值無效或無法存取（無痕模式）時回到預設。 */
+export function readOutfitStylePrefs(storage) {
+  const get = (k) => { try { return storage ? storage.getItem(k) : null; } catch (e) { return null; } };
+  return {
+    coverupColor: normalizeCoverupColor(get(OUTFIT_STYLE_STORAGE_KEYS.coverupColor)),
+    underwearColor: normalizeUnderwearColor(get(OUTFIT_STYLE_STORAGE_KEYS.underwearColor)),
+    underwearFabric: normalizeUnderwearFabric(get(OUTFIT_STYLE_STORAGE_KEYS.underwearFabric)),
+  };
+}
+export function writeOutfitStylePref(storage, key, value) {
+  try { if (storage) storage.setItem(key, value); } catch (e) { /* 無痕模式略過 */ }
+}
+
+function hexOf(list, id) { return (list.find((o) => o.id === id) || list[0]).hex; }
+
+// 各外罩款式的布料個性：上色後仍保留原本的質感差異。
+const COVERUP_FABRIC = Object.freeze({
+  dress:    Object.freeze({ kind: 'drape', roughness: 0.74, sheen: 0.30, sheenRoughness: 0.62, clearcoat: 0.05, clearcoatRoughness: 0.50, env: 0.32, normal: 0.22 }),
+  shirt:    Object.freeze({ kind: 'linen', roughness: 0.92, sheen: 0.12, sheenRoughness: 0.90, clearcoat: 0.00, clearcoatRoughness: 0.50, env: 0.22, normal: 0.10 }),
+  cardigan: Object.freeze({ kind: 'knit',  roughness: 0.84, sheen: 0.42, sheenRoughness: 0.68, clearcoat: 0.00, clearcoatRoughness: 0.50, env: 0.28, normal: 0.70 }),
+  wrap:     Object.freeze({ kind: 'satin', roughness: 0.36, sheen: 0.62, sheenRoughness: 0.34, clearcoat: 0.30, clearcoatRoughness: 0.24, env: 0.72, normal: 0.10 }),
+});
+
+function seededRand(seed) {
+  let s = seed >>> 0;
+  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+}
+
+function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h || w;
+  return c;
+}
+
+/** 由高度場產生可平鋪的法線貼圖。 */
+function heightToNormalTexture(height, s, strength) {
+  const c = makeCanvas(s);
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(s, s);
+  const at = (x, y) => height[((y + s) % s) * s + ((x + s) % s)];
+  for (let y = 0; y < s; y++) {
+    for (let x = 0; x < s; x++) {
+      const dx = (at(x + 1, y) - at(x - 1, y)) * strength;
+      const dy = (at(x, y + 1) - at(x, y - 1)) * strength;
+      const len = Math.hypot(dx, dy, 1);
+      const i = (y * s + x) * 4;
+      img.data[i] = Math.round((-dx / len * 0.5 + 0.5) * 255);
+      img.data[i + 1] = Math.round((dy / len * 0.5 + 0.5) * 255);
+      img.data[i + 2] = Math.round((1 / len * 0.5 + 0.5) * 255);
+      img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.NoColorSpace;
+  return tex;
+}
+
+function grayTexture(values, s, srgb) {
+  const c = makeCanvas(s);
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(s, s);
+  for (let i = 0; i < s * s; i++) {
+    const v = Math.max(0, Math.min(255, Math.round(values[i])));
+    img.data[i * 4] = v; img.data[i * 4 + 1] = v; img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  return tex;
+}
+
+const fabricTexCache = new Map();
+function cachedTex(key, build) {
+  if (!fabricTexCache.has(key)) {
+    try { fabricTexCache.set(key, build()); } catch (e) { fabricTexCache.set(key, null); }
+  }
+  return fabricTexCache.get(key);
+}
+
+/** 外罩布料法線：洋裝細緻垂墜紋、襯衫平織亞麻、針織裙直向羅紋、絲緞裹裙極細緞面。 */
+function coverupNormalTexture(kind) {
+  return cachedTex('cover-' + kind, () => {
+    const s = 256;
+    const h = new Float32Array(s * s);
+    const rnd = seededRand(kind.length * 977 + 17);
+    for (let y = 0; y < s; y++) {
+      for (let x = 0; x < s; x++) {
+        const u = x / s, v = y / s;
+        let val = 0;
+        if (kind === 'linen') {
+          // 平織：經緯交錯，加上紗線粗細不均
+          const warp = Math.sin(u * Math.PI * 2 * 28);
+          const weft = Math.sin(v * Math.PI * 2 * 28);
+          const over = ((Math.floor(u * 28) + Math.floor(v * 28)) % 2) === 0;
+          val = (over ? warp : weft) * 0.55 + (rnd() - 0.5) * 0.25;
+        } else if (kind === 'knit') {
+          // 羅紋針織：直向凸條，每條內有細小的 V 形針目
+          const rib = Math.sin(u * Math.PI * 2 * 24);
+          const stitch = Math.cos(v * Math.PI * 2 * 48) * (0.35 + 0.25 * Math.cos(u * Math.PI * 2 * 48));
+          val = rib * 0.8 + stitch * 0.25 + (rnd() - 0.5) * 0.08;
+        } else if (kind === 'satin') {
+          val = Math.sin(v * Math.PI * 2 * 96) * 0.12 + (rnd() - 0.5) * 0.05;
+        } else {
+          // 垂墜布：細斜紋與柔和雜訊
+          val = Math.sin((u + v) * Math.PI * 2 * 72) * 0.25 + (rnd() - 0.5) * 0.18;
+        }
+        h[y * s + x] = val;
+      }
+    }
+    return heightToNormalTexture(h, s, kind === 'knit' ? 2.2 : 1.4);
+  });
+}
+
+/** 內衣褲材質貼圖組：{ normal, rough, color, alpha } */
+function underwearFabricTextures(kind) {
+  return cachedTex('uw-' + kind, () => {
+    const s = 256;
+    const h = new Float32Array(s * s);
+    const rough = new Float32Array(s * s);
+    const rnd = seededRand(kind.length * 613 + 5);
+    if (kind === 'lace') {
+      // 蕾絲：以畫布描繪細緻花卉網眼，花朵與葉片為實心線，底網半透明，花心鏤空
+      const col = makeCanvas(s);
+      const alp = makeCanvas(s);
+      const cc = col.getContext('2d');
+      const ac = alp.getContext('2d');
+      cc.fillStyle = '#d9d9d9'; cc.fillRect(0, 0, s, s);
+      ac.fillStyle = '#5a5a5a'; ac.fillRect(0, 0, s, s); // 底網：半透明
+      const cell = s / 4;
+      const drawMotif = (ctx, ox, oy, stroke, fill) => {
+        ctx.save();
+        ctx.translate(ox, oy);
+        ctx.strokeStyle = stroke; ctx.fillStyle = fill;
+        ctx.lineWidth = 2.2;
+        // 六片花瓣
+        for (let k = 0; k < 6; k++) {
+          ctx.save();
+          ctx.rotate((k / 6) * Math.PI * 2);
+          ctx.beginPath();
+          ctx.ellipse(0, -cell * 0.24, cell * 0.11, cell * 0.19, 0, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+          ctx.restore();
+        }
+        // 花心鏤空
+        ctx.beginPath(); ctx.arc(0, 0, cell * 0.07, 0, Math.PI * 2);
+        ctx.fillStyle = fill === '#ffffff' ? '#5a5a5a' : '#bdbdbd';
+        ctx.fill();
+        // 葉片連到相鄰花朵
+        ctx.fillStyle = fill; ctx.strokeStyle = stroke;
+        for (let k = 0; k < 4; k++) {
+          ctx.save();
+          ctx.rotate(Math.PI / 4 + (k / 4) * Math.PI * 2);
+          ctx.beginPath();
+          ctx.ellipse(0, -cell * 0.5, cell * 0.06, cell * 0.13, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.restore();
+      };
+      // 底網格線
+      ac.strokeStyle = '#9a9a9a'; ac.lineWidth = 1;
+      cc.strokeStyle = '#cfcfcf'; cc.lineWidth = 1;
+      for (let i = 0; i <= 16; i++) {
+        const p = (i / 16) * s;
+        for (const ctx of [ac, cc]) {
+          ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, s); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(s, p); ctx.stroke();
+        }
+      }
+      for (let gy = -1; gy <= 4; gy++) {
+        for (let gx = -1; gx <= 4; gx++) {
+          const ox = gx * cell + ((gy % 2 + 2) % 2) * cell * 0.5;
+          const oy = gy * cell;
+          drawMotif(cc, ox, oy, '#f2f2f2', '#f6f6f6');
+          drawMotif(ac, ox, oy, '#ffffff', '#ffffff');
+        }
+      }
+      const mk = (canvas, srgb) => {
+        const t = new THREE.CanvasTexture(canvas);
+        t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping;
+        t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        return t;
+      };
+      // 由透明度畫布亮度當高度，產生蕾絲浮雕
+      const ad = ac.getImageData(0, 0, s, s).data;
+      for (let i = 0; i < s * s; i++) h[i] = ad[i * 4] / 255;
+      return { color: mk(col, true), alpha: mk(alp, false), normal: heightToNormalTexture(h, s, 2.4), rough: null };
+    }
+    for (let y = 0; y < s; y++) {
+      for (let x = 0; x < s; x++) {
+        const u = x / s, v = y / s;
+        let hv = 0, rv = 0;
+        if (kind === 'rib') {
+          const rib = Math.sin(u * Math.PI * 2 * 9);
+          hv = rib * 0.85 + Math.cos(v * Math.PI * 2 * 64) * 0.18 * rib + (rnd() - 0.5) * 0.08;
+          rv = 215 + rib * 10 + (rnd() - 0.5) * 8;
+        } else if (kind === 'satin') {
+          hv = Math.sin(v * Math.PI * 2 * 120) * 0.08 + (rnd() - 0.5) * 0.04;
+          rv = 110 + Math.sin(v * Math.PI * 2 * 6) * 6 + (rnd() - 0.5) * 6;
+        } else {
+          // 柔棉：細小平織
+          const warp = Math.sin(u * Math.PI * 2 * 80);
+          const weft = Math.sin(v * Math.PI * 2 * 80);
+          hv = (((Math.floor(u * 80) + Math.floor(v * 80)) % 2) === 0 ? warp : weft) * 0.4 + (rnd() - 0.5) * 0.2;
+          rv = 225 + (rnd() - 0.5) * 10;
+        }
+        h[y * s + x] = hv;
+        rough[y * s + x] = rv;
+      }
+    }
+    return {
+      normal: heightToNormalTexture(h, s, kind === 'rib' ? 2.0 : (kind === 'satin' ? 0.6 : 1.1)),
+      rough: grayTexture(rough, s, false),
+      color: null,
+      alpha: null,
+    };
+  });
+}
+
 export function createMeridian3DViewer(opts) {
   const {
     container,
@@ -252,6 +522,8 @@ export function createMeridian3DViewer(opts) {
   let model = null;
   let bodyMeshes = [];
   let coverupMeshes = [];
+  let underwearMeshes = [];
+  const underwearBase = new Map();
   let outfitMeshMap = new Map(); // outfitId -> Mesh[]
   let hairMeshes = [];
   let skinnedMeshes = [];
@@ -280,6 +552,9 @@ export function createMeridian3DViewer(opts) {
   let activeCode = null;
   let coverupOpacity = 1.0;
   let activeOutfit = DEFAULT_OUTFIT;
+  let coverupColor = DEFAULT_COVERUP_COLOR;
+  let underwearColor = DEFAULT_UNDERWEAR_COLOR;
+  let underwearFabric = DEFAULT_UNDERWEAR_FABRIC;
   let hairVisible = true;
   let poseState = clampPoseState(POSE_PRESETS.neutral);
   const _tv0 = new THREE.Vector3();
@@ -454,6 +729,8 @@ export function createMeridian3DViewer(opts) {
 
   function applyV16Materials(root) {
     coverupMeshes = [];
+    underwearMeshes = [];
+    underwearBase.clear();
     outfitMeshMap = new Map();
     hairMeshes = [];
     bodyMeshes = [];
@@ -489,24 +766,26 @@ export function createMeridian3DViewer(opts) {
 
       const outfitId = resolveMeshOutfitId(o);
       if (outfitId || /coverup/.test(nl)) {
-        const isWrapSatin = outfitId === 'wrap' || /wrap|satin/.test(nl);
+        const fabric = COVERUP_FABRIC[outfitId || DEFAULT_OUTFIT] || COVERUP_FABRIC.dress;
         const isSkirt = /skirt|dress/.test(nl) || /skirt|dress/.test((o.name || '').toLowerCase());
         o.material = new THREE.MeshPhysicalMaterial({
           name: origMatName,
           map: m.map || null,
-          color: isWrapSatin ? 0xfbf8f5 : 0xfaf7f4,
-          roughness: isWrapSatin ? 0.56 : 0.86,
+          normalMap: coverupNormalTexture(fabric.kind),
+          normalScale: new THREE.Vector2(fabric.normal, fabric.normal),
+          color: new THREE.Color(hexOf(COVERUP_COLORS, coverupColor)),
+          roughness: fabric.roughness,
           metalness: 0.0,
-          sheen: isWrapSatin ? 0.34 : 0.22,
+          sheen: fabric.sheen,
           sheenColor: new THREE.Color(0xffffff),
-          sheenRoughness: isWrapSatin ? 0.55 : 0.78,
-          clearcoat: isWrapSatin ? 0.12 : 0.0,
-          clearcoatRoughness: 0.42,
+          sheenRoughness: fabric.sheenRoughness,
+          clearcoat: fabric.clearcoat,
+          clearcoatRoughness: fabric.clearcoatRoughness,
           transparent: coverupOpacity < 0.995,
           opacity: coverupOpacity,
           depthWrite: coverupOpacity >= 0.98,
           side: THREE.DoubleSide,
-          envMapIntensity: isWrapSatin ? 0.42 : 0.26,
+          envMapIntensity: fabric.env,
         });
         o.renderOrder = isSkirt ? 3 : 2;
         o.userData = Object.assign({}, o.userData, { outfitId: outfitId || DEFAULT_OUTFIT });
@@ -603,6 +882,12 @@ export function createMeridian3DViewer(opts) {
           envMapIntensity: 0.28,
           side: THREE.DoubleSide,
         });
+        // 只替內衣褲上下身換色與換材質；透明肩帶、調節環與金屬件維持原樣
+        const uwName = ((o.name || '') + ' ' + ((o.parent && o.parent.name) || '')).toLowerCase();
+        if (/bikini_(top|bottom)/.test(uwName)) {
+          underwearMeshes.push(o);
+          underwearBase.set(o, { map: m.map || null, normalMap: m.normalMap || null });
+        }
       } else if (/updo_hairpin|hairpin_wood/.test(nl)) {
         o.material = new THREE.MeshPhysicalMaterial({
           name: m.name,
@@ -1940,6 +2225,8 @@ export function createMeridian3DViewer(opts) {
       applyV16Materials(model);
       captureRestSkeleton(model);
       applyCoverupOpacity(coverupOpacity);
+      applyCoverupColor(coverupColor);
+      applyUnderwearStyle();
       setHairVisible(hairVisible);
       buildMarkers();
       updateAcupointPositions();
@@ -1957,6 +2244,96 @@ export function createMeridian3DViewer(opts) {
       throw err;
     });
     return loadingPromise;
+  }
+
+
+  function applyCoverupColor(id) {
+    coverupColor = normalizeCoverupColor(id);
+    const hex = hexOf(COVERUP_COLORS, coverupColor);
+    for (const cm of coverupMeshes) {
+      if (!cm.material || !cm.material.color) continue;
+      cm.material.color.set(hex);
+    }
+    renderOnce();
+    return coverupColor;
+  }
+
+  /** 內衣褲上下身：顏色 × 材質。柔棉沿用模型原本的布料貼圖與法線，其餘材質改用程序貼圖。透明肩帶不在此列。 */
+  function applyUnderwearStyle() {
+    const hex = hexOf(UNDERWEAR_COLORS, underwearColor);
+    const isDefaultWhite = underwearColor === DEFAULT_UNDERWEAR_COLOR;
+    const tex = underwearFabricTextures(underwearFabric);
+    for (const um of underwearMeshes) {
+      const mat = um.material;
+      if (!mat) continue;
+      const base = underwearBase.get(um) || { map: null, normalMap: null };
+      mat.alphaMap = null;
+      mat.alphaTest = 0;
+      mat.transparent = false;
+      mat.depthWrite = true;
+      mat.roughnessMap = null;
+      mat.map = base.map;
+      mat.normalMap = base.normalMap;
+      if (underwearFabric === 'satin') {
+        mat.color.set(isDefaultWhite ? 0xf8f4ef : hex);
+        if (tex && tex.normal) mat.normalMap = tex.normal;
+        mat.normalScale.set(0.12, 0.12);
+        mat.roughness = 0.34;
+        mat.sheen = 0.70;
+        mat.sheenRoughness = 0.32;
+        mat.clearcoat = 0.38;
+        mat.clearcoatRoughness = 0.20;
+        mat.envMapIntensity = 0.85;
+      } else if (underwearFabric === 'rib') {
+        mat.color.set(isDefaultWhite ? 0xf5f0ed : hex);
+        mat.map = null;
+        if (tex && tex.normal) mat.normalMap = tex.normal;
+        mat.normalScale.set(0.85, 0.85);
+        mat.roughness = 0.88;
+        mat.sheen = 0.34;
+        mat.sheenRoughness = 0.72;
+        mat.clearcoat = 0.0;
+        mat.envMapIntensity = 0.26;
+      } else if (underwearFabric === 'lace') {
+        mat.color.set(isDefaultWhite ? 0xf7f4f0 : hex);
+        if (tex && tex.color) mat.map = tex.color;
+        if (tex && tex.normal) mat.normalMap = tex.normal;
+        if (tex && tex.alpha) mat.alphaMap = tex.alpha;
+        mat.normalScale.set(0.6, 0.6);
+        mat.roughness = 0.72;
+        mat.sheen = 0.30;
+        mat.sheenRoughness = 0.66;
+        mat.clearcoat = 0.0;
+        mat.envMapIntensity = 0.34;
+        mat.transparent = true;
+        mat.depthWrite = false;
+        mat.alphaTest = 0.08;
+      } else {
+        mat.color.set(isDefaultWhite ? 0xf5f0ed : hex);
+        mat.normalScale.set(0.32, 0.32);
+        mat.roughness = 0.86;
+        mat.sheen = 0.26;
+        mat.sheenRoughness = 0.80;
+        mat.clearcoat = 0.0;
+        mat.envMapIntensity = 0.28;
+      }
+      // 深色布料的光澤帶一點本身顏色，避免看起來泛灰
+      if (mat.sheenColor) mat.sheenColor.set(isDefaultWhite ? 0xffffff : hex).lerp(new THREE.Color(0xffffff), 0.55);
+      mat.needsUpdate = true;
+    }
+    renderOnce();
+  }
+
+  function setUnderwearColor(id) {
+    underwearColor = normalizeUnderwearColor(id);
+    applyUnderwearStyle();
+    return underwearColor;
+  }
+
+  function setUnderwearFabric(id) {
+    underwearFabric = normalizeUnderwearFabric(id);
+    applyUnderwearStyle();
+    return underwearFabric;
   }
 
   function dispose() {
@@ -1978,6 +2355,12 @@ export function createMeridian3DViewer(opts) {
     setCoverupOpacity: applyCoverupOpacity,
     setOutfit,
     getOutfit: () => activeOutfit,
+    setCoverupColor: applyCoverupColor,
+    getCoverupColor: () => coverupColor,
+    setUnderwearColor,
+    getUnderwearColor: () => underwearColor,
+    setUnderwearFabric,
+    getUnderwearFabric: () => underwearFabric,
     setPose: applySkeletonPose,
     setPosePanelInset: (px) => {
       posePanelInset = Math.max(0, Number(px) || 0);
@@ -2010,6 +2393,10 @@ export function createMeridian3DViewer(opts) {
       code: activeCode,
       coverupOpacity,
       outfit: activeOutfit,
+      coverupColor,
+      underwearColor,
+      underwearFabric,
+      underwearMeshCount: underwearMeshes.length,
       pose: Object.assign({}, poseState),
     }),
     dispose,
