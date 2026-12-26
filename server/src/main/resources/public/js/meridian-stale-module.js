@@ -4,7 +4,7 @@ export const STALE_RELOAD_WINDOW_MS = 20000;
 
 export function isStaleModuleError(err) {
   const msg = String((err && err.message) || err || '');
-  return /meridian-3d|meridian-qigong-anim|dynamically imported module|Importing a module script failed|Failed to fetch/i.test(msg);
+  return /meridian-3d|dynamically imported module|Importing a module script failed|Failed to fetch/i.test(msg);
 }
 
 export function decideStaleModuleRecovery(storage, now = Date.now()) {
