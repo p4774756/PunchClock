@@ -1010,14 +1010,21 @@ export function createMeridian3DViewer(opts) {
   // 第七式握拳：手指繞各自骨頭的局部 X 軸往掌心收。
   // 每個關節約 +70°，三節合起來才是握拳；角度過大（例如 ±175°）會把手指捲成扁片。
   function curlFistsForForm7(pose) {
-    if (!pose || Number(pose.form) !== 7) return;
-    const u = Number(pose.u);
-    if (!Number.isFinite(u)) return;
+    if (!pose) return;
     let w = 0;
-    if (u <= 0) w = 0;
-    else if (u < 0.12) w = u / 0.12;
-    else if (u <= 0.90) w = 1;
-    else if (u < 1) w = (1 - u) / 0.10;
+    if (pose.set && pose.set !== 'baduanjin') {
+      // 易筋經、六字訣：由關鍵幀的握拳權重 fist（0～1）決定，任何勢都能握拳
+      const f = Number(pose.fist);
+      w = Number.isFinite(f) ? Math.max(0, Math.min(1, f)) : 0;
+    } else {
+      if (Number(pose.form) !== 7) return;
+      const u = Number(pose.u);
+      if (!Number.isFinite(u)) return;
+      if (u <= 0) w = 0;
+      else if (u < 0.12) w = u / 0.12;
+      else if (u <= 0.90) w = 1;
+      else if (u < 1) w = (1 - u) / 0.10;
+    }
     if (w <= 1e-3) return;
     const q = new THREE.Quaternion().setFromAxisAngle(_axisX, THREE.MathUtils.degToRad(70 * w));
     for (const side of ['l', 'r']) {
