@@ -23,13 +23,15 @@ export const POSE_LIMITS = Object.freeze({
   armForward: Object.freeze({ min: -25, max: 95,  default: 0, label: '手臂前擺' }),
   legSpread:  Object.freeze({ min: 0,   max: 40,  default: 0, label: '雙腿張開' }),
   kneeBend:   Object.freeze({ min: 0,   max: 55,  default: 0, label: '膝蓋微彎' }),
+  elbowFlex:  Object.freeze({ min: 0,   max: 130, default: 0, label: '屈肘' }),
+  armRotate:  Object.freeze({ min: -90, max: 90,  default: 0, label: '旋轉手臂' }),
 });
 
 export const POSE_PRESETS = Object.freeze({
-  neutral: Object.freeze({ id: 'neutral', label: '自然', armRaise: 0,   armForward: 0,  legSpread: 0,  kneeBend: 0 }),
-  arms:    Object.freeze({ id: 'arms',    label: '抬手', armRaise: 112, armForward: 10, legSpread: 0,  kneeBend: 0 }),
-  legs:    Object.freeze({ id: 'legs',    label: '分腿', armRaise: 0,   armForward: 0,  legSpread: 28, kneeBend: 8 }),
-  open:    Object.freeze({ id: 'open',    label: '全開', armRaise: 112, armForward: 10, legSpread: 28, kneeBend: 8 }),
+  neutral: Object.freeze({ id: 'neutral', label: '自然', armRaise: 0,   armForward: 0,  legSpread: 0,  kneeBend: 0, elbowFlex: 0, armRotate: 0 }),
+  arms:    Object.freeze({ id: 'arms',    label: '抬手', armRaise: 112, armForward: 10, legSpread: 0,  kneeBend: 0, elbowFlex: 0, armRotate: 0 }),
+  legs:    Object.freeze({ id: 'legs',    label: '分腿', armRaise: 0,   armForward: 0,  legSpread: 28, kneeBend: 8, elbowFlex: 0, armRotate: 0 }),
+  open:    Object.freeze({ id: 'open',    label: '全開', armRaise: 112, armForward: 10, legSpread: 28, kneeBend: 8, elbowFlex: 0, armRotate: 0 }),
 });
 
 export function clampPoseState(pose) {
@@ -39,6 +41,8 @@ export function clampPoseState(pose) {
     armForward: clamp(Number.isFinite(Number(src.armForward)) ? Number(src.armForward) : 0, POSE_LIMITS.armForward.min, POSE_LIMITS.armForward.max),
     legSpread:  clamp(Number.isFinite(Number(src.legSpread))  ? Number(src.legSpread)  : 0, POSE_LIMITS.legSpread.min,  POSE_LIMITS.legSpread.max),
     kneeBend:   clamp(Number.isFinite(Number(src.kneeBend))   ? Number(src.kneeBend)   : 0, POSE_LIMITS.kneeBend.min,   POSE_LIMITS.kneeBend.max),
+    elbowFlex:  clamp(Number.isFinite(Number(src.elbowFlex))  ? Number(src.elbowFlex)  : 0, POSE_LIMITS.elbowFlex.min,  POSE_LIMITS.elbowFlex.max),
+    armRotate:  clamp(Number.isFinite(Number(src.armRotate))  ? Number(src.armRotate)  : 0, POSE_LIMITS.armRotate.min,  POSE_LIMITS.armRotate.max),
   };
 }
 
@@ -738,7 +742,66 @@ export function createMeridian3DViewer(opts) {
     return Math.abs(poseState.armRaise) < 0.05
       && Math.abs(poseState.armForward) < 0.05
       && Math.abs(poseState.legSpread) < 0.05
-      && Math.abs(poseState.kneeBend) < 0.05;
+      && Math.abs(poseState.kneeBend) < 0.05
+      && Math.abs(poseState.elbowFlex) < 0.05
+      && Math.abs(poseState.armRotate) < 0.05;
+  }
+
+  // 在骨頭目前的世界方向上再疊加一個世界空間旋轉（不會像 applyWorldDeltaToBone 那樣回到靜止姿勢重算）
+  const _rwWorld = new THREE.Quaternion();
+  const _rwParent = new THREE.Quaternion();
+  const _rwDesired = new THREE.Quaternion();
+  function rotateBoneByWorldQuat(boneName, deltaWorld) {
+    const bone = boneMap.get(boneName);
+    if (!bone) return;
+    bone.updateMatrixWorld(true);
+    bone.getWorldQuaternion(_rwWorld);
+    _rwDesired.multiplyQuaternions(deltaWorld, _rwWorld);
+    if (bone.parent) {
+      bone.parent.getWorldQuaternion(_rwParent);
+      bone.quaternion.copy(_rwParent.invert().multiply(_rwDesired));
+    } else {
+      bone.quaternion.copy(_rwDesired);
+    }
+    bone.updateMatrixWorld(true);
+  }
+
+  const _bonePosA = new THREE.Vector3();
+  const _bonePosB = new THREE.Vector3();
+  const _boneAxis = new THREE.Vector3();
+  const _boneQuat = new THREE.Quaternion();
+
+  /** 屈肘：前臂繞肘關節的鉸鏈軸往身體前方彎。鉸鏈軸取前臂骨目前的局部 X 軸（靜止時約為左右方向），會跟著上臂抬高／前擺一起轉動。 */
+  function applyElbowFlex(flexRad) {
+    if (Math.abs(flexRad) < 1e-4) return;
+    for (const side of ['l', 'r']) {
+      const elbow = boneMap.get('lowerarm_' + side);
+      if (!elbow) continue;
+      elbow.getWorldQuaternion(_boneQuat);
+      _boneAxis.set(1, 0, 0).applyQuaternion(_boneQuat).normalize();
+      // 局部 X 軸左右臂同向，正角度把前臂帶往身體前方（已用截圖確認）
+      _tq1.setFromAxisAngle(_boneAxis, flexRad);
+      rotateBoneByWorldQuat('lowerarm_' + side, _tq1);
+    }
+  }
+
+  /** 旋轉手臂：整條手臂繞上臂縱軸旋轉。正值外旋、負值內旋；左右鏡像所以旋轉方向相反。 */
+  function applyArmRotate(rotRad) {
+    if (Math.abs(rotRad) < 1e-4) return;
+    for (const side of ['l', 'r']) {
+      const upper = boneMap.get('upperarm_' + side);
+      const elbow = boneMap.get('lowerarm_' + side);
+      if (!upper || !elbow) continue;
+      upper.getWorldPosition(_bonePosA);
+      elbow.getWorldPosition(_bonePosB);
+      _boneAxis.subVectors(_bonePosA, _bonePosB); // 由肘指向肩，沿上臂縱軸向上
+      if (_boneAxis.lengthSq() < 1e-8) continue;
+      _boneAxis.normalize();
+      // 目前軸向：正值讓掌心轉向後方（內旋），故取負號，使正值＝外旋（掌心轉向前方）、負值＝內旋
+      const sign = side === 'l' ? -1 : 1;
+      _tq1.setFromAxisAngle(_boneAxis, sign * rotRad);
+      rotateBoneByWorldQuat('upperarm_' + side, _tq1);
+    }
   }
 
   function applySkeletonPose(nextPose) {
@@ -813,6 +876,10 @@ export function createMeridian3DViewer(opts) {
       const drop = (0.4107 + 0.4057) * (1 - Math.cos(hipRad));
       shiftPelvisY(-drop);
     }
+
+    model.updateMatrixWorld(true);
+    applyElbowFlex(poseState.elbowFlex * deg);
+    applyArmRotate(poseState.armRotate * deg);
 
     model.updateMatrixWorld(true);
     const seenSkel = new Set();

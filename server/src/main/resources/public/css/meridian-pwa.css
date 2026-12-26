@@ -812,6 +812,19 @@ button { font: inherit; }
   cursor: pointer;
 }
 
+.mer-3d-pose-hint {
+  display: grid;
+  grid-template-columns: 4.5em 1fr 2.9em;
+  gap: 0.4rem;
+  margin-top: -0.2rem;
+  font-size: 0.68rem;
+  color: var(--m-muted, #9aa4b2);
+}
+
+.mer-3d-pose-hint span:nth-child(2) {
+  text-align: center;
+}
+
 .mer-3d-pose-row output {
   text-align: right;
   color: var(--m-cyan);

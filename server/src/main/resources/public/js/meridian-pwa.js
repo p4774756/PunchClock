@@ -799,12 +799,12 @@ function mount(doc, win) {
   const posePresetBtns3d = Array.from(doc.querySelectorAll('[data-mer-3d-pose-preset]'));
   const poseSliders3d = Array.from(doc.querySelectorAll('[data-mer-3d-pose-slider]'));
   let activeOutfit3d = 'dress';
-  let poseState3d = { armRaise: 0, armForward: 0, legSpread: 0, kneeBend: 0 };
+  let poseState3d = { armRaise: 0, armForward: 0, legSpread: 0, kneeBend: 0, elbowFlex: 0, armRotate: 0 };
   const POSE_PRESETS_3D = {
-    neutral: { armRaise: 0, armForward: 0, legSpread: 0, kneeBend: 0 },
-    arms:    { armRaise: 112, armForward: 10, legSpread: 0, kneeBend: 0 },
-    legs:    { armRaise: 0, armForward: 0, legSpread: 28, kneeBend: 8 },
-    open:    { armRaise: 112, armForward: 10, legSpread: 28, kneeBend: 8 },
+    neutral: { armRaise: 0, armForward: 0, legSpread: 0, kneeBend: 0, elbowFlex: 0, armRotate: 0 },
+    arms:    { armRaise: 112, armForward: 10, legSpread: 0, kneeBend: 0, elbowFlex: 0, armRotate: 0 },
+    legs:    { armRaise: 0, armForward: 0, legSpread: 28, kneeBend: 8, elbowFlex: 0, armRotate: 0 },
+    open:    { armRaise: 112, armForward: 10, legSpread: 28, kneeBend: 8, elbowFlex: 0, armRotate: 0 },
   };
   const card3d = $('[data-mer-3d-card]');
   const cardClose3d = $('[data-mer-3d-card-close]');
