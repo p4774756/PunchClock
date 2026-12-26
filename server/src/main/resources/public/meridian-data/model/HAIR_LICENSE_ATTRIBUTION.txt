@@ -1,4 +1,4 @@
-Active v16 hair & model assets (meridian-white-bikini-v16.glb, updo with wooden hairpin, transparent straps, 4 switchable coverups, 53-bone limb rig):
+Active v17 hair & model assets (meridian-white-bikini-v17.glb, updo with wooden hairpin, transparent straps, 4 switchable coverups, 53-bone limb rig):
 
 1) Front / crown hair — Human.updo_50s
 - Name: elvs_50s_updo (MakeHuman asset "elv_50supdo1", "A 1950s stylized updo for makehuman female models")
