@@ -49,7 +49,7 @@ button { font: inherit; }
   background: var(--m-panel);
 }
 
-.mer-shell[data-mode="list"] .mer-pager, .mer-shell[data-mode="rules"] .mer-pager, .mer-shell[data-mode="3d"] .mer-pager { display: none; }
+.mer-shell[data-mode="list"] .mer-pager, .mer-shell[data-mode="rules"] .mer-pager, .mer-shell[data-mode="baduanjin"] .mer-pager, .mer-shell[data-mode="3d"] .mer-pager { display: none; }
 
 /* ── 標題列：藍底黃字（常駐） ── */
 .mer-top {
@@ -108,7 +108,7 @@ button { font: inherit; }
 }
 
 .mer-main > .mer-mode { flex: none; margin: 0.45rem 0.6rem 0.35rem; }
-.mer-mode { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 0.45rem; border: 1px solid var(--m-line); }
+.mer-mode { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 0.45rem; border: 1px solid var(--m-line); }
 .mer-mode-btn { min-height: 38px; border: 0; background: #000; color: var(--m-fg); cursor: pointer; }
 .mer-mode-btn + .mer-mode-btn { border-left: 1px solid var(--m-line); }
 .mer-mode-btn.is-on { background: var(--m-yellow); color: #000; font-weight: 700; }
@@ -462,6 +462,7 @@ button { font: inherit; }
   .mer-shell[data-mode="list"][data-search="on"] [data-mer-keys-search] { display: inline; }
   /* 經絡規則、3D 也顯示各自的按鍵導覽（手機／窄螢幕仍隱藏） */
   .mer-shell[data-mode="rules"] [data-mer-keys-rules],
+  .mer-shell[data-mode="baduanjin"] [data-mer-keys-baduanjin],
   .mer-shell[data-mode="3d"] [data-mer-keys-3d] { display: inline; }
 }
 
@@ -821,3 +822,21 @@ button { font: inherit; }
     font-size: 0.7rem;
   }
 }
+
+/* ── 八段錦分頁：沿用經絡規則頁的卡片樣式，口訣總覽、練習要點與預備勢／八式／收勢 ── */
+.mer-bdj-poem { list-style: none; margin: 0.3rem 0 0.1rem; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.35rem 0.5rem; counter-reset: bdj; }
+.mer-bdj-poem li { counter-increment: bdj; display: flex; align-items: baseline; gap: 0.35rem; border: 1px solid var(--m-line); padding: 0.3rem 0.4rem; color: var(--m-white); line-height: 1.45; }
+.mer-bdj-poem li::before { content: counter(bdj); flex: none; color: var(--m-yellow); font-weight: 700; }
+.mer-bdj-label { display: inline-block; margin-right: 0.45rem; padding: 0 0.35rem; border: 1px solid var(--m-cyan); color: var(--m-cyan); font-size: 0.85rem; line-height: 1.5; white-space: nowrap; }
+.mer-bdj-sub { display: block; margin: 0.5rem 0 0.15rem; width: max-content; }
+.mer-bdj-focus { color: var(--m-green); line-height: 1.6; }
+.mer-bdj-steps { margin: 0.2rem 0; padding-left: 1.4rem; line-height: 1.6; }
+.mer-bdj-steps li { margin: 0.15rem 0; }
+.mer-bdj-steps li::marker { color: var(--m-yellow); }
+.mer-bdj-breath { line-height: 1.6; }
+.mer-bdj-points { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.25rem 0 0.1rem; }
+.mer-bdj-chip { display: inline-flex; align-items: center; min-height: 36px; padding: 0.15rem 0.6rem; border: 1px solid var(--m-yellow); background: #000; color: var(--m-yellow); font-weight: 700; text-decoration: none; }
+.mer-bdj-chip:active { background: #333300; }
+.mer-bdj-chip:focus-visible { outline: 2px dashed var(--m-cyan); outline-offset: -2px; }
+@media (pointer: coarse) { .mer-bdj-chip { min-height: 44px; } }
+@media (max-width: 340px) { .mer-bdj-poem { grid-template-columns: minmax(0, 1fr); } }

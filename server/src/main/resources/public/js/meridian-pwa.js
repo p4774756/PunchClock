@@ -511,6 +511,11 @@ export function isRulesHash(hash) {
   return parseHash(hash) === 'rules';
 }
 
+/** 八段錦分頁的網址 #/baduanjin。 */
+export function isBaduanjinHash(hash) {
+  return parseHash(hash) === 'baduanjin';
+}
+
 /** 已移除的神經速查分頁網址 #/nerves（含子路徑）：改回穴位清單。 */
 export function isLegacyNervesHash(hash) {
   const h = parseHash(hash);
@@ -666,8 +671,8 @@ export function cycleChipKey(keys, current, delta) {
   return list[wrapCursor(i < 0 ? 0 : i, delta, list.length)];
 }
 
-/** 1–2 對應上方兩個分頁：穴位、經絡規則（神經分頁已移除）。 */
-export const TAB_KEYS = { 1: 'points', 2: 'rules' };
+/** 1–3 對應上方三個分頁：穴位、經絡規則、八段錦。 */
+export const TAB_KEYS = { 1: 'points', 2: 'rules', 3: 'baduanjin' };
 
 /** 穴位分頁的篩選方式：依經絡／依部位。 */
 export const FILTER_MODES = ['meridian', 'region'];
@@ -754,6 +759,8 @@ function mount(doc, win) {
   const field = (n) => doc.querySelector('[data-d="' + n + '"]');
   const rView = $('[data-mer-rules-view]');
   const rScroll = $('[data-r-scroll]');
+  const bView = $('[data-mer-baduanjin-view]');
+  const bScroll = $('[data-bdj-scroll]');
   const btnList = $('[data-mer-list-toggle]');
   const btn3d = $('[data-mer-3d-toggle]');
   const view3d = $('[data-mer-3d-view]');
@@ -941,8 +948,13 @@ function mount(doc, win) {
     state.cursor = i;
   }
 
-  /** 切換上方分頁：points（穴位）回清單並保留目前的依經絡／依部位篩選，rules 開經絡規則頁。 */
+  /** 切換上方分頁：points（穴位）回清單並保留目前的依經絡／依部位篩選，rules 開經絡規則頁，baduanjin 開八段錦頁。 */
   function switchTab(tab) {
+    if (tab === 'baduanjin') {
+      if (bView && !bView.hidden) return;
+      win.location.hash = '#/baduanjin';
+      return;
+    }
     if (tab === 'rules') {
       if (rView && !rView.hidden) return;
       state.rulesFromList = !detailView.hidden ? state.fromList : true;
@@ -1327,10 +1339,10 @@ function mount(doc, win) {
   function syncTabs() {
     const mode = shell.getAttribute('data-mode');
     const is3d = mode === '3d';
-    const cur = mode === 'rules' ? 'rules' : 'points';
+    const cur = mode === 'rules' ? 'rules' : mode === 'baduanjin' ? 'baduanjin' : 'points';
     if (tabsEl) tabsEl.hidden = mode === 'detail' || is3d;
     doc.querySelectorAll('.mer-mode [role="tab"]').forEach((b) => {
-      const id = b.hasAttribute('data-mer-rules-open') ? 'rules' : 'points';
+      const id = b.hasAttribute('data-mer-rules-open') ? 'rules' : b.hasAttribute('data-mer-baduanjin-open') ? 'baduanjin' : 'points';
       const on = mode !== 'detail' && !is3d && id === cur;
       b.classList.toggle('is-on', on);
       b.setAttribute('aria-selected', String(on));
@@ -1540,7 +1552,7 @@ function mount(doc, win) {
     route();
   }
 
-  /** 右上角「清單」：在 3D 時回清單；在經絡規則時切回穴位清單；已在清單則不動。 */
+  /** 右上角「清單」：在 3D 時回清單；在經絡規則／八段錦時切回穴位清單；已在清單則不動。 */
   function showListFromToggle() {
     if (view3d && !view3d.hidden) {
       leave3dToList();
@@ -1625,6 +1637,18 @@ function mount(doc, win) {
     win.location.hash = '';
   }
 
+  /* ── 八段錦分頁 ── */
+  function enterBaduanjin() {
+    countEl.textContent = '八段錦';
+    doc.title = '八段錦｜經絡穴位';
+    if (bScroll) bScroll.scrollTop = state.baduanjinTop || 0;
+  }
+
+  function leaveBaduanjin() {
+    if (bScroll) state.baduanjinTop = bScroll.scrollTop;
+    bView.hidden = true;
+  }
+
   function route() {
     if (!state.data) return;
     applyLegacyTab();
@@ -1632,6 +1656,7 @@ function mount(doc, win) {
     if (is3dHash(win.location.hash) && view3d) {
       if (listView.hidden === false) state.listTop = listScroll.scrollTop;
       if (!rView.hidden) leaveRules();
+      if (bView && !bView.hidden) leaveBaduanjin();
       listView.hidden = true;
       detailView.hidden = true;
       rView.hidden = true;
@@ -1641,6 +1666,18 @@ function mount(doc, win) {
       return;
     }
     if (view3d && !view3d.hidden) view3d.hidden = true;
+    if (isBaduanjinHash(win.location.hash) && bView) {
+      if (listView.hidden === false) state.listTop = listScroll.scrollTop;
+      if (!rView.hidden) leaveRules();
+      listView.hidden = true;
+      detailView.hidden = true;
+      rView.hidden = true;
+      bView.hidden = false;
+      setMode('baduanjin');
+      enterBaduanjin();
+      return;
+    }
+    if (bView && !bView.hidden) leaveBaduanjin();
     if (isRulesHash(win.location.hash)) {
       if (listView.hidden === false) state.listTop = listScroll.scrollTop;
       listView.hidden = true;
@@ -1807,18 +1844,20 @@ function mount(doc, win) {
     }
     if (detailView.hidden) {
       const onRules = !!(rView && !rView.hidden);
-      const docScroll = rScroll;
-      const onList = !onRules && !!listView && !listView.hidden;
+      const onBdj = !!(bView && !bView.hidden);
+      const onDoc = onRules || onBdj;
+      const docScroll = onBdj ? bScroll : rScroll;
+      const onList = !onDoc && !!listView && !listView.hidden;
       if (isTyping(e.target) || isTyping(doc.activeElement) || overlayOpen()) return;
       const k = e.key;
-      if (onRules && (k === 'ArrowLeft' || k === 'Left' || k === 'Escape' || k === 'Esc')) {
-        // 經絡規則是第 3 個分頁：←／Esc 與清單一樣回首頁
+      if (onDoc && (k === 'ArrowLeft' || k === 'Left' || k === 'Escape' || k === 'Esc')) {
+        // 經絡規則與八段錦分頁：←／Esc 與清單一樣回首頁
         if (e.shiftKey) return;
         e.preventDefault();
         goHome();
         return;
       }
-      if (onRules && docScroll) {
+      if (onDoc && docScroll) {
         const rScroll = docScroll;
         const page = Math.max(40, Math.round(rScroll.clientHeight * 0.9));
         const behavior = reduceMotion() ? 'auto' : 'smooth';
@@ -1835,7 +1874,7 @@ function mount(doc, win) {
         else handled = false;
         if (handled) { e.preventDefault(); return; }
       }
-      if (TAB_KEYS[k] && !e.shiftKey && (onList || onRules)) {
+      if (TAB_KEYS[k] && !e.shiftKey && (onList || onDoc)) {
         e.preventDefault();
         switchTab(TAB_KEYS[k]);
         return;
@@ -1878,6 +1917,15 @@ function mount(doc, win) {
     const i = btns.findIndex((b) => b.classList.contains('is-on'));
     btns[(i + 1) % btns.length].click();
   }
+  const bdjOpen = $('[data-mer-baduanjin-open]');
+  if (bdjOpen) bdjOpen.addEventListener('click', () => {
+    win.location.hash = '#/baduanjin';
+  });
+  if (bView) bView.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('[data-bdj-point]');
+    // 從八段錦點關聯穴位進 3D：記下可以回到原頁，「◀ 回清單」與 Esc 會回到八段錦原本的捲動位置
+    if (a) state.fromList = true;
+  });
   const rulesOpen = $('[data-mer-rules-open]');
   if (rulesOpen) rulesOpen.addEventListener('click', () => {
     state.rulesFromList = true;
