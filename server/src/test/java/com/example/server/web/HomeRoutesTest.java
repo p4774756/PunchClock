@@ -98,7 +98,7 @@ public class HomeRoutesTest {
         assertTrue("穴位分頁", html.contains("data-mer-mode=\"points\" aria-selected=\"true\">穴位</button>"));
         assertFalse(html.contains("data-mer-mode=\"region\""));
         assertTrue("單排篩選列的切換鍵", html.contains("data-mer-filter-toggle"));
-        assertTrue(html.contains("<b>[1-2]</b> 分頁"));
+        assertTrue(html.contains("<b>[1-3]</b> 分頁"));
         assertFalse(html.contains("子午流注"));
         assertFalse(html.contains("data-mer-ziwu"));
         assertFalse(html.contains("[1-5]"));
@@ -124,7 +124,7 @@ public class HomeRoutesTest {
         assertTrue(sw.headers().firstValue("content-type").orElse("").contains("javascript"));
         assertFalse(sw.body().contains("{{"));
         assertTrue(sw.body().contains("/meridian-data/acupoints.json"));
-        assertTrue("快取升版", sw.body().contains("meridian-v53-"));
+        assertTrue("快取升版", sw.body().contains("meridian-v54-"));
 
         for (String icon : new String[] {"/meridian-icon-192.png", "/meridian-icon-512.png",
                 "/meridian-icon-maskable-512.png", "/meridian-apple-touch-icon.png"}) {
