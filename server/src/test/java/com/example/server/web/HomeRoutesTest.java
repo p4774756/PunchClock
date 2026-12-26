@@ -124,7 +124,7 @@ public class HomeRoutesTest {
         assertTrue(sw.headers().firstValue("content-type").orElse("").contains("javascript"));
         assertFalse(sw.body().contains("{{"));
         assertTrue(sw.body().contains("/meridian-data/acupoints.json"));
-        assertTrue("快取升版", sw.body().contains("meridian-v54-"));
+        assertTrue("快取升版", sw.body().contains("meridian-v55-"));
 
         for (String icon : new String[] {"/meridian-icon-192.png", "/meridian-icon-512.png",
                 "/meridian-icon-maskable-512.png", "/meridian-apple-touch-icon.png"}) {
@@ -160,19 +160,19 @@ public class HomeRoutesTest {
             assertTrue(cun.body().length > 3000 && cun.body().length <= 80 * 1024);
         }
 
-        // 公開 3D 經絡模型（v15）與 165/165 穴位座標
+        // 公開 3D 經絡模型（v16）與 165/165 穴位座標
         assertTrue("2D／3D 切換鈕", html.contains("data-mer-3d-toggle"));
         assertTrue("3D 檢視區", html.contains("data-mer-3d-view"));
         HttpResponse<String> coords3d = get("/meridian-data/acupoints-3d.json");
         assertEquals(200, coords3d.statusCode());
         assertTrue(coords3d.body().contains("\"pointCount\":165"));
         assertTrue(coords3d.body().contains("\"code\":\"SI12\""));
-        HttpResponse<byte[]> glb = http.send(HttpRequest.newBuilder(URI.create(base + "/meridian-data/model/meridian-white-bikini-v15.glb"))
+        HttpResponse<byte[]> glb = http.send(HttpRequest.newBuilder(URI.create(base + "/meridian-data/model/meridian-white-bikini-v16.glb"))
                 .GET().timeout(Duration.ofSeconds(5)).build(), HttpResponse.BodyHandlers.ofByteArray());
         assertEquals(200, glb.statusCode());
         assertTrue(glb.headers().firstValue("content-type").orElse("").contains("model/gltf-binary"));
         assertTrue(glb.body().length > 3_000_000);
-        HttpResponse<byte[]> tex = http.send(HttpRequest.newBuilder(URI.create(base + "/meridian-data/model/meridian-white-bikini-v15/t04.webp"))
+        HttpResponse<byte[]> tex = http.send(HttpRequest.newBuilder(URI.create(base + "/meridian-data/model/meridian-white-bikini-v16/t04.webp"))
                 .GET().timeout(Duration.ofSeconds(5)).build(), HttpResponse.BodyHandlers.ofByteArray());
         assertEquals(200, tex.statusCode());
         assertTrue(tex.headers().firstValue("content-type").orElse("").contains("image/webp"));
@@ -182,16 +182,16 @@ public class HomeRoutesTest {
     @Test
     public void versionedMeridianModelAssetsAreImmutableButDataAndWorkerAreNot() throws Exception {
         String immutable = "public, max-age=31536000, immutable";
-        for (String path : new String[] {"/meridian-data/model/meridian-white-bikini-v15.glb",
-                "/meridian-data/model/meridian-white-bikini-v15/t04.webp",
-                "/meridian-data/model/meridian-white-bikini-v15/t00.webp"}) {
+        for (String path : new String[] {"/meridian-data/model/meridian-white-bikini-v16.glb",
+                "/meridian-data/model/meridian-white-bikini-v16/t04.webp",
+                "/meridian-data/model/meridian-white-bikini-v16/t00.webp"}) {
             HttpResponse<byte[]> r = http.send(HttpRequest.newBuilder(URI.create(base + path))
                     .GET().timeout(Duration.ofSeconds(10)).build(), HttpResponse.BodyHandlers.ofByteArray());
             assertEquals(path, 200, r.statusCode());
             assertEquals(path, immutable, r.headers().firstValue("cache-control").orElse(""));
         }
         HttpResponse<byte[]> head = http.send(HttpRequest.newBuilder(
-                URI.create(base + "/meridian-data/model/meridian-white-bikini-v15.glb"))
+                URI.create(base + "/meridian-data/model/meridian-white-bikini-v16.glb"))
                 .method("HEAD", HttpRequest.BodyPublishers.noBody()).timeout(Duration.ofSeconds(10)).build(),
                 HttpResponse.BodyHandlers.ofByteArray());
         assertEquals(200, head.statusCode());
@@ -206,7 +206,7 @@ public class HomeRoutesTest {
             String cc = r.headers().firstValue("cache-control").orElse("");
             assertFalse(path + " 不應長期快取：" + cc, cc.contains("immutable"));
         }
-        assertTrue(ServerApp.isVersionedMeridianModel("/meridian-data/model/meridian-white-bikini-v15.glb"));
+        assertTrue(ServerApp.isVersionedMeridianModel("/meridian-data/model/meridian-white-bikini-v16.glb"));
         assertFalse(ServerApp.isVersionedMeridianModel("/meridian-data/model/HAIR_LICENSE_ATTRIBUTION.txt"));
         assertFalse(ServerApp.isVersionedMeridianModel("/meridian-data/acupoints-3d.json"));
     }

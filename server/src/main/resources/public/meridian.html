@@ -450,10 +450,28 @@
             <button type="button" class="mer-3d-chip" data-mer-3d-preset="right">右側</button>
             <button type="button" class="mer-3d-chip" data-mer-3d-preset="head">頭部</button>
             <button type="button" class="mer-3d-chip is-on" data-mer-3d-hair aria-pressed="true" title="隱藏頭髮以檢視上背與頭皮穴位">頭髮 開</button>
+            <button type="button" class="mer-3d-chip" data-mer-3d-pose-toggle aria-expanded="false" aria-controls="mer-3d-pose-panel" title="調整手臂與雙腿姿勢以檢視內側穴位">姿勢</button>
           </div>
         </div>
         <div class="mer-3d-stage" data-mer-3d-stage>
           <div class="mer-3d-canvas-host" data-mer-3d-host></div>
+          <div class="mer-3d-pose-panel" id="mer-3d-pose-panel" data-mer-3d-pose-panel hidden aria-label="四肢姿勢控制">
+            <div class="mer-3d-pose-head">
+              <div class="mer-3d-pose-presets" role="group" aria-label="快捷姿勢">
+                <button type="button" class="mer-3d-chip is-on" data-mer-3d-pose-preset="neutral">自然</button>
+                <button type="button" class="mer-3d-chip" data-mer-3d-pose-preset="arms">抬手</button>
+                <button type="button" class="mer-3d-chip" data-mer-3d-pose-preset="legs">分腿</button>
+                <button type="button" class="mer-3d-chip" data-mer-3d-pose-preset="open">全開</button>
+              </div>
+              <button type="button" class="mer-3d-card-close" data-mer-3d-pose-close aria-label="收合姿勢面板">×</button>
+            </div>
+            <div class="mer-3d-pose-grid">
+              <label class="mer-3d-pose-row"><span>雙手抬高</span><input type="range" min="0" max="150" step="1" value="0" data-mer-3d-pose-slider="armRaise"><output data-mer-3d-pose-val="armRaise">0°</output></label>
+              <label class="mer-3d-pose-row"><span>手臂前擺</span><input type="range" min="-25" max="95" step="1" value="0" data-mer-3d-pose-slider="armForward"><output data-mer-3d-pose-val="armForward">0°</output></label>
+              <label class="mer-3d-pose-row"><span>雙腿張開</span><input type="range" min="0" max="40" step="1" value="0" data-mer-3d-pose-slider="legSpread"><output data-mer-3d-pose-val="legSpread">0°</output></label>
+              <label class="mer-3d-pose-row"><span>膝蓋微彎</span><input type="range" min="0" max="55" step="1" value="0" data-mer-3d-pose-slider="kneeBend"><output data-mer-3d-pose-val="kneeBend">0°</output></label>
+            </div>
+          </div>
           <div class="mer-3d-overlay" data-mer-3d-loading>
             <span class="mer-3d-spinner" aria-hidden="true"></span>
             <span data-mer-3d-status>準備載入 3D 模型…</span>
@@ -489,6 +507,15 @@
           </aside>
         </div>
         <div class="mer-3d-controls">
+          <div class="mer-3d-outfit-row" role="group" aria-label="外罩款式">
+            <span class="mer-3d-outfit-label">外罩</span>
+            <div class="mer-3d-outfit-chips">
+              <button type="button" class="mer-3d-chip is-on" data-mer-3d-outfit="dress" aria-pressed="true">洋裝</button>
+              <button type="button" class="mer-3d-chip" data-mer-3d-outfit="shirt" aria-pressed="false">襯衫</button>
+              <button type="button" class="mer-3d-chip" data-mer-3d-outfit="cardigan" aria-pressed="false">針織裙</button>
+              <button type="button" class="mer-3d-chip" data-mer-3d-outfit="wrap" aria-pressed="false">絲緞裹裙</button>
+            </div>
+          </div>
           <div class="mer-3d-opacity-row">
             <label class="mer-3d-opacity-label" for="mer-3d-opacity">外罩不透明度</label>
             <input id="mer-3d-opacity" class="mer-3d-slider" type="range" min="0" max="100" step="1" value="100" data-mer-3d-opacity>

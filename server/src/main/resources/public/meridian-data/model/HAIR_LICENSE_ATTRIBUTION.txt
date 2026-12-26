@@ -1,4 +1,4 @@
-Active v15 hair assets (meridian-white-bikini-v15.glb, updo with wooden hairpin):
+Active v16 hair & model assets (meridian-white-bikini-v16.glb, updo with wooden hairpin, transparent straps, 4 switchable coverups, 53-bone limb rig):
 
 1) Front / crown hair — Human.updo_50s
 - Name: elvs_50s_updo (MakeHuman asset "elv_50supdo1", "A 1950s stylized updo for makehuman female models")
@@ -6,16 +6,19 @@ Active v15 hair assets (meridian-white-bikini-v15.glb, updo with wooden hairpin)
 - Pack: MakeHuman Community hair02 (hair02_ccby.zip)
 - License: Creative Commons Attribution (CC-BY)
 - Source: http://www.makehumancommunity.org/clothes/elvs_50s_updo1.html
-- Modifications: Fitted onto the slender body, reduced crown puffiness, kept the side-swept fringe and the loose strands in front of the ears, recolored to a matte warm dark-espresso brown, paired with a tucked inner scalp cap (Human.inner_scalp).
+- Modifications: Fitted onto the slender body, reduced crown puffiness, kept the side-swept fringe and the loose strands in front of the ears, recolored to a matte warm dark-espresso brown, paired with a tucked inner scalp cap (Human.inner_scalp). Bound rigidly to the head bone.
 
 2) Back chignon — Human.updo_twist
-- Procedurally modeled in Blender: a five-strand French-twist chignon shaped to follow the back of the head, textured with a strand normal/diffuse map.
+- Procedurally modeled in Blender: a five-strand French-twist chignon shaped to follow the back of the head, textured with a strand normal/diffuse map. Bound rigidly to the head bone.
 - License: original procedural work (no third-party asset).
 
 3) Wooden hairpin — Human.updo_hairpin
-- Procedurally modeled in Blender: a walnut-wood hairpin inserted diagonally (about -27 degrees) through the chignon.
+- Procedurally modeled in Blender: a walnut-wood hairpin inserted diagonally (about -27 degrees) through the chignon. Bound rigidly to the head bone.
 - License: original procedural work (no third-party asset).
 
-v15 also refines the mouth: thinner, natural lip shape with a soft cupid's bow, softened mouth-corner shading, and a feathered rose nude lip color.
+4) v16 additions
+- Transparent TPU bikini shoulder straps (Human.bikini_straps) and frosted clear-silver strap adjusters (Human.bikini_strap_hardware).
+- Four procedurally modeled switchable coverup outfits: sundress (dress), shirt (shirt), cropped cardigan + pleated skirt (cardigan), and wrap top + asymmetric skirt (wrap).
+- Standard MPFB / MakeHuman 53-bone game_engine skeleton (Human.rig, CC0) for simple limb posing with live skin-bound acupoint and meridian updates.
 
-Previous versions (v8–v14) used elvs_hazel_hair / elvs_daisy_hair by Elvaerwyn (CC-BY, MakeHuman Community hair02); those hair meshes are no longer included in v15.
+Previous versions (v8–v14) used elvs_hazel_hair / elvs_daisy_hair by Elvaerwyn (CC-BY, MakeHuman Community hair02); those hair meshes are no longer included.
